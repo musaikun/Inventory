@@ -138,11 +138,14 @@ const all = computed(() => homeStatus({
   checklists: checklistsForDay(today), progress: progressTasks.value, events: eventsOn(today),
   isDone: t => (t.assign === 'all' ? isMarkedByMe(t) || !!t.doneAt : !!t.doneAt),
 }, 999, 999))
-const fit = ref({ rows: 8, events: 2 })   // 測れない環境（テスト）では以前の上限
+const fit = ref({ rows: 8, prog: 3, events: 2 })   // 測れない環境（テスト）では以前の上限
+// 欄は3つに分ける: イベント／今日のやること（遅れ・本日まで・定期を含む）／進行中（User 2026-11-29）
 const status = computed(() => {
   const a = all.value
-  const r = Math.min(fit.value.rows, a.rows.length), e = Math.min(fit.value.events, a.events.length)
-  return { ...a, rows: a.rows.slice(0, r), more: a.rows.length - r, events: a.events.slice(0, e), eventsMore: a.events.length - e }
+  const today = a.rows.filter(x => x.kind !== '進行中'), prog = a.rows.filter(x => x.kind === '進行中')
+  const r = Math.min(fit.value.rows, today.length), p = Math.min(fit.value.prog, prog.length), e = Math.min(fit.value.events, a.events.length)
+  return { ...a, rows: today.slice(0, r), more: today.length - r, prog: prog.slice(0, p), progMore: prog.length - p,
+    events: a.events.slice(0, e), eventsMore: a.events.length - e }
 })
 let _fitRun = 0
 async function refit() {
@@ -150,17 +153,22 @@ async function refit() {
   if (!el || !el.clientHeight) return
   const run = ++_fitRun
   const a = all.value
-  fit.value = { rows: a.rows.length, events: a.events.length }
+  fit.value = { rows: a.rows.length, prog: a.rows.length, events: a.events.length }
   for (let i = 0; i < 200; i++) {
     await nextTick()
     if (run !== _fitRun) return                         // 途中で中身が変わった（新しい測り直しに任せる）
     if (el.scrollHeight <= el.clientHeight + 1) return  // 収まった
-    const { rows, events } = fit.value
-    // 減らす順: やること（2件より多い分）→ イベント（1件まで）→ やること（1件まで）→ イベント
-    if (rows > 2) fit.value = { rows: rows - 1, events }
-    else if (events > 1) fit.value = { rows, events: events - 1 }
-    else if (rows > 1) fit.value = { rows: rows - 1, events }
-    else if (events > 0) fit.value = { rows, events: events - 1 }
+    const f = fit.value, st = status.value
+    const rows = st.rows.length, prog = st.prog.length, events = st.events.length
+    // 減らす順（今日のやることを最後まで残す）: 今日のやること（2件より多い分）→ 進行中（1件まで）→ イベント（1件まで）
+    // → 進行中 → 今日のやること（1件まで）→ イベント。1行の見せ方ではイベントは上の札（数で高さが変わらない）なので減らさない
+    const evOk = todayStyle.value === 'a'
+    if (rows > 2) fit.value = { ...f, rows: rows - 1 }
+    else if (prog > 1) fit.value = { ...f, prog: prog - 1 }
+    else if (evOk && events > 1) fit.value = { ...f, events: events - 1 }
+    else if (prog > 0) fit.value = { ...f, prog: prog - 1 }
+    else if (rows > 1) fit.value = { ...f, rows: rows - 1 }
+    else if (evOk && events > 0) fit.value = { ...f, events: events - 1 }
     else return
   }
 }
@@ -406,6 +414,7 @@ const gid = `ht-${Math.random().toString(36).slice(2, 8)}`
             <i v-if="e.time">{{ hmLabel(e.time) }}</i>{{ e.title }}
           </button>
         </div>
+        <span v-if="all.events.length || status.prog.length" class="ht-cap">今日のやること</span>
         <div v-if="status.rows.length" class="ht-l">
           <template v-for="(r, i) in status.rows" :key="r.key">
             <div v-if="i === nowIdx" class="ht-now" aria-hidden="true">{{ nowHm }}</div>
@@ -423,6 +432,23 @@ const gid = `ht-${Math.random().toString(36).slice(2, 8)}`
         </div>
         <span v-else class="ht-none">{{ total ? 'ぜんぶ終わりました' : '今日のやることはありません' }}</span>
         <button v-if="status.more" type="button" class="ht-more" @click="emit('openTodo')">ほか {{ status.more }}件 ›</button>
+        <!-- 進行中（何日かかけて進める業務）。済みは開いて付ける -->
+        <template v-if="status.prog.length">
+          <span class="ht-cap">進行中</span>
+          <div class="ht-l">
+            <div v-for="r in status.prog" :key="r.key" class="ht-li" :data-key="r.key">
+              <button type="button" class="ht-ck open" :aria-label="`${r.title}を開く`" @click="quickCheck(r)">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10" /></svg>
+              </button>
+              <button type="button" class="ht-nm" :aria-label="`${r.title}を開く`" @click="emit('openItem', r.ref)">
+                <b>{{ r.title }}</b>
+                <span class="ht-bar"><i :style="{ width: BAR_PCT(r.pct) }"></i></span>
+              </button>
+              <span :class="['ht-rt', r.tag?.k || 'prog']">{{ r.tag ? r.tag.label : r.left.includes('待ち') ? '待ち' : '進行中' }}</span>
+            </div>
+          </div>
+          <button v-if="status.progMore" type="button" class="ht-more" @click="emit('openTodo')">ほか {{ status.progMore }}件 ›</button>
+        </template>
       </template>
 
       <!-- A: 以前の3段 -->
@@ -448,16 +474,38 @@ const gid = `ht-${Math.random().toString(36).slice(2, 8)}`
         </button>
         <button v-if="status.eventsMore" type="button" class="ht-more" @click="emit('openTodo')">ほか {{ status.eventsMore }}件</button>
       </div>
-      <span v-if="status.events.length" class="ht-cap">やること</span>
+      <span v-if="status.events.length || status.prog.length" class="ht-cap">今日のやること</span>
       <div v-if="status.rows.length" class="ht-rows">
-        <button v-for="r in status.rows" :key="r.key" type="button" :class="['ht-it', r.tag?.k]" :data-key="r.key" :aria-label="`${r.title}を開く`" @click="emit('openItem', r.ref)">
-          <span class="ht-r1"><span class="t">{{ r.title }}</span><span v-if="r.kind" :class="['k', { p: r.kind === '進行中' }]">{{ r.kind }}</span><em v-if="r.tag" :class="r.tag.k">{{ r.tag.label }}</em></span>
-          <span class="ht-pb"><i :style="{ width: BAR_PCT(r.pct) }"></i><b v-if="r.plan !== null" class="plan" :style="{ left: BAR_PCT(r.plan) }" title="予定ではここまで"></b></span>
-          <span class="ht-r3"><span>{{ r.left }}</span><span :class="['due', r.tag?.k]">{{ r.right }}</span></span>
-        </button>
+        <!-- 3段でも ○ でその場で済みにできる（切り替えなくてよい・User 2026-11-29） -->
+        <div v-for="r in status.rows" :key="r.key" class="ht-ita" :data-key="r.key">
+          <button type="button" :class="['ht-ck', { open: !quickable(r) }]" :aria-label="quickable(r) ? `${r.title}を済みにする` : `${r.title}を開く`" @click="quickCheck(r)">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10" /></svg>
+          </button>
+          <button type="button" :class="['ht-it', r.tag?.k]" :aria-label="`${r.title}を開く`" @click="emit('openItem', r.ref)">
+            <span class="ht-r1"><span class="t">{{ r.title }}</span><span v-if="r.kind" class="k">{{ r.kind }}</span><em v-if="r.tag" :class="r.tag.k">{{ r.tag.label }}</em></span>
+            <span class="ht-pb"><i :style="{ width: BAR_PCT(r.pct) }"></i></span>
+            <span class="ht-r3"><span>{{ r.left }}</span><span :class="['due', r.tag?.k]">{{ r.right }}</span></span>
+          </button>
+        </div>
       </div>
       <span v-else class="ht-none">{{ total ? 'ぜんぶ終わりました' : '今日のやることはありません' }}</span>
       <button v-if="status.more" type="button" class="ht-more" @click="emit('openTodo')">ほか {{ status.more }}件</button>
+      <template v-if="status.prog.length">
+        <span class="ht-cap">進行中</span>
+        <div class="ht-rows">
+          <div v-for="r in status.prog" :key="r.key" class="ht-ita" :data-key="r.key">
+            <button type="button" class="ht-ck open" :aria-label="`${r.title}を開く`" @click="quickCheck(r)">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10" /></svg>
+            </button>
+            <button type="button" :class="['ht-it', r.tag?.k]" :aria-label="`${r.title}を開く`" @click="emit('openItem', r.ref)">
+              <span class="ht-r1"><span class="t">{{ r.title }}</span><em v-if="r.tag" :class="r.tag.k">{{ r.tag.label }}</em></span>
+              <span class="ht-pb"><i :style="{ width: BAR_PCT(r.pct) }"></i><b v-if="r.plan !== null" class="plan" :style="{ left: BAR_PCT(r.plan) }" title="予定ではここまで"></b></span>
+              <span class="ht-r3"><span>{{ r.left }}</span><span :class="['due', r.tag?.k]">{{ r.right }}</span></span>
+            </button>
+          </div>
+        </div>
+        <button v-if="status.progMore" type="button" class="ht-more" @click="emit('openTodo')">ほか {{ status.progMore }}件</button>
+      </template>
       </template>
     </section>
     <!-- ○ で済みにした直後の「元に戻す」 -->
@@ -726,6 +774,9 @@ button.ht-rc { cursor: pointer; }
   padding: 10px 10px 10px 16px; border-radius: 14px; background: #12303a; color: #fff; font-size: 13.5px; font-weight: 700; box-shadow: 0 8px 24px rgba(0,0,0,.25); }
 .ht-undo span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ht-undo button { flex: none; border: none; border-radius: 9px; padding: 7px 12px; background: #fff; color: var(--primary); font: inherit; font-weight: 800; cursor: pointer; }
+.ht-ita { display: flex; align-items: center; gap: 8px; border-top: 1px solid #e2ecef; }
+.ht-rows > .ht-ita:first-child { border-top: none; }
+.ht-ita > .ht-it { flex: 1; min-width: 0; border-top: none; }
 .ht-more { border: none; background: none; font: inherit; font-size: 11.5px; font-weight: 800; color: var(--primary); text-align: center; cursor: pointer; min-height: 32px; }
 .ht-none { font-size: 13px; color: var(--text-muted); font-weight: 700; text-align: center; padding: 4px 0 2px; }
 
