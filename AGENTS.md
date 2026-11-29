@@ -123,6 +123,8 @@ rename・削除したら同じcommitでこの一覧も直す。
 - 変更した側のtest: `cd app && npm test` ／ `cd worker && npm test`
 - docsを触ったら: `node scripts/check-docs-links.mjs`（相対リンク切れ・主要ファイル一覧の実在）
 - E2E: `cd e2e && npm ci && npx playwright test`（ローカルWorker=Miniflare＋ブラウザ。本番D1に触れない。詳細 `docs/quality-foundation/tasks/TEST-002.md`）
+  - 根幹（記録・認証・権限・同期のプロトコル）だけなら `npm run test:core`。画面を通さないので UI を変えても直さない。
+    API・D1・RoomDO の約束を変えたら、`e2e/tests/core/` も同じタスクで直す
 - CI: develop以外のbranchとPRで `.github/workflows/ci.yml` が unit・build・E2E・docs検査を回す。
   `develop` へのpushでは `develop-preview.yml` がE2Eを先に回し、通らなければpreviewを出さない
 

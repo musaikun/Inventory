@@ -1,0 +1,98 @@
+// 根幹: 複数人で同時に数えるときの約束（ルームの WebSocket プロトコル）。画面を通さず、端末の代わりに WebSocket を直接張る。
+// 守るもの（sync-spec「接続・join認可」「lifecycle」）: ホストになれるのは店のトークンを持つ端末だけ、
+// ゲストは招待リンクの鍵（いまの sessionId）が無いと入れない、入ったゲストはホストの在庫に揃う、
+// 入力は他の全員に届く、金額はゲストに渡さない、ホストは hostToken で戻れる。
+import { test, expect } from '@playwright/test'
+import { newStore, roomSocket } from './client.js'
+
+async function startRoom(code, token, inventory) {
+  const host = await roomSocket(code)
+  host.send({ type: 'join', role: 'host', deviceId: 'dev-host', deviceName: 'オーナー', authToken: token })
+  const joined = await host.waitFor((m) => m.type === 'joined', 'host joined')
+  expect(joined.hostToken).toBeTruthy()
+  const sessionId = crypto.randomUUID()
+  host.send({
+    type: 'session_start', sessionId,
+    inventory,
+    config: { order: Object.keys(inventory), prices: { トマト: 120 } },
+  })
+  await host.waitFor((m) => m.type === 'session_started', 'session_started')
+  return { host, sessionId, hostToken: joined.hostToken }
+}
+
+function joinGuest(ws, { name, sessionId, deviceId }) {
+  ws.send({ type: 'join', role: 'guest', deviceId, deviceName: name, joinSessionId: sessionId })
+}
+
+test('店のトークンが無い端末はホストになれず、招待の鍵が無いゲストは入れない', async () => {
+  const { code, token } = await newStore()
+  const { host, sessionId } = await startRoom(code, token, { トマト: { qty: 7, unit: '' } })
+
+  const fakeHost = await roomSocket(code)
+  fakeHost.send({ type: 'join', role: 'host', deviceId: 'dev-fake', deviceName: '他人', authToken: 'not-a-token' })
+  await fakeHost.waitFor(() => false, 'close', 5000).catch(() => {})
+  expect(fakeHost.inbox.some((m) => m.type === 'error' && m.code === 'auth_failed')).toBe(true)
+  expect(fakeHost.closed).not.toBeNull()
+
+  const noKey = await roomSocket(code)
+  joinGuest(noKey, { name: '鍵なし', sessionId: 'wrong-session', deviceId: 'dev-nokey' })
+  await noKey.waitFor(() => false, 'close', 5000).catch(() => {})
+  expect(noKey.inbox.some((m) => m.type === 'error' && m.code === 'invalid_link')).toBe(true)
+  // 入れなかった端末には在庫を1件も渡していない
+  expect(noKey.inbox.some((m) => m.type === 'joined')).toBe(false)
+
+  host.close()
+})
+
+test('ゲストはホストの在庫に揃い、入力は全員に届き、金額はゲストに渡らない', async () => {
+  const { code, token } = await newStore()
+  const { host, sessionId } = await startRoom(code, token, { トマト: { qty: 7, unit: '' }, なす: { qty: 2, unit: '' } })
+
+  const a = await roomSocket(code)
+  joinGuest(a, { name: '鈴木', sessionId, deviceId: 'dev-a' })
+  const ja = await a.waitFor((m) => m.type === 'joined', 'guest joined')
+  expect(Object.fromEntries(Object.entries(ja.inventory).map(([k, v]) => [k, v.qty]))).toEqual({ トマト: 7, なす: 2 })
+  expect(JSON.stringify(ja)).not.toContain('120')   // 単価はゲストに届かない
+
+  const b = await roomSocket(code)
+  joinGuest(b, { name: '田中', sessionId, deviceId: 'dev-b' })
+  await b.waitFor((m) => m.type === 'joined', 'guest b joined')
+
+  // 同じ名前ではもう1人入れない（だれが入れたかを取り違えない）
+  const dup = await roomSocket(code)
+  joinGuest(dup, { name: '鈴木', sessionId, deviceId: 'dev-dup' })
+  await dup.waitFor(() => false, 'close', 5000).catch(() => {})
+  expect(dup.inbox.some((m) => m.type === 'error' && m.code === 'name_taken')).toBe(true)
+
+  // ゲストAの入力 → ホストとゲストBに、だれが入れたか付きで届く
+  a.send({ type: 'update', ingredient: 'なす', qty: 5, unit: '', enteredBy: '鈴木' })
+  for (const ws of [host, b]) {
+    const u = await ws.waitFor((m) => m.type === 'update' && m.ingredient === 'なす', 'update なす')
+    expect(u.qty).toBe(5)
+    expect(u.enteredBy).toBe('鈴木')
+  }
+  // 変更履歴にも残る
+  await host.waitFor((m) => m.type === 'audit_entry' && m.entry?.ingredient === 'なす', 'audit_entry')
+
+  // あとから入ったゲストも最新に揃う
+  const c = await roomSocket(code)
+  joinGuest(c, { name: '佐藤', sessionId, deviceId: 'dev-c' })
+  const jc = await c.waitFor((m) => m.type === 'joined', 'guest c joined')
+  expect(jc.inventory['なす'].qty).toBe(5)
+
+  for (const ws of [host, a, b, c]) ws.close()
+})
+
+test('ホストは切れても hostToken で同じルームのホストに戻り、在庫はそのまま', async () => {
+  const { code, token } = await newStore()
+  const { host, sessionId, hostToken } = await startRoom(code, token, { トマト: { qty: 7, unit: '' } })
+  host.close()
+
+  const back = await roomSocket(code)
+  back.send({ type: 'join', role: 'host', deviceId: 'dev-host', deviceName: 'オーナー', hostToken, authToken: token })
+  const j = await back.waitFor((m) => m.type === 'joined', 'host rejoined')
+  expect(j.sessionId).toBe(sessionId)
+  expect(j.isSessionActive).toBe(true)
+  expect(j.inventory['トマト'].qty).toBe(7)
+  back.close()
+})

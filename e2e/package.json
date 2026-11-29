@@ -3,7 +3,8 @@
   "private": true,
   "description": "ブラウザ + ローカル Worker（Miniflare: DO/D1）を通した E2E。本番・preview には触れない",
   "scripts": {
-    "test": "playwright test"
+    "test": "playwright test",
+    "test:core": "playwright test --config playwright.core.config.js"
   },
   "devDependencies": {
     "@playwright/test": "1.63.0"

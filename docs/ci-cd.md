@@ -139,6 +139,8 @@ deployはせず、secretsも使いません。並行セッションのbranchが�
 
 App/Workerのtestはpackage分離済みで、件数は文書へ固定しません。
 
+**根幹のE2E**（2026-11-29〜・`e2e/tests/core/`）: ブラウザを使わず HTTP・WebSocket で Worker に直接つなぎ、記録・認証・権限・同期のプロトコルを確かめる。画面の変更では壊れない。同じ e2e job で回る。
+
 **E2E**（2026-11-02〜・`ci.yml`の`e2e` job）: `e2e/` のPlaywright E2E（ローカルWorker=Miniflareで DO/D1 を模擬・毎回まっさらなD1）を回します。secretは使わず、deployもしません。
 E2Eは実browser＋ローカルWorkerであり、remote（本番・preview）のWorker/D1/DOは通しません。
 production URLへの自動smoke、失敗時の自動rollbackもありません。`npm test`とPages deploy成功だけで
