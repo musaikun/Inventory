@@ -14,6 +14,7 @@ watch(_persistedTab, t => { try { sessionStorage.setItem(_TAB_KEY, t) } catch (_
 // モジュール側に持つ: 棚卸の詳細を見て戻ったときもレポートのまま。棚卸から戻るときは App が閉じる
 export const _showDashboard = ref(false)
 export const _showSettings  = ref(false)
+export const _showHistory  = ref(false)   // 履歴（メニューから・User決定 2026-11-29）
 export const _showOrders    = ref(false)
 </script>
 
@@ -61,6 +62,7 @@ import JournalPage, { openJournalDay, openJournalItem } from './JournalPage.vue'
 import { localDateKey } from '../utils/localDate.js'
 import MasterManagePage from './MasterManagePage.vue'
 import SettingsPage from './SettingsPage.vue'
+import HistoryHub from './HistoryHub.vue'
 
 const props = defineProps({
   liveItemCount:  { type: Number, default: null },
@@ -339,11 +341,15 @@ function onItemFile(e) {
 }
 const showReport = _showDashboard
 const showSettings = _showSettings
+const showHistory = _showHistory
+// 履歴の「棚卸・発注」で日を押した → 履歴を閉じて業務のその日へ
+function onHistoryDay(d) { showHistory.value = false; openJournalDay(d); goTab('calendar') }
 function onHomeGo(k) {
   if (k === 'staff') showStaff.value = true
   else if (k === 'import' || k === 'export') portRef.value?.open(k)
   else if (k === 'report') { if (canSeeReport.value) showReport.value = true }
   else if (k === 'settings') showSettings.value = true
+  else if (k === 'history') showHistory.value = true
   else if (k === 'work') goTab('calendar')        // 業務・在庫は以前のタブ。メニューから重ねて開く（User決定 2026-11-28）
   else if (k === 'inventory') goTab('sessions')
   else goTab(k)
@@ -403,7 +409,7 @@ onUnmounted(registerInnerLayerCloser(() => {
     <!-- ── トップ（ホーム）とやること（User決定 2026-10-07）── -->
     <div v-if="!loading" class="home-panel top-panel">
       <HomeTop
-        :covered="tab !== 'home' || showReport || showSettings"
+        :covered="tab !== 'home' || showReport || showSettings || showHistory"
         :active-session="activeSession"
         :active-order-session="activeOrderSession"
         :is-order-day="todayOrder.isDay"
@@ -476,6 +482,16 @@ onUnmounted(registerInnerLayerCloser(() => {
       @delete-orphan="onDeleteOrphan"
       @view-snapshot="openSnapshot"
       @fix-prices="openPriceCheck"
+    />
+
+    <!-- ── 履歴（棚卸・発注／入出庫／済んだ業務）。メニューから重ねて開く（User決定 2026-11-29）── -->
+    <HistoryHub
+      v-if="!loading && showHistory"
+      @close="showHistory = false"
+      @pick-day="onHistoryDay"
+      @view-session="s => emit('viewSession', s)"
+      @open-upgrade="r => emit('openUpgrade', r)"
+      @refresh="emit('calendarShown')"
     />
 
     <!-- ── 設定（データ管理を統合）。ホームのショートカットから重ねて開く（User決定 2026-11-27・以前はタブ）── -->

@@ -13,9 +13,13 @@ import { useEscapeKey } from '../composables/useEscapeKey.js'
 import { localDateKey } from '../utils/localDate.js'
 import { PERIODS, KIND_LABEL, CATEGORY_LABEL, doneItems, filterDone, groupByDay, summarize, kindOf, lateness, whoDid, mergeById } from '../services/doneHistory.js'
 
+// embedded: メニューの「履歴」の中に置くとき（User決定 2026-11-29）。見出しと戻るは履歴の画面が持つので出さない
+const props = defineProps({ embedded: { type: Boolean, default: false } })
 const emit = defineEmits(['close', 'open-progress', 'routine'])
-useEscapeKey(() => emit('close'))
-onUnmounted(registerInnerLayerCloser(() => { emit('close'); return true }))
+if (!props.embedded) {
+  useEscapeKey(() => emit('close'))
+  onUnmounted(registerInnerLayerCloser(() => { emit('close'); return true }))
+}
 
 const days = ref(30)
 const kind = ref(''), category = ref(''), who = ref(''), late = ref(''), q = ref('')
@@ -71,9 +75,10 @@ function open(t) { if (kindOf(t) === 'progress') emit('open-progress', t) }
 </script>
 
 <template>
-  <Teleport to="body">
-    <div class="dh" role="dialog" aria-modal="true" aria-label="済んだ業務">
-      <header class="dh-h">
+  <Teleport to="body" :disabled="embedded">
+    <div :class="['dh', { embedded }]" :role="embedded ? undefined : 'dialog'" :aria-modal="embedded ? undefined : 'true'" aria-label="済んだ業務">
+      <div v-if="embedded" class="dh-eh"><button type="button" class="dh-rt" @click="emit('routine')"><LineIcon name="repeat" /> 定期の記録</button></div>
+      <header v-else class="dh-h">
         <button type="button" class="dh-x" aria-label="閉じる" @click="emit('close')">‹</button>
         <b>済んだ業務</b>
         <button type="button" class="dh-rt" @click="emit('routine')"><LineIcon name="repeat" /> 定期の記録</button>
@@ -142,6 +147,8 @@ function open(t) { if (kindOf(t) === 'progress') emit('open-progress', t) }
 
 <style scoped>
 .dh { position: fixed; inset: 0; z-index: 116; display: flex; flex-direction: column; background: var(--bg, #f6fafb); }
+.dh.embedded { position: static; inset: auto; z-index: auto; flex: 1; min-height: 0; background: transparent; }
+.dh-eh { display: flex; justify-content: flex-end; padding: 8px 12px 0; }
 .dh-h { display: flex; align-items: center; gap: 8px; padding: 10px 12px; background: var(--surface); border-bottom: 1px solid var(--border); }
 .dh-h b { flex: 1; font-size: 17px; font-weight: 900; color: var(--text); }
 .dh-x { width: 40px; height: 40px; border: none; border-radius: 12px; background: #eef4f6; font: inherit; font-size: 22px; font-weight: 800; color: var(--text); cursor: pointer; }

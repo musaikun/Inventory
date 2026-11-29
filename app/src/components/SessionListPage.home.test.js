@@ -374,6 +374,25 @@ describe('トップ（ホーム）とやること（User決定 2026-10-07）', (
     await click(host.querySelector('.ht-sw'))
     expect(host.querySelector('.ht-today.b')).not.toBeNull()
   })
+  it('メニューの「履歴」: 棚卸・発注／入出庫／済んだ業務を切り替え、戻るで閉じる（User決定 2026-11-29）', async () => {
+    const M = await import('../composables/useMovements.js')
+    const { localDateKey } = await import('../utils/localDate.js')
+    M.useMovements().saveMovement({ type: 'in', date: localDateKey(), lines: [{ item: 'トマト', qty: 5, unit: '個' }] })
+    await mountPage()
+    await click(shortcut('履歴'))
+    const hh = host.querySelector('.hh')
+    expect(hh).not.toBeNull()
+    expect([...hh.querySelectorAll('.hh-seg button')].map(b => b.textContent)).toEqual(['棚卸・発注', '入出庫', '済んだ業務'])
+    expect(hh.querySelector('.hcp.embedded')).not.toBeNull()          // 以前の履歴カレンダー
+    expect(events).toContainEqual(['calendarShown'])                  // 開いたら記録を取り込み直す
+    await click(btn(hh.querySelector('.hh-seg'), '入出庫'))
+    expect(hh.querySelector('.hh-day h3').textContent).toContain('今日')
+    expect(hh.querySelector('.hh-moves').textContent).toContain('トマト')
+    await click(btn(hh.querySelector('.hh-seg'), '済んだ業務'))
+    expect(hh.querySelector('.dh.embedded')).not.toBeNull()
+    await click(btn(hh.querySelector('.hh-h'), '戻る'))
+    expect(host.querySelector('.hh')).toBeNull()
+  })
   it('開くとトップ。今日のやることの要約を押すと日誌のリスト。ショートカットで各タブへ', async () => {
     const T = await import('../composables/useTasks.js')
     const { localDateKey } = await import('../utils/localDate.js')
@@ -395,7 +414,7 @@ describe('トップ（ホーム）とやること（User決定 2026-10-07）', (
     // メニュー: 業務・在庫（以前の下のタブ）を先頭に。レポート・設定もここから（User決定 2026-11-27・11-28）
     const sc = [...host.querySelectorAll('.ht-sc')]
     // 管理者（ここではオーナー）には「スタッフ」も（管理から移した・2026-10-14）
-    expect(sc.map(b => b.querySelector('b').textContent)).toEqual(['業務', '在庫', '棚卸', '発注', '品目リスト整理', 'スタッフ', 'データ', 'レポート', '設定'])
+    expect(sc.map(b => b.querySelector('b').textContent)).toEqual(['業務', '在庫', '棚卸', '発注', '品目リスト整理', 'スタッフ', 'データ', 'レポート', '履歴', '設定'])   // 履歴（2026-11-29）
     // 見出しは出さない。下端の「メニュー ⌄」は2枚目への切り替えの案内（User 2026-11-28）
     expect(host.querySelector('.ht-sec')).toBeNull()
     expect(host.querySelector('.ht-page.p1 .ht-peek').textContent).toContain('メニュー')

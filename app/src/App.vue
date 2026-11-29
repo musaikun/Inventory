@@ -92,7 +92,7 @@ import GuestDoneView from './components/GuestDoneView.vue'
 import { askConfirm, answerConfirm, confirmState as askState } from './composables/askConfirm.js'
 import StaffJoinPage from './components/StaffJoinPage.vue'
 import { openJournalDay } from './components/JournalPage.vue'
-import SessionListPage, { _persistedTab as homeTab, _showDashboard as dashboardOpen, _showSettings as settingsOpen, _showOrders as ordersOpen } from './components/SessionListPage.vue'
+import SessionListPage, { _persistedTab as homeTab, _showDashboard as dashboardOpen, _showSettings as settingsOpen, _showHistory as historyOpen, _showOrders as ordersOpen } from './components/SessionListPage.vue'
 import AxisAssignFocus from './components/AxisAssignFocus.vue'
 import ItemFormModal from './components/ItemFormModal.vue'
 import HistoryCalendarPage from './components/HistoryCalendarPage.vue'
@@ -1603,6 +1603,7 @@ function _closeTopLayer() {
   // しまい、1回目の戻るでは何も起きない（画面はセッションのまま）ように見える。
   if (currentView.value === 'sessions' && dashboardOpen.value) { dashboardOpen.value = false; return true }
   if (currentView.value === 'sessions' && settingsOpen.value)  { settingsOpen.value = false;  return true }
+  if (currentView.value === 'sessions' && historyOpen.value)   { historyOpen.value = false;   return true }
   if (currentView.value === 'sessions' && ordersOpen.value)    { ordersOpen.value = false;    return true }
   if (currentView.value === 'session-detail') { currentView.value = detailReturnView.value; return true }
   if (currentView.value === 'guest-result') { onLeaveGuestResult(); return true }
@@ -2320,6 +2321,7 @@ function _goHomeMain() {
   if (!isAuthenticated.value) {
     dashboardOpen.value = false
     settingsOpen.value = false
+    historyOpen.value = false
     ordersOpen.value = false
     currentView.value = 'landing'
     return
@@ -2327,6 +2329,7 @@ function _goHomeMain() {
   homeTab.value = 'home'
   dashboardOpen.value = false
   settingsOpen.value = false
+  historyOpen.value = false
   ordersOpen.value = false
   currentView.value = 'sessions'
 }
