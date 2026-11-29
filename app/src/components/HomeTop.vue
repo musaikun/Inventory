@@ -28,6 +28,7 @@ import { seasonBgOn } from '../composables/useSeasonBg.js'
 import { localDateKey } from '../utils/localDate.js'
 import { useSortSetup } from '../composables/useSortSetup.js'
 import { useConfig } from '../composables/useConfig.js'
+import { syncAutoTasks } from '../composables/useAutoTasks.js'
 import { STORAGE_KEYS } from '../utils/storageKeys.js'
 import { useMovements } from '../composables/useMovements.js'
 import { useHistory } from '../composables/useHistory.js'
@@ -48,7 +49,9 @@ const props = defineProps({
 })
 const emit = defineEmits(['go', 'stock', 'order', 'resume', 'openTodo', 'openBoard', 'openItem', 'firstImport', 'firstCount'])
 
-onMounted(() => { pullTasks(); pullChecklists() })
+// サーバーの一覧を取り込めたら、はじめにやること・導線に入っていない品目を自動で登録する（User決定 2026-11-29・useAutoTasks）
+const _tasksPulled = ref(false)
+onMounted(() => { pullTasks().then(ok => { if (ok) _tasksPulled.value = true }); pullChecklists() })
 
 // ── 日付（あいさつは出さない・User決定 2026-10-30）──
 const now = new Date()
@@ -138,14 +141,13 @@ const all = computed(() => homeStatus({
   checklists: checklistsForDay(today), progress: progressTasks.value, events: eventsOn(today),
   isDone: t => (t.assign === 'all' ? isMarkedByMe(t) || !!t.doneAt : !!t.doneAt),
 }, 999, 999))
-const fit = ref({ rows: 8, prog: 3, events: 2 })   // 測れない環境（テスト）では以前の上限
+const fit = ref({ rows: 8, prog: 3 })   // 測れない環境（テスト）では以前の上限
 // 欄は3つに分ける: イベント／今日のやること（遅れ・本日まで・定期を含む）／進行中（User 2026-11-29）
 const status = computed(() => {
   const a = all.value
   const today = a.rows.filter(x => x.kind !== '進行中'), prog = a.rows.filter(x => x.kind === '進行中')
-  const r = Math.min(fit.value.rows, today.length), p = Math.min(fit.value.prog, prog.length), e = Math.min(fit.value.events, a.events.length)
-  return { ...a, rows: today.slice(0, r), more: today.length - r, prog: prog.slice(0, p), progMore: prog.length - p,
-    events: a.events.slice(0, e), eventsMore: a.events.length - e }
+  const r = Math.min(fit.value.rows, today.length), p = Math.min(fit.value.prog, prog.length)
+  return { ...a, rows: today.slice(0, r), more: today.length - r, prog: prog.slice(0, p), progMore: prog.length - p }
 })
 let _fitRun = 0
 async function refit() {
@@ -153,22 +155,19 @@ async function refit() {
   if (!el || !el.clientHeight) return
   const run = ++_fitRun
   const a = all.value
-  fit.value = { rows: a.rows.length, prog: a.rows.length, events: a.events.length }
+  fit.value = { rows: a.rows.length, prog: a.rows.length }
   for (let i = 0; i < 200; i++) {
     await nextTick()
     if (run !== _fitRun) return                         // 途中で中身が変わった（新しい測り直しに任せる）
     if (el.scrollHeight <= el.clientHeight + 1) return  // 収まった
     const f = fit.value, st = status.value
-    const rows = st.rows.length, prog = st.prog.length, events = st.events.length
-    // 減らす順（今日のやることを最後まで残す）: 今日のやること（2件より多い分）→ 進行中（1件まで）→ イベント（1件まで）
-    // → 進行中 → 今日のやること（1件まで）→ イベント。1行の見せ方ではイベントは上の札（数で高さが変わらない）なので減らさない
-    const evOk = todayStyle.value === 'a'
+    const rows = st.rows.length, prog = st.prog.length
+    // 減らす順（今日のやることを最後まで残す）: 今日のやること（2件より多い分）→ 進行中（1件まで）
+    // → 進行中 → 今日のやること（1件まで）。イベントは上の札（数で高さが変わらない）なので減らさない
     if (rows > 2) fit.value = { ...f, rows: rows - 1 }
     else if (prog > 1) fit.value = { ...f, prog: prog - 1 }
-    else if (evOk && events > 1) fit.value = { ...f, events: events - 1 }
     else if (prog > 0) fit.value = { ...f, prog: prog - 1 }
     else if (rows > 1) fit.value = { ...f, rows: rows - 1 }
-    else if (evOk && events > 0) fit.value = { ...f, events: events - 1 }
     else return
   }
 }
@@ -218,16 +217,8 @@ const recent = computed(() => {
 })
 const BAR_PCT = x => `${Math.round(x * 100)}%`
 
-// ── 本日の状況の見せ方（User決定 2026-11-29・モック https://claude.ai/artifact/4RnWWJf7EhzdS7wJL9z4tH）──
-// 'b' 1件1行・○でその場で済み・「残り」と「次」・イベントは上に札・今の時刻に線（既定）／'a' 以前の3段。カードの右上で切り替え（端末ごと）
-function _readStyle() { try { return localStorage.getItem(STORAGE_KEYS.homeTodayStyle) === 'a' ? 'a' : 'b' } catch (_) { return 'b' } }
-const todayStyle = ref(_readStyle())
-function setTodayStyle(v) {
-  todayStyle.value = v
-  try { localStorage.setItem(STORAGE_KEYS.homeTodayStyle, v) } catch (_) { /* 覚えられなくても今は切り替わる */ }
-}
-// 入る件数は見せ方でも変わるので、切り替えたら測り直す（refit は上）
-watch([pageH, () => all.value.rows.map(r => r.key).join(), () => all.value.events.map(e => e.key).join(), () => props.firstRun, todayStyle], refit, { flush: 'post' })
+// 中身や高さが変わったら測り直す（refit は上）
+watch([pageH, () => all.value.rows.map(r => r.key).join(), () => all.value.events.map(e => e.key).join(), () => props.firstRun], refit, { flush: 'post' })
 const leftCount = computed(() => Math.max(0, total.value - doneCount.value))
 const hmLabel = t => String(t || '').replace(/^0/, '')
 // 次にやること: 札（遅れ・本日まで）の無い、今の時刻より後の最初の1件
@@ -266,7 +257,11 @@ const joinWaiting = computed(() => aliveTasks.value.filter(t => t.kind === 'staf
 
 // ── ショートカット ──
 const { axesProgress, freeSlot, openSortAxis, addSortAxis, routeStats, openRoute } = useSortSetup()
-const { moveAxisToRoute } = useConfig()
+const { moveAxisToRoute, config: _cfg, itemCount: _itemCount } = useConfig()
+const _autoState = computed(() => ({
+  hasItems: !!_cfg.isCustom && _itemCount.value > 0, places: routeStats.value.places.length, missing: routeStats.value.missing,
+}))
+watch([_tasksPulled, () => JSON.stringify(_autoState.value)], () => { if (_tasksPulled.value) syncAutoTasks(_autoState.value) })
 // 品目リスト整理 = 棚卸の導線（店に1つ）と、品目並び替え（仕入先など2つまで）の2つに分ける（User決定 2026-10-30）
 const hasRoute = computed(() => routeStats.value.places.length > 0)
 const routeLabel = computed(() => {
@@ -383,15 +378,8 @@ const gid = `ht-${Math.random().toString(36).slice(2, 8)}`
     <!-- 1枚目: 本日の状況。中ではスクロールさせない（上下のスワイプは画面の切り替え・User 2026-11-28） -->
     <div ref="p1El" class="ht-page p1" aria-label="本日の状況">
     <!-- 本日の状況（以前の「今日のやること」と「店の今」を1枚に・User決定 2026-11-12・D-042） -->
-    <section :class="['ht-today', todayStyle]" aria-label="本日の状況">
-      <!-- 見せ方の切り替え（1行 ⇄ 3段・端末ごと） -->
-      <button type="button" class="ht-sw" :aria-label="todayStyle === 'b' ? '3段の表示にする' : '1行の表示にする'" @click="setTodayStyle(todayStyle === 'b' ? 'a' : 'b')">
-        <svg v-if="todayStyle === 'b'" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="4" y="4" width="16" height="6" rx="1.5" /><rect x="4" y="14" width="16" height="6" rx="1.5" /></svg>
-        <svg v-else width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11" /><circle cx="4.5" cy="6" r="1.2" /><circle cx="4.5" cy="12" r="1.2" /><circle cx="4.5" cy="18" r="1.2" /></svg>
-      </button>
-
-      <!-- B: 1件1行（User決定 2026-11-29） -->
-      <template v-if="todayStyle === 'b'">
+    <section class="ht-today" aria-label="本日の状況">
+      <!-- 1件1行（User決定 2026-11-29。3段との切り替えはやめて1種類に） -->
         <div class="ht-bh">
           <button type="button" class="ht-bh-main" aria-label="今日の一覧を開く" @click="emit('openTodo')">
             <span :class="['ht-pr', { cel: celebrate }]" aria-hidden="true">
@@ -449,64 +437,6 @@ const gid = `ht-${Math.random().toString(36).slice(2, 8)}`
           </div>
           <button v-if="status.progMore" type="button" class="ht-more" @click="emit('openTodo')">ほか {{ status.progMore }}件 ›</button>
         </template>
-      </template>
-
-      <!-- A: 以前の3段 -->
-      <template v-else>
-      <button type="button" class="ht-th" aria-label="今日の一覧を開く" @click="emit('openTodo')">
-        <span class="ht-pr" aria-hidden="true">
-          <svg width="56" height="56" viewBox="0 0 56 56">
-            <circle cx="28" cy="28" :r="R" fill="none" stroke="#e2eef1" stroke-width="6" />
-            <circle cx="28" cy="28" :r="R" fill="none" :stroke="`url(#${gid})`" stroke-width="6" stroke-linecap="round" :stroke-dasharray="dash" transform="rotate(-90 28 28)" />
-          </svg>
-          <span>{{ doneCount }}/{{ total }}<small>済み</small></span>
-        </span>
-        <span class="ht-tx">
-          <span class="ht-tt">本日の状況<i>一覧 ›</i></span>
-          <small class="ht-sum">本日の分 {{ doneCount }}/{{ total }} 済み<template v-if="status.eventCount"> ・ イベント {{ status.eventCount }}</template><template v-if="status.progressCount"> ・ 進行中 {{ status.progressCount }}</template></small>
-        </span>
-      </button>
-      <!-- イベントとやることは分ける（User 2026-11-25） -->
-      <div v-if="status.events.length" class="ht-evs" aria-label="今日のイベント">
-        <span class="ht-cap">イベント</span>
-        <button v-for="e in status.events" :key="e.key" type="button" class="ht-ev" :data-key="e.key" :aria-label="`${e.title}を開く`" @click="emit('openItem', e.ref)">
-          <span class="t">{{ e.title }}</span><span :class="['due', { end: e.ends }]">{{ e.right }}</span>
-        </button>
-        <button v-if="status.eventsMore" type="button" class="ht-more" @click="emit('openTodo')">ほか {{ status.eventsMore }}件</button>
-      </div>
-      <span v-if="status.events.length || status.prog.length" class="ht-cap">今日のやること</span>
-      <div v-if="status.rows.length" class="ht-rows">
-        <!-- 3段でも ○ でその場で済みにできる（切り替えなくてよい・User 2026-11-29） -->
-        <div v-for="r in status.rows" :key="r.key" class="ht-ita" :data-key="r.key">
-          <button type="button" :class="['ht-ck', { open: !quickable(r) }]" :aria-label="quickable(r) ? `${r.title}を済みにする` : `${r.title}を開く`" @click="quickCheck(r)">
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10" /></svg>
-          </button>
-          <button type="button" :class="['ht-it', r.tag?.k]" :aria-label="`${r.title}を開く`" @click="emit('openItem', r.ref)">
-            <span class="ht-r1"><span class="t">{{ r.title }}</span><span v-if="r.kind" class="k">{{ r.kind }}</span><em v-if="r.tag" :class="r.tag.k">{{ r.tag.label }}</em></span>
-            <span class="ht-pb"><i :style="{ width: BAR_PCT(r.pct) }"></i></span>
-            <span class="ht-r3"><span>{{ r.left }}</span><span :class="['due', r.tag?.k]">{{ r.right }}</span></span>
-          </button>
-        </div>
-      </div>
-      <span v-else class="ht-none">{{ total ? 'ぜんぶ終わりました' : '今日のやることはありません' }}</span>
-      <button v-if="status.more" type="button" class="ht-more" @click="emit('openTodo')">ほか {{ status.more }}件</button>
-      <template v-if="status.prog.length">
-        <span class="ht-cap">進行中</span>
-        <div class="ht-rows">
-          <div v-for="r in status.prog" :key="r.key" class="ht-ita" :data-key="r.key">
-            <button type="button" class="ht-ck open" :aria-label="`${r.title}を開く`" @click="quickCheck(r)">
-              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10" /></svg>
-            </button>
-            <button type="button" :class="['ht-it', r.tag?.k]" :aria-label="`${r.title}を開く`" @click="emit('openItem', r.ref)">
-              <span class="ht-r1"><span class="t">{{ r.title }}</span><em v-if="r.tag" :class="r.tag.k">{{ r.tag.label }}</em></span>
-              <span class="ht-pb"><i :style="{ width: BAR_PCT(r.pct) }"></i><b v-if="r.plan !== null" class="plan" :style="{ left: BAR_PCT(r.plan) }" title="予定ではここまで"></b></span>
-              <span class="ht-r3"><span>{{ r.left }}</span><span :class="['due', r.tag?.k]">{{ r.right }}</span></span>
-            </button>
-          </div>
-        </div>
-        <button v-if="status.progMore" type="button" class="ht-more" @click="emit('openTodo')">ほか {{ status.progMore }}件</button>
-      </template>
-      </template>
     </section>
     <!-- ○ で済みにした直後の「元に戻す」 -->
     <div v-if="undoOf" class="ht-undo" role="status"><span>「{{ undoOf.title }}」済み</span><button type="button" @click="undoCheck">元に戻す</button></div>
@@ -706,42 +636,12 @@ button.ht-rc { cursor: pointer; }
 .ht-body.scrolled { -webkit-mask-image: linear-gradient(to bottom, transparent, #000 18px); mask-image: linear-gradient(to bottom, transparent, #000 18px); }
 .ht-today { position: relative; z-index: 1; width: calc(100% - 28px); margin: 0 14px; color: var(--text);
   background: rgba(255,255,255,.97); border-radius: 20px; padding: 14px; box-shadow: 0 10px 28px rgba(6,34,43,.18); display: grid; gap: 6px; }
-.ht-th { display: flex; gap: 12px; align-items: center; border: none; background: none; padding: 0 0 8px; font: inherit; color: inherit; text-align: left; cursor: pointer; border-bottom: 1px solid #e2ecef; }
 .ht-pr { flex: none; position: relative; width: 56px; height: 56px; }
 .ht-pr > span { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; font-weight: 900; font-size: 14px; line-height: 1.1; font-variant-numeric: tabular-nums; }
 .ht-pr small { font-size: 9px; color: var(--text-muted); font-weight: 700; }
-.ht-tx { flex: 1; min-width: 0; display: grid; gap: 3px; }
-.ht-tt { font-size: 16px; font-weight: 900; color: var(--text); display: flex; justify-content: space-between; align-items: baseline; gap: 6px; }
-.ht-tt i { font-style: normal; font-size: 12.5px; font-weight: 800; color: var(--primary); white-space: nowrap; }
-.ht-sum { font-size: 11.5px; font-weight: 700; color: var(--text-muted); }
-/* 1行＝名前と札・進み具合の棒（進行中は予定の印）・担当と日時 */
-.ht-rows { display: grid; }
 .ht-cap { display: block; margin: 10px 0 2px; font-size: 11px; font-weight: 800; letter-spacing: .08em; color: var(--text-muted); }
-.ht-evs { display: grid; }
-.ht-evs .ht-cap { color: #c2410c; }
-.ht-ev { display: flex; align-items: center; gap: 8px; padding: 8px 0; border: none; border-top: 1px solid #e2ecef; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
-.ht-ev .t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; padding-left: 8px; border-left: 3px solid #c2410c; }
-.ht-ev .due { flex: none; font-size: 12px; color: var(--text-muted); }
-.ht-ev .due.end { color: #c2410c; font-weight: 700; }
-.ht-it { display: grid; gap: 5px; padding: 9px 0; border: none; border-top: 1px solid #e2ecef; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
-.ht-it:first-child { border-top: none; }
-.ht-r1 { display: flex; align-items: center; gap: 6px; min-width: 0; }
-.ht-r1 .t { flex: 1; min-width: 0; font-size: 14px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.ht-r1 .k { flex: none; font-size: 10px; font-weight: 800; border-radius: 6px; padding: 1px 6px; background: #ece9fd; color: #4c35b5; }
-.ht-r1 .k.p { background: #e0f2fe; color: #075985; }
-.ht-r1 em { flex: none; font-style: normal; font-size: 10.5px; font-weight: 900; border-radius: 6px; padding: 0 6px; line-height: 18px; }
-.ht-r1 em.late { background: #fef2f2; color: #dc2626; } .ht-r1 em.today { background: #fff1e6; color: #c2410c; } .ht-r1 em.tmr { background: #fef9c3; color: #a16207; }
-.ht-pb { position: relative; height: 8px; border-radius: 4px; background: #dcedf2; }
-.ht-pb i { position: absolute; inset: 0 auto 0 0; border-radius: 4px; background: var(--primary); }
-.ht-it.late .ht-pb { background: #fef2f2; } .ht-it.late .ht-pb i { background: #dc2626; }
-.ht-pb .plan { position: absolute; top: -3px; width: 14px; height: 14px; margin-left: -7px; border-radius: 50%; background: #fff; border: 2.5px solid #12303a; box-sizing: border-box; }
-.ht-r3 { display: flex; justify-content: space-between; gap: 8px; font-size: 11px; font-weight: 700; color: #94a3b8; font-variant-numeric: tabular-nums; }
-.ht-r3 > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ht-r3 .due { flex: none; } .ht-r3 .due.late { color: #dc2626; font-weight: 900; } .ht-r3 .due.today { color: #c2410c; font-weight: 900; } .ht-r3 .due.tmr { color: #a16207; font-weight: 900; }
-.ht-sw { position: absolute; top: 10px; right: 10px; z-index: 2; width: 30px; height: 30px; display: grid; place-items: center; border: none; border-radius: 9px; background: #eef4f6; color: var(--text-muted); cursor: pointer; padding: 0; }
-.ht-today.a .ht-tt { padding-right: 34px; }
-/* B: 1件1行 */
-.ht-bh { display: flex; align-items: center; gap: 6px; padding-right: 36px; }
+/* 1件1行 */
+.ht-bh { display: flex; align-items: center; gap: 6px; }
 .ht-bh-main { flex: 1; min-width: 0; display: flex; gap: 12px; align-items: center; border: none; background: none; padding: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; }
 .ht-bh-tx { min-width: 0; display: grid; gap: 2px; }
 .ht-bh-tx b { font-size: 18px; font-weight: 900; color: var(--text); font-variant-numeric: tabular-nums; }
@@ -774,9 +674,6 @@ button.ht-rc { cursor: pointer; }
   padding: 10px 10px 10px 16px; border-radius: 14px; background: #12303a; color: #fff; font-size: 13.5px; font-weight: 700; box-shadow: 0 8px 24px rgba(0,0,0,.25); }
 .ht-undo span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ht-undo button { flex: none; border: none; border-radius: 9px; padding: 7px 12px; background: #fff; color: var(--primary); font: inherit; font-weight: 800; cursor: pointer; }
-.ht-ita { display: flex; align-items: center; gap: 8px; border-top: 1px solid #e2ecef; }
-.ht-rows > .ht-ita:first-child { border-top: none; }
-.ht-ita > .ht-it { flex: 1; min-width: 0; border-top: none; }
 .ht-more { border: none; background: none; font: inherit; font-size: 11.5px; font-weight: 800; color: var(--primary); text-align: center; cursor: pointer; min-height: 32px; }
 .ht-none { font-size: 13px; color: var(--text-muted); font-weight: 700; text-align: center; padding: 4px 0 2px; }
 

@@ -22,6 +22,7 @@ import { isAdmin, can } from './useAuth.js'
 import * as R from '../services/taskRights.js'
 import { loadTasksFromD1, saveTaskToD1, markTaskInD1, loadTaskNotesFromD1, addTaskNoteToD1 } from './useStore.js'
 import { ownPushEndpoint } from './usePush.js'
+import { AUTO_BY } from '../services/autoTasks.js'
 
 export const TASK_TEXT_MAX = 200
 export const TASK_NOTE_MAX = 500
@@ -163,7 +164,15 @@ function _assignFields(a) {
 /** @param {{ mode: string, id?: string, name?: string }} [assign] 担当（省略は「誰でも」） */
 /** @param {{ visibility?: 'admins'|null }} [opts] 'admins' ＝ 管理者だけに見せる（管理者だけが付けられる・2026-10-15） */
 export const TASK_CATEGORIES = ['prep', 'clean', 'order', ...EVENT_CATEGORIES]   // 予定ボードの色（null＝やること・migration 0036）とイベント
-export function addTask(date, text, assign = null, dueTime = null, { visibility = null, progress = null, deadline = null, note = null, endTime = null, category = null, steps = null } = {}) {
+export function addTask(date, text, assign = null, dueTime = null, opts = {}) {
+  const t = _build(date, text, assign, dueTime, opts)
+  if (!t) return null
+  _data.list.push(t)
+  _persist()
+  _send(t)
+  return t
+}
+function _build(date, text, assign, dueTime, { visibility = null, progress = null, deadline = null, note = null, endTime = null, category = null, steps = null } = {}) {
   const body = String(text ?? '').trim().slice(0, TASK_TEXT_MAX)
   if (!body || !_dateOk(date)) return null
   const now = _now()
@@ -185,10 +194,33 @@ export function addTask(date, text, assign = null, dueTime = null, { visibility 
   }
   const end = _time(endTime)
   if (t.dueTime && end && end > t.dueTime) t.endTime = end
+  return t
+}
+
+// ── アプリが自動で作るやること（はじめにやること・導線に入っていない品目・User決定 2026-11-29）──
+// 中身は人のやることと同じ（管理者だけに見せる・人が済み・消すもできる）。id が 'auto_' で始まり、作った人は AUTO_BY。
+// 決まった id で作るので、消した行（deletedAt）が残っていれば二度と作らない（どの端末でも）。決め方は useAutoTasks.js
+export { AUTO_BY }
+export const isAutoTask = t => typeof t?.id === 'string' && t.id.startsWith('auto_')
+export function autoTasksOf(prefix) { return _data.list.filter(t => t.id.startsWith(prefix)) }
+export function addAutoTask(id, date, text, note = '') {
+  if (!id.startsWith('auto_') || _data.list.some(x => x.id === id) || !isAdmin.value) return null
+  const t = _build(date, text, null, null, { visibility: 'admins', note })
+  if (!t) return null
+  Object.assign(t, { id, createdBy: AUTO_BY })
   _data.list.push(t)
   _persist()
   _send(t)
   return t
+}
+/** 自動のやることを、アプリが直す（文面・日付）・済みにする。管理者の端末だけ */
+export function patchAutoTask(id, fields) {
+  const t = _data.list.find(x => x.id === id)
+  if (!t || !isAutoTask(t) || t.deletedAt || !isAdmin.value) return null
+  return _patch(id, fields)
+}
+export function completeAutoTask(id, fields = {}) {
+  return patchAutoTask(id, { ...fields, doneAt: _now(), doneBy: AUTO_BY, doneById: actorId() })
 }
 
 function _patch(id, fields) {

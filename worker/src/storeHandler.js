@@ -2113,6 +2113,7 @@ function _iso(v) { return typeof v === 'string' && !Number.isNaN(Date.parse(v)) 
 
 // GET /store/:code/tasks?sinceDays=N … N日前以降の日付のやること（消したものも含む）と、まだ終わっていない古いもの。
 // 「いつか」（日付なし＝task_date ''）は、終わっていないものと N日以内に終えた・消したもの（2026-10-13）
+// アプリが自動で作るやること（id 'auto_…'）を人が消した行は、いつまでも返す（消したら二度と作らない目印・2026-11-29）
 export async function handleTasksGet(db, code, sinceDays, { admin = true } = {}) {
   const since = _sinceDate(sinceDays, 120)
   const rows = (await db.prepare(`
@@ -2120,7 +2121,8 @@ export async function handleTasksGet(db, code, sinceDays, { admin = true } = {})
       assign_mode, assignee_id, assignee_name, done_list_json, due_time, prev_done_at, prev_done_by_id, kind, ref_id, visibility,
       progress, wait_note, deadline, steps_json, last_note, last_note_by, last_note_at, note, end_time, category
     FROM tasks WHERE shop_code = ? AND (task_date >= ? OR (done_at IS NULL AND deleted_at IS NULL)
-      OR (task_date = '' AND updated_at >= ?))
+      OR (task_date = '' AND updated_at >= ?)
+      OR (deleted_at IS NOT NULL AND id LIKE 'auto!_%' ESCAPE '!'))
       AND (visibility IS NULL OR ? = 1)
     ORDER BY task_date DESC LIMIT 2000
   `).bind(code, since, since, admin ? 1 : 0).all()).results ?? []   // 管理者だけのやることは管理者にだけ（2026-10-15）
