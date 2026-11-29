@@ -1,4 +1,5 @@
 <script setup>
+import AppWordmark from './AppWordmark.vue'
 import LineIcon from './LineIcon.vue'
 import { computed } from 'vue'
 import { shopCode } from '../composables/useStore.js'
@@ -49,9 +50,8 @@ const activeView = computed(() =>
 <template>
   <nav class="dt-nav" aria-label="メインナビゲーション">
     <div class="dt-nav-brand">
-      <span class="dt-nav-logo" aria-hidden="true"><LineIcon name="clipboard" /></span>
       <span class="dt-nav-brand-text">
-        <span class="dt-nav-name">pantops</span>
+        <AppWordmark :size="20" class="dt-nav-name" />
         <span v-if="shopCode" class="dt-nav-shop">店舗 {{ shopCode }}</span>
       </span>
     </div>

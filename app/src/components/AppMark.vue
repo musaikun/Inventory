@@ -4,7 +4,8 @@
  * ホームの上部と在庫タブの見出しで同じ形にする（User 2026-11-28。以前は在庫タブだけ重なったカード付き・光のにじみ付き）。
  * 同じ画面に複数あってもグラデーションの id がぶつからないよう、置くたびに id を変える。
  */
-defineProps({ size: { type: Number, default: 24 } })
+// color: 1色にしたいとき（濃い地の上の白など）。無ければ輪のいつもの色の流れ
+defineProps({ size: { type: Number, default: 24 }, color: { type: String, default: '' } })
 const gid = `appmark-${Math.random().toString(36).slice(2, 9)}`
 </script>
 
@@ -15,7 +16,7 @@ const gid = `appmark-${Math.random().toString(36).slice(2, 9)}`
         <stop offset="0" stop-color="#2563eb" /><stop offset=".55" stop-color="#22d3ee" /><stop offset="1" stop-color="#34d399" />
       </linearGradient>
     </defs>
-    <ellipse cx="20" cy="20" rx="16" ry="10" transform="rotate(-18 20 20)" fill="none" :stroke="`url(#${gid})`" stroke-width="3.4" />
+    <ellipse cx="20" cy="20" rx="16" ry="10" transform="rotate(-18 20 20)" fill="none" :stroke="color || `url(#${gid})`" stroke-width="3.4" />
   </svg>
 </template>
 

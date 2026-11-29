@@ -15,7 +15,7 @@
  */
 import LineIcon from './LineIcon.vue'
 import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue'
-import AppMark from './AppMark.vue'
+import AppWordmark from './AppWordmark.vue'
 import { tasksOn, eventsOn, overdueTasks, carriedTasks, isMarkedByMe, pullTasks, progressTasks, newTasks, todayOpenCount, toggleTask, canToggleTask } from '../composables/useTasks.js'
 import { checklistsForDay, pullChecklists } from '../composables/useChecklists.js'
 import { homeStatus } from '../services/homeStatus.js'
@@ -26,7 +26,6 @@ import { useWeather } from '../composables/useWeather.js'
 import { ringColors, seasonMotifs, DEFAULT_RING } from '../services/seasonBg.js'
 import { seasonBgOn } from '../composables/useSeasonBg.js'
 import { localDateKey } from '../utils/localDate.js'
-import { APP_NAME } from '../appInfo.js'
 import { useSortSetup } from '../composables/useSortSetup.js'
 import { useConfig } from '../composables/useConfig.js'
 import { STORAGE_KEYS } from '../utils/storageKeys.js'
@@ -366,8 +365,7 @@ const gid = `ht-${Math.random().toString(36).slice(2, 8)}`
     </div>
     <!-- 上部は1行だけ（名前・店名・日付・天気・User決定 2026-11-28） -->
     <header class="ht-hd">
-      <AppMark :size="22" />
-      <span class="ht-brand">{{ APP_NAME }}</span>
+      <AppWordmark :size="20" />
       <span v-if="storeName" class="ht-store">{{ storeName }}</span>
       <span class="ht-when"><span>{{ dateLabel }}</span><span v-if="wx" class="ht-wx" :title="wx.text"><LineIcon :name="wx.icon" />{{ wx.short }}</span></span>
     </header>
@@ -396,7 +394,7 @@ const gid = `ht-${Math.random().toString(36).slice(2, 8)}`
               <span>{{ doneCount }}/{{ total }}<small>済み</small></span>
             </span>
             <span class="ht-bh-tx">
-              <b>{{ leftCount ? `残り ${leftCount}件` : total ? 'ぜんぶ終わりました' : '今日のやることはありません' }}</b>
+              <b>{{ leftCount ? `残り ${leftCount}件` : total ? 'ぜんぶ終わりました' : '本日の状況' }}</b>
               <small v-if="nextRow">次 <i>{{ hmLabel(nextRow.time) }}</i> {{ nextRow.title }}</small>
               <small v-else-if="status.eventCount || status.progressCount"><template v-if="status.eventCount">イベント {{ status.eventCount }}</template><template v-if="status.eventCount && status.progressCount"> ・ </template><template v-if="status.progressCount">進行中 {{ status.progressCount }}</template></small>
             </span>
@@ -623,7 +621,6 @@ const gid = `ht-${Math.random().toString(36).slice(2, 8)}`
 @media (prefers-reduced-motion: reduce) { .ht-mot { display: none; } }
 .ht-hd { position: relative; z-index: 1; flex: none; display: flex; align-items: center; gap: 8px; color: var(--text, #12303a);
   padding: calc(12px + env(safe-area-inset-top, 0px)) 16px 6px; }
-.ht-brand { font-weight: 900; letter-spacing: .08em; font-size: 15px; }
 .ht-store { font-size: 11px; font-weight: 700; padding: 2px 9px; border-radius: 999px; background: rgba(14,116,144,.08); border: 1px solid rgba(14,116,144,.2); color: var(--text-muted); max-width: 34%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ht-when { margin-left: auto; display: flex; align-items: center; gap: 8px; font-size: 12.5px; font-weight: 700; color: var(--text-muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .ht-wx { display: inline-flex; align-items: center; gap: 2px; }

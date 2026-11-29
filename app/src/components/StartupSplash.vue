@@ -14,6 +14,7 @@
  */
 import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
 import { APP_NAME, APP_TAGLINE } from '../appInfo.js'
+import AppWordmark from './AppWordmark.vue'
 
 const props = defineProps({
   ready:    { type: Boolean, default: false },
@@ -80,7 +81,7 @@ onBeforeUnmount(() => timers.forEach(clearTimeout))
           :style="{ strokeDashoffset: 520 * (1 - shownProgress) }" />
       </svg>
     </div>
-    <div class="ss-name">{{ APP_NAME }}<small v-if="APP_TAGLINE">{{ APP_TAGLINE }}</small></div>
+    <div class="ss-name"><AppWordmark :size="30" light /><small v-if="APP_TAGLINE">{{ APP_TAGLINE }}</small></div>
   </div>
 </template>
 

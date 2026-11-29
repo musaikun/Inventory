@@ -1,4 +1,5 @@
 <script setup>
+import AppWordmark from './AppWordmark.vue'
 import LineIcon from './LineIcon.vue'
 import { ref } from 'vue'
 import { register, login, staffLogin, pinProblem } from '../composables/useAuth.js'
@@ -117,8 +118,7 @@ function onLoginPinInput(e) {
 <template>
   <div class="auth-page">
     <div class="auth-card">
-      <div class="auth-logo"><LineIcon name="store" /></div>
-      <h1 class="auth-title">pantops</h1>
+      <h1 class="auth-title"><AppWordmark :size="34" /></h1>
       <p class="auth-subtitle">店舗アカウントでログインすると<br>在庫と業務をみんなで共有できます</p>
 
       <!-- タブ切り替え -->

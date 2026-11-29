@@ -1,6 +1,6 @@
 {
   "name": "inventory-app",
-  "version": "0.231.0",
+  "version": "0.232.0",
   "private": true,
   "scripts": {
     "dev": "vite",
@@ -12,6 +12,7 @@
     "test:watch": "vitest"
   },
   "dependencies": {
+    "@fontsource/quicksand": "^5.3.0",
     "@rive-app/webgl2": "2.42.0",
     "@zxing/browser": "^0.2.0",
     "jsqr": "^1.4.0",
