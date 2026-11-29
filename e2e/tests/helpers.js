@@ -59,7 +59,6 @@ export async function login(page, code, pin = PIN) {
 export async function startFirstStocktake(page) {
   await page.getByText('棚卸', { exact: true }).first().click()
   await page.getByText('数えながら登録して始める').click()
-  await page.getByRole('button', { name: 'はじめる' }).click()
 }
 
 /** 棚卸画面で新しい品目を登録し、テンキーで数量を入れて確定する */
@@ -94,7 +93,7 @@ export async function openRoom(host) {
   return link.replace(/^https?:\/\/[^/?]+/, '')
 }
 
-/** 招待リンクから、ログインしていない端末がゲストとして参加する。使い方の案内は閉じる。
+/** 招待リンクから、ログインしていない端末がゲストとして参加する。
  *  setup(ctx) はページを開く前に呼ぶ（WebSocket の中継を仕込むなど） */
 export async function joinAsGuest(browser, invitePath, name, { setup } = {}) {
   const ctx = await browser.newContext()
@@ -106,8 +105,6 @@ export async function joinAsGuest(browser, invitePath, name, { setup } = {}) {
   await page.getByPlaceholder(/./).last().fill(name)
   await page.getByRole('button', { name: '参加する' }).click()
   await expect(page.getByText(/ルーム [A-Z0-9]+ に参加しました/)).toBeVisible()
-  const intro = page.getByRole('button', { name: 'はじめる' })
-  if (await intro.isVisible().catch(() => false)) await intro.click()
   return { ctx, page }
 }
 

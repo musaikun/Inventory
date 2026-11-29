@@ -95,7 +95,6 @@ beforeEach(() => {
   localStorage.setItem('_auth_token', 'tok-1')
   localStorage.setItem('_auth_store_name', 'A店')
   localStorage.setItem('_shop_code', 'STOREA')
-  localStorage.setItem('tanaoro_onboarded', '1')   // 初回オンボーディングに戻るを食わせない
 })
 
 afterEach(() => {

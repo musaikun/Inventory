@@ -17,7 +17,6 @@ import { notify } from '../composables/askConfirm.js'
 import LineIcon from './LineIcon.vue'
 import { ref, computed, onUnmounted } from 'vue'
 import { can, denyMessage } from '../composables/useAuth.js'
-import DismissibleHint from './DismissibleHint.vue'
 import { useConfig, itemIdOf } from '../composables/useConfig.js'
 import { useStockView } from '../composables/useStockView.js'
 import { registerInnerLayerCloser } from '../composables/appMenuState.js'
@@ -221,7 +220,6 @@ onUnmounted(registerInnerLayerCloser(() => {
 
     <div v-else class="sp-body">
       <input v-model="search" type="text" class="sp-search" placeholder="品目名で絞り込み" />
-      <DismissibleHint id="stock-basis2" tag="p" class="sp-hint">数字は<b>棚卸の数に入庫・出庫を足し引きした数</b>です。使った分は出庫で減らします。</DismissibleHint>
 
       <div class="sp-chips" role="group" aria-label="絞り込み">
         <button
@@ -235,15 +233,6 @@ onUnmounted(registerInnerLayerCloser(() => {
         <HiddenItemsList :editable="!locked" />
       </template>
       <template v-else>
-      <DismissibleHint v-if="activeFilter === 'low'" id="stock-low" tag="p" class="sp-hint">
-        発注点を設定した {{ reorderSetCount }}品目のうち、在庫が発注点以下の品目です。
-      </DismissibleHint>
-      <DismissibleHint v-if="activeFilter === 'exp'" id="stock-exp" tag="p" class="sp-hint">
-        入庫のときに入れた期限が3日以内・切れた品目です。残りは古い入庫から使ったとみなして出しています。
-      </DismissibleHint>
-      <DismissibleHint v-if="activeFilter === 'check'" id="stock-check" tag="p" class="sp-hint">
-        空欄のある品目・しばらく数えていない品目です。行をタップして品目シートの「直す」で埋めると、一覧から外れます。
-      </DismissibleHint>
       <InventoryTable
         :inventory="{}"
         :filled-count="0"
@@ -348,12 +337,10 @@ onUnmounted(registerInnerLayerCloser(() => {
 .sp-back { border: none; background: none; color: var(--primary, #0e7490); font-size: 14px; font-weight: 700; cursor: pointer; padding: 4px 2px; }
 .sp-title { font-size: 16px; font-weight: 800; color: #12303a; }
 .sp-body { padding: 12px 0 0; }
-.sp-body > .sp-search, .sp-body > .sp-hint { margin-left: 12px; margin-right: 12px; width: calc(100% - 24px); }
+.sp-body > .sp-search { margin-left: 12px; margin-right: 12px; width: calc(100% - 24px); }
 /* 表の左右の余白は InventoryTable 側（6px） */
 .sp-search { width: 100%; box-sizing: border-box; border: 1.5px solid #d6e6ea; border-radius: 10px; padding: 10px 12px; font-size: 14px; margin-bottom: 6px; background: #fff; }
 .sp-search:focus { outline: none; border-color: #7d969c; }
-.sp-hint { font-size: 11.5px; color: #7d969c; margin: 0 2px 8px; line-height: 1.6; }
-.sp-hint b { color: #4c6a72; }
 
 .sp-chips { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; margin: 0 12px 8px; padding: 2px 0; }
 .sp-chips::-webkit-scrollbar { display: none; }

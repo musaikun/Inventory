@@ -18,7 +18,6 @@ import LineIcon from './LineIcon.vue'
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import NumPad from './NumPad.vue'
 import NoteField from './NoteField.vue'
-import CoachDemo from './CoachDemo.vue'
 import { orderRefs, unusualOrder } from '../services/orderRefs.js'
 
 const props = defineProps({
@@ -103,13 +102,6 @@ function onKey(e) {
 onMounted(() => document.addEventListener('keydown', onKey))
 onUnmounted(() => document.removeEventListener('keydown', onKey))
 
-const coach = ref(null)
-const COACH_STEPS = [
-  { caption: 'まず数を打ちます（発注数でも、数えた在庫でも）' },
-  { caption: '発注数が分かっていれば「発注」を押して、次の品目へ' },
-  { caption: '迷ったら、数えた在庫を打って「在庫」。発注はあとで決めます' },
-  { caption: 'あとで開くと、在庫と参考の数（推奨など）が出ます。押して「発注」' },
-]
 </script>
 
 <template>
@@ -122,7 +114,6 @@ const COACH_STEPS = [
         <div class="os-name-row">
           <button class="os-nav" type="button" :disabled="!canPrev" aria-label="前の品目" @click="navigate('prev')">◀</button>
           <span class="os-name">{{ ingredient }}</span>
-          <button class="os-help" type="button" aria-label="使い方を見る" @click="coach?.open()">？</button>
           <button class="os-nav" type="button" :disabled="!canNext" aria-label="次の品目" @click="navigate('next')">▶</button>
         </div>
         <!-- 参考（押せない札）。在庫を打たずに決められる品目を増やす -->
@@ -178,24 +169,6 @@ const COACH_STEPS = [
         <button v-if="typed === ''" type="button" class="os-btn none wide" @click="chooseNone">発注なしで確定</button>
       </div>
 
-      <CoachDemo ref="coach" id="coach-order-type-first" title="発注の入れ方" :steps="COACH_STEPS">
-        <template #scene="{ step: s }">
-          <div class="cs">
-            <div class="cs-name">キャベツ</div>
-            <div v-if="s === 3" class="cs-chips"><span class="cs-st">在庫 3玉 ✓</span></div>
-            <div :class="['cs-disp', { order: s === 3 }]">{{ s === 3 ? '2' : '3' }}</div>
-            <div v-if="s === 3" class="cs-chips"><span class="cs-tap">推奨 2口</span><span>前回 3口</span></div>
-            <div class="cs-two">
-              <span :class="['cs-b', 'o', { hit: s === 1 || s === 3 }]">発注 {{ s === 3 ? 2 : 3 }}口</span>
-              <span :class="['cs-b', 's', { hit: s === 2 }]">在庫 {{ s === 3 ? 2 : 3 }}玉</span>
-            </div>
-            <span v-if="s === 0" class="cs-finger f0"><LineIcon name="pointer" /></span>
-            <span v-if="s === 1" class="cs-finger f1"><LineIcon name="pointer" /></span>
-            <span v-if="s === 2" class="cs-finger f2"><LineIcon name="pointer" /></span>
-            <span v-if="s === 3" class="cs-finger f3"><LineIcon name="pointer" /></span>
-          </div>
-        </template>
-      </CoachDemo>
     </div>
   </div>
 </template>
@@ -206,8 +179,7 @@ const COACH_STEPS = [
 .os-head { background: var(--primary-weak, #ecfeff); border-radius: 12px; padding: 10px; display: grid; gap: 6px; }
 .os-name-row { display: flex; align-items: center; gap: 6px; }
 .os-name { flex: 1; min-width: 0; text-align: center; font-size: 17px; font-weight: 900; color: var(--primary-deep, #155e75); }
-.os-nav, .os-help { flex: none; width: 34px; height: 34px; border: none; border-radius: 9px; background: var(--primary-soft, #cffafe); color: var(--primary, #0e7490); font-weight: 900; cursor: pointer; }
-.os-help { width: 28px; height: 28px; border-radius: 50%; font-size: 13px; }
+.os-nav { flex: none; width: 34px; height: 34px; border: none; border-radius: 9px; background: var(--primary-soft, #cffafe); color: var(--primary, #0e7490); font-weight: 900; cursor: pointer; }
 .os-nav:disabled { opacity: .28; cursor: default; }
 .os-facts { display: flex; justify-content: center; gap: 5px; flex-wrap: wrap; }
 .os-fact { font-size: 11px; font-weight: 800; padding: 2px 8px; border-radius: 999px; background: #fff; border: 1px solid var(--border, #d6e6ea); color: var(--text-muted, #4c6a72); }
@@ -236,26 +208,4 @@ const COACH_STEPS = [
 .os-btn.wide { flex: 1; min-height: 44px; }
 .os-foot { display: flex; gap: 8px; align-items: center; }
 .os-link { border: none; background: none; color: var(--text-muted, #4c6a72); font-weight: 800; font-size: 13px; padding: 10px 8px; cursor: pointer; }
-/* お手本 */
-.cs { display: grid; gap: 8px; position: relative; }
-.cs-name { text-align: center; font-weight: 900; color: var(--primary-deep, #155e75); }
-.cs-disp { border: 2px solid var(--primary, #0e7490); border-radius: 10px; background: #fff; text-align: center; font-size: 26px; font-weight: 900; padding: 6px; }
-.cs-disp.order { border-color: #16a34a; background: #f0fdf4; }
-.cs-chips { display: flex; gap: 6px; justify-content: center; }
-.cs-chips span { font-size: 11px; font-weight: 800; padding: 4px 8px; border-radius: 999px; border: 1px solid #a5f3fc; background: #ecfeff; color: var(--primary, #0e7490); }
-.cs-chips .cs-tap { outline: 3px solid #fbbf24; }
-.cs-chips .cs-st { color: #0369a1; border-color: #7dd3fc; background: #fff; }
-.cs-two { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
-.cs-b { border-radius: 10px; padding: 10px 4px; text-align: center; font-weight: 900; font-size: 13px; transition: transform .2s, box-shadow .2s; }
-.cs-b.o { background: #16a34a; color: #fff; }
-.cs-b.s { background: #fff; color: #b45309; border: 2px solid #fdba74; }
-.cs-b.n { background: #f1f5f9; color: #475569; }
-.cs-b.hit { transform: scale(1.06); box-shadow: 0 0 0 3px #fbbf24; }
-.cs-finger { position: absolute; font-size: 26px; animation: cs-tap 1.1s ease-in-out infinite; }
-.cs-finger.f0 { left: 58%; top: 46px; }
-.cs-finger.f1 { left: 18%; bottom: -6px; }
-.cs-finger.f2 { right: 18%; bottom: -6px; }
-.cs-finger.f3 { left: 47%; top: 116px; }
-@keyframes cs-tap { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-6px) scale(.92); } }
-@media (prefers-reduced-motion: reduce) { .cs-finger { animation: none; } .cs-b { transition: none; } }
 </style>

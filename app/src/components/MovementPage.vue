@@ -1,7 +1,6 @@
 <script setup>
 import LineIcon from './LineIcon.vue'
 import { ref, computed, onMounted } from 'vue'
-import DismissibleHint from './DismissibleHint.vue'
 import { useConfig } from '../composables/useConfig.js'
 import { useMovements, deliveryLinesFromOrder, unreflectedOrders } from '../composables/useMovements.js'
 import { useMovementDraft } from '../composables/useMovementDraft.js'
@@ -152,7 +151,6 @@ function onSave() {
       <button :class="['mv-tab', 'out', { on: mode === 'out' }]" @click="setMode('out')"><LineIcon name="upload" /> 出庫</button>
       <div class="mv-tab-ind" :class="mode" :style="{ transform: `translateX(${tabIndex * 100}%)` }"></div>
     </div>
-    <DismissibleHint id="movement-swipe" class="mv-swipe-hint">‹ スワイプで切替 ›</DismissibleHint>
 
     <div
       class="mv-scroll"
@@ -198,8 +196,6 @@ function onSave() {
       <!-- 品目検索。表の絞り込みへ渡す -->
       <input v-model="search" type="text" class="mv-search" placeholder="品目名で絞り込み" />
 
-      <DismissibleHint v-if="mode === 'in'" id="movement-in" class="mv-hint">納品分を入力。入数がある品目は「＋箱」でケース単位（バラに換算）。</DismissibleHint>
-      <DismissibleHint v-else-if="mode === 'out'" id="movement-out" class="mv-hint">使用・廃棄した数を個（バラ）で入力。</DismissibleHint>
       </div><!-- /.mv-controls-wrap -->
 
       <!-- 品目一覧。棚卸・発注とまったく同じ表を使う。行タップで数量シート -->
@@ -278,7 +274,6 @@ function onSave() {
 .mv-tab-ind.order { background: #f59e0b; }
 .mv-tab-ind.in  { background: #10b981; }
 .mv-tab-ind.out { background: #ef4444; }
-.mv-swipe-hint { text-align: center; font-size: 10.5px; font-weight: 700; color: #bfd6dc; letter-spacing: 0.08em; padding: 5px 0 0; background: #f6fafb; }
 
 .mv-gear { border: none; background: none; font-size: 18px; color: #4c6a72; cursor: pointer; padding: 4px 2px; -webkit-tap-highlight-color: transparent; }
 .mv-gear.alone { margin-left: auto; }
@@ -354,9 +349,7 @@ function onSave() {
 
 .mv-search { width: 100%; border: 1.5px solid #d6e6ea; border-radius: 10px; padding: 10px 12px; font-size: 14px; margin-bottom: 8px; }
 .mv-search:focus { outline: none; border-color: #7d969c; }
-.mv-hint { font-size: 11.5px; color: #7d969c; margin-bottom: 10px; line-height: 1.6; }
 /* 理論在庫の誤差要因は隠さない（甘い数字を出さない） */
-.mv-hint-caveat { color: #b45309; }
 
 /* 在庫タブの数量セル。表の qty-display と同じ形で、要補充だけ色を変える */
 .mv-theo-cell.low { color: #b91c1c; }

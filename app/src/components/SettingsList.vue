@@ -19,7 +19,6 @@ import { settingsSection } from '../composables/appMenuState.js'
 import { staffPageOpen } from '../composables/staffNav.js'
 import { pushSubscribed } from '../composables/usePush.js'
 import { useWeather } from '../composables/useWeather.js'
-import { hiddenHintCount } from '../composables/useHints.js'
 import pkg from '../../package.json'
 
 const props = defineProps({
@@ -147,9 +146,6 @@ async function save() {
         <button type="button" class="sl-it" role="switch" :aria-checked="seasonBgOn" @click="setSeasonBg(!seasonBgOn)">
           <span class="sl-ic"><LineIcon name="leaf" /></span><span class="sl-tx"><b>季節の背景</b><small>ホームの背景を月ごとに変える</small></span>
           <span :class="['sl-val', { on: seasonBgOn }]">{{ seasonBgOn ? 'ON' : 'OFF' }}</span>
-        </button>
-        <button type="button" class="sl-it" @click="open('hints')">
-          <span class="sl-ic"><LineIcon name="idea" /></span><span class="sl-tx"><b>消した説明を戻す</b><small>{{ hiddenHintCount ? `${hiddenHintCount}件` : '消した説明はありません' }}</small></span><span class="sl-ar" aria-hidden="true">›</span>
         </button>
         <button type="button" class="sl-it" @click="open('cache')">
           <span class="sl-ic"><LineIcon name="brush" /></span><span class="sl-tx"><b>表示の不具合をリセット</b><small>データは消えません</small></span><span class="sl-ar" aria-hidden="true">›</span>

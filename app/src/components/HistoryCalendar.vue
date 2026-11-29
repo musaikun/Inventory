@@ -3,7 +3,6 @@ import LineIcon from './LineIcon.vue'
 import { canSeeMoney } from '../composables/useAuth.js'
 import { taskDayStats } from '../composables/useTasks.js'
 import { ref, computed, onMounted } from 'vue'
-import DismissibleHint from './DismissibleHint.vue'
 import { useHistory } from '../composables/useHistory.js'
 import { useOrders } from '../composables/useOrders.js'
 import { useMovements } from '../composables/useMovements.js'
@@ -388,7 +387,6 @@ onMounted(() => {
       <span class="hc-key-i"><span class="hc-task-key open">2</span>やること</span>
       <span class="hc-key-i"><span class="hc-task-key late">2</span>やり残し</span>
       <span class="hc-key-i"><span class="hc-task-key done">2</span>済み</span>
-      <DismissibleHint id="calendar-tap-day" tag="span" class="hc-key-hint">日付をタップでその日へ</DismissibleHint>
     </div>
 
     <!-- カレンダー（縦のスワイプで月送り。左右はタブの切り替えへそのまま伝える）-->
@@ -502,7 +500,6 @@ onMounted(() => {
 /* 星の凡例。マスの星は色だけで種別を表すので、その対応をここで一度だけ示す */
 .hc-key { flex-shrink: 0; display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; margin: -2px 0 -2px; }
 .hc-key-i { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; font-weight: 700; color: #4c6a72; }
-.hc-key-hint { margin-left: auto; font-size: 11px; font-weight: 600; color: #7d969c; }
 
 /* 実績マーカーは種別ごとの色のドット（User 2026-10-13。以前は回転する★。光らせるのは 10-14 にやめた）。日付選びと同じ色 */
 .dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: currentColor; color: #7d969c; flex: none; }

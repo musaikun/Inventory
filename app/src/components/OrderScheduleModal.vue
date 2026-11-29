@@ -1,7 +1,6 @@
 <script setup>
 import LineIcon from './LineIcon.vue'
 import { ref, computed, onMounted, onUnmounted, nextTick } from 'vue'
-import DismissibleHint from './DismissibleHint.vue'
 import { useConfig } from '../composables/useConfig.js'
 import { useEscapeKey } from '../composables/useEscapeKey.js'
 import { orderScheduleFocusId } from '../composables/appMenuState.js'
@@ -79,10 +78,6 @@ function onSave() {
     <div class="os-sheet" ref="sheet">
       <div class="os-handle"></div>
       <div class="os-title"><LineIcon name="calendar" /> 発注スケジュール</div>
-      <DismissibleHint id="order-schedule" class="os-desc">
-        発注する曜日と締め切り時間を設定します。仕入先ごとに分けたい場合は{{ MAX_ORDER_SCHEDULES }}件まで登録できます。
-        発注セッションの位置づけ表示や締切の目安に使います。
-      </DismissibleHint>
 
       <div v-for="(row, i) in rows" :key="row.id" class="os-card" :class="{ focus: row.id === focusId }">
         <div class="os-card-head">
@@ -133,7 +128,6 @@ function onSave() {
 .os-sheet { background: #fff; width: 100%; border-radius: 18px 18px 0 0; padding: 10px 18px calc(18px + env(safe-area-inset-bottom)); max-height: 88dvh; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
 .os-handle { width: 40px; height: 4px; border-radius: 2px; background: #d6e6ea; margin: 0 auto; flex-shrink: 0; }
 .os-title { font-size: 17px; font-weight: 800; color: #12303a; text-align: center; }
-.os-desc { font-size: 12px; color: #4c6a72; line-height: 1.6; }
 
 .os-card { border: 1.5px solid #d6e6ea; border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
 .os-card.focus { border-color: #fdba74; background: #fffbf5; }

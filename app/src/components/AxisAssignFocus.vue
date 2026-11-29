@@ -2,10 +2,8 @@
 import { askConfirm } from '../composables/askConfirm.js'
 import LineIcon from './LineIcon.vue'
 import { ref, reactive, computed, watch, nextTick, onUnmounted } from 'vue'
-import DismissibleHint from './DismissibleHint.vue'
 import CountOrderSheet from './CountOrderSheet.vue'
 import { latestCountOrder, orderByCount } from '../services/countOrder.js'
-import { isHintShown } from '../composables/useHints.js'
 import { useConfig, AXIS_NAME_MAX, ROUTE } from '../composables/useConfig.js'
 import { useHistory } from '../composables/useHistory.js'
 import { useRowHideSwipe, REVEAL_AT } from '../composables/useRowHideSwipe.js'
@@ -744,7 +742,6 @@ function _showFlash(msg, item) {
 // 他の非表示導線とまったく同じ経路に乗せるため。
 function hideFromPool(item) {
   if (hiddenOnly.value) { restoreToPool(item); return }
-  swipeHinted.value = true
   emit('hide-item', item)
   _offerUndo(`「${item}」を一覧から非表示にしました`, '棚卸の一覧と進捗からも外れます', () => {
     emit('unhide-item', item)
@@ -854,13 +851,9 @@ function pickAnchorStyle(row) {
     : { bottom: `${Math.round(vh - r.top + PICK_GAP)}px`, maxHeight: `${space - 8}px` }
 }
 
-// 長押しは見えない操作なので、一度使うまでは一覧の上に一行だけ出す
-const pickHinted = ref(false)
-const swipeHinted = ref(false)   // 左スワイプで一度でも非表示にしたら案内を消す
 function openPick(item, row) {
   if (hiddenOnly.value) return   // 非表示の品目は振り分けない（長押しでも開かない）
   if (!groups.value.length) { _showFlash(`先に${G.value}を作ってください`, ''); return }
-  pickHinted.value = true
   resetSwipe()
   stopWheelAtNearest()
   pickStyle.value = pickAnchorStyle(row)
@@ -1448,14 +1441,6 @@ function toggleCat(c) { openCat[c] = !openCat[c] }
     </div>
 
     <template v-else>
-      <!-- 導線のはじめの説明（✕ で消すまで出す） -->
-      <DismissibleHint v-if="isRoute" id="route-intro" class="af-route-intro">
-        <b>導線</b>は、棚卸で歩く順番です。
-        <span class="af-ri-step"><i>1</i><span>下の「＋ 場所を追加」で、冷蔵庫・冷凍庫などを<b>歩く順</b>に作ります</span></span>
-        <span class="af-ri-step"><i>2</i><span>場所を選んで、そこにある品目を押して入れます</span></span>
-        <span class="af-ri-step"><i>3</i><span>「順番」に切り替えて、棚の上から押すと番号が付きます</span></span>
-        <span class="af-ri-step"><i>4</i><span>2か所以上にある品目は「まだ」にすると、全部入れるまで未振り分けに残ります</span></span>
-      </DismissibleHint>
       <!-- 分け方のタブは外した（入口は在庫タブの並び替えカード）。もう一方へは小さな切り替えで -->
       <!-- まだ振り分けていない並び替えでは主役の入口。振り分け済みなら見出しの ⋯ の中へ下げる -->
       <button v-if="countSource && !axisHasAssignments" type="button" class="af-count-btn" @click="openCountOrder">
@@ -1574,11 +1559,6 @@ function toggleCat(c) { openCat[c] = !openCat[c] }
            「何が未計測なのか」「いつと比べた新規なのか」が読めない -->
       <p v-if="filterNote" class="af-filter-note">{{ filterNote }}</p>
 
-      <!-- 長押し・左スワイプの導線。どちらも見えない操作なので、一度使うまでは出しておく -->
-      <div v-if="!hiddenOnly && poolItems.length && ((!pickHinted && groups.length && isHintShown('assign-longpress')) || (!swipeHinted && isHintShown('assign-swipe')))" class="af-pickhint">
-        <DismissibleHint v-if="!pickHinted && groups.length" id="assign-longpress">品目を<b>長押し</b>すると、{{ G }}をその場で選べます</DismissibleHint>
-        <DismissibleHint v-if="!swipeHinted" id="assign-swipe">品目を<b>左にスワイプ</b>すると、非表示にします</DismissibleHint>
-      </div>
 
       <div
         class="af-list" ref="listEl"
@@ -2277,9 +2257,6 @@ function toggleCat(c) { openCat[c] = !openCat[c] }
 
 /* 品目から分類先を選ぶ（行の長押し）。画面下端に固定せず押した行の近くへ出す。
    下端固定だと親指の移動距離が毎回そのまま乗り、速さを狙った機能の意味が薄れる。 */
-.af-pickhint { margin: 0 14px 6px; padding: 7px 10px; background: #ecfeff; border: 1px solid #cffafe; border-radius: 9px; font-size: 12px; color: #4338ca; }
-.af-pickhint b { font-weight: 800; }
-.af-pickhint div + div { margin-top: 2px; }
 .af-pick-back { position: fixed; inset: 0; z-index: 68; background: rgba(15, 23, 42, 0.18); }
 .af-pick {
   position: fixed; left: 14px; right: 14px; max-width: 560px; margin-inline: auto;
@@ -2333,9 +2310,6 @@ function toggleCat(c) { openCat[c] = !openCat[c] }
 
 /* ── 導線（User決定 2026-10-30）──────────────────────────────── */
 .af-prog-more { margin-top: 4px; font-size: 11.5px; font-weight: 800; color: #b45309; }
-.af-route-intro { flex: none; margin: 8px 12px 0; background: #f5f3ff; color: #4c1d95; border-radius: 12px; padding: 10px 12px; font-size: 12.5px; line-height: 1.6; }
-.af-ri-step { display: flex; gap: 7px; align-items: baseline; margin-top: 3px; }
-.af-ri-step i { flex: none; font-style: normal; width: 18px; height: 18px; border-radius: 50%; background: #7c3aed; color: #fff; font-size: 11px; font-weight: 900; display: inline-flex; align-items: center; justify-content: center; }
 .af-modes { flex: none; display: grid; grid-template-columns: 1fr 1fr; margin: 8px 12px 2px; border: 1.5px solid #ddd6fe; border-radius: 12px; overflow: hidden; }
 .af-modes button { min-height: 40px; border: none; background: #fff; color: #7c3aed; font-size: 14px; font-weight: 900; cursor: pointer; }
 .af-modes button.on { background: #7c3aed; color: #fff; }

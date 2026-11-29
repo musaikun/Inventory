@@ -5,7 +5,6 @@ import { useEscapeKey } from '../composables/useEscapeKey.js'
  * その場で埋める／非表示にする。設定済み品目一覧は確認専用なので、直す操作はこのページに分けている。
  */
 import { ref, computed } from 'vue'
-import DismissibleHint from './DismissibleHint.vue'
 import { useConfig } from '../composables/useConfig.js'
 import { useHistory } from '../composables/useHistory.js'
 import { ITEM_CHECKS, itemCheckRows } from '../utils/itemCheck.js'
@@ -75,10 +74,6 @@ function hide(item) {
       <span class="ic-count">{{ allRows.length }}件</span>
     </header>
     <div class="ic-scroll">
-      <DismissibleHint id="item-check" tag="p" class="ic-desc">
-        入数・単位・単価・ジャンルが空の品目と、しばらく数えていない品目です。行を押すと、
-        その場で埋めたり非表示にしたりできます。非表示の品目は数えていません。
-      </DismissibleHint>
 
       <div class="ic-chips">
         <button type="button" :class="['ic-chip', { on: filter === 'all' }]" @click="filter = 'all'">すべて {{ allRows.length }}</button>
@@ -145,7 +140,6 @@ function hide(item) {
 .ic-title { font-size: 16px; font-weight: 800; color: #12303a; }
 .ic-count { margin-left: auto; font-size: 13px; font-weight: 800; color: #b45309; }
 .ic-scroll { padding: 14px; max-width: 620px; margin: 0 auto; }
-.ic-desc { font-size: 12px; color: #4c6a72; line-height: 1.6; margin: 0 0 10px; }
 .ic-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
 .ic-chip {
   min-height: 36px; padding: 4px 12px; border: 1.5px solid #bfd6dc; border-radius: 16px;

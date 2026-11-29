@@ -1,7 +1,6 @@
 <script setup>
 import LineIcon from './LineIcon.vue'
 import { ref, reactive, computed, watch } from 'vue'
-import DismissibleHint from './DismissibleHint.vue'
 import InventoryTable from './InventoryTable.vue'
 import { useHorizontalSwipe } from '../composables/useSwipe.js'
 import { snapshotViewConfig } from '../services/snapshotView.js'
@@ -221,7 +220,6 @@ function actionClass(action) {
         <!-- 参加者別 -->
         <div v-show="activeTab === 'participants'" :class="['panel panel-scroll', slideClass('participants')]">
           <div v-if="!hasParticipants" class="empty-msg">参加者情報がありません</div>
-          <DismissibleHint v-else id="detail-person-tap" tag="p" class="participant-hint">担当者をタップすると、その人が入力した品目が出ます</DismissibleHint>
           <div v-for="p in participants" :key="p.name" class="participant-section">
             <button
               class="participant-header"
@@ -459,7 +457,6 @@ function actionClass(action) {
   -webkit-tap-highlight-color: transparent;
 }
 .participant-arrow { font-size: 10px; width: 12px; flex-shrink: 0; color: var(--text-muted, #7d969c); }
-.participant-hint { margin: 0; padding: 0 4px; font-size: 11.5px; color: var(--text-muted, #7d969c); line-height: 1.6; }
 .participant-name { font-size: 14px; font-weight: 700; color: var(--text-primary, #12303a); flex: 1; }
 .pmeta-chip {
   font-size: 11px;

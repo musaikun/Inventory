@@ -62,7 +62,6 @@ describe('要補充', () => {
     expect(chip('要補充').textContent).toContain('1')
     await click(chip('要補充'))
     expect(rowNames()).toEqual(['トマト'])
-    expect(host.textContent).toContain('発注点を設定した 1品目のうち')
     // もう一度押すと外れて、すべてに戻る
     await click(chip('要補充'))
     expect(rowNames()).toEqual(['トマト', '塩'])
@@ -159,15 +158,3 @@ describe('並び替え', () => {
   })
 })
 
-describe('操作の説明', () => {
-  it('✕ で消すと、その端末では出さない。各種設定から戻せる', async () => {
-    const hints = await import('../composables/useHints.js')
-    await mountPage()
-    expect(host.textContent).toContain('棚卸の数に入庫・出庫を足し引きした数')
-    await click(host.querySelector('.sp-hint .dh-x'))
-    expect(host.textContent).not.toContain('棚卸の数に入庫・出庫を足し引きした数')
-    hints.restoreHints()
-    await tick()
-    expect(host.textContent).toContain('棚卸の数に入庫・出庫を足し引きした数')
-  })
-})

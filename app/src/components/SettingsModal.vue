@@ -3,7 +3,6 @@ import { askConfirm } from '../composables/askConfirm.js'
 import LineIcon from './LineIcon.vue'
 import { useWeather, markWeatherAsked, disableWeather } from '../composables/useWeather.js'
 import { ref, computed, onMounted } from 'vue'
-import { hiddenHintCount, restoreHints } from '../composables/useHints.js'
 import { useConfig } from '../composables/useConfig.js'
 import { deviceId, storedDeviceName, staffIdentity, ownerIdentity, setDeviceName } from '../composables/useDeviceId.js'
 import { useEscapeKey } from '../composables/useEscapeKey.js'
@@ -33,7 +32,7 @@ import pkg from '../../package.json'
 
 const props = defineProps({
   isGuest: Boolean,
-  // 'all'|'import'|'axis'|'general'（以前のまとめ）| 設定タブの1項目ずつ: 'device'|'push'|'weather'|'hints'|'cache'|'info'|'analytics'|'legal'|'account'
+  // 'all'|'import'|'axis'|'general'（以前のまとめ）| 設定タブの1項目ずつ: 'device'|'push'|'weather'|'cache'|'info'|'analytics'|'legal'|'account'
   section: { type: String, default: 'all' },
   canRestore: { type: Boolean, default: false }, // 進行中セッション中のみ「結果CSVから復元」を出す
 })
@@ -41,7 +40,7 @@ const emit = defineEmits(['close', 'openUpgrade', 'restoreInventory'])
 useEscapeKey(() => emit('close'))
 
 // 設定タブから1項目ずつ開く（User決定 2026-10-16）。'general' は以前の「各種設定」（全部）
-const _GENERAL = ['device', 'push', 'weather', 'hints', 'cache', 'info', 'analytics', 'legal', 'account']
+const _GENERAL = ['device', 'push', 'weather', 'cache', 'info', 'analytics', 'legal', 'account']
 const _show = (s) =>
   props.section === 'all' ||
   props.section === s ||
@@ -59,7 +58,7 @@ async function onWeatherOn() {
 function onWeatherOff() { disableWeather(); markWeatherAsked(); weatherError.value = '' }
 const sheetTitle = computed(() => ({
   import: '品目のインポート', device: '端末名', push: '通知', general: '各種設定',
-  weather: 'カレンダーの天気', hints: '操作の説明', cache: '表示の不具合をリセット', info: 'アプリ情報',
+  weather: 'カレンダーの天気', cache: '表示の不具合をリセット', info: 'アプリ情報',
   analytics: '匿名の利用状況の共有', legal: '規約・プライバシー・サポート', account: 'アカウントの削除',
 }[props.section] || '品目リスト設定'))
 
@@ -609,14 +608,6 @@ function onDownloadTemplate() {
         </div>
       </div>
 
-      <!-- ✕ で消した操作の説明・おすすめを戻す（端末ごとの記憶） -->
-      <div v-if="_show('hints')" class="device-section">
-        <div class="device-label">操作の説明</div>
-        <p class="cache-note">✕ で消した説明や「あとで」にしたおすすめを、この端末でもう一度表示します。</p>
-        <button class="cache-btn" :disabled="!hiddenHintCount" @click="restoreHints">
-          <span>{{ hiddenHintCount ? `消した説明 ${hiddenHintCount}件を元に戻す` : '消した説明はありません' }}</span>
-        </button>
-      </div>
 
       <!-- 表示キャッシュの削除（安全版・業務データは消えません） -->
       <div v-if="_show('cache')" class="device-section">

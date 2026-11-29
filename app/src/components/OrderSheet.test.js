@@ -8,8 +8,6 @@ const btn = label => [...host.querySelectorAll('button')].find(b => b.textConten
 const press = async label => { btn(label).click(); await tick() }
 async function type(digits) { for (const d of String(digits)) { [...host.querySelectorAll('.numpad button')].find(b => b.textContent.trim() === d).click(); await tick() } }
 async function mount(props = {}) {
-  localStorage.setItem('_hints_v1', JSON.stringify({ hidden: ['coach-order-type-first'], until: {} }))
-  ;(await import('../composables/useHints.js'))._reloadHints()
   const { default: C } = await import('./OrderSheet.vue')
   events = { confirm: [], cancel: 0, navigate: [] }
   host = document.createElement('div'); document.body.appendChild(host)
@@ -89,20 +87,6 @@ describe('発注：先に打って、何の数かは後で選ぶ', () => {
     expect(events.confirm).toHaveLength(0)
   })
 
-  it('初めてのときはお手本が出て、「やってみる」で閉じると次から出ない。「？」で見直せる', async () => {
-    localStorage.clear()
-    const { _reloadHints } = await import('../composables/useHints.js')
-    _reloadHints()
-    const { default: C } = await import('./OrderSheet.vue')
-    host = document.createElement('div'); document.body.appendChild(host)
-    app = createApp({ render: () => h(C, { ingredient: 'キャベツ', today: '2026-10-20' }) })
-    app.mount(host); await tick()
-    expect(host.querySelector('.cd')).not.toBeNull()
-    await press('やってみる')
-    expect(host.querySelector('.cd')).toBeNull()
-    await press('？')
-    expect(host.querySelector('.cd')).not.toBeNull()
-  })
 
   it('前回の棚卸を持ち込んでいれば、日付つきで出す（この発注で数えた在庫があればそちら）', async () => {
     await mount({ carriedStock: { qty: 4, unit: '玉', date: '2026-10-30' } })

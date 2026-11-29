@@ -62,8 +62,6 @@ export const STORAGE_KEYS = {
   // D1 へ未送信の操作ログ（変更履歴）。追記専用なので pendingSaves の
   // 「最新が勝つ」キューには載せられず、別に持つ。
   auditQueue:       '_audit_queue_v1',
-  // ✕ で消した操作の説明・おすすめ（端末ごと。業務データではない）。各種設定から戻せる
-  hints:            '_hints_v1',
   routeMigrateAsked: '_route_migrate_asked_v1',   // 並び替え（保管場所など）を導線へ移すか訊いた（この端末で1回だけ）
   homePage:         '_home_page_v1',   // ホームの上下の画面（0: 本日の状況 / 1: ショートカット）。次に開いたときもそこから
   tasks:            'inventory_tasks_v1',  // カレンダーのやること（店で共有・サーバーと同期）
