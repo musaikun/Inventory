@@ -16,7 +16,7 @@
 import LineIcon from './LineIcon.vue'
 import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue'
 import AppMark from './AppMark.vue'
-import { tasksOn, eventsOn, overdueTasks, carriedTasks, isMarkedByMe, pullTasks, progressTasks, newTasks, todayOpenCount } from '../composables/useTasks.js'
+import { tasksOn, eventsOn, overdueTasks, carriedTasks, isMarkedByMe, pullTasks, progressTasks, newTasks, todayOpenCount, toggleTask, canToggleTask } from '../composables/useTasks.js'
 import { checklistsForDay, pullChecklists } from '../composables/useChecklists.js'
 import { homeStatus } from '../services/homeStatus.js'
 import { buildDayTimeline } from '../services/dayTimeline.js'
@@ -165,7 +165,6 @@ async function refit() {
     else return
   }
 }
-watch([pageH, () => all.value.rows.map(r => r.key).join(), () => all.value.events.map(e => e.key).join(), () => props.firstRun], refit, { flush: 'post' })
 
 // ── 上下の2画面（本日の状況 / ショートカット）。1画面ずつ止まる（User 2026-11-28・モック https://claude.ai/artifact/WskkjpxqUixRRWNVDxho2W）──
 const page = ref(0)
@@ -211,6 +210,49 @@ const recent = computed(() => {
   return out.slice(0, 3)
 })
 const BAR_PCT = x => `${Math.round(x * 100)}%`
+
+// ── 本日の状況の見せ方（User決定 2026-11-29・モック https://claude.ai/artifact/4RnWWJf7EhzdS7wJL9z4tH）──
+// 'b' 1件1行・○でその場で済み・「残り」と「次」・イベントは上に札・今の時刻に線（既定）／'a' 以前の3段。カードの右上で切り替え（端末ごと）
+function _readStyle() { try { return localStorage.getItem(STORAGE_KEYS.homeTodayStyle) === 'a' ? 'a' : 'b' } catch (_) { return 'b' } }
+const todayStyle = ref(_readStyle())
+function setTodayStyle(v) {
+  todayStyle.value = v
+  try { localStorage.setItem(STORAGE_KEYS.homeTodayStyle, v) } catch (_) { /* 覚えられなくても今は切り替わる */ }
+}
+// 入る件数は見せ方でも変わるので、切り替えたら測り直す（refit は上）
+watch([pageH, () => all.value.rows.map(r => r.key).join(), () => all.value.events.map(e => e.key).join(), () => props.firstRun, todayStyle], refit, { flush: 'post' })
+const leftCount = computed(() => Math.max(0, total.value - doneCount.value))
+const hmLabel = t => String(t || '').replace(/^0/, '')
+// 次にやること: 札（遅れ・本日まで）の無い、今の時刻より後の最初の1件
+const nextRow = computed(() => all.value.rows.find(r => !r.tag && r.time && r.time >= nowHm.value) ?? null)
+// 今の時刻の線を入れる位置（その行の前）。時刻つきの行が今より後に無ければ出さない
+const nowIdx = computed(() => status.value.rows.findIndex(r => !r.tag && r.time && r.time >= nowHm.value))
+// ○ でその場で済みにできるのは、ふつうのやること（自分が付けられるもの）だけ。定期・進行中は開いて付ける
+const _taskOf = r => (r.ref?.type === 'task' ? aliveTasks.value.find(t => t.id === r.ref.id) : null)
+const quickable = r => { const t = _taskOf(r); return !!t && canToggleTask(t) }
+const undoOf = ref(null)   // { id, title }
+let _undoT = null
+function quickCheck(r) {
+  const t = _taskOf(r)
+  if (!t || !canToggleTask(t)) { emit('openItem', r.ref); return }
+  if (!toggleTask(t.id)) return
+  undoOf.value = { id: t.id, title: r.title }
+  clearTimeout(_undoT); _undoT = setTimeout(() => { undoOf.value = null }, 4000)
+}
+function undoCheck() {
+  const u = undoOf.value
+  undoOf.value = null; clearTimeout(_undoT)
+  const t = u && aliveTasks.value.find(x => x.id === u.id)
+  if (t && canToggleTask(t)) toggleTask(t.id)
+}
+onUnmounted(() => clearTimeout(_undoT))
+// 全部済んだら、輪が一度光る（遊び心・控えめに）
+const celebrate = ref(false)
+let _celT = null
+watch(leftCount, (n, o) => {
+  if (n === 0 && o > 0 && total.value > 0) { celebrate.value = true; clearTimeout(_celT); _celT = setTimeout(() => { celebrate.value = false }, 1600) }
+})
+onUnmounted(() => clearTimeout(_celT))
 
 // 承認待ち（参加申請のやることのうち、まだ決まっていないもの）
 const joinWaiting = computed(() => aliveTasks.value.filter(t => t.kind === 'staff_join' && !t.doneAt).length)
@@ -333,7 +375,58 @@ const gid = `ht-${Math.random().toString(36).slice(2, 8)}`
     <!-- 1枚目: 本日の状況。中ではスクロールさせない（上下のスワイプは画面の切り替え・User 2026-11-28） -->
     <div ref="p1El" class="ht-page p1" aria-label="本日の状況">
     <!-- 本日の状況（以前の「今日のやること」と「店の今」を1枚に・User決定 2026-11-12・D-042） -->
-    <section class="ht-today" aria-label="本日の状況">
+    <section :class="['ht-today', todayStyle]" aria-label="本日の状況">
+      <!-- 見せ方の切り替え（1行 ⇄ 3段・端末ごと） -->
+      <button type="button" class="ht-sw" :aria-label="todayStyle === 'b' ? '3段の表示にする' : '1行の表示にする'" @click="setTodayStyle(todayStyle === 'b' ? 'a' : 'b')">
+        <svg v-if="todayStyle === 'b'" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="4" y="4" width="16" height="6" rx="1.5" /><rect x="4" y="14" width="16" height="6" rx="1.5" /></svg>
+        <svg v-else width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11" /><circle cx="4.5" cy="6" r="1.2" /><circle cx="4.5" cy="12" r="1.2" /><circle cx="4.5" cy="18" r="1.2" /></svg>
+      </button>
+
+      <!-- B: 1件1行（User決定 2026-11-29） -->
+      <template v-if="todayStyle === 'b'">
+        <div class="ht-bh">
+          <button type="button" class="ht-bh-main" aria-label="今日の一覧を開く" @click="emit('openTodo')">
+            <span :class="['ht-pr', { cel: celebrate }]" aria-hidden="true">
+              <svg width="56" height="56" viewBox="0 0 56 56">
+                <circle cx="28" cy="28" :r="R" fill="none" stroke="#e2eef1" stroke-width="6" />
+                <circle class="ht-pr-arc" cx="28" cy="28" :r="R" fill="none" :stroke="`url(#${gid})`" stroke-width="6" stroke-linecap="round" :stroke-dasharray="dash" transform="rotate(-90 28 28)" />
+              </svg>
+              <span>{{ doneCount }}/{{ total }}<small>済み</small></span>
+            </span>
+            <span class="ht-bh-tx">
+              <b>{{ leftCount ? `残り ${leftCount}件` : total ? 'ぜんぶ終わりました' : '今日のやることはありません' }}</b>
+              <small v-if="nextRow">次 <i>{{ hmLabel(nextRow.time) }}</i> {{ nextRow.title }}</small>
+              <small v-else-if="status.eventCount || status.progressCount"><template v-if="status.eventCount">イベント {{ status.eventCount }}</template><template v-if="status.eventCount && status.progressCount"> ・ </template><template v-if="status.progressCount">進行中 {{ status.progressCount }}</template></small>
+            </span>
+          </button>
+          <button type="button" class="ht-bh-all" @click="emit('openTodo')">一覧 ›</button>
+        </div>
+        <div v-if="all.events.length" class="ht-chips" aria-label="今日のイベント">
+          <button v-for="e in all.events" :key="e.key" type="button" class="ht-chip" :data-key="e.key" :aria-label="`${e.title}を開く`" @click="emit('openItem', e.ref)">
+            <i v-if="e.time">{{ hmLabel(e.time) }}</i>{{ e.title }}
+          </button>
+        </div>
+        <div v-if="status.rows.length" class="ht-l">
+          <template v-for="(r, i) in status.rows" :key="r.key">
+            <div v-if="i === nowIdx" class="ht-now" aria-hidden="true">{{ nowHm }}</div>
+            <div class="ht-li" :data-key="r.key">
+              <button type="button" :class="['ht-ck', { open: !quickable(r) }]" :aria-label="quickable(r) ? `${r.title}を済みにする` : `${r.title}を開く`" @click="quickCheck(r)">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10" /></svg>
+              </button>
+              <button type="button" class="ht-nm" :aria-label="`${r.title}を開く`" @click="emit('openItem', r.ref)">
+                <b>{{ r.title }}</b>
+                <span v-if="r.kind === '進行中'" class="ht-bar"><i :style="{ width: BAR_PCT(r.pct) }"></i></span>
+              </button>
+              <span :class="['ht-rt', r.tag?.k || (r.kind === '進行中' ? 'prog' : '')]">{{ r.tag ? r.tag.label : r.kind === '進行中' ? '進行中' : r.time ? hmLabel(r.time) : r.kind }}</span>
+            </div>
+          </template>
+        </div>
+        <span v-else class="ht-none">{{ total ? 'ぜんぶ終わりました' : '今日のやることはありません' }}</span>
+        <button v-if="status.more" type="button" class="ht-more" @click="emit('openTodo')">ほか {{ status.more }}件 ›</button>
+      </template>
+
+      <!-- A: 以前の3段 -->
+      <template v-else>
       <button type="button" class="ht-th" aria-label="今日の一覧を開く" @click="emit('openTodo')">
         <span class="ht-pr" aria-hidden="true">
           <svg width="56" height="56" viewBox="0 0 56 56">
@@ -365,7 +458,10 @@ const gid = `ht-${Math.random().toString(36).slice(2, 8)}`
       </div>
       <span v-else class="ht-none">{{ total ? 'ぜんぶ終わりました' : '今日のやることはありません' }}</span>
       <button v-if="status.more" type="button" class="ht-more" @click="emit('openTodo')">ほか {{ status.more }}件</button>
+      </template>
     </section>
+    <!-- ○ で済みにした直後の「元に戻す」 -->
+    <div v-if="undoOf" class="ht-undo" role="status"><span>「{{ undoOf.title }}」済み</span><button type="button" @click="undoCheck">元に戻す</button></div>
 
     <!-- 登録した直後: 品目が無いと何も始まらないので、最初の一歩だけを出す。品目が入れば消える -->
     <section v-if="firstRun" class="ht-first" aria-label="はじめに">
@@ -595,6 +691,42 @@ button.ht-rc { cursor: pointer; }
 .ht-r3 { display: flex; justify-content: space-between; gap: 8px; font-size: 11px; font-weight: 700; color: #94a3b8; font-variant-numeric: tabular-nums; }
 .ht-r3 > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ht-r3 .due { flex: none; } .ht-r3 .due.late { color: #dc2626; font-weight: 900; } .ht-r3 .due.today { color: #c2410c; font-weight: 900; } .ht-r3 .due.tmr { color: #a16207; font-weight: 900; }
+.ht-sw { position: absolute; top: 10px; right: 10px; z-index: 2; width: 30px; height: 30px; display: grid; place-items: center; border: none; border-radius: 9px; background: #eef4f6; color: var(--text-muted); cursor: pointer; padding: 0; }
+.ht-today.a .ht-tt { padding-right: 34px; }
+/* B: 1件1行 */
+.ht-bh { display: flex; align-items: center; gap: 6px; padding-right: 36px; }
+.ht-bh-main { flex: 1; min-width: 0; display: flex; gap: 12px; align-items: center; border: none; background: none; padding: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.ht-bh-tx { min-width: 0; display: grid; gap: 2px; }
+.ht-bh-tx b { font-size: 18px; font-weight: 900; color: var(--text); font-variant-numeric: tabular-nums; }
+.ht-bh-tx small { font-size: 12px; font-weight: 700; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ht-bh-tx small i { font-style: normal; font-weight: 900; color: var(--primary); }
+.ht-bh-all { flex: none; align-self: start; border: none; background: none; font: inherit; font-size: 12.5px; font-weight: 800; color: var(--primary); cursor: pointer; padding: 4px 0; }
+.ht-pr.cel .ht-pr-arc { animation: ht-cel 1.4s ease-out 1; }
+@keyframes ht-cel { 0% { filter: drop-shadow(0 0 0 rgba(34,211,238,0)); } 40% { filter: drop-shadow(0 0 9px rgba(34,211,238,.9)); } 100% { filter: drop-shadow(0 0 0 rgba(34,211,238,0)); } }
+@media (prefers-reduced-motion: reduce) { .ht-pr.cel .ht-pr-arc { animation: none; } }
+.ht-chips { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding: 2px 0; }
+.ht-chips::-webkit-scrollbar { display: none; }
+.ht-chip { flex: none; display: inline-flex; align-items: baseline; gap: 6px; padding: 5px 10px; border-radius: 999px; border: 1px solid #fed7aa; background: #fff7ed; color: #c2410c; font: inherit; font-size: 12px; font-weight: 800; cursor: pointer; max-width: 80%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ht-chip i { font-style: normal; font-variant-numeric: tabular-nums; }
+.ht-l { display: grid; }
+.ht-li { display: flex; align-items: center; gap: 8px; min-height: 44px; border-top: 1px solid #e2ecef; }
+.ht-l > .ht-li:first-child { border-top: none; }
+.ht-ck { flex: none; width: 26px; height: 26px; border-radius: 50%; border: 2px solid #bcd3d9; background: #fff; color: transparent; display: grid; place-items: center; padding: 0; cursor: pointer; transition: background .15s, border-color .15s; }
+.ht-ck:active { background: var(--ok, #22a55a); border-color: var(--ok, #22a55a); color: #fff; }
+.ht-ck.open { border-style: dashed; }
+.ht-nm { flex: 1; min-width: 0; display: grid; gap: 4px; border: none; background: none; padding: 8px 0; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.ht-nm b { font-size: 14px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ht-bar { height: 3px; border-radius: 2px; background: #dcebef; overflow: hidden; }
+.ht-bar i { display: block; height: 100%; background: var(--primary); border-radius: 2px; }
+.ht-rt { flex: none; font-size: 12px; font-weight: 800; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.ht-rt.late { color: #dc2626; } .ht-rt.today { color: #c2410c; } .ht-rt.tmr { color: #b45309; } .ht-rt.prog { color: var(--primary); }
+.ht-now { display: flex; align-items: center; gap: 6px; font-size: 10.5px; font-weight: 900; color: var(--primary); font-variant-numeric: tabular-nums; padding: 2px 0; }
+.ht-now::before, .ht-now::after { content: ""; height: 1.5px; background: var(--primary); opacity: .45; }
+.ht-now::before { width: 8px; } .ht-now::after { flex: 1; }
+.ht-undo { position: fixed; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); z-index: 60; display: flex; align-items: center; gap: 12px; width: max-content; max-width: calc(100vw - 24px); box-sizing: border-box;
+  padding: 10px 10px 10px 16px; border-radius: 14px; background: #12303a; color: #fff; font-size: 13.5px; font-weight: 700; box-shadow: 0 8px 24px rgba(0,0,0,.25); }
+.ht-undo span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ht-undo button { flex: none; border: none; border-radius: 9px; padding: 7px 12px; background: #fff; color: var(--primary); font: inherit; font-weight: 800; cursor: pointer; }
 .ht-more { border: none; background: none; font: inherit; font-size: 11.5px; font-weight: 800; color: var(--primary); text-align: center; cursor: pointer; min-height: 32px; }
 .ht-none { font-size: 13px; color: var(--text-muted); font-weight: 700; text-align: center; padding: 4px 0 2px; }
 

@@ -374,7 +374,8 @@ describe('日誌（月のカレンダー → 日を押すとタイムライン�
     const { default: JournalPage } = await import('./JournalPage.vue')
     await mount(JournalPage)
     const cell = host.querySelector(`.jm-c[aria-label^="${k(2)}"]`)
-    if (cell) expect(cell.querySelector('.st.f')).not.toBeNull()
+    // 月末は2日後が翌月のマス（帯を出さない）になるので、今月のマスのときだけ確かめる
+    if (cell && !cell.classList.contains('out')) expect(cell.querySelector('.st.f')).not.toBeNull()
     if (host.querySelector(`.jm-c[aria-label^="${k(-1)}"]`)) {
       await openDay(k(-1))
       await click(host.querySelector('.dt-fab'))

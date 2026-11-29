@@ -342,13 +342,37 @@ describe('トップ（ホーム）とやること（User決定 2026-10-07）', (
     const t = T.addTask(localDateKey(), '揚げ油の交換', null, '23:58')
     await mountPage()
     expect(host.querySelector('.hn'), '店の今のカードは無い').toBeNull()
-    await click(host.querySelector('.ht-th'))
+    await click(host.querySelector('.ht-bh-main'))   // 1行の見せ方（既定・2026-11-29）の見出し
     expect(sub('業務')).not.toBeNull()
     expect(host.querySelector('.dt-body'), '今日の一覧').not.toBeNull()
     await backHomeDone()
-    await click(host.querySelector(`.ht-it[data-key="${t.id}"]`))
+    await click(host.querySelector(`.ht-li[data-key="${t.id}"] .ht-nm`))
     expect(document.body.querySelector('.jp-sheet'), 'その業務の中身').not.toBeNull()
     expect(document.body.querySelector('.jp-sheet').textContent).toContain('揚げ油の交換')
+  })
+  it('1行の見せ方（既定）: ○でその場で済み・元に戻せる。「残り」と「次」。カードの右上で3段と切り替え（User決定 2026-11-29）', async () => {
+    const T = await import('../composables/useTasks.js')
+    const { localDateKey } = await import('../utils/localDate.js')
+    const a = T.addTask(localDateKey(), '野菜の検品', null, '23:50')
+    T.addTask(localDateKey(), 'ランチの仕込み', null, '23:55')
+    await mountPage()
+    const today = host.querySelector('.ht-today')
+    expect(today.classList.contains('b')).toBe(true)
+    expect(today.querySelector('.ht-bh-tx b').textContent).toBe('残り 2件')
+    expect(today.querySelector('.ht-bh-tx small').textContent).toContain('野菜の検品')   // 次にやること
+    expect(today.querySelector('.ht-now')).not.toBeNull()                                // 今の時刻の線
+    await click(today.querySelector(`.ht-li[data-key="${a.id}"] .ht-ck`))
+    expect(T.aliveTasks.value.find(x => x.id === a.id).doneAt).toBeTruthy()
+    expect(host.querySelector('.ht-bh-tx b').textContent).toBe('残り 1件')
+    expect(host.querySelector(`.ht-li[data-key="${a.id}"]`)).toBeNull()
+    await click(btn(host.querySelector('.ht-undo'), '元に戻す'))
+    expect(T.aliveTasks.value.find(x => x.id === a.id).doneAt).toBeNull()
+    // 3段へ切り替え（端末が覚える）
+    await click(host.querySelector('.ht-sw'))
+    expect(host.querySelector('.ht-today.a .ht-th')).not.toBeNull()
+    expect(localStorage.getItem('tanaoro_home_today_style')).toBe('a')
+    await click(host.querySelector('.ht-sw'))
+    expect(host.querySelector('.ht-today.b')).not.toBeNull()
   })
   it('開くとトップ。今日のやることの要約を押すと日誌のリスト。ショートカットで各タブへ', async () => {
     const T = await import('../composables/useTasks.js')
@@ -363,7 +387,7 @@ describe('トップ（ホーム）とやること（User決定 2026-10-07）', (
     expect(today.textContent).toContain('野菜の検品')
     expect(today.textContent).toContain('0/2')   // 数え方は業務管理の日の輪と同じ（期限切れも入る・User 2026-11-10）
     // 見出しを押すと日誌の今日のタイムライン。期限切れは終日に赤で
-    await click(today.querySelector('.ht-th'))
+    await click(today.querySelector('.ht-bh-main'))
     expect(host.querySelector('.dt-ring').textContent).toBe('0/2')
     expect(sub('業務')).not.toBeNull()
     expect(host.querySelector('.dt .dt-ad.missed')).not.toBeNull()
