@@ -1,6 +1,7 @@
 <script setup>
 import AppWordmark from './AppWordmark.vue'
 import AppMark from './AppMark.vue'
+import RingsBackground from './RingsBackground.vue'
 import { ref } from 'vue'
 import { shopCode } from '../composables/useStore.js'
 import { isTwaApp } from '../utils/appMode.js'
@@ -28,6 +29,8 @@ async function onStart() {
 
 <template>
   <div class="lp">
+    <!-- 背景にアプリの輪（ホームと同じ・User 2026-11-29） -->
+    <RingsBackground />
 
     <!-- ── メイン ── -->
     <div class="lp-body">
@@ -79,6 +82,8 @@ async function onStart() {
 
 <style scoped>
 .lp {
+  position: relative;
+  overflow: hidden;
   min-height: 100vh;
   background: #f6fafb;
   display: flex;
@@ -88,6 +93,8 @@ async function onStart() {
 }
 
 .lp-body {
+  position: relative;
+  z-index: 1;
   width: 100%;
   max-width: 400px;
   display: flex;

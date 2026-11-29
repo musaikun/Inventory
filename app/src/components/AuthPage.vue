@@ -1,5 +1,6 @@
 <script setup>
 import AppWordmark from './AppWordmark.vue'
+import RingsBackground from './RingsBackground.vue'
 import LineIcon from './LineIcon.vue'
 import { ref } from 'vue'
 import { register, login, staffLogin, pinProblem } from '../composables/useAuth.js'
@@ -117,6 +118,8 @@ function onLoginPinInput(e) {
 
 <template>
   <div class="auth-page">
+    <!-- 背景にアプリの輪（ホームと同じ・User 2026-11-29） -->
+    <RingsBackground />
     <div class="auth-card">
       <h1 class="auth-title"><AppWordmark :size="34" /></h1>
       <p class="auth-subtitle">店舗アカウントでログインすると<br>在庫と業務をみんなで共有できます</p>
@@ -281,6 +284,8 @@ function onLoginPinInput(e) {
 <style scoped>
 .auth-staff-note { margin: 10px 0 0; font-size: 12px; color: #4c6a72; line-height: 1.6; text-align: center; }
 .auth-page {
+  position: relative;
+  overflow: hidden;
   min-height: 100dvh;
   display: flex;
   align-items: center;
@@ -290,6 +295,8 @@ function onLoginPinInput(e) {
 }
 
 .auth-card {
+  position: relative;
+  z-index: 1;
   width: 100%;
   max-width: 400px;
   background: white;
