@@ -411,7 +411,7 @@ describe('トップ（ホーム）とやること（User決定 2026-10-07）', (
     T.addTask(localDateKey(), '製氷機の修理', null, null, { progress: 'doing' })
     await mountPage()
     const today = host.querySelector('.ht-today')
-    expect([...today.querySelectorAll('.ht-cap')].map(x => x.textContent)).toEqual(['今日のやること', '進行中'])
+    expect([...today.querySelectorAll('.ht-bxh b')].map(x => x.textContent)).toEqual(['今日のやること', '進行中'])
     expect(today.querySelector(`.ht-li[data-key="${a.id}"] .ht-nm`).textContent).toContain('野菜の検品')
   })
   it('開くとトップ。今日のやることの要約を押すと日誌のリスト。ショートカットで各タブへ', async () => {

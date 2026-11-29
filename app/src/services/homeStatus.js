@@ -20,6 +20,8 @@ const _who = t => (t.assign === 'person' ? (t.assigneeName || '') : t.assign ===
 const _steps = t => { const s = Array.isArray(t.steps) ? t.steps : []; return { done: s.filter(x => x.done).length, total: s.length } }
 
 const RANK = { late: 0, today: 1, tmr: 2 }
+// ホームの行の2行目に出す一言（備考の1行目・User 2026-11-29「ある程度詳細を」）
+const _note = v => String(v ?? '').trim().split('\n')[0].slice(0, 60)
 
 /**
  * @param {object} p
@@ -59,7 +61,7 @@ export function homeStatus({ today, now, tasks = [], overdue = [], carry = [], c
     push({
       key: t.id, ref: { type: 'task', id: t.id }, title: t.text, kind: '', time: t.dueTime || '',
       pct: s.total ? s.done / s.total : 0, plan: null, tag,
-      left: [_who(t), s.total ? `子タスク ${s.done}/${s.total}` : ''].filter(Boolean).join(' ・ '),
+      left: [_who(t), s.total ? `子タスク ${s.done}/${s.total}` : ''].filter(Boolean).join(' ・ '), note: _note(t.note),
       right: t.dueTime ? `本日 ${_hm(t.dueTime)}${t.endTime ? `〜${_hm(t.endTime)}` : ''}` : '本日',
     }, t.dueTime ? 0 : 1, t.dueTime || '')
   }
@@ -70,7 +72,7 @@ export function homeStatus({ today, now, tasks = [], overdue = [], carry = [], c
     push({
       key: t.id, ref: { type: 'task', id: t.id }, title: t.text, kind: '', time: '',
       pct: s.total ? s.done / s.total : 0, plan: null, tag: { k: 'late', label: `${_diff(today, t.deadline && t.deadline < today ? t.deadline : t.date)}日遅れ` },
-      left: [_who(t), s.total ? `子タスク ${s.done}/${s.total}` : ''].filter(Boolean).join(' ・ '),
+      left: [_who(t), s.total ? `子タスク ${s.done}/${s.total}` : ''].filter(Boolean).join(' ・ '), note: _note(t.note),
       right: _md(t.date),
     }, -1, t.date)
   }
@@ -81,7 +83,7 @@ export function homeStatus({ today, now, tasks = [], overdue = [], carry = [], c
     push({
       key: t.id, ref: { type: 'task', id: t.id }, title: t.text, kind: '', time: '',
       pct: s.total ? s.done / s.total : 0, plan: null, tag: dueTag(t.deadline),
-      left: [_who(t), s.total ? `子タスク ${s.done}/${s.total}` : ''].filter(Boolean).join(' ・ '),
+      left: [_who(t), s.total ? `子タスク ${s.done}/${s.total}` : ''].filter(Boolean).join(' ・ '), note: _note(t.note),
       right: t.deadline === today ? '本日まで' : `${_md(t.deadline)}まで`,
     }, 2, t.deadline)
   }
@@ -95,7 +97,7 @@ export function homeStatus({ today, now, tasks = [], overdue = [], carry = [], c
       push({
         key: `cl:${r.cl.id}:${s.slot}`, ref: { type: 'list', clId: r.cl.id, slot: s.slot }, title: many ? `${r.cl.name}（${i + 1}回目）` : r.cl.name, kind: '定期', time: s.slot || '',
         pct: s.total ? s.filled / s.total : 0, plan: null, tag: late ? { k: 'late', label: '遅れ' } : null,
-        left: [_who(r.cl), simple ? '' : `${s.filled}/${s.total}`].filter(Boolean).join(' ・ '),
+        left: [_who(r.cl), simple ? '' : `${s.filled}/${s.total}`].filter(Boolean).join(' ・ '), note: '',
         right: s.slot ? `本日 ${_hm(s.slot)}` : '本日',
       }, s.slot ? 0 : 1, s.slot || '')
     })
@@ -114,7 +116,9 @@ export function homeStatus({ today, now, tasks = [], overdue = [], carry = [], c
     push({
       key: t.id, ref: { type: 'progress', id: t.id }, title: t.text, kind: '進行中', time: '',
       pct: s.total ? s.done / s.total : 0, plan, tag: dueTag(t.deadline),
-      left: [_who(t), s.total ? `手順 ${s.done}/${s.total}` : '', t.progress === 'waiting' ? '待ち' : ''].filter(Boolean).join(' ・ '),
+      left: [_who(t), s.total ? `手順 ${s.done}/${s.total}` : '', t.progress === 'waiting' && !t.waitNote ? '待ち' : ''].filter(Boolean).join(' ・ '),
+      // 待っているもの → 最後の経過 → 備考
+      note: t.progress === 'waiting' && t.waitNote ? `待ち: ${_note(t.waitNote)}` : _note(t.lastNote?.body) || _note(t.note),
       right: start > today ? `${_md(start)}から` : t.deadline ? `${_md(start)}〜${end}` : `${_md(start)}〜 締め切り未定`,
     }, 3, t.deadline || '9999')
   }
@@ -126,7 +130,7 @@ export function homeStatus({ today, now, tasks = [], overdue = [], carry = [], c
     return {
       key: t.id, ref: { type: 'event', id: t.id }, title: t.text, start: t.date, end, time: t.dueTime || '',
       right: end === t.date ? `本日${when}` : end === today ? `${_md(t.date)}〜本日まで` : `${_md(t.date)}〜${_md(end)}`,
-      ends: end === today,
+      ends: end === today, endTime: t.endTime || '', note: _note(t.note),
     }
   }).sort((a, b) => a.start.localeCompare(b.start) || a.time.localeCompare(b.time))
     .map(({ start, end, ...r }) => r)   // time は残す（ホームのイベントの札に出す・2026-11-29）
