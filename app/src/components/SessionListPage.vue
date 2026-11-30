@@ -58,7 +58,7 @@ import ManagerDashboard from './ManagerDashboard.vue'
 import LoadingSpinner from './LoadingSpinner.vue'
 import { useSwipeBack } from '../composables/useSwipeBack.js'
 import HomeTop from './HomeTop.vue'
-import JournalPage, { openJournalDay, openJournalItem } from './JournalPage.vue'
+import JournalPage, { openJournalDay, openJournalItem, openJournalMonth } from './JournalPage.vue'
 import { localDateKey } from '../utils/localDate.js'
 import MasterManagePage from './MasterManagePage.vue'
 import SettingsPage from './SettingsPage.vue'
@@ -100,8 +100,8 @@ function laterPin() {
   try { localStorage.setItem(STORAGE_KEYS.pinPromptSnooze, localDateKey()) } catch (_) {}
   pinPrompt.value = false
 }
-function openJournalList() { openJournalDay(localDateKey(), { view: 'list' }); goTab('calendar') }
-function openJournalBoard() { openJournalDay(localDateKey(), { view: 'board' }); goTab('calendar') }
+function openJournalList() { openJournalDay(localDateKey()); goTab('calendar') }
+function openJournalCalendar() { openJournalMonth(); goTab('calendar') }
 function openJournalOne(item) { openJournalItem(localDateKey(), item); goTab('calendar') }
 function goTab(next) {
   const tabs = tabsNow()
@@ -426,7 +426,7 @@ onUnmounted(registerInnerLayerCloser(() => {
         @order="openOrderSheet"
         @resume="resume"
         @open-todo="openJournalList"
-        @open-board="openJournalBoard"
+        @open-calendar="openJournalCalendar"
         @open-item="openJournalOne"
       />
     </div>

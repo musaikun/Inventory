@@ -85,7 +85,7 @@ describe('日誌（月のカレンダー → 日を押すとタイムライン�
     await click(host.querySelector(`.jm-c[aria-label^="${k(4)}"]`))
     expect(host.querySelector('.dt').textContent).toContain('月末書類準備')
     expect(host.querySelector('.dt').textContent).not.toContain('ラベル貼り')   // 締め切りなしは今日まで
-    await click(host.querySelector('[aria-label="月にもどる"]'))
+    await click(host.querySelector('[aria-label="カレンダーを開く"]'))
     await click(doc[0])
     expect(document.body.textContent).toContain('月末書類準備')
     expect(document.body.querySelector('.ps, [aria-label*="進行中"]')).not.toBeNull()
@@ -175,7 +175,7 @@ describe('日誌（月のカレンダー → 日を押すとタイムライン�
     // 前後の日・月にもどる
     await click(host.querySelector('[aria-label="次の日"]'))
     expect(host.querySelector('.dt-t').textContent).toContain('予定')
-    await click(host.querySelector('[aria-label="月にもどる"]'))
+    await click(host.querySelector('[aria-label="カレンダーを開く"]'))
     expect(host.querySelector('.dt')).toBeNull()
   })
 
@@ -381,7 +381,7 @@ describe('日誌（月のカレンダー → 日を押すとタイムライン�
       await click(host.querySelector('.dt-fab'))
       expect(document.body.querySelector('.ta [data-test="kind"]').textContent).toBe('イベント')
       await click(btn('やめる', document.body.querySelector('.ta')))
-      await click(host.querySelector('[aria-label="月にもどる"]'))
+      await click(host.querySelector('[aria-label="カレンダーを開く"]'))
     }
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true)
     await openDay(localDateKey())

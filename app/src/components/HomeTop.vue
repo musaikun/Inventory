@@ -16,7 +16,7 @@
 import LineIcon from './LineIcon.vue'
 import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue'
 import AppWordmark from './AppWordmark.vue'
-import { tasksOn, eventsOn, overdueTasks, carriedTasks, isMarkedByMe, pullTasks, progressTasks, newTasks, todayOpenCount, toggleTask, canToggleTask } from '../composables/useTasks.js'
+import { tasksOn, eventsOn, overdueTasks, carriedTasks, isMarkedByMe, pullTasks, progressTasks, newTasks, toggleTask, canToggleTask } from '../composables/useTasks.js'
 import { checklistsForDay, pullChecklists } from '../composables/useChecklists.js'
 import { homeStatus } from '../services/homeStatus.js'
 import { buildDayTimeline } from '../services/dayTimeline.js'
@@ -47,7 +47,7 @@ const props = defineProps({
   // 業務・在庫などがホームの上に重なっているとき（背景の動きを止める）
   covered:            { type: Boolean, default: false },
 })
-const emit = defineEmits(['go', 'stock', 'order', 'resume', 'openTodo', 'openBoard', 'openItem', 'firstImport', 'firstCount'])
+const emit = defineEmits(['go', 'stock', 'order', 'resume', 'openTodo', 'openCalendar', 'openItem', 'firstImport', 'firstCount'])
 
 // サーバーの一覧を取り込めたら、はじめにやること・導線に入っていない品目を自動で登録する（User決定 2026-11-29・useAutoTasks）
 const _tasksPulled = ref(false)
@@ -301,10 +301,8 @@ const orderLive = computed(() => !!props.activeOrderSession && _inRoom(props.liv
 const _runBadge = (live, kind) => ({ text: live ? '進行中' : '中断中', kind: live ? `${kind} live` : kind })
 // 業務・在庫は以前の下部ナビのタブ。タブをやめてメニューの先頭に置いた（User決定 2026-11-28）。
 // 業務の数は以前のナビのバッジと同じ: 他の端末が足したやることがあれば「新着」、無ければ今日のまだの数
-const workBadge = computed(() => (newTasks.value.length ? { text: '新着', kind: 'cy' } : todayOpenCount.value ? { text: String(todayOpenCount.value), kind: 'red' } : null))
 const shortcuts = computed(() => [
-  { key: 'work', label: '業務', big: true, badge: workBadge.value,
-    d: ['M9 6h11M9 12h11M9 18h11', 'M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2'] },
+  // 業務はメニューに置かない。ホームの本日の状況（一覧・カレンダー）から開く（User 2026-11-30）
   { key: 'inventory', label: '在庫', big: true, d: ['M3 8l9-5 9 5v8l-9 5-9-5z', 'M3 8l9 5 9-5M12 13v8'] },
   { key: 'stock', label: '棚卸', run: !!props.activeSession, live: stockLive.value,
     badge: props.activeSession ? _runBadge(stockLive.value, 'cy') : null,
@@ -405,7 +403,10 @@ const gid = `ht-${Math.random().toString(36).slice(2, 8)}`
               <small v-else-if="status.eventCount || status.progressCount"><template v-if="status.eventCount">イベント {{ status.eventCount }}</template><template v-if="status.eventCount && status.progressCount"> ・ </template><template v-if="status.progressCount">進行中 {{ status.progressCount }}</template></small>
             </span>
           </button>
-          <button type="button" class="ht-bh-all" @click="emit('openTodo')">一覧 ›</button>
+          <span class="ht-bh-go">
+            <button type="button" class="ht-bh-all" @click="emit('openTodo')"><i v-if="newTasks.length" class="ht-new">新着</i>一覧 ›</button>
+            <button type="button" class="ht-bh-all" aria-label="カレンダーを開く" @click="emit('openCalendar')">カレンダー ›</button>
+          </span>
         </div>
         <!-- 業務・店の今として1枚にまとめ、中を イベント／今日のやること／進行中 に分ける。各行は2行目に詳細（User 2026-11-29） -->
         <div class="ht-grp">
@@ -672,7 +673,9 @@ button.ht-rc { cursor: pointer; }
 .ht-bh-tx b { font-size: 18px; font-weight: 900; color: var(--text); font-variant-numeric: tabular-nums; }
 .ht-bh-tx small { font-size: 12px; font-weight: 700; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ht-bh-tx small i { font-style: normal; font-weight: 900; color: var(--primary); }
-.ht-bh-all { flex: none; align-self: start; border: none; background: none; font: inherit; font-size: 12.5px; font-weight: 800; color: var(--primary); cursor: pointer; padding: 4px 0; }
+.ht-new { font-style: normal; font-size: 10px; font-weight: 900; color: #fff; background: #0891b2; border-radius: 999px; padding: 1px 6px; margin-right: 5px; vertical-align: 1px; }
+.ht-bh-go { flex: none; align-self: start; display: grid; justify-items: end; gap: 0; }
+.ht-bh-all { flex: none; border: none; background: none; font: inherit; font-size: 12.5px; font-weight: 800; color: var(--primary); cursor: pointer; padding: 4px 0; }
 .ht-pr.cel .ht-pr-arc { animation: ht-cel 1.4s ease-out 1; }
 @keyframes ht-cel { 0% { filter: drop-shadow(0 0 0 rgba(34,211,238,0)); } 40% { filter: drop-shadow(0 0 9px rgba(34,211,238,.9)); } 100% { filter: drop-shadow(0 0 0 rgba(34,211,238,0)); } }
 @media (prefers-reduced-motion: reduce) { .ht-pr.cel .ht-pr-arc { animation: none; } }

@@ -239,30 +239,6 @@ describe('別の日にコピー・お気に入りに入れる（日誌のやる�
   })
 })
 
-describe('予定ボードから（日誌・2026-11-05）', () => {
-  const ptr = (el, type, x, y) => el.dispatchEvent(new MouseEvent(type, { bubbles: true, clientX: x, clientY: y }))
-  const xAt = hm => { const [hh, mm] = hm.split(':').map(Number); return ((hh * 60 + mm) / 60 - 7) * 96 }
-  it('マスを押すと追加の画面がその時間・30分で開き、終わりも保存する。掴んでずらすと時間が変わる', async () => {
-    localStorage.setItem('_journal_view_v1', 'board')
-    const { localDateKey } = await import('../utils/localDate.js')
-    const T = await import('../composables/useTasks.js')
-    const today = localDateKey()
-    const { default: JournalPage } = await import('./JournalPage.vue')
-    await mount(JournalPage)
-    await click(host.querySelector(`.jm-c[aria-label^="${today}"]`))
-    const canvas = host.querySelector('.db-canvas')
-    ptr(canvas, 'pointerdown', xAt('15:10'), 22 + 34); ptr(canvas, 'pointerup', xAt('15:10'), 22 + 34); await tick()
-    expect(sheet().querySelector('[data-row="time"]').textContent).toContain('15:00〜15:30')
-    await type(sheet().querySelector('input[aria-label="名前"]'), '揚げ油の交換')
-    await click(sheet().querySelector('.ta-go'))
-    const t = T.aliveTasks.value.find(x => x.text === '揚げ油の交換')
-    expect(t).toMatchObject({ date: today, dueTime: '15:00', endTime: '15:30' })
-    const b = host.querySelector(`[data-block="${t.id}"]`)
-    ptr(b, 'pointerdown', xAt('15:10'), 22 + 34); ptr(b, 'pointermove', xAt('15:10') + 48, 22 + 34); ptr(b, 'pointerup', xAt('15:10') + 48, 22 + 34); await tick()
-    expect(T.aliveTasks.value.find(x => x.id === t.id)).toMatchObject({ dueTime: '15:30', endTime: '16:00' })
-  })
-})
-
 describe('定期を直す（＋と同じ画面・User決定 2026-11-11）', () => {
   async function seed() {
     const C = await import('../composables/useChecklists.js')

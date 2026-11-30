@@ -104,7 +104,7 @@ describe('再読込しても同じページに留まる', () => {
   it('日誌タブ（お店のカレンダー）も再読み込みで残る', async () => {
     await mountApp()
     await seedItems()
-    await click([...host.querySelectorAll('.ht-sc')].find(b => b.querySelector('b')?.textContent === '業務'))
+    await click(host.querySelector('.ht-bh-go [aria-label="カレンダーを開く"]'))
     expect(host.querySelector('.jp .jm')).not.toBeNull()
 
     await reload()
@@ -130,7 +130,7 @@ describe('再読込しても同じページに留まる', () => {
   it('進行中セッションは保存ページより優先する', async () => {
     await mountApp()
     await seedItems()
-    await click([...host.querySelectorAll('.ht-sc')].find(b => b.querySelector('b')?.textContent === '業務'))
+    await click(host.querySelector('.ht-bh-go [aria-label="カレンダーを開く"]'))
 
     // 日誌を見ているあいだに、別端末などで進行中の棚卸が残った状態を作る
     localStorage.setItem('_pending_session_v1', JSON.stringify({

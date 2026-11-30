@@ -11,8 +11,6 @@ import LineIcon from './LineIcon.vue'
 import { computed, ref, onMounted, onUnmounted } from 'vue'
 import { registerInnerLayerCloser } from '../composables/appMenuState.js'
 import { fmtDuration } from '../services/journalRecords.js'
-import DayBoard from './DayBoard.vue'
-import { STORAGE_KEYS } from '../utils/storageKeys.js'
 
 const props = defineProps({
   date: { type: String, required: true },
@@ -21,14 +19,9 @@ const props = defineProps({
   timeline: { type: Object, required: true },
   canAdd: { type: Boolean, default: false },
   closed: { type: Boolean, default: false },
-  initialView: { type: String, default: '' },   // 'board' | 'list'。外から頼まれた見せ方（好みとしては残さない）
 })
 const emit = defineEmits(['close', 'step', 'add', 'open', 'check', 'add-at', 'move', 'place'])
-// 見せ方: 予定ボード（予約台帳の形・既定・User決定 2026-11-05）か、今までのタイムライン（一覧）。端末ごとに覚える
-const _view0 = (() => { try { return localStorage.getItem(STORAGE_KEYS.journalView) === 'list' ? 'list' : 'board' } catch (_) { return 'board' } })()
-const view = ref(['board', 'list'].includes(props.initialView) ? props.initialView : _view0)
-function setView(v) { view.value = v; try { localStorage.setItem(STORAGE_KEYS.journalView, v) } catch (_) {} }
-const zoom = ref('3h')   // ボードの縮尺 '3h' | 'day'
+// 見せ方は一覧だけ（予定ボードはやめた・User 2026-11-30）
 const WEEK = ['日', '月', '火', '水', '木', '金', '土']
 const d = computed(() => new Date(props.date + 'T00:00:00'))
 const isToday = computed(() => props.date === props.today)
@@ -84,9 +77,7 @@ onUnmounted(registerInnerLayerCloser(() => { emit('close'); return true }))
 <template>
   <section class="dt" :aria-label="`${d.getMonth() + 1}月${d.getDate()}日の中身`">
     <div class="dt-h">
-      <button type="button" class="dt-b" aria-label="月にもどる" @click="emit('close')">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2"></rect><path d="M4 10h16"></path></svg>
-      </button>
+
       <div class="dt-t">
         <div><b>{{ d.getMonth() + 1 }}月{{ d.getDate() }}日</b><span>（{{ WEEK[d.getDay()] }}）</span></div>
         <small>{{ closed ? '休み' : sub }}</small>
@@ -96,23 +87,13 @@ onUnmounted(registerInnerLayerCloser(() => { emit('close'); return true }))
       <button type="button" class="dt-b sm" aria-label="前の日" @click="emit('step', -1)">‹</button>
       <button type="button" class="dt-b sm" aria-label="次の日" @click="emit('step', 1)">›</button>
     </div>
+    <!-- 一覧からカレンダー（月）へ（User 2026-11-30） -->
+    <button type="button" class="dt-cal" aria-label="カレンダーを開く" @click="emit('close')">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2"></rect><path d="M4 10h16M9 3v4M15 3v4"></path></svg>
+      カレンダー<span aria-hidden="true">›</span>
+    </button>
 
-    <div class="dt-bar">
-      <div class="dt-view" role="radiogroup" aria-label="見せ方">
-        <button type="button" role="radio" :aria-checked="view === 'board'" :class="{ on: view === 'board' }" @click="setView('board')">ボード</button>
-        <button type="button" role="radio" :aria-checked="view === 'list'" :class="{ on: view === 'list' }" @click="setView('list')">一覧</button>
-      </div>
-      <div v-if="view === 'board'" class="dt-view" role="radiogroup" aria-label="縮尺">
-        <button type="button" role="radio" :aria-checked="zoom === '3h'" :class="{ on: zoom === '3h' }" @click="zoom = '3h'">3時間</button>
-        <button type="button" role="radio" :aria-checked="zoom === 'day'" :class="{ on: zoom === 'day' }" @click="zoom = 'day'">1日</button>
-      </div>
-    </div>
-    <DayBoard
-      v-if="view === 'board'" :date="date" :today="today" :timeline="timeline" :can-add="canAdd && date >= today" :zoom="zoom"
-      @open="x => emit('open', x)" @check="x => emit('check', x)"
-      @add-at="p => emit('add-at', p)" @move="(t, p) => emit('move', t, p)" @place="(x, p) => emit('place', x, p)"
-    />
-    <div v-else class="dt-body">
+    <div class="dt-body">
       <div v-if="tl.allDay.length" class="dt-all">
         <span class="dt-lab">終日</span>
         <template v-for="x in tl.allDay" :key="x.key">
@@ -159,10 +140,8 @@ onUnmounted(registerInnerLayerCloser(() => { emit('close'); return true }))
 </template>
 
 <style scoped>
-.dt-bar { flex: none; display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 12px; }
-.dt-view { display: flex; border: 1.5px solid var(--border); border-radius: 9px; overflow: hidden; flex: none; }
-.dt-view button { border: none; background: var(--surface); color: var(--primary, #0e7490); font: inherit; font-size: 11px; font-weight: 900; padding: 5px 8px; cursor: pointer; }
-.dt-view button.on { background: var(--primary, #0e7490); color: #fff; }
+.dt-cal { flex: none; align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; margin: 8px 12px 0; min-height: 36px; padding: 0 14px; border: 1.5px solid #bfd6dc; border-radius: 999px; background: var(--surface); color: var(--primary, #0e7490); font: inherit; font-size: 13px; font-weight: 800; cursor: pointer; }
+.dt-cal span { font-size: 15px; }
 .dt { position: absolute; inset: 0; z-index: 8; display: flex; flex-direction: column; background: #f4f7f8; box-shadow: 0 10px 30px rgba(16,38,46,.18); overflow: hidden; }  /* 日を開いても拡大しない（User決定 2026-11-05）。月の上にそのまま出す */
 @keyframes dtIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .dt, .dt-row { animation: none !important; } }

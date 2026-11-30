@@ -3,9 +3,11 @@ import { ref } from 'vue'
 // 日誌で見ている日（外＝ホームや棚卸の詳細からもこの日を指定して開く）。'' は今日
 export const journalDate = ref('')
 // 日誌を開いたときは月のカレンダー（User決定 2026-11-05）。外から「この日を開いて」と頼まれたときだけ、その日を開いて始める
-let _openOnMount = false, _viewOnMount = '', _itemOnMount = null
-/** その日を開く。view を渡すとその日の見せ方（'board' 予定ボード / 'list' 一覧）で始める（好みとしては残さない） */
-export function openJournalDay(d, { view = '' } = {}) { journalDate.value = d; _openOnMount = true; _viewOnMount = view }
+let _openOnMount = false, _itemOnMount = null
+/** その日を開く（一覧。予定ボードはやめた・User 2026-11-30） */
+export function openJournalDay(d) { journalDate.value = d; _openOnMount = true }
+/** カレンダー（月）を開く（ホームの「カレンダー ›」から・User 2026-11-30） */
+export function openJournalMonth() { journalDate.value = ''; _openOnMount = false }
 /** その日を開いて、さらに中身のシートも開く（ホームの「店の今」から・User 2026-11-08）
  *  item: { type: 'task'|'progress', id } | { type: 'list', clId, slot } */
 export function openJournalItem(d, item) { openJournalDay(d); _itemOnMount = item }
@@ -65,16 +67,13 @@ const today = localDateKey()
 const date = journalDate
 const open = ref(_openOnMount && !!date.value)
 _openOnMount = false
-const viewOnce = ref(_viewOnMount)   // 外から頼まれた見せ方（最初の1日だけ）
-_viewOnMount = ''
 const _item0 = _itemOnMount
 _itemOnMount = null
 const origin = ref(null)
 watch(date, v => { if (v) open.value = true })
 function pick(d, o) { origin.value = o; date.value = d; open.value = true }
-function closeDay() { open.value = false; viewOnce.value = '' }
+function closeDay() { open.value = false }
 function stepDay(n) {
-  viewOnce.value = ''
   const d = new Date((date.value || today) + 'T00:00:00'); d.setDate(d.getDate() + n)
   origin.value = null; date.value = localDateKey(d)
 }
@@ -367,7 +366,7 @@ async function favChecklist(cl) {
     <!-- カレンダーからも＋で追加（日付は追加の画面で選ぶ。既定は今日・User 2026-11-08） -->
     <button v-if="canCreate && !open" type="button" class="app-fab jp-fab" aria-label="業務を追加" @click="addSheet = { date: today }"><LineIcon name="plus" size="28" stroke="2.4" /></button>
     <DayTimeline
-      v-if="open && date" :key="date" :date="date" :today="today" :origin="origin" :timeline="timeline" :can-add="canCreate" :initial-view="viewOnce"
+      v-if="open && date" :key="date" :date="date" :today="today" :origin="origin" :timeline="timeline" :can-add="canCreate"
       @close="closeDay" @step="stepDay" @add="openAdd()" @check="check" @open="openItem"
       @add-at="addAt" @move="moveTask" @place="placeSomeday"
     />
