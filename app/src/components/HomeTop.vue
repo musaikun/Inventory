@@ -333,6 +333,9 @@ const shortcuts = computed(() => [
   // 設定（以前は下部ナビのタブ。ここから重ねて開く画面にした・User決定 2026-11-27）
   { key: 'settings', label: '設定',
     d: ['M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z', 'M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z'] },
+  // 仮のメニュー（User 2026-11-30）。まだ押せない。グレーで「準備中」
+  { key: 'linebot', label: 'LINE bot', soon: true, d: ['M21 11.5c0 4.1-4 7.5-9 7.5-1 0-2-.1-2.9-.4L4 20l1.3-3.5C3.9 15.2 3 13.4 3 11.5 3 7.4 7 4 12 4s9 3.4 9 7.5z'] },
+  { key: 'haccp', label: 'HACCP', soon: true, d: ['M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z', 'M8.5 12l2.5 2.5 4.5-5'] },
 ])
 function onShortcut(k) {
   // 分類がまだ1つも無ければ、並び方の説明と名前の入力を出す（User決定 2026-10-28）
@@ -485,9 +488,9 @@ const gid = `ht-${Math.random().toString(36).slice(2, 8)}`
     </button>
     <div class="ht-grid">
       <button
-        v-for="s in shortcuts" :key="s.key" type="button" :class="['ht-sc', { hot: s.hot, ord: s.ord, run: s.run, live: s.live, big: s.big }]"
-        :aria-label="s.run ? `${s.label}（${s.badge.text}）を続ける` : undefined"
-        :disabled="(s.key === 'stock' && startingKind === 'stock') || (s.key === 'order' && startingKind === 'order')"
+        v-for="s in shortcuts" :key="s.key" type="button" :class="['ht-sc', { hot: s.hot, ord: s.ord, run: s.run, live: s.live, big: s.big, soon: s.soon }]"
+        :aria-label="s.run ? `${s.label}（${s.badge.text}）を続ける` : s.soon ? `${s.label}（準備中）` : undefined"
+        :disabled="s.soon || (s.key === 'stock' && startingKind === 'stock') || (s.key === 'order' && startingKind === 'order')"
         @click="onShortcut(s.key)"
       >
         <span v-if="s.badge" :class="['ht-bd', s.badge.kind]">{{ s.badge.text }}</span>
@@ -496,6 +499,7 @@ const gid = `ht-${Math.random().toString(36).slice(2, 8)}`
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path v-for="d in s.d" :key="d" :d="d" /></svg>
         </span>
         <b>{{ s.label }}</b>
+        <span v-if="s.soon" class="ht-soon">準備中</span>
       </button>
     </div>
     <section v-if="recent.length" class="ht-recent" aria-label="最近の記録">
@@ -725,6 +729,11 @@ button.ht-rc { cursor: pointer; }
 .ht-grid { margin: 16px 14px 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
 .ht-sc { position: relative; border: none; font: inherit; color: var(--text); background: var(--surface); border-radius: 18px; padding: 14px 4px 11px; text-align: center; box-shadow: 0 1px 4px rgba(0,0,0,.05); cursor: pointer; min-width: 0; }
 .ht-sc:disabled { opacity: .6; }
+/* 仮のメニュー（まだ押せない） */
+.ht-sc.soon { opacity: 1; background: #eef2f3; box-shadow: none; cursor: default; }
+.ht-sc.soon .ht-ic { color: #9aabb0; background: #e2e8ea; }
+.ht-sc.soon b { color: #9aabb0; }
+.ht-soon { display: block; margin-top: 1px; font-size: 9.5px; font-weight: 800; color: #9aabb0; }
 .ht-ic { width: 44px; height: 44px; margin: 0 auto 7px; border-radius: 14px; display: grid; place-items: center; color: var(--primary); background: linear-gradient(145deg, #ecfeff, #e0f2fe); }
 .ht-sc.big .ht-ic { color: #fff; background: linear-gradient(145deg, #0e7490, #0b3b48); }   /* 業務・在庫（以前のタブ） */
 .ht-sc.hot .ht-ic { color: #fff; background: linear-gradient(145deg, #0e7490, #0b3b48); box-shadow: 0 0 0 2px rgba(34,211,238,.35), 0 6px 14px rgba(14,116,144,.35); }
