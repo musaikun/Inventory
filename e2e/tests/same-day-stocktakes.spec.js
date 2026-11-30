@@ -8,7 +8,16 @@ import { acceptDialogs, registerStore, login, startFirstStocktake, addItemWithQt
 /** 業務のカレンダー → 今日（その日の記録が時刻順に並ぶ一覧） */
 async function openTodayList(page) {
   // 業務はメニューに置かない。ホームの本日の状況の「カレンダー ›」から（2026-11-30）。1日は一覧だけ（ボードはやめた）
-  await page.locator('.ht-bh-go').getByRole('button', { name: 'カレンダーを開く' }).click()
+  if (await page.locator('section.sub:visible').count()) {
+    // 詳細から戻ると業務が開いたまま（その日の一覧）。一覧の「カレンダー ›」で月へ
+    const dayCal = page.locator('.dt-cal')
+    if (await dayCal.isVisible().catch(() => false)) await dayCal.click()
+  } else {
+    // ホームはメニューの面で開くことがある（前に見ていた面を覚える）。本日の状況の面へ戻してから
+    const toToday = page.locator('.ht-peek.up')
+    if (await toToday.isVisible().catch(() => false)) { await toToday.click(); await page.waitForTimeout(600) }
+    await page.locator('.ht-bh-go').getByRole('button', { name: 'カレンダーを開く' }).click()
+  }
   await page.locator('.jm-c.today').click()   // 今日のマス（数字で探すと月の境目で前月の同じ日を拾う）
 }
 
