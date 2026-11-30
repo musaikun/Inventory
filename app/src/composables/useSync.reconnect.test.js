@@ -181,3 +181,31 @@ describe('ゲスト: ホストが解決した値は、自分の入力の直後�
     expect(ws.sent.map(s => JSON.parse(s)).filter(m => m.type === 'conflict_notify')).toHaveLength(1)
   })
 })
+
+describe('他の人が入れた値が直ったとき、自分が入れたことにしない（2026-11-30 実機）', () => {
+  it('同期で届いた値（localEntry なし）への update は「あなた」のトーストを出さず、ふつうの更新として当てる', async () => {
+    const local = {}
+    sync.registerInventoryGetter(() => local)
+    const applied = [], conflicts = [], remote = []
+    sync.setInventoryCallbacks((name, qty) => { applied.push([name, qty]) }, () => {})
+    sync.setConflictCallback((...a) => conflicts.push(a))
+    sync.setRemoteUpdateCallback((name, qty, unit, by) => remote.push([name, qty, by]))
+    const { joinRoom } = sync.useSync()
+    const p = joinRoom('ROOMGG')
+    const ws = MockWebSocket.instances[0]
+    ws._open()
+    ws._recv(joinedPayload())
+    await p
+    // はぶさんが入れた 4 が届いている（この端末は入れていない）
+    local['ミルク'] = { qty: 4, unit: 'ﾎﾝ', enteredBy: 'はぶ', updatedAt: Date.now() - 60_000 }
+    ws._recv({ type: 'update', ingredient: 'ミルク', qty: 40, unit: 'ﾎﾝ', enteredBy: 'はぶ', fromDeviceId: 'other' })
+    expect(conflicts).toEqual([])
+    expect(remote).toEqual([['ミルク', 40, 'はぶ']])
+    expect(applied).toContainEqual(['ミルク', 40])
+    // 自分が入れた値（localEntry）を後から直されたときは、これまでどおり「あなた」のトースト
+    local['トマト'] = { qty: 3, unit: '個', enteredBy: 'ホスト', updatedAt: Date.now() - 60_000, localEntry: true }
+    ws._recv({ type: 'update', ingredient: 'トマト', qty: 5, unit: '個', enteredBy: 'はぶ', fromDeviceId: 'other' })
+    expect(conflicts).toHaveLength(1)
+    expect(conflicts[0][0]).toBe('トマト')
+  })
+})

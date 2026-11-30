@@ -745,9 +745,14 @@ function _handleMessage(msg) {
               lockedIngredients.add(msg.ingredient)
               broadcastConflictNotify(msg.ingredient, local.enteredBy || deviceName.value || '', local.qty, local.unit ?? '', msg.qty, msg.unit ?? '')
             }
-          } else {
-            // 時間差あり: 相手が後から上書き → トーストのみ、リモート値を適用
+          } else if (local.localEntry) {
+            // 時間差あり: 自分が入れた値を相手が後から上書き → 「あなた: …」のトースト、リモート値を適用
             _onConflict?.(msg.ingredient, msg.qty, msg.unit ?? '', msg.enteredBy ?? '', local)
+            _onItemUpdate?.(msg.ingredient, msg.qty, msg.unit ?? '', msg.enteredBy ?? '')
+          } else {
+            // 他の人が入れた値（同期で届いた値）が直っただけ。自分は入れていないので「あなた: …」とは出さない
+            //（2026-11-30 実機: 見ていただけのホストに「（あなた: 4ﾎﾝ）」と出た）
+            _onRemoteUpdate?.(msg.ingredient, msg.qty, msg.unit ?? '', msg.enteredBy ?? '')
             _onItemUpdate?.(msg.ingredient, msg.qty, msg.unit ?? '', msg.enteredBy ?? '')
           }
         } else {
