@@ -5,11 +5,11 @@
 import { test, expect } from '@playwright/test'
 import { acceptDialogs, registerStore, login, startFirstStocktake, addItemWithQty, completeStocktake, overwriteQty, startAnotherStocktakeToday, apiGet, qtyCell } from './helpers.js'
 
-/** 業務タブ → 今日 → 一覧（その日の記録が時刻順に並ぶ） */
+/** 業務のカレンダー → 今日（その日の記録が時刻順に並ぶ一覧） */
 async function openTodayList(page) {
-  await page.locator('.ht-sc', { has: page.locator('b', { hasText: /^業務$/ }) }).click()   // メニューから（下のタブはやめた）
+  // 業務はメニューに置かない。ホームの本日の状況の「カレンダー ›」から（2026-11-30）。1日は一覧だけ（ボードはやめた）
+  await page.locator('.ht-bh-go').getByRole('button', { name: 'カレンダーを開く' }).click()
   await page.locator('.jm-c.today').click()   // 今日のマス（数字で探すと月の境目で前月の同じ日を拾う）
-  await page.getByText('一覧', { exact: true }).first().click()
 }
 
 test('同じ日に2回棚卸しても、両方が別々に残る', async ({ browser }) => {

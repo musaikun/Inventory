@@ -461,13 +461,14 @@ export async function handleHistoryDelete(db, code, key) {
     // 完了したセッションの記録（中身）は消さない（User指示 2026-09-30）。
     // 一覧に完了が残ったまま中身だけ消えると、詳細が開けない棚卸になる。
     // 消せるのはセッション行を持たない記録（孤児）だけ。判定と削除は同じ文で行う（原子的）。
-    const done = await db.prepare("SELECT 1 AS x FROM sessions WHERE id = ? AND shop_code = ? AND status = 'completed'")
+    const done = await db.prepare("SELECT 1 AS x FROM sessions WHERE id = ? AND shop_code = ? AND (status = 'completed' OR reopened_at IS NOT NULL)")
       .bind(sessionId, code).first()
     if (done) {
       console.warn('[storeHandler] refused to delete history of completed session:', code, sessionId)
       return { _status: 409, code: 'session_completed', retryable: false, error: '完了した記録は削除できません' }
     }
-    const notCompleted = "AND NOT EXISTS (SELECT 1 FROM sessions c WHERE c.id = ? AND c.shop_code = ? AND c.status = 'completed')"
+    // 再開中（migration 0039）も完了の記録を持っているので同じ扱い
+    const notCompleted = "AND NOT EXISTS (SELECT 1 FROM sessions c WHERE c.id = ? AND c.shop_code = ? AND (c.status = 'completed' OR c.reopened_at IS NOT NULL))"
     const results = await db.batch([
       db.prepare(`DELETE FROM store_history          WHERE shop_code = ? AND session_id = ? ${notCompleted}`).bind(code, sessionId, sessionId, code),
       db.prepare(`DELETE FROM import_batch_requests  WHERE shop_code = ? AND session_id = ? ${notCompleted}`).bind(code, sessionId, sessionId, code),
@@ -660,7 +661,9 @@ const PREV_CANDIDATE_LIMIT = 5
 // GET /store/:code/sessions
 export async function handleSessionsGet(db, code) {
   const rows = await db.prepare(`
-    SELECT id, shop_code, started_at, ended_at, status, item_count, type, import_batch_id, started_by, completed_by
+    SELECT id, shop_code, started_at, ended_at, status, item_count, type, import_batch_id, started_by, completed_by,
+      reopened_at, reopen_as_of,
+      (SELECT COUNT(*) FROM session_reopens r WHERE r.shop_code = sessions.shop_code AND r.session_id = sessions.id) AS reopen_count
     FROM sessions WHERE shop_code = ? AND deleted_at IS NULL ORDER BY started_at DESC LIMIT 50
   `).bind(code).all()
   return rows.results.map(r => ({
@@ -677,6 +680,10 @@ export async function handleSessionsGet(db, code) {
     // 始めた人・完了した人（段 2-2。0023 より前のセッションは null）
     startedBy:   r.started_by || null,
     completedBy: r.completed_by || null,
+    // 完了を取り消して再開している（reopenedAt）・この時点の棚卸として直す（reopenAsOf）・再開した回数（migration 0039）
+    reopenedAt:  r.reopened_at || null,
+    reopenAsOf:  r.reopen_as_of || null,
+    reopenCount: r.reopen_count || 0,
   }))
 }
 
@@ -713,9 +720,13 @@ export async function handleSessionDelete(db, code, sessionId, body = {}) {
   // その場では消さず deleted_at を立て、取り戻すための下書きを discarded_sessions に残す。
   // 24時間を過ぎたものは purgeExpiredDiscarded が関連の行ごと消す。
   if (_tooLarge(body)) return { _status: 413, error: 'データサイズが大きすぎます' }
-  const row = await db.prepare('SELECT status, deleted_at FROM sessions WHERE id = ? AND shop_code = ?')
+  const row = await db.prepare('SELECT status, deleted_at, reopened_at FROM sessions WHERE id = ? AND shop_code = ?')
     .bind(sessionId, code).first()
   if (!row) return { ok: true }   // 既に無い（冪等）。他店舗のIDも同じ扱いで存在を漏らさない
+  // 再開中の棚卸（完了を取り消して続けている・migration 0039）は破棄しない。元の完了の記録ごと消えてしまう
+  if (row.reopened_at) {
+    return { _status: 409, code: 'session_reopened', retryable: false, error: '再開中の棚卸は破棄できません。完了して閉じてください' }
+  }
   if (row.status === 'completed') {
     console.warn('[storeHandler] refused to delete completed session:', code, sessionId)
     return { _status: 409, code: 'session_completed', retryable: false, error: '完了した記録は削除できません' }
@@ -731,11 +742,11 @@ export async function handleSessionDelete(db, code, sessionId, body = {}) {
       db.prepare(`
         INSERT OR REPLACE INTO discarded_sessions (shop_code, session_id, type, item_count, started_at, discarded_at, payload_json)
         SELECT shop_code, id, type, item_count, started_at, ?, ?
-        FROM sessions WHERE id = ? AND shop_code = ? AND status <> 'completed' AND deleted_at IS NULL
+        FROM sessions WHERE id = ? AND shop_code = ? AND status <> 'completed' AND deleted_at IS NULL AND reopened_at IS NULL
       `).bind(now, payload, sessionId, code),
       db.prepare(`
         UPDATE sessions SET deleted_at = ?
-        WHERE id = ? AND shop_code = ? AND status <> 'completed' AND deleted_at IS NULL
+        WHERE id = ? AND shop_code = ? AND status <> 'completed' AND deleted_at IS NULL AND reopened_at IS NULL
       `).bind(now, sessionId, code),
     ])
   } catch (e) {
@@ -802,9 +813,10 @@ export async function purgeExpiredDiscarded(db, code, nowMs = Date.now()) {
  */
 export async function handlePurgeUnfinished(db, code) {
   const rows = (await db.prepare(
-    "SELECT id FROM sessions WHERE shop_code = ? AND status <> 'completed'",
+    "SELECT id FROM sessions WHERE shop_code = ? AND status <> 'completed' AND reopened_at IS NULL",
   ).bind(code).all()).results ?? []
-  const target = "SELECT id FROM sessions WHERE shop_code = ? AND status <> 'completed'"
+  // 再開中の棚卸（migration 0039）は完了の記録を持つので消さない
+  const target = "SELECT id FROM sessions WHERE shop_code = ? AND status <> 'completed' AND reopened_at IS NULL"
   try {
     await db.batch([
       db.prepare(`DELETE FROM inventory_lines       WHERE shop_code = ? AND session_id IN (${target})`).bind(code, code),
@@ -814,8 +826,8 @@ export async function handlePurgeUnfinished(db, code) {
       db.prepare(`DELETE FROM session_audit         WHERE shop_code = ? AND session_id IN (${target})`).bind(code, code),
       db.prepare('DELETE FROM discarded_sessions WHERE shop_code = ?').bind(code),
       // 進行中の在庫（端末を変えて続きをするための控え）。完了していないものしか入らないので丸ごと消す
-      db.prepare('DELETE FROM store_inventory WHERE shop_code = ?').bind(code),
-      db.prepare("DELETE FROM sessions WHERE shop_code = ? AND status <> 'completed'").bind(code),
+      db.prepare("DELETE FROM store_inventory WHERE shop_code = ? AND NOT EXISTS (SELECT 1 FROM sessions WHERE shop_code = ? AND reopened_at IS NOT NULL AND deleted_at IS NULL)").bind(code, code),
+      db.prepare("DELETE FROM sessions WHERE shop_code = ? AND status <> 'completed' AND reopened_at IS NULL").bind(code),
     ])
   } catch (e) {
     console.error('[storeHandler] purge unfinished failed:', code, e?.message ?? e)
@@ -1701,7 +1713,7 @@ export async function handleSessionComplete(db, code, sessionId, body) {
 
   const sessionUpdate = db.prepare(`
     UPDATE sessions
-    SET status = 'completed', ended_at = ?, item_count = ?, total_value = ?
+    SET status = 'completed', ended_at = ?, item_count = ?, total_value = ?, reopened_at = NULL
     WHERE id = ? AND shop_code = ? AND deleted_at IS NULL
       AND ${completionClaimExists(code, sessionId, fingerprint).sql}
   `).bind(now, itemCount, totalValue, sessionId, code,

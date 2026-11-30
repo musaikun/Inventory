@@ -210,7 +210,7 @@ const { getSnapshots } = useHistory()
 const _md = d => (d ? `${Number(d.slice(5, 7))}/${Number(d.slice(8, 10))}` : '')
 const recent = computed(() => {
   const out = []
-  if (props.activeSession) out.push({ key: 'stock', label: `棚卸（${stockLive.value ? '進行中' : '中断中'}）`, when: '', go: () => onShortcut('stock') })
+  if (props.activeSession) out.push({ key: 'stock', label: `棚卸（${stockLive.value ? '進行中' : props.activeSession.reopenedAt ? '再開中' : '中断中'}）`, when: '', go: () => onShortcut('stock') })
   if (props.activeOrderSession) out.push({ key: 'order', label: `発注（${orderLive.value ? '進行中' : '中断中'}）`, when: '', go: () => onShortcut('order') })
   const mv = getMovements().find(m => !m.deletedAt)
   if (mv) out.push({ key: 'mv', label: `${mv.type === 'out' ? '出庫' : '入庫'}${mv.note ? ` ・ ${mv.note}` : ''}`, when: _md(mv.date), go: () => emit('go', 'sessions') })

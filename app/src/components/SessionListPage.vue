@@ -239,7 +239,12 @@ function resume(session) {
   if (!_allowed(session?.type === 'order' ? 'order.start' : 'stock.start')) return
   closeSheet(); emit('resumeSession', session)
 }
-function askDiscard(session) { if (!_allowed('stock.discard')) return; sheet.value = { discard: session } }
+function askDiscard(session) {
+  if (!_allowed('stock.discard')) return
+  // 再開した棚卸（完了を取り消して続けている）は破棄しない。元の完了の記録ごと消えてしまう（サーバーも断る・2026-11-30）
+  if (session?.reopenedAt) { notify({ title: '再開中の棚卸は破棄できません', body: '直し終えたら、もう一度「完了」してください。' }); return }
+  sheet.value = { discard: session }
+}
 async function confirmDiscard() {
   const s = sheet.value?.discard
   if (!s) return

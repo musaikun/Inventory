@@ -79,6 +79,8 @@ function deletionStatements(db, shopCode, requestId, completedAt, expiresAt) {
     // どちらも店舗の業務データなので削除範囲に含める（DATA-002 §6）。
     db.prepare('DELETE FROM import_batch_requests WHERE shop_code = ?').bind(shopCode),
     db.prepare('DELETE FROM session_completions WHERE shop_code = ?').bind(shopCode),
+    // 棚卸の再開で取り消した完了の控え（migration 0039）
+    db.prepare('DELETE FROM session_reopens WHERE shop_code = ?').bind(shopCode),
     // 操作ログ（migration 0017）。誰が何を変えたかの記録も店舗の業務データ
     db.prepare('DELETE FROM session_audit WHERE shop_code = ?').bind(shopCode),
     // 破棄して24時間取り戻せるセッション（migration 0018）

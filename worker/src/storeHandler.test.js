@@ -870,9 +870,11 @@ describe('品目マスタの一括削除に合わせて、完了していない�
     }
     for (const s of stmts) {
       expect(s.args.every(a => a === 'ABCDEF'), s.sql).toBe(true)      // 他店舗に触れない
-      if (/FROM (sessions|inventory_lines|store_history|session_audit|session_completions|import_batch_requests) /.test(s.sql)) {
+      if (/^DELETE FROM (sessions|inventory_lines|store_history|session_audit|session_completions|import_batch_requests) /.test(s.sql)) {
         expect(s.sql).toContain("status <> 'completed'")                 // 完了済みは残す
+        expect(s.sql).toContain('reopened_at IS NULL')                   // 再開中（完了の記録を持つ）も残す（migration 0039）
       }
+      if (s.sql.startsWith('DELETE FROM store_inventory ')) expect(s.sql).toContain('reopened_at IS NOT NULL')
     }
   })
 

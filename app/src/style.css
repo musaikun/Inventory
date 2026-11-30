@@ -623,6 +623,15 @@ body[data-view="session"] .voice-section { padding: 12px 12px 10px; }
 .btn-expand-all:active   { background: var(--primary-weak); }
 
 /* ── 棚卸完了バナー ── */
+/* 再開した棚卸（User決定 2026-11-30）: どの時点の数を入れるか */
+.reopen-bar {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px;
+  background: #fffbeb; border-bottom: 1.5px solid #fcd34d; padding: 8px 16px;
+  font-size: 12.5px; color: #78350f;
+}
+.reopen-bar b { font-weight: 900; }
+.reopen-bar button { border: none; background: none; padding: 2px 0; font: inherit; font-weight: 800; color: #b45309; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
+
 .complete-banner {
   display: flex;
   align-items: center;

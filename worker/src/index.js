@@ -13,6 +13,7 @@ import {
   handleMovementsGet, handleMovementCreate, handleMovementDelete,
 } from './storeHandler.js'
 import { handlePastImportCreate, handlePastImportCancel } from './pastImport.js'
+import { handleSessionReopen } from './sessionReopen.js'
 import { handleRegister, handleLogin, handleLogout, verifyAuth, verifyStoreAccess, handlePinChange } from './authHandler.js'
 import { handleAccountDelete } from './accountDeletion.js'
 import { handleImageUpload, handleImageDelete, handleImageGet, purgeShopImages } from './imageHandler.js'
@@ -906,6 +907,19 @@ export default {
             }
           }
           return resultResponse(done, origin, allowedOrigin)
+        }
+
+        // POST /store/:code/sessions/:id/reopen … 完了した棚卸を続きから再開（User決定 2026-11-30・migration 0039）
+        //   オーナー・管理者と、その棚卸を完了した人（ルームのホスト）。条件は sessionReopen.js
+        const sessReopenMatch = subpath.match(/^\/sessions\/([0-9a-f-]{36})\/reopen$/)
+        if (sessReopenMatch && request.method === 'POST') {
+          const deny = await _requireAuth(env.DB, request, code, origin, allowedOrigin)
+          if (deny) return deny
+          const who = await _actor(env.DB, request, code, { by: url.searchParams.get('by'), byId: url.searchParams.get('byId') })
+          return resultResponse(
+            await handleSessionReopen(env.DB, code, sessReopenMatch[1], { name: who.name, id: who.id, admin: !!who.admin || !who.ctx }),
+            origin, allowedOrigin,
+          )
         }
 
         // /store/:code/sessions/:id/audit … 操作ログ（変更履歴・migration 0017、要認証）

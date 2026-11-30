@@ -131,7 +131,8 @@ export function stockRecords(sessions = [], snapshotOf = () => null) {
       key: `stock-${s.id}`, kind: 'stock', at: span.from, end: span.to, pauses: span.pauses,
       activeMs: snap?.activeMs ?? span.activeMs,
       pauseMs: span.pauses.reduce((n, p) => n + p.ms, 0),
-      title: `棚卸 完了 ・ ${items}品目`, items, imported,
+      // 完了を取り消して続けた棚卸は回数を添える（完了→再開の間は入力が空くので中断として出る・2026-11-30）
+      title: `棚卸 完了 ・ ${items}品目${s.reopenCount ? ` ・ 再開${s.reopenCount}回` : ''}`, items, imported,
       by: people.map(p => p.name).join('・'), people, crew,
       total: snap?.totalValue ?? null, session: s,
     }

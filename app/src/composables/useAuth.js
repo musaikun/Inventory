@@ -309,6 +309,15 @@ export async function restoreSession(sessionId) {
   return _api(`/store/${code}/sessions/${sessionId}/restore`, { method: 'POST' })
 }
 
+// POST /store/:code/sessions/:id/reopen … 完了した棚卸を続きから再開（User決定 2026-11-30・migration 0039）
+// 失敗はサーバーの理由（code・error）つきの例外。成功は { ok, session: { id, status:'active', reopenedAt, reopenAsOf } }
+export async function reopenSession(sessionId) {
+  const code = shopCode.value
+  if (!code || !_token.value || !sessionId) throw new Error('ログインが必要です')
+  const who = new URLSearchParams({ by: deviceName.value || '', byId: actorId() })
+  return _api(`/store/${code}/sessions/${sessionId}/reopen?${who}`, { method: 'POST' })
+}
+
 // POST /store/:code/sessions/purge-unfinished
 // 品目マスタの一括削除に合わせて、完了していない棚卸・発注（中断中・取り戻せる破棄）を完全に消す。
 // 失敗（未対応の古いサーバーを含む）は例外。呼び出し側は品目を消さずに止まる

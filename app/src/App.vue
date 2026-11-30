@@ -61,7 +61,9 @@ import {
 } from './composables/useAuditSync.js'
 import { effectiveLot } from './services/lot.js'
 import { mergeOrderSnapshot, applyOrderLine, orderDraftToPayload, dropHeldLines } from './services/orderSync.js'
-import { isAuthenticated, clearAuthLocal, setAccountResetHandler, getSessionLines, pendingJoin, can, denyMessage, refreshMe, currentStaff } from './composables/useAuth.js'
+import { isAuthenticated, clearAuthLocal, setAccountResetHandler, getSessionLines, pendingJoin, can, denyMessage, refreshMe, currentStaff, isAdmin, reopenSession, getSessions } from './composables/useAuth.js'
+import { reopenAsOfOf, movesSince, moveCounts, clampItemsAt, mdOf } from './services/stockReopen.js'
+import ReopenMovesSheet from './components/ReopenMovesSheet.vue'
 import { startPresence } from './composables/usePresence.js'
 import { syncPushOwner } from './composables/usePush.js'
 import { buildSnapshotFromLines } from './services/snapshotFromLines.js'
@@ -696,25 +698,53 @@ async function onViewSession(session) {
   currentView.value = 'session-detail'
 }
 
-/**
- * 履歴詳細で数量を訂正したとき（SessionDetailPage の patched）。
- *
- * 訂正は端末で dirty として保持され、ここでサーバーへ送る。以前は送る経路が無く、
- * バックフィルが端末時計（updatedAt）でリモートと比較して拾うのを待っていた。
- * 時計を戻した端末では「リモートの方が新しい」と判定され、訂正が黙って消えていた。
- * 送信に失敗しても dirty のまま残り、未送信キューと次回のバックフィルが再送する。
- */
-async function onSnapshotPatched(snap) {
-  detailSnapshot.value = snap
-  const saved = await _pushSnapshot(snap)
-  if (saved === 'locked') {
-    // 別の端末で新しい棚卸が完了し、この棚卸は確定済みになっていた。訂正は捨て、サーバーの版を見せる
-    detailSnapshot.value = getSnapshotBySessionId(snap.sessionId) ?? detailSnapshot.value
-    showToast('この棚卸は確定済みのため、訂正は保存されませんでした', 4000, 'warning')
-  } else if (!saved) {
-    showToast('訂正はこの端末に保存しました。接続が戻ると自動で送信します', 4000, 'warning')
+// ── 完了した棚卸を続きから再開（User決定 2026-11-30・以前の「修正」をまとめた）──────────────
+// 同じ棚卸（同じ id）を進行中へ戻すので、ルームの招待リンクもそのまま使える。条件はサーバー（sessionReopen.js）が決める。
+// 再開して入れた数は「最初に完了した時点の在庫」として記録する（論理在庫＝この棚卸＋それより後の入出庫）
+const detailCanReopen = computed(() => {
+  const s = detailSession.value
+  return !!s && isAuthenticated.value && !!shopCode.value && s.type !== 'order' && !s.importBatchId && s.status === 'completed'
+    && (isAdmin.value || can('stock.finish')) && !pendingSession.value?.id && !syncActive.value
+})
+async function onReopenSession() {
+  const s = detailSession.value, snap = detailSnapshot.value
+  if (!s?.id) return
+  const asOf = reopenAsOfOf(s, snap), day = mdOf(asOf)
+  const c = moveCounts(movesSince(getMovements(), asOf))
+  const moves = c.all ? [c.in ? `入庫 ${c.in}件` : '', c.out ? `出庫 ${c.out}件` : ''].filter(Boolean).join('・') : ''
+  const ok = await askConfirm({
+    title: `${day} の棚卸を直します`,
+    body: [
+      '完了を取り消して、続きから数え直します。ルームの招待リンクは前と同じです。',
+      moves ? `この棚卸のあとに、${moves} の記録があります。直した数に、これらの入出庫を足し引きして今の在庫を出します。` : '',
+      `${day} の時点の数を入れてください（今の数ではありません）。`,
+    ].filter(Boolean).join('\n'),
+    ok: '再開する',
+  })
+  if (!ok) return
+  try {
+    await reopenSession(s.id)
+  } catch (e) {
+    showToast(e?.message || '再開できませんでした', 5000, 'warning')
+    return
   }
+  // 前の完了の要求が端末に残っていても、もう送らない（古い内容で完了し直さない）
+  ackCompletionFinalized(s.id)
+  let fresh = null
+  try { fresh = (await getSessions()).find(x => x.id === s.id) ?? null } catch (_) { fresh = null }
+  await onSessionResume(fresh ?? { ...s, status: 'active', endedAt: null, reopenAsOf: asOf, reopenedAt: new Date().toISOString() })
+  // 別の端末で完了した棚卸（この端末に記録が無い）でも、サーバーの控えから数を戻す
+  await _restoreInventoryFromD1().catch(() => {})
+  showToast(`${day} の棚卸を再開しました`, 3000, 'success')
 }
+// 再開中の帯: どの時点の数を入れるか・その後の入出庫（押すと一覧）
+const reopenInfo = computed(() => {
+  const s = pendingSession.value
+  if (!s?.reopenAsOf || sessionMode.value !== 'stock' || isCompleted.value) return null
+  const moves = movesSince(getMovements(), s.reopenAsOf)
+  return { day: mdOf(s.reopenAsOf), moves }
+})
+const reopenMovesOpen = ref(false)
 
 // セッション一覧から「再開」
 async function onSessionResume(session) {
@@ -2083,6 +2113,8 @@ function _buildCompletionRequest() {
         { categoryOrder: categoryOrderOf(config), axisGroupsA: config.axisGroupsA, axisGroupsB: config.axisGroupsB }, _startDateOf(pendingSession.value))
   // 品目の備考は明細の行に添えて残す（履歴で見返せるように）
   if (snapshot?.items) snapshot.items = snapshot.items.map(it => itemNotes[it.item]?.text ? { ...it, note: itemNotes[it.item].text } : it)
+  // 再開した棚卸は「最初に完了した時点の在庫」。数えた時刻をその時点より後にしない（User決定 2026-11-30）
+  if (snapshot && pendingSession.value?.reopenAsOf) snapshot.items = clampItemsAt(snapshot, pendingSession.value.reopenAsOf).items
 
   const request = buildCompletionRequest({
     sessionType: type,
@@ -3638,8 +3670,9 @@ function dismissReview() {
       :shop-code="shopCode"
       :started-at="detailSessionSpan.startedAt"
       :ended-at="detailSessionSpan.endedAt"
+      :can-reopen="detailCanReopen"
       @back="currentView = detailReturnView"
-      @patched="onSnapshotPatched"
+      @reopen="onReopenSession"
     />
 
     <!-- 下部ナビはやめた（User決定 2026-11-28）。入出庫・棚卸の詳細・履歴は各画面の「‹ 戻る」でホームへ -->
@@ -3712,6 +3745,14 @@ function dismissReview() {
           >{{ p.name }}<span v-if="p.isDone" class="chip-check"> ✓</span><span v-else-if="!p.present" class="chip-left"> ·退室</span></button>
         </div>
       </div>
+
+      <!-- 再開中の棚卸: どの時点の数を入れるか・その後の入出庫（User決定 2026-11-30） -->
+      <div v-if="reopenInfo" class="reopen-bar" role="note">
+        <b>{{ reopenInfo.day }} 時点の数を入れてください</b>
+        <button v-if="reopenInfo.moves.length" type="button" @click="reopenMovesOpen = true">その後の入出庫 {{ reopenInfo.moves.length }}件は自動で反映 ›</button>
+        <span v-else>完了した棚卸を直しています</span>
+      </div>
+      <ReopenMovesSheet v-if="reopenMovesOpen && reopenInfo" :day="reopenInfo.day" :moves="reopenInfo.moves" @close="reopenMovesOpen = false" />
 
       <!-- 棚卸完了バナー -->
       <div v-if="isCompleted" class="complete-banner">

@@ -26,10 +26,13 @@ const props = defineProps({
   // スナップショットは savedAt（端末が保存した時刻）しか持たないため、外から渡す。
   startedAt: { type: String, default: '' },
   endedAt:   { type: String, default: '' },
+  // 続きから再開できる人か（オーナー・管理者・棚卸を完了できる人。最後はサーバーが決める・User決定 2026-11-30）
+  canReopen: { type: Boolean, default: false },
 })
-const emit = defineEmits(['back', 'patched'])
+// 修正は「続きから再開」にまとめた（ひとりで直す訂正の画面はやめた・User決定 2026-11-30）
+const emit = defineEmits(['back', 'reopen'])
 
-const { exportSnapshotCSV, getSnapshots, patchSnapshotItems } = useHistory()
+const { exportSnapshotCSV, getSnapshots } = useHistory()
 
 const activeTab     = ref('items')
 const dragOffset    = ref(0)
@@ -103,10 +106,6 @@ const correctionDaysRemaining = computed(() => {
   return Math.max(0, Math.ceil(remaining / 86400_000))
 })
 
-// ── 訂正モード ────────────────────────────────────────────────────────────────
-const isEditing = ref(false)
-const editQtys  = ref({})
-
 // ── 結果の共有（完了済みのみ・ホストのみ）─────────────────────────────────────
 // CSVではなく**アプリの画面のまま**見せるためのリンク。渡した相手には金額が出ない
 // （Worker の _sanitizeForGuest が単価・小計・在庫金額を落とす）→ services/resultShare.js
@@ -158,41 +157,6 @@ function onShareResultMail() {
   window.location.href = `mailto:?subject=${subject}&body=${body}`
 }
 
-function enterEdit() {
-  const init = {}
-  for (const it of snapItems.value) {
-    init[it.item] = it.qty !== null && it.qty !== undefined ? it.qty : null
-  }
-  editQtys.value = init
-  isEditing.value = true
-}
-
-function cancelEdit() {
-  isEditing.value = false
-}
-
-function saveEdit() {
-  const patches = {}
-  for (const it of snapItems.value) {
-    const orig    = it.qty !== null && it.qty !== undefined ? it.qty : null
-    const edited  = editQtys.value[it.item]
-    if (edited !== orig) patches[it.item] = { qty: edited }
-  }
-  if (Object.keys(patches).length === 0) { isEditing.value = false; return }
-  // sessionId をキーに更新する（同じ日の別セッションを取り違えない）
-  const updated = patchSnapshotItems(props.snapshot.sessionId ?? props.snapshot.date, patches)
-  isEditing.value = false
-  if (updated) emit('patched', updated)
-}
-
-function onQtyInput(itemName, e) {
-  const v = e.target.value
-  editQtys.value[it.item] = v === '' ? null : parseFloat(v)
-}
-
-function setEditQty(itemName, rawValue) {
-  editQtys.value[itemName] = rawValue === '' ? null : parseFloat(rawValue)
-}
 
 // ── タブ制御（3パネル固定: items / participants / history）──────────────────
 // パネルは常に3枚DOMに存在し、スムーズなスライドを実現する
@@ -358,9 +322,9 @@ function onDownload() {
         </div>
       </div>
       <div class="header-right">
-        <span v-if="!isLocked" class="correction-badge" @click="!isLocked && enterEdit()">
-          <LineIcon name="pencil" /> {{ correctionDaysRemaining > 0 ? `修正 あと${correctionDaysRemaining}日` : '修正は今日まで' }}
-        </span>
+        <button v-if="!isLocked && canReopen" type="button" class="correction-badge" @click="emit('reopen')">
+          <LineIcon name="pencil" /> 続きから再開<small>{{ correctionDaysRemaining > 0 ? `あと${correctionDaysRemaining}日` : '今日まで' }}</small>
+        </button>
         <span v-else class="lock-badge"><LineIcon name="lock" /> 確定</span>
         <button v-if="isHost && canShare" class="btn-icon" @click="showShare = !showShare" title="結果を共有"><LineIcon name="upload" /></button>
         <button v-if="isHost" class="btn-icon" @click="onDownload" title="CSVダウンロード"><LineIcon name="save" /></button>
@@ -533,36 +497,6 @@ function onDownload() {
       </div>
     </div>
 
-    <!-- 訂正モード オーバーレイ -->
-    <Transition name="edit-slide">
-      <div v-if="isEditing" class="edit-overlay">
-        <div class="edit-header">
-          <button class="edit-header-btn" @click="cancelEdit">キャンセル</button>
-          <span class="edit-header-title">訂正モード</span>
-          <button class="edit-header-btn edit-header-save" @click="saveEdit">保存</button>
-        </div>
-        <div class="edit-notice">数量のみ修正できます。品目の追加・削除はできません。</div>
-        <div class="edit-list">
-          <template v-for="it in snapItems" :key="it.item">
-            <div v-if="it.category && (snapItems.indexOf(it) === 0 || snapItems[snapItems.indexOf(it) - 1]?.category !== it.category)" class="edit-cat-header">
-              {{ it.category }}
-            </div>
-            <div class="edit-row" :class="{ changed: editQtys[it.item] !== (it.qty ?? null) }">
-              <span class="edit-item-name">{{ it.item }}</span>
-              <input
-                type="number"
-                class="edit-qty-input"
-                :value="editQtys[it.item] ?? ''"
-                min="0"
-                step="0.1"
-                @input="setEditQty(it.item, $event.target.value)"
-              />
-              <span class="edit-unit">{{ it.unit }}</span>
-            </div>
-          </template>
-        </div>
-      </div>
-    </Transition>
 
     <ItemHistoryModal
       v-if="historyItem"
@@ -722,6 +656,8 @@ function onDownload() {
   -webkit-tap-highlight-color: transparent;
 }
 .correction-badge:active { opacity: 0.7; }
+button.correction-badge { font: inherit; font-size: 11.5px; font-weight: 800; display: inline-flex; align-items: center; gap: 4px; }
+.correction-badge small { font-size: 10px; font-weight: 700; opacity: .8; margin-left: 2px; }
 
 .lock-badge {
   font-size: 11px;
@@ -732,132 +668,6 @@ function onDownload() {
   padding: 3px 9px;
   border-radius: 20px;
   white-space: nowrap;
-}
-
-/* ── 訂正オーバーレイ ── */
-.edit-overlay {
-  position: absolute;
-  inset: 0;
-  background: #f6fafb;
-  display: flex;
-  flex-direction: column;
-  z-index: 50;
-}
-
-.edit-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 14px 16px;
-  background: white;
-  border-bottom: 1px solid #d6e6ea;
-  flex-shrink: 0;
-}
-
-.edit-header-title {
-  font-size: 15px;
-  font-weight: 700;
-  color: #12303a;
-}
-
-.edit-header-btn {
-  background: none;
-  border: none;
-  font-size: 14px;
-  color: var(--primary, var(--primary-bright));
-  cursor: pointer;
-  padding: 4px 8px;
-  font-weight: 600;
-  -webkit-tap-highlight-color: transparent;
-}
-.edit-header-save {
-  color: #059669;
-  font-size: 15px;
-}
-
-.edit-notice {
-  font-size: 12px;
-  color: #d97706;
-  background: #fffbeb;
-  border-bottom: 1px solid #fde68a;
-  padding: 8px 16px;
-  flex-shrink: 0;
-}
-
-.edit-list {
-  flex: 1;
-  overflow-y: auto;
-  -webkit-overflow-scrolling: touch;
-}
-
-.edit-cat-header {
-  font-size: 11px;
-  font-weight: 700;
-  color: var(--text-muted, #4c6a72);
-  background: #edf5f7;
-  padding: 6px 16px;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-}
-
-.edit-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 10px 16px;
-  background: white;
-  border-bottom: 1px solid #edf5f7;
-  transition: background 0.15s;
-}
-
-.edit-row.changed {
-  background: #fffbeb;
-  border-left: 3px solid #f59e0b;
-}
-
-.edit-item-name {
-  flex: 1;
-  font-size: 13px;
-  font-weight: 500;
-  color: #12303a;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.edit-qty-input {
-  width: 72px;
-  padding: 6px 8px;
-  border: 1.5px solid #d6e6ea;
-  border-radius: 8px;
-  font-size: 15px;
-  font-weight: 600;
-  text-align: right;
-  color: #12303a;
-  background: white;
-  -webkit-appearance: none;
-  appearance: none;
-  flex-shrink: 0;
-}
-.edit-qty-input:focus {
-  outline: none;
-  border-color: var(--primary, var(--primary-bright));
-  box-shadow: 0 0 0 2px rgba(59,130,246,0.15);
-}
-
-.edit-unit {
-  font-size: 12px;
-  color: #4c6a72;
-  min-width: 28px;
-  flex-shrink: 0;
-}
-
-.edit-slide-enter-active, .edit-slide-leave-active {
-  transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-}
-.edit-slide-enter-from, .edit-slide-leave-to {
-  transform: translateX(100%);
 }
 
 /* ── タブバー ── */
