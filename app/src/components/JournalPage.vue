@@ -24,6 +24,7 @@ import { askConfirm } from '../composables/askConfirm.js'
 import LineIcon from './LineIcon.vue'
 import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
 import TaskRow from './TaskRow.vue'
+import TaskMemo from './TaskMemo.vue'
 import JournalMonth from './JournalMonth.vue'
 import DayTimeline from './DayTimeline.vue'
 import ChecklistsPage from './ChecklistsPage.vue'
@@ -38,7 +39,7 @@ import CopyDatesSheet from './CopyDatesSheet.vue'
 import { addTemplate, canAddTemplate, pullTemplates } from '../composables/useTemplates.js'
 import { pullChecklists, checklists, checklistsForDay, saveChecklist, newItemId, markChecklistItem, canMarkChecklist, canUnmark } from '../composables/useChecklists.js'
 import { monthDaysLabel, isSimple, WHOLE } from '../services/checklistSchedule.js'
-import { tasksOn, eventsOn, aliveEvents, isEvent, overdueTasks, carriedTasks, somedayTasks, addTask, pullTasks, editTask, setTaskAssign, TASK_TEXT_MAX, TASK_NOTE_MAX, dueProgress, reopenProgress, toggleTask, canToggleTask, canEditTask, canNoteTask, setTaskNote, startTask, canProgress, canRemoveTask, removeTask, aliveTasks, progressTasks, isStale } from '../composables/useTasks.js'
+import { tasksOn, eventsOn, aliveEvents, isEvent, overdueTasks, carriedTasks, somedayTasks, addTask, pullTasks, editTask, setTaskAssign, TASK_TEXT_MAX, dueProgress, reopenProgress, toggleTask, canToggleTask, canEditTask, startTask, canProgress, canRemoveTask, removeTask, aliveTasks, progressTasks, isStale } from '../composables/useTasks.js'
 import { can, staffNames, loadStaffNames, getSessions, isAdmin } from '../composables/useAuth.js'
 import { useHistory } from '../composables/useHistory.js'
 import { useOrders } from '../composables/useOrders.js'
@@ -147,9 +148,6 @@ const timeline = computed(() => {
   })
 })
 const picked = ref(null)     // 直す: やること1件（TaskRow を出す）
-// 備考: 直せない担当の人も書き足せる（直せる人は TaskRow の「直す」で）
-const pNote = ref('')
-watch(picked, t => { pNote.value = t?.note || '' })
 // 消す（作った人と管理者・未完了の間。User決定 2026-11-07）
 async function deletePicked() {
   const t = picked.value
@@ -165,7 +163,6 @@ function startPicked() {
 }
 // 登録したやることを直す: ＋と同じ画面で（期限も・User決定 2026-11-11）
 function editPicked() { const t = picked.value; if (!t) return; picked.value = null; addSheet.value = { editTaskOf: t } }
-function savePickedNote() { if (picked.value) setTaskNote(picked.value.id, pNote.value); picked.value = null }
 const progOpen = ref(null)
 const recOpen = ref(null)    // { focus } ルーティンの記録
 const histOpen = ref(false)  // 済んだ業務の履歴（User 2026-11-18）
@@ -378,15 +375,12 @@ async function favChecklist(cl) {
     <Teleport to="body">
       <div v-if="picked" class="jp-sheet-bg" @click.self="picked = null">
         <div class="jp-sheet" role="dialog" aria-label="やること">
-          <TaskRow :task="picked" :show-date="picked.date < (date || today)" external-edit @edit="editPicked" />
+          <TaskRow :task="picked" :show-date="picked.date < (date || today)" external-edit hide-note @edit="editPicked" />
+          <TaskMemo v-if="!picked.kind" :task="picked" />
           <button v-if="canEditTask(picked) && !picked.kind" type="button" class="jp-edit" @click="editPicked"><LineIcon name="pencil" /> 直す（日付・時刻・期限・担当）</button>
           <TaskSteps v-if="!picked.kind && (picked.steps?.length || canProgress(picked))" :task="picked" />
           <button v-if="!picked.date && !picked.progress && !picked.doneAt && canProgress(picked)" type="button" class="jp-start" @click="startPicked">始める</button>
-          <template v-if="canNoteTask(picked) && !canEditTask(picked)">
-            <label>備考<textarea v-model="pNote" rows="2" :maxlength="TASK_NOTE_MAX" class="jp-in jp-memo" placeholder="細かいこと・手順・連絡先など"></textarea></label>
-            <div class="jp-row end"><button type="button" class="jp-mini" @click="picked = null">閉じる</button><button type="button" class="jp-save" @click="savePickedNote">保存</button></div>
-          </template>
-          <button v-else type="button" class="jp-mini" @click="picked = null">閉じる</button>
+          <button type="button" class="jp-mini" @click="picked = null">閉じる</button>
           <div v-if="canCreate && !picked.kind" class="jp-more">
             <button v-if="picked.date && !picked.progress" type="button" @click="copyTask(picked)"><LineIcon name="file" /> 別の日にコピー</button>
             <button v-if="canAddTemplate" type="button" @click="favTask(picked); picked = null"><LineIcon name="star" /> お気に入りに入れる</button>
@@ -497,7 +491,7 @@ async function favChecklist(cl) {
 .jp-empty { margin: 0; padding: 12px 4px; font-size: 13px; color: var(--text-muted); }
 .jp-empty.solo { padding: 28px 8px; text-align: center; line-height: 1.6; }
 .jp-sheet-bg { position: fixed; inset: 0; z-index: 120; background: rgba(6,34,43,.4); display: flex; align-items: flex-end; justify-content: center; }
-.jp-sheet { width: 100%; max-width: 600px; background: var(--surface); border-radius: 20px 20px 0 0; padding: 18px 16px calc(18px + env(safe-area-inset-bottom)); display: grid; gap: 10px; }
+.jp-sheet { width: 100%; max-width: 600px; max-height: 90vh; overflow-y: auto; box-sizing: border-box; background: var(--surface); border-radius: 20px 20px 0 0; padding: 18px 16px calc(18px + env(safe-area-inset-bottom)); display: grid; gap: 10px; }
 .jp-sheet-t { font-size: 16px; }
 .jp-sheet label { display: grid; gap: 3px; font-size: 11.5px; font-weight: 800; color: var(--text-muted); }
 .jp-in { width: 100%; min-height: 42px; border: 1px solid var(--border); border-radius: 10px; padding: 0 10px; font: inherit; font-size: 15px; background: var(--surface); color: var(--text); box-sizing: border-box; }

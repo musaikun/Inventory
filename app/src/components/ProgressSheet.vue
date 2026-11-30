@@ -11,6 +11,7 @@ import { askConfirm } from '../composables/askConfirm.js'
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { updateProgress, finishProgress, reopenProgress, canReopenProgress, toggleDenyReason, canProgress, canEditTask, canRemoveTask, removeTask, loadNotes, addNote, newStepId, idleDays } from '../composables/useTasks.js'
 import { registerInnerLayerCloser } from '../composables/appMenuState.js'
+import TaskMemo from './TaskMemo.vue'
 import { useStepsToChecklist, saveStepsAsChecklist } from '../composables/stepsToChecklist.js'
 
 const props = defineProps({ task: { type: Object, required: true } })
@@ -113,6 +114,7 @@ onUnmounted(registerInnerLayerCloser(() => { emit('close'); return true }))
           <dt>担当</dt><dd>{{ t.assign === 'person' ? t.assigneeName : '全員' }}</dd>
           <template v-if="!done"><dt>動き</dt><dd :class="{ stale: idleDays(t) >= 5 }">{{ idleDays(t) ? `${idleDays(t)}日前` : '今日' }}</dd></template>
         </dl>
+        <TaskMemo :task="t" />
 
         <div v-if="!done || steps.length" class="ps-lab">手順（任意）</div>
         <ul class="ps-steps">

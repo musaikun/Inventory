@@ -26,7 +26,8 @@ const props = defineProps({
   task: { type: Object, required: true },
   showDate: { type: Boolean, default: false },
   mark: { type: String, default: '' },   // 文面の前の印（申し送りから作ったもの）
-  externalEdit: { type: Boolean, default: false },   // 直すのは親（＋と同じ追加の画面・User決定 2026-11-11）。文面を押すと edit を出す
+  externalEdit: { type: Boolean, default: false },
+  hideNote: { type: Boolean, default: false },   // メモは下の欄（TaskMemo）で全文を出すとき   // 直すのは親（＋と同じ追加の画面・User決定 2026-11-11）。文面を押すと edit を出す
 })
 const emit = defineEmits(['edit'])
 const t = computed(() => props.task)
@@ -99,7 +100,7 @@ function save() {
       :is="canEdit || (isJoin && isAdmin) ? 'button' : 'span'" :type="canEdit || (isJoin && isAdmin) ? 'button' : undefined" class="tr-tx"
       :aria-label="isJoin ? (isAdmin ? 'スタッフの画面を開く' : undefined) : (canEdit ? `${t.text}を直す` : undefined)" @click="onText"
     ><template v-if="t.visibility === 'admins'"><span class="tr-lock" title="管理者だけに見えるやること"><LineIcon name="lock" /></span> </template><template v-if="mark">{{ mark }} </template>{{ t.text }}<template v-if="showDate && t.dueTime"> <span class="tr-sub-tm">{{ t.dueTime }}</span></template>
-      <small v-if="t.note" class="tr-note"><LineIcon name="note" /> {{ t.note }}</small>
+      <small v-if="t.note && !hideNote" class="tr-note"><LineIcon name="note" /> {{ t.note }}</small>
       <small v-if="assignNote" :class="['tr-assign', t.assign, { me: isAssignedToMe(t) }]">{{ assignNote }}</small>
       <small v-if="isJoin && !t.doneAt">{{ isAdmin ? '押すとスタッフの画面を開きます。承認・お断りで自動で完了します' : '管理者が承認・お断りすると自動で完了します' }}</small>
       <small v-if="!isJoin && (!isMyTask(t) || (t.doneAt && t.assign !== 'all'))">
