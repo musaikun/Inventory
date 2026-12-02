@@ -4,13 +4,15 @@
  * - 棚卸: 始め〜終わり・実働（中断の回数）・人・金額（見られる人だけ）。押すと棚卸の詳細へ
  * - 発注・入出庫: 押すと品目と数を開く。発注は仕入先ごとに業者へ送る（書き出す）こともできる（月のモーダルから移した・2026-10-13）
  */
+import KindTag from './KindTag.vue'
 import LineIcon from './LineIcon.vue'
 import { ref, computed } from 'vue'
 import { canSeeMoney } from '../composables/useAuth.js'
 import { fmtHm, stockTimeLabel } from '../services/journalRecords.js'
 import OrderExportSheet from './OrderExportSheet.vue'
 
-const props = defineProps({ rec: { type: Object, required: true } })
+// tagged: 絵の代わりに種類の色のタグを出す（履歴・User 2026-12-02）
+const props = defineProps({ rec: { type: Object, required: true }, tagged: { type: Boolean, default: false } })
 const emit = defineEmits(['view-session'])
 const open = ref(false)
 const exportOrder = ref(null)
@@ -43,7 +45,8 @@ function onTap() {
 <template>
   <div class="rr">
     <button type="button" class="rr-main" :aria-expanded="rec.kind === 'stock' ? undefined : open" @click="onTap">
-      <span :class="['rr-ic', rec.kind]" aria-hidden="true"><LineIcon :name="ICON[rec.kind]" /></span>
+      <KindTag v-if="tagged" :kind="rec.kind" />
+      <span v-else :class="['rr-ic', rec.kind]" aria-hidden="true"><LineIcon :name="ICON[rec.kind]" /></span>
       <span class="rr-tm">{{ fmtHm(rec.at) }}</span>
       <span class="rr-tx"><b>{{ rec.title }}</b><small>{{ sub }}</small></span>
       <span class="rr-go" aria-hidden="true">{{ rec.kind === 'stock' ? '›' : (open ? '▲' : '▼') }}</span>

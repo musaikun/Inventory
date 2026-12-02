@@ -28,10 +28,21 @@ const _task = r => ({
  * @param {(ctx: object, perm: string) => boolean} ctxCan
  * @returns {{ stale?: true, deny?: string, keepPrev?: { prevDoneAt: string|null, prevDoneById: string|null }|null }}
  */
+/** 削除した業務を戻せる日数（履歴の「削除した業務」に出す日数と同じ） */
+export const RESTORE_DAYS = 30
+
 export function taskWriteCheck(row, body, who, ctxCan, nowIso = new Date().toISOString()) {
-  if (row.deleted_at) return { stale: true }   // 消したものへの遅れた書き込みは捨てる
   const me = { id: who.id, admin: !!who.admin || !who.ctx, canCreate: who.ctx ? ctxCan(who.ctx, 'task.create') : true }
   const t = _task(row)
+  if (row.deleted_at) {
+    // 削除した業務を元に戻す（履歴の「削除した業務」・User 2026-12-02）: restore を明示したときだけ。消せる人（作った人・管理者）が30日以内
+    if (body?.restore === true && !body?.deletedAt) {
+      if (!canRemove({ ...t, deletedAt: null }, me)) return { deny: 'このやることを戻せるのは、作った人と管理者だけです' }
+      if (Date.parse(nowIso) - Date.parse(row.deleted_at) > RESTORE_DAYS * 86400_000) return { deny: `消してから${RESTORE_DAYS}日を過ぎたので戻せません` }
+      return { keepPrev: null }
+    }
+    return { stale: true }   // 消したものへの遅れた書き込みは捨てる
+  }
   const wasDone = !!t.doneAt
   // 管理者だけのやることは、管理者以外からは無いものとして扱う（2026-10-15）
   if (t.visibility === 'admins' && !me.admin) return { deny: '見つかりません' }

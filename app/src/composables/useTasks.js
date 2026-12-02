@@ -325,6 +325,23 @@ export function removeTask(id) {
   return t && canRemoveTask(t) ? _patch(id, { deletedAt: _now() }) : null
 }
 
+// ── 削除した業務（履歴の「削除した業務」・User 2026-12-02）。30日まで出し、消せる人（作った人・管理者）が戻せる ──
+export const RESTORE_DAYS = 30
+const _restorable = t => !!t?.deletedAt && Date.now() - Date.parse(t.deletedAt) <= RESTORE_DAYS * 86400_000
+export const deletedTasks = computed(() => _data.list.filter(t => _restorable(t) && !t.kind)
+  .sort((a, b) => String(b.deletedAt).localeCompare(String(a.deletedAt))))
+export function canRestoreTask(t) { return _restorable(t) && R.canRemove({ ...t, deletedAt: null }, _me()) }
+/** 元に戻す。サーバーには restore を明示して送る（消したものへの書き込みは、明示が無ければ捨てられる） */
+export function restoreTask(id) {
+  const t = _data.list.find(x => x.id === id)
+  if (!canRestoreTask(t)) return null
+  t.deletedAt = null
+  t.updatedAt = _now()
+  _persist()
+  _send({ ...t, restore: true })
+  return t
+}
+
 /** サーバーの一覧を取り込む（同じ1件は updatedAt の新しい方） */
 export function applyRemoteTasks(remote) {
   if (!Array.isArray(remote)) return

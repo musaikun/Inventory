@@ -4,6 +4,7 @@
  * 1か月までは端末にある分で出し、3か月・1年はサーバーから取り寄せる（端末の一覧には足さない）。
  * 進行中だったものは押すと経過（ProgressSheet）を開ける。定期のチェック表は「定期の記録」へ。
  */
+import KindTag from './KindTag.vue'
 import { ref, computed, watch, onUnmounted } from 'vue'
 import LineIcon from './LineIcon.vue'
 import { aliveTasks } from '../composables/useTasks.js'
@@ -132,7 +133,7 @@ function open(t) { if (kindOf(t) === 'progress') emit('open-progress', t) }
               <small v-if="t.note" class="dh-memo">{{ t.note }}</small>
             </span>
             <span class="dh-tags">
-              <em :class="['k', kindOf(t)]">{{ KIND_LABEL[kindOf(t)] }}</em>
+              <KindTag :kind="kindOf(t) === 'task' ? 'task' : kindOf(t)" :label="KIND_LABEL[kindOf(t)]" />
               <em v-if="t.category" class="c">{{ CATEGORY_LABEL[t.category] }}</em>
               <em v-if="tagOf(t)" :class="tagOf(t).cls">{{ tagOf(t).text }}</em>
             </span>

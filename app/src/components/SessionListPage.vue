@@ -32,7 +32,7 @@ export const _showOrders    = ref(false)
  */
 import { askConfirm, notify } from '../composables/askConfirm.js'
 import LineIcon from './LineIcon.vue'
-import { ref, computed, onMounted, onUnmounted } from 'vue'
+import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
 import { STORAGE_KEYS } from '../utils/storageKeys.js'
 import { isAuthenticated, storeName, logout, isAdmin, currentStaff, ROLE_LABELS, can, denyMessage, canSeeReport, ownerName, pinUpgrade, pinUpgradeOverdue } from '../composables/useAuth.js'
 import PinChangeSheet from './PinChangeSheet.vue'
@@ -347,6 +347,8 @@ function onItemFile(e) {
 const showReport = _showDashboard
 const showSettings = _showSettings
 const showHistory = _showHistory
+// 履歴を開いたら、破棄して24時間以内の棚卸・発注を読み直す（「破棄」の行・User 2026-12-02）
+watch(showHistory, v => { if (v) launcher.loadDiscarded?.() })
 // 履歴の「棚卸・発注」で日を押した → 履歴を閉じて業務のその日へ
 function onHistoryDay(d) { showHistory.value = false; openJournalDay(d); goTab('calendar') }
 function onHomeGo(k) {
@@ -492,6 +494,9 @@ onUnmounted(registerInnerLayerCloser(() => {
     <!-- ── 履歴（棚卸・発注／入出庫／済んだ業務）。メニューから重ねて開く（User決定 2026-11-29）── -->
     <HistoryHub
       v-if="!loading && showHistory"
+      :discarded="discarded"
+      :discard-remain="discardRemain"
+      @restore="d => { showHistory = false; restoreAndResume(d) }"
       @close="showHistory = false"
       @pick-day="onHistoryDay"
       @view-session="s => emit('viewSession', s)"

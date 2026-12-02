@@ -386,22 +386,32 @@ describe('トップ（ホーム）とやること（User決定 2026-10-07）', (
     shopCode.value = ''
     api.apiFetch.mockImplementation(async () => ({}))
   })
-  it('メニューの「履歴」: 棚卸・発注／入出庫／済んだ業務を切り替え、戻るで閉じる（User決定 2026-11-29）', async () => {
+  it('メニューの「履歴」: カレンダーをやめて一覧。棚卸・発注／入出庫／済んだ業務／削除した業務を切り替え、色のタグ。削除した業務は戻せる（User 2026-12-02）', async () => {
     const M = await import('../composables/useMovements.js')
+    const T = await import('../composables/useTasks.js')
     const { localDateKey } = await import('../utils/localDate.js')
     M.useMovements().saveMovement({ type: 'in', date: localDateKey(), lines: [{ item: 'トマト', qty: 5, unit: '個' }] })
+    const t = T.addTask(localDateKey(), 'ゴミ出し')
+    T.removeTask(t.id)
     await mountPage()
     await click(shortcut('履歴'))
     const hh = host.querySelector('.hh')
     expect(hh).not.toBeNull()
-    expect([...hh.querySelectorAll('.hh-seg button')].map(b => b.textContent)).toEqual(['棚卸・発注', '入出庫', '済んだ業務'])
-    expect(hh.querySelector('.hcp.embedded')).not.toBeNull()          // 以前の履歴カレンダー
+    expect([...hh.querySelectorAll('.hh-seg button')].map(b => b.textContent)).toEqual(['棚卸・発注', '入出庫', '済んだ業務', '削除した業務'])
+    expect(hh.querySelector('.hcp')).toBeNull()                        // カレンダーはやめた
     expect(events).toContainEqual(['calendarShown'])                  // 開いたら記録を取り込み直す
     await click(btn(hh.querySelector('.hh-seg'), '入出庫'))
     expect(hh.querySelector('.hh-day h3').textContent).toContain('今日')
-    expect(hh.querySelector('.hh-moves').textContent).toContain('トマト')
+    expect(hh.querySelector('.hh-list').textContent).toContain('トマト')
+    expect(hh.querySelector('.hh-list .ktag.in').textContent).toBe('入庫')   // 種類の色のタグ
     await click(btn(hh.querySelector('.hh-seg'), '済んだ業務'))
     expect(hh.querySelector('.dh.embedded')).not.toBeNull()
+    await click(btn(hh.querySelector('.hh-seg'), '削除した業務'))
+    const row = hh.querySelector(`.hh-gone[data-id="${t.id}"]`)
+    expect(row.textContent).toContain('ゴミ出し')
+    expect(row.querySelector('.ktag.task')).not.toBeNull()
+    await click(btn(row, '元に戻す'))
+    expect(T.aliveTasks.value.some(x => x.id === t.id)).toBe(true)
     await click(btn(hh.querySelector('.hh-h'), '戻る'))
     expect(host.querySelector('.hh')).toBeNull()
   })
