@@ -43,3 +43,16 @@ export async function closeItemSheet(page) {
   await page.locator('.is-sheet .is-x').click()
   await expect(page.locator('.is-sheet')).toHaveCount(0)
 }
+
+/** 要素の上で指を横に動かす（touchstart → touchmove × n → touchend）。dx が負なら左へ */
+export async function swipe(locator, dx, { steps = 8 } = {}) {
+  await locator.evaluate(async (el, { dx, steps }) => {
+    const r = el.getBoundingClientRect()
+    const x0 = r.left + r.width * (dx < 0 ? 0.8 : 0.2), y = r.top + r.height / 2
+    const t = x => new Touch({ identifier: 1, target: el, clientX: x, clientY: y, pageX: x, pageY: y })
+    const fire = (type, x) => el.dispatchEvent(new TouchEvent(type, { bubbles: true, cancelable: true, touches: type === 'touchend' ? [] : [t(x)], targetTouches: type === 'touchend' ? [] : [t(x)], changedTouches: [t(x)] }))
+    fire('touchstart', x0)
+    for (let i = 1; i <= steps; i++) { fire('touchmove', x0 + dx * i / steps); await new Promise(r => setTimeout(r, 16)) }
+    fire('touchend', x0 + dx)
+  }, { dx, steps })
+}

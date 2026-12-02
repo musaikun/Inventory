@@ -1,0 +1,37 @@
+// 在庫タブの操作を棚卸・品目整理とそろえる（User 2026-12-02・モック https://claude.ai/artifact/BVynCT6tmqVzc3B5nyPdKG）
+import { test, expect } from '@playwright/test'
+import { acceptDialogs, registerStore, startFirstStocktake, addItemWithQty, completeStocktake } from './helpers.js'
+import { openStockTab, openItemSheet, stockRow, stockCell, swipe } from './stockHelpers.js'
+
+async function storeWith(page, items) {
+  acceptDialogs(page)
+  await registerStore(page)
+  await startFirstStocktake(page)
+  for (const [n, q] of items) await addItemWithQty(page, n, q)
+  await completeStocktake(page)
+  await openStockTab(page)
+}
+
+test('在庫の行を左にスワイプで非表示、元に戻すで戻る', async ({ page }) => {
+  await storeWith(page, [['トマト', 3], ['玉ねぎ', 5]])
+  await swipe(stockRow(page, '玉ねぎ'), -260)
+  await expect(page.locator('.sp-merge-toast')).toContainText('「玉ねぎ」を非表示にしました')
+  await expect(stockRow(page, '玉ねぎ')).toHaveCount(0)
+  await page.locator('.sp-merge-toast').getByRole('button', { name: '元に戻す' }).click()
+  await expect(stockCell(page, '玉ねぎ')).toContainText('5')
+})
+
+test('品目の詳細で前後の品目へ（ボタンと左右スワイプ）', async ({ page }) => {
+  await storeWith(page, [['トマト', 3], ['玉ねぎ', 5], ['牛乳', 2]])
+  await openItemSheet(page, 'トマト')
+  const name = page.locator('.is-sheet .is-name')
+  const first = await name.innerText()
+  await page.locator('.is-pager').getByRole('button', { name: '次の品目' }).click()
+  const second = await name.innerText()
+  expect(second).not.toBe(first)
+  await expect(page.locator('.is-pager')).toContainText('2 / 3')
+  await swipe(page.locator('.is-sheet'), 220)   // 右へ → 前の品目
+  await expect(name).toHaveText(first)
+  await swipe(page.locator('.is-sheet'), -220)  // 左へ → 次の品目
+  await expect(name).toHaveText(second)
+})

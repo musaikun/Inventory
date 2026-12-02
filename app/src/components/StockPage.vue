@@ -42,7 +42,7 @@ const props = defineProps({
 })
 const emit = defineEmits(['back', 'openMaster', 'startSession'])
 
-const { config, hideItem, undoMerge } = useConfig()
+const { config, hideItem, unhideItem, undoMerge } = useConfig()
 const { getSnapshots } = useHistory()
 const {
   allItems, needsReorder, reorderCount, reorderSetCount, stockOf, remainForDatesOf, unitOf, basisLabel, baseShort, _snaps, _moves,
@@ -121,11 +121,23 @@ function onMerged({ keep, drop, undo }) {
   clearTimeout(_mergeT); _mergeT = setTimeout(() => { mergeMsg.value = null }, 8000)
 }
 function undoMergeNow() {
+  if (mergeMsg.value?.unhide) unhideItem(mergeMsg.value.unhide)
   if (mergeMsg.value?.undo) undoMerge(mergeMsg.value.undo)
   mergeMsg.value = null
   clearTimeout(_mergeT)
 }
 function onMergeFrom(item) { form.value = null; dupOpen.value = item }
+// 品目の詳細の前後（一覧に今見えている並び・InventoryTable が持つ）。User 2026-12-02
+const tableRef = ref(null)
+const _visible = () => { void config.order.length; void search.value; void filter.value; return tableRef.value?.getVisibleItems?.() ?? [] }
+function neighbor(item, d) {
+  const list = _visible(), i = list.indexOf(item)
+  return i < 0 ? null : (list[i + d] ?? null)
+}
+function positionOf(item) {
+  const list = _visible(), i = list.indexOf(item)
+  return i < 0 ? '' : `${i + 1} / ${list.length}`
+}
 // チップが消えた（発注点を全部外した等）ら絞り込みを外す
 const activeFilter = computed(() => (chips.value.some(c => c.key === filter.value) ? filter.value : ''))
 const itemFilter = computed(() => {
@@ -172,10 +184,20 @@ function onHide() {
   if (locked.value) return
   if (!can('item.edit')) { notify(denyMessage('item.edit')); return }
   const name = detailTarget.value
-  hideItem(name)
   detailTarget.value = null
-  deletedMsg.value = `「${name}」を非表示にしました`
-  clearTimeout(_delT); _delT = setTimeout(() => { deletedMsg.value = '' }, 2600)
+  _hideWithUndo(name)
+}
+// 一覧の行を左にスワイプで非表示（棚卸・品目整理と同じ操作・User 2026-12-02）
+function onSwipeHide(name) {
+  if (locked.value || !name) return
+  if (!can('item.edit')) { notify(denyMessage('item.edit')); return }
+  _hideWithUndo(name)
+}
+// 非表示のお知らせに「元に戻す」（統合と同じお知らせ・8秒）
+function _hideWithUndo(name) {
+  hideItem(name)
+  mergeMsg.value = { text: `「${name}」を非表示にしました`, undo: null, unhide: name }
+  clearTimeout(_mergeT); _mergeT = setTimeout(() => { mergeMsg.value = null }, 8000)
 }
 // 品目を削除したら、シートも閉じて一言だけ知らせる
 const deletedMsg = ref('')
@@ -245,6 +267,7 @@ onUnmounted(registerInnerLayerCloser(() => {
         空欄のある品目・しばらく数えていない品目です。行をタップして品目シートの「直す」で埋めると、一覧から外れます。
       </DismissibleHint>
       <InventoryTable
+        ref="tableRef"
         :inventory="{}"
         :filled-count="0"
         :search-term="search"
@@ -255,7 +278,9 @@ onUnmounted(registerInnerLayerCloser(() => {
         hide-header
         hide-progress
         fill-height
+        :swipe-hide="!locked && can('item.edit')"
         @tap="item => (detailTarget = item)"
+        @hide-item="onSwipeHide"
       >
         <template #qty="{ row }">
           <div v-if="activeFilter === 'check'" class="sp-cell chk">
@@ -293,6 +318,11 @@ onUnmounted(registerInnerLayerCloser(() => {
       :stocktake-open="stocktakeOpen"
       :origin="originOf(detailTarget)"
       :dates="stockDatesOf(detailTarget, _moves, remainForDatesOf(detailTarget))"
+      :can-prev="!!neighbor(detailTarget, -1)"
+      :can-next="!!neighbor(detailTarget, 1)"
+      :position="positionOf(detailTarget)"
+      @prev="detailTarget = neighbor(detailTarget, -1) || detailTarget"
+      @next="detailTarget = neighbor(detailTarget, 1) || detailTarget"
       :date-kind="lastDateKind(detailTarget, _moves)"
       @register="p => onRegister(detailTarget, p)"
       @void="onVoid"

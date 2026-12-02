@@ -53,6 +53,8 @@ const props = defineProps({
   // 表の上を左右にスワイプして並び替えのタブを切り替える（データ管理の設定済み品目一覧）。
   // 行の左スワイプ（非表示）と取り合うので、行を操作できない確認用の表でだけ使う
   swipeTabs:        { type: Boolean, default: false },
+  // 一覧の行を左にスワイプで非表示にする（品目を管理しない画面でも・在庫タブ。User 2026-12-02）。押すと hide-item
+  swipeHide:        { type: Boolean, default: false },
   // 連続入力・進捗のヘッダー行を出さない（ホームの在庫。件数はチップで出す・User決定 2026-10-04）
   hideHeader:       { type: Boolean, default: false },
   // 表を親の高さいっぱいに広げ、枠の中だけでスクロールする（ホームの在庫。見出し行は上に残る・User 2026-10-04）
@@ -92,8 +94,8 @@ const canManage = computed(() => props.canManageList && !props.readOnly)
 // 非表示スワイプを開けるか。ホストは自分で隠し、ゲストは申請だけを出せる。
 // **申請は hide-item ではなく request-hide** を出す。同じイベントで区別を親に任せると、
 // 親が分岐を落としたときにゲストの端末だけが隠れて、次の config 同期で戻る形になる。
-const canSwipeHide  = computed(() => canManage.value || (props.canRequestHide && !props.readOnly))
-const hideIsRequest = computed(() => !canManage.value)
+const canSwipeHide  = computed(() => canManage.value || props.swipeHide || (props.canRequestHide && !props.readOnly))
+const hideIsRequest = computed(() => !canManage.value && !props.swipeHide)
 
 // 完了済み詳細では凍結スナップショットの config を使い、通常はライブ config を使う
 const config = computed(() => props.configSource ?? liveConfig)
@@ -725,7 +727,7 @@ function onRowKeydown(e, item) {
 watch([rows, maxed, () => props.fillHeight], () => nextTick(_computeStuck), { deep: false })
 onUnmounted(() => { if (_stickRaf) cancelAnimationFrame(_stickRaf) })
 
-defineExpose({ getNextVisibleItem, getPrevVisibleItem, revealItem })
+defineExpose({ getNextVisibleItem, getPrevVisibleItem, revealItem, getVisibleItems: () => _getVisibleItems() })
 
 // グループが3つまでなら最初から開いておく。畳んだままだと、数えた数も品目も1つも見えない
 // 画面から始まる（User 2026-11-13）。人が一度でも開閉した並びには手を出さない。

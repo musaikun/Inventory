@@ -13,7 +13,8 @@
  * - 入庫に日付（期限のあるものは期限・ないものは買った日）。入庫1回ごとに別の束として残りを出す（User決定 2026-10-27）
  * 発注点・目安・補充目標はここに出さない（発注点は管理タブへ移す）。
  */
-import { ref, computed } from 'vue'
+import { ref, computed, watch } from 'vue'
+import { useHorizontalSwipe } from '../composables/useSwipe.js'
 import { useEscapeKey } from '../composables/useEscapeKey.js'
 import { itemDayLog } from '../services/itemDayLog.js'
 import { itemImageUrl } from '../services/itemImages.js'
@@ -39,11 +40,26 @@ const props = defineProps({
   origin:    { type: String, default: '' },        // 登録の由来（手入力 10/27・取り込み など）
   dates:     { type: Array, default: () => [] },    // 残っている束（services/stockDates.js の stockDatesOf・古い順）
   dateKind:  { type: String, default: 'buy' },      // 入庫の日付の既定（'exp' 期限 | 'buy' 買った日）
+  // 前後の品目へ（一覧の今の並び・User 2026-12-02）。左右スワイプか、上の ‹ › で
+  canPrev:   { type: Boolean, default: false },
+  canNext:   { type: Boolean, default: false },
+  position:  { type: String, default: '' },        // 例 '3 / 24'
 })
-const emit = defineEmits(['register', 'void', 'restore', 'edit', 'hide', 'close'])
+const emit = defineEmits(['register', 'void', 'restore', 'edit', 'hide', 'close', 'prev', 'next'])
 useEscapeKey(() => emit('close'))
 
 const fmt = n => (Math.round(Number(n) * 1000) / 1000).toLocaleString('ja-JP')
+
+// ── 前後の品目へ（左右スワイプ・‹ ›）──
+// 入れかけの入庫・出庫があるとき・テンキーを開いているときは動かさない（入れた数を失わないため）
+const slideDir = ref('')   // 'next' | 'prev'（次の品目の出し方）
+function go(dir) {
+  if (pad.value || inN.value > 0 || outN.value > 0) return
+  if (dir === 'next' ? !props.canNext : !props.canPrev) return
+  slideDir.value = dir
+  emit(dir)
+}
+const swipe = useHorizontalSwipe({ onLeft: () => go('next'), onRight: () => go('prev'), threshold: 60 })
 
 // ── 入庫・出庫 ─────────────────────────────
 const inQty = ref('')
@@ -134,12 +150,21 @@ function doRestore(e) {
 }
 const note = ref('')
 const imgSrc = computed(() => itemImageUrl(props.imageRef, 't'))
+// 前後の品目へ移ったら、入れかけの値と選んだ日を戻す
+watch(() => props.item, () => { inQty.value = ''; outQty.value = ''; done.value = ''; pad.value = null; expDate.value = ''; selDay.value = localDateKey() })
 </script>
 
 <template>
   <div class="modal-overlay" @click.self="emit('close')">
-    <div class="modal-sheet is-sheet" role="dialog" aria-modal="true" :aria-label="item">
+    <div class="modal-sheet is-sheet" role="dialog" aria-modal="true" :aria-label="item"
+      @touchstart.passive="swipe.onTouchStart" @touchmove.passive="swipe.onTouchMove" @touchend.passive="swipe.onTouchEnd" @touchcancel.passive="swipe.onTouchCancel">
       <div class="sheet-handle"></div>
+      <div v-if="canPrev || canNext" class="is-pager">
+        <button type="button" :disabled="!canPrev" aria-label="前の品目" @click="go('prev')">‹ 前</button>
+        <span>{{ position }}</span>
+        <button type="button" :disabled="!canNext" aria-label="次の品目" @click="go('next')">次 ›</button>
+      </div>
+      <div :key="item" :class="['is-slide', slideDir && `from-${slideDir}`]">
 
       <div class="is-head">
         <span class="is-av" aria-hidden="true">
@@ -253,6 +278,7 @@ const imgSrc = computed(() => itemImageUrl(props.imageRef, 't'))
         <button type="button" class="is-fb sub" @click="emit('hide')">非表示にする</button>
         <button type="button" class="is-fb" @click="emit('edit')">編集する</button>
       </div>
+      </div><!-- /.is-slide -->
     </div>
     <MovementQtyModal
       v-if="pad"
@@ -340,4 +366,12 @@ const imgSrc = computed(() => itemImageUrl(props.imageRef, 't'))
 .is-k { font-weight: 800; } .is-k.in { color: #15803d; } .is-k.out { color: #dc2626; } .is-k.st { color: #7c3aed; }
 .is-who { color: #7d969c; font-size: 11px; margin-left: 6px; }
 .is-empty { padding: 10px; font-size: 12px; color: #7d969c; }
+.is-pager { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: -2px 0 6px; font-size: 12px; color: #4c6a72; }
+.is-pager button { border: none; border-radius: 10px; padding: 6px 12px; background: #eef4f6; font: inherit; font-weight: 800; color: #0b2229; cursor: pointer; }
+.is-pager button:disabled { opacity: .35; cursor: default; }
+.is-slide.from-next { animation: isFromNext .24s cubic-bezier(.2,.8,.2,1); }
+.is-slide.from-prev { animation: isFromPrev .24s cubic-bezier(.2,.8,.2,1); }
+@keyframes isFromNext { from { transform: translateX(28%); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes isFromPrev { from { transform: translateX(-28%); opacity: 0; } to { transform: none; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .is-slide.from-next, .is-slide.from-prev { animation: none; } }
 </style>
