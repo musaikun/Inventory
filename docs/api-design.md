@@ -80,7 +80,7 @@ PINのない古い店舗（tokenなし）はオーナーと同じに扱う。
 | Method / path | 現行contract | Auth |
 |---|---|---|
 | `GET /store/:code/staff` | スタッフ一覧 | 管理者（`staffHandler._requireAdmin`） |
-| `POST /store/:code/staff/invites` ／ `DELETE …/staff/invites/:inv_id` | 招待の作成（4 KiB以下）／取り消し | 管理者 |
+| `POST /store/:code/staff/invites` ／ `DELETE …/staff/invites/:inv_id` | 招待の作成（4 KiB以下・`{ name, groups[], admin }`。選んだ権限を参加した人が持つ・0040。古い端末の `{ name, role }` も受ける）／取り消し | 管理者 |
 | `POST /store/:code/staff/:st_id/(approve\|reject\|stop\|resume\|delete\|role\|grants\|unlock)` | 承認・却下・停止・再開・削除・役割・権限・ロック解除 | 管理者 |
 | `GET /store/:code/staff/names` | 担当に選べる人（オーナーを先頭に、承認済みのスタッフ） | 同store Bearer |
 | `GET /store/:code/staff/:id/activity?days=30` | その人の作業時間とやったこと | 同store Bearer + `monitor` |

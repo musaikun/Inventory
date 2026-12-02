@@ -5,12 +5,13 @@ import { createApp, nextTick } from 'vue'
 
 const staffAction = vi.fn(async () => ({}))
 let staffList = []
+const createInvite = vi.fn(async (name) => ({ invite: { id: 'inv_1', name, role: 'arbeit', expiresAt: new Date(Date.now() + 600000).toISOString(), token: 't' } }))
 vi.mock('qrcode', () => ({ default: { toDataURL: async () => 'data:,' } }))
 vi.mock('../composables/useAuth.js', async () => {
   const { ref } = await import('vue')
   return {
     listStaff: vi.fn(async () => ({ staff: staffList, invites: [] })),
-    createStaffInvite: vi.fn(), revokeStaffInvite: vi.fn(),
+    createStaffInvite: (...a) => createInvite(...a), revokeStaffInvite: vi.fn(),
     staffAction: (...a) => staffAction(...a),
     ROLE_LABELS: { owner: 'オーナー', admin: '管理者', shain: '社員', arbeit: 'アルバイト' },
     currentStaff: ref(null), ownerName: ref('無才'), updateOwnerName: vi.fn(),
@@ -52,8 +53,10 @@ describe('スタッフ画面', () => {
     await click([...host.querySelectorAll('.sp2-p')].find(p => p.textContent.includes('山田')))
     expect(host.querySelector('.sp2-title').textContent).toBe('山田')
     const sw = [...host.querySelectorAll('.sp2-perm')]
-    expect(sw.map(p => p.querySelector('b').textContent)).toEqual(['在庫管理', 'タスク管理', 'データの更新', 'レポート・分析・証跡'])
-    expect(sw.map(p => p.querySelector('.sp2-sw').getAttribute('aria-checked'))).toEqual(['true', 'true', 'false', 'false'])
+    // 肩書きの代わりに「スタッフの管理」（管理者・店に1人）のスイッチ（User 2026-12-02）
+    expect(sw.map(p => p.querySelector('b').textContent)).toEqual(['在庫管理', 'タスク管理', 'データの更新', 'レポート・分析・証跡', 'スタッフの管理'])
+    expect(sw.map(p => p.querySelector('.sp2-sw').getAttribute('aria-checked'))).toEqual(['true', 'true', 'false', 'false', 'false'])
+    expect(host.querySelector('.sp2-title-sel')).toBeNull()
     await click(sw[2].querySelector('.sp2-sw'))
     expect(staffAction).toHaveBeenLastCalledWith('st_a', 'grants', { groups: ['inventory', 'tasks', 'data'] })
     expect(host.querySelector('.sp2-lock').textContent).toContain('管理者だけ')
@@ -91,5 +94,23 @@ describe('スタッフ画面', () => {
     expect(host.textContent).toContain('記録と権限は残り')
     await click([...host.querySelectorAll('.sp2-btn')].find(b => b.textContent === '止める'))
     expect(staffAction).toHaveBeenLastCalledWith('st_a', 'stop', undefined)
+  })
+})
+
+describe('招待（肩書きをやめ、権限を選ぶ・User 2026-12-02）', () => {
+  it('できることのスイッチを選んで招待を出す。肩書きは出さない', async () => {
+    createInvite.mockClear()
+    const { default: StaffPage } = await import('./StaffPage.vue')
+    host = document.createElement('div'); document.body.appendChild(host)
+    app = createApp(StaffPage); app.mount(host); await tick()
+    await click([...host.querySelectorAll('button')].find(b => b.textContent.includes('スタッフを招待する')))
+    expect(host.textContent).not.toContain('肩書き')
+    const name = host.querySelector('#inv-name'); name.value = '田中'; name.dispatchEvent(new Event('input')); await tick()
+    const sw = [...host.querySelectorAll('.sp2-perm')]
+    expect(sw.map(p => p.querySelector('b').textContent)).toEqual(['在庫管理', 'タスク管理', 'データの更新', 'レポート・分析・証跡', 'スタッフの管理'])
+    await click(sw[0].querySelector('.sp2-sw'))   // 在庫管理を外す
+    await click(sw[3].querySelector('.sp2-sw'))   // レポートを足す
+    await click([...host.querySelectorAll('button')].find(b => b.textContent.trim() === '招待を出す'))
+    expect(createInvite).toHaveBeenCalledWith('田中', { groups: ['tasks', 'report'], admin: false })
   })
 })

@@ -3,7 +3,8 @@
  * スタッフの管理（段 2-1・管理者だけ。User決定 2026-10-15 で作り直し・モック docs/mocks/staff-page-v2.html）。
  * - 一覧: スタッフと「ログイン中・作業時間」をひとつに。いま開いている人を上、名前の横に緑の点、作業時間（7日／30日）
  * - 招待（QR とリンク・10分・1回きり）、承認待ちは一覧の上でその場で承認／断る
- * - 人を押すとその人の画面: 権限（4つのまとまりのスイッチ）・肩書き・使った日とやったこと・ログインを止める／戻す・削除（ロック解除は暗証番号で止まっているときだけ）
+ * - 招待のときに権限を選ぶ（肩書きはやめた・User 2026-12-02）
+ * - 人を押すとその人の画面: 権限（4つのまとまりのスイッチ＋スタッフの管理＝管理者）・使った日とやったこと・ログインを止める／戻す・削除（ロック解除は暗証番号で止まっているときだけ）
  *   スタッフの管理と全品目・アカウントの削除は管理者だけ（切り替えられない）。管理者・自分の権限は変えられない
  * - オーナーの名前（User決定 2026-10-14）: オーナーの画面で、オーナー本人だけが変えられる。変えると過去の記録もそろう
  */
@@ -12,7 +13,7 @@ import LineIcon from './LineIcon.vue'
 import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
 import QRCode from 'qrcode'
 import {
-  listStaff, createStaffInvite, revokeStaffInvite, staffAction, ROLE_LABELS, currentStaff, getPresence,
+  listStaff, createStaffInvite, revokeStaffInvite, staffAction, currentStaff, getPresence,
   ownerName, updateOwnerName, getStaffActivity,
 } from '../composables/useAuth.js'
 import { registerInnerLayerCloser } from '../composables/appMenuState.js'
@@ -20,13 +21,6 @@ import { groupsOf } from '../services/permissions.js'
 
 const emit = defineEmits(['close'])
 
-// 肩書き（表示だけ）と管理者（店に1人・すべての権限とスタッフの管理）
-const ROLES = [
-  // アルバイトと社員の違いは呼び名だけ。同じ説明が2つ並ぶと違いを探してしまうので、違わないことを書く（2026-11-09 触診）
-  { key: 'arbeit', label: 'アルバイト', note: '呼び名が違うだけで、社員と同じ（最初は在庫管理とタスク管理）。できることは招待のあとで人ごとに変えられます' },
-  { key: 'shain',  label: '社員',       note: '呼び名が違うだけで、アルバイトと同じ（最初は在庫管理とタスク管理）。できることは招待のあとで人ごとに変えられます' },
-  { key: 'admin',  label: '管理者',     note: '店に1人。すべての権限と、スタッフの招待・権限の付与' },
-]
 // 権限の4つのまとまり（User決定 2026-10-15）
 const GROUPS = [
   { key: 'inventory', label: '在庫管理', note: '数える・入出庫・発注・棚卸の開始と完了・ルームを作る・並び替え・金額を見る' },
@@ -71,7 +65,8 @@ onUnmounted(() => clearInterval(clock))
 const pending = computed(() => staff.value.filter(s => s.status === 'pending'))
 const members = computed(() => staff.value.filter(s => s.status === 'active' || s.status === 'stopped'))
 const deleted = computed(() => staff.value.filter(s => s.status === 'deleted'))
-const roleLabel = r => ROLE_LABELS[r] ?? r
+// 肩書き（アルバイト・社員）は出さない。管理者（スタッフの管理）だけ印を出す（User 2026-12-02）
+const roleLabel = r => (r === 'admin' ? '管理者' : '')
 const isMe = s => currentStaff.value?.id === s.id
 
 // 一覧の行: オーナー＋スタッフ。ログイン中・作業時間をくっつけ、いま開いている人を上に
@@ -106,7 +101,8 @@ function ago(iso) {
 // ── 招待 ──
 const inviteOpen = ref(false)
 const invName = ref('')
-const invRole = ref('arbeit')
+const invGroups = ref(['inventory', 'tasks'])   // 招待で選ぶ権限（最初は在庫管理とタスク管理）
+const invAdmin = ref(false)                       // スタッフの管理（管理者・店に1人）
 const invError = ref('')
 const issued = ref(null)    // { id, name, role, expiresAt, url, qr }
 const inviteNotice = ref('')
@@ -121,12 +117,13 @@ async function issue() {
   invError.value = ''
   if (!invName.value.trim()) { invError.value = '名前を入れてください'; return }
   try {
-    const { invite } = await createStaffInvite(invName.value.trim(), invRole.value)
+    const { invite } = await createStaffInvite(invName.value.trim(), { groups: invGroups.value, admin: invAdmin.value })
     const url = `${location.origin}${location.pathname}?join=${invite.token}`
     const qr = await QRCode.toDataURL(url, { width: 240, margin: 1 })
     issued.value = { ...invite, url, qr }
     inviteOpen.value = false
     invName.value = ''
+    invGroups.value = ['inventory', 'tasks']; invAdmin.value = false
     load()
   } catch (e) { invError.value = e.message }
 }
@@ -256,7 +253,7 @@ watch(selId, id => { if (id && !rows.value.some(r => r.id === id)) selId.value =
       <!-- 招待 -->
       <section v-if="issued || inviteOpen" class="sp2-card">
         <div v-if="issued" class="sp2-issued">
-          <b>{{ issued.name }}さん（{{ roleLabel(issued.role) }}）への招待</b>
+          <b>{{ issued.name }}さん{{ issued.role === 'admin' ? '（管理者）' : '' }}への招待</b>
           <img :src="issued.qr" alt="招待のQRコード" class="sp2-qr" width="200" height="200" />
           <span :class="['sp2-left', { over: left === '期限切れ' }]">{{ left }}</span>
           <p class="sp2-note">スタッフのスマホのカメラで読み取ってもらってください。10分で使えなくなり、1回使うと使えなくなります。</p>
@@ -273,11 +270,20 @@ watch(selId, id => { if (id && !rows.value.some(r => r.id === id)) selId.value =
         <template v-else>
           <label class="sp2-label" for="inv-name">名前（店で呼んでいる名前）</label>
           <input id="inv-name" v-model="invName" class="sp2-input" maxlength="30" placeholder="例：山田" />
-          <div class="sp2-label">肩書き</div>
-          <label v-for="r in ROLES" :key="r.key" :class="['sp2-role', { on: invRole === r.key, off: r.key === 'admin' && adminNow }]">
-            <input v-model="invRole" type="radio" :value="r.key" :disabled="r.key === 'admin' && !!adminNow" />
-            <span><b>{{ r.label }}</b><small>{{ r.key === 'admin' && adminNow ? `管理者は店に1人です（今は${adminNow.name}さん）` : r.note }}</small></span>
-          </label>
+          <div class="sp2-label">できること</div>
+          <div class="sp2-box">
+            <div v-for="g in GROUPS" :key="g.key" class="sp2-perm">
+              <span class="sp2-tx"><b>{{ g.label }}</b><small>{{ g.note }}</small></span>
+              <button type="button" role="switch" :class="['sp2-sw', { on: invAdmin || invGroups.includes(g.key) }]" :aria-checked="invAdmin || invGroups.includes(g.key)"
+                :aria-label="g.label" :disabled="invAdmin"
+                @click="invGroups = invGroups.includes(g.key) ? invGroups.filter(x => x !== g.key) : [...invGroups, g.key]"></button>
+            </div>
+            <div class="sp2-perm">
+              <span class="sp2-tx"><b>スタッフの管理</b><small>{{ adminNow ? `店に1人です（今は${adminNow.name}さん）` : '店に1人。スタッフの招待・権限の付与。すべての権限を持ちます' }}</small></span>
+              <button type="button" role="switch" :class="['sp2-sw', { on: invAdmin }]" :aria-checked="invAdmin" aria-label="スタッフの管理"
+                :disabled="!!adminNow" @click="invAdmin = !invAdmin"></button>
+            </div>
+          </div>
           <p v-if="invError" class="sp2-err">{{ invError }}</p>
           <div class="sp2-row">
             <button type="button" class="sp2-btn sec" @click="inviteOpen = false">やめる</button>
@@ -292,7 +298,7 @@ watch(selId, id => { if (id && !rows.value.some(r => r.id === id)) selId.value =
 
       <!-- 承認待ち（その場で） -->
       <div v-for="s in pending" :key="s.id" class="sp2-pend">
-        <b>{{ s.name }}さんから参加の申請<small>{{ roleLabel(s.role) }}</small></b>
+        <b>{{ s.name }}さんから参加の申請<small v-if="roleLabel(s.role)">{{ roleLabel(s.role) }}</small></b>
         <button type="button" class="sp2-mini" :disabled="!!busy" @click="act(s, 'reject')">断る</button>
         <button type="button" class="sp2-mini pri" :disabled="!!busy" @click="act(s, 'approve')">承認</button>
       </div>
@@ -303,7 +309,7 @@ watch(selId, id => { if (id && !rows.value.some(r => r.id === id)) selId.value =
         <button v-for="s in rows" :key="s.id" type="button" class="sp2-p" @click="openPerson(s.id)">
           <span class="sp2-av">{{ initial(s.name) }}<i :class="{ on: s.online }"></i></span>
           <span class="sp2-tx">
-            <b>{{ s.name }}<template v-if="isMe(s)">（自分）</template><span :class="['sp2-rl', { adm: s.role === 'admin' }]">{{ s.owner ? 'オーナー' : roleLabel(s.role) }}</span><em v-if="s.status === 'stopped'" class="sp2-stop">ログイン停止中</em><em v-else-if="s.lockedUntil && Date.parse(s.lockedUntil) > now" class="sp2-stop">ロック中</em></b>
+            <b>{{ s.name }}<template v-if="isMe(s)">（自分）</template><span v-if="s.owner || roleLabel(s.role)" :class="['sp2-rl', { adm: s.role === 'admin' }]">{{ s.owner ? 'オーナー' : roleLabel(s.role) }}</span><em v-if="s.status === 'stopped'" class="sp2-stop">ログイン停止中</em><em v-else-if="s.lockedUntil && Date.parse(s.lockedUntil) > now" class="sp2-stop">ロック中</em></b>
             <small>{{ summary(s) }}</small>
           </span>
           <span class="sp2-rt">
@@ -319,7 +325,7 @@ watch(selId, id => { if (id && !rows.value.some(r => r.id === id)) selId.value =
         <div class="sp2-sec"><span>まだ使われていない招待</span></div>
         <div class="sp2-box">
           <div v-for="i in invites" :key="i.id" class="sp2-p static">
-            <span class="sp2-tx"><b>{{ i.name }}</b><small>{{ roleLabel(i.role) }}</small></span>
+            <span class="sp2-tx"><b>{{ i.name }}</b><small v-if="roleLabel(i.role)">{{ roleLabel(i.role) }}</small></span>
             <button type="button" class="sp2-mini" @click="revoke(i)">取り消す</button>
           </div>
         </div>
@@ -333,7 +339,7 @@ watch(selId, id => { if (id && !rows.value.some(r => r.id === id)) selId.value =
         <span class="sp2-av big">{{ initial(sel.name) }}<i :class="{ on: sel.online }"></i></span>
         <span class="sp2-tx">
           <b>{{ sel.name }}</b>
-          <small>{{ sel.owner ? 'オーナー・店を登録した人' : roleLabel(sel.role) }}<template v-if="sel.approvedAt"> ・ {{ md(sel.approvedAt) }} から</template> ・ {{ sel.online ? 'いま使用中' : `最後に使ったのは${ago(sel.lastSeenAt)}` }}</small>
+          <small>{{ [sel.owner ? 'オーナー・店を登録した人' : roleLabel(sel.role), sel.approvedAt ? `${md(sel.approvedAt)} から` : ''].filter(Boolean).join(' ・ ') }}{{ sel.owner || roleLabel(sel.role) || sel.approvedAt ? ' ・ ' : '' }}{{ sel.online ? 'いま使用中' : `最後に使ったのは${ago(sel.lastSeenAt)}` }}</small>
         </span>
       </div>
 
@@ -360,11 +366,7 @@ watch(selId, id => { if (id && !rows.value.some(r => r.id === id)) selId.value =
       <!-- 権限 -->
       <div class="sp2-sec">
         <span>権限</span>
-        <label v-if="!sel.owner && !isMe(sel)" class="sp2-title-sel">肩書き
-          <select :value="sel.role" :disabled="!!busy" :aria-label="`${sel.name}の肩書き`" @change="act(sel, 'role', { role: $event.target.value })">
-            <option v-for="r in ROLES" :key="r.key" :value="r.key" :disabled="r.key === 'admin' && !!adminNow && adminNow.id !== sel.id">{{ r.label }}{{ r.key === 'admin' && adminNow && adminNow.id !== sel.id ? '（1人まで）' : '' }}</option>
-          </select>
-        </label>
+
       </div>
       <div class="sp2-box">
         <div v-for="g in GROUPS" :key="g.key" class="sp2-perm">
@@ -373,6 +375,13 @@ watch(selId, id => { if (id && !rows.value.some(r => r.id === id)) selId.value =
             type="button" role="switch" :class="['sp2-sw', { on: hasGroup(g.key) }]" :aria-checked="hasGroup(g.key)"
             :aria-label="`${g.label}`" :disabled="!canEditPerms || !!busy" @click="toggleGroup(g.key)"
           ></button>
+        </div>
+        <!-- スタッフの管理＝管理者（店に1人）。肩書きの代わり（User 2026-12-02） -->
+        <div v-if="!sel.owner" class="sp2-perm">
+          <span class="sp2-tx"><b>スタッフの管理</b><small>{{ adminNow && adminNow.id !== sel.id ? `店に1人です（今は${adminNow.name}さん）` : '店に1人。スタッフの招待・権限の付与。すべての権限を持ちます' }}</small></span>
+          <button type="button" role="switch" :class="['sp2-sw', { on: sel.role === 'admin' }]" :aria-checked="sel.role === 'admin'" aria-label="スタッフの管理"
+            :disabled="isMe(sel) || !!busy || (!!adminNow && adminNow.id !== sel.id)"
+            @click="act(sel, 'role', { role: sel.role === 'admin' ? 'arbeit' : 'admin' })"></button>
         </div>
         <div class="sp2-lock"><LineIcon name="lock" /> スタッフの招待・権限の付与、全品目・アカウントの削除は管理者だけ（切り替えられません）<template v-if="sel.owner || sel.role === 'admin'">。オーナーと管理者はすべての権限を持っています</template><template v-else-if="isMe(sel)">。自分の権限は変えられません</template></div>
       </div>

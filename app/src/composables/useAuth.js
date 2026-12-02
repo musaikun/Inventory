@@ -211,7 +211,9 @@ export async function checkPendingJoin() {
 
 // スタッフの管理（管理者）
 export const listStaff         = () => _api(`/store/${shopCode.value}/staff`)
-export const createStaffInvite = (name, role) => _api(`/store/${shopCode.value}/staff/invites`, { method: 'POST', body: JSON.stringify({ name, role }) })
+// 招待のときに権限のまとまりを選ぶ（肩書きはやめた・User 2026-12-02）。admin で「スタッフの管理」＝管理者（店に1人）
+export const createStaffInvite = (name, { groups = ['inventory', 'tasks'], admin = false } = {}) =>
+  _api(`/store/${shopCode.value}/staff/invites`, { method: 'POST', body: JSON.stringify({ name, groups, admin, role: admin ? 'admin' : 'arbeit' }) })
 export const revokeStaffInvite = id => _api(`/store/${shopCode.value}/staff/invites/${id}`, { method: 'DELETE' })
 export const getPresence       = (days = 7) => _api(`/store/${shopCode.value}/presence?days=${days}`)   // 管理者だけ（段 2-5）
 /** その人の作業時間とやったこと（ほかのスタッフの使用履歴・2026-10-15） */

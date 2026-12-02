@@ -95,6 +95,11 @@ async function _requireAdmin(db, request, code) {
   return { ctx }
 }
 
+// 招待で選んだ権限のまとまり（migration 0040）。無い・読めなければ既定（在庫管理とタスク管理）
+function _inviteGrants(inv) {
+  try { const g = inv?.groups_json ? JSON.parse(inv.groups_json) : null; if (g && Array.isArray(g.groups)) return JSON.stringify(normalizeGroups(g.groups)) } catch (_) { /* 既定へ */ }
+  return JSON.stringify(normalizeGroups(DEFAULT_GROUPS))
+}
 function _grants(r) {
   // 新しい形 { v: 2, groups } はそのまま、以前の形（足し引きの配列）は配列のまま渡す（permissions.groupsOf が読み替える）
   try { const g = JSON.parse(r?.grants_json || '[]'); return g && typeof g === 'object' ? g : [] } catch (_) { return [] }
@@ -171,22 +176,28 @@ async function _lockedUntil(db, code, nowMs = Date.now()) {
   return out
 }
 
-/** POST /store/:code/staff/invites { name, role } … 招待を出す（生の鍵はこの応答でだけ返す） */
+/**
+ * POST /store/:code/staff/invites { name, groups?, admin? }（古い端末は { name, role }）… 招待を出す（生の鍵はこの応答でだけ返す）
+ * 肩書きはやめ、招待のときに権限のまとまり（groups）を選ぶ。admin は「スタッフの管理」＝管理者（店に1人）（User 2026-12-02）
+ */
 export async function handleStaffInvite(db, request, code, body) {
   const { deny, ctx } = await _requireAdmin(db, request, code)
   if (deny) return deny
   const name = _normName(body?.name)
-  const role = STAFF_ROLES.includes(body?.role) ? body.role : null
+  const role = body?.admin === true ? 'admin'
+    : STAFF_ROLES.includes(body?.role) ? body.role
+    : Array.isArray(body?.groups) ? 'arbeit' : null
+  const groupsJson = Array.isArray(body?.groups) ? JSON.stringify(normalizeGroups(body.groups)) : null
   if (!name) return { _status: 400, error: '名前を入れてください' }
-  if (!role) return { _status: 400, error: '役割を選んでください' }
+  if (!role) return { _status: 400, error: '権限を選んでください' }
   if (role === 'admin' && await _adminTaken(db, code)) return _ADMIN_TAKEN
   const token = _rand(24)
   const id = 'inv_' + _rand(8)
   const expiresAt = new Date(Date.now() + INVITE_TTL_MS).toISOString()
   await db.prepare(
-    'INSERT INTO staff_invites (id, shop_code, token_hash, name, role, expires_at, created_at, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-  ).bind(id, code, await _sha256(token), name, role, expiresAt, _now(), ctx.staffId ?? 'owner').run()
-  return { invite: { id, name, role, expiresAt, token } }
+    'INSERT INTO staff_invites (id, shop_code, token_hash, name, role, expires_at, created_at, created_by, groups_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+  ).bind(id, code, await _sha256(token), name, role, expiresAt, _now(), ctx.staffId ?? 'owner', groupsJson).run()
+  return { invite: { id, name, role, expiresAt, token, ...(groupsJson ? { groups: JSON.parse(groupsJson).groups } : {}) } }
 }
 
 /** DELETE /store/:code/staff/invites/:id … 招待を取り消す */
@@ -303,7 +314,7 @@ export async function handleStaffJoin(db, body) {
     INSERT INTO staff (id, shop_code, name, role, pin_hash, status, pending_key_hash, created_at, updated_at, grants_json)
     VALUES (?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?)
   `).bind(id, inv.shop_code, name, inv.role, await _hashPin(pin), await _sha256(pendingKey), now, now,
-    JSON.stringify(normalizeGroups(DEFAULT_GROUPS))).run()   // 招待した人は在庫管理とタスク管理がオン（User決定 2026-10-15）
+    _inviteGrants(inv)).run()   // 招待で選んだ権限（無ければ在庫管理とタスク管理・User決定 2026-10-15）
   // 管理者（いなければオーナー）のやることにする（User決定 2026-10-14）
   const assignee = await createJoinTask(db, inv.shop_code, id, name).catch(() => null)
   return { pendingKey, shopCode: inv.shop_code, storeName: store.store_name ?? null, name, staffId: id, assigneeId: assignee?.id ?? null }

@@ -575,3 +575,26 @@ describe('スタッフの行動の記録（User決定 2026-10-15）', () => {
     expect(r.actions.find(x => x.kind === 'in').sub).toBe('キャベツ ほか')
   })
 })
+
+describe('招待のときに権限を選ぶ（肩書きはやめる・User 2026-12-02）', () => {
+  it('選んだ権限のまとまりを、参加した人が持つ。admin でスタッフの管理（管理者・店に1人）', async () => {
+    const { invite } = await handleStaffInvite(db, req(owner), code, { name: '田中', groups: ['tasks', 'report'] })
+    expect(invite.groups).toEqual(['tasks', 'report'])
+    const j = await handleStaffJoin(db, { token: invite.token, name: '田中', pin: '284713' })
+    await handleStaffAction(db, req(owner), code, j.staffId, 'approve')
+    const list = await handleStaffList(db, req(owner), code)
+    const me = list.staff.find(s => s.id === j.staffId)
+    expect(me.groups).toEqual(['tasks', 'report'])
+
+    const adm = await handleStaffInvite(db, req(owner), code, { name: '佐藤', groups: [], admin: true })
+    expect(adm.invite.role).toBe('admin')
+    const again = await handleStaffInvite(db, req(owner), code, { name: '鈴木', groups: [], admin: true })
+    expect(again._status).toBeGreaterThanOrEqual(400)   // 管理者は店に1人
+  })
+
+  it('古い端末（肩書きだけ）の招待は、今までどおり在庫管理とタスク管理', async () => {
+    const { staffId } = await joinAndApprove('古川', 'shain')
+    const list = await handleStaffList(db, req(owner), code)
+    expect(list.staff.find(s => s.id === staffId).groups).toEqual(['inventory', 'tasks'])
+  })
+})

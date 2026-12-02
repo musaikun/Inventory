@@ -69,3 +69,4 @@ apply_if_missing 0036_task_board.sql          idx_tasks_end_time
 apply_if_missing 0037_owner_pin_digits.sql    idx_stores_pin_upgrade
 apply_if_missing 0038_item_id.sql             idx_movement_lines_item_id
 apply_if_missing 0039_session_reopen.sql      idx_session_reopens_session
+apply_if_missing 0040_invite_groups.sql       idx_staff_invites_open
