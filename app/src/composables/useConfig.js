@@ -1596,6 +1596,29 @@ export function useConfig() {
     if (changed) _save()
     return changed
   }
+  // 変更の記録から前の値へ戻す（「この変更を戻す」・services/changeUndo.js の計画）。保存は1回
+  // fields: { units|prices|categories|codes|lotSizes|reorderPoints|replenishTargets: 前の値（null は外す） }
+  function revertItemFields(name, fields = {}, hidden) {
+    if (!config.order.includes(name)) return false
+    const NUM = ['prices', 'reorderPoints', 'replenishTargets']
+    for (const [k, v] of Object.entries(fields)) {
+      if (!['units', 'categories', 'codes', 'lotSizes', ...NUM].includes(k)) continue
+      if (!config[k] || typeof config[k] !== 'object') config[k] = {}
+      const n = Number(v)
+      if (v === null || v === undefined || v === '') delete config[k][name]
+      else if (NUM.includes(k)) { if (Number.isFinite(n)) config[k][name] = n; else continue }
+      else config[k][name] = k === 'lotSizes' ? String(v) : v
+      if (k === 'categories') _placeItem(name)
+    }
+    if (hidden === true && !config.hiddenItems.includes(name)) { config.hiddenItems.push(name); config.hiddenAt[name] = serverIso() }
+    if (hidden === false) {
+      config.hiddenItems = config.hiddenItems.filter(n => n !== name)
+      config.hiddenAuto = config.hiddenAuto.filter(n => n !== name)
+      delete config.hiddenAt[name]
+    }
+    _save()
+    return true
+  }
   function unhideItem(name) {
     const i = config.hiddenItems.indexOf(name)
     const j = config.hiddenAuto.indexOf(name)
@@ -1645,6 +1668,7 @@ export function useConfig() {
     setItemCategory,
     setItemExtras,
     setReorderPoint,
+    revertItemFields,
     setReplenishTarget,
     setAxisName,
     clearAxis,

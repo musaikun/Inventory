@@ -30,6 +30,7 @@ import { OWNER_ID, ensureOwnerUnified, setOwnerName, setStoreName } from './owne
 import { taskWriteCheck } from './taskWrite.js'
 import { mergeTaskPatch, taskRowToBody } from './taskPatch.js'
 import { taskChange, configChanges, safeLog, handleChangeLogGet, logStatements } from './changeLog.js'
+import { handleExportGet } from './exportHandler.js'
 import { handleChecklistsGet, handleChecklistUpsert, handleChecklistMark } from './checklistHandler.js'
 import { handleTemplatesGet, handleTemplateUpsert } from './templateHandler.js'
 import { handleHandoffsGet, handleHandoffAdd, handleHandoffRead, handleHandoffTask, handleHandoffDelete } from './handoffHandler.js'
@@ -747,6 +748,18 @@ async function _fetch(request, env, ctx) {
           const q = Object.fromEntries(url.searchParams)
           return resultResponse(await handleChangeLogGet(env.DB, code, q, {
             money: await _canSeeMoney(env.DB, request, code), admin: !ctxC || !!ctxC.isAdmin || ctxC.role === 'owner' }), origin, allowedOrigin)
+        }
+
+        // GET /store/:code/export?kind=tasks|checklists|changes&from=&to=&next= … 記録を書き出す（RET-001・復元）。
+        // 端末の手元に無い記録をサーバーから期間で読む。書き出せるのは「レポート・過去の履歴」の権限がある人
+        if (subpath === '/export' && request.method === 'GET') {
+          const deny = await _requireAuth(env.DB, request, code, origin, allowedOrigin)
+            ?? await _requirePerm(env.DB, request, code, 'report', origin, allowedOrigin)
+          if (deny) return deny
+          const ctxE = await authContext(env.DB, request)
+          const q = Object.fromEntries(url.searchParams)
+          return resultResponse(await handleExportGet(env.DB, code, q, {
+            money: await _canSeeMoney(env.DB, request, code), admin: !ctxE || !!ctxE.isAdmin || ctxE.role === 'owner' }), origin, allowedOrigin)
         }
 
         // GET/POST /store/:code/tasks … カレンダーのやること（要認証）

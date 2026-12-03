@@ -98,6 +98,8 @@ export const overdueCount = computed(() => overdueTasks().length)
 
 /** 消していないやることすべて（やること画面の「これから」「完了」で日ごとにまとめる） */
 export const aliveTasks = computed(() => _data.list.filter(_alive))
+/** 1件（消したものも）。変更の記録から戻すときに使う */
+export function taskById(id) { return _data.list.find(t => t.id === id) ?? null }
 /** いつか（日付なし）の、まだ終わっていないもの（追加した順） */
 export const somedayTasks = computed(() => _data.list
   .filter(t => _todo(t) && t.date === '' && !t.doneAt)

@@ -16,7 +16,10 @@ import { runBusy } from '../composables/useBusy.js'
 import { STORAGE_KEYS } from '../utils/storageKeys.js'
 import {
   buildItemRows, buildStocktakeSheets, buildOrderRows, buildMovementRows, periodRange,
+  buildTaskRows, buildChecklistRows, buildChangeRows,
 } from '../services/exportBuild.js'
+import { loadExportFromD1 } from '../composables/useStore.js'
+import { changeLines, changeName, actionWord, targetWord } from '../services/changeWords.js'
 import { downloadSheets } from '../utils/exportFile.js'
 
 const emit = defineEmits(['close'])
@@ -25,8 +28,13 @@ const { getSnapshots } = useHistory()
 const { getOrders } = useOrders()
 const { getMovements } = useMovements()
 
-const kind = ref('')   // '' | 'items' | 'stock' | 'orders' | 'moves'
-const TITLES = { items: '品目', stock: '棚卸結果', orders: '発注の記録', moves: '入出庫の記録' }
+const kind = ref('')   // '' | 'items' | 'stock' | 'orders' | 'moves' | 'tasks' | 'checklists' | 'changes'
+const TITLES = { items: '品目', stock: '棚卸結果', orders: '発注の記録', moves: '入出庫の記録',
+  tasks: 'やること', checklists: 'チェック表の記録', changes: '変更の記録' }
+// サーバーから読む記録（RET-001・復元）。手元に無いので、書き出すときに読む。権限は「レポート・過去の履歴」
+const SERVER_KINDS = ['tasks', 'checklists', 'changes']
+const isServer = computed(() => SERVER_KINDS.includes(kind.value))
+const mayRecords = computed(() => can('report'))
 const mayMoney = computed(() => can('money'))
 
 // 共通: 形式（前に選んだものを既定に）・金額
@@ -93,6 +101,7 @@ function open(k) {
   kind.value = k
   money.value = true
   if (k === 'stock') { showAll.value = false; layout.value = 'wide'; setQuick('latest1') }
+  if (SERVER_KINDS.includes(k) && (period.value === 'thisMonth' || period.value === '3months')) period.value = 'thisMonth'
 }
 function back() { kind.value = '' }
 
@@ -105,11 +114,13 @@ const goLabel = computed(() => {
     const ds = pickedSnaps.value.map(s => s.date).sort()
     return n === 1 ? `${md(ds[0])} の1回分` : `${n}回分（${md(ds[0])}〜${md(ds[n - 1])}）`
   }
+  if (isServer.value) return range.value.from ? `${md(range.value.from)}〜${md(range.value.to)}` : 'すべての期間'
   return `${md(range.value.from)}〜${md(range.value.to)} ・ ${records.value.length}回分`
 })
 const canGo = computed(() => {
   if (kind.value === 'items') return itemTotal.value > 0
   if (kind.value === 'stock') return pickedSnaps.value.length > 0
+  if (isServer.value) return period.value !== 'custom' || (!!custom.value.from && !!custom.value.to && custom.value.from <= custom.value.to)
   return records.value.length > 0
 })
 const error = ref('')
@@ -125,6 +136,14 @@ async function go() {
         const sheets = buildStocktakeSheets(pickedSnaps.value, config, { money: m, layout: layout.value })
         const ds = pickedSnaps.value.map(s => s.date).sort()
         await downloadSheets(sheets, format.value, `棚卸結果_${ds[0]}${ds.length > 1 ? `〜${ds[ds.length - 1]}` : ''}`)
+      } else if (isServer.value) {
+        const { from, to } = range.value
+        const list = await loadExportFromD1(kind.value, { from, to })
+        if (!list.length) throw new Error('この期間の記録はありません')
+        const rows = kind.value === 'tasks' ? buildTaskRows(list)
+          : kind.value === 'checklists' ? buildChecklistRows(list)
+            : buildChangeRows(list, { lines: changeLines, name: changeName, action: actionWord, target: targetWord })
+        await downloadSheets([{ name: TITLES[kind.value], rows }], format.value, `${TITLES[kind.value]}_${from ? `${from}〜${to}` : 'すべて'}`)
       } else {
         const { from, to } = range.value
         const rows = kind.value === 'orders'
@@ -162,6 +181,17 @@ defineExpose({ open })
         <button type="button" class="ex-it" @click="open('moves')">
           <span class="ex-ic"><LineIcon name="inbox" /></span><span class="ex-tx"><b>入出庫の記録</b><small>期間の入庫（納品）・出庫</small></span><span class="ex-ar">›</span>
         </button>
+        <template v-if="mayRecords">
+          <button type="button" class="ex-it" @click="open('tasks')">
+            <span class="ex-ic"><LineIcon name="calendar" /></span><span class="ex-tx"><b>やること</b><small>期間のやること（済んだ・消したものと経過も）</small></span><span class="ex-ar">›</span>
+          </button>
+          <button type="button" class="ex-it" @click="open('checklists')">
+            <span class="ex-ic"><LineIcon name="check" /></span><span class="ex-tx"><b>チェック表の記録</b><small>日ごとの項目・結果・した人・時刻（衛生管理の記録に）</small></span><span class="ex-ar">›</span>
+          </button>
+          <button type="button" class="ex-it" @click="open('changes')">
+            <span class="ex-ic"><LineIcon name="pencil" /></span><span class="ex-tx"><b>変更の記録</b><small>誰が・いつ・何を変えたか</small></span><span class="ex-ar">›</span>
+          </button>
+        </template>
       </div>
       <p v-if="!kind && !mayMoney" class="ex-note">金額は入りません（金額を見る権限がありません）。</p>
 
@@ -182,6 +212,19 @@ defineExpose({ open })
             <p v-if="!snaps.length" class="ex-note pad">棚卸の記録がまだありません</p>
             <button v-if="!showAll && snaps.length > 6" type="button" class="ex-more" @click="showAll = true">もっと前を見る（{{ snaps.length - 6 }}回）</button>
           </div>
+        </template>
+
+        <!-- サーバーの記録: 期間 -->
+        <template v-if="isServer">
+          <div class="ex-lab">期間</div>
+          <div class="ex-quick" role="group" aria-label="期間">
+            <button v-for="q in [['thisMonth', '今月'], ['lastMonth', '先月'], ['year', '直近1年'], ['all', 'すべて'], ['custom', '日付を選ぶ']]" :key="q[0]" type="button"
+              :class="{ on: period === q[0] }" :aria-pressed="period === q[0]" @click="period = q[0]">{{ q[1] }}</button>
+          </div>
+          <div v-if="period === 'custom'" class="ex-dates">
+            <input v-model="custom.from" type="date" aria-label="いつから" /><span>〜</span><input v-model="custom.to" type="date" aria-label="いつまで" />
+          </div>
+          <p class="ex-note">{{ kind === 'changes' ? '日付は変えた日' : kind === 'tasks' ? '日付はやる日' : '日付は記録の日' }}。お店のサーバーから読みます（つながっているときだけ）</p>
         </template>
 
         <!-- 発注・入出庫: 期間 -->
@@ -211,12 +254,12 @@ defineExpose({ open })
           </div>
         </template>
 
-        <div class="ex-box">
+        <div v-if="!isServer || (kind === 'changes' && !mayMoney)" class="ex-box">
           <div v-if="kind === 'items'" class="ex-it">
             <span class="ex-tx"><b>非表示の品目も入れる</b><small>入れると「非表示」の列に ○ が付きます。取り込み直すと非表示のまま戻ります</small></span>
             <button type="button" class="ex-sw" role="switch" :aria-checked="includeHidden" aria-label="非表示の品目も入れる" @click="includeHidden = !includeHidden"></button>
           </div>
-          <div v-if="mayMoney" class="ex-it">
+          <div v-if="mayMoney && !isServer" class="ex-it">
             <span class="ex-tx"><b>{{ kind === 'items' ? '金額（単価）を入れる' : kind === 'stock' ? '金額（単価・在庫金額）を入れる' : '金額（単価・金額）を入れる' }}</b><small v-if="kind === 'stock'">合計も付きます</small></span>
             <button type="button" class="ex-sw" role="switch" :aria-checked="money" aria-label="金額を入れる" @click="money = !money"></button>
           </div>

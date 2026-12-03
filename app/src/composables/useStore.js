@@ -791,6 +791,29 @@ export async function loadChangesFromD1({ target = '', ids = [], before = 0, lim
   return _api(`/store/${shopCode.value}/changes?${q}`).catch(() => null)
 }
 
+/**
+ * 記録を書き出すために、サーバーから期間で全部読む（RET-001・復元）。
+ * kind: 'tasks' | 'checklists' | 'changes'。1回 1000行ずつ、続き（next）が無くなるまで読む。
+ * 読めなければ投げる（途中までのファイルを作らない）。
+ */
+export async function loadExportFromD1(kind, { from = '', to = '' } = {}, maxPages = 200) {
+  if (!shopCode.value) throw new Error('店舗にログインしていません')
+  const rows = []
+  let next = ''
+  for (let i = 0; i < maxPages; i++) {
+    const q = new URLSearchParams({ kind })
+    if (from) q.set('from', from)
+    if (to) q.set('to', to)
+    if (next) q.set('next', next)
+    const r = await _api(`/store/${shopCode.value}/export?${q}`)
+    if (!r || !Array.isArray(r.rows)) throw new Error('記録を読めませんでした')
+    rows.push(...r.rows)
+    if (!r.next) return rows
+    next = r.next
+  }
+  throw new Error('記録が多すぎます。期間を短くしてください')
+}
+
 /** 進行中のやることの経過（2026-10-23）。足していくだけなので、その場で送る */
 export async function loadTaskNotesFromD1(id) {
   if (!shopCode.value) return null

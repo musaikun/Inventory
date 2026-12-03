@@ -246,6 +246,7 @@ D1 データベース                               ← データを取る
 | PUT | `/store/:code/config` | 設定オブジェクト | `{ ok: true }` | ソフト† |
 | POST | `/store/:code/config/patch` | `{ _patch, _base }` | `{ ok, version, config? }` | ソフト† |
 | GET | `/store/:code/changes?target=&id=&before=&limit=` | — | `{ changes: [{ seq, at, by, byId, target, id, action, changes }] }`（新しい順・`id` はカンマで5つまで・`before` は seq。単価の前後は金額を見られる人だけ、スタッフと「管理者だけ」の業務は管理者だけ・AUDIT-001・D-054） | 要 |
+| GET | `/store/:code/export?kind=tasks\|checklists\|changes&from=&to=&next=` | — | `{ kind, rows, next }`。端末に無い記録をサーバーから期間で書き出す（RET-001・復元）。1回1000行、続きは `next`。`from`・`to` は日本時間の日付（やることはやる日・チェック表は記録の日・変更は変えた時刻）。権限は `report`。単価の前後は金額を見られる人だけ、スタッフと「管理者だけ」のやることは管理者だけ | 要 |
 | GET | `/store/:code/inventory` | — | 在庫オブジェクト / `{}` | ソフト† |
 | PUT | `/store/:code/inventory` | `{ inventory, recountFlags, sessionId, savedAt }` | `{ ok: true }` | ソフト† |
 | GET | `/store/:code/history` | — | `[ { ...snapshot, sessionId, serverRevision, serverSavedAt }, ... ]`（最新50件） | ソフト† |

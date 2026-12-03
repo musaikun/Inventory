@@ -193,6 +193,48 @@ export function buildMovementRows(movements, config, { money = true, from = '', 
   return rows
 }
 
+// ── サーバーから読む記録（RET-001・復元）──
+const TASK_PROGRESS = { doing: '進行中', waiting: '待ち' }
+const CL_STATE = { done: '済み', skip: '飛ばした' }
+/** ISO の時刻 → 「YYYY-MM-DD HH:MM」（端末の時間帯）。空・読めないものは空 */
+export function stamp(at) {
+  if (!at) return ''
+  const d = new Date(at)
+  if (Number.isNaN(d.getTime())) return String(at)
+  const p = n => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`
+}
+
+/** やること（1行＝1件。消したもの・済んだものも。経過は1つのセルに改行で） */
+export function buildTaskRows(tasks) {
+  const rows = [['日付', '時刻', '内容', 'メモ', '種類', '担当', '状態', '済んだ時刻', '済ませた人', '期限', '経過', '作った人', '作った時刻', '消した時刻']]
+  for (const t of tasks ?? []) {
+    const state = t.deletedAt ? '消した' : t.doneAt ? '済み' : (TASK_PROGRESS[t.progress] ?? '未完了')
+    const notes = (t.notes ?? []).map(n => `${stamp(n.at)} ${n.by ?? ''}: ${n.body ?? ''}`).join('\n')
+    rows.push([t.date, [t.time, t.endTime].filter(Boolean).join('〜'), t.body ?? '', t.note ?? '', t.category ?? '', t.assignee ?? '',
+      state, stamp(t.doneAt), t.doneBy ?? '', t.deadline ?? '', notes, t.createdBy ?? '', stamp(t.createdAt), stamp(t.deletedAt)])
+  }
+  return rows
+}
+
+/** チェック表の記録（1行＝ある日・ある回の項目1つ） */
+export function buildChecklistRows(runs) {
+  const rows = [['日付', '回', 'チェック表', '項目', '結果', '理由', 'した人', '時刻']]
+  for (const r of runs ?? []) {
+    for (const l of r.lines ?? []) {
+      rows.push([r.date, r.slot ?? '', r.name ?? '', l.text ?? '', CL_STATE[l.state] ?? '未', l.reason ?? '', l.by ?? '', stamp(l.at)])
+    }
+  }
+  return rows
+}
+
+/** 変更の記録（1行＝1件。中身は画面と同じ言葉） */
+export function buildChangeRows(changes, { lines, name, action, target }) {
+  const rows = [['時刻', '誰が', '何の記録', '名前', 'したこと', '中身']]
+  for (const c of changes ?? []) rows.push([stamp(c.at), c.by ?? '', target(c.target), name(c), action(c.action), lines(c).join('\n')])
+  return rows
+}
+
 /** 期間の選択肢（端末の日付） */
 export function periodRange(kind, today = new Date()) {
   const p = n => String(n).padStart(2, '0')
@@ -200,5 +242,7 @@ export function periodRange(kind, today = new Date()) {
   const y = today.getFullYear(), m = today.getMonth()
   if (kind === 'lastMonth') return { from: key(new Date(y, m - 1, 1)), to: key(new Date(y, m, 0)) }
   if (kind === '3months') return { from: key(new Date(y, m - 2, 1)), to: key(today) }
+  if (kind === 'year') return { from: key(new Date(y - 1, m, today.getDate() + 1)), to: key(today) }
+  if (kind === 'all') return { from: '', to: '' }
   return { from: key(new Date(y, m, 1)), to: key(today) }   // thisMonth
 }

@@ -4,8 +4,11 @@ import { createApp, h, nextTick } from 'vue'
 
 const downloadSheets = vi.fn(async () => {})
 let money = true
+let report = true
+const loadExportFromD1 = vi.fn(async () => [])
+vi.mock('../composables/useStore.js', () => ({ loadExportFromD1: (...a) => loadExportFromD1(...a) }))
 vi.mock('../utils/exportFile.js', () => ({ downloadSheets: (...a) => downloadSheets(...a) }))
-vi.mock('../composables/useAuth.js', () => ({ can: p => (p === 'money' ? money : true) }))
+vi.mock('../composables/useAuth.js', () => ({ can: p => (p === 'money' ? money : p === 'report' ? report : true) }))
 vi.mock('../composables/useBusy.js', () => ({ runBusy: async (_l, fn) => fn() }))
 const SNAPS = [
   { date: '2026-10-31', sessionId: 's3', items: [{ item: 'キャベツ', qty: 14 }, { item: '玉ねぎ', qty: null }], totalValue: 2520 },
@@ -29,7 +32,7 @@ async function mount() {
   host = document.createElement('div'); document.body.appendChild(host)
   app = createApp({ render: () => h(C, { ref: r => { sheet = r } }) }); app.mount(host); await tick()
 }
-beforeEach(() => { money = true; downloadSheets.mockClear(); localStorage.clear() })
+beforeEach(() => { money = true; report = true; downloadSheets.mockClear(); loadExportFromD1.mockReset(); loadExportFromD1.mockResolvedValue([]); localStorage.clear() })
 afterEach(() => { app?.unmount(); host?.remove(); app = null; host = null })
 
 describe('書き出す', () => {
@@ -75,5 +78,35 @@ describe('書き出す', () => {
     await mount()
     await click(btn('発注の記録'))
     expect(btn('書き出す').disabled).toBe(true)
+  })
+
+  it('記録（RET-001）: やること・チェック表・変更の記録をサーバーから期間で読んで書き出す', async () => {
+    loadExportFromD1.mockResolvedValue([{ checklistId: 'c1', name: '冷蔵庫の温度', date: '2026-12-01', slot: '10:00',
+      lines: [{ text: '5℃以下', state: 'done', by: '山田', at: '', reason: '' }, { text: '霜', state: '', by: '', at: '', reason: '' }] }])
+    await mount()
+    await click(btn('チェック表の記録'))
+    await click(btn('すべて'))
+    expect(btn('書き出す').textContent).toContain('すべての期間')
+    await click(btn('書き出す'))
+    expect(loadExportFromD1).toHaveBeenCalledWith('checklists', { from: '', to: '' })
+    const [sheets, , base] = downloadSheets.mock.calls[0]
+    expect(base).toBe('チェック表の記録_すべて')
+    expect(sheets[0].rows).toEqual([
+      ['日付', '回', 'チェック表', '項目', '結果', '理由', 'した人', '時刻'],
+      ['2026-12-01', '10:00', '冷蔵庫の温度', '5℃以下', '済み', '', '山田', ''],
+      ['2026-12-01', '10:00', '冷蔵庫の温度', '霜', '未', '', '', ''],
+    ])
+  })
+
+  it('記録: 期間に無ければ知らせてファイルを作らない。権限が無ければ種類を出さない', async () => {
+    await mount()
+    await click(btn('やること'))
+    await click(btn('書き出す'))
+    expect(downloadSheets).not.toHaveBeenCalled()
+    expect(host.textContent).toContain('この期間の記録はありません')
+    app.unmount(); host.remove()
+    report = false
+    await mount()
+    expect(btn('変更の記録')).toBeUndefined()
   })
 })

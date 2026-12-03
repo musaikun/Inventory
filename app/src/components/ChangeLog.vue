@@ -8,6 +8,11 @@
 import { ref, watch } from 'vue'
 import { loadChangesFromD1 } from '../composables/useStore.js'
 import { changeLines, changeName, changeWhen, actionWord, targetWord } from '../services/changeWords.js'
+import { undoPlan } from '../services/changeUndo.js'
+import { useConfig } from '../composables/useConfig.js'
+import { can } from '../composables/useAuth.js'
+import { askConfirm } from '../composables/askConfirm.js'
+import { taskById, editTask, setTaskNote, restoreTask, canEditTask, canNoteTask, canRestoreTask } from '../composables/useTasks.js'
 
 const props = defineProps({
   target:   { type: String, default: '' },
@@ -31,6 +36,38 @@ async function load(append = false) {
   rows.value = append ? [...rows.value, ...r.changes] : r.changes
   more.value = r.changes.length === PAGE
 }
+// 「この変更を戻す」（復元）。今の値が記録の「後」と同じ項目だけ前へ戻す（services/changeUndo.js）
+const { config, revertItemFields } = useConfig()
+const undoMsg = ref({})   // seq → 結果の一言
+function planOf(r) {
+  const plan = undoPlan(r, { config, task: r.target === 'task' ? taskById(r.id) : null })
+  if (!plan) return null
+  if (plan.kind === 'config') return can('item.edit') ? plan : null
+  const t = taskById(plan.id)
+  if (plan.kind === 'taskRestore') return canRestoreTask(t) ? plan : null
+  const { note, ...rest } = plan.fields
+  if (Object.keys(rest).length && !canEditTask(t)) return null
+  if (note !== undefined && !canNoteTask(t)) return null
+  return plan
+}
+async function undo(r) {
+  const plan = planOf(r)
+  if (!plan) return
+  const skip = plan.skipped?.length ? '\nあとで変わった項目はそのままにします。' : ''
+  if (!await askConfirm({ title: 'この変更を戻しますか？', body: `${changeLines(r).join('\n')}${skip}`, ok: '戻す' })) return
+  let ok = false
+  if (plan.kind === 'config') ok = revertItemFields(plan.name, plan.fields, plan.hidden)
+  else if (plan.kind === 'taskRestore') ok = !!restoreTask(plan.id)
+  else {
+    const { note, ...rest } = plan.fields
+    ok = true
+    if (Object.keys(rest).length) ok = !!editTask(plan.id, rest)
+    if (ok && note !== undefined) ok = !!setTaskNote(plan.id, note)
+  }
+  undoMsg.value = { ...undoMsg.value, [r.seq]: ok ? '戻しました' : '戻せませんでした' }
+  if (ok) setTimeout(() => load(), 800)   // 戻したことも記録に残る
+}
+
 function toggle() { open.value = !open.value; if (open.value && !rows.value.length) load() }
 if (open.value) load()
 watch(() => [props.target, props.ids.join(',')], () => { rows.value = []; if (open.value) load() })
@@ -54,6 +91,8 @@ watch(() => [props.target, props.ids.join(',')], () => { rows.value = []; if (op
           </div>
           <div v-if="showName" class="cl-name">{{ targetWord(r.target) }} ・ {{ changeName(r) }}</div>
           <div v-for="(l, i) in changeLines(r)" :key="i" class="cl-line">{{ l }}</div>
+          <p v-if="undoMsg[r.seq]" class="cl-done" role="status">{{ undoMsg[r.seq] }}</p>
+          <button v-else-if="planOf(r)" type="button" class="cl-undo" @click="undo(r)">この変更を戻す</button>
         </li>
       </ul>
       <button v-if="more && !loading" type="button" class="cl-more" @click="load(true)">もっと見る</button>
@@ -71,5 +110,7 @@ watch(() => [props.target, props.ids.join(',')], () => { rows.value = []; if (op
 .cl-when { color: var(--text-muted); font-variant-numeric: tabular-nums; }
 .cl-name { margin-top: 2px; }
 .cl-line { color: var(--text-muted); margin-top: 2px; word-break: break-all; }
+.cl-undo { margin-top: 4px; background: none; border: 1px solid var(--border); border-radius: 8px; padding: 3px 10px; font: inherit; font-size: 12px; color: var(--primary, #0e7490); cursor: pointer; }
+.cl-done { margin: 4px 0 0; font-size: 12px; color: #166534; }
 .cl-more { margin-top: 8px; background: none; color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 6px 12px; font: inherit; font-size: 13px; }
 </style>

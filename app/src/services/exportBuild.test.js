@@ -1,6 +1,6 @@
 // 書き出しの中身（User決定 2026-10-17）。品目リストは取り込み直すと問いなしで同じに戻ること
 import { describe, it, expect } from 'vitest'
-import { buildItemRows, buildStocktakeSheets, buildOrderRows, buildMovementRows, periodRange } from './exportBuild.js'
+import { buildItemRows, buildStocktakeSheets, buildOrderRows, buildMovementRows, periodRange, buildTaskRows, buildChangeRows } from './exportBuild.js'
 import { sheetsToCsv } from '../utils/exportFile.js'
 import { ownItemMapping, parseMappedCSV, buildImportPlan, IMPORT_MODE_MERGE } from '../utils/itemImport.js'
 
@@ -117,5 +117,24 @@ describe('発注・入出庫の記録', () => {
     expect(periodRange('thisMonth', d)).toEqual({ from: '2026-10-01', to: '2026-10-17' })
     expect(periodRange('lastMonth', d)).toEqual({ from: '2026-09-01', to: '2026-09-30' })
     expect(periodRange('3months', d)).toEqual({ from: '2026-08-01', to: '2026-10-17' })
+  })
+})
+
+describe('サーバーの記録（RET-001・復元）', () => {
+  it('やること: 状態（消した・済み・進行中・未完了）と経過を1つのセルに', () => {
+    const rows = buildTaskRows([
+      { date: '2026-12-01', time: '10:00', endTime: '11:00', body: '仕込み', doneAt: '', deletedAt: '', progress: 'doing', notes: [{ at: '', by: '山田', body: '半分' }] },
+      { date: '2026-12-02', body: '掃除', doneAt: '2026-12-02T03:00:00Z', doneBy: '佐藤', notes: [] },
+      { date: '2026-12-03', body: '発注', deletedAt: '2026-12-03T03:00:00Z', notes: [] },
+    ])
+    expect(rows[0][0]).toBe('日付')
+    expect(rows[1].slice(0, 3)).toEqual(['2026-12-01', '10:00〜11:00', '仕込み'])
+    expect(rows.slice(1).map(r => r[6])).toEqual(['進行中', '済み', '消した'])
+    expect(rows[1][10]).toBe(' 山田: 半分')
+  })
+  it('変更の記録: 画面と同じ言葉で', () => {
+    const rows = buildChangeRows([{ at: '', by: '山田', target: 'config', action: 'edit', changes: {} }],
+      { lines: () => ['単位 個 → 箱'], name: () => 'トマト', action: () => '直した', target: () => '品目・設定' })
+    expect(rows[1]).toEqual(['', '山田', '品目・設定', 'トマト', '直した', '単位 個 → 箱'])
   })
 })
