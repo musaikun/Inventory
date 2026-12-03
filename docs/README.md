@@ -44,6 +44,7 @@ Stripe契約は後続マイルストーンであり、現在のWeb公開判定�
 | [sync-spec.md](sync-spec.md) | 現行同期・join認可・fail-closedとknown gap |
 | [security-review.md](security-review.md) | 現行security baselineとWeb公開前gap |
 | [db-design-v2.md](db-design-v2.md) | 現行と将来設計が混在。実schemaの正はmigration |
+| [data-model-design.md](data-model-design.md) | 将来のデータモデル（4層・帳票・10,000店）。User確認待ちのたたき台 |
 | [feature-checklist.md](feature-checklist.md) | 新機能・仕様変更の共通DoD |
 | [test-cases.md](test-cases.md) | 同期・競合・offlineの恒久手動回帰 |
 | [test-checklist-new-features.md](test-checklist-new-features.md) | 2026-09まで追記された新機能確認の履歴snapshot。現行release gateには使わない |
