@@ -203,10 +203,18 @@ export const pendingDetails = computed(() => {
 })
 
 // 失敗した保存をキューへ入れる（同じ対象は新しい rev だけを残す）
+// 「変えたところだけ」（SYNC-1）の送信どうしを1つにまとめる。新しい方の値を使い、変えた項目は両方、
+// 変える前に見ていた値（base）は古い方を残す。片方が丸ごと（changed なし）なら丸ごと
+function _mergePatch(older, newer) {
+  if (!Array.isArray(older?.changed) || !Array.isArray(newer?.changed)) return newer
+  return { ...newer, changed: [...new Set([...older.changed, ...newer.changed])], base: { ...(newer.base || {}), ...(older.base || {}) } }
+}
+
 function _enqueue(kind, code, resourceId, rev, payload) {
   const key = _key(kind, code, resourceId)
   const cur = _queue.get(key)
-  if (cur && cur.rev > rev) return   // 既により新しい版が待っている
+  if (cur && cur.rev > rev) { cur.payload = _mergePatch(payload, cur.payload); return }   // 既により新しい版が待っている
+  if (cur) payload = _mergePatch(cur.payload, payload)
   _queue.set(key, { key, kind, shopCode: code, resourceId, rev, payload })
   _syncSize()
 }
@@ -507,6 +515,9 @@ function _save(kind, resourceId, payload) {
   if (!shopCode.value || !BASE) return Promise.resolve({ ok: false, result: null })
   const code = shopCode.value
   const key  = _key(kind, code, resourceId)
+  // 待っている古い版があれば、変えた項目を合わせて送る（成功すると古い版は捨てられるため）
+  const waiting = _queue.get(key)
+  if (waiting) payload = _mergePatch(waiting.payload, payload)
   const ticket = {
     kind, code, resourceId, payload,
     rev:        ++_rev,
@@ -684,8 +695,13 @@ export async function loadTasksFromD1(sinceDays = null) {
   return _api(`/store/${shopCode.value}/tasks${q}`).catch(() => null)
 }
 
+// やることの保存の返事を受け取る（SYNC-1: 重ねた結果・消されていた・同じところを先に直されていた）
+let _taskResultHook = null
+export function setTaskResultHook(fn) { _taskResultHook = typeof fn === 'function' ? fn : null }
 export async function saveTaskToD1(task) {
-  return (await _save('task', _resourceId('task', task), task)).ok
+  const r = await _save('task', _resourceId('task', task), task)
+  if (r.ok && r.result && _taskResultHook) { try { _taskResultHook(task, r.result) } catch (_) { /* 返事の扱いで保存を失敗にしない */ } }
+  return r.ok
 }
 
 /** 「全員」のやることに自分の印（段 2-4）。印はサーバーで合流させるので、保存の列を通さずその場で送る */

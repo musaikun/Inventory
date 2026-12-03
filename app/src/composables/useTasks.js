@@ -20,7 +20,7 @@ import { localDateKey } from '../utils/localDate.js'
 import { deviceName, actorId, isMeId } from './useDeviceId.js'
 import { isAdmin, can } from './useAuth.js'
 import * as R from '../services/taskRights.js'
-import { loadTasksFromD1, saveTaskToD1, markTaskInD1, loadTaskNotesFromD1, addTaskNoteToD1 } from './useStore.js'
+import { loadTasksFromD1, saveTaskToD1, markTaskInD1, loadTaskNotesFromD1, addTaskNoteToD1, setTaskResultHook } from './useStore.js'
 import { ownPushEndpoint } from './usePush.js'
 import { AUTO_BY } from '../services/autoTasks.js'
 
@@ -164,11 +164,18 @@ function _assignFields(a) {
 /** @param {{ mode: string, id?: string, name?: string }} [assign] 担当（省略は「誰でも」） */
 /** @param {{ visibility?: 'admins'|null }} [opts] 'admins' ＝ 管理者だけに見せる（管理者だけが付けられる・2026-10-15） */
 export const TASK_CATEGORIES = ['prep', 'clean', 'order', ...EVENT_CATEGORIES]   // 予定ボードの色（null＝やること・migration 0036）とイベント
+/** 同じ日に同じ文面の、まだ済んでいないもの（2人が同じものを足すのを防ぐ・SYNC-1） */
+export function findSameTask(date, text) {
+  const n = String(text ?? '').trim()
+  if (!n) return null
+  return _data.list.find(t => _todo(t) && !t.doneAt && t.date === date && String(t.text).trim() === n) || null
+}
 export function addTask(date, text, assign = null, dueTime = null, opts = {}) {
   const t = _build(date, text, assign, dueTime, opts)
   if (!t) return null
   _data.list.push(t)
   _persist()
+  _dirty.add(t.id)
   _send(t)
   return t
 }
@@ -223,14 +230,48 @@ export function completeAutoTask(id, fields = {}) {
   return patchAutoTask(id, { ...fields, doneAt: _now(), doneBy: AUTO_BY, doneById: actorId() })
 }
 
+// ── 変えたところだけ送る（SYNC-1・User決定 2026-12-03）──
+// 1件を丸ごと送ると、別の人が別のところを同時に直したときに先の変更が消え、古い画面からの保存で「済み」が
+// 取り消されることがあった。変えた項目（changed）と、変える前に見ていた値（base）を付けて送り、
+// サーバーが今の1件に重ねる。順番はサーバーの時刻。
+const _dirty = new Set()   // 送った変更の返事をまだ受けていない1件（取り込みで手元の変更を戻さない）
+let _onNotice = null
+/** 他の人の変更とぶつかった・消されていたときの知らせ（App が下の帯に出す） */
+export function setTaskNoticeCallback(fn) { _onNotice = typeof fn === 'function' ? fn : null }
+const _say = m => { try { _onNotice?.(m) } catch (_) {} }
+const _SERVER_KEYS = ['date', 'text', 'createdBy', 'createdById', 'createdAt', 'doneAt', 'doneBy', 'doneById', 'deletedAt', 'assign', 'assigneeId',
+  'assigneeName', 'dueTime', 'endTime', 'category', 'visibility', 'progress', 'waitNote', 'deadline', 'steps', 'note', 'updatedAt']
+
 function _patch(id, fields) {
   const t = _data.list.find(x => x.id === id)
   if (!t) return null
+  const changed = Object.keys(fields)
+  const base = {}
+  for (const k of changed) base[k] = t[k] ?? null
   Object.assign(t, fields, { updatedAt: _now() })
   _persist()
-  _send({ ...t })
+  _dirty.add(t.id)
+  _send({ ...t, changed, base })
   return t
 }
+
+// 保存の返事: サーバーが重ねた今の1件にそろえる。消されていたら消し、同じところを先に直されていたら知らせる
+setTaskResultHook((sent, res) => {
+  const t = _data.list.find(x => x.id === sent?.id)
+  if (!t) return
+  if (t.updatedAt === sent.updatedAt) _dirty.delete(t.id)   // 送った後にさらに変えていなければ、手元の変更は届いた
+  if (!Array.isArray(sent?.changed)) return
+  if (res?.deleted) {
+    if (!t.deletedAt) { t.deletedAt = _now(); _persist() }
+    _say(`「${t.text}」は他の人が消していました`)
+    return
+  }
+  if (res?.task && t.updatedAt === sent.updatedAt) {
+    for (const k of _SERVER_KEYS) if (res.task[k] !== undefined) t[k] = res.task[k]
+    _persist()
+  }
+  if (Array.isArray(res?.conflicts) && res.conflicts.length) _say(`「${t.text}」は他の人も直していました。こちらの内容にしました`)
+})
 // ── 権限（User決定 2026-10-14・規則は services/taskRights.js。サーバーも同じ規則で確かめる）──
 const _dayLocal = iso => (iso ? localDateKey(new Date(iso)) : '')
 function _me() { return { id: actorId(), admin: isAdmin.value, canCreate: can('task.create') } }
@@ -335,10 +376,12 @@ export function canRestoreTask(t) { return _restorable(t) && R.canRemove({ ...t,
 export function restoreTask(id) {
   const t = _data.list.find(x => x.id === id)
   if (!canRestoreTask(t)) return null
+  const base = { deletedAt: t.deletedAt }
   t.deletedAt = null
   t.updatedAt = _now()
   _persist()
-  _send({ ...t, restore: true })
+  _dirty.add(t.id)
+  _send({ ...t, restore: true, changed: ['deletedAt'], base })
   return t
 }
 
@@ -351,7 +394,10 @@ export function applyRemoteTasks(remote) {
     if (!r?.id || typeof r.date !== 'string') continue
     const cur = byId.get(r.id)
     if (!cur) { _data.list.push({ ...r }); changed = true; continue }
-    if ((r.updatedAt || '') > (cur.updatedAt || '')) { Object.assign(cur, r); changed = true }
+    // サーバーが正（順番はサーバーの時刻）。手元に送り途中の変更がある1件だけ、時刻の新しい方を残す
+    // （端末の時計が進んでいると、以前は他の人の変更をずっと取り込めなかった）
+    const newer = (r.updatedAt || '') > (cur.updatedAt || '')
+    if (newer || (!_dirty.has(r.id) && (r.updatedAt || '') !== (cur.updatedAt || ''))) { Object.assign(cur, r); changed = true }
   }
   // 初めて読んだ端末では、すでにあるものを「新着」にしない
   if (!_seenAt.value) markTasksSeen()

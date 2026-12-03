@@ -13,7 +13,7 @@ import LineIcon from './LineIcon.vue'
 import TimeGrid from './TimeGrid.vue'
 import { useHorizontalSwipe } from '../composables/useSwipe.js'
 import { ref, computed, onUnmounted } from 'vue'
-import { addTask, editTask, setTaskNote, setTaskAssign, updateProgress, removeTask, canEditTask, canRemoveTask, TASK_TEXT_MAX, TASK_NOTE_MAX } from '../composables/useTasks.js'
+import { addTask, findSameTask, editTask, setTaskNote, setTaskAssign, updateProgress, removeTask, canEditTask, canRemoveTask, TASK_TEXT_MAX, TASK_NOTE_MAX } from '../composables/useTasks.js'
 import { saveChecklist, setChecklistPaused, removeChecklist, newItemId, CL_NAME_MAX, CL_ITEM_MAX, CL_ITEMS_MAX, CL_TIMES_MAX } from '../composables/useChecklists.js'
 import { checklistTemplates } from '../composables/useTemplates.js'
 import { staffNames, isAdmin } from '../composables/useAuth.js'
@@ -346,6 +346,9 @@ async function submit() {
         ..._assignChecklist(),
       })
     } else {
+      // 同じ日に同じものがすでにあれば訊く（2人が同時に同じものを足すのを防ぐ・SYNC-1）
+      const same = findSameTask(k === 'someday' ? '' : k === 'progress' ? (day.value || today) : day.value, text)
+      if (same && !await askConfirm({ title: `「${text}」はもうあります`, body: same.createdBy ? `${same.createdBy}さんが足しています。` : '', ok: 'それでも足す', cancel: 'やめる' })) return
       const steps = items.value.map(x => ({ text: x.text }))
       const ok = k === 'someday'
         ? addTask('', text, _assignTask(), null, { visibility, note: note.value, steps })

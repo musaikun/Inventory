@@ -5,7 +5,9 @@ const saved = []
 vi.mock('./useStore.js', () => ({
   loadTasksFromD1: vi.fn(async () => remote),
   saveTaskToD1: vi.fn(async t => { saved.push(t); return true }),
+  setTaskResultHook: vi.fn(fn => { hook = fn }),
 }))
+let hook = null
 vi.mock('./usePush.js', () => ({ ownPushEndpoint: vi.fn(async () => 'https://push.example/me') }))
 let remote = []
 let T
@@ -181,5 +183,60 @@ describe('useTasks', () => {
     await new Promise(r => setTimeout(r, 5))
     T.toggleTask(t.id)
     expect(T.tasksOn('2026-10-05')[0]).toMatchObject({ doneAt: first, prevDoneAt: null })
+  })
+})
+
+describe('変えたところだけ送る（SYNC-1）', () => {
+  it('直すと、変えた項目と変える前の値を付けて送る', async () => {
+    const t = T.addTask('2026-12-03', 'ゴミ出し')
+    await flush(); saved.length = 0
+    T.editTask(t.id, { text: '燃えるゴミ出し' })
+    await flush()
+    const last = saved.at(-1)
+    expect(last.changed).toContain('text')
+    expect(last.base.text).toBe('ゴミ出し')
+  })
+  it('返事の1件（他の人の変更を含む）にそろえる', async () => {
+    const t = T.addTask('2026-12-03', 'ゴミ出し')
+    await flush()
+    T.editTask(t.id, { text: '燃えるゴミ出し' })
+    await flush()
+    const sent = saved.at(-1)
+    hook(sent, { ok: true, task: { ...sent, date: '2026-12-05', updatedAt: '2026-12-03T09:00:00.000Z' } })
+    expect(T.tasksOn('2026-12-05')[0].text).toBe('燃えるゴミ出し')
+  })
+  it('消されていたら手元でも消し、知らせる', async () => {
+    const said = []
+    T.setTaskNoticeCallback(m => said.push(m))
+    const t = T.addTask('2026-12-03', 'ゴミ出し')
+    await flush()
+    T.editTask(t.id, { text: '燃えるゴミ出し' })
+    await flush()
+    hook(saved.at(-1), { ok: true, stale: true, deleted: true })
+    expect(T.tasksOn('2026-12-03')).toEqual([])
+    expect(said[0]).toMatch('他の人が消していました')
+  })
+  it('同じところを先に直されていたら知らせる', async () => {
+    const said = []
+    T.setTaskNoticeCallback(m => said.push(m))
+    const t = T.addTask('2026-12-03', 'ゴミ出し')
+    await flush()
+    T.editTask(t.id, { text: '燃えるゴミ出し' })
+    await flush()
+    const sent = saved.at(-1)
+    hook(sent, { ok: true, task: sent, conflicts: ['text'] })
+    expect(said[0]).toMatch('他の人も直していました')
+  })
+  it('送り途中の変更が無い1件は、時計がずれていてもサーバーの値にそろえる', async () => {
+    const t = T.addTask('2026-12-03', 'ゴミ出し')
+    await flush()
+    hook(saved.at(-1), { ok: true })   // 追加が届いた
+    T.applyRemoteTasks([{ ...t, text: '他の人の変更', updatedAt: '2000-01-01T00:00:00Z' }])
+    expect(T.tasksOn('2026-12-03')[0].text).toBe('他の人の変更')
+  })
+  it('同じ日に同じ文面のまだのものを見つける', () => {
+    T.addTask('2026-12-03', '牛乳を買う')
+    expect(T.findSameTask('2026-12-03', ' 牛乳を買う ')).toBeTruthy()
+    expect(T.findSameTask('2026-12-04', '牛乳を買う')).toBeNull()
   })
 })

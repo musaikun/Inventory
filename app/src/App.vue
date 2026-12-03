@@ -45,6 +45,7 @@ import {
   loadMovementsFromD1, resumePendingSaves, pendingCount, rejectedSaves,
   noteAuthInvalidated, clearAuthBlock, queuePendingSave,
 } from './composables/useStore.js'
+import { setTaskNoticeCallback } from './composables/useTasks.js'
 import { buildCompletionRequest, completionErrorMessage, COMPLETION_STOCK } from './services/sessionCompletion.js'
 import { resumeAfterLogin } from './services/authResume.js'
 import { categoryOrderOf } from './services/snapshotView.js'
@@ -1082,6 +1083,8 @@ setConfigCallback((cfg) => {
 })
 // ホストに品目リストが無いルームへ参加した場合はローカルを空に揃える
 setResetConfigCallback(() => clearConfig())
+// やることの保存で、他の人の変更とぶつかった・消されていたときに下の帯で知らせる（SYNC-1）
+setTaskNoticeCallback(m => showToast(m, 3500, 'warning'))
 
 function _configPayload() {
   return serializeConfigData()

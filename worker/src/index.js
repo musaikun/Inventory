@@ -25,6 +25,7 @@ import { PERMS } from './permissions.js'
 import { handlePresenceBeat, handlePresenceGet } from './presenceHandler.js'
 import { OWNER_ID, ensureOwnerUnified, setOwnerName, setStoreName } from './ownerHandler.js'
 import { taskWriteCheck } from './taskWrite.js'
+import { mergeTaskPatch } from './taskPatch.js'
 import { handleChecklistsGet, handleChecklistUpsert, handleChecklistMark } from './checklistHandler.js'
 import { handleTemplatesGet, handleTemplateUpsert } from './templateHandler.js'
 import { handleHandoffsGet, handleHandoffAdd, handleHandoffRead, handleHandoffTask, handleHandoffDelete } from './handoffHandler.js'
@@ -655,11 +656,16 @@ export default {
         if (subpath === '/tasks' && request.method === 'POST') {
           const deny = await _requireAuth(env.DB, request, code, origin, allowedOrigin)
           if (deny) return deny
-          const body = await request.json().catch(() => ({}))
+          let body = await request.json().catch(() => ({}))
           const prevTask = typeof body?.id === 'string'
-            ? await env.DB.prepare(`SELECT deleted_at, assign_mode, assignee_id, body, task_date, due_time, created_by_id, done_at, done_by_id,
+            ? await env.DB.prepare(`SELECT id, deleted_at, assign_mode, assignee_id, assignee_name, body, task_date, due_time, created_by, created_by_id, created_at,
+                done_at, done_by, done_by_id, updated_at,
                 prev_done_at, prev_done_by_id, kind, visibility, progress, wait_note, deadline, steps_json, note, end_time, category FROM tasks WHERE id = ? AND shop_code = ?`).bind(body.id, code).first()
             : null
+          // 変えたところだけ（SYNC-1）: 今の行に changed の項目だけを重ね、順番はサーバーの時刻で決める
+          let conflicts = []
+          const patched = !!prevTask && Array.isArray(body?.changed)
+          if (patched) ({ body, conflicts } = mergeTaskPatch(prevTask, body))
           // 誰が（スタッフは本人・オーナーは 'owner'）。作った人・完了した人はサーバーが刻む
           const who = await _actor(env.DB, request, code, { by: body?.createdBy })
           let keepPrev = null
@@ -672,7 +678,8 @@ export default {
             }
           } else {
             const r = taskWriteCheck(prevTask, body, who, ctxCan)
-            if (r.stale) return resultResponse({ ok: true, created: false, stale: true }, origin, allowedOrigin)
+            // 消されていたら、直していた端末に知らせられるように deleted を付ける
+            if (r.stale) return resultResponse({ ok: true, created: false, stale: true, ...(prevTask.deleted_at ? { deleted: true } : {}) }, origin, allowedOrigin)
             if (r.deny) return jsonResponse({ code: 'task_forbidden', error: r.deny }, 403, origin, allowedOrigin)
             keepPrev = r.keepPrev
           }
@@ -698,6 +705,8 @@ export default {
             if (ctx?.waitUntil) ctx.waitUntil(job)
           }
           const { task: _t, ...rest } = result ?? {}
+          // 重ねた結果を返す（端末は他の人の変更も含めた今の1件にそろえる）。同じところを先に直されていたら conflicts
+          if (patched && _t) return resultResponse({ ...rest, task: _t, ...(conflicts.length ? { conflicts } : {}) }, origin, allowedOrigin)
           return resultResponse(rest, origin, allowedOrigin)
         }
 

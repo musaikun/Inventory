@@ -100,7 +100,7 @@ PINのない古い店舗（tokenなし）はオーナーと同じに扱う。
 | Method / path | 現行contract | Auth |
 |---|---|---|
 | `GET /store/:code/tasks?sinceDays=` | やること一覧。「管理者だけ」（`visibility='admins'`）は管理者にだけ返す | 同store Bearer |
-| `POST /store/:code/tasks` | やることの作成・更新（idで判定）。作った人・完了した人はserverが刻む。新規は`task.create`、「管理者だけ」は管理者だけ。更新は`taskWrite.js`の規則で、古い更新は`stale:true`で捨てる。追加・担当の変更で該当端末へPush | 同store Bearer（+ 新規は`task.create`） |
+| `POST /store/:code/tasks` | やることの作成・更新（idで判定）。作った人・完了した人はserverが刻む。新規は`task.create`、「管理者だけ」は管理者だけ。更新は`taskWrite.js`の規則で、古い更新は`stale:true`で捨てる。**`changed`（変えた項目）付きの送信は今の行に重ね（`taskPatch.js`）、順番はサーバーの時刻。返事に重ねた`task`、同じ項目を先に直されていれば`conflicts`、消されていれば`deleted:true`**（SYNC-1・D-053）。`changed`の無い古い端末は丸ごと（従来どおり）。追加・担当の変更で該当端末へPush | 同store Bearer（+ 新規は`task.create`） |
 | `GET/POST /store/:code/tasks/:id/notes` | 進行中のやることの経過（足していくだけ） | 同store Bearer。見える人なら誰でも |
 | `POST /store/:code/tasks/:id/mark` | 「全員」のやることに自分の済み印 | 同store Bearer |
 | `GET/POST /store/:code/checklists` | ルーティン（チェック表）。作る・直すのは管理者だけ（403 `checklist_forbidden`） | 同store Bearer |
