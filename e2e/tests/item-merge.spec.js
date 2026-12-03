@@ -1,7 +1,7 @@
 // 品目の統合と、在庫タブからの名前の変更（ITEM-001 I-5・モック https://claude.ai/artifact/TARkmMdMB8v7Ucxut732oq）
 import { test, expect } from '@playwright/test'
 import { acceptDialogs, registerStore, login, startFirstStocktake, addItemWithQty, completeStocktake } from './helpers.js'
-import { openStockTab, openItemSheet, closeItemSheet, padMove, stockCell, stockRow } from './stockHelpers.js'
+import { openStockTab, openItemSheet, closeItemSheet, padMove, recordMoves, stockCell, stockRow } from './stockHelpers.js'
 
 test('重複かも → まとめると在庫が合わさり、元に戻すと分かれる。別の端末でも合わさる', async ({ browser }) => {
   const ctxA = await browser.newContext()
@@ -19,8 +19,7 @@ test('重複かも → まとめると在庫が合わさり、元に戻すと分
   await a.getByRole('button', { name: '完了', exact: true }).click()
   await openItemSheet(a, 'とまと')
   await padMove(a, 'in', 2)
-  await a.locator('.is-reg').click()
-  await closeItemSheet(a)
+  await recordMoves(a)
 
   await a.getByRole('button', { name: /^重複かも/ }).click()
   const grp = a.locator('.dup-grp').first()

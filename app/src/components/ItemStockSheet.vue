@@ -20,7 +20,6 @@ import { itemDayLog } from '../services/itemDayLog.js'
 import { itemImageUrl } from '../services/itemImages.js'
 import { localDateKey } from '../utils/localDate.js'
 import { canRestoreMovement } from '../composables/useMovements.js'
-import MovementQtyModal from './MovementQtyModal.vue'
 import { expiryOf, expiryLabel } from '../services/stockDates.js'
 
 const props = defineProps({
@@ -37,6 +36,7 @@ const props = defineProps({
   snapshots: { type: Array, default: () => [] },
   editable:  { type: Boolean, default: true },    // 品目の情報を直せる（完了の確定待ちでは false）
   stocktakeOpen: { type: Boolean, default: false }, // 棚卸の最中（入出庫を止める）
+  canMove: { type: Boolean, default: true },        // 入出庫の権限
   origin:    { type: String, default: '' },        // 登録の由来（手入力 10/27・取り込み など）
   dates:     { type: Array, default: () => [] },    // 残っている束（services/stockDates.js の stockDatesOf・古い順）
   dateKind:  { type: String, default: 'buy' },      // 入庫の日付の既定（'exp' 期限 | 'buy' 買った日）
@@ -45,47 +45,21 @@ const props = defineProps({
   canNext:   { type: Boolean, default: false },
   position:  { type: String, default: '' },        // 例 '3 / 24'
 })
-const emit = defineEmits(['register', 'void', 'restore', 'edit', 'hide', 'close', 'prev', 'next'])
+// adjust: 入れる・減らす（在庫の画面のテンキーで入れ、下の帯で記録する・D-050）
+const emit = defineEmits(['adjust', 'void', 'restore', 'edit', 'hide', 'close', 'prev', 'next'])
 useEscapeKey(() => emit('close'))
 
 const fmt = n => (Math.round(Number(n) * 1000) / 1000).toLocaleString('ja-JP')
 
 // ── 前後の品目へ（左右スワイプ・‹ ›）──
-// 入れかけの入庫・出庫があるとき・テンキーを開いているときは動かさない（入れた数を失わないため）
 const slideDir = ref('')   // 'next' | 'prev'（次の品目の出し方）
 function go(dir) {
-  if (pad.value || inN.value > 0 || outN.value > 0) return
   if (dir === 'next' ? !props.canNext : !props.canPrev) return
   slideDir.value = dir
   emit(dir)
 }
 const swipe = useHorizontalSwipe({ onLeft: () => go('next'), onRight: () => go('prev'), threshold: 60 })
 
-// ── 入庫・出庫 ─────────────────────────────
-const inQty = ref('')
-const outQty = ref('')
-const done = ref('')
-const _num = v => { const n = Number(String(v).replace(/[^\d.]/g, '')); return Number.isFinite(n) && n > 0 ? n : 0 }
-const inN = computed(() => _num(inQty.value))
-const outN = computed(() => _num(outQty.value))
-const canInput = computed(() => props.editable && !props.stocktakeOpen)
-const showRegister = computed(() => canInput.value && (inN.value > 0 || outN.value > 0))
-// 数は棚卸と同じテンキー（NumPad）のシートで入れる（User 2026-10-03）。OS キーボードは出さない
-const pad = ref(null)   // null | 'in' | 'out'
-const lotNum = computed(() => { const n = parseFloat(props.lot); return Number.isFinite(n) && n > 1 ? n : null })
-function onPad(v) {
-  if (pad.value === 'in') inQty.value = v > 0 ? String(v) : ''
-  else if (pad.value === 'out') outQty.value = v > 0 ? String(v) : ''
-  pad.value = null
-}
-// ── 入庫の日付（期限・買った日）─────────────
-// 期限のあるものは期限、ないものは買った日。既定はこの品目で最後に使った種類・買った日は今日
-const lotKind = ref(props.dateKind === 'exp' ? 'exp' : 'buy')
-const buyDate = ref(localDateKey())
-const expDate = ref('')
-const lotDate = computed(() => (lotKind.value === 'exp' ? expDate.value : buyDate.value))
-const needExp = computed(() => inN.value > 0 && lotKind.value === 'exp' && !expDate.value)
-const canRegister = computed(() => showRegister.value && !needExp.value)
 const _md = key => { const [, m, d] = key.split('-').map(Number); return `${m}/${d}` }
 const dateRows = computed(() => props.dates.map((d, i) => {
   const e = d.kind === 'exp' ? expiryOf([d]) : null
@@ -97,18 +71,6 @@ const dateRows = computed(() => props.dates.map((d, i) => {
     qty: d.qty,
   }
 }))
-
-function register() {
-  if (!canRegister.value) return
-  const payload = { in: inN.value, out: outN.value }
-  if (payload.in && lotDate.value) { payload.lotDate = lotDate.value; payload.lotKind = lotKind.value }
-  emit('register', payload)
-  done.value = [payload.in ? `入庫 +${fmt(payload.in)}` : '', payload.out ? `出庫 −${fmt(payload.out)}` : ''].filter(Boolean).join('・')
-  inQty.value = ''; outQty.value = ''
-  expDate.value = ''; buyDate.value = localDateKey()
-  selDay.value = localDateKey()
-  month.value = _monthOf(selDay.value)
-}
 
 // ── カレンダー ─────────────────────────────
 const log = computed(() => itemDayLog(props.item, props.movements, props.snapshots))
@@ -137,11 +99,11 @@ const dayEntries = computed(() => log.value.entries[selDay.value] || [])
 const dayLabel = computed(() => { const [, m, d] = selDay.value.split('-').map(Number); return `${m}月${d}日` })
 const KIND = { in: '入庫', out: '出庫', st: '棚卸' }
 // 取り消せるのは品目シートで登録した1品目の記録だけ（納品取込などは入出庫ページで扱う）
+const canInput = computed(() => props.editable && !props.stocktakeOpen)
 const canVoid = e => canInput.value && e.kind !== 'st' && !e.deleted && e.quick
 const canRestore = e => canInput.value && e.deleted && canRestoreMovement(e)
 function doVoid(e) {
   emit('void', e.movementId)
-  done.value = ''
   note.value = `${KIND[e.kind]} ${fmt(e.qty)}${e.unit || props.unit} を取り消しました（24時間以内なら元に戻せます）`
 }
 function doRestore(e) {
@@ -150,8 +112,8 @@ function doRestore(e) {
 }
 const note = ref('')
 const imgSrc = computed(() => itemImageUrl(props.imageRef, 't'))
-// 前後の品目へ移ったら、入れかけの値と選んだ日を戻す
-watch(() => props.item, () => { inQty.value = ''; outQty.value = ''; done.value = ''; pad.value = null; expDate.value = ''; selDay.value = localDateKey() })
+// 前後の品目へ移ったら、選んだ日を戻す
+watch(() => props.item, () => { note.value = ''; selDay.value = localDateKey() })
 </script>
 
 <template>
@@ -195,37 +157,18 @@ watch(() => props.item, () => { inQty.value = ''; outQty.value = ''; done.value 
       </section>
 
       <div v-if="stocktakeOpen" class="is-locked" role="status">棚卸の最中は、ここで入庫・出庫できません。棚卸が終わると使えます。</div>
-      <template v-else-if="editable">
-        <div class="is-io">
-          <label class="in" for="is-in">入庫（増やす）
-            <button id="is-in" type="button" :class="['is-field', { on: inN > 0 }]" @click="pad = 'in'">{{ inN > 0 ? fmt(inN) : '0' }}</button>
-          </label>
-          <label class="out" for="is-out">出庫（減らす）
-            <button id="is-out" type="button" :class="['is-field', { on: outN > 0 }]" @click="pad = 'out'">{{ outN > 0 ? fmt(outN) : '0' }}</button>
-          </label>
-        </div>
-        <div v-if="inN > 0" class="is-lotd">
-          <div class="is-kind" role="radiogroup" aria-label="入庫の日付">
-            <button type="button" role="radio" :aria-checked="lotKind === 'exp'" :class="{ on: lotKind === 'exp' }" @click="lotKind = 'exp'">期限がある</button>
-            <button type="button" role="radio" :aria-checked="lotKind === 'buy'" :class="{ on: lotKind === 'buy' }" @click="lotKind = 'buy'">期限なし（買った日）</button>
-          </div>
-          <label v-if="lotKind === 'exp'" class="is-dl">期限<input v-model="expDate" type="date" aria-label="期限" /></label>
-          <label v-else class="is-dl">買った日<input v-model="buyDate" type="date" aria-label="買った日" /></label>
-          <div v-if="needExp" class="is-need">期限の日を入れてください</div>
-        </div>
-        <button v-if="showRegister" class="is-reg" type="button" :disabled="!canRegister" @click="register">
-          登録する
-          <small>{{ [inN ? `入庫 +${fmt(inN)}${unit}` : '', outN ? `出庫 −${fmt(outN)}${unit}` : ''].filter(Boolean).join(' ・ ') }}</small>
-        </button>
-      </template>
-      <div v-if="done" class="is-done" role="status">登録しました（{{ done }}）。履歴カレンダーにも残ります</div>
+      <!-- 入れる・減らすは在庫の画面のテンキーで入れ、下の帯の「記録」で残す（D-050・2026-12-03） -->
+      <div v-else-if="editable && canMove" class="is-adj">
+        <button type="button" class="in" @click="emit('adjust', 'in')">＋ 入れる</button>
+        <button type="button" class="out" @click="emit('adjust', 'out')">− 減らす</button>
+      </div>
       <div v-if="note" class="is-done" role="status">{{ note }}</div>
 
       <section class="is-sec">
         <h3>品目の情報</h3>
         <div class="is-info">
           <div><small>単位</small><b>{{ unit || '—' }}</b></div>
-          <div><small>入数</small><b>{{ lot || '—' }}</b></div>
+          <div><small>ケース入数</small><b>{{ lot || '—' }}</b></div>
           <div><small>ジャンル</small><b>{{ category || '—' }}</b></div>
           <div><small>単価</small><b>{{ price != null && price !== '' ? `¥${Number(price).toLocaleString('ja-JP')}` : '—' }}</b></div>
           <div><small>商品コード</small><b>{{ code || '—' }}</b></div>
@@ -280,16 +223,6 @@ watch(() => props.item, () => { inQty.value = ''; outQty.value = ''; done.value 
       </div>
       </div><!-- /.is-slide -->
     </div>
-    <MovementQtyModal
-      v-if="pad"
-      :item="item"
-      :mode="pad"
-      :qty="pad === 'in' ? inN : outN"
-      :unit="unit"
-      :lot="lotNum"
-      @confirm="onPad"
-      @cancel="pad = null"
-    />
   </div>
 </template>
 
@@ -307,15 +240,6 @@ watch(() => props.item, () => { inQty.value = ''; outQty.value = ''; done.value 
 .is-val small { font-size: 14px; margin-left: 2px; }
 .is-basis { font-size: 11px; color: #4c6a72; text-align: right; }
 .is-locked { background: #fffbeb; color: #b45309; border-radius: 10px; padding: 9px 12px; font-size: 12.5px; font-weight: 700; }
-.is-io { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-.is-io label { display: grid; gap: 4px; font-size: 12px; font-weight: 800; }
-.is-io label.in { color: #15803d; } .is-io label.out { color: #dc2626; }
-.is-field { width: 100%; box-sizing: border-box; font-size: 22px; font-weight: 700; padding: 10px 12px; border-radius: 12px; border: 2px solid #d6e6ea; text-align: right; background: #fff; color: #bfd6dc; cursor: pointer; font-variant-numeric: tabular-nums; }
-.is-field.on { color: #0b2229; }
-.is-io label.in .is-field.on { border-color: #15803d; background: #f0fdf4; }
-.is-io label.out .is-field.on { border-color: #dc2626; background: #fef2f2; }
-.is-reg { border: none; border-radius: 12px; padding: 13px; font-size: 16px; font-weight: 800; background: var(--btn-bg, #0e7490); color: var(--btn-fg, #fff); cursor: pointer; }
-.is-reg:disabled { opacity: .45; cursor: default; }
 .is-dates { display: grid; gap: 4px; }
 .is-lbl small { font-weight: 600; color: #7d969c; margin-left: 4px; }
 .is-date { display: flex; justify-content: space-between; align-items: center; gap: 8px; background: #f6fafb; border-radius: 10px; padding: 7px 10px; font-size: 13px; font-weight: 700; color: #1f3d45; }
@@ -323,14 +247,9 @@ watch(() => props.item, () => { inQty.value = ''; outQty.value = ''; done.value 
 .is-date b small { display: inline; margin-left: 2px; }
 .is-date.soon { background: #fffbeb; } .is-date.soon small { color: #b45309; }
 .is-date.over { background: #fef2f2; } .is-date.over small, .is-date.over span { color: #dc2626; }
-.is-lotd { display: grid; gap: 6px; background: #f0fdf4; border-radius: 12px; padding: 9px 10px; }
-.is-kind { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
-.is-kind button { border: 1.5px solid #c9d6db; background: #fff; color: #4c6a72; border-radius: 9px; padding: 8px 4px; font-size: 12.5px; font-weight: 800; cursor: pointer; }
-.is-kind button.on { border-color: #15803d; color: #15803d; box-shadow: inset 0 0 0 1px #15803d; }
-.is-dl { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13px; font-weight: 800; color: #15803d; }
-.is-dl input { font-size: 16px; padding: 6px 8px; border: 1.5px solid #c9d6db; border-radius: 9px; background: #fff; color: #0b2229; }
-.is-need { font-size: 12px; font-weight: 700; color: #b45309; }
-.is-reg small { display: block; font-size: 12px; font-weight: 600; opacity: .9; margin-top: 2px; }
+.is-adj { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.is-adj button { min-height: 46px; border: none; border-radius: 12px; font: inherit; font-size: 15px; font-weight: 900; color: #fff; cursor: pointer; }
+.is-adj .in { background: #16a34a; } .is-adj .out { background: #dc2626; }
 .is-done { background: #f0fdf4; color: #15803d; border-radius: 10px; padding: 8px 10px; font-size: 13px; font-weight: 700; }
 .is-sec { display: grid; gap: 6px; }
 .is-sec h3 { margin: 0; font-size: 13px; color: #4c6a72; display: flex; justify-content: space-between; align-items: center; }

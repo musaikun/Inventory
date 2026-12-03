@@ -98,7 +98,6 @@ import SessionListPage, { _persistedTab as homeTab, _showDashboard as dashboardO
 import AxisAssignFocus from './components/AxisAssignFocus.vue'
 import ItemFormModal from './components/ItemFormModal.vue'
 import HistoryCalendarPage from './components/HistoryCalendarPage.vue'
-import MovementPage from './components/MovementPage.vue'
 import ConnectionBanner from './components/ConnectionBanner.vue'
 import BusyOverlay from './components/BusyOverlay.vue'
 import { initConnectivity, isOnline } from './composables/useConnectivity.js'
@@ -558,27 +557,22 @@ async function _pullMovements() {
 // 在庫タブを開くたびに入出庫を読み直す。在庫の数（棚卸＋入出庫）は別の端末の入出庫でも変わるため
 watch(homeTab, (tab) => { if (tab === 'sessions') _pullMovements() })
 
-// 「仕入れ」ページを開いたときに選ぶタブ。ホームからは在庫、発注セッションから戻ったときは発注。
-const movementTab = ref('in')
-
 // 起動時に復元する「最後に見ていた独立ページ」。保存を消す watchEffect より先に読む。
 const _bootPage = readLastPage()
 
 // 発注セッションから離れる先。以前は仕入れの発注タブへ返していたが、発注の入口はホームの
 // 操作ボタンへ移った（画面の再設計・2026-09-30）ので、棚卸と同じくホームへ返す。
-const leavesToMovement  = computed(() => false)
-const leaveSessionIcon  = computed(() => (leavesToMovement.value ? 'cart' : 'home'))   // 線のアイコンの名前
-const leaveSessionTitle = computed(() =>
-  practiceMode.value ? '練習を終了して戻る'
-    : leavesToMovement.value ? '仕入れに戻る' : 'ホームに戻る')
+const leaveSessionIcon  = computed(() => 'home')   // 線のアイコンの名前
+const leaveSessionTitle = computed(() => (practiceMode.value ? '練習を終了して戻る' : 'ホームに戻る'))
 
 // ── 独立ページの戻り先 ────────────────────────────────────────────────────────
 // データ管理・仕入れ・履歴は複数の場所から開ける（データ管理はホームと仕入れの両方）。
 // 戻るは常に「その画面へ来る前に居た画面」へ返したいので、開くときに出発点を覚える。
 // 覚えるのはホームと独立ページ3つだけ。棚卸中・起動直後から開いた場合はホームへ返す
 // （数えかけの棚卸へ戻ると作業に割り込むため）。
-const PAGE_VIEWS = ['movement', 'history']
-const pageReturn = { master: 'sessions', movement: 'sessions', history: 'sessions' }   // 描画には使わないので素のオブジェクト
+// 入出庫の画面はやめた（在庫の画面でそのまま入出庫・D-050）
+const PAGE_VIEWS = ['history']
+const pageReturn = { master: 'sessions', history: 'sessions' }   // 描画には使わないので素のオブジェクト
 function _rememberPageFrom(view) {
   const from = currentView.value
   if (from === view) return
@@ -605,15 +599,6 @@ function _takePageReturn() {
   return to
 }
 
-// 「仕入れ」ページを開く。最新の入出庫を D1 から取り込んでから表示する。
-function openMovement(tab = 'in') {
-  if (_blockedByCompletion()) return
-  _rememberPageFrom('movement')
-  movementTab.value = tab
-  currentView.value = 'movement'
-  _pullMovements()
-  _loadOrderData()
-}
 
 // セッション一覧から「練習モードで開始」（テスト用リスト・履歴に残さない・D1非永続）
 let _prepracticeConfig = null
@@ -912,7 +897,7 @@ const { state: syncState, isActive: syncActive, isHost: syncIsHost, participantL
 // ランディング・認証・削除申請・ゲスト結果はナビを持たない単独画面のまま残す。
 // matchMedia 非対応環境（jsdom）では isDesktop が常に false になり、モバイル表示になる。
 const isDesktop = useMediaQuery(DESKTOP_QUERY)
-const DESKTOP_NAV_VIEWS = ['sessions', 'session', 'master', 'movement', 'history', 'session-detail']
+const DESKTOP_NAV_VIEWS = ['sessions', 'session', 'master', 'history', 'session-detail']
 const showDesktopNav = computed(() =>
   isDesktop.value && isAuthenticated.value && DESKTOP_NAV_VIEWS.includes(currentView.value)
 )
@@ -934,7 +919,7 @@ watchEffect(() => {
 // 保存値は setup の時点で _bootPage に退避してある。この watchEffect は setup 中に
 // 一度走り、そのときの currentView（'landing'）で保存を消してしまうため、
 // 起動時の復元が localStorage を直接読むと必ず空になる。
-watchEffect(() => saveLastPage(currentView.value, movementTab.value))
+watchEffect(() => saveLastPage(currentView.value))
 onUnmounted(() => {
   if (typeof document === 'undefined') return
   document.body.classList.remove('dt-shell')
@@ -975,7 +960,6 @@ async function onDesktopNavigate(view) {
     if (pendingSession.value) await onSessionResume(pendingSession.value)
     return
   }
-  if (view === 'movement') { openMovement(); return }
   if (view === 'master') { openPage('master'); return }   // ホームの「管理」タブ
   if (PAGE_VIEWS.includes(view)) { openPage(view); return }
   currentView.value = view
@@ -1526,7 +1510,7 @@ onMounted(async () => {
         // 入出庫の記録の画面は入口を外した（User 2026-10-04）。そこで閉じていてもホームへ
         currentView.value = (pendingSession.value?.id && !isCompleted.value)
           ? 'session'
-          : (resumePage?.view && resumePage.view !== 'movement' ? resumePage.view : 'sessions')
+          : (resumePage?.view || 'sessions')
         // リロード時もセッションの種類でテーマ（青=棚卸 / 橙=発注）を復元する
         sessionMode.value = pendingSession.value?.type === 'order' ? 'order' : 'stock'
         // 進行中セッションがあれば D1 から在庫を復旧（端末紛失・キャッシュ消去対策）
@@ -2456,10 +2440,7 @@ async function onGoHome() {
   clearSession()
   showSync.value = false
   showChat.value = false
-  // 発注はホームに入口が無く「仕入れ」カードの発注タブから始める。戻るでホームへ返すと
-  // 発注一覧まで一段遠くなるので、始めた場所（発注タブ）へ返す。
-  if (leavesToMovement.value) openMovement('in')
-  else _goHomeMain()
+  _goHomeMain()
   sessionMode.value = 'stock'   // 画面遷移後にテーマを戻す（発注→ホームで一瞬青くなるのを防ぐ）
 }
 
@@ -2480,8 +2461,7 @@ function _leaveUnresolvedSession() {
   if (syncActive.value) leaveRoom()
   showSync.value = false
   showChat.value = false
-  if (leavesToMovement.value) openMovement('in')
-  else _goHomeMain()
+  _goHomeMain()
   sessionMode.value = 'stock'
 }
 
@@ -3644,13 +3624,6 @@ function dismissReview() {
       @clear-master="onClearMaster"
     />
 
-    <!-- ── 入出庫（専用ページ・品目ごとに増減） ── -->
-    <MovementPage
-      v-else-if="currentView === 'movement'"
-      :initial-tab="movementTab"
-      @tab-change="movementTab = $event"
-      @back="onPageBack"
-    />
 
     <!-- ── 履歴カレンダー（独立した画面・レポートの一番上から）── -->
     <HistoryCalendarPage

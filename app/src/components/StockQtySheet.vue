@@ -20,12 +20,13 @@ const props = defineProps({
   pack:     { type: Object, required: true },  // packOf(): { unit, caseSize, caseName, inner, step }
   canSetPack: { type: Boolean, default: false },   // ケース入数をその場で決められる（品目を直せる人）
   dateKind: { type: String, default: 'buy' },  // 前にこの品目で使った日付の種類
+  initialDir: { type: String, default: '' },   // 'in' | 'out'（品目の情報の「入れる・減らす」から）
 })
 const emit = defineEmits(['confirm', 'cancel', 'setPack'])
 useEscapeKey(() => emit('cancel'))
 
 const choices = computed(() => unitChoices(props.pack))
-const dir = ref(props.current?.qty < 0 ? 'out' : 'in')
+const dir = ref(props.initialDir || (props.current?.qty < 0 ? 'out' : 'in'))
 const uKey = ref('unit')
 const uSize = computed(() => choices.value.find(c => c.key === uKey.value)?.size ?? 1)
 const uLabel = computed(() => choices.value.find(c => c.key === uKey.value)?.label ?? props.unit)
@@ -49,9 +50,11 @@ const typed = computed(() => { const n = Number(buf.value); return Number.isFini
 const base = computed(() => Math.round(typed.value * uSize.value * 1000) / 1000)
 const after = computed(() => (props.stock == null ? null : Math.round((props.stock + (dir.value === 'out' ? -base.value : base.value)) * 1000) / 1000))
 
-function digit(d) { buf.value = (buf.value === '0' ? '' : buf.value) + d }
+// 開いたときの数は、最初に打った数字で置き換える（足し打ちで 2→26 にならない）
+let fresh = true
+function digit(d) { buf.value = (fresh || buf.value === '0' ? '' : buf.value) + d; fresh = false }
 function dot() { if (uKey.value === 'unit' && !buf.value.includes('.')) buf.value = (buf.value || '0') + '.' }
-function back() { buf.value = buf.value.slice(0, -1) }
+function back() { fresh = false; buf.value = buf.value.slice(0, -1) }
 function clear() { buf.value = '' }
 function setKind(k) { kind.value = k; if (k === 'buy' && !lotDate.value) lotDate.value = localDateKey() }
 function confirm() {

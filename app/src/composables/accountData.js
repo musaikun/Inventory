@@ -17,7 +17,6 @@ import { resetLocalData as resetTasks } from './useTasks.js'
 import { resetLocalData as resetChecklists } from './useChecklists.js'
 import { resetLocalData as resetTemplates } from './useTemplates.js'
 import { resetLocalData as resetHandoffs } from './useHandoffs.js'
-import { resetLocalData as resetMovementDraft } from './useMovementDraft.js'
 import { resetLocalData as resetDayNotes }  from './useDayNotes.js'
 import { resetLocalData as resetHistory }   from './useHistory.js'
 import { resetLocalData as resetSession }   from './useSession.js'
@@ -41,7 +40,6 @@ export function clearLocalAccountData() {
     resetChecklists,
     resetTemplates,
     resetHandoffs,
-    resetMovementDraft,
     resetDayNotes,
     resetHistory,
     resetSession,
@@ -57,6 +55,8 @@ export function clearLocalAccountData() {
       STORAGE_KEYS.rejectedSaves, // 同上（前アカウントの拒否通知を跨がせない）
       STORAGE_KEYS.pdfProfiles,
       STORAGE_KEYS.importRecipes,   // 取込レシピも店舗の持ち物。別アカウントへ跨がせない
+      STORAGE_KEYS.stockAdjust,     // 在庫の画面で入れた入出庫の下書き（D-050）
+      STORAGE_KEYS.movementDraft,   // やめた入出庫の画面の下書き（古い端末に残っている分）
       STORAGE_KEYS.deleteRequestId, // 別アカウントへ跨る削除requestId残存を防ぐ
     ]) {
       try { localStorage.removeItem(key) } catch (_) {}

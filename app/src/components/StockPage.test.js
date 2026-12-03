@@ -25,12 +25,6 @@ async function mount(props = {}) {
 const tick = async () => { for (let i = 0; i < 3; i++) await nextTick() }
 async function click(el) { el.dispatchEvent(new MouseEvent('click', { bubbles: true })); await tick() }
 async function type(el, v) { el.value = v; el.dispatchEvent(new Event('input')); await tick() }
-// 品目シートの入庫・出庫はテンキーのシートで入れる
-async function padEnter(sel, digits) {
-  await click(host.querySelector(sel))
-  for (const d of String(digits)) await click([...host.querySelectorAll('.mq-sheet .numpad-btn')].find(b => b.textContent === d))
-  await click(host.querySelector('.mq-sheet .btn-primary'))
-}
 const btn = label => [...host.querySelectorAll('button')].find(b => b.textContent.trim().startsWith(label))
 
 beforeEach(async () => {
@@ -123,41 +117,49 @@ describe('一覧と品目シート', () => {
   })
 })
 
-// 品目シートで入庫・出庫をその場で登録する（User決定 2026-10-03）
-describe('品目シートの入庫・出庫', () => {
+// 品目シートの「入れる・減らす」→ 在庫の画面のテンキー → 下の帯で記録（D-050・以前は品目シートの中で登録）
+describe('品目シートから入庫・出庫', () => {
   beforeEach(() => { cfg.addItem('Pスライスベーコン', 420, '昼食材冷凍', 'p') })
   const openSheet = async () => {
     const row = [...host.querySelectorAll('tr')].find(tr => tr.textContent.includes('Pスライスベーコン') && tr.querySelector('.sp-cell'))
     await click(row.querySelector('td'))
   }
+  // 品目シートの「入れる/減らす」→ テンキーで数（期限）→ この数にする
+  async function adjust(dir, digits, { exp = '' } = {}) {
+    await openSheet()
+    await click(btn(dir === 'in' ? '＋ 入れる' : '− 減らす'))
+    for (const d of String(digits)) await click([...host.querySelectorAll('.sq .numpad-btn')].find(b => b.textContent === d))
+    if (exp) {
+      await click([...host.querySelectorAll('.sq-lot button')].find(b => b.textContent === '期限'))
+      await type(host.querySelector('.sq-lot input'), exp)
+    }
+    await click(host.querySelector('.sq-btn.pri'))
+  }
+  const record = () => click(host.querySelector('.sp-bar-go'))
 
-  it('数を入れると登録ボタンが出て、入庫と出庫を別々の記録にする', async () => {
+  it('入れる・減らすをテンキーで入れ、帯の「記録」で入庫と出庫を別々の記録にする', async () => {
     await mount()
     await openSheet()
-    expect(host.querySelector('.is-reg')).toBeNull()
-    await padEnter('#is-in', 6)
-    await padEnter('#is-out', 2)
-    const reg = host.querySelector('.is-reg')
-    expect(reg.textContent).toContain('入庫 +6p')
-    expect(reg.textContent).toContain('出庫 −2p')
-    expect(reg.textContent, '記録後の数の予告は出さない').not.toContain('→')
-    await click(reg)
+    expect(host.querySelector('.is-adj')).not.toBeNull()
+    await click(host.querySelector('.is-x'))
+    await adjust('in', 6)
+    expect(host.querySelector('.is-adj'), '品目シートは閉じてテンキーへ').toBeNull()
+    await adjust('out', 2)   // 同じ品目は最後に入れた数（−2）になる
+    await adjust('in', 6)
     const { useMovements } = await import('../composables/useMovements.js')
-    const moves = useMovements().getMovements()
-    expect(moves.map(m => [m.type, m.lines[0].item, m.lines[0].qty]).sort()).toEqual([['in', 'Pスライスベーコン', 6], ['out', 'Pスライスベーコン', 2]])
-    expect(host.querySelector('.is-val').textContent, '在庫は理論在庫。棚卸が無ければ入出庫だけで +6 −2 = 4').toContain('4')
-    expect(host.querySelector('.is-basis').textContent).toBe('棚卸なし ＋入庫 6 −出庫 2')
-    // 今日のマスに +6 / −2 の2段
-    const today = host.querySelector('.is-cell.sel')
-    expect(today.textContent).toContain('+6')
-    expect(today.textContent).toContain('−2')
+    expect(useMovements().getMovements()).toHaveLength(0)
+    await record()
+    expect(useMovements().getMovements().map(m => [m.type, m.lines[0].item, m.lines[0].qty])).toEqual([['in', 'Pスライスベーコン', 6]])
+    await openSheet()
+    expect(host.querySelector('.is-val').textContent, '在庫は理論在庫。棚卸が無ければ入出庫だけで +6').toContain('6')
+    expect(host.querySelector('.is-cell.sel').textContent).toContain('+6')
   })
 
   it('明細の「取り消す」で記録から外れ、「取り消し済み」で残り、「元に戻す」で戻る', async () => {
     await mount()
+    await adjust('in', 5)
+    await record()
     await openSheet()
-    await padEnter('#is-in', 5)
-    await click(host.querySelector('.is-reg'))
     await click([...host.querySelectorAll('.is-act')].find(b => b.textContent === '取り消す'))
     expect(host.querySelector('.is-ent.del').textContent).toContain('取り消し済み')
     const { useMovements } = await import('../composables/useMovements.js')
@@ -173,36 +175,34 @@ describe('品目シートの入庫・出庫', () => {
     const d = new Date(); d.setDate(d.getDate() + 2)
     const exp = localDateKey(d)
     await mount()
-    await openSheet()
-    await padEnter('#is-in', 3)
-    await click(btn('期限がある'))
-    expect(host.querySelector('.is-reg').disabled, '期限の日が無いと登録できない').toBe(true)
-    await type(host.querySelector('input[aria-label="期限"]'), exp)
-    await click(host.querySelector('.is-reg'))
+    await adjust('in', 3, { exp })
+    await record()
     const { useMovements } = await import('../composables/useMovements.js')
     expect(useMovements().getMovements()[0].lines[0]).toMatchObject({ lotDate: exp, lotKind: 'exp' })
+    await openSheet()
     expect(host.querySelector('.is-date.soon').textContent).toContain('期限 あと2日')
     await click(host.querySelector('.is-x'))
     expect(btn('期限').textContent).toContain('1')
     expect(host.querySelector('.sp-cell.exp-soon').textContent).toContain('期限 あと2日')
   })
 
-  it('期限なしは買った日（既定は今日）を入庫に持たせる', async () => {
+  it('期限なしは仕入れ日（既定は今日）を入庫に持たせる', async () => {
     const { localDateKey } = await import('../utils/localDate.js')
     await mount()
-    await openSheet()
-    await padEnter('#is-in', 2)
-    await click(host.querySelector('.is-reg'))
+    await adjust('in', 2)
+    await record()
     const { useMovements } = await import('../composables/useMovements.js')
     expect(useMovements().getMovements()[0].lines[0]).toMatchObject({ lotDate: localDateKey(), lotKind: 'buy' })
+    await openSheet()
     expect(host.querySelector('.is-dates').textContent).toContain('購入')
-    expect([...host.querySelectorAll('.sp-chip')].some(c => c.textContent.startsWith('期限')), '買った日だけなら期限のチップは出ない').toBe(false)
+    await click(host.querySelector('.is-x'))
+    expect([...host.querySelectorAll('.sp-chip')].some(c => c.textContent.startsWith('期限')), '仕入れ日だけなら期限のチップは出ない').toBe(false)
   })
 
-  it('棚卸の最中は入出庫の欄を出さない', async () => {
+  it('棚卸の最中は入出庫を出さない', async () => {
     await mount({ stocktakeOpen: true })
     await openSheet()
-    expect(host.querySelector('#is-in')).toBeNull()
+    expect(host.querySelector('.is-adj')).toBeNull()
     expect(host.querySelector('.is-locked').textContent).toContain('棚卸の最中')
   })
 })

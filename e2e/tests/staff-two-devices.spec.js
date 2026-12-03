@@ -5,7 +5,7 @@
 // オーナーが2台目でログインすると1台目のトークンは無効になる（handleLogin）ので、「同時に2台」はスタッフで作る。
 import { test, expect } from '@playwright/test'
 import { acceptDialogs, registerStore, startFirstStocktake, addItemWithQty, completeStocktake, inviteAndJoinStaff, apiGet } from './helpers.js'
-import { openStockTab, openItemSheet, closeItemSheet, padMove, stockCell } from './stockHelpers.js'
+import { openStockTab, openItemSheet, closeItemSheet, padMove, recordMoves, stockCell } from './stockHelpers.js'
 
 test('スタッフを招待して承認すると、2台がルームなしで同じ在庫になり、スタッフには店の削除が出ない', async ({ browser }) => {
   const ownerCtx = await browser.newContext()
@@ -27,17 +27,15 @@ test('スタッフを招待して承認すると、2台がルームなしで同�
   // 2026-11-28: 以前はログイン済みの端末が起動時・在庫タブで入出庫を読み直さず、ログインし直すまで 7 のままだった
   await openItemSheet(staff, 'トマト')
   await padMove(staff, 'in', 3)
-  await staff.locator('.is-reg').click()
-  await expect(staff.locator('.is-val')).toHaveText(/^\s*10/)
-  await closeItemSheet(staff)
+  await recordMoves(staff)
+  await expect(stockCell(staff, 'トマト')).toContainText('10')
   await openStockTab(owner)
   await expect(stockCell(owner, 'トマト')).toContainText('10')
   // オーナーが在庫タブにいる間にスタッフがもう 2 入れる → オーナーが起動し直すと 12（起動時に読み直す）
   await openItemSheet(staff, 'トマト')
   await padMove(staff, 'in', 2)
-  await staff.locator('.is-reg').click()
-  await expect(staff.locator('.is-val')).toHaveText(/^\s*12/)
-  await closeItemSheet(staff)
+  await recordMoves(staff)
+  await expect(stockCell(staff, 'トマト')).toContainText('12')
   await owner.reload()
   await expect(stockCell(owner, 'トマト')).toContainText('12')
   const moves = await apiGet(owner, `/store/${code}/movements`)

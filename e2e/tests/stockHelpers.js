@@ -29,13 +29,19 @@ export async function openItemSheet(page, item) {
   await expect(page.locator('.is-sheet')).toBeVisible()
 }
 
-/** 品目シートの入庫（in）・出庫（out）にテンキーで数を入れる（まだ記録しない） */
+/** 品目シートの「入れる（in）・減らす（out）」→ 在庫の画面のテンキーで数を入れる（まだ記録しない・D-050）。品目シートは閉じる */
 export async function padMove(page, kind, qty) {
-  await page.locator(kind === 'in' ? '#is-in' : '#is-out').click()
-  const sheet = page.locator('.mq-sheet')
+  await page.locator('.is-adj').getByRole('button', { name: kind === 'in' ? '＋ 入れる' : '− 減らす' }).click()
+  const sheet = page.locator('.sq')
   for (const ch of String(qty)) await sheet.locator('.numpad-btn', { hasText: new RegExp(`^${ch}$`) }).click()
-  await sheet.locator('.btn-primary').click()
+  await sheet.locator('.sq-btn.pri').click()
   await expect(sheet).toHaveCount(0)
+}
+
+/** 在庫の画面の下の帯の「記録」 */
+export async function recordMoves(page) {
+  await page.locator('.sp-bar-go').click()
+  await expect(page.locator('.sp-bar')).toHaveCount(0)
 }
 
 /** 品目シートを閉じる（右上の ✕） */

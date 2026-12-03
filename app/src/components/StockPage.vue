@@ -11,7 +11,7 @@
  * - ここでは在庫数を書き換えない。数を変えるのは棚卸（実測）か入出庫の記録だけ
  *   （一覧で書き換えられると、見込みの根拠も発注の推奨も崩れる）
  * - 入庫の日付（期限・買った日）から、期限が近い・切れた品目を一覧に出す（User決定 2026-10-27）
- * - 右下の「＋」で1品目ずつ追加。行をタップすると品目シート（入庫・出庫・品目の情報・品目のカレンダー）
+ * - 右下の「＋」で1品目ずつ追加。行をタップすると品目シート（品目の情報・品目のカレンダー・入れる/減らすはテンキーへ）
  * - そのまま入出庫（User決定 2026-12-03）: 行の在庫の両側の＋−、数を押すとテンキー（StockQtySheet）。
  *   押しただけでは保存しない（下書き・端末に残す）。下の帯の「記録」で入庫・出庫として残す（services/stockAdjust.js）。
  *   入出庫の権限が無い人・棚卸の最中・要確認/非表示の絞り込みでは出さない
@@ -27,7 +27,8 @@ import { registerInnerLayerCloser } from '../composables/appMenuState.js'
 import { completionBusy } from '../composables/useSession.js'
 import InventoryTable from './InventoryTable.vue'
 import ItemStockSheet from './ItemStockSheet.vue'
-import { useMovements } from '../composables/useMovements.js'
+import { useMovements, deliveryLinesFromOrder, unreflectedOrders } from '../composables/useMovements.js'
+import { useOrders } from '../composables/useOrders.js'
 import { saveMovementToD1 } from '../composables/useStore.js'
 import { deviceName, actorId } from '../composables/useDeviceId.js'
 import ItemFormModal from './ItemFormModal.vue'
@@ -67,20 +68,6 @@ async function _send(rec) {
 function onVoid(id) { if (!locked.value && !props.stocktakeOpen) _send(voidMovement(id)) }
 function onRestore(id) { if (!locked.value && !props.stocktakeOpen) _send(restoreMovement(id)) }
 
-// 品目シートの入庫・出庫。両方に入れたら差し引かず、入庫1件・出庫1件として記録する（User決定 2026-10-03）。
-// 記録は入出庫ページと同じ形なので、履歴カレンダーにもそのまま反映される。
-// 入庫には日付（期限・買った日）を行に持たせる（User決定 2026-10-27）
-function onRegister(item, { in: inQ = 0, out: outQ = 0, lotDate = '', lotKind = '' } = {}) {
-  if (locked.value || props.stocktakeOpen) return
-  const unit = unitOf(item)
-  for (const [type, qty] of [['in', inQ], ['out', outQ]]) {
-    if (!(qty > 0)) continue
-    const line = type === 'in' && lotDate ? { item, qty, unit, lotDate, lotKind } : { item, qty, unit }
-    const rec = saveMovement({ type, by: deviceName.value || '', byId: actorId(), lines: [line] })
-    if (rec) saveMovementToD1(rec)
-  }
-}
-
 // ── そのまま入出庫（User決定 2026-12-03）──────────────────────────────
 const canAdjust = computed(() => !locked.value && !props.stocktakeOpen && can('move') && activeFilter.value !== 'check' && activeFilter.value !== 'hidden')
 function _loadDraft() {
@@ -94,10 +81,11 @@ const _d0 = _loadDraft()
 const draft = ref(_d0?.lines ?? {})
 const draftDate = ref(_d0?.date || localDateKey())
 const draftNote = ref(_d0?.note || '')
+const draftOrder = ref(_d0?.order ?? null)   // 発注から入れた: { id, label }（入庫の記録に発注 ID を付け、反映済みにする）
 // 別のアプリへ行って戻っても消えないように、記録するまで端末に残す
-watch([draft, draftDate, draftNote], () => {
+watch([draft, draftDate, draftNote, draftOrder], () => {
   try {
-    if (Object.keys(draft.value).length) localStorage.setItem(STORAGE_KEYS.stockAdjust, JSON.stringify({ shop: shopCode.value || '', date: draftDate.value, note: draftNote.value, lines: draft.value }))
+    if (Object.keys(draft.value).length) localStorage.setItem(STORAGE_KEYS.stockAdjust, JSON.stringify({ shop: shopCode.value || '', date: draftDate.value, note: draftNote.value, order: draftOrder.value, lines: draft.value }))
     else localStorage.removeItem(STORAGE_KEYS.stockAdjust)
   } catch (_) { /* 残せなくても今は動く */ }
 }, { deep: true })
@@ -112,15 +100,32 @@ function onStep(item, dir) {
   draft.value = bump(draft.value, item, dir * stepFor(dir, packOf(item, config)), dir > 0 ? _autoLot(item) : null)
 }
 const qtyOpen = ref(null)   // テンキーを開いている品目
+const qtyDir = ref('')      // 品目の情報の「入れる・減らす」から開いたときの向き
+// 品目の情報の「入れる・減らす」: 情報を閉じて、その向きでテンキーを開く
+function onAdjustFromSheet(dir) { const it = detailTarget.value; if (!it || !canAdjust.value) return; detailTarget.value = null; qtyDir.value = dir; qtyOpen.value = it }
 // ケース入数をその場で一度だけ決めた（D-050）
 function onSetPack(p) { if (qtyOpen.value && can('item.edit')) setItemPack(qtyOpen.value, p) }
-function onQtyConfirm(p) { const item = qtyOpen.value; qtyOpen.value = null; if (item) draft.value = setQty(draft.value, item, p.qty, p) }
+function onQtyConfirm(p) { const item = qtyOpen.value; qtyOpen.value = null; qtyDir.value = ''; if (item) draft.value = setQty(draft.value, item, p.qty, p) }
 function draftAfter(item) {
   const d = draft.value[item]?.qty ?? 0, st = stockOf(item)
   return st == null ? null : Math.round((st + d) * 1000) / 1000
 }
 const fmtDelta = q => `${q > 0 ? '+' : '−'}${Math.abs(q)}`
-function clearDraft() { draft.value = {}; draftNote.value = '' }
+function clearDraft() { draft.value = {}; draftNote.value = ''; draftOrder.value = null }
+// 発注から入庫（以前は入出庫の画面の「入庫へ」・D-050）: 直近30日でまだ入庫していない発注を、下書きに入れる
+const { getOrders } = useOrders()
+const _mdOf = d => (d ? `${Number(d.slice(5, 7))}/${Number(d.slice(8, 10))}` : '')
+const pendingOrder = computed(() => (canAdjust.value && !hasDraft.value ? unreflectedOrders(getOrders(), _moves.value, 30)[0] ?? null : null))
+function importOrder(o) {
+  const lines = deliveryLinesFromOrder(o)
+  if (!lines.length) return
+  let d = draft.value
+  for (const l of lines) d = bump(d, l.item, l.qty, _autoLot(l.item))
+  draft.value = d
+  const label = `${_mdOf(o.date)} ${o.supplier || ''}`.trim()
+  draftOrder.value = { id: o.id, label }
+  if (!draftNote.value) draftNote.value = `${_mdOf(o.date)}発注分の納品`
+}
 // 記録したあと: 変えた品目を少しの間だけ色で示す・数秒「元に戻す」
 const flash = ref({})
 const recMsg = ref(null)   // { text, ids }
@@ -131,10 +136,10 @@ function recordDraft() {
   const marks = Object.fromEntries(Object.entries(draft.value).map(([k, v]) => [k, v.qty > 0 ? 'in' : 'out']))
   const ids = []
   for (const r of draftRecords(draft.value, { unitOf, order: config.order })) {
-    const rec = saveMovement({ type: r.type, date: draftDate.value, note: draftNote.value, by: deviceName.value || '', byId: actorId(), lines: r.lines })
+    const rec = saveMovement({ type: r.type, date: draftDate.value, note: draftNote.value, orderId: r.type === 'in' ? draftOrder.value?.id ?? null : null, by: deviceName.value || '', byId: actorId(), lines: r.lines })
     if (rec) { ids.push(rec.id); _send(rec) }
   }
-  draft.value = {}; draftNote.value = ''; draftDate.value = localDateKey()
+  draft.value = {}; draftNote.value = ''; draftOrder.value = null; draftDate.value = localDateKey()
   flash.value = marks
   clearTimeout(_flashT); _flashT = setTimeout(() => { flash.value = {} }, 3000)
   recMsg.value = { text: `${label}を記録しました`, ids }
@@ -329,6 +334,12 @@ onUnmounted(registerInnerLayerCloser(() => {
         >{{ c.label }}<span class="sp-chip-n">{{ c.n }}</span><span v-if="activeFilter === c.key" class="sp-chip-x" aria-hidden="true">✕</span></button>
       </div>
 
+      <!-- 発注から入庫（まだ入庫していない発注・D-050） -->
+      <button v-if="pendingOrder" type="button" class="sp-ord" @click="importOrder(pendingOrder)">
+        <span>{{ _mdOf(pendingOrder.date) }} の発注{{ pendingOrder.supplier ? `（${pendingOrder.supplier}）` : '' }}を入庫にする</span><b>入れる ›</b>
+      </button>
+      <p v-if="draftOrder && hasDraft" class="sp-ordon">{{ draftOrder.label }} の発注から入れています（記録すると入庫済みになります）</p>
+
       <template v-if="activeFilter === 'hidden'">
         <HiddenItemsList :editable="!locked" />
       </template>
@@ -407,7 +418,8 @@ onUnmounted(registerInnerLayerCloser(() => {
       v-if="qtyOpen"
       :item="qtyOpen" :unit="unitOf(qtyOpen)" :stock="stockOf(qtyOpen)" :current="draft[qtyOpen] ?? null"
       :pack="packOf(qtyOpen, config)" :can-set-pack="can('item.edit')" :date-kind="lastDateKind(qtyOpen, _moves)"
-      @confirm="onQtyConfirm" @cancel="qtyOpen = null" @set-pack="onSetPack"
+      :initial-dir="qtyDir"
+      @confirm="onQtyConfirm" @cancel="qtyOpen = null; qtyDir = ''" @set-pack="onSetPack"
     />
 
     <ItemStockSheet
@@ -433,7 +445,8 @@ onUnmounted(registerInnerLayerCloser(() => {
       @prev="detailTarget = neighbor(detailTarget, -1) || detailTarget"
       @next="detailTarget = neighbor(detailTarget, 1) || detailTarget"
       :date-kind="lastDateKind(detailTarget, _moves)"
-      @register="p => onRegister(detailTarget, p)"
+      :can-move="canAdjust"
+      @adjust="onAdjustFromSheet"
       @void="onVoid"
       @restore="onRestore"
       @edit="openEdit"
@@ -532,6 +545,10 @@ onUnmounted(registerInnerLayerCloser(() => {
 .sp-cell-basis.d { font-weight: 900; }
 .sp-cell.f-in { background: #dcfce7; transition: background .6s; }
 .sp-cell.f-out { background: #fee2e2; transition: background .6s; }
+.sp-ord { display: flex; align-items: center; gap: 8px; width: 100%; margin: 6px 0 2px; padding: 10px 12px; border: 1.5px dashed #86efac; border-radius: 12px; background: #f0fdf4; color: #166534; font: inherit; font-size: 13px; font-weight: 800; text-align: left; cursor: pointer; }
+.sp-ord span { flex: 1; min-width: 0; }
+.sp-ord b { flex: none; color: #15803d; }
+.sp-ordon { margin: 6px 2px 0; font-size: 12px; font-weight: 700; color: #166534; }
 .sp-bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; display: grid; gap: 6px; padding: 8px 12px calc(10px + env(safe-area-inset-bottom, 0px)); background: #fff; border-top: 1px solid #d6e6ea; box-shadow: 0 -6px 18px rgba(6,34,43,.08); }
 .sp-bar-r { display: flex; gap: 6px; }
 .sp-bar-in { flex: 1; min-width: 0; min-height: 38px; border: 1.5px solid #d6e6ea; border-radius: 10px; padding: 0 10px; font: inherit; font-size: 14px; background: #f6fafb; color: #12303a; }

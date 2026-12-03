@@ -20,7 +20,6 @@ const read = rel => readFileSync(fileURLToPath(new URL(rel, import.meta.url)), '
 // スワイプを受け取る要素そのものでも、その内側のパネルでもよい。
 const SURFACES = [
   ['./AxisAssignFocus.vue',   '.af-list'],        // 品目行の左スワイプ（非表示）
-  ['./MovementPage.vue',      '.mv-scroll'],      // 仕入れのタブ送り
   ['./HistoryCalendar.vue',   '.hc-cal'],         // カレンダーの月送り
   ['./SessionListPage.vue',   '.sub'],            // 業務・在庫を右へ引いてホームへ戻る（下のタブはやめた・2026-11-28）
   ['./JournalMonth.vue',      '.jm'],             // 業務のカレンダーの月送り（上下）

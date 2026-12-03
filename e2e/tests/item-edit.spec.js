@@ -2,7 +2,7 @@
 // ITEM-001（品目を名前ではなく変わらない ID で結ぶ）の前後で守るもの。
 import { test, expect } from '@playwright/test'
 import { acceptDialogs, registerStore, login, startFirstStocktake, addItemWithQty, completeStocktake, startAnotherStocktakeToday } from './helpers.js'
-import { openStockTab, openItemSheet, closeItemSheet, padMove, stockCell, stockRow } from './stockHelpers.js'
+import { openStockTab, openItemSheet, closeItemSheet, padMove, recordMoves, stockCell, stockRow } from './stockHelpers.js'
 
 /** 品目シートの「編集する」から名前・単位・単価を直して保存 */
 async function editItem(page, item, { name, unit, price }) {
@@ -47,7 +47,8 @@ test('品目の名前を変えても、在庫の数（棚卸＋入出庫）が�
   const { ctx, page: a, code } = await storeWithCountedItem(browser, 'トマト', 7)
   await openItemSheet(a, 'トマト')
   await padMove(a, 'in', 5)
-  await a.locator('.is-reg').click()
+  await recordMoves(a)
+  await openItemSheet(a, 'トマト')
   await expect(a.locator('.is-val')).toHaveText(/^\s*12/)
   await closeItemSheet(a)
 
