@@ -102,6 +102,16 @@ describe('公開legalページ: 実装事実の記載', () => {
     expect(text).toContain('30日')            // 認証トークン
   })
 
+  // RET-001・D-060: 業務データの保存期間を前もって知らせる（施行日・期間・消す前に知らせて書き出せる）
+  it.each(privacyCopies)('%s が業務データの保存期間の変更（施行日・10年・3年・消す前の知らせ）を述べている', (p) => {
+    const text = read(p)
+    expect(text).toContain('業務データの保存期間の変更（2027年2月1日から）')
+    expect(text).toContain('記録の日から10年')
+    expect(text).toContain('記録の日から3年')
+    expect(text).toContain('削除する前に、本サービス上でお知らせし、Excel・CSV で書き出せるようにします')
+    expect(text).toContain('期間では削除しません（アカウント削除まで）')
+  })
+
   it.each(privacyCopies)('%s が任意権限の発生条件と端末内データを説明している', (p) => {
     const text = read(p)
     expect(text).toContain('現在地で天気を表示')  // 位置情報は自動取得しない
