@@ -54,6 +54,7 @@ ownerと回避策を付けてWeb公開後へ送れる候補です。正式なrel
 | UI-006 | P2 | 完了 | Claude Code | 言葉と概念を減らす。画面の文字を少なく（D-035） | [UI-006.md](tasks/UI-006.md) |
 | UI-007 | P2 | 未着手 | 未割当 | 業務管理の初回の誘導・案内・説明（D-035） | [UI-007.md](tasks/UI-007.md) |
 | CAP-001 | P1 | 完了 | Claude Code | 設定の塊の大きさ。段1（上限・知らせる・取込を止める・毎時の全件読みの索引 0045）と段2（品目ごとの行 0046・`CONFIG_SPLIT`・D-059）を実装。本番は migration 0045・0046 と Worker を dual で反映 → 様子を見て on（User） | [CAP-001.md](tasks/CAP-001.md) |
+| RET-001 | P1 | 保留 | Claude Code | データごとの保存期間（税は10年・細かい記録2年・チェック表3年の案）。User の判断待ち | [RET-001.md](tasks/RET-001.md) |
 | OBS-001 | P1 | 完了 | Claude Code | エラーを自前の Worker に集める（画面・サーバー。伏せて1日1行・30日・`scripts/errors.sh` で読む。本番は migration 0043 と Worker の反映待ち）（D-057） | [OBS-001.md](tasks/OBS-001.md) |
 | CLOCK-001 | P1 | 完了 | Claude Code | 時計をサーバーに合わせる（応答の X-Server-Time で端末のずれを直す・未来の時刻を丸める・チェック表の版・在庫の控えの版。本番は Worker の反映待ち）（D-055） | [CLOCK-001.md](tasks/CLOCK-001.md) |
 | AUDIT-001 | P1 | 完了 | Claude Code | 変更の記録（業務・品目と設定・チェック表・スタッフを、誰が・いつ・前→後で追記だけの表に。本番は migration 0042 と Worker の反映待ち）（D-054） | [AUDIT-001.md](tasks/AUDIT-001.md) |
