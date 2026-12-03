@@ -14,4 +14,5 @@ for f in migrations/*.sql; do
   npx wrangler d1 execute inventory-store --local --persist-to "$STATE_DIR" --file="$f" >/dev/null
 done
 
-exec npx wrangler dev --local --persist-to "$STATE_DIR" --ip 127.0.0.1 --port "$PORT"
+# 本番は新規登録を止めている（REGISTRATION_CLOSED）。E2E は店を作って試すので受け付ける
+exec npx wrangler dev --local --persist-to "$STATE_DIR" --ip 127.0.0.1 --port "$PORT" --var REGISTRATION_CLOSED:0

@@ -280,7 +280,7 @@ export default {
 
     // ── 認証 API ──────────────────────────────────────────────────────────────
     if (env.DB) {
-      // POST /errors … 画面で起きたエラー（OBS-001・D-056）。ログインしていなくても送れる（ログイン前の画面の不具合も拾う）。
+      // POST /errors … 画面で起きたエラー（OBS-001・D-057）。ログインしていなくても送れる（ログイン前の画面の不具合も拾う）。
       // IP ごとに15分30回まで。中身は伏せてから残し、同じエラーは1日1行にまとめる
       if (path === '/errors' && request.method === 'POST') {
         const ip = clientIp(request)
@@ -292,6 +292,13 @@ export default {
         const n = await recordErrors(env.DB, normalizeErrors(parsed.body?.errors, 'app'), { shopCode, ua: request.headers.get('User-Agent') ?? '' })
           .catch(e => { console.warn('[errors] record failed:', e?.message ?? e); return 0 })
         return jsonResponse({ ok: true, recorded: n }, 200, origin, allowedOrigin)
+      }
+      // 新規登録の受付中か（ログイン画面の「新規登録」を出すか）。止めている間は POST も断る
+      if (path === '/auth/register' && request.method === 'GET') {
+        return jsonResponse({ open: env.REGISTRATION_CLOSED !== '1' }, 200, origin, allowedOrigin)
+      }
+      if (path === '/auth/register' && request.method === 'POST' && env.REGISTRATION_CLOSED === '1') {
+        return jsonResponse({ code: 'registration_closed', error: '新規登録はいま受け付けていません' }, 403, origin, allowedOrigin)
       }
       if (path === '/auth/register' && request.method === 'POST') {
         // 店舗の量産を止める（SEC-005）。成否に関わらず IP ごとに数える（1時間に5回まで）

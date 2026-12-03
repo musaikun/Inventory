@@ -20,14 +20,15 @@
   設定不一致と旧production Workerは[WEB-001](quality-foundation/tasks/WEB-001.md)で未解消。
 - Bearerは`Authorization: Bearer <token>`。token有効期間は30日で、削除中/削除済みstoreは無効。
 - 「soft auth」はPIN設定storeで同店舗Bearer必須、PIN未設定legacy storeだけcodeで許可する。
-- `POST /errors`（認証なし・あれば店を残す）: `{ errors: [{ kind, message, stack?, path?, version? }] }`（10件・16KBまで）→ `{ ok, recorded }`。IPごとに15分30回（429）。伏せて`client_errors`に1日1行でまとめる（OBS-001・D-056）。
+- `POST /errors`（認証なし・あれば店を残す）: `{ errors: [{ kind, message, stack?, path?, version? }] }`（10件・16KBまで）→ `{ ok, recorded }`。IPごとに15分30回（429）。伏せて`client_errors`に1日1行でまとめる（OBS-001・D-057）。
 - すべての応答に`X-Server-Time`（サーバーの時刻・ミリ秒。CORSで見せる）。端末はこれで時計のずれを直す。端末から来た時刻は1分より先の未来なら今に丸める（CLOCK-001・D-055）。
 
 ### 認証・account
 
 | Method / path | 現行contract | Auth |
 |---|---|---|
-| `POST /auth/register` | `{ storeName?, pin }` → `{ shopCode, token, storeName, plan, isPro, inTrial:false, trialEndsAt:null }`。暗証番号は6桁（同じ数字だけ・連番・くり返しは400 `invalid_pin`・D-036）、PBKDF2で保存 | 不要。IPごとに1時間5回（成否を問わず計上・超過は429 `rate_limited`）。bot対策は未実装 |
+| `GET /auth/register` | → `{ open }`。新規登録を受け付けているか（D-056） | 不要 |
+| `POST /auth/register` | `{ storeName?, pin }` → `{ shopCode, token, storeName, plan, isPro, inTrial:false, trialEndsAt:null }`。暗証番号は6桁（同じ数字だけ・連番・くり返しは400 `invalid_pin`・D-036）、PBKDF2で保存 | 不要。IPごとに1時間5回（成否を問わず計上・超過は429 `rate_limited`）。bot対策は未実装。`REGISTRATION_CLOSED="1"` の間は403 `registration_closed`（D-056・2026-12-04から停止中） |
 | `POST /auth/login` | `{ shopCode, pin }` → 同上entitlement付きtoken＋`pinUpgrade`（4桁の店だけ `{ due, overdue }`・6桁なら null）。4桁でも入れる。4桁で初めて入ったとき`stores.pin_upgrade_due`に30日後を入れる（migration 0037）。成功時は同storeの既存tokenを全失効 | 不要。store/IP単位の失敗制限あり |
 | `POST /auth/pin` | `{ currentPin, newPin }` → `{ ok, pinUpgrade:null }`。オーナーが暗証番号を変える（D-036）。新しい番号は6桁・弱い並びは400。今の番号の間違いは401 `wrong_pin`でログイン失敗と同じ回数に数える（15分5回で429）。オーナーのtokenだけ（スタッフは403）。他のtokenは切らない | Bearer（オーナー）。IP単位の失敗制限あり |
 | `POST /auth/logout` | 対象Bearerがあれば削除し`{ ok:true }`。tokenなしでも同じ応答 | 任意 |

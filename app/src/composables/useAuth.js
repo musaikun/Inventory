@@ -153,6 +153,11 @@ function _clearAuth() {
   localStorage.removeItem(STORAGE_KEYS.shopCode)
 }
 
+// GET /auth/register → { open }。新規登録を受け付けているか（失敗したら受け付けていない扱い）
+export async function registrationOpen() {
+  try { return (await _api('/auth/register'))?.open === true } catch (_) { return false }
+}
+
 // POST /auth/register  { storeName?, pin }
 export async function register(storeNameVal, pin) {
   const data = await _api('/auth/register', {
