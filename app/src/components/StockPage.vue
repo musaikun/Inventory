@@ -144,10 +144,11 @@ function clearDraft() { draft.value = {}; draftNote.value = ''; draftOrder.value
 // 発注から入庫（以前は入出庫の画面の「入庫へ」・D-050）: 直近30日でまだ入庫していない発注を、下書きに入れる
 const { getOrders } = useOrders()
 const _mdOf = d => (d ? `${Number(d.slice(5, 7))}/${Number(d.slice(8, 10))}` : '')
-const pendingOrder = computed(() => (canAdjust.value && !hasDraft.value ? unreflectedOrders(getOrders(), _moves.value, 30)[0] ?? null : null))
+const pendingOrder = computed(() => (canMoveMode.value && !hasDraft.value ? unreflectedOrders(getOrders(), _moves.value, 30)[0] ?? null : null))
 function importOrder(o) {
   const lines = deliveryLinesFromOrder(o)
   if (!lines.length) return
+  mode.value = 'move'
   let d = draft.value
   for (const l of lines) d = bump(d, l.item, l.qty, _autoLot(l.item))
   draft.value = d
@@ -221,6 +222,11 @@ const dupCount = computed(() => findDuplicatePairs({
 }).length)
 // 重複の候補・統合（ITEM-001 I-5）。'' | 'list' | 品目名（その品目とまとめる相手を選ぶ）
 const dupOpen = ref('')
+// 絞り込みのプルダウン（チップから替えた・User 2026-12-04）。「重複かも」は絞り込みではなく候補の一覧を開く
+const filterSel = computed({
+  get: () => activeFilter.value,
+  set: v => { if (v === 'dup') { dupOpen.value = 'list'; return } filter.value = v || '' },
+})
 function onChip(c) {
   if (c.key === 'dup') { dupOpen.value = 'list'; return }
   filter.value = activeFilter.value === c.key ? '' : c.key
@@ -396,22 +402,21 @@ onUnmounted(registerInnerLayerCloser(() => {
         <button v-for="m in modes" :key="m.k" type="button" role="tab" :aria-selected="mode === m.k" :class="{ on: mode === m.k }" @click="mode = m.k">{{ m.label }}</button>
       </div>
       <input v-model="search" type="text" class="sp-search" placeholder="品目名で絞り込み" />
-      <div v-if="mode === 'move' && hasCaseItems" class="sp-unit" role="group" aria-label="＋−の単位">
-        <span>＋−の単位</span>
-        <button type="button" :class="{ on: moveUnit === 'unit' }" :aria-pressed="moveUnit === 'unit'" @click="setMoveUnit('unit')">個で</button>
-        <button type="button" :class="{ on: moveUnit === 'case' }" :aria-pressed="moveUnit === 'case'" @click="setMoveUnit('case')">ケースで</button>
-      </div>
-
-      <div class="sp-chips" role="group" aria-label="絞り込み">
-        <button
-          v-for="c in chips" :key="c.key" type="button"
-          :class="['sp-chip', { on: activeFilter === c.key, warn: c.warn }]" :aria-pressed="activeFilter === c.key"
-          @click="onChip(c)"
-        >{{ c.label }}<span class="sp-chip-n">{{ c.n }}</span><span v-if="activeFilter === c.key" class="sp-chip-x" aria-hidden="true">✕</span></button>
-        <!-- 説明は「?」で開く（最初から出していた説明はやめた・UI-006 User 2026-12-03）。絞り込み中はその説明 -->
-        <button v-if="mode === 'reorder'" type="button" class="sp-bulk" @click="bulkOpen = true">まとめて</button>
+      <!-- 絞り込みとモードごとの道具を1行に（高さ固定）。モードを替えても表の位置が動かない（User 2026-12-04） -->
+      <div class="sp-tools">
+        <select v-model="filterSel" :class="['sp-filter', { on: !!activeFilter }]" aria-label="絞り込み">
+          <option value="">すべての品目（{{ allItems.length }}）</option>
+          <option v-for="c in chips" :key="c.key" :value="c.key">{{ c.key === 'dup' ? `${c.label}（${c.n}組）を見る` : `${c.label}（${c.n}）` }}</option>
+        </select>
+        <div v-if="mode === 'move' && hasCaseItems" class="sp-unit" role="group" aria-label="＋−で動く数">
+          <button type="button" :class="{ on: moveUnit === 'unit' }" :aria-pressed="moveUnit === 'unit'" @click="setMoveUnit('unit')">1つずつ</button>
+          <button type="button" :class="{ on: moveUnit === 'case' }" :aria-pressed="moveUnit === 'case'" @click="setMoveUnit('case')">ケースずつ</button>
+        </div>
+        <button v-else-if="mode === 'reorder'" type="button" class="sp-bulk" @click="bulkOpen = true">まとめて</button>
+        <!-- 説明は「?」で開く（UI-006）。絞り込み中はその説明 -->
         <HelpTip class="sp-help" label="この数字とは">
           <template v-if="mode === 'reorder'">在庫がこの数を下回ると「要補充」になります。「確定して次へ」で続けて入れられ、「まとめて」で分類ごとに同じ数・使う量の◯日分を入れられます。</template>
+          <template v-else-if="mode === 'move'">＋−は押しただけでは保存しません。下の「記録」で入庫・出庫として残ります。「ケースずつ」にすると、ケース入数のある品目は＋−が1ケースずつ動きます（青）。</template>
           <template v-else-if="activeFilter === 'low'">発注点を設定した {{ reorderSetCount }}品目のうち、在庫が発注点以下の品目です。</template>
           <template v-else-if="activeFilter === 'exp'">入庫のときに入れた期限が3日以内・切れた品目です。残りは古い入庫から使ったとみなして出しています。</template>
           <template v-else-if="activeFilter === 'check'">空欄のある品目・しばらく数えていない品目です。行を押して品目シートの「直す」で埋めると、一覧から外れます。</template>
@@ -455,7 +460,7 @@ onUnmounted(registerInnerLayerCloser(() => {
             <span class="sp-cell-why">{{ checkLabel(row.item) }}</span>
           </div>
           <div v-else :class="['sp-adj', { on: canAdjust }]">
-            <button v-if="canAdjust" type="button" class="sp-pm m" :aria-label="`${row.item}を${stepOfItem(row.item)}減らす`" @click.stop="onStep(row.item, -1)">−</button>
+            <button v-if="canAdjust" type="button" :class="['sp-pm', 'm', { case: stepOfItem(row.item) > 1 }]" :aria-label="`${row.item}を${stepOfItem(row.item)}減らす`" @click.stop="onStep(row.item, -1)">−</button>
             <component
               :is="canAdjust ? 'button' : 'div'" :type="canAdjust ? 'button' : undefined"
               :aria-label="canAdjust ? `${row.item}の数を入れる` : undefined"
@@ -472,7 +477,7 @@ onUnmounted(registerInnerLayerCloser(() => {
                 <template v-else>—</template>
               </span>
             </component>
-            <button v-if="canAdjust" type="button" class="sp-pm p" :aria-label="`${row.item}を${stepOfItem(row.item)}入れる`" @click.stop="onStep(row.item, 1)">＋</button>
+            <button v-if="canAdjust" type="button" :class="['sp-pm', 'p', { case: stepOfItem(row.item) > 1 }]" :aria-label="`${row.item}を${stepOfItem(row.item)}入れる`" @click.stop="onStep(row.item, 1)">＋</button>
           </div>
         </template>
         <template #filters><span></span></template>
@@ -604,18 +609,7 @@ onUnmounted(registerInnerLayerCloser(() => {
 .sp-hint { font-size: 11.5px; color: #7d969c; margin: 0 2px 8px; line-height: 1.6; }
 .sp-hint b { color: #4c6a72; }
 
-.sp-chips { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; margin: 0 12px 8px; padding: 2px 0; }
-.sp-chips::-webkit-scrollbar { display: none; }
 .sp-help { margin-left: auto; align-self: center; padding-left: 2px; color: #64748b; }
-.sp-chip {
-  flex: none; display: inline-flex; align-items: center; gap: 5px; min-height: 36px;
-  border: 1px solid var(--border); background: var(--surface); color: var(--text); border-radius: 999px;
-  padding: 0 11px; font-size: 13px; font-weight: 700; cursor: pointer; white-space: nowrap;
-}
-.sp-chip-n { font-size: 11.5px; font-weight: 800; color: var(--text-muted); border-radius: 999px; padding: 0 6px; }
-.sp-chip.warn .sp-chip-n { background: #fef3c7; color: #a16207; }
-.sp-chip.on { border-color: var(--primary); color: var(--primary); background: var(--primary-weak); box-shadow: inset 0 0 0 1px var(--primary); }
-.sp-chip-x { font-size: 11px; margin-left: 1px; }
 .sp-cell.chk { border-color: #fcd34d; background: #fffbeb; min-width: 96px; max-width: 150px; }
 .sp-cell-why { font-size: 11px; font-weight: 700; color: #a16207; line-height: 1.35; text-align: center; white-space: normal; }
 
@@ -634,9 +628,14 @@ onUnmounted(registerInnerLayerCloser(() => {
 .sp-modes button { flex: 1; border: none; background: none; border-radius: 9px; padding: 8px 4px; font: inherit; font-size: 13px; font-weight: 800; color: var(--text-muted, #4c6a72); cursor: pointer; }
 .sp-modes button.on { background: #fff; color: var(--primary, #0e7490); box-shadow: 0 1px 3px rgba(0,0,0,.08); }
 .sp-modes.move button.on { color: #15803d; } .sp-modes.reorder button.on { color: #b45309; }
-.sp-unit { display: flex; align-items: center; gap: 6px; margin: -2px 12px 6px; font-size: 12px; font-weight: 800; color: var(--text-muted, #4c6a72); }
-.sp-unit button { border: 1.5px solid #d6e6ea; background: #fff; border-radius: 9px; padding: 5px 12px; font: inherit; font-size: 12.5px; font-weight: 800; color: #4c6a72; cursor: pointer; }
-.sp-unit button.on { border-color: #1d4ed8; background: #eff6ff; color: #1d4ed8; }
+.sp-tools { display: flex; align-items: center; gap: 6px; min-height: 40px; margin: 0 12px 6px; }
+.sp-filter { flex: 1; min-width: 0; max-width: 220px; min-height: 36px; border: 1.5px solid #d6e6ea; border-radius: 10px; padding: 0 8px; font: inherit; font-size: 13px; font-weight: 800; color: #4c6a72; background: #fff; }
+.sp-filter.on { border-color: #0e7490; color: #0e7490; background: #ecfeff; }
+.sp-tools .sp-help { margin-left: auto; }
+.sp-unit { flex: none; display: flex; gap: 2px; padding: 2px; border-radius: 9px; background: #eef4f6; }
+.sp-pm.case { background: #dbeafe; color: #1d4ed8; }
+.sp-unit button { border: none; background: none; border-radius: 7px; padding: 6px 9px; font: inherit; font-size: 12px; font-weight: 800; color: #4c6a72; cursor: pointer; white-space: nowrap; }
+.sp-unit button.on { background: #fff; color: #1d4ed8; box-shadow: 0 1px 2px rgba(0,0,0,.1); }
 .sp-bulk { flex: none; border: 1.5px solid #f59e0b; background: #fff; color: #b45309; border-radius: 999px; padding: 4px 12px; font: inherit; font-size: 12px; font-weight: 900; cursor: pointer; }
 .sp-rp { display: flex; align-items: center; justify-content: flex-end; gap: 6px; border: none; background: none; padding: 0; font: inherit; cursor: pointer; }
 .sp-rp small { font-size: 10.5px; font-weight: 700; color: #94a3b8; white-space: nowrap; }
