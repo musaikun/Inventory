@@ -8,7 +8,7 @@
  * - ボードは廃止（User決定 2026-11-06）。貼り紙のデータとサーバーはそのまま（消していない）
  * - 棚卸・発注が始まっていれば、ショートカットのアイコンで知らせる（進行中のカードはやめた・User決定 2026-10-27）。
  *   だれかがルームに入っていれば「進行中」（外の輪が回る）、だれもいなければ「中断中」（光って止まっている）
- * - メニュー（以前のショートカット）: 業務／在庫／棚卸／発注／品目リスト整理／スタッフ／データ／レポート／設定（説明文なし・User決定 2026-10-26）。
+ * - メニュー（以前のショートカット）: 業務／在庫／棚卸／発注／品目リスト整理／スタッフ／帳票／取り込み（以前は「データ」1枚）／レポート／設定（説明文なし・User決定 2026-10-26）。
  *   下のタブはやめ、業務・在庫もここから開く（D-047・User決定 2026-11-28）。レポート・設定もここから（2026-11-27）
  *   管理者には「スタッフ」も（承認待ちの数。管理から移した・User決定 2026-10-14）
  * 棚卸・発注は在庫タブの今のボタンからも始められる（両方に置く・User決定）。
@@ -269,9 +269,9 @@ function answerMigrate(move) {
   _markAsked()
   sheet.value = 'sort'
 }
-const sheet = ref('')   // '' | 'sort'（導線か並び替えか）| 'cls'（品目並び替え）| 'migrate' | 'data'
+const sheet = ref('')   // '' | 'sort'（導線か並び替えか）| 'cls'（品目並び替え）| 'migrate'
 function pickSheet(fn) { sheet.value = ''; fn() }
-const sheetTitle = computed(() => ({ sort: '並べ方', cls: '仕入先などで分ける', migrate: '導線にしますか？', data: 'データ' })[sheet.value] || '')
+const sheetTitle = computed(() => ({ sort: '並べ方', cls: '仕入先などで分ける', migrate: '導線にしますか？' })[sheet.value] || '')
 const newAxis = ref('')   // 分類がまだ無いときの名前の入力
 const AXIS_EXAMPLES = ['仕入先', '用途', '温度帯']
 function addFirstAxis() {
@@ -308,8 +308,11 @@ const shortcuts = computed(() => [
     badge: joinWaiting.value ? { text: String(joinWaiting.value), kind: 'red' } : null, hot: !!joinWaiting.value,
     d: ['M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z', 'M2 21v-1a6 6 0 0 1 12 0v1', 'M16 3.5a4 4 0 0 1 0 7M22 21v-1a6 6 0 0 0-4-5.6'],
   }] : []),
-  // 取り込む・書き出すは1枚の「データ」にまとめ、押すと2択（数える順を入れて9枚に収める・User決定 2026-10-26）
-  ...(can('item.admin') ? [{ key: 'data', label: 'データ', d: ['M8 4v12', 'M4 12l4 4 4-4', 'M16 20V8', 'M12 12l4-4 4 4'] }] : []),
+  // 帳票（書き出す）と取り込みは別の2枚（取り込みも品目・納品・棚卸と種類がある・User決定 2026-12-04。以前は1枚の「データ」から2択）
+  ...(can('item.admin') ? [
+    { key: 'export', label: '帳票', d: ['M7 3h7l4 4v14H7z', 'M14 3v4h4', 'M10 12h5M10 16h5'] },
+    { key: 'import', label: '取り込み', d: ['M12 4v11', 'M8 11l4 4 4-4', 'M4 17v3h16v-3'] },
+  ] : []),
   // レポート（在庫分析）。金額を見られる人だけ（以前は下部ナビのタブ・User決定 2026-11-27）
   ...(canSeeReport.value ? [{ key: 'report', label: 'レポート', d: ['M5 20V10M12 20V4M19 20v-7'] }] : []),
   // 履歴（棚卸・発注／入出庫／済んだ業務。業務は「これから」、履歴は「これまで」・User決定 2026-11-29）
@@ -324,7 +327,6 @@ const shortcuts = computed(() => [
 function onShortcut(k) {
   // 分類がまだ1つも無ければ、並び方の説明と名前の入力を出す（User決定 2026-10-28）
   if (k === 'sort') { newAxis.value = ''; sheet.value = migrateFrom.value && !_asked() ? 'migrate' : 'sort'; return }
-  if (k === 'data') { sheet.value = 'data'; return }
   if (k === 'stock') { props.activeSession ? emit('resume', props.activeSession) : emit('stock'); return }
   if (k === 'order') { props.activeOrderSession ? emit('resume', props.activeOrderSession) : emit('order'); return }
   emit('go', k)
@@ -546,10 +548,6 @@ const gid = `ht-${Math.random().toString(36).slice(2, 8)}`
               <small :class="{ ok: a.assigned >= a.total }">{{ a.assigned >= a.total ? 'そろっています' : `${a.assigned} / ${a.total} 品目` }}</small>
             </button>
             <button v-if="freeSlot >= 0" type="button" class="ht-sh-b add" @click="pickSheet(() => addSortAxis())"><b>＋ 分類を追加</b></button>
-          </template>
-          <template v-else>
-            <button type="button" class="ht-sh-b" @click="pickSheet(() => emit('go', 'import'))"><b>取り込む</b><small>品目・納品・棚卸</small></button>
-            <button type="button" class="ht-sh-b" @click="pickSheet(() => emit('go', 'export'))"><b>書き出す</b><small>品目・棚卸結果</small></button>
           </template>
         </section>
       </div>

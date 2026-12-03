@@ -28,14 +28,14 @@ beforeEach(() => { localStorage.clear(); sessionStorage.clear(); vi.resetModules
 afterEach(() => { app?.unmount(); host?.remove(); app = null; host = null; document.body.innerHTML = '' })
 
 describe('ホームのショートカット', () => {
-  it('説明文を出さない。取り込む・書き出すは「データ」1枚で、押すと2択', async () => {
+  it('説明文を出さない。帳票と取り込みは別の2枚で、押すとそのまま開く（User決定 2026-12-04）', async () => {
     await seedItems(null)
     await mountTop()
     expect(host.querySelector('.ht-sc small')).toBeNull()
-    expect(card('取り込む')).toBeUndefined()
-    await click(card('データ'))
-    await click(sheetBtn('書き出す'))
-    expect(events).toEqual(['export'])
+    expect(card('データ')).toBeUndefined()
+    await click(card('帳票'))
+    await click(card('取り込み'))
+    expect(events).toEqual(['export', 'import'])
     expect(document.body.querySelector('.ht-sh')).toBeNull()
   })
 
