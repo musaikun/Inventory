@@ -125,7 +125,12 @@ function _activeEntries() {
  * localStorage を直接読む。
  */
 function _authIdentity() {
-  try { return localStorage.getItem(STORAGE_KEYS.authToken) ?? '' } catch (_) { return '' }
+  // トークンそのものは入れ替わる（SEC-006）ので、店舗とスタッフで「同じアカウントか」を見る
+  try {
+    if (!localStorage.getItem(STORAGE_KEYS.authToken)) return ''
+    const staff = JSON.parse(localStorage.getItem(STORAGE_KEYS.authStaff) || 'null')
+    return `${localStorage.getItem(STORAGE_KEYS.shopCode) ?? ''}|${staff?.id ?? 'owner'}`
+  } catch (_) { return '' }
 }
 
 /**

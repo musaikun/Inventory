@@ -54,7 +54,7 @@ v1 だと「コーヒー豆の過去52週推移」を出すのに **365個のJSO
 |---|---|
 | `store_configs/inventory/history` に FK なし | 店舗削除で孤児行が残る |
 | 論理削除なし（物理DELETEのみ） | 誤削除の復旧・監査ができない |
-| `auth_tokens` の期限切れが溜まり続ける | 無駄な行が増え続ける |
+| ~~`auth_tokens` の期限切れが溜まり続ける~~（SEC-006で毎日掃除） | 無駄な行が増え続ける |
 | PIN が SHA-256（高速ハッシュ） | 総当たりに弱い |
 | 単価が在庫と別管理 | 分析時に「当時の単価」が復元できない |
 
@@ -168,9 +168,13 @@ WHERE shop_code = ? AND item_name = ?
 ORDER BY taken_at;
 ```
 
-### 4.5 auth_tokens（変更なし・掃除対象）
+### 4.5 auth_tokens（入れ替え・掃除）
 
-期限切れは Cron Trigger で定期削除（4.7）。
+- `token` はハッシュ（`h1:` + SHA-256）だけを持つ。
+- `family`・`replaced_at`・`replaced_by`（migration 0044・SEC-006・D-058）: 入れ替えたトークンは `replaced_at` と
+  新しいトークンのハッシュ（`replaced_by`）を持ち、新旧は同じ `family`（最初のトークンのハッシュ）でつながる。
+  入れ替え後5分を過ぎて古いトークンが使われたら、その `family` を全部消す。
+- 期限切れは Cron Trigger で毎日削除する（`cleanupExpiredTokens`）。
 
 ### 4.5b item_par_levels（将来拡張・アラート/予測の基準値）
 

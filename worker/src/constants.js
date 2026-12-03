@@ -1,7 +1,11 @@
 // ── Auth ─────────────────────────────────────────────────────────────────────
 export const LOGIN_WINDOW_MS   = 15 * 60 * 1000    // brute-force window
 export const LOGIN_MAX_FAILS   = 5                  // max failures per window
-export const TOKEN_EXPIRY_MS   = 30 * 24 * 60 * 60 * 1000  // auth token lifetime
+export const TOKEN_EXPIRY_MS   = 30 * 24 * 60 * 60 * 1000  // auth token lifetime（入れ替えるたびに、そこから30日・SEC-006）
+// トークンの入れ替え（SEC-006・migration 0044）。使っている端末は1日ごとに新しいトークンへ。
+// 入れ替えた古いトークンは数分だけ使える（同時に出ていた要求のため）。それより後に使われたら同じ流れを全部取り消す
+export const TOKEN_ROTATE_MS      = 24 * 60 * 60 * 1000
+export const TOKEN_REUSE_GRACE_MS = 5 * 60 * 1000
 // オーナーの暗証番号は6桁（D-036）。4桁の店は、4桁で初めてログインしてからこの日数のうちに6桁へ変える
 export const OWNER_PIN_DIGITS = 6
 export const PIN_UPGRADE_DAYS = 30

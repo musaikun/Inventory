@@ -13,9 +13,14 @@ const E2E_DIR = process.cwd()
  * 本番・preview の D1 には触れない（--local のみ）。
  */
 export function resetRegisterLimit() {
+  localSql("DELETE FROM ip_attempts WHERE kind = 'register'")
+}
+
+/** E2E のローカル D1（e2e/.state）にだけ SQL を流す。テストの前提を作る用（本番・preview には触れない） */
+export function localSql(command) {
   execFileSync('npx', ['wrangler', 'd1', 'execute', 'inventory-store', '--local',
     '--persist-to', process.env.E2E_STATE_DIR || path.join(E2E_DIR, '.state'),
-    '--command', "DELETE FROM ip_attempts WHERE kind = 'register'"],
+    '--command', command],
   { cwd: path.join(E2E_DIR, '..', 'worker'), stdio: 'ignore' })
 }
 

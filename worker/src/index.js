@@ -14,12 +14,13 @@ import {
 } from './storeHandler.js'
 import { handlePastImportCreate, handlePastImportCancel } from './pastImport.js'
 import { handleSessionReopen } from './sessionReopen.js'
-import { handleRegister, handleLogin, handleLogout, verifyAuth, verifyStoreAccess, handlePinChange } from './authHandler.js'
+import { handleRegister, handleLogin, handleLogout, verifyAuth, verifyStoreAccess, handlePinChange, extractBearerToken } from './authHandler.js'
 import { handleAccountDelete } from './accountDeletion.js'
 import { handleImageUpload, handleImageDelete, handleImageGet, purgeShopImages } from './imageHandler.js'
 import { clientIp, isIpBlocked, recordIpFail } from './rateLimiter.js'
 import { securityEvent } from './securityLog.js'
 import { normalizeErrors, recordErrors, safeRecordErrors } from './errorLog.js'
+import { rejectReusedToken, rotateIfDue } from './tokenRotation.js'
 import { savePushSubscription, deletePushSubscription, savePushPrefs, sendTestPush, handleCron, notifyTaskAdded, notifyTaskAssigned, notifyStaffJoin } from './pushHandler.js'
 import { authContext, ctxCan } from './staffHandler.js'
 import { PERMS } from './permissions.js'
@@ -74,9 +75,9 @@ export function isAllowedOrigin(origin, allowedOrigin) {
 function corsHeaders(origin, allowedOrigin) {
   const headers = {
     'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type, Authorization',
-    // サーバーの時刻（CLOCK-001）。端末はこれで自分の時計のずれを直す
-    'Access-Control-Expose-Headers': 'X-Server-Time',
+    'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Token-Rotate',
+    // サーバーの時刻（CLOCK-001）。端末はこれで自分の時計のずれを直す。X-Auth-Token は入れ替えた新しいトークン（SEC-006）
+    'Access-Control-Expose-Headers': 'X-Server-Time, X-Auth-Token',
     'X-Server-Time': String(Date.now()),
     'Vary': 'Origin',
   }
@@ -245,7 +246,27 @@ export async function purgeAccountRooms(rooms, shopCode) {
 }
 
 export default {
+  // ログインのトークン（SEC-006・D-058）: 入れ替え済みの古いトークンが猶予の後に使われたら、同じ流れを全部取り消す（この要求も通らない）。
+  // 端末が入れ替えてよい（X-Token-Rotate: 1）と言い、要求が成功したら、1日たったトークンを入れ替えて X-Auth-Token で渡す
   async fetch(request, env, ctx) {
+    const bearer = env.DB ? extractBearerToken(request) : null
+    if (bearer) await rejectReusedToken(env.DB, bearer).catch(e => console.warn('[token] reuse check failed:', e?.message ?? e))
+    const res = await _fetch(request, env, ctx)
+    if (!bearer || request.headers.get('X-Token-Rotate') !== '1' || res.status < 200 || res.status >= 300 || res.webSocket) return res
+    const next = await rotateIfDue(env.DB, bearer).catch(e => { console.warn('[token] rotate failed:', e?.message ?? e); return null })
+    if (!next) return res
+    const out = new Response(res.body, res)
+    out.headers.set('X-Auth-Token', next)
+    return out
+  },
+
+  async scheduled(event, env, ctx) {
+    ctx.waitUntil(handleCron(env))
+  },
+}
+
+async function _fetch(request, env, ctx) {
+  {
     // 検証環境だけ、失敗応答へ原因の要約を載せる（本番は DEBUG_ERRORS を設定しない）
     setDebugErrors(env.DEBUG_ERRORS === '1')
 
@@ -1150,9 +1171,5 @@ export default {
       }
       return jsonResponse({ code: 'internal_error', error: 'サーバーでエラーが発生しました。しばらく待ってから再度お試しください' }, 500, origin, allowedOrigin)
     }
-  },
-
-  async scheduled(event, env, ctx) {
-    ctx.waitUntil(handleCron(env))
-  },
+  }
 }

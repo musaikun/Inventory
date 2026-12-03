@@ -51,6 +51,31 @@ describe('apiFetch', () => {
     expect(captured.opts.headers['Authorization']).toBe('Bearer tok123')
   })
 
+  it('入れ替えを頼み、新しいトークンが返れば保存して知らせる（SEC-006）', async () => {
+    const { apiFetch, TOKEN_ROTATED_EVENT } = await importApi('https://sync.example.dev')
+    localStorage.setItem('_auth_token', 'old')
+    let captured, notified
+    window.addEventListener(TOKEN_ROTATED_EVENT, e => { notified = e.detail }, { once: true })
+    vi.stubGlobal('fetch', async (url, opts) => {
+      captured = opts
+      return { ok: true, headers: { get: k => (k === 'X-Auth-Token' ? 'new' : null) }, json: async () => ({}) }
+    })
+    await apiFetch('/store/ABCDEF/config')
+    expect(captured.headers['X-Token-Rotate']).toBe('1')
+    expect(localStorage.getItem('_auth_token')).toBe('new')
+    expect(notified).toBe('new')
+  })
+
+  it('送った後にログアウトしていたら新しいトークンを受け取らない', async () => {
+    const { adoptRotatedToken } = await importApi('https://sync.example.dev')
+    localStorage.setItem('_auth_token', 'other')
+    expect(adoptRotatedToken('old', 'new')).toBe(false)
+    expect(localStorage.getItem('_auth_token')).toBe('other')
+    localStorage.removeItem('_auth_token')
+    expect(adoptRotatedToken('old', 'new')).toBe(false)
+    expect(localStorage.getItem('_auth_token')).toBeNull()
+  })
+
   it('トークンが無ければ Authorization を付けない', async () => {
     const { apiFetch } = await importApi('https://sync.example.dev')
     let captured

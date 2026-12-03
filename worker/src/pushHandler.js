@@ -1,3 +1,4 @@
+import { cleanupExpiredTokens } from './tokenRotation.js'
 import { cleanupErrors } from './errorLog.js'
 import { JOIN_KIND, joinTaskText, responsibleAdmin } from './staffJoinTask.js'
 import { backfillItemIds } from './itemIdBackfill.js'
@@ -175,6 +176,11 @@ export async function handleCron(env) {
     await cleanupStaffRecords(env.DB)
   } catch (error) {
     console.warn('[staff] cleanup failed:', error?.message ?? error)
+  }
+  try {
+    await cleanupExpiredTokens(env.DB)   // 期限の切れたログインのトークン（SEC-006。以前は残り続けていた）
+  } catch (error) {
+    console.warn('[token] cleanup failed:', error?.message ?? error)
   }
   try {
     await cleanupErrors(env.DB)   // エラーの記録は30日（OBS-001）

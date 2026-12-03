@@ -6,6 +6,7 @@ import {
   ACCOUNT_DELETION_INTERNAL_HEADER, ROUTE_KEYS,
 } from './constants.js'
 import { verifyAuthToken } from './authHandler.js'
+import { rejectReusedToken } from './tokenRotation.js'
 import { authContext, ctxCan } from './staffHandler.js'
 import { securityEvent } from './securityLog.js'
 import { clampClientMs } from './workerUtils.js'   // 端末の時刻は未来すぎれば今（CLOCK-001）
@@ -1154,6 +1155,8 @@ export class RoomDO {
     if (!shopCode || !this.env?.DB) return false
     try {
       const token = String(rawToken ?? '').slice(0, MAX_TOKEN_LEN)
+      // 入れ替え済みの古いトークンが猶予の後に使われたら、同じ流れを取り消して断る（SEC-006）
+      if (token && await rejectReusedToken(this.env.DB, token)) return false
       const tokenStore = await verifyAuthToken(this.env.DB, token)
       return !!tokenStore && tokenStore === shopCode
     } catch (e) {

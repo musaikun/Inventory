@@ -106,7 +106,7 @@ Pro Reviewは2026-08-23にD1 `0016`、専用Worker、Pages `develop@4add746`（A
 |---|---:|---|---|---|
 | REF-001 | P2 | 保留 | 未割当 | 大型コンポーネントと composable を段階分割 |
 | PERF-001 | P2 | 保留 | 未割当 | フロント bundle を分割 |
-| SEC-006 | P2 | 保留 | 未割当 | 店舗コード・PIN・保存トークンを再評価 |
+| SEC-006 | P2 | 完了 | Claude | トークンを1日ごとに入れ替え・再利用で一式失効・期限切れ掃除（D-058）。Cookie化は WEB-001 後 |
 | CFG-001 | P2 | 保留 | 未割当 | Claude Code の古い hook/command を可搬化 |
 
 ## 統合済みの課題（新規IDは作らない）

@@ -1,6 +1,7 @@
 // ── 認証（店舗アカウント登録・ログイン・トークン検証）────────────────────────
 
 import { _now, genUniqueShopCode } from './workerUtils.js'
+import { revokeTokenFamily } from './tokenRotation.js'
 import { LOGIN_WINDOW_MS, LOGIN_MAX_FAILS, TOKEN_EXPIRY_MS, MAX_STORE_NAME_LEN, PBKDF2_ITERATIONS, OWNER_PIN_DIGITS, PIN_UPGRADE_DAYS } from './constants.js'
 import { pinProblem } from './staffHandler.js'
 import { entitlement } from './entitlements.js'
@@ -252,9 +253,8 @@ export async function handlePinChange(db, request, body) {
 // POST /auth/logout
 export async function handleLogout(db, request) {
   const token = extractBearerToken(request)
-  if (token) {
-    await db.prepare('DELETE FROM auth_tokens WHERE token IN (?, ?)').bind(...await tokenKeys(token)).run()
-  }
+  // 入れ替えてきた同じ流れのトークンもまとめて消す（SEC-006）
+  if (token) await revokeTokenFamily(db, token)
   return { ok: true }
 }
 

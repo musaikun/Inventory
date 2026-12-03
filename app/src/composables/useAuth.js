@@ -8,6 +8,9 @@ import { setStaffIdentity, setOwnerIdentity, deviceName, actorId } from './useDe
 // ── モジュールスコープ シングルトン ───────────────────────────────────────────
 const _token     = ref(localStorage.getItem(STORAGE_KEYS.authToken)     ?? null)
 const _storeName = ref(localStorage.getItem(STORAGE_KEYS.authStoreName) ?? null)
+// サーバーがトークンを入れ替えたら（SEC-006。api.js が保存済み）手元の値も合わせる
+// （api.js を mock するテストでも壊れないよう、import せずイベントで受ける）
+try { window.addEventListener('pantops:token-rotated', e => { if (e.detail) _token.value = e.detail }) } catch (_) {}
 // スタッフとしてログインしているとき { id, name, role }。null ならオーナー（今の店舗ログイン）
 function _readStaff() { try { return JSON.parse(localStorage.getItem(STORAGE_KEYS.authStaff) || 'null') } catch (_) { return null } }
 const _staff = ref(_readStaff())
