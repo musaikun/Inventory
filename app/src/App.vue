@@ -43,9 +43,10 @@ import {
   saveInventoryToD1, loadInventoryFromD1, saveState,
   saveOrderToD1, loadOrdersFromD1,
   loadMovementsFromD1, resumePendingSaves, pendingCount, rejectedSaves,
-  noteAuthInvalidated, clearAuthBlock, queuePendingSave,
+  noteAuthInvalidated, clearAuthBlock, queuePendingSave, noteConfigBase, setConfigRebaseHook,
 } from './composables/useStore.js'
 import { setTaskNoticeCallback } from './composables/useTasks.js'
+import { diffConfig, applyConfigPatch } from './services/configPatch.js'
 import { buildCompletionRequest, completionErrorMessage, COMPLETION_STOCK } from './services/sessionCompletion.js'
 import { resumeAfterLogin } from './services/authResume.js'
 import { categoryOrderOf } from './services/snapshotView.js'
@@ -449,7 +450,7 @@ async function _startSessionView({ loadConfig = true } = {}) {
       loadHistoryFromD1(),
     ])
     if (loadConfig && remoteConfig?.order?.length && (!pendingSession.value?.id || config.isCustom)) {
-      applyRemoteConfig(remoteConfig)
+      _adoptConfigFromD1(remoteConfig)
     }
     await _syncHistoryFromD1(remoteHistory)
   } catch (_) {
@@ -467,7 +468,7 @@ async function _pullAccountConfig() {
       loadHistoryFromD1(),
     ])
     if (remoteConfig?.order?.length && (!pendingSession.value?.id || config.isCustom)) {
-      applyRemoteConfig(remoteConfig)
+      _adoptConfigFromD1(remoteConfig)
     }
     await _syncHistoryFromD1(remoteHistory)
   } catch (_) {
@@ -1090,6 +1091,23 @@ function _configPayload() {
   return serializeConfigData()
 }
 
+// サーバーの設定を手元に当て、そこを「前に受けた版」として覚える（次の保存は差分だけ・SYNC-1b）
+function _adoptConfigFromD1(remote) {
+  applyRemoteConfig(remote)
+  noteConfigBase(_configPayload(), remote?._version)
+}
+// 保存の間に他の人が設定を変えていた: サーバーの重ねた設定にそろえ、送った後に手元で変えた分を重ね直す
+setConfigRebaseHook((serverCfg, version, sent) => {
+  const mine = diffConfig(sent, _configPayload())
+  applyRemoteConfig(serverCfg)
+  noteConfigBase(_configPayload(), version)
+  if (mine) {
+    applyRemoteConfig(applyConfigPatch(_configPayload(), mine))
+    _persistConfigToD1()
+  }
+  showToast('他の端末の変更も取り込みました', 2500, 'update')
+})
+
 // 即時に現在の config を D1 へ保存（空リスト開始の確定など、デバウンスを待てない場面用）
 function _persistConfigToD1() {
   clearTimeout(_configSaveTimer)
@@ -1539,7 +1557,7 @@ onMounted(async () => {
       ])
       bootProgress.value = 0.8
       if (remoteConfig?.order?.length && (!pendingSession.value?.id || config.isCustom)) {
-        applyRemoteConfig(remoteConfig)
+        _adoptConfigFromD1(remoteConfig)
       }
       await _syncHistoryFromD1(remoteHistory)
     } catch (_) {

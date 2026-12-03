@@ -1,5 +1,6 @@
 // ── 店舗コード方式 データ永続化 API（Cloudflare D1）────────────────────────────
 
+import { applyConfigPatch } from './configPatch.js'
 import { itemIdMapJson, itemIdFromMapSql } from './itemId.js'
 import { canUnmark } from './taskRights.js'
 import { dayJst } from './taskWrite.js'
@@ -108,6 +109,43 @@ export async function handleConfigGet(db, code) {
   return row ? JSON.parse(row.config_json) : null
 }
 
+/** 設定と版番号（SYNC-1b）。版の列が無い（マイグレーション前の）D1 では 0 */
+export async function handleConfigGetVersioned(db, code) {
+  let row
+  try { row = await db.prepare('SELECT config_json, version FROM store_configs WHERE shop_code = ?').bind(code).first() }
+  catch (_) { row = await db.prepare('SELECT config_json FROM store_configs WHERE shop_code = ?').bind(code).first() }
+  return row ? { config: JSON.parse(row.config_json), version: Number(row.version) || 0 } : { config: null, version: 0 }
+}
+
+/**
+ * PUT /store/:code/config（差分・SYNC-1b）。今の設定に差分を重ね、版を1つ進める。
+ * 同時に2つ来ても片方を消さないよう、読んだ版のままのときだけ書く（違えば読み直して重ね直す）。
+ * @param {(prev: object, next: object) => Promise<object|{ _deny: Response }>} check 権限・金額の確かめ（next を直して返す）
+ * @returns {{ ok: true, version: number, prevVersion: number, config: object } | { _deny: Response } | { _status: number, error: string }}
+ */
+export async function handleConfigPatch(db, code, patch, check) {
+  if (_tooLarge(patch)) return { _status: 413, error: 'データサイズが大きすぎます' }
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const { config, version } = await handleConfigGetVersioned(db, code)
+    const prev = config ?? {}
+    let next = applyConfigPatch(prev, patch)
+    // 品目の ID は消さない（丸ごとの保存と同じ・ITEM-001）
+    if (prev.itemIds && next.itemIds) next.itemIds = mergeItemIds(prev.itemIds, next.itemIds)
+    const checked = await check(prev, next)
+    if (checked?._deny) return checked
+    next = checked
+    const now = _now()
+    const json = JSON.stringify(next)
+    const res = config === null
+      ? await db.prepare('INSERT INTO store_configs (shop_code, config_json, updated_at, version) VALUES (?, ?, ?, 1) ON CONFLICT(shop_code) DO NOTHING')
+        .bind(code, json, now).run()
+      : await db.prepare('UPDATE store_configs SET config_json = ?, updated_at = ?, version = version + 1 WHERE shop_code = ? AND version = ?')
+        .bind(json, now, code, version).run()
+    if ((res?.meta?.changes ?? 0) > 0) return { ok: true, version: version + 1, prevVersion: version, config: next }
+  }
+  return { _status: 409, code: 'config_busy', error: '設定の保存が重なりました。少ししてからもう一度保存してください' }
+}
+
 // 品目の ID の表を重ねる（ITEM-001）。送られた対応を正とし、前の対応は残す。
 // ただし名前を変えて ID が別の名前へ移ったものは、古い名前の対応を落とす（同じ名前で作り直した品目に古い ID を渡さない）
 export function mergeItemIds(prev, next) {
@@ -146,10 +184,21 @@ export async function handleConfigPut(db, code, body) {
     } catch (_) { /* 前の値が読めなければそのまま保存する */ }
   }
   const now = _now()
-  await db.prepare(`
-    INSERT INTO store_configs (shop_code, config_json, updated_at) VALUES (?, ?, ?)
-    ON CONFLICT(shop_code) DO UPDATE SET config_json = excluded.config_json, updated_at = excluded.updated_at
-  `).bind(code, JSON.stringify(body), now).run()
+  if (body && typeof body === 'object' && '_version' in body) { body = { ...body }; delete body._version }
+  try {
+    // 丸ごとの保存（古い端末）も版を進める（差分で保存する端末が、置き換わったことに気づけるように）
+    await db.prepare(`
+      INSERT INTO store_configs (shop_code, config_json, updated_at, version) VALUES (?, ?, ?, 1)
+      ON CONFLICT(shop_code) DO UPDATE SET config_json = excluded.config_json, updated_at = excluded.updated_at, version = store_configs.version + 1
+    `).bind(code, JSON.stringify(body), now).run()
+  } catch (e) {
+    if (!/version/i.test(String(e?.message ?? e))) throw e
+    // 版の列が無い（マイグレーション前）D1
+    await db.prepare(`
+      INSERT INTO store_configs (shop_code, config_json, updated_at) VALUES (?, ?, ?)
+      ON CONFLICT(shop_code) DO UPDATE SET config_json = excluded.config_json, updated_at = excluded.updated_at
+    `).bind(code, JSON.stringify(body), now).run()
+  }
   return { ok: true }
 }
 

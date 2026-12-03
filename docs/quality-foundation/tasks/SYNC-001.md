@@ -9,8 +9,9 @@ User（2026-12-03）: ルームの外でも、スタッフ同士の競合・上�
 
 ## 段階
 - SYNC-1a 業務: `changed`＋`base` を送り、サーバーが重ねる（`worker/src/taskPatch.js`）。返事の `task`・`conflicts`・`deleted` を端末が反映して知らせる。同じ日・同じ文面は足すときに確かめる — 2026-12-03 実装
-- SYNC-1b 設定: 変えたところだけ＋版番号（migration）。古い全体での上書きを受けない
+- SYNC-1b 設定: 変えたところだけ＋版番号（migration 0041・`configPatch.js` を app/worker に同じ内容で）。`POST /config/patch`（古い Worker では 404 → 丸ごとで送り直す）— 2026-12-03 実装
 - SYNC-2 店に1本の常時接続（店の DO）。業務・在庫の数・在席・連絡の「変わった」を流す。設定は流さない
 
 ## 検証
+- SYNC-1b: worker `npm test` 813 pass（`configPatch.test.js`）／ app `npm test` 2369 pass（`useStore.configPatch.test.js`）／ core `sync-merge.spec.js` 5 pass ／ E2E 全体 32 pass ／ build OK
 - SYNC-1a: worker `npm test` 804 pass（`taskPatch.test.js`）／ app `npm test` 2364 pass ／ `e2e/tests/core/sync-merge.spec.js` 3 pass ／ build OK

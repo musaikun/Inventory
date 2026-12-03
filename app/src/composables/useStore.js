@@ -1,4 +1,5 @@
 import { ref, computed } from 'vue'
+import { diffConfig } from '../services/configPatch.js'
 import { STORAGE_KEYS } from '../utils/storageKeys.js'
 import { HTTP_BASE as BASE, apiFetch as _api } from '../utils/api.js'
 import { onReconnect } from './useConnectivity.js'
@@ -79,7 +80,8 @@ const _queueVersion = ref(0)   // 同じ件数のまま中身が差し替わっ�
 export const pendingCount = computed(() => _pendingSize.value)
 
 const _ENDPOINT = {
-  config:    { path: (code) => `/store/${code}/config`,     method: 'PUT'  },
+  // 差分（_patch・SYNC-1b）は別の道へ。知らない古い Worker では 404 になり、差分を設定として保存しない
+  config:    { path: (code, p) => (p?._patch ? `/store/${code}/config/patch` : `/store/${code}/config`), method: 'PUT', methodOf: p => (p?._patch ? 'POST' : 'PUT') },
   inventory: { path: (code) => `/store/${code}/inventory`,  method: 'PUT'  },
   snapshot:  { path: (code) => `/store/${code}/history`,    method: 'POST' },
   order:     { path: (code) => `/store/${code}/orders`,     method: 'POST' },
@@ -371,7 +373,7 @@ async function _sendQueued(key, code, generation) {
   const ep = _ENDPOINT[cur.kind]
   if (!ep) { _queue.delete(key); return 'done' }
   try {
-    await _api(ep.path(code), { method: ep.method, body: JSON.stringify(cur.payload) })
+    await _api(ep.path(code, cur.payload), { method: ep.methodOf?.(cur.payload) ?? ep.method, body: JSON.stringify(cur.payload) })
     if (generation !== _saveGeneration || code !== shopCode.value) return 'stale'
     _noteSent(cur.kind, cur.payload)
     _ack(cur.kind, code, cur.resourceId, cur.rev)
@@ -541,7 +543,7 @@ async function _sendOnce({ kind, code, resourceId, payload, rev, generation, ide
   }
   saveState.value = 'saving'
   try {
-    const result = await _api(ep.path(code), { method: ep.method, body: JSON.stringify(payload) })
+    const result = await _api(ep.path(code, payload), { method: ep.methodOf?.(payload) ?? ep.method, body: JSON.stringify(payload) })
     if (generation !== _saveGeneration) return { ok: false, result: null }
     _noteSent(kind, payload)
     // 自分より古い待ち項目を捨てる（古い版で上書きされるのを防ぐ）
@@ -591,7 +593,42 @@ export async function loadConfigFromD1() {
   return _api(`/store/${shopCode.value}/config`).catch(() => null)
 }
 
+// ── 設定は変えたところだけ送る（SYNC-1b・D-053・User決定 2026-12-03）──
+// 以前は丸ごと送り、サーバーはそのまま置き換えた。古い設定を持つ端末の保存で、他の人の変更（発注点・並べ方など）が黙って戻った。
+// サーバーから受けて手元に当てた設定（端末の形）と版を覚えておき、そこからの差分だけを送る。
+// サーバーが版を返さない（古い Worker）・まだ読んでいないときは、これまでどおり丸ごと。
+let _cfgBase = null   // { config, version }
+/** サーバーの設定を手元に当てた直後に呼ぶ（config は当てた後の手元を serialize したもの） */
+export function noteConfigBase(config, version) {
+  const v = Number(version)
+  _cfgBase = config && typeof config === 'object' && Number.isFinite(v) ? { config: JSON.parse(JSON.stringify(config)), version: v } : null
+}
+export function _configBase() { return _cfgBase }
+let _cfgRebaseHook = null
+/** 保存の間に他の人が設定を変えていた: (サーバーの重ねた設定, 版, 送った手元) を受けて手元をそろえる（App） */
+export function setConfigRebaseHook(fn) { _cfgRebaseHook = typeof fn === 'function' ? fn : null }
+
 export async function saveConfigToD1(configData) {
+  const base = _cfgBase
+  if (base) {
+    const patch = diffConfig(base.config, configData)
+    if (!patch) return true
+    const r = await _save('config', '', { _patch: patch, _base: base.version })
+    if (r.ok) {
+      const res = r.result
+      if (res?.config) {
+        const { _version, ...srv } = res.config
+        noteConfigBase(configData, res.version)   // 仮。フックがサーバーの設定を当てて置き直す
+        try { _cfgRebaseHook?.(srv, res.version, configData) } catch (_) { /* そろえられなくても保存はできている */ }
+      } else if (Number.isFinite(Number(res?.version))) {
+        noteConfigBase(configData, res.version)
+      }
+      return true
+    }
+    // 差分を受け付けない（古い Worker の 404 など）: 丸ごとで送り直す
+    if (r.rejected && [404, 405].includes(r.rejected.status)) { _cfgBase = null; return saveConfigToD1(configData) }
+    return false
+  }
   return (await _save('config', '', configData)).ok
 }
 

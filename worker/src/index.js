@@ -1,7 +1,7 @@
 import { RoomDO } from './RoomDO.js'
 import {
   handleStoreGet,
-  handleConfigGet,   handleConfigPut,
+  handleConfigGet, handleConfigGetVersioned, handleConfigPatch,   handleConfigPut,
   handleInventoryGet, handleInventoryPut,
   handleHistoryGet,  handleHistoryGetOne, handleHistoryPost, handleHistoryDelete,
   handleRoomUpdate,
@@ -389,9 +389,41 @@ export default {
         }
         // GET/PUT /store/:code/config
         if (subpath === '/config' && request.method === 'GET') {
-          const cfg = await handleConfigGet(env.DB, code) ?? {}
+          const { config, version } = await handleConfigGetVersioned(env.DB, code)
+          const cfg = config ?? {}
           const money = await _canSeeMoney(env.DB, request, code)
-          return jsonResponse(money ? cfg : stripConfigMoney(cfg), 200, origin, allowedOrigin)
+          // _version: 端末が差分で保存するときの「前に受けた版」（SYNC-1b）
+          return jsonResponse({ ...(money ? cfg : stripConfigMoney(cfg)), _version: version }, 200, origin, allowedOrigin)
+        }
+        // POST /store/:code/config/patch … 変えたところだけ（SYNC-1b・D-053）。今の設定に重ね、版を進める。
+        // その間に他の人が変えていれば（_base が前の版でない）重ねた設定を返す。
+        // 別の道（PUT /config ではない）にしたのは、これを知らない古い Worker が差分を設定そのものとして保存しないため（404 になる）
+        if (subpath === '/config/patch' && request.method === 'POST') {
+          const body = await request.json().catch(() => ({}))
+          if (!body || typeof body !== 'object' || !body._patch || typeof body._patch !== 'object') {
+            return jsonResponse({ code: 'invalid_patch', error: '設定の変更が正しくありません' }, 400, origin, allowedOrigin)
+          }
+          {
+            const ctx = await authContext(env.DB, request)
+            const limited = ctx && !ctx.isAdmin && ctx.role !== 'owner'
+            const money = !limited || ctxCan(ctx, 'money')
+            const r = await handleConfigPatch(env.DB, code, body._patch, async (prev, next) => {
+              if (!limited) return next
+              if (!money) next = restoreConfigMoney(prev, next)
+              const need = configChangePerms(prev, next)
+              if (need.length) {
+                const deny = await _requirePerm(env.DB, request, code, need, origin, allowedOrigin)
+                if (deny) return { _deny: deny }
+              }
+              return next
+            })
+            if (r._deny) return r._deny
+            if (!r.ok) return resultResponse(r, origin, allowedOrigin)
+            const base = Number(body._base)
+            const others = !(Number.isFinite(base) && base === r.prevVersion)
+            return resultResponse({ ok: true, version: r.version,
+              ...(others ? { config: { ...(money ? r.config : stripConfigMoney(r.config)), _version: r.version } } : {}) }, origin, allowedOrigin)
+          }
         }
         if (subpath === '/config' && request.method === 'PUT') {
           let body = await request.json()

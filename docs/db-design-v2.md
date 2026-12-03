@@ -247,7 +247,7 @@ Cloudflare Workers の Cron で日次実行：
 
 | タイミング | D1 | R2 |
 |---|---|---|
-| 設定変更 | `store_configs` 上書き（デバウンス2s） | — |
+| 設定変更 | `store_configs` に差分を重ねる（デバウンス2s・版 `version`・SYNC-1b。版を知らない端末は上書き） | — |
 | 在庫入力中 | `store_inventory` 上書き（デバウンス3s/ホスト） | — |
 | **棚卸完了** | `sessions` 更新 ＋ `inventory_lines` 一括INSERT | 生スナップショットを保存 |
 

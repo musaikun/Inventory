@@ -50,3 +50,39 @@ test('消されたものを直す送信は捨て、deleted で知らせる', asy
   expect(edit.status).toBe(200)
   expect(edit.body).toMatchObject({ stale: true, deleted: true })
 })
+
+test('設定: 古い版から差分で保存しても、その間の他の人の変更は残る。丸ごとの保存も版を進める', async () => {
+  const { code, token } = await newStore()
+  expect((await api('PUT', `/store/${code}/config`, { token, body: { order: ['トマト', 'なす'], units: { トマト: '個', なす: '本' } } })).status).toBe(200)
+  const v0 = (await api('GET', `/store/${code}/config`, { token })).body._version
+  expect(v0).toBeGreaterThan(0)
+
+  // A: 発注点
+  const a = await api('POST', `/store/${code}/config/patch`, { token, body: { _base: v0, _patch: { maps: { reorderPoints: { トマト: 3 } } } } })
+  expect(a.status).toBe(200)
+  expect(a.body.version).toBe(v0 + 1)
+  expect(a.body.config).toBeUndefined()   // 他に変えた人がいなければ設定は返さない
+
+  // B: A を知らない（同じ v0 の）まま品目を足す → A の発注点も残り、重ねた設定が返る
+  const b = await api('POST', `/store/${code}/config/patch`, { token, body: { _base: v0, _patch: { lists: { order: { add: [['ピーマン', 'なす']], remove: [] } }, maps: { units: { ピーマン: '袋' } } } } })
+  expect(b.status).toBe(200)
+  expect(b.body.config.reorderPoints).toEqual({ トマト: 3 })
+  expect(b.body.config.order).toEqual(['トマト', 'なす', 'ピーマン'])
+  expect(b.body.config._version).toBe(v0 + 2)
+
+  const now = (await api('GET', `/store/${code}/config`, { token })).body
+  expect(now.reorderPoints).toEqual({ トマト: 3 })
+  expect(now.units.ピーマン).toBe('袋')
+  expect(now._version).toBe(v0 + 2)
+})
+
+test('設定の差分も、権限の規則は同じ（並べ方の権限が無い人は振り分けを変えられない）', async () => {
+  const { code, token } = await newStore()
+  await api('PUT', `/store/${code}/config`, { token, body: { order: ['トマト'], units: { トマト: '個' } } })
+  const { newStaff } = await import('./client.js')
+  const staff = await newStaff(code, token, '田中', { groups: ['tasks'] })
+  const v = (await api('GET', `/store/${code}/config`, { token: staff.token })).body._version
+  const r = await api('POST', `/store/${code}/config/patch`, { token: staff.token, body: { _base: v, _patch: { maps: { tagsA: { トマト: ['冷蔵庫'] } } } } })
+  expect(r.status).toBe(403)
+  expect((await api('GET', `/store/${code}/config`, { token })).body.tagsA ?? {}).toEqual({})
+})
