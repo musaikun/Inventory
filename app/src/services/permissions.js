@@ -20,7 +20,7 @@ export const GROUP_KEYS = ['inventory', 'tasks', 'data', 'report']
 export const DEFAULT_GROUPS = ['inventory', 'tasks']
 
 export const PERMS = {
-  count:            '数える（ルームに参加）',
+  count:            '数える（招待から参加）',
   'order.draft':    '発注数を入れる',
   move:             '入庫・出庫を入れる',
   'item.add':       '品目を足す',
@@ -33,7 +33,7 @@ export const PERMS = {
   'item.edit':      '品目の情報を直す・写真・非表示',
   'item.admin':     '品目の取り込み・書き出し・削除',
   'item.purge':     '全品目の削除',
-  sort:             '並び替え（振り分け）',
+  sort:             '並べ方',
   orderSettings:    '発注日・締切・発注点',
   'task.create':    'やることを作る',
   'task.deleteOthers': '他の人のやることを消す（管理者だけ）',

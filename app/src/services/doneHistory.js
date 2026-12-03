@@ -5,7 +5,7 @@
  */
 import { localDateKey } from '../utils/localDate.js'
 
-export const KIND_LABEL = { task: 'やること', progress: '進行中', someday: 'いつか' }
+export const KIND_LABEL = { task: 'やること', progress: '進行中', someday: '日付なし' }
 export const CATEGORY_LABEL = { prep: '仕込み', clean: '清掃', order: '発注・納品' }
 export const PERIODS = [
   { days: 7, label: '1週間' }, { days: 30, label: '1か月' }, { days: 90, label: '3か月' }, { days: 365, label: '1年' },

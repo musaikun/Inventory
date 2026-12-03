@@ -2,10 +2,9 @@
 import { askConfirm } from '../composables/askConfirm.js'
 import LineIcon from './LineIcon.vue'
 import { ref, reactive, computed, watch, nextTick, onUnmounted } from 'vue'
-import DismissibleHint from './DismissibleHint.vue'
+import HelpTip from './HelpTip.vue'
 import CountOrderSheet from './CountOrderSheet.vue'
 import { latestCountOrder, orderByCount } from '../services/countOrder.js'
-import { isHintShown } from '../composables/useHints.js'
 import { useConfig, AXIS_NAME_MAX, ROUTE } from '../composables/useConfig.js'
 import { useHistory } from '../composables/useHistory.js'
 import { useRowHideSwipe, REVEAL_AT } from '../composables/useRowHideSwipe.js'
@@ -87,7 +86,7 @@ function saveAxis() {
 }
 async function dropAxis(idx) {
   const name = config.axisNames?.[idx]
-  if (!await askConfirm({ title: `グループ「${name}」を削除しますか？`, body: '分類先も、品目の振り分けもすべて外れます。', ok: '削除する', danger: true })) return
+  if (!await askConfirm({ title: `グループ「${name}」を削除しますか？`, body: '分類先も、品目を分けた先もすべて外れます。', ok: '削除する', danger: true })) return
   clearAxis(idx)
   closeAxisPanel()
 }
@@ -142,7 +141,7 @@ function answerRoute(more) {
   routeAsk.value = null
   clearTimeout(_askT)
   setRouteMore(a.item, more)
-  if (more) _showFlash(`「${a.item}」は、全部の場所に入れるまで未振り分けに残ります`, '')
+  if (more) _showFlash(`「${a.item}」は、全部の場所に入れるまで「まだ」に残ります`, '')
 }
 
 // ── 進捗（非表示を除いた品目のうち、1つ以上のグループに入っている数）───────
@@ -1258,9 +1257,9 @@ function confirmDelete() {
   pos.value = kept >= 0 ? kept : clampIndex(snapshot.wheelIndex)
   setWheelState('open')
   const n = snapshot.items.length
-  _offerUndo(`「${g}」を削除しました`, n ? `品目 ${n} 件の振り分けも解除` : '', () => {
+  _offerUndo(`「${g}」を削除しました`, n ? `品目 ${n} 件の分け先も外しました` : '', () => {
     restoreAxisGroup(snapshot.axis, snapshot.name, snapshot.index, snapshot.items)
-    _showFlash(n ? `「${snapshot.name}」を戻しました（品目 ${n} 件の振り分けも復元）`
+    _showFlash(n ? `「${snapshot.name}」を戻しました（品目 ${n} 件の分け先も戻しました）`
                  : `「${snapshot.name}」を戻しました`, '')
   })
 }
@@ -1402,7 +1401,19 @@ function toggleCat(c) { openCat[c] = !openCat[c] }
   <div :class="['af', { route: isRoute }]" @selectstart="onSelectStart">
     <header class="af-head">
       <button class="af-back" @click="emit('close')">‹ 閉じる</button>
-      <span class="af-title"><LineIcon v-if="isRoute" name="route" /> {{ isRoute ? '導線' : axisName ? `${axisName}の並び替え` : '振り分け' }}</span>
+      <span class="af-title"><LineIcon v-if="isRoute" name="route" /> {{ isRoute ? '導線' : axisName ? `${axisName}で分ける` : '分ける' }}</span>
+      <!-- 説明は「?」で開く（以前は ✕ で消せる説明を最初から出していた・UI-006 User 2026-12-03） -->
+      <HelpTip :label="isRoute ? '導線の作り方' : '操作のしかた'">
+        <template v-if="isRoute">
+          <p><b>導線</b>は、棚卸で歩く順番です。</p>
+          <p>1. 下の「＋ 場所を追加」で、冷蔵庫・冷凍庫などを<b>歩く順</b>に作ります<br>
+          2. 場所を選んで、そこにある品目を押して入れます<br>
+          3. 「順番」に切り替えて、棚の上から押すと番号が付きます<br>
+          4. 2か所以上にある品目は「まだ」にすると、全部入れるまで「まだ」に残ります</p>
+        </template>
+        <p v-if="groups.length">品目を<b>長押し</b>すると、{{ G }}をその場で選べます。</p>
+        <p>品目を<b>左にスワイプ</b>すると、非表示にします。</p>
+      </HelpTip>
       <button v-if="axisName && !isRoute" class="af-title-edit" aria-label="分け方の名前を変える・消す" @click="openAxisPanel(activeAxis)">✎</button>
       <button
         v-if="axisName && countSource && axisHasAssignments" class="af-more" aria-label="その他の操作"
@@ -1418,7 +1429,7 @@ function toggleCat(c) { openCat[c] = !openCat[c] }
     <div class="af-progress">
       <div class="af-prog-text">
         <span class="af-prog-icon"><LineIcon :name="allDone ? 'party' : 'box'" /></span>
-        <span>振り分け済み <b>{{ assignedCount }}</b> / {{ total }}</span>
+        <span>分けた品目 <b>{{ assignedCount }}</b> / {{ total }}</span>
         <span v-if="allDone" class="af-done">全部できました！</span>
         <span class="af-prog-pct">{{ progressPct }}%</span>
       </div>
@@ -1443,19 +1454,12 @@ function toggleCat(c) { openCat[c] = !openCat[c] }
       </p>
       <button class="af-empty-go" @click="openAxisPanel(-1)">＋ グループを作る</button>
       <p v-if="genreCount" class="af-empty-g">
-        取込元データ由来の「ジャンル別」（{{ genreCount }}種）は、作らなくてもそのまま並び順に使えます。
+        取込元データ由来の「分類別」（{{ genreCount }}種）は、作らなくてもそのまま並び順に使えます。
       </p>
     </div>
 
     <template v-else>
       <!-- 導線のはじめの説明（✕ で消すまで出す） -->
-      <DismissibleHint v-if="isRoute" id="route-intro" class="af-route-intro">
-        <b>導線</b>は、棚卸で歩く順番です。
-        <span class="af-ri-step"><i>1</i><span>下の「＋ 場所を追加」で、冷蔵庫・冷凍庫などを<b>歩く順</b>に作ります</span></span>
-        <span class="af-ri-step"><i>2</i><span>場所を選んで、そこにある品目を押して入れます</span></span>
-        <span class="af-ri-step"><i>3</i><span>「順番」に切り替えて、棚の上から押すと番号が付きます</span></span>
-        <span class="af-ri-step"><i>4</i><span>2か所以上にある品目は「まだ」にすると、全部入れるまで未振り分けに残ります</span></span>
-      </DismissibleHint>
       <!-- 分け方のタブは外した（入口は在庫タブの並び替えカード）。もう一方へは小さな切り替えで -->
       <!-- まだ振り分けていない並び替えでは主役の入口。振り分け済みなら見出しの ⋯ の中へ下げる -->
       <button v-if="countSource && !axisHasAssignments" type="button" class="af-count-btn" @click="openCountOrder">
@@ -1503,7 +1507,7 @@ function toggleCat(c) { openCat[c] = !openCat[c] }
                 <span class="af-gname">{{ c.name }}</span>
                 <button
                   class="af-gcount"
-                  :aria-label="c.centre ? `${c.name} の振り分け済みを見る` : undefined"
+                  :aria-label="c.centre ? `${c.name} の分けた品目を見る` : undefined"
                   :tabindex="c.centre ? 0 : -1"
                 >{{ c.count }}</button>
               </template>
@@ -1560,7 +1564,7 @@ function toggleCat(c) { openCat[c] = !openCat[c] }
           <input ref="searchEl" v-model="search" class="af-search" type="text" placeholder="品目を検索" />
           <button v-if="search" class="af-search-x" aria-label="検索文字を消す" @click="clearSearch">✕</button>
         </div>
-        <button :class="['af-chip-btn', { on: unassignedOnly }]" @click="unassignedOnly = !unassignedOnly">未振り分けのみ</button>
+        <button :class="['af-chip-btn', { on: unassignedOnly }]" @click="unassignedOnly = !unassignedOnly">まだ分けていない品目だけ</button>
       </div>
       <!-- 互いに排他の「〜のみ」は1段に並べる（折り返すと段の高さが変わり、一覧が上下に動く） -->
       <div v-if="hasUsage || lastSnapItems || hiddenSet.size || hiddenOnly" class="af-only-row">
@@ -1575,10 +1579,6 @@ function toggleCat(c) { openCat[c] = !openCat[c] }
       <p v-if="filterNote" class="af-filter-note">{{ filterNote }}</p>
 
       <!-- 長押し・左スワイプの導線。どちらも見えない操作なので、一度使うまでは出しておく -->
-      <div v-if="!hiddenOnly && poolItems.length && ((!pickHinted && groups.length && isHintShown('assign-longpress')) || (!swipeHinted && isHintShown('assign-swipe')))" class="af-pickhint">
-        <DismissibleHint v-if="!pickHinted && groups.length" id="assign-longpress">品目を<b>長押し</b>すると、{{ G }}をその場で選べます</DismissibleHint>
-        <DismissibleHint v-if="!swipeHinted" id="assign-swipe">品目を<b>左にスワイプ</b>すると、非表示にします</DismissibleHint>
-      </div>
 
       <div
         class="af-list" ref="listEl"
@@ -1665,7 +1665,7 @@ function toggleCat(c) { openCat[c] = !openCat[c] }
           </div>
         </template>
         <div v-if="poolItems.length === 0" class="af-empty">
-          {{ unassignedOnly ? '未振り分けの品目はありません'
+          {{ unassignedOnly ? 'まだ分けていない品目はありません'
            : neverUsedOnly ? '直近3回とも数えていない品目はありません'
            : newOnly ? '前回の棚卸のあとに増えた品目はありません'
            : hiddenOnly ? '非表示の品目はありません'
@@ -1726,7 +1726,7 @@ function toggleCat(c) { openCat[c] = !openCat[c] }
           <span class="af-ename">{{ g }}</span>
           <button
             type="button" class="af-ecount"
-            :aria-label="`${g} の振り分け済み ${groupCount[g] || 0}件を見る`"
+            :aria-label="`${g} の分けた品目 ${groupCount[g] || 0}件を見る`"
             @click="openAssignedFor(g)"
           >{{ groupCount[g] || 0 }}</button>
           <button class="af-ebtn" :aria-label="`${g} の名前を変える`" @click="openRename(g)">✎</button>
@@ -1801,7 +1801,7 @@ function toggleCat(c) { openCat[c] = !openCat[c] }
     >
       <div class="af-sheet">
         <div class="af-sheet-head">
-          <span class="af-sheet-title">{{ target }} の振り分け済み <b>{{ assignedItems.length }}</b></span>
+          <span class="af-sheet-title">{{ target }} の分けた品目 <b>{{ assignedItems.length }}</b></span>
           <template v-if="assignedItems.length > 1">
             <button v-if="sheetSorting" class="af-sheet-sort on" aria-pressed="true" @click="exitSheetSorting">並び替えを終える</button>
             <button v-else class="af-sheet-sort" aria-pressed="false" @click="enterSheetSorting">⇅ 並び替え</button>
@@ -1858,7 +1858,7 @@ function toggleCat(c) { openCat[c] = !openCat[c] }
               <button class="af-sheet-item-go" @click="locate(item)">確認 ›</button>
             </template>
           </div>
-          <div v-if="assignedItems.length === 0" class="af-empty">まだ振り分けられた品目はありません。</div>
+          <div v-if="assignedItems.length === 0" class="af-empty">まだ分けた品目はありません。</div>
         </div>
       </div>
     </div>
@@ -1901,7 +1901,7 @@ function toggleCat(c) { openCat[c] = !openCat[c] }
     <div v-if="restOpen" class="af-dialog-bg af-rest-bg" @click.self="restOpen = false">
       <div class="af-rest" role="dialog" aria-modal="true" aria-label="まだ分けていない品目をまとめる">
         <div class="af-dialog-title">まだ分けていない {{ restItems.length }}品目</div>
-        <p class="af-rest-p">今は扱っていない品目が混ざっていても、ここでまとめれば振り分けを完了にできます。あとから1つずつ別の場所へ移せます。</p>
+        <p class="af-rest-p">今は扱っていない品目が混ざっていても、ここでまとめれば分け終えられます。あとから1つずつ別の場所へ移せます。</p>
         <button type="button" class="af-rest-opt pri" :disabled="!!busy" @click="restToOther()">
           <b><LineIcon name="box" /> 「{{ REST_GROUP }}」にまとめる（{{ restItems.length }}品目）</b>
           <small>数える品目のまま、棚卸の一覧の最後にまとまります<template v-if="!groups.includes(REST_GROUP)">。「{{ REST_GROUP }}」の場所を作ります</template></small>

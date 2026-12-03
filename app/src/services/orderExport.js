@@ -37,7 +37,7 @@ export function buildOrderExport(order, config, { axis = -1, withCode = false } 
   lines.sort((a, b) => (pos.get(a.item) ?? 1e9) - (pos.get(b.item) ?? 1e9))
   const tags = axis === 0 ? config?.tagsA : axis === 1 ? config?.tagsB : null
   const groupOrder = axis === 0 ? (config?.axisGroupsA ?? []) : axis === 1 ? (config?.axisGroupsB ?? []) : []
-  const OTHER = '振り分けなし'
+  const OTHER = '分けていない'
   const groups = new Map()
   for (const l of lines) {
     const g = tags ? (tags[l.item]?.[0] || OTHER) : ''

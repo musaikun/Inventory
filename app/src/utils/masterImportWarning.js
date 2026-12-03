@@ -17,10 +17,10 @@ import { askConfirm, splitMessage } from '../composables/askConfirm.js'
 export function buildMasterImportWarning(currentCount) {
   const n = Number.isFinite(currentCount) && currentCount > 0 ? currentCount : 0
   return [
-    `現在の品目リスト${n}件は、このファイルの内容にすべて置き換わります（追加ではありません）。`,
+    `現在の品目${n}件は、このファイルの内容にすべて置き換わります（追加ではありません）。`,
     '',
     '・ファイルに無い品目は削除されます',
-    '・単価・別名・カテゴリもファイルの内容に置き換わります',
+    '・単価・別名・分類もファイルの内容に置き換わります',
     // 「取り消しはできません」は誤り（undoLastImport がある）。実挙動どおりに書く。
     '・取込の直後にかぎり「取込前に戻す」で1回だけ戻せます',
     '・戻せるのはこの端末のメモリ上だけです。再読み込みや他の変更で戻せなくなります',

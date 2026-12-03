@@ -64,10 +64,10 @@ describe('棚卸・発注中（session）', () => {
   })
 })
 
-describe('ゲスト（request）', () => {
-  it('登録はせず、ホストへの申請として送る', async () => {
+describe('参加者（request）', () => {
+  it('登録はせず、まとめ役への申請として送る', async () => {
     await mount({ context: 'request', initialName: 'レタス' })
-    expect(pri().textContent).toContain('ホストに申請する')
+    expect(pri().textContent).toContain('まとめ役に申請する')
     pri().click(); await tick()
     expect(events.find(e => e[0] === 'request')[1]).toMatchObject({ name: 'レタス' })
     expect(cfg.config.order).not.toContain('レタス')

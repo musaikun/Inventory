@@ -157,12 +157,12 @@ const RECONNECT_DELAYS = [1500, 3000, 6000, 12000, 30000]
 
 // DO から届くエラーコード → ユーザー向けメッセージ（接続時・接続中で共用）
 const WS_ERROR_MESSAGES = {
-  room_not_found:     'ルームが存在しません',
-  session_not_active: 'ホストがまだセッションを開始していません。ホストが「棚卸ルームを開始」するまでお待ちください。',
-  room_full:          'ルームが満員です（上限20名）',
-  name_taken:         'この端末名は既にルーム内で使用されています。設定から別の名前に変更してください。',
-  auth_failed:        'ホスト認証に失敗しました。この端末はホスト権限がありません。',
-  invalid_link:       'この招待リンクは無効です。最新の招待リンク／QRをホストから受け取ってください。',
+  room_not_found:     'この招待は終わっています',
+  session_not_active: 'まとめ役がまだセッションを開始していません。まとめ役が招待するまでお待ちください。',
+  room_full:          '満員です（上限20名）',
+  name_taken:         'この端末名はこの招待の中で使用されています。設定から別の名前に変更してください。',
+  auth_failed:        'まとめ役の確認に失敗しました。この端末はまとめ役の権限がありません。',
+  invalid_link:       'この招待リンクは無効です。最新の招待リンク／QRをまとめ役から受け取ってください。',
 }
 
 // ── deviceName 変更を即時反映 ─────────────────────────────────────────────────
@@ -863,7 +863,7 @@ function _handleMessage(msg) {
       }
       _addSysMsg(isNewSession
         ? 'セッションが開始されました。参加者を招待してください。'
-        : 'ホストが再接続しました。')
+        : 'まとめ役が再接続しました。')
       _onSessionStarted?.(msg.sessionId)
       break
     }
@@ -875,7 +875,7 @@ function _handleMessage(msg) {
       break
 
     case 'dissolved':
-      _addSysMsg('ルームが解散されました')
+      _addSysMsg('招待が終わりました')
       _ws = null
       _resetClientState()
       _onDissolved?.()

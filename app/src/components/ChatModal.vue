@@ -188,7 +188,7 @@ function needsDateSep(idx) {
       <!-- ヘッダー -->
       <div class="chat-header">
         <span class="chat-title"><LineIcon name="chat" /> チャット</span>
-        <span class="chat-room">ルーム {{ state.roomCode }}</span>
+        <span class="chat-room">招待 {{ state.roomCode }}</span>
         <button class="chat-close-btn" @click="$emit('close')">×</button>
       </div>
 

@@ -208,11 +208,11 @@ describe('日誌（月のカレンダー → 日を押すとタイムライン�
     expect(kindOf(form)).toBe('本日')
     await click(row(form, 'day'))
     await click(btn('日付なし', form))
-    expect(kindOf(form)).toBe('いつか')
+    expect(kindOf(form)).toBe('日付なし')
     await click(form.querySelector('.ta-go'))
     expect(T.somedayTasks.value.map(t => t.text)).toEqual(['メニュー表の作り直し'])
     const ad = [...host.querySelectorAll('.dt-ad')].find(x => x.textContent.includes('メニュー表の作り直し'))
-    expect(ad.textContent).toContain('いつか')
+    expect(ad.textContent).toContain('日付なし')
   })
 
   it('管理者は「見せる人」の行で、全員／管理者だけを選べる（既定は全員）', async () => {

@@ -23,7 +23,7 @@ const emit = defineEmits(['close'])
 
 // 権限の4つのまとまり（User決定 2026-10-15）
 const GROUPS = [
-  { key: 'inventory', label: '在庫管理', note: '数える・入出庫・発注・棚卸の開始と完了・ルームを作る・並び替え・金額を見る' },
+  { key: 'inventory', label: '在庫管理', note: '数える・入出庫・発注・棚卸の開始と完了・招待する・並び替え・金額を見る' },
   { key: 'tasks',     label: 'タスク管理', note: 'やることを作る（完了の印は誰でも）' },
   { key: 'data',      label: 'データの更新', note: '品目の取り込み・書き出し・品目の情報を直す・発注日と発注点' },
   { key: 'report',    label: 'レポート・分析・証跡', note: 'レポート・過去の履歴・ほかのスタッフの使用履歴' },

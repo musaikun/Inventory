@@ -38,7 +38,7 @@ const totalCount = computed(() => props.total ?? props.rows.length)
 const sortMode = ref('file')
 const sortTabs = computed(() => {
   const t = [{ k: 'file', label: '取込順' }]
-  if (has('category')) t.push({ k: 'category', label: 'ジャンル' })
+  if (has('category')) t.push({ k: 'category', label: '分類' })
   if (has('axisA')) t.push({ k: 'axisA', label: props.fields.find(f => f.key === 'axisA')?.label ?? '並び替え①' })
   if (has('axisB')) t.push({ k: 'axisB', label: props.fields.find(f => f.key === 'axisB')?.label ?? '並び替え②' })
   t.push({ k: 'name', label: '五十音' })
@@ -124,7 +124,7 @@ watch(() => props.mode, (m) => { sticky.value = m === 'stay'; run() })
             <tr>
               <th v-if="visible('code')" class="c-code">コード</th>
               <th>品目</th>
-              <th v-if="visible('axisA') || visible('axisB')" class="c-mid">振り分け</th>
+              <th v-if="visible('axisA') || visible('axisB')" class="c-mid">分け先</th>
               <th v-if="visible('price')" class="c-amt">単価</th>
             </tr>
           </thead>
@@ -144,7 +144,7 @@ watch(() => props.mode, (m) => { sticky.value = m === 'stay'; run() })
                 <span class="pg" :class="asmClass(visible('axisA') ? 'axisA' : 'axisB')">
                   <span v-if="visible('axisA') && r.axisA" class="pgchip">{{ r.axisA }}</span>
                   <span v-if="visible('axisB') && r.axisB" class="pgchip">{{ r.axisB }}</span>
-                  <span v-if="!(visible('axisA') && r.axisA) && !(visible('axisB') && r.axisB)" class="pgnone">未振り分け</span>
+                  <span v-if="!(visible('axisA') && r.axisA) && !(visible('axisB') && r.axisB)" class="pgnone">まだ</span>
                 </span>
               </td>
               <td v-if="visible('price')" class="c-amt"><span :class="asmClass('price')">{{ r.price }}</span></td>

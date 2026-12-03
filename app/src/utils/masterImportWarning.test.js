@@ -9,11 +9,11 @@ describe('buildMasterImportWarning', () => {
     expect(msg).toContain('すべて置き換わります')
   })
 
-  it('「追加ではない」と、消えるもの（品目・単価・別名・カテゴリ）を明示する', () => {
+  it('「追加ではない」と、消えるもの（品目・単価・別名・分類）を明示する', () => {
     const msg = buildMasterImportWarning(50)
     expect(msg).toContain('追加ではありません')
     expect(msg).toContain('ファイルに無い品目は削除されます')
-    expect(msg).toContain('単価・別名・カテゴリ')
+    expect(msg).toContain('単価・別名・分類')
     // 「取り消しはできません」は実装（undoLastImport）と食い違う旧文言。
     // 1回だけ戻せること、その退避が端末のメモリ上だけであることを明示する。
     expect(msg).not.toContain('取り消しはできません')

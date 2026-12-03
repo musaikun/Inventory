@@ -37,7 +37,7 @@ const items = computed(() => {
   }
   // 並びは棚卸の順路に合わせる（棚卸 → 準備）。入出庫の記録の画面は入口を外した（User 2026-10-04。入出庫は品目シートで）
   list.push({ view: 'sessions', icon: 'home', label: 'ホーム',     sub: '在庫・履歴・管理' })
-  list.push({ view: 'master',   icon: 'library', label: '品目マスタ', sub: '棚卸の準備・リスト管理' })
+  list.push({ view: 'master',   icon: 'library', label: '品目', sub: '棚卸の準備・リスト管理' })
   return list
 })
 
@@ -84,7 +84,7 @@ const activeView = computed(() =>
         <span class="dt-nav-sync-dot" aria-hidden="true"></span>
         <span class="dt-nav-sync-body">
           <span class="dt-nav-sync-title">
-            {{ syncConnected ? `ルーム ${syncRoomCode}` : '再接続中…' }}
+            {{ syncConnected ? `招待 ${syncRoomCode}` : '再接続中…' }}
           </span>
           <span class="dt-nav-sync-sub">{{ participantCount }}名が参加中</span>
         </span>

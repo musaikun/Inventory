@@ -6,7 +6,7 @@
  * 先に訊き、直近の在庫から「仮」の値を出す（services/assumedOrderBase）。
  * 仮の値は保存しない。実績が貯まれば自動で替わり、人が入れた値だけが残る。
  */
-import DismissibleHint from './DismissibleHint.vue'
+import HelpTip from './HelpTip.vue'
 import { ref, computed } from 'vue'
 import { useEscapeKey } from '../composables/useEscapeKey.js'
 import { defaultStockDays, DEFAULT_LEAD_DAYS, DEFAULT_SAFETY_DAYS } from '../services/assumedOrderBase.js'
@@ -60,7 +60,7 @@ const summary = computed(() => {
   if (!a) return ''
   const days = a.stockDays ?? defaultStockDays(props.intervalDays, a.safetyDays)
   const cats = Object.keys(a.stockDaysByCategory ?? {}).length
-  return `届くまで${a.leadDays}日・余裕${a.safetyDays}日・${days}日分${cats ? `（ジャンル別 ${cats}件）` : ''}`
+  return `届くまで${a.leadDays}日・余裕${a.safetyDays}日・${days}日分${cats ? `（分類別 ${cats}件）` : ''}`
 })
 
 // ── 一覧 ──
@@ -87,7 +87,7 @@ const groups = computed(() => {
   for (const r of props.rows) {
     if (filter.value !== 'all' && kindOf(r) !== filter.value) continue
     if (q && !r.item.includes(q)) continue
-    const g = r.category || '（ジャンルなし）'
+    const g = r.category || '（分類なし）'
     if (!out.has(g)) out.set(g, [])
     out.get(g).push(r)
   }
@@ -102,7 +102,10 @@ function resetReorder(item) { emit('setReorder', item, '') }
   <div class="modal-overlay" @click.self="emit('close')">
     <div class="modal-sheet ob-sheet" role="dialog" aria-modal="true">
       <div class="sheet-handle"></div>
-      <div class="sheet-title">発注点を設定</div>
+      <div class="sheet-title">発注点を設定 <HelpTip label="仮・実績・手動とは">
+        <b>仮</b> は直近の在庫と仮定からの値で、棚卸や発注が重なると <b>実績</b> に自動で替わります。
+        数字を入れると <b>手動</b> になり、自動では変わりません。
+      </HelpTip></div>
 
       <!-- 仮定 -->
       <section v-if="editing" class="ob-card">
@@ -139,7 +142,7 @@ function resetReorder(item) { emit('setReorder', item, '') }
             <button v-else type="button" class="ob-link" @click="stock = null">目安（{{ autoStock }}日分）に戻す</button>
           </div>
           <button v-if="categories.length" type="button" class="ob-link" @click="showCats = !showCats">
-            {{ showCats ? '▴' : '▾' }} ジャンルごとに変える
+            {{ showCats ? '▴' : '▾' }} 分類ごとに変える
           </button>
           <div v-if="showCats" class="ob-cats">
             <label v-for="c in categories" :key="c" class="ob-cat">
@@ -161,11 +164,6 @@ function resetReorder(item) { emit('setReorder', item, '') }
         <button type="button" class="ob-link" @click="editing = true">仮定を変える</button>
       </section>
 
-      <DismissibleHint id="order-base" tag="p" class="ob-desc">
-        <span class="ob-badge assumed">仮</span> は直近の在庫と仮定からの値で、棚卸や発注が重なると
-        <span class="ob-badge actual">実績</span> に自動で替わります。数字を入れると
-        <span class="ob-badge manual">手動</span> になり、自動では変わりません。
-      </DismissibleHint>
 
       <input v-model="query" type="search" class="ob-search" placeholder="品目名で探す" aria-label="品目名で探す" />
       <div class="ob-filters">

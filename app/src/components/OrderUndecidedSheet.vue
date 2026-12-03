@@ -29,7 +29,7 @@ onUnmounted(registerInnerLayerCloser(() => { emit('cancel'); return true }))
         <ul class="ou-list">
           <li v-for="n in items" :key="n">{{ n }}<small v-if="stockOnly.includes(n)">在庫だけ入力</small></li>
         </ul>
-        <p v-if="closesRoom" class="ou-note">ゲストへ完了通知を送り、ルームを閉じます。</p>
+        <p v-if="closesRoom" class="ou-note">参加者へ完了通知を送り、招待を終えます。</p>
         <div class="ou-acts">
           <button type="button" class="ou-btn sec" @click="emit('cancel')">戻って入れる</button>
           <button type="button" class="ou-btn pri" @click="emit('ok')">発注なしで完了</button>

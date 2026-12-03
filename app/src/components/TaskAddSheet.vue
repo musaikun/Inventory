@@ -166,7 +166,7 @@ const kind = computed(() => {
   if (repeat.value !== 'none') return { k: 'repeat', label: '定期' }
   if (deadline.value) return { k: 'progress', label: `${_md(deadline.value).replace(/（.）/, '')}まで` }
   if (tbd.value) return { k: 'progress', label: '締め切り未定' }
-  if (!day.value) return { k: 'someday', label: 'いつか' }
+  if (!day.value) return { k: 'someday', label: '日付なし' }
   if (day.value === today) return { k: 'today', label: '本日' }
   return { k: 'plan', label: '予定' }
 })
@@ -458,7 +458,7 @@ onUnmounted(registerInnerLayerCloser(() => { if (open.value) { open.value = ''; 
                     <button v-else type="button" :class="['d', { on: c.on, today: c.today }]" :disabled="c.off" :data-day="c.key" @click="pickDay(c)">{{ c.d }}</button>
                   </template>
                 </div>
-                <button v-if="open === 'day' && day && !editing && !isEventMode" type="button" class="ta-clear" @click="clearDay">日付なし（いつか）にする</button>
+                <button v-if="open === 'day' && day && !editing && !isEventMode" type="button" class="ta-clear" @click="clearDay">日付なしにする</button>
                 <button v-if="open === 'deadline' && !isEventMode && !tbd" type="button" class="ta-clear ta-tbd" @click="setTbd">未定にする<small>いつ終わるか分からない（修理など）</small></button>
                 <button v-if="open === 'deadline' && (isEventMode ? deadline : canClearDeadline)" type="button" class="ta-clear" @click="clearDeadline">{{ isEventMode ? '終わりの日を外す（1日だけ）' : '締め切りを外す' }}</button>
               </div>

@@ -20,7 +20,7 @@ import { notify } from '../composables/askConfirm.js'
 import LineIcon from './LineIcon.vue'
 import { ref, computed, watch, onUnmounted } from 'vue'
 import { can, denyMessage } from '../composables/useAuth.js'
-import DismissibleHint from './DismissibleHint.vue'
+import HelpTip from './HelpTip.vue'
 import { useConfig, itemIdOf } from '../composables/useConfig.js'
 import { useStockView } from '../composables/useStockView.js'
 import { registerInnerLayerCloser } from '../composables/appMenuState.js'
@@ -176,7 +176,7 @@ const chips = computed(() => {
   const out = []
   if (reorderSetCount.value) out.push({ key: 'low', label: '要補充', n: reorderCount.value, warn: reorderCount.value > 0 })
   if (expiryMap.value.size) out.push({ key: 'exp', label: '期限', n: expiryMap.value.size, warn: true })
-  out.push({ key: 'check', label: '要確認', n: checkMap.value.size, warn: checkMap.value.size > 0 })
+  out.push({ key: 'check', label: '情報不足', n: checkMap.value.size, warn: checkMap.value.size > 0 })
   if (hiddenCount.value || excludedCount.value) out.push({ key: 'hidden', label: '非表示', n: hiddenCount.value })
   // 同じ品目らしい組があるときだけ（ITEM-001 I-5）。押すと候補の一覧（絞り込みではない）
   if (dupCount.value) out.push({ key: 'dup', label: '重複かも', n: dupCount.value, warn: false })
@@ -324,7 +324,6 @@ onUnmounted(registerInnerLayerCloser(() => {
 
     <div v-else class="sp-body">
       <input v-model="search" type="text" class="sp-search" placeholder="品目名で絞り込み" />
-      <DismissibleHint id="stock-basis2" tag="p" class="sp-hint">数字は<b>棚卸の数に入庫・出庫を足し引きした数</b>です。使った分は出庫で減らします。</DismissibleHint>
 
       <div class="sp-chips" role="group" aria-label="絞り込み">
         <button
@@ -332,6 +331,13 @@ onUnmounted(registerInnerLayerCloser(() => {
           :class="['sp-chip', { on: activeFilter === c.key, warn: c.warn }]" :aria-pressed="activeFilter === c.key"
           @click="onChip(c)"
         >{{ c.label }}<span class="sp-chip-n">{{ c.n }}</span><span v-if="activeFilter === c.key" class="sp-chip-x" aria-hidden="true">✕</span></button>
+        <!-- 説明は「?」で開く（最初から出していた説明はやめた・UI-006 User 2026-12-03）。絞り込み中はその説明 -->
+        <HelpTip class="sp-help" label="この数字とは">
+          <template v-if="activeFilter === 'low'">発注点を設定した {{ reorderSetCount }}品目のうち、在庫が発注点以下の品目です。</template>
+          <template v-else-if="activeFilter === 'exp'">入庫のときに入れた期限が3日以内・切れた品目です。残りは古い入庫から使ったとみなして出しています。</template>
+          <template v-else-if="activeFilter === 'check'">空欄のある品目・しばらく数えていない品目です。行を押して品目シートの「直す」で埋めると、一覧から外れます。</template>
+          <template v-else>数字は<b>棚卸の数に入庫・出庫を足し引きした数</b>です。使った分は出庫で減らします。</template>
+        </HelpTip>
       </div>
 
       <!-- 発注から入庫（まだ入庫していない発注・D-050） -->
@@ -344,15 +350,6 @@ onUnmounted(registerInnerLayerCloser(() => {
         <HiddenItemsList :editable="!locked" />
       </template>
       <template v-else>
-      <DismissibleHint v-if="activeFilter === 'low'" id="stock-low" tag="p" class="sp-hint">
-        発注点を設定した {{ reorderSetCount }}品目のうち、在庫が発注点以下の品目です。
-      </DismissibleHint>
-      <DismissibleHint v-if="activeFilter === 'exp'" id="stock-exp" tag="p" class="sp-hint">
-        入庫のときに入れた期限が3日以内・切れた品目です。残りは古い入庫から使ったとみなして出しています。
-      </DismissibleHint>
-      <DismissibleHint v-if="activeFilter === 'check'" id="stock-check" tag="p" class="sp-hint">
-        空欄のある品目・しばらく数えていない品目です。行をタップして品目シートの「直す」で埋めると、一覧から外れます。
-      </DismissibleHint>
       <InventoryTable
         ref="tableRef"
         :inventory="{}"
@@ -509,6 +506,7 @@ onUnmounted(registerInnerLayerCloser(() => {
 
 .sp-chips { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; margin: 0 12px 8px; padding: 2px 0; }
 .sp-chips::-webkit-scrollbar { display: none; }
+.sp-help { margin-left: auto; align-self: center; padding-left: 2px; color: #64748b; }
 .sp-chip {
   flex: none; display: inline-flex; align-items: center; gap: 5px; min-height: 36px;
   border: 1px solid var(--border); background: var(--surface); color: var(--text); border-radius: 999px;

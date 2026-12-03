@@ -217,7 +217,7 @@ function submit() {
   <div class="modal-overlay" @click.self="close">
     <div class="modal-sheet if-sheet" role="dialog" aria-modal="true" :aria-label="isEdit ? '品目の情報' : '品目を追加'">
       <div class="sheet-handle"></div>
-      <div class="if-title">{{ isEdit ? '品目の情報' : isRequest ? '品目の追加をホストに申請' : context === 'session' ? '新しい品目を登録' : '品目を追加' }}</div>
+      <div class="if-title">{{ isEdit ? '品目の情報' : isRequest ? '品目の追加をまとめ役に申請' : context === 'session' ? '新しい品目を登録' : '品目を追加' }}</div>
 
       <label class="if-label" for="if-name">品目名{{ isEdit ? '' : '（必須）' }}</label>
       <!-- 名前も変えられる（ITEM-001 I-5）。記録は品目の ID で結ぶので、前の棚卸・入出庫・期限はこの品目の記録として続く -->
@@ -245,7 +245,7 @@ function submit() {
       </div>
 
       <button v-if="!isEdit && !showDetails" type="button" class="if-more" @click="showDetails = true">
-        ＋ 詳しく（{{ imageEnabled ? '写真・' : '' }}単位・入数・ジャンル・単価）
+        ＋ 詳しく（{{ imageEnabled ? '写真・' : '' }}単位・入数・分類・単価）
       </button>
       <template v-if="isEdit || showDetails">
       <div v-if="imageEnabled" class="if-photo">
@@ -290,7 +290,7 @@ function submit() {
       </div>
       <div class="if-two">
         <div>
-          <label class="if-label" for="if-cat">ジャンル</label>
+          <label class="if-label" for="if-cat">分類</label>
           <input id="if-cat" v-model="category" class="if-input" maxlength="20" list="if-cats" placeholder="未設定" />
           <datalist id="if-cats"><option v-for="c in categoryOptions" :key="c" :value="c" /></datalist>
         </div>
@@ -302,7 +302,7 @@ function submit() {
       </template>
 
       <p v-if="!isEdit" class="if-note">
-        <template v-if="isRequest">ホストが承認すると、数量を入れられます。</template>
+        <template v-if="isRequest">まとめ役が承認すると、数量を入れられます。</template>
         <template v-else-if="context === 'session'">登録すると、続けて数量を入れます。</template>
         <template v-else>在庫数はここでは入れません。最初の数は棚卸で数えます。</template>
       </p>
@@ -337,7 +337,7 @@ function submit() {
         <button class="if-btn pri" type="button" :disabled="!canSave || imgBusy" @click="submit">
           {{ isEdit ? '保存'
             : (confirmedSimilar && confirmedSimilar === trimmed ? '別の品目として追加'
-            : isRequest ? 'ホストに申請する'
+            : isRequest ? 'まとめ役に申請する'
             : context === 'session' ? '登録して数量へ'
             : '追加して次へ') }}
         </button>

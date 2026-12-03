@@ -62,8 +62,8 @@ afterEach(() => {
   app = null; host = null
 })
 
-describe('InventoryTable — ゲストの非表示申請', () => {
-  it('ゲストが引き切ると request-hide を出す（その場では隠さない）', async () => {
+describe('InventoryTable — 参加者の非表示申請', () => {
+  it('参加者が引き切ると request-hide を出す（その場では隠さない）', async () => {
     const onHideItem = vi.fn(), onRequestHide = vi.fn()
     await mount({ ...asGuest, onHideItem, onRequestHide })
 
@@ -75,7 +75,7 @@ describe('InventoryTable — ゲストの非表示申請', () => {
     expect(onHideItem).not.toHaveBeenCalled()
   })
 
-  it('ゲストの浅いスワイプは確認ダイアログを出し、申請だと書いてある', async () => {
+  it('参加者の浅いスワイプは確認ダイアログを出し、申請だと書いてある', async () => {
     const onHideItem = vi.fn(), onRequestHide = vi.fn()
     await mount({ ...asGuest, onHideItem, onRequestHide })
 
@@ -84,7 +84,7 @@ describe('InventoryTable — ゲストの非表示申請', () => {
     await release(el)
     await click(action())
 
-    expect(dialog().textContent).toContain('ホストに申請')
+    expect(dialog().textContent).toContain('まとめ役に申請')
     expect(onRequestHide).not.toHaveBeenCalled()          // ダイアログを出しただけ
 
     await click(host.querySelector('.hide-dialog-ok'))
@@ -92,7 +92,7 @@ describe('InventoryTable — ゲストの非表示申請', () => {
     expect(onHideItem).not.toHaveBeenCalled()
   })
 
-  it('ホストは従来どおり hide-item を出す', async () => {
+  it('まとめ役は従来どおり hide-item を出す', async () => {
     const onHideItem = vi.fn(), onRequestHide = vi.fn()
     await mount({ onHideItem, onRequestHide })
 

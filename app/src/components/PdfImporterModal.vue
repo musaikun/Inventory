@@ -73,11 +73,11 @@ function applyItems(items) {
   preview.value = items
   const gm = {}
   for (const { category } of items) {
-    const key = category || '（カテゴリなし）'
+    const key = category || '（分類なし）'
     gm[key] = (gm[key] ?? 0) + 1
   }
   groupMap.value = gm
-  status.value = { type: 'success', msg: `${items.length}件の品目を検出（${Object.keys(gm).length}カテゴリ）` }
+  status.value = { type: 'success', msg: `${items.length}件の品目を検出（${Object.keys(gm).length}分類）` }
   return true
 }
 
@@ -182,7 +182,7 @@ function onImport() {
   <div class="modal-overlay" @click.self="$emit('close')">
     <div class="modal-sheet importer-sheet">
       <div class="sheet-handle"></div>
-      <div class="sheet-title">棚卸記入表 → 品目リスト変換<span class="beta-tag">β</span></div>
+      <div class="sheet-title">棚卸記入表 → 品目に変換<span class="beta-tag">β</span></div>
       <p class="beta-note">
         PDF・Excel の自動読み取りはβ機能です。レイアウトによっては列がずれることがあります。
         次の画面で追加・更新の内容を確認してから取り込んでください。
@@ -242,7 +242,7 @@ function onImport() {
         <div class="preview-title-row">
           <span class="preview-title">品目一覧</span>
           <button class="toggle-btn" @click="showDetail = !showDetail">
-            {{ showDetail ? 'カテゴリ集計' : '詳細一覧' }}
+            {{ showDetail ? '分類ごとの集計' : '詳細一覧' }}
           </button>
         </div>
 
@@ -264,7 +264,7 @@ function onImport() {
                 <th>商品コード</th>
                 <th>入数</th>
                 <th>前月実績</th>
-                <th>カテゴリ</th>
+                <th>分類</th>
               </tr>
             </thead>
             <tbody>

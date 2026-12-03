@@ -116,7 +116,7 @@ const filterMode   = ref('all')       // 'all' | 'filled' | 'empty'
 const sortOpts = computed(() => {
   const opts = [
     ...(hasRoute.value ? [{ value: 'route', label: '導線' }] : []),
-    { value: 'category', label: 'ジャンル' },
+    { value: 'category', label: '分類' },
   ]
   const names = config.value.axisNames ?? ['', '']
   if (names[0]) opts.push({ value: 'axisA', label: names[0] })
@@ -1022,7 +1022,7 @@ function fmtYen(n) {
             </span>
           </th>
           <th class="th-qty" :class="{ 'th-qty-order': orderMode }">{{
-            preview ? ($slots.qty ? '設定' : _isHiddenMode ? '非表示日時' : '振り分け') : '数量' }}</th>
+            preview ? ($slots.qty ? '設定' : _isHiddenMode ? '非表示日時' : '分け先') : '数量' }}</th>
           <th v-if="showAmount" class="th-amount">金額</th>
         </tr>
       </thead>
@@ -1103,7 +1103,7 @@ function fmtYen(n) {
                 <button class="delete-confirm-no"  @click="cancelDelete">キャンセル</button>
               </div>
               <div v-else-if="conflictLocked?.has(row.item)" class="conflict-indicator">
-                <LineIcon name="zap" /> 競合中 — ホストが解決中
+                <LineIcon name="zap" /> 競合中 — まとめ役が解決中
               </div>
               <div v-else-if="typingMap?.[row.item]" class="typing-indicator">
                 <LineIcon name="pencil" /> {{ typingMap[row.item].name }}が入力中…
@@ -1111,7 +1111,7 @@ function fmtYen(n) {
               <div v-else-if="(preview && $slots.qty) || row.lotSize || row.prevMonth || noteMap?.[row.item]" class="hints-row">
                 <template v-if="preview && $slots.qty">
                   <span v-for="g in previewGroups(row)" :key="g" class="prev-hint group-hint">{{ g }}</span>
-                  <span v-if="previewGroups(row).length === 0" class="prev-hint">未振り分け</span>
+                  <span v-if="previewGroups(row).length === 0" class="prev-hint">まだ</span>
                 </template>
                 <span v-if="noteMap?.[row.item]" class="prev-hint note-hint">{{ noteMap[row.item] }}</span>
                 <span v-if="row.lotSize"   class="prev-hint lot-hint">ケース入数: {{ row.lotSize }}</span>
@@ -1150,7 +1150,7 @@ function fmtYen(n) {
               </div>
               <div v-else-if="preview && !$slots.qty" class="preview-groups">
                 <span v-for="g in previewGroups(row)" :key="g" class="preview-group-chip">{{ g }}</span>
-                <span v-if="previewGroups(row).length === 0" class="preview-group-none">未振り分け</span>
+                <span v-if="previewGroups(row).length === 0" class="preview-group-none">まだ</span>
               </div>
               <!-- 数量セル。画面ごとに出す値が違う（棚卸=入力値、在庫=理論在庫）ので親が差し替える -->
               <slot v-else name="qty" :row="row">
@@ -1197,11 +1197,11 @@ function fmtYen(n) {
     <div v-if="hideDialogItem" class="hide-dialog-overlay" @click.self="cancelHideDialog">
       <div class="hide-dialog">
         <div class="hide-dialog-title">
-          {{ hideIsRequest ? 'この品目の非表示をホストに申請しますか？' : 'この品目を非表示にしますか？' }}
+          {{ hideIsRequest ? 'この品目の非表示をまとめ役に申請しますか？' : 'この品目を非表示にしますか？' }}
         </div>
         <div class="hide-dialog-name">{{ hideDialogItem }}</div>
         <div v-if="hideIsRequest" class="hide-dialog-note">
-          ホストが承認すると、参加者全員の一覧から外れます
+          まとめ役が承認すると、参加者全員の一覧から外れます
         </div>
         <div class="hide-dialog-actions">
           <button class="hide-dialog-cancel" @click="cancelHideDialog">キャンセル</button>

@@ -25,9 +25,9 @@ describe('発注の書き出し', () => {
     expect(exportLine({ item: 'トマト缶', qty: 3, unit: '缶', lot: '24缶' })).toBe('トマト缶　3口')
     expect(exportLine({ item: '牛乳', qty: 6, unit: '本', lot: 1 }, { code: 'A1' })).toBe('A1 牛乳　6本')
   })
-  it('仕入先ごとに、並び替えの順・品目リストの順で分ける。振り分けなしは最後', () => {
+  it('仕入先ごとに、並び替えの順・品目の順で分ける。振り分けなしは最後', () => {
     const g = buildOrderExport(order, config, { axis: 1 })
-    expect(g.map(x => x.name)).toEqual(['乳業', '八百屋', '振り分けなし'])
+    expect(g.map(x => x.name)).toEqual(['乳業', '八百屋', '分けていない'])
     expect(g[1].text).toBe('キャベツ　1.5玉\nトマト缶　3口')
     expect(g[2].lines).toEqual(['パスタ　2口'])
   })

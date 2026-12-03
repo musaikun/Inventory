@@ -169,7 +169,7 @@ watch(() => props.item, () => { note.value = ''; selDay.value = localDateKey() }
         <div class="is-info">
           <div><small>単位</small><b>{{ unit || '—' }}</b></div>
           <div><small>ケース入数</small><b>{{ lot || '—' }}</b></div>
-          <div><small>ジャンル</small><b>{{ category || '—' }}</b></div>
+          <div><small>分類</small><b>{{ category || '—' }}</b></div>
           <div><small>単価</small><b>{{ price != null && price !== '' ? `¥${Number(price).toLocaleString('ja-JP')}` : '—' }}</b></div>
           <div><small>商品コード</small><b>{{ code || '—' }}</b></div>
           <div><small>写真</small><b>{{ imageRef ? 'あり' : 'なし' }}</b></div>

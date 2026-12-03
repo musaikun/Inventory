@@ -233,11 +233,11 @@ function onOverlay() {
         <div class="da-warn-box">
           <div class="da-warn-head"><LineIcon name="alert" /> 次のデータがすべて削除され、復元できません</div>
           <ul class="da-warn-list">
-            <li>品目リスト・辞書・単価</li>
+            <li>品目・辞書・単価</li>
             <li>棚卸データと履歴</li>
             <li>発注・入出庫の記録</li>
             <li>店舗設定・ログイン情報（PIN）</li>
-            <li>通知の購読・共有ルーム</li>
+            <li>通知の購読・招待</li>
             <li>この端末の設定（端末名・端末ID・天気の位置情報）</li>
           </ul>
           <p class="da-warn-note">削除後は同じ店舗コードでログインできなくなります。</p>

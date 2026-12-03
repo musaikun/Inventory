@@ -1,11 +1,11 @@
 <script setup>
 import { useEscapeKey } from '../composables/useEscapeKey.js'
 /**
- * 品目の点検。入数・単位・単価・ジャンルが空の品目と、しばらく数えていない品目を出し、
+ * 品目の点検。入数・単位・単価・分類が空の品目と、しばらく数えていない品目を出し、
  * その場で埋める／非表示にする。設定済み品目一覧は確認専用なので、直す操作はこのページに分けている。
  */
 import { ref, computed } from 'vue'
-import DismissibleHint from './DismissibleHint.vue'
+import HelpTip from './HelpTip.vue'
 import { useConfig } from '../composables/useConfig.js'
 import { useHistory } from '../composables/useHistory.js'
 import { ITEM_CHECKS, itemCheckRows } from '../utils/itemCheck.js'
@@ -71,14 +71,13 @@ function hide(item) {
   <div class="ic-page" role="dialog" aria-modal="true" aria-label="品目の点検">
     <header class="ic-header">
       <button class="ic-back" @click="emit('close')">‹ 戻る</button>
-      <span class="ic-title">品目の点検</span>
+      <span class="ic-title">品目の点検 <HelpTip label="品目の点検とは">
+        入数・単位・単価・分類が空の品目と、しばらく数えていない品目です。行を押すと、
+        その場で埋めたり非表示にしたりできます。非表示の品目は数えていません。
+      </HelpTip></span>
       <span class="ic-count">{{ allRows.length }}件</span>
     </header>
     <div class="ic-scroll">
-      <DismissibleHint id="item-check" tag="p" class="ic-desc">
-        入数・単位・単価・ジャンルが空の品目と、しばらく数えていない品目です。行を押すと、
-        その場で埋めたり非表示にしたりできます。非表示の品目は数えていません。
-      </DismissibleHint>
 
       <div class="ic-chips">
         <button type="button" :class="['ic-chip', { on: filter === 'all' }]" @click="filter = 'all'">すべて {{ allRows.length }}</button>
@@ -121,7 +120,7 @@ function hide(item) {
             <input v-model="draft.price" class="ic-input" type="number" inputmode="decimal" min="0" placeholder="円" />
           </label>
           <label class="ic-field">
-            <span class="ic-label">ジャンル</span>
+            <span class="ic-label">分類</span>
             <input v-model="draft.category" class="ic-input" type="text" list="ic-genres" placeholder="選ぶか入力" />
           </label>
           <button type="button" class="ic-save" @click="save(r.item)">保存</button>

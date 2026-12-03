@@ -87,7 +87,7 @@ const _ENDPOINT = {
   task:      { path: (code) => `/store/${code}/tasks`,      method: 'POST' },
 }
 const _LABEL = {
-  config: '品目リスト', inventory: '棚卸データ', snapshot: '棚卸の明細',
+  config: '品目', inventory: '棚卸データ', snapshot: '棚卸の明細',
   order: '発注', movement: '入出庫', task: 'やること',
 }
 

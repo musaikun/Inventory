@@ -212,7 +212,7 @@ export function useSessionLauncher() {
    * @returns {object|null} 作ったセッション。null = 失敗（error に理由）
    */
   async function startOrder() {
-    if (itemCount.value === 0) { error.value = '先に品目マスタを登録してください（取込む、または棚卸で追加）'; return null }
+    if (itemCount.value === 0) { error.value = '先に品目を登録してください（取込む、または棚卸で追加）'; return null }
     startingKind.value = 'order'
     error.value = ''
     try {

@@ -32,7 +32,7 @@ const {
 // 受付終了（保存せずルームを閉じる・ゲスト全員退室）
 async function onCloseRoom() {
   const guestCount = participantList.value.length - 1
-  if (!await askConfirm({ title: 'ルームを閉じますか？', body: guestCount > 0 ? 'ゲストは全員退室します。' : '', ok: 'ルームを閉じる', danger: true })) return
+  if (!await askConfirm({ title: '招待を終えますか？', body: guestCount > 0 ? '参加者は全員退室します。' : '', ok: '招待を終える', danger: true })) return
   await dissolveRoom()
   view.value = 'home'
   emit('close')
@@ -110,7 +110,7 @@ async function onCreateRoom() {
     await _generateQR()
     showQR.value = true
   } catch (e) {
-    createError.value = state.error || 'ルームを作成できませんでした'
+    createError.value = state.error || '招待を始められませんでした'
   }
 }
 
@@ -165,7 +165,7 @@ const urlCopied = ref(false)
 const canNativeShare = typeof navigator !== 'undefined' && typeof navigator.share === 'function'
 
 function _inviteText() {
-  return `${actLabel.value}ルームへの招待です。下記リンクから参加してください。`
+  return `${actLabel.value}への招待です。下記リンクから参加してください。`
 }
 
 async function onCopyUrl() {
@@ -182,7 +182,7 @@ async function onNativeShare() {
   const url = getShareUrl()
   if (!url) return
   try {
-    await navigator.share({ title: `${actLabel.value}ルーム招待`, text: _inviteText(), url })
+    await navigator.share({ title: `${actLabel.value}への招待`, text: _inviteText(), url })
   } catch (_) { /* ユーザーがキャンセル */ }
 }
 
@@ -196,7 +196,7 @@ function onShareLine() {
 function onShareMail() {
   const url = getShareUrl()
   if (!url) return
-  const subject = encodeURIComponent(`${actLabel.value}ルームへの招待`)
+  const subject = encodeURIComponent(`${actLabel.value}への招待`)
   const body    = encodeURIComponent(`${_inviteText()}\n\n${url}`)
   window.location.href = `mailto:?subject=${subject}&body=${body}`
 }
@@ -221,7 +221,7 @@ function onShareMail() {
         </div>
 
         <button class="btn btn-primary sync-main-btn" @click="onCreateRoom">
-          <LineIcon name="link" /> {{ actLabel }}ルームを開始
+          <LineIcon name="link" /> {{ actLabel }}に招待する
         </button>
 
         <div v-if="createError" class="msg error" style="margin-top:10px">
@@ -236,7 +236,7 @@ function onShareMail() {
 
       <!-- ==== ホスト画面 ==== -->
       <template v-else-if="view === 'host'">
-        <div class="sheet-title">ルームを共有</div>
+        <div class="sheet-title">招待する</div>
 
         <!-- 参加受付状態 -->
         <div class="accepting-card">
@@ -275,8 +275,8 @@ function onShareMail() {
         </button>
 
         <div v-if="showQR && qrDataUrl" class="qr-wrap">
-          <img :src="qrDataUrl" alt="ルーム参加QR" class="qr-img" />
-          <div class="qr-hint">このQRコードを読み取るとルームに参加できます</div>
+          <img :src="qrDataUrl" alt="参加QR" class="qr-img" />
+          <div class="qr-hint">このQRコードを読み取ると参加できます</div>
         </div>
 
         <div class="participants-section">
@@ -303,7 +303,7 @@ function onShareMail() {
         <div class="sheet-title">端末名を設定</div>
 
         <div class="sync-intro">
-          ルームに参加するには端末名が必要です。<br>
+          参加するには端末名が必要です。<br>
           他の参加者にはこの名前が表示されます。
         </div>
 
@@ -327,7 +327,7 @@ function onShareMail() {
 
       <!-- ==== ゲスト画面（参加中）==== -->
       <template v-else-if="view === 'guest'">
-        <div class="sheet-title">ルーム参加中</div>
+        <div class="sheet-title">参加中</div>
 
         <div class="connect-status connected">
           <span class="status-dot"></span>

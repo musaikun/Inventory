@@ -76,7 +76,7 @@ function apply() {
       <p v-if="preview?.same?.length" class="co-same">{{ preview.same.join('・') }} は今と同じ順です</p>
       <button v-if="preview?.changed?.length" type="button" class="co-go" @click="apply">{{ preview.changed.length }}つの場所を並べ直す</button>
       <button v-else type="button" class="co-go" disabled>今と同じ順です（変わる場所はありません）</button>
-      <button type="button" class="co-alt" @click="emit('switch-create')">場所の分け方から作り直す（今の振り分けは上書き）</button>
+      <button type="button" class="co-alt" @click="emit('switch-create')">場所の分け方から作り直す（今の分け方は上書き）</button>
     </div>
 
     <template v-else>
