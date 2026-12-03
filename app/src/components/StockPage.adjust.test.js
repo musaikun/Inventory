@@ -76,4 +76,34 @@ describe('在庫の画面でそのまま入出庫', () => {
     expect(pm('トマト', '1入れる')).toBeNull()
     expect(cell('トマト')).toBeNull()
   })
+
+  it('包装: 1ケース＝10袋＝500個。＋は1ケース・−は1個、テンキーで袋を選べる。内訳を出す（D-050）', async () => {
+    cfg.addItem('紙カップ', 5, '資材', '個')
+    cfg.config.lotSizes.紙カップ = '500'
+    cfg.config.packs = { 紙カップ: { inner: { name: '袋', size: 50 } } }
+    await mount()
+    await click(pm('紙カップ', '500入れる'))
+    expect(cell('紙カップ').textContent).toContain('+500')
+    await click(pm('紙カップ', '1減らす'))
+    expect(cell('紙カップ').textContent).toContain('+499')
+    await click(cell('紙カップ'))
+    await click([...$('.sq-unit').querySelectorAll('button')].find(b => b.textContent.startsWith('袋')))
+    await click([...$('.sq').querySelectorAll('.numpad-btn')].find(b => b.textContent === 'C'))
+    await click([...$('.sq').querySelectorAll('.numpad-btn')].find(b => b.textContent === '2'))
+    expect($('.sq-after').textContent).toContain('＝ 100個')
+    expect($('.sq-pk').textContent).toBe('1ケース ＝ 10袋 ＝ 500個')
+    await click($('.sq-btn.pri'))
+    expect(cell('紙カップ').textContent).toContain('+100')
+  })
+
+  it('ケース入数が決まっていない品目は、その場で一度だけ決めて次から使う', async () => {
+    await mount()
+    await click(cell('トマト'))
+    await click([...$('.sq-unit').querySelectorAll('button')].find(b => b.textContent.includes('入数を決める')))
+    const inp = $('.sq-ask input[aria-label="ケース入数"]'); inp.value = '24'; inp.dispatchEvent(new Event('input')); await tick()
+    await click([...$('.sq-ask').querySelectorAll('button')].find(b => b.textContent === '次からこれを使う'))
+    expect(cfg.config.lotSizes.トマト).toBe('24')
+    expect($('.sq-ask')).toBeNull()
+    expect([...$('.sq-unit').querySelectorAll('button')].find(b => b.classList.contains('on')).textContent).toContain('ケース')
+  })
 })

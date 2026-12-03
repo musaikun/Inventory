@@ -3,13 +3,13 @@
  *
  * config は丸ごと PUT されるので、何を変えたかはサーバーで前と比べて判断する。
  * - 品目が消えた → item.admin（削除・取込の全入れ替え・全品目の削除）
- * - 今ある品目の情報（単位・単価・ジャンル・コード・入数・写真・非表示）→ item.edit
+ * - 今ある品目の情報（単位・単価・ジャンル・コード・入数・包装・写真・非表示）→ item.edit
  * - 並び替え（振り分け・並び替えの名前・分類先・並び）→ sort
  * - 発注点・補充目標・発注日と締切・発注の前提 → orderSettings
  * - 新しい品目を足しただけ（その品目の情報を含む）・辞書（音声の言い換え）→ 誰でも（item.add）
  * 返すのは要る権限の配列（空なら誰でも）。
  */
-const ITEM_MAPS = ['units', 'prices', 'categories', 'codes', 'prevMonths', 'lotSizes', 'images']
+const ITEM_MAPS = ['units', 'prices', 'categories', 'codes', 'prevMonths', 'lotSizes', 'packs', 'images']   // packs = 包装（D-050）
 const SORT_MAPS = ['tagsA', 'tagsB', 'tagsR']   // tagsR = 棚卸の導線（2026-10-30）
 const ORDER_MAPS = ['reorderPoints', 'replenishTargets']
 

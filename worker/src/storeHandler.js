@@ -137,6 +137,8 @@ export async function handleConfigPut(db, code, body) {
       // 統合の付け替え・「別の品目」の組（ITEM-001 I-5）: 知らない古い端末の保存では前の値を残す。知っている端末の値が正（元に戻すで消えるため重ねない）
       if (body.itemAliases === undefined && prev?.itemAliases !== undefined) body = { ...body, itemAliases: prev.itemAliases }
       if (body.notDuplicates === undefined && prev?.notDuplicates !== undefined) body = { ...body, notDuplicates: prev.notDuplicates }
+      // 包装（ケース・間の単位・＋−の増え方・D-050）: 知らない古い端末の保存では前の値を残す
+      if (body.packs === undefined && prev?.packs !== undefined) body = { ...body, packs: prev.packs }
       if (lacksRoute && Array.isArray(prev?.axisGroupsR)) {
         body = { ...body }
         for (const k of ROUTE_KEYS) if (prev[k] !== undefined) body[k] = prev[k]

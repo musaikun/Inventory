@@ -107,6 +107,8 @@ export function normalizeConfig(src = {}) {
     // 統合の付け替え・「別の品目」の組（ITEM-001 I-5）。無い（古い端末）なら送らない
     ...(src.itemAliases && typeof src.itemAliases === 'object' && !Array.isArray(src.itemAliases) ? { itemAliases: src.itemAliases } : {}),
     ...(Array.isArray(src.notDuplicates) ? { notDuplicates: src.notDuplicates } : {}),
+    // 包装（ケース・間の単位・＋−の増え方・D-050）。無い（古い端末）なら送らない＝受けた端末が手元の値を残す
+    ...(src.packs && typeof src.packs === 'object' && !Array.isArray(src.packs) ? { packs: src.packs } : {}),
     axisNames:     Array.isArray(src.axisNames) ? src.axisNames : ['', ''],
     tagsA:         src.tagsA         ?? {},
     tagsB:         src.tagsB         ?? {},

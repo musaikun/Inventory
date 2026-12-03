@@ -1114,7 +1114,7 @@ function fmtYen(n) {
                   <span v-if="previewGroups(row).length === 0" class="prev-hint">未振り分け</span>
                 </template>
                 <span v-if="noteMap?.[row.item]" class="prev-hint note-hint">{{ noteMap[row.item] }}</span>
-                <span v-if="row.lotSize"   class="prev-hint lot-hint">入数: {{ row.lotSize }}</span>
+                <span v-if="row.lotSize"   class="prev-hint lot-hint">ケース入数: {{ row.lotSize }}</span>
                 <span v-if="row.prevMonth" class="prev-hint">前月: {{ row.prevMonth }}</span>
               </div>
             </td>

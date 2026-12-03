@@ -82,3 +82,15 @@ describe('handleConfigPut: 統合の付け替え（ITEM-001 I-5）', () => {
     expect(db.saved.itemAliases).toEqual({})
   })
 })
+
+describe('handleConfigPut: 包装（D-050）', () => {
+  const P = { 紙カップ: { inner: { name: '袋', size: 50 }, step: 'case' } }
+  it('知らない古い端末の保存では前の包装を残し、知っている端末の値が正', async () => {
+    const db = fakeDb({ order: ['紙カップ'], packs: P })
+    await handleConfigPut(db, 'ABCD', { order: ['紙カップ'] })
+    expect(db.saved.packs).toEqual(P)
+    const db2 = fakeDb({ order: ['紙カップ'], packs: P })
+    await handleConfigPut(db2, 'ABCD', { order: ['紙カップ'], packs: {} })
+    expect(db2.saved.packs).toEqual({})
+  })
+})

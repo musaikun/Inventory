@@ -50,7 +50,10 @@ const config = reactive({
   codes:          {},
   categoryCodes:  {},
   prevMonths:     {},
-  lotSizes:       {},
+  lotSizes:       {},   // ケース入数（在庫の単位でいくつ入っているか）
+  // 包装（D-050・2026-12-03）: { [品目]: { inner?: { name: '袋', size: 50 }, caseName?: 'ケース', step?: 'case'|'inner'|'unit' } }
+  //   inner = ケースと1個の間の単位（任意）。step = ＋−の増え方（無ければ ＋はケース・−は1個）
+  packs:          {},
   reorderPoints:  {},        // 品目 → 発注点（この理論在庫以下で「要補充」）。手動設定
   replenishTargets: {},      // 品目 → 補充目標（発注してここまで戻す）。未設定は自動算出
   images:         {},        // 品目 → 画像の参照 '<店舗コード>/<id>'（R2。services/itemImages.js）
@@ -136,6 +139,7 @@ function _serializeConfigData() {
     categoryCodes: config.categoryCodes,
     prevMonths:    config.prevMonths,
     lotSizes:      config.lotSizes,
+    packs:         config.packs,
     reorderPoints: config.reorderPoints,
     replenishTargets: config.replenishTargets,
     images:        config.images,
@@ -181,6 +185,7 @@ function _assignConfigData(src) {
   config.categoryCodes = src.categoryCodes ?? {}
   config.prevMonths    = src.prevMonths    ?? {}
   config.lotSizes      = src.lotSizes      ?? {}
+  config.packs         = src.packs && typeof src.packs === 'object' && !Array.isArray(src.packs) ? src.packs : {}
   config.reorderPoints = src.reorderPoints ?? {}
   config.replenishTargets = src.replenishTargets ?? {}
   config.images        = src.images && typeof src.images === 'object' && !Array.isArray(src.images) ? src.images : {}
@@ -619,6 +624,7 @@ export function useConfig() {
     config.categoryCodes = {}
     config.prevMonths    = {}
     config.lotSizes      = {}
+    config.packs         = {}
     config.reorderPoints = {}
     config.replenishTargets = {}
     config.images        = {}
@@ -650,6 +656,7 @@ export function useConfig() {
     config.categoryCodes = {}
     config.prevMonths    = {}
     config.lotSizes      = {}
+    config.packs         = {}
     config.reorderPoints = {}
     config.replenishTargets = {}
     config.images        = {}
@@ -801,7 +808,7 @@ export function useConfig() {
   // keep に無い値（単価・写真・発注点など）は drop から引き継ぐ。drop は品目の一覧から外れる（消した品目の扱いにはしない）。
   // 音声の辞書は drop の名前でも keep が出るようにする。単位が違えば止める。
   // 戻り値: { ok: true, undo } ／ { ok: false, reason: 'missing' | 'same' | 'unit' | 'name' }
-  const MERGE_FILL = ['units', 'prices', 'categories', 'codes', 'lotSizes', 'images', 'prevMonths', 'reorderPoints', 'replenishTargets', 'tagsA', 'tagsB', 'tagsR']
+  const MERGE_FILL = ['units', 'prices', 'categories', 'codes', 'lotSizes', 'packs', 'images', 'prevMonths', 'reorderPoints', 'replenishTargets', 'tagsA', 'tagsB', 'tagsR']
   const MERGE_DROP_ARRAYS = ['manualItems', 'hiddenItems', 'hiddenAuto', 'axisItemOrderA', 'axisItemOrderB', 'axisItemOrderR', 'routeMore']
   function mergeItems({ keep, drop, name = null }) {
     if (!config.order.includes(keep) || !config.order.includes(drop)) return { ok: false, reason: 'missing' }
@@ -858,7 +865,7 @@ export function useConfig() {
     if (n !== oldName && config.order.includes(n)) return false
     if (n !== oldName) {
       config.order[idx] = n
-      for (const obj of [config.units, config.prices, config.categories, config.codes, config.prevMonths, config.lotSizes, config.reorderPoints, config.replenishTargets, config.images, config.tagsA, config.tagsB, config.tagsR]) {
+      for (const obj of [config.units, config.prices, config.categories, config.codes, config.prevMonths, config.lotSizes, config.packs, config.reorderPoints, config.replenishTargets, config.images, config.tagsA, config.tagsB, config.tagsR]) {
         if (obj[oldName] !== undefined) { obj[n] = obj[oldName]; delete obj[oldName] }
       }
       for (const k of ['axisItemOrderA', 'axisItemOrderB', 'axisItemOrderR', 'routeMore']) {
@@ -918,6 +925,28 @@ export function useConfig() {
     const v = Number(value)
     if (value !== '' && value != null && Number.isFinite(v) && v >= 0) config.replenishTargets[name] = v
     else delete config.replenishTargets[name]
+    _save()
+    return true
+  }
+
+  // 包装（D-050）: ケース入数と、間の単位・ケースの名前・＋−の増え方。渡した欄だけ変える
+  // lotSize: ケース入数（在庫の単位で）／inner: { name, size } か null（外す）／caseName／step: 'case'|'inner'|'unit'|null
+  function setItemPack(name, { lotSize, inner, caseName, step } = {}) {
+    if (!config.order.includes(name)) return false
+    if (lotSize !== undefined) {
+      const l = Number(lotSize)
+      if (Number.isFinite(l) && l > 0) config.lotSizes[name] = String(l); else delete config.lotSizes[name]
+    }
+    const cur = { ...(config.packs?.[name] ?? {}) }
+    if (inner !== undefined) {
+      const sz = Number(inner?.size)
+      if (inner && Number.isFinite(sz) && sz > 0) cur.inner = { name: String(inner.name || '袋').trim().slice(0, 8) || '袋', size: sz }
+      else delete cur.inner
+    }
+    if (caseName !== undefined) { const c = String(caseName ?? '').trim().slice(0, 8); if (c && c !== 'ケース') cur.caseName = c; else delete cur.caseName }
+    if (step !== undefined) { if (['case', 'inner', 'unit'].includes(step)) cur.step = step; else delete cur.step }
+    if (!config.packs) config.packs = {}
+    if (Object.keys(cur).length) config.packs[name] = cur; else delete config.packs[name]
     _save()
     return true
   }
@@ -1387,7 +1416,7 @@ export function useConfig() {
     const idx = config.order.indexOf(name)
     if (idx < 0) return false
     config.order.splice(idx, 1)
-    for (const obj of [config.units, config.prices, config.categories, config.codes, config.prevMonths, config.lotSizes, config.reorderPoints, config.replenishTargets, config.images, config.tagsA, config.tagsB, config.tagsR, config.hiddenAt]) {
+    for (const obj of [config.units, config.prices, config.categories, config.codes, config.prevMonths, config.lotSizes, config.packs, config.reorderPoints, config.replenishTargets, config.images, config.tagsA, config.tagsB, config.tagsR, config.hiddenAt]) {
       delete obj[name]
     }
     { const i = (config.routeMore ?? []).indexOf(name); if (i >= 0) config.routeMore.splice(i, 1) }
@@ -1607,6 +1636,7 @@ export function useConfig() {
     setOrderSchedules,
     setOrderAssumptions,
     patchItem,
+    setItemPack,
     dropImportExcluded,
   }
 }

@@ -38,7 +38,8 @@ import { useHistory } from '../composables/useHistory.js'
 import { itemCheckRows, ITEM_CHECKS } from '../utils/itemCheck.js'
 import { stockDatesOf, expiryOf, expiryLabel, lastDateKind } from '../services/stockDates.js'
 import StockQtySheet from './StockQtySheet.vue'
-import { stepOf, bump, setQty, draftRecords, draftLabel } from '../services/stockAdjust.js'
+import { bump, setQty, draftRecords, draftLabel } from '../services/stockAdjust.js'
+import { packOf, stepFor, breakdown } from '../services/packUnits.js'
 import { shopCode } from '../composables/useStore.js'
 import { localDateKey } from '../utils/localDate.js'
 import { STORAGE_KEYS } from '../utils/storageKeys.js'
@@ -50,7 +51,7 @@ const props = defineProps({
 })
 const emit = defineEmits(['back', 'openMaster', 'startSession'])
 
-const { config, hideItem, unhideItem, undoMerge } = useConfig()
+const { config, hideItem, unhideItem, undoMerge, setItemPack } = useConfig()
 const { getSnapshots } = useHistory()
 const {
   allItems, needsReorder, reorderCount, reorderSetCount, stockOf, remainForDatesOf, unitOf, basisLabel, baseShort, _snaps, _moves,
@@ -108,9 +109,11 @@ function _autoLot(item) {
 }
 function onStep(item, dir) {
   if (!canAdjust.value) return
-  draft.value = bump(draft.value, item, dir * stepOf(dir, config.lotSizes?.[item]), dir > 0 ? _autoLot(item) : null)
+  draft.value = bump(draft.value, item, dir * stepFor(dir, packOf(item, config)), dir > 0 ? _autoLot(item) : null)
 }
 const qtyOpen = ref(null)   // テンキーを開いている品目
+// ケース入数をその場で一度だけ決めた（D-050）
+function onSetPack(p) { if (qtyOpen.value && can('item.edit')) setItemPack(qtyOpen.value, p) }
 function onQtyConfirm(p) { const item = qtyOpen.value; qtyOpen.value = null; if (item) draft.value = setQty(draft.value, item, p.qty, p) }
 function draftAfter(item) {
   const d = draft.value[item]?.qty ?? 0, st = stockOf(item)
@@ -360,7 +363,7 @@ onUnmounted(registerInnerLayerCloser(() => {
             <span class="sp-cell-why">{{ checkLabel(row.item) }}</span>
           </div>
           <div v-else :class="['sp-adj', { on: canAdjust }]">
-            <button v-if="canAdjust" type="button" class="sp-pm m" :aria-label="`${row.item}を1減らす`" @click.stop="onStep(row.item, -1)">−</button>
+            <button v-if="canAdjust" type="button" class="sp-pm m" :aria-label="`${row.item}を${stepFor(-1, packOf(row.item, config))}減らす`" @click.stop="onStep(row.item, -1)">−</button>
             <component
               :is="canAdjust ? 'button' : 'div'" :type="canAdjust ? 'button' : undefined"
               :aria-label="canAdjust ? `${row.item}の数を入れる` : undefined"
@@ -369,7 +372,7 @@ onUnmounted(registerInnerLayerCloser(() => {
               @click.stop="canAdjust ? (qtyOpen = row.item) : (detailTarget = row.item)"
             >
               <span v-if="draft[row.item]" class="sp-cell-basis d">{{ fmtDelta(draft[row.item].qty) }}{{ unitOf(row.item) }}<template v-if="draft[row.item].lotKind === 'exp'"> ・ 期限 {{ draft[row.item].lotDate.slice(5).replace('-', '/') }}</template></span>
-              <span v-else class="sp-cell-basis">{{ expiryMap.has(row.item) ? expiryText(row.item) : needsReorder(row.item) ? `要補充 ・ 発注点 ${config.reorderPoints?.[row.item]}` : (baseShort(row.item) || '棚卸なし') }}</span>
+              <span v-else class="sp-cell-basis">{{ expiryMap.has(row.item) ? expiryText(row.item) : needsReorder(row.item) ? `要補充 ・ 発注点 ${config.reorderPoints?.[row.item]}` : (breakdown(stockOf(row.item), packOf(row.item, config)) || baseShort(row.item) || '棚卸なし') }}</span>
               <span class="sp-cell-val">
                 <template v-if="draft[row.item] && draftAfter(row.item) != null">{{ draftAfter(row.item) }}<span class="qty-unit">{{ unitOf(row.item) }}</span></template>
                 <template v-else-if="draft[row.item]">{{ fmtDelta(draft[row.item].qty) }}<span class="qty-unit">{{ unitOf(row.item) }}</span></template>
@@ -377,7 +380,7 @@ onUnmounted(registerInnerLayerCloser(() => {
                 <template v-else>—</template>
               </span>
             </component>
-            <button v-if="canAdjust" type="button" class="sp-pm p" :aria-label="`${row.item}を${stepOf(1, config.lotSizes?.[row.item])}入れる`" @click.stop="onStep(row.item, 1)">＋</button>
+            <button v-if="canAdjust" type="button" class="sp-pm p" :aria-label="`${row.item}を${stepFor(1, packOf(row.item, config))}入れる`" @click.stop="onStep(row.item, 1)">＋</button>
           </div>
         </template>
         <template #filters><span></span></template>
@@ -403,8 +406,8 @@ onUnmounted(registerInnerLayerCloser(() => {
     <StockQtySheet
       v-if="qtyOpen"
       :item="qtyOpen" :unit="unitOf(qtyOpen)" :stock="stockOf(qtyOpen)" :current="draft[qtyOpen] ?? null"
-      :lot="config.lotSizes?.[qtyOpen] ?? null" :date-kind="lastDateKind(qtyOpen, _moves)"
-      @confirm="onQtyConfirm" @cancel="qtyOpen = null"
+      :pack="packOf(qtyOpen, config)" :can-set-pack="can('item.edit')" :date-kind="lastDateKind(qtyOpen, _moves)"
+      @confirm="onQtyConfirm" @cancel="qtyOpen = null" @set-pack="onSetPack"
     />
 
     <ItemStockSheet

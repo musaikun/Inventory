@@ -7,13 +7,6 @@
 
 const _r = n => Math.round(n * 1000) / 1000
 
-/** ＋−1回で動く数。＋は入数（ケース）が2以上ならケース、ほかは1。−は1 */
-export function stepOf(dir, lotSize) {
-  const lot = Number(lotSize)
-  if (dir > 0) return Number.isFinite(lot) && lot > 1 ? lot : 1
-  return 1
-}
-
 /** 下書きの品目の数を delta だけ動かした新しい下書き（元は変えない）。lot は入庫の期限・仕入れ日 */
 export function bump(draft, item, delta, lot = null) {
   const cur = draft[item] ?? { qty: 0 }

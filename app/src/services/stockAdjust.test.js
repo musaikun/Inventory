@@ -1,13 +1,7 @@
 import { describe, it, expect } from 'vitest'
-import { stepOf, bump, setQty, draftCounts, draftRecords, draftLabel } from './stockAdjust.js'
+import { bump, setQty, draftCounts, draftRecords, draftLabel } from './stockAdjust.js'
 
 describe('在庫の画面でそのまま入出庫（User決定 2026-12-03）', () => {
-  it('＋はケース（入数が2以上）、ほかは1。−はいつも1', () => {
-    expect(stepOf(1, 12)).toBe(12)
-    expect(stepOf(1, '1')).toBe(1)
-    expect(stepOf(1, '')).toBe(1)
-    expect(stepOf(-1, 12)).toBe(1)
-  })
   it('＋−で下書きが増減し、0 で外れる。減らす側には期限を持たない', () => {
     let d = bump({}, 'トマト', 6, { lotDate: '2026-12-03', lotKind: 'buy' })
     expect(d).toEqual({ トマト: { qty: 6, lotDate: '2026-12-03', lotKind: 'buy' } })

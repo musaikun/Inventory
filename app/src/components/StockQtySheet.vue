@@ -3,38 +3,54 @@
  * 在庫の画面で、品目の「入れる・減らす数」を直接入れるシート（User決定 2026-12-03）。
  * 行の数を押すと開く。＋100 のような大きい数も一度で。入れるときは期限か仕入れ日（ロット）も付けられる。
  * 入れるのは「入れる・減らす数」で、在庫の数を書き換える入力ではない（変えたあとの在庫を添えるだけ）。
- * ケース（入数が2以上）で入れると、在庫の単位に直して下書きに足す。
+ * 単位は 1個・間の単位（袋など）・ケース から選び、在庫の単位に直して下書きに足す（services/packUnits.js・D-050）。
+ * ケース入数が決まっていない品目は「ケース（入数を決める）」から、その場で一度だけ決める（品目を直せる人だけ）。
  */
 import { ref, computed } from 'vue'
 import NumPad from './NumPad.vue'
 import { useEscapeKey } from '../composables/useEscapeKey.js'
 import { localDateKey } from '../utils/localDate.js'
+import { unitChoices, packLabel } from '../services/packUnits.js'
 
 const props = defineProps({
   item:     { type: String, required: true },
   unit:     { type: String, default: '' },
   stock:    { type: Number, default: null },   // 今の在庫（null は棚卸なし）
   current:  { type: Object, default: null },   // 下書きにある分 { qty(符号つき), lotDate?, lotKind? }
-  lot:      { type: [Number, String], default: null },   // ケース入数
+  pack:     { type: Object, required: true },  // packOf(): { unit, caseSize, caseName, inner, step }
+  canSetPack: { type: Boolean, default: false },   // ケース入数をその場で決められる（品目を直せる人）
   dateKind: { type: String, default: 'buy' },  // 前にこの品目で使った日付の種類
 })
-const emit = defineEmits(['confirm', 'cancel'])
+const emit = defineEmits(['confirm', 'cancel', 'setPack'])
 useEscapeKey(() => emit('cancel'))
 
-const caseSize = computed(() => { const n = Number(props.lot); return Number.isFinite(n) && n > 1 ? n : 0 })
+const choices = computed(() => unitChoices(props.pack))
 const dir = ref(props.current?.qty < 0 ? 'out' : 'in')
-const byCase = ref(false)
+const uKey = ref('unit')
+const uSize = computed(() => choices.value.find(c => c.key === uKey.value)?.size ?? 1)
+const uLabel = computed(() => choices.value.find(c => c.key === uKey.value)?.label ?? props.unit)
+function pickUnit(k) { uKey.value = k; if (k !== 'unit') buf.value = buf.value.split('.')[0] }
+// ケース入数をその場で決める（一度だけ・次からこれを使う）
+const asking = ref(false)
+const askCase = ref(''), askHasInner = ref(false), askInnerName = ref('袋'), askInnerSize = ref('')
+function saveAsk() {
+  const c = Number(askCase.value), i = Number(askInnerSize.value)
+  if (!(c > 1)) return
+  emit('setPack', { lotSize: c, inner: askHasInner.value && i > 0 ? { name: askInnerName.value || '袋', size: i } : null })
+  asking.value = false
+  uKey.value = 'case'
+}
 const _abs = Math.abs(props.current?.qty ?? 0)
 const buf = ref(_abs ? String(_abs) : '')
 const kind = ref(props.current?.lotKind ?? (props.dateKind === 'exp' ? 'exp' : 'buy'))
 const lotDate = ref(props.current?.lotDate ?? (kind.value === 'buy' ? localDateKey() : ''))
 
 const typed = computed(() => { const n = Number(buf.value); return Number.isFinite(n) && n > 0 ? n : 0 })
-const base = computed(() => Math.round(typed.value * (byCase.value ? caseSize.value : 1) * 1000) / 1000)
+const base = computed(() => Math.round(typed.value * uSize.value * 1000) / 1000)
 const after = computed(() => (props.stock == null ? null : Math.round((props.stock + (dir.value === 'out' ? -base.value : base.value)) * 1000) / 1000))
 
 function digit(d) { buf.value = (buf.value === '0' ? '' : buf.value) + d }
-function dot() { if (!byCase.value && !buf.value.includes('.')) buf.value = (buf.value || '0') + '.' }
+function dot() { if (uKey.value === 'unit' && !buf.value.includes('.')) buf.value = (buf.value || '0') + '.' }
 function back() { buf.value = buf.value.slice(0, -1) }
 function clear() { buf.value = '' }
 function setKind(k) { kind.value = k; if (k === 'buy' && !lotDate.value) lotDate.value = localDateKey() }
@@ -58,16 +74,27 @@ function confirm() {
 
       <div :class="['sq-v', { on: base > 0 }]">
         <span class="sq-num">{{ dir === 'out' ? '−' : '+' }}{{ buf || '0' }}</span>
-        <span class="sq-u">{{ byCase ? 'ケース' : unit }}</span>
+        <span class="sq-u">{{ uLabel }}</span>
         <span class="sq-after">
-          <template v-if="byCase && base">＝ {{ base }}{{ unit }}</template>
+          <template v-if="uKey !== 'unit' && base">＝ {{ base }}{{ unit }}</template>
           <template v-if="after != null && base"> → {{ after }}{{ unit }}</template>
         </span>
       </div>
 
-      <div v-if="caseSize" class="sq-unit" role="group" aria-label="単位">
-        <button type="button" :class="{ on: !byCase }" @click="byCase = false">{{ unit || '1つ' }}</button>
-        <button type="button" :class="{ on: byCase }" @click="byCase = true; buf = buf.split('.')[0]">ケース<small>{{ caseSize }}{{ unit }}</small></button>
+      <div v-if="choices.length > 1 || canSetPack" class="sq-unit" role="group" aria-label="単位">
+        <button v-for="c in choices" :key="c.key" type="button" :class="{ on: uKey === c.key }" @click="pickUnit(c.key)">{{ c.label }}<small v-if="c.size > 1">{{ c.size }}{{ unit }}</small></button>
+        <button v-if="!pack.caseSize && canSetPack" type="button" class="ask" @click="asking = true">ケース<small>入数を決める</small></button>
+      </div>
+      <p v-if="pack.caseSize || pack.inner" class="sq-pk">{{ packLabel(pack) }}</p>
+
+      <!-- ケース入数が未設定: その場で一度だけ（D-050） -->
+      <div v-if="asking" class="sq-ask" role="group" aria-label="ケース入数を決める">
+        <b>{{ item }} の 1ケースは何{{ unit || 'つ' }}ですか？</b>
+        <p>はじめてケースで入れるので、一度だけ決めます。次からはこれを使います（品目の情報で直せます）。</p>
+        <label class="sq-f">1ケース ＝ <input v-model="askCase" type="number" min="2" inputmode="numeric" aria-label="ケース入数" /> {{ unit }}</label>
+        <label class="sq-ck"><input v-model="askHasInner" type="checkbox" /> 間に袋・箱がある</label>
+        <label v-if="askHasInner" class="sq-f">1 <input v-model="askInnerName" type="text" maxlength="8" class="nm" aria-label="間の単位の名前" /> ＝ <input v-model="askInnerSize" type="number" min="1" inputmode="numeric" aria-label="間の単位の入数" /> {{ unit }}</label>
+        <div class="sq-act"><button type="button" class="sq-btn sec" @click="asking = false">やめる</button><button type="button" class="sq-btn pri in" :disabled="!(Number(askCase) > 1)" @click="saveAsk">次からこれを使う</button></div>
       </div>
 
       <div v-if="dir === 'in'" class="sq-lot">
@@ -106,6 +133,16 @@ function confirm() {
 .sq-unit button { flex: 1; min-height: 40px; border: 1.5px solid #d6e6ea; border-radius: 10px; background: #fff; font: inherit; font-size: 13px; font-weight: 800; color: #4c6a72; cursor: pointer; line-height: 1.2; }
 .sq-unit button small { display: block; font-size: 10px; font-weight: 700; color: #94a3b8; }
 .sq-unit button.on { border-color: #1d4ed8; background: #eff6ff; color: #1d4ed8; }
+.sq-unit button.ask { border-style: dashed; color: #0e7490; }
+.sq-pk { margin: -4px 0 10px; font-size: 11.5px; font-weight: 700; color: #4c6a72; }
+.sq-ask { display: grid; gap: 8px; padding: 12px; margin-bottom: 10px; border-radius: 14px; background: #f1f8fa; border: 1px solid #cde3e9; }
+.sq-ask b { font-size: 15px; font-weight: 900; color: #12303a; }
+.sq-ask p { margin: 0; font-size: 12px; color: #4c6a72; line-height: 1.6; }
+.sq-f { display: flex; align-items: center; gap: 6px; font-weight: 800; color: #12303a; }
+.sq-f input { width: 86px; min-height: 38px; border: 1.5px solid #0e7490; border-radius: 9px; padding: 0 8px; font: inherit; font-size: 16px; text-align: right; background: #fff; }
+.sq-f input.nm { width: 64px; text-align: center; border-color: #cbd5e1; }
+.sq-ck { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 700; color: #12303a; }
+.sq-btn:disabled { opacity: .5; }
 .sq-lot { display: flex; gap: 6px; align-items: center; margin-bottom: 10px; }
 .sq-lot button { flex: none; min-height: 36px; border: 1.5px solid #d6e6ea; border-radius: 9px; background: #fff; padding: 0 10px; font: inherit; font-size: 12.5px; font-weight: 800; color: #4c6a72; cursor: pointer; }
 .sq-lot button.on { border-color: #16a34a; background: #f0fdf4; color: #15803d; }
