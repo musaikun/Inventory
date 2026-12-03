@@ -182,7 +182,7 @@ describe('品目シートから入庫・出庫', () => {
     await openSheet()
     expect(host.querySelector('.is-date.soon').textContent).toContain('期限 あと2日')
     await click(host.querySelector('.is-x'))
-    expect(btn('期限').textContent).toContain('1')
+    expect([...host.querySelectorAll('.sp-filter option')].find(o => o.textContent.startsWith('期限')).textContent).toContain('1')
     expect(host.querySelector('.sp-cell.exp-soon').textContent).toContain('期限 あと2日')
   })
 
@@ -196,7 +196,7 @@ describe('品目シートから入庫・出庫', () => {
     await openSheet()
     expect(host.querySelector('.is-dates').textContent).toContain('購入')
     await click(host.querySelector('.is-x'))
-    expect([...host.querySelectorAll('.sp-chip')].some(c => c.textContent.startsWith('期限')), '仕入れ日だけなら期限のチップは出ない').toBe(false)
+    expect([...host.querySelectorAll('.sp-filter option')].some(c => c.textContent.startsWith('期限')), '仕入れ日だけなら期限の絞り込みは出ない').toBe(false)
   })
 
   it('棚卸の最中は入出庫を出さない', async () => {

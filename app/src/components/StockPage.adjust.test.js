@@ -34,7 +34,7 @@ afterEach(() => { app?.unmount(); host?.remove(); app = null; host = null; docum
 describe('在庫の画面でそのまま入出庫', () => {
   it('＋−は押しただけでは保存せず、下の帯の「記録」で入庫・出庫に分けて残す。「ケースで」なら牛乳の＋は1ケース（12）', async () => {
     await mount()
-    await click(unitBtn('ケースで'))   // ＋−をケースで（ケースの無いトマトは1のまま）
+    await click(unitBtn('ケースずつ'))   // ＋−をケースずつ（ケースの無いトマトは1のまま）
     await click(pm('トマト', '1入れる')); await click(pm('トマト', '1入れる'))
     await click(pm('牛乳', '12入れる'))
     await click(pm('トマト', '1減らす')); await click(pm('トマト', '1減らす')); await click(pm('トマト', '1減らす'))
@@ -87,11 +87,11 @@ describe('在庫の画面でそのまま入出庫', () => {
     cfg.config.lotSizes.紙カップ = '500'
     cfg.config.packs = { 紙カップ: { inner: { name: '袋', size: 50 } } }
     await mount()
-    await click(unitBtn('ケースで'))
+    await click(unitBtn('ケースずつ'))
     await click(pm('紙カップ', '500入れる'))
     expect(cell('紙カップ').textContent).toContain('+500')
     expect(cell('紙カップ').textContent).toContain('+1ケース（500個）')
-    await click(unitBtn('個で'))
+    await click(unitBtn('1つずつ'))
     await click(pm('紙カップ', '1減らす'))
     expect(cell('紙カップ').textContent).toContain('+499')
     await click(cell('紙カップ'))
@@ -141,7 +141,7 @@ describe('在庫の画面でそのまま入出庫', () => {
     expect(pm('トマト', '1入れる')).toBeNull()
     await click([...host.querySelectorAll('.sp-modes button')].find(b => b.textContent === '発注点'))
     // 未設定だけ（3品目）
-    expect([...host.querySelectorAll('.sp-chip')].find(c => c.textContent.startsWith('未設定だけ')).textContent).toContain('3')
+    expect([...host.querySelectorAll('.sp-filter option')].find(c => c.textContent.startsWith('未設定だけ')).textContent).toContain('3')
     // 連続入力: トマトに 5 → 確定して次へ（同じ分類のレタス）
     await click(host.querySelector('[aria-label="トマトの発注点"]'))
     expect($('.rs')).not.toBeNull()

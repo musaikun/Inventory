@@ -15,7 +15,11 @@ const tick = async () => { for (let i = 0; i < 3; i++) await nextTick() }
 async function click(el) { el.dispatchEvent(new MouseEvent('click', { bubbles: true })); await tick() }
 async function type(el, v) { el.value = v; el.dispatchEvent(new Event('input', { bubbles: true })); await tick() }
 const btn = (root, label) => [...root.querySelectorAll('button')].find(b => b.textContent.trim().startsWith(label))
-const chip = label => [...host.querySelectorAll('.sp-chip')].find(b => b.textContent.trim().startsWith(label))
+// 絞り込みはプルダウン（2026-12-04）。以前のチップの押し方（もう一度押すと外れる）をまねる
+const chip = label => {
+  const o = [...host.querySelectorAll('.sp-filter option')].find(x => x.value && x.textContent.trim().startsWith(label))
+  return o && { textContent: o.textContent, dispatchEvent: () => { const sel = host.querySelector('.sp-filter'); sel.value = sel.value === o.value ? '' : o.value; sel.dispatchEvent(new Event('change')) } }
+}
 const rowNames = () => [...host.querySelectorAll('.item-row')].map(r => r.dataset.item)
 
 async function mountPage() {
@@ -48,7 +52,7 @@ afterEach(() => {
 describe('要補充', () => {
   it('発注点が1つも無ければチップを出さない。「すべて」のチップも無い', async () => {
     await mountPage()
-    expect(chip('すべて')).toBeUndefined()
+    expect(host.querySelector('.sp-filter option').textContent).toContain('すべての品目')
     expect(chip('要補充')).toBeUndefined()
     expect(chip('情報不足')).toBeTruthy()
   })

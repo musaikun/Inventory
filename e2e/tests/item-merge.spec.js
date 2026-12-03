@@ -21,7 +21,7 @@ test('重複かも → まとめると在庫が合わさり、元に戻すと分
   await padMove(a, 'in', 2)
   await recordMoves(a)
 
-  await a.getByRole('button', { name: /^重複かも/ }).click()
+  await a.locator('.sp-filter').selectOption('dup')   // 絞り込みはプルダウン（「重複かも」は候補の一覧を開く）
   const grp = a.locator('.dup-grp').first()
   await expect(grp).toContainText('名前と単位が同じ')
   await grp.getByRole('button', { name: 'まとめる' }).click()
@@ -36,7 +36,7 @@ test('重複かも → まとめると在庫が合わさり、元に戻すと分
   await expect(stockCell(a, 'とまと')).toContainText('2')
 
   // もう一度まとめて、別の端末で確かめる
-  await a.getByRole('button', { name: /^重複かも/ }).click()
+  await a.locator('.sp-filter').selectOption('dup')   // 絞り込みはプルダウン（「重複かも」は候補の一覧を開く）
   await a.locator('.dup-grp').first().getByRole('button', { name: 'まとめる' }).click()
   await a.locator('.dup-acts').getByRole('button', { name: 'まとめる' }).click()
   await expect(stockCell(a, 'トマト')).toContainText('9')
