@@ -33,15 +33,15 @@ beforeEach(() => { money = true; downloadSheets.mockClear(); localStorage.clear(
 afterEach(() => { app?.unmount(); host?.remove(); app = null; host = null })
 
 describe('書き出す', () => {
-  it('品目リスト: 非表示は選んだときだけ。Excel が既定', async () => {
+  it('品目: 非表示は選んだときだけ。Excel が既定', async () => {
     await mount()
-    await click(btn('品目リスト'))
+    await click(btn('品目'))
     expect(btn('書き出す').textContent).toContain('2品目（非表示の1品目は入れない）')
     await click(host.querySelector('.ex-sw[aria-label="非表示の品目も入れる"]'))
     await click(btn('書き出す'))
     const [sheets, format, base] = downloadSheets.mock.calls[0]
     expect(format).toBe('xlsx')
-    expect(base).toMatch(/^品目リスト_/)
+    expect(base).toMatch(/^品目_/)
     expect(sheets[0].rows.map(r => r[0])).toEqual(['品目名', 'キャベツ', '玉ねぎ', '豚バラ'])
   })
 

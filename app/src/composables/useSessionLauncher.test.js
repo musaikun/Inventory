@@ -87,7 +87,7 @@ describe('useSessionLauncher', () => {
     createSession.mockClear()
     expect(await L.startOrder()).toBeNull()
     expect(createSession).not.toHaveBeenCalled()
-    expect(L.error.value).toContain('品目マスタ')
+    expect(L.error.value).toContain('品目')
   })
 
   it('削除は確認のうえで一覧から外す。キャンセルなら何もしない', async () => {
@@ -172,7 +172,7 @@ describe('useSessionLauncher', () => {
   })
 })
 
-describe('品目マスタの一括削除に合わせて、完了していないセッションを消す', () => {
+describe('品目の一括削除に合わせて、完了していないセッションを消す', () => {
   it('サーバーで消した中断中・破棄の下書きを端末からも消し、一覧から外す。完了済みは残る', async () => {
     sessionList = [DONE_TODAY, ACTIVE_ORDER]
     discardedList = [{ id: 'd1', type: 'stock', itemCount: 3, startedAt: iso(now), discardedAt: iso(now) }]

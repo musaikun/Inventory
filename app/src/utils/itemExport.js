@@ -9,7 +9,7 @@ export function downloadItemsCSV() {
   const url  = URL.createObjectURL(blob)
   const a    = document.createElement('a')
   a.href     = url
-  a.download = '棚卸品目リスト.csv'
+  a.download = '品目.csv'
   a.click()
   URL.revokeObjectURL(url)
 }

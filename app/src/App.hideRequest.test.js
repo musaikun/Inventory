@@ -98,7 +98,7 @@ afterEach(() => {
   window.history.replaceState({}, '', '/')
 })
 
-/** 招待リンクで棚卸画面まで入り、そこからホスト側の面に切り替える */
+/** 招待リンクで棚卸画面まで入り、そこからまとめ役側の面に切り替える */
 async function openSessionAsHost() {
   window.history.replaceState({}, '', '/?store=ABCDEF')
   const sync = await import('./composables/useSync.js')
@@ -121,13 +121,13 @@ async function openSessionAsHost() {
     .dispatchEvent(new MouseEvent('click', { bubbles: true }))
   await flush()
 
-  syncFlags.host = true   // 以降はホストとして描画する
+  syncFlags.host = true   // 以降はまとめ役として描画する
   await flush()
 }
 
 const request = (requestId, name, from) => ({ requestId, name, fromDeviceName: from, fromDeviceId: from })
 
-describe('ホスト: ゲストからの非表示申請', () => {
+describe('まとめ役: 参加者からの非表示申請', () => {
   it('申請が届くと承認・拒否のカードが出る', async () => {
     await openSessionAsHost()
     pendingHideRequests.push(request('r1', 'トマト', 'Aさん'))
@@ -200,8 +200,8 @@ describe('ホスト: ゲストからの非表示申請', () => {
   })
 })
 
-describe('ゲスト: 非表示の申請', () => {
-  /** 招待リンクで棚卸画面へ入り、品目を1つ持った状態にする（ゲストのまま） */
+describe('参加者: 非表示の申請', () => {
+  /** 招待リンクで棚卸画面へ入り、品目を1つ持った状態にする（参加者のまま） */
   async function openSessionAsGuest() {
     const cfgMod = await import('./composables/useConfig.js')
     const cfg = cfgMod.useConfig()
@@ -222,7 +222,7 @@ describe('ゲスト: 非表示の申請', () => {
     await flush()
 
     const input = host.querySelector('.name-modal-input')
-    input.value = 'ゲスト端末'
+    input.value = '参加者端末'
     input.dispatchEvent(new Event('input', { bubbles: true }))
     await flush(2)
     ;[...host.querySelectorAll('button')].find(b => /参加する/.test(b.textContent))
@@ -250,7 +250,7 @@ describe('ゲスト: 非表示の申請', () => {
     await flush()
   }
 
-  it('引き切るとホストへ申請を送り、端末では隠さない', async () => {
+  it('引き切るとまとめ役へ申請を送り、端末では隠さない', async () => {
     await openSessionAsGuest()
     await fullSwipe('トマト')
 
@@ -258,7 +258,7 @@ describe('ゲスト: 非表示の申請', () => {
     expect(broadcastItemHideRequest.mock.calls[0][0]).toBe('トマト')
     // 品目リストの正はホスト。承認前に端末側で隠すと、次の config 同期で戻ってくる
     expect(config.hiddenItems ?? []).not.toContain('トマト')
-    expect(host.textContent).toContain('非表示をホストに申請中')
+    expect(host.textContent).toContain('非表示をまとめ役に申請中')
   })
 
   // 承認を待たずに別の品目を続けて申請できる（User 2026-10-01）

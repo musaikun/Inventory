@@ -49,7 +49,7 @@ test('ゲストの切断中に双方が同じ品目を変えると、ホスト�
 
   // つながり直すと黙ってどちらかで上書きしない。ゲストは「ホストが解決中」で入力を止められ、
   // ホストに「同時入力」のカード（自分の 6 ／ ゲストの 4）が出る
-  await expect(guest.getByRole('row', { name: /^なす\s/ })).toContainText('競合中 — ホストが解決中', { timeout: 45_000 })
+  await expect(guest.getByRole('row', { name: /^なす\s/ })).toContainText('競合中 — まとめ役が解決中', { timeout: 45_000 })
   const card = host.locator('.conflict-resolve-card').filter({ hasText: 'なす' })
   await expect(card).toBeVisible()
   await expect(card).toContainText('鈴木: 4')
@@ -58,6 +58,6 @@ test('ゲストの切断中に双方が同じ品目を変えると、ホスト�
   await card.getByRole('button', { name: /合計/ }).click()
   await expect(qtyCell(host, 'なす')).toHaveText(/^\s*10\b/)
   await expect(qtyCell(guest, 'なす')).toHaveText(/^\s*10\b/)
-  await expect(guest.getByText('競合中 — ホストが解決中')).toHaveCount(0)
+  await expect(guest.getByText('競合中 — まとめ役が解決中')).toHaveCount(0)
   await close()
 })

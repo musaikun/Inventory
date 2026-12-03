@@ -45,13 +45,13 @@ describe('導線の振り分け', () => {
     expect(cfg.config.routeMore).toEqual(['牛乳'])
   })
 
-  it('「まだ」の品目は場所があっても未振り分けに残り、札で済みに戻せる', async () => {
+  it('「まだ」の品目は場所があってもまだに残り、札で済みに戻せる', async () => {
     cfg.addItemToGroup(ROUTE, 'バター', '冷蔵庫')
     cfg.addItemToGroup(ROUTE, '牛乳', '冷蔵庫')
     cfg.setRouteMore('バター', true)
     await mount()
     expect(host.querySelector('.af-prog-more').textContent).toContain('1品目')
-    await click(btn('未振り分けのみ'))
+    await click(btn('まだ分けていない品目だけ'))
     const names = [...host.querySelectorAll('.af-item-name')].map(e => e.textContent)
     expect(names[0], '「まだ」は上へ').toBe('バター')
     expect(names).toContain('米')

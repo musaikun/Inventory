@@ -26,7 +26,7 @@ const { getOrders } = useOrders()
 const { getMovements } = useMovements()
 
 const kind = ref('')   // '' | 'items' | 'stock' | 'orders' | 'moves'
-const TITLES = { items: '品目リスト', stock: '棚卸結果', orders: '発注の記録', moves: '入出庫の記録' }
+const TITLES = { items: '品目', stock: '棚卸結果', orders: '発注の記録', moves: '入出庫の記録' }
 const mayMoney = computed(() => can('money'))
 
 // 共通: 形式（前に選んだものを既定に）・金額
@@ -120,7 +120,7 @@ async function go() {
     await runBusy('書き出し中…', async () => {
       const m = withMoney.value
       if (kind.value === 'items') {
-        await downloadSheets([{ name: '品目リスト', rows: buildItemRows(config, { money: m, includeHidden: includeHidden.value }) }], format.value, `品目リスト_${today()}`)
+        await downloadSheets([{ name: '品目', rows: buildItemRows(config, { money: m, includeHidden: includeHidden.value }) }], format.value, `品目_${today()}`)
       } else if (kind.value === 'stock') {
         const sheets = buildStocktakeSheets(pickedSnaps.value, config, { money: m, layout: layout.value })
         const ds = pickedSnaps.value.map(s => s.date).sort()
@@ -151,7 +151,7 @@ defineExpose({ open })
       <!-- 種類 -->
       <div v-if="!kind" class="ex-box">
         <button type="button" class="ex-it" @click="open('items')">
-          <span class="ex-ic"><LineIcon name="clipboard" /></span><span class="ex-tx"><b>品目リスト</b><small>品目・単位・単価・分類・発注点など。このアプリにそのまま取り込めます</small></span><span class="ex-ar">›</span>
+          <span class="ex-ic"><LineIcon name="clipboard" /></span><span class="ex-tx"><b>品目</b><small>品目・単位・単価・分類・発注点など。このアプリにそのまま取り込めます</small></span><span class="ex-ar">›</span>
         </button>
         <button type="button" class="ex-it" @click="open('stock')">
           <span class="ex-ic"><LineIcon name="box" /></span><span class="ex-tx"><b>棚卸結果</b><small>{{ snaps.length ? 'いつの棚卸か・何回分かを選べます' : '棚卸の記録がまだありません' }}</small></span><span class="ex-ar">›</span>
@@ -223,7 +223,7 @@ defineExpose({ open })
           <p v-else class="ex-note pad">金額は入りません（金額を見る権限がありません）</p>
         </div>
 
-        <p v-if="kind === 'items'" class="ex-ok">✓ このファイルは「取り込む › 品目リスト」にそのまま入れられます（列を選ぶ問いは出ません）</p>
+        <p v-if="kind === 'items'" class="ex-ok">✓ このファイルは「取り込む › 品目」にそのまま入れられます（列を選ぶ問いは出ません）</p>
         <p v-if="kind === 'stock' && (pickedSnaps.length === 1 || (layout === 'each' && format === 'csv'))" class="ex-ok">✓ 「取り込む › 過去の棚卸」にそのまま入れられます</p>
         <p v-if="error" class="ex-err" role="alert">{{ error }}</p>
         <button type="button" class="ex-go" :disabled="!canGo" @click="go">書き出す<small>{{ goLabel }}</small></button>

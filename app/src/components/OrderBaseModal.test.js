@@ -66,7 +66,7 @@ describe('OrderBaseModal', () => {
 
   it('ジャンル別の日数を保存できる', async () => {
     const ev = await mount({ rows })
-    await click(button('▾ ジャンルごとに変える'))
+    await click(button('▾ 分類ごとに変える'))
     const input = host.querySelector('input[aria-label="野菜 の在庫日数"]')
     input.value = '3'; input.dispatchEvent(new Event('input')); await nextTick()
     await click(button('この仮定で出す'))

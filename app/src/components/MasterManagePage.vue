@@ -28,8 +28,8 @@ async function onClear() {
   if (!can('item.purge')) { notify(denyMessage('item.purge')); return }
   if (!canDelete.value) return
   const note = resetAssign.value
-    ? '振り分け（分類先の割り当て）の記憶も消去します。'
-    : '軸の名前・グループ定義・振り分けの記憶は残り、同じ品目を再登録すれば割り当ては復活します。'
+    ? 'どこに分けたかの記憶も消します。'
+    : '軸の名前・グループ定義・どこに分けたかの記憶は残り、同じ品目を再登録すれば割り当ては復活します。'
   const sessNote = props.unfinishedCount > 0
     ? `\n中断中・破棄した棚卸と発注（${props.unfinishedCount}件）も消え、元に戻せなくなります。`
     : ''

@@ -95,9 +95,9 @@ function open(t) { if (kindOf(t) === 'progress') emit('open-progress', t) }
             <option value="">種類</option>
             <option v-for="(l, k) in KIND_LABEL" :key="k" :value="k">{{ l }}</option>
           </select>
-          <select v-if="categories.length > 1" v-model="category" aria-label="ジャンル" :class="{ on: category }">
-            <option value="">ジャンル</option>
-            <option v-for="c in categories" :key="c" :value="c">{{ c === 'none' ? 'ジャンルなし' : CATEGORY_LABEL[c] }}</option>
+          <select v-if="categories.length > 1" v-model="category" aria-label="分類" :class="{ on: category }">
+            <option value="">分類</option>
+            <option v-for="c in categories" :key="c" :value="c">{{ c === 'none' ? '分類なし' : CATEGORY_LABEL[c] }}</option>
           </select>
           <select v-if="people.length > 1" v-model="who" aria-label="済ませた人" :class="{ on: who }">
             <option value="">人</option>

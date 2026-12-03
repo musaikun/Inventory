@@ -57,7 +57,7 @@ function adopt(i) {
       <div v-if="excludedOpen" class="hl-excl-body">
         <div class="hl-excl-head">
           直近の取込（{{ excludedAt }}）で品目にしなかった行です。必要なものは「品目にする」で追加できます
-          （名前だけで入るので、単位や入数は「要確認」から埋めてください）。
+          （名前だけで入るので、単位や入数は「情報不足」から埋めてください）。
         </div>
         <div v-if="msg" class="hl-msg" role="status">{{ msg }}</div>
         <div v-for="(r, i) in excluded.rows" :key="i + r.name" class="hl-row">

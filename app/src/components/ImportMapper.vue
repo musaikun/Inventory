@@ -52,7 +52,7 @@ const FIELDS = computed(() => [
   { key: 'unit',      label: '単位',     color: '#7c3aed', weak: '#f5f3ff', hints: ['単位', 'unit'] },
   { key: 'price',     label: '単価',     color: '#059669', weak: '#ecfdf5',
     hints: ['単価', '価格', '金額', '原価', 'price', 'cost'] },
-  { key: 'category',  label: 'カテゴリ', color: '#d97706', weak: '#fffbeb',
+  { key: 'category',  label: '分類', color: '#d97706', weak: '#fffbeb',
     hints: ['カテゴリ', '分類', '種別', 'ジャンル', 'category'] },
   { key: 'code',      label: '商品コード', color: '#0891b2', weak: '#ecfeff',
     hints: ['商品コード', 'コード', 'jan', 'ean', '品番', 'code'] },

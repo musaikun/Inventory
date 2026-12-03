@@ -39,7 +39,7 @@ test('ホストが「自分」を選ぶと、ゲスト2人ともホストの値�
   const card = await makeConflict(r)
   await card.getByRole('button', { name: /^自分/ }).click()
   for (const p of [r.host, r.suzuki, r.tanaka]) await expect(qtyCell(p, 'なす')).toHaveText(/^\s*6\b/)
-  await expect(r.suzuki.getByText('競合中 — ホストが解決中')).toHaveCount(0)
+  await expect(r.suzuki.getByText('競合中 — まとめ役が解決中')).toHaveCount(0)
   await r.close()
 })
 
@@ -47,12 +47,12 @@ test('ホストが「相手」を選ぶと、全員がゲストの値に揃う�
   const r = await roomWithTwoGuests(browser)
   const card = await makeConflict(r)
   // 競合中: 田中にも「なす」は解決待ちと出るが、トマトは入れられ、全員に届く
-  await expect(r.tanaka.getByRole('row', { name: /^なす\s/ })).toContainText('競合中 — ホストが解決中')
+  await expect(r.tanaka.getByRole('row', { name: /^なす\s/ })).toContainText('競合中 — まとめ役が解決中')
   await overwriteQty(r.tanaka, 'トマト', 9)
   for (const p of [r.host, r.suzuki]) await expect(qtyCell(p, 'トマト')).toHaveText(/^\s*9\b/)
 
   await card.getByRole('button', { name: /^相手/ }).click()
   for (const p of [r.host, r.suzuki, r.tanaka]) await expect(qtyCell(p, 'なす')).toHaveText(/^\s*4\b/)
-  for (const p of [r.suzuki, r.tanaka]) await expect(p.getByText('競合中 — ホストが解決中')).toHaveCount(0)
+  for (const p of [r.suzuki, r.tanaka]) await expect(p.getByText('競合中 — まとめ役が解決中')).toHaveCount(0)
   await r.close()
 })

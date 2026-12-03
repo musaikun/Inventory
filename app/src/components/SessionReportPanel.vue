@@ -150,21 +150,21 @@ function fmtYen(n) {
     </div>
     <div v-else class="rp-card rp-empty">前回の棚卸が無いため、比較はありません</div>
 
-    <!-- 帳簿との差（数えた数 − 前の棚卸＋入庫−出庫）。マイナスは使った分・ロス（User 2026-11-25・PROD-001） -->
+    <!-- 記録との差（数えた数 − 前の棚卸＋入庫−出庫）。マイナスは使った分・ロス（User 2026-11-25・PROD-001） -->
     <div v-if="gap && gap.compared" class="rp-card rp-gap">
       <component :is="foldLists ? 'button' : 'div'" :type="foldLists ? 'button' : undefined"
         :class="['rp-card-title', { 'rp-fold': foldLists }]" :aria-expanded="foldLists ? String(isOpen('gap')) : undefined"
         @click="toggleList('gap')">
-        帳簿との差 {{ gap.diffCount }}品目<small> / {{ gap.compared }}品目</small><span v-if="foldLists" class="rp-fold-arrow">{{ isOpen('gap') ? '▲' : '▼' }}</span>
+        記録との差 {{ gap.diffCount }}品目<small> / {{ gap.compared }}品目</small><span v-if="foldLists" class="rp-fold-arrow">{{ isOpen('gap') ? '▲' : '▼' }}</span>
       </component>
-      <div class="rp-sub">帳簿＝前の棚卸＋入庫−出庫。マイナスは使った分・ロスです</div>
+      <div class="rp-sub">記録＝前の棚卸＋入庫−出庫。マイナスは使った分・ロスです</div>
       <div v-if="isOpen('gap') && gap.list.length" class="rp-qty-list">
         <div v-for="r in gap.list" :key="r.item" class="rp-mover">
           <span class="rp-mover-name">{{ r.item }}</span>
-          <span :class="['rp-mover-diff', r.gap < 0 ? 'diff-down' : 'diff-up']">帳簿 {{ r.book }} → {{ r.counted }}{{ r.unit }}（{{ fmtGap(r.gap) }}）</span>
+          <span :class="['rp-mover-diff', r.gap < 0 ? 'diff-down' : 'diff-up']">記録 {{ r.book }} → {{ r.counted }}{{ r.unit }}（{{ fmtGap(r.gap) }}）</span>
         </div>
       </div>
-      <div v-else-if="!gap.list.length" class="rp-sub">すべて帳簿どおりです</div>
+      <div v-else-if="!gap.list.length" class="rp-sub">すべて記録どおりです</div>
     </div>
 
     <!-- 担当者 -->

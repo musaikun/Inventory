@@ -81,12 +81,12 @@ beforeEach(() => {
 afterEach(() => { app?.unmount(); host?.remove(); app = null; host = null; vi.restoreAllMocks() })
 
 describe('ホームの骨組み', () => {
-  it('在庫は表だけ（並び替えはホームの「品目リスト整理」・棚卸・発注の開始はホームだけ）・下のタブは無い', async () => {
+  it('在庫は表だけ（並び替えはホームの「並べ方」・棚卸・発注の開始はホームだけ）・下のタブは無い', async () => {
     await mountPage()
     expect(host.querySelector('.sp .inventory-table, .sp table')).not.toBeNull()
     expect(host.querySelector('.sp .act')).toBeNull()
     expect(host.querySelector('.home-top .sc')).toBeNull()
-    expect(shortcut('品目リスト整理')).toBeTruthy()
+    expect(shortcut('並べ方')).toBeTruthy()
     expect(shortcut('棚卸')).toBeTruthy()
     expect(shortcut('発注')).toBeTruthy()
     expect(host.querySelector('.bnav')).toBeNull()   // 下のタブはやめた。業務・在庫はメニューから（User決定 2026-11-28）
@@ -168,11 +168,11 @@ describe('ホームの骨組み', () => {
 })
 
 describe('棚卸を始める', () => {
-  it('開始シートで「ひとりで／みんなで」を選ぶ。みんなではルームを作る印を付けて開始する', async () => {
+  it('開始シートで「ひとりで／みんなで」を選ぶ。みんなでは招待する印を付けて開始する', async () => {
     await mountPage()
     await click(shortcut('棚卸'))
     expect(sheet().textContent).toContain('棚卸を始める')
-    await click(btn(sheet(), 'ルームを作って始める'))
+    await click(btn(sheet(), '招待して始める'))
     expect(events).toContainEqual(['startSession', expect.objectContaining({ id: 'stk-new' }), 'stock', { room: true }])
   })
 
@@ -446,7 +446,7 @@ describe('トップ（ホーム）とやること（User決定 2026-10-07）', (
     // メニュー: 業務・在庫（以前の下のタブ）を先頭に。レポート・設定もここから（User決定 2026-11-27・11-28）
     const sc = [...host.querySelectorAll('.ht-sc')]
     // 管理者（ここではオーナー）には「スタッフ」も（管理から移した・2026-10-14）
-    expect(sc.map(b => b.querySelector('b').textContent)).toEqual(['在庫', '棚卸', '発注', '品目リスト整理', 'スタッフ', 'データ', 'レポート', '履歴', '設定', 'LINE bot', 'HACCP'])   // 履歴（2026-11-29）。LINE bot・HACCP は仮（グレー・押せない・2026-11-30）
+    expect(sc.map(b => b.querySelector('b').textContent)).toEqual(['在庫', '棚卸', '発注', '並べ方', 'スタッフ', 'データ', 'レポート', '履歴', '設定', 'LINE bot', 'HACCP'])   // 履歴（2026-11-29）。LINE bot・HACCP は仮（グレー・押せない・2026-11-30）
     expect(sc.slice(-2).every(b => b.disabled && b.classList.contains('soon'))).toBe(true)
     // 見出しは出さない。下端の「メニュー ⌄」は2枚目への切り替えの案内（User 2026-11-28）
     expect(host.querySelector('.ht-sec')).toBeNull()

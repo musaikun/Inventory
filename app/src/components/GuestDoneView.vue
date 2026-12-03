@@ -24,7 +24,7 @@ onUnmounted(registerInnerLayerCloser(() => { emit('close'); return true }))
       <div class="gd-card">
         <span class="gd-ic" aria-hidden="true"><svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5" /></svg></span>
         <div class="gd-title">お疲れさまでした</div>
-        <p class="gd-text">{{ name ? `${name}さん、` : '' }}{{ noun }}は完了しました。<br>ホストがルームを閉じました。</p>
+        <p class="gd-text">{{ name ? `${name}さん、` : '' }}{{ noun }}は完了しました。<br>まとめ役が招待を終えました。</p>
         <div v-if="count" class="gd-count"><b>{{ count }}</b>品目を入れました</div>
         <p class="gd-note">入れた数はすべて保存されています。この画面は閉じて大丈夫です。</p>
         <button type="button" class="gd-btn" @click="emit('close')">閉じる</button>

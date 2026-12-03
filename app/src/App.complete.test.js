@@ -279,7 +279,7 @@ describe('App — 棚卸完了がサーバーへ書けなかったとき', () =>
     expect(track.mock.calls.filter(c => c[0] === 'session_completed')).toHaveLength(1)
   })
 
-  it('ホスト: 完了保存に失敗したらルームを解散せず、終了通知も送らない', async () => {
+  it('まとめ役: 完了保存に失敗したらルームを解散せず、終了通知も送らない', async () => {
     syncIsActive.value = true
     syncIsHost.value   = true
     completeShouldFail = true
@@ -291,7 +291,7 @@ describe('App — 棚卸完了がサーバーへ書けなかったとき', () =>
     expect(completeBtn()).not.toBeNull()
   })
 
-  it('ホスト: 成功時だけ終了通知と解散を各1回行う', async () => {
+  it('まとめ役: 成功時だけ終了通知と解散を各1回行う', async () => {
     syncIsActive.value = true
     syncIsHost.value   = true
     await mountApp()
@@ -652,7 +652,7 @@ describe('App — snapshot なしで完了APIを呼ぶ経路が無い', () => {
     assertNoUnexpectedAppErrors()
   })
 
-  it('session_ended（ホスト自身の完了通知）も snapshot 付きで送る', async () => {
+  it('session_ended（まとめ役自身の完了通知）も snapshot 付きで送る', async () => {
     syncIsActive.value = true
     syncIsHost.value   = true
     await mountApp()
@@ -1303,7 +1303,7 @@ describe('App — awaitをまたいだ旧処理が現在のセッションを壊
   // 移っていると、**いま参加しているルーム**を閉じてしまう。
   it('session_ended: 完了APIの待機中に別セッションへ移ったら退出処理をしない', async () => {
     syncIsActive.value = true
-    syncIsHost.value   = false      // ゲスト（mount 前に決める。mock は非reactive）
+    syncIsHost.value   = false      // 参加者（mount 前に決める。mock は非reactive）
     let release
     completeGate = new Promise(r => { release = r })
     await mountApp()
@@ -1327,7 +1327,7 @@ describe('App — awaitをまたいだ旧処理が現在のセッションを壊
 
   it('session_ended: 待機中に別セッションへ移ったら完了通知も出さない', async () => {
     syncIsActive.value = true
-    syncIsHost.value   = true       // ホスト自身の通知
+    syncIsHost.value   = true       // まとめ役自身の通知
     let release
     completeGate = new Promise(r => { release = r })
     await mountApp()
@@ -1433,7 +1433,7 @@ describe('App — 遅延した解散処理・不一致通知が現在の作業�
     await mountApp()
     expect(typeof dissolvedCallback).toBe('function')
 
-    dissolvedCallback()          // ホスト以外による解散 → 3.5秒後に片付ける
+    dissolvedCallback()          // まとめ役以外による解散 → 3.5秒後に片付ける
     await settle(2)
 
     await switchSession()        // 待機中に別セッションを開始
@@ -1490,7 +1490,7 @@ describe('App — 遅延した解散処理・不一致通知が現在の作業�
   })
 
   // 自分のセッションを持たないゲストは、従来どおりホストの完了で退出する
-  it('自分のセッションを持たないゲストは、ホストの完了で退出する', async () => {
+  it('自分のセッションを持たない参加者は、まとめ役の完了で退出する', async () => {
     syncIsActive.value = true
     syncIsHost.value   = false
     localStorage.clear()
@@ -1746,7 +1746,7 @@ describe('App — 自分の解散マークが別ルームの解散通知に漏�
     dissolvedCallback()
     await settle(4)
 
-    expect(toastText()).toContain('ルームが閉じられました')
+    expect(toastText()).toContain('招待が終わりました')
     vi.advanceTimersByTime(4000)
     await settle(8)
     expect(host.querySelector('.lp')).toBeNull()

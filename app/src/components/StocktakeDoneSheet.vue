@@ -58,7 +58,7 @@ const minutes = computed(() => {
           <li v-if="showMoney && report.value.unpricedCount > 0" class="warn">
             単価のない品目 <b>{{ report.value.unpricedCount }}</b><small>金額に入っていません</small>
           </li>
-          <li v-if="gap.diffCount > 0" class="warn">帳簿と差がある品目 <b>{{ gap.diffCount }}</b><small>使った分・ロス</small></li>
+          <li v-if="gap.diffCount > 0" class="warn">記録と差がある品目 <b>{{ gap.diffCount }}</b><small>使った分・ロス</small></li>
           <li v-if="report.people.count > 1">数えた人 <b>{{ report.people.count }}人</b></li>
           <li v-if="minutes != null">かかった時間 <b>{{ minutes }}分</b></li>
         </ul>

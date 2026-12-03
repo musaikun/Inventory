@@ -117,7 +117,7 @@ function save() {
       <InlinePick v-model="fDate" mode="date" label="日付" />
       <InlinePick v-model="fTime" mode="time" label="時刻" clearable empty="なし" />
     </div>
-    <label class="tr-some"><input v-model="fSomeday" type="checkbox" /> いつか（日付を決めない）</label>
+    <label class="tr-some"><input v-model="fSomeday" type="checkbox" /> 日付なし</label>
     <label class="tr-lb">備考<textarea v-model="fNote" rows="2" :maxlength="TASK_NOTE_MAX" class="tr-in tr-note-in" placeholder="細かいこと・手順・連絡先など"></textarea></label>
     <label v-if="isAdmin" class="tr-some"><input v-model="fAdmins" type="checkbox" /> <LineIcon name="lock" /> 管理者だけに見せる</label>
     <label v-if="hasStaff" class="tr-lb">担当

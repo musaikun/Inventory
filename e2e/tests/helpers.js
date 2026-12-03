@@ -88,7 +88,7 @@ export async function completeStocktake(page) {
 
 /** 棚卸中のホストがルームを作り、招待リンク（パス以降）を返す。終わると棚卸画面に戻る */
 export async function openRoom(host) {
-  await host.getByTitle('ルームを作成して、スタッフのスマホをつなぐ').click()
+  await host.getByTitle('招待して、スタッフのスマホをつなぐ').click()
   const link = (await host.getByText(/\?store=[A-Z0-9]+&s=/).innerText()).trim()
   await host.getByText('棚卸に戻る').click()
   return link.replace(/^https?:\/\/[^/?]+/, '')
@@ -105,7 +105,7 @@ export async function joinAsGuest(browser, invitePath, name, { setup } = {}) {
   await expect(page.getByText('参加者の名前を入力してください')).toBeVisible()
   await page.getByPlaceholder(/./).last().fill(name)
   await page.getByRole('button', { name: '参加する' }).click()
-  await expect(page.getByText(/ルーム [A-Z0-9]+ に参加しました/)).toBeVisible()
+  await expect(page.getByText('参加しました', { exact: true })).toBeVisible()
   const intro = page.getByRole('button', { name: 'はじめる' })
   if (await intro.isVisible().catch(() => false)) await intro.click()
   return { ctx, page }

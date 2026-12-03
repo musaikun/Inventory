@@ -9,7 +9,7 @@ export const ITEM_CHECKS = [
   { key: 'lot',   label: '入数',     chip: '入数なし',     why: '空だと推奨発注数が1個単位で出ます' },
   { key: 'unit',  label: '単位',     chip: '単位なし',     why: '数量の意味が読めません' },
   { key: 'price', label: '単価',     chip: '単価なし',     why: '在庫金額に入りません' },
-  { key: 'genre', label: 'ジャンル', chip: 'ジャンルなし', why: '一覧で「その他」にまとまります' },
+  { key: 'genre', label: '分類', chip: '分類なし', why: '一覧で「その他」にまとまります' },
   { key: 'stale', label: '未計測',   chip: 'しばらく数えていない',
     why: `直近${STALE_WINDOW}回の棚卸で一度も数量が入っていない品目です。使っていなければ非表示にすると棚卸が短くなります` },
 ]

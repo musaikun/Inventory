@@ -56,7 +56,7 @@ describe('業務を追加（種類は選ばない）', () => {
     expect(row('deadline')).toBeNull()
     await click(btn('しない', sheet()))
     await click(row('day')); await click(btn('日付なし', sheet()))
-    expect(kindOf()).toBe('いつか')
+    expect(kindOf()).toBe('日付なし')
     // 日付なしでも締め切りだけ入れられる → 今日から進行中（User決定 2026-11-07）
     await click(row('deadline')); await pickCal(localDateKey(plus(3)))
     expect(kindOf()).toBe(`${plus(3).getMonth() + 1}/${plus(3).getDate()}まで`)

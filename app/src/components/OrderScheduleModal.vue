@@ -1,7 +1,7 @@
 <script setup>
 import LineIcon from './LineIcon.vue'
 import { ref, computed, onMounted, onUnmounted, nextTick } from 'vue'
-import DismissibleHint from './DismissibleHint.vue'
+import HelpTip from './HelpTip.vue'
 import { useConfig } from '../composables/useConfig.js'
 import { useEscapeKey } from '../composables/useEscapeKey.js'
 import { orderScheduleFocusId } from '../composables/appMenuState.js'
@@ -78,11 +78,10 @@ function onSave() {
   <div class="os-overlay" @click.self="emit('close')">
     <div class="os-sheet" ref="sheet">
       <div class="os-handle"></div>
-      <div class="os-title"><LineIcon name="calendar" /> 発注スケジュール</div>
-      <DismissibleHint id="order-schedule" class="os-desc">
-        発注する曜日と締め切り時間を設定します。仕入先ごとに分けたい場合は{{ MAX_ORDER_SCHEDULES }}件まで登録できます。
-        発注セッションの位置づけ表示や締切の目安に使います。
-      </DismissibleHint>
+      <div class="os-title"><LineIcon name="calendar" /> 発注スケジュール <HelpTip label="発注スケジュールとは">
+        発注する曜日と締め切り時間です。仕入先ごとに分けるなら{{ MAX_ORDER_SCHEDULES }}件まで登録できます。
+        締め切りの目安に使います。
+      </HelpTip></div>
 
       <div v-for="(row, i) in rows" :key="row.id" class="os-card" :class="{ focus: row.id === focusId }">
         <div class="os-card-head">

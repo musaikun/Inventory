@@ -66,7 +66,7 @@ const title = computed(() => (view.value === 'history' ? `${target.value?.name ?
 
       <!-- ① 一覧 -->
       <div v-if="view === 'list'" class="cp-body">
-        <p class="cp-lead">毎日・毎週・毎月の決まった仕事です。その日の業務管理に出て、誰がいつ済ませたか残ります。</p>
+        <p class="cp-lead">毎日・毎週・毎月の決まった仕事です。その日の業務に出て、誰がいつ済ませたか残ります。</p>
         <template v-for="g in groups" :key="g.k">
         <div class="cp-grp">{{ g.label }}</div>
         <div v-for="cl in g.items" :key="cl.id" :class="['cp-card', { off: cl.paused }]">

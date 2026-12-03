@@ -363,7 +363,7 @@ async function onConfirm() {
           </p>
           <p class="warn-body">
             小計・合計・【野菜】のような区分の見出しは、そのまま入れると単価つきの品目として
-            品目リストに残ります。本当に品目ならここで戻せます。
+            品目に残ります。本当に品目ならここで戻せます。
           </p>
           <ul v-if="!keepMeta" class="name-list">
             <li v-for="(m, i) in metaSample" :key="i">{{ m.line }}行目: {{ m.name }}（{{ m.reason }}）</li>
@@ -460,8 +460,8 @@ async function onConfirm() {
           <p class="warn-body">
             単価・別名・分類など、削除される品目に紐づく設定も一緒に消えます。
             取込の直後にかぎり「取込前に戻す」で1回だけ戻せますが、この端末のメモリ上だけの退避です。
-            画面を再読み込みしたり、品目リストを他の操作で変更したりすると戻せなくなります。
-            <span v-if="counts.removed > 0">先に「品目リストを出力」でバックアップを取ることをおすすめします。</span>
+            画面を再読み込みしたり、品目を他の操作で変更したりすると戻せなくなります。
+            <span v-if="counts.removed > 0">先に「品目を出力」でバックアップを取ることをおすすめします。</span>
           </p>
           <ul v-if="removedSample.length" class="name-list">
             <li v-for="n in removedSample" :key="n">{{ n }}</li>

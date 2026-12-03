@@ -210,8 +210,8 @@ const { getSnapshots } = useHistory()
 const _md = d => (d ? `${Number(d.slice(5, 7))}/${Number(d.slice(8, 10))}` : '')
 const recent = computed(() => {
   const out = []
-  if (props.activeSession) out.push({ key: 'stock', label: `棚卸（${stockLive.value ? '進行中' : props.activeSession.reopenedAt ? '再開中' : '中断中'}）`, when: '', go: () => onShortcut('stock') })
-  if (props.activeOrderSession) out.push({ key: 'order', label: `発注（${orderLive.value ? '進行中' : '中断中'}）`, when: '', go: () => onShortcut('order') })
+  if (props.activeSession) out.push({ key: 'stock', label: `棚卸（${stockLive.value ? '数えています' : props.activeSession.reopenedAt ? '再開中' : '中断中'}）`, when: '', go: () => onShortcut('stock') })
+  if (props.activeOrderSession) out.push({ key: 'order', label: `発注（${orderLive.value ? '数えています' : '中断中'}）`, when: '', go: () => onShortcut('order') })
   const mv = getMovements().find(m => !m.deletedAt)
   if (mv) out.push({ key: 'mv', label: `${mv.type === 'out' ? '出庫' : '入庫'}${mv.note ? ` ・ ${mv.note}` : ''}`, when: _md(mv.date), go: () => emit('go', 'sessions') })
   const snaps = [...getSnapshots()].sort((a, b) => String(b.date).localeCompare(String(a.date)) || String(b.savedAt).localeCompare(String(a.savedAt)))
@@ -287,7 +287,7 @@ function answerMigrate(move) {
 }
 const sheet = ref('')   // '' | 'sort'（導線か並び替えか）| 'cls'（品目並び替え）| 'migrate' | 'data'
 function pickSheet(fn) { sheet.value = ''; fn() }
-const sheetTitle = computed(() => ({ sort: '品目リスト整理', cls: '品目並び替え', migrate: '導線にしますか？', data: 'データ' })[sheet.value] || '')
+const sheetTitle = computed(() => ({ sort: '並べ方', cls: '仕入先などで分ける', migrate: '導線にしますか？', data: 'データ' })[sheet.value] || '')
 const newAxis = ref('')   // 分類がまだ無いときの名前の入力
 const AXIS_EXAMPLES = ['仕入先', '用途', '温度帯']
 function addFirstAxis() {
@@ -298,7 +298,7 @@ function addFirstAxis() {
 const _inRoom = room => (room?.participants?.length ?? 0) > 0
 const stockLive = computed(() => !!props.activeSession && _inRoom(props.live))
 const orderLive = computed(() => !!props.activeOrderSession && _inRoom(props.liveOrder))
-const _runBadge = (live, kind) => ({ text: live ? '進行中' : '中断中', kind: live ? `${kind} live` : kind })
+const _runBadge = (live, kind) => ({ text: live ? '数えています' : '中断中', kind: live ? `${kind} live` : kind })
 // 業務・在庫は以前の下部ナビのタブ。タブをやめてメニューの先頭に置いた（User決定 2026-11-28）。
 // 業務の数は以前のナビのバッジと同じ: 他の端末が足したやることがあれば「新着」、無ければ今日のまだの数
 const shortcuts = computed(() => [
@@ -313,9 +313,9 @@ const shortcuts = computed(() => [
     d: ['M6 3h12v18l-3-2-3 2-3-2-3 2z', 'M9 8h6M9 12h6'] },
   // 品目リスト整理（並び替え）。名前は「数える順」から変えた（ぱっと見て意味が分からない・User決定 2026-10-28）。在庫タブから移した。振り分けが終わるまで残りの数を出す（光らせると棚卸の中断中と紛れるので印だけ・User決定 2026-10-27）
   // 印は導線のこと: まだ無ければ「順番 未設定」（「まだ」だけでは何がまだか読めない・User 2026-11-14）、あって入っていない品目があればその数（品目を足したら気づける・User決定 2026-10-30）
-  ...(can('sort') ? [{ key: 'sort', label: '品目リスト整理',
+  ...(can('sort') ? [{ key: 'sort', label: '並べ方',
     badge: !routeStats.value.total ? null
-      : !hasRoute.value ? { text: '順番 未設定', kind: 'cy' }
+      : !hasRoute.value ? { text: '数える順 まだ', kind: 'cy' }
       : routeStats.value.missing ? { text: `導線 ${routeStats.value.missing}`, kind: 'red' } : null,
     d: ['M4 6h10M4 12h16M4 18h7', 'M17 15l3 3-3 3'] }] : []),
   ...(isAuthenticated.value && isAdmin.value ? [{
@@ -526,10 +526,10 @@ const gid = `ht-${Math.random().toString(36).slice(2, 8)}`
           </div>
           <template v-if="sheet === 'migrate'">
             <p class="ht-sh-ex">
-              これからは、棚卸で歩く順番は<b>導線</b>、仕入先などのまとまりは<b>品目並び替え</b>として分けます。<br>
+              これからは、棚卸で歩く順番は<b>導線</b>、仕入先などのまとまりは<b>分ける</b>で作ります。<br>
               今の並び替え「{{ migrateFrom?.name }}」は、棚卸で歩く順番ですか？
             </p>
-            <button type="button" class="ht-sh-b route" @click="answerMigrate(true)"><b>導線にする</b><small>場所・振り分け・並び順はそのまま移ります</small></button>
+            <button type="button" class="ht-sh-b route" @click="answerMigrate(true)"><b>導線にする</b><small>場所・分け方・並び順はそのまま移ります</small></button>
             <button type="button" class="ht-sh-b" @click="answerMigrate(false)"><b>並び替えのまま</b><small>導線は別に作ります</small></button>
           </template>
           <template v-else-if="sheet === 'sort'">
@@ -544,7 +544,7 @@ const gid = `ht-${Math.random().toString(36).slice(2, 8)}`
               導線に入っていない品目 {{ routeStats.missing }}<span>入れる ›</span>
             </button>
             <button type="button" class="ht-sh-b" @click="sheet = 'cls'">
-              <b>⇅ 品目並び替え</b>
+              <b>⇅ 仕入先などで分ける</b>
               <small v-if="axesProgress.length">{{ axesProgress.map(a => `${a.name} ${a.assigned} / ${a.total}`).join(' ・ ') }}</small>
               <small v-else>仕入先・用途などのまとまり。発注書の分け方や一覧の絞り込みに</small>
             </button>

@@ -50,7 +50,7 @@ describe('要補充', () => {
     await mountPage()
     expect(chip('すべて')).toBeUndefined()
     expect(chip('要補充')).toBeUndefined()
-    expect(chip('要確認')).toBeTruthy()
+    expect(chip('情報不足')).toBeTruthy()
   })
 
   it('発注点を入れた品目だけを数え、件数を出す（在庫＝理論在庫で判定・発注点の無い品目は数えない）', async () => {
@@ -62,7 +62,9 @@ describe('要補充', () => {
     expect(chip('要補充').textContent).toContain('1')
     await click(chip('要補充'))
     expect(rowNames()).toEqual(['トマト'])
-    expect(host.textContent).toContain('発注点を設定した 1品目のうち')
+    await click(host.querySelector('.sp-help .htp-b'))
+    expect(document.body.textContent).toContain('発注点を設定した 1品目のうち')
+    await click(host.querySelector('.sp-help .htp-b'))
     // もう一度押すと外れて、すべてに戻る
     await click(chip('要補充'))
     expect(rowNames()).toEqual(['トマト', '塩'])
@@ -86,18 +88,18 @@ describe('要補充は理論在庫で（PROD-001）', () => {
   })
 })
 
-describe('要確認', () => {
+describe('情報不足', () => {
   it('空欄のある品目数（非表示は除く）を出し、絞ると理由が見える', async () => {
     await mountPage()
-    expect(chip('要確認').textContent).toContain('1')
-    await click(chip('要確認'))
+    expect(chip('情報不足').textContent).toContain('1')
+    await click(chip('情報不足'))
     expect(rowNames()).toEqual(['塩'])
     expect(host.querySelector('.sp-cell-why').textContent).toContain('単位なし')
   })
 
   it('「まとめて直す」は無く、行をタップすると品目シートが開く', async () => {
     await mountPage()
-    await click(chip('要確認'))
+    await click(chip('情報不足'))
     expect(btn(host, 'まとめて直す')).toBeUndefined()
     await click(host.querySelector('.item-row[data-item="塩"]'))
     expect(host.querySelector('.is-sheet, [role="dialog"]')).toBeTruthy()
@@ -114,7 +116,7 @@ describe('要確認', () => {
     }))
     cfg.patchItem('塩', { unit: 'kg', lotSize: '1', price: 300, category: '調味料' })
     await mountPage()
-    await click(chip('要確認'))
+    await click(chip('情報不足'))
     expect(host.querySelector('.sp-cell-why').textContent).toContain('しばらく数えていない')
   })
 })
@@ -160,14 +162,10 @@ describe('並び替え', () => {
 })
 
 describe('操作の説明', () => {
-  it('✕ で消すと、その端末では出さない。各種設定から戻せる', async () => {
-    const hints = await import('../composables/useHints.js')
+  it('説明は最初は出さず、「?」を押すと開く（UI-006）', async () => {
     await mountPage()
-    expect(host.textContent).toContain('棚卸の数に入庫・出庫を足し引きした数')
-    await click(host.querySelector('.sp-hint .dh-x'))
-    expect(host.textContent).not.toContain('棚卸の数に入庫・出庫を足し引きした数')
-    hints.restoreHints()
-    await tick()
-    expect(host.textContent).toContain('棚卸の数に入庫・出庫を足し引きした数')
+    expect(document.body.textContent).not.toContain('棚卸の数に入庫・出庫を足し引きした数')
+    await click(host.querySelector('.sp-help .htp-b'))
+    expect(document.body.textContent).toContain('棚卸の数に入庫・出庫を足し引きした数')
   })
 })

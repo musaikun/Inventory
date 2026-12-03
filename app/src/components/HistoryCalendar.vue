@@ -3,7 +3,6 @@ import LineIcon from './LineIcon.vue'
 import { canSeeMoney } from '../composables/useAuth.js'
 import { taskDayStats } from '../composables/useTasks.js'
 import { ref, computed, onMounted } from 'vue'
-import DismissibleHint from './DismissibleHint.vue'
 import { useHistory } from '../composables/useHistory.js'
 import { useOrders } from '../composables/useOrders.js'
 import { useMovements } from '../composables/useMovements.js'
@@ -388,7 +387,6 @@ onMounted(() => {
       <span class="hc-key-i"><span class="hc-task-key open">2</span>やること</span>
       <span class="hc-key-i"><span class="hc-task-key late">2</span>やり残し</span>
       <span class="hc-key-i"><span class="hc-task-key done">2</span>済み</span>
-      <DismissibleHint id="calendar-tap-day" tag="span" class="hc-key-hint">日付をタップでその日へ</DismissibleHint>
     </div>
 
     <!-- カレンダー（縦のスワイプで月送り。左右はタブの切り替えへそのまま伝える）-->

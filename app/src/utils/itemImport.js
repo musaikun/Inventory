@@ -56,7 +56,7 @@ export const SKIP_SAME_NAME_OTHER_CODE = '同じ名前・違う商品コード�
 export const DIFF_FIELDS = [
   { key: 'unit',         label: '単位',       map: 'units' },
   { key: 'price',        label: '単価',       map: 'prices' },
-  { key: 'category',     label: 'カテゴリ',   map: 'categories' },
+  { key: 'category',     label: '分類',   map: 'categories' },
   { key: 'code',         label: '商品コード', map: 'codes' },
   { key: 'prevMonth',    label: '前月実績',   map: 'prevMonths' },
   { key: 'lotSize',      label: '入数',       map: 'lotSizes' },

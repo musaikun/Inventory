@@ -368,12 +368,12 @@ async function onConfirmName() {
     _clearInviteParams()   // 参加できた。招待はもう使い切ったのでURLから外す
     const isRejoined = syncState.mode === 'hosting'
     showToast(
-      isRejoined ? `ルーム ${code} にホストとして再接続しました` : `ルーム ${code} に参加しました`,
+      isRejoined ? 'まとめ役として再接続しました' : '参加しました',
       3000, 'join'
     )
   } catch {
     // state.error に具体的なエラーメッセージがあれば使用する
-    showToast(syncState.error || 'ルームへの参加に失敗しました', 5000, 'error')
+    showToast(syncState.error || '参加できませんでした', 5000, 'error')
     currentView.value = 'landing'
   }
 }
@@ -715,7 +715,7 @@ async function onReopenSession() {
   const ok = await askConfirm({
     title: `${day} の棚卸を直します`,
     body: [
-      '完了を取り消して、続きから数え直します。ルームの招待リンクは前と同じです。',
+      '完了を取り消して、続きから数え直します。招待リンクは前と同じです。',
       moves ? `この棚卸のあとに、${moves} の記録があります。直した数に、これらの入出庫を足し引きして今の在庫を出します。` : '',
       `${day} の時点の数を入れてください（今の数ではありません）。`,
     ].filter(Boolean).join('\n'),
@@ -788,7 +788,7 @@ async function _reconnectToRoom(session) {
     await createRoom(rtype)
     if (syncState.isSessionActive && syncState.sessionId === session.id) {
       // 本物の再接続: このセッションのライブルームに復帰（ゲスト入力含む在庫を適用済み）
-      showToast(`ルーム ${syncState.roomCode} に復帰しました`, 2500, 'join')
+      showToast('復帰しました', 2500, 'join')
     } else {
       // 別セッションのルーム or 非アクティブ: 乗っ取らず即退出し、下書きでオフライン継続
       setExpectedSessionId(null)
@@ -989,7 +989,7 @@ async function onDesktopNavigate(view) {
 const syncAutoCreate = ref(false)
 function onCreateRoomFromMain() {
   if (syncActive.value) { showSync.value = true; return }
-  if (!shopCode.value) { showToast('ルーム作成には店舗の登録が必要です', 3500, 'warning'); return }
+  if (!shopCode.value) { showToast('招待するには店舗の登録が必要です', 3500, 'warning'); return }
   syncAutoCreate.value = true
   showSync.value = true
 }
@@ -1155,7 +1155,7 @@ setDissolvedCallback(() => {
       currentView.value = 'landing'
     }, 3500)
   } else {
-    showToast('ルームが閉じられました', 2500)
+    showToast('招待が終わりました', 2500)
   }
 })
 setParticipantJoinCallback((name) => showToast(`${name} が参加しました`, 3000, 'join'))
@@ -1188,7 +1188,7 @@ setGuestLeaveCallback(() => {
   clearAuditLog()
   guestReported.value = false
   if (!_hostCompletedLeave) {
-    showToast('ルームを退出しました', 2500, 'leave')
+    showToast('退出しました', 2500, 'leave')
   }
   _hostCompletedLeave = false
   currentView.value = 'landing'
@@ -1212,7 +1212,7 @@ function approveItemAdd(req) {
   broadcastConfig(_configPayload())
   broadcastItemAddResponse(req.requestId, true, req.name)
   dismissItemAddRequest(req.requestId)
-  showToast(`「${req.name}」を品目リストに追加しました`, 2500, 'success')
+  showToast(`「${req.name}」を品目に追加しました`, 2500, 'success')
 }
 
 function rejectItemAdd(req) {
@@ -1335,7 +1335,7 @@ setSessionEndedCallback(async (status, sessionId, itemCount) => {
 })
 
 setNewSessionStartedCallback(() => {
-  showToast('ホストが新しい棚卸を開始したため退室します', 4000, 'warning')
+  showToast('まとめ役が新しい棚卸を開始したため退室します', 4000, 'warning')
   _hostCompletedLeave = true
   leaveRoom()
 })
@@ -1391,11 +1391,11 @@ setItemHideResponseCallback((requestId, approved, name, reason) => {
   // ここでは端末の一覧を触らない（ホストが正のまま1経路に保つ）。
   pendingHideGuestRequests.value = pendingHideGuestRequests.value.filter(r => r.requestId !== requestId)
   if (reason === 'host_offline') {
-    showToast(`ホストがオフラインのため「${name}」の申請が失敗しました`, 4000, 'warning')
+    showToast(`まとめ役がオフラインのため「${name}」の申請が失敗しました`, 4000, 'warning')
   } else if (approved) {
-    showToast(`「${name}」の非表示がホストに承認されました ✓`, 3000, 'success')
+    showToast(`「${name}」の非表示がまとめ役に承認されました ✓`, 3000, 'success')
   } else {
-    showToast(`「${name}」の非表示がホストに拒否されました`, 3000, 'warning')
+    showToast(`「${name}」の非表示がまとめ役に拒否されました`, 3000, 'warning')
   }
 })
 setItemAddResponseCallback((requestId, approved, name, reason) => {
@@ -1404,12 +1404,12 @@ setItemAddResponseCallback((requestId, approved, name, reason) => {
     pendingGuestRequest.value = null
   }
   if (reason === 'host_offline') {
-    showToast(`ホストがオフラインのため「${name}」の申請が失敗しました`, 4000, 'warning')
+    showToast(`まとめ役がオフラインのため「${name}」の申請が失敗しました`, 4000, 'warning')
   } else if (approved) {
-    showToast(`「${name}」がホストに承認されました ✓`, 3000, 'success')
+    showToast(`「${name}」がまとめ役に承認されました ✓`, 3000, 'success')
     approvedAddItem.value = name   // 「数量を入れる」を出す（承認前は数量を入れさせない）
   } else {
-    showToast(`「${name}」の追加がホストに拒否されました`, 3000, 'warning')
+    showToast(`「${name}」の追加がまとめ役に拒否されました`, 3000, 'warning')
   }
 })
 // ゲスト: 追加が承認された品目（数量を入れる入口を出す）
@@ -1417,7 +1417,7 @@ const approvedAddItem = ref(null)
 function onApprovedAddQty() {
   const n = approvedAddItem.value
   if (!n) return
-  if (!config.order.includes(n)) { showToast('品目リストの更新を待っています。少ししてからもう一度押してください', 2500, 'warning'); return }
+  if (!config.order.includes(n)) { showToast('品目の更新を待っています。少ししてからもう一度押してください', 2500, 'warning'); return }
   approvedAddItem.value = null
   openConfirm(n, null, config.units?.[n] || '', 'search')
 }
@@ -1502,9 +1502,9 @@ onMounted(async () => {
       const rejoinSid  = guestSession.sessionId ?? null
       if (deviceName.value) {
         joinRoom(rejoinCode, rejoinSid, rejoinType)
-          .then(() => showToast(`ルーム ${rejoinCode} に再参加しました`, 3000, 'join'))
+          .then(() => showToast('再参加しました', 3000, 'join'))
           .catch(() => {
-            showToast(syncState.error || 'ルームへの参加に失敗しました', 5000, 'error')
+            showToast(syncState.error || '参加できませんでした', 5000, 'error')
             currentView.value = isAuthenticated.value ? 'sessions' : 'landing'
           })
       } else {
@@ -2043,11 +2043,11 @@ async function onComplete() {
 
   // ゲスト（ルーム参加中）: 完了報告のみ。画面ロック・スナップショット保存は行わない
   if (syncActive.value && !syncIsHost.value) {
-    if (!await _ask({ title: '担当分の入力完了をホストに報告しますか？', body: '報告後も再開できます。', ok: '報告する' })) return
+    if (!await _ask({ title: '担当分の入力完了をまとめ役に報告しますか？', body: '報告後も再開できます。', ok: '報告する' })) return
     broadcastDone()
     guestReported.value = true
     if (continuousMode.value) onForceStop()
-    showToast('入力完了をホストに報告しました ✓', 3000, 'success')
+    showToast('入力完了をまとめ役に報告しました ✓', 3000, 'success')
     return
   }
 
@@ -2055,7 +2055,7 @@ async function onComplete() {
   const isHostInRoom = syncActive.value && syncIsHost.value
   const confirmAsk = {
     title: `${actNoun.value}を完了しますか？`,
-    body: isHostInRoom ? 'ゲストへ完了通知を送り、ルームを閉じます。' : '完了後は読み取り専用になります。',
+    body: isHostInRoom ? '参加者へ完了通知を送り、招待を終えます。' : '完了後は読み取り専用になります。',
     ok: '完了する',
   }
   // 発注: 発注数を決めていない品目（在庫だけ入れた品目を含む）は、まとめて発注なし（0）で保存してよいか訊く（User決定 2026-10-19）
@@ -2405,7 +2405,7 @@ async function onGoHome() {
 
   // ホスト中のみ確認（ホストは退出するがルームは残り、ゲストは継続できる）
   if (!isCompleted.value && syncIsHost.value && syncActive.value) {
-    if (!await _ask({ title: 'ホームに戻りますか？', body: `ルームは残り、ゲストはそのまま${actNoun.value}を続けられます。`, ok: 'ホームに戻る' })) return
+    if (!await _ask({ title: 'ホームに戻りますか？', body: `招待は続き、参加者はそのまま${actNoun.value}を続けられます。`, ok: 'ホームに戻る' })) return
   }
 
   // ホストでも解散せず退出するだけ（ルームは残りゲストは継続できる）
@@ -2552,7 +2552,7 @@ async function onStartNew() {
   if (_blockedByCompletion()) return
   // ホスト中はルームを解散してから開始（ゲストと在庫が乖離するのを防ぐ）
   if (syncIsHost.value && syncActive.value) {
-    if (!await _ask({ title: '新しい棚卸を始めますか？', body: 'いまのルームは解散します。', ok: '解散して始める', danger: true })) return
+    if (!await _ask({ title: '新しい棚卸を始めますか？', body: 'いまの招待は終わります。', ok: '終えて始める', danger: true })) return
     _markSelfDissolve()
     const origin     = captureLifecycle()
     const connection = captureSyncConnection()
@@ -2631,7 +2631,7 @@ watch(
     if (isLocked && confirmState.value) {
       const ing = confirmState.value.ingredient
       onCancelConfirm()
-      showToast(`「${ing}」で競合が発生しました。ホストが解決します`, 3000, 'warning')
+      showToast(`「${ing}」で競合が発生しました。まとめ役が解決します`, 3000, 'warning')
     }
   }
 )
@@ -2750,7 +2750,7 @@ function _walkRegister(name, qty = null, unit = '') {
   }
   // ゲスト: 品目追加はホスト承認が必要（申請は1件ずつ）
   if (syncActive.value && !syncIsHost.value && pendingGuestRequest.value) {
-    showToast('前の申請がホストの承認待ちです。しばらくお待ちください。', 3000, 'warning')
+    showToast('前の申請がまとめ役の承認待ちです。しばらくお待ちください。', 3000, 'warning')
     return
   }
   // 品目を足す画面は1つ（ItemFormModal）に統一した（User決定 2026-10-02）。
@@ -2787,7 +2787,7 @@ function onSessionItemRequest({ name, unit }) {
   const requestId = `req-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`
   pendingGuestRequest.value = { requestId, name }
   broadcastItemAddRequest(name, unit || '', '', requestId)
-  showToast(`「${name}」の追加をホストに申請しました`, 3000, 'info')
+  showToast(`「${name}」の追加をまとめ役に申請しました`, 3000, 'info')
   nextTick(() => searchInputRef.value?.focus())
 }
 function onSessionItemFormClose() {
@@ -3309,13 +3309,13 @@ function submitNewItem() {
   // ゲスト接続中: 品目追加はホスト承認が必要
   if (syncActive.value && !syncIsHost.value) {
     if (pendingGuestRequest.value) {
-      newItemError.value = '前の申請がホストの承認待ちです。しばらくお待ちください。'
+      newItemError.value = '前の申請がまとめ役の承認待ちです。しばらくお待ちください。'
       return
     }
     const requestId = `req-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`
     pendingGuestRequest.value = { requestId, name }
     broadcastItemAddRequest(name, '', barcodeAddCode.value || '', requestId)
-    showToast(`「${name}」の追加をホストに申請しました`, 3000, 'info')
+    showToast(`「${name}」の追加をまとめ役に申請しました`, 3000, 'info')
     newItemName.value     = ''
     newItemQty.value      = ''
     newItemPrice.value    = ''
@@ -3441,7 +3441,7 @@ function onRequestHideItem(name) {
   const requestId = `hreq-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`
   pendingHideGuestRequests.value = [...pendingHideGuestRequests.value, { requestId, name }]
   broadcastItemHideRequest(name, requestId)
-  showToast(`「${name}」の非表示をホストに申請しました`, 3000, 'info')
+  showToast(`「${name}」の非表示をまとめ役に申請しました`, 3000, 'info')
 }
 
 // 品目マスタの一括削除（店舗コードゲートはページ側で確認済み）。軸は残す。
@@ -3453,7 +3453,7 @@ function onClearMaster(opts = {}) {
   setEmptyList({ resetAssignments: opts.resetAssignments === true })
   _persistConfigToD1()
   if (syncActive.value) broadcastConfig(_configPayload())
-  showToast(opts.resetAssignments ? '品目マスタと振り分けを削除しました' : '品目マスタを削除しました', 2600, 'default')
+  showToast(opts.resetAssignments ? '品目と分け方を削除しました' : '品目を削除しました', 2600, 'default')
 }
 
 // ── CSV export ─────────────────────────────────────────────────────────────────
@@ -3709,15 +3709,15 @@ function dismissReview() {
             v-if="syncActive"
             class="settings-btn sync-btn active"
             @click="showSync = true"
-            :title="`ルーム ${syncState.roomCode}（${participantList.length}名）`"
+            :title="`招待 ${syncState.roomCode}（${participantList.length}名）`"
           >
             <span class="sync-badge"><LineIcon name="link" /><span class="sync-count">{{ participantList.length }}</span></span>
           </button>
           <!-- ひとりで数えているとき、途中からスタッフを呼ぶ入口（大きなカードはやめて小さく・User決定 2026-10-04） -->
           <button
             v-if="!syncActive && !isCompleted && shopCode && !practiceMode"
-            class="room-mini" type="button" @click="onCreateRoomFromMain" title="ルームを作成して、スタッフのスマホをつなぐ"
-          ><LineIcon name="users" /> ルームを作る</button>
+            class="room-mini" type="button" @click="onCreateRoomFromMain" title="招待して、スタッフのスマホをつなぐ"
+          ><LineIcon name="users" /> 招待する</button>
         </div>
       </header>
 
@@ -3726,8 +3726,8 @@ function dismissReview() {
         <div class="sync-banner-top">
           <span class="sync-banner-dot"></span>
           <span class="sync-banner-text">
-            <strong>{{ syncIsHost ? 'ホスト中' : '参加中' }}</strong>
-            ・{{ syncState.isConnected ? 'ルーム ' + syncState.roomCode : '再接続中…' }}
+            <strong>{{ syncIsHost ? 'まとめ役' : '参加中' }}</strong>
+            ・{{ syncState.isConnected ? '招待 ' + syncState.roomCode : '再接続中…' }}
           </span>
           <button class="sync-banner-btn sync-msg-btn" @click="showChat = true" title="チャット">
             <LineIcon name="chat" /><span v-if="unreadCount > 0" class="unread-badge">!</span>
@@ -3796,7 +3796,7 @@ function dismissReview() {
             <button class="barcode-add-clear" @click="barcodeAddCode = ''; newItemError = ''; _pendingItemSubmit = null">✕</button>
           </div>
           <p v-if="syncActive && !syncIsHost && !editingItem" class="guest-add-hint">
-            <LineIcon name="hand" /> 追加する品目はホストの承認が必要です
+            <LineIcon name="hand" /> 追加する品目はまとめ役の承認が必要です
           </p>
           <p class="add-item-label">{{ editingItem ? '品目を編集' : '＋ 品目を追加' }}</p>
           <div class="add-item-row">
@@ -3836,7 +3836,7 @@ function dismissReview() {
               v-model="newItemCategory"
               list="category-list"
               class="add-input add-input-cat"
-              placeholder="ジャンル（任意）"
+              placeholder="分類（任意）"
               inputmode="text"
               @keydown.enter.prevent="submitNewItem"
             />
@@ -3929,7 +3929,7 @@ function dismissReview() {
 
       <div v-if="pendingGuestRequest" class="item-req-pending-guest">
         <span class="item-req-pending-icon"><LineIcon name="hourglass" /></span>
-        「<strong>{{ pendingGuestRequest.name }}</strong>」の追加をホストに申請中…
+        「<strong>{{ pendingGuestRequest.name }}</strong>」の追加をまとめ役に申請中…
         <button class="item-req-pending-cancel" @click="pendingGuestRequest = null">取消</button>
       </div>
 
@@ -3939,13 +3939,13 @@ function dismissReview() {
         :aria-expanded="String(hideGuestOpen)" @click="hideGuestOpen = !hideGuestOpen"
       >
         <span class="item-req-pending-icon"><LineIcon name="hourglass" /></span>
-        非表示をホストに申請中 <strong>{{ pendingHideGuestRequests.length }}件</strong>
+        非表示をまとめ役に申請中 <strong>{{ pendingHideGuestRequests.length }}件</strong>
         <span class="item-req-fold-arrow">{{ hideGuestOpen ? '▲' : '▼' }}</span>
       </button>
       <template v-if="pendingHideGuestRequests.length === 1 || hideGuestOpen">
         <div v-for="r in pendingHideGuestRequests" :key="r.requestId" class="item-req-pending-guest">
           <span class="item-req-pending-icon"><LineIcon name="hourglass" /></span>
-          「<strong>{{ r.name }}</strong>」の非表示をホストに申請中…
+          「<strong>{{ r.name }}</strong>」の非表示をまとめ役に申請中…
           <button class="item-req-pending-cancel" @click="pendingHideGuestRequests = pendingHideGuestRequests.filter(x => x.requestId !== r.requestId)">取消</button>
         </div>
       </template>
@@ -4275,7 +4275,7 @@ function dismissReview() {
     <!-- 初回オンボーディング -->
     <Transition name="onboard">
       <!-- 棚卸・発注の画面の説明なので、その画面にいる間だけ出す。ホストの完了でランディングへ戻された
-           ゲストの画面に、閉じていない説明が重なったまま残っていた（2026-11-14 実機確認） -->
+           参加者の画面に、閉じていない説明が重なったまま残っていた（2026-11-14 実機確認） -->
       <div v-if="showOnboarding && currentView === 'session'" class="onboard-overlay" @click.self="dismissOnboarding">
         <div class="onboard-card">
           <div class="onboard-title">pantopsの使い方</div>
@@ -4285,7 +4285,7 @@ function dismissReview() {
               <span class="onboard-icon"><LineIcon name="users" /></span>
               <div>
                 <strong>みんなで同時に数える</strong>
-                <p>「ルームを作って始める」のQRで仲間のスマホをつなぐ。入れた数はすぐ全員の画面にそろいます</p>
+                <p>「招待して始める」のQRで仲間のスマホをつなぐ。入れた数はすぐ全員の画面にそろいます</p>
               </div>
             </li>
             <li class="onboard-step">

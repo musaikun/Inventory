@@ -184,7 +184,7 @@ export function downloadItemTemplate() {
   const ws = XLSX.utils.aoa_to_sheet([header, ...examples])
   ws['!cols'] = header.map(() => ({ wch: 16 }))
   const wb = XLSX.utils.book_new()
-  XLSX.utils.book_append_sheet(wb, ws, '品目リスト')
+  XLSX.utils.book_append_sheet(wb, ws, '品目')
   XLSX.writeFile(wb, '棚卸品目テンプレート.xlsx')
 }
 

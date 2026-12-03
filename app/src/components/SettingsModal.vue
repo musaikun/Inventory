@@ -61,7 +61,7 @@ const sheetTitle = computed(() => ({
   import: '品目のインポート', device: '端末名', push: '通知', general: '各種設定',
   weather: 'カレンダーの天気', hints: '操作の説明', cache: '表示の不具合をリセット', info: 'アプリ情報',
   analytics: '匿名の利用状況の共有', legal: '規約・プライバシー・サポート', account: 'アカウントの削除',
-}[props.section] || '品目リスト設定'))
+}[props.section] || '品目の設定'))
 
 const restoreInput = ref(null)
 async function onRestoreFile(file) {
@@ -94,7 +94,7 @@ function _importResultStatus(result) {
   // 読めなかった欄は行ごと捨てずに残している。黙って残すと、直したつもりの値が
   // 変わっていない理由が分からなくなるので、取込後の1行にも必ず出す。
   if (result.unreadable > 0) parts.push(`${result.unreadable}件は値が読めず未変更`)
-  if (result.restoredTags > 0) parts.push(`振り分けを${result.restoredTags}品目復元`)
+  if (result.restoredTags > 0) parts.push(`分け方を${result.restoredTags}品目復元`)
   const head = `${parts.join(' / ')}。登録${result.count}件になりました`
 
   if (result.truncated > 0) {
@@ -197,7 +197,7 @@ function onImporterMapColumns(payload) {
 }
 function onUndoImport() {
   if (!undoLastImport()) return
-  status.value = { type: 'success', msg: '取込前の品目リストに戻しました' }
+  status.value = { type: 'success', msg: '取込前の品目に戻しました' }
 }
 
 // ── 端末名 ───────────────────────────────────────────────────────────────────
@@ -377,7 +377,7 @@ function downloadCSV() {
   const url  = URL.createObjectURL(blob)
   const a    = document.createElement('a')
   a.href     = url
-  a.download = '棚卸品目リスト.csv'
+  a.download = '品目.csv'
   a.click()
   URL.revokeObjectURL(url)
 }
@@ -412,7 +412,7 @@ function onDownloadTemplate() {
       <template v-if="_show('import')">
       <!-- ゲストは品目変更不可 -->
       <div v-if="props.isGuest" class="guest-notice">
-        参加中はホストが品目リストを管理します。<br>品目の変更はホスト端末から行ってください。
+        参加中はまとめ役が品目を管理します。<br>品目の変更はまとめ役の端末から行ってください。
       </div>
 
       <!-- 入口は2つ。「はじめての形」と「覚えている形」で道を分ける ※ゲストには非表示。
@@ -516,7 +516,7 @@ function onDownloadTemplate() {
         <summary>推奨フォーマットを確認（自作する場合）</summary>
         <div class="format-body">
           <p class="format-intro">上の「Excelテンプレート」を使うと、記入してそのまま .xlsx でアップロードできます。<br>1行目はヘッダー行（スキップされます）。列2以降は省略可能です。</p>
-          <p class="format-intro">「品目リストを出力」で書き出したCSVは、そのまま読み戻せます（並び替えの分類・発注点まで復元されます）。</p>
+          <p class="format-intro">「品目を出力」で書き出したCSVは、そのまま読み戻せます（並び替えの分類・発注点まで復元されます）。</p>
 
           <div class="col-table">
             <div class="col-row col-head">
@@ -525,10 +525,10 @@ function onDownloadTemplate() {
             <div class="col-row"><span>1</span><span>品目名</span><span>正式名称（必須）</span></div>
             <div class="col-row"><span>2</span><span>単位</span><span>袋・本・個・パックなど（省略可）</span></div>
             <div class="col-row"><span>3</span><span>単価</span><span>在庫金額の計算に使用（省略可）</span></div>
-            <div class="col-row"><span>4</span><span>カテゴリ</span><span>ジャンル別表示に使用（省略可）</span></div>
+            <div class="col-row"><span>4</span><span>カテゴリ</span><span>分類ごとの表示に使う（省略可）</span></div>
             <div class="col-row"><span>5</span><span>エイリアス</span><span>音声・検索で使う別名・略称、カンマ区切り（省略可）</span></div>
             <div class="col-row"><span>6</span><span>商品コード</span><span>コード入力で直接検索できる（省略可）</span></div>
-            <div class="col-row"><span>7</span><span>分類コード</span><span>カテゴリの並び順を数値で制御（省略可）</span></div>
+            <div class="col-row"><span>7</span><span>分類コード</span><span>分類の並び順を数で決める（省略可）</span></div>
             <div class="col-row"><span>8</span><span>前月実績</span><span>入力画面にヒント表示（省略可）</span></div>
             <div class="col-row"><span>9</span><span>入数</span><span>仕入れ単位をヒント表示・入力ミス防止（省略可）</span></div>
             <div class="col-row"><span>10・11</span><span>並び替え①②</span><span>分類先。複数は | 区切り（省略可）</span></div>

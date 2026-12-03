@@ -66,7 +66,7 @@ describe('グループが1つも無いとき', () => {
   it('突き放さずに、その場で作れる', async () => {
     await mount()
     expect(host.textContent).toContain('まず、まとめ方を1つ決めます')
-    expect(host.textContent).not.toContain('品目マスタ管理')
+    expect(host.textContent).not.toContain('品目管理')
 
     await click(btn('グループを作る'))
     expect(dialog()).not.toBeNull()
@@ -75,7 +75,7 @@ describe('グループが1つも無いとき', () => {
 
     expect(cfg.config.axisNames[0]).toBe('保管場所')
     expect(dialog()).toBeNull()
-    expect(title()).toBe('保管場所の並び替え')
+    expect(title()).toBe('保管場所で分ける')
   })
 
   it('名前が空のままでは作れない', async () => {
@@ -93,7 +93,7 @@ describe('グループの名前', () => {
     await type(input(), '置き場')
     await click(ok())
     expect(cfg.config.axisNames[0]).toBe('置き場')
-    expect(title()).toBe('置き場の並び替え')
+    expect(title()).toBe('置き場で分ける')
   })
 
   it('もう一方と同じ名前は付けられず、理由がその場に出る', async () => {
@@ -126,10 +126,10 @@ describe('グループの追加と削除', () => {
     await click(ok())
     expect(cfg.config.axisNames).toEqual(['保管場所', '仕入先'])
     // 作った直後は、その分け方に切り替わっている
-    expect(title()).toBe('仕入先の並び替え')
+    expect(title()).toBe('仕入先で分ける')
     expect(sw().textContent).toContain('保管場所に切り替える')
     await click(sw())
-    expect(title()).toBe('保管場所の並び替え')
+    expect(title()).toBe('保管場所で分ける')
     expect(host.querySelector('.af-tab')).toBeNull()
   })
 
@@ -144,7 +144,7 @@ describe('グループの追加と削除', () => {
     await click(edit())
     await click(btn('このグループを削除'))
 
-    expect(asked).toContain('振り分けもすべて外れます')
+    expect(asked).toContain('分けた先もすべて外れます')
     expect(cfg.config.axisNames[0]).toBe('')
     expect(cfg.config.tagsA).toEqual({})
   })

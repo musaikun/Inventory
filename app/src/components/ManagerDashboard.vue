@@ -307,10 +307,10 @@ const cards = computed(() => {
         : '金額のある月末在庫が2か月分必要です',
     },
     {
-      key: 'genre', icon: 'folders', title: 'ジャンル別在庫金額',
+      key: 'genre', icon: 'folders', title: '分類別在庫金額',
       ok: genreBreakdown.value.length > 0,
       value: top ? `${top.genre} ${top.pctOfTotal}%` : '',
-      sub: top ? `${genreBreakdown.value.length}ジャンル・最多は${top.genre}` : '単価が未設定です',
+      sub: top ? `${genreBreakdown.value.length}分類・最多は${top.genre}` : '単価が未設定です',
     },
     {
       key: 'diff', icon: 'bell', title: '前回差アラート',
@@ -338,7 +338,7 @@ const cards = computed(() => {
     }] : []),
   ]
 })
-const VIEW_TITLE = { orphan: 'カレンダーに無い棚卸', trend: '在庫金額の推移', genre: 'ジャンル別在庫金額', diff: '前回差アラート', abc: 'ABC分析', anomaly: '要確認' }
+const VIEW_TITLE = { orphan: 'カレンダーに無い棚卸', trend: '在庫金額の推移', genre: '分類別在庫金額', diff: '前回差アラート', abc: 'ABC分析', anomaly: '要確認' }
 </script>
 
 <template>

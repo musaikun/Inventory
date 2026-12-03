@@ -1,7 +1,6 @@
 <script setup>
 import LineIcon from './LineIcon.vue'
 import { ref, computed, reactive } from 'vue'
-import DismissibleHint from './DismissibleHint.vue'
 import { useHistory } from '../composables/useHistory.js'
 import { useMovements } from '../composables/useMovements.js'
 import { stockGap } from '../services/stockGap.js'
@@ -391,8 +390,8 @@ function onDownload() {
 
     <!-- 完了後レポート（ホストのみ・金額を含む）
          タブの出し分けと**同じ条件をこの面自身にも持たせる**。金額を出すのはここだけで、
-         `activeTab` の値だけを見ていると、ホストで開いたあとに isHost が下りたとき
-         （ルームへゲストとして繋がる等）に単価・在庫金額の面が残る。 -->
+         `activeTab` の値だけを見ていると、まとめ役で開いたあとに isHost が下りたとき
+         （ルームへ参加者として繋がる等）に単価・在庫金額の面が残る。 -->
     <div
       v-if="isHost && activeTab === 'report'" class="report-panel"
       @touchstart.passive="reportSwipe.onTouchStart"
@@ -416,10 +415,6 @@ function onDownload() {
 
         <!-- 品目一覧 -->
         <div class="tab-panel tab-panel-items">
-          <DismissibleHint id="detail-item-tap" tag="p" class="items-hint">
-            品目をタップすると、その品目の変更履歴が見られます<template v-if="sharedItems">。<span
-              class="items-hint-shared">色つき</span>は複数人が変更した品目です</template>
-          </DismissibleHint>
           <InventoryTable
             :inventory="snapInventory"
             :filled-count="filledCount"
@@ -435,7 +430,6 @@ function onDownload() {
         <!-- 参加者別 -->
         <div class="tab-panel tab-panel-scroll">
           <div v-if="!hasParticipants" class="empty-msg">参加者情報がありません</div>
-          <DismissibleHint v-else id="detail-person-tap" tag="p" class="participant-hint">担当者をタップすると、その人が入力した品目が出ます</DismissibleHint>
           <div v-for="p in participantStats" :key="p.id" class="participant-section">
             <button
               class="participant-header"
