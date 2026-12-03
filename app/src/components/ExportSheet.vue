@@ -16,9 +16,9 @@ import { runBusy } from '../composables/useBusy.js'
 import { STORAGE_KEYS } from '../utils/storageKeys.js'
 import {
   buildItemRows, buildStocktakeSheets, buildOrderRows, buildMovementRows, periodRange,
-  buildTaskRows, buildChecklistRows, buildChangeRows,
+  buildTaskRows, buildChecklistRows, buildChangeRows, withSealRows,
 } from '../services/exportBuild.js'
-import { loadExportFromD1 } from '../composables/useStore.js'
+import { loadExportFromD1, loadLatestSealFromD1 } from '../composables/useStore.js'
 import { changeLines, changeName, actionWord, targetWord } from '../services/changeWords.js'
 import { downloadSheets } from '../utils/exportFile.js'
 
@@ -143,7 +143,8 @@ async function go() {
         const rows = kind.value === 'tasks' ? buildTaskRows(list)
           : kind.value === 'checklists' ? buildChecklistRows(list)
             : buildChangeRows(list, { lines: changeLines, name: changeName, action: actionWord, target: targetWord })
-        await downloadSheets([{ name: TITLES[kind.value], rows }], format.value, `${TITLES[kind.value]}_${from ? `${from}〜${to}` : 'すべて'}`)
+        const seal = await loadLatestSealFromD1()
+        await downloadSheets([{ name: TITLES[kind.value], rows: withSealRows(rows, seal) }], format.value, `${TITLES[kind.value]}_${from ? `${from}〜${to}` : 'すべて'}`)
       } else {
         const { from, to } = range.value
         const rows = kind.value === 'orders'

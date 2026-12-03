@@ -4,7 +4,7 @@ import { _now } from './workerUtils.js'
 
 export const ERROR_KEEP_DAYS = 30
 export const MAX_ERRORS_PER_REQUEST = 10
-const KINDS = new Set(['error', 'rejection', 'vue', 'api', 'worker'])
+const KINDS = new Set(['error', 'rejection', 'vue', 'api', 'worker', 'ledger'])   // ledger: 記録の封が合わない（REC-001）
 const _cut = (v, n) => (typeof v === 'string' ? v.slice(0, n) : '')
 
 /** 伏せる: トークン（長い16進・英数）・メール・6桁以上の数・URL の問い合わせ・/store/<code>/ の店舗コード */

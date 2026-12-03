@@ -94,6 +94,7 @@ import OrderUndecidedSheet from './components/OrderUndecidedSheet.vue'
 import ConfirmSheet from './components/ConfirmSheet.vue'
 import GuestDoneView from './components/GuestDoneView.vue'
 import { askConfirm, answerConfirm, confirmState as askState } from './composables/askConfirm.js'
+import { checkLedgerOnOpen } from './composables/useLedgerCheck.js'
 import StaffJoinPage from './components/StaffJoinPage.vue'
 import { openJournalDay } from './components/JournalPage.vue'
 import SessionListPage, { _persistedTab as homeTab, _showDashboard as dashboardOpen, _showSettings as settingsOpen, _showHistory as historyOpen, _showOrders as ordersOpen } from './components/SessionListPage.vue'
@@ -1455,6 +1456,8 @@ onMounted(async () => {
   initConnectivity()
   // スタッフの役割・足し引きを取り直す（管理者が変えたら次に開いたときに反映・段 2-3）
   if (isAuthenticated.value) refreshMe()
+  // 記録の封を裏で確かめる（REC-001）。合っていれば何も出さない。起動直後の画面が落ち着いてから
+  setTimeout(() => { if (isAuthenticated.value) checkLedgerOnOpen(shopCode.value, { admin: isAdmin.value }) }, 5000)
   // アプリを開いている知らせ（管理者の「いま開いている」・段 2-5）
   startPresence()
   // 通知を受けている端末が誰のものかを揃える（担当になった人への通知・TODO A）。ログインする人が変わったときも

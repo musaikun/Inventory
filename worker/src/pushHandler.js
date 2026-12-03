@@ -7,6 +7,7 @@ import { cleanupExpiredAccountDeletionRecords } from './accountDeletion.js'
 import { cleanupExpiredSecurityRecords } from './rateLimiter.js'
 import { cleanupStaffRecords } from './staffHandler.js'
 import { moveConfigSplit } from './storeHandler.js'
+import { sealLedgers } from './ledgerSeal.js'
 import { normalizePrefs, planNotifications, usualHour, DEFAULT_HOUR, jstParts, SENT_KEEP_DAYS } from './pushPlan.js'
 
 const MAX_PUSH_ENDPOINT_CHARS = 2048
@@ -206,6 +207,13 @@ export async function handleCron(env) {
     if (r.moved) console.log(JSON.stringify({ event: 'config-split-move', moved: r.moved }))
   } catch (error) {
     console.warn('[config] split move failed:', error?.message ?? error)
+  }
+  try {
+    // 記録の封（REC-001）: 前回の続きから、店ごとに増えた変更の記録を封にする
+    const r = await sealLedgers(env.DB)
+    if (r.rows) console.log(JSON.stringify({ event: 'ledger-seal', sealed: r.sealed, rows: r.rows }))
+  } catch (error) {
+    console.warn('[ledger] seal failed:', error?.message ?? error)
   }
   try {
     await remindJoinTasks(env)

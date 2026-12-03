@@ -31,6 +31,7 @@ import { taskWriteCheck } from './taskWrite.js'
 import { mergeTaskPatch, taskRowToBody } from './taskPatch.js'
 import { taskChange, configChanges, safeLog, handleChangeLogGet, logStatements } from './changeLog.js'
 import { handleExportGet } from './exportHandler.js'
+import { handleLedgerGet, handleLedgerRows } from './ledgerSeal.js'
 import { handleChecklistsGet, handleChecklistUpsert, handleChecklistMark } from './checklistHandler.js'
 import { handleTemplatesGet, handleTemplateUpsert } from './templateHandler.js'
 import { handleHandoffsGet, handleHandoffAdd, handleHandoffRead, handleHandoffTask, handleHandoffDelete } from './handoffHandler.js'
@@ -748,6 +749,22 @@ async function _fetch(request, env, ctx) {
           const q = Object.fromEntries(url.searchParams)
           return resultResponse(await handleChangeLogGet(env.DB, code, q, {
             money: await _canSeeMoney(env.DB, request, code), admin: !ctxC || !!ctxC.isAdmin || ctxC.role === 'owner' }), origin, allowedOrigin)
+        }
+
+        // GET /store/:code/ledger?from=n … 記録の封（REC-001）。端末が覚えた封から今の封までのつながりを確かめる。店の人なら誰でも
+        if (subpath === '/ledger' && request.method === 'GET') {
+          const deny = await _requireAuth(env.DB, request, code, origin, allowedOrigin)
+          if (deny) return deny
+          return resultResponse(await handleLedgerGet(env.DB, code, Object.fromEntries(url.searchParams)), origin, allowedOrigin)
+        }
+        // GET /store/:code/ledger/:n/rows … その封に入った記録の行（端末で封と合うかを計算する）。管理者とオーナーだけ
+        const ledgerRows = subpath.match(/^\/ledger\/(\d{1,9})\/rows$/)
+        if (ledgerRows && request.method === 'GET') {
+          const deny = await _requireAuth(env.DB, request, code, origin, allowedOrigin)
+          if (deny) return deny
+          const ctxL = await authContext(env.DB, request)
+          if (ctxL && !(ctxL.isAdmin || ctxL.role === 'owner')) return jsonResponse({ code: 'forbidden', error: '管理者だけが読めます' }, 403, origin, allowedOrigin)
+          return resultResponse(await handleLedgerRows(env.DB, code, Number(ledgerRows[1])), origin, allowedOrigin)
         }
 
         // GET /store/:code/export?kind=tasks|checklists|changes&from=&to=&next= … 記録を書き出す（RET-001・復元）。

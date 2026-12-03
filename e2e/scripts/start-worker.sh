@@ -16,4 +16,4 @@ done
 
 # 本番は新規登録を止めている（REGISTRATION_CLOSED）。E2E は店を作って試すので受け付ける
 # 品目の設定は E2E では行へ分ける側（on）で通す。本番の既定 dual は塊が正なので、従来の経路と同じ（CAP-001 段2）
-exec npx wrangler dev --local --persist-to "$STATE_DIR" --ip 127.0.0.1 --port "$PORT" --var REGISTRATION_CLOSED:0 --var CONFIG_SPLIT:"${E2E_CONFIG_SPLIT:-on}"
+exec npx wrangler dev --local --test-scheduled --persist-to "$STATE_DIR" --ip 127.0.0.1 --port "$PORT" --var REGISTRATION_CLOSED:0 --var CONFIG_SPLIT:"${E2E_CONFIG_SPLIT:-on}"

@@ -814,6 +814,12 @@ export async function loadExportFromD1(kind, { from = '', to = '' } = {}, maxPag
   throw new Error('記録が多すぎます。期間を短くしてください')
 }
 
+/** 最新の記録の封（REC-001）。書き出したファイルに指紋として残す。読めなければ null */
+export async function loadLatestSealFromD1() {
+  if (!shopCode.value) return null
+  return (await _api(`/store/${shopCode.value}/ledger`).catch(() => null))?.seals?.[0] ?? null
+}
+
 /** 進行中のやることの経過（2026-10-23）。足していくだけなので、その場で送る */
 export async function loadTaskNotesFromD1(id) {
   if (!shopCode.value) return null

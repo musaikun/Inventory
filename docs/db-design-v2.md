@@ -16,13 +16,14 @@
 | テーブル | 主キー | 中身 | 形式 |
 |---|---|---|---|
 | `stores` | shop_code | 店舗・active_room・store_name・pin_hash | リレーショナル |
-| `store_configs` | shop_code | 品目リスト・単価・辞書など全部 | **JSONブロブ** |
+| `store_configs` | shop_code | 品目リスト・単価・辞書など全部（`write_id` は差分の保存ごとの印・migration 0048） | **JSONブロブ** |
 | `store_inventory` | shop_code | 進行中在庫 | **JSONブロブ** |
 | `store_history` | id | 完了スナップショット（全品目＋auditLog） | **JSONブロブ** |
 | `auth_tokens` | token | 認証トークン（30日） | リレーショナル |
 | `sessions` | id | 棚卸セッションのメタ | リレーショナル |
 | `client_errors` | id | エラーの記録（画面・サーバー。伏せた文面・跡・場所・版。1日1行で回数・30日で削除・migration 0043・D-057） | リレーショナル |
 | `change_log` | seq | 変更の記録（業務・設定・チェック表・スタッフ。誰が・いつ・前→後。追記だけ＝トリガーで UPDATE/DELETE を止める・migration 0042・D-054） | リレーショナル |
+| `ledger_seals` | shop_code, n | 記録の封（店ごとに change_log をハッシュの鎖で封をする。毎時・追記だけ・migration 0047・D-063）。`ledger_cursor` は定期処理の読んだ位置 | リレーショナル |
 
 ### 1.2 設計思想
 

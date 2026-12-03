@@ -135,6 +135,20 @@ describe('保存と読み出し', () => {
   })
 })
 
+describe('保存ごとの印（write_id・migration 0048）', () => {
+  it('印の列が無い D1（0048 の前）でも、版＋時刻の確かめ方で保存できる', async () => {
+    setConfigSplitMode('on')
+    const { db, q, sqlite } = setup()
+    sqlite.prepare('DROP INDEX idx_store_configs_write_id').run()
+    sqlite.prepare('ALTER TABLE store_configs DROP COLUMN write_id').run()
+    await handleConfigPut(db, 'S1', sample())
+    const r = await handleConfigPatch(db, 'S1', { maps: { units: { トマト: '箱' } } }, ok)
+    expect(r.ok).toBe(true)
+    expect((await handleConfigGetVersioned(db, 'S1')).config.units.トマト).toBe('箱')
+    expect(q("SELECT data_json FROM store_config_items WHERE item_key = 'トマト' AND kind = 'n'")[0].data_json).toContain('箱')
+  })
+})
+
 describe('毎時の移行と戻し', () => {
   it('on で行へ移し、dual に戻すと塊へ戻す（中身は同じ）', async () => {
     const { db, q } = setup()

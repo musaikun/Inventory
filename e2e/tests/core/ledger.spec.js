@@ -1,0 +1,35 @@
+// 根幹: 記録の封（REC-001）。毎時の定期処理が変更の記録に封をし、封は記録の行から計算し直せる。中身を読めるのは管理者だけ
+import { test, expect } from '@playwright/test'
+import { createHash } from 'node:crypto'
+import { api, newStore, newStaff, WORKER } from './client.js'
+
+const sha = s => createHash('sha256').update(s, 'utf8').digest('hex')
+const line = r => JSON.stringify([r.seq, r.shop_code, r.at, r.actor_id ?? null, r.actor_name ?? null, r.target, r.target_id, r.action, r.changes_json])
+const runCron = () => fetch(`${WORKER}/__scheduled?cron=${encodeURIComponent('0 * * * *')}`)
+
+test('封は記録の行とつながり、続けて封をすると前の封の続きになる', async () => {
+  const { code, token } = await newStore()
+  const t = { id: 't_led' + Math.random().toString(36).slice(2, 8), date: '2026-12-03', text: '仕込み', assign: 'anyone', updatedAt: new Date().toISOString() }
+  await api('POST', `/store/${code}/tasks`, { token, body: t })
+  expect((await runCron()).ok).toBe(true)
+  await api('POST', `/store/${code}/tasks`, { token, body: { ...t, text: '下ごしらえ', changed: ['text'], base: { text: t.text } } })
+  await runCron()
+
+  const seals = (await api('GET', `/store/${code}/ledger?from=1`, { token })).body.seals
+  expect(seals.length).toBeGreaterThanOrEqual(2)
+  let prev = ''
+  for (const s of seals) {
+    const rows = (await api('GET', `/store/${code}/ledger/${s.n}/rows`, { token })).body.rows
+    expect(rows.length).toBe(s.rows)
+    expect(sha(rows.map(line).join('\n'))).toBe(s.rows_hash)
+    expect(s.prev_hash).toBe(prev)
+    expect(sha(`${prev}\n${s.n}\n${s.upto_seq}\n${s.rows_hash}`)).toBe(s.hash)
+    prev = s.hash
+  }
+  const latest = (await api('GET', `/store/${code}/ledger`, { token })).body.seals
+  expect(latest[0].hash).toBe(prev)
+
+  const staff = await newStaff(code, token, '田中', { groups: ['tasks'] })
+  expect((await api('GET', `/store/${code}/ledger`, { token: staff.token })).body.seals[0].hash).toBe(prev)
+  expect((await api('GET', `/store/${code}/ledger/1/rows`, { token: staff.token })).status).toBe(403)
+})

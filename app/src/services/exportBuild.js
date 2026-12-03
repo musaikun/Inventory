@@ -235,6 +235,15 @@ export function buildChangeRows(changes, { lines, name, action, target }) {
   return rows
 }
 
+/**
+ * 書き出したファイルの最後に、記録の封の指紋を足す（REC-001）。あとで「このファイルの時点の記録が書き換えられていない」と
+ * 照らし合わせる控え。封がまだ無ければ足さない。封は毎時なので、最後の1時間の記録はまだ入っていないことがある
+ */
+export function withSealRows(rows, seal) {
+  if (!seal?.hash) return rows
+  return [...rows, [], ['記録の封', `${seal.n}番`, `記録 ${seal.upto_seq} まで`, seal.at ?? '', seal.hash]]
+}
+
 /** 期間の選択肢（端末の日付） */
 export function periodRange(kind, today = new Date()) {
   const p = n => String(n).padStart(2, '0')

@@ -138,6 +138,7 @@ export async function handleConfigGetVersioned(db, code) {
  * @param {(prev: object, next: object) => Promise<object|{ _deny: Response }>} check 権限・金額の確かめ（next を直して返す）
  * @returns {{ ok: true, version: number, prevVersion: number, config: object } | { _deny: Response } | { _status: number, error: string }}
  */
+let _writeIdCol = true   // store_configs.write_id（migration 0048）があるか。無いと分かったら版＋時刻で確かめる
 export async function handleConfigPatch(db, code, patch, check, { logFor = null } = {}) {
   if (jsonByteLength(patch) > MAX_CONFIG_TOTAL_BYTES) return { _status: 413, code: 'config_too_large', error: 'データサイズが大きすぎます' }
   for (let attempt = 0; attempt < 4; attempt++) {
@@ -151,24 +152,42 @@ export async function handleConfigPatch(db, code, patch, check, { logFor = null 
     if (checked?._deny) return checked
     next = checked
     const now = _now()
-    // この版が書けたときだけ、品目ごとの行と変更の記録を書く（同じ batch・DATA-001）
-    const guard = { sql: 'SELECT 1 FROM store_configs WHERE shop_code = ? AND version = ? AND updated_at = ?', binds: [code, version + 1, now] }
+    // この保存が書けたときだけ、品目ごとの行と変更の記録を書く（同じ batch・DATA-001）。
+    // 書けたかは、この保存だけの印（write_id・migration 0048）で確かめる。版＋時刻だと、同じミリ秒に重なった
+    // 負けた保存の行まで書いてしまう（2026-12-03 に見つけた）。0048 の前の D1 では版＋時刻のまま
+    const writeId = current.schema && _writeIdCol ? crypto.randomUUID() : null
+    const guard = writeId
+      ? { sql: 'SELECT 1 FROM store_configs WHERE shop_code = ? AND write_id = ?', binds: [code, writeId] }
+      : { sql: 'SELECT 1 FROM store_configs WHERE shop_code = ? AND version = ? AND updated_at = ?', binds: [code, version + 1, now] }
     const plan = configWritePlan(db, code, next, current, guard)
     const big = _configTooLarge(plan.json, plan.split ? next : undefined)
     if (big) return big
     const write = config === null
-      ? (current.schema
-        ? db.prepare('INSERT INTO store_configs (shop_code, config_json, updated_at, version, items_split) VALUES (?, ?, ?, 1, ?) ON CONFLICT(shop_code) DO NOTHING')
-          .bind(code, plan.json, now, plan.split)
-        : db.prepare('INSERT INTO store_configs (shop_code, config_json, updated_at, version) VALUES (?, ?, ?, 1) ON CONFLICT(shop_code) DO NOTHING')
-          .bind(code, plan.json, now))
-      : (current.schema
-        ? db.prepare('UPDATE store_configs SET config_json = ?, updated_at = ?, version = version + 1, items_split = ? WHERE shop_code = ? AND version = ?')
-          .bind(plan.json, now, plan.split, code, version)
-        : db.prepare('UPDATE store_configs SET config_json = ?, updated_at = ?, version = version + 1 WHERE shop_code = ? AND version = ?')
-          .bind(plan.json, now, code, version))
+      ? (writeId
+        ? db.prepare('INSERT INTO store_configs (shop_code, config_json, updated_at, version, items_split, write_id) VALUES (?, ?, ?, 1, ?, ?) ON CONFLICT(shop_code) DO NOTHING')
+          .bind(code, plan.json, now, plan.split, writeId)
+        : current.schema
+          ? db.prepare('INSERT INTO store_configs (shop_code, config_json, updated_at, version, items_split) VALUES (?, ?, ?, 1, ?) ON CONFLICT(shop_code) DO NOTHING')
+            .bind(code, plan.json, now, plan.split)
+          : db.prepare('INSERT INTO store_configs (shop_code, config_json, updated_at, version) VALUES (?, ?, ?, 1) ON CONFLICT(shop_code) DO NOTHING')
+            .bind(code, plan.json, now))
+      : (writeId
+        ? db.prepare('UPDATE store_configs SET config_json = ?, updated_at = ?, version = version + 1, items_split = ?, write_id = ? WHERE shop_code = ? AND version = ?')
+          .bind(plan.json, now, plan.split, writeId, code, version)
+        : current.schema
+          ? db.prepare('UPDATE store_configs SET config_json = ?, updated_at = ?, version = version + 1, items_split = ? WHERE shop_code = ? AND version = ?')
+            .bind(plan.json, now, plan.split, code, version)
+          : db.prepare('UPDATE store_configs SET config_json = ?, updated_at = ?, version = version + 1 WHERE shop_code = ? AND version = ?')
+            .bind(plan.json, now, code, version))
     const logs = logFor ? logFor(prev, next, guard) : []
-    const [res] = await batchWithLog(db, [write, ...plan.stmts], logs)
+    let res
+    try {
+      [res] = await batchWithLog(db, [write, ...plan.stmts], logs)
+    } catch (e) {
+      // 0048 の前の D1（write_id の列が無い）: 版＋時刻の確かめ方で書き直す
+      if (writeId && /write_id/i.test(String(e?.message ?? e))) { _writeIdCol = false; continue }
+      throw e
+    }
     if ((res?.meta?.changes ?? 0) > 0) return { ok: true, version: version + 1, prevVersion: version, config: next, prevConfig: prev }
   }
   return { _status: 409, code: 'config_busy', error: '設定の保存が重なりました。少ししてからもう一度保存してください' }

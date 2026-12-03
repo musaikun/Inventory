@@ -1,0 +1,97 @@
+/**
+ * 記録の封を確かめる（REC-001・D-063）。アプリを開いたときに裏で1回。合っていれば何も出さない。
+ *
+ * - 端末は、前に確かめた最新の封（番号と hash）を覚えている（店ごと・localStorage）。
+ * - 開いたら、その封から今の封までをサーバーから読み、hash のつながりを計算し直す（サーバーの答えを信じない）。
+ *   覚えた封が変わっていた・消えていた・つながらない ＝ 記録が書き換えられた可能性。
+ * - 管理者とオーナーの端末は、新しく増えた封の中身（記録の行）も読み直して、封と合うかを計算する（1回に MAX_ROW_CHECKS まで）。
+ * - 合わなければ一度だけ知らせ、運営者へエラーとして報告する。その後は今の封を覚え直す（同じ知らせを毎回出さない）。
+ * 決まった形は services/ledgerHash.js（サーバーと同じ中身）。
+ */
+import { apiFetch } from '../utils/api.js'
+import { STORAGE_KEYS } from '../utils/storageKeys.js'
+import { rowsHash, sealHash } from '../services/ledgerHash.js'
+import { reportError } from '../utils/errorReport.js'
+import { askConfirm } from './askConfirm.js'
+
+const MAX_ROW_CHECKS = 10
+const MAX_PAGES = 5
+
+function _anchor(code) {
+  try {
+    const a = JSON.parse(localStorage.getItem(STORAGE_KEYS.ledgerAnchor) || 'null')
+    return a && a.shop === code && Number.isInteger(a.n) && typeof a.hash === 'string' ? a : null
+  } catch (_) { return null }
+}
+function _keep(code, seal) {
+  try { localStorage.setItem(STORAGE_KEYS.ledgerAnchor, JSON.stringify({ shop: code, n: seal.n, hash: seal.hash })) } catch (_) {}
+}
+
+/**
+ * 封のつながりを確かめる（画面は出さない）。
+ * @param {string} code 店舗コード
+ * @param {{ admin?: boolean, api?: Function }} opts
+ * @returns {Promise<{ ok: boolean, reason?: string, n?: number, checked?: number }>}
+ */
+export async function verifyLedger(code, { admin = false, api = apiFetch } = {}) {
+  if (!code) return { ok: true, checked: 0 }
+  const anchor = _anchor(code)
+  if (!anchor) {
+    const r = await api(`/store/${code}/ledger`)
+    const last = r?.seals?.[0]
+    if (last) _keep(code, last)
+    return { ok: true, checked: 0 }
+  }
+  let from = anchor.n, prev = null, checked = 0, last = null
+  for (let page = 0; page < MAX_PAGES; page++) {
+    const r = await api(`/store/${code}/ledger?from=${from}`)
+    const seals = Array.isArray(r?.seals) ? r.seals : null
+    if (!seals) return { ok: true, checked }   // 読めない（つながっていない）: 次に開いたときに
+    if (page === 0) {
+      const first = seals[0]
+      if (!first || first.n !== anchor.n) return { ok: false, reason: 'missing', n: anchor.n }
+      if (first.hash !== anchor.hash) return { ok: false, reason: 'changed', n: anchor.n }
+    }
+    for (const s of seals) {
+      if (prev && (s.n !== prev.n + 1 || s.prev_hash !== prev.hash)) return { ok: false, reason: 'broken', n: s.n }
+      if (await sealHash(s.prev_hash, s.n, s.upto_seq, s.rows_hash) !== s.hash) return { ok: false, reason: 'hash', n: s.n }
+      if (admin && s.n > anchor.n && checked < MAX_ROW_CHECKS) {
+        const rr = await api(`/store/${code}/ledger/${s.n}/rows`)
+        if (Array.isArray(rr?.rows)) {
+          checked++
+          if (await rowsHash(rr.rows) !== s.rows_hash) return { ok: false, reason: 'rows', n: s.n }
+        }
+      }
+      prev = s; last = s
+    }
+    if (seals.length < 200) break
+    from = last.n + 1
+  }
+  if (last) _keep(code, last)
+  return { ok: true, checked }
+}
+
+let _running = false
+/** アプリを開いたときに呼ぶ。合わなければ一度だけ知らせて報告し、今の封を覚え直す */
+export async function checkLedgerOnOpen(code, { admin = false } = {}) {
+  if (_running || !code) return null
+  _running = true
+  try {
+    const r = await verifyLedger(code, { admin })
+    if (!r.ok) {
+      reportError('ledger', new Error(`ledger mismatch: ${r.reason} at seal ${r.n}`))
+      const latest = (await apiFetch(`/store/${code}/ledger`).catch(() => null))?.seals?.[0]
+      if (latest) _keep(code, latest)
+      await askConfirm({
+        title: '記録が書き換えられた可能性があります',
+        body: 'この端末が前に確かめた記録と、今の記録が合いませんでした。運営者へ自動で知らせました。',
+        ok: 'わかりました', cancel: '閉じる',
+      })
+    }
+    return r
+  } catch (_) {
+    return null   // つながらないなど: 次に開いたときに
+  } finally {
+    _running = false
+  }
+}

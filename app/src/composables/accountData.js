@@ -83,6 +83,8 @@ export function clearDeletedAccountLocalData() {
   } finally {
     // 個別composableのresetが例外になっても、削除済みaccountの識別子だけは必ず消去を試みる。
     try { localStorage.removeItem(STORAGE_KEYS.dataOwner) } catch (_) {}
+    // 前に確かめた記録の封（REC-001）。ログアウトでは消さない（次に同じ店で開いたとき、書き換えを見つける控えなので）
+    try { localStorage.removeItem(STORAGE_KEYS.ledgerAnchor) } catch (_) {}
     clearDeviceLocalData()
   }
 }

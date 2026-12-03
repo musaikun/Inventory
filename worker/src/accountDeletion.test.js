@@ -19,6 +19,7 @@ function createMockD1({ failBatchOnce = false } = {}) {
     login_attempts: [],
     store_configs: [],
     store_config_items: [],      // 品目ごとの行（migration 0046）
+    ledger_seals: [],            // 記録の封（migration 0047）
     store_inventory: [],
     store_history: [],
     sessions: [],
@@ -224,7 +225,7 @@ async function seedAccount(db, { shopCode = 'STOREA', pin = '583920', token = 't
     'store_configs', 'store_config_items', 'store_inventory', 'store_history', 'sessions', 'inventory_lines',
     'item_par_levels', 'push_subscriptions', 'orders', 'order_lines', 'movements', 'movement_lines',
     // 取込台帳・完了claimも店舗の業務dataなので削除範囲に入る（DATA-002 §6）
-    'import_batch_requests', 'session_completions', 'session_reopens', 'session_audit', 'change_log', 'client_errors', 'discarded_sessions', 'tasks', 'checklists', 'task_templates', 'checklist_runs', 'task_notes', 'handoffs',
+    'import_batch_requests', 'session_completions', 'session_reopens', 'session_audit', 'change_log', 'ledger_seals', 'client_errors', 'discarded_sessions', 'tasks', 'checklists', 'task_templates', 'checklist_runs', 'task_notes', 'handoffs',
   ]) {
     db._state[table].push({ shop_code: shopCode, id: `${table}-${shopCode}` })
   }
@@ -365,7 +366,7 @@ describe('PLAY-001: account deletion', () => {
       'auth_tokens', 'login_attempts', 'store_configs', 'store_config_items', 'store_inventory', 'store_history',
       'sessions', 'inventory_lines', 'item_par_levels', 'push_subscriptions', 'orders',
       'order_lines', 'movements', 'movement_lines',
-      'import_batch_requests', 'session_completions', 'session_reopens', 'session_audit', 'change_log', 'client_errors', 'discarded_sessions', 'tasks', 'checklists', 'task_templates', 'checklist_runs', 'task_notes', 'handoffs',
+      'import_batch_requests', 'session_completions', 'session_reopens', 'session_audit', 'change_log', 'ledger_seals', 'client_errors', 'discarded_sessions', 'tasks', 'checklists', 'task_templates', 'checklist_runs', 'task_notes', 'handoffs',
     ]) {
       expect(db._state[table].some(row => row.shop_code === first.shopCode), table).toBe(false)
       expect(db._state[table].some(row => row.shop_code === 'STOREB'), table).toBe(true)

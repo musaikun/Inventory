@@ -76,3 +76,5 @@ apply_if_missing 0043_client_errors.sql       idx_client_errors_day_fp
 apply_if_missing 0044_token_rotation.sql      idx_auth_tokens_family
 apply_if_missing 0045_cron_indexes.sql        idx_work_sessions_seen_all
 apply_if_missing 0046_config_items.sql        idx_store_configs_items_split
+apply_if_missing 0047_ledger_seals.sql        idx_ledger_seals_upto
+apply_if_missing 0048_config_write_id.sql     idx_store_configs_write_id

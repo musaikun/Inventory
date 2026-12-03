@@ -6,7 +6,8 @@ const downloadSheets = vi.fn(async () => {})
 let money = true
 let report = true
 const loadExportFromD1 = vi.fn(async () => [])
-vi.mock('../composables/useStore.js', () => ({ loadExportFromD1: (...a) => loadExportFromD1(...a) }))
+let seal = null
+vi.mock('../composables/useStore.js', () => ({ loadExportFromD1: (...a) => loadExportFromD1(...a), loadLatestSealFromD1: async () => seal }))
 vi.mock('../utils/exportFile.js', () => ({ downloadSheets: (...a) => downloadSheets(...a) }))
 vi.mock('../composables/useAuth.js', () => ({ can: p => (p === 'money' ? money : p === 'report' ? report : true) }))
 vi.mock('../composables/useBusy.js', () => ({ runBusy: async (_l, fn) => fn() }))
@@ -32,7 +33,7 @@ async function mount() {
   host = document.createElement('div'); document.body.appendChild(host)
   app = createApp({ render: () => h(C, { ref: r => { sheet = r } }) }); app.mount(host); await tick()
 }
-beforeEach(() => { money = true; report = true; downloadSheets.mockClear(); loadExportFromD1.mockReset(); loadExportFromD1.mockResolvedValue([]); localStorage.clear() })
+beforeEach(() => { money = true; report = true; seal = null; downloadSheets.mockClear(); loadExportFromD1.mockReset(); loadExportFromD1.mockResolvedValue([]); localStorage.clear() })
 afterEach(() => { app?.unmount(); host?.remove(); app = null; host = null })
 
 describe('書き出す', () => {
@@ -96,6 +97,17 @@ describe('書き出す', () => {
       ['2026-12-01', '10:00', '冷蔵庫の温度', '5℃以下', '済み', '', '山田', ''],
       ['2026-12-01', '10:00', '冷蔵庫の温度', '霜', '未', '', '', ''],
     ])
+  })
+
+  it('記録: 最後に記録の封の指紋を入れる（REC-001）', async () => {
+    seal = { n: 3, upto_seq: 120, at: '2026-12-03T05:00:00.000Z', hash: 'ab'.repeat(32) }
+    loadExportFromD1.mockResolvedValue([{ seq: 1, at: '', by: '山田', target: 'task', action: 'edit', changes: {} }])
+    await mount()
+    await click(btn('変更の記録'))
+    await click(btn('書き出す'))
+    const rows = downloadSheets.mock.calls[0][0][0].rows
+    expect(rows.at(-2)).toEqual([])
+    expect(rows.at(-1)).toEqual(['記録の封', '3番', '記録 120 まで', '2026-12-03T05:00:00.000Z', 'ab'.repeat(32)])
   })
 
   it('記録: 期間に無ければ知らせてファイルを作らない。権限が無ければ種類を出さない', async () => {
