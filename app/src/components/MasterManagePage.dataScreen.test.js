@@ -91,9 +91,11 @@ describe('取り込む / 書き出す（ホームのカードから開く・管�
     expect(sheetRows()).toEqual(['品目', '過去の納品', '過去の棚卸'])
   })
 
-  it('「書き出す」で、品目・棚卸結果・発注の記録・入出庫の記録と、サーバーの記録（やること・チェック表・変更）を選べる', async () => {
+  it('「帳票」の「データの書き出し」で、品目・棚卸結果・発注の記録・入出庫の記録と、サーバーの記録（やること・チェック表・変更）を選べる', async () => {
     await mountPort()
     port.open('export'); await nextTick()
+    expect(document.body.querySelector('.rpp')).not.toBeNull()   // 帳票（2026-12-04）
+    document.body.querySelector('.rpp-data').click(); await nextTick()
     expect(rowTitles('.ex .ex-tx b')).toEqual(['品目', '棚卸結果', '発注の記録', '入出庫の記録', 'やること', 'チェック表の記録', '変更の記録'])
   })
 

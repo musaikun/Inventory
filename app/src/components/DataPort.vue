@@ -14,6 +14,7 @@ import DeliveryImportModal from './DeliveryImportModal.vue'
 import PastStocktakeImportModal from './PastStocktakeImportModal.vue'
 import RowMapperModal from './RowMapperModal.vue'
 import ExportSheet from './ExportSheet.vue'
+import ReportsPage from './ReportsPage.vue'
 import PdfGridSetup from './PdfGridSetup.vue'
 
 function _mayPick(kind) {
@@ -64,7 +65,7 @@ const _recipeNames = (kind) => {
 const deliveryRecipes  = computed(() => _recipeNames('delivery'))
 const stocktakeRecipes = computed(() => _recipeNames('stocktake'))
 
-const picker = ref('')   // '' | 'import' | 'export'
+const picker = ref('')   // '' | 'import' | 'export'（帳票）| 'data'（データの書き出し）
 function openPicker(kind) {
   // 取り込みは品目の管理（管理者）。書き出しは見るだけなので金額が見られる人なら可（段 2-3）
   if (!_mayPick(kind)) return
@@ -75,6 +76,7 @@ function closePicker()    { picker.value = ''; activeHelp.value = '' }
 function runPick(fn) { closePicker(); fn() }
 // 戻るは、この画面を閉じる前にシートを閉じる（独自実装せず既存の段に乗せる）
 onUnmounted(registerInnerLayerCloser(() => {
+  if (picker.value === 'data') { picker.value = 'export'; return true }
   if (picker.value) { closePicker(); return true }
   return false
 }))
@@ -86,7 +88,9 @@ defineExpose({ open: openPicker })
   <div class="mp-port">
     <!-- 取り込む / 書き出す の種類を選ぶ -->
     <!-- 書き出す（種類・いつ・形式を選ぶ。2026-10-17） -->
-    <ExportSheet v-if="picker === 'export'" @close="closePicker" />
+    <!-- 帳票（メニューの「帳票」・2026-12-04）。今までの書き出すは帳票の「データの書き出し」から -->
+    <ReportsPage v-if="picker === 'export'" @close="closePicker" @data="picker = 'data'" />
+    <ExportSheet v-if="picker === 'data'" @close="picker = 'export'" />
     <div v-if="picker === 'import'" class="mm-pick-back" @click.self="closePicker">
       <div class="mm-pick" role="dialog" aria-modal="true" aria-label="取り込む種類を選ぶ">
         <div class="mm-pick-head">
