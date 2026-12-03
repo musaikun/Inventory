@@ -1,6 +1,6 @@
 // 変更の記録を画面の言葉に（AUDIT-001）
 import { describe, it, expect } from 'vitest'
-import { changeLines, changeName, actionWord } from './changeWords.js'
+import { changeLines, changeName, actionWord, targetWord } from './changeWords.js'
 
 describe('変更の記録の言葉', () => {
   it('前 → 後。単価は円、無いは「なし」', () => {
@@ -21,5 +21,18 @@ describe('変更の記録の言葉', () => {
   it('まとめて変えたときは数', () => {
     const r = { action: 'bulk', target: 'config', id: '*', changes: { items: [null, 250], created: [null, 250], removed: [null, 0] } }
     expect(changeLines(r)).toEqual(['項目 250', '足した品目 250', '消した品目 0'])
+  })
+})
+
+describe('記録帳の出来事（REC-001 段2）', () => {
+  it('完了・入出庫・チェック表の✓を言葉に。指紋は一覧に出さない', () => {
+    const done = { target: 'session', action: 'complete', changes: { type: [null, 'stock'], date: [null, '2026-12-01'], count: [null, 120], digest: [null, 'ab'] } }
+    expect(changeName(done)).toBe('棚卸 2026-12-01')
+    expect(changeLines(done)).toEqual(['種別 なし → 棚卸', '日付 なし → 2026-12-01', '品目数 なし → 120'])
+    const mark = { target: 'checklist', action: 'mark', changes: { mark: ['done', 'skip'], reason: [null, '故障'], _name: '冷蔵庫', _item: '5℃以下' } }
+    expect(changeName(mark)).toBe('冷蔵庫・5℃以下')
+    expect(changeLines(mark)).toEqual(['印 済み → 飛ばした', '理由 なし → 故障'])
+    expect(targetWord('movement')).toBe('入出庫')
+    expect(actionWord('purge')).toBe('消した')
   })
 })

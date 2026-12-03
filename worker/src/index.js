@@ -577,7 +577,7 @@ async function _fetch(request, env, ctx) {
           const body = await request.json()
           const who = await _actor(env.DB, request, code, body)
           if (who.staff) { body.by = who.name; body.byId = who.id }
-          return resultResponse(await handleMovementCreate(env.DB, code, body), origin, allowedOrigin)
+          return resultResponse(await handleMovementCreate(env.DB, code, body, { actor: who.name || who.id ? { id: who.id, name: who.name } : null }), origin, allowedOrigin)
         }
         // DELETE /store/:code/movements/:id
         // 発注削除と同じく resultResponse を通す。ここだけ 200 固定だったため、
@@ -587,7 +587,8 @@ async function _fetch(request, env, ctx) {
         if (moveDelMatch && request.method === 'DELETE') {
           const deny = await _requirePerm(env.DB, request, code, 'stock.discard', origin, allowedOrigin)
           if (deny) return deny
-          return resultResponse(await handleMovementDelete(env.DB, code, moveDelMatch[1]), origin, allowedOrigin)
+          const whoD = await _actor(env.DB, request, code, { by: url.searchParams.get('by'), byId: url.searchParams.get('byId') })
+          return resultResponse(await handleMovementDelete(env.DB, code, moveDelMatch[1], { actor: whoD.name || whoD.id ? { id: whoD.id, name: whoD.name } : null }), origin, allowedOrigin)
         }
 
         // POST/DELETE /store/:code/push/subscribe（strict auth + bounded payload）
@@ -1049,11 +1050,13 @@ async function _fetch(request, env, ctx) {
           if (!money && body && typeof body === 'object') {
             body.prices = { ...((await handleConfigGet(env.DB, code))?.prices ?? {}) }
           }
-          const done = await handleSessionComplete(env.DB, code, sessCompleteMatch[1], body)
+          // 完了した人（記録帳にも残す・REC-001 段2）
+          const who = await _actor(env.DB, request, code, { by: url.searchParams.get('by'), byId: url.searchParams.get('byId') })
+          const done = await handleSessionComplete(env.DB, code, sessCompleteMatch[1], body,
+            { actor: who.name || who.id ? { id: who.id, name: who.name } : null })
           if (!money && done && !done._status && 'totalValue' in done) done.totalValue = null
           if (!done?._status) {
             // 完了した人（最初に完了させた人だけ。同じ完了の再送では書き換えない）
-            const who = await _actor(env.DB, request, code, { by: url.searchParams.get('by'), byId: url.searchParams.get('byId') })
             if (who.name || who.id) {
               await env.DB.prepare(`UPDATE sessions SET completed_by = ?, completed_by_id = ?
                 WHERE id = ? AND shop_code = ? AND status = 'completed' AND completed_by IS NULL AND completed_by_id IS NULL`)

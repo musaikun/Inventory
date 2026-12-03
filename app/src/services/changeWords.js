@@ -6,13 +6,16 @@ const FIELD = {
   reorderPoints: '発注点', replenishTargets: '補充の目安', tagsA: '並べ方1', tagsB: '並べ方2', tagsR: '導線', images: '写真', hidden: '非表示',
   items: '項目', repeat: '繰り返し', repeatDays: '曜日・日', startDate: '始める日', dueTimes: '時刻', paused: 'お休み',
   status: '状態', role: '役割', groups: 'できること', created: '足した品目', removed: '消した品目',
+  type: '種別', count: '品目数', lines: '明細', reason: '理由',
 }
 const ACTION = {
   create: '作った', edit: '直した', done: '済みにした', undo: '済みを取り消した', delete: '消した', restore: '戻した', mark: '印',
-  bulk: 'まとめて変えた', approve: '承認した', reject: '断った', stop: '止めた', resume: '再開した', role: '役割を変えた', grants: 'できることを変えた',
+  bulk: 'まとめて変えた', complete: '完了した', reopen: '再開した', purge: '消した', approve: '承認した', reject: '断った', stop: '止めた', resume: '再開した', role: '役割を変えた', grants: 'できることを変えた',
 }
-const TARGET = { task: '業務', config: '品目・設定', checklist: 'チェック表', staff: 'スタッフ' }
+const TARGET = { task: '業務', config: '品目・設定', checklist: 'チェック表', staff: 'スタッフ', session: '棚卸・発注', movement: '入出庫' }
 const STATUS = { active: '使える', stopped: '停止中', pending: '承認待ち', rejected: '断った', deleted: '削除' }
+const MARK = { done: '済み', skip: '飛ばした' }
+const KIND = { stock: '棚卸', order: '発注', in: '入庫', out: '出庫' }
 const ROLE = { admin: '管理者', employee: '社員', arbeit: 'アルバイト', owner: 'オーナー' }
 
 export const actionWord = a => ACTION[a] ?? a
@@ -23,6 +26,8 @@ function _val(k, v) {
   if (typeof v === 'boolean') return v ? 'あり' : 'なし'
   if (k === 'status') return STATUS[v] ?? v
   if (k === 'role') return ROLE[v] ?? v
+  if (k === 'mark') return MARK[v] ?? v
+  if (k === 'type') return KIND[v] ?? v
   if (k === 'prices') return `¥${Number(v).toLocaleString('ja-JP')}`
   if (Array.isArray(v)) return v.join('、') || 'なし'
   if (typeof v === 'object') return '…'
@@ -33,7 +38,7 @@ function _val(k, v) {
 export function changeLines(row) {
   const out = []
   for (const [k, pair] of Object.entries(row?.changes ?? {})) {
-    if (k.startsWith('_') || !Array.isArray(pair)) continue
+    if (k.startsWith('_') || k === 'digest' || !Array.isArray(pair)) continue   // 指紋（REC-001）は書き出しで見る
     const [a, b] = pair
     if (k === 'name' && (a === b || row.action === 'create' || row.action === 'delete')) continue
     if (k === 'groups') { out.push(FIELD.groups); continue }
@@ -47,7 +52,12 @@ export function changeLines(row) {
 /** 何の記録か（一覧で出す名前） */
 export function changeName(row) {
   const c = row?.changes ?? {}
+  if (row?.action === 'mark' && typeof c._item === 'string' && c._item) return `${c._name ?? ''}・${c._item}`
   if (typeof c._name === 'string') return c._name
+  if (row?.target === 'session' || row?.target === 'movement') {
+    const t = Array.isArray(c.type) ? (c.type[1] ?? c.type[0]) : null, d = Array.isArray(c.date) ? (c.date[1] ?? c.date[0]) : null
+    return [KIND[t] ?? '', d ?? ''].filter(Boolean).join(' ')
+  }
   const n = c.name ?? c.text
   if (Array.isArray(n)) return n[1] ?? n[0] ?? ''
   return row?.id === '*' ? '設定' : ''

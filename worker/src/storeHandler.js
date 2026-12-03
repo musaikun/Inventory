@@ -2,7 +2,7 @@
 
 import { applyConfigPatch } from './configPatch.js'
 import { readConfig, configWritePlan, configSplitMode } from './configStore.js'
-import { batchWithLog } from './changeLog.js'
+import { batchWithLog, logStatements } from './changeLog.js'
 import { itemIdMapJson, itemIdFromMapSql } from './itemId.js'
 import { canUnmark } from './taskRights.js'
 import { dayJst } from './taskWrite.js'
@@ -1411,7 +1411,25 @@ export async function handleMovementsGet(db, code, sinceDays) {
 
 // POST /store/:code/movements  body: 入出庫レコード { id, date, type, note, orderId, savedAt, lines[] }
 // 同一 id の再送は冪等（行を貼り直す）。
-export async function handleMovementCreate(db, code, body = {}) {
+/** 入出庫の中身の指紋（REC-001 段2）。日付・種別・メモ・明細（並びによらない） */
+async function _movementDigest(date, type, note, lines) {
+  const rows = lines.map(l => [l.item, Number(l.qty), l.unit ?? '', l.lotDate ?? null, l.lotKind ?? null])
+    .sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)))
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify([date, type, note ?? '', rows])))
+  return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('')
+}
+async function _movementDigestFromDb(db, code, id) {
+  try { return await _movementDigestRead(db, code, id) } catch (e) { console.warn('[change_log] movement digest skipped:', e?.message ?? e); return null }
+}
+async function _movementDigestRead(db, code, id) {
+  const head = await db.prepare('SELECT move_date, type, note FROM movements WHERE id = ? AND shop_code = ?').bind(id, code).first()
+  if (!head) return null
+  const r = await db.prepare('SELECT item, qty, unit, lot_date, lot_kind FROM movement_lines WHERE movement_id = ? AND shop_code = ?').bind(id, code).all()
+  const lines = (r?.results ?? []).map(l => ({ item: l.item, qty: l.qty, unit: l.unit, lotDate: l.lot_date, lotKind: l.lot_kind }))
+  return { digest: await _movementDigest(head.move_date, head.type, head.note, lines), type: head.type, date: head.move_date, lines: lines.length }
+}
+
+export async function handleMovementCreate(db, code, body = {}, { actor = null } = {}) {
   if (_tooLarge(body)) return { _status: 413, error: 'データサイズが大きすぎます' }
 
   const now = _now()
@@ -1512,9 +1530,26 @@ export async function handleMovementCreate(db, code, body = {}) {
     `).bind(...binds)
   })
 
+  // 記録帳（REC-001 段2）: 記録した・直した・取り消した・戻した。中身が同じ送り直しは足さない
+  let ledger = []
+  if (actor) {
+    const note = text(body.note, MAX_NOTE_LEN)
+    const digest = await _movementDigest(date, type, note, clean)
+    const before = owner ? await _movementDigestFromDb(db, code, moveId) : null
+    const action = !owner ? (deletedAt ? null : 'create')
+      : deletedAt && !owner.deleted_at ? 'delete'
+        : !deletedAt && owner.deleted_at ? 'restore'
+          : before?.digest !== digest ? 'edit' : null
+    if (action) {
+      ledger = _ledgerStmts(db, code, actor, [{ target: 'movement', targetId: moveId, action,
+        changes: { type: [before?.type ?? null, type], date: [before?.date ?? null, date], lines: [before?.lines ?? null, clean.length], digest: [before?.digest ?? null, digest] } }],
+      { sql: 'SELECT 1 FROM movements WHERE id = ? AND shop_code = ?', binds: [moveId, code] })
+    }
+  }
+
   let results
   try {
-    results = await db.batch([headStmt, delStmt, ...lineStmts])
+    results = await batchWithLog(db, [headStmt, delStmt, ...lineStmts], ledger)
   } catch (e) {
     console.error('[storeHandler] movement create batch failed:', code, moveId, e?.message ?? e)
     return { _status: 503, code: 'movement_save_failed', retryable: true, error: '保存できませんでした' }
@@ -1528,7 +1563,7 @@ export async function handleMovementCreate(db, code, body = {}) {
 }
 
 // DELETE /store/:code/movements/:id
-export async function handleMovementDelete(db, code, id) {
+export async function handleMovementDelete(db, code, id, { actor = null } = {}) {
   // 不存在と他店舗所有を同じ404にして、idの存在有無を別店舗へ開示しない（handleOrderDeleteと同じ形）。
   const owner = await db.prepare('SELECT shop_code FROM movements WHERE id = ?').bind(id).first()
   if (!owner || owner.shop_code !== code) {
@@ -1536,11 +1571,16 @@ export async function handleMovementDelete(db, code, id) {
   }
 
   // 明細とヘッダを1 batch で消す（DATA-001）。順序が逆でも部分状態を残さない。
+  // 記録帳（REC-001 段2）: 消したこと（消す前の中身の指紋）
+  const before = actor ? await _movementDigestFromDb(db, code, id) : null
+  const ledger = before ? _ledgerStmts(db, code, actor, [{ target: 'movement', targetId: id, action: 'purge',
+    changes: { type: [before.type, null], date: [before.date, null], lines: [before.lines, null], digest: [before.digest, null] } }],
+  { sql: 'SELECT 1 WHERE NOT EXISTS (SELECT 1 FROM movements WHERE id = ? AND shop_code = ?)', binds: [id, code] }) : []
   try {
-    await db.batch([
+    await batchWithLog(db, [
       db.prepare('DELETE FROM movement_lines WHERE movement_id = ? AND shop_code = ?').bind(id, code),
       db.prepare('DELETE FROM movements WHERE id = ? AND shop_code = ?').bind(id, code),
-    ])
+    ], ledger)
   } catch (e) {
     console.error('[storeHandler] movement delete batch failed:', code, id, e?.message ?? e)
     return { _status: 503, code: 'movement_delete_failed', retryable: true, error: '削除できませんでした' }
@@ -1781,7 +1821,16 @@ function _snapshotItemLabels(raw) {
 //
 // 冪等性: どちらも同じ要求の再送で最終状態が変わらない。
 // completed になった後の active 更新は `handleSessionUpdate` が 409 で拒否する。
-export async function handleSessionComplete(db, code, sessionId, body) {
+/**
+ * 記録帳（変更の記録）へ足す文（REC-001 段2）。actor が無ければ足さない（古い呼び方・テスト）。
+ * guard を満たすときだけ効く（本体が書けたときだけ・同じ batch）
+ */
+function _ledgerStmts(db, code, actor, rows, guard = null) {
+  if (!actor) return []
+  try { return logStatements(db, code, actor, rows, undefined, guard) } catch (e) { console.warn('[change_log] ledger skipped:', e?.message ?? e); return [] }
+}
+
+export async function handleSessionComplete(db, code, sessionId, body, { actor = null } = {}) {
   if (_tooLarge(body)) return { _status: 413, error: 'データサイズが大きすぎます' }
 
   const { inventory = {}, prices = {}, takenAt, snapshot } = body ?? {}
@@ -1806,7 +1855,7 @@ export async function handleSessionComplete(db, code, sessionId, body) {
   if (!session) return { _status: 404, code: 'session_not_found', error: 'セッションが見つかりません' }
 
   const type = session.type === 'order' ? 'order' : 'stock'
-  if (type === 'order') return _completeOrderSession(db, code, sessionId, session, body, now)
+  if (type === 'order') return _completeOrderSession(db, code, sessionId, session, body, now, actor)
 
   // ── 以降 stock ──────────────────────────────────────────────────────────────
   if (snapshot == null) {
@@ -1898,7 +1947,12 @@ export async function handleSessionComplete(db, code, sessionId, body) {
 
   let results
   try {
-    results = await db.batch([claimStatement, sessionUpdate, ...lineStatements, snapStatement, stampStatement])
+    // 記録帳: 棚卸の完了と結果の指紋（REC-001 段2）。claim が取れたときだけ
+    const ex = completionClaimExists(code, sessionId, fingerprint)
+    const ledger = _ledgerStmts(db, code, actor, [{ target: 'session', targetId: sessionId, action: 'complete',
+      changes: { type: [null, 'stock'], date: [null, taken], count: [null, itemCount], digest: [null, fingerprint] } }],
+    { sql: `SELECT 1 WHERE ${ex.sql}`, binds: ex.binds })
+    results = await batchWithLog(db, [claimStatement, sessionUpdate, ...lineStatements, snapStatement, stampStatement], ledger)
   } catch (e) {
     // 途中で落ちた場合、batch はトランザクションごと巻き戻る。
     // 完了扱いにせず、クライアントが再送できる形で返す。
@@ -1939,7 +1993,8 @@ export async function handleSessionComplete(db, code, sessionId, body) {
     return { _status: 404, code: 'session_not_found', error: 'セッションが見つかりません' }
   }
 
-  const stamp = readStampResult(results[results.length - 1])
+  // 読み戻しは本体の最後の文（記録帳の文は後ろに付く）
+  const stamp = readStampResult(results[3 + lineStatements.length])
   if (!stamp) {
     console.error('[storeHandler] complete revision missing after write:', code, sessionId)
     return {
@@ -2069,7 +2124,7 @@ async function _settledCompletion(db, code, sessionId, fingerprint, { type, requ
  * 発注セッションの完了。`store_history` も `inventory_lines` も書かない。
  * 確定は claim（migration 0016）が持ち、同じ `itemCount` の再送だけを冪等成功にする。
  */
-async function _completeOrderSession(db, code, sessionId, session, body, now) {
+async function _completeOrderSession(db, code, sessionId, session, body, now, actor = null) {
   const { inventory, snapshot, itemCount: rawCount } = body ?? {}
   if (snapshot != null) {
     return {
@@ -2117,7 +2172,7 @@ async function _completeOrderSession(db, code, sessionId, session, body, now) {
 
   let results
   try {
-    results = await db.batch([
+    results = await batchWithLog(db, [
       db.prepare(`
         INSERT INTO session_completions
           (shop_code, session_id, fingerprint, type, taken_at, item_count, total_value, completed_at)
@@ -2133,7 +2188,11 @@ async function _completeOrderSession(db, code, sessionId, session, body, now) {
       `).bind(now, itemCount, sessionId, code, ...claimExists.binds),
       // 失敗すれば batch ごと巻き戻る＝「完了したのに記録が無い」を作らない
       ...(orderWrite ? orderWrite.statements : []),
-    ])
+    ],
+    // 記録帳: 発注の完了と中身の指紋（REC-001 段2）。claim が取れたときだけ
+    _ledgerStmts(db, code, actor, [{ target: 'session', targetId: sessionId, action: 'complete',
+      changes: { type: [null, 'order'], count: [null, itemCount], digest: [null, fingerprint] } }],
+    { sql: `SELECT 1 WHERE ${claimExists.sql}`, binds: claimExists.binds }))
   } catch (e) {
     console.error('[storeHandler] order session complete failed:', code, sessionId, e?.message ?? e)
     return { _status: 503, code: 'complete_failed', retryable: true, error: '完了を保存できませんでした' }

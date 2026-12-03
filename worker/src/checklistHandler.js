@@ -180,7 +180,7 @@ export async function handleChecklistMark(db, code, id, date, body = {}, who = {
   if (!_ID.test(id) || !_DATE.test(date) || !_ID.test(itemId)) return { _status: 400, error: '内容が正しくありません' }
   const today = dayJst(nowIso)
   if (date > today) return { _status: 403, code: 'checklist_forbidden', error: 'その日になってから✓を付けてください' }
-  const cl = await db.prepare('SELECT items_json, assign_mode, assignee_id, deleted_at FROM checklists WHERE id = ? AND shop_code = ?').bind(id, code).first()
+  const cl = await db.prepare('SELECT name, items_json, assign_mode, assignee_id, deleted_at FROM checklists WHERE id = ? AND shop_code = ?').bind(id, code).first()
   if (!cl || cl.deleted_at) return { _status: 404, error: '見つかりません' }
   if (cl.assign_mode === 'person' && cl.assignee_id !== who.id && !admin) {
     return { _status: 403, code: 'checklist_forbidden', error: 'このルーティンに✓を付けられるのは、担当の人と管理者だけです' }
@@ -206,13 +206,25 @@ export async function handleChecklistMark(db, code, id, date, body = {}, who = {
       marks[itemId] = { s: state, by: _short(who.name, 40), byId: who.id, at: nowIso, ...(reason ? { reason } : {}) }
     }
     const next = JSON.stringify(marks)
-    const r = run
-      ? await db.prepare(`UPDATE checklist_runs SET marks_json = ?, updated_at = ?
+    const write = run
+      ? db.prepare(`UPDATE checklist_runs SET marks_json = ?, updated_at = ?
           WHERE shop_code = ? AND checklist_id = ? AND run_date = ? AND run_slot = ? AND marks_json = ?`)
-        .bind(next, nowIso, code, id, date, slot, run.marks_json).run()
-      : await db.prepare(`INSERT INTO checklist_runs (shop_code, checklist_id, run_date, run_slot, items_json, marks_json, updated_at)
+        .bind(next, nowIso, code, id, date, slot, run.marks_json)
+      : db.prepare(`INSERT INTO checklist_runs (shop_code, checklist_id, run_date, run_slot, items_json, marks_json, updated_at)
           VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING`)
-        .bind(code, id, date, slot, JSON.stringify(items), next, nowIso).run()
+        .bind(code, id, date, slot, JSON.stringify(items), next, nowIso)
+    // 記録帳（REC-001 段2）: ✓・飛ばし（理由）・外した。この印が書けたときだけ
+    const now = marks[itemId] ?? null
+    const itemText = items.find(x => x.id === itemId)?.text ?? ''
+    const ledger = logStatements(db, code, { id: who.id, name: who.name }, [{ target: 'checklist', targetId: id, action: 'mark',
+      changes: {
+        mark: [cur?.s ?? null, now?.s ?? null],
+        ...(now?.reason || cur?.reason ? { reason: [cur?.reason ?? null, now?.reason ?? null] } : {}),
+        _name: cl.name ?? '', _item: itemText, _date: date, ...(slot ? { _slot: slot } : {}),
+      } }], nowIso,
+    { sql: `SELECT 1 FROM checklist_runs WHERE shop_code = ? AND checklist_id = ? AND run_date = ? AND run_slot = ? AND marks_json = ? AND updated_at = ?`,
+      binds: [code, id, date, slot, next, nowIso] })
+    const [r] = await batchWithLog(db, write, ledger)
     if (r?.meta?.changes === 1) return { ok: true, run: { checklistId: id, date, slot, items, marks, updatedAt: nowIso } }
   }
   return { _status: 409, error: '同時に✓が付きました。もう一度押してください' }

@@ -15,6 +15,7 @@
 //   - ほかに進行中・中断中のセッション（棚卸・発注）が無い（進行中の在庫の控えは店に1つ）
 //   - オーナー・管理者、または完了させた本人（ルームのホスト）
 import { _now } from './workerUtils.js'
+import { batchWithLog, logStatements } from './changeLog.js'
 
 export const REOPEN_DAYS = 3
 const DAY_MS = 86400_000
@@ -76,9 +77,14 @@ export async function handleSessionReopen(db, code, sessionId, who = {}, nowMs =
   const payload = reopenInventoryPayload(sessionId, snap, asOfMs, nowMs)
   // 判定と書き込みは同じ条件（まだ completed であること）を各文に持たせる。確認のあとで状態が変わっていたら何も書かない
   const stillDone = "EXISTS (SELECT 1 FROM sessions x WHERE x.id = ? AND x.shop_code = ? AND x.status = 'completed' AND x.deleted_at IS NULL)"
+  // 記録帳（REC-001 段2）: 再開したこと。この再開の控えが書けたときだけ
+  const ledger = who.id || who.name
+    ? logStatements(db, code, { id: who.id, name: who.name }, [{ target: 'session', targetId: sessionId, action: 'reopen', changes: { type: [null, 'stock'], date: [null, snap.date ?? null] } }], now,
+      { sql: 'SELECT 1 FROM session_reopens WHERE shop_code = ? AND session_id = ? AND reopened_at = ? AND reopened_by_id = ?', binds: [code, sessionId, now, who.id ?? ''] })
+    : []
   let results
   try {
-    results = await db.batch([
+    results = await batchWithLog(db, [
       db.prepare(`
         INSERT INTO session_reopens (shop_code, session_id, reopened_at, reopened_by, reopened_by_id,
           prev_completed_at, prev_completed_by, prev_completed_by_id, prev_item_count, prev_total_value, prev_fingerprint, prev_snapshot_json)
@@ -98,7 +104,7 @@ export async function handleSessionReopen(db, code, sessionId, who = {}, nowMs =
           reopened_at = ?, reopen_as_of = COALESCE(reopen_as_of, ended_at)
         WHERE id = ? AND shop_code = ? AND status = 'completed' AND deleted_at IS NULL
       `).bind(now, sessionId, code),
-    ])
+    ], ledger)
   } catch (e) {
     console.error('[sessionReopen] reopen failed:', code, sessionId, e?.message ?? e)
     return { _status: 503, code: 'reopen_failed', retryable: true, error: '再開できませんでした' }

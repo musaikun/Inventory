@@ -13,7 +13,7 @@ function fakeDb() {
       async first() {
         if (s === 'SELECT * FROM checklists WHERE id = ?') return state.checklists.find(r => r.id === args[0]) ?? null
         if (s.startsWith('SELECT * FROM checklists WHERE id = ? AND shop_code = ?')) return state.checklists.find(r => r.id === args[0] && r.shop_code === args[1]) ?? null
-        if (s.startsWith('SELECT items_json, assign_mode')) return state.checklists.find(r => r.id === args[0] && r.shop_code === args[1]) ?? null
+        if (s.startsWith('SELECT name, items_json, assign_mode')) return state.checklists.find(r => r.id === args[0] && r.shop_code === args[1]) ?? null
         if (s.startsWith('SELECT items_json, marks_json FROM checklist_runs')) {
           return state.runs.find(r => r.shop_code === args[0] && r.checklist_id === args[1] && r.run_date === args[2] && r.run_slot === args[3]) ?? null
         }
