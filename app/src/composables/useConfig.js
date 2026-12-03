@@ -11,7 +11,7 @@ import {
 import { STORAGE_KEYS } from '../utils/storageKeys.js'
 import { isPro, FREE_ITEM_LIMIT, itemLimit, canAddItem } from '../utils/planLimits.js'
 import { toCSVRow } from '../utils/csvParse.js'
-import { CONFIG_LIMIT_BYTES, CONFIG_WARN_RATIO, configByteLength } from '../utils/configSize.js'
+import { CONFIG_WARN_RATIO, configUsage, configBlobByteLength, configRatio } from '../utils/configSize.js'
 import { normalizeSchedules } from '../services/orderScheduleUtil.js'
 import { normalizeAssumptions } from '../services/assumedOrderBase.js'
 import { ensureItemIds, renameItemId, itemIdFor } from '../services/itemId.js'
@@ -275,8 +275,19 @@ function _load() {
 
 // 品目の設定の大きさ（CAP-001 段1）。端末に保存するときの文字列から測る（重ねて JSON にしない）
 const _configBytes = ref(0)
+const _configBlobBytes = ref(0)
+// サーバーが品目ごとの表を行へ分けた店か（GET の _split・CAP-001 段2）。分けた店では塊に残る分だけが 1.5MB の対象
+let _configSplit = false
+export function noteConfigSplit(v) { _configSplit = v === true; _measureBlob() }
 const _utf8 = typeof TextEncoder !== 'undefined' ? new TextEncoder() : null
-function _noteConfigBytes(json) { _configBytes.value = _utf8 ? _utf8.encode(json).length : json.length * 3 }
+function _measureBlob() {
+  if (!_configSplit) { _configBlobBytes.value = _configBytes.value; return }
+  try { _configBlobBytes.value = configBlobByteLength(_serializeConfigData()) } catch (_) { _configBlobBytes.value = _configBytes.value }
+}
+function _noteConfigBytes(json) {
+  _configBytes.value = _utf8 ? _utf8.encode(json).length : json.length * 3
+  _measureBlob()
+}
 
 function _saveLocalOnly() {
   try {
@@ -448,9 +459,9 @@ function _dropImportBackup() {
 function _applyImportPlan(plan) {
   // 取り込んだ後の設定が保存できる量を超えるなら、書き換える前に止める（CAP-001 段1）
   const { summary: _s, hide: _h, unhide: _u, restoredTags: _r, packHints: _p, hasReorderColumn: _c, aliasPolicy: _a, mode: _m, ...planData } = plan
-  const after = configByteLength({ ..._serializeConfigData(), ...planData })
-  if (after > CONFIG_LIMIT_BYTES) {
-    const e = new Error(`品目の情報が多すぎて取り込めません（保存できる量の${Math.round(after / CONFIG_LIMIT_BYTES * 100)}%）。品目を分けるか、列を減らして取り込んでください`)
+  const after = configUsage({ ..._serializeConfigData(), ...planData }, { split: _configSplit })
+  if (after.over) {
+    const e = new Error(`品目の情報が多すぎて取り込めません（保存できる量の${Math.round(after.ratio * 100)}%）。品目を分けるか、列を減らして取り込んでください`)
     e.code = 'config_too_large'
     throw e
   }
@@ -1539,7 +1550,7 @@ export function useConfig() {
   const itemCount         = computed(() => config.order.length)
   // 品目の設定が保存できる量のどれだけか（CAP-001 段1）。7割を超えたら画面で知らせる
   const configSize        = computed(() => {
-    const ratio = _configBytes.value / CONFIG_LIMIT_BYTES
+    const ratio = configRatio(_configBlobBytes.value, _configBytes.value)
     return { bytes: _configBytes.value, percent: Math.round(ratio * 100), warn: ratio >= CONFIG_WARN_RATIO }
   })
   const learnedAliasCount = computed(() => Object.keys(learnedAliases).length)

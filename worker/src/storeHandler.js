@@ -1,6 +1,7 @@
 // ── 店舗コード方式 データ永続化 API（Cloudflare D1）────────────────────────────
 
 import { applyConfigPatch } from './configPatch.js'
+import { readConfig, configWritePlan, configSplitMode } from './configStore.js'
 import { batchWithLog } from './changeLog.js'
 import { itemIdMapJson, itemIdFromMapSql } from './itemId.js'
 import { canUnmark } from './taskRights.js'
@@ -9,7 +10,7 @@ import { inventoryLineStatements } from './inventoryLines.js'
 import { _now, clampClientMs, clampClientIso } from './workerUtils.js'
 import { securityEvent } from './securityLog.js'
 import {
-  MAX_PAYLOAD_BYTES, MAX_CONFIG_BYTES, RESULT_WINDOW_DAYS, MAX_SESSION_LINES, MAX_LINES_PER_REQUEST,
+  MAX_PAYLOAD_BYTES, MAX_CONFIG_BYTES, MAX_CONFIG_TOTAL_BYTES, RESULT_WINDOW_DAYS, MAX_SESSION_LINES, MAX_LINES_PER_REQUEST,
   MAX_INGREDIENT_LEN, MAX_UNIT_LEN, MAX_NOTE_LEN, MAX_SUPPLIER_LEN, MAX_MOVEMENT_BY_LEN, MOVEMENT_RESTORE_WINDOW_MS,
   MAX_ORDER_QTY, MAX_MOVEMENT_QTY, MAX_INVENTORY_QTY, MAX_UNIT_PRICE,
   MAX_ID_LEN, MAX_DEVICE_NAME_LEN, MAX_DEVICE_ID_LEN,
@@ -97,12 +98,17 @@ function _tooLarge(body) {
 
 // 品目の設定は塊のまま1行に入る（CAP-001 段1）。上限を超える保存は、D1 の1行の上限（2MB）で落ちる前に止める
 const _utf8 = new TextEncoder()
-function _configTooLarge(json) {
-  const bytes = _utf8.encode(json).length
-  return bytes > MAX_CONFIG_BYTES
-    ? { _status: 413, code: 'config_too_large', bytes, limit: MAX_CONFIG_BYTES,
-        error: '品目の情報が多すぎて保存できません。使わない品目を消すか、写真・並び替えを減らしてください' }
-    : null
+const _tooLargeError = '品目の情報が多すぎて保存できません。使わない品目を消すか、写真・並び替えを減らしてください'
+/**
+ * 塊（行へ分けた店では品目ごとの表を除いた残り）は MAX_CONFIG_BYTES まで、
+ * 組み立てた設定全体は MAX_CONFIG_TOTAL_BYTES まで（端末が丸ごと持つため・CAP-001 段2）
+ */
+function _configTooLarge(blobJson, next) {
+  const bytes = _utf8.encode(blobJson).length
+  if (bytes > MAX_CONFIG_BYTES) return { _status: 413, code: 'config_too_large', bytes, limit: MAX_CONFIG_BYTES, error: _tooLargeError }
+  const total = next === undefined ? bytes : jsonByteLength(next)
+  if (total > MAX_CONFIG_TOTAL_BYTES) return { _status: 413, code: 'config_too_large', bytes: total, limit: MAX_CONFIG_TOTAL_BYTES, error: _tooLargeError }
+  return null
 }
 
 // GET /store/:code
@@ -115,17 +121,15 @@ export async function handleStoreGet(db, code) {
 }
 
 // GET /store/:code/config
+// 塊と品目ごとの行は configStore.js が組み立てる（CAP-001 段2）
 export async function handleConfigGet(db, code) {
-  const row = await db.prepare('SELECT config_json FROM store_configs WHERE shop_code = ?').bind(code).first()
-  return row ? JSON.parse(row.config_json) : null
+  return (await readConfig(db, code)).config
 }
 
 /** 設定と版番号（SYNC-1b）。版の列が無い（マイグレーション前の）D1 では 0 */
 export async function handleConfigGetVersioned(db, code) {
-  let row
-  try { row = await db.prepare('SELECT config_json, version FROM store_configs WHERE shop_code = ?').bind(code).first() }
-  catch (_) { row = await db.prepare('SELECT config_json FROM store_configs WHERE shop_code = ?').bind(code).first() }
-  return row ? { config: JSON.parse(row.config_json), version: Number(row.version) || 0 } : { config: null, version: 0 }
+  const { config, version, split } = await readConfig(db, code)
+  return { config, version, split }
 }
 
 /**
@@ -135,9 +139,10 @@ export async function handleConfigGetVersioned(db, code) {
  * @returns {{ ok: true, version: number, prevVersion: number, config: object } | { _deny: Response } | { _status: number, error: string }}
  */
 export async function handleConfigPatch(db, code, patch, check, { logFor = null } = {}) {
-  if (jsonByteLength(patch) > MAX_CONFIG_BYTES) return { _status: 413, code: 'config_too_large', error: 'データサイズが大きすぎます' }
+  if (jsonByteLength(patch) > MAX_CONFIG_TOTAL_BYTES) return { _status: 413, code: 'config_too_large', error: 'データサイズが大きすぎます' }
   for (let attempt = 0; attempt < 4; attempt++) {
-    const { config, version } = await handleConfigGetVersioned(db, code)
+    const current = await readConfig(db, code, { forWrite: true })
+    const { config, version } = current
     const prev = config ?? {}
     let next = applyConfigPatch(prev, patch)
     // 品目の ID は消さない（丸ごとの保存と同じ・ITEM-001）
@@ -146,20 +151,51 @@ export async function handleConfigPatch(db, code, patch, check, { logFor = null 
     if (checked?._deny) return checked
     next = checked
     const now = _now()
-    const json = JSON.stringify(next)
-    const big = _configTooLarge(json)
+    // この版が書けたときだけ、品目ごとの行と変更の記録を書く（同じ batch・DATA-001）
+    const guard = { sql: 'SELECT 1 FROM store_configs WHERE shop_code = ? AND version = ? AND updated_at = ?', binds: [code, version + 1, now] }
+    const plan = configWritePlan(db, code, next, current, guard)
+    const big = _configTooLarge(plan.json, plan.split ? next : undefined)
     if (big) return big
     const write = config === null
-      ? db.prepare('INSERT INTO store_configs (shop_code, config_json, updated_at, version) VALUES (?, ?, ?, 1) ON CONFLICT(shop_code) DO NOTHING')
-        .bind(code, json, now)
-      : db.prepare('UPDATE store_configs SET config_json = ?, updated_at = ?, version = version + 1 WHERE shop_code = ? AND version = ?')
-        .bind(json, now, code, version)
-    // 変更の記録は同じ batch（DATA-001）。この版が書けたときだけ足す
-    const logs = logFor ? logFor(prev, next, { sql: 'SELECT 1 FROM store_configs WHERE shop_code = ? AND version = ? AND updated_at = ?', binds: [code, version + 1, now] }) : []
-    const [res] = await batchWithLog(db, write, logs)
+      ? (current.schema
+        ? db.prepare('INSERT INTO store_configs (shop_code, config_json, updated_at, version, items_split) VALUES (?, ?, ?, 1, ?) ON CONFLICT(shop_code) DO NOTHING')
+          .bind(code, plan.json, now, plan.split)
+        : db.prepare('INSERT INTO store_configs (shop_code, config_json, updated_at, version) VALUES (?, ?, ?, 1) ON CONFLICT(shop_code) DO NOTHING')
+          .bind(code, plan.json, now))
+      : (current.schema
+        ? db.prepare('UPDATE store_configs SET config_json = ?, updated_at = ?, version = version + 1, items_split = ? WHERE shop_code = ? AND version = ?')
+          .bind(plan.json, now, plan.split, code, version)
+        : db.prepare('UPDATE store_configs SET config_json = ?, updated_at = ?, version = version + 1 WHERE shop_code = ? AND version = ?')
+          .bind(plan.json, now, code, version))
+    const logs = logFor ? logFor(prev, next, guard) : []
+    const [res] = await batchWithLog(db, [write, ...plan.stmts], logs)
     if ((res?.meta?.changes ?? 0) > 0) return { ok: true, version: version + 1, prevVersion: version, config: next, prevConfig: prev }
   }
   return { _status: 409, code: 'config_busy', error: '設定の保存が重なりました。少ししてからもう一度保存してください' }
+}
+
+/**
+ * 毎時の定期処理: 設定の置き方を今のモード（CONFIG_SPLIT）へ少しずつそろえる（CAP-001 段2）。
+ * on なら塊の店を行へ移し、dual・off なら行へ移した店を塊へ戻す（古い Worker へ戻せるように）。
+ * 中身は変えずに書き直すだけ（版は進む。端末は次の保存で最新に重ね直す）。
+ * @returns {Promise<{ moved: number }>}
+ */
+export async function moveConfigSplit(db, { limit = 50 } = {}) {
+  const want = configSplitMode() === 'on' ? 1 : 0
+  let rows
+  try {
+    rows = (await db.prepare('SELECT shop_code FROM store_configs WHERE items_split = ? LIMIT ?').bind(1 - want, limit).all()).results ?? []
+  } catch (_) { return { moved: 0 } }   // 0046 の前
+  let moved = 0
+  for (const { shop_code: code } of rows) {
+    try {
+      const r = await handleConfigPatch(db, code, {}, async (prev, next) => next)
+      if (r.ok) moved++
+    } catch (e) {
+      console.warn(JSON.stringify({ event: 'config-split-move-failed', error: String(e?.message ?? e) }))
+    }
+  }
+  return { moved }
 }
 
 // 品目の ID の表を重ねる（ITEM-001）。送られた対応を正とし、前の対応は残す。
@@ -173,7 +209,8 @@ export function mergeItemIds(prev, next) {
 // PUT /store/:code/config
 export async function handleConfigPut(db, code, body, { logFor = null } = {}) {
   let prevSaved = null
-  if (jsonByteLength(body) > MAX_CONFIG_BYTES) return { _status: 413, code: 'config_too_large', error: 'データサイズが大きすぎます' }
+  let current = { schema: false, rows: null }
+  if (jsonByteLength(body) > MAX_CONFIG_TOTAL_BYTES) return { _status: 413, code: 'config_too_large', error: 'データサイズが大きすぎます' }
   // 写真（images）を知らない古い端末（更新前の PWA）の保存で、写真の割り当てを消さない。
   // 新しい端末は写真が0枚でも `images: {}` を送るので、キーが無いときだけ前の値を引き継ぐ。
   // 導線（axisGroupsR ほか・2026-10-30）も同じ。導線を知らない端末の保存で消さない。
@@ -183,8 +220,8 @@ export async function handleConfigPut(db, code, body, { logFor = null } = {}) {
   // （消した品目の ID も残すため、送られてこなかった対応を落とさない）
   if (body && typeof body === 'object' && !Array.isArray(body)) {
     try {
-      const prevRow = await db.prepare('SELECT config_json FROM store_configs WHERE shop_code = ?').bind(code).first()
-      const prev = prevRow ? JSON.parse(prevRow.config_json) : null
+      current = await readConfig(db, code, { forWrite: true })
+      const prev = current.config
       prevSaved = prev
       const prevImages = prev?.images
       if (lacksImages && prevImages && typeof prevImages === 'object' && !Array.isArray(prevImages)) body = { ...body, images: prevImages }
@@ -203,17 +240,24 @@ export async function handleConfigPut(db, code, body, { logFor = null } = {}) {
   }
   const now = _now()
   if (body && typeof body === 'object' && '_version' in body) { body = { ...body }; delete body._version }
-  const big = _configTooLarge(JSON.stringify(body))
+  // 品目ごとの行と変更の記録は、この保存が書けたときだけ（同じ batch・DATA-001・CAP-001 段2）
+  const guard = { sql: 'SELECT 1 FROM store_configs WHERE shop_code = ? AND updated_at = ?', binds: [code, now] }
+  const plan = configWritePlan(db, code, body, current, guard)
+  const big = _configTooLarge(plan.json, plan.split ? body : undefined)
   if (big) return big
   try {
     // 丸ごとの保存（古い端末）も版を進める（差分で保存する端末が、置き換わったことに気づけるように）
-    // 変更の記録は同じ batch（DATA-001）
-    const write = db.prepare(`
-      INSERT INTO store_configs (shop_code, config_json, updated_at, version) VALUES (?, ?, ?, 1)
-      ON CONFLICT(shop_code) DO UPDATE SET config_json = excluded.config_json, updated_at = excluded.updated_at, version = store_configs.version + 1
-    `).bind(code, JSON.stringify(body), now)
-    const logs = logFor ? logFor(prevSaved ?? {}, body, { sql: 'SELECT 1 FROM store_configs WHERE shop_code = ? AND updated_at = ?', binds: [code, now] }) : []
-    await batchWithLog(db, write, logs)
+    const write = current.schema
+      ? db.prepare(`
+        INSERT INTO store_configs (shop_code, config_json, updated_at, version, items_split) VALUES (?, ?, ?, 1, ?)
+        ON CONFLICT(shop_code) DO UPDATE SET config_json = excluded.config_json, updated_at = excluded.updated_at, version = store_configs.version + 1, items_split = excluded.items_split
+      `).bind(code, plan.json, now, plan.split)
+      : db.prepare(`
+        INSERT INTO store_configs (shop_code, config_json, updated_at, version) VALUES (?, ?, ?, 1)
+        ON CONFLICT(shop_code) DO UPDATE SET config_json = excluded.config_json, updated_at = excluded.updated_at, version = store_configs.version + 1
+      `).bind(code, plan.json, now)
+    const logs = logFor ? logFor(prevSaved ?? {}, body, guard) : []
+    await batchWithLog(db, [write, ...plan.stmts], logs)
   } catch (e) {
     if (!/version/i.test(String(e?.message ?? e))) throw e
     // 版の列が無い（マイグレーション前）D1
@@ -697,8 +741,7 @@ export async function handleRoomResult(db, code, sessionId) {
   // （User報告 2026-10-01：閲覧画面のジャンル順がトップと違った）。スナップショットに残した並びは
   // 完了した時点のもので、古い記録には無い（無いと品目リストの並び順で代用になり、ずれる）。
   try {
-    const cfgRow = await db.prepare('SELECT config_json FROM store_configs WHERE shop_code = ?').bind(code).first()
-    const cfg = cfgRow ? JSON.parse(cfgRow.config_json) : null
+    const cfg = (await readConfig(db, code)).config   // ジャンルは品目ごとの行にある店もある（CAP-001 段2）
     if (cfg) result.homeLayout = _homeLayout(cfg)
   } catch (_) { /* 並びが取れなくても結果は見せる */ }
 

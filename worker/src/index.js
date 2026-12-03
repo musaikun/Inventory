@@ -21,6 +21,7 @@ import { clientIp, isIpBlocked, recordIpFail } from './rateLimiter.js'
 import { securityEvent } from './securityLog.js'
 import { normalizeErrors, recordErrors, safeRecordErrors } from './errorLog.js'
 import { rejectReusedToken, rotateIfDue } from './tokenRotation.js'
+import { setConfigSplitMode } from './configStore.js'
 import { savePushSubscription, deletePushSubscription, savePushPrefs, sendTestPush, handleCron, notifyTaskAdded, notifyTaskAssigned, notifyStaffJoin } from './pushHandler.js'
 import { authContext, ctxCan } from './staffHandler.js'
 import { PERMS } from './permissions.js'
@@ -249,6 +250,7 @@ export default {
   // ログインのトークン（SEC-006・D-058）: 入れ替え済みの古いトークンが猶予の後に使われたら、同じ流れを全部取り消す（この要求も通らない）。
   // 端末が入れ替えてよい（X-Token-Rotate: 1）と言い、要求が成功したら、1日たったトークンを入れ替えて X-Auth-Token で渡す
   async fetch(request, env, ctx) {
+    setConfigSplitMode(env.CONFIG_SPLIT)   // 設定の置き方（CAP-001 段2）
     const bearer = env.DB ? extractBearerToken(request) : null
     if (bearer) await rejectReusedToken(env.DB, bearer).catch(e => console.warn('[token] reuse check failed:', e?.message ?? e))
     const res = await _fetch(request, env, ctx)
@@ -261,6 +263,7 @@ export default {
   },
 
   async scheduled(event, env, ctx) {
+    setConfigSplitMode(env.CONFIG_SPLIT)
     ctx.waitUntil(handleCron(env))
   },
 }
@@ -444,11 +447,12 @@ async function _fetch(request, env, ctx) {
         }
         // GET/PUT /store/:code/config
         if (subpath === '/config' && request.method === 'GET') {
-          const { config, version } = await handleConfigGetVersioned(env.DB, code)
+          const { config, version, split } = await handleConfigGetVersioned(env.DB, code)
           const cfg = config ?? {}
           const money = await _canSeeMoney(env.DB, request, code)
           // _version: 端末が差分で保存するときの「前に受けた版」（SYNC-1b）
-          return jsonResponse({ ...(money ? cfg : stripConfigMoney(cfg)), _version: version }, 200, origin, allowedOrigin)
+          // _split: 品目ごとの表を行へ分けた店（CAP-001 段2）。端末は上限の測り方を変える
+          return jsonResponse({ ...(money ? cfg : stripConfigMoney(cfg)), _version: version, _split: !!split }, 200, origin, allowedOrigin)
         }
         // POST /store/:code/config/patch … 変えたところだけ（SYNC-1b・D-053）。今の設定に重ね、版を進める。
         // その間に他の人が変えていれば（_base が前の版でない）重ねた設定を返す。

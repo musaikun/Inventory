@@ -32,6 +32,10 @@ ALLOWED_ORIGIN = "https://inventory-app.pages.dev,https://inventory-app-c40.page
 # 新規登録（店舗を作る）を止める。"1" で止める・それ以外は受け付ける（User 2026-12-04「許可するまで停止」）。
 # 再開は User の許可を得てからこの行を "0" にして本番 Worker を反映する
 REGISTRATION_CLOSED = "1"
+# 品目の設定の置き方（CAP-001 段2・migration 0046）。off / dual / on。
+#   dual … 塊に全部を残したまま、品目ごとの行も書く（古い Worker へ戻せる）。まずこれで様子を見る
+#   on   … 品目ごとの表を行へ移す（毎時少しずつ移る）。on から古い Worker へ戻すときは、先に dual で戻しきる
+CONFIG_SPLIT = "dual"
 
 [durable_objects]
 bindings = [
@@ -75,6 +79,7 @@ DEFAULT_STORE_PLAN = "pro"
 # 「503 でした」までしか分からず切り分けが止まる。**本番では設定しない**
 # （DBのエラー文面はスキーマの手掛かりを含むため）。
 DEBUG_ERRORS = "1"
+CONFIG_SPLIT = "dual"
 
 [env.pro_review.durable_objects]
 bindings = [

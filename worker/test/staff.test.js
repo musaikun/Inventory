@@ -21,7 +21,11 @@ function makeDb() {
       bind(...a) { v = a; return st },
       async first() { return sqlite.prepare(sql).get(...v) ?? null },
       async all() { return { results: sqlite.prepare(sql).all(...v) } },
-      async run() { const r = sqlite.prepare(sql).run(...v); return { success: true, meta: { changes: Number(r.changes) } } },
+      async run() {
+        // D1 の batch は SELECT の結果も返す（公式）。設定は塊と品目ごとの行を1つの batch で読む（CAP-001 段2）
+        if (/^\s*(SELECT|WITH)\b/i.test(sql)) return { success: true, results: sqlite.prepare(sql).all(...v), meta: { changes: 0 } }
+        const r = sqlite.prepare(sql).run(...v); return { success: true, meta: { changes: Number(r.changes) } }
+      },
     }
     return st
   }

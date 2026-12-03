@@ -6,7 +6,7 @@ import { useVoice, parseText } from './composables/useVoice.js'
 import { useInventory, applyRemoteUpdate, applyRemoteRemove, applyRemoteRecountFlag, applyPersistedInventory, getRemovedAt, applyNote, mergeNotes } from './composables/useInventory.js'
 import { localDateKey } from './utils/localDate.js'
 import { toEpochMs } from './services/participantStats.js'
-import { useConfig, applyRemoteConfig, setConfigChangedCallback, setItemAddSession } from './composables/useConfig.js'
+import { useConfig, applyRemoteConfig, setConfigChangedCallback, setItemAddSession, noteConfigSplit } from './composables/useConfig.js'
 import { useHistory } from './composables/useHistory.js'
 import { useActiveTimer, computeActive } from './composables/useActiveTimer.js'
 import {
@@ -1093,6 +1093,7 @@ function _configPayload() {
 
 // サーバーの設定を手元に当て、そこを「前に受けた版」として覚える（次の保存は差分だけ・SYNC-1b）
 function _adoptConfigFromD1(remote) {
+  noteConfigSplit(remote?._split)   // 品目ごとの行へ分けた店か（CAP-001 段2・上限の測り方）
   applyRemoteConfig(remote)
   noteConfigBase(_configPayload(), remote?._version)
 }

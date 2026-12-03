@@ -168,6 +168,13 @@ WHERE shop_code = ? AND item_name = ?
 ORDER BY taken_at;
 ```
 
+### 4.4b store_config_items（品目ごとの行・migration 0046・D-059）
+
+- `(shop_code, kind, item_key)` が鍵。`kind = 'n'` は品目名が鍵の表のその品目の値（`{ units, prices, tagsA, itemIds, … }` の JSON）、`kind = 'i'` は品目ごとのまとまり `items` のその品目。
+- `store_configs.items_split = 1` の店は、塊から品目ごとの表を外し、行が正。0 の店は塊が全部を持つ（dual では行も同じ内容に保つ）。
+- 読み書きは `worker/src/configStore.js` だけ。塊の版（`version`）が書けたときだけ行の文が効く（同じ batch・guard）。
+- 消した店・消している最中の店には書けない（`trg_store_config_items_active_insert`）。店の削除で消す。
+
 ### 4.5 auth_tokens（入れ替え・掃除）
 
 - `token` はハッシュ（`h1:` + SHA-256）だけを持つ。

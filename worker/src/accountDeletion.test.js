@@ -18,6 +18,7 @@ function createMockD1({ failBatchOnce = false } = {}) {
     auth_tokens: [],
     login_attempts: [],
     store_configs: [],
+    store_config_items: [],      // 品目ごとの行（migration 0046）
     store_inventory: [],
     store_history: [],
     sessions: [],
@@ -220,7 +221,7 @@ async function seedAccount(db, { shopCode = 'STOREA', pin = '583920', token = 't
   db._state.auth_tokens.push({ token, shop_code: shopCode, expires_at: future })
   db._state.login_attempts.push({ shop_code: shopCode, attempted_at: '2026-01-01T00:00:00.000Z' })
   for (const table of [
-    'store_configs', 'store_inventory', 'store_history', 'sessions', 'inventory_lines',
+    'store_configs', 'store_config_items', 'store_inventory', 'store_history', 'sessions', 'inventory_lines',
     'item_par_levels', 'push_subscriptions', 'orders', 'order_lines', 'movements', 'movement_lines',
     // 取込台帳・完了claimも店舗の業務dataなので削除範囲に入る（DATA-002 §6）
     'import_batch_requests', 'session_completions', 'session_reopens', 'session_audit', 'change_log', 'client_errors', 'discarded_sessions', 'tasks', 'checklists', 'task_templates', 'checklist_runs', 'task_notes', 'handoffs',
@@ -361,7 +362,7 @@ describe('PLAY-001: account deletion', () => {
     expect(purgeRooms).toHaveBeenCalledOnce()
     expect(purgeRooms).toHaveBeenCalledWith(first.shopCode)
     for (const table of [
-      'auth_tokens', 'login_attempts', 'store_configs', 'store_inventory', 'store_history',
+      'auth_tokens', 'login_attempts', 'store_configs', 'store_config_items', 'store_inventory', 'store_history',
       'sessions', 'inventory_lines', 'item_par_levels', 'push_subscriptions', 'orders',
       'order_lines', 'movements', 'movement_lines',
       'import_batch_requests', 'session_completions', 'session_reopens', 'session_audit', 'change_log', 'client_errors', 'discarded_sessions', 'tasks', 'checklists', 'task_templates', 'checklist_runs', 'task_notes', 'handoffs',

@@ -22,3 +22,27 @@ test('1MB を超える取込（差分）も上限までは保存できる。超�
   expect(now.body.order.length).toBe(16000)
   expect(now.body.axisItemOrderA ?? []).toEqual([])
 })
+
+test('品目ごとの行へ分けた店（E2E は CONFIG_SPLIT=on）: 品目の表は 1.5MB を超えても保存でき、同じ形で読める', async () => {
+  const { code, token } = await newStore()
+  const items = names(9000)
+  let v = 0
+  for (const patch of [
+    { keys: { order: items } },
+    { maps: { units: Object.fromEntries(items.map(n => [n, 'ケース'])) } },
+    { maps: { codes: Object.fromEntries(items.map((n, i) => [n, 'A' + i])) } },
+  ]) {
+    const r = await api('POST', `/store/${code}/config/patch`, { token, body: { _patch: patch, _base: v } })
+    expect(r.status).toBe(200)
+    v = r.body.version
+  }
+  const got = await api('GET', `/store/${code}/config`, { token })
+  expect(got.body._split).toBe(true)
+  expect(bytes(got.body)).toBeGreaterThan(1_500_000)
+  expect(got.body.units[items[0]]).toBe('ケース')
+  expect(got.body.codes[items[8999]]).toBe('A8999')
+  // 1品目だけ直す
+  const one = await api('POST', `/store/${code}/config/patch`, { token, body: { _patch: { maps: { units: { [items[5]]: '箱' } } }, _base: v } })
+  expect(one.status).toBe(200)
+  expect((await api('GET', `/store/${code}/config`, { token })).body.units[items[5]]).toBe('箱')
+})

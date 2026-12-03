@@ -101,6 +101,8 @@ function deletionStatements(db, shopCode, requestId, completedAt, expiresAt) {
     db.prepare('DELETE FROM task_templates WHERE shop_code = ?').bind(shopCode),
     db.prepare('DELETE FROM store_inventory WHERE shop_code = ?').bind(shopCode),
     db.prepare('DELETE FROM store_configs WHERE shop_code = ?').bind(shopCode),
+    // 品目ごとの行（migration 0046・CAP-001 段2）
+    db.prepare('DELETE FROM store_config_items WHERE shop_code = ?').bind(shopCode),
     // 送った通知の印（migration 0021）。購読より先に消す（端末で引くため）
     db.prepare('DELETE FROM push_sent WHERE endpoint IN (SELECT endpoint FROM push_subscriptions WHERE shop_code = ?)').bind(shopCode),
     db.prepare('DELETE FROM push_subscriptions WHERE shop_code = ?').bind(shopCode),

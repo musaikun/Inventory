@@ -34,6 +34,9 @@ export const MAX_PAYLOAD_BYTES = 1_000_000          // 1 MB JSON guard（UTF-8 b
 // 取込の差分は塊とほぼ同じ大きさになるので、設定の保存だけはこの値まで受ける。
 // app/src/utils/configSize.js の CONFIG_LIMIT_BYTES と同じ値。片方を変えたらもう片方も。
 export const MAX_CONFIG_BYTES = 1_500_000
+// 品目ごとの行へ分けた後（CAP-001 段2）も、端末は設定を丸ごと持つ（localStorage は端末で約5MB・他の保存と合計）。
+// 組み立てた設定全体と、1回の保存の本文はこれまで。app/src/utils/configSize.js の CONFIG_TOTAL_LIMIT_BYTES と同じ値。
+export const MAX_CONFIG_TOTAL_BYTES = 3_000_000
 export const MAX_PUSH_SUBSCRIPTION_BYTES = 8 * 1024 // PushSubscription JSON guard
 
 // GET /store/:code/sessions/:id/lines で1回に返す明細の上限。

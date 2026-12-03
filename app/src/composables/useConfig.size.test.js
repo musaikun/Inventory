@@ -14,6 +14,14 @@ describe('configUsage', () => {
     expect(at(CONFIG_LIMIT_BYTES * 0.75).warn).toBe(true)
     expect(at(CONFIG_LIMIT_BYTES).over).toBe(true)
   })
+
+  it('品目ごとの行へ分けた店では、品目ごとの表は塊でなく全体（3MB）の方で測る', () => {
+    const units = Object.fromEntries([...Array(50000)].map((_, i) => ['品目' + i, 'ケース']))
+    const cfg = { order: [], units }
+    expect(configUsage(cfg).over).toBe(false)
+    expect(configUsage(cfg).warn).toBe(true)                 // 塊のまま: 1.5MB の7割超
+    expect(configUsage(cfg, { split: true }).warn).toBe(false)   // 分けた後: 全体 3MB の7割未満
+  })
 })
 
 describe('useConfig の大きさ', () => {

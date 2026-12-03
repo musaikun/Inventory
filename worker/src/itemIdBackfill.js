@@ -9,6 +9,7 @@
 // 名前を変えてから同じ名前で別の品目を作り直した場合だけ食い違いうる（I-5 の統合・名前の変更で扱う）。
 
 import { itemIdFor, isItemId } from './itemId.js'
+import { readConfig } from './configStore.js'
 
 export const BACKFILL_TABLES = [
   { table: 'inventory_lines', name: 'item_name' },
@@ -33,10 +34,10 @@ export async function storesNeedingBackfill(db, limit = BACKFILL_STORES_PER_RUN)
  */
 export async function backfillStoreItemIds(db, code, { budget = BACKFILL_QUERY_BUDGET } = {}) {
   let queries = 0, updated = 0
-  const row = await db.prepare('SELECT config_json FROM store_configs WHERE shop_code = ?').bind(code).first()
-  queries++
+  // 品目の ID の表は品目ごとの行にある店もある（CAP-001 段2）。塊と行を1つの batch で読む
   let ids = {}
-  try { const cfg = row ? JSON.parse(row.config_json) : null; if (cfg?.itemIds && typeof cfg.itemIds === 'object') ids = cfg.itemIds } catch (_) { /* 読めなければ計算だけで埋める */ }
+  try { const cfg = (await readConfig(db, code)).config; if (cfg?.itemIds && typeof cfg.itemIds === 'object') ids = cfg.itemIds } catch (_) { /* 読めなければ計算だけで埋める */ }
+  queries += 2
 
   for (const { table, name } of BACKFILL_TABLES) {
     while (queries + 2 <= budget) {
