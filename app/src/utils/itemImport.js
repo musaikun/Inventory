@@ -15,6 +15,8 @@
 import { tokenizeCSV, readNumericCell, parseCSVLine as _parseCSVLine } from './csvParse.js'
 import { normHeader, isMetaName, metaReason } from './importText.js'
 import { IMPORT_MAX_REORDER_POINT, IMPORT_MAX_UNIT_PRICE } from './importLimits.js'
+import { parsePackSpec } from '../services/packSpec.js'
+const _halfNum = v => String(v ?? '').trim().replace(/[０-９．]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0))
 
 export const IMPORT_MODE_MERGE   = 'merge'    // 追加・更新（既定）。ファイルに無い既存品目は残す
 export const IMPORT_MODE_REPLACE = 'replace'  // 全入れ替え。ファイルに無い既存品目は削除する
@@ -141,6 +143,8 @@ function _buildRow({ line, cols, spec, headers }) {
   if (spec.code      !== undefined) row.code      = _cellAt(cols, spec.code)
   if (spec.prevMonth !== undefined) row.prevMonth = _cellAt(cols, spec.prevMonth)
   if (spec.lotSize   !== undefined) row.lotSize   = _cellAt(cols, spec.lotSize)
+  // 規格（「50入×10袋」など・D-050④）。入数の候補を読むためだけに持つ（品目リストには入れない）
+  if (spec.spec      !== undefined) row.spec      = _cellAt(cols, spec.spec)
   if (spec.axisA     !== undefined) row.tagsA     = _tagList(cols, spec.axisA)
   if (spec.axisB     !== undefined) row.tagsB     = _tagList(cols, spec.axisB)
 
@@ -393,7 +397,7 @@ export function parseMappedCSV(csvText, mapping = {}, opts = {}) {
 
   const spec = { name: nameCol }
   // reorderPoint・categoryCode・hidden は、このアプリの品目リスト（ownItemMapping）から来たときだけ入る
-  for (const k of ['unit', 'price', 'category', 'code', 'lotSize', 'prevMonth', 'axisA', 'axisB', 'reorderPoint', 'categoryCode', 'hidden']) {
+  for (const k of ['unit', 'price', 'category', 'code', 'lotSize', 'spec', 'prevMonth', 'axisA', 'axisB', 'reorderPoint', 'categoryCode', 'hidden']) {
     if (mapping[k] != null && mapping[k] >= 0) spec[k] = mapping[k]
   }
   parsed.hasReorderColumn = spec.reorderPoint !== undefined
@@ -618,6 +622,7 @@ export function buildImportPlan(parsed, current, opts = {}) {
       )
 
   const fileTagsA = {}, fileTagsB = {}
+  const packHints = []   // 規格から読んだ入数の候補（取り込みの確認画面で人が確かめる・D-050④）
   const categoryCodeChanges = []
   for (const row of rows) {
     if (!orderSet.has(row.name)) continue      // 上限を超えて入らなかった品目
@@ -626,7 +631,13 @@ export function buildImportPlan(parsed, current, opts = {}) {
     if (row.category  !== undefined) next.categories[row.name] = row.category
     if (row.code      !== undefined) next.codes[row.name]      = row.code
     if (row.prevMonth !== undefined) next.prevMonths[row.name] = row.prevMonth
-    if (row.lotSize   !== undefined) next.lotSizes[row.name]   = row.lotSize
+    // 入数の欄が「50×10」のような規格の書き方なら、数としては入れず候補にする（D-050④）
+    if (row.lotSize   !== undefined && !(String(row.lotSize).trim() && !/^\d+(\.\d+)?$/.test(_halfNum(row.lotSize)) && parsePackSpec(row.lotSize))) next.lotSizes[row.name] = row.lotSize
+    {
+      const src = [row.spec, row.lotSize].find(v => v !== undefined && String(v).trim() && !/^\d+(\.\d+)?$/.test(_halfNum(v)) && parsePackSpec(v))
+      const p = src !== undefined ? parsePackSpec(src) : null
+      if (p) packHints.push({ name: row.name, text: String(src).trim(), ...p })
+    }
     if (row.categoryCode !== undefined && row.category) next.categoryCodes[row.category] = row.categoryCode
     if (parsed.hasReorderColumn) {
       if (row.reorderPointUnreadable) {
@@ -708,6 +719,7 @@ export function buildImportPlan(parsed, current, opts = {}) {
     manualItems: (current.manualItems ?? []).filter(n => orderSet.has(n)),
     hasReorderColumn: parsed.hasReorderColumn,
     hide, unhide,
+    packHints,
     summary: {
       hiddenChanges: { hide: hide.length, unhide: unhide.length },
       added, updated, unchanged, removed, truncated,

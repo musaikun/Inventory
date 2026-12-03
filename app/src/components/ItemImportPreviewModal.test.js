@@ -306,3 +306,29 @@ describe('PDF/Excel 由来の不正な数値をプレビューで止める', () 
     expect(cfg.config.prices['レタス']).toBe(0.5)
   })
 })
+
+describe('規格から入数を読み取る（D-050④）', () => {
+  const MAPPING = { name: 0, unit: 1, price: null, category: null, code: null, lotSize: 2, spec: 3, prevMonth: null, axisA: null, axisB: null }
+  const CSV = '品名,単位,入数,規格\n紙カップ,個,,50入×10袋\nおしぼり,枚,100,\nストロー,本,,業務用\nソース,袋,6×4P,'
+
+  it('候補として出し、確かめたものだけ品目へ入れる（入数の欄の規格の書き方は数として入れない）', async () => {
+    const { events, text } = await mount({ origin: 'mapped', hasHeader: true, mapping: MAPPING, csvText: CSV })
+    expect(text()).toContain('規格から入数を読み取りました（2品目）')
+    expect(text()).toContain('規格「50入×10袋」')
+    expect(text()).toContain('規格「6×4P」')
+    // ソースは使わない
+    const rows = [...host.querySelectorAll('.pk-row')]
+    rows.find(r => r.textContent.includes('ソース')).querySelector('.pk-off').click(); await nextTick()
+    // 紙カップの1袋を 40 に直す
+    const inp = host.querySelector('[aria-label="紙カップの1袋の数"]'); inp.value = '40'; inp.dispatchEvent(new Event('input')); await nextTick()
+    expect(host.querySelector('.pk-row').textContent).toContain('400')
+    await click('取り込む')
+    expect(events.imported).toHaveLength(1)
+    expect(cfg.config.lotSizes['紙カップ']).toBe('400')
+    expect(cfg.config.packs['紙カップ']).toEqual({ inner: { name: '袋', size: 40 } })
+    expect(cfg.config.lotSizes['おしぼり']).toBe('100')
+    expect(cfg.config.lotSizes['ソース'], '入数の欄の「6×4P」は数として入れない・使わないにした').toBeUndefined()
+    expect(cfg.config.packs['ソース']).toBeUndefined()
+    expect(cfg.config.lotSizes['ストロー']).toBeUndefined()
+  })
+})

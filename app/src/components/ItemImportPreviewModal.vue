@@ -48,7 +48,24 @@ function requestClose() {
 }
 useEscapeKey(requestClose)
 
-const { itemCount, planCSVImport, planMappedImport, applyImportPlan } = useConfig()
+const { itemCount, planCSVImport, planMappedImport, applyImportPlan, setItemPack, config } = useConfig()
+// 規格から読んだ入数の候補（D-050④）。人が確かめる: 使う／使わない・数は直せる。取り込んだあとで品目へ入れる
+const packOff = ref({})       // 品目 → true（使わない）
+const packEdit = ref({})      // 品目 → { caseSize, innerSize }（直した値）
+const packHints = computed(() => (plan.value?.packHints ?? []).map(h => {
+  const e = packEdit.value[h.name] ?? {}
+  if (!h.inner) { const caseSize = e.caseSize ?? h.caseSize; return { ...h, caseSize } }
+  const count = e.count ?? Math.round(h.caseSize / h.inner.size), innerSize = e.innerSize ?? h.inner.size
+  return { ...h, count, innerSize, caseSize: count * innerSize }
+}))
+function editPack(name, key, v) { packEdit.value = { ...packEdit.value, [name]: { ...(packEdit.value[name] ?? {}), [key]: Number(v) || 0 } } }
+const packUnit = name => plan.value?.units?.[name] || config.units?.[name] || ''
+function _applyPacks() {
+  for (const h of packHints.value) {
+    if (packOff.value[h.name] || !(h.caseSize > 1)) continue
+    setItemPack(h.name, { lotSize: h.caseSize, ...(h.inner && h.innerSize > 0 ? { inner: { name: h.inner.name, size: h.innerSize } } : {}) })
+  }
+}
 
 const mode             = ref(IMPORT_MODE_MERGE)
 const aliasPolicy      = ref(null)          // null = 未選択（衝突があるうちは取込不可）
@@ -184,7 +201,9 @@ async function onConfirm() {
     // ので、多いときだけ先に描いてから始める（少ないときに待たせないため）。
     // プレビューで見せたものと同じ計画をそのまま適用する
     await runBusy('取り込み中…', () => {
-      emit('imported', applyImportPlan(plan.value))
+      const res = applyImportPlan(plan.value)
+      _applyPacks()
+      emit('imported', res)
     }, { paintFirst: itemCount.value >= HEAVY_ROWS })
   } catch (err) {
     importError.value = err.message
@@ -540,6 +559,25 @@ async function onConfirm() {
         </div>
       </template>
 
+      <!-- 規格から読んだ入数（D-050④）: 候補として出し、人が確かめる -->
+      <section v-if="packHints.length" class="pk-sec" aria-label="規格から読んだ入数">
+        <h3>規格から入数を読み取りました（{{ packHints.length }}品目）</h3>
+        <p class="pk-note">合っていれば、そのまま取り込みます。違うものは数を直すか、「使わない」にしてください。読めなかった品目は、在庫の画面でケースで入れるときに訊きます。</p>
+        <div v-for="h in packHints" :key="h.name" :class="['pk-row', { off: packOff[h.name] }]">
+          <div class="pk-h"><b>{{ h.name }}</b><small>規格「{{ h.text }}」</small></div>
+          <div class="pk-v">
+            1ケース ＝
+            <template v-if="h.inner">
+              <input type="number" min="1" :value="h.count" :aria-label="`${h.name}の1ケースの${h.inner.name}の数`" @input="e => editPack(h.name, 'count', e.target.value)" />{{ h.inner.name }} ×
+              <input type="number" min="1" :value="h.innerSize" :aria-label="`${h.name}の1${h.inner.name}の数`" @input="e => editPack(h.name, 'innerSize', e.target.value)" /> ＝
+              <b>{{ h.caseSize }}</b>{{ packUnit(h.name) }}
+            </template>
+            <template v-else><input type="number" min="2" :value="h.caseSize" :aria-label="`${h.name}のケース入数`" @input="e => editPack(h.name, 'caseSize', e.target.value)" />{{ packUnit(h.name) }}</template>
+            <button type="button" class="pk-off" :aria-pressed="!!packOff[h.name]" @click="packOff = { ...packOff, [h.name]: !packOff[h.name] }">{{ packOff[h.name] ? '使う' : '使わない' }}</button>
+          </div>
+        </div>
+      </section>
+
       <p v-if="aliasUnresolved" class="blocked-note" role="status">
         エイリアスの扱いを選ぶと取り込めます。
       </p>
@@ -689,4 +727,13 @@ async function onConfirm() {
 .btn-primary   { background: var(--btn-bg); color: var(--btn-fg); }
 .btn-primary.danger { background: #dc2626; }
 .btn-primary:disabled { background: #bfd6dc; cursor: not-allowed; }
+.pk-sec { display: grid; gap: 8px; margin: 12px 0; padding: 12px; border-radius: 14px; background: #f1f8fa; border: 1px solid #cde3e9; }
+.pk-sec h3 { margin: 0; font-size: 14px; font-weight: 900; color: #12303a; }
+.pk-note { margin: 0; font-size: 12px; color: #4c6a72; line-height: 1.6; }
+.pk-row { display: grid; gap: 4px; padding: 8px 10px; border-radius: 10px; background: #fff; border: 1px solid #d6e6ea; }
+.pk-row.off { opacity: .5; }
+.pk-h { display: flex; align-items: baseline; gap: 8px; } .pk-h b { font-size: 13.5px; } .pk-h small { font-size: 11px; color: #94a3b8; }
+.pk-v { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; font-size: 13px; font-weight: 800; color: #0e7490; }
+.pk-v input { width: 56px; min-height: 32px; border: 1.5px solid #cbd5e1; border-radius: 8px; padding: 0 6px; font: inherit; text-align: right; }
+.pk-off { margin-left: auto; border: 1.5px solid #d6e6ea; border-radius: 8px; background: #fff; padding: 4px 10px; font: inherit; font-size: 12px; font-weight: 800; color: #4c6a72; cursor: pointer; }
 </style>

@@ -58,6 +58,9 @@ const FIELDS = computed(() => [
     hints: ['商品コード', 'コード', 'jan', 'ean', '品番', 'code'] },
   { key: 'lotSize',   label: '入数',     color: '#4b5563', weak: '#f6fafb',
     hints: ['入数', '入り数', 'ロット', 'lot', 'pack'] },
+  // 規格（「50入×10袋」など）。ケース入数と間の単位の候補を読み、確認画面で人が確かめる（D-050④）
+  { key: 'spec',      label: '規格',     color: '#64748b', weak: '#f8fafc',
+    hints: ['規格', '荷姿', '入数規格', '容量', 'spec'] },
   { key: 'prevMonth', label: '前月実績', color: '#9333ea', weak: '#faf5ff',
     hints: ['前月実績', '前月', '先月', 'prev'] },
   { key: 'axisA',     label: props.axisNames?.[0] || '並び替え①（場所など）', color: '#db2777', weak: '#fdf2f8',
