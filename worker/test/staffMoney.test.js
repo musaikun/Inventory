@@ -21,10 +21,12 @@ function makeDb() {
       async first() { return sqlite.prepare(sql).get(...v) ?? null },
       async all() { return { results: sqlite.prepare(sql).all(...v) } },
       async run() { const r = sqlite.prepare(sql).run(...v); return { success: true, meta: { changes: Number(r.changes) } } },
+      sql,
     }
     return st
   }
-  return { prepare, async batch(list) { const out = []; for (const s of list) out.push(await s.all()); return out } }
+  // D1 の batch は書き込みにも meta.changes を返す（読みは results）
+  return { prepare, async batch(list) { const out = []; for (const s of list) out.push(/^\s*(SELECT|WITH)/i.test(s.sql) ? await s.all() : await s.run()); return out } }
 }
 const req = token => new Request('https://w.test/', { headers: token ? { Authorization: `Bearer ${token}` } : {} })
 

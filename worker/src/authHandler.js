@@ -97,13 +97,15 @@ export async function handleRegister(db, body, { defaultPlan = 'free' } = {}) {
   const expires = new Date(Date.now() + TOKEN_EXPIRY_MS).toISOString()
   const plan    = defaultPlan === 'pro' ? 'pro' : 'free'
 
-  await db.prepare(
-    'INSERT INTO stores (shop_code, store_name, pin_hash, plan, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)'
-  ).bind(code, storeName || null, pinHash, plan, now, now).run()
-
-  await db.prepare(
-    'INSERT INTO auth_tokens (token, shop_code, expires_at, created_at) VALUES (?, ?, ?, ?)'
-  ).bind(await tokenHash(token), code, expires, now).run()
+  // 店とログインのトークンは1つの batch で（DATA-001。片方だけ残らない）
+  await db.batch([
+    db.prepare(
+      'INSERT INTO stores (shop_code, store_name, pin_hash, plan, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)'
+    ).bind(code, storeName || null, pinHash, plan, now, now),
+    db.prepare(
+      'INSERT INTO auth_tokens (token, shop_code, expires_at, created_at) VALUES (?, ?, ?, ?)'
+    ).bind(await tokenHash(token), code, expires, now),
+  ])
 
   await _setPinDigits(db, code, pin.length, null)
   return { shopCode: code, token, storeName: storeName || null, ...entitlement({ plan }) }

@@ -25,6 +25,7 @@ function fakeDb() {
         throw new Error('unknown all: ' + s)
       },
       async run() {
+        if (s.startsWith('INSERT INTO change_log')) { state.logs = (state.logs ?? 0) + 1; return { meta: { changes: 1 } } }
         if (s.startsWith('INSERT INTO checklists')) {
           const k = ['id', 'shop_code', 'name', 'items_json', 'repeat_mode', 'repeat_days', 'start_date', 'due_times', 'assign_mode',
             'assignee_id', 'assignee_name', 'paused', 'created_by', 'created_by_id', 'created_at', 'updated_at', 'deleted_at']
@@ -51,7 +52,7 @@ function fakeDb() {
     }
     return api
   }
-  return { prepare, state }
+  return { prepare, state, async batch(list) { const out = []; for (const x of list) out.push(await x.run()); return out } }
 }
 
 const base = {

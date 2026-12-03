@@ -87,7 +87,7 @@ function createMockD1() {
     return stmt
   }
 
-  return { prepare, _stores: stores, _tokens: tokens, _attempts: attempts }
+  return { prepare, async batch(list) { const out = []; for (const s of list) out.push(await s.run()); return out }, _stores: stores, _tokens: tokens, _attempts: attempts }
 }
 
 // Authorization: Bearer <token> を持つ擬似 Request

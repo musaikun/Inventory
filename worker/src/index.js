@@ -27,7 +27,7 @@ import { handlePresenceBeat, handlePresenceGet } from './presenceHandler.js'
 import { OWNER_ID, ensureOwnerUnified, setOwnerName, setStoreName } from './ownerHandler.js'
 import { taskWriteCheck } from './taskWrite.js'
 import { mergeTaskPatch, taskRowToBody } from './taskPatch.js'
-import { taskChange, configChanges, safeLog, handleChangeLogGet } from './changeLog.js'
+import { taskChange, configChanges, safeLog, handleChangeLogGet, logStatements } from './changeLog.js'
 import { handleChecklistsGet, handleChecklistUpsert, handleChecklistMark } from './checklistHandler.js'
 import { handleTemplatesGet, handleTemplateUpsert } from './templateHandler.js'
 import { handleHandoffsGet, handleHandoffAdd, handleHandoffRead, handleHandoffTask, handleHandoffDelete } from './handoffHandler.js'
@@ -149,14 +149,14 @@ async function _actor(db, request, code, body) {
   }
   return { name: str(body?.by, 40), id: str(body?.byId, 64), staff: false, admin: false, ctx: null }
 }
-/** 設定の変更の記録（AUDIT-001）。記録の失敗で保存は止めない */
-async function _logConfig(db, request, code, prev, next) {
-  try {
-    const rows = configChanges(prev, next)
-    if (!rows.length) return
-    const who = await _actor(db, request, code, {})
-    await safeLog(db, code, who, rows.map(r => ({ target: 'config', ...r })))
-  } catch (e) { console.warn('[change_log] config skipped:', e?.message ?? e) }
+/** 設定の変更の記録（AUDIT-001）を、保存と同じ batch に載せる文にする（DATA-001） */
+function _configLogFor(db, code, who) {
+  return (prev, next, guard) => {
+    try {
+      const rows = configChanges(prev, next)
+      return rows.length ? logStatements(db, code, who, rows.map(r => ({ target: 'config', ...r })), undefined, guard) : []
+    } catch (e) { console.warn('[change_log] config skipped:', e?.message ?? e); return [] }
+  }
 }
 /**
  * 金額（単価・小計・在庫金額）を見られるか（段 2-3 の money）。オーナー・管理者・社員は見られる。
@@ -441,6 +441,7 @@ export default {
             const ctx = await authContext(env.DB, request)
             const limited = ctx && !ctx.isAdmin && ctx.role !== 'owner'
             const money = !limited || ctxCan(ctx, 'money')
+            const whoC = await _actor(env.DB, request, code, {})
             const r = await handleConfigPatch(env.DB, code, body._patch, async (prev, next) => {
               if (!limited) return next
               if (!money) next = restoreConfigMoney(prev, next)
@@ -450,10 +451,9 @@ export default {
                 if (deny) return { _deny: deny }
               }
               return next
-            })
+            }, { logFor: _configLogFor(env.DB, code, whoC) })
             if (r._deny) return r._deny
             if (!r.ok) return resultResponse(r, origin, allowedOrigin)
-            await _logConfig(env.DB, request, code, r.prevConfig, r.config)
             const base = Number(body._base)
             const others = !(Number.isFinite(base) && base === r.prevVersion)
             return resultResponse({ ok: true, version: r.version,
@@ -474,7 +474,7 @@ export default {
               if (deny) return deny
             }
           }
-          return resultResponse(await handleConfigPut(env.DB, code, body, (prev, next) => _logConfig(env.DB, request, code, prev ?? {}, next)), origin, allowedOrigin)
+          return resultResponse(await handleConfigPut(env.DB, code, body, { logFor: _configLogFor(env.DB, code, await _actor(env.DB, request, code, {})) }), origin, allowedOrigin)
         }
         // GET/PUT /store/:code/inventory
         if (subpath === '/inventory' && request.method === 'GET') {
@@ -765,12 +765,14 @@ export default {
             if (!prevTask) { body.createdBy = who.name; body.createdById = who.id }
             if (body.doneAt && !prevTask?.done_at) { body.doneBy = who.name; body.doneById = who.id }
           }
-          const result = await handleTaskUpsert(env.DB, code, body, keepPrev)
-          // 変更の記録（AUDIT-001）
-          if (result?.task && !result.stale) {
-            const ch = taskChange(prevTask ? taskRowToBody(prevTask) : null, result.task)
-            if (ch) await safeLog(env.DB, code, who, [{ target: 'task', targetId: result.task.id, ...ch }])
-          }
+          // 変更の記録（AUDIT-001）は本体と同じ batch で書く（DATA-001）
+          const prevBody = prevTask ? taskRowToBody(prevTask) : null
+          const result = await handleTaskUpsert(env.DB, code, body, keepPrev, {
+            logFor: (t, guard) => {
+              const ch = taskChange(prevBody, t)
+              return ch ? logStatements(env.DB, code, who, [{ target: 'task', targetId: t.id, ...ch }], undefined, guard) : []
+            },
+          })
           // 新しく追加されたときだけ、他の端末へ通知（応答は待たせない）
           const except = typeof body.pushEndpoint === 'string' ? body.pushEndpoint : ''
           // イベント（やることではない出来事）は「やることを追加した」の通知を出さない（2026-11-11）
@@ -836,8 +838,11 @@ export default {
           if (deny) return deny
           const body = await request.json().catch(() => ({}))
           const who = await _actor(env.DB, request, code, body)
-          const rm = await handleTaskMark(env.DB, code, taskMark[1], who, !!body?.done, { admin: !!who.admin || !who.ctx })
-          if (rm?.ok && !rm.skipped) await safeLog(env.DB, code, who, [{ target: 'task', targetId: taskMark[1], action: 'mark', changes: { mark: [!body?.done, !!body?.done], ...(rm.doneAt ? { doneAt: [null, rm.doneAt] } : {}) } }])
+          const rm = await handleTaskMark(env.DB, code, taskMark[1], who, !!body?.done, {
+            admin: !!who.admin || !who.ctx,
+            logFor: ({ doneAt }, guard) => logStatements(env.DB, code, who, [{ target: 'task', targetId: taskMark[1], action: 'mark',
+              changes: { mark: [!body?.done, !!body?.done], ...(doneAt ? { doneAt: [null, doneAt] } : {}) } }], undefined, guard),
+          })
           return resultResponse(rm, origin, allowedOrigin)
         }
 

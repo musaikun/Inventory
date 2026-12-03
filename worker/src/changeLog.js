@@ -6,7 +6,7 @@ import { diffConfig } from './configPatch.js'
 const MAX_VAL = 300          // 1つの値の長さ（長い文はここで切る）
 const MAX_ITEMS = 200        // 設定の1回の変更でこれより多い品目に触れたら、まとめて1行（取込など）
 const COLS = 8               // 1行の bind 数（D1 は1文100まで）
-const ROWS_PER_STMT = 12
+const ROWS_PER_STMT = 11   // 11×8=88。guard の bind を足しても100に収まる
 
 const _cut = v => {
   if (v === undefined || v === null || v === '') return null
@@ -98,13 +98,14 @@ export function configChanges(prev, next) {
 
 // ── 書く・読む ──
 /**
- * 記録を足す（まとめて1回の batch）。
+ * 記録を足す文（本体の書き込みと同じ db.batch に載せる＝どちらか片方だけにならない・DATA-001）。
+ * guard を渡すと、その SELECT が行を返すときだけ足す（本体が書かれなかった＝版が合わなかったときは足さない）。
  * @param {{ id?: string, name?: string }} actor
  * @param {{ target: string, targetId: string, action: string, changes: object }[]} rows
+ * @param {{ sql: string, binds: any[] } | null} guard
  */
-export async function logChanges(db, code, actor, rows, nowIso = new Date().toISOString()) {
+export function logStatements(db, code, actor, rows, nowIso = new Date().toISOString(), guard = null) {
   const list = (rows ?? []).filter(r => r && r.target && r.targetId && r.action)
-  if (!list.length) return 0
   const stmts = []
   for (let i = 0; i < list.length; i += ROWS_PER_STMT) {
     const group = list.slice(i, i + ROWS_PER_STMT)
@@ -114,10 +115,37 @@ export async function logChanges(db, code, actor, rows, nowIso = new Date().toIS
       binds.push(code, nowIso, actor?.id ?? null, (actor?.name ?? '').slice(0, 40) || null, r.target, String(r.targetId).slice(0, 120), r.action,
         JSON.stringify(r.changes ?? {}))
     }
-    stmts.push(db.prepare(`INSERT INTO change_log (shop_code, at, actor_id, actor_name, target, target_id, action, changes_json) VALUES ${values}`).bind(...binds))
+    const cols = '(shop_code, at, actor_id, actor_name, target, target_id, action, changes_json)'
+    stmts.push(guard
+      ? db.prepare(`INSERT INTO change_log ${cols} SELECT * FROM (VALUES ${values}) WHERE EXISTS (${guard.sql})`).bind(...binds, ...guard.binds)
+      : db.prepare(`INSERT INTO change_log ${cols} VALUES ${values}`).bind(...binds))
   }
+  return stmts
+}
+
+/** 記録の表がまだ無い（マイグレーション前の D1）。このときは本体だけ書く */
+export const isMissingLogTable = e => /no such table:\s*change_log/i.test(String(e?.message ?? e))
+
+/**
+ * 本体の文と記録の文を1回の batch で書く。記録の表が無ければ本体だけ。
+ * @returns {Promise<any[]>} batch の結果（[0] が本体）
+ */
+export async function batchWithLog(db, main, logStmts) {
+  const mains = Array.isArray(main) ? main : [main]
+  if (!logStmts?.length) return mains.length === 1 ? [await mains[0].run()] : db.batch(mains)
+  try { return await db.batch([...mains, ...logStmts]) } catch (e) {
+    if (!isMissingLogTable(e)) throw e
+    console.warn('[change_log] table missing; saved without log')
+    return mains.length === 1 ? [await mains[0].run()] : db.batch(mains)
+  }
+}
+
+/** 記録だけを足す（本体と別に書くとき） */
+export async function logChanges(db, code, actor, rows, nowIso = new Date().toISOString()) {
+  const stmts = logStatements(db, code, actor, rows, nowIso)
+  if (!stmts.length) return 0
   await db.batch(stmts)
-  return list.length
+  return (rows ?? []).filter(r => r && r.target && r.targetId && r.action).length
 }
 
 /** 単価（金額）を見られない人には、単価の前後を落とす */

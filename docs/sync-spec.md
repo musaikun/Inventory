@@ -92,8 +92,8 @@
 |---|---|---|
 | Free接続上限 | Appの事前guardは新規端末のroom人数を信頼できず、DOはplanを見ず20台まで許可 | [`WEB-001`](quality-foundation/tasks/WEB-001.md) / WEB-06 |
 | 履歴の端末依存 | 一覧は`sessions`、表示snapshotはlocalStorage / `store_history`、明細は読取APIのない`inventory_lines`に分裂 | [`DATA-002`](quality-foundation/tasks/DATA-002.md) |
-| 完了writeの部分失敗 | snapshot保存は非awaitの別request。`inventory_lines`とsession完了更新、注文・移動のheader/linesも単一transactionではない | [`DATA-001`](quality-foundation/tasks/DATA-001.md) |
-| 未送信queue | snapshot/order/movement queueはmemoryのみでreloadに耐えず、保存失敗の恒久可視化もない | [`DATA-002`](quality-foundation/tasks/DATA-002.md) |
+| ~~完了writeの部分失敗~~（解消） | 完了（session・明細・snapshot）、発注・入出庫の header/lines は1つの`db.batch`（2026-08）。2026-12-03に業務・設定・チェック表・印・スタッフの操作・参加申請・新規登録も、本体と変更の記録・付随する書き込みを1つの batch にした | [`DATA-001`](quality-foundation/tasks/DATA-001.md) |
+| ~~未送信queue~~（解消） | 未送信の保存は端末に残して再起動をまたいで再送し（`pendingSaves`）、断られた保存も残す（`rejectedSaves`）（2026-08） | [`DATA-002`](quality-foundation/tasks/DATA-002.md) |
 | offline削除 | 在庫mergeにtombstoneがなく、切断中のlocal/server削除を区別できない。発注offline編集も破棄される | [`TEST-002`](quality-foundation/tasks/TEST-002.md) / WEB-09 |
 | hibernation | 品目追加要求のrequest先はmemory `Map`だけで、DO休止復帰時に失われる | [`DO-001`](quality-foundation/tasks/DO-001.md) |
 | production証拠 | critical host/guest再接続E2E、実production CORS/migration/smokeは未完 | [`WEB-001`](quality-foundation/tasks/WEB-001.md) / [`TEST-002`](quality-foundation/tasks/TEST-002.md) |

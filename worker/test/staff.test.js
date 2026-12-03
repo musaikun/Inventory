@@ -263,7 +263,7 @@ describe('やることの担当（段 2-4）', () => {
 
     // アルバイトは担当を変えられない（作った人でも管理者でもない）。作った社員は変えられる
     // 印はサーバーの今の時刻で updated_at を進めるので、この後の変更はそれより新しい時刻で送る
-    const later = m => new Date(Date.now() + m * 60000).toISOString()
+    const later = m => new Date(Date.now() + m * 20000).toISOString()   // 未来は1分まで（それより先は今に丸める・CLOCK-001）
     const person = { ...task, assign: 'person', assigneeId: a.staffId, assigneeName: '山田', updatedAt: later(1) }
     expect((await call(`/store/${code}/tasks`, 'POST', person, a.token)).status).toBe(403)
     expect((await call(`/store/${code}/tasks`, 'POST', person, b.token)).status).toBe(200)
@@ -341,7 +341,7 @@ describe('やることの時刻・直す・担当の通知先（TODO 本格化 A
       method, headers: { Authorization: `Bearer ${tok}`, 'Content-Type': 'application/json', Origin: 'http://localhost:5199' },
       body: body ? JSON.stringify(body) : undefined,
     }), env, { waitUntil() {} })
-    const later = m => new Date(Date.now() + m * 60000).toISOString()
+    const later = m => new Date(Date.now() + m * 20000).toISOString()   // 未来は1分まで（それより先は今に丸める・CLOCK-001）
     const task = { id: 't_time1', date: '2026-10-07', text: '野菜の検品', dueTime: '11:00', updatedAt: later(0) }
     expect((await call(`/store/${code}/tasks`, 'POST', task, b.token)).status).toBe(200)
     const get = async () => (await (await call(`/store/${code}/tasks`, 'GET', null, owner)).json()).find(t => t.id === 't_time1')
@@ -536,7 +536,7 @@ describe('管理者だけのやること（User決定 2026-10-15）', () => {
       method, headers: { Authorization: `Bearer ${tok}`, 'Content-Type': 'application/json', Origin: 'http://localhost:5199' },
       body: body ? JSON.stringify(body) : undefined,
     }), env, { waitUntil() {} })
-    const later = m => new Date(Date.now() + m * 60000).toISOString()
+    const later = m => new Date(Date.now() + m * 20000).toISOString()   // 未来は1分まで（それより先は今に丸める・CLOCK-001）
     const secret = { id: 't_sec1', date: '2026-10-15', text: '山田さんと面談', visibility: 'admins', updatedAt: later(0) }
     expect((await call(`/store/${code}/tasks`, 'POST', { ...secret, id: 't_sec0' }, a.token)).status).toBe(403)   // スタッフは付けられない
     expect((await call(`/store/${code}/tasks`, 'POST', secret)).status).toBe(200)

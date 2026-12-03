@@ -7,7 +7,7 @@
  * - 停止・削除はその人のトークンを即座に消す。削除は行と名前を残し（記録の「○○（削除済み）」用）、暗証番号を消す
  */
 import { createJoinTask, resolveJoinTask } from './staffJoinTask.js'
-import { safeLog } from './changeLog.js'
+import { logStatements, batchWithLog } from './changeLog.js'
 import { _now } from './workerUtils.js'
 import { _hashPin, verifyPinHash, extractBearerToken, tokenHash, tokenKeys, pinUpgradeInfo } from './authHandler.js'
 import { LOGIN_WINDOW_MS, LOGIN_MAX_FAILS, TOKEN_EXPIRY_MS } from './constants.js'
@@ -222,56 +222,73 @@ export async function handleStaffAction(db, request, code, id, action, body = {}
     return { _status: 400, error: '自分自身は変えられません。オーナーか他の管理者に頼んでください' }
   }
   const now = _now()
-  const set = (sql, ...args) => db.prepare(`UPDATE staff SET ${sql}, updated_at = ? WHERE id = ? AND shop_code = ?`).bind(...args, now, id, code).run()
-  const dropTokens = () => db.prepare('DELETE FROM auth_tokens WHERE staff_id = ?').bind(id).run()
+  // 1回の操作の書き込み（状態・トークンの取り消し・変更の記録）は1つの batch で書く（DATA-001）。
+  // 以前は別々で、途中で切れると「止めたのにトークンが残る」「止めたのに記録が無い」になり得た
+  const stmts = []
+  const set = (sql, ...args) => stmts.push(db.prepare(`UPDATE staff SET ${sql}, updated_at = ? WHERE id = ? AND shop_code = ?`).bind(...args, now, id, code))
+  const dropTokens = () => stmts.push(db.prepare('DELETE FROM auth_tokens WHERE staff_id = ?').bind(id))
   const actor = ctx.staffId ? { id: ctx.staffId, name: ctx.name } : { id: 'owner', name: ctx.name || 'オーナー' }
+  let after = null   // 書いた後（記録と画面のため）
   switch (action) {
     case 'approve':
       if (st.status !== 'pending') return { _status: 409, error: '承認待ちではありません' }
       if (st.role === 'admin' && await _adminTaken(db, code, id)) return _ADMIN_TAKEN
-      await set('status = ?, approved_at = ?, approved_by = ?', 'active', now, ctx.staffId ?? 'owner')
-      await resolveJoinTask(db, code, id, st.name, '承認しました', actor)
+      set('status = ?, approved_at = ?, approved_by = ?', 'active', now, ctx.staffId ?? 'owner')
+      after = { status: 'active' }
       break
     case 'reject':
       if (st.status !== 'pending') return { _status: 409, error: '承認待ちではありません' }
-      await set('status = ?, pin_hash = NULL, pending_key_hash = NULL', 'rejected')
-      await resolveJoinTask(db, code, id, st.name, 'お断りしました', actor)
+      set('status = ?, pin_hash = NULL, pending_key_hash = NULL', 'rejected')
+      after = { status: 'rejected' }
       break
     case 'stop':
       if (st.status !== 'active') return { _status: 409, error: '使える状態ではありません' }
-      await set('status = ?', 'stopped'); await dropTokens()
+      set('status = ?', 'stopped'); dropTokens()
+      after = { status: 'stopped' }
       break
     case 'resume':
       if (st.status !== 'stopped') return { _status: 409, error: '停止中ではありません' }
-      await set('status = ?', 'active')
+      set('status = ?', 'active')
+      after = { status: 'active' }
       break
     case 'delete':
-      await set('status = ?, pin_hash = NULL, pending_key_hash = NULL, deleted_at = ?', 'deleted', now); await dropTokens()
-      await _markDeletedInRecords(db, code, id, st.name, now)
-      if (st.status === 'pending') await resolveJoinTask(db, code, id, st.name, '取り消しました', actor)
+      set('status = ?, pin_hash = NULL, pending_key_hash = NULL, deleted_at = ?', 'deleted', now); dropTokens()
+      after = { status: 'deleted' }
       break
     case 'role': {
       const role = STAFF_ROLES.includes(body?.role) ? body.role : null
       if (!role) return { _status: 400, error: '役割を選んでください' }
       if (role === 'admin' && await _adminTaken(db, code, id)) return _ADMIN_TAKEN
       // 肩書き（社員・アルバイト）を変えてもできることは変えない: 今のまとまりを新しい形で残す
-      await set('role = ?, grants_json = ?', role, JSON.stringify(normalizeGroups(groupsOf(st.role, _grants(st)))))
+      const grants = JSON.stringify(normalizeGroups(groupsOf(st.role, _grants(st))))
+      set('role = ?, grants_json = ?', role, grants)
+      after = { role, grants_json: grants }
       break
     }
-    case 'grants':
+    case 'grants': {
       // 人ごとの4つのまとまり（User決定 2026-10-15）
-      await set('grants_json = ?', JSON.stringify(normalizeGroups(body?.groups)))
+      const grants = JSON.stringify(normalizeGroups(body?.groups))
+      set('grants_json = ?', grants)
+      after = { grants_json: grants }
       break
+    }
     default:
       return { _status: 404, error: 'Not found' }
   }
-  const row = await db.prepare('SELECT * FROM staff WHERE id = ?').bind(id).first()
   // 変更の記録（AUDIT-001）: 誰を・どう変えたか
   const changes = { name: [st.name, st.name] }
-  if (st.status !== row?.status) changes.status = [st.status, row?.status ?? null]
-  if (st.role !== row?.role) changes.role = [st.role, row?.role ?? null]
-  if ((st.grants_json ?? null) !== (row?.grants_json ?? null)) changes.groups = [st.grants_json ?? null, row?.grants_json ?? null]
-  await safeLog(db, code, actor, [{ target: 'staff', targetId: id, action, changes }])
+  if (after.status && st.status !== after.status) changes.status = [st.status, after.status]
+  if (after.role && st.role !== after.role) changes.role = [st.role, after.role]
+  if (after.grants_json !== undefined && (st.grants_json ?? null) !== after.grants_json) changes.groups = [st.grants_json ?? null, after.grants_json]
+  await batchWithLog(db, stmts, logStatements(db, code, actor, [{ target: 'staff', targetId: id, action, changes }], now))
+  // 付け足し（名前の印・参加申請のやること）は表示のため。失敗しても操作は済んでいる
+  if (action === 'approve') await resolveJoinTask(db, code, id, st.name, '承認しました', actor).catch(() => {})
+  if (action === 'reject') await resolveJoinTask(db, code, id, st.name, 'お断りしました', actor).catch(() => {})
+  if (action === 'delete') {
+    await _markDeletedInRecords(db, code, id, st.name, now).catch(e => console.warn('[staff] mark deleted failed:', e?.message ?? e))
+    if (st.status === 'pending') await resolveJoinTask(db, code, id, st.name, '取り消しました', actor).catch(() => {})
+  }
+  const row = await db.prepare('SELECT * FROM staff WHERE id = ?').bind(id).first()
   return { staff: _staffView(row) }
 }
 
@@ -311,17 +328,22 @@ export async function handleStaffJoin(db, body) {
   if ((dup.results ?? []).some(r => _nameKey(r.name) === _nameKey(name))) {
     return { _status: 409, code: 'name_taken', error: 'その名前は店ですでに使われています。名字＋名前など、見分けのつく名前にしてください' }
   }
-  // 招待は1回きり。先に使用済みにしてから作る（同時に2回押されても1人だけ）
-  const used = await db.prepare('UPDATE staff_invites SET used_at = ? WHERE id = ? AND used_at IS NULL').bind(_now(), inv.id).run()
-  if (Number(used?.meta?.changes ?? 0) === 0) return { _status: 404, code: 'invite_invalid', error: 'この招待はもう使われています' }
+  // 招待は1回きり。使用済みにするのと人を作るのを1つの batch で（DATA-001。以前は別々で、途中で切れると
+  // 招待だけ使われて人がいない＝もう一度申請できない、になり得た）。同時に2回押されても、作られるのは
+  // この要求が使用済みにしたとき（used_at がこの時刻）だけ
   const id = 'st_' + _rand(8)
   const pendingKey = _rand(24)
   const now = _now()
-  await db.prepare(`
-    INSERT INTO staff (id, shop_code, name, role, pin_hash, status, pending_key_hash, created_at, updated_at, grants_json)
-    VALUES (?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?)
-  `).bind(id, inv.shop_code, name, inv.role, await _hashPin(pin), await _sha256(pendingKey), now, now,
-    _inviteGrants(inv)).run()   // 招待で選んだ権限（無ければ在庫管理とタスク管理・User決定 2026-10-15）
+  const [used] = await db.batch([
+    db.prepare('UPDATE staff_invites SET used_at = ? WHERE id = ? AND used_at IS NULL').bind(now, inv.id),
+    db.prepare(`
+      INSERT INTO staff (id, shop_code, name, role, pin_hash, status, pending_key_hash, created_at, updated_at, grants_json)
+      SELECT ?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?
+      WHERE EXISTS (SELECT 1 FROM staff_invites WHERE id = ? AND used_at = ?)
+    `).bind(id, inv.shop_code, name, inv.role, await _hashPin(pin), await _sha256(pendingKey), now, now,
+      _inviteGrants(inv), inv.id, now),   // 招待で選んだ権限（無ければ在庫管理とタスク管理・User決定 2026-10-15）
+  ])
+  if (Number(used?.meta?.changes ?? 0) === 0) return { _status: 404, code: 'invite_invalid', error: 'この招待はもう使われています' }
   // 管理者（いなければオーナー）のやることにする（User決定 2026-10-14）
   const assignee = await createJoinTask(db, inv.shop_code, id, name).catch(() => null)
   return { pendingKey, shopCode: inv.shop_code, storeName: store.store_name ?? null, name, staffId: id, assigneeId: assignee?.id ?? null }

@@ -1,6 +1,7 @@
 // ── 店舗コード方式 データ永続化 API（Cloudflare D1）────────────────────────────
 
 import { applyConfigPatch } from './configPatch.js'
+import { batchWithLog } from './changeLog.js'
 import { itemIdMapJson, itemIdFromMapSql } from './itemId.js'
 import { canUnmark } from './taskRights.js'
 import { dayJst } from './taskWrite.js'
@@ -123,7 +124,7 @@ export async function handleConfigGetVersioned(db, code) {
  * @param {(prev: object, next: object) => Promise<object|{ _deny: Response }>} check 権限・金額の確かめ（next を直して返す）
  * @returns {{ ok: true, version: number, prevVersion: number, config: object } | { _deny: Response } | { _status: number, error: string }}
  */
-export async function handleConfigPatch(db, code, patch, check) {
+export async function handleConfigPatch(db, code, patch, check, { logFor = null } = {}) {
   if (_tooLarge(patch)) return { _status: 413, error: 'データサイズが大きすぎます' }
   for (let attempt = 0; attempt < 4; attempt++) {
     const { config, version } = await handleConfigGetVersioned(db, code)
@@ -136,11 +137,14 @@ export async function handleConfigPatch(db, code, patch, check) {
     next = checked
     const now = _now()
     const json = JSON.stringify(next)
-    const res = config === null
-      ? await db.prepare('INSERT INTO store_configs (shop_code, config_json, updated_at, version) VALUES (?, ?, ?, 1) ON CONFLICT(shop_code) DO NOTHING')
-        .bind(code, json, now).run()
-      : await db.prepare('UPDATE store_configs SET config_json = ?, updated_at = ?, version = version + 1 WHERE shop_code = ? AND version = ?')
-        .bind(json, now, code, version).run()
+    const write = config === null
+      ? db.prepare('INSERT INTO store_configs (shop_code, config_json, updated_at, version) VALUES (?, ?, ?, 1) ON CONFLICT(shop_code) DO NOTHING')
+        .bind(code, json, now)
+      : db.prepare('UPDATE store_configs SET config_json = ?, updated_at = ?, version = version + 1 WHERE shop_code = ? AND version = ?')
+        .bind(json, now, code, version)
+    // 変更の記録は同じ batch（DATA-001）。この版が書けたときだけ足す
+    const logs = logFor ? logFor(prev, next, { sql: 'SELECT 1 FROM store_configs WHERE shop_code = ? AND version = ? AND updated_at = ?', binds: [code, version + 1, now] }) : []
+    const [res] = await batchWithLog(db, write, logs)
     if ((res?.meta?.changes ?? 0) > 0) return { ok: true, version: version + 1, prevVersion: version, config: next, prevConfig: prev }
   }
   return { _status: 409, code: 'config_busy', error: '設定の保存が重なりました。少ししてからもう一度保存してください' }
@@ -155,7 +159,7 @@ export function mergeItemIds(prev, next) {
 }
 
 // PUT /store/:code/config
-export async function handleConfigPut(db, code, body, onSaved = null) {
+export async function handleConfigPut(db, code, body, { logFor = null } = {}) {
   let prevSaved = null
   if (_tooLarge(body)) return { _status: 413, error: 'データサイズが大きすぎます' }
   // 写真（images）を知らない古い端末（更新前の PWA）の保存で、写真の割り当てを消さない。
@@ -189,10 +193,13 @@ export async function handleConfigPut(db, code, body, onSaved = null) {
   if (body && typeof body === 'object' && '_version' in body) { body = { ...body }; delete body._version }
   try {
     // 丸ごとの保存（古い端末）も版を進める（差分で保存する端末が、置き換わったことに気づけるように）
-    await db.prepare(`
+    // 変更の記録は同じ batch（DATA-001）
+    const write = db.prepare(`
       INSERT INTO store_configs (shop_code, config_json, updated_at, version) VALUES (?, ?, ?, 1)
       ON CONFLICT(shop_code) DO UPDATE SET config_json = excluded.config_json, updated_at = excluded.updated_at, version = store_configs.version + 1
-    `).bind(code, JSON.stringify(body), now).run()
+    `).bind(code, JSON.stringify(body), now)
+    const logs = logFor ? logFor(prevSaved ?? {}, body, { sql: 'SELECT 1 FROM store_configs WHERE shop_code = ? AND updated_at = ?', binds: [code, now] }) : []
+    await batchWithLog(db, write, logs)
   } catch (e) {
     if (!/version/i.test(String(e?.message ?? e))) throw e
     // 版の列が無い（マイグレーション前）D1
@@ -201,7 +208,6 @@ export async function handleConfigPut(db, code, body, onSaved = null) {
       ON CONFLICT(shop_code) DO UPDATE SET config_json = excluded.config_json, updated_at = excluded.updated_at
     `).bind(code, JSON.stringify(body), now).run()
   }
-  if (onSaved) await onSaved(prevSaved, body)
   return { ok: true }
 }
 
@@ -2263,12 +2269,13 @@ function _steps(v) {
  * @returns {{ ok: true, created: boolean, task?: object } | { _status: number, error: string }}
  *   created = この要求で新しく作られた（通知を送る対象）
  */
-export async function handleTaskUpsert(db, code, body = {}, keepPrev = null) {
+export async function handleTaskUpsert(db, code, body = {}, keepPrev = null, { logFor = null } = {}) {
   if (_tooLarge(body)) return { _status: 413, error: 'データサイズが大きすぎます' }
   const id = typeof body.id === 'string' ? body.id : ''
   const date = typeof body.date === 'string' ? body.date : null
   const text = _short(body.text, TASK_BODY_MAX)
-  const updatedAt = _iso(body.updatedAt) ?? _now()
+  // 端末の時刻は未来すぎれば今（CLOCK-001。差分の送信ではルーターがサーバーの時刻を入れている）
+  const updatedAt = clampClientIso(_iso(body.updatedAt) ?? _now())
   // 日付は YYYY-MM-DD か ''（いつか＝日付を決めていない・2026-10-13）
   if (!_TASK_ID.test(id) || !(date === '' || _DATE.test(date)) || !text) {
     return { _status: 400, code: 'invalid_task', error: 'やることの内容が正しくありません' }
@@ -2305,7 +2312,7 @@ export async function handleTaskUpsert(db, code, body = {}, keepPrev = null) {
   // 「全員」の完了は印から決める（端末の送った完了の時刻は使わない）
   if (t.assign === 'all') { t.doneAt = null; t.doneBy = null; t.doneById = null }
   // 完了済みのまま別の変更（日付など）が来たら、完了した人は前のまま（変えた人で上書きしない）
-  await db.prepare(`
+  const upsert = db.prepare(`
     INSERT INTO tasks (id, shop_code, task_date, body, created_by, created_by_id, created_at, done_at, done_by, done_by_id, deleted_at, updated_at,
       assign_mode, assignee_id, assignee_name, due_time, visibility, progress, wait_note, deadline, steps_json, note, end_time, category)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -2327,7 +2334,10 @@ export async function handleTaskUpsert(db, code, body = {}, keepPrev = null) {
     t.progress, t.waitNote, t.deadline, t.steps.length ? JSON.stringify(t.steps) : null, t.note, t.endTime, t.category,
     // 終わりの時刻・種類を知らない古い端末（キーなし）は前の値を残す
     body.endTime !== undefined ? 1 : 0, body.category !== undefined ? 1 : 0,
-    keepPrev ? 1 : 0, keepPrev?.prevDoneAt ?? null, keepPrev ? 1 : 0, keepPrev?.prevDoneById ?? null).run()
+    keepPrev ? 1 : 0, keepPrev?.prevDoneAt ?? null, keepPrev ? 1 : 0, keepPrev?.prevDoneById ?? null)
+  // 変更の記録は本体と同じ batch（片方だけにならない・DATA-001）。本体が書かれたとき（その版の行がある）だけ足す
+  const logs = logFor ? logFor(t, { sql: 'SELECT 1 FROM tasks WHERE id = ? AND shop_code = ? AND updated_at = ?', binds: [id, code, updatedAt] }) : []
+  await batchWithLog(db, upsert, logs)
   if (keepPrev) { t.prevDoneAt = keepPrev.prevDoneAt; t.prevDoneById = keepPrev.prevDoneById }
   return { ok: true, created: !prev && !t.deletedAt, task: t }
 }
@@ -2338,7 +2348,7 @@ export async function handleTaskUpsert(db, code, body = {}, keepPrev = null) {
  * 承認済みのスタッフ全員の印がそろったら done_at を立てる（スタッフがいない店は誰か1人の印で完了）。
  * @param {{ id: string, name: string }} actor 印を付ける人（スタッフ ID か端末 ID）
  */
-export async function handleTaskMark(db, code, id, actor, done, { admin = false } = {}) {
+export async function handleTaskMark(db, code, id, actor, done, { admin = false, logFor = null } = {}) {
   if (!actor?.id) return { _status: 400, error: '誰の印か分かりません' }
   for (let i = 0; i < 4; i++) {
     const row = await db.prepare('SELECT assign_mode, done_list_json, deleted_at, visibility FROM tasks WHERE id = ? AND shop_code = ?').bind(id, code).first()
@@ -2357,10 +2367,13 @@ export async function handleTaskMark(db, code, id, actor, done, { admin = false 
     const marked = new Set(list.map(x => x.id))
     const complete = staff.length ? staff.every(st => marked.has(st.id)) : list.length > 0
     const next = JSON.stringify(list)
-    const r = await db.prepare(`
+    const write = db.prepare(`
       UPDATE tasks SET done_list_json = ?, done_at = ?, updated_at = ?
       WHERE id = ? AND shop_code = ? AND COALESCE(done_list_json, '') = ?
-    `).bind(next, complete ? now : null, now, id, code, row.done_list_json ?? '').run()
+    `).bind(next, complete ? now : null, now, id, code, row.done_list_json ?? '')
+    // 印の記録は同じ batch（DATA-001）。この印が書けたときだけ足す
+    const logs = logFor ? logFor({ doneAt: complete ? now : null }, { sql: 'SELECT 1 FROM tasks WHERE id = ? AND shop_code = ? AND done_list_json = ? AND updated_at = ?', binds: [id, code, next, now] }) : []
+    const [r] = await batchWithLog(db, write, logs)
     if (r?.meta?.changes === 1) return { ok: true, doneList: list, doneAt: complete ? now : null }
   }
   return { _status: 409, error: '同時に印が付きました。もう一度押してください' }

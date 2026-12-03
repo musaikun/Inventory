@@ -6,7 +6,7 @@
 // - ✓・「今日はなし」の時刻はサーバーが刻む（端末の時計は使わない）。外せるのは付けた人がその日のうち（管理者はいつでも）
 // - 印は端末どうしで上書きし合わないよう、読んだ marks_json が変わっていたら読み直す（やることの「全員」の印と同じ）
 import { dayJst } from './taskWrite.js'
-import { checklistChange, safeLog } from './changeLog.js'
+import { checklistChange, logStatements, batchWithLog } from './changeLog.js'
 import { clampClientIso } from './workerUtils.js'
 import { serverUpdatedAt } from './taskPatch.js'
 
@@ -140,7 +140,7 @@ export async function handleChecklistUpsert(db, code, body = {}, who = {}, { adm
     created_by: prev ? prev.created_by : _short(who.name, 40), created_by_id: prev ? prev.created_by_id : _short(who.id, 64),
     created_at: prev ? prev.created_at : updatedAt, updated_at: updatedAt, deleted_at: deletedAtS,
   }
-  const res = await db.prepare(`
+  const write = db.prepare(`
     INSERT INTO checklists (id, shop_code, name, items_json, repeat_mode, repeat_days, start_date, due_times,
       assign_mode, assignee_id, assignee_name, paused, created_by, created_by_id, created_at, updated_at, deleted_at)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -152,14 +152,17 @@ export async function handleChecklistUpsert(db, code, body = {}, who = {}, { adm
     WHERE checklists.shop_code = excluded.shop_code AND checklists.updated_at = ?
   `).bind(row.id, code, row.name, row.items_json, row.repeat_mode, row.repeat_days, row.start_date, row.due_times,
     row.assign_mode, row.assignee_id, row.assignee_name, row.paused, row.created_by, row.created_by_id,
-    row.created_at, row.updated_at, row.deleted_at, prev?.updated_at ?? '').run()
+    row.created_at, row.updated_at, row.deleted_at, prev?.updated_at ?? '')
+  // 変更の記録は同じ batch（DATA-001）。この版が書けたときだけ足す
+  const ch = checklistChange(prev, row)
+  const logs = ch ? logStatements(db, code, who, [{ target: 'checklist', targetId: id, ...ch }], undefined,
+    { sql: 'SELECT 1 FROM checklists WHERE id = ? AND shop_code = ? AND updated_at = ?', binds: [id, code, updatedAt] }) : []
+  const [res] = await batchWithLog(db, write, logs)
   // 読んでから書くまでに他の人が書いた（読んだ版のままでない）: 今の表を返して知らせる
   if (prev && (res?.meta?.changes ?? 0) === 0) {
     const cur = await db.prepare('SELECT * FROM checklists WHERE id = ? AND shop_code = ?').bind(id, code).first()
     return { ok: true, stale: true, conflict: true, ...(cur ? { checklist: _list(cur) } : {}) }
   }
-  const ch = checklistChange(prev, row)
-  if (ch) await safeLog(db, code, who, [{ target: 'checklist', targetId: id, ...ch }])
   return { ok: true, created: !prev, checklist: _list(row) }
 }
 

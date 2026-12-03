@@ -94,7 +94,7 @@ Pro Reviewは2026-08-23にD1 `0016`、専用Worker、Pages `develop@4add746`（A
 | DEP-001 | P1 | 2026-08-02 | Codex | 本番依存の high 脆弱性を解消または隔離 |
 | DOC-001 | P1 | 2026-08-06 | Codex | docsの正本・現行・将来・履歴をWeb先行へ整理 |
 | DOC-002 | P1 | 2026-10-01 | Codex | 現行実装へ文書を再同期し、2026-08以前のsession/proposal logを月別archive化 |
-| DATA-001 | P1 | 2026-08-19 | Codex | 複数writeの原子性、完了ライフサイクル、同期キュー競合を修正 |
+| DATA-001 | P1 | 2026-08-19 | Codex | 複数writeの原子性、完了ライフサイクル、同期キュー競合を修正（2026-12-03 Claude Code: 業務・設定・チェック表・スタッフの操作・参加申請・新規登録と変更の記録も1つの batch に・v0.252.1） |
 | DATA-002 | P1 | 2026-08-19 | Claude Code | sessionId履歴identity、完了・取込の原子性と再送契約を整合 |
 | IMPORT-001 | P1 | 2026-08-19 | Claude Code | 品目・過去棚卸取込を非破壊preview、厳格解析、取消可能な契約へ適合 |
 

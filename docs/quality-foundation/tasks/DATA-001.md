@@ -1195,3 +1195,22 @@ npm --prefix worker test                         → 26 files / 545 tests passed
 git diff --check                                 → 指摘なし
 git diff --name-only -- worker                   → 出力なし
 ```
+
+## 2026-12-03 — Claude Code: 残っていた「別々の書き込み」を1つの batch に
+
+User の依頼（弱い作りの洗い出し →「それは問題だ」→ 順番に）。棚卸の完了・発注・入出庫は 2026-08 で解消済みだった
+（sync-spec の既知gap表が古いままで、それを根拠に挙げていた。表も直した）。今のコードで、1つの操作が複数の書き込みに分かれていた所:
+
+| 操作 | 以前 | 今 |
+|---|---|---|
+| 業務の保存・全員の印 | 本体 → 変更の記録（別） | 1つの batch。記録は本体が書けたとき（その版の行がある）だけ足す（guard 付き INSERT … SELECT … WHERE EXISTS） |
+| 設定（PUT・差分） | 本体 → 変更の記録（別） | 同上（版・時刻で guard） |
+| チェック表 | 本体 → 変更の記録（別） | 同上 |
+| スタッフの操作 | 状態 → トークン取り消し → 記録（別々） | 状態・トークン・記録を1つの batch。参加申請のやること・名前の印は後で（表示だけ） |
+| スタッフの参加申請 | 招待を使用済み → 人を作る（別） | 1つの batch。人はこの要求が招待を使ったときだけ作る |
+| 新規登録 | 店 → トークン（別） | 1つの batch |
+
+- `changeLog.js`: `logStatements`（guard 付き）・`batchWithLog`（記録の表が無い古い D1 では本体だけ）
+- 業務の保存の端末の時刻も未来すぎれば今に（CLOCK-001 の取りこぼし）
+- 検証: worker vitest 全件、`test/changeLogAtomic.sqlite.test.js`（全マイグレーションの SQLite・batch を1トランザクションで）、e2e core
+
