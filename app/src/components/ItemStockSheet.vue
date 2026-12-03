@@ -37,6 +37,8 @@ const props = defineProps({
   editable:  { type: Boolean, default: true },    // 品目の情報を直せる（完了の確定待ちでは false）
   stocktakeOpen: { type: Boolean, default: false }, // 棚卸の最中（入出庫を止める）
   canMove: { type: Boolean, default: true },        // 入出庫の権限
+  reorder: { type: Number, default: null },         // 発注点（null は未設定）
+  canReorder: { type: Boolean, default: false },    // 発注点を直せる（発注の設定の権限）
   origin:    { type: String, default: '' },        // 登録の由来（手入力 10/27・取り込み など）
   dates:     { type: Array, default: () => [] },    // 残っている束（services/stockDates.js の stockDatesOf・古い順）
   dateKind:  { type: String, default: 'buy' },      // 入庫の日付の既定（'exp' 期限 | 'buy' 買った日）
@@ -46,7 +48,7 @@ const props = defineProps({
   position:  { type: String, default: '' },        // 例 '3 / 24'
 })
 // adjust: 入れる・減らす（在庫の画面のテンキーで入れ、下の帯で記録する・D-050）
-const emit = defineEmits(['adjust', 'void', 'restore', 'edit', 'hide', 'close', 'prev', 'next'])
+const emit = defineEmits(['reorder', 'adjust', 'void', 'restore', 'edit', 'hide', 'close', 'prev', 'next'])
 useEscapeKey(() => emit('close'))
 
 const fmt = n => (Math.round(Number(n) * 1000) / 1000).toLocaleString('ja-JP')
@@ -169,6 +171,7 @@ watch(() => props.item, () => { note.value = ''; selDay.value = localDateKey() }
         <div class="is-info">
           <div><small>単位</small><b>{{ unit || '—' }}</b></div>
           <div><small>ケース入数</small><b>{{ lot || '—' }}</b></div>
+          <div><small>発注点</small><b>{{ reorder ?? '—' }}<button v-if="canReorder && editable" type="button" class="is-rp" @click="emit('reorder')">直す</button></b></div>
           <div><small>分類</small><b>{{ category || '—' }}</b></div>
           <div><small>単価</small><b>{{ price != null && price !== '' ? `¥${Number(price).toLocaleString('ja-JP')}` : '—' }}</b></div>
           <div><small>商品コード</small><b>{{ code || '—' }}</b></div>
@@ -247,6 +250,7 @@ watch(() => props.item, () => { note.value = ''; selDay.value = localDateKey() }
 .is-date b small { display: inline; margin-left: 2px; }
 .is-date.soon { background: #fffbeb; } .is-date.soon small { color: #b45309; }
 .is-date.over { background: #fef2f2; } .is-date.over small, .is-date.over span { color: #dc2626; }
+.is-rp { margin-left: 8px; border: 1.5px solid #f59e0b; background: #fff; color: #b45309; border-radius: 8px; padding: 1px 8px; font: inherit; font-size: 11px; font-weight: 900; cursor: pointer; }
 .is-adj { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .is-adj button { min-height: 46px; border: none; border-radius: 12px; font: inherit; font-size: 15px; font-weight: 900; color: #fff; cursor: pointer; }
 .is-adj .in { background: #16a34a; } .is-adj .out { background: #dc2626; }

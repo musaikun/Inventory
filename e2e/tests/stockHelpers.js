@@ -4,10 +4,10 @@ import { expect } from '@playwright/test'
 /** ホームのメニューから在庫へ（下のタブはやめた・2026-11-28） */
 export async function openStockTab(page) {
   // すでに在庫が開いていればそのまま（ホームのメニューは在庫の下に隠れている）
-  if (!(await page.locator('section.sub[aria-label="在庫"]').isVisible())) {
+  if (!(await page.locator('section.sub[aria-label="品目・在庫"]').isVisible())) {
     const other = page.locator('section.sub:visible .sub-back')
     if (await other.count()) await other.click()
-    await page.locator('.ht-sc', { has: page.locator('b', { hasText: /^在庫$/ }) }).click()
+    await page.locator('.ht-sc', { has: page.locator('b', { hasText: /^品目・在庫$/ }) }).click()
   }
   await expect(page.getByPlaceholder('品目名で絞り込み')).toBeVisible()
 }

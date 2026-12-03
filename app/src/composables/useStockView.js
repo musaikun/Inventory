@@ -10,6 +10,7 @@ import { useOrders } from './useOrders.js'
 import { allOrderDays, orderIntervalDays } from '../services/orderScheduleUtil.js'
 import { theoreticalStock } from '../services/theoreticalStock.js'
 import { suggestReorderPoint } from '../services/reorderSuggestion.js'
+import { avgDailyConsumption } from '../services/impliedConsumption.js'
 import { orderBaseFor } from '../services/orderBase.js'
 import { itemConsumptionAvailability, storeConsumptionReadiness } from '../services/analysisCapability.js'
 import { parseLot } from '../services/lot.js'
@@ -94,6 +95,11 @@ export function useStockView() {
   }
   function suggestedReorder(item) { return reorderSuggestionOf(item)?.value ?? null }
   function suggestBasisLabel(item) { return reorderSuggestionOf(item)?.basis ?? '' }
+  // 1日あたりの使う量（推定・直近30日）。発注点のモードの候補（3日分・1週分）に使う。出せなければ null
+  function dailyUseOf(item) {
+    const v = avgDailyConsumption(item, { windowDays: 30, snapshots: _snaps.value, orders: getOrders(), movements: _moves.value, orderDays: schedOrderDays.value })
+    return v != null && v > 0 ? v : null
+  }
 
   // ── 在庫＝理論在庫（全品目を一括）─────────────────────────────
   // 直近の棚卸を基準に、その後の入庫を足し出庫を引く。在庫タブはこの数を正にする（User 2026-11-09・D-035・PROD-001）。
@@ -138,7 +144,7 @@ export function useStockView() {
 
   return {
     allItems, reorderOf, needsReorder, reorderCount, reorderSetCount, itemMovements, consumptionHintOf, storeReadiness,
-    schedOrderDays, reorderHorizon, baseOf, replenishOf, suggestedReorder, suggestBasisLabel,
+    schedOrderDays, reorderHorizon, baseOf, replenishOf, suggestedReorder, suggestBasisLabel, dailyUseOf,
     _snaps, _moves, stockMap, stockOf, remainForDatesOf, unitOf, basisLabel, baseShort, lotOf,
   }
 }

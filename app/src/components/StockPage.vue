@@ -40,7 +40,10 @@ import { itemCheckRows, ITEM_CHECKS } from '../utils/itemCheck.js'
 import { stockDatesOf, expiryOf, expiryLabel, lastDateKind } from '../services/stockDates.js'
 import StockQtySheet from './StockQtySheet.vue'
 import { bump, setQty, draftRecords, draftLabel } from '../services/stockAdjust.js'
-import { packOf, stepFor, breakdown } from '../services/packUnits.js'
+import { packOf, breakdown } from '../services/packUnits.js'
+import { reorderChoices } from '../services/reorderBulk.js'
+import ReorderSheet from './ReorderSheet.vue'
+import ReorderBulkSheet from './ReorderBulkSheet.vue'
 import { shopCode } from '../composables/useStore.js'
 import { localDateKey } from '../utils/localDate.js'
 import { STORAGE_KEYS } from '../utils/storageKeys.js'
@@ -52,10 +55,10 @@ const props = defineProps({
 })
 const emit = defineEmits(['back', 'openMaster', 'startSession'])
 
-const { config, hideItem, unhideItem, undoMerge, setItemPack } = useConfig()
+const { config, hideItem, unhideItem, undoMerge, setItemPack, setReorderPoint } = useConfig()
 const { getSnapshots } = useHistory()
 const {
-  allItems, needsReorder, reorderCount, reorderSetCount, stockOf, remainForDatesOf, unitOf, basisLabel, baseShort, _snaps, _moves,
+  allItems, needsReorder, reorderCount, reorderSetCount, stockOf, remainForDatesOf, unitOf, basisLabel, baseShort, _snaps, _moves, dailyUseOf,
 } = useStockView()
 const { saveMovement, getAllMovements, voidMovement, restoreMovement, markMovementSynced } = useMovements()
 // 品目シートの明細は、取り消した記録も「取り消し済み」として見せる
@@ -69,7 +72,26 @@ function onVoid(id) { if (!locked.value && !props.stocktakeOpen) _send(voidMovem
 function onRestore(id) { if (!locked.value && !props.stocktakeOpen) _send(restoreMovement(id)) }
 
 // ── そのまま入出庫（User決定 2026-12-03）──────────────────────────────
-const canAdjust = computed(() => !locked.value && !props.stocktakeOpen && can('move') && activeFilter.value !== 'check' && activeFilter.value !== 'hidden')
+// ── 3つのモード（品目・在庫・User決定 2026-12-03・モック https://claude.ai/artifact/ERVVWA7oyY5iDQEtbYrzrT）──
+// 在庫: 今の数（行を押すと品目の情報）／入出庫: ＋−・テンキー・下の帯で記録／発注点: 発注点のテンキー・まとめて。
+// 表（分類の開け閉め・検索・絞り込み）はどのモードでも同じ。行の右に出すのはモードごとに1つ（横にはみ出さない）
+const canMoveMode = computed(() => !locked.value && !props.stocktakeOpen && can('move'))
+const canReorderMode = computed(() => !locked.value && can('orderSettings'))
+const modes = computed(() => [
+  { k: 'stock', label: '在庫' },
+  ...(canMoveMode.value ? [{ k: 'move', label: '入出庫' }] : []),
+  ...(canReorderMode.value ? [{ k: 'reorder', label: '発注点' }] : []),
+])
+const _mode = ref('stock')   // 開くといつも「在庫」（記録していない入出庫があれば「入出庫」）
+const mode = computed({ get: () => (modes.value.some(m => m.k === _mode.value) ? _mode.value : 'stock'), set: v => { _mode.value = v } })
+const canAdjust = computed(() => mode.value === 'move' && canMoveMode.value && activeFilter.value !== 'check' && activeFilter.value !== 'hidden')
+// 入出庫の＋−の単位（個で・ケースで）。前に使った方を覚える（端末ごと）
+const MOVE_UNIT_KEY = '_move_unit_v1'
+const moveUnit = ref((() => { try { return localStorage.getItem(MOVE_UNIT_KEY) === 'case' ? 'case' : 'unit' } catch (_) { return 'unit' } })())
+function setMoveUnit(u) { moveUnit.value = u; try { localStorage.setItem(MOVE_UNIT_KEY, u) } catch (_) {} }
+const hasCaseItems = computed(() => allItems.value.some(i => packOf(i, config).caseSize > 1))
+// ＋−1回で動く数（在庫の単位）。ケースで: ケースのある品目は1ケース、無い品目は1
+function stepOfItem(item) { const c = packOf(item, config).caseSize; return moveUnit.value === 'case' && c > 1 ? c : 1 }
 function _loadDraft() {
   try {
     const d = JSON.parse(localStorage.getItem(STORAGE_KEYS.stockAdjust) || 'null')
@@ -90,6 +112,7 @@ watch([draft, draftDate, draftNote, draftOrder], () => {
   } catch (_) { /* 残せなくても今は動く */ }
 }, { deep: true })
 const hasDraft = computed(() => Object.keys(draft.value).length > 0)
+if (Object.keys(draft.value).length) _mode.value = 'move'
 // ＋で入れた品目には、前にその品目で仕入れ日を使っていれば今日（記録の日付）を付ける。期限はテンキーで
 function _autoLot(item) {
   if (draft.value[item]?.lotDate) return null
@@ -97,12 +120,12 @@ function _autoLot(item) {
 }
 function onStep(item, dir) {
   if (!canAdjust.value) return
-  draft.value = bump(draft.value, item, dir * stepFor(dir, packOf(item, config)), dir > 0 ? _autoLot(item) : null)
+  draft.value = bump(draft.value, item, dir * stepOfItem(item), dir > 0 ? _autoLot(item) : null)
 }
 const qtyOpen = ref(null)   // テンキーを開いている品目
 const qtyDir = ref('')      // 品目の情報の「入れる・減らす」から開いたときの向き
 // 品目の情報の「入れる・減らす」: 情報を閉じて、その向きでテンキーを開く
-function onAdjustFromSheet(dir) { const it = detailTarget.value; if (!it || !canAdjust.value) return; detailTarget.value = null; qtyDir.value = dir; qtyOpen.value = it }
+function onAdjustFromSheet(dir) { const it = detailTarget.value; if (!it || !canMoveMode.value) return; detailTarget.value = null; mode.value = 'move'; qtyDir.value = dir; qtyOpen.value = it }
 // ケース入数をその場で一度だけ決めた（D-050）
 function onSetPack(p) { if (qtyOpen.value && can('item.edit')) setItemPack(qtyOpen.value, p) }
 function onQtyConfirm(p) { const item = qtyOpen.value; qtyOpen.value = null; qtyDir.value = ''; if (item) draft.value = setQty(draft.value, item, p.qty, p) }
@@ -111,6 +134,12 @@ function draftAfter(item) {
   return st == null ? null : Math.round((st + d) * 1000) / 1000
 }
 const fmtDelta = q => `${q > 0 ? '+' : '−'}${Math.abs(q)}`
+// ケースで入れているときは、ケースで割り切れる分を「+2ケース」と出す
+function deltaLabel(item, q) {
+  const c = packOf(item, config).caseSize, a = Math.abs(q)
+  if (moveUnit.value === 'case' && c > 1 && a % c === 0) return `${q > 0 ? '+' : '−'}${a / c}${packOf(item, config).caseName}（${a}${unitOf(item)}）`
+  return `${fmtDelta(q)}${unitOf(item)}`
+}
 function clearDraft() { draft.value = {}; draftNote.value = ''; draftOrder.value = null }
 // 発注から入庫（以前は入出庫の画面の「入庫へ」・D-050）: 直近30日でまだ入庫していない発注を、下書きに入れる
 const { getOrders } = useOrders()
@@ -131,7 +160,7 @@ const flash = ref({})
 const recMsg = ref(null)   // { text, ids }
 let _flashT = null, _recT = null
 function recordDraft() {
-  if (!hasDraft.value || !canAdjust.value) return
+  if (!hasDraft.value || !canMoveMode.value) return
   const label = draftLabel(draft.value)
   const marks = Object.fromEntries(Object.entries(draft.value).map(([k, v]) => [k, v.qty > 0 ? 'in' : 'out']))
   const ids = []
@@ -174,6 +203,10 @@ const hiddenCount = computed(() => (config.hiddenItems ?? []).length)
 const excludedCount = computed(() => config.importExcluded?.total ?? 0)
 const chips = computed(() => {
   const out = []
+  if (mode.value === 'reorder') {
+    const unset = allItems.value.filter(i => config.reorderPoints?.[i] == null).length
+    out.push({ key: 'unset', label: '未設定だけ', n: unset, warn: false })
+  }
   if (reorderSetCount.value) out.push({ key: 'low', label: '要補充', n: reorderCount.value, warn: reorderCount.value > 0 })
   if (expiryMap.value.size) out.push({ key: 'exp', label: '期限', n: expiryMap.value.size, warn: true })
   out.push({ key: 'check', label: '情報不足', n: checkMap.value.size, warn: checkMap.value.size > 0 })
@@ -221,11 +254,43 @@ function positionOf(item) {
 // チップが消えた（発注点を全部外した等）ら絞り込みを外す
 const activeFilter = computed(() => (chips.value.some(c => c.key === filter.value) ? filter.value : ''))
 const itemFilter = computed(() => {
+  if (activeFilter.value === 'unset') return item => config.reorderPoints?.[item] == null
   if (activeFilter.value === 'low') return item => needsReorder(item)
   if (activeFilter.value === 'exp') return item => expiryMap.value.has(item)
   if (activeFilter.value === 'check') return item => checkMap.value.has(item)
   return null
 })
+// ── 発注点のモード ──
+const reorderOpen = ref(null)   // テンキーを開いている品目
+const reorderFromSheet = ref(false)   // 品目の情報の「直す」から（次へは進まない）
+const bulkOpen = ref(false)
+const reorderMsg = ref('')
+let _rpT = null
+function _say(t) { reorderMsg.value = t; clearTimeout(_rpT); _rpT = setTimeout(() => { reorderMsg.value = '' }, 3000) }
+const rpOf = item => { const v = Number(config.reorderPoints?.[item]); return config.reorderPoints?.[item] != null && Number.isFinite(v) ? v : null }
+function onReorderSet(v, { next } = {}) {
+  const item = reorderOpen.value
+  if (!item || !canReorderMode.value) return
+  setReorderPoint(item, v)
+  const nx = next ? neighbor(item, 1) : null
+  reorderOpen.value = nx || null
+  if (!reorderOpen.value) reorderFromSheet.value = false
+}
+// まとめて: 今の検索・絞り込みで見えている品目（閉じた分類も含む）を、分類ごとに
+const bulkGroups = computed(() => {
+  const q = search.value.trim().toLowerCase(), f = itemFilter.value
+  const items = allItems.value.filter(i => (!q || i.toLowerCase().includes(q)) && (!f || f(i)))
+  const byCat = new Map()
+  for (const i of items) { const c = config.categories?.[i] || '分類なし'; if (!byCat.has(c)) byCat.set(c, []); byCat.get(c).push(i) }
+  return [...[...byCat].map(([c, list]) => ({ key: `c:${c}`, label: c, items: list })), ...(byCat.size > 1 ? [{ key: '*', label: '見えている品目すべて', items }] : [])]
+})
+function onBulkApply(list) {
+  if (!canReorderMode.value) return
+  for (const r of list) setReorderPoint(r.item, r.value)
+  bulkOpen.value = false
+  _say(`${list.length}品目の発注点を入れました`)
+}
+onUnmounted(() => clearTimeout(_rpT))
 const CHECK_CHIP = Object.fromEntries(ITEM_CHECKS.map(c => [c.key, c.chip]))
 function checkLabel(item) {
   const r = checkMap.value.get(item)
@@ -235,7 +300,9 @@ function checkLabel(item) {
 // サンプルの品目リスト（まだ自分のリストを持っていない）も「0件」として扱う。
 // サンプルを在庫として並べると、自分の店の品目と区別がつかない
 const isEmpty = computed(() => (config.order || []).length === 0 || !config.isCustom)
-defineExpose({ reorderCount, openAdd: () => openAdd(), showCheck: () => { filter.value = 'check' }, hasDraft: () => hasDraft.value, draftSize: () => Object.keys(draft.value).length, clearDraft })
+defineExpose({ reorderCount, openAdd: () => openAdd(), showCheck: () => { filter.value = 'check' }, hasDraft: () => hasDraft.value, draftSize: () => Object.keys(draft.value).length, clearDraft,
+  // 上に何か開いている（品目の情報・テンキーなど）。開いている間は右へ引いてもホームへ戻らない
+  hasOverlay: () => !!(detailTarget.value || qtyOpen.value || form.value || reorderOpen.value || bulkOpen.value || dupOpen.value) })
 
 // ── シート ───────────────────────────────
 const detailTarget = ref(null)   // 品目シート
@@ -290,6 +357,8 @@ function onItemDeleted(name) {
 onUnmounted(() => { clearTimeout(_delT); clearTimeout(_mergeT) })
 // 端末の戻る操作は、ページを閉じる前に上のシートから閉じる（既存の段に乗せる）
 onUnmounted(registerInnerLayerCloser(() => {
+  if (bulkOpen.value) { bulkOpen.value = false; return true }
+  if (reorderOpen.value) { reorderOpen.value = null; return true }
   if (qtyOpen.value) { qtyOpen.value = null; return true }
   if (dupOpen.value) { dupOpen.value = ''; return true }
   if (form.value) { closeForm(); return true }
@@ -299,7 +368,7 @@ onUnmounted(registerInnerLayerCloser(() => {
 </script>
 
 <template>
-  <div :class="['sp', { embedded }]">
+  <div :class="['sp', `m-${mode}`, { embedded }]">
     <header v-if="!embedded" class="sp-header">
       <button class="sp-back" @click="emit('back')">‹ 戻る</button>
       <span class="sp-title"><LineIcon name="box" /> 品目・在庫</span>
@@ -323,7 +392,15 @@ onUnmounted(registerInnerLayerCloser(() => {
     </div>
 
     <div v-else class="sp-body">
+      <div v-if="modes.length > 1" :class="['sp-modes', mode]" role="tablist" aria-label="モード">
+        <button v-for="m in modes" :key="m.k" type="button" role="tab" :aria-selected="mode === m.k" :class="{ on: mode === m.k }" @click="mode = m.k">{{ m.label }}</button>
+      </div>
       <input v-model="search" type="text" class="sp-search" placeholder="品目名で絞り込み" />
+      <div v-if="mode === 'move' && hasCaseItems" class="sp-unit" role="group" aria-label="＋−の単位">
+        <span>＋−の単位</span>
+        <button type="button" :class="{ on: moveUnit === 'unit' }" :aria-pressed="moveUnit === 'unit'" @click="setMoveUnit('unit')">個で</button>
+        <button type="button" :class="{ on: moveUnit === 'case' }" :aria-pressed="moveUnit === 'case'" @click="setMoveUnit('case')">ケースで</button>
+      </div>
 
       <div class="sp-chips" role="group" aria-label="絞り込み">
         <button
@@ -332,8 +409,10 @@ onUnmounted(registerInnerLayerCloser(() => {
           @click="onChip(c)"
         >{{ c.label }}<span class="sp-chip-n">{{ c.n }}</span><span v-if="activeFilter === c.key" class="sp-chip-x" aria-hidden="true">✕</span></button>
         <!-- 説明は「?」で開く（最初から出していた説明はやめた・UI-006 User 2026-12-03）。絞り込み中はその説明 -->
+        <button v-if="mode === 'reorder'" type="button" class="sp-bulk" @click="bulkOpen = true">まとめて</button>
         <HelpTip class="sp-help" label="この数字とは">
-          <template v-if="activeFilter === 'low'">発注点を設定した {{ reorderSetCount }}品目のうち、在庫が発注点以下の品目です。</template>
+          <template v-if="mode === 'reorder'">在庫がこの数を下回ると「要補充」になります。「確定して次へ」で続けて入れられ、「まとめて」で分類ごとに同じ数・使う量の◯日分を入れられます。</template>
+          <template v-else-if="activeFilter === 'low'">発注点を設定した {{ reorderSetCount }}品目のうち、在庫が発注点以下の品目です。</template>
           <template v-else-if="activeFilter === 'exp'">入庫のときに入れた期限が3日以内・切れた品目です。残りは古い入庫から使ったとみなして出しています。</template>
           <template v-else-if="activeFilter === 'check'">空欄のある品目・しばらく数えていない品目です。行を押して品目シートの「直す」で埋めると、一覧から外れます。</template>
           <template v-else>数字は<b>棚卸の数に入庫・出庫を足し引きした数</b>です。使った分は出庫で減らします。</template>
@@ -363,15 +442,20 @@ onUnmounted(registerInnerLayerCloser(() => {
         hide-progress
         fill-height
         :swipe-hide="!locked && can('item.edit')"
-        @tap="item => (detailTarget = item)"
+        @tap="item => (mode === 'reorder' ? (reorderOpen = item) : (detailTarget = item))"
         @hide-item="onSwipeHide"
       >
         <template #qty="{ row }">
-          <div v-if="activeFilter === 'check'" class="sp-cell chk">
+          <!-- 発注点のモード: 今の数と発注点（未設定は点線）。押すとテンキー -->
+          <button v-if="mode === 'reorder' && activeFilter !== 'check'" type="button" class="sp-rp" :aria-label="`${row.item}の発注点`" @click.stop="reorderOpen = row.item">
+            <small v-if="stockOf(row.item) != null">今 {{ stockOf(row.item) }}</small>
+            <b :class="{ none: rpOf(row.item) == null, low: needsReorder(row.item) }">{{ rpOf(row.item) ?? '—' }}</b>
+          </button>
+          <div v-else-if="activeFilter === 'check'" class="sp-cell chk">
             <span class="sp-cell-why">{{ checkLabel(row.item) }}</span>
           </div>
           <div v-else :class="['sp-adj', { on: canAdjust }]">
-            <button v-if="canAdjust" type="button" class="sp-pm m" :aria-label="`${row.item}を${stepFor(-1, packOf(row.item, config))}減らす`" @click.stop="onStep(row.item, -1)">−</button>
+            <button v-if="canAdjust" type="button" class="sp-pm m" :aria-label="`${row.item}を${stepOfItem(row.item)}減らす`" @click.stop="onStep(row.item, -1)">−</button>
             <component
               :is="canAdjust ? 'button' : 'div'" :type="canAdjust ? 'button' : undefined"
               :aria-label="canAdjust ? `${row.item}の数を入れる` : undefined"
@@ -379,7 +463,7 @@ onUnmounted(registerInnerLayerCloser(() => {
                          'd-in': draft[row.item]?.qty > 0, 'd-out': draft[row.item]?.qty < 0, 'f-in': flash[row.item] === 'in', 'f-out': flash[row.item] === 'out' }]"
               @click.stop="canAdjust ? (qtyOpen = row.item) : (detailTarget = row.item)"
             >
-              <span v-if="draft[row.item]" class="sp-cell-basis d">{{ fmtDelta(draft[row.item].qty) }}{{ unitOf(row.item) }}<template v-if="draft[row.item].lotKind === 'exp'"> ・ 期限 {{ draft[row.item].lotDate.slice(5).replace('-', '/') }}</template></span>
+              <span v-if="draft[row.item]" class="sp-cell-basis d">{{ deltaLabel(row.item, draft[row.item].qty) }}<template v-if="draft[row.item].lotKind === 'exp'"> ・ 期限 {{ draft[row.item].lotDate.slice(5).replace('-', '/') }}</template></span>
               <span v-else class="sp-cell-basis">{{ expiryMap.has(row.item) ? expiryText(row.item) : needsReorder(row.item) ? `要補充 ・ 発注点 ${config.reorderPoints?.[row.item]}` : (breakdown(stockOf(row.item), packOf(row.item, config)) || baseShort(row.item) || '棚卸なし') }}</span>
               <span class="sp-cell-val">
                 <template v-if="draft[row.item] && draftAfter(row.item) != null">{{ draftAfter(row.item) }}<span class="qty-unit">{{ unitOf(row.item) }}</span></template>
@@ -388,7 +472,7 @@ onUnmounted(registerInnerLayerCloser(() => {
                 <template v-else>—</template>
               </span>
             </component>
-            <button v-if="canAdjust" type="button" class="sp-pm p" :aria-label="`${row.item}を${stepFor(1, packOf(row.item, config))}入れる`" @click.stop="onStep(row.item, 1)">＋</button>
+            <button v-if="canAdjust" type="button" class="sp-pm p" :aria-label="`${row.item}を${stepOfItem(row.item)}入れる`" @click.stop="onStep(row.item, 1)">＋</button>
           </div>
         </template>
         <template #filters><span></span></template>
@@ -398,7 +482,7 @@ onUnmounted(registerInnerLayerCloser(() => {
       <button v-if="!locked && !hasDraft" class="app-fab sp-fab" type="button" aria-label="品目を追加" @click="openAdd"><LineIcon name="plus" size="28" stroke="2.4" /></button>
 
       <!-- そのまま入出庫の帯: 記録するまで保存しない（User決定 2026-12-03） -->
-      <div v-if="hasDraft && canAdjust" class="sp-bar" role="region" aria-label="入出庫の記録">
+      <div v-if="hasDraft && canMoveMode" class="sp-bar" role="region" aria-label="入出庫の記録">
         <div class="sp-bar-r">
           <input v-model="draftDate" type="date" class="sp-bar-in date" aria-label="日付" />
           <input v-model="draftNote" type="text" maxlength="60" class="sp-bar-in" placeholder="メモ（任意）例: 火曜の納品分" aria-label="メモ" />
@@ -408,9 +492,22 @@ onUnmounted(registerInnerLayerCloser(() => {
           <button type="button" class="sp-bar-go" @click="recordDraft">記録（{{ draftLabel(draft) }}）</button>
         </div>
       </div>
+      <div v-if="reorderMsg" class="sp-rec" role="status"><span>{{ reorderMsg }}</span></div>
       <div v-if="recMsg" class="sp-rec" role="status"><span>{{ recMsg.text }}</span><button type="button" @click="undoRecord">元に戻す</button></div>
     </div>
 
+    <ReorderSheet
+      v-if="reorderOpen"
+      :item="reorderOpen" :unit="unitOf(reorderOpen)" :stock="stockOf(reorderOpen)" :current="rpOf(reorderOpen)"
+      :choices="reorderChoices(dailyUseOf(reorderOpen), packOf(reorderOpen, config).caseSize)" :daily="dailyUseOf(reorderOpen)"
+      :next="reorderFromSheet ? '' : (neighbor(reorderOpen, 1) ?? '')"
+      @set="onReorderSet" @close="reorderOpen = null; reorderFromSheet = false"
+    />
+    <ReorderBulkSheet
+      v-if="bulkOpen && bulkGroups.length"
+      :groups="bulkGroups" :current="config.reorderPoints ?? {}" :daily-of="dailyUseOf" :unit-of="unitOf"
+      @apply="onBulkApply" @close="bulkOpen = false"
+    />
     <StockQtySheet
       v-if="qtyOpen"
       :item="qtyOpen" :unit="unitOf(qtyOpen)" :stock="stockOf(qtyOpen)" :current="draft[qtyOpen] ?? null"
@@ -442,7 +539,10 @@ onUnmounted(registerInnerLayerCloser(() => {
       @prev="detailTarget = neighbor(detailTarget, -1) || detailTarget"
       @next="detailTarget = neighbor(detailTarget, 1) || detailTarget"
       :date-kind="lastDateKind(detailTarget, _moves)"
-      :can-move="canAdjust"
+      :can-move="canMoveMode"
+      :reorder="rpOf(detailTarget)"
+      :can-reorder="canReorderMode"
+      @reorder="reorderFromSheet = true; reorderOpen = detailTarget"
       @adjust="onAdjustFromSheet"
       @void="onVoid"
       @restore="onRestore"
@@ -529,6 +629,26 @@ onUnmounted(registerInnerLayerCloser(() => {
 .sp-cell.low { border-color: #fdba74; background: #fff7ed; }
 .sp-cell.low .sp-cell-basis, .sp-cell.low .sp-cell-val { color: #c2410c; }
 .sp-cell.none .sp-cell-val { color: #bfd6dc; }
+/* 3つのモード（品目・在庫・User決定 2026-12-03） */
+.sp-modes { display: flex; gap: 3px; margin: 4px 12px 8px; padding: 3px; border-radius: 12px; background: #e2edf0; }
+.sp-modes button { flex: 1; border: none; background: none; border-radius: 9px; padding: 8px 4px; font: inherit; font-size: 13px; font-weight: 800; color: var(--text-muted, #4c6a72); cursor: pointer; }
+.sp-modes button.on { background: #fff; color: var(--primary, #0e7490); box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+.sp-modes.move button.on { color: #15803d; } .sp-modes.reorder button.on { color: #b45309; }
+.sp-unit { display: flex; align-items: center; gap: 6px; margin: -2px 12px 6px; font-size: 12px; font-weight: 800; color: var(--text-muted, #4c6a72); }
+.sp-unit button { border: 1.5px solid #d6e6ea; background: #fff; border-radius: 9px; padding: 5px 12px; font: inherit; font-size: 12.5px; font-weight: 800; color: #4c6a72; cursor: pointer; }
+.sp-unit button.on { border-color: #1d4ed8; background: #eff6ff; color: #1d4ed8; }
+.sp-bulk { flex: none; border: 1.5px solid #f59e0b; background: #fff; color: #b45309; border-radius: 999px; padding: 4px 12px; font: inherit; font-size: 12px; font-weight: 900; cursor: pointer; }
+.sp-rp { display: flex; align-items: center; justify-content: flex-end; gap: 6px; border: none; background: none; padding: 0; font: inherit; cursor: pointer; }
+.sp-rp small { font-size: 10.5px; font-weight: 700; color: #94a3b8; white-space: nowrap; }
+.sp-rp b { min-width: 56px; text-align: center; border: 1.5px solid #f59e0b; border-radius: 10px; padding: 5px 8px; background: #fffbeb; font-size: 16px; font-weight: 900; color: #b45309; font-variant-numeric: tabular-nums; }
+.sp-rp b.none { border-style: dashed; border-color: #cbd5e1; background: #fff; color: #cbd5e1; }
+.sp-rp b.low { border-color: #fdba74; background: #fff7ed; color: #c2410c; }
+/* 入出庫のモードは行の右に ＋ 数 − が並ぶ。狭いスマホ（375px）ではみ出さないよう、数の枠と余白を詰める */
+.sp.m-move :deep(.td-qty) { padding-left: 4px; padding-right: 6px; }
+.sp.m-move .sp-adj { gap: 3px; }
+.sp.m-move .sp-cell { min-width: 56px; max-width: 92px; padding: 3px 4px; }
+.sp.m-move .sp-cell-basis { max-width: 84px; overflow: hidden; text-overflow: ellipsis; }
+.sp.m-move .sp-pm { width: 28px; height: 30px; }
 /* そのまま入出庫（User決定 2026-12-03） */
 .sp-adj { display: flex; align-items: center; justify-content: flex-end; gap: 4px; }
 .sp-adj > button.sp-cell { font: inherit; cursor: pointer; }
@@ -547,12 +667,14 @@ onUnmounted(registerInnerLayerCloser(() => {
 .sp-ord span { flex: 1; min-width: 0; }
 .sp-ord b { flex: none; color: #15803d; }
 .sp-ordon { margin: 6px 2px 0; font-size: 12px; font-weight: 700; color: #166534; }
-.sp-bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; display: grid; gap: 6px; padding: 8px 12px calc(10px + env(safe-area-inset-bottom, 0px)); background: #fff; border-top: 1px solid #d6e6ea; box-shadow: 0 -6px 18px rgba(6,34,43,.08); }
-.sp-bar-r { display: flex; gap: 6px; }
+.sp-bar { position: fixed; left: 0; right: auto; width: 100vw; max-width: 100vw; box-sizing: border-box; bottom: 0; z-index: 30; display: grid; gap: 6px; padding: 8px 12px calc(10px + env(safe-area-inset-bottom, 0px)); background: #fff; border-top: 1px solid #d6e6ea; box-shadow: 0 -6px 18px rgba(6,34,43,.08); }
+.sp-bar { grid-template-columns: minmax(0, 1fr); }
+.sp-bar-r { display: flex; gap: 6px; min-width: 0; }
+.sp-bar-r > * { min-width: 0; }
 .sp-bar-in { flex: 1; min-width: 0; min-height: 38px; border: 1.5px solid #d6e6ea; border-radius: 10px; padding: 0 10px; font: inherit; font-size: 14px; background: #f6fafb; color: #12303a; }
-.sp-bar-in.date { flex: none; width: 140px; }
+.sp-bar-in.date { flex: none; width: 132px; min-width: 0; padding: 0 6px; }
 .sp-bar-x { flex: none; min-height: 44px; border: 1.5px solid #d6e6ea; border-radius: 11px; background: #fff; padding: 0 14px; font: inherit; font-weight: 800; color: #4c6a72; cursor: pointer; }
-.sp-bar-go { flex: 1; min-height: 44px; border: none; border-radius: 11px; background: #0e7490; color: #fff; font: inherit; font-size: 15px; font-weight: 900; cursor: pointer; }
+.sp-bar-go { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-height: 44px; border: none; border-radius: 11px; background: #0e7490; color: #fff; font: inherit; font-size: 15px; font-weight: 900; cursor: pointer; }
 .sp-rec { position: fixed; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); z-index: 31; display: flex; align-items: center; gap: 12px; width: max-content; max-width: calc(100vw - 24px); padding: 10px 10px 10px 16px; border-radius: 14px; background: #12303a; color: #fff; font-size: 13.5px; font-weight: 700; box-shadow: 0 8px 24px rgba(0,0,0,.25); }
 .sp-rec button { flex: none; border: none; border-radius: 9px; padding: 7px 12px; background: #fff; color: #0e7490; font: inherit; font-weight: 800; cursor: pointer; }
 .sp-cell.exp-soon { border-color: #fcd34d; background: #fffbeb; }

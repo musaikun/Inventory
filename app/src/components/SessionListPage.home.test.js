@@ -92,7 +92,7 @@ describe('ホームの骨組み', () => {
     expect(host.querySelector('.bnav')).toBeNull()   // 下のタブはやめた。業務・在庫はメニューから（User決定 2026-11-28）
     expect(shortcut('業務'), '業務はメニューに置かない（本日の状況の 一覧・カレンダー から・2026-11-30）').toBeUndefined()
     expect(host.querySelector('.ht-bh-go [aria-label="カレンダーを開く"]')).toBeTruthy()
-    expect(shortcut('在庫')).toBeTruthy()
+    expect(shortcut('品目・在庫')).toBeTruthy()
   }, 20_000)   // ファイルの最初のテストで、全件を並べて走らせると読み込みに5秒を超えることがある
 
   it('品目が無ければ（サンプルのままでも）表と操作ボタンの代わりに登録の入口', async () => {
@@ -446,15 +446,15 @@ describe('トップ（ホーム）とやること（User決定 2026-10-07）', (
     // メニュー: 業務・在庫（以前の下のタブ）を先頭に。レポート・設定もここから（User決定 2026-11-27・11-28）
     const sc = [...host.querySelectorAll('.ht-sc')]
     // 管理者（ここではオーナー）には「スタッフ」も（管理から移した・2026-10-14）
-    expect(sc.map(b => b.querySelector('b').textContent)).toEqual(['在庫', '棚卸', '発注', '並べ方', 'スタッフ', 'データ', 'レポート', '履歴', '設定', 'LINE bot', 'HACCP'])   // 履歴（2026-11-29）。LINE bot・HACCP は仮（グレー・押せない・2026-11-30）
+    expect(sc.map(b => b.querySelector('b').textContent)).toEqual(['品目・在庫', '棚卸', '発注', '並べ方', 'スタッフ', 'データ', 'レポート', '履歴', '設定', 'LINE bot', 'HACCP'])   // 履歴（2026-11-29）。LINE bot・HACCP は仮（グレー・押せない・2026-11-30）
     expect(sc.slice(-2).every(b => b.disabled && b.classList.contains('soon'))).toBe(true)
     // 見出しは出さない。下端の「メニュー ⌄」は2枚目への切り替えの案内（User 2026-11-28）
     expect(host.querySelector('.ht-sec')).toBeNull()
     expect(host.querySelector('.ht-page.p1 .ht-peek').textContent).toContain('メニュー')
     expect(host.querySelectorAll('.ht-dots button')).toHaveLength(2)
     expect(host.querySelector('.ht-sc small')).toBeNull()   // 説明文は出さない（User決定 2026-10-26）
-    await openSub('在庫')
-    expect(sub('在庫')).not.toBeNull()
+    await openSub('品目・在庫')
+    expect(sub('品目・在庫')).not.toBeNull()
     expect(host.querySelector('.manage')?.textContent ?? '').not.toContain('招待・承認')   // 管理には置かない
   })
 })

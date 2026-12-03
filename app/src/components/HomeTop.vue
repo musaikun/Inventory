@@ -304,7 +304,8 @@ const _runBadge = (live, kind) => ({ text: live ? '数えています' : '中断
 const shortcuts = computed(() => [
   // 業務はメニューに置かない。ホームの本日の状況（一覧・カレンダー）から開く（User 2026-11-30）
   // 他と同じ線のアイコン（以前は濃い紺で塗っていて、何かの途中に見えた・User 2026-12-03）
-  { key: 'inventory', label: '在庫', d: ['M3 8l9-5 9 5v8l-9 5-9-5z', 'M3 8l9 5 9-5M12 13v8'] },
+  // 品目・在庫（品目の一覧・設定・今の数・入出庫・発注点・User決定 2026-12-03）
+  { key: 'inventory', label: '品目・在庫', d: ['M3 8l9-5 9 5v8l-9 5-9-5z', 'M3 8l9 5 9-5M12 13v8'] },
   { key: 'stock', label: '棚卸', run: !!props.activeSession, live: stockLive.value,
     badge: props.activeSession ? _runBadge(stockLive.value, 'cy') : null,
     d: ['M9 4h6v3H9zM7 5H5v15h14V5h-2', 'M8 12l2.5 2.5L16 9'] },

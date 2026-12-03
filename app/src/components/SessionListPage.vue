@@ -127,7 +127,8 @@ async function closeSub() {
 onUnmounted(() => clearTimeout(_leaveT))
 const stockSub = ref(null), workSub = ref(null)
 // 記録していない入出庫があるときは、右へ引いて戻らない（「‹ ホーム」で確かめてから）
-const stockBack = useSwipeBack(stockSub, { onBack: () => goTab('home'), enabled: () => !stockRef.value?.hasDraft?.() })
+// 品目の情報・テンキーなどを開いている間も戻らない（品目の情報の中では右へ引くと前の品目・2026-12-03）
+const stockBack = useSwipeBack(stockSub, { onBack: () => goTab('home'), enabled: () => !stockRef.value?.hasDraft?.() && !stockRef.value?.hasOverlay?.() })
 const workBack = useSwipeBack(workSub, { onBack: () => goTab('home') })
 // カレンダーを開いたら、発注・入出庫の記録を取り込み直す（App が受ける）
 watch(tab, t => { if (t === 'calendar') emit('calendarShown') }, { immediate: true })
@@ -446,10 +447,10 @@ onUnmounted(registerInnerLayerCloser(() => {
 
     <!-- ── 在庫・業務: ホームの上に重なる画面。戻るは「‹ ホーム」・端末の戻る・右へ引く（User決定 2026-11-28）── -->
     <section
-      v-show="!loading && tab === 'sessions'" ref="stockSub" :class="['sub', { leaving: leavingSub === 'sessions' }]" aria-label="在庫"
+      v-show="!loading && tab === 'sessions'" ref="stockSub" :class="['sub', { leaving: leavingSub === 'sessions' }]" aria-label="品目・在庫"
       @touchstart="stockBack.onTouchStart" @touchmove="stockBack.onTouchMove" @touchend="stockBack.onTouchEnd" @touchcancel="stockBack.onTouchCancel"
     >
-      <header class="sub-h"><button type="button" class="sub-back" @click="closeSub">‹ ホーム</button><b>在庫</b><span class="sub-sp" aria-hidden="true"></span></header>
+      <header class="sub-h"><button type="button" class="sub-back" @click="closeSub">‹ ホーム</button><b>品目・在庫</b><span class="sub-sp" aria-hidden="true"></span></header>
       <div class="sub-body">
         <StockPage
           ref="stockRef"

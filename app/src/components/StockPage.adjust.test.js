@@ -5,17 +5,21 @@ import { createApp, h, nextTick } from 'vue'
 vi.mock('../utils/api.js', () => ({ HTTP_BASE: 'https://worker.test', apiFetch: vi.fn(async () => ({})), setAuthInvalidatedHandler: vi.fn() }))
 
 let app = null, host = null, cfg
-async function mount(props = {}) {
+async function mount(props = {}, { mode = '入出庫' } = {}) {
   const { default: Page } = await import('./StockPage.vue')
   host = document.createElement('div'); document.body.appendChild(host)
   app = createApp({ render: () => h(Page, props) }); app.mount(host)
   await tick()
+  // 入出庫のモードへ（品目・在庫は開くと「在庫」・2026-12-03）
+  const tab = mode && [...host.querySelectorAll('.sp-modes button')].find(b => b.textContent === mode)
+  if (tab) await click(tab)
 }
 const tick = async () => { for (let i = 0; i < 4; i++) await nextTick() }
 async function click(el) { el.dispatchEvent(new MouseEvent('click', { bubbles: true })); await tick() }
 const $ = s => document.body.querySelector(s)
 const pm = (item, d) => host.querySelector(`[aria-label^="${item}を"][aria-label$="${d}"]`)
 const cell = item => host.querySelector(`[aria-label="${item}の数を入れる"]`)
+const unitBtn = t => [...host.querySelectorAll('.sp-unit button')].find(b => b.textContent === t)
 const moves = async () => (await import('../composables/useMovements.js')).useMovements().getMovements()
 
 beforeEach(async () => {
@@ -28,8 +32,9 @@ beforeEach(async () => {
 afterEach(() => { app?.unmount(); host?.remove(); app = null; host = null; document.body.innerHTML = '' })
 
 describe('在庫の画面でそのまま入出庫', () => {
-  it('＋−は押しただけでは保存せず、下の帯の「記録」で入庫・出庫に分けて残す。牛乳の＋は1ケース（12）', async () => {
+  it('＋−は押しただけでは保存せず、下の帯の「記録」で入庫・出庫に分けて残す。「ケースで」なら牛乳の＋は1ケース（12）', async () => {
     await mount()
+    await click(unitBtn('ケースで'))   // ＋−をケースで（ケースの無いトマトは1のまま）
     await click(pm('トマト', '1入れる')); await click(pm('トマト', '1入れる'))
     await click(pm('牛乳', '12入れる'))
     await click(pm('トマト', '1減らす')); await click(pm('トマト', '1減らす')); await click(pm('トマト', '1減らす'))
@@ -77,13 +82,16 @@ describe('在庫の画面でそのまま入出庫', () => {
     expect(cell('トマト')).toBeNull()
   })
 
-  it('包装: 1ケース＝10袋＝500個。＋は1ケース・−は1個、テンキーで袋を選べる。内訳を出す（D-050）', async () => {
+  it('包装: 1ケース＝10袋＝500個。「ケースで」なら＋−は1ケース、「個で」なら1。テンキーで袋を選べる（D-050）', async () => {
     cfg.addItem('紙カップ', 5, '資材', '個')
     cfg.config.lotSizes.紙カップ = '500'
     cfg.config.packs = { 紙カップ: { inner: { name: '袋', size: 50 } } }
     await mount()
+    await click(unitBtn('ケースで'))
     await click(pm('紙カップ', '500入れる'))
     expect(cell('紙カップ').textContent).toContain('+500')
+    expect(cell('紙カップ').textContent).toContain('+1ケース（500個）')
+    await click(unitBtn('個で'))
     await click(pm('紙カップ', '1減らす'))
     expect(cell('紙カップ').textContent).toContain('+499')
     await click(cell('紙カップ'))
@@ -123,5 +131,35 @@ describe('在庫の画面でそのまま入出庫', () => {
     expect(ms).toHaveLength(1)
     expect(ms[0]).toMatchObject({ type: 'in', orderId: o.id })
     expect($('.sp-ord'), '入庫済みになったので出さない').toBeNull()
+  })
+
+  it('3つのモード: 開くと「在庫」（＋−は出さない）。発注点のモードで連続入力・まとめて入れる', async () => {
+    cfg.addItem('レタス', 80, '野菜', '玉')
+    await mount({}, { mode: '' })
+    expect([...host.querySelectorAll('.sp-modes button')].map(b => b.textContent)).toEqual(['在庫', '入出庫', '発注点'])
+    expect(host.querySelector('.sp-modes button.on').textContent).toBe('在庫')
+    expect(pm('トマト', '1入れる')).toBeNull()
+    await click([...host.querySelectorAll('.sp-modes button')].find(b => b.textContent === '発注点'))
+    // 未設定だけ（3品目）
+    expect([...host.querySelectorAll('.sp-chip')].find(c => c.textContent.startsWith('未設定だけ')).textContent).toContain('3')
+    // 連続入力: トマトに 5 → 確定して次へ（同じ分類のレタス）
+    await click(host.querySelector('[aria-label="トマトの発注点"]'))
+    expect($('.rs')).not.toBeNull()
+    await click([...$('.rs').querySelectorAll('.numpad-btn')].find(b => b.textContent === '5'))
+    const go = $('.rs-btn.pri')
+    expect(go.textContent).toContain('確定して次へ')
+    await click(go)
+    expect(cfg.config.reorderPoints.トマト).toBe(5)
+    expect($('.rs-h b').textContent).toBe('レタス の発注点')
+    await click([...$('.rs-act').querySelectorAll('button')].find(b => b.textContent === '閉じる'))
+    expect(host.querySelector('[aria-label="トマトの発注点"]').textContent).toContain('5')
+    // まとめて: 野菜（2品目）のうち、まだ決めていないレタスだけ 10 に
+    await click(host.querySelector('.sp-bulk'))
+    const sel = $('.rb select'); sel.value = 'c:野菜'; sel.dispatchEvent(new Event('change')); await tick()
+    const num = $('.rb input[aria-label="発注点"]'); num.value = '10'; num.dispatchEvent(new Event('input')); await tick()
+    expect($('.rb-pv').textContent).toContain('トマト5 のまま')
+    await click($('.rb-btn.pri'))
+    expect(cfg.config.reorderPoints).toMatchObject({ トマト: 5, レタス: 10 })
+    expect($('.sp-rec').textContent).toContain('1品目の発注点を入れました')
   })
 })

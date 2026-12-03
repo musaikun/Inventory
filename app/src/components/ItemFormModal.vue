@@ -47,14 +47,13 @@ const showDetails = ref(props.context === 'home')             // 名前以外の
 const unit     = ref(isEdit.value ? (config.units?.[props.item] ?? '') : props.initialUnit)
 const lotSize  = ref(isEdit.value ? (config.lotSizes?.[props.item] ?? '') : '')
 const category = ref(isEdit.value ? (config.categories?.[props.item] ?? '') : props.initialCategory)
-// 包装（D-050）: ケースと1個の間の単位（任意）・＋−の増え方
+// 包装（D-050）: ケースと1個の間の単位（任意）
 const _pk = isEdit.value ? (config.packs?.[props.item] ?? {}) : {}
 const innerName = ref(_pk.inner?.name ?? '袋')
 const innerSize = ref(_pk.inner?.size ?? '')
-const step      = ref(_pk.step ?? '')
 function _savePack(target) {
   const sz = Number(innerSize.value)
-  setItemPack(target, { inner: sz > 0 ? { name: innerName.value, size: sz } : null, step: step.value || null })
+  setItemPack(target, { inner: sz > 0 ? { name: innerName.value, size: sz } : null })
 }
 const price    = ref(isEdit.value ? (config.prices?.[props.item] ?? '') : '')
 const error    = ref('')
@@ -195,7 +194,7 @@ function submit() {
   const ok = addItem(n, Number.isFinite(p) && p > 0 ? p : null, category.value, unit.value)
   if (!ok) { error.value = '追加できませんでした（無料プランの品目数の上限に達している可能性があります）'; return }
   if (String(lotSize.value).trim()) patchItem(n, { lotSize: lotSize.value })
-  if (Number(innerSize.value) > 0 || step.value) _savePack(n)
+  if (Number(innerSize.value) > 0) _savePack(n)
   if (imgRef.value) _commitImage(n)
   added.value = [n, ...added.value]
   emit('added', n)
@@ -272,20 +271,11 @@ function submit() {
           <input id="if-lot" v-model="lotSize" class="if-input" maxlength="12" inputmode="numeric" placeholder="1" />
         </div>
       </div>
-      <!-- 包装（D-050）: ケースと1個の間の単位（袋・箱など・任意）と、在庫の画面の＋−の増え方 -->
-      <div class="if-two">
+      <!-- 包装（D-050）: ケースと1個の間の単位（袋・箱など・任意）。＋−の増え方は在庫の画面の「個で・ケースで」 -->
+      <div class="if-one">
         <div>
           <label class="if-label" for="if-inner">間の単位（任意）</label>
           <span class="if-inner">1<input v-model="innerName" class="if-input nm" maxlength="8" aria-label="間の単位の名前" />＝<input id="if-inner" v-model="innerSize" class="if-input" type="number" min="1" inputmode="numeric" placeholder="なし" aria-label="間の単位の入数" /></span>
-        </div>
-        <div>
-          <label class="if-label" for="if-step">＋−で増える数</label>
-          <select id="if-step" v-model="step" class="if-input">
-            <option value="">おまかせ</option>
-            <option value="case">ケース</option>
-            <option v-if="Number(innerSize) > 0" value="inner">{{ innerName || '袋' }}</option>
-            <option value="unit">1{{ unit || 'つ' }}</option>
-          </select>
         </div>
       </div>
       <div class="if-two">
@@ -365,6 +355,7 @@ function submit() {
 .if-input:focus { outline: none; border-color: var(--primary, #0e7490); }
 .if-fixed { font-size: 16px; font-weight: 800; color: #0b2229; padding: 4px 0; }
 .if-two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.if-one { display: grid; }
 .if-inner { display: flex; align-items: center; gap: 4px; font-weight: 800; color: #4c6a72; }
 .if-inner .if-input { min-width: 0; }
 .if-inner .if-input.nm { width: 52px; flex: none; text-align: center; padding: 0 4px; }
