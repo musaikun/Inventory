@@ -71,3 +71,4 @@ apply_if_missing 0038_item_id.sql             idx_movement_lines_item_id
 apply_if_missing 0039_session_reopen.sql      idx_session_reopens_session
 apply_if_missing 0040_invite_groups.sql       idx_staff_invites_open
 apply_if_missing 0041_config_version.sql      idx_store_configs_version
+apply_if_missing 0042_change_log.sql          idx_change_log_target

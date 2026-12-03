@@ -53,6 +53,7 @@ ownerと回避策を付けてWeb公開後へ送れる候補です。正式なrel
 | PROD-001 | P1 | レビュー待ち | User | 実装済み（v0.218.0）。要補充＝理論在庫・棚卸の結果に帳簿との差・レポートは数えた数。実機確認待ち | [PROD-001.md](tasks/PROD-001.md) |
 | UI-006 | P2 | 完了 | Claude Code | 言葉と概念を減らす。画面の文字を少なく（D-035） | [UI-006.md](tasks/UI-006.md) |
 | UI-007 | P2 | 未着手 | 未割当 | 業務管理の初回の誘導・案内・説明（D-035） | [UI-007.md](tasks/UI-007.md) |
+| AUDIT-001 | P1 | 完了 | Claude Code | 変更の記録（業務・品目と設定・チェック表・スタッフを、誰が・いつ・前→後で追記だけの表に。本番は migration 0042 と Worker の反映待ち）（D-054） | [AUDIT-001.md](tasks/AUDIT-001.md) |
 | SYNC-001 | P1 | 進行中 | Claude Code | 店で同時に触るものの上書きを防ぐ（SYNC-1: 業務✅・設定✅。本番は migration 0041 と Worker の反映待ち）、店に1本の常時接続（SYNC-2）（D-053） | [SYNC-001.md](tasks/SYNC-001.md) |
 
 `UI-001`はUser指示で**実装済み**ですが、`WEB-01`〜`WEB-10`のどのgateにも含まれません。

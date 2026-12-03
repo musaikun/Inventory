@@ -397,7 +397,7 @@ describe('トップ（ホーム）とやること（User決定 2026-10-07）', (
     await click(shortcut('履歴'))
     const hh = host.querySelector('.hh')
     expect(hh).not.toBeNull()
-    expect([...hh.querySelectorAll('.hh-seg button')].map(b => b.textContent)).toEqual(['棚卸・発注', '入出庫', '済んだ業務', '削除した業務'])
+    expect([...hh.querySelectorAll('.hh-seg button')].map(b => b.textContent)).toEqual(['棚卸・発注', '入出庫', '済んだ業務', '削除した業務', '変更'])
     expect(hh.querySelector('.hcp')).toBeNull()                        // カレンダーはやめた
     expect(events).toContainEqual(['calendarShown'])                  // 開いたら記録を取り込み直す
     await click(btn(hh.querySelector('.hh-seg'), '入出庫'))

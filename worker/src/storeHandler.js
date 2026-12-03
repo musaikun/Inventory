@@ -141,7 +141,7 @@ export async function handleConfigPatch(db, code, patch, check) {
         .bind(code, json, now).run()
       : await db.prepare('UPDATE store_configs SET config_json = ?, updated_at = ?, version = version + 1 WHERE shop_code = ? AND version = ?')
         .bind(json, now, code, version).run()
-    if ((res?.meta?.changes ?? 0) > 0) return { ok: true, version: version + 1, prevVersion: version, config: next }
+    if ((res?.meta?.changes ?? 0) > 0) return { ok: true, version: version + 1, prevVersion: version, config: next, prevConfig: prev }
   }
   return { _status: 409, code: 'config_busy', error: '設定の保存が重なりました。少ししてからもう一度保存してください' }
 }
@@ -155,7 +155,8 @@ export function mergeItemIds(prev, next) {
 }
 
 // PUT /store/:code/config
-export async function handleConfigPut(db, code, body) {
+export async function handleConfigPut(db, code, body, onSaved = null) {
+  let prevSaved = null
   if (_tooLarge(body)) return { _status: 413, error: 'データサイズが大きすぎます' }
   // 写真（images）を知らない古い端末（更新前の PWA）の保存で、写真の割り当てを消さない。
   // 新しい端末は写真が0枚でも `images: {}` を送るので、キーが無いときだけ前の値を引き継ぐ。
@@ -168,6 +169,7 @@ export async function handleConfigPut(db, code, body) {
     try {
       const prevRow = await db.prepare('SELECT config_json FROM store_configs WHERE shop_code = ?').bind(code).first()
       const prev = prevRow ? JSON.parse(prevRow.config_json) : null
+      prevSaved = prev
       const prevImages = prev?.images
       if (lacksImages && prevImages && typeof prevImages === 'object' && !Array.isArray(prevImages)) body = { ...body, images: prevImages }
       const prevIds = prev?.itemIds && typeof prev.itemIds === 'object' && !Array.isArray(prev.itemIds) ? prev.itemIds : null
@@ -199,6 +201,7 @@ export async function handleConfigPut(db, code, body) {
       ON CONFLICT(shop_code) DO UPDATE SET config_json = excluded.config_json, updated_at = excluded.updated_at
     `).bind(code, JSON.stringify(body), now).run()
   }
+  if (onSaved) await onSaved(prevSaved, body)
   return { ok: true }
 }
 

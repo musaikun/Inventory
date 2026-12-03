@@ -32,6 +32,7 @@ function createMockD1({ failBatchOnce = false } = {}) {
     session_completions: [],     // 棚卸完了のclaim（migration 0016）
     session_reopens: [],         // 再開で取り消した完了の控え（migration 0039）
     session_audit: [],           // 操作ログ（migration 0017）
+    change_log: [],              // 変更の記録（migration 0042）
     discarded_sessions: [],      // 破棄して24時間取り戻せるセッション（migration 0018）
     tasks: [],                   // カレンダーのやること（migration 0020）
     checklists: [], checklist_runs: [],   // チェック表（migration 0030）
@@ -221,7 +222,7 @@ async function seedAccount(db, { shopCode = 'STOREA', pin = '583920', token = 't
     'store_configs', 'store_inventory', 'store_history', 'sessions', 'inventory_lines',
     'item_par_levels', 'push_subscriptions', 'orders', 'order_lines', 'movements', 'movement_lines',
     // 取込台帳・完了claimも店舗の業務dataなので削除範囲に入る（DATA-002 §6）
-    'import_batch_requests', 'session_completions', 'session_reopens', 'session_audit', 'discarded_sessions', 'tasks', 'checklists', 'task_templates', 'checklist_runs', 'task_notes', 'handoffs',
+    'import_batch_requests', 'session_completions', 'session_reopens', 'session_audit', 'change_log', 'discarded_sessions', 'tasks', 'checklists', 'task_templates', 'checklist_runs', 'task_notes', 'handoffs',
   ]) {
     db._state[table].push({ shop_code: shopCode, id: `${table}-${shopCode}` })
   }
@@ -362,7 +363,7 @@ describe('PLAY-001: account deletion', () => {
       'auth_tokens', 'login_attempts', 'store_configs', 'store_inventory', 'store_history',
       'sessions', 'inventory_lines', 'item_par_levels', 'push_subscriptions', 'orders',
       'order_lines', 'movements', 'movement_lines',
-      'import_batch_requests', 'session_completions', 'session_reopens', 'session_audit', 'discarded_sessions', 'tasks', 'checklists', 'task_templates', 'checklist_runs', 'task_notes', 'handoffs',
+      'import_batch_requests', 'session_completions', 'session_reopens', 'session_audit', 'change_log', 'discarded_sessions', 'tasks', 'checklists', 'task_templates', 'checklist_runs', 'task_notes', 'handoffs',
     ]) {
       expect(db._state[table].some(row => row.shop_code === first.shopCode), table).toBe(false)
       expect(db._state[table].some(row => row.shop_code === 'STOREB'), table).toBe(true)

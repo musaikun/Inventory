@@ -6,6 +6,7 @@
 // - ✓・「今日はなし」の時刻はサーバーが刻む（端末の時計は使わない）。外せるのは付けた人がその日のうち（管理者はいつでも）
 // - 印は端末どうしで上書きし合わないよう、読んだ marks_json が変わっていたら読み直す（やることの「全員」の印と同じ）
 import { dayJst } from './taskWrite.js'
+import { checklistChange, safeLog } from './changeLog.js'
 
 export const CL_REPEAT = ['none', 'daily', 'weekly', 'monthly']
 export const CL_NAME_MAX = 60
@@ -112,7 +113,8 @@ export async function handleChecklistUpsert(db, code, body = {}, who = {}, { adm
   const assign = body.assign === 'person' ? 'person' : 'anyone'
   const assigneeId = assign === 'person' ? (_short(body.assigneeId, 64) || null) : null
   if (assign === 'person' && !assigneeId) return { _status: 400, code: 'invalid_checklist', error: '担当の人を選んでください' }
-  const prev = await db.prepare('SELECT shop_code, updated_at, created_by, created_by_id, created_at FROM checklists WHERE id = ?').bind(id).first()
+  const prev = await db.prepare(`SELECT shop_code, updated_at, created_by, created_by_id, created_at, name, items_json, repeat_mode, repeat_days, start_date,
+    due_times, assignee_name, paused, deleted_at FROM checklists WHERE id = ?`).bind(id).first()
   if (prev && prev.shop_code !== code) return { _status: 404, error: '見つかりません' }   // 他店舗のIDは存在を漏らさない
   // スタッフが直せる・消せるのは自分が作ったものだけ（作るのは誰でも・User決定 2026-11-05）
   if (prev && !admin && prev.created_by_id !== who.id) {
@@ -141,6 +143,8 @@ export async function handleChecklistUpsert(db, code, body = {}, who = {}, { adm
   `).bind(row.id, code, row.name, row.items_json, row.repeat_mode, row.repeat_days, row.start_date, row.due_times,
     row.assign_mode, row.assignee_id, row.assignee_name, row.paused, row.created_by, row.created_by_id,
     row.created_at, row.updated_at, row.deleted_at).run()
+  const ch = checklistChange(prev, row)
+  if (ch) await safeLog(db, code, who, [{ target: 'checklist', targetId: id, ...ch }])
   return { ok: true, created: !prev, checklist: _list(row) }
 }
 

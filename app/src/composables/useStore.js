@@ -774,6 +774,18 @@ export async function markChecklistInD1(id, date, body) {
   return _api(`/store/${shopCode.value}/checklists/${encodeURIComponent(id)}/runs/${date}/mark`, { method: 'POST', body: JSON.stringify(body) })
 }
 
+/** 変更の記録（AUDIT-001）。target: task | config | checklist | staff、ids は ID（品目は ID と名前）。新しい順 */
+export async function loadChangesFromD1({ target = '', ids = [], before = 0, limit = 50 } = {}) {
+  if (!shopCode.value) return null
+  const q = new URLSearchParams()
+  if (target) q.set('target', target)
+  const list = ids.filter(Boolean)
+  if (list.length) q.set('id', list.join(','))
+  if (before) q.set('before', String(before))
+  q.set('limit', String(limit))
+  return _api(`/store/${shopCode.value}/changes?${q}`).catch(() => null)
+}
+
 /** 進行中のやることの経過（2026-10-23）。足していくだけなので、その場で送る */
 export async function loadTaskNotesFromD1(id) {
   if (!shopCode.value) return null

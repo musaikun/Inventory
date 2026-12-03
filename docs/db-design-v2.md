@@ -21,6 +21,7 @@
 | `store_history` | id | 完了スナップショット（全品目＋auditLog） | **JSONブロブ** |
 | `auth_tokens` | token | 認証トークン（30日） | リレーショナル |
 | `sessions` | id | 棚卸セッションのメタ | リレーショナル |
+| `change_log` | seq | 変更の記録（業務・設定・チェック表・スタッフ。誰が・いつ・前→後。追記だけ＝トリガーで UPDATE/DELETE を止める・migration 0042・D-054） | リレーショナル |
 
 ### 1.2 設計思想
 

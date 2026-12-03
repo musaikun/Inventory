@@ -7,6 +7,7 @@
  * - 停止・削除はその人のトークンを即座に消す。削除は行と名前を残し（記録の「○○（削除済み）」用）、暗証番号を消す
  */
 import { createJoinTask, resolveJoinTask } from './staffJoinTask.js'
+import { safeLog } from './changeLog.js'
 import { _now } from './workerUtils.js'
 import { _hashPin, verifyPinHash, extractBearerToken, tokenHash, tokenKeys, pinUpgradeInfo } from './authHandler.js'
 import { LOGIN_WINDOW_MS, LOGIN_MAX_FAILS, TOKEN_EXPIRY_MS } from './constants.js'
@@ -265,6 +266,12 @@ export async function handleStaffAction(db, request, code, id, action, body = {}
       return { _status: 404, error: 'Not found' }
   }
   const row = await db.prepare('SELECT * FROM staff WHERE id = ?').bind(id).first()
+  // 変更の記録（AUDIT-001）: 誰を・どう変えたか
+  const changes = { name: [st.name, st.name] }
+  if (st.status !== row?.status) changes.status = [st.status, row?.status ?? null]
+  if (st.role !== row?.role) changes.role = [st.role, row?.role ?? null]
+  if ((st.grants_json ?? null) !== (row?.grants_json ?? null)) changes.groups = [st.grants_json ?? null, row?.grants_json ?? null]
+  await safeLog(db, code, actor, [{ target: 'staff', targetId: id, action, changes }])
   return { staff: _staffView(row) }
 }
 

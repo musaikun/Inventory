@@ -27,6 +27,7 @@ import LineIcon from './LineIcon.vue'
 import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
 import TaskRow from './TaskRow.vue'
 import TaskMemo from './TaskMemo.vue'
+import ChangeLog from './ChangeLog.vue'
 import JournalMonth from './JournalMonth.vue'
 import DayTimeline from './DayTimeline.vue'
 import ChecklistsPage from './ChecklistsPage.vue'
@@ -391,6 +392,7 @@ async function favChecklist(cl) {
           <button v-if="canEditTask(picked) && !picked.kind" type="button" class="jp-edit" @click="editPicked"><LineIcon name="pencil" /> 直す（日付・時刻・期限・担当）</button>
           <TaskSteps v-if="!picked.kind && (picked.steps?.length || canProgress(picked))" :task="picked" />
           <button v-if="!picked.date && !picked.progress && !picked.doneAt && canProgress(picked)" type="button" class="jp-start" @click="startPicked">始める</button>
+          <ChangeLog v-if="!picked.kind" target="task" :ids="[picked.id]" />
           <button type="button" class="jp-mini" @click="picked = null">閉じる</button>
           <div v-if="canCreate && !picked.kind" class="jp-more">
             <button v-if="picked.date && !picked.progress" type="button" @click="copyTask(picked)"><LineIcon name="file" /> 別の日にコピー</button>

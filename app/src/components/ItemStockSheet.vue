@@ -21,6 +21,8 @@ import { itemImageUrl } from '../services/itemImages.js'
 import { localDateKey } from '../utils/localDate.js'
 import { canRestoreMovement } from '../composables/useMovements.js'
 import { expiryOf, expiryLabel } from '../services/stockDates.js'
+import { itemIdOf } from '../composables/useConfig.js'
+import ChangeLog from './ChangeLog.vue'
 
 const props = defineProps({
   item:      { type: String, required: true },
@@ -218,6 +220,9 @@ watch(() => props.item, () => { note.value = ''; selDay.value = localDateKey() }
           <div v-if="!dayEntries.length" class="is-empty">この日の入庫・出庫・棚卸はありません</div>
         </div>
       </section>
+
+      <!-- 変更の記録（AUDIT-001）。品目は ID でも名前でも残っている -->
+      <ChangeLog target="config" :ids="[itemIdOf(item), item]" />
 
       <!-- 品目の操作は下にまとめて大きく（以前は見出しの横に小さく・User決定 2026-10-27） -->
       <div v-if="editable" class="is-foot">

@@ -24,6 +24,7 @@ import RecordRow from './RecordRow.vue'
 import KindTag from './KindTag.vue'
 import ProgressSheet from './ProgressSheet.vue'
 import RoutineRecords from './RoutineRecords.vue'
+import ChangeLog from './ChangeLog.vue'
 
 const props = defineProps({
   discarded:     { type: Array, default: () => [] },        // 破棄して24時間以内の棚卸・発注（親の launcher）
@@ -32,7 +33,7 @@ const props = defineProps({
 const emit = defineEmits(['close', 'pick-day', 'view-session', 'open-upgrade', 'refresh', 'restore'])
 useEscapeKey(() => emit('close'))
 onMounted(() => { emit('refresh'); _loadSessions() })
-const TABS = [{ k: 'stock', label: '棚卸・発注' }, { k: 'moves', label: '入出庫' }, { k: 'done', label: '済んだ業務' }, { k: 'deleted', label: '削除した業務' }]
+const TABS = [{ k: 'stock', label: '棚卸・発注' }, { k: 'moves', label: '入出庫' }, { k: 'done', label: '済んだ業務' }, { k: 'deleted', label: '削除した業務' }, { k: 'changes', label: '変更' }]
 const tab = ref('stock')
 
 const WEEK = ['日', '月', '火', '水', '木', '金', '土']
@@ -137,6 +138,11 @@ const recOpen = ref(null)
           <div class="hh-recs"><RecordRow v-for="r in d.recs" :key="r.key" :rec="r" tagged /></div>
         </section>
         <button v-if="moveDays.length > shownDays" type="button" class="hh-more" @click="shownDays += PAGE">もっと見る</button>
+      </div>
+
+      <!-- 変更（AUDIT-001）: 業務・品目と設定・チェック表・スタッフを、誰が・いつ・前→後で -->
+      <div v-else-if="tab === 'changes'" class="hh-list">
+        <ChangeLog :folded="false" show-name />
       </div>
 
       <!-- 削除した業務 -->

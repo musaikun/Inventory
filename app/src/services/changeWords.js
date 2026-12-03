@@ -1,0 +1,62 @@
+// 変更の記録（AUDIT-001）を画面の言葉にする
+const FIELD = {
+  text: '文面', date: '日付', dueTime: '時刻', endTime: '終わり', category: '種類', visibility: '見える人', progress: '進み',
+  waitNote: '待ち', deadline: '期限', note: 'メモ', assign: '担当', assigneeName: '担当の人', steps: '手順', mark: '印', doneAt: '済み',
+  name: '名前', units: '単位', prices: '単価', categories: '分類', codes: '商品コード', lotSizes: '発注の単位', packs: '包装',
+  reorderPoints: '発注点', replenishTargets: '補充の目安', tagsA: '並べ方1', tagsB: '並べ方2', tagsR: '導線', images: '写真', hidden: '非表示',
+  items: '項目', repeat: '繰り返し', repeatDays: '曜日・日', startDate: '始める日', dueTimes: '時刻', paused: 'お休み',
+  status: '状態', role: '役割', groups: 'できること', created: '足した品目', removed: '消した品目',
+}
+const ACTION = {
+  create: '作った', edit: '直した', done: '済みにした', undo: '済みを取り消した', delete: '消した', restore: '戻した', mark: '印',
+  bulk: 'まとめて変えた', approve: '承認した', reject: '断った', stop: '止めた', resume: '再開した', role: '役割を変えた', grants: 'できることを変えた',
+}
+const TARGET = { task: '業務', config: '品目・設定', checklist: 'チェック表', staff: 'スタッフ' }
+const STATUS = { active: '使える', stopped: '停止中', pending: '承認待ち', rejected: '断った', deleted: '削除' }
+const ROLE = { admin: '管理者', employee: '社員', arbeit: 'アルバイト', owner: 'オーナー' }
+
+export const actionWord = a => ACTION[a] ?? a
+export const targetWord = t => TARGET[t] ?? t
+
+function _val(k, v) {
+  if (v === null || v === undefined || v === '') return 'なし'
+  if (typeof v === 'boolean') return v ? 'あり' : 'なし'
+  if (k === 'status') return STATUS[v] ?? v
+  if (k === 'role') return ROLE[v] ?? v
+  if (k === 'prices') return `¥${Number(v).toLocaleString('ja-JP')}`
+  if (Array.isArray(v)) return v.join('、') || 'なし'
+  if (typeof v === 'object') return '…'
+  return String(v)
+}
+
+/** 1件の記録の中身の行（例「単価 ¥100 → ¥120」）。名前そのもの・内部の項目は出さない */
+export function changeLines(row) {
+  const out = []
+  for (const [k, pair] of Object.entries(row?.changes ?? {})) {
+    if (k.startsWith('_') || !Array.isArray(pair)) continue
+    const [a, b] = pair
+    if (k === 'name' && (a === b || row.action === 'create' || row.action === 'delete')) continue
+    if (k === 'groups') { out.push(FIELD.groups); continue }
+    if (row.action === 'bulk') { out.push(`${FIELD[k] ?? k} ${b}`); continue }
+    if (a === null && b === null) { out.push(FIELD[k] ?? k); continue }
+    out.push(`${FIELD[k] ?? k} ${_val(k, a)} → ${_val(k, b)}`)
+  }
+  return out
+}
+
+/** 何の記録か（一覧で出す名前） */
+export function changeName(row) {
+  const c = row?.changes ?? {}
+  if (typeof c._name === 'string') return c._name
+  const n = c.name ?? c.text
+  if (Array.isArray(n)) return n[1] ?? n[0] ?? ''
+  return row?.id === '*' ? '設定' : ''
+}
+
+/** いつ（M/D HH:MM・端末の時間帯） */
+export function changeWhen(at) {
+  const d = new Date(at)
+  if (Number.isNaN(d.getTime())) return ''
+  const p = n => String(n).padStart(2, '0')
+  return `${d.getMonth() + 1}/${d.getDate()} ${p(d.getHours())}:${p(d.getMinutes())}`
+}
