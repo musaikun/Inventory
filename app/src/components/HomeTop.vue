@@ -30,8 +30,6 @@ import { useSortSetup } from '../composables/useSortSetup.js'
 import { useConfig } from '../composables/useConfig.js'
 import { syncAutoTasks } from '../composables/useAutoTasks.js'
 import { STORAGE_KEYS } from '../utils/storageKeys.js'
-import { useMovements } from '../composables/useMovements.js'
-import { useHistory } from '../composables/useHistory.js'
 
 const props = defineProps({
   activeSession:      { type: Object, default: null },
@@ -204,20 +202,6 @@ onMounted(() => {
 })
 onUnmounted(() => { _ro?.disconnect(); bodyEl.value?.removeEventListener('scroll', _onPage) })
 
-// ── 最近の記録（2枚目。押すとそこへ戻る）──
-const { getMovements } = useMovements()
-const { getSnapshots } = useHistory()
-const _md = d => (d ? `${Number(d.slice(5, 7))}/${Number(d.slice(8, 10))}` : '')
-const recent = computed(() => {
-  const out = []
-  if (props.activeSession) out.push({ key: 'stock', label: `棚卸（${stockLive.value ? '数えています' : props.activeSession.reopenedAt ? '再開中' : '中断中'}）`, when: '', go: () => onShortcut('stock') })
-  if (props.activeOrderSession) out.push({ key: 'order', label: `発注（${orderLive.value ? '数えています' : '中断中'}）`, when: '', go: () => onShortcut('order') })
-  const mv = getMovements().find(m => !m.deletedAt)
-  if (mv) out.push({ key: 'mv', label: `${mv.type === 'out' ? '出庫' : '入庫'}${mv.note ? ` ・ ${mv.note}` : ''}`, when: _md(mv.date), go: () => emit('go', 'sessions') })
-  const snaps = [...getSnapshots()].sort((a, b) => String(b.date).localeCompare(String(a.date)) || String(b.savedAt).localeCompare(String(a.savedAt)))
-  if (snaps[0]) out.push({ key: 'snap', label: '棚卸（完了）', when: _md(snaps[0].date), go: canSeeReport.value ? () => emit('go', 'report') : null })
-  return out.slice(0, 3)
-})
 const BAR_PCT = x => `${Math.round(x * 100)}%`
 
 // 中身や高さが変わったら測り直す（refit は上）
@@ -484,7 +468,7 @@ const gid = `ht-${Math.random().toString(36).slice(2, 8)}`
     </button>
     </div><!-- /.p1 -->
 
-    <!-- 2枚目: メニューと最近の記録。業務・在庫もここから開く（下のタブはやめた・User決定 2026-11-28） -->
+    <!-- 2枚目: メニュー（最近の記録はやめた・User 2026-12-04）。業務・在庫もここから開く（下のタブはやめた・User決定 2026-11-28） -->
     <div class="ht-page p2" aria-label="メニュー">
     <button type="button" class="ht-peek up" aria-label="本日の状況へ" @click="goPage(0)">
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 15l6-6 6 6" /></svg>本日の状況
@@ -505,12 +489,6 @@ const gid = `ht-${Math.random().toString(36).slice(2, 8)}`
         <span v-if="s.soon" class="ht-soon">準備中</span>
       </button>
     </div>
-    <section v-if="recent.length" class="ht-recent" aria-label="最近の記録">
-      <b>最近の記録</b>
-      <component :is="r.go ? 'button' : 'div'" v-for="r in recent" :key="r.key" :type="r.go ? 'button' : undefined" class="ht-rc" @click="r.go?.()">
-        <span>{{ r.label }}</span><small>{{ r.when }}</small>
-      </component>
-    </section>
     </div><!-- /.p2 -->
     </div><!-- /.ht-body -->
     <div class="ht-dots" role="tablist" aria-label="ホームの画面">
@@ -650,11 +628,6 @@ const gid = `ht-${Math.random().toString(36).slice(2, 8)}`
 .ht-dots { position: absolute; right: 2px; top: 58%; z-index: 3; display: grid; gap: 8px; }
 .ht-dots button { width: 7px; height: 18px; padding: 0; border: none; border-radius: 4px; background: #c6d6da; cursor: pointer; transition: height .2s, background .2s; }
 .ht-dots button.on { height: 26px; background: var(--primary, #0e7490); }
-.ht-recent { margin: 14px 14px 0; padding: 10px 12px; border-radius: 16px; background: var(--surface, #fff); box-shadow: 0 1px 4px rgba(0,0,0,.05); display: grid; gap: 2px; }
-.ht-recent > b { font-size: 12px; color: var(--text-muted); padding-bottom: 4px; }
-.ht-rc { display: flex; justify-content: space-between; gap: 8px; padding: 7px 0; border: none; border-top: 1px solid #edf3f4; background: none; font: inherit; font-size: 13px; color: var(--text); text-align: left; }
-button.ht-rc { cursor: pointer; }
-.ht-rc small { color: var(--text-muted); font-size: 12px; }
 /* PC の幅では切り替えず、2つを横に並べる */
 @media (min-width: 1024px) {
   .ht-body { scroll-snap-type: none; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; }

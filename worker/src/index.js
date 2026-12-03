@@ -279,6 +279,13 @@ export default {
 
     // ── 認証 API ──────────────────────────────────────────────────────────────
     if (env.DB) {
+      // 新規登録の受付中か（ログイン画面の「新規登録」を出すか）。止めている間は POST も断る
+      if (path === '/auth/register' && request.method === 'GET') {
+        return jsonResponse({ open: env.REGISTRATION_CLOSED !== '1' }, 200, origin, allowedOrigin)
+      }
+      if (path === '/auth/register' && request.method === 'POST' && env.REGISTRATION_CLOSED === '1') {
+        return jsonResponse({ code: 'registration_closed', error: '新規登録はいま受け付けていません' }, 403, origin, allowedOrigin)
+      }
       if (path === '/auth/register' && request.method === 'POST') {
         // 店舗の量産を止める（SEC-005）。成否に関わらず IP ごとに数える（1時間に5回まで）
         const ip = clientIp(request)

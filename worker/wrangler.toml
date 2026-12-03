@@ -29,6 +29,9 @@ head_sampling_rate = 1
 # develop preview は仕様上この本番Workerを見る（docs/ci-cd.md）。外すと日々の実機確認が
 # 止まるため許可へ含める。deployment hash の preview URL は含めない（都度変わるため）。
 ALLOWED_ORIGIN = "https://inventory-app.pages.dev,https://inventory-app-c40.pages.dev,https://develop.inventory-app-c40.pages.dev"
+# 新規登録（店舗を作る）を止める。"1" で止める・それ以外は受け付ける（User 2026-12-04「許可するまで停止」）。
+# 再開は User の許可を得てからこの行を "0" にして本番 Worker を反映する
+REGISTRATION_CLOSED = "1"
 
 [durable_objects]
 bindings = [

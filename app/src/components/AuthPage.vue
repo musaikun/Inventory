@@ -2,8 +2,8 @@
 import AppWordmark from './AppWordmark.vue'
 import RingsBackground from './RingsBackground.vue'
 import LineIcon from './LineIcon.vue'
-import { ref } from 'vue'
-import { register, login, staffLogin, pinProblem } from '../composables/useAuth.js'
+import { ref, onMounted } from 'vue'
+import { register, login, staffLogin, pinProblem, registrationOpen } from '../composables/useAuth.js'
 import { deviceId } from '../composables/useDeviceId.js'
 import PasswordReveal from './PasswordReveal.vue'
 
@@ -11,6 +11,9 @@ const emit = defineEmits(['done'])
 
 // 'login' | 'staff' | 'register'
 const tab = ref('login')
+// 新規登録はサーバーが受け付けているときだけ出す（止めている間・確かめられないときは出さない・User 2026-12-04）
+const regOpen = ref(false)
+onMounted(async () => { regOpen.value = await registrationOpen() })
 
 // ── スタッフとしてログイン（段 2-1・店舗コード＋名前＋6桁の暗証番号）──────────
 const stCode    = ref(localStorage.getItem('_last_staff_code') ?? '')
@@ -137,6 +140,7 @@ function onLoginPinInput(e) {
           @click="tab = 'staff'"
         >スタッフ</button>
         <button
+          v-if="regOpen"
           class="auth-tab"
           :class="{ active: tab === 'register' }"
           @click="tab = 'register'"
@@ -170,7 +174,6 @@ function onLoginPinInput(e) {
               maxlength="6"
             />
           </PasswordReveal>
-          <p class="form-hint">まだ6桁に変えていない店は、今までの4桁でも入れます</p>
 
           <div v-if="loginError" class="form-error">{{ loginError }}</div>
 
