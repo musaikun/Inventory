@@ -76,6 +76,5 @@ export const STORAGE_KEYS = {
   tableOpen:        '_table_open_v1',      // sessionStorage: 棚卸・発注の一覧でどのグループを開いていたか（再読み込みで戻す）
   recentUnits:      '_recent_units_v1',    // 最近選んだ単位（選択肢の並びに使う・端末ごと）
   journalHours:     '_journal_hours_v1',
-  policyNoticeSeen: '_policy_notice_seen',   // ポリシーの大事な変更のお知らせを読んだ（お知らせの id・端末ごと・usePolicyNotice）
   stockAdjust:      '_stock_adjust_v1',    // 在庫の画面で入れた入出庫の下書き（記録するまで・{ shop, date, note, lines }・端末ごと）   // 日誌の「1日」で見せる時間帯 { from, to }（端末ごと・営業時間に合わせる）
 }

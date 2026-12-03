@@ -94,7 +94,6 @@ import OrderUndecidedSheet from './components/OrderUndecidedSheet.vue'
 import ConfirmSheet from './components/ConfirmSheet.vue'
 import GuestDoneView from './components/GuestDoneView.vue'
 import { askConfirm, answerConfirm, confirmState as askState } from './composables/askConfirm.js'
-import { maybeShowPolicyNotice } from './composables/usePolicyNotice.js'
 import StaffJoinPage from './components/StaffJoinPage.vue'
 import { openJournalDay } from './components/JournalPage.vue'
 import SessionListPage, { _persistedTab as homeTab, _showDashboard as dashboardOpen, _showSettings as settingsOpen, _showHistory as historyOpen, _showOrders as ordersOpen } from './components/SessionListPage.vue'
@@ -1456,9 +1455,6 @@ onMounted(async () => {
   initConnectivity()
   // スタッフの役割・足し引きを取り直す（管理者が変えたら次に開いたときに反映・段 2-3）
   if (isAuthenticated.value) refreshMe()
-  // ポリシーの大事な変更を一度だけ知らせる（RET-001・保存期間）。起動直後の画面が落ち着いてから
-  // 自動操作のブラウザ（E2E）では出さない（画面をふさいで操作の検証が止まるため。中身は usePolicyNotice.test.js で確かめる）
-  if (!navigator.webdriver) setTimeout(() => { if (isAuthenticated.value) maybeShowPolicyNotice() }, 4000)
   // アプリを開いている知らせ（管理者の「いま開いている」・段 2-5）
   startPresence()
   // 通知を受けている端末が誰のものかを揃える（担当になった人への通知・TODO A）。ログインする人が変わったときも
