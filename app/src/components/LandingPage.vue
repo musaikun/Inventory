@@ -9,9 +9,6 @@ import { isTwaApp } from '../utils/appMode.js'
 const emit = defineEmits(['started'])
 
 const isTwa   = isTwaApp()
-// version はリリースの区切りでしか変わらない。どのビルドかは commit SHA が示す（D-025）
-const version  = __APP_VERSION__
-const buildSha = __BUILD_SHA__
 
 // ── 店舗コードを持つユーザーのログイン（認証ページのログインタブへ）─────────
 function onLogin() {
@@ -38,7 +35,6 @@ async function onStart() {
       <div class="lp-logo">
         <!-- 文字ロゴ（2つめの「o」が輪・User決定 2026-11-29） -->
         <AppWordmark :size="46" class="lp-logo-name" />
-        <span class="lp-version">v{{ version }}<template v-if="buildSha"> ({{ buildSha }})</template></span>
       </div>
 
       <p class="lp-tagline">店舗の在庫と業務を、みんなで</p>
@@ -128,16 +124,6 @@ async function onStart() {
 
 .lp-logo-icon { font-size: 28px; }
 .lp-logo-name { flex: none; }
-.lp-version {
-  font-size: 11px;
-  font-weight: 700;
-  color: #7d969c;
-  background: #edf5f7;
-  border-radius: 6px;
-  padding: 2px 6px;
-  align-self: flex-start;
-  margin-top: 2px;
-}
 
 .lp-tagline {
   text-align: center;
