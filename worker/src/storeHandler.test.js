@@ -173,7 +173,7 @@ describe('storeHandler ペイロードサイズ上限', () => {
 
   it('巨大な config は 413 を返し保存しない', async () => {
     const db  = createMockD1()
-    const res = await handleConfigPut(db, code, { blob: 'x'.repeat(1_100_000) })
+    const res = await handleConfigPut(db, code, { blob: 'x'.repeat(1_600_000) })   // 設定は 1.5MB まで（CAP-001）
     expect(res._status).toBe(413)
   })
 

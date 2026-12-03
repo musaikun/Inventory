@@ -17,7 +17,7 @@ const props = defineProps({
 })
 const emit = defineEmits(['back', 'clear-master'])
 
-const { itemCount } = useConfig()
+const { itemCount, configSize } = useConfig()
 
 // ── 一括削除（店舗コード入力ゲート）─────────────────────────────
 const delOpen = ref(false)   // 開くまでは小さな文字の行だけ
@@ -49,6 +49,11 @@ async function onClear() {
     </header>
 
     <div class="mp-scroll">
+      <!-- 品目の情報が保存できる量に近い（CAP-001 段1） -->
+      <p v-if="configSize.warn" class="mm-size-warn" role="status">
+        品目の情報が保存できる量の{{ Math.min(configSize.percent, 100) }}%です。使わない品目を消すと減らせます
+      </p>
+
       <!-- 設定タブの項目（発注の設定・各種設定など） -->
       <slot name="extra" />
 
@@ -88,6 +93,7 @@ async function onClear() {
 .mp-back { border: none; background: none; color: var(--primary, #0e7490); font-size: 14px; font-weight: 700; cursor: pointer; padding: 4px 2px; }
 .mp-title { font-size: 16px; font-weight: 800; color: #12303a; }
 .mp-count { margin-left: auto; font-size: 13px; font-weight: 800; color: var(--primary, #0e7490); }
+.mm-size-warn { margin: 0 0 12px; padding: 10px 12px; border-radius: 10px; background: #fff6e5; border: 1px solid #f1d39a; color: #7a5410; font-size: 13px; line-height: 1.5; }
 .mm-del-open { display: block; margin: 18px auto 4px; border: none; background: none; font: inherit; font-size: 12px; color: #9fb3ba; text-decoration: underline; cursor: pointer; padding: 8px; }
 .mm-sec { font-size: 11.5px; font-weight: 800; letter-spacing: .06em; color: #4c6a72; padding: 14px 4px 6px; }
 .mp-scroll { padding: 14px; max-width: 620px; margin: 0 auto; }

@@ -9,7 +9,7 @@ import { inventoryLineStatements } from './inventoryLines.js'
 import { _now, clampClientMs, clampClientIso } from './workerUtils.js'
 import { securityEvent } from './securityLog.js'
 import {
-  MAX_PAYLOAD_BYTES, RESULT_WINDOW_DAYS, MAX_SESSION_LINES, MAX_LINES_PER_REQUEST,
+  MAX_PAYLOAD_BYTES, MAX_CONFIG_BYTES, RESULT_WINDOW_DAYS, MAX_SESSION_LINES, MAX_LINES_PER_REQUEST,
   MAX_INGREDIENT_LEN, MAX_UNIT_LEN, MAX_NOTE_LEN, MAX_SUPPLIER_LEN, MAX_MOVEMENT_BY_LEN, MOVEMENT_RESTORE_WINDOW_MS,
   MAX_ORDER_QTY, MAX_MOVEMENT_QTY, MAX_INVENTORY_QTY, MAX_UNIT_PRICE,
   MAX_ID_LEN, MAX_DEVICE_NAME_LEN, MAX_DEVICE_ID_LEN,
@@ -95,6 +95,16 @@ function _tooLarge(body) {
   return jsonByteLength(body) > MAX_PAYLOAD_BYTES
 }
 
+// 品目の設定は塊のまま1行に入る（CAP-001 段1）。上限を超える保存は、D1 の1行の上限（2MB）で落ちる前に止める
+const _utf8 = new TextEncoder()
+function _configTooLarge(json) {
+  const bytes = _utf8.encode(json).length
+  return bytes > MAX_CONFIG_BYTES
+    ? { _status: 413, code: 'config_too_large', bytes, limit: MAX_CONFIG_BYTES,
+        error: '品目の情報が多すぎて保存できません。使わない品目を消すか、写真・並び替えを減らしてください' }
+    : null
+}
+
 // GET /store/:code
 export async function handleStoreGet(db, code) {
   const row = await db.prepare(
@@ -125,7 +135,7 @@ export async function handleConfigGetVersioned(db, code) {
  * @returns {{ ok: true, version: number, prevVersion: number, config: object } | { _deny: Response } | { _status: number, error: string }}
  */
 export async function handleConfigPatch(db, code, patch, check, { logFor = null } = {}) {
-  if (_tooLarge(patch)) return { _status: 413, error: 'データサイズが大きすぎます' }
+  if (jsonByteLength(patch) > MAX_CONFIG_BYTES) return { _status: 413, code: 'config_too_large', error: 'データサイズが大きすぎます' }
   for (let attempt = 0; attempt < 4; attempt++) {
     const { config, version } = await handleConfigGetVersioned(db, code)
     const prev = config ?? {}
@@ -137,6 +147,8 @@ export async function handleConfigPatch(db, code, patch, check, { logFor = null 
     next = checked
     const now = _now()
     const json = JSON.stringify(next)
+    const big = _configTooLarge(json)
+    if (big) return big
     const write = config === null
       ? db.prepare('INSERT INTO store_configs (shop_code, config_json, updated_at, version) VALUES (?, ?, ?, 1) ON CONFLICT(shop_code) DO NOTHING')
         .bind(code, json, now)
@@ -161,7 +173,7 @@ export function mergeItemIds(prev, next) {
 // PUT /store/:code/config
 export async function handleConfigPut(db, code, body, { logFor = null } = {}) {
   let prevSaved = null
-  if (_tooLarge(body)) return { _status: 413, error: 'データサイズが大きすぎます' }
+  if (jsonByteLength(body) > MAX_CONFIG_BYTES) return { _status: 413, code: 'config_too_large', error: 'データサイズが大きすぎます' }
   // 写真（images）を知らない古い端末（更新前の PWA）の保存で、写真の割り当てを消さない。
   // 新しい端末は写真が0枚でも `images: {}` を送るので、キーが無いときだけ前の値を引き継ぐ。
   // 導線（axisGroupsR ほか・2026-10-30）も同じ。導線を知らない端末の保存で消さない。
@@ -191,6 +203,8 @@ export async function handleConfigPut(db, code, body, { logFor = null } = {}) {
   }
   const now = _now()
   if (body && typeof body === 'object' && '_version' in body) { body = { ...body }; delete body._version }
+  const big = _configTooLarge(JSON.stringify(body))
+  if (big) return big
   try {
     // 丸ごとの保存（古い端末）も版を進める（差分で保存する端末が、置き換わったことに気づけるように）
     // 変更の記録は同じ batch（DATA-001）

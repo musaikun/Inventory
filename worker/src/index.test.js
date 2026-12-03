@@ -483,7 +483,7 @@ describe('Worker ルーティング（特性テスト）', () => {
   it('巨大な config PUT は 413', async () => {
     const reg = await (await worker.fetch(makeReq('POST', '/auth/register', { body: { pin: '583920' } }), env)).json()
     const res = await worker.fetch(makeReq('PUT', `/store/${reg.shopCode}/config`, {
-      body: { blob: 'x'.repeat(1_100_000) }, token: reg.token,
+      body: { blob: 'x'.repeat(1_600_000) }, token: reg.token,   // 設定は 1.5MB まで（CAP-001）
     }), env)
     expect(res.status).toBe(413)
   })

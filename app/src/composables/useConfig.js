@@ -11,6 +11,7 @@ import {
 import { STORAGE_KEYS } from '../utils/storageKeys.js'
 import { isPro, FREE_ITEM_LIMIT, itemLimit, canAddItem } from '../utils/planLimits.js'
 import { toCSVRow } from '../utils/csvParse.js'
+import { CONFIG_LIMIT_BYTES, CONFIG_WARN_RATIO, configByteLength } from '../utils/configSize.js'
 import { normalizeSchedules } from '../services/orderScheduleUtil.js'
 import { normalizeAssumptions } from '../services/assumedOrderBase.js'
 import { ensureItemIds, renameItemId, itemIdFor } from '../services/itemId.js'
@@ -259,6 +260,7 @@ function _load() {
   try {
     const raw = localStorage.getItem(CONFIG_KEY)
     if (!raw) return
+    _noteConfigBytes(raw)
     const saved = JSON.parse(raw)
     // CONFIG_KEY はカスタム設定でのみ保存される（空リスト開始も含む）。
     // 空の品目リストでも軸名・グループ等を復元できるよう order 空も許容する。
@@ -271,14 +273,21 @@ function _load() {
   } catch (_) {}
 }
 
+// 品目の設定の大きさ（CAP-001 段1）。端末に保存するときの文字列から測る（重ねて JSON にしない）
+const _configBytes = ref(0)
+const _utf8 = typeof TextEncoder !== 'undefined' ? new TextEncoder() : null
+function _noteConfigBytes(json) { _configBytes.value = _utf8 ? _utf8.encode(json).length : json.length * 3 }
+
 function _saveLocalOnly() {
   try {
     config.savedAt = serverIso()
-    localStorage.setItem(CONFIG_KEY, JSON.stringify({
+    const json = JSON.stringify({
       ..._serializeConfigData(),
       manualItems: config.manualItems,
       savedAt:     config.savedAt,
-    }))
+    })
+    _noteConfigBytes(json)
+    localStorage.setItem(CONFIG_KEY, json)
     config.isCustom = true
   } catch (_) {}
 }
@@ -437,6 +446,14 @@ function _dropImportBackup() {
 
 // 取込計画を config へ適用する。ここだけが状態を書き換える。
 function _applyImportPlan(plan) {
+  // 取り込んだ後の設定が保存できる量を超えるなら、書き換える前に止める（CAP-001 段1）
+  const { summary: _s, hide: _h, unhide: _u, restoredTags: _r, packHints: _p, hasReorderColumn: _c, aliasPolicy: _a, mode: _m, ...planData } = plan
+  const after = configByteLength({ ..._serializeConfigData(), ...planData })
+  if (after > CONFIG_LIMIT_BYTES) {
+    const e = new Error(`品目の情報が多すぎて取り込めません（保存できる量の${Math.round(after / CONFIG_LIMIT_BYTES * 100)}%）。品目を分けるか、列を減らして取り込んでください`)
+    e.code = 'config_too_large'
+    throw e
+  }
   const backup = _snapshotForUndo()   // 取込前の品目マスタ
   _validateLearnedAliases(plan.order)
 
@@ -1520,6 +1537,11 @@ export function useConfig() {
   }
 
   const itemCount         = computed(() => config.order.length)
+  // 品目の設定が保存できる量のどれだけか（CAP-001 段1）。7割を超えたら画面で知らせる
+  const configSize        = computed(() => {
+    const ratio = _configBytes.value / CONFIG_LIMIT_BYTES
+    return { bytes: _configBytes.value, percent: Math.round(ratio * 100), warn: ratio >= CONFIG_WARN_RATIO }
+  })
   const learnedAliasCount = computed(() => Object.keys(learnedAliases).length)
 
   // ── 手動非表示 ────────────────────────────────────────────────────────────────
@@ -1579,6 +1601,7 @@ export function useConfig() {
     dictionary,
     masterDict,
     itemCount,
+    configSize,
     activeItemCount,
     hideItem,
     removeItemsAddedIn, restoreAddedItems,

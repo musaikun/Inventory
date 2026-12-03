@@ -30,6 +30,10 @@ export const SECURITY_ATTEMPT_RETENTION_MS = Math.max(LOGIN_WINDOW_MS, IP_RATE_W
 // 日本語（1文字=3バイト）中心の payload では実際の3倍まで通っていた。
 // D1 の row 上限（2MB）と Worker のメモリを守るのが目的なので、単位はバイトが正しい。
 export const MAX_PAYLOAD_BYTES = 1_000_000          // 1 MB JSON guard（UTF-8 bytes）
+// 品目の設定（店に1つの塊）の上限（CAP-001 段1）。D1 の1行は 2MB まで。変更履歴の分と余裕を残す。
+// 取込の差分は塊とほぼ同じ大きさになるので、設定の保存だけはこの値まで受ける。
+// app/src/utils/configSize.js の CONFIG_LIMIT_BYTES と同じ値。片方を変えたらもう片方も。
+export const MAX_CONFIG_BYTES = 1_500_000
 export const MAX_PUSH_SUBSCRIPTION_BYTES = 8 * 1024 // PushSubscription JSON guard
 
 // GET /store/:code/sessions/:id/lines で1回に返す明細の上限。

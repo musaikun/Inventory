@@ -74,3 +74,4 @@ apply_if_missing 0041_config_version.sql      idx_store_configs_version
 apply_if_missing 0042_change_log.sql          idx_change_log_target
 apply_if_missing 0043_client_errors.sql       idx_client_errors_day_fp
 apply_if_missing 0044_token_rotation.sql      idx_auth_tokens_family
+apply_if_missing 0045_cron_indexes.sql        idx_work_sessions_seen_all

@@ -176,6 +176,8 @@ ORDER BY taken_at;
   入れ替え後5分を過ぎて古いトークンが使われたら、その `family` を全部消す。
 - 期限切れは Cron Trigger で毎日削除する（`cleanupExpiredTokens`）。
 
+毎時の定期処理が店をまたいで表を丸ごと読まないよう、migration 0045 で部分索引を足した（`idx_tasks_open_progress`・`idx_tasks_open_kind`・`idx_work_sessions_seen_all`。`worker/test/cronScan.sqlite.test.js` が実行計画で見張る）。
+
 ### 4.5b item_par_levels（将来拡張・アラート/予測の基準値）
 
 「適正在庫」を持つマスタ。**アラート（過剰・不足・発注サイン）の前提**になる。
