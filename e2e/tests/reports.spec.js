@@ -14,6 +14,8 @@ test('帳票: 今月の棚卸表と在庫受払表を見て、CSV は英字の�
   await page.locator('.rpp-m').selectOption({ index: 0 })   // 今月
   await expect(page.locator('.rpp-paper')).toContainText('棚卸表')
   await expect(page.locator('.rpp-paper tbody')).toContainText('トマト')
+  await expect(page.locator('.rpp-close')).toContainText('期末棚卸高')
+  await expect(page.locator('.rpp-close')).toContainText('単価が無い 1品目は入っていません')
   await page.locator('.rpp-k', { hasText: '在庫受払表' }).click()
   await expect(page.locator('.rpp-paper thead')).toContainText('期首')
   const [dl] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: /CSV/ }).click()])

@@ -56,6 +56,17 @@ const rep = computed(() => {
   return null
 })
 const cols = computed(() => (rep.value ? viewCols(rep.value) : []))
+// 期末棚卸高（会計ソフトの決算整理・月次で入れる額・User 2026-12-04）。月の最後の棚卸の金額の合計。単価の無い品目は入らないので件数を並べる
+const closing = computed(() => {
+  if (!money.value) return null
+  const r = buildStocktakeReport(getSnapshots(), config, { ...range.value, money: true })
+  if (!r) return null
+  return { yen: r.total?.amount ?? null, date: r.rows[0]?.date ?? '', unpriced: r.rows.filter(x => x.amount == null).length }
+})
+const copied = ref(false)
+async function copyClosing() {
+  try { await navigator.clipboard.writeText(String(closing.value.yen)); copied.value = true; setTimeout(() => { copied.value = false }, 1500) } catch (_) { notify('コピーできませんでした') }
+}
 const store = computed(() => [storeName.value, shopCode.value ? `（${shopCode.value}）` : ''].join(''))
 const _base = () => `${rep.value.title}_${month.value}`
 
@@ -96,6 +107,15 @@ async function out(fmt) {
         </div>
 
         <div class="rpp-main">
+          <div v-if="closing && (kind === 'stocktake' || kind === 'ledger')" class="rpp-close">
+            <span>
+              <small>期末棚卸高（{{ Number(closing.date.slice(5, 7)) }}/{{ Number(closing.date.slice(8, 10)) }} 棚卸）</small>
+              <b>{{ closing.yen != null ? `¥${closing.yen.toLocaleString('ja-JP')}` : '—' }}</b>
+              <em>freee などの会計ソフトで、決算整理（月次なら月末）に入れる額</em>
+              <em v-if="closing.unpriced" class="warn">単価が無い {{ closing.unpriced }}品目は入っていません</em>
+            </span>
+            <button v-if="closing.yen != null" type="button" @click="copyClosing">{{ copied ? 'コピーしました' : '数字をコピー' }}</button>
+          </div>
           <div class="rpp-paper" aria-label="見本">
             <template v-if="rep">
               <div class="rpp-ph">
@@ -153,6 +173,13 @@ async function out(fmt) {
 .rpp-data span:first-child { flex: 1; min-width: 0; }
 .rpp-data b { display: block; font-size: 14px; }
 .rpp-data small { display: block; font-size: 12px; color: #4c6a72; }
+.rpp-close { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-radius: 14px; background: #fff; border: 1.5px solid #fcd34d; }
+.rpp-close span { flex: 1; min-width: 0; display: grid; gap: 1px; }
+.rpp-close small { font-size: 12px; font-weight: 800; color: #92400e; }
+.rpp-close b { font-size: 24px; font-weight: 900; color: #12303a; font-variant-numeric: tabular-nums; }
+.rpp-close em { font-style: normal; font-size: 11.5px; font-weight: 700; color: #4c6a72; }
+.rpp-close em.warn { color: #b45309; }
+.rpp-close button { flex: none; min-height: 40px; border: 1.5px solid #f59e0b; border-radius: 10px; background: #fffbeb; color: #92400e; font: inherit; font-size: 13px; font-weight: 800; padding: 0 12px; cursor: pointer; }
 .rpp-paper { background: #fff; border-radius: 8px; box-shadow: 0 4px 16px rgba(6, 34, 43, .1); padding: 14px; color: #12303a; min-height: 160px; }
 .rpp-ph { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 14px; border-bottom: 2px solid #12303a; padding-bottom: 6px; margin-bottom: 8px; }
 .rpp-ph h2 { flex: 1 1 auto; margin: 0; font-size: 18px; }
