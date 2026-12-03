@@ -1223,6 +1223,14 @@ body[data-view="session"] .voice-section { padding: 12px 12px 10px; }
      行のポインタ追従（hover）だけ足す。モバイルは :active のみで足りている。 */
   body.dt-shell .inventory-section { padding: 0 24px; }
 
+  /* 品目・在庫（ホームに重ねる画面）: 縦並びの箱の中では、中央寄せの表が中身の幅まで縮む（PCで表が細くなる・User 2026-12-03）。
+     表は幅いっぱい（上限は content-max）、上の段（切替・検索・絞り込み）も同じ幅にそろえる。下の記録の帯は左のメニューを避ける */
+  body.dt-shell .sp.embedded > .sp-body > .inventory-section { width: 100%; box-sizing: border-box; }
+  body.dt-shell .sp.embedded > .sp-body > :is(.sp-modes, .sp-search, .sp-tools, .sp-ord, .sp-ordon, .sp-hint, .sp-locked) {
+    width: calc(min(100%, var(--dt-content-max)) - 48px); box-sizing: border-box; margin-left: auto; margin-right: auto;
+  }
+  body.dt-shell .sp-bar { left: var(--dt-nav-w); width: calc(100vw - var(--dt-nav-w)); max-width: none; padding-left: 24px; padding-right: 24px; }
+
   @media (hover: hover) {
     body.dt-shell .item-row:not(.read-only):not(.conflict):hover {
       background: var(--primary-weak);

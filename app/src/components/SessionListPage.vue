@@ -103,6 +103,8 @@ function laterPin() {
 function openJournalList() { openJournalDay(localDateKey()); goTab('calendar') }
 function openJournalCalendar() { openJournalMonth(); goTab('calendar') }
 function openJournalOne(item) { openJournalItem(localDateKey(), item); goTab('calendar') }
+// 業務の「まだ入庫していない発注」→ 品目・在庫の入出庫に、その発注を入れて開く
+function receiveOrder(o) { goTab('sessions'); stockRef.value?.importOrder?.(o) }
 function goTab(next) {
   const tabs = tabsNow()
   if (!tabs.includes(next) || next === tab.value) return
@@ -483,6 +485,7 @@ onUnmounted(registerInnerLayerCloser(() => {
           @view-session="s => emit('viewSession', s)"
           @open-upgrade="r => emit('openUpgrade', r)"
           @resume="resume"
+          @receive-order="receiveOrder"
         />
       </div>
     </section>

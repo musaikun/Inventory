@@ -35,3 +35,21 @@ test('品目の詳細で前後の品目へ（ボタンと左右スワイプ）',
   await swipe(page.locator('.is-sheet'), -220)  // 左へ → 次の品目
   await expect(name).toHaveText(second)
 })
+
+test('業務の「まだ入庫していない発注」から、品目・在庫の入出庫にその発注が入る', async ({ page }) => {
+  acceptDialogs(page)
+  await registerStore(page)
+  await startFirstStocktake(page)
+  await addItemWithQty(page, 'トマト', 3)
+  await completeStocktake(page)
+  const d = new Date(Date.now() - 86400000).toISOString().slice(0, 10)
+  await page.evaluate((date) => localStorage.setItem('inventory_orders_v1', JSON.stringify([{ id: 'o1', date, supplier: '青果店', lines: [{ item: 'トマト', qty: 2 }] }])), d)
+  await page.reload()
+  const toToday = page.locator('.ht-peek.up')
+  if (await toToday.isVisible().catch(() => false)) { await toToday.click(); await page.waitForTimeout(600) }
+  await page.locator('.ht-bh-go').getByRole('button', { name: 'カレンダーを開く' }).click()
+  await expect(page.locator('.jp-ord').first()).toContainText('まだ入庫していない発注 1件')
+  await page.locator('.jp-ord').first().click()
+  await expect(page.locator('.sp-ordon')).toContainText('青果店 の発注から入れています')
+  await expect(stockCell(page, 'トマト')).toContainText('5')
+})

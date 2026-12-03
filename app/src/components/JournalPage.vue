@@ -45,7 +45,7 @@ import { tasksOn, eventsOn, aliveEvents, isEvent, overdueTasks, carriedTasks, so
 import { can, staffNames, loadStaffNames, getSessions, isAdmin } from '../composables/useAuth.js'
 import { useHistory } from '../composables/useHistory.js'
 import { useOrders } from '../composables/useOrders.js'
-import { useMovements } from '../composables/useMovements.js'
+import { useMovements, unreflectedOrders } from '../composables/useMovements.js'
 import { useDayNotes } from '../composables/useDayNotes.js'
 import { registerInnerLayerCloser } from '../composables/appMenuState.js'
 import { stockRecords, mergeOrders, mergeMovements, sortRecords, stockDateKey, stockWorkDays } from '../services/journalRecords.js'
@@ -60,7 +60,7 @@ const props = defineProps({
   stockCount: { type: Number, default: 0 },
   orderCount: { type: Number, default: 0 },
 })
-const emit = defineEmits(['viewSession', 'openUpgrade', 'resume'])
+const emit = defineEmits(['viewSession', 'openUpgrade', 'resume', 'receiveOrder'])
 
 const today = localDateKey()
 // 外（ホーム・履歴の画面）からこの日を指定して開く。'' は月だけ
@@ -87,6 +87,9 @@ onMounted(async () => {
 const { getSnapshotBySessionId } = useHistory()
 const { getOrders } = useOrders()
 const { getMovements } = useMovements()
+// まだ入庫していない発注（直近30日）。業務からも気づけるように出し、押すと品目・在庫の入出庫へ入れる（User 2026-12-03）
+const pendingOrders = computed(() => (can('move') && !props.activeSession ? unreflectedOrders(getOrders(), getMovements(), 30) : []))
+const _md = d => (d ? `${Number(d.slice(5, 7))}/${Number(d.slice(8, 10))}` : '')
 const { getNote, setNote } = useDayNotes()
 const completedStock = computed(() => sessions.value.filter(s => s.status === 'completed' && (s.type ?? 'stock') !== 'order'))
 /** その日の記録（棚卸・発注・入出庫）を時刻の順に */
@@ -362,6 +365,9 @@ async function favChecklist(cl) {
 
 <template>
   <div class="jp">
+    <button v-if="pendingOrders.length" type="button" class="jp-ord" @click="emit('receiveOrder', pendingOrders[0])">
+      <span>まだ入庫していない発注 {{ pendingOrders.length }}件<small>{{ _md(pendingOrders[0].date) }}{{ pendingOrders[0].supplier ? ` ${pendingOrders[0].supplier}` : '' }} の発注を入庫にする</small></span><b>入れる ›</b>
+    </button>
     <JournalMonth :today="today" :focus="date" :selected="open ? date : ''" :info="dayInfo" :spans="monthSpans" @pick="pick" @span="openSpan" @history="histOpen = true" />
     <!-- カレンダーからも＋で追加（日付は追加の画面で選ぶ。既定は今日・User 2026-11-08） -->
     <button v-if="canCreate && !open" type="button" class="app-fab jp-fab" aria-label="業務を追加" @click="addSheet = { date: today }"><LineIcon name="plus" size="28" stroke="2.4" /></button>
@@ -369,7 +375,13 @@ async function favChecklist(cl) {
       v-if="open && date" :key="date" :date="date" :today="today" :origin="origin" :timeline="timeline" :can-add="canCreate"
       @close="closeDay" @step="stepDay" @add="openAdd()" @check="check" @open="openItem"
       @add-at="addAt" @move="moveTask" @place="placeSomeday"
-    />
+    >
+      <template v-if="date === today" #notice>
+        <button v-if="pendingOrders.length" type="button" class="jp-ord" @click="emit('receiveOrder', pendingOrders[0])">
+          <span>まだ入庫していない発注 {{ pendingOrders.length }}件<small>{{ _md(pendingOrders[0].date) }}{{ pendingOrders[0].supplier ? ` ${pendingOrders[0].supplier}` : '' }} の発注を入庫にする</small></span><b>入れる ›</b>
+        </button>
+      </template>
+    </DayTimeline>
     <p v-if="err" class="jp-err jp-toast" role="alert">{{ err }}</p>
     <Teleport to="body">
       <div v-if="picked" class="jp-sheet-bg" @click.self="picked = null">
@@ -438,6 +450,10 @@ async function favChecklist(cl) {
 .jp-save.admins { background: #475569; color: #fff; }
 /* 月の下の凡例は＋の分だけ左へ寄せる（重ならないように） */
 .jp :deep(.jm-leg) { padding-right: 76px; justify-content: flex-start; padding-left: 12px; }
+.jp-ord { flex: none; display: flex; align-items: center; gap: 8px; margin: 8px 12px 0; padding: 9px 12px; border: 1.5px dashed #86efac; border-radius: 12px; background: #f0fdf4; color: #166534; font: inherit; font-size: 13px; font-weight: 800; text-align: left; cursor: pointer; }
+.jp-ord span { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.jp-ord small { font-size: 11.5px; font-weight: 700; color: #15803d; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.jp-ord b { flex: none; color: #15803d; }
 .jp { position: relative; display: flex; flex-direction: column; height: 100%; min-height: 480px; overflow: hidden; background: var(--surface); }
 .jp-toast { position: absolute; left: 12px; right: 12px; bottom: 12px; z-index: 9; background: #fef2f2; border-radius: 10px; padding: 8px 10px; }
 .jp-memo { min-height: 84px; padding: 8px 10px; resize: none; }

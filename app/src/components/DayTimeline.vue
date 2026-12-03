@@ -92,6 +92,7 @@ onUnmounted(registerInnerLayerCloser(() => { emit('close'); return true }))
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2"></rect><path d="M4 10h16M9 3v4M15 3v4"></path></svg>
       カレンダー<span aria-hidden="true">›</span>
     </button>
+    <slot name="notice" />
 
     <div class="dt-body">
       <div v-if="tl.allDay.length" class="dt-all">
