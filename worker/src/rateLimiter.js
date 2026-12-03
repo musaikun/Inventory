@@ -10,6 +10,8 @@ import {
 // kind ごとの窓と上限（無い kind は既定の 15分・30回）
 const KIND_LIMITS = {
   register: { windowMs: REGISTER_WINDOW_MS, max: REGISTER_MAX_PER_IP },
+  // エラーの報告（OBS-001）。壊れた端末が送り続けても D1 を埋めない（15分に30回まで）
+  errors: { windowMs: IP_RATE_WINDOW_MS, max: 30 },
 }
 function _limit(kind) {
   return KIND_LIMITS[kind] ?? { windowMs: IP_RATE_WINDOW_MS, max: IP_MAX_FAILS }
@@ -36,14 +38,14 @@ export async function isIpBlocked(db, ip, kind) {
   }
 }
 
-export async function recordIpFail(db, ip, kind) {
+export async function recordIpFail(db, ip, kind, { quiet = false } = {}) {
   try {
     const before = new Date(Date.now() - _limit(kind).windowMs).toISOString()
     await db.prepare('DELETE FROM ip_attempts WHERE ip = ? AND kind = ? AND attempted_at <= ?')
       .bind(ip, kind, before).run()
     await db.prepare('INSERT INTO ip_attempts (ip, kind, attempted_at) VALUES (?, ?, ?)')
       .bind(ip, kind, _now()).run()
-    securityEvent('ip_attempt', { ip, kind })
+    if (!quiet) securityEvent('ip_attempt', { ip, kind })
   } catch (e) {
     console.error('[rateLimiter] recordIpFail failed (fail-open):', e?.message ?? e)
   }

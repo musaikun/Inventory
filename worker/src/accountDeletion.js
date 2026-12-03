@@ -85,6 +85,8 @@ function deletionStatements(db, shopCode, requestId, completedAt, expiresAt) {
     db.prepare('DELETE FROM session_audit WHERE shop_code = ?').bind(shopCode),
     // 変更の記録（AUDIT-001・migration 0042）。トリガーは削除中の店だけ消すのを許す
     db.prepare('DELETE FROM change_log WHERE shop_code = ?').bind(shopCode),
+    // エラーの記録（OBS-001・migration 0043）のうち、この店で起きたもの
+    db.prepare('DELETE FROM client_errors WHERE shop_code = ?').bind(shopCode),
     // 破棄して24時間取り戻せるセッション（migration 0018）
     db.prepare('DELETE FROM discarded_sessions WHERE shop_code = ?').bind(shopCode),
     // カレンダーのやること（migration 0020）

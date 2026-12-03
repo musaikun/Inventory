@@ -1,3 +1,4 @@
+import { cleanupErrors } from './errorLog.js'
 import { JOIN_KIND, joinTaskText, responsibleAdmin } from './staffJoinTask.js'
 import { backfillItemIds } from './itemIdBackfill.js'
 import { sendWebPush } from './webPush.js'
@@ -174,6 +175,11 @@ export async function handleCron(env) {
     await cleanupStaffRecords(env.DB)
   } catch (error) {
     console.warn('[staff] cleanup failed:', error?.message ?? error)
+  }
+  try {
+    await cleanupErrors(env.DB)   // エラーの記録は30日（OBS-001）
+  } catch (error) {
+    console.warn('[errors] cleanup failed:', error?.message ?? error)
   }
   try {
     await env.DB.prepare('DELETE FROM push_sent WHERE sent_at < datetime(\'now\', ?)').bind(`-${SENT_KEEP_DAYS} days`).run()

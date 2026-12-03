@@ -6,6 +6,13 @@
 役割: W1のprivacy/data flow根拠。Play Console回答はA1までdraftとして扱う
 最新repository照合: 2026-10-02 / `develop@49227ff`（各証拠行の過去commitは履歴として保持）
 
+## 2026-12-03 現行差分
+
+- エラーの記録（OBS-001・migration 0043）: 画面とWorkerのエラー（種類・伏せた文面・stack・path・版・UA・ログイン中ならshop_code）を
+  自前D1の`client_errors`へ。外部へ送らない。30日で削除、account削除でその店の行を削除。Play の Data Safety では
+  「App info and performance › Crash logs / Diagnostics」（収集・共有なし・アプリの機能/分析目的）の回答候補。
+- 変更の記録（AUDIT-001・migration 0042）: 業務dataとしてD1の`change_log`へ。account削除で物理削除。
+
 ## 2026-10-02 現行差分
 
 - 品目写真は端末で縮小しmetadataを落としてから、非公開Cloudflare R2へthumb/fullを保存する。

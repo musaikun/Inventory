@@ -12,6 +12,10 @@ let _onAuthInvalidated = null
 let _invalidatedNotified = false
 export function setAuthInvalidatedHandler(fn) { _onAuthInvalidated = fn }
 
+// エラーの報告（errorReport.js が api.js を読むので、循環しないよう後から登録する）
+let _report = null
+export function setApiErrorReporter(fn) { _report = fn }
+
 export function apiFetch(path, options = {}) {
   if (!HTTP_BASE) return Promise.reject(new Error('WORKER_URL未設定'))
   // FormData（画像）は境界つきの Content-Type をブラウザに付けさせる
@@ -24,6 +28,8 @@ export function apiFetch(path, options = {}) {
     noteServerTime(r.headers?.get?.('X-Server-Time'), sent, Date.now())   // 時計のずれ（CLOCK-001）
     const body = await r.json().catch(() => ({}))
     if (r.ok) { _invalidatedNotified = false; return body }
+    // サーバーの不具合（5xx）は報告する（OBS-001。店舗コードは伏せる）
+    if (r.status >= 500) _report?.('api', { message: `HTTP ${r.status} ${options.method ?? 'GET'} ${path.replace(/\/store\/[^/]+/, '/store/:code').split('?')[0]}` })
     // 認証付きリクエストが 401 → 別端末ログイン等でトークン失効（/auth/* は対象外）
     if (r.status === 401 && token && !path.startsWith('/auth/') && !_invalidatedNotified) {
       _invalidatedNotified = true
