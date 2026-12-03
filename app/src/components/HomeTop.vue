@@ -303,7 +303,8 @@ const _runBadge = (live, kind) => ({ text: live ? '進行中' : '中断中', kin
 // 業務の数は以前のナビのバッジと同じ: 他の端末が足したやることがあれば「新着」、無ければ今日のまだの数
 const shortcuts = computed(() => [
   // 業務はメニューに置かない。ホームの本日の状況（一覧・カレンダー）から開く（User 2026-11-30）
-  { key: 'inventory', label: '在庫', big: true, d: ['M3 8l9-5 9 5v8l-9 5-9-5z', 'M3 8l9 5 9-5M12 13v8'] },
+  // 他と同じ線のアイコン（以前は濃い紺で塗っていて、何かの途中に見えた・User 2026-12-03）
+  { key: 'inventory', label: '在庫', d: ['M3 8l9-5 9 5v8l-9 5-9-5z', 'M3 8l9 5 9-5M12 13v8'] },
   { key: 'stock', label: '棚卸', run: !!props.activeSession, live: stockLive.value,
     badge: props.activeSession ? _runBadge(stockLive.value, 'cy') : null,
     d: ['M9 4h6v3H9zM7 5H5v15h14V5h-2', 'M8 12l2.5 2.5L16 9'] },
@@ -489,7 +490,7 @@ const gid = `ht-${Math.random().toString(36).slice(2, 8)}`
     </button>
     <div class="ht-grid">
       <button
-        v-for="s in shortcuts" :key="s.key" type="button" :class="['ht-sc', { hot: s.hot, ord: s.ord, run: s.run, live: s.live, big: s.big, soon: s.soon }]"
+        v-for="s in shortcuts" :key="s.key" type="button" :class="['ht-sc', { hot: s.hot, ord: s.ord, run: s.run, live: s.live, soon: s.soon }]"
         :aria-label="s.run ? `${s.label}（${s.badge.text}）を続ける` : s.soon ? `${s.label}（準備中）` : undefined"
         :disabled="s.soon || (s.key === 'stock' && startingKind === 'stock') || (s.key === 'order' && startingKind === 'order')"
         @click="onShortcut(s.key)"
@@ -738,7 +739,6 @@ button.ht-rc { cursor: pointer; }
 .ht-sc.soon b { color: #9aabb0; }
 .ht-soon { display: block; margin-top: 1px; font-size: 9.5px; font-weight: 800; color: #9aabb0; }
 .ht-ic { width: 44px; height: 44px; margin: 0 auto 7px; border-radius: 14px; display: grid; place-items: center; color: var(--primary); background: linear-gradient(145deg, #ecfeff, #e0f2fe); }
-.ht-sc.big .ht-ic { color: #fff; background: linear-gradient(145deg, #0e7490, #0b3b48); }   /* 業務・在庫（以前のタブ） */
 .ht-sc.hot .ht-ic { color: #fff; background: linear-gradient(145deg, #0e7490, #0b3b48); box-shadow: 0 0 0 2px rgba(34,211,238,.35), 0 6px 14px rgba(14,116,144,.35); }
 .ht-sc.ord .ht-ic { color: #c2410c; background: linear-gradient(145deg, #fff7ed, #ffedd5); }
 /* 始まっている棚卸・発注: 光る（中断中は止まったまま、進行中は外の輪が回って後ろが脈打つ） */
