@@ -12,10 +12,13 @@
  *   （一覧で書き換えられると、見込みの根拠も発注の推奨も崩れる）
  * - 入庫の日付（期限・買った日）から、期限が近い・切れた品目を一覧に出す（User決定 2026-10-27）
  * - 右下の「＋」で1品目ずつ追加。行をタップすると品目シート（入庫・出庫・品目の情報・品目のカレンダー）
+ * - そのまま入出庫（User決定 2026-12-03）: 行の在庫の両側の＋−、数を押すとテンキー（StockQtySheet）。
+ *   押しただけでは保存しない（下書き・端末に残す）。下の帯の「記録」で入庫・出庫として残す（services/stockAdjust.js）。
+ *   入出庫の権限が無い人・棚卸の最中・要確認/非表示の絞り込みでは出さない
  */
 import { notify } from '../composables/askConfirm.js'
 import LineIcon from './LineIcon.vue'
-import { ref, computed, onUnmounted } from 'vue'
+import { ref, computed, watch, onUnmounted } from 'vue'
 import { can, denyMessage } from '../composables/useAuth.js'
 import DismissibleHint from './DismissibleHint.vue'
 import { useConfig, itemIdOf } from '../composables/useConfig.js'
@@ -34,6 +37,11 @@ import HiddenItemsList from './HiddenItemsList.vue'
 import { useHistory } from '../composables/useHistory.js'
 import { itemCheckRows, ITEM_CHECKS } from '../utils/itemCheck.js'
 import { stockDatesOf, expiryOf, expiryLabel, lastDateKind } from '../services/stockDates.js'
+import StockQtySheet from './StockQtySheet.vue'
+import { stepOf, bump, setQty, draftRecords, draftLabel } from '../services/stockAdjust.js'
+import { shopCode } from '../composables/useStore.js'
+import { localDateKey } from '../utils/localDate.js'
+import { STORAGE_KEYS } from '../utils/storageKeys.js'
 
 // embedded: ホーム（SessionListPage）の中に置くとき。見出しと戻るを出さず、上の段は #top スロットで差し込む
 const props = defineProps({
@@ -71,6 +79,70 @@ function onRegister(item, { in: inQ = 0, out: outQ = 0, lotDate = '', lotKind = 
     if (rec) saveMovementToD1(rec)
   }
 }
+
+// ── そのまま入出庫（User決定 2026-12-03）──────────────────────────────
+const canAdjust = computed(() => !locked.value && !props.stocktakeOpen && can('move') && activeFilter.value !== 'check' && activeFilter.value !== 'hidden')
+function _loadDraft() {
+  try {
+    const d = JSON.parse(localStorage.getItem(STORAGE_KEYS.stockAdjust) || 'null')
+    if (d && typeof d.lines === 'object' && d.shop === (shopCode.value || '')) return d
+  } catch (_) { /* 読めなければ空から */ }
+  return null
+}
+const _d0 = _loadDraft()
+const draft = ref(_d0?.lines ?? {})
+const draftDate = ref(_d0?.date || localDateKey())
+const draftNote = ref(_d0?.note || '')
+// 別のアプリへ行って戻っても消えないように、記録するまで端末に残す
+watch([draft, draftDate, draftNote], () => {
+  try {
+    if (Object.keys(draft.value).length) localStorage.setItem(STORAGE_KEYS.stockAdjust, JSON.stringify({ shop: shopCode.value || '', date: draftDate.value, note: draftNote.value, lines: draft.value }))
+    else localStorage.removeItem(STORAGE_KEYS.stockAdjust)
+  } catch (_) { /* 残せなくても今は動く */ }
+}, { deep: true })
+const hasDraft = computed(() => Object.keys(draft.value).length > 0)
+// ＋で入れた品目には、前にその品目で仕入れ日を使っていれば今日（記録の日付）を付ける。期限はテンキーで
+function _autoLot(item) {
+  if (draft.value[item]?.lotDate) return null
+  return lastDateKind(item, _moves.value) === 'buy' ? { lotDate: draftDate.value, lotKind: 'buy' } : null
+}
+function onStep(item, dir) {
+  if (!canAdjust.value) return
+  draft.value = bump(draft.value, item, dir * stepOf(dir, config.lotSizes?.[item]), dir > 0 ? _autoLot(item) : null)
+}
+const qtyOpen = ref(null)   // テンキーを開いている品目
+function onQtyConfirm(p) { const item = qtyOpen.value; qtyOpen.value = null; if (item) draft.value = setQty(draft.value, item, p.qty, p) }
+function draftAfter(item) {
+  const d = draft.value[item]?.qty ?? 0, st = stockOf(item)
+  return st == null ? null : Math.round((st + d) * 1000) / 1000
+}
+const fmtDelta = q => `${q > 0 ? '+' : '−'}${Math.abs(q)}`
+function clearDraft() { draft.value = {}; draftNote.value = '' }
+// 記録したあと: 変えた品目を少しの間だけ色で示す・数秒「元に戻す」
+const flash = ref({})
+const recMsg = ref(null)   // { text, ids }
+let _flashT = null, _recT = null
+function recordDraft() {
+  if (!hasDraft.value || !canAdjust.value) return
+  const label = draftLabel(draft.value)
+  const marks = Object.fromEntries(Object.entries(draft.value).map(([k, v]) => [k, v.qty > 0 ? 'in' : 'out']))
+  const ids = []
+  for (const r of draftRecords(draft.value, { unitOf, order: config.order })) {
+    const rec = saveMovement({ type: r.type, date: draftDate.value, note: draftNote.value, by: deviceName.value || '', byId: actorId(), lines: r.lines })
+    if (rec) { ids.push(rec.id); _send(rec) }
+  }
+  draft.value = {}; draftNote.value = ''; draftDate.value = localDateKey()
+  flash.value = marks
+  clearTimeout(_flashT); _flashT = setTimeout(() => { flash.value = {} }, 3000)
+  recMsg.value = { text: `${label}を記録しました`, ids }
+  clearTimeout(_recT); _recT = setTimeout(() => { recMsg.value = null }, 6000)
+}
+function undoRecord() {
+  for (const id of recMsg.value?.ids ?? []) _send(voidMovement(id))
+  recMsg.value = null; flash.value = {}
+  clearTimeout(_recT)
+}
+onUnmounted(() => { clearTimeout(_flashT); clearTimeout(_recT) })
 
 const search = ref('')
 
@@ -155,7 +227,7 @@ function checkLabel(item) {
 // サンプルの品目リスト（まだ自分のリストを持っていない）も「0件」として扱う。
 // サンプルを在庫として並べると、自分の店の品目と区別がつかない
 const isEmpty = computed(() => (config.order || []).length === 0 || !config.isCustom)
-defineExpose({ reorderCount, openAdd: () => openAdd(), showCheck: () => { filter.value = 'check' } })
+defineExpose({ reorderCount, openAdd: () => openAdd(), showCheck: () => { filter.value = 'check' }, hasDraft: () => hasDraft.value, draftSize: () => Object.keys(draft.value).length, clearDraft })
 
 // ── シート ───────────────────────────────
 const detailTarget = ref(null)   // 品目シート
@@ -210,6 +282,7 @@ function onItemDeleted(name) {
 onUnmounted(() => { clearTimeout(_delT); clearTimeout(_mergeT) })
 // 端末の戻る操作は、ページを閉じる前に上のシートから閉じる（既存の段に乗せる）
 onUnmounted(registerInnerLayerCloser(() => {
+  if (qtyOpen.value) { qtyOpen.value = null; return true }
   if (dupOpen.value) { dupOpen.value = ''; return true }
   if (form.value) { closeForm(); return true }
   if (detailTarget.value) { detailTarget.value = null; return true }
@@ -286,20 +359,53 @@ onUnmounted(registerInnerLayerCloser(() => {
           <div v-if="activeFilter === 'check'" class="sp-cell chk">
             <span class="sp-cell-why">{{ checkLabel(row.item) }}</span>
           </div>
-          <div v-else :class="['sp-cell', { low: needsReorder(row.item), none: stockOf(row.item) == null, [`exp-${expiryMap.get(row.item)?.level}`]: expiryMap.has(row.item) }]">
-            <span class="sp-cell-basis">{{ expiryMap.has(row.item) ? expiryText(row.item) : needsReorder(row.item) ? `要補充 ・ 発注点 ${config.reorderPoints?.[row.item]}` : (baseShort(row.item) || '棚卸なし') }}</span>
-            <span class="sp-cell-val">
-              <template v-if="stockOf(row.item) != null">{{ stockOf(row.item) }}<span class="qty-unit">{{ unitOf(row.item) }}</span></template>
-              <template v-else>—</template>
-            </span>
+          <div v-else :class="['sp-adj', { on: canAdjust }]">
+            <button v-if="canAdjust" type="button" class="sp-pm m" :aria-label="`${row.item}を1減らす`" @click.stop="onStep(row.item, -1)">−</button>
+            <component
+              :is="canAdjust ? 'button' : 'div'" :type="canAdjust ? 'button' : undefined"
+              :aria-label="canAdjust ? `${row.item}の数を入れる` : undefined"
+              :class="['sp-cell', { low: needsReorder(row.item), none: stockOf(row.item) == null && !draft[row.item], [`exp-${expiryMap.get(row.item)?.level}`]: expiryMap.has(row.item),
+                         'd-in': draft[row.item]?.qty > 0, 'd-out': draft[row.item]?.qty < 0, 'f-in': flash[row.item] === 'in', 'f-out': flash[row.item] === 'out' }]"
+              @click.stop="canAdjust ? (qtyOpen = row.item) : (detailTarget = row.item)"
+            >
+              <span v-if="draft[row.item]" class="sp-cell-basis d">{{ fmtDelta(draft[row.item].qty) }}{{ unitOf(row.item) }}<template v-if="draft[row.item].lotKind === 'exp'"> ・ 期限 {{ draft[row.item].lotDate.slice(5).replace('-', '/') }}</template></span>
+              <span v-else class="sp-cell-basis">{{ expiryMap.has(row.item) ? expiryText(row.item) : needsReorder(row.item) ? `要補充 ・ 発注点 ${config.reorderPoints?.[row.item]}` : (baseShort(row.item) || '棚卸なし') }}</span>
+              <span class="sp-cell-val">
+                <template v-if="draft[row.item] && draftAfter(row.item) != null">{{ draftAfter(row.item) }}<span class="qty-unit">{{ unitOf(row.item) }}</span></template>
+                <template v-else-if="draft[row.item]">{{ fmtDelta(draft[row.item].qty) }}<span class="qty-unit">{{ unitOf(row.item) }}</span></template>
+                <template v-else-if="stockOf(row.item) != null">{{ stockOf(row.item) }}<span class="qty-unit">{{ unitOf(row.item) }}</span></template>
+                <template v-else>—</template>
+              </span>
+            </component>
+            <button v-if="canAdjust" type="button" class="sp-pm p" :aria-label="`${row.item}を${stepOf(1, config.lotSizes?.[row.item])}入れる`" @click.stop="onStep(row.item, 1)">＋</button>
           </div>
         </template>
         <template #filters><span></span></template>
       </InventoryTable>
       </template>
 
-      <button v-if="!locked" class="app-fab sp-fab" type="button" aria-label="品目を追加" @click="openAdd"><LineIcon name="plus" size="28" stroke="2.4" /></button>
+      <button v-if="!locked && !hasDraft" class="app-fab sp-fab" type="button" aria-label="品目を追加" @click="openAdd"><LineIcon name="plus" size="28" stroke="2.4" /></button>
+
+      <!-- そのまま入出庫の帯: 記録するまで保存しない（User決定 2026-12-03） -->
+      <div v-if="hasDraft && canAdjust" class="sp-bar" role="region" aria-label="入出庫の記録">
+        <div class="sp-bar-r">
+          <input v-model="draftDate" type="date" class="sp-bar-in date" aria-label="日付" />
+          <input v-model="draftNote" type="text" maxlength="60" class="sp-bar-in" placeholder="メモ（任意）例: 火曜の納品分" aria-label="メモ" />
+        </div>
+        <div class="sp-bar-r">
+          <button type="button" class="sp-bar-x" @click="clearDraft">やめる</button>
+          <button type="button" class="sp-bar-go" @click="recordDraft">記録（{{ draftLabel(draft) }}）</button>
+        </div>
+      </div>
+      <div v-if="recMsg" class="sp-rec" role="status"><span>{{ recMsg.text }}</span><button type="button" @click="undoRecord">元に戻す</button></div>
     </div>
+
+    <StockQtySheet
+      v-if="qtyOpen"
+      :item="qtyOpen" :unit="unitOf(qtyOpen)" :stock="stockOf(qtyOpen)" :current="draft[qtyOpen] ?? null"
+      :lot="config.lotSizes?.[qtyOpen] ?? null" :date-kind="lastDateKind(qtyOpen, _moves)"
+      @confirm="onQtyConfirm" @cancel="qtyOpen = null"
+    />
 
     <ItemStockSheet
       v-if="detailTarget && !form"
@@ -409,6 +515,28 @@ onUnmounted(registerInnerLayerCloser(() => {
 .sp-cell.low { border-color: #fdba74; background: #fff7ed; }
 .sp-cell.low .sp-cell-basis, .sp-cell.low .sp-cell-val { color: #c2410c; }
 .sp-cell.none .sp-cell-val { color: #bfd6dc; }
+/* そのまま入出庫（User決定 2026-12-03） */
+.sp-adj { display: flex; align-items: center; justify-content: flex-end; gap: 4px; }
+.sp-adj > button.sp-cell { font: inherit; cursor: pointer; }
+.sp-pm { flex: none; width: 30px; height: 30px; border-radius: 9px; border: none; background: #eef4f6; color: #7d969c; font: inherit; font-size: 17px; font-weight: 900; line-height: 1; cursor: pointer; padding: 0; -webkit-tap-highlight-color: transparent; }
+.sp-pm:active { transform: scale(.94); }
+.sp-pm.p:active, .sp-adj:has(.d-in) .sp-pm.p { background: #dcfce7; color: #15803d; }
+.sp-pm.m:active, .sp-adj:has(.d-out) .sp-pm.m { background: #fee2e2; color: #b91c1c; }
+.sp-cell.d-in { border-color: #16a34a; background: #f0fdf4; }
+.sp-cell.d-in .sp-cell-basis, .sp-cell.d-in .sp-cell-val { color: #15803d; }
+.sp-cell.d-out { border-color: #dc2626; background: #fef2f2; }
+.sp-cell.d-out .sp-cell-basis, .sp-cell.d-out .sp-cell-val { color: #b91c1c; }
+.sp-cell-basis.d { font-weight: 900; }
+.sp-cell.f-in { background: #dcfce7; transition: background .6s; }
+.sp-cell.f-out { background: #fee2e2; transition: background .6s; }
+.sp-bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; display: grid; gap: 6px; padding: 8px 12px calc(10px + env(safe-area-inset-bottom, 0px)); background: #fff; border-top: 1px solid #d6e6ea; box-shadow: 0 -6px 18px rgba(6,34,43,.08); }
+.sp-bar-r { display: flex; gap: 6px; }
+.sp-bar-in { flex: 1; min-width: 0; min-height: 38px; border: 1.5px solid #d6e6ea; border-radius: 10px; padding: 0 10px; font: inherit; font-size: 14px; background: #f6fafb; color: #12303a; }
+.sp-bar-in.date { flex: none; width: 140px; }
+.sp-bar-x { flex: none; min-height: 44px; border: 1.5px solid #d6e6ea; border-radius: 11px; background: #fff; padding: 0 14px; font: inherit; font-weight: 800; color: #4c6a72; cursor: pointer; }
+.sp-bar-go { flex: 1; min-height: 44px; border: none; border-radius: 11px; background: #0e7490; color: #fff; font: inherit; font-size: 15px; font-weight: 900; cursor: pointer; }
+.sp-rec { position: fixed; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); z-index: 31; display: flex; align-items: center; gap: 12px; width: max-content; max-width: calc(100vw - 24px); padding: 10px 10px 10px 16px; border-radius: 14px; background: #12303a; color: #fff; font-size: 13.5px; font-weight: 700; box-shadow: 0 8px 24px rgba(0,0,0,.25); }
+.sp-rec button { flex: none; border: none; border-radius: 9px; padding: 7px 12px; background: #fff; color: #0e7490; font: inherit; font-weight: 800; cursor: pointer; }
 .sp-cell.exp-soon { border-color: #fcd34d; background: #fffbeb; }
 .sp-cell.exp-soon .sp-cell-basis { color: #b45309; }
 .sp-cell.exp-over { border-color: #fca5a5; background: #fef2f2; }

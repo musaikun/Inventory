@@ -1,0 +1,79 @@
+// 在庫の画面でそのまま入出庫（User決定 2026-12-03）: 行の＋−・数を押してテンキー・下の帯で記録・元に戻す
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
+import { createApp, h, nextTick } from 'vue'
+
+vi.mock('../utils/api.js', () => ({ HTTP_BASE: 'https://worker.test', apiFetch: vi.fn(async () => ({})), setAuthInvalidatedHandler: vi.fn() }))
+
+let app = null, host = null, cfg
+async function mount(props = {}) {
+  const { default: Page } = await import('./StockPage.vue')
+  host = document.createElement('div'); document.body.appendChild(host)
+  app = createApp({ render: () => h(Page, props) }); app.mount(host)
+  await tick()
+}
+const tick = async () => { for (let i = 0; i < 4; i++) await nextTick() }
+async function click(el) { el.dispatchEvent(new MouseEvent('click', { bubbles: true })); await tick() }
+const $ = s => document.body.querySelector(s)
+const pm = (item, d) => host.querySelector(`[aria-label^="${item}を"][aria-label$="${d}"]`)
+const cell = item => host.querySelector(`[aria-label="${item}の数を入れる"]`)
+const moves = async () => (await import('../composables/useMovements.js')).useMovements().getMovements()
+
+beforeEach(async () => {
+  localStorage.clear(); vi.resetModules()
+  const { useConfig } = await import('../composables/useConfig.js')
+  cfg = useConfig(); cfg.setEmptyList()
+  cfg.addItem('トマト', 100, '野菜', '個'); cfg.addItem('牛乳', 200, '乳製品', '本')
+  cfg.config.lotSizes = { 牛乳: '12' }
+})
+afterEach(() => { app?.unmount(); host?.remove(); app = null; host = null; document.body.innerHTML = '' })
+
+describe('在庫の画面でそのまま入出庫', () => {
+  it('＋−は押しただけでは保存せず、下の帯の「記録」で入庫・出庫に分けて残す。牛乳の＋は1ケース（12）', async () => {
+    await mount()
+    await click(pm('トマト', '1入れる')); await click(pm('トマト', '1入れる'))
+    await click(pm('牛乳', '12入れる'))
+    await click(pm('トマト', '1減らす')); await click(pm('トマト', '1減らす')); await click(pm('トマト', '1減らす'))
+    expect(await moves()).toEqual([])
+    expect(cell('トマト').textContent).toContain('−1')
+    expect(cell('牛乳').textContent).toContain('+12')
+    const go = $('.sp-bar-go')
+    expect(go.textContent).toBe('記録（入庫1・出庫1）')
+    // 帯にいる間は＋（品目の追加）を出さない
+    expect(host.querySelector('.sp-fab')).toBeNull()
+    await click(go)
+    const ms = await moves()
+    expect(ms.map(m => [m.type, m.lines.map(l => [l.item, l.qty])]).sort()).toEqual([['in', [['牛乳', 12]]], ['out', [['トマト', 1]]]])
+    expect($('.sp-bar')).toBeNull()
+    expect($('.sp-rec').textContent).toContain('入庫1・出庫1を記録しました')
+    await click([...$('.sp-rec').querySelectorAll('button')].find(b => b.textContent === '元に戻す'))
+    expect(await moves()).toEqual([])   // 取り消した記録は有効な一覧から消える
+  })
+
+  it('数を押すとテンキー。ケースで入れると在庫の単位に直し、期限を付けられる。下書きは端末に残る', async () => {
+    await mount()
+    await click(cell('牛乳'))
+    expect($('.sq')).not.toBeNull()
+    await click([...$('.sq-unit').querySelectorAll('button')].find(b => b.textContent.startsWith('ケース')))
+    for (const d of '10') await click([...$('.sq').querySelectorAll('.numpad-btn')].find(b => b.textContent === d))
+    expect($('.sq-after').textContent).toContain('＝ 120本')
+    await click([...$('.sq-lot').querySelectorAll('button')].find(b => b.textContent === '期限'))
+    const date = $('.sq-lot input'); date.value = '2026-12-09'; date.dispatchEvent(new Event('input')); await tick()
+    await click($('.sq-btn.pri'))
+    expect(cell('牛乳').textContent).toContain('+120')
+    expect(cell('牛乳').textContent).toContain('期限 12/09')
+    const saved = JSON.parse(localStorage.getItem('_stock_adjust_v1'))
+    expect(saved.lines.牛乳).toMatchObject({ qty: 120, lotDate: '2026-12-09', lotKind: 'exp' })
+    // 開き直しても下書きが残っている
+    app.unmount(); host.remove(); await mount()
+    expect(cell('牛乳').textContent).toContain('+120')
+    await click($('.sp-bar-x'))   // やめる
+    expect($('.sp-bar')).toBeNull()
+    expect(localStorage.getItem('_stock_adjust_v1')).toBeNull()
+  })
+
+  it('棚卸の最中は＋−を出さない（数を押すと品目の情報）', async () => {
+    await mount({ stocktakeOpen: true })
+    expect(pm('トマト', '1入れる')).toBeNull()
+    expect(cell('トマト')).toBeNull()
+  })
+})

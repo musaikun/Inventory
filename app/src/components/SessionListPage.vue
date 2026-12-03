@@ -112,8 +112,13 @@ function goTab(next) {
 // 業務・在庫を閉じてホームへ（右へ滑らせて消す）。右へ引いて戻るときは、引いた動きのまま goTab('home')
 const leavingSub = ref('')
 let _leaveT = null
-function closeSub() {
+async function closeSub() {
   if (tab.value === 'home') return
+  // 在庫で入れた入出庫を記録していない（下書きは端末に残る・User決定 2026-12-03）
+  if (tab.value === 'sessions' && stockRef.value?.hasDraft?.()) {
+    const n = stockRef.value.draftSize()
+    if (!await askConfirm({ title: '記録していない入出庫があります', body: `${n}品目の数を入れたまま、まだ記録していません。入れた数は残るので、あとで続きから記録できます。`, ok: '残して戻る', cancel: '戻らない' })) return
+  }
   const reduce = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
   if (reduce || typeof requestAnimationFrame !== 'function') { goTab('home'); return }
   leavingSub.value = tab.value
@@ -121,7 +126,8 @@ function closeSub() {
 }
 onUnmounted(() => clearTimeout(_leaveT))
 const stockSub = ref(null), workSub = ref(null)
-const stockBack = useSwipeBack(stockSub, { onBack: () => goTab('home') })
+// 記録していない入出庫があるときは、右へ引いて戻らない（「‹ ホーム」で確かめてから）
+const stockBack = useSwipeBack(stockSub, { onBack: () => goTab('home'), enabled: () => !stockRef.value?.hasDraft?.() })
 const workBack = useSwipeBack(workSub, { onBack: () => goTab('home') })
 // カレンダーを開いたら、発注・入出庫の記録を取り込み直す（App が受ける）
 watch(tab, t => { if (t === 'calendar') emit('calendarShown') }, { immediate: true })
