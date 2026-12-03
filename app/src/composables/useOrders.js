@@ -1,3 +1,4 @@
+import { serverIso } from '../utils/clock.js'
 import { localDateKey } from '../utils/localDate.js'
 import { reactive, ref, toRaw } from 'vue'
 import { STORAGE_KEYS } from '../utils/storageKeys.js'
@@ -79,7 +80,7 @@ export function useOrders() {
       supplier:  supplier || '',
       axis:      axis || '',
       sessionId: sessionId || null,
-      savedAt:   new Date().toISOString(),
+      savedAt:   serverIso(),
       lines:     cleanLines,
     }
     _data.list.push(rec)
@@ -105,7 +106,7 @@ export function useOrders() {
       supplier:  supplier || '',
       axis:      axis || '',
       sessionId: sessionId || null,
-      savedAt:   new Date().toISOString(),
+      savedAt:   serverIso(),
       lines:     cleanLines,
     }
     if (i >= 0) _data.list.splice(i, 1, rec)

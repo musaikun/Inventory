@@ -1,4 +1,5 @@
 import { STORAGE_KEYS } from './storageKeys.js'
+import { noteServerTime } from './clock.js'
 
 // VITE_SYNC_WORKER_URL の正規化（HTTP用・WebSocket用）を一元管理
 const RAW = (import.meta.env.VITE_SYNC_WORKER_URL ?? '').replace(/\/$/, '')
@@ -18,7 +19,9 @@ export function apiFetch(path, options = {}) {
   const headers = { ...(isForm ? {} : { 'Content-Type': 'application/json' }), ...(options.headers ?? {}) }
   const token = localStorage.getItem(STORAGE_KEYS.authToken)
   if (token) headers['Authorization'] = `Bearer ${token}`
+  const sent = Date.now()
   return fetch(`${HTTP_BASE}${path}`, { ...options, headers }).then(async r => {
+    noteServerTime(r.headers?.get?.('X-Server-Time'), sent, Date.now())   // 時計のずれ（CLOCK-001）
     const body = await r.json().catch(() => ({}))
     if (r.ok) { _invalidatedNotified = false; return body }
     // 認証付きリクエストが 401 → 別端末ログイン等でトークン失効（/auth/* は対象外）

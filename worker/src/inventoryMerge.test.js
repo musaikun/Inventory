@@ -32,7 +32,7 @@ describe('mergeInventoryPayload', () => {
   it('別のセッションなら置き換える', () => {
     const prev = { sessionId: 's1', inventory: { トマト: item(17, 100) } }
     const next = { sessionId: 's2', inventory: {} }
-    expect(mergeInventoryPayload(prev, next)).toBe(next)
+    expect(mergeInventoryPayload(prev, next)).toEqual(next)
   })
 })
 

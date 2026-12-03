@@ -8,6 +8,7 @@ import {
 import { verifyAuthToken } from './authHandler.js'
 import { authContext, ctxCan } from './staffHandler.js'
 import { securityEvent } from './securityLog.js'
+import { clampClientMs } from './workerUtils.js'   // 端末の時刻は未来すぎれば今（CLOCK-001）
 
 // 監査ログのチャンクキー。ゼロ埋めして key の昇順＝時系列順にする。
 const AUDIT_PREFIX = 'audit:'
@@ -23,7 +24,7 @@ function _normNotes(src, now = Date.now()) {
     if (String(k).length > MAX_INGREDIENT_LEN || typeof v?.text !== 'string') continue
     const text = v.text.trim().slice(0, MAX_NOTE_LEN)
     if (!text) continue
-    out[k] = { text, by: String(v.by ?? '').slice(0, MAX_DEVICE_NAME_LEN), at: typeof v.at === 'number' ? v.at : now }
+    out[k] = { text, by: String(v.by ?? '').slice(0, MAX_DEVICE_NAME_LEN), at: clampClientMs(v.at, now) }
   }
   return out
 }
@@ -830,7 +831,7 @@ export class RoomDO {
                   qty:       v.qty,
                   unit:      String(v.unit      ?? '').slice(0, MAX_UNIT_LEN),
                   enteredBy: String(v.enteredBy ?? '').slice(0, MAX_DEVICE_NAME_LEN),
-                  updatedAt: typeof v.updatedAt === 'number' ? v.updatedAt : now,
+                  updatedAt: clampClientMs(v.updatedAt, now),
                 }
               }
             }
@@ -851,7 +852,7 @@ export class RoomDO {
                   lot:         Number.isFinite(Number(v.lot)) && Number(v.lot) > 0 ? Number(v.lot) : 1,
                   enteredBy:   String(v.enteredBy ?? '').slice(0, MAX_DEVICE_NAME_LEN),
                   enteredById: String(v.enteredById ?? '').slice(0, MAX_DEVICE_ID_LEN),
-                  updatedAt:   typeof v.updatedAt === 'number' ? v.updatedAt : now,
+                  updatedAt:   clampClientMs(v.updatedAt, now),
                 }
               }
             }
@@ -863,7 +864,7 @@ export class RoomDO {
               if (String(k).length <= 200) {
                 broadcastFlags[k] = {
                   by: String(v?.by ?? '').slice(0, MAX_DEVICE_NAME_LEN),
-                  at: typeof v?.at === 'number' ? v.at : now,
+                  at: clampClientMs(v?.at, now),
                 }
               }
             }

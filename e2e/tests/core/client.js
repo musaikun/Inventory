@@ -15,7 +15,7 @@ export async function api(method, path, { token, body } = {}) {
     headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
     body: body === undefined ? undefined : JSON.stringify(body),
   })
-  return { status: res.status, body: await res.json().catch(() => null) }
+  return { status: res.status, body: await res.json().catch(() => null), headers: res.headers }
 }
 
 /** 店を新しく作る → { code, token } */

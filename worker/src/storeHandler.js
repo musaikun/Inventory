@@ -5,7 +5,7 @@ import { itemIdMapJson, itemIdFromMapSql } from './itemId.js'
 import { canUnmark } from './taskRights.js'
 import { dayJst } from './taskWrite.js'
 import { inventoryLineStatements } from './inventoryLines.js'
-import { _now } from './workerUtils.js'
+import { _now, clampClientMs, clampClientIso } from './workerUtils.js'
 import { securityEvent } from './securityLog.js'
 import {
   MAX_PAYLOAD_BYTES, RESULT_WINDOW_DAYS, MAX_SESSION_LINES, MAX_LINES_PER_REQUEST,
@@ -220,7 +220,9 @@ export async function handleInventoryGet(db, code) {
  * 品目は updatedAt の新しい方を採る。removedAt（未入力に戻した時刻）より古い品目は落とす。
  * 別のセッション・セッション不明のときは従来どおり置き換える。
  */
-export function mergeInventoryPayload(prev, next) {
+export function mergeInventoryPayload(prev, next, now = Date.now()) {
+  next = clampInventoryTimes(next, now)
+  prev = clampInventoryTimes(prev, now)   // 以前に入った未来の時刻も、ここで今に戻す
   if (!prev || !next?.sessionId || prev.sessionId !== next.sessionId) return next
   const removedAt = { ...(prev.removedAt ?? {}) }
   for (const [k, at] of Object.entries(next.removedAt ?? {})) {
@@ -253,16 +255,44 @@ export function mergeInventoryPayload(prev, next) {
   }
 }
 
+/** 端末から来た時刻（品目ごとの updatedAt・removedAt・備考の at）の未来すぎる値を今に丸める（CLOCK-001） */
+export function clampInventoryTimes(p, now = Date.now()) {
+  if (!p || typeof p !== 'object') return p
+  const out = { ...p }
+  if (p.inventory && typeof p.inventory === 'object') {
+    out.inventory = {}
+    for (const [k, v] of Object.entries(p.inventory)) out.inventory[k] = v && typeof v === 'object' && 'updatedAt' in v ? { ...v, updatedAt: clampClientMs(v.updatedAt, now) } : v
+  }
+  if (p.removedAt && typeof p.removedAt === 'object') {
+    out.removedAt = {}
+    for (const [k, at] of Object.entries(p.removedAt)) out.removedAt[k] = typeof at === 'number' ? clampClientMs(at, now) : at
+  }
+  if (p.notes && typeof p.notes === 'object') {
+    out.notes = {}
+    for (const [k, v] of Object.entries(p.notes)) out.notes[k] = v && typeof v === 'object' && typeof v.at === 'number' ? { ...v, at: clampClientMs(v.at, now) } : v
+  }
+  if (typeof p.savedAt === 'number') out.savedAt = clampClientMs(p.savedAt, now)
+  return out
+}
+
 // PUT /store/:code/inventory
+// 読んで重ねて書く間に別の端末が書いたら、その分を消さないよう読み直して重ね直す（前に読んだ updated_at のままのときだけ書く）
 export async function handleInventoryPut(db, code, body) {
   if (_tooLarge(body)) return { _status: 413, error: 'データサイズが大きすぎます' }
-  const now = _now()
-  const merged = mergeInventoryPayload(await handleInventoryGet(db, code).catch(() => null), body)
-  await db.prepare(`
-    INSERT INTO store_inventory (shop_code, inventory_json, updated_at) VALUES (?, ?, ?)
-    ON CONFLICT(shop_code) DO UPDATE SET inventory_json = excluded.inventory_json, updated_at = excluded.updated_at
-  `).bind(code, JSON.stringify(merged), now).run()
-  return { ok: true }
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const row = await db.prepare('SELECT inventory_json, updated_at FROM store_inventory WHERE shop_code = ?').bind(code).first().catch(() => null)
+    let prev = null
+    try { prev = row ? JSON.parse(row.inventory_json) : null } catch (_) { prev = null }
+    const merged = mergeInventoryPayload(prev, body)
+    const now = _now()
+    const res = row
+      ? await db.prepare('UPDATE store_inventory SET inventory_json = ?, updated_at = ? WHERE shop_code = ? AND updated_at = ?')
+        .bind(JSON.stringify(merged), now, code, row.updated_at).run()
+      : await db.prepare('INSERT INTO store_inventory (shop_code, inventory_json, updated_at) VALUES (?, ?, ?) ON CONFLICT(shop_code) DO NOTHING')
+        .bind(code, JSON.stringify(merged), now).run()
+    if ((res?.meta?.changes ?? 0) > 0) return { ok: true }
+  }
+  return { _status: 409, code: 'inventory_busy', error: '保存が重なりました。少ししてからもう一度保存してください' }
 }
 
 // GET /store/:code/history
@@ -1183,7 +1213,7 @@ async function _orderWrite(db, code, body, now) {
       saved_at = excluded.saved_at
     WHERE orders.shop_code = excluded.shop_code
   `).bind(orderId, code, date, text(body.supplier, MAX_SUPPLIER_LEN), text(body.axis, MAX_SUPPLIER_LEN),
-          linkedSessionId, body.savedAt ?? now)
+          linkedSessionId, clampClientIso(body.savedAt ?? now))   // 未来すぎる端末の時刻は今に（CLOCK-001）
 
   const delStmt = db.prepare('DELETE FROM order_lines WHERE order_id = ? AND shop_code = ?').bind(orderId, code)
 
@@ -1381,7 +1411,7 @@ export async function handleMovementCreate(db, code, body = {}) {
       created_by    = CASE WHEN excluded.created_by <> '' THEN excluded.created_by    ELSE movements.created_by    END,
       created_by_id = CASE WHEN excluded.created_by <> '' THEN excluded.created_by_id ELSE movements.created_by_id END
     WHERE movements.shop_code = excluded.shop_code
-  `).bind(moveId, code, date, type, text(body.note, MAX_NOTE_LEN), linkedOrderId, body.savedAt ?? now, deletedAt, createdBy, createdById || null)
+  `).bind(moveId, code, date, type, text(body.note, MAX_NOTE_LEN), linkedOrderId, clampClientIso(body.savedAt ?? now), deletedAt, createdBy, createdById || null)
 
   const delStmt = db.prepare('DELETE FROM movement_lines WHERE movement_id = ? AND shop_code = ?').bind(moveId, code)
 

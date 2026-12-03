@@ -1,3 +1,4 @@
+import { serverNow, serverIso } from '../utils/clock.js'
 import { localDateKey } from '../utils/localDate.js'
 import { reactive, ref, toRaw } from 'vue'
 import { STORAGE_KEYS } from '../utils/storageKeys.js'
@@ -67,7 +68,7 @@ export function deliveryLinesFromOrder(order) {
 // (orderId) を持つ入庫がまだ記録されていないもの。日付の新しい順。
 // ホームカードのバッジと入庫タブの「反映しますか？」プロンプトで共用する。
 export function unreflectedOrders(orders = [], movements = [], sinceDays = 30) {
-  const since = new Date(Date.now() - sinceDays * 86400000).toISOString().slice(0, 10)
+  const since = new Date(serverNow() - sinceDays * 86400000).toISOString().slice(0, 10)
   const reflected = new Set((movements || []).map(m => m?.orderId).filter(Boolean))
   return (orders || [])
     .filter(o => o && o.id && (o.date || '') >= since && !reflected.has(o.id))
@@ -77,7 +78,7 @@ export function unreflectedOrders(orders = [], movements = [], sinceDays = 30) {
 export const MOVEMENT_RESTORE_WINDOW_MS = 24 * 60 * 60 * 1000   // 取り消しを元に戻せる期間（Worker と同じ）
 
 /** 取り消した入出庫を、まだ元に戻せるか */
-export function canRestoreMovement(m, now = Date.now()) {
+export function canRestoreMovement(m, now = serverNow()) {
   const at = Date.parse(m?.deletedAt || '')
   return Number.isFinite(at) && now - at <= MOVEMENT_RESTORE_WINDOW_MS
 }
@@ -101,7 +102,7 @@ export function useMovements() {
       importBatchId: importBatchId || null,
       by:      (by || '').trim() || null,   // 登録した人（スタッフは本人の名前・オーナーは端末名。品目シートの明細に出す）
       byId:    byId || null,
-      savedAt: new Date().toISOString(),
+      savedAt: serverIso(),
       lines:   cleanLines,
     }
     _data.list.push(rec)
@@ -134,14 +135,14 @@ export function useMovements() {
   function voidMovement(id) {
     const m = _data.list.find(x => x.id === id)
     if (!m || m.deletedAt) return null
-    m.deletedAt = new Date().toISOString()
+    m.deletedAt = serverIso()
     m.syncPending = true
     _persist()
     return toRaw(m)
   }
 
   /** 取り消しを元に戻す（取り消してから24時間以内）。戻せなければ null */
-  function restoreMovement(id, now = Date.now()) {
+  function restoreMovement(id, now = serverNow()) {
     const m = _data.list.find(x => x.id === id)
     if (!m || !m.deletedAt || !canRestoreMovement(m, now)) return null
     m.deletedAt = null

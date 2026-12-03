@@ -7,6 +7,8 @@
 // - 印は端末どうしで上書きし合わないよう、読んだ marks_json が変わっていたら読み直す（やることの「全員」の印と同じ）
 import { dayJst } from './taskWrite.js'
 import { checklistChange, safeLog } from './changeLog.js'
+import { clampClientIso } from './workerUtils.js'
+import { serverUpdatedAt } from './taskPatch.js'
 
 export const CL_REPEAT = ['none', 'daily', 'weekly', 'monthly']
 export const CL_NAME_MAX = 60
@@ -113,24 +115,32 @@ export async function handleChecklistUpsert(db, code, body = {}, who = {}, { adm
   const assign = body.assign === 'person' ? 'person' : 'anyone'
   const assigneeId = assign === 'person' ? (_short(body.assigneeId, 64) || null) : null
   if (assign === 'person' && !assigneeId) return { _status: 400, code: 'invalid_checklist', error: '担当の人を選んでください' }
-  const prev = await db.prepare(`SELECT shop_code, updated_at, created_by, created_by_id, created_at, name, items_json, repeat_mode, repeat_days, start_date,
-    due_times, assignee_name, paused, deleted_at FROM checklists WHERE id = ?`).bind(id).first()
+  const prev = await db.prepare('SELECT * FROM checklists WHERE id = ?').bind(id).first()
   if (prev && prev.shop_code !== code) return { _status: 404, error: '見つかりません' }   // 他店舗のIDは存在を漏らさない
   // スタッフが直せる・消せるのは自分が作ったものだけ（作るのは誰でも・User決定 2026-11-05）
   if (prev && !admin && prev.created_by_id !== who.id) {
     return { _status: 403, code: 'checklist_forbidden', error: 'このチェック表を直す・消すのは、作った人と管理者だけです' }
   }
-  const updatedAt = _iso(body.updatedAt) ?? _now()
-  if (prev && prev.updated_at > updatedAt) return { ok: true, stale: true }
+  // 順番はサーバーの時計（CLOCK-001）。前に見ていた版（baseUpdatedAt）を送ってくる端末は、その間に他の人が直していたら
+  // 上書きせず今の表を返す（黙って消さない）。送ってこない古い端末は、端末の時刻（未来すぎれば今）で比べる
+  const nowIso = _now()
+  if (prev && 'baseUpdatedAt' in body) {
+    if ((body.baseUpdatedAt ?? null) !== prev.updated_at) return { ok: true, stale: true, conflict: true, checklist: _list(prev) }
+  } else if (prev && prev.updated_at > clampClientIso(body.updatedAt ?? nowIso)) {
+    return { ok: true, stale: true }
+  }
+  const updatedAt = serverUpdatedAt(prev?.updated_at, nowIso)
+  // 消した時刻もサーバーの時計。もう消してあれば、その時刻のまま
+  const deletedAtS = deletedAt ? (prev?.deleted_at || nowIso) : null
   const row = {
     id, name, items_json: JSON.stringify(items), repeat_mode: repeat, repeat_days: repeatDays, start_date: startDate,
     due_times: cleanTimes(body.dueTimes),
     assign_mode: assign, assignee_id: assigneeId, assignee_name: assign === 'person' ? (_short(body.assigneeName, 40) || null) : null,
     paused: body.paused ? 1 : 0,
     created_by: prev ? prev.created_by : _short(who.name, 40), created_by_id: prev ? prev.created_by_id : _short(who.id, 64),
-    created_at: prev ? prev.created_at : updatedAt, updated_at: updatedAt, deleted_at: deletedAt,
+    created_at: prev ? prev.created_at : updatedAt, updated_at: updatedAt, deleted_at: deletedAtS,
   }
-  await db.prepare(`
+  const res = await db.prepare(`
     INSERT INTO checklists (id, shop_code, name, items_json, repeat_mode, repeat_days, start_date, due_times,
       assign_mode, assignee_id, assignee_name, paused, created_by, created_by_id, created_at, updated_at, deleted_at)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -139,10 +149,15 @@ export async function handleChecklistUpsert(db, code, body = {}, who = {}, { adm
       start_date = excluded.start_date, due_times = excluded.due_times, assign_mode = excluded.assign_mode,
       assignee_id = excluded.assignee_id, assignee_name = excluded.assignee_name, paused = excluded.paused,
       updated_at = excluded.updated_at, deleted_at = excluded.deleted_at
-    WHERE checklists.shop_code = excluded.shop_code AND checklists.updated_at <= excluded.updated_at
+    WHERE checklists.shop_code = excluded.shop_code AND checklists.updated_at = ?
   `).bind(row.id, code, row.name, row.items_json, row.repeat_mode, row.repeat_days, row.start_date, row.due_times,
     row.assign_mode, row.assignee_id, row.assignee_name, row.paused, row.created_by, row.created_by_id,
-    row.created_at, row.updated_at, row.deleted_at).run()
+    row.created_at, row.updated_at, row.deleted_at, prev?.updated_at ?? '').run()
+  // 読んでから書くまでに他の人が書いた（読んだ版のままでない）: 今の表を返して知らせる
+  if (prev && (res?.meta?.changes ?? 0) === 0) {
+    const cur = await db.prepare('SELECT * FROM checklists WHERE id = ? AND shop_code = ?').bind(id, code).first()
+    return { ok: true, stale: true, conflict: true, ...(cur ? { checklist: _list(cur) } : {}) }
+  }
   const ch = checklistChange(prev, row)
   if (ch) await safeLog(db, code, who, [{ target: 'checklist', targetId: id, ...ch }])
   return { ok: true, created: !prev, checklist: _list(row) }

@@ -1,3 +1,4 @@
+import { serverIso } from '../utils/clock.js'
 import { reactive, ref, toRaw } from 'vue'
 import { STORAGE_KEYS } from '../utils/storageKeys.js'
 import { sortByCategoryAndCode } from '../services/snapshotView.js'
@@ -194,7 +195,7 @@ export function useHistory() {
 
     return {
       date:         today,
-      savedAt:      new Date().toISOString(),
+      savedAt:      serverIso(),
       items,
       totalValue:   hasPrices ? totalValue : null,
       entryLog:     entryLog ? [...entryLog] : [],
@@ -279,7 +280,7 @@ export function useHistory() {
     // カレンダー・詳細・取消がすべて同じ sessionId を参照する。
     const snap = {
       date,
-      savedAt:      new Date().toISOString(),
+      savedAt:      serverIso(),
       items:        built,
       totalValue:   hasPrices ? totalValue : null,
       entryLog:     [],
@@ -563,7 +564,7 @@ export function useHistory() {
       if (item.qty !== null && item.subtotal != null) { total += item.subtotal; hasPrices = true }
     }
     snap.totalValue = hasPrices ? total : null
-    snap.updatedAt  = new Date().toISOString()
+    snap.updatedAt  = serverIso()
     // 端末でだけ訂正した状態。サーバーが受け付けるまでリモートで潰されない
     // （端末時計の updatedAt には依存しない）。
     snap.dirty    = true

@@ -33,6 +33,7 @@ export const STORAGE_KEYS = {
   pendingSaves:     '_pending_saves_v1',  // D1へ未送信の保存（再起動をまたいで再送するため端末に残す）
   inventorySentAt:  '_inventory_sent_at', // 棚卸データを最後に D1 へ送れた版の savedAt（未送信の品目を出すため）
   rejectedSaves:    '_rejected_saves_v1',  // サーバーに拒否された保存（リロードしても事実を消さない）
+  clockOffset:      '_clock_offset',    // 端末の時計とサーバーのずれ ms（CLOCK-001）
   authToken:        '_auth_token',
   authStoreName:    '_auth_store_name',
   authStaff:        '_auth_staff',      // スタッフとしてログインしているとき { id, name, role }（無ければオーナー）

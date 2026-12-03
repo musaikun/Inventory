@@ -100,6 +100,8 @@ function createMockD1() {
           const [shop, sid] = bound
           const row = history.find(x => x.shop_code === shop && x.session_id === sid)
           return { success: true, results: row ? [row] : [], meta: { changes: 0 } }
+        } else if (s.startsWith('INSERT INTO store_inventory') || s.startsWith('UPDATE store_inventory')) {
+          changes = 1
         }
         return { success: true, meta: { changes } }
       },

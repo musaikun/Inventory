@@ -6,6 +6,7 @@
 // - ✓・「今日はなし」は誰でも（担当の人がいれば担当と管理者）。まず画面に出し、サーバーの結果（記録の1日分）で揃える
 // - 外せるのは付けた人がその日のうち（管理者はいつでも）。サーバーも同じ規則で確かめる
 // - 端末には写し（localStorage）を置いて、開いたときすぐ出す
+import { serverIso } from '../utils/clock.js'
 import { reactive, computed } from 'vue'
 import { STORAGE_KEYS } from '../utils/storageKeys.js'
 import { localDateKey } from '../utils/localDate.js'
@@ -40,7 +41,7 @@ export function resetLocalData() {
 
 const _uid = p => p + Date.now().toString(36) + Math.random().toString(36).slice(2, 8)
 export const newItemId = () => _uid('i_')
-const _now = () => new Date().toISOString()
+const _now = () => serverIso()
 
 /** 使っている表（消したものは除く） */
 export const checklists = computed(() => _data.lists.filter(x => !x.deletedAt))
@@ -95,17 +96,24 @@ async function _send(cl, prev) {
   const i = _data.lists.findIndex(x => x.id === cl.id)
   if (i >= 0) _data.lists.splice(i, 1, cl); else _data.lists.push(cl)
   _persist()
+  let r
   try {
-    const r = await saveChecklistToD1(cl)
-    if (r?.checklist) { const j = _data.lists.findIndex(x => x.id === cl.id); if (j >= 0) _data.lists.splice(j, 1, r.checklist) }
-    _persist()
-    return r?.checklist ?? cl
+    // 前に見ていた版（CLOCK-001）。その間に他の人が直していたら、サーバーは上書きせず今の表を返す
+    r = await saveChecklistToD1({ ...cl, baseUpdatedAt: prev?.updatedAt ?? null })
   } catch (e) {
     const j = _data.lists.findIndex(x => x.id === cl.id)
     if (prev) _data.lists.splice(j, 1, prev); else if (j >= 0) _data.lists.splice(j, 1)
     _persist()
     throw e
   }
+  if (r?.checklist) { const j = _data.lists.findIndex(x => x.id === cl.id); if (j >= 0) _data.lists.splice(j, 1, r.checklist) }
+  _persist()
+  if (r?.conflict) {
+    const e = new Error('ほかの人が先に直していました。今の内容にしました。もう一度直してください')
+    e.code = 'checklist_conflict'
+    throw e
+  }
+  return r?.checklist ?? cl
 }
 export function setChecklistPaused(id, paused) {
   const prev = _data.lists.find(x => x.id === id)

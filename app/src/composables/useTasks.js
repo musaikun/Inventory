@@ -14,6 +14,7 @@
 // - 新着: 他の端末が追加した、まだ確認していないもの。確認した時刻は端末ごとに覚える
 // - 進行中（2026-10-23・migration 0031）: progress = 'doing' | 'waiting'。日付は作った日（済むまで毎日出す・期限切れにしない。「次に見る日」は 2026-10-28 にやめた）。
 //   waitNote（何を待つか）・deadline（本当の期限）・steps（小さな手順）・lastNote（最後の経過）。経過は別の表で足していくだけ
+import { serverNow, serverIso } from '../utils/clock.js'
 import { reactive, ref, computed } from 'vue'
 import { STORAGE_KEYS } from '../utils/storageKeys.js'
 import { localDateKey } from '../utils/localDate.js'
@@ -50,7 +51,7 @@ export function resetLocalData() {
 }
 
 function _uid() { return 't_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8) }
-const _now = () => new Date().toISOString()
+const _now = () => serverIso()
 const _alive = t => !t.deletedAt
 /** イベント（やることではない出来事。済みの印は付けず、数にも入れない・過去の日にも入れられる・User決定 2026-11-11） */
 export const EVENT_CATEGORIES = ['event']
@@ -368,7 +369,7 @@ export function removeTask(id) {
 
 // ── 削除した業務（履歴の「削除した業務」・User 2026-12-02）。30日まで出し、消せる人（作った人・管理者）が戻せる ──
 export const RESTORE_DAYS = 30
-const _restorable = t => !!t?.deletedAt && Date.now() - Date.parse(t.deletedAt) <= RESTORE_DAYS * 86400_000
+const _restorable = t => !!t?.deletedAt && serverNow() - Date.parse(t.deletedAt) <= RESTORE_DAYS * 86400_000
 export const deletedTasks = computed(() => _data.list.filter(t => _restorable(t) && !t.kind)
   .sort((a, b) => String(b.deletedAt).localeCompare(String(a.deletedAt))))
 export function canRestoreTask(t) { return _restorable(t) && R.canRemove({ ...t, deletedAt: null }, _me()) }
@@ -453,7 +454,7 @@ export const progressTasks = computed(() => _data.list.filter(t => _alive(t) && 
 /** 今日見るもの: 始める日（date）から済むまで毎日（「次に見る日」はやめた・User決定 2026-10-28／日付＋締め切りで先の日から始める・2026-11-07） */
 export function dueProgress(today = localDateKey()) { return progressTasks.value.filter(t => !t.date || t.date <= today) }
 /** 最後に動いた日からの日数（経過・状態の変更・作った日のうち新しいもの） */
-export function idleDays(t, now = Date.now()) {
+export function idleDays(t, now = serverNow()) {
   const last = [t?.lastNote?.at, t?.updatedAt, t?.createdAt].filter(Boolean).sort().pop()
   return last ? Math.floor((now - Date.parse(last)) / 86400_000) : 0
 }

@@ -1,3 +1,4 @@
+import { serverIso } from '../utils/clock.js'
 import { reactive, computed, ref, watch } from 'vue'
 import {
   DICTIONARY as DEFAULT_DICT,
@@ -272,7 +273,7 @@ function _load() {
 
 function _saveLocalOnly() {
   try {
-    config.savedAt = new Date().toISOString()
+    config.savedAt = serverIso()
     localStorage.setItem(CONFIG_KEY, JSON.stringify({
       ..._serializeConfigData(),
       manualItems: config.manualItems,
@@ -456,7 +457,7 @@ function _applyImportPlan(plan) {
   config.importExcluded = importExcludedRecord(plan.summary)
   // このアプリの品目リスト（非表示の列あり）を取り込んだときだけ、非表示を置き直す（2026-10-17）
   if (plan.hide?.length || plan.unhide?.length) {
-    const now = new Date().toISOString()
+    const now = serverIso()
     const drop = new Set(plan.unhide ?? [])
     config.hiddenItems = (config.hiddenItems ?? []).filter(n => !drop.has(n))
     config.hiddenAuto = (config.hiddenAuto ?? []).filter(n => !drop.has(n))
@@ -792,7 +793,7 @@ export function useConfig() {
     if (unit?.trim())     config.units[n]       = unit.trim()
     if (code?.trim())     config.codes[n]        = code.trim()
     if (!config.manualItems.includes(n)) config.manualItems.push(n)
-    config.itemAdded[n] = { at: new Date().toISOString(), ...(_addingSession ? { session: _addingSession } : {}) }
+    config.itemAdded[n] = { at: serverIso(), ...(_addingSession ? { session: _addingSession } : {}) }
     _placeItem(n)
     // 同名品目が過去に振り分けられていれば復元（削除→再追加・個人利用の積み上げに対応）
     if (config.tagsA[n] === undefined && Array.isArray(config.tagsArchiveA[n])) config.tagsA[n] = [...config.tagsArchiveA[n]]
@@ -1534,12 +1535,12 @@ export function useConfig() {
     // いつ隠したか。非表示は引き切った左スワイプで確認なしに決まるので、誤操作に
     // 気づいた人が一覧で「直前に隠したもの」から辿れるように時刻を残す。
     // 隠し直したときは新しい時刻で上書きする（一覧の先頭へ来る）。
-    config.hiddenAt[name] = new Date().toISOString()
+    config.hiddenAt[name] = serverIso()
     _save()
   }
   // まとめて隠す・戻す（保存は1回）
   function hideItems(names) {
-    const now = new Date().toISOString()
+    const now = serverIso()
     const hidden = new Set(config.hiddenItems)
     let n = 0
     for (const name of names ?? []) {

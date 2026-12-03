@@ -5,6 +5,7 @@
 // - 中身は日付を持たない（使うときに追加の画面で日付を選ぶ）
 //   kind: 'task' | 'checklist' | 'routine' | 'progress' | 'someday'
 //   data: { items?, dueTime?, dueTimes?, repeat?, repeatDays?, assign?, note? }
+import { serverIso } from '../utils/clock.js'
 import { reactive, computed } from 'vue'
 import { STORAGE_KEYS } from '../utils/storageKeys.js'
 import { deviceName, actorId, isMeId } from './useDeviceId.js'
@@ -31,7 +32,7 @@ export function resetLocalData() {
 }
 
 const _uid = () => 'tp_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8)
-const _now = () => new Date().toISOString()
+const _now = () => serverIso()
 
 /** 使っているお気に入り（並び順） */
 export const templates = computed(() => _data.list.filter(x => !x.deletedAt).sort((a, b) => (a.sort ?? 0) - (b.sort ?? 0) || (a.createdAt || '').localeCompare(b.createdAt || '')))

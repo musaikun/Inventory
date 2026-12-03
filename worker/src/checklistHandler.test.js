@@ -11,7 +11,8 @@ function fakeDb() {
     const api = {
       bind(...a) { args = a; return api },
       async first() {
-        if (s.startsWith('SELECT shop_code, updated_at')) return state.checklists.find(r => r.id === args[0]) ?? null
+        if (s === 'SELECT * FROM checklists WHERE id = ?') return state.checklists.find(r => r.id === args[0]) ?? null
+        if (s.startsWith('SELECT * FROM checklists WHERE id = ? AND shop_code = ?')) return state.checklists.find(r => r.id === args[0] && r.shop_code === args[1]) ?? null
         if (s.startsWith('SELECT items_json, assign_mode')) return state.checklists.find(r => r.id === args[0] && r.shop_code === args[1]) ?? null
         if (s.startsWith('SELECT items_json, marks_json FROM checklist_runs')) {
           return state.runs.find(r => r.shop_code === args[0] && r.checklist_id === args[1] && r.run_date === args[2] && r.run_slot === args[3]) ?? null
@@ -30,7 +31,8 @@ function fakeDb() {
           const row = Object.fromEntries(k.map((x, i) => [x, args[i]]))
           const i = state.checklists.findIndex(r => r.id === row.id)
           if (i < 0) state.checklists.push(row)
-          else if (state.checklists[i].updated_at <= row.updated_at) state.checklists[i] = { ...row, created_at: state.checklists[i].created_at }
+          else if (state.checklists[i].shop_code === row.shop_code && state.checklists[i].updated_at === args[17]) state.checklists[i] = { ...row, created_at: state.checklists[i].created_at }
+          else return { meta: { changes: 0 } }
           return { meta: { changes: 1 } }
         }
         if (s.startsWith('UPDATE checklist_runs')) {
@@ -162,5 +164,26 @@ describe('チェック表', () => {
     const r = await handleChecklistMark(db, 'S1', 'cl_close', '2026-10-20', { itemId: 'i1', state: 'done' }, sato, { nowIso: '2026-10-20T13:30:00.000Z' })
     expect(r.run.marks.i1.at).toBe(NOW)
     expect((await handleChecklistMark(db, 'S1', 'cl_close', '2026-10-20', { itemId: 'zz', state: 'done' }, sato, { nowIso: NOW }))._status).toBe(404)
+  })
+})
+
+describe('チェック表の順番はサーバーの時計（CLOCK-001）', () => {
+  it('前に見ていた版のまま直すと通り、その間に他の人が直していたら上書きせず今の表を返す', async () => {
+    const db = fakeDb()
+    const first = await handleChecklistUpsert(db, 'S1', base)
+    const v1 = first.checklist.updatedAt
+    const a = await handleChecklistUpsert(db, 'S1', { ...base, name: '退店チェックA', baseUpdatedAt: v1 })
+    expect(a.checklist.name).toBe('退店チェックA')
+    const b = await handleChecklistUpsert(db, 'S1', { ...base, name: '退店チェックB', baseUpdatedAt: v1 })
+    expect(b).toMatchObject({ stale: true, conflict: true })
+    expect(b.checklist.name).toBe('退店チェックA')
+  })
+  it('時計の進んだ端末の時刻は使わない（付くのはサーバーの時刻）', async () => {
+    const db = fakeDb()
+    const r = await handleChecklistUpsert(db, 'S1', { ...base, updatedAt: '2030-01-01T00:00:00.000Z' })
+    expect(r.checklist.updatedAt < '2030-01-01').toBe(true)
+    // 古い端末（baseUpdatedAt なし）が普通の時刻で直しても、未来の時刻に負けない
+    const r2 = await handleChecklistUpsert(db, 'S1', { ...base, name: 'x', updatedAt: new Date(Date.now() + 1000).toISOString() })
+    expect(r2.checklist.name).toBe('x')
   })
 })

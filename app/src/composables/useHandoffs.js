@@ -5,6 +5,7 @@
 // - タスク化: メッセージからやることを作る（本日中・日付・期限・進行中）。やることの id をメッセージに付ける（1つだけ）。取り消せる
 // - 以前の「🙏 頼む」（kind 'ask'）は、タスク化したメッセージとして見せる
 // - サーバーが正。端末には写し（localStorage）を置いて、開いたときすぐ出す
+import { serverIso } from '../utils/clock.js'
 import { reactive, computed } from 'vue'
 import { STORAGE_KEYS } from '../utils/storageKeys.js'
 import { localDateKey } from '../utils/localDate.js'
@@ -119,7 +120,7 @@ export const unreadHandoffs = computed(() => _data.list.filter(h => !isMine(h) &
 /** 「確認」 */
 export async function readHandoff(h) {
   if (isReadByMe(h)) return
-  _put({ ...h, reads: [...(h.reads ?? []), { id: actorId(), name: deviceName.value || '', at: new Date().toISOString() }] })
+  _put({ ...h, reads: [...(h.reads ?? []), { id: actorId(), name: deviceName.value || '', at: serverIso() }] })
   try { const r = await actHandoffInD1(h.id, 'read'); if (r?.handoff) _put(r.handoff) } catch (_) { _put(h) }
 }
 

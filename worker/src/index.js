@@ -74,6 +74,9 @@ function corsHeaders(origin, allowedOrigin) {
   const headers = {
     'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
     'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+    // サーバーの時刻（CLOCK-001）。端末はこれで自分の時計のずれを直す
+    'Access-Control-Expose-Headers': 'X-Server-Time',
+    'X-Server-Time': String(Date.now()),
     'Vary': 'Origin',
   }
   // 許可した Origin のみを個別に反映（ワイルドカード '*' は使わない＝フェイルクローズ）。

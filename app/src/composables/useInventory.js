@@ -1,3 +1,4 @@
+import { serverNow, serverIso } from '../utils/clock.js'
 import { reactive, computed, ref } from 'vue'
 import { useConfig } from './useConfig.js'
 import { STORAGE_KEYS } from '../utils/storageKeys.js'
@@ -66,7 +67,7 @@ export const itemNotesState = itemNotes
  * 備考を入れる。空なら消す。at は書いた時刻（別の端末・D1 と合わせるとき新しい方を採る）。
  * 戻り値 = 変わったか
  */
-export function applyNote(item, text, by = '', at = Date.now()) {
+export function applyNote(item, text, by = '', at = serverNow()) {
   if (completedAt.value || !item) return false
   const t = String(text ?? '').trim().slice(0, NOTE_MAX)
   const cur = itemNotes[item]
@@ -87,7 +88,7 @@ export function mergeNotes(notes) {
     if (!n || typeof n.text !== 'string') continue
     const cur = itemNotes[item]
     if (cur && (cur.at ?? 0) >= (n.at ?? 0)) continue
-    itemNotes[item] = { text: n.text.slice(0, NOTE_MAX), by: n.by ?? '', at: n.at ?? Date.now() }
+    itemNotes[item] = { text: n.text.slice(0, NOTE_MAX), by: n.by ?? '', at: n.at ?? serverNow() }
     changed = true
   }
   if (changed) _save()
@@ -98,7 +99,7 @@ export function mergeNotes(notes) {
  * 他デバイスからの品目更新を適用（ブロードキャストしない・entryLog に追加しない）
  * useSync.js が setInventoryCallbacks 経由で登録し呼び出す
  */
-export function applyRemoteUpdate(ingredient, qty, unit, enteredBy = '', updatedAt = Date.now()) {
+export function applyRemoteUpdate(ingredient, qty, unit, enteredBy = '', updatedAt = serverNow()) {
   if (completedAt.value) return  // 完了済みはリモート更新を受け付けない
   inventory[ingredient] = { qty, unit: unit ?? '', enteredBy, updatedAt }
   delete removedAt[ingredient]
@@ -111,7 +112,7 @@ export function applyRemoteUpdate(ingredient, qty, unit, enteredBy = '', updated
 export function applyRemoteRemove(ingredient) {
   if (completedAt.value) return  // 完了済みはリモート削除を受け付けない
   delete inventory[ingredient]
-  removedAt[ingredient] = Date.now()
+  removedAt[ingredient] = serverNow()
   _save()
 }
 
@@ -133,7 +134,7 @@ export function applyPersistedInventory(inv, flags) {
 /**
  * 他デバイスからの「あとで数える」フラグ更新を適用（ブロードキャストしない）
  */
-export function applyRemoteRecountFlag(item, on, by = '', at = Date.now()) {
+export function applyRemoteRecountFlag(item, on, by = '', at = serverNow()) {
   if (completedAt.value) return
   if (on) recountFlags[item] = { by, at }
   else    delete recountFlags[item]
@@ -177,7 +178,7 @@ export function useInventory() {
     const isNew    = !existing
     const rawQty   = add && existing ? existing.qty + qty : qty
     const finalQty = Math.round(rawQty * 10000) / 10000
-    inventory[ingredient] = { qty: finalQty, unit, enteredBy, updatedAt: Date.now(), localEntry: true }
+    inventory[ingredient] = { qty: finalQty, unit, enteredBy, updatedAt: serverNow(), localEntry: true }
     delete removedAt[ingredient]
     if (isNew) entryLog.push(ingredient)
     _save()
@@ -186,10 +187,10 @@ export function useInventory() {
   function updateQty(ingredient, qty, unit, enteredBy = '') {
     if (inventory[ingredient]) {
       inventory[ingredient].qty       = qty
-      inventory[ingredient].updatedAt = Date.now()
+      inventory[ingredient].updatedAt = serverNow()
       if (enteredBy) inventory[ingredient].enteredBy = enteredBy
     } else {
-      inventory[ingredient] = { qty, unit: unit || config.units?.[ingredient] || '', enteredBy, updatedAt: Date.now() }
+      inventory[ingredient] = { qty, unit: unit || config.units?.[ingredient] || '', enteredBy, updatedAt: serverNow() }
       entryLog.push(ingredient)
     }
     delete removedAt[ingredient]
@@ -198,21 +199,21 @@ export function useInventory() {
 
   function removeItem(ingredient) {
     delete inventory[ingredient]
-    removedAt[ingredient] = Date.now()
+    removedAt[ingredient] = serverNow()
     _save()
   }
 
   /** 「あとで数える」フラグを立てる/外す。未入力品目にも立てられる。 */
   function setRecountFlag(item, on, by = '') {
     if (completedAt.value) return
-    if (on) recountFlags[item] = { by, at: Date.now() }
+    if (on) recountFlags[item] = { by, at: serverNow() }
     else    delete recountFlags[item]
     _save()
   }
 
   /** 棚卸を完了としてマーク。読み取り専用になる。スナップショット保存は呼び出し元（App.vue）で行う。 */
   function completeSession() {
-    completedAt.value = new Date().toISOString()
+    completedAt.value = serverIso()
     _save()
   }
 
