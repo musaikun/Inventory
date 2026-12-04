@@ -12,7 +12,7 @@ const ACTION = {
   create: '作った', edit: '直した', done: '済みにした', undo: '済みを取り消した', delete: '消した', restore: '戻した', mark: '印',
   bulk: 'まとめて変えた', complete: '完了した', reopen: '再開した', purge: '消した', approve: '承認した', reject: '断った', stop: '止めた', resume: '再開した', role: '役割を変えた', grants: 'できることを変えた',
 }
-const TARGET = { task: '業務', config: '品目・設定', checklist: 'チェック表', staff: 'スタッフ', session: '棚卸・発注', movement: '入出庫' }
+const TARGET = { task: '業務', config: '品目・設定', checklist: 'チェック表', staff: 'スタッフ', session: '棚卸・発注', movement: '入出庫', order: '発注' }
 const STATUS = { active: '使える', stopped: '停止中', pending: '承認待ち', rejected: '断った', deleted: '削除' }
 const MARK = { done: '済み', skip: '飛ばした' }
 const KIND = { stock: '棚卸', order: '発注', in: '入庫', out: '出庫' }
@@ -54,8 +54,8 @@ export function changeName(row) {
   const c = row?.changes ?? {}
   if (row?.action === 'mark' && typeof c._item === 'string' && c._item) return `${c._name ?? ''}・${c._item}`
   if (typeof c._name === 'string') return c._name
-  if (row?.target === 'session' || row?.target === 'movement') {
-    const t = Array.isArray(c.type) ? (c.type[1] ?? c.type[0]) : null, d = Array.isArray(c.date) ? (c.date[1] ?? c.date[0]) : null
+  if (row?.target === 'session' || row?.target === 'movement' || row?.target === 'order') {
+    const t = row.target === 'order' ? 'order' : Array.isArray(c.type) ? (c.type[1] ?? c.type[0]) : null, d = Array.isArray(c.date) ? (c.date[1] ?? c.date[0]) : null
     return [KIND[t] ?? '', d ?? ''].filter(Boolean).join(' ')
   }
   const n = c.name ?? c.text

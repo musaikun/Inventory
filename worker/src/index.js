@@ -563,7 +563,8 @@ async function _fetch(request, env, ctx) {
         if (orderDelMatch && request.method === 'DELETE') {
           const deny = await _requirePerm(env.DB, request, code, 'stock.discard', origin, allowedOrigin)
           if (deny) return deny
-          return resultResponse(await handleOrderDelete(env.DB, code, orderDelMatch[1]), origin, allowedOrigin)
+          const whoO = await _actor(env.DB, request, code, { by: url.searchParams.get('by'), byId: url.searchParams.get('byId') })
+          return resultResponse(await handleOrderDelete(env.DB, code, orderDelMatch[1], { actor: whoO.name || whoO.id ? { id: whoO.id, name: whoO.name } : null }), origin, allowedOrigin)
         }
 
         // GET/POST /store/:code/movements

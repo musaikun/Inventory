@@ -110,6 +110,21 @@ describe('書き出す', () => {
     expect(rows.at(-1)).toEqual(['記録の封', '3番', '記録 120 まで', '2026-12-03T05:00:00.000Z', 'ab'.repeat(32)])
   })
 
+  it('棚卸結果: Excel は最後の別シートに封、CSV は表を崩さないので付けない（REC-001）', async () => {
+    seal = { n: 4, upto_seq: 130, at: '2026-12-04T01:00:00.000Z', hash: 'cd'.repeat(32) }
+    await mount()
+    await click(btn('棚卸結果'))
+    await click(btn('Excel'))
+    await click(btn('書き出す'))
+    const sheets = downloadSheets.mock.calls[0][0]
+    expect(sheets[0].name).toBe('2026-10-31')
+    expect(sheets.at(-1).name).toBe('記録の封')
+    expect(sheets.at(-1).rows[1]).toEqual(['記録の封', '4番', '記録 130 まで', '2026-12-04T01:00:00.000Z', 'cd'.repeat(32)])
+    await click(btn('CSV'))
+    await click(btn('書き出す'))
+    expect(downloadSheets.mock.calls[1][0].map(x => x.name)).not.toContain('記録の封')
+  })
+
   it('記録: 期間に無ければ知らせてファイルを作らない。権限が無ければ種類を出さない', async () => {
     await mount()
     await click(btn('やること'))

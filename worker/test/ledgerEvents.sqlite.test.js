@@ -1,7 +1,7 @@
 // 記録帳へ足す出来事（REC-001 段2）。入出庫とチェック表の✓が、本体と同じ batch で変更の記録に残る
 import { describe, it, expect } from 'vitest'
 import { createD1 } from './d1Harness.js'
-import { handleMovementCreate, handleMovementDelete } from '../src/storeHandler.js'
+import { handleMovementCreate, handleMovementDelete, handleOrderCreate, handleOrderDelete } from '../src/storeHandler.js'
 import { handleChecklistMark } from '../src/checklistHandler.js'
 
 function setup() {
@@ -36,6 +36,19 @@ describe('入出庫', () => {
     const { db, logs } = setup()
     await handleMovementCreate(db, 'S1', move())
     expect(logs()).toEqual([])
+  })
+})
+
+describe('発注', () => {
+  it('保存（入力中から何度も走る）は足さず、消したときだけ日付と明細の数を残す', async () => {
+    const { db, logs } = setup()
+    const r = await handleOrderCreate(db, 'S1', { id: 'od_1', date: '2026-12-03', lines: [{ item: 'トマト', qty: 2, unit: '箱' }, { item: '玉ねぎ', qty: 1, unit: '袋' }] })
+    expect(r.ok).toBe(true)
+    expect(logs()).toEqual([])
+    expect((await handleOrderDelete(db, 'S1', r.id, { actor })).ok).toBe(true)
+    const l = logs()
+    expect(l.map(x => [x.target, x.action])).toEqual([['order', 'purge']])
+    expect(l[0].changes).toEqual({ date: ['2026-12-03', null], lines: [2, null] })
   })
 })
 

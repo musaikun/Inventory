@@ -34,5 +34,6 @@ describe('記録帳の出来事（REC-001 段2）', () => {
     expect(changeLines(mark)).toEqual(['印 済み → 飛ばした', '理由 なし → 故障'])
     expect(targetWord('movement')).toBe('入出庫')
     expect(actionWord('purge')).toBe('消した')
+    expect(changeName({ target: 'order', action: 'purge', changes: { date: ['2026-12-02', null], lines: [8, null] } })).toBe('発注 2026-12-02')
   })
 })

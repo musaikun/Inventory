@@ -16,7 +16,7 @@ import { runBusy } from '../composables/useBusy.js'
 import { STORAGE_KEYS } from '../utils/storageKeys.js'
 import {
   buildItemRows, buildStocktakeSheets, buildOrderRows, buildMovementRows, periodRange,
-  buildTaskRows, buildChecklistRows, buildChangeRows, withSealRows,
+  buildTaskRows, buildChecklistRows, buildChangeRows, withSealRows, sealSheet,
 } from '../services/exportBuild.js'
 import { loadExportFromD1, loadLatestSealFromD1 } from '../composables/useStore.js'
 import { changeLines, changeName, actionWord, targetWord } from '../services/changeWords.js'
@@ -124,6 +124,12 @@ const canGo = computed(() => {
   return records.value.length > 0
 })
 const error = ref('')
+// 取り込み直せる書き出しは、Excel のときだけ最後の別シートに封（REC-001）。CSV は表を崩さないよう付けない
+async function _withSealSheet(sheets) {
+  if (format.value === 'csv') return sheets
+  const seal = sealSheet(await loadLatestSealFromD1().catch(() => null))
+  return seal ? [...sheets, seal] : sheets
+}
 async function go() {
   if (!canGo.value) return
   error.value = ''
@@ -133,7 +139,7 @@ async function go() {
       if (kind.value === 'items') {
         await downloadSheets([{ name: '品目', rows: buildItemRows(config, { money: m, includeHidden: includeHidden.value }) }], format.value, `品目_${today()}`)
       } else if (kind.value === 'stock') {
-        const sheets = buildStocktakeSheets(pickedSnaps.value, config, { money: m, layout: layout.value })
+        const sheets = await _withSealSheet(buildStocktakeSheets(pickedSnaps.value, config, { money: m, layout: layout.value }))
         const ds = pickedSnaps.value.map(s => s.date).sort()
         await downloadSheets(sheets, format.value, `棚卸結果_${ds[0]}${ds.length > 1 ? `〜${ds[ds.length - 1]}` : ''}`)
       } else if (isServer.value) {
@@ -150,7 +156,7 @@ async function go() {
         const rows = kind.value === 'orders'
           ? buildOrderRows(getOrders(), config, { money: m, from, to })
           : buildMovementRows(getMovements(), config, { money: m, from, to })
-        await downloadSheets([{ name: TITLES[kind.value], rows }], format.value, `${TITLES[kind.value]}_${from}〜${to}`)
+        await downloadSheets(await _withSealSheet([{ name: TITLES[kind.value], rows }]), format.value, `${TITLES[kind.value]}_${from}〜${to}`)
       }
     })
     emit('close')

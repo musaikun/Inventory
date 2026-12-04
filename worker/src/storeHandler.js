@@ -1345,7 +1345,7 @@ export async function handleOrderCreate(db, code, body = {}) {
 }
 
 // DELETE /store/:code/orders/:id
-export async function handleOrderDelete(db, code, id) {
+export async function handleOrderDelete(db, code, id, { actor = null } = {}) {
   // 不存在と他店舗所有を同じ404にして、idの存在有無を別店舗へ開示しない。
   const owner = await db.prepare('SELECT shop_code FROM orders WHERE id = ?').bind(id).first()
   if (!owner || owner.shop_code !== code) {
@@ -1355,11 +1355,23 @@ export async function handleOrderDelete(db, code, id) {
   // 明細とヘッダを1 batch（=1トランザクション）で消す（DATA-001）。
   // 独立した2 write だと、間で落ちたとき「ヘッダは残るが明細だけ消えた」状態になり、
   // 一覧には出るのに中身が空、という R-001 と同じ見え方を作る。
+  // 記録帳（REC-001 段2）: 発注を消したこと（日付と明細の数）。発注の保存は入力中から何度も走るので記録しない（完了で記録する）
+  let ledger = []
+  if (actor) {
+    let date = null, lines = null
+    try {
+      date = (await db.prepare('SELECT order_date FROM orders WHERE id = ? AND shop_code = ?').bind(id, code).first())?.order_date ?? null
+      lines = Number((await db.prepare('SELECT COUNT(*) AS n FROM order_lines WHERE order_id = ? AND shop_code = ?').bind(id, code).first())?.n ?? 0)
+    } catch (_) { /* 読めなくても消すことは止めない */ }
+    ledger = _ledgerStmts(db, code, actor, [{ target: 'order', targetId: id, action: 'purge',
+      changes: { date: [date, null], lines: [lines, null] } }],
+    { sql: 'SELECT 1 WHERE NOT EXISTS (SELECT 1 FROM orders WHERE id = ? AND shop_code = ?)', binds: [id, code] })
+  }
   try {
-    await db.batch([
+    await batchWithLog(db, [
       db.prepare('DELETE FROM order_lines WHERE order_id = ? AND shop_code = ?').bind(id, code),
       db.prepare('DELETE FROM orders WHERE id = ? AND shop_code = ?').bind(id, code),
-    ])
+    ], ledger)
   } catch (e) {
     console.error('[storeHandler] order delete batch failed:', code, id, e?.message ?? e)
     return { _status: 503, code: 'order_delete_failed', retryable: true, error: '削除できませんでした' }

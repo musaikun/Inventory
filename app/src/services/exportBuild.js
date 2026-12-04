@@ -244,6 +244,15 @@ export function withSealRows(rows, seal) {
   return [...rows, [], ['記録の封', `${seal.n}番`, `記録 ${seal.upto_seq} まで`, seal.at ?? '', seal.hash]]
 }
 
+/**
+ * 取り込み直せる書き出し（棚卸結果・発注・入出庫）の封は、Excel の最後の別シートに置く（REC-001）。
+ * 取り込みは先頭シートだけを読むので、中身の表を崩さない。CSV は1枚の表なので付けない。
+ */
+export function sealSheet(seal) {
+  if (!seal?.hash) return null
+  return { name: '記録の封', rows: [['記録の封', '番号', '記録の範囲', '封の時刻', '指紋（SHA-256）'], ['記録の封', `${seal.n}番`, `記録 ${seal.upto_seq} まで`, seal.at ?? '', seal.hash]] }
+}
+
 /** 期間の選択肢（端末の日付） */
 export function periodRange(kind, today = new Date()) {
   const p = n => String(n).padStart(2, '0')
