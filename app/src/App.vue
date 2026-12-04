@@ -67,7 +67,7 @@ import { isAuthenticated, clearAuthLocal, setAccountResetHandler, getSessionLine
 import { reopenAsOfOf, movesSince, moveCounts, clampItemsAt, mdOf } from './services/stockReopen.js'
 import ReopenMovesSheet from './components/ReopenMovesSheet.vue'
 import { startPresence } from './composables/usePresence.js'
-import { startStoreFeed } from './composables/useStoreFeed.js'
+import { startStoreFeed, onFeed } from './composables/useStoreFeed.js'
 import { syncPushOwner } from './composables/usePush.js'
 import { buildSnapshotFromLines } from './services/snapshotFromLines.js'
 import { findPrevSnapshot } from './services/sessionReport.js'
@@ -1462,6 +1462,14 @@ onMounted(async () => {
   // アプリを開いている知らせ（管理者の「いま開いている」・段 2-5）
   startPresence()
   startStoreFeed()   // 店に1本の常時接続（SYNC-2）
+  // 段3: 在庫の数（最後の棚卸＋入出庫）と発注の記録が別の端末で変わったら読み直す
+  onFeed('stock', async () => {
+    if (!shopCode.value) return
+    const remote = await loadHistoryFromD1().catch(() => null)
+    if (Array.isArray(remote)) await _syncHistoryFromD1(remote).catch(() => {})
+    await _pullMovements()
+  })
+  onFeed('orders', () => _loadOrderData())
   // 通知を受けている端末が誰のものかを揃える（担当になった人への通知・TODO A）。ログインする人が変わったときも
   syncPushOwner()
   watch(() => staffIdentity.value?.id, () => syncPushOwner())

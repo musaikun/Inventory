@@ -1,4 +1,4 @@
-// 店に1本の常時接続（SYNC-2・D-053）。誰かが業務・チェック表を変えたら、開いている画面へすぐ出す。
+// 店に1本の常時接続（SYNC-2・D-053）。誰かが業務・チェック表・在庫の数・発注・申し送りを変えたら、開いている画面へすぐ出す。
 //
 // - サーバーから来るのは「変わった」という知らせだけ（{ type:'changed', kinds:['tasks'] }）。
 //   受けたら、今ある読み込み（pullTasks・pullChecklists）で最新を取る。重ね方は SYNC-1 のまま。
@@ -12,6 +12,7 @@ import { isAuthenticated } from './useAuth.js'
 import { shopCode } from './useStore.js'
 import { pullTasks } from './useTasks.js'
 import { pullChecklists } from './useChecklists.js'
+import { pullHandoffs } from './useHandoffs.js'
 import { deviceName, actorId } from './useDeviceId.js'
 
 const PING_MS = 50_000
@@ -42,7 +43,8 @@ export function onFeed(kind, fn) {
 
 const _visible = () => typeof document === 'undefined' || document.visibilityState !== 'hidden'
 
-const PULL = { tasks: () => pullTasks(), checklists: () => pullChecklists() }
+// 在庫の数・発注の記録・ルームの一覧は、読み直す処理を持つ画面（App.vue・一覧）が onFeed で聞く
+const PULL = { tasks: () => pullTasks(), checklists: () => pullChecklists(), handoffs: () => pullHandoffs() }
 
 /** 知らせを少しまとめて（続けて来ても1回）読み直す */
 function _queue(kinds) {
@@ -102,7 +104,7 @@ async function _connect() {
       _tries = 0
       feedLive.value = true
       feedPresence.value = m.presence === true
-      _queue([...Object.keys(PULL), 'rooms'])
+      _queue([...Object.keys(PULL), ..._listeners.keys()])
     } else if (m?.type === 'changed' && Array.isArray(m.kinds)) {
       _queue(m.kinds)
     }

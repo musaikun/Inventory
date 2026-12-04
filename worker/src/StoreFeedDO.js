@@ -18,7 +18,7 @@ import { handlePresenceBeat } from './presenceHandler.js'
 const TICKET_MS = 60_000
 const MAX_TICKETS = 200
 const MAX_SOCKETS = 200
-const KINDS = new Set(['tasks', 'checklists', 'rooms'])
+const KINDS = new Set(['tasks', 'checklists', 'rooms', 'stock', 'orders', 'handoffs'])
 const BEAT_MS = 90_000
 const STALE_MS = 150_000
 
@@ -160,9 +160,16 @@ export async function notifyFeed(env, code, kinds) {
 export function feedKindsFor(method, path, status) {
   if (method === 'GET' || method === 'HEAD' || method === 'OPTIONS') return null
   if (status < 200 || status >= 300) return null
-  // 棚卸・発注の回が増えた・終わった・戻った（数えている途中の保存 /lines は知らせない。数の変化はルームが知らせる）
+  // 棚卸・発注の回が増えた・終わった・戻った（数えている途中の保存 /lines は知らせない。数の変化はルームが知らせる）。
+  // 完了・再開は在庫の数（最後の棚卸）も変わる（段3）
   const r = path.match(/^\/store\/([A-Z]{4,8})\/sessions(\/[0-9a-f-]{36}(\/(complete|reopen|restore))?|\/purge-unfinished)?$/i)
-  if (r) return { code: r[1].toUpperCase(), kinds: ['rooms'] }
+  if (r) return { code: r[1].toUpperCase(), kinds: /\/(complete|reopen)$/i.test(path) ? ['rooms', 'stock'] : ['rooms'] }
+  // 段3: 在庫の数（入出庫・完了した棚卸の訂正・過去の棚卸の取込）、発注の記録、申し送り
+  const s3 = path.match(/^\/store\/([A-Z]{4,8})\/(movements|history|imports|orders|handoffs)(\/|$)/i)
+  if (s3) {
+    const w = s3[2].toLowerCase()
+    return { code: s3[1].toUpperCase(), kinds: [w === 'orders' ? 'orders' : w === 'handoffs' ? 'handoffs' : 'stock'] }
+  }
   const m = path.match(/^\/store\/([A-Z]{4,8})\/(tasks|templates|checklists)(\/|$)/i)
   if (!m) return null
   const kind = m[2].toLowerCase() === 'checklists' ? 'checklists' : 'tasks'

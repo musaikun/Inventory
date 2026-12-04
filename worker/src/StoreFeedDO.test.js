@@ -44,9 +44,16 @@ describe('どの保存が「変わった」になるか', () => {
     expect(feedKindsFor('PUT', '/store/ABCD/config', 200)).toBe(null)
     expect(feedKindsFor('POST', '/store/ABCD/tasksx', 200)).toBe(null)
     const sid = '0f8fad5b-d9cb-469f-a165-70867728950e'
-    expect(feedKindsFor('POST', `/store/ABCD/sessions/${sid}/complete`, 200)).toEqual({ code: 'ABCD', kinds: ['rooms'] })
     expect(feedKindsFor('POST', '/store/ABCD/sessions', 200)).toEqual({ code: 'ABCD', kinds: ['rooms'] })
     expect(feedKindsFor('PUT', `/store/ABCD/sessions/${sid}/lines`, 200)).toBe(null)
+    expect(feedKindsFor('POST', `/store/ABCD/sessions/${sid}/complete`, 200).kinds).toEqual(['rooms', 'stock'])
+    expect(feedKindsFor('POST', '/store/ABCD/movements', 200).kinds).toEqual(['stock'])
+    expect(feedKindsFor('DELETE', '/store/ABCD/movements/mv_1', 200).kinds).toEqual(['stock'])
+    expect(feedKindsFor('POST', '/store/ABCD/history', 200).kinds).toEqual(['stock'])
+    expect(feedKindsFor('POST', '/store/ABCD/imports/im_1/sessions', 200).kinds).toEqual(['stock'])
+    expect(feedKindsFor('POST', '/store/ABCD/orders', 200).kinds).toEqual(['orders'])
+    expect(feedKindsFor('POST', '/store/ABCD/handoffs/h_1/read', 200).kinds).toEqual(['handoffs'])
+    expect(feedKindsFor('PUT', '/store/ABCD/inventory', 200)).toBe(null)
   })
 })
 
