@@ -549,7 +549,7 @@ body[data-view="session"] .voice-section { padding: 12px 12px 10px; }
   max-height: 90dvh;
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
-  animation: pt-up var(--pt-dur) var(--pt-ease);   /* 下から（D-065） */
+  animation: pt-up var(--pt-dur) var(--pt-ease);   /* 下から（D-066） */
   /* 横スワイプ（ConfirmModal の品目送り）をこの要素が受け持つ。→ AxisAssignFocus の同注記 */
   touch-action: pan-y;
   overscroll-behavior-x: contain;
@@ -560,7 +560,7 @@ body[data-view="session"] .voice-section { padding: 12px 12px 10px; }
   to   { transform: none; }
 }
 
-/* ── 動きの決まり（D-065） ──────────────────────────────────────────
+/* ── 動きの決まり（D-066） ──────────────────────────────────────────
    モーダル（上に重なるもの）は下から、画面の移り変わりは右から。新しい画面・シートもこのクラスを付ける。
    - .pt-sheet  下の端から上がってくるシート
    - .pt-dialog 真ん中に出る小さな確認・カード。少し下から浮き上がる
@@ -1173,7 +1173,7 @@ body[data-view="session"] .voice-section { padding: 12px 12px 10px; }
     max-height: 82vh;
     padding-bottom: 24px;
     box-shadow: 0 24px 60px rgba(15, 23, 42, 0.28);
-    animation: pt-rise .24s var(--pt-ease);   /* PC は真ん中に。下から浮き上がる（D-065） */
+    animation: pt-rise .24s var(--pt-ease);   /* PC は真ん中に。下から浮き上がる（D-066） */
   }
   /* .os-sheet だけ max-width を持たず width:100% で伸びるため、ここで止める */
   body.dt-shell .os-sheet { max-width: 560px; }

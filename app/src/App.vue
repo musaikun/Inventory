@@ -1719,7 +1719,7 @@ function onConfirmExit() {
 //    戻るが読み飛ばすブラウザ実装への備えにもなる）。
 watch(currentView, () => _rearmBackSentinel())
 
-// 画面の移り変わりは右から入る（D-065）。ホーム・ランディングへ戻るときは動かさない（下にあったものが見えるだけ）
+// 画面の移り変わりは右から入る（D-066）。ホーム・ランディングへ戻るときは動かさない（下にあったものが見えるだけ）
 const viewIn = ref(false)
 let _viewInT = null
 // 深さが増える（奥へ進む）ときだけ。戻る（浅くなる）ときは動かさない
@@ -4781,7 +4781,7 @@ function dismissReview() {
   width: 100%;
   max-width: 480px;
   box-shadow: 0 -4px 24px rgba(0,0,0,0.15);
-  animation: pt-up var(--pt-dur) var(--pt-ease);   /* 下から（D-065・style.css） */
+  animation: pt-up var(--pt-dur) var(--pt-ease);   /* 下から（D-066・style.css） */
 }
 
 .name-modal-title {

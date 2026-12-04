@@ -130,9 +130,11 @@ rename・削除したら同じcommitでこの一覧も直す。
 - CI: develop以外のbranchとPRで `.github/workflows/ci.yml` が unit・build・E2E・docs検査を回す。
   `develop` へのpushでは `develop-preview.yml` がE2Eを先に回し、通らなければpreviewを出さない
 
-## バージョン（D-026）
+## バージョン（D-026・D-065）
 
-- `app/package.json` の `version` は**変更を push するたびに上げる**。
+- **version を上げるのは Claude Code だけ**（D-065）。Codex は version（`app/package.json`・lockfile）を触らない。
+  Codex の変更のビルドは commit SHA で区別する
+- Claude Code は `app/package.json` の `version` を**変更を push するたびに上げる**。
   上げ幅: 修正・微調整・docsのみ = patch ／ まとまった機能・仕様変更 = minor
 - **上げる前に必ず `git fetch origin develop` して、origin の値を見てから +1 する。**
   複数セッションが同時に上げると採番が衝突し、値が同じだと merge で競合すらしない（D-025 の背景）
