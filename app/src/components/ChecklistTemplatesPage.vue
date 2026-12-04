@@ -90,7 +90,7 @@ onUnmounted(registerInnerLayerCloser(() => { if (edit.value) { closeEdit(); retu
 
 <template>
   <Teleport to="body">
-    <div class="ct" role="dialog" aria-label="チェック表">
+    <div class="ct pt-page" role="dialog" aria-label="チェック表">
       <header class="ct-h">
         <button type="button" class="ct-back" aria-label="もどる" @click="emit('close')">‹</button>
         <h2>チェック表</h2>
@@ -112,8 +112,8 @@ onUnmounted(registerInnerLayerCloser(() => { if (edit.value) { closeEdit(); retu
       <button v-if="canAddTemplate" type="button" class="ct-fab" @click="openNew"><LineIcon name="plus" /> チェック表を作る</button>
     </div>
 
-    <div v-if="edit" class="ct-bg" @click.self="closeEdit">
-      <form class="ct-sh" aria-label="チェック表を直す" @submit.prevent="addItem">
+    <div v-if="edit" class="ct-bg pt-fade" @click.self="closeEdit">
+      <form class="ct-sh pt-sheet" aria-label="チェック表を直す" @submit.prevent="addItem">
         <div class="ct-sh-h">
           <b>{{ edit.id ? 'チェック表を直す' : 'チェック表を作る' }}</b>
           <button type="button" aria-label="閉じる" @click="closeEdit">✕</button>

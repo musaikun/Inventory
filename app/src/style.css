@@ -536,6 +536,7 @@ body[data-view="session"] .voice-section { padding: 12px 12px 10px; }
   display: flex;
   align-items: flex-end;
   backdrop-filter: blur(2px);
+  animation: pt-fade .2s ease-out;
 }
 
 .modal-sheet {
@@ -548,15 +549,36 @@ body[data-view="session"] .voice-section { padding: 12px 12px 10px; }
   max-height: 90dvh;
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
-  animation: slideUp 0.22s ease-out;
+  animation: pt-up var(--pt-dur) var(--pt-ease);   /* 下から（D-065） */
   /* 横スワイプ（ConfirmModal の品目送り）をこの要素が受け持つ。→ AxisAssignFocus の同注記 */
   touch-action: pan-y;
   overscroll-behavior-x: contain;
 }
 
 @keyframes slideUp {
-  from { transform: translateY(60px); opacity: 0; }
-  to   { transform: translateY(0);    opacity: 1; }
+  from { transform: translateY(100%); }
+  to   { transform: none; }
+}
+
+/* ── 動きの決まり（D-065） ──────────────────────────────────────────
+   モーダル（上に重なるもの）は下から、画面の移り変わりは右から。新しい画面・シートもこのクラスを付ける。
+   - .pt-sheet  下の端から上がってくるシート
+   - .pt-dialog 真ん中に出る小さな確認・カード。少し下から浮き上がる
+   - .pt-page   全面の画面。右から入ってくる
+   - .pt-fade   シートの後ろの暗い幕
+   fill-mode を付けない: 終わったら transform が外れる（残すと中の position: fixed が面に付いてずれる）。 */
+:root { --pt-ease: cubic-bezier(.3, .7, .2, 1); --pt-dur: .28s; }
+@keyframes pt-up    { from { transform: translateY(100%); } to { transform: none; } }
+@keyframes pt-rise  { from { transform: translateY(28px); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes pt-right { from { transform: translateX(100%); } to { transform: none; } }
+@keyframes pt-fade  { from { opacity: 0; } to { opacity: 1; } }
+.pt-sheet  { animation: pt-up var(--pt-dur) var(--pt-ease); }
+.pt-dialog { animation: pt-rise .24s var(--pt-ease); }
+.pt-page   { animation: pt-right var(--pt-dur) var(--pt-ease); }
+.pt-fade   { animation: pt-fade .2s ease-out; }
+#app.pt-view-in { animation: pt-right var(--pt-dur) var(--pt-ease); }
+@media (prefers-reduced-motion: reduce) {
+  .pt-sheet, .pt-dialog, .pt-page, .pt-fade, #app.pt-view-in, .modal-overlay, .modal-sheet { animation: none !important; }
 }
 
 .sheet-handle {
@@ -1151,7 +1173,7 @@ body[data-view="session"] .voice-section { padding: 12px 12px 10px; }
     max-height: 82vh;
     padding-bottom: 24px;
     box-shadow: 0 24px 60px rgba(15, 23, 42, 0.28);
-    animation: dt-pop 0.16s ease-out;
+    animation: pt-rise .24s var(--pt-ease);   /* PC は真ん中に。下から浮き上がる（D-065） */
   }
   /* .os-sheet だけ max-width を持たず width:100% で伸びるため、ここで止める */
   body.dt-shell .os-sheet { max-width: 560px; }
@@ -1159,10 +1181,6 @@ body[data-view="session"] .voice-section { padding: 12px 12px 10px; }
   /* ドラッグハンドルはタッチ専用の見た目なので隠す */
   body.dt-shell .sheet-handle { display: none; }
 
-  @keyframes dt-pop {
-    from { transform: scale(0.97); opacity: 0; }
-    to   { transform: scale(1);    opacity: 1; }
-  }
 
   /* ── 入力系は広げすぎない ── */
   body.dt-shell .voice-section {

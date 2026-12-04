@@ -385,8 +385,8 @@ async function favChecklist(cl) {
     </DayTimeline>
     <p v-if="err" class="jp-err jp-toast" role="alert">{{ err }}</p>
     <Teleport to="body">
-      <div v-if="picked" class="jp-sheet-bg" @click.self="picked = null">
-        <div class="jp-sheet" role="dialog" aria-label="やること">
+      <div v-if="picked" class="jp-sheet-bg pt-fade" @click.self="picked = null">
+        <div class="jp-sheet pt-sheet" role="dialog" aria-label="やること">
           <TaskRow :task="picked" :show-date="picked.date < (date || today)" external-edit hide-note @edit="editPicked" />
           <TaskMemo v-if="!picked.kind" :task="picked" />
           <button v-if="canEditTask(picked) && !picked.kind" type="button" class="jp-edit" @click="editPicked"><LineIcon name="pencil" /> 直す（日付・時刻・期限・担当）</button>
@@ -401,8 +401,8 @@ async function favChecklist(cl) {
           <button v-if="canRemoveTask(picked)" type="button" class="jp-del" @click="deletePicked">このやることを消す</button>
         </div>
       </div>
-      <div v-if="memoOpen" class="jp-sheet-bg" @click.self="memoOpen = false">
-        <form class="jp-sheet" role="dialog" aria-label="メモ" @submit.prevent="saveMemo">
+      <div v-if="memoOpen" class="jp-sheet-bg pt-fade" @click.self="memoOpen = false">
+        <form class="jp-sheet pt-sheet" role="dialog" aria-label="メモ" @submit.prevent="saveMemo">
           <b class="jp-sheet-t">メモ</b>
           <textarea v-model="memoText" rows="3" class="jp-in jp-memo" aria-label="メモ" placeholder="貸切・近隣イベント・メニュー変更 など"></textarea>
           <div class="jp-row end"><button type="button" class="jp-mini" @click="memoOpen = false">やめる</button><button type="submit" class="jp-save">保存</button></div>

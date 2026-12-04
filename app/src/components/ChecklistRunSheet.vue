@@ -61,7 +61,7 @@ onUnmounted(registerInnerLayerCloser(() => {
 
 <template>
   <Teleport to="body">
-    <div class="cr" role="dialog" :aria-label="cl.name">
+    <div class="cr pt-page" role="dialog" :aria-label="cl.name">
       <div :class="['cr-top', { ok: !left }]">
         <div class="cr-nav">
           <button type="button" class="cr-back" @click="emit('close')">‹ 戻る</button>

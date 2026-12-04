@@ -91,7 +91,7 @@ defineExpose({ open: openPicker })
     <!-- 帳票（メニューの「帳票」・2026-12-04）。今までの書き出すは帳票の「データの書き出し」から -->
     <ReportsPage v-if="picker === 'export'" @close="closePicker" @data="picker = 'data'" />
     <ExportSheet v-if="picker === 'data'" @close="picker = 'export'" />
-    <div v-if="picker === 'import'" class="mm-pick-back" @click.self="closePicker">
+    <div v-if="picker === 'import'" class="mm-pick-back pt-fade" @click.self="closePicker">
       <div class="mm-pick" role="dialog" aria-modal="true" aria-label="取り込む種類を選ぶ">
         <div class="mm-pick-head">
           <span class="mm-pick-title">何を取り込みますか？</span>
@@ -188,8 +188,8 @@ defineExpose({ open: openPicker })
 
     <!-- 取り込めたあとで、この読み方に名前を付けて覚える。訊くのは**取り込んだ後**
          （合っていたと分かる前に名前を付けさせても、何に名前を付けているのか分からない） -->
-    <div v-if="askRecipe" class="mm-rec-back" @click.self="dismissRecipe">
-      <div class="mm-rec" role="dialog" aria-modal="true" aria-label="読み方を保存">
+    <div v-if="askRecipe" class="mm-rec-back pt-fade" @click.self="dismissRecipe">
+      <div class="mm-rec pt-dialog" role="dialog" aria-modal="true" aria-label="読み方を保存">
         <div class="mm-rec-t">この読み方を覚えますか？</div>
         <p class="mm-rec-n">
           同じ形のファイルなら、次からは問いが出ません。

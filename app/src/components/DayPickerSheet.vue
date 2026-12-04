@@ -38,8 +38,8 @@ const ago = n => localDateKey(new Date(Date.now() - n * 86400_000))
 </script>
 
 <template>
-  <div class="dp-bg" @click.self="emit('close')">
-    <div class="dp" role="dialog" aria-label="日付を選ぶ">
+  <div class="dp-bg pt-fade" @click.self="emit('close')">
+    <div class="dp pt-sheet" role="dialog" aria-label="日付を選ぶ">
       <div class="dp-h">
         <button type="button" aria-label="前の月" @click="move(-1)">‹</button>
         <b>{{ label }}</b>

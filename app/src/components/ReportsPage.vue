@@ -82,8 +82,8 @@ async function out(fmt) {
 </script>
 
 <template>
-  <div class="rpp-bg" @click.self="emit('close')">
-    <section class="rpp" role="dialog" aria-modal="true" aria-label="帳票">
+  <div class="rpp-bg pt-fade" @click.self="emit('close')">
+    <section class="rpp pt-sheet" role="dialog" aria-modal="true" aria-label="帳票">
       <header class="rpp-h">
         <b>帳票</b>
         <button type="button" class="rpp-x" aria-label="閉じる" @click="emit('close')">✕</button>

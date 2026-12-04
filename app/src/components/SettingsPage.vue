@@ -12,7 +12,7 @@ useEscapeKey(() => emit('close'))
 </script>
 
 <template>
-  <div class="stp" role="dialog" aria-label="設定">
+  <div class="stp pt-page" role="dialog" aria-label="設定">
     <header class="stp-h">
       <button type="button" class="stp-back" @click="emit('close')">‹ 戻る</button>
       <span class="stp-t">設定</span>

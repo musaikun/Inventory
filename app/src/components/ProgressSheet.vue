@@ -95,8 +95,8 @@ onUnmounted(registerInnerLayerCloser(() => { emit('close'); return true }))
 
 <template>
   <Teleport to="body">
-    <div class="ps-bg" @click.self="emit('close')">
-      <div class="ps" role="dialog" :aria-label="t.text">
+    <div class="ps-bg pt-fade" @click.self="emit('close')">
+      <div class="ps pt-sheet" role="dialog" :aria-label="t.text">
         <div class="ps-h"><b>{{ t.text }}</b><button type="button" class="ps-x" aria-label="閉じる" @click="emit('close')">✕</button></div>
         <p v-if="done" class="ps-done">✓ 済み ・ {{ at(t.doneAt) }} {{ t.doneBy || '' }}</p>
         <button v-if="done && canReopen" type="button" class="ps-reopen" @click="reopen">進行中に戻す</button>

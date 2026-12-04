@@ -57,8 +57,8 @@ onUnmounted(registerInnerLayerCloser(() => { emit('close'); return true }))
 
 <template>
   <Teleport to="body">
-    <div class="cd-bg" @click.self="emit('close')">
-      <section class="cd" role="dialog" aria-label="別の日にコピー">
+    <div class="cd-bg pt-fade" @click.self="emit('close')">
+      <section class="cd pt-sheet" role="dialog" aria-label="別の日にコピー">
         <div class="cd-h"><b><LineIcon name="file" /> 別の日にコピー</b><button type="button" class="cd-x" @click="emit('close')">やめる</button></div>
         <div class="cd-src"><b>{{ title }}</b><small v-if="sub">{{ sub }}</small></div>
         <div class="cd-bar">

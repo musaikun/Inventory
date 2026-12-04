@@ -482,8 +482,8 @@ tryRecipe()
     </div>
 
     <!-- 元のPDF。表に均したものと見比べられるように、この画面の上に重ねて出す -->
-    <div v-if="pdfOpen && pdfFile" class="pdfview" @click.self="pdfOpen = false">
-      <div class="pdfview-sheet">
+    <div v-if="pdfOpen && pdfFile" class="pdfview pt-fade" @click.self="pdfOpen = false">
+      <div class="pdfview-sheet pt-sheet">
         <div class="pdfview-head">
           <span class="pdfview-t">元のPDF（{{ filename || 'PDF' }}）</span>
           <button class="imp-x" @click="pdfOpen = false" aria-label="閉じる">✕</button>

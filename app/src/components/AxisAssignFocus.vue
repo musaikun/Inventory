@@ -1398,7 +1398,7 @@ function toggleCat(c) { openCat[c] = !openCat[c] }
 </script>
 
 <template>
-  <div :class="['af', { route: isRoute }]" @selectstart="onSelectStart">
+  <div :class="['af', 'pt-page', { route: isRoute }]" @selectstart="onSelectStart">
     <header class="af-head">
       <button class="af-back" @click="emit('close')">‹ 閉じる</button>
       <span class="af-title"><LineIcon v-if="isRoute" name="route" /> {{ isRoute ? '導線' : axisName ? `${axisName}で分ける` : '分ける' }}</span>
@@ -1676,8 +1676,8 @@ function toggleCat(c) { openCat[c] = !openCat[c] }
     </template>
 
     <!-- グループ（まとめ方）そのものの設定 -->
-    <div v-if="axisPanel" class="af-dialog-bg" @click.self="closeAxisPanel">
-      <div class="af-dialog af-axis-dialog" role="dialog" aria-modal="true" aria-label="グループの設定">
+    <div v-if="axisPanel" class="af-dialog-bg pt-fade" @click.self="closeAxisPanel">
+      <div class="af-dialog pt-dialog af-axis-dialog" role="dialog" aria-modal="true" aria-label="グループの設定">
         <div class="af-dialog-title">{{ editingAxis >= 0 ? 'グループの名前' : 'グループを作る' }}</div>
         <div class="af-dialog-sub">品目を何でまとめるかの名前です（例：保管場所・仕入先）。</div>
         <input
@@ -1739,8 +1739,8 @@ function toggleCat(c) { openCat[c] = !openCat[c] }
     </div>
 
     <!-- 浅いスワイプで出したアクションを押したときの確認（棚卸の表と同じ） -->
-    <div v-if="hideDialogItem" class="af-dialog-bg" @click.self="cancelHideDialog">
-      <div class="af-dialog af-hide-dialog" role="dialog" aria-modal="true">
+    <div v-if="hideDialogItem" class="af-dialog-bg pt-fade" @click.self="cancelHideDialog">
+      <div class="af-dialog pt-dialog af-hide-dialog" role="dialog" aria-modal="true">
         <div class="af-dialog-title">{{ hiddenOnly ? 'この品目を一覧に戻しますか？' : 'この品目を非表示にしますか？' }}</div>
         <div class="af-dialog-name">{{ hideDialogItem }}</div>
         <div class="af-dialog-acts">
@@ -1751,8 +1751,8 @@ function toggleCat(c) { openCat[c] = !openCat[c] }
     </div>
 
     <!-- 分類先を足す -->
-    <div v-if="addOpen" class="af-dialog-bg" @click.capture="swallowAssignedGhost" @click.self="closeAdd">
-      <div class="af-dialog" role="dialog" aria-modal="true" aria-label="分類先を追加">
+    <div v-if="addOpen" class="af-dialog-bg pt-fade" @click.capture="swallowAssignedGhost" @click.self="closeAdd">
+      <div class="af-dialog pt-dialog" role="dialog" aria-modal="true" aria-label="分類先を追加">
         <div class="af-dialog-title">{{ G }}を追加</div>
         <input ref="addInputEl" v-model="newName" class="af-dialog-input" maxlength="20"
                :placeholder="`${G}の名前（例：冷蔵庫）`"
@@ -1766,8 +1766,8 @@ function toggleCat(c) { openCat[c] = !openCat[c] }
     </div>
 
     <!-- 名前を変える -->
-    <div v-if="renameTarget" class="af-dialog-bg" @click.self="closeRename">
-      <div class="af-dialog" role="dialog" aria-modal="true" aria-label="分類先の名前を変える">
+    <div v-if="renameTarget" class="af-dialog-bg pt-fade" @click.self="closeRename">
+      <div class="af-dialog pt-dialog" role="dialog" aria-modal="true" aria-label="分類先の名前を変える">
         <div class="af-dialog-title">{{ G }}の名前を変える</div>
         <input ref="renameInputEl" v-model="renameText" class="af-dialog-input" maxlength="20"
                @input="renameError = ''" @keyup.enter="submitRename" />
@@ -1780,8 +1780,8 @@ function toggleCat(c) { openCat[c] = !openCat[c] }
     </div>
 
     <!-- 分類先を消す -->
-    <div v-if="delTarget" class="af-dialog-bg" @click.self="cancelDelete">
-      <div class="af-dialog" role="dialog" aria-modal="true">
+    <div v-if="delTarget" class="af-dialog-bg pt-fade" @click.self="cancelDelete">
+      <div class="af-dialog pt-dialog" role="dialog" aria-modal="true">
         <div class="af-dialog-title">「{{ delTarget }}」を消しますか？</div>
         <div class="af-dialog-sub">
           {{ groupCount[delTarget] ? `${groupCount[delTarget]}件の割り当ても外れます` : '割り当てはありません' }}
@@ -1898,7 +1898,7 @@ function toggleCat(c) { openCat[c] = !openCat[c] }
     />
 
     <!-- まだ分けていない品目をまとめる -->
-    <div v-if="restOpen" class="af-dialog-bg af-rest-bg" @click.self="restOpen = false">
+    <div v-if="restOpen" class="af-dialog-bg af-rest-bg pt-fade" @click.self="restOpen = false">
       <div class="af-rest" role="dialog" aria-modal="true" aria-label="まだ分けていない品目をまとめる">
         <div class="af-dialog-title">まだ分けていない {{ restItems.length }}品目</div>
         <p class="af-rest-p">今は扱っていない品目が混ざっていても、ここでまとめれば分け終えられます。あとから1つずつ別の場所へ移せます。</p>

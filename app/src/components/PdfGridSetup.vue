@@ -383,8 +383,8 @@ watch([rowStep, edges], () => { oddOnly.value = false })
       </div>
     </div>
 
-    <div v-if="pdfOpen" class="gs-pdfview" @click.self="pdfOpen = false">
-      <div class="gs-pdfsheet">
+    <div v-if="pdfOpen" class="gs-pdfview pt-fade" @click.self="pdfOpen = false">
+      <div class="gs-pdfsheet pt-sheet">
         <div class="sheet-head">
           <div class="sheet-title">元のPDF</div>
           <button class="gs-x" @click="pdfOpen = false" aria-label="閉じる">✕</button>

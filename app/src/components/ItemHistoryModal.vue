@@ -39,8 +39,8 @@ function actionClass(a) {
 </script>
 
 <template>
-  <div class="ih-overlay" @click.self="emit('close')">
-    <div class="ih-sheet" role="dialog" aria-modal="true" aria-labelledby="ih-title">
+  <div class="ih-overlay pt-fade" @click.self="emit('close')">
+    <div class="ih-sheet pt-sheet" role="dialog" aria-modal="true" aria-labelledby="ih-title">
       <div class="ih-handle"></div>
       <div id="ih-title" class="ih-title">{{ item }}</div>
       <div class="ih-sub">

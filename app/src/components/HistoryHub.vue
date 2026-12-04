@@ -98,7 +98,7 @@ const recOpen = ref(null)
 </script>
 
 <template>
-  <div class="hh" role="dialog" aria-label="履歴">
+  <div class="hh pt-page" role="dialog" aria-label="履歴">
     <header class="hh-h">
       <button type="button" class="hh-back" @click="emit('close')">‹ 戻る</button>
       <b>履歴</b>

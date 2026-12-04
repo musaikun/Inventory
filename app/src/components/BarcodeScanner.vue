@@ -61,7 +61,7 @@ onUnmounted(stop)
 </script>
 
 <template>
-  <div class="barcode-overlay" @click.self="$emit('close')">
+  <div class="barcode-overlay pt-sheet" @click.self="$emit('close')">
     <div class="barcode-sheet">
       <div class="barcode-header">
         <span class="barcode-title">バーコードをスキャン</span>

@@ -1194,8 +1194,8 @@ function fmtYen(n) {
     </div>
 
     <!-- 非表示の確認ダイアログ（小さめ・中央）。ゲストは「申請」になる -->
-    <div v-if="hideDialogItem" class="hide-dialog-overlay" @click.self="cancelHideDialog">
-      <div class="hide-dialog">
+    <div v-if="hideDialogItem" class="hide-dialog-overlay pt-fade" @click.self="cancelHideDialog">
+      <div class="hide-dialog pt-dialog">
         <div class="hide-dialog-title">
           {{ hideIsRequest ? 'この品目の非表示をまとめ役に申請しますか？' : 'この品目を非表示にしますか？' }}
         </div>
@@ -1213,8 +1213,8 @@ function fmtYen(n) {
     </div>
 
     <!-- 手動非表示の管理シート -->
-    <div v-if="manageHiddenOpen" class="hidden-overlay" @click.self="manageHiddenOpen = false">
-      <div class="hidden-sheet">
+    <div v-if="manageHiddenOpen" class="hidden-overlay pt-fade" @click.self="manageHiddenOpen = false">
+      <div class="hidden-sheet pt-sheet">
         <div class="hidden-sheet-head">
           <span class="hidden-sheet-title">非表示の品目（{{ hiddenSet.size }}）</span>
           <button class="hidden-sheet-close" @click="manageHiddenOpen = false">閉じる</button>

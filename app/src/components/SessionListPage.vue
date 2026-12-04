@@ -572,8 +572,8 @@ onUnmounted(registerInnerLayerCloser(() => {
 
 
     <!-- ── 棚卸の開始シート ── -->
-    <div v-if="sheet === 'stock'" class="sh-bg" @click.self="closeSheet">
-      <div class="sh" role="dialog" aria-modal="true" aria-label="棚卸を始める">
+    <div v-if="sheet === 'stock'" class="sh-bg pt-fade" @click.self="closeSheet">
+      <div class="sh pt-sheet" role="dialog" aria-modal="true" aria-label="棚卸を始める">
         <div class="sh-handle"></div>
         <!-- 中断中の棚卸がある：新しく始めずに再開を勧める（同時に1つ） -->
         <template v-if="activeSession">
@@ -614,8 +614,8 @@ onUnmounted(registerInnerLayerCloser(() => {
     </div>
 
     <!-- ── 発注の開始シート ── -->
-    <div v-if="sheet === 'order'" class="sh-bg" @click.self="closeSheet">
-      <div class="sh" role="dialog" aria-modal="true" aria-label="発注を始める">
+    <div v-if="sheet === 'order'" class="sh-bg pt-fade" @click.self="closeSheet">
+      <div class="sh pt-sheet" role="dialog" aria-modal="true" aria-label="発注を始める">
         <div class="sh-handle"></div>
         <template v-if="activeOrderSession">
           <div class="sh-t">中断中の発注があります</div>
@@ -643,8 +643,8 @@ onUnmounted(registerInnerLayerCloser(() => {
     </div>
 
     <!-- ── 破棄の確認 ── -->
-    <div v-if="discardTarget" class="sh-bg" @click.self="closeSheet">
-      <div class="sh" role="alertdialog" aria-modal="true" :aria-label="`${discardKind}を破棄`">
+    <div v-if="discardTarget" class="sh-bg pt-fade" @click.self="closeSheet">
+      <div class="sh pt-sheet" role="alertdialog" aria-modal="true" :aria-label="`${discardKind}を破棄`">
         <div class="sh-handle"></div>
         <div class="sh-t ng">この{{ discardKind }}を破棄しますか？</div>
         <div class="note red">

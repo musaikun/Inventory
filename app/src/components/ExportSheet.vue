@@ -166,7 +166,7 @@ defineExpose({ open })
 </script>
 
 <template>
-  <div class="ex-back" @click.self="emit('close')">
+  <div class="ex-back pt-fade" @click.self="emit('close')">
     <div class="ex" role="dialog" aria-modal="true" :aria-label="kind ? TITLES[kind] : '書き出す種類を選ぶ'">
       <div class="ex-head">
         <button v-if="kind" type="button" class="ex-bk" aria-label="種類を選び直す" @click="back">‹</button>

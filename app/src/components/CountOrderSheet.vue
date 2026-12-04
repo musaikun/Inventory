@@ -56,7 +56,7 @@ function apply() {
 </script>
 
 <template>
-  <div class="co" role="dialog" aria-modal="true" aria-label="数えた順で並べる">
+  <div class="co pt-page" role="dialog" aria-modal="true" aria-label="数えた順で並べる">
     <header class="co-head">
       <button type="button" class="co-back" @click="emit('close')">‹ やめる</button>
       <span class="co-title">{{ dateLabel }}の数えた順</span>

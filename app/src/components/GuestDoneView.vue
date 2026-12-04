@@ -21,7 +21,7 @@ onUnmounted(registerInnerLayerCloser(() => { emit('close'); return true }))
 <template>
   <Teleport to="body">
     <div class="gd" role="dialog" aria-modal="true" :aria-label="`${noun}が完了しました`">
-      <div class="gd-card">
+      <div class="gd-card pt-dialog">
         <span class="gd-ic" aria-hidden="true"><svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5" /></svg></span>
         <div class="gd-title">お疲れさまでした</div>
         <p class="gd-text">{{ name ? `${name}さん、` : '' }}{{ noun }}は完了しました。<br>まとめ役が招待を終えました。</p>

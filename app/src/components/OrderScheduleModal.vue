@@ -75,8 +75,8 @@ function onSave() {
 </script>
 
 <template>
-  <div class="os-overlay" @click.self="emit('close')">
-    <div class="os-sheet" ref="sheet">
+  <div class="os-overlay pt-fade" @click.self="emit('close')">
+    <div class="os-sheet pt-sheet" ref="sheet">
       <div class="os-handle"></div>
       <div class="os-title"><LineIcon name="calendar" /> 発注スケジュール <HelpTip label="発注スケジュールとは">
         発注する曜日と締め切り時間です。仕入先ごとに分けるなら{{ MAX_ORDER_SCHEDULES }}件まで登録できます。

@@ -68,7 +68,7 @@ function hide(item) {
 </script>
 
 <template>
-  <div class="ic-page" role="dialog" aria-modal="true" aria-label="品目の点検">
+  <div class="ic-page pt-page" role="dialog" aria-modal="true" aria-label="品目の点検">
     <header class="ic-header">
       <button class="ic-back" @click="emit('close')">‹ 戻る</button>
       <span class="ic-title">品目の点検 <HelpTip label="品目の点検とは">

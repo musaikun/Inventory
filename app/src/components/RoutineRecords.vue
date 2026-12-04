@@ -53,7 +53,7 @@ const rateCls = r => (r == null ? '' : r < RED_BELOW ? 'bad' : 'good')
 
 <template>
   <Teleport to="body">
-    <div class="rtr" role="dialog" :aria-label="target ? `${target.name}の記録` : '定期の記録'">
+    <div class="rtr pt-page" role="dialog" :aria-label="target ? `${target.name}の記録` : '定期の記録'">
       <div class="rtr-top">
         <button type="button" class="rtr-back" @click="back">‹ 戻る</button>
         <div class="rtr-t"><b>{{ target ? target.name : '定期の記録' }}</b><small>{{ target ? whenLabel(target) : `この4週間 ・ ${md(days28[0])}〜${md(today)}` }}</small></div>

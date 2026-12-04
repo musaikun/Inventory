@@ -12,8 +12,8 @@ useEscapeKey(() => emit('close'))
 </script>
 
 <template>
-  <div class="img-view" role="dialog" aria-modal="true" :aria-label="`${props.item}の写真`" @click="emit('close')">
-    <img :src="itemImageUrl(props.imageRef, 'f')" :alt="props.item" />
+  <div class="img-view pt-fade" role="dialog" aria-modal="true" :aria-label="`${props.item}の写真`" @click="emit('close')">
+    <img class="pt-dialog" :src="itemImageUrl(props.imageRef, 'f')" :alt="props.item" />
     <div class="img-view-name">{{ props.item }}</div>
   </div>
 </template>

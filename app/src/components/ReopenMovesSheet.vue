@@ -24,8 +24,8 @@ const days = computed(() => {
 
 <template>
   <Teleport to="body">
-    <div class="rm-bg" @click.self="emit('close')">
-      <div class="rm" role="dialog" :aria-label="`${day} のあとの入出庫`">
+    <div class="rm-bg pt-fade" @click.self="emit('close')">
+      <div class="rm pt-sheet" role="dialog" :aria-label="`${day} のあとの入出庫`">
         <div class="rm-h"><b>{{ day }} のあとの入出庫</b><button type="button" class="rm-x" aria-label="閉じる" @click="emit('close')">✕</button></div>
         <p class="rm-note">直した数に、これらを足し引きして今の在庫を出します。数は {{ day }} の時点のものを入れてください。</p>
         <section v-for="d in days" :key="d.date" class="rm-day">

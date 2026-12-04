@@ -1719,6 +1719,17 @@ function onConfirmExit() {
 //    戻るが読み飛ばすブラウザ実装への備えにもなる）。
 watch(currentView, () => _rearmBackSentinel())
 
+// 画面の移り変わりは右から入る（D-065）。ホーム・ランディングへ戻るときは動かさない（下にあったものが見えるだけ）
+const viewIn = ref(false)
+let _viewInT = null
+// 深さが増える（奥へ進む）ときだけ。戻る（浅くなる）ときは動かさない
+const _VIEW_DEPTH = { landing: 0, auth: 1, 'staff-join': 1, 'delete-account': 1, sessions: 1, history: 2, session: 2, 'guest-result': 2, 'session-detail': 3 }
+watch(currentView, (to, from) => {
+  if (!from || (_VIEW_DEPTH[to] ?? 2) <= (_VIEW_DEPTH[from] ?? 2)) return
+  viewIn.value = true
+  clearTimeout(_viewInT); _viewInT = setTimeout(() => { viewIn.value = false }, 400)
+})
+
 /**
  * 画面内の「‹ 戻る」（データ管理・入出庫）の共通ハンドラ。
  *
@@ -3602,7 +3613,7 @@ function dismissReview() {
 </script>
 
 <template>
-  <div id="app" :class="{ 'has-banner': _bannerActive, 'theme-order': sessionMode === 'order' && currentView === 'session' }">
+  <div id="app" :class="{ 'pt-view-in': viewIn, 'has-banner': _bannerActive, 'theme-order': sessionMode === 'order' && currentView === 'session' }">
 
     <StartupSplash v-if="showSplash" :ready="bootReady" :progress="bootProgress" @done="showSplash = false" />
     <ConnectionBanner />
@@ -4289,7 +4300,7 @@ function dismissReview() {
       <!-- 棚卸・発注の画面の説明なので、その画面にいる間だけ出す。ホストの完了でランディングへ戻された
            参加者の画面に、閉じていない説明が重なったまま残っていた（2026-11-14 実機確認） -->
       <div v-if="showOnboarding && currentView === 'session'" class="onboard-overlay" @click.self="dismissOnboarding">
-        <div class="onboard-card">
+        <div class="onboard-card pt-dialog">
           <div class="onboard-title">pantopsの使い方</div>
           <ol class="onboard-steps">
             <!-- 声で数えるは推さない（User決定 2026-10-19）。みんなで同時に数えるを先に -->
@@ -4770,12 +4781,7 @@ function dismissReview() {
   width: 100%;
   max-width: 480px;
   box-shadow: 0 -4px 24px rgba(0,0,0,0.15);
-  animation: slideUp 0.25s ease;
-}
-
-@keyframes slideUp {
-  from { transform: translateY(100%); }
-  to   { transform: translateY(0); }
+  animation: pt-up var(--pt-dur) var(--pt-ease);   /* 下から（D-065・style.css） */
 }
 
 .name-modal-title {
@@ -5111,7 +5117,7 @@ function dismissReview() {
   width: 100%;
   max-width: 480px;
   box-shadow: 0 -4px 24px rgba(0, 0, 0, 0.15);
-  animation: slideUp 0.25s ease;
+  animation: pt-up var(--pt-dur) var(--pt-ease);
 }
 
 .feedback-title {

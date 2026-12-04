@@ -499,8 +499,8 @@ const gid = `ht-${Math.random().toString(36).slice(2, 8)}`
     </div>
 
     <Teleport to="body">
-      <div v-if="sheet" class="ht-sh-bg" @click.self="sheet = ''">
-        <section class="ht-sh" :aria-label="sheetTitle">
+      <div v-if="sheet" class="ht-sh-bg pt-fade" @click.self="sheet = ''">
+        <section class="ht-sh pt-sheet" :aria-label="sheetTitle">
           <div class="ht-sh-h">
             <button v-if="sheet === 'cls'" type="button" class="ht-sh-back" aria-label="戻る" @click="sheet = 'sort'">‹</button>
             <b>{{ sheetTitle }}</b><button type="button" aria-label="閉じる" @click="sheet = ''">✕</button>

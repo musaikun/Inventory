@@ -51,8 +51,8 @@ onUnmounted(registerInnerLayerCloser(() => { close(); return true }))
 
 <template>
   <Teleport to="body">
-    <div class="pc-bg" @click.self="close">
-      <form class="pc" role="dialog" :aria-label="isUpgrade ? '暗証番号を6桁に' : '暗証番号を変える'" @submit.prevent="submit">
+    <div class="pc-bg pt-fade" @click.self="close">
+      <form class="pc pt-sheet" role="dialog" :aria-label="isUpgrade ? '暗証番号を6桁に' : '暗証番号を変える'" @submit.prevent="submit">
         <template v-if="doneMsg">
           <b class="pc-t">変えました</b>
           <p class="pc-lead">{{ doneMsg }}</p>

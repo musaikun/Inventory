@@ -77,7 +77,7 @@ function open(t) { if (kindOf(t) === 'progress') emit('open-progress', t) }
 
 <template>
   <Teleport to="body" :disabled="embedded">
-    <div :class="['dh', { embedded }]" :role="embedded ? undefined : 'dialog'" :aria-modal="embedded ? undefined : 'true'" aria-label="済んだ業務">
+    <div :class="['dh', { embedded, 'pt-page': !embedded }]" :role="embedded ? undefined : 'dialog'" :aria-modal="embedded ? undefined : 'true'" aria-label="済んだ業務">
       <div v-if="embedded" class="dh-eh"><button type="button" class="dh-rt" @click="emit('routine')"><LineIcon name="repeat" /> 定期の記録</button></div>
       <header v-else class="dh-h">
         <button type="button" class="dh-x" aria-label="閉じる" @click="emit('close')">‹</button>

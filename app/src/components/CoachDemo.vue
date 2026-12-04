@@ -38,8 +38,8 @@ defineExpose({ open })
 </script>
 
 <template>
-  <div v-if="visible" class="cd-back" @click.self="close">
-    <div class="cd" role="dialog" aria-modal="true" :aria-label="title">
+  <div v-if="visible" class="cd-back pt-fade" @click.self="close">
+    <div class="cd pt-dialog" role="dialog" aria-modal="true" :aria-label="title">
       <div class="cd-title">{{ title }}</div>
       <div class="cd-scene" aria-hidden="true"><slot name="scene" :step="step" /></div>
       <p class="cd-cap" aria-live="polite"><b>{{ step + 1 }}</b>{{ steps[step]?.caption }}</p>

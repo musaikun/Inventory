@@ -240,7 +240,7 @@ watch(selId, id => { if (id && !rows.value.some(r => r.id === id)) selId.value =
 </script>
 
 <template>
-  <div class="sp2">
+  <div class="sp2 pt-page">
     <header class="sp2-head">
       <button type="button" class="sp2-back" @click="back">‹ {{ sel ? 'スタッフ' : '戻る' }}</button>
       <span class="sp2-title">{{ sel ? sel.name : 'スタッフ' }}</span>

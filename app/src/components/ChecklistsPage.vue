@@ -57,7 +57,7 @@ const title = computed(() => (view.value === 'history' ? `${target.value?.name ?
 
 <template>
   <Teleport to="body">
-    <div class="cp" role="dialog" :aria-label="title">
+    <div class="cp pt-page" role="dialog" :aria-label="title">
       <div class="cp-top">
         <button type="button" class="cp-back" @click="back">‹ 戻る</button>
         <b>{{ title }}</b>

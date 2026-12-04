@@ -184,7 +184,7 @@ function needsDateSep(idx) {
 
 <template>
   <div class="modal-overlay" @click.self="$emit('close')">
-    <div class="chat-sheet">
+    <div class="chat-sheet pt-sheet">
       <!-- ヘッダー -->
       <div class="chat-header">
         <span class="chat-title"><LineIcon name="chat" /> チャット</span>
@@ -254,8 +254,8 @@ function needsDateSep(idx) {
       </div>
 
       <!-- 長押しメニュー（返信 / 送信取り消し） -->
-      <div v-if="actionMsg" class="action-overlay" @click.self="closeActions">
-        <div class="action-sheet">
+      <div v-if="actionMsg" class="action-overlay pt-fade" @click.self="closeActions">
+        <div class="action-sheet pt-sheet">
           <div class="action-preview">{{ actionMsg.text }}</div>
           <button class="action-item" @click="actionReply">↩ 返信</button>
           <button
