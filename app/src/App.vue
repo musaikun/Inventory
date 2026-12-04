@@ -67,6 +67,7 @@ import { isAuthenticated, clearAuthLocal, setAccountResetHandler, getSessionLine
 import { reopenAsOfOf, movesSince, moveCounts, clampItemsAt, mdOf } from './services/stockReopen.js'
 import ReopenMovesSheet from './components/ReopenMovesSheet.vue'
 import { startPresence } from './composables/usePresence.js'
+import { startStoreFeed } from './composables/useStoreFeed.js'
 import { syncPushOwner } from './composables/usePush.js'
 import { buildSnapshotFromLines } from './services/snapshotFromLines.js'
 import { findPrevSnapshot } from './services/sessionReport.js'
@@ -1460,6 +1461,7 @@ onMounted(async () => {
   setTimeout(() => { if (isAuthenticated.value) checkLedgerOnOpen(shopCode.value, { admin: isAdmin.value }) }, 5000)
   // アプリを開いている知らせ（管理者の「いま開いている」・段 2-5）
   startPresence()
+  startStoreFeed()   // 店に1本の常時接続（SYNC-2）
   // 通知を受けている端末が誰のものかを揃える（担当になった人への通知・TODO A）。ログインする人が変わったときも
   syncPushOwner()
   watch(() => staffIdentity.value?.id, () => syncPushOwner())

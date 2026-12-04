@@ -39,7 +39,9 @@ CONFIG_SPLIT = "dual"
 
 [durable_objects]
 bindings = [
-  { name = "ROOMS", class_name = "RoomDO" }
+  { name = "ROOMS", class_name = "RoomDO" },
+  # 店に1本の常時接続（SYNC-2・StoreFeedDO.js）。「変わった」の知らせだけを流す
+  { name = "FEED", class_name = "StoreFeedDO" }
 ]
 
 # D1 データベース
@@ -62,6 +64,11 @@ bucket_name = "inventory-images"
 tag = "v1"
 new_sqlite_classes = ["RoomDO"]
 
+# SYNC-2: 店の常時接続。保存は使わないが、新しいクラスは SQLite 型で作る（Cloudflare の推奨）
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["StoreFeedDO"]
+
 # Cronトリガー（毎時0分）。通知は端末ごとに選んだ時刻・発注の締切の前に送る（User決定 2026-10-05）
 [triggers]
 crons = ["0 * * * *"]
@@ -83,7 +90,8 @@ CONFIG_SPLIT = "dual"
 
 [env.pro_review.durable_objects]
 bindings = [
-  { name = "ROOMS", class_name = "RoomDO" }
+  { name = "ROOMS", class_name = "RoomDO" },
+  { name = "FEED", class_name = "StoreFeedDO" }
 ]
 
 [[env.pro_review.d1_databases]]
@@ -98,6 +106,10 @@ bucket_name = "inventory-images-pro-review"
 [[env.pro_review.migrations]]
 tag = "v1"
 new_sqlite_classes = ["RoomDO"]
+
+[[env.pro_review.migrations]]
+tag = "v2"
+new_sqlite_classes = ["StoreFeedDO"]
 
 [env.pro_review.triggers]
 crons = []

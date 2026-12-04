@@ -73,6 +73,7 @@ app/src/
     useConfig.js            # 品目リスト・辞書・CSV取込
     useAuth.js              # 認証・セッションAPI
     useStore.js             # 店舗コード・D1連携
+    useStoreFeed.js         # 店の常時接続を受けて読み直す（SYNC-2）
     importRecipes.js        # 取込レシピ（読み方の保存・自動適用／CSV・Excel・PDF共通）
   components/
     SyncModal.vue           # ルーム管理・変更履歴タブ
@@ -89,6 +90,7 @@ app/src/
 worker/src/
   index.js                  # Cloudflare Worker ルーター
   RoomDO.js                 # Durable Object（WS・在庫・auditLog）
+  StoreFeedDO.js            # 店に1本の常時接続（「変わった」の知らせだけ・SYNC-2）
   storeHandler.js           # 店舗データ・D1 クエリ
   authHandler.js            # 店舗認証
 ```

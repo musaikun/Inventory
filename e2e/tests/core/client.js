@@ -74,13 +74,23 @@ export function completeBodyFor(sessionId, items, takenAt) {
  * close まで張りっぱなしにする。
  */
 export async function roomSocket(code, { type = 'stock' } = {}) {
-  const url = `${WORKER.replace('http', 'ws')}/room/${code}/ws${type === 'order' ? '?type=order' : ''}`
+  return openSocket(`${WORKER.replace('http', 'ws')}/room/${code}/ws${type === 'order' ? '?type=order' : ''}`)
+}
+
+/** 店に1本の常時接続（SYNC-2）。切符をもらってからつなぐ */
+export async function feedSocket(code, token) {
+  const r = await api('POST', `/store/${code}/feed/ticket`, { token })
+  if (r.status !== 200) throw new Error(`切符をもらえない: ${r.status}`)
+  return openSocket(`${WORKER.replace('http', 'ws')}/store/${code}/feed?t=${r.body.ticket}`)
+}
+
+async function openSocket(url) {
   const ws = new WebSocket(url)
   const inbox = []
   let closed = null
   const waiters = new Set()
   const notify = () => { for (const w of [...waiters]) w() }
-  ws.addEventListener('message', (e) => { inbox.push(JSON.parse(String(e.data))); notify() })
+  ws.addEventListener('message', (e) => { let m; try { m = JSON.parse(String(e.data)) } catch (_) { m = { raw: String(e.data) } } inbox.push(m); notify() })
   ws.addEventListener('close', (e) => { closed = { code: e.code, reason: e.reason }; notify() })
   await new Promise((resolve, reject) => {
     ws.addEventListener('open', resolve, { once: true })
@@ -89,7 +99,7 @@ export async function roomSocket(code, { type = 'stock' } = {}) {
   return {
     inbox,
     get closed() { return closed },
-    send: (msg) => ws.send(JSON.stringify(msg)),
+    send: (msg) => ws.send(typeof msg === 'string' ? msg : JSON.stringify(msg)),
     /** pred に合うメッセージ（すでに来たものも含む）を待つ */
     waitFor(pred, label = 'message', timeoutMs = 10_000) {
       return new Promise((resolve, reject) => {

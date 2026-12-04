@@ -44,6 +44,8 @@ import {
   MAX_PUSH_SUBSCRIPTION_BYTES,
 } from './constants.js'
 export { RoomDO }
+export { StoreFeedDO } from './StoreFeedDO.js'
+import { notifyFeed, feedKindsFor } from './StoreFeedDO.js'
 
 // 配信元の Pages project の host。**この project へ deploy できるのは所有者だけ**なので、
 // サブドメイン（preview）ごと許可する。Pages の preview URL は
@@ -248,6 +250,12 @@ export async function purgeAccountRooms(rooms, shopCode) {
   if (failed) throw new Error('Durable Object purge failed', { cause: failed.reason })
 }
 
+/** 店の削除: 常時接続（SYNC-2）の端末を切る。中身を持たないので、失敗しても削除は止めない */
+async function closeStoreFeed(env, shopCode) {
+  if (!env.FEED) return
+  try { await env.FEED.get(env.FEED.idFromName(`feed:${shopCode}`)).fetch('https://feed/close', { method: 'POST' }) } catch (_) {}
+}
+
 export default {
   // ログインのトークン（SEC-006・D-058）: 入れ替え済みの古いトークンが猶予の後に使われたら、同じ流れを全部取り消す（この要求も通らない）。
   // 端末が入れ替えてよい（X-Token-Rotate: 1）と言い、要求が成功したら、1日たったトークンを入れ替えて X-Auth-Token で渡す
@@ -256,6 +264,9 @@ export default {
     const bearer = env.DB ? extractBearerToken(request) : null
     if (bearer) await rejectReusedToken(env.DB, bearer).catch(e => console.warn('[token] reuse check failed:', e?.message ?? e))
     const res = await _fetch(request, env, ctx)
+    // 店に1本の常時接続（SYNC-2）: 保存が成功したら、店の端末へ「変わった」を知らせる（待たない）
+    const feed = feedKindsFor(request.method, new URL(request.url).pathname, res.status)
+    if (feed && ctx?.waitUntil) ctx.waitUntil(notifyFeed(env, feed.code, feed.kinds))
     if (!bearer || request.headers.get('X-Token-Rotate') !== '1' || res.status < 200 || res.status >= 300 || res.webSocket) return res
     const next = await rotateIfDue(env.DB, bearer).catch(e => { console.warn('[token] rotate failed:', e?.message ?? e); return null })
     if (!next) return res
@@ -413,7 +424,7 @@ async function _fetch(request, env, ctx) {
           request,
           body,
           // 画像（R2）も同じ削除で消す。失敗したら部屋の削除と同じく失敗として返す
-          shopCode => Promise.all([purgeAccountRooms(env.ROOMS, shopCode), purgeShopImages(env.IMAGES, shopCode)]),
+          shopCode => Promise.all([purgeAccountRooms(env.ROOMS, shopCode), purgeShopImages(env.IMAGES, shopCode), closeStoreFeed(env, shopCode)]),
         )
         return resultResponse(result, origin, allowedOrigin)
       }
@@ -439,6 +450,20 @@ async function _fetch(request, env, ctx) {
           if (!(await verifyStoreAccess(env.DB, code, request))) {
             return jsonResponse({ error: '認証が必要です' }, 401, origin, allowedOrigin)
           }
+        }
+
+        // 店に1本の常時接続（SYNC-2・StoreFeedDO.js）。切符はログインしている端末だけ。つなぐのは切符で
+        if (subpath === '/feed/ticket' && request.method === 'POST') {
+          if (!env.FEED) return jsonResponse({ code: 'feed_unavailable', error: 'feed unavailable' }, 404, origin, allowedOrigin)
+          if (!(await verifyStoreAccess(env.DB, code, request))) {
+            return jsonResponse({ error: '認証が必要です' }, 401, origin, allowedOrigin)
+          }
+          const r = await env.FEED.get(env.FEED.idFromName(`feed:${code}`)).fetch('https://feed/ticket', { method: 'POST' })
+          return jsonResponse(await r.json().catch(() => ({})), r.status, origin, allowedOrigin)
+        }
+        if (subpath === '/feed' && request.method === 'GET') {
+          if (!env.FEED) return jsonResponse({ code: 'feed_unavailable', error: 'feed unavailable' }, 404, origin, allowedOrigin)
+          return env.FEED.get(env.FEED.idFromName(`feed:${code}`)).fetch(new Request(`https://feed/connect?t=${encodeURIComponent(url.searchParams.get('t') || '')}`, request))
         }
 
         // GET /store/:code
