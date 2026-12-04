@@ -1658,7 +1658,11 @@ function _closeTopLayer() {
   if (currentView.value === 'guest-result') { onLeaveGuestResult(); return true }
   if (currentView.value === 'auth')    { currentView.value = 'landing'; return true }
   if (currentView.value === 'session') { onGoHome();                    return true }
-  if (currentView.value === 'sessions') { currentView.value = 'landing'; return true }
+  // ホームが行き着く先（User決定 2026-12-04）。ログインしているならここから先へは戻らず終了の確認を出す
+  if (currentView.value === 'sessions') {
+    if (isAuthenticated.value) return false
+    currentView.value = 'landing'; return true
+  }
   return false
 }
 

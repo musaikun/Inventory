@@ -307,7 +307,7 @@ function checkLabel(item) {
 // サンプルを在庫として並べると、自分の店の品目と区別がつかない
 const isEmpty = computed(() => (config.order || []).length === 0 || !config.isCustom)
 defineExpose({ reorderCount, importOrder, openAdd: () => openAdd(), showCheck: () => { filter.value = 'check' }, hasDraft: () => hasDraft.value, draftSize: () => Object.keys(draft.value).length, clearDraft,
-  // 上に何か開いている（品目の情報・テンキーなど）。開いている間は右へ引いてもホームへ戻らない
+  // 上に何か開いている（品目の情報・テンキーなど）
   hasOverlay: () => !!(detailTarget.value || qtyOpen.value || form.value || reorderOpen.value || bulkOpen.value || dupOpen.value) })
 
 // ── シート ───────────────────────────────

@@ -56,7 +56,6 @@ import { hasSchedule, scheduleName } from '../services/orderScheduleUtil.js'
 import StockPage from './StockPage.vue'
 import ManagerDashboard from './ManagerDashboard.vue'
 import LoadingSpinner from './LoadingSpinner.vue'
-import { useSwipeBack } from '../composables/useSwipeBack.js'
 import HomeTop from './HomeTop.vue'
 import JournalPage, { openJournalDay, openJournalItem, openJournalMonth } from './JournalPage.vue'
 import { localDateKey } from '../utils/localDate.js'
@@ -111,7 +110,7 @@ function goTab(next) {
   leavingSub.value = ''
   tab.value = next
 }
-// 業務・在庫を閉じてホームへ（右へ滑らせて消す）。右へ引いて戻るときは、引いた動きのまま goTab('home')
+// 業務・在庫を閉じてホームへ（右へ滑らせて消す）。右へ引いて戻る操作はやめた（User決定 2026-12-04）
 const leavingSub = ref('')
 let _leaveT = null
 async function closeSub() {
@@ -127,11 +126,6 @@ async function closeSub() {
   clearTimeout(_leaveT); _leaveT = setTimeout(() => { if (leavingSub.value) goTab('home') }, 200)
 }
 onUnmounted(() => clearTimeout(_leaveT))
-const stockSub = ref(null), workSub = ref(null)
-// 記録していない入出庫があるときは、右へ引いて戻らない（「‹ ホーム」で確かめてから）
-// 品目の情報・テンキーなどを開いている間も戻らない（品目の情報の中では右へ引くと前の品目・2026-12-03）
-const stockBack = useSwipeBack(stockSub, { onBack: () => goTab('home'), enabled: () => !stockRef.value?.hasDraft?.() && !stockRef.value?.hasOverlay?.() })
-const workBack = useSwipeBack(workSub, { onBack: () => goTab('home') })
 // カレンダーを開いたら、発注・入出庫の記録を取り込み直す（App が受ける）
 watch(tab, t => { if (t === 'calendar') emit('calendarShown') }, { immediate: true })
 
@@ -447,11 +441,9 @@ onUnmounted(registerInnerLayerCloser(() => {
       />
     </div>
 
-    <!-- ── 在庫・業務: ホームの上に重なる画面。戻るは「‹ ホーム」・端末の戻る・右へ引く（User決定 2026-11-28）── -->
+    <!-- ── 在庫・業務: ホームの上に重なる画面。戻るは「‹ ホーム」・端末の戻る（右へ引いて戻るはやめた・User決定 2026-12-04）── -->
     <section
-      v-show="!loading && tab === 'sessions'" ref="stockSub" :class="['sub', { leaving: leavingSub === 'sessions' }]" aria-label="品目・在庫"
-      @touchstart="stockBack.onTouchStart" @touchmove="stockBack.onTouchMove" @touchend="stockBack.onTouchEnd" @touchcancel="stockBack.onTouchCancel"
-    >
+      v-show="!loading && tab === 'sessions'" :class="['sub', { leaving: leavingSub === 'sessions' }]" aria-label="品目・在庫">
       <header class="sub-h"><button type="button" class="sub-back" @click="closeSub">‹ ホーム</button><b>品目・在庫</b><span class="sub-sp" aria-hidden="true"></span></header>
       <div class="sub-body">
         <StockPage
@@ -472,9 +464,7 @@ onUnmounted(registerInnerLayerCloser(() => {
 
     <!-- 業務（やること・予定・記録。以前の日誌・カレンダー） -->
     <section
-      v-if="!loading && tab === 'calendar'" ref="workSub" :class="['sub', { leaving: leavingSub === 'calendar' }]" aria-label="業務"
-      @touchstart="workBack.onTouchStart" @touchmove="workBack.onTouchMove" @touchend="workBack.onTouchEnd" @touchcancel="workBack.onTouchCancel"
-    >
+      v-if="!loading && tab === 'calendar'" :class="['sub', { leaving: leavingSub === 'calendar' }]" aria-label="業務">
       <header class="sub-h"><button type="button" class="sub-back" @click="closeSub">‹ ホーム</button><b>業務</b><span class="sub-sp" aria-hidden="true"></span></header>
       <div class="sub-body">
         <JournalPage
@@ -683,7 +673,7 @@ onUnmounted(registerInnerLayerCloser(() => {
 /* 業務・在庫。右から出て、右へ消える。transform は動いている間だけ（終われば付けない＝中の＋のボタンがずれない・2026-11-08）。
    この面は画面と同じ大きさなので、動いている間も＋のボタンの位置は変わらない */
 .sub { position: absolute; inset: 0; z-index: 5; display: flex; flex-direction: column; background: var(--bg, #edf5f7);
-  touch-action: pan-y; animation: sub-in .26s cubic-bezier(.3, .7, .2, 1); }
+  animation: sub-in .26s cubic-bezier(.3, .7, .2, 1); }
 .sub.leaving { animation: sub-out .2s ease-in forwards; }
 @keyframes sub-in { from { transform: translateX(100%); } to { transform: none; } }
 @keyframes sub-out { from { transform: none; } to { transform: translateX(100%); } }

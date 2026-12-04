@@ -139,7 +139,7 @@ const SPAN_LABEL = { doing: '進行中', wait: '待ち', stale: '止まってい
 const hasEvent = computed(() => props.spans.some(s => s.state === 'event'))
 const hasProg = computed(() => props.spans.some(s => s.state !== 'event'))
 const md = k => `${Number(k.slice(5, 7))}/${Number(k.slice(8, 10))}`
-// 月は上下で送る（User決定 2026-11-28。横の動きは「右へ引いてホームへ戻る」に使う）。
+// 月は上下で送る（User決定 2026-11-28）。
 // 上へ払う＝次の月、下へ払う＝前の月。マスが多くて中がスクロールする月は、端まで来てから払ったときだけ送る
 const gridEl = ref(null)
 let _atTop = true, _atBottom = true

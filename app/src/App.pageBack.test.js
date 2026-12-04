@@ -109,19 +109,15 @@ describe('アプリを閉じる前に確認する', () => {
     await seedItems()
     expect(view()).toBe('sessions')
 
-    await deviceBack()                       // ホーム → ランディング（閉じるものがあった）
-    expect(view()).toBe('landing')
-    expect(exitTitle()).toBeFalsy()
-
-    await deviceBack()                       // ここから先は閉じるものが無い
+    // ホームが行き着く先（User決定 2026-12-04）。ランディングへは戻らない
+    await deviceBack()
     expect(exitTitle()).toBeTruthy()         // いきなり離れず確認を出す
-    expect(view()).toBe('landing')           // 画面は残る
+    expect(view()).toBe('sessions')          // 画面は残る
   }, 20000)
 
   it('キャンセルすると留まり、受け皿も残る', async () => {
     await mountApp()
     await seedItems()
-    await deviceBack()
 
     pushSpy = vi.spyOn(window.history, 'pushState')
     await deviceBack()
@@ -139,7 +135,6 @@ describe('アプリを閉じる前に確認する', () => {
     await mountApp()
     await seedItems()
     await deviceBack()
-    await deviceBack()
     expect(exitTitle()).toBeTruthy()
 
     await deviceBack()
@@ -150,7 +145,6 @@ describe('アプリを閉じる前に確認する', () => {
     await mountApp()
     await seedItems()
     await deviceBack()
-    await deviceBack()
 
     const backSpy = vi.spyOn(window.history, 'back').mockImplementation(() => {})
     await click(host.querySelector('.exit-modal-ok'))
@@ -159,15 +153,11 @@ describe('アプリを閉じる前に確認する', () => {
     backSpy.mockRestore()
   }, 20000)
 
-  it('進み直したあとのデータ管理でも、戻るはホームへ返る', async () => {
+  it('終了確認をやめたあとのデータ管理でも、戻るはホームへ返る', async () => {
     await mountApp()
     await seedItems()
-    await deviceBack()                       // ランディングまで戻る
     await deviceBack()                       // 終了確認
     await click(host.querySelector('.btn-secondary'))
-
-    await click(button('はじめる') || button('使ってみる') || host.querySelector('button'))
-    await flush()
     await openFromManage('データ管理')
     expect(host.querySelector('.mp')).toBeTruthy()
 
