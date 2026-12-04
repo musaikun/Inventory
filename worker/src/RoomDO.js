@@ -1,3 +1,5 @@
+import { notifyFeed } from './StoreFeedDO.js'
+const FEED_THROTTLE_MS = 3000
 import {
   ROOM_TTL_MS, MAX_PARTICIPANTS, MAX_AUDIT_LOG, AUDIT_CHUNK_SIZE, MAX_CHAT_MESSAGES,
   WS_RATE_WINDOW_MS, WS_RATE_MAX_MSG,
@@ -1063,7 +1065,21 @@ export class RoomDO {
     await this.state.storage.deleteAll()
   }
 
+  // 店に1本の常時接続（SYNC-2 段2）: ルームが変わったら、一覧を見ている端末へ「ルームが変わった」。
+  // 数えている間は何度も変わるので、3秒に1回までにまとめる（最後の変化は必ず届く）
+  _feedRooms() {
+    if (!this.env?.FEED || this._feedTimer) return
+    this._feedTimer = setTimeout(async () => {
+      this._feedTimer = null
+      try {
+        const code = this._feedCode ?? (this._feedCode = await this.state.storage.get('shopCode'))
+        if (code) await notifyFeed(this.env, code, ['rooms'])
+      } catch (_) {}
+    }, FEED_THROTTLE_MS)
+  }
+
   _broadcast(msg, exclude = null) {
+    this._feedRooms()
     const data = JSON.stringify(msg)
     for (const ws of this.state.getWebSockets()) {
       if (ws !== exclude && this._isJoined(ws)) {
@@ -1090,6 +1106,7 @@ export class RoomDO {
   // 単価を含みうるメッセージのブロードキャスト。金額を見られるホストには全量、
   // ゲストと金額を見られないホストには prices を落として送る。
   _broadcastPriceAware(msg, exclude = null) {
+    this._feedRooms()
     const full  = JSON.stringify(msg)
     const guest = JSON.stringify(this._stripPricesForGuest(msg))
     for (const ws of this.state.getWebSockets()) {

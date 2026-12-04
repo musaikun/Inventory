@@ -253,7 +253,7 @@ export async function purgeAccountRooms(rooms, shopCode) {
 /** 店の削除: 常時接続（SYNC-2）の端末を切る。中身を持たないので、失敗しても削除は止めない */
 async function closeStoreFeed(env, shopCode) {
   if (!env.FEED) return
-  try { await env.FEED.get(env.FEED.idFromName(`feed:${shopCode}`)).fetch('https://feed/close', { method: 'POST' }) } catch (_) {}
+  try { await env.FEED.get(env.FEED.idFromName(`feed:${shopCode}`)).fetch(`https://feed/close?code=${shopCode}`, { method: 'POST' }) } catch (_) {}
 }
 
 export default {
@@ -458,12 +458,16 @@ async function _fetch(request, env, ctx) {
           if (!(await verifyStoreAccess(env.DB, code, request))) {
             return jsonResponse({ error: '認証が必要です' }, 401, origin, allowedOrigin)
           }
-          const r = await env.FEED.get(env.FEED.idFromName(`feed:${code}`)).fetch('https://feed/ticket', { method: 'POST' })
+          // 在席（SYNC-2 段2）: 誰がつなぐか（スタッフはトークン、オーナーは端末名）。接続が「開いている」の知らせになる
+          const parsedT = await _readJsonBodyWithLimit(request, 1024)
+          const whoT = await _actor(env.DB, request, code, parsedT.error ? {} : (parsedT.body ?? {}))
+          const actor = whoT.ctx && whoT.id ? { id: whoT.id, name: whoT.name, staff: !!whoT.staff } : null
+          const r = await env.FEED.get(env.FEED.idFromName(`feed:${code}`)).fetch(`https://feed/ticket?code=${code}`, { method: 'POST', body: JSON.stringify({ actor }) })
           return jsonResponse(await r.json().catch(() => ({})), r.status, origin, allowedOrigin)
         }
         if (subpath === '/feed' && request.method === 'GET') {
           if (!env.FEED) return jsonResponse({ code: 'feed_unavailable', error: 'feed unavailable' }, 404, origin, allowedOrigin)
-          return env.FEED.get(env.FEED.idFromName(`feed:${code}`)).fetch(new Request(`https://feed/connect?t=${encodeURIComponent(url.searchParams.get('t') || '')}`, request))
+          return env.FEED.get(env.FEED.idFromName(`feed:${code}`)).fetch(new Request(`https://feed/connect?code=${code}&t=${encodeURIComponent(url.searchParams.get('t') || '')}`, request))
         }
 
         // GET /store/:code

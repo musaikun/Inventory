@@ -1,6 +1,8 @@
 // 店に1本の常時接続（SYNC-2）: 切符・知らせ・どの保存が知らせになるか
 import { describe, it, expect, vi, beforeAll } from 'vitest'
 import { StoreFeedDO, feedKindsFor, notifyFeed } from './StoreFeedDO.js'
+vi.mock('./presenceHandler.js', () => ({ handlePresenceBeat: (...a) => beats.push(a.slice(1, 4)) }))
+const beats = []
 
 beforeAll(() => {
   globalThis.WebSocketRequestResponsePair ??= class { constructor(a, b) { this.a = a; this.b = b } }
@@ -9,7 +11,25 @@ beforeAll(() => {
 
 function fakeState() {
   const sockets = []
-  return { sockets, setWebSocketAutoResponse: vi.fn(), acceptWebSocket: ws => sockets.push(ws), getWebSockets: () => sockets }
+  const store = new Map()
+  let alarm = null
+  return {
+    sockets, store, get alarm() { return alarm },
+    setWebSocketAutoResponse: vi.fn(),
+    acceptWebSocket: ws => {
+      ws.att = null
+      ws.serializeAttachment = a => { ws.att = a }
+      ws.deserializeAttachment = () => ws.att
+      ws.close = () => { ws.closed = true; const i = sockets.indexOf(ws); if (i >= 0) sockets.splice(i, 1) }
+      sockets.push(ws)
+    },
+    getWebSockets: () => [...sockets],
+    getWebSocketAutoResponseTimestamp: ws => ws.pongAt ?? null,
+    storage: {
+      get: async k => store.get(k), put: async (k, v) => { store.set(k, v) },
+      getAlarm: async () => alarm, setAlarm: async t => { alarm = t }, deleteAlarm: async () => { alarm = null },
+    },
+  }
 }
 const post = p => new Request(`https://feed${p}`, { method: 'POST' })
 
@@ -23,6 +43,10 @@ describe('どの保存が「変わった」になるか', () => {
     expect(feedKindsFor('POST', '/store/ABCD/tasks', 409)).toBe(null)
     expect(feedKindsFor('PUT', '/store/ABCD/config', 200)).toBe(null)
     expect(feedKindsFor('POST', '/store/ABCD/tasksx', 200)).toBe(null)
+    const sid = '0f8fad5b-d9cb-469f-a165-70867728950e'
+    expect(feedKindsFor('POST', `/store/ABCD/sessions/${sid}/complete`, 200)).toEqual({ code: 'ABCD', kinds: ['rooms'] })
+    expect(feedKindsFor('POST', '/store/ABCD/sessions', 200)).toEqual({ code: 'ABCD', kinds: ['rooms'] })
+    expect(feedKindsFor('PUT', `/store/ABCD/sessions/${sid}/lines`, 200)).toBe(null)
   })
 })
 
@@ -36,7 +60,7 @@ describe('StoreFeedDO', () => {
     const r = await d.fetch(upgrade(ticket)).catch(e => e)
     // Node の Response は 101 を作れないので、受け入れたかは接続の数で見る
     expect(st.sockets.length).toBe(1)
-    expect(st.sockets[0].sent).toEqual([JSON.stringify({ type: 'hello' })])
+    expect(st.sockets[0].sent).toEqual([JSON.stringify({ type: 'hello', presence: false })])
     void r
     expect((await d.fetch(upgrade(ticket))).status).toBe(401)
     expect((await d.fetch(upgrade('nope'))).status).toBe(401)
@@ -51,5 +75,47 @@ describe('StoreFeedDO', () => {
     await expect(notifyFeed({}, 'ABCD', ['tasks'])).resolves.toBeUndefined()
     const env = { FEED: { idFromName: n => n, get: () => ({ fetch: () => Promise.reject(new Error('down')) }) } }
     await expect(notifyFeed(env, 'ABCD', ['tasks'])).resolves.toBeUndefined()
+  })
+})
+
+describe('在席（段2）', () => {
+  it('つないだら開いている、90秒ごとに延ばす、ping の途絶えた接続は閉じて閉じたにする', async () => {
+    beats.length = 0
+    const st = fakeState()
+    const d = new StoreFeedDO(st, { DB: {} })
+    const actor = { id: 'st_1', name: '田中', staff: true }
+    const tk = async () => (await (await d.fetch(new Request('https://feed/ticket?code=ABCD', { method: 'POST', body: JSON.stringify({ actor }) }))).json()).ticket
+    await d.fetch(new Request(`https://feed/connect?code=ABCD&t=${await tk()}`, { headers: { Upgrade: 'websocket' } })).catch(() => {})
+    expect(JSON.parse(st.sockets[0].sent[0])).toEqual({ type: 'hello', presence: true })
+    expect(beats).toEqual([['ABCD', actor, 'on']])
+    expect(st.alarm).not.toBe(null)
+
+    // 同じ人の2台目。1台が切れても、もう1台があれば閉じたにしない
+    await d.fetch(new Request(`https://feed/connect?code=ABCD&t=${await tk()}`, { headers: { Upgrade: 'websocket' } })).catch(() => {})
+    beats.length = 0
+    const [a, b] = st.sockets
+    await d.webSocketClose(a, 1000)
+    expect(beats).toEqual([])
+
+    // DO が入れ替わっても（メモリが空）、店は保存から分かる
+    const d2 = new StoreFeedDO(st, { DB: {} })
+    b.pongAt = new Date()
+    await d2.alarm()
+    expect(beats).toEqual([['ABCD', actor, 'on']])
+    beats.length = 0
+    b.pongAt = new Date(Date.now() - 200_000); b.att.at = 0
+    await d2.alarm()
+    expect(beats).toEqual([['ABCD', actor, 'off']])
+    expect(b.closed).toBe(true)
+  })
+
+  it('ログインしていない（actor なし）の接続は在席にしない', async () => {
+    beats.length = 0
+    const st = fakeState()
+    const d = new StoreFeedDO(st, { DB: {} })
+    const { ticket } = await (await d.fetch(new Request('https://feed/ticket?code=ABCD', { method: 'POST' }))).json()
+    await d.fetch(new Request(`https://feed/connect?code=ABCD&t=${ticket}`, { headers: { Upgrade: 'websocket' } })).catch(() => {})
+    expect(JSON.parse(st.sockets[0].sent[0]).presence).toBe(false)
+    expect(beats).toEqual([])
   })
 })

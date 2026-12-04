@@ -59,7 +59,7 @@ ownerと回避策を付けてWeb公開後へ送れる候補です。正式なrel
 | OBS-001 | P1 | 完了 | Claude Code | エラーを自前の Worker に集める（画面・サーバー。伏せて1日1行・30日・`scripts/errors.sh` で読む。本番は migration 0043 と Worker の反映待ち）（D-057） | [OBS-001.md](tasks/OBS-001.md) |
 | CLOCK-001 | P1 | 完了 | Claude Code | 時計をサーバーに合わせる（応答の X-Server-Time で端末のずれを直す・未来の時刻を丸める・チェック表の版・在庫の控えの版。本番は Worker の反映待ち）（D-055） | [CLOCK-001.md](tasks/CLOCK-001.md) |
 | AUDIT-001 | P1 | 完了 | Claude Code | 変更の記録（業務・品目と設定・チェック表・スタッフを、誰が・いつ・前→後で追記だけの表に。本番は migration 0042 と Worker の反映待ち）（D-054） | [AUDIT-001.md](tasks/AUDIT-001.md) |
-| SYNC-001 | P1 | 進行中 | Claude Code | 店で同時に触るものの上書きを防ぐ（SYNC-1: 業務✅・設定✅。本番は migration 0041 と Worker の反映待ち）、店に1本の常時接続（SYNC-2: 段1 業務・チェック表✅。段2 ルーム一覧・在席、段3 在庫の数・連絡）（D-053） | [SYNC-001.md](tasks/SYNC-001.md) |
+| SYNC-001 | P1 | 進行中 | Claude Code | 店で同時に触るものの上書きを防ぐ（SYNC-1: 業務✅・設定✅。本番は migration 0041 と Worker の反映待ち）、店に1本の常時接続（SYNC-2: 段1 業務・チェック表✅・段2 ルーム一覧・在席✅。段3 在庫の数・連絡）（D-053） | [SYNC-001.md](tasks/SYNC-001.md) |
 
 `UI-001`はUser指示で**実装済み**ですが、`WEB-01`〜`WEB-10`のどのgateにも含まれません。
 gateへ追加するか公開後へ送るかはUser判断待ちです（D-030）。

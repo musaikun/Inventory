@@ -12,6 +12,7 @@ vi.mock('./useAuth.js', () => ({ isAuthenticated: auth }))
 vi.mock('./useStore.js', () => ({ shopCode: shop }))
 vi.mock('./useTasks.js', () => ({ pullTasks: () => pullTasks() }))
 vi.mock('./useChecklists.js', () => ({ pullChecklists: () => pullChecklists() }))
+vi.mock('./useDeviceId.js', () => ({ deviceName: { value: 'レジ横' }, actorId: () => 'dev_1' }))
 
 const sockets = []
 class FakeWS {
@@ -41,7 +42,7 @@ describe('店の常時接続', () => {
   it('切符をもらってつなぐ。hello で両方を読み直し、changed で知らされた方だけ読み直す（続けて来ても1回）', async () => {
     feed.startStoreFeed()
     await flush()
-    expect(apiFetch).toHaveBeenCalledWith('/store/ABCD/feed/ticket', { method: 'POST' })
+    expect(apiFetch).toHaveBeenCalledWith('/store/ABCD/feed/ticket', { method: 'POST', body: JSON.stringify({ by: 'レジ横', byId: 'dev_1' }) })
     expect(sockets[0].url).toBe('wss://w.test/store/ABCD/feed?t=tk1')
     sockets[0].emit({ type: 'hello' })
     await vi.advanceTimersByTimeAsync(1000)
@@ -76,6 +77,28 @@ describe('店の常時接続', () => {
     await vi.advanceTimersByTimeAsync(120_000)
     expect(apiFetch).toHaveBeenCalledTimes(1)
     expect(sockets.length).toBe(0)
+  })
+
+  it('段2: hello の presence で在席を持つ。ルームの知らせは聞いている画面だけへ。切れたら外す', async () => {
+    const rooms = vi.fn()
+    const off = feed.onFeed('rooms', rooms)
+    feed.startStoreFeed()
+    await flush()
+    sockets[0].emit({ type: 'hello', presence: true })
+    expect(feed.feedLive.value).toBe(true)
+    expect(feed.feedPresence.value).toBe(true)
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(rooms).toHaveBeenCalledTimes(1)   // つながったときも読み直す
+    sockets[0].emit({ type: 'changed', kinds: ['rooms'] })
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(rooms).toHaveBeenCalledTimes(2)
+    off()
+    sockets[0].emit({ type: 'changed', kinds: ['rooms'] })
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(rooms).toHaveBeenCalledTimes(2)
+    sockets[0].onclose?.()
+    expect(feed.feedLive.value).toBe(false)
+    expect(feed.feedPresence.value).toBe(false)
   })
 
   it('ログアウトしたら切る', async () => {

@@ -7,12 +7,15 @@
 // 画面ごとに呼ぶ（呼ぶたびに独立した状態を持つ）。画面遷移（emit）は呼ぶ側の仕事で、
 // ここは「何が起きたか」を返すだけにする。
 import { askConfirm, splitMessage } from './askConfirm.js'
-import { ref, computed } from 'vue'
+import { ref, computed, watch } from 'vue'
 import { getSessions, createSession, deleteSession, logout, getDiscardedSessions, restoreSession, purgeUnfinishedSessions } from './useAuth.js'
 import { useConfig } from './useConfig.js'
 import { useHistory } from './useHistory.js'
 import { shopCode } from './useStore.js'
 import { fetchRoomStatus } from './useSync.js'
+import { feedLive, onFeed } from './useStoreFeed.js'
+
+const FEED_POLL_MS = 60_000
 import { isSessionLocked, deleteConfirmMessage } from '../services/sessionLock.js'
 
 const _localDateKey = (d) => new Date(d).toLocaleDateString('sv-SE')   // YYYY-MM-DD（ローカル日）
@@ -276,14 +279,26 @@ export function useSessionLauncher() {
     liveRoom.value = await fetchRoomStatus(shopCode.value, 'stock')
     liveOrderRoom.value = activeOrderSession.value ? await fetchRoomStatus(shopCode.value, 'order') : null
   }
+  // 店の常時接続（SYNC-2 段2）がつながっている間は「ルームが変わった」で読み直し、見回りは60秒に1回（取りこぼしの保険）。
+  // つながらないときは今までどおり ms ごと
+  let _offFeed = null, _stopWatch = null, _ms = 5000
+  function _arm() {
+    if (_timer) clearInterval(_timer)
+    _timer = setInterval(pollRooms, feedLive.value ? FEED_POLL_MS : _ms)
+  }
   function startRoomPolling(ms = 5000) {
     stopRoomPolling()
+    _ms = ms
     pollRooms()
-    _timer = setInterval(pollRooms, ms)
+    _arm()
+    _offFeed = onFeed('rooms', pollRooms)
+    _stopWatch = watch(feedLive, () => { if (_timer) _arm() })
   }
   function stopRoomPolling() {
     if (_timer) clearInterval(_timer)
     _timer = null
+    _offFeed?.(); _offFeed = null
+    _stopWatch?.(); _stopWatch = null
   }
 
   // 指定セッションに対応するライブルーム状態に正規化（別セッションのルームは無視）

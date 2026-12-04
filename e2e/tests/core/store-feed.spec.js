@@ -1,6 +1,6 @@
 // 根幹: 店に1本の常時接続（SYNC-2）。保存が成功したら、店の端末へ「変わった」の知らせだけが届く。中身は流さない
 import { test, expect } from '@playwright/test'
-import { api, newStore, feedSocket, WORKER } from './client.js'
+import { api, newStore, feedSocket, roomSocket, WORKER } from './client.js'
 
 const task = (o = {}) => ({ id: 't_feed' + Math.random().toString(36).slice(2, 8), date: '2026-12-04', text: '仕込み', assign: 'anyone', updatedAt: new Date().toISOString(), ...o })
 
@@ -35,4 +35,28 @@ test('切符はログインした端末だけ・1回だけ。切符なしでは�
   expect(await open(url)).toBe(true)
   expect(await open(url)).toBe(false)   // 使った切符
   expect(await open(`${WORKER.replace('http', 'ws')}/store/${code}/feed?t=nope`)).toBe(false)
+})
+
+test('段2: つないでいる間は在席（開いている）。切れたら閉じた', async () => {
+  const { code, token } = await newStore()
+  const f = await feedSocket(code, token)
+  const hello = await f.waitFor(m => m.type === 'hello', 'hello')
+  expect(hello.presence).toBe(true)
+  const online = async () => (await api('GET', `/store/${code}/presence`, { token })).body
+  await expect.poll(async () => JSON.stringify(await online())).toContain('"online":true')
+  f.close()
+  await expect.poll(async () => JSON.stringify(await online()), { timeout: 10_000 }).not.toContain('"online":true')
+})
+
+test('段2: 棚卸の回が始まる・ルームに人が入ると「ルームが変わった」', async () => {
+  const { code, token } = await newStore()
+  const f = await feedSocket(code, token)
+  await f.waitFor(m => m.type === 'hello', 'hello')
+  expect((await api('POST', `/store/${code}/sessions`, { token, body: { type: 'stock' } })).status).toBe(200)
+  await f.waitFor(m => m.type === 'changed' && m.kinds.includes('rooms'), 'rooms (session)')
+  f.inbox.length = 0
+  const room = await roomSocket(code)
+  room.send({ type: 'join', role: 'host', deviceId: 'dev-host', deviceName: 'オーナー', authToken: token })
+  await f.waitFor(m => m.type === 'changed' && m.kinds.includes('rooms'), 'rooms (room)', 15_000).catch(e => { throw new Error(`${e.message} / room ${JSON.stringify(room.inbox.map(m => m.type))}`) })
+  room.close(); f.close()
 })

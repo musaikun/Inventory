@@ -127,8 +127,8 @@ production D1の適用状態は固定値として断定せず、release前のrea
 | Method / path | 現行contract | Auth / guard |
 |---|---|---|
 | `GET /room/:code/ws` | WebSocket upgrade。join成功前はping以外を拒否 | store存在gate + join時のD1 token/session条件 |
-| `POST /store/:code/feed/ticket` | 店に1本の常時接続（SYNC-2）の切符 `{ticket}`。1回だけ・60秒。Worker が `FEED` を持たないときは 404 `feed_unavailable` | `verifyStoreAccess`（PIN のある店はトークン必須） |
-| `GET /store/:code/feed?t=:ticket` | WebSocket upgrade（`StoreFeedDO`・`feed:<code>`）。届くのは `{type:'hello'}` と `{type:'changed',kinds:['tasks'\|'checklists']}` だけ（中身は流さない）。`ping` には DO を起こさず `pong`。業務・定期・チェック表への書き込みが 2xx で終わると Worker が知らせる | 切符（使い切り） |
+| `POST /store/:code/feed/ticket` | 店に1本の常時接続（SYNC-2）の切符 `{ticket}`。1回だけ・60秒。body `{by,byId}`（オーナーの在席の名前）。Worker が `FEED` を持たないときは 404 `feed_unavailable` | `verifyStoreAccess`（PIN のある店はトークン必須） |
+| `GET /store/:code/feed?t=:ticket` | WebSocket upgrade（`StoreFeedDO`・`feed:<code>`）。届くのは `{type:'hello',presence}` と `{type:'changed',kinds:['tasks'\|'checklists'\|'rooms']}` だけ（中身は流さない）。つないでいる間は在席（work_sessions）を DO が書く。`ping` には DO を起こさず `pong`。業務・定期・チェック表への書き込みが 2xx で終わると Worker が知らせる | 切符（使い切り） |
 | `GET /room/:code/status` | item/order件数、participants、room状態 | store存在 + IP probe制限 |
 | `POST /room/:code/dissolve` | `{hostToken}`一致でroom破棄 | store存在 + DO hostToken |
 | `GET /room/:code/result?s=:sessionId` | 指定した完了結果を3日間返す。数量、単価、小計、合計金額、参加者別金額、前回比較に必要な直前候補を含む。共有URLを受け取った人は店舗の在庫金額を閲覧できる | 無認証。店舗code + session UUIDのURLが鍵 + IP probe制限 |
