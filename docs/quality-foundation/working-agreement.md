@@ -43,6 +43,14 @@
 現在のWeb release判定は`web-release-readiness.md`を使用し、production URLのUser確認を必須とします。
 Google Play releaseでは`quality-scorecard.md`をCodexとClaude Codeが独立して評価します。
 
+## 役割の分担（D-065・2026-12-04 User）
+
+- **Claude Code**: UI/UX・フロント・新機能（Worker・API・D1・DO を含む）。version を上げるのは Claude Code だけ
+- **Codex**: 裏方。文章、テストの質、Vue の警告、片付けなど、動きを変えない作業。version は触らない
+- Codex がコードと仕様のずれに気づいたら、動きを直さずに知らせる（直すかは User と Claude Code が決める）
+- 取り合いになりやすい所: `task-list.md` は自分の担当の行だけ、`decisions.md` の番号は origin を見てから取る、
+  大きい画面ファイル（`App.vue` など）は小さい commit に分ける
+
 ## 競合時
 
 - 同じタスクが `進行中` なら、その担当者の完了または明示的な引き継ぎを待つ。
