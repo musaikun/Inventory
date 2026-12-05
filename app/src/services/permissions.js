@@ -72,10 +72,6 @@ export function groupsOf(role, grants) {
   return GROUP_KEYS.filter(k => out.has(k))
 }
 
-/** 保存する形（知らないまとまりは捨てる） */
-export function normalizeGroups(groups) {
-  return { v: 2, groups: GROUP_KEYS.filter(k => Array.isArray(groups) && groups.includes(k)) }
-}
 
 /** その役割（＋まとまり）で perm ができるか */
 export function can(role, grants, perm) {

@@ -206,7 +206,6 @@ let _onParticipantLeave = null
 let _onGuestLeave       = null
 let _onRemoteUpdate     = null
 let _onClearInventory   = null
-let _onSessionStarted   = null
 let _onSessionEnded     = null
 let _onNewSessionStarted = null  // ゲスト参加中に新規セッションが開始された
 let _expectedSessionId   = null  // _reconnectToRoom が設定する期待セッションID
@@ -238,7 +237,6 @@ export function setParticipantLeaveCallback(fn) { _onParticipantLeave = fn }
 export function setGuestLeaveCallback(fn)       { _onGuestLeave       = fn }
 export function setRemoteUpdateCallback(fn)     { _onRemoteUpdate     = fn }
 export function setClearInventoryCallback(fn)   { _onClearInventory   = fn }
-export function setSessionStartedCallback(fn)   { _onSessionStarted   = fn }
 export function setSessionEndedCallback(fn)     { _onSessionEnded     = fn }
 export function setNewSessionStartedCallback(fn) { _onNewSessionStarted = fn }
 export function setExpectedSessionId(id)         { _expectedSessionId   = id }
@@ -840,7 +838,6 @@ function _handleMessage(msg) {
       _addSysMsg(isNewSession
         ? 'セッションが開始されました。参加者を招待してください。'
         : 'まとめ役が再接続しました。')
-      _onSessionStarted?.(msg.sessionId)
       break
     }
 

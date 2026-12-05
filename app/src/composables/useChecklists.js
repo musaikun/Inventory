@@ -166,5 +166,3 @@ export async function markChecklistItem(cl, date, slot, itemId, state, reason = 
   }
 }
 
-// テスト用
-export function _reloadChecklists() { _load() }

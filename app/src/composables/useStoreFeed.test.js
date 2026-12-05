@@ -7,13 +7,11 @@ const shop = ref('ABCD')
 const apiFetch = vi.fn()
 const pullTasks = vi.fn(async () => true)
 const pullChecklists = vi.fn(async () => true)
-const pullHandoffs = vi.fn(async () => true)
 vi.mock('../utils/api.js', () => ({ apiFetch: (...a) => apiFetch(...a), WS_BASE: 'wss://w.test' }))
 vi.mock('./useAuth.js', () => ({ isAuthenticated: auth }))
 vi.mock('./useStore.js', () => ({ shopCode: shop }))
 vi.mock('./useTasks.js', () => ({ pullTasks: () => pullTasks() }))
 vi.mock('./useChecklists.js', () => ({ pullChecklists: () => pullChecklists() }))
-vi.mock('./useHandoffs.js', () => ({ pullHandoffs: () => pullHandoffs() }))
 vi.mock('./useDeviceId.js', () => ({ deviceName: { value: 'レジ横' }, actorId: () => 'dev_1' }))
 
 const sockets = []
@@ -33,7 +31,7 @@ beforeEach(async () => {
   sockets.length = 0
   auth.value = true; shop.value = 'ABCD'
   apiFetch.mockReset(); apiFetch.mockResolvedValue({ ticket: 'tk1' })
-  pullTasks.mockClear(); pullChecklists.mockClear(); pullHandoffs.mockClear()
+  pullTasks.mockClear(); pullChecklists.mockClear();
   globalThis.WebSocket = FakeWS
   Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true })
   feed = await import('./useStoreFeed.js')
@@ -56,10 +54,6 @@ describe('店の常時接続', () => {
     await vi.advanceTimersByTimeAsync(1000)
     expect(pullTasks).toHaveBeenCalledTimes(2)
     expect(pullChecklists).toHaveBeenCalledTimes(1)
-    expect(pullHandoffs).toHaveBeenCalledTimes(1)
-    sockets[0].emit({ type: 'changed', kinds: ['handoffs'] })
-    await vi.advanceTimersByTimeAsync(1000)
-    expect(pullHandoffs).toHaveBeenCalledTimes(2)
   })
 
   it('見えなくなったら切り、戻ったらつなぎ直す。切れたら間を空けてつなぎ直す', async () => {

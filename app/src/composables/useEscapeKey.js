@@ -32,7 +32,6 @@ export function useEscapeKey(callback) {
 }
 
 /** 名前どおりの別名。Escape を持たない全画面の層でも、意味が読めるように */
-export const useModalLayer = useEscapeKey
 
 /**
  * 部品の中で v-if で出すシート・確認（部品ごとではなく、中の一部が開くもの）を、開いている間だけ「モーダルの層」に積む。

@@ -12,7 +12,6 @@ import { isAuthenticated } from './useAuth.js'
 import { shopCode } from './useStore.js'
 import { pullTasks } from './useTasks.js'
 import { pullChecklists } from './useChecklists.js'
-import { pullHandoffs } from './useHandoffs.js'
 import { deviceName, actorId } from './useDeviceId.js'
 
 const PING_MS = 50_000
@@ -44,7 +43,7 @@ export function onFeed(kind, fn) {
 const _visible = () => typeof document === 'undefined' || document.visibilityState !== 'hidden'
 
 // 在庫の数・発注の記録・ルームの一覧は、読み直す処理を持つ画面（App.vue・一覧）が onFeed で聞く
-const PULL = { tasks: () => pullTasks(), checklists: () => pullChecklists(), handoffs: () => pullHandoffs() }
+const PULL = { tasks: () => pullTasks(), checklists: () => pullChecklists() }
 
 /** 知らせを少しまとめて（続けて来ても1回）読み直す */
 function _queue(kinds) {

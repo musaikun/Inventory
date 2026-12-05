@@ -111,8 +111,6 @@ PINのない古い店舗（tokenなし）はオーナーと同じに扱う。
 | `POST /store/:code/tasks/:id/mark` | 「全員」のやることに自分の済み印 | 同store Bearer |
 | `GET/POST /store/:code/checklists` | ルーティン（チェック表）。作るのは「やることを作る」を持つ人、直す・消すのは作った人と管理者（403 `checklist_forbidden`）。順番はサーバーの時刻。`baseUpdatedAt`（前に見ていた版）を送ると、その間に他の人が直していたら上書きせず`{ stale, conflict, checklist }`（CLOCK-001） | 同store Bearer |
 | `POST /store/:code/checklists/:id/runs/:YYYY-MM-DD/mark` | その日の✓。担当の人がいれば担当と管理者 | 同store Bearer |
-| `GET/POST /store/:code/handoffs` | 申し送り（📣伝える／🙏頼む） | 同store Bearer。店の誰でも |
-| `POST /store/:code/handoffs/:id/(read\|task\|delete)` | 既読、やることへの紐づけ、削除（削除は書いた人と管理者） | 同store Bearer |
 | `PUT /store/:code/push/prefs` ／ `POST …/push/test` | 端末ごとの通知設定／試しの通知 | 同store Bearer |
 
 movementのpersist正本はD1 migration 0010で、Appはlocal cacheへ即時保存後にPOSTし、ログイン直後・起動時・在庫タブ・仕入れ/カレンダー/履歴の画面表示時に
@@ -128,7 +126,7 @@ production D1の適用状態は固定値として断定せず、release前のrea
 |---|---|---|
 | `GET /room/:code/ws` | WebSocket upgrade。join成功前はping以外を拒否 | store存在gate + join時のD1 token/session条件 |
 | `POST /store/:code/feed/ticket` | 店に1本の常時接続（SYNC-2）の切符 `{ticket}`。1回だけ・60秒。body `{by,byId}`（オーナーの在席の名前）。Worker が `FEED` を持たないときは 404 `feed_unavailable` | `verifyStoreAccess`（PIN のある店はトークン必須） |
-| `GET /store/:code/feed?t=:ticket` | WebSocket upgrade（`StoreFeedDO`・`feed:<code>`）。届くのは `{type:'hello',presence}` と `{type:'changed',kinds:['tasks'\|'checklists'\|'rooms'\|'stock'\|'orders'\|'handoffs']}` だけ（中身は流さない）。つないでいる間は在席（work_sessions）を DO が書く。`ping` には DO を起こさず `pong`。業務・定期・チェック表への書き込みが 2xx で終わると Worker が知らせる | 切符（使い切り） |
+| `GET /store/:code/feed?t=:ticket` | WebSocket upgrade（`StoreFeedDO`・`feed:<code>`）。届くのは `{type:'hello',presence}` と `{type:'changed',kinds:['tasks'\|'checklists'\|'rooms'\|'stock'\|'orders']}` だけ（中身は流さない）。つないでいる間は在席（work_sessions）を DO が書く。`ping` には DO を起こさず `pong`。業務・定期・チェック表への書き込みが 2xx で終わると Worker が知らせる | 切符（使い切り） |
 | `GET /room/:code/status` | item/order件数、participants、room状態 | store存在 + IP probe制限 |
 | `POST /room/:code/dissolve` | `{hostToken}`一致でroom破棄 | store存在 + DO hostToken |
 | `GET /room/:code/result?s=:sessionId` | 指定した完了結果を3日間返す。数量、単価、小計、合計金額、参加者別金額、前回比較に必要な直前候補を含む。共有URLを受け取った人は店舗の在庫金額を閲覧できる | 無認証。店舗code + session UUIDのURLが鍵 + IP probe制限 |

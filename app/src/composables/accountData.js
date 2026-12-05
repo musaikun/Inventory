@@ -16,7 +16,6 @@ import { resetLocalData as resetMovements } from './useMovements.js'
 import { resetLocalData as resetTasks } from './useTasks.js'
 import { resetLocalData as resetChecklists } from './useChecklists.js'
 import { resetLocalData as resetTemplates } from './useTemplates.js'
-import { resetLocalData as resetHandoffs } from './useHandoffs.js'
 import { resetLocalData as resetDayNotes }  from './useDayNotes.js'
 import { resetLocalData as resetHistory }   from './useHistory.js'
 import { resetLocalData as resetSession }   from './useSession.js'
@@ -39,7 +38,6 @@ export function clearLocalAccountData() {
     resetTasks,
     resetChecklists,
     resetTemplates,
-    resetHandoffs,
     resetDayNotes,
     resetHistory,
     resetSession,

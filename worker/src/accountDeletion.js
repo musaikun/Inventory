@@ -96,7 +96,7 @@ function deletionStatements(db, shopCode, requestId, completedAt, expiresAt) {
     db.prepare('DELETE FROM checklist_runs WHERE shop_code = ?').bind(shopCode),
     // やることの経過（migration 0031）
     db.prepare('DELETE FROM task_notes WHERE shop_code = ?').bind(shopCode),
-    // 申し送り（migration 0032）
+    // 申し送り（migration 0032）。機能は2026-12-05にやめたが、それまでの行が残るので消す
     db.prepare('DELETE FROM handoffs WHERE shop_code = ?').bind(shopCode),
     db.prepare('DELETE FROM checklists WHERE shop_code = ?').bind(shopCode),
     db.prepare('DELETE FROM task_templates WHERE shop_code = ?').bind(shopCode),

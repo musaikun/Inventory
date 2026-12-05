@@ -92,7 +92,7 @@ DO/R2削除またはD1 batchが失敗した場合は `503 retryable` とし、�
 | `discarded_sessions`（24時間復元用下書き・migration 0018） | 物理削除。破棄した棚卸・発注の数量、変更履歴、稼働時間等を復元できるため業務dataとして扱う |
 | `tasks`, `task_notes`（やること・経過・migration 0020/0024/0026〜0029/0031/0033） | 物理削除。担当者名・作った人・完了した人・備考を持つ |
 | `checklists`, `checklist_runs`（ルーティン・migration 0030） | 物理削除。✓を付けた人を持つ |
-| `handoffs`（申し送り・migration 0032） | 物理削除。書いた人・宛先・既読を持つ |
+| `handoffs`（申し送り・migration 0032） | 物理削除。機能は2026-12-05にやめたが、以前の行が残るので消す |
 | `staff`, `staff_invites`, `staff_login_attempts`（スタッフ・migration 0022） | 物理削除。スタッフの名前・役割・PIN hash・招待tokenを持つ |
 | `work_sessions`（アプリを開いていた記録・migration 0025） | 物理削除。誰がいつどれくらい開いていたかを持つ |
 | `orders`, `order_lines` | 物理削除 |

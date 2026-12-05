@@ -94,7 +94,6 @@ export function carriedTasks(today = localDateKey()) {
     .filter(t => _todo(t) && !t.doneAt && t.date && t.date < today && !t.progress && t.deadline && t.deadline >= today)
     .sort((a, b) => a.deadline.localeCompare(b.deadline) || _byTime(a, b))
 }
-export const overdueCount = computed(() => overdueTasks().length)
 
 /** 消していないやることすべて（やること画面の「これから」「完了」で日ごとにまとめる） */
 export const aliveTasks = computed(() => _data.list.filter(_alive))
@@ -104,8 +103,6 @@ export function taskById(id) { return _data.list.find(t => t.id === id) ?? null 
 export const somedayTasks = computed(() => _data.list
   .filter(t => _todo(t) && t.date === '' && !t.doneAt)
   .sort((a, b) => (a.createdAt || '').localeCompare(b.createdAt || '')))
-/** 自分に関係するもの: 自分が担当（特定の人）か、「全員」で自分がまだ印を付けていない／付けたもの */
-export function isForMe(t) { return isAssignedToMe(t) || t?.assign === 'all' }
 
 /**
  * 済み: since（YYYY-MM-DD）以降に終えたもの。終えた日（端末の日付）ごと・新しい日から、その日の中も新しい順。

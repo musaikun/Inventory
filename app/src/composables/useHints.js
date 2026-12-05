@@ -34,10 +34,6 @@ export function dismissHint(id) {
   delete state.until[id]
   _save()
 }
-export function snoozeHint(id, days = SNOOZE_DAYS, now = Date.now()) {
-  state.until[id] = now + days * DAY_MS
-  _save()
-}
 export function restoreHints() {
   state.hidden = []
   state.until = {}

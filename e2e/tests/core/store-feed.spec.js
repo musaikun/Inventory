@@ -61,14 +61,12 @@ test('段2: 棚卸の回が始まる・ルームに人が入ると「ルーム�
   room.close(); f.close()
 })
 
-test('段3: 入出庫は「在庫が変わった」、申し送りは「連絡が変わった」', async () => {
+test('段3: 入出庫は「在庫が変わった」', async () => {
   const { code, token } = await newStore()
   const f = await feedSocket(code, token)
   await f.waitFor(m => m.type === 'hello', 'hello')
   const mv = { id: 'mv_feed' + Math.random().toString(36).slice(2, 8), date: '2026-12-04', type: 'in', lines: [{ item: 'トマト', qty: 3, unit: '箱' }] }
   expect((await api('POST', `/store/${code}/movements`, { token, body: mv })).status).toBe(200)
   await f.waitFor(m => m.type === 'changed' && m.kinds.includes('stock'), 'stock')
-  expect((await api('POST', `/store/${code}/handoffs`, { token, body: { kind: 'tell', body: '冷蔵庫の扉が閉まりにくい' } })).status).toBe(200)
-  await f.waitFor(m => m.type === 'changed' && m.kinds.includes('handoffs'), 'handoffs')
   f.close()
 })

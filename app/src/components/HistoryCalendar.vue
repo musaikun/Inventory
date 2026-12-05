@@ -242,7 +242,7 @@ function onCellTap(cell) {
   emit('pick-day', cell.key)
 }
 
-// 今日のやること（自動）は出さない（User決定 2026-10-01。ホームも履歴も）。services/calendarTodos は残す
+// 今日のやること（自動）は出さない（User決定 2026-10-01。ホームも履歴も）
 
 // ── 一覧（業務ごとに日付を探す）────────────────
 const viewMode = ref('cal')              // 'cal' | 'list'

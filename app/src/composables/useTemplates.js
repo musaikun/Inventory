@@ -107,28 +107,10 @@ export function saveChecklistTemplate(id, name, items) {
 }
 /** チェック表（項目のあるひな形） */
 export const checklistTemplates = computed(() => templates.value.filter(t => t.kind === 'checklist' && t.data?.items?.length))
-export function renameTemplate(id, name) {
-  const prev = _data.list.find(x => x.id === id)
-  const n = String(name ?? '').trim().slice(0, TEMPLATE_NAME_MAX)
-  if (!prev || !canEditTemplate(prev)) return Promise.reject(new Error('このお気に入りを直すのは、作った人と管理者だけです'))
-  if (!n) return Promise.reject(new Error('名前を入れてください'))
-  return _send({ ...prev, name: n, updatedAt: _now() }, prev)
-}
 export function removeTemplate(id) {
   const prev = _data.list.find(x => x.id === id)
   if (!prev || !canEditTemplate(prev)) return Promise.reject(new Error('このお気に入りを外すのは、作った人と管理者だけです'))
   return _send({ ...prev, deletedAt: _now(), updatedAt: _now() }, prev)
-}
-/** 1つ上・下へ（並べ替え） */
-export function moveTemplate(id, dir) {
-  const list = templates.value
-  const i = list.findIndex(x => x.id === id), j = i + dir
-  if (i < 0 || j < 0 || j >= list.length) return Promise.resolve(null)
-  const a = list[i], b = list[j]
-  if (!canEditTemplate(a) || !canEditTemplate(b)) return Promise.reject(new Error('並べ替えられるのは、作った人と管理者だけです'))
-  const sa = a.sort ?? i, sb = b.sort ?? j
-  const sb2 = sa === sb ? sa + dir : sa
-  return Promise.all([_send({ ...a, sort: sb, updatedAt: _now() }, a), _send({ ...b, sort: sb2, updatedAt: _now() }, b)])
 }
 
 /** 説明の一行（一覧に出す） */

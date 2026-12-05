@@ -52,7 +52,6 @@ describe('どの保存が「変わった」になるか', () => {
     expect(feedKindsFor('POST', '/store/ABCD/history', 200).kinds).toEqual(['stock'])
     expect(feedKindsFor('POST', '/store/ABCD/imports/im_1/sessions', 200).kinds).toEqual(['stock'])
     expect(feedKindsFor('POST', '/store/ABCD/orders', 200).kinds).toEqual(['orders'])
-    expect(feedKindsFor('POST', '/store/ABCD/handoffs/h_1/read', 200).kinds).toEqual(['handoffs'])
     expect(feedKindsFor('PUT', '/store/ABCD/inventory', 200)).toBe(null)
   })
 })

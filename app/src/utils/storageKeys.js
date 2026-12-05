@@ -72,7 +72,6 @@ export const STORAGE_KEYS = {
   seasonBg:         'tanaoro_season_bg',   // ホームの背景を月ごとに変えるか（端末ごと・'0' でオフ）
   checklists:       'inventory_checklists_v1', // チェック表と日ごとの✓（店で共有・サーバーが正。表示を速くする写し）
   taskTemplates:    'inventory_task_templates_v1', // やることのお気に入り（ひな形・店で共有・サーバーが正の写し）
-  handoffs:         'inventory_handoffs_v1',   // 申し送り（店で共有・サーバーが正。表示を速くする写し）
   tableOpen:        '_table_open_v1',      // sessionStorage: 棚卸・発注の一覧でどのグループを開いていたか（再読み込みで戻す）
   recentUnits:      '_recent_units_v1',    // 最近選んだ単位（選択肢の並びに使う・端末ごと）
   journalHours:     '_journal_hours_v1',

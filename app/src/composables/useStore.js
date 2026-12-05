@@ -587,10 +587,6 @@ export async function loadStore(code) {
   return store
 }
 
-// ── 店舗情報の読み取り専用取得（状態を変更しない） ─────────────────────────────
-export async function fetchStoreInfo(code) {
-  try { return await _api(`/store/${code}`) } catch { return null }
-}
 
 // ── 品目リスト ────────────────────────────────────────────────────────────────
 export async function loadConfigFromD1() {
@@ -707,11 +703,6 @@ export async function saveOrderToD1(order) {
   return (await _save('order', _resourceId('order', order), order)).ok
 }
 
-export async function deleteOrderFromD1(id) {
-  if (!shopCode.value || !BASE) return
-  return _api(`/store/${shopCode.value}/orders/${id}`, { method: 'DELETE' })
-    .catch(e => console.warn('[store] 発注削除失敗:', e.message))
-}
 
 // ── 入出庫 ────────────────────────────────────────────────────────────────────
 export async function loadMovementsFromD1(sinceDays = null) {
@@ -724,11 +715,6 @@ export async function saveMovementToD1(movement) {
   return (await _save('movement', _resourceId('movement', movement), movement)).ok
 }
 
-export async function deleteMovementFromD1(id) {
-  if (!shopCode.value || !BASE) return
-  return _api(`/store/${shopCode.value}/movements/${id}`, { method: 'DELETE' })
-    .catch(e => console.warn('[store] 入出庫削除失敗:', e.message))
-}
 
 // ── カレンダーのやること ──────────────────────────────────────────────────────
 export async function loadTasksFromD1(sinceDays = null) {
@@ -831,19 +817,6 @@ export async function addTaskNoteToD1(id, body) {
 }
 
 /** 申し送り（2026-10-25）。その場で送る */
-export async function loadHandoffsFromD1(sinceDays = 14) {
-  if (!shopCode.value) return null
-  return _api(`/store/${shopCode.value}/handoffs?sinceDays=${sinceDays}`).catch(() => null)
-}
-export async function addHandoffToD1(body) {
-  if (!shopCode.value) throw new Error('店舗にログインしていません')
-  return _api(`/store/${shopCode.value}/handoffs`, { method: 'POST', body: JSON.stringify(body) })
-}
-export async function actHandoffInD1(id, act, body = {}) {
-  if (!shopCode.value) throw new Error('店舗にログインしていません')
-  return _api(`/store/${shopCode.value}/handoffs/${encodeURIComponent(id)}/${act}`, { method: 'POST', body: JSON.stringify(body) })
-}
-
 // ── アクティブルーム ──────────────────────────────────────────────────────────
 export async function updateActiveRoomInD1(roomCode) {
   if (!shopCode.value || !BASE) return
@@ -852,12 +825,6 @@ export async function updateActiveRoomInD1(roomCode) {
     .catch(e => console.warn('[store] activeRoom更新失敗:', e.message))
 }
 
-// ── 店舗コードをローカルからクリア（ログアウト相当）────────────────────────────
-export function clearShopCode() {
-  shopCode.value   = ''
-  activeRoom.value = null
-  localStorage.removeItem(STORAGE_KEYS.shopCode)
-}
 
 // アカウント削除・切替時に、旧店舗の未送信データと再送タイマーを破棄する。
 // generation更新により、既に待機中の通信が後から失敗してもqueueを復活させない。

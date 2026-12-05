@@ -569,7 +569,6 @@ onUnmounted(registerInnerLayerCloser(() => {
       @close="detailTarget = null"
     />
 
-    <ItemCheckPage v-if="checkOpen" @close="checkOpen = false" />
 
     <ItemFormModal
       v-if="form"

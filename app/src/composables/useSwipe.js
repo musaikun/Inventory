@@ -1,19 +1,3 @@
-/**
- * その場所で始めた横の動きを、画面の切り替えに使わないか（D-066）。
- * 入力欄・data-no-swipe の中・横に流れるもの（中身が枠より広く横スクロールできる）の中で始めた動き。
- */
-export function swipeExcluded(target, root) {
-  if (!target?.closest) return false
-  if (target.closest('input, textarea, select, [contenteditable="true"], [data-no-swipe]')) return true
-  for (let el = target; el && el !== root; el = el.parentElement) {
-    if (el.scrollWidth > el.clientWidth + 1) {
-      const ox = typeof getComputedStyle === 'function' ? getComputedStyle(el).overflowX : ''
-      if (ox === 'auto' || ox === 'scroll') return true
-    }
-  }
-  return false
-}
-
 export function useHorizontalSwipe({ onLeft, onRight, threshold = 55, onDrag } = {}) {
   let startX = 0
   let startY = 0
