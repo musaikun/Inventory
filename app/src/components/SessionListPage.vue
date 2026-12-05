@@ -673,10 +673,8 @@ onUnmounted(registerInnerLayerCloser(() => {
 /* 業務・在庫。右から出て、右へ消える。transform は動いている間だけ（終われば付けない＝中の＋のボタンがずれない・2026-11-08）。
    この面は画面と同じ大きさなので、動いている間も＋のボタンの位置は変わらない */
 .sub { position: absolute; inset: 0; z-index: 5; display: flex; flex-direction: column; background: var(--bg, #edf5f7);
-  animation: sub-in .26s cubic-bezier(.3, .7, .2, 1); }
-.sub.leaving { animation: sub-out .2s ease-in forwards; }
-@keyframes sub-in { from { transform: translateX(100%); } to { transform: none; } }
-@keyframes sub-out { from { transform: none; } to { transform: translateX(100%); } }
+  animation: pt-right var(--pt-dur) var(--pt-ease); }   /* 開閉の基準（style.css の動きの決まり・D-066） */
+.sub.leaving { animation: pt-right-out var(--pt-out-dur) var(--pt-out-ease) forwards; }
 @media (prefers-reduced-motion: reduce) { .sub, .sub.leaving { animation: none; } }
 .sub-h { flex: none; display: flex; align-items: center; gap: 8px; padding: calc(10px + env(safe-area-inset-top, 0px)) 12px 10px;
   background: #fff; border-bottom: 1px solid #d6e6ea; }

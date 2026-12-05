@@ -536,7 +536,7 @@ body[data-view="session"] .voice-section { padding: 12px 12px 10px; }
   display: flex;
   align-items: flex-end;
   backdrop-filter: blur(2px);
-  animation: pt-fade .2s ease-out;
+  animation: pt-fade var(--pt-dur) ease-out;
 }
 
 .modal-sheet {
@@ -567,23 +567,28 @@ body[data-view="session"] .voice-section { padding: 12px 12px 10px; }
    - .pt-page   全面の画面。右から入ってくる
    - .pt-fade   シートの後ろの暗い幕
    fill-mode を付けない: 終わったら transform が外れる（残すと中の position: fixed が面に付いてずれる）。 */
-:root { --pt-ease: cubic-bezier(.3, .7, .2, 1); --pt-dur: .28s; }
+/* 速さと緩急は品目・在庫の開閉が基準（User 2026-12-05）: 開くは .26s で滑らかに止まり、閉じるは .2s で加速して抜ける */
+:root { --pt-ease: cubic-bezier(.3, .7, .2, 1); --pt-dur: .26s; --pt-out-ease: ease-in; --pt-out-dur: .2s; }
+@keyframes pt-right-out { from { transform: none; } to { transform: translateX(100%); } }
+@keyframes pt-down-out  { from { transform: none; } to { transform: translateY(100%); } }
+@keyframes pt-sink-out  { from { transform: none; opacity: 1; } to { transform: translateY(28px); opacity: 0; } }
+@keyframes pt-fade-out  { from { opacity: 1; } to { opacity: 0; } }
 @keyframes pt-up    { from { transform: translateY(100%); } to { transform: none; } }
 @keyframes pt-rise  { from { transform: translateY(28px); opacity: 0; } to { transform: none; opacity: 1; } }
 @keyframes pt-right { from { transform: translateX(100%); } to { transform: none; } }
 @keyframes pt-fade  { from { opacity: 0; } to { opacity: 1; } }
 .pt-sheet  { animation: pt-up var(--pt-dur) var(--pt-ease); }
-.pt-dialog { animation: pt-rise .24s var(--pt-ease); }
+.pt-dialog { animation: pt-rise var(--pt-dur) var(--pt-ease); }
 .pt-page   { animation: pt-right var(--pt-dur) var(--pt-ease); }
-.pt-fade   { animation: pt-fade .2s ease-out; }
+.pt-fade   { animation: pt-fade var(--pt-dur) ease-out; }
 #app.pt-view-in { animation: pt-right var(--pt-dur) var(--pt-ease); }
 /* 閉じるとき（utils/exitMotion.js が外された要素を戻して逆向きに動かす）。中の動きは止め、押せないように */
 .pt-out, .pt-out * { animation: none !important; transition: none !important; pointer-events: none !important; }
-.pt-out.pt-out-page  { animation: pt-right var(--pt-dur) var(--pt-ease) reverse both !important; }
-.pt-out.pt-out-sheet { animation: pt-up var(--pt-dur) var(--pt-ease) reverse both !important; }
-.pt-out.pt-out-backdrop { animation: pt-fade var(--pt-dur) ease-in reverse both !important; }
-.pt-out .pt-out-down { animation: pt-up var(--pt-dur) var(--pt-ease) reverse both !important; }
-.pt-out .pt-out-sink { animation: pt-rise var(--pt-dur) var(--pt-ease) reverse both !important; }
+.pt-out.pt-out-page  { animation: pt-right-out var(--pt-out-dur) var(--pt-out-ease) forwards !important; }
+.pt-out.pt-out-sheet { animation: pt-down-out var(--pt-out-dur) var(--pt-out-ease) forwards !important; }
+.pt-out.pt-out-backdrop { animation: pt-fade-out var(--pt-out-dur) var(--pt-out-ease) forwards !important; }
+.pt-out .pt-out-down { animation: pt-down-out var(--pt-out-dur) var(--pt-out-ease) forwards !important; }
+.pt-out .pt-out-sink { animation: pt-sink-out var(--pt-out-dur) var(--pt-out-ease) forwards !important; }
 @media (prefers-reduced-motion: reduce) {
   .pt-sheet, .pt-dialog, .pt-page, .pt-fade, #app.pt-view-in, .modal-overlay, .modal-sheet { animation: none !important; }
 }
@@ -1180,7 +1185,7 @@ body[data-view="session"] .voice-section { padding: 12px 12px 10px; }
     max-height: 82vh;
     padding-bottom: 24px;
     box-shadow: 0 24px 60px rgba(15, 23, 42, 0.28);
-    animation: pt-rise .24s var(--pt-ease);   /* PC は真ん中に。下から浮き上がる（D-066） */
+    animation: pt-rise var(--pt-dur) var(--pt-ease);   /* PC は真ん中に。下から浮き上がる（D-066） */
   }
   /* .os-sheet だけ max-width を持たず width:100% で伸びるため、ここで止める */
   body.dt-shell .os-sheet { max-width: 560px; }

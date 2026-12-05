@@ -12,7 +12,7 @@
  * - .pt-sheet（幕なし）    → 下へ
  * 親ごと外れたとき（画面ごと移った）は動かさない。自動操作のブラウザ（E2E）と、動きを減らす設定では何もしない。
  */
-const DUR = 280
+const DUR = 200   // style.css の --pt-out-dur と同じ
 const SHEETS = '.modal-sheet, .pt-sheet, .name-modal-sheet, .feedback-sheet'
 
 function _kind(el) {
