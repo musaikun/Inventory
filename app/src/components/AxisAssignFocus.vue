@@ -2275,9 +2275,7 @@ function toggleCat(c) { openCat[c] = !openCat[c] }
 
 /* 品目から分類先を選ぶ（行の長押し）。画面下端に固定せず押した行の近くへ出す。
    下端固定だと親指の移動距離が毎回そのまま乗り、速さを狙った機能の意味が薄れる。 */
-.af-pickhint { margin: 0 14px 6px; padding: 7px 10px; background: #ecfeff; border: 1px solid #cffafe; border-radius: 9px; font-size: 12px; color: #4338ca; }
-.af-pickhint b { font-weight: 800; }
-.af-pickhint div + div { margin-top: 2px; }
+
 .af-pick-back { position: fixed; inset: 0; z-index: 68; background: rgba(15, 23, 42, 0.18); }
 .af-pick {
   position: fixed; left: 14px; right: 14px; max-width: 560px; margin-inline: auto;
@@ -2331,9 +2329,7 @@ function toggleCat(c) { openCat[c] = !openCat[c] }
 
 /* ── 導線（User決定 2026-10-30）──────────────────────────────── */
 .af-prog-more { margin-top: 4px; font-size: 11.5px; font-weight: 800; color: #b45309; }
-.af-route-intro { flex: none; margin: 8px 12px 0; background: #f5f3ff; color: #4c1d95; border-radius: 12px; padding: 10px 12px; font-size: 12.5px; line-height: 1.6; }
-.af-ri-step { display: flex; gap: 7px; align-items: baseline; margin-top: 3px; }
-.af-ri-step i { flex: none; font-style: normal; width: 18px; height: 18px; border-radius: 50%; background: #7c3aed; color: #fff; font-size: 11px; font-weight: 900; display: inline-flex; align-items: center; justify-content: center; }
+
 .af-modes { flex: none; display: grid; grid-template-columns: 1fr 1fr; margin: 8px 12px 2px; border: 1.5px solid #ddd6fe; border-radius: 12px; overflow: hidden; }
 .af-modes button { min-height: 40px; border: none; background: #fff; color: #7c3aed; font-size: 14px; font-weight: 900; cursor: pointer; }
 .af-modes button.on { background: #7c3aed; color: #fff; }

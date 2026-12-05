@@ -24,7 +24,7 @@ import {
   broadcastOrderUpdate, broadcastOrderRemove,
   broadcastUpdate, broadcastRemove, broadcastDone, broadcastUndone, broadcastConfig,
   broadcastSessionEnd, broadcastSessionStart, broadcastRecountFlag,
-  broadcastConflictNotify, dismissConflict, broadcastTyping, typingMap, lockedIngredients, broadcastMessage,
+  dismissConflict, broadcastTyping, typingMap, lockedIngredients, broadcastMessage,
   markMessagesRead, addLocalAuditEntry, clearAuditLog, mergeAuditLog, setAuditEntryCallback, restoreSession,
   getSavedGuestSession, discardSavedSession,
   hasHostToken, dissolveRoomRemote,
@@ -816,7 +816,6 @@ function _isMyEntry(e) {
 }
 function _myIdentity() { return { id: myRecordId(), name: deviceName.value || '名前未設定', isMe: true, match: _isMyEntry } }
 function openMyHistory() { memberHistoryTarget.value = _myIdentity() }
-const myAuditCount = computed(() => auditLog.filter(_isMyEntry).length)
 // メンバー履歴の品目タップ → その品目の数量編集モーダルを開く
 function onMemberHistoryEdit(ingredient) {
   if (inputLocked.value || !ingredient) return
@@ -4550,47 +4549,6 @@ registerRestorer('view', v => { if (v === 'history' && isAuthenticated.value) op
   flex-shrink: 0;
 }
 
-/* ── 進行中ルーム案内 ── */
-.active-room-notice {
-  position: fixed;
-  inset: 0;
-  background: rgba(0, 0, 0, 0.5);
-  z-index: 1500;
-  display: flex;
-  align-items: flex-end;
-  justify-content: center;
-  padding-bottom: 24px;
-}
-
-.active-room-notice-body {
-  background: #fff;
-  border-radius: 20px 20px 16px 16px;
-  padding: 24px 20px 20px;
-  width: 100%;
-  max-width: 480px;
-  margin: 0 12px;
-  box-shadow: 0 -4px 24px rgba(0, 0, 0, 0.15);
-}
-
-.active-room-notice-title {
-  font-size: 16px;
-  font-weight: 800;
-  color: var(--text);
-  margin-bottom: 6px;
-}
-
-.active-room-notice-code {
-  font-size: 13px;
-  color: var(--text-muted);
-  font-family: 'SF Mono', 'Menlo', monospace;
-  margin-bottom: 18px;
-}
-
-.active-room-notice-actions {
-  display: flex;
-  gap: 10px;
-}
-
 /* ── バナー内メッセージボタン ── */
 .sync-msg-btn {
   position: relative;
@@ -4655,7 +4613,6 @@ registerRestorer('view', v => { if (v === 'history' && isAuthenticated.value) op
 .chat-notif-enter-from,
 .chat-notif-leave-to      { transform: translateY(-100%); opacity: 0; }
 
-/* ── 名前設定モーダル ── */
 /* 終了確認は、どのレイヤーが開いていても最前面に出す */
 .exit-modal-overlay { z-index: 4000; }
 .exit-modal-ok { background: var(--danger); }
@@ -4871,7 +4828,7 @@ registerRestorer('view', v => { if (v === 'history' && isAuthenticated.value) op
 .item-req-approved { background: #f0fdf4; border-color: #86efac; color: #166534; }
 .item-req-go { margin-left: auto; background: #16a34a !important; color: #fff !important; border-color: #16a34a !important; font-weight: 800; }
 .item-req-go + .item-req-pending-cancel { margin-left: 4px; }
-.am-count { margin-left: auto; min-width: 20px; padding: 1px 7px; border-radius: 999px; background: #ecfeff; color: #3730a3; font-size: 12px; font-weight: 800; text-align: center; }
+
 .item-req-pending-cancel {
   margin-left: auto;
   background: none;

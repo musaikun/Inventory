@@ -7,10 +7,7 @@
 // 文字列は従来どおり slice で切り詰める（既存データとの互換のため）。
 // ID・日付・数量・件数は切り詰めず拒否する。
 
-import {
-  MAX_ID_LEN,
-  D1_MAX_BOUND_PARAMS,
-} from './constants.js'
+import { MAX_ID_LEN } from './constants.js'
 
 /** ISO日付（YYYY-MM-DD）として妥当か。実在しない日付（2026-02-30）も弾く。 */
 export function isValidDate(v) {
@@ -102,18 +99,6 @@ export function jsonByteLength(body) {
 export function text(v, maxLen) {
   if (v == null) return ''
   return String(v).trim().slice(0, maxLen)
-}
-
-/**
- * 1文へまとめる行数から、bound parameter 上限を超えないことを確認する。
- * 定数の計算ミスを本番で踏まないための自己点検（テストからも使う）。
- */
-export function assertParamBudget(rowsPerStatement, perRow, fixed) {
-  const used = rowsPerStatement * perRow + fixed
-  if (used > D1_MAX_BOUND_PARAMS) {
-    throw new Error(`bound parameter budget exceeded: ${used} > ${D1_MAX_BOUND_PARAMS}`)
-  }
-  return used
 }
 
 /**

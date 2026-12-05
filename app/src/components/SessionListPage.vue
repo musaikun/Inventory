@@ -31,7 +31,7 @@ import { ref, computed, onMounted, onUnmounted, watch, nextTick } from 'vue'
 import { useLayerWhile } from '../composables/useEscapeKey.js'
 import { registerRestorer, restoreLayers } from '../composables/nav.js'
 import { STORAGE_KEYS } from '../utils/storageKeys.js'
-import { isAuthenticated, storeName, logout, isAdmin, currentStaff, ROLE_LABELS, can, denyMessage, canSeeReport, ownerName, pinUpgrade, pinUpgradeOverdue } from '../composables/useAuth.js'
+import { isAuthenticated, logout, currentStaff, ROLE_LABELS, can, denyMessage, canSeeReport, ownerName, pinUpgrade, pinUpgradeOverdue } from '../composables/useAuth.js'
 import PinChangeSheet from './PinChangeSheet.vue'
 import SettingsList from './SettingsList.vue'
 import ChecklistsPage from './ChecklistsPage.vue'
@@ -698,7 +698,6 @@ watch(loading, v => { if (!v) nextTick(() => restoreLayers()) }, { immediate: tr
 .home-top { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px 0; }
 .home-err { font-size: 12.5px; color: #b91c1c; background: #fef2f2; border: 1px solid #fecaca; border-radius: 10px; padding: 8px 10px; }
 
-
 .manage { padding: 0 0 12px; }
 .m-h { font-size: 12px; font-weight: 800; color: #4c6a72; margin: 14px 2px 6px; }
 .m-card {
@@ -716,7 +715,6 @@ watch(loading, v => { if (!v) nextTick(() => restoreLayers()) }, { immediate: tr
 .m-who-note { margin: 4px 0 0; text-align: center; font-size: 11.5px; color: #7d969c; }
 .m-who { margin: 20px 0 0; text-align: center; font-size: 12.5px; color: #4c6a72; }
 .m-logout { display: block; margin: 24px auto 0; border: none; background: none; color: #dc2626; font-weight: 700; font-size: 14px; cursor: pointer; }
-
 
 .sh-bg { position: fixed; inset: 0; z-index: 50; background: rgba(15, 23, 42, .45); display: flex; align-items: flex-end; justify-content: center; }
 .sh { width: 100%; max-width: 600px; background: #fff; border-radius: 18px 18px 0 0; padding: 12px 16px calc(18px + env(safe-area-inset-bottom)); max-height: 90vh; overflow-y: auto; }
@@ -742,7 +740,7 @@ watch(loading, v => { if (!v) nextTick(() => restoreLayers()) }, { immediate: tr
 .bb.order { background: #ea580c; color: #fff; border-color: #ea580c; }
 .bb.order-soft { background: #fff7ed; color: #c2410c; border-color: #fdba74; }
 .bb.ng { color: #b91c1c; border-color: #fca5a5; }
-.sh-link { display: block; margin: 4px auto 0; border: none; background: none; color: #4c6a72; font-size: 12.5px; font-weight: 700; cursor: pointer; }
+
 .note { border-radius: 10px; padding: 9px 11px; font-size: 12.5px; line-height: 1.6; margin-bottom: 12px; }
 .note.orange { background: #fff7ed; border: 1px solid #fdba74; color: #9a3412; }
 .note.blue { background: #ecfeff; border: 1px solid #67e8f9; color: #164e63; }

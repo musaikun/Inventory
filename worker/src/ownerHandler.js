@@ -12,12 +12,6 @@ const NAME_MAX = 40
 const _now = () => new Date().toISOString()
 export const normOwnerName = v => (typeof v === 'string' ? v.trim().slice(0, NAME_MAX) : '')
 
-/** オーナーの名前（未設定なら ''） */
-export async function getOwnerName(db, code) {
-  const r = await db.prepare('SELECT owner_name FROM stores WHERE shop_code = ?').bind(code).first().catch(() => null)
-  return r?.owner_name ?? ''
-}
-
 /**
  * オーナーの記録の名前を name にそろえる（ID 'owner' で結び付いたものだけ）。
  * やることは updated_at を進め、各端末が次に取り直したときに新しい名前へそろうようにする。

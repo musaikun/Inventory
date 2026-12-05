@@ -95,56 +95,10 @@ async function onClear() {
 .mp-count { margin-left: auto; font-size: 13px; font-weight: 800; color: var(--primary, #0e7490); }
 .mm-size-warn { margin: 0 0 12px; padding: 10px 12px; border-radius: 10px; background: #fff6e5; border: 1px solid #f1d39a; color: #7a5410; font-size: 13px; line-height: 1.5; }
 .mm-del-open { display: block; margin: 18px auto 4px; border: none; background: none; font: inherit; font-size: 12px; color: #9fb3ba; text-decoration: underline; cursor: pointer; padding: 8px; }
-.mm-sec { font-size: 11.5px; font-weight: 800; letter-spacing: .06em; color: #4c6a72; padding: 14px 4px 6px; }
+
 .mp-scroll { padding: 14px; max-width: 620px; margin: 0 auto; }
 
-.mm-row {
-  width: 100%; display: flex; align-items: center; gap: 12px;
-  background: #fff; border: 1px solid #d6e6ea; border-radius: 12px;
-  padding: 14px; margin-bottom: 12px; cursor: pointer; text-align: left;
-}
-.mm-row:active { background: #edf5f7; }
-.mm-row-ico { font-size: 20px; }
-.mm-row-body { flex: 1; min-width: 0; }
-.mm-row-title { display: block; font-size: 15px; font-weight: 700; color: #1f3d45; }
-.mm-row-sub { display: block; font-size: 12px; color: #7d969c; margin-top: 2px; }
-.mm-row-arrow { color: #bfd6dc; font-size: 18px; }
-
-.mm-row-wrap { margin-bottom: 12px; }
-.mm-row-wrap .mm-row { margin-bottom: 0; }
-
 /* 同じ用途の行は1枚のカードにまとめ、区切り線だけで分ける */
-.mm-card {
-  background: #fff; border: 1px solid #d6e6ea; border-radius: 12px;
-  overflow: hidden; margin-bottom: 12px;
-}
-.mm-card .mm-row-wrap { margin-bottom: 0; }
-.mm-card .mm-row-wrap + .mm-row-wrap { border-top: 1px solid #edf5f7; }
-.mm-card .mm-row { border: none; border-radius: 0; background: transparent; }
-.mm-card .mm-help { margin: 0 14px 12px; }
-
-.mm-tmpl-link {
-  display: block; margin-top: 8px; border: none; background: none;
-  color: var(--primary, #0e7490); font-size: 12px; font-weight: 700;
-  text-decoration: underline; cursor: pointer; padding: 0;
-}
-
-.mm-rec-back { position: fixed; inset: 0; z-index: 70; background: rgba(15, 23, 42, 0.5);
-  display: flex; align-items: center; justify-content: center; padding: 18px; }
-.mm-rec { background: var(--surface); border-radius: 14px; padding: 16px; width: 100%; max-width: 380px; }
-.mm-rec-t { font-size: 15px; font-weight: 800; color: var(--text); margin-bottom: 6px; }
-.mm-rec-n { font-size: 11.5px; line-height: 1.6; color: var(--text-muted); margin: 0 0 10px; }
-.mm-rec-f { display: block; font-weight: 700; color: var(--text); }
-.mm-rec-in { width: 100%; border: 1.5px solid var(--border); border-radius: 10px;
-  padding: 10px 12px; font-size: 14px; margin-bottom: 12px; }
-.mm-rec-btns { display: flex; gap: 10px; }
-.mm-rec-btns .btn { flex: 1; }
-.mm-rec-done { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 70;
-  background: var(--primary); color: #fff; border-radius: 20px; padding: 8px 16px;
-  font-size: 12px; font-weight: 800; }
-
-.mm-hidden-file { display: none; }
-
 
 .mm-help-btn {
   flex-shrink: 0;
@@ -159,55 +113,20 @@ async function onClear() {
 .mm-help-btn.on { background: var(--primary, #0e7490); color: #fff; border-color: var(--primary, #0e7490); }
 .mm-help-btn.danger.on { background: #dc2626; border-color: #dc2626; }
 
-.mm-help {
-  font-size: 12px; line-height: 1.7; color: #3d5a62;
-  background: #f6fafb; border: 1px solid #d6e6ea;
-  border-left: 3px solid var(--primary, #0e7490);
-  border-radius: 8px; padding: 9px 12px; margin: 8px 0 2px;
-}
-
 .mm-block { background: #fff; border: 1px solid #d6e6ea; border-radius: 12px; padding: 12px 14px; margin-bottom: 12px; }
 .mm-block.danger { border-color: #fecaca; }
 .mm-block-head { display: flex; align-items: center; gap: 8px; width: 100%; border: none; background: none; padding: 0; }
-.mm-toggle { cursor: pointer; }
+
 .mm-block-title { font-size: 14px; font-weight: 800; color: #1f3d45; }
 .mm-block-title.danger { color: #dc2626; }
-.mm-block-note { margin-left: auto; font-size: 12px; font-weight: 700; color: #7d969c; }
+
 .mm-block-sub { font-size: 12px; color: #4c6a72; margin: 8px 0; line-height: 1.6; }
-.mm-empty { font-size: 12px; color: #7d969c; margin-top: 8px; }
 
 /* 取り込む / 書き出す の種類を選ぶシート */
-.mm-pick-back { position: fixed; inset: 0; z-index: 40; background: rgba(15, 23, 42, 0.45); display: flex; align-items: flex-end; justify-content: center; }
-.mm-pick { width: 100%; max-width: 560px; max-height: 84vh; overflow-y: auto; background: #fff; border-radius: 18px 18px 0 0; padding: 4px 12px 22px; box-shadow: 0 -8px 30px rgba(0,0,0,0.25); animation: mm-pick-up 0.22s cubic-bezier(0.22,0.8,0.28,1); }
+
 @keyframes mm-pick-up { from { transform: translateY(100%); } to { transform: translateY(0); } }
-.mm-pick-head { display: flex; align-items: center; gap: 10px; padding: 12px 4px 10px; }
-.mm-pick-title { font-size: 15px; font-weight: 800; color: #12303a; }
-.mm-pick-close { margin-left: auto; border: none; background: none; font-size: 18px; color: #7d969c; cursor: pointer; padding: 2px 6px; }
-@media (prefers-reduced-motion: reduce) { .mm-pick { animation: none; } }
 
-
-.mm-axis-row { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
-.mm-axis-label { font-size: 12px; font-weight: 800; color: #4c6a72; width: 58px; flex-shrink: 0; }
-.mm-axis-input { flex: 1; min-width: 0; border: 1px solid #d6e6ea; border-radius: 8px; padding: 8px 10px; font-size: 14px; }
-.mm-axis-go { flex-shrink: 0; border: 1px solid var(--primary-border, #a5f3fc); background: #fff; color: var(--primary, #0e7490); border-radius: 8px; font-size: 12px; font-weight: 700; padding: 7px 12px; cursor: pointer; }
-.mm-axis-name { flex: 1; min-width: 0; font-size: 15px; font-weight: 800; color: #12303a; }
-.mm-axis-confirm { flex-shrink: 0; border: none; background: var(--primary, #0e7490); color: #fff; border-radius: 8px; font-size: 13px; font-weight: 700; padding: 8px 16px; cursor: pointer; }
-.mm-axis-confirm:disabled { background: #bfd6dc; cursor: not-allowed; }
-.mm-axis-del { flex-shrink: 0; border: 1px solid #fecaca; background: #fff; color: #dc2626; border-radius: 8px; font-size: 12px; font-weight: 700; padding: 7px 12px; cursor: pointer; }
-.mm-axis-edit { flex-shrink: 0; border: 1px solid #d6e6ea; background: #fff; color: #4c6a72; border-radius: 8px; font-size: 13px; font-weight: 700; padding: 6px 9px; cursor: pointer; }
-.mm-axis-cancel { flex-shrink: 0; border: 1px solid #d6e6ea; background: #fff; color: #7d969c; border-radius: 8px; font-size: 16px; line-height: 1; padding: 6px 11px; cursor: pointer; }
-.mm-axis-add { flex: 1; min-width: 0; border: 1px dashed var(--primary-border, #a5f3fc); background: #fff; color: var(--primary, #0e7490); border-radius: 8px; font-size: 13px; font-weight: 700; padding: 10px; cursor: pointer; }
 /* ジャンルは名前も中身も編集できない。触れるものが無いことを、空白ではなく言葉で出す */
-.mm-axis-fixed { flex-shrink: 0; font-size: 11px; font-weight: 700; color: #7d969c; background: #edf5f7; border: 1px solid #d6e6ea; border-radius: 7px; padding: 5px 9px; white-space: nowrap; }
-.mm-axis-err { font-size: 12px; font-weight: 700; color: #dc2626; margin: 6px 0 0 66px; line-height: 1.5; }
-
-
-
-
-.mm-preview { margin-top: 10px; }
-.mm-page { position: fixed; inset: 0; z-index: 30; background: #f6fafb; overflow-y: auto; }
-button.mm-stat { cursor: pointer; -webkit-tap-highlight-color: transparent; }
-button.mm-stat:disabled { cursor: default; }
 
 .mm-del-input { width: 100%; border: 1.5px solid #fecaca; border-radius: 8px; padding: 10px; font-size: 15px; letter-spacing: 0.1em; text-transform: uppercase; margin-bottom: 8px; }
 .mm-del-reset { display: flex; align-items: center; gap: 8px; font-size: 12px; color: #4c6a72; margin-bottom: 10px; cursor: pointer; }

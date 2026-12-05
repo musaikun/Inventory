@@ -245,7 +245,6 @@ function resetReorder(item) { emit('setReorder', item, '') }
 
 .ob-summary { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
 .ob-summary-text { flex: 1; min-width: 0; font-size: 12.5px; font-weight: 700; color: #1f3d45; }
-.ob-desc { font-size: 11.5px; color: #4c6a72; line-height: 1.8; margin: 0 0 10px; }
 
 .ob-badge {
   display: inline-block; border-radius: 6px; padding: 0 5px; margin-right: 2px;

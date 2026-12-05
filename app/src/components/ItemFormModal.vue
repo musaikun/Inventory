@@ -353,7 +353,7 @@ function submit() {
 }
 .if-input.req { border-color: var(--primary, #0e7490); }
 .if-input:focus { outline: none; border-color: var(--primary, #0e7490); }
-.if-fixed { font-size: 16px; font-weight: 800; color: #0b2229; padding: 4px 0; }
+
 .if-two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .if-one { display: grid; }
 .if-inner { display: flex; align-items: center; gap: 4px; font-weight: 800; color: #4c6a72; }

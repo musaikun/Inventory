@@ -70,7 +70,6 @@ export const STORAGE_KEYS = {
   taskTemplates:    'inventory_task_templates_v1', // やることのお気に入り（ひな形・店で共有・サーバーが正の写し）
   tableOpen:        '_table_open_v1',      // sessionStorage: 棚卸・発注の一覧でどのグループを開いていたか（再読み込みで戻す）
   recentUnits:      '_recent_units_v1',    // 最近選んだ単位（選択肢の並びに使う・端末ごと）
-  journalHours:     '_journal_hours_v1',
   ledgerAnchor:     '_ledger_anchor_v1',   // 前に確かめた記録の封 { shop, n, hash }（REC-001・useLedgerCheck・端末ごと）
-  stockAdjust:      '_stock_adjust_v1',    // 在庫の画面で入れた入出庫の下書き（記録するまで・{ shop, date, note, lines }・端末ごと）   // 日誌の「1日」で見せる時間帯 { from, to }（端末ごと・営業時間に合わせる）
+  stockAdjust:      '_stock_adjust_v1',    // 在庫の画面で入れた入出庫の下書き（記録するまで・{ shop, date, note, lines }・端末ごと）
 }

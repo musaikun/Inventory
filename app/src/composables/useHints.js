@@ -5,7 +5,6 @@
 import { reactive, computed } from 'vue'
 import { STORAGE_KEYS } from '../utils/storageKeys.js'
 
-export const SNOOZE_DAYS = 3
 const DAY_MS = 24 * 60 * 60 * 1000
 
 function _load() {

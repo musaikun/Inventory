@@ -311,11 +311,6 @@ function onLoginPinInput(e) {
   align-items: center;
 }
 
-.auth-logo {
-  font-size: 48px;
-  margin-bottom: 8px;
-}
-
 .auth-title {
   font-size: 22px;
   font-weight: 700;
@@ -405,7 +400,6 @@ function onLoginPinInput(e) {
   padding: 14px;
   font-size: 15px;
 }
-
 
 /* 登録完了 */
 .reg-success {

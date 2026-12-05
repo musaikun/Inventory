@@ -278,11 +278,6 @@ function revealItem(item) {
   if (row) expandedGroups[_gkey(row._grp)] = true
 }
 
-const hasExpanded = computed(() => {
-  if (!_isGroupedMode.value) return false
-  const prefix = _effectiveSort.value + SEP
-  return Object.keys(expandedGroups).some(k => k.startsWith(prefix))
-})
 
 // 表ヘッダーの ▶/▼ から全開閉する。グループ行と同じ操作・同じ記号で揃える
 // （文字ボタンを2つ並べるより、開いているかどうかが一目で分かる）。
@@ -1299,7 +1294,6 @@ function fmtYen(n) {
   padding: 14px 4px 10px;
 }
 
-
 .header-right {
   display: flex;
   align-items: center;
@@ -1322,10 +1316,6 @@ function fmtYen(n) {
   gap: 8px;
   margin-bottom: 6px;
   flex-wrap: wrap;
-}
-
-.seg-full {
-  flex: 1;
 }
 
 .seg-group {
@@ -1413,12 +1403,6 @@ function fmtYen(n) {
   border-radius: 5px;
   background: rgba(14, 116, 144, 0.12);
 }
-
-/* ── よく使う品目トグル ── */
-
-
-
-
 
 /* ── テーブル ── */
 .inv-table {
@@ -1672,7 +1656,6 @@ button.row-avatar { cursor: zoom-in; }
   vertical-align: middle;
 }
 
-
 /* ── 数量セル ── */
 .td-qty {
   padding: 7px 10px;
@@ -1787,12 +1770,7 @@ button.row-avatar { cursor: zoom-in; }
   min-width: 34px;
   flex-shrink: 0;
 }
-.order-qty-n {
-  font-size: 17px;
-  font-weight: 800;
-  color: #047857;
-  font-variant-numeric: tabular-nums;
-}
+
 .order-qty-by {
   font-size: 9.5px;
   font-weight: 700;

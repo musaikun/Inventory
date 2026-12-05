@@ -446,7 +446,7 @@ watch([rowStep, edges], () => { oddOnly.value = false })
 .gs-heads { border: 1px solid var(--border); border-radius: 10px; padding: 8px 10px; margin-bottom: 8px; }
 .gs-heads-t { font-size: 11.5px; line-height: 1.5; color: var(--text-muted); margin-bottom: 6px; }
 .gs-heads-t b { color: var(--text); }
-.gs-heads-n { display: block; font-size: 10.5px; }
+
 .gs-heads-row { display: flex; flex-wrap: wrap; gap: 6px; }
 .gs-head { border: 1px solid var(--border); background: var(--surface); color: var(--text);
   border-radius: 16px; padding: 5px 11px; font-size: 11.5px; font-weight: 700; cursor: pointer;

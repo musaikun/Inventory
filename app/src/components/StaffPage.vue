@@ -456,35 +456,21 @@ watch(selId, id => { if (id && !rows.value.some(r => r.id === id)) selId.value =
 .sp2-body { flex: 1; min-height: 0; overflow-y: auto; padding: 12px; padding-bottom: calc(24px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 12px; }
 .sp2-body > * { flex: none; }
 .sp2-card { background: var(--surface, #fff); border: 1px solid var(--border, #d6e6ea); border-radius: 14px; padding: 12px; display: grid; gap: 8px; }
-.sp2-card.pend { border-color: #f59e0b; background: #fffbeb; }
-.sp2-h { font-size: 13px; font-weight: 800; color: var(--text-muted, #4c6a72); }
-.sp2-owner { display: grid; gap: 6px; width: 100%; }
-.sp2-item { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; padding: 8px 0; border-top: 1px solid var(--border, #eef4f6); }
-.sp2-item:first-of-type { border-top: none; }
-.sp2-who { display: grid; min-width: 0; }
-.sp2-who b { font-size: 15px; color: var(--text, #12303a); }
-.sp2-who span { font-size: 12px; color: var(--text-muted, #4c6a72); }
+
 .sp2-lockwarn { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 12px; background: #fff7ed; border: 1px solid #fdba74; color: #9a3412; font-size: 13px; font-weight: 700; }
 .sp2-lockwarn span { flex: 1; }
 .sp2-stop { font-style: normal; margin-left: 6px; padding: 1px 6px; border-radius: 6px; background: #fee2e2; color: #b91c1c; font-weight: 800; }
-.sp2-acts { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-.sp2-acts select { min-height: 34px; border: 1px solid var(--border, #d6e6ea); border-radius: 8px; background: var(--surface, #fff); font-size: 13px; padding: 0 6px; }
+
 .sp2-mini { min-height: 34px; padding: 0 10px; border: 1px solid var(--border, #d6e6ea); border-radius: 8px; background: var(--surface, #fff); color: var(--text, #12303a); font-size: 12.5px; font-weight: 700; cursor: pointer; }
 .sp2-mini.danger { color: #b91c1c; border-color: #fecaca; }
-.sp2-confirm { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 12px; color: #7f1d1d; }
+
 .sp2-label { font-size: 12.5px; font-weight: 700; color: #3d5a62; }
 .sp2-input { width: 100%; box-sizing: border-box; border: 1.5px solid #bfd6dc; border-radius: 10px; padding: 11px 12px; font-size: 16px; }
-.sp2-role { display: flex; align-items: flex-start; gap: 10px; padding: 10px; border: 1px solid var(--border, #d6e6ea); border-radius: 10px; cursor: pointer; }
-.sp2-role.off { opacity: .55; cursor: default; }
-.sp2-role.on { border-color: var(--primary, #0e7490); background: var(--primary-weak, #ecfeff); }
-.sp2-role span { display: grid; }
-.sp2-role b { font-size: 14px; }
-.sp2-role small { font-size: 12px; color: var(--text-muted, #4c6a72); }
+
 .sp2-row { display: flex; gap: 8px; }
 .sp2-row .sp2-btn { flex: 1; }
 .sp2-btn { min-height: 44px; border-radius: 12px; font-size: 14px; font-weight: 800; cursor: pointer; padding: 0 12px; white-space: nowrap; }
-.sp2-item .sp2-row { flex: none; }
-.sp2-item .sp2-row .sp2-btn { flex: none; min-width: 84px; }
+
 .sp2-notice { margin: 0 0 4px; padding: 8px 10px; border-radius: 10px; background: #fffbeb; color: #92400e; font-size: 13px; font-weight: 700; line-height: 1.5; }
 .sp2-btn.wide { width: 100%; }
 .sp2-btn.pri { border: none; background: var(--grad-btn); color: var(--on-grad); }
@@ -496,22 +482,8 @@ watch(selId, id => { if (id && !rows.value.some(r => r.id === id)) selId.value =
 .sp2-left.over { color: #b91c1c; }
 .sp2-note { margin: 0; font-size: 12px; color: var(--text-muted, #4c6a72); line-height: 1.6; }
 .sp2-err { margin: 0; font-size: 13px; font-weight: 700; color: #b91c1c; }
-.sp2-hrow { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.sp2-days { display: flex; gap: 4px; }
-.sp2-pres { border-top: 1px solid var(--border, #eef4f6); }
-.sp2-pres-row { width: 100%; display: flex; align-items: center; gap: 10px; padding: 10px 0; border: none; background: none; text-align: left; cursor: pointer; color: inherit; font: inherit; }
-.sp2-pres-row .sp2-who { flex: 1; }
-.sp2-dot { flex: none; width: 10px; height: 10px; border-radius: 50%; background: #cbd5e1; }
-.sp2-dot.on { background: #22c55e; box-shadow: 0 0 0 3px rgba(34,197,94,.2); }
-.sp2-pres-r { display: grid; justify-items: end; font-size: 12px; color: var(--text-muted, #4c6a72); text-align: right; }
-.sp2-pres-r small { font-size: 11.5px; }
+
 .sp2-on { color: #15803d; font-size: 12.5px; }
-.sp2-pres-list { display: grid; gap: 2px; padding: 0 0 10px 20px; }
-.sp2-pres-line { display: grid; grid-template-columns: 44px 1fr auto; gap: 8px; font-size: 12.5px; color: var(--text, #12303a); font-variant-numeric: tabular-nums; }
-.sp2-grants { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.sp2-glabel { font-size: 12px; font-weight: 700; color: var(--text-muted, #4c6a72); }
-.sp2-chip { min-height: 32px; padding: 0 10px; border: 1px solid var(--border, #d6e6ea); border-radius: 999px; background: var(--surface, #fff); color: var(--text, #12303a); font-size: 12px; font-weight: 700; cursor: pointer; }
-.sp2-chip.on { border-color: var(--primary, #0e7490); background: var(--primary-weak, #ecfeff); color: var(--primary, #0e7490); }
 
 /* ── 作り直し（2026-10-15）── */
 .sp2-sec { display: flex; justify-content: space-between; align-items: center; font-size: 11.5px; font-weight: 800; letter-spacing: .06em; color: var(--text-muted, #4c6a72); padding: 4px 4px 0; }
@@ -536,8 +508,7 @@ watch(selId, id => { if (id && !rows.value.some(r => r.id === id)) selId.value =
 .sp2-mini.pri { border: none; background: var(--primary, #0e7490); color: #fff; }
 .sp2-whocard { display: flex; align-items: center; gap: 12px; padding: 14px; background: var(--surface, #fff); border: 1px solid var(--border, #d6e6ea); border-radius: 14px; }
 .sp2-whocard .sp2-tx b { font-size: 17px; }
-.sp2-title-sel { display: flex; align-items: center; gap: 6px; letter-spacing: 0; }
-.sp2-title-sel select { min-height: 32px; border: 1px solid var(--border, #d6e6ea); border-radius: 8px; background: var(--surface, #fff); font-size: 12.5px; font-weight: 700; color: var(--text, #12303a); padding: 0 6px; }
+
 .sp2-perm { display: flex; align-items: center; gap: 12px; padding: 12px; border-top: 1px solid var(--border, #eef4f6); }
 .sp2-perm:first-child { border-top: none; }
 .sp2-sw { position: relative; flex: none; width: 46px; height: 28px; border-radius: 999px; border: none; background: #cbd5e1; cursor: pointer; padding: 0; transition: background .15s; }

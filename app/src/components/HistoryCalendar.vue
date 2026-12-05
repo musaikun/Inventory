@@ -446,26 +446,6 @@ onMounted(() => {
    親が高さを決めていない場所に置いても、マスの min-height で潰れずに出る */
 .hc { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 10px; }
 
-.hc-todo { flex-shrink: 0; background: #fff; border: 1px solid #d6e6ea; border-radius: 12px; padding: 8px 10px; }
-.hc-todo-title { font-size: 12px; font-weight: 800; color: #3d5a62; margin-bottom: 4px; }
-.hc-todo-row {
-  width: 100%; display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 6px 2px;
-  border: none; border-top: 1px solid #edf5f7; background: none; text-align: left; cursor: pointer; font: inherit;
-  -webkit-tap-highlight-color: transparent;
-}
-.hc-todo-row:first-of-type { border-top: none; }
-.hc-todo-check {
-  flex-shrink: 0; width: 20px; height: 20px; border-radius: 6px; border: 2px solid #bfd6dc;
-  display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 900; color: #fff;
-}
-.hc-todo-row.done .hc-todo-check { background: #10b981; border-color: #10b981; }
-.hc-todo-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
-.hc-todo-label { font-size: 13.5px; font-weight: 800; color: #12303a; }
-.hc-todo-row.k-delivery .hc-todo-label { color: #b45309; }
-.hc-todo-row.done .hc-todo-label { color: #7d969c; text-decoration: line-through; }
-.hc-todo-sub { font-size: 11px; color: #4c6a72; }
-.hc-todo-arrow { flex-shrink: 0; color: #bfd6dc; font-size: 16px; }
-
 .hc-mode { flex-shrink: 0; display: flex; background: #edf5f7; border-radius: 10px; padding: 3px; gap: 2px; }
 .hc-mode-btn { flex: 1; min-height: 36px; border: none; background: transparent; border-radius: 8px; font-size: 12.5px; font-weight: 700; color: #4c6a72; cursor: pointer; }
 .hc-mode-btn.on { background: #fff; color: var(--primary, #0e7490); box-shadow: 0 1px 3px rgba(0,0,0,0.12); }
@@ -496,11 +476,9 @@ onMounted(() => {
 .hc-nav-btn:active { background: #ecfeff; }
 .hc-month { flex: 1; text-align: center; font-weight: 700; font-size: 16px; color: #1f2937; }
 
-
 /* 星の凡例。マスの星は色だけで種別を表すので、その対応をここで一度だけ示す */
 .hc-key { flex-shrink: 0; display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; margin: -2px 0 -2px; }
 .hc-key-i { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; font-weight: 700; color: #4c6a72; }
-.hc-key-hint { margin-left: auto; font-size: 11px; font-weight: 600; color: #7d969c; }
 
 /* 実績マーカーは種別ごとの色のドット（User 2026-10-13。以前は回転する★。光らせるのは 10-14 にやめた）。日付選びと同じ色 */
 .dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: currentColor; color: #7d969c; flex: none; }

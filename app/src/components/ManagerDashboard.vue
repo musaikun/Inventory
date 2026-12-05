@@ -628,14 +628,6 @@ const VIEW_TITLE = { orphan: 'カレンダーに無い棚卸', trend: '在庫金
   border-radius: 10px; background: #fff; color: #111827; appearance: none;
 }
 
-.dash-warn {
-  display: flex; gap: 10px; background: #fffbeb; border: 1px solid #fde68a;
-  border-radius: 12px; padding: 12px 14px; margin-bottom: 14px;
-}
-.dash-warn-icon { font-size: 18px; flex-shrink: 0; }
-.dash-warn-title { font-size: 13px; font-weight: 700; color: #92400e; }
-.dash-warn-desc { font-size: 12px; color: #b45309; margin-top: 2px; line-height: 1.5; }
-
 .dash-section {
   background: #fff;
   border-radius: 14px;
@@ -643,7 +635,6 @@ const VIEW_TITLE = { orphan: 'カレンダーに無い棚卸', trend: '在庫金
   margin-bottom: 14px;
   box-shadow: 0 1px 2px rgba(0,0,0,0.04);
 }
-.dash-section-title { font-weight: 700; font-size: 14px; margin-bottom: 12px; color: #374151; }
 
 .dash-summary-head { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; flex-wrap: wrap; }
 .dash-summary-date { font-size: 13px; color: #6b7280; }
@@ -747,5 +738,4 @@ const VIEW_TITLE = { orphan: 'カレンダーに無い棚卸', trend: '在庫金
 .dash-abc-rank.a { background: #dc2626; }
 .dash-abc-name { flex: 1; font-size: 13px; color: #374151; word-break: break-all; }
 .dash-abc-val { font-size: 13px; font-weight: 700; color: #111827; }
-
 </style>

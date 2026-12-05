@@ -44,9 +44,9 @@ import TaskSteps from './TaskSteps.vue'
 import CopyDatesSheet from './CopyDatesSheet.vue'
 import { addTemplate, canAddTemplate, pullTemplates } from '../composables/useTemplates.js'
 import { pullChecklists, checklists, checklistsForDay, saveChecklist, newItemId, markChecklistItem, canMarkChecklist, canUnmark } from '../composables/useChecklists.js'
-import { monthDaysLabel, isSimple, WHOLE } from '../services/checklistSchedule.js'
-import { tasksOn, eventsOn, aliveEvents, isEvent, overdueTasks, carriedTasks, somedayTasks, addTask, pullTasks, editTask, setTaskAssign, TASK_TEXT_MAX, dueProgress, reopenProgress, toggleTask, canToggleTask, canEditTask, startTask, canProgress, canRemoveTask, removeTask, aliveTasks, progressTasks, isStale } from '../composables/useTasks.js'
-import { can, staffNames, loadStaffNames, getSessions, isAdmin } from '../composables/useAuth.js'
+import { isSimple, WHOLE } from '../services/checklistSchedule.js'
+import { tasksOn, eventsOn, aliveEvents, isEvent, overdueTasks, carriedTasks, somedayTasks, addTask, pullTasks, editTask, setTaskAssign, dueProgress, reopenProgress, toggleTask, canToggleTask, canEditTask, startTask, canProgress, canRemoveTask, removeTask, aliveTasks, progressTasks, isStale } from '../composables/useTasks.js'
+import { can, staffNames, loadStaffNames, getSessions } from '../composables/useAuth.js'
 import { useHistory } from '../composables/useHistory.js'
 import { useOrders } from '../composables/useOrders.js'
 import { useMovements, unreflectedOrders } from '../composables/useMovements.js'
@@ -54,7 +54,6 @@ import { useDayNotes } from '../composables/useDayNotes.js'
 import { stockRecords, mergeOrders, mergeMovements, sortRecords, stockDateKey, stockWorkDays } from '../services/journalRecords.js'
 import { buildDayTimeline } from '../services/dayTimeline.js'
 import { localDateKey } from '../utils/localDate.js'
-import { isMeId } from '../composables/useDeviceId.js'
 
 const props = defineProps({
   // 棚卸・発注の途中（今日のタイムラインに「途中」で出す）
@@ -278,7 +277,6 @@ const clRun = ref(null)      // { cl, date, slot } の✓の画面
 function openClHistory(cl) { clRun.value = null; recOpen.value = { focus: cl } }
 
 const people = computed(() => staffNames.value)
-const WEEK = ['日', '月', '火', '水', '木', '金', '土']
 useLayerWhile(() => memoOpen.value, () => { memoOpen.value = false })
 useLayerWhile(() => picked.value, () => { picked.value = null })
 
@@ -486,13 +484,12 @@ async function favChecklist(cl) {
 </template>
 
 <style scoped>
-.jp-rep-open { justify-self: start; border: 1px dashed #a5b4fc; background: #eef2ff; color: #3730a3; border-radius: 999px; padding: 6px 12px; font: inherit; font-size: 12.5px; font-weight: 800; cursor: pointer; }
 .jp-rep { display: grid; gap: 6px; background: #f5f7ff; border: 1px solid #c7d2fe; border-radius: 12px; padding: 8px; }
 .jp-seg { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
 .jp-seg button { border: 1px solid var(--border); background: var(--surface); border-radius: 9px; padding: 7px 10px; font: inherit; font-size: 12.5px; font-weight: 800; color: var(--text-muted); cursor: pointer; }
 .jp-seg button.on { background: #4f46e5; border-color: #4f46e5; color: #fff; }
 .jp-sm { width: auto !important; min-height: 36px !important; font-size: 13px !important; }
-.jp-rep-note { margin: 0; font-size: 12px; font-weight: 700; color: #3730a3; line-height: 1.5; }
+
 .jp-err { margin: 0; font-size: 12.5px; color: #b91c1c; font-weight: 700; }
 .jp-add2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .jp-add2 .jp-save { width: 100%; min-height: 46px; }
@@ -538,11 +535,8 @@ async function favChecklist(cl) {
 .jp-ahead button:first-child { border-top: none; }
 .jp-ahead em { font-style: normal; font-size: 11px; font-weight: 900; color: #c2410c; border: 1px dashed #fdba74; border-radius: 6px; padding: 1px 6px; min-width: 46px; text-align: center; }
 .jp-new { background: var(--surface); border-radius: 18px; padding: 22px 16px; display: grid; gap: 12px; justify-items: center; margin-top: 12px; }
-.jp-new-ic { font-size: 42px; line-height: 1; } .jp-new b { font-size: 16px; }
-.jp-new-b { display: flex; gap: 8px; width: 100%; }
-.jp-new-b button { flex: 1; display: grid; gap: 4px; justify-items: center; border: 1px solid var(--border); background: #f8fafc; border-radius: 14px; padding: 14px 4px; font: inherit; font-size: 13px; font-weight: 900; color: var(--text); cursor: pointer; }
-.jp-new-b button em { font-style: normal; font-size: 22px; }
-.jp-new-b button.main { background: #ecfeff; border-color: #a5f3fc; color: #0e7490; }
+ .jp-new b { font-size: 16px; }
+
 .jp-progall { max-height: 86vh; overflow-y: auto; }
 .jp-ph { display: flex; align-items: center; justify-content: space-between; }
 .jp-someday { width: 100%; border: none; background: none; font: inherit; font-size: 11px; font-weight: 800; letter-spacing: .06em; color: var(--text-muted); cursor: pointer; }
@@ -554,8 +548,7 @@ async function favChecklist(cl) {
 .jp-addp { width: 100%; margin-top: 12px; min-height: 44px; border: 1.5px dashed #c7d2fe; border-radius: 14px; background: #f5f7ff; color: #3730a3; font: inherit; font-weight: 800; cursor: pointer; }
 .jp-kind button { flex: 1; }
 .jp-prog { display: grid; gap: 6px; background: #fffbeb; border: 1px solid #fde68a; border-radius: 12px; padding: 8px; }
-.jp-prog-l { font-size: 12px; font-weight: 800; color: #92400e; }
-.jp-prog .jp-rep-note { color: #92400e; }
+
 .jp-lh { font-size: 11px; font-weight: 800; letter-spacing: .06em; color: var(--text-muted); padding: 12px 4px 6px; display: flex; justify-content: space-between; }
 .jp-lh.late { color: #b91c1c; }
 .jp-box { background: var(--surface); border-radius: 16px; padding: 0 10px; box-shadow: 0 1px 4px rgba(0,0,0,.05); overflow: hidden; }

@@ -7,12 +7,6 @@
  * 時刻はすべて日本時間（JST = UTC+9）で考える。
  */
 
-export const NOTIFY_DAY_OPTIONS = [0, 1, 3, 7]      // 当日・前日・3日前・7日前
-export const NOTIFY_HOUR_OPTIONS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23]
-export const ORDER_LEAD_OPTIONS = [60, 120, 180]     // 発注の締切の何分前（cron が毎時なので1時間刻み）
-export const GAP_MIN = 7
-export const GAP_MAX = 90
-
 /**
  * 通知は「受け取る」をONにしたら全部届く（User決定 2026-10-16）。種類ごとのオン・オフ、日数・時刻の選択はなくした。
  * 月末の棚卸は前日と当日、しばらく棚卸していないのは35日、発注の締切は1時間前。
@@ -61,11 +55,6 @@ export function usualHour(startedAts) {
   if (first.size < USUAL_MIN_DAYS) return null
   const mins = [...first.values()].sort((a, b) => a - b)
   return Math.floor(mins[Math.floor((mins.length - 1) / 2)] / 60)
-}
-
-export function parsePrefs(json) {
-  if (!json) return normalizePrefs(null)
-  try { return normalizePrefs(JSON.parse(json)) } catch (_) { return normalizePrefs(null) }
 }
 
 // ── 日付（JST）────────────────────────────────────────────

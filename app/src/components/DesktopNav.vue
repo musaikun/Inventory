@@ -125,7 +125,7 @@ const activeView = computed(() =>
   color: #fff;
   flex-shrink: 0;
 }
-.dt-nav-logo { font-size: 22px; }
+
 .dt-nav-brand-text { display: flex; flex-direction: column; min-width: 0; }
 .dt-nav-name { font-size: 16px; font-weight: 800; letter-spacing: 0.02em; }
 .dt-nav-shop {

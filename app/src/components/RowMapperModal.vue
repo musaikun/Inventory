@@ -57,7 +57,6 @@ for (const f of props.fields) mapping[f.key] = null
  * その場で日付を入れて全行に配れば、以降は普通の日付列として扱える。
  */
 const fixedDate = ref('')
-const hasDateField = computed(() => props.fields.some(f => f.key === 'date'))
 const constants = computed(() => (fixedDate.value ? { date: fixedDate.value } : {}))
 
 // 見出し／データの選択を切り替えたら自動検出もやり直す

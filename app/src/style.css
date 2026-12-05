@@ -128,19 +128,6 @@ body[data-view="session"] .voice-section { padding: 12px 12px 10px; }
   opacity: 0.85;
 }
 
-.device-badge {
-  font-size: 11px;
-  font-weight: 700;
-  background: rgba(255,255,255,0.2);
-  border-radius: 6px;
-  padding: 3px 8px;
-  color: white;
-  white-space: nowrap;
-  max-width: 80px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
 /* ── 同期ボタン（アクティブ時の光る表示）── */
 .sync-btn.active {
   background: rgba(255,255,255,0.3);
@@ -178,72 +165,6 @@ body[data-view="session"] .voice-section { padding: 12px 12px 10px; }
   white-space: nowrap;
 }
 
-/* ── ハンバーガーメニュー ── */
-.menu-wrap { position: relative; }
-
-.menu-btn { font-size: 20px; }
-.menu-btn.open { background: rgba(255,255,255,0.35); }
-
-.menu-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 40;
-}
-
-.menu-dropdown {
-  position: absolute;
-  top: calc(100% + 8px);
-  right: 0;
-  z-index: 50;
-  background: #fff;
-  border-radius: 12px;
-  box-shadow: 0 8px 28px rgba(0,0,0,0.18);
-  border: 1px solid #d6e6ea;
-  padding: 6px;
-  min-width: 230px;
-  display: flex;
-  flex-direction: column;
-}
-
-.menu-item {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  width: 100%;
-  padding: 11px 12px;
-  background: none;
-  border: none;
-  border-radius: 8px;
-  font-size: 14px;
-  font-weight: 600;
-  color: #0b2229;
-  text-align: left;
-  cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
-}
-.menu-item:active { background: #edf5f7; }
-.menu-ico { font-size: 17px; width: 22px; text-align: center; flex-shrink: 0; }
-
-/* ── 品目追加フォームのトグル ── */
-.add-item-toggle {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  width: 100%;
-  padding: 9px 14px;
-  background: #f6fafb;
-  border: 1.5px dashed #bfd6dc;
-  border-radius: 10px;
-  font-size: 13px;
-  font-weight: 700;
-  color: #3d5a62;
-  cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
-}
-.add-item-toggle:active { background: #edf5f7; }
-.add-item-toggle-arrow { font-size: 11px; color: #7d969c; font-weight: 600; }
-
-
 /* ── 同期中バナー ── */
 .sync-banner {
   display: flex;
@@ -259,67 +180,7 @@ body[data-view="session"] .voice-section { padding: 12px 12px 10px; }
 }
 
 /* ── ルーム作成 CTA（目玉機能）── */
-.room-cta {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  width: calc(100% - 32px);
-  margin: 14px 16px 4px;
-  padding: 16px 18px;
-  border: none;
-  border-radius: 16px;
-  background: linear-gradient(135deg, var(--primary) 0%, var(--primary-grad) 100%);
-  color: #fff;
-  cursor: pointer;
-  text-align: left;
-  box-shadow: 0 6px 20px rgba(14, 116, 144,0.32);
-  -webkit-tap-highlight-color: transparent;
-  transition: transform 0.12s, box-shadow 0.12s;
-  animation: room-cta-in 0.35s ease both;
-}
-.room-cta:active { transform: scale(0.985); box-shadow: 0 3px 12px rgba(14, 116, 144,0.3); }
-.room-cta:disabled { opacity: 0.7; cursor: default; }
 
-@keyframes room-cta-in {
-  from { opacity: 0; transform: translateY(-6px); }
-  to   { opacity: 1; transform: translateY(0); }
-}
-
-.room-cta-icon {
-  font-size: 30px;
-  flex-shrink: 0;
-  filter: drop-shadow(0 1px 2px rgba(0,0,0,0.2));
-}
-
-.room-cta-body {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.room-cta-title {
-  font-size: 16px;
-  font-weight: 800;
-  line-height: 1.25;
-}
-
-.room-cta-sub {
-  font-size: 11.5px;
-  opacity: 0.9;
-  line-height: 1.4;
-}
-
-.room-cta-action {
-  flex-shrink: 0;
-  font-size: 13px;
-  font-weight: 800;
-  background: rgba(255,255,255,0.22);
-  border-radius: 999px;
-  padding: 8px 14px;
-  white-space: nowrap;
-}
 .sync-banner.offline {
   background: #fafafa;
   border-bottom-color: #bfd6dc;
@@ -491,7 +352,6 @@ body[data-view="session"] .voice-section { padding: 12px 12px 10px; }
 
 /* ── 棚卸対象スコープバー（食材 / 資材・備品）── */
 
-
 .search-input {
   flex: 1;
   background: var(--surface);
@@ -553,11 +413,6 @@ body[data-view="session"] .voice-section { padding: 12px 12px 10px; }
   /* 横スワイプ（ConfirmModal の品目送り）をこの要素が受け持つ。→ AxisAssignFocus の同注記 */
   touch-action: pan-y;
   overscroll-behavior-x: contain;
-}
-
-@keyframes slideUp {
-  from { transform: translateY(100%); }
-  to   { transform: none; }
 }
 
 /* ── 動きの決まり（D-066） ──────────────────────────────────────────
@@ -628,35 +483,7 @@ body[data-view="session"] .voice-section { padding: 12px 12px 10px; }
 .btn-primary   { background: var(--btn-bg); color: var(--btn-fg); }
 .btn-success   { background: var(--success); color: white; }
 .btn-secondary { background: var(--bg); color: var(--text); border: 2px solid var(--border); }
-.btn-danger-sm {
-  background: transparent;
-  color: var(--danger);
-  border: 1.5px solid var(--danger);
-  border-radius: 8px;
-  padding: 5px 12px;
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
-}
 
-.btn-collapse-all,
-.btn-expand-all {
-  background: transparent;
-  border: 1.5px solid var(--border);
-  border-radius: 8px;
-  padding: 5px 10px;
-  font-size: 12px;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.btn-collapse-all { color: var(--text-muted); }
-.btn-expand-all   { color: var(--primary); border-color: var(--primary-border); }
-
-.btn-collapse-all:active { background: #edf5f7; }
-.btn-expand-all:active   { background: var(--primary-weak); }
-
-/* ── 棚卸完了バナー ── */
 /* 再開した棚卸（User決定 2026-11-30）: どの時点の数を入れるか */
 .reopen-bar {
   display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px;
@@ -691,7 +518,6 @@ body[data-view="session"] .voice-section { padding: 12px 12px 10px; }
   color: var(--success);
   flex: 1;
 }
-
 
 /* ── Footer ── */
 .app-footer {
@@ -941,7 +767,6 @@ body[data-view="session"] .voice-section { padding: 12px 12px 10px; }
 .pwa-banner-enter-active, .pwa-banner-leave-active { transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.3s; }
 .pwa-banner-enter-from, .pwa-banner-leave-to       { transform: translateY(-100%); opacity: 0; }
 
-
 /* ── セッション経過タイマー ── */
 .session-elapsed {
   font-size: 11px;
@@ -955,14 +780,6 @@ body[data-view="session"] .voice-section { padding: 12px 12px 10px; }
 .session-elapsed.paused {
   color: #b45309;
   background: #fef3c7;
-}
-
-/* ── 音声ヒント ── */
-.voice-hint {
-  font-size: 11px;
-  color: var(--text-muted, #7d969c);
-  text-align: center;
-  padding: 2px 16px 4px;
 }
 
 /* ── 品目追加フォーム ── */
@@ -1048,45 +865,6 @@ body[data-view="session"] .voice-section { padding: 12px 12px 10px; }
 }
 
 /* ── 品目未設定 空状態 ── */
-.empty-items-state {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-  padding: 48px 24px;
-  flex: 1;
-}
-
-.empty-items-icon { font-size: 48px; }
-
-.empty-items-title {
-  font-size: 16px;
-  font-weight: 700;
-  color: var(--text, #12303a);
-}
-
-.empty-items-desc {
-  font-size: 13px;
-  color: var(--text-muted, #4c6a72);
-  text-align: center;
-}
-
-.empty-items-btn {
-  margin-top: 8px;
-  padding: 12px 28px;
-  background: var(--primary, var(--primary-bright));
-  color: white;
-  border: none;
-  border-radius: 14px;
-  font-size: 15px;
-  font-weight: 700;
-  cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
-  transition: opacity 0.12s;
-}
-.empty-items-btn:active { opacity: 0.8; }
-
 
 /* ══════════════════════════════════════════════════════════════════════════════
    デスクトップレイアウト（>= 1024px）
@@ -1160,12 +938,7 @@ body[data-view="session"] .voice-section { padding: 12px 12px 10px; }
   body.dt-shell .pwa-update-banner,
   body.dt-shell .chat-notif-banner { left: var(--dt-nav-w); }
   body.dt-shell .toast,
-  body.dt-shell .undo-bar,
-  body.dt-shell .od-flash { left: calc(50% + var(--dt-nav-w) / 2); }
-
-  /* 全画面テイクオーバー型（暗転しない実質ページ）はナビを隠さない */
-  body.dt-shell .ax-overlay,
-  body.dt-shell .od-overlay { left: var(--dt-nav-w); }
+  body.dt-shell .undo-bar { left: calc(50% + var(--dt-nav-w) / 2); }
 
   /* ── ボトムシート → 中央ダイアログ ── */
   body.dt-shell .modal-overlay,
@@ -1193,17 +966,11 @@ body[data-view="session"] .voice-section { padding: 12px 12px 10px; }
   /* ドラッグハンドルはタッチ専用の見た目なので隠す */
   body.dt-shell .sheet-handle { display: none; }
 
-
   /* ── 入力系は広げすぎない ── */
   body.dt-shell .voice-section {
     max-width: var(--dt-reading-max);
     margin: 0 auto;
     padding: 20px 24px;
-  }
-  body.dt-shell .room-cta {
-    max-width: var(--dt-content-max);
-    margin: 18px auto 6px;
-    width: calc(100% - 48px);
   }
 
   /* ── セッション一覧・セッション詳細 ──
@@ -1214,7 +981,6 @@ body[data-view="session"] .voice-section { padding: 12px 12px 10px; }
   body.dt-shell .tab-panel-scroll,
   body.dt-shell .tab-panel-items,
   body.dt-shell .tab-bar,
-  body.dt-shell .sessions-header,
   body.dt-shell .detail-header {
     padding-inline: max(20px, (100% - 760px) / 2);
   }
@@ -1226,27 +992,16 @@ body[data-view="session"] .voice-section { padding: 12px 12px 10px; }
      β機能（入出庫 / 発注 / スケジュール）だけを2列に組む。
      以前は panel 全体を grid にしていたが、順路の各段が横に割れて
      「どれから手を付けるのか」が読めなくなるため、対象を .beta-group に絞った。 */
-  body.dt-shell .beta-group {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    align-items: stretch;
-    gap: 12px;
-  }
 
   /* 同じ行のカードは高さを揃える。.move-wrap だけボタンを内包する構造なので、
      wrap自身が伸びてもボタンが伸びず、隣のカードと段差になる。ここで追従させる。 */
-  body.dt-shell .beta-group > .move-wrap { display: flex; }
-  body.dt-shell .beta-group > .move-wrap > .move-start { flex: 1; }
 
   /* 進行中の発注は情報量が多く、隣に並べると縦に伸びて釣り合わないので全幅に戻す */
-  body.dt-shell .beta-group > .order-live { grid-column: 1 / -1; }
 
-  body.dt-shell .sessions-header,
   body.dt-shell .detail-header { padding-block: 18px 14px; }
 
   /* 品目マスタ・入出庫は自前で max-width:620px を持つので幅はそのまま、余白だけ足す */
-  body.dt-shell .mp-scroll,
-  body.dt-shell .mv-scroll { padding: 20px 24px; }
+  body.dt-shell .mp-scroll { padding: 20px 24px; }
 
   /* ── 在庫テーブル ──
      テーブルは幅が広がるほど読みやすくなるので伸ばしたままにし、
@@ -1256,7 +1011,7 @@ body[data-view="session"] .voice-section { padding: 12px 12px 10px; }
   /* 品目・在庫（ホームに重ねる画面）: 縦並びの箱の中では、中央寄せの表が中身の幅まで縮む（PCで表が細くなる・User 2026-12-03）。
      表は幅いっぱい（上限は content-max）、上の段（切替・検索・絞り込み）も同じ幅にそろえる。下の記録の帯は左のメニューを避ける */
   body.dt-shell .sp.embedded > .sp-body > .inventory-section { width: 100%; box-sizing: border-box; }
-  body.dt-shell .sp.embedded > .sp-body > :is(.sp-modes, .sp-search, .sp-tools, .sp-ord, .sp-ordon, .sp-hint, .sp-locked) {
+  body.dt-shell .sp.embedded > .sp-body > :is(.sp-modes, .sp-search, .sp-tools, .sp-ord, .sp-ordon, .sp-locked) {
     width: calc(min(100%, var(--dt-content-max)) - 48px); box-sizing: border-box; margin-left: auto; margin-right: auto;
   }
   body.dt-shell .sp-bar { left: var(--dt-nav-w); width: calc(100vw - var(--dt-nav-w)); max-width: none; padding-left: 24px; padding-right: 24px; }
@@ -1266,14 +1021,9 @@ body[data-view="session"] .voice-section { padding: 12px 12px 10px; }
       background: var(--primary-weak);
     }
     /* .active は選択中を示す primary-bright の枠を持つので上書きしない */
-    body.dt-shell .session-card:not(.active):hover {
-      border-color: var(--primary-mid);
-      box-shadow: 0 4px 14px rgba(15, 23, 42, 0.09);
-      transition: border-color 0.12s ease, box-shadow 0.12s ease;
-    }
+
     body.dt-shell .tab-btn:not(.active):hover { color: var(--text); }
-    body.dt-shell .btn-back:hover,
-    body.dt-shell .btn-logout:hover { opacity: 0.65; }
+    body.dt-shell .btn-back:hover { opacity: 0.65; }
   }
 
   /* ── ポインタ操作のフィードバック ──
@@ -1281,15 +1031,8 @@ body[data-view="session"] .voice-section { padding: 12px 12px 10px; }
      hover:hover で「本物のポインタがある環境」に限定し、タッチ端末のsticky hoverを避ける */
   @media (hover: hover) {
     body.dt-shell .search-btn:hover,
-    body.dt-shell .settings-btn:hover,
-    body.dt-shell .empty-items-btn:hover { opacity: 0.85; }
+    body.dt-shell .settings-btn:hover { opacity: 0.85; }
 
-    body.dt-shell .room-cta:hover {
-      transform: translateY(-1px);
-      box-shadow: 0 10px 26px rgba(14, 116, 144, 0.38);
-    }
-    body.dt-shell .menu-item:hover,
-    body.dt-shell .add-item-toggle:hover { background: #edf5f7; }
     body.dt-shell .continuous-stop-btn:hover { background: #fef2f2; }
   }
 

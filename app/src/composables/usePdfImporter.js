@@ -1,4 +1,3 @@
-import * as XLSX from 'xlsx'
 import { toCSVRow } from '../utils/csvParse.js'
 import { parseGenericTable } from '../utils/pdfTableParser.js'
 import { parseSpreadsheetInWorker } from '../utils/spreadsheetWorkerClient.js'
@@ -171,21 +170,6 @@ export async function parseExcelFile(arrayBuffer) {
   }
 
   return items
-}
-
-// ── 空テンプレート（.xlsx）をダウンロード ──────────────────────────────────────
-export function downloadItemTemplate() {
-  const header = ['品目名', '単位', '単価', 'カテゴリ', 'エイリアス', '商品コード', 'カテゴリコード', '前月実績', '入数']
-  const examples = [
-    ['ビール（プレモル生樽）', '本',     '', '酒類',   '生,ビール,プレモル', '', '', '', ''],
-    ['牛乳 成分無調整 1Lパック', 'パック', '', '乳製品', '牛乳,ミルク',        '', '', '', ''],
-    ['レタス 1玉',             '玉',     '', '野菜',   '',                   '', '', '', ''],
-  ]
-  const ws = XLSX.utils.aoa_to_sheet([header, ...examples])
-  ws['!cols'] = header.map(() => ({ wch: 16 }))
-  const wb = XLSX.utils.book_new()
-  XLSX.utils.book_append_sheet(wb, ws, '品目')
-  XLSX.writeFile(wb, '棚卸品目テンプレート.xlsx')
 }
 
 // ── PDF テキスト抽出 ──────────────────────────────────────────────────────────

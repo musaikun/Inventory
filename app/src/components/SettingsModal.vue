@@ -7,7 +7,7 @@ import { hiddenHintCount, restoreHints } from '../composables/useHints.js'
 import { useConfig } from '../composables/useConfig.js'
 import { deviceId, storedDeviceName, staffIdentity, ownerIdentity, setDeviceName } from '../composables/useDeviceId.js'
 import { useEscapeKey } from '../composables/useEscapeKey.js'
-import { assertSpreadsheetFile, downloadItemTemplate, excelToCsv } from '../composables/usePdfImporter.js'
+import { assertSpreadsheetFile, excelToCsv } from '../composables/usePdfImporter.js'
 import { ownItemMapping } from '../utils/itemImport.js'
 import PdfImporterModal from './PdfImporterModal.vue'
 import PdfGridSetup from './PdfGridSetup.vue'
@@ -106,7 +106,7 @@ function _importResultStatus(result) {
 
 const {
   config, itemCount,
-  exportConfigCSV, addItem, undoLastImport, importUndoAvailable,
+  undoLastImport, importUndoAvailable,
 } = useConfig()
 
 const status         = ref(null)  // { type: 'success'|'error', msg: String }
@@ -370,28 +370,6 @@ function onImporterImported({ csvText }) {
   openPreview({ origin: 'pdf', csvText, filename })
 }
 
-// ── 品目リスト CSVダウンロード ─────────────────────────────────────────────────
-function downloadCSV() {
-  const csv  = exportConfigCSV()
-  const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8' })
-  const url  = URL.createObjectURL(blob)
-  const a    = document.createElement('a')
-  a.href     = url
-  a.download = '品目.csv'
-  a.click()
-  URL.revokeObjectURL(url)
-}
-
-// ── Excelテンプレート ダウンロード ─────────────────────────────────────────────
-function onDownloadTemplate() {
-  try {
-    downloadItemTemplate()
-    status.value = { type: 'success', msg: 'テンプレートをダウンロードしました' }
-  } catch (err) {
-    status.value = { type: 'error', msg: err.message }
-  }
-}
-
 </script>
 
 <template>
@@ -515,8 +493,8 @@ function onDownloadTemplate() {
       <details class="format-help">
         <summary>推奨フォーマットを確認（自作する場合）</summary>
         <div class="format-body">
-          <p class="format-intro">上の「Excelテンプレート」を使うと、記入してそのまま .xlsx でアップロードできます。<br>1行目はヘッダー行（スキップされます）。列2以降は省略可能です。</p>
-          <p class="format-intro">「品目を出力」で書き出したCSVは、そのまま読み戻せます（並び替えの分類・発注点まで復元されます）。</p>
+          <p class="format-intro">1行目はヘッダー行（スキップされます）。列2以降は省略可能です。</p>
+          <p class="format-intro">「データの書き出し › 品目」で書き出したファイルは、そのまま読み戻せます（並び替えの分類・発注点まで復元されます）。</p>
 
           <div class="col-table">
             <div class="col-row col-head">
@@ -813,7 +791,6 @@ function onDownloadTemplate() {
 .msg.error   { background: #fef2f2; color: var(--danger); }
 .msg.warning { background: #fffbeb; color: #b45309; }
 
-
 .undo-btn {
   display: block; margin-top: 8px;
   border: 1px solid currentColor; border-radius: 8px;
@@ -821,10 +798,6 @@ function onDownloadTemplate() {
   font-size: 12px; font-weight: 800; padding: 6px 12px; cursor: pointer;
 }
 
-.template-btn {
-  width: 100%;
-  margin-bottom: 10px;
-}
 .format-help {
   margin-bottom: 16px;
   font-size: 13px;
@@ -1010,7 +983,7 @@ function onDownloadTemplate() {
   gap: 10px;
   margin-bottom: 12px;
 }
-.import-btn { width: 100%; margin-bottom: 12px; }
+
 .close-btn  { width: 100%; margin-top: 4px; }
 
 .mapper-row {
@@ -1061,17 +1034,7 @@ function onDownloadTemplate() {
   border: 1.5px solid var(--border);
   border-radius: 12px;
 }
-.notif-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-.notif-desc {
-  flex: 1;
-  font-size: 13px;
-  color: var(--text);
-  line-height: 1.4;
-}
+
 .notif-toggle {
   flex-shrink: 0;
   min-width: 52px;

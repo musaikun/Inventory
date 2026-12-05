@@ -36,7 +36,6 @@ const PG_GAP = 4   // イベントと進行中の間
 const shownTags = tags => (tags.length <= 2 ? tags : [tags[0], { label: `ほか${tags.length - 1}`, kind: 'more' }])
 const WEEK = ['日', '月', '火', '水', '木', '金', '土']
 const _d = k => new Date(k + 'T00:00:00')
-const _days = (a, b) => Math.round((_d(b) - _d(a)) / 86400_000) + 1   // 始まり〜終わりの日数（両端を含む）
 
 const ym = ref({ y: 0, m: 0 })
 function _sync() { const d = _d(props.focus || props.today); ym.value = { y: d.getFullYear(), m: d.getMonth() } }

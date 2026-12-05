@@ -36,7 +36,6 @@ import { deviceName, actorId } from '../composables/useDeviceId.js'
 import ItemFormModal from './ItemFormModal.vue'
 import DuplicateItemsSheet from './DuplicateItemsSheet.vue'
 import { findDuplicatePairs } from '../services/duplicateItems.js'
-import { useHistory } from '../composables/useHistory.js'
 import { itemCheckRows, ITEM_CHECKS } from '../utils/itemCheck.js'
 import { stockDatesOf, expiryOf, expiryLabel, lastDateKind } from '../services/stockDates.js'
 import StockQtySheet from './StockQtySheet.vue'
@@ -57,7 +56,6 @@ const props = defineProps({
 const emit = defineEmits(['back', 'openMaster', 'startSession'])
 
 const { config, unhideItem, undoMerge, setItemPack, setReorderPoint, patchItem, updateConfigItem } = useConfig()
-const { getSnapshots } = useHistory()
 const {
   allItems, needsReorder, reorderCount, reorderSetCount, stockOf, remainForDatesOf, unitOf, basisLabel, baseShort, _snaps, _moves, dailyUseOf,
 } = useStockView()
@@ -227,10 +225,6 @@ const filterSel = computed({
   get: () => activeFilter.value,
   set: v => { if (v === 'dup') { dupOpen.value = 'list'; return } filter.value = v || '' },
 })
-function onChip(c) {
-  if (c.key === 'dup') { dupOpen.value = 'list'; return }
-  filter.value = activeFilter.value === c.key ? '' : c.key
-}
 const mergeMsg = ref(null)   // { text, undo }
 let _mergeT = null
 function onMerged({ keep, drop, undo }) {
@@ -604,7 +598,7 @@ useLayerWhile(() => bulkOpen.value, () => { bulkOpen.value = false })
 .sp.embedded > .sp-body { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow-y: auto; }
 /* ホームでは下部ナビの上に出す */
 .sp-locked { margin: 0 12px 8px; padding: 9px 12px; border-radius: 10px; background: #fff7ed; border: 1px solid #fed7aa; color: #9a3412; font-size: 12.5px; font-weight: 700; line-height: 1.5; }
-.sp.embedded .sp-body > :not(.inventory-section) { flex: none; }
+
 .sp { min-height: 100vh; background: var(--bg, #edf5f7); padding-bottom: 96px; }
 .sp-header {
   position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 10px;
@@ -613,12 +607,10 @@ useLayerWhile(() => bulkOpen.value, () => { bulkOpen.value = false })
 .sp-back { border: none; background: none; color: var(--primary, #0e7490); font-size: 14px; font-weight: 700; cursor: pointer; padding: 4px 2px; }
 .sp-title { font-size: 16px; font-weight: 800; color: #12303a; }
 .sp-body { padding: 12px 0 0; }
-.sp-body > .sp-search, .sp-body > .sp-hint { margin-left: 12px; margin-right: 12px; width: calc(100% - 24px); }
+.sp-body > .sp-search { margin-left: 12px; margin-right: 12px; width: calc(100% - 24px); }
 /* 表の左右の余白は InventoryTable 側（6px） */
 .sp-search { width: 100%; box-sizing: border-box; border: 1.5px solid #d6e6ea; border-radius: 10px; padding: 10px 12px; font-size: 14px; margin-bottom: 6px; background: #fff; }
 .sp-search:focus { outline: none; border-color: #7d969c; }
-.sp-hint { font-size: 11.5px; color: #7d969c; margin: 0 2px 8px; line-height: 1.6; }
-.sp-hint b { color: #4c6a72; }
 
 .sp-help { margin-left: auto; align-self: center; padding-left: 2px; color: #64748b; }
 .sp-cell.chk { border-color: #fcd34d; background: #fffbeb; justify-content: center; }
@@ -697,7 +689,7 @@ useLayerWhile(() => bulkOpen.value, () => { bulkOpen.value = false })
 .sp-btn { display: block; width: 100%; max-width: 360px; margin: 0 auto 10px; border-radius: 12px; padding: 14px; font-size: 15px; font-weight: 800; cursor: pointer; }
 .sp-btn.pri { border: none; background: var(--btn-bg); color: var(--btn-fg); }
 .sp-btn.sec { border: 1.5px solid #bfd6dc; background: #fff; color: #1f3d45; }
-.sp-link { border: none; background: none; color: var(--primary, #0e7490); font-size: 13px; font-weight: 700; cursor: pointer; margin-top: 6px; }
+
 .sp-merge-toast { display: flex; align-items: center; gap: 10px; pointer-events: auto; }   /* お知らせは普段押せない（style.css）。元に戻すだけ押せるように */
 .sp-merge-toast span { flex: 1; }
 .sp-merge-toast button { border: none; background: none; font: inherit; font-weight: 800; color: #a5f3fc; cursor: pointer; padding: 4px 2px; }

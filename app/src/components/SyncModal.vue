@@ -26,7 +26,7 @@ const { pendingSession, markActive, begin } = useSession()
 useEscapeKey(() => emit('close'))
 const {
   state, participantList, isHost, isGuest,
-  createRoom, joinRoom, leaveRoom, dissolveRoom, getShareUrl,
+  createRoom, leaveRoom, dissolveRoom, getShareUrl,
 } = useSync()
 
 // 受付終了（保存せずルームを閉じる・ゲスト全員退室）

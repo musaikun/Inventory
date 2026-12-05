@@ -653,10 +653,8 @@ function saveEdit() {
   margin-top: 6px;
 }
 
-
 /* NumPad が編集中の欄を示すバッジ・枠 */
 .qty-display { transition: box-shadow 0.12s; }
-.qty-display.focus-on { box-shadow: 0 0 0 2px var(--primary); }
 
 .hint-chip {
   font-size: 11px;
@@ -841,19 +839,13 @@ function saveEdit() {
   gap: 8px;
   margin-bottom: 8px;
 }
-.genre-hint {
-  font-size: 11px;
-  color: #7d969c;
-  margin: -2px 0 10px;
-  line-height: 1.4;
-}
+
 .genre-label {
   font-size: 13px;
   font-weight: 700;
   color: var(--text-muted);
   flex-shrink: 0;
 }
-.genre-select-wrap { flex: 1; }
 
 /* プリセットボタン */
 .preset-row {
@@ -993,7 +985,6 @@ function saveEdit() {
 /* ヒント行のチップ。ジャンル・履歴・フラグはここに集める */
 .hint-flag  { background: #fff7ed; color: #9a3412; }
 .hint-genre { background: #f0fdf4; color: var(--success); }
-
 
 .hint-history {
   font-family: inherit;

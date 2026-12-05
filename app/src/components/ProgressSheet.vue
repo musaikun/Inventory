@@ -177,7 +177,7 @@ useEscapeKey(() => emit('close'))
 .ps-kv dt { color: var(--text-muted); font-weight: 800; }
 .ps-kv dd { margin: 0; display: flex; flex-wrap: wrap; gap: 4px; align-items: center; font-weight: 800; }
 .ps-kv dd.stale { color: #b91c1c; }
-.ps-v { margin-right: 4px; }
+
 .ps-muted { color: var(--text-muted); font-weight: 600; font-size: 12px; }
 .ps-date { border: 1px solid var(--border); border-radius: 8px; padding: 4px 6px; font: inherit; font-size: 12.5px; background: var(--surface); color: var(--text); }
 .ps-chip { border: 1px solid var(--border); background: var(--surface); border-radius: 999px; padding: 5px 10px; font: inherit; font-size: 12px; font-weight: 800; color: #334155; cursor: pointer; }

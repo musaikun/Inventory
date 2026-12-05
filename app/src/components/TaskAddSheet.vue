@@ -608,7 +608,7 @@ useLayerWhile(() => open.value, () => { open.value = '' })
 /* チェック表の編集はボタンとして目立たせる（User 2026-11-11） */
 .ta-list .ta-manage { width: calc(100% - 16px); justify-content: center; gap: 8px; margin: 10px 0 4px; padding: 0 16px; min-height: 48px; border: none; border-radius: 12px; background: var(--grad-btn); color: #08323c; font-size: 15px; font-weight: 900; box-shadow: 0 2px 8px rgba(14,116,144,.18); }
 .ta-list .ta-manage span { flex: none; }
-.ta-none { margin: 0; padding: 10px 16px 12px 0; font-size: 13px; color: #8aa0a8; }
+
 .ta-items { list-style: none; margin: 0; padding: 0 16px 12px 56px; display: grid; gap: 4px; }
 .ta-items li { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 700; color: #3d545d; }
 .ta-items li::before { content: ''; width: 12px; height: 12px; border-radius: 4px; border: 2px solid #9ccfdb; flex: none; }

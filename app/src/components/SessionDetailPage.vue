@@ -511,7 +511,6 @@ function onDownload() {
   overflow: hidden;
 }
 
-/* ── ヘッダー ── */
 /* ── 品目の検索 ── */
 .item-search-bar {
   display: flex; align-items: center; gap: 6px;
@@ -831,29 +830,6 @@ button.correction-badge { font: inherit; font-size: 11.5px; font-weight: 800; di
 .pi-row.shared { background: #fff7ed; }
 .pi-row.shared .pi-name { font-weight: 700; color: #9a3412; }
 .pi-row:last-child { border-bottom: none; }
-
-.items-hint {
-  margin: 0;
-  padding: 8px 14px 0;
-  font-size: 11.5px;
-  color: var(--text-muted, #7d969c);
-  line-height: 1.6;
-}
-.items-hint-shared {
-  padding: 0 5px;
-  border-radius: 4px;
-  background: #fff7ed;
-  color: #c2410c;
-  font-weight: 700;
-}
-
-.participant-hint {
-  margin: 0;
-  padding: 0 4px;
-  font-size: 11.5px;
-  color: var(--text-muted, #7d969c);
-  line-height: 1.6;
-}
 
 .participant-note {
   margin: 0 0 6px;

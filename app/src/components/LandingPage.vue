@@ -122,7 +122,6 @@ async function onStart() {
 }
 .lp-legal-sep { margin: 0 8px; }
 
-.lp-logo-icon { font-size: 28px; }
 .lp-logo-name { flex: none; }
 
 .lp-tagline {
@@ -181,7 +180,6 @@ async function onStart() {
   white-space: nowrap;
 }
 
-/* ── エラー ── */
 /* ── カード共通 ── */
 .lp-card {
   display: flex;
@@ -240,17 +238,6 @@ async function onStart() {
   flex-shrink: 0;
 }
 
-.lp-close-btn {
-  background: none;
-  border: none;
-  font-size: 18px;
-  color: #7d969c;
-  cursor: pointer;
-  padding: 2px 4px;
-  flex-shrink: 0;
-  -webkit-tap-highlight-color: transparent;
-}
-
 /* ── デスクトップ（>= 1024px）──
    スマホでは画面いっぱいの縦積みで成立するが、PCだと幅400pxの要素が
    広い余白に浮くだけになる。白いカードに載せて「置かれている」状態にする。 */
@@ -272,7 +259,7 @@ async function onStart() {
   }
 
   .lp-logo { margin-bottom: 2px; }
-  .lp-logo-icon { font-size: 32px; }
+
   .lp-logo-name { font-size: 25px; }
   .lp-tagline { margin-bottom: 6px; }
 
@@ -282,7 +269,6 @@ async function onStart() {
   .lp-legal a:hover { color: var(--primary); text-decoration-color: currentColor; }
 
   .lp-card:focus-visible,
-  .lp-close-btn:focus-visible,
   .lp-twa-login:focus-visible {
     outline: 2px solid var(--primary);
     outline-offset: 2px;
@@ -294,5 +280,4 @@ async function onStart() {
   .lp-card:active { transform: none; }
   .lp-card-host:hover:not(:disabled) { transform: none; }
 }
-
 </style>

@@ -14,7 +14,7 @@ import {
   ALIAS_KEEP_EXISTING, ALIAS_TAKEOVER,
 } from '../composables/useConfig.js'
 import { useEscapeKey } from '../composables/useEscapeKey.js'
-import { FREE_ITEM_LIMIT, isPro, limitsEnforced } from '../utils/planLimits.js'
+import { FREE_ITEM_LIMIT, limitsEnforced } from '../utils/planLimits.js'
 import { confirmMasterImport } from '../utils/masterImportWarning.js'
 import { summaryCounts, IMPORT_ERROR_NO_HEADER } from '../utils/itemImport.js'
 import { runBusy, HEAVY_ROWS } from '../composables/useBusy.js'
@@ -480,7 +480,7 @@ async function onConfirm() {
             単価・別名・分類など、削除される品目に紐づく設定も一緒に消えます。
             取込の直後にかぎり「取込前に戻す」で1回だけ戻せますが、この端末のメモリ上だけの退避です。
             画面を再読み込みしたり、品目を他の操作で変更したりすると戻せなくなります。
-            <span v-if="counts.removed > 0">先に「品目を出力」でバックアップを取ることをおすすめします。</span>
+            <span v-if="counts.removed > 0">先に「データの書き出し › 品目」でバックアップを取ることをおすすめします。</span>
           </p>
           <ul v-if="removedSample.length" class="name-list">
             <li v-for="n in removedSample" :key="n">{{ n }}</li>
