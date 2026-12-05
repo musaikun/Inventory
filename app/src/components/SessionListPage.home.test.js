@@ -397,16 +397,19 @@ describe('トップ（ホーム）とやること（User決定 2026-10-07）', (
     await click(shortcut('履歴'))
     const hh = host.querySelector('.hh')
     expect(hh).not.toBeNull()
-    expect([...hh.querySelectorAll('.hh-seg button')].map(b => b.textContent)).toEqual(['棚卸・発注', '入出庫', '済んだ業務', '削除した業務', '変更'])
+    expect([...hh.querySelectorAll('.hh-seg button')].map(b => b.textContent)).toEqual(['棚卸', '入出庫', '済んだ', '削除', '変更'])   // 5つでも見切れない短い名前
+    expect([...hh.querySelectorAll('.hh-seg button')].map(b => b.getAttribute('aria-label') || b.textContent)).toEqual(['棚卸・発注', '入出庫', '済んだ業務', '削除した業務', '変更'])
     expect(hh.querySelector('.hcp')).toBeNull()                        // カレンダーはやめた
     expect(events).toContainEqual(['calendarShown'])                  // 開いたら記録を取り込み直す
     await click(btn(hh.querySelector('.hh-seg'), '入出庫'))
-    expect(hh.querySelector('.hh-day h3').textContent).toContain('今日')
-    expect(hh.querySelector('.hh-list').textContent).toContain('トマト')
-    expect(hh.querySelector('.hh-list .ktag.in').textContent).toBe('入庫')   // 種類の色のタグ
-    await click(btn(hh.querySelector('.hh-seg'), '済んだ業務'))
+    const moves = hh.querySelector('.hh-pane[data-k="moves"]')
+    expect(moves.hasAttribute('inert')).toBe(false)
+    expect(moves.querySelector('.hh-day h3').textContent).toContain('今日')
+    expect(moves.querySelector('.hh-list').textContent).toContain('トマト')
+    expect(moves.querySelector('.hh-list .ktag.in').textContent).toBe('入庫')   // 種類の色のタグ
+    await click(btn(hh.querySelector('.hh-seg'), '済んだ'))
     expect(hh.querySelector('.dh.embedded')).not.toBeNull()
-    await click(btn(hh.querySelector('.hh-seg'), '削除した業務'))
+    await click(btn(hh.querySelector('.hh-seg'), '削除'))
     const row = hh.querySelector(`.hh-gone[data-id="${t.id}"]`)
     expect(row.textContent).toContain('ゴミ出し')
     expect(row.querySelector('.ktag.task')).not.toBeNull()
@@ -414,6 +417,22 @@ describe('トップ（ホーム）とやること（User決定 2026-10-07）', (
     expect(T.aliveTasks.value.some(x => x.id === t.id)).toBe(true)
     await click(btn(hh.querySelector('.hh-h'), '戻る'))
     expect(host.querySelector('.hh')).toBeNull()
+  })
+  it('履歴は横に払っても種類が変わる（5つの面が横につながる・D-066）', async () => {
+    await mountPage()
+    await click(shortcut('履歴'))
+    const hh = host.querySelector('.hh')
+    const track = hh.querySelector('.hh-body')
+    expect([...track.querySelectorAll('.hh-pane')].map(p => p.dataset.k)).toEqual(['stock', 'moves', 'done', 'deleted', 'changes'])
+    Object.defineProperty(track, 'clientWidth', { configurable: true, value: 360 })
+    track.scrollLeft = 360 * 2
+    track.dispatchEvent(new Event('scroll'))
+    await new Promise(r => setTimeout(r, 120))
+    await nextTick()
+    expect(hh.querySelector('.hh-seg button.on').textContent).toBe('済んだ')
+    expect(hh.querySelector('.hh-pane[data-k="done"]').hasAttribute('inert')).toBe(false)
+    expect(hh.querySelector('.hh-pane[data-k="stock"]').hasAttribute('inert')).toBe(true)
+    expect(hh.querySelector('.dh.embedded')).not.toBeNull()
   })
   it('欄はイベント・今日のやること・進行中に分ける（User 2026-11-29）', async () => {
     const T = await import('../composables/useTasks.js')

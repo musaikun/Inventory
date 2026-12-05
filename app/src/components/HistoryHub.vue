@@ -2,14 +2,14 @@
 /**
  * 履歴（メニューの「履歴」から重ねて開く・User決定 2026-11-29）。業務は「これから」、履歴は「これまで」。
  * 2026-12-02 User（モック https://claude.ai/artifact/BVynCT6tmqVzc3B5nyPdKG）: カレンダーをやめて新しい日からの一覧に。
- * 種類ごとの色のタグ（KindTag）。上で切り替える:
+ * 種類ごとの色のタグ（KindTag）。上のタブか横に払って切り替える（5つの面が横につながる・2026-12-05）:
  * - 棚卸・発注: 完了した棚卸と発注。破棄した棚卸・発注は24時間だけ出し「元に戻す」（戻して続きから・親の restoreAndResume）
  * - 入出庫: 日ごとの入庫・出庫（RecordRow。押すと品目と数）
  * - 済んだ業務: DoneHistory を埋め込み
  * - 削除した業務: 消してから30日のやること・イベント・進行中。消せる人（作った人・管理者）は元に戻せる
  * 戻る・Escape で閉じる（モーダルの層）。開いたら入出庫・発注の記録を取り込み直す（App が受ける）
  */
-import { ref, computed, onMounted } from 'vue'
+import { ref, reactive, computed, watch, nextTick, onMounted, onUnmounted } from 'vue'
 import { useEscapeKey } from '../composables/useEscapeKey.js'
 import { useMovements } from '../composables/useMovements.js'
 import { useOrders } from '../composables/useOrders.js'
@@ -25,6 +25,7 @@ import KindTag from './KindTag.vue'
 import ProgressSheet from './ProgressSheet.vue'
 import RoutineRecords from './RoutineRecords.vue'
 import ChangeLog from './ChangeLog.vue'
+import ModeTabs from './ModeTabs.vue'
 
 const props = defineProps({
   discarded:     { type: Array, default: () => [] },        // 破棄して24時間以内の棚卸・発注（親の launcher）
@@ -33,8 +34,40 @@ const props = defineProps({
 const emit = defineEmits(['close', 'pick-day', 'view-session', 'open-upgrade', 'refresh', 'restore'])
 useEscapeKey(() => emit('close'))
 onMounted(() => { emit('refresh'); _loadSessions() })
-const TABS = [{ k: 'stock', label: '棚卸・発注' }, { k: 'moves', label: '入出庫' }, { k: 'done', label: '済んだ業務' }, { k: 'deleted', label: '削除した業務' }, { k: 'changes', label: '変更' }]
+// 5つでも見切れないよう短い名前（読み上げは元の名前）。横に払っても切り替わる（D-066: 横＝切り替え）
+const TABS = [
+  { k: 'stock', label: '棚卸', aria: '棚卸・発注' }, { k: 'moves', label: '入出庫' }, { k: 'done', label: '済んだ', aria: '済んだ業務' },
+  { k: 'deleted', label: '削除', aria: '削除した業務' }, { k: 'changes', label: '変更' },
+]
 const tab = ref('stock')
+const _idx = k => TABS.findIndex(t => t.k === k)
+// 中身は開いたタブと両隣だけ作る（払う途中に隣が空で見えないように）。一度作ったら残す
+const seen = reactive({ stock: true, moves: true })
+watch(tab, k => { const i = _idx(k); for (const t of TABS.slice(Math.max(0, i - 1), i + 2)) seen[t.k] = true })
+const trackEl = ref(null)
+const tabProgress = ref(null)
+function _goPane(k, smooth = true) {
+  const el = trackEl.value
+  if (!el || !el.clientWidth) return
+  const left = _idx(k) * el.clientWidth
+  if (Math.abs(el.scrollLeft - left) < 2) return
+  if (typeof el.scrollTo === 'function') el.scrollTo({ left, behavior: smooth ? 'smooth' : 'auto' })
+  else el.scrollLeft = left
+}
+let _settleT = null
+function onTrackScroll() {
+  const el = trackEl.value
+  if (!el || !el.clientWidth) return
+  tabProgress.value = el.scrollLeft / el.clientWidth
+  clearTimeout(_settleT)
+  _settleT = setTimeout(() => {
+    tabProgress.value = null
+    const t = TABS[Math.max(0, Math.min(TABS.length - 1, Math.round(el.scrollLeft / el.clientWidth)))]
+    if (t.k !== tab.value) tab.value = t.k
+  }, 90)
+}
+watch(tab, k => nextTick(() => _goPane(k)))
+onUnmounted(() => clearTimeout(_settleT))
 
 const WEEK = ['日', '月', '火', '水', '木', '金', '土']
 const today = localDateKey()
@@ -104,64 +137,78 @@ const recOpen = ref(null)
       <b>履歴</b>
       <span class="hh-sp" aria-hidden="true"></span>
     </header>
-    <div class="hh-seg" role="tablist" aria-label="履歴の種類">
-      <button v-for="t in TABS" :key="t.k" type="button" role="tab" :aria-selected="tab === t.k" :class="{ on: tab === t.k }" @click="tab = t.k">{{ t.label }}</button>
-    </div>
+    <ModeTabs v-model="tab" class="hh-seg" :tabs="TABS" :progress="tabProgress" label="履歴の種類" />
 
-    <div class="hh-body">
-      <!-- 棚卸・発注 -->
-      <div v-if="tab === 'stock'" class="hh-list">
-        <section v-if="discardedRows.length" class="hh-day" aria-label="破棄した棚卸・発注">
-          <h3>破棄（24時間は元に戻せます）</h3>
-          <div class="hh-recs">
-            <div v-for="d in discardedRows" :key="d.id" class="hh-gone" :data-id="d.id">
-              <KindTag kind="gone" />
-              <span class="hh-tx"><b>{{ goneTitle(d) }}</b><small>{{ goneSub(d) }}</small></span>
-              <button type="button" class="hh-undo" @click="emit('restore', d)">元に戻す</button>
-            </div>
+    <div ref="trackEl" class="hh-body" @scroll.passive="onTrackScroll">
+      <div class="hh-pane" data-k="stock" :inert="tab !== 'stock' || undefined">
+        <template v-if="seen.stock">
+          <!-- 棚卸・発注 -->
+          <div class="hh-list">
+            <section v-if="discardedRows.length" class="hh-day" aria-label="破棄した棚卸・発注">
+              <h3>破棄（24時間は元に戻せます）</h3>
+              <div class="hh-recs">
+                <div v-for="d in discardedRows" :key="d.id" class="hh-gone" :data-id="d.id">
+                  <KindTag kind="gone" />
+                  <span class="hh-tx"><b>{{ goneTitle(d) }}</b><small>{{ goneSub(d) }}</small></span>
+                  <button type="button" class="hh-undo" @click="emit('restore', d)">元に戻す</button>
+                </div>
+              </div>
+            </section>
+            <p v-if="!loadingS && !stockOrderDays.length && !discardedRows.length" class="hh-empty">棚卸・発注の記録はまだありません</p>
+            <section v-for="d in stockOrderDays.slice(0, shownStockDays)" :key="d.date" class="hh-day" :aria-label="dayLabel(d.date)">
+              <h3>{{ dayLabel(d.date) }}</h3>
+              <div class="hh-recs"><RecordRow v-for="r in d.items" :key="r.key" :rec="r" tagged @view-session="s => emit('view-session', s)" /></div>
+            </section>
+            <button v-if="stockOrderDays.length > shownStockDays" type="button" class="hh-more" @click="shownStockDays += PAGE">もっと見る</button>
+            <p v-if="!isPro() && hiddenByPlan > 0" class="hh-empty">過去 {{ hiddenByPlan }}件の棚卸は無料プランでは表示されません</p>
           </div>
-        </section>
-        <p v-if="!loadingS && !stockOrderDays.length && !discardedRows.length" class="hh-empty">棚卸・発注の記録はまだありません</p>
-        <section v-for="d in stockOrderDays.slice(0, shownStockDays)" :key="d.date" class="hh-day" :aria-label="dayLabel(d.date)">
-          <h3>{{ dayLabel(d.date) }}</h3>
-          <div class="hh-recs"><RecordRow v-for="r in d.items" :key="r.key" :rec="r" tagged @view-session="s => emit('view-session', s)" /></div>
-        </section>
-        <button v-if="stockOrderDays.length > shownStockDays" type="button" class="hh-more" @click="shownStockDays += PAGE">もっと見る</button>
-        <p v-if="!isPro() && hiddenByPlan > 0" class="hh-empty">過去 {{ hiddenByPlan }}件の棚卸は無料プランでは表示されません</p>
+        </template>
       </div>
-
-      <!-- 入出庫 -->
-      <div v-else-if="tab === 'moves'" class="hh-list">
-        <p v-if="!moveDays.length" class="hh-empty">入出庫の記録はまだありません</p>
-        <section v-for="d in shownMoveDays" :key="d.date" class="hh-day" :aria-label="dayLabel(d.date)">
-          <h3>{{ dayLabel(d.date) }}</h3>
-          <div class="hh-recs"><RecordRow v-for="r in d.recs" :key="r.key" :rec="r" tagged /></div>
-        </section>
-        <button v-if="moveDays.length > shownDays" type="button" class="hh-more" @click="shownDays += PAGE">もっと見る</button>
-      </div>
-
-      <!-- 変更（AUDIT-001）: 業務・品目と設定・チェック表・スタッフを、誰が・いつ・前→後で -->
-      <div v-else-if="tab === 'changes'" class="hh-list">
-        <ChangeLog :folded="false" show-name />
-      </div>
-
-      <!-- 削除した業務 -->
-      <div v-else-if="tab === 'deleted'" class="hh-list">
-        <p class="hh-note">消してから{{ RESTORE_DAYS }}日で見えなくなります</p>
-        <p v-if="!deletedDays.length" class="hh-empty">削除した業務はありません</p>
-        <section v-for="d in deletedDays" :key="d.date" class="hh-day" :aria-label="dayLabel(d.date)">
-          <h3>{{ dayLabel(d.date) }}</h3>
-          <div class="hh-recs">
-            <div v-for="t in d.items" :key="t.id" class="hh-gone" :data-id="t.id">
-              <KindTag :kind="kindOfTask(t)" />
-              <span class="hh-tx"><b>{{ t.text }}</b><small>{{ [t.date ? `${md(t.date)}の業務` : '', `削除 ${hm(t.deletedAt)}`].filter(Boolean).join(' ・ ') }}</small></span>
-              <button v-if="canRestoreTask(t)" type="button" class="hh-undo" @click="onRestoreTask(t)">元に戻す</button>
-            </div>
+      <div class="hh-pane" data-k="moves" :inert="tab !== 'moves' || undefined">
+        <template v-if="seen.moves">
+          <!-- 入出庫 -->
+          <div class="hh-list">
+            <p v-if="!moveDays.length" class="hh-empty">入出庫の記録はまだありません</p>
+            <section v-for="d in shownMoveDays" :key="d.date" class="hh-day" :aria-label="dayLabel(d.date)">
+              <h3>{{ dayLabel(d.date) }}</h3>
+              <div class="hh-recs"><RecordRow v-for="r in d.recs" :key="r.key" :rec="r" tagged /></div>
+            </section>
+            <button v-if="moveDays.length > shownDays" type="button" class="hh-more" @click="shownDays += PAGE">もっと見る</button>
           </div>
-        </section>
+        </template>
       </div>
-
-      <DoneHistory v-else embedded @open-progress="t => (progOpen = t)" @routine="recOpen = { focus: null }" />
+      <div class="hh-pane" data-k="done" :inert="tab !== 'done' || undefined">
+        <template v-if="seen.done">
+          <DoneHistory embedded @open-progress="t => (progOpen = t)" @routine="recOpen = { focus: null }" />
+        </template>
+      </div>
+      <div class="hh-pane" data-k="deleted" :inert="tab !== 'deleted' || undefined">
+        <template v-if="seen.deleted">
+          <!-- 削除した業務 -->
+          <div class="hh-list">
+            <p class="hh-note">消してから{{ RESTORE_DAYS }}日で見えなくなります</p>
+            <p v-if="!deletedDays.length" class="hh-empty">削除した業務はありません</p>
+            <section v-for="d in deletedDays" :key="d.date" class="hh-day" :aria-label="dayLabel(d.date)">
+              <h3>{{ dayLabel(d.date) }}</h3>
+              <div class="hh-recs">
+                <div v-for="t in d.items" :key="t.id" class="hh-gone" :data-id="t.id">
+                  <KindTag :kind="kindOfTask(t)" />
+                  <span class="hh-tx"><b>{{ t.text }}</b><small>{{ [t.date ? `${md(t.date)}の業務` : '', `削除 ${hm(t.deletedAt)}`].filter(Boolean).join(' ・ ') }}</small></span>
+                  <button v-if="canRestoreTask(t)" type="button" class="hh-undo" @click="onRestoreTask(t)">元に戻す</button>
+                </div>
+              </div>
+            </section>
+          </div>
+        </template>
+      </div>
+      <div class="hh-pane" data-k="changes" :inert="tab !== 'changes' || undefined">
+        <template v-if="seen.changes">
+          <!-- 変更（AUDIT-001）: 業務・品目と設定・チェック表・スタッフを、誰が・いつ・前→後で -->
+          <div class="hh-list">
+            <ChangeLog :folded="false" show-name />
+          </div>
+        </template>
+      </div>
     </div>
 
     <Transition name="toast"><div v-if="restoredMsg" class="toast" data-type="success" role="status">{{ restoredMsg }}</div></Transition>
@@ -177,11 +224,10 @@ const recOpen = ref(null)
 .hh-back, .hh-sp { width: 64px; }
 .hh-back { text-align: left; border: none; background: none; color: var(--primary, #0e7490); font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; padding: 4px 2px; }
 .hh-h b { flex: 1; text-align: center; font-size: 16px; font-weight: 800; color: #12303a; }
-.hh-seg { flex: none; display: flex; gap: 4px; margin: 10px 12px 4px; padding: 3px; border-radius: 12px; background: #e2edf0; overflow-x: auto; scrollbar-width: none; }
-.hh-seg button { flex: 1 0 auto; border: none; background: none; border-radius: 9px; padding: 8px 8px; font: inherit; font-size: 12.5px; font-weight: 800; color: var(--text-muted, #4c6a72); cursor: pointer; white-space: nowrap; }
-.hh-seg button.on { background: #fff; color: var(--primary, #0e7490); box-shadow: 0 1px 3px rgba(0,0,0,.08); }
-.hh-body { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow-y: auto; overscroll-behavior: contain; }
-.hh-body > * { flex: 1 1 auto; min-height: 0; }
+.hh-body { flex: 1; min-height: 0; display: flex; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; overscroll-behavior-x: contain; scrollbar-width: none; }
+.hh-body::-webkit-scrollbar { display: none; }
+.hh-pane { flex: 0 0 100%; width: 100%; min-height: 0; display: flex; flex-direction: column; overflow-y: auto; overscroll-behavior-y: contain; scroll-snap-align: start; scroll-snap-stop: always; }
+.hh-pane > * { flex: 1 1 auto; min-height: 0; }
 .hh-list { padding: 6px 12px calc(20px + env(safe-area-inset-bottom, 0px)); display: grid; gap: 12px; align-content: start; }
 .hh-day h3 { margin: 4px 2px 6px; font-size: 12.5px; font-weight: 800; color: var(--text-muted, #4c6a72); font-variant-numeric: tabular-nums; }
 .hh-recs { display: grid; gap: 0; background: var(--surface, #fff); border-radius: 12px; padding: 0 6px; }
