@@ -11,6 +11,7 @@ import LineIcon from './LineIcon.vue'
 import { computed, ref, onMounted, onUnmounted } from 'vue'
 import { registerInnerLayerCloser } from '../composables/appMenuState.js'
 import { fmtDuration } from '../services/journalRecords.js'
+import { useVerticalSwipe } from '../composables/useSwipe.js'
 
 const props = defineProps({
   date: { type: String, required: true },
@@ -72,10 +73,23 @@ const nowAfter = computed(() => (isToday.value ? rows.value.reduce((n, x, i) => 
 const DOT = { done: '✓', missed: '!', todo: '', live: '', plan: '', info: '' }
 const canCheck = x => (x.ref.type === 'task' || x.ref.type === 'list') && x.state !== 'plan'
 onUnmounted(registerInnerLayerCloser(() => { emit('close'); return true }))
+// 前後の日も上下に払って送る（カレンダーの月と同じ・D-066）。中がスクロールする日は、端まで来てから払ったときだけ
+const bodyEl = ref(null)
+let _atTop = true, _atBottom = true
+const _vs = useVerticalSwipe({ onUp: () => { if (_atBottom) emit('step', 1) }, onDown: () => { if (_atTop) emit('step', -1) }, threshold: 60 })
+const daySwipe = {
+  onTouchStart(e) {
+    const b = bodyEl.value
+    _atTop = !b || b.scrollTop <= 1
+    _atBottom = !b || b.scrollTop + b.clientHeight >= b.scrollHeight - 2
+    _vs.onTouchStart(e)
+  },
+  onTouchMove: _vs.onTouchMove, onTouchEnd: _vs.onTouchEnd, onTouchCancel: _vs.onTouchCancel,
+}
 </script>
 
 <template>
-  <section class="dt" :aria-label="`${d.getMonth() + 1}月${d.getDate()}日の中身`">
+  <section class="dt" @touchstart.passive="daySwipe.onTouchStart" @touchmove.passive="daySwipe.onTouchMove" @touchend.passive="daySwipe.onTouchEnd" @touchcancel.passive="daySwipe.onTouchCancel" :aria-label="`${d.getMonth() + 1}月${d.getDate()}日の中身`">
     <div class="dt-h">
 
       <div class="dt-t">
@@ -84,12 +98,13 @@ onUnmounted(registerInnerLayerCloser(() => { emit('close'); return true }))
       </div>
       <!-- 見出しのメモ（鉛筆）はやめた。前に書いたメモは終日の行から開いて直す・消す（User決定 2026-11-11） -->
       <span v-if="tl.count" class="dt-ring" :style="{ background: `conic-gradient(${ringColor} 0 ${pct}%, #e3ecef 0)` }"><i>{{ tl.done }}/{{ tl.count }}</i></span>
-      <button type="button" class="dt-b sm" aria-label="前の日" @click="emit('step', -1)">‹</button>
-      <button type="button" class="dt-b sm" aria-label="次の日" @click="emit('step', 1)">›</button>
+      <!-- 前後の日はカレンダーの月と同じく上下（D-066）。上へ払う＝次の日 -->
+      <button type="button" class="dt-b sm" aria-label="前の日" @click="emit('step', -1)">⌃</button>
+      <button type="button" class="dt-b sm" aria-label="次の日" @click="emit('step', 1)">⌄</button>
     </div>
     <slot name="notice" />
 
-    <div class="dt-body">
+    <div ref="bodyEl" class="dt-body">
       <div v-if="tl.allDay.length" class="dt-all">
         <span class="dt-lab">終日</span>
         <template v-for="x in tl.allDay" :key="x.key">

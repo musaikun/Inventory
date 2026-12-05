@@ -479,4 +479,20 @@ describe('一覧・カレンダーの切り替え（タブと横に払う・D-06
     await swipe(-120)
     expect(host.querySelector('.dt')).toBeNull()
   })
+  it('一覧で上へ払うと次の日、下へ払うと前の日（カレンダーの月と同じ）', async () => {
+    const { localDateKey } = await import('../utils/localDate.js')
+    const { default: JournalPage } = await import('./JournalPage.vue')
+    await mount(JournalPage)
+    await click(btn('一覧', host.querySelector('.jp-modes')))
+    const day = off => { const d = new Date(localDateKey() + 'T00:00:00'); d.setDate(d.getDate() + off); return `${d.getMonth() + 1}月${d.getDate()}日` }
+    async function vswipe(dy) {
+      const el = host.querySelector('.dt')
+      touch(el, 'touchstart', 150, 300); touch(el, 'touchmove', 150, 300 + dy / 2); touch(el, 'touchend', 150, 300 + dy)
+      await tick(); await new Promise(r => setTimeout(r, 40)); await tick()
+    }
+    await vswipe(-120)
+    expect(host.querySelector('.dt-t').textContent).toContain(day(1))
+    await vswipe(120); await vswipe(120)
+    expect(host.querySelector('.dt-t').textContent).toContain(day(-1))
+  })
 })
