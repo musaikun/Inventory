@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from 'vitest'
 import { createApp, nextTick } from 'vue'
+import { realBack } from './test-stubs/realBack.js'
 
 // IMPORT-001: 閉じてはいけないモーダル（過去棚卸取込の結果不明・取消必須）が開いている
 // あいだ、Android/PWA・ブラウザの「戻る」でも画面を切り替えないことを App 側で固定する。
@@ -49,7 +50,7 @@ async function mountApp() {
 }
 
 function pressBrowserBack() {
-  window.dispatchEvent(new PopStateEvent('popstate'))
+  return realBack()
 }
 
 beforeAll(async () => { await import('./App.vue'); vi.resetModules() })
@@ -78,13 +79,13 @@ describe('App の Back 制御は「閉じてはいけないモーダル」を最
 
     const before = el.textContent
 
-    pressBrowserBack()
+    await pressBrowserBack()
     await flush()
 
     // 何も閉じていない（画面が変わらない）
     expect(el.textContent).toBe(before)
-    // sentinel を積み直している（次の Back でアプリを離れない）
-    expect(window.history.state?.pwaLayer).toBe(true)   // 受け皿の上に留まる（戻るを消費しただけ）
+    // 戻った分の履歴を足し直している（次の Back でアプリを離れない）
+    expect(window.history.state?.pt).toBe(2)
 
     unregister()
   }, 15000)
@@ -95,11 +96,12 @@ describe('App の Back 制御は「閉じてはいけないモーダル」を最
     const unregister = registerModalBackGuard(() => true)
     unregister()
 
+    document.body.dispatchEvent(new MouseEvent('click', { bubbles: true }))   // 実機ではまず画面に触れている
     const before = el.textContent
-    pressBrowserBack()
+    await pressBrowserBack()
     await flush()
 
-    expect(el.textContent).not.toBe(before)
+    expect(el.textContent).not.toBe(before)   // 止めずに通す（ホームなので終了の確認が出る）
   }, 15000)
 
   it('guard が false を返すあいだは Back を止めない', async () => {
@@ -107,11 +109,12 @@ describe('App の Back 制御は「閉じてはいけないモーダル」を最
     const { registerModalBackGuard } = await import('./composables/appMenuState.js')
     const unregister = registerModalBackGuard(() => false)
 
+    document.body.dispatchEvent(new MouseEvent('click', { bubbles: true }))   // 実機ではまず画面に触れている
     const before = el.textContent
-    pressBrowserBack()
+    await pressBrowserBack()
     await flush()
 
-    expect(el.textContent).not.toBe(before)
+    expect(el.textContent).not.toBe(before)   // 止めずに通す（ホームなので終了の確認が出る）
     unregister()
   }, 15000)
 })

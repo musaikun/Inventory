@@ -6,11 +6,11 @@
  * - 「今日はなし」: 理由は任意（その場の小窓）。済みに数える
  * - 外せるのは付けた人がその日のうち（管理者はいつでも）。先の日は見るだけ
  */
+import { useEscapeKey, useLayerWhile } from '../composables/useEscapeKey.js'
 import LineIcon from './LineIcon.vue'
 import { ref, computed, onUnmounted } from 'vue'
 import { runOf, markChecklistItem, canMarkChecklist, canUnmark, canEditChecklist, CL_ITEM_MAX } from '../composables/useChecklists.js'
 import { localDateKey } from '../utils/localDate.js'
-import { registerInnerLayerCloser } from '../composables/appMenuState.js'
 
 const props = defineProps({
   cl:   { type: Object, required: true },
@@ -53,10 +53,8 @@ function toggle(it) {
 }
 function openSkip(it) { skipping.value = it.id; reason.value = '' }
 function confirmSkip() { const id = skipping.value; skipping.value = ''; _do(id, 'skip', reason.value.trim()) }
-onUnmounted(registerInnerLayerCloser(() => {
-  if (skipping.value) { skipping.value = ''; return true }
-  emit('close'); return true
-}))
+useEscapeKey(() => emit('close'))
+useLayerWhile(() => skipping.value, () => { skipping.value = '' })
 </script>
 
 <template>

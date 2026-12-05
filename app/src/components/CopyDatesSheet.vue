@@ -4,13 +4,13 @@
  * 日は何日でも選べる（押すたびに選ぶ・外す）。今日より前は選べない。元の日は枠。中身（項目・時刻・担当）はそのまま、担当だけ替えられる。
  * 実際に作るのは親（コピーする中身の種類で作り方が違う）。ここは日と担当を決めて返すだけ
  */
+import { useEscapeKey, useLayerWhile } from '../composables/useEscapeKey.js'
 import LineIcon from './LineIcon.vue'
 import { ref, computed, onUnmounted } from 'vue'
 import { useHorizontalSwipe } from '../composables/useSwipe.js'
 import { localDateKey } from '../utils/localDate.js'
 import { staffNames } from '../composables/useAuth.js'
 import { isMeId } from '../composables/useDeviceId.js'
-import { registerInnerLayerCloser } from '../composables/appMenuState.js'
 
 const props = defineProps({
   title: { type: String, required: true },
@@ -52,7 +52,7 @@ function copy() {
   const v = whoSel.value
   emit('copy', { dates: picked.value, who: v === 'keep' ? props.who : v })
 }
-onUnmounted(registerInnerLayerCloser(() => { emit('close'); return true }))
+useEscapeKey(() => emit('close'))
 </script>
 
 <template>

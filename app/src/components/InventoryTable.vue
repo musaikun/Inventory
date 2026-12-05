@@ -1,15 +1,15 @@
 <script setup>
+import { useEscapeKey, useLayerWhile } from '../composables/useEscapeKey.js'
 import { notify, askText } from '../composables/askConfirm.js'
 import LineIcon from './LineIcon.vue'
 import { ref, computed, reactive, watch, nextTick, onUnmounted } from 'vue'
 import { useConfig, ROUTE } from '../composables/useConfig.js'
 import { STORAGE_KEYS } from '../utils/storageKeys.js'
 import { useRowSwipeActions, REVEAL_AT } from '../composables/useRowSwipeActions.js'
-import { useLayerWhile } from '../composables/useEscapeKey.js'
 import { sortHiddenByRecent, hiddenAtLabel } from '../utils/hiddenItems.js'
 import { useHorizontalSwipe } from '../composables/useSwipe.js'
 import { isSupplyItem, normalize } from '../utils/itemMatcher.js'
-import { showAxisAssign, axisAssignInitial, registerInnerLayerCloser } from '../composables/appMenuState.js'
+import { showAxisAssign, axisAssignInitial } from '../composables/appMenuState.js'
 import { itemImageUrl } from '../services/itemImages.js'
 import { canSeeMoney } from '../composables/useAuth.js'
 import ItemImageViewer from './ItemImageViewer.vue'
@@ -344,12 +344,7 @@ const filterOpts = computed(() => props.orderMode
 // ── 表の最大化（PCのブラウザのタブのように・User 2026-10-06）────────────────
 // 見出し行の右端のボタンで、表だけを画面いっぱいに広げる／元に戻す。戻る操作・Esc でも戻る
 const maxed = ref(false)
-let _unregMaxBack = null
-watch(maxed, on => {
-  _unregMaxBack?.(); _unregMaxBack = null
-  if (on) _unregMaxBack = registerInnerLayerCloser(() => { if (!maxed.value) return false; maxed.value = false; return true })
-})
-onUnmounted(() => { _unregMaxBack?.() })
+useLayerWhile(() => maxed.value, () => { maxed.value = false })
 function onMaxKey(e) { if (e.key === 'Escape' && maxed.value) { e.stopPropagation(); maxed.value = false } }
 
 // ── 行データ生成 ──────────────────────────────────────────────────────────────

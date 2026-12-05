@@ -153,7 +153,7 @@ describe('招待リンクのURLパラメータ', () => {
     expect(document.body.dataset.view).toBe('guest-result')
     expect(search()).toContain('store=ABCDEF')
 
-    window.dispatchEvent(new PopStateEvent('popstate'))
+    await new Promise(r => { window.addEventListener('popstate', r, { once: true }); window.history.back() })
     await flush()
 
     expect(document.body.dataset.view).not.toBe('guest-result')

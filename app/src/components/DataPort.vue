@@ -4,11 +4,13 @@
  * 入口は1つずつにして、押してから種類を選ぶ（品目リスト／過去の納品／過去の棚卸）。書き出しは ExportSheet.vue。
  * ホームのカードから open('import' | 'export') で開く。取込の確認画面・列指定・PDF・読み方の保存もここに持つ
  */
+import { registerRestorer } from '../composables/nav.js'
+import { useEscapeKey, useLayerWhile } from '../composables/useEscapeKey.js'
 import { notify } from '../composables/askConfirm.js'
 import LineIcon from './LineIcon.vue'
 import { can, denyMessage } from '../composables/useAuth.js'
 import { ref, computed, onUnmounted } from 'vue'
-import { settingsSection, registerInnerLayerCloser } from '../composables/appMenuState.js'
+import { settingsSection } from '../composables/appMenuState.js'
 import { useDataImport } from '../composables/useDataImport.js'
 import DeliveryImportModal from './DeliveryImportModal.vue'
 import PastStocktakeImportModal from './PastStocktakeImportModal.vue'
@@ -75,11 +77,10 @@ function closePicker()    { picker.value = ''; activeHelp.value = '' }
 // 選んだらシートは閉じる。取込はこの後それぞれの確認画面が開く
 function runPick(fn) { closePicker(); fn() }
 // 戻るは、この画面を閉じる前にシートを閉じる（独自実装せず既存の段に乗せる）
-onUnmounted(registerInnerLayerCloser(() => {
-  if (picker.value === 'data') { picker.value = 'export'; return true }
-  if (picker.value) { closePicker(); return true }
-  return false
-}))
+useLayerWhile(() => picker.value, () => closePicker(), { key: () => `port:${picker.value === 'data' ? 'export' : picker.value}` })
+useLayerWhile(() => picker.value === 'data', () => { picker.value = 'export' }, { key: 'port-data' })
+onUnmounted(registerRestorer('port', k => { if (k === 'import' || k === 'export') openPicker(k) }))
+onUnmounted(registerRestorer('port-data', () => { if (picker.value === 'export') picker.value = 'data' }))
 
 defineExpose({ open: openPicker })
 </script>

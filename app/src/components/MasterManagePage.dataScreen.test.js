@@ -100,10 +100,10 @@ describe('取り込む / 書き出す（ホームのカードから開く・管�
   })
 
   it('戻る操作は、画面を閉じる前にシートを閉じる', async () => {
-    const { consumeInnerLayerBack } = await import('../composables/appMenuState.js')
+    const { consumeModalLayerBack } = await import('../composables/appMenuState.js')
     await mountPort()
     port.open('import'); await nextTick()
-    expect(consumeInnerLayerBack()).toBe(true)
+    expect(consumeModalLayerBack()).toBe(true)
     await nextTick()
     expect(sheet()).toBeNull()
   })

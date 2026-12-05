@@ -967,7 +967,7 @@ describe('AxisAssignFocus — ⚙ の一括編集', () => {
 
 describe('AxisAssignFocus — 戻るの段', () => {
   it('上から順に1段だけ畳み、最後は App へ渡す', async () => {
-    const { consumeInnerLayerBack } = await import('../composables/appMenuState.js')
+    const { consumeModalLayerBack } = await import('../composables/appMenuState.js')
     cfg.addAxisGroup(0, '冷蔵庫')
     await mount()
 
@@ -975,15 +975,15 @@ describe('AxisAssignFocus — 戻るの段', () => {
     await click(host.querySelector('.af-edit-add'))   // その上に「追加」を開く
     expect(dialog()).toBeTruthy()
 
-    expect(consumeInnerLayerBack()).toBe(true)  // まず追加を閉じる
+    expect(consumeModalLayerBack()).toBe(true)  // まず追加を閉じる
     await nextTick()
     expect(dialog()).toBeNull()
     expect(editPage().classList.contains('on')).toBe(true)
 
-    expect(consumeInnerLayerBack()).toBe(true)  // 次に一括編集を閉じる
+    expect(consumeModalLayerBack()).toBe(true)  // 次に一括編集を閉じる
     await nextTick()
     expect(editPage().classList.contains('on')).toBe(false)
 
-    expect(consumeInnerLayerBack()).toBe(false) // 畳むものが無ければ画面を閉じる
+    expect(consumeModalLayerBack()).toBe(false) // 畳むものが無ければ画面を閉じる
   })
 })

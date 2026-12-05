@@ -8,6 +8,8 @@
  *   スタッフの管理と全品目・アカウントの削除は管理者だけ（切り替えられない）。管理者・自分の権限は変えられない
  * - オーナーの名前（User決定 2026-10-14）: オーナーの画面で、オーナー本人だけが変えられる。変えると過去の記録もそろう
  */
+import { registerRestorer } from '../composables/nav.js'
+import { useEscapeKey, useLayerWhile } from '../composables/useEscapeKey.js'
 import { askConfirm } from '../composables/askConfirm.js'
 import LineIcon from './LineIcon.vue'
 import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
@@ -16,7 +18,6 @@ import {
   listStaff, createStaffInvite, revokeStaffInvite, staffAction, currentStaff, getPresence,
   ownerName, updateOwnerName, getStaffActivity,
 } from '../composables/useAuth.js'
-import { registerInnerLayerCloser } from '../composables/appMenuState.js'
 import { groupsOf } from '../services/permissions.js'
 
 const emit = defineEmits(['close'])
@@ -235,7 +236,9 @@ async function saveOwner() {
 
 // 戻る: 人の画面 → 一覧 → 閉じる
 function back() { if (selId.value) { selId.value = ''; ownerEditing.value = false } else emit('close') }
-onUnmounted(registerInnerLayerCloser(() => { back(); return true }))
+useEscapeKey(() => emit('close'), { key: 'staff' })
+useLayerWhile(() => selId.value, () => { selId.value = ''; ownerEditing.value = false }, { key: () => `person:${selId.value}` })
+onUnmounted(registerRestorer('person', id => { if (id) selId.value = id }))
 watch(selId, id => { if (id && !rows.value.some(r => r.id === id)) selId.value = '' })
 </script>
 

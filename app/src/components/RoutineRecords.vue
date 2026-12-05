@@ -6,11 +6,11 @@
  * - 1つを押すと月のカレンダー（月を送れる）。日を押すとその日の中身（誰がいつ・抜けた項目）
  * - 毎週・毎月のものは予定の日だけ色。今日と先の日は率に数えない
  */
+import { useEscapeKey, useLayerWhile } from '../composables/useEscapeKey.js'
 import { ref, computed, onUnmounted } from 'vue'
 import { checklists, checklistRuns } from '../composables/useChecklists.js'
 import { dayStatus, statusStats, lastDays, monthDays, dayChecklist, whenLabel, isSimple } from '../services/checklistSchedule.js'
 import { localDateKey } from '../utils/localDate.js'
-import { registerInnerLayerCloser } from '../composables/appMenuState.js'
 
 const props = defineProps({ focus: { type: Object, default: null } })
 const emit = defineEmits(['close', 'open-run'])
@@ -47,7 +47,8 @@ const STATUS_TEXT = { y: 'やった', p: '途中で終わり', n: '抜け', t: '
 
 function open(cl) { target.value = cl; picked.value = null }
 function back() { if (target.value && !props.focus) { target.value = null; return } emit('close') }
-onUnmounted(registerInnerLayerCloser(() => { back(); return true }))
+useEscapeKey(() => emit('close'))
+useLayerWhile(() => target.value && !props.focus, () => { target.value = null })
 const rateCls = r => (r == null ? '' : r < RED_BELOW ? 'bad' : 'good')
 </script>
 

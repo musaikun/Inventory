@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from 'vitest'
 import { createApp, nextTick } from 'vue'
+import { realBack } from './test-stubs/realBack.js'
 
 // PLAY-002: App の Android/PWA Back 制御と削除モーダルの実結合を固定する。
 // 公開削除ページはモーダル表示 state がローカルなため、App の showDeleteAccount だけでは
@@ -79,7 +80,7 @@ async function moveToConfirm(dialog) {
 }
 
 function pressBrowserBack() {
-  window.dispatchEvent(new PopStateEvent('popstate'))
+  return realBack()
 }
 
 // App のモジュールグラフを先に温める（既定 5 秒 testTimeout の枯渇対策）。
@@ -107,14 +108,13 @@ describe('App の削除モーダル Back 制御', () => {
     const el = await mountApp()
     expect(await openDeleteModal(el)).not.toBeNull()
 
-    pressBrowserBack()
+    await pressBrowserBack()
     await flush()
 
-    expect(window.history.state?.pwaLayer).toBe(true)   // 受け皿の上に留まる（戻るを消費しただけ）
     expect(el.querySelector('[role="dialog"]')).toBeNull()
     expect(el.textContent).toContain('アカウント削除の申請')
-    const { consumeDeleteAccountBack } = await import('./composables/appMenuState.js')
-    expect(consumeDeleteAccountBack()).toBe(false)
+    const { openLayerKeys } = await import('./composables/nav.js')
+    expect(openLayerKeys()).not.toContain('layer')   // 層も外れた
   }, 15000)
 
   it('最終確認中は Back でモーダルだけを閉じる', async () => {
@@ -123,7 +123,7 @@ describe('App の削除モーダル Back 制御', () => {
     await moveToConfirm(dialog)
     expect(dialog.textContent).toContain('本当に削除しますか')
 
-    pressBrowserBack()
+    await pressBrowserBack()
     await flush()
 
     expect(el.querySelector('[role="dialog"]')).toBeNull()
@@ -145,10 +145,9 @@ describe('App の削除モーダル Back 制御', () => {
     await click(button(dialog, '完全に削除する'))
     expect(dialog.textContent).toContain('削除しています')
 
-    pressBrowserBack()
+    await pressBrowserBack()
     await flush()
 
-    expect(window.history.state?.pwaLayer).toBe(true)   // 受け皿の上に留まる（戻るを消費しただけ）
     expect(el.querySelector('[role="dialog"]')).toBe(dialog)
     expect(dialog.textContent).toContain('削除しています')
 
@@ -162,10 +161,9 @@ describe('App の削除モーダル Back 制御', () => {
     await flush(12)
     expect(dialog.textContent).toContain('アカウントを削除しました')
 
-    pressBrowserBack()
+    await pressBrowserBack()
     await flush()
 
-    expect(window.history.state?.pwaLayer).toBe(true)   // 受け皿の上に留まる（戻るを消費しただけ）
     expect(el.querySelector('[role="dialog"]')).toBe(dialog)
     expect(dialog.textContent).toContain('アカウントを削除しました')
   })
@@ -186,7 +184,7 @@ describe('App の削除モーダル Back 制御', () => {
     await click(button(dialog, '完全に削除する'))
     expect(dialog.textContent).toContain('削除しています')
 
-    pressBrowserBack()
+    await pressBrowserBack()
     await flush()
 
     expect(showDeleteAccount.value).toBe(true)
@@ -210,12 +208,11 @@ describe('App の削除モーダル Back 制御', () => {
     await click(button(dialog, '完全に削除する'))
     expect(dialog.textContent).toContain('削除を完了できませんでした')
 
-    pressBrowserBack()
+    await pressBrowserBack()
     await flush()
 
-    expect(window.history.state?.pwaLayer).toBe(true)   // 受け皿の上に留まる（戻るを消費しただけ）
     expect(el.querySelector('[role="dialog"]')).toBeNull()
-    const { consumeDeleteAccountBack } = await import('./composables/appMenuState.js')
-    expect(consumeDeleteAccountBack()).toBe(false)
+    const { openLayerKeys } = await import('./composables/nav.js')
+    expect(openLayerKeys()).not.toContain('layer')   // 層も外れた
   })
 })

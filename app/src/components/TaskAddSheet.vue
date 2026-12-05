@@ -8,6 +8,7 @@
  * チェック表（項目のひな形）は別の入口で作り、ここでは選んで付けるだけ。付けると:
  *   本日・予定 → その日の1回きりのチェック表 ／ 繰り返し → 毎回その項目 ／ 締め切り・いつか → 子タスク
  */
+import { useEscapeKey, useLayerWhile } from '../composables/useEscapeKey.js'
 import { askConfirm } from '../composables/askConfirm.js'
 import LineIcon from './LineIcon.vue'
 import TimeGrid from './TimeGrid.vue'
@@ -19,7 +20,6 @@ import { checklistTemplates } from '../composables/useTemplates.js'
 import { staffNames, isAdmin } from '../composables/useAuth.js'
 import { isMeId } from '../composables/useDeviceId.js'
 import { localDateKey } from '../utils/localDate.js'
-import { registerInnerLayerCloser } from '../composables/appMenuState.js'
 import { useListDragReorder } from '../composables/useListDragReorder.js'
 
 const props = defineProps({
@@ -399,7 +399,8 @@ async function removeEdit() {
   try { await removeChecklist(props.editOf.id); emit('close') } catch (e) { err.value = e?.message || '消せませんでした' } finally { busy.value = false }
 }
 
-onUnmounted(registerInnerLayerCloser(() => { if (open.value) { open.value = ''; return true } tryClose(); return true }))
+useEscapeKey(() => tryClose())
+useLayerWhile(() => open.value, () => { open.value = '' })
 </script>
 
 <template>

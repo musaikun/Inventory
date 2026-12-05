@@ -7,6 +7,7 @@
 // が起きていた。棚卸から戻る先は常に**ホームの「セッション」タブ**（主導線）にする。
 import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from 'vitest'
 import { createApp, nextTick } from 'vue'
+import { realBack } from './test-stubs/realBack.js'
 
 const { apiFetchMock } = vi.hoisted(() => ({ apiFetchMock: vi.fn() }))
 
@@ -57,7 +58,7 @@ async function click(el) {
 }
 
 async function browserBack() {
-  window.dispatchEvent(new PopStateEvent('popstate'))
+  await realBack()
   await flush(20)   // onGoHome は markSessionActive の応答を待ってから画面を切り替える
 }
 

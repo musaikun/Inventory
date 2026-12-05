@@ -31,16 +31,17 @@ import ModeTabs from './ModeTabs.vue'
 const props = defineProps({
   discarded:     { type: Array, default: () => [] },        // 破棄して24時間以内の棚卸・発注（親の launcher）
   discardRemain: { type: Function, default: () => '' },     // 残り時間の文字（例「あと18時間」）
+  initialTab:    { type: String, default: '' },             // 再読み込みで開き直したときのタブ
 })
 const emit = defineEmits(['close', 'pick-day', 'view-session', 'open-upgrade', 'refresh', 'restore'])
-useEscapeKey(() => emit('close'))
+useEscapeKey(() => emit('close'), { key: () => `history:${tab.value}` })
 onMounted(() => { emit('refresh'); _loadSessions() })
 // 5つでも見切れないよう短い名前（読み上げは元の名前）。横に払っても切り替わる（D-066: 横＝切り替え）
 const TABS = [
   { k: 'stock', label: '棚卸', aria: '棚卸・発注' }, { k: 'moves', label: '入出庫' }, { k: 'done', label: '済んだ', aria: '済んだ業務' },
   { k: 'deleted', label: '削除', aria: '削除した業務' }, { k: 'changes', label: '変更' },
 ]
-const tab = ref('stock')
+const tab = ref(TABS.some(t => t.k === props.initialTab) ? props.initialTab : 'stock')
 const _idx = k => TABS.findIndex(t => t.k === k)
 // 中身は開いたタブと両隣だけ作る（払う途中に隣が空で見えないように）。一度作ったら残す
 const seen = reactive({ stock: true, moves: true })

@@ -174,11 +174,11 @@ describe('AxisAssignFocus — 品目を長押しして分類先を選ぶ', () =>
   })
 
   it('戻るは、画面を閉じる前にシートを閉じる', async () => {
-    const { consumeInnerLayerBack } = await import('../composables/appMenuState.js')
+    const { consumeModalLayerBack } = await import('../composables/appMenuState.js')
     await mount()
     const el = await longPress('トマト')
     await release(el)
-    expect(consumeInnerLayerBack()).toBe(true)
+    expect(consumeModalLayerBack()).toBe(true)
     await nextTick()
     expect(picker()).toBeNull()
   })

@@ -21,7 +21,7 @@ const props = defineProps({
   locked: { type: Boolean, default: false },   // 完了の確定待ちなど、品目を変えられない間
 })
 const emit = defineEmits(['close'])
-useEscapeKey(() => emit('close'))
+useEscapeKey(() => emit('close'), { key: () => `hidden:${tab.value}` })
 
 const { config, hideItems, unhideItems, unmarkHideCandidates } = useConfig()
 const { stockOf, unitOf } = useStockView()

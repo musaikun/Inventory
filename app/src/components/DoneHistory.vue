@@ -4,13 +4,12 @@
  * 1か月までは端末にある分で出し、3か月・1年はサーバーから取り寄せる（端末の一覧には足さない）。
  * 進行中だったものは押すと経過（ProgressSheet）を開ける。定期のチェック表は「定期の記録」へ。
  */
+import { useEscapeKey, useLayerWhile } from '../composables/useEscapeKey.js'
 import KindTag from './KindTag.vue'
 import { ref, computed, watch, onUnmounted } from 'vue'
 import LineIcon from './LineIcon.vue'
 import { aliveTasks } from '../composables/useTasks.js'
 import { loadTasksFromD1 } from '../composables/useStore.js'
-import { registerInnerLayerCloser } from '../composables/appMenuState.js'
-import { useEscapeKey } from '../composables/useEscapeKey.js'
 import { localDateKey } from '../utils/localDate.js'
 import { PERIODS, KIND_LABEL, CATEGORY_LABEL, doneItems, filterDone, groupByDay, summarize, kindOf, lateness, whoDid, mergeById } from '../services/doneHistory.js'
 
@@ -19,7 +18,6 @@ const props = defineProps({ embedded: { type: Boolean, default: false } })
 const emit = defineEmits(['close', 'open-progress', 'routine'])
 if (!props.embedded) {
   useEscapeKey(() => emit('close'))
-  onUnmounted(registerInnerLayerCloser(() => { emit('close'); return true }))
 }
 
 const days = ref(30)

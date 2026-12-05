@@ -22,6 +22,7 @@ export function openJournalItem(d, item) { openJournalDay(d); _itemOnMount = ite
  *   丸を押すと済む、行を押すと中身。＋でその日に追加。前後の日へも送れる
  * 以前の「週の帯・担当者で絞る・伝票・申し送りの欄」（2026-10-25）はやめた
  */
+import { useEscapeKey, useLayerWhile } from '../composables/useEscapeKey.js'
 import { askConfirm } from '../composables/askConfirm.js'
 import LineIcon from './LineIcon.vue'
 import { ref, computed, onMounted, onUnmounted, watch, nextTick } from 'vue'
@@ -50,7 +51,6 @@ import { useHistory } from '../composables/useHistory.js'
 import { useOrders } from '../composables/useOrders.js'
 import { useMovements, unreflectedOrders } from '../composables/useMovements.js'
 import { useDayNotes } from '../composables/useDayNotes.js'
-import { registerInnerLayerCloser } from '../composables/appMenuState.js'
 import { stockRecords, mergeOrders, mergeMovements, sortRecords, stockDateKey, stockWorkDays } from '../services/journalRecords.js'
 import { buildDayTimeline } from '../services/dayTimeline.js'
 import { localDateKey } from '../utils/localDate.js'
@@ -279,11 +279,8 @@ function openClHistory(cl) { clRun.value = null; recOpen.value = { focus: cl } }
 
 const people = computed(() => staffNames.value)
 const WEEK = ['日', '月', '火', '水', '木', '金', '土']
-onUnmounted(registerInnerLayerCloser(() => {
-  if (picked.value) { picked.value = null; return true }
-  if (memoOpen.value) { memoOpen.value = false; return true }
-  return false
-}))
+useLayerWhile(() => memoOpen.value, () => { memoOpen.value = false })
+useLayerWhile(() => picked.value, () => { picked.value = null })
 
 // ── 追加（＋）: ただ1つの入口（TaskAddSheet・種類は入れた中身で決まる・User決定 2026-11-07）──
 const canCreate = computed(() => can('task.create'))

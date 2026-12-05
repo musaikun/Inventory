@@ -3,13 +3,8 @@ import { ref, watch } from 'vue'
 // App から参照する（戻る操作・ホームへ戻るときのリセット）。
 // _persistedTab: 'home' = トップ / 'calendar' = 業務 / 'sessions' = 在庫
 // （レポート・設定のタブはやめ、ホームのショートカットから開く画面にした・User決定 2026-11-27）
-// 再読み込みしても同じタブに留まる（履歴を見ていて再読み込みしたら履歴のまま）。タブ内だけ（sessionStorage）
-const _TAB_KEY = 'tanaoro_home_tab'
-function _readTab() {
-  try { const t = sessionStorage.getItem(_TAB_KEY); return ['home', 'sessions', 'calendar'].includes(t) ? t : 'home' } catch (_) { return 'home' }
-}
-export const _persistedTab  = ref(_readTab())
-watch(_persistedTab, t => { try { sessionStorage.setItem(_TAB_KEY, t) } catch (_) { /* 保存できなくても動く */ } })
+// 再読み込みしても同じ画面に留まるのは nav.js（履歴に開いていた画面の名前を持つ）。ここでは覚えない
+export const _persistedTab  = ref('home')
 // レポート（在庫分析）と設定は、ホームの上に重ねて開く画面（User決定 2026-11-27・以前は下部ナビのタブ）。
 // モジュール側に持つ: 棚卸の詳細を見て戻ったときもレポートのまま。棚卸から戻るときは App が閉じる
 export const _showDashboard = ref(false)
@@ -32,7 +27,9 @@ export const _showOrders    = ref(false)
  */
 import { askConfirm, notify } from '../composables/askConfirm.js'
 import LineIcon from './LineIcon.vue'
-import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
+import { ref, computed, onMounted, onUnmounted, watch, nextTick } from 'vue'
+import { useLayerWhile } from '../composables/useEscapeKey.js'
+import { registerRestorer, restoreLayers } from '../composables/nav.js'
 import { STORAGE_KEYS } from '../utils/storageKeys.js'
 import { isAuthenticated, storeName, logout, isAdmin, currentStaff, ROLE_LABELS, can, denyMessage, canSeeReport, ownerName, pinUpgrade, pinUpgradeOverdue } from '../composables/useAuth.js'
 import PinChangeSheet from './PinChangeSheet.vue'
@@ -48,7 +45,7 @@ import { useSessionLauncher } from '../composables/useSessionLauncher.js'
 import { deleteSnapshotFromD1 } from '../composables/useStore.js'
 import { useConfig } from '../composables/useConfig.js'
 import { useHistory } from '../composables/useHistory.js'
-import { settingsSection, registerInnerLayerCloser, showOrderSchedule, orderScheduleFocusId, pendingDiscardId, pendingImportFile } from '../composables/appMenuState.js'
+import { settingsSection, showOrderSchedule, orderScheduleFocusId, pendingDiscardId, pendingImportFile } from '../composables/appMenuState.js'
 import OrderScheduleModal from './OrderScheduleModal.vue'
 import OrderBaseModal from './OrderBaseModal.vue'
 import { useStockView } from '../composables/useStockView.js'
@@ -403,13 +400,22 @@ async function onLogout() {
   emit('back')
 }
 
-// 端末の戻る操作は、ページを閉じる前にシートから閉じる
-onUnmounted(registerInnerLayerCloser(() => {
-  if (showOrderBase.value) { showOrderBase.value = false; return true }
-  if (sheet.value) { closeSheet(); return true }
-  if (tab.value !== 'home') { closeSub(); return true }
-  return false
-}))
+// 端末の戻る（nav.js）: 開いた順に1つずつ閉じる。名前のある層は再読み込みで開き直す
+useLayerWhile(() => tab.value !== 'home', () => closeSub(), { key: () => `sub:${tab.value}` })
+useLayerWhile(() => sheet.value, () => closeSheet())
+useLayerWhile(() => showOrderBase.value, () => { showOrderBase.value = false })
+const historyTab = ref('')
+const _restorers = [
+  registerRestorer('sub', t => { if (['sessions', 'calendar'].includes(t)) goTab(t) }),
+  registerRestorer('staff', () => { if (isAuthenticated.value && isAdmin.value) showStaff.value = true }),
+  registerRestorer('hidden', () => { showHidden.value = true }),
+  registerRestorer('report', () => { if (canSeeReport.value) showReport.value = true }),
+  registerRestorer('settings', () => { showSettings.value = true }),
+  registerRestorer('history', t => { historyTab.value = t; showHistory.value = true }),
+]
+onUnmounted(() => _restorers.forEach(off => off()))
+// 読み込みが済んだら、再読み込みの前に開いていた画面を開き直す
+watch(loading, v => { if (!v) nextTick(() => restoreLayers()) }, { immediate: true })
 </script>
 
 <template>
@@ -499,6 +505,7 @@ onUnmounted(registerInnerLayerCloser(() => {
     <!-- ── 履歴（棚卸・発注／入出庫／済んだ業務）。メニューから重ねて開く（User決定 2026-11-29）── -->
     <HistoryHub
       v-if="!loading && showHistory"
+      :initial-tab="historyTab"
       :discarded="discarded"
       :discard-remain="discardRemain"
       @restore="d => { showHistory = false; restoreAndResume(d) }"

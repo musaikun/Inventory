@@ -56,10 +56,6 @@ export const STORAGE_KEYS = {
   weatherLoc:       'weather_loc',    // 天気表示の位置（緯度・経度・地名）
   weatherCache:     'weather_cache',  // 天気データの1hキャッシュ
   weatherAsked:     'weather_asked',  // カレンダーで天気の表示を一度訊いたか（許可してもしなくても以降は訊かない）
-  // リロードしても同じページに留まるための最後の表示ページ。
-  // 対象は独立ページ（データ管理・履歴カレンダー・仕入れ）だけで、セッション画面は
-  // 従来どおり pendingSession から復元する（そちらが正）。業務データではない。
-  lastPage:         '_last_page_v1',
   // D1 へ未送信の操作ログ（変更履歴）。追記専用なので pendingSaves の
   // 「最新が勝つ」キューには載せられず、別に持つ。
   auditQueue:       '_audit_queue_v1',

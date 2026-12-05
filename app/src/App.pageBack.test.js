@@ -5,6 +5,7 @@
 // 端末の戻るとページ内の戻るは、同じ「戻る」なので必ず同じ行き先にする。
 import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from 'vitest'
 import { createApp, nextTick } from 'vue'
+import { realBack } from './test-stubs/realBack.js'
 
 const { apiFetchMock } = vi.hoisted(() => ({ apiFetchMock: vi.fn() }))
 
@@ -54,12 +55,10 @@ async function click(el) {
 }
 // 端末（PWA / ブラウザ）の戻る
 async function deviceBack() {
-  window.dispatchEvent(new PopStateEvent('popstate'))
+  await realBack()
   await flush()
 }
-// 戻るの受け皿（sentinel）が前に積まれているか。
-// jsdom は popstate を投げても履歴の位置が動かないため、実ブラウザの
-// 「受け皿が無ければアプリを離れる」は再現できない。積み直しの有無で代替する。
+// 履歴を足した回数（nav.js は層を開くとき・ホームのタップで1つ足す）
 let pushSpy = null
 const sentinelCount = () => pushSpy.mock.calls.length
 
@@ -103,37 +102,40 @@ const activeTab = () => viewName()
 describe('アプリを閉じる前に確認する', () => {
   const exitTitle = () => [...host.querySelectorAll('.name-modal-title')]
     .find(e => e.textContent.includes('アプリを終了しますか'))
+  // 受け皿はタップの中で足す（操作なしで足すと Android の Chrome が読み飛ばす）。実機ではまず画面に触れている
+  const tapBody = () => document.body.dispatchEvent(new MouseEvent('click', { bubbles: true }))
 
   it('閉じるものが無いところまで戻ると、確認を出して留まる', async () => {
     await mountApp()
     await seedItems()
     expect(view()).toBe('sessions')
+    tapBody()
 
     // ホームが行き着く先（User決定 2026-12-04）。ランディングへは戻らない
     await deviceBack()
     expect(exitTitle()).toBeTruthy()         // いきなり離れず確認を出す
     expect(view()).toBe('sessions')          // 画面は残る
+    expect(window.history.state?.root).toBeFalsy()   // 受け皿を足し直している
   }, 20000)
 
-  it('キャンセルすると留まり、受け皿も残る', async () => {
+  it('キャンセルすると留まり、もう一度戻るとまた確認', async () => {
     await mountApp()
     await seedItems()
-
-    pushSpy = vi.spyOn(window.history, 'pushState')
+    tapBody()
     await deviceBack()
     expect(exitTitle()).toBeTruthy()
-    expect(window.history.state?.pwaLayer).toBe(true)   // 確認を出したうえで受け皿は残る
 
     await click(host.querySelector('.btn-secondary'))
     expect(exitTitle()).toBeFalsy()
 
-    await deviceBack()                       // もう一度戻ると、また確認が出る
+    await deviceBack()
     expect(exitTitle()).toBeTruthy()
   }, 20000)
 
   it('確認が開いているあいだの戻るはキャンセル扱い', async () => {
     await mountApp()
     await seedItems()
+    tapBody()
     await deviceBack()
     expect(exitTitle()).toBeTruthy()
 
@@ -144,29 +146,30 @@ describe('アプリを閉じる前に確認する', () => {
   it('「終了する」を選ぶと履歴を戻ってアプリを離れる', async () => {
     await mountApp()
     await seedItems()
+    tapBody()
     await deviceBack()
 
-    const goSpy = vi.spyOn(window.history, 'go').mockImplementation(() => {})
     const backSpy = vi.spyOn(window.history, 'back').mockImplementation(() => {})
     await click(host.querySelector('.exit-modal-ok'))
     expect(exitTitle()).toBeFalsy()
-    expect(goSpy.mock.calls[0][0]).toBeLessThan(0)   // 受け皿を全部戻って
     await new Promise(r => setTimeout(r, 120))
-    expect(backSpy).toHaveBeenCalled()               // その手前へ（離脱）
-    goSpy.mockRestore(); backSpy.mockRestore()
+    expect(backSpy.mock.calls.length).toBe(2)        // 受け皿と、その手前へ（離脱）
+    backSpy.mockRestore()
   }, 20000)
 
   it('終了確認をやめたあとのデータ管理でも、戻るはホームへ返る', async () => {
     await mountApp()
     await seedItems()
+    tapBody()
     await deviceBack()                       // 終了確認
     await click(host.querySelector('.btn-secondary'))
     await openFromManage('データ管理')
     expect(host.querySelector('.mp')).toBeTruthy()
 
     await deviceBack()
-    expect(view()).toBe('sessions')          // アプリを離れず、ホームのトップへ（トップを足した・2026-10-07）
+    expect(view()).toBe('sessions')
     expect(activeTab()).toContain('ホーム')
+    expect(exitTitle()).toBeFalsy()
   }, 20000)
 })
 
@@ -271,27 +274,24 @@ describe('モーダルが出ているときの戻るは、まずモーダルを�
 })
 
 // User報告 2026-12-05「一回分しか戻らない」: Android の Chrome は操作なしで積んだ履歴の手前を戻るで読み飛ばす。
-// 受け皿はタップの中で何枚か積んでおき、続けて戻っても popstate の中では積まない
-describe('受け皿は操作の中で1枚ずつ積み、続けて戻っても積み直さない', () => {
-  const tapBody = () => document.body.dispatchEvent(new MouseEvent('click', { bubbles: true }))
-  const wait = ms => new Promise(r => setTimeout(r, ms))
-  it('タップ1回で1枚だけ積み足し、続く戻るは積んだ分を使うだけ', async () => {
+// 履歴は層を開くとき（タップの中）に1つだけ足す。戻るの中では足さない
+describe('履歴は開いた順に積み、戻るは1つ前の画面へ', () => {
+  it('ホームでタップを重ねても受け皿は1つだけ', async () => {
     await mountApp()
     await seedItems()
-    const d0 = window.history.state?.d ?? 0
     pushSpy = vi.spyOn(window.history, 'pushState')
-    tapBody()
-    expect(sentinelCount()).toBe(1)          // 1回の操作で2枚目を積むと、Chrome は1枚目を読み飛ばす
-    expect(window.history.state?.d).toBe(d0 + 1)
-    for (let i = 0; i < 3; i++) { await wait(260); tapBody() }
-    expect(window.history.state?.d).toBe(d0 + 4)
+    for (let i = 0; i < 3; i++) document.body.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    expect(sentinelCount()).toBe(1)
+  }, 20000)
 
-    pushSpy.mockClear()
-    for (let i = 0; i < 3; i++) {
-      await new Promise(r => { window.addEventListener('popstate', () => setTimeout(r, 0), { once: true }); window.history.back() })
-      await flush()
-    }
-    expect(window.history.state?.d).toBe(d0 + 1)
-    expect(sentinelCount()).toBe(0)          // 戻るの中では積まない（読み飛ばされる履歴を作らない）
+  it('設定 → 中の画面 → 戻る → 戻る で、戻るの中では履歴を足さない', async () => {
+    await mountApp()
+    await seedItems()
+    await openFromManage('発注点')
+    pushSpy = vi.spyOn(window.history, 'pushState')
+    await deviceBack()
+    await deviceBack()
+    expect(host.querySelector('.stp')).toBeNull()
+    expect(sentinelCount()).toBe(0)
   }, 20000)
 })

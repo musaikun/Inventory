@@ -34,11 +34,11 @@ describe('表の最大化', () => {
   })
 
   it('戻る操作と Esc で元の大きさに戻る', async () => {
-    const { consumeInnerLayerBack } = await import('../composables/appMenuState.js')
+    const { consumeModalLayerBack } = await import('../composables/appMenuState.js')
     maxBtn().dispatchEvent(new MouseEvent('click', { bubbles: true })); await tick()
-    expect(consumeInnerLayerBack()).toBe(true); await tick()
+    expect(consumeModalLayerBack()).toBe(true); await tick()
     expect(section().classList.contains('maxed')).toBe(false)
-    expect(consumeInnerLayerBack()).toBe(false)
+    expect(consumeModalLayerBack()).toBe(false)
     maxBtn().dispatchEvent(new MouseEvent('click', { bubbles: true })); await tick()
     section().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await tick()
     expect(section().classList.contains('maxed')).toBe(false)

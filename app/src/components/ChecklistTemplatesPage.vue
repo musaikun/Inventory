@@ -5,11 +5,11 @@
  * - 「このチェック表で業務を追加」→ 追加の画面にこの項目を付けて開く
  * - ★ お気に入り（項目のない、業務ごとのひな形）も同じ場所に並べる。押すとその中身で追加の画面へ
  */
+import { useEscapeKey, useLayerWhile } from '../composables/useEscapeKey.js'
 import { askConfirm } from '../composables/askConfirm.js'
 import LineIcon from './LineIcon.vue'
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { templates, checklistTemplates, saveChecklistTemplate, removeTemplate, canAddTemplate, canEditTemplate, templateSummary, pullTemplates, KIND_ICON } from '../composables/useTemplates.js'
-import { registerInnerLayerCloser } from '../composables/appMenuState.js'
 import { useListDragReorder } from '../composables/useListDragReorder.js'
 
 const emit = defineEmits(['close', 'use-checklist', 'use-template'])
@@ -85,7 +85,8 @@ async function remove() {
 }
 
 onUnmounted(() => itemDrag.cleanup())
-onUnmounted(registerInnerLayerCloser(() => { if (edit.value) { closeEdit(); return true } emit('close'); return true }))
+useEscapeKey(() => emit('close'))
+useLayerWhile(() => edit.value, () => closeEdit())
 </script>
 
 <template>

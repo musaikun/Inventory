@@ -4,9 +4,8 @@
  * 棚卸はトーストだけでホームへ戻り、何を得たのかが画面に残らなかった。
  * 数字は履歴詳細のレポートと同じ buildSessionReport から出す（別の数え方を作らない）。
  */
+import { useEscapeKey, useLayerWhile } from '../composables/useEscapeKey.js'
 import { computed, onUnmounted } from 'vue'
-import { useEscapeKey } from '../composables/useEscapeKey.js'
-import { registerInnerLayerCloser } from '../composables/appMenuState.js'
 import { canSeeMoney } from '../composables/useAuth.js'
 import { buildSessionReport } from '../services/sessionReport.js'
 import { stockGap } from '../services/stockGap.js'
@@ -19,7 +18,6 @@ const props = defineProps({
 })
 const emit = defineEmits(['close', 'detail'])
 useEscapeKey(() => emit('close'))
-onUnmounted(registerInnerLayerCloser(() => { emit('close'); return true }))
 
 const report = computed(() => buildSessionReport(props.snapshot, props.prev))
 // 帳簿（前の棚卸＋入庫−出庫）と差があった品目の数（PROD-001）。中身は「結果を見る」で

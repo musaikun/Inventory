@@ -1,5 +1,5 @@
 <script setup>
-import { useLayerWhile } from '../composables/useEscapeKey.js'
+import { useEscapeKey, useLayerWhile } from '../composables/useEscapeKey.js'
 import { askConfirm } from '../composables/askConfirm.js'
 import LineIcon from './LineIcon.vue'
 import { ref, reactive, computed, watch, nextTick, onUnmounted } from 'vue'
@@ -11,7 +11,6 @@ import { useHistory } from '../composables/useHistory.js'
 import { useRowHideSwipe, REVEAL_AT } from '../composables/useRowHideSwipe.js'
 import { useListDragReorder } from '../composables/useListDragReorder.js'
 import { useLongPressPick } from '../composables/useLongPressPick.js'
-import { registerInnerLayerCloser } from '../composables/appMenuState.js'
 
 const props = defineProps({
   initialAxis: { type: Number, default: 0 },
@@ -1343,20 +1342,16 @@ const groupDrag = useListDragReorder({
 
 // 戻るは常に「ひとつ前」へ返す。この画面の中にも段があるので、上から順に1段だけ畳む。
 //   開いているモーダル → 分類先を選ぶ → 振り分け済み → 一括編集 → 画面を閉じて元の画面（データ管理）へ
-onUnmounted(registerInnerLayerCloser(() => {
-  if (countMode.value)    { countMode.value = '';      return true }
-  if (delTarget.value)    { cancelDelete();            return true }
-  if (renameTarget.value) { closeRename();             return true }
-  if (addOpen.value)      { closeAdd();                return true }
-  if (hideDialogItem.value) { cancelHideDialog();      return true }
-  if (pickItem.value)     { closePick();               return true }
-  // 並び替えの途中なら、まず並び替えを畳む（シートごと閉じてしまうと途中が消える）
-  if (tapOrderOn.value)   { exitTapOrder();             return true }
-  if (sheetSorting.value) { sheetSorting.value = false; return true }
-  if (showAssigned.value) { closeAssigned();            return true }
-  if (editOpen.value)     { closeEdit();               return true }
-  return false
-}))
+useLayerWhile(() => editOpen.value, () => closeEdit())
+useLayerWhile(() => showAssigned.value, () => closeAssigned())
+useLayerWhile(() => sheetSorting.value, () => { sheetSorting.value = false })
+useLayerWhile(() => tapOrderOn.value, () => exitTapOrder())   // 並び替えの途中なら、まず並び替えを畳む
+useLayerWhile(() => pickItem.value, () => closePick())
+useLayerWhile(() => hideDialogItem.value, () => cancelHideDialog())
+useLayerWhile(() => addOpen.value, () => closeAdd())
+useLayerWhile(() => renameTarget.value, () => closeRename())
+useLayerWhile(() => delTarget.value, () => cancelDelete())
+useLayerWhile(() => countMode.value, () => { countMode.value = '' })
 onUnmounted(() => {
   groupDrag.cleanup()
   sheetDrag.cleanup()

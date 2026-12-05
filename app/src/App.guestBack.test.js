@@ -10,6 +10,7 @@
 import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from 'vitest'
 import { createApp, nextTick } from 'vue'
 import { STORAGE_KEYS } from './utils/storageKeys.js'
+import { realBack } from './test-stubs/realBack.js'
 
 vi.mock('./utils/api.js', () => ({
   HTTP_BASE: '',
@@ -110,7 +111,7 @@ async function joinAsGuest() {
 }
 
 async function deviceBack() {
-  window.dispatchEvent(new PopStateEvent('popstate'))
+  await realBack()
   await flush()
 }
 

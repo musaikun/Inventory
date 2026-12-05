@@ -331,20 +331,20 @@ describe('振り分け済みシート — タップ順の簡易並び替え', ()
   })
 
   it('戻るは、シートを閉じる前にタップ順・並び替えを順に畳む', async () => {
-    const { consumeInnerLayerBack } = await import('../composables/appMenuState.js')
+    const { consumeModalLayerBack } = await import('../composables/appMenuState.js')
     await enterTapOrder()
 
-    expect(consumeInnerLayerBack()).toBe(true)   // タップ順を畳む
+    expect(consumeModalLayerBack()).toBe(true)   // タップ順を畳む
     await nextTick()
     expect(host.querySelector('.af-sheet-no')).toBeNull()
     expect(host.querySelector('.af-sheet-handle')).toBeTruthy()
 
-    expect(consumeInnerLayerBack()).toBe(true)   // 並び替えを畳む
+    expect(consumeModalLayerBack()).toBe(true)   // 並び替えを畳む
     await nextTick()
     expect(host.querySelector('.af-sheet-handle')).toBeNull()
     expect(sheet()).toBeTruthy()
 
-    expect(consumeInnerLayerBack()).toBe(true)   // シートを閉じる
+    expect(consumeModalLayerBack()).toBe(true)   // シートを閉じる
     await nextTick()
     expect(sheet()).toBeNull()
   })

@@ -1,9 +1,9 @@
 <script setup>
+import { registerRestorer } from '../composables/nav.js'
+import { useEscapeKey, useLayerWhile } from '../composables/useEscapeKey.js'
 import { askConfirm } from '../composables/askConfirm.js'
 import LineIcon from './LineIcon.vue'
-import { useEscapeKey } from '../composables/useEscapeKey.js'
 import { ref, computed, watch, onUnmounted } from 'vue'
-import { registerInnerLayerCloser } from '../composables/appMenuState.js'
 import { designateMonthEnds } from '../utils/businessDate.js'
 import { detectAnomalies } from '../utils/analysisQuality.js'
 import { orphanSnapshots } from '../services/historyOrphans.js'
@@ -275,14 +275,10 @@ const abc = computed(() => {
 const view = ref('hub')   // 'hub' | 'trend' | 'genre' | 'diff' | 'abc' | 'anomaly'
 function openView(v) { view.value = v; window.scrollTo?.(0, 0) }
 function back() { if (view.value !== 'hub') view.value = 'hub'; else emit('close') }
-// 戻る・Escape: 分析の中の画面なら一覧へ、一覧なら閉じる（モーダルの層）。
-// タブに置いたときはモーダルではないので層に積まない（中の画面→一覧は下の内側の戻るが受ける）
-if (!props.embedded) useEscapeKey(() => back())
-onUnmounted(registerInnerLayerCloser(() => {
-  if (view.value === 'hub') return false
-  view.value = 'hub'
-  return true
-}))
+// 戻る・Escape: 分析の中の画面なら一覧へ、一覧なら閉じる（それぞれ層。開いた順に戻る・nav.js）
+if (!props.embedded) useEscapeKey(() => emit('close'), { key: 'report' })
+useLayerWhile(() => view.value !== 'hub', () => { view.value = 'hub' }, { key: () => `rview:${view.value}` })
+onUnmounted(registerRestorer('rview', v => { if (v) view.value = v }))
 
 const ANOMALY_TEXT = {
   unit_changed:        a => `単位が変わりました（${a.prevUnit || '—'} → ${a.curUnit || '—'}）`,

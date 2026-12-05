@@ -1,0 +1,177 @@
+import { ref, nextTick } from 'vue'
+
+/**
+ * 画面の行き来（戻る・再読み込み）の仕組み。ただ1つ（User 2026-12-05「どの画面でも前の画面に戻りたい」）。
+ *
+ * 開いているもの（画面・シート・確認）を開いた順に積む（層）。層を開くたびにブラウザの履歴を1つ足し、
+ * その履歴に「その時に開いていた層の名前の並び」を持たせる。
+ *   - 端末の戻る: ブラウザが1つ前の履歴へ戻る → その並びより上に開いている層を閉じる。
+ *     画面ごとに「戻ったらどこへ」を決めない。直前に開いていたところへ戻る。
+ *   - ボタンで閉じた層の履歴は残る（すぐ消すと、続けて開いた層の履歴と取り違える）。
+ *     戻るでそこへ着いて閉じるものが無ければ、もう1つ戻って読み飛ばす。次に何かを開くときは上書きして使う。
+ *   - 再読み込み: ブラウザは履歴とその並びを持ったまま。名前から画面を開き直す（registerRestorer）。
+ *
+ * Android の Chrome は利用者の操作なしで足した履歴の手前を、戻るで読み飛ばす。層を開くのは
+ * ほとんどタップの中なので、その場で1つ足せば読み飛ばされない（以前の「受け皿」を戻るの中で積む方式は、
+ * 続けて戻るとアプリが閉じていた）。
+ *
+ * 層の名前（key）: 再読み込みで開き直す画面は「名前」か「名前:引数」（例 'sub:sessions'・'person:abc'）。
+ * 開き直さないシート・確認は既定の 'layer'。
+ */
+
+const _layers = []          // { close, key }
+export const modalLayerCount = ref(0)
+
+const ROOT = { pt: 2, keys: [], root: true }
+function _cur() {
+  try { const s = history.state; return s?.pt === 2 && Array.isArray(s.keys) ? s : null } catch (_) { return null }
+}
+const _keys = () => _layers.map(l => l.key)
+function _prefixOk(a, b, n) { for (let i = 0; i < n; i++) if (a[i] !== b[i]) return false; return true }
+function _write(keys, replace) {
+  try {
+    const st = { pt: 2, keys }
+    if (replace) history.replaceState(st, '')
+    else history.pushState(st, '')
+  } catch (_) { /* 履歴を触れない環境でも層は動く */ }
+}
+
+/**
+ * 層を積む。開いたとき（mount・開くフラグが立ったとき）に呼ぶ。
+ * @param {() => void} close 閉じる操作（確認を挟む層は確認を出すだけでよい）
+ * @param {{ key?: string }} [opts]
+ * @returns {{ layer: object, release: () => void }}
+ */
+export function pushModalLayer(close, opts = {}) {
+  const key = opts.key || 'layer'
+  const pre = _keys()
+  const layer = { close, key }
+  _layers.push(layer)
+  modalLayerCount.value = _layers.length
+  const cur = _cur()
+  const i = pre.length
+  if (cur && cur.keys.length > i && _prefixOk(cur.keys, pre, i)) {
+    // 今の履歴が同じ並びの続きを持っている（再読み込みで開き直した・閉じて同じものを開き直した）→ そのまま使う。
+    // 違うものを持っている（ボタンで閉じた層の履歴）→ 上書きして使う
+    if (cur.keys[i] !== key) _write([...pre, key], true)
+  } else {
+    _write([...pre, key], false)
+  }
+  return {
+    layer,
+    release: () => {
+      const at = _layers.indexOf(layer)
+      if (at >= 0) _layers.splice(at, 1)
+      modalLayerCount.value = _layers.length
+    },
+  }
+}
+
+/** 層の名前を変える（中で切り替える画面: 履歴のタブ・業務の一覧｜カレンダーなど）。今の履歴にも書く */
+export function setLayerKey(layer, key) {
+  const i = _layers.indexOf(layer)
+  if (i < 0 || layer.key === key) return
+  layer.key = key
+  const cur = _cur()
+  if (cur && cur.keys.length > i && _prefixOk(cur.keys, _keys(), i)) {
+    const keys = [...cur.keys]; keys[i] = key
+    _write(keys, true)
+  }
+}
+
+export function isTopModalLayer(layer) {
+  return _layers[_layers.length - 1] === layer
+}
+
+/** いちばん上の層を閉じたら true（Escape・テスト用） */
+export function consumeModalLayerBack() {
+  const top = _layers[_layers.length - 1]
+  if (!top) return false
+  try { top.close() } catch (_) { /* 閉じる処理の失敗で戻るを壊さない */ }
+  return true
+}
+
+/** 開いている層の名前の並び（テスト・再読み込みの確かめ用） */
+export function openLayerKeys() { return _keys() }
+
+// ── 戻る ────────────────────────────────────────────────────────────────
+let _allowExit = false
+export function allowExit() { _allowExit = true }
+
+/**
+ * 端末・ブラウザの戻る（popstate）。App が受けて呼ぶ。
+ * @param {{ blocked?: () => boolean, onRoot?: () => void }} hooks
+ *   blocked: 閉じてはいけない画面（取込の途中など）が開いている → 何も閉じず、履歴を戻す
+ *   onRoot:  何も開いていないところ（ホーム）でさらに戻った（終了の確認）
+ */
+export function handleBack({ blocked, onRoot } = {}) {
+  if (_allowExit) return
+  const open = _keys()
+  if (blocked?.()) { _write(open, false); return }
+  const cur = _cur()
+  const target = cur ? cur.keys : []
+  let p = 0
+  while (p < target.length && p < open.length && target[p] === open[p]) p++
+  if (open.length > p) {
+    const closing = _layers.slice(p).reverse()
+    for (const l of closing) { try { l.close() } catch (_) { /* 1つの失敗で残りを止めない */ } }
+    // 閉じる前に確かめる層（入れた数が残っている など）は開いたまま。履歴を戻しておく
+    nextTick(() => { if (_layers.length > p && !_allowExit) _write(_keys(), false) })
+    return
+  }
+  // 閉じるものが無い = ボタンで閉じた層の履歴。もう1つ戻って読み飛ばす
+  if (cur && !cur.root && target.length > 0) { try { history.back() } catch (_) {} return }
+  // 何も開いていないところ（ホーム）でさらに戻った
+  onRoot?.()
+}
+
+/**
+ * 起動時: 今の履歴が無ければ root にする。タップがあれば root の上に受け皿を1つ足す
+ * （ホームで戻ったときに終了の確認を出すため。操作の中で足すので読み飛ばされない）。
+ */
+export function initNavHistory() {
+  if (!_cur()) { try { history.replaceState(ROOT, '') } catch (_) {} }
+}
+/** 今いるのが root（いちばん下の履歴）なら、受け皿を1つ足す。タップ・キーの中で呼ぶ／ホームで戻ったあとに呼ぶ */
+export function armRootGuard() {
+  const cur = _cur()
+  if (_allowExit || (cur && !cur.root)) return
+  _write(_keys(), false)
+}
+export function isAtRoot() { const c = _cur(); return !c || !!c.root }
+
+// ── 再読み込みで開き直す ─────────────────────────────────────────────────
+const _restorers = new Map()   // 名前 → (引数) => void
+/** 名前の層を開く手段を登録する（画面を開く部品が setup で呼ぶ）。解除関数を返す */
+export function registerRestorer(name, fn) {
+  _restorers.set(name, fn)
+  return () => { if (_restorers.get(name) === fn) _restorers.delete(name) }
+}
+let _restoring = null
+/**
+ * 今の履歴の並びのとおりに層を開き直す。開けないもの（シート・確認）に来たらそこで止める。
+ * 何度呼んでもよい（もう開いている層は飛ばす）。
+ */
+export function restoreLayers() {
+  if (_restoring) return _restoring
+  _restoring = (async () => {
+    const want = _cur()?.keys ?? []
+    for (let i = 0; i < want.length; i++) {
+      const k = want[i]
+      if (_layers[i]?.key === k) continue
+      if (_layers.length !== i) break
+      const at = k.indexOf(':')
+      const name = at < 0 ? k : k.slice(0, at)
+      const fn = _restorers.get(name)
+      if (!fn) break
+      try { fn(at < 0 ? '' : k.slice(at + 1)) } catch (_) { break }
+      let ok = false
+      for (let t = 0; t < 30 && !ok; t++) { await nextTick(); await new Promise(r => setTimeout(r, 10)); ok = _layers[i]?.key === k }
+      if (!ok) break
+    }
+  })().finally(() => { _restoring = null })
+  return _restoring
+}
+
+/** テスト用: 状態を初めに戻す */
+export function _resetNav() { _layers.length = 0; modalLayerCount.value = 0; _allowExit = false; _restorers.clear() }

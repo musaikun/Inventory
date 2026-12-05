@@ -1,5 +1,5 @@
 import { onMounted, onUnmounted, watch } from 'vue'
-import { pushModalLayer, isTopModalLayer } from './appMenuState.js'
+import { pushModalLayer, isTopModalLayer, setLayerKey } from './nav.js'
 
 /**
  * モーダルを閉じる共通の仕組み。Escape キーと、端末・ブラウザの「戻る」の両方に効く。
@@ -11,8 +11,9 @@ import { pushModalLayer, isTopModalLayer } from './appMenuState.js'
  * Escape も上の層だけが受ける（重なったモーダルがまとめて閉じない）。
  *
  * @param {() => void} callback 閉じる操作（確認が要るモーダルは確認を出すだけでよい）
+ * @param {{ key?: string | (() => string) }} [opts] 再読み込みで開き直す画面の名前（nav.js）
  */
-export function useEscapeKey(callback) {
+export function useEscapeKey(callback, opts = {}) {
   let layer = null
   let release = null
   const handler = (e) => {
@@ -21,8 +22,10 @@ export function useEscapeKey(callback) {
     e.preventDefault()
     callback()
   }
+  const keyOf = () => (typeof opts.key === 'function' ? opts.key() : opts.key)
   onMounted(() => {
-    ;({ layer, release } = pushModalLayer(callback))
+    ;({ layer, release } = pushModalLayer(callback, { key: keyOf() }))
+    if (typeof opts.key === 'function') watch(keyOf, k => { if (layer) setLayerKey(layer, k || 'layer') })
     document.addEventListener('keydown', handler)
   })
   onUnmounted(() => {
@@ -31,24 +34,26 @@ export function useEscapeKey(callback) {
   })
 }
 
-/** 名前どおりの別名。Escape を持たない全画面の層でも、意味が読めるように */
 
 /**
  * 部品の中で v-if で出すシート・確認（部品ごとではなく、中の一部が開くもの）を、開いている間だけ「モーダルの層」に積む。
  * 端末の戻る・Escape で閉じる。積み忘れると戻るが何も閉じられず、アプリの終了の確認が出てしまう（User報告 2026-12-05・並べ方）。
  * @param {() => any} isOpen 開いているか
  * @param {() => void} close 閉じる操作
+ * @param {{ key?: string | (() => string) }} [opts] 再読み込みで開き直す画面の名前（nav.js）
  */
-export function useLayerWhile(isOpen, close) {
+export function useLayerWhile(isOpen, close, opts = {}) {
   let layer = null, release = null
   const handler = (e) => {
     if (e.key !== 'Escape' || !layer || !isTopModalLayer(layer)) return
     e.preventDefault(); close()
   }
+  const keyOf = () => (typeof opts.key === 'function' ? opts.key() : opts.key)
   const off = () => { release?.(); release = null; layer = null; document.removeEventListener('keydown', handler) }
   watch(() => !!isOpen(), (v) => {
-    if (v && !release) { ({ layer, release } = pushModalLayer(close)); document.addEventListener('keydown', handler) }
+    if (v && !release) { ({ layer, release } = pushModalLayer(close, { key: keyOf() })); document.addEventListener('keydown', handler) }
     else if (!v && release) off()
   }, { immediate: true })
+  if (typeof opts.key === 'function') watch(keyOf, k => { if (layer) setLayerKey(layer, k || 'layer') })
   onUnmounted(off)
 }

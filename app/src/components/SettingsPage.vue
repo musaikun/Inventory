@@ -8,7 +8,7 @@
 import { useEscapeKey } from '../composables/useEscapeKey.js'
 
 const emit = defineEmits(['close'])
-useEscapeKey(() => emit('close'))
+useEscapeKey(() => emit('close'), { key: 'settings' })
 </script>
 
 <template>

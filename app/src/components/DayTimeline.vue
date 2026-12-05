@@ -7,9 +7,9 @@
  * かぶった業務には「棚卸の最中／棚卸の中断中」の札
  * 見せるだけの部品。行の組み立ては services/dayTimeline.js、押したあとは親（JournalPage）
  */
+import { useEscapeKey, useLayerWhile } from '../composables/useEscapeKey.js'
 import LineIcon from './LineIcon.vue'
 import { computed, ref, onMounted, onUnmounted } from 'vue'
-import { registerInnerLayerCloser } from '../composables/appMenuState.js'
 import { fmtDuration } from '../services/journalRecords.js'
 import { useVerticalSwipe } from '../composables/useSwipe.js'
 
@@ -74,7 +74,7 @@ const nowAfter = computed(() => (isToday.value ? rows.value.reduce((n, x, i) => 
 const DOT = { done: '✓', missed: '!', todo: '', live: '', plan: '', info: '' }
 const canCheck = x => (x.ref.type === 'task' || x.ref.type === 'list') && x.state !== 'plan'
 // 戻るでカレンダーへ。隠れているとき（カレンダーを見ているとき）は何もしない
-onUnmounted(registerInnerLayerCloser(() => { if (!props.active) return false; emit('close'); return true }))
+useLayerWhile(() => props.active, () => emit('close'))
 // 前後の日も上下に払って送る（カレンダーの月と同じ・D-066）。中がスクロールする日は、端まで来てから払ったときだけ
 const bodyEl = ref(null)
 let _atTop = true, _atBottom = true

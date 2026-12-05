@@ -13,6 +13,7 @@
 import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from 'vitest'
 import { createApp, nextTick } from 'vue'
 import { STORAGE_KEYS } from './utils/storageKeys.js'
+import { realBack } from './test-stubs/realBack.js'
 
 // ── apiFetch: パスごとに応答を決める。既定は成功 ──────────────────────────────
 let completeShouldFail = false
@@ -562,7 +563,7 @@ describe('App — 完了処理中に離脱しようとしても active を書き
 
     completeBtn().dispatchEvent(new MouseEvent('click', { bubbles: true }))
     await settle(2)
-    window.dispatchEvent(new PopStateEvent('popstate'))
+    await realBack()
     await settle(2)
 
     expect(completeBtn()).not.toBeNull()

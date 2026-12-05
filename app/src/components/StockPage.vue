@@ -16,6 +16,8 @@
  *   押しただけでは保存しない（下書き・端末に残す）。下の帯の「記録」で入庫・出庫として残す（services/stockAdjust.js）。
  *   入出庫の権限が無い人・棚卸の最中・要確認/非表示の絞り込みでは出さない
  */
+import { registerRestorer } from '../composables/nav.js'
+import { useEscapeKey, useLayerWhile } from '../composables/useEscapeKey.js'
 import ModeTabs from './ModeTabs.vue'
 import { notify, askText } from '../composables/askConfirm.js'
 import LineIcon from './LineIcon.vue'
@@ -24,7 +26,6 @@ import { can, denyMessage } from '../composables/useAuth.js'
 import HelpTip from './HelpTip.vue'
 import { useConfig, itemIdOf } from '../composables/useConfig.js'
 import { useStockView } from '../composables/useStockView.js'
-import { registerInnerLayerCloser } from '../composables/appMenuState.js'
 import { completionBusy } from '../composables/useSession.js'
 import InventoryTable from './InventoryTable.vue'
 import ItemStockSheet from './ItemStockSheet.vue'
@@ -372,15 +373,13 @@ function onItemDeleted(name) {
 }
 onUnmounted(() => { clearTimeout(_delT); clearTimeout(_mergeT) })
 // 端末の戻る操作は、ページを閉じる前に上のシートから閉じる（既存の段に乗せる）
-onUnmounted(registerInnerLayerCloser(() => {
-  if (bulkOpen.value) { bulkOpen.value = false; return true }
-  if (reorderOpen.value) { reorderOpen.value = null; return true }
-  if (qtyOpen.value) { qtyOpen.value = null; return true }
-  if (dupOpen.value) { dupOpen.value = ''; return true }
-  if (form.value) { closeForm(); return true }
-  if (detailTarget.value) { detailTarget.value = null; return true }
-  return false
-}))
+useLayerWhile(() => detailTarget.value, () => { detailTarget.value = null }, { key: () => `item:${detailTarget.value}` })
+onUnmounted(registerRestorer('item', name => { if (name && allItems.value.includes(name)) detailTarget.value = name }))
+useLayerWhile(() => form.value, () => closeForm())
+useLayerWhile(() => dupOpen.value, () => { dupOpen.value = '' })
+useLayerWhile(() => qtyOpen.value, () => { qtyOpen.value = null })
+useLayerWhile(() => reorderOpen.value, () => { reorderOpen.value = null })
+useLayerWhile(() => bulkOpen.value, () => { bulkOpen.value = false })
 </script>
 
 <template>

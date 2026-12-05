@@ -55,7 +55,6 @@ import { useMovements } from './composables/useMovements.js'
 import { parLevel as calcParLevel, weekdayOf } from './services/orderLearning.js'
 import { orderBaseFor } from './services/orderBase.js'
 import { allOrderDays, orderIntervalDays } from './services/orderScheduleUtil.js'
-import { saveLastPage, readLastPage } from './services/lastPage.js'
 import {
   queueAuditEntries, flushAuditQueue, restoreAuditQueue, clearAuditQueue, loadAuditFromD1,
 } from './composables/useAuditSync.js'
@@ -103,7 +102,9 @@ import HistoryCalendarPage from './components/HistoryCalendarPage.vue'
 import ConnectionBanner from './components/ConnectionBanner.vue'
 import BusyOverlay from './components/BusyOverlay.vue'
 import { initConnectivity, isOnline } from './composables/useConnectivity.js'
-import { settingsSection, showAxisAssign, axisAssignInitial, axisAssignUnassigned, showOrderSchedule, showDeleteAccount, pendingDiscardId, consumeModalLayerBack, consumeDeleteAccountBack, consumeInnerLayerBack, isBackBlocked } from './composables/appMenuState.js'
+import { settingsSection, showAxisAssign, axisAssignInitial, axisAssignUnassigned, showOrderSchedule, showDeleteAccount, pendingDiscardId, isBackBlocked } from './composables/appMenuState.js'
+import { handleBack, initNavHistory, armRootGuard, allowExit, isAtRoot, registerRestorer, restoreLayers } from './composables/nav.js'
+import { useLayerWhile } from './composables/useEscapeKey.js'
 import SessionDetailPage from './components/SessionDetailPage.vue'
 import GuestResultView from './components/GuestResultView.vue'
 import { findCandidates as matcherFind, findSimilarNames } from './utils/itemMatcher.js'
@@ -305,7 +306,7 @@ function _clearInviteParams() {
   }
   if (!touched) return
   const q = url.searchParams.toString()
-  history.replaceState({}, '', url.pathname + (q ? `?${q}` : ''))
+  history.replaceState(history.state, '', url.pathname + (q ? `?${q}` : ''))
 }
 
 function _askNameAndJoin(code, joinSessionId = null, type = 'stock') {
@@ -559,8 +560,9 @@ async function _pullMovements() {
 // 在庫タブを開くたびに入出庫を読み直す。在庫の数（棚卸＋入出庫）は別の端末の入出庫でも変わるため
 watch(homeTab, (tab) => { if (tab === 'sessions') _pullMovements() })
 
-// 起動時に復元する「最後に見ていた独立ページ」。保存を消す watchEffect より先に読む。
-const _bootPage = readLastPage()
+// 再読み込みの前に開いていた画面（nav.js の履歴）。'view:session' なら棚卸へ、それ以外はホームから開き直す。
+// 履歴に印が無い（アプリを開いた直後）ときは、進行中の棚卸へ戻す（以前どおり）
+const _bootKeys = (() => { try { const st = history.state; return st?.pt === 2 && Array.isArray(st.keys) ? st.keys : null } catch (_) { return null } })()
 
 // 発注セッションから離れる先。以前は仕入れの発注タブへ返していたが、発注の入口はホームの
 // 操作ボタンへ移った（画面の再設計・2026-09-30）ので、棚卸と同じくホームへ返す。
@@ -912,13 +914,6 @@ watchEffect(() => {
   document.body.dataset.view = currentView.value
 })
 
-// リロードしても同じページに留まるため、独立ページに居るあいだだけ行き先を覚える。
-// 対象外の画面へ移ると saveLastPage が保存を消すので、ホームでリロードすればホームに出る。
-//
-// 保存値は setup の時点で _bootPage に退避してある。この watchEffect は setup 中に
-// 一度走り、そのときの currentView（'landing'）で保存を消してしまうため、
-// 起動時の復元が localStorage を直接読むと必ず空になる。
-watchEffect(() => saveLastPage(currentView.value))
 onUnmounted(() => {
   if (typeof document === 'undefined') return
   document.body.classList.remove('dt-shell')
@@ -945,7 +940,7 @@ async function onDesktopNavigate(view) {
   // サイドナビは背景に居るので、overlay でポインタを遮っても Tab / スクリーンリーダーから
   // 実行できる。ここで view を変えると MasterManagePage / MovementPage ごと unmount され、
   // 確定していない importBatchId と計画を失う。
-  // PWA Back（_closeTopLayer）・画面内の戻る（onPageBack）と同じ判定を共有する。
+  // PWA Back（nav.js）・画面内の戻る（onPageBack）と同じ判定を共有する。
   if (isBackBlocked()) return
 
   if (currentView.value === 'session') {
@@ -1494,13 +1489,12 @@ onMounted(async () => {
       // 認証済み: 進行中のセッションがあれば直接復帰、なければ一覧へ
       if (isAuthenticated.value) {
         if (!isCompleted.value) restorePendingSession()
-        // 進行中セッション > 最後に見ていた独立ページ > ホーム、の順で行き先を決める。
-        // セッションを先に見るのは、数えかけの棚卸へ戻せないほうが実害が大きいため。
-        const resumePage = (pendingSession.value?.id && !isCompleted.value) ? null : _bootPage
-        // 入出庫の記録の画面は入口を外した（User 2026-10-04）。そこで閉じていてもホームへ
-        currentView.value = (pendingSession.value?.id && !isCompleted.value)
-          ? 'session'
-          : (resumePage?.view || 'sessions')
+        // 行き先: 再読み込みなら直前の画面（棚卸か、ホームとその上の画面）。開いた直後なら進行中の棚卸 > ホーム。
+        // ホームの上の画面（在庫・スタッフ・履歴…）は、ホームが出てから nav.js が開き直す
+        const live = !!(pendingSession.value?.id && !isCompleted.value)
+        const toSession = live && (_bootKeys ? _bootKeys[0] === 'view:session' : true)
+        currentView.value = toSession ? 'session' : 'sessions'
+        if (!toSession && _bootKeys?.[0] === 'view:history') nextTick(() => restoreLayers())
         // リロード時もセッションの種類でテーマ（青=棚卸 / 橙=発注）を復元する
         sessionMode.value = pendingSession.value?.type === 'order' ? 'order' : 'stock'
         // 進行中セッションがあれば D1 から在庫を復旧（端末紛失・キャッシュ消去対策）
@@ -1547,89 +1541,20 @@ onMounted(async () => {
   resumePendingSaves()
 })
 
-// ── Android/PWAの戻るボタン制御 ──────────────────────────────────────────────
-// 画面遷移ではなく「現在開いている最上位レイヤーを閉じる」動作にマップする。
-// 戻るの受け皿（sentinel）を前に何枚か積んでおき、端末の戻る1回で1枚使う。受け皿が無いまま戻るとアプリを離れる。
-//
-// **受け皿は利用者の操作（タップ・キー）の中で、1回の操作につき1枚だけ積む**（User報告 2026-12-05「一回分しか戻らない」）。
-// Android の Chrome は、操作なしで積んだ履歴の手前の項目を「戻るで読み飛ばす」印を付ける。しかも操作1回で
-// 読み飛ばされずに積めるのは1枚だけ（同じ操作で2枚目を積むと1枚目が読み飛ばしの対象になる）。
-// 以前は戻るを受けた popstate の中で積み直し、次は1回のタップで8枚積んでいたため、どちらも2回目の戻るで
-// アプリが閉じていた（品目のシート → 品目・在庫、スタッフ → スタッフ一覧 が1回分しか戻らない）。
-// 画面を1枚開くにはタップが要るので、タップごとに1枚足せば、開いた枚数より受け皿が少なくなることは無い。
-// 使い切ったときだけ popstate の中で1枚積む（最後の手段）。
-const BACK_DEPTH = 12
-// 今いる受け皿の深さ（1〜BACK_DEPTH）。受け皿の上にいなければ 0。ブラウザに聞くので実態とずれない
-function _sentinelDepth() {
-  try { const st = history.state; return st?.pwaLayer ? (Number(st.d) || 1) : 0 } catch (_) { return 0 }
-}
-// 受け皿が切れていたら1枚だけ積む（操作の外から呼ぶ所。読み飛ばされても無いよりよい）
-function _ensureBackSentinel() {
-  if (_allowExit || _sentinelDepth()) return
-  history.pushState({ pwaLayer: true, d: 1 }, '')
-}
-// 操作の中で1枚だけ積み足す（BACK_DEPTH 枚まで）。進む側に残っていた履歴はここで消える（同じ画面の受け皿だけ）。
-// キーの Enter → click のように1回の操作で2つ来ても2枚目は積まない
-let _lastTopUpAt = 0
-function _topUpBackSentinels(e) {
-  if (_allowExit) return
-  const now = e?.timeStamp ?? Date.now()
-  if (Math.abs(now - _lastTopUpAt) < 250) return
-  const d = _sentinelDepth()
-  if (d >= BACK_DEPTH) return
-  _lastTopUpAt = now
-  history.pushState({ pwaLayer: true, d: d + 1 }, '')
-}
-
-function _closeTopLayer() {
-  // 閉じると復旧できなくなるモーダル（取込の結果不明・取消必須）が開いているあいだは、
-  // 戻るでも画面を切り替えない。何も閉じずに true を返して戻る操作だけを消費する
-  // （false を返すと sentinel が積み直されず、次の戻るでアプリを離れてしまう）。
-  if (isBackBlocked())       { return true }
-  if (showExitConfirm.value) { showExitConfirm.value = false; return true }   // 戻る＝キャンセル
-  if (showMenu.value)        { showMenu.value = false;      return true }
-  if (leaveAsk.value)        { leaveAsk.value = false;      return true }
-  // 表示中のモーダル（useEscapeKey で積まれる）を、最後に開いたものから1枚ずつ閉じる。
-  // 画面ごとの戻り（ホームのタブ・独立ページ）より必ず先に見る（User報告 2026-10-01）
-  if (consumeModalLayerBack()) return true
-  if (memberHistoryTarget.value) { memberHistoryTarget.value = null; return true }
-  if (confirmState.value)    { onCancelConfirm();           return true }
-  if (candidateState.value)  { onCancelCandidate();         return true }
-  if (chatNotif.value)       { chatNotif.value = null;      return true }
-  if (showBarcode.value)      { showBarcode.value = false;      return true }
-  if (showUpgrade.value)      { showUpgrade.value = false;      return true }
-  if (showOnboarding.value)  { dismissOnboarding();         return true }
-  if (showReview.value)      { dismissReview();             return true }
-  if (showFeedback.value)    { showFeedback.value = false;  return true }
-  if (showNameModal.value)   { showNameModal.value = false; return true }
-  if (recountOpen.value)     { recountOpen.value = false; return true }
-  if (conflictOpen.value)    { conflictOpen.value = false; return true }
-  if (showChat.value)        { showChat.value = false;    return true }
-  if (showSync.value)        { showSync.value = false;    return true }
-  if (consumeInnerLayerBack()) return true   // 全画面レイヤーの内側モーダルを先に閉じる
-  if (showAxisAssign.value)  { showAxisAssign.value = false;  return true }
-  if (showOrderSchedule.value) { showOrderSchedule.value = false; return true }
-  if (consumeDeleteAccountBack()) return true
-  if (showDeleteAccount.value) { showDeleteAccount.value = false; return true }
-  if (settingsSection.value) { settingsSection.value = null;  return true }
-  if (PAGE_VIEWS.includes(currentView.value)) { currentView.value = _takePageReturn(); return true }
-  // これらは SessionListPage が持つ overlay なので、ホームに居るときだけ閉じる対象になる。
-  // view を見ずに拾うと、開いたまま棚卸へ入ったときに**セッション画面での戻るを消費**して
-  // しまい、1回目の戻るでは何も起きない（画面はセッションのまま）ように見える。
-  if (currentView.value === 'sessions' && dashboardOpen.value) { dashboardOpen.value = false; return true }
-  if (currentView.value === 'sessions' && settingsOpen.value)  { settingsOpen.value = false;  return true }
-  if (currentView.value === 'sessions' && historyOpen.value)   { historyOpen.value = false;   return true }
-  if (currentView.value === 'sessions' && ordersOpen.value)    { ordersOpen.value = false;    return true }
-  if (currentView.value === 'session-detail') { currentView.value = detailReturnView.value; return true }
-  if (currentView.value === 'guest-result') { onLeaveGuestResult(); return true }
-  if (currentView.value === 'auth')    { currentView.value = 'landing'; return true }
-  if (currentView.value === 'session') { onGoHome();                    return true }
-  // ホームが行き着く先（User決定 2026-12-04）。ログインしているならここから先へは戻らず終了の確認を出す
-  if (currentView.value === 'sessions') {
-    if (isAuthenticated.value) return false
-    currentView.value = 'landing'; return true
-  }
-  return false
+// ── 端末・ブラウザの戻る（nav.js）──────────────────────────────────────────────
+// 開いたもの（画面・シート・確認）は開いた順に層として積まれ、それぞれ履歴を1つ持つ。
+// 戻るはブラウザが1つ前の履歴へ戻るのを受け、その時より上に開いているものを閉じる（どの画面でも直前へ）。
+// 層の登録は各部品（useEscapeKey・useLayerWhile）と、このファイルの下の「App の層」。
+// ホームで何も開いていないところで戻ると、終了の確認を出す。
+function _onBrowserBack() {
+  handleBack({
+    // 閉じると復旧できなくなるモーダル（取込の結果不明・取消必須）が開いているあいだは何も閉じない
+    blocked: isBackBlocked,
+    onRoot: () => {
+      showExitConfirm.value = !showExitConfirm.value   // 確認が出ているときの戻る＝やめる
+      armRootGuard()
+    },
+  })
 }
 
 // アカウント削除の完了（DeleteAccountModal が既に token/ローカルデータを破棄済み）。
@@ -1642,42 +1567,23 @@ function onAccountDeleted() {
 // 終了確認。閉じるものが無いところまで戻ったら、いきなり離れずにここで一度止める。
 const showExitConfirm = ref(false)
 // true のあいだ戻るを横取りせず、そのままブラウザに通す（＝アプリを離れる）。
-let _allowExit = false
 let _exitHintTimer = null
-
-function _onBrowserBack() {
-  if (_allowExit) return              // 「終了する」を選んだあとの戻るは通す
-  const closed = _closeTopLayer()
-  // 閉じるものが無い＝次の戻るでアプリを離れる位置。確認を出して留まる。
-  if (!closed) showExitConfirm.value = true
-  _ensureBackSentinel()               // 前に積んだ受け皿が残っていれば何もしない
-}
 
 function onCancelExit() { showExitConfirm.value = false }
 
 function onConfirmExit() {
   showExitConfirm.value = false
-  _allowExit = true
+  allowExit()
   // 受け皿とその手前を戻ってアプリを離れる。webアプリは自分でウィンドウを閉じられないので、
   // 「履歴を戻り切る」以外に出口が無い。
-  const n = _sentinelDepth()
-  if (n > 0) history.go(-n)           // 受け皿を全部戻る
-  setTimeout(() => { if (_allowExit) history.back() }, n > 0 ? 80 : 0)   // その手前へ（＝離れる）
+  const atRoot = isAtRoot()
+  if (!atRoot) history.back()
+  setTimeout(() => history.back(), atRoot ? 0 : 80)
   // ホーム画面から起動した PWA など、手前に履歴が無い環境では上の戻るが空振りする。
-  // その場合はまだ生きているので、端末の戻るで抜けられることを伝える（_allowExit は
-  // 立てたままなので、次の戻るはそのまま通る）。
+  // その場合はまだ生きているので、端末の戻るで抜けられることを伝える（戻るはそのまま通る）。
   clearTimeout(_exitHintTimer)
-  _exitHintTimer = setTimeout(() => {
-    if (_allowExit) showToast('端末の戻るをもう一度押すと終了します', 4000, 'default')
-  }, 500)
+  _exitHintTimer = setTimeout(() => showToast('端末の戻るをもう一度押すと終了します', 4000, 'default'), 500)
 }
-
-// 受け皿を積む機会は2つ。
-// 1) 画面を触ったとき（_topUpBackSentinels）: 1回に1枚、BACK_DEPTH 枚まで積み足す。主の経路。
-//    view が変わらないまま中で段が進む画面（振り分け・シート）もここで足りる。
-// 2) view が変わったとき（_ensureBackSentinel）: 受け皿が1枚も無ければ1枚。
-//    ランディングで戻るを受けて受け皿を使い切ったあと、画面を進めた先での戻るが1回で離れないように。
-watch(currentView, () => _ensureBackSentinel())
 
 // 画面の移り変わりは右から入る（D-066）。ホーム・ランディングへ戻るときは動かさない（下にあったものが見えるだけ）
 const viewIn = ref(false)
@@ -1707,17 +1613,16 @@ function onPageBack() {
   currentView.value = _takePageReturn()
 }
 
-const _BACK_TOPUP_EVENTS = ['click', 'keydown']
 onMounted(() => {
-  _ensureBackSentinel()
+  initNavHistory()
   window.addEventListener('popstate', _onBrowserBack)
-  // capture + passive: 画面側の処理より先に見るだけで、タップは一切邪魔しない。
-  // 操作として認められる（読み飛ばされない履歴を積める）タップの click・キーの keydown で1枚ずつ
-  for (const ev of _BACK_TOPUP_EVENTS) window.addEventListener(ev, _topUpBackSentinels, { capture: true, passive: true })
+  // ホームのいちばん下の履歴の上に受け皿を1つ（タップの中で足すので Android でも読み飛ばされない）。
+  // ホームで戻ったときに、アプリを離れる前に終了の確認を出すため
+  window.addEventListener('click', armRootGuard, { capture: true, passive: true })
 })
 onUnmounted(() => {
   window.removeEventListener('popstate', _onBrowserBack)
-  for (const ev of _BACK_TOPUP_EVENTS) window.removeEventListener(ev, _topUpBackSentinels, { capture: true })
+  window.removeEventListener('click', armRootGuard, { capture: true })
   clearTimeout(_dissolvedTimer)
   _dissolvedTimer = null
 })
@@ -3622,6 +3527,29 @@ function dismissReview() {
   showReview.value = false
   track('review_dismissed')
 }
+
+// ── App の層（nav.js）──────────────────────────────────────────────────────────
+// 開いた順に戻る。部品の中で useEscapeKey を持つもの（チャット・ルーム・バーコード・アップグレード・
+// 設定の各項目・メンバーの履歴・発注の予定・アカウント削除）はその部品が積むので、ここでは積まない。
+// 名前のある層（'view:…'）は再読み込みで開き直す。
+useLayerWhile(() => currentView.value === 'session', () => onGoHome(), { key: 'view:session' })
+useLayerWhile(() => currentView.value === 'history', () => onPageBack(), { key: 'view:history' })
+useLayerWhile(() => currentView.value === 'session-detail', () => { currentView.value = detailReturnView.value })
+useLayerWhile(() => currentView.value === 'guest-result', () => onLeaveGuestResult())
+useLayerWhile(() => currentView.value === 'auth', () => { currentView.value = 'landing' })
+useLayerWhile(() => currentView.value === 'sessions' && !isAuthenticated.value, () => { currentView.value = 'landing' })
+useLayerWhile(() => showAxisAssign.value, () => { showAxisAssign.value = false })
+useLayerWhile(() => recountOpen.value, () => { recountOpen.value = false })
+useLayerWhile(() => conflictOpen.value, () => { conflictOpen.value = false })
+useLayerWhile(() => showOnboarding.value && currentView.value === 'session', () => dismissOnboarding())
+useLayerWhile(() => confirmState.value, () => onCancelConfirm())
+useLayerWhile(() => candidateState.value, () => onCancelCandidate())
+useLayerWhile(() => showNameModal.value, () => { showNameModal.value = false })
+useLayerWhile(() => showFeedback.value, () => { showFeedback.value = false })
+useLayerWhile(() => showReview.value, () => dismissReview())
+useLayerWhile(() => leaveAsk.value, () => { leaveAsk.value = false })
+registerRestorer('view', v => { if (v === 'history' && isAuthenticated.value) openPage('history') })
+
 </script>
 
 <template>

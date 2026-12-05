@@ -1,10 +1,9 @@
 // リロードしても同じページに留まる（データ管理・履歴カレンダー・仕入れ）。
 //
-// このアプリはURLルーティングを持たないので、行き先は localStorage の保存値で決まる。
+// このアプリはURLルーティングを持たない。行き先はブラウザの履歴に持たせた層の並び（nav.js）で決まる。
 // 守りたい契約:
-//   ・独立ページ3つだけが対象。ホーム・セッションから再読込したら従来どおりの行き先
-//   ・進行中セッションは保存ページより優先する（数えかけの棚卸へ戻せないほうが実害が大きい）
-//   ・仕入れはタブまで戻す
+//   ・再読み込みは開いていた画面のまま（User 2026-12-05）
+//   ・履歴が無い（アプリを開き直した）ときは、進行中セッションへ入る
 import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from 'vitest'
 import { createApp, nextTick } from 'vue'
 
@@ -27,8 +26,8 @@ async function flush(n = 6) {
   for (let i = 0; i < n; i++) await nextTick()
 }
 
-async function mountApp() {
-  window.history.replaceState({}, '', '/')
+async function mountApp({ keepHistory = false } = {}) {
+  if (!keepHistory) window.history.replaceState({}, '', '/')
   const { default: App } = await import('./App.vue')
   apiFetchMock.mockImplementation((path) => {
     if (path === '/store/STOREA') return Promise.resolve({ shopCode: 'STOREA', activeRoom: null })
@@ -51,7 +50,7 @@ async function reload() {
   app.unmount(); host.remove()
   app = null; host = null
   vi.resetModules()
-  return mountApp()
+  return mountApp({ keepHistory: true })
 }
 
 const button = (label) => [...host.querySelectorAll('button')].find(b => b.textContent.includes(label))
@@ -113,7 +112,8 @@ describe('再読込しても同じページに留まる', () => {
     expect(host.querySelector('.jp .jm')).not.toBeNull()
   }, 20000)
 
-  it('設定（データ管理）はホームのショートカットから重ねて開く画面。再読み込みではホームに戻る', async () => {
+  // 再読み込みは開いていた画面のまま（User 2026-12-05・nav.js）
+  it('設定（データ管理）も再読み込みで開いたまま', async () => {
     await mountApp()
     await seedItems()
     // 設定はタブをやめ、ホームのショートカットから開く（User決定 2026-11-27）
@@ -123,11 +123,11 @@ describe('再読込しても同じページに留まる', () => {
 
     await reload()
     expect(view()).toBe('sessions')
-    expect(host.querySelector('.stp')).toBeNull()
-    expect(viewName()).toBe('ホーム')
+    expect(host.querySelector('.stp .mp')).toBeTruthy()
   }, 20000)
 
-  it('進行中セッションは保存ページより優先する', async () => {
+  // 再読み込みは見ていた画面のまま。進行中の棚卸へは、アプリを開き直したとき（履歴が無いとき）だけ入る
+  it('進行中セッションがあっても、再読み込みは見ていた画面のまま', async () => {
     await mountApp()
     await seedItems()
     await click(host.querySelector('.ht-bh-go [aria-label="カレンダーを開く"]'))
@@ -139,6 +139,20 @@ describe('再読込しても同じページに留まる', () => {
     }))
 
     await reload()
+    expect(view()).toBe('sessions')
+    expect(host.querySelector('.jp .jm')).not.toBeNull()
+  }, 20000)
+
+  it('アプリを開き直したとき（履歴が無い）は進行中セッションへ入る', async () => {
+    await mountApp()
+    await seedItems()
+    localStorage.setItem('_pending_session_v1', JSON.stringify({
+      id: 'sess-1', shopCode: 'STOREA', status: 'active',
+      startedAt: new Date().toISOString(), itemCount: 0,
+    }))
+    app.unmount(); host.remove(); app = null; host = null
+    vi.resetModules()
+    await mountApp()
     expect(view()).toBe('session')
   }, 20000)
 

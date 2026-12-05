@@ -6,12 +6,12 @@
  * - 記録: 日ごとに1行。未完了・手つかずは赤で残す（持ち越さない）。「今日はなし」は理由つき
  * - スタッフも作れる（やることを作れる人・2026-11-05）。直すのは作った人と管理者
  */
+import { useEscapeKey, useLayerWhile } from '../composables/useEscapeKey.js'
 import { ref, computed, onUnmounted } from 'vue'
 import {
   checklists, checklistRuns, canEditChecklists, canEditChecklist,
 } from '../composables/useChecklists.js'
 import { checklistHistory, whenLabel, slotsOf, repeatKind, isSimple } from '../services/checklistSchedule.js'
-import { registerInnerLayerCloser } from '../composables/appMenuState.js'
 
 const props = defineProps({
   historyOf: { type: Object, default: null },   // 開いたらすぐこの表の記録
@@ -51,7 +51,8 @@ function back() {
   if (view.value === 'list' || direct) emit('close')
   else view.value = 'list'
 }
-onUnmounted(registerInnerLayerCloser(() => { back(); return true }))
+useEscapeKey(() => emit('close'))
+useLayerWhile(() => !direct && view.value !== 'list', () => { view.value = 'list' })
 const title = computed(() => (view.value === 'history' ? `${target.value?.name ?? ''}の記録` : '定期'))
 </script>
 

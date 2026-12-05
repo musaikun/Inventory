@@ -25,5 +25,6 @@ export default defineConfig({
     environment: 'jsdom',
     globals: true,
     include: ['src/**/*.test.js'],
+    setupFiles: ['./src/test-stubs/resetHistory.js'],
   },
 })

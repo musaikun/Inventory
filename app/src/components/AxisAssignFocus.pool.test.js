@@ -194,19 +194,19 @@ describe('AxisAssignFocus — 振り分け中に一覧から非表示', () => {
 
 describe('AxisAssignFocus — 振り分け画面からの戻る', () => {
   it('開いているものが無ければ、戻るはこの画面を閉じる（ひとつ前へ返す）', async () => {
-    const { consumeInnerLayerBack } = await import('../composables/appMenuState.js')
+    const { consumeModalLayerBack } = await import('../composables/appMenuState.js')
     await mount()
-    expect(consumeInnerLayerBack()).toBe(false)   // App へ渡す＝データ管理へ戻る
+    expect(consumeModalLayerBack()).toBe(false)   // App へ渡す＝データ管理へ戻る
   })
 
   it('モーダルが開いていれば、そちらを先に閉じる', async () => {
-    const { consumeInnerLayerBack } = await import('../composables/appMenuState.js')
+    const { consumeModalLayerBack } = await import('../composables/appMenuState.js')
     await mount()
     // 中央カードのカウント＝振り分け済みシートを開くボタン
     await click(host.querySelector('.af-gcard.on .af-gcount'))
     expect(host.querySelector('.af-sheet')).toBeTruthy()
 
-    expect(consumeInnerLayerBack()).toBe(true)
+    expect(consumeModalLayerBack()).toBe(true)
     await nextTick()
     expect(host.querySelector('.af-sheet')).toBeNull()
     expect(centre()).toBe('冷蔵庫')                // 振り分け先は変わらない
@@ -214,14 +214,14 @@ describe('AxisAssignFocus — 振り分け画面からの戻る', () => {
   })
 
   it('非表示の確認も、戻るで先に閉じる', async () => {
-    const { consumeInnerLayerBack } = await import('../composables/appMenuState.js')
+    const { consumeModalLayerBack } = await import('../composables/appMenuState.js')
     await mount()
     const el = await swipe('豚バラ', -60)
     await release(el)
     await click(action())
     expect(dialog()).toBeTruthy()
 
-    expect(consumeInnerLayerBack()).toBe(true)
+    expect(consumeModalLayerBack()).toBe(true)
     await nextTick()
     expect(dialog()).toBeNull()
     expect(cfg.config.hiddenItems).not.toContain('豚バラ')

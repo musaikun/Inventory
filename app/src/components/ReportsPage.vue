@@ -18,7 +18,7 @@ import { viewCols, fmtCell, downloadReport, printReport } from '../utils/reportF
 import { localDateKey } from '../utils/localDate.js'
 
 const emit = defineEmits(['close', 'data'])
-useEscapeKey(() => emit('close'))
+// 戻るは DataPort の層が受ける（開いているのは DataPort の picker）
 const { config } = useConfig()
 const { getSnapshots } = useHistory()
 const { getMovements, getAllMovements } = useMovements()

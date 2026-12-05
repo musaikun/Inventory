@@ -9,7 +9,6 @@ import LineIcon from './LineIcon.vue'
 import { ref, computed, onMounted, onUnmounted, nextTick, watch } from 'vue'
 import { useEscapeKey } from '../composables/useEscapeKey.js'
 import { useFocusTrap } from '../composables/useFocusTrap.js'
-import { registerDeleteAccountBackHandler } from '../composables/appMenuState.js'
 import { deleteAccount, clearAuthLocal, storeName } from '../composables/useAuth.js'
 import { shopCode } from '../composables/useStore.js'
 import { unsubscribePushLocal } from '../composables/usePush.js'
@@ -68,15 +67,7 @@ useEscapeKey(() => { if (phase.value !== 'deleting' && phase.value !== 'done') r
 // フォーカスをモーダル内へ閉じ込め、閉じたら開く前の要素へ戻す
 const { focusFirst } = useFocusTrap(sheetRef)
 
-let unregisterBackHandler = null
-onMounted(() => {
-  unregisterBackHandler = registerDeleteAccountBackHandler(() => {
-    if (phase.value === 'deleting' || phase.value === 'done') return
-    requestClose()
-  })
-  nextTick(() => pinRef.value?.focus())
-})
-onUnmounted(() => { unregisterBackHandler?.() })
+onMounted(() => nextTick(() => pinRef.value?.focus()))
 
 // 局面が変わると前の局面の要素は v-if で DOM から消えるため、
 // フォーカスが body へ落ちてトラップが空回りする。新しい局面の先頭へ移す。

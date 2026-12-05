@@ -4,17 +4,14 @@
  * **訊いている間だけ mount する**（v-if）。useEscapeKey は mount 中ずっと「戻る」で閉じる層を
  * 積むので、出しっぱなしにすると何も出ていないのに戻るを1回食う。
  */
+import { useEscapeKey, useLayerWhile } from '../composables/useEscapeKey.js'
 import { onMounted, onUnmounted, ref } from 'vue'
 import { confirmState, answerConfirm } from '../composables/askConfirm.js'
-import { useEscapeKey } from '../composables/useEscapeKey.js'
-import { registerInnerLayerCloser } from '../composables/appMenuState.js'
 
 useEscapeKey(() => answerConfirm(false))
 // 文字を訊くときは、開いたらすぐ打てるように
 const inputRef = ref(null)
 onMounted(() => { inputRef.value?.focus(); inputRef.value?.select?.() })
-// 端末の戻るは「取りやめ」
-onUnmounted(registerInnerLayerCloser(() => { answerConfirm(false); return true }))
 </script>
 
 <template>
