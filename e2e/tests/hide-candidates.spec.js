@@ -45,3 +45,34 @@ test('棚卸: 左へ払うと0、右へ払うとあとで数える。候補に�
   await page.locator('.hm-tabs').getByRole('tab', { name: /非表示中/ }).click()
   await expect(page.locator('.hm-pane[data-k="hidden"] .hm-row')).toContainText('なす')
 })
+
+test('棚卸: 長押しでまとめて選び、数を入れる・あとで数える', async ({ page }) => {
+  acceptDialogs(page)
+  await registerStore(page)
+  await startFirstStocktake(page)
+  await addItemWithQty(page, 'トマト', 3)
+  await addItemWithQty(page, 'なす', 2)
+  await addItemWithQty(page, '塩', 1)
+  const row = n => page.locator(`.item-row[data-item="${n}"]`)
+
+  // 右クリック（＝長押し）→ 何をまとめてするか選ぶ → 品目を押して選ぶ → 帯で決める
+  await row('トマト').locator('.td-name').click({ button: 'right' })
+  await page.locator('.bk-sheet .bk-b', { hasText: '数を入れる' }).click()
+  await row('なす').locator('.td-name').click()
+  await page.locator('.bk-go').click()
+  await page.locator('.cf-input').fill('5')
+  await page.locator('.cf-acts .cf-btn.pri').click()
+  // もう数が入っている品目はまとめて1回だけ確かめる
+  await expect(page.getByText('2品目はもう数が入っています')).toBeVisible()
+  await page.getByRole('button', { name: '書き換える' }).click()
+  await expect(page.getByText('2品目を 5 にしました')).toBeVisible()
+  await expect(qtyCell(page, 'トマト')).toContainText('5')
+  await expect(qtyCell(page, 'なす')).toContainText('5')
+  await expect(qtyCell(page, '塩')).toContainText('1')
+
+  await page.waitForTimeout(500)
+  await row('塩').locator('.td-name').click({ button: 'right' })
+  await page.locator('.bk-sheet .bk-b', { hasText: 'あとで数える' }).click()
+  await page.locator('.bk-go').click()
+  await expect(row('塩').locator('.recount-flag-badge')).toBeVisible()
+})

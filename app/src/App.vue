@@ -94,7 +94,7 @@ import StocktakeDoneSheet from './components/StocktakeDoneSheet.vue'
 import OrderUndecidedSheet from './components/OrderUndecidedSheet.vue'
 import ConfirmSheet from './components/ConfirmSheet.vue'
 import GuestDoneView from './components/GuestDoneView.vue'
-import { askConfirm, answerConfirm, confirmState as askState } from './composables/askConfirm.js'
+import { askConfirm, askText, answerConfirm, confirmState as askState } from './composables/askConfirm.js'
 import { checkLedgerOnOpen } from './composables/useLedgerCheck.js'
 import StaffJoinPage from './components/StaffJoinPage.vue'
 import { openJournalDay } from './components/JournalPage.vue'
@@ -123,7 +123,7 @@ const { needRefresh, updateServiceWorker } = useRegisterSW({ immediate: true })
 const proReviewBuild = isProReviewEnvironment()
 
 // ── Config（動的品目リスト）────────────────────────────────────────────────────
-const { config, dictionary, masterDict, registerAlias, clearConfig, loadSampleData, setEmptyList, snapshotConfig, restoreConfigSnapshot, addItem, updateConfigItem, removeConfigItem, setItemCategory, setItemExtras, setItemTag, hideItem, unhideItem, hideItems, unhideItems, serializeConfigData } = useConfig()
+const { config, dictionary, masterDict, registerAlias, clearConfig, loadSampleData, setEmptyList, snapshotConfig, restoreConfigSnapshot, addItem, updateConfigItem, removeConfigItem, setItemCategory, setItemExtras, setItemTag, hideItem, unhideItem, hideItems, unhideItems, serializeConfigData, markHideCandidate } = useConfig()
 
 // ── Inventory ──────────────────────────────────────────────────────────────────
 const {
@@ -3271,22 +3271,69 @@ function onTableUpdate({ item, qty, unit }) {
 // 行を左へ払って 0 を入れる（D-067）。数え終わって「無い」と分かった品目を、入力の画面を開かずに決める
 async function onSwipeZero(item) {
   if (inputLocked.value || isCompleted.value) return
-  if (syncActive.value && (lockedIngredients.has(item) || conflictQueue.value.some(c => c.ingredient === item))) {
-    showToast(`「${item}」の競合を先に解決してください`, 2500, 'warning')
-    return
-  }
+  if (_conflicted(item)) { showToast(`「${item}」の競合を先に解決してください`, 2500, 'warning'); return }
   const cur = inventory[item] ?? null
-  const unit = cur?.unit ?? config.units?.[item] ?? ''
   // もう数が入っている品目は確かめる（払い間違いで数を消さない・User 2026-12-05）
   if (cur && Number(cur.qty) === 0) return
-  if (cur && !await askConfirm({ title: `「${item}」を 0 にしますか？`, body: `いまの数 ${cur.qty}${unit}`, ok: '0 にする' })) return
+  if (cur && !await askConfirm({ title: `「${item}」を 0 にしますか？`, body: `いまの数 ${cur.qty}${cur.unit ?? ''}`, ok: '0 にする' })) return
   if (inputLocked.value || isCompleted.value) return
-  const name = deviceName.value || '名前未設定'
-  setItem(item, 0, unit, false, name)
-  markActivity()
-  if (syncActive.value) broadcastUpdate(item, 0, unit, name, false)
-  else _localAudit(item, cur ? 'overwrite' : 'new', 0, 0, unit)
+  _setQtyDirect(item, 0)
   showToast(`${item} を 0 にしました`)
+}
+const _conflicted = item => syncActive.value && (lockedIngredients.has(item) || conflictQueue.value.some(c => c.ingredient === item))
+// 入力の画面を通さずに数を決める（払う・まとめて）。記録と配信は入力の画面と同じ
+function _setQtyDirect(item, q) {
+  const cur = inventory[item] ?? null
+  const unit = cur?.unit ?? config.units?.[item] ?? ''
+  const name = deviceName.value || '名前未設定'
+  setItem(item, q, unit, false, name)
+  markActivity()
+  if (syncActive.value) broadcastUpdate(item, q, unit, name, false)
+  else _localAudit(item, cur ? 'overwrite' : 'new', q, q, unit)
+}
+
+// 長押しでまとめて（User 2026-12-05）。0・数・あとで数える・非表示の候補を、選んだ品目に一度に
+async function onBulk({ action, items }) {
+  if (inputLocked.value || isCompleted.value || !items?.length) return
+  const name = deviceName.value || '名前未設定'
+  if (action === 'candidate') {
+    let n = 0
+    for (const it of items) if (markHideCandidate(it, name)) n++
+    showToast(`${n}品目を非表示の候補にしました`)
+    return
+  }
+  if (action === 'later') {
+    let n = 0
+    for (const it of items) {
+      if (recountFlags[it]) continue
+      setRecountFlag(it, true, name)
+      if (syncActive.value) broadcastRecountFlag(it, true)
+      else { const cur = inventory[it]; _localAudit(it, 'flag_recount', 0, cur?.qty ?? 0, cur?.unit ?? '') }
+      n++
+    }
+    markActivity()
+    showToast(`${n}品目を“あとで数える”にしました`, 2400, 'warning')
+    return
+  }
+  let q = 0
+  if (action === 'qty') {
+    const v = await askText({ title: `${items.length}品目に入れる数`, placeholder: '例：1', inputmode: 'decimal', maxLength: 10,
+      validate: x => (Number.isFinite(Number(x)) && Number(x) >= 0 ? '' : '0 以上の数字で入れてください') })
+    if (v == null) return
+    q = Math.round(Number(v) * 10000) / 10000
+  }
+  const targets = items.filter(it => !_conflicted(it))
+  // もう数が入っている品目があれば、まとめて1回だけ確かめる
+  const filled = targets.filter(it => inventory[it] && Number(inventory[it].qty) !== q)
+  if (filled.length && !await askConfirm({
+    title: `${filled.length}品目はもう数が入っています`,
+    body: `${filled.slice(0, 5).join('、')}${filled.length > 5 ? ` ほか${filled.length - 5}品目` : ''}\n${q} に書き換えますか？`,
+    ok: '書き換える',
+  })) return
+  if (inputLocked.value || isCompleted.value) return
+  for (const it of targets) _setQtyDirect(it, q)
+  const skipped = items.length - targets.length
+  showToast(`${targets.length}品目を ${q} にしました${skipped ? `（競合中の${skipped}品目はそのまま）` : ''}`)
 }
 
 // ── 品目追加・編集フォーム（音声検索下） ──────────────────────────────────────
@@ -4073,6 +4120,7 @@ function dismissReview() {
         @edit-item="startEditItem"
         @delete-item="onDeleteConfigItem"
         @swipe-zero="onSwipeZero"
+        @bulk="onBulk"
         @swipe-later="item => onToggleRecountFlag(item, !recountFlags[item])"
       />
 

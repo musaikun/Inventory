@@ -25,7 +25,7 @@ onUnmounted(registerInnerLayerCloser(() => { answerConfirm(false); return true }
         <p v-if="confirmState.body" class="cf-body">{{ confirmState.body }}</p>
         <template v-if="confirmState.input">
           <input
-            ref="inputRef" v-model="confirmState.value" class="cf-input" type="text" enterkeyhint="done"
+            ref="inputRef" v-model="confirmState.value" class="cf-input" type="text" enterkeyhint="done" :inputmode="confirmState.inputmode || undefined"
             :placeholder="confirmState.placeholder" :maxlength="confirmState.maxLength" :aria-label="confirmState.title"
             :aria-invalid="confirmState.error ? 'true' : undefined"
             @input="confirmState.error = ''" @keydown.enter.prevent="answerConfirm(true)"

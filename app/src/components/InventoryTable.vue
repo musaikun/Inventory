@@ -5,6 +5,7 @@ import { ref, computed, reactive, watch, nextTick, onUnmounted } from 'vue'
 import { useConfig, ROUTE } from '../composables/useConfig.js'
 import { STORAGE_KEYS } from '../utils/storageKeys.js'
 import { useRowSwipeActions, REVEAL_AT } from '../composables/useRowSwipeActions.js'
+import { useLayerWhile } from '../composables/useEscapeKey.js'
 import { sortHiddenByRecent, hiddenAtLabel } from '../utils/hiddenItems.js'
 import { useHorizontalSwipe } from '../composables/useSwipe.js'
 import { isSupplyItem, normalize } from '../utils/itemMatcher.js'
@@ -51,6 +52,7 @@ const props = defineProps({
   // 行の左スワイプ（非表示）と取り合うので、行を操作できない確認用の表でだけ使う
   swipeTabs:        { type: Boolean, default: false },
   // 棚卸の行を左右に払う（D-067）: 右＝あとで数える（swipe-later）・左＝0 を入れる（swipe-zero）。
+  // 長押しでまとめて（先に操作を選び、品目を選んで bulk を出す・User 2026-12-05）も同じ条件。
   // 非表示は行の操作から外した（品目整理の「非表示」でまとめて扱う）
   swipeActions:     { type: Boolean, default: false },
   // 連続入力・進捗のヘッダー行を出さない（ホームの在庫。件数はチップで出す・User決定 2026-10-04）
@@ -67,7 +69,7 @@ const props = defineProps({
   openStateKey:     { type: String,  default: '' },
 })
 
-const emit = defineEmits(['update', 'remove', 'tap', 'edit-item', 'delete-item', 'swipe-zero', 'swipe-later', 'progress-tap'])
+const emit = defineEmits(['update', 'remove', 'tap', 'edit-item', 'delete-item', 'swipe-zero', 'swipe-later', 'bulk', 'progress-tap'])
 
 // 品目名の正規化はキャッシュする。1000品目の一覧では1打鍵ごとに全件を
 // normalize することになり、端末によっては入力が引っかかる。品目名は不変なので使い回せる。
@@ -632,7 +634,9 @@ function hiddenAtOf(item) { return hiddenAtLabel(config.value.hiddenAt?.[item]) 
 
 function rowClick(item) {
   if (props.preview) return
+  if (_lpFired) { _lpFired = false; return }                                     // 長押しの指を離したときの click
   if (consumeClick()) return                                                    // 直前がスワイプ操作
+  if (bulk.value) { toggleBulk(item); return }                                   // まとめて選んでいる間は選ぶ・外す
   if (props.conflictLocked?.has(item)) return
   emit('tap', item)
 }
@@ -736,12 +740,64 @@ function confirmDelete(item) {
 // ── 行を左右に払う（棚卸だけ・D-067）──────────────────────────────────────────
 const {
   swipeItem, swipeDx, swipeDragging, swipeSide, swipeReady, swipeColor,
-  onRowTouchStart, onRowTouchMove, onRowTouchEnd, onRowTouchCancel, consumeClick,
+  onRowTouchStart, onRowTouchMove, onRowTouchEnd, onRowTouchCancel, consumeClick, resetSwipe,
 } = useRowSwipeActions({
-  enabled: () => props.swipeActions && !props.readOnly && !props.orderMode && !props.preview,
+  enabled: () => swipeEnabled() && !bulk.value,
   onLeft:  item => emit('swipe-zero', item),
   onRight: item => emit('swipe-later', item),
 })
+// ── 長押しでまとめて（棚卸だけ・User 2026-12-05）──
+// 長押し → 何をまとめてするか選ぶ → 品目を押して選ぶ → 下の帯で決める。長押しした品目は最初から選んである。
+// 指が少しでも動いたら長押しにしない（縦のスクロール・左右に払うと取り違えない）
+function swipeEnabled() { return props.swipeActions && !props.readOnly && !props.orderMode && !props.preview }
+const BULK = [
+  { k: 'zero', label: '0 にする', verb: 'を 0 にする' },
+  { k: 'qty', label: '数を入れる', verb: 'に数を入れる' },
+  { k: 'later', label: 'あとで数える', verb: 'をあとで数える' },
+  { k: 'candidate', label: '非表示の候補にする', verb: 'を非表示の候補にする' },
+]
+const bulkMenu = ref(null)   // 長押しした品目（操作を選ぶシートを出している）
+const bulk = ref(null)       // { action, picked: Set }
+const bulkVerb = computed(() => BULK.find(b => b.k === bulk.value?.action)?.verb ?? '')
+let _lpT = null, _lpX = 0, _lpY = 0, _lpFired = false
+const LONG_MS = 500
+function _lpStart(e, item) {
+  if (!swipeEnabled() || bulk.value || bulkMenu.value) return
+  const t = e.changedTouches?.[0]
+  if (!t) return
+  _lpX = t.clientX; _lpY = t.clientY; _lpFired = false
+  clearTimeout(_lpT)
+  _lpT = setTimeout(() => { _lpT = null; _lpFired = true; resetSwipe(); navigator.vibrate?.(12); bulkMenu.value = item }, LONG_MS)
+}
+function _lpMove(e) {
+  if (!_lpT) return
+  const t = e.changedTouches?.[0]
+  if (t && (Math.abs(t.clientX - _lpX) > 8 || Math.abs(t.clientY - _lpY) > 8)) { clearTimeout(_lpT); _lpT = null }
+}
+function _lpEnd() { clearTimeout(_lpT); _lpT = null; if (_lpFired) setTimeout(() => { _lpFired = false }, 350) }   // 離した直後の click だけ捨てる
+// PC の右クリック・Android の長押しで来る contextmenu（タッチの長押しで開いていれば重ねない）
+function onRowContext(e, item) {
+  if (!swipeEnabled() || bulk.value) return
+  e.preventDefault()
+  if (!bulkMenu.value) bulkMenu.value = item
+}
+function pickBulk(k) { const it = bulkMenu.value; bulkMenu.value = null; if (it) bulk.value = { action: k, picked: new Set([it]) } }
+function toggleBulk(item) {
+  const s = new Set(bulk.value.picked)
+  s.has(item) ? s.delete(item) : s.add(item)
+  bulk.value = { ...bulk.value, picked: s }
+}
+function runBulk() {
+  const b = bulk.value
+  if (!b?.picked.size) return
+  bulk.value = null
+  emit('bulk', { action: b.action, items: [...b.picked] })
+}
+useLayerWhile(() => bulkMenu.value, () => { bulkMenu.value = null })
+useLayerWhile(() => bulk.value, () => { bulk.value = null })
+watch(swipeEnabled, on => { if (!on) { bulk.value = null; bulkMenu.value = null } })
+onUnmounted(() => clearTimeout(_lpT))
+
 const swipeLabel = computed(() => {
   if (swipeSide.value === 'left') return swipeReady.value ? '離すと 0' : '0'
   const on = !!props.recountFlags?.[swipeItem.value]
@@ -1037,17 +1093,18 @@ function fmtYen(n) {
           <!-- 品目行（展開中のみ表示） -->
           <tr v-else
               v-show="_isRowVisible(row)"
-              :class="{ filled: orderMode ? _isFilled(row.item) : row.entry !== null, 'read-only': readOnly, typing: typingMap?.[row.item], conflict: conflictLocked?.has(row.item), highlight: highlightItems?.[row.item], 'swipe-dragging': swipeDragging && swipeItem === row.item }"
+              :class="{ filled: orderMode ? _isFilled(row.item) : row.entry !== null, 'read-only': readOnly, typing: typingMap?.[row.item], conflict: conflictLocked?.has(row.item), highlight: highlightItems?.[row.item], 'swipe-dragging': swipeDragging && swipeItem === row.item, 'bulk-on': !!bulk, picked: bulk?.picked.has(row.item) }"
               :style="swipeItem === row.item ? { transform: `translateX(${swipeDx}px)` } : null"
               :tabindex="0"
               :data-item="row.item"
               class="item-row"
               @click="rowClick(row.item)"
               @keydown="onRowKeydown($event, row.item)"
-              @touchstart.passive="onRowTouchStart($event, row.item)"
-              @touchmove.passive="onRowTouchMove"
-              @touchend="onRowTouchEnd($event)"
-              @touchcancel="onRowTouchCancel">
+              @touchstart.passive="onRowTouchStart($event, row.item); _lpStart($event, row.item)"
+              @touchmove.passive="onRowTouchMove($event); _lpMove($event)"
+              @touchend="onRowTouchEnd($event); _lpEnd()"
+              @touchcancel="onRowTouchCancel(); _lpEnd()"
+              @contextmenu="onRowContext($event, row.item)">
             <td v-if="hasImages" class="td-avatar">
               <button v-if="imageUrlOf(row.item)" type="button" class="row-avatar" :aria-label="`${row.item}の写真を見る`" @click.stop="viewImage = row.item">
                 <img :src="imageUrlOf(row.item)" alt="" loading="lazy" decoding="async" />
@@ -1173,6 +1230,25 @@ function fmtYen(n) {
       </tfoot>
     </table>
     </div>
+
+    <!-- 長押しでまとめて: 先に何をするか選ぶ → 品目を押して選ぶ → 下の帯で決める -->
+    <Teleport to="body">
+      <div v-if="bulkMenu" class="modal-overlay pt-fade" @click.self="bulkMenu = null">
+        <div class="modal-sheet bk-sheet" role="dialog" aria-modal="true" aria-label="まとめて">
+          <div class="sheet-handle"></div>
+          <div class="bk-h"><b>まとめて</b><small>「{{ bulkMenu }}」と、このあと選ぶ品目に</small></div>
+          <button v-for="a in BULK" :key="a.k" type="button" class="bk-b" @click="pickBulk(a.k)">{{ a.label }}</button>
+          <button type="button" class="bk-cancel" @click="bulkMenu = null">やめる</button>
+        </div>
+      </div>
+      <div v-if="bulk" class="bk-bar" role="region" aria-label="まとめて選ぶ">
+        <span class="bk-tip">品目を押して選ぶ</span>
+        <div class="bk-acts">
+          <button type="button" class="bk-x" @click="bulk = null">やめる</button>
+          <button type="button" class="bk-go" :disabled="!bulk.picked.size" @click="runBulk">{{ bulk.picked.size }}品目{{ bulkVerb }}</button>
+        </div>
+      </div>
+    </Teleport>
 
     <!-- 写真を大きく見る -->
     <ItemImageViewer v-if="viewImage && config.images?.[viewImage]" :item="viewImage" :image-ref="config.images[viewImage]" @close="viewImage = null" />
@@ -1471,6 +1547,27 @@ function fmtYen(n) {
   transition: transform 0.28s cubic-bezier(0.22, 0.61, 0.36, 1);
 }
 .item-row.swipe-dragging { transition: none; }   /* ドラッグ中は指に即追従 */
+
+/* 長押しでまとめて */
+.item-row { -webkit-touch-callout: none; }
+.item-row.bulk-on { cursor: pointer; }
+.item-row.picked { background: #e3f2f6 !important; }
+/* 選ぶ丸は ::before（名前の文字ノードを先頭に保つ） */
+.item-row.bulk-on .name-main::before { content: '✓'; display: inline-grid; place-items: center; box-sizing: border-box; width: 20px; height: 20px; margin-right: 6px; border-radius: 50%; border: 2px solid #9fb6bc; color: transparent; font-size: 12px; font-weight: 900; vertical-align: -3px; }
+.item-row.bulk-on.picked .name-main::before { background: var(--primary, #0e7490); border-color: var(--primary, #0e7490); color: #fff; }
+.bk-sheet { display: grid; gap: 8px; }
+.bk-h { display: grid; gap: 2px; margin: 2px 0 6px; }
+.bk-h b { font-size: 16px; color: #12303a; }
+.bk-h small { font-size: 12px; color: #4c6a72; }
+.bk-b { min-height: 50px; border: 1.5px solid #d6e6ea; border-radius: 12px; background: #fff; font: inherit; font-size: 15px; font-weight: 800; color: #12303a; cursor: pointer; }
+.bk-b:active { background: #e3f2f6; }
+.bk-cancel { min-height: 44px; border: none; background: none; font: inherit; font-size: 14px; font-weight: 700; color: #4c6a72; cursor: pointer; }
+.bk-bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 90; display: grid; gap: 6px; padding: 10px 14px calc(10px + env(safe-area-inset-bottom, 0px)); background: #fff; border-top: 1px solid #d6e6ea; box-shadow: 0 -6px 18px rgba(0,0,0,.08); animation: pt-up var(--pt-dur, .26s) var(--pt-ease, ease); }
+.bk-tip { font-size: 12px; font-weight: 700; color: #4c6a72; text-align: center; }
+.bk-acts { display: flex; gap: 8px; }
+.bk-x { flex: none; min-height: 50px; padding: 0 16px; border: none; border-radius: 12px; background: #eef4f6; color: #3d545d; font: inherit; font-size: 15px; font-weight: 800; cursor: pointer; }
+.bk-go { flex: 1; min-height: 50px; border: none; border-radius: 12px; background: var(--primary, #0e7490); color: #fff; font: inherit; font-size: 15px; font-weight: 800; cursor: pointer; }
+.bk-go:disabled { opacity: .45; cursor: default; }
 
 /* 払った側の後ろから出る帯。幅＝払った量。色は灰から操作の色へ（決まる位置で濃くなる） */
 .row-action {
