@@ -73,7 +73,7 @@ test('再読み込みは開いていた画面のまま: スタッフ → 人 で
   await expect(page.locator('.sp2')).toHaveCount(0)
 })
 
-test('再読み込みは開いていた画面のまま: 業務のカレンダー', async ({ page }) => {
+test('再読み込みは開いていた画面のまま: 業務のカレンダー・一覧', async ({ page }) => {
   acceptDialogs(page)
   await registerStore(page)
   await page.locator('.ht-modes').getByRole('tab', { name: '本日の状況' }).click(); await page.waitForTimeout(600)
@@ -82,6 +82,11 @@ test('再読み込みは開いていた画面のまま: 業務のカレンダー
 
   await page.reload()
   await expect(page.locator('section.sub[aria-label="業務"]')).toBeVisible()
+  await expect(page.locator('.jp-main.cal')).toHaveCount(1)   // カレンダーのまま
+  await page.locator('.jp-modes').getByRole('tab', { name: '一覧' }).click()
+  await expect(page.locator('.jp-main.list')).toHaveCount(1)
+  await page.reload()
+  await expect(page.locator('.jp-main.list')).toHaveCount(1)   // 一覧のまま
   await back(page)
   await expect(page.locator('section.sub[aria-label="業務"]')).toHaveCount(0)
 })

@@ -113,6 +113,26 @@ describe('再読込しても同じページに留まる', () => {
   }, 20000)
 
   // 再読み込みは開いていた画面のまま（User 2026-12-05・nav.js）
+  it('業務の一覧（とその日）・カレンダーのどちらを見ていたかも残る', async () => {
+    await mountApp()
+    await seedItems()
+    await click(host.querySelector('.ht-bh-main[aria-label="今日の一覧を開く"]'))
+    expect(host.querySelector('.jp-main.list')).not.toBeNull()
+    expect(window.history.state.keys[0]).toMatch(/^sub:calendar\/list\/\d{4}-\d{2}-\d{2}$/)
+
+    await reload()
+    await flush(20)
+    expect(viewName()).toBe('業務')
+    expect(host.querySelector('.jp-main.list')).not.toBeNull()
+
+    await click(host.querySelector('.jp-modes [aria-label="カレンダーを開く"]') || [...host.querySelectorAll('.jp-modes button')].find(b => b.textContent.includes('カレンダー')))
+    expect(host.querySelector('.jp-main.cal')).not.toBeNull()
+    expect(window.history.state.keys[0]).toBe('sub:calendar/cal')
+    await reload()
+    await flush(20)
+    expect(host.querySelector('.jp-main.cal')).not.toBeNull()
+  }, 20000)
+
   it('設定（データ管理）も再読み込みで開いたまま', async () => {
     await mountApp()
     await seedItems()

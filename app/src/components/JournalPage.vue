@@ -11,6 +11,8 @@ export function openJournalMonth() { journalDate.value = ''; _openOnMount = fals
 /** その日を開いて、さらに中身のシートも開く（ホームの「店の今」から・User 2026-11-08）
  *  item: { type: 'task'|'progress', id } | { type: 'list', clId, slot } */
 export function openJournalItem(d, item) { openJournalDay(d); _itemOnMount = item }
+// 今見ている面（再読み込みで開き直す・nav.js）: 'list/YYYY-MM-DD'（一覧とその日）| 'cal'（カレンダー）。'' はまだ開いていない
+export const journalView = ref('')
 </script>
 
 <script setup>
@@ -103,6 +105,7 @@ function onTrackScroll() {
 }
 onUnmounted(() => clearTimeout(_settleT))
 watch(open, v => nextTick(() => _goPane(v)))
+watch([open, dayKey], ([o, d]) => { journalView.value = o ? `list/${d}` : 'cal' }, { immediate: true })
 onMounted(() => nextTick(() => _goPane(open.value, false)))
 function pick(d, o) { dayAnim.value = 'none'; origin.value = o; date.value = d; open.value = true }
 function closeDay() { open.value = false }
