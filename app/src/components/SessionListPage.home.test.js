@@ -448,10 +448,9 @@ describe('トップ（ホーム）とやること（User決定 2026-10-07）', (
     // 管理者（ここではオーナー）には「スタッフ」も（管理から移した・2026-10-14）
     expect(sc.map(b => b.querySelector('b').textContent)).toEqual(['品目・在庫', '棚卸', '発注', '並べ方', 'スタッフ', '帳票', '取り込み', 'レポート', '履歴', '設定', 'LINE bot', 'HACCP'])   // 履歴（2026-11-29）。LINE bot・HACCP は仮（グレー・押せない・2026-11-30）
     expect(sc.slice(-2).every(b => b.disabled && b.classList.contains('soon'))).toBe(true)
-    // 見出しは出さない。下端の「メニュー ⌄」は2枚目への切り替えの案内（User 2026-11-28）
+    // 見出しは出さない。2画面は上のタブ（本日の状況｜メニュー）と横に払うで切り替える（D-066）
     expect(host.querySelector('.ht-sec')).toBeNull()
-    expect(host.querySelector('.ht-page.p1 .ht-peek').textContent).toContain('メニュー')
-    expect(host.querySelectorAll('.ht-dots button')).toHaveLength(2)
+    expect([...host.querySelectorAll('.ht-modes [role="tab"]')].map(b => b.textContent)).toEqual(['本日の状況', 'メニュー'])
     expect(host.querySelector('.ht-sc small')).toBeNull()   // 説明文は出さない（User決定 2026-10-26）
     await openSub('品目・在庫')
     expect(sub('品目・在庫')).not.toBeNull()

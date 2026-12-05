@@ -113,20 +113,8 @@ onUnmounted(() => {
   document.removeEventListener('visibilitychange', _onVis)
 })
 
-// ── 背景はスクロールや画面の切り替えでは動かさない（操作とは関係なく、ゆっくり動くだけ・User 2026-11-28）。
-// 以前はスクロールの速さで輪を揺らしていた。ここでは、送ったときに切れ目で中身がふっと消える印だけ付ける
+// ── 背景はスクロールや画面の切り替えでは動かさない（操作とは関係なく、ゆっくり動くだけ・User 2026-11-28）
 const bodyEl = ref(null)
-let _sc = null, _scrolled = false
-function _onScroll() {
-  const scrolled = _sc.scrollTop > 0
-  if (scrolled !== _scrolled) { _scrolled = scrolled; bodyEl.value?.classList.toggle('scrolled', scrolled) }
-}
-onMounted(() => {
-  _sc = bodyEl.value
-  if (!_sc) return
-  _sc.addEventListener('scroll', _onScroll, { passive: true })
-})
-onUnmounted(() => { _sc?.removeEventListener('scroll', _onScroll) })
 // 本日の状況: 今日のやること・定期・期限切れ・持ち越し・進行中を同じ形の棒で1列に。済んだものは出さない（User決定 2026-11-12・D-042）
 // 1枚目は中でスクロールさせないので、画面に入る分だけ出す（残りは「ほか n件」・User 2026-11-28）。
 // 行の高さは中身で変わる（長い名前は2行・進行中の印など）ので、行数を計算で決めず、実際に並べて測る:
@@ -173,20 +161,20 @@ async function refit() {
   }
 }
 
-// ── 上下の2画面（本日の状況 / ショートカット）。1画面ずつ止まる（User 2026-11-28・モック https://claude.ai/artifact/WskkjpxqUixRRWNVDxho2W）──
+// ── 2画面（本日の状況 / メニュー）。横に1画面ずつ止まる（D-066・2026-12-05。以前は上下 2026-11-28）──
 const page = ref(0)
 function _savedPage() { try { return localStorage.getItem(STORAGE_KEYS.homePage) === '1' ? 1 : 0 } catch (_) { return 0 } }
 function goPage(i, smooth = true) {
   const el = bodyEl.value
   if (!el) return
   const still = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
-  if (typeof el.scrollTo === 'function') el.scrollTo({ top: i * el.clientHeight, behavior: smooth && !still ? 'smooth' : 'auto' })
-  else el.scrollTop = i * el.clientHeight
+  if (typeof el.scrollTo === 'function') el.scrollTo({ left: i * el.clientWidth, behavior: smooth && !still ? 'smooth' : 'auto' })
+  else el.scrollLeft = i * el.clientWidth
 }
 function _onPage() {
   const el = bodyEl.value
-  if (!el || !el.clientHeight) return
-  const i = Math.round(el.scrollTop / el.clientHeight) ? 1 : 0
+  if (!el || !el.clientWidth) return
+  const i = Math.round(el.scrollLeft / el.clientWidth) ? 1 : 0
   if (i !== page.value) { page.value = i; try { localStorage.setItem(STORAGE_KEYS.homePage, String(i)) } catch (_) { /* 覚えられなくても動く */ } }
 }
 let _ro = null
@@ -369,9 +357,14 @@ const gid = `ht-${Math.random().toString(36).slice(2, 8)}`
       <span class="ht-when"><span>{{ dateLabel }}</span><span v-if="wx" class="ht-wx" :title="wx.text"><LineIcon :name="wx.icon" />{{ wx.short }}</span></span>
     </header>
 
-    <!-- 上部は止めたまま、ここから下だけが動く（上下の2画面・D-046） -->
+    <!-- 2画面の切り替え。上のタブか、横に払う（D-066）。PC では2つを並べるので出さない -->
+    <div class="ht-modes" role="tablist" aria-label="ホームの画面">
+      <button type="button" role="tab" :class="{ on: page === 0 }" :aria-selected="page === 0" @click="goPage(0)">本日の状況</button>
+      <button type="button" role="tab" :class="{ on: page === 1 }" :aria-selected="page === 1" @click="goPage(1)">メニュー</button>
+    </div>
+    <!-- 上部は止めたまま、ここから下だけが横に動く（2画面・D-046・D-066） -->
     <div ref="bodyEl" class="ht-body">
-    <!-- 1枚目: 本日の状況。中ではスクロールさせない（上下のスワイプは画面の切り替え・User 2026-11-28） -->
+    <!-- 1枚目: 本日の状況。中ではスクロールさせない（収まる件数だけ出す） -->
     <div ref="p1El" class="ht-page p1" aria-label="本日の状況">
     <!-- 本日の状況（以前の「今日のやること」と「店の今」を1枚に・User決定 2026-11-12・D-042） -->
     <section class="ht-today" aria-label="本日の状況">
@@ -465,16 +458,10 @@ const gid = `ht-${Math.random().toString(36).slice(2, 8)}`
       </div>
     </section>
 
-    <button type="button" class="ht-peek" aria-label="メニューへ" @click="goPage(1)">メニュー
-      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
-    </button>
     </div><!-- /.p1 -->
 
     <!-- 2枚目: メニュー（最近の記録はやめた・User 2026-12-04）。業務・在庫もここから開く（下のタブはやめた・User決定 2026-11-28） -->
     <div class="ht-page p2" aria-label="メニュー">
-    <button type="button" class="ht-peek up" aria-label="本日の状況へ" @click="goPage(0)">
-      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 15l6-6 6 6" /></svg>本日の状況
-    </button>
     <div class="ht-grid">
       <button
         v-for="s in shortcuts" :key="s.key" type="button" :class="['ht-sc', { hot: s.hot, ord: s.ord, run: s.run, live: s.live, soon: s.soon }]"
@@ -493,10 +480,6 @@ const gid = `ht-${Math.random().toString(36).slice(2, 8)}`
     </div>
     </div><!-- /.p2 -->
     </div><!-- /.ht-body -->
-    <div class="ht-dots" role="tablist" aria-label="ホームの画面">
-      <button type="button" role="tab" :class="{ on: page === 0 }" :aria-selected="page === 0" aria-label="本日の状況" @click="goPage(0)"></button>
-      <button type="button" role="tab" :class="{ on: page === 1 }" :aria-selected="page === 1" aria-label="メニュー" @click="goPage(1)"></button>
-    </div>
 
     <Teleport to="body">
       <div v-if="sheet" class="ht-sh-bg pt-fade" @click.self="sheet = ''">
@@ -611,29 +594,25 @@ const gid = `ht-${Math.random().toString(36).slice(2, 8)}`
 /* 下の余白は多めに: 実機ではホームバーの分などで下部ナビが高くなり、最後の行の名前がナビに隠れて
    そこまで送れなかった（User報告 2026-11-28）。端末の差があっても最後の行がナビの上まで上がるように */
 .ht-body { position: relative; z-index: 1; flex: 1; min-height: 0;
-  overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
-  /* 上下の2画面を1画面ずつ止める（User 2026-11-28） */
-  scroll-snap-type: y mandatory; scrollbar-width: none; }
+  display: flex; overflow-x: auto; overflow-y: hidden; overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
+  /* 2画面を横に1画面ずつ止める（D-066） */
+  scroll-snap-type: x mandatory; scrollbar-width: none; }
 .ht-body::-webkit-scrollbar { display: none; }
 /* 1画面の高さ＝見えている枠。下部ナビに隠れない分（端末差あり）を各画面の下に取る */
-.ht-page { height: 100%; box-sizing: border-box; scroll-snap-align: start; scroll-snap-stop: always; display: flex; flex-direction: column;
+.ht-page { flex: 0 0 100%; width: 100%; height: 100%; box-sizing: border-box; scroll-snap-align: start; scroll-snap-stop: always; display: flex; flex-direction: column;
   padding-bottom: calc(12px + env(safe-area-inset-bottom, 0px)); overflow: hidden; }   /* 下のメニューはやめた（2026-11-28） */
 .ht-page.p1 { padding-top: 14px; }
-.ht-page.p2 { padding-top: 6px; }
-.ht-peek { flex: none; margin: auto auto 0; display: flex; align-items: center; gap: 4px; padding: 10px 16px 6px; border: none; background: none;
-  font: inherit; font-size: 12px; font-weight: 700; color: var(--text-muted); cursor: pointer; }
-.ht-peek.up { margin: 0 auto 2px; padding: 4px 16px 6px; }
-.ht-dots { position: absolute; right: 2px; top: 58%; z-index: 3; display: grid; gap: 8px; }
-.ht-dots button { width: 7px; height: 18px; padding: 0; border: none; border-radius: 4px; background: #c6d6da; cursor: pointer; transition: height .2s, background .2s; }
-.ht-dots button.on { height: 26px; background: var(--primary, #0e7490); }
+.ht-page.p2 { padding-top: 14px; }
+.ht-modes { position: relative; z-index: 2; flex: none; display: flex; gap: 3px; margin: 6px 12px 0; padding: 3px; border-radius: 12px; background: rgba(226, 237, 240, .85); }
+.ht-modes button { flex: 1; border: none; background: none; border-radius: 9px; padding: 7px 4px; font: inherit; font-size: 13px; font-weight: 800; color: var(--text-muted, #4c6a72); cursor: pointer; }
+.ht-modes button.on { background: #fff; color: var(--primary, #0e7490); box-shadow: 0 1px 3px rgba(0,0,0,.08); }
 /* PC の幅では切り替えず、2つを横に並べる */
 @media (min-width: 1024px) {
-  .ht-body { scroll-snap-type: none; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; }
-  .ht-page { height: auto; overflow: visible; }
+  .ht-body { scroll-snap-type: none; overflow-x: hidden; overflow-y: auto; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; }
+  .ht-page { width: auto; height: auto; overflow: visible; }
   .ht-page.p2 { padding-top: 14px; }
-  .ht-peek, .ht-dots { display: none; }
+  .ht-modes { display: none; }
 }
-.ht-body.scrolled { -webkit-mask-image: linear-gradient(to bottom, transparent, #000 18px); mask-image: linear-gradient(to bottom, transparent, #000 18px); }
 .ht-today { position: relative; z-index: 1; width: calc(100% - 28px); margin: 0 14px; color: var(--text);
   background: rgba(255,255,255,.97); border-radius: 20px; padding: 14px; box-shadow: 0 10px 28px rgba(6,34,43,.18); display: grid; gap: 6px; }
 .ht-pr { flex: none; position: relative; width: 56px; height: 56px; }
