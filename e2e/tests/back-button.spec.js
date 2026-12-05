@@ -16,7 +16,7 @@ test('品目・在庫 → 品目 を開いて続けて戻る: 品目 → 品目�
   await completeStocktake(page)
   await openStockTab(page)
   await openItemSheet(page, 'トマト')
-  expect(await depth(page)).toBeGreaterThan(3)   // タップの中で何枚か積んである
+  expect(await depth(page)).toBeGreaterThan(3)   // タップ1回に1枚ずつ積んである
 
   await back(page)
   await expect(page.locator('.is-sheet')).toHaveCount(0)
@@ -38,6 +38,21 @@ test('業務を開いて戻るとホーム、続けて戻ると終了の確認',
   await expect(page.locator('section.sub[aria-label="業務"]')).toBeVisible()
   await back(page)
   await expect(page.locator('section.sub[aria-label="業務"]')).toHaveCount(0)
+  await back(page)
+  await expect(page.getByText('アプリを終了しますか？')).toBeVisible()
+})
+
+test('スタッフ → 人 を開いて続けて戻る: 人 → スタッフ一覧 → ホーム → 終了の確認', async ({ page }) => {
+  acceptDialogs(page)
+  await registerStore(page)
+  await page.locator('.ht-modes').getByRole('tab', { name: 'メニュー' }).click(); await page.waitForTimeout(600)
+  await page.locator('.ht-sc', { hasText: 'スタッフ' }).click()
+  await page.locator('.sp2-p').first().click()
+  await expect(page.locator('.sp2-back')).toHaveText('‹ スタッフ')
+  await back(page)
+  await expect(page.locator('.sp2-back')).toHaveText('‹ 戻る')
+  await back(page)
+  await expect(page.locator('.sp2')).toHaveCount(0)
   await back(page)
   await expect(page.getByText('アプリを終了しますか？')).toBeVisible()
 })

@@ -272,23 +272,26 @@ describe('モーダルが出ているときの戻るは、まずモーダルを�
 
 // User報告 2026-12-05「一回分しか戻らない」: Android の Chrome は操作なしで積んだ履歴の手前を戻るで読み飛ばす。
 // 受け皿はタップの中で何枚か積んでおき、続けて戻っても popstate の中では積まない
-describe('受け皿は操作の中で積み、続けて戻っても積み直さない', () => {
-  it('タップで受け皿が積み足され、続く戻るは積んだ分を使うだけ', async () => {
+describe('受け皿は操作の中で1枚ずつ積み、続けて戻っても積み直さない', () => {
+  const tapBody = () => document.body.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+  const wait = ms => new Promise(r => setTimeout(r, ms))
+  it('タップ1回で1枚だけ積み足し、続く戻るは積んだ分を使うだけ', async () => {
     await mountApp()
     await seedItems()
-    document.body.dispatchEvent(new MouseEvent('click', { bubbles: true }))
-    expect(window.history.state?.pwaLayer).toBe(true)
-    expect(window.history.state?.d).toBe(8)
-
+    const d0 = window.history.state?.d ?? 0
     pushSpy = vi.spyOn(window.history, 'pushState')
+    tapBody()
+    expect(sentinelCount()).toBe(1)          // 1回の操作で2枚目を積むと、Chrome は1枚目を読み飛ばす
+    expect(window.history.state?.d).toBe(d0 + 1)
+    for (let i = 0; i < 3; i++) { await wait(260); tapBody() }
+    expect(window.history.state?.d).toBe(d0 + 4)
+
+    pushSpy.mockClear()
     for (let i = 0; i < 3; i++) {
       await new Promise(r => { window.addEventListener('popstate', () => setTimeout(r, 0), { once: true }); window.history.back() })
       await flush()
     }
-    expect(window.history.state?.d).toBe(5)
+    expect(window.history.state?.d).toBe(d0 + 1)
     expect(sentinelCount()).toBe(0)          // 戻るの中では積まない（読み飛ばされる履歴を作らない）
-
-    document.body.dispatchEvent(new MouseEvent('click', { bubbles: true }))
-    expect(window.history.state?.d).toBe(8)  // 次のタップで積み足す
   }, 20000)
 })

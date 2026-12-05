@@ -1551,13 +1551,14 @@ onMounted(async () => {
 // 画面遷移ではなく「現在開いている最上位レイヤーを閉じる」動作にマップする。
 // 戻るの受け皿（sentinel）を前に何枚か積んでおき、端末の戻る1回で1枚使う。受け皿が無いまま戻るとアプリを離れる。
 //
-// **受け皿は利用者の操作（タップ・キー）の中で積む**（User報告 2026-12-05「一回分しか戻らない」）。
-// Android の Chrome は、操作なしで積んだ履歴の手前の項目を「戻るで読み飛ばす」印を付ける。
-// 以前は戻るを受けた popstate の中で1枚積み直していたため、続けて戻ると受け皿の手前を読み飛ばし、
-// 2回目の戻るでアプリが閉じていた（品目のシート → 品目・在庫 → ホーム が1回分しか戻らない）。
-// いまはタップのたびに BACK_DEPTH 枚まで積み足し、続けて戻っても積み直しは要らない。
-// 使い切ったときだけ popstate の中で1枚積む（以前と同じ・最後の手段）。
-const BACK_DEPTH = 8
+// **受け皿は利用者の操作（タップ・キー）の中で、1回の操作につき1枚だけ積む**（User報告 2026-12-05「一回分しか戻らない」）。
+// Android の Chrome は、操作なしで積んだ履歴の手前の項目を「戻るで読み飛ばす」印を付ける。しかも操作1回で
+// 読み飛ばされずに積めるのは1枚だけ（同じ操作で2枚目を積むと1枚目が読み飛ばしの対象になる）。
+// 以前は戻るを受けた popstate の中で積み直し、次は1回のタップで8枚積んでいたため、どちらも2回目の戻るで
+// アプリが閉じていた（品目のシート → 品目・在庫、スタッフ → スタッフ一覧 が1回分しか戻らない）。
+// 画面を1枚開くにはタップが要るので、タップごとに1枚足せば、開いた枚数より受け皿が少なくなることは無い。
+// 使い切ったときだけ popstate の中で1枚積む（最後の手段）。
+const BACK_DEPTH = 12
 // 今いる受け皿の深さ（1〜BACK_DEPTH）。受け皿の上にいなければ 0。ブラウザに聞くので実態とずれない
 function _sentinelDepth() {
   try { const st = history.state; return st?.pwaLayer ? (Number(st.d) || 1) : 0 } catch (_) { return 0 }
@@ -1567,10 +1568,17 @@ function _ensureBackSentinel() {
   if (_allowExit || _sentinelDepth()) return
   history.pushState({ pwaLayer: true, d: 1 }, '')
 }
-// 操作の中で BACK_DEPTH 枚まで積み足す。進む側に残っていた履歴はここで消える（同じ画面の受け皿だけ）
-function _topUpBackSentinels() {
+// 操作の中で1枚だけ積み足す（BACK_DEPTH 枚まで）。進む側に残っていた履歴はここで消える（同じ画面の受け皿だけ）。
+// キーの Enter → click のように1回の操作で2つ来ても2枚目は積まない
+let _lastTopUpAt = 0
+function _topUpBackSentinels(e) {
   if (_allowExit) return
-  for (let d = _sentinelDepth() + 1; d <= BACK_DEPTH; d++) history.pushState({ pwaLayer: true, d }, '')
+  const now = e?.timeStamp ?? Date.now()
+  if (Math.abs(now - _lastTopUpAt) < 250) return
+  const d = _sentinelDepth()
+  if (d >= BACK_DEPTH) return
+  _lastTopUpAt = now
+  history.pushState({ pwaLayer: true, d: d + 1 }, '')
 }
 
 function _closeTopLayer() {
@@ -1665,7 +1673,7 @@ function onConfirmExit() {
 }
 
 // 受け皿を積む機会は2つ。
-// 1) 画面を触ったとき（_topUpBackSentinels）: BACK_DEPTH 枚まで積み足す。主の経路。
+// 1) 画面を触ったとき（_topUpBackSentinels）: 1回に1枚、BACK_DEPTH 枚まで積み足す。主の経路。
 //    view が変わらないまま中で段が進む画面（振り分け・シート）もここで足りる。
 // 2) view が変わったとき（_ensureBackSentinel）: 受け皿が1枚も無ければ1枚。
 //    ランディングで戻るを受けて受け皿を使い切ったあと、画面を進めた先での戻るが1回で離れないように。
@@ -1699,12 +1707,12 @@ function onPageBack() {
   currentView.value = _takePageReturn()
 }
 
-const _BACK_TOPUP_EVENTS = ['pointerup', 'click', 'keydown']
+const _BACK_TOPUP_EVENTS = ['click', 'keydown']
 onMounted(() => {
   _ensureBackSentinel()
   window.addEventListener('popstate', _onBrowserBack)
   // capture + passive: 画面側の処理より先に見るだけで、タップは一切邪魔しない。
-  // 操作として認められる（読み飛ばされない履歴を積める）のは、指なら離したとき（pointerup・click）、キーは keydown
+  // 操作として認められる（読み飛ばされない履歴を積める）タップの click・キーの keydown で1枚ずつ
   for (const ev of _BACK_TOPUP_EVENTS) window.addEventListener(ev, _topUpBackSentinels, { capture: true, passive: true })
 })
 onUnmounted(() => {
