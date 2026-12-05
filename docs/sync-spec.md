@@ -148,10 +148,12 @@ DO → クライアント:   joined / update / remove / order_update / order_rem
 |---|---|---|---|
 | `item_add_request`  | ゲスト → DO → ホスト | `requestId` / `name` / `unit` / `code` | DO が `fromDeviceId` / `fromDeviceName` を付ける |
 | `item_add_response` | ホスト → DO → 申請者 | `requestId` / `approved` / `name` | **`_isHost` 検証あり**。ホスト不在なら DO が `reason:'host_offline'` で即返す |
-| `item_hide_request`  | ゲスト → DO → ホスト | `requestId` / `name` | 同上。**ゲスト端末では隠さない**（隠すと次の config で戻り、消えたのに復活して見える） |
-| `item_hide_response` | ホスト → DO → 申請者 | `requestId` / `approved` / `name` | 同上 |
 
-`requestId` → 申請元 WebSocket の対応は DO のメモリ（`_itemAddRequests` / `_itemHideRequests`）に
+非表示の申請（`item_hide_request` / `item_hide_response`）は D-067（2026-12-05）でやめた。DO も中継しない
+（参加済みなら黙って捨てる。未参加なら他の未知の type と同じく `join_required`）。
+要らない品目はだれでも `config.hideCandidates` に「非表示の候補」として挙げ、品目整理で item.edit の人が隠す。
+
+`requestId` → 申請元 WebSocket の対応は DO のメモリ（`_itemAddRequests`）に
 持つ。hibernation で失われるが、失われた場合は申請が返らないだけで state は壊れない。
 
 同じ品目へ複数人が申請したとき、DO は**それぞれの `requestId` に対して申請元へ返す**。

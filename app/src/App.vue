@@ -30,8 +30,6 @@ import {
   hasHostToken, dissolveRoomRemote,
   broadcastItemAddRequest, broadcastItemAddResponse, dismissItemAddRequest,
   setItemAddRequestCallback, setItemAddResponseCallback, pendingItemRequests,
-  broadcastItemHideRequest, broadcastItemHideResponse, dismissItemHideRequest,
-  setItemHideRequestCallback, setItemHideResponseCallback, pendingHideRequests,
   fetchRoomStatus, fetchRoomResult,
   captureSyncConnection, isSyncConnectionStale,
 } from './composables/useSync.js'
@@ -802,9 +800,6 @@ const pendingGuestRequest = ref(null)  // ゲスト: ホスト承認待ち中の
 // ゲスト: 非表示の承認待ち { requestId, name }。追加申請とは別枠にする
 // （品目を足しながら別の品目の非表示も頼める。片方が片方を塞ぐ理由が無い）。
 // ゲストが出した非表示の申請（承認待ち）。何件でも続けて出せる（User 2026-10-01。以前は1件ずつ）
-const pendingHideGuestRequests = ref([])
-const hideGuestOpen = ref(false)   // 2件以上のとき一覧を開いているか
-const hideHostOpen  = ref(false)   // ホスト：申請が2件以上のとき一覧を開いているか
 const showMenu          = ref(false)  // ヘッダーのハンバーガーメニュー
 const memberHistoryTarget = ref(null)  // タップした参加者のリアルタイム変更履歴 { id, name, isMe }
 // 履歴は人の ID（actorId）で残る。参加者一覧の id は端末 ID なので、ここで人の ID に揃える
@@ -1229,30 +1224,6 @@ function rejectItemAdd(req) {
   showToast(`「${req.name}」の追加を拒否しました`, 2000, 'default')
 }
 
-/**
- * ゲストからの非表示申請に答える。
- *
- * **同じ品目への申請はまとめて返す。** 2人が同じ品目を申請したとき1件にだけ答えると、
- * もう一方の端末は「申請中…」のまま返事を待ち続ける（DO は requestId ごとに申請元へ返す）。
- */
-function _answerHideRequests(name, approved) {
-  for (const r of pendingHideRequests.filter(r => r.name === name)) {
-    broadcastItemHideResponse(r.requestId, approved, r.name)
-    dismissItemHideRequest(r.requestId)
-  }
-}
-
-function approveItemHide(req) {
-  _answerHideRequests(req.name, true)
-  onHideItem(req.name, { silent: true })   // hideItem + config の broadcast はここが持つ
-  showToast(`「${req.name}」を一覧から非表示にしました`, 2600, 'success')
-}
-
-function rejectItemHide(req) {
-  _answerHideRequests(req.name, false)
-  showToast(`「${req.name}」の非表示を拒否しました`, 2000, 'default')
-}
-
 function onResolveConflict(c, resolution) {
   const qty  = resolution === 'sum'    ? Math.round((c.local.qty + c.remoteQty) * 10000) / 10000
              : resolution === 'mine'   ? c.local.qty
@@ -1389,22 +1360,6 @@ setAuthInvalidatedHandler(() => {
 setItemAddRequestCallback((req) => {
   // ホスト側: ゲストからの申請を受信（pendingItemRequests に自動追加済み）
   showToast(`${req.fromDeviceName} が「${req.name}」の追加を申請`, 5000, 'info')
-})
-setItemHideRequestCallback((req) => {
-  // ホスト側: ゲストからの非表示申請を受信（pendingHideRequests に自動追加済み）
-  showToast(`${req.fromDeviceName} が「${req.name}」の非表示を申請`, 5000, 'info')
-})
-setItemHideResponseCallback((requestId, approved, name, reason) => {
-  // ゲスト側: ホストの承認/拒否を受信。実際に隠れるのは承認後に降りてくる config で、
-  // ここでは端末の一覧を触らない（ホストが正のまま1経路に保つ）。
-  pendingHideGuestRequests.value = pendingHideGuestRequests.value.filter(r => r.requestId !== requestId)
-  if (reason === 'host_offline') {
-    showToast(`まとめ役がオフラインのため「${name}」の申請が失敗しました`, 4000, 'warning')
-  } else if (approved) {
-    showToast(`「${name}」の非表示がまとめ役に承認されました ✓`, 3000, 'success')
-  } else {
-    showToast(`「${name}」の非表示がまとめ役に拒否されました`, 3000, 'warning')
-  }
 })
 setItemAddResponseCallback((requestId, approved, name, reason) => {
   // ゲスト側: ホストの承認/拒否を受信
@@ -3526,26 +3481,6 @@ function onUnhideItem(name) {
   if (syncActive.value) broadcastConfig(_configPayload())
 }
 
-/**
- * ゲストからの非表示申請（InventoryTable の request-hide）。
- *
- * **ここで hideItem を呼ばない。** 品目リストの正はホストにあり、次の config 同期で
- * 戻ってくるだけなので、隠したように見せてから復活する形になる。承認された結果は
- * ホストの broadcastConfig で全員へ降りてくる。
- */
-function onRequestHideItem(name) {
-  if (!syncActive.value || syncIsHost.value) return   // ホスト・ソロはこの経路へ来ない
-  // 同じ品目の申請だけは重ねない（返事は1つで足りる）。別の品目は承認を待たずに続けて出せる
-  if (pendingHideGuestRequests.value.some(r => r.name === name)) {
-    showToast(`「${name}」はすでに申請中です`, 2500, 'warning')
-    return
-  }
-  const requestId = `hreq-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`
-  pendingHideGuestRequests.value = [...pendingHideGuestRequests.value, { requestId, name }]
-  broadcastItemHideRequest(name, requestId)
-  showToast(`「${name}」の非表示をまとめ役に申請しました`, 3000, 'info')
-}
-
 // 品目マスタの一括削除（店舗コードゲートはページ側で確認済み）。軸は残す。
 function onClearMaster(opts = {}) {
   // 完了していない棚卸・発注はサーバーで消し済み（SessionListPage）。この端末の参照と下書きも外す
@@ -3986,34 +3921,6 @@ function dismissReview() {
         </div>
       </div>
 
-      <!-- ホスト: ゲストからの非表示申請。承認するまで誰の一覧からも消えない。
-           2件以上は1行にまとめ、開くと申請の一覧（1件ずつ承認・拒否） -->
-      <div v-if="syncIsHost && pendingHideRequests.length > 0" class="item-req-wrap">
-        <button
-          v-if="pendingHideRequests.length >= 2" type="button" class="item-req-fold"
-          :aria-expanded="String(hideHostOpen)" @click="hideHostOpen = !hideHostOpen"
-        >
-          <span class="item-req-icon"><LineIcon name="eye-off" /></span>
-          <span class="item-req-text">非表示の申請 <strong>{{ pendingHideRequests.length }}件</strong></span>
-          <span class="item-req-fold-arrow">{{ hideHostOpen ? '▲ 閉じる' : '▼ 一覧' }}</span>
-        </button>
-        <template v-if="pendingHideRequests.length === 1 || hideHostOpen">
-          <div v-for="req in pendingHideRequests" :key="req.requestId" class="item-req-card">
-            <div class="item-req-info">
-              <span class="item-req-icon"><LineIcon name="eye-off" /></span>
-              <span class="item-req-text">
-                <strong>{{ req.fromDeviceName }}</strong> が
-                「<strong>{{ req.name }}</strong>」の非表示を申請
-              </span>
-            </div>
-            <div class="item-req-actions">
-              <button class="item-req-btn item-req-approve" @click="approveItemHide(req)">承認</button>
-              <button class="item-req-btn item-req-reject"  @click="rejectItemHide(req)">拒否</button>
-            </div>
-          </div>
-        </template>
-      </div>
-
       <!-- ゲスト: ホスト承認待ち状態 -->
       <div v-if="approvedAddItem" class="item-req-pending-guest item-req-approved">
         <span class="item-req-pending-icon"><LineIcon name="check-circle" /></span>
@@ -4027,23 +3934,6 @@ function dismissReview() {
         「<strong>{{ pendingGuestRequest.name }}</strong>」の追加をまとめ役に申請中…
         <button class="item-req-pending-cancel" @click="pendingGuestRequest = null">取消</button>
       </div>
-
-      <!-- ゲスト: 非表示の申請（承認待ち）。2件以上は1行にまとめて開閉 -->
-      <button
-        v-if="pendingHideGuestRequests.length >= 2" type="button" class="item-req-pending-guest item-req-fold-guest"
-        :aria-expanded="String(hideGuestOpen)" @click="hideGuestOpen = !hideGuestOpen"
-      >
-        <span class="item-req-pending-icon"><LineIcon name="hourglass" /></span>
-        非表示をまとめ役に申請中 <strong>{{ pendingHideGuestRequests.length }}件</strong>
-        <span class="item-req-fold-arrow">{{ hideGuestOpen ? '▲' : '▼' }}</span>
-      </button>
-      <template v-if="pendingHideGuestRequests.length === 1 || hideGuestOpen">
-        <div v-for="r in pendingHideGuestRequests" :key="r.requestId" class="item-req-pending-guest">
-          <span class="item-req-pending-icon"><LineIcon name="hourglass" /></span>
-          「<strong>{{ r.name }}</strong>」の非表示をまとめ役に申請中…
-          <button class="item-req-pending-cancel" @click="pendingHideGuestRequests = pendingHideGuestRequests.filter(x => x.requestId !== r.requestId)">取消</button>
-        </div>
-      </template>
 
       <!-- あとで数える 一覧バナー（ソロ・複数人 共通）-->
       <div v-if="recountItems.length > 0" class="recount-notice">
@@ -5049,16 +4939,6 @@ function dismissReview() {
 .item-req-go { margin-left: auto; background: #16a34a !important; color: #fff !important; border-color: #16a34a !important; font-weight: 800; }
 .item-req-go + .item-req-pending-cancel { margin-left: 4px; }
 .am-count { margin-left: auto; min-width: 20px; padding: 1px 7px; border-radius: 999px; background: #ecfeff; color: #3730a3; font-size: 12px; font-weight: 800; text-align: center; }
-.item-req-fold, .item-req-fold-guest {
-  display: flex; align-items: center; gap: 8px; width: 100%; text-align: left; font-family: inherit; cursor: pointer;
-}
-.item-req-fold {
-  background: #fff; border: 2px solid var(--primary); border-radius: 14px; padding: 10px 14px;
-  box-shadow: 0 2px 10px rgba(99,102,241,0.12); font-size: 13px;
-}
-.item-req-fold-guest { width: calc(100% - 32px); }
-.item-req-fold-arrow { margin-left: auto; font-size: 12px; font-weight: 800; color: var(--primary-deep); }
-
 .item-req-pending-cancel {
   margin-left: auto;
   background: none;
