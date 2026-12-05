@@ -1549,25 +1549,28 @@ onMounted(async () => {
 
 // ── Android/PWAの戻るボタン制御 ──────────────────────────────────────────────
 // 画面遷移ではなく「現在開いている最上位レイヤーを閉じる」動作にマップする。
-// 起動時に sentinel を1つプッシュし、何かを閉じたら再プッシュして次の戻るも捕捉。
-// 戻るの受け皿（sentinel）を1枚だけ前に積んでおく。端末の戻るはこれを消費し、
-// 画面を1つ閉じたら積み直す。受け皿が無いまま戻るを押すと、そこでアプリを離れる。
-let _backArmed = true          // onMounted で必ず1枚積むので true から始める
-function _pushBackSentinel() {
-  history.pushState({ pwaLayer: true }, '')
-  _backArmed = true
+// 戻るの受け皿（sentinel）を前に何枚か積んでおき、端末の戻る1回で1枚使う。受け皿が無いまま戻るとアプリを離れる。
+//
+// **受け皿は利用者の操作（タップ・キー）の中で積む**（User報告 2026-12-05「一回分しか戻らない」）。
+// Android の Chrome は、操作なしで積んだ履歴の手前の項目を「戻るで読み飛ばす」印を付ける。
+// 以前は戻るを受けた popstate の中で1枚積み直していたため、続けて戻ると受け皿の手前を読み飛ばし、
+// 2回目の戻るでアプリが閉じていた（品目のシート → 品目・在庫 → ホーム が1回分しか戻らない）。
+// いまはタップのたびに BACK_DEPTH 枚まで積み足し、続けて戻っても積み直しは要らない。
+// 使い切ったときだけ popstate の中で1枚積む（以前と同じ・最後の手段）。
+const BACK_DEPTH = 8
+// 今いる受け皿の深さ（1〜BACK_DEPTH）。受け皿の上にいなければ 0。ブラウザに聞くので実態とずれない
+function _sentinelDepth() {
+  try { const st = history.state; return st?.pwaLayer ? (Number(st.d) || 1) : 0 } catch (_) { return 0 }
 }
-// 受け皿の上に立っているか。ブラウザに聞くので、こちらの記録が実態とずれていても分かる
-// （プログラムから積んだ履歴を戻るが読み飛ばす実装があり、その場合 _backArmed だけでは
-//  「積んだつもり」のまま受け皿が無い状態になる）。
-function _hasBackSentinel() {
-  try { return !!history.state?.pwaLayer } catch (_) { return false }
+// 受け皿が切れていたら1枚だけ積む（操作の外から呼ぶ所。読み飛ばされても無いよりよい）
+function _ensureBackSentinel() {
+  if (_allowExit || _sentinelDepth()) return
+  history.pushState({ pwaLayer: true, d: 1 }, '')
 }
-// 受け皿が切れていたら積み直す。どの画面でも積む
-// （最後の1枚まで戻ったときは終了確認を出して留まるので、受け皿は常に要る）。
-function _rearmBackSentinel() {
-  if (_backArmed && _hasBackSentinel()) return
-  _pushBackSentinel()
+// 操作の中で BACK_DEPTH 枚まで積み足す。進む側に残っていた履歴はここで消える（同じ画面の受け皿だけ）
+function _topUpBackSentinels() {
+  if (_allowExit) return
+  for (let d = _sentinelDepth() + 1; d <= BACK_DEPTH; d++) history.pushState({ pwaLayer: true, d }, '')
 }
 
 function _closeTopLayer() {
@@ -1636,11 +1639,10 @@ let _exitHintTimer = null
 
 function _onBrowserBack() {
   if (_allowExit) return              // 「終了する」を選んだあとの戻るは通す
-  _backArmed = false                  // この戻るで sentinel を使い切った
   const closed = _closeTopLayer()
   // 閉じるものが無い＝次の戻るでアプリを離れる位置。確認を出して留まる。
   if (!closed) showExitConfirm.value = true
-  _pushBackSentinel()                 // どちらの場合も受け皿は積み直す
+  _ensureBackSentinel()               // 前に積んだ受け皿が残っていれば何もしない
 }
 
 function onCancelExit() { showExitConfirm.value = false }
@@ -1650,8 +1652,9 @@ function onConfirmExit() {
   _allowExit = true
   // 受け皿とその手前を戻ってアプリを離れる。webアプリは自分でウィンドウを閉じられないので、
   // 「履歴を戻り切る」以外に出口が無い。
-  history.back()
-  setTimeout(() => { if (_allowExit) history.back() }, 60)
+  const n = _sentinelDepth()
+  if (n > 0) history.go(-n)           // 受け皿を全部戻る
+  setTimeout(() => { if (_allowExit) history.back() }, n > 0 ? 80 : 0)   // その手前へ（＝離れる）
   // ホーム画面から起動した PWA など、手前に履歴が無い環境では上の戻るが空振りする。
   // その場合はまだ生きているので、端末の戻るで抜けられることを伝える（_allowExit は
   // 立てたままなので、次の戻るはそのまま通る）。
@@ -1661,18 +1664,12 @@ function onConfirmExit() {
   }, 500)
 }
 
-// 受け皿を積み直す機会は2つ。どちらも「戻り先ができた／できているはず」の瞬間。
-//
-// 1) view が変わったとき
-//    ランディングで戻るを受けると閉じるものが無く積み直さない（次の戻るでアプリを離れる
-//    ＝意図どおり）。そこから画面を進めると受け皿が無いままになり、進んだ先での戻るが
-//    1回でアプリを離れていた。
-// 2) 画面を触ったとき
-//    view が変わらないまま中で段が進む画面がある（振り分けの 分類先一覧 → 品目一覧 は
-//    同じ view のスライド）。view だけを見ていると、その画面だけ積み直しの機会が無い。
-//    操作の直後に積むので、利用者の操作を伴う履歴として積める（操作なしで積んだ履歴を
-//    戻るが読み飛ばすブラウザ実装への備えにもなる）。
-watch(currentView, () => _rearmBackSentinel())
+// 受け皿を積む機会は2つ。
+// 1) 画面を触ったとき（_topUpBackSentinels）: BACK_DEPTH 枚まで積み足す。主の経路。
+//    view が変わらないまま中で段が進む画面（振り分け・シート）もここで足りる。
+// 2) view が変わったとき（_ensureBackSentinel）: 受け皿が1枚も無ければ1枚。
+//    ランディングで戻るを受けて受け皿を使い切ったあと、画面を進めた先での戻るが1回で離れないように。
+watch(currentView, () => _ensureBackSentinel())
 
 // 画面の移り変わりは右から入る（D-066）。ホーム・ランディングへ戻るときは動かさない（下にあったものが見えるだけ）
 const viewIn = ref(false)
@@ -1702,17 +1699,17 @@ function onPageBack() {
   currentView.value = _takePageReturn()
 }
 
+const _BACK_TOPUP_EVENTS = ['pointerup', 'click', 'keydown']
 onMounted(() => {
-  _pushBackSentinel()
+  _ensureBackSentinel()
   window.addEventListener('popstate', _onBrowserBack)
-  // capture + passive: 画面側の処理より先に見るだけで、タップは一切邪魔しない
-  window.addEventListener('pointerdown', _rearmBackSentinel, { capture: true, passive: true })
-  window.addEventListener('keydown', _rearmBackSentinel, { capture: true, passive: true })
+  // capture + passive: 画面側の処理より先に見るだけで、タップは一切邪魔しない。
+  // 操作として認められる（読み飛ばされない履歴を積める）のは、指なら離したとき（pointerup・click）、キーは keydown
+  for (const ev of _BACK_TOPUP_EVENTS) window.addEventListener(ev, _topUpBackSentinels, { capture: true, passive: true })
 })
 onUnmounted(() => {
   window.removeEventListener('popstate', _onBrowserBack)
-  window.removeEventListener('pointerdown', _rearmBackSentinel, { capture: true })
-  window.removeEventListener('keydown', _rearmBackSentinel, { capture: true })
+  for (const ev of _BACK_TOPUP_EVENTS) window.removeEventListener(ev, _topUpBackSentinels, { capture: true })
   clearTimeout(_dissolvedTimer)
   _dissolvedTimer = null
 })

@@ -77,7 +77,6 @@ describe('App の Back 制御は「閉じてはいけないモーダル」を最
     const unregister = registerModalBackGuard(() => true)
 
     const before = el.textContent
-    const pushStateSpy = vi.spyOn(window.history, 'pushState')
 
     pressBrowserBack()
     await flush()
@@ -85,7 +84,7 @@ describe('App の Back 制御は「閉じてはいけないモーダル」を最
     // 何も閉じていない（画面が変わらない）
     expect(el.textContent).toBe(before)
     // sentinel を積み直している（次の Back でアプリを離れない）
-    expect(pushStateSpy).toHaveBeenCalledTimes(1)
+    expect(window.history.state?.pwaLayer).toBe(true)   // 受け皿の上に留まる（戻るを消費しただけ）
 
     unregister()
   }, 15000)

@@ -7,6 +7,7 @@
  * 在庫が残っている品目を隠すときは一言確かめる（隠すと在庫の一覧・合計から外れる）。
  */
 import { ref, reactive, computed, watch, nextTick, onUnmounted } from 'vue'
+import { edgeTouchStart, edgeTouchEnd } from '../utils/edgeSwipe.js'
 import { useEscapeKey } from '../composables/useEscapeKey.js'
 import { useConfig } from '../composables/useConfig.js'
 import { useStockView } from '../composables/useStockView.js'
@@ -128,7 +129,7 @@ onUnmounted(() => { clearTimeout(_settleT); clearTimeout(_okT) })
     </header>
     <ModeTabs v-model="tab" class="hm-tabs" :tabs="TABS" :progress="tabProgress" label="非表示の種類" />
 
-    <div ref="trackEl" class="hm-body" @scroll.passive="onTrackScroll">
+    <div ref="trackEl" class="hm-body" @touchstart.passive="edgeTouchStart" @touchend="edgeTouchEnd" @touchcancel="edgeTouchEnd" @scroll.passive="onTrackScroll">
       <section v-for="k in KEYS" :key="k" class="hm-pane" :data-k="k" :inert="tab !== k || undefined">
         <div class="hm-list">
           <p v-if="!rowsOf(k).length" class="hm-empty">{{ k === 'cand' ? '非表示の候補はありません' : '非表示の品目はありません' }}</p>

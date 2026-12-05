@@ -10,6 +10,7 @@
  * 戻る・Escape で閉じる（モーダルの層）。開いたら入出庫・発注の記録を取り込み直す（App が受ける）
  */
 import { ref, reactive, computed, watch, nextTick, onMounted, onUnmounted } from 'vue'
+import { edgeTouchStart, edgeTouchEnd } from '../utils/edgeSwipe.js'
 import { useEscapeKey } from '../composables/useEscapeKey.js'
 import { useMovements } from '../composables/useMovements.js'
 import { useOrders } from '../composables/useOrders.js'
@@ -139,7 +140,7 @@ const recOpen = ref(null)
     </header>
     <ModeTabs v-model="tab" class="hh-seg" :tabs="TABS" :progress="tabProgress" label="履歴の種類" />
 
-    <div ref="trackEl" class="hh-body" @scroll.passive="onTrackScroll">
+    <div ref="trackEl" class="hh-body" @touchstart.passive="edgeTouchStart" @touchend="edgeTouchEnd" @touchcancel="edgeTouchEnd" @scroll.passive="onTrackScroll">
       <div class="hh-pane" data-k="stock" :inert="tab !== 'stock' || undefined">
         <template v-if="seen.stock">
           <!-- 棚卸・発注 -->

@@ -26,6 +26,7 @@ import { askConfirm } from '../composables/askConfirm.js'
 import LineIcon from './LineIcon.vue'
 import { ref, computed, onMounted, onUnmounted, watch, nextTick } from 'vue'
 import ModeTabs from './ModeTabs.vue'
+import { edgeTouchStart, edgeTouchEnd } from '../utils/edgeSwipe.js'
 import TaskRow from './TaskRow.vue'
 import TaskMemo from './TaskMemo.vue'
 import ChangeLog from './ChangeLog.vue'
@@ -407,7 +408,7 @@ async function favChecklist(cl) {
       :tabs="[{ k: 'list', label: '一覧' }, { k: 'cal', label: 'カレンダー', aria: 'カレンダーを開く' }]"
       @update:model-value="k => (k === 'list' ? showList() : showCal())"
     />
-    <div ref="trackEl" :class="['jp-main', open ? 'list' : 'cal']" @scroll.passive="onTrackScroll">
+    <div ref="trackEl" :class="['jp-main', open ? 'list' : 'cal']" @touchstart.passive="edgeTouchStart" @touchend="edgeTouchEnd" @touchcancel="edgeTouchEnd" @scroll.passive="onTrackScroll">
       <div class="jp-pane" :inert="!open || undefined">
         <Transition :name="`jp-${dayAnim}`">
     <DayTimeline

@@ -14,6 +14,7 @@
  * 棚卸・発注は在庫タブの今のボタンからも始められる（両方に置く・User決定）。
  */
 import ModeTabs from './ModeTabs.vue'
+import { edgeTouchStart, edgeTouchEnd } from '../utils/edgeSwipe.js'
 import { useLayerWhile } from '../composables/useEscapeKey.js'
 import LineIcon from './LineIcon.vue'
 import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue'
@@ -382,7 +383,7 @@ const gid = `ht-${Math.random().toString(36).slice(2, 8)}`
       @update:model-value="k => goPage(k === 'menu' ? 1 : 0)"
     />
     <!-- 上部は止めたまま、ここから下だけが横に動く（2画面・D-046・D-066） -->
-    <div ref="bodyEl" class="ht-body">
+    <div ref="bodyEl" class="ht-body" @touchstart.passive="edgeTouchStart" @touchend="edgeTouchEnd" @touchcancel="edgeTouchEnd">
     <!-- 1枚目: 本日の状況。中ではスクロールさせない（収まる件数だけ出す） -->
     <div ref="p1El" class="ht-page p1" aria-label="本日の状況">
     <!-- 本日の状況（以前の「今日のやること」と「店の今」を1枚に・User決定 2026-11-12・D-042） -->

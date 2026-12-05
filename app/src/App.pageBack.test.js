@@ -122,7 +122,7 @@ describe('アプリを閉じる前に確認する', () => {
     pushSpy = vi.spyOn(window.history, 'pushState')
     await deviceBack()
     expect(exitTitle()).toBeTruthy()
-    expect(sentinelCount()).toBe(1)          // 確認を出したうえで受け皿は積み直す
+    expect(window.history.state?.pwaLayer).toBe(true)   // 確認を出したうえで受け皿は残る
 
     await click(host.querySelector('.btn-secondary'))
     expect(exitTitle()).toBeFalsy()
@@ -146,11 +146,14 @@ describe('アプリを閉じる前に確認する', () => {
     await seedItems()
     await deviceBack()
 
+    const goSpy = vi.spyOn(window.history, 'go').mockImplementation(() => {})
     const backSpy = vi.spyOn(window.history, 'back').mockImplementation(() => {})
     await click(host.querySelector('.exit-modal-ok'))
     expect(exitTitle()).toBeFalsy()
-    expect(backSpy).toHaveBeenCalled()       // 受け皿を戻って離脱へ
-    backSpy.mockRestore()
+    expect(goSpy.mock.calls[0][0]).toBeLessThan(0)   // 受け皿を全部戻って
+    await new Promise(r => setTimeout(r, 120))
+    expect(backSpy).toHaveBeenCalled()               // その手前へ（離脱）
+    goSpy.mockRestore(); backSpy.mockRestore()
   }, 20000)
 
   it('終了確認をやめたあとのデータ管理でも、戻るはホームへ返る', async () => {
@@ -264,5 +267,28 @@ describe('モーダルが出ているときの戻るは、まずモーダルを�
     expect(host.querySelector('.stp')).toBeTruthy()
     await deviceBack()
     expect(host.querySelector('.stp')).toBeNull()
+  }, 20000)
+})
+
+// User報告 2026-12-05「一回分しか戻らない」: Android の Chrome は操作なしで積んだ履歴の手前を戻るで読み飛ばす。
+// 受け皿はタップの中で何枚か積んでおき、続けて戻っても popstate の中では積まない
+describe('受け皿は操作の中で積み、続けて戻っても積み直さない', () => {
+  it('タップで受け皿が積み足され、続く戻るは積んだ分を使うだけ', async () => {
+    await mountApp()
+    await seedItems()
+    document.body.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    expect(window.history.state?.pwaLayer).toBe(true)
+    expect(window.history.state?.d).toBe(8)
+
+    pushSpy = vi.spyOn(window.history, 'pushState')
+    for (let i = 0; i < 3; i++) {
+      await new Promise(r => { window.addEventListener('popstate', () => setTimeout(r, 0), { once: true }); window.history.back() })
+      await flush()
+    }
+    expect(window.history.state?.d).toBe(5)
+    expect(sentinelCount()).toBe(0)          // 戻るの中では積まない（読み飛ばされる履歴を作らない）
+
+    document.body.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    expect(window.history.state?.d).toBe(8)  // 次のタップで積み足す
   }, 20000)
 })

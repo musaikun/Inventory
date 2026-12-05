@@ -106,12 +106,11 @@ describe('App の削除モーダル Back 制御', () => {
   it('公開削除ページの入力中は Back でモーダルだけを閉じる', async () => {
     const el = await mountApp()
     expect(await openDeleteModal(el)).not.toBeNull()
-    const pushStateSpy = vi.spyOn(window.history, 'pushState')
 
     pressBrowserBack()
     await flush()
 
-    expect(pushStateSpy).toHaveBeenCalledTimes(1)
+    expect(window.history.state?.pwaLayer).toBe(true)   // 受け皿の上に留まる（戻るを消費しただけ）
     expect(el.querySelector('[role="dialog"]')).toBeNull()
     expect(el.textContent).toContain('アカウント削除の申請')
     const { consumeDeleteAccountBack } = await import('./composables/appMenuState.js')
@@ -145,12 +144,11 @@ describe('App の削除モーダル Back 制御', () => {
     await moveToConfirm(dialog)
     await click(button(dialog, '完全に削除する'))
     expect(dialog.textContent).toContain('削除しています')
-    const pushStateSpy = vi.spyOn(window.history, 'pushState')
 
     pressBrowserBack()
     await flush()
 
-    expect(pushStateSpy).toHaveBeenCalledTimes(1)
+    expect(window.history.state?.pwaLayer).toBe(true)   // 受け皿の上に留まる（戻るを消費しただけ）
     expect(el.querySelector('[role="dialog"]')).toBe(dialog)
     expect(dialog.textContent).toContain('削除しています')
 
@@ -167,7 +165,7 @@ describe('App の削除モーダル Back 制御', () => {
     pressBrowserBack()
     await flush()
 
-    expect(pushStateSpy).toHaveBeenCalledTimes(2)
+    expect(window.history.state?.pwaLayer).toBe(true)   // 受け皿の上に留まる（戻るを消費しただけ）
     expect(el.querySelector('[role="dialog"]')).toBe(dialog)
     expect(dialog.textContent).toContain('アカウントを削除しました')
   })
@@ -212,11 +210,10 @@ describe('App の削除モーダル Back 制御', () => {
     await click(button(dialog, '完全に削除する'))
     expect(dialog.textContent).toContain('削除を完了できませんでした')
 
-    const pushStateSpy = vi.spyOn(window.history, 'pushState')
     pressBrowserBack()
     await flush()
 
-    expect(pushStateSpy).toHaveBeenCalledTimes(1)
+    expect(window.history.state?.pwaLayer).toBe(true)   // 受け皿の上に留まる（戻るを消費しただけ）
     expect(el.querySelector('[role="dialog"]')).toBeNull()
     const { consumeDeleteAccountBack } = await import('./composables/appMenuState.js')
     expect(consumeDeleteAccountBack()).toBe(false)
