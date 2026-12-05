@@ -1,4 +1,4 @@
-import { onMounted, onUnmounted } from 'vue'
+import { onMounted, onUnmounted, watch } from 'vue'
 import { pushModalLayer, isTopModalLayer } from './appMenuState.js'
 
 /**
@@ -33,3 +33,23 @@ export function useEscapeKey(callback) {
 
 /** 名前どおりの別名。Escape を持たない全画面の層でも、意味が読めるように */
 export const useModalLayer = useEscapeKey
+
+/**
+ * 部品の中で v-if で出すシート・確認（部品ごとではなく、中の一部が開くもの）を、開いている間だけ「モーダルの層」に積む。
+ * 端末の戻る・Escape で閉じる。積み忘れると戻るが何も閉じられず、アプリの終了の確認が出てしまう（User報告 2026-12-05・並べ方）。
+ * @param {() => any} isOpen 開いているか
+ * @param {() => void} close 閉じる操作
+ */
+export function useLayerWhile(isOpen, close) {
+  let layer = null, release = null
+  const handler = (e) => {
+    if (e.key !== 'Escape' || !layer || !isTopModalLayer(layer)) return
+    e.preventDefault(); close()
+  }
+  const off = () => { release?.(); release = null; layer = null; document.removeEventListener('keydown', handler) }
+  watch(() => !!isOpen(), (v) => {
+    if (v && !release) { ({ layer, release } = pushModalLayer(close)); document.addEventListener('keydown', handler) }
+    else if (!v && release) off()
+  }, { immediate: true })
+  onUnmounted(off)
+}

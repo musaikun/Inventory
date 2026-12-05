@@ -13,6 +13,8 @@
  *   管理者には「スタッフ」も（承認待ちの数。管理から移した・User決定 2026-10-14）
  * 棚卸・発注は在庫タブの今のボタンからも始められる（両方に置く・User決定）。
  */
+import ModeTabs from './ModeTabs.vue'
+import { useLayerWhile } from '../composables/useEscapeKey.js'
 import LineIcon from './LineIcon.vue'
 import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue'
 import AppWordmark from './AppWordmark.vue'
@@ -171,9 +173,14 @@ function goPage(i, smooth = true) {
   if (typeof el.scrollTo === 'function') el.scrollTo({ left: i * el.clientWidth, behavior: smooth && !still ? 'smooth' : 'auto' })
   else el.scrollLeft = i * el.clientWidth
 }
+// 払っている途中の位置（タブの線が指についてくる）。止まったら null
+const pageProgress = ref(null)
+let _ppT = null
 function _onPage() {
   const el = bodyEl.value
   if (!el || !el.clientWidth) return
+  pageProgress.value = el.scrollLeft / el.clientWidth
+  clearTimeout(_ppT); _ppT = setTimeout(() => { pageProgress.value = null }, 90)
   const i = Math.round(el.scrollLeft / el.clientWidth) ? 1 : 0
   if (i !== page.value) { page.value = i; try { localStorage.setItem(STORAGE_KEYS.homePage, String(i)) } catch (_) { /* 覚えられなくても動く */ } }
 }
@@ -188,7 +195,7 @@ onMounted(() => {
   const p = _savedPage()
   if (p) { page.value = p; requestAnimationFrame?.(() => goPage(p, false)) }
 })
-onUnmounted(() => { _ro?.disconnect(); bodyEl.value?.removeEventListener('scroll', _onPage) })
+onUnmounted(() => { _ro?.disconnect(); clearTimeout(_ppT); bodyEl.value?.removeEventListener('scroll', _onPage) })
 
 const BAR_PCT = x => `${Math.round(x * 100)}%`
 
@@ -260,6 +267,8 @@ function answerMigrate(move) {
 const sheet = ref('')   // '' | 'sort'（導線か並び替えか）| 'cls'（品目並び替え）| 'migrate'
 function pickSheet(fn) { sheet.value = ''; fn() }
 const sheetTitle = computed(() => ({ sort: '並べ方', cls: '仕入先などで分ける', migrate: '導線にしますか？' })[sheet.value] || '')
+// 端末の戻るで閉じる（積み忘れると終了の確認が出た・User報告 2026-12-05）
+useLayerWhile(() => sheet.value, () => { sheet.value = '' })
 const newAxis = ref('')   // 分類がまだ無いときの名前の入力
 const AXIS_EXAMPLES = ['仕入先', '用途', '温度帯']
 function addFirstAxis() {
@@ -358,10 +367,11 @@ const gid = `ht-${Math.random().toString(36).slice(2, 8)}`
     </header>
 
     <!-- 2画面の切り替え。上のタブか、横に払う（D-066）。PC では2つを並べるので出さない -->
-    <div class="ht-modes" role="tablist" aria-label="ホームの画面">
-      <button type="button" role="tab" :class="{ on: page === 0 }" :aria-selected="page === 0" @click="goPage(0)">本日の状況</button>
-      <button type="button" role="tab" :class="{ on: page === 1 }" :aria-selected="page === 1" @click="goPage(1)">メニュー</button>
-    </div>
+    <ModeTabs
+      class="ht-modes" label="ホームの画面" :model-value="page === 1 ? 'menu' : 'today'" :progress="pageProgress"
+      :tabs="[{ k: 'today', label: '本日の状況' }, { k: 'menu', label: 'メニュー' }]"
+      @update:model-value="k => goPage(k === 'menu' ? 1 : 0)"
+    />
     <!-- 上部は止めたまま、ここから下だけが横に動く（2画面・D-046・D-066） -->
     <div ref="bodyEl" class="ht-body">
     <!-- 1枚目: 本日の状況。中ではスクロールさせない（収まる件数だけ出す） -->
@@ -603,9 +613,7 @@ const gid = `ht-${Math.random().toString(36).slice(2, 8)}`
   padding-bottom: calc(12px + env(safe-area-inset-bottom, 0px)); overflow: hidden; }   /* 下のメニューはやめた（2026-11-28） */
 .ht-page.p1 { padding-top: 14px; }
 .ht-page.p2 { padding-top: 14px; }
-.ht-modes { position: relative; z-index: 2; flex: none; display: flex; gap: 3px; margin: 6px 12px 0; padding: 3px; border-radius: 12px; background: rgba(226, 237, 240, .85); }
-.ht-modes button { flex: 1; border: none; background: none; border-radius: 9px; padding: 7px 4px; font: inherit; font-size: 13px; font-weight: 800; color: var(--text-muted, #4c6a72); cursor: pointer; }
-.ht-modes button.on { background: #fff; color: var(--primary, #0e7490); box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+.ht-modes { position: relative; z-index: 2; }
 /* PC の幅では切り替えず、2つを横に並べる */
 @media (min-width: 1024px) {
   .ht-body { scroll-snap-type: none; overflow-x: hidden; overflow-y: auto; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; }

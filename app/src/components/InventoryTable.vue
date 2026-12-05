@@ -1,4 +1,5 @@
 <script setup>
+import { useLayerWhile } from '../composables/useEscapeKey.js'
 import { notify, askText } from '../composables/askConfirm.js'
 import LineIcon from './LineIcon.vue'
 import { ref, computed, reactive, watch, nextTick, onUnmounted } from 'vue'
@@ -762,6 +763,8 @@ const {
 })
 
 const manageHiddenOpen = ref(false)
+useLayerWhile(() => manageHiddenOpen.value, () => { manageHiddenOpen.value = false })
+useLayerWhile(() => hideDialogItem.value, () => cancelHideDialog())
 
 // ── 五十音グループ ─────────────────────────────────────────────────────────────
 const KANA_ROWS = [

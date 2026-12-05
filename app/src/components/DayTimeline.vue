@@ -20,6 +20,7 @@ const props = defineProps({
   timeline: { type: Object, required: true },
   canAdd: { type: Boolean, default: false },
   closed: { type: Boolean, default: false },
+  active: { type: Boolean, default: true },   // 一覧が見えているか（カレンダーと横につながっていて、隠れていても置いてある）
 })
 const emit = defineEmits(['close', 'step', 'add', 'open', 'check', 'add-at', 'move', 'place'])
 // 見せ方は一覧だけ（予定ボードはやめた・User 2026-11-30）
@@ -72,7 +73,8 @@ const rows = computed(() => {
 const nowAfter = computed(() => (isToday.value ? rows.value.reduce((n, x, i) => (x.time <= nowHm.value ? i : n), -1) : -2))
 const DOT = { done: '✓', missed: '!', todo: '', live: '', plan: '', info: '' }
 const canCheck = x => (x.ref.type === 'task' || x.ref.type === 'list') && x.state !== 'plan'
-onUnmounted(registerInnerLayerCloser(() => { emit('close'); return true }))
+// 戻るでカレンダーへ。隠れているとき（カレンダーを見ているとき）は何もしない
+onUnmounted(registerInnerLayerCloser(() => { if (!props.active) return false; emit('close'); return true }))
 // 前後の日も上下に払って送る（カレンダーの月と同じ・D-066）。中がスクロールする日は、端まで来てから払ったときだけ
 const bodyEl = ref(null)
 let _atTop = true, _atBottom = true

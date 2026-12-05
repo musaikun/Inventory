@@ -1,4 +1,5 @@
 <script setup>
+import { useLayerWhile } from '../composables/useEscapeKey.js'
 import { askConfirm } from '../composables/askConfirm.js'
 import LineIcon from './LineIcon.vue'
 import { ref, reactive, computed, watch, nextTick, onUnmounted } from 'vue'
@@ -75,6 +76,7 @@ function openAxisPanel(idx = -1) {
   axisPanel.value = true
 }
 function closeAxisPanel() { axisPanel.value = false; axisErr.value = ''; editingAxis.value = -1 }
+useLayerWhile(() => axisPanel.value, closeAxisPanel)
 function saveAxis() {
   const n = axisDraft.value.trim()
   if (!n) return
@@ -1157,6 +1159,7 @@ const moreOpen = ref(false)
 // 数えもしない品目は非表示も選べる（非表示は進捗の数に入らない）。
 const REST_GROUP = 'その他'
 const restOpen = ref(false)
+useLayerWhile(() => restOpen.value, () => { restOpen.value = false })
 const restItems = computed(() => visibleOrder.value.filter(i => itemGroups(i).length === 0))
 const restUnused = computed(() => restItems.value.filter(i => isUnmeasured(i)))
 // 何百品目もあると数秒かかる。押した直後に「まとめています…」を出して描かせてから

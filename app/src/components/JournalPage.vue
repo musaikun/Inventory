@@ -24,8 +24,8 @@ export function openJournalItem(d, item) { openJournalDay(d); _itemOnMount = ite
  */
 import { askConfirm } from '../composables/askConfirm.js'
 import LineIcon from './LineIcon.vue'
-import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
-import { useHorizontalSwipe, swipeExcluded } from '../composables/useSwipe.js'
+import { ref, computed, onMounted, onUnmounted, watch, nextTick } from 'vue'
+import ModeTabs from './ModeTabs.vue'
 import TaskRow from './TaskRow.vue'
 import TaskMemo from './TaskMemo.vue'
 import ChangeLog from './ChangeLog.vue'
@@ -73,20 +73,46 @@ const _item0 = _itemOnMount
 _itemOnMount = null
 const origin = ref(null)
 watch(date, v => { if (v) open.value = true })
-// 一覧が左・カレンダーが右（D-066）。切り替えは横に動き、前後の日（送り）は縦に動く
-const dayAnim = ref('tab')
-function pick(d, o) { dayAnim.value = 'tab'; origin.value = o; date.value = d; open.value = true }
-function closeDay() { dayAnim.value = 'tab'; open.value = false }
-function showList() { if (open.value) return; dayAnim.value = 'tab'; origin.value = null; date.value = today; open.value = true }
+// 一覧が左・カレンダーが右（D-066）。2枚は横につながった1本の帯（横のスクロールで1枚ずつ止まる）。
+// 払えばそのまま指についてくる。前後の日（送り）は縦に動く
+const dayAnim = ref('none')
+const dayKey = computed(() => date.value || today)
+const trackEl = ref(null)
+const tabProgress = ref(null)   // 払っている途中の位置（0=一覧・1=カレンダー）。止まっていれば null
+function _goPane(list, smooth = true) {
+  const el = trackEl.value
+  if (!el || !el.clientWidth) return
+  const left = list ? 0 : el.clientWidth
+  if (Math.abs(el.scrollLeft - left) < 2) return
+  const still = !smooth || (typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches)
+  if (typeof el.scrollTo === 'function') el.scrollTo({ left, behavior: still ? 'auto' : 'smooth' })
+  else el.scrollLeft = left
+}
+let _settleT = null
+function onTrackScroll() {
+  const el = trackEl.value
+  if (!el || !el.clientWidth) return
+  const p = el.scrollLeft / el.clientWidth
+  tabProgress.value = p
+  clearTimeout(_settleT)
+  _settleT = setTimeout(() => {
+    tabProgress.value = null
+    const list = Math.round(el.scrollLeft / el.clientWidth) === 0
+    if (list !== open.value) { dayAnim.value = 'none'; if (list && !date.value) date.value = today; open.value = list }
+  }, 90)
+}
+onUnmounted(() => clearTimeout(_settleT))
+watch(open, v => nextTick(() => _goPane(v)))
+onMounted(() => nextTick(() => _goPane(open.value, false)))
+function pick(d, o) { dayAnim.value = 'none'; origin.value = o; date.value = d; open.value = true }
+function closeDay() { open.value = false }
+function showList() { if (open.value) return; dayAnim.value = 'none'; origin.value = null; date.value = today; open.value = true }
 function showCal() { closeDay() }
 function stepDay(n) {
   const d = new Date((date.value || today) + 'T00:00:00'); d.setDate(d.getDate() + n)
   dayAnim.value = n > 0 ? 'next' : 'prev'
   origin.value = null; date.value = localDateKey(d)
 }
-// 横に払って切り替える。入力欄・横に流れる列の中で始めた動きは使わない
-const modeSwipe = useHorizontalSwipe({ onLeft: () => { if (open.value) showCal() }, onRight: () => { if (!open.value) showList() } })
-function onSwipeStart(e) { if (!swipeExcluded(e.target, e.currentTarget)) modeSwipe.onTouchStart(e) }
 
 // ── 材料 ──
 const sessions = ref([])
@@ -375,32 +401,37 @@ async function favChecklist(cl) {
 
 <template>
   <div class="jp">
-    <!-- 見せ方の切り替え（一覧・カレンダー）。横に払っても切り替わる（D-066） -->
-    <div :class="['jp-modes', open ? 'list' : 'cal']" role="tablist" aria-label="見せ方">
-      <button type="button" role="tab" :aria-selected="open" :class="{ on: open }" @click="showList">一覧</button>
-      <button type="button" role="tab" :aria-selected="!open" :class="{ on: !open }" aria-label="カレンダーを開く" @click="showCal">カレンダー</button>
-    </div>
-    <div class="jp-main" @touchstart.passive="onSwipeStart" @touchmove.passive="modeSwipe.onTouchMove" @touchend.passive="modeSwipe.onTouchEnd" @touchcancel.passive="modeSwipe.onTouchCancel">
-    <button v-if="pendingOrders.length" type="button" class="jp-ord" @click="emit('receiveOrder', pendingOrders[0])">
-      <span>まだ入庫していない発注 {{ pendingOrders.length }}件<small>{{ _md(pendingOrders[0].date) }}{{ pendingOrders[0].supplier ? ` ${pendingOrders[0].supplier}` : '' }} の発注を入庫にする</small></span><b>入れる ›</b>
-    </button>
-    <JournalMonth :today="today" :focus="date" :selected="open ? date : ''" :info="dayInfo" :spans="monthSpans" @pick="pick" @span="openSpan" @history="histOpen = true" />
-    <!-- カレンダーからも＋で追加（日付は追加の画面で選ぶ。既定は今日・User 2026-11-08） -->
-    <button v-if="canCreate && !open" type="button" class="app-fab jp-fab" aria-label="業務を追加" @click="addSheet = { date: today }"><LineIcon name="plus" size="28" stroke="2.4" /></button>
-    <Transition :name="`jp-${dayAnim}`">
+    <!-- 見せ方の切り替え（一覧・カレンダー）。2枚は横につながっていて、払うと指についてくる（D-066） -->
+    <ModeTabs
+      class="jp-modes" label="見せ方" :model-value="open ? 'list' : 'cal'" :progress="tabProgress"
+      :tabs="[{ k: 'list', label: '一覧' }, { k: 'cal', label: 'カレンダー', aria: 'カレンダーを開く' }]"
+      @update:model-value="k => (k === 'list' ? showList() : showCal())"
+    />
+    <div ref="trackEl" :class="['jp-main', open ? 'list' : 'cal']" @scroll.passive="onTrackScroll">
+      <div class="jp-pane" :inert="!open || undefined">
+        <Transition :name="`jp-${dayAnim}`">
     <DayTimeline
-      v-if="open && date" :key="date" :date="date" :today="today" :origin="origin" :timeline="timeline" :can-add="canCreate"
+      :key="dayKey" :date="dayKey" :active="open" :today="today" :origin="origin" :timeline="timeline" :can-add="false"
       @close="closeDay" @step="stepDay" @add="openAdd()" @check="check" @open="openItem"
       @add-at="addAt" @move="moveTask" @place="placeSomeday"
     >
-      <template v-if="date === today" #notice>
+      <template v-if="dayKey === today" #notice>
         <button v-if="pendingOrders.length" type="button" class="jp-ord" @click="emit('receiveOrder', pendingOrders[0])">
           <span>まだ入庫していない発注 {{ pendingOrders.length }}件<small>{{ _md(pendingOrders[0].date) }}{{ pendingOrders[0].supplier ? ` ${pendingOrders[0].supplier}` : '' }} の発注を入庫にする</small></span><b>入れる ›</b>
         </button>
       </template>
     </DayTimeline>
-    </Transition>
+        </Transition>
+      </div>
+      <div class="jp-pane cal" :inert="open || undefined">
+    <button v-if="pendingOrders.length" type="button" class="jp-ord" @click="emit('receiveOrder', pendingOrders[0])">
+      <span>まだ入庫していない発注 {{ pendingOrders.length }}件<small>{{ _md(pendingOrders[0].date) }}{{ pendingOrders[0].supplier ? ` ${pendingOrders[0].supplier}` : '' }} の発注を入庫にする</small></span><b>入れる ›</b>
+    </button>
+    <JournalMonth :today="today" :focus="date" :selected="open ? date : ''" :info="dayInfo" :spans="monthSpans" @pick="pick" @span="openSpan" @history="histOpen = true" />
+      </div>
     </div>
+    <!-- ＋は1つだけ（2枚とも画面に固定の＋を持つと重なる）。一覧ではその日に、カレンダーでは今日で追加 -->
+    <button v-if="canCreate" type="button" :class="['app-fab', open ? 'dt-fab' : 'jp-fab']" :aria-label="open ? 'この日に追加' : '業務を追加'" @click="open ? openAdd() : (addSheet = { date: today })"><LineIcon name="plus" size="28" stroke="2.4" /></button>
     <p v-if="err" class="jp-err jp-toast" role="alert">{{ err }}</p>
     <Teleport to="body">
       <div v-if="picked" class="jp-sheet-bg pt-fade" @click.self="picked = null">
@@ -475,16 +506,14 @@ async function favChecklist(cl) {
 .jp-ord small { font-size: 11.5px; font-weight: 700; color: #15803d; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .jp-ord b { flex: none; color: #15803d; }
 .jp { position: relative; display: flex; flex-direction: column; height: 100%; min-height: 480px; overflow: hidden; background: var(--surface); }
-.jp-modes { flex: none; display: flex; gap: 3px; margin: 8px 12px 4px; padding: 3px; border-radius: 12px; background: #e2edf0; }
-.jp-modes button { flex: 1; border: none; background: none; border-radius: 9px; padding: 8px 4px; font: inherit; font-size: 13px; font-weight: 800; color: var(--text-muted, #4c6a72); cursor: pointer; }
-.jp-modes button.on { background: #fff; color: var(--primary, #0e7490); box-shadow: 0 1px 3px rgba(0,0,0,.08); }
-.jp-main { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; touch-action: pan-y; }
-/* 一覧は左から入って左へ抜ける（タブの並び）。前後の日は縦（次の日は下から） */
-.jp-tab-enter-active, .jp-tab-leave-active, .jp-next-enter-active, .jp-next-leave-active, .jp-prev-enter-active, .jp-prev-leave-active { transition: transform var(--pt-dur, .28s) var(--pt-ease, ease); }
-.jp-tab-enter-from, .jp-tab-leave-to { transform: translateX(-100%); }
+.jp-main { position: relative; flex: 1; min-height: 0; display: flex; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; overscroll-behavior-x: contain; scrollbar-width: none; }
+.jp-main::-webkit-scrollbar { display: none; }
+.jp-pane { position: relative; flex: 0 0 100%; width: 100%; min-height: 0; display: flex; flex-direction: column; overflow: hidden; scroll-snap-align: start; scroll-snap-stop: always; }
+/* 前後の日は縦（次の日は下から）。一覧とカレンダーは横につながった帯（.jp-main） */
+.jp-next-enter-active, .jp-next-leave-active, .jp-prev-enter-active, .jp-prev-leave-active { transition: transform var(--pt-dur, .28s) var(--pt-ease, ease); }
 .jp-next-enter-from, .jp-prev-leave-to { transform: translateY(100%); }
 .jp-next-leave-to, .jp-prev-enter-from { transform: translateY(-100%); }
-@media (prefers-reduced-motion: reduce) { .jp-tab-enter-active, .jp-tab-leave-active, .jp-next-enter-active, .jp-next-leave-active, .jp-prev-enter-active, .jp-prev-leave-active { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .jp-next-enter-active, .jp-next-leave-active, .jp-prev-enter-active, .jp-prev-leave-active { transition: none; } }
 .jp-toast { position: absolute; left: 12px; right: 12px; bottom: 12px; z-index: 9; background: #fef2f2; border-radius: 10px; padding: 8px 10px; }
 .jp-memo { min-height: 84px; padding: 8px 10px; resize: none; }
 .jp-top { position: sticky; top: 0; z-index: 3; background: var(--surface); padding: 10px 12px 2px; border-bottom: 1px solid var(--border); display: grid; gap: 6px; }

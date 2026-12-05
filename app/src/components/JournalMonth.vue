@@ -14,6 +14,7 @@
  *   始まりの日は塗った名札、続きの週は「‹ …名前」の点線の札。終わりの日は止め線と「〜m/d」、次の週へ続くなら右端に「›」（User 2026-11-25）
  *   週や月をまたいだとき、どの線がどのイベントか分からなかった（User 2026-11-18）
  */
+import { useLayerWhile } from '../composables/useEscapeKey.js'
 import { ref, computed, watch } from 'vue'
 import { localDateKey } from '../utils/localDate.js'
 import { isHoliday, holidayName } from '../services/jpHolidays.js'
@@ -132,6 +133,7 @@ const weekSpans = computed(() => {
 const lanesH = r => weekSpans.value[r]?.height ?? 0
 // 「ほか〇件」を押したときの一覧
 const moreOpen = ref(null)   // { from, to, ev, items }
+useLayerWhile(() => moreOpen.value, () => { moreOpen.value = null })
 const moreLabel = m => (m.ev ? (m.b > m.a ? `ほか${m.items.length}件のイベント` : `ほか${m.items.length}件`) : `ほか${m.items.length}件`)
 function pickMore(id) { moreOpen.value = null; emit('span', id) }
 const range = s => (s.start === s.end ? md(s.start) : `${md(s.start)}〜${md(s.end)}`)
@@ -210,7 +212,7 @@ const ST_LABEL = { y: '全部済み', p: '一部', x: 'やり残し', f: '予定
 </template>
 
 <style scoped>
-.jm { position: relative; display: flex; flex-direction: column; height: 100%; min-height: 0; background: var(--surface); touch-action: pan-y; }
+.jm { position: relative; display: flex; flex-direction: column; height: 100%; min-height: 0; background: var(--surface); }   /* 横は親（一覧とつながった帯）の横スクロールに任せる */
 .jm-h { display: flex; align-items: center; gap: 8px; padding: 14px 12px 8px; }
 .jm-h h2 { margin: 0 auto 0 0; display: flex; align-items: baseline; gap: 6px; }
 .jm-h h2 b { font-size: 26px; font-weight: 900; letter-spacing: .02em; }

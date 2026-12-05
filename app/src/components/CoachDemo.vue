@@ -6,6 +6,7 @@
  *   閉じたあとは、その画面の「？」から open() でいつでも見直せる。各種設定の「消した説明を戻す」で全部もう一度出る
  * - 場面ごとに台本（steps の説明）と、#scene の差し込み口（step 番号でお手本の画面を描く）だけを書けば、どこにでも置ける
  */
+import { useLayerWhile } from '../composables/useEscapeKey.js'
 import { ref, onMounted, onUnmounted } from 'vue'
 import { isHintShown, dismissHint } from '../composables/useHints.js'
 
@@ -31,6 +32,7 @@ function close() {
   clearInterval(timer)
   dismissHint(props.id)
 }
+useLayerWhile(() => visible.value, close)
 function go(i) { step.value = i; clearInterval(timer); timer = setInterval(_tick, props.interval) }
 onMounted(() => { if (props.auto && isHintShown(props.id)) open() })
 onUnmounted(() => clearInterval(timer))

@@ -15,6 +15,8 @@ let app = null, host = null
 const tick = async () => { for (let i = 0; i < 6; i++) await nextTick() }
 // 一覧・前後の日は Transition で入れ替わる（D-066）。抜ける側が消えるまで1〜2フレーム待つ
 async function click(el) { el.dispatchEvent(new MouseEvent('click', { bubbles: true })); await tick(); await new Promise(r => setTimeout(r, 40)); await tick() }
+// 一覧とカレンダーは横につながった2枚（D-066）。一覧が見えているか
+const listOpen = () => !!host.querySelector('.jp-main')?.classList.contains('list')
 const btn = (label, root = host) => [...root.querySelectorAll('button')].find(b => b.textContent.includes(label))
 async function mount(comp, props = {}) {
   host = document.createElement('div'); document.body.appendChild(host)
@@ -54,7 +56,7 @@ describe('日誌（月のカレンダー → 日を押すとタイムライン�
     const { default: JournalPage } = await import('./JournalPage.vue')
     await mount(JournalPage)
     expect(host.querySelector('.jm')).not.toBeNull()
-    expect(host.querySelector('.dt')).toBeNull()                    // 最初は月だけ
+    expect(listOpen()).toBe(false)                    // 最初は月だけ
     const cell = host.querySelector(`.jm-c[aria-label^="${today}"]`)
     expect(cell.classList.contains('today')).toBe(true)
     expect(cell.querySelector('.st.y')).not.toBeNull()
@@ -97,7 +99,7 @@ describe('日誌（月のカレンダー → 日を押すとタイムライン�
     const T = await import('../composables/useTasks.js')
     const { default: JournalPage } = await import('./JournalPage.vue')
     await mount(JournalPage)
-    expect(host.querySelector('.dt'), 'カレンダーのまま').toBeNull()
+    expect(listOpen(), 'カレンダーのまま').toBe(false)
     await click(host.querySelector('.jp-fab'))
     const form = document.body.querySelector('.ta')
     expect(form.querySelector('[data-test="kind"]').textContent).toBe('本日')
@@ -137,11 +139,11 @@ describe('日誌（月のカレンダー → 日を押すとタイムライン�
     await openDay(localDateKey())
     app.unmount(); host.remove()
     await mount(JournalPage)
-    expect(host.querySelector('.dt'), '開き直したら月から').toBeNull()
+    expect(listOpen(), '開き直したら月から').toBe(false)
     app.unmount(); host.remove()
     openJournalDay(localDateKey())
     await mount(JournalPage)
-    expect(host.querySelector('.dt')).not.toBeNull()
+    expect(listOpen()).toBe(true)
   })
 
   it('日を押すとタイムライン。終日（期限切れ）→ 時刻の順。丸を押すと済む。月にもどる・前後の日', async () => {
@@ -177,7 +179,7 @@ describe('日誌（月のカレンダー → 日を押すとタイムライン�
     await click(host.querySelector('[aria-label="次の日"]'))
     expect(host.querySelector('.dt-t').textContent).toContain('予定')
     await click(host.querySelector('[aria-label="カレンダーを開く"]'))
-    expect(host.querySelector('.dt')).toBeNull()
+    expect(listOpen()).toBe(false)
   })
 
   it('記録もタイムラインに（入出庫は続けて入れたものがまとまる）。行を押すと中身', async () => {
@@ -459,25 +461,35 @@ describe('一覧・カレンダーの切り替え（タブと横に払う・D-06
     const { localDateKey } = await import('../utils/localDate.js')
     const { default: JournalPage } = await import('./JournalPage.vue')
     await mount(JournalPage)
-    expect(host.querySelector('.dt')).toBeNull()
+    expect(listOpen()).toBe(false)
     await click(btn('一覧', host.querySelector('.jp-modes')))
     const d = new Date(localDateKey() + 'T00:00:00')
     expect(host.querySelector('.dt-t').textContent).toContain(`${d.getMonth() + 1}月${d.getDate()}日`)
     expect(host.querySelector('.jp-modes .on').textContent).toBe('一覧')
     await click(btn('カレンダー', host.querySelector('.jp-modes')))
-    expect(host.querySelector('.dt')).toBeNull()
+    expect(listOpen()).toBe(false)
   })
-  it('カレンダーで右へ払うと一覧、一覧で左へ払うとカレンダー。逆向きは何もしない', async () => {
+  it('2枚は横につながった帯。払って止まった側に切り替わる（タブの線は指についてくる）', async () => {
     const { default: JournalPage } = await import('./JournalPage.vue')
     await mount(JournalPage)
-    await swipe(-120)
-    expect(host.querySelector('.dt'), 'カレンダーで左は何もしない').toBeNull()
-    await swipe(120)
-    expect(host.querySelector('.dt')).not.toBeNull()
-    await swipe(120)
-    expect(host.querySelector('.dt'), '一覧で右は何もしない').not.toBeNull()
-    await swipe(-120)
-    expect(host.querySelector('.dt')).toBeNull()
+    const track = host.querySelector('.jp-main')
+    Object.defineProperty(track, 'clientWidth', { value: 400, configurable: true })
+    async function scrollTo(x) {
+      track.scrollLeft = x; track.dispatchEvent(new Event('scroll'))
+      await tick()
+    }
+    await scrollTo(400)                                     // カレンダーの位置
+    await new Promise(r => setTimeout(r, 120)); await tick()
+    expect(listOpen()).toBe(false)
+    await scrollTo(200)                                     // 払っている途中
+    expect(host.querySelector('.jp-modes').style.getPropertyValue('--p')).toBe('0.5')
+    await scrollTo(0)
+    await new Promise(r => setTimeout(r, 120)); await tick()
+    expect(listOpen()).toBe(true)
+    expect(host.querySelector('.jp-modes .on').textContent).toBe('一覧')
+    await scrollTo(400)
+    await new Promise(r => setTimeout(r, 120)); await tick()
+    expect(listOpen()).toBe(false)
   })
   it('一覧で上へ払うと次の日、下へ払うと前の日（カレンダーの月と同じ）', async () => {
     const { localDateKey } = await import('../utils/localDate.js')

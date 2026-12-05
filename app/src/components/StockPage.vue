@@ -16,6 +16,7 @@
  *   押しただけでは保存しない（下書き・端末に残す）。下の帯の「記録」で入庫・出庫として残す（services/stockAdjust.js）。
  *   入出庫の権限が無い人・棚卸の最中・要確認/非表示の絞り込みでは出さない
  */
+import ModeTabs from './ModeTabs.vue'
 import { notify } from '../composables/askConfirm.js'
 import LineIcon from './LineIcon.vue'
 import { ref, computed, watch, onUnmounted } from 'vue'
@@ -82,6 +83,8 @@ const modes = computed(() => [
   ...(canMoveMode.value ? [{ k: 'move', label: '入出庫' }] : []),
   ...(canReorderMode.value ? [{ k: 'reorder', label: '発注点' }] : []),
 ])
+// モードの色（入出庫は緑・発注点は橙。タブの線と文字）
+const MODE_COLOR = { stock: '', move: '#15803d', reorder: '#b45309' }
 const _mode = ref('stock')   // 開くといつも「在庫」（記録していない入出庫があれば「入出庫」）
 const mode = computed({ get: () => (modes.value.some(m => m.k === _mode.value) ? _mode.value : 'stock'), set: v => { _mode.value = v } })
 const canAdjust = computed(() => mode.value === 'move' && canMoveMode.value && activeFilter.value !== 'check' && activeFilter.value !== 'hidden')
@@ -398,9 +401,7 @@ onUnmounted(registerInnerLayerCloser(() => {
     </div>
 
     <div v-else class="sp-body">
-      <div v-if="modes.length > 1" :class="['sp-modes', mode]" role="tablist" aria-label="モード">
-        <button v-for="m in modes" :key="m.k" type="button" role="tab" :aria-selected="mode === m.k" :class="{ on: mode === m.k }" @click="mode = m.k">{{ m.label }}</button>
-      </div>
+      <ModeTabs v-if="modes.length > 1" v-model="mode" :class="['sp-modes', mode]" label="モード" :tabs="modes" :color="MODE_COLOR[mode]" />
       <input v-model="search" type="text" class="sp-search" placeholder="品目名で絞り込み" />
       <!-- 絞り込みとモードごとの道具を1行に（高さ固定）。モードを替えても表の位置が動かない（User 2026-12-04） -->
       <div class="sp-tools">
@@ -624,10 +625,6 @@ onUnmounted(registerInnerLayerCloser(() => {
 .sp-cell.low .sp-cell-basis, .sp-cell.low .sp-cell-val { color: #c2410c; }
 .sp-cell.none .sp-cell-val { color: #bfd6dc; }
 /* 3つのモード（品目・在庫・User決定 2026-12-03） */
-.sp-modes { display: flex; gap: 3px; margin: 4px 12px 8px; padding: 3px; border-radius: 12px; background: #e2edf0; }
-.sp-modes button { flex: 1; border: none; background: none; border-radius: 9px; padding: 8px 4px; font: inherit; font-size: 13px; font-weight: 800; color: var(--text-muted, #4c6a72); cursor: pointer; }
-.sp-modes button.on { background: #fff; color: var(--primary, #0e7490); box-shadow: 0 1px 3px rgba(0,0,0,.08); }
-.sp-modes.move button.on { color: #15803d; } .sp-modes.reorder button.on { color: #b45309; }
 .sp-tools { display: flex; align-items: center; gap: 6px; min-height: 40px; margin: 0 12px 6px; }
 .sp-filter { flex: 1; min-width: 0; max-width: 220px; min-height: 36px; border: 1.5px solid #d6e6ea; border-radius: 10px; padding: 0 8px; font: inherit; font-size: 13px; font-weight: 800; color: #4c6a72; background: #fff; }
 .sp-filter.on { border-color: #0e7490; color: #0e7490; background: #ecfeff; }

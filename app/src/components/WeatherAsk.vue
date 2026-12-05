@@ -4,6 +4,7 @@
  * 許可してもしなくても、そのあと「各種設定から変更できます」と伝え、以降は訊かない。
  * カレンダーの上には、現在地の取得ボタンを出さない（変更は各種設定の「カレンダーの天気」）。
  */
+import { useLayerWhile } from '../composables/useEscapeKey.js'
 import LineIcon from './LineIcon.vue'
 import { ref } from 'vue'
 import { useWeather, weatherAsk, markWeatherAsked } from '../composables/useWeather.js'
@@ -21,6 +22,7 @@ async function allow() {
 }
 function skip() { result.value = 'off'; markWeatherAsked(); step.value = 'done' }
 function close() { step.value = 'closed' }
+useLayerWhile(() => (!weatherAsk.asked && !state.loc && step.value === 'ask') || step.value === 'done', close)
 </script>
 
 <template>
