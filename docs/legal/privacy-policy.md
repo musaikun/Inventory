@@ -4,8 +4,8 @@
 改定日：2026年12月3日（使われていない店舗の削除（2027年2月1日から）を追加・アプリのエラーの記録・変更の記録を追加）／2026年10月7日（スタッフ機能の名前・暗証番号・招待、誰が操作したか、アプリを開いていた時間を追加）／2026年10月2日（品目の写真・Cloudflare R2 を追加）／2026年10月1日（完了結果の共有URLで公開される情報を実装に合わせて追記）／2026年7月26日（保存期間・外部サービス・削除方法を実装に合わせて全面改定）
 
 > **公開版**: `app/public/privacy.html`（`https://<host>/privacy.html`）。
-> 本ファイルは正本（レビュー用の原文）で、公開HTMLと `landing/privacy.html` は同じ内容を保つ。
-> 3つのどれかを変更したら残りも更新する（`app/src/utils/legalPages.test.js` が不一致を検出する）。
+> 本ファイルは正本（レビュー用の原文）で、公開HTMLと同じ内容を保つ。
+> どちらかを変更したらもう一方も更新する（`app/src/utils/legalPages.test.js` が不一致を検出する）。
 > 根拠は `docs/quality-foundation/data-safety-audit.md` と `privacy-retention-draft.md`。
 
 「pantops」（以下「本サービス」）は、飲食店・小売店の棚卸業務を支援するアプリです。

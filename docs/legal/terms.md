@@ -8,8 +8,8 @@
 > 将来、復旧用メールアドレス等の連絡先を保持する実装を入れる場合は「通知」へ再改定する。
 
 > **公開版**: `app/public/terms.html`（`https://<host>/terms.html`）。
-> 本ファイルは正本で、公開HTMLと `landing/terms.html` は同じ内容を保つ。
-> 3つのどれかを変更したら残りも更新する（`app/src/utils/legalPages.test.js` が不一致を検出する）。
+> 本ファイルは正本で、公開HTMLと同じ内容を保つ。
+> どちらかを変更したらもう一方も更新する（`app/src/utils/legalPages.test.js` が不一致を検出する）。
 
 ---
 

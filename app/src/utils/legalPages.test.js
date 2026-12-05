@@ -6,8 +6,8 @@ import { resolve } from 'node:path'
 // 目的は3つ:
 //  1. Google Play が要求する公開ページが実際に配信物（app/public）へ存在し、必要な記載を持つこと
 //  2. 実装と食い違う古い記載（決済委託先・行動分析・1年/90日保持）が復活しないこと
-//  3. 正本（docs/legal）・公開HTML・landing コピーが同じ事実を述べ続けること
-// 文面を更新するときは、このテストが要求する事実を満たしたまま3か所を揃える。
+//  3. 正本（docs/legal）と公開HTML（app/public）が同じ事実を述べ続けること
+// 文面を更新するときは、このテストが要求する事実を満たしたまま2か所を揃える（landing/ のコピーは 2026-12-05 にやめた）。
 
 // vitest は app/ を cwd として実行する（jsdom 環境では import.meta.url が file: とは限らない）
 const root = resolve(process.cwd(), '..')
@@ -20,8 +20,7 @@ const CONTACT = 'ss_inventory@outlook.com'
 const OTHER_CONTACT = 'support@tanaoro.com'
 
 const PUBLIC_PAGES = ['app/public/privacy.html', 'app/public/terms.html', 'app/public/support.html']
-const LANDING_PAGES = ['landing/privacy.html', 'landing/terms.html', 'landing/support.html']
-const ALL_HTML = [...PUBLIC_PAGES, ...LANDING_PAGES]
+const ALL_HTML = PUBLIC_PAGES
 const LEGAL_DOCS = ['docs/legal/privacy-policy.md', 'docs/legal/terms.md']
 
 describe('公開legalページ: 配信物としての存在と体裁', () => {
@@ -90,7 +89,7 @@ describe('公開legalページ: 実装と一致しない記載が復活しない
 })
 
 describe('公開legalページ: 実装事実の記載', () => {
-  const privacyCopies = ['app/public/privacy.html', 'landing/privacy.html', 'docs/legal/privacy-policy.md']
+  const privacyCopies = ['app/public/privacy.html', 'docs/legal/privacy-policy.md']
 
   it.each(privacyCopies)('%s が実装どおりの保持期間を述べている', (p) => {
     const text = read(p)
@@ -148,7 +147,7 @@ describe('公開legalページ: 実装事実の記載', () => {
   })
 
 
-  const termsCopies = ['app/public/terms.html', 'landing/terms.html', 'docs/legal/terms.md']
+  const termsCopies = ['app/public/terms.html', 'docs/legal/terms.md']
 
   it.each(termsCopies)('%s が現在の料金実装（決済なし）を述べている', (p) => {
     const text = read(p)
@@ -163,9 +162,9 @@ describe('公開legalページ: 実装事実の記載', () => {
     expect(text).not.toContain('前払い')
   })
 
-  // 正本(docs/legal)と公開HTML・landingコピーで条文の事実がずれないこと。
+  // 正本(docs/legal)と公開HTMLで条文の事実がずれないこと。
   // markup が違うため行単位では比較できないので、齟齬が出た条文の要点を固定する。
-  it.each(termsCopies)('%s の終了通知・免責・規約変更が3コピーで一致している', (p) => {
+  it.each(termsCopies)('%s の終了通知・免責・規約変更が正本と公開HTMLで一致している', (p) => {
     const text = read(p)
     // 第6条3 / 第11条3: 連絡先を保持しない実装のため「個別通知」ではなく「掲示」
     expect(text).toContain('終了の30日前までに本サービス上へ掲示します')
@@ -178,7 +177,7 @@ describe('公開legalページ: 実装事実の記載', () => {
     expect(text).not.toContain('操作ログ等')
   })
 
-  const supportCopies = ['app/public/support.html', 'landing/support.html']
+  const supportCopies = ['app/public/support.html']
 
   it.each(supportCopies)('%s が端末内データの消去手順を持つ（DS-02 の説明導線）', (p) => {
     const text = read(p)
