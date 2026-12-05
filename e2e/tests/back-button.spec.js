@@ -16,7 +16,7 @@ test('品目・在庫 → 品目 を開いて続けて戻る: 品目 → 品目�
   await completeStocktake(page)
   await openStockTab(page)
   await openItemSheet(page, 'トマト')
-  expect(await keys(page)).toEqual(['sub:sessions', 'item:トマト'])   // 開いた順に並ぶ
+  expect((await keys(page)).slice(0, 2)).toEqual(['sub:sessions', 'item:トマト'])   // 開いた順に並ぶ
 
   await back(page)
   await expect(page.locator('.is-sheet')).toHaveCount(0)

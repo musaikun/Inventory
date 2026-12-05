@@ -115,8 +115,13 @@ export function handleBack({ blocked, onRoot } = {}) {
   if (open.length > p) {
     const closing = _layers.slice(p).reverse()
     for (const l of closing) { try { l.close() } catch (_) { /* 1つの失敗で残りを止めない */ } }
-    // 閉じる前に確かめる層（入れた数が残っている など）は開いたまま。履歴を戻しておく
-    nextTick(() => { if (_layers.length > p && !_allowExit) _write(_keys(), false) })
+    nextTick(() => {
+      if (_allowExit) return
+      // 閉じる前に確かめる層（入れた数が残っている など）は開いたまま。履歴を戻しておく
+      if (_layers.length > p) _write(_keys(), false)
+      // 1つ閉じたら下の層も一緒に閉じた（シートを閉じると品目の情報も閉じる など）。今の履歴を開いているものに合わせる
+      else if (_layers.length < p) _write(_keys(), true)
+    })
     return
   }
   // 閉じるものが無い = ボタンで閉じた層の履歴。もう1つ戻って読み飛ばす
