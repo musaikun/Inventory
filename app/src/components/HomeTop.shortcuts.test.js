@@ -28,6 +28,15 @@ beforeEach(() => { localStorage.clear(); sessionStorage.clear(); vi.resetModules
 afterEach(() => { app?.unmount(); host?.remove(); app = null; host = null; document.body.innerHTML = '' })
 
 describe('ホームのショートカット', () => {
+  it('棚卸の最中は品目・在庫のアイコンの中に鍵（在庫を直せない・User 2026-12-05）', async () => {
+    await seedItems(null)
+    await mountTop()
+    expect(card('品目・在庫').querySelector('.ht-lock')).toBeNull()
+    app.unmount(); host.remove()
+    await mountTop({ activeSession: { id: 's1', type: 'stock' } })
+    expect(card('品目・在庫').querySelector('.ht-ic .ht-lock')).not.toBeNull()
+    expect(card('品目・在庫').getAttribute('aria-label')).toContain('棚卸の最中')
+  })
   it('品目整理: 非表示の候補があれば数を出し、押すと「非表示」から候補のページへ（D-067）', async () => {
     await seedItems(null)
     const { useConfig } = await import('../composables/useConfig.js')
@@ -57,7 +66,7 @@ describe('ホームのショートカット', () => {
     const c = card('品目整理')
     expect(c.querySelector('.ht-bd').textContent).toBe('数える順 まだ')
     await click(c)
-    expect(document.body.querySelector('.ht-sh').textContent).toContain('仕入先などで分ける')
+    expect(document.body.querySelector('.ht-sh').textContent).toContain('並びを作成')
     const { showAxisAssign, axisAssignInitial, axisAssignUnassigned } = await import('../composables/appMenuState.js')
     await click(sheetBtn('導線作成'))
     expect(showAxisAssign.value).toBe(true)
@@ -84,14 +93,16 @@ describe('ホームのショートカット', () => {
     expect(card('品目整理').querySelector('.ht-bd'), '全部入っていれば印なし').toBeNull()
   })
 
-  it('品目並び替え: 分類が無ければ説明と名前の入力 → ＋で分類を足して振り分けへ', async () => {
+  it('並びを作成: 分類が無ければ名前の入力 → 作成で振り分けへ', async () => {
     await seedItems(null)
     await mountTop()
     await click(card('品目整理'))
-    await click(sheetBtn('仕入先などで分ける'))
-    const add = sheetBtn('＋ 分類を追加')
+    await click(sheetBtn('並びを作成'))
+    const add = sheetBtn('作成する')
     expect(add.disabled).toBe(true)
-    await click(sheetBtn('仕入先'))
+    expect(document.body.querySelector('.ht-sh-chips')).toBeNull()   // 名前の例のチップは出さない（User 2026-12-05）
+    const inp = document.body.querySelector('.ht-sh-in')
+    inp.value = '仕入先'; inp.dispatchEvent(new Event('input', { bubbles: true })); await tick()
     await click(add)
     const { useConfig } = await import('../composables/useConfig.js')
     expect(useConfig().config.axisNames[0]).toBe('仕入先')

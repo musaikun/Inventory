@@ -99,24 +99,26 @@ describe('一覧と品目シート', () => {
 
     const row = [...host.querySelectorAll('tr')].find(tr => tr.textContent.includes('Pスライスベーコン') && tr.querySelector('.sp-cell'))
     await click(row.querySelector('td'))
-    await click(btn('編集する'))
-    const unit = host.querySelector('#if-unit')
-    expect(unit.value).toBe('p')
-    await type(unit, '袋')
-    await click(btn('保存'))
+    expect(btn('編集する'), '「編集する」はやめた。項目を押して直す').toBeFalsy()
+    const ask = await import('../composables/askConfirm.js')
+    await click(host.querySelector('[aria-label="単位を直す"]'))
+    expect(ask.confirmState.value.value).toBe('p')
+    ask.confirmState.value.value = '袋'
+    ask.answerConfirm(true); await tick()
     expect(cfg.config.units['Pスライスベーコン']).toBe('袋')
   })
 
-  it('品目シートでは隠さず、非表示の候補に挙げる・外す（D-067）', async () => {
+  it('品目シートに「編集する」「非表示」のボタンは無い。名前も押して直す（User 2026-12-05）', async () => {
     await mount()
     const row = [...host.querySelectorAll('tr')].find(tr => tr.textContent.includes('Pスライスベーコン') && tr.querySelector('.sp-cell'))
     await click(row.querySelector('td'))
-    expect(btn('非表示にする')).toBeFalsy()
-    await click(btn('非表示の候補にする'))
-    expect(cfg.config.hiddenItems).not.toContain('Pスライスベーコン')
-    expect(cfg.config.hideCandidates['Pスライスベーコン']).toBeTruthy()
-    await click(btn('非表示の候補から外す'))
-    expect(cfg.config.hideCandidates['Pスライスベーコン']).toBeUndefined()
+    expect(btn('非表示')).toBeFalsy()
+    const ask = await import('../composables/askConfirm.js')
+    await click(host.querySelector('.is-name.is-tap'))
+    ask.confirmState.value.value = 'ベーコン'
+    ask.answerConfirm(true); await tick(); await tick()
+    expect(cfg.config.order).toContain('ベーコン')
+    expect(host.querySelector('.is-name').textContent).toBe('ベーコン')
   })
 })
 

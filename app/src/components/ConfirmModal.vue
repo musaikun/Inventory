@@ -33,6 +33,7 @@ const props = defineProps({
   canPrev:         { type: Boolean, default: false }, // 前の品目へ移動可能
   canNext:         { type: Boolean, default: false }, // 次の品目へ移動可能
   note:            { type: String,  default: '' },    // 品目の備考（このセッションの中だけ）
+  slide:           { type: String,  default: '' },    // 前後の品目から来た（'next'|'prev'）。下から出さず横に入れ替える
 })
 
 // 検索で開いた品目が非表示中なら、名前に印を付ける（表には居ない品目を数えている、と分かるように）
@@ -300,9 +301,9 @@ function saveEdit() {
 </script>
 
 <template>
-  <div class="modal-overlay" @click.self="$emit('cancel')">
+  <div :class="['modal-overlay', { 'cf-swap': slide }]" :data-pt-swap="slide ? '' : undefined" @click.self="$emit('cancel')">
     <div
-      class="modal-sheet"
+      :class="['modal-sheet', slide && `cf-from-${slide}`]"
       @touchstart.passive="onTouchStart"
       @touchmove.passive="onTouchMove"
       @touchend="onTouchEnd"
@@ -1002,6 +1003,13 @@ function saveEdit() {
   -webkit-tap-highlight-color: transparent;
 }
 .hint-history:active { background: #edf5f7; }
+/* 前後の品目への送り: 幕とシートは出し直さず、中身だけ横に入れ替える（品目・在庫のシートと同じ動き） */
+.modal-overlay.cf-swap, .cf-swap .modal-sheet { animation: none; }
+.cf-from-next > :not(.sheet-handle) { animation: cfFromNext .24s cubic-bezier(.2,.8,.2,1); }
+.cf-from-prev > :not(.sheet-handle) { animation: cfFromPrev .24s cubic-bezier(.2,.8,.2,1); }
+@keyframes cfFromNext { from { transform: translateX(28%); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes cfFromPrev { from { transform: translateX(-28%); opacity: 0; } to { transform: none; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .cf-from-next > *, .cf-from-prev > * { animation: none; } }
 .hint-cand { font-family: inherit; padding: 6px 12px; background: #fff; color: var(--text-muted); border: 1px dashed var(--border); cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .hint-cand.on { background: #fffbeb; color: #b45309; border: 1px solid #fcd34d; }
 </style>

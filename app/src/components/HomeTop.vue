@@ -277,11 +277,10 @@ const sortBadge = computed(() => {
 })
 const sheet = ref('')   // '' | 'sort'（導線か並び替えか）| 'cls'（品目並び替え）| 'migrate'
 function pickSheet(fn) { sheet.value = ''; fn() }
-const sheetTitle = computed(() => ({ sort: '品目整理', cls: '仕入先などで分ける', migrate: '導線にしますか？' })[sheet.value] || '')
+const sheetTitle = computed(() => ({ sort: '品目整理', cls: '並びを作成', migrate: '導線にしますか？' })[sheet.value] || '')
 // 端末の戻るで閉じる（積み忘れると終了の確認が出た・User報告 2026-12-05）
 useLayerWhile(() => sheet.value, () => { sheet.value = '' })
 const newAxis = ref('')   // 分類がまだ無いときの名前の入力
-const AXIS_EXAMPLES = ['仕入先', '用途', '温度帯']
 function addFirstAxis() {
   const n = newAxis.value.trim()
   if (n) pickSheet(() => addSortAxis(n))
@@ -297,7 +296,8 @@ const shortcuts = computed(() => [
   // 業務はメニューに置かない。ホームの本日の状況（一覧・カレンダー）から開く（User 2026-11-30）
   // 他と同じ線のアイコン（以前は濃い紺で塗っていて、何かの途中に見えた・User 2026-12-03）
   // 品目・在庫（品目の一覧・設定・今の数・入出庫・発注点・User決定 2026-12-03）
-  { key: 'inventory', label: '品目・在庫', d: ['M3 8l9-5 9 5v8l-9 5-9-5z', 'M3 8l9 5 9-5M12 13v8'] },
+  // 棚卸の最中は在庫を直せない（入出庫を止める）ので、アイコンの中に鍵（User 2026-12-05）
+  { key: 'inventory', label: '品目・在庫', lock: !!props.activeSession, d: ['M3 8l9-5 9 5v8l-9 5-9-5z', 'M3 8l9 5 9-5M12 13v8'] },
   { key: 'stock', label: '棚卸', run: !!props.activeSession, live: stockLive.value,
     badge: props.activeSession ? _runBadge(stockLive.value, 'cy') : null,
     d: ['M9 4h6v3H9zM7 5H5v15h14V5h-2', 'M8 12l2.5 2.5L16 9'] },
@@ -484,7 +484,7 @@ const gid = `ht-${Math.random().toString(36).slice(2, 8)}`
     <div class="ht-grid">
       <button
         v-for="s in shortcuts" :key="s.key" type="button" :class="['ht-sc', { hot: s.hot, ord: s.ord, run: s.run, live: s.live, soon: s.soon }]"
-        :aria-label="s.run ? `${s.label}（${s.badge.text}）を続ける` : s.soon ? `${s.label}（準備中）` : undefined"
+        :aria-label="s.run ? `${s.label}（${s.badge.text}）を続ける` : s.soon ? `${s.label}（準備中）` : s.lock ? `${s.label}（棚卸の最中は在庫を直せません）` : undefined"
         :disabled="s.soon || (s.key === 'stock' && startingKind === 'stock') || (s.key === 'order' && startingKind === 'order')"
         @click="onShortcut(s.key)"
       >
@@ -492,6 +492,7 @@ const gid = `ht-${Math.random().toString(36).slice(2, 8)}`
         <span class="ht-ic" aria-hidden="true">
           <template v-if="s.live"><i class="ht-halo"></i><i class="ht-spin"></i></template>
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path v-for="d in s.d" :key="d" :d="d" /></svg>
+          <i v-if="s.lock" class="ht-lock"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" /></svg></i>
         </span>
         <b>{{ s.label }}</b>
         <span v-if="s.soon" class="ht-soon">準備中</span>
@@ -528,9 +529,9 @@ const gid = `ht-${Math.random().toString(36).slice(2, 8)}`
               導線に入っていない品目 {{ routeStats.missing }}<span>入れる ›</span>
             </button>
             <button type="button" class="ht-sh-b" @click="sheet = 'cls'">
-              <b>⇅ 仕入先などで分ける</b>
+              <b>⇅ 並びを作成</b>
               <small v-if="axesProgress.length">{{ axesProgress.map(a => `${a.name} ${a.assigned} / ${a.total}`).join(' ・ ') }}</small>
-              <small v-else>仕入先・用途などのまとまり。発注書の分け方や一覧の絞り込みに</small>
+              <small v-else>仕入先・用途などでまとめて並べます</small>
             </button>
             </template>
             <button type="button" class="ht-sh-b" @click="pickSheet(() => emit('go', 'hidden'))">
@@ -539,15 +540,9 @@ const gid = `ht-${Math.random().toString(36).slice(2, 8)}`
             </button>
           </template>
           <form v-else-if="sheet === 'cls' && !axesProgress.length" class="ht-sh-new" @submit.prevent="addFirstAxis">
-            <p class="ht-sh-ex">
-              品目を<b>仕入先</b>や<b>用途</b>などでまとめます。発注書を仕入先ごとに分けたり、一覧を絞ったりするのに使います。<br>
-              棚卸で歩く順番は「導線作成」で作ります。並び替えは2つまで作れます。
-            </p>
-            <label class="ht-sh-lb">分類の名前<input v-model="newAxis" type="text" maxlength="20" placeholder="例：保管場所" class="ht-sh-in" /></label>
-            <div class="ht-sh-chips">
-              <button v-for="x in AXIS_EXAMPLES" :key="x" type="button" :class="{ on: newAxis === x }" @click="newAxis = x">{{ x }}</button>
-            </div>
-            <button type="submit" class="ht-sh-b add" :disabled="!newAxis.trim()"><b>＋ 分類を追加</b></button>
+            <p class="ht-sh-ex">品目を仕入先や用途などでまとめて並べます。2つまで作れます。</p>
+            <label class="ht-sh-lb">分類の名前<input v-model="newAxis" type="text" maxlength="20" placeholder="例：仕入先" class="ht-sh-in" /></label>
+            <button type="submit" class="ht-sh-b add" :disabled="!newAxis.trim()"><b>作成する</b></button>
           </form>
           <template v-else-if="sheet === 'cls'">
             <button v-for="a in axesProgress" :key="a.idx" type="button" class="ht-sh-b" @click="pickSheet(() => openSortAxis(a.idx))">
@@ -555,7 +550,7 @@ const gid = `ht-${Math.random().toString(36).slice(2, 8)}`
               <span class="ht-sh-bar" aria-hidden="true"><span :style="{ width: (a.total ? a.assigned / a.total * 100 : 0) + '%' }"></span></span>
               <small :class="{ ok: a.assigned >= a.total }">{{ a.assigned >= a.total ? 'そろっています' : `${a.assigned} / ${a.total} 品目` }}</small>
             </button>
-            <button v-if="freeSlot >= 0" type="button" class="ht-sh-b add" @click="pickSheet(() => addSortAxis())"><b>＋ 分類を追加</b></button>
+            <button v-if="freeSlot >= 0" type="button" class="ht-sh-b add" @click="pickSheet(() => addSortAxis())"><b>＋ 並びを作成</b></button>
           </template>
         </section>
       </div>
@@ -712,7 +707,8 @@ const gid = `ht-${Math.random().toString(36).slice(2, 8)}`
 .ht-sc.soon .ht-ic { color: #9aabb0; background: #e2e8ea; }
 .ht-sc.soon b { color: #9aabb0; }
 .ht-soon { display: block; margin-top: 1px; font-size: 9.5px; font-weight: 800; color: #9aabb0; }
-.ht-ic { width: 44px; height: 44px; margin: 0 auto 7px; border-radius: 14px; display: grid; place-items: center; color: var(--primary); background: linear-gradient(145deg, #ecfeff, #e0f2fe); }
+.ht-lock { position: absolute; right: 3px; bottom: 3px; width: 17px; height: 17px; border-radius: 6px; display: grid; place-items: center; font-style: normal; color: #fff; background: #4c6a72; box-shadow: 0 0 0 1.5px #fff; }
+.ht-ic { position: relative; width: 44px; height: 44px; margin: 0 auto 7px; border-radius: 14px; display: grid; place-items: center; color: var(--primary); background: linear-gradient(145deg, #ecfeff, #e0f2fe); }
 .ht-sc.hot .ht-ic { color: #fff; background: linear-gradient(145deg, #0e7490, #0b3b48); box-shadow: 0 0 0 2px rgba(34,211,238,.35), 0 6px 14px rgba(14,116,144,.35); }
 .ht-sc.ord .ht-ic { color: #c2410c; background: linear-gradient(145deg, #fff7ed, #ffedd5); }
 /* 始まっている棚卸・発注: 光る（中断中は止まったまま、進行中は外の輪が回って後ろが脈打つ） */
@@ -751,9 +747,6 @@ const gid = `ht-${Math.random().toString(36).slice(2, 8)}`
 .ht-sh-ex { margin: 0; font-size: 13px; line-height: 1.7; color: var(--text); background: #f2fafc; border-radius: 12px; padding: 12px; }
 .ht-sh-lb { display: grid; gap: 4px; font-size: 12px; font-weight: 800; color: var(--text-muted); }
 .ht-sh-in { font-size: 16px; padding: 10px 12px; border: 1.5px solid #c9dde3; border-radius: 10px; }
-.ht-sh-chips { display: flex; gap: 6px; flex-wrap: wrap; }
-.ht-sh-chips button { min-height: 36px; border: 1px solid #c9dde3; background: #fff; border-radius: 999px; padding: 0 12px; font-size: 13px; font-weight: 700; color: #0b5f73; cursor: pointer; }
-.ht-sh-chips button.on { border-color: #0b5f73; box-shadow: inset 0 0 0 1px #0b5f73; }
 .ht-sh-new .ht-sh-b.add { text-align: center; }
 .ht-sh-new .ht-sh-b.add:disabled { opacity: .45; cursor: default; }
 .ht-sh-bar { height: 6px; border-radius: 3px; background: #dbeef2; overflow: hidden; }

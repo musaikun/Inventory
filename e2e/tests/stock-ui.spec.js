@@ -12,13 +12,13 @@ async function storeWith(page, items) {
   await openStockTab(page)
 }
 
-test('在庫の行は払っても隠れない。品目の情報から非表示の候補に挙げる（D-067）', async ({ page }) => {
+test('在庫の行は払っても隠れない。品目の情報シートに「編集する」「非表示」は無い（D-067・2026-12-05）', async ({ page }) => {
   await storeWith(page, [['トマト', 3], ['玉ねぎ', 5]])
   await swipe(stockRow(page, '玉ねぎ'), -260)
   await expect(stockCell(page, '玉ねぎ')).toContainText('5')
   await openItemSheet(page, '玉ねぎ')
-  await page.getByRole('button', { name: '非表示の候補にする' }).click()
-  await expect(page.getByRole('button', { name: '非表示の候補から外す' })).toBeVisible()
+  await expect(page.locator('.is-sheet').getByRole('button', { name: /編集する|非表示/ })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: '単位を直す' })).toBeVisible()
 })
 
 test('品目の詳細で前後の品目へ（ボタンと左右スワイプ）', async ({ page }) => {

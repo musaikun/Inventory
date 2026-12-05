@@ -4,14 +4,19 @@ import { test, expect } from '@playwright/test'
 import { acceptDialogs, registerStore, login, startFirstStocktake, addItemWithQty, completeStocktake, startAnotherStocktakeToday } from './helpers.js'
 import { openStockTab, openItemSheet, closeItemSheet, padMove, recordMoves, stockCell, stockRow } from './stockHelpers.js'
 
-/** 品目シートの「編集する」から名前・単位・単価を直して保存 */
+/** 品目シートで項目を押してその場で直す（「編集する」はやめた・User 2026-12-05） */
 async function editItem(page, item, { name, unit, price }) {
   await openItemSheet(page, item)
-  await page.getByRole('button', { name: '編集する' }).click()
-  if (name != null) await page.locator('#if-name').fill(name)
-  if (unit != null) await page.locator('#if-unit').fill(unit)
-  if (price != null) await page.locator('#if-price').fill(String(price))
-  await page.getByRole('button', { name: '保存', exact: true }).click()
+  const put = async (label, v) => {
+    await page.getByRole('button', { name: label }).click()
+    await page.locator('.cf-input').fill(String(v))
+    await page.locator('.cf-acts .cf-btn.pri').click()
+    await expect(page.locator('.cf-input')).toHaveCount(0)
+  }
+  if (unit != null) await put('単位を直す', unit)
+  if (price != null) await put('単価を直す', price)
+  if (name != null) await put(`名前を直す（${item}）`, name)
+  await closeItemSheet(page)
 }
 
 async function storeWithCountedItem(browser, item, qty) {

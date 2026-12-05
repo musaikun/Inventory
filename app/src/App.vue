@@ -3146,8 +3146,11 @@ function onConfirmNavigate({ dir, ...payload }) {
   // skip: 何も決めずに移る（発注で、打ちかけの数が何の数か決まっていない）
   const apply = payload.skip ? 'saved' : payload.orderMode ? _applyOrderConfirm(payload) : _applyConfirm(payload)
   if (apply === 'blocked') return   // 競合等: 現在のモーダルを維持
+  confirmSlide.value = dir   // 送りは横（品目・在庫のシートと同じ・User 2026-12-05）。下から出し直さない
   _openTableConfirm(target)
 }
+const confirmSlide = ref('')   // '' | 'next' | 'prev'
+watch(() => confirmState.value?.ingredient ?? null, (v, old) => { if (!v || !old) confirmSlide.value = '' })
 
 const confirmCanPrev = computed(() => {
   const i = confirmState.value?.ingredient
@@ -3254,6 +3257,7 @@ function _openTableConfirm(item) {
 }
 function onTableTap(item) {
   if (inputLocked.value) return
+  confirmSlide.value = ''
   _openTableConfirm(item)
 }
 
@@ -3265,7 +3269,7 @@ function onTableUpdate({ item, qty, unit }) {
 }
 
 // 行を左へ払って 0 を入れる（D-067）。数え終わって「無い」と分かった品目を、入力の画面を開かずに決める
-function onSwipeZero(item) {
+async function onSwipeZero(item) {
   if (inputLocked.value || isCompleted.value) return
   if (syncActive.value && (lockedIngredients.has(item) || conflictQueue.value.some(c => c.ingredient === item))) {
     showToast(`「${item}」の競合を先に解決してください`, 2500, 'warning')
@@ -3273,6 +3277,10 @@ function onSwipeZero(item) {
   }
   const cur = inventory[item] ?? null
   const unit = cur?.unit ?? config.units?.[item] ?? ''
+  // もう数が入っている品目は確かめる（払い間違いで数を消さない・User 2026-12-05）
+  if (cur && Number(cur.qty) === 0) return
+  if (cur && !await askConfirm({ title: `「${item}」を 0 にしますか？`, body: `いまの数 ${cur.qty}${unit}`, ok: '0 にする' })) return
+  if (inputLocked.value || isCompleted.value) return
   const name = deviceName.value || '名前未設定'
   setItem(item, 0, unit, false, name)
   markActivity()
@@ -4107,6 +4115,7 @@ function dismissReview() {
     <ConfirmModal
         v-else-if="confirmState"
         :key="confirmState.ingredient"
+        :slide="confirmSlide"
         :ingredient="confirmState.ingredient"
         :initial-qty="confirmState.qty"
         :initial-unit="confirmState.unit"

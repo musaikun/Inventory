@@ -186,3 +186,19 @@ describe('ConfirmModal — 数量シートは1枚に収める', () => {
     expect(host.querySelector('.keypad-dock').classList.contains('stuck')).toBe(false)
   })
 })
+
+describe('前後の品目への送り（User 2026-12-05）', () => {
+  afterEach(() => { app?.unmount(); host?.remove(); app = null; host = null })
+  it('送られて開いたときは下から出し直さず、中身だけ横に入れ替える', async () => {
+    await mount({ slide: 'next' })
+    const ov = host.querySelector('.modal-overlay')
+    expect(ov.classList.contains('cf-swap')).toBe(true)
+    expect(ov.hasAttribute('data-pt-swap')).toBe(true)
+    expect(host.querySelector('.modal-sheet').classList.contains('cf-from-next')).toBe(true)
+  })
+  it('一覧から開いたときはいつも通り（下から）', async () => {
+    await mount()
+    expect(host.querySelector('.modal-overlay').classList.contains('cf-swap')).toBe(false)
+    expect(host.querySelector('.modal-overlay').hasAttribute('data-pt-swap')).toBe(false)
+  })
+})

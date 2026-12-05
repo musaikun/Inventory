@@ -48,7 +48,7 @@ export function answerConfirm(ok) {
     let v = null
     if (ok) {
       v = String(s.value ?? '').trim()
-      const err = !v ? '入力してください' : (s.validate?.(v) || '')
+      const err = !v ? (s.allowEmpty ? '' : '入力してください') : (s.validate?.(v) || '')   // allowEmpty: 空で消せる欄（品目の単位など）
       if (err) { s.error = err; return }
     }
     confirmState.value = null

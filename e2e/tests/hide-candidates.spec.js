@@ -12,6 +12,9 @@ test('棚卸: 左へ払うと0、右へ払うとあとで数える。候補に�
   const row = n => page.locator(`.item-row[data-item="${n}"]`)
 
   await swipe(row('トマト'), -200)
+  // もう数が入っているので確かめる
+  await expect(page.getByText('「トマト」を 0 にしますか？')).toBeVisible()
+  await page.getByRole('button', { name: '0 にする' }).click()
   await expect(page.getByText('トマト を 0 にしました')).toBeVisible()
   await expect(qtyCell(page, 'トマト')).toContainText('0')
 

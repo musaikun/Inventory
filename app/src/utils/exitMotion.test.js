@@ -27,6 +27,13 @@ describe('閉じるときの動き（D-066）', () => {
     _play(b.el, b.parent, null)
     expect(b.el.querySelector('.pt-dialog').classList.contains('pt-out-sink')).toBe(true)
   })
+  it('同じ場所へ入れ替わった（数の入力の前後送り・data-pt-swap）ときは閉じる動きを出さない', () => {
+    const { parent, el } = mk('<div class="modal-overlay"><div class="modal-sheet"></div></div>')
+    const next = document.createElement('div'); next.className = 'modal-overlay'; next.setAttribute('data-pt-swap', '')
+    parent.appendChild(next)
+    expect(_play(el, parent, null)).toBe(false)
+    expect(parent.contains(el)).toBe(false)
+  })
   it('対象でない要素・もう動いている要素は何もしない', () => {
     const a = mk('<div class="row"></div>')
     expect(_play(a.el, a.parent, null)).toBe(false)

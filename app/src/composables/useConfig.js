@@ -989,7 +989,7 @@ export function useConfig() {
   }
 
   // 品目の点検から、空欄だけを埋める。渡した欄だけ変える（undefined は触らない）。
-  function patchItem(name, { unit, price, category, lotSize } = {}) {
+  function patchItem(name, { unit, price, category, lotSize, code } = {}) {
     if (!config.order.includes(name)) return false
     const put = (obj, v) => { const t = String(v ?? '').trim(); if (t) obj[name] = t; else delete obj[name] }
     if (unit !== undefined)     put(config.units, unit)
@@ -999,6 +999,7 @@ export function useConfig() {
       if (config.categories[name] !== prevCat) _placeItem(name)
     }
     if (lotSize !== undefined)  put(config.lotSizes, lotSize)
+    if (code !== undefined)     put(config.codes, code)
     if (price !== undefined) {
       const v = Number(price)
       if (price !== '' && price != null && Number.isFinite(v) && v > 0) config.prices[name] = v

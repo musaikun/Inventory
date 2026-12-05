@@ -36,7 +36,6 @@ const props = defineProps({
   imageRef:  { type: String, default: '' },
   movements: { type: Array, default: () => [] },
   snapshots: { type: Array, default: () => [] },
-  candidate: { type: Boolean, default: false },   // 非表示の候補に挙がっている（D-067）
   editable:  { type: Boolean, default: true },    // 品目の情報を直せる（完了の確定待ちでは false）
   stocktakeOpen: { type: Boolean, default: false }, // 棚卸の最中（入出庫を止める）
   canMove: { type: Boolean, default: true },        // 入出庫の権限
@@ -51,7 +50,8 @@ const props = defineProps({
   position:  { type: String, default: '' },        // 例 '3 / 24'
 })
 // adjust: 入れる・減らす（在庫の画面のテンキーで入れ、下の帯で記録する・D-050）
-const emit = defineEmits(['reorder', 'adjust', 'void', 'restore', 'edit', 'candidate', 'close', 'prev', 'next'])
+// field: 品目の情報の1項目を押した（その場で直す・User 2026-12-05）。edit: 写真・削除などの残りの操作
+const emit = defineEmits(['reorder', 'adjust', 'void', 'restore', 'edit', 'field', 'close', 'prev', 'next'])
 useEscapeKey(() => emit('close'))
 
 const fmt = n => (Math.round(Number(n) * 1000) / 1000).toLocaleString('ja-JP')
@@ -116,6 +116,16 @@ function doRestore(e) {
   note.value = `${KIND[e.kind]} ${fmt(e.qty)}${e.unit || props.unit} を元に戻しました`
 }
 const note = ref('')
+const infoFields = computed(() => [
+  { k: 'unit', label: '単位', value: props.unit || '—' },
+  { k: 'lot', label: 'ケース入数', value: props.lot || '—' },
+  { k: 'reorder', label: '発注点', value: props.reorder ?? '—', hide: !props.canReorder },
+  { k: 'category', label: '分類', value: props.category || '—' },
+  { k: 'price', label: '単価', value: props.price != null && props.price !== '' ? `¥${Number(props.price).toLocaleString('ja-JP')}` : '—' },
+  { k: 'code', label: '商品コード', value: props.code || '—' },
+  { k: 'image', label: '写真', value: props.imageRef ? 'あり' : 'なし' },
+].filter(f => !f.hide))
+function onField(k) { if (k === 'reorder') emit('reorder'); else if (k === 'image') emit('edit'); else emit('field', k) }
 const imgSrc = computed(() => itemImageUrl(props.imageRef, 't'))
 // 前後の品目へ移ったら、選んだ日を戻す
 watch(() => props.item, () => { note.value = ''; selDay.value = localDateKey() })
@@ -138,7 +148,8 @@ watch(() => props.item, () => { note.value = ''; selDay.value = localDateKey() }
           <img v-if="imgSrc" :src="imgSrc" alt="" />
           <span v-else class="is-noimg">no<br>image</span>
         </span>
-        <span class="is-name">{{ item }}</span>
+        <button v-if="editable" type="button" class="is-name is-tap" :aria-label="`名前を直す（${item}）`" @click="emit('field', 'name')">{{ item }}</button>
+        <span v-else class="is-name">{{ item }}</span>
         <button class="is-x" type="button" aria-label="閉じる" @click="emit('close')">✕</button>
       </div>
 
@@ -171,14 +182,12 @@ watch(() => props.item, () => { note.value = ''; selDay.value = localDateKey() }
 
       <section class="is-sec">
         <h3>品目の情報</h3>
+        <!-- 項目を押すとその場で直す（「編集する」はやめた・User 2026-12-05） -->
         <div class="is-info">
-          <div><small>単位</small><b>{{ unit || '—' }}</b></div>
-          <div><small>ケース入数</small><b>{{ lot || '—' }}</b></div>
-          <div><small>発注点</small><b>{{ reorder ?? '—' }}<button v-if="canReorder && editable" type="button" class="is-rp" @click="emit('reorder')">直す</button></b></div>
-          <div><small>分類</small><b>{{ category || '—' }}</b></div>
-          <div><small>単価</small><b>{{ price != null && price !== '' ? `¥${Number(price).toLocaleString('ja-JP')}` : '—' }}</b></div>
-          <div><small>商品コード</small><b>{{ code || '—' }}</b></div>
-          <div><small>写真</small><b>{{ imageRef ? 'あり' : 'なし' }}</b></div>
+          <component :is="editable ? 'button' : 'div'" v-for="f in infoFields" :key="f.k" :type="editable ? 'button' : undefined"
+            :class="{ 'is-tap': editable }" :aria-label="editable ? `${f.label}を直す` : undefined" @click="editable && onField(f.k)">
+            <small>{{ f.label }}</small><b>{{ f.value }}</b>
+          </component>
           <div v-if="origin" class="is-origin"><small>登録</small><b>{{ origin }}</b></div>
         </div>
       </section>
@@ -225,12 +234,8 @@ watch(() => props.item, () => { note.value = ''; selDay.value = localDateKey() }
       <!-- 変更の記録（AUDIT-001）。品目は ID でも名前でも残っている -->
       <ChangeLog target="config" :ids="[itemIdOf(item), item]" />
 
-      <!-- 品目の操作は下にまとめて大きく（以前は見出しの横に小さく・User決定 2026-10-27） -->
-      <div v-if="editable" class="is-foot">
-        <!-- 非表示はここではしない。候補に挙げて、品目整理の「非表示」でまとめて隠す（D-067） -->
-        <button type="button" :class="['is-fb', 'sub', { on: candidate }]" :aria-pressed="candidate ? 'true' : 'false'" @click="emit('candidate')">{{ candidate ? '非表示の候補から外す' : '非表示の候補にする' }}</button>
-        <button type="button" class="is-fb" @click="emit('edit')">編集する</button>
-      </div>
+      <!-- 削除・統合などは奥へ（日々は使わない） -->
+      <button v-if="editable" type="button" class="is-more" @click="emit('edit')">削除・統合など ›</button>
       </div><!-- /.is-slide -->
     </div>
   </div>
@@ -257,7 +262,6 @@ watch(() => props.item, () => { note.value = ''; selDay.value = localDateKey() }
 .is-date b small { display: inline; margin-left: 2px; }
 .is-date.soon { background: #fffbeb; } .is-date.soon small { color: #b45309; }
 .is-date.over { background: #fef2f2; } .is-date.over small, .is-date.over span { color: #dc2626; }
-.is-rp { margin-left: 8px; border: 1.5px solid #f59e0b; background: #fff; color: #b45309; border-radius: 8px; padding: 1px 8px; font: inherit; font-size: 11px; font-weight: 900; cursor: pointer; }
 .is-adj { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .is-adj button { min-height: 46px; border: none; border-radius: 12px; font: inherit; font-size: 15px; font-weight: 900; color: #fff; cursor: pointer; }
 .is-adj .in { background: #16a34a; } .is-adj .out { background: #dc2626; }
@@ -265,12 +269,12 @@ watch(() => props.item, () => { note.value = ''; selDay.value = localDateKey() }
 .is-sec { display: grid; gap: 6px; }
 .is-sec h3 { margin: 0; font-size: 13px; color: #4c6a72; display: flex; justify-content: space-between; align-items: center; }
 .is-origin { grid-column: 1 / -1; }
-.is-foot { position: sticky; bottom: -40px; z-index: 2; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 0 -20px -40px; padding: 10px 20px calc(12px + env(safe-area-inset-bottom)); background: #fff; border-top: 1px solid #e3ecef; }
-.is-fb { min-height: 48px; border: none; border-radius: 12px; background: var(--primary, #0e7490); color: #fff; font: inherit; font-size: 15px; font-weight: 800; cursor: pointer; }
-.is-fb.sub { background: #eef4f6; color: #3d545d; }
-.is-fb.sub.on { background: #fffbeb; color: #b45309; box-shadow: inset 0 0 0 1.5px #fcd34d; }
 .is-info { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
-.is-info div { background: #f6fafb; border-radius: 10px; padding: 7px 8px; min-width: 0; }
+.is-info > * { background: #f6fafb; border-radius: 10px; padding: 7px 8px; min-width: 0; border: none; font: inherit; text-align: left; color: inherit; }
+.is-info > .is-tap { cursor: pointer; box-shadow: inset 0 0 0 1px #d6e6ea; -webkit-tap-highlight-color: transparent; }
+.is-info > .is-tap:active { background: #e3f2f6; }
+.is-name.is-tap { border: none; background: none; padding: 0; font-family: inherit; text-align: left; cursor: pointer; text-decoration: underline dotted #9fb6bc; text-underline-offset: 4px; }
+.is-more { display: block; margin: 14px auto 4px; border: none; background: none; color: #4c6a72; font: inherit; font-size: 13px; font-weight: 700; padding: 8px 12px; cursor: pointer; }
 .is-info small { display: block; font-size: 10px; color: #7d969c; }
 .is-info b { font-size: 14px; color: #0b2229; overflow-wrap: anywhere; }
 .is-calbar { display: flex; justify-content: space-between; align-items: center; }

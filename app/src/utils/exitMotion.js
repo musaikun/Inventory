@@ -38,6 +38,7 @@ function _restoreScroll(root) {
 export function _play(el, parent, next) {
   const kind = _kind(el)
   if (!kind) return false
+  if (parent.querySelector?.(':scope > [data-pt-swap]')) return false   // 同じ場所へ入れ替わった（数の入力の前後送り）
   el.classList.add('pt-out', `pt-out-${kind}`)
   if (kind === 'backdrop') {
     const inner = el.querySelector(SHEETS)

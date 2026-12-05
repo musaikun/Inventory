@@ -17,7 +17,7 @@
  *   入出庫の権限が無い人・棚卸の最中・要確認/非表示の絞り込みでは出さない
  */
 import ModeTabs from './ModeTabs.vue'
-import { notify } from '../composables/askConfirm.js'
+import { notify, askText } from '../composables/askConfirm.js'
 import LineIcon from './LineIcon.vue'
 import { ref, computed, watch, onUnmounted } from 'vue'
 import { can, denyMessage } from '../composables/useAuth.js'
@@ -55,7 +55,7 @@ const props = defineProps({
 })
 const emit = defineEmits(['back', 'openMaster', 'startSession'])
 
-const { config, unhideItem, undoMerge, setItemPack, setReorderPoint, markHideCandidate, unmarkHideCandidates } = useConfig()
+const { config, unhideItem, undoMerge, setItemPack, setReorderPoint, patchItem, updateConfigItem } = useConfig()
 const { getSnapshots } = useHistory()
 const {
   allItems, needsReorder, reorderCount, reorderSetCount, stockOf, remainForDatesOf, unitOf, basisLabel, baseShort, _snaps, _moves, dailyUseOf,
@@ -331,13 +331,32 @@ function originOf(name) {
   }
   return (config.manualItems ?? []).includes(name) ? '手入力' : '取り込み'
 }
-// 非表示の候補に挙げる・外す（D-067）。隠すのは品目整理の「非表示」でまとめて（管理者）。挙げるのはだれでも
-function onCandidate() {
+// 品目の情報の1項目をその場で直す（「編集する」ボタンはやめた・User 2026-12-05）。空にすれば消える（名前を除く）
+const FIELD = {
+  name: { title: '名前', max: 60 },
+  unit: { title: '単位', max: 10, hint: '例：個・本・袋', key: 'unit', cur: n => config.units?.[n] },
+  lot: { title: 'ケース入数', max: 20, hint: '例：12', key: 'lotSize', cur: n => config.lotSizes?.[n] },
+  category: { title: '分類', max: 30, hint: '例：野菜', key: 'category', cur: n => config.categories?.[n] },
+  price: { title: '単価（円）', max: 10, hint: '例：120', key: 'price', cur: n => config.prices?.[n], num: true },
+  code: { title: '商品コード', max: 40, hint: '', key: 'code', cur: n => config.codes?.[n] },
+}
+async function onField(k) {
   const name = detailTarget.value
-  if (!name || locked.value) return
-  if (config.hideCandidates?.[name]) { unmarkHideCandidates([name]); _flash(`「${name}」を非表示の候補から外しました`); return }
-  markHideCandidate(name, deviceName.value || '')
-  _flash(`「${name}」を非表示の候補にしました`)
+  const f = FIELD[k]
+  if (!name || !f || locked.value) return
+  if (!can('item.edit')) { notify(denyMessage('item.edit')); return }
+  if (k === 'name') {
+    const v = await askText({ title: '名前を直す', body: '名前を変えても、前の棚卸・入出庫・期限はこの品目の記録として続きます。', initial: name, maxLength: f.max,
+      validate: x => (x !== name && config.order.includes(x) ? '同じ名前の品目があります' : '') })
+    if (v == null || v === name) return
+    const to = updateConfigItem(name, v, config.prices?.[name] ?? null, config.categories?.[name] ?? '', undefined)
+    if (to) { detailTarget.value = to; _flash(`名前を「${to}」にしました`) }
+    return
+  }
+  const v = await askText({ title: f.title, initial: String(f.cur(name) ?? ''), placeholder: f.hint, maxLength: f.max, allowEmpty: true,
+    validate: x => (f.num && !(Number(x) >= 0) ? '数字で入れてください' : '') })
+  if (v == null) return
+  patchItem(name, { [f.key]: v })
 }
 function _flash(msg) {
   deletedMsg.value = msg
@@ -434,15 +453,25 @@ onUnmounted(registerInnerLayerCloser(() => {
         @tap="item => (mode === 'reorder' ? (reorderOpen = item) : (detailTarget = item))"
       >
         <template #qty="{ row }">
-          <!-- 発注点のモード: 今の数と発注点（未設定は点線）。押すとテンキー -->
-          <button v-if="mode === 'reorder' && activeFilter !== 'check'" type="button" class="sp-rp" :aria-label="`${row.item}の発注点`" @click.stop="reorderOpen = row.item">
-            <small v-if="stockOf(row.item) != null">今 {{ stockOf(row.item) }}</small>
-            <b :class="{ none: rpOf(row.item) == null, low: needsReorder(row.item) }">{{ rpOf(row.item) ?? '—' }}</b>
-          </button>
-          <div v-else-if="activeFilter === 'check'" class="sp-cell chk">
-            <span class="sp-cell-why">{{ checkLabel(row.item) }}</span>
-          </div>
-          <div v-else :class="['sp-adj', { on: canAdjust }]">
+          <!-- 数の箱は3つのモードで同じ大きさ・同じ位置（User 2026-12-05）。
+               左右の − ＋ の場所は入出庫でないときも空けておく（モードを替えても箱が動かない） -->
+          <div :class="['sp-adj', { on: canAdjust }]">
+          <template v-if="mode === 'reorder' && activeFilter !== 'check'">
+            <span class="sp-pm ph" aria-hidden="true"></span>
+            <!-- 発注点のモード: 上に今の数、下に発注点（未設定は点線）。押すとテンキー -->
+            <button type="button" :class="['sp-cell', 'rp', { none: rpOf(row.item) == null, low: needsReorder(row.item) }]" :aria-label="`${row.item}の発注点`" @click.stop="reorderOpen = row.item">
+              <span class="sp-cell-basis">{{ stockOf(row.item) != null ? `今 ${stockOf(row.item)}` : '発注点' }}</span>
+              <span class="sp-cell-val">{{ rpOf(row.item) ?? '—' }}</span>
+            </button>
+            <span class="sp-pm ph" aria-hidden="true"></span>
+          </template>
+          <template v-else-if="activeFilter === 'check'">
+            <span class="sp-pm ph" aria-hidden="true"></span>
+            <div class="sp-cell chk"><span class="sp-cell-why">{{ checkLabel(row.item) }}</span></div>
+            <span class="sp-pm ph" aria-hidden="true"></span>
+          </template>
+          <template v-else>
+            <span v-if="!canAdjust" class="sp-pm ph" aria-hidden="true"></span>
             <button v-if="canAdjust" type="button" :class="['sp-pm', 'm', { case: stepOfItem(row.item) > 1 }]" :aria-label="`${row.item}を${stepOfItem(row.item)}減らす`" @click.stop="onStep(row.item, -1)">−</button>
             <component
               :is="canAdjust ? 'button' : 'div'" :type="canAdjust ? 'button' : undefined"
@@ -461,6 +490,8 @@ onUnmounted(registerInnerLayerCloser(() => {
               </span>
             </component>
             <button v-if="canAdjust" type="button" :class="['sp-pm', 'p', { case: stepOfItem(row.item) > 1 }]" :aria-label="`${row.item}を${stepOfItem(row.item)}入れる`" @click.stop="onStep(row.item, 1)">＋</button>
+            <span v-else class="sp-pm ph" aria-hidden="true"></span>
+          </template>
           </div>
         </template>
         <template #filters><span></span></template>
@@ -534,8 +565,7 @@ onUnmounted(registerInnerLayerCloser(() => {
       @void="onVoid"
       @restore="onRestore"
       @edit="openEdit"
-      :candidate="!!config.hideCandidates?.[detailTarget]"
-      @candidate="onCandidate"
+      @field="onField"
       @close="detailTarget = null"
     />
 
@@ -593,16 +623,25 @@ onUnmounted(registerInnerLayerCloser(() => {
 .sp-hint b { color: #4c6a72; }
 
 .sp-help { margin-left: auto; align-self: center; padding-left: 2px; color: #64748b; }
-.sp-cell.chk { border-color: #fcd34d; background: #fffbeb; min-width: 96px; max-width: 150px; }
-.sp-cell-why { font-size: 11px; font-weight: 700; color: #a16207; line-height: 1.35; text-align: center; white-space: normal; }
+.sp-cell.chk { border-color: #fcd34d; background: #fffbeb; justify-content: center; }
+.sp-cell-why { font-size: 10.5px; font-weight: 700; color: #a16207; line-height: 1.25; text-align: center; white-space: normal; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 
 /* 数量セル：数字に「何を元にした数か」を添える（素の数字だと実測か見込みか分からない） */
 .sp-cell {
-  display: inline-flex; flex-direction: column; align-items: center; min-width: 84px;
-  border: 1.5px solid var(--border, #d6e6ea); border-radius: 8px; padding: 3px 8px; background: #f6fafb;
+  /* 大きさは固定（中身で伸び縮みしない）。一番長い添え書き（要補充・期限）に合わせた幅 */
+  flex: none; box-sizing: border-box; width: 88px; height: 42px;
+  display: inline-flex; flex-direction: column; align-items: center; justify-content: center;
+  border: 1.5px solid var(--border, #d6e6ea); border-radius: 8px; padding: 2px 4px; background: #f6fafb;
 }
-.sp-cell-basis { font-size: 9.5px; font-weight: 700; color: #7d969c; line-height: 1.2; white-space: nowrap; }
-.sp-cell-val { font-size: 16px; font-weight: 800; color: #1f3d45; white-space: nowrap; }
+.sp-cell-basis { max-width: 100%; overflow: hidden; text-overflow: ellipsis; font-size: 9.5px; font-weight: 700; color: #7d969c; line-height: 1.2; white-space: nowrap; }
+.sp-cell-val { max-width: 100%; overflow: hidden; text-overflow: ellipsis; font-size: 16px; font-weight: 800; color: #1f3d45; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.sp-cell.rp { border-color: #f59e0b; background: #fffbeb; font: inherit; cursor: pointer; }
+.sp-cell.rp .sp-cell-val { color: #b45309; font-weight: 900; }
+.sp-cell.rp.none { border-style: dashed; border-color: #cbd5e1; background: #fff; }
+.sp-cell.rp.none .sp-cell-val { color: #cbd5e1; }
+.sp-cell.rp.low { border-color: #fdba74; background: #fff7ed; }
+.sp-cell.rp.low .sp-cell-val { color: #c2410c; }
+.sp-pm.ph { visibility: hidden; pointer-events: none; }
 .sp-cell.low { border-color: #fdba74; background: #fff7ed; }
 .sp-cell.low .sp-cell-basis, .sp-cell.low .sp-cell-val { color: #c2410c; }
 .sp-cell.none .sp-cell-val { color: #bfd6dc; }
@@ -616,21 +655,12 @@ onUnmounted(registerInnerLayerCloser(() => {
 .sp-unit button { border: none; background: none; border-radius: 7px; padding: 6px 9px; font: inherit; font-size: 12px; font-weight: 800; color: #4c6a72; cursor: pointer; white-space: nowrap; }
 .sp-unit button.on { background: #fff; color: #1d4ed8; box-shadow: 0 1px 2px rgba(0,0,0,.1); }
 .sp-bulk { flex: none; border: 1.5px solid #f59e0b; background: #fff; color: #b45309; border-radius: 999px; padding: 4px 12px; font: inherit; font-size: 12px; font-weight: 900; cursor: pointer; }
-.sp-rp { display: flex; align-items: center; justify-content: flex-end; gap: 6px; border: none; background: none; padding: 0; font: inherit; cursor: pointer; }
-.sp-rp small { font-size: 10.5px; font-weight: 700; color: #94a3b8; white-space: nowrap; }
-.sp-rp b { min-width: 56px; text-align: center; border: 1.5px solid #f59e0b; border-radius: 10px; padding: 5px 8px; background: #fffbeb; font-size: 16px; font-weight: 900; color: #b45309; font-variant-numeric: tabular-nums; }
-.sp-rp b.none { border-style: dashed; border-color: #cbd5e1; background: #fff; color: #cbd5e1; }
-.sp-rp b.low { border-color: #fdba74; background: #fff7ed; color: #c2410c; }
 /* 入出庫のモードは行の右に ＋ 数 − が並ぶ。狭いスマホ（375px）ではみ出さないよう、数の枠と余白を詰める */
-.sp.m-move :deep(.td-qty) { padding-left: 4px; padding-right: 6px; }
-.sp.m-move .sp-adj { gap: 3px; }
-.sp.m-move .sp-cell { min-width: 56px; max-width: 92px; padding: 3px 4px; }
-.sp.m-move .sp-cell-basis { max-width: 84px; overflow: hidden; text-overflow: ellipsis; }
-.sp.m-move .sp-pm { width: 28px; height: 30px; }
+.sp :deep(.td-qty) { padding-left: 4px; padding-right: 6px; }
 /* そのまま入出庫（User決定 2026-12-03） */
-.sp-adj { display: flex; align-items: center; justify-content: flex-end; gap: 4px; }
+.sp-adj { display: flex; align-items: center; justify-content: flex-end; gap: 3px; }
 .sp-adj > button.sp-cell { font: inherit; cursor: pointer; }
-.sp-pm { flex: none; width: 30px; height: 30px; border-radius: 9px; border: none; background: #eef4f6; color: #7d969c; font: inherit; font-size: 17px; font-weight: 900; line-height: 1; cursor: pointer; padding: 0; -webkit-tap-highlight-color: transparent; }
+.sp-pm { flex: none; width: 28px; height: 30px; border-radius: 9px; border: none; background: #eef4f6; color: #7d969c; font: inherit; font-size: 17px; font-weight: 900; line-height: 1; cursor: pointer; padding: 0; -webkit-tap-highlight-color: transparent; }
 .sp-pm:active { transform: scale(.94); }
 .sp-pm.p:active, .sp-adj:has(.d-in) .sp-pm.p { background: #dcfce7; color: #15803d; }
 .sp-pm.m:active, .sp-adj:has(.d-out) .sp-pm.m { background: #fee2e2; color: #b91c1c; }
