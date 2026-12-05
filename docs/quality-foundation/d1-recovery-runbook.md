@@ -86,7 +86,7 @@ write trafficを再開する前に実施する。
    - `inventory_lines` / `sessions`
    - `order_lines` / `orders`
    - `movement_lines` / `movements`
-   - `item_par_levels`
+   - `handoffs` / `item_par_levels`（migration 0049 より前の時点へ戻したときだけ残っている。あれば消す）
    - `store_history` / `store_inventory` / `store_configs`
    - `import_batch_requests` / `session_completions`
    - `session_audit` / `discarded_sessions`

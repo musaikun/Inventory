@@ -73,7 +73,6 @@ function deletionStatements(db, shopCode, requestId, completedAt, expiresAt) {
     db.prepare('DELETE FROM orders WHERE shop_code = ?').bind(shopCode),
     db.prepare('DELETE FROM movement_lines WHERE shop_code = ?').bind(shopCode),
     db.prepare('DELETE FROM movements WHERE shop_code = ?').bind(shopCode),
-    db.prepare('DELETE FROM item_par_levels WHERE shop_code = ?').bind(shopCode),
     db.prepare('DELETE FROM store_history WHERE shop_code = ?').bind(shopCode),
     // 過去棚卸取込の要求台帳（migration 0015）と棚卸完了のclaim（migration 0016）。
     // どちらも店舗の業務データなので削除範囲に含める（DATA-002 §6）。
@@ -96,8 +95,6 @@ function deletionStatements(db, shopCode, requestId, completedAt, expiresAt) {
     db.prepare('DELETE FROM checklist_runs WHERE shop_code = ?').bind(shopCode),
     // やることの経過（migration 0031）
     db.prepare('DELETE FROM task_notes WHERE shop_code = ?').bind(shopCode),
-    // 申し送り（migration 0032）。機能は2026-12-05にやめたが、それまでの行が残るので消す
-    db.prepare('DELETE FROM handoffs WHERE shop_code = ?').bind(shopCode),
     db.prepare('DELETE FROM checklists WHERE shop_code = ?').bind(shopCode),
     db.prepare('DELETE FROM task_templates WHERE shop_code = ?').bind(shopCode),
     db.prepare('DELETE FROM store_inventory WHERE shop_code = ?').bind(shopCode),

@@ -186,7 +186,10 @@ ORDER BY taken_at;
 
 毎時の定期処理が店をまたいで表を丸ごと読まないよう、migration 0045 で部分索引を足した（`idx_tasks_open_progress`・`idx_tasks_open_kind`・`idx_work_sessions_seen_all`。`worker/test/cronScan.sqlite.test.js` が実行計画で見張る）。
 
-### 4.5b item_par_levels（将来拡張・アラート/予測の基準値）
+### 4.5b item_par_levels（構想のみ・table は migration 0049 で消した）
+
+> 2026-12-05: 0004 で作ったまま読み書きするコードが一度も無かったため、0049 で table ごと消した。下は当時の構想として残す。
+> アラートを作るときは、品目の ID（ITEM-001）を前提に改めて設計する。
 
 「適正在庫」を持つマスタ。**アラート（過剰・不足・発注サイン）の前提**になる。
 これがないと「在庫が多いか少ないか」を判断する基準が存在しない。

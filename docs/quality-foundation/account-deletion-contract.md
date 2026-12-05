@@ -85,14 +85,14 @@ DO/R2削除またはD1 batchが失敗した場合は `503 retryable` とし、�
 | Data | 処理 |
 |---|---|
 | `store_configs`, `store_inventory`, `store_history` | 物理削除 |
-| `sessions`, `inventory_lines`, `item_par_levels` | 物理削除 |
+| `sessions`, `inventory_lines` | 物理削除 |
 | `import_batch_requests`（過去棚卸取込の要求台帳・migration 0015） | 物理削除。取込の再送判定に使う指紋と対象sessionIdを持つため業務dataとして扱う |
 | `session_completions`（棚卸完了のclaim・migration 0016） | 物理削除。確定済み完了の指紋・件数・合計・棚卸日を持つため業務dataとして扱う |
 | `session_audit`（操作履歴・migration 0017） | 物理削除。誰がいつ何を変更したかを持つ業務dataとして扱う |
 | `discarded_sessions`（24時間復元用下書き・migration 0018） | 物理削除。破棄した棚卸・発注の数量、変更履歴、稼働時間等を復元できるため業務dataとして扱う |
 | `tasks`, `task_notes`（やること・経過・migration 0020/0024/0026〜0029/0031/0033） | 物理削除。担当者名・作った人・完了した人・備考を持つ |
 | `checklists`, `checklist_runs`（ルーティン・migration 0030） | 物理削除。✓を付けた人を持つ |
-| `handoffs`（申し送り・migration 0032） | 物理削除。機能は2026-12-05にやめたが、以前の行が残るので消す |
+| ~~`handoffs`~~・~~`item_par_levels`~~ | 対象外。migration 0049（2026-12-05）で table ごと消した（申し送りはやめた機能、適正在庫は一度も使っていなかった） |
 | `staff`, `staff_invites`, `staff_login_attempts`（スタッフ・migration 0022） | 物理削除。スタッフの名前・役割・PIN hash・招待tokenを持つ |
 | `work_sessions`（アプリを開いていた記録・migration 0025） | 物理削除。誰がいつどれくらい開いていたかを持つ |
 | `orders`, `order_lines` | 物理削除 |
@@ -125,7 +125,7 @@ DO/R2削除またはD1 batchが失敗した場合は `503 retryable` とし、�
 - 正常、誤PIN、429、confirmation不一致、別店舗、別requestId競合、同一requestId再送、
   DO失敗、D1失敗、cleanupを自動testする。
 - 削除testは`import_batch_requests` / `session_completions` / `session_audit` / `discarded_sessions` /
-  `tasks` / `task_notes` / `checklists` / `checklist_runs` / `handoffs` / `staff`系 / `work_sessions` / `push_sent`を含む全業務tableへ
+  `tasks` / `task_notes` / `checklists` / `checklist_runs` / `staff`系 / `work_sessions` / `push_sent`を含む全業務tableへ
   **対象店舗と別店舗の行を実際にseed**し、対象店舗だけが消えること・別店舗が残ることを固定する
   （`worker/src/accountDeletion.test.js`）。batch途中失敗ではこれらを含めて全体がrollbackする。
 - migration適用、Worker test、App integration、公開Web URLをrelease前に記録する。

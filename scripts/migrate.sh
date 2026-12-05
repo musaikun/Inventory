@@ -30,6 +30,18 @@ apply_if_missing() {
   fi
 }
 
+# table を消すマイグレーション用: その table がまだ残っていれば適用する（消えていれば適用済み）。
+apply_if_present() {
+  local file="$1" table="$2"
+  if npx wrangler d1 execute "$DB_NAME" --remote --json \
+      --command "SELECT name FROM sqlite_master WHERE name='$table'" \
+      | grep -q "\"$table\""; then
+    echo "  → $file を適用します（$table が残っている）"
+    npx wrangler d1 execute "$DB_NAME" --remote --file="./migrations/$file"
+  else
+    echo "  ✓ $file は適用済み（$table なし）"
+  fi
+}
 apply_if_missing 0001_init.sql               stores
 apply_if_missing 0002_auth_sessions.sql      auth_tokens
 apply_if_missing 0003_login_attempts.sql     login_attempts
@@ -61,7 +73,8 @@ apply_if_missing 0028_task_kind.sql         idx_tasks_kind
 apply_if_missing 0029_task_visibility.sql   idx_tasks_visibility
 apply_if_missing 0030_checklists.sql          idx_checklist_runs_date
 apply_if_missing 0031_task_progress.sql       idx_task_notes_task
-apply_if_missing 0032_handoffs.sql           idx_handoffs_created
+# 0032 の印 idx_handoffs_created は 0049 で table ごと消えるので、次の 0033 の印で済みとみなす（順に当てるので 0033 があれば 0032 も済み）
+apply_if_missing 0032_handoffs.sql           idx_tasks_note
 apply_if_missing 0033_task_note.sql          idx_tasks_note
 apply_if_missing 0034_movement_lot_date.sql   idx_movement_lines_lot
 apply_if_missing 0035_task_templates.sql      idx_task_templates_shop
@@ -78,3 +91,4 @@ apply_if_missing 0045_cron_indexes.sql        idx_work_sessions_seen_all
 apply_if_missing 0046_config_items.sql        idx_store_configs_items_split
 apply_if_missing 0047_ledger_seals.sql        idx_ledger_seals_upto
 apply_if_missing 0048_config_write_id.sql     idx_store_configs_write_id
+apply_if_present 0049_drop_unused_tables.sql handoffs

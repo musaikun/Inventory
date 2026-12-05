@@ -28,7 +28,7 @@ User（2026-11-28・D-044・`enterprise-design.md` §0.7）: 品目の ID と商
 |---|---|
 | `inventory_lines`（棚卸の明細） | `item_name`（主キーの一部） |
 | `session_audit`（変更履歴） | `item_name` |
-| `item_par_levels`（適正在庫の学習） | `item_name`（主キーの一部） |
+| ~~`item_par_levels`~~（適正在庫） | migration 0049（2026-12-05）で table ごと消した（一度も使っていなかった） |
 | `order_lines`（発注の明細） | `item` |
 | `movement_lines`（入出庫） | `item`（期限の index `idx_movement_lines_lot` にも） |
 | `store_history.snapshot_json`・`store_history_v` | `items[].item` |
@@ -73,7 +73,7 @@ User（2026-11-28・D-044・`enterprise-design.md` §0.7）: 品目の ID と商
 | I-3 | 古い記録へ ID を埋める（`itemIds` で名前 → ID。D1 は migration で一括、端末の cache は読むときに） | migration | 中 |
 | I-4 | 読む側を ID で引く（`lineIndex` を ID 優先・名前は予備に）。設定の表を ID キーへ（`items: { id: { name, unit, price, ... } }` の形へ寄せる） | Worker（config の形） | **大** |
 | I-5 | 名前の変更と統合（消した ID → 残した ID の付け替え表 `itemAliases`）。表記ゆれの統合の提案（2026-09-25）をここで | Worker | 中 |
-| I-6 | `item_par_levels` などの主キーを ID へ。名前だけの古い送信の受け付けを終える | migration・Worker | 中 |
+| I-6 | 主キーを ID へ（`item_par_levels` は 0049 で消したので対象外）。名前だけの古い送信の受け付けを終える | migration・Worker | 中 |
 
 - I-1〜I-3 はふるまいが変わらず、戻せる。I-4 から先は読み方が変わるので、E2E（TEST-002）を先に厚くしておきたい。
 - 本番のデータベースの更新が要る段（I-2・I-3・I-6）は、公開の準備（WEB-04 の未適用 migration）と順番を合わせる。
@@ -142,7 +142,7 @@ User（2026-11-28・D-044・`enterprise-design.md` §0.7）: 品目の ID と商
 - **不具合が直った**: 棚卸の中で品目の名前を変えても、在庫の数（前の棚卸＋入出庫）・品目の入出庫・期限がつながる。別の端末でも同じ（E2E で確認）。
   名前を変えた品目の古い行は、最初の名前から決まる ID になるので新しい名前に結びつく。
 - まだ名前で比べているところ（見た目に影響が小さい・I-4b 以降）: 棚卸の結果の前回との比べ（`sessionReport`）、担当者の集計、CSV の書き出し、
-  サーバーの適正在庫の学習（`item_par_levels`・I-6）、履歴の詳細の品目名（記録した時の名前を出す）。
+  履歴の詳細の品目名（記録した時の名前を出す）。
 - 検証: `cd app && npm test` 250 files・2330 pass（`lineIndex.itemId.test.js` 3件を追加）／ `npm run build` OK ／
   `cd e2e && npx playwright test` 10 passed（名前の変更の E2E は `test.fail` を外して通過・別端末の確認を追加）
 - 次: I-4b（設定を品目ごとのまとまり `items: { ID: {...} }` へ。古い形との読み書きの互換を残す）

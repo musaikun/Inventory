@@ -204,7 +204,7 @@ Android app内登録を起点とする14日Pro trial、終了後Free、Webで明
 | `discarded_sessions` | 破棄時刻と復元用下書きを24時間保持 | 0018。期限後は関連dataごとpurge |
 | `tasks` / `task_notes` | 日誌のやること（担当・時刻・期限・進行中・公開範囲・備考）と経過 | 0020・0024・0026〜0029・0031・0033 |
 | `checklists` / `checklist_runs` | 定期（チェック表）と日ごとの✓ | 0030 |
-| ~~`handoffs`~~ | 申し送り（伝える／頼む）。2026-12-05にやめた。tableは残す（以前の行はアカウント削除で消す） | 0032 |
+| ~~`handoffs`~~ | 申し送り（伝える／頼む）。2026-12-05にやめ、0049 で table ごと消した | 0032・0049 |
 | `staff` / `staff_invites` / `staff_login_attempts` | スタッフ・招待・スタッフloginの失敗制限。`auth_tokens.staff_id`で本人のtoken | 0022 |
 | `work_sessions` | アプリを開いていた記録 | 0025 |
 | `push_sent` | 送った通知の印（二重送信を防ぐ）。`push_subscriptions.prefs_json` / `actor_id`で端末ごとの設定と本人 | 0021・0026 |
