@@ -28,6 +28,18 @@ beforeEach(() => { localStorage.clear(); sessionStorage.clear(); vi.resetModules
 afterEach(() => { app?.unmount(); host?.remove(); app = null; host = null; document.body.innerHTML = '' })
 
 describe('ホームのショートカット', () => {
+  it('品目整理: 非表示の候補があれば数を出し、押すと「非表示」から候補のページへ（D-067）', async () => {
+    await seedItems(null)
+    const { useConfig } = await import('../composables/useConfig.js')
+    useConfig().markHideCandidate('卵', '佐藤')
+    await mountTop()
+    expect(card('品目整理').querySelector('.ht-bd').textContent).toBe('非表示候補 1')
+    await click(card('品目整理'))
+    const b = [...document.body.querySelectorAll('.ht-sh-b')].find(x => x.textContent.includes('非表示'))
+    expect(b.textContent).toContain('候補 1')
+    await click(b)
+    expect(events).toEqual(['hidden'])
+  })
   it('説明文を出さない。帳票と取り込みは別の2枚で、押すとそのまま開く（User決定 2026-12-04）', async () => {
     await seedItems(null)
     await mountTop()
@@ -39,10 +51,10 @@ describe('ホームのショートカット', () => {
     expect(document.body.querySelector('.ht-sh')).toBeNull()
   })
 
-  it('並べ方: 導線がまだ無ければ「順番 未設定」。押すと 導線作成／品目並び替え の2択で、導線作成から導線の振り分けへ（User決定 2026-10-30）', async () => {
+  it('品目整理: 導線がまだ無ければ「順番 未設定」。押すと 導線作成／品目並び替え の2択で、導線作成から導線の振り分けへ（User決定 2026-10-30）', async () => {
     await seedItems(null)
     await mountTop()
-    const c = card('並べ方')
+    const c = card('品目整理')
     expect(c.querySelector('.ht-bd').textContent).toBe('数える順 まだ')
     await click(c)
     expect(document.body.querySelector('.ht-sh').textContent).toContain('仕入先などで分ける')
@@ -53,15 +65,15 @@ describe('ホームのショートカット', () => {
     expect(axisAssignUnassigned.value).toBe(false)
   })
 
-  it('並べ方: 導線に入っていない品目があれば数を出し、押すとその品目だけで開く', async () => {
+  it('品目整理: 導線に入っていない品目があれば数を出し、押すとその品目だけで開く', async () => {
     await seedItems(null)
     const { useConfig, ROUTE } = await import('../composables/useConfig.js')
     const cfg = useConfig()
     cfg.addAxisGroup(ROUTE, '冷蔵庫')
     cfg.addItemToGroup(ROUTE, 'キャベツ', '冷蔵庫')
     await mountTop()
-    expect(card('並べ方').querySelector('.ht-bd').textContent).toBe('導線 3')
-    await click(card('並べ方'))
+    expect(card('品目整理').querySelector('.ht-bd').textContent).toBe('導線 3')
+    await click(card('品目整理'))
     await click(sheetBtn('導線に入っていない品目'))
     const { axisAssignInitial, axisAssignUnassigned } = await import('../composables/appMenuState.js')
     expect(axisAssignInitial.value).toBe(2)
@@ -69,13 +81,13 @@ describe('ホームのショートカット', () => {
     app.unmount(); host.remove()
     for (const n of ['トマト', '牛乳', '卵']) cfg.addItemToGroup(ROUTE, n, '冷蔵庫')
     await mountTop()
-    expect(card('並べ方').querySelector('.ht-bd'), '全部入っていれば印なし').toBeNull()
+    expect(card('品目整理').querySelector('.ht-bd'), '全部入っていれば印なし').toBeNull()
   })
 
   it('品目並び替え: 分類が無ければ説明と名前の入力 → ＋で分類を足して振り分けへ', async () => {
     await seedItems(null)
     await mountTop()
-    await click(card('並べ方'))
+    await click(card('品目整理'))
     await click(sheetBtn('仕入先などで分ける'))
     const add = sheetBtn('＋ 分類を追加')
     expect(add.disabled).toBe(true)
@@ -91,7 +103,7 @@ describe('ホームのショートカット', () => {
   it('並び替えに「保管場所」があって導線が無ければ、1回だけ導線にするか訊く', async () => {
     await seedItems(2)
     await mountTop()
-    await click(card('並べ方'))
+    await click(card('品目整理'))
     expect(document.body.querySelector('.ht-sh').textContent).toContain('「保管場所」は、棚卸で歩く順番ですか')
     await click(sheetBtn('導線にする'))
     const { useConfig } = await import('../composables/useConfig.js')

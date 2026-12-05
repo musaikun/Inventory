@@ -62,6 +62,7 @@ import { localDateKey } from '../utils/localDate.js'
 import MasterManagePage from './MasterManagePage.vue'
 import SettingsPage from './SettingsPage.vue'
 import HistoryHub from './HistoryHub.vue'
+import HideManagePage from './HideManagePage.vue'
 
 const props = defineProps({
   liveItemCount:  { type: Number, default: null },
@@ -350,6 +351,7 @@ function onItemFile(e) {
 const showReport = _showDashboard
 const showSettings = _showSettings
 const showHistory = _showHistory
+const showHidden = ref(false)
 // 履歴を開いたら、破棄して24時間以内の棚卸・発注を読み直す（「破棄」の行・User 2026-12-02）
 watch(showHistory, v => { if (v) launcher.loadDiscarded?.() })
 // 履歴の「棚卸・発注」で日を押した → 履歴を閉じて業務のその日へ
@@ -360,6 +362,7 @@ function onHomeGo(k) {
   else if (k === 'report') { if (canSeeReport.value) showReport.value = true }
   else if (k === 'settings') showSettings.value = true
   else if (k === 'history') showHistory.value = true
+  else if (k === 'hidden') showHidden.value = true   // 品目整理の「非表示」（D-067）
   else if (k === 'work') goTab('calendar')        // 業務・在庫は以前のタブ。メニューから重ねて開く（User決定 2026-11-28）
   else if (k === 'inventory') goTab('sessions')
   else goTab(k)
@@ -419,7 +422,7 @@ onUnmounted(registerInnerLayerCloser(() => {
     <!-- ── トップ（ホーム）とやること（User決定 2026-10-07）── -->
     <div v-if="!loading" class="home-panel top-panel">
       <HomeTop
-        :covered="tab !== 'home' || showReport || showSettings || showHistory"
+        :covered="tab !== 'home' || showReport || showSettings || showHistory || showHidden"
         :active-session="activeSession"
         :active-order-session="activeOrderSession"
         :is-order-day="todayOrder.isDay"
@@ -490,6 +493,8 @@ onUnmounted(registerInnerLayerCloser(() => {
       @view-snapshot="openSnapshot"
       @fix-prices="openPriceCheck"
     />
+
+    <HideManagePage v-if="!loading && showHidden" @close="showHidden = false" />
 
     <!-- ── 履歴（棚卸・発注／入出庫／済んだ業務）。メニューから重ねて開く（User決定 2026-11-29）── -->
     <HistoryHub

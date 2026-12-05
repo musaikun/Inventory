@@ -36,6 +36,7 @@ const props = defineProps({
   imageRef:  { type: String, default: '' },
   movements: { type: Array, default: () => [] },
   snapshots: { type: Array, default: () => [] },
+  candidate: { type: Boolean, default: false },   // 非表示の候補に挙がっている（D-067）
   editable:  { type: Boolean, default: true },    // 品目の情報を直せる（完了の確定待ちでは false）
   stocktakeOpen: { type: Boolean, default: false }, // 棚卸の最中（入出庫を止める）
   canMove: { type: Boolean, default: true },        // 入出庫の権限
@@ -50,7 +51,7 @@ const props = defineProps({
   position:  { type: String, default: '' },        // 例 '3 / 24'
 })
 // adjust: 入れる・減らす（在庫の画面のテンキーで入れ、下の帯で記録する・D-050）
-const emit = defineEmits(['reorder', 'adjust', 'void', 'restore', 'edit', 'hide', 'close', 'prev', 'next'])
+const emit = defineEmits(['reorder', 'adjust', 'void', 'restore', 'edit', 'candidate', 'close', 'prev', 'next'])
 useEscapeKey(() => emit('close'))
 
 const fmt = n => (Math.round(Number(n) * 1000) / 1000).toLocaleString('ja-JP')
@@ -226,7 +227,8 @@ watch(() => props.item, () => { note.value = ''; selDay.value = localDateKey() }
 
       <!-- 品目の操作は下にまとめて大きく（以前は見出しの横に小さく・User決定 2026-10-27） -->
       <div v-if="editable" class="is-foot">
-        <button type="button" class="is-fb sub" @click="emit('hide')">非表示にする</button>
+        <!-- 非表示はここではしない。候補に挙げて、品目整理の「非表示」でまとめて隠す（D-067） -->
+        <button type="button" :class="['is-fb', 'sub', { on: candidate }]" :aria-pressed="candidate ? 'true' : 'false'" @click="emit('candidate')">{{ candidate ? '非表示の候補から外す' : '非表示の候補にする' }}</button>
         <button type="button" class="is-fb" @click="emit('edit')">編集する</button>
       </div>
       </div><!-- /.is-slide -->
@@ -266,6 +268,7 @@ watch(() => props.item, () => { note.value = ''; selDay.value = localDateKey() }
 .is-foot { position: sticky; bottom: -40px; z-index: 2; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 0 -20px -40px; padding: 10px 20px calc(12px + env(safe-area-inset-bottom)); background: #fff; border-top: 1px solid #e3ecef; }
 .is-fb { min-height: 48px; border: none; border-radius: 12px; background: var(--primary, #0e7490); color: #fff; font: inherit; font-size: 15px; font-weight: 800; cursor: pointer; }
 .is-fb.sub { background: #eef4f6; color: #3d545d; }
+.is-fb.sub.on { background: #fffbeb; color: #b45309; box-shadow: inset 0 0 0 1.5px #fcd34d; }
 .is-info { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
 .is-info div { background: #f6fafb; border-radius: 10px; padding: 7px 8px; min-width: 0; }
 .is-info small { display: block; font-size: 10px; color: #7d969c; }

@@ -1,11 +1,10 @@
 <script setup>
-import { useLayerWhile } from '../composables/useEscapeKey.js'
 import { notify, askText } from '../composables/askConfirm.js'
 import LineIcon from './LineIcon.vue'
 import { ref, computed, reactive, watch, nextTick, onUnmounted } from 'vue'
 import { useConfig, ROUTE } from '../composables/useConfig.js'
 import { STORAGE_KEYS } from '../utils/storageKeys.js'
-import { useRowHideSwipe, REVEAL_AT } from '../composables/useRowHideSwipe.js'
+import { useRowSwipeActions, REVEAL_AT } from '../composables/useRowSwipeActions.js'
 import { sortHiddenByRecent, hiddenAtLabel } from '../utils/hiddenItems.js'
 import { useHorizontalSwipe } from '../composables/useSwipe.js'
 import { isSupplyItem, normalize } from '../utils/itemMatcher.js'
@@ -31,9 +30,6 @@ const props = defineProps({
   manualItems:      { type: Array,   default: () => [] },
   hiddenItems:      { type: Array,   default: () => [] }, // 手動で非表示にした品目名
   canManageList:    { type: Boolean, default: true },  // 並び替え/非表示/絞り込みの操作可否（ゲストは false）
-  // ゲストが「非表示にしてほしい」とホストへ申請できるか。並び替えや絞り込みは開けない
-  // （リストの正はホスト側にあるため、ゲストが直接変えられるものは増やさない）。
-  canRequestHide:   { type: Boolean, default: false },
   preview:          { type: Boolean, default: false }, // 品目マスタ確認用: 数量欄に振り分け先を表示・入力/進捗なし
   orderMap:         { type: Object,  default: null },  // 発注セッション: { 品目: { orderQty, by } } を行に表示
   orderNone:        { type: Array,   default: null },  // 発注セッション: 「発注なしで確定」した品目（0 と出す・入力済みに数える）
@@ -54,8 +50,9 @@ const props = defineProps({
   // 表の上を左右にスワイプして並び替えのタブを切り替える（データ管理の設定済み品目一覧）。
   // 行の左スワイプ（非表示）と取り合うので、行を操作できない確認用の表でだけ使う
   swipeTabs:        { type: Boolean, default: false },
-  // 一覧の行を左にスワイプで非表示にする（品目を管理しない画面でも・在庫タブ。User 2026-12-02）。押すと hide-item
-  swipeHide:        { type: Boolean, default: false },
+  // 棚卸の行を左右に払う（D-067）: 右＝あとで数える（swipe-later）・左＝0 を入れる（swipe-zero）。
+  // 非表示は行の操作から外した（品目整理の「非表示」でまとめて扱う）
+  swipeActions:     { type: Boolean, default: false },
   // 連続入力・進捗のヘッダー行を出さない（ホームの在庫。件数はチップで出す・User決定 2026-10-04）
   hideHeader:       { type: Boolean, default: false },
   // 表を親の高さいっぱいに広げ、枠の中だけでスクロールする（ホームの在庫。見出し行は上に残る・User 2026-10-04）
@@ -70,7 +67,7 @@ const props = defineProps({
   openStateKey:     { type: String,  default: '' },
 })
 
-const emit = defineEmits(['update', 'remove', 'tap', 'edit-item', 'delete-item', 'hide-item', 'unhide-item', 'request-hide', 'progress-tap'])
+const emit = defineEmits(['update', 'remove', 'tap', 'edit-item', 'delete-item', 'swipe-zero', 'swipe-later', 'progress-tap'])
 
 // 品目名の正規化はキャッシュする。1000品目の一覧では1打鍵ごとに全件を
 // normalize することになり、端末によっては入力が引っかかる。品目名は不変なので使い回せる。
@@ -83,20 +80,8 @@ function _normName(name) {
 
 const manualSet = computed(() => new Set(props.manualItems))
 const hiddenSet = computed(() => new Set(props.hiddenItems))
-// 非表示シートの並びは「最後に隠した順」。引き切ったスワイプは確認なしで決まるので、
-// 誤操作に気づいて開いたとき、直前に隠れたものが必ず先頭に来るようにする。
-// 時刻を持たない品目（この記録より前に隠したもの）は後ろへ回り、時刻は出さない。
-const hiddenRows = computed(() => {
-  const at = config.value.hiddenAt ?? {}
-  return sortHiddenByRecent(props.hiddenItems, at).map(name => ({ name, at: hiddenAtLabel(at[name]) }))
-})
 // リスト操作（並び替え・非表示・絞り込み）ができるか。ゲスト/読み取り専用は不可。
 const canManage = computed(() => props.canManageList && !props.readOnly)
-// 非表示スワイプを開けるか。ホストは自分で隠し、ゲストは申請だけを出せる。
-// **申請は hide-item ではなく request-hide** を出す。同じイベントで区別を親に任せると、
-// 親が分岐を落としたときにゲストの端末だけが隠れて、次の config 同期で戻る形になる。
-const canSwipeHide  = computed(() => canManage.value || props.swipeHide || (props.canRequestHide && !props.readOnly))
-const hideIsRequest = computed(() => !canManage.value && !props.swipeHide)
 
 // 完了済み詳細では凍結スナップショットの config を使い、通常はライブ config を使う
 const config = computed(() => props.configSource ?? liveConfig)
@@ -647,7 +632,6 @@ function hiddenAtOf(item) { return hiddenAtLabel(config.value.hiddenAt?.[item]) 
 
 function rowClick(item) {
   if (props.preview) return
-  if (swipeItem.value === item && swipeDx.value < 0) { resetSwipe(); return }  // 開いている→タップで閉じる
   if (consumeClick()) return                                                    // 直前がスワイプ操作
   if (props.conflictLocked?.has(item)) return
   emit('tap', item)
@@ -749,22 +733,21 @@ function confirmDelete(item) {
   emit('delete-item', item)
 }
 
-// ── 手動非表示（左スワイプ）──────────────────────────────────────────────────
-// 操作そのものは useRowHideSwipe が持つ（振り分けの品目一覧と同じ操作にするため）。
+// ── 行を左右に払う（棚卸だけ・D-067）──────────────────────────────────────────
 const {
-  swipeItem, swipeDx, swipeDragging, swipeFull, swipeActionW, swipeActionColor,
-  hideDialogItem,
-  onRowTouchStart, onRowTouchMove, onRowTouchEnd, onRowTouchCancel,
-  openHideDialog, confirmHideDialog, cancelHideDialog, consumeClick, resetSwipe,
-} = useRowHideSwipe({
-  enabled: () => canSwipeHide.value,   // 読み取り専用・申請も不可な画面ではスワイプしない
-  // ゲストは自分では隠せないので、ホストへの「申請」として送る
-  onHide: item => emit(hideIsRequest.value ? 'request-hide' : 'hide-item', item),
+  swipeItem, swipeDx, swipeDragging, swipeSide, swipeReady, swipeColor,
+  onRowTouchStart, onRowTouchMove, onRowTouchEnd, onRowTouchCancel, consumeClick,
+} = useRowSwipeActions({
+  enabled: () => props.swipeActions && !props.readOnly && !props.orderMode && !props.preview,
+  onLeft:  item => emit('swipe-zero', item),
+  onRight: item => emit('swipe-later', item),
 })
-
-const manageHiddenOpen = ref(false)
-useLayerWhile(() => manageHiddenOpen.value, () => { manageHiddenOpen.value = false })
-useLayerWhile(() => hideDialogItem.value, () => cancelHideDialog())
+const swipeLabel = computed(() => {
+  if (swipeSide.value === 'left') return swipeReady.value ? '離すと 0' : '0'
+  const on = !!props.recountFlags?.[swipeItem.value]
+  const t = on ? 'あとで を外す' : 'あとで数える'
+  return swipeReady.value ? `離すと${t}` : t
+})
 
 // ── 五十音グループ ─────────────────────────────────────────────────────────────
 const KANA_ROWS = [
@@ -966,11 +949,6 @@ function fmtYen(n) {
       </slot>
     </div>
 
-    <!-- 非表示の管理（左スワイプで隠した品目。ゲストは操作不可） -->
-    <div v-if="canManage && hiddenSet.size > 0" class="hidden-notice" @click="manageHiddenOpen = true">
-      非表示 {{ hiddenSet.size }}件 ・ <strong>タップで管理</strong>
-    </div>
-
     <!-- テーブル（fillHeight のときはこの枠の中だけでスクロール） -->
     <div ref="scrollRef" class="inv-scroll" @scroll.passive="onScrollStick">
     <!-- 開いているジャンルの帯を、表の見出しのすぐ下に固定する（User決定 2026-10-17）。
@@ -1078,13 +1056,13 @@ function fmtYen(n) {
             </td>
             <td v-if="hasCodes" class="td-code">{{ row.code ?? '' }}</td>
             <td class="td-name">
-              <!-- 左スワイプで現れる非表示アクション（右端に固定表示） -->
-              <button
-                v-if="swipeItem === row.item && -swipeDx >= REVEAL_AT"
-                :class="['row-action', { full: swipeFull }]"
-                :style="{ transform: `translateX(${-swipeDx}px)`, width: swipeActionW + 'px', background: swipeActionColor }"
-                @click.stop="openHideDialog(row.item)"
-              >{{ hideIsRequest ? (swipeFull ? '離すと申請' : '申請') : (swipeFull ? '離すと非表示' : '非表示') }}</button>
+              <!-- 払った側の後ろから出る帯（右へ＝左端に「あとで」、左へ＝右端に「0」） -->
+              <span
+                v-if="swipeItem === row.item && Math.abs(swipeDx) >= REVEAL_AT"
+                :class="['row-action', swipeSide, { ready: swipeReady }]"
+                :style="{ transform: `translateX(${-swipeDx}px)`, width: Math.abs(swipeDx) + 'px', background: swipeColor }"
+                aria-hidden="true"
+              >{{ swipeLabel }}</span>
               <div class="name-main">
                 {{ row.item }}
                 <span v-if="row.custom" class="badge">追加</span>
@@ -1194,44 +1172,6 @@ function fmtYen(n) {
         </tr>
       </tfoot>
     </table>
-    </div>
-
-    <!-- 非表示の確認ダイアログ（小さめ・中央）。ゲストは「申請」になる -->
-    <div v-if="hideDialogItem" class="hide-dialog-overlay pt-fade" @click.self="cancelHideDialog">
-      <div class="hide-dialog pt-dialog">
-        <div class="hide-dialog-title">
-          {{ hideIsRequest ? 'この品目の非表示をまとめ役に申請しますか？' : 'この品目を非表示にしますか？' }}
-        </div>
-        <div class="hide-dialog-name">{{ hideDialogItem }}</div>
-        <div v-if="hideIsRequest" class="hide-dialog-note">
-          まとめ役が承認すると、参加者全員の一覧から外れます
-        </div>
-        <div class="hide-dialog-actions">
-          <button class="hide-dialog-cancel" @click="cancelHideDialog">キャンセル</button>
-          <button class="hide-dialog-ok" @click="confirmHideDialog">
-            {{ hideIsRequest ? '申請する' : '非表示にする' }}
-          </button>
-        </div>
-      </div>
-    </div>
-
-    <!-- 手動非表示の管理シート -->
-    <div v-if="manageHiddenOpen" class="hidden-overlay pt-fade" @click.self="manageHiddenOpen = false">
-      <div class="hidden-sheet pt-sheet">
-        <div class="hidden-sheet-head">
-          <span class="hidden-sheet-title">非表示の品目（{{ hiddenSet.size }}）</span>
-          <button class="hidden-sheet-close" @click="manageHiddenOpen = false">閉じる</button>
-        </div>
-        <p class="hidden-sheet-sub">最後に隠したものが上です。戻すと一覧・進捗に再び含まれます。</p>
-        <div class="hidden-list">
-          <div v-for="r in hiddenRows" :key="r.name" class="hidden-row">
-            <span class="hidden-row-name">{{ r.name }}</span>
-            <span v-if="r.at" class="hidden-row-at">{{ r.at }}</span>
-            <button class="hidden-row-restore" @click="emit('unhide-item', r.name)">戻す</button>
-          </div>
-          <div v-if="hiddenSet.size === 0" class="hidden-empty">非表示の品目はありません</div>
-        </div>
-      </div>
     </div>
 
     <!-- 写真を大きく見る -->
@@ -1408,113 +1348,6 @@ function fmtYen(n) {
 
 
 
-.hidden-notice {
-  font-size: 12px;
-  color: #3d5a62;
-  background: #edf5f7;
-  border: 1.5px solid #bfd6dc;
-  border-radius: 8px;
-  padding: 7px 12px;
-  margin-bottom: 8px;
-  cursor: pointer;
-  line-height: 1.5;
-}
-.hidden-notice strong { color: #1f3d45; }
-
-/* 非表示の確認ダイアログ（小さめ・中央） */
-.hide-dialog-overlay {
-  position: fixed;
-  inset: 0;
-  background: rgba(0,0,0,0.4);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  z-index: 70;
-  padding: 24px;
-}
-.hide-dialog-note {
-  font-size: 12px;
-  line-height: 1.5;
-  color: var(--text-muted, #4c6a72);
-  margin-top: 6px;
-}
-.hide-dialog {
-  width: 100%;
-  max-width: 320px;
-  background: #fff;
-  border-radius: 16px;
-  padding: 20px 18px 16px;
-  box-shadow: 0 12px 40px rgba(0,0,0,0.25);
-  text-align: center;
-}
-.hide-dialog-title { font-size: 15px; font-weight: 800; color: #12303a; }
-.hide-dialog-name {
-  font-size: 14px; font-weight: 700; color: #3d5a62;
-  background: #edf5f7; border-radius: 8px; padding: 8px 12px; margin: 12px 0 16px;
-  word-break: break-all;
-}
-.hide-dialog-actions { display: flex; gap: 10px; }
-.hide-dialog-cancel, .hide-dialog-ok {
-  flex: 1; border-radius: 10px; font-size: 14px; font-weight: 700; padding: 11px; cursor: pointer;
-}
-.hide-dialog-cancel { border: 1px solid #d6e6ea; background: #fff; color: #4c6a72; }
-.hide-dialog-ok { border: none; background: #4c6a72; color: #fff; }
-.hide-dialog-ok:active { background: #3d5a62; }
-
-/* 管理シート */
-.hidden-overlay {
-  position: fixed;
-  inset: 0;
-  background: rgba(0,0,0,0.4);
-  display: flex;
-  align-items: flex-end;
-  justify-content: center;
-  z-index: 60;
-}
-.hidden-sheet {
-  width: 100%;
-  max-width: 520px;
-  max-height: 70vh;
-  background: #fff;
-  border-radius: 18px 18px 0 0;
-  padding: 16px 18px 24px;
-  display: flex;
-  flex-direction: column;
-}
-.hidden-sheet-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 4px;
-}
-.hidden-sheet-title { font-size: 15px; font-weight: 800; color: #12303a; }
-.hidden-sheet-close {
-  border: none; background: none; color: #4c6a72;
-  font-size: 13px; font-weight: 700; cursor: pointer; padding: 4px 6px;
-}
-.hidden-sheet-sub { font-size: 12px; color: #7d969c; margin: 0 0 10px; }
-.hidden-list { overflow-y: auto; }
-.hidden-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 10px 4px;
-  border-bottom: 1px solid #edf5f7;
-}
-.hidden-row-name { flex: 1; min-width: 0; font-size: 14px; color: #1f3d45; }
-.hidden-row-at { flex-shrink: 0; font-size: 11px; font-weight: 700; color: #7d969c; margin-right: 8px; white-space: nowrap; }
-.hidden-row-restore {
-  border: 1px solid var(--primary-border, #a5f3fc);
-  background: #fff;
-  color: var(--primary, #0e7490);
-  border-radius: 8px;
-  font-size: 12px;
-  font-weight: 700;
-  padding: 5px 14px;
-  cursor: pointer;
-}
-.preview-hidden-at { font-size: 11px; font-weight: 700; color: #dc2626; white-space: nowrap; }
-.hidden-empty { font-size: 13px; color: #7d969c; text-align: center; padding: 20px 0; }
 
 /* ── テーブル ── */
 .inv-table {
@@ -1639,30 +1472,14 @@ function fmtYen(n) {
 }
 .item-row.swipe-dragging { transition: none; }   /* ドラッグ中は指に即追従 */
 
-/* 左スワイプで現れる非表示アクション（行の右端に固定） */
+/* 払った側の後ろから出る帯。幅＝払った量。色は灰から操作の色へ（決まる位置で濃くなる） */
 .row-action {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  right: 0;
-  width: 96px;
-  border: none;
-  background: #4c6a72;
-  color: #fff;
-  font-size: 13px;
-  font-weight: 800;
-  letter-spacing: 0.04em;
-  cursor: pointer;
-  z-index: 3;
-  -webkit-tap-highlight-color: transparent;
-  transition: background-color 0.18s linear;
+  position: absolute; top: 0; bottom: 0; z-index: 3; display: flex; align-items: center; overflow: hidden; white-space: nowrap;
+  color: #fff; font-size: 13px; font-weight: 800; letter-spacing: 0.02em; pointer-events: none;
 }
-/* ドラッグ中は指の位置＝色。追従が遅れると「あとどれだけ引くか」が読めなくなる */
-.item-row.swipe-dragging .row-action { transition: none; }
-/* 背景色は引いた量に応じて inline style が持つので、押下は明度で示す */
-.row-action:active { filter: brightness(0.85); }
-/* 引き切った状態。離すと確認を挟まず非表示になるので、色に加えて縁でも示す */
-.row-action.full { box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.4); }
+.row-action.left  { right: 0; justify-content: flex-start; padding-left: 14px; }
+.row-action.right { left: 0; justify-content: flex-end; padding-right: 14px; }
+.row-action.ready { box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.4); }
 .item-row:active             { background: var(--primary-weak) !important; }
 .item-row:focus              { outline: 2px solid var(--primary); outline-offset: -2px; background: var(--primary-weak) !important; }
 .item-row:focus:not(:focus-visible) { outline: none; }

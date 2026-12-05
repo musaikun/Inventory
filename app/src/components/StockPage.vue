@@ -35,7 +35,6 @@ import { deviceName, actorId } from '../composables/useDeviceId.js'
 import ItemFormModal from './ItemFormModal.vue'
 import DuplicateItemsSheet from './DuplicateItemsSheet.vue'
 import { findDuplicatePairs } from '../services/duplicateItems.js'
-import HiddenItemsList from './HiddenItemsList.vue'
 import { useHistory } from '../composables/useHistory.js'
 import { itemCheckRows, ITEM_CHECKS } from '../utils/itemCheck.js'
 import { stockDatesOf, expiryOf, expiryLabel, lastDateKind } from '../services/stockDates.js'
@@ -56,7 +55,7 @@ const props = defineProps({
 })
 const emit = defineEmits(['back', 'openMaster', 'startSession'])
 
-const { config, hideItem, unhideItem, undoMerge, setItemPack, setReorderPoint } = useConfig()
+const { config, unhideItem, undoMerge, setItemPack, setReorderPoint, markHideCandidate, unmarkHideCandidates } = useConfig()
 const { getSnapshots } = useHistory()
 const {
   allItems, needsReorder, reorderCount, reorderSetCount, stockOf, remainForDatesOf, unitOf, basisLabel, baseShort, _snaps, _moves, dailyUseOf,
@@ -87,7 +86,7 @@ const modes = computed(() => [
 const MODE_COLOR = { stock: '', move: '#15803d', reorder: '#b45309' }
 const _mode = ref('stock')   // 開くといつも「在庫」（記録していない入出庫があれば「入出庫」）
 const mode = computed({ get: () => (modes.value.some(m => m.k === _mode.value) ? _mode.value : 'stock'), set: v => { _mode.value = v } })
-const canAdjust = computed(() => mode.value === 'move' && canMoveMode.value && activeFilter.value !== 'check' && activeFilter.value !== 'hidden')
+const canAdjust = computed(() => mode.value === 'move' && canMoveMode.value && activeFilter.value !== 'check')
 // 入出庫の＋−の単位（個で・ケースで）。前に使った方を覚える（端末ごと）
 const MOVE_UNIT_KEY = '_move_unit_v1'
 const moveUnit = ref((() => { try { return localStorage.getItem(MOVE_UNIT_KEY) === 'case' ? 'case' : 'unit' } catch (_) { return 'unit' } })())
@@ -191,7 +190,7 @@ const search = ref('')
 // すべて / 要補充（発注点を手で入れた品目だけ。1つも無ければチップごと出さない）/
 // 要確認（空欄・しばらく数えていない）/ 非表示（戻せる・取込で除外した行も）
 // 「すべて」のチップは置かない。何も選んでいない状態が「すべて」で、選んだチップをもう一度押すと外れる（User決定 2026-10-04）
-const filter = ref('')   // '' | 'low' | 'exp' | 'check' | 'hidden'
+const filter = ref('')   // '' | 'low' | 'exp' | 'check'
 // 期限: 残っている束のいちばん近い期限が3日以内・切れた品目（期限を入れた入庫が無ければチップごと出さない）
 const expiryMap = computed(() => {
   const out = new Map()
@@ -203,8 +202,6 @@ const expiryMap = computed(() => {
 })
 function expiryText(item) { return expiryLabel(expiryMap.value.get(item)) }
 const checkMap = computed(() => new Map(itemCheckRows(config, { snapshots: _snaps.value }).map(r => [r.item, r])))
-const hiddenCount = computed(() => (config.hiddenItems ?? []).length)
-const excludedCount = computed(() => config.importExcluded?.total ?? 0)
 const chips = computed(() => {
   const out = []
   if (mode.value === 'reorder') {
@@ -214,7 +211,6 @@ const chips = computed(() => {
   if (reorderSetCount.value) out.push({ key: 'low', label: '要補充', n: reorderCount.value, warn: reorderCount.value > 0 })
   if (expiryMap.value.size) out.push({ key: 'exp', label: '期限', n: expiryMap.value.size, warn: true })
   out.push({ key: 'check', label: '情報不足', n: checkMap.value.size, warn: checkMap.value.size > 0 })
-  if (hiddenCount.value || excludedCount.value) out.push({ key: 'hidden', label: '非表示', n: hiddenCount.value })
   // 同じ品目らしい組があるときだけ（ITEM-001 I-5）。押すと候補の一覧（絞り込みではない）
   if (dupCount.value) out.push({ key: 'dup', label: '重複かも', n: dupCount.value, warn: false })
   return out
@@ -335,25 +331,17 @@ function originOf(name) {
   }
   return (config.manualItems ?? []).includes(name) ? '手入力' : '取り込み'
 }
-// セッションの外でも隠せるように（以前は棚卸の一覧のスワイプだけ・User決定 2026-10-26）
-function onHide() {
-  if (locked.value) return
-  if (!can('item.edit')) { notify(denyMessage('item.edit')); return }
+// 非表示の候補に挙げる・外す（D-067）。隠すのは品目整理の「非表示」でまとめて（管理者）。挙げるのはだれでも
+function onCandidate() {
   const name = detailTarget.value
-  detailTarget.value = null
-  _hideWithUndo(name)
+  if (!name || locked.value) return
+  if (config.hideCandidates?.[name]) { unmarkHideCandidates([name]); _flash(`「${name}」を非表示の候補から外しました`); return }
+  markHideCandidate(name, deviceName.value || '')
+  _flash(`「${name}」を非表示の候補にしました`)
 }
-// 一覧の行を左にスワイプで非表示（棚卸・品目整理と同じ操作・User 2026-12-02）
-function onSwipeHide(name) {
-  if (locked.value || !name) return
-  if (!can('item.edit')) { notify(denyMessage('item.edit')); return }
-  _hideWithUndo(name)
-}
-// 非表示のお知らせに「元に戻す」（統合と同じお知らせ・8秒）
-function _hideWithUndo(name) {
-  hideItem(name)
-  mergeMsg.value = { text: `「${name}」を非表示にしました`, undo: null, unhide: name }
-  clearTimeout(_mergeT); _mergeT = setTimeout(() => { mergeMsg.value = null }, 8000)
+function _flash(msg) {
+  deletedMsg.value = msg
+  clearTimeout(_delT); _delT = setTimeout(() => { deletedMsg.value = '' }, 2400)
 }
 // 品目を削除したら、シートも閉じて一言だけ知らせる
 const deletedMsg = ref('')
@@ -431,10 +419,6 @@ onUnmounted(registerInnerLayerCloser(() => {
       </button>
       <p v-if="draftOrder && hasDraft" class="sp-ordon">{{ draftOrder.label }} の発注から入れています（記録すると入庫済みになります）</p>
 
-      <template v-if="activeFilter === 'hidden'">
-        <HiddenItemsList :editable="!locked" />
-      </template>
-      <template v-else>
       <InventoryTable
         ref="tableRef"
         :inventory="{}"
@@ -447,9 +431,7 @@ onUnmounted(registerInnerLayerCloser(() => {
         hide-header
         hide-progress
         fill-height
-        :swipe-hide="!locked && can('item.edit')"
         @tap="item => (mode === 'reorder' ? (reorderOpen = item) : (detailTarget = item))"
-        @hide-item="onSwipeHide"
       >
         <template #qty="{ row }">
           <!-- 発注点のモード: 今の数と発注点（未設定は点線）。押すとテンキー -->
@@ -483,7 +465,6 @@ onUnmounted(registerInnerLayerCloser(() => {
         </template>
         <template #filters><span></span></template>
       </InventoryTable>
-      </template>
 
       <button v-if="!locked && !hasDraft" class="app-fab sp-fab" type="button" aria-label="品目を追加" @click="openAdd"><LineIcon name="plus" size="28" stroke="2.4" /></button>
 
@@ -553,7 +534,8 @@ onUnmounted(registerInnerLayerCloser(() => {
       @void="onVoid"
       @restore="onRestore"
       @edit="openEdit"
-      @hide="onHide"
+      :candidate="!!config.hideCandidates?.[detailTarget]"
+      @candidate="onCandidate"
       @close="detailTarget = null"
     />
 

@@ -6,6 +6,7 @@ import NumPad from './NumPad.vue'
 import NoteField from './NoteField.vue'
 import { useHorizontalSwipe } from '../composables/useSwipe.js'
 import { useConfig } from '../composables/useConfig.js'
+import { deviceName } from '../composables/useDeviceId.js'
 
 const props = defineProps({
   ingredient:      { type: String,  required: true },
@@ -35,8 +36,15 @@ const props = defineProps({
 })
 
 // 検索で開いた品目が非表示中なら、名前に印を付ける（表には居ない品目を数えている、と分かるように）
-const { config: _config } = useConfig()
+const { config: _config, markHideCandidate, unmarkHideCandidates } = useConfig()
 const isHiddenItem = computed(() => (_config.hiddenItems ?? []).includes(props.ingredient))
+// 要らない品目を見つけたら、非表示の候補に残す（D-067）。隠すのは品目整理でまとめて。数えている最中は流れを止めない
+const isKnownItem = computed(() => (_config.order ?? []).includes(props.ingredient))
+const isCandidate = computed(() => !!_config.hideCandidates?.[props.ingredient])
+function toggleCandidate() {
+  if (isCandidate.value) unmarkHideCandidates([props.ingredient])
+  else markHideCandidate(props.ingredient, deviceName.value || '')
+}
 
 const emit = defineEmits(['confirm', 'cancel', 'revert', 'toggle-flag', 'edit-save', 'navigate', 'note'])
 
@@ -366,6 +374,13 @@ function saveEdit() {
             :aria-expanded="historyOpen ? 'true' : 'false'"
             @click="historyOpen = !historyOpen"
           >履歴 {{ itemHistory.length }}件 {{ historyOpen ? '▲' : '▼' }}</button>
+          <button
+            v-if="!isEdit && isKnownItem && !isHiddenItem"
+            :class="['hint-chip', 'hint-cand', { on: isCandidate }]"
+            type="button"
+            :aria-pressed="isCandidate ? 'true' : 'false'"
+            @click="toggleCandidate"
+          >{{ isCandidate ? '非表示の候補 ✓' : '非表示の候補にする' }}</button>
         </div>
       </div>
 
@@ -987,4 +1002,6 @@ function saveEdit() {
   -webkit-tap-highlight-color: transparent;
 }
 .hint-history:active { background: #edf5f7; }
+.hint-cand { font-family: inherit; padding: 6px 12px; background: #fff; color: var(--text-muted); border: 1px dashed var(--border); cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.hint-cand.on { background: #fffbeb; color: #b45309; border: 1px solid #fcd34d; }
 </style>

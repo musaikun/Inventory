@@ -83,3 +83,42 @@ describe('useConfig 手動非表示', () => {
     expect(cfg.config.hiddenItems.filter(x => x === 'なす')).toHaveLength(1)
   })
 })
+
+describe('useConfig 非表示の候補（D-067）', () => {
+  beforeEach(() => {
+    localStorage.clear()
+    cfg.setEmptyList()
+    for (const n of ['トマト', 'レタス', 'なす']) cfg.addItem(n, 0, '', '個')
+  })
+
+  it('だれが挙げたかを残し、二重には挙げない。数は隠した品目を数えない', () => {
+    expect(cfg.markHideCandidate('レタス', '佐藤')).toBe(true)
+    expect(cfg.markHideCandidate('レタス', '鈴木')).toBe(false)
+    expect(cfg.config.hideCandidates['レタス'].by).toBe('佐藤')
+    expect(cfg.markHideCandidate('ないもの', 'x')).toBe(false)
+    expect(cfg.hideCandidateCount.value).toBe(1)
+  })
+
+  it('隠すと候補から外れる（1件でもまとめてでも）', () => {
+    cfg.markHideCandidate('レタス'); cfg.markHideCandidate('なす')
+    cfg.hideItem('レタス')
+    expect(cfg.config.hideCandidates['レタス']).toBeUndefined()
+    cfg.hideItems(['なす'])
+    expect(cfg.config.hideCandidates).toEqual({})
+  })
+
+  it('名前を変えると候補もついていき、消すと候補も消える', () => {
+    cfg.markHideCandidate('レタス', '佐藤')
+    cfg.updateConfigItem('レタス', 'サニーレタス', null, '', '個')
+    expect(cfg.config.hideCandidates['サニーレタス'].by).toBe('佐藤')
+    cfg.removeConfigItem('サニーレタス')
+    expect(cfg.config.hideCandidates).toEqual({})
+  })
+
+  it('外せる・保存して読み直しても残る', () => {
+    cfg.markHideCandidate('トマト', 'a')
+    expect(cfg.serializeConfigData().hideCandidates['トマト'].by).toBe('a')
+    expect(cfg.unmarkHideCandidates(['トマト', 'なす'])).toBe(1)
+    expect(cfg.config.hideCandidates).toEqual({})
+  })
+})

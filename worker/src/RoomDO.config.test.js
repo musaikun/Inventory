@@ -57,6 +57,11 @@ describe('normalizeConfig（config中継の全フィールド保持）', () => {
     expect(out.isCustom).toBe(false)
   })
 
+  it('非表示の候補（D-067）を中継する。送らない古い端末の設定には載せない', () => {
+    expect(normalizeConfig({ order: ['A'], hideCandidates: { A: { by: 'x', at: 't' } } }).hideCandidates).toEqual({ A: { by: 'x', at: 't' } })
+    expect('hideCandidates' in normalizeConfig({ order: ['A'] })).toBe(false)
+  })
+
   it('order が配列でなければ空配列に正規化', () => {
     expect(normalizeConfig({}).order).toEqual([])
   })

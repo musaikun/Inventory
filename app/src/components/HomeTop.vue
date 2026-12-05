@@ -264,9 +264,20 @@ function answerMigrate(move) {
   _markAsked()
   sheet.value = 'sort'
 }
+const { hideCandidateCount } = useConfig()
+const hiddenCount = computed(() => (_cfg.hiddenItems ?? []).length)
+const sortBadge = computed(() => {
+  const miss = can('sort') && hasRoute.value ? routeStats.value.missing : 0
+  const cand = hideCandidateCount.value
+  if (miss && cand) return { text: `整理 ${miss + cand}`, kind: 'red' }
+  if (cand) return { text: `非表示候補 ${cand}`, kind: 'red' }
+  if (miss) return { text: `導線 ${miss}`, kind: 'red' }
+  if (can('sort') && routeStats.value.total && !hasRoute.value) return { text: '数える順 まだ', kind: 'cy' }
+  return null
+})
 const sheet = ref('')   // '' | 'sort'（導線か並び替えか）| 'cls'（品目並び替え）| 'migrate'
 function pickSheet(fn) { sheet.value = ''; fn() }
-const sheetTitle = computed(() => ({ sort: '並べ方', cls: '仕入先などで分ける', migrate: '導線にしますか？' })[sheet.value] || '')
+const sheetTitle = computed(() => ({ sort: '品目整理', cls: '仕入先などで分ける', migrate: '導線にしますか？' })[sheet.value] || '')
 // 端末の戻るで閉じる（積み忘れると終了の確認が出た・User報告 2026-12-05）
 useLayerWhile(() => sheet.value, () => { sheet.value = '' })
 const newAxis = ref('')   // 分類がまだ無いときの名前の入力
@@ -295,10 +306,8 @@ const shortcuts = computed(() => [
     d: ['M6 3h12v18l-3-2-3 2-3-2-3 2z', 'M9 8h6M9 12h6'] },
   // 品目リスト整理（並び替え）。名前は「数える順」から変えた（ぱっと見て意味が分からない・User決定 2026-10-28）。在庫タブから移した。振り分けが終わるまで残りの数を出す（光らせると棚卸の中断中と紛れるので印だけ・User決定 2026-10-27）
   // 印は導線のこと: まだ無ければ「順番 未設定」（「まだ」だけでは何がまだか読めない・User 2026-11-14）、あって入っていない品目があればその数（品目を足したら気づける・User決定 2026-10-30）
-  ...(can('sort') ? [{ key: 'sort', label: '並べ方',
-    badge: !routeStats.value.total ? null
-      : !hasRoute.value ? { text: '数える順 まだ', kind: 'cy' }
-      : routeStats.value.missing ? { text: `導線 ${routeStats.value.missing}`, kind: 'red' } : null,
+  // 「並べ方」→「品目整理」（D-067・User 2026-12-05）。並べ方に加えて非表示もここだけで扱う。非表示の候補があれば数を出す
+  ...(can('sort') || can('item.edit') ? [{ key: 'sort', label: '品目整理', badge: sortBadge.value,
     d: ['M4 6h10M4 12h16M4 18h7', 'M17 15l3 3-3 3'] }] : []),
   ...(isAuthenticated.value && isAdmin.value ? [{
     key: 'staff', label: 'スタッフ',
@@ -323,7 +332,7 @@ const shortcuts = computed(() => [
 ])
 function onShortcut(k) {
   // 分類がまだ1つも無ければ、並び方の説明と名前の入力を出す（User決定 2026-10-28）
-  if (k === 'sort') { newAxis.value = ''; sheet.value = migrateFrom.value && !_asked() ? 'migrate' : 'sort'; return }
+  if (k === 'sort') { newAxis.value = ''; sheet.value = can('sort') && migrateFrom.value && !_asked() ? 'migrate' : 'sort'; return }
   if (k === 'stock') { props.activeSession ? emit('resume', props.activeSession) : emit('stock'); return }
   if (k === 'order') { props.activeOrderSession ? emit('resume', props.activeOrderSession) : emit('order'); return }
   emit('go', k)
@@ -507,6 +516,7 @@ const gid = `ht-${Math.random().toString(36).slice(2, 8)}`
             <button type="button" class="ht-sh-b" @click="answerMigrate(false)"><b>並び替えのまま</b><small>導線は別に作ります</small></button>
           </template>
           <template v-else-if="sheet === 'sort'">
+            <template v-if="can('sort')">
             <button type="button" class="ht-sh-b route" @click="pickSheet(() => openRoute())">
               <b><LineIcon name="route" /> 導線作成</b>
               <small v-if="hasRoute">{{ routeLabel }}</small>
@@ -521,6 +531,11 @@ const gid = `ht-${Math.random().toString(36).slice(2, 8)}`
               <b>⇅ 仕入先などで分ける</b>
               <small v-if="axesProgress.length">{{ axesProgress.map(a => `${a.name} ${a.assigned} / ${a.total}`).join(' ・ ') }}</small>
               <small v-else>仕入先・用途などのまとまり。発注書の分け方や一覧の絞り込みに</small>
+            </button>
+            </template>
+            <button type="button" class="ht-sh-b" @click="pickSheet(() => emit('go', 'hidden'))">
+              <b>非表示</b>
+              <small>候補 {{ hideCandidateCount }} ・ 非表示中 {{ hiddenCount }}</small>
             </button>
           </template>
           <form v-else-if="sheet === 'cls' && !axesProgress.length" class="ht-sh-new" @submit.prevent="addFirstAxis">

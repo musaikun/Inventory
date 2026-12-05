@@ -88,6 +88,9 @@ const config = reactive({
   hiddenItems:    [],        // 非表示にした品目名（マスタは不変・進捗の分母から除外）
   hiddenAuto:     [],        // hiddenItems のうち「前回まで未入力」で自動非表示にしたもの（由来マーカー）
   hiddenAt:       {},        // 品目 → 非表示にした時刻(ISO)。一覧を「最後に隠した順」で出すために持つ
+  // 非表示の候補（D-067・User 2026-12-05）。品目 → { by: 名前, at: ISO }。数えている人が「要らないかも」と残し、
+  // 品目整理の「非表示」で管理者がまとめて隠す。だれでも挙げられる（隠す・戻すは item.edit）
+  hideCandidates: {},
   tagsArchiveA:   {},        // 軸1の割り当てを品目名で永続記憶（取込/一括削除をまたいで復元用）
   tagsArchiveB:   {},        // 軸2の割り当てアーカイブ
   // 発注スケジュール（仕入先ごとに曜日・締切が違うので配列）。
@@ -162,6 +165,7 @@ function _serializeConfigData() {
     hiddenItems:   config.hiddenItems,
     hiddenAuto:    config.hiddenAuto,
     hiddenAt:      config.hiddenAt,
+    hideCandidates: config.hideCandidates,
     tagsArchiveA:  config.tagsArchiveA,
     tagsArchiveB:  config.tagsArchiveB,
     orderSchedules: config.orderSchedules,
@@ -212,6 +216,7 @@ function _assignConfigData(src) {
   config.hiddenItems   = Array.isArray(src.hiddenItems) ? src.hiddenItems : []
   config.hiddenAuto    = Array.isArray(src.hiddenAuto) ? src.hiddenAuto : []
   config.hiddenAt      = src.hiddenAt      ?? {}
+  config.hideCandidates = src.hideCandidates && typeof src.hideCandidates === 'object' && !Array.isArray(src.hideCandidates) ? src.hideCandidates : {}
   config.tagsArchiveA  = _normTags(src.tagsArchiveA)
   config.tagsArchiveB  = _normTags(src.tagsArchiveB)
   // src.orderSchedule = 旧・単一形式。orderSchedules が無いときだけ1件へ移行する。
@@ -669,6 +674,7 @@ export function useConfig() {
     config.hiddenItems   = []
     config.hiddenAuto    = []
     config.hiddenAt      = {}
+    config.hideCandidates = {}
     config.importExcluded = null
     config.isCustom      = true   // 意図的な空リスト（セットアップ完了扱い）
     config.savedAt       = null
@@ -698,6 +704,7 @@ export function useConfig() {
     config.hiddenItems   = []
     config.hiddenAuto    = []
     config.hiddenAt      = {}
+    config.hideCandidates = {}
     config.isCustom      = false
     config.savedAt       = null
     localStorage.removeItem(CONFIG_KEY)
@@ -858,6 +865,7 @@ export function useConfig() {
     }
     for (const k of MERGE_DROP_ARRAYS) if (Array.isArray(config[k])) config[k] = config[k].filter(n => n !== drop)
     delete config.hiddenAt[drop]
+    delete config.hideCandidates[drop]
     delete config.itemAdded[drop]
     for (const [alias, target] of Object.entries(config.dictionary)) if (target === drop) config.dictionary[alias] = keep
     if (!config.dictionary[drop]) config.dictionary[drop] = keep
@@ -894,7 +902,7 @@ export function useConfig() {
     if (n !== oldName && config.order.includes(n)) return false
     if (n !== oldName) {
       config.order[idx] = n
-      for (const obj of [config.units, config.prices, config.categories, config.codes, config.prevMonths, config.lotSizes, config.packs, config.reorderPoints, config.replenishTargets, config.images, config.tagsA, config.tagsB, config.tagsR]) {
+      for (const obj of [config.units, config.prices, config.categories, config.codes, config.prevMonths, config.lotSizes, config.packs, config.reorderPoints, config.replenishTargets, config.images, config.tagsA, config.tagsB, config.tagsR, config.hideCandidates]) {
         if (obj[oldName] !== undefined) { obj[n] = obj[oldName]; delete obj[oldName] }
       }
       for (const k of ['axisItemOrderA', 'axisItemOrderB', 'axisItemOrderR', 'routeMore']) {
@@ -1445,7 +1453,7 @@ export function useConfig() {
     const idx = config.order.indexOf(name)
     if (idx < 0) return false
     config.order.splice(idx, 1)
-    for (const obj of [config.units, config.prices, config.categories, config.codes, config.prevMonths, config.lotSizes, config.packs, config.reorderPoints, config.replenishTargets, config.images, config.tagsA, config.tagsB, config.tagsR, config.hiddenAt]) {
+    for (const obj of [config.units, config.prices, config.categories, config.codes, config.prevMonths, config.lotSizes, config.packs, config.reorderPoints, config.replenishTargets, config.images, config.tagsA, config.tagsB, config.tagsR, config.hiddenAt, config.hideCandidates]) {
       delete obj[name]
     }
     { const i = (config.routeMore ?? []).indexOf(name); if (i >= 0) config.routeMore.splice(i, 1) }
@@ -1569,6 +1577,7 @@ export function useConfig() {
     // 気づいた人が一覧で「直前に隠したもの」から辿れるように時刻を残す。
     // 隠し直したときは新しい時刻で上書きする（一覧の先頭へ来る）。
     config.hiddenAt[name] = serverIso()
+    delete config.hideCandidates[name]
     _save()
   }
   // まとめて隠す・戻す（保存は1回）
@@ -1580,7 +1589,7 @@ export function useConfig() {
       if (!name) continue
       if (!hidden.has(name)) { config.hiddenItems.push(name); hidden.add(name) }
       const j = config.hiddenAuto.indexOf(name); if (j >= 0) config.hiddenAuto.splice(j, 1)
-      config.hiddenAt[name] = now; n++
+      config.hiddenAt[name] = now; delete config.hideCandidates[name]; n++
     }
     if (n) _save()
     return n
@@ -1619,6 +1628,20 @@ export function useConfig() {
     _save()
     return true
   }
+  // ── 非表示の候補（D-067）──
+  const hideCandidateCount = computed(() => config.order.reduce((n, i) => n + (config.hideCandidates[i] && !hiddenSet.value.has(i) ? 1 : 0), 0))
+  function markHideCandidate(name, by = '') {
+    if (!config.order.includes(name) || config.hideCandidates[name]) return false
+    config.hideCandidates[name] = { by, at: serverIso() }
+    _save()
+    return true
+  }
+  function unmarkHideCandidates(names) {
+    let n = 0
+    for (const name of names ?? []) if (config.hideCandidates[name]) { delete config.hideCandidates[name]; n++ }
+    if (n) _save()
+    return n
+  }
   function unhideItem(name) {
     const i = config.hiddenItems.indexOf(name)
     const j = config.hiddenAuto.indexOf(name)
@@ -1638,6 +1661,7 @@ export function useConfig() {
     configSize,
     activeItemCount,
     hideItem,
+    hideCandidateCount, markHideCandidate, unmarkHideCandidates,
     removeItemsAddedIn, restoreAddedItems,
     setRouteMore, moveAxisToRoute,
     unhideItem,

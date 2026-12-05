@@ -107,13 +107,16 @@ describe('一覧と品目シート', () => {
     expect(cfg.config.units['Pスライスベーコン']).toBe('袋')
   })
 
-  it('品目シートから非表示にできる（棚卸のセッションの外でも・User決定 2026-10-26）', async () => {
+  it('品目シートでは隠さず、非表示の候補に挙げる・外す（D-067）', async () => {
     await mount()
     const row = [...host.querySelectorAll('tr')].find(tr => tr.textContent.includes('Pスライスベーコン') && tr.querySelector('.sp-cell'))
     await click(row.querySelector('td'))
-    await click(btn('非表示にする'))
-    expect(cfg.config.hiddenItems).toContain('Pスライスベーコン')
-    expect(document.body.textContent).toContain('「Pスライスベーコン」を非表示にしました')
+    expect(btn('非表示にする')).toBeFalsy()
+    await click(btn('非表示の候補にする'))
+    expect(cfg.config.hiddenItems).not.toContain('Pスライスベーコン')
+    expect(cfg.config.hideCandidates['Pスライスベーコン']).toBeTruthy()
+    await click(btn('非表示の候補から外す'))
+    expect(cfg.config.hideCandidates['Pスライスベーコン']).toBeUndefined()
   })
 })
 

@@ -3264,6 +3264,23 @@ function onTableUpdate({ item, qty, unit }) {
   if (syncActive.value) broadcastUpdate(item, qty, unit, deviceName.value || '名前未設定')
 }
 
+// 行を左へ払って 0 を入れる（D-067）。数え終わって「無い」と分かった品目を、入力の画面を開かずに決める
+function onSwipeZero(item) {
+  if (inputLocked.value || isCompleted.value) return
+  if (syncActive.value && (lockedIngredients.has(item) || conflictQueue.value.some(c => c.ingredient === item))) {
+    showToast(`「${item}」の競合を先に解決してください`, 2500, 'warning')
+    return
+  }
+  const cur = inventory[item] ?? null
+  const unit = cur?.unit ?? config.units?.[item] ?? ''
+  const name = deviceName.value || '名前未設定'
+  setItem(item, 0, unit, false, name)
+  markActivity()
+  if (syncActive.value) broadcastUpdate(item, 0, unit, name, false)
+  else _localAudit(item, cur ? 'overwrite' : 'new', 0, 0, unit)
+  showToast(`${item} を 0 にしました`)
+}
+
 // ── 品目追加・編集フォーム（音声検索下） ──────────────────────────────────────
 const newItemName     = ref('')
 const newItemQty      = ref('')
@@ -4041,15 +4058,14 @@ function dismissReview() {
         :carried-stock="sessionMode === 'order' ? carriedStock?.items ?? null : null"
         :item-notes="itemNotes"
         :can-manage-list="(!syncActive || syncIsHost) && can('item.edit')"
-        :can-request-hide="syncActive && !syncIsHost"
+        :swipe-actions="sessionMode !== 'order' && !isCompleted"
         @update="onTableUpdate"
         @remove="item => { removeItem(item); if (syncActive) broadcastRemove(item) }"
         @tap="onTableTap"
         @edit-item="startEditItem"
         @delete-item="onDeleteConfigItem"
-        @hide-item="onHideItem"
-        @unhide-item="onUnhideItem"
-        @request-hide="onRequestHideItem"
+        @swipe-zero="onSwipeZero"
+        @swipe-later="item => onToggleRecountFlag(item, !recountFlags[item])"
       />
 
       <!-- 確認モーダル -->

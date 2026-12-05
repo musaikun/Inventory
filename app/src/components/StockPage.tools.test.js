@@ -126,27 +126,10 @@ describe('情報不足', () => {
 })
 
 describe('非表示', () => {
-  it('非表示の品目を並べ、その場で戻せる', async () => {
+  it('品目・在庫に非表示の絞り込みは無い（品目整理の「非表示」へ移した・D-067）', async () => {
     await mountPage()
-    expect(chip('非表示').textContent).toContain('1')
-    await click(chip('非表示'))
-    const row = host.querySelector('.hl-row')
-    expect(row.textContent).toContain('なす')
-    await click(btn(row, '戻す'))
-    expect(cfg.config.hiddenItems).not.toContain('なす')
-  })
-
-  it('取込で除外した行は最後の入口から開いて品目にできる。登録済みの名前はボタンを出さない', async () => {
-    cfg.loadFromCSV('品目名,単位\nキャベツ,玉\n小計,\nキャベツ,玉')
-    await mountPage()
-    await click(chip('非表示'))
-    await click(host.querySelector('.hl-excl'))
-    const rowOf = n => [...host.querySelectorAll('.hl-excl-body .hl-row')].find(r => r.querySelector('.hl-name').textContent === n)
-    expect(rowOf('キャベツ').textContent).toContain('登録済み')
-    await click(btn(rowOf('小計'), '品目にする'))
-    expect(cfg.config.order).toContain('小計')
-    expect(cfg.config.importExcluded.total).toBe(1)
-    expect(host.textContent).toContain('「小計」を品目にしました')
+    expect(chip('非表示')).toBeUndefined()
+    expect(rowNames()).not.toContain('なす')
   })
 
   it('全品目を削除すると除外の記録も消える', async () => {

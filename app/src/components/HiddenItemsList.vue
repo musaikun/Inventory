@@ -8,7 +8,10 @@ import { ref, computed } from 'vue'
 import { useConfig } from '../composables/useConfig.js'
 import { sortHiddenByRecent, hiddenAtLabel } from '../utils/hiddenItems.js'
 
-const props = defineProps({ editable: { type: Boolean, default: true } })
+const props = defineProps({
+  editable: { type: Boolean, default: true },
+  excludedOnly: { type: Boolean, default: false },   // 取込で除外した行だけ（非表示の品目は品目整理の「非表示」が持つ・D-067）
+})
 
 const { config, unhideItem, addItem, dropImportExcluded } = useConfig()
 
@@ -37,8 +40,8 @@ function adopt(i) {
 
 <template>
   <div class="hl">
-    <div v-if="!rows.length" class="hl-empty">非表示の品目はありません</div>
-    <div v-for="r in rows" :key="r.name" class="hl-row">
+    <div v-if="!rows.length && !excludedOnly" class="hl-empty">非表示の品目はありません</div>
+    <div v-for="r in (excludedOnly ? [] : rows)" :key="r.name" class="hl-row">
       <span class="hl-main">
         <span class="hl-name">{{ r.name }}</span>
         <span class="hl-at">{{ r.at ? `${r.at} に非表示` : '非表示' }}<template v-if="r.auto">（自動）</template></span>

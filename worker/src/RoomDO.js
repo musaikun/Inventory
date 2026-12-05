@@ -134,6 +134,8 @@ export function normalizeConfig(src = {}) {
     hiddenItems:   Array.isArray(src.hiddenItems) ? src.hiddenItems : [],
     hiddenAuto:    Array.isArray(src.hiddenAuto) ? src.hiddenAuto : [],
     hiddenAt:      src.hiddenAt      ?? {},
+    // 非表示の候補（D-067）。無い（古い端末）なら送らない
+    ...(src.hideCandidates && typeof src.hideCandidates === 'object' && !Array.isArray(src.hideCandidates) ? { hideCandidates: src.hideCandidates } : {}),
     tagsArchiveA:  src.tagsArchiveA ?? {},
     tagsArchiveB:  src.tagsArchiveB ?? {},
   }

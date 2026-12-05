@@ -18,6 +18,9 @@ describe('config の書き換えに要る権限', () => {
     expect(configChangePerms(base, next({ prices: { トマト: 120 } }))).toEqual(['item.edit'])
     expect(configChangePerms(base, next({ hiddenItems: ['塩'] }))).toEqual(['item.edit'])
   })
+  it('非表示の候補はだれでも挙げられる（D-067。隠すのは item.edit）', () => {
+    expect(configChangePerms(base, next({ hideCandidates: { 塩: { by: '佐藤', at: '2026-12-05T00:00:00Z' } } }))).toEqual([])
+  })
   it('振り分け・並びは sort、発注点・発注日は orderSettings', () => {
     expect(configChangePerms(base, next({ tagsA: { トマト: ['棚'] } }))).toEqual(['sort'])
     expect(configChangePerms(base, next({ order: ['塩', 'トマト'] }))).toEqual(['sort'])

@@ -6,6 +6,7 @@ import { useEscapeKey } from '../composables/useEscapeKey.js'
  */
 import { ref, computed } from 'vue'
 import HelpTip from './HelpTip.vue'
+import { deviceName } from '../composables/useDeviceId.js'
 import { useConfig } from '../composables/useConfig.js'
 import { useHistory } from '../composables/useHistory.js'
 import { ITEM_CHECKS, itemCheckRows } from '../utils/itemCheck.js'
@@ -13,7 +14,7 @@ import { ITEM_CHECKS, itemCheckRows } from '../utils/itemCheck.js'
 const emit = defineEmits(['close'])
 // 戻る・Escape で閉じる（モーダルの層）
 useEscapeKey(() => emit('close'))
-const { config, patchItem, hideItem } = useConfig()
+const { config, patchItem, markHideCandidate } = useConfig()
 const { getSnapshots } = useHistory()
 
 const LABEL = Object.fromEntries(ITEM_CHECKS.map(c => [c.key, c.label]))
@@ -59,11 +60,11 @@ function save(item) {
   openItem.value = ''
   flash(`「${item}」を保存しました`)
 }
-// 使っていない品目を隠す。消さないので、設定済み品目一覧の「非表示設定品目」から戻せる
+// 使っていない品目は非表示の候補に挙げる。隠すのは品目整理の「非表示」でまとめて（D-067）
 function hide(item) {
-  hideItem(item)
+  markHideCandidate(item, deviceName.value || '')
   openItem.value = ''
-  flash(`「${item}」を非表示にしました`)
+  flash(`「${item}」を非表示の候補にしました`)
 }
 </script>
 
@@ -73,7 +74,7 @@ function hide(item) {
       <button class="ic-back" @click="emit('close')">‹ 戻る</button>
       <span class="ic-title">品目の点検 <HelpTip label="品目の点検とは">
         入数・単位・単価・分類が空の品目と、しばらく数えていない品目です。行を押すと、
-        その場で埋めたり非表示にしたりできます。非表示の品目は数えていません。
+        その場で埋めたり、非表示の候補にしたりできます。非表示の品目は数えていません。
       </HelpTip></span>
       <span class="ic-count">{{ allRows.length }}件</span>
     </header>
@@ -104,8 +105,9 @@ function hide(item) {
         </button>
         <div v-if="openItem === r.item" class="ic-form">
           <div v-if="r.missing.includes('stale')" class="ic-stale">
-            <span class="ic-stale-text">{{ lastLabel(r.last) }}。使っていなければ非表示にできます（消えずに戻せます）。</span>
-            <button type="button" class="ic-hide" @click="hide(r.item)">非表示にする</button>
+            <span class="ic-stale-text">{{ lastLabel(r.last) }}。使っていなければ非表示の候補にできます。</span>
+            <button v-if="!config.hideCandidates?.[r.item]" type="button" class="ic-hide" @click="hide(r.item)">非表示の候補にする</button>
+            <span v-else class="ic-hide">候補にしました</span>
           </div>
           <label class="ic-field">
             <span class="ic-label">単位</span>
