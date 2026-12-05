@@ -13,7 +13,8 @@ vi.mock('../composables/useStore.js', async (orig) => ({ ...(await orig()), save
 
 let app = null, host = null
 const tick = async () => { for (let i = 0; i < 6; i++) await nextTick() }
-async function click(el) { el.dispatchEvent(new MouseEvent('click', { bubbles: true })); await tick() }
+// 一覧・前後の日は Transition で入れ替わる（D-066）。抜ける側が消えるまで1〜2フレーム待つ
+async function click(el) { el.dispatchEvent(new MouseEvent('click', { bubbles: true })); await tick(); await new Promise(r => setTimeout(r, 40)); await tick() }
 const btn = (label, root = host) => [...root.querySelectorAll('button')].find(b => b.textContent.includes(label))
 async function mount(comp, props = {}) {
   host = document.createElement('div'); document.body.appendChild(host)
@@ -440,5 +441,42 @@ describe('日誌（月のカレンダー → 日を押すとタイムライン�
     expect(host.querySelector('.dt-fold').textContent).toContain('進み方 ・ 中断 1回（10分）')
     expect(host.querySelectorAll('.dt-ev.pause')).toHaveLength(1)
     expect(host.querySelector('.dt-ev.join').textContent).toContain('高木 30品目')
+  })
+})
+
+describe('一覧・カレンダーの切り替え（タブと横に払う・D-066）', () => {
+  const touch = (el, type, x, y = 200) => {
+    const ev = new Event(type, { bubbles: true })
+    ev.changedTouches = [{ clientX: x, clientY: y }]; ev.touches = type === 'touchend' ? [] : ev.changedTouches
+    el.dispatchEvent(ev)
+  }
+  async function swipe(dx) {
+    const el = host.querySelector('.jp-main')
+    touch(el, 'touchstart', 150); touch(el, 'touchmove', 150 + dx / 2); touch(el, 'touchend', 150 + dx)
+    await tick(); await new Promise(r => setTimeout(r, 40)); await tick()
+  }
+  it('タブの「一覧」で今日の一覧、「カレンダー」で月へ', async () => {
+    const { localDateKey } = await import('../utils/localDate.js')
+    const { default: JournalPage } = await import('./JournalPage.vue')
+    await mount(JournalPage)
+    expect(host.querySelector('.dt')).toBeNull()
+    await click(btn('一覧', host.querySelector('.jp-modes')))
+    const d = new Date(localDateKey() + 'T00:00:00')
+    expect(host.querySelector('.dt-t').textContent).toContain(`${d.getMonth() + 1}月${d.getDate()}日`)
+    expect(host.querySelector('.jp-modes .on').textContent).toBe('一覧')
+    await click(btn('カレンダー', host.querySelector('.jp-modes')))
+    expect(host.querySelector('.dt')).toBeNull()
+  })
+  it('カレンダーで右へ払うと一覧、一覧で左へ払うとカレンダー。逆向きは何もしない', async () => {
+    const { default: JournalPage } = await import('./JournalPage.vue')
+    await mount(JournalPage)
+    await swipe(-120)
+    expect(host.querySelector('.dt'), 'カレンダーで左は何もしない').toBeNull()
+    await swipe(120)
+    expect(host.querySelector('.dt')).not.toBeNull()
+    await swipe(120)
+    expect(host.querySelector('.dt'), '一覧で右は何もしない').not.toBeNull()
+    await swipe(-120)
+    expect(host.querySelector('.dt')).toBeNull()
   })
 })

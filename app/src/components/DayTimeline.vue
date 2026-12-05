@@ -87,11 +87,6 @@ onUnmounted(registerInnerLayerCloser(() => { emit('close'); return true }))
       <button type="button" class="dt-b sm" aria-label="前の日" @click="emit('step', -1)">‹</button>
       <button type="button" class="dt-b sm" aria-label="次の日" @click="emit('step', 1)">›</button>
     </div>
-    <!-- 一覧からカレンダー（月）へ（User 2026-11-30） -->
-    <button type="button" class="dt-cal" aria-label="カレンダーを開く" @click="emit('close')">
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2"></rect><path d="M4 10h16M9 3v4M15 3v4"></path></svg>
-      カレンダー<span aria-hidden="true">›</span>
-    </button>
     <slot name="notice" />
 
     <div class="dt-body">
@@ -141,8 +136,6 @@ onUnmounted(registerInnerLayerCloser(() => { emit('close'); return true }))
 </template>
 
 <style scoped>
-.dt-cal { flex: none; align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; margin: 8px 12px 0; min-height: 36px; padding: 0 14px; border: 1.5px solid #bfd6dc; border-radius: 999px; background: var(--surface); color: var(--primary, #0e7490); font: inherit; font-size: 13px; font-weight: 800; cursor: pointer; }
-.dt-cal span { font-size: 15px; }
 .dt { position: absolute; inset: 0; z-index: 8; display: flex; flex-direction: column; background: #f4f7f8; box-shadow: 0 10px 30px rgba(16,38,46,.18); overflow: hidden; }  /* 日を開いても拡大しない（User決定 2026-11-05）。月の上にそのまま出す */
 @keyframes dtIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .dt, .dt-row { animation: none !important; } }

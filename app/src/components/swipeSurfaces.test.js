@@ -21,6 +21,7 @@ const read = rel => readFileSync(fileURLToPath(new URL(rel, import.meta.url)), '
 const SURFACES = [
   ['./AxisAssignFocus.vue',   '.af-list'],        // 品目行の左スワイプ（非表示）
   ['./HistoryCalendar.vue',   '.hc-cal'],         // カレンダーの月送り
+  ['./JournalPage.vue',       '.jp-main'],        // 業務の一覧・カレンダーを横で切り替える（D-066）
   ['./JournalMonth.vue',      '.jm'],             // 業務のカレンダーの月送り（上下）
   ['./SessionDetailPage.vue', '.tab-panel'],      // セッション詳細のタブ送り
   ['./GuestResultView.vue',   '.guest-body'],     // 共有結果（閲覧用）のタブ送り

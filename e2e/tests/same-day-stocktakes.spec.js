@@ -9,8 +9,8 @@ import { acceptDialogs, registerStore, login, startFirstStocktake, addItemWithQt
 async function openTodayList(page) {
   // 業務はメニューに置かない。ホームの本日の状況の「カレンダー ›」から（2026-11-30）。1日は一覧だけ（ボードはやめた）
   if (await page.locator('section.sub:visible').count()) {
-    // 詳細から戻ると業務が開いたまま（その日の一覧）。一覧の「カレンダー ›」で月へ
-    const dayCal = page.locator('.dt-cal')
+    // 詳細から戻ると業務が開いたまま（その日の一覧）。上のタブ「カレンダー」で月へ（D-066）
+    const dayCal = page.locator('.jp-modes').getByRole('tab', { name: 'カレンダーを開く' })
     if (await dayCal.isVisible().catch(() => false)) await dayCal.click()
   } else {
     // ホームはメニューの面で開くことがある（前に見ていた面を覚える）。本日の状況の面へ戻してから

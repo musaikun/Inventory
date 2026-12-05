@@ -577,6 +577,13 @@ body[data-view="session"] .voice-section { padding: 12px 12px 10px; }
 .pt-page   { animation: pt-right var(--pt-dur) var(--pt-ease); }
 .pt-fade   { animation: pt-fade .2s ease-out; }
 #app.pt-view-in { animation: pt-right var(--pt-dur) var(--pt-ease); }
+/* 閉じるとき（utils/exitMotion.js が外された要素を戻して逆向きに動かす）。中の動きは止め、押せないように */
+.pt-out, .pt-out * { animation: none !important; transition: none !important; pointer-events: none !important; }
+.pt-out.pt-out-page  { animation: pt-right var(--pt-dur) var(--pt-ease) reverse both !important; }
+.pt-out.pt-out-sheet { animation: pt-up var(--pt-dur) var(--pt-ease) reverse both !important; }
+.pt-out.pt-out-backdrop { animation: pt-fade var(--pt-dur) ease-in reverse both !important; }
+.pt-out .pt-out-down { animation: pt-up var(--pt-dur) var(--pt-ease) reverse both !important; }
+.pt-out .pt-out-sink { animation: pt-rise var(--pt-dur) var(--pt-ease) reverse both !important; }
 @media (prefers-reduced-motion: reduce) {
   .pt-sheet, .pt-dialog, .pt-page, .pt-fade, #app.pt-view-in, .modal-overlay, .modal-sheet { animation: none !important; }
 }
