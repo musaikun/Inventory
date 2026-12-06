@@ -19,4 +19,4 @@
 
 - `cd app && npx eslint src` OK・`npx vitest run` 2352 passed・`npm run build` OK・docs検査 OK
 - 画面: 追加の画面・ホーム・進行中のページを撮って確かめた。日の画面は約 0.26 秒で出ることを測った（一時 spec は消した）
-- E2E 全件: 結果は commit の報告に書く
+- E2E 全件 `cd e2e && npx playwright test --trace off`: 64 passed
