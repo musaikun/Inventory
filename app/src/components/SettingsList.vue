@@ -21,6 +21,7 @@ import { pushSubscribed } from '../composables/usePush.js'
 import { useWeather } from '../composables/useWeather.js'
 import { hiddenHintCount } from '../composables/useHints.js'
 import pkg from '../../package.json'
+import { useLayerWhile } from '../composables/useEscapeKey.js'
 
 const props = defineProps({
   part: { type: String, default: 'top' },
@@ -38,6 +39,8 @@ const openStaff = () => { staffPageOpen.value = true }
 
 // 店名・オーナーの名前はその場で直す
 const editing = ref('')     // '' | 'store' | 'owner'
+// その場で直している間は戻るで「やめる」（設定を閉じない・User報告 2026-12-06）
+useLayerWhile(() => editing.value, () => { editing.value = '' })
 const input = ref('')
 const error = ref('')
 const saving = ref(false)

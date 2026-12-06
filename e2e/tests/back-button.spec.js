@@ -90,3 +90,18 @@ test('再読み込みは開いていた画面のまま: 業務のカレンダー
   await back(page)
   await expect(page.locator('section.sub[aria-label="業務"]')).toHaveCount(0)
 })
+
+// User報告 2026-12-06: 設定 → 店名（その場で直す）→ 戻る で、設定に戻らずホームへ行っていた
+test('設定 → 店名を直す → 戻る は直すのをやめて設定のまま', async ({ page }) => {
+  acceptDialogs(page)
+  await registerStore(page)
+  await page.locator('.ht-modes').getByRole('tab', { name: 'メニュー' }).click(); await page.waitForTimeout(600)
+  await page.locator('.ht-sc', { hasText: '設定' }).click()
+  await page.locator('.stp .sl-it', { hasText: '店名' }).click()
+  await expect(page.locator('.stp .sl-edit')).toHaveCount(1)
+  await back(page)
+  await expect(page.locator('.stp .sl-edit')).toHaveCount(0)
+  await expect(page.locator('.stp')).toBeVisible()
+  await back(page)
+  await expect(page.locator('.stp')).toHaveCount(0)
+})
