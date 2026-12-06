@@ -24,7 +24,7 @@ function _audio() {
   return _ctx
 }
 
-/** 済んだときに鳴らす（短く乾いた「しゅぽっ」）。全部済んだときは少し高くもう一度 */
+/** 済んだときに鳴らす（短く乾いた「カチッ」）。全部済んだときは少し高くもう一度 */
 export function playDone({ all = false } = {}) {
   try { navigator.vibrate?.(all ? [12, 70, 12] : 12) } catch (_) { /* ふるえない端末 */ }
   if (!doneSoundOn.value) return
