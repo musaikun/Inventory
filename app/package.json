@@ -1,6 +1,6 @@
 {
   "name": "inventory-app",
-  "version": "0.272.18",
+  "version": "0.274.2",
   "private": true,
   "scripts": {
     "dev": "vite",

@@ -7,15 +7,15 @@ import { acceptDialogs, registerStore, login, startFirstStocktake, addItemWithQt
 
 /** 業務のカレンダー → 今日（その日の記録が時刻順に並ぶ一覧） */
 async function openTodayList(page) {
-  // 業務はメニューに置かない。ホームの本日の状況の「カレンダー ›」から（2026-11-30）。1日は一覧だけ（ボードはやめた）
+  // 業務はメニューに置かない。ホームのカレンダーのボタンから（D-070）
   if (await page.locator('section.sub:visible').count()) {
-    // 詳細から戻ると業務が開いたまま（その日の一覧）。上のタブ「カレンダー」で月へ（D-066）
-    const dayCal = page.locator('.jp-modes').getByRole('tab', { name: 'カレンダーを開く' })
-    if (await dayCal.isVisible().catch(() => false)) await dayCal.click()
+    // 詳細から戻ると業務のその日が開いたまま。「‹」でカレンダーへ（一覧のタブはやめた・D-070）
+    const dayBack = page.locator('.dt-back')
+    if (await dayBack.isVisible().catch(() => false)) await dayBack.click()
   } else {
     // ホームはメニューの面で開くことがある（前に見ていた面を覚える）。本日の状況の面へ戻してから
     await page.locator('.ht-modes').getByRole('tab', { name: '本日の状況' }).click(); await page.waitForTimeout(600)
-    await page.locator('.ht-bh-go').getByRole('button', { name: 'カレンダーを開く' }).click()
+    await page.locator('.ht-fab.cal').click()
   }
   await page.locator('.jm-c.today').click()   // 今日のマス（数字で探すと月の境目で前月の同じ日を拾う）
 }

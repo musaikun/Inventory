@@ -38,6 +38,8 @@ import ChecklistsPage from './ChecklistsPage.vue'
 import ChecklistRunSheet from './ChecklistRunSheet.vue'
 import ChecklistTemplatesPage from './ChecklistTemplatesPage.vue'
 import TaskAddSheet from './TaskAddSheet.vue'
+import TaskDetailPage from './TaskDetailPage.vue'
+import ProgressSheet from './ProgressSheet.vue'
 import StaffPage from './StaffPage.vue'
 import { staffPageOpen } from '../composables/staffNav.js'
 import DataPort from './DataPort.vue'
@@ -54,8 +56,10 @@ import StockPage from './StockPage.vue'
 import ManagerDashboard from './ManagerDashboard.vue'
 import LoadingSpinner from './LoadingSpinner.vue'
 import HomeTop from './HomeTop.vue'
-import JournalPage, { openJournalDay, openJournalItem, openJournalMonth, journalView } from './JournalPage.vue'
+import JournalPage, { openJournalDay, openJournalMonth, journalDayReq } from './JournalPage.vue'
 import { localDateKey } from '../utils/localDate.js'
+import { taskById } from '../composables/useTasks.js'
+import { checklists } from '../composables/useChecklists.js'
 import MasterManagePage from './MasterManagePage.vue'
 import SettingsPage from './SettingsPage.vue'
 import HistoryHub from './HistoryHub.vue'
@@ -97,9 +101,21 @@ function laterPin() {
   try { localStorage.setItem(STORAGE_KEYS.pinPromptSnooze, localDateKey()) } catch (_) {}
   pinPrompt.value = false
 }
-function openJournalList() { openJournalDay(localDateKey()); goTab('calendar') }
 function openJournalCalendar() { openJournalMonth(); goTab('calendar') }
-function openJournalOne(item) { openJournalItem(localDateKey(), item); goTab('calendar') }
+// ホームのカードを押したら、ホームの上にその詳細を開く（一覧を通さない・User 2026-12-06）
+const homeTask = ref(null)       // やること・イベント・進行中の詳細の画面（task id）
+const homeProg = ref(null)       // 進行中は専用のシート
+function openHomeItem(r) {
+  if (!r) return
+  if (r.type === 'task' || r.type === 'event') homeTask.value = r.id
+  else if (r.type === 'progress') {
+    const t = taskById(r.id)
+    if (t) homeProg.value = t
+  } else if (r.type === 'list') {
+    const cl = checklists.value.find(c => c.id === r.clId)
+    if (cl) routineRun.value = { cl, date: localDateKey(), slot: r.slot || '' }
+  }
+}
 // 業務の「まだ入庫していない発注」→ 品目・在庫の入出庫に、その発注を入れて開く
 function receiveOrder(o) { goTab('sessions'); stockRef.value?.importOrder?.(o) }
 function goTab(next) {
@@ -401,9 +417,8 @@ async function onLogout() {
 }
 
 // 端末の戻る（nav.js）: 開いた順に1つずつ閉じる。名前のある層は再読み込みで開き直す
-// 業務は一覧（とその日）・カレンダーのどちらを見ているかも名前に入れる（再読み込みでそのまま・User 2026-12-05）
-const _subKey = () => (tab.value === 'calendar' && journalView.value ? `sub:calendar/${journalView.value}` : `sub:${tab.value}`)
-useLayerWhile(() => tab.value !== 'home', () => closeSub(), { key: _subKey })
+// 業務はカレンダーの層。その日は上に積む別の層（`day:YYYY-MM-DD`・DayTimeline）で、戻るでカレンダーへ（D-070）
+useLayerWhile(() => tab.value !== 'home', () => closeSub(), { key: () => `sub:${tab.value}` })
 useLayerWhile(() => sheet.value, () => closeSheet())
 useLayerWhile(() => showOrderBase.value, () => { showOrderBase.value = false })
 const historyTab = ref('')
@@ -412,10 +427,12 @@ const _restorers = [
     const [t, pane, d] = a.split('/')
     if (t === 'calendar') {
       if (pane === 'list' && /^\d{4}-\d{2}-\d{2}$/.test(d || '')) openJournalDay(d)
-      else if (pane === 'cal') openJournalMonth()
+      else openJournalMonth()
     }
     if (['sessions', 'calendar'].includes(t)) goTab(t)
   }),
+  registerRestorer('day', d => { if (tab.value === 'calendar' && /^\d{4}-\d{2}-\d{2}$/.test(d || '')) journalDayReq.value = d }),
+  registerRestorer('task', id => { if (id && taskById(id)) homeTask.value = id }),
   registerRestorer('staff', () => { if (isAuthenticated.value && isAdmin.value) showStaff.value = true }),
   registerRestorer('hidden', () => { showHidden.value = true }),
   registerRestorer('report', () => { if (canSeeReport.value) showReport.value = true }),
@@ -453,9 +470,9 @@ watch(loading, v => { if (!v) nextTick(() => restoreLayers()) }, { immediate: tr
         @stock="openStockSheet"
         @order="openOrderSheet"
         @resume="resume"
-        @open-todo="openJournalList"
+        @add="taskAdd = {}"
         @open-calendar="openJournalCalendar"
-        @open-item="openJournalOne"
+        @open-item="openHomeItem"
       />
     </div>
 
@@ -579,7 +596,9 @@ watch(loading, v => { if (!v) nextTick(() => restoreLayers()) }, { immediate: tr
     <ChecklistsPage v-if="routinesOpen" @close="routinesOpen = false" @edit="cl => taskAdd = { editOf: cl }" @open-run="x => routineRun = x" @add="routinesOpen = false; taskAdd = {}" />
     <ChecklistRunSheet v-if="routineRun" :cl="routineRun.cl" :date="routineRun.date" :slot="routineRun.slot || ''" @close="routineRun = null" />
     <ChecklistTemplatesPage v-if="templatesOpen" @close="fromTemplates()" @use-checklist="t => fromTemplates({ checklist: t })" @use-template="t => fromTemplates({ template: t })" />
-    <TaskAddSheet v-if="taskAdd" :checklist="taskAdd.checklist || null" :template="taskAdd.template || null" :draft="taskAdd.draft || null" :edit-of="taskAdd.editOf || null" @close="taskAdd = null" @templates="toTemplates" />
+    <TaskDetailPage v-if="homeTask" :key="homeTask" :task-id="homeTask" @close="homeTask = null" />
+    <ProgressSheet v-if="homeProg" :task="homeProg" @close="homeProg = null" @edit="x => { homeProg = null; taskAdd = { editTaskOf: x } }" />
+    <TaskAddSheet v-if="taskAdd" :checklist="taskAdd.checklist || null" :template="taskAdd.template || null" :draft="taskAdd.draft || null" :edit-of="taskAdd.editOf || null" :edit-task-of="taskAdd.editTaskOf || null" @close="taskAdd = null" @templates="toTemplates" />
     <OrderBaseModal
       v-if="showOrderBase"
       :rows="orderBaseRows"

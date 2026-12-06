@@ -61,8 +61,9 @@ test('品目の名前を変えても、在庫の数（棚卸＋入出庫）が�
   await a.locator('section.sub:visible .sub-back').click()   // 在庫からホームへ（下のタブはやめた）
   await startAnotherStocktakeToday(a)
   await a.getByRole('row', { name: /^トマト(\s|$)/ }).getByRole('button', { name: '編集' }).click()
-  await a.locator('.edit-name-input').fill('ミニトマト')
-  await a.getByRole('button', { name: '保存', exact: true }).click()
+  // 「編集」は登録内容の画面（品目の情報・ItemFormModal・D-070）
+  await a.locator('#if-name').fill('ミニトマト')
+  await a.locator('.if-sheet .if-btn.pri').click()
   await expect(a.getByRole('row', { name: /^ミニトマト(\s|$)/ })).toBeVisible()
   await a.locator('.home-btn').click()
   const pause = a.locator('.leave-btn').first()

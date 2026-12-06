@@ -86,7 +86,7 @@ describe('日誌（月のカレンダー → 日を押すとタイムライン�
     await click(host.querySelector(`.jm-c[aria-label^="${k(4)}"]`))
     expect(host.querySelector('.dt').textContent).toContain('月末書類準備')
     expect(host.querySelector('.dt').textContent).not.toContain('ラベル貼り')   // 締め切りなしは今日まで
-    await click(host.querySelector('[aria-label="カレンダーを開く"]'))
+    await click(host.querySelector('.dt-back'))
     await click(doc[0])
     expect(document.body.textContent).toContain('月末書類準備')
     expect(document.body.querySelector('.ps, [aria-label*="進行中"]')).not.toBeNull()
@@ -176,7 +176,7 @@ describe('日誌（月のカレンダー → 日を押すとタイムライン�
     // 前後の日・月にもどる
     await click(host.querySelector('[aria-label="次の日"]'))
     expect(host.querySelector('.dt-t').textContent).toContain('予定')
-    await click(host.querySelector('[aria-label="カレンダーを開く"]'))
+    await click(host.querySelector('.dt-back'))
     expect(listOpen()).toBe(false)
   })
 
@@ -194,9 +194,9 @@ describe('日誌（月のカレンダー → 日を押すとタイムライン�
     const rec = [...dt.querySelectorAll('.dt-row')].find(r => r.textContent.includes('入庫 2品目'))
     expect(rec.textContent).toContain('山田')
     expect(rec.textContent).toContain('キャベツ・トマト')
-    // やることの行を押すと、直せる1件のシート
+    // やることの行を押すと、1件の詳細の画面（User 2026-12-06）
     await click([...dt.querySelectorAll('.dt-card')].find(c => c.textContent.includes('手洗いの確認')))
-    expect(document.body.querySelector('.jp-sheet .tr').textContent).toContain(t.text)
+    expect(document.body.querySelector('.td h2').textContent).toContain(t.text)
   })
 
   it('＋ → 日付を外すと「いつか」。今日の終日に出る', async () => {
@@ -337,7 +337,7 @@ describe('日誌（月のカレンダー → 日を押すとタイムライン�
     await mount(JournalPage)
     await openDay(localDateKey())
     const form = await addForm('製氷機の点検')
-    const note = form.querySelector('input[aria-label="メモ"]')
+    const note = form.querySelector('textarea[aria-label="メモ"]')
     note.value = '業者 03-1234-5678'; note.dispatchEvent(new Event('input')); await tick()
     await click(form.querySelector('.ta-go'))
     const t = T.aliveTasks.value.find(x => x.text === '製氷機の点検')
@@ -383,14 +383,14 @@ describe('日誌（月のカレンダー → 日を押すとタイムライン�
       await click(host.querySelector('.dt-fab'))
       expect(document.body.querySelector('.ta [data-test="kind"]').textContent).toBe('イベント')
       await click(btn('やめる', document.body.querySelector('.ta')))
-      await click(host.querySelector('[aria-label="カレンダーを開く"]'))
+      await click(host.querySelector('.dt-back'))
     }
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true)
     await openDay(localDateKey())
     T.addTask(localDateKey(), '揚げ油の交換'); await tick()
     const item = [...host.querySelectorAll('.dt-card, .dt-ct')].find(e => e.textContent.includes('揚げ油の交換'))
     await click(item)
-    const sh = document.body.querySelector('.jp-sheet')
+    const sh = document.body.querySelector('.td')
     await click(btn('このやることを消す', sh))
     expect(T.aliveTasks.value.some(t => t.text === '揚げ油の交換')).toBe(false)
     confirm.mockRestore()
@@ -456,45 +456,23 @@ describe('一覧・カレンダーの切り替え（タブと横に払う・D-06
     touch(el, 'touchstart', 150); touch(el, 'touchmove', 150 + dx / 2); touch(el, 'touchend', 150 + dx)
     await tick(); await new Promise(r => setTimeout(r, 40)); await tick()
   }
-  it('タブの「一覧」で今日の一覧、「カレンダー」で月へ', async () => {
+  it('カレンダーだけ（一覧のタブは無い）。日を押すとその日、‹ でカレンダーへ（User 2026-12-06）', async () => {
     const { localDateKey } = await import('../utils/localDate.js')
     const { default: JournalPage } = await import('./JournalPage.vue')
     await mount(JournalPage)
     expect(listOpen()).toBe(false)
-    await click(btn('一覧', host.querySelector('.jp-modes')))
+    expect(host.querySelector('.jp-modes')).toBeNull()
+    await click(host.querySelector(`.jm-c[aria-label^="${localDateKey()}"]`))
     const d = new Date(localDateKey() + 'T00:00:00')
     expect(host.querySelector('.dt-t').textContent).toContain(`${d.getMonth() + 1}月${d.getDate()}日`)
-    expect(host.querySelector('.jp-modes .on').textContent).toBe('一覧')
-    await click(btn('カレンダー', host.querySelector('.jp-modes')))
-    expect(listOpen()).toBe(false)
-  })
-  it('2枚は横につながった帯。払って止まった側に切り替わる（タブの線は指についてくる）', async () => {
-    const { default: JournalPage } = await import('./JournalPage.vue')
-    await mount(JournalPage)
-    const track = host.querySelector('.jp-main')
-    Object.defineProperty(track, 'clientWidth', { value: 400, configurable: true })
-    async function scrollTo(x) {
-      track.scrollLeft = x; track.dispatchEvent(new Event('scroll'))
-      await tick()
-    }
-    await scrollTo(400)                                     // カレンダーの位置
-    await new Promise(r => setTimeout(r, 120)); await tick()
-    expect(listOpen()).toBe(false)
-    await scrollTo(200)                                     // 払っている途中
-    expect(host.querySelector('.jp-modes').style.getPropertyValue('--p')).toBe('0.5')
-    await scrollTo(0)
-    await new Promise(r => setTimeout(r, 120)); await tick()
-    expect(listOpen()).toBe(true)
-    expect(host.querySelector('.jp-modes .on').textContent).toBe('一覧')
-    await scrollTo(400)
-    await new Promise(r => setTimeout(r, 120)); await tick()
+    await click(host.querySelector('.dt-back'))
     expect(listOpen()).toBe(false)
   })
   it('一覧で上へ払うと次の日、下へ払うと前の日（カレンダーの月と同じ）', async () => {
     const { localDateKey } = await import('../utils/localDate.js')
     const { default: JournalPage } = await import('./JournalPage.vue')
     await mount(JournalPage)
-    await click(btn('一覧', host.querySelector('.jp-modes')))
+    await click(host.querySelector(`.jm-c[aria-label^="${localDateKey()}"]`))
     const day = off => { const d = new Date(localDateKey() + 'T00:00:00'); d.setDate(d.getDate() + off); return `${d.getMonth() + 1}月${d.getDate()}日` }
     async function vswipe(dy) {
       const el = host.querySelector('.dt')

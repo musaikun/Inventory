@@ -1,6 +1,6 @@
 // やることの書き込みを、今の1件と見比べて確かめる（User決定 2026-10-14・規則は shared/taskRights.js）。
 // 画面で押せなくしているだけでは、古い端末や画面を通らない書き込みを止められないので、サーバーでも同じ規則で見る。
-import { canComplete, canUndo, canEdit, canRemove, redoDoneAt, undoKeep } from '../../shared/taskRights.js'
+import { canComplete, canUndo, canEdit, canRemove, redoDoneAt, undoKeep, isAutoTask } from '../../shared/taskRights.js'
 
 /** 「その日」は日本時間の日付（店は日本。端末の日付とは日付が変わる前後だけずれうる） */
 export const dayJst = iso => {
@@ -18,7 +18,7 @@ const _task = r => ({
   assign: r.assign_mode ?? 'anyone', assigneeId: r.assignee_id ?? null, createdById: r.created_by_id ?? '',
   doneAt: r.done_at ?? null, doneById: r.done_by_id ?? null, deletedAt: r.deleted_at ?? null,
   prevDoneAt: r.prev_done_at ?? null, prevDoneById: r.prev_done_by_id ?? null, kind: r.kind ?? null,
-  visibility: r.visibility === 'admins' ? 'admins' : null,
+  visibility: r.visibility === 'admins' ? 'admins' : null, id: r.id ?? '', createdBy: r.created_by ?? '',
 })
 
 /**
@@ -32,12 +32,12 @@ const _task = r => ({
 export const RESTORE_DAYS = 30
 
 export function taskWriteCheck(row, body, who, ctxCan, nowIso = new Date().toISOString()) {
-  const me = { id: who.id, admin: !!who.admin || !who.ctx, canCreate: who.ctx ? ctxCan(who.ctx, 'task.create') : true }
+  const me = { id: who.id, admin: !!who.admin || !who.ctx, owner: !who.staff, canCreate: who.ctx ? ctxCan(who.ctx, 'task.create') : true }
   const t = _task(row)
   if (row.deleted_at) {
-    // 削除した業務を元に戻す（履歴の「削除した業務」・User 2026-12-02）: restore を明示したときだけ。消せる人（作った人・管理者）が30日以内
+    // 削除した業務を元に戻す（履歴の「削除した業務」・User 2026-12-02）: restore を明示したときだけ。消せる人（作った人・オーナー）が30日以内
     if (body?.restore === true && !body?.deletedAt) {
-      if (!canRemove({ ...t, deletedAt: null }, me)) return { deny: 'このやることを戻せるのは、作った人と管理者だけです' }
+      if (!canRemove({ ...t, deletedAt: null }, me)) return { deny: 'このやることを戻せるのは、作った人とオーナーだけです' }
       if (Date.parse(nowIso) - Date.parse(row.deleted_at) > RESTORE_DAYS * 86400_000) return { deny: `消してから${RESTORE_DAYS}日を過ぎたので戻せません` }
       return { keepPrev: null }
     }
@@ -67,8 +67,10 @@ export function taskWriteCheck(row, body, who, ctxCan, nowIso = new Date().toISO
     || (body?.category !== undefined && (row.category ?? null) !== (body.category || null))
     // 期限つきのやること（連絡のタスク化・2026-10-26）の期限は、文面と同じく作った人と管理者
     || (!progressTask && (row.deadline ?? null) !== (body?.deadline || null))
-  if ((assignChanged || edited) && !canEdit(t, me)) {
-    return { deny: wasDone ? '完了したやることは直せません' : 'このやることを直せるのは、作った人と管理者だけです' }
+  // アプリが登録したはじめにやること（auto_）は、人の画面では直せない。文面・日付の送りは管理者の端末が自動で書く
+  const autoSync = isAutoTask(t) && me.admin && !wasDone
+  if ((assignChanged || edited) && !canEdit(t, me) && !autoSync) {
+    return { deny: wasDone ? '完了したやることは直せません' : 'このやることを直せるのは、作った人とオーナーだけです' }
   }
   const progressChanged = progressTask && (dateChanged || (row.progress ?? null) !== (body?.progress ?? null)
     || (row.wait_note ?? null) !== (body?.waitNote || null) || (row.deadline ?? null) !== (body?.deadline || null)
@@ -76,10 +78,10 @@ export function taskWriteCheck(row, body, who, ctxCan, nowIso = new Date().toISO
   if (progressChanged && !canEdit(t, me) && !canComplete(t, me)) {
     return { deny: '進み具合を変えられるのは、担当の人・作った人・管理者だけです' }
   }
-  // 備考（2026-10-26）: 完了にできる人（担当・誰でも）も書き足せる
+  // メモ（備考）の本文は直す人（作った人・オーナー）だけ。ほかの人は経過（task_notes）として下に足す（User 2026-12-06）
   const noteChanged = (row.note ?? null) !== (String(body?.note ?? '').trim().slice(0, 500) || null)
-  if (noteChanged && !canEdit(t, me) && !canComplete(t, me)) {
-    return { deny: '備考を書けるのは、担当の人・作った人・管理者だけです' }
+  if (noteChanged && !canEdit(t, me) && !autoSync) {
+    return { deny: 'メモを直せるのは、作った人とオーナーだけです（ほかの人は追記できます）' }
   }
   if (t.assign === 'all') return { keepPrev: null }   // 「全員」の完了は印（/mark）で決まる
   const wantDone = !!body?.doneAt

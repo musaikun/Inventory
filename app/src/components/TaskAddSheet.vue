@@ -172,6 +172,12 @@ const kind = computed(() => {
 })
 
 /** やること／イベントの切り替え */
+function growMemo(e) {
+  const el = e?.target
+  if (!el) return
+  el.style.height = 'auto'
+  el.style.height = `${el.scrollHeight}px`
+}
 function setMode(ev) {
   isEventMode.value = ev
   tbd.value = false
@@ -421,7 +427,8 @@ useLayerWhile(() => open.value, () => { open.value = '' })
           <input v-model="name" type="text" class="ta-name" :maxlength="TASK_TEXT_MAX" aria-label="名前" placeholder="名前" />
           <template v-if="showNote">
             <i class="ta-hr"></i>
-            <input v-model="note" type="text" class="ta-memo" :maxlength="TASK_NOTE_MAX" aria-label="メモ" placeholder="メモ" />
+            <!-- メモは改行できる。長くなったら欄の中で折り返して伸び、上限からは中でスクロール（User 2026-12-06） -->
+            <textarea v-model="note" class="ta-memo" rows="2" :maxlength="TASK_NOTE_MAX" aria-label="メモ" placeholder="メモ" @input="growMemo"></textarea>
           </template>
         </div>
 
@@ -521,7 +528,7 @@ useLayerWhile(() => open.value, () => { open.value = '' })
           </section>
         </div>
         <p v-if="err" class="ta-err" role="alert">{{ err }}</p>
-        <p v-if="editEvent && !evEditable" class="ta-edit-note">直す・消すのは、作った人と管理者です</p>
+        <p v-if="editEvent && !evEditable" class="ta-edit-note">直す・消すのは、作った人とオーナーです</p>
         <button v-if="editEvent && canRemoveTask(editEvent)" type="button" class="ta-edit-b danger" @click="removeEvent">このイベントを消す</button>
         <template v-if="editing">
           <p class="ta-edit-note">直した中身は、まだ✓を付けていない日から使います</p>
@@ -537,8 +544,10 @@ useLayerWhile(() => open.value, () => { open.value = '' })
 
 <style scoped>
 .ta-bg { position: fixed; inset: 0; z-index: 130; background: rgba(6,34,43,.45); display: flex; align-items: flex-end; justify-content: center; }
-.ta { width: 100%; max-width: 600px; max-height: 92dvh; overflow-y: auto; background: #f3f7f9; border-radius: 22px 22px 0 0;
+/* 高さは固定（やること・イベントを切り替えても動かない・User 2026-12-06）。中身が多ければ中でスクロール */
+.ta { width: 100%; max-width: 600px; height: min(680px, 90dvh); overflow-y: auto; background: #f3f7f9; border-radius: 22px 22px 0 0;
   padding: 12px 14px calc(18px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 12px; box-sizing: border-box; }
+.ta > * { flex: none; }
 .ta-h { display: flex; align-items: center; min-height: 44px; }
 .ta-x, .ta-go { flex: none; min-width: 64px; min-height: 44px; border: none; background: none; font: inherit; font-size: 15px; cursor: pointer; }
 .ta-x { color: var(--text-muted); font-weight: 700; text-align: left; }
@@ -556,7 +565,7 @@ useLayerWhile(() => open.value, () => { open.value = '' })
 .ta-card { background: var(--surface, #fff); border-radius: 16px; overflow: hidden; }
 .ta-name, .ta-memo { width: 100%; box-sizing: border-box; border: none; background: transparent; padding: 0 16px; font: inherit; color: var(--text); }
 .ta-name { height: 54px; font-size: 17px; font-weight: 800; }
-.ta-memo { height: 44px; font-size: 14px; }
+.ta-memo { display: block; min-height: 44px; max-height: 30dvh; padding: 12px 16px; font-size: 14px; line-height: 1.5; resize: none; overflow-y: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
 .ta-name:focus, .ta-memo:focus { outline: none; }
 .ta-hr { display: block; height: 1px; background: #eef2f4; margin-left: 16px; }
 .ta-row { width: 100%; display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 0 16px; border: none; border-top: 1px solid #eef2f4; background: var(--surface, #fff); font: inherit; color: var(--text); cursor: pointer; text-align: left; }

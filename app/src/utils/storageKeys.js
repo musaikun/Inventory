@@ -65,7 +65,9 @@ export const STORAGE_KEYS = {
   homePage:         '_home_page_v1',   // ホームの上下の画面（0: 本日の状況 / 1: ショートカット）。次に開いたときもそこから
   tasks:            'inventory_tasks_v1',  // カレンダーのやること（店で共有・サーバーと同期）
   tasksSeen:        '_tasks_seen_v1',      // この端末で他の人の追加を最後に確認した時刻（端末ごと）
+  tasksSeenIds:     '_tasks_seen_ids_v1',   // 開いて確かめた業務の id（「新」を消す・端末ごと・User 2026-12-06）
   seasonBg:         'tanaoro_season_bg',   // ホームの背景を月ごとに変えるか（端末ごと・'0' でオフ）
+  doneSound:        '_done_sound_v1',      // やることを済みにしたときの音（端末ごと・'0' でオフ）
   checklists:       'inventory_checklists_v1', // チェック表と日ごとの✓（店で共有・サーバーが正。表示を速くする写し）
   taskTemplates:    'inventory_task_templates_v1', // やることのお気に入り（ひな形・店で共有・サーバーが正の写し）
   tableOpen:        '_table_open_v1',      // sessionStorage: 棚卸・発注の一覧でどのグループを開いていたか（再読み込みで戻す）

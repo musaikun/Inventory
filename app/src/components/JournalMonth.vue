@@ -27,7 +27,7 @@ const props = defineProps({
   info: { type: Function, required: true },
   spans: { type: Array, default: () => [] },
 })
-const emit = defineEmits(['pick', 'span', 'history'])
+const emit = defineEmits(['pick', 'span'])
 const EV_MAX = 4   // イベントの段
 const PG_MAX = 3   // 進行中のやることの段
 const LANE = 16
@@ -161,7 +161,6 @@ const ST_LABEL = { y: '全部済み', p: '一部', x: 'やり残し', f: '予定
   <div class="jm" @touchstart.passive="swipe.onTouchStart" @touchmove.passive="swipe.onTouchMove" @touchend.passive="swipe.onTouchEnd" @touchcancel.passive="swipe.onTouchCancel">
     <header class="jm-h">
       <h2><b>{{ ym.m + 1 }}月</b><small>{{ ym.y }}</small></h2>
-      <button type="button" class="jm-hist" aria-label="済んだ業務の履歴" @click="emit('history')">✓ 履歴</button>
       <button v-if="!isThisMonth" type="button" class="jm-today" @click="goToday">今日</button>
       <button type="button" class="jm-nav" aria-label="前の月" @click="step(-1)">⌃</button>
       <button type="button" class="jm-nav" aria-label="次の月" @click="step(1)">⌄</button>
@@ -217,7 +216,6 @@ const ST_LABEL = { y: '全部済み', p: '一部', x: 'やり残し', f: '予定
 .jm-h h2 b { font-size: 26px; font-weight: 900; letter-spacing: .02em; }
 .jm-h h2 small { font-size: 13px; font-weight: 700; color: var(--text-muted); }
 .jm-today { height: 34px; padding: 0 14px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); font: inherit; font-size: 13px; font-weight: 800; color: var(--primary, #0e7490); cursor: pointer; }
-.jm-hist { height: 34px; padding: 0 12px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); font: inherit; font-size: 13px; font-weight: 800; color: var(--text); cursor: pointer; }
 .jm-nav { width: 42px; height: 34px; border: none; border-radius: 12px; background: #eef4f6; font: inherit; font-size: 18px; font-weight: 800; color: var(--text); cursor: pointer; }
 .jm-w { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); padding: 4px 4px; border-bottom: 1px solid #e3ecef; }
 .jm-w span { text-align: center; font-size: 11px; font-weight: 800; color: var(--text-muted); }

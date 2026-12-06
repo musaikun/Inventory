@@ -19,8 +19,9 @@ import { reactive, ref, computed } from 'vue'
 import { STORAGE_KEYS } from '../utils/storageKeys.js'
 import { localDateKey } from '../utils/localDate.js'
 import { deviceName, actorId, isMeId } from './useDeviceId.js'
-import { isAdmin, can } from './useAuth.js'
+import { isAdmin, can, currentStaff } from './useAuth.js'
 import * as R from '../../../shared/taskRights.js'
+import { playDone } from './useDoneFx.js'
 import { loadTasksFromD1, saveTaskToD1, markTaskInD1, loadTaskNotesFromD1, addTaskNoteToD1, setTaskResultHook } from './useStore.js'
 import { ownPushEndpoint } from './usePush.js'
 import { AUTO_BY } from '../services/autoTasks.js'
@@ -30,6 +31,8 @@ export const TASK_NOTE_MAX = 500
 
 const _data = reactive({ list: [] })
 const _seenAt = ref('')
+// 開いて確かめた業務（「新」の既読・端末ごと・User 2026-12-06）
+const _seenIds = ref(new Set())
 
 function _load() {
   try {
@@ -37,6 +40,9 @@ function _load() {
     if (Array.isArray(parsed)) _data.list = parsed.filter(t => t && t.id && typeof t.date === 'string')
   } catch (_) { /* 壊れていたら空から */ }
   try { _seenAt.value = localStorage.getItem(STORAGE_KEYS.tasksSeen) || '' } catch (_) { _seenAt.value = '' }
+  // はじめて開いた端末は、今までのものを「新」にしない（ここから後に足されたものだけ）
+  if (!_seenAt.value) { _seenAt.value = new Date().toISOString(); try { localStorage.setItem(STORAGE_KEYS.tasksSeen, _seenAt.value) } catch (_) {} }
+  try { const a = JSON.parse(localStorage.getItem(STORAGE_KEYS.tasksSeenIds) || '[]'); _seenIds.value = new Set(Array.isArray(a) ? a : []) } catch (_) { _seenIds.value = new Set() }
 }
 function _persist() {
   try { localStorage.setItem(STORAGE_KEYS.tasks, JSON.stringify(_data.list)) } catch (_) { /* 保存できなくても今の画面には出る */ }
@@ -176,8 +182,8 @@ function _build(date, text, assign, dueTime, { visibility = null, progress = nul
 }
 
 // ── アプリが自動で作るやること（はじめにやること・導線に入っていない品目・User決定 2026-11-29）──
-// 中身は人のやることと同じ（管理者だけに見せる・人が済み・消すもできる）。id が 'auto_' で始まり、作った人は AUTO_BY。
-// 決まった id で作るので、消した行（deletedAt）が残っていれば二度と作らない（どの端末でも）。決め方は useAutoTasks.js
+// 中身は人のやることと同じ（管理者だけに見せる）。人は済みにするだけ（直す・消すは不可・D-070）。id が 'auto_' で始まり、作った人は AUTO_BY。
+// 決め方は services/autoTasks.js（前に消した行は無いものとして、別の id で出し直す）
 export { AUTO_BY }
 export const isAutoTask = t => typeof t?.id === 'string' && t.id.startsWith('auto_')
 export function autoTasksOf(prefix) { return _data.list.filter(t => t.id.startsWith(prefix)) }
@@ -245,16 +251,16 @@ setTaskResultHook((sent, res) => {
 })
 // ── 権限（User決定 2026-10-14・規則は shared/taskRights.js。サーバーも同じファイルで確かめる）──
 const _dayLocal = iso => (iso ? localDateKey(new Date(iso)) : '')
-function _me() { return { id: actorId(), admin: isAdmin.value, canCreate: can('task.create') } }
+function _me() { return { id: actorId(), admin: isAdmin.value, owner: !currentStaff.value, canCreate: can('task.create') } }
 /** 完了の印を押せるか（未完了なら付ける、完了なら取り消す。「全員」は自分の印） */
 export function canToggleTask(t) {
   if (!t || t.deletedAt || isEvent(t)) return false   // イベントは済みにしない
   if (t.assign === 'all') return isMarkedByMe(t) ? R.canUnmark({ doneList: (t.doneList || []).map(x => (isMeId(x.id) ? { ...x, id: actorId() } : x)) }, _me(), localDateKey(), _dayLocal) : true
   return t.doneAt ? R.canUndo(t, _me(), localDateKey(), _dayLocal) : R.canComplete(t, _me())
 }
-/** 文面・日付・時刻・担当を直せるか（未完了の間だけ、作った人と管理者） */
+/** 文面・日付・時刻・担当・メモを直せるか（未完了の間だけ、作った人とオーナー・D-070） */
 export function canEditTask(t) { return R.canEdit(t, _me()) }
-/** 消せるか（未完了の間だけ、作った人と管理者。完了したものは誰も消せない） */
+/** 消せるか（直せる人と同じ。完了したものは誰も消せない） */
 export function canRemoveTask(t) { return R.canRemove(t, _me()) }
 /** 押せないときの一言 */
 export function toggleDenyReason(t) {
@@ -267,9 +273,10 @@ export function toggleDenyReason(t) {
 export function toggleTask(id) {
   const t = _data.list.find(x => x.id === id)
   if (!t || !canToggleTask(t)) return null
-  if (t.assign === 'all') { markTask(t); return t }
+  if (t.assign === 'all') { if (!isMarkedByMe(t)) playDone(); markTask(t); return t }
   const me = _me()
   if (t.doneAt) return _patch(id, { doneAt: null, doneBy: null, doneById: null, ...R.undoKeep(t, me) })
+  playDone()   // 済んだ感（音・ふるえ・User 2026-12-06）
   // その日のうちに取り消した本人が付け直したら、元の完了時刻に戻す
   return _patch(id, { doneAt: R.redoDoneAt(t, me, _now(), localDateKey(), _dayLocal), doneBy: deviceName.value || '', doneById: me.id, prevDoneAt: null, prevDoneById: null })
 }
@@ -319,8 +326,8 @@ export function editTask(id, { text, date, dueTime, visibility, endTime, categor
   return _patch(id, fields)
 }
 
-/** 備考（2026-10-26）: 直せる人（作った人・管理者）と、完了にできる人（担当・誰でも）が書ける */
-export function canNoteTask(t) { return !!t && !t.deletedAt && !t.kind && (R.canEdit(t, _me()) || R.canComplete(t, _me())) }
+/** メモの本文を直せるか（作った人とオーナー・User 2026-12-06）。ほかの人は追記（addNote）*/
+export function canNoteTask(t) { return !!t && !t.deletedAt && !t.kind && R.canEdit(t, _me()) }
 export function setTaskNote(id, note) {
   const t = _data.list.find(x => x.id === id)
   if (!t || !canNoteTask(t)) return null
@@ -337,7 +344,7 @@ export function removeTask(id) {
   return t && canRemoveTask(t) ? _patch(id, { deletedAt: _now() }) : null
 }
 
-// ── 削除した業務（履歴の「削除した業務」・User 2026-12-02）。30日まで出し、消せる人（作った人・管理者）が戻せる ──
+// ── 削除した業務（履歴の「削除した業務」・User 2026-12-02）。30日まで出し、消せる人（作った人・オーナー）が戻せる ──
 export const RESTORE_DAYS = 30
 const _restorable = t => !!t?.deletedAt && serverNow() - Date.parse(t.deletedAt) <= RESTORE_DAYS * 86400_000
 export const deletedTasks = computed(() => _data.list.filter(t => _restorable(t) && !t.kind)
@@ -387,15 +394,25 @@ export async function pullTasks() {
   return Array.isArray(list)
 }
 
-/** 他の端末が追加して、この端末ではまだ確認していないもの（追加した順） */
+/** 他の人が追加して、この端末ではまだ開いていないもの（追加した順）。14日を過ぎたら新しくない */
+const NEW_DAYS = 14
 export const newTasks = computed(() => {
   const seen = _seenAt.value
   if (!seen) return []
+  const ids = _seenIds.value
+  const since = new Date(Date.now() - NEW_DAYS * 86400_000).toISOString()
   return _data.list
-    .filter(t => _alive(t) && !isMeId(t.createdById) && (t.createdAt || '') > seen)
+    .filter(t => _alive(t) && !isMeId(t.createdById) && t.createdBy !== AUTO_BY && (t.createdAt || '') > seen && (t.createdAt || '') > since && !ids.has(t.id))
     .sort((a, b) => (a.createdAt || '').localeCompare(b.createdAt || ''))
 })
-export function isNewTask(t) { return newTasks.value.some(x => x.id === t.id) }
+export function isNewTask(t) { return !!t && newTasks.value.some(x => x.id === t.id) }
+/** 1件を開いて確かめた（「新」を消す） */
+export function markTaskSeen(id) {
+  if (!id || _seenIds.value.has(id)) return
+  const next = new Set(_seenIds.value); next.add(id)
+  _seenIds.value = next
+  try { localStorage.setItem(STORAGE_KEYS.tasksSeenIds, JSON.stringify([...next].slice(-500))) } catch (_) {}
+}
 
 export function markTasksSeen() {
   _seenAt.value = _now()
@@ -446,6 +463,7 @@ export function startTask(id) {
 export function finishProgress(id) {
   const t = _data.list.find(x => x.id === id)
   if (!t || !canProgress(t)) return null
+  playDone()
   return _patch(id, { doneAt: _now(), doneBy: deviceName.value || '', doneById: actorId() })
 }
 /**

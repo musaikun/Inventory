@@ -11,8 +11,8 @@ export function openJournalMonth() { journalDate.value = ''; _openOnMount = fals
 /** その日を開いて、さらに中身のシートも開く（ホームの「店の今」から・User 2026-11-08）
  *  item: { type: 'task'|'progress', id } | { type: 'list', clId, slot } */
 export function openJournalItem(d, item) { openJournalDay(d); _itemOnMount = item }
-// 今見ている面（再読み込みで開き直す・nav.js）: 'list/YYYY-MM-DD'（一覧とその日）| 'cal'（カレンダー）。'' はまだ開いていない
-export const journalView = ref('')
+/** 開いている業務のカレンダーで、その日を開く（再読み込みで開き直す・nav.js の day 層） */
+export const journalDayReq = ref('')
 </script>
 
 <script setup>
@@ -28,26 +28,20 @@ import { useEscapeKey, useLayerWhile } from '../composables/useEscapeKey.js'
 import { askConfirm } from '../composables/askConfirm.js'
 import LineIcon from './LineIcon.vue'
 import { computed, onMounted, onUnmounted, watch, nextTick } from 'vue'   // ref は上の <script> で読んでいる
-import ModeTabs from './ModeTabs.vue'
-import { edgeTouchStart, edgeTouchEnd } from '../utils/edgeSwipe.js'
-import TaskRow from './TaskRow.vue'
-import TaskMemo from './TaskMemo.vue'
-import ChangeLog from './ChangeLog.vue'
+import TaskDetailPage from './TaskDetailPage.vue'
 import JournalMonth from './JournalMonth.vue'
 import DayTimeline from './DayTimeline.vue'
 import ChecklistsPage from './ChecklistsPage.vue'
 import ProgressSheet from './ProgressSheet.vue'
 import RoutineRecords from './RoutineRecords.vue'
-import DoneHistory from './DoneHistory.vue'
 import ChecklistRunSheet from './ChecklistRunSheet.vue'
 import TaskAddSheet from './TaskAddSheet.vue'
 import ChecklistTemplatesPage from './ChecklistTemplatesPage.vue'
-import TaskSteps from './TaskSteps.vue'
 import CopyDatesSheet from './CopyDatesSheet.vue'
-import { addTemplate, canAddTemplate, pullTemplates } from '../composables/useTemplates.js'
+import { addTemplate, pullTemplates } from '../composables/useTemplates.js'
 import { pullChecklists, checklists, checklistsForDay, saveChecklist, newItemId, markChecklistItem, canMarkChecklist, canUnmark } from '../composables/useChecklists.js'
 import { isSimple, WHOLE } from '../services/checklistSchedule.js'
-import { tasksOn, eventsOn, aliveEvents, isEvent, overdueTasks, carriedTasks, somedayTasks, addTask, pullTasks, editTask, setTaskAssign, dueProgress, reopenProgress, toggleTask, canToggleTask, canEditTask, startTask, canProgress, canRemoveTask, removeTask, aliveTasks, progressTasks, isStale } from '../composables/useTasks.js'
+import { tasksOn, eventsOn, aliveEvents, overdueTasks, carriedTasks, somedayTasks, addTask, pullTasks, editTask, setTaskAssign, dueProgress, reopenProgress, toggleTask, canToggleTask, canEditTask, canProgress, aliveTasks, progressTasks, isStale } from '../composables/useTasks.js'
 import { can, staffNames, loadStaffNames, getSessions } from '../composables/useAuth.js'
 import { useHistory } from '../composables/useHistory.js'
 import { useOrders } from '../composables/useOrders.js'
@@ -75,12 +69,12 @@ const _item0 = _itemOnMount
 _itemOnMount = null
 const origin = ref(null)
 watch(date, v => { if (v) open.value = true })
+watch(journalDayReq, d => { if (!d) return; journalDayReq.value = ''; date.value = d; open.value = true }, { immediate: true })
 // 一覧が左・カレンダーが右（D-066）。2枚は横につながった1本の帯（横のスクロールで1枚ずつ止まる）。
 // 払えばそのまま指についてくる。前後の日（送り）は縦に動く
 const dayAnim = ref('none')
 const dayKey = computed(() => date.value || today)
 const trackEl = ref(null)
-const tabProgress = ref(null)   // 払っている途中の位置（0=一覧・1=カレンダー）。止まっていれば null
 function _goPane(list, smooth = true) {
   const el = trackEl.value
   if (!el || !el.clientWidth) return
@@ -90,27 +84,10 @@ function _goPane(list, smooth = true) {
   if (typeof el.scrollTo === 'function') el.scrollTo({ left, behavior: still ? 'auto' : 'smooth' })
   else el.scrollLeft = left
 }
-let _settleT = null
-function onTrackScroll() {
-  const el = trackEl.value
-  if (!el || !el.clientWidth) return
-  const p = el.scrollLeft / el.clientWidth
-  tabProgress.value = p
-  clearTimeout(_settleT)
-  _settleT = setTimeout(() => {
-    tabProgress.value = null
-    const list = Math.round(el.scrollLeft / el.clientWidth) === 0
-    if (list !== open.value) { dayAnim.value = 'none'; if (list && !date.value) date.value = today; open.value = list }
-  }, 90)
-}
-onUnmounted(() => clearTimeout(_settleT))
 watch(open, v => nextTick(() => _goPane(v)))
-watch([open, dayKey], ([o, d]) => { journalView.value = o ? `list/${d}` : 'cal' }, { immediate: true })
 onMounted(() => nextTick(() => _goPane(open.value, false)))
 function pick(d, o) { dayAnim.value = 'none'; origin.value = o; date.value = d; open.value = true }
 function closeDay() { open.value = false }
-function showList() { if (open.value) return; dayAnim.value = 'none'; origin.value = null; date.value = today; open.value = true }
-function showCal() { closeDay() }
 function stepDay(n) {
   const d = new Date((date.value || today) + 'T00:00:00'); d.setDate(d.getDate() + n)
   dayAnim.value = n > 0 ? 'next' : 'prev'
@@ -188,25 +165,10 @@ const timeline = computed(() => {
     note: _noteText(d), someday: isToday ? somedayTasks.value : [], events: eventsOn(d),
   })
 })
-const picked = ref(null)     // 直す: やること1件（TaskRow を出す）
-// 消す（作った人と管理者・未完了の間。User決定 2026-11-07）
-async function deletePicked() {
-  const t = picked.value
-  if (!t || !await askConfirm({ title: `「${t.text}」を消しますか？`, ok: '消す', danger: true })) return
-  if (removeTask(t.id)) { picked.value = null; say(`「${t.text}」を消しました`) }
-}
-// いつかのものを始める（今日から進行中・User決定 2026-11-07）
-function startPicked() {
-  const t = picked.value
-  if (!t || !startTask(t.id)) return
-  picked.value = null
-  say(`「${t.text}」を始めました`)
-}
-// 登録したやることを直す: ＋と同じ画面で（期限も・User決定 2026-11-11）
-function editPicked() { const t = picked.value; if (!t) return; picked.value = null; addSheet.value = { editTaskOf: t } }
+const picked = ref(null)     // 詳細の画面で開いているやること・イベント（TaskDetailPage）
+// 消す（作った人とオーナー・未完了の間。D-070）
 const progOpen = ref(null)
 const recOpen = ref(null)    // { focus } ルーティンの記録
-const histOpen = ref(false)  // 済んだ業務の履歴（User 2026-11-18）
 const memoOpen = ref(false), memoText = ref('')
 function openMemo() { const n = getNote(date.value) || {}; memoText.value = n.text || ''; memoOpen.value = true }
 function saveMemo() { setNote(date.value, { text: memoText.value, tags: getNote(date.value)?.tags || [] }); memoOpen.value = false }
@@ -248,13 +210,13 @@ const monthSpans = computed(() => [
 ])
 function openSpan(id) {
   const ev = aliveEvents.value.find(t => t.id === id)
-  if (ev) { addSheet.value = { editEvent: ev }; return }
+  if (ev) { picked.value = ev; return }
   progOpen.value = progressTasks.value.find(t => t.id === id) ?? null
 }
 // 外から頼まれた中身を開く（無くなっていれば日だけ）
 function _openOutside(it) {
   if (!it) return
-  if (it.type === 'event') { const ev = aliveEvents.value.find(t => t.id === it.id); if (ev) addSheet.value = { editEvent: ev }; return }
+  if (it.type === 'event') { const ev = aliveEvents.value.find(t => t.id === it.id); if (ev) picked.value = ev; return }
   if (it.type === 'task') picked.value = aliveTasks.value.find(t => t.id === it.id) ?? null
   else if (it.type === 'progress') progOpen.value = progressTasks.value.find(t => t.id === it.id) ?? null
   else if (it.type === 'list') {
@@ -265,8 +227,7 @@ function _openOutside(it) {
 onMounted(() => _openOutside(_item0))
 function openItem(x) {
   const r = x.ref
-  if (r.type === 'task' && isEvent(r.task)) addSheet.value = { editEvent: r.task }
-  else if (r.type === 'task') picked.value = r.task
+  if (r.type === 'task') picked.value = r.task   // やること・イベントとも詳細の画面（直すのは中の「直す」から・User 2026-12-06）
   else if (r.type === 'progress') progOpen.value = r.task
   else if (r.type === 'list') clRun.value = { cl: r.run.cl, date: r.run.date, slot: r.run.slot }
   else if (r.type === 'record' && r.rec.kind === 'stock') emit('viewSession', r.rec.session)
@@ -281,7 +242,6 @@ function openClHistory(cl) { clRun.value = null; recOpen.value = { focus: cl } }
 
 const people = computed(() => staffNames.value)
 useLayerWhile(() => memoOpen.value, () => { memoOpen.value = false })
-useLayerWhile(() => picked.value, () => { picked.value = null })
 
 // ── 追加（＋）: ただ1つの入口（TaskAddSheet・種類は入れた中身で決まる・User決定 2026-11-07）──
 const canCreate = computed(() => can('task.create'))
@@ -338,7 +298,7 @@ function moveTask(t, { start, end, row }) {
 // いつかの箱から、押したマスへ（その日・その時間から30分・その人）
 function placeSomeday(x, { row, start }) {
   const t = x.ref?.task
-  if (!t || !canEditTask(t)) { err.value = 'このやることを動かせるのは、作った人と管理者だけです'; return }
+  if (!t || !canEditTask(t)) { err.value = 'このやることを動かせるのは、作った人とオーナーだけです'; return }
   const [h, m] = start.split(':').map(Number)
   const e = h * 60 + m + 30
   const end = e < 24 * 60 ? `${String(Math.floor(e / 60)).padStart(2, '0')}:${String(e % 60).padStart(2, '0')}` : null
@@ -352,10 +312,6 @@ const copyOf = ref(null)     // { kind: 'task'|'checklist', src, title, sub, sou
 const _whoOfTask = t => (t.assign === 'person' && t.assigneeId ? `p:${t.assigneeId}` : 'all')
 const _whoOfCl = cl => (cl.assign === 'person' && cl.assigneeId ? `p:${cl.assigneeId}` : 'all')
 const _personName = id => people.value.find(p => p.id === id)?.name || ''
-function copyTask(t) {
-  picked.value = null
-  copyOf.value = { kind: 'task', src: t, title: t.text, sub: [t.dueTime, t.assign === 'person' ? t.assigneeName : ''].filter(Boolean).join(' ・ '), source: t.date, who: _whoOfTask(t) }
-}
 function copyChecklist(cl, d, slot) {
   clRun.value = null
   copyOf.value = { kind: 'checklist', src: cl, slot, title: cl.name, sub: [cl.items?.length ? `${cl.items.length}項目` : '', slot, cl.assign === 'person' ? cl.assigneeName : ''].filter(Boolean).join(' ・ '), source: d, who: _whoOfCl(cl) }
@@ -383,12 +339,6 @@ async function doCopy({ dates, who }) {
     say(`${dates.length}日にコピーしました`)
   } catch (e) { err.value = e?.message || 'コピーできませんでした' }
 }
-async function favTask(t) {
-  const kind = t.progress ? 'progress' : t.date === '' ? 'someday' : 'task'
-  const assign = t.assign === 'person' ? { mode: 'person', id: t.assigneeId, name: t.assigneeName || '' } : { mode: 'all' }
-  try { await addTemplate(kind, t.text, { dueTime: t.dueTime || undefined, note: t.note || undefined, assign }); say(`「${t.text}」をお気に入りに入れました`) }
-  catch (e) { err.value = e?.message || 'お気に入りに入れられませんでした' }
-}
 async function favChecklist(cl) {
   const assign = cl.assign === 'person' ? { mode: 'person', id: cl.assigneeId, name: cl.assigneeName || '' } : { mode: 'all' }
   try {
@@ -400,13 +350,8 @@ async function favChecklist(cl) {
 
 <template>
   <div class="jp">
-    <!-- 見せ方の切り替え（一覧・カレンダー）。2枚は横につながっていて、払うと指についてくる（D-066） -->
-    <ModeTabs
-      class="jp-modes" label="見せ方" :model-value="open ? 'list' : 'cal'" :progress="tabProgress"
-      :tabs="[{ k: 'list', label: '一覧' }, { k: 'cal', label: 'カレンダー', aria: 'カレンダーを開く' }]"
-      @update:model-value="k => (k === 'list' ? showList() : showCal())"
-    />
-    <div ref="trackEl" :class="['jp-main', open ? 'list' : 'cal']" @touchstart.passive="edgeTouchStart" @touchend="edgeTouchEnd" @touchcancel="edgeTouchEnd" @scroll.passive="onTrackScroll">
+    <!-- カレンダーだけを見せる。日を押すとその日の中身が横から出て、‹ か戻るでカレンダーへ（一覧のタブはやめた・User 2026-12-06） -->
+    <div ref="trackEl" :class="['jp-main', open ? 'list' : 'cal']">
       <div class="jp-pane" :inert="!open || undefined">
         <Transition :name="`jp-${dayAnim}`">
     <DayTimeline
@@ -426,29 +371,13 @@ async function favChecklist(cl) {
     <button v-if="pendingOrders.length" type="button" class="jp-ord" @click="emit('receiveOrder', pendingOrders[0])">
       <span>まだ入庫していない発注 {{ pendingOrders.length }}件<small>{{ _md(pendingOrders[0].date) }}{{ pendingOrders[0].supplier ? ` ${pendingOrders[0].supplier}` : '' }} の発注を入庫にする</small></span><b>入れる ›</b>
     </button>
-    <JournalMonth :today="today" :focus="date" :selected="open ? date : ''" :info="dayInfo" :spans="monthSpans" @pick="pick" @span="openSpan" @history="histOpen = true" />
+    <JournalMonth :today="today" :focus="date" :selected="open ? date : ''" :info="dayInfo" :spans="monthSpans" @pick="pick" @span="openSpan" />
       </div>
     </div>
     <!-- ＋は1つだけ（2枚とも画面に固定の＋を持つと重なる）。一覧ではその日に、カレンダーでは今日で追加 -->
     <button v-if="canCreate" type="button" :class="['app-fab', open ? 'dt-fab' : 'jp-fab']" :aria-label="open ? 'この日に追加' : '業務を追加'" @click="open ? openAdd() : (addSheet = { date: today })"><LineIcon name="plus" size="28" stroke="2.4" /></button>
     <p v-if="err" class="jp-err jp-toast" role="alert">{{ err }}</p>
     <Teleport to="body">
-      <div v-if="picked" class="jp-sheet-bg pt-fade" @click.self="picked = null">
-        <div class="jp-sheet pt-sheet" role="dialog" aria-label="やること">
-          <TaskRow :task="picked" :show-date="picked.date < (date || today)" external-edit hide-note @edit="editPicked" />
-          <TaskMemo v-if="!picked.kind" :task="picked" />
-          <button v-if="canEditTask(picked) && !picked.kind" type="button" class="jp-edit" @click="editPicked"><LineIcon name="pencil" /> 直す（日付・時刻・期限・担当）</button>
-          <TaskSteps v-if="!picked.kind && (picked.steps?.length || canProgress(picked))" :task="picked" />
-          <button v-if="!picked.date && !picked.progress && !picked.doneAt && canProgress(picked)" type="button" class="jp-start" @click="startPicked">始める</button>
-          <ChangeLog v-if="!picked.kind" target="task" :ids="[picked.id]" />
-          <button type="button" class="jp-mini" @click="picked = null">閉じる</button>
-          <div v-if="canCreate && !picked.kind" class="jp-more">
-            <button v-if="picked.date && !picked.progress" type="button" @click="copyTask(picked)"><LineIcon name="file" /> 別の日にコピー</button>
-            <button v-if="canAddTemplate" type="button" @click="favTask(picked); picked = null"><LineIcon name="star" /> お気に入りに入れる</button>
-          </div>
-          <button v-if="canRemoveTask(picked)" type="button" class="jp-del" @click="deletePicked">このやることを消す</button>
-        </div>
-      </div>
       <div v-if="memoOpen" class="jp-sheet-bg pt-fade" @click.self="memoOpen = false">
         <form class="jp-sheet pt-sheet" role="dialog" aria-label="メモ" @submit.prevent="saveMemo">
           <b class="jp-sheet-t">メモ</b>
@@ -458,9 +387,10 @@ async function favChecklist(cl) {
         </form>
       </div>
     </Teleport>
+    <!-- やること・イベントの詳細（全面の画面・User 2026-12-06）。以前は一覧の上のシート -->
+    <TaskDetailPage v-if="picked" :key="picked.id" :task-id="picked.id" @close="picked = null" />
     <ChecklistsPage v-if="clPage" :key="clPage.historyOf?.id || 'list'" :history-of="clPage.historyOf" @close="clPage = null" @edit="cl => addSheet = { editOf: cl }" @open-run="x => clRun = x" @add="clPage = null; addSheet = { startKind: '' }" />
     <ProgressSheet v-if="progOpen" :task="progOpen" @close="progOpen = null" @finished="onFinished" @edit="x => { progOpen = null; addSheet = { editTaskOf: x } }" />
-    <DoneHistory v-if="histOpen" @close="histOpen = false" @open-progress="t => (progOpen = t)" @routine="recOpen = { focus: null }" />
     <RoutineRecords v-if="recOpen" :focus="recOpen.focus" @close="recOpen = null" @open-run="x => clRun = x" />
     <ChecklistRunSheet
       v-if="clRun" :cl="clRun.cl" :date="clRun.date" :slot="clRun.slot || ''" :can-copy="canCreate"
@@ -504,7 +434,7 @@ async function favChecklist(cl) {
 .jp-ord small { font-size: 11.5px; font-weight: 700; color: #15803d; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .jp-ord b { flex: none; color: #15803d; }
 .jp { position: relative; display: flex; flex-direction: column; height: 100%; min-height: 480px; overflow: hidden; background: var(--surface); }
-.jp-main { position: relative; flex: 1; min-height: 0; display: flex; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; overscroll-behavior-x: contain; scrollbar-width: none; }
+.jp-main { position: relative; flex: 1; min-height: 0; display: flex; overflow: hidden; scrollbar-width: none; }   /* 指では横に動かさない（一覧のタブはやめた） */
 .jp-main::-webkit-scrollbar { display: none; }
 .jp-pane { position: relative; flex: 0 0 100%; width: 100%; min-height: 0; display: flex; flex-direction: column; overflow: hidden; scroll-snap-align: start; scroll-snap-stop: always; }
 /* 前後の日は縦（次の日は下から）。一覧とカレンダーは横につながった帯（.jp-main） */

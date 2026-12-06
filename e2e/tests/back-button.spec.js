@@ -34,7 +34,7 @@ test('業務を開いて戻るとホーム、続けて戻ると終了の確認',
   acceptDialogs(page)
   await registerStore(page)
   await page.locator('.ht-modes').getByRole('tab', { name: '本日の状況' }).click(); await page.waitForTimeout(600)
-  await page.locator('.ht-bh-go').getByRole('button', { name: 'カレンダーを開く' }).click()
+  await page.locator('.ht-fab.cal').click()
   await expect(page.locator('section.sub[aria-label="業務"]')).toBeVisible()
   await back(page)
   await expect(page.locator('section.sub[aria-label="業務"]')).toHaveCount(0)
@@ -73,20 +73,22 @@ test('再読み込みは開いていた画面のまま: スタッフ → 人 で
   await expect(page.locator('.sp2')).toHaveCount(0)
 })
 
-test('再読み込みは開いていた画面のまま: 業務のカレンダー・一覧', async ({ page }) => {
+test('再読み込みは開いていた画面のまま: 業務のカレンダー・その日', async ({ page }) => {
   acceptDialogs(page)
   await registerStore(page)
   await page.locator('.ht-modes').getByRole('tab', { name: '本日の状況' }).click(); await page.waitForTimeout(600)
-  await page.locator('.ht-bh-go').getByRole('button', { name: 'カレンダーを開く' }).click()
+  await page.locator('.ht-fab.cal').click()
   await expect(page.locator('section.sub[aria-label="業務"]')).toBeVisible()
 
   await page.reload()
   await expect(page.locator('section.sub[aria-label="業務"]')).toBeVisible()
   await expect(page.locator('.jp-main.cal')).toHaveCount(1)   // カレンダーのまま
-  await page.locator('.jp-modes').getByRole('tab', { name: '一覧' }).click()
+  await page.locator('.jm-c.today').click()                    // 日を押すとその日（一覧のタブはやめた・D-070）
   await expect(page.locator('.jp-main.list')).toHaveCount(1)
   await page.reload()
-  await expect(page.locator('.jp-main.list')).toHaveCount(1)   // 一覧のまま
+  await expect(page.locator('.jp-main.list')).toHaveCount(1)   // その日のまま
+  await back(page)
+  await expect(page.locator('.jp-main.cal')).toHaveCount(1)    // 戻るはカレンダーへ
   await back(page)
   await expect(page.locator('section.sub[aria-label="業務"]')).toHaveCount(0)
 })

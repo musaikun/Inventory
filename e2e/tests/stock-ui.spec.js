@@ -47,9 +47,9 @@ test('業務の「まだ入庫していない発注」から、品目・在庫�
   await page.reload()
   const toToday = page.locator('.ht-peek.up')
   if (await toToday.isVisible().catch(() => false)) { await toToday.click(); await page.waitForTimeout(600) }
-  await page.locator('.ht-bh-go').getByRole('button', { name: 'カレンダーを開く' }).click()
-  await expect(page.locator('.jp-ord').first()).toContainText('まだ入庫していない発注 1件')
-  await page.locator('.jp-ord').first().click()
+  await page.locator('.ht-fab.cal').click()
+  await expect(page.locator('.jp-pane.cal .jp-ord')).toContainText('まだ入庫していない発注 1件')
+  await page.locator('.jp-pane.cal .jp-ord').click()
   await expect(page.locator('.sp-ordon')).toContainText('青果店 の発注から入れています')
   await expect(stockCell(page, 'トマト')).toContainText('5')
 })

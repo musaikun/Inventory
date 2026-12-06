@@ -5,12 +5,14 @@
  * - 完了の印: 担当が特定の人ならその人（管理者は代わりに付けられる）。「誰でも」「未定」は誰でも
  * - 取り消し: 付けた本人がその日のうちだけ。それ以降は管理者だけ（差し戻し）
  * - 付け直し: その日のうちに取り消した本人が付け直したら、元の完了時刻に戻す
- * - 文面・日付・時刻・担当を直す: 未完了の間だけ、作った人（やることを作る権限があるとき）と管理者
- * - 消す: 未完了の間だけ、作った人（同上）と管理者。完了したものは誰も消せない
+ * - 文面・日付・時刻・担当・メモを直す: 未完了の間だけ、作った人（やることを作る権限があるとき）とオーナー
+ *   （管理者でも、ほかの人が作ったものは直せない・User 2026-12-06。メモはだれでも下に足せる＝経過）
+ * - 消す: 直すと同じ（作った人とオーナー）。完了したものは誰も消せない
  * - アプリが自動で作ったやること（kind あり・参加申請など）は、人の手では完了・取り消し・直す・消すができない
+ * - アプリが登録する「はじめにやること」（作った人 pantops・id auto_）は直す・消すができない。済みにはできる（User 2026-12-06）
  * 管理者 = オーナーと管理者（役割 admin）
  *
- * @typedef {{ id: string, admin: boolean, canCreate: boolean }} Me
+ * @typedef {{ id: string, admin: boolean, canCreate: boolean, owner?: boolean }} Me
  * dayOf(iso) は「その日」の日付キー（端末はその端末の日付、サーバーは日本時間）
  */
 
@@ -37,13 +39,16 @@ export function canUnmark(t, me, today, dayOf) {
   return me.admin || dayOf(mine.at) === today
 }
 
-/** 文面・日付・時刻・担当を直せるか */
+/** アプリが登録したはじめにやること（品目を用意する・導線を決める など） */
+export function isAutoTask(t) { return t?.createdBy === 'pantops' || String(t?.id || '').startsWith('auto_') }
+
+/** 文面・日付・時刻・担当・メモを直せるか（作った人とオーナー） */
 export function canEdit(t, me) {
-  if (!t || t.deletedAt || t.kind || _done(t)) return false
-  return me.admin || (t.createdById === me.id && me.canCreate)
+  if (!t || t.deletedAt || t.kind || _done(t) || isAutoTask(t)) return false
+  return !!me.owner || (t.createdById === me.id && me.canCreate)
 }
 
-/** 消せるか（完了したものは誰も消せない） */
+/** 消せるか（直せる人と同じ。完了したものは誰も消せない） */
 export function canRemove(t, me) {
   return canEdit(t, me)
 }
