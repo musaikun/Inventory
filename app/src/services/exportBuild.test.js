@@ -1,3 +1,5 @@
+// @vitest-environment node
+// ↑ ブラウザの機能を使わないテスト。jsdom の用意を省いて速く回す（関門の時間）
 // 書き出しの中身（User決定 2026-10-17）。品目リストは取り込み直すと問いなしで同じに戻ること
 import { describe, it, expect } from 'vitest'
 import { buildItemRows, buildStocktakeSheets, buildOrderRows, buildMovementRows, periodRange, buildTaskRows, buildChangeRows } from './exportBuild.js'

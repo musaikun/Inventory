@@ -1,3 +1,5 @@
+// @vitest-environment node
+// ↑ ブラウザの機能を使わないテスト。jsdom の用意を省いて速く回す（関門の時間）
 // pdfjs-dist 5.6 が素で呼ぶ Map.prototype.getOrInsertComputed の穴埋め。
 // 無いままだと「列を指定して読み取る」でページが描画されず、白い枠とエラーになる。
 import { describe, it, expect } from 'vitest'

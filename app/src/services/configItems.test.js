@@ -1,3 +1,5 @@
+// @vitest-environment node
+// ↑ ブラウザの機能を使わないテスト。jsdom の用意を省いて速く回す（関門の時間）
 // 設定の品目ごとのまとまり（ITEM-001 I-4b）
 import { describe, it, expect } from 'vitest'
 import { toConfigItems, expandConfigItems } from './configItems.js'

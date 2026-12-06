@@ -1,3 +1,5 @@
+// @vitest-environment node
+// ↑ ブラウザの機能を使わないテスト。jsdom の用意を省いて速く回す（関門の時間）
 // やることの権限（User決定 2026-10-14）。規則そのもの（shared/taskRights.js を端末とサーバーが同じく読む）。
 import { describe, it, expect } from 'vitest'
 import * as R from '../../../shared/taskRights.js'

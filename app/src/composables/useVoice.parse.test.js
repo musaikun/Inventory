@@ -1,3 +1,5 @@
+// @vitest-environment node
+// ↑ ブラウザの機能を使わないテスト。jsdom の用意を省いて速く回す（関門の時間）
 // 検索・音声の文字の分け方（2026-11-09 触診: 名前の途中の数字・単位の文字・空白が消えていた）
 import { describe, it, expect } from 'vitest'
 import { parseText } from './useVoice.js'

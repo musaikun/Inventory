@@ -52,6 +52,8 @@ develop の画面は本番として使っている。CI は本番へ出す前の
 
 - **時刻を固定する**。「今日」「今」に依存する期待値を書かない（`vi.useFakeTimers()` / `vi.setSystemTime()`、
   E2E は `timezoneId: 'Asia/Tokyo'` を前提に日付を計算する）
+- **ブラウザの機能（DOM・localStorage など）を使わないテストは、先頭に `// @vitest-environment node` を書く**。
+  App の既定は jsdom で、その用意がテストの時間の大半を占める（芯の unit で 60秒 → 29秒）。ブラウザの有無で分かれるコード（`typeof window` など）を確かめるテストには付けない
 - **上限・件数の確認で巨大なデータを作らない**。上限の値を差し替えて小さいデータで確かめる
   （例: `app/src/composables/useConfig.sizeGuard.test.js`）。1本 1 秒を目安にする
 - **E2E は画面の状態で待つ**。固定の `waitForTimeout` を使わない（Playwright Best Practices）

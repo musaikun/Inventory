@@ -1,3 +1,5 @@
+// @vitest-environment node
+// ↑ ブラウザの機能を使わないテスト。jsdom の用意を省いて速く回す（関門の時間）
 // 削除の安全条件を共有化したことの回帰。
 // ホームと履歴カレンダーページで同じ判定・同じ警告文になることを保証する。
 import { describe, it, expect } from 'vitest'

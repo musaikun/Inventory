@@ -1,3 +1,5 @@
+// @vitest-environment node
+// ↑ ブラウザの機能を使わないテスト。jsdom の用意を省いて速く回す（関門の時間）
 // 完了要求の組み立て（DATA-001 / App第2セッション §2）
 //
 // 第1修正セッションが確定した stock/order 別の完了契約（DATA-002 §1・api-design §3.1）を

@@ -125,10 +125,10 @@ jobs:
             e2e/test-results
           retention-days: 7
 
-  # 芯の unit・経路の突き合わせ・本番向けの build は、E2E と同時に回す（待ち時間を重ねない）。
-  # 出来上がった画面（app/dist）は artifact にして、下の deploy が E2E と両方通ったときだけ出す
-  unit-build:
-    name: Unit tests and build
+  # 芯の unit・経路の突き合わせ・本番向けの build は、E2E と同時に、互いにも同時に回す（待ち時間を重ねない）。
+  # 出来上がった画面（app/dist）は artifact にして、下の deploy が全部通ったときだけ出す
+  worker-unit:
+    name: Worker unit and checks
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -147,19 +147,12 @@ jobs:
       - name: Docs check
         run: node scripts/check-docs-links.mjs
 
-      # どちらも先に lint の no-undef を回す
+      # 先に lint の no-undef を回す
       - name: Install and test Worker
         working-directory: worker
         run: |
           npm ci
           npm test
-
-      # 画面に基づく unit（components / App.*）は ui-tests で回す（D-069）
-      - name: Install and test App (gate)
-        working-directory: app
-        run: |
-          npm ci
-          npm run test:gate
 
       # 本番に出ている Worker に、これから出す画面が呼ぶ経路がすべてあるか（D-069）。
       # 無ければ出さない。Worker を先に出す（production-backend の apply）と、終わったあとに
@@ -176,6 +169,49 @@ jobs:
           fi
           git fetch --depth=1 origin "$SHA"
           node scripts/check-api-contract.mjs --worker-ref "$SHA"
+
+  app-unit:
+    name: App unit (gate)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            app/package-lock.json
+            worker/package-lock.json
+
+      # 先に lint の no-undef。画面に基づく unit（components / App.*）は ui-tests で回す（D-069）
+      - name: Install and test App (gate)
+        working-directory: app
+        run: |
+          npm ci
+          npm run test:gate
+
+  app-build:
+    name: Build app
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            app/package-lock.json
+            worker/package-lock.json
+
+      - name: Install App
+        working-directory: app
+        run: npm ci
 
       # VITE_SYNC_WORKER_URL は **build にだけ** 渡す。job全体のenvに置くとtestにも入り、
       # `utils/api.js` の HTTP_BASE が埋まって jsdom から本番Workerへ実際に fetch が飛ぶ
@@ -198,10 +234,10 @@ jobs:
           include-hidden-files: true
           retention-days: 1
 
-  # 関門（E2E と unit-build）が両方通ったときだけ、同じ commit で build した画面を出す
+  # 関門（E2E・worker-unit・app-unit）と build が全部通ったときだけ、同じ commit で build した画面を出す
   deploy:
     name: Deploy develop preview
-    needs: [e2e, unit-build]
+    needs: [e2e, worker-unit, app-unit, app-build]
     runs-on: ubuntu-latest
     steps:
       - name: Get the built app

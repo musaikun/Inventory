@@ -1,3 +1,5 @@
+// @vitest-environment node
+// ↑ ブラウザの機能を使わないテスト。jsdom の用意を省いて速く回す（関門の時間）
 // 表 → ファイル（2026-10-17）。Excel で書いたものも、読み戻してもこのアプリの形と分かること
 import { describe, it, expect } from 'vitest'
 import { sheetsToCsv, sheetsToXlsx } from './exportFile.js'

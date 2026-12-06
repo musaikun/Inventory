@@ -1,3 +1,5 @@
+// @vitest-environment node
+// ↑ ブラウザの機能を使わないテスト。jsdom の用意を省いて速く回す（関門の時間）
 // 履歴の日付は端末の地域の日付（UTC だと日本時間 0〜9時に完了した棚卸が前日になる）
 import { describe, it, expect, afterEach, vi } from 'vitest'
 

@@ -1,3 +1,5 @@
+// @vitest-environment node
+// ↑ ブラウザの機能を使わないテスト。jsdom の用意を省いて速く回す（関門の時間）
 // 再ログイン後の drain → pull 順序（DATA-001 / App第2セッション §6）
 import { describe, it, expect, vi } from 'vitest'
 import { resumeAfterLogin } from './authResume.js'

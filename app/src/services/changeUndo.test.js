@@ -1,3 +1,5 @@
+// @vitest-environment node
+// ↑ ブラウザの機能を使わないテスト。jsdom の用意を省いて速く回す（関門の時間）
 // 「この変更を戻す」の計画（復元）。今の値が記録の「後」と同じ項目だけ、前へ戻す
 import { describe, it, expect } from 'vitest'
 import { undoPlan, itemNameOf, isCutValue } from './changeUndo.js'

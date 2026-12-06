@@ -1,3 +1,5 @@
+// @vitest-environment node
+// ↑ ブラウザの機能を使わないテスト。jsdom の用意を省いて速く回す（関門の時間）
 // 仮の発注基準（フェルミ推定）。推定の中身は仮定なので、出す条件と式を固定する。
 import { describe, it, expect } from 'vitest'
 import { assumedBase, defaultStockDays, normalizeAssumptions, stockDaysFor } from './assumedOrderBase.js'

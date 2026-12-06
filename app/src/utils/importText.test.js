@@ -1,3 +1,5 @@
+// @vitest-environment node
+// ↑ ブラウザの機能を使わないテスト。jsdom の用意を省いて速く回す（関門の時間）
 // 取込の「文字の読み方」。実運用の帳票は半角カナで書かれるので、
 // 字形をそろえずに突き合わせると、読めている列が「無い列」になる。
 import { describe, it, expect } from 'vitest'

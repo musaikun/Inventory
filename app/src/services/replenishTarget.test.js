@@ -1,3 +1,5 @@
+// @vitest-environment node
+// ↑ ブラウザの機能を使わないテスト。jsdom の用意を省いて速く回す（関門の時間）
 // 補充目標の優先順位と、部分利用（学習が貯まらない）でも推奨が出ることの回帰。
 import { describe, it, expect } from 'vitest'
 import { replenishTarget, targetBasisLabel, REORDER_MULTIPLIER } from './replenishTarget.js'

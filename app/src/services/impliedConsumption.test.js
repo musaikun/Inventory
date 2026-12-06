@@ -1,3 +1,5 @@
+// @vitest-environment node
+// ↑ ブラウザの機能を使わないテスト。jsdom の用意を省いて速く回す（関門の時間）
 import { describe, it, expect } from 'vitest'
 import { stockObservations, consumptionIntervals, avgDailyConsumption } from './impliedConsumption.js'
 
