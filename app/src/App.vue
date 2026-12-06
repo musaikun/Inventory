@@ -107,7 +107,7 @@ import { handleBack, initNavHistory, armRootGuard, allowExit, isAtRoot, register
 import { useLayerWhile } from './composables/useEscapeKey.js'
 import SessionDetailPage from './components/SessionDetailPage.vue'
 import GuestResultView from './components/GuestResultView.vue'
-import { findCandidates as matcherFind, findSimilarNames } from './utils/itemMatcher.js'
+import { findCandidates as matcherFind } from './utils/itemMatcher.js'
 import UpgradeModal from './components/UpgradeModal.vue'
 import BarcodeScanner from './components/BarcodeScanner.vue'
 import MemberHistoryModal from './components/MemberHistoryModal.vue'
@@ -525,7 +525,6 @@ async function onSessionStart(session, mode = 'stock', { room = false } = {}) {
   activeTimer.start()
   // 空リストで開始しても自動でモーダルは開かない（検索→その場登録が主動線）。
   const startedEmpty = config.order.length === 0
-  showAddItemForm.value = false
   if (startedEmpty) _persistConfigToD1()
   track('session_started')
   await _startSessionView({ loadConfig: false })
@@ -625,7 +624,6 @@ async function onStartPractice() {
   activeTimer.start()
   _prepracticeConfig = snapshotConfig()     // 本来の品目リストを退避（練習で上書きするため）
   loadSampleData()                          // 初期からあるテスト用リスト
-  showAddItemForm.value = false
   showToast('練習モードを開始しました（履歴には残りません）', 3500, 'default')
   currentView.value = 'session'
 }
@@ -796,7 +794,6 @@ const showSync          = ref(false)
 const showUpgrade       = ref(false)
 const upgradeReason     = ref('')
 const showBarcode       = ref(false)
-const barcodeAddCode    = ref('')  // バーコード未登録時の自動入力コード
 const lastBarcode       = ref('')  // 直前に読み取ったコード（連続スキャン時の同一商品無視用）
 const pendingGuestRequest = ref(null)  // ゲスト: ホスト承認待ち中の申請 { requestId, name }
 // ゲスト: 非表示の承認待ち { requestId, name }。追加申請とは別枠にする
@@ -821,7 +818,6 @@ function onMemberHistoryEdit(ingredient) {
   memberHistoryTarget.value = null
   openConfirm(ingredient, null, config.units?.[ingredient] || '', 'search')
 }
-const showAddItemForm   = ref(false)  // 品目追加フォームの表示/非表示
 const practiceMode      = ref(false)  // 練習モード（履歴に残さない）
 const inventoryTableRef = ref(null)
 
@@ -840,15 +836,7 @@ function onBarcodeScanned(text) {
     // source='barcode' にすると、数量入力完了後すぐカメラに戻る（連続スキャン）
     openConfirm(item, null, config.units?.[item] || '', 'barcode')
   } else {
-    // 未登録バーコード → 品目追加フォームをバーコードコード付きで開く
-    barcodeAddCode.value  = text
-    newItemName.value     = ''
-    newItemQty.value      = ''
-    newItemPrice.value    = ''
-    newItemCategory.value = ''
-    newItemError.value    = ''
-    showToast(`バーコード「${text}」が未登録です。品目名を入力して追加してください`, 4000, 'warning')
-    nextTick(() => newItemNameRef.value?.focus())
+    showToast(`バーコード「${text}」は未登録です`, 3200, 'warning')
   }
 }
 
@@ -3202,14 +3190,6 @@ async function onBulk({ action, items }) {
 }
 
 // ── 品目追加・編集フォーム（音声検索下） ──────────────────────────────────────
-const newItemName     = ref('')
-const newItemQty      = ref('')
-const newItemPrice    = ref('')
-const newItemCategory = ref('')
-const newItemError    = ref('')
-const newItemNameRef  = ref(null)
-const newItemQtyRef   = ref(null)
-const editingItem     = ref(null)   // null=追加モード、文字列=編集中の品目名
 
 const existingCategories = computed(() =>
   [...new Set(Object.values(config.categories ?? {}))].sort((a, b) => a.localeCompare(b, 'ja'))
@@ -3221,94 +3201,6 @@ const existingTagsB = computed(() =>
   [...new Set(Object.values(config.tagsB ?? {}).flat())].sort((a, b) => a.localeCompare(b, 'ja'))
 )
 
-// ファジー類似品目: 部分文字列一致で既存品目を検索
-function _findSimilar(name) {
-  return findSimilarNames(name, config.order)
-}
-
-const _pendingItemSubmit = ref(null)  // 類似警告後に保留中の確定コールバック
-
-function submitNewItem() {
-  const name = newItemName.value.trim()
-  if (!name) { newItemError.value = '品目名を入力してください'; return }
-  const price    = parseFloat(newItemPrice.value)
-  const category = newItemCategory.value.trim()
-
-  if (editingItem.value) {
-    const oldName = editingItem.value
-    const result  = updateConfigItem(oldName, name, (!isNaN(price) && price > 0) ? price : null, category || null)
-    if (!result) { newItemError.value = 'その品目名はすでに使われています'; return }
-    if (name !== oldName) {
-      const entry = inventory[oldName]
-      if (entry) {
-        updateQty(name, entry.qty, entry.unit || '', entry.enteredBy || '')
-        if (syncActive.value) broadcastUpdate(name, entry.qty, entry.unit || '', entry.enteredBy || '')
-      }
-      removeItem(oldName)
-      if (syncActive.value) broadcastRemove(oldName)
-    }
-    cancelEditItem()
-    return
-  }
-
-  const qty = parseFloat(newItemQty.value)
-  if (isNaN(qty) || qty < 0) { newItemError.value = '数量を入力してください'; return }
-  if (config.order.includes(name)) { newItemError.value = 'すでに登録されている品目名です'; return }
-
-  // Free プラン: 品目数上限チェック
-  if (!canAddItem(config.order.length)) {
-    newItemError.value = ''
-    openUpgrade(`無料プランの上限（${FREE_ITEM_LIMIT}品目）に達しました。上限の緩和は将来提供予定です。`)
-    return
-  }
-
-  // ファジー類似警告（保留済みなら警告スキップ）
-  if (!_pendingItemSubmit.value) {
-    const similar = _findSimilar(name)
-    if (similar.length) {
-      _pendingItemSubmit.value = () => submitNewItem()
-      newItemError.value = `類似品目「${similar[0]}」が既にあります。別品目として追加しますか？ [もう一度タップで確定]`
-      return
-    }
-  }
-  _pendingItemSubmit.value = null
-
-  // ゲスト接続中: 品目追加はホスト承認が必要
-  if (syncActive.value && !syncIsHost.value) {
-    if (pendingGuestRequest.value) {
-      newItemError.value = '前の申請がまとめ役の承認待ちです。しばらくお待ちください。'
-      return
-    }
-    const requestId = `req-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`
-    pendingGuestRequest.value = { requestId, name }
-    broadcastItemAddRequest(name, '', barcodeAddCode.value || '', requestId)
-    showToast(`「${name}」の追加をまとめ役に申請しました`, 3000, 'info')
-    newItemName.value     = ''
-    newItemQty.value      = ''
-    newItemPrice.value    = ''
-    newItemCategory.value = ''
-    newItemError.value    = ''
-    barcodeAddCode.value  = ''
-    nextTick(() => newItemNameRef.value?.focus())
-    return
-  }
-
-  addItem(name, (!isNaN(price) && price > 0) ? price : null, category || null,
-    null, barcodeAddCode.value || null)
-  barcodeAddCode.value = ''
-  updateQty(name, qty, '', deviceName.value || '名前未設定')
-  markActivity()
-  if (syncActive.value) broadcastUpdate(name, qty, '', deviceName.value || '名前未設定')
-  track('item_added_manual')
-  newItemName.value     = ''
-  newItemQty.value      = ''
-  newItemPrice.value    = ''
-  newItemCategory.value = ''
-  newItemError.value    = ''
-  nextTick(() => newItemNameRef.value?.focus())
-}
-
-// 品目編集: 新規登録と同じ入力モーダルを編集モードで開く
 // 棚卸の表の「編集」: 登録した内容（名前・単位・ジャンル・入数・単価など）を直す画面。
 // 数を打つ画面（ConfirmModal）ではない（User 2026-12-06）
 const itemEdit = ref('')
@@ -3333,25 +3225,12 @@ function onItemEditDeleted(name) {
   itemEdit.value = ''
   removeItem(name)
   if (syncActive.value) broadcastRemove(name)
-  if (editingItem.value === name) cancelEditItem()
-}
-
-function cancelEditItem() {
-  editingItem.value        = null
-  newItemName.value        = ''
-  newItemQty.value         = ''
-  newItemPrice.value       = ''
-  newItemCategory.value    = ''
-  newItemError.value       = ''
-  _pendingItemSubmit.value = null
-  barcodeAddCode.value     = ''
 }
 
 function onDeleteConfigItem(name) {
   removeConfigItem(name)
   removeItem(name)
   if (syncActive.value) broadcastRemove(name)
-  if (editingItem.value === name) cancelEditItem()
 }
 
 // ── 直前の非表示を戻す（Undo）────────────────────────────────────────────────
@@ -3757,67 +3636,6 @@ registerRestorer('view', v => { if (v === 'history' && isAuthenticated.value) op
           <button class="search-btn" @click="onTextSearch" title="検索"><LineIcon name="search" /></button>
           <!-- バーコードのある品目があるときだけ（☰ から移した・User決定 2026-10-04） -->
           <button v-if="BARCODE_BUTTON && hasBarcodedItems && !inputLocked" class="search-btn barcode-btn" type="button" title="バーコードスキャン" aria-label="バーコードスキャン" @click="showBarcode = true"><LineIcon name="camera" /></button>
-        </div>
-
-        <!-- 品目編集フォーム（編集時のみ表示。追加は検索欄からの積み上げ登録が主動線） -->
-        <div v-if="showAddItemForm || editingItem" class="add-item-form">
-          <div v-if="barcodeAddCode" class="barcode-add-hint">
-            <span class="barcode-add-icon"><LineIcon name="camera" /></span>
-            <span>バーコード <code>{{ barcodeAddCode }}</code> を品目名と紐付けて登録します</span>
-            <button class="barcode-add-clear" @click="barcodeAddCode = ''; newItemError = ''; _pendingItemSubmit = null">✕</button>
-          </div>
-          <p v-if="syncActive && !syncIsHost && !editingItem" class="guest-add-hint">
-            <LineIcon name="hand" /> 追加する品目はまとめ役の承認が必要です
-          </p>
-          <p class="add-item-label">{{ editingItem ? '品目を編集' : '＋ 品目を追加' }}</p>
-          <div class="add-item-row">
-            <input
-              ref="newItemNameRef"
-              v-model="newItemName"
-              class="add-input add-input-name"
-              placeholder="品目名"
-              inputmode="text"
-              @keydown.enter.prevent="editingItem ? submitNewItem() : newItemQtyRef?.focus()"
-            />
-            <input
-              v-if="!editingItem"
-              ref="newItemQtyRef"
-              v-model="newItemQty"
-              type="number"
-              min="0"
-              step="any"
-              class="add-input add-input-sm"
-              placeholder="数量"
-              inputmode="decimal"
-              @keydown.enter.prevent="submitNewItem"
-            />
-            <input
-              v-model="newItemPrice"
-              type="number"
-              min="0"
-              step="1"
-              class="add-input add-input-sm"
-              placeholder="金額（任意）"
-              inputmode="numeric"
-              @keydown.enter.prevent="submitNewItem"
-            />
-          </div>
-          <div class="add-item-row add-item-row2">
-            <input
-              v-model="newItemCategory"
-              list="category-list"
-              class="add-input add-input-cat"
-              placeholder="分類（任意）"
-              inputmode="text"
-              @keydown.enter.prevent="submitNewItem"
-            />
-            <datalist id="category-list">
-              <option v-for="cat in existingCategories" :key="cat" :value="cat" />
-            </datalist>
-            <button v-if="editingItem" class="add-item-btn-cancel" @click="cancelEditItem">キャンセル</button>
-            <button class="add-item-btn" @click="submitNewItem">{{ editingItem ? '保存' : '追加' }}</button>
-          </div>
-          <p v-if="newItemError" class="add-item-error">{{ newItemError }}</p>
         </div>
 
       </section>
@@ -4374,49 +4192,7 @@ registerRestorer('view', v => { if (v === 'history' && isAuthenticated.value) op
 }
 
 /* ── バーコード未登録ヒント ── */
-.barcode-add-hint {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 12px;
-  background: #fff7ed;
-  border: 1.5px solid #fcd34d;
-  border-radius: 10px;
-  margin-bottom: 8px;
-  font-size: 12px;
-  color: #92400e;
-  font-weight: 600;
-}
 
-.guest-add-hint {
-  margin: 0 0 8px;
-  padding: 7px 11px;
-  background: var(--primary-weak);
-  border: 1px solid var(--primary-border);
-  border-radius: 9px;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--primary-deep);
-}
-.barcode-add-hint code {
-  font-family: monospace;
-  font-weight: 700;
-  color: var(--primary);
-  background: var(--primary-weak);
-  padding: 1px 5px;
-  border-radius: 4px;
-}
-.barcode-add-icon { flex-shrink: 0; }
-.barcode-add-clear {
-  margin-left: auto;
-  background: none;
-  border: none;
-  font-size: 14px;
-  cursor: pointer;
-  color: #92400e;
-  padding: 2px 6px;
-  flex-shrink: 0;
-}
 
 /* ── あとで数える 一覧バナー ── */
 .recount-notice {
