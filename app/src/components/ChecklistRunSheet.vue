@@ -8,7 +8,7 @@
  */
 import { useEscapeKey, useLayerWhile } from '../composables/useEscapeKey.js'
 import LineIcon from './LineIcon.vue'
-import { ref, computed, onUnmounted } from 'vue'
+import { ref, computed } from 'vue'
 import { runOf, markChecklistItem, canMarkChecklist, canUnmark, canEditChecklist, CL_ITEM_MAX } from '../composables/useChecklists.js'
 import { localDateKey } from '../utils/localDate.js'
 

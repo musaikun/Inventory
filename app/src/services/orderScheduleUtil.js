@@ -52,18 +52,6 @@ export function deadlineStatus(schedule, now = new Date()) {
   return { has: true, past: false, label: `締切${schedule.deadline}（${remain}）` }
 }
 
-// 今日の発注の位置づけラベル。
-//   発注日: '火曜の発注（次は金曜）' / 非発注日: '発注日ではありません（次の発注は金曜）'
-export function todayOrderContext(schedule, date = new Date()) {
-  if (!hasSchedule(schedule)) return ''
-  const today = weekdayLabel(date.getDay())
-  const next  = nextOrderDayLabel(schedule, date)
-  if (isOrderDay(schedule, date)) {
-    return next ? `${today}曜の発注（次は${next}曜）` : `${today}曜の発注`
-  }
-  return next ? `発注日ではありません（次の発注は${next}曜）` : ''
-}
-
 // ── 複数スケジュール ────────────────────────────────────────────────────────
 // 仕入先ごとに発注曜日・締切が違うため、スケジュールは配列で持つ。
 // schedules = [{ id, name, days, deadline }]（最大 MAX_ORDER_SCHEDULES 件）
@@ -157,33 +145,3 @@ export function nextScheduleOccurrence(list, date = new Date()) {
   return null
 }
 
-// 今日の位置づけ。'今日は「青果」の発注日（次は金曜の「肉」）' など。
-export function schedulesTodayContext(list, date = new Date()) {
-  if (!hasAnySchedule(list)) return ''
-  const today = (list || [])
-    .map((s, idx) => isOrderDay(s, date) ? scheduleName(s, idx) : null)
-    .filter(Boolean)
-  const next = nextScheduleOccurrence(list, date)
-  const nextText = next ? `次は${next.dayLabel}曜の「${next.names.join('・')}」` : ''
-  if (today.length) {
-    return nextText ? `今日は「${today.join('・')}」の発注日（${nextText}）` : `今日は「${today.join('・')}」の発注日`
-  }
-  return nextText ? `今日は発注日ではありません（${nextText}）` : ''
-}
-
-// 一覧表示用の行。today=今日が発注日 / deadline=締切ステータス
-//   days     … '火・金'（締切は含めない。カードで別行に出すため）
-//   deadline … 残り時間つきの締切ステータス。今日が発注日のときだけ意味を持つ
-//   deadlineAt … 'HH:MM'。今日でない日の表示に使う（「あと◯時間」は今日の話なので出さない）
-export function scheduleRows(list, now = new Date()) {
-  return (list || []).map((s, idx) => ({
-    id: s.id ?? String(idx),
-    name: scheduleName(s, idx),
-    summary: scheduleSummary(s),
-    days: [...(s?.days ?? [])].sort((a, b) => a - b).map(weekdayLabel).join('・'),
-    today: isOrderDay(s, now),
-    deadline: deadlineStatus(s, now),
-    deadlineAt: s?.deadline || '',
-    next: nextOrderDayLabel(s, now),
-  }))
-}

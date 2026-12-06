@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { businessDate, monthKeyOf, designateMonthEnds, monthEndLabelFor } from './businessDate.js'
+import { businessDate, monthKeyOf, designateMonthEnds } from './businessDate.js'
 
 // ローカル時刻で構築（TZ非依存にするため new Date(y, mIndex, d, h, m) を使う）
 const at = (y, mIndex, d, h = 12, min = 0) => new Date(y, mIndex, d, h, min)
@@ -61,14 +61,6 @@ describe('designateMonthEnds', () => {
     const d = designateMonthEnds(snaps, { '2026-07': '2026-07-02' }, 5)
     expect(d['2026-07'].date).toBe('2026-07-02')
     expect(d['2026-07'].manual).toBe(true)
-  })
-})
-
-describe('monthEndLabelFor', () => {
-  it('採用中の月キーを返す', () => {
-    const designation = { '2026-07': { date: '2026-07-28' } }
-    expect(monthEndLabelFor('2026-07-28', designation)).toBe('2026-07')
-    expect(monthEndLabelFor('2026-07-10', designation)).toBe(null)
   })
 })
 

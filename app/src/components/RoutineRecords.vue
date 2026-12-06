@@ -7,7 +7,7 @@
  * - 毎週・毎月のものは予定の日だけ色。今日と先の日は率に数えない
  */
 import { useEscapeKey, useLayerWhile } from '../composables/useEscapeKey.js'
-import { ref, computed, onUnmounted } from 'vue'
+import { ref, computed } from 'vue'
 import { checklists, checklistRuns } from '../composables/useChecklists.js'
 import { dayStatus, statusStats, lastDays, monthDays, dayChecklist, whenLabel, isSimple } from '../services/checklistSchedule.js'
 import { localDateKey } from '../utils/localDate.js'

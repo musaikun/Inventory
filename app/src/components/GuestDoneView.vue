@@ -4,8 +4,7 @@
  * 以前は通知のあとランディング（ログイン・店舗の登録）へ戻るだけで、店に登録していない
  * アルバイトには「終わったのか・何をすればいいのか」が分からない行き止まりだった。
  */
-import { useEscapeKey, useLayerWhile } from '../composables/useEscapeKey.js'
-import { onUnmounted } from 'vue'
+import { useEscapeKey } from '../composables/useEscapeKey.js'
 
 defineProps({
   noun:  { type: String, default: '棚卸' },   // 棚卸 | 発注

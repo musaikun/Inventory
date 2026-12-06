@@ -78,10 +78,3 @@ export function designateMonthEnds(snapshots, overrides = {}, cutoverHour = DEFA
   return result
 }
 
-/** 指定した snapshot.date が、いずれかの月の「月末在庫」として採用されているか */
-export function monthEndLabelFor(date, designation) {
-  for (const mk of Object.keys(designation || {})) {
-    if (designation[mk]?.date === date) return mk   // 'YYYY-MM'
-  }
-  return null
-}

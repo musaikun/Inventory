@@ -79,7 +79,7 @@ describe('通知の設定', () => {
     await click(sw('この端末で通知を受け取る'))
     await vi.advanceTimersByTimeAsync(0); await tick()
     const subCall = api.mock.calls.find(c => c[0] === '/store/ABCDEF/push/subscribe')
-    expect(JSON.parse(subCall[1].body).prefs.monthEnd).toEqual({ on: true, days: [0, 1] })
+    expect(JSON.parse(subCall[1].body)).not.toHaveProperty('prefs')   // 設定は送らない（2026-10-16 にやめた）
     expect(host.querySelector('.ns-state').textContent).toContain('この端末で受け取ります')
 
     // 種類・日数・時刻を選ぶ所は無い。届くものを並べるだけ（User決定 2026-10-16）

@@ -7,7 +7,7 @@
  * - スタッフも作れる（やることを作れる人・2026-11-05）。直すのは作った人と管理者
  */
 import { useEscapeKey, useLayerWhile } from '../composables/useEscapeKey.js'
-import { ref, computed, onUnmounted } from 'vue'
+import { ref, computed } from 'vue'
 import {
   checklists, checklistRuns, canEditChecklists, canEditChecklist,
 } from '../composables/useChecklists.js'

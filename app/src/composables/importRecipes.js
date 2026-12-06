@@ -130,15 +130,6 @@ export function saveRecipe(rec) {
 
 export function deleteRecipe(id) { _save(_load().filter(p => p.id !== id)) }
 
-export function renameRecipe(id, name) {
-  const list = _load()
-  const r = list.find(p => p.id === id)
-  if (!r) return null
-  r.name = name
-  _save(list)
-  return r
-}
-
 /**
  * PDFの指紋で、**表の作り方（段の数・行の高さ・列の境界）まで覚えている**レシピを探す。
  *

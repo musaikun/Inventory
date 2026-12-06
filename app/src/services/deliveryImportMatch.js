@@ -50,19 +50,3 @@ export function matchRow(name, ctx = {}) {
   return { status: 'unmatched', item: null, candidates: [] }
 }
 
-/**
- * 取込行配列を名寄せし、行ごとの解決と集計を返す。
- * @param {Array} rows parseDeliveryImportCSV().rows
- * @param {object} ctx { order, dictionary, categories, masterDict }
- * @returns {{ resolved: Array, summary: { matched, candidate, unmatched } }}
- *   resolved[i] = { ...rows[i], match: { status, item, candidates } }
- */
-export function matchImportRows(rows = [], ctx = {}) {
-  const summary = { matched: 0, candidate: 0, unmatched: 0 }
-  const resolved = rows.map(row => {
-    const match = matchRow(row.name, ctx)
-    summary[match.status]++
-    return { ...row, match }
-  })
-  return { resolved, summary }
-}

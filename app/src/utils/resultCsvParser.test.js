@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { parseResultCSV, isResultCSV, parseResultSnapshots } from './resultCsvParser.js'
+import { parseResultCSV, parseResultSnapshots } from './resultCsvParser.js'
 
 const CSV_PRICED = [
   '日付,商品コード,品目名,単位,数量,単価,在庫金額',
@@ -15,18 +15,6 @@ const CSV_NOPRICE = [
 ].join('\r\n')
 
 describe('resultCsvParser', () => {
-  describe('isResultCSV', () => {
-    it('品目名＋数量列があれば true', () => {
-      expect(isResultCSV(CSV_PRICED)).toBe(true)
-      expect(isResultCSV(CSV_NOPRICE)).toBe(true)
-    })
-    it('品目リストCSV（数量なし）は false', () => {
-      expect(isResultCSV('品目名,単位,単価\n豚バラ,kg,500')).toBe(false)
-    })
-    it('空文字は false', () => {
-      expect(isResultCSV('')).toBe(false)
-    })
-  })
 
   describe('parseResultCSV', () => {
     it('品目名・数量・単位・コード・単価を抽出する', () => {

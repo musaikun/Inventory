@@ -73,16 +73,6 @@ export function normalizeDate(s) {
   return normalizeImportDate(s)
 }
 
-// この CSV が中間フォーマットとして解釈可能か（日付・品目名・数量列がある）。
-export function isDeliveryImportCSV(csvText) {
-  const firstLine = (csvText ?? '').replace(/^﻿/, '').split(/\r?\n/)[0] ?? ''
-  if (!firstLine) return false
-  const header = parseCSVLine(firstLine)
-  return _findCol(header, COLS.date) >= 0 &&
-         _findCol(header, COLS.name) >= 0 &&
-         _findCol(header, COLS.qty) >= 0
-}
-
 /**
  * 中間フォーマットCSVを解析して正規化行を返す。
  * @returns {{ rows: Array, skipped: number, total: number, errors: Array }}

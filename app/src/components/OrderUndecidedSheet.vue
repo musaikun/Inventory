@@ -4,8 +4,7 @@
  * （訊くこと自体は User決定 2026-10-19）。ブラウザ標準の確認は3品目までしか名前を出せず、
  * どれが 0 になるのかを見ずに押すしかなかったので、全部を見せるシートにした（User 2026-11-14）。
  */
-import { useEscapeKey, useLayerWhile } from '../composables/useEscapeKey.js'
-import { onUnmounted } from 'vue'
+import { useEscapeKey } from '../composables/useEscapeKey.js'
 
 defineProps({
   items:      { type: Array,   required: true },   // 発注数が未入力の品目名

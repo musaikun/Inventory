@@ -1,10 +1,11 @@
 // PRIV-001: PostHogは明示同意後だけ初期化し、許可済みcustom eventだけを送信する。
 // build設定・同意・EU hostのいずれかが欠ける場合は通信もSDK初期化も行わない。
 import { ref } from 'vue'
+import { STORAGE_KEYS } from './storageKeys.js'
 
 const POSTHOG_EU_HOST = 'https://eu.i.posthog.com'
-const CONSENT_KEY = '_analytics_consent_v1'
-const ANALYTICS_ID_KEY = '_analytics_id_v1'
+const CONSENT_KEY = STORAGE_KEYS.analyticsConsent
+const ANALYTICS_ID_KEY = STORAGE_KEYS.analyticsId
 const CONSENT_GRANTED = 'granted'
 const CONSENT_DENIED = 'denied'
 

@@ -88,11 +88,6 @@ export function withResolution(plan, date, resolution) {
   }
 }
 
-/** 選択が済んでいない衝突が残っていないか（残っていれば確定させない） */
-export function unresolvedConflicts(plan) {
-  return plan.days.filter(d => d.collisions.length > 0 && !d.resolution)
-}
-
 // 失敗の種類。**応答が届かなかった日は「失敗」ではなく「結果不明」**として扱う。
 // サーバー側では保存できている可能性があり、端末側から見て区別できないため。
 export const OUTCOME_FAILED  = 'failed'   // サーバーが「保存しなかった」と答えた

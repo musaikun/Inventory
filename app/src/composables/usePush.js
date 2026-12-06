@@ -1,10 +1,10 @@
 import { ref } from 'vue'
 import { shopCode } from './useStore.js'
 import { HTTP_BASE, apiFetch } from '../utils/api.js'
-import { normalizePrefs } from '../services/notifyPrefs.js'
 import { actorId } from './useDeviceId.js'
+import { STORAGE_KEYS } from '../utils/storageKeys.js'
 
-const _KEY = 'tanaoro_push_subscribed'
+const _KEY = STORAGE_KEYS.pushSubscribed
 
 export const pushSubscribed = ref(localStorage.getItem(_KEY) === '1')
 export const pushLoading    = ref(false)
@@ -12,9 +12,8 @@ export const pushSupported  = 'serviceWorker' in navigator && 'PushManager' in w
 // ONにできなかった理由（画面に出す）。'' | 'blocked' | 'server' | 'failed' | 'timeout-<段>'
 export const pushError      = ref('')
 
-/** 通知の設定（いつも全部。形だけサーバーへ送る・2026-10-16） */
-export const pushPrefs = ref(normalizePrefs())
-try { localStorage.removeItem('tanaoro_push_prefs') } catch (_) {}
+// 通知の設定は 2026-10-16 にやめた（ONにしたら全部届く）。以前の端末に残った設定を消す
+try { localStorage.removeItem(STORAGE_KEYS.pushPrefsLegacy) } catch (_) {}
 
 /** iPhone・iPad で、ホーム画面に追加せずブラウザで開いている（このときは通知を受け取れない） */
 export function isIosBrowserTab() {
@@ -82,7 +81,7 @@ export async function subscribePush() {
       await _within(apiFetch(`/store/${code}/push/subscribe`, {
         method: 'POST',
         // byId: この端末が誰のものか（担当になった人へだけ送る通知に使う。スタッフはサーバーが本人で決める）
-        body:   JSON.stringify({ ...sub.toJSON(), prefs: pushPrefs.value, byId: actorId() }),
+        body:   JSON.stringify({ ...sub.toJSON(), byId: actorId() }),
       }), 15000, 'network')
     }
 
@@ -155,14 +154,14 @@ export async function ownPushEndpoint() {
 
 /** 起動時・ログインしている人が変わったとき: この端末が誰のものかをサーバーへ揃える（通知を受けている端末だけ） */
 export function syncPushOwner() {
-  if (pushSubscribed.value) _sendPrefs()
+  if (pushSubscribed.value) _sendOwner()
 }
-async function _sendPrefs() {
+async function _sendOwner() {
   const code = shopCode.value
   const endpoint = await ownPushEndpoint()
   if (!code || !endpoint) return
   try {
-    await apiFetch(`/store/${code}/push/prefs`, { method: 'PUT', body: JSON.stringify({ endpoint, prefs: pushPrefs.value, byId: actorId() }) })
+    await apiFetch(`/store/${code}/push/prefs`, { method: 'PUT', body: JSON.stringify({ endpoint, byId: actorId() }) })
   } catch (e) {
     // サーバーがこの購読を知らない（消えた・別の端末から解除した）ときは、もう一度購読し直す
     if (e?.status === 404) await subscribePush()

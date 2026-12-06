@@ -9,7 +9,9 @@
 //   2. 起動URLに ?twa=1 マーカー（TWA ビルド側の start_url に仕込む）
 //   3. 過去に 1/2 で検知済み（リファラーは初回起動時しか入らないため永続化）
 
-const TWA_KEY = 'tanaoro_is_twa'
+import { STORAGE_KEYS } from './storageKeys.js'
+
+const TWA_KEY = STORAGE_KEYS.isTwa
 
 function _detect() {
   if (typeof window === 'undefined') return false

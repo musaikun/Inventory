@@ -122,33 +122,6 @@ export function checklistHistory(cl, runs, { today = localDateKey(), days = 60 }
   return out
 }
 
-/**
- * この7日（古い日から）: 'y' 済み / 'n' やり残し / 't' 今日でまだ / 'o' 予定なし
- */
-export function weekMarks(cl, runs, today = localDateKey()) {
-  const out = []
-  const d = _d(today)
-  d.setDate(d.getDate() - 6)
-  for (let i = 0; i < 7; i++) {
-    const date = localDateKey(d)
-    const r = dayChecklist(cl, runs, date)
-    out.push({ date, mark: !r ? 'o' : r.complete ? 'y' : date === today ? 't' : 'n' })
-    d.setDate(d.getDate() + 1)
-  }
-  return out
-}
-
-/**
- * 今やる回: まだ済んでいない回のうち、時刻を過ぎた最後の回。無ければ次の回
- * （時刻なしの回は、いつでも「今」）
- */
-export function currentSlot(day, nowHm) {
-  const open = day.slots.filter(s => !s.complete)
-  if (!open.length) return null
-  const passed = open.filter(s => !s.slot || s.slot <= nowHm)
-  return passed.length ? passed[passed.length - 1] : open[0]
-}
-
 const WEEK = ['日', '月', '火', '水', '木', '金', '土']
 /** 繰り返しの一言（一覧に出す） */
 export function repeatLabel(cl) {
@@ -164,24 +137,6 @@ export function monthDaysLabel(v) {
 }
 /** 繰り返しの種類（一覧の分け方・札の色） */
 export const repeatKind = cl => (['daily', 'weekly', 'monthly'].includes(cl?.repeat) ? cl.repeat : 'none')
-
-/**
- * これから（今日より後に出る、近いもの）。今日は出ない毎週・毎月のものを「これから」の1行に
- * @returns {{ cl, date }[]} 日付の順・limit 件まで
- */
-export function upcoming(lists, today = localDateKey(), { days = 31, limit = 3, skip = new Set() } = {}) {
-  const out = []
-  for (const cl of lists ?? []) {
-    if (cl.deletedAt || cl.paused || cl.repeat === 'daily' || skip.has(cl.id)) continue
-    const d = _d(today)
-    for (let i = 1; i <= days; i++) {
-      d.setDate(d.getDate() + 1)
-      const k = localDateKey(d)
-      if (scheduledOn(cl, k)) { out.push({ cl, date: k }); break }
-    }
-  }
-  return out.sort((a, b) => a.date.localeCompare(b.date)).slice(0, limit)
-}
 
 /** 「毎日 10:00・15:00・21:00」 */
 export function whenLabel(cl) {

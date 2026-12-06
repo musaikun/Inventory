@@ -33,11 +33,11 @@ describe('useTasks', () => {
 
   it('完了・消すも同じ経路で送る。完了したものは消せない。消したものは一覧と点から外れる', async () => {
     const t = T.addTask('2026-10-05', '点検')
-    expect(T.openTaskDates.value.has('2026-10-05')).toBe(true)
+    expect(T.openTaskCounts.value.has('2026-10-05')).toBe(true)
     T.toggleTask(t.id)
     expect(T.tasksOn('2026-10-05')[0].doneAt).toBeTruthy()
     expect(T.tasksOn('2026-10-05')[0].doneBy).toBe('高木')
-    expect(T.openTaskDates.value.has('2026-10-05')).toBe(false)
+    expect(T.openTaskCounts.value.has('2026-10-05')).toBe(false)
     expect(T.removeTask(t.id)).toBeNull()                 // 完了したものは誰も消せない
     T.toggleTask(t.id)                                    // その日のうちなら本人が取り消せる
     T.removeTask(t.id)
@@ -73,20 +73,6 @@ describe('useTasks', () => {
     expect(T.tasksOn('2026-10-04')[0].text).toBe('新しい変更')
   })
 
-  it('期間（締め切り）がある業務は、締め切りの日からバッジに数える。未定の進行中は数えない（User 2026-11-28）', async () => {
-    const { localDateKey } = await import('../utils/localDate.js')
-    const today = localDateKey()
-    const later = localDateKey(new Date(Date.now() + 3 * 86400_000))
-    const before = localDateKey(new Date(Date.now() - 2 * 86400_000))
-    T.addTask(before, 'まだ間に合う', null, null, { deadline: later })
-    T.addTask(before, '今日まで', null, null, { deadline: today })
-    T.addTask(before, '締め切り過ぎ', null, null, { deadline: before })
-    T.addTask(before, '進行中・まだ', null, null, { progress: 'doing', deadline: later })
-    T.addTask(before, '進行中・締め切り未定', null, null, { progress: 'doing' })   // 未定の進行中は数えない
-    T.addTask(before, 'ふつう・期間なし')                                           // 期間の無いふつうのやることは今まで通り
-    expect(T.todayOpenCount.value).toBe(3)
-  })
-
   it('済みにした進行中を進行中へ戻せる（状態・手順はそのまま）', async () => {
     const { localDateKey } = await import('../utils/localDate.js')
     const t = T.addTask(localDateKey(), '製氷機の修理', null, null, { progress: 'waiting', steps: [{ text: '業者に電話' }] })
@@ -102,11 +88,10 @@ describe('useTasks', () => {
     // 前の日に済んだものを戻せるのは管理者だけ（規則は完了の取り消しと同じ・taskRights.test.js）
   })
 
-  it('今日の未完了の数（ナビのバッジ）。過ぎた日の終わっていないもの（期限切れ）も数える', async () => {
+  it('過ぎた日の終わっていないもの（期限切れ）を拾う', async () => {
     const { localDateKey } = await import('../utils/localDate.js')
     T.addTask(localDateKey(), 'A'); const b = T.addTask(localDateKey(), 'B'); T.addTask('2000-01-01', '昔'); T.addTask('2999-01-01', '先')
     T.toggleTask(b.id)
-    expect(T.todayOpenCount.value).toBe(2)
     expect(T.overdueTasks().map(t => t.text)).toEqual(['昔'])
   })
 
@@ -123,34 +108,11 @@ describe('useTasks', () => {
     expect(T.editTask(a.id, { text: '  ' })).toBeNull()
   })
 
-  it('済み: 終えた日ごと・新しい日から。消したもの・まだのもの・範囲より前は出さない。期限から何日遅れたか', () => {
-    const at = (d, hm) => new Date(`${d}T${hm}:00`).toISOString()
-    T.applyRemoteTasks([
-      { id: 'a', date: '2026-10-10', dueTime: '15:00', text: 'フィルター', doneAt: at('2026-10-10', '14:20'), updatedAt: '1' },
-      { id: 'b', date: '2026-10-08', text: '油の交換', doneAt: at('2026-10-10', '11:05'), updatedAt: '1' },
-      { id: 'c', date: '2026-10-09', text: '見積り', doneAt: at('2026-10-09', '09:12'), updatedAt: '1' },
-      { id: 'd', date: '2026-10-09', text: '消した', doneAt: at('2026-10-09', '10:00'), deletedAt: 'x', updatedAt: '1' },
-      { id: 'e', date: '2026-10-09', text: 'まだ', doneAt: null, updatedAt: '1' },
-      { id: 'f', date: '2026-09-01', text: '古い', doneAt: at('2026-09-01', '10:00'), updatedAt: '1' },
-      { id: 'g', date: '2026-10-09', dueTime: '10:00', text: '時刻過ぎ', doneAt: at('2026-10-09', '10:30'), updatedAt: '1' },
-    ])
-    const g = T.doneTaskGroups('2026-09-11')
-    expect(g.map(x => x.date)).toEqual(['2026-10-10', '2026-10-09'])
-    expect(g[0].items.map(x => x.id)).toEqual(['a', 'b'])
-    expect(g[1].items.map(x => x.id)).toEqual(['g', 'c'])
-    const L = id => T.doneLateness(g.flatMap(x => x.items).find(x => x.id === id))
-    expect(L('a')).toEqual({ late: false, days: 0 })
-    expect(L('b')).toEqual({ late: true, days: 2 })
-    expect(L('c')).toEqual({ late: false, days: 0 })
-    expect(L('g')).toEqual({ late: true, days: 0 })
-  })
-
   it('いつか（日付なし）: 保存できて、期限切れ・その日・バッジには数えない。日付を入れればその日へ', async () => {
     const t = T.addTask('', 'メニュー表の作り直し', null, '10:00')
     expect(t).toMatchObject({ date: '', dueTime: null })
     expect(T.somedayTasks.value.map(x => x.id)).toEqual([t.id])
     expect(T.overdueTasks('2026-10-13')).toEqual([])
-    expect(T.todayOpenCount.value).toBe(0)
     expect(T.openTaskCounts.value.size).toBe(0)
     T._reloadTasks()
     expect(T.somedayTasks.value).toHaveLength(1)                    // 端末に残る

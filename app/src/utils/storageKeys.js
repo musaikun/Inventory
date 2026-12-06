@@ -71,5 +71,17 @@ export const STORAGE_KEYS = {
   tableOpen:        '_table_open_v1',      // sessionStorage: 棚卸・発注の一覧でどのグループを開いていたか（再読み込みで戻す）
   recentUnits:      '_recent_units_v1',    // 最近選んだ単位（選択肢の並びに使う・端末ごと）
   ledgerAnchor:     '_ledger_anchor_v1',   // 前に確かめた記録の封 { shop, n, hash }（REC-001・useLedgerCheck・端末ごと）
+  // 値は昔の名前（tanaoro_ はアプリの旧名）のまま。変えると端末に残った値が読めなくなる
+  onboarded:        'tanaoro_onboarded',          // 初めての棚卸の案内を出したか
+  completedCount:   'tanaoro_completed_count',    // 棚卸を終えた回数（レビューのお願いを出す時期）
+  reviewPrompted:   'tanaoro_review_prompted',    // レビューのお願いを出したか
+  pushSubscribed:   'tanaoro_push_subscribed',    // この端末で通知を受け取るか
+  pushPrefsLegacy:  'tanaoro_push_prefs',         // 以前の通知の設定（2026-10-16 にやめた。起動時に消す）
+  isTwa:            'tanaoro_is_twa',             // Android のアプリ（TWA）として開いたことがあるか
+  moveUnit:         '_move_unit_v1',              // 在庫の画面の入出庫の単位（個 / ケース）
+  analyticsConsent: '_analytics_consent_v1',
+  analyticsId:      '_analytics_id_v1',
+  lastStaffCode:    '_last_staff_code',           // スタッフのログインで前に入れた店舗コード
+  lastStaffName:    '_last_staff_name',           // 同じく名前
   stockAdjust:      '_stock_adjust_v1',    // 在庫の画面で入れた入出庫の下書き（記録するまで・{ shop, date, note, lines }・端末ごと）
 }

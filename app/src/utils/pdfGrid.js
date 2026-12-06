@@ -578,12 +578,6 @@ function headValuesOf(pages, heads, rowFactor) {
   }))
 }
 
-function _dist(col, cell) {
-  const mid = (cell.left + cell.right) / 2
-  if (mid >= col.left - COL_GAP && mid <= col.right + COL_GAP) return 0
-  return mid < col.left ? col.left - mid : mid - col.right
-}
-
 const median = (xs) => {
   if (!xs.length) return 0
   const a = [...xs].sort((p, q) => p - q)
@@ -927,6 +921,3 @@ export function rowsToCsv(rows) {
   return (rows ?? []).map(r => toCSVRow(r)).join('\r\n')
 }
 
-export function pdfPagesToCsv(pages, opts) {
-  return rowsToCsv(pdfPagesToRows(pages, opts))
-}

@@ -74,14 +74,6 @@ function _findCol(header, names) {
   return -1
 }
 
-// この CSV が棚卸結果CSVとして解釈可能か（品目名列と数量列がある）
-export function isResultCSV(csvText) {
-  const firstLine = (csvText ?? '').replace(/^﻿/, '').split(/\r?\n/)[0] ?? ''
-  if (!firstLine) return false
-  const header = parseCSVLine(firstLine)
-  return _findCol(header, COLS.name) >= 0 && _findCol(header, COLS.qty) >= 0
-}
-
 // 復元用の行配列を返す: [{ name, qty, unit, code, price, category, lotSize, prevMonth }]
 // 数量が空・【合計】行・品目名が空の行はスキップする。
 export function parseResultCSV(csvText) {

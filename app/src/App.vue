@@ -102,7 +102,7 @@ import HistoryCalendarPage from './components/HistoryCalendarPage.vue'
 import ConnectionBanner from './components/ConnectionBanner.vue'
 import BusyOverlay from './components/BusyOverlay.vue'
 import { initConnectivity, isOnline } from './composables/useConnectivity.js'
-import { settingsSection, showAxisAssign, axisAssignInitial, axisAssignUnassigned, showOrderSchedule, showDeleteAccount, pendingDiscardId, isBackBlocked } from './composables/appMenuState.js'
+import { settingsSection, showAxisAssign, axisAssignInitial, axisAssignUnassigned, showDeleteAccount, pendingDiscardId, isBackBlocked } from './composables/appMenuState.js'
 import { handleBack, initNavHistory, armRootGuard, allowExit, isAtRoot, registerRestorer, restoreLayers } from './composables/nav.js'
 import { useLayerWhile } from './composables/useEscapeKey.js'
 import SessionDetailPage from './components/SessionDetailPage.vue'
@@ -802,7 +802,6 @@ const pendingGuestRequest = ref(null)  // ゲスト: ホスト承認待ち中の
 // ゲスト: 非表示の承認待ち { requestId, name }。追加申請とは別枠にする
 // （品目を足しながら別の品目の非表示も頼める。片方が片方を塞ぐ理由が無い）。
 // ゲストが出した非表示の申請（承認待ち）。何件でも続けて出せる（User 2026-10-01。以前は1件ずつ）
-const showMenu          = ref(false)  // ヘッダーのハンバーガーメニュー
 const memberHistoryTarget = ref(null)  // タップした参加者のリアルタイム変更履歴 { id, name, isMe }
 // 履歴は人の ID（actorId）で残る。参加者一覧の id は端末 ID なので、ここで人の ID に揃える
 function openMemberHistory(p) {
@@ -3444,7 +3443,7 @@ const dateStr = new Date().toLocaleDateString('ja-JP', {
 })
 
 // ── 初回オンボーディング ────────────────────────────────────────────────────────
-const _ONBOARD_KEY   = 'tanaoro_onboarded'
+const _ONBOARD_KEY   = STORAGE_KEYS.onboarded
 const showOnboarding = ref(false)
 
 watch(() => currentView.value, (v) => {
@@ -3482,8 +3481,8 @@ function submitFeedback() {
 }
 
 // ── レビュー促進（3回目完了後） ────────────────────────────────────────────────
-const _COMPLETED_KEY = 'tanaoro_completed_count'
-const _REVIEW_KEY    = 'tanaoro_review_prompted'
+const _COMPLETED_KEY = STORAGE_KEYS.completedCount
+const _REVIEW_KEY    = STORAGE_KEYS.reviewPrompted
 const showReview     = ref(false)
 const reviewRating   = ref(0)
 const reviewStep     = ref('rating') // 'rating' | 'thanks' | 'feedback'

@@ -104,33 +104,6 @@ export const somedayTasks = computed(() => _data.list
   .filter(t => _todo(t) && t.date === '' && !t.doneAt)
   .sort((a, b) => (a.createdAt || '').localeCompare(b.createdAt || '')))
 
-/**
- * 済み: since（YYYY-MM-DD）以降に終えたもの。終えた日（端末の日付）ごと・新しい日から、その日の中も新しい順。
- * 「全員」は全員がそろって完了したもの（doneAt）だけ
- */
-export function doneTaskGroups(since) {
-  const m = new Map()
-  for (const t of _data.list) {
-    if (!_alive(t) || !t.doneAt) continue
-    const d = localDateKey(new Date(t.doneAt))
-    if (d < since) continue
-    ;(m.get(d) ?? m.set(d, []).get(d)).push(t)
-  }
-  return [...m.entries()].sort((a, b) => b[0].localeCompare(a[0]))
-    .map(([date, items]) => ({ date, items: items.sort((a, b) => b.doneAt.localeCompare(a.doneAt)) }))
-}
-
-/** 期限から遅れて終えたか。期限は日付（時刻があればその時刻、なければその日の終わり）。days は日付の差（同じ日に時刻を過ぎたら 0） */
-export function doneLateness(t) {
-  if (!t?.doneAt) return null
-  if (!t.date) return { late: false, days: 0 }   // いつか（期限なし）
-  const done = new Date(t.doneAt)
-  const due = new Date(`${t.date}T${t.dueTime || '23:59'}:59`)
-  if (done <= due) return { late: false, days: 0 }
-  const day = k => Date.UTC(...k.split('-').map((n, i) => Number(n) - (i === 1 ? 1 : 0)))
-  return { late: true, days: Math.round((day(localDateKey(done)) - day(t.date)) / 86400_000) }
-}
-
 export const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/
 const _time = v => (typeof v === 'string' && TIME_RE.test(v) ? v : null)
 
@@ -151,8 +124,6 @@ export const taskDayStats = computed(() => {
   }
   return m
 })
-/** やることがある日（未完了があるか） */
-export const openTaskDates = computed(() => new Set(openTaskCounts.value.keys()))
 
 export const TASK_ASSIGNS = ['anyone', 'all', 'person', 'none']
 function _assignFields(a) {
@@ -430,16 +401,6 @@ export function markTasksSeen() {
   _seenAt.value = _now()
   try { localStorage.setItem(STORAGE_KEYS.tasksSeen, _seenAt.value) } catch (_) {}
 }
-
-/**
- * 今日の未完了のやることの数（ナビのバッジ）。期限切れも含める。
- * 期間（締め切り）があるものは、締め切りの日から数える（User 2026-11-28。始めた日から毎日数えると、
- * まだ間に合う業務の数がずっと出続けた）。締め切りが未定の進行中は数えない（User 2026-11-28）
- */
-export const todayOpenCount = computed(() => {
-  const today = localDateKey()
-  return _data.list.filter(t => t.date && t.date <= today && _todo(t) && !t.doneAt && (t.deadline ? t.deadline <= today : !t.progress)).length
-})
 
 export function isMyTask(t) { return !!t && isMeId(t.createdById) }
 /** 自分が担当のやること（特定の人で自分） */

@@ -7,9 +7,9 @@
  * - 経過を書いたついでに「このまま／待ちにする／済みにする」をその場で
  * 変えられるのは担当の人・作った人・管理者（canProgress）。経過は見える人なら誰でも書ける
  */
-import { useEscapeKey, useLayerWhile } from '../composables/useEscapeKey.js'
+import { useEscapeKey } from '../composables/useEscapeKey.js'
 import { askConfirm } from '../composables/askConfirm.js'
-import { ref, computed, onMounted, onUnmounted } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import { updateProgress, finishProgress, reopenProgress, canReopenProgress, toggleDenyReason, canProgress, canEditTask, canRemoveTask, removeTask, loadNotes, addNote, newStepId, idleDays } from '../composables/useTasks.js'
 import TaskMemo from './TaskMemo.vue'
 import ChangeLog from './ChangeLog.vue'

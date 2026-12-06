@@ -10,6 +10,7 @@ import LineIcon from './LineIcon.vue'
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { getInvite, joinAsStaff, pendingJoin, checkPendingJoin, forgetPendingJoin, ROLE_LABELS } from '../composables/useAuth.js'
 import PasswordReveal from './PasswordReveal.vue'
+import { STORAGE_KEYS } from '../utils/storageKeys.js'
 
 const props = defineProps({ token: { type: String, default: '' } })
 const emit = defineEmits(['done', 'cancel'])
@@ -112,7 +113,7 @@ async function submit() {
   busy.value = true
   try {
     waiting.value = await joinAsStaff(props.token, name.value.trim(), pin.value)
-    try { localStorage.setItem('_last_staff_code', waiting.value.shopCode); localStorage.setItem('_last_staff_name', waiting.value.name) } catch (_) {}
+    try { localStorage.setItem(STORAGE_KEYS.lastStaffCode, waiting.value.shopCode); localStorage.setItem(STORAGE_KEYS.lastStaffName, waiting.value.name) } catch (_) {}
     startWaiting()
   } catch (e) {
     error.value = e.message

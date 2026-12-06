@@ -6,7 +6,7 @@
 // - 503 / 通信失敗では local token を先に消さず、同じ requestId で再試行できる
 // - 409（別requestId競合）は retryable:false。保存済みの元IDを保持し自動再送しない
 import LineIcon from './LineIcon.vue'
-import { ref, computed, onMounted, onUnmounted, nextTick, watch } from 'vue'
+import { ref, computed, onMounted, nextTick, watch } from 'vue'
 import { useEscapeKey } from '../composables/useEscapeKey.js'
 import { useFocusTrap } from '../composables/useFocusTrap.js'
 import { deleteAccount, clearAuthLocal, storeName } from '../composables/useAuth.js'

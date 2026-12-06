@@ -2,7 +2,7 @@
 // 部分利用のユーザーは学習が貯まらないため、ここが推奨発注数を支える。
 // ただし推測で埋めない — 出せないときは null を返す。
 import { describe, it, expect } from 'vitest'
-import { suggestReorderPoint, suggestReorderPoints } from './reorderSuggestion.js'
+import { suggestReorderPoint } from './reorderSuggestion.js'
 
 const snap = (date, qty) => ({ date, items: [{ item: 'A', qty }] })
 const _daysAgo = (n) => new Date(Date.now() - n * 86400000).toISOString().slice(0, 10)
@@ -46,15 +46,3 @@ describe('suggestReorderPoint', () => {
   })
 })
 
-describe('suggestReorderPoints（一括）', () => {
-  it('現在値と提案を品目ごとに並べる。提案が無い品目も落とさない', () => {
-    const snapshots = [
-      { date: '2026-08-01', items: [{ item: 'A', qty: 4 }] },
-      { date: '2026-08-08', items: [{ item: 'A', qty: 9 }] },
-    ]
-    const rows = suggestReorderPoints(['A', 'B'], { snapshots, reorderPoints: { B: 3 } })
-    expect(rows).toHaveLength(2)
-    expect(rows[0]).toMatchObject({ item: 'A', current: null, suggested: 4 })
-    expect(rows[1]).toMatchObject({ item: 'B', current: 3, suggested: null })
-  })
-})

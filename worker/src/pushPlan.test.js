@@ -1,21 +1,21 @@
 import { describe, it, expect } from 'vitest'
-import { normalizePrefs, planNotifications, usualHour } from './pushPlan.js'
+import { prefsFor, planNotifications, usualHour } from './pushPlan.js'
 
 // JST の 'YYYY-MM-DD HH:00' を UTC の Date に
 const jst = (s) => new Date(new Date(s.replace(' ', 'T') + ':00+09:00').getTime())
-const P = (over = {}) => ({ ...normalizePrefs(null), ...over })   // 計画の関数は形さえ合えば何でも受け取る
+const P = (over = {}) => ({ ...prefsFor(), ...over })   // 計画の関数は形さえ合えば何でも受け取る
 const keys = r => r.map(x => x.key)
 
-describe('normalizePrefs', () => {
-  it('ONにしたら全部届く。端末から来た設定は読まない。時刻だけ人ごと（User決定 2026-10-16）', () => {
-    const p = normalizePrefs({ hour: 20, monthEnd: { on: false }, orderDeadline: { on: false } })
+describe('prefsFor', () => {
+  it('ONにしたら全部届く。時刻だけ人ごと（User決定 2026-10-16）', () => {
+    const p = prefsFor()
     expect(p.hour).toBe(9)
     expect(p.monthEnd).toEqual({ on: true, days: [0, 1] })
     expect(p.gap).toEqual({ on: true, days: 35 })
     expect(p.orderDeadline).toEqual({ on: true, mins: [60] })
     expect([p.stale.on, p.taskDay.on, p.taskAdded.on, p.taskAssigned.on]).toEqual([true, true, true, true])
-    expect(normalizePrefs(null, 7).hour).toBe(7)
-    expect(normalizePrefs(null, 30).hour).toBe(9)
+    expect(prefsFor(7).hour).toBe(7)
+    expect(prefsFor(30).hour).toBe(9)
   })
 })
 

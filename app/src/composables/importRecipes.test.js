@@ -4,7 +4,7 @@
  */
 import { describe, it, expect, beforeEach } from 'vitest'
 import {
-  listRecipes, saveRecipe, deleteRecipe, renameRecipe, matchRecipe,
+  listRecipes, saveRecipe, deleteRecipe, matchRecipe,
   fingerprintTable, fingerprintPdf, applyRecipeColumns, suggestRecipeName,
 } from './importRecipes.js'
 import { STORAGE_KEYS } from '../utils/storageKeys.js'
@@ -73,13 +73,11 @@ describe('保存・削除・名前', () => {
     expect(listRecipes()[0].name).toBe('新しい名前')
   })
 
-  it('別の紙は増える。削除・名前変更ができる', () => {
+  it('別の紙は増える。削除ができる', () => {
     const a = saveRecipe({ name: 'A', kind: 'table', fp: fingerprintTable(FILE, 0), columns: [] })
     const other = rows([['日付', '品名', '数量'], ['2026-08-01', 'トマト', '3']])
     saveRecipe({ name: 'B', kind: 'table', fp: fingerprintTable(other, 0), columns: [] })
     expect(listRecipes()).toHaveLength(2)
-    renameRecipe(a.id, 'A2')
-    expect(listRecipes().find(r => r.id === a.id).name).toBe('A2')
     deleteRecipe(a.id)
     expect(listRecipes().map(r => r.name)).toEqual(['B'])
   })

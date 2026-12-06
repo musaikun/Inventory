@@ -22,7 +22,7 @@ import { securityEvent } from './securityLog.js'
 import { normalizeErrors, recordErrors, safeRecordErrors } from './errorLog.js'
 import { rejectReusedToken, rotateIfDue } from './tokenRotation.js'
 import { setConfigSplitMode } from './configStore.js'
-import { savePushSubscription, deletePushSubscription, savePushPrefs, sendTestPush, handleCron, notifyTaskAdded, notifyTaskAssigned, notifyStaffJoin } from './pushHandler.js'
+import { savePushSubscription, deletePushSubscription, savePushOwner, sendTestPush, handleCron, notifyTaskAdded, notifyTaskAssigned, notifyStaffJoin } from './pushHandler.js'
 import { authContext, ctxCan } from './staffHandler.js'
 import { PERMS } from './permissions.js'
 import { handlePresenceBeat, handlePresenceGet } from './presenceHandler.js'
@@ -716,14 +716,14 @@ async function _fetch(request, env, ctx) {
           return resultResponse(result, origin, allowedOrigin)
         }
 
-        // PUT /store/:code/push/prefs … この端末の通知の設定 / POST /store/:code/push/test … 試しの通知
+        // PUT /store/:code/push/prefs … この端末が誰のものか（道の名前は昔のまま） / POST /store/:code/push/test … 試しの通知
         if ((subpath === '/push/prefs' && request.method === 'PUT') || (subpath === '/push/test' && request.method === 'POST')) {
           const deny = await _requireAuth(env.DB, request, code, origin, allowedOrigin)
           if (deny) return deny
           const parsed = await _readJsonBodyWithLimit(request, MAX_PUSH_SUBSCRIPTION_BYTES)
           if (parsed.error) return resultResponse(parsed.error, origin, allowedOrigin)
           const result = subpath === '/push/prefs'
-            ? await savePushPrefs(env.DB, code, parsed.body, (await _actor(env.DB, request, code, { byId: parsed.body?.byId })).id)
+            ? await savePushOwner(env.DB, code, parsed.body, (await _actor(env.DB, request, code, { byId: parsed.body?.byId })).id)
             : await sendTestPush(env, code, parsed.body)
           return resultResponse(result, origin, allowedOrigin)
         }

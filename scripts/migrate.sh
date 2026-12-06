@@ -42,6 +42,19 @@ apply_if_present() {
     echo "  ✓ $file は適用済み（$table なし）"
   fi
 }
+# 列を消すマイグレーション用: その列がまだ残っていれば適用する（消えていれば適用済み）。
+apply_if_column_present() {
+  local file="$1" table="$2" column="$3"
+  if npx wrangler d1 execute "$DB_NAME" --remote --json \
+      --command "SELECT name FROM pragma_table_info('$table') WHERE name='$column'" \
+      | grep -q "\"$column\""; then
+    echo "  → $file を適用します（$table.$column が残っている）"
+    npx wrangler d1 execute "$DB_NAME" --remote --file="./migrations/$file"
+  else
+    echo "  ✓ $file は適用済み（$table.$column なし）"
+  fi
+}
+
 apply_if_missing 0001_init.sql               stores
 apply_if_missing 0002_auth_sessions.sql      auth_tokens
 apply_if_missing 0003_login_attempts.sql     login_attempts
@@ -92,3 +105,4 @@ apply_if_missing 0046_config_items.sql        idx_store_configs_items_split
 apply_if_missing 0047_ledger_seals.sql        idx_ledger_seals_upto
 apply_if_missing 0048_config_write_id.sql     idx_store_configs_write_id
 apply_if_present 0049_drop_unused_tables.sql handoffs
+apply_if_column_present 0050_drop_archive_key.sql sessions archive_key

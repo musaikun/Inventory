@@ -87,7 +87,7 @@ const _mode = ref('stock')   // 開くといつも「在庫」（記録してい
 const mode = computed({ get: () => (modes.value.some(m => m.k === _mode.value) ? _mode.value : 'stock'), set: v => { _mode.value = v } })
 const canAdjust = computed(() => mode.value === 'move' && canMoveMode.value && activeFilter.value !== 'check')
 // 入出庫の＋−の単位（個で・ケースで）。前に使った方を覚える（端末ごと）
-const MOVE_UNIT_KEY = '_move_unit_v1'
+const MOVE_UNIT_KEY = STORAGE_KEYS.moveUnit
 const moveUnit = ref((() => { try { return localStorage.getItem(MOVE_UNIT_KEY) === 'case' ? 'case' : 'unit' } catch (_) { return 'unit' } })())
 function setMoveUnit(u) { moveUnit.value = u; try { localStorage.setItem(MOVE_UNIT_KEY, u) } catch (_) {} }
 const hasCaseItems = computed(() => allItems.value.some(i => packOf(i, config).caseSize > 1))

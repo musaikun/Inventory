@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { packOf, unitChoices, stepFor, breakdown, packLabel } from './packUnits.js'
+import { packOf, unitChoices, breakdown, packLabel } from './packUnits.js'
 
 const cfg = {
   units: { 紙カップ: '個', ソース: '袋', 牛乳: '本' },
@@ -15,13 +15,6 @@ describe('包装（ケース・間の単位・1個・D-050）', () => {
     expect(breakdown(615, p)).toBe('1ケース＋2袋＋15個')
     expect(breakdown(1000, p)).toBe('2ケース')
     expect(breakdown(30, p)).toBe('')
-  })
-  it('＋−: 決めていなければ ＋はケース・−は1個。決めていればその単位', () => {
-    expect(stepFor(1, packOf('紙カップ', cfg))).toBe(500)
-    expect(stepFor(-1, packOf('紙カップ', cfg))).toBe(1)
-    expect(stepFor(1, packOf('牛乳', cfg))).toBe(1)
-    expect(stepFor(1, packOf('ソース', cfg))).toBe(1)
-    expect(stepFor(1, packOf('無い', cfg))).toBe(1)
   })
   it('入数1の袋（液体）はケースにしない。半端はそのまま', () => {
     const p = packOf('ソース', cfg)

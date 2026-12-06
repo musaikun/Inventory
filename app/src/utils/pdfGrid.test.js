@@ -3,7 +3,7 @@
  * 「列が1本足りない」「右段が消えた」という形で人の側に出てくる。
  */
 import { describe, it, expect } from 'vitest'
-import { pdfPagesToRows, pdfPagesToCsv, pdfPagesToTable, suggestEdge } from './pdfGrid.js'
+import { pdfPagesToRows, rowsToCsv, pdfPagesToTable, suggestEdge } from './pdfGrid.js'
 
 /** 読み方向(rotate=0)のトークンを作る。w は pdfjs の item.width 相当 */
 const t = (text, x, y, w) => ({ text, x, y, w: w ?? text.length * 6 })
@@ -29,7 +29,7 @@ describe('pdfPagesToRows — 1段の表', () => {
   })
 
   it('CSVにするとカンマ区切りの表になる', () => {
-    expect(pdfPagesToCsv([PLAIN]).split('\r\n')[1]).toBe('豚バラ,kg,1200')
+    expect(rowsToCsv(pdfPagesToRows([PLAIN])).split('\r\n')[1]).toBe('豚バラ,kg,1200')
   })
 
   it('複数ページは縦に積む（列の位置はページ間で共通）', () => {
@@ -203,7 +203,7 @@ describe('pdfPagesToRows — 紙のくせ', () => {
 
   it('カンマを含む品目名でも列が割れない', () => {
     const page = { rotate: 0, tokens: [t('レモン,国産', 30, 720, 60), t('個', 150, 720), t('80', 220, 720)] }
-    expect(pdfPagesToCsv([page])).toBe('"レモン,国産",個,80')
+    expect(rowsToCsv(pdfPagesToRows([page]))).toBe('"レモン,国産",個,80')
   })
 })
 

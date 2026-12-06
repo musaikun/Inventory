@@ -4,9 +4,9 @@
  * 1か月までは端末にある分で出し、3か月・1年はサーバーから取り寄せる（端末の一覧には足さない）。
  * 進行中だったものは押すと経過（ProgressSheet）を開ける。定期のチェック表は「定期の記録」へ。
  */
-import { useEscapeKey, useLayerWhile } from '../composables/useEscapeKey.js'
+import { useEscapeKey } from '../composables/useEscapeKey.js'
 import KindTag from './KindTag.vue'
-import { ref, computed, watch, onUnmounted } from 'vue'
+import { ref, computed, watch } from 'vue'
 import LineIcon from './LineIcon.vue'
 import { aliveTasks } from '../composables/useTasks.js'
 import { loadTasksFromD1 } from '../composables/useStore.js'

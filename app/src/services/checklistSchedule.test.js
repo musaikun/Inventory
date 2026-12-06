@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { scheduledOn, dayRun, dayChecklist, checklistsOn, checklistHistory, repeatLabel, whenLabel, runKey, weekMarks, currentSlot, upcoming, WHOLE } from './checklistSchedule.js'
+import { scheduledOn, dayRun, dayChecklist, checklistsOn, checklistHistory, repeatLabel, whenLabel, runKey, WHOLE } from './checklistSchedule.js'
 
 const items = [{ id: 'a', text: 'ガスの元栓' }, { id: 'b', text: 'ダスター漂白' }]
 const cl = (o = {}) => ({ id: 'c1', name: '退店チェック', items, repeat: 'daily', repeatDays: null, startDate: '2026-10-01', dueTimes: [], ...o })
@@ -64,12 +64,7 @@ describe('ルーティンの予定', () => {
     expect(dayChecklist(r, runs, '2026-10-20').complete).toBe(true)
   })
 
-  it('これから: 今日は出ない毎週・毎月のものを近い順に', () => {
-    const list = [cl({ id: 'w', name: '大掃除', repeat: 'weekly', repeatDays: '6' }), cl({ id: 'm', name: '発注書', repeat: 'monthly', repeatDays: '1' }), cl({ id: 'd', name: '毎日' })]
-    expect(upcoming(list, '2026-10-20').map(x => [x.cl.name, x.date])).toEqual([['大掃除', '2026-10-24'], ['発注書', '2026-11-01']])
-  })
-
-  it('1日に何回も: 回ごとの進み具合・今やる回・この7日', () => {
+  it('1日に何回も: 回ごとの進み具合', () => {
     const c = cl({ dueTimes: ['10:00', '15:00', '21:00'], startDate: '2026-10-10' })
     const runs = {
       [runKey('c1', '2026-10-20', '10:00')]: { items, marks: { a: { s: 'done' }, b: { s: 'done' } } },
@@ -79,10 +74,7 @@ describe('ルーティンの予定', () => {
     }
     const d = dayChecklist(c, runs, '2026-10-20')
     expect([d.doneSlots, d.totalSlots, d.complete]).toEqual([1, 3, false])
-    expect(currentSlot(d, '16:30').slot).toBe('15:00')
-    expect(currentSlot(d, '09:00').slot).toBe('15:00')
     expect(dayChecklist(c, runs, '2026-10-19').complete).toBe(true)
-    expect(weekMarks(c, runs, '2026-10-20').map(w => w.mark)).toEqual(['n', 'n', 'n', 'n', 'n', 'y', 't'])
     // 時刻を変えても、前の時刻で✓した回は記録から出る
     const moved = cl({ dueTimes: ['11:00'], startDate: '2026-10-10' })
     expect(dayChecklist(moved, runs, '2026-10-19').slots.map(x => x.slot)).toEqual(['10:00', '11:00', '15:00', '21:00'])

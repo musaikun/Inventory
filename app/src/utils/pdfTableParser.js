@@ -161,22 +161,6 @@ export function toReadingCoords(x, y, rotate) {
 }
 
 /**
- * この紙に同じ形の表が何枚並んでいるか（段組みの数）を、見出しから見積もる。
- * 手動で列を指定する画面が「右の表の列も指定してください」と言えるようにするためのもの。
- * 見出しが見つからなければ 0（分からない）を返す ── 推測で断定しない。
- */
-const NAME_HEADER_RE = /^(品目名|商品名|品名|名称)$/
-export function detectSectionCount(items) {
-  if (!Array.isArray(items) || items.length < 6) return 0
-  const header = _findHeader(_clusterRows(items))
-  if (header) return _splitSections(header.cells).length
-  // 回転している帳票（rotate=90）では、行クラスタリングも見出し検出も効かない。
-  // 実物の棚卸記入表がこれで、そこでこそ段の数を知りたい。
-  // 「商品名」のような品目名の見出しが1ページに何度出るかを、そのまま段の数とみなす。
-  return items.filter(i => NAME_HEADER_RE.test(normText(i.text))).length
-}
-
-/**
  * 汎用テーブル解析。items = [{ text, x, y }]（rotate=0の読み方向座標）。
  * @returns {Array<{name,unit,price,category,code,packQty,prevMonth}>}
  */

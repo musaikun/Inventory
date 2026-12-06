@@ -8,7 +8,7 @@ import { cleanupExpiredSecurityRecords } from './rateLimiter.js'
 import { cleanupStaffRecords } from './staffHandler.js'
 import { moveConfigSplit } from './storeHandler.js'
 import { sealLedgers } from './ledgerSeal.js'
-import { normalizePrefs, planNotifications, usualHour, DEFAULT_HOUR, jstParts, SENT_KEEP_DAYS } from './pushPlan.js'
+import { prefsFor, planNotifications, usualHour, DEFAULT_HOUR, jstParts, SENT_KEEP_DAYS } from './pushPlan.js'
 
 const MAX_PUSH_ENDPOINT_CHARS = 2048
 
@@ -96,19 +96,17 @@ export async function savePushSubscription(db, shopCode, sub, actorId = null) {
     return { _status: 409, code: 'subscription_conflict', error: 'このPush購読は別の店舗に登録されています' }
   }
 
-  // 通知の設定（端末ごと）。送られてこなければ今の設定を残す（古い端末は送らない）
-  const prefsJson = sub.prefs !== undefined ? JSON.stringify(normalizePrefs(sub.prefs)) : null
+  // 以前の端末は通知の設定（prefs）も送ってくるが、読まない（2026-10-16 から設定は無い）
   const result = await db.prepare(`
-    INSERT INTO push_subscriptions (shop_code, endpoint, p256dh, auth, prefs_json, actor_id)
-    VALUES (?, ?, ?, ?, ?, ?)
+    INSERT INTO push_subscriptions (shop_code, endpoint, p256dh, auth, actor_id)
+    VALUES (?, ?, ?, ?, ?)
     ON CONFLICT(endpoint) DO UPDATE SET
       p256dh     = excluded.p256dh,
       auth       = excluded.auth,
-      prefs_json = COALESCE(excluded.prefs_json, push_subscriptions.prefs_json),
       actor_id   = COALESCE(excluded.actor_id, push_subscriptions.actor_id),
       updated_at = datetime('now')
     WHERE push_subscriptions.shop_code = excluded.shop_code
-  `).bind(shopCode, validated.endpoint, validated.p256dh, validated.auth, prefsJson, actorId || null).run()
+  `).bind(shopCode, validated.endpoint, validated.p256dh, validated.auth, actorId || null).run()
   if (Number(result?.meta?.changes ?? 1) === 0) {
     return { _status: 409, code: 'subscription_conflict', error: 'このPush購読は別の店舗に登録されています' }
   }
@@ -127,18 +125,20 @@ export async function deletePushSubscription(db, shopCode, endpoint) {
   return { ok: true }
 }
 
-/** PUT /store/:code/push/prefs … この端末の通知の設定を変える（購読済みの端末だけ） */
-export async function savePushPrefs(db, shopCode, body, actorId = null) {
+/**
+ * PUT /store/:code/push/prefs … この端末が誰のものかを揃える（購読済みの端末だけ）。
+ * 道の名前は通知の設定があったころのまま（以前の端末も呼ぶ）。送られてくる prefs は読まない。
+ * スタッフが入れ替わった共有端末でも、起動・ログインのたびに今の人へ揃う
+ */
+export async function savePushOwner(db, shopCode, body, actorId = null) {
   const endpoint = _normalizePushEndpoint(body?.endpoint)
   if (!endpoint) return { _status: 400, code: 'invalid_subscription', error: 'Push購読情報が不正です' }
-  const prefs = normalizePrefs(body?.prefs)
-  // 誰の端末か（スタッフが入れ替わった共有端末でも、設定を送るたびに今の人へ揃う）
-  const result = await db.prepare('UPDATE push_subscriptions SET prefs_json = ?, actor_id = COALESCE(?, actor_id), updated_at = datetime(\'now\') WHERE shop_code = ? AND endpoint = ?')
-    .bind(JSON.stringify(prefs), actorId || null, shopCode, endpoint).run()
+  const result = await db.prepare('UPDATE push_subscriptions SET actor_id = COALESCE(?, actor_id), updated_at = datetime(\'now\') WHERE shop_code = ? AND endpoint = ?')
+    .bind(actorId || null, shopCode, endpoint).run()
   if (Number(result?.meta?.changes ?? 0) === 0) {
     return { _status: 404, code: 'not_subscribed', error: 'この端末は通知を受け取る設定になっていません' }
   }
-  return { ok: true, prefs }
+  return { ok: true }
 }
 
 /** POST /store/:code/push/test … この端末へ試しの通知を1件送る */
@@ -234,7 +234,7 @@ export async function handleCron(env) {
 }
 
 /**
- * 毎時の通知（User決定 2026-10-05）。端末ごとの設定（prefs_json）で、いま送るものを決めて送る。
+ * 毎時の通知（User決定 2026-10-05）。いま送るものを決めて送る（設定は全員同じ。時刻だけ人ごと・pushPlan.js）。
  * 同じ通知は push_sent の印で一度だけ。店舗のデータは、その店に今送るものがありそうなときだけ読む。
  */
 export async function sendScheduledPushes(env, now) {
@@ -252,7 +252,7 @@ export async function sendScheduledPushes(env, now) {
   for (const [shop, list] of byShop) {
     // 日付で知らせる通知の時刻は、その人がいつも最初にアプリを開く時刻（User決定 2026-10-16）
     const hours = await _usualHours(db, shop, now)
-    for (const x of list) x.prefs = normalizePrefs(null, hours.get(x.sub.actor_id) ?? DEFAULT_HOUR)
+    for (const x of list) x.prefs = prefsFor(hours.get(x.sub.actor_id) ?? DEFAULT_HOUR)
     const daily = list.some(x => x.prefs.hour === t.hour)
     const order = list.some(x => x.prefs.orderDeadline.on)
     let lastCompletedAt = null, staleSessionIds = [], openTasks = [], schedules = []
@@ -325,7 +325,7 @@ function _taskWhen(task) {
 export async function notifyTaskAdded(env, shopCode, task, exceptEndpoint = '') {
   if (!env.DB || !env.VAPID_PUBLIC_KEY) return
   const { results: subs } = await env.DB.prepare(
-    'SELECT endpoint, p256dh, auth, prefs_json, actor_id FROM push_subscriptions WHERE shop_code = ?',
+    'SELECT endpoint, p256dh, auth, actor_id FROM push_subscriptions WHERE shop_code = ?',
   ).bind(shopCode).all()
   const who = task?.createdBy ? `${task.createdBy}さん` : 'だれか'
   const when = _taskWhen(task)
@@ -355,7 +355,7 @@ async function _adminActorIds(db, shopCode) {
 export async function notifyTaskAssigned(env, shopCode, task, exceptEndpoint = '') {
   if (!env.DB || !env.VAPID_PUBLIC_KEY || task?.assign !== 'person' || !task.assigneeId) return
   const { results: subs } = await env.DB.prepare(
-    'SELECT endpoint, p256dh, auth, prefs_json FROM push_subscriptions WHERE shop_code = ? AND actor_id = ?',
+    'SELECT endpoint, p256dh, auth FROM push_subscriptions WHERE shop_code = ? AND actor_id = ?',
   ).bind(shopCode, task.assigneeId).all()
   for (const sub of (subs ?? [])) {
     if (exceptEndpoint && sub.endpoint === exceptEndpoint) continue

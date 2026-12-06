@@ -19,7 +19,7 @@ import { localDateKey } from '../utils/localDate.js'
 // embedded: ホームの「履歴」タブに置くとき。見出しと戻るを出さず、高さはホームの見出しと下部ナビを除いた分
 // inJournal: 日誌の「月」として置くとき（2026-10-09）。今日の行・新着の知らせ・カレンダー／一覧の切り替えは日誌側にあるので出さない。
 // 日付を押すとモーダルではなく pickDay（日誌の「1日」へ。日誌の中も外も・2026-10-13）
-const props = defineProps({ embedded: { type: Boolean, default: false }, inJournal: { type: Boolean, default: false } })
+defineProps({ embedded: { type: Boolean, default: false }, inJournal: { type: Boolean, default: false } })
 const emit = defineEmits(['back', 'viewSession', 'openUpgrade', 'pickDay'])
 
 // 天気（Open-Meteo・任意）。位置情報許可でカレンダーに気温・降水・天気を表示。

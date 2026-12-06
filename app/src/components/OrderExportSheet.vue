@@ -3,8 +3,8 @@
  * 発注の書き出し（User決定 2026-10-07）。発注を終えたとき・カレンダーの発注から開く。
  * 文面は送る人に任せ、品目名と数量だけを仕入先ごとに出す。端末の共有（LINE・メールなど）かコピーで送る。
  */
-import { useEscapeKey, useLayerWhile } from '../composables/useEscapeKey.js'
-import { ref, computed, onUnmounted } from 'vue'
+import { useEscapeKey } from '../composables/useEscapeKey.js'
+import { ref, computed } from 'vue'
 import { useConfig } from '../composables/useConfig.js'
 import { buildOrderExport, defaultExportAxis } from '../services/orderExport.js'
 

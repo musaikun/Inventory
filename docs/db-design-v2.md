@@ -132,7 +132,7 @@ CREATE TABLE sessions (
   status      TEXT NOT NULL DEFAULT 'active',  -- active|completed|incomplete
   item_count  INTEGER NOT NULL DEFAULT 0,
   total_value REAL,             -- 完了時の在庫金額（分析の起点）
-  archive_key TEXT,             -- R2 の生スナップショット格納キー
+  -- archive_key（R2 の生スナップショットの鍵）は使わないまま 0050（2026-12-06）で消した
   deleted_at  TEXT
 );
 CREATE INDEX idx_sessions_shop ON sessions(shop_code, started_at);
@@ -248,7 +248,7 @@ CREATE INDEX idx_deliveries_item ON deliveries(shop_code, item_name, received_at
 中身: 完了スナップショットの生JSON（全品目・auditLog・参加者）
 ```
 
-- 完了時：明細を `inventory_lines` に展開 ＋ 生JSONを R2 に保存 ＋ `sessions.archive_key` に記録。
+- 完了時：明細を `inventory_lines` に展開 ＋ 生JSONを R2 に保存（構想。`sessions.archive_key` は使わないまま 0050 で消した。作るときは改めて列を足す）。
 - 履歴画面：一覧は `sessions` から（軽い）、詳細は R2 から都度取得。
 
 ### 4.7 メンテナンス（Cron Trigger）
@@ -293,7 +293,7 @@ Step 1  スキーマv2マイグレーション（0003）
 
 Step 2  R2 バインディング追加（wrangler.toml）
         - 新規の完了スナップショットを R2 へ
-        - sessions.archive_key を記録
+        - 生スナップショットの鍵を記録（列は改めて足す）
         - 既存 store_history からの読み出しはフォールバックで維持
 
 Step 3  完了処理で inventory_lines へ明細展開を追加

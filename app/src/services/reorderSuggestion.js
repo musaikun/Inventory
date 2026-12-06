@@ -46,19 +46,3 @@ export function suggestReorderPoint(item, {
   return null
 }
 
-/**
- * 一括設定用に、品目ごとの提案をまとめて出す。
- * @returns {Array} [{ item, current, suggested, source, basis }]（提案が無い品目も含む）
- */
-export function suggestReorderPoints(items, { reorderPoints = {}, categoryOf = () => '', ...ctx } = {}) {
-  return (items || []).map(item => {
-    const s = suggestReorderPoint(item, { ...ctx, category: categoryOf(item) })
-    return {
-      item,
-      current:   reorderPoints?.[item] ?? null,
-      suggested: s?.value ?? null,
-      source:    s?.source ?? null,
-      basis:     s?.basis ?? '',
-    }
-  })
-}

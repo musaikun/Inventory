@@ -4,8 +4,8 @@
  * 棚卸はトーストだけでホームへ戻り、何を得たのかが画面に残らなかった。
  * 数字は履歴詳細のレポートと同じ buildSessionReport から出す（別の数え方を作らない）。
  */
-import { useEscapeKey, useLayerWhile } from '../composables/useEscapeKey.js'
-import { computed, onUnmounted } from 'vue'
+import { useEscapeKey } from '../composables/useEscapeKey.js'
+import { computed } from 'vue'
 import { canSeeMoney } from '../composables/useAuth.js'
 import { buildSessionReport } from '../services/sessionReport.js'
 import { stockGap } from '../services/stockGap.js'

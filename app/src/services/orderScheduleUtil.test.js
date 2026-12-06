@@ -1,11 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import {
-  weekdayLabel, hasSchedule, scheduleSummary, isOrderDay,
-  nextOrderDayLabel, deadlineStatus, todayOrderContext,
-  MAX_ORDER_SCHEDULES, normalizeSchedules, scheduleName, hasAnySchedule,
-  allOrderDays, orderIntervalDays, todaySchedules, nextScheduleOccurrence,
-  schedulesTodayContext, scheduleRows,
-} from './orderScheduleUtil.js'
+import { weekdayLabel, hasSchedule, scheduleSummary, isOrderDay, nextOrderDayLabel, deadlineStatus, MAX_ORDER_SCHEDULES, normalizeSchedules, scheduleName, hasAnySchedule, allOrderDays, orderIntervalDays, todaySchedules, nextScheduleOccurrence } from './orderScheduleUtil.js'
 
 // 2026-07-21 は火曜日
 const TUE = new Date(2026, 6, 21, 10, 0, 0)   // 火 10:00
@@ -54,11 +48,6 @@ describe('orderScheduleUtil', () => {
     expect(deadlineStatus({ days: [2] }, TUE).has).toBe(false)
   })
 
-  it('todayOrderContext: 発注日と非発注日で文言が変わる', () => {
-    expect(todayOrderContext(sched, TUE)).toBe('火曜の発注（次は金曜）')
-    expect(todayOrderContext(sched, WED)).toBe('発注日ではありません（次の発注は金曜）')
-    expect(todayOrderContext({ days: [] }, TUE)).toBe('')
-  })
 })
 
 // ── 複数スケジュール ────────────────────────────────────────────────────────
@@ -140,29 +129,6 @@ describe('orderScheduleUtil（複数スケジュール）', () => {
     expect(nextScheduleOccurrence(list, TUE)).toEqual({ dayLabel: '金', names: ['A', 'B'] })
   })
 
-  it('schedulesTodayContext は発注日/非発注日で文言が変わる', () => {
-    expect(schedulesTodayContext(multi(), TUE)).toBe('今日は「青果」の発注日（次は金曜の「青果」）')
-    expect(schedulesTodayContext(multi(), WED)).toBe('今日は発注日ではありません（次は金曜の「青果」）')
-    expect(schedulesTodayContext([], TUE)).toBe('')
-  })
-
-  it('scheduleRows は名前・曜日・今日か・締切を返す', () => {
-    const rows = scheduleRows(multi(), TUE)
-    expect(rows[0]).toMatchObject({
-      name: '青果', summary: '火・金 / 締切15:00', days: '火・金',
-      today: true, deadlineAt: '15:00', next: '金',
-    })
-    expect(rows[0].deadline.has).toBe(true)
-    expect(rows[1]).toMatchObject({ name: '肉', summary: '月', days: '月', today: false, deadlineAt: '' })
-    expect(rows[1].deadline.has).toBe(false)
-  })
-
   // カードは曜日と締切を別行に出すので、要約と分けた days / deadlineAt を持たせている。
   // 「あと◯時間」は今日の話なので、今日でない行には出さない（deadlineAt を使う）
-  it('scheduleRows の days は締切を含まない', () => {
-    const [row] = scheduleRows(normalizeSchedules([{ name: 'A', days: [1], deadline: '09:00' }]), TUE)
-    expect(row.days).toBe('月')
-    expect(row.deadlineAt).toBe('09:00')
-    expect(row.today).toBe(false)
-  })
 })

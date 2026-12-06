@@ -11,7 +11,7 @@
  * 通知は「受け取る」をONにしたら全部届く（User決定 2026-10-16）。種類ごとのオン・オフ、日数・時刻の選択はなくした。
  * 月末の棚卸は前日と当日、しばらく棚卸していないのは35日、発注の締切は1時間前。
  * 日付で知らせる通知の時刻（hour）は、その人がいつもその日に最初にアプリを開く時刻（usualHour）。記録が無ければ9時。
- * 以前の端末が送ってくる設定（prefs_json）は読まない（形だけ残す）
+ * 以前の端末が送ってくる設定（prefs）は読まない
  */
 export const DEFAULT_HOUR = 9
 export const DEFAULT_PREFS = Object.freeze({
@@ -26,7 +26,7 @@ export const DEFAULT_PREFS = Object.freeze({
 })
 
 /** いつも同じ設定（hour だけ人ごとに変わる） */
-export function normalizePrefs(_src, hour = DEFAULT_HOUR) {
+export function prefsFor(hour = DEFAULT_HOUR) {
   const d = DEFAULT_PREFS
   return {
     hour: Number.isInteger(hour) && hour >= 0 && hour <= 23 ? hour : DEFAULT_HOUR,
@@ -82,7 +82,7 @@ const _payload = (body, tag) => ({ title: 'pantops', body, tag, url: '/' })
  * いま送る通知を決める（1端末ぶん）。
  * @param {object} a
  * @param {Date}   a.now
- * @param {object} a.prefs           normalizePrefs 済み
+ * @param {object} a.prefs           prefsFor の結果
  * @param {string|null} a.lastCompletedAt  最後に終えた棚卸の時刻（ISO / 'YYYY-MM-DD HH:MM:SS'）
  * @param {string[]} a.staleSessionIds     始めて1日以上・7日以内の途中の棚卸
  * @param {{date:string, text:string}[]} a.openTasks  まだ終わっていないやること（今日〜7日後）

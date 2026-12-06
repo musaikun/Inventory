@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { parseGenericTable, extractRows, detectSectionCount, toReadingCoords } from './pdfTableParser.js'
+import { parseGenericTable, extractRows, toReadingCoords } from './pdfTableParser.js'
 
 // 実サンプルPDF（テキスト層あり・rotate=0）から抽出した座標を使う
 
@@ -166,24 +166,6 @@ describe('2段組みの手動指定', () => {
     expect(manual).toEqual(auto)
   })
 
-  it('段の数を見出しから見積もれる（指定不足をユーザーに言うため）', () => {
-    expect(detectSectionCount(page())).toBe(2)
-    expect(detectSectionCount([])).toBe(0)
-  })
-
-  it('回転した帳票（rotate=90）でも、品目名の見出しの数で段を数える', () => {
-    // 実物の棚卸記入表がこれ。行クラスタリングも見出し検出も効かないので、
-    // 見出し語の出現数をそのまま段の数とみなす。ここで0を返すと、
-    // いちばん段数を知りたい帳票で「分からない」になる。
-    const rotated = [
-      { text: '商品ｺｰﾄﾞ', x: 700, y: 539 }, { text: '商品名', x: 700, y: 500 },
-      { text: '単位', x: 700, y: 420 }, { text: '入数', x: 700, y: 380 },
-      { text: '商品ｺｰﾄﾞ', x: 700, y: 141 }, { text: '商品名', x: 700, y: 102 },
-      { text: '単位', x: 700, y: 22 }, { text: '入数', x: 700, y: -18 },
-    ]
-    expect(detectSectionCount(rotated)).toBe(2)
-  })
-
   it('段が1つのファイルの読み方は変えない', () => {
     const it = [
       { text: '品名', x: 30, y: 750 }, { text: '単価', x: 155, y: 750 },
@@ -192,7 +174,6 @@ describe('2段組みの手動指定', () => {
     ]
     const out = extractRows(it, [{ field: 'name', x: 30 }, { field: 'price', x: 155 }], { fromY: 750 })
     expect(out.map(p => `${p.name}:${p.price}`)).toEqual(['豚バラ:1200', '鶏もも:980'])
-    expect(detectSectionCount(it)).toBe(1)
   })
 })
 

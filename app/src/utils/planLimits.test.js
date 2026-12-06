@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest'
 import {
-  isPro, isProReviewEnvironment, canJoinRoom, canAddItem, remainingItemSlots,
+  isPro, isProReviewEnvironment, canJoinRoom, canAddItem,
   itemLimit, historyLimit, limitsEnforced, setFreeLimitsEnforced,
   FREE_DEVICE_LIMIT, FREE_ITEM_LIMIT, FREE_HISTORY_COUNT,
 } from './planLimits.js'
@@ -27,7 +27,6 @@ describe('上限を外している状態（現在の既定）', () => {
   })
 
   it('残り枠と上限は Infinity（画面に「残り0」を出さない）', () => {
-    expect(remainingItemSlots(9999)).toBe(Infinity)
     expect(itemLimit()).toBe(Infinity)
     expect(historyLimit()).toBe(Infinity)
   })
@@ -93,18 +92,6 @@ describe('planLimits（無料プラン制限）', () => {
     })
     it('無料: 0品目は追加可', () => {
       expect(canAddItem(0)).toBe(true)
-    })
-  })
-
-  describe('remainingItemSlots（残り登録可能数）', () => {
-    it('無料: 100品目なら残り50', () => {
-      expect(remainingItemSlots(100)).toBe(50)
-    })
-    it('無料: 上限到達なら残り0', () => {
-      expect(remainingItemSlots(150)).toBe(0)
-    })
-    it('無料: 上限超過でも負にならず0', () => {
-      expect(remainingItemSlots(200)).toBe(0)
     })
   })
 })

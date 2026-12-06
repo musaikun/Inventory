@@ -1,11 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import {
-  parseDeliveryImportCSV,
-  isDeliveryImportCSV,
-  normalizeDate,
-  normalizeType,
-  deliveryImportTemplateCSV,
-} from './deliveryImportParser.js'
+import { parseDeliveryImportCSV, normalizeDate, normalizeType, deliveryImportTemplateCSV } from './deliveryImportParser.js'
 
 describe('normalizeDate', () => {
   it('各種区切りを YYYY-MM-DD に正規化', () => {
@@ -29,16 +23,6 @@ describe('normalizeType', () => {
     expect(normalizeType('')).toBe('in')
     expect(normalizeType('出庫')).toBe('out')
     expect(normalizeType('廃棄')).toBe('out')
-  })
-})
-
-describe('isDeliveryImportCSV', () => {
-  it('日付・品目名・数量があれば true', () => {
-    expect(isDeliveryImportCSV('日付,品目名,数量\n2026-06-01,玉ねぎ,3')).toBe(true)
-  })
-  it('必須列が欠ければ false', () => {
-    expect(isDeliveryImportCSV('品目名,数量\n玉ねぎ,3')).toBe(false)
-    expect(isDeliveryImportCSV('')).toBe(false)
   })
 })
 

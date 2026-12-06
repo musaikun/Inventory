@@ -55,12 +55,6 @@ export function canAddItem(currentItemCount) {
   return currentItemCount < FREE_ITEM_LIMIT
 }
 
-// Freeプランで残り何品目登録できるか（上限が無ければ Infinity）
-export function remainingItemSlots(currentItemCount) {
-  if (!limitsEnforced()) return Infinity
-  return Math.max(0, FREE_ITEM_LIMIT - currentItemCount)
-}
-
 /** 登録できる品目数の上限（取込の切り詰めに使う）。上限が無ければ Infinity。 */
 export function itemLimit() {
   return limitsEnforced() ? FREE_ITEM_LIMIT : Infinity

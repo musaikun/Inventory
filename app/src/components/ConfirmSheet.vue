@@ -4,8 +4,8 @@
  * **訊いている間だけ mount する**（v-if）。useEscapeKey は mount 中ずっと「戻る」で閉じる層を
  * 積むので、出しっぱなしにすると何も出ていないのに戻るを1回食う。
  */
-import { useEscapeKey, useLayerWhile } from '../composables/useEscapeKey.js'
-import { onMounted, onUnmounted, ref } from 'vue'
+import { useEscapeKey } from '../composables/useEscapeKey.js'
+import { onMounted, ref } from 'vue'
 import { confirmState, answerConfirm } from '../composables/askConfirm.js'
 
 useEscapeKey(() => answerConfirm(false))

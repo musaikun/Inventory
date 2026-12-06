@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { matchRow, matchImportRows } from './deliveryImportMatch.js'
+import { matchRow } from './deliveryImportMatch.js'
 
 const ctx = {
   order: ['玉ねぎ', '鶏もも', 'コーヒー豆 ブラジル'],
@@ -43,17 +43,3 @@ describe('matchRow', () => {
   })
 })
 
-describe('matchImportRows', () => {
-  it('行ごとの解決と集計を返す', () => {
-    const rows = [
-      { name: '玉ねぎ', qty: 3 },       // matched
-      { name: 'たまねぎ', qty: 5 },     // matched (alias)
-      { name: 'コーヒー豆', qty: 1 },   // candidate
-      { name: '謎ZZ', qty: 2 },         // unmatched
-    ]
-    const { resolved, summary } = matchImportRows(rows, ctx)
-    expect(summary).toEqual({ matched: 2, candidate: 1, unmatched: 1 })
-    expect(resolved[0]).toMatchObject({ name: '玉ねぎ', qty: 3, match: { status: 'matched', item: '玉ねぎ' } })
-    expect(resolved[3].match.status).toBe('unmatched')
-  })
-})

@@ -30,13 +30,6 @@ export function unitChoices(pack) {
   return out
 }
 
-/** ＋−1回で動く数（在庫の単位） */
-export function stepFor(dir, pack) {
-  const size = k => (k === 'case' ? pack.caseSize : k === 'inner' ? pack.inner?.size : 1) || 1
-  if (pack.step) return size(pack.step)
-  return dir > 0 ? (pack.caseSize || 1) : 1
-}
-
 /** 「2ケース＋2袋＋15個」。ケースも間の単位も無い・1つ分に満たないときは ''。半端（小数）は最後の単位に残す */
 export function breakdown(qty, pack) {
   const q = Number(qty)

@@ -6,8 +6,8 @@
  * - mode='change': 設定の「暗証番号を変える」から。いつでも閉じられる
  * 今の番号 → 新しい番号（6桁・弱い並びは不可）を2回。サーバーは今の番号の間違いをログインと同じ回数に数える
  */
-import { useEscapeKey, useLayerWhile } from '../composables/useEscapeKey.js'
-import { ref, computed, onMounted, onUnmounted, nextTick } from 'vue'
+import { useEscapeKey } from '../composables/useEscapeKey.js'
+import { ref, computed, onMounted, nextTick } from 'vue'
 import PasswordReveal from './PasswordReveal.vue'
 import { changeOwnerPin, pinProblem, pinUpgrade, pinUpgradeOverdue } from '../composables/useAuth.js'
 

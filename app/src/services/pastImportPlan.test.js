@@ -8,7 +8,7 @@
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import {
-  buildPastImportPlan, withResolution, unresolvedConflicts,
+  buildPastImportPlan, withResolution,
   commitPastImport, cancelPastImport,
   mergeCommitResults, retryableDates, canCancelBatch,
   ON_CONFLICT_ADD, ON_CONFLICT_REPLACE, OUTCOME_FAILED, OUTCOME_UNKNOWN,
@@ -42,7 +42,6 @@ describe('buildPastImportPlan', () => {
   it('既定は非破壊（別セッションとして追加）', () => {
     const plan = buildPastImportPlan(snaps, { existing: [{ date: '2026-05-01', sessionId: 's', items: [] }] })
     expect(plan.days[0].resolution).toBe(ON_CONFLICT_ADD)
-    expect(unresolvedConflicts(plan)).toEqual([])
   })
 
   it('withResolution は計画を書き換えず、選択済みの複製を返す', () => {

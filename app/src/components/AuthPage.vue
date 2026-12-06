@@ -6,6 +6,7 @@ import { ref, onMounted } from 'vue'
 import { register, login, staffLogin, pinProblem, registrationOpen } from '../composables/useAuth.js'
 import { deviceId } from '../composables/useDeviceId.js'
 import PasswordReveal from './PasswordReveal.vue'
+import { STORAGE_KEYS } from '../utils/storageKeys.js'
 
 const emit = defineEmits(['done'])
 
@@ -16,8 +17,8 @@ const regOpen = ref(false)
 onMounted(async () => { regOpen.value = await registrationOpen() })
 
 // ── スタッフとしてログイン（段 2-1・店舗コード＋名前＋6桁の暗証番号）──────────
-const stCode    = ref(localStorage.getItem('_last_staff_code') ?? '')
-const stName    = ref(localStorage.getItem('_last_staff_name') ?? '')
+const stCode    = ref(localStorage.getItem(STORAGE_KEYS.lastStaffCode) ?? '')
+const stName    = ref(localStorage.getItem(STORAGE_KEYS.lastStaffName) ?? '')
 const stPin     = ref('')
 const stError   = ref('')
 const stLoading = ref(false)
@@ -29,7 +30,7 @@ async function onStaffLogin() {
   stLoading.value = true
   try {
     await staffLogin(code, stName.value.trim(), stPin.value, deviceId)
-    try { localStorage.setItem('_last_staff_code', code); localStorage.setItem('_last_staff_name', stName.value.trim()) } catch (_) {}
+    try { localStorage.setItem(STORAGE_KEYS.lastStaffCode, code); localStorage.setItem(STORAGE_KEYS.lastStaffName, stName.value.trim()) } catch (_) {}
     emit('done')
   } catch (e) {
     stError.value = e.message
