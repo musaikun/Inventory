@@ -34,7 +34,6 @@ import DayTimeline from './DayTimeline.vue'
 import ChecklistsPage from './ChecklistsPage.vue'
 import ProgressSheet from './ProgressSheet.vue'
 import RoutineRecords from './RoutineRecords.vue'
-import DoneHistory from './DoneHistory.vue'
 import ChecklistRunSheet from './ChecklistRunSheet.vue'
 import TaskAddSheet from './TaskAddSheet.vue'
 import ChecklistTemplatesPage from './ChecklistTemplatesPage.vue'
@@ -170,7 +169,6 @@ const picked = ref(null)     // 詳細の画面で開いているやること・
 // 消す（作った人とオーナー・未完了の間。D-070）
 const progOpen = ref(null)
 const recOpen = ref(null)    // { focus } ルーティンの記録
-const histOpen = ref(false)  // 済んだ業務の履歴（User 2026-11-18）
 const memoOpen = ref(false), memoText = ref('')
 function openMemo() { const n = getNote(date.value) || {}; memoText.value = n.text || ''; memoOpen.value = true }
 function saveMemo() { setNote(date.value, { text: memoText.value, tags: getNote(date.value)?.tags || [] }); memoOpen.value = false }
@@ -373,7 +371,7 @@ async function favChecklist(cl) {
     <button v-if="pendingOrders.length" type="button" class="jp-ord" @click="emit('receiveOrder', pendingOrders[0])">
       <span>まだ入庫していない発注 {{ pendingOrders.length }}件<small>{{ _md(pendingOrders[0].date) }}{{ pendingOrders[0].supplier ? ` ${pendingOrders[0].supplier}` : '' }} の発注を入庫にする</small></span><b>入れる ›</b>
     </button>
-    <JournalMonth :today="today" :focus="date" :selected="open ? date : ''" :info="dayInfo" :spans="monthSpans" @pick="pick" @span="openSpan" @history="histOpen = true" />
+    <JournalMonth :today="today" :focus="date" :selected="open ? date : ''" :info="dayInfo" :spans="monthSpans" @pick="pick" @span="openSpan" />
       </div>
     </div>
     <!-- ＋は1つだけ（2枚とも画面に固定の＋を持つと重なる）。一覧ではその日に、カレンダーでは今日で追加 -->
@@ -393,7 +391,6 @@ async function favChecklist(cl) {
     <TaskDetailPage v-if="picked" :key="picked.id" :task-id="picked.id" @close="picked = null" />
     <ChecklistsPage v-if="clPage" :key="clPage.historyOf?.id || 'list'" :history-of="clPage.historyOf" @close="clPage = null" @edit="cl => addSheet = { editOf: cl }" @open-run="x => clRun = x" @add="clPage = null; addSheet = { startKind: '' }" />
     <ProgressSheet v-if="progOpen" :task="progOpen" @close="progOpen = null" @finished="onFinished" @edit="x => { progOpen = null; addSheet = { editTaskOf: x } }" />
-    <DoneHistory v-if="histOpen" @close="histOpen = false" @open-progress="t => (progOpen = t)" @routine="recOpen = { focus: null }" />
     <RoutineRecords v-if="recOpen" :focus="recOpen.focus" @close="recOpen = null" @open-run="x => clRun = x" />
     <ChecklistRunSheet
       v-if="clRun" :cl="clRun.cl" :date="clRun.date" :slot="clRun.slot || ''" :can-copy="canCreate"

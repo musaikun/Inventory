@@ -1,13 +1,13 @@
-// アプリが自動で登録するやること（はじめにやること・導線に入っていない品目・User決定 2026-11-29）。
+// アプリが自動で登録するやること（はじめにやること・導線に入っていない品目・開きっぱなしの棚卸と発注）。
 // 決め方は services/autoTasks.js。ここはサーバーの一覧を取り込めたあとで、管理者の端末だけが書く
-//（消した行を知らないまま作り直さないため。消したかどうかは、どの端末でも同じ id の行で分かる）
+//（同じ id で二重に作らないため。サーバーの行を知ってから決める）
 import { shopCode } from './useStore.js'
 import { isAdmin, isAuthenticated } from './useAuth.js'
 import { localDateKey } from '../utils/localDate.js'
 import { planAutoTasks, autoPrefix } from '../services/autoTasks.js'
 import { autoTasksOf, addAutoTask, patchAutoTask, completeAutoTask } from './useTasks.js'
 
-/** @param {{ hasItems: boolean, places: number, missing: number }} st */
+/** @param {{ hasItems: boolean, places: number, missing: number, staleStock?: object|null, staleOrder?: object|null }} st */
 export function syncAutoTasks(st) {
   const code = shopCode.value
   if (!code || !isAuthenticated.value || !isAdmin.value) return []

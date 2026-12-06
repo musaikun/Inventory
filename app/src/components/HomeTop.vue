@@ -32,6 +32,7 @@ import { localDateKey } from '../utils/localDate.js'
 import { useSortSetup } from '../composables/useSortSetup.js'
 import { useConfig } from '../composables/useConfig.js'
 import { syncAutoTasks } from '../composables/useAutoTasks.js'
+import { playDone } from '../composables/useDoneFx.js'
 import { STORAGE_KEYS } from '../utils/storageKeys.js'
 
 const props = defineProps({
@@ -84,7 +85,8 @@ const R = 24, C = 2 * Math.PI * R
 const dash = computed(() => (total.value ? `${(doneCount.value / total.value) * C} ${C}` : `0 ${C}`))
 // 気になる順の一覧（今の時刻は1分ごとに更新して、遅れを数え直す）
 const nowHm = ref('')
-const _tickNow = () => { const d = new Date(); nowHm.value = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}` }
+const _nowDay = ref(localDateKey())   // 日付が変わったら、開きっぱなしの判定をし直す
+const _tickNow = () => { const d = new Date(); _nowDay.value = localDateKey(d); nowHm.value = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}` }
 _tickNow()
 let _nowTimer = null
 onMounted(() => { _nowTimer = setInterval(_tickNow, 60_000) })
@@ -183,13 +185,25 @@ const _taskOf = r => (r.ref?.type === 'task' ? aliveTasks.value.find(t => t.id =
 const quickable = r => { const t = _taskOf(r); return !!t && canToggleTask(t) }
 const undoOf = ref(null)   // { id, title }
 let _undoT = null
+// ○を押したら、その場で✓が弾み、カードが緑に光ってから消える（済んだ感・User 2026-12-06）。音は toggleTask が鳴らす
+const doneKey = ref('')
+let _doneT = null
 function quickCheck(r) {
   const t = _taskOf(r)
   if (!t || !canToggleTask(t)) { emit('openItem', r.ref); return }
-  if (!toggleTask(t.id)) return
-  undoOf.value = { id: t.id, title: r.title }
-  clearTimeout(_undoT); _undoT = setTimeout(() => { undoOf.value = null }, 4000)
+  if (doneKey.value) return
+  doneKey.value = r.key
+  const reduce = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
+  const go = () => {
+    doneKey.value = ''
+    if (!toggleTask(t.id)) return
+    undoOf.value = { id: t.id, title: r.title }
+    clearTimeout(_undoT); _undoT = setTimeout(() => { undoOf.value = null }, 4000)
+  }
+  if (reduce || import.meta.env.MODE === 'test') go()
+  else _doneT = setTimeout(go, 520)
 }
+onUnmounted(() => clearTimeout(_doneT))
 function undoCheck() {
   const u = undoOf.value
   undoOf.value = null; clearTimeout(_undoT)
@@ -201,7 +215,7 @@ onUnmounted(() => clearTimeout(_undoT))
 const celebrate = ref(false)
 let _celT = null
 watch(leftCount, (n, o) => {
-  if (n === 0 && o > 0 && total.value > 0) { celebrate.value = true; clearTimeout(_celT); _celT = setTimeout(() => { celebrate.value = false }, 1600) }
+  if (n === 0 && o > 0 && total.value > 0) { playDone({ all: true }); celebrate.value = true; clearTimeout(_celT); _celT = setTimeout(() => { celebrate.value = false }, 1600) }
 })
 onUnmounted(() => clearTimeout(_celT))
 
@@ -211,8 +225,15 @@ const joinWaiting = computed(() => aliveTasks.value.filter(t => t.kind === 'staf
 // ── ショートカット ──
 const { axesProgress, freeSlot, openSortAxis, addSortAxis, routeStats, openRoute } = useSortSetup()
 const { moveAxisToRoute, config: _cfg, itemCount: _itemCount } = useConfig()
+// 前の日に始めて終えていない棚卸・発注（開きっぱなし）も自動のやることに（User 2026-12-06）
+const _stale = sess => {
+  if (!sess?.id || !sess.startedAt) return null
+  const day = localDateKey(new Date(sess.startedAt))
+  return day < _nowDay.value ? { id: String(sess.id), day } : null
+}
 const _autoState = computed(() => ({
   hasItems: !!_cfg.isCustom && _itemCount.value > 0, places: routeStats.value.places.length, missing: routeStats.value.missing,
+  staleStock: _stale(props.activeSession), staleOrder: _stale(props.activeOrderSession), day: _nowDay.value,
 }))
 watch([_tasksPulled, () => JSON.stringify(_autoState.value)], () => { if (_tasksPulled.value) syncAutoTasks(_autoState.value) })
 // 品目リスト整理 = 棚卸の導線（店に1つ）と、品目並び替え（仕入先など2つまで）の2つに分ける（User決定 2026-10-30）
@@ -360,10 +381,12 @@ const gid = `ht-${Math.random().toString(36).slice(2, 8)}`
           <div class="ht-bh-main">
             <span :class="['ht-pr', { cel: celebrate }]" aria-hidden="true">
               <svg width="56" height="56" viewBox="0 0 56 56">
-                <circle cx="28" cy="28" :r="R" fill="none" stroke="#e2eef1" stroke-width="6" />
+                <circle class="ht-pr-trk" cx="28" cy="28" :r="R" fill="none" stroke="#e2eef1" stroke-width="6" />
                 <circle class="ht-pr-arc" cx="28" cy="28" :r="R" fill="none" :stroke="`url(#${gid})`" stroke-width="6" stroke-linecap="round" :stroke-dasharray="dash" transform="rotate(-90 28 28)" />
               </svg>
               <span>{{ doneCount }}/{{ total }}<small>済み</small></span>
+              <!-- 全部済んだら、輪から光の粒が散る -->
+              <template v-if="celebrate"><i v-for="n in 12" :key="n" class="ht-burst" :style="{ '--a': `${n * 30}deg`, '--d': `${(n % 3) * 40}ms` }"></i></template>
             </span>
             <span class="ht-bh-tx">
               <b>{{ leftCount ? `残り ${leftCount}件` : total ? 'ぜんぶ終わりました' : '本日の状況' }}</b>
@@ -391,7 +414,7 @@ const gid = `ht-${Math.random().toString(36).slice(2, 8)}`
           <header class="ht-bxh"><b>今日のやること</b><span>{{ status.todayCount }}</span></header>
           <template v-for="(r, i) in status.rows" :key="r.key">
             <div v-if="i === nowIdx" class="ht-now" aria-hidden="true">{{ nowHm }}</div>
-            <div class="ht-card" :data-key="r.key">
+            <div :class="['ht-card', { done: doneKey === r.key }]" :data-key="r.key">
               <button type="button" :class="['ht-ck', { open: !quickable(r) }]" :aria-label="quickable(r) ? `${r.title}を済みにする` : `${r.title}を開く`" @click="quickCheck(r)">
                 <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10" /></svg>
               </button>
@@ -421,7 +444,7 @@ const gid = `ht-${Math.random().toString(36).slice(2, 8)}`
         <!-- 過ぎたタスク: 期限を過ぎて、まだ済んでいないもの（User 2026-12-06） -->
         <section v-if="status.past.length" class="ht-box ps" aria-label="過ぎたタスク">
           <header class="ht-bxh"><b>過ぎたタスク</b><span>{{ status.past.length }}</span></header>
-          <div v-for="r in status.past" :key="r.key" class="ht-card" :data-key="r.key">
+          <div v-for="r in status.past" :key="r.key" :class="['ht-card', { done: doneKey === r.key }]" :data-key="r.key">
             <button type="button" :class="['ht-ck', { open: !quickable(r) }]" :aria-label="quickable(r) ? `${r.title}を済みにする` : `${r.title}を開く`" @click="quickCheck(r)">
               <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10" /></svg>
             </button>
@@ -615,13 +638,18 @@ const gid = `ht-${Math.random().toString(36).slice(2, 8)}`
 .ht-pr > span { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; font-weight: 900; font-size: 14px; line-height: 1.1; font-variant-numeric: tabular-nums; }
 .ht-pr small { font-size: 9px; color: var(--text-muted); font-weight: 700; }
 /* 1件1行 */
-.ht-bh { flex: none; display: flex; align-items: center; gap: 6px; margin: 0 14px 8px; padding: 10px 14px; border-radius: 20px;
-  background: rgba(255,255,255,.96); box-shadow: 0 6px 20px rgba(6,34,43,.12); }
-.ht-bh-main { flex: 1; min-width: 0; display: flex; gap: 12px; align-items: center; }
+.ht-bh { flex: none; position: relative; overflow: hidden; display: flex; align-items: center; gap: 6px; margin: 0 14px 10px; padding: 14px 16px; border-radius: 22px;
+  color: #fff; background: radial-gradient(120% 140% at 100% 0%, rgba(52,211,153,.35) 0%, rgba(52,211,153,0) 55%), linear-gradient(135deg, #0b2f3b 0%, #0e5d72 58%, #0f7f86 100%);
+  box-shadow: 0 10px 26px rgba(8, 47, 59, .28); }
+/* 見出しの右上にうっすら輪（アプリの輪と同じ形） */
+.ht-bh::after { content: ""; position: absolute; right: -36px; top: -44px; width: 150px; height: 110px; border-radius: 50%; border: 2px solid rgba(255,255,255,.14); transform: rotate(-18deg); pointer-events: none; }
+.ht-bh .ht-pr-trk { stroke: rgba(255,255,255,.16); }
+.ht-bh .ht-pr small { color: rgba(255,255,255,.75); }
+.ht-bh-main { position: relative; z-index: 1; flex: 1; min-width: 0; display: flex; gap: 14px; align-items: center; }
 .ht-bh-tx { min-width: 0; display: grid; gap: 2px; }
-.ht-bh-tx b { font-size: 18px; font-weight: 900; color: var(--text); font-variant-numeric: tabular-nums; }
-.ht-bh-tx small { font-size: 12px; font-weight: 700; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.ht-bh-tx small i { font-style: normal; font-weight: 900; color: var(--primary); }
+.ht-bh-tx b { font-size: 20px; font-weight: 900; color: #fff; letter-spacing: .02em; font-variant-numeric: tabular-nums; }
+.ht-bh-tx small { font-size: 12px; font-weight: 700; color: rgba(255,255,255,.8); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ht-bh-tx small i { font-style: normal; font-weight: 900; color: #67e8f9; }
 .ht-nw { flex: none; font-style: normal; font-size: 10px; font-weight: 900; color: #fff; background: #e11d48; border-radius: 6px; padding: 0 5px; line-height: 17px; }
 .ht-pr.cel .ht-pr-arc { animation: ht-cel 1.4s ease-out 1; }
 @keyframes ht-cel { 0% { filter: drop-shadow(0 0 0 rgba(34,211,238,0)); } 40% { filter: drop-shadow(0 0 9px rgba(34,211,238,.9)); } 100% { filter: drop-shadow(0 0 0 rgba(34,211,238,0)); } }
@@ -641,8 +669,23 @@ button.ht-card:active, .ht-card .ht-nm:active { background: #f4fafb; }
 .ht-fabs { position: absolute; right: 16px; bottom: calc(18px + env(safe-area-inset-bottom, 0px)); z-index: 3; display: flex; align-items: center; gap: 12px; }
 .ht-fab { width: 56px; height: 56px; border-radius: 50%; border: none; display: grid; place-items: center; cursor: pointer; box-shadow: 0 6px 18px rgba(6,34,43,.28); }
 .ht-fab.add { background: var(--btn-bg); color: var(--btn-fg); box-shadow: 0 6px 18px rgba(34, 211, 238, .45); }
-.ht-fab.cal { width: 48px; height: 48px; align-self: center; background: #fff; color: var(--primary, #0e7490); }
+.ht-fab.cal { width: 50px; height: 50px; border-radius: 16px; background: #fff; color: var(--primary, #0e7490); }   /* カレンダーは四角（＋と見分ける・User 2026-12-06） */
 .ht-fab:active { transform: scale(.96); }
+/* 済んだ瞬間: ○が緑に塗られて✓が弾み、カードが光ってから縮んで消える（User 2026-12-06） */
+.ht-card.done { animation: ht-done-card .52s ease-in forwards; pointer-events: none; }
+.ht-card.done .ht-ck { background: var(--ok, #22a55a); border-color: var(--ok, #22a55a); color: #fff; animation: ht-done-ck .34s cubic-bezier(.3,1.6,.5,1) both; }
+.ht-card.done .ht-nm b { text-decoration: line-through; text-decoration-color: rgba(34,165,90,.7); color: var(--text-muted); transition: color .2s; }
+@keyframes ht-done-ck { 0% { transform: scale(.6); } 60% { transform: scale(1.25); } 100% { transform: scale(1); } }
+@keyframes ht-done-card {
+  0% { box-shadow: 0 2px 10px rgba(6,34,43,.08); background: #fff; }
+  35% { box-shadow: 0 0 0 3px rgba(34,165,90,.25), 0 6px 18px rgba(34,165,90,.25); background: #f0fbf4; transform: scale(1.015); }
+  100% { opacity: 0; transform: translateX(24px) scale(.96); background: #f0fbf4; }
+}
+.ht-burst { position: absolute; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px; border-radius: 50%; background: #34d399; pointer-events: none;
+  animation: ht-burst .9s ease-out var(--d) both; }
+.ht-burst:nth-child(3n) { background: #67e8f9; } .ht-burst:nth-child(3n+1) { background: #fde68a; }
+@keyframes ht-burst { 0% { transform: rotate(var(--a)) translateY(0) scale(1); opacity: 1; } 100% { transform: rotate(var(--a)) translateY(-46px) scale(.3); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .ht-card.done, .ht-card.done .ht-ck, .ht-burst { animation: none; } }
 .ht-bxh { display: flex; align-items: center; gap: 6px; padding: 0 4px; }
 .ht-bxh::before { content: ""; width: 4px; height: 13px; border-radius: 2px; background: var(--c); }
 .ht-bxh b { font-size: 13px; font-weight: 900; letter-spacing: .06em; color: var(--c); text-shadow: 0 1px 0 rgba(255,255,255,.7); }

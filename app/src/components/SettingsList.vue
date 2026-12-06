@@ -15,6 +15,7 @@ import {
 } from '../composables/useAuth.js'
 import PinChangeSheet from './PinChangeSheet.vue'
 import { seasonBgOn, setSeasonBg } from '../composables/useSeasonBg.js'
+import { doneSoundOn, setDoneSound } from '../composables/useDoneFx.js'
 import { settingsSection } from '../composables/appMenuState.js'
 import { staffPageOpen } from '../composables/staffNav.js'
 import { pushSubscribed } from '../composables/usePush.js'
@@ -150,6 +151,11 @@ async function save() {
         <button type="button" class="sl-it" role="switch" :aria-checked="seasonBgOn" @click="setSeasonBg(!seasonBgOn)">
           <span class="sl-ic"><LineIcon name="leaf" /></span><span class="sl-tx"><b>季節の背景</b><small>ホームの背景を月ごとに変える</small></span>
           <span :class="['sl-val', { on: seasonBgOn }]">{{ seasonBgOn ? 'ON' : 'OFF' }}</span>
+        </button>
+        <!-- やることを済みにしたときの音（User 2026-12-06）。押すと切り替わる -->
+        <button type="button" class="sl-it" role="switch" :aria-checked="doneSoundOn" @click="setDoneSound(!doneSoundOn)">
+          <span class="sl-ic"><LineIcon name="volume" /></span><span class="sl-tx"><b>済んだときの音</b><small>やることを済みにしたときに鳴らす</small></span>
+          <span :class="['sl-val', { on: doneSoundOn }]">{{ doneSoundOn ? 'ON' : 'OFF' }}</span>
         </button>
         <button type="button" class="sl-it" @click="open('hints')">
           <span class="sl-ic"><LineIcon name="idea" /></span><span class="sl-tx"><b>消した説明を戻す</b><small>{{ hiddenHintCount ? `${hiddenHintCount}件` : '消した説明はありません' }}</small></span><span class="sl-ar" aria-hidden="true">›</span>

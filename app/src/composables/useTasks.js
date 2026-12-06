@@ -21,6 +21,7 @@ import { localDateKey } from '../utils/localDate.js'
 import { deviceName, actorId, isMeId } from './useDeviceId.js'
 import { isAdmin, can, currentStaff } from './useAuth.js'
 import * as R from '../../../shared/taskRights.js'
+import { playDone } from './useDoneFx.js'
 import { loadTasksFromD1, saveTaskToD1, markTaskInD1, loadTaskNotesFromD1, addTaskNoteToD1, setTaskResultHook } from './useStore.js'
 import { ownPushEndpoint } from './usePush.js'
 import { AUTO_BY } from '../services/autoTasks.js'
@@ -181,8 +182,8 @@ function _build(date, text, assign, dueTime, { visibility = null, progress = nul
 }
 
 // ── アプリが自動で作るやること（はじめにやること・導線に入っていない品目・User決定 2026-11-29）──
-// 中身は人のやることと同じ（管理者だけに見せる・人が済み・消すもできる）。id が 'auto_' で始まり、作った人は AUTO_BY。
-// 決まった id で作るので、消した行（deletedAt）が残っていれば二度と作らない（どの端末でも）。決め方は useAutoTasks.js
+// 中身は人のやることと同じ（管理者だけに見せる）。人は済みにするだけ（直す・消すは不可・D-070）。id が 'auto_' で始まり、作った人は AUTO_BY。
+// 決め方は services/autoTasks.js（前に消した行は無いものとして、別の id で出し直す）
 export { AUTO_BY }
 export const isAutoTask = t => typeof t?.id === 'string' && t.id.startsWith('auto_')
 export function autoTasksOf(prefix) { return _data.list.filter(t => t.id.startsWith(prefix)) }
@@ -272,9 +273,10 @@ export function toggleDenyReason(t) {
 export function toggleTask(id) {
   const t = _data.list.find(x => x.id === id)
   if (!t || !canToggleTask(t)) return null
-  if (t.assign === 'all') { markTask(t); return t }
+  if (t.assign === 'all') { if (!isMarkedByMe(t)) playDone(); markTask(t); return t }
   const me = _me()
   if (t.doneAt) return _patch(id, { doneAt: null, doneBy: null, doneById: null, ...R.undoKeep(t, me) })
+  playDone()   // 済んだ感（音・ふるえ・User 2026-12-06）
   // その日のうちに取り消した本人が付け直したら、元の完了時刻に戻す
   return _patch(id, { doneAt: R.redoDoneAt(t, me, _now(), localDateKey(), _dayLocal), doneBy: deviceName.value || '', doneById: me.id, prevDoneAt: null, prevDoneById: null })
 }
@@ -461,6 +463,7 @@ export function startTask(id) {
 export function finishProgress(id) {
   const t = _data.list.find(x => x.id === id)
   if (!t || !canProgress(t)) return null
+  playDone()
   return _patch(id, { doneAt: _now(), doneBy: deviceName.value || '', doneById: actorId() })
 }
 /**

@@ -32,13 +32,29 @@ describe('自動で登録するやること（User決定 2026-11-29）', () => {
     expect(planAutoTasks(S({ hasItems: true, places: 3, missing: 5 }), [route, byHand]))
       .toEqual([expect.objectContaining({ op: 'add', id: P + 'unrouted_x1' })])
   })
-  it('人が消したら、その種類は二度と出さない', () => {
+  it('前に人が消した行は無いものとして、条件がそろえば別の id で出し直す（今は消せない・User 2026-12-06）', () => {
     const route = { id: P + 'route', doneAt: 'x', doneBy: AUTO_BY }
     const gone = { id: P + 'unrouted', deletedAt: '2026-11-28T00:00:00Z', text: '導線に入っていない品目 4件' }
-    expect(planAutoTasks(S({ hasItems: true, places: 3, missing: 9 }), [route, gone])).toEqual([])
-    expect(planAutoTasks(S(), [{ id: P + 'items', deletedAt: 'x' }])).toEqual([])
+    expect(planAutoTasks(S({ hasItems: true, places: 3, missing: 9 }), [route, gone]))
+      .toEqual([expect.objectContaining({ op: 'add', id: P + 'unrouted_x1', text: '導線に入っていない品目 9件' })])
+    expect(planAutoTasks(S(), [{ id: P + 'items', deletedAt: 'x' }])).toEqual([expect.objectContaining({ op: 'add', id: P + 'items_x1' })])
     // 導線（route）の行と、入っていない品目（unrouted）の行は混ざらない
     expect(planAutoTasks(S({ hasItems: true }), [gone])).toEqual([expect.objectContaining({ op: 'add', id: P + 'route' })])
+  })
+  it('前の日に始めて終えていない棚卸・発注: セッションごとに出し、終えたら済み（User 2026-12-06）', () => {
+    const st = { id: 's_abc', day: '2026-11-27' }
+    expect(planAutoTasks(S({ hasItems: true, places: 1, staleStock: st }), [{ id: P + 'route', doneAt: 'x' }]))
+      .toEqual([{ op: 'add', id: P + 'stock_s_abc', text: '途中の棚卸を終える（11/27から）', note: expect.any(String) }])
+    const open = { id: P + 'stock_s_abc', date: '2026-11-28', text: '途中の棚卸を終える（11/27から）' }
+    expect(planAutoTasks(S({ hasItems: true, places: 1, staleStock: st }), [{ id: P + 'route', doneAt: 'x' }, open]))
+      .toEqual([{ op: 'patch', id: open.id, fields: { date: '2026-11-29' } }])
+    expect(planAutoTasks(S({ hasItems: true, places: 1, staleStock: null }), [{ id: P + 'route', doneAt: 'x' }, open]))
+      .toEqual([{ op: 'done', id: open.id }])
+    const next = { id: 's_def', day: '2026-11-28' }
+    expect(planAutoTasks(S({ hasItems: true, places: 1, staleStock: next }), [{ id: P + 'route', doneAt: 'x' }, { ...open, doneAt: 'y' }]))
+      .toEqual([expect.objectContaining({ op: 'add', id: P + 'stock_s_def' })])
+    expect(planAutoTasks(S({ hasItems: true, places: 1, staleOrder: { id: 'o1', day: '2026-11-28' } }), [{ id: P + 'route', doneAt: 'x' }]))
+      .toEqual([expect.objectContaining({ op: 'add', id: P + 'order_o1', text: '途中の発注を終える（11/28から）' })])
   })
   it('済んだ「品目を用意する」「導線を決める」は作り直さない。店舗コードが無ければ何もしない', () => {
     expect(planAutoTasks(S(), [{ id: P + 'items', doneAt: 'x', doneBy: '店長' }])).toEqual([])
