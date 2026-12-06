@@ -31,7 +31,7 @@
 - `cd app && npm run lint` OK・`npx vitest run` 269 files / 2352 passed・`npm run build` OK
 - `cd worker && npx vitest run` 75 files / 877 passed
 - `node scripts/check-docs-links.mjs` OK・`node scripts/check-api-contract.mjs` OK
-- E2E: 下のコミットの報告に結果を書く
+- E2E `cd e2e && npx playwright test --trace off`: 63 passed・1 failed（item-edit の名前変更が旧の入力欄を見ていた）→ 直して `tests/item-edit.spec.js` 2 passed
 
 ## 残件
 
