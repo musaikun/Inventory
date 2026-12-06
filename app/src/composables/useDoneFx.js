@@ -1,10 +1,11 @@
 import { ref } from 'vue'
 import { STORAGE_KEYS } from '../utils/storageKeys.js'
+import { scheduleDoneSound } from '../utils/doneSound.js'
 
 /**
  * やることを済みにしたときの「済んだ感」（音・ふるえ・User 2026-12-06）。
  * 音は端末ごとに切り替える（既定はオン・設定の「この端末」→「済んだときの音」）。
- * 音は端末で作る短い和音（ファイルを持たない）。鳴らせない端末・環境では何もしない
+ * 音は端末で作る短く乾いた音（`utils/doneSound.js`・ファイルを持たない）。鳴らせない端末・環境では何もしない
  */
 function _read() { try { return localStorage.getItem(STORAGE_KEYS.doneSound) !== '0' } catch (_) { return true } }
 export const doneSoundOn = ref(_read())
@@ -23,25 +24,14 @@ function _audio() {
   return _ctx
 }
 
-/** 済んだときに鳴らす（ド・ミ・ソを短く重ねる）。全部済んだときは高いドを足す */
+/** 済んだときに鳴らす（短く乾いた「しゅぽっ」）。全部済んだときは少し高くもう一度 */
 export function playDone({ all = false } = {}) {
-  try { navigator.vibrate?.(all ? [18, 60, 28] : 16) } catch (_) { /* ふるえない端末 */ }
+  try { navigator.vibrate?.(all ? [12, 70, 12] : 12) } catch (_) { /* ふるえない端末 */ }
   if (!doneSoundOn.value) return
   const ctx = _audio()
   if (!ctx) return
   try {
     if (ctx.state === 'suspended') ctx.resume?.()
-    const t0 = ctx.currentTime + 0.01
-    const notes = all ? [1046.5, 1318.5, 1568, 2093] : [1046.5, 1318.5, 1568]
-    notes.forEach((f, i) => {
-      const o = ctx.createOscillator(), g = ctx.createGain()
-      o.type = 'sine'; o.frequency.value = f
-      const t = t0 + i * 0.07
-      g.gain.setValueAtTime(0.0001, t)
-      g.gain.exponentialRampToValueAtTime(0.16, t + 0.015)
-      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.38)
-      o.connect(g); g.connect(ctx.destination)
-      o.start(t); o.stop(t + 0.4)
-    })
+    scheduleDoneSound(ctx, ctx.currentTime + 0.005, { all })
   } catch (_) { /* 鳴らせなくても済みにはなっている */ }
 }
