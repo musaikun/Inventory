@@ -10,9 +10,9 @@ PORT="${E2E_WORKER_PORT:-8787}"
 
 rm -rf "$STATE_DIR"
 mkdir -p "$STATE_DIR"
-for f in migrations/*.sql; do
-  npx wrangler d1 execute inventory-store --local --persist-to "$STATE_DIR" --file="$f" >/dev/null
-done
+# migration は番号順に1つのファイルへつないで1回で当てる（1本ずつ wrangler を起動すると50本で約50秒かかった）
+cat migrations/*.sql > "$STATE_DIR/all-migrations.sql"
+npx wrangler d1 execute inventory-store --local --persist-to "$STATE_DIR" --file="$STATE_DIR/all-migrations.sql" >/dev/null
 
 # 本番は新規登録を止めている（REGISTRATION_CLOSED）。E2E は店を作って試すので受け付ける
 # 品目の設定は E2E では行へ分ける側（on）で通す。本番の既定 dual は塊が正なので、従来の経路と同じ（CAP-001 段2）

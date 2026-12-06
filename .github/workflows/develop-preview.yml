@@ -39,12 +39,17 @@ jobs:
             app/package-lock.json
             worker/package-lock.json
             e2e/package-lock.json
+      # ブラウザは Playwright の版（e2e の lockfile）が同じ間は使い回す。OS の依存（apt）は毎回入れる
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('e2e/package-lock.json') }}
       - name: Install
         run: |
           npm ci --prefix worker
           npm ci --prefix app
           npm ci --prefix e2e
-          npx --prefix e2e playwright install --with-deps chromium
+          npx --prefix e2e playwright install --with-deps --only-shell chromium
       - name: Run E2E (core + smoke)
         working-directory: e2e
         run: npm run test:gate
@@ -75,12 +80,17 @@ jobs:
             app/package-lock.json
             worker/package-lock.json
             e2e/package-lock.json
+      # ブラウザは Playwright の版（e2e の lockfile）が同じ間は使い回す。OS の依存（apt）は毎回入れる
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('e2e/package-lock.json') }}
       - name: Install
         run: |
           npm ci --prefix worker
           npm ci --prefix app
           npm ci --prefix e2e
-          npx --prefix e2e playwright install --with-deps chromium
+          npx --prefix e2e playwright install --with-deps --only-shell chromium
       - name: App UI unit tests
         id: unit
         continue-on-error: true
@@ -115,9 +125,10 @@ jobs:
             e2e/test-results
           retention-days: 7
 
-  test-build-deploy:
-    name: Test, build, and deploy develop preview
-    needs: e2e
+  # 芯の unit・経路の突き合わせ・本番向けの build は、E2E と同時に回す（待ち時間を重ねない）。
+  # 出来上がった画面（app/dist）は artifact にして、下の deploy が E2E と両方通ったときだけ出す
+  unit-build:
+    name: Unit tests and build
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -136,6 +147,7 @@ jobs:
       - name: Docs check
         run: node scripts/check-docs-links.mjs
 
+      # どちらも先に lint の no-undef を回す
       - name: Install and test Worker
         working-directory: worker
         run: |
@@ -178,12 +190,32 @@ jobs:
           VITE_PUBLIC_ORIGIN: https://develop.inventory-app-c40.pages.dev
         run: npm run build
 
+      - name: Keep the built app for deploy
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-dist
+          path: app/dist
+          include-hidden-files: true
+          retention-days: 1
+
+  # 関門（E2E と unit-build）が両方通ったときだけ、同じ commit で build した画面を出す
+  deploy:
+    name: Deploy develop preview
+    needs: [e2e, unit-build]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Get the built app
+        uses: actions/download-artifact@v4
+        with:
+          name: app-dist
+          path: app/dist
+
       - name: Deploy develop preview to Cloudflare Pages
         uses: cloudflare/wrangler-action@v3
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ env.CLOUDFLARE_ACCOUNT_ID }}
-          command: pages deploy app/dist --project-name=${{ env.PAGES_PROJECT }} --branch=${{ env.PAGES_BRANCH }}
+          command: pages deploy app/dist --project-name=${{ env.PAGES_PROJECT }} --branch=${{ env.PAGES_BRANCH }} --commit-hash=${{ github.sha }}
           gitHubToken: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Write preview URL

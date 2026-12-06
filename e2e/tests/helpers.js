@@ -1,7 +1,8 @@
 // 画面操作の共通手順。文言で探す（ユーザーが見ているものと同じ物を押す）。
 import { expect } from '@playwright/test'
-import { execFileSync } from 'node:child_process'
+import { readdirSync } from 'node:fs'
 import path from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 
 // playwright は e2e/ で起動する（npx playwright test・CI も working-directory: e2e）。
 // このファイルは CommonJS に変換されるので import.meta は使えない
@@ -16,12 +17,17 @@ export function resetRegisterLimit() {
   localSql("DELETE FROM ip_attempts WHERE kind = 'register'")
 }
 
-/** E2E のローカル D1（e2e/.state）にだけ SQL を流す。テストの前提を作る用（本番・preview には触れない） */
+/**
+ * E2E のローカル D1（e2e/.state）にだけ SQL を流す。テストの前提を作る用（本番・preview には触れない）。
+ * Worker（wrangler dev）が開いている SQLite のファイルへ直接書く。以前は 1 回ごとに `npx wrangler d1 execute` を
+ * 起動しており、1 回およそ 1 秒かかっていた（店を作るたびに呼ぶので E2E の時間の半分近く）
+ */
 export function localSql(command) {
-  execFileSync('npx', ['wrangler', 'd1', 'execute', 'inventory-store', '--local',
-    '--persist-to', process.env.E2E_STATE_DIR || path.join(E2E_DIR, '.state'),
-    '--command', command],
-  { cwd: path.join(E2E_DIR, '..', 'worker'), stdio: 'ignore' })
+  const dir = path.join(process.env.E2E_STATE_DIR || path.join(E2E_DIR, '.state'), 'v3', 'd1', 'miniflare-D1DatabaseObject')
+  const files = readdirSync(dir).filter(f => f.endsWith('.sqlite'))
+  if (files.length !== 1) throw new Error(`E2E の D1 のファイルが1つに決まらない: ${dir} (${files.join(', ')})`)
+  const db = new DatabaseSync(path.join(dir, files[0]))
+  try { db.exec('PRAGMA busy_timeout = 5000'); db.exec(command) } finally { db.close() }
 }
 
 export const PIN = '583920'   // オーナーの暗証番号は6桁（D-036）

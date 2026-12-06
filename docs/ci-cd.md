@@ -139,6 +139,8 @@ command/step、環境、未検証範囲を残します。
 deployはせず、secretsも使いません。並行セッションのbranchが壊れていても`develop`へ合流するまで分からなかったためです。
 `develop-preview.yml`も、testの前に同じdocs検査（`node scripts/check-docs-links.mjs`）を行います。
 2026-11-24から`develop-preview.yml`でも`e2e` jobを回し、**E2Eが通ったときだけ**test・build・previewのdeployへ進みます（`needs: e2e`）。
+2026-12-06 から、芯の unit・経路の突き合わせ・本番向け build（`unit-build` job）を `e2e` job と同時に回し、両方通ったときだけ `deploy` job が build 済みの `app/dist`（artifact）を出します（`needs: [e2e, unit-build]`）。push から画面が出るまで約5分 → 2分台が目安。
+E2E の起動は、migration をつないで1回で当てる（`e2e/scripts/start-worker.sh`）、テストの前提の SQL は `node:sqlite` で手元の D1 へ直接流す（`e2e/tests/helpers.js` の `localSql`）、ブラウザは `~/.cache/ms-playwright` をキャッシュする、の3つで縮めた。
 
 **2026-12-06 から関門を芯のテストと画面の最小確認に絞った（D-069・[テストの基準](standards/testing.md)）。**
 `develop-preview.yml`・`production-backend.yml`・`pro-review.yml`・`ci.yml` は、Node 24で次を実行します。

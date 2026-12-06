@@ -86,12 +86,17 @@ jobs:
             app/package-lock.json
             worker/package-lock.json
             e2e/package-lock.json
+      # ブラウザは Playwright の版（e2e の lockfile）が同じ間は使い回す。OS の依存（apt）は毎回入れる
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('e2e/package-lock.json') }}
       - name: Install
         run: |
           npm ci --prefix worker
           npm ci --prefix app
           npm ci --prefix e2e
-          npx --prefix e2e playwright install --with-deps chromium
+          npx --prefix e2e playwright install --with-deps --only-shell chromium
       - name: Run E2E (core + smoke)
         working-directory: e2e
         run: npm run test:gate
@@ -122,12 +127,17 @@ jobs:
             app/package-lock.json
             worker/package-lock.json
             e2e/package-lock.json
+      # ブラウザは Playwright の版（e2e の lockfile）が同じ間は使い回す。OS の依存（apt）は毎回入れる
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('e2e/package-lock.json') }}
       - name: Install
         run: |
           npm ci --prefix worker
           npm ci --prefix app
           npm ci --prefix e2e
-          npx --prefix e2e playwright install --with-deps chromium
+          npx --prefix e2e playwright install --with-deps --only-shell chromium
       - name: App UI unit tests
         id: unit
         continue-on-error: true
