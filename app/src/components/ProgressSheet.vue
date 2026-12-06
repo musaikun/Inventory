@@ -1,6 +1,6 @@
 <script setup>
 /**
- * 進行中のやること1件（下のシート・User決定 2026-10-23・モック docs/mocks/journal-inprogress.html ②③）。
+ * 進行中のやること1件（ほかのやること・イベントと同じく、重ねて開くページ・User 2026-12-06。以前は下のシート）。
  * - 状態（進行中／待ち／済み）・待っているもの・期限・担当（「次に見る日」はやめた・User決定 2026-10-28）
  * - 手順（任意・小さなチェック）
  * - 経過: 1行ずつ、時刻と人つき（サーバーが刻む・足していくだけ）。ここを見れば引き継ぎがいらない
@@ -95,9 +95,14 @@ useEscapeKey(() => emit('close'))
 
 <template>
   <Teleport to="body">
-    <div class="ps-bg pt-fade" @click.self="emit('close')">
-      <div class="ps pt-sheet" role="dialog" :aria-label="t.text">
-        <div class="ps-h"><b>{{ t.text }}</b><button type="button" class="ps-x" aria-label="閉じる" @click="emit('close')">✕</button></div>
+    <div class="ps-pg pt-page" role="dialog" :aria-label="t.text">
+      <header class="ps-top">
+        <button type="button" class="ps-back" @click="emit('close')">‹ 戻る</button>
+        <span class="ps-kind">進行中</span>
+        <span class="ps-sp" aria-hidden="true"></span>
+      </header>
+      <div class="ps">
+        <h2 class="ps-h">{{ t.text }}</h2>
         <p v-if="done" class="ps-done">✓ 済み ・ {{ at(t.doneAt) }} {{ t.doneBy || '' }}</p>
         <button v-if="done && canReopen" type="button" class="ps-reopen" @click="reopen">進行中に戻す</button>
         <p v-else-if="reopenDeny" class="ps-reopen-no">{{ reopenDeny }}</p>
@@ -160,17 +165,22 @@ useEscapeKey(() => emit('close'))
 </template>
 
 <style scoped>
-.ps-bg { position: fixed; inset: 0; z-index: 125; background: rgba(15,23,42,.4); display: flex; align-items: flex-end; justify-content: center; }
-.ps { width: 100%; max-width: 600px; max-height: 90vh; overflow-y: auto; background: var(--surface); border-radius: 22px 22px 0 0; padding: 16px 16px calc(18px + env(safe-area-inset-bottom)); display: grid; gap: 10px; box-sizing: border-box; }
-.ps-h { display: flex; align-items: center; gap: 8px; } .ps-h b { flex: 1; font-size: 18px; }
+.ps-pg { position: fixed; inset: 0; z-index: 125; display: flex; flex-direction: column; background: var(--bg, #edf5f7); }
+.ps-top {
+  flex: none; display: flex; align-items: center; gap: 8px; padding: 12px 14px;
+  padding-top: calc(12px + env(safe-area-inset-top, 0px)); background: #fff; border-bottom: 1px solid #d6e6ea;
+}
+.ps-back { width: 64px; text-align: left; border: none; background: none; color: var(--primary, #0e7490); font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; padding: 4px 2px; }
+.ps-sp { width: 64px; }
+.ps-kind { flex: 1; text-align: center; font-size: 15px; font-weight: 800; color: #12303a; }
+.ps { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; width: 100%; max-width: 720px; margin: 0 auto; padding: 16px 16px calc(28px + env(safe-area-inset-bottom, 0px)); display: grid; gap: 10px; align-content: start; box-sizing: border-box; }
+.ps-h { margin: 0; font-size: 19px; font-weight: 900; line-height: 1.4; color: var(--text); overflow-wrap: anywhere; }
 .ps-edit { min-height: 44px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); color: var(--text); font: inherit; font-size: 14px; font-weight: 800; cursor: pointer; }
 .ps-del { justify-self: center; min-height: 44px; border: none; background: none; color: #b91c1c; font: inherit; font-size: 14px; font-weight: 800; cursor: pointer; }
-.ps-x { width: 34px; height: 34px; border-radius: 50%; border: none; background: #f1f5f9; color: #64748b; font-weight: 900; cursor: pointer; }
 .ps-seg { display: flex; gap: 4px; }
 .ps-seg button { flex: 1; min-height: 40px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); font: inherit; font-size: 13px; font-weight: 800; color: var(--text-muted); cursor: pointer; }
-.ps-seg button.go.on { background: #f59e0b; border-color: #f59e0b; color: #fff; }
-.ps-seg button.wait.on { background: #4f46e5; border-color: #4f46e5; color: #fff; }
-.ps-seg button.done { color: #166534; border-color: #86efac; }
+.ps-seg button.on { background: #12303a; border-color: #12303a; color: #fff; }
+.ps-seg button.done { color: var(--primary, #0e7490); }
 .ps-seg button:disabled { opacity: .5; }
 .ps-in { width: 100%; box-sizing: border-box; min-height: 40px; border: 1px solid var(--border); border-radius: 10px; padding: 8px 10px; font: inherit; font-size: 14px; background: var(--surface); color: var(--text); resize: vertical; }
 .ps-kv { display: grid; grid-template-columns: auto 1fr; gap: 6px 12px; margin: 0; font-size: 13px; align-items: center; }
@@ -181,31 +191,30 @@ useEscapeKey(() => emit('close'))
 .ps-muted { color: var(--text-muted); font-weight: 600; font-size: 12px; }
 .ps-date { border: 1px solid var(--border); border-radius: 8px; padding: 4px 6px; font: inherit; font-size: 12.5px; background: var(--surface); color: var(--text); }
 .ps-chip { border: 1px solid var(--border); background: var(--surface); border-radius: 999px; padding: 5px 10px; font: inherit; font-size: 12px; font-weight: 800; color: #334155; cursor: pointer; }
-.ps-chip.on { background: #4f46e5; border-color: #4f46e5; color: #fff; }
-.ps-chip.okc.on { background: #16a34a; border-color: #16a34a; }
+.ps-chip.on { background: #12303a; border-color: #12303a; color: #fff; }
 .ps-lab { font-size: 11.5px; font-weight: 900; color: var(--text-muted); letter-spacing: .04em; }
 .ps-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
 .ps-steps li { display: flex; align-items: center; gap: 8px; min-height: 36px; font-size: 14px; }
 .ps-steps li.ok span { color: #94a3b8; text-decoration: line-through; }
-.ps-ck { flex: none; width: 24px; height: 24px; border-radius: 7px; border: 2px solid #f59e0b; background: var(--surface); color: #fff; font-weight: 900; cursor: pointer; padding: 0; }
-.ps-steps li.ok .ps-ck { background: #22c55e; border-color: #22c55e; }
+.ps-ck { flex: none; width: 24px; height: 24px; border-radius: 7px; border: 2px solid #9bb3bb; background: var(--surface); color: #fff; font-weight: 900; cursor: pointer; padding: 0; }
+.ps-steps li.ok .ps-ck { background: var(--primary, #0e7490); border-color: var(--primary, #0e7490); }
 .ps-rm { margin-left: auto; border: none; background: none; color: #94a3b8; cursor: pointer; }
 .ps-row { display: flex; gap: 6px; }
-.ps-mini { flex: none; width: 44px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); font-size: 18px; font-weight: 900; color: #f59e0b; cursor: pointer; }
+.ps-mini { flex: none; width: 44px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); font-size: 18px; font-weight: 900; color: var(--primary, #0e7490); cursor: pointer; }
 .ps-compose { display: grid; gap: 6px; }
 .ps-chips { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
 .ps-cap { font-size: 11px; font-weight: 800; color: var(--text-muted); margin-right: 2px; }
-.ps-send { min-height: 42px; border: none; border-radius: 11px; background: #f59e0b; color: #fff; font: inherit; font-size: 14px; font-weight: 900; cursor: pointer; }
+.ps-send { min-height: 42px; border: none; border-radius: 11px; background: var(--grad-btn); color: var(--on-grad); font: inherit; font-size: 14px; font-weight: 900; cursor: pointer; }
 .ps-send:disabled { opacity: .5; }
 .ps-err { margin: 0; font-size: 12.5px; color: #b91c1c; font-weight: 700; }
-.ps-tl { list-style: none; margin: 0 0 0 6px; padding: 0 0 0 12px; border-left: 2px solid #fde68a; display: grid; gap: 8px; }
+.ps-tl { list-style: none; margin: 0 0 0 6px; padding: 0 0 0 12px; border-left: 2px solid #d6e3e7; display: grid; gap: 8px; }
 .ps-tl li { position: relative; font-size: 13.5px; line-height: 1.45; }
-.ps-tl li::before { content: ''; position: absolute; left: -18px; top: 6px; width: 9px; height: 9px; border-radius: 50%; background: #f59e0b; }
+.ps-tl li::before { content: ''; position: absolute; left: -18px; top: 6px; width: 9px; height: 9px; border-radius: 50%; background: #9bb3bb; }
 .ps-tl li.none { color: var(--text-muted); }
 .ps-tl small { display: block; font-size: 11px; color: var(--text-muted); font-weight: 700; }
 .ps-keep { justify-self: start; min-height: 36px; padding: 0 12px; border: 1px dashed var(--border, #d6e6ea); border-radius: 10px; background: var(--surface, #fff); font: inherit; font-size: 13px; font-weight: 800; color: var(--primary, #0e7490); cursor: pointer; }
 .ps-kept { margin: 0; font-size: 12.5px; font-weight: 700; color: #047857; }
 .ps-reopen { justify-self: start; border: 1.5px solid #bfd6dc; background: #fff; color: #0e7490; border-radius: 10px; padding: 8px 14px; font: inherit; font-size: 13.5px; font-weight: 800; cursor: pointer; }
 .ps-reopen-no { margin: 0; font-size: 11.5px; color: #7d969c; }
-.ps-done { margin: 0; padding: 10px 12px; border-radius: 12px; background: #dcfce7; color: #047857; font-size: 14px; font-weight: 800; }
+.ps-done { margin: 0; padding: 10px 12px; border-radius: 12px; background: #eef4f6; color: #12303a; font-size: 14px; font-weight: 800; }
 </style>

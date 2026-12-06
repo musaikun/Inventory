@@ -246,7 +246,7 @@ describe('日誌（月のカレンダー → 日を押すとタイムライン�
     expect(dt.querySelector('.dt-ad.missed')).toBeNull()               // 期限切れにはしない
     await click(ad.querySelector('.dt-ct'))
     expect(document.body.querySelector('.ps')).not.toBeNull()
-    await click(document.body.querySelector('.ps-x'))
+    await click(document.body.querySelector('.ps-back'))
     const form = await addForm('製氷機の修理')
     await click(row(form, 'deadline'))
     const due = localDateKey(new Date(Date.now() + 3 * 86400_000))

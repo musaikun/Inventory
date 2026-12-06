@@ -103,22 +103,22 @@ const _when = iso => { const d = new Date(iso); return Number.isNaN(d.getTime())
 </template>
 
 <style scoped>
-.tm { display: grid; gap: 6px; padding: 10px 12px; border-radius: 14px; background: #fffbeb; border: 1px solid #fde68a; }
+.tm { display: grid; gap: 6px; padding: 10px 12px; border-radius: 14px; background: #f4f8f9; border: 1px solid #dde7ea; }
 .tm-h { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.tm-h b { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 900; color: #92400e; letter-spacing: .04em; }
-.tm-ed { border: 1px solid #fcd34d; background: #fff; color: #92400e; border-radius: 9px; padding: 4px 12px; font: inherit; font-size: 12.5px; font-weight: 800; cursor: pointer; min-height: 32px; }
-.tm-body { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14.5px; line-height: 1.65; color: #3f3215; max-height: 40vh; overflow-y: auto; }
+.tm-h b { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 900; color: #3d5560; letter-spacing: .04em; }
+.tm-ed { border: 1px solid #cfdde1; background: #fff; color: #3d5560; border-radius: 9px; padding: 4px 12px; font: inherit; font-size: 12.5px; font-weight: 800; cursor: pointer; min-height: 32px; }
+.tm-body { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14.5px; line-height: 1.65; color: #12303a; max-height: 40vh; overflow-y: auto; }
 .tm-body.clamp { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; max-height: none; }
-.tm-more { justify-self: start; border: none; background: none; padding: 2px 0; font: inherit; font-size: 13px; font-weight: 800; color: #a16207; cursor: pointer; }
-.tm-adds { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; border-top: 1px dashed #fcd34d; padding-top: 6px; }
-.tm-adds small { font-size: 11px; font-weight: 800; color: #a16207; }
-.tm-adds p { margin: 1px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14px; line-height: 1.55; color: #3f3215; }
+.tm-more { justify-self: start; border: none; background: none; padding: 2px 0; font: inherit; font-size: 13px; font-weight: 800; color: #5b6f78; cursor: pointer; }
+.tm-adds { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; border-top: 1px dashed #cfdde1; padding-top: 6px; }
+.tm-adds small { font-size: 11px; font-weight: 800; color: #5b6f78; }
+.tm-adds p { margin: 1px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14px; line-height: 1.55; color: #12303a; }
 .tm-add { display: flex; gap: 6px; align-items: flex-end; }
-.tm-add textarea { flex: 1; min-width: 0; box-sizing: border-box; min-height: 38px; border: 1px solid #fcd34d; border-radius: 10px; padding: 8px 10px; font: inherit; font-size: 14px; line-height: 1.5; background: #fff; color: var(--text); resize: none; overflow-wrap: anywhere; }
+.tm-add textarea { flex: 1; min-width: 0; box-sizing: border-box; min-height: 38px; border: 1px solid #cfdde1; border-radius: 10px; padding: 8px 10px; font: inherit; font-size: 14px; line-height: 1.5; background: #fff; color: var(--text); resize: none; overflow-wrap: anywhere; }
 .tm-add .tm-save:disabled { opacity: .45; cursor: default; }
-.tm-in { width: 100%; box-sizing: border-box; min-height: 96px; border: 1px solid #fcd34d; border-radius: 10px; padding: 8px 10px; font: inherit; font-size: 15px; line-height: 1.6; background: #fff; color: var(--text); resize: none; }
+.tm-in { width: 100%; box-sizing: border-box; min-height: 96px; border: 1px solid #cfdde1; border-radius: 10px; padding: 8px 10px; font: inherit; font-size: 15px; line-height: 1.6; background: #fff; color: var(--text); resize: none; }
 .tm-row { display: flex; align-items: center; gap: 8px; }
-.tm-n { margin-right: auto; font-size: 11px; font-weight: 700; color: #a16207; font-variant-numeric: tabular-nums; }
+.tm-n { margin-right: auto; font-size: 11px; font-weight: 700; color: #5b6f78; font-variant-numeric: tabular-nums; }
 .tm-cancel { min-height: 38px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--text); font: inherit; font-size: 13px; font-weight: 700; padding: 0 12px; cursor: pointer; }
 .tm-save { min-height: 38px; border: none; border-radius: 10px; background: var(--grad-btn); color: var(--on-grad); font: inherit; font-size: 14px; font-weight: 800; padding: 0 18px; cursor: pointer; }
 .tm-err { margin: 0; font-size: 12px; font-weight: 700; color: #b91c1c; }

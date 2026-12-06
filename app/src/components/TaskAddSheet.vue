@@ -277,20 +277,20 @@ const showNote = computed(() => isEventMode.value || taskEdit || !editing && rep
 // ── 行 ──
 const whoName = computed(() => (who.value.startsWith('p:') ? (people.value.find(p => p.id === who.value.slice(2))?.name || '') : '全員'))
 const rows = computed(() => isEventMode.value ? [
-  { id: 'day', icon: 'date', color: '#0e7490', label: deadline.value ? '始まりの日' : '日付', value: _dayLabel(day.value || today), set: true },
+  { id: 'day', icon: 'date', label: deadline.value ? '始まりの日' : '日付', value: _dayLabel(day.value || today), set: true },
   // 期間: 終わりの日（締め切りの欄を使う。何日も続くイベント・User決定 2026-11-11）
-  { id: 'deadline', icon: 'date', color: '#c2410c', label: '終わりの日', value: deadline.value ? _dayLabel(deadline.value) : 'なし（1日だけ）', set: !!deadline.value },
-  { id: 'time', icon: 'timer', color: '#0369a1', label: '時刻', value: time.value ? `${time.value}${endTime.value ? `〜${endTime.value}` : ''}` : 'なし', set: !!time.value },
+  { id: 'deadline', icon: 'date', label: '終わりの日', value: deadline.value ? _dayLabel(deadline.value) : 'なし（1日だけ）', set: !!deadline.value },
+  { id: 'time', icon: 'timer', label: '時刻', value: time.value ? `${time.value}${endTime.value ? `〜${endTime.value}` : ''}` : 'なし', set: !!time.value },
 ] : [
-  { id: 'day', icon: 'date', color: '#0e7490', label: '日付', value: day.value ? _dayLabel(day.value) : 'なし', set: !!day.value },
-  ...(day.value ? [{ id: 'time', icon: 'timer', color: '#0369a1', label: '時刻', ...(repeat.value !== 'none'
+  { id: 'day', icon: 'date', label: '日付', value: day.value ? _dayLabel(day.value) : 'なし', set: !!day.value },
+  ...(day.value ? [{ id: 'time', icon: 'timer', label: '時刻', ...(repeat.value !== 'none'
     ? { value: times.value.length ? times.value.join('・') : 'なし', set: times.value.length > 0 }
     : { value: time.value ? `${time.value}${endTime.value ? `〜${endTime.value}` : ''}` : 'なし', set: !!time.value }) }] : []),
-  ...(repeat.value === 'none' && !editing ? [{ id: 'deadline', icon: 'hourglass', color: '#ca8a04', label: '締め切り', value: deadline.value ? _dayLabel(deadline.value) : tbd.value ? '未定' : 'なし', set: isProg.value }] : []),
-  ...(day.value && !isProg.value && !taskEdit ? [{ id: 'repeat', icon: 'repeat', color: '#059669', label: '定期', value: repeatLabel.value, set: repeat.value !== 'none' }] : []),
-  ...(hasStaff.value ? [{ id: 'who', icon: 'user', color: '#7c3aed', label: '担当', value: whoName.value, set: true }] : []),
-  ...(taskEdit ? [] : [{ id: 'list', icon: 'clipboard', color: '#db2777', label: 'チェック表', value: itemsName.value || (items.value.length ? `${items.value.length}項目` : 'なし'), set: items.value.length > 0 }]),
-  ...(!editing && isAdmin.value && repeat.value === 'none' && !(items.value.length && day.value && !isProg.value) ? [{ id: 'vis', icon: 'eye', color: '#475569', label: '見せる人', value: adminsOnly.value ? '管理者だけ' : '全員', set: adminsOnly.value }] : []),
+  ...(repeat.value === 'none' && !editing ? [{ id: 'deadline', icon: 'hourglass', label: '締め切り', value: deadline.value ? _dayLabel(deadline.value) : tbd.value ? '未定' : 'なし', set: isProg.value }] : []),
+  ...(day.value && !isProg.value && !taskEdit ? [{ id: 'repeat', icon: 'repeat', label: '定期', value: repeatLabel.value, set: repeat.value !== 'none' }] : []),
+  ...(hasStaff.value ? [{ id: 'who', icon: 'user', label: '担当', value: whoName.value, set: true }] : []),
+  ...(taskEdit ? [] : [{ id: 'list', icon: 'clipboard', label: 'チェック表', value: itemsName.value || (items.value.length ? `${items.value.length}項目` : 'なし'), set: items.value.length > 0 }]),
+  ...(!editing && isAdmin.value && repeat.value === 'none' && !(items.value.length && day.value && !isProg.value) ? [{ id: 'vis', icon: 'eye', label: '見せる人', value: adminsOnly.value ? '管理者だけ' : '全員', set: adminsOnly.value }] : []),
 ])
 const modalTitle = computed(() => rows.value.find(r => r.id === open.value)?.label || '')
 function pickWho(v) { who.value = v; open.value = '' }
@@ -435,7 +435,7 @@ useLayerWhile(() => open.value, () => { open.value = '' })
         <div class="ta-card">
           <template v-for="r in rows" :key="r.id">
             <button type="button" class="ta-row" aria-haspopup="dialog" :data-row="r.id" @click="toggleRow(r.id)">
-              <span class="ta-ic" :style="{ background: r.color }"><LineIcon :name="r.icon" size="17" /></span>
+              <span class="ta-ic"><LineIcon :name="r.icon" size="20" /></span>
               <span class="ta-lb">{{ r.label }}</span>
               <span :class="['ta-v', { set: r.set }]">{{ r.value }}</span>
             </button>
@@ -554,12 +554,7 @@ useLayerWhile(() => open.value, () => { open.value = '' })
 .ta-go { color: var(--primary, #0e7490); font-weight: 900; text-align: right; }
 .ta-go:disabled { opacity: .4; cursor: default; }
 .ta-kind { margin: 0 auto; display: inline-flex; align-items: center; height: 30px; padding: 0 14px; border-radius: 999px; font-size: 13.5px; font-weight: 900; animation: ta-pop .2s ease-out; }
-.ta-kind.someday { background: #eef2ff; color: #4338ca; }
-.ta-kind.today { background: #e0f2fe; color: #0369a1; }
-.ta-kind.plan { background: #e6f5f8; color: #0b5f73; }
-.ta-kind.progress { background: #fef9c3; color: #a16207; }
-.ta-kind.repeat { background: #ecfdf5; color: #047857; }
-.ta-kind.event { background: #fff7ed; color: #c2410c; }
+.ta-kind { background: #eef2f3; color: #12303a; }   /* 種類で色を変えない（User 2026-12-06） */
 @keyframes ta-pop { from { transform: scale(.85); opacity: 0; } to { transform: scale(1); opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .ta-kind { animation: none; } }
 .ta-card { background: var(--surface, #fff); border-radius: 16px; overflow: hidden; }
@@ -571,7 +566,7 @@ useLayerWhile(() => open.value, () => { open.value = '' })
 .ta-row { width: 100%; display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 0 16px; border: none; border-top: 1px solid #eef2f4; background: var(--surface, #fff); font: inherit; color: var(--text); cursor: pointer; text-align: left; }
 .ta-card > .ta-row:first-child { border-top: none; }
 
-.ta-ic { flex: none; width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center; color: #fff; }
+.ta-ic { flex: none; width: 28px; height: 28px; display: grid; place-items: center; color: #5b6f78; }   /* 色の四角はやめ、線のアイコンだけ（User 2026-12-06） */
 .ta-lb { flex: 1; font-size: 15px; font-weight: 700; }
 .ta-v { font-size: 14.5px; font-weight: 600; color: #8aa0a8; }
 .ta-v.set { font-weight: 800; color: var(--primary, #0e7490); }
@@ -605,7 +600,7 @@ useLayerWhile(() => open.value, () => { open.value = '' })
 .ta-mdays { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; }
 .ta-mdays button { height: 34px; border: none; border-radius: 50%; background: none; font: inherit; font-size: 13px; font-weight: 700; color: var(--text); cursor: pointer; }
 .ta-mdays button.end { grid-column: span 2; border-radius: 999px; font-size: 12.5px; }
-.ta-mdays button.on { background: #059669; color: #fff; }
+.ta-mdays button.on { background: #12303a; color: #fff; }
 .ta-list { padding-left: 16px; }
 .ta-list button { width: 100%; display: flex; align-items: center; gap: 10px; min-height: 46px; padding: 6px 16px 6px 0; border: none; border-top: 1px solid #eef2f4; background: none; font: inherit; font-size: 14.5px; font-weight: 700; color: var(--text); cursor: pointer; text-align: left; }
 .ta-list button span { flex: 1; min-width: 0; }
@@ -631,9 +626,9 @@ useLayerWhile(() => open.value, () => { open.value = '' })
 .ta-it-x { flex: none; width: 32px; min-height: 32px; border: none; background: none; color: #8aa0a8; font-size: 13px; cursor: pointer; }
 .ta-it-add { display: flex; align-items: center; gap: 6px; padding: 0 16px 12px 56px; }
 .ta-it-add input { flex: 1; min-width: 0; min-height: 34px; border: 1px dashed #c8d8de; border-radius: 9px; background: none; font: inherit; font-size: 13px; padding: 0 10px; color: var(--text); }
-.ta-it-go { flex: none; min-height: 34px; border: none; border-radius: 9px; background: #db2777; color: #fff; font: inherit; font-size: 12.5px; font-weight: 800; padding: 0 12px; cursor: pointer; }
+.ta-it-go { flex: none; min-height: 34px; border: none; border-radius: 9px; background: #12303a; color: #fff; font: inherit; font-size: 12.5px; font-weight: 800; padding: 0 12px; cursor: pointer; }
 .ta-times { display: flex; flex-wrap: wrap; gap: 6px; min-height: 34px; align-items: center; }
-.ta-time { min-height: 32px; border: none; border-radius: 999px; background: #0369a1; color: #fff; font: inherit; font-size: 13px; font-weight: 800; padding: 0 12px; cursor: pointer; font-variant-numeric: tabular-nums; }
+.ta-time { min-height: 32px; border: none; border-radius: 999px; background: #12303a; color: #fff; font: inherit; font-size: 13px; font-weight: 800; padding: 0 12px; cursor: pointer; font-variant-numeric: tabular-nums; }
 .ta-times-none { font-size: 12.5px; font-weight: 700; color: #8aa0a8; }
 .ta-mode { margin: 0 2px; }
 .ta-edit-note { margin: 0; font-size: 12px; font-weight: 700; color: #5b6f78; text-align: center; }

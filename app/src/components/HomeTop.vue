@@ -595,13 +595,13 @@ const gid = `ht-${Math.random().toString(36).slice(2, 8)}`
 .ht-nw { flex: none; font-style: normal; font-size: 10px; font-weight: 900; color: #fff; background: #e11d48; border-radius: 6px; padding: 0 5px; line-height: 17px; }
 /* 欄（イベント／今日のやること／進行中／過ぎたタスク）。中に1件ずつカードを並べる（User 2026-12-06） */
 /* 欄は枠で囲まず、見出し（色の印・件数）とカードだけ。カードの左に欄の色の細い線（User 2026-12-06「窮屈」） */
-.ht-box { --c: var(--primary); display: grid; gap: 8px; }
-.ht-box.ev { --c: #c2410c; }
-.ht-box.pg { --c: #5b45c4; }
-.ht-box.ps { --c: #dc2626; }
-.ht-card { position: relative; display: flex; align-items: center; gap: 10px; min-height: 56px; padding: 4px 14px 4px 16px; border-radius: 16px; background: #fff;
+/* 色はカードに付けず、欄（くくり）に薄く敷くだけ（User 2026-12-06「なるべくカラフルにしない」） */
+.ht-box { --c: #0e7490; display: grid; gap: 8px; padding: 10px; border-radius: 20px; background: color-mix(in srgb, var(--c) 6%, transparent); }
+.ht-box.ev { --c: #b4632a; }
+.ht-box.pg { --c: #6a5fa8; }
+.ht-box.ps { --c: #c0392b; }
+.ht-card { position: relative; display: flex; align-items: center; gap: 10px; min-height: 56px; padding: 4px 14px 4px 16px; border-radius: 14px; background: #fff;
   border: none; box-shadow: 0 2px 10px rgba(6, 34, 43, .08); box-sizing: border-box; width: 100%; overflow: hidden; }
-.ht-card::before { content: ""; position: absolute; left: 0; top: 12px; bottom: 12px; width: 3px; border-radius: 0 3px 3px 0; background: var(--c); opacity: .75; }
 button.ht-card { font: inherit; color: inherit; text-align: left; cursor: pointer; }
 button.ht-card:active, .ht-card .ht-nm:active { background: #f4fafb; }
 .ht-go { flex: none; font-size: 18px; font-weight: 700; color: #a9bcc2; }
@@ -622,27 +622,27 @@ button.ht-card:active, .ht-card .ht-nm:active { background: #f4fafb; }
 }
 @media (prefers-reduced-motion: reduce) { .ht-card.done, .ht-card.done .ht-ck { animation: none; } }
 .ht-bxh { display: flex; align-items: center; gap: 6px; padding: 0 4px; }
-.ht-bxh::before { content: ""; width: 4px; height: 13px; border-radius: 2px; background: var(--c); }
-.ht-bxh b { font-size: 13px; font-weight: 900; letter-spacing: .06em; color: var(--c); text-shadow: 0 1px 0 rgba(255,255,255,.7); }
-.ht-bxh span { font-size: 11px; font-weight: 900; color: var(--c); background: rgba(255,255,255,.9); border-radius: 999px; padding: 0 8px; line-height: 19px; font-variant-numeric: tabular-nums; }
+.ht-bxh::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--c); }
+.ht-bxh b { font-size: 13px; font-weight: 900; letter-spacing: .06em; color: var(--text); }
+.ht-bxh span { font-size: 11px; font-weight: 800; color: var(--text-muted); font-variant-numeric: tabular-nums; }
 
-.ht-evt { flex: none; width: 44px; display: grid; justify-items: center; font-size: 13px; font-weight: 900; color: #c2410c; font-variant-numeric: tabular-nums; line-height: 1.15; }
+.ht-evt { flex: none; width: 44px; display: grid; justify-items: center; font-size: 13px; font-weight: 900; color: var(--text); font-variant-numeric: tabular-nums; line-height: 1.15; }
 .ht-evt small { font-size: 10px; font-weight: 800; opacity: .8; }
 .ht-t1 { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .ht-t1 b { min-width: 0; }
-.ht-kd { flex: none; font-style: normal; font-size: 10px; font-weight: 800; border-radius: 6px; padding: 0 6px; line-height: 17px; background: #ece9fd; color: #4c35b5; }
+.ht-kd { flex: none; font-style: normal; font-size: 10px; font-weight: 800; border-radius: 6px; padding: 0 6px; line-height: 17px; background: #eef2f3; color: #5b6f78; }
 .ht-t2 { font-size: 11.5px; font-weight: 700; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ht-ck { flex: none; width: 26px; height: 26px; border-radius: 50%; border: 2px solid #bcd3d9; background: #fff; color: transparent; display: grid; place-items: center; padding: 0; cursor: pointer; transition: background .15s, border-color .15s; }
 .ht-ck:active { background: var(--ok, #22a55a); border-color: var(--ok, #22a55a); color: #fff; }
 .ht-ck.open { border-style: dashed; }
 .ht-nm { flex: 1; min-width: 0; display: grid; gap: 3px; border: none; background: none; padding: 7px 0; font: inherit; color: inherit; text-align: left; cursor: pointer; }
 .ht-nm b { font-size: 14px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.ht-bar { position: relative; height: 4px; border-radius: 2px; background: #e4e0f8; }
-.ht-bar i { display: block; height: 100%; background: #5b45c4; border-radius: 2px; }
+.ht-bar { position: relative; height: 4px; border-radius: 2px; background: #e3eaec; }
+.ht-bar i { display: block; height: 100%; background: #5f7882; border-radius: 2px; }
 /* 予定ではここまで（始まり〜締め切りの今日の位置） */
 .ht-bar s { position: absolute; top: -3px; width: 2px; height: 10px; margin-left: -1px; border-radius: 1px; background: #12303a; }
 .ht-rt { flex: none; font-size: 12px; font-weight: 800; color: var(--text-muted); font-variant-numeric: tabular-nums; }
-.ht-rt.late { color: #dc2626; } .ht-rt.today { color: #c2410c; } .ht-rt.tmr { color: #b45309; } .ht-rt.prog { color: #5b45c4; font-size: 11px; }
+.ht-rt.late { color: #dc2626; } .ht-rt.today { color: #b4632a; } .ht-rt.tmr { color: var(--text-muted); } .ht-rt.prog { color: var(--text-muted); font-size: 11px; }
 .ht-now { display: flex; align-items: center; gap: 6px; font-size: 10.5px; font-weight: 900; color: var(--primary); font-variant-numeric: tabular-nums; padding: 2px 0; }
 .ht-now::before, .ht-now::after { content: ""; height: 1.5px; background: var(--primary); opacity: .45; }
 .ht-now::before { width: 8px; } .ht-now::after { flex: 1; }
