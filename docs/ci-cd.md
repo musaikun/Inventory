@@ -91,17 +91,29 @@ command/step、環境、未検証範囲を残します。
 
 | イベント | 動作 | 反映先 |
 |---|---|---|
-| `develop` へ push | Worker/Appテスト → Appビルド → Pages **プレビュー** | `develop.inventory-app-c40.pages.dev` |
+| `develop` へ push | 関門（E2E core＋smoke → Worker/App の芯のtest → 本番Workerとの経路の突き合わせ）→ Appビルド → Pages。**利用者が使う本番の画面**（D-069）。画面のテストは `ui-tests` で回り、落ちても止めない | `develop.inventory-app-c40.pages.dev` |
 | Actionsの手動実行 | 同じdevelop preview workflowを再実行 | `develop.inventory-app-c40.pages.dev` |
 | `Pro Review Pages`を手動実行 | Worker/App test → Pro build → Access保護Preview | `pro-review.inventory-app-pro-review.pages.dev` |
-| `Production Backend`を手動実行 | test → 本番D1 preflight →（apply時のみ）migration → 本番Worker deploy | Worker `inventory-sync` / D1 `inventory-store` |
+| `Production Backend`を手動実行 | 芯のtest → 本番の画面との経路の突き合わせ → 本番D1 preflight →（apply時のみ）migration → 本番Worker deploy → 同じcommitの画面（develop-preview）を起動 | Worker `inventory-sync` / D1 `inventory-store` |
 | `Worker Health Check`（6時間ごと / 手動） | 公開中のWorkerを外から確認。落ちていたらrunが失敗し、それが通知になる | 変更しない（読むだけ） |
 | `main` / その他branchへpush | 自動処理なし（2026-08-28に無ゲートの `deploy.yml` を削除・下記）。`main` は 2026-09-19 で止めた古い版で、使わない（D-045） | — |
 | テスト失敗時 | デプロイは実行されない（ゲート） | — |
 
-- `develop` pushはfrontend previewだけを更新し、D1・Worker・本番Pagesを変更しない。
-- 固定preview URLで毎日の実機テストを行える。
+- **develop の画面は本番として使っている（User 2026-12-06 → D-069）**。`develop` push は画面だけを更新し、D1・Worker は変更しない。
+  push はそのまま利用者に届く。
 - 連続 push は古い実行を自動キャンセル（`concurrency`）。
+
+> **画面とサーバーの版をそろえる（D-069）**: 画面（develop-preview）と Worker（Production Backend）は別々に出る。
+> 2026-12-05、画面の deploy が不安定なテストで止まっているあいだに Worker から申し送りの経路を消し、
+> 本番の申し送りが壊れた。今は次の3つで防ぐ（`scripts/check-api-contract.mjs`）。
+>
+> - Production Backend は、**本番に出ている画面**（develop-preview の最後の成功 commit）が呼ぶ経路が
+>   この Worker に全部あるときだけ進む（preflight でも確かめる）
+> - develop-preview は、**本番に出ている Worker**（Production Backend の最後の apply 成功 commit。run 名に `apply` が付く）に
+>   これから出す画面が呼ぶ経路が全部あるときだけ画面を出す。apply の記録がまだ無いうちは warning で通す
+> - Production Backend の apply が終わると、同じ commit の develop-preview を起動して画面を続けて出す
+>
+> 経路は形だけを見る（method・認証は見ない）。画面側は呼び出しに直接書いた文字列だけを拾う（変数経由は見落とす）。
 
 > **本番backendの経路は1本だけ**: `Production Backend (D1 + Worker)` の手動実行。
 > 2段階（`preflight` → `apply`）で、`apply` は合言葉 `APPLY-PRODUCTION` と
@@ -117,10 +129,9 @@ command/step、環境、未検証範囲を残します。
 > ファイルが無いと Actions のUIへ出ないため）。default branch を `develop` にした（D-045）ので、
 > 実行時の branch は既定で develop になる。古い `main` を選んだ apply は workflow 側のガードで止まる。
 
-> **プレビューの注意**: 現状プレビューのフロントは**本番 Worker / 本番 D1** を見る
-> （`VITE_SYNC_WORKER_URL` が共通のため）。プレビューで実機テストする際は
-> テスト用の店舗コードを使うこと。バックエンドも分離したプレビュー環境
-> はPro Reviewで用意する。develop preview自体のbackend分離は未実施。
+> **develop の画面は本番 Worker / 本番 D1 を見る**（D-069。本番として使っているため意図どおり）。
+> 試しの操作は本番のデータに書かれるので、実機テストはテスト用の店舗コードで行う。
+> backend まで分離した確認環境は Pro Review。
 
 ## 現行CIの検証範囲
 
@@ -129,17 +140,21 @@ deployはせず、secretsも使いません。並行セッションのbranchが�
 `develop-preview.yml`も、testの前に同じdocs検査（`node scripts/check-docs-links.mjs`）を行います。
 2026-11-24から`develop-preview.yml`でも`e2e` jobを回し、**E2Eが通ったときだけ**test・build・previewのdeployへ進みます（`needs: e2e`）。
 
-`develop-preview.yml`と`pro-review.yml`は、Node 24で次を実行します。
+**2026-12-06 から関門を芯のテストと画面の最小確認に絞った（D-069・[テストの基準](standards/testing.md)）。**
+`develop-preview.yml`・`production-backend.yml`・`pro-review.yml`・`ci.yml` は、Node 24で次を実行します。
 
-| 対象 | workflowの実行 | 実際の範囲 |
-|---|---|---|
-| Worker | `worker`で`npm ci` → `npm test` | Worker packageのVitest |
-| App | `app`で`npm ci` → `npm test` → `npm run build` | `app/vitest.config.js`の`src/**/*.test.js`とproduction build |
-| Pages | 上記成功後に明示したpreview branchへdeploy | deploy commandの成功まで。公開routeの機能確認ではない |
+| 対象 | workflowの実行 | 関門か | 実際の範囲 |
+|---|---|---|---|
+| Worker | `worker`で`npm ci` → `npm test` | 関門 | Worker packageのVitest全部（`test/apiContract.test.js` で同じ作業ツリーの画面と経路も突き合わせる） |
+| App（芯） | `app`で`npm ci` → `npm run test:gate` → `npm run build` | 関門 | `src/components/**` と `src/App.*.test.js` を除いた Vitest と production build |
+| E2E（芯＋最小確認） | `e2e`で`npm run test:gate` | 関門 | `tests/core/`（画面なし）と `tests/smoke.spec.js`（起動・登録→棚卸完了→別端末ログイン） |
+| 画面のテスト | `ui-tests` job: `app`で`npm run test:ui`、`e2e`で`E2E_UI_ONLY=1 npx playwright test` | **関門ではない** | 落ちても deploy を止めない。job summary と warning に出る。落ちたら直すか消すかを決める |
+| 経路の突き合わせ | `node scripts/check-api-contract.mjs --app-ref/--worker-ref` | 関門 | 上の「画面とサーバーの版をそろえる」 |
+| Pages | 上記成功後に明示したbranchへdeploy | — | deploy commandの成功まで。公開routeの機能確認ではない |
 
 App/Workerのtestはpackage分離済みで、件数は文書へ固定しません。
 
-**根幹のE2E**（2026-11-29〜・`e2e/tests/core/`）: ブラウザを使わず HTTP・WebSocket で Worker に直接つなぎ、記録・認証・権限・同期のプロトコルを確かめる。画面の変更では壊れない。同じ e2e job で回る。
+**根幹のE2E**（2026-11-29〜・`e2e/tests/core/`）: ブラウザを使わず HTTP・WebSocket で Worker に直接つなぎ、記録・認証・権限・同期のプロトコルを確かめる。画面の変更では壊れない。関門の e2e job で `tests/smoke.spec.js` と一緒に回る。
 
 **E2E**（2026-11-02〜・`ci.yml`の`e2e` job）: `e2e/` のPlaywright E2E（ローカルWorker=Miniflareで DO/D1 を模擬・毎回まっさらなD1）を回します。secretは使わず、deployもしません。
 E2Eは実browser＋ローカルWorkerであり、remote（本番・preview）のWorker/D1/DOは通しません。

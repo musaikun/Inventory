@@ -1,6 +1,6 @@
 # 横断改善タスクボード
 
-最終更新: 2026-12-05
+最終更新: 2026-12-06
 
 **このファイルが状態の正本です。** 状態・優先度・担当を変えるときは、まずここを更新します。
 根拠・実装・検証証拠・完了条件は [`tasks/`](tasks/) 配下の各タスクファイルにあります。
@@ -36,6 +36,8 @@ ownerと回避策を付けてWeb公開後へ送れる候補です。正式なrel
 | EVAL-001 | P2 | 進行中 | Codex | User依頼による現行アプリの機能・商業評価。実装変更なし | [EVAL-001.md](tasks/EVAL-001.md) |
 | DOC-004 | P1 | 進行中 | Claude Code | 現行実装（0.187 / migration 0034）へ文書を再同期。第1段で削除契約・spec・API・securityに未記載の機能を追加。account削除の権限など2点はUser確認待ち | [DOC-004.md](tasks/DOC-004.md) |
 | DOC-003 | P2 | レビュー待ち | Claude Code | agent向けdocsの整理（AGENTS.md一本化・段階読み・session log当月化・docsリンク検査）。CI組み込みと鮮度台帳の再監査は残件 | [DOC-003.md](tasks/DOC-003.md) |
+| STD-001 | P2 | レビュー待ち | User | 開発基準の整備。フェーズ0（現状確認・過不足の洗い出し）済み。テストの基準は採用・実装済み（D-069: 関門を芯のテスト＋画面の最小確認に絞る・画面とWorkerの経路の突き合わせ・develop ＝ 本番）。AGENTS.md にも反映済み。ピンチ拡大の方針・standards の残りの章は User 判断待ち | [standards-gap-2026-12-06.md](standards-gap-2026-12-06.md) |
+| TEST-003 | P2 | 未着手 | 未割当 | 関門の外に出した画面のテスト（ui-tests）の落ちを、直すか消すか決める。back-button.spec.js:60（CIだけ落ちる）、JournalPage（日付依存3本）、App.* の負荷時タイムアウト、useConfig.bulk・tokenRotation の不安定 | [TEST-003.md](tasks/TEST-003.md) |
 | REPO-002 | P2 | レビュー待ち | User | 615a671・0dc97d3をcommit、追加リモート41bc55dも統合。振り分け74 tests・build成功。User依頼により通常pushする | [REPO-002.md](tasks/REPO-002.md) |
 
 ## 次のマイルストーン
@@ -109,7 +111,7 @@ Pro Reviewは2026-08-23にD1 `0016`、専用Worker、Pages `develop@4add746`（A
 | REF-001 | P2 | 保留 | 未割当 | 大型コンポーネントと composable を段階分割 |
 | PERF-001 | P2 | 保留 | 未割当 | フロント bundle を分割 |
 | SEC-006 | P2 | 完了 | Claude Code | トークンを1日ごとに入れ替え・再利用で一式失効・期限切れ掃除（D-058）。Cookie化は WEB-001 後 | [SEC-006.md](tasks/SEC-006.md) |
-| CFG-001 | P2 | 保留 | 未割当 | Claude Code の古い hook/command を可搬化 |
+| CFG-001 | P2 | 完了 | User | 取り下げ（User 2026-12-06: `.claude/` は repository で追跡しておらず、対象の古い hook/command も残っていない → STD-001） |
 
 ## 統合済みの課題（新規IDは作らない）
 

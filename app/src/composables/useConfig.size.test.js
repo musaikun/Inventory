@@ -38,13 +38,5 @@ describe('useConfig の大きさ', () => {
     cfg.setOrderSchedules([])
     expect(cfg.configSize.value.bytes).toBeLessThan(big / 2)
   })
-
-  it('取り込んだ後が保存できる量を超えるなら、品目を書き換えずに止める', () => {
-    cfg.config.order = ['トマト']
-    const csv = ['品目名,単位', ...[...Array(30000)].map((_, i) => `${name(i)},kg`)].join('\n')
-    let err
-    try { cfg.loadFromCSV(csv) } catch (e) { err = e }
-    expect(err?.code).toBe('config_too_large')
-    expect(cfg.config.order).toEqual(['トマト'])
-  })
+  // 「超える取込は書き換える前に止める」は useConfig.sizeGuard.test.js（上限を小さく差し替えて確かめる）
 })

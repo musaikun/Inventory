@@ -13,6 +13,8 @@ const executablePath = process.env.PW_CHROMIUM_PATH || undefined
 
 export default defineConfig({
   testDir: './tests',
+  // 関門の外で画面 E2E だけを回すとき（E2E_UI_ONLY=1）は、関門で回した芯（core）と最小確認（smoke）を外す（D-069）
+  testIgnore: process.env.E2E_UI_ONLY ? ['core/**', 'smoke.spec.js'] : [],
   // 店舗登録のレート制限と、同じ Worker を共有することから直列で回す
   workers: 1,
   fullyParallel: false,

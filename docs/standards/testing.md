@@ -1,0 +1,103 @@
+# テストの基準
+
+| Field | Value |
+|---|---|
+| 状態 | 採用（User 2026-12-06 → [D-069](../quality-foundation/decisions.md#d-069--develop-を本番として扱い本番の関門は芯のテストと画面の最小確認にする)） |
+| 適用 | 新しく書く・直すテストと CI。既存のテストは遡って書き直さない（違反は task に積む） |
+| 位置づけ | 開発基準（`docs/standards/`）の最初の章。ほかの章は [STD-001](../quality-foundation/task-list.md) で User 判断待ち |
+| 出典 | Testing Library の Guiding Principles、Playwright Best Practices、Vitest の文書（確認日は下の表）。Pantops 独自の判断は「独自」と書く |
+
+## 目的
+
+develop の画面は本番として使っている。CI は本番へ出す前の関門そのもの。
+関門は「本番で壊れると困るもの」を確実に止め、「変わり続ける画面の細部」では止まらないようにする。
+
+2026-12-05、画面の細部のテストが不安定に落ちて画面の deploy だけが止まり、そのあいだに Worker から
+申し送りの経路を消した。本番の申し送りが壊れた（[調査](../quality-foundation/standards-gap-2026-12-06.md) §2）。
+この基準はその再発を防ぐ。
+
+## 関門に入れるもの（MUST）
+
+本番へ出す workflow（`develop-preview.yml`・`production-backend.yml`）と `ci.yml` は、次だけで止める。
+
+| 種類 | どこ | 何を守るか |
+|---|---|---|
+| 芯の unit | `worker` の全テスト、`app` の `npm run test:gate`（`src/components/**` と `src/App.*.test.js` 以外） | データの整合性・CRUD、権限、計算、取込、同期の組み立て、記録 |
+| 芯の E2E | `e2e/tests/core/`（画面を通さず HTTP・WebSocket で Worker を叩く） | 認証・トークン、他の店のデータが見えないこと、同期のやりとり、記録の封、変更の記録、書き出し、時計 |
+| 画面の最小確認 | `e2e/tests/smoke.spec.js`（2本） | 起動する、登録→棚卸を数えて完了→別の端末でログインできる |
+| 画面とサーバーの約束 | `scripts/check-api-contract.mjs`（Worker のテストでも同じ作業ツリーを1回突き合わせる） | 本番に出ている画面が呼ぶ経路を、Worker から先に消さない。新しい画面が呼ぶ経路が本番 Worker に無いうちは画面を出さない |
+
+芯のテストで必ず確かめる観点（新しい API・テーブル・同期のメッセージを足したら、該当するものを足す）:
+
+1. **データの整合性・CRUD**: 作る・読む・直す・消す。途中で失敗しても半端に残らない。同じ送信を2回しても二重にならない
+2. **セキュリティ・権限**: 認証、トークン、別の店で 404/403、スタッフの権限（金額を見られない人に見せない）
+3. **同期・同時編集**: 2台で同時に触っても合わさる。切れて戻っても失われない
+4. **記録の信頼性**: 変更の記録は追記だけ。記録の封が壊れない
+5. **画面とサーバーの約束**: 上の表
+6. **migration**: 空の DB にも、ひとつ前の版の DB にも、全部を順に当てられる
+7. **計算**: 理論在庫・在庫金額・前回比・単位の換算・帳票
+8. **取込**: CSV・Excel・PDF で品目名や数字が黙って変わらない
+9. **日付・時刻**: 日付の変わり目、日本時間と UTC
+10. **アカウント削除**: 消すべきものが全部消える
+
+## 関門の外に置くもの（MUST）
+
+- **画面に基づくテスト**（`app` の `src/components/**`・`src/App.*.test.js`、`e2e/tests/` の core と smoke 以外）は、
+  `ui-tests` job で回し、落ちても deploy を止めない（独自）
+- 落ちたら放置しない。その画面が変わったならテストを消す、変わっていないなら直す、のどちらかを決めて task に書く
+- 機能が確定した画面は、User の判断で smoke（関門）へ移してよい
+
+## 書き方（MUST）
+
+- **時刻を固定する**。「今日」「今」に依存する期待値を書かない（`vi.useFakeTimers()` / `vi.setSystemTime()`、
+  E2E は `timezoneId: 'Asia/Tokyo'` を前提に日付を計算する）
+- **上限・件数の確認で巨大なデータを作らない**。上限の値を差し替えて小さいデータで確かめる
+  （例: `app/src/composables/useConfig.sizeGuard.test.js`）。1本 1 秒を目安にする
+- **E2E は画面の状態で待つ**。固定の `waitForTimeout` を使わない（Playwright Best Practices）
+- **ユーザーに見えるもので探す**。文言・role・label で探し、CSS の class や DOM の形に頼らない
+  （Testing Library Guiding Principles）
+- **直したテストは、直す前に落ちることを確かめる**（壊した版で1回落とす）
+- 機能を消したら、そのテストも同じ commit で消す
+
+## 運用（MUST）
+
+- **push したら CI の結果を確かめてから session を終える**。関門が赤なら、新しい作業より先に直す（赤の上に積まない）
+- **不安定なテスト**（同じ commit で通ったり落ちたりする）は、見つけた日に直すか、task ID を付けて隔離する
+- 経路（API）や table を消すときは、**それを呼ばない画面が本番に出ているのを確かめてから**。
+  `production-backend.yml` は本番の画面との突き合わせで止まる
+- Worker を本番へ出したら、同じ commit の画面が続けて出る（`production-backend.yml` が `develop-preview.yml` を起動する）
+
+## 推奨（SHOULD）
+
+- 新しい API は `e2e/tests/core/` に1本足す（画面を通さない）
+- 純粋な計算・変換は関数に切り出して unit で確かめる（画面のテストで確かめない）
+- 手元（Windows）で E2E が動かないときは CI を正とする（`check-docs-links.mjs` と E2E の起動は Windows 非対応・STD-001 §3-J）
+
+## 禁止
+
+- 関門のテストを、落ちるからという理由だけで外す（外すなら task ID と理由を書く）
+- 実行していないテストを「通った」と書く
+
+## 確かめ方
+
+| 何を | コマンド |
+|---|---|
+| 関門の unit | `cd worker && npm test`、`cd app && npm run test:gate` |
+| 関門の E2E | `cd e2e && npm run test:gate` |
+| 画面のテスト | `cd app && npm run test:ui`、`cd e2e && E2E_UI_ONLY=1 npx playwright test` |
+| 画面とサーバーの約束 | `node scripts/check-api-contract.mjs`（`--app-ref <sha>` / `--worker-ref <sha>` で本番の版と比べる） |
+
+## 例外
+
+User が個別に認めたもの（例: 画面の確認が本番の約束そのものになっている機能）は、smoke に足して関門に入れてよい。
+足したら D 番号を残す。
+
+## 出典
+
+| 資料 | 版 | 確認日 | 使った所 |
+|---|---|---|---|
+| Testing Library — Guiding Principles（https://testing-library.com/docs/guiding-principles/） | 公開中の版 | 未確認（学習済みの知識。次回の見直しで原文を確かめる） | 見えるもので探す |
+| Playwright — Best Practices（https://playwright.dev/docs/best-practices） | 1.63（`e2e/package.json`） | 未確認（同上） | 状態で待つ・利用者に見えるもので探す |
+| Vitest — Mocking / Timers（https://vitest.dev/guide/） | 4.1（`app/package.json`） | 未確認（同上） | 時刻の固定・モジュールの差し替え |
+
+見直し: 四半期ごと、または Playwright・Vitest の major を上げるとき。

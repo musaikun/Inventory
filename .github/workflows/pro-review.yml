@@ -49,11 +49,12 @@ jobs:
       # テストは通常 build（Free）を前提にした期待値を持っている。VITE_REVIEW_PLAN=pro を
       # job 全体へ敷くと planLimits のテストが Pro 判定になって落ちるため、Pro の env は
       # build step にだけ渡す。
-      - name: Install and test App
+      # 画面に基づく unit（components / App.*）は関門にしない（D-069。ci.yml / develop-preview.yml の ui-tests で回す）
+      - name: Install and test App (gate)
         working-directory: app
         run: |
           npm ci
-          npm test
+          npm run test:gate
 
       - name: Build Pro Review App
         working-directory: app

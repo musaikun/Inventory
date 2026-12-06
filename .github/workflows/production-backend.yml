@@ -1,4 +1,7 @@
 name: Production Backend (D1 + Worker)
+# 実行の一覧で preflight / apply を見分ける。develop-preview.yml はこの名前の apply から
+# 「本番に出ている Worker の commit」を読む（D-069）
+run-name: Production Backend (${{ inputs.step }})
 
 # 本番の **backend だけ** を更新する（D1 マイグレーション → Worker）。
 # frontend（Pages）は含めない。production の Pages project / branch が WEB-01・WEB-03 で
@@ -31,6 +34,9 @@ on:
 
 permissions:
   contents: read
+  # 本番に出ている画面の commit を develop-preview の実行履歴から読み、apply 後に同じ commit の
+  # 画面を出すため develop-preview を起動する（D-069）
+  actions: write
 
 # 本番なので途中で止めない（cancel-in-progress は使わない）。
 concurrency:
@@ -118,11 +124,34 @@ jobs:
           npm ci
           npm test
 
-      - name: Install and test App
+      # 画面に基づく unit（components / App.*）は Worker の本番反映の関門にしない（D-069）
+      - name: Install and test App (gate)
         working-directory: app
         run: |
           npm ci
-          npm test
+          npm run test:gate
+
+      # 本番に出ている画面が呼ぶ経路を、この Worker が全部持っているか（D-069）。
+      # 2026-12-05、画面の deploy が止まっているあいだに申し送りの経路を消し、本番の申し送りが壊れた。
+      # 無い経路があれば preflight でも apply でも止める（経路を消すのは、新しい画面が出たのを確かめてから）。
+      - name: API contract (live app vs this Worker)
+        id: contract
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          APP_SHA=$(gh run list --repo "${{ github.repository }}" --workflow develop-preview.yml --branch develop --status success --limit 1 \
+            --json headSha -q '.[0].headSha // ""')
+          echo "app_sha=$APP_SHA" >> "$GITHUB_OUTPUT"
+          if [ -z "$APP_SHA" ]; then
+            echo "::warning::本番に出ている画面の commit が分からないため、突き合わせを飛ばしました"
+            exit 0
+          fi
+          echo "本番の画面: $APP_SHA" >> $GITHUB_STEP_SUMMARY
+          git fetch --depth=1 origin "$APP_SHA"
+          node scripts/check-api-contract.mjs --app-ref "$APP_SHA" 2>&1 | tee /tmp/contract.txt
+          STATUS=${PIPESTATUS[0]}
+          { echo '## 本番の画面との突き合わせ'; echo '```'; cat /tmp/contract.txt; echo '```'; } >> $GITHUB_STEP_SUMMARY
+          exit $STATUS
 
       # 読むだけ。適用状況・行数・Time Travel の復元可能期間を job summary へ出す。
       - name: Preflight production D1 (read-only)
@@ -218,3 +247,14 @@ jobs:
             echo "GET /store/$CODE/sessions/$SID/audit: $(curl -s -o /dev/null -w '%{http_code}' $BASE/store/$CODE/sessions/$SID/audit)  （401 = migration 0017 の経路あり）"
             echo "commit: ${{ github.sha }}"
           } >> $GITHUB_STEP_SUMMARY
+
+      # Worker を先に出したら、同じ commit の画面を続けて出す（D-069）。画面の deploy は
+      # 「本番 Worker に経路があるか」を確かめるので、Worker より先に新しい画面が出ることはない。
+      # 画面がすでに同じ commit なら起動しない。
+      - name: Deploy the matching app
+        if: inputs.step == 'apply' && steps.contract.outputs.app_sha != github.sha
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh workflow run develop-preview.yml --repo "${{ github.repository }}" --ref develop
+          echo "画面（develop-preview）を起動しました。結果は Actions の Develop Pages Preview で確かめてください。" >> $GITHUB_STEP_SUMMARY

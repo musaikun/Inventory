@@ -9,6 +9,7 @@ on:
 permissions:
   contents: read
   deployments: write
+  actions: read   # 本番に出ている Worker の commit を、production-backend の実行履歴から読む（D-069）
 
 concurrency:
   group: develop-pages-preview
@@ -20,10 +21,12 @@ env:
   PAGES_BRANCH: develop
 
 jobs:
-  # E2E（Playwright + ローカルWorker=Miniflare）。ci.yml の e2e job と同じ中身。
-  # 通らなければ preview を出さない（User指示 2026-11-24。developへ直接pushした変更もE2Eを通す）
+  # develop の画面は本番として使っている（D-069）。ここが本番へ出す前の関門。
+  # 関門で回すのは芯のテスト（画面を通さない tests/core）と画面の最小確認（tests/smoke.spec.js）だけ。
+  # 画面に基づくテスト（App の components / App.* と、画面の E2E）は下の ui-tests で回し、落ちても deploy を止めない。
+  # 画面は変わり続けるので、細部のテストで deploy が止まり、画面と Worker の版がずれた（2026-12-05 申し送りの事故）。
   e2e:
-    name: E2E (Playwright + local Worker)
+    name: E2E gate (core + smoke)
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -42,14 +45,71 @@ jobs:
           npm ci --prefix app
           npm ci --prefix e2e
           npx --prefix e2e playwright install --with-deps chromium
-      - name: Run E2E
+      - name: Run E2E (core + smoke)
         working-directory: e2e
-        run: npx playwright test
+        run: npm run test:gate
       - name: Upload report on failure
         if: failure()
         uses: actions/upload-artifact@v4
         with:
           name: playwright-report
+          path: |
+            e2e/playwright-report
+            e2e/test-results
+          retention-days: 7
+
+  # 画面に基づくテスト。**落ちても deploy は止めない**が、落ちたら直すか消すかを決める（D-069）。
+  # 結果は run の画面と job summary に出る。push した session は確かめてから終える。
+  ui-tests:
+    name: UI tests (not a gate)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            app/package-lock.json
+            worker/package-lock.json
+            e2e/package-lock.json
+      - name: Install
+        run: |
+          npm ci --prefix worker
+          npm ci --prefix app
+          npm ci --prefix e2e
+          npx --prefix e2e playwright install --with-deps chromium
+      - name: App UI unit tests
+        id: unit
+        continue-on-error: true
+        working-directory: app
+        run: npm run test:ui
+      - name: UI E2E
+        id: e2e
+        continue-on-error: true
+        working-directory: e2e
+        env:
+          E2E_UI_ONLY: '1'
+        run: npx playwright test
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo '## 画面のテスト（関門の外・D-069）'
+            echo "- App の画面 unit: ${{ steps.unit.outcome }}"
+            echo "- 画面の E2E: ${{ steps.e2e.outcome }}"
+            echo '落ちていたら、直すか・その画面が変わったなら消すかを決める（放置しない）。'
+          } >> $GITHUB_STEP_SUMMARY
+          if [ "${{ steps.unit.outcome }}" != success ] || [ "${{ steps.e2e.outcome }}" != success ]; then
+            echo "::warning::画面のテストが落ちています（deploy は止めていません）。直すか消すかを決めてください"
+          fi
+      - name: Upload UI report on failure
+        if: steps.e2e.outcome == 'failure'
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-ui-report
           path: |
             e2e/playwright-report
             e2e/test-results
@@ -82,11 +142,28 @@ jobs:
           npm ci
           npm test
 
-      - name: Install and test App
+      # 画面に基づく unit（components / App.*）は ui-tests で回す（D-069）
+      - name: Install and test App (gate)
         working-directory: app
         run: |
           npm ci
-          npm test
+          npm run test:gate
+
+      # 本番に出ている Worker に、これから出す画面が呼ぶ経路がすべてあるか（D-069）。
+      # 無ければ出さない。Worker を先に出す（production-backend の apply）と、終わったあとに
+      # このworkflowが自動で流れ直して画面が出る。apply の記録がまだ無いうちは確かめずに通す。
+      - name: API contract (this app vs live Worker)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          SHA=$(gh run list --repo "${{ github.repository }}" --workflow production-backend.yml --branch develop --status success --limit 50 \
+            --json headSha,displayTitle -q '[.[] | select(.displayTitle | test("apply"))][0].headSha // ""')
+          if [ -z "$SHA" ]; then
+            echo "::warning::本番 Worker の commit が分からないため、本番 Worker との突き合わせを飛ばしました"
+            exit 0
+          fi
+          git fetch --depth=1 origin "$SHA"
+          node scripts/check-api-contract.mjs --worker-ref "$SHA"
 
       # VITE_SYNC_WORKER_URL は **build にだけ** 渡す。job全体のenvに置くとtestにも入り、
       # `utils/api.js` の HTTP_BASE が埋まって jsdom から本番Workerへ実際に fetch が飛ぶ

@@ -5,8 +5,10 @@
 // セッション記録（docs/quality-foundation/sessions/）のファイル名が決まった形か（D-033）を見る。
 import { readFileSync, existsSync, readdirSync, statSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 
-const root = resolve(dirname(new URL(import.meta.url).pathname), '..')
+// URL の pathname は Windows で /C:/… になり日本語も %エンコードのまま残るので、fileURLToPath で直す（STD-001 §3-J）
+const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const files = ['CLAUDE.md', 'AGENTS.md', 'README.md']
 const walk = (d) => {
   for (const n of readdirSync(join(root, d))) {
@@ -28,7 +30,8 @@ for (const f of files) {
   }
 }
 // AGENTS.md の主要ファイル一覧（```ツリー```）
-const agents = readFileSync(join(root, 'AGENTS.md'), 'utf8')
+// Windows の checkout（改行 CRLF）でも読めるよう、改行を LF にそろえてから見る
+const agents = readFileSync(join(root, 'AGENTS.md'), 'utf8').replace(/\r\n/g, '\n')
 const tree = agents.match(/## 主要ファイル[\s\S]*?```\n([\s\S]*?)```/)
 if (!tree) broken.push('AGENTS.md: 「主要ファイル」のツリーが見つからない')
 else {

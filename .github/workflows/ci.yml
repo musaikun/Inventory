@@ -47,11 +47,12 @@ jobs:
           node-version: 24
           cache: npm
           cache-dependency-path: app/package-lock.json
-      - name: Install and test
+      # 画面に基づく unit（components / App.*）は下の ui-tests で回す（D-069）
+      - name: Install and test (gate)
         working-directory: app
         run: |
           npm ci
-          npm test
+          npm run test:gate
       # build にだけ Worker の URL を渡す（test に入ると jsdom から本番へ fetch が飛ぶ。develop-preview.yml と同じ理由）
       - name: Build
         working-directory: app
@@ -70,8 +71,9 @@ jobs:
       - name: Links, key file list, session file names
         run: node scripts/check-docs-links.mjs
 
+  # 芯のテスト（画面を通さない tests/core）と画面の最小確認（tests/smoke.spec.js）。develop-preview.yml の関門と同じ（D-069）
   e2e:
-    name: E2E (Playwright + local Worker)
+    name: E2E gate (core + smoke)
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -90,9 +92,9 @@ jobs:
           npm ci --prefix app
           npm ci --prefix e2e
           npx --prefix e2e playwright install --with-deps chromium
-      - name: Run E2E
+      - name: Run E2E (core + smoke)
         working-directory: e2e
-        run: npx playwright test
+        run: npm run test:gate
       - name: Upload report on failure
         if: failure()
         uses: actions/upload-artifact@v4
@@ -102,3 +104,50 @@ jobs:
             e2e/playwright-report
             e2e/test-results
           retention-days: 7
+
+  # 画面に基づくテスト（App の components / App.* と画面の E2E）。落ちても run は失敗にしない（D-069）。
+  # 結果は job summary と warning に出る。落ちていたら、直すか・画面が変わったなら消すかを決める
+  ui-tests:
+    name: UI tests (not a gate)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            app/package-lock.json
+            worker/package-lock.json
+            e2e/package-lock.json
+      - name: Install
+        run: |
+          npm ci --prefix worker
+          npm ci --prefix app
+          npm ci --prefix e2e
+          npx --prefix e2e playwright install --with-deps chromium
+      - name: App UI unit tests
+        id: unit
+        continue-on-error: true
+        working-directory: app
+        run: npm run test:ui
+      - name: UI E2E
+        id: e2e
+        continue-on-error: true
+        working-directory: e2e
+        env:
+          E2E_UI_ONLY: '1'
+        run: npx playwright test
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo '## 画面のテスト（関門の外・D-069）'
+            echo "- App の画面 unit: ${{ steps.unit.outcome }}"
+            echo "- 画面の E2E: ${{ steps.e2e.outcome }}"
+          } >> $GITHUB_STEP_SUMMARY
+          if [ "${{ steps.unit.outcome }}" != success ] || [ "${{ steps.e2e.outcome }}" != success ]; then
+            echo "::warning::画面のテストが落ちています（関門ではありません）。直すか消すかを決めてください"
+          fi

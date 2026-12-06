@@ -40,6 +40,7 @@
 | 他のagentと並行作業 | [`docs/quality-foundation/working-agreement.md`](docs/quality-foundation/working-agreement.md) |
 | 過去の判断の根拠 | [`docs/quality-foundation/decisions.md`](docs/quality-foundation/decisions.md) を `D-0xx` で検索して該当項目だけ |
 | Google Play（A1） | `google-play-readiness.md`、`quality-scorecard.md`（どちらも `docs/quality-foundation/`） |
+| テストを書く・直す・CI | [`docs/standards/testing.md`](docs/standards/testing.md)（関門は芯のテストと画面の最小確認だけ → D-069） |
 
 ### 段階3 — 必要なときだけ探す（通読しない）
 
@@ -129,13 +130,17 @@ rename・削除したら同じcommitでこの一覧も直す。
 実行していない test を成功と報告しない。報告には対象 commit と command を残す。
 
 - `cd app && npm run build` — 必ず実行
-- 変更した側のtest: `cd app && npm test` ／ `cd worker && npm test`
+- 変更した側のtest: `cd app && npm run test:gate` ／ `cd worker && npm test`
+  （画面のテストは `cd app && npm run test:ui`。関門ではない → D-069・`docs/standards/testing.md`）
+- API の経路を足した・消した: `node scripts/check-api-contract.mjs`（画面が呼ぶ経路が Worker に全部あるか）
 - docsを触ったら: `node scripts/check-docs-links.mjs`（相対リンク切れ・主要ファイル一覧の実在）
-- E2E: `cd e2e && npm ci && npx playwright test`（ローカルWorker=Miniflare＋ブラウザ。本番D1に触れない。詳細 `docs/quality-foundation/tasks/TEST-002.md`）
+- E2E: `cd e2e && npm ci && npm run test:gate`（core＋smoke。ローカルWorker=Miniflare＋ブラウザ。本番D1に触れない。詳細 `docs/quality-foundation/tasks/TEST-002.md`）
   - 根幹（記録・認証・権限・同期のプロトコル）だけなら `npm run test:core`。画面を通さないので UI を変えても直さない。
     API・D1・RoomDO の約束を変えたら、`e2e/tests/core/` も同じタスクで直す
-- CI: develop以外のbranchとPRで `.github/workflows/ci.yml` が unit・build・E2E・docs検査を回す。
-  `develop` へのpushでは `develop-preview.yml` がE2Eを先に回し、通らなければpreviewを出さない
+  - 手元（Windows）で E2E が起動しないときは CI を正とする
+- CI: develop以外のbranchとPRで `.github/workflows/ci.yml` が関門（芯のunit・build・E2E core＋smoke・docs検査）を回し、
+  画面のテストは `ui-tests` job で止めずに回す。`develop` へのpushでは `develop-preview.yml` が関門を先に回し、通らなければ画面を出さない
+- **push したら CI の結果を確かめてから session を終える。関門が赤なら、新しい作業より先に直す**
 
 ## バージョン（D-026・D-065）
 
@@ -151,10 +156,13 @@ rename・削除したら同じcommitでこの一覧も直す。
 ## デプロイ・権限
 
 - deploy、DB migration 適用、commit、push は明示依頼なしに行わない（Claude Code の `develop` push だけ例外 → `CLAUDE.md`）
-- **develop preview（自動）**: `.github/workflows/develop-preview.yml`。`develop` へ push → E2E → Worker/App test →
-  App build → Pages preview（`https://develop.inventory-app-c40.pages.dev`）。D1・Worker・本番Pagesは変更しない
+- **本番の画面（develop・自動）**: `.github/workflows/develop-preview.yml`。`develop` へ push → 関門（E2E core＋smoke →
+  Worker/App の芯のtest → 本番Workerとの経路の突き合わせ）→ App build → Pages（`https://develop.inventory-app-c40.pages.dev`）。
+  **develop の画面は本番として使っている。push はそのまま利用者に届く**（D-069）。D1・Worker は変更しない
 - **本番 Worker（手動ボタン）**: `.github/workflows/production-backend.yml`。step=preflight → step=apply・
-  confirm=`APPLY-PRODUCTION`。押すのは User（セッションからは起動不可）
+  confirm=`APPLY-PRODUCTION`。押すのは User（セッションからは起動不可）。本番の画面が呼ぶ経路が無いと止まり、
+  apply が終わると同じ commit の画面を続けて出す
+- API の経路や table を消すのは、それを呼ばない画面が本番に出たのを確かめてから（D-069）
 - **本番フロント**: 自動workflowなし。公開判定は `web-release-readiness.md` を正とする
 - `./scripts/deploy.sh`（`backend` / `frontend`）は手動・要事前確認。Pages branch、Wrangler版、rollbackは
   WEB-001で未確定のため、production手順としてそのまま実行しない

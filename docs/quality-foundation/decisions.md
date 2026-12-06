@@ -990,3 +990,18 @@
   - 層は `useEscapeKey`（部品ごと）と `useLayerWhile`（部品の中で開くもの）だけで積む。
     以前の受け皿（sentinel）・`_closeTopLayer`・部品ごとの戻るの登録（inner closer・削除モーダルの戻る）・`lastPage` はやめた
 - 置き換え: D-067 の「端末の戻る」の受け皿の項（タップごとに積み足す方式）。D-064 の「一段ずつ閉じてホームに行き着く」は保つ
+
+## D-069 — develop を本番として扱い、本番の関門は芯のテストと画面の最小確認にする
+
+- 日付: 2026-12-06
+- 状態: 採用（User の会話での決定「現在このdevelopを本番として扱っています」「テストは芯をつくようなテストにして、機能が確定するまでは画面に基づいたテストは廃止」→ 提案した方針に「この方針で進める」）
+- 決定者: User
+- 背景: 2026-12-05、画面の細部のテスト（`useConfig.size` の timeout が3日で15回、E2E `back-button.spec.js:60`）が不安定に落ち、develop の画面の deploy だけが v0.270.3 で止まった。そのあいだに Worker・D1 は v0.272.8 まで本番へ出て、申し送りの経路と table を消したため、本番の申し送りが壊れた（`standards-gap-2026-12-06.md` §2）。push 後に CI を見る決まりがなく、失敗は誰にも気付かれなかった
+- 判断:
+  - develop の Pages（`develop.inventory-app-c40.pages.dev`）と本番 Worker・D1 を本番として扱う。develop の CI は本番へ出す前の関門そのもの
+  - 関門（`develop-preview.yml`・`production-backend.yml`・`pro-review.yml`・`ci.yml`）で回すのは、芯のテスト（Worker の全テスト、App の `npm run test:gate`、E2E `tests/core/`）と画面の最小確認（`tests/smoke.spec.js` 2本）だけ
+  - 画面に基づくテスト（App の `src/components/**`・`src/App.*.test.js`、画面の E2E）は `ui-tests` job で回し、落ちても deploy を止めない。落ちたら直すか消すかを決める（放置しない）。機能が確定した画面は User の判断で smoke へ移せる
+  - 画面とサーバーの約束を検査する（`scripts/check-api-contract.mjs`）。Worker の本番反映は、本番に出ている画面が呼ぶ経路が全部あるときだけ。画面の deploy は、本番 Worker に経路が全部あるときだけ。Worker を出したら同じ commit の画面を続けて出す
+  - push したら CI の結果を確かめてから session を終える。関門が赤なら新しい作業より先に直す
+  - 書き方と運用の詳細は `docs/standards/testing.md`
+- 置き換え: `docs/ci-cd.md` と AGENTS.md の「develop は preview」という扱い。2026-11-24 の「E2E が通らなければ preview を出さない」は、関門の E2E を core と smoke に絞って保つ
