@@ -18,7 +18,7 @@ test('完了した棚卸を続きから再開し、同じ招待リンクのま�
   // ホームはメニューの面で開くことがある（前に見ていた面を覚える）。本日の状況の面へ戻してから
   const toToday = page.locator('.ht-peek.up')
   if (await toToday.isVisible().catch(() => false)) { await toToday.click(); await page.waitForTimeout(600) }
-  await page.locator('.ht-bh-go').getByRole('button', { name: 'カレンダーを開く' }).click()
+  await page.locator('.ht-fab.cal').click()
   await page.locator('.jm-c.today').click()
   await page.getByText('棚卸 完了 ・ 1品目').click()
   await expect(page.getByText('1/1品目入力済み')).toBeVisible()

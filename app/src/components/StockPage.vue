@@ -402,7 +402,7 @@ useLayerWhile(() => bulkOpen.value, () => { bulkOpen.value = false })
 
     <div v-else class="sp-body">
       <ModeTabs v-if="modes.length > 1" v-model="mode" :class="['sp-modes', mode]" label="モード" :tabs="modes" :color="MODE_COLOR[mode]" />
-      <input v-model="search" type="text" class="sp-search" placeholder="品目名で絞り込み" />
+      <input v-model="search" type="text" class="sp-search" placeholder="品目名で絞り込み" enterkeyhint="search" @keydown.enter="$event.target.blur()" />
       <!-- 絞り込みとモードごとの道具を1行に（高さ固定）。モードを替えても表の位置が動かない（User 2026-12-04） -->
       <div class="sp-tools">
         <select v-model="filterSel" :class="['sp-filter', { on: !!activeFilter }]" aria-label="絞り込み">

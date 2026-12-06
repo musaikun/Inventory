@@ -68,7 +68,7 @@ const sheet = () => host.querySelector('.sh')
 const shortcut = label => [...host.querySelectorAll('.ht-grid .ht-sc')].find(b => b.querySelector('b')?.textContent === label)
 // 下のタブはやめた（User決定 2026-11-28）。業務・在庫はメニューから重ねて開き、「‹ ホーム」で戻る
 const sub = name => [...host.querySelectorAll('section.sub')].find(x => x.getAttribute('aria-label') === name && x.style.display !== 'none') ?? null
-const openSub = name => click(name === '業務' ? host.querySelector('.ht-bh-go [aria-label="カレンダーを開く"]') : shortcut(name))
+const openSub = name => click(name === '業務' ? host.querySelector('.ht-fab.cal[aria-label="カレンダーを開く"]') : shortcut(name))
 const backHome = () => click([...host.querySelectorAll('section.sub')].find(x => x.style.display !== 'none').querySelector('.sub-back'))
 async function backHomeDone() { await backHome(); await new Promise(r => setTimeout(r, 260)); for (let i = 0; i < 4; i++) await nextTick() }
 
@@ -90,8 +90,8 @@ describe('ホームの骨組み', () => {
     expect(shortcut('棚卸')).toBeTruthy()
     expect(shortcut('発注')).toBeTruthy()
     expect(host.querySelector('.bnav')).toBeNull()   // 下のタブはやめた。業務・在庫はメニューから（User決定 2026-11-28）
-    expect(shortcut('業務'), '業務はメニューに置かない（本日の状況の 一覧・カレンダー から・2026-11-30）').toBeUndefined()
-    expect(host.querySelector('.ht-bh-go [aria-label="カレンダーを開く"]')).toBeTruthy()
+    expect(shortcut('業務'), '業務はメニューに置かない（ホームのカレンダーのボタンから・2026-12-06）').toBeUndefined()
+    expect(host.querySelector('.ht-fab.cal[aria-label="カレンダーを開く"]')).toBeTruthy()
     expect(shortcut('品目・在庫')).toBeTruthy()
   }, 20_000)   // ファイルの最初のテストで、全件を並べて走らせると読み込みに5秒を超えることがある
 
@@ -337,19 +337,23 @@ describe('レポート（整理後）', () => {
 })
 
 describe('トップ（ホーム）とやること（User決定 2026-10-07）', () => {
-  it('本日の状況（1枚）: 見出し → 今日の一覧、行 → その業務の中身。予定ボードの入口はホームに置かない（2026-11-12）', async () => {
+  it('本日の状況: カードを押すとホームの上に詳細の画面。一覧へのリンクは無く、＋とカレンダーのボタン（User 2026-12-06）', async () => {
     const T = await import('../composables/useTasks.js')
     const { localDateKey } = await import('../utils/localDate.js')
     const t = T.addTask(localDateKey(), '揚げ油の交換', null, '23:58')
     await mountPage()
     expect(host.querySelector('.hn'), '店の今のカードは無い').toBeNull()
-    await click(host.querySelector('.ht-bh-main'))   // 1行の見せ方（既定・2026-11-29）の見出し
-    expect(sub('業務')).not.toBeNull()
-    expect(host.querySelector('.dt-body'), '今日の一覧').not.toBeNull()
-    await backHomeDone()
-    await click(host.querySelector(`.ht-li[data-key="${t.id}"] .ht-nm`))
-    expect(document.body.querySelector('.jp-sheet'), 'その業務の中身').not.toBeNull()
-    expect(document.body.querySelector('.jp-sheet').textContent).toContain('揚げ油の交換')
+    expect(host.querySelector('.ht-bh-go, .ht-bh-all'), '一覧・カレンダーのリンクは無い').toBeNull()
+    expect(host.querySelector('.ht-fab.add[aria-label="業務を追加"]')).not.toBeNull()
+    await click(host.querySelector(`.ht-card[data-key="${t.id}"] .ht-nm`))
+    expect(sub('業務'), '業務の一覧は通らない').toBeNull()
+    const td = document.body.querySelector('.td.pt-page')
+    expect(td, 'その業務の詳細').not.toBeNull()
+    expect(td.textContent).toContain('揚げ油の交換')
+    await click(td.querySelector('.td-back'))
+    expect(document.body.querySelector('.td.pt-page')).toBeNull()
+    await click(host.querySelector('.ht-fab.add'))
+    expect(document.body.querySelector('.ta'), '＋で追加の画面').not.toBeNull()
   })
   it('1件1行: ○でその場で済み・元に戻せる。「残り」と「次」。見せ方は1種類（User決定 2026-11-29）', async () => {
     const T = await import('../composables/useTasks.js')
@@ -362,10 +366,10 @@ describe('トップ（ホーム）とやること（User決定 2026-10-07）', (
     expect(today.querySelector('.ht-bh-tx b').textContent).toBe('残り 2件')
     expect(today.querySelector('.ht-bh-tx small').textContent).toContain('野菜の検品')   // 次にやること
     expect(today.querySelector('.ht-now')).not.toBeNull()                                // 今の時刻の線
-    await click(today.querySelector(`.ht-li[data-key="${a.id}"] .ht-ck`))
+    await click(today.querySelector(`.ht-card[data-key="${a.id}"] .ht-ck`))
     expect(T.aliveTasks.value.find(x => x.id === a.id).doneAt).toBeTruthy()
     expect(host.querySelector('.ht-bh-tx b').textContent).toBe('残り 1件')
-    expect(host.querySelector(`.ht-li[data-key="${a.id}"]`)).toBeNull()
+    expect(host.querySelector(`.ht-card[data-key="${a.id}"]`)).toBeNull()
     await click(btn(host.querySelector('.ht-undo'), '元に戻す'))
     expect(T.aliveTasks.value.find(x => x.id === a.id).doneAt).toBeNull()
   })
@@ -442,9 +446,9 @@ describe('トップ（ホーム）とやること（User決定 2026-10-07）', (
     await mountPage()
     const today = host.querySelector('.ht-today')
     expect([...today.querySelectorAll('.ht-bxh b')].map(x => x.textContent)).toEqual(['今日のやること', '進行中'])
-    expect(today.querySelector(`.ht-li[data-key="${a.id}"] .ht-nm`).textContent).toContain('野菜の検品')
+    expect(today.querySelector(`.ht-card[data-key="${a.id}"] .ht-nm`).textContent).toContain('野菜の検品')
   })
-  it('開くとトップ。今日のやることの要約を押すと日誌のリスト。ショートカットで各タブへ', async () => {
+  it('開くとトップ。期限切れは過ぎたタスクに。カレンダーのボタンで業務へ。ショートカットで各タブへ', async () => {
     const T = await import('../composables/useTasks.js')
     const { localDateKey } = await import('../utils/localDate.js')
     T.addTask('2000-01-02', '製氷機のフィルター交換')
@@ -456,11 +460,11 @@ describe('トップ（ホーム）とやること（User決定 2026-10-07）', (
     expect(today.textContent).toContain('日遅れ')        // 期限切れは「◯日遅れ」の札（2026-11-12）
     expect(today.textContent).toContain('野菜の検品')
     expect(today.textContent).toContain('0/2')   // 数え方は業務管理の日の輪と同じ（期限切れも入る・User 2026-11-10）
-    // 見出しを押すと日誌の今日のタイムライン。期限切れは終日に赤で
-    await click(today.querySelector('.ht-bh-main'))
-    expect(host.querySelector('.dt-ring').textContent).toBe('0/2')
+    // 期限切れは「過ぎたタスク」の欄に（User 2026-12-06）。カレンダーのボタンで業務のカレンダー
+    expect(today.querySelector('.ht-box.ps').textContent).toContain('製氷機のフィルター交換')
+    expect(today.querySelector('.ht-box.td').textContent).not.toContain('製氷機のフィルター交換')
+    await click(host.querySelector('.ht-fab.cal'))
     expect(sub('業務')).not.toBeNull()
-    expect(host.querySelector('.dt .dt-ad.missed')).not.toBeNull()
     await backHomeDone()
     // メニュー: 業務・在庫（以前の下のタブ）を先頭に。レポート・設定もここから（User決定 2026-11-27・11-28）
     const sc = [...host.querySelectorAll('.ht-sc')]

@@ -13,6 +13,7 @@ const term = defineModel({ type: String, default: '' })
       class="item-search"
       placeholder="品目名で絞り込み"
       enterkeyhint="search"
+      @keydown.enter="$event.target.blur()"
     />
     <button v-if="term" class="item-search-clear" title="クリア" @click="term = ''">✕</button>
   </div>

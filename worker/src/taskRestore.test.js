@@ -4,11 +4,11 @@ import { taskWriteCheck, RESTORE_DAYS } from './taskWrite.js'
 
 const row = (o = {}) => ({ assign_mode: 'anyone', assignee_id: null, created_by_id: 'st1', body: 'ゴミ出し', task_date: '2026-12-01', due_time: null,
   done_at: null, done_by_id: null, kind: null, visibility: null, progress: null, deleted_at: '2026-12-01T09:00:00.000Z', ...o })
-const staff = id => ({ id, ctx: { role: 'arbeit' }, admin: false })
+const staff = id => ({ id, ctx: { role: 'arbeit' }, admin: false, staff: true })
 const NOW = '2026-12-02T09:00:00.000Z'
 
 describe('削除した業務を元に戻す', () => {
-  it('restore を明示したときだけ、作った人・管理者が戻せる', () => {
+  it('restore を明示したときだけ、作った人・オーナーが戻せる', () => {
     expect(taskWriteCheck(row(), { restore: true }, staff('st1'), () => true, NOW).deny).toBeUndefined()
     expect(taskWriteCheck(row(), { restore: true }, { id: 'owner', admin: true, ctx: null }, () => true, NOW).deny).toBeUndefined()
     expect(taskWriteCheck(row(), { restore: true }, staff('st9'), () => true, NOW).deny).toMatch('戻せる')

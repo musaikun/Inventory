@@ -85,7 +85,7 @@ async function send() {
     after.value = 'keep'; afterWait.value = ''
   } catch (e) { err.value = e?.message || '書き込めませんでした。電波の届くところでもう一度' } finally { busy.value = false }
 }
-// 消す（作った人と管理者・User決定 2026-11-07）
+// 消す（作った人とオーナー・D-070）
 async function del() {
   if (!await askConfirm({ title: `「${t.value.text}」を消しますか？`, ok: '消す', danger: true })) return
   if (removeTask(t.value.id)) emit('close')
@@ -115,7 +115,7 @@ useEscapeKey(() => emit('close'))
           <dt>担当</dt><dd>{{ t.assign === 'person' ? t.assigneeName : '全員' }}</dd>
           <template v-if="!done"><dt>動き</dt><dd :class="{ stale: idleDays(t) >= 5 }">{{ idleDays(t) ? `${idleDays(t)}日前` : '今日' }}</dd></template>
         </dl>
-        <TaskMemo :task="t" />
+        <TaskMemo :task="t" :appends="false" />
         <ChangeLog target="task" :ids="[t.id]" />
 
         <div v-if="!done || steps.length" class="ps-lab">手順（任意）</div>

@@ -103,7 +103,7 @@ describe('再読込しても同じページに留まる', () => {
   it('日誌タブ（お店のカレンダー）も再読み込みで残る', async () => {
     await mountApp()
     await seedItems()
-    await click(host.querySelector('.ht-bh-go [aria-label="カレンダーを開く"]'))
+    await click(host.querySelector('.ht-fab.cal[aria-label="カレンダーを開く"]'))
     expect(host.querySelector('.jp .jm')).not.toBeNull()
 
     await reload()
@@ -116,7 +116,8 @@ describe('再読込しても同じページに留まる', () => {
   it('業務の一覧（とその日）・カレンダーのどちらを見ていたかも残る', async () => {
     await mountApp()
     await seedItems()
-    await click(host.querySelector('.ht-bh-main[aria-label="今日の一覧を開く"]'))
+    await click(host.querySelector('.ht-fab.cal[aria-label="カレンダーを開く"]'))
+    await click([...host.querySelectorAll('.jp-modes button')].find(b => b.textContent.includes('一覧')))
     expect(host.querySelector('.jp-main.list')).not.toBeNull()
     expect(window.history.state.keys[0]).toMatch(/^sub:calendar\/list\/\d{4}-\d{2}-\d{2}$/)
 
@@ -150,7 +151,7 @@ describe('再読込しても同じページに留まる', () => {
   it('進行中セッションがあっても、再読み込みは見ていた画面のまま', async () => {
     await mountApp()
     await seedItems()
-    await click(host.querySelector('.ht-bh-go [aria-label="カレンダーを開く"]'))
+    await click(host.querySelector('.ht-fab.cal[aria-label="カレンダーを開く"]'))
 
     // 日誌を見ているあいだに、別端末などで進行中の棚卸が残った状態を作る
     localStorage.setItem('_pending_session_v1', JSON.stringify({

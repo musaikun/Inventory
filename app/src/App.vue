@@ -2756,6 +2756,8 @@ function onSearchFocus() {
 }
 
 function onTextSearch() {
+  // 検索キーを押したらスマホのキーボードを畳む（見つからなければ登録の画面が出る・User 2026-12-06）
+  searchInputRef.value?.blur?.()
   const raw = searchText.value.trim()
   if (!raw) return
   searchStatus.value = ''
@@ -3307,24 +3309,31 @@ function submitNewItem() {
 }
 
 // 品目編集: 新規登録と同じ入力モーダルを編集モードで開く
+// 棚卸の表の「編集」: 登録した内容（名前・単位・ジャンル・入数・単価など）を直す画面。
+// 数を打つ画面（ConfirmModal）ではない（User 2026-12-06）
+const itemEdit = ref('')
 function startEditItem(name) {
   if (!config.order.includes(name)) return
-  const entry = inventory[name] ?? null
-  confirmState.value = {
-    ingredient:     name,
-    qty:            entry?.qty ?? null,
-    unit:           entry?.unit || config.units?.[name] || '',
-    unitLocked:     false,
-    category:       config.categories?.[name] || '',
-    categoryLocked: false,
-    price:          config.prices?.[name] ?? '',
-    source:         'edit',
-    lotSize:        config.lotSizes?.[name] ?? '',
-    tagA:           (config.tagsA?.[name] ?? [])[0] ?? '',
-    tagB:           (config.tagsB?.[name] ?? [])[0] ?? '',
-    isNew:          false,
-    isEdit:         true,
+  itemEdit.value = name
+}
+function onItemEditSaved(target) {
+  const oldName = itemEdit.value
+  itemEdit.value = ''
+  if (!oldName || !target || target === oldName) return
+  // 名前を変えたら、この棚卸で打った数も新しい名前へ移す
+  const entry = inventory[oldName]
+  if (entry) {
+    updateQty(target, entry.qty, entry.unit || '', entry.enteredBy || '')
+    if (syncActive.value) broadcastUpdate(target, entry.qty, entry.unit || '', entry.enteredBy || '')
   }
+  removeItem(oldName)
+  if (syncActive.value) broadcastRemove(oldName)
+}
+function onItemEditDeleted(name) {
+  itemEdit.value = ''
+  removeItem(name)
+  if (syncActive.value) broadcastRemove(name)
+  if (editingItem.value === name) cancelEditItem()
 }
 
 function cancelEditItem() {
@@ -3736,6 +3745,7 @@ registerRestorer('view', v => { if (v === 'history' && isAuthenticated.value) op
             v-model="searchText"
             :class="['search-input', searchStatus]"
             placeholder="例：コーヒー　（音声 or 入力）"
+            enterkeyhint="search"
             @keyup.enter="onTextSearch"
             @focus="onSearchFocus"
           />
@@ -3946,6 +3956,15 @@ registerRestorer('view', v => { if (v === 'history' && isAuthenticated.value) op
       />
 
       <!-- 確認モーダル -->
+      <ItemFormModal
+      v-if="itemEdit"
+      mode="edit"
+      :item="itemEdit"
+      @saved="onItemEditSaved"
+      @deleted="onItemEditDeleted"
+      @merge="itemEdit = ''; showToast('まとめるのは、品目・在庫の品目の情報から行えます', 3200, 'default')"
+      @close="itemEdit = ''"
+    />
       <ItemFormModal
       v-if="itemForm"
       :context="itemForm.request ? 'request' : 'session'"

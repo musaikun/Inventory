@@ -71,6 +71,7 @@ export function homeStatus({ today, now, tasks = [], overdue = [], carry = [], c
     const s = _steps(t)
     push({
       key: t.id, ref: { type: 'task', id: t.id }, title: t.text, kind: '', time: '',
+      past: true,   // 過ぎたタスク（ホームでは別の欄・User 2026-12-06）
       pct: s.total ? s.done / s.total : 0, plan: null, tag: { k: 'late', label: `${_diff(today, t.deadline && t.deadline < today ? t.deadline : t.date)}日遅れ` },
       left: [_who(t), s.total ? `子タスク ${s.done}/${s.total}` : ''].filter(Boolean).join(' ・ '), note: _note(t.note),
       right: _md(t.date),

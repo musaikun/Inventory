@@ -7,7 +7,7 @@ const ctxCan = () => true
 const row = (o = {}) => ({ assign_mode: 'person', assignee_id: 'st1', created_by_id: 'owner', body: '製氷機の修理', task_date: '2026-10-25', due_time: null,
   done_at: null, deleted_at: null, kind: null, visibility: null, progress: 'doing', wait_note: null, deadline: null, steps_json: null, ...o })
 const body = (o = {}) => ({ id: 't1', text: '製氷機の修理', date: '2026-10-25', dueTime: null, assign: 'person', assigneeId: 'st1', progress: 'doing', ...o })
-const staff = (id) => ({ id, admin: false, ctx: { role: 'arbeit' } })
+const staff = (id) => ({ id, admin: false, staff: true, ctx: { role: 'arbeit' } })
 
 describe('進行中のやること: 書き込みの規則', () => {
   it('担当の人は、次に見る日・状態・待っているもの・手順を変えられる（文面は直せない）', () => {
@@ -62,10 +62,24 @@ describe('進行中のやること: 経過', () => {
 })
 
 describe('備考（migration 0033・2026-10-26）', () => {
-  it('担当の人も備考を書き足せる。担当でない人は断る', () => {
+  // メモの本文は作った人とオーナーだけ。担当の人もほかの人も追記（経過）で足す（User 2026-12-06）
+  it('メモの本文を直せるのは作った人とオーナーだけ（担当の人でも断る）', () => {
     const r = row({ progress: null, note: null })
-    expect(taskWriteCheck(r, body({ progress: null, note: '業者の電話 03-xxxx' }), staff('st1'), () => false).deny).toBeUndefined()
-    expect(taskWriteCheck(r, body({ progress: null, note: 'x' }), staff('st9'), () => false).deny).toMatch('備考')
+    expect(taskWriteCheck(r, body({ progress: null, note: '業者の電話 03-xxxx' }), staff('st1'), () => false).deny).toMatch('メモ')
+    expect(taskWriteCheck(r, body({ progress: null, note: 'x' }), staff('st9'), () => false).deny).toMatch('メモ')
+    expect(taskWriteCheck(r, body({ progress: null, note: 'x' }), { id: 'owner', admin: true, ctx: { role: 'owner' } }, () => true).deny).toBeUndefined()
+  })
+  it('管理者でも、ほかの人が作ったものは直せない。作った人は直せる', () => {
+    const r = row({ progress: null, assign_mode: 'anyone', assignee_id: null, created_by_id: 'st5' })
+    const b = body({ progress: null, assign: 'anyone', assigneeId: null, text: '別の文面' })
+    expect(taskWriteCheck(r, b, { id: 'st2', admin: true, staff: true, ctx: { role: 'admin' } }, () => true).deny).toBeTruthy()
+    expect(taskWriteCheck(r, b, staff('st5'), () => true).deny).toBeUndefined()
+  })
+  it('アプリが登録したはじめにやることは、管理者の端末が文面・日付を送れる。人の手では消せない', () => {
+    const r = row({ progress: null, assign_mode: 'anyone', assignee_id: null, created_by: 'pantops', created_by_id: 'owner' })
+    const admin = { id: 'st2', admin: true, staff: true, ctx: { role: 'admin' } }
+    expect(taskWriteCheck({ ...r, id: 'auto_ABC_items' }, body({ id: 'auto_ABC_items', progress: null, assign: 'anyone', assigneeId: null, date: '2026-10-26' }), admin, () => true).deny).toBeUndefined()
+    expect(taskWriteCheck({ ...r, id: 'auto_ABC_items' }, body({ id: 'auto_ABC_items', progress: null, assign: 'anyone', assigneeId: null, deletedAt: '2026-10-26T00:00:00Z' }), admin, () => true).deny).toBeTruthy()
   })
   it('期限つきのやることの期限を直せるのは、作った人と管理者だけ', () => {
     const r = row({ progress: null, deadline: '2026-10-28' })

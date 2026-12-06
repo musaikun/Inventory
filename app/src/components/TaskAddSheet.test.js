@@ -202,7 +202,7 @@ describe('チェック表（別の入口）・子タスク・いつか→始め�
     await click(host.querySelector(`.jm-c[aria-label^="${localDateKey()}"]`))
     const ad = [...host.querySelectorAll('.dt-ad')].find(x => x.textContent.includes('換気扇の掃除'))
     await click(ad.querySelector('.dt-ct') || ad)
-    const sh = document.body.querySelector('.jp-sheet')
+    const sh = document.body.querySelector('.td')
     await type(sh.querySelector('input[aria-label="子タスク"]'), '業者に聞く')
     await click(sh.querySelector('[aria-label="子タスクを足す"]'))
     expect(T.aliveTasks.value.find(x => x.text === '換気扇の掃除').steps.map(x => x.text)).toEqual(['業者に聞く'])
@@ -257,7 +257,7 @@ describe('定期を直す（＋と同じ画面・User決定 2026-11-11）', () =
     expect(row('time').textContent).toContain('09:00')
     expect(row('deadline')).toBeNull()                         // 締め切り・見せる人・メモは定期には無い
     expect(row('vis')).toBeNull()
-    expect(sheet().querySelector('input[aria-label="メモ"]')).toBeNull()
+    expect(sheet().querySelector('textarea[aria-label="メモ"]')).toBeNull()
     // 時刻はいくつでも（1日に何回も）
     await click(row('time'))
     await click(sheet().querySelector('.ta-modal [data-hour="14"]')); await click(sheet().querySelector('.ta-modal [data-min="00"]'))
@@ -312,7 +312,7 @@ describe('＋で定期を作るとき、時刻はいくつでも', () => {
     await mount(Sheet)
     await type(sheet().querySelector('input[aria-label="名前"]'), '冷蔵庫の温度')
     await click(row('repeat')); await click(btn('毎日', sheet())); await click(btn('完了', sheet()))
-    expect(sheet().querySelector('input[aria-label="メモ"]')).toBeNull()   // 定期にはメモが残らないので出さない
+    expect(sheet().querySelector('textarea[aria-label="メモ"]')).toBeNull()   // 定期にはメモが残らないので出さない
     await click(row('time'))
     for (const [hh, mm] of [['10', '00'], ['16', '30']]) { await click(sheet().querySelector(`.ta-modal [data-hour="${hh}"]`)); await click(sheet().querySelector(`.ta-modal [data-min="${mm}"]`)) }
     await click(sheet().querySelector('[aria-label="10:00を外す"]'))
@@ -335,7 +335,7 @@ describe('子タスク（User決定 2026-11-11）', () => {
     await click(host.querySelector(`.jm-c[aria-label^="${localDateKey()}"]`))
     const ad = [...host.querySelectorAll('.dt-ad')].find(x => x.textContent.includes('換気扇の掃除'))
     await click(ad.querySelector('.dt-ct'))
-    const sh = document.body.querySelector('.jp-sheet')
+    const sh = document.body.querySelector('.td')
     expect(btn('チェック表から', sh)).toBeUndefined()
     await click(sh.querySelector('[aria-label="業者に聞くを消す"]'))
     expect(T.aliveTasks.value.find(x => x.text === '換気扇の掃除').steps.map(x => x.text)).toEqual(['見積もり'])
@@ -369,16 +369,16 @@ describe('イベント（やることではない出来事・User決定 2026-11-
     expect(line.textContent).toContain('18:00〜21:00')
     expect(host.querySelector('.dt-ring')).toBeNull()
     expect(host.querySelector(`.dt-dot[aria-label="貸切パーティー"]`)).toBeNull()
-    // 押すと同じ画面で直す・消す
+    // 押すと詳細の画面。作った人は「直す」で同じ画面を開いて直す・消す（User 2026-12-06）
     await click(line)
+    await click(btn('直す', document.body.querySelector('.td')))
     expect(sheet().getAttribute('aria-label')).toBe('イベントを直す')
     expect(sheet().querySelector('input[aria-label="名前"]').value).toBe('貸切パーティー')
     await type(sheet().querySelector('input[aria-label="名前"]'), '貸切（30名）')
     await click(sheet().querySelector('.ta-go'))
     expect(T.aliveTasks.value.find(t => t.id === ev.id).text).toBe('貸切（30名）')
     vi.spyOn(window, 'confirm').mockReturnValue(true)
-    await click(host.querySelector('.dt-evt'))
-    await click(btn('このイベントを消す', sheet()))
+    await click(btn('このイベントを消す', document.body.querySelector('.td')))
     expect(T.aliveTasks.value.some(t => t.id === ev.id)).toBe(false)
   })
   it('やることに戻すと、過去の日付は今日になる（やることは過去に入れない）', async () => {
@@ -402,15 +402,15 @@ describe('登録したやることを直す（＋と同じ画面・期限も・U
     await click(host.querySelector(`.jm-c[aria-label^="${localDateKey()}"]`))
     const ad = [...host.querySelectorAll('.dt-ad')].find(x => x.textContent.includes('見積もりを取る'))
     await click(ad.querySelector('.dt-ct'))
-    await click(btn('直す（日付・時刻・期限・担当）', document.body.querySelector('.jp-sheet')))
+    await click(btn('直す', document.body.querySelector('.td')))
     expect(sheet().getAttribute('aria-label')).toBe('やることを直す')
     expect(sheet().querySelector('input[aria-label="名前"]').value).toBe('見積もりを取る')
-    expect(sheet().querySelector('input[aria-label="メモ"]').value).toBe('2社')
+    expect(sheet().querySelector('textarea[aria-label="メモ"]').value).toBe('2社')
     expect(row('repeat')).toBeNull(); expect(row('list')).toBeNull()   // 定期・チェック表には変えない
     expect(sheet().querySelector('.ta-mode')).toBeNull()
     await click(row('deadline')); await pickCal(localDateKey(plus(4)))
     expect(kindOf()).toBe(`${plus(4).getMonth() + 1}/${plus(4).getDate()}まで`)
-    await type(sheet().querySelector('input[aria-label="メモ"]'), '3社')
+    await type(sheet().querySelector('textarea[aria-label="メモ"]'), '3社')
     await click(sheet().querySelector('.ta-go'))
     const x = T.aliveTasks.value.find(y => y.id === t.id)
     expect(x).toMatchObject({ text: '見積もりを取る', deadline: localDateKey(plus(4)), progress: 'doing', note: '3社' })
@@ -502,6 +502,7 @@ describe('イベントの期間と月の線（User決定 2026-11-11）', () => {
       expect(line.querySelector('i')).not.toBeNull()
       expect(host.querySelector('.jm-leg').textContent).toContain('イベント')
       await click(line)
+      await click(btn('直す', document.body.querySelector('.td')))
       expect(sheet().getAttribute('aria-label')).toBe('イベントを直す')
       expect(row('deadline').textContent).toContain(`${plus(2).getMonth() + 1}/${plus(2).getDate()}`)
     }

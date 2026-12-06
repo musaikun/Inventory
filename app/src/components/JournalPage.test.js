@@ -194,9 +194,9 @@ describe('日誌（月のカレンダー → 日を押すとタイムライン�
     const rec = [...dt.querySelectorAll('.dt-row')].find(r => r.textContent.includes('入庫 2品目'))
     expect(rec.textContent).toContain('山田')
     expect(rec.textContent).toContain('キャベツ・トマト')
-    // やることの行を押すと、直せる1件のシート
+    // やることの行を押すと、1件の詳細の画面（User 2026-12-06）
     await click([...dt.querySelectorAll('.dt-card')].find(c => c.textContent.includes('手洗いの確認')))
-    expect(document.body.querySelector('.jp-sheet .tr').textContent).toContain(t.text)
+    expect(document.body.querySelector('.td h2').textContent).toContain(t.text)
   })
 
   it('＋ → 日付を外すと「いつか」。今日の終日に出る', async () => {
@@ -337,7 +337,7 @@ describe('日誌（月のカレンダー → 日を押すとタイムライン�
     await mount(JournalPage)
     await openDay(localDateKey())
     const form = await addForm('製氷機の点検')
-    const note = form.querySelector('input[aria-label="メモ"]')
+    const note = form.querySelector('textarea[aria-label="メモ"]')
     note.value = '業者 03-1234-5678'; note.dispatchEvent(new Event('input')); await tick()
     await click(form.querySelector('.ta-go'))
     const t = T.aliveTasks.value.find(x => x.text === '製氷機の点検')
@@ -390,7 +390,7 @@ describe('日誌（月のカレンダー → 日を押すとタイムライン�
     T.addTask(localDateKey(), '揚げ油の交換'); await tick()
     const item = [...host.querySelectorAll('.dt-card, .dt-ct')].find(e => e.textContent.includes('揚げ油の交換'))
     await click(item)
-    const sh = document.body.querySelector('.jp-sheet')
+    const sh = document.body.querySelector('.td')
     await click(btn('このやることを消す', sh))
     expect(T.aliveTasks.value.some(t => t.text === '揚げ油の交換')).toBe(false)
     confirm.mockRestore()
