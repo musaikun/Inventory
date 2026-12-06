@@ -32,13 +32,13 @@ function makeDb() {
     },
   }
 }
-let token, code
+let token, code, DAY
 beforeEach(async () => {
   db = makeDb()
   const r = await handleRegister(db, { storeName: '店', pin: '583920' })
   token = r.token; code = r.shopCode
+  DAY = Date.now() + TOKEN_ROTATE_MS + 1000   // 発行した後の時刻から数える（読み込み時に決めると、遅いCIで1日に届かない）
 })
-const DAY = Date.now() + TOKEN_ROTATE_MS + 1000
 
 describe('トークンの入れ替え', () => {
   it('発行から1日たつまでは入れ替えない', async () => {

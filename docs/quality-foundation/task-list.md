@@ -37,7 +37,7 @@ ownerと回避策を付けてWeb公開後へ送れる候補です。正式なrel
 | DOC-004 | P1 | 進行中 | Claude Code | 現行実装（0.187 / migration 0034）へ文書を再同期。第1段で削除契約・spec・API・securityに未記載の機能を追加。account削除の権限など2点はUser確認待ち | [DOC-004.md](tasks/DOC-004.md) |
 | DOC-003 | P2 | レビュー待ち | Claude Code | agent向けdocsの整理（AGENTS.md一本化・段階読み・session log当月化・docsリンク検査）。CI組み込みと鮮度台帳の再監査は残件 | [DOC-003.md](tasks/DOC-003.md) |
 | STD-001 | P2 | レビュー待ち | User | 開発基準の整備。フェーズ0（現状確認・過不足の洗い出し）済み。テストの基準は採用・実装済み（D-069: 関門を芯のテスト＋画面の最小確認に絞る・画面とWorkerの経路の突き合わせ・develop ＝ 本番）。AGENTS.md にも反映済み。ピンチ拡大の方針・standards の残りの章は User 判断待ち | [standards-gap-2026-12-06.md](standards-gap-2026-12-06.md) |
-| TEST-003 | P2 | 未着手 | 未割当 | 関門の外に出した画面のテスト（ui-tests）の落ちを、直すか消すか決める。back-button.spec.js:60（CIだけ落ちる）、JournalPage（日付依存3本）、App.* の負荷時タイムアウト、useConfig.bulk・tokenRotation の不安定 | [TEST-003.md](tasks/TEST-003.md) |
+| TEST-003 | P2 | 完了 | Claude Code | 関門の外の画面のテストの落ちを片付けた。back-button:60 はアプリの不具合（再読み込みでスタッフ画面に戻らない。isAdmin の import 漏れ）を直した。JournalPage（UTC の日付）と tokenRotation（時刻の決め方）のテストを直した。App.* は再現せず据え置き | [TEST-003.md](tasks/TEST-003.md) |
 | REPO-002 | P2 | レビュー待ち | User | 615a671・0dc97d3をcommit、追加リモート41bc55dも統合。振り分け74 tests・build成功。User依頼により通常pushする | [REPO-002.md](tasks/REPO-002.md) |
 
 ## 次のマイルストーン

@@ -169,7 +169,7 @@ export function restoreLayers() {
       const name = at < 0 ? k : k.slice(0, at)
       const fn = _restorers.get(name)
       if (!fn) break
-      try { fn(at < 0 ? '' : k.slice(at + 1)) } catch (_) { break }
+      try { fn(at < 0 ? '' : k.slice(at + 1)) } catch (e) { console.warn('[nav] restore failed:', k, e); break }
       let ok = false
       for (let t = 0; t < 30 && !ok; t++) { await nextTick(); await new Promise(r => setTimeout(r, 10)); ok = _layers[i]?.key === k }
       if (!ok) break

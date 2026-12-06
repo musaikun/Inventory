@@ -8,13 +8,17 @@ D-069 で、画面に基づくテストは `ui-tests` job（落ちても deploy 
 基準では「落ちたら放置しない。画面が変わったなら消す、変わっていないなら直す」と決めている。
 2026-12-06 時点で分かっている落ちを次に並べる。1件ずつ、直すか消すかを決めて結果を書く。
 
-| 対象 | 症状 | 見立て |
+| 対象 | 症状 | 結果 |
 |---|---|---|
-| `e2e/tests/back-button.spec.js:60` | CI だけで落ちる（develop-preview で3回） | 画面の状態でなく時間で待っている可能性。手元（Windows）では E2E が起動しない |
-| `app/src/components/JournalPage.test.js` | 3本が日付で落ちる | 「今日」に依存。`vi.setSystemTime()` で固定する |
-| `app/src/App.*.test.js` | 全体を回すと hook のタイムアウト | 負荷時だけ。単独では通る |
+| `e2e/tests/back-button.spec.js:60` | 再読み込みのあと、スタッフ → 人 の画面に戻らない | **アプリの不具合を直した**（2026-12-06・v0.272.16）。CIだけでなく手元（Linux）でも毎回落ちていた。v0.272.1 の掃除で `SessionListPage.vue` から `isAdmin` の import が消え、再読み込みでスタッフ画面を開き直す処理が ReferenceError で止まっていた。`nav.js` の `restoreLayers` がこの例外を黙って捨てていたため、画面には何も出なかった。import を戻し、開き直しに失敗したときは `console.warn` を出すようにした。back-button.spec.js 6本が通る |
+| `app/src/components/JournalPage.test.js` | 日付によって落ちる | **直した**（2026-12-06）。「今日」を `toISOString()`（UTC）で作っていた1本が、日本時間 0〜9時に落ちる。`localDateKey()` に変えた。直す前は JST 12/1 0:30・12/7 8:00 で落ちることを確認。直した後、JST の 12月1〜31日 × 0:30・8:00・23:30 で全24本が通る。「3本」は再現しなかった |
+| `app/src/App.*.test.js` | 全体を回すと hook のタイムアウト | **据え置き（再現しない）**。手元（Linux）の `test:ui` 全体（99 files・830本）でも、CI の ui-tests（47599979938）でも全部通る。手元（Windows）で再び出たら、その日の負荷と hookTimeout を見る |
 | `app/src/composables/useConfig.bulk.test.js` | 手元の全体実行で2本落ちる（単独・CIでは通る） | **直した**（2026-12-06・STD-001）: 600品目を1つずつ足す準備が重かった。60品目にして 8.3秒→0.6秒。1品目ごとに保存する版で落ちることを確認 |
-| `worker/test/tokenRotation.sqlite.test.js` | まれに落ちる | 時刻依存の可能性 |
+| `worker/test/tokenRotation.sqlite.test.js` | まれに落ちる | **直した**（2026-12-06）。「1日後」の時刻をファイルの読み込み時に決めていたため、トークンの発行まで1秒以上かかる（遅いCI）と1日に届かず2本落ちる。発行した後の時刻から数えるようにした。`beforeEach` に1.5秒の待ちを入れて、直す前は2本落ち、直した後は通ることを確認 |
+
+## 気づいたこと（同じ種類の不具合を止めるには）
+
+- 今回の back-button は、使っている名前の import を消したことによる不具合。名前が定義されていないかを調べる lint（ESLint `no-undef`）を一度だけ `app/src` 全体に当てたところ、見つかったのはこの1件だけで、直す前の版ではこの1件を検出できた。関門に入れるかどうかは User の判断（提案）
 
 ## 完了条件
 

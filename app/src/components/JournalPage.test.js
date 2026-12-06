@@ -217,11 +217,12 @@ describe('日誌（月のカレンダー → 日を押すとタイムライン�
   })
 
   it('管理者は「見せる人」の行で、全員／管理者だけを選べる（既定は全員）', async () => {
+    const { localDateKey } = await import('../utils/localDate.js')
     const T = await import('../composables/useTasks.js')
     const { default: JournalPage } = await import('./JournalPage.vue')
-    T.addTask(new Date().toISOString().slice(0, 10), 'x')   // 何もない店の画面にしない
+    T.addTask(localDateKey(), 'x')   // 何もない店の画面にしない
     await mount(JournalPage)
-    await openDay(new Date().toISOString().slice(0, 10))
+    await openDay(localDateKey())
     let form = await addForm('面談の準備')
     await click(row(form, 'vis'))
     await click(btn('管理者だけ', form))
