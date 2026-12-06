@@ -22,7 +22,6 @@ import AppWordmark from './AppWordmark.vue'
 import { tasksOn, eventsOn, overdueTasks, carriedTasks, isMarkedByMe, pullTasks, progressTasks, isNewTask, toggleTask, canToggleTask } from '../composables/useTasks.js'
 import { checklistsForDay, pullChecklists } from '../composables/useChecklists.js'
 import { homeStatus } from '../services/homeStatus.js'
-import { buildDayTimeline } from '../services/dayTimeline.js'
 import { storeName, isAuthenticated, isAdmin, can, canSeeReport } from '../composables/useAuth.js'
 import { aliveTasks } from '../composables/useTasks.js'
 import { useWeather } from '../composables/useWeather.js'
@@ -32,7 +31,6 @@ import { localDateKey } from '../utils/localDate.js'
 import { useSortSetup } from '../composables/useSortSetup.js'
 import { useConfig } from '../composables/useConfig.js'
 import { syncAutoTasks } from '../composables/useAutoTasks.js'
-import { playDone } from '../composables/useDoneFx.js'
 import { STORAGE_KEYS } from '../utils/storageKeys.js'
 
 const props = defineProps({
@@ -74,15 +72,6 @@ const wx = computed(() => {
 // ── 今日のやること ──
 const todays = computed(() => tasksOn(today))
 const late = computed(() => overdueTasks(today))
-// 輪の数は業務管理の日の輪と同じ数え方（やること＋ルーティン。進行中・いつかは数えない・User 2026-11-10）
-const ring = computed(() => buildDayTimeline({
-  date: today, today, tasks: todays.value.filter(t => !t.progress), lists: checklistsForDay(today),
-  late: late.value, carry: carriedTasks(today),
-}))
-const doneCount = computed(() => ring.value.done)
-const total = computed(() => ring.value.count)
-const R = 24, C = 2 * Math.PI * R
-const dash = computed(() => (total.value ? `${(doneCount.value / total.value) * C} ${C}` : `0 ${C}`))
 // 気になる順の一覧（今の時刻は1分ごとに更新して、遅れを数え直す）
 const nowHm = ref('')
 const _nowDay = ref(localDateKey())   // 日付が変わったら、開きっぱなしの判定をし直す
@@ -170,14 +159,11 @@ onUnmounted(() => { _ro?.disconnect(); clearTimeout(_ppT); bodyEl.value?.removeE
 
 const BAR_PCT = x => `${Math.round(x * 100)}%`
 
-const leftCount = computed(() => Math.max(0, total.value - doneCount.value))
 const hmLabel = t => String(t || '').replace(/^0/, '')
 // 行の2行目: 担当・子タスクなど → 備考（進行中は待っているもの・最後の経過）。今日のやることは日付（本日・時刻）は右に出すので省く
 const rowSub = r => [r.tag && r.time ? hmLabel(r.time) : '', r.left, r.kind !== '進行中' && !r.right.startsWith('本日') ? r.right : '', r.note].filter(Boolean).join(' ・ ')
 // イベントの2行目: 何日かにわたるときはその期間、備考
 const evSub = e => [e.right.startsWith('本日') ? '' : e.right, e.note].filter(Boolean).join(' ・ ')
-// 次にやること: 札（遅れ・本日まで）の無い、今の時刻より後の最初の1件
-const nextRow = computed(() => all.value.rows.find(r => !r.tag && r.time && r.time >= nowHm.value) ?? null)
 // 今の時刻の線を入れる位置（その行の前）。時刻つきの行が今より後に無ければ出さない
 const nowIdx = computed(() => status.value.rows.findIndex(r => !r.tag && r.time && r.time >= nowHm.value))
 // ○ でその場で済みにできるのは、ふつうのやること（自分が付けられるもの）だけ。定期・進行中は開いて付ける
@@ -211,13 +197,6 @@ function undoCheck() {
   if (t && canToggleTask(t)) toggleTask(t.id)
 }
 onUnmounted(() => clearTimeout(_undoT))
-// 全部済んだら、輪が一度光る（遊び心・控えめに）
-const celebrate = ref(false)
-let _celT = null
-watch(leftCount, (n, o) => {
-  if (n === 0 && o > 0 && total.value > 0) { playDone({ all: true }); celebrate.value = true; clearTimeout(_celT); _celT = setTimeout(() => { celebrate.value = false }, 1600) }
-})
-onUnmounted(() => clearTimeout(_celT))
 
 // 承認待ち（参加申請のやることのうち、まだ決まっていないもの）
 const joinWaiting = computed(() => aliveTasks.value.filter(t => t.kind === 'staff_join' && !t.doneAt).length)
@@ -335,8 +314,7 @@ const gid = `ht-${Math.random().toString(36).slice(2, 8)}`
          動かすのは HTML 要素の transform だけ（GPU で動く）。業務・在庫などが上に重なっている間・裏にあるとき・1分さわらないときは止める（bgPaused） -->
     <div :class="['ht-bg', { paused: bgPaused }]" aria-hidden="true">
       <svg width="0" height="0" class="ht-defs"><defs>
-        <linearGradient :id="gid" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#2563eb" /><stop offset=".55" stop-color="#22d3ee" /><stop offset="1" stop-color="#34d399" /></linearGradient>
-        <!-- 背景の輪の色は月ごと（本日の状況の輪はいつもの色のまま） -->
+        <!-- 背景の輪の色は月ごと -->
         <linearGradient :id="`${gid}-bg`" x1="0" y1="0" x2="1" y2="0"><stop offset="0" :stop-color="bgRing[0]" /><stop offset=".55" :stop-color="bgRing[1]" /><stop offset="1" :stop-color="bgRing[2]" /></linearGradient>
       </defs></svg>
       <div class="ht-artw">
@@ -376,26 +354,6 @@ const gid = `ht-${Math.random().toString(36).slice(2, 8)}`
     <!-- 本日の状況（以前の「今日のやること」と「店の今」を1枚に・User決定 2026-11-12・D-042）。
          欄ごとに1件ずつカードを並べ、全部をここで見る（下へスクロール・User 2026-12-06）。カードを押すと詳細の画面 -->
     <section class="ht-today" aria-label="本日の状況">
-        <!-- 残りの数と次は上に止めておく。欄はその下でスクロール（User 2026-12-06） -->
-        <div class="ht-bh">
-          <div class="ht-bh-main">
-            <span :class="['ht-pr', { cel: celebrate }]" aria-hidden="true">
-              <svg width="56" height="56" viewBox="0 0 56 56">
-                <circle class="ht-pr-trk" cx="28" cy="28" :r="R" fill="none" stroke="#e2eef1" stroke-width="6" />
-                <circle class="ht-pr-arc" cx="28" cy="28" :r="R" fill="none" :stroke="`url(#${gid})`" stroke-width="6" stroke-linecap="round" :stroke-dasharray="dash" transform="rotate(-90 28 28)" />
-              </svg>
-              <span>{{ doneCount }}/{{ total }}<small>済み</small></span>
-              <!-- 全部済んだら、輪から光の粒が散る -->
-              <template v-if="celebrate"><i v-for="n in 12" :key="n" class="ht-burst" :style="{ '--a': `${n * 30}deg`, '--d': `${(n % 3) * 40}ms` }"></i></template>
-            </span>
-            <span class="ht-bh-tx">
-              <b>{{ leftCount ? `残り ${leftCount}件` : total ? 'ぜんぶ終わりました' : '本日の状況' }}</b>
-              <small v-if="nextRow">次 <i>{{ hmLabel(nextRow.time) }}</i> {{ nextRow.title }}</small>
-              <small v-else-if="status.eventCount || status.progressCount"><template v-if="status.eventCount">イベント {{ status.eventCount }}</template><template v-if="status.eventCount && status.progressCount"> ・ </template><template v-if="status.progressCount">進行中 {{ status.progressCount }}</template></small>
-            </span>
-          </div>
-        </div>
-
         <div class="ht-list">
         <section v-if="status.events.length" class="ht-box ev" aria-label="イベント">
           <header class="ht-bxh"><b>イベント</b><span>{{ status.eventCount }}</span></header>
@@ -425,7 +383,7 @@ const gid = `ht-${Math.random().toString(36).slice(2, 8)}`
               <span :class="['ht-rt', r.tag?.k]">{{ r.tag ? r.tag.label : r.time ? hmLabel(r.time) : '' }}</span>
             </div>
           </template>
-          <span v-if="!status.rows.length" class="ht-none">{{ total ? 'ぜんぶ終わりました' : '今日のやることはありません' }}</span>
+          <span v-if="!status.rows.length" class="ht-none">今日のやることはありません</span>
         </section>
 
         <!-- 進行中（何日かかけて進める業務）。済みは開いて付ける -->
@@ -634,26 +592,7 @@ const gid = `ht-${Math.random().toString(36).slice(2, 8)}`
 .ht-today { position: relative; z-index: 1; flex: 1; min-height: 0; display: flex; flex-direction: column; color: var(--text); }
 .ht-list { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior-y: contain; -webkit-overflow-scrolling: touch;
   display: grid; gap: 18px; align-content: start; padding: 6px 14px calc(104px + env(safe-area-inset-bottom, 0px)); }
-.ht-pr { flex: none; position: relative; width: 56px; height: 56px; }
-.ht-pr > span { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; font-weight: 900; font-size: 14px; line-height: 1.1; font-variant-numeric: tabular-nums; }
-.ht-pr small { font-size: 9px; color: var(--text-muted); font-weight: 700; }
-/* 1件1行 */
-.ht-bh { flex: none; position: relative; overflow: hidden; display: flex; align-items: center; gap: 6px; margin: 0 14px 10px; padding: 14px 16px; border-radius: 22px;
-  color: #fff; background: radial-gradient(120% 140% at 100% 0%, rgba(52,211,153,.35) 0%, rgba(52,211,153,0) 55%), linear-gradient(135deg, #0b2f3b 0%, #0e5d72 58%, #0f7f86 100%);
-  box-shadow: 0 10px 26px rgba(8, 47, 59, .28); }
-/* 見出しの右上にうっすら輪（アプリの輪と同じ形） */
-.ht-bh::after { content: ""; position: absolute; right: -36px; top: -44px; width: 150px; height: 110px; border-radius: 50%; border: 2px solid rgba(255,255,255,.14); transform: rotate(-18deg); pointer-events: none; }
-.ht-bh .ht-pr-trk { stroke: rgba(255,255,255,.16); }
-.ht-bh .ht-pr small { color: rgba(255,255,255,.75); }
-.ht-bh-main { position: relative; z-index: 1; flex: 1; min-width: 0; display: flex; gap: 14px; align-items: center; }
-.ht-bh-tx { min-width: 0; display: grid; gap: 2px; }
-.ht-bh-tx b { font-size: 20px; font-weight: 900; color: #fff; letter-spacing: .02em; font-variant-numeric: tabular-nums; }
-.ht-bh-tx small { font-size: 12px; font-weight: 700; color: rgba(255,255,255,.8); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.ht-bh-tx small i { font-style: normal; font-weight: 900; color: #67e8f9; }
 .ht-nw { flex: none; font-style: normal; font-size: 10px; font-weight: 900; color: #fff; background: #e11d48; border-radius: 6px; padding: 0 5px; line-height: 17px; }
-.ht-pr.cel .ht-pr-arc { animation: ht-cel 1.4s ease-out 1; }
-@keyframes ht-cel { 0% { filter: drop-shadow(0 0 0 rgba(34,211,238,0)); } 40% { filter: drop-shadow(0 0 9px rgba(34,211,238,.9)); } 100% { filter: drop-shadow(0 0 0 rgba(34,211,238,0)); } }
-@media (prefers-reduced-motion: reduce) { .ht-pr.cel .ht-pr-arc { animation: none; } }
 /* 欄（イベント／今日のやること／進行中／過ぎたタスク）。中に1件ずつカードを並べる（User 2026-12-06） */
 /* 欄は枠で囲まず、見出し（色の印・件数）とカードだけ。カードの左に欄の色の細い線（User 2026-12-06「窮屈」） */
 .ht-box { --c: var(--primary); display: grid; gap: 8px; }
@@ -681,11 +620,7 @@ button.ht-card:active, .ht-card .ht-nm:active { background: #f4fafb; }
   35% { box-shadow: 0 0 0 3px rgba(34,165,90,.25), 0 6px 18px rgba(34,165,90,.25); background: #f0fbf4; transform: scale(1.015); }
   100% { opacity: 0; transform: translateX(24px) scale(.96); background: #f0fbf4; }
 }
-.ht-burst { position: absolute; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px; border-radius: 50%; background: #34d399; pointer-events: none;
-  animation: ht-burst .9s ease-out var(--d) both; }
-.ht-burst:nth-child(3n) { background: #67e8f9; } .ht-burst:nth-child(3n+1) { background: #fde68a; }
-@keyframes ht-burst { 0% { transform: rotate(var(--a)) translateY(0) scale(1); opacity: 1; } 100% { transform: rotate(var(--a)) translateY(-46px) scale(.3); opacity: 0; } }
-@media (prefers-reduced-motion: reduce) { .ht-card.done, .ht-card.done .ht-ck, .ht-burst { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .ht-card.done, .ht-card.done .ht-ck { animation: none; } }
 .ht-bxh { display: flex; align-items: center; gap: 6px; padding: 0 4px; }
 .ht-bxh::before { content: ""; width: 4px; height: 13px; border-radius: 2px; background: var(--c); }
 .ht-bxh b { font-size: 13px; font-weight: 900; letter-spacing: .06em; color: var(--c); text-shadow: 0 1px 0 rgba(255,255,255,.7); }

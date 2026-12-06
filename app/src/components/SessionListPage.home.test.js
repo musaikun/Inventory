@@ -355,7 +355,7 @@ describe('トップ（ホーム）とやること（User決定 2026-10-07）', (
     await click(host.querySelector('.ht-fab.add'))
     expect(document.body.querySelector('.ta'), '＋で追加の画面').not.toBeNull()
   })
-  it('1件1行: ○でその場で済み・元に戻せる。「残り」と「次」。見せ方は1種類（User決定 2026-11-29）', async () => {
+  it('1件1行: ○でその場で済み・元に戻せる。上の「残り n件」の見出しは無い（User 2026-12-06）', async () => {
     const T = await import('../composables/useTasks.js')
     const { localDateKey } = await import('../utils/localDate.js')
     const a = T.addTask(localDateKey(), '野菜の検品', null, '23:50')
@@ -363,12 +363,10 @@ describe('トップ（ホーム）とやること（User決定 2026-10-07）', (
     await mountPage()
     const today = host.querySelector('.ht-today')
     expect(today.querySelector('.ht-sw'), '見せ方の切り替えは無い').toBeNull()
-    expect(today.querySelector('.ht-bh-tx b').textContent).toBe('残り 2件')
-    expect(today.querySelector('.ht-bh-tx small').textContent).toContain('野菜の検品')   // 次にやること
+    expect(today.querySelector('.ht-bh, .ht-pr'), '残りの数・輪の見出しは無い').toBeNull()
     expect(today.querySelector('.ht-now')).not.toBeNull()                                // 今の時刻の線
     await click(today.querySelector(`.ht-card[data-key="${a.id}"] .ht-ck`))
     expect(T.aliveTasks.value.find(x => x.id === a.id).doneAt).toBeTruthy()
-    expect(host.querySelector('.ht-bh-tx b').textContent).toBe('残り 1件')
     expect(host.querySelector(`.ht-card[data-key="${a.id}"]`)).toBeNull()
     await click(btn(host.querySelector('.ht-undo'), '元に戻す'))
     expect(T.aliveTasks.value.find(x => x.id === a.id).doneAt).toBeNull()
@@ -459,7 +457,6 @@ describe('トップ（ホーム）とやること（User決定 2026-10-07）', (
     const today = host.querySelector('.ht-today')
     expect(today.textContent).toContain('日遅れ')        // 期限切れは「◯日遅れ」の札（2026-11-12）
     expect(today.textContent).toContain('野菜の検品')
-    expect(today.textContent).toContain('0/2')   // 数え方は業務管理の日の輪と同じ（期限切れも入る・User 2026-11-10）
     // 期限切れは「過ぎたタスク」の欄に（User 2026-12-06）。カレンダーのボタンで業務のカレンダー
     expect(today.querySelector('.ht-box.ps').textContent).toContain('製氷機のフィルター交換')
     expect(today.querySelector('.ht-box.td').textContent).not.toContain('製氷機のフィルター交換')

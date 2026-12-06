@@ -1,6 +1,6 @@
 /**
  * 済んだときの音（端末で作る・ファイルを持たない）。User 2026-12-06:「しゅぽっ」「カチッ」のような短く乾いた音。
- * 余韻を残さず 0.1 秒ほどで消える。kind は聴き比べ用に残す（既定は click・User 2026-12-06）
+ * 余韻を残さず 0.03 秒ほどで消える。kind は聴き比べ用に残す（既定は click・User 2026-12-06）
  *  - pop  : 息の抜ける短いノイズ ＋ 高い音から一気に下がる「ぽっ」
  *  - click: 高いところだけのノイズを一瞬（「カチッ」）
  *  - tick : click を少し低く柔らかく（「コツッ」）
@@ -47,12 +47,8 @@ function _pop(ctx, t, { from = 1500, to = 260, peak = 0.55 } = {}) {
   o.start(tp); o.stop(tp + 0.08)
 }
 
-export function scheduleDoneSound(ctx, t0, { all = false, kind = 'click' } = {}) {
-  const one = (t, hi) => {
-    if (kind === 'click') _click(ctx, t, { freq: hi ? 5200 : 3800 })
-    else if (kind === 'tick') _click(ctx, t, { freq: hi ? 2600 : 1900, q: 2.5, decay: 0.03, peak: 1.8 })
-    else _pop(ctx, t, hi ? { from: 2100, to: 420 } : {})
-  }
-  one(t0, false)
-  if (all) one(t0 + 0.11, true)   // 全部済んだら、少し高くもう一度
+export function scheduleDoneSound(ctx, t, { kind = 'click' } = {}) {
+  if (kind === 'pop') _pop(ctx, t)
+  else if (kind === 'tick') _click(ctx, t, { freq: 1900, q: 2.5, decay: 0.03, peak: 1.8 })
+  else _click(ctx, t)
 }

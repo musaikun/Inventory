@@ -24,14 +24,14 @@ function _audio() {
   return _ctx
 }
 
-/** 済んだときに鳴らす（短く乾いた「カチッ」）。全部済んだときは少し高くもう一度 */
-export function playDone({ all = false } = {}) {
-  try { navigator.vibrate?.(all ? [12, 70, 12] : 12) } catch (_) { /* ふるえない端末 */ }
+/** 済んだときに鳴らす（短く乾いた「カチッ」） */
+export function playDone() {
+  try { navigator.vibrate?.(12) } catch (_) { /* ふるえない端末 */ }
   if (!doneSoundOn.value) return
   const ctx = _audio()
   if (!ctx) return
   try {
     if (ctx.state === 'suspended') ctx.resume?.()
-    scheduleDoneSound(ctx, ctx.currentTime + 0.005, { all })
+    scheduleDoneSound(ctx, ctx.currentTime + 0.005)
   } catch (_) { /* 鳴らせなくても済みにはなっている */ }
 }
