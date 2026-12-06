@@ -26,7 +26,7 @@
 
 - `cd app && npx eslint src` OK・`npx vitest run` 269 files / 2352 passed・`npm run build` OK
 - 画面の確認: 400×860 で ホーム・○を押した直後・カレンダーを撮って確かめた（一時 spec は消した）
-- E2E: commit の報告に結果を書く
+- E2E 全件 `cd e2e && npx playwright test --trace off`: 64 passed
 
 ## 残件
 
