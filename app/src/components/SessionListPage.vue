@@ -56,7 +56,7 @@ import StockPage from './StockPage.vue'
 import ManagerDashboard from './ManagerDashboard.vue'
 import LoadingSpinner from './LoadingSpinner.vue'
 import HomeTop from './HomeTop.vue'
-import JournalPage, { openJournalDay, openJournalMonth, journalView } from './JournalPage.vue'
+import JournalPage, { openJournalDay, openJournalMonth, journalDayReq } from './JournalPage.vue'
 import { localDateKey } from '../utils/localDate.js'
 import { taskById } from '../composables/useTasks.js'
 import { checklists } from '../composables/useChecklists.js'
@@ -417,9 +417,8 @@ async function onLogout() {
 }
 
 // 端末の戻る（nav.js）: 開いた順に1つずつ閉じる。名前のある層は再読み込みで開き直す
-// 業務は一覧（とその日）・カレンダーのどちらを見ているかも名前に入れる（再読み込みでそのまま・User 2026-12-05）
-const _subKey = () => (tab.value === 'calendar' && journalView.value ? `sub:calendar/${journalView.value}` : `sub:${tab.value}`)
-useLayerWhile(() => tab.value !== 'home', () => closeSub(), { key: _subKey })
+// 業務はカレンダーの層。その日は上に積む別の層（`day:YYYY-MM-DD`・DayTimeline）で、戻るでカレンダーへ（D-070）
+useLayerWhile(() => tab.value !== 'home', () => closeSub(), { key: () => `sub:${tab.value}` })
 useLayerWhile(() => sheet.value, () => closeSheet())
 useLayerWhile(() => showOrderBase.value, () => { showOrderBase.value = false })
 const historyTab = ref('')
@@ -428,10 +427,11 @@ const _restorers = [
     const [t, pane, d] = a.split('/')
     if (t === 'calendar') {
       if (pane === 'list' && /^\d{4}-\d{2}-\d{2}$/.test(d || '')) openJournalDay(d)
-      else if (pane === 'cal') openJournalMonth()
+      else openJournalMonth()
     }
     if (['sessions', 'calendar'].includes(t)) goTab(t)
   }),
+  registerRestorer('day', d => { if (tab.value === 'calendar' && /^\d{4}-\d{2}-\d{2}$/.test(d || '')) journalDayReq.value = d }),
   registerRestorer('task', id => { if (id && taskById(id)) homeTask.value = id }),
   registerRestorer('staff', () => { if (isAuthenticated.value && isAdmin.value) showStaff.value = true }),
   registerRestorer('hidden', () => { showHidden.value = true }),

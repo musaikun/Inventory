@@ -11,8 +11,8 @@ export function openJournalMonth() { journalDate.value = ''; _openOnMount = fals
 /** その日を開いて、さらに中身のシートも開く（ホームの「店の今」から・User 2026-11-08）
  *  item: { type: 'task'|'progress', id } | { type: 'list', clId, slot } */
 export function openJournalItem(d, item) { openJournalDay(d); _itemOnMount = item }
-// 今見ている面（再読み込みで開き直す・nav.js）: 'list/YYYY-MM-DD'（一覧とその日）| 'cal'（カレンダー）。'' はまだ開いていない
-export const journalView = ref('')
+/** 開いている業務のカレンダーで、その日を開く（再読み込みで開き直す・nav.js の day 層） */
+export const journalDayReq = ref('')
 </script>
 
 <script setup>
@@ -70,6 +70,7 @@ const _item0 = _itemOnMount
 _itemOnMount = null
 const origin = ref(null)
 watch(date, v => { if (v) open.value = true })
+watch(journalDayReq, d => { if (!d) return; journalDayReq.value = ''; date.value = d; open.value = true }, { immediate: true })
 // 一覧が左・カレンダーが右（D-066）。2枚は横につながった1本の帯（横のスクロールで1枚ずつ止まる）。
 // 払えばそのまま指についてくる。前後の日（送り）は縦に動く
 const dayAnim = ref('none')
@@ -85,7 +86,6 @@ function _goPane(list, smooth = true) {
   else el.scrollLeft = left
 }
 watch(open, v => nextTick(() => _goPane(v)))
-watch([open, dayKey], ([o, d]) => { journalView.value = o ? `list/${d}` : 'cal' }, { immediate: true })
 onMounted(() => nextTick(() => _goPane(open.value, false)))
 function pick(d, o) { dayAnim.value = 'none'; origin.value = o; date.value = d; open.value = true }
 function closeDay() { open.value = false }

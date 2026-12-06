@@ -13,7 +13,7 @@
 - `HomeTop.vue`: 本日の状況を「上の残り n件（止める）＋欄の一覧（`.ht-list` だけスクロール）」に。外の白い枠をやめ、
   欄は見出しとカード（左に欄の色の線・影だけ）。＋とカレンダーは本日の状況の右下に浮かせる（`position: absolute`・下に余白）
 - `JournalPage.vue`: 一覧／カレンダーのタブと横に払う切り替えをやめ、カレンダーだけ。日を押すとその日の中身。
-  `DayTimeline.vue` に「‹」（カレンダーへ）
+  `DayTimeline.vue` に「‹」（カレンダーへ）。その日は層 `day:YYYY-MM-DD`（業務の層は `sub:calendar` だけ）で、端末の戻るはカレンダーへ、再読み込みはその日のまま
 - `App.vue`・`style.css`: 開かれなくなった棚卸画面の「品目を追加／編集」フォーム（`editingItem`・`submitNewItem` など）と CSS を消す。
   未登録のバーコードは知らせるだけ（バーコードの入口は `BARCODE_BUTTON = false` で出していない）
 - docs: spec（ホーム・業務）、decisions D-070 に追記

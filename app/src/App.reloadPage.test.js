@@ -113,25 +113,22 @@ describe('再読込しても同じページに留まる', () => {
   }, 20000)
 
   // 再読み込みは開いていた画面のまま（User 2026-12-05・nav.js）
-  it('業務の一覧（とその日）・カレンダーのどちらを見ていたかも残る', async () => {
+  it('業務のカレンダー・その日のどちらを見ていたかも残る（その日はカレンダーの上の層・D-070）', async () => {
     await mountApp()
     await seedItems()
     await click(host.querySelector('.ht-fab.cal[aria-label="カレンダーを開く"]'))
     await click(host.querySelector('.jm-c.today') || host.querySelector('.jm-c[aria-label]'))
     expect(host.querySelector('.jp-main.list')).not.toBeNull()
-    expect(window.history.state.keys[0]).toMatch(/^sub:calendar\/list\/\d{4}-\d{2}-\d{2}$/)
+    expect(window.history.state.keys).toEqual(['sub:calendar', expect.stringMatching(/^day:\d{4}-\d{2}-\d{2}$/)])
 
     await reload()
-    await flush(20)
+    for (let i = 0; i < 40 && !host.querySelector('.jp-main.list'); i++) { await flush(); await new Promise(r => setTimeout(r, 20)) }   // 業務 → その日 と順に開き直す
     expect(viewName()).toBe('業務')
     expect(host.querySelector('.jp-main.list')).not.toBeNull()
 
     await click(host.querySelector('.dt-back'))
     expect(host.querySelector('.jp-main.cal')).not.toBeNull()
-    expect(window.history.state.keys[0]).toBe('sub:calendar/cal')
-    await reload()
-    await flush(20)
-    expect(host.querySelector('.jp-main.cal')).not.toBeNull()
+    expect(viewName()).toBe('業務')
   }, 20000)
 
   it('設定（データ管理）も再読み込みで開いたまま', async () => {

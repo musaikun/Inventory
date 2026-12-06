@@ -74,7 +74,8 @@ const nowAfter = computed(() => (isToday.value ? rows.value.reduce((n, x, i) => 
 const DOT = { done: '✓', missed: '!', todo: '', live: '', plan: '', info: '' }
 const canCheck = x => (x.ref.type === 'task' || x.ref.type === 'list') && x.state !== 'plan'
 // 戻るでカレンダーへ。隠れているとき（カレンダーを見ているとき）は何もしない
-useLayerWhile(() => props.active, () => emit('close'))
+// その日の画面は1つの層（戻る＝カレンダーへ・再読み込みでその日を開き直す・D-070）
+useLayerWhile(() => props.active, () => emit('close'), { key: () => `day:${props.date}` })
 // 前後の日も上下に払って送る（カレンダーの月と同じ・D-066）。中がスクロールする日は、端まで来てから払ったときだけ
 const bodyEl = ref(null)
 let _atTop = true, _atBottom = true
