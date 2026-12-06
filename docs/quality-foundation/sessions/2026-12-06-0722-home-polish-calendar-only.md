@@ -22,7 +22,7 @@
 
 - `cd app && npm run lint` OK・`npx vitest run` 269 files / 2351 passed・`npm run build` OK
 - 画面の確認: E2E の仕組みで店を作り、400×860 で ホーム・ホームの下端・カレンダー・日の画面 を撮って確かめた（一時 spec は消した）
-- E2E: commit の報告に結果を書く（前回の gate では ledger が1回だけ落ち、単独の再実行で 2 passed）
+- E2E 全件 `npx playwright test --trace off`: 63 passed・1 failed（same-day-stocktakes が一覧のタブを探していた）→ 直して単独 1 passed。前回の gate で ledger が1回落ち、単独の再実行で 2 passed
 
 ## 残件
 
