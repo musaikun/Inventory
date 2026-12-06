@@ -117,7 +117,7 @@ describe('再読込しても同じページに留まる', () => {
     await mountApp()
     await seedItems()
     await click(host.querySelector('.ht-fab.cal[aria-label="カレンダーを開く"]'))
-    await click([...host.querySelectorAll('.jp-modes button')].find(b => b.textContent.includes('一覧')))
+    await click(host.querySelector('.jm-c.today') || host.querySelector('.jm-c[aria-label]'))
     expect(host.querySelector('.jp-main.list')).not.toBeNull()
     expect(window.history.state.keys[0]).toMatch(/^sub:calendar\/list\/\d{4}-\d{2}-\d{2}$/)
 
@@ -126,7 +126,7 @@ describe('再読込しても同じページに留まる', () => {
     expect(viewName()).toBe('業務')
     expect(host.querySelector('.jp-main.list')).not.toBeNull()
 
-    await click(host.querySelector('.jp-modes [aria-label="カレンダーを開く"]') || [...host.querySelectorAll('.jp-modes button')].find(b => b.textContent.includes('カレンダー')))
+    await click(host.querySelector('.dt-back'))
     expect(host.querySelector('.jp-main.cal')).not.toBeNull()
     expect(window.history.state.keys[0]).toBe('sub:calendar/cal')
     await reload()

@@ -93,7 +93,7 @@ const daySwipe = {
 <template>
   <section class="dt" @touchstart.passive="daySwipe.onTouchStart" @touchmove.passive="daySwipe.onTouchMove" @touchend.passive="daySwipe.onTouchEnd" @touchcancel.passive="daySwipe.onTouchCancel" :aria-label="`${d.getMonth() + 1}月${d.getDate()}日の中身`">
     <div class="dt-h">
-
+      <button type="button" class="dt-b dt-back" aria-label="カレンダーへ戻る" @click="emit('close')">‹</button>
       <div class="dt-t">
         <div><b>{{ d.getMonth() + 1 }}月{{ d.getDate() }}日</b><span>（{{ WEEK[d.getDay()] }}）</span></div>
         <small>{{ closed ? '休み' : sub }}</small>
@@ -159,6 +159,7 @@ const daySwipe = {
 .dt-h { display: flex; align-items: center; gap: 8px; padding: 12px 12px 10px; background: var(--surface); border-bottom: 1px solid #e3ecef; }
 .dt-b { flex: none; width: 40px; height: 40px; border: none; border-radius: 12px; background: #eef4f6; color: var(--text); cursor: pointer; display: grid; place-items: center; font: inherit; font-size: 18px; font-weight: 800; }
 .dt-b.sm { width: 36px; }
+.dt-back { font-size: 24px; color: var(--primary, #0e7490); background: none; width: 32px; }
 .dt-t { flex: 1; min-width: 0; display: grid; gap: 1px; overflow: hidden; }
 .dt-t div { display: flex; align-items: baseline; gap: 6px; }
 .dt-t b { font-size: 21px; font-weight: 900; line-height: 1.1; white-space: nowrap; }

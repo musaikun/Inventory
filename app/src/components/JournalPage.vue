@@ -28,8 +28,6 @@ import { useEscapeKey, useLayerWhile } from '../composables/useEscapeKey.js'
 import { askConfirm } from '../composables/askConfirm.js'
 import LineIcon from './LineIcon.vue'
 import { computed, onMounted, onUnmounted, watch, nextTick } from 'vue'   // ref は上の <script> で読んでいる
-import ModeTabs from './ModeTabs.vue'
-import { edgeTouchStart, edgeTouchEnd } from '../utils/edgeSwipe.js'
 import TaskDetailPage from './TaskDetailPage.vue'
 import JournalMonth from './JournalMonth.vue'
 import DayTimeline from './DayTimeline.vue'
@@ -77,7 +75,6 @@ watch(date, v => { if (v) open.value = true })
 const dayAnim = ref('none')
 const dayKey = computed(() => date.value || today)
 const trackEl = ref(null)
-const tabProgress = ref(null)   // 払っている途中の位置（0=一覧・1=カレンダー）。止まっていれば null
 function _goPane(list, smooth = true) {
   const el = trackEl.value
   if (!el || !el.clientWidth) return
@@ -87,27 +84,11 @@ function _goPane(list, smooth = true) {
   if (typeof el.scrollTo === 'function') el.scrollTo({ left, behavior: still ? 'auto' : 'smooth' })
   else el.scrollLeft = left
 }
-let _settleT = null
-function onTrackScroll() {
-  const el = trackEl.value
-  if (!el || !el.clientWidth) return
-  const p = el.scrollLeft / el.clientWidth
-  tabProgress.value = p
-  clearTimeout(_settleT)
-  _settleT = setTimeout(() => {
-    tabProgress.value = null
-    const list = Math.round(el.scrollLeft / el.clientWidth) === 0
-    if (list !== open.value) { dayAnim.value = 'none'; if (list && !date.value) date.value = today; open.value = list }
-  }, 90)
-}
-onUnmounted(() => clearTimeout(_settleT))
 watch(open, v => nextTick(() => _goPane(v)))
 watch([open, dayKey], ([o, d]) => { journalView.value = o ? `list/${d}` : 'cal' }, { immediate: true })
 onMounted(() => nextTick(() => _goPane(open.value, false)))
 function pick(d, o) { dayAnim.value = 'none'; origin.value = o; date.value = d; open.value = true }
 function closeDay() { open.value = false }
-function showList() { if (open.value) return; dayAnim.value = 'none'; origin.value = null; date.value = today; open.value = true }
-function showCal() { closeDay() }
 function stepDay(n) {
   const d = new Date((date.value || today) + 'T00:00:00'); d.setDate(d.getDate() + n)
   dayAnim.value = n > 0 ? 'next' : 'prev'
@@ -371,13 +352,8 @@ async function favChecklist(cl) {
 
 <template>
   <div class="jp">
-    <!-- 見せ方の切り替え（一覧・カレンダー）。2枚は横につながっていて、払うと指についてくる（D-066） -->
-    <ModeTabs
-      class="jp-modes" label="見せ方" :model-value="open ? 'list' : 'cal'" :progress="tabProgress"
-      :tabs="[{ k: 'list', label: '一覧' }, { k: 'cal', label: 'カレンダー', aria: 'カレンダーを開く' }]"
-      @update:model-value="k => (k === 'list' ? showList() : showCal())"
-    />
-    <div ref="trackEl" :class="['jp-main', open ? 'list' : 'cal']" @touchstart.passive="edgeTouchStart" @touchend="edgeTouchEnd" @touchcancel="edgeTouchEnd" @scroll.passive="onTrackScroll">
+    <!-- カレンダーだけを見せる。日を押すとその日の中身が横から出て、‹ か戻るでカレンダーへ（一覧のタブはやめた・User 2026-12-06） -->
+    <div ref="trackEl" :class="['jp-main', open ? 'list' : 'cal']">
       <div class="jp-pane" :inert="!open || undefined">
         <Transition :name="`jp-${dayAnim}`">
     <DayTimeline
@@ -461,7 +437,7 @@ async function favChecklist(cl) {
 .jp-ord small { font-size: 11.5px; font-weight: 700; color: #15803d; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .jp-ord b { flex: none; color: #15803d; }
 .jp { position: relative; display: flex; flex-direction: column; height: 100%; min-height: 480px; overflow: hidden; background: var(--surface); }
-.jp-main { position: relative; flex: 1; min-height: 0; display: flex; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; overscroll-behavior-x: contain; scrollbar-width: none; }
+.jp-main { position: relative; flex: 1; min-height: 0; display: flex; overflow: hidden; scrollbar-width: none; }   /* 指では横に動かさない（一覧のタブはやめた） */
 .jp-main::-webkit-scrollbar { display: none; }
 .jp-pane { position: relative; flex: 0 0 100%; width: 100%; min-height: 0; display: flex; flex-direction: column; overflow: hidden; scroll-snap-align: start; scroll-snap-stop: always; }
 /* 前後の日は縦（次の日は下から）。一覧とカレンダーは横につながった帯（.jp-main） */

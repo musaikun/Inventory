@@ -355,6 +355,7 @@ const gid = `ht-${Math.random().toString(36).slice(2, 8)}`
     <!-- 本日の状況（以前の「今日のやること」と「店の今」を1枚に・User決定 2026-11-12・D-042）。
          欄ごとに1件ずつカードを並べ、全部をここで見る（下へスクロール・User 2026-12-06）。カードを押すと詳細の画面 -->
     <section class="ht-today" aria-label="本日の状況">
+        <!-- 残りの数と次は上に止めておく。欄はその下でスクロール（User 2026-12-06） -->
         <div class="ht-bh">
           <div class="ht-bh-main">
             <span :class="['ht-pr', { cel: celebrate }]" aria-hidden="true">
@@ -372,6 +373,7 @@ const gid = `ht-${Math.random().toString(36).slice(2, 8)}`
           </div>
         </div>
 
+        <div class="ht-list">
         <section v-if="status.events.length" class="ht-box ev" aria-label="イベント">
           <header class="ht-bxh"><b>イベント</b><span>{{ status.eventCount }}</span></header>
           <button v-for="e in status.events" :key="e.key" type="button" class="ht-card ht-evr" :data-key="e.key" :aria-label="`${e.title}を開く`" @click="emit('openItem', e.ref)">
@@ -430,10 +432,6 @@ const gid = `ht-${Math.random().toString(36).slice(2, 8)}`
             <span class="ht-rt late">{{ r.tag?.label }}</span>
           </div>
         </section>
-    </section>
-    <!-- ○ で済みにした直後の「元に戻す」 -->
-    <div v-if="undoOf" class="ht-undo" role="status"><span>「{{ undoOf.title }}」済み</span><button type="button" @click="undoCheck">元に戻す</button></div>
-
     <!-- 登録した直後: 品目が無いと何も始まらないので、最初の一歩だけを出す。品目が入れば消える -->
     <section v-if="firstRun" class="ht-first" aria-label="はじめに">
       <b>まず、品目を用意します</b>
@@ -443,6 +441,11 @@ const gid = `ht-${Math.random().toString(36).slice(2, 8)}`
         <button type="button" @click="emit('firstCount')">数えながら登録する<small>棚卸を始める</small></button>
       </div>
     </section>
+        </div><!-- /.ht-list -->
+    </section>
+    <!-- ○ で済みにした直後の「元に戻す」 -->
+    <div v-if="undoOf" class="ht-undo" role="status"><span>「{{ undoOf.title }}」済み</span><button type="button" @click="undoCheck">元に戻す</button></div>
+
 
     <!-- 業務を足す・カレンダー（以前は業務の画面の＋。ホームから直接・User 2026-12-06） -->
     <div class="ht-fabs">
@@ -593,7 +596,8 @@ const gid = `ht-${Math.random().toString(36).slice(2, 8)}`
 /* 1画面の高さ＝見えている枠。下部ナビに隠れない分（端末差あり）を各画面の下に取る */
 .ht-page { flex: 0 0 100%; width: 100%; height: 100%; box-sizing: border-box; scroll-snap-align: start; scroll-snap-stop: always; display: flex; flex-direction: column;
   padding-bottom: calc(12px + env(safe-area-inset-bottom, 0px)); overflow: hidden; }   /* 下のメニューはやめた（2026-11-28） */
-.ht-page.p1 { padding-top: 14px; overflow-y: auto; overscroll-behavior-y: contain; }   /* 本日の状況は全部ここで見る（下へスクロール・User 2026-12-06） */
+/* 本日の状況: 上の「残り」は止めたまま、欄（.ht-list）だけを下へスクロール。＋とカレンダーは右下に浮かせる（User 2026-12-06） */
+.ht-page.p1 { position: relative; padding-top: 10px; padding-bottom: 0; }
 .ht-page.p2 { padding-top: 14px; }
 .ht-modes { position: relative; z-index: 2; }
 /* PC の幅では切り替えず、2つを横に並べる */
@@ -601,15 +605,18 @@ const gid = `ht-${Math.random().toString(36).slice(2, 8)}`
   .ht-body { scroll-snap-type: none; overflow-x: hidden; overflow-y: auto; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; }
   .ht-page { width: auto; height: auto; overflow: visible; }
   .ht-page.p2 { padding-top: 14px; }
+  .ht-list { overflow: visible; }
   .ht-modes { display: none; }
 }
-.ht-today { position: relative; z-index: 1; width: calc(100% - 28px); margin: 0 14px; color: var(--text); flex: none;
-  background: rgba(255,255,255,.97); border-radius: 20px; padding: 14px; box-shadow: 0 10px 28px rgba(6,34,43,.18); display: grid; gap: 10px; }
+.ht-today { position: relative; z-index: 1; flex: 1; min-height: 0; display: flex; flex-direction: column; color: var(--text); }
+.ht-list { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior-y: contain; -webkit-overflow-scrolling: touch;
+  display: grid; gap: 18px; align-content: start; padding: 6px 14px calc(104px + env(safe-area-inset-bottom, 0px)); }
 .ht-pr { flex: none; position: relative; width: 56px; height: 56px; }
 .ht-pr > span { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; font-weight: 900; font-size: 14px; line-height: 1.1; font-variant-numeric: tabular-nums; }
 .ht-pr small { font-size: 9px; color: var(--text-muted); font-weight: 700; }
 /* 1件1行 */
-.ht-bh { display: flex; align-items: center; gap: 6px; }
+.ht-bh { flex: none; display: flex; align-items: center; gap: 6px; margin: 0 14px 8px; padding: 10px 14px; border-radius: 20px;
+  background: rgba(255,255,255,.96); box-shadow: 0 6px 20px rgba(6,34,43,.12); }
 .ht-bh-main { flex: 1; min-width: 0; display: flex; gap: 12px; align-items: center; }
 .ht-bh-tx { min-width: 0; display: grid; gap: 2px; }
 .ht-bh-tx b { font-size: 18px; font-weight: 900; color: var(--text); font-variant-numeric: tabular-nums; }
@@ -620,24 +627,26 @@ const gid = `ht-${Math.random().toString(36).slice(2, 8)}`
 @keyframes ht-cel { 0% { filter: drop-shadow(0 0 0 rgba(34,211,238,0)); } 40% { filter: drop-shadow(0 0 9px rgba(34,211,238,.9)); } 100% { filter: drop-shadow(0 0 0 rgba(34,211,238,0)); } }
 @media (prefers-reduced-motion: reduce) { .ht-pr.cel .ht-pr-arc { animation: none; } }
 /* 欄（イベント／今日のやること／進行中／過ぎたタスク）。中に1件ずつカードを並べる（User 2026-12-06） */
-.ht-box { --c: var(--primary); display: grid; gap: 6px; padding: 2px 8px 8px; border-radius: 14px; background: #f5f9fa; border: 1px solid #e3edf0; }
-.ht-box.ev { --c: #c2410c; background: #fffaf5; border-color: #fbe3cf; }
-.ht-box.pg { --c: #5b45c4; background: #f8f7fe; border-color: #e6e1fb; }
-.ht-box.ps { --c: #dc2626; background: #fff6f6; border-color: #fbdada; }
-.ht-card { display: flex; align-items: center; gap: 8px; min-height: 52px; padding: 2px 10px; border-radius: 12px; background: #fff;
-  border: 1px solid rgba(18, 48, 58, .08); box-shadow: 0 1px 2px rgba(16, 38, 46, .05); box-sizing: border-box; width: 100%; }
+/* 欄は枠で囲まず、見出し（色の印・件数）とカードだけ。カードの左に欄の色の細い線（User 2026-12-06「窮屈」） */
+.ht-box { --c: var(--primary); display: grid; gap: 8px; }
+.ht-box.ev { --c: #c2410c; }
+.ht-box.pg { --c: #5b45c4; }
+.ht-box.ps { --c: #dc2626; }
+.ht-card { position: relative; display: flex; align-items: center; gap: 10px; min-height: 56px; padding: 4px 14px 4px 16px; border-radius: 16px; background: #fff;
+  border: none; box-shadow: 0 2px 10px rgba(6, 34, 43, .08); box-sizing: border-box; width: 100%; overflow: hidden; }
+.ht-card::before { content: ""; position: absolute; left: 0; top: 12px; bottom: 12px; width: 3px; border-radius: 0 3px 3px 0; background: var(--c); opacity: .75; }
 button.ht-card { font: inherit; color: inherit; text-align: left; cursor: pointer; }
 button.ht-card:active, .ht-card .ht-nm:active { background: #f4fafb; }
 .ht-go { flex: none; font-size: 18px; font-weight: 700; color: #a9bcc2; }
-.ht-fabs { position: sticky; bottom: calc(16px + env(safe-area-inset-bottom, 0px)); margin-top: auto; align-self: flex-end; z-index: 3; display: flex; gap: 10px; padding: 14px 16px 0; }
+.ht-fabs { position: absolute; right: 16px; bottom: calc(18px + env(safe-area-inset-bottom, 0px)); z-index: 3; display: flex; align-items: center; gap: 12px; }
 .ht-fab { width: 56px; height: 56px; border-radius: 50%; border: none; display: grid; place-items: center; cursor: pointer; box-shadow: 0 6px 18px rgba(6,34,43,.28); }
 .ht-fab.add { background: var(--btn-bg); color: var(--btn-fg); box-shadow: 0 6px 18px rgba(34, 211, 238, .45); }
 .ht-fab.cal { width: 48px; height: 48px; align-self: center; background: #fff; color: var(--primary, #0e7490); }
 .ht-fab:active { transform: scale(.96); }
-.ht-bxh { display: flex; align-items: center; gap: 6px; padding: 8px 0 4px; }
+.ht-bxh { display: flex; align-items: center; gap: 6px; padding: 0 4px; }
 .ht-bxh::before { content: ""; width: 4px; height: 13px; border-radius: 2px; background: var(--c); }
-.ht-bxh b { font-size: 12px; font-weight: 900; letter-spacing: .06em; color: var(--c); }
-.ht-bxh span { font-size: 11px; font-weight: 900; color: var(--c); background: #fff; border-radius: 999px; padding: 0 7px; line-height: 18px; font-variant-numeric: tabular-nums; }
+.ht-bxh b { font-size: 13px; font-weight: 900; letter-spacing: .06em; color: var(--c); text-shadow: 0 1px 0 rgba(255,255,255,.7); }
+.ht-bxh span { font-size: 11px; font-weight: 900; color: var(--c); background: rgba(255,255,255,.9); border-radius: 999px; padding: 0 8px; line-height: 19px; font-variant-numeric: tabular-nums; }
 
 .ht-evt { flex: none; width: 44px; display: grid; justify-items: center; font-size: 13px; font-weight: 900; color: #c2410c; font-variant-numeric: tabular-nums; line-height: 1.15; }
 .ht-evt small { font-size: 10px; font-weight: 800; opacity: .8; }
@@ -663,10 +672,10 @@ button.ht-card:active, .ht-card .ht-nm:active { background: #f4fafb; }
   padding: 10px 10px 10px 16px; border-radius: 14px; background: #12303a; color: #fff; font-size: 13.5px; font-weight: 700; box-shadow: 0 8px 24px rgba(0,0,0,.25); }
 .ht-undo span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ht-undo button { flex: none; border: none; border-radius: 9px; padding: 7px 12px; background: #fff; color: var(--primary); font: inherit; font-weight: 800; cursor: pointer; }
-.ht-none { font-size: 13px; color: var(--text-muted); font-weight: 700; text-align: center; padding: 4px 0 2px; }
+.ht-none { font-size: 13px; color: var(--text-muted); font-weight: 700; text-align: center; padding: 14px 0; border-radius: 16px; background: rgba(255,255,255,.75); }
 
 
-.ht-first { margin: 14px 14px 0; padding: 14px; border-radius: 18px; background: var(--surface, #fff); border: 1px solid var(--border, #d6e6ea); display: grid; gap: 4px; }
+.ht-first { margin: 0; padding: 14px; border-radius: 18px; background: var(--surface, #fff); border: 1px solid var(--border, #d6e6ea); display: grid; gap: 4px; }
 .ht-first > b { font-size: 15px; font-weight: 800; color: var(--text); }
 .ht-first > small { font-size: 12.5px; color: var(--text-muted); line-height: 1.6; }
 .ht-first-acts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
