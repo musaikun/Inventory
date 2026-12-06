@@ -129,7 +129,7 @@ rename・削除したら同じcommitでこの一覧も直す。
 実行していない test を成功と報告しない。報告には対象 commit と command を残す。
 
 - `cd app && npm run build` — 必ず実行
-- 変更した側のtest: `cd app && npm run test:gate` ／ `cd worker && npm test`
+- 変更した側のtest: `cd app && npm run test:gate` ／ `cd worker && npm test`（どちらも先に lint の `no-undef` を回す）
   （画面のテストは `cd app && npm run test:ui`。関門ではない → D-069・`docs/standards/testing.md`）
 - API の経路を足した・消した: `node scripts/check-api-contract.mjs`（画面が呼ぶ経路が Worker に全部あるか）
 - docsを触ったら: `node scripts/check-docs-links.mjs`（相対リンク切れ・主要ファイル一覧の実在）

@@ -27,7 +27,7 @@ export const journalView = ref('')
 import { useEscapeKey, useLayerWhile } from '../composables/useEscapeKey.js'
 import { askConfirm } from '../composables/askConfirm.js'
 import LineIcon from './LineIcon.vue'
-import { ref, computed, onMounted, onUnmounted, watch, nextTick } from 'vue'
+import { computed, onMounted, onUnmounted, watch, nextTick } from 'vue'   // ref は上の <script> で読んでいる
 import ModeTabs from './ModeTabs.vue'
 import { edgeTouchStart, edgeTouchEnd } from '../utils/edgeSwipe.js'
 import TaskRow from './TaskRow.vue'

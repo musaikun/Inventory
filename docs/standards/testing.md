@@ -25,6 +25,7 @@ develop の画面は本番として使っている。CI は本番へ出す前の
 | 芯の unit | `worker` の全テスト、`app` の `npm run test:gate`（`src/components/**` と `src/App.*.test.js` 以外） | データの整合性・CRUD、権限、計算、取込、同期の組み立て、記録 |
 | 芯の E2E | `e2e/tests/core/`（画面を通さず HTTP・WebSocket で Worker を叩く） | 認証・トークン、他の店のデータが見えないこと、同期のやりとり、記録の封、変更の記録、書き出し、時計 |
 | 画面の最小確認 | `e2e/tests/smoke.spec.js`（2本） | 起動する、登録→棚卸を数えて完了→別の端末でログインできる |
+| 名前の定義漏れ | ESLint の `no-undef` だけ（`app/eslint.config.mjs`・`worker/eslint.config.mjs`。worker は `shared/` も見る）。`app` の `test:gate`・`worker` の `npm test` の先頭で回る（User 2026-12-06） | 掃除で消した import の名前がまだ使われていて、画面は開けても押すと止まる（TEST-003 の再読み込みの不具合） |
 | 画面とサーバーの約束 | `scripts/check-api-contract.mjs`（Worker のテストでも同じ作業ツリーを1回突き合わせる） | 本番に出ている画面が呼ぶ経路を、Worker から先に消さない。新しい画面が呼ぶ経路が本番 Worker に無いうちは画面を出さない |
 
 芯のテストで必ず確かめる観点（新しい API・テーブル・同期のメッセージを足したら、該当するものを足す）:
@@ -82,7 +83,7 @@ develop の画面は本番として使っている。CI は本番へ出す前の
 
 | 何を | コマンド |
 |---|---|
-| 関門の unit | `cd worker && npm test`、`cd app && npm run test:gate` |
+| 関門の unit | `cd worker && npm test`、`cd app && npm run test:gate`（どちらも先に lint の `no-undef` を回す。lint だけなら `npm run lint`） |
 | 関門の E2E | `cd e2e && npm run test:gate` |
 | 画面のテスト | `cd app && npm run test:ui`、`cd e2e && E2E_UI_ONLY=1 npx playwright test` |
 | 画面とサーバーの約束 | `node scripts/check-api-contract.mjs`（`--app-ref <sha>` / `--worker-ref <sha>` で本番の版と比べる） |

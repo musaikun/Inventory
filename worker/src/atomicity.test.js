@@ -366,14 +366,7 @@ function createHeaderLinesDb(kind) {
         }
         return null
       },
-      async all() {
-        if (s.includes('FROM store_history')) {
-          const [shop, sid] = bound
-          const row = history.find(x => x.shop_code === shop && x.session_id === sid)
-          return { results: row ? [row] : [] }
-        }
-        return { results: [] }
-      },
+      async all() { return { results: [] } },
     }
     return stmt
   }

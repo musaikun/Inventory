@@ -27,7 +27,7 @@ export const _showOrders    = ref(false)
  */
 import { askConfirm, notify } from '../composables/askConfirm.js'
 import LineIcon from './LineIcon.vue'
-import { ref, computed, onMounted, onUnmounted, watch, nextTick } from 'vue'
+import { computed, onMounted, onUnmounted, nextTick } from 'vue'   // ref・watch は上の <script> で読んでいる
 import { useLayerWhile } from '../composables/useEscapeKey.js'
 import { registerRestorer, restoreLayers } from '../composables/nav.js'
 import { STORAGE_KEYS } from '../utils/storageKeys.js'

@@ -145,8 +145,8 @@ deployはせず、secretsも使いません。並行セッションのbranchが�
 
 | 対象 | workflowの実行 | 関門か | 実際の範囲 |
 |---|---|---|---|
-| Worker | `worker`で`npm ci` → `npm test` | 関門 | Worker packageのVitest全部（`test/apiContract.test.js` で同じ作業ツリーの画面と経路も突き合わせる） |
-| App（芯） | `app`で`npm ci` → `npm run test:gate` → `npm run build` | 関門 | `src/components/**` と `src/App.*.test.js` を除いた Vitest と production build |
+| Worker | `worker`で`npm ci` → `npm test` | 関門 | 先に ESLint の `no-undef`（`worker/` と `shared/`）、続けて Worker packageのVitest全部（`test/apiContract.test.js` で同じ作業ツリーの画面と経路も突き合わせる） |
+| App（芯） | `app`で`npm ci` → `npm run test:gate` → `npm run build` | 関門 | 先に ESLint の `no-undef`、続けて `src/components/**` と `src/App.*.test.js` を除いた Vitest と production build |
 | E2E（芯＋最小確認） | `e2e`で`npm run test:gate` | 関門 | `tests/core/`（画面なし）と `tests/smoke.spec.js`（起動・登録→棚卸完了→別端末ログイン） |
 | 画面のテスト | `ui-tests` job: `app`で`npm run test:ui`、`e2e`で`E2E_UI_ONLY=1 npx playwright test` | **関門ではない** | 落ちても deploy を止めない。job summary と warning に出る。落ちたら直すか消すかを決める |
 | 経路の突き合わせ | `node scripts/check-api-contract.mjs --app-ref/--worker-ref` | 関門 | 上の「画面とサーバーの版をそろえる」 |
