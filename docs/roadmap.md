@@ -10,7 +10,7 @@
 
 > **2026-07-25 方針変更:** 2026-07-27〜2026-08-08はGoogle Play要件と品質基盤以外の
 > 機能開発を停止する。この期間の正式なscope、担当、日程、release gateは
-> [`quality-foundation/sprint-plan-2026-07-27.md`](quality-foundation/sprint-plan-2026-07-27.md) を正とする。
+> `quality-foundation/sprint-plan-2026-07-27.md` を正とする。
 
 > **2026-08-04 方針変更（D-021）:** 現在はWeb Free版のproduction公開を優先する。
 > 将来はAndroid app内登録の14日trial、Web Stripe契約、Google Play consumption-onlyを扱う。

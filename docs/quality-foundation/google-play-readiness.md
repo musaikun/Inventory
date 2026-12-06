@@ -56,7 +56,7 @@ privacy policyに明記します。
 実装監査台帳: [`data-safety-audit.md`](data-safety-audit.md)
 
 - Play Console回答案: [`data-safety-form-draft.md`](data-safety-form-draft.md)
-- 保持文面案: [`privacy-retention-draft.md`](privacy-retention-draft.md)
+- 保持文面案: `privacy-retention-draft.md`
 - D1復元手順: [`d1-recovery-runbook.md`](d1-recovery-runbook.md)
 
 - 初回code audit済み（2026-07-26 / Codex）。申告候補は作成したが、以下は未解消のためcheckしない。

@@ -17,27 +17,17 @@
 次は作業に応じて読みます。
 
 - [`web-release-readiness.md`](web-release-readiness.md) — 現在のWeb release gate
-- [`tasks/`](tasks/) — 各タスクの根拠・実装・検証証拠・完了条件。完了分は
-  [`tasks/completed-2026-07.md`](tasks/completed-2026-07.md)、P2/P3は [`tasks/backlog.md`](tasks/backlog.md)。
+- [`tasks/`](tasks/) — 各タスクの根拠・実装・検証証拠・完了条件。完了したタスクの詳細は消していく（git の履歴で読める）。P2/P3は [`tasks/backlog.md`](tasks/backlog.md)。
   実使用バグの報告台帳は [`bug-reports.md`](bug-reports.md)
 - [`decisions.md`](decisions.md) — 採用・変更・廃止と未決事項（該当D番号だけ）
 - [`working-agreement.md`](working-agreement.md) — 並行作業と引き継ぎのルール
 
-2026-08の3セッション用[`cc-session-plan.md`](cc-session-plan.md)は完了済み作業の履歴です。
-現在の実装指示には使用しません。
-
-作業の記録は[`sessions/`](sessions/)に1件1ファイル（D-033。2026-11-07より前は`session-log.md`から辿るarchive）、[`../proposals.md`](../proposals.md)は2026-09以降を現行fileに置き、
-それ以前を[`archive/`](archive/)へ月別保存しています。archiveは履歴証拠であり、現在仕様へ書き換えません。
+作業の記録は[`sessions/`](sessions/)に1件1ファイル（D-033）。古い記録・監査・archive は 2026-12-06 に消した（git の履歴で読める）。
 
 Google Playへ着手する場合だけ[`google-play-readiness.md`](google-play-readiness.md)、
 [`play-reviewer-guide.md`](play-reviewer-guide.md)、
 [`data-safety-form-draft.md`](data-safety-form-draft.md)、
 [`quality-scorecard.md`](quality-scorecard.md)を追加で読みます。
-
-2026-07-27の[旧sprint計画](sprint-plan-2026-07-27.md)と
-[2026-07-25技術snapshot](project-status.md)は履歴です。監査の根拠は
-[`audit-2026-07-25.md`](audit-2026-07-25.md)、既存文書の鮮度は
-[`documentation-inventory.md`](documentation-inventory.md)を参照してください。
 
 ## 情報の優先順位
 
@@ -47,7 +37,7 @@ Google Playへ着手する場合だけ[`google-play-readiness.md`](google-play-r
 2. ユーザーが明示した最新の判断
 3. `docs/quality-foundation/decisions.md` の `採用` 状態
 4. 現行仕様書・設計書
-5. 日付付き監査、`docs/export/`、過去の作業ログ
+5. 日付付きの文書、過去の作業記録
 
 不明な点を推測で仕様化せず、`task-list.md` または `decisions.md` に未決として残します。
 
@@ -67,5 +57,3 @@ Google Playへ着手する場合だけ[`google-play-readiness.md`](google-play-r
 
 - 状態・担当は[task board](task-list.md)、公開blockerは[Web公開準備](web-release-readiness.md)を正とし、
   このREADMEへ複製しません。
-- [`DOC-002`](tasks/DOC-002.md)でApp `0.129.1` / migration `0018`までの現行実装へ文書を再同期済みです。
-- 2026-10-02にUserがproduction Workerだけのdeployを承認。D1 migrationとPages deployは対象外です。

@@ -15,7 +15,7 @@ Stripe契約は後続マイルストーンであり、現在のWeb公開判定�
 2. ユーザーが明示した最新判断
 3. [判断記録](quality-foundation/decisions.md)の採用事項
 4. 現行仕様・契約・runbook
-5. dated audit、作業log、`docs/export/`
+5. 日付付きの文書、作業記録
 
 ## 現在の正本
 
@@ -48,10 +48,6 @@ Stripe契約は後続マイルストーンであり、現在のWeb公開判定�
 | [feature-checklist.md](feature-checklist.md) | 新機能・仕様変更の共通DoD |
 | [standards/testing.md](standards/testing.md) | テストの基準。本番の関門は芯のテストと画面の最小確認だけ（D-069） |
 | [test-cases.md](test-cases.md) | 同期・競合・offlineの恒久手動回帰 |
-| [test-checklist-new-features.md](test-checklist-new-features.md) | 2026-09まで追記された新機能確認の履歴snapshot。現行release gateには使わない |
-
-鮮度の詳細と更新順は
-[ドキュメント鮮度台帳](quality-foundation/documentation-inventory.md)を参照します。
 
 ## 現在の運用・公開資料
 
@@ -87,18 +83,8 @@ Play専用資料は削除せず、A1着手時に公式要件を再確認して�
 
 ## 履歴
 
-次は作成時点の証拠です。現在仕様へ書き換えません。
-
-- `docs/audit-2026-07.md`、`docs/holistic-review-2026-07.md`
-- `docs/quality-foundation/audit-2026-07-25.md`
-- `docs/quality-foundation/project-status.md`（2026-07-25 snapshot）
-- `docs/quality-foundation/sprint-plan-2026-07-27.md`
-- `docs/quality-foundation/tasks/completed-*.md`
-- `docs/export/**`
-
-作業の記録は2026-11-07から`quality-foundation/sessions/`に1件1ファイル（D-033）。それより前の`session-log.md`と、`proposals.md`の2026-08以前は
-`quality-foundation/archive/`の月別snapshotに保存します。`intake-reviews.md`を含め、
-過去entryは改変せず、新しい記録を現行fileの上に追記します。
+古い監査・snapshot・作業記録・`docs/export/`・月別archive は 2026-12-06 に消した。読むときは git の履歴で
+（例: `git log --diff-filter=D --name-only -- docs/`）。作業の記録は`quality-foundation/sessions/`に1件1ファイル（D-033）。
 
 ## 整理ルール
 
@@ -106,4 +92,4 @@ Play専用資料は削除せず、A1着手時に公式要件を再確認して�
 - task状態を詳細fileやsession logへ複製しない。状態は`task-list.md`だけに置く。
 - test実績には日付、対象commit、commandを残す。固定件数を恒久仕様にしない。
 - legal、API、DB、認可、動作、運用を変えたreleaseでは関連する現行文書も同時更新する。
-- dated auditとexportは履歴として保持する。
+- 役目を終えた文書は残さず消す（git の履歴で読める）。現行文書からのリンクも同じcommitで外す。

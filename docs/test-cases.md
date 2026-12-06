@@ -8,7 +8,7 @@
 
 本書は件数や一回の成功結果を固定する場所ではありません。新規・変更タスク固有の検証は
 `docs/quality-foundation/tasks/<ID>.md`、実行履歴は
-[`session-log.md`](quality-foundation/session-log.md)へ、対象commit・command・環境・結果・未実施を記録します。
+`session-log.md`へ、対象commit・command・環境・結果・未実施を記録します。
 
 ## 文書間の責務
 
@@ -17,7 +17,7 @@
 | 恒久回帰仕様 | 本書 | 複数端末、実WebSocket、offline、競合の再現手順と期待結果 |
 | タスク固有検証 | `quality-foundation/tasks/<ID>.md` | 変更ごとの失敗条件、対象file、command、結果 |
 | Web release gate | [`web-release-readiness.md`](quality-foundation/web-release-readiness.md) / [`WEB-001.md`](quality-foundation/tasks/WEB-001.md) | critical E2E、production smoke、rollbackを含む公開可否 |
-| 履歴実績 | [`session-log.md`](quality-foundation/session-log.md) / GitHub Actions | 日付とcommitに紐づく一回の証拠。恒久仕様にはしない |
+| 履歴実績 | `session-log.md` / GitHub Actions | 日付とcommitに紐づく一回の証拠。恒久仕様にはしない |
 
 ## 自動テストとの境界
 

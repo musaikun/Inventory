@@ -303,7 +303,7 @@
   - 機能追加・画面構成の変更 → minor（`0.67.0` → `0.68.0`）
   - 不具合修正・文言修正・内部整理 → patch（`0.67.0` → `0.67.1`）
   - 破壊的変更（保存形式・API契約の非互換）は現状 0.x のため minor で扱い、
-    変更内容を [`session-log.md`](session-log.md) と該当 task file に必ず残す。
+    変更内容を `session-log.md` と該当 task file に必ず残す。
 - 起点: `0.67.0`。`0.66.3`（2026-08-04）以降、develop に入った未採番の変更
   （DATA-001 / DATA-002 / IMPORT-001、履歴カレンダーの専用ページ化、取込の列指定導線、
   入出庫の数量入力統一）をまとめて `0.67.0` とする。
@@ -341,7 +341,7 @@
   `actions/checkout` は既定 `fetch-depth: 1` だが SHA は取れる
   （通算コミット数が要るなら `fetch-depth: 0` が必要 — 現状は使っていない）。
 - D-023 との関係: 「変更ごとに更新する」は**実装セッションには適用しない**。
-  変更の内容は commit message と [`session-log.md`](session-log.md) が示す。
+  変更の内容は commit message と `session-log.md` が示す。
   minor / patch の使い分けは、User / PM がリリース単位で上げるときにだけ効く。
 
 ## D-024 — 仕入れ・発注管理の統合カードを公開gateより優先する
@@ -413,7 +413,7 @@
   - 現行文書とApp / Worker / migrationが異なる場合、現在の実装を正として文書を合わせる。
   - dated audit、export、過去の判断・検証証拠は履歴なので、現在仕様へ書き換えない。
   - 進め方や優先順位に不明点があり、選択によって結果が変わる場合は、その時点でUserへ確認する。
-- 適用: [`tasks/DOC-002.md`](tasks/DOC-002.md)で、release-critical文書、現行仕様、
+- 適用: `tasks/DOC-002.md`で、release-critical文書、現行仕様、
   手動回帰、履歴整理の順に再同期する。
 
 ## D-029 — agentへの指示はAGENTS.mdを正本にし、読む量を段階に分ける

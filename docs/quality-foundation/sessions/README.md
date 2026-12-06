@@ -33,4 +33,5 @@ User: 依頼の要点（1〜2行）
 ## 読み方
 
 - 直近: `ls docs/quality-foundation/sessions/ | tail -5` で新しい順に数件
-- 2026-11-07より前: [`../archive/`](../archive/) の月別snapshot
+- 古い記録（2026-11 以前）は消した。git の履歴で読める
+- 役目を終えた記録は、あとのセッションがまとめて消してよい（状態は `task-list.md`、判断は `decisions.md` に残っている）

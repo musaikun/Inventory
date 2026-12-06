@@ -53,7 +53,7 @@ Google Playでは、端末外へ送信されたdataは、開発者のserverに�
 | 判定 | 結論 |
 |---|---|
 | PLAY-002画面回帰 | Deliverable Bは承認。実mountした公開route、login成功/失敗、削除対象、modal起動、通常route非干渉を確認した。 |
-| PLAY-003 | **進行中。** [Data Safety回答案](data-safety-form-draft.md)と[保持文面案](privacy-retention-draft.md)を作成。公開URL、任意機能data、provider/dashboardの確定待ち。 |
+| PLAY-003 | **進行中。** [Data Safety回答案](data-safety-form-draft.md)と保持文面案を作成。公開URL、任意機能data、provider/dashboardの確定待ち。 |
 | PRIV-001 | **実装対応済み・最終確認待ち。** PostHog依存、key設定、CSP送信先を除去し、analytics moduleを常時no-opに固定した。 |
 | 公開可否 | 現時点は不可。§7のgateを解消し、公開buildとURLを再監査する。 |
 
@@ -168,7 +168,7 @@ Claude Codeからの証拠補足（2026-07-26 / PLAY-004前半・コード確認
 - cameraは`BarcodeScanner.vue`が直接`getUserMedia`を呼ばず、`@zxing/browser`の
   `decodeFromConstraints`が内部で取得する（第三者libraryの権限利用として申告の際に留意）。
 - reviewer向けの権限・削除導線の説明は [`play-reviewer-guide.md`](play-reviewer-guide.md) §4・§5 に集約した。
-- 公開legalページ（2026-07-26 / PLAY-004後半）: 本台帳と[保持文面案](privacy-retention-draft.md)を
+- 公開legalページ（2026-07-26 / PLAY-004後半）: 本台帳と保持文面案を
   `app/public/{privacy,terms,support}.html` へ反映した。保持期間（token 30日 / DO 200件・24時間 /
   失敗記録 最長約24時間15分 / receipt・tombstone 7日 / D1 Time Travel Free 7日）、
   外部送信先、任意権限の発生条件、端末内データの残存と消去手順を実装どおりに記載している。
@@ -180,7 +180,7 @@ Claude Codeからの証拠補足（2026-07-26 / PLAY-004前半・コード確認
 
 ### Codex
 
-- 本台帳、[Data Safety回答案](data-safety-form-draft.md)、[privacy保持文面](privacy-retention-draft.md)を維持する。
+- 本台帳、[Data Safety回答案](data-safety-form-draft.md)、privacy保持文面を維持する。
 - PostHog無効固定、security record cleanup、[D1復元runbook](d1-recovery-runbook.md)のWorker/運用側を担当する。
 - Claude Codeの`_data_owner`修正、公開legal route、URL導線を独立再reviewする。
 - 最終buildで第三者request・権限・削除後localStorageを実機証拠と照合する。

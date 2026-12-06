@@ -44,9 +44,8 @@
 
 ### 段階3 — 必要なときだけ探す（通読しない）
 
-- `docs/quality-foundation/archive/` — 前月以前の session log・提案の月別snapshot
 - [`docs/proposals.md`](docs/proposals.md) — 提案箱。該当する提案の見出しだけ読む
-- dated audit（`*-2026-07*.md`）、`docs/export/` — 当時の証拠。現在仕様として使わない
+- 消した古い文書・記録 — git の履歴（`git log --diff-filter=D --name-only -- docs/`）
 
 ## 技術スタック（現在）
 
@@ -123,7 +122,7 @@ rename・削除したら同じcommitでこの一覧も直す。
   同じタスクで恒久docs（仕様書・設計書）へ反映する。User が明示していない設計判断だけを提案箱で承認待ちにする。
   `docs/quality-foundation/` の共有作業記録と、実装に合わせる鮮度修正（D-028）は直接更新してよい
 - **文書の同期**: API、DB、認可、動作、運用を変えたら、関連する現行文書も同じタスクで更新する（→ D-028）
-- dated audit と `docs/export/` は履歴であり、現在仕様へ上書きしない
+- 役目を終えた文書・記録は残さず消す（git の履歴で読める）。リンクも同じcommitで外す
 
 ## コミット前の検証
 
@@ -184,6 +183,6 @@ rename・削除したら同じcommitでこの一覧も直す。
 
 - 記録は**1件1ファイル**で `docs/quality-foundation/sessions/YYYY-MM-DD-HHMM-<slug>.md`（UTC）に足す。
   書き方は [`sessions/README.md`](docs/quality-foundation/sessions/README.md)
-- 既存のファイルは書き換えない。`session-log.md` には追記しない（入口と2026-11-07までのarchive索引だけ）
+- 既存のファイルは書き換えない。`session-log.md`・月別archive は 2026-12-06 に消した
 - 1件は再開に必要な事実だけ（User の依頼、原因、変更、検証、version、残件）。会話の全文を書かない
 - 全セッションが同じ行を書き換えるファイルは `app/package.json` の version だけが残っている（D-026）

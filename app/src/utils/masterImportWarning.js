@@ -8,7 +8,7 @@
  *
  * 確認画面には削除件数・削除される品目名・確認チェックがあり、これはその上での
  * 最終同意にあたる（品目マスタ一括削除が店舗コード＋confirm の二段なのと同じ扱い）。
- * 経緯は docs/quality-foundation/cc-session-plan.md の S2 / S5。
+ * 経緯は git の履歴にある docs/quality-foundation/cc-session-plan.md（2026-12-06 削除）の S2 / S5。
  */
 
 import { askConfirm, splitMessage } from '../composables/askConfirm.js'

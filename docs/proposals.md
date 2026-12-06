@@ -155,8 +155,8 @@ User が会話で依頼・承認した仕様は、ここを経ずに採用済み
 
 ## 履歴archive
 
-- [2026-08](quality-foundation/archive/proposals-2026-08.md)
-- [2026-07](quality-foundation/archive/proposals-2026-07.md)
+- 2026-08
+- 2026-07
 
 ## 2026-10-26: ログインの見直し — 個人店（BtoC）と企業（BtoB）の導線（提案元: User相談 / Claude Code）
 

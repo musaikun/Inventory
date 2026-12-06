@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // docs/・ルートの Markdown にある相対リンク（ファイル）の切れを検出する。
-// 外部URL・アンカーのみのリンク・docs/export/（履歴）は対象外。
+// 外部URL・アンカーのみのリンクは対象外。
 // あわせて AGENTS.md「主要ファイル」のツリーに載ったファイルが実在するか、
 // セッション記録（docs/quality-foundation/sessions/）のファイル名が決まった形か（D-033）を見る。
 import { readFileSync, existsSync, readdirSync, statSync } from 'node:fs'
@@ -13,7 +13,6 @@ const files = ['CLAUDE.md', 'AGENTS.md', 'README.md']
 const walk = (d) => {
   for (const n of readdirSync(join(root, d))) {
     const p = join(d, n)
-    if (p.startsWith('docs/export')) continue
     if (statSync(join(root, p)).isDirectory()) walk(p)
     else if (p.endsWith('.md')) files.push(p)
   }

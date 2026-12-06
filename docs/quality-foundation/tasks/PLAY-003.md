@@ -12,7 +12,7 @@
   CC/User/Codexの公開前gateを記録。`_data_owner`残存、security rowの期限なし保持、D1 Time Travel plan未確認、
   公開legal URL未実装をblockerとした。
 - 実装・文書対応(2026-07-26 / Codex): [`../data-safety-form-draft.md`](../data-safety-form-draft.md)、
-  [`../privacy-retention-draft.md`](../privacy-retention-draft.md)、
+  `../privacy-retention-draft.md`、
   [`../d1-recovery-runbook.md`](../d1-recovery-runbook.md)を作成。PostHogを依存ごと無効化し、
   security rowを15分の判定窓後の日次cronでcleanupする実装とtestを追加。CCの`DS-01`修正は独立review済み。
 - 実環境read-only確認(2026-07-26 / Codex): D1 Time Travel bookmark取得は成功（値は記録しない）。

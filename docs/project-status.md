@@ -66,7 +66,7 @@ D-027により、当面は実使用で不足している機能と不具合修正
 
 Codex の 2026-08-09 レビューで確認された取込のデータ欠陥を修正した。**レビュー待ち**で、
 Codex承認前に完了・公開可としない。詳細は
-[`quality-foundation/tasks/IMPORT-001.md`](quality-foundation/tasks/IMPORT-001.md)。
+`quality-foundation/tasks/IMPORT-001.md`。
 
 - **CSVの読み方を1本にした**（`app/src/utils/csvParse.js` 新規）。品目取込・棚卸結果取込・
   納品取込が同じ欠陥を持つ1行パーサを3本持っていた。`"1,200"` が **`1`** になり、

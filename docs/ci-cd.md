@@ -82,7 +82,7 @@ fetchが飛ぶこと自体も無くなる。
 | 恒久回帰シナリオ | [`test-cases.md`](test-cases.md) |
 | 変更task固有の検証 | `quality-foundation/tasks/<ID>.md` |
 | Web release gate | [`web-release-readiness.md`](quality-foundation/web-release-readiness.md) / [`WEB-001.md`](quality-foundation/tasks/WEB-001.md) |
-| 一回のCI・build・deploy実績 | GitHub Actions run / [`session-log.md`](quality-foundation/session-log.md) |
+| 一回のCI・build・deploy実績 | GitHub Actions run / `session-log.md` |
 
 過去runの成功を現在HEADやproductionの成功へ読み替えません。証拠には対象commit、run URL、
 command/step、環境、未検証範囲を残します。

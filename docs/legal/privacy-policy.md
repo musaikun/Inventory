@@ -6,7 +6,7 @@
 > **公開版**: `app/public/privacy.html`（`https://<host>/privacy.html`）。
 > 本ファイルは正本（レビュー用の原文）で、公開HTMLと同じ内容を保つ。
 > どちらかを変更したらもう一方も更新する（`app/src/utils/legalPages.test.js` が不一致を検出する）。
-> 根拠は `docs/quality-foundation/data-safety-audit.md` と `privacy-retention-draft.md`。
+> 根拠は `docs/quality-foundation/data-safety-audit.md`。
 
 「pantops」（以下「本サービス」）は、飲食店・小売店の棚卸業務を支援するアプリです。
 本ポリシーは、本サービスが取り扱う情報の種類、目的、保存期間、削除方法を、実際の実装に基づいて説明します。

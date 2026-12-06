@@ -12,7 +12,7 @@
 現在は[D-027](decisions.md#d-027--機能の不足と実使用の不具合を品質集中公開gateより優先する)により、
 実使用で不足している機能と不具合修正を公開gateより優先します。公開gateは廃止せず後回しです。
 Stripe、trial、TWA、Google Play提出は引き続き保留し、D-021以前の2週間計画は
-[履歴](sprint-plan-2026-07-27.md)として保持します。
+履歴として保持します。
 
 ## 現在のマイルストーン: Web Free版
 
@@ -48,11 +48,11 @@ ownerと回避策を付けてWeb公開後へ送れる候補です。正式なrel
 | DO-001 | P1 | 未着手 | Codex | 公開後の同期UX改善候補 | [DO-001.md](tasks/DO-001.md) |
 | ITEM-001 | P1 | 進行中 | Claude Code | 品目に変わらない ID を持たせる（名前の変更・統合・テナントの配布の前提）。I-1〜I-3 実装済み（v0.222.0・migration 0038）。E2E 追加済み。I-1〜I-5 済み（v0.226.0・名前の変更と統合）。残り I-6（主キーを ID へ・公開の移行と合わせる） | [ITEM-001.md](tasks/ITEM-001.md) |
 | UI-001 | P2 | レビュー待ち | Claude Code | デスクトップ表示（>=1024px サイドナビ + 本文カラム） | [UI-001.md](tasks/UI-001.md) |
-| UI-004 | P2 | 完了 | User | 取り下げ（User 2026-12-05: Rive の試作場 `app/dev/rive/`・`@rive-app/webgl2` を削除。アプリ本体からは使っていなかった） | [UI-004.md](tasks/UI-004.md) |
+| UI-004 | P2 | 完了 | User | 取り下げ（User 2026-12-05: Rive の試作場 `app/dev/rive/`・`@rive-app/webgl2` を削除。アプリ本体からは使っていなかった） | UI-004.md |
 | UI-003 | P2 | レビュー待ち | User | 実装・自動test・build済み。375px実機でU-1〜U-13（循環・慣性・複数段ドラッグ・畳んだ状態の件数押下・面積2段・0件の案内）を目視待ち | [UI-003.md](tasks/UI-003.md) |
 | DM-001 | P2 | レビュー待ち | User | データ管理・振り分け・発注基準の改良（v0.105.0〜v0.113.0）。自動test・build済み、画面は一時ページのみ確認。実機・複数端末（Worker再デプロイ後）の確認待ち | [DM-001.md](tasks/DM-001.md) |
 | PROD-001 | P1 | レビュー待ち | User | 実装済み（v0.218.0）。要補充＝理論在庫・棚卸の結果に帳簿との差・レポートは数えた数。実機確認待ち | [PROD-001.md](tasks/PROD-001.md) |
-| UI-006 | P2 | 完了 | Claude Code | 言葉と概念を減らす。画面の文字を少なく（D-035） | [UI-006.md](tasks/UI-006.md) |
+| UI-006 | P2 | 完了 | Claude Code | 言葉と概念を減らす。画面の文字を少なく（D-035） | UI-006.md |
 | UI-007 | P2 | 未着手 | 未割当 | 業務管理の初回の誘導・案内・説明（D-035） | [UI-007.md](tasks/UI-007.md) |
 | CAP-001 | P1 | 完了 | Claude Code | 設定の塊の大きさ。段1（上限・知らせる・取込を止める・毎時の全件読みの索引 0045）と段2（品目ごとの行 0046・`CONFIG_SPLIT`・D-059）を実装。本番は migration 0045・0046 と Worker を dual で反映 → 様子を見て on（User） | [CAP-001.md](tasks/CAP-001.md) |
 | RET-001 | P2 | 保留 | Claude Code | 保存期間（D-061: 業務データは使っている限り残す。消すのは2年使われず有料の契約も無い店だけ）。復元（書き出し・この変更を戻す）とポリシー（2027-02-01 適用）は済み。残りは「最後に使った日」と使われていない店の削除（最初の対象は2029-02-01・急がない） | [RET-001.md](tasks/RET-001.md) |
@@ -72,10 +72,10 @@ Web登録へのtrial適用とStripe/backendの単独公開順はUser判断待ち
 
 ## 完了
 
-2026-07完了分の詳細は [`tasks/completed-2026-07.md`](tasks/completed-2026-07.md)。
-2026-08完了分は [`CI-001.md`](tasks/CI-001.md)、[`DEP-001.md`](tasks/DEP-001.md)、
-[`DOC-001.md`](tasks/DOC-001.md)、[`DATA-001.md`](tasks/DATA-001.md)、
-[`DATA-002.md`](tasks/DATA-002.md)、[`IMPORT-001.md`](tasks/IMPORT-001.md)。
+2026-07完了分の詳細は `tasks/completed-2026-07.md`。
+2026-08完了分は `CI-001.md`、`DEP-001.md`、
+`DOC-001.md`、`DATA-001.md`、
+[`DATA-002.md`](tasks/DATA-002.md)、`IMPORT-001.md`。
 各詳細内の「未実施」は完了記録時点の状態です。
 2026-07完了分は`develop@96233d4`まで、CI-001は`develop@7d47cb4`で初回完了し、
 2026-08-04基準の`develop@bc9fb85`ではpreview CI成功済みです（現在HEADのproduction証拠ではありません）。
@@ -119,9 +119,9 @@ Pro Reviewは2026-08-23にD1 `0016`、専用Worker、Pages `develop@4add746`（A
 
 | 課題 | 統合先 |
 |---|---|
-| CIのNode 20で`node:sqlite`が起動せず、依存packageのengine要件とも不一致 | [CI-001](tasks/CI-001.md) |
+| CIのNode 20で`node:sqlite`が起動せず、依存packageのengine要件とも不一致 | CI-001 |
 | AppのVitestがWorkerテストを重複実行する問題（分離済み。critical E2E等は未完） | [TEST-002](tasks/TEST-002.md) |
-| `postcss` / `xlsx` の production high 脆弱性 | [DEP-001](tasks/DEP-001.md) |
+| `postcss` / `xlsx` の production high 脆弱性 | DEP-001 |
 | TWAでの価格・購入面（D-021のP1） | [PLAY-004](tasks/PLAY-004.md) |
 | plan境界と公開文面の整合（固定Free上限は現在無効） | [WEB-001](tasks/WEB-001.md) |
 | 履歴の端末依存とデータ源の不整合（`R-001` / `F-001`〜`F-004`） | [DATA-002](tasks/DATA-002.md) |
@@ -187,7 +187,7 @@ Pro Reviewは2026-08-23にD1 `0016`、専用Worker、Pages `develop@4add746`（A
   検証: App 94 files / 1096 passed、build成功、Worker 26 files / 545 passed。
   `worker/**`・`App.vue`・`useStore.js`・`useDataImport.js`・`api.js` に差分なし。
   **migration 0012〜0016は本番未適用。`migration → Worker → App` の順で出す必要がある。**
-  詳細は [`IMPORT-001.md`](tasks/IMPORT-001.md)。
+  詳細は `IMPORT-001.md`。
 - 2026-08-19: DATA-001 の再レビュー残件をCodexが直接修正し、`進行中` →
   `レビュー待ち / Codex`へ戻した。解散開始時点ですでにWebSocketがCONNECTINGだと、
   未open socketを閉じられず旧ルームへ遅延joinする問題を修正。接続試行中socketの追跡、
@@ -245,7 +245,7 @@ Pro Reviewは2026-08-23にD1 `0016`、専用Worker、Pages `develop@4add746`（A
   `worker/`、`App.vue`、`useStore.js`、`useDataImport.js`、`api.js` は無変更。
   **migration 0012・0013は本番未適用のまま。実D1・実browserは未確認。**
   ブラウザー更新・強制終了をまたぐ `importBatchId` の永続化は対象外で残riskに記録した。
-  Codex承認前に `完了`・`WEB-07` 通過・release可としない。詳細は [`IMPORT-001.md`](tasks/IMPORT-001.md)。
+  Codex承認前に `完了`・`WEB-07` 通過・release可としない。詳細は `IMPORT-001.md`。
 - 2026-08-10: CCレビュー修正 第1〜第3セッションを実装し、`DATA-001` / `DATA-002` / `IMPORT-001` を
   **レビュー待ち / Claude Code** へ。第1=完了失敗時の状態保持とpending latest-wins、
   第2=sessionId中心の履歴identityと棚卸完了のserver原子性（migration 0012）、
@@ -254,8 +254,8 @@ Pro Reviewは2026-08-23にD1 `0016`、専用Worker、Pages `develop@4add746`（A
   migration 0013）。**migration 0012〜0015はいずれも本番未適用**。実D1と実browserは未確認。
   Codex承認前に`完了`・`WEB-07`通過・release可としない。
   旧 `UI-002` は実体fileを持たず`UI-001.md`へ誤リンクしていたため`UI-001`へ統合し、統合先を記録した。
-  詳細は [`IMPORT-001.md`](tasks/IMPORT-001.md) / [`DATA-001.md`](tasks/DATA-001.md) /
-  [`DATA-002.md`](tasks/DATA-002.md)、経緯は [`session-log.md`](session-log.md)。
+  詳細は `IMPORT-001.md` / `DATA-001.md` /
+  [`DATA-002.md`](tasks/DATA-002.md)、経緯は `session-log.md`。
 - 2026-08-09: CC実装のCodex独立reviewで、品目取込のparser・alias衝突・preview・表示文言に
   公開前修正が必要と判定した。WEB-07配下の実装作業を追跡する`IMPORT-001`をP1で追加し、
   3セッションの修正計画を`cc-session-plan.md`へ更新した。既存タスクの状態・担当は変更していない。
