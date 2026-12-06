@@ -1,5 +1,5 @@
 import { ref, computed } from 'vue'
-import { diffConfig } from '../services/configPatch.js'
+import { diffConfig } from '../../../shared/configPatch.js'
 import { STORAGE_KEYS } from '../utils/storageKeys.js'
 import { HTTP_BASE as BASE, apiFetch as _api } from '../utils/api.js'
 import { onReconnect } from './useConnectivity.js'

@@ -44,7 +44,7 @@ import {
   noteAuthInvalidated, clearAuthBlock, queuePendingSave, noteConfigBase, setConfigRebaseHook,
 } from './composables/useStore.js'
 import { setTaskNoticeCallback } from './composables/useTasks.js'
-import { diffConfig, applyConfigPatch } from './services/configPatch.js'
+import { diffConfig, applyConfigPatch } from '../../shared/configPatch.js'
 import { buildCompletionRequest, completionErrorMessage, COMPLETION_STOCK } from './services/sessionCompletion.js'
 import { resumeAfterLogin } from './services/authResume.js'
 import { categoryOrderOf } from './services/snapshotView.js'

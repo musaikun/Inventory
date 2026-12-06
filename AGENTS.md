@@ -94,6 +94,12 @@ worker/src/
   StoreFeedDO.js            # 店に1本の常時接続（「変わった」の知らせだけ・SYNC-2）
   storeHandler.js           # 店舗データ・D1 クエリ
   authHandler.js            # 店舗認証
+shared/                     # App と Worker が同じく読む決まり（写しを2つ持たない）
+  permissions.js            # 権限の名前とまとまり
+  taskRights.js             # やることの完了・取り消し・直す権限
+  configPatch.js            # 設定の「変えたところだけ」を作る・重ねる
+  ledgerHash.js             # 記録の封の決まった形
+  itemId.js                 # 品目の変わらない ID の決め方
 ```
 
 ここに載せたファイルの実在は `node scripts/check-docs-links.mjs` で検査する。

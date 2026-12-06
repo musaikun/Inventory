@@ -1,6 +1,6 @@
-// やることの書き込みを、今の1件と見比べて確かめる（User決定 2026-10-14・規則は taskRights.js）。
+// やることの書き込みを、今の1件と見比べて確かめる（User決定 2026-10-14・規則は shared/taskRights.js）。
 // 画面で押せなくしているだけでは、古い端末や画面を通らない書き込みを止められないので、サーバーでも同じ規則で見る。
-import { canComplete, canUndo, canEdit, canRemove, redoDoneAt, undoKeep } from './taskRights.js'
+import { canComplete, canUndo, canEdit, canRemove, redoDoneAt, undoKeep } from '../../shared/taskRights.js'
 
 /** 「その日」は日本時間の日付（店は日本。端末の日付とは日付が変わる前後だけずれうる） */
 export const dayJst = iso => {

@@ -53,7 +53,7 @@ requestIdだけのreceiptは7日保持します。DOまたはD1失敗は成功�
 |---|---|---|
 | `GET/PUT /store/:code/config` | 品目・辞書・価格等の設定JSON。保存後の塊（品目ごとの行へ分けた店では表を除いた残り）は1.5 MB（`MAX_CONFIG_BYTES`）、本文と組み立てた設定全体は3 MB（`MAX_CONFIG_TOTAL_BYTES`）まで。超えると413 `config_too_large`（`bytes`・`limit`。CAP-001）。品目ごとの表と`items`は`store_config_items`に品目ごとの行で置くことがある（`CONFIG_SPLIT`・D-059）。GETは今と同じ形に組み立てて返し、行へ分けた店では`_split: true`を付ける。品目の ID の表 `itemIds`（名前 → ID）は前の値に重ねて保存し、送らない古い端末の保存でも消さない（ITEM-001）。品目ごとのまとまり `items`（ID → 名前・単位・単価…）も持つ（移行中は表が正で、端末が保存のたびに作り直す・ITEM-001 I-4b）。金額を見られない人への応答と、その人の保存では `items` ごと落とす。GETは版`_version`を付ける（migration 0041）。PUT（丸ごと・古い端末）も版を進める | soft |
 | `GET /store/:code/changes` | 変更の記録（`change_log`・追記だけ）。業務・品目と設定・チェック表・スタッフの「誰が・いつ・何を・前→後」。保存の道（tasks・mark・config・config/patch・checklists・staff の操作、棚卸・発注の完了と再開・入出庫・チェック表の✓＝REC-001 段2）がサーバーの時刻で書く。書けなくても保存は止めない（AUDIT-001・D-054） | soft |
-| `POST /store/:code/config/patch` | 変えたところだけ（`{ _patch: { keys, maps, lists }, _base }`・`configPatch.js`）。今の設定に重ね、版を進める（読んだ版のままのときだけ書く）。`_base`が前の版でなければ重ねた`config`を返す。権限・金額の規則はPUTと同じ（SYNC-1b・D-053）。上限はPUTと同じ（413 `config_too_large`） | soft |
+| `POST /store/:code/config/patch` | 変えたところだけ（`{ _patch: { keys, maps, lists }, _base }`・`shared/configPatch.js`）。今の設定に重ね、版を進める（読んだ版のままのときだけ書く）。`_base`が前の版でなければ重ねた`config`を返す。権限・金額の規則はPUTと同じ（SYNC-1b・D-053）。上限はPUTと同じ（413 `config_too_large`） | soft |
 | `GET/PUT /store/:code/inventory` | 進行中在庫JSON。PUTは1 MB（UTF-8 byte）guard。読んだ版のままのときだけ書き、重なれば重ね直す（4回でだめなら409 `inventory_busy`・CLOCK-001） | soft |
 | `POST /store/:code/images` | `multipart/form-data`の`thumb`（64 KiB以下）と`full`（700 KiB以下）をJPEG/WebPとして検証し、非公開R2へ保存して128-bit乱数の`id`を返す | strict同store Bearer |
 | `DELETE /store/:code/images/:id` | 同店舗prefixのthumb/fullをR2から削除。`id`は32桁hexのみ | strict同store Bearer |
@@ -79,7 +79,7 @@ requestIdだけのreceiptは7日保持します。DOまたはD1失敗は成功�
 
 ### スタッフ・権限（migration 0022〜0025・0027）
 
-権限の名前とまとまりは `worker/src/permissions.js`（Appの`services/permissions.js`と同じ中身）。
+権限の名前とまとまりは `shared/permissions.js`（AppとWorkerが同じファイルを読む）。
 オーナー・管理者は全権限。スタッフは在庫管理・タスク管理・データの更新・レポートの4まとまりのオン・オフ。
 PINのない古い店舗（tokenなし）はオーナーと同じに扱う。
 

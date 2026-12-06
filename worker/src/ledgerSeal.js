@@ -5,8 +5,8 @@
 // 店の端末は最新の封を覚え、次に開いたときに「前に覚えた封から今の封までつながっているか」を確かめる
 // （app/src/composables/useLedgerCheck.js）。管理者の端末は、増えた行も読み直して封と合うかを計算する。
 //
-// 決まった形は ledgerHash.js（端末の app/src/services/ledgerHash.js と同じ中身）。
-import { rowsHash, sealHash } from './ledgerHash.js'
+// 決まった形は shared/ledgerHash.js（端末も同じファイルを読む）。
+import { rowsHash, sealHash } from '../../shared/ledgerHash.js'
 export { rowsHash, sealHash }
 
 const READ_ROWS = 5000   // 1回の定期処理で読む行（全店あわせて）

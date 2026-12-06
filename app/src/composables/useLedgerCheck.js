@@ -6,11 +6,11 @@
  *   覚えた封が変わっていた・消えていた・つながらない ＝ 記録が書き換えられた可能性。
  * - 管理者とオーナーの端末は、新しく増えた封の中身（記録の行）も読み直して、封と合うかを計算する（1回に MAX_ROW_CHECKS まで）。
  * - 合わなければ一度だけ知らせ、運営者へエラーとして報告する。その後は今の封を覚え直す（同じ知らせを毎回出さない）。
- * 決まった形は services/ledgerHash.js（サーバーと同じ中身）。
+ * 決まった形は shared/ledgerHash.js（サーバーも同じファイルを読む）。
  */
 import { apiFetch } from '../utils/api.js'
 import { STORAGE_KEYS } from '../utils/storageKeys.js'
-import { rowsHash, sealHash } from '../services/ledgerHash.js'
+import { rowsHash, sealHash } from '../../../shared/ledgerHash.js'
 import { reportError } from '../utils/errorReport.js'
 import { askConfirm } from './askConfirm.js'
 

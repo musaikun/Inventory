@@ -1,6 +1,6 @@
 // 設定の「変えたところだけ」（SYNC-1b・User 2026-12-03）
 import { describe, it, expect } from 'vitest'
-import { diffConfig, applyConfigPatch } from './configPatch.js'
+import { diffConfig, applyConfigPatch } from '../../shared/configPatch.js'
 
 const base = {
   order: ['トマト', 'なす', 'きゅうり'], hiddenItems: [],

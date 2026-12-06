@@ -20,7 +20,7 @@ import { STORAGE_KEYS } from '../utils/storageKeys.js'
 import { localDateKey } from '../utils/localDate.js'
 import { deviceName, actorId, isMeId } from './useDeviceId.js'
 import { isAdmin, can } from './useAuth.js'
-import * as R from '../services/taskRights.js'
+import * as R from '../../../shared/taskRights.js'
 import { loadTasksFromD1, saveTaskToD1, markTaskInD1, loadTaskNotesFromD1, addTaskNoteToD1, setTaskResultHook } from './useStore.js'
 import { ownPushEndpoint } from './usePush.js'
 import { AUTO_BY } from '../services/autoTasks.js'
@@ -243,7 +243,7 @@ setTaskResultHook((sent, res) => {
   }
   if (Array.isArray(res?.conflicts) && res.conflicts.length) _say(`「${t.text}」は他の人も直していました。こちらの内容にしました`)
 })
-// ── 権限（User決定 2026-10-14・規則は services/taskRights.js。サーバーも同じ規則で確かめる）──
+// ── 権限（User決定 2026-10-14・規則は shared/taskRights.js。サーバーも同じファイルで確かめる）──
 const _dayLocal = iso => (iso ? localDateKey(new Date(iso)) : '')
 function _me() { return { id: actorId(), admin: isAdmin.value, canCreate: can('task.create') } }
 /** 完了の印を押せるか（未完了なら付ける、完了なら取り消す。「全員」は自分の印） */
@@ -450,7 +450,7 @@ export function finishProgress(id) {
 }
 /**
  * 済みにした進行中を、進行中へ戻す（User 2026-11-28）。権限は完了の取り消しと同じ
- * （済みにした本人はその日のうち、管理者はいつでも・services/taskRights.js。サーバーも同じ規則で確かめる）。
+ * （済みにした本人はその日のうち、管理者はいつでも・shared/taskRights.js。サーバーも同じファイルで確かめる）。
  * 状態（進行中／待ち）・手順・経過はそのまま残る
  */
 export function canReopenProgress(t) { return !!t?.progress && !!t.doneAt && _data.list.some(x => x.id === t.id) && canToggleTask(t) }   // 取り寄せただけの古い記録は戻さない

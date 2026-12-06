@@ -2,7 +2,7 @@ import { ref, computed, watch } from 'vue'
 import { shopCode } from './useStore.js'
 import { STORAGE_KEYS } from '../utils/storageKeys.js'
 import { apiFetch as _api } from '../utils/api.js'
-import { can as canFor, PERMS } from '../services/permissions.js'
+import { can as canFor, PERMS } from '../../../shared/permissions.js'
 import { setStaffIdentity, setOwnerIdentity, deviceName, actorId } from './useDeviceId.js'
 
 // ── モジュールスコープ シングルトン ───────────────────────────────────────────

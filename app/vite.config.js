@@ -70,6 +70,8 @@ function ogOrigin() {
 
 export default defineConfig({
   base: './',
+  // 端末とサーバーが同じく読むファイル（../shared/）を dev でも配れるよう、親ディレクトリまで許す
+  server: { fs: { allow: ['..'] } },
   define: {
     __APP_VERSION__: JSON.stringify(pkg.version),
     __BUILD_SHA__:   JSON.stringify(buildSha()),

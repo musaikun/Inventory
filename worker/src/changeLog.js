@@ -1,7 +1,7 @@
 // 変更の記録（AUDIT-001・User決定 2026-12-03「変更履歴は確り残す」・migration 0042）。
 // 業務・設定・チェック表・スタッフの変更を「誰が・いつ・何を・前→後」で追記だけの表に残す。
 // 時刻はサーバーが付ける（端末の時計は使わない）。記録の失敗で本体の保存を止めない（呼び出し側で握りつぶす）。
-import { diffConfig } from './configPatch.js'
+import { diffConfig } from '../../shared/configPatch.js'
 
 const MAX_VAL = 300          // 1つの値の長さ（長い文はここで切る）
 const MAX_ITEMS = 200        // 設定の1回の変更でこれより多い品目に触れたら、まとめて1行（取込など）

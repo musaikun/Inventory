@@ -1,6 +1,6 @@
 /**
  * 役割と権限（段 2-3・User決定 2026-10-07 → 2026-10-15 に作り替え）。
- * **app/src/services/permissions.js と同じ中身**にする（片方を変えたら両方を変える。テストで突き合わせる）。
+ * 端末（app）とサーバー（worker）が同じこのファイルを読む。
  *
  * 権限は人ごとに4つのまとまりのオン・オフ（User決定 2026-10-15）。社員・アルバイトは肩書き（表示）だけで、
  * できることは決めない。
@@ -20,7 +20,7 @@ export const GROUP_KEYS = ['inventory', 'tasks', 'data', 'report']
 export const DEFAULT_GROUPS = ['inventory', 'tasks']
 
 export const PERMS = {
-  count:            '数える（ルームに参加）',
+  count:            '数える（招待から参加）',
   'order.draft':    '発注数を入れる',
   move:             '入庫・出庫を入れる',
   'item.add':       '品目を足す',
@@ -33,7 +33,7 @@ export const PERMS = {
   'item.edit':      '品目の情報を直す・写真・非表示',
   'item.admin':     '品目の取り込み・書き出し・削除',
   'item.purge':     '全品目の削除',
-  sort:             '並び替え（振り分け）',
+  sort:             '並べ方',
   orderSettings:    '発注日・締切・発注点',
   'task.create':    'やることを作る',
   'task.deleteOthers': '他の人のやることを消す（管理者だけ）',
@@ -72,10 +72,6 @@ export function groupsOf(role, grants) {
   return GROUP_KEYS.filter(k => out.has(k))
 }
 
-/** 保存する形（知らないまとまりは捨てる） */
-export function normalizeGroups(groups) {
-  return { v: 2, groups: GROUP_KEYS.filter(k => Array.isArray(groups) && groups.includes(k)) }
-}
 
 /** その役割（＋まとまり）で perm ができるか */
 export function can(role, grants, perm) {
@@ -83,4 +79,9 @@ export function can(role, grants, perm) {
   if (!ROLES.includes(role)) return false
   if (ALWAYS.has(perm)) return true
   return groupsOf(role, grants).some(g => GROUP_PERMS[g].includes(perm))
+}
+
+/** 保存する形（知らないまとまりは捨てる） */
+export function normalizeGroups(groups) {
+  return { v: 2, groups: GROUP_KEYS.filter(k => Array.isArray(groups) && groups.includes(k)) }
 }

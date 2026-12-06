@@ -1,10 +1,10 @@
 // ── 店舗コード方式 データ永続化 API（Cloudflare D1）────────────────────────────
 
-import { applyConfigPatch } from './configPatch.js'
+import { applyConfigPatch } from '../../shared/configPatch.js'
 import { readConfig, configWritePlan, configSplitMode } from './configStore.js'
 import { batchWithLog, logStatements } from './changeLog.js'
 import { itemIdMapJson, itemIdFromMapSql } from './itemId.js'
-import { canUnmark } from './taskRights.js'
+import { canUnmark } from '../../shared/taskRights.js'
 import { dayJst } from './taskWrite.js'
 import { inventoryLineStatements } from './inventoryLines.js'
 import { _now, clampClientMs, clampClientIso } from './workerUtils.js'

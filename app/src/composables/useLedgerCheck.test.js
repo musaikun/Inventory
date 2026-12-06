@@ -1,13 +1,9 @@
 // 記録の封を端末で確かめる（REC-001）。覚えた封から今の封まで、hash のつながりを計算し直す
 import { describe, it, expect, beforeEach, vi } from 'vitest'
-import { readFileSync } from 'node:fs'
-import { fileURLToPath } from 'node:url'
 import { verifyLedger } from './useLedgerCheck.js'
-import { rowsHash, sealHash } from '../services/ledgerHash.js'
+import { rowsHash, sealHash } from '../../../shared/ledgerHash.js'
 
 vi.mock('../utils/errorReport.js', () => ({ reportError: () => {} }))
-
-const body = p => readFileSync(fileURLToPath(new URL(p, import.meta.url)), 'utf8').split('\n').filter(l => !l.includes('と同じ中身')).join('\n')
 
 const row = (seq, extra = {}) => ({ seq, shop_code: 'S1', at: '2026-12-03T00:00:00.000Z', actor_id: 'owner', actor_name: '山田', target: 'task', target_id: 't1', action: 'edit', changes_json: '{}', ...extra })
 async function chain(groups) {
@@ -29,12 +25,6 @@ const fakeApi = ({ seals, rowsOf }) => async path => {
 }
 
 beforeEach(() => localStorage.clear())
-
-describe('ledgerHash', () => {
-  it('サーバーと同じ中身', () => {
-    expect(body('../services/ledgerHash.js')).toBe(body('../../../worker/src/ledgerHash.js'))
-  })
-})
 
 describe('verifyLedger', () => {
   it('初めては今の封を覚えるだけ。次はつながりを確かめ、管理者は中身も計算する', async () => {

@@ -18,7 +18,7 @@ import {
   listStaff, createStaffInvite, revokeStaffInvite, staffAction, currentStaff, getPresence,
   ownerName, updateOwnerName, getStaffActivity,
 } from '../composables/useAuth.js'
-import { groupsOf } from '../services/permissions.js'
+import { groupsOf } from '../../../shared/permissions.js'
 
 const emit = defineEmits(['close'])
 

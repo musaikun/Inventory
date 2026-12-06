@@ -1,4 +1,4 @@
-// 記録の封の決まった形（REC-001・D-063）。app/src/services/ledgerHash.js と同じ中身にする（テストで突き合わせる）。
+// 記録の封の決まった形（REC-001・D-063）。端末（app）とサーバー（worker）が同じこのファイルを読む。
 //   行        = JSON.stringify([seq, shop_code, at, actor_id, actor_name, target, target_id, action, changes_json])
 //   rows_hash = SHA-256(行を '\n' でつないだもの)
 //   hash      = SHA-256(`${prev_hash}\n${n}\n${upto_seq}\n${rows_hash}`)

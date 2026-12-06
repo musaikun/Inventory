@@ -12,7 +12,7 @@ import { _now } from './workerUtils.js'
 import { _hashPin, verifyPinHash, extractBearerToken, tokenHash, tokenKeys, pinUpgradeInfo } from './authHandler.js'
 import { LOGIN_WINDOW_MS, LOGIN_MAX_FAILS, TOKEN_EXPIRY_MS } from './constants.js'
 import { entitlement } from './entitlements.js'
-import { normalizeGroups, groupsOf, can, DEFAULT_GROUPS } from './permissions.js'
+import { normalizeGroups, groupsOf, can, DEFAULT_GROUPS } from '../../shared/permissions.js'
 
 export const STAFF_ROLES = ['arbeit', 'shain', 'admin']
 export const INVITE_TTL_MS = 10 * 60 * 1000

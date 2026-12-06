@@ -135,7 +135,7 @@ describe('スタッフのログイン', () => {
 
 describe('権限は人ごとの4つのまとまり（User決定 2026-10-15）', () => {
   it('招待した人は在庫管理（金額を含む）とタスク管理。まとまりを切り替えるとできることが変わる。肩書きを変えても変わらない', async () => {
-    const { can, groupsOf } = await import('../src/permissions.js')
+    const { can, groupsOf } = await import('../../shared/permissions.js')
     const { ctxCan, authContext } = await import('../src/staffHandler.js')
     const { staffId, token } = await joinAndApprove('山田', 'arbeit')
     let ctx = await authContext(db, req(token))
