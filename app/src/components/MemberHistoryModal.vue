@@ -1,6 +1,7 @@
 <script setup>
 import { computed } from 'vue'
 import { useEscapeKey } from '../composables/useEscapeKey.js'
+import { auditActionLabel as actionLabel, auditActionClass as actionClass } from '../utils/auditAction.js'
 
 const props = defineProps({
   participant: { type: Object,  required: true },   // { id, name, isMe, match? }（match = 自分の記録を以前の端末 ID の分まで拾う判定）
@@ -30,17 +31,6 @@ function fmtTime(ts) {
   return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
 }
 
-function actionLabel(action) {
-  const m = { new: '新規', add: '追加', overwrite: '上書き', remove: '削除', flag_recount: 'フラグ', unflag_recount: 'フラグ解除', order_set: '発注', order_clear: '発注取消' }
-  return m[action] ?? action
-}
-function actionClass(action) {
-  if (action === 'remove')    return 'act-remove'
-  if (action === 'new')       return 'act-new'
-  if (action === 'add')       return 'act-add'
-  if (action === 'overwrite') return 'act-over'
-  return 'act-flag'
-}
 </script>
 
 <template>

@@ -3,9 +3,11 @@ import LineIcon from './LineIcon.vue'
 import { ref, reactive, computed, watch } from 'vue'
 import InventoryTable from './InventoryTable.vue'
 import { useHorizontalSwipe } from '../composables/useSwipe.js'
-import { snapshotViewConfig } from '../services/snapshotView.js'
+import { snapshotViewConfig, snapshotInventory, snapshotFlags, snapshotFilledCount, snapshotAuditLog, fmtSnapshotDate } from '../services/snapshotView.js'
 import { buildSessionReport, findPrevSnapshot } from '../services/sessionReport.js'
 import SessionReportPanel from './SessionReportPanel.vue'
+import ItemSearchBar from './ItemSearchBar.vue'
+import SnapshotAuditLog from './SnapshotAuditLog.vue'
 
 const props = defineProps({
   result:       { type: Object, default: null },   // null = エラー（期間切れ・未完了・未発見）
@@ -21,13 +23,7 @@ const itemSearch = ref('')
 const snapItems = computed(() => props.result?.items ?? [])
 
 // InventoryTable 用に変換（金額は持たない＝prices 空 → 金額列は出ない）
-const snapInventory = computed(() => {
-  const inv = {}
-  for (const it of snapItems.value) {
-    if (it.qty !== null && it.qty !== undefined) inv[it.item] = { qty: it.qty, unit: it.unit ?? '' }
-  }
-  return inv
-})
+const snapInventory = computed(() => snapshotInventory(snapItems.value))
 
 // 金額は持たない（prices 空 → 金額列は出ない）。並び・振り分けはホームと同じ（services/snapshotView.js）
 // 並びは「店舗のいまのホームの並び」（サーバーが homeLayout で渡す）を最優先。無ければ完了時に残した並び
@@ -58,13 +54,9 @@ const report = computed(() => buildSessionReport(
   findPrevSnapshot(props.result ?? {}, props.result?.prevCandidates ?? []),
 ))
 
-const snapFlags = computed(() => {
-  const f = {}
-  for (const it of snapItems.value) if (it.flagged) f[it.item] = true
-  return Object.keys(f).length ? f : null
-})
+const snapFlags = computed(() => snapshotFlags(snapItems.value))
 
-const filledCount = computed(() => snapItems.value.filter(it => it.qty !== null && it.qty !== undefined).length)
+const filledCount = computed(() => snapshotFilledCount(snapItems.value))
 const totalCount  = computed(() => snapItems.value.length)
 
 const participants = computed(() => props.result?.participants ?? [])
@@ -78,11 +70,7 @@ function toggleParticipant(name) {
   else openParticipants[name] = true
 }
 
-const sortedLog = computed(() => {
-  const log = props.result?.auditLog
-  if (!Array.isArray(log) || !log.length) return []
-  return [...log].reverse()
-})
+const sortedLog = computed(() => snapshotAuditLog(props.result))
 const hasAuditLog = computed(() => sortedLog.value.length > 0)
 
 // 左右スワイプでタブを移る（User指示 2026-09-30）。中身の無いタブ（押せないタブ）は飛ばす。
@@ -107,29 +95,7 @@ let _swiping = false
 watch(activeTab, () => { if (!_swiping) slideDir.value = ''; _swiping = false })
 const swipe = useHorizontalSwipe({ onLeft: () => goTab(1), onRight: () => goTab(-1) })
 
-function fmtDate(dateStr) {
-  if (!dateStr) return ''
-  const d = new Date(dateStr + 'T00:00:00')
-  return d.toLocaleDateString('ja-JP', { year: 'numeric', month: 'long', day: 'numeric', weekday: 'short' })
-}
-
-function fmtTime(ts) {
-  if (!ts) return ''
-  return new Date(ts).toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' })
-}
-
-function actionLabel(action) {
-  const m = { new: '新規', add: '追加', overwrite: '上書き', remove: '削除', flag_recount: 'フラグ', unflag_recount: 'フラグ解除', order_set: '発注', order_clear: '発注取消' }
-  return m[action] ?? action
-}
-
-function actionClass(action) {
-  if (action === 'remove')    return 'act-remove'
-  if (action === 'new')       return 'act-new'
-  if (action === 'add')       return 'act-add'
-  if (action === 'overwrite') return 'act-over'
-  return 'act-flag'
-}
+const fmtDate = fmtSnapshotDate
 </script>
 
 <template>
@@ -181,16 +147,7 @@ function actionClass(action) {
       </div>
 
       <!-- 品目の検索（品目一覧タブのみ）。スクロールする面の外に置く -->
-      <div v-if="activeTab === 'items'" class="item-search-bar">
-        <input
-          v-model="itemSearch"
-          type="search"
-          class="item-search"
-          placeholder="品目名で絞り込み"
-          enterkeyhint="search"
-        />
-        <button v-if="itemSearch" class="item-search-clear" title="クリア" @click="itemSearch = ''">✕</button>
-      </div>
+      <ItemSearchBar v-if="activeTab === 'items'" v-model="itemSearch" />
 
       <div
         class="guest-body"
@@ -242,23 +199,7 @@ function actionClass(action) {
 
         <!-- 変更履歴 -->
         <div v-show="activeTab === 'history'" :class="['panel panel-scroll', slideClass('history')]">
-          <div v-if="!hasAuditLog" class="empty-msg">変更履歴がありません</div>
-          <div v-for="entry in sortedLog" :key="entry.id" class="log-entry">
-            <div class="log-left">
-              <span class="log-time">{{ fmtTime(entry.timestamp) }}</span>
-              <span class="log-person">{{ entry.enteredBy || '—' }}</span>
-            </div>
-            <div class="log-right">
-              <div class="log-item">{{ entry.ingredient }}</div>
-              <div class="log-detail">
-                <span :class="['action-badge', actionClass(entry.action)]">{{ actionLabel(entry.action) }}</span>
-                <span v-if="entry.totalQty != null && entry.action !== 'flag_recount' && entry.action !== 'unflag_recount'" class="log-qty">
-                  {{ entry.totalQty }}{{ entry.unit }}
-                </span>
-                <span v-if="entry.delta && entry.action === 'add'" class="log-delta">+{{ entry.delta }}</span>
-              </div>
-            </div>
-          </div>
+          <SnapshotAuditLog :entries="sortedLog" />
         </div>
       </div>
     </template>
@@ -267,24 +208,6 @@ function actionClass(action) {
 </template>
 
 <style scoped>
-/* ── 品目の検索 ── */
-.item-search-bar {
-  display: flex; align-items: center; gap: 6px;
-  padding: 8px 12px;
-  border-bottom: 1px solid var(--border, #e3e3e3);
-  background: var(--surface, #fff);
-}
-.item-search {
-  flex: 1; min-width: 0;
-  border: 1.5px solid #d6e6ea; border-radius: 10px;
-  padding: 9px 12px; font-size: 14px;
-}
-.item-search:focus { outline: none; border-color: #7d969c; }
-.item-search-clear {
-  flex: none; border: none; background: transparent;
-  font-size: 15px; padding: 6px 8px; cursor: pointer; opacity: .6;
-}
-
 .guest-page {
   height: 100dvh;
   background: var(--bg-secondary, #f6fafb);
@@ -496,50 +419,5 @@ function actionClass(action) {
 }
 .pi-qty { font-size: 13px; font-weight: 700; color: var(--primary, var(--primary-bright)); white-space: nowrap; flex-shrink: 0; }
 
-/* ── 変更履歴 ── */
 .empty-msg { text-align: center; color: var(--text-muted, #4c6a72); font-size: 13px; padding: 32px 16px; }
-.log-entry {
-  display: flex;
-  gap: 10px;
-  background: white;
-  border-radius: 12px;
-  padding: 10px 14px;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
-}
-.log-left {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 2px;
-  flex-shrink: 0;
-  min-width: 64px;
-}
-.log-time { font-size: 12px; font-weight: 700; color: var(--text-primary, #12303a); font-variant-numeric: tabular-nums; }
-.log-person {
-  font-size: 11px;
-  color: var(--text-muted, #4c6a72);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  max-width: 64px;
-}
-.log-right { flex: 1; min-width: 0; }
-.log-item {
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--text-primary, #12303a);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  margin-bottom: 4px;
-}
-.log-detail { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-.action-badge { font-size: 10px; font-weight: 700; padding: 2px 7px; border-radius: 20px; }
-.act-new     { background: #dcfce7; color: #15803d; }
-.act-add     { background: var(--primary-soft); color: var(--primary-deep); }
-.act-over    { background: #fef9c3; color: #854d0e; }
-.act-remove  { background: #fee2e2; color: #b91c1c; }
-.act-flag    { background: #fff7ed; color: #9a3412; }
-.log-qty { font-size: 13px; font-weight: 700; color: var(--text-primary, #12303a); }
-.log-delta { font-size: 11px; color: var(--primary, var(--primary-bright)); font-weight: 600; }
 </style>

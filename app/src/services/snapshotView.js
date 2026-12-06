@@ -129,3 +129,40 @@ export function sortByCategoryAndCode(names, { categories = {}, codes = {}, cate
     return idx.get(a) - idx.get(b)
   })
 }
+
+/**
+ * スナップショットの品目を InventoryTable の inventory（{ 品目: { qty, unit } }）へ。数量の無い品目は入れない。
+ * @param {Array<{item:string, qty?:number|null, unit?:string}>} items
+ */
+export function snapshotInventory(items) {
+  const inv = {}
+  for (const it of items ?? []) {
+    if (it.qty != null) inv[it.item] = { qty: it.qty, unit: it.unit ?? '' }
+  }
+  return inv
+}
+
+/** 「あとで数える」が付いた品目（InventoryTable の recountFlags）。無ければ null */
+export function snapshotFlags(items) {
+  const f = {}
+  for (const it of items ?? []) if (it.flagged) f[it.item] = true
+  return Object.keys(f).length ? f : null
+}
+
+/** 数量が入った品目の数 */
+export function snapshotFilledCount(items) {
+  return (items ?? []).filter(it => it.qty != null).length
+}
+
+/** 変更履歴を新しい順に（元の配列は変えない） */
+export function snapshotAuditLog(snapshot) {
+  const log = snapshot?.auditLog
+  return Array.isArray(log) ? [...log].reverse() : []
+}
+
+/** 棚卸の日付（例: 2026年12月6日(日)） */
+export function fmtSnapshotDate(dateStr) {
+  if (!dateStr) return ''
+  const d = new Date(dateStr + 'T00:00:00')
+  return d.toLocaleDateString('ja-JP', { year: 'numeric', month: 'long', day: 'numeric', weekday: 'short' })
+}
