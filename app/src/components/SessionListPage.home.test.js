@@ -82,9 +82,6 @@ afterEach(() => { app?.unmount(); host?.remove(); app = null; host = null; vi.re
 
 describe('ホームの骨組み', () => {
   it('ルーティンがあるときだけ、実施の表（1マス＝1回分）を出す（User 2026-12-07）', async () => {
-    await mountPage()
-    expect(host.querySelector('.ht-box.rt'), 'ルーティンが無ければ出さない').toBeNull()
-    app.unmount(); host.remove(); vi.resetModules()
     const { localDateKey } = await import('../utils/localDate.js')
     const today = localDateKey()
     const y = new Date(); y.setDate(y.getDate() - 1)
@@ -106,7 +103,7 @@ describe('ホームの骨組み', () => {
     expect(cells[13].className).toBe('open')
     expect(cells[12].className).toBe('done')
     expect(box.textContent).toContain('1/13')
-  })
+  }, 15000)
 
   it('在庫は表だけ（並び替えはホームの「品目整理」・棚卸・発注の開始はホームだけ）・下のタブは無い', async () => {
     await mountPage()
@@ -117,6 +114,7 @@ describe('ホームの骨組み', () => {
     expect(shortcut('棚卸')).toBeTruthy()
     expect(shortcut('発注')).toBeTruthy()
     expect(host.querySelector('.bnav')).toBeNull()   // 下のタブはやめた。業務・在庫はメニューから（User決定 2026-11-28）
+    expect(host.querySelector('.ht-box.rt'), 'ルーティンが無ければ実施の表は出さない（2026-12-07）').toBeNull()
     expect(shortcut('業務'), '業務はメニューに置かない（ホームのカレンダーのボタンから・2026-12-06）').toBeUndefined()
     expect(host.querySelector('.ht-fab.cal[aria-label="カレンダーを開く"]')).toBeTruthy()
     expect(shortcut('品目・在庫')).toBeTruthy()

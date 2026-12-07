@@ -1258,9 +1258,11 @@ function fmtYen(n) {
 .inventory-section.fill { flex: 1; min-height: 240px; display: flex; flex-direction: column; }
 .inventory-section.fill .inv-scroll {
   flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
+  /* 横には動かさない。払った行がはみ出すと横にスクロールできてしまい、ブラウザが指を取って払いが取り消され、表ごと横にずれた（User 2026-12-08 動画） */
+  overflow-x: hidden; touch-action: pan-y;
   border-radius: 14px; background: var(--surface); box-shadow: var(--shadow); margin-bottom: 8px;
 }
-.inventory-section.fill .inv-table { overflow: visible; box-shadow: none; border-radius: 0; }
+.inventory-section.fill .inv-table { overflow: visible; overflow-x: clip; box-shadow: none; border-radius: 0; }
 .inventory-section.fill .inv-table thead th { position: sticky; top: 0; z-index: 2; background: var(--primary-deep); }
 .inventory-section.inv-preview { padding: 0; }
 /* 開いているジャンルの帯を見出しの下に固定（高さ0の箱を貼り付け、帯はその上に重ねる＝行を押し下げない） */
