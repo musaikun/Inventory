@@ -1,3 +1,8 @@
+<script>
+// 前に読んだ変更の記録（店ごと・端末には保存しない）
+const _cache = new Map()
+</script>
+
 <script setup>
 /**
  * 変更の記録（AUDIT-001・User決定 2026-12-03「変更履歴は確り残す」）。
@@ -6,7 +11,7 @@
  * - 履歴の「変更」タブ: target を空にして全部（showName で何の記録かも出す）
  */
 import { ref, watch } from 'vue'
-import { loadChangesFromD1 } from '../composables/useStore.js'
+import { loadChangesFromD1, shopCode } from '../composables/useStore.js'
 import { changeLines, changeName, changeWhen, actionWord, targetWord } from '../services/changeWords.js'
 import { undoPlan } from '../services/changeUndo.js'
 import { useConfig } from '../composables/useConfig.js'
@@ -27,7 +32,10 @@ const failed = ref(false)
 const more = ref(false)
 const PAGE = 30
 
+// 前に読んだ分（画面を開き直したときにすぐ出し、裏で読み直す・User 2026-12-07「ワンテンポ遅い」）
+const _key = () => `${shopCode.value}|${props.target}|${props.ids.join(',')}`
 async function load(append = false) {
+  if (!append && !rows.value.length && _cache.has(_key())) { const c = _cache.get(_key()); rows.value = c.rows; more.value = c.more }
   loading.value = true; failed.value = false
   const before = append && rows.value.length ? rows.value[rows.value.length - 1].seq : 0
   const r = await loadChangesFromD1({ target: props.target, ids: props.ids, before, limit: PAGE })
@@ -35,6 +43,7 @@ async function load(append = false) {
   if (!r || !Array.isArray(r.changes)) { failed.value = true; return }
   rows.value = append ? [...rows.value, ...r.changes] : r.changes
   more.value = r.changes.length === PAGE
+  if (!append) _cache.set(_key(), { rows: rows.value, more: more.value })
 }
 // 「この変更を戻す」（復元）。今の値が記録の「後」と同じ項目だけ前へ戻す（services/changeUndo.js）
 const { config, revertItemFields } = useConfig()
@@ -80,7 +89,7 @@ watch(() => [props.target, props.ids.join(',')], () => { rows.value = []; if (op
     </button>
     <div v-if="open" class="cl-body">
       <p v-if="loading && !rows.length" class="cl-note">読んでいます…</p>
-      <p v-else-if="failed" class="cl-note">読めませんでした（つながっていないかもしれません）</p>
+      <p v-else-if="failed && !rows.length" class="cl-note">読めませんでした（つながっていないかもしれません）</p>
       <p v-else-if="!rows.length" class="cl-note">まだありません</p>
       <ul v-else class="cl-list">
         <li v-for="r in rows" :key="r.seq" class="cl-row" :data-action="r.action">

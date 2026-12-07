@@ -75,7 +75,7 @@ function open(t) { if (kindOf(t) === 'progress') emit('open-progress', t) }
 // 済みを取り消す（理由は任意・済みの記録は消さず「取り消した」を足す・User 2026-12-07）
 async function undo(t) {
   const v = await askText({
-    title: '済みを取り消す', body: `「${t.text}」をまだの業務に戻します。済みにした記録と取り消した記録は、変更の履歴に残ります。`,
+    title: '済みを取り消す', body: `「${t.text}」を${t.progress ? '進行中' : 'まだの業務'}に戻します。済みにした記録と取り消した記録は、変更の履歴に残ります。`,
     placeholder: '理由（書かなくてもかまいません）', maxLength: 100, allowEmpty: true, ok: '取り消す',
   })
   if (v === null) return
@@ -129,25 +129,27 @@ async function undo(t) {
       <div class="dh-list">
         <section v-for="g in groups" :key="g.day" class="dh-day">
           <h3>{{ dayLabel(g.day) }}<small>{{ g.items.length }}件</small></h3>
-          <component
-            :is="kindOf(t) === 'progress' ? 'button' : 'div'" v-for="t in g.items" :key="t.id"
-            :type="kindOf(t) === 'progress' ? 'button' : undefined"
-            :class="['dh-it', { tap: kindOf(t) === 'progress' }]" :data-id="t.id" @click="open(t)"
-          >
-            <span class="dh-ck" aria-hidden="true">✓</span>
-            <span class="dh-tx">
-              <b>{{ t.text }}</b>
-              <small>{{ sub(t) }}</small>
-              <small v-if="t.note" class="dh-memo">{{ t.note }}</small>
-            </span>
-            <span class="dh-tags">
-              <KindTag :kind="kindOf(t) === 'task' ? 'task' : kindOf(t)" :label="KIND_LABEL[kindOf(t)]" />
-              <em v-if="t.category" class="c">{{ CATEGORY_LABEL[t.category] }}</em>
-              <em v-if="tagOf(t)" :class="tagOf(t).cls">{{ tagOf(t).text }}</em>
-            </span>
-            <button v-if="kindOf(t) !== 'progress' && canUndoDone(t)" type="button" class="dh-undo" :aria-label="`${t.text}の済みを取り消す`" @click.stop="undo(t)">取り消す</button>
-            <span v-if="kindOf(t) === 'progress'" class="dh-go" aria-hidden="true">›</span>
-          </component>
+          <div v-for="t in g.items" :key="t.id" class="dh-it" :data-id="t.id">
+            <component
+              :is="kindOf(t) === 'progress' ? 'button' : 'div'" :type="kindOf(t) === 'progress' ? 'button' : undefined"
+              :class="['dh-main', { tap: kindOf(t) === 'progress' }]" @click="open(t)"
+            >
+              <span class="dh-ck" aria-hidden="true">✓</span>
+              <span class="dh-tx">
+                <b>{{ t.text }}</b>
+                <small>{{ sub(t) }}</small>
+                <small v-if="t.note" class="dh-memo">{{ t.note }}</small>
+              </span>
+              <span class="dh-tags">
+                <KindTag :kind="kindOf(t) === 'task' ? 'task' : kindOf(t)" :label="KIND_LABEL[kindOf(t)]" />
+                <em v-if="t.category" class="c">{{ CATEGORY_LABEL[t.category] }}</em>
+                <em v-if="tagOf(t)" :class="tagOf(t).cls">{{ tagOf(t).text }}</em>
+              </span>
+              <span v-if="kindOf(t) === 'progress'" class="dh-go" aria-hidden="true">›</span>
+            </component>
+            <!-- 取り消しはここだけ（進行中も同じ。取り消すと進行中に戻る・User 2026-12-07） -->
+            <button v-if="canUndoDone(t)" type="button" class="dh-undo" :aria-label="`${t.text}の済みを取り消す`" @click="undo(t)">取り消す</button>
+          </div>
         </section>
         <p v-if="!groups.length && !loading" class="dh-empty">{{ filtered ? '当てはまる業務はありません' : 'この期間に済んだ業務はありません' }}</p>
       </div>
@@ -182,7 +184,8 @@ async function undo(t) {
 .dh-day h3 { display: flex; align-items: baseline; gap: 6px; margin: 12px 2px 6px; font-size: 13px; font-weight: 900; color: var(--text); }
 .dh-day h3 small { font-size: 11px; font-weight: 700; color: var(--text-muted); }
 .dh-it { width: 100%; display: flex; align-items: flex-start; gap: 10px; padding: 10px; margin-bottom: 6px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); font: inherit; text-align: left; color: var(--text); }
-.dh-it.tap { cursor: pointer; }
+.dh-main { flex: 1; min-width: 0; display: flex; align-items: flex-start; gap: 10px; padding: 0; border: none; background: none; font: inherit; text-align: left; color: inherit; }
+.dh-main.tap { cursor: pointer; }
 .dh-ck { flex: none; width: 24px; height: 24px; border-radius: 7px; display: grid; place-items: center; background: var(--grad-btn); color: var(--on-grad); font-size: 12px; font-weight: 900; }
 .dh-tx { flex: 1; min-width: 0; display: grid; gap: 2px; overflow-wrap: anywhere; }
 .dh-tx b { font-size: 14px; font-weight: 800; }

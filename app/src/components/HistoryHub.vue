@@ -44,9 +44,21 @@ const TABS = [
 ]
 const tab = ref(TABS.some(t => t.k === props.initialTab) ? props.initialTab : 'stock')
 const _idx = k => TABS.findIndex(t => t.k === k)
-// 中身は開いたタブと両隣だけ作る（払う途中に隣が空で見えないように）。一度作ったら残す
+// 中身は開いたタブと両隣をすぐ作り、残りは開く動きが済んでから手の空いたときに1つずつ作っておく。
+// 押した瞬間に作ると、その重さで切り替えの動きが引っかかり、中身もワンテンポ遅れて出るため（User 2026-12-07）。一度作ったら残す
 const seen = reactive({ stock: true, moves: true })
-watch(tab, k => { const i = _idx(k); for (const t of TABS.slice(Math.max(0, i - 1), i + 2)) seen[t.k] = true })
+watch(tab, k => { const i = _idx(k); for (const t of TABS.slice(Math.max(0, i - 1), i + 2)) seen[t.k] = true }, { immediate: true })
+const _idle = fn => (typeof requestIdleCallback === 'function' ? requestIdleCallback(fn, { timeout: 400 }) : setTimeout(fn, 30))
+let _prepT = null, _alive = true
+function _prepRest() {
+  if (!_alive) return
+  const k = TABS.map(t => t.k).find(x => !seen[x])
+  if (!k) return
+  seen[k] = true
+  _idle(_prepRest)
+}
+onMounted(() => { _prepT = setTimeout(() => _idle(_prepRest), 320) })   // 開く動き（0.26 秒）の後
+onUnmounted(() => { _alive = false; clearTimeout(_prepT) })
 const trackEl = ref(null)
 const tabProgress = ref(null)
 function _goPane(k, smooth = true) {

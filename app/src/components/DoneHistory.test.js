@@ -65,7 +65,7 @@ describe('DoneHistory', () => {
 
   it('進行中だったものは押すと経過を開く', async () => {
     await mount()
-    root().querySelector('.dh-it[data-id="c"]').click(); await tick()
+    root().querySelector('.dh-it[data-id="c"] .dh-main').click(); await tick()
     expect(events).toEqual([['progress', 'c']])
   })
 

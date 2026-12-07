@@ -45,8 +45,8 @@ describe('ProgressSheet — 手順をチェック表に入れる', () => {
   })
 })
 
-describe('ProgressSheet — 済みにしたあと戻す（User 2026-11-28）', () => {
-  it('済みにすると finished を出して閉じる。済んだものを開くと「進行中に戻す」', async () => {
+describe('ProgressSheet — 済みにする（User 2026-11-28・12-07）', () => {
+  it('済みにすると finished を出して閉じる。済んだものの画面には戻すボタンを置かない（履歴の「取り消す」だけ）', async () => {
     const T = await import('../composables/useTasks.js')
     const { localDateKey } = await import('../utils/localDate.js')
     const raw = T.addTask(localDateKey(), '製氷機の修理', null, null, { progress: 'doing' })
@@ -60,10 +60,9 @@ describe('ProgressSheet — 済みにしたあと戻す（User 2026-11-28）', (
     expect(fin).toHaveBeenCalledTimes(1)
     expect(close).toHaveBeenCalled()
     expect(t.doneAt).toBeTruthy()
-    // 済んだものを開き直す（済んだ業務の履歴から）→ 戻す
-    document.body.querySelector('.ps-reopen').click(); await tick()
-    expect(t.doneAt).toBeNull()
-    expect(document.body.querySelector('.ps-seg')).not.toBeNull()
+    expect(document.body.querySelector('.ps-reopen')).toBeNull()
+    expect(document.body.querySelector('.ps-seg'), '済んだら状態は変えない').toBeNull()
+    expect(document.body.textContent).toContain('✓ 済み')
   })
 })
 

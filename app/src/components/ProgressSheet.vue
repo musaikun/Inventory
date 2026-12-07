@@ -10,7 +10,7 @@
 import { useEscapeKey } from '../composables/useEscapeKey.js'
 import { askConfirm } from '../composables/askConfirm.js'
 import { ref, computed, onMounted } from 'vue'
-import { updateProgress, finishProgress, reopenProgress, canReopenProgress, toggleDenyReason, canProgress, canEditTask, canRemoveTask, removeTask, loadNotes, addNote, newStepId, idleDays } from '../composables/useTasks.js'
+import { updateProgress, finishProgress, canProgress, canEditTask, canRemoveTask, removeTask, loadNotes, addNote, newStepId, idleDays } from '../composables/useTasks.js'
 import TaskMemo from './TaskMemo.vue'
 import ChangeLog from './ChangeLog.vue'
 import { useStepsToChecklist, saveStepsAsChecklist } from '../composables/stepsToChecklist.js'
@@ -44,10 +44,6 @@ function _finish() {
   if (finishProgress(t.value.id)) emit('finished', t.value)
   emit('close')
 }
-// 済んだものを進行中へ戻す（本人はその日のうち、管理者はいつでも）
-const canReopen = computed(() => canReopenProgress(t.value))
-const reopenDeny = computed(() => (done.value && !canReopen.value && t.value.progress ? toggleDenyReason(t.value).replace('完了を取り消せる', '進行中に戻せる') : ''))
-function reopen() { reopenProgress(t.value.id) }
 const waitDraft = ref(t.value.waitNote || '')
 function saveWait() { updateProgress(t.value.id, { waitNote: waitDraft.value }) }
 function setDeadline(k) { updateProgress(t.value.id, { deadline: k || null }) }
@@ -110,9 +106,8 @@ useEscapeKey(() => emit('close'))
       <div class="ps">
         <h2 class="ps-h">{{ t.text }}</h2>
         <p v-if="done" class="ps-done">✓ 済み ・ {{ at(t.doneAt) }} {{ t.doneBy || '' }}</p>
-        <button v-if="done && canReopen" type="button" class="ps-reopen" @click="reopen">進行中に戻す</button>
-        <p v-else-if="reopenDeny" class="ps-reopen-no">{{ reopenDeny }}</p>
-        <div v-else class="ps-seg" role="group" aria-label="状態">
+        <!-- 済んだものを戻すのは履歴の「取り消す」だけ（理由も残せる・2つあったのを1つに・User 2026-12-07） -->
+        <div v-if="!done" class="ps-seg" role="group" aria-label="状態">
           <button type="button" :class="['go', { on: t.progress === 'doing' }]" :disabled="!can" @click="setState('doing')">進行中</button>
           <button type="button" :class="['wait', { on: t.progress === 'waiting' }]" :disabled="!can" @click="setState('waiting')">待ち</button>
           <button type="button" class="done" :disabled="!can" @click="setState('done')">済みにする</button>
@@ -220,7 +215,5 @@ useEscapeKey(() => emit('close'))
 .ps-tl small { display: block; font-size: 11px; color: var(--text-muted); font-weight: 700; }
 .ps-keep { justify-self: start; min-height: 36px; padding: 0 12px; border: 1px dashed var(--border, #d6e6ea); border-radius: 10px; background: var(--surface, #fff); font: inherit; font-size: 13px; font-weight: 800; color: var(--primary, #0e7490); cursor: pointer; }
 .ps-kept { margin: 0; font-size: 12.5px; font-weight: 700; color: #047857; }
-.ps-reopen { justify-self: start; border: 1.5px solid #bfd6dc; background: #fff; color: #0e7490; border-radius: 10px; padding: 8px 14px; font: inherit; font-size: 13.5px; font-weight: 800; cursor: pointer; }
-.ps-reopen-no { margin: 0; font-size: 11.5px; color: #7d969c; }
 .ps-done { margin: 0; padding: 10px 12px; border-radius: 12px; background: #eef4f6; color: #12303a; font-size: 14px; font-weight: 800; }
 </style>
