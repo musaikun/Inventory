@@ -8,7 +8,8 @@ import { useEscapeKey } from '../composables/useEscapeKey.js'
 import KindTag from './KindTag.vue'
 import { ref, computed, watch } from 'vue'
 import LineIcon from './LineIcon.vue'
-import { aliveTasks } from '../composables/useTasks.js'
+import { aliveTasks, canUndoDone, undoDone } from '../composables/useTasks.js'
+import { askText, notify } from '../composables/askConfirm.js'
 import { loadTasksFromD1 } from '../composables/useStore.js'
 import { localDateKey } from '../utils/localDate.js'
 import { PERIODS, KIND_LABEL, CATEGORY_LABEL, doneItems, filterDone, groupByDay, summarize, kindOf, lateness, whoDid, mergeById } from '../services/doneHistory.js'
@@ -71,6 +72,15 @@ function tagOf(t) {
   return l.late ? { cls: 'late', text: l.days > 0 ? `${l.days}日遅れ` : '時刻より遅れ' } : { cls: 'ok', text: '期限内' }
 }
 function open(t) { if (kindOf(t) === 'progress') emit('open-progress', t) }
+// 済みを取り消す（理由は任意・済みの記録は消さず「取り消した」を足す・User 2026-12-07）
+async function undo(t) {
+  const v = await askText({
+    title: '済みを取り消す', body: `「${t.text}」をまだの業務に戻します。済みにした記録と取り消した記録は、変更の履歴に残ります。`,
+    placeholder: '理由（書かなくてもかまいません）', maxLength: 100, allowEmpty: true, ok: '取り消す',
+  })
+  if (v === null) return
+  if (!undoDone(t.id, v)) notify('この業務は取り消せません')
+}
 </script>
 
 <template>
@@ -135,6 +145,7 @@ function open(t) { if (kindOf(t) === 'progress') emit('open-progress', t) }
               <em v-if="t.category" class="c">{{ CATEGORY_LABEL[t.category] }}</em>
               <em v-if="tagOf(t)" :class="tagOf(t).cls">{{ tagOf(t).text }}</em>
             </span>
+            <button v-if="kindOf(t) !== 'progress' && canUndoDone(t)" type="button" class="dh-undo" :aria-label="`${t.text}の済みを取り消す`" @click.stop="undo(t)">取り消す</button>
             <span v-if="kindOf(t) === 'progress'" class="dh-go" aria-hidden="true">›</span>
           </component>
         </section>
@@ -183,6 +194,7 @@ function open(t) { if (kindOf(t) === 'progress') emit('open-progress', t) }
 .dh-tags em.k.someday { background: #eef2ff; color: #4338ca; }
 .dh-tags em.ok { background: #dcfce7; color: #047857; }
 .dh-tags em.late { background: #fee2e2; color: #b91c1c; }
+.dh-undo { flex: none; align-self: center; min-height: 32px; padding: 0 10px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); font: inherit; font-size: 12px; font-weight: 800; color: var(--text-muted); cursor: pointer; }
 .dh-go { flex: none; align-self: center; font-size: 18px; font-weight: 800; color: var(--text-muted); }
 .dh-empty { margin: 32px 0; text-align: center; font-size: 13.5px; font-weight: 700; color: var(--text-muted); }
 </style>

@@ -16,6 +16,17 @@ test('業務の作る・直す・済みが、前後の値と共に新しい順�
   expect(rows[0].at).toBeTruthy()
 })
 
+test('済みの取り消しは「済み」を消さずに「取り消し」を足し、理由（任意）も残る（User 2026-12-07）', async () => {
+  const { code, token } = await newStore()
+  const t = { id: 't_undo' + Math.random().toString(36).slice(2, 8), date: '2026-12-03', text: '床掃除', assign: 'anyone', updatedAt: new Date().toISOString() }
+  await api('POST', `/store/${code}/tasks`, { token, body: t })
+  await api('POST', `/store/${code}/tasks`, { token, body: { ...t, doneAt: new Date().toISOString(), changed: ['doneAt'] } })
+  await api('POST', `/store/${code}/tasks`, { token, body: { ...t, doneAt: null, changed: ['doneAt'], undoReason: '押し間違い' } })
+  const rows = await changes(code, token, `?target=task&id=${t.id}`)
+  expect(rows.map(r => r.action)).toEqual(['undo', 'done', 'create'])
+  expect(rows[0].changes.reason).toEqual([null, '押し間違い'])
+})
+
 test('設定は品目ごと。単価の前後は金額を見られない人には見せない。スタッフの記録は管理者だけ', async () => {
   const { code, token } = await newStore()
   await api('PUT', `/store/${code}/config`, { token, body: { order: ['トマト'], units: { トマト: '個' }, prices: { トマト: 100 } } })

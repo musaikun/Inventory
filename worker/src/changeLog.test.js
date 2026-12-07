@@ -1,6 +1,6 @@
 // 変更の記録（AUDIT-001・User 2026-12-03「変更履歴は確り残す」）
 import { describe, it, expect } from 'vitest'
-import { taskChange, configChanges, checklistChange, logChanges } from './changeLog.js'
+import { taskChange, withUndoReason, configChanges, checklistChange, logChanges } from './changeLog.js'
 
 const t = (o = {}) => ({ id: 't1', text: 'ゴミ出し', date: '2026-12-03', assign: 'anyone', doneAt: null, deletedAt: null, steps: [], ...o })
 
@@ -13,6 +13,13 @@ describe('業務', () => {
     expect(taskChange(t({ doneAt: 'x' }), t()).action).toBe('undo')
     expect(taskChange(t(), t({ deletedAt: 'x' })).action).toBe('delete')
     expect(taskChange(t({ deletedAt: 'x' }), t()).action).toBe('restore')
+  })
+  it('済みの取り消しには理由を添えられる（任意・User 2026-12-07）', () => {
+    const u = taskChange(t({ doneAt: 'x' }), t())
+    expect(withUndoReason(u, '押し間違い').changes.reason).toEqual([null, '押し間違い'])
+    expect(withUndoReason(u, '').changes.reason).toBeUndefined()
+    expect(withUndoReason(taskChange(t(), t({ doneAt: 'x' })), '理由').changes.reason, '取り消しのときだけ').toBeUndefined()
+    expect(withUndoReason(null, '理由')).toBeNull()
   })
   it('変わっていなければ残さない。手順は文で前後', () => {
     expect(taskChange(t(), t())).toBeNull()

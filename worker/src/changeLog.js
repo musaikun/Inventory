@@ -41,6 +41,12 @@ export function taskChange(prev, next) {
   return Object.keys(changes).length ? { action: 'edit', changes: named(changes) } : null
 }
 
+/** 済みの取り消しに理由を添える（任意。空なら何も足さない・User 2026-12-07） */
+export function withUndoReason(ch, reason) {
+  if (!ch || ch.action !== 'undo' || !reason) return ch
+  return { ...ch, changes: { ...ch.changes, reason: [null, _cut(reason)] } }
+}
+
 // ── 設定 ──
 /** 品目ごとの表のうち、記録するもの（名前は画面の言葉で読み替える・api-design） */
 const ITEM_MAPS = ['units', 'prices', 'categories', 'codes', 'lotSizes', 'packs', 'reorderPoints', 'replenishTargets', 'tagsA', 'tagsB', 'tagsR', 'images']

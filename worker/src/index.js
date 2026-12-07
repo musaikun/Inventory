@@ -29,7 +29,7 @@ import { handlePresenceBeat, handlePresenceGet } from './presenceHandler.js'
 import { OWNER_ID, ensureOwnerUnified, setOwnerName, setStoreName } from './ownerHandler.js'
 import { taskWriteCheck } from './taskWrite.js'
 import { mergeTaskPatch, taskRowToBody } from './taskPatch.js'
-import { taskChange, configChanges, safeLog, handleChangeLogGet, logStatements } from './changeLog.js'
+import { taskChange, withUndoReason, configChanges, safeLog, handleChangeLogGet, logStatements } from './changeLog.js'
 import { handleExportGet } from './exportHandler.js'
 import { handleLedgerGet, handleLedgerRows } from './ledgerSeal.js'
 import { handleChecklistsGet, handleChecklistUpsert, handleChecklistMark } from './checklistHandler.js'
@@ -820,6 +820,8 @@ async function _fetch(request, env, ctx) {
           const deny = await _requireAuth(env.DB, request, code, origin, allowedOrigin)
           if (deny) return deny
           let body = await request.json().catch(() => ({}))
+          // 済みを取り消した理由（任意・記録にだけ残す。業務の行には持たない・User 2026-12-07）
+          const undoReason = typeof body?.undoReason === 'string' ? body.undoReason.trim().slice(0, 200) : ''
           const prevTask = typeof body?.id === 'string'
             ? await env.DB.prepare(`SELECT id, deleted_at, assign_mode, assignee_id, assignee_name, body, task_date, due_time, created_by, created_by_id, created_at,
                 done_at, done_by, done_by_id, updated_at,
@@ -854,7 +856,7 @@ async function _fetch(request, env, ctx) {
           const prevBody = prevTask ? taskRowToBody(prevTask) : null
           const result = await handleTaskUpsert(env.DB, code, body, keepPrev, {
             logFor: (t, guard) => {
-              const ch = taskChange(prevBody, t)
+              const ch = withUndoReason(taskChange(prevBody, t), undoReason)
               return ch ? logStatements(env.DB, code, who, [{ target: 'task', targetId: t.id, ...ch }], undefined, guard) : []
             },
           })

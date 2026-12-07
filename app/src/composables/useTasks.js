@@ -219,7 +219,7 @@ const _say = m => { try { _onNotice?.(m) } catch (_) {} }
 const _SERVER_KEYS = ['date', 'text', 'createdBy', 'createdById', 'createdAt', 'doneAt', 'doneBy', 'doneById', 'deletedAt', 'assign', 'assigneeId',
   'assigneeName', 'dueTime', 'endTime', 'category', 'visibility', 'progress', 'waitNote', 'deadline', 'steps', 'note', 'updatedAt']
 
-function _patch(id, fields) {
+function _patch(id, fields, extra = null) {
   const t = _data.list.find(x => x.id === id)
   if (!t) return null
   const changed = Object.keys(fields)
@@ -228,7 +228,7 @@ function _patch(id, fields) {
   Object.assign(t, fields, { updatedAt: _now() })
   _persist()
   _dirty.add(t.id)
-  _send({ ...t, changed, base })
+  _send({ ...t, changed, base, ...(extra ?? {}) })   // extra: 記録にだけ渡すもの（取り消しの理由など）
   return t
 }
 
@@ -279,6 +279,20 @@ export function toggleTask(id) {
   playDone()   // 済んだ感（音・ふるえ・User 2026-12-06）
   // その日のうちに取り消した本人が付け直したら、元の完了時刻に戻す
   return _patch(id, { doneAt: R.redoDoneAt(t, me, _now(), localDateKey(), _dayLocal), doneBy: deviceName.value || '', doneById: me.id, prevDoneAt: null, prevDoneById: null })
+}
+
+/**
+ * 履歴から済みを取り消す（User 2026-12-07）。済みの記録は消さず、サーバーの変更の記録に「取り消した」と理由（任意）を足す。
+ * 「全員」のやること・申請・取り寄せただけの古い記録は対象にしない。できる人は ○ の取り消しと同じ（完了した人がその日のうち・管理者）
+ */
+export function canUndoDone(t) {
+  return !!t?.doneAt && !t.deletedAt && t.assign !== 'all' && !t.kind && _data.list.some(x => x.id === t.id) && canToggleTask(t)
+}
+export function undoDone(id, reason = '') {
+  const t = _data.list.find(x => x.id === id)
+  if (!canUndoDone(t)) return null
+  const r = String(reason ?? '').trim().slice(0, 200)
+  return _patch(id, { doneAt: null, doneBy: null, doneById: null, ...R.undoKeep(t, _me()) }, r ? { undoReason: r } : null)
 }
 
 /** 「全員」のやることで、自分が印を付けたか */

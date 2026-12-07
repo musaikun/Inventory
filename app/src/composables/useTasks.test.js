@@ -20,6 +20,23 @@ beforeEach(async () => {
 const flush = () => new Promise(r => setTimeout(r, 0))
 
 describe('useTasks', () => {
+  it('履歴から済みを取り消す: 理由（任意）は記録にだけ送り、業務には残さない（User 2026-12-07）', async () => {
+    const t = T.addTask('2026-10-05', '点検')
+    T.toggleTask(t.id)
+    expect(T.canUndoDone(t)).toBe(true)
+    await flush(); saved.length = 0
+    T.undoDone(t.id, '  押し間違い ')
+    await flush()
+    expect(t.doneAt).toBeNull()
+    expect(saved.at(-1)).toMatchObject({ id: t.id, doneAt: null, undoReason: '押し間違い' })
+    expect('undoReason' in t).toBe(false)
+    expect(T.canUndoDone(t), 'まだの業務は取り消せない').toBe(false)
+    T.toggleTask(t.id); await flush(); saved.length = 0
+    T.undoDone(t.id, '')
+    await flush()
+    expect('undoReason' in saved.at(-1), '理由が空なら送らない').toBe(false)
+  })
+
   it('追加すると端末に残り、自分の端末名とIDを付けてサーバーへ送る（自分の通知先を添える）', async () => {
     const t = T.addTask('2026-10-04', '  冷凍庫の霜取り ')
     expect(t.text).toBe('冷凍庫の霜取り')
