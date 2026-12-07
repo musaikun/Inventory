@@ -739,7 +739,7 @@ const {
 // ── 長押しでまとめて（棚卸だけ・User 2026-12-05）──
 // 長押し → 何をまとめてするか選ぶ → 品目を押して選ぶ → 下の帯で決める。長押しした品目は最初から選んである。
 // 指が少しでも動いたら長押しにしない（縦のスクロール・左右に払うと取り違えない）
-function swipeEnabled() { return props.swipeActions && !props.readOnly && !props.orderMode && !props.preview }
+function swipeEnabled() { return props.swipeActions && !props.readOnly && !props.preview }   // 発注でも払える（左＝発注数 0・User 2026-12-07）
 const BULK = [
   { k: 'zero', label: '0 にする', verb: 'を 0 にする' },
   { k: 'qty', label: '数を入れる', verb: 'に数を入れる' },
@@ -789,9 +789,9 @@ watch(swipeEnabled, on => { if (!on) { bulk.value = null; bulkMenu.value = null 
 onUnmounted(() => clearTimeout(_lpT))
 
 const swipeLabel = computed(() => {
-  if (swipeSide.value === 'left') return swipeReady.value ? '離すと 0' : '0'
+  if (swipeSide.value === 'left') { const z = props.orderMode ? '発注 0' : '0'; return swipeReady.value ? `離すと ${z}` : z }
   const on = !!props.recountFlags?.[swipeItem.value]
-  const t = on ? 'あとで を外す' : 'あとで数える'
+  const t = on ? 'あとで を外す' : props.orderMode ? 'あとで' : 'あとで数える'
   return swipeReady.value ? `離すと${t}` : t
 })
 

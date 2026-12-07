@@ -68,6 +68,7 @@ export const STORAGE_KEYS = {
   tasksSeenIds:     '_tasks_seen_ids_v1',   // 開いて確かめた業務の id（「新」を消す・端末ごと・User 2026-12-06）
   seasonBg:         'tanaoro_season_bg',   // ホームの背景を月ごとに変えるか（端末ごと・'0' でオフ）
   doneSound:        '_done_sound_v1',      // やることを済みにしたときの音（端末ごと・'0' でオフ）
+  menuOrder:        '_menu_order_v1',      // メニューのアイコンの並び（端末ごと・key の配列・User 2026-12-07）
   checklists:       'inventory_checklists_v1', // チェック表と日ごとの✓（店で共有・サーバーが正。表示を速くする写し）
   taskTemplates:    'inventory_task_templates_v1', // やることのお気に入り（ひな形・店で共有・サーバーが正の写し）
   tableOpen:        '_table_open_v1',      // sessionStorage: 棚卸・発注の一覧でどのグループを開いていたか（再読み込みで戻す）

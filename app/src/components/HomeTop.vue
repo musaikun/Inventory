@@ -16,6 +16,7 @@
 import ModeTabs from './ModeTabs.vue'
 import { edgeTouchStart, edgeTouchEnd } from '../utils/edgeSwipe.js'
 import { useLayerWhile } from '../composables/useEscapeKey.js'
+import { readMenuOrder, writeMenuOrder, applyMenuOrder, moveKey } from '../utils/menuOrder.js'
 import LineIcon from './LineIcon.vue'
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import AppWordmark from './AppWordmark.vue'
@@ -306,6 +307,43 @@ const shortcuts = computed(() => [
   { key: 'linebot', label: 'LINE bot', soon: true, d: ['M21 11.5c0 4.1-4 7.5-9 7.5-1 0-2-.1-2.9-.4L4 20l1.3-3.5C3.9 15.2 3 13.4 3 11.5 3 7.4 7 4 12 4s9 3.4 9 7.5z'] },
   { key: 'haccp', label: 'HACCP', soon: true, d: ['M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z', 'M8.5 12l2.5 2.5 4.5-5'] },
 ])
+// ── メニューの並べ替え（端末ごと・アイコンを長押しで始めて、押さえたまま動かす・User 2026-12-07）──
+const menuOrder = ref(readMenuOrder())
+const arranging = ref(false)
+const arrangeKeys = ref([])
+const dragKey = ref('')
+const shownShortcuts = computed(() => applyMenuOrder(shortcuts.value, arranging.value ? arrangeKeys.value : menuOrder.value))
+let _lpT = null, _lpX = 0, _lpY = 0, _lpFired = false
+function scDown(e, sc) {
+  if (arranging.value) { dragKey.value = sc.key; try { e.currentTarget.releasePointerCapture?.(e.pointerId) } catch (_) { /* 受けない端末 */ } return }
+  _lpFired = false; _lpX = e.clientX; _lpY = e.clientY
+  clearTimeout(_lpT)
+  _lpT = setTimeout(() => { _lpT = null; _lpFired = true; startArrange(); dragKey.value = sc.key; navigator.vibrate?.(12) }, 550)
+}
+function scMove(e) {
+  if (_lpT && Math.hypot(e.clientX - _lpX, e.clientY - _lpY) > 8) { clearTimeout(_lpT); _lpT = null }
+  if (!arranging.value || !dragKey.value) return
+  const k = document.elementFromPoint?.(e.clientX, e.clientY)?.closest?.('.ht-sc')?.dataset?.key
+  if (k && k !== dragKey.value) arrangeKeys.value = moveKey(arrangeKeys.value, dragKey.value, k)
+}
+function scUp() { clearTimeout(_lpT); _lpT = null; dragKey.value = '' }
+function scClick(sc) {
+  if (_lpFired) { _lpFired = false; return }   // 長押しで並べ替えを始めた指は、開かない
+  if (arranging.value) return
+  onShortcut(sc.key)
+}
+function startArrange() { arrangeKeys.value = shownShortcuts.value.map(x => x.key); arranging.value = true }
+function finishArrange() {
+  const def = shortcuts.value.map(x => x.key)
+  const keys = [...arrangeKeys.value]
+  menuOrder.value = keys.join() === def.join() ? [] : keys
+  writeMenuOrder(menuOrder.value)
+  arranging.value = false; dragKey.value = ''; _lpFired = false
+}
+function resetArrange() { arrangeKeys.value = shortcuts.value.map(x => x.key) }
+useLayerWhile(() => arranging.value, finishArrange)
+onUnmounted(() => clearTimeout(_lpT))
+
 function onShortcut(k) {
   // 分類がまだ1つも無ければ、並び方の説明と名前の入力を出す（User決定 2026-10-28）
   if (k === 'sort') { newAxis.value = ''; sheet.value = can('sort') && migrateFrom.value && !_asked() ? 'migrate' : 'sort'; return }
@@ -459,12 +497,17 @@ const gid = `ht-${Math.random().toString(36).slice(2, 8)}`
 
     <!-- 2枚目: メニュー（最近の記録はやめた・User 2026-12-04）。業務・在庫もここから開く（下のタブはやめた・User決定 2026-11-28） -->
     <div class="ht-page p2" aria-label="メニュー">
-    <div class="ht-grid">
+    <div v-if="arranging" class="ht-arr" role="status">
+      <span>押さえたまま動かして並べ替え</span>
+      <button type="button" @click="resetArrange">初めの並び</button>
+      <button type="button" class="ok" @click="finishArrange">完了</button>
+    </div>
+    <TransitionGroup tag="div" name="ht-mv" :class="['ht-grid', { arranging }]">
       <button
-        v-for="s in shortcuts" :key="s.key" type="button" :class="['ht-sc', { hot: s.hot, ord: s.ord, run: s.run, live: s.live, soon: s.soon }]"
+        v-for="s in shownShortcuts" :key="s.key" type="button" :data-key="s.key" :class="['ht-sc', { hot: s.hot, ord: s.ord, run: s.run, live: s.live, soon: s.soon, dragging: dragKey === s.key }]"
         :aria-label="s.run ? `${s.label}（${s.badge.text}）を続ける` : s.soon ? `${s.label}（準備中）` : s.lock ? `${s.label}（棚卸の最中は在庫を直せません）` : undefined"
-        :disabled="s.soon || (s.key === 'stock' && startingKind === 'stock') || (s.key === 'order' && startingKind === 'order')"
-        @click="onShortcut(s.key)"
+        :disabled="!arranging && (s.soon || (s.key === 'stock' && startingKind === 'stock') || (s.key === 'order' && startingKind === 'order'))"
+        @click="scClick(s)" @pointerdown="scDown($event, s)" @pointermove="scMove" @pointerup="scUp" @pointercancel="scUp" @contextmenu.prevent
       >
         <span v-if="s.badge" :class="['ht-bd', s.badge.kind]">{{ s.badge.text }}</span>
         <span v-else-if="s.badges?.length" class="ht-bds"><span v-for="b in s.badges" :key="b.text" :class="['ht-bd', b.kind]">{{ b.text }}</span></span>
@@ -476,7 +519,8 @@ const gid = `ht-${Math.random().toString(36).slice(2, 8)}`
         <b>{{ s.label }}</b>
         <span v-if="s.soon" class="ht-soon">準備中</span>
       </button>
-    </div>
+    </TransitionGroup>
+    <p v-if="!arranging" class="ht-arr-tip">アイコンを長押しすると並べ替えられます</p>
     </div><!-- /.p2 -->
     </div><!-- /.ht-body -->
 
@@ -685,6 +729,18 @@ button.ht-card:active, .ht-card .ht-nm:active { background: #f4fafb; }
 .ht-first-acts button.pri { border: none; background: var(--grad-btn); color: var(--on-grad); }
 .ht-first-acts button small { font-size: 11px; font-weight: 700; opacity: .8; }
 .ht-grid { margin: 16px 14px 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+/* 並べ替え（端末ごと・User 2026-12-07） */
+.ht-grid.arranging .ht-sc { touch-action: none; animation: ht-jig .24s ease-in-out infinite alternate; user-select: none; -webkit-user-select: none; }
+.ht-grid.arranging .ht-sc:nth-child(2n) { animation-delay: .12s; }
+.ht-grid .ht-sc.dragging { animation: none; transform: scale(1.08); box-shadow: 0 10px 24px rgba(6,34,43,.18); z-index: 3; }
+@keyframes ht-jig { from { transform: rotate(-1.2deg); } to { transform: rotate(1.2deg); } }
+.ht-mv-move { transition: transform .2s ease; }
+.ht-arr { display: flex; align-items: center; gap: 8px; margin: 12px 14px 0; padding: 8px 8px 8px 14px; border-radius: 14px; background: #12303a; color: #fff; font-size: 13px; font-weight: 700; }
+.ht-arr span { flex: 1; min-width: 0; }
+.ht-arr button { flex: none; min-height: 34px; padding: 0 12px; border: none; border-radius: 10px; background: rgba(255,255,255,.14); color: #fff; font: inherit; font-weight: 800; cursor: pointer; }
+.ht-arr button.ok { background: #fff; color: #12303a; }
+.ht-arr-tip { margin: 14px 0 0; text-align: center; font-size: 11.5px; font-weight: 700; color: var(--text-muted); }
+@media (prefers-reduced-motion: reduce) { .ht-grid.arranging .ht-sc { animation: none; } }
 .ht-sc { position: relative; border: none; font: inherit; color: var(--text); background: var(--surface); border-radius: 18px; padding: 14px 4px 11px; text-align: center; box-shadow: 0 1px 4px rgba(0,0,0,.05); cursor: pointer; min-width: 0; }
 .ht-sc:disabled { opacity: .6; }
 /* 仮のメニュー（まだ押せない） */

@@ -53,8 +53,19 @@ describe('棚卸の行スワイプ', () => {
     expect(events).toEqual([])
   })
 
-  it('読み取り専用・発注・swipeActions なしでは払えない（非表示の帯も出ない）', async () => {
-    for (const p of [{ readOnly: true }, { orderMode: true }, { swipeActions: false }]) {
+  it('発注でも払える: 左は「発注 0」、右は「あとで」（User 2026-12-07）', async () => {
+    mountTable({ orderMode: true, orderMap: {} })
+    await swipe(row('トマト'), -150, { end: false })
+    expect(row('トマト').querySelector('.row-action.left').textContent).toBe('離すと 発注 0')
+    row('トマト').dispatchEvent(touch('touchend', 50)); await tick()
+    await swipe(row('塩'), 150, { end: false })
+    expect(row('塩').querySelector('.row-action.right').textContent).toBe('離すとあとで')
+    row('塩').dispatchEvent(touch('touchend', 350)); await tick()
+    expect(events).toEqual([['zero', 'トマト'], ['later', '塩']])
+  })
+
+  it('読み取り専用・swipeActions なしでは払えない（非表示の帯も出ない）', async () => {
+    for (const p of [{ readOnly: true }, { swipeActions: false }]) {
       mountTable(p)
       await swipe(row('トマト'), -150)
       expect(events.filter(e => e[0] !== 'tap')).toEqual([])

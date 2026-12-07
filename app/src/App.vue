@@ -3125,6 +3125,7 @@ function onTableUpdate({ item, qty, unit }) {
 async function onSwipeZero(item) {
   if (inputLocked.value || isCompleted.value) return
   if (_conflicted(item)) { showToast(`「${item}」の競合を先に解決してください`, 2500, 'warning'); return }
+  if (sessionMode.value === 'order') { await _swipeOrderZero(item); return }
   const cur = inventory[item] ?? null
   // もう数が入っている品目は確かめる（払い間違いで数を消さない・User 2026-12-05）
   if (cur && Number(cur.qty) === 0) return
@@ -3132,6 +3133,16 @@ async function onSwipeZero(item) {
   if (inputLocked.value || isCompleted.value) return
   _setQtyDirect(item, 0)
   showToast(`${item} を 0 にしました`)
+}
+// 発注の行を左へ払う: 発注数を 0（発注しない）に決める（User 2026-12-07）。在庫の数には触れない
+async function _swipeOrderZero(item) {
+  const cur = orderDraft.value[item]
+  if (!cur && orderNone.value.includes(item)) return
+  if (Number(cur?.orderQty) > 0 && !await askConfirm({ title: `「${item}」の発注を 0 にしますか？`, body: `いまの発注数 ${cur.orderQty}${cur.unit ?? ''}`, ok: '0 にする' })) return
+  if (inputLocked.value || isCompleted.value) return
+  _applyOrderConfirm({ ingredient: item, stock: null, orderQty: 0, unit: cur?.unit ?? config.units?.[item] ?? '', lot: cur?.lot ?? effectiveLot(config.lotSizes?.[item]) })
+  markActivity()
+  showToast(`${item} の発注を 0 にしました`)
 }
 const _conflicted = item => syncActive.value && (lockedIngredients.has(item) || conflictQueue.value.some(c => c.ingredient === item))
 // 入力の画面を通さずに数を決める（払う・まとめて）。記録と配信は入力の画面と同じ
@@ -3762,7 +3773,7 @@ registerRestorer('view', v => { if (v === 'history' && isAuthenticated.value) op
         :carried-stock="sessionMode === 'order' ? carriedStock?.items ?? null : null"
         :item-notes="itemNotes"
         :can-manage-list="(!syncActive || syncIsHost) && can('item.edit')"
-        :swipe-actions="sessionMode !== 'order' && !isCompleted"
+        :swipe-actions="!isCompleted"
         @update="onTableUpdate"
         @remove="item => { removeItem(item); if (syncActive) broadcastRemove(item) }"
         @tap="onTableTap"
