@@ -123,8 +123,8 @@ User: UI・UX が変わっても機能の根幹は変わらない、そういう
 
 ## 完了条件
 
-- 各 package が単独で再現可能にテストできる。— **ローカル確認済み。CI確認待ち**
-- Worker の runtime、D1、DO、WebSocket の重要経路に統合テストを加える。
+- 各 package が単独で再現可能にテストできる。— **済み**（CI の worker・app・e2e の各 job が別々に回る）
+- Worker の runtime、D1、DO、WebSocket の重要経路に統合テストを加える。— **済み**（`e2e/tests/core/`・Miniflare の実 Worker に HTTP・WebSocket で当てる。関門・D-069）
 - account登録→削除、host/guest同期、再接続のcritical E2Eを最低1本安定実行する。— **host/guest同期・再接続（2026-11-25）、account登録→削除・ホスト再接続・競合・F-001（2026-11-27）を追加。全7本 pass**
 - coverage全面導入はスプリント後でもよいが、P0/P1変更箇所の回帰testは必須。
 
@@ -132,3 +132,8 @@ User: UI・UX が変わっても機能の根幹は変わらない、そういう
 
 - `stock-movements.spec.js`（在庫＝棚卸＋入出庫・別端末）、`item-edit.spec.js`（単位・単価の同期／名前の変更で在庫がつながる＝今は `test.fail`）、`stockHelpers.js`。
 - `cd e2e && npx playwright test` 10 passed（1本は想定どおりの失敗）。
+
+## 完了（2026-12-07 / Claude Code）
+
+完了条件を満たしたので閉じた。関門は E2E の芯（core）と画面の最小確認（smoke）で、push ごとに約1分（2026-12-06 に migration の一括適用などで約3分から短縮）。
+上の「残り（次の候補）」は必要になったら新しい ID で起こす。
