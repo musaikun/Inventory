@@ -113,7 +113,7 @@ function openHomeItem(r) {
     if (t) homeProg.value = t
   } else if (r.type === 'list') {
     const cl = checklists.value.find(c => c.id === r.clId)
-    if (cl) routineRun.value = { cl, date: localDateKey(), slot: r.slot || '' }
+    if (cl) routineRun.value = { cl, date: r.date || localDateKey(), slot: r.slot || '' }
   }
 }
 // 業務の「まだ入庫していない発注」→ 品目・在庫の入出庫に、その発注を入れて開く

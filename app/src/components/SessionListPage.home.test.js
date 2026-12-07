@@ -81,6 +81,33 @@ beforeEach(() => {
 afterEach(() => { app?.unmount(); host?.remove(); app = null; host = null; vi.restoreAllMocks() })
 
 describe('ホームの骨組み', () => {
+  it('ルーティンがあるときだけ、実施の表（1マス＝1回分）を出す（User 2026-12-07）', async () => {
+    await mountPage()
+    expect(host.querySelector('.ht-box.rt'), 'ルーティンが無ければ出さない').toBeNull()
+    app.unmount(); host.remove(); vi.resetModules()
+    const { localDateKey } = await import('../utils/localDate.js')
+    const today = localDateKey()
+    const y = new Date(); y.setDate(y.getDate() - 1)
+    const yd = localDateKey(y)
+    localStorage.setItem('inventory_checklists_v1', JSON.stringify({
+      lists: [
+        { id: 'c1', name: '開店チェック', items: [], repeat: 'daily', startDate: '2026-01-01', dueTimes: [] },
+        { id: 'c2', name: '一度だけ', items: [], repeat: 'none', startDate: today, dueTimes: [] },
+      ],
+      runs: { [`c1|${yd}|`]: { checklistId: 'c1', date: yd, slot: '', marks: { _: { s: 'done' } } } },
+    }))
+    await mountPage()
+    const box = host.querySelector('.ht-box.rt')
+    expect(box).not.toBeNull()
+    expect(box.textContent).toContain('開店チェック')
+    expect(box.textContent, '繰り返さない表は入れない').not.toContain('一度だけ')
+    const cells = box.querySelectorAll('.ht-hm i')
+    expect(cells.length).toBe(14)
+    expect(cells[13].className).toBe('open')
+    expect(cells[12].className).toBe('done')
+    expect(box.textContent).toContain('1/13')
+  })
+
   it('在庫は表だけ（並び替えはホームの「品目整理」・棚卸・発注の開始はホームだけ）・下のタブは無い', async () => {
     await mountPage()
     expect(host.querySelector('.sp .inventory-table, .sp table')).not.toBeNull()

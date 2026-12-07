@@ -122,6 +122,29 @@ export function checklistHistory(cl, runs, { today = localDateKey(), days = 60 }
   return out
 }
 
+/**
+ * 実施の表（ホームのヒートマップ・User 2026-12-07）。1マス＝予定の1回分なので、毎日も毎月25日も同じ見え方になる。
+ * 今日から maxDays 日さかのぼり、新しい回から n 回を古い順で返す。
+ * status: 'done'（済み・「今日はなし」も含む）/ 'partial'（途中まで）/ 'none'（手つかず）/ 'open'（今日でまだ済んでいない）
+ */
+export function routineCells(cl, runs, { today = localDateKey(), n = 14, maxDays = 400 } = {}) {
+  const out = []
+  const d = _d(today)
+  for (let i = 0; i < maxDays && out.length < n; i++) {
+    const date = localDateKey(d)
+    const r = dayChecklist(cl, runs, date)
+    if (r) {
+      for (const s of [...r.slots].reverse()) {
+        if (out.length >= n) break
+        const status = s.complete ? 'done' : date === today ? 'open' : s.started ? 'partial' : 'none'
+        out.push({ date, slot: s.slot, status })
+      }
+    }
+    d.setDate(d.getDate() - 1)
+  }
+  return out.reverse()
+}
+
 const WEEK = ['日', '月', '火', '水', '木', '金', '土']
 /** 繰り返しの一言（一覧に出す） */
 export function repeatLabel(cl) {

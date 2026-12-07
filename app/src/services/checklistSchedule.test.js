@@ -114,3 +114,22 @@ describe('ルーティンの記録の色', () => {
     expect([m.days.length, m.days[0], m.firstDow]).toEqual([31, '2026-10-01', 4])
   })
 })
+
+import { routineCells } from './checklistSchedule.js'
+describe('実施の表（1マス＝1回分）', () => {
+  it('毎日も毎月も、新しい n 回を古い順に。今日は open、手つかずは none', () => {
+    const done = { s: 'done' }
+    const runs = {
+      [runKey('c1', '2026-10-19')]: { marks: { a: done, b: done } },
+      [runKey('c1', '2026-10-18')]: { marks: { a: done } },
+    }
+    const d = routineCells(cl(), runs, { today: '2026-10-20', n: 4 })
+    expect(d.map(x => `${x.date.slice(8)}:${x.status}`)).toEqual(['17:none', '18:partial', '19:done', '20:open'])
+    const m = routineCells(cl({ repeat: 'monthly', repeatDays: '25', startDate: '2026-01-01', items: [] }), {}, { today: '2026-10-20', n: 3 })
+    expect(m.map(x => x.date)).toEqual(['2026-07-25', '2026-08-25', '2026-09-25'])
+  })
+  it('1日に何回もある表は、回ごとに1マス', () => {
+    const t = routineCells(cl({ dueTimes: ['10:00', '15:00'] }), {}, { today: '2026-10-20', n: 3 })
+    expect(t.map(x => `${x.date.slice(8)} ${x.slot}`)).toEqual(['19 15:00', '20 10:00', '20 15:00'])
+  })
+})

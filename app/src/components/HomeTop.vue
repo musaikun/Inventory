@@ -21,7 +21,8 @@ import LineIcon from './LineIcon.vue'
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import AppWordmark from './AppWordmark.vue'
 import { tasksOn, eventsOn, overdueTasks, carriedTasks, isMarkedByMe, pullTasks, progressTasks, isNewTask, toggleTask, canToggleTask } from '../composables/useTasks.js'
-import { checklistsForDay, pullChecklists } from '../composables/useChecklists.js'
+import { checklistsForDay, pullChecklists, checklists, checklistRuns } from '../composables/useChecklists.js'
+import { routineCells, repeatLabel } from '../services/checklistSchedule.js'
 import { homeStatus } from '../services/homeStatus.js'
 import { storeName, isAuthenticated, isAdmin, can, canSeeReport } from '../composables/useAuth.js'
 import { aliveTasks, isAutoTask } from '../composables/useTasks.js'
@@ -128,6 +129,22 @@ const status = computed(() => {
   const rows = rest.filter(x => x.kind !== '進行中' && !x.past)
   return { ...a, rows, app, prog: rest.filter(x => x.kind === '進行中'), past: rest.filter(x => x.past), todayCount: rows.length }
 })
+// ルーティン（毎日・毎週・毎月）の実施の表。1マス＝予定の1回分（毎日も毎月25日も同じ見え方）。ルーティンがあるときだけ出す（User 2026-12-07）
+const ROUTINE_CELLS = 14
+const routines = computed(() => checklists.value
+  .filter(cl => !cl.paused && ['daily', 'weekly', 'monthly'].includes(cl.repeat))
+  .map(cl => {
+    const cells = routineCells(cl, checklistRuns.value, { today, n: ROUTINE_CELLS })
+    const past = cells.filter(c => c.status !== 'open')
+    return { cl, cells, label: repeatLabel(cl), done: past.filter(c => c.status === 'done').length, total: past.length }
+  })
+  .filter(r => r.cells.length))
+const CELL_LABEL = { done: '済み', partial: '途中', none: '手つかず', open: 'まだ' }
+const routineAria = r => `${r.cl.name}（${r.label}）直近${r.total}回のうち${r.done}回済み`
+function openRoutine(r) {
+  const last = r.cells[r.cells.length - 1]
+  emit('openItem', { type: 'list', clId: r.cl.id, slot: last?.slot || '', date: last?.date })
+}
 // 「新」: 他の人が足して、この端末でまだ開いていないもの（開くと消える・User 2026-12-06）
 const isNew = r => (r.ref?.type === 'task' || r.ref?.type === 'event' || r.ref?.type === 'progress') && isNewTask(aliveTasks.value.find(t => t.id === r.ref.id))
 
@@ -446,6 +463,21 @@ const gid = `ht-${Math.random().toString(36).slice(2, 8)}`
           </button>
         </section>
 
+        <!-- ルーティンの実施の表（1マス＝1回分・左が古い・ルーティンがあるときだけ・User 2026-12-07） -->
+        <section v-if="routines.length" class="ht-box rt" aria-label="ルーティン">
+          <header class="ht-bxh"><b>ルーティン</b><span>直近{{ ROUTINE_CELLS }}回</span></header>
+          <button v-for="r in routines" :key="r.cl.id" type="button" class="ht-card ht-rtn" :aria-label="routineAria(r)" @click="openRoutine(r)">
+            <span class="ht-nm">
+              <span class="ht-t1"><b>{{ r.cl.name }}</b></span>
+              <span class="ht-t2">{{ r.label }}</span>
+            </span>
+            <span class="ht-hm" aria-hidden="true">
+              <i v-for="c in r.cells" :key="c.date + c.slot" :class="c.status" :title="`${c.date.slice(5).replace('-', '/')}${c.slot ? ' ' + c.slot : ''} ${CELL_LABEL[c.status]}`"></i>
+            </span>
+            <span class="ht-rt">{{ r.done }}/{{ r.total }}</span>
+          </button>
+        </section>
+
         <!-- アプリから: アプリが自動で登録したやること（管理者だけ・済みにするだけ・User 2026-12-07） -->
         <section v-if="status.app.length" class="ht-box ap" aria-label="アプリから">
           <header class="ht-bxh"><b>アプリから</b><span>{{ status.app.length }}</span></header>
@@ -668,6 +700,14 @@ const gid = `ht-${Math.random().toString(36).slice(2, 8)}`
 .ht-box.pg { --c: #6a5fa8; }
 .ht-box.ps { --c: #c0392b; }
 .ht-box.ap { --c: #5f7882; }
+.ht-box.rt { --c: #3f7d5c; }
+.ht-rtn .ht-nm { min-width: 0; flex: 1 1 auto; }
+.ht-hm { flex: none; display: grid; grid-template-columns: repeat(7, 9px); grid-auto-rows: 9px; gap: 3px; }
+.ht-hm i { border-radius: 2px; background: #e3ebee; }
+.ht-hm i.done { background: #3f9d6b; }
+.ht-hm i.partial { background: #a7d7bb; }
+.ht-hm i.none { background: #e3ebee; box-shadow: inset 0 0 0 1px #cfdadf; }
+.ht-hm i.open { background: #fff; box-shadow: inset 0 0 0 1.5px #3f9d6b; }
 .ht-card { position: relative; display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 12px 0 14px; border-radius: 12px; background: #fff;   /* 縦は詰めて多く見せる（User 2026-12-07） */
   border: none; box-shadow: 0 2px 10px rgba(6, 34, 43, .08); box-sizing: border-box; width: 100%; overflow: hidden; }
 button.ht-card { font: inherit; color: inherit; text-align: left; cursor: pointer; }
