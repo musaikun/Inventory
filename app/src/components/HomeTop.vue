@@ -23,7 +23,8 @@ import { tasksOn, eventsOn, overdueTasks, carriedTasks, isMarkedByMe, pullTasks,
 import { checklistsForDay, pullChecklists } from '../composables/useChecklists.js'
 import { homeStatus } from '../services/homeStatus.js'
 import { storeName, isAuthenticated, isAdmin, can, canSeeReport } from '../composables/useAuth.js'
-import { aliveTasks } from '../composables/useTasks.js'
+import { aliveTasks, isAutoTask } from '../composables/useTasks.js'
+import { useHistory } from '../composables/useHistory.js'
 import { useWeather } from '../composables/useWeather.js'
 import { ringColors, seasonMotifs, DEFAULT_RING } from '../services/seasonBg.js'
 import { seasonBgOn } from '../composables/useSeasonBg.js'
@@ -117,10 +118,14 @@ const all = computed(() => homeStatus({
   checklists: checklistsForDay(today), progress: progressTasks.value, events: eventsOn(today),
   isDone: t => (t.assign === 'all' ? isMarkedByMe(t) || !!t.doneAt : !!t.doneAt),
 }, 9999, 9999))
+const _isAutoRow = r => r.ref?.type === 'task' && isAutoTask({ id: r.ref.id })
 const status = computed(() => {
   const a = all.value
-  const rows = a.rows.filter(x => x.kind !== '進行中' && !x.past)
-  return { ...a, rows, prog: a.rows.filter(x => x.kind === '進行中'), past: a.rows.filter(x => x.past), todayCount: rows.length }
+  // アプリが登録したやること（導線に入っていない品目・開きっぱなしなど）は、今日のやることに混ぜず「アプリから」の欄へ（User 2026-12-07）
+  const app = a.rows.filter(_isAutoRow)
+  const rest = a.rows.filter(x => !_isAutoRow(x))
+  const rows = rest.filter(x => x.kind !== '進行中' && !x.past)
+  return { ...a, rows, app, prog: rest.filter(x => x.kind === '進行中'), past: rest.filter(x => x.past), todayCount: rows.length }
 })
 // 「新」: 他の人が足して、この端末でまだ開いていないもの（開くと消える・User 2026-12-06）
 const isNew = r => (r.ref?.type === 'task' || r.ref?.type === 'event' || r.ref?.type === 'progress') && isNewTask(aliveTasks.value.find(t => t.id === r.ref.id))
@@ -210,9 +215,12 @@ const _stale = sess => {
   const day = localDateKey(new Date(sess.startedAt))
   return day < _nowDay.value ? { id: String(sess.id), day } : null
 }
+// 最後に完了した棚卸の日（「棚卸が1か月以上ありません」に使う・User 2026-12-07）
+const { getSnapshots } = useHistory()
+const _lastStock = computed(() => getSnapshots()[0]?.date || null)
 const _autoState = computed(() => ({
   hasItems: !!_cfg.isCustom && _itemCount.value > 0, places: routeStats.value.places.length, missing: routeStats.value.missing,
-  staleStock: _stale(props.activeSession), staleOrder: _stale(props.activeOrderSession), day: _nowDay.value,
+  staleStock: _stale(props.activeSession), staleOrder: _stale(props.activeOrderSession), day: _nowDay.value, lastStock: _lastStock.value,
 }))
 watch([_tasksPulled, () => JSON.stringify(_autoState.value)], () => { if (_tasksPulled.value) syncAutoTasks(_autoState.value) })
 // 品目リスト整理 = 棚卸の導線（店に1つ）と、品目並び替え（仕入先など2つまで）の2つに分ける（User決定 2026-10-30）
@@ -236,11 +244,12 @@ const hiddenCount = computed(() => (_cfg.hiddenItems ?? []).length)
 const sortBadge = computed(() => {
   const miss = can('sort') && hasRoute.value ? routeStats.value.missing : 0
   const cand = hideCandidateCount.value
-  if (miss && cand) return { text: `整理 ${miss + cand}`, kind: 'red' }
-  if (cand) return { text: `非表示候補 ${cand}`, kind: 'red' }
-  if (miss) return { text: `導線 ${miss}`, kind: 'red' }
-  if (can('sort') && routeStats.value.total && !hasRoute.value) return { text: '数える順 まだ', kind: 'cy' }
-  return null
+  // 導線外と非表示の候補は、別々の印で見せる（まとめて「整理 n」にしない・User 2026-12-07）
+  const out = []
+  if (miss) out.push({ text: `導線 ${miss}`, kind: 'red' })
+  if (cand) out.push({ text: `非表示候補 ${cand}`, kind: 'red' })
+  if (!out.length && can('sort') && routeStats.value.total && !hasRoute.value) out.push({ text: '数える順 まだ', kind: 'cy' })
+  return out
 })
 const sheet = ref('')   // '' | 'sort'（導線か並び替えか）| 'cls'（品目並び替え）| 'migrate'
 function pickSheet(fn) { sheet.value = ''; fn() }
@@ -274,7 +283,7 @@ const shortcuts = computed(() => [
   // 品目リスト整理（並び替え）。名前は「数える順」から変えた（ぱっと見て意味が分からない・User決定 2026-10-28）。在庫タブから移した。振り分けが終わるまで残りの数を出す（光らせると棚卸の中断中と紛れるので印だけ・User決定 2026-10-27）
   // 印は導線のこと: まだ無ければ「順番 未設定」（「まだ」だけでは何がまだか読めない・User 2026-11-14）、あって入っていない品目があればその数（品目を足したら気づける・User決定 2026-10-30）
   // 「並べ方」→「品目整理」（D-067・User 2026-12-05）。並べ方に加えて非表示もここだけで扱う。非表示の候補があれば数を出す
-  ...(can('sort') || can('item.edit') ? [{ key: 'sort', label: '品目整理', badge: sortBadge.value,
+  ...(can('sort') || can('item.edit') ? [{ key: 'sort', label: '品目整理', badges: sortBadge.value,
     d: ['M4 6h10M4 12h16M4 18h7', 'M17 15l3 3-3 3'] }] : []),
   ...(isAuthenticated.value && isAdmin.value ? [{
     key: 'staff', label: 'スタッフ',
@@ -399,6 +408,19 @@ const gid = `ht-${Math.random().toString(36).slice(2, 8)}`
           </button>
         </section>
 
+        <!-- アプリから: アプリが自動で登録したやること（管理者だけ・済みにするだけ・User 2026-12-07） -->
+        <section v-if="status.app.length" class="ht-box ap" aria-label="アプリから">
+          <header class="ht-bxh"><b>アプリから</b><span>{{ status.app.length }}</span></header>
+          <div v-for="r in status.app" :key="r.key" :class="['ht-card', { done: doneKey === r.key }]" :data-key="r.key">
+            <button type="button" :class="['ht-ck', { open: !quickable(r) }]" :aria-label="quickable(r) ? `${r.title}を済みにする` : `${r.title}を開く`" @click="quickCheck(r)">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10" /></svg>
+            </button>
+            <button type="button" class="ht-nm" :aria-label="`${r.title}を開く`" @click="emit('openItem', r.ref)">
+              <span class="ht-t1"><b>{{ r.title }}</b></span>
+            </button>
+          </div>
+        </section>
+
         <!-- 過ぎたタスク: 期限を過ぎて、まだ済んでいないもの（User 2026-12-06） -->
         <section v-if="status.past.length" class="ht-box ps" aria-label="過ぎたタスク">
           <header class="ht-bxh"><b>過ぎたタスク</b><span>{{ status.past.length }}</span></header>
@@ -445,6 +467,7 @@ const gid = `ht-${Math.random().toString(36).slice(2, 8)}`
         @click="onShortcut(s.key)"
       >
         <span v-if="s.badge" :class="['ht-bd', s.badge.kind]">{{ s.badge.text }}</span>
+        <span v-else-if="s.badges?.length" class="ht-bds"><span v-for="b in s.badges" :key="b.text" :class="['ht-bd', b.kind]">{{ b.text }}</span></span>
         <span class="ht-ic" aria-hidden="true">
           <template v-if="s.live"><i class="ht-halo"></i><i class="ht-spin"></i></template>
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path v-for="d in s.d" :key="d" :d="d" /></svg>
@@ -591,16 +614,17 @@ const gid = `ht-${Math.random().toString(36).slice(2, 8)}`
 }
 .ht-today { position: relative; z-index: 1; flex: 1; min-height: 0; display: flex; flex-direction: column; color: var(--text); }
 .ht-list { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior-y: contain; -webkit-overflow-scrolling: touch;
-  display: grid; gap: 18px; align-content: start; padding: 6px 14px calc(104px + env(safe-area-inset-bottom, 0px)); }
+  display: grid; gap: 12px; align-content: start; padding: 6px 14px calc(104px + env(safe-area-inset-bottom, 0px)); }
 .ht-nw { flex: none; font-style: normal; font-size: 10px; font-weight: 900; color: #fff; background: #e11d48; border-radius: 6px; padding: 0 5px; line-height: 17px; }
 /* 欄（イベント／今日のやること／進行中／過ぎたタスク）。中に1件ずつカードを並べる（User 2026-12-06） */
 /* 欄は枠で囲まず、見出し（色の印・件数）とカードだけ。カードの左に欄の色の細い線（User 2026-12-06「窮屈」） */
 /* 色はカードに付けず、欄（くくり）に薄く敷くだけ（User 2026-12-06「なるべくカラフルにしない」） */
-.ht-box { --c: #0e7490; display: grid; gap: 8px; padding: 10px; border-radius: 20px; background: color-mix(in srgb, var(--c) 6%, transparent); }
+.ht-box { --c: #0e7490; display: grid; gap: 6px; padding: 8px; border-radius: 18px; background: color-mix(in srgb, var(--c) 6%, transparent); }
 .ht-box.ev { --c: #b4632a; }
 .ht-box.pg { --c: #6a5fa8; }
 .ht-box.ps { --c: #c0392b; }
-.ht-card { position: relative; display: flex; align-items: center; gap: 10px; min-height: 56px; padding: 4px 14px 4px 16px; border-radius: 14px; background: #fff;
+.ht-box.ap { --c: #5f7882; }
+.ht-card { position: relative; display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 12px 0 14px; border-radius: 12px; background: #fff;   /* 縦は詰めて多く見せる（User 2026-12-07） */
   border: none; box-shadow: 0 2px 10px rgba(6, 34, 43, .08); box-sizing: border-box; width: 100%; overflow: hidden; }
 button.ht-card { font: inherit; color: inherit; text-align: left; cursor: pointer; }
 button.ht-card:active, .ht-card .ht-nm:active { background: #f4fafb; }
@@ -635,7 +659,7 @@ button.ht-card:active, .ht-card .ht-nm:active { background: #f4fafb; }
 .ht-ck { flex: none; width: 26px; height: 26px; border-radius: 50%; border: 2px solid #bcd3d9; background: #fff; color: transparent; display: grid; place-items: center; padding: 0; cursor: pointer; transition: background .15s, border-color .15s; }
 .ht-ck:active { background: var(--ok, #22a55a); border-color: var(--ok, #22a55a); color: #fff; }
 .ht-ck.open { border-style: dashed; }
-.ht-nm { flex: 1; min-width: 0; display: grid; gap: 3px; border: none; background: none; padding: 7px 0; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.ht-nm { flex: 1; min-width: 0; display: grid; gap: 1px; border: none; background: none; padding: 6px 0; font: inherit; color: inherit; text-align: left; cursor: pointer; }
 .ht-nm b { font-size: 14px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ht-bar { position: relative; height: 4px; border-radius: 2px; background: #e3eaec; }
 .ht-bar i { display: block; height: 100%; background: #5f7882; border-radius: 2px; }
@@ -713,6 +737,8 @@ button.ht-card:active, .ht-card .ht-nm:active { background: #f4fafb; }
 .ht-sh-bar { height: 6px; border-radius: 3px; background: #dbeef2; overflow: hidden; }
 .ht-sh-bar span { display: block; height: 100%; background: #0e7490; }
 .ht-bd { position: absolute; z-index: 2; top: 8px; right: 8px; font-size: 9.5px; font-weight: 800; border-radius: 999px; padding: 1px 6px; }
+.ht-bds { position: absolute; z-index: 2; top: 8px; right: 8px; display: grid; justify-items: end; gap: 3px; }
+.ht-bds .ht-bd { position: static; }
 .ht-bd.red { background: #fee2e2; color: #b91c1c; }
 .ht-bd.cy { background: #cffafe; color: var(--primary-deep); }
 .ht-bd.or { background: #ffedd5; color: #c2410c; }

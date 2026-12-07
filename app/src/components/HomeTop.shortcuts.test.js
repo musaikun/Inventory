@@ -82,6 +82,11 @@ describe('ホームのショートカット', () => {
     cfg.addItemToGroup(ROUTE, 'キャベツ', '冷蔵庫')
     await mountTop()
     expect(card('品目整理').querySelector('.ht-bd').textContent).toBe('導線 3')
+    // 非表示の候補もあると、まとめずに印を2つ並べる（User 2026-12-07）
+    cfg.markHideCandidate('卵', '佐藤')
+    await tick()
+    expect([...card('品目整理').querySelectorAll('.ht-bd')].map(x => x.textContent)).toEqual(['導線 3', '非表示候補 1'])
+    cfg.unmarkHideCandidates(['卵'])
     await click(card('品目整理'))
     await click(sheetBtn('導線に入っていない品目'))
     const { axisAssignInitial, axisAssignUnassigned } = await import('../composables/appMenuState.js')

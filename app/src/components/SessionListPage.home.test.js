@@ -383,7 +383,8 @@ describe('トップ（ホーム）とやること（User決定 2026-10-07）', (
     expect(t?.text).toBe('棚卸の導線を決める')
     expect(t.visibility).toBe('admins')
     expect(T.aliveTasks.value.some(x => x.id === 'auto_T1_items'), '品目はあるので出さない').toBe(false)
-    expect(host.querySelector('.ht-today').textContent).toContain('棚卸の導線を決める')
+    expect(host.querySelector('.ht-box.ap').textContent, '「アプリから」の欄に出す（User 2026-12-07）').toContain('棚卸の導線を決める')
+    expect(host.querySelector('.ht-box.td').textContent, '今日のやることには混ぜない').not.toContain('棚卸の導線を決める')
     expect(api.apiFetch.mock.calls.some(([path, o]) => /\/tasks/.test(path) && o?.method && String(o.body).includes('auto_T1_route'))).toBe(true)
     shopCode.value = ''
     api.apiFetch.mockImplementation(async () => ({}))

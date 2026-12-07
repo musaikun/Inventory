@@ -27,7 +27,8 @@ export const journalDayReq = ref('')
 import { useEscapeKey, useLayerWhile } from '../composables/useEscapeKey.js'
 import { askConfirm } from '../composables/askConfirm.js'
 import LineIcon from './LineIcon.vue'
-import { computed, onMounted, onUnmounted, watch, nextTick } from 'vue'   // ref は上の <script> で読んでいる
+import { computed, onMounted, onUnmounted, watch, nextTick } from 'vue'
+import { animateScrollLeft } from '../utils/scrollAnim.js'   // ref は上の <script> で読んでいる
 import TaskDetailPage from './TaskDetailPage.vue'
 import JournalMonth from './JournalMonth.vue'
 import DayTimeline from './DayTimeline.vue'
@@ -75,25 +76,15 @@ watch(journalDayReq, d => { if (!d) return; journalDayReq.value = ''; date.value
 const dayAnim = ref('none')
 const dayKey = computed(() => date.value || today)
 const trackEl = ref(null)
-let _paneRaf = 0
+let _stopPane = () => {}
 function _goPane(list, smooth = true) {
   const el = trackEl.value
   if (!el || !el.clientWidth) return
   const left = list ? 0 : el.clientWidth
   if (Math.abs(el.scrollLeft - left) < 2) return
-  const still = !smooth || (typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches)
-  globalThis.cancelAnimationFrame?.(_paneRaf)
-  if (still || typeof requestAnimationFrame !== 'function') { el.scrollLeft = left; return }
-  // ブラウザの smooth は遅いので、ほかの画面を開く速さ（--pt-dur 0.26 秒・減速）にそろえて自前で動かす（User 2026-12-06）
-  const from = el.scrollLeft, t0 = performance.now(), DUR = 260
-  const step = now => {
-    const k = Math.min(1, (now - t0) / DUR)
-    el.scrollLeft = from + (left - from) * (1 - Math.pow(1 - k, 3))
-    if (k < 1) _paneRaf = requestAnimationFrame(step)
-  }
-  _paneRaf = requestAnimationFrame(step)
+  _stopPane(); _stopPane = animateScrollLeft(el, left, { smooth })   // ほかの画面を開く速さ（0.26 秒）にそろえる（User 2026-12-06）
 }
-onUnmounted(() => globalThis.cancelAnimationFrame?.(_paneRaf))
+onUnmounted(() => _stopPane())
 watch(open, v => nextTick(() => _goPane(v)))
 onMounted(() => nextTick(() => _goPane(open.value, false)))
 function pick(d, o) { dayAnim.value = 'none'; origin.value = o; date.value = d; open.value = true }

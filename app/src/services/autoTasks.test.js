@@ -63,4 +63,16 @@ describe('自動で登録するやること（User決定 2026-11-29）', () => {
     expect(planAutoTasks(S({ code: '' }), [])).toEqual([])
     expect(autoPrefix('a/b c')).toBe('auto_abc_')
   })
+  it('棚卸が1か月以上ない: 最後の棚卸から30日で出す。棚卸を完了すると済み（User 2026-12-07）', () => {
+    const route = { id: P + 'route', doneAt: 'x', doneBy: AUTO_BY }
+    const base = { hasItems: true, places: 2, missing: 0 }
+    expect(planAutoTasks(S({ ...base, lastStock: '2026-11-01' }), [route]), '29日はまだ').toEqual([])
+    expect(planAutoTasks(S({ ...base, lastStock: '2026-10-30' }), [route]))
+      .toEqual([{ op: 'add', id: P + 'stale_2026-10-30', text: '棚卸が1か月以上ありません（最後は 10/30）', note: expect.any(String) }])
+    const open = { id: P + 'stale_2026-10-30', date: '2026-11-28', text: '棚卸が1か月以上ありません（最後は 10/30）' }
+    expect(planAutoTasks(S({ ...base, lastStock: '2026-10-30' }), [route, open]))
+      .toEqual([{ op: 'patch', id: open.id, fields: { date: '2026-11-29' } }])
+    expect(planAutoTasks(S({ ...base, lastStock: '2026-11-29' }), [route, open]), '棚卸をした').toEqual([{ op: 'done', id: open.id }])
+    expect(planAutoTasks(S({ ...base, lastStock: null }), [route]), '棚卸の記録が無い端末では出さない').toEqual([])
+  })
 })

@@ -9,6 +9,8 @@
  *  （済んだ人の名前はサーバーが書き換えるので、目印にしない）
  * - 途中の棚卸を終える／途中の発注を終える: 前の日に始めて、まだ終えていない棚卸・発注があるとき（開きっぱなし・User 2026-12-06）。
  *   セッションごとに id（`…_stock_<セッション>`）を分け、終えたら自動で済み。別のセッションがまた開きっぱなしになれば、そのセッションで出す
+ * - 棚卸が1か月以上ありません（最後は M/D）: 最後に完了した棚卸から30日以上（User 2026-12-07）。最後の日ごとに id を分け、
+ *   棚卸を完了すると自動で済み。また30日たてば、その日の分で出す
  * - 人の手では直せず・消せない（済みにするだけ・D-070）。前に消した行は無いものとして、条件がそろえば別の id で出し直す
  * - 開いている間は日付を今日へ送る（「遅れ」にしない）
  *
@@ -26,9 +28,14 @@ const DEFS = [
     note: 'メニューの「並べ方」の「導線に入っていない品目」から入れられます。全部入ると自動で済みになります。' },
   { k: 'stock', keyed: s => s.staleStock?.id, text: s => `途中の棚卸を終える（${_md(s.staleStock.day)}から）`,
     note: '前の日に始めた棚卸が、まだ終わっていません。ホームの「棚卸」から続きを数えて完了するか、やめてください。終えると自動で済みになります。' },
+  { k: 'stale', keyed: s => (s.lastStock && _days(s.lastStock, s.today) >= STALE_DAYS ? s.lastStock : null),
+    text: s => `棚卸が1か月以上ありません（最後は ${_md(s.lastStock)}）`,
+    note: '最後の棚卸から1か月以上たちました。在庫の数がずれていないか、棚卸をして確かめてください。棚卸を完了すると自動で済みになります。' },
   { k: 'order', keyed: s => s.staleOrder?.id, text: s => `途中の発注を終える（${_md(s.staleOrder.day)}から）`,
     note: '前の日に始めた発注が、まだ終わっていません。ホームの「発注」から続けて確定するか、やめてください。終えると自動で済みになります。' },
 ]
+const STALE_DAYS = 30   // 棚卸が無いと知らせるまでの日数（User 2026-12-07「1月以上実施されていない」）
+const _days = (from, to) => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86400000)
 const _md = d => { const m = /^\d{4}-(\d{2})-(\d{2})$/.exec(d || ''); return m ? `${+m[1]}/${+m[2]}` : '前の日' }
 const _safe = v => String(v || '').replace(/[^\w-]/g, '').slice(0, 24)
 
@@ -37,7 +44,7 @@ const _count = text => Number((/(\d+)件/.exec(text || '') || [])[1] || 0)
 export const autoPrefix = code => `auto_${String(code || '').replace(/[^\w-]/g, '').slice(0, 24)}_`
 
 /**
- * @param {{ code: string, today: string, stamp: string, hasItems: boolean, places: number, missing: number,
+ * @param {{ code: string, today: string, stamp: string, hasItems: boolean, places: number, missing: number, lastStock?: string|null,
  *   staleStock?: { id: string, day: string } | null, staleOrder?: { id: string, day: string } | null }} s
  * @param {object[]} tasks この店の自動のやること（消したものも含む）
  * @returns {Array<{ op: 'add', id: string, text: string, note: string } | { op: 'patch', id: string, fields: object } | { op: 'done', id: string, fields?: object }>}

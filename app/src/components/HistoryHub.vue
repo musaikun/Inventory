@@ -9,6 +9,7 @@
  * - 削除した業務: 消してから30日のやること・イベント・進行中。消せる人（作った人・オーナー）は元に戻せる
  * 戻る・Escape で閉じる（モーダルの層）。開いたら入出庫・発注の記録を取り込み直す（App が受ける）
  */
+import { animateScrollLeft } from '../utils/scrollAnim.js'
 import { ref, reactive, computed, watch, nextTick, onMounted, onUnmounted } from 'vue'
 import { edgeTouchStart, edgeTouchEnd } from '../utils/edgeSwipe.js'
 import { useEscapeKey } from '../composables/useEscapeKey.js'
@@ -53,9 +54,9 @@ function _goPane(k, smooth = true) {
   if (!el || !el.clientWidth) return
   const left = _idx(k) * el.clientWidth
   if (Math.abs(el.scrollLeft - left) < 2) return
-  if (typeof el.scrollTo === 'function') el.scrollTo({ left, behavior: smooth ? 'smooth' : 'auto' })
-  else el.scrollLeft = left
+  _stopPane(); _stopPane = animateScrollLeft(el, left, { smooth })   // ほかの画面を開く速さ（0.26 秒）にそろえる（User 2026-12-07）
 }
+let _stopPane = () => {}
 let _settleT = null
 function onTrackScroll() {
   const el = trackEl.value
@@ -69,7 +70,7 @@ function onTrackScroll() {
   }, 90)
 }
 watch(tab, k => nextTick(() => _goPane(k)))
-onUnmounted(() => clearTimeout(_settleT))
+onUnmounted(() => { clearTimeout(_settleT); _stopPane() })
 
 const WEEK = ['日', '月', '火', '水', '木', '金', '土']
 const today = localDateKey()

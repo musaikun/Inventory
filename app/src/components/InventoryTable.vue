@@ -5,7 +5,7 @@ import LineIcon from './LineIcon.vue'
 import { ref, computed, reactive, watch, nextTick, onUnmounted } from 'vue'
 import { useConfig, ROUTE } from '../composables/useConfig.js'
 import { STORAGE_KEYS } from '../utils/storageKeys.js'
-import { useRowSwipeActions, REVEAL_AT } from '../composables/useRowSwipeActions.js'
+import { useRowSwipeActions } from '../composables/useRowSwipeActions.js'
 import { sortHiddenByRecent, hiddenAtLabel } from '../utils/hiddenItems.js'
 import { useHorizontalSwipe } from '../composables/useSwipe.js'
 import { isSupplyItem, normalize } from '../utils/itemMatcher.js'
@@ -729,7 +729,7 @@ function confirmDelete(item) {
 
 // ── 行を左右に払う（棚卸だけ・D-067）──────────────────────────────────────────
 const {
-  swipeItem, swipeDx, swipeDragging, swipeSide, swipeReady, swipeColor,
+  swipeItem, swipeDragging, swipeSide, swipeShown, swipeReady,
   onRowTouchStart, onRowTouchMove, onRowTouchEnd, onRowTouchCancel, consumeClick, resetSwipe,
 } = useRowSwipeActions({
   enabled: () => swipeEnabled() && !bulk.value,
@@ -1016,7 +1016,7 @@ function fmtYen(n) {
     </div>
     <table
       :key="swipeTabs ? sortMode : undefined"
-      :class="['inv-table', swipeTabs && tabSlide ? `tab-in-${tabSlide}` : '']"
+      :class="['inv-table', swipeTabs && tabSlide ? `tab-in-${tabSlide}` : '', { 'swipe-rows': swipeEnabled() }]"
     >
       <thead>
         <!-- グループ表示のときは、この行をタップで全グループを開閉する。
@@ -1083,8 +1083,7 @@ function fmtYen(n) {
           <!-- 品目行（展開中のみ表示） -->
           <tr v-else
               v-show="_isRowVisible(row)"
-              :class="{ filled: orderMode ? _isFilled(row.item) : row.entry !== null, 'read-only': readOnly, typing: typingMap?.[row.item], conflict: conflictLocked?.has(row.item), highlight: highlightItems?.[row.item], 'swipe-dragging': swipeDragging && swipeItem === row.item, 'bulk-on': !!bulk, picked: bulk?.picked.has(row.item) }"
-              :style="swipeItem === row.item ? { transform: `translateX(${swipeDx}px)` } : null"
+              :class="{ filled: orderMode ? _isFilled(row.item) : row.entry !== null, 'read-only': readOnly, typing: typingMap?.[row.item], conflict: conflictLocked?.has(row.item), highlight: highlightItems?.[row.item], 'swipe-dragging': swipeDragging && swipeItem === row.item, 'swipe-on': swipeItem === row.item, 'bulk-on': !!bulk, picked: bulk?.picked.has(row.item) }"
               :tabindex="0"
               :data-item="row.item"
               class="item-row"
@@ -1105,9 +1104,8 @@ function fmtYen(n) {
             <td class="td-name">
               <!-- 払った側の後ろから出る帯（右へ＝左端に「あとで」、左へ＝右端に「0」） -->
               <span
-                v-if="swipeItem === row.item && Math.abs(swipeDx) >= REVEAL_AT"
+                v-if="swipeItem === row.item && swipeShown"
                 :class="['row-action', swipeSide, { ready: swipeReady }]"
-                :style="{ transform: `translateX(${-swipeDx}px)`, width: Math.abs(swipeDx) + 'px', background: swipeColor }"
                 aria-hidden="true"
               >{{ swipeLabel }}</span>
               <div class="name-main">
@@ -1526,6 +1524,10 @@ function fmtYen(n) {
   transition: transform 0.28s cubic-bezier(0.22, 0.61, 0.36, 1);
 }
 .item-row.swipe-dragging { transition: none; }   /* ドラッグ中は指に即追従 */
+/* 位置は CSS 変数で（指が動くたびに表を描き直さない・User 2026-12-07「カクつく」） */
+.item-row.swipe-on { transform: translateX(var(--sdx, 0px)); will-change: transform; }
+/* 払える行では、ブラウザに横の動きを渡さない（表ごと横に動かない・User 2026-12-07） */
+.inv-table.swipe-rows .item-row { touch-action: pan-y; }
 
 /* 長押しでまとめて */
 .item-row { -webkit-touch-callout: none; }
@@ -1555,6 +1557,7 @@ function fmtYen(n) {
 }
 .row-action.left  { right: 0; justify-content: flex-start; padding-left: 14px; }
 .row-action.right { left: 0; justify-content: flex-end; padding-right: 14px; }
+.row-action { transform: translateX(calc(var(--sdx, 0px) * -1)); width: var(--sw, 0px); background: var(--sc, rgb(148, 163, 168)); }
 .row-action.ready { box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.4); }
 .item-row:active             { background: var(--primary-weak) !important; }
 .item-row:focus              { outline: 2px solid var(--primary); outline-offset: -2px; background: var(--primary-weak) !important; }

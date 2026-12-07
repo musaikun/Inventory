@@ -99,6 +99,20 @@ describe('取り込む / 書き出す（ホームのカードから開く・管�
     expect(rowTitles('.ex .ex-tx b')).toEqual(['品目', '棚卸結果', '発注の記録', '入出庫の記録', 'やること', 'チェック表の記録', '変更の記録'])
   })
 
+  it('「帳票」で種類を押すと確認のページ。戻るで帳票の一覧へ（User 2026-12-07）', async () => {
+    const { consumeModalLayerBack } = await import('../composables/appMenuState.js')
+    await mountPort()
+    port.open('export'); await nextTick()
+    expect(document.body.querySelector('.rv'), '選ぶまでは確認のページを出さない').toBeNull()
+    const k = [...document.body.querySelectorAll('.rpp-k')].find(b => b.textContent.includes('棚卸表'))
+    k.click(); await nextTick()
+    expect(document.body.querySelector('.rv')).not.toBeNull()
+    expect(document.body.querySelector('.rv-h b').textContent).toBe('棚卸表')
+    expect(consumeModalLayerBack()).toBe(true); await nextTick()
+    expect(document.body.querySelector('.rv')).toBeNull()
+    expect(document.body.querySelector('.rpp'), '帳票の一覧は残る').not.toBeNull()
+  })
+
   it('戻る操作は、画面を閉じる前にシートを閉じる', async () => {
     const { consumeModalLayerBack } = await import('../composables/appMenuState.js')
     await mountPort()
