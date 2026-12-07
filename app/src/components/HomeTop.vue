@@ -20,7 +20,8 @@ import { readMenuOrder, writeMenuOrder, applyMenuOrder, moveKey } from '../utils
 import LineIcon from './LineIcon.vue'
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import AppWordmark from './AppWordmark.vue'
-import { tasksOn, eventsOn, overdueTasks, carriedTasks, isMarkedByMe, pullTasks, progressTasks, isNewTask, toggleTask, canToggleTask } from '../composables/useTasks.js'
+import { tasksOn, eventsOn, overdueTasks, carriedTasks, isMarkedByMe, pullTasks, progressTasks, isNewTask, toggleTask, canToggleTask, canProgress, finishProgress, reopenProgress } from '../composables/useTasks.js'
+import { askConfirm } from '../composables/askConfirm.js'
 import { checklistsForDay, pullChecklists, checklists, checklistRuns } from '../composables/useChecklists.js'
 import { routineCells, repeatLabel } from '../services/checklistSchedule.js'
 import { homeStatus } from '../services/homeStatus.js'
@@ -190,23 +191,30 @@ const evSub = e => [e.right.startsWith('本日') ? '' : e.right, e.note].filter(
 // 今の時刻の線を入れる位置（その行の前）。時刻つきの行が今より後に無ければ出さない
 const nowIdx = computed(() => status.value.rows.findIndex(r => !r.tag && r.time && r.time >= nowHm.value))
 // ○ でその場で済みにできるのは、ふつうのやること（自分が付けられるもの）だけ。定期・進行中は開いて付ける
-const _taskOf = r => (r.ref?.type === 'task' ? aliveTasks.value.find(t => t.id === r.ref.id) : null)
-const quickable = r => { const t = _taskOf(r); return !!t && canToggleTask(t) }
-const undoOf = ref(null)   // { id, title }
+const _taskOf = r => (r.ref?.type === 'task' || r.ref?.type === 'progress' ? aliveTasks.value.find(t => t.id === r.ref.id) : null)
+const _isProg = r => r.ref?.type === 'progress'
+// 進行中も ○ で済みにできる（子タスク＝手順が残っていれば確かめる・User 2026-12-07）
+const quickable = r => { const t = _taskOf(r); return !!t && (_isProg(r) ? canProgress(t) : canToggleTask(t)) }
+const undoOf = ref(null)   // { id, title, prog }
 let _undoT = null
-// ○を押したら、その場で✓が弾み、カードが緑に光ってから消える（済んだ感・User 2026-12-06）。音は toggleTask が鳴らす
+// ○を押したら、その場で✓が弾み、カードが緑に光ってから消える（済んだ感・User 2026-12-06）。音は toggleTask・finishProgress が鳴らす
 const doneKey = ref('')
 let _doneT = null
-function quickCheck(r) {
+async function quickCheck(r) {
   const t = _taskOf(r)
-  if (!t || !canToggleTask(t)) { emit('openItem', r.ref); return }
+  if (!t || !quickable(r)) { emit('openItem', r.ref); return }
   if (doneKey.value) return
+  const prog = _isProg(r)
+  if (prog) {
+    const left = (t.steps ?? []).filter(x => !x.done).length
+    if (left && !await askConfirm({ title: '子タスクが終わっていません', body: `「${t.text}」の子タスクが ${left}件 残っています。このまま済みにしますか？`, ok: '済みにする' })) return
+  }
   doneKey.value = r.key
   const reduce = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
   const go = () => {
     doneKey.value = ''
-    if (!toggleTask(t.id)) return
-    undoOf.value = { id: t.id, title: r.title }
+    if (!(prog ? finishProgress(t.id) : toggleTask(t.id))) return
+    undoOf.value = { id: t.id, title: r.title, prog }
     clearTimeout(_undoT); _undoT = setTimeout(() => { undoOf.value = null }, 4000)
   }
   if (reduce || import.meta.env.MODE === 'test') go()
@@ -217,7 +225,9 @@ function undoCheck() {
   const u = undoOf.value
   undoOf.value = null; clearTimeout(_undoT)
   const t = u && aliveTasks.value.find(x => x.id === u.id)
-  if (t && canToggleTask(t)) toggleTask(t.id)
+  if (!t) return
+  if (u.prog) reopenProgress(t.id)
+  else if (canToggleTask(t)) toggleTask(t.id)
 }
 onUnmounted(() => clearTimeout(_undoT))
 
@@ -450,17 +460,20 @@ const gid = `ht-${Math.random().toString(36).slice(2, 8)}`
           <span v-if="!status.rows.length" class="ht-none">今日のやることはありません</span>
         </section>
 
-        <!-- 進行中（何日かかけて進める業務）。済みは開いて付ける -->
+        <!-- 進行中（何日かかけて進める業務）。○で済み（子タスクが残っていれば確かめる・User 2026-12-07） -->
         <section v-if="status.prog.length" class="ht-box pg" aria-label="進行中">
           <header class="ht-bxh"><b>進行中</b><span>{{ status.progressCount }}</span></header>
-          <button v-for="r in status.prog" :key="r.key" type="button" class="ht-card" :data-key="r.key" :aria-label="`${r.title}を開く`" @click="emit('openItem', r.ref)">
-            <span class="ht-nm">
+          <div v-for="r in status.prog" :key="r.key" :class="['ht-card', { done: doneKey === r.key }]" :data-key="r.key">
+            <button type="button" :class="['ht-ck', { open: !quickable(r) }]" :aria-label="quickable(r) ? `${r.title}を済みにする` : `${r.title}を開く`" @click="quickCheck(r)">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10" /></svg>
+            </button>
+            <button type="button" class="ht-nm" :aria-label="`${r.title}を開く`" @click="emit('openItem', r.ref)">
               <span class="ht-t1"><b>{{ r.title }}</b><i v-if="isNew(r)" class="ht-nw">新</i></span>
               <span class="ht-bar"><i :style="{ width: BAR_PCT(r.pct) }"></i><s v-if="r.plan != null" :style="{ left: BAR_PCT(r.plan) }"></s></span>
               <span v-if="rowSub(r)" class="ht-t2">{{ rowSub(r) }}</span>
-            </span>
+            </button>
             <span :class="['ht-rt', r.tag?.k || 'prog']">{{ r.tag ? r.tag.label : r.right.replace(' 締め切り未定', '') }}</span>
-          </button>
+          </div>
         </section>
 
         <!-- ルーティンの実施の表（1マス＝1回分・左が古い・ルーティンがあるときだけ・User 2026-12-07） -->

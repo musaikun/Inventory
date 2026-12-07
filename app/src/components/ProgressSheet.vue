@@ -30,7 +30,13 @@ onMounted(async () => { notes.value = await loadNotes(t.value.id); loading.value
 const err = ref('')
 function setState(p) {
   err.value = ''
-  if (p === 'done') { _finish(); return }
+  if (p === 'done') {
+    // 子タスク（手順）が残っていれば確かめる（User 2026-12-07）
+    const left = steps.value.filter(x => !x.done).length
+    if (!left) { _finish(); return }
+    askConfirm({ title: '子タスクが終わっていません', body: `子タスクが ${left}件 残っています。このまま済みにしますか？`, ok: '済みにする' }).then(ok => { if (ok) _finish() })
+    return
+  }
   updateProgress(t.value.id, { progress: p, waitNote: p === 'waiting' ? t.value.waitNote : null })
 }
 // 済みにしたら閉じる。すぐ戻せるよう、日誌の下に「元に戻す」を出す（User 2026-11-28）
