@@ -209,7 +209,7 @@ const fmtDate = fmtSnapshotDate
 
 <style scoped>
 .guest-page {
-  height: 100dvh;
+  height: var(--app-h, 100dvh);
   background: var(--bg-secondary, #f6fafb);
   display: flex;
   flex-direction: column;

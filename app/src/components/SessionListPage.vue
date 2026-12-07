@@ -705,7 +705,7 @@ watch(loading, v => { if (!v) nextTick(() => restoreLayers()) }, { immediate: tr
 /* ホームは画面の高さぴったりの枠（ページそのものはスクロールしない・User 2026-10-04）。
    下のタブはやめた（User決定 2026-11-28）。ホーム（HomeTop）はいつも下にあり、業務・在庫（.sub）はその上に重なる */
 .home {
-  position: relative; height: 100vh; height: 100dvh; display: flex; flex-direction: column; overflow: hidden;
+  position: relative; height: 100vh; height: var(--app-h, 100dvh); display: flex; flex-direction: column; overflow: hidden;
   background: var(--bg, #edf5f7);
 }
 .home-panels { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }

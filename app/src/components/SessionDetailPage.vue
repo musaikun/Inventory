@@ -450,7 +450,7 @@ function onDownload() {
 <style scoped>
 .detail-page {
   /* 下部ナビ（全画面共通）の分だけ縮める。ナビが無いところでは 0 */
-  height: calc(100dvh - var(--app-footer-h, 0px));
+  height: calc(var(--app-h, 100dvh) - var(--app-footer-h, 0px));
   background: var(--bg-secondary, #f6fafb);
   display: flex;
   flex-direction: column;

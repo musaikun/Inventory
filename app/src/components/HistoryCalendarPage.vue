@@ -120,7 +120,7 @@ const hiddenByPlanCount = computed(() =>
 .hcp.embedded { height: auto; flex: 1 1 auto !important; min-height: 0; }
 .hcp {
   /* 下部ナビ（全画面共通）の分だけ縮める */
-  height: calc(100dvh - var(--app-footer-h, 0px));
+  height: calc(var(--app-h, 100dvh) - var(--app-footer-h, 0px));
   display: flex;
   flex-direction: column;
   overflow: hidden;

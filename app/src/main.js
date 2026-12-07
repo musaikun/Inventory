@@ -5,9 +5,11 @@ import { initAnalytics } from './utils/analytics.js'
 import { installMapGetOrInsert } from './utils/mapGetOrInsert.js'
 import { installErrorReporting } from './utils/errorReport.js'
 import { installExitMotion } from './utils/exitMotion.js'
+import { installAppHeight } from './utils/appHeight.js'
 
 // pdfjs が出荷ブラウザにまだ無いメソッドを素で呼ぶ。PDFを読む前に穴を埋める。
 installMapGetOrInsert()
+installAppHeight()   // 画面の高さを測る（下のボタンが見切れないように）
 
 void initAnalytics()
 const app = createApp(App)
