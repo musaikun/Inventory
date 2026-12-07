@@ -5,11 +5,11 @@
   "scripts": {
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
-    "lint": "eslint",
-    "test": "eslint && vitest run"
+    "lint": "eslint && eslint ../shared",
+    "test": "npm run lint && vitest run"
   },
   "devDependencies": {
-    "eslint": "^9.39.5",
+    "eslint": "^10.16.0",
     "globals": "^17.15.0",
     "vitest": "^4.1.8",
     "web-push": "^3.6.7",

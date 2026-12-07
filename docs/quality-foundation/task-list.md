@@ -24,7 +24,7 @@ Stripe、trial、TWA、Google Play提出は引き続き保留し、D-021以前�
 | OPS-001 | P1 | レビュー待ち | Claude Code | セキュリティイベントの構造化log・masking・observability設定は実装済み（2026-10-09、User指示で Codex から引き取り）。警報の通知先・privacy文面はUser判断、互換日更新は未着手 | [OPS-001.md](tasks/OPS-001.md) |
 | PRIV-001 | P1 | 保留 | Codex | release candidateで分析無効・通信なしを検証 | [PRIV-001.md](tasks/PRIV-001.md) |
 | SEC-005 | P1 | レビュー待ち | Claude Code | 登録のIPレート制限・legacy店舗作成の廃止は実装済み（2026-10-08、User指示で Codex から引き取り）。bot対策の要否はUser判断 | [SEC-005.md](tasks/SEC-005.md) |
-| TEST-002 | P1 | 進行中 | Claude Code | package分離済み。E2E 15本（同期・再接続・競合・同日2回・account削除・スタッフ2台など。他セッション分を含む）とCI。E2Eで見つけた不具合4件を修正 | [TEST-002.md](tasks/TEST-002.md) |
+| TEST-002 | P1 | 完了 | Claude Code | package分離、E2E の芯（`tests/core/`・画面なし）と画面の最小確認（smoke）を関門で回す形まで（D-069）。残りの候補（権限ごとの操作・発注ルーム・開いたままの自動更新）は詳細fileに残す | [TEST-002.md](tasks/TEST-002.md) |
 
 `DO-001`は重要な既知P1ですが、現時点の監査ではdata破壊を伴わないため、
 ownerと回避策を付けてWeb公開後へ送れる候補です。正式なrelease受容はWEB-001で判断します。
@@ -34,7 +34,7 @@ ownerと回避策を付けてWeb公開後へ送れる候補です。正式なrel
 | ID | P | 状態 | 担当 | 対象 | 詳細 |
 |---|---:|---|---|---|---|
 | EVAL-001 | P2 | 進行中 | Codex | User依頼による現行アプリの機能・商業評価。実装変更なし | [EVAL-001.md](tasks/EVAL-001.md) |
-| DOC-004 | P1 | 進行中 | Claude Code | 現行実装（0.187 / migration 0034）へ文書を再同期。第1段で削除契約・spec・API・securityに未記載の機能を追加。account削除の権限など2点はUser確認待ち | [DOC-004.md](tasks/DOC-004.md) |
+| DOC-004 | P1 | 未着手 | 未割当 | 文書を現行実装へ再同期。第1段（削除契約・spec・API・security）とUser確認2点は済み。残り6つ（api-design・sync-spec・test-cases・README・privacy policy の照合、権限の無い端末の `GET /history`）は詳細fileの「残件」 | [DOC-004.md](tasks/DOC-004.md) |
 | DOC-003 | P2 | レビュー待ち | Claude Code | agent向けdocsの整理（AGENTS.md一本化・段階読み・session log当月化・docsリンク検査）。CI組み込みと鮮度台帳の再監査は残件 | [DOC-003.md](tasks/DOC-003.md) |
 | STD-001 | P2 | レビュー待ち | User | 開発基準の整備。フェーズ0（現状確認・過不足の洗い出し）済み。テストの基準は採用・実装済み（D-069: 関門を芯のテスト＋画面の最小確認に絞る・画面とWorkerの経路の突き合わせ・develop ＝ 本番）。AGENTS.md にも反映済み。ピンチ拡大の方針・standards の残りの章は User 判断待ち | [standards-gap-2026-12-06.md](standards-gap-2026-12-06.md) |
 | TEST-003 | P2 | 完了 | Claude Code | 関門の外の画面のテストの落ちを片付けた。back-button:60 はアプリの不具合（再読み込みでスタッフ画面に戻らない。isAdmin の import 漏れ）を直した。JournalPage（UTC の日付）と tokenRotation（時刻の決め方）のテストを直した。App.* は再現せず据え置き | [TEST-003.md](tasks/TEST-003.md) |

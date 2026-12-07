@@ -1,12 +1,11 @@
 // 関門の lint は「定義されていない名前を使っていない」だけを見る（no-undef・User 2026-12-06・docs/standards/testing.md）。
-// App と同じく読む ../shared/ もここで見る
+// App と同じく読む ../shared/ は、shared/eslint.config.mjs で見る（ESLint 10 は設定をファイルの場所から探す）
 import globals from 'globals'
 
 export default [
-  { basePath: '..', ignores: ['**/node_modules/**', '**/.wrangler/**'] },
+  { ignores: ['node_modules/**', '.wrangler/**'] },
   {
-    basePath: '..',
-    files: ['worker/**/*.js', 'shared/**/*.js'],
+    files: ['**/*.js'],
     languageOptions: {
       ecmaVersion: 'latest',
       sourceType: 'module',
@@ -15,5 +14,5 @@ export default [
     },
     rules: { 'no-undef': 'error' },
   },
-  { basePath: '..', files: ['worker/test/**', '**/*.test.js'], languageOptions: { globals: { ...globals.vitest } } },
+  { files: ['test/**', '**/*.test.js'], languageOptions: { globals: { ...globals.vitest } } },
 ]
