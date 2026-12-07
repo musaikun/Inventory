@@ -13,6 +13,7 @@ import { showAxisAssign, axisAssignInitial } from '../composables/appMenuState.j
 import { itemImageUrl } from '../services/itemImages.js'
 import { canSeeMoney } from '../composables/useAuth.js'
 import ItemImageViewer from './ItemImageViewer.vue'
+import SwipeDemo from './SwipeDemo.vue'
 
 const { config: liveConfig, setAxisName } = useConfig()
 
@@ -1237,6 +1238,9 @@ function fmtYen(n) {
         </div>
       </div>
     </Teleport>
+
+    <!-- 払う操作のお手本（端末ごとに1回・見せるだけ・User 2026-12-07） -->
+    <SwipeDemo v-if="swipeEnabled() && rows.length" :key="orderMode ? 'o' : 'c'" :order="orderMode" />
 
     <!-- 写真を大きく見る -->
     <ItemImageViewer v-if="viewImage && config.images?.[viewImage]" :item="viewImage" :image-ref="config.images[viewImage]" @close="viewImage = null" />
