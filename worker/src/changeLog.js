@@ -173,6 +173,8 @@ export async function handleChangeLogGet(db, code, q, who) {
   const ids = String(q.id ?? '').split(',').map(x => x.trim()).filter(Boolean).slice(0, 5)
   if (ids.length) { where.push(`target_id IN (${ids.map(() => '?').join(', ')})`); binds.push(...ids) }
   if (Number(q.before) > 0) { where.push('seq < ?'); binds.push(Number(q.before)) }
+  // 操作ログの指紋（REC-004）は封のための行。人が読む一覧には出さない
+  where.push("action <> 'seal'")
   if (!who.admin) {
     where.push("target <> 'staff'")
     // 「管理者だけ」のやることの記録も管理者だけ

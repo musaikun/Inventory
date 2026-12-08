@@ -63,6 +63,8 @@ ownerと回避策を付けてWeb公開後へ送れる候補です。正式なrel
 | SYNC-001 | P1 | 完了 | Claude Code | 店で同時に触るものの上書きを防ぐ（SYNC-1: 業務✅・設定✅）、店に1本の常時接続（SYNC-2: 業務・チェック表・ルーム一覧・在席・在庫の数・発注・申し送り✅）（D-053）。本番は migration 0041 と Worker の反映（User） | [SYNC-001.md](tasks/SYNC-001.md) |
 | REC-002 | P1 | 完了 | Claude Code | 棚卸の操作ログをルーム（RoomDO）が自分で D1 へ書く（端末が送る前に失われても残る）・中身の書き換えをトリガーで止める・記録 id を重ならない形に。本番は Worker（User）、migration 0051 は前後どちらでもよい | [REC-002.md](tasks/REC-002.md) |
 | SYNC-005 | P1 | 完了 | Claude Code | オフラインから戻ったときの判定を時計でなくルームの版（rev）で。切れた時刻も serverNow に揃え、時計が進んだ端末のオフライン入力が消えるのを直す | [SYNC-005.md](tasks/SYNC-005.md) |
+| REC-003 | P1 | 完了 | Claude Code | 完了した棚卸の操作ログを消さない（取込の上書きでも残す・migration 0052 のトリガー）。取込の上書きと取り消しを記録帳へ | [REC-003.md](tasks/REC-003.md) |
+| REC-004 | P1 | 完了 | Claude Code | 完了した棚卸の操作ログの指紋を毎時、記録帳（action 'seal'）へ足して封の鎖に入れる。管理者の端末で計算し直す | [REC-004.md](tasks/REC-004.md) |
 
 `UI-001`はUser指示で**実装済み**ですが、`WEB-01`〜`WEB-10`のどのgateにも含まれません。
 gateへ追加するか公開後へ送るかはUser判断待ちです（D-030）。

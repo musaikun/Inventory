@@ -1036,8 +1036,11 @@ async function _fetch(request, env, ctx) {
           if (body == null) {
             return jsonResponse({ error: 'リクエストの形式が不正です' }, 400, origin, allowedOrigin)
           }
+          // 上書きした人（記録帳・REC-003）
+          const who = await _actor(env.DB, request, code, {})
           return resultResponse(
-            await handlePastImportCreate(env.DB, code, importCreateMatch[1], body),
+            await handlePastImportCreate(env.DB, code, importCreateMatch[1], body,
+              { actor: who.name || who.id ? { id: who.id, name: who.name } : null }),
             origin, allowedOrigin,
           )
         }
@@ -1048,8 +1051,10 @@ async function _fetch(request, env, ctx) {
           if (deny) return deny
           const denyP = await _requirePerm(env.DB, request, code, 'item.admin', origin, allowedOrigin)
           if (denyP) return denyP
+          const who = await _actor(env.DB, request, code, {})
           return resultResponse(
-            await handlePastImportCancel(env.DB, code, importCancelMatch[1]),
+            await handlePastImportCancel(env.DB, code, importCancelMatch[1],
+              { actor: who.name || who.id ? { id: who.id, name: who.name } : null }),
             origin, allowedOrigin,
           )
         }

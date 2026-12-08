@@ -2336,7 +2336,7 @@ export async function handleAuditGet(db, code, sessionId) {
   if (!sessionId) return { _status: 400, code: 'invalid_session', error: 'セッションIDがありません' }
   try {
     const rows = await db.prepare(`
-      SELECT id, item_name, action, delta, total_qty, unit, entered_by, entered_by_id, at
+      SELECT id, item_name, action, delta, total_qty, unit, entered_by, entered_by_id, at, created_at
       FROM session_audit
       WHERE shop_code = ? AND session_id = ?
       ORDER BY at ASC, id ASC
@@ -2352,6 +2352,7 @@ export async function handleAuditGet(db, code, sessionId) {
       enteredBy:   r.entered_by ?? '',
       enteredById: r.entered_by_id ?? '',
       timestamp:   r.at,
+      createdAt:   r.created_at,   // 指紋（REC-004）の範囲を端末で絞るため
     }))
   } catch (e) {
     // 0017 未適用の環境では table が無い。履歴が読めないだけで画面は壊さない。

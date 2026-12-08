@@ -99,6 +99,7 @@ shared/                     # App と Worker が同じく読む決まり（写�
   taskRights.js             # やることの完了・取り消し・直す権限
   configPatch.js            # 設定の「変えたところだけ」を作る・重ねる
   ledgerHash.js             # 記録の封の決まった形
+  auditDigest.js            # 完了した棚卸の操作ログの指紋（記録の封の鎖に入れる）
   itemId.js                 # 品目の変わらない ID の決め方
 ```
 

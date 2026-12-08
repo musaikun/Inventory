@@ -8,6 +8,7 @@ import { cleanupExpiredSecurityRecords } from './rateLimiter.js'
 import { cleanupStaffRecords } from './staffHandler.js'
 import { moveConfigSplit } from './storeHandler.js'
 import { sealLedgers } from './ledgerSeal.js'
+import { sealSessionAudits } from './auditSeal.js'
 import { prefsFor, planNotifications, usualHour, DEFAULT_HOUR, jstParts, SENT_KEEP_DAYS } from './pushPlan.js'
 
 const MAX_PUSH_ENDPOINT_CHARS = 2048
@@ -207,6 +208,13 @@ export async function handleCron(env) {
     if (r.moved) console.log(JSON.stringify({ event: 'config-split-move', moved: r.moved }))
   } catch (error) {
     console.warn('[config] split move failed:', error?.message ?? error)
+  }
+  try {
+    // 完了した棚卸の操作ログの指紋を変更の記録へ（REC-004）。下の封で鎖に入る
+    const r = await sealSessionAudits(env.DB)
+    if (r.sealed) console.log(JSON.stringify({ event: 'audit-seal', sealed: r.sealed }))
+  } catch (error) {
+    console.warn('[audit] seal failed:', error?.message ?? error)
   }
   try {
     // 記録の封（REC-001）: 前回の続きから、店ごとに増えた変更の記録を封にする

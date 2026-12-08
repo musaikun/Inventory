@@ -6,15 +6,40 @@
  *   覚えた封が変わっていた・消えていた・つながらない ＝ 記録が書き換えられた可能性。
  * - 管理者とオーナーの端末は、新しく増えた封の中身（記録の行）も読み直して、封と合うかを計算する（1回に MAX_ROW_CHECKS まで）。
  * - 合わなければ一度だけ知らせ、運営者へエラーとして報告する。その後は今の封を覚え直す（同じ知らせを毎回出さない）。
- * 決まった形は shared/ledgerHash.js（サーバーも同じファイルを読む）。
+ * - そのとき、完了した棚卸の操作ログの指紋（action 'seal'・REC-004）があれば、その棚卸の操作ログを読んで指紋を計算し直す
+ *   （1回に MAX_AUDIT_CHECKS まで）。操作ログを直接書き換えた・消した ＝ 合わない。
+ * 決まった形は shared/ledgerHash.js・shared/auditDigest.js（サーバーも同じファイルを読む）。
  */
 import { apiFetch } from '../utils/api.js'
 import { STORAGE_KEYS } from '../utils/storageKeys.js'
 import { rowsHash, sealHash } from '../../../shared/ledgerHash.js'
+import { auditDigest } from '../../../shared/auditDigest.js'
 import { reportError } from '../utils/errorReport.js'
 import { askConfirm } from './askConfirm.js'
 
 const MAX_ROW_CHECKS = 10
+const MAX_AUDIT_CHECKS = 5
+
+/** 封の行のうち操作ログの指紋（REC-004）を、今の操作ログと突き合わせる。合わない行の棚卸 ID、全部合えば null */
+export async function checkAuditSeals(code, rows, { api = apiFetch, max = MAX_AUDIT_CHECKS } = {}) {
+  let n = 0
+  for (const r of rows) {
+    if (r.target !== 'session' || r.action !== 'seal' || n >= max) continue
+    let c = {}
+    try { c = JSON.parse(r.changes_json || '{}') } catch (_) { continue }
+    const digest = c.digest?.[1], count = c.count?.[1], upto = c.upto?.[1]
+    if (typeof digest !== 'string' || !upto) continue   // 多すぎて指紋にしなかった棚卸
+    const list = await api(`/store/${code}/sessions/${r.target_id}/audit`).catch(() => null)
+    if (!Array.isArray(list)) continue                   // 読めない: 次に開いたときに
+    n++
+    const mine = list.filter(e => typeof e.createdAt === 'string' && e.createdAt <= upto).map(e => ({
+      id: e.id, item: e.ingredient, action: e.action, delta: e.delta, totalQty: e.totalQty,
+      unit: e.unit, enteredBy: e.enteredBy, enteredById: e.enteredById, at: e.timestamp,
+    }))
+    if (mine.length !== count || await auditDigest(mine) !== digest) return r.target_id
+  }
+  return null
+}
 const MAX_PAGES = 5
 
 function _anchor(code) {
@@ -60,6 +85,7 @@ export async function verifyLedger(code, { admin = false, api = apiFetch } = {})
         if (Array.isArray(rr?.rows)) {
           checked++
           if (await rowsHash(rr.rows) !== s.rows_hash) return { ok: false, reason: 'rows', n: s.n }
+          if (await checkAuditSeals(code, rr.rows, { api })) return { ok: false, reason: 'audit', n: s.n }
         }
       }
       prev = s; last = s

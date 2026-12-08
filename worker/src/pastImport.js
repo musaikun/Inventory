@@ -32,6 +32,7 @@ import {
 } from './constants.js'
 import { isValidDate, parseQty, parseClientId, text, chunk, valueRows, jsonByteLength } from './validate.js'
 import { sessionSnapshotStatement, historyStampStatement, readStampResult } from './storeHandler.js'
+import { logStatements } from './changeLog.js'
 
 const _now = () => new Date().toISOString()
 
@@ -355,7 +356,7 @@ function _replayResponse(row, { batch, date, stamp }) {
  * @returns { ok, sessionId, date, itemCount, totalValue, importBatchId, replaced,
  *            snapshotSaved, serverRevision, serverSavedAt }
  */
-export async function handlePastImportCreate(db, code, batchId, body) {
+export async function handlePastImportCreate(db, code, batchId, body, { actor = null } = {}) {
   if (_tooLarge(body)) return { _status: 413, error: 'データサイズが大きすぎます' }
 
   const batch = parseBatchId(batchId)
@@ -560,13 +561,20 @@ export async function handlePastImportCreate(db, code, batchId, body) {
         .bind(code, ...replaceIds, ...claim.binds),
       db.prepare(`DELETE FROM session_completions   WHERE shop_code = ? AND session_id IN (${ph}) AND ${claim.sql}`)
         .bind(code, ...replaceIds, ...claim.binds),
-      db.prepare(`DELETE FROM session_audit         WHERE shop_code = ? AND session_id IN (${ph}) AND ${claim.sql}`)
-        .bind(code, ...replaceIds, ...claim.binds),
+      // 操作ログ（誰が・いつ・いくつ入れたか）は消さない（REC-003）。上書きは結果の差し替えで、入力の記録は残す。
+      // 完了した棚卸の操作ログの削除は migration 0052 のトリガーでも止まる
       db.prepare(`DELETE FROM import_batch_requests WHERE shop_code = ? AND session_id IN (${ph}) AND ${claim.sql}`)
         .bind(code, ...replaceIds, ...claim.binds),
       db.prepare(`DELETE FROM sessions              WHERE shop_code = ? AND id IN (${ph}) AND ${claim.sql}`)
         .bind(code, ...replaceIds, ...claim.binds),
     )
+    // 記録帳: 取込で上書きした棚卸（REC-003）。この要求が勝ったときだけ（claim に従う）
+    if (actor) {
+      statements.push(...logStatements(db, code, actor, replaceIds.map(id => ({
+        target: 'session', targetId: id, action: 'replace',
+        changes: { type: [null, 'stock'], date: [null, date], _by: sessionId, _batch: batch },
+      })), now, { sql: `SELECT 1 WHERE ${claim.sql}`, binds: claim.binds }))
+    }
   }
 
   // 6) revision の読み戻し。write と同じ batch に入れて、別要求の revision を
@@ -632,7 +640,7 @@ export async function handlePastImportCreate(db, code, batchId, body) {
  * 取り消したバッチを同じ内容で取り込み直したときに「前回と同じ要求」と判定され、
  * 何も書かずに成功を返してしまう。
  */
-export async function handlePastImportCancel(db, code, batchId) {
+export async function handlePastImportCancel(db, code, batchId, { actor = null } = {}) {
   const batch = parseBatchId(batchId)
   if (!batch) return { _status: 400, code: 'invalid_batch', error: '取込IDが不正です' }
 
@@ -649,8 +657,12 @@ export async function handlePastImportCancel(db, code, batchId) {
   // 応答の件数とIDは「実際に消した対象」と必ず一致する。
   let results
   try {
+    // 記録帳: 取込の取り消し（REC-003）。消す前に、消すものがあるときだけ足す
+    const ledger = actor ? logStatements(db, code, actor, [{ target: 'import', targetId: batch, action: 'cancel', changes: {} }],
+      _now(), { sql: `${target} LIMIT 1`, binds: [code, batch] }) : []
     results = await db.batch([
       db.prepare(target).bind(code, batch),
+      ...ledger,
       db.prepare(`DELETE FROM inventory_lines       WHERE shop_code = ? AND session_id IN (${target})`)
         .bind(code, code, batch),
       db.prepare(`DELETE FROM store_history         WHERE shop_code = ? AND session_id IN (${target})`)

@@ -59,3 +59,36 @@ describe('verifyLedger', () => {
     expect(await verifyLedger('S1', { api: async () => null })).toEqual({ ok: true, checked: 0 })
   })
 })
+
+// REC-004: 封の行にある操作ログの指紋を、今の操作ログと突き合わせる
+import { checkAuditSeals } from './useLedgerCheck.js'
+import { auditDigest } from '../../../shared/auditDigest.js'
+
+describe('checkAuditSeals', () => {
+  const entries = [
+    { id: '1-a', ingredient: 'トマト', action: 'new', delta: 3, totalQty: 3, unit: '個', enteredBy: '田中', enteredById: 'd', timestamp: 1, createdAt: '2026-12-08T00:00:00.000Z' },
+    { id: '2-b', ingredient: 'なす', action: 'new', delta: 1, totalQty: 1, unit: '本', enteredBy: '田中', enteredById: 'd', timestamp: 2, createdAt: '2026-12-08T00:00:01.000Z' },
+  ]
+  const asRow = e => ({ id: e.id, item: e.ingredient, action: e.action, delta: e.delta, totalQty: e.totalQty, unit: e.unit, enteredBy: e.enteredBy, enteredById: e.enteredById, at: e.timestamp })
+  async function sealRow(list) {
+    const digest = await auditDigest(list.map(asRow))
+    return row(9, { target: 'session', target_id: 's1', action: 'seal', changes_json: JSON.stringify({ count: [null, list.length], upto: [null, '2026-12-08T00:10:00.000Z'], digest: [null, digest] }) })
+  }
+
+  it('合えば null。あとから届いた行（upto より後）は数えない', async () => {
+    const r = await sealRow(entries)
+    const later = { ...entries[0], id: '3-c', createdAt: '2026-12-08T01:00:00.000Z' }
+    expect(await checkAuditSeals('S1', [r], { api: async () => [...entries, later] })).toBe(null)
+  })
+
+  it('書き換えた・消した は合わない', async () => {
+    const r = await sealRow(entries)
+    expect(await checkAuditSeals('S1', [r], { api: async () => [{ ...entries[0], totalQty: 30 }, entries[1]] })).toBe('s1')
+    expect(await checkAuditSeals('S1', [r], { api: async () => [entries[0]] })).toBe('s1')
+  })
+
+  it('読めないときは判断しない', async () => {
+    const r = await sealRow(entries)
+    expect(await checkAuditSeals('S1', [r], { api: async () => { throw new Error('offline') } })).toBe(null)
+  })
+})
