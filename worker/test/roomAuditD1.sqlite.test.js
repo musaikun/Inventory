@@ -48,7 +48,7 @@ describe('操作ログを D1 へ（REC-002）', () => {
     expect(rows().map(r => [r.item_name, r.action, r.total_qty])).toEqual([
       ['トマト', 'new', 3], ['トマト', 'add', 5], ['トマト', 'remove', 0],
     ])
-    expect(await state.storage.get('d1Outbox')).toBeUndefined()
+    expect((await state.storage.list({ prefix: 'd1o:' })).size).toBe(0)
     // 端末が同じ記録を送り直しても重ならない（id が主キー）
     const ids = rows().map(r => r.id)
     expect(new Set(ids).size).toBe(3)
@@ -61,11 +61,11 @@ describe('操作ログを D1 へ（REC-002）', () => {
     h.room.env.DB = { ...h.db, batch: async () => { throw new Error('D1 down') }, prepare: (...x) => h.db.prepare(...x) }
     await h.send(a, { type: 'update', ingredient: 'なす', qty: 2, unit: '本', enteredBy: '田中' })
     expect(h.rows()).toEqual([])
-    expect((await h.state.storage.get('d1Outbox')).length).toBe(1)
+    expect((await h.state.storage.list({ prefix: 'd1o:' })).size).toBe(1)
 
     await h.room.alarm()
     expect(h.alarmAt()).toBeGreaterThan(Date.now())
-    expect((await h.state.storage.get('d1Outbox')).length).toBe(1)   // 消していない
+    expect((await h.state.storage.list({ prefix: 'd1o:' })).size).toBe(1)   // 消していない
 
     h.room.env.DB = h.db   // 直った
     await h.room.alarm()
@@ -78,7 +78,7 @@ describe('操作ログを D1 へ（REC-002）', () => {
     const a = await join('dev-a', '田中')
     await send(a, { type: 'update', ingredient: 'トマト', qty: 1, unit: '個', enteredBy: '田中' })
     expect(rows()).toEqual([])
-    expect(await state.storage.get('d1Outbox')).toBeUndefined()
+    expect((await state.storage.list({ prefix: 'd1o:' })).size).toBe(0)
   })
 
   it('中身は書き換えられない（item_id の後埋めだけ通る）', async () => {
