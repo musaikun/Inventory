@@ -49,7 +49,10 @@ jobs:
           npm ci --prefix worker
           npm ci --prefix app
           npm ci --prefix e2e
-          npx --prefix e2e playwright install --with-deps --only-shell chromium
+      # OS の部品（apt）は取得元が遅いと止まる（2026-12-08 に 23kB/s で job の上限20分まで止まった）。8分で打ち切り、re-run で流し直す
+      - name: Install browser
+        timeout-minutes: 8
+        run: npx --prefix e2e playwright install --with-deps --only-shell chromium
       - name: Run E2E (core + smoke)
         working-directory: e2e
         run: npm run test:gate
@@ -90,7 +93,10 @@ jobs:
           npm ci --prefix worker
           npm ci --prefix app
           npm ci --prefix e2e
-          npx --prefix e2e playwright install --with-deps --only-shell chromium
+      # OS の部品（apt）は取得元が遅いと止まる（2026-12-08 に 23kB/s で job の上限20分まで止まった）。8分で打ち切り、re-run で流し直す
+      - name: Install browser
+        timeout-minutes: 8
+        run: npx --prefix e2e playwright install --with-deps --only-shell chromium
       - name: App UI unit tests
         id: unit
         continue-on-error: true

@@ -141,6 +141,7 @@ deployはせず、secretsも使いません。並行セッションのbranchが�
 2026-11-24から`develop-preview.yml`でも`e2e` jobを回し、**E2Eが通ったときだけ**test・build・previewのdeployへ進みます（`needs: e2e`）。
 2026-12-06 から、`e2e`・`worker-unit`（docs検査・lint・Worker の unit・経路の突き合わせ）・`app-unit`（lint・App の芯の unit）・`app-build`（本番向け build）を同時に回し、全部通ったときだけ `deploy` job が build 済みの `app/dist`（artifact）を出します（`needs: [e2e, worker-unit, app-unit, app-build]`）。push から画面が出るまで約5分 → 2分前後が目安。
 E2E の起動は、migration をつないで1回で当てる（`e2e/scripts/start-worker.sh`）、テストの前提の SQL は `node:sqlite` で手元の D1 へ直接流す（`e2e/tests/helpers.js` の `localSql`）、ブラウザは `~/.cache/ms-playwright` をキャッシュする、の3つで縮めた。
+ブラウザを入れる step（`Install browser`）は `timeout-minutes: 8`。OS の部品（apt）の取得元が遅いと止まるため（2026-12-08 に job の上限20分まで止まった）。打ち切られたら re-run する。
 
 **2026-12-06 から関門を芯のテストと画面の最小確認に絞った（D-069・[テストの基準](standards/testing.md)）。**
 `develop-preview.yml`・`production-backend.yml`・`pro-review.yml`・`ci.yml` は、Node 24で次を実行します。
