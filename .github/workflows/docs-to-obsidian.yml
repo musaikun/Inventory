@@ -1,0 +1,79 @@
+name: Docs to Obsidian
+
+# develop の docs を R2 の docs 専用バケットへ写す。PC・スマホの Obsidian は
+# Remotely Save プラグインでこのバケットを読み、開いたとき・数分おきに最新になる。
+# 本番（画像の R2・D1・Worker・Pages）には触れない。トークンはこのバケットだけに限る。
+# 正本は repository の docs。バケットは写しなので、Obsidian 側では編集しない（次の同期で上書きされる）。
+
+on:
+  push:
+    branches:
+      - develop
+    paths:
+      - 'docs/**'
+      - 'AGENTS.md'
+      - 'CLAUDE.md'
+      - '.github/workflows/docs-to-obsidian.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docs-to-obsidian
+  cancel-in-progress: true
+
+env:
+  CLOUDFLARE_ACCOUNT_ID: d27afd2bc7f0a66b1275eb28d7b3d470
+  BUCKET: pantops-docs
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      # 鍵が未登録の間は何もしないで緑で終える（初回セットアップ前に赤を出さない）
+      - name: Check secrets
+        id: keys
+        env:
+          KEY_ID: ${{ secrets.R2_DOCS_ACCESS_KEY_ID }}
+        run: |
+          if [ -z "$KEY_ID" ]; then
+            echo "R2_DOCS_ACCESS_KEY_ID が未登録のため同期しない（docs/ci-cd.md の「docs を Obsidian へ」）"
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v6
+        if: steps.keys.outputs.ready == 'true'
+
+      # repository と同じ並びで置く（docs/README.md から ../AGENTS.md へのリンクが Obsidian でも通る）
+      - name: Stage
+        if: steps.keys.outputs.ready == 'true'
+        run: |
+          mkdir -p out
+          cp -r docs out/docs
+          cp AGENTS.md CLAUDE.md out/
+
+      - name: Install rclone
+        if: steps.keys.outputs.ready == 'true'
+        timeout-minutes: 4
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq rclone
+
+      # sync はバケットを out と同じにする（docs で消したファイルはバケットからも消える）。
+      # Obsidian・Remotely Save が置くものは消さない
+      - name: Sync to R2
+        if: steps.keys.outputs.ready == 'true'
+        env:
+          RCLONE_CONFIG_R2_TYPE: s3
+          RCLONE_CONFIG_R2_PROVIDER: Cloudflare
+          RCLONE_CONFIG_R2_ACCESS_KEY_ID: ${{ secrets.R2_DOCS_ACCESS_KEY_ID }}
+          RCLONE_CONFIG_R2_SECRET_ACCESS_KEY: ${{ secrets.R2_DOCS_SECRET_ACCESS_KEY }}
+          RCLONE_CONFIG_R2_ENDPOINT: https://${{ env.CLOUDFLARE_ACCOUNT_ID }}.r2.cloudflarestorage.com
+          RCLONE_CONFIG_R2_NO_CHECK_BUCKET: 'true'
+        run: |
+          rclone sync out "r2:${BUCKET}" --checksum \
+            --exclude '.obsidian/**' \
+            --exclude '_remotely-save*' \
+            --stats-one-line -v

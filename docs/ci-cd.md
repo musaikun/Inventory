@@ -260,6 +260,29 @@ migration履歴tableではなくschema sentinel方式を使うため、適用状
 > **注意:** WEB-001でproduction branch、resource、Wrangler版、rollbackが固定されるまで、
 > 上記`deploy.sh`をproduction公開手順として実行しません。
 
+## docs を Obsidian へ（`Docs to Obsidian`）
+
+`develop` で `docs/`・`AGENTS.md`・`CLAUDE.md` が変わるたびに、R2 の docs 専用バケット `pantops-docs` へ写す
+（2026-12-08 User 依頼）。PC・スマホの Obsidian は Remotely Save プラグインでこのバケットを読み、
+起動時と数分おきに最新になる。
+
+- 本番の R2（品目の画像）とは別のバケット。トークンはこのバケットだけに限るので、本番の画像・D1・Worker には触れない
+- バケットは非公開のまま（docs には内部の設計・セキュリティの情報がある）
+- 正本は repository の docs。バケットは写しで、Obsidian 側で編集しても次の同期で上書き・削除される
+- 鍵が未登録の間は workflow は何もせず緑で終わる
+
+### 初回セットアップ（User）
+
+1. Cloudflare → **R2** → **Create bucket** → 名前 `pantops-docs`（公開アクセスは付けない）
+2. R2 → **Manage R2 API Tokens** → **Create API token** → 権限 **Object Read & Write**、
+   **Specify bucket** で `pantops-docs` だけを選ぶ → Access Key ID と Secret Access Key を控える（再表示不可）
+3. GitHub → Settings → Secrets and variables → Actions に登録: `R2_DOCS_ACCESS_KEY_ID`、`R2_DOCS_SECRET_ACCESS_KEY`
+4. Actions → `Docs to Obsidian` → **Run workflow** で初回の写しを作る
+5. 各端末の Obsidian で空の Vault を作り、Remotely Save を入れる。接続先 S3 互換:
+   Endpoint `https://d27afd2bc7f0a66b1275eb28d7b3d470.r2.cloudflarestorage.com`、Region `auto`、
+   Bucket `pantops-docs`、鍵は手順2（端末用に**読み取り専用**のトークンを別に発行するとよい）。
+   同期の方向は取得だけ（pull only）があればそれを選び、起動時の同期と自動同期の間隔（例: 5分）を設定する
+
 ## 仕組みのファイル
 
 ```
@@ -267,6 +290,7 @@ migration履歴tableではなくschema sentinel方式を使うため、適用状
 .github/workflows/develop-preview.yml  # developのE2E → docs検査 / test / build / Pages preview
 scripts/check-docs-links.mjs  # docs検査（リンク切れ・主要ファイル一覧・セッション記録のファイル名）
 .github/workflows/pro-review.yml       # 手動のPro Review frontend更新
+.github/workflows/docs-to-obsidian.yml # developのdocsをR2の docs専用バケットへ写す（Obsidian用）
 scripts/migrate.sh            # D1 マイグレーション（センチネル方式・手動backend deploy用）
 scripts/deploy.sh             # 手動デプロイ（migrate.sh を呼ぶ）
 ```
