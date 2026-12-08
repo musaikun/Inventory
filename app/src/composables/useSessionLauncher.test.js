@@ -198,3 +198,31 @@ describe('品目の一括削除に合わせて、完了していないセッシ�
     expect(localStorage.getItem('order_draft_ord_o1')).toBe('{}')
   })
 })
+
+describe('ルームの状態の読み方（常時接続に寄せる）', () => {
+  it('常時接続がつながっている間は時計だけ進め、取りに行かない。切れたら間隔で取りに行く', async () => {
+    vi.useFakeTimers()
+    try {
+      const { fetchRoomStatus } = await import('./useSync.js')
+      const { shopCode } = await import('./useStore.js')
+      const { feedLive } = await import('./useStoreFeed.js')
+      shopCode.value = 'ABCDEF'
+      feedLive.value = true
+      fetchRoomStatus.mockClear()
+      L.startRoomPolling(5000)
+      await vi.advanceTimersByTimeAsync(0)
+      expect(fetchRoomStatus).toHaveBeenCalledTimes(1)          // 開いたときに1回
+      const t0 = L.now.value
+      await vi.advanceTimersByTimeAsync(5 * 60_000)
+      expect(fetchRoomStatus).toHaveBeenCalledTimes(1)          // 5分たっても取りに行かない
+      expect(L.now.value).toBeGreaterThan(t0)                   // 残り時間の時計は進む
+      feedLive.value = false
+      await vi.advanceTimersByTimeAsync(10_000)
+      expect(fetchRoomStatus.mock.calls.length).toBeGreaterThan(1)   // 切れたら5秒ごとに戻る
+      L.stopRoomPolling()
+      const n = fetchRoomStatus.mock.calls.length
+      await vi.advanceTimersByTimeAsync(60_000)
+      expect(fetchRoomStatus).toHaveBeenCalledTimes(n)
+    } finally { vi.useRealTimers() }
+  })
+})

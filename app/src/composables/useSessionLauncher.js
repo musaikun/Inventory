@@ -15,7 +15,8 @@ import { shopCode } from './useStore.js'
 import { fetchRoomStatus } from './useSync.js'
 import { feedLive, onFeed } from './useStoreFeed.js'
 
-const FEED_POLL_MS = 60_000
+// 常時接続がつながっている間は取りに行かない。残り時間の表示のため、時計だけ端末の中で進める
+const CLOCK_MS = 60_000
 import { isSessionLocked, deleteConfirmMessage } from '../services/sessionLock.js'
 
 const _localDateKey = (d) => new Date(d).toLocaleDateString('sv-SE')   // YYYY-MM-DD（ローカル日）
@@ -279,26 +280,40 @@ export function useSessionLauncher() {
     liveRoom.value = await fetchRoomStatus(shopCode.value, 'stock')
     liveOrderRoom.value = activeOrderSession.value ? await fetchRoomStatus(shopCode.value, 'order') : null
   }
-  // 店の常時接続（SYNC-2 段2）がつながっている間は「ルームが変わった」で読み直し、見回りは60秒に1回（取りこぼしの保険）。
-  // つながらないときは今までどおり ms ごと
-  let _offFeed = null, _stopWatch = null, _ms = 5000
+  // 店の常時接続（SYNC-2 段2）がつながっている間は「ルームが変わった」の知らせでだけ読み直す（毎分の見回りはしない）。
+  // つなぎ直したとき（hello）も読み直すので、切れていた間の変化は取りこぼさない。
+  // つながらないときだけ ms ごとに取りに行く。画面が見えない間はどちらもしない（戻ったら読み直す）
+  let _offFeed = null, _stopWatch = null, _ms = 5000, _running = false
+  const _visible = () => typeof document === 'undefined' || document.visibilityState !== 'hidden'
   function _arm() {
     if (_timer) clearInterval(_timer)
-    _timer = setInterval(pollRooms, feedLive.value ? FEED_POLL_MS : _ms)
+    _timer = null
+    if (!_visible()) return
+    if (feedLive.value) _timer = setInterval(() => { now.value = Date.now() }, CLOCK_MS)
+    else _timer = setInterval(pollRooms, _ms)
+  }
+  function _onVisible() {
+    if (!_running) return
+    if (_visible()) pollRooms()
+    _arm()
   }
   function startRoomPolling(ms = 5000) {
     stopRoomPolling()
     _ms = ms
+    _running = true
     pollRooms()
     _arm()
     _offFeed = onFeed('rooms', pollRooms)
-    _stopWatch = watch(feedLive, () => { if (_timer) _arm() })
+    _stopWatch = watch(feedLive, () => { if (_running) _arm() })
+    if (typeof document !== 'undefined') document.addEventListener('visibilitychange', _onVisible)
   }
   function stopRoomPolling() {
     if (_timer) clearInterval(_timer)
     _timer = null
+    _running = false
     _offFeed?.(); _offFeed = null
     _stopWatch?.(); _stopWatch = null
+    if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', _onVisible)
   }
 
   // 指定セッションに対応するライブルーム状態に正規化（別セッションのルームは無視）
