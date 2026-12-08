@@ -2,7 +2,7 @@
 // REC-004: 完了した棚卸の操作ログの指紋を、変更の記録（action 'seal'）へ足して記録の封の鎖に入れる。
 import { describe, it, expect } from 'vitest'
 import { createD1 } from './d1Harness.js'
-import { sealSessionAudits, auditSealRow } from '../src/auditSeal.js'
+import { sealSessionAudits, sealCompletedSession, auditSealRow } from '../src/auditSeal.js'
 import { auditDigest } from '../../shared/auditDigest.js'
 import { handlePastImportCreate, handlePastImportCancel } from '../src/pastImport.js'
 import { handleAuditAppend, handleAuditGet } from '../src/storeHandler.js'
@@ -28,15 +28,15 @@ function setup() {
 }
 
 describe('操作ログの指紋（REC-004）', () => {
-  it('完了して10分経った棚卸に1回だけ足す。指紋は端末と同じ計算で合い、一覧には出さない', async () => {
+  it('完了の直後に足す。送り直しでは足さず、遅れて届いた行は毎時の処理が次の指紋に入れる。一覧には出さない', async () => {
     const h = setup()
     h.session('s1', 'active'); await h.audit('s1', 3)
     h.sqlite.prepare("UPDATE sessions SET status = 'completed' WHERE id = 's1'").run()
-    h.complete('s1', new Date(T0).toISOString())
+    h.complete('s1', new Date(T0 - 1000).toISOString())
 
-    expect((await sealSessionAudits(h.db, { nowMs: T0 + 5 * 60_000 })).sealed).toBe(0)   // まだ待つ
-    expect((await sealSessionAudits(h.db, { nowMs: T0 + 11 * 60_000 })).sealed).toBe(1)
-    expect((await sealSessionAudits(h.db, { nowMs: T0 + 70 * 60_000 })).sealed).toBe(0)  // 同じ完了には足さない
+    expect(await sealCompletedSession(h.db, CODE, 's1')).toBe(true)
+    expect(await sealCompletedSession(h.db, CODE, 's1')).toBe(false)          // 同じ完了の送り直し
+    expect((await sealSessionAudits(h.db)).sealed).toBe(0)                     // 拾い直すものも無い
 
     const seal = h.logs().find(l => l.action === 'seal')
     expect(seal.target_id).toBe('s1')
@@ -49,8 +49,23 @@ describe('操作ログの指紋（REC-004）', () => {
     expect(await auditDigest(fromApi)).toBe(seal.changes.digest[1])
     expect(got.every(e => typeof e.createdAt === 'string')).toBe(true)
 
+    // 遅れて届いた行（指紋の後）
+    h.sqlite.prepare(`INSERT INTO session_audit (id, shop_code, session_id, item_name, action, delta, total_qty, unit, entered_by, entered_by_id, at, created_at)
+      VALUES ('9999-z', ?, 's1', 'おそい', 'new', 1, 1, '個', '田中', 'dev-a', 9999, ?)`).run(CODE, new Date(Date.now() + 5000).toISOString())
+    expect((await sealSessionAudits(h.db, { nowMs: Date.now() + 10_000 })).sealed).toBe(1)
+    const seals = h.logs().filter(l => l.action === 'seal')
+    expect(seals.map(x => x.changes.count[1])).toEqual([3, 4])
+    expect((await sealSessionAudits(h.db, { nowMs: Date.now() + 20_000 })).sealed).toBe(0)
+
     const list = await handleChangeLogGet(h.db, CODE, {}, { money: true, admin: true })
     expect(list.changes.some(c => c.action === 'seal')).toBe(false)
+  })
+
+  it('完了から30日より前の棚卸は毎時の処理で見ない', async () => {
+    const h = setup()
+    h.session('old', 'completed'); await h.audit('old', 1)
+    h.complete('old', new Date(T0 - 31 * 86400_000).toISOString())
+    expect((await sealSessionAudits(h.db)).sealed).toBe(0)
   })
 })
 

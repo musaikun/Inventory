@@ -13,6 +13,7 @@ import {
   handleMovementsGet, handleMovementCreate, handleMovementDelete,
 } from './storeHandler.js'
 import { handlePastImportCreate, handlePastImportCancel } from './pastImport.js'
+import { sealCompletedSession } from './auditSeal.js'
 import { handleSessionReopen } from './sessionReopen.js'
 import { handleRegister, handleLogin, handleLogout, verifyAuth, verifyStoreAccess, handlePinChange, extractBearerToken } from './authHandler.js'
 import { handleAccountDelete } from './accountDeletion.js'
@@ -1085,6 +1086,10 @@ async function _fetch(request, env, ctx) {
                 WHERE id = ? AND shop_code = ? AND status = 'completed' AND completed_by IS NULL AND completed_by_id IS NULL`)
                 .bind(who.name, who.id, sessCompleteMatch[1], code).run()
             }
+            // 操作ログの指紋を記録帳へ（REC-004）。完了の応答は待たせない。足し損ねは毎時の処理が拾う
+            const sealJob = sealCompletedSession(env.DB, code, sessCompleteMatch[1])
+              .catch(e => console.warn('[audit] seal on complete failed:', e?.message ?? e))
+            if (ctx?.waitUntil) ctx.waitUntil(sealJob)
           }
           return resultResponse(done, origin, allowedOrigin)
         }
