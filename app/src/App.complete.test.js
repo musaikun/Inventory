@@ -653,7 +653,9 @@ describe('App — snapshot なしで完了APIを呼ぶ経路が無い', () => {
     assertNoUnexpectedAppErrors()
   })
 
-  it('session_ended（まとめ役自身の完了通知）も snapshot 付きで送る', async () => {
+  // 店の仲間（同じ店でログインしてホストとして同じルームにいる端末）の完了通知では、
+  // 自分からは完了を送らない（snapshot 無しの経路を作らない・送り直しの 409 も出さない・User決定 2026-12-08）
+  it('session_ended（ほかの端末の完了通知）では完了を送らず、閉じてホームへ', async () => {
     syncIsActive.value = true
     syncIsHost.value   = true
     await mountApp()
@@ -662,10 +664,8 @@ describe('App — snapshot なしで完了APIを呼ぶ経路が無い', () => {
     await sessionEndedCallback('completed', 'sess-1', 1)
     await settle()
 
-    expect(completeCalls).toBe(1)
-    expect(completeBodies[0].snapshot).toBeTruthy()
-    expect(completeBodies[0].snapshot.sessionId).toBe('sess-1')
-    expect(completeBodies[0].snapshot.items.length).toBeGreaterThan(0)
+    expect(completeCalls).toBe(0)
+    expect(localStorage.getItem(STORAGE_KEYS.pendingSession) || '').not.toContain('sess-1')
   })
 
   it('完了済みセッションをホームで離れる経路も snapshot 付きで送る', async () => {
@@ -1102,7 +1102,7 @@ describe('App — 完了結果不明・session_ended・入力ロック', () => {
     expect(completeCalls).toBe(0)
   })
 
-  it('同じセッションの session_ended は従来どおり完了する', async () => {
+  it('同じセッションの session_ended（ほかの端末が完了）は、完了を送らずに閉じる', async () => {
     syncIsActive.value = true
     syncIsHost.value   = true
     await mountApp()
@@ -1110,8 +1110,7 @@ describe('App — 完了結果不明・session_ended・入力ロック', () => {
     await sessionEndedCallback('completed', 'sess-1', 1)
     await settle()
 
-    expect(completeCalls).toBe(1)
-    expect(completeBodies[0].snapshot.sessionId).toBe('sess-1')
+    expect(completeCalls).toBe(0)
   })
 })
 

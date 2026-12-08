@@ -47,7 +47,8 @@ import { useSessionLauncher } from '../composables/useSessionLauncher.js'
 import { deleteSnapshotFromD1 } from '../composables/useStore.js'
 import { useConfig } from '../composables/useConfig.js'
 import { useHistory } from '../composables/useHistory.js'
-import { settingsSection, showOrderSchedule, orderScheduleFocusId, pendingDiscardId, pendingImportFile } from '../composables/appMenuState.js'
+import { settingsSection, showOrderSchedule, orderScheduleFocusId, pendingDiscardId, pendingDiscardConfirmed, pendingImportFile } from '../composables/appMenuState.js'
+import { canDiscardSession } from '../composables/sessionRights.js'
 import OrderScheduleModal from './OrderScheduleModal.vue'
 import OrderBaseModal from './OrderBaseModal.vue'
 import { useStockView } from '../composables/useStockView.js'
@@ -156,11 +157,14 @@ onMounted(async () => {
   // 続きのある棚卸が1つも無ければ、手元に残った途中の数を捨てさせる（品目の削除が止まらないように・User報告 2026-10-27）
   if (loaded === 'ok' && !launcher.sessions.value.some(s => s.status !== 'completed' && (s.type ?? 'stock') === 'stock')) emit('noOpenStock')
   launcher.startRoomPolling()
-  // 棚卸中・発注中の ☰「破棄」から戻ってきた：その場で破棄の確認を開く
+  // 棚卸中・発注中の破棄ボタンから戻ってきた。確認を済ませていればそのまま破棄、まだなら確認を開く
   const id = pendingDiscardId.value
+  const confirmed = pendingDiscardConfirmed.value
   pendingDiscardId.value = null
+  pendingDiscardConfirmed.value = false
   const target = id ? launcher.sessions.value.find(x => x.id === id && x.status !== 'completed') : null
-  if (target) askDiscard(target)
+  if (target && confirmed) await _discardNow(target)
+  else if (target) askDiscard(target)
 })
 // アプリに戻ってきたら一覧を読み直す。開いたままの画面では、別の端末で完了した棚卸が
 // 「中断中」のまま残って見える（そこから破棄すると完了済みを消してしまう）
@@ -258,6 +262,8 @@ function resume(session) {
 }
 function askDiscard(session) {
   if (!_allowed('stock.discard')) return
+  // 破棄できるのは、始めた人と管理者以上だけ（サーバーも断る・User決定 2026-12-08）
+  if (!canDiscardSession(session)) { notify({ title: '破棄できません', body: '破棄できるのは、始めた人と管理者だけです。' }); return }
   // 再開した棚卸（完了を取り消して続けている）は破棄しない。元の完了の記録ごと消えてしまう（サーバーも断る・2026-11-30）
   if (session?.reopenedAt) { notify({ title: '再開中の棚卸は破棄できません', body: '直し終えたら、もう一度「完了」してください。' }); return }
   sheet.value = { discard: session }
@@ -265,12 +271,15 @@ function askDiscard(session) {
 async function confirmDiscard() {
   const s = sheet.value?.discard
   if (!s) return
-  // 中断中の破棄。消す直前にサーバーを読み直し、完了済みなら消さない（launcher.remove）
+  await _discardNow(s)
+  closeSheet()
+}
+// 中断中の破棄。消す直前にサーバーを読み直し、完了済みなら消さない（launcher.remove）
+async function _discardNow(s) {
   if (await launcher.remove(s, { confirmed: true })) {
     _dropItemsOf(s.id)
     emit('deleteSession', s.id)
   }
-  closeSheet()
 }
 // 破棄して24時間以内のもの（元に戻せる）。残り時間は在庫の帯と同じ間隔で更新される launcher.now で数える
 function discardRemain(d) {
@@ -562,7 +571,7 @@ watch(loading, v => { if (!v) nextTick(() => restoreLayers()) }, { immediate: tr
             <div v-for="s in otherActiveSessions" :key="s.id" class="m-old">
               <span>{{ _hm(s.startedAt) }} 開始 ・ {{ _itemCount(s) }}品目</span>
               <button type="button" class="m-old-btn" @click="resume(s)">再開</button>
-              <button type="button" class="m-old-btn ng" :disabled="deletingId === s.id" @click="askDiscard(s)">破棄</button>
+              <button v-if="canDiscardSession(s)" type="button" class="m-old-btn ng" :disabled="deletingId === s.id" @click="askDiscard(s)">破棄</button>
             </div>
           </template>
           <p v-if="isAuthenticated" class="m-who">ログイン中：{{ currentStaff ? `${currentStaff.name}（${ROLE_LABELS[currentStaff.role]}）` : `${ownerName || 'オーナー'}（オーナー）` }}</p>
@@ -620,7 +629,7 @@ watch(loading, v => { if (!v) nextTick(() => restoreLayers()) }, { immediate: tr
           <div class="sh-t">中断中の棚卸があります</div>
           <div class="sh-s">{{ _hm(activeSession.startedAt) }} 開始 ・ {{ _itemCount(activeSession) }}品目入力済み</div>
           <button class="bb stock" type="button" @click="resume(activeSession)">▶︎<span>続きから再開</span></button>
-          <div class="note">やめる場合は、棚卸の画面の ☰ から破棄できます。</div>
+          <div class="note">やめる場合は、棚卸の画面のごみ箱から破棄できます（始めた人と管理者だけ）。</div>
         </template>
         <!-- 同じ日の2回目 -->
         <template v-else-if="sameDay">
@@ -661,7 +670,7 @@ watch(loading, v => { if (!v) nextTick(() => restoreLayers()) }, { immediate: tr
           <div class="sh-t">中断中の発注があります</div>
           <div class="sh-s">{{ _hm(activeOrderSession.startedAt) }} 開始 ・ {{ _itemCount(activeOrderSession) }}品目</div>
           <button class="bb order" type="button" @click="resume(activeOrderSession)">▶︎<span>続きから再開</span></button>
-          <div class="note">やめる場合は、発注の画面の ☰ から破棄できます。</div>
+          <div class="note">やめる場合は、発注の画面のごみ箱から破棄できます（始めた人と管理者だけ）。</div>
         </template>
         <template v-else>
           <div class="sh-t">発注を始める</div>

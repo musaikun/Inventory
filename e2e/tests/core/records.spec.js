@@ -2,7 +2,7 @@
 // 守るもの: 完了の確定は最初の1要求だけ（session_completions・migration 0016）、完了した棚卸は書き換え・破棄できない、
 // 同じ日の2回が別々に残る（F-001・migration 0012）、別の端末からも同じ記録が読める。
 import { test, expect } from '@playwright/test'
-import { api, newStore, completeStocktake, completeBodyFor } from './client.js'
+import { api, newStore, newStaff, completeStocktake, completeBodyFor } from './client.js'
 
 test('完了した棚卸は、同じ内容の再送だけが通り、内容を変えた再送・書き換え・破棄は断られる', async () => {
   const { code, token } = await newStore()
@@ -53,4 +53,21 @@ test('進行中の棚卸は破棄でき、24時間は元に戻せる（完了し
   expect(JSON.stringify(discarded.body)).toContain(s.body.id)
   const back = await api('POST', `/store/${code}/sessions/${s.body.id}/restore`, { token, body: {} })
   expect(back.status).toBe(200)
+})
+
+test('破棄できるのは、始めた人と管理者以上だけ（User 2026-12-08）', async () => {
+  const { code, token } = await newStore()
+  const a = await newStaff(code, token, '田中', { groups: ['inventory'] })
+  const b = await newStaff(code, token, '佐藤', { groups: ['inventory'] })
+  const s = await api('POST', `/store/${code}/sessions`, { token: a.token, body: { type: 'stock' } })
+  const list = await api('GET', `/store/${code}/sessions`, { token: b.token })
+  expect(list.body.find(x => x.id === s.body.id).startedById).toBeTruthy()
+  const other = await api('DELETE', `/store/${code}/sessions/${s.body.id}`, { token: b.token, body: {} })
+  expect(other.status).toBe(403)
+  expect(other.body.code).toBe('discard_forbidden')
+  const own = await api('DELETE', `/store/${code}/sessions/${s.body.id}`, { token: a.token, body: {} })
+  expect(own.status).toBe(200)
+  const s2 = await api('POST', `/store/${code}/sessions`, { token: a.token, body: { type: 'stock' } })
+  const byOwner = await api('DELETE', `/store/${code}/sessions/${s2.body.id}`, { token, body: {} })
+  expect(byOwner.status).toBe(200)
 })

@@ -24,6 +24,8 @@ export const orderScheduleFocusId = ref(null)
 // 破棄そのものはホームの確認シート（件数の表示・消す直前のサーバー確認）だけが行う。
 // 破棄の入口を増やしても、確認と削除の実装は1つにする（画面遷移図の課題③・2026-10-01）。
 export const pendingDiscardId = ref(null)
+// 棚卸中・発注中の破棄ボタンで、すでに確認を済ませたとき true（ホームで確認を出し直さず破棄する）
+export const pendingDiscardConfirmed = ref(false)
 
 // アカウント削除モーダル（DeleteAccountModal）。設定内の danger 区画から開き、
 // App の戻る/ESC 制御に載せるため共有状態にする。

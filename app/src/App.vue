@@ -102,7 +102,8 @@ import HistoryCalendarPage from './components/HistoryCalendarPage.vue'
 import ConnectionBanner from './components/ConnectionBanner.vue'
 import BusyOverlay from './components/BusyOverlay.vue'
 import { initConnectivity, isOnline } from './composables/useConnectivity.js'
-import { settingsSection, showAxisAssign, axisAssignInitial, axisAssignUnassigned, showDeleteAccount, pendingDiscardId, isBackBlocked } from './composables/appMenuState.js'
+import { settingsSection, showAxisAssign, axisAssignInitial, axisAssignUnassigned, showDeleteAccount, pendingDiscardId, pendingDiscardConfirmed, isBackBlocked } from './composables/appMenuState.js'
+import { canDiscardSession } from './composables/sessionRights.js'
 import { handleBack, initNavHistory, armRootGuard, allowExit, isAtRoot, registerRestorer, restoreLayers } from './composables/nav.js'
 import { useLayerWhile } from './composables/useEscapeKey.js'
 import SessionDetailPage from './components/SessionDetailPage.vue'
@@ -533,8 +534,25 @@ async function onSessionStart(session, mode = 'stock', { room = false } = {}) {
     if (!carriedStock.value) _offerCarryStock()
     showToast('発注確認を開始しました', 2600, 'default')
   }
-  // ホームの開始シートで「みんなで」を選んだ：開始したらそのままルームを作る（QRを出す）
+  // 店のセッションは、ひとりで始めても必ずルームに載せる（スタッフが入っても同期・履歴・完了が揃う・User決定 2026-12-08）
+  if (pendingSession.value?.id !== session?.id) return   // 待つ間に別のセッションへ移った
+  await _autoRoom(session)
+  // ホームの開始シートで「みんなで」を選んだ：ルームの QR を出す
   if (room) onCreateRoomFromMain()
+}
+
+// 店のセッションをルームに載せる。ルームが無い・別のセッションのときは、このセッションで始め直す
+// （手元の在庫と品目を DO へ送る）。届かない（オフライン等）ときは手元だけで続ける
+async function _autoRoom(session) {
+  if (!shopCode.value || !isAuthenticated.value || practiceMode.value || !session?.id) return
+  const rtype = session.type === 'order' ? 'order' : 'stock'
+  try {
+    setExpectedSessionId(session.id)
+    await createRoom(rtype)
+    if (!(syncState.isSessionActive && syncState.sessionId === session.id)) broadcastSessionStart(session.id)
+  } catch (_) {
+    setExpectedSessionId(null)
+  }
 }
 
 // D1 の発注を取り込む（学習データ・履歴カレンダー・未反映の入庫）。
@@ -767,7 +785,9 @@ async function _reconnectToRoom(session) {
     // ここで createRoom で確認すると、ライブでなくても hostToken を発行＝幽霊ルームが残る。
     const status = await fetchRoomStatus(shopCode.value, rtype, session.id).catch(() => null)
     if (!(status?.isActive && status.sessionId === session.id)) {
-      _restoreDraft(session.id)   // ライブルーム無し → 作らずオフライン継続
+      // ライブルーム無し → 下書きを戻してから、このセッションでルームを始める（ひとりで始めた棚卸にも後から入れる）
+      _restoreDraft(session.id)
+      if (status) await _autoRoom(session)
       return
     }
     // 期待セッションIDを設定: joined ハンドラが同一セッション時のみ DO 在庫を適用
@@ -951,6 +971,10 @@ async function onDesktopNavigate(view) {
 // ※ createRoom() を直接呼ぶと session_start が走らず、ゲストが
 //   「セッションが開始されていません」で弾かれるため必ずこの経路を通す。
 const syncAutoCreate = ref(false)
+// 店のセッションはいつもルームに載る（_autoRoom）。まだ自分しかいない間は、ひとりのときの見た目のまま
+// （「招待する」を出し、同期の帯は出さない）。誰かが入ったら帯に切り替わる
+const soloRoom = computed(() => syncActive.value && syncIsHost.value && syncState.isConnected
+  && participantList.value.length <= 1 && !auditLog.some(e => e.enteredById && !_isMyEntry(e)))
 function onCreateRoomFromMain() {
   if (syncActive.value) { showSync.value = true; return }
   if (!shopCode.value) { showToast('招待するには店舗の登録が必要です', 3500, 'warning'); return }
@@ -1255,6 +1279,15 @@ setSessionEndedCallback(async (status, sessionId, itemCount) => {
   const origin = captureLifecycle()
   const wasHost = syncIsHost.value
 
+  // 店の仲間（同じ店でログインして同じルームにいる人）が完了した。自分は完了を送らずに閉じてホームへ
+  // （ひとりで始めた棚卸にスタッフが入っても、ルームと同じに閉じる・User決定 2026-12-08）。
+  // 自分が完了したとき（完了の要求中・完了済み）は下の合流へ
+  if (status === 'completed' && sessionId && sessionId === pendingSession.value?.id && wasHost
+    && isAuthenticated.value && !practiceMode.value && !isCompleted.value && !completing.value && !completionBusy.value) {
+    _closeCompletedByOther()
+    return
+  }
+
   if (status === 'completed' && sessionId && sessionId === pendingSession.value?.id) {
     const req = _buildCompletionRequest()
     if (req.ok) {
@@ -1293,6 +1326,22 @@ setSessionEndedCallback(async (status, sessionId, itemCount) => {
     showToast(msg, 4000, status === 'completed' ? 'join' : 'warning')
   }
 })
+
+// ほかの人が完了したセッションを、この端末で閉じる。完了の記録はサーバーにあり、ホームの履歴で見える
+function _closeCompletedByOther() {
+  const noun = actNoun.value
+  _hostCompletedLeave = true
+  if (syncActive.value) leaveRoom()
+  if (continuousMode.value) onForceStop()
+  clearSession()
+  reset()
+  clearAuditLog()
+  showSync.value = false
+  showChat.value = false
+  showToast(`${noun}が完了しました ✓`, 4000, 'join')
+  _goHomeMain()
+  sessionMode.value = 'stock'
+}
 
 setNewSessionStartedCallback(() => {
   showToast('まとめ役が新しい棚卸を開始したため退室します', 4000, 'warning')
@@ -2286,13 +2335,7 @@ async function onGoHome() {
     return
   }
 
-  const hasData = filledCount.value > 0
-
-  // ホスト中のみ確認（ホストは退出するがルームは残り、ゲストは継続できる）
-  if (!isCompleted.value && syncIsHost.value && syncActive.value) {
-    if (!await _ask({ title: 'ホームに戻りますか？', body: `招待は続き、参加者はそのまま${actNoun.value}を続けられます。`, ok: 'ホームに戻る' })) return
-  }
-
+  // 🏠 はそのまま中断する（確認を出さない・User決定 2026-12-08）。ルームは残り、ほかの人は続けられる
   // ホストでも解散せず退出するだけ（ルームは残りゲストは継続できる）
   if (syncActive.value) leaveRoom()
 
@@ -2404,28 +2447,29 @@ async function _resolveUnknownCompletion() {
 // 棚卸・発注の画面にいる間に手で足した品目へ、そのセッションの印を付ける（破棄で一緒に消す・User決定 2026-10-27）
 watchEffect(() => setItemAddSession(currentView.value === 'session' && !practiceMode.value ? pendingSession.value?.id : null))
 
-// ☰「この棚卸を破棄…」。ここでは消さない。中断してホームへ戻り、ホームの破棄の確認
-// （件数の表示・消す直前にサーバーの状態を確かめる）を開く。破棄の実装を1つに保つため。
+// 破棄（User 2026-12-08）: 🏠 は迷わず中断してホームへ。破棄はヘッダーの専用ボタンから、確認を出してから。
+// 破棄できるのは始めた人と管理者以上（composables/sessionRights.js・サーバーも同じ規則）。
+// 確認のあとホームへ戻り、ホームの破棄（消す直前にサーバーの状態を確かめる）で消す。破棄の実装を1つに保つため
 const canDiscardFromMenu = computed(() =>
   isAuthenticated.value && !practiceMode.value && !isCompleted.value && !!pendingSession.value?.id
-  && !completionBusy.value && !(syncActive.value && !syncIsHost.value))
-// 🏠：中断してホームへ戻るか、この棚卸を破棄するかを訊く（☰ をやめて 🏠 に寄せた・User決定 2026-10-04）。
-// 破棄できない場面（ゲスト・練習・完了済み）は、これまでどおりそのままホームへ
-const leaveAsk = ref(false)
-function onHomeBtn() {
-  if (canDiscardFromMenu.value) { leaveAsk.value = true; return }
-  onGoHome()
-}
-function onLeavePause()   { leaveAsk.value = false; onGoHome() }
-function onLeaveDiscard() { leaveAsk.value = false; onDiscardFromMenu() }
-async function onDiscardFromMenu() {
-  if (_blockedByCompletion()) return
+  && !completionBusy.value && canDiscardSession(pendingSession.value) && !pendingSession.value?.reopenedAt)
+function onHomeBtn() { onGoHome() }
+async function onDiscardBtn() {
+  if (_blockedByCompletion() || !canDiscardFromMenu.value) return
+  const n = sessionMode.value === 'order' ? Object.keys(orderDraft.value).length : filledCount.value
+  const ok = await _ask({
+    title: `この${actNoun.value}を破棄しますか？`,
+    body: `入力済みの ${n}品目と変更履歴を破棄します。履歴には残りません。\n24時間以内なら、ホームの「${actNoun.value}」から元に戻して始められます。\nあとで続けるだけなら、🏠 で中断してください。`,
+    ok: '破棄する', danger: true,
+  })
+  if (!ok) return
   const id = pendingSession.value?.id
   if (!id) return
   pendingDiscardId.value = id
+  pendingDiscardConfirmed.value = true
   await onGoHome()
   // ホームへ戻れなかった（確認で取りやめ等）なら、破棄の予約も取り消す
-  if (currentView.value === 'session') pendingDiscardId.value = null
+  if (currentView.value === 'session') { pendingDiscardId.value = null; pendingDiscardConfirmed.value = false }
 }
 
 // 完了後に新規棚卸を開始
@@ -2433,7 +2477,7 @@ async function onStartNew() {
   if (_blockedByCompletion()) return
   // ホスト中はルームを解散してから開始（ゲストと在庫が乖離するのを防ぐ）
   if (syncIsHost.value && syncActive.value) {
-    if (!await _ask({ title: '新しい棚卸を始めますか？', body: 'いまの招待は終わります。', ok: '終えて始める', danger: true })) return
+    if (!soloRoom.value && !await _ask({ title: '新しい棚卸を始めますか？', body: 'いまの招待は終わります。', ok: '終えて始める', danger: true })) return
     _markSelfDissolve()
     const origin     = captureLifecycle()
     const connection = captureSyncConnection()
@@ -3444,7 +3488,6 @@ useLayerWhile(() => candidateState.value, () => onCancelCandidate())
 useLayerWhile(() => showNameModal.value, () => { showNameModal.value = false })
 useLayerWhile(() => showFeedback.value, () => { showFeedback.value = false })
 useLayerWhile(() => showReview.value, () => dismissReview())
-useLayerWhile(() => leaveAsk.value, () => { leaveAsk.value = false })
 registerRestorer('view', v => { if (v === 'history' && isAuthenticated.value) openPage('history') })
 
 </script>
@@ -3558,6 +3601,7 @@ registerRestorer('view', v => { if (v === 'history' && isAuthenticated.value) op
       <header class="app-header">
         <div class="header-left">
           <button v-if="isAuthenticated" class="settings-btn home-btn" :disabled="completing" @click="onHomeBtn" :title="leaveSessionTitle"><LineIcon :name="leaveSessionIcon" /></button>
+          <button v-if="canDiscardFromMenu" class="settings-btn discard-btn" type="button" :disabled="completing" :title="`この${actNoun}を破棄`" :aria-label="`この${actNoun}を破棄`" @click="onDiscardBtn"><LineIcon name="trash" /></button>
           <span v-if="practiceMode" class="practice-chip"><LineIcon name="target" /> 練習モード</span>
         </div>
         <div class="header-right">
@@ -3566,7 +3610,7 @@ registerRestorer('view', v => { if (v === 'history' && isAuthenticated.value) op
           <div class="date">{{ dateStr }}</div>
           <!-- 同期中はステータス表示（タップで詳細）。未同期時はメニューから開く -->
           <button
-            v-if="syncActive"
+            v-if="syncActive && !soloRoom"
             class="settings-btn sync-btn active"
             @click="showSync = true"
             :title="`招待 ${syncState.roomCode}（${participantList.length}名）`"
@@ -3575,14 +3619,14 @@ registerRestorer('view', v => { if (v === 'history' && isAuthenticated.value) op
           </button>
           <!-- ひとりで数えているとき、途中からスタッフを呼ぶ入口（大きなカードはやめて小さく・User決定 2026-10-04） -->
           <button
-            v-if="!syncActive && !isCompleted && shopCode && !practiceMode"
+            v-if="(!syncActive || soloRoom) && !isCompleted && shopCode && !practiceMode"
             class="room-mini" type="button" @click="onCreateRoomFromMain" title="招待して、スタッフのスマホをつなぐ"
           ><LineIcon name="users" /> 招待する</button>
         </div>
       </header>
 
       <!-- 同期中バナー -->
-      <div v-if="syncActive" class="sync-banner" :class="{ offline: !syncState.isConnected }">
+      <div v-if="syncActive && !soloRoom" class="sync-banner" :class="{ offline: !syncState.isConnected }">
         <div class="sync-banner-top">
           <span class="sync-banner-dot"></span>
           <span class="sync-banner-text">
@@ -3758,7 +3802,7 @@ registerRestorer('view', v => { if (v === 'history' && isAuthenticated.value) op
         fill-height
         :inventory="inventory"
         :filled-count="filledCount"
-        :progress-tappable="!syncActive && !practiceMode"
+        :progress-tappable="!practiceMode && (!syncActive || participantList.length <= 1)"
         @progress-tap="openMyHistory"
         :read-only="inputLocked"
         :recount-flags="recountFlags"
@@ -3932,20 +3976,6 @@ registerRestorer('view', v => { if (v === 'history' && isAuthenticated.value) op
 
     <!-- ── 名前設定モーダル（ルーム参加前） ── -->
     <!-- 終了確認。戻るで最後の1枚まで来たときだけ出る -->
-    <!-- 🏠：中断してホームへ ／ この棚卸を破棄（☰ の代わり） -->
-    <div v-if="leaveAsk" class="modal-overlay" @click.self="leaveAsk = false">
-      <div class="modal-sheet leave-sheet" role="dialog" aria-modal="true" :aria-label="`${actNoun}を離れる`">
-        <div class="sheet-handle"></div>
-        <button class="leave-btn" type="button" :disabled="completing" @click="onLeavePause">
-          <span class="leave-ico" aria-hidden="true"><LineIcon name="pause" /></span><span>中断してホームへ<small>入力した数は残り、ホームの「{{ actNoun }}を再開」から続けられます</small></span>
-        </button>
-        <button class="leave-btn ng" type="button" :disabled="completing" @click="onLeaveDiscard">
-          <span class="leave-ico" aria-hidden="true"><LineIcon name="trash" /></span><span>この{{ actNoun }}を破棄…<small>確認のあとで破棄します（24時間は元に戻せます）</small></span>
-        </button>
-        <button class="leave-cancel" type="button" @click="leaveAsk = false">キャンセル</button>
-      </div>
-    </div>
-
     <div v-if="showExitConfirm" class="name-modal-overlay exit-modal-overlay" @click.self="onCancelExit">
       <div class="name-modal-sheet" role="dialog" aria-modal="true" aria-label="アプリを終了しますか？">
         <div class="sheet-handle"></div>
@@ -4166,18 +4196,8 @@ registerRestorer('view', v => { if (v === 'history' && isAuthenticated.value) op
 </template>
 
 <style scoped>
-/* 🏠 の2択（中断してホームへ ／ 破棄） */
-.leave-sheet { display: grid; gap: 10px; padding-bottom: 20px; }
-.leave-btn {
-  display: flex; align-items: center; gap: 12px; width: 100%; min-height: 60px; padding: 10px 14px; text-align: left; cursor: pointer;
-  border: 1.5px solid var(--border); border-radius: 14px; background: var(--surface); color: var(--text); font: inherit;
-}
-.leave-btn span:last-child { display: flex; flex-direction: column; gap: 2px; font-size: 15px; font-weight: 800; }
-.leave-btn small { font-size: 11.5px; font-weight: 600; color: var(--text-muted); }
-.leave-btn.ng { border-color: #fca5a5; color: #b91c1c; }
-.leave-btn:disabled { opacity: .6; cursor: default; }
-.leave-ico { flex: none; font-size: 20px; }
-.leave-cancel { min-height: 44px; border: none; background: none; color: var(--text-muted); font: inherit; font-size: 14px; cursor: pointer; }
+/* 棚卸・発注中の破棄（始めた人と管理者以上だけ・確認を挟む）。目立たせない */
+.discard-btn { color: var(--text-muted); }
 /* ひとりのときの「みんなで」（ルーム作成）。大きなカードの代わりに見出しの右に小さく */
 .room-mini {
   flex: none; height: 34px; padding: 0 12px; border-radius: 999px; border: 1.5px solid rgba(255, 255, 255, .7);

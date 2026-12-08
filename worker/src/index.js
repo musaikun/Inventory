@@ -765,6 +765,7 @@ async function _fetch(request, env, ctx) {
               await env.DB.prepare('UPDATE sessions SET started_by = ?, started_by_id = ? WHERE id = ? AND shop_code = ?')
                 .bind(who.name, who.id, created.id, code).run()
               created.startedBy = who.name
+              created.startedById = who.id || null
             }
           }
           return resultResponse(created, origin, allowedOrigin)
@@ -994,6 +995,14 @@ async function _fetch(request, env, ctx) {
           if (deny) return deny
           const denyP = await _requirePerm(env.DB, request, code, 'stock.discard', origin, allowedOrigin)
           if (denyP) return denyP
+          // 破棄できるのは、始めた人と管理者以上（User 2026-12-08）。始めた人が分からない古い行は管理者以上だけ
+          const whoD = await _actor(env.DB, request, code, {})
+          if (whoD.ctx && !whoD.admin) {
+            const row = await env.DB.prepare('SELECT started_by_id FROM sessions WHERE id = ? AND shop_code = ?').bind(sessMatch[1], code).first()
+            if (row && row.started_by_id !== whoD.id) {
+              return jsonResponse({ code: 'discard_forbidden', error: '破棄できるのは、始めた人と管理者だけです' }, 403, origin, allowedOrigin)
+            }
+          }
           // 本文（取り戻すための下書き）は任意。無い・読めないときは空として扱う
           let body = {}
           try { const t = await request.text(); body = t ? JSON.parse(t) : {} } catch (_) { body = {} }

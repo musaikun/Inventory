@@ -107,9 +107,9 @@ describe('発注セッションの戻る', () => {
     const leave = host.querySelector('.home-btn')
     expect(leave.querySelector('svg'), 'ホームの線のアイコン').not.toBeNull()
     expect(leave.getAttribute('title')).toBe('ホームに戻る')
+    // 🏠 はそのまま中断してホームへ（何も訊かない・User決定 2026-12-08）
     await click(leave)
-    // 🏠 は「中断してホームへ／破棄」を訊く（☰ をやめた・2026-10-04）
-    await click([...document.querySelectorAll('.leave-btn')].find(b => b.textContent.includes('中断してホームへ')))
+    await flush(10)
 
     expect(movementPage()).toBeNull()
     expect(host.querySelector('.ht-grid')).not.toBeNull()   // ホームに戻っている
@@ -124,7 +124,7 @@ describe('発注セッションの戻る', () => {
     const leave = host.querySelector('.home-btn')
     expect(leave.getAttribute('title')).toBe('ホームに戻る')
     await click(leave)
-    await click([...document.querySelectorAll('.leave-btn')].find(b => b.textContent.includes('中断してホームへ')))
+    await flush(10)
     expect(host.querySelector('.ht-grid')).not.toBeNull()
   }, 20000)
 
@@ -139,9 +139,8 @@ describe('発注セッションの戻る', () => {
   }, 20000)
 })
 
-// 棚卸中・発注中の ☰ に「中断してホームへ」「破棄…」（画面遷移図の課題③・2026-10-01）。
-// 破棄はその場で消さず、ホームの破棄の確認（件数・消す直前のサーバー確認）を開く。
-describe('セッションの ☰ から中断・破棄', () => {
+// 棚卸中・発注中の 🏠 は中断だけ。破棄は別のごみ箱ボタンから、確認を挟んで（User決定 2026-12-08）。
+describe('セッションの中断・破棄', () => {
   let created = []
   async function mountWithSessions() {
     window.history.replaceState({}, '', '/')
@@ -169,18 +168,14 @@ describe('セッションの ☰ から中断・破棄', () => {
     cfg.addItem('トマト', 120, '野菜', '個')
     await flush()
   }
-  // ☰ はやめた。🏠 が「中断してホームへ／この棚卸を破棄」を訊く（User決定 2026-10-04）
-  async function openLeave() { await click(host.querySelector('.home-btn')) }
-  const leaveBtn = label => [...document.querySelectorAll('.leave-btn')].find(b => b.textContent.includes(label))
-
-  it('ヘッダーに ☰ は無く、🏠 の「中断してホームへ」でホームに戻り、棚卸のボタンが「再開」になる', async () => {
+  it('ヘッダーに ☰ は無く、🏠 を押すとそのまま中断してホームに戻り、棚卸のボタンが「再開」になる', async () => {
     await mountWithSessions()
     await click(await goShortcut('棚卸'))
     await click(host.querySelector('.sh .bb.stock'))
     expect(host.querySelector('.am-btn')).toBeNull()
-    await openLeave()
-    await click(leaveBtn('中断してホームへ'))
+    await click(host.querySelector('.home-btn'))
     await flush(10)
+    expect(document.querySelector('.leave-btn')).toBeNull()
     expect((await goShortcut('棚卸'))?.textContent).toContain('中断中')
   }, 20000)
 
@@ -192,17 +187,25 @@ describe('セッションの ☰ から中断・破棄', () => {
     expect(host.querySelector('.app-header .room-mini')?.textContent).toContain('招待する')
   }, 20000)
 
-  it('🏠 の「破棄…」はホームへ戻って破棄の確認を開く（その場では消さない）', async () => {
+  it('ごみ箱は確認を挟む。やめると消さず、「破棄する」でホームへ戻って消す', async () => {
+    const { confirmState, answerConfirm } = await import('./composables/askConfirm.js')
     await mountWithSessions()
     await click(await goShortcut('棚卸'))
     await click(host.querySelector('.sh .bb.stock'))
-    await openLeave()
-    await click(leaveBtn('この棚卸を破棄'))
-    await flush(10)
+    const bin = host.querySelector('.discard-btn')
+    expect(bin, '始めた人（オーナー）にはごみ箱が出る').not.toBeNull()
+    const deletes = () => apiFetchMock.mock.calls.filter(([, o]) => o?.method === 'DELETE')
+    // やめる → 何も消さず棚卸のまま
+    await click(bin)
+    expect(confirmState.value?.title).toContain('この棚卸を破棄しますか')
+    answerConfirm(false); await flush(10)
+    expect(host.querySelector('.discard-btn')).not.toBeNull()
+    expect(deletes()).toHaveLength(0)
+    // 破棄する → ホームへ戻り、確認を出し直さずに消す
+    await click(host.querySelector('.discard-btn'))
+    answerConfirm(true); await flush(20)
     expect(host.querySelector('.ht-grid')).not.toBeNull()
-    expect(host.querySelector('.sh').textContent).toContain('破棄')
-    const deletes = apiFetchMock.mock.calls.filter(([, o]) => o?.method === 'DELETE')
-    expect(deletes).toHaveLength(0)
+    expect(deletes().length).toBeGreaterThan(0)
   }, 20000)
 
   // ルームを作らなくても、名前をタップしたときと同じ「担当者ごとの変更履歴」を見られる（User 2026-10-02）

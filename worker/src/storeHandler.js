@@ -827,7 +827,7 @@ const PREV_CANDIDATE_LIMIT = 5
 // GET /store/:code/sessions
 export async function handleSessionsGet(db, code) {
   const rows = await db.prepare(`
-    SELECT id, shop_code, started_at, ended_at, status, item_count, type, import_batch_id, started_by, completed_by,
+    SELECT id, shop_code, started_at, ended_at, status, item_count, type, import_batch_id, started_by, started_by_id, completed_by,
       reopened_at, reopen_as_of,
       (SELECT COUNT(*) FROM session_reopens r WHERE r.shop_code = sessions.shop_code AND r.session_id = sessions.id) AS reopen_count
     FROM sessions WHERE shop_code = ? AND deleted_at IS NULL ORDER BY started_at DESC LIMIT 50
@@ -845,6 +845,7 @@ export async function handleSessionsGet(db, code) {
     importBatchId: r.import_batch_id ?? null,
     // 始めた人・完了した人（段 2-2。0023 より前のセッションは null）
     startedBy:   r.started_by || null,
+    startedById: r.started_by_id || null,   // 破棄できるのは始めた人と管理者以上（User 2026-12-08）
     completedBy: r.completed_by || null,
     // 完了を取り消して再開している（reopenedAt）・この時点の棚卸として直す（reopenAsOf）・再開した回数（migration 0039）
     reopenedAt:  r.reopened_at || null,
