@@ -63,6 +63,13 @@
   （同期の帯を出さず「招待する」を出す）。
 - 店の仲間（同じ店でログインしてホストとして同じルームにいる端末）は、ほかの端末の`session_ended(completed)`で
   完了を送らずにルームを離れてホームへ戻る（`_closeCompletedByOther`）。完了の要求中・完了済みの端末だけが従来どおり完了へ合流する。
+- **ゲストの受付を止める**（User決定 2026-12-08）。ルームがいつもあるので、招待は QR・URL を出すだけ。以前の「受付終了」
+  （ルームを解散）はやめ、ホストの`guests_closed{closed}`でDO storageの`guestsClosed`を立てる。立っている間はゲストの`join`を
+  `error guests_closed`で断り、入っているゲストには`guests_closed`を送って外す。ホスト（店のスタッフ）は入れる。
+  全員へ`guests_state{closed}`、`joined`にも`guestsClosed`。新しいsession IDの`session_start`で下ろす（同じIDの再開では残す）。
+- **生存確認はDOを起こさない**（2026-12-08）。端末の25秒ごとの`{"type":"ping"}`は`setWebSocketAutoResponse`で`{"type":"pong"}`を返す
+  （hibernationのまま・storageへ書かない）。ルームの寿命（24時間）は`alarm()`が参加中の接続の自動応答の時刻を見て、
+  寿命の内なら延ばす。以前はpingのたびにDOが起き、alarmを書き直していた。
 
 ### account削除
 

@@ -168,11 +168,18 @@ export function keepImagesFromPrevious(next, src, prev) {
   return next
 }
 
+const PING_FRAME = JSON.stringify({ type: 'ping' })
+const PONG_FRAME = JSON.stringify({ type: 'pong' })
+
 export class RoomDO {
   constructor(state, env) {
     this.state = state
     this.env   = env
     this._itemAddRequests = new Map()  // requestId → requesting WS (in-memory only)
+    // 生存確認（25秒ごと）は DO を起こさずに返す（hibernation のまま・2026-12-08）。
+    // 端末は JSON.stringify({ type: 'ping' }) を送るので、その文字列そのままで照合する。
+    // ルームの寿命は alarm() が応答の時刻（getWebSocketAutoResponseTimestamp）を見て延ばす
+    try { state.setWebSocketAutoResponse(new WebSocketRequestResponsePair(PING_FRAME, PONG_FRAME)) } catch (_) {}
   }
 
   async fetch(request) {
@@ -398,6 +405,12 @@ export class RoomDO {
             ws.close(1008, 'Session not active')
             return
           }
+          // まとめ役がゲストの受付を止めている（店のスタッフ＝ホストは入れる・2026-12-08）
+          if (await this.state.storage.get('guestsClosed')) {
+            ws.send(JSON.stringify({ type: 'error', code: 'guests_closed' }))
+            ws.close(1008, 'Guests closed')
+            return
+          }
           // 招待リンク検証: 現在のセッションIDと一致する鍵を持つゲストのみ許可。
           // 古いURL（別セッションID）や鍵なし参加（店舗コード手入力）は拒否する。
           const sid = await this.state.storage.get('sessionId')
@@ -464,7 +477,7 @@ export class RoomDO {
         const recordId = await this._recordIdFor({ deviceId, deviceName, actorId })
         ws.serializeAttachment({ joined: true, deviceId, deviceName, actorId: recordId, isHost: isVerifiedHost, ...(noMoney ? { noMoney: true } : {}) })
 
-        const [inventory, orders, recountFlags, config, messages, auditLog, isActive, sessionId, notes, rev] = await Promise.all([
+        const [inventory, orders, recountFlags, config, messages, auditLog, isActive, sessionId, notes, rev, guestsClosed] = await Promise.all([
           this.state.storage.get('inventory').then(v => v ?? {}),
           this.state.storage.get('orders').then(v => v ?? {}),
           this.state.storage.get('recountFlags').then(v => v ?? {}),
@@ -475,12 +488,13 @@ export class RoomDO {
           this.state.storage.get('sessionId').then(v => v ?? ''),
           this.state.storage.get('notes').then(v => v ?? {}),
           this.state.storage.get(REV_KEY).then(v => v ?? 0),
+          this.state.storage.get('guestsClosed').then(v => !!v),
         ])
         const participants = this._getParticipants()
 
         const joinedMsg = {
           type: 'joined', inventory, orders, recountFlags, notes, config, participants, messages, auditLog,
-          isSessionActive: isActive, sessionId, actorId: recordId, rev,
+          isSessionActive: isActive, sessionId, actorId: recordId, rev, guestsClosed,
           ...(newHostToken ? { hostToken: newHostToken } : {}),
         }
         // ゲストには単価を渡さない（S-G）。ホスト検証済みで金額を見られる人だけ全量。
@@ -790,6 +804,26 @@ export class RoomDO {
         break
       }
 
+      // ゲストの受付を止める／再開する（ホストだけ）。止めると入っているゲストも外す。
+      // ルームは残し、店のスタッフ（ホスト）は続けられる（「受付終了」で解散していたのをやめた・2026-12-08）
+      case 'guests_closed': {
+        if (!this._isHost(ws)) return
+        const closed = !!msg.closed
+        await this.state.storage.put('guestsClosed', closed)
+        if (closed) {
+          for (const w of this.state.getWebSockets()) {
+            const a = w.deserializeAttachment()
+            if (!a?.joined || a.isHost) continue
+            try { w.send(JSON.stringify({ type: 'guests_closed' })) } catch (_) {}
+            try { w.serializeAttachment({ ...a, joined: false, leftCleanly: true }) } catch (_) {}
+            try { w.close(1000, 'Guests closed') } catch (_) {}
+          }
+        }
+        this._broadcast({ type: 'guests_state', closed })
+        this._broadcast({ type: 'participants', list: this._getParticipants() })
+        break
+      }
+
       case 'dissolve': {
         if (!this._isHost(ws)) return
         this._broadcast({ type: 'dissolved' }, ws)
@@ -834,6 +868,8 @@ export class RoomDO {
           this.state.storage.put('isActive',  true),
           this.state.storage.put('sessionId', newId),
         ]
+        // 新しいセッションでは、ゲストの受付を開け直す（前の棚卸で止めたまま残さない）
+        if (!isResume) puts.push(this.state.storage.delete('guestsClosed'))
 
         let broadcastInv    = {}
         let broadcastOrders = {}
@@ -1040,6 +1076,13 @@ export class RoomDO {
   }
 
   async alarm() {
+    // 参加中の端末が生存確認を続けている（自動応答した時刻が寿命の内）なら、ルームは使われている。延ばして残す
+    const now = Date.now()
+    const alive = this.state.getWebSockets().some(ws => {
+      if (!this._isJoined(ws)) return false
+      try { const t = this.state.getWebSocketAutoResponseTimestamp?.(ws); return !!t && now - t.getTime() < ROOM_TTL_MS } catch (_) { return false }
+    })
+    if (alive) { await this.state.storage.setAlarm(now + ROOM_TTL_MS); return }
     // 操作ログを D1 へ書き切るまで消さない（REC-002）。書けなければ10分後にもう一度（6回まで）
     if (!(await this._flushD1())) {
       const tries = ((await this.state.storage.get('d1Retry')) ?? 0) + 1

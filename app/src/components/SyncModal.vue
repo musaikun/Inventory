@@ -3,7 +3,7 @@ import { askConfirm } from '../composables/askConfirm.js'
 import LineIcon from './LineIcon.vue'
 import { ref, computed, onMounted, nextTick } from 'vue'
 import QRCode from 'qrcode'
-import { useSync } from '../composables/useSync.js'
+import { useSync, setGuestsClosed } from '../composables/useSync.js'
 import { deviceName, setDeviceName } from '../composables/useDeviceId.js'
 import { useEscapeKey } from '../composables/useEscapeKey.js'
 import { isAuthenticated, createSession } from '../composables/useAuth.js'
@@ -26,16 +26,21 @@ const { pendingSession, markActive, begin } = useSession()
 useEscapeKey(() => emit('close'))
 const {
   state, participantList, isHost, isGuest,
-  createRoom, leaveRoom, dissolveRoom, getShareUrl,
+  createRoom, leaveRoom, getShareUrl,
 } = useSync()
 
-// 受付終了（保存せずルームを閉じる・ゲスト全員退室）
-async function onCloseRoom() {
-  const guestCount = participantList.value.length - 1
-  if (!await askConfirm({ title: '招待を終えますか？', body: guestCount > 0 ? '参加者は全員退室します。' : '', ok: '招待を終える', danger: true })) return
-  await dissolveRoom()
-  view.value = 'home'
-  emit('close')
+// ゲストの受付を止める／再開する（User決定 2026-12-08）。ルームは解散しない（店のスタッフはそのまま続ける）。
+// 止めると、招待リンク／QRで入っているゲストは外れ、新しく入れない。以前の「受付終了」はルームごと解散していた
+async function onToggleGuests() {
+  if (!state.guestsClosed) {
+    const guests = participantList.value.filter(p => !p.isHost).length
+    if (!await askConfirm({
+      title: 'ゲストの受付を止めますか？',
+      body: `招待リンク／QRでは入れなくなります。${guests > 0 ? `\n入っているゲスト（${guests}人）は退室します。` : ''}\n店のスタッフはこのまま続けられます。`,
+      ok: '受付を止める', danger: true,
+    })) return
+  }
+  setGuestsClosed(!state.guestsClosed)
 }
 
 // ── UI state ─────────────────────────────────────────────────────────────────
@@ -239,18 +244,19 @@ function onShareMail() {
         <div class="sheet-title">招待する</div>
 
         <!-- 参加受付状態 -->
-        <div class="accepting-card">
+        <div class="accepting-card" :class="{ closed: state.guestsClosed }">
           <div class="accepting-info">
             <span class="accepting-dot"></span>
             <div>
-              <div class="accepting-status">参加を受け付け中</div>
-              <div class="accepting-sub">下の招待リンク／QRを共有して参加してもらいます</div>
+              <div class="accepting-status">{{ state.guestsClosed ? 'ゲストの受付を止めています' : '参加を受け付け中' }}</div>
+              <div class="accepting-sub">{{ state.guestsClosed ? '招待リンク／QRでは入れません。店のスタッフは入れます' : '下の招待リンク／QRを共有して参加してもらいます' }}</div>
             </div>
           </div>
-          <button class="accepting-btn" @click="onCloseRoom">受付終了</button>
+          <button class="accepting-btn" :class="{ reopen: state.guestsClosed }" type="button" @click="onToggleGuests">{{ state.guestsClosed ? '受付を再開' : '受付を止める' }}</button>
         </div>
 
         <!-- 招待リンク共有 -->
+        <template v-if="!state.guestsClosed">
         <div class="share-section">
           <div class="share-label">招待リンクを送る</div>
           <button class="share-url-row" @click="onCopyUrl">
@@ -278,6 +284,7 @@ function onShareMail() {
           <img :src="qrDataUrl" alt="参加QR" class="qr-img" />
           <div class="qr-hint">このQRコードを読み取ると参加できます</div>
         </div>
+        </template>
 
         <div class="participants-section">
           <div class="participants-title">参加者（{{ participantList.length }}名）</div>
@@ -445,6 +452,10 @@ function onShareMail() {
   -webkit-tap-highlight-color: transparent;
 }
 .accepting-btn:active { background: #fef2f2; }
+.accepting-card.closed { background: var(--surface-2, #f1f5f9); border-color: var(--border, #cbd5e1); }
+.accepting-card.closed .accepting-dot { background: #94a3b8; animation: none; }
+.accepting-card.closed .accepting-status, .accepting-card.closed .accepting-sub { color: var(--text-muted, #64748b); }
+.accepting-btn.reopen { color: var(--primary, #0e7490); border-color: var(--primary, #0e7490); }
 
 /* ── 招待リンク共有 ── */
 .share-section {

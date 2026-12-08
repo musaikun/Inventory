@@ -1187,7 +1187,7 @@ function _consumeSelfDissolve() {
   return !!token && !isSyncConnectionStale(token)
 }
 
-setGuestLeaveCallback(() => {
+setGuestLeaveCallback((reason) => {
   showSync.value = false
   showChat.value = false
   clearSession()
@@ -1195,7 +1195,9 @@ setGuestLeaveCallback(() => {
   clearConfig()
   clearAuditLog()
   guestReported.value = false
-  if (!_hostCompletedLeave) {
+  if (reason === 'guests_closed') {
+    showToast('まとめ役がゲストの受付を止めたため、退室しました', 5000, 'warning')
+  } else if (!_hostCompletedLeave) {
     showToast('退出しました', 2500, 'leave')
   }
   _hostCompletedLeave = false

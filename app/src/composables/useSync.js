@@ -123,6 +123,7 @@ const state = reactive({
   sessionId:       null,   // 現在のセッションID（D1）
   actorId:         null,   // このルームで自分の履歴に付く ID（DO が決める。ログインしていないゲストは名前で寄せた ID）
   isSessionActive: false,  // DO側のセッションアクティブフラグ
+  guestsClosed:    false,  // まとめ役がゲストの受付を止めている（店のスタッフは入れる・2026-12-08）
 })
 
 // 種類ごとにDOを分けるためのURLクエリ（棚卸は無し・発注は ?type=order）
@@ -178,6 +179,7 @@ const WS_ERROR_MESSAGES = {
   name_taken:         'この端末名はこの招待の中で使用されています。設定から別の名前に変更してください。',
   auth_failed:        'まとめ役の確認に失敗しました。この端末はまとめ役の権限がありません。',
   invalid_link:       'この招待リンクは無効です。最新の招待リンク／QRをまとめ役から受け取ってください。',
+  guests_closed:      'まとめ役が招待の受付を止めています。まとめ役に再開してもらってください。',
 }
 
 // ── deviceName 変更を即時反映 ─────────────────────────────────────────────────
@@ -406,6 +408,13 @@ export function broadcastSessionStart(sessionId) {
   _ws.send(JSON.stringify({ type: 'session_start', sessionId, inventory: inv, config: cfg, recountFlags: flags, orders, notes }))
 }
 
+/** ゲストの受付を止める（true）／再開する（false）。ホストだけが送れる（DO も確かめる） */
+export function setGuestsClosed(closed) {
+  if (_ws?.readyState !== WebSocket.OPEN) return false
+  _ws.send(JSON.stringify({ type: 'guests_closed', closed: !!closed }))
+  return true
+}
+
 export function broadcastSessionEnd(status = 'completed') {
   if (_ws?.readyState !== WebSocket.OPEN) return
   _ws.send(JSON.stringify({ type: 'session_end', status }))
@@ -570,7 +579,7 @@ function _updateParticipants(list, notify = false) {
         if (entry.enteredById === p.deviceId || (p.actorId && entry.enteredById === p.actorId)) entry.enteredBy = newName
       }
     }
-    participants[p.deviceId] = { name: p.deviceName, actorId: p.actorId || p.deviceId, isMe: p.deviceId === deviceId, isDone: !!p.isDone }
+    participants[p.deviceId] = { name: p.deviceName, actorId: p.actorId || p.deviceId, isMe: p.deviceId === deviceId, isDone: !!p.isDone, isHost: !!p.isHost }
   }
 }
 
@@ -599,6 +608,7 @@ function _resetClientState() {
   state.sessionId       = null
   state.actorId         = null
   state.isSessionActive = false
+  state.guestsClosed    = false
   Object.keys(participants).forEach(k => delete participants[k])
   Object.keys(typingMap).forEach(k => { clearTimeout(typingMap[k]?._timer); delete typingMap[k] })
   messages.splice(0, messages.length)
@@ -683,6 +693,7 @@ function _handleMessage(msg) {
       _discAt = 0; _discRev = null
       _lastRev = Number.isFinite(msg.rev) ? msg.rev : 0   // joined は全体を渡すので、ここからの版
 
+      state.guestsClosed = !!msg.guestsClosed
       state.actorId = msg.actorId || null
       _updateParticipants(msg.participants ?? [])
       participants[deviceId] = { name: deviceName.value || '名前未設定', actorId: myRecordId(), isMe: true }
@@ -876,6 +887,21 @@ function _handleMessage(msg) {
       _addSysMsg(msg.status === 'completed' ? '棚卸セッションが完了しました ✓' : 'セッションが中断されました')
       _onSessionEnded?.(msg.status, msg.sessionId, msg.itemCount)
       break
+
+    case 'guests_state':
+      state.guestsClosed = !!msg.closed
+      break
+
+    // ゲスト: まとめ役が受付を止めた。ルームから外れる（再接続しない）
+    case 'guests_closed': {
+      if (state.mode !== 'joining') break
+      state.mode     = 'idle'
+      state.roomCode = null
+      if (_ws) { try { _ws.close(1000, 'Guests closed') } catch (_) {} ; _ws = null }
+      _resetClientState()
+      _onGuestLeave?.('guests_closed')
+      break
+    }
 
     case 'dissolved':
       _addSysMsg('招待が終わりました')
@@ -1180,6 +1206,7 @@ export function useSync() {
       actorId: info.actorId || id,
       isMe: id === deviceId,
       isDone: !!info.isDone,
+      isHost: info.isMe ? state.mode === 'hosting' : !!info.isHost,
     }))
   )
 
