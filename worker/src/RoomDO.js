@@ -20,8 +20,9 @@ const AUDIT_PREFIX = 'audit:'
 const GUEST_ACTORS_KEY = 'guestActors'
 // 操作ログを D1（session_audit）へ書く前の控え（REC-002）。書けたものから消す。
 // ルームが消える（24時間の alarm・解散）前に書き切る。端末の送信（useAuditSync）は予備として残る（同じ id は重ならない）。
-const D1_OUTBOX_KEY = 'd1Outbox'
-const D1_OUTBOX_MAX = 5_000
+// 1件1キー（`d1o:` + 記録 id）。1つの配列に溜めると、D1 が長く落ちたとき DO の値の大きさの上限に当たり、
+// 在庫の保存まで失敗する
+const D1_OUTBOX_PREFIX = 'd1o:'
 const D1_FLUSH_PER_BATCH = 200
 const D1_ALARM_RETRY_MS = 10 * 60 * 1000
 const D1_ALARM_RETRY_MAX = 6
@@ -1286,10 +1287,10 @@ export class RoomDO {
     if (!this.env?.DB) return
     const sessionId = await this.state.storage.get('sessionId')
     if (!sessionId) return
-    const box = (await this.state.storage.get(D1_OUTBOX_KEY)) ?? []
-    box.push({ sessionId, entry })
-    if (box.length > D1_OUTBOX_MAX) box.splice(0, box.length - D1_OUTBOX_MAX)
-    await this.state.storage.put(D1_OUTBOX_KEY, box)
+    // 記録 id は時刻が頭なので、キーの順＝入れた順。控えに積めなくても入力は止めない（端末の送信が予備）
+    try { await this.state.storage.put(`${D1_OUTBOX_PREFIX}${entry.id}`, { sessionId, entry }) } catch (e) {
+      console.error('[RoomDO] audit outbox put failed:', e?.message ?? e)
+    }
   }
 
   /** 溜まった操作ログを D1 へ書く。全部書けた（または書くものが無い）なら true */
@@ -1299,11 +1300,11 @@ export class RoomDO {
     this._d1Flushing = (async () => {
       try {
         for (;;) {
-          const box = (await this.state.storage.get(D1_OUTBOX_KEY)) ?? []
-          if (box.length === 0) return true
+          const box = await this.state.storage.list({ prefix: D1_OUTBOX_PREFIX, limit: D1_FLUSH_PER_BATCH })
+          if (box.size === 0) { await this.state.storage.delete('d1Retry'); return true }
           const code = await this.state.storage.get('shopCode')
           if (!code) return false
-          const part = box.slice(0, D1_FLUSH_PER_BATCH)
+          const part = [...box.values()]
           const now = _now()
           const bySession = new Map()
           for (const { sessionId, entry } of part) {
@@ -1315,11 +1316,8 @@ export class RoomDO {
           const stmts = []
           for (const [sid, rows] of bySession) stmts.push(...auditInsertStatements(this.env.DB, code, sid, rows, now, { requireSession: true }))
           if (stmts.length) await this.env.DB.batch(stmts)
-          // 書いている間に足されたものは残す（id で消す）
-          const done = new Set(part.map(r => r.entry?.id))
-          const rest = ((await this.state.storage.get(D1_OUTBOX_KEY)) ?? []).filter(r => !done.has(r.entry?.id))
-          if (rest.length) await this.state.storage.put(D1_OUTBOX_KEY, rest)
-          else await this.state.storage.delete([D1_OUTBOX_KEY, 'd1Retry'])
+          // 書けたキーだけ消す（書いている間に足されたものは残る）
+          await this.state.storage.delete([...box.keys()])
         }
       } catch (e) {
         console.error('[RoomDO] audit D1 write failed:', e?.message ?? e)

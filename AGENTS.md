@@ -175,7 +175,7 @@ rename・削除したら同じcommitでこの一覧も直す。
 - `sessionId` で新旧セッションを区別（新規 = ID変化、再開 = ID同一）
 - ゲスト参加時は**必ずホストの品目リスト・在庫に揃える**（ローカルを上書き）
 - `hostToken` = DO が発行・localStorage に保存・再接続時に検証
-- `updatedAt` タイムスタンプでオフラインマージ（ローカルが新しければ再送信）
+- オフラインマージは品目ごと: 相手の変更はルームの版 `rev`、自分の変更は `updatedAt`（serverNow）で見る（SYNC-005）
 
 詳細は [`docs/sync-spec.md`](docs/sync-spec.md)。
 

@@ -155,7 +155,7 @@ DO → クライアント:   joined / update / remove / order_update / order_rem
 （他に recount_flag・typing・競合通知系あり。網羅列挙は RoomDO.js の `_handleMessage` が正）
 
 - 在庫の版（SYNC-005）: `joined`・`session_started`・`update`・`remove` に `rev`、送った本人には `{ type: 'rev', rev }`。下の「在庫マージ」で使う
-- 操作ログ（REC-002）: RoomDO は `audit_entry` を配るのと別に、同じ記録を D1 の `session_audit` へ書く。控え（DO storage の `d1Outbox`）に積み、
+- 操作ログ（REC-002）: RoomDO は `audit_entry` を配るのと別に、同じ記録を D1 の `session_audit` へ書く。控え（DO storage に1件1キー `d1o:<id>`。D1 が長く落ちても値の大きさの上限に当たらない）に積み、
   メッセージを処理し終えるたびに書く。書けたものから控えから消す。24時間の片付け（alarm）と解散の前にも書き切り、書けなければ片付けを10分ずつ延ばす（6回まで）。
   その店にセッション行が無い記録は書かない。記録の id は `時刻-連番2桁+乱数10桁`（同じミリ秒でも重ならず、入れた順に並ぶ）
 
