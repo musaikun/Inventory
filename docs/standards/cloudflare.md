@@ -1,0 +1,89 @@
+# Cloudflare の基準（Workers・Durable Objects・D1）
+
+| Field | Value |
+|---|---|
+| 状態 | 採用（User 2026-12-08「進めて」） |
+| 適用 | `worker/` の新しく書く・直すコードと `worker/wrangler.toml`。既存のずれは [CF-001](../quality-foundation/tasks/CF-001.md) に積む（遡って一度に直さない） |
+| 位置づけ | 開発基準（`docs/standards/`）の2章目。1章目は [テストの基準](testing.md) |
+| 出典 | Cloudflare の公式文書（下の「出典」）。Pantops 独自の判断は「独自」と書く |
+
+## 目的
+
+Pantops のサーバーは全部 Cloudflare（Workers・Durable Objects・D1・Pages）。Cloudflare が出しているベストプラクティスを、
+このアプリに当てはまるものだけ選んで決まりにする。迷ったら出典の原文を正とする（この文書は要約）。
+
+## Workers（MUST）
+
+| # | 決まり | 理由（出典の要約） | 今（2026-12-08） |
+|---|---|---|---|
+| W1 | `compatibility_date` を定期的に今日の日付へ上げる（四半期ごと目安・独自）。上げるときは compatibility flags の変更点を読み、E2E を通す | 新しい API・修正は新しい日付でしか入らない。文書は今の動作しか書かない | ✗ `2025-01-01`（CF-001） |
+| W2 | `nodejs_compat` を付ける | Node の組み込みに頼るライブラリが動く | ✓ |
+| W3 | 秘密の値は `wrangler secret put`。`wrangler.toml` とコードに書かない。秘密でない設定は `[vars]` | 漏れ・履歴に残る | ✓ |
+| W4 | 本文を丸ごと読む API（JSON）は、読む前に大きさの上限を決める | 128MB のメモリ上限で落ちる。読みたくない量を読まない | △ `_readJsonBodyWithLimit` は8か所。`request.json()` を直接読む所が`index.js` に27か所（CF-001） |
+| W5 | 応答に関わる Promise は `await`。応答の後でよい処理だけ `ctx.waitUntil()`（30秒以内）。`ctx` を分割代入しない | 待たない Promise は途中で捨てられ、エラーも消える | ✓（目で確認。JS では lint で機械的に見られない） |
+| W6 | リクエストごとの状態をモジュールの変数に置かない | isolate は使い回され、別のリクエストへ漏れる | ✓ 例外あり（下の「例外」） |
+| W7 | 他の Cloudflare 製品は binding で呼ぶ（REST API を使わない） | 同じプロセスの中で呼べる・認証が要らない | ✓ |
+| W8 | 本番前にログとトレースを有効にする。ログは JSON で構造化し、エラーは `console.error`、警告は `console.warn` | 後から調べられない | ✓（`[observability]`・`securityLog.js`） |
+| W9 | 識別子は `crypto.randomUUID()`、乱数は `crypto.getRandomValues()`。`Math.random()` を使わない | 暗号として安全でない | △ メッセージ・メモの ID に `Math.random()`（CF-001） |
+| W10 | 秘密の値（トークン・ハッシュ）を比べるときは時間が一定の比較を使う（`crypto.subtle.timingSafeEqual` か `_ctEqual`） | 比べる時間の差から値を推測される | △ ルームの `hostToken`・旧形式の PIN ハッシュが `===`（CF-001） |
+| W11 | `passThroughOnException()` を使わない。`try...catch` と構造化した応答で扱う | 失敗を隠し、開いたまま通す | ✓ |
+
+## Durable Objects（MUST）
+
+| # | 決まり | 理由（出典の要約） | 今 |
+|---|---|---|---|
+| D1 | 調整の単位（店・ルーム）ごとに1つ。全体で1つの DO を作らない。名前から決まる ID（`idFromName` / `getByName`）で引く | 1つに集めると詰まる。同じ相手に必ず届く | ✓ `room:<店>`・`feed:<店>` |
+| D2 | 新しい DO は SQLite（`new_sqlite_classes`） | 推奨の保存先 | ✓ |
+| D3 | 大事な状態は先に保存してから、メモリの写しを直す。メモリの状態は消えるものとして扱う | 休止・例外で消える | △ 在庫・参加者は保存している。ゲストの「品目を足して」の依頼（`_itemAddRequests`）だけメモリにあり、休止で消える（CF-001） |
+| D4 | `blockConcurrencyWhile()` は初期化だけ。I/O を中に入れない | 毎回使うと秒あたり約200件まで落ちる | ✓（使っていない） |
+| D5 | WebSocket は Hibernation API（`acceptWebSocket`）。接続ごとの状態は `serializeAttachment()` | 休んでいる間は課金されず、接続も切れない | ✓ |
+| D6 | `webSocketClose` では `ws.close()` で返す（互換日 2026-04-07 より前は必須） | 返さないと 1006（異常切断）になる | ✗ RoomDO が返していない（CF-001） |
+| D7 | 生存確認（ping）は自動応答（`setWebSocketAutoResponse`）で返し、DO を起こさない | 起きるたびに課金される | ✓（RoomDO は 0.283.0 から・StoreFeedDO） |
+| D8 | alarm は何度動いても同じ結果になるように書く。予定は保存してから `setAlarm()` | 2回動くことがある | ✓（RoomDO の alarm は接続を閉じて全部消すだけ） |
+| D9 | 互換日 2026-02-24 より前は、`deleteAll()` の前に `deleteAlarm()` | 古い日付では alarm が残る | △ 一部で先に消していない（害は無い: 残った alarm は空の DO を消すだけ） |
+
+## D1（MUST）
+
+| # | 決まり | 理由（出典の要約） | 今 |
+|---|---|---|---|
+| Q1 | 値は必ず `prepare().bind()` で渡す。SQL の文字列に値を埋め込まない（表の名前・`?` の並び・定数は可） | SQL インジェクション | ✓ |
+| Q2 | 「読んでから書く」を2回に分けない。条件付きの `UPDATE ... WHERE ... RETURNING` か `batch()` で1回にする | D1 には対話的なトランザクションが無く、間に他の書き込みが入る | ✓（DATA-001 で直した） |
+| Q3 | 再送される書き込みは二重にならない形にする（一意のキー＋`INSERT ... ON CONFLICT DO NOTHING`） | 時間切れでも書けていることがある | ✓（棚卸の完了・明細） |
+| Q4 | よく絞り込む列に索引を張り、`EXPLAIN QUERY PLAN` で `SEARCH ... USING INDEX` を確かめる。`LIKE '%語%'` を使わない | 課金は読んだ行の数。全部を読むと遅く高い | △ 主な読み方を `EXPLAIN` で確かめていない（CF-001） |
+| Q5 | 表の形を変えるのは migration だけ（リクエストの中で `CREATE` しない） | 毎回走る | ✓ |
+
+## 例外（独自）
+
+- **モジュールの変数**（W6）: `configStore.js` の `_mode`、`storeHandler.js` の `_debugErrors` は env から決まる値で、どのリクエストでも同じ。
+  `_writeIdCol` は D1 の列の有無の記憶（表の形が変わらない限り同じ）。どれもリクエストごとの値ではないので許す
+- **テストの仕方**: 出典は `@cloudflare/vitest-plugin`（Workers の実行環境の中で回す）を勧める。Pantops は Node の SQLite で D1 を模した unit と、
+  Miniflare の実 Worker に当てる E2E の芯（`e2e/tests/core/`）で確かめている（[テストの基準](testing.md)）。今は変えない
+- **Pages**: 出典は新しい作品に Workers Static Assets を勧める。Pantops の画面は Pages のままでよい（既存は動き続ける）
+
+## 推奨（SHOULD）
+
+- DO を呼ぶときは `fetch()` より RPC（互換日 2024-04-03 以降）。作り直すときに寄せる
+- `upload_source_maps = true`（エラーの行が元のファイルで出る）。CF-001 で入れる
+- 1つの WebSocket で小さなメッセージを大量に送らない（まとめる）
+- D1 の `meta.rows_read` を見て、返した行より読んだ行が大きく多い読み方を直す
+
+## 確かめ方
+
+| 何を | どうやって |
+|---|---|
+| 互換日・flags | `worker/wrangler.toml`。上げたら E2E（`cd e2e && npm run test:gate` と画面の E2E） |
+| 本文の上限 | `grep -n "request.json()" worker/src/*.js` で直接読んでいる所 |
+| 秘密の比較 | `grep -nE "(token|hash|Token|Hash) *===" worker/src/*.js` |
+| 索引 | `npx wrangler d1 execute inventory-store --local --command "EXPLAIN QUERY PLAN ..."` |
+
+## 出典
+
+| 資料 | 版（ページの更新日） | 確認日 | 使った所 |
+|---|---|---|---|
+| [Workers Best Practices](https://developers.cloudflare.com/workers/best-practices/workers-best-practices/) | 2026-11-28 | 2026-12-08 | W1〜W11・推奨 |
+| [Compatibility dates](https://developers.cloudflare.com/workers/configuration/compatibility-dates/) | 2026-04-23 | 2026-12-08 | W1 |
+| [Rules of Durable Objects](https://developers.cloudflare.com/durable-objects/best-practices/rules-of-durable-objects/) | 2026-11-28（未確認） | 2026-12-08 | D1〜D9（後半は取得した要約から。次回の見直しで原文を確かめる） |
+| [Durable Objects — Use WebSockets](https://developers.cloudflare.com/durable-objects/best-practices/websockets/) | 2026-11-18 | 2026-12-08 | D5〜D7 |
+| [D1 — Query a database](https://developers.cloudflare.com/d1/best-practices/query-d1/)・[Retry queries](https://developers.cloudflare.com/d1/best-practices/retry-queries/)・[Use indexes](https://developers.cloudflare.com/d1/best-practices/use-indexes/) | 2026-11-30〜12-08 | 2026-12-08 | Q1〜Q5 |
+
+見直し: 四半期ごと（W1 の互換日の更新と一緒に）。

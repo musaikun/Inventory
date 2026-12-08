@@ -41,6 +41,7 @@
 | 過去の判断の根拠 | [`docs/quality-foundation/decisions.md`](docs/quality-foundation/decisions.md) を `D-0xx` で検索して該当項目だけ |
 | Google Play（A1） | `google-play-readiness.md`、`quality-scorecard.md`（どちらも `docs/quality-foundation/`） |
 | テストを書く・直す・CI | [`docs/standards/testing.md`](docs/standards/testing.md)（関門は芯のテストと画面の最小確認だけ → D-069） |
+| Worker・DO・D1 を書く・直す | [`docs/standards/cloudflare.md`](docs/standards/cloudflare.md)（Cloudflare 公式のベストプラクティスから選んだ決まり） |
 
 ### 段階3 — 必要なときだけ探す（通読しない）
 
@@ -59,7 +60,7 @@
 
 - 型なし（TypeScriptは不使用）。Vue 3 `<script setup>` 記法で統一
 - 構成: フロント = Cloudflare Pages ／ バックエンド = Cloudflare Worker + D1（すべて Cloudflare）
-- Cloudflare Workers / Durable Objects の変更では、実装時点の公式ドキュメントと利用可能な
+- Cloudflare Workers / Durable Objects / D1 の変更では、[`docs/standards/cloudflare.md`](docs/standards/cloudflare.md) と、実装時点の公式ドキュメント・利用可能な
   Cloudflare skills を確認する
 
 ## 主要ファイル（入口だけ。全体は `app/src/` を見る）

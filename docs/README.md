@@ -47,6 +47,7 @@ Stripe契約は後続マイルストーンであり、現在のWeb公開判定�
 | [data-model-design.md](data-model-design.md) | 将来のデータモデル（4層・帳票・10,000店）。User確認待ちのたたき台 |
 | [feature-checklist.md](feature-checklist.md) | 新機能・仕様変更の共通DoD |
 | [standards/testing.md](standards/testing.md) | テストの基準。本番の関門は芯のテストと画面の最小確認だけ（D-069） |
+| [standards/cloudflare.md](standards/cloudflare.md) | Cloudflare の基準（Workers・Durable Objects・D1）。公式のベストプラクティスから選んだ決まりと、今の照合結果 |
 | [test-cases.md](test-cases.md) | 同期・競合・offlineの恒久手動回帰 |
 
 ## 現在の運用・公開資料

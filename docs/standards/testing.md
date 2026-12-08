@@ -4,7 +4,7 @@
 |---|---|
 | 状態 | 採用（User 2026-12-06 → [D-069](../quality-foundation/decisions.md#d-069--develop-を本番として扱い本番の関門は芯のテストと画面の最小確認にする)） |
 | 適用 | 新しく書く・直すテストと CI。既存のテストは遡って書き直さない（違反は task に積む） |
-| 位置づけ | 開発基準（`docs/standards/`）の最初の章。ほかの章は [STD-001](../quality-foundation/task-list.md) で User 判断待ち |
+| 位置づけ | 開発基準（`docs/standards/`）の最初の章。2章目は [Cloudflare の基準](cloudflare.md)。ほかの章は [STD-001](../quality-foundation/task-list.md) で User 判断待ち |
 | 出典 | Testing Library の Guiding Principles、Playwright Best Practices、Vitest の文書（確認日は下の表）。Pantops 独自の判断は「独自」と書く |
 
 ## 目的
