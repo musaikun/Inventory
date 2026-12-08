@@ -8,6 +8,9 @@
  * - 合わなければ一度だけ知らせ、運営者へエラーとして報告する。その後は今の封を覚え直す（同じ知らせを毎回出さない）。
  * - そのとき、完了した棚卸の操作ログの指紋（action 'seal'・REC-004）があれば、その棚卸の操作ログを読んで指紋を計算し直す
  *   （1回に MAX_AUDIT_CHECKS まで）。操作ログを直接書き換えた・消した ＝ 合わない。
+ * - 抜き取り検査（REC-005）: 管理者とオーナーの端末は、開くたびに前に確かめた古い封を SPOT_CHECKS 個だけ無作為に選び、
+ *   その封から覚えた封までのつながりと、中身（記録の行・操作ログの指紋）を計算し直す。一度確かめた古い記録を
+ *   あとから書き換えても、いつか見つかる。
  * 決まった形は shared/ledgerHash.js・shared/auditDigest.js（サーバーも同じファイルを読む）。
  */
 import { apiFetch } from '../utils/api.js'
@@ -19,6 +22,7 @@ import { askConfirm } from './askConfirm.js'
 
 const MAX_ROW_CHECKS = 10
 const MAX_AUDIT_CHECKS = 5
+const SPOT_CHECKS = 2
 
 /** 封の行のうち操作ログの指紋（REC-004）を、今の操作ログと突き合わせる。合わない行の棚卸 ID、全部合えば null */
 export async function checkAuditSeals(code, rows, { api = apiFetch, max = MAX_AUDIT_CHECKS } = {}) {
@@ -58,7 +62,31 @@ function _keep(code, seal) {
  * @param {{ admin?: boolean, api?: Function }} opts
  * @returns {Promise<{ ok: boolean, reason?: string, n?: number, checked?: number }>}
  */
-export async function verifyLedger(code, { admin = false, api = apiFetch } = {}) {
+/**
+ * 抜き取り検査（REC-005）。覚えた封（anchor）より前の封 k を選び、k から anchor までのつながりと anchor の hash、
+ * k の中身を計算し直す。合わなければ { ok:false }、読めなければ判断しない（ok）
+ */
+export async function spotCheck(code, anchor, k, { api = apiFetch } = {}) {
+  const r = await api(`/store/${code}/ledger?from=${k}`).catch(() => null)
+  const seals = Array.isArray(r?.seals) ? r.seals : null
+  if (!seals) return { ok: true }
+  if (seals[0]?.n !== k) return { ok: false, reason: 'missing', n: k }
+  let prev = null
+  for (const s of seals) {
+    if (s.n > anchor.n) break
+    if (prev && (s.n !== prev.n + 1 || s.prev_hash !== prev.hash)) return { ok: false, reason: 'broken', n: s.n }
+    if (await sealHash(s.prev_hash, s.n, s.upto_seq, s.rows_hash) !== s.hash) return { ok: false, reason: 'hash', n: s.n }
+    if (s.n === anchor.n && s.hash !== anchor.hash) return { ok: false, reason: 'changed', n: s.n }
+    prev = s
+  }
+  const rr = await api(`/store/${code}/ledger/${k}/rows`).catch(() => null)
+  if (!Array.isArray(rr?.rows)) return { ok: true }
+  if (await rowsHash(rr.rows) !== seals[0].rows_hash) return { ok: false, reason: 'rows', n: k }
+  if (await checkAuditSeals(code, rr.rows, { api })) return { ok: false, reason: 'audit', n: k }
+  return { ok: true }
+}
+
+export async function verifyLedger(code, { admin = false, api = apiFetch, spot = 0, rand = Math.random } = {}) {
   if (!code) return { ok: true, checked: 0 }
   const anchor = _anchor(code)
   if (!anchor) {
@@ -93,6 +121,17 @@ export async function verifyLedger(code, { admin = false, api = apiFetch } = {})
     if (seals.length < 200) break
     from = last.n + 1
   }
+  // 抜き取り検査は、つながりを確かめ終えてから（覚えた封＝前回確かめたところまでが対象）
+  if (admin && spot > 0 && anchor.n > 1) {
+    const picked = new Set()
+    for (let i = 0; i < spot && picked.size < anchor.n - 1; i++) {
+      let k = 1 + Math.floor(rand() * (anchor.n - 1))
+      while (picked.has(k)) k = (k % (anchor.n - 1)) + 1
+      picked.add(k)
+      const sc = await spotCheck(code, anchor, k, { api })
+      if (!sc.ok) return sc
+    }
+  }
   if (last) _keep(code, last)
   return { ok: true, checked }
 }
@@ -103,7 +142,7 @@ export async function checkLedgerOnOpen(code, { admin = false } = {}) {
   if (_running || !code) return null
   _running = true
   try {
-    const r = await verifyLedger(code, { admin })
+    const r = await verifyLedger(code, { admin, spot: SPOT_CHECKS })
     if (!r.ok) {
       reportError('ledger', new Error(`ledger mismatch: ${r.reason} at seal ${r.n}`))
       const latest = (await apiFetch(`/store/${code}/ledger`).catch(() => null))?.seals?.[0]

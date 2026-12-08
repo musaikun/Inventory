@@ -92,3 +92,33 @@ describe('checkAuditSeals', () => {
     expect(await checkAuditSeals('S1', [r], { api: async () => { throw new Error('offline') } })).toBe(null)
   })
 })
+
+// REC-005: 一度確かめた古い封も、開くたびに無作為に選んで計算し直す
+describe('抜き取り検査', () => {
+  async function setupChain() {
+    const c = await chain([[row(1)], [row(2)], [row(3)], [row(4)]])
+    await verifyLedger('S1', { api: fakeApi(c) })            // 4番を覚える
+    return c
+  }
+
+  it('古い封の中身があとから書き換えられていたら見つける', async () => {
+    const c = await setupChain()
+    const tampered = { ...c.rowsOf, 2: [row(2, { changes_json: '{"x":1}' })] }
+    const r = await verifyLedger('S1', { admin: true, spot: 1, rand: () => 0.4, api: fakeApi({ seals: c.seals, rowsOf: tampered }) })
+    expect(r).toEqual({ ok: false, reason: 'rows', n: 2 })
+  })
+
+  it('古い封ごと作り直されていたら、つながりで見つける', async () => {
+    const c = await setupChain()
+    const forged = await chain([[row(1)], [row(2, { changes_json: '{"x":1}' })], [row(3)], [row(4)]])
+    const r = await verifyLedger('S1', { admin: true, spot: 1, rand: () => 0.4, api: fakeApi(forged) })
+    expect(r.ok).toBe(false)
+  })
+
+  it('合っていれば何も言わない。管理者でなければ抜き取らない', async () => {
+    const c = await setupChain()
+    expect(await verifyLedger('S1', { admin: true, spot: 2, rand: () => 0, api: fakeApi(c) })).toEqual({ ok: true, checked: 0 })
+    const tampered = { ...c.rowsOf, 1: [row(1, { action: 'delete' })] }
+    expect((await verifyLedger('S1', { spot: 2, rand: () => 0, api: fakeApi({ seals: c.seals, rowsOf: tampered }) })).ok).toBe(true)
+  })
+})
