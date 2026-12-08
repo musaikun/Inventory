@@ -106,3 +106,4 @@ apply_if_missing 0047_ledger_seals.sql        idx_ledger_seals_upto
 apply_if_missing 0048_config_write_id.sql     idx_store_configs_write_id
 apply_if_present 0049_drop_unused_tables.sql handoffs
 apply_if_column_present 0050_drop_archive_key.sql sessions archive_key
+apply_if_missing 0051_session_audit_no_rewrite.sql trg_session_audit_no_rewrite

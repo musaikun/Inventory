@@ -11,12 +11,23 @@ import { verifyAuthToken } from './authHandler.js'
 import { rejectReusedToken } from './tokenRotation.js'
 import { authContext, ctxCan } from './staffHandler.js'
 import { securityEvent } from './securityLog.js'
-import { clampClientMs } from './workerUtils.js'   // 端末の時刻は未来すぎれば今（CLOCK-001）
+import { clampClientMs, _now } from './workerUtils.js'   // 端末の時刻は未来すぎれば今（CLOCK-001）
+import { auditInsertStatements, auditRowFromEntry } from './storeHandler.js'
 
 // 監査ログのチャンクキー。ゼロ埋めして key の昇順＝時系列順にする。
 const AUDIT_PREFIX = 'audit:'
 // ログインしていないゲストの「名前 → 履歴の ID」（セッションごと。新規セッションで消す）
 const GUEST_ACTORS_KEY = 'guestActors'
+// 操作ログを D1（session_audit）へ書く前の控え（REC-002）。書けたものから消す。
+// ルームが消える（24時間の alarm・解散）前に書き切る。端末の送信（useAuditSync）は予備として残る（同じ id は重ならない）。
+const D1_OUTBOX_KEY = 'd1Outbox'
+const D1_OUTBOX_MAX = 5_000
+const D1_FLUSH_PER_BATCH = 200
+const D1_ALARM_RETRY_MS = 10 * 60 * 1000
+const D1_ALARM_RETRY_MAX = 6
+// 在庫の版（SYNC-005）。在庫を変えるたびにルームが1つ進める。端末は「最後に見た版」と比べて、
+// 切れている間に誰かが変えたかを判断する（端末の時計に頼らない）
+const REV_KEY = 'rev'
 // 品目の備考（棚卸・発注とも、そのセッションの中だけ）の上限
 const MAX_NOTE_LEN = 200
 // 備考の正規化 { [item]: { text, by, at } }。壊れた値・長すぎる値は落とす
@@ -232,7 +243,8 @@ export class RoomDO {
     const providedToken = String(body.hostToken ?? '').slice(0, MAX_TOKEN_LEN)
     if (providedToken !== storedToken) return json({ error: 'auth_failed' }, 403)
 
-    // 全クライアントへ解散通知して切断、ストレージを破棄
+    // 全クライアントへ解散通知して切断、ストレージを破棄（操作ログは先に D1 へ・REC-002）
+    await this._flushD1()
     this._broadcast({ type: 'dissolved' })
     for (const w of this.state.getWebSockets()) {
       try { w.close(1000, 'Room dissolved') } catch (_) {}
@@ -286,6 +298,8 @@ export class RoomDO {
     } catch (err) {
       console.error('[RoomDO] error:', msg?.type, err)
     }
+    // 返事と配信が済んでから、溜まった操作ログを D1 へ（REC-002）。失敗しても棚卸は止めない
+    await this._flushD1()
   }
 
   async _handleMessage(ws, msg) {
@@ -450,7 +464,7 @@ export class RoomDO {
         const recordId = await this._recordIdFor({ deviceId, deviceName, actorId })
         ws.serializeAttachment({ joined: true, deviceId, deviceName, actorId: recordId, isHost: isVerifiedHost, ...(noMoney ? { noMoney: true } : {}) })
 
-        const [inventory, orders, recountFlags, config, messages, auditLog, isActive, sessionId, notes] = await Promise.all([
+        const [inventory, orders, recountFlags, config, messages, auditLog, isActive, sessionId, notes, rev] = await Promise.all([
           this.state.storage.get('inventory').then(v => v ?? {}),
           this.state.storage.get('orders').then(v => v ?? {}),
           this.state.storage.get('recountFlags').then(v => v ?? {}),
@@ -460,12 +474,13 @@ export class RoomDO {
           this.state.storage.get('isActive').then(v => v ?? false),
           this.state.storage.get('sessionId').then(v => v ?? ''),
           this.state.storage.get('notes').then(v => v ?? {}),
+          this.state.storage.get(REV_KEY).then(v => v ?? 0),
         ])
         const participants = this._getParticipants()
 
         const joinedMsg = {
           type: 'joined', inventory, orders, recountFlags, notes, config, participants, messages, auditLog,
-          isSessionActive: isActive, sessionId, actorId: recordId,
+          isSessionActive: isActive, sessionId, actorId: recordId, rev,
           ...(newHostToken ? { hostToken: newHostToken } : {}),
         }
         // ゲストには単価を渡さない（S-G）。ホスト検証済みで金額を見られる人だけ全量。
@@ -506,11 +521,13 @@ export class RoomDO {
         }
         const delta = action === 'add' ? qty - (prevQty ?? 0) : qty
 
+        const rev = await this._nextRev()
         inventory[ingredient] = {
           qty,
           unit:      unit      ?? '',
           enteredBy: String(enteredBy ?? '').slice(0, MAX_DEVICE_NAME_LEN),
           updatedAt: Date.now(),
+          rev,
         }
 
         const att = ws.deserializeAttachment() ?? {}
@@ -529,9 +546,11 @@ export class RoomDO {
         const { deviceId } = att
         this._broadcast({ type: 'audit_entry', entry })
         this._broadcast(
-          { type: 'update', ingredient, qty, unit: unit ?? '', enteredBy: enteredBy ?? '', fromDeviceId: deviceId },
+          { type: 'update', ingredient, qty, unit: unit ?? '', enteredBy: enteredBy ?? '', fromDeviceId: deviceId, rev },
           ws,
         )
+        // 送った本人には update を返さないので、版だけ知らせる（SYNC-005）
+        try { ws.send(JSON.stringify({ type: 'rev', rev })) } catch (_) {}
         break
       }
 
@@ -557,10 +576,12 @@ export class RoomDO {
         }
 
         delete inventory[ingredient]
+        const rev = await this._nextRev()
         await this.state.storage.put('inventory', inventory)
 
         const { deviceId } = ws.deserializeAttachment() ?? {}
-        this._broadcast({ type: 'remove', ingredient, fromDeviceId: deviceId }, ws)
+        this._broadcast({ type: 'remove', ingredient, fromDeviceId: deviceId, rev }, ws)
+        try { ws.send(JSON.stringify({ type: 'rev', rev })) } catch (_) {}
         break
       }
 
@@ -772,6 +793,7 @@ export class RoomDO {
       case 'dissolve': {
         if (!this._isHost(ws)) return
         this._broadcast({ type: 'dissolved' }, ws)
+        await this._flushD1()   // 消す前に操作ログを D1 へ書き切る（REC-002）
         await this.state.storage.deleteAll()
         for (const w of this.state.getWebSockets()) {
           try { w.close(1000, 'Room dissolved') } catch (_) {}
@@ -839,6 +861,8 @@ export class RoomDO {
               }
             }
           }
+          const rev = await this._nextRev()
+          for (const v of Object.values(broadcastInv)) v.rev = rev
           puts.push(this.state.storage.put('inventory', broadcastInv))
           puts.push(this._clearAudit())
           puts.push(this.state.storage.delete(GUEST_ACTORS_KEY))
@@ -898,6 +922,7 @@ export class RoomDO {
         this._broadcastPriceAware({
           type:         'session_started',
           sessionId:    newId,
+          rev:          (await this.state.storage.get(REV_KEY)) ?? 0,
           inventory:    broadcastInv,
           orders:       broadcastOrders,
           recountFlags: broadcastFlags,
@@ -1015,6 +1040,16 @@ export class RoomDO {
   }
 
   async alarm() {
+    // 操作ログを D1 へ書き切るまで消さない（REC-002）。書けなければ10分後にもう一度（6回まで）
+    if (!(await this._flushD1())) {
+      const tries = ((await this.state.storage.get('d1Retry')) ?? 0) + 1
+      if (tries <= D1_ALARM_RETRY_MAX) {
+        await this.state.storage.put('d1Retry', tries)
+        await this.state.storage.setAlarm(Date.now() + D1_ALARM_RETRY_MS)
+        return
+      }
+      console.error('[RoomDO] audit outbox dropped after retries:', await this.state.storage.get('shopCode'))
+    }
     for (const ws of this.state.getWebSockets()) {
       try { ws.close(1001, 'Room expired') } catch (_) {}
     }
@@ -1157,7 +1192,9 @@ export class RoomDO {
   // 監査ログを1件追記して保存する（put まで済ませる）。id/timestamp は fields で上書き可。
   async _appendAudit(fields) {
     const entry = {
-      id:        `${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+      // 同じミリ秒に重なっても D1 の主キー（店×id）で落ちないよう、乱数を長くとる（REC-002・以前は3文字）。
+      // 頭の連番で、同じミリ秒の記録も入れた順に並ぶ（読むときは at → id の順）
+      id:        `${Date.now()}-${(this._auditSeq = ((this._auditSeq ?? 0) + 1) % 1296).toString(36).padStart(2, '0')}${crypto.randomUUID().replace(/-/g, '').slice(0, 10)}`,
       timestamp: Date.now(),
       ...fields,
     }
@@ -1189,7 +1226,66 @@ export class RoomDO {
     chunk.push(entry)
     await this.state.storage.put(_auditKey(index), chunk)
     await this._trimAudit()
+    await this._queueD1(entry)
     return entry
+  }
+
+  async _nextRev() {
+    const rev = ((await this.state.storage.get(REV_KEY)) ?? 0) + 1
+    await this.state.storage.put(REV_KEY, rev)
+    return rev
+  }
+
+  // ── 操作ログを D1 へ（REC-002）──────────────────────────────────────────────
+  // 以前は D1 への記録を端末（ホスト）だけが代わりに送っていた。その端末が送る前に失われると、
+  // ルームの記録は24時間で消えて戻らなかった。ルーム自身が書く（端末の送信は予備・ソロ用に残る）。
+  async _queueD1(entry) {
+    if (!this.env?.DB) return
+    const sessionId = await this.state.storage.get('sessionId')
+    if (!sessionId) return
+    const box = (await this.state.storage.get(D1_OUTBOX_KEY)) ?? []
+    box.push({ sessionId, entry })
+    if (box.length > D1_OUTBOX_MAX) box.splice(0, box.length - D1_OUTBOX_MAX)
+    await this.state.storage.put(D1_OUTBOX_KEY, box)
+  }
+
+  /** 溜まった操作ログを D1 へ書く。全部書けた（または書くものが無い）なら true */
+  async _flushD1() {
+    if (!this.env?.DB) return true
+    if (this._d1Flushing) return this._d1Flushing
+    this._d1Flushing = (async () => {
+      try {
+        for (;;) {
+          const box = (await this.state.storage.get(D1_OUTBOX_KEY)) ?? []
+          if (box.length === 0) return true
+          const code = await this.state.storage.get('shopCode')
+          if (!code) return false
+          const part = box.slice(0, D1_FLUSH_PER_BATCH)
+          const now = _now()
+          const bySession = new Map()
+          for (const { sessionId, entry } of part) {
+            const row = auditRowFromEntry(entry, now)
+            if (!row) continue
+            if (!bySession.has(sessionId)) bySession.set(sessionId, [])
+            bySession.get(sessionId).push(row)
+          }
+          const stmts = []
+          for (const [sid, rows] of bySession) stmts.push(...auditInsertStatements(this.env.DB, code, sid, rows, now, { requireSession: true }))
+          if (stmts.length) await this.env.DB.batch(stmts)
+          // 書いている間に足されたものは残す（id で消す）
+          const done = new Set(part.map(r => r.entry?.id))
+          const rest = ((await this.state.storage.get(D1_OUTBOX_KEY)) ?? []).filter(r => !done.has(r.entry?.id))
+          if (rest.length) await this.state.storage.put(D1_OUTBOX_KEY, rest)
+          else await this.state.storage.delete([D1_OUTBOX_KEY, 'd1Retry'])
+        }
+      } catch (e) {
+        console.error('[RoomDO] audit D1 write failed:', e?.message ?? e)
+        return false
+      } finally {
+        this._d1Flushing = null
+      }
+    })()
+    return this._d1Flushing
   }
 
   // 上限超過分は古いチャンクごと捨てる（件数単位で切るより読み書きが軽い）

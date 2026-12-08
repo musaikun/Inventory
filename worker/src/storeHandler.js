@@ -2261,6 +2261,35 @@ function _auditRow(e, now) {
   }
 }
 
+/**
+ * 操作ログの行を INSERT OR IGNORE する文を作る（端末の送信と RoomDO の直接書き込みで共通）。
+ * 複数行を1文へまとめる（D1の queries/invocation 対策・constants.js 参照）。同じ id の再送は黙って無視される（＝冪等）。
+ * requireSession: その店のセッション行があるときだけ書く（RoomDO は持ち主の確認を別に読まないので SQL で絞る）。
+ */
+export function auditInsertStatements(db, code, sessionId, rows, now, { requireSession = false } = {}) {
+  return chunk(rows, AUDIT_ROWS_PER_STATEMENT).map(group => {
+    const ids = JSON.parse(itemIdMapJson(group, code))
+    const binds = []
+    for (const r of group) {
+      binds.push(r.id, code, sessionId, r.item, ids[r.item] ?? null, r.action, r.delta, r.totalQty, r.unit, r.by, r.byId, r.at, now)
+    }
+    const cols = '(id, shop_code, session_id, item_name, item_id, action, delta, total_qty, unit, entered_by, entered_by_id, at, created_at)'
+    if (!requireSession) {
+      const values = group.map(() => '(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').join(', ')
+      return db.prepare(`INSERT OR IGNORE INTO session_audit ${cols} VALUES ${values}`).bind(...binds)
+    }
+    const values = group.map(() => '(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').join(', ')
+    return db.prepare(`
+      INSERT OR IGNORE INTO session_audit ${cols}
+      SELECT * FROM (VALUES ${values})
+      WHERE EXISTS (SELECT 1 FROM sessions WHERE id = ? AND shop_code = ?)
+    `).bind(...binds, sessionId, code)
+  })
+}
+
+/** RoomDO の監査エントリ（_appendAudit の形）を行にする。不正なものは null */
+export function auditRowFromEntry(e, now) { return _auditRow(e, now) }
+
 // POST /store/:code/sessions/:id/audit  body: { entries: [...] }
 export async function handleAuditAppend(db, code, sessionId, body = {}) {
   if (!sessionId) return { _status: 400, code: 'invalid_session', error: 'セッションIDがありません' }
@@ -2288,21 +2317,7 @@ export async function handleAuditAppend(db, code, sessionId, body = {}) {
   if (!owner) return { _status: 404, code: 'session_not_found', error: 'セッションが見つかりません' }
   if (owner.shop_code !== code) return { _status: 409, error: '保存できませんでした' }
 
-  // 複数行を1文へまとめる（D1の queries/invocation 対策・constants.js 参照）。
-  // INSERT OR IGNORE なので、同じ id の再送は黙って無視される（＝冪等）。
-  const stmts = chunk(rows, AUDIT_ROWS_PER_STATEMENT).map(group => {
-    const values = group.map(() => '(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').join(', ')
-    const ids = JSON.parse(itemIdMapJson(group, code))
-    const binds = []
-    for (const r of group) {
-      binds.push(r.id, code, sessionId, r.item, ids[r.item] ?? null, r.action, r.delta, r.totalQty, r.unit, r.by, r.byId, r.at, now)
-    }
-    return db.prepare(`
-      INSERT OR IGNORE INTO session_audit
-        (id, shop_code, session_id, item_name, item_id, action, delta, total_qty, unit, entered_by, entered_by_id, at, created_at)
-      VALUES ${values}
-    `).bind(...binds)
-  })
+  const stmts = auditInsertStatements(db, code, sessionId, rows, now)
 
   try {
     await db.batch(stmts)

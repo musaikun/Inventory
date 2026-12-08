@@ -3,7 +3,7 @@
 // ゲストは招待リンクの鍵（いまの sessionId）が無いと入れない、入ったゲストはホストの在庫に揃う、
 // 入力は他の全員に届く、金額はゲストに渡さない、ホストは hostToken で戻れる。
 import { test, expect } from '@playwright/test'
-import { newStore, roomSocket } from './client.js'
+import { api, newStore, roomSocket } from './client.js'
 
 async function startRoom(code, token, inventory) {
   const host = await roomSocket(code)
@@ -95,4 +95,32 @@ test('ホストは切れても hostToken で同じルームのホストに戻り
   expect(j.isSessionActive).toBe(true)
   expect(j.inventory['トマト'].qty).toBe(7)
   back.close()
+})
+
+// REC-002: 端末が送らなくても、ルーム自身が操作ログを D1 に残す。SYNC-005: 入力のたびに版が進む
+test('ゲストの入力は、ホストが送らなくてもルームが D1 の操作ログに残し、版が進む', async () => {
+  const { code, token } = await newStore()
+  const s = await api('POST', `/store/${code}/sessions`, { token, body: { type: 'stock' } })
+  expect(s.status).toBe(200)
+  const host = await roomSocket(code)
+  host.send({ type: 'join', role: 'host', deviceId: 'dev-host', deviceName: 'オーナー', authToken: token })
+  await host.waitFor((m) => m.type === 'joined', 'host joined')
+  host.send({ type: 'session_start', sessionId: s.body.id, inventory: {}, config: { order: ['トマト'] } })
+  await host.waitFor((m) => m.type === 'session_started', 'session_started')
+
+  const a = await roomSocket(code)
+  joinGuest(a, { name: '鈴木', sessionId: s.body.id, deviceId: 'dev-a' })
+  const ja = await a.waitFor((m) => m.type === 'joined', 'guest joined')
+  a.send({ type: 'update', ingredient: 'トマト', qty: 4, unit: '', enteredBy: '鈴木' })
+  const r = await a.waitFor((m) => m.type === 'rev', 'rev')
+  expect(r.rev).toBeGreaterThan(ja.rev)
+  const u = await host.waitFor((m) => m.type === 'update' && m.ingredient === 'トマト', 'update')
+  expect(u.rev).toBe(r.rev)
+
+  // ホストは記録を送っていない。それでも D1 から読める
+  await expect.poll(async () => {
+    const g = await api('GET', `/store/${code}/sessions/${s.body.id}/audit`, { token })
+    return (Array.isArray(g.body) ? g.body : []).map((e) => `${e.ingredient}:${e.totalQty}:${e.enteredBy}`)
+  }, { timeout: 5000 }).toEqual(['トマト:4:鈴木'])
+  host.close(); a.close()
 })

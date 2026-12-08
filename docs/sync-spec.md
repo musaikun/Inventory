@@ -46,7 +46,7 @@
 - hostは`join`後に`session_start`を送り、新規sessionでは在庫、発注、flag、configを保存して
   `session_started` snapshotを配信する。同一session IDの再開ではDOの既存stateを読む。
 - guestの初回参加はlocal在庫/configをhost snapshotへ揃える。再接続は1.5 / 3 / 6 / 12 /
-  30秒backoffで、在庫の`updatedAt`と切断時刻を比較する。切断時刻は**最初に切れた時刻**で、再接続の失敗が続いても
+  30秒backoffで、品目ごとに「自分が変えたか」と「相手が変えたか」を見る（下の「在庫マージ」）。切断時点は**最初に切れた時点**で、再接続の失敗が続いても
   `joined`まで更新しない（2026-11-25修正。以前は失敗のたびに上書きし、その前のoffline入力が消えていた）。
 - 競合（双方が変更し値が違う）はホストが解決する。ゲストは`conflict_notify`で**自分の名前**と自分・相手の値を送り、
   その品目をロックする。ロック中の品目に届いた`update`はホストの解決として当てる（新しい競合にしない）（2026-11-27修正）。双方更新かつ値が違う場合は
@@ -143,9 +143,14 @@ unit testの過去成功をproduction WebSocket / D1 / DO integration成功と�
                      session_start / session_end / dissolve / ping
 DO → クライアント:   joined / update / remove / order_update / order_remove / participants /
                      session_started / session_ended / config_update / audit_entry /
-                     message / dissolved / error / pong
+                     message / dissolved / error / pong / rev
 ```
 （他に recount_flag・typing・競合通知系あり。網羅列挙は RoomDO.js の `_handleMessage` が正）
+
+- 在庫の版（SYNC-005）: `joined`・`session_started`・`update`・`remove` に `rev`、送った本人には `{ type: 'rev', rev }`。下の「在庫マージ」で使う
+- 操作ログ（REC-002）: RoomDO は `audit_entry` を配るのと別に、同じ記録を D1 の `session_audit` へ書く。控え（DO storage の `d1Outbox`）に積み、
+  メッセージを処理し終えるたびに書く。書けたものから控えから消す。24時間の片付け（alarm）と解散の前にも書き切り、書けなければ片付けを10分ずつ延ばす（6回まで）。
+  その店にセッション行が無い記録は書かない。記録の id は `時刻-連番2桁+乱数10桁`（同じミリ秒でも重ならず、入れた順に並ぶ）
 
 ### ゲストからの申請（ホスト承認つき）
 
@@ -187,7 +192,17 @@ DO → クライアント:   joined / update / remove / order_update / order_rem
 
 ## 在庫マージ（オフライン再接続）
 
-`_disconnectedAt` タイムスタンプ + 各エントリの `updatedAt` で3方向マージ:
+品目ごとに「切れてから自分が変えたか」「切れてから相手が変えたか」で3方向マージする（SYNC-005・2026-12-08）:
+
+- **相手が変えたか = ルームの版（`rev`）**。RoomDO は在庫を変えるたび（`update`・`remove`・新しい `session_start`）に版を1つ進め、
+  品目に `rev` を持たせる。版は `joined`（今の版）・`update`/`remove`（他の人へ）・`rev`（送った本人へ）で届く。
+  端末は最後に見た版を覚え、切れたときの版より大きい `rev` の品目を「相手が変えた」とみなす。時計は使わない
+- **自分が変えたか = 自分の `updatedAt` > 切れた時刻**。どちらも端末のずれを直した時計（`serverNow`・CLOCK-001）。
+  以前は切れた時刻だけ端末の `Date.now()` で、端末の時計が進んでいるとオフラインの入力が「変えていない」扱いでサーバーの値に上書きされた
+- 版が分からないとき（再読み込みの直後・`rev` を返さない古い Worker・版を持たない古い品目）だけ、相手の変更も `updatedAt` と切れた時刻で比べる
+- 送った本人の版は `rev` で返るので、自分の入力を「相手の変更」と取り違えない。`rev` が届く前に切れた入力は、オフラインで同じ品目を
+  別の値にしたときだけ競合として人に選ばせる（安全側）
+
 
 | 状況 | 処理 |
 |---|---|

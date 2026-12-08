@@ -3,6 +3,7 @@ import { deviceId, deviceName, actorId } from './useDeviceId.js'
 import { STORAGE_KEYS } from '../utils/storageKeys.js'
 import { HTTP_BASE, WS_BASE as WORKER_URL } from '../utils/api.js'
 import { shopCode } from './useStore.js'
+import { serverNow } from '../utils/clock.js'
 
 function _saveSession() {
   if (!state.roomCode || state.mode === 'idle') return
@@ -150,7 +151,22 @@ let _connectingWs    = null
 let _reconnectTimer  = null
 let _heartbeatTimer  = null
 let _reconnectCount  = 0
-let _disconnectedAt  = 0   // 切断時刻（再接続時マージ判定に使用）
+let _disconnectedAt  = 0   // 切断時刻（再接続の判定・タイマー用。端末の時計）
+// 再接続時のマージ（SYNC-005）。在庫の updatedAt はずれを直した時刻（serverNow）なので、切れた時刻も同じ時計で持つ。
+// 以前は端末の Date.now() と比べていて、端末の時計が進んでいるとオフラインの入力が「変えていない」扱いで消えた
+let _discAt   = 0
+// ルームの在庫の版。最後に見た版（joined・update・remove・rev で進む）と、切れたときの版。
+// 切れている間に誰かが変えたかは、時計ではなくこの版で判断する。null = 分からない（再読み込み直後・古い Worker）
+let _lastRev  = 0
+let _discRev  = null
+function _noteRev(rev) { if (Number.isFinite(rev) && rev > _lastRev) _lastRev = rev }
+/** 切れた。最初に切れた時点を、つながり直すまで保つ。knowRev=false は版を覚えていない（再読み込み） */
+function _markDisconnected(knowRev = true) {
+  if (_disconnectedAt !== 0) return
+  _disconnectedAt = Date.now()
+  _discAt  = serverNow()
+  _discRev = knowRev ? _lastRev : null
+}
 let _joinSessionId   = null  // ゲスト参加時に提示する招待リンクのセッションID（鍵）
 const RECONNECT_DELAYS = [1500, 3000, 6000, 12000, 30000]
 
@@ -316,14 +332,18 @@ function _entryDiffers(a, b) {
 }
 
 // 再接続時、オフライン中に分岐した1品目をどう解決するか（純粋・テスト容易化）。
-// disc = 切断時刻。updatedAt がそれより後なら「オフライン中に変更した」と判定する。
+// disc = 切断時刻（serverNow の時計）。自分の updatedAt がそれより後なら「オフライン中に変更した」。
+// discRev = 切れたときに見ていた版（SYNC-005）。サーバーの品目の版がそれより大きければ「相手が変更した」。
+//   版が無い（古い Worker・再読み込みで版を覚えていない）ときだけ、従来どおり updatedAt と disc で比べる。
 //   'conflict' = 自分・相手の両方が変更し値が異なる → 人が選ぶ（競合キュー）
 //   'local'    = 自分の変更が正（相手は未変更/同値、または自分がオフラインで追加）→ 再送信
 //   'server'   = 自分は未変更 → サーバー値を採用
 //   null       = 双方に無し等、何もしない
-export function resolveOfflineItem(local, server, disc) {
+export function resolveOfflineItem(local, server, disc, discRev = null) {
   const localChanged  = !!local  && (local.updatedAt  ?? 0) > disc
-  const serverChanged = !!server && (server.updatedAt ?? 0) > disc
+  const serverChanged = !!server && (Number.isFinite(server.rev) && Number.isFinite(discRev)
+    ? server.rev > discRev
+    : (server.updatedAt ?? 0) > disc)
   if (localChanged && serverChanged && _entryDiffers(local, server)) return 'conflict'
   if (localChanged) return 'local'
   if (server) return 'server'
@@ -468,7 +488,7 @@ export function dismissConflict(ingredient) {
 //   ホスト: 自分の競合キューへ積み、UI（sum/mine/theirs）で確定する。
 //   ゲスト: 解決権はホスト側にあるため、自分の値をロックしてホストへ競合を通知する
 //           （ライブ競合と同じ経路。ホストが確定 → update をブロードキャスト → 反映）。
-function _mergeOnReconnect(serverInv, disc) {
+function _mergeOnReconnect(serverInv, disc, discRev = null) {
   const localInv = { ...(_getInventory?.() ?? {}) }
   const names = new Set([...Object.keys(localInv), ...Object.keys(serverInv)])
   const isHost = state.mode === 'hosting'
@@ -476,7 +496,7 @@ function _mergeOnReconnect(serverInv, disc) {
   for (const name of names) {
     const local  = localInv[name]
     const server = serverInv[name]
-    switch (resolveOfflineItem(local, server, disc)) {
+    switch (resolveOfflineItem(local, server, disc, discRev)) {
       case 'conflict':
         if (isHost) {
           const entry = { ingredient: name, remoteQty: server.qty, remoteUnit: server.unit ?? '', remoteBy: server.enteredBy ?? '', local }
@@ -570,6 +590,7 @@ function _resetClientState() {
   _stopHeartbeat()
   _clearSession()
   _disconnectedAt       = 0
+  _discAt = 0; _discRev = null; _lastRev = 0
   state.mode            = 'idle'
   state.roomCode        = null
   state.roomType        = 'stock'
@@ -632,8 +653,8 @@ function _handleMessage(msg) {
       _expectedSessionId = null
 
       if (reconnecting) {
-        // オフライン中の分岐を品目ごとに updatedAt で解決（消失・分岐・再送レースを防ぐ）
-        _mergeOnReconnect(serverInv, _disconnectedAt)
+        // オフライン中の分岐を品目ごとに解決（消失・分岐・再送レースを防ぐ）。相手の変更は版、自分の変更は時刻で見る
+        _mergeOnReconnect(serverInv, _discAt, _discRev)
       } else if (!skipInventory) {
         for (const [ingredient, entry] of Object.entries(serverInv)) {
           _onItemUpdate?.(ingredient, entry.qty, entry.unit ?? '', entry.enteredBy ?? '', entry.updatedAt)
@@ -659,6 +680,8 @@ function _handleMessage(msg) {
       }
 
       _disconnectedAt = 0
+      _discAt = 0; _discRev = null
+      _lastRev = Number.isFinite(msg.rev) ? msg.rev : 0   // joined は全体を渡すので、ここからの版
 
       state.actorId = msg.actorId || null
       _updateParticipants(msg.participants ?? [])
@@ -691,6 +714,7 @@ function _handleMessage(msg) {
     }
 
     case 'update':
+      _noteRev(msg.rev)
       if (msg.fromDeviceId !== deviceId) {
         const currentInv = _getInventory?.()
         const local = currentInv?.[msg.ingredient]
@@ -737,7 +761,12 @@ function _handleMessage(msg) {
       }
       break
 
+    case 'rev':
+      _noteRev(msg.rev)
+      break
+
     case 'remove':
+      _noteRev(msg.rev)
       if (msg.fromDeviceId !== deviceId) {
         _onRemoteUpdate?.(msg.ingredient, null, '', msg.enteredBy ?? '')
         _onItemRemove?.(msg.ingredient)
@@ -818,6 +847,7 @@ function _handleMessage(msg) {
     case 'session_started': {
       const prevSessionId   = state.sessionId
       const isNewSession    = !!(msg.sessionId && msg.sessionId !== prevSessionId)
+      _noteRev(msg.rev)
       state.sessionId       = msg.sessionId ?? null
       state.isSessionActive = true
       if (isNewSession) {
@@ -1080,7 +1110,7 @@ function _connect(code) {
       // **最初に切れた時刻を、つながり直すまで保つ**（joined で 0 に戻る）。再接続の失敗のたびに「今」へ
       // 上書きすると、それより前にオフラインで入れた数が「手元で変えていない」と判定され、サーバーの古い値で
       // 上書きされて黙って消えていた（2026-11-25 E2E reconnect.spec.js で発見）。
-      if (_disconnectedAt === 0) _disconnectedAt = Date.now()
+      _markDisconnected()
 
       if (_reconnectCount < RECONNECT_DELAYS.length) {
         const delay = RECONNECT_DELAYS[_reconnectCount++]
@@ -1102,7 +1132,7 @@ if (typeof document !== 'undefined') {
     if (_ws?.readyState === WebSocket.OPEN) return
     _clearReconnectTimer()
     _reconnectCount = 0
-    if (_disconnectedAt === 0) _disconnectedAt = Date.now()  // 再接続扱いにして onerror で idle 落ちしないよう
+    _markDisconnected()  // 再接続扱いにして onerror で idle 落ちしないよう
     _connect(state.roomCode).catch(() => {})
   })
 }
@@ -1132,7 +1162,7 @@ export function restoreSession() {
     state.roomCode  = saved.roomCode
     state.roomType  = saved.roomType === 'order' ? 'order' : 'stock'
     state.mode      = saved.mode
-    _disconnectedAt = Date.now()  // 再接続扱い: onerror で即 idle にせず onclose の再接続チェーンに委ねる
+    _markDisconnected(false)  // 再接続扱い: onerror で即 idle にせず onclose の再接続チェーンに委ねる
     _connect(saved.roomCode).catch(() => {})
   } catch (_) {}
 }
