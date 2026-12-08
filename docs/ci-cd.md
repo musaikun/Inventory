@@ -282,6 +282,11 @@ migration履歴tableではなくschema sentinel方式を使うため、適用状
    Endpoint `https://d27afd2bc7f0a66b1275eb28d7b3d470.r2.cloudflarestorage.com`、Region `auto`、
    Bucket `pantops-docs`、鍵は手順2（端末用に**読み取り専用**のトークンを別に発行するとよい）。
    同期の方向は取得だけ（pull only）があればそれを選び、起動時の同期と自動同期の間隔（例: 5分）を設定する
+   - S3 URL style は **Path-Style**
+   - **Check は 403 になる**（トークンをこのバケットの読み取りだけに絞っているため）。同期は通るので、
+     `Ctrl+P` → `Remotely Save: Start Sync` でファイルが届けばよい（2026-12-08 PC で確認）
+   - Vault は OneDrive など他の同期サービスの中に置かない（二重の同期で競合する）
+   - Obsidian 標準の「同期」（Obsidian Sync）は使わない
 
 ## 仕組みのファイル
 
