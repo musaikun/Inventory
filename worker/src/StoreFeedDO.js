@@ -1,4 +1,5 @@
 import { handlePresenceBeat } from './presenceHandler.js'
+import { replyClose } from './wsClose.js'
 
 // 店に1本の常時接続（SYNC-2・D-053）。1店＝1つの Durable Object（名前 `feed:<店舗コード>`）。
 //
@@ -138,9 +139,9 @@ export class StoreFeedDO {
 
   // 端末からは ping（自動応答）以外を受けない
   async webSocketMessage(_ws, _message) {}
-  async webSocketClose(ws, code) {
+  async webSocketClose(ws, code, reason) {
     await this._gone(ws)
-    try { ws.close(code === 1005 ? 1000 : code, 'bye') } catch (_) {}
+    replyClose(ws, code, reason)
   }
   async webSocketError(ws) { await this._gone(ws) }
 }

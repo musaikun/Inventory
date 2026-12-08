@@ -24,8 +24,8 @@ Pantops のサーバーは全部 Cloudflare（Workers・Durable Objects・D1・P
 | W6 | リクエストごとの状態をモジュールの変数に置かない | isolate は使い回され、別のリクエストへ漏れる | ✓ 例外あり（下の「例外」） |
 | W7 | 他の Cloudflare 製品は binding で呼ぶ（REST API を使わない） | 同じプロセスの中で呼べる・認証が要らない | ✓ |
 | W8 | 本番前にログとトレースを有効にする。ログは JSON で構造化し、エラーは `console.error`、警告は `console.warn` | 後から調べられない | ✓（`[observability]`・`securityLog.js`） |
-| W9 | 識別子は `crypto.randomUUID()`、乱数は `crypto.getRandomValues()`。`Math.random()` を使わない | 暗号として安全でない | △ メッセージ・メモの ID に `Math.random()`（CF-001） |
-| W10 | 秘密の値（トークン・ハッシュ）を比べるときは時間が一定の比較を使う（`crypto.subtle.timingSafeEqual` か `_ctEqual`） | 比べる時間の差から値を推測される | △ ルームの `hostToken`・旧形式の PIN ハッシュが `===`（CF-001） |
+| W9 | 識別子は `crypto.randomUUID()`、乱数は `crypto.getRandomValues()`。`Math.random()` を使わない | 暗号として安全でない | ✓ `crypto.randomUUID()`（0.284.6・本番 Worker の更新待ち） |
+| W10 | 秘密の値（トークン・ハッシュ）を比べるときは時間が一定の比較を使う（`worker/src/safeCompare.js`） | 比べる時間の差から値を推測される | ✓ `safeCompare.js` の `safeEqualText`（0.284.6・本番 Worker の更新待ち） |
 | W11 | `passThroughOnException()` を使わない。`try...catch` と構造化した応答で扱う | 失敗を隠し、開いたまま通す | ✓ |
 
 ## Durable Objects（MUST）
@@ -37,7 +37,7 @@ Pantops のサーバーは全部 Cloudflare（Workers・Durable Objects・D1・P
 | D3 | 大事な状態は先に保存してから、メモリの写しを直す。メモリの状態は消えるものとして扱う | 休止・例外で消える | △ 在庫・参加者は保存している。ゲストの「品目を足して」の依頼（`_itemAddRequests`）だけメモリにあり、休止で消える（CF-001） |
 | D4 | `blockConcurrencyWhile()` は初期化だけ。I/O を中に入れない | 毎回使うと秒あたり約200件まで落ちる | ✓（使っていない） |
 | D5 | WebSocket は Hibernation API（`acceptWebSocket`）。接続ごとの状態は `serializeAttachment()` | 休んでいる間は課金されず、接続も切れない | ✓ |
-| D6 | `webSocketClose` では `ws.close()` で返す（互換日 2026-04-07 より前は必須） | 返さないと 1006（異常切断）になる | ✗ RoomDO が返していない（CF-001） |
+| D6 | `webSocketClose` では `ws.close()` で返す（互換日 2026-04-07 より前は必須） | 返さないと 1006（異常切断）になる | ✓ `wsClose.js` の `replyClose`（0.284.6・本番 Worker の更新待ち） |
 | D7 | 生存確認（ping）は自動応答（`setWebSocketAutoResponse`）で返し、DO を起こさない | 起きるたびに課金される | ✓（RoomDO は 0.283.0 から・StoreFeedDO） |
 | D8 | alarm は何度動いても同じ結果になるように書く。予定は保存してから `setAlarm()` | 2回動くことがある | ✓（RoomDO の alarm は接続を閉じて全部消すだけ） |
 | D9 | 互換日 2026-02-24 より前は、`deleteAll()` の前に `deleteAlarm()` | 古い日付では alarm が残る | △ 一部で先に消していない（害は無い: 残った alarm は空の DO を消すだけ） |
@@ -63,7 +63,7 @@ Pantops のサーバーは全部 Cloudflare（Workers・Durable Objects・D1・P
 ## 推奨（SHOULD）
 
 - DO を呼ぶときは `fetch()` より RPC（互換日 2024-04-03 以降）。作り直すときに寄せる
-- `upload_source_maps = true`（エラーの行が元のファイルで出る）。CF-001 で入れる
+- `upload_source_maps = true`（エラーの行が元のファイルで出る）。0.284.6 で入れた
 - 1つの WebSocket で小さなメッセージを大量に送らない（まとめる）
 - D1 の `meta.rows_read` を見て、返した行より読んだ行が大きく多い読み方を直す
 

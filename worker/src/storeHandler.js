@@ -2553,7 +2553,7 @@ export async function handleTaskNoteAdd(db, code, id, body = {}, who = {}, { adm
   if (!who?.id) return { _status: 400, error: '誰の書き込みか分かりません' }
   const row = await db.prepare('SELECT deleted_at, visibility FROM tasks WHERE id = ? AND shop_code = ?').bind(id, code).first()
   if (!row || row.deleted_at || (row.visibility === 'admins' && !admin)) return { _status: 404, error: '見つかりません' }
-  const noteId = 'n_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8)
+  const noteId = 'n_' + crypto.randomUUID()
   const by = _short(who.name, 40)
   await db.batch([
     db.prepare('INSERT INTO task_notes (id, shop_code, task_id, body, by_name, by_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)')

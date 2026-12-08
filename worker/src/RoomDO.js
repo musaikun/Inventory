@@ -13,6 +13,8 @@ import { authContext, ctxCan } from './staffHandler.js'
 import { securityEvent } from './securityLog.js'
 import { clampClientMs, _now } from './workerUtils.js'   // 端末の時刻は未来すぎれば今（CLOCK-001）
 import { auditInsertStatements, auditRowFromEntry } from './storeHandler.js'
+import { safeEqualText } from './safeCompare.js'
+import { replyClose } from './wsClose.js'
 
 // 監査ログのチャンクキー。ゼロ埋めして key の昇順＝時系列順にする。
 const AUDIT_PREFIX = 'audit:'
@@ -365,7 +367,7 @@ export class RoomDO {
           const storedToken   = await this.state.storage.get('hostToken')
           const providedToken = String(msg.hostToken ?? '').slice(0, MAX_TOKEN_LEN)
 
-          if (storedToken && providedToken === storedToken) {
+          if (storedToken && await safeEqualText(providedToken, storedToken)) {
             // 再接続: hostToken 一致（発行済みの能力トークン）→ 承認（D1照合は不要）
             isVerifiedHost = true
           } else {
@@ -773,7 +775,7 @@ export class RoomDO {
         } : null
 
         const msgObj = {
-          id:        `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          id:        crypto.randomUUID(),
           text,
           senderName: att.deviceName ?? '名前未設定',
           senderId:   att.deviceId   ?? '',
@@ -1068,12 +1070,13 @@ export class RoomDO {
     }
   }
 
-  async webSocketClose(ws) {
+  async webSocketClose(ws, code, reason) {
     // 'leave' メッセージで既にブロードキャスト済みの場合は二重送信しない
     const attachment = ws.deserializeAttachment()
     if (attachment?.joined === true && !attachment.leftCleanly) {
       this._broadcast({ type: 'participants', list: this._getParticipants() })
     }
+    replyClose(ws, code, reason)
   }
 
   async alarm() {

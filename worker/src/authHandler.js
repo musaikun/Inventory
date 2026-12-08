@@ -5,6 +5,7 @@ import { revokeTokenFamily } from './tokenRotation.js'
 import { LOGIN_WINDOW_MS, LOGIN_MAX_FAILS, TOKEN_EXPIRY_MS, MAX_STORE_NAME_LEN, PBKDF2_ITERATIONS, OWNER_PIN_DIGITS, PIN_UPGRADE_DAYS } from './constants.js'
 import { pinProblem } from './staffHandler.js'
 import { entitlement } from './entitlements.js'
+import { bytesEqual, safeEqualText } from './safeCompare.js'
 
 // ── PIN ハッシュ（PBKDF2・ランダムsalt）─────────────────────────────────────────
 // 新形式: "pbkdf2$<iterations>$<saltB64>$<hashB64>"。
@@ -12,12 +13,6 @@ import { entitlement } from './entitlements.js'
 function _b64(bytes)  { return btoa(String.fromCharCode(...new Uint8Array(bytes))) }
 function _unb64(s)    { return Uint8Array.from(atob(s), c => c.charCodeAt(0)) }
 
-function _ctEqual(a, b) {
-  if (a.length !== b.length) return false
-  let diff = 0
-  for (let i = 0; i < a.length; i++) diff |= a[i] ^ b[i]
-  return diff === 0
-}
 
 async function _deriveBits(pin, salt, iterations) {
   const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(pin), 'PBKDF2', false, ['deriveBits'])
@@ -47,10 +42,10 @@ export async function verifyPinHash(shopCode, pin, storedHash) {
     let derived
     try { derived = await _deriveBits(pin, _unb64(saltB64), iterations) }
     catch { return { ok: false, needsRehash: false } }
-    return { ok: _ctEqual(derived, _unb64(hashB64)), needsRehash: iterations < PBKDF2_ITERATIONS }
+    return { ok: bytesEqual(derived, _unb64(hashB64)), needsRehash: iterations < PBKDF2_ITERATIONS }
   }
   const legacy = await _legacySha256(shopCode, pin)
-  return { ok: legacy === storedHash, needsRehash: true }
+  return { ok: await safeEqualText(legacy, storedHash), needsRehash: true }
 }
 
 // ── トークンの保存形 ────────────────────────────────────────────────────────────

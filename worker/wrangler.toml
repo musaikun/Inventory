@@ -2,6 +2,8 @@ name = "inventory-sync"
 main = "src/index.js"
 compatibility_date = "2025-01-01"
 compatibility_flags = ["nodejs_compat"]
+# エラーの行を元のファイルで出す（Cloudflare の基準・推奨）
+upload_source_maps = true
 
 account_id = "d27afd2bc7f0a66b1275eb28d7b3d470"
 
