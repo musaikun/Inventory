@@ -174,7 +174,7 @@ production URLへの自動smoke、失敗時の自動rollbackもありません�
 | routing | develop previewの`/privacy`、`/terms`、`/support`はredirect loop | extensionless/`.html`の最終200、本文、CSPを実probe |
 | Worker/CORS | remote Workerは任意Originを反射する旧状態。repositoryの許可Originも実Pages hostと不一致 | 設定/test更新後にWorkerをdeployし、許可/拒否Originを実probe |
 | production branch | workflowのpreview branchは明示済みだが、`scripts/deploy.sh`のPages deployは`--branch`なし。setup例の`main`は実project状態の証拠ではない | production branchをrepositoryと実projectで固定し、deploy commandへ明示 |
-| Wrangler | workflowは`wrangler-action@v3`だけを指定し、Pages用Wrangler versionを固定していない。手動frontendはWrangler依存のない`app`から`npx wrangler`を実行 | 使用versionを固定し、release記録へ`wrangler --version`を保存 |
+| Wrangler | 2026-12-09（CF-002）: Wrangler 4 へ上げ、workflowは`wrangler-action@v4`。Worker の deploy は`worker/`に入れた版、Pages の deploy は`worker/package-lock.json`の版を`wranglerVersion`で渡す（全部同じ版）。手動frontendはWrangler依存のない`app`から`npx wrangler`を実行 | release記録へ`wrangler --version`を保存 |
 | rollback | last-known-goodのdeployment ID、Worker version、切戻しcommand、判定手順がない | Pages/WorkerのrollbackをD1 recoveryと分離して実演・記録 |
 | D1 | production適用状態はrelease前に確定 | read-only preflight後、User承認下で未適用分を**0018まで番号順に**適用しschema確認。0012は`DROP TABLE`を含む不可逆点。0015/0016はmigration適用〜Worker deployの間に取込・完了を行わせないmaintenance条件つき。0017/0018適用前に新Workerをdeployしない（[Web公開準備](quality-foundation/web-release-readiness.md)の「切替境界」） |
 | critical E2E | browser E2Eのdependency/script/workflowなし | 登録→棚卸→同期/再接続→別browser履歴→削除を本番相当環境で安定実行 |
@@ -288,6 +288,17 @@ migration履歴tableではなくschema sentinel方式を使うため、適用状
    - Vault は OneDrive など他の同期サービスの中に置かない（二重の同期で競合する）
    - Obsidian 標準の「同期」（Obsidian Sync）は使わない
 
+## 提供元の変化を見張る（`Upstream watch`）
+
+`.github/workflows/upstream-watch.yml` が毎週月曜 00:17 UTC（日本時間 9:17）に `scripts/upstream-watch.mjs` を回す（OPS-002）。
+
+- 見るもの: npm（app・worker・e2e の直接の依存のメジャーの遅れ・非推奨）、Node.js の保守終了、GitHub Actions のメジャー、
+  Cloudflare の changelog（Workers・D1・Durable Objects・Pages・R2・cf）、Worker の互換日、人が書いた期限
+- 知らせ方: label `upstream-watch` の issue 1件に今の状態を書き、**前回なかったものだけをコメントで足す**（GitHub の通知が届く）
+- 受けた人・agent は、対応が要るものを task-list へ積む。見張る対象を変えるときは `scripts/upstream-watch.json` だけを直す
+- 手元で見る: `node scripts/upstream-watch.mjs`（標準出力へ。GitHub には書かない）
+- 見張りは CI を赤くしない。取りに行けなかった先は issue に書く
+
 ## 仕組みのファイル
 
 ```
@@ -296,6 +307,8 @@ migration履歴tableではなくschema sentinel方式を使うため、適用状
 scripts/check-docs-links.mjs  # docs検査（リンク切れ・主要ファイル一覧・セッション記録のファイル名）
 .github/workflows/pro-review.yml       # 手動のPro Review frontend更新
 .github/workflows/docs-to-obsidian.yml # developのdocsをR2の docs専用バケットへ写す（Obsidian用）
+.github/workflows/upstream-watch.yml   # 週1で提供元の変化を見て issue へ（OPS-002）
+scripts/upstream-watch.mjs    # 上の中身。見張る対象は scripts/upstream-watch.json
 scripts/migrate.sh            # D1 マイグレーション（センチネル方式・手動backend deploy用）
 scripts/deploy.sh             # 手動デプロイ（migrate.sh を呼ぶ）
 ```

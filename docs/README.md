@@ -58,6 +58,7 @@ Stripe契約は後続マイルストーンであり、現在のWeb公開判定�
 - [Pro Review runbook](quality-foundation/pro-review-runbook.md) — Access保護された分離review環境
 - [PostHog checklist](quality-foundation/posthog-setup-checklist.md) — 分析を有効化するreleaseだけで使用
 - [Data flow監査](quality-foundation/data-safety-audit.md) — Web privacyと将来のPlay申告の根拠
+- [cf 1.0 の調査](research/cloudflare-cli-1.0.md) — 2026-12-09。Wrangler と併用し、設定の移行は保留にした根拠（CF-002〜004）
 
 ## 後続マイルストーン
 

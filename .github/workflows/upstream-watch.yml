@@ -1,0 +1,36 @@
+name: Upstream watch
+
+# 提供元の変化を見張る（OPS-002）。npm・Node.js・GitHub Actions・Cloudflare の changelog・互換日を週に一度見て、
+# label upstream-watch の issue 1件に今の状態を書き、前回なかったものだけをコメントで知らせる（GitHub の通知が届く）。
+# 見張る対象は scripts/upstream-watch.json。見張りは CI を赤くしない（取りに行けなかった先は issue に書く）。
+on:
+  schedule:
+    - cron: '17 0 * * 1'   # 毎週月曜 00:17 UTC（日本時間 9:17）
+  workflow_dispatch:
+  push:
+    branches: [develop]
+    paths:
+      - scripts/upstream-watch.*
+      - .github/workflows/upstream-watch.yml
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: upstream-watch
+  cancel-in-progress: false
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - name: Look at upstream and update the issue
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: node scripts/upstream-watch.mjs --issue >> "$GITHUB_STEP_SUMMARY"

@@ -1,6 +1,6 @@
 # 横断改善タスクボード
 
-最終更新: 2026-12-06
+最終更新: 2026-12-09
 
 **このファイルが状態の正本です。** 状態・優先度・担当を変えるときは、まずここを更新します。
 根拠・実装・検証証拠・完了条件は [`tasks/`](tasks/) 配下の各タスクファイルにあります。
@@ -40,6 +40,11 @@ ownerと回避策を付けてWeb公開後へ送れる候補です。正式なrel
 | NFR-001 | P2 | レビュー待ち | User | 非機能要件の文書（`docs/non-functional.md`）。現状は実装から書いた。目標の数値など6点は User 判断待ち（文書末尾の一覧） | [non-functional.md](../non-functional.md) |
 | DOC-005 | P2 | 完了 | Claude Code | docs を Obsidian で読む（develop の docs → R2 の docs 専用バケット → Remotely Save）。PC・スマホで追加・更新・削除が届くのを確認（2026-12-08） | [ci-cd.md](../ci-cd.md#docs-を-obsidian-へdocs-to-obsidian) |
 | CF-001 | P2 | 未着手 | 未割当 | Cloudflare の基準（docs/standards/cloudflare.md）とのずれ。小4件（close の返し・秘密の比較・ID・source map）は 0.284.6 で直した（本番 Worker の更新待ち）。残り中4件: 本文の上限・休止で消える依頼・互換日 2025-01-01・索引の確認 | [CF-001.md](tasks/CF-001.md) |
+| CF-002 | P1 | レビュー待ち | User | Wrangler 3 → 4（v3 の保守は 2027年Q1 まで）・wrangler-action v4・Pages の Wrangler の版を固定。E2E の補助を新しい Miniflare に合わせた。関門・E2E 全部・dry-run 済み。本番 Worker を Wrangler 4 で出すのは User のボタン | [CF-002.md](tasks/CF-002.md) |
+| CF-003 | P2 | 完了 | Claude Code | cf（Cloudflare CLI）は調べるときだけ（`npx -y cf@1 docs search`・`cli search`。依存・CI には入れない）。決まりは standards/cloudflare.md の「道具」、AGENTS.md | [cf 1.0 の調査](../research/cloudflare-cli-1.0.md) |
+| CF-004 | P2 | 保留 | 未割当 | cf への設定の移行（`cf migrate`）。条件がそろったら作業 branch で `--dry-run` から再評価: Wrangler の最後のメジャー版・cf が Pages に対応（または Pages をやめる判断）・DO の更新の issue #903 | [cf 1.0 の調査 §8](../research/cloudflare-cli-1.0.md) |
+| OPS-002 | P2 | 完了 | Claude Code | 提供元の変化を見張る。週1の Upstream watch が npm・Node.js・Actions・Cloudflare changelog・互換日・期限を見て、label `upstream-watch` の issue に新しいものだけを知らせる | [OPS-002.md](tasks/OPS-002.md) |
+| DEP-001 | P2 | 未着手 | 未割当 | 見張りの初回で見つかった依存の更新。`lucide-vue-next` の非推奨（→ `@lucide/vue`）、vite 5→8 など app のメジャー6件、web-push 3→4、手元の Node 22（2027-04-30 で保守終了）。内容は upstream-watch の issue | [OPS-002.md](tasks/OPS-002.md#初回で見つかったこと2026-12-09) |
 | TEST-003 | P2 | 完了 | Claude Code | 関門の外の画面のテストの落ちを片付けた。back-button:60 はアプリの不具合（再読み込みでスタッフ画面に戻らない。isAdmin の import 漏れ）を直した。JournalPage（UTC の日付）と tokenRotation（時刻の決め方）のテストを直した。App.* は再現せず据え置き | [TEST-003.md](tasks/TEST-003.md) |
 | REPO-002 | P2 | レビュー待ち | User | 615a671・0dc97d3をcommit、追加リモート41bc55dも統合。振り分け74 tests・build成功。User依頼により通常pushする | [REPO-002.md](tasks/REPO-002.md) |
 

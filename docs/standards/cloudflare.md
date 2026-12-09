@@ -67,6 +67,21 @@ Pantops のサーバーは全部 Cloudflare（Workers・Durable Objects・D1・P
 - 1つの WebSocket で小さなメッセージを大量に送らない（まとめる）
 - D1 の `meta.rows_read` を見て、返した行より読んだ行が大きく多い読み方を直す
 
+## 道具（Wrangler と cf）
+
+独自（User 2026-12-09 承認 → CF-002〜CF-004。調査は [cf 1.0 の調査](../research/cloudflare-cli-1.0.md)）。
+
+- build・dev・deploy・secret・Pages・E2E は **Wrangler 4**。版は `worker/package-lock.json` が正で、CI の wrangler-action も同じ版を使う
+- **cf（Cloudflare CLI）は調べるときだけ使う**。リポジトリの依存にも CI にも入れない。`npx -y cf@1 <command>` で使う
+  - `cf docs search "<問い>"` — 最新の公式 docs をランク付きの JSON で返す（ログイン不要）。答えを記憶で書かない
+  - `cf cli search "<やりたいこと>"` — コマンドを推測で書かない（ログイン不要）
+  - アカウントを読むもの（`cf d1 insights queries`・`cf d1 insights recommendations`・`cf observability tail` など）は、
+    User の手元で読み取り専用のトークンを使う。セッションへ本番のトークンを渡さない
+- **使わないもの**
+  - `cf migrate`・`cf dev`・`cf build`・`cf deploy`（設定を `cloudflare.config.ts` へ移すことになる → CF-004 で保留）
+  - `cf d1 migrations apply`・`wrangler d1 migrations apply`。Pantops は標準の履歴表（`d1_migrations`）を使わない
+    sentinel 方式で、当てると全部を当て直そうとする。migration は `scripts/migrate.sh`
+
 ## 確かめ方
 
 | 何を | どうやって |
@@ -74,7 +89,8 @@ Pantops のサーバーは全部 Cloudflare（Workers・Durable Objects・D1・P
 | 互換日・flags | `worker/wrangler.toml`。上げたら E2E（`cd e2e && npm run test:gate` と画面の E2E） |
 | 本文の上限 | `grep -n "request.json()" worker/src/*.js` で直接読んでいる所 |
 | 秘密の比較 | `grep -nE "(token|hash|Token|Hash) *===" worker/src/*.js` |
-| 索引 | `npx wrangler d1 execute inventory-store --local --command "EXPLAIN QUERY PLAN ..."` |
+| 索引 | `npx wrangler d1 execute inventory-store --local --command "EXPLAIN QUERY PLAN ..."`。本番の提案は `npx -y cf@1 d1 insights recommendations`（User の手元・読み取り用トークン） |
+| 公式の今の書き方 | `npx -y cf@1 docs search "<問い>"` |
 
 ## 出典
 
@@ -85,5 +101,7 @@ Pantops のサーバーは全部 Cloudflare（Workers・Durable Objects・D1・P
 | [Rules of Durable Objects](https://developers.cloudflare.com/durable-objects/best-practices/rules-of-durable-objects/) | 2026-11-28（未確認） | 2026-12-08 | D1〜D9（後半は取得した要約から。次回の見直しで原文を確かめる） |
 | [Durable Objects — Use WebSockets](https://developers.cloudflare.com/durable-objects/best-practices/websockets/) | 2026-11-18 | 2026-12-08 | D5〜D7 |
 | [D1 — Query a database](https://developers.cloudflare.com/d1/best-practices/query-d1/)・[Retry queries](https://developers.cloudflare.com/d1/best-practices/retry-queries/)・[Use indexes](https://developers.cloudflare.com/d1/best-practices/use-indexes/) | 2026-11-30〜12-08 | 2026-12-08 | Q1〜Q5 |
+| [Cloudflare CLI（cf）](https://developers.cloudflare.com/cf/)・[GA changelog](https://developers.cloudflare.com/changelog/post/2026-12-08-general-availability/) | 1.0.0（2026-12-08） | 2026-12-09 | 道具 |
+| [Wrangler v3 → v4](https://developers.cloudflare.com/workers/wrangler/migration/update-v3-to-v4/) | 2026-11-30 | 2026-12-09 | 道具 |
 
 見直し: 四半期ごと（W1 の互換日の更新と一緒に）。

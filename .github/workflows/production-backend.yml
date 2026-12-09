@@ -188,7 +188,8 @@ jobs:
       # migration と同じ run で続けて deploy し、maintenance窓を最小化する。
       - name: Deploy production Worker
         if: inputs.step == 'apply'
-        uses: cloudflare/wrangler-action@v3
+        # Wrangler は worker に npm ci 済みの版を使う（action は入っている版を使う。CF-002）
+        uses: cloudflare/wrangler-action@v4
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ env.CLOUDFLARE_ACCOUNT_ID }}

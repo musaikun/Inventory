@@ -246,6 +246,17 @@ jobs:
     needs: [e2e, worker-unit, app-unit, app-build]
     runs-on: ubuntu-latest
     steps:
+      # Wrangler の版は worker の lockfile に揃える（ここで決めないと、action が既定の版を入れる。CF-002）
+      - name: Checkout the Wrangler lockfile
+        uses: actions/checkout@v6
+        with:
+          sparse-checkout: worker/package-lock.json
+          sparse-checkout-cone-mode: false
+
+      - name: Wrangler version (same as worker)
+        id: wrangler
+        run: echo "version=$(jq -r '.packages["node_modules/wrangler"].version' worker/package-lock.json)" >> "$GITHUB_OUTPUT"
+
       - name: Get the built app
         uses: actions/download-artifact@v4
         with:
@@ -253,10 +264,11 @@ jobs:
           path: app/dist
 
       - name: Deploy develop preview to Cloudflare Pages
-        uses: cloudflare/wrangler-action@v3
+        uses: cloudflare/wrangler-action@v4
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ env.CLOUDFLARE_ACCOUNT_ID }}
+          wranglerVersion: ${{ steps.wrangler.outputs.version }}
           command: pages deploy app/dist --project-name=${{ env.PAGES_PROJECT }} --branch=${{ env.PAGES_BRANCH }} --commit-hash=${{ github.sha }}
           gitHubToken: ${{ secrets.GITHUB_TOKEN }}
 

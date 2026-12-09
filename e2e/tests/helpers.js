@@ -24,7 +24,8 @@ export function resetRegisterLimit() {
  */
 export function localSql(command) {
   const dir = path.join(process.env.E2E_STATE_DIR || path.join(E2E_DIR, '.state'), 'v3', 'd1', 'miniflare-D1DatabaseObject')
-  const files = readdirSync(dir).filter(f => f.endsWith('.sqlite'))
+  // Wrangler 4 の Miniflare は同じ場所に metadata.sqlite も置く（DB 本体はハッシュ名の1つだけ）
+  const files = readdirSync(dir).filter(f => f.endsWith('.sqlite') && f !== 'metadata.sqlite')
   if (files.length !== 1) throw new Error(`E2E の D1 のファイルが1つに決まらない: ${dir} (${files.join(', ')})`)
   const db = new DatabaseSync(path.join(dir, files[0]))
   try { db.exec('PRAGMA busy_timeout = 5000'); db.exec(command) } finally { db.close() }
