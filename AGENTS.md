@@ -35,6 +35,7 @@
 | 既存タスクの続き | `docs/quality-foundation/tasks/<ID>.md` |
 | 機能の追加・仕様変更 | 関係する現行仕様（`docs/README.md` の「現行仕様・設計」表）と [`docs/feature-checklist.md`](docs/feature-checklist.md) |
 | 同期・WebSocket・DO | [`docs/sync-spec.md`](docs/sync-spec.md) と、このファイルの「同期の基本設計」 |
+| 非機能（可用性・復旧・性能・保持・監視） | [`docs/non-functional.md`](docs/non-functional.md) |
 | API・認可・D1 | [`docs/api-design.md`](docs/api-design.md)、[`docs/security-review.md`](docs/security-review.md)、`worker/migrations/` |
 | 公開gate・release | [`docs/quality-foundation/web-release-readiness.md`](docs/quality-foundation/web-release-readiness.md)、[`docs/ci-cd.md`](docs/ci-cd.md) |
 | 他のagentと並行作業 | [`docs/quality-foundation/working-agreement.md`](docs/quality-foundation/working-agreement.md) |

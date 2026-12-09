@@ -37,6 +37,7 @@ ownerと回避策を付けてWeb公開後へ送れる候補です。正式なrel
 | DOC-004 | P1 | 未着手 | 未割当 | 文書を現行実装へ再同期。第1段（削除契約・spec・API・security）とUser確認2点は済み。残り6つ（api-design・sync-spec・test-cases・README・privacy policy の照合、権限の無い端末の `GET /history`）は詳細fileの「残件」 | [DOC-004.md](tasks/DOC-004.md) |
 | DOC-003 | P2 | レビュー待ち | Claude Code | agent向けdocsの整理（AGENTS.md一本化・段階読み・session log当月化・docsリンク検査）。CI組み込みと鮮度台帳の再監査は残件 | [DOC-003.md](tasks/DOC-003.md) |
 | STD-001 | P2 | レビュー待ち | User | 開発基準の整備。フェーズ0（現状確認・過不足の洗い出し）済み。テストの基準は採用・実装済み（D-069: 関門を芯のテスト＋画面の最小確認に絞る・画面とWorkerの経路の突き合わせ・develop ＝ 本番）。AGENTS.md にも反映済み。ピンチ拡大の方針・standards の残りの章は User 判断待ち | [standards-gap-2026-12-06.md](standards-gap-2026-12-06.md) |
+| NFR-001 | P2 | レビュー待ち | User | 非機能要件の文書（`docs/non-functional.md`）。現状は実装から書いた。目標の数値など6点は User 判断待ち（文書末尾の一覧） | [non-functional.md](../non-functional.md) |
 | DOC-005 | P2 | 完了 | Claude Code | docs を Obsidian で読む（develop の docs → R2 の docs 専用バケット → Remotely Save）。PC・スマホで追加・更新・削除が届くのを確認（2026-12-08） | [ci-cd.md](../ci-cd.md#docs-を-obsidian-へdocs-to-obsidian) |
 | CF-001 | P2 | 未着手 | 未割当 | Cloudflare の基準（docs/standards/cloudflare.md）とのずれ。小4件（close の返し・秘密の比較・ID・source map）は 0.284.6 で直した（本番 Worker の更新待ち）。残り中4件: 本文の上限・休止で消える依頼・互換日 2025-01-01・索引の確認 | [CF-001.md](tasks/CF-001.md) |
 | TEST-003 | P2 | 完了 | Claude Code | 関門の外の画面のテストの落ちを片付けた。back-button:60 はアプリの不具合（再読み込みでスタッフ画面に戻らない。isAdmin の import 漏れ）を直した。JournalPage（UTC の日付）と tokenRotation（時刻の決め方）のテストを直した。App.* は再現せず据え置き | [TEST-003.md](tasks/TEST-003.md) |

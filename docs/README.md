@@ -42,6 +42,7 @@ Stripe契約は後続マイルストーンであり、現在のWeb公開判定�
 | [spec.md](spec.md) | 現行W1 architecture/data境界。旧本文はreference snapshot |
 | [api-design.md](api-design.md) | 現行W1 endpoint/auth baseline。将来v2はreference snapshot |
 | [sync-spec.md](sync-spec.md) | 現行同期・join認可・fail-closedとknown gap |
+| [non-functional.md](non-functional.md) | 非機能要件（信頼性・可用性・復旧・性能・保持・監視・互換）。現状は事実、目標は User 判断待ちの案 |
 | [security-review.md](security-review.md) | 現行security baselineとWeb公開前gap |
 | [db-design-v2.md](db-design-v2.md) | 現行と将来設計が混在。実schemaの正はmigration |
 | [data-model-design.md](data-model-design.md) | 将来のデータモデル（4層・帳票・10,000店）。User確認待ちのたたき台 |
