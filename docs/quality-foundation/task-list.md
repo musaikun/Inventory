@@ -44,7 +44,7 @@ ownerと回避策を付けてWeb公開後へ送れる候補です。正式なrel
 | CF-003 | P2 | 完了 | Claude Code | cf（Cloudflare CLI）は調べるときだけ（`npx -y cf@1 docs search`・`cli search`。依存・CI には入れない）。決まりは standards/cloudflare.md の「道具」、AGENTS.md | [cf 1.0 の調査](../research/cloudflare-cli-1.0.md) |
 | CF-004 | P2 | 保留 | 未割当 | cf への設定の移行（`cf migrate`）。条件がそろったら作業 branch で `--dry-run` から再評価: Wrangler の最後のメジャー版・cf が Pages に対応（または Pages をやめる判断）・DO の更新の issue #903 | [cf 1.0 の調査 §8](../research/cloudflare-cli-1.0.md) |
 | OPS-002 | P2 | 完了 | Claude Code | 提供元の変化を見張る。週1の Upstream watch が npm・Node.js・Actions・Cloudflare changelog・互換日・期限を見て、label `upstream-watch` の issue に新しいものだけを知らせる | [OPS-002.md](tasks/OPS-002.md) |
-| DEP-001 | P2 | 未着手 | 未割当 | 見張りの初回で見つかった依存の更新。`lucide-vue-next` の非推奨（→ `@lucide/vue`）、vite 5→8 など app のメジャー6件、web-push 3→4、手元の Node 22（2027-04-30 で保守終了）。内容は upstream-watch の issue | [OPS-002.md](tasks/OPS-002.md#初回で見つかったこと2026-12-09) |
+| DEP-001 | P2 | 未着手 | 未割当 | 見張りの初回で見つかった依存の更新。`lucide-vue-next` の非推奨（→ `@lucide/vue`）、vite 5→8 など app のメジャー6件、web-push 3→4、手元の Node 22（2027-04-30 で保守終了）、GitHub Actions のメジャー5件（checkout 6→7・setup-node 6→7・cache 4→6・upload-artifact 4→7・download-artifact 4→8）。内容は issue #10 | [OPS-002.md](tasks/OPS-002.md#初回で見つかったこと2026-12-09) |
 | TEST-003 | P2 | 完了 | Claude Code | 関門の外の画面のテストの落ちを片付けた。back-button:60 はアプリの不具合（再読み込みでスタッフ画面に戻らない。isAdmin の import 漏れ）を直した。JournalPage（UTC の日付）と tokenRotation（時刻の決め方）のテストを直した。App.* は再現せず据え置き | [TEST-003.md](tasks/TEST-003.md) |
 | REPO-002 | P2 | レビュー待ち | User | 615a671・0dc97d3をcommit、追加リモート41bc55dも統合。振り分け74 tests・build成功。User依頼により通常pushする | [REPO-002.md](tasks/REPO-002.md) |
 
