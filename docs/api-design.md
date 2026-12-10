@@ -174,7 +174,7 @@ POST /store/:code/sessions/:id/complete        （要認証・type=stock）
     どちらも「一覧と詳細が食い違う」状態になります。
   - `qty: null`（棚卸で数えなかった品目）は表示のためそのまま残します。
   - 任意 metadata は allowlist のみ:
-    `entryLog` / `auditLog`（各500件まで）、`participants`（50件まで）、`flaggedItems`、
+    `entryLog` / `auditLog`（各5,000件まで・`MAX_SNAPSHOT_LOG_ENTRIES`）、`participants`（50件まで）、`flaggedItems`、
     `activeMs`、`axisNames`、`locked`。それ以外の鍵（`dirty` / `synced` / `serverRevision` など）は捨てます。
 - **inventory 0件の完了は 400 `empty_inventory`**。明細も items も無い「完了」は、
   一覧に出るのに詳細が空という R-001 そのものになるため、公開契約として拒否します。

@@ -155,7 +155,7 @@ Workers Paidで30日。D-020で現行accountをFree planと確定した。復元
 
 | 現行文面 | 実装との差分 / 必要対応 |
 |---|---|
-| 操作logを最終sessionから1年保持 | DO auditは最大200件かつ24時間inactivity、D1業務履歴はaccount削除まで。data groupを分けて記載する。 |
+| 操作logを最終sessionから1年保持 | DO auditは最大5,000件（`MAX_AUDIT_LOG`）かつ24時間inactivity、D1業務履歴はaccount削除まで。data groupを分けて記載する。 |
 | access logを90日保持 | D1失敗recordは15分の判定窓＋日次cleanup（最長約24時間15分）。Cloudflare logはdashboard設定未確認で、公式上はFree 3日/Paid 7日。 |
 | email請求を30日以内に対応 | 実装済みのin-app/public web即時削除、7日tombstone/receipt、D1 Time Travelを追加する。 |
 | Cloudflare / Stripe / 天気providerを記載 | Stripeは未実装。PostHogは除去済み。Push service、Web Speech、camera、file処理、DO chat/device IDsが未記載。 |
