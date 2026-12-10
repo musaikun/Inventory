@@ -29,8 +29,8 @@ reviewed: 2026-12-10
 - JSON APIの成功はdataまたは`{ ok: true }`、失敗は主に`{ error, code? }`とHTTP statusで返す。
 - repositoryのCORSはOriginをallowlist照合し、許可外を403でfail-closedにする。ただし実Pages hostとの
   設定不一致と旧production Workerは[WEB-001](quality-foundation/tasks/WEB-001.md)で未解消。
-- Bearerは`Authorization: Bearer <token>`。token有効期間は30日で、削除中/削除済みstoreは無効。
-- トークンの入れ替え（SEC-006・D-058）: 要求に`X-Token-Rotate: 1`を付けると、発行から24時間を過ぎたトークンは2xxの応答で`X-Auth-Token`（新しいトークン・30日）に替わる（CORSで見せる。WebSocketは対象外）。古いトークンは5分だけ通る。5分を過ぎて古いトークンが来たら盗まれた疑いとして、そのトークンから続く一式（`family`）を消して401。ログアウトも一式を消す。期限切れはCronで毎日消す。
+- Bearerは`Authorization: Bearer <token>`。token有効期間は30日（`TOKEN_EXPIRY_MS`）で、削除中/削除済みstoreは無効。
+- トークンの入れ替え（SEC-006・D-058）: 要求に`X-Token-Rotate: 1`を付けると、発行から24時間（`TOKEN_ROTATE_MS`）を過ぎたトークンは2xxの応答で`X-Auth-Token`（新しいトークン・30日）に替わる（CORSで見せる。WebSocketは対象外）。古いトークンは5分だけ通る。5分を過ぎて古いトークンが来たら盗まれた疑いとして、そのトークンから続く一式（`family`）を消して401。ログアウトも一式を消す。期限切れはCronで毎日消す。
 - 「soft auth」はPIN設定storeで同店舗Bearer必須、PIN未設定legacy storeだけcodeで許可する。
 - `POST /errors`（認証なし・あれば店を残す）: `{ errors: [{ kind, message, stack?, path?, version? }] }`（10件・16KBまで）→ `{ ok, recorded }`。IPごとに15分30回（429）。伏せて`client_errors`に1日1行でまとめる（OBS-001・D-057）。
 - すべての応答に`X-Server-Time`（サーバーの時刻・ミリ秒。CORSで見せる）。端末はこれで時計のずれを直す。端末から来た時刻は1分より先の未来なら今に丸める（CLOCK-001・D-055）。
@@ -54,7 +54,7 @@ reviewed: 2026-12-10
 
 `DELETE /auth/account`は棚卸/発注の2 Durable Objectsと店舗prefixのR2品目写真をpurgeし、D1の
 inventory/session/history/order/movement/config/Push/token等を削除します。store rowは匿名tombstone、
-requestIdだけのreceiptは7日保持します。DOまたはD1失敗は成功扱いにせず503を返し、同じrequestIdで
+requestIdだけのreceiptは7日（`ACCOUNT_DELETION_RETENTION_MS`）保持します。DOまたはD1失敗は成功扱いにせず503を返し、同じrequestIdで
 再試行します。200/replay成功後だけAppがlocal業務data、端末ID/名、天気位置/cache、Push、authを消します。
 本番の D1 は `production-backend.yml` の apply で適用する（2026-12-08 に migration 0053 まで）。
 

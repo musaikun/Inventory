@@ -4,6 +4,8 @@
 // 外部URLは対象外。
 // あわせて AGENTS.md「主要ファイル」のツリーに載ったファイルが実在するか、
 // セッション記録（docs/quality-foundation/sessions/）のファイル名が決まった形か（D-033）を見る。
+// 文書に書いた数値のすぐ後に定数の名前（`MAX_AUDIT_LOG` か <!-- MAX_AUDIT_LOG -->）があれば、
+// worker/src/constants.js の値と同じかも見る（値を変えて文書を直し忘れると落ちる）。
 import { readFileSync, existsSync, readdirSync, statSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -79,8 +81,42 @@ if (existsSync(join(root, SESSIONS))) {
   }
 }
 
+// ---- 文書の数値と worker/src/constants.js の定数（「5,000件（`MAX_AUDIT_LOG`）」の形）
+// 記録（sessions・decisions・research・tasks）は当時の値なので見ない。公開する規約・ポリシーの HTML も見る
+// constants.js は import を持たない。worker の package.json に type が無く Node が警告を出すので、中身を data URL で読む
+const constants = await import('data:text/javascript,' + encodeURIComponent(readFileSync(join(root, 'worker/src/constants.js'), 'utf8')))
+const NUM_SKIP = /(^|\/)docs\/quality-foundation\/(sessions|decisions|tasks)\/|(^|\/)docs\/research\//
+const numFiles = [...files.filter((f) => !NUM_SKIP.test(f.replace(/\\/g, '/'))), 'app/public/privacy.html', 'app/public/terms.html']
+const UNIT_MS = { 秒: 1000, 分: 60_000, 時間: 3_600_000, 日: 86_400_000 }
+// 文書の「数＋単位」が定数の値と合うか。_MS は時間の単位で、_DAYS は日で、_BYTES は KB・MB（1000 でも 1024 でも可）で比べる
+function sameValue(name, n, unit, value) {
+  if (/_MS$/.test(name)) return unit in UNIT_MS ? n * UNIT_MS[unit] === value : n === value
+  if (/_BYTES$/.test(name)) {
+    if (unit === 'KB') return n * 1000 === value || n * 1024 === value
+    if (unit === 'MB') return n * 1e6 === value || n * 1024 * 1024 === value
+    return n === value
+  }
+  return n === value
+}
+const NUM_RE = /(\d[\d,]*(?:\.\d+)?)\s*(KB|MB|時間|日|分|秒)?[^\d`<\n]{0,8}?(?:`([A-Z][A-Z0-9_]{2,})`|<!--\s*([A-Z][A-Z0-9_]{2,})\s*-->)/g
+let numChecked = 0
+for (const f of numFiles) {
+  if (!existsSync(join(root, f))) continue
+  const lines = readFileSync(join(root, f), 'utf8').split('\n')
+  lines.forEach((line, i) => {
+    for (const m of line.matchAll(NUM_RE)) {
+      const name = m[3] || m[4]
+      const value = constants[name]
+      if (typeof value !== 'number') continue
+      numChecked += 1
+      const n = Number(m[1].replace(/,/g, ''))
+      if (!sameValue(name, n, m[2], value)) broken.push(`${f}:${i + 1}: 「${m[1]}${m[2] || ''}」が ${name}（= ${value}）と合わない`)
+    }
+  })
+}
+
 if (broken.length) {
   console.error(`docs検査で ${broken.length}件:\n` + broken.join('\n'))
   process.exit(1)
 }
-console.log(`docs検査 OK（リンク切れ0件・${files.length} files）`)
+console.log(`docs検査 OK（リンク切れ0件・${files.length} files・定数と照らした数値 ${numChecked}件）`)

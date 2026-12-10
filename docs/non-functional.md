@@ -26,7 +26,7 @@ reviewed: 2026-12-10
 | 改ざんの検出 | 記録の封（ハッシュの鎖）と端末の控え。完了した棚卸の操作ログの指紋も鎖に入れる | D-063・`shared/ledgerHash.js`・`shared/auditDigest.js` |
 | 時刻 | 記録の時刻はサーバーが刻む（`serverNow`） | `docs/sync-spec.md` |
 | オフライン中の操作 | 端末に残し、戻ったら品目ごとにマージ（相手は `rev`、自分は `updatedAt`） | SYNC-005 |
-| 訂正できる期間 | 棚卸結果の訂正 3日、取り消した入出庫の復元 24時間 | `constants.js`（`RESULT_WINDOW_DAYS`・`MOVEMENT_RESTORE_WINDOW_MS`） |
+| 訂正できる期間 | 棚卸結果の訂正 3日（`RESULT_WINDOW_DAYS`）、取り消した入出庫の復元 24時間（`MOVEMENT_RESTORE_WINDOW_MS`） | `constants.js` |
 
 **目標（案）:** 確定した記録を失う・黙って書き換わる事故 0 件。封の検証を定期的に回す（今は仕組みだけで定期検証なし）。
 
@@ -59,9 +59,9 @@ reviewed: 2026-12-10
 
 | 項目 | 現状（事実） | 根拠 |
 |---|---|---|
-| 1回の本文 | JSON 1MB、設定 1.5MB（全体 3MB）、Push 購読 8KB | `constants.js` |
+| 1回の本文 | JSON 1MB（`MAX_PAYLOAD_BYTES`）、設定 1.5MB（`MAX_CONFIG_BYTES`・全体 3MB（`MAX_CONFIG_TOTAL_BYTES`））、Push 購読 8KB（`MAX_PUSH_SUBSCRIPTION_BYTES`） | `constants.js` |
 | 画像 | 一覧用 64KB・詳細 700KB、アップロード 1MB まで | `worker/src/imageHandler.js` |
-| WebSocket | 1接続 2秒に20通まで | `constants.js`（`WS_RATE_*`） |
+| WebSocket | 1接続 2秒（`WS_RATE_WINDOW_MS`）に20通（`WS_RATE_MAX_MSG`）まで | `constants.js` |
 | データの増え方 | よく使う店で1年に約 11MB | `data-model-design.md` |
 | D1 の上限 | 設計書は 1つ 10GB（**Paid plan の値**）で計算している | `data-model-design.md` |
 
@@ -76,7 +76,7 @@ reviewed: 2026-12-10
 
 正本は [`security-review.md`](security-review.md)（実装済みの境界と残りの穴の台帳）。要点だけ:
 
-- 認証: Bearer トークン（30日・毎日入れ替え・古いものの再利用で一式を失効 → D-058）、PIN は PBKDF2
+- 認証: Bearer トークン（30日（`TOKEN_EXPIRY_MS`）・毎日入れ替え・古いものの再利用で一式を失効 → D-058）、PIN は PBKDF2
 - 総当たり・濫用: ログイン 15分の窓、IP ごとのレート制限、登録の制限（SEC-005）
 - 通信: CORS は fail-closed、CSP・`X-Frame-Options: DENY`（`app/public/_headers`）
 - 店の境界: tenant 境界、WS の参加認可、ゲストに単価を渡さない
@@ -88,8 +88,8 @@ reviewed: 2026-12-10
 
 | データ | 保持 | 根拠 |
 |---|---|---|
-| 認証トークン | 30日（入れ替えのたびに延長） | `TOKEN_EXPIRY_MS` |
-| アカウント削除 | 申請から 7日で消す | `ACCOUNT_DELETION_RETENTION_MS`・`quality-foundation/account-deletion-contract.md` |
+| 認証トークン | 30日（`TOKEN_EXPIRY_MS`・入れ替えのたびに延長） | `constants.js` |
+| アカウント削除 | 申請したらすぐ消す。匿名の受付の控えと店の墓標だけ 7日（`ACCOUNT_DELETION_RETENTION_MS`）残す | `quality-foundation/account-deletion-contract.md` |
 | エラーの記録 | 30日。入力の中身・トークン・メールは送らない・伏せる | D-057 |
 | ログイン試行の記録 | 判定に要る期間だけ（最長の窓） | `SECURITY_ATTEMPT_RETENTION_MS` |
 | Workers Logs | 有効（`head_sampling_rate = 1`）。保持は Free plan で3日（プライバシーポリシーに記載）。セキュリティイベントは IP を伏せて出す（`securityLog.js`）。閲覧担当は未決 | D-020・OPS-001 |
