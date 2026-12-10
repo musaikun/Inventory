@@ -1,17 +1,20 @@
 ---
 summary: docs 全体の索引・正本の表・情報の優先順位
 status: 索引
-reviewed: 2026-10-02
+reviewed: 2026-12-10
 ---
 
 # ドキュメント案内
 
-最終整理: 2026-10-02 / 実装照合基準: `develop@49227ff` / App `0.129.1`
+最終整理: 2026-12-10（DOC-006 で現行文書をコードと照合）
 
-このファイルを `docs/` 全体の唯一の総合索引とします。公開目標は
-**Web Free版を安全に公開できる状態にすること**です。ただし**2026-09-30 から当面は、機能の不足と
-実使用の不具合の修正を公開gateより優先します**（User判断 → [D-027](quality-foundation/decisions.md)）。Google Play、14日無料体験、
-Stripe契約は後続マイルストーンであり、現在のWeb公開判定には含めません。
+このファイルを `docs/` 全体の唯一の総合索引とします。**今の状況は `node scripts/status.mjs`**（Obsidian では `STATUS.md`）で見る。
+develop の画面と本番の Worker・D1 はすでに実際に使っている（[D-069](quality-foundation/decisions/D-069.md)）。
+当面は機能の不足と実使用の不具合の修正を、正式公開の gate より優先します（[D-027](quality-foundation/decisions/D-027.md)）。
+Google Play、14日無料体験、Stripe契約は後続マイルストーンです。
+
+各文書の先頭に `summary`・`status`、現行の文書には `covers`（説明しているコード）と `reviewed`（照合した日）がある。
+`covers` のコードが `reviewed` より新しいと `status.mjs` の「古い候補」に出る。
 
 ## 情報の優先順位
 
@@ -29,14 +32,14 @@ Stripe契約は後続マイルストーンであり、現在のWeb公開判定�
 |---|---|---|
 | 現在の公開可否 | [Web公開準備](quality-foundation/web-release-readiness.md) | Web Free版のrelease gate |
 | タスクの状態・優先度・担当 | [タスクボード](quality-foundation/task-list.md) | **状態の唯一の正本** |
-| 採用・変更・廃止した判断 | [判断記録](quality-foundation/decisions.md) | 過去判断を消さず置換関係を記録 |
+| 採用・変更・廃止した判断 | [判断記録](quality-foundation/decisions.md) | 一覧。本文は `decisions/D-0xx.md`（1件1ファイル） |
 | agentへの指示・読む順番 | [AGENTS.md](../AGENTS.md) | 全agent共通の指示の正本。`CLAUDE.md`は差分だけ（D-029） |
 | 共同作業の入口 | [品質基盤README](quality-foundation/README.md) | 読む順番と再開地点 |
 | 作業規則 | [共同作業ルール](quality-foundation/working-agreement.md) | 競合回避、検証、引き継ぎ |
 | 製品全体の現在地 | [プロジェクト現況](project-status.md) | 現行の短いproduct overview |
 | 法務原文 | [利用規約](legal/terms.md) / [privacy](legal/privacy-policy.md) | 公開HTMLへ同期する原文 |
 | 削除API契約 | [account deletion contract](quality-foundation/account-deletion-contract.md) | App / Worker / D1 / DO境界 |
-| デプロイ方式 | [CI/CD](ci-cd.md) | preview、本番release、rollback |
+| デプロイ方式 | [CI/CD](ci-cd.md) | workflow 7本・関門・画面と Worker の版合わせ |
 
 コード・migrationと現行仕様書が矛盾する場合は、D-028により現在のApp / Worker / migrationを正として
 文書を合わせます。選択によって製品の挙動が変わる不明点だけUserへ確認します。
@@ -45,9 +48,9 @@ Stripe契約は後続マイルストーンであり、現在のWeb公開判定�
 
 | 文書 | 現在の扱い |
 |---|---|
-| [spec.md](spec.md) | 現行W1 architecture/data境界。旧本文はreference snapshot |
-| [api-design.md](api-design.md) | 現行W1 endpoint/auth baseline。将来v2はreference snapshot |
-| [sync-spec.md](sync-spec.md) | 現行同期・join認可・fail-closedとknown gap |
+| [spec.md](spec.md) | 全体構成・D1 の表・DO の状態・デプロイの流れ |
+| [api-design.md](api-design.md) | 経路と認可（Worker の経路と照合済み） |
+| [sync-spec.md](sync-spec.md) | 同期のやりとり・マージ・join 認可・known gap |
 | [non-functional.md](non-functional.md) | 非機能要件（信頼性・可用性・復旧・性能・保持・監視・互換）。現状は事実、目標は User 判断待ちの案 |
 | [security-review.md](security-review.md) | 現行security baselineとWeb公開前gap |
 | [db-design-v2.md](db-design-v2.md) | 現行と将来設計が混在。実schemaの正はmigration |
@@ -56,7 +59,7 @@ Stripe契約は後続マイルストーンであり、現在のWeb公開判定�
 | [feature-checklist.md](feature-checklist.md) | 新機能・仕様変更の共通DoD |
 | [standards/testing.md](standards/testing.md) | テストの基準。本番の関門は芯のテストと画面の最小確認だけ（D-069） |
 | [standards/cloudflare.md](standards/cloudflare.md) | Cloudflare の基準（Workers・Durable Objects・D1）。公式のベストプラクティスから選んだ決まりと、今の照合結果 |
-| [test-cases.md](test-cases.md) | 同期・競合・offlineの恒久手動回帰 |
+| [test-cases.md](test-cases.md) | 実機・複数端末の手動回帰（同期・競合・オフライン・破棄復元・共有・写真） |
 
 ## 現在の運用・公開資料
 

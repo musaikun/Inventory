@@ -3,7 +3,7 @@ summary: プライバシーポリシーの原文。app/public/privacy.html と�
 status: 現行
 covers:
   - app/public/privacy.html
-reviewed: 2026-12-03
+reviewed: 2026-12-10
 ---
 
 # pantops プライバシーポリシー

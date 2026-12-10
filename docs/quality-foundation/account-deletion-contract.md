@@ -3,16 +3,14 @@ summary: アカウント削除の App・Worker・D1・DO 境界の契約
 status: 現行
 covers:
   - worker/src/accountDeletion.js
-reviewed: 2026-11-02
+reviewed: 2026-12-10
 ---
 
 # Account deletion contract
 
-最終更新: 2026-11-02
-Backend owner: Codex / UI・公開Web owner: Claude Code
 役割: W1 Webと将来A1で共用する削除境界の正本
-最新照合: 2026-11-02 / `develop@be58194`（Data mapと削除対象table。それ以外の節は2026-10-02のまま）
-状態: code/testはmigration 0034まで実装済み。production migration、canonical URL、実機確認はrelease前に再確認
+最新照合: 2026-12-10 / `develop@82085e81`（`worker/src/accountDeletion.js`・`index.js` の削除の流れと Data map を照合。migration 0053 まで）
+状態: 実装済み。本番の D1・Worker も 0053 まで（2026-12-08）。canonical URL・実機確認は公開前に再確認
 
 ## 目的
 
@@ -81,7 +79,8 @@ Success / replay:
    store参照、room gateを遮断し、0011のtriggerでaccount子dataの新規INSERTも拒否する。
 4. Worker内部から `X-Inventory-Internal-Action: account-delete-v1` を付け、棚卸用・発注用の
    2つのDurable Objectをcloseする。互換日を考慮してalarmを消し、storageを `deleteAll()` する。
-   同時に非公開R2の`<shopCode>/` prefixを列挙し、品目写真をすべて削除する。
+   同時に非公開R2の`<shopCode>/` prefixを列挙し、品目写真をすべて削除する。店の常時接続（StoreFeedDO）も閉じる
+   （`index.js` の `purgeAccountRooms`・`purgeShopImages`・`closeStoreFeed`）。
 5. D1 `batch()` で関連data削除、全token失効、store匿名化、receipt作成を原子的に行う。
 6. 日次cronで7日後に匿名tombstoneとreceiptを削除する。
 
@@ -92,13 +91,16 @@ DO/R2削除またはD1 batchが失敗した場合は `503 retryable` とし、�
 
 | Data | 処理 |
 |---|---|
-| `store_configs`, `store_inventory`, `store_history` | 物理削除 |
+| `store_configs`, `store_config_items`（品目ごとの行・migration 0046）, `store_inventory`, `store_history` | 物理削除 |
 | `sessions`, `inventory_lines` | 物理削除 |
 | `import_batch_requests`（過去棚卸取込の要求台帳・migration 0015） | 物理削除。取込の再送判定に使う指紋と対象sessionIdを持つため業務dataとして扱う |
 | `session_completions`（棚卸完了のclaim・migration 0016） | 物理削除。確定済み完了の指紋・件数・合計・棚卸日を持つため業務dataとして扱う |
 | `session_audit`（操作履歴・migration 0017） | 物理削除。誰がいつ何を変更したかを持つ業務dataとして扱う |
+| `session_reopens`（完了した棚卸を再開したときの控え・migration 0039） | 物理削除 |
+| `change_log`（変更の記録・migration 0042・D-054）、`ledger_seals`（記録の封・migration 0047・D-063） | 物理削除。追記だけの表だが、trigger は削除中の店だけ消すのを許す。全店共通の `ledger_cursor` は店の情報を持たないので残す |
+| `client_errors`（エラーの記録・migration 0043・D-057） | この店で起きた行を物理削除 |
 | `discarded_sessions`（24時間復元用下書き・migration 0018） | 物理削除。破棄した棚卸・発注の数量、変更履歴、稼働時間等を復元できるため業務dataとして扱う |
-| `tasks`, `task_notes`（やること・経過・migration 0020/0024/0026〜0029/0031/0033） | 物理削除。担当者名・作った人・完了した人・備考を持つ |
+| `tasks`, `task_notes`, `task_templates`（やること・経過・ひな形） | 物理削除。担当者名・作った人・完了した人・備考を持つ |
 | `checklists`, `checklist_runs`（ルーティン・migration 0030） | 物理削除。✓を付けた人を持つ |
 | ~~`handoffs`~~・~~`item_par_levels`~~ | 対象外。migration 0049（2026-12-05）で table ごと消した（申し送りはやめた機能、適正在庫は一度も使っていなかった） |
 | `staff`, `staff_invites`, `staff_login_attempts`（スタッフ・migration 0022） | 物理削除。スタッフの名前・役割・PIN hash・招待tokenを持つ |
@@ -110,6 +112,7 @@ DO/R2削除またはD1 batchが失敗した場合は `503 retryable` とし、�
 | `stores` | 店名・PIN hash・plan・active roomを消去したtombstoneを7日保持後に物理削除 |
 | account deletion receipt | account識別子を持たないrequestIdと完了時刻だけを7日保持 |
 | stock/order Durable Objects | 接続を閉じ、全storageを削除 |
+| StoreFeedDO（店の常時接続） | 接続を閉じる（「変わった」の知らせだけで、業務dataを持たない） |
 | R2 `IMAGES` | 店舗prefixの品目写真（thumb/full）をすべて物理削除。R2削除失敗時はaccount削除を成功扱いにしない |
 | PostHog | shopCode/emailをidentifyしていない。端末identity resetと保持方針は `PLAY-003` / `PRIV-001` |
 | localStorage（業務data、端末ID・端末名、天気位置/cache）/ PushSubscription | 削除成功後にclientで消去 |

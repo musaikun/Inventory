@@ -3,31 +3,24 @@ summary: Pro 機能確認用の分離環境（Pro Review）の手順
 status: 現行
 covers:
   - .github/workflows/pro-review.yml
-reviewed: 2026-08-23
+reviewed: 2026-12-10
 ---
 
 # Pro Review分離環境
 
-更新日: 2026-08-23  
+照合: 2026-12-10（`.github/workflows/pro-review.yml`・`worker/wrangler.toml` の `env.pro_review`）
 対象: `CI-001` / `PLAY-004`
 
 ## 現在の稼働状態
 
-- 初回Pages Preview deploy: 2026-08-01 / `develop@e35c2ba`（未commit差分を含む）
-- 現行Pages Preview deploy: 2026-08-23 / `develop@4add746`（App 0.68.0）+ manifest認証の未commit差分
-- 固定URL: `https://pro-review.inventory-app-pro-review.pages.dev`
-- 現行固有URL: `https://72feca8d.inventory-app-pro-review.pages.dev`
-- 現行Pages deployment ID: `72feca8d-d46f-4646-939c-6349e0a98912`
-- 固定URL・固有URLとも、未認証アクセスがCloudflare Access loginへ`302`となることを確認済み。
-- 専用Workerの現行versionは`f8a063d2-4139-4081-9eb8-031d9af8e7a0`。healthは`200 OK`。
-  固定URLのoriginだけにCORSを許可し、旧固有URL originには
-  `Access-Control-Allow-Origin`を返さないことを確認済み。
-- 専用D1は`PRO REVIEW TEST`（店舗code `EXCFGA`）1店舗のみ、`plan=pro`、削除されていない状態を
-  2026-08-23時点のread-only queryでは`0001`〜`0016`適用済みだった。現在は0017/0018を含め、使用前に未適用migrationを再確認する。PINはrepositoryへ記録しない。
-- Cloudflare Access配下でもmanifestへ認証cookieを送るため、Pro Review buildだけ
-  `<link rel=manifest ... crossorigin=use-credentials>`を生成する。
-- Cloudflare PagesはPreviewへ既定で`X-Robots-Tag: noindex`を付ける。Access外からorigin responseを
-  直接取得できないため、ログイン後のheader/画面目視はUser実機確認として残す。
+- **`develop` へ push するたびに自動で追随する**（D1 の未適用 migration → 専用 Worker → Pages を1つの run で）。
+  どの commit が出ているかは Actions の `Pro Review Pages` の最後の成功 run で見る
+- 固定URL: `https://pro-review.inventory-app-pro-review.pages.dev`（Cloudflare Access で保護。未認証は login へ `302`）
+- 専用 Worker の死活と CORS は `Worker Health Check` が6時間ごとに確かめる
+- 専用D1 はテスト店舗だけ（`PRO REVIEW TEST`・`plan=pro`）。PIN は repository へ記録しない
+- Access 配下でも manifest へ認証 cookie を送るため、Pro Review build だけ
+  `<link rel=manifest ... crossorigin=use-credentials>` を生成する
+- Pages の Preview は既定で `X-Robots-Tag: noindex`。ログイン後の header の目視は User 実機確認として残す
 
 ## Worker が消える（`Failed to fetch`）
 
@@ -87,8 +80,8 @@ D1 マイグレーションも同じ run で当てる。`scripts/migrate.sh` を
 **未適用のものだけ**を `inventory-store-pro-review` へ適用する（冪等・既存は触らない）。
 **対象は Pro Review の D1 だけで、本番 D1 には一切触れない**（D-018 の分離）。
 人手で当て忘れると、新しい Worker が存在しない table を参照して Pro Review だけ壊れるため、
-検証環境はここで自動的に揃える。**本番は `WEB-04` の手順**（preflight → User承認 → 順に適用）
-を維持し、この workflow からは適用しない。
+検証環境はここで自動的に揃える。**本番は `Production Backend` の手動ボタン**（preflight → apply・User が押す → [CI/CD](../ci-cd.md)）
+だけで適用し、この workflow からは適用しない。
 
 `scripts/migrate.sh` は `DB_NAME` で対象を差し替える（既定は本番）:
 `DB_NAME=inventory-store-pro-review ./scripts/migrate.sh`
@@ -97,27 +90,18 @@ push トリガも使えない状況（`develop`以外を入れる／workflowが�
 
 ## 初期構築・手動更新
 
-1. `inventory-store-pro-review`へ`0001`〜`0018`を順番に適用する（`DB_NAME=inventory-store-pro-review ./scripts/migrate.sh` で未適用のみ）。
-2. `cd worker && npx wrangler@latest deploy --env pro_review`で専用Workerだけを更新する。
+1. `DB_NAME=inventory-store-pro-review ./scripts/migrate.sh` で未適用の migration だけを順に当てる（今は 0053 まで）。
+2. `cd worker && npx wrangler deploy --env pro_review` で専用 Worker だけを更新する（`worker/` に入れた Wrangler 4 を使う）。
 3. 次の3変数を設定してAppをbuildする。
    - `VITE_SYNC_WORKER_URL=wss://inventory-sync-pro-review.yuya-takaki.workers.dev`
    - `VITE_DEPLOYMENT_CHANNEL=pro-review`
    - `VITE_REVIEW_PLAN=pro`
-4. `npx wrangler@latest pages deploy dist --project-name=inventory-app-pro-review --branch=pro-review`で
-   Previewへ配信する。
-5. Access、`noindex`、Worker URL、登録応答`plan=pro`、production D1非更新を確認する。
+4. `cd worker && npx wrangler pages deploy ../app/dist --project-name=inventory-app-pro-review --branch=pro-review` で
+   Preview へ配信する（production branch へは出さない。Access が production を守らないため）。
+5. Access、`noindex`、Worker URL、登録応答 `plan=pro`、本番 D1 を変えていないことを確認する。
 
-2026-08-01の初回deployでは、Access、build内Worker URL、既存review店舗の`plan=pro`、専用D1への
-read-only queryを確認した。ログイン後の画面目視とDevToolsでの`X-Robots-Tag`確認は未実施。
-
-2026-08-22〜23の復旧では、Time Travel bookmarkを取得後、実schemaと一致する`0001`〜`0011`を
-`d1_migrations`へ基準登録し、`0012`〜`0016`をWranglerで適用した。店舗1件、
-session/history 0件は適用前後で不変。専用Worker、Pagesの順で更新し、health、固定origin CORS、
-Access `302`、build内Pro条件、manifest認証属性を確認した。
-
-今回の復旧時点では`.github/workflows/pro-review.yml`がdefault branchに存在せず、GitHub APIから
-`workflow_dispatch`できなかったため、上記手順2〜4をWranglerで直接実行した。workflow経路を使う場合は、
-先にworkflowをdefault branchへ配置する。現行workflowはWorkerとPagesを更新し、D1は自動変更しない。
+2026-08-22〜23 の復旧では、Time Travel の bookmark を取ってから実 schema に合わせて migration を基準登録し、
+残りを適用した（店舗1件・session/history 0件は前後で不変）。同じことが要るときは、先に bookmark を取る。
 
 ## Free枠と制限
 

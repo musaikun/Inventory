@@ -3,7 +3,7 @@ summary: 利用規約の原文。app/public/terms.html と同じ内容を保つ
 status: 現行
 covers:
   - app/public/terms.html
-reviewed: 2026-10-01
+reviewed: 2026-12-10
 ---
 
 # pantops 利用規約

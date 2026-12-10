@@ -36,10 +36,9 @@ ownerと回避策を付けてWeb公開後へ送れる候補です。正式なrel
 | ID | P | 状態 | 担当 | 対象 | 詳細 |
 |---|---:|---|---|---|---|
 | EVAL-001 | P2 | 進行中 | Codex | User依頼による現行アプリの機能・商業評価。実装変更なし | [EVAL-001.md](tasks/EVAL-001.md) |
-| DOC-004 | P1 | 未着手 | 未割当 | 文書を現行実装へ再同期。第1段（削除契約・spec・API・security）とUser確認2点は済み。残り6つ（api-design・sync-spec・test-cases・README・privacy policy の照合、権限の無い端末の `GET /history`）は詳細fileの「残件」 | [DOC-004.md](tasks/DOC-004.md) |
+| DOC-004 | P2 | 未着手 | 未割当 | 文書の再同期の残り。api-design・sync-spec・test-cases・README・privacy は DOC-006（2026-12-10）で照合済み。残り: test-cases にスタッフ・日誌の手動回帰を足すか、権限の無い端末が `GET /history` を呼ばないようにする（App。ログの雑音だけ）、privacy の操作履歴の件数（200→5,000 の食い違い・User 確認） | [DOC-004.md](tasks/DOC-004.md) |
 | DOC-003 | P2 | レビュー待ち | Claude Code | agent向けdocsの整理（AGENTS.md一本化・段階読み・session log当月化・docsリンク検査）。CI組み込みと鮮度台帳の再監査は残件 | [DOC-003.md](tasks/DOC-003.md) |
 | STD-001 | P2 | レビュー待ち | User | 開発基準の整備。フェーズ0（現状確認・過不足の洗い出し）済み。テストの基準は採用・実装済み（D-069: 関門を芯のテスト＋画面の最小確認に絞る・画面とWorkerの経路の突き合わせ・develop ＝ 本番）。AGENTS.md にも反映済み。ピンチ拡大の方針・standards の残りの章は User 判断待ち | [standards-gap-2026-12-06.md](standards-gap-2026-12-06.md) |
-| DOC-006 | P1 | 進行中 | Claude Code | 文書を AI が読み直さずに済む形へ・鮮度を仕組みで見る。①`scripts/status.mjs`（状況の1枚・Obsidian に STATUS.md）②先頭プロパティと古い候補の CI 警告 ③判断を1件1ファイル（`decisions/D-0xx.md`）④task-list から完了の行・変更履歴を消す ⑤`lessons.md` は済み。⑥古い候補の文書を順に見直す（sync-spec・security-review・api-design・spec・ci-cd・web-release-readiness・test-cases ほか）が残り | [README.md](../README.md) |
 | NFR-001 | P2 | レビュー待ち | User | 非機能要件の文書（`docs/non-functional.md`）。現状は実装から書いた。目標の数値など6点は User 判断待ち（文書末尾の一覧） | [non-functional.md](../non-functional.md) |
 | CF-001 | P2 | 未着手 | 未割当 | Cloudflare の基準（docs/standards/cloudflare.md）とのずれ。小4件（close の返し・秘密の比較・ID・source map）は 0.284.6 で直した（本番 Worker の更新待ち）。残り中4件: 本文の上限・休止で消える依頼・互換日 2025-01-01・索引の確認 | [CF-001.md](tasks/CF-001.md) |
 | CF-002 | P1 | レビュー待ち | User | Wrangler 3 → 4（v3 の保守は 2027年Q1 まで）・wrangler-action v4・Pages の Wrangler の版を固定。E2E の補助を新しい Miniflare に合わせた。関門・E2E 全部・dry-run 済み。本番 Worker を Wrangler 4 で出すのは User のボタン | [CF-002.md](tasks/CF-002.md) |

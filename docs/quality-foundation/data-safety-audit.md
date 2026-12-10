@@ -4,7 +4,7 @@ status: 現行
 covers:
   - app/public/privacy.html
   - worker/src/errorLog.js
-reviewed: 2026-10-02
+reviewed: 2026-12-10
 ---
 
 # PLAY-003 / PRIV-001 実装整合監査
@@ -13,7 +13,18 @@ reviewed: 2026-10-02
 担当: Codex
 状態: code対応・回答draft作成済み、DS-02整合完了、実環境/公開前 gate の確認待ち
 役割: W1のprivacy/data flow根拠。Play Console回答はA1までdraftとして扱う
-最新repository照合: 2026-10-02 / `develop@49227ff`（各証拠行の過去commitは履歴として保持）
+最新repository照合: 2026-12-10 / `develop@82085e81`（下の「2026-12-10 現行差分」。各証拠行の過去commitは履歴として保持）
+
+## 2026-12-10 現行差分
+
+- **同期ルームの操作履歴（DO）は最大 5,000件**（`MAX_AUDIT_LOG`。2026-08-26 に 200件の上限を外した）。チャットは最大200件のまま。
+  公開privacy（§6 の表）は「チャット・操作履歴 各最大200件」で、操作履歴の件数が実装と合わない → User 確認待ち
+- 認証token: 最後に使ってから30日。使っている間は1日ごとに入れ替え、古いものは5分後に無効（SEC-006・D-058）。公開privacyは反映済み
+- privacyに反映済みの新しいdata: スタッフの名前・役割・暗証番号hash・招待（migration 0022）、スタッフの暗証番号の失敗記録、
+  アプリを開いていた時間（`work_sessions`・90日）、変更の記録（`change_log`・記録の封 `ledger_seals`）、エラーの記録（`client_errors`・30日）、
+  使われていない店舗の削除（RET-001・D-061）。いずれも account 削除で消える（[削除契約](account-deletion-contract.md)）
+- 新規登録は止めている（`REGISTRATION_CLOSED="1"`・D-056）
+- 本番の D1 は migration 0053 まで適用済み（2026-12-08）。下の DS-05 の「本番0010/0011未適用」は解消
 
 ## 2026-12-03 現行差分
 
@@ -77,12 +88,12 @@ Claude Codeが修正した。Codexの独立再reviewでは、削除時のみ`_da
 | data / Play候補 | 取得・発生 | 送信・保存先 | 目的 | 任意性 | 現在の保持・削除 | 申告候補 / 実装根拠 |
 |---|---|---|---|---|---|---|
 | 店舗code・店舗名（User ID候補） | 登録/login | Cloudflare Worker / D1 / localStorage | account識別、同期 | 必須 | D1はaccount削除時に店舗を匿名tombstone化し7日後削除。local authは削除成功時に消去 | collected / app functionality。`useAuth.js`、`stores` migration、`accountDeletion.js` |
-| PIN hash・auth token | 登録/login | D1、tokenはlocalStorageにも保存 | 認証・security | 必須 | token有効期間30日。account削除で全token削除 | collected / account management, security。`authHandler.js`、`constants.js` |
+| PIN hash・auth token | 登録/login | D1、tokenはlocalStorageにも保存 | 認証・security | 必須 | token は最後に使ってから30日（1日ごとに入れ替え）。account削除で全token削除 | collected / account management, security。`authHandler.js`、`constants.js` |
 | 棚卸・品目・価格・注文・移動・設定・履歴・session操作履歴・破棄下書き | 利用者入力/import | D1、localStorage、同期中はDurable Objects | 主機能、同期、24時間の破棄復元 | 必須 | D1はaccount削除まで。破棄下書きは通常24時間。DOは明示終了/削除または最終activityから24時間。local業務dataはaccount境界/削除時に消去 | collected / app functionality。migrations 0001〜0018、`RoomDO.js`、`accountData.js` |
 | 端末名（Personal info候補） | 利用者が任意入力 | localStorage、DO接続attachment、audit/chat、他参加者 | 複数端末の識別 | 任意 | account削除成功時にlocalStorageとmemoryを消去。logout/account切替では保持。DOはaccount削除時にpurgeし、通常時も最大200件/24時間TTL | collected / app functionality。`useDeviceId.js`、`accountData.js`、`RoomDO.js` |
 | 端末ID（Device or other IDs） | browserで生成 | localStorage、DO、他参加者への同期event | 再接続・参加者識別・監査 | 自動 | account削除成功時に保存値を消去しmemory上は別IDへ交換。次回起動で新IDを保存。logout/account切替では保持。DOはaccount削除時にpurge | collected / app functionality, fraud/security候補。`useDeviceId.js`、`accountData.js`、`useSync.js`、`RoomDO.js` |
 | chat自由記述（Other user-generated content） | 同期roomで利用者入力 | Durable Objects、同室参加者 | collaboration | 任意 | 最大200件。room dissolve/account削除/24時間inactivityで削除 | collected / app functionality。`ChatModal.vue`、`RoomDO.js` |
-| 操作audit | 同期room操作 | Durable Objects、同室参加者 | 変更者表示・監査 | 主機能利用時 | 最大200件。room dissolve/account削除/24時間inactivityで削除 | app interactions / user content候補。`RoomDO.js` |
+| 操作audit | 同期room操作 | Durable Objects、同室参加者。完了時は D1 `session_audit` | 変更者表示・監査 | 主機能利用時 | DO は最大5,000件、room dissolve/account削除/24時間inactivityで削除。D1 は account 削除まで | app interactions / user content候補。`RoomDO.js` |
 | Push endpoint・P-256 key・auth secret（Device or other IDs） | 通知を許可・購読 | browser push service、Worker、D1 | 通知 | 任意 | unsubscribe/account削除/失効検知までD1保持。message TTLは24時間 | collected / app functionality, developer communications。`usePush.js`、`pushHandler.js` |
 | 緯度・経度・地名（Precise location） | 「現在地で天気」を利用 | localStorage、Open-Meteo、BigDataCloud | 天気・地名表示 | 任意・permission | account削除成功時に位置・cacheとmemory stateを消去。logout/account切替では保持。天気cache TTLは再取得判定1時間 | collected。第三者共有は例外条件確認。`useWeather.js`、`accountData.js` |
 | camera映像・barcode | barcode scan | 端末内のZXing/browser処理 | barcode入力 | 任意・permission | upload/server保存なし | 端末内処理だけならnot collected。`BarcodeScanner.vue` |
@@ -162,7 +173,7 @@ Workers Paidで30日。D-020で現行accountをFree planと確定した。復元
 | DS-02 | account削除時にdevice ID/name・位置情報/cacheも自動削除する | User決定、Claude Code UI、Codex監査 | **完了（2026-08-04再照合）**。`useDeviceId.resetLocalData()`、`useWeather.resetLocalData()`、`accountData.clearDeviceLocalData()`、unit/公開削除画面test、privacy/support/legal文面を確認 |
 | DS-03 | PostHogを公開時無効固定する | User決定、Codex実装/監査 | **code・unit test済み**。公開buildのnetwork確認待ち |
 | DS-04 | `login_attempts` / `ip_attempts`を15分の判定窓後の日次cronでcleanup。platform logは別確認 | Codex Worker / User OPS | **code・cron test済み**。Workers LogsはUserが有効化済み、Free保持3日を公式再確認。閲覧担当・payload/masking・alert待ち |
-| DS-05 | D1の本番planとTime Travel期間を確認し、復元後再削除runbookを作る | User/OPS、Codex文書 | **Free / 7日をD-020で確定**。[runbook作成済み](d1-recovery-runbook.md)。maintenance・外部削除ledger待ち。本番0010/0011未適用 |
+| DS-05 | D1の本番planとTime Travel期間を確認し、復元後再削除runbookを作る | User/OPS、Codex文書 | **Free / 7日をD-020で確定**。[runbook作成済み](d1-recovery-runbook.md)。maintenance・外部削除ledger待ち（本番の migration は 0053 まで適用済み） |
 | DS-06 | microphoneのTWA実機挙動と外部処理を確認 | User実機、Codex申告反映 | device/browser/build情報 + network観測 |
 | DS-07 | ✅ 2026-10-08 削除（User決定）。dormant `/pdf` endpointを削除するか公開機能として申告するか決定 | User決定、Codex Worker lane | code/testまたはpolicy |
 | DS-08 | privacy/terms/supportの確定HTTPS URLと統一contactを決め、公開routeとアプリ導線へ反映 | User決定、Claude Code（PLAY-004） | **ページ・導線はCC実装・Codex対象review済み（2026-07-26）**: `app/public/{privacy,terms,support}.html`、Landing/設定/削除ページから相対リンク。**残: canonical host/contactのUser決定、terms正本同期、実機確認** |
