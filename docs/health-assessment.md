@@ -55,10 +55,14 @@ reviewed: 2026-12-10
   `provisional` は閾値が実測で決まるまで info と同じ扱いにする（カバレッジ80%・死活99%・同期1秒・不安定率など）。外すと点の付く項目が変わるので MAJOR。
 - 対象外は、項目の `na` の条件に証拠つきで当たるときだけ。その場で宣言しない。**権限が無い・鍵が無い・収集が古いは対象外ではなく unknown**。
 - T の境界は「満点の値ちょうどで満点」。点の付く T は閾値の根拠（`threshold_basis`）を持つ。点から状態へは s=1 で pass・0<s<1 で partial・0 で fail。
-- 評価には2つの場面がある: **daily**（develop の HEAD）と **release**（出す候補の SHA と対象の環境）。
+- 評価には2つの場面がある: **daily**（develop の HEAD。項目・領域・総合の点とゲート）と **release**（出す候補の SHA と対象の環境。**ゲートと公開の条件だけ**で、点は出さない）。
 - 証拠は**部分ごと**に持つ（`evidence_parts`。ID は `項目.名前`。例: SRE-06 は `SRE-06.backup`（日次）と `SRE-06.restore`（半期）を別々に）。
-  部分ごとに頻度・鮮度・要る場面（`contexts`）を書き、項目の頻度はそこから導く。
-  項目は、その場面で要る部分のうち一番悪い状態になる（per_env の部分は release だけで要る。SDD-01 の日次は `SDD-01.push` だけを見る）。
+  部分ごとに頻度・鮮度・何を測るか（`subject`）を書き、要る場面（`contexts`）と項目の頻度はそこから導く。
+  - `sha`（per_sha）: その場面の SHA のコード → daily と release ／ `head`（periodic）: 取った時の HEAD のコード → daily だけ
+  - `repo`（periodic）: リポジトリ全体・GitHub の設定・本番の状態 → daily と release ／ `candidate`（per_env）: 候補と環境の組 → release だけ
+  - 例: 依存の audit は、日次は HEAD の `SUPP-01.audit`、公開時は候補の `SUPP-01.candidate` だけを見る（HEAD が先へ進んでも公開時の判定は変わらない）
+  - 項目は、その場面で要る部分のうち一番悪い状態になる。その場面で要る部分を持たない項目は「判定しない」と出し、点・分母・上限点・確認率に入れない。
+    要る部分があるのに証拠が無ければ unknown で分母に残す。判定する点の付く項目が0の領域は「対象外」で、重みを残りに比例で配る
   - `per_sha`: 評価する commit の SHA の証拠だけ（日数の期限は使わない。入力のファイルが変わっていなければ前の証拠を使い回す）
   - `per_env`: 出す候補の SHA と対象の環境（本番 D1 など）の組の証拠だけ（35日以内）
   - `periodic`: 評価の時刻から、その部分の頻度の `max_age_days` 以内
@@ -95,7 +99,8 @@ reviewed: 2026-12-10
 - 日次は daily の場面、正式公開は release の場面のゲートで見る。その場面の全ゲートが pass（G-SEC-2 は accepted_exception も可）のときだけ、本番運用準備度を「準備済み」と出す（受容があれば「受容あり」と並べる）。それ以外は「公開保留」。
   正式公開には、加えて直近の復旧訓練（SRE-03）とバックアップの証拠（SRE-06）を求める。
 - G-SEC-2 は成果物（`artifacts`: app-pages・worker）ごとに、同じ audit の結果から生の件数・期限内の受容・受容の外・欠測を分けて出す。
-  配る依存の範囲は build の出力（App は vite の manifest、Worker は bundle の metafile）と lockfile を対応付けて決め、範囲の sha256 を証拠に残す。
+  配る依存の範囲は build の出力に実際に入った module（App は vite の manifest、Worker は bundle の metafile）を、宣言の区分に関係なく lockfile と対応付けて決める。
+  対応が取れない module は欠測。範囲の sha256 を証拠に残す。
 - **止める場所**（`enforcement`。開発の速さを落とさない）:
   - develop への push は止めない。止めるのは今の関門（Develop Preview）だけ。ゲートの不合格は日次で「公開保留」と issue で知らせる
   - 秘密は GitHub の push protection で push の時に止める（Phase 2 で User が有効にする）

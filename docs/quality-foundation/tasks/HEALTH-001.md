@@ -2,7 +2,7 @@
 
 - 状態の正本は [`../task-list.md`](../task-list.md)
 - 起点: User 2026-12-10「継続的に品質・開発基盤・セキュリティ・設計・運用・AI 開発環境の成熟度を測る仕組み」。読み取りだけの調査と設計提案のあと、User が承認（D-072）
-- 決まり: [`docs/health-assessment.md`](../../health-assessment.md)。項目と配点の正本: `quality/rubric.json`（3.1.0・13領域・113項目（点が付くもの87）・証拠の部分124・ゲート8つ）
+- 決まり: [`docs/health-assessment.md`](../../health-assessment.md)。項目と配点の正本: `quality/rubric.json`（3.2.0・13領域・113項目（点が付くもの87）・証拠の部分124・ゲート8つ）
 - 進め方: 各 Phase の終わりに User の承認を取って次へ進む。どこで止めても、それまでの分は単独で役に立つ
 
 ## Phase
@@ -23,12 +23,17 @@
   - 直したもの: 入れ忘れた REQ-05（D-027）・QA-09（テストの skip）・ゲートを必須の証拠の台帳で判定・証拠の部分ごとの鮮度・対象外の誤り・同期の必須ケースを分ける・CICD-02 の分母（`rubric-changelog.md`）
 - [x] **0d. 3回目の見直し**（2026-12-10）: Codex の結論は「Phase 1 に入ってよい」。その前に直すもの（ゲートの required の形・証拠の部分の ID と場面・候補の選び方・成果物と受容の照合）を 3.1.0 に入れた。
   Phase 1 の中で直すもの: reuse_paths は使い回しが要る項目から書く・四半期の自動化の軸は Phase 4 で決める
+- [x] **0e. 4回目の見直し**（2026-12-10）: Codex の結論は「Phase 1 に入ってよい」。その前に直すもの（公開時の audit の SHA・場面に当たらない項目の集計）を 3.2.0 に入れた
 - [ ] **1. 骨格**: 最初に**基準の検査**（ID の重複・参照切れ・重みの合計・採点の種類ごとの欄・na と on_empty の整合・ゲートの状態・影響の上限。
   雛形は今回の生成で使った検査）。次に `scripts/health`（日次の採点・出力）、`health.yml`（日次）、R2 `health/` への書き込み、
   `docs-to-obsidian.yml` に `--exclude 'health/**'`（**必須**: 足さないと結果が消える）、`HEALTH.md`
   - 最初に作る19項目（Codex 案）: SDD-01・ARCH-01・ARCH-02・CODE-01・DATA-07・UX-02・DOCS-01・DOCS-03・DOCS-04（参考）・DOCS-06・AGENT-02・
     QA-01（参考）・SUPP-04・SUPP-05・CICD-10・CICD-11（参考）・DX-02・DX-03・PERF-04。CICD-01 は保護の設定だけ先に読める（検知がそろうまで合格は出ない）
   - Actions から個々のテストの結果が取れなければ、隔離したローカルで対象を指定して走らせるか、unknown にする
+  - Codex の4回目で「Phase 1 の中で直す」とされたもの（固定データで決める）:
+    証拠の1件の型（場面・as_of・候補 SHA・環境・部分 ID・成果物 ID・取得時刻・来歴・取得の結果・型付きの測定値やケースの結果。候補の集合を入力にし、並べ替えても同じ結果）、
+    複数の部分の項目で「確かめた fail」と「別の部分の unknown」が混ざるときと、SEC-10.settings の欄の一部が欠けるときの状態・点・確認率、
+    台帳の完全性（区分ごとの必須ケース ID。台帳が無い・必須ケースが欠ける・実行結果が欠けるを区別）
   - 完了の条件: 固定した証拠で同じ点が出る・欠測が合格にならない・既知の違反／欠測／有効な受容がそれぞれゲートの表示に正しく出る（固定の証拠の組で test する）
 - [ ] **2. 守り**: develop のルールセット（force push・削除の禁止）と関門の定義ファイルの変更の検知、GitHub の設定（secret scanning・push protection・Dependabot alerts・CodeQL。**User の操作**）、
   Scorecard・gitleaks・actionlint、ESLint の不具合の型、G-SEC-2・G-DATA-1 を preflight と関門へ、Actions の SHA 固定、下の「見つけたこと」の修正

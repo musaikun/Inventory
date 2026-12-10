@@ -1,6 +1,6 @@
 {
   "$comment": "継続的な品質の測定の基準（正本）。読み方・変え方は docs/health-assessment.md。項目を変えたら version を上げ、quality/rubric-changelog.md に理由を書く",
-  "version": "3.1.0",
+  "version": "3.2.0",
   "date": "2026-12-10",
   "decision": "D-072",
   "scoring": {
@@ -109,7 +109,7 @@
     "limits": {
       "max_item_impact": 4,
       "max_ai_impact": 12,
-      "$comment": "基準を変えたら、1項目が総合に与える最大の影響（点）と、AI の関わる項目の合計を計算して changelog に書く。na・on_empty で外れうる項目を外した最悪の組み合わせでも計算し、どちらかを超えたら配点か領域を直す"
+      "$comment": "基準を変えたら、1項目が総合に与える最大の影響（点）と、AI の関わる項目の合計を計算して changelog に書く。na・on_empty で外れうる項目を外した最悪の組み合わせでも計算し、どちらかを超えたら配点か領域を直す。日次で判定しない項目（公開時だけの部分しか持たないもの）は日次の計算から外す"
     },
     "status_from_score": "s = 1 → pass、0 < s < 1 → partial、s = 0 → fail（検査が落ちた・証拠が無いときは点を付けず unknown）",
     "na_rule": "対象外は、項目の na の条件に当たる証拠を結果に付けたときだけ。権限が無い・鍵が無い・収集が古いは対象外ではなく unknown。R の on_empty が n_a の項目は、na に「母数が0であること」の条件を書く",
@@ -117,10 +117,18 @@
     "rounding": "内部は小数のまま計算し、表示とランクの判定の直前に小数1桁へ四捨五入する（ランクは丸めた値で判定）",
     "versioning": "MAJOR = 点の付く項目の集合・配点・重み・採点の式が変わる（provisional を外すのも含む）／MINOR = 点の付かない項目（info・provisional）の追加／PATCH = 文言。まだ一度も測っていない間の MAJOR は推移を切らない",
     "contexts": {
-      "daily": "日次。develop の HEAD を評価する。contexts に daily を含む証拠の部分だけを要る",
-      "release": "公開時。出す候補の SHA と対象の環境を評価する。contexts に release を含む証拠の部分だけを要る"
+      "daily": "日次。develop の HEAD を評価する。項目・領域・総合の点とゲートを出す。contexts に daily を含む部分だけを要る",
+      "release": "公開時。出す候補の SHA と対象の環境を評価する。ゲートと views.readiness.release_requires だけを判定し、項目の点・領域・総合は出さない。contexts に release を含む部分だけを要る"
     },
-    "frequency_rule": "項目の頻度は evidence_parts の frequency から導く（項目に frequency を持たない）"
+    "frequency_rule": "項目の頻度は evidence_parts の frequency から導く（項目に frequency を持たない）",
+    "subject": {
+      "$comment": "部分が何を測るか。場面（contexts）はここから決まる",
+      "sha": "per_sha。その場面の SHA（日次は HEAD、公開時は候補）のコードを測る → daily と release",
+      "head": "periodic。取った時の develop の HEAD のコードを測る（lint の警告・axe・audit など）→ daily だけ。公開時には別の SHA なので使わない",
+      "repo": "periodic。リポジトリ全体・GitHub の設定・本番の状態を測る（全履歴・alert・ルールセット・死活など）→ daily と release",
+      "candidate": "per_env。出す候補と対象の環境の組を測る → release だけ"
+    },
+    "applicability": "その場面で要る部分を1つも持たない項目は、その場面では「判定しない」と出し、点・分母・上限点・確認率に入れない（前の場面の結果は参考に並べる）。その場面で要る部分があるのに証拠が無ければ unknown で分母に残す。その場面で判定する点の付く項目が0の領域は「対象外」と出し、重みを残りの領域に比例で配る"
   },
   "groups": [
     {
@@ -557,7 +565,7 @@
       "dir": "app",
       "lockfile": "app/package-lock.json",
       "build": "npm run build",
-      "deps_scope": "build の出力に入った module（vite の manifest と rollup の module の一覧）を、lockfile の配る依存（devDependencies を除く）と対応付けたもの。範囲の sha256 を証拠に残す"
+      "deps_scope": "build の出力に実際に入った module（vite の manifest と rollup の module の一覧）を、宣言の区分（dependencies・devDependencies）に関係なく lockfile の package と対応付けたもの。対応が取れない module は欠測。範囲の sha256 を証拠に残す"
     },
     {
       "id": "worker",
@@ -565,7 +573,7 @@
       "dir": "worker",
       "lockfile": "worker/package-lock.json",
       "build": "wrangler deploy --dry-run --outdir",
-      "deps_scope": "bundle の metafile に入った module を、lockfile と対応付けたもの。範囲の sha256 を証拠に残す"
+      "deps_scope": "bundle の metafile に実際に入った module を、宣言の区分に関係なく lockfile の package と対応付けたもの。対応が取れない module は欠測。範囲の sha256 を証拠に残す"
     }
   ],
   "artifact_evidence": [
@@ -685,8 +693,7 @@
           "id": "G-SEC-2.R1",
           "part": "SUPP-01.audit",
           "contexts": [
-            "daily",
-            "release"
+            "daily"
           ],
           "per_artifact": true
         },
@@ -698,7 +705,8 @@
           ],
           "per_artifact": true
         }
-      ]
+      ],
+      "note": "日次は HEAD の audit（R1）、公開時は候補の audit（R2）だけを見る。HEAD が先へ進んでも、公開時の判定は候補の audit で決まる"
     },
     {
       "id": "G-SEC-3",
@@ -880,9 +888,9 @@
           "id": "REQ-01.quarterly",
           "frequency": "quarterly",
           "freshness": "periodic",
+          "subject": "head",
           "contexts": [
-            "daily",
-            "release"
+            "daily"
           ]
         }
       ],
@@ -913,9 +921,9 @@
           "id": "REQ-02.quarterly",
           "frequency": "quarterly",
           "freshness": "periodic",
+          "subject": "head",
           "contexts": [
-            "daily",
-            "release"
+            "daily"
           ]
         }
       ],
@@ -944,9 +952,9 @@
           "id": "REQ-04.weekly",
           "frequency": "weekly",
           "freshness": "periodic",
+          "subject": "head",
           "contexts": [
-            "daily",
-            "release"
+            "daily"
           ]
         }
       ],
@@ -979,9 +987,9 @@
           "id": "REQ-05.monthly",
           "frequency": "monthly",
           "freshness": "periodic",
+          "subject": "head",
           "contexts": [
-            "daily",
-            "release"
+            "daily"
           ]
         }
       ],
@@ -1011,20 +1019,12 @@
           "id": "SDD-01.push",
           "frequency": "push",
           "freshness": "per_sha",
+          "subject": "sha",
           "contexts": [
             "daily",
             "release"
           ],
           "what": "同じ commit の画面と Worker"
-        },
-        {
-          "id": "SDD-01.candidate",
-          "frequency": "release",
-          "freshness": "per_env",
-          "contexts": [
-            "release"
-          ],
-          "what": "出す候補の画面と稼働中の Worker"
         }
       ],
       "kind": [
@@ -1055,6 +1055,7 @@
           "id": "SDD-02.push",
           "frequency": "push",
           "freshness": "per_sha",
+          "subject": "sha",
           "contexts": [
             "daily",
             "release"
@@ -1086,9 +1087,9 @@
           "id": "SDD-03.monthly",
           "frequency": "monthly",
           "freshness": "periodic",
+          "subject": "head",
           "contexts": [
-            "daily",
-            "release"
+            "daily"
           ]
         }
       ],
@@ -1115,9 +1116,9 @@
           "id": "SDD-04.quarterly",
           "frequency": "quarterly",
           "freshness": "periodic",
+          "subject": "head",
           "contexts": [
-            "daily",
-            "release"
+            "daily"
           ]
         }
       ],
@@ -1145,6 +1146,7 @@
           "id": "ARCH-01.push",
           "frequency": "push",
           "freshness": "per_sha",
+          "subject": "sha",
           "contexts": [
             "daily",
             "release"
@@ -1174,6 +1176,7 @@
           "id": "ARCH-02.push",
           "frequency": "push",
           "freshness": "per_sha",
+          "subject": "sha",
           "contexts": [
             "daily",
             "release"
@@ -1205,9 +1208,9 @@
           "id": "ARCH-03.monthly",
           "frequency": "monthly",
           "freshness": "periodic",
+          "subject": "head",
           "contexts": [
-            "daily",
-            "release"
+            "daily"
           ]
         }
       ],
@@ -1236,9 +1239,9 @@
           "id": "ARCH-04.weekly",
           "frequency": "weekly",
           "freshness": "periodic",
+          "subject": "head",
           "contexts": [
-            "daily",
-            "release"
+            "daily"
           ]
         }
       ],
@@ -1265,6 +1268,7 @@
           "id": "CODE-01.push",
           "frequency": "push",
           "freshness": "per_sha",
+          "subject": "sha",
           "contexts": [
             "daily",
             "release"
@@ -1300,9 +1304,9 @@
           "id": "CODE-02.daily",
           "frequency": "daily",
           "freshness": "periodic",
+          "subject": "head",
           "contexts": [
-            "daily",
-            "release"
+            "daily"
           ]
         }
       ],
@@ -1330,6 +1334,7 @@
           "id": "CODE-03.push",
           "frequency": "push",
           "freshness": "per_sha",
+          "subject": "sha",
           "contexts": [
             "daily",
             "release"
@@ -1360,6 +1365,7 @@
           "id": "DATA-01.ledger",
           "frequency": "push",
           "freshness": "per_sha",
+          "subject": "sha",
           "contexts": [
             "daily",
             "release"
@@ -1370,6 +1376,7 @@
           "id": "DATA-01.candidate",
           "frequency": "release",
           "freshness": "per_env",
+          "subject": "candidate",
           "contexts": [
             "release"
           ],
@@ -1400,6 +1407,7 @@
           "id": "DATA-02.run",
           "frequency": "push",
           "freshness": "per_sha",
+          "subject": "sha",
           "contexts": [
             "daily",
             "release"
@@ -1435,6 +1443,7 @@
           "id": "DATA-03.run",
           "frequency": "push",
           "freshness": "per_sha",
+          "subject": "sha",
           "contexts": [
             "daily",
             "release"
@@ -1470,9 +1479,9 @@
           "id": "DATA-04.monthly",
           "frequency": "monthly",
           "freshness": "periodic",
+          "subject": "head",
           "contexts": [
-            "daily",
-            "release"
+            "daily"
           ]
         }
       ],
@@ -1495,9 +1504,21 @@
       "severity": "high",
       "evidence_parts": [
         {
+          "id": "DATA-05.state",
+          "frequency": "monthly",
+          "freshness": "periodic",
+          "subject": "repo",
+          "contexts": [
+            "daily",
+            "release"
+          ],
+          "what": "直近の preflight（35日以内）で、本番 D1 がその時の候補の migration と一致した記録"
+        },
+        {
           "id": "DATA-05.candidate",
           "frequency": "release",
           "freshness": "per_env",
+          "subject": "candidate",
           "contexts": [
             "release"
           ],
@@ -1528,6 +1549,7 @@
           "id": "DATA-06.weekly",
           "frequency": "weekly",
           "freshness": "periodic",
+          "subject": "repo",
           "contexts": [
             "daily",
             "release"
@@ -1556,6 +1578,7 @@
           "id": "DATA-07.push",
           "frequency": "push",
           "freshness": "per_sha",
+          "subject": "sha",
           "contexts": [
             "daily",
             "release"
@@ -1585,6 +1608,7 @@
           "id": "DATA-08.push",
           "frequency": "push",
           "freshness": "per_sha",
+          "subject": "sha",
           "contexts": [
             "daily",
             "release"
@@ -1616,6 +1640,7 @@
           "id": "DATA-09.push",
           "frequency": "push",
           "freshness": "per_sha",
+          "subject": "sha",
           "contexts": [
             "daily",
             "release"
@@ -1647,6 +1672,7 @@
           "id": "DATA-10.run",
           "frequency": "push",
           "freshness": "per_sha",
+          "subject": "sha",
           "contexts": [
             "daily",
             "release"
@@ -1679,9 +1705,9 @@
           "id": "UX-01.weekly",
           "frequency": "weekly",
           "freshness": "periodic",
+          "subject": "head",
           "contexts": [
-            "daily",
-            "release"
+            "daily"
           ]
         }
       ],
@@ -1708,6 +1734,7 @@
           "id": "UX-02.push",
           "frequency": "push",
           "freshness": "per_sha",
+          "subject": "sha",
           "contexts": [
             "daily",
             "release"
@@ -1742,9 +1769,9 @@
           "id": "UX-05.yearly",
           "frequency": "yearly",
           "freshness": "periodic",
+          "subject": "head",
           "contexts": [
-            "daily",
-            "release"
+            "daily"
           ]
         }
       ],
@@ -1772,9 +1799,9 @@
           "id": "UX-06.weekly",
           "frequency": "weekly",
           "freshness": "periodic",
+          "subject": "head",
           "contexts": [
-            "daily",
-            "release"
+            "daily"
           ]
         }
       ],
@@ -1804,9 +1831,9 @@
           "id": "UX-07.quarterly",
           "frequency": "quarterly",
           "freshness": "periodic",
+          "subject": "head",
           "contexts": [
-            "daily",
-            "release"
+            "daily"
           ]
         }
       ],
@@ -1834,9 +1861,9 @@
           "id": "UX-09.monthly",
           "frequency": "monthly",
           "freshness": "periodic",
+          "subject": "head",
           "contexts": [
-            "daily",
-            "release"
+            "daily"
           ]
         }
       ],
@@ -1864,6 +1891,7 @@
           "id": "DOCS-01.push",
           "frequency": "push",
           "freshness": "per_sha",
+          "subject": "sha",
           "contexts": [
             "daily",
             "release"
@@ -1893,6 +1921,7 @@
           "id": "DOCS-03.push",
           "frequency": "push",
           "freshness": "per_sha",
+          "subject": "sha",
           "contexts": [
             "daily",
             "release"
@@ -1924,9 +1953,9 @@
           "id": "DOCS-04.daily",
           "frequency": "daily",
           "freshness": "periodic",
+          "subject": "head",
           "contexts": [
-            "daily",
-            "release"
+            "daily"
           ]
         }
       ],
@@ -1955,9 +1984,9 @@
           "id": "DOCS-05.monthly",
           "frequency": "monthly",
           "freshness": "periodic",
+          "subject": "head",
           "contexts": [
-            "daily",
-            "release"
+            "daily"
           ]
         }
       ],
@@ -1984,6 +2013,7 @@
           "id": "DOCS-06.push",
           "frequency": "push",
           "freshness": "per_sha",
+          "subject": "sha",
           "contexts": [
             "daily",
             "release"
@@ -2013,6 +2043,7 @@
           "id": "DOCS-07.push",
           "frequency": "push",
           "freshness": "per_sha",
+          "subject": "sha",
           "contexts": [
             "daily",
             "release"
@@ -2043,9 +2074,9 @@
           "id": "KM-01.daily",
           "frequency": "daily",
           "freshness": "periodic",
+          "subject": "head",
           "contexts": [
-            "daily",
-            "release"
+            "daily"
           ]
         }
       ],
@@ -2073,9 +2104,9 @@
           "id": "KM-02.daily",
           "frequency": "daily",
           "freshness": "periodic",
+          "subject": "head",
           "contexts": [
-            "daily",
-            "release"
+            "daily"
           ]
         }
       ],
@@ -2103,6 +2134,7 @@
           "id": "KM-03.push",
           "frequency": "push",
           "freshness": "per_sha",
+          "subject": "sha",
           "contexts": [
             "daily",
             "release"
@@ -2137,9 +2169,9 @@
           "id": "KM-05.monthly",
           "frequency": "monthly",
           "freshness": "periodic",
+          "subject": "head",
           "contexts": [
-            "daily",
-            "release"
+            "daily"
           ]
         }
       ],
@@ -2165,6 +2197,7 @@
           "id": "KM-06.daily",
           "frequency": "daily",
           "freshness": "periodic",
+          "subject": "repo",
           "contexts": [
             "daily",
             "release"
@@ -2195,9 +2228,9 @@
           "id": "AGENT-01.monthly",
           "frequency": "monthly",
           "freshness": "periodic",
+          "subject": "head",
           "contexts": [
-            "daily",
-            "release"
+            "daily"
           ]
         }
       ],
@@ -2225,6 +2258,7 @@
           "id": "AGENT-02.push",
           "frequency": "push",
           "freshness": "per_sha",
+          "subject": "sha",
           "contexts": [
             "daily",
             "release"
@@ -2255,9 +2289,9 @@
           "id": "AGENT-03.quarterly",
           "frequency": "quarterly",
           "freshness": "periodic",
+          "subject": "head",
           "contexts": [
-            "daily",
-            "release"
+            "daily"
           ]
         }
       ],
@@ -2286,9 +2320,9 @@
           "id": "AGENT-05.quarterly",
           "frequency": "quarterly",
           "freshness": "periodic",
+          "subject": "head",
           "contexts": [
-            "daily",
-            "release"
+            "daily"
           ]
         }
       ],
@@ -2323,6 +2357,7 @@
           "id": "CTX-01.push",
           "frequency": "push",
           "freshness": "per_sha",
+          "subject": "sha",
           "contexts": [
             "daily",
             "release"
@@ -2352,6 +2387,7 @@
           "id": "CTX-02.push",
           "frequency": "push",
           "freshness": "per_sha",
+          "subject": "sha",
           "contexts": [
             "daily",
             "release"
@@ -2386,9 +2422,9 @@
           "id": "HARN-02.monthly",
           "frequency": "monthly",
           "freshness": "periodic",
+          "subject": "head",
           "contexts": [
-            "daily",
-            "release"
+            "daily"
           ]
         }
       ],
@@ -2420,9 +2456,9 @@
           "id": "HARN-04.weekly",
           "frequency": "weekly",
           "freshness": "periodic",
+          "subject": "head",
           "contexts": [
-            "daily",
-            "release"
+            "daily"
           ]
         }
       ],
@@ -2450,6 +2486,7 @@
           "id": "QA-01.merge",
           "frequency": "merge",
           "freshness": "per_sha",
+          "subject": "sha",
           "contexts": [
             "daily",
             "release"
@@ -2485,6 +2522,7 @@
           "id": "QA-02.weekly",
           "frequency": "weekly",
           "freshness": "periodic",
+          "subject": "repo",
           "contexts": [
             "daily",
             "release"
@@ -2519,9 +2557,9 @@
           "id": "QA-03.weekly",
           "frequency": "weekly",
           "freshness": "periodic",
+          "subject": "head",
           "contexts": [
-            "daily",
-            "release"
+            "daily"
           ]
         }
       ],
@@ -2555,9 +2593,9 @@
           "id": "QA-04.quarterly",
           "frequency": "quarterly",
           "freshness": "periodic",
+          "subject": "head",
           "contexts": [
-            "daily",
-            "release"
+            "daily"
           ]
         }
       ],
@@ -2585,6 +2623,7 @@
           "id": "QA-08.push",
           "frequency": "push",
           "freshness": "per_sha",
+          "subject": "sha",
           "contexts": [
             "daily",
             "release"
@@ -2615,6 +2654,7 @@
           "id": "QA-09.push",
           "frequency": "push",
           "freshness": "per_sha",
+          "subject": "sha",
           "contexts": [
             "daily",
             "release"
@@ -2645,6 +2685,7 @@
           "id": "SEC-01.diff",
           "frequency": "push",
           "freshness": "per_sha",
+          "subject": "sha",
           "contexts": [
             "daily",
             "release"
@@ -2655,9 +2696,9 @@
           "id": "SEC-01.open",
           "frequency": "weekly",
           "freshness": "periodic",
+          "subject": "head",
           "contexts": [
-            "daily",
-            "release"
+            "daily"
           ],
           "what": "開いた alert の全件"
         }
@@ -2686,9 +2727,9 @@
           "id": "SEC-02.weekly",
           "frequency": "weekly",
           "freshness": "periodic",
+          "subject": "head",
           "contexts": [
-            "daily",
-            "release"
+            "daily"
           ]
         }
       ],
@@ -2719,9 +2760,9 @@
           "id": "SEC-03.quarterly",
           "frequency": "quarterly",
           "freshness": "periodic",
+          "subject": "head",
           "contexts": [
-            "daily",
-            "release"
+            "daily"
           ]
         }
       ],
@@ -2755,6 +2796,7 @@
           "id": "SEC-04.run",
           "frequency": "push",
           "freshness": "per_sha",
+          "subject": "sha",
           "contexts": [
             "daily",
             "release"
@@ -2765,6 +2807,7 @@
           "id": "SEC-04.ledger",
           "frequency": "monthly",
           "freshness": "periodic",
+          "subject": "repo",
           "contexts": [
             "daily",
             "release"
@@ -2801,9 +2844,9 @@
           "id": "SEC-05.monthly",
           "frequency": "monthly",
           "freshness": "periodic",
+          "subject": "head",
           "contexts": [
-            "daily",
-            "release"
+            "daily"
           ]
         }
       ],
@@ -2831,6 +2874,7 @@
           "id": "SEC-06.daily",
           "frequency": "daily",
           "freshness": "periodic",
+          "subject": "repo",
           "contexts": [
             "daily",
             "release"
@@ -2860,6 +2904,7 @@
           "id": "SEC-07.daily",
           "frequency": "daily",
           "freshness": "periodic",
+          "subject": "repo",
           "contexts": [
             "daily",
             "release"
@@ -2889,9 +2934,9 @@
           "id": "SEC-08.quarterly",
           "frequency": "quarterly",
           "freshness": "periodic",
+          "subject": "head",
           "contexts": [
-            "daily",
-            "release"
+            "daily"
           ]
         }
       ],
@@ -2918,6 +2963,7 @@
           "id": "SEC-09.diff",
           "frequency": "push",
           "freshness": "per_sha",
+          "subject": "sha",
           "contexts": [
             "daily",
             "release"
@@ -2928,6 +2974,7 @@
           "id": "SEC-09.history",
           "frequency": "weekly",
           "freshness": "periodic",
+          "subject": "repo",
           "contexts": [
             "daily",
             "release"
@@ -2938,6 +2985,7 @@
           "id": "SEC-09.alerts",
           "frequency": "daily",
           "freshness": "periodic",
+          "subject": "repo",
           "contexts": [
             "daily",
             "release"
@@ -2970,6 +3018,7 @@
           "id": "SEC-10.settings",
           "frequency": "monthly",
           "freshness": "periodic",
+          "subject": "repo",
           "contexts": [
             "daily",
             "release"
@@ -3006,6 +3055,7 @@
           "id": "SEC-12.quarterly",
           "frequency": "quarterly",
           "freshness": "periodic",
+          "subject": "repo",
           "contexts": [
             "daily",
             "release"
@@ -3035,6 +3085,7 @@
           "id": "SEC-13.push",
           "frequency": "push",
           "freshness": "per_sha",
+          "subject": "sha",
           "contexts": [
             "daily",
             "release"
@@ -3061,11 +3112,12 @@
       "severity": "high",
       "evidence_parts": [
         {
-          "id": "SEC-14.release",
-          "frequency": "release",
-          "freshness": "per_env",
+          "id": "SEC-14.weekly",
+          "frequency": "weekly",
+          "freshness": "periodic",
+          "subject": "head",
           "contexts": [
-            "release"
+            "daily"
           ]
         }
       ],
@@ -3093,9 +3145,9 @@
           "id": "SEC-15.weekly",
           "frequency": "weekly",
           "freshness": "periodic",
+          "subject": "head",
           "contexts": [
-            "daily",
-            "release"
+            "daily"
           ]
         }
       ],
@@ -3124,6 +3176,7 @@
           "id": "SEC-16.run",
           "frequency": "push",
           "freshness": "per_sha",
+          "subject": "sha",
           "contexts": [
             "daily",
             "release"
@@ -3155,16 +3208,17 @@
           "id": "SUPP-01.audit",
           "frequency": "daily",
           "freshness": "periodic",
+          "subject": "head",
           "contexts": [
-            "daily",
-            "release"
+            "daily"
           ],
-          "what": "成果物ごとの audit（develop の HEAD）"
+          "what": "成果物ごとの audit（develop の HEAD に結び付く）"
         },
         {
           "id": "SUPP-01.candidate",
           "frequency": "release",
           "freshness": "per_env",
+          "subject": "candidate",
           "contexts": [
             "release"
           ],
@@ -3194,9 +3248,9 @@
           "id": "SUPP-02.weekly",
           "frequency": "weekly",
           "freshness": "periodic",
+          "subject": "head",
           "contexts": [
-            "daily",
-            "release"
+            "daily"
           ]
         }
       ],
@@ -3228,9 +3282,9 @@
           "id": "SUPP-04.weekly",
           "frequency": "weekly",
           "freshness": "periodic",
+          "subject": "head",
           "contexts": [
-            "daily",
-            "release"
+            "daily"
           ]
         }
       ],
@@ -3257,6 +3311,7 @@
           "id": "SUPP-05.push",
           "frequency": "push",
           "freshness": "per_sha",
+          "subject": "sha",
           "contexts": [
             "daily",
             "release"
@@ -3287,9 +3342,9 @@
           "id": "SUPP-06.weekly",
           "frequency": "weekly",
           "freshness": "periodic",
+          "subject": "head",
           "contexts": [
-            "daily",
-            "release"
+            "daily"
           ]
         }
       ],
@@ -3317,9 +3372,9 @@
           "id": "SUPP-08.weekly",
           "frequency": "weekly",
           "freshness": "periodic",
+          "subject": "head",
           "contexts": [
-            "daily",
-            "release"
+            "daily"
           ]
         }
       ],
@@ -3346,9 +3401,9 @@
           "id": "SUPP-09.weekly",
           "frequency": "weekly",
           "freshness": "periodic",
+          "subject": "head",
           "contexts": [
-            "daily",
-            "release"
+            "daily"
           ]
         }
       ],
@@ -3381,6 +3436,7 @@
           "id": "CICD-01.ruleset",
           "frequency": "daily",
           "freshness": "periodic",
+          "subject": "repo",
           "contexts": [
             "daily",
             "release"
@@ -3391,6 +3447,7 @@
           "id": "CICD-01.detector",
           "frequency": "daily",
           "freshness": "periodic",
+          "subject": "repo",
           "contexts": [
             "daily",
             "release"
@@ -3401,16 +3458,18 @@
           "id": "CICD-01.events",
           "frequency": "daily",
           "freshness": "periodic",
+          "subject": "repo",
           "contexts": [
             "daily",
             "release"
           ],
-          "what": "直近の関門を定義するファイルの変更ごとに、変更の時刻から24時間以内の issue があるか（時刻の照合）"
+          "what": "直近30日の関門を定義するファイルの変更ごとに、変更の時刻から24時間以内の issue があるか（時刻の照合）。24時間たっていない変更は「観測中」で数えない"
         },
         {
           "id": "CICD-01.trial",
           "frequency": "quarterly",
           "freshness": "periodic",
+          "subject": "repo",
           "contexts": [
             "daily",
             "release"
@@ -3445,6 +3504,7 @@
           "id": "CICD-02.weekly",
           "frequency": "weekly",
           "freshness": "periodic",
+          "subject": "repo",
           "contexts": [
             "daily",
             "release"
@@ -3477,9 +3537,9 @@
           "id": "CICD-03.weekly",
           "frequency": "weekly",
           "freshness": "periodic",
+          "subject": "head",
           "contexts": [
-            "daily",
-            "release"
+            "daily"
           ]
         }
       ],
@@ -3511,6 +3571,7 @@
           "id": "CICD-04.weekly",
           "frequency": "weekly",
           "freshness": "periodic",
+          "subject": "repo",
           "contexts": [
             "daily",
             "release"
@@ -3543,9 +3604,9 @@
           "id": "CICD-05.weekly",
           "frequency": "weekly",
           "freshness": "periodic",
+          "subject": "head",
           "contexts": [
-            "daily",
-            "release"
+            "daily"
           ]
         }
       ],
@@ -3572,6 +3633,7 @@
           "id": "CICD-06.push",
           "frequency": "push",
           "freshness": "per_sha",
+          "subject": "sha",
           "contexts": [
             "daily",
             "release"
@@ -3601,6 +3663,7 @@
           "id": "CICD-07.push",
           "frequency": "push",
           "freshness": "per_sha",
+          "subject": "sha",
           "contexts": [
             "daily",
             "release"
@@ -3630,6 +3693,7 @@
           "id": "CICD-08.daily",
           "frequency": "daily",
           "freshness": "periodic",
+          "subject": "repo",
           "contexts": [
             "daily",
             "release"
@@ -3660,9 +3724,9 @@
           "id": "CICD-09.monthly",
           "frequency": "monthly",
           "freshness": "periodic",
+          "subject": "head",
           "contexts": [
-            "daily",
-            "release"
+            "daily"
           ]
         }
       ],
@@ -3692,6 +3756,7 @@
           "id": "CICD-10.monthly",
           "frequency": "monthly",
           "freshness": "periodic",
+          "subject": "repo",
           "contexts": [
             "daily",
             "release"
@@ -3724,6 +3789,7 @@
           "id": "CICD-11.weekly",
           "frequency": "weekly",
           "freshness": "periodic",
+          "subject": "repo",
           "contexts": [
             "daily",
             "release"
@@ -3754,6 +3820,7 @@
           "id": "DX-01.push",
           "frequency": "push",
           "freshness": "per_sha",
+          "subject": "sha",
           "contexts": [
             "daily",
             "release"
@@ -3783,6 +3850,7 @@
           "id": "DX-02.push",
           "frequency": "push",
           "freshness": "per_sha",
+          "subject": "sha",
           "contexts": [
             "daily",
             "release"
@@ -3811,6 +3879,7 @@
           "id": "DX-03.push",
           "frequency": "push",
           "freshness": "per_sha",
+          "subject": "sha",
           "contexts": [
             "daily",
             "release"
@@ -3845,6 +3914,7 @@
           "id": "DX-04.weekly",
           "frequency": "weekly",
           "freshness": "periodic",
+          "subject": "repo",
           "contexts": [
             "daily",
             "release"
@@ -3879,6 +3949,7 @@
           "id": "OBS-01.daily",
           "frequency": "daily",
           "freshness": "periodic",
+          "subject": "repo",
           "contexts": [
             "daily",
             "release"
@@ -3910,6 +3981,7 @@
           "id": "OBS-02.daily",
           "frequency": "daily",
           "freshness": "periodic",
+          "subject": "repo",
           "contexts": [
             "daily",
             "release"
@@ -3940,6 +4012,7 @@
           "id": "OBS-03.monthly",
           "frequency": "monthly",
           "freshness": "periodic",
+          "subject": "repo",
           "contexts": [
             "daily",
             "release"
@@ -3969,9 +4042,9 @@
           "id": "OBS-04.weekly",
           "frequency": "weekly",
           "freshness": "periodic",
+          "subject": "head",
           "contexts": [
-            "daily",
-            "release"
+            "daily"
           ]
         }
       ],
@@ -3998,6 +4071,7 @@
           "id": "OBS-05.daily",
           "frequency": "daily",
           "freshness": "periodic",
+          "subject": "repo",
           "contexts": [
             "daily",
             "release"
@@ -4027,9 +4101,9 @@
           "id": "OBS-06.quarterly",
           "frequency": "quarterly",
           "freshness": "periodic",
+          "subject": "head",
           "contexts": [
-            "daily",
-            "release"
+            "daily"
           ]
         }
       ],
@@ -4056,6 +4130,7 @@
           "id": "SRE-01.monthly",
           "frequency": "monthly",
           "freshness": "periodic",
+          "subject": "repo",
           "contexts": [
             "daily",
             "release"
@@ -4086,6 +4161,7 @@
           "id": "SRE-03.half-yearly",
           "frequency": "half-yearly",
           "freshness": "periodic",
+          "subject": "repo",
           "contexts": [
             "daily",
             "release"
@@ -4115,6 +4191,7 @@
           "id": "SRE-04.quarterly",
           "frequency": "quarterly",
           "freshness": "periodic",
+          "subject": "repo",
           "contexts": [
             "daily",
             "release"
@@ -4145,6 +4222,7 @@
           "id": "SRE-06.backup",
           "frequency": "daily",
           "freshness": "periodic",
+          "subject": "repo",
           "contexts": [
             "daily",
             "release"
@@ -4155,6 +4233,7 @@
           "id": "SRE-06.restore",
           "frequency": "half-yearly",
           "freshness": "periodic",
+          "subject": "repo",
           "contexts": [
             "daily",
             "release"
@@ -4191,6 +4270,7 @@
           "id": "PERF-01.push",
           "frequency": "push",
           "freshness": "per_sha",
+          "subject": "sha",
           "contexts": [
             "daily",
             "release"
@@ -4226,9 +4306,9 @@
           "id": "PERF-02.weekly",
           "frequency": "weekly",
           "freshness": "periodic",
+          "subject": "head",
           "contexts": [
-            "daily",
-            "release"
+            "daily"
           ]
         }
       ],
@@ -4260,9 +4340,9 @@
           "id": "PERF-03.weekly",
           "frequency": "weekly",
           "freshness": "periodic",
+          "subject": "head",
           "contexts": [
-            "daily",
-            "release"
+            "daily"
           ]
         }
       ],
@@ -4290,6 +4370,7 @@
           "id": "PERF-04.push",
           "frequency": "push",
           "freshness": "per_sha",
+          "subject": "sha",
           "contexts": [
             "daily",
             "release"
@@ -4320,9 +4401,9 @@
           "id": "FIN-01.monthly",
           "frequency": "monthly",
           "freshness": "periodic",
+          "subject": "head",
           "contexts": [
-            "daily",
-            "release"
+            "daily"
           ]
         }
       ],
@@ -4353,6 +4434,7 @@
           "id": "FIN-02.monthly",
           "frequency": "monthly",
           "freshness": "periodic",
+          "subject": "repo",
           "contexts": [
             "daily",
             "release"
@@ -4383,9 +4465,9 @@
           "id": "FIN-03.half-yearly",
           "frequency": "half-yearly",
           "freshness": "periodic",
+          "subject": "head",
           "contexts": [
-            "daily",
-            "release"
+            "daily"
           ]
         }
       ],
@@ -4414,9 +4496,9 @@
           "id": "FIN-04.monthly",
           "frequency": "monthly",
           "freshness": "periodic",
+          "subject": "head",
           "contexts": [
-            "daily",
-            "release"
+            "daily"
           ]
         }
       ],
@@ -4446,9 +4528,9 @@
           "id": "FIN-05.quarterly",
           "frequency": "quarterly",
           "freshness": "periodic",
+          "subject": "head",
           "contexts": [
-            "daily",
-            "release"
+            "daily"
           ]
         }
       ],
@@ -4475,6 +4557,7 @@
           "id": "FIN-06.quarterly",
           "frequency": "quarterly",
           "freshness": "periodic",
+          "subject": "repo",
           "contexts": [
             "daily",
             "release"
