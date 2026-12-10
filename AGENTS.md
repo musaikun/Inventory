@@ -46,6 +46,7 @@
 | 過去の判断の根拠 | `docs/quality-foundation/decisions/D-0xx.md` を直接開く（1件1ファイル）。題と状態の一覧は [`decisions.md`](docs/quality-foundation/decisions.md) |
 | Google Play（A1） | `google-play-readiness.md`、`quality-scorecard.md`（どちらも `docs/quality-foundation/`） |
 | テストを書く・直す・CI | [`docs/standards/testing.md`](docs/standards/testing.md)（関門は芯のテストと画面の最小確認だけ → D-069） |
+| 品質の測定・採点・評価項目 | [`docs/health-assessment.md`](docs/health-assessment.md)（項目と配点の正本は `quality/rubric.json`） |
 | Worker・DO・D1 を書く・直す | [`docs/standards/cloudflare.md`](docs/standards/cloudflare.md)（Cloudflare 公式のベストプラクティスから選んだ決まり） |
 
 ### 段階3 — 必要なときだけ探す（通読しない）

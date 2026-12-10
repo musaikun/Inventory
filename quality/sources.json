@@ -1,0 +1,161 @@
+{
+  "$comment": "評価に使う公式の基準の版と出典。checked = 確かめた日。verified: page = 公式のページの本文で確かめた／search = 検索結果で所在と版だけ確かめた／no = 確かめられなかった（理由を note に）。版が変わったら、ここと rubric.json の参照を直す",
+  "checked": "2026-12-10",
+  "sources": [
+    {
+      "id": "iso25010",
+      "name": "ISO/IEC 25010",
+      "version": "2023（第2版）",
+      "url": "https://www.iso.org/standard/78176.html",
+      "purpose": "製品品質の参照モデル",
+      "scoring": "点数なし（測定は ISO/IEC 25023）",
+      "use": "特性の名前だけを参照する（本文は有償のため写さない）",
+      "verified": "search",
+      "note": "特性の名前（機能適合性・性能効率性・互換性・インタラクション能力・信頼性・セキュリティ・保守性・柔軟性・安全性）は未確認。iso.org と ANSI の試し読みは自動取得を拒否（403）。人が開いて確かめる"
+    },
+    {
+      "id": "cmmi",
+      "name": "CMMI",
+      "version": "V3.0（ISACA・2023-04-06）",
+      "url": "https://www.isaca.org/resources/news-and-trends/isaca-now-blog/2023/cmmi-updates-take-performance-improvements-to-the-next-level",
+      "purpose": "組織のプロセス成熟度",
+      "scoring": "成熟度 ML0〜5・能力 CL0〜3。格付けは認定評価者の appraisal だけ",
+      "use": "実践領域の名前だけを参照する。個人開発に格付けは当てない",
+      "verified": "search"
+    },
+    {
+      "id": "swebok",
+      "name": "IEEE SWEBOK",
+      "version": "V4.0a（2025-09 小改訂）",
+      "url": "https://www.computer.org/education/bodies-of-knowledge/software-engineering",
+      "purpose": "ソフトウェア工学の知識体系（18の知識領域）",
+      "scoring": "点数なし",
+      "use": "網羅の確認",
+      "verified": "search"
+    },
+    {
+      "id": "samm",
+      "name": "OWASP SAMM",
+      "version": "2.2.0（owaspsamm/core の Latest。公開日の年はページに無い）",
+      "url": "https://owaspsamm.org/model/",
+      "purpose": "ソフトウェアの安全の成熟度",
+      "scoring": "5つの業務機能 × 15の実践 × 2つの流れ。実践ごとに 0〜3",
+      "use": "自己評価（年1・任意）",
+      "verified": "page",
+      "note": "実践: Strategy & Metrics, Policy & Compliance, Education & Guidance, Threat Assessment, Security Requirements, Secure Architecture, Secure Build, Secure Deployment, Defect Management, Architecture Assessment, Requirements-driven Testing, Security Testing, Incident Management, Environment Management, Operational Management"
+    },
+    {
+      "id": "asvs",
+      "name": "OWASP ASVS",
+      "version": "5.0.0（2025-05-30）",
+      "url": "https://github.com/OWASP/ASVS",
+      "purpose": "Web アプリの安全の検証要件",
+      "scoring": "17章・約350要件。L1〜L3。要件ごとに合否",
+      "use": "L1 全体＋L2 の一部（SEC-03）。V9・V10・V17 は対象外",
+      "verified": "search"
+    },
+    {
+      "id": "dsomm",
+      "name": "OWASP DSOMM",
+      "version": "5.0.2（データの CHANGELOG・2026-08-21。5.0.0 で agentic AI を追加）",
+      "url": "https://github.com/devsecopsmaturitymodel/DevSecOps-MaturityModel-data",
+      "purpose": "DevSecOps の成熟度",
+      "scoring": "活動ごとの Level",
+      "use": "網羅の確認（任意）",
+      "verified": "page",
+      "note": "次元の名前と Level の段数は未確認（dsomm.owasp.org は JavaScript で本文が取れない。YAML の default/ を読めば確かめられる）"
+    },
+    {
+      "id": "ssdf",
+      "name": "NIST SSDF",
+      "version": "SP 800-218 v1.1（2022-02）が最終版。v1.2（SP 800-218 Rev. 1）は 2025-12-17 の初期公開草案のまま（意見募集は 2026-01-30 に終了）",
+      "url": "https://csrc.nist.gov/Projects/SSDF",
+      "purpose": "安全な開発の実践",
+      "scoring": "点数なし（PO・PS・PW・RV の実践とタスク）",
+      "use": "項目の参照（v1.1 の番号を使う。v1.2 が最終になったら見直す）",
+      "verified": "page"
+    },
+    {
+      "id": "dora",
+      "name": "DORA",
+      "version": "2025 State of AI-assisted Software Development",
+      "url": "https://dora.dev/",
+      "purpose": "届け方の成果",
+      "scoring": "実測値（リードタイム・デプロイ頻度・変更失敗率・復旧時間・手戻り率）。2025 から段階を廃し、チームの型で示す",
+      "use": "CICD-02〜05・DX-04 の近似の定義",
+      "verified": "search"
+    },
+    {
+      "id": "scorecard",
+      "name": "OpenSSF Scorecard",
+      "version": "v5 系（リリースの番号は未確認）",
+      "url": "https://github.com/ossf/scorecard/blob/main/docs/checks.md",
+      "purpose": "OSS リポジトリの安全な慣行",
+      "scoring": "check ごと 0〜10、危険度の重みの平均（Critical 10・High 7.5・Medium 5・Low 2.5）",
+      "use": "原本の点を保存（SUPP-06）。CICD-01・SUPP-04 の確認",
+      "verified": "page",
+      "note": "危険度はページで確かめた: Dangerous-Workflow Critical／Binary-Artifacts・Branch-Protection・Code-Review・Dependency-Update-Tool・Maintained High／Fuzzing・Packaging・Pinned-Dependencies Medium／CI-Tests・CII-Best-Practices・Contributors・License Low。残りの check の危険度と重みの数値はページが途中で切れて未確認"
+    },
+    {
+      "id": "slsa",
+      "name": "SLSA",
+      "version": "v1.2（2025-11。v1.1 と後方互換）",
+      "url": "https://slsa.dev/spec/v1.2/",
+      "purpose": "供給網の改ざん対策",
+      "scoring": "Build Track L0〜L3 ＋ Source Track",
+      "use": "SUPP-07・CICD-01 の参照",
+      "verified": "search"
+    },
+    {
+      "id": "wcag",
+      "name": "WCAG",
+      "version": "2.2（W3C Recommendation 2024-12-12）。3.0 は草案",
+      "url": "https://www.w3.org/TR/WCAG22/",
+      "purpose": "アクセシビリティ",
+      "scoring": "達成基準ごとに合否（A/AA/AAA）。13のガイドライン",
+      "use": "目標は 2.2 AA（UX-01〜05）",
+      "verified": "page",
+      "note": "達成基準の総数は未確認"
+    },
+    {
+      "id": "sre",
+      "name": "Google SRE",
+      "version": "SRE 本（無料公開）",
+      "url": "https://sre.google/books/",
+      "purpose": "信頼性の運用",
+      "scoring": "点数なし（SLO の達成率で測る）",
+      "use": "OBS・SRE の項目の参照",
+      "verified": "search"
+    },
+    {
+      "id": "harness",
+      "name": "Harness Engineering",
+      "version": "OpenAI（2026-02）・Böckeler（martinfowler.com・2026-04-02）",
+      "url": "https://martinfowler.com/articles/harness-engineering.html",
+      "purpose": "AI agent の周りの仕組み（案内と見張り）を設計する",
+      "scoring": "点数なし",
+      "use": "09 の項目の参照",
+      "verified": "search"
+    },
+    {
+      "id": "context",
+      "name": "Context Engineering",
+      "version": "Anthropic（2025-09）",
+      "url": "https://www.anthropic.com/engineering/effective-context-engineering-for-ai-agents",
+      "purpose": "AI に渡す文脈を小さく濃くする",
+      "scoring": "点数なし",
+      "use": "10 の項目の参照",
+      "verified": "search"
+    },
+    {
+      "id": "sdd",
+      "name": "Spec-Driven Development",
+      "version": "GitHub Spec Kit（2025-09）・Kiro",
+      "url": "https://github.github.com/spec-kit/",
+      "purpose": "仕様から計画・タスク・実装へ",
+      "scoring": "点数なし",
+      "use": "08 の項目の参照",
+      "verified": "search"
+    }
+  ]
+}

@@ -1,0 +1,3492 @@
+{
+  "$comment": "継続的な品質の測定の基準（正本）。読み方・変え方は docs/health-assessment.md。項目を変えたら version を上げ、quality/rubric-changelog.md に理由を書く",
+  "version": "1.0.0",
+  "date": "2026-12-10",
+  "decision": "D-072",
+  "scoring": {
+    "statuses": {
+      "pass": {
+        "earns": "full",
+        "verified": true
+      },
+      "partial": {
+        "earns": "by-type",
+        "verified": true
+      },
+      "fail": {
+        "earns": 0,
+        "verified": true
+      },
+      "not_checked": {
+        "earns": 0,
+        "verified": false,
+        "note": "証拠が無い・期限切れ"
+      },
+      "error": {
+        "earns": 0,
+        "verified": false,
+        "note": "検査そのものが落ちた"
+      },
+      "not_implemented": {
+        "earns": 0,
+        "verified": false,
+        "note": "検査をまだ作っていない"
+      },
+      "n_a": {
+        "earns": null,
+        "verified": null,
+        "note": "項目の na の条件に証拠つきで当たるときだけ。分母から外す"
+      }
+    },
+    "types": {
+      "B": "二値。合格で満点、不合格は0",
+      "T": "段階。目標を満たせば満点、許容値なら半分、それ未満は0",
+      "R": "比率。達成率 × 配点。下限を下回れば0",
+      "C": "件数。0件で満点。1件ごとに配点の25%を引き、0で止める",
+      "info": "参考。値だけ残し、点に入れない"
+    },
+    "points_by_severity": {
+      "critical": 10,
+      "high": 6,
+      "medium": 3,
+      "low": 1,
+      "info": 0
+    },
+    "max_age_days": {
+      "push": 2,
+      "merge": 2,
+      "release": 35,
+      "daily": 2,
+      "weekly": 8,
+      "monthly": 35,
+      "quarterly": 100,
+      "half-yearly": 190,
+      "yearly": 370
+    },
+    "confidence_weight": {
+      "machine": 1,
+      "human": 0.9,
+      "ai": 0.7
+    },
+    "confidence_label": {
+      "high": {
+        "coverage": 0.9,
+        "confidence": 0.85
+      },
+      "medium": {
+        "coverage": 0.7
+      }
+    },
+    "formulas": {
+      "domain_confirmed": "100 × Σ(w·s) / Σw（対象外を除く。未確認・検査失敗・未実装は s=0 で分母に残る）",
+      "domain_upper": "100 × (Σ(w·s) + Σ_{未確認・検査失敗・未実装} w) / Σw",
+      "domain_coverage": "Σ_{pass,partial,fail} w / Σw",
+      "confidence": "Σ_{確かめた} w·c / Σ_{確かめた} w（項目の kind のうち一番低い c）",
+      "group": "グループ内の領域の点の単純平均",
+      "overall": "Σ グループの重み × グループの点"
+    }
+  },
+  "groups": [
+    {
+      "id": "design",
+      "name": "ソフトウェア設計・実装",
+      "domains": [
+        "01",
+        "02",
+        "03",
+        "04",
+        "05"
+      ],
+      "weight": 0.25
+    },
+    {
+      "id": "docs",
+      "name": "ドキュメント・知識管理",
+      "domains": [
+        "06",
+        "07",
+        "08"
+      ],
+      "weight": 0.15
+    },
+    {
+      "id": "ai",
+      "name": "AI 開発基盤",
+      "domains": [
+        "09",
+        "10",
+        "11"
+      ],
+      "weight": 0.15
+    },
+    {
+      "id": "qa",
+      "name": "品質保証・セキュリティ",
+      "domains": [
+        "12",
+        "13",
+        "14"
+      ],
+      "weight": 0.25
+    },
+    {
+      "id": "ops",
+      "name": "開発・運用基盤",
+      "domains": [
+        "15",
+        "16",
+        "17",
+        "18",
+        "19",
+        "20"
+      ],
+      "weight": 0.2
+    }
+  ],
+  "views": [
+    {
+      "id": "code",
+      "name": "コード品質",
+      "domains": [
+        "03"
+      ]
+    },
+    {
+      "id": "architecture",
+      "name": "アーキテクチャ品質",
+      "domains": [
+        "02"
+      ]
+    },
+    {
+      "id": "security",
+      "name": "セキュリティ",
+      "domains": [
+        "13",
+        "14"
+      ]
+    },
+    {
+      "id": "data",
+      "name": "データ完全性",
+      "domains": [
+        "04"
+      ]
+    },
+    {
+      "id": "docs",
+      "name": "ドキュメント整合性",
+      "domains": [
+        "01",
+        "06",
+        "08"
+      ]
+    },
+    {
+      "id": "ai",
+      "name": "AI 開発基盤",
+      "domains": [
+        "09",
+        "10",
+        "11"
+      ]
+    },
+    {
+      "id": "test",
+      "name": "テスト品質",
+      "domains": [
+        "12"
+      ]
+    },
+    {
+      "id": "cicd",
+      "name": "CI/CD",
+      "domains": [
+        "15",
+        "16"
+      ]
+    },
+    {
+      "id": "ops",
+      "name": "運用・信頼性",
+      "domains": [
+        "17",
+        "18"
+      ]
+    },
+    {
+      "id": "performance",
+      "name": "パフォーマンス",
+      "domains": [
+        "19"
+      ]
+    },
+    {
+      "id": "cost",
+      "name": "コスト効率",
+      "domains": [
+        "20"
+      ]
+    },
+    {
+      "id": "readiness",
+      "name": "本番運用準備度",
+      "domains": [
+        "04",
+        "13",
+        "15",
+        "17",
+        "18"
+      ],
+      "gates": "ゲートが1つでも不合格なら「公開保留」と並べて出す"
+    }
+  ],
+  "ranks": [
+    {
+      "rank": "S",
+      "min": 90
+    },
+    {
+      "rank": "A",
+      "min": 80
+    },
+    {
+      "rank": "B",
+      "min": 70
+    },
+    {
+      "rank": "C",
+      "min": 60
+    },
+    {
+      "rank": "D",
+      "min": 50
+    },
+    {
+      "rank": "E",
+      "min": 0
+    }
+  ],
+  "maturity": {
+    "$comment": "四半期の層。20領域 × 5軸。下書きは Codex、確認は User（D-072）",
+    "axes": [
+      {
+        "id": "policy",
+        "name": "方針",
+        "points": 15
+      },
+      {
+        "id": "implementation",
+        "name": "実装",
+        "points": 25
+      },
+      {
+        "id": "effectiveness",
+        "name": "実効性",
+        "points": 30
+      },
+      {
+        "id": "automation",
+        "name": "自動化",
+        "points": 20,
+        "computed": "その領域の機械の項目のうち、実装済みで期限内の証拠がある配点の割合を、anchors の近い方に丸める"
+      },
+      {
+        "id": "maintainability",
+        "name": "保守性",
+        "points": 10
+      }
+    ],
+    "anchors": [
+      {
+        "level": 0,
+        "ratio": 0,
+        "when": "何もない"
+      },
+      {
+        "level": 1,
+        "ratio": 0.25,
+        "when": "方針・文書だけ"
+      },
+      {
+        "level": 2,
+        "ratio": 0.5,
+        "when": "実装が部分的、または検証が限られている"
+      },
+      {
+        "level": 3,
+        "ratio": 0.75,
+        "when": "代表的な経路が動くことを確かめてある"
+      },
+      {
+        "level": 4,
+        "ratio": 1,
+        "when": "継続的に確かめ、改善が回っている"
+      }
+    ],
+    "rules": [
+      "anchors の値だけを使う（間の値は使わない）",
+      "軸ごとに根拠（パス・run ID・日次の結果）を付ける。根拠の無い軸は確認率に入れない",
+      "実装した agent と別の agent か人が採点する"
+    ],
+    "baseline": {
+      "date": "2026-12",
+      "by": "Codex",
+      "commit": "d5038d68",
+      "overall": 65.6,
+      "coverage": 0.77,
+      "rubric_version": "0",
+      "note": "目安の5段階に丸めておらず自動化の軸も人の判断。比べるときは基準の版が違うと明示する。値は tasks/HEALTH-001.md"
+    }
+  },
+  "gates": [
+    {
+      "id": "G-CHG-1",
+      "name": "本番に出す道",
+      "items": [
+        "CICD-01"
+      ],
+      "fails_when": "CICD-01 が満点でない",
+      "stops_at": "日次で表示（ルールセットと検知が守る）"
+    },
+    {
+      "id": "G-SEC-1",
+      "name": "秘密",
+      "items": [
+        "SEC-09"
+      ],
+      "fails_when": "SEC-09 が不合格",
+      "stops_at": "push（GitHub push protection）・週1の全履歴"
+    },
+    {
+      "id": "G-SEC-2",
+      "name": "依存",
+      "items": [
+        "SUPP-01"
+      ],
+      "fails_when": "SUPP-01 が不合格（受容の一覧に無い・期限切れ）",
+      "stops_at": "本番 Worker の反映前（preflight）"
+    },
+    {
+      "id": "G-SEC-3",
+      "name": "SAST",
+      "items": [
+        "SEC-01"
+      ],
+      "fails_when": "その変更で新しく出た critical・high",
+      "stops_at": "PR（CodeQL の check）"
+    },
+    {
+      "id": "G-SEC-4",
+      "name": "認可",
+      "items": [
+        "SEC-04"
+      ],
+      "fails_when": "認可の異常系テストが落ちる",
+      "stops_at": "既存の関門"
+    },
+    {
+      "id": "G-DATA-1",
+      "name": "消す migration",
+      "items": [
+        "DATA-01"
+      ],
+      "fails_when": "DATA-01 が不合格",
+      "stops_at": "push の関門・本番反映前"
+    },
+    {
+      "id": "G-DATA-2",
+      "name": "記録の封・削除",
+      "items": [
+        "DATA-02",
+        "DATA-03"
+      ],
+      "fails_when": "どちらかが不合格",
+      "stops_at": "既存の関門"
+    },
+    {
+      "id": "G-DATA-3",
+      "name": "本番の D1",
+      "items": [
+        "DATA-05"
+      ],
+      "fails_when": "DATA-05 が不合格",
+      "stops_at": "既存の preflight"
+    }
+  ],
+  "domains": [
+    {
+      "id": "01",
+      "code": "REQ",
+      "name": "要件工学",
+      "refs": {
+        "iso25010": "機能適合性",
+        "swebok": "Requirements",
+        "cmmi": "RDM",
+        "samm": "Security Requirements",
+        "asvs": null,
+        "dsomm": "Information Gathering",
+        "ssdf": "PO.1",
+        "other": null
+      }
+    },
+    {
+      "id": "02",
+      "code": "ARCH",
+      "name": "アーキテクチャ",
+      "refs": {
+        "iso25010": "保守性（モジュール性）",
+        "swebok": "Architecture・Design",
+        "cmmi": "TS・DAR",
+        "samm": "Secure Architecture",
+        "asvs": "V15",
+        "dsomm": "Implementation",
+        "ssdf": "PW.1",
+        "other": null
+      }
+    },
+    {
+      "id": "03",
+      "code": "CODE",
+      "name": "コード品質",
+      "refs": {
+        "iso25010": "保守性（解析性・修正性）",
+        "swebok": "Construction・Quality",
+        "cmmi": "PR・PQA",
+        "samm": "Defect Management",
+        "asvs": "V15",
+        "dsomm": "Implementation",
+        "ssdf": "PW.5・PW.7",
+        "other": "SC SAST"
+      }
+    },
+    {
+      "id": "04",
+      "code": "DATA",
+      "name": "データ設計・完全性",
+      "refs": {
+        "iso25010": "信頼性・セキュリティ（完全性・責任追跡性）",
+        "swebok": "Quality",
+        "cmmi": "DM・DQ",
+        "samm": "Secure Architecture",
+        "asvs": "V2・V14・V16",
+        "dsomm": null,
+        "ssdf": "PW.1",
+        "other": null
+      }
+    },
+    {
+      "id": "05",
+      "code": "UX",
+      "name": "UI/UX",
+      "refs": {
+        "iso25010": "インタラクション能力・互換性",
+        "swebok": "Quality・Testing",
+        "cmmi": "VV",
+        "samm": null,
+        "asvs": "V3",
+        "dsomm": null,
+        "ssdf": null,
+        "other": "WCAG 2.2 AA・Lighthouse"
+      }
+    },
+    {
+      "id": "06",
+      "code": "DOCS",
+      "name": "Docs as Code",
+      "refs": {
+        "iso25010": "保守性",
+        "swebok": "Engineering Management",
+        "cmmi": "PQA",
+        "samm": "Education & Guidance",
+        "asvs": null,
+        "dsomm": "Culture and Organization",
+        "ssdf": "PO.2",
+        "other": null
+      }
+    },
+    {
+      "id": "07",
+      "code": "KM",
+      "name": "知識管理",
+      "refs": {
+        "iso25010": null,
+        "swebok": "Engineering Management・Process",
+        "cmmi": "CAR・DAR",
+        "samm": "Education & Guidance",
+        "asvs": null,
+        "dsomm": "Culture and Organization",
+        "ssdf": "PO.2",
+        "other": "CE"
+      }
+    },
+    {
+      "id": "08",
+      "code": "SDD",
+      "name": "仕様駆動開発",
+      "refs": {
+        "iso25010": "機能適合性",
+        "swebok": "Requirements・Models and Methods",
+        "cmmi": "RDM・VV",
+        "samm": "Security Requirements",
+        "asvs": "V4",
+        "dsomm": null,
+        "ssdf": "PW.1",
+        "other": "SDD"
+      }
+    },
+    {
+      "id": "09",
+      "code": "HARN",
+      "name": "Harness Engineering",
+      "refs": {
+        "iso25010": null,
+        "swebok": "Process",
+        "cmmi": "PQA",
+        "samm": "Strategy & Metrics",
+        "asvs": null,
+        "dsomm": "Culture and Organization",
+        "ssdf": "PO.3・PO.4",
+        "other": "HE"
+      }
+    },
+    {
+      "id": "10",
+      "code": "CTX",
+      "name": "Context Engineering",
+      "refs": {
+        "iso25010": null,
+        "swebok": "Models and Methods",
+        "cmmi": null,
+        "samm": "Education & Guidance",
+        "asvs": null,
+        "dsomm": null,
+        "ssdf": "PO.2",
+        "other": "CE"
+      }
+    },
+    {
+      "id": "11",
+      "code": "AGENT",
+      "name": "Agentic Engineering",
+      "refs": {
+        "iso25010": null,
+        "swebok": "Process・Professional Practice",
+        "cmmi": "CM",
+        "samm": "Strategy & Metrics",
+        "asvs": null,
+        "dsomm": "Culture and Organization",
+        "ssdf": "PO.2・PO.5",
+        "other": "HE"
+      }
+    },
+    {
+      "id": "12",
+      "code": "QA",
+      "name": "品質保証",
+      "refs": {
+        "iso25010": "機能適合性・信頼性",
+        "swebok": "Testing・Quality",
+        "cmmi": "VV・PQA",
+        "samm": "Requirements-driven Testing",
+        "asvs": null,
+        "dsomm": "Test and Verification",
+        "ssdf": "PW.8",
+        "other": "SC CI-Tests"
+      }
+    },
+    {
+      "id": "13",
+      "code": "SEC",
+      "name": "DevSecOps・セキュリティ",
+      "refs": {
+        "iso25010": "セキュリティ",
+        "swebok": "Security",
+        "cmmi": "ESEC",
+        "samm": "Security Testing・Threat Assessment・Environment Management",
+        "asvs": "V1〜V8・V11〜V14",
+        "dsomm": "Test and Verification",
+        "ssdf": "PW.6〜PW.8・PS.1・RV.1",
+        "other": "SC SAST・Token-Permissions"
+      }
+    },
+    {
+      "id": "14",
+      "code": "SUPP",
+      "name": "サプライチェーン",
+      "refs": {
+        "iso25010": "セキュリティ",
+        "swebok": "Configuration Management・Security",
+        "cmmi": "SAM",
+        "samm": "Secure Build",
+        "asvs": "V15",
+        "dsomm": "Build and Deployment",
+        "ssdf": "PS.2・PS.3・PW.4・RV.1",
+        "other": "SC Pinned-Dependencies・Vulnerabilities、SLSA"
+      }
+    },
+    {
+      "id": "15",
+      "code": "CICD",
+      "name": "DevOps・CI/CD",
+      "refs": {
+        "iso25010": null,
+        "swebok": "Operations・Configuration Management",
+        "cmmi": "CM・PI",
+        "samm": "Secure Build・Secure Deployment",
+        "asvs": "V13",
+        "dsomm": "Build and Deployment",
+        "ssdf": "PO.3・PO.5・PS.1",
+        "other": "DORA・SC Branch-Protection・Dangerous-Workflow・SLSA Source"
+      }
+    },
+    {
+      "id": "16",
+      "code": "DX",
+      "name": "開発者体験・生産性",
+      "refs": {
+        "iso25010": "保守性",
+        "swebok": "Construction・Operations",
+        "cmmi": null,
+        "samm": null,
+        "asvs": null,
+        "dsomm": null,
+        "ssdf": "PO.3",
+        "other": "DORA"
+      }
+    },
+    {
+      "id": "17",
+      "code": "OBS",
+      "name": "Observability",
+      "refs": {
+        "iso25010": "信頼性（可用性）",
+        "swebok": "Operations",
+        "cmmi": "IRP・MPM",
+        "samm": "Operational Management",
+        "asvs": "V16",
+        "dsomm": "Information Gathering",
+        "ssdf": "RV.1",
+        "other": "SRE（監視）"
+      }
+    },
+    {
+      "id": "18",
+      "code": "SRE",
+      "name": "SRE・信頼性",
+      "refs": {
+        "iso25010": "信頼性（回復性・障害許容性）",
+        "swebok": "Operations・Maintenance",
+        "cmmi": "CONT・IRP",
+        "samm": "Incident Management",
+        "asvs": "V14",
+        "dsomm": null,
+        "ssdf": "RV.2・RV.3",
+        "other": "SRE（SLO・復旧・振り返り）・DORA 復旧時間"
+      }
+    },
+    {
+      "id": "19",
+      "code": "PERF",
+      "name": "性能・拡張性",
+      "refs": {
+        "iso25010": "性能効率性（時間・資源・容量）",
+        "swebok": "Construction・Quality",
+        "cmmi": null,
+        "samm": null,
+        "asvs": null,
+        "dsomm": null,
+        "ssdf": null,
+        "other": "Lighthouse"
+      }
+    },
+    {
+      "id": "20",
+      "code": "FIN",
+      "name": "FinOps・運用効率",
+      "refs": {
+        "iso25010": "性能効率性（資源）",
+        "swebok": "Economics",
+        "cmmi": "EST・MPM",
+        "samm": null,
+        "asvs": null,
+        "dsomm": null,
+        "ssdf": null,
+        "other": "CE（トークン）"
+      }
+    }
+  ],
+  "items": [
+    {
+      "id": "REQ-01",
+      "domain": "01",
+      "name": "非機能要件の目標が決まっている",
+      "purpose": "可用性・RPO・RTO などが案のまま",
+      "refs": "ISO 25010・SRE",
+      "method": "non-functional.md の「User 判断待ち」の件数",
+      "scoring": {
+        "type": "C",
+        "pass": "0件"
+      },
+      "points": 3,
+      "severity": "medium",
+      "frequency": [
+        "quarterly"
+      ],
+      "kind": [
+        "human"
+      ],
+      "evidence": "文書の該当節",
+      "na": null
+    },
+    {
+      "id": "REQ-02",
+      "domain": "01",
+      "name": "要件とテストの対応が追える",
+      "purpose": null,
+      "refs": "SWEBOK Requirements・Testing",
+      "method": "feature-checklist・sync-spec の受け入れ観点とテストの対応表",
+      "scoring": {
+        "type": "R",
+        "pass": "80%以上"
+      },
+      "points": 3,
+      "severity": "medium",
+      "frequency": [
+        "quarterly"
+      ],
+      "kind": [
+        "ai"
+      ],
+      "evidence": "対応表",
+      "na": null
+    },
+    {
+      "id": "REQ-03",
+      "domain": "01",
+      "name": "承認待ちの提案が60日を超えない",
+      "purpose": null,
+      "refs": "CMMI DAR",
+      "method": "proposals.md の日付",
+      "scoring": {
+        "type": "C",
+        "pass": "0件"
+      },
+      "points": 1,
+      "severity": "low",
+      "frequency": [
+        "weekly"
+      ],
+      "kind": [
+        "machine"
+      ],
+      "evidence": "一覧",
+      "na": "提案0件"
+    },
+    {
+      "id": "REQ-04",
+      "domain": "01",
+      "name": "User 待ち（判断・実機確認）が60日を超えず、P0・P1 の待ちは0",
+      "purpose": "判断待ちで止まるのを見える化",
+      "refs": null,
+      "method": "task-list の「レビュー待ち」と作業記録の日付",
+      "scoring": {
+        "type": "C",
+        "pass": null
+      },
+      "points": 6,
+      "severity": "high",
+      "frequency": [
+        "weekly"
+      ],
+      "kind": [
+        "machine"
+      ],
+      "evidence": "一覧",
+      "na": null
+    },
+    {
+      "id": "ARCH-01",
+      "domain": "02",
+      "name": "依存の向きの違反0",
+      "purpose": "shared・app・worker の境界を守る",
+      "refs": "ISO 保守性・HE",
+      "method": "`check-structure.mjs`",
+      "scoring": {
+        "type": "B",
+        "pass": null
+      },
+      "points": 6,
+      "severity": "high",
+      "frequency": [
+        "push"
+      ],
+      "kind": [
+        "machine"
+      ],
+      "evidence": "実行ログ",
+      "na": null
+    },
+    {
+      "id": "ARCH-02",
+      "domain": "02",
+      "name": "新規500行以下・基準値を超えない",
+      "purpose": null,
+      "refs": "ISO 保守性",
+      "method": "同上",
+      "scoring": {
+        "type": "B",
+        "pass": null
+      },
+      "points": 3,
+      "severity": "medium",
+      "frequency": [
+        "push"
+      ],
+      "kind": [
+        "machine"
+      ],
+      "evidence": "同上",
+      "na": null
+    },
+    {
+      "id": "ARCH-03",
+      "domain": "02",
+      "name": "大きいファイルの総行数が前月より増えない",
+      "purpose": "分割が進んでいるか",
+      "refs": "ISO 保守性（修正性）",
+      "method": "`structure-baseline.json` の合計を前月と比べる",
+      "scoring": {
+        "type": "T",
+        "pass": "減少で満点・横ばいで半分"
+      },
+      "points": 3,
+      "severity": "medium",
+      "frequency": [
+        "monthly"
+      ],
+      "kind": [
+        "machine"
+      ],
+      "evidence": "前月値・今月値",
+      "na": null
+    },
+    {
+      "id": "ARCH-04",
+      "domain": "02",
+      "name": "循環依存0",
+      "purpose": null,
+      "refs": "ISO 保守性（モジュール性）",
+      "method": "`check-structure.mjs` に循環の検出を足す",
+      "scoring": {
+        "type": "C",
+        "pass": null
+      },
+      "points": 3,
+      "severity": "medium",
+      "frequency": [
+        "weekly"
+      ],
+      "kind": [
+        "machine"
+      ],
+      "evidence": "循環の一覧",
+      "na": null
+    },
+    {
+      "id": "ARCH-05",
+      "domain": "02",
+      "name": "責務の集中が減っている",
+      "purpose": "App.vue・index.js に役目が集まっている（Codex）",
+      "refs": "ISO 保守性",
+      "method": "App.vue・`worker/src/index.js` の行数と、そこに定義された関数の数の前四半期比",
+      "scoring": {
+        "type": "T",
+        "pass": "減少で満点・横ばいで半分"
+      },
+      "points": 3,
+      "severity": "medium",
+      "frequency": [
+        "quarterly"
+      ],
+      "kind": [
+        "machine"
+      ],
+      "evidence": "計測値",
+      "na": null
+    },
+    {
+      "id": "ARCH-06",
+      "domain": "02",
+      "name": "保守性のレビュー（モジュール性・再利用性・解析性・修正性・試験性）",
+      "purpose": null,
+      "refs": "ISO 25010 保守性の副特性",
+      "method": "0〜4 の段階表で AI が採点し人が確認",
+      "scoring": {
+        "type": "R",
+        "pass": "平均3以上"
+      },
+      "points": 3,
+      "severity": "medium",
+      "frequency": [
+        "quarterly"
+      ],
+      "kind": [
+        "ai",
+        "human"
+      ],
+      "evidence": "採点表",
+      "na": null
+    },
+    {
+      "id": "CODE-01",
+      "domain": "03",
+      "name": "ESLint の error 0",
+      "purpose": null,
+      "refs": "SSDF PW.7",
+      "method": "既存 `npm run lint`（app・worker）",
+      "scoring": {
+        "type": "B",
+        "pass": null
+      },
+      "points": 6,
+      "severity": "high",
+      "frequency": [
+        "push"
+      ],
+      "kind": [
+        "machine"
+      ],
+      "evidence": "実行ログ",
+      "na": null
+    },
+    {
+      "id": "CODE-02",
+      "domain": "03",
+      "name": "推奨ルールの警告数が基準値から増えない",
+      "purpose": "負債の量を測る（関門にはしない）",
+      "refs": "ISO 保守性",
+      "method": "`eslint:recommended`＋`vue/recommended` を警告として別設定で数える",
+      "scoring": {
+        "type": "T",
+        "pass": "増えなければ満点・+5%以内で半分"
+      },
+      "points": 3,
+      "severity": "medium",
+      "frequency": [
+        "daily"
+      ],
+      "kind": [
+        "machine"
+      ],
+      "evidence": "ルール別の件数",
+      "na": null
+    },
+    {
+      "id": "CODE-03",
+      "domain": "03",
+      "name": "過去の不具合の型の再発0",
+      "purpose": "同じ事故を機械で止める",
+      "refs": "HE（見張り）・CMMI CAR",
+      "method": "ESLint `no-restricted-syntax` で `toISOString().slice(0, 10)` 等を禁止（lessons から足す）",
+      "scoring": {
+        "type": "B",
+        "pass": null
+      },
+      "points": 3,
+      "severity": "medium",
+      "frequency": [
+        "push"
+      ],
+      "kind": [
+        "machine"
+      ],
+      "evidence": "実行ログ",
+      "na": null
+    },
+    {
+      "id": "CODE-04",
+      "domain": "03",
+      "name": "CodeQL の品質系の警告",
+      "purpose": null,
+      "refs": "SSDF PW.7",
+      "method": "CodeQL（security 以外）",
+      "scoring": {
+        "type": "C",
+        "pass": null
+      },
+      "points": 1,
+      "severity": "low",
+      "frequency": [
+        "weekly"
+      ],
+      "kind": [
+        "machine"
+      ],
+      "evidence": "SARIF",
+      "na": null
+    },
+    {
+      "id": "DATA-01",
+      "domain": "04",
+      "name": "消す migration に判断の注記がある",
+      "purpose": "データ消失を機械で止める",
+      "refs": "ISO 信頼性・CMMI DM",
+      "method": "`DROP`・`DELETE`・`DROP COLUMN`・`RENAME` を含む migration に `-- decision: D-xxx` が必須。既存53本は基準値",
+      "scoring": {
+        "type": "B",
+        "pass": null
+      },
+      "points": 10,
+      "severity": "critical",
+      "frequency": [
+        "push",
+        "release"
+      ],
+      "kind": [
+        "machine"
+      ],
+      "evidence": "判定ログ",
+      "na": null,
+      "gate": true
+    },
+    {
+      "id": "DATA-02",
+      "domain": "04",
+      "name": "記録の封・操作ログの指紋のテストが緑",
+      "purpose": "「あとから書き換えられない」の芯",
+      "refs": "ISO 完全性・責任追跡性",
+      "method": "`ledgerHash`・`auditDigest` の unit と E2E core（ledger・records）",
+      "scoring": {
+        "type": "B",
+        "pass": null
+      },
+      "points": 10,
+      "severity": "critical",
+      "frequency": [
+        "push"
+      ],
+      "kind": [
+        "machine"
+      ],
+      "evidence": "run ID",
+      "na": null,
+      "gate": true
+    },
+    {
+      "id": "DATA-03",
+      "domain": "04",
+      "name": "アカウント削除が全テーブルを網羅",
+      "purpose": null,
+      "refs": "account-deletion-contract",
+      "method": "`accountDeletionCoverage.test.js`",
+      "scoring": {
+        "type": "B",
+        "pass": null
+      },
+      "points": 6,
+      "severity": "high",
+      "frequency": [
+        "push"
+      ],
+      "kind": [
+        "machine"
+      ],
+      "evidence": "run ID",
+      "na": null,
+      "gate": true
+    },
+    {
+      "id": "DATA-04",
+      "domain": "04",
+      "name": "新しい書き込みの経路が再送・原子性の型を守る",
+      "purpose": "requestId と `db.batch`",
+      "refs": "standards/cloudflare.md",
+      "method": "前回から増えた書き込みの経路を AI が判定",
+      "scoring": {
+        "type": "R",
+        "pass": "100%"
+      },
+      "points": 6,
+      "severity": "high",
+      "frequency": [
+        "monthly"
+      ],
+      "kind": [
+        "ai"
+      ],
+      "evidence": "判定表",
+      "na": "新しい経路0件"
+    },
+    {
+      "id": "DATA-05",
+      "domain": "04",
+      "name": "本番 D1 のスキーマが migration と一致",
+      "purpose": null,
+      "refs": null,
+      "method": "既存 preflight（読み取りだけ・User が起動）",
+      "scoring": {
+        "type": "B",
+        "pass": null
+      },
+      "points": 6,
+      "severity": "high",
+      "frequency": [
+        "release"
+      ],
+      "kind": [
+        "machine"
+      ],
+      "evidence": "run ID",
+      "na": null,
+      "gate": true
+    },
+    {
+      "id": "DATA-06",
+      "domain": "04",
+      "name": "本番の記録の鎖の検証",
+      "purpose": "封が実際に切れていないか",
+      "refs": "ISO 完全性",
+      "method": "読み取りだけの検証の口（今は無い）",
+      "scoring": {
+        "type": "B",
+        "pass": null
+      },
+      "points": 3,
+      "severity": "medium",
+      "frequency": [
+        "weekly"
+      ],
+      "kind": [
+        "machine"
+      ],
+      "evidence": "検証結果",
+      "na": null
+    },
+    {
+      "id": "DATA-07",
+      "domain": "04",
+      "name": "利用者の書き出しのテストが緑",
+      "purpose": null,
+      "refs": null,
+      "method": "E2E core `export.spec.js`",
+      "scoring": {
+        "type": "B",
+        "pass": null
+      },
+      "points": 3,
+      "severity": "medium",
+      "frequency": [
+        "push"
+      ],
+      "kind": [
+        "machine"
+      ],
+      "evidence": "run ID",
+      "na": null
+    },
+    {
+      "id": "UX-01",
+      "domain": "05",
+      "name": "axe の critical・serious が0（主要11画面）",
+      "purpose": null,
+      "refs": "WCAG 2.2 AA",
+      "method": "既存 `npm run shots` に `@axe-core/playwright` を足す",
+      "scoring": {
+        "type": "C",
+        "pass": null
+      },
+      "points": 6,
+      "severity": "high",
+      "frequency": [
+        "weekly"
+      ],
+      "kind": [
+        "machine"
+      ],
+      "evidence": "違反の JSON",
+      "na": null
+    },
+    {
+      "id": "UX-02",
+      "domain": "05",
+      "name": "拡大を禁止しない",
+      "purpose": null,
+      "refs": "WCAG 2.2 SC 1.4.4",
+      "method": "`index.html` の viewport",
+      "scoring": {
+        "type": "B",
+        "pass": null
+      },
+      "points": 3,
+      "severity": "medium",
+      "frequency": [
+        "push"
+      ],
+      "kind": [
+        "machine"
+      ],
+      "evidence": "判定ログ",
+      "na": null
+    },
+    {
+      "id": "UX-03",
+      "domain": "05",
+      "name": "Lighthouse アクセシビリティ90以上",
+      "purpose": null,
+      "refs": "Lighthouse",
+      "method": "PERF-02 と同時",
+      "scoring": {
+        "type": "T",
+        "pass": "90・75"
+      },
+      "points": 1,
+      "severity": "low",
+      "frequency": [
+        "weekly"
+      ],
+      "kind": [
+        "machine"
+      ],
+      "evidence": "LHR",
+      "na": null
+    },
+    {
+      "id": "UX-04",
+      "domain": "05",
+      "name": "文字の最小サイズ（DoD の13px）違反の数",
+      "purpose": null,
+      "refs": "feature-checklist",
+      "method": "CSS の `font-size` を数える",
+      "scoring": {
+        "type": "C",
+        "pass": null
+      },
+      "points": 1,
+      "severity": "low",
+      "frequency": [
+        "weekly"
+      ],
+      "kind": [
+        "machine"
+      ],
+      "evidence": "一覧",
+      "na": null
+    },
+    {
+      "id": "UX-05",
+      "domain": "05",
+      "name": "手で確かめる（キーボード・読み上げ・拡大）",
+      "purpose": "機械で見えるのは一部だけ",
+      "refs": "WCAG 2.2 AA",
+      "method": "主要画面を年1",
+      "scoring": {
+        "type": "R",
+        "pass": null
+      },
+      "points": 3,
+      "severity": "medium",
+      "frequency": [
+        "yearly"
+      ],
+      "kind": [
+        "human"
+      ],
+      "evidence": "確認記録",
+      "na": null
+    },
+    {
+      "id": "UX-06",
+      "domain": "05",
+      "name": "WebKit でも smoke が通る",
+      "purpose": "iPhone の Safari の利用者",
+      "refs": "ISO 互換性",
+      "method": "Playwright の webkit で `smoke.spec.js` だけ",
+      "scoring": {
+        "type": "B",
+        "pass": null
+      },
+      "points": 3,
+      "severity": "medium",
+      "frequency": [
+        "weekly"
+      ],
+      "kind": [
+        "machine"
+      ],
+      "evidence": "run ID",
+      "na": null
+    },
+    {
+      "id": "UX-07",
+      "domain": "05",
+      "name": "実機（iOS Safari・Android Chrome）で90日以内に確認",
+      "purpose": null,
+      "refs": null,
+      "method": "人の確認",
+      "scoring": {
+        "type": "B",
+        "pass": null
+      },
+      "points": 3,
+      "severity": "medium",
+      "frequency": [
+        "quarterly"
+      ],
+      "kind": [
+        "human"
+      ],
+      "evidence": "確認記録",
+      "na": null
+    },
+    {
+      "id": "UX-08",
+      "domain": "05",
+      "name": "画面の撮影で例外0",
+      "purpose": null,
+      "refs": null,
+      "method": "`npm run shots` の summary",
+      "scoring": {
+        "type": "B",
+        "pass": null
+      },
+      "points": 1,
+      "severity": "low",
+      "frequency": [
+        "weekly"
+      ],
+      "kind": [
+        "machine"
+      ],
+      "evidence": "summary.md",
+      "na": null
+    },
+    {
+      "id": "DOCS-01",
+      "domain": "06",
+      "name": "相対リンク切れ0",
+      "purpose": null,
+      "refs": null,
+      "method": "既存 `check-docs-links.mjs`",
+      "scoring": {
+        "type": "B",
+        "pass": null
+      },
+      "points": 3,
+      "severity": "medium",
+      "frequency": [
+        "push"
+      ],
+      "kind": [
+        "machine"
+      ],
+      "evidence": "実行ログ",
+      "na": null
+    },
+    {
+      "id": "DOCS-02",
+      "domain": "06",
+      "name": "Worker の経路が api-design.md に全部載る",
+      "purpose": null,
+      "refs": "SDD",
+      "method": "同上",
+      "scoring": {
+        "type": "B",
+        "pass": null
+      },
+      "points": 3,
+      "severity": "medium",
+      "frequency": [
+        "push"
+      ],
+      "kind": [
+        "machine"
+      ],
+      "evidence": "同上",
+      "na": null
+    },
+    {
+      "id": "DOCS-03",
+      "domain": "06",
+      "name": "文書に書いた定数値がコードと一致",
+      "purpose": null,
+      "refs": "SDD",
+      "method": "同上",
+      "scoring": {
+        "type": "B",
+        "pass": null
+      },
+      "points": 3,
+      "severity": "medium",
+      "frequency": [
+        "push"
+      ],
+      "kind": [
+        "machine"
+      ],
+      "evidence": "同上",
+      "na": null
+    },
+    {
+      "id": "DOCS-04",
+      "domain": "06",
+      "name": "古い候補0",
+      "purpose": "仕様と実装のずれの早期発見",
+      "refs": "SDD",
+      "method": "既存 `status.mjs --check`",
+      "scoring": {
+        "type": "C",
+        "pass": null
+      },
+      "points": 3,
+      "severity": "medium",
+      "frequency": [
+        "daily"
+      ],
+      "kind": [
+        "machine"
+      ],
+      "evidence": "一覧",
+      "na": null
+    },
+    {
+      "id": "DOCS-05",
+      "domain": "06",
+      "name": "外部リンク切れ0",
+      "purpose": "公式の出典が消えていないか",
+      "refs": null,
+      "method": "lychee（docs の外部 URL だけ）",
+      "scoring": {
+        "type": "C",
+        "pass": null
+      },
+      "points": 1,
+      "severity": "low",
+      "frequency": [
+        "monthly"
+      ],
+      "kind": [
+        "machine"
+      ],
+      "evidence": "一覧",
+      "na": null
+    },
+    {
+      "id": "DOCS-06",
+      "domain": "06",
+      "name": "先頭プロパティの欠落0",
+      "purpose": null,
+      "refs": "DOC-006",
+      "method": "`status.mjs`",
+      "scoring": {
+        "type": "B",
+        "pass": null
+      },
+      "points": 1,
+      "severity": "low",
+      "frequency": [
+        "push"
+      ],
+      "kind": [
+        "machine"
+      ],
+      "evidence": "同上",
+      "na": null
+    },
+    {
+      "id": "DOCS-07",
+      "domain": "06",
+      "name": "公開の privacy・terms が docs/legal の原文と一致",
+      "purpose": null,
+      "refs": "ASVS V14",
+      "method": "本文を正規化して比べる",
+      "scoring": {
+        "type": "B",
+        "pass": null
+      },
+      "points": 6,
+      "severity": "high",
+      "frequency": [
+        "push"
+      ],
+      "kind": [
+        "machine"
+      ],
+      "evidence": "差分",
+      "na": null
+    },
+    {
+      "id": "KM-01",
+      "domain": "07",
+      "name": "タスクと作業記録の整合",
+      "purpose": null,
+      "refs": "DOC-006",
+      "method": "`status.mjs`（行の無い記録・本番に出た版の更新待ち）",
+      "scoring": {
+        "type": "C",
+        "pass": null
+      },
+      "points": 3,
+      "severity": "medium",
+      "frequency": [
+        "daily"
+      ],
+      "kind": [
+        "machine"
+      ],
+      "evidence": "一覧",
+      "na": null
+    },
+    {
+      "id": "KM-02",
+      "domain": "07",
+      "name": "進行中で30日動きのないタスク0",
+      "purpose": null,
+      "refs": "CMMI MPM",
+      "method": "`status.mjs`",
+      "scoring": {
+        "type": "C",
+        "pass": null
+      },
+      "points": 3,
+      "severity": "medium",
+      "frequency": [
+        "daily"
+      ],
+      "kind": [
+        "machine"
+      ],
+      "evidence": "一覧",
+      "na": null
+    },
+    {
+      "id": "KM-03",
+      "domain": "07",
+      "name": "decisions の索引と本文が一致",
+      "purpose": null,
+      "refs": "CMMI DAR",
+      "method": "`decisions.md` と `decisions/`",
+      "scoring": {
+        "type": "B",
+        "pass": null
+      },
+      "points": 1,
+      "severity": "low",
+      "frequency": [
+        "push"
+      ],
+      "kind": [
+        "machine"
+      ],
+      "evidence": "判定ログ",
+      "na": null
+    },
+    {
+      "id": "KM-04",
+      "domain": "07",
+      "name": "作業した日に作業記録がある",
+      "purpose": "次のセッションが再開できる",
+      "refs": "CE",
+      "method": "commit のある日と sessions を突き合わせ",
+      "scoring": {
+        "type": "R",
+        "pass": "90%以上"
+      },
+      "points": 1,
+      "severity": "low",
+      "frequency": [
+        "weekly"
+      ],
+      "kind": [
+        "machine"
+      ],
+      "evidence": "一覧",
+      "na": null
+    },
+    {
+      "id": "KM-05",
+      "domain": "07",
+      "name": "構造の変更に判断の記録がある",
+      "purpose": "後から理由が追える",
+      "refs": "CMMI DAR",
+      "method": "新しい DO・shared・migration の commit に D-xxx か task の参照",
+      "scoring": {
+        "type": "R",
+        "pass": "90%以上"
+      },
+      "points": 1,
+      "severity": "low",
+      "frequency": [
+        "monthly"
+      ],
+      "kind": [
+        "ai"
+      ],
+      "evidence": "対象 commit と判定",
+      "na": "対象 commit 0件"
+    },
+    {
+      "id": "KM-06",
+      "domain": "07",
+      "name": "Obsidian への同期が届いている",
+      "purpose": null,
+      "refs": null,
+      "method": "`docs-to-obsidian` の直近の成功と、バケットの `STATUS.md` の更新時刻",
+      "scoring": {
+        "type": "B",
+        "pass": "24時間以内"
+      },
+      "points": 1,
+      "severity": "low",
+      "frequency": [
+        "daily"
+      ],
+      "kind": [
+        "machine"
+      ],
+      "evidence": "run ID・時刻",
+      "na": "鍵が未登録の間"
+    },
+    {
+      "id": "SDD-01",
+      "domain": "08",
+      "name": "画面が呼ぶ経路が Worker に全部ある",
+      "purpose": "画面とサーバーの食い違いで本番が壊れるのを防ぐ",
+      "refs": "SDD・ISO 機能適合性",
+      "method": "`check-api-contract.mjs`",
+      "scoring": {
+        "type": "B",
+        "pass": null
+      },
+      "points": 6,
+      "severity": "high",
+      "frequency": [
+        "push",
+        "release"
+      ],
+      "kind": [
+        "machine"
+      ],
+      "evidence": "実行ログ",
+      "na": null
+    },
+    {
+      "id": "SDD-02",
+      "domain": "08",
+      "name": "経路の契約をメソッドと認可まで照合",
+      "purpose": "今は経路の有無だけ（Codex）",
+      "refs": "SDD・ASVS V4",
+      "method": "api-design.md の表（メソッド・認可）と Worker のルーターを照合",
+      "scoring": {
+        "type": "R",
+        "pass": "100%"
+      },
+      "points": 3,
+      "severity": "medium",
+      "frequency": [
+        "push"
+      ],
+      "kind": [
+        "machine"
+      ],
+      "evidence": "照合表",
+      "na": null
+    },
+    {
+      "id": "SDD-03",
+      "domain": "08",
+      "name": "仕様と実装の意味の一致（抜き取り）",
+      "purpose": "機械で見えない食い違いを拾う",
+      "refs": "SDD",
+      "method": "sync-spec・api-design の節を毎月2つ選びコードと照合",
+      "scoring": {
+        "type": "C",
+        "pass": "不一致0"
+      },
+      "points": 3,
+      "severity": "medium",
+      "frequency": [
+        "monthly"
+      ],
+      "kind": [
+        "ai"
+      ],
+      "evidence": "照合記録（入力の hash・節・結論）",
+      "na": null
+    },
+    {
+      "id": "SDD-04",
+      "domain": "08",
+      "name": "保存期間の実装と文書が一致",
+      "purpose": null,
+      "refs": "RET-001・D-061",
+      "method": "AI が照合",
+      "scoring": {
+        "type": "B",
+        "pass": null
+      },
+      "points": 3,
+      "severity": "medium",
+      "frequency": [
+        "quarterly"
+      ],
+      "kind": [
+        "ai"
+      ],
+      "evidence": "照合記録",
+      "na": null
+    },
+    {
+      "id": "HARN-01",
+      "domain": "09",
+      "name": "本番 Worker・D1 の反映に人の操作が要る",
+      "purpose": "AI の誤った変更が本番のデータに届かない",
+      "refs": "HE",
+      "method": "`production-backend.yml` が手動起動と確認語を要求しているか",
+      "scoring": {
+        "type": "B",
+        "pass": null
+      },
+      "points": 6,
+      "severity": "high",
+      "frequency": [
+        "monthly"
+      ],
+      "kind": [
+        "machine"
+      ],
+      "evidence": "判定ログ",
+      "na": null
+    },
+    {
+      "id": "HARN-02",
+      "domain": "09",
+      "name": "MUST の決まりのうち機械で強制している割合",
+      "purpose": "案内（guides）を見張り（sensors）に変える",
+      "refs": "HE",
+      "method": "AGENTS.md・standards の MUST を抜き出し、対応する検査を AI が対応付け",
+      "scoring": {
+        "type": "R",
+        "pass": "60%以上"
+      },
+      "points": 3,
+      "severity": "medium",
+      "frequency": [
+        "monthly"
+      ],
+      "kind": [
+        "ai"
+      ],
+      "evidence": "対応表",
+      "na": null
+    },
+    {
+      "id": "HARN-03",
+      "domain": "09",
+      "name": "lessons の行が checklist・検査・規範のどれかに結びつく",
+      "purpose": "事故から仕組みへ",
+      "refs": "HE・CMMI CAR",
+      "method": "AI が対応付け",
+      "scoring": {
+        "type": "R",
+        "pass": "70%以上"
+      },
+      "points": 1,
+      "severity": "low",
+      "frequency": [
+        "quarterly"
+      ],
+      "kind": [
+        "ai"
+      ],
+      "evidence": "対応表",
+      "na": null
+    },
+    {
+      "id": "HARN-04",
+      "domain": "09",
+      "name": "作業記録に対象 commit と command がある",
+      "purpose": "AI の「通った」を確かめられる",
+      "refs": "AGENTS.md",
+      "method": "sessions の本文を調べる",
+      "scoring": {
+        "type": "R",
+        "pass": "90%以上"
+      },
+      "points": 1,
+      "severity": "low",
+      "frequency": [
+        "weekly"
+      ],
+      "kind": [
+        "machine"
+      ],
+      "evidence": "一覧",
+      "na": null
+    },
+    {
+      "id": "CTX-01",
+      "domain": "10",
+      "name": "毎回読む量が予算以内",
+      "purpose": "文脈を小さく保つ",
+      "refs": "CE",
+      "method": "AGENTS.md ＋ `status.mjs` の出力の行数と概算 token。予算400行",
+      "scoring": {
+        "type": "T",
+        "pass": "400行・500行"
+      },
+      "points": 3,
+      "severity": "medium",
+      "frequency": [
+        "push"
+      ],
+      "kind": [
+        "machine"
+      ],
+      "evidence": "計測値",
+      "na": null
+    },
+    {
+      "id": "CTX-02",
+      "domain": "10",
+      "name": "指示の正本が1つ",
+      "purpose": null,
+      "refs": "CE・D-029",
+      "method": "CLAUDE.md の行数上限と `@AGENTS.md` の有無",
+      "scoring": {
+        "type": "B",
+        "pass": null
+      },
+      "points": 3,
+      "severity": "medium",
+      "frequency": [
+        "push"
+      ],
+      "kind": [
+        "machine"
+      ],
+      "evidence": "判定ログ",
+      "na": null
+    },
+    {
+      "id": "CTX-03",
+      "domain": "10",
+      "name": "主要ファイルの一覧が実在",
+      "purpose": null,
+      "refs": "CE",
+      "method": "`check-docs-links.mjs`",
+      "scoring": {
+        "type": "B",
+        "pass": null
+      },
+      "points": 1,
+      "severity": "low",
+      "frequency": [
+        "push"
+      ],
+      "kind": [
+        "machine"
+      ],
+      "evidence": "同上",
+      "na": null
+    },
+    {
+      "id": "AGENT-01",
+      "domain": "11",
+      "name": "リポジトリに置く hooks・MCP・skills の権限と外部送信の棚卸し",
+      "purpose": null,
+      "refs": "HE・SSDF PO.5",
+      "method": "`.claude/`・`.mcp.json` を読む",
+      "scoring": {
+        "type": "B",
+        "pass": null
+      },
+      "points": 3,
+      "severity": "medium",
+      "frequency": [
+        "monthly"
+      ],
+      "kind": [
+        "machine",
+        "human"
+      ],
+      "evidence": "一覧",
+      "na": "該当ファイルが無い間は対象外"
+    },
+    {
+      "id": "AGENT-02",
+      "domain": "11",
+      "name": "version と lockfile の2箇所が一致",
+      "purpose": "複数 agent の採番の衝突を防ぐ（D-026・D-065）",
+      "refs": null,
+      "method": "`package.json` と lockfile",
+      "scoring": {
+        "type": "B",
+        "pass": null
+      },
+      "points": 1,
+      "severity": "low",
+      "frequency": [
+        "push"
+      ],
+      "kind": [
+        "machine"
+      ],
+      "evidence": "判定ログ",
+      "na": null
+    },
+    {
+      "id": "AGENT-03",
+      "domain": "11",
+      "name": "独立した評価が四半期ごとにある",
+      "purpose": "実装した agent と別の agent か人が5軸で採点する",
+      "refs": null,
+      "method": "四半期の層の記録の日付と評価者",
+      "scoring": {
+        "type": "B",
+        "pass": "100日以内"
+      },
+      "points": 3,
+      "severity": "medium",
+      "frequency": [
+        "quarterly"
+      ],
+      "kind": [
+        "machine"
+      ],
+      "evidence": "評価の記録",
+      "na": null
+    },
+    {
+      "id": "AGENT-04",
+      "domain": "11",
+      "name": "繰り返す頼み方が道具になっている",
+      "purpose": "同じ説明を毎回しない",
+      "refs": "HE・CE",
+      "method": "同じ種類の依頼が3回以上あるのに skill・スクリプトが無いものを AI が数える",
+      "scoring": {
+        "type": "C",
+        "pass": null
+      },
+      "points": 1,
+      "severity": "low",
+      "frequency": [
+        "quarterly"
+      ],
+      "kind": [
+        "ai"
+      ],
+      "evidence": "一覧",
+      "na": null
+    },
+    {
+      "id": "QA-01",
+      "domain": "12",
+      "name": "関門のテストが全部緑",
+      "purpose": null,
+      "refs": "SWEBOK Testing・SSDF PW.8",
+      "method": "develop-preview の最新の結果",
+      "scoring": {
+        "type": "B",
+        "pass": null
+      },
+      "points": 10,
+      "severity": "critical",
+      "frequency": [
+        "merge"
+      ],
+      "kind": [
+        "machine"
+      ],
+      "evidence": "run ID",
+      "na": null
+    },
+    {
+      "id": "QA-02",
+      "domain": "12",
+      "name": "関門の不安定率5%以下",
+      "purpose": "不安定なテストで本番の画面が止まった（2026-12 初め）。Codex の手元でも1件 timeout",
+      "refs": "DORA",
+      "method": "直近50回のうち、同じ commit の再実行で緑になった失敗の割合",
+      "scoring": {
+        "type": "T",
+        "pass": "5%・10%"
+      },
+      "points": 6,
+      "severity": "high",
+      "frequency": [
+        "weekly"
+      ],
+      "kind": [
+        "machine"
+      ],
+      "evidence": "run 一覧",
+      "na": null
+    },
+    {
+      "id": "QA-03",
+      "domain": "12",
+      "name": "芯のモジュールの行カバレッジ80%以上",
+      "purpose": null,
+      "refs": "ISO 試験性",
+      "method": "`@vitest/coverage-v8` を shared・worker/src の芯に限って測る",
+      "scoring": {
+        "type": "T",
+        "pass": "80%・60%"
+      },
+      "points": 3,
+      "severity": "medium",
+      "frequency": [
+        "weekly"
+      ],
+      "kind": [
+        "machine"
+      ],
+      "evidence": "coverage の JSON",
+      "na": null
+    },
+    {
+      "id": "QA-04",
+      "domain": "12",
+      "name": "芯の変異スコア60%以上",
+      "purpose": "テストが本当に壊れを捕まえるか",
+      "refs": "ISO 試験性",
+      "method": "Stryker（shared の記録の封・権限など5ファイルだけ）",
+      "scoring": {
+        "type": "T",
+        "pass": "60%・40%"
+      },
+      "points": 3,
+      "severity": "medium",
+      "frequency": [
+        "monthly"
+      ],
+      "kind": [
+        "machine"
+      ],
+      "evidence": "Stryker の JSON",
+      "na": null
+    },
+    {
+      "id": "QA-05",
+      "domain": "12",
+      "name": "根幹の約束の E2E が4区分（記録・認証・権限・同期）に各1本以上",
+      "purpose": null,
+      "refs": "testing.md（D-069）",
+      "method": "`e2e/tests/core` の区分表と照合",
+      "scoring": {
+        "type": "B",
+        "pass": null
+      },
+      "points": 6,
+      "severity": "high",
+      "frequency": [
+        "weekly"
+      ],
+      "kind": [
+        "machine"
+      ],
+      "evidence": "区分表",
+      "na": null
+    },
+    {
+      "id": "QA-06",
+      "domain": "12",
+      "name": "手動回帰（test-cases.md）を90日以内に実施",
+      "purpose": "実機・複数端末は機械で見えない",
+      "refs": "SWEBOK Testing",
+      "method": "人の確認の記録",
+      "scoring": {
+        "type": "B",
+        "pass": null
+      },
+      "points": 3,
+      "severity": "medium",
+      "frequency": [
+        "quarterly"
+      ],
+      "kind": [
+        "human"
+      ],
+      "evidence": "確認記録",
+      "na": null
+    },
+    {
+      "id": "QA-07",
+      "domain": "12",
+      "name": "切断から再接続までの同期の E2E が緑",
+      "purpose": null,
+      "refs": "sync-spec",
+      "method": "既存の E2E（reconnect・sync-merge）",
+      "scoring": {
+        "type": "B",
+        "pass": null
+      },
+      "points": 6,
+      "severity": "high",
+      "frequency": [
+        "push"
+      ],
+      "kind": [
+        "machine"
+      ],
+      "evidence": "run ID",
+      "na": null
+    },
+    {
+      "id": "QA-08",
+      "domain": "12",
+      "name": "関門の E2E の設定が本番と同じ",
+      "purpose": "本番と違う設定で緑になっている",
+      "refs": "ISO 機能適合性",
+      "method": "関門の E2E を `CONFIG_SPLIT=dual`（本番の値）で回す。`wrangler.toml` の `[vars]` と E2E の上書きを機械で比べ、差は理由つきの一覧だけ許す",
+      "scoring": {
+        "type": "B",
+        "pass": null
+      },
+      "points": 6,
+      "severity": "high",
+      "frequency": [
+        "push"
+      ],
+      "kind": [
+        "machine"
+      ],
+      "evidence": "比較結果",
+      "na": null
+    },
+    {
+      "id": "SEC-01",
+      "domain": "13",
+      "name": "CodeQL の critical・high が開いたままでない",
+      "purpose": null,
+      "refs": "SSDF PW.7・SC SAST",
+      "method": "CodeQL（既定設定・JavaScript と Actions）",
+      "scoring": {
+        "type": "B",
+        "pass": null
+      },
+      "points": 10,
+      "severity": "critical",
+      "frequency": [
+        "push",
+        "weekly"
+      ],
+      "kind": [
+        "machine"
+      ],
+      "evidence": "alert の件数と ID",
+      "na": null,
+      "gate": true
+    },
+    {
+      "id": "SEC-02",
+      "domain": "13",
+      "name": "CodeQL の medium 以下",
+      "purpose": null,
+      "refs": "同上",
+      "method": "同上",
+      "scoring": {
+        "type": "C",
+        "pass": null
+      },
+      "points": 3,
+      "severity": "medium",
+      "frequency": [
+        "weekly"
+      ],
+      "kind": [
+        "machine"
+      ],
+      "evidence": "同上",
+      "na": null
+    },
+    {
+      "id": "SEC-03",
+      "domain": "13",
+      "name": "ASVS 5.0 の L1 適合率",
+      "purpose": null,
+      "refs": "OWASP ASVS（原本の合否も保存）",
+      "method": "要件ごとの表を AI が下書きし人が確認",
+      "scoring": {
+        "type": "R",
+        "pass": "90%以上"
+      },
+      "points": 6,
+      "severity": "high",
+      "frequency": [
+        "quarterly"
+      ],
+      "kind": [
+        "ai",
+        "human"
+      ],
+      "evidence": "`asvs-l1.json`",
+      "na": "不透明な Bearer token のみ → V9、OAuth なし → V10、WebRTC なし → V17"
+    },
+    {
+      "id": "SEC-04",
+      "domain": "13",
+      "name": "書き込みの全経路に認可の異常系テストがある",
+      "purpose": "他店舗・未認証・失効 token を拒否",
+      "refs": "ASVS V8",
+      "method": "経路の一覧（機械）× テストの対応（AI が判定し、入力の hash で結果を固定）",
+      "scoring": {
+        "type": "R",
+        "pass": "100%"
+      },
+      "points": 10,
+      "severity": "critical",
+      "frequency": [
+        "monthly"
+      ],
+      "kind": [
+        "machine",
+        "ai"
+      ],
+      "evidence": "対応表",
+      "na": null,
+      "gate": true
+    },
+    {
+      "id": "SEC-05",
+      "domain": "13",
+      "name": "全書き込み経路に本文サイズの上限がある",
+      "purpose": "経路ごとに上限がばらつく（Codex）",
+      "refs": "ASVS V4・V13",
+      "method": "経路の一覧 × 上限の有無（AI が判定・hash で固定）",
+      "scoring": {
+        "type": "R",
+        "pass": "100%"
+      },
+      "points": 6,
+      "severity": "high",
+      "frequency": [
+        "monthly"
+      ],
+      "kind": [
+        "machine",
+        "ai"
+      ],
+      "evidence": "対応表",
+      "na": null
+    },
+    {
+      "id": "SEC-06",
+      "domain": "13",
+      "name": "本番の画面にセキュリティヘッダ（CSP・HSTS 等）が付く",
+      "purpose": null,
+      "refs": "ASVS V3",
+      "method": "`curl -I`（読み取りだけ）",
+      "scoring": {
+        "type": "B",
+        "pass": null
+      },
+      "points": 6,
+      "severity": "high",
+      "frequency": [
+        "daily"
+      ],
+      "kind": [
+        "machine"
+      ],
+      "evidence": "ヘッダの記録",
+      "na": null
+    },
+    {
+      "id": "SEC-07",
+      "domain": "13",
+      "name": "CORS が許可外の origin を拒否",
+      "purpose": null,
+      "refs": "ASVS V3",
+      "method": "既存 `health-check.sh`",
+      "scoring": {
+        "type": "B",
+        "pass": null
+      },
+      "points": 6,
+      "severity": "high",
+      "frequency": [
+        "daily"
+      ],
+      "kind": [
+        "machine"
+      ],
+      "evidence": "run ID",
+      "na": null
+    },
+    {
+      "id": "SEC-08",
+      "domain": "13",
+      "name": "動的検査（ZAP baseline）で high 0",
+      "purpose": null,
+      "refs": "SAMM Security Testing",
+      "method": "**ローカル環境だけ**に当てる。本番には当てない",
+      "scoring": {
+        "type": "B",
+        "pass": null
+      },
+      "points": 3,
+      "severity": "medium",
+      "frequency": [
+        "monthly"
+      ],
+      "kind": [
+        "machine"
+      ],
+      "evidence": "ZAP の JSON",
+      "na": null
+    },
+    {
+      "id": "SEC-09",
+      "domain": "13",
+      "name": "秘密情報の漏洩0（全履歴）",
+      "purpose": null,
+      "refs": "SSDF PS.1・ASVS V13",
+      "method": "GitHub secret scanning ＋ gitleaks の CLI（全履歴を週1）",
+      "scoring": {
+        "type": "B",
+        "pass": null
+      },
+      "points": 10,
+      "severity": "critical",
+      "frequency": [
+        "push",
+        "weekly"
+      ],
+      "kind": [
+        "machine"
+      ],
+      "evidence": "件数・ルール ID（中身は出さない）",
+      "na": null,
+      "gate": true
+    },
+    {
+      "id": "SEC-10",
+      "domain": "13",
+      "name": "push protection が有効",
+      "purpose": "漏洩を push の時点で止める",
+      "refs": "SSDF PS.1",
+      "method": "設定の確認",
+      "scoring": {
+        "type": "B",
+        "pass": null
+      },
+      "points": 6,
+      "severity": "high",
+      "frequency": [
+        "monthly"
+      ],
+      "kind": [
+        "human"
+      ],
+      "evidence": "確認記録",
+      "na": null
+    },
+    {
+      "id": "SEC-11",
+      "domain": "13",
+      "name": "設定ファイルの平文に秘密がない",
+      "purpose": null,
+      "refs": "ASVS V13",
+      "method": "`wrangler.toml` の vars・workflow の env を調べる",
+      "scoring": {
+        "type": "B",
+        "pass": null
+      },
+      "points": 6,
+      "severity": "high",
+      "frequency": [
+        "push"
+      ],
+      "kind": [
+        "machine"
+      ],
+      "evidence": "判定ログ",
+      "na": null
+    },
+    {
+      "id": "SEC-12",
+      "domain": "13",
+      "name": "Cloudflare・R2 の API token が最小権限・期限つき",
+      "purpose": null,
+      "refs": "SAMM Environment Management",
+      "method": "管理画面で確認",
+      "scoring": {
+        "type": "B",
+        "pass": null
+      },
+      "points": 3,
+      "severity": "medium",
+      "frequency": [
+        "quarterly"
+      ],
+      "kind": [
+        "human"
+      ],
+      "evidence": "確認記録（値は書かない）",
+      "na": null
+    },
+    {
+      "id": "SEC-13",
+      "domain": "13",
+      "name": "build 成果物の外部の宛先が許可の一覧だけ",
+      "purpose": null,
+      "refs": "ASVS V14・data-safety-audit",
+      "method": "`dist` の URL を抜き出して照合",
+      "scoring": {
+        "type": "B",
+        "pass": null
+      },
+      "points": 6,
+      "severity": "high",
+      "frequency": [
+        "push"
+      ],
+      "kind": [
+        "machine"
+      ],
+      "evidence": "宛先の一覧",
+      "na": null
+    },
+    {
+      "id": "SEC-14",
+      "domain": "13",
+      "name": "分析を無効にした build で外部通信がない",
+      "purpose": null,
+      "refs": "PRIV-001",
+      "method": "E2E で通信を記録",
+      "scoring": {
+        "type": "B",
+        "pass": null
+      },
+      "points": 6,
+      "severity": "high",
+      "frequency": [
+        "release"
+      ],
+      "kind": [
+        "machine"
+      ],
+      "evidence": "通信の記録",
+      "na": null
+    },
+    {
+      "id": "SEC-15",
+      "domain": "13",
+      "name": "security-review.md の P0・P1 が90日を超えて残らない",
+      "purpose": null,
+      "refs": "SAMM Defect Management",
+      "method": "台帳の表を読む",
+      "scoring": {
+        "type": "C",
+        "pass": null
+      },
+      "points": 6,
+      "severity": "high",
+      "frequency": [
+        "weekly"
+      ],
+      "kind": [
+        "machine"
+      ],
+      "evidence": "一覧",
+      "na": null
+    },
+    {
+      "id": "SUPP-01",
+      "domain": "14",
+      "name": "本番依存に critical・high がない（受容の一覧を除く）",
+      "purpose": null,
+      "refs": "SSDF RV.1・SC Vulnerabilities",
+      "method": "`npm audit --omit=dev --json`（app・worker・e2e）。受容は期限つき",
+      "scoring": {
+        "type": "B",
+        "pass": null
+      },
+      "points": 10,
+      "severity": "critical",
+      "frequency": [
+        "daily",
+        "release"
+      ],
+      "kind": [
+        "machine"
+      ],
+      "evidence": "audit の JSON（DB の取得日時つき）",
+      "na": null,
+      "gate": true
+    },
+    {
+      "id": "SUPP-02",
+      "domain": "14",
+      "name": "開発依存に critical がない",
+      "purpose": null,
+      "refs": "SSDF RV.1",
+      "method": "同上（dev を含む）",
+      "scoring": {
+        "type": "B",
+        "pass": null
+      },
+      "points": 3,
+      "severity": "medium",
+      "frequency": [
+        "weekly"
+      ],
+      "kind": [
+        "machine"
+      ],
+      "evidence": "同上",
+      "na": null
+    },
+    {
+      "id": "SUPP-03",
+      "domain": "14",
+      "name": "依存の脆弱性の通知が有効",
+      "purpose": null,
+      "refs": "SC Dependency-Update-Tool",
+      "method": "Dependabot alerts（更新の PR は出さない）",
+      "scoring": {
+        "type": "B",
+        "pass": null
+      },
+      "points": 6,
+      "severity": "high",
+      "frequency": [
+        "monthly"
+      ],
+      "kind": [
+        "human"
+      ],
+      "evidence": "確認記録",
+      "na": null
+    },
+    {
+      "id": "SUPP-04",
+      "domain": "14",
+      "name": "Actions を commit の SHA で固定",
+      "purpose": "タグの付け替えによる乗っ取りを防ぐ",
+      "refs": "SC Pinned-Dependencies",
+      "method": "`uses:` が40桁 SHA の割合",
+      "scoring": {
+        "type": "R",
+        "pass": "100%"
+      },
+      "points": 3,
+      "severity": "medium",
+      "frequency": [
+        "weekly"
+      ],
+      "kind": [
+        "machine"
+      ],
+      "evidence": "一覧",
+      "na": null
+    },
+    {
+      "id": "SUPP-05",
+      "domain": "14",
+      "name": "全 package に lockfile があり CI は `npm ci`",
+      "purpose": null,
+      "refs": "SSDF PS.2",
+      "method": "ファイルと workflow を照合",
+      "scoring": {
+        "type": "B",
+        "pass": null
+      },
+      "points": 3,
+      "severity": "medium",
+      "frequency": [
+        "push"
+      ],
+      "kind": [
+        "machine"
+      ],
+      "evidence": "判定ログ",
+      "na": null
+    },
+    {
+      "id": "SUPP-06",
+      "domain": "14",
+      "name": "OpenSSF Scorecard 7.0以上",
+      "purpose": null,
+      "refs": "OpenSSF Scorecard（原本も保存）",
+      "method": "scorecard-action（結果は公開しない設定）",
+      "scoring": {
+        "type": "T",
+        "pass": "7.0・5.0"
+      },
+      "points": 3,
+      "severity": "medium",
+      "frequency": [
+        "weekly"
+      ],
+      "kind": [
+        "machine"
+      ],
+      "evidence": "原本の JSON",
+      "na": null
+    },
+    {
+      "id": "SUPP-07",
+      "domain": "14",
+      "name": "ビルドの出どころの証明",
+      "purpose": null,
+      "refs": "SLSA Build L2",
+      "method": "GitHub の artifact attestation を App の build に付ける",
+      "scoring": {
+        "type": "T",
+        "pass": "L2で満点・L1で半分"
+      },
+      "points": 1,
+      "severity": "low",
+      "frequency": [
+        "monthly"
+      ],
+      "kind": [
+        "machine"
+      ],
+      "evidence": "attestation",
+      "na": null
+    },
+    {
+      "id": "SUPP-08",
+      "domain": "14",
+      "name": "EOL・期限まで120日以内のものがない",
+      "purpose": null,
+      "refs": "SSDF PO.3",
+      "method": "既存 `upstream-watch.mjs` の結果を読む",
+      "scoring": {
+        "type": "B",
+        "pass": null
+      },
+      "points": 3,
+      "severity": "medium",
+      "frequency": [
+        "weekly"
+      ],
+      "kind": [
+        "machine"
+      ],
+      "evidence": "issue の状態 JSON",
+      "na": null
+    },
+    {
+      "id": "SUPP-09",
+      "domain": "14",
+      "name": "本番依存のライセンスが許可の一覧の中",
+      "purpose": null,
+      "refs": "SSDF PW.4",
+      "method": "lockfile の `license` を許可の一覧と照合（新しいツールは不要）",
+      "scoring": {
+        "type": "B",
+        "pass": null
+      },
+      "points": 1,
+      "severity": "low",
+      "frequency": [
+        "weekly"
+      ],
+      "kind": [
+        "machine"
+      ],
+      "evidence": "一覧",
+      "na": null
+    },
+    {
+      "id": "SUPP-10",
+      "domain": "14",
+      "name": "SBOM を出せる",
+      "purpose": null,
+      "refs": "SSDF PS.3",
+      "method": "`npm sbom` を週次で保存",
+      "scoring": {
+        "type": "B",
+        "pass": null
+      },
+      "points": 1,
+      "severity": "low",
+      "frequency": [
+        "weekly"
+      ],
+      "kind": [
+        "machine"
+      ],
+      "evidence": "SBOM",
+      "na": null
+    },
+    {
+      "id": "CICD-01",
+      "domain": "15",
+      "name": "本番に出す道が守られている",
+      "purpose": "develop への push で関門の定義を書き換えて、そのまま本番に出せる（Codex 1位）",
+      "refs": "SC Branch-Protection・SLSA Source・SSDF PS.1",
+      "method": "ブランチ・ルールセットを API で読み、検知の仕組みが動いているかを見る。満点 = ①force push と削除の禁止 ＋ ②関門を定義するファイル（`.github/workflows/**`・`scripts/check-*.mjs`・`e2e/tests/core/**`・`scripts/structure-baseline.json`）の変更を1日以内に検知して issue にする。半分 = どちらか一方。PR・必須チェックは求めない（直接の push を続ける・D-072）",
+      "scoring": {
+        "type": "T",
+        "pass": "①と②の両方"
+      },
+      "points": 10,
+      "severity": "critical",
+      "frequency": [
+        "daily"
+      ],
+      "kind": [
+        "machine"
+      ],
+      "evidence": "API の応答",
+      "na": null,
+      "gate": true
+    },
+    {
+      "id": "CICD-02",
+      "domain": "15",
+      "name": "変更失敗率15%以下",
+      "purpose": null,
+      "refs": "DORA 変更失敗率",
+      "method": "develop の push のうち関門で落ちた・直後に戻した割合（定義は基準ファイルに固定）",
+      "scoring": {
+        "type": "T",
+        "pass": "15%・30%"
+      },
+      "points": 6,
+      "severity": "high",
+      "frequency": [
+        "weekly"
+      ],
+      "kind": [
+        "machine"
+      ],
+      "evidence": "run・commit 一覧",
+      "na": null
+    },
+    {
+      "id": "CICD-03",
+      "domain": "15",
+      "name": "変更のリードタイム中央値1日以下",
+      "purpose": null,
+      "refs": "DORA リードタイム",
+      "method": "commit 時刻 → 本番の画面に出た時刻",
+      "scoring": {
+        "type": "T",
+        "pass": "1日・7日"
+      },
+      "points": 1,
+      "severity": "low",
+      "frequency": [
+        "weekly"
+      ],
+      "kind": [
+        "machine"
+      ],
+      "evidence": "同上",
+      "na": null
+    },
+    {
+      "id": "CICD-04",
+      "domain": "15",
+      "name": "失敗からの復旧の中央値1日以下",
+      "purpose": null,
+      "refs": "DORA 復旧時間",
+      "method": "関門が赤になってから次に緑になるまで",
+      "scoring": {
+        "type": "T",
+        "pass": "1日・3日"
+      },
+      "points": 3,
+      "severity": "medium",
+      "frequency": [
+        "weekly"
+      ],
+      "kind": [
+        "machine"
+      ],
+      "evidence": "同上",
+      "na": null
+    },
+    {
+      "id": "CICD-05",
+      "domain": "15",
+      "name": "手戻り率（参考）",
+      "purpose": "AI 開発で不安定さが増えていないか",
+      "refs": "DORA rework rate",
+      "method": "直し目的の deploy の割合（commit の種類で近似）",
+      "scoring": {
+        "type": "info",
+        "pass": "値だけ"
+      },
+      "points": 0,
+      "severity": "info",
+      "frequency": [
+        "weekly"
+      ],
+      "kind": [
+        "machine"
+      ],
+      "evidence": "同上",
+      "na": null
+    },
+    {
+      "id": "CICD-06",
+      "domain": "15",
+      "name": "workflow の静的検査0件",
+      "purpose": null,
+      "refs": "SC Dangerous-Workflow",
+      "method": "actionlint",
+      "scoring": {
+        "type": "B",
+        "pass": null
+      },
+      "points": 3,
+      "severity": "medium",
+      "frequency": [
+        "push"
+      ],
+      "kind": [
+        "machine"
+      ],
+      "evidence": "実行ログ",
+      "na": null,
+      "frequency_note": "workflow を変えたとき"
+    },
+    {
+      "id": "CICD-07",
+      "domain": "15",
+      "name": "全 workflow が最小権限",
+      "purpose": null,
+      "refs": "SC Token-Permissions・SSDF PO.5",
+      "method": "`permissions:` が最上位にあり、write は必要な job だけ",
+      "scoring": {
+        "type": "B",
+        "pass": null
+      },
+      "points": 6,
+      "severity": "high",
+      "frequency": [
+        "push"
+      ],
+      "kind": [
+        "machine"
+      ],
+      "evidence": "判定ログ",
+      "na": null
+    },
+    {
+      "id": "CICD-08",
+      "domain": "15",
+      "name": "本番の画面と本番 Worker の経路が合う",
+      "purpose": "版ずれで機能が壊れる（2026-12 に実際に起きた）",
+      "refs": null,
+      "method": "既存の本番との突き合わせを日次で読み取りだけ実行",
+      "scoring": {
+        "type": "B",
+        "pass": null
+      },
+      "points": 6,
+      "severity": "high",
+      "frequency": [
+        "daily"
+      ],
+      "kind": [
+        "machine"
+      ],
+      "evidence": "実行ログ",
+      "na": null
+    },
+    {
+      "id": "CICD-09",
+      "domain": "15",
+      "name": "公開 gate（WEB-01〜10）の合格率",
+      "purpose": null,
+      "refs": "web-release-readiness.md（正本）",
+      "method": "正本の表を読むだけ",
+      "scoring": {
+        "type": "R",
+        "pass": null
+      },
+      "points": 6,
+      "severity": "high",
+      "frequency": [
+        "monthly"
+      ],
+      "kind": [
+        "machine",
+        "human"
+      ],
+      "evidence": "正本の表",
+      "na": null
+    },
+    {
+      "id": "DX-01",
+      "domain": "16",
+      "name": "E2E の起動が想定外のフォルダを消さない",
+      "purpose": "`E2E_STATE_DIR` を確かめずに `rm -rf` している",
+      "refs": null,
+      "method": "`start-worker.sh` が `e2e/` 配下（または決まった名前）以外を拒むか、テストで確かめる",
+      "scoring": {
+        "type": "B",
+        "pass": null
+      },
+      "points": 3,
+      "severity": "medium",
+      "frequency": [
+        "push"
+      ],
+      "kind": [
+        "machine"
+      ],
+      "evidence": "判定ログ",
+      "na": null
+    },
+    {
+      "id": "DX-02",
+      "domain": "16",
+      "name": "手元と CI の Node の版がそろう",
+      "purpose": "手元 22・CI 24 の差（Codex）",
+      "refs": null,
+      "method": "`.nvmrc` か `engines` があり、workflow の `node-version` と一致",
+      "scoring": {
+        "type": "B",
+        "pass": null
+      },
+      "points": 1,
+      "severity": "low",
+      "frequency": [
+        "push"
+      ],
+      "kind": [
+        "machine"
+      ],
+      "evidence": "判定ログ",
+      "na": null
+    },
+    {
+      "id": "DX-03",
+      "domain": "16",
+      "name": "生成物で lint が止まらない",
+      "purpose": null,
+      "refs": null,
+      "method": "ESLint の `ignores` に build の出力（Worker の `dist/` 等）がある",
+      "scoring": {
+        "type": "B",
+        "pass": null
+      },
+      "points": 1,
+      "severity": "low",
+      "frequency": [
+        "push"
+      ],
+      "kind": [
+        "machine"
+      ],
+      "evidence": "判定ログ",
+      "na": null
+    },
+    {
+      "id": "DX-04",
+      "domain": "16",
+      "name": "develop の push から本番の画面まで中央値10分以下",
+      "purpose": "待ち時間の短さ",
+      "refs": "DORA",
+      "method": "develop-preview の所要時間",
+      "scoring": {
+        "type": "T",
+        "pass": "10分・20分"
+      },
+      "points": 1,
+      "severity": "low",
+      "frequency": [
+        "weekly"
+      ],
+      "kind": [
+        "machine"
+      ],
+      "evidence": "run 一覧",
+      "na": null
+    },
+    {
+      "id": "OBS-01",
+      "domain": "17",
+      "name": "死活監視の成功率（30日）99%以上",
+      "purpose": null,
+      "refs": "SRE（SLI）",
+      "method": "`health-check.yml` の run の成否",
+      "scoring": {
+        "type": "T",
+        "pass": "99%・95%"
+      },
+      "points": 6,
+      "severity": "high",
+      "frequency": [
+        "daily"
+      ],
+      "kind": [
+        "machine"
+      ],
+      "evidence": "run 一覧",
+      "na": null
+    },
+    {
+      "id": "OBS-02",
+      "domain": "17",
+      "name": "新しい種類の本番エラーが7日なし",
+      "purpose": null,
+      "refs": "SRE",
+      "method": "既存 `ops-report` の状態 JSON",
+      "scoring": {
+        "type": "C",
+        "pass": null
+      },
+      "points": 6,
+      "severity": "high",
+      "frequency": [
+        "daily"
+      ],
+      "kind": [
+        "machine"
+      ],
+      "evidence": "件数",
+      "na": "鍵の登録前は未確認"
+    },
+    {
+      "id": "OBS-03",
+      "domain": "17",
+      "name": "警報の通知先が決まり、届くことを確かめた",
+      "purpose": null,
+      "refs": "SRE・OPS-001",
+      "method": "文書＋試しの通知の記録",
+      "scoring": {
+        "type": "B",
+        "pass": null
+      },
+      "points": 6,
+      "severity": "high",
+      "frequency": [
+        "monthly"
+      ],
+      "kind": [
+        "human"
+      ],
+      "evidence": "文書・記録",
+      "na": null
+    },
+    {
+      "id": "OBS-04",
+      "domain": "17",
+      "name": "運用の報告 issue が7日以上放置されない",
+      "purpose": null,
+      "refs": null,
+      "method": "issue の更新日時と User の反応",
+      "scoring": {
+        "type": "B",
+        "pass": null
+      },
+      "points": 1,
+      "severity": "low",
+      "frequency": [
+        "weekly"
+      ],
+      "kind": [
+        "machine"
+      ],
+      "evidence": "issue",
+      "na": null
+    },
+    {
+      "id": "OBS-05",
+      "domain": "17",
+      "name": "規約・privacy・サポートの公開 URL が200",
+      "purpose": null,
+      "refs": null,
+      "method": "`curl`（読み取りだけ）",
+      "scoring": {
+        "type": "B",
+        "pass": null
+      },
+      "points": 3,
+      "severity": "medium",
+      "frequency": [
+        "daily"
+      ],
+      "kind": [
+        "machine"
+      ],
+      "evidence": "応答の記録",
+      "na": null
+    },
+    {
+      "id": "OBS-06",
+      "domain": "17",
+      "name": "ログに要求ごとの ID が付き、エラーと結べる",
+      "purpose": null,
+      "refs": "SRE・ASVS V16",
+      "method": "ログを書く処理に ID があるかを AI が判定",
+      "scoring": {
+        "type": "B",
+        "pass": null
+      },
+      "points": 1,
+      "severity": "low",
+      "frequency": [
+        "quarterly"
+      ],
+      "kind": [
+        "ai"
+      ],
+      "evidence": "判定記録",
+      "na": null
+    },
+    {
+      "id": "SRE-01",
+      "domain": "18",
+      "name": "SLO を決め、エラーバジェットを測る",
+      "purpose": null,
+      "refs": "SRE",
+      "method": "文書＋OBS-01 の SLI",
+      "scoring": {
+        "type": "B",
+        "pass": null
+      },
+      "points": 3,
+      "severity": "medium",
+      "frequency": [
+        "monthly"
+      ],
+      "kind": [
+        "human"
+      ],
+      "evidence": "文書・計算結果",
+      "na": null
+    },
+    {
+      "id": "SRE-02",
+      "domain": "18",
+      "name": "復旧の手順書が「現行」",
+      "purpose": null,
+      "refs": "SRE・CMMI CONT",
+      "method": "`d1-recovery-runbook.md` の status",
+      "scoring": {
+        "type": "B",
+        "pass": null
+      },
+      "points": 6,
+      "severity": "high",
+      "frequency": [
+        "quarterly"
+      ],
+      "kind": [
+        "machine"
+      ],
+      "evidence": "先頭プロパティ",
+      "na": null
+    },
+    {
+      "id": "SRE-03",
+      "domain": "18",
+      "name": "復旧訓練を180日以内に実施",
+      "purpose": "「D1 に復元機能がある」と「アプリとして戻せる」は別",
+      "refs": "SRE",
+      "method": "**Pro Review 環境だけ**で D1 の復元・削除済み店舗の再削除・DO と認証の整合・復元後の確認を通し、RPO・RTO を実測",
+      "scoring": {
+        "type": "B",
+        "pass": null
+      },
+      "points": 10,
+      "severity": "critical",
+      "frequency": [
+        "half-yearly"
+      ],
+      "kind": [
+        "human"
+      ],
+      "evidence": "訓練記録（実測値つき）",
+      "na": null
+    },
+    {
+      "id": "SRE-04",
+      "domain": "18",
+      "name": "画面・Worker の切り戻しを確かめてある",
+      "purpose": null,
+      "refs": "SRE",
+      "method": "Pro Review 環境で前の版へ戻す訓練",
+      "scoring": {
+        "type": "B",
+        "pass": null
+      },
+      "points": 6,
+      "severity": "high",
+      "frequency": [
+        "quarterly"
+      ],
+      "kind": [
+        "human"
+      ],
+      "evidence": "訓練記録",
+      "na": null
+    },
+    {
+      "id": "SRE-05",
+      "domain": "18",
+      "name": "本番の障害ごとに lessons へ1行",
+      "purpose": null,
+      "refs": "SRE（振り返り）・CMMI CAR",
+      "method": "障害を直した commit と lessons の追記を突き合わせ",
+      "scoring": {
+        "type": "R",
+        "pass": "100%"
+      },
+      "points": 1,
+      "severity": "low",
+      "frequency": [
+        "monthly"
+      ],
+      "kind": [
+        "ai"
+      ],
+      "evidence": "対応表",
+      "na": "障害0件"
+    },
+    {
+      "id": "PERF-01",
+      "domain": "19",
+      "name": "最初に読む JS が予算以内",
+      "purpose": null,
+      "refs": "ISO 性能効率性",
+      "method": "`vite build` の manifest から初回 chunk の gzip 合計。予算は初回測定から決める",
+      "scoring": {
+        "type": "T",
+        "pass": null
+      },
+      "points": 3,
+      "severity": "medium",
+      "frequency": [
+        "push"
+      ],
+      "kind": [
+        "machine"
+      ],
+      "evidence": "サイズ表",
+      "na": null
+    },
+    {
+      "id": "PERF-02",
+      "domain": "19",
+      "name": "Lighthouse 性能80以上（モバイル・3回の中央値）",
+      "purpose": null,
+      "refs": "Lighthouse（原本も保存）",
+      "method": "Lighthouse CI を**ローカルの preview** に当てる",
+      "scoring": {
+        "type": "T",
+        "pass": "80・60"
+      },
+      "points": 3,
+      "severity": "medium",
+      "frequency": [
+        "weekly"
+      ],
+      "kind": [
+        "machine"
+      ],
+      "evidence": "LHR の JSON",
+      "na": null
+    },
+    {
+      "id": "PERF-03",
+      "domain": "19",
+      "name": "同期の往復時間 p95 1秒以下（ローカル）",
+      "purpose": "現場の同時入力の体感",
+      "refs": "ISO 時間効率性",
+      "method": "E2E core に時間の計測を足す",
+      "scoring": {
+        "type": "T",
+        "pass": null
+      },
+      "points": 1,
+      "severity": "low",
+      "frequency": [
+        "weekly"
+      ],
+      "kind": [
+        "machine"
+      ],
+      "evidence": "計測値",
+      "na": null
+    },
+    {
+      "id": "PERF-04",
+      "domain": "19",
+      "name": "容量の E2E が緑",
+      "purpose": null,
+      "refs": "ISO 容量",
+      "method": "既存 `capacity.spec.js`",
+      "scoring": {
+        "type": "B",
+        "pass": null
+      },
+      "points": 3,
+      "severity": "medium",
+      "frequency": [
+        "push"
+      ],
+      "kind": [
+        "machine"
+      ],
+      "evidence": "run ID",
+      "na": null
+    },
+    {
+      "id": "PERF-05",
+      "domain": "19",
+      "name": "店舗数の段階の実証（まず100店舗相当のピーク）",
+      "purpose": "10,000店の設計は根拠が試算だけ",
+      "refs": "ISO 容量",
+      "method": "Pro Review かローカルで実測。**本番には当てない**",
+      "scoring": {
+        "type": "B",
+        "pass": null
+      },
+      "points": 1,
+      "severity": "low",
+      "frequency": [
+        "quarterly"
+      ],
+      "kind": [
+        "machine"
+      ],
+      "evidence": "計測値",
+      "na": null
+    },
+    {
+      "id": "FIN-01",
+      "domain": "20",
+      "name": "CI の月間の実行時間と重複の割合",
+      "purpose": null,
+      "refs": "SWEBOK Economics",
+      "method": "Actions の API で集計",
+      "scoring": {
+        "type": "info",
+        "pass": "値だけ"
+      },
+      "points": 0,
+      "severity": "info",
+      "frequency": [
+        "monthly"
+      ],
+      "kind": [
+        "machine"
+      ],
+      "evidence": "集計",
+      "na": null
+    },
+    {
+      "id": "FIN-02",
+      "domain": "20",
+      "name": "Cloudflare の利用量が枠の70%未満",
+      "purpose": null,
+      "refs": "SWEBOK Economics",
+      "method": "管理画面（将来は analytics の読み取り専用 token）",
+      "scoring": {
+        "type": "T",
+        "pass": "70%・90%"
+      },
+      "points": 3,
+      "severity": "medium",
+      "frequency": [
+        "monthly"
+      ],
+      "kind": [
+        "human"
+      ],
+      "evidence": "画面の記録",
+      "na": null
+    },
+    {
+      "id": "FIN-03",
+      "domain": "20",
+      "name": "有料サービスの一覧（契約・月額・用途）",
+      "purpose": null,
+      "refs": null,
+      "method": "文書",
+      "scoring": {
+        "type": "B",
+        "pass": null
+      },
+      "points": 1,
+      "severity": "low",
+      "frequency": [
+        "half-yearly"
+      ],
+      "kind": [
+        "human"
+      ],
+      "evidence": "文書",
+      "na": null
+    },
+    {
+      "id": "FIN-04",
+      "domain": "20",
+      "name": "評価の AI 項目が使ったトークンが予算以内",
+      "purpose": null,
+      "refs": "CE",
+      "method": "評価の実行記録",
+      "scoring": {
+        "type": "T",
+        "pass": null
+      },
+      "points": 1,
+      "severity": "low",
+      "frequency": [
+        "monthly"
+      ],
+      "kind": [
+        "machine"
+      ],
+      "evidence": "実行記録",
+      "na": "AI 項目を走らせない月"
+    },
+    {
+      "id": "FIN-05",
+      "domain": "20",
+      "name": "店あたりの原価を実測",
+      "purpose": "料金の判断に実績が要る（Codex）",
+      "refs": "SWEBOK Economics",
+      "method": "請求額 ÷ 使っている店の数",
+      "scoring": {
+        "type": "B",
+        "pass": null
+      },
+      "points": 3,
+      "severity": "medium",
+      "frequency": [
+        "quarterly"
+      ],
+      "kind": [
+        "human"
+      ],
+      "evidence": "計算記録",
+      "na": null
+    },
+    {
+      "id": "FIN-06",
+      "domain": "20",
+      "name": "請求の予算アラートがある",
+      "purpose": null,
+      "refs": null,
+      "method": "Cloudflare の設定",
+      "scoring": {
+        "type": "B",
+        "pass": null
+      },
+      "points": 3,
+      "severity": "medium",
+      "frequency": [
+        "quarterly"
+      ],
+      "kind": [
+        "human"
+      ],
+      "evidence": "確認記録",
+      "na": null
+    }
+  ]
+}

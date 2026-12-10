@@ -1,0 +1,14 @@
+{
+  "$comment": "受容したリスク（docs/health-assessment.md の「受容」）。期限を過ぎると不合格に戻る。公開リポジトリなので、security-review.md に既に書いた範囲の粒度で書く",
+  "risks": [
+    {
+      "item": "SUPP-01",
+      "target": "app: pdfjs-dist 5.x（GHSA-hq66-cqwq-w95j）",
+      "reason": "前提（PDF 内のスクリプトを有効にした注釈レイヤーと、スクリプトを許す CSP）に App は当たらない。pdfjsOptions.test.js で固定。6 系は対応ブラウザが狭まるため、上げる時期は User 判断",
+      "ref": "docs/security-review.md（P2 の行）",
+      "decision": "D-072",
+      "accepted": "2026-12-10",
+      "expires": "2027-03-10"
+    }
+  ]
+}
