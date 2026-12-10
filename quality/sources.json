@@ -105,7 +105,7 @@
       "url": "https://slsa.dev/spec/v1.2/",
       "purpose": "供給網の改ざん対策",
       "scoring": "Build Track L0〜L3 ＋ Source Track",
-      "use": "SUPP-07・CICD-01 の参照",
+      "use": "参考。3.0.0 では点にしない（SUPP-07 は 2.0.0 で削除）。配布物を照合する手順が決まったら項目を足す",
       "verified": "search"
     },
     {

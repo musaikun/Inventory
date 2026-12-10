@@ -1,6 +1,6 @@
 {
   "$comment": "継続的な品質の測定の基準（正本）。読み方・変え方は docs/health-assessment.md。項目を変えたら version を上げ、quality/rubric-changelog.md に理由を書く",
-  "version": "2.0.0",
+  "version": "3.0.0",
   "date": "2026-12-10",
   "decision": "D-072",
   "scoring": {
@@ -38,12 +38,12 @@
     },
     "types": {
       "B": "二値。pass_when を満たせば満点、それ以外は0",
-      "T": "段階。metric を unit で測り、better の向きに full 以上で満点、half 以上で半分、それ未満は0",
+      "T": "段階。metric を unit で測る。better=higher なら v ≥ full で満点・v ≥ half で半分、better=lower なら v ≤ full で満点・v ≤ half で半分、それ以外は0。点の付く T は threshold_basis（閾値の根拠）を持つ",
       "R": "比率。r = numerator / denominator。s = clamp((r − floor) / (full_at − floor), 0, 1)。分母0は on_empty（n_a・fail・pass）",
       "C": "件数。counts の数え方（重複を除く）で n 件。s = max(0, 1 − step × n)",
       "info": "参考。値だけ出し、点・分母・信頼度・ランクに入れない"
     },
-    "provisional": "閾値が実測で決まるまでの項目。値は出すが、点・分母に入れない（info と同じ扱い）。外すのは MINOR",
+    "provisional": "閾値が実測で決まるまでの項目。値は出すが、点・分母に入れない（info と同じ扱い）。外すと点の付く項目が変わるので MAJOR。外した回は、前の証拠を新しい基準で採点し直せる範囲で直し、推移に「基準の変更」の印を付ける",
     "points_by_severity": {
       "critical": 10,
       "high": 6,
@@ -52,10 +52,10 @@
       "info": 0
     },
     "freshness": {
-      "push": "評価する commit の SHA の証拠だけ使う。ただし項目の入力のファイルが前の証拠の SHA から変わっていなければ、その証拠を使い回す",
-      "merge": "同上",
-      "release": "出す候補の SHA と対象の環境（本番 D1 など）に結び付いた証拠だけ使う。35日以内",
-      "other": "評価の時刻（as_of）から max_age_days 以内の証拠だけ使う"
+      "$comment": "鮮度は項目ではなく証拠（evidence_parts の1つ1つ）ごとに見る。項目の状態は、要る部分のうち一番悪いもの（1つでも unknown なら unknown）",
+      "per_sha": "評価する commit（または出す候補）の SHA の証拠だけ使う。日数の期限は使わない。項目の reuse_paths が前の証拠の SHA から変わっていなければ、その証拠を使い回す",
+      "per_env": "出す候補の SHA と対象の環境（本番 D1・本番 Worker など）の組に結び付いた証拠だけ使う。35日以内",
+      "periodic": "評価の時刻（as_of）から、その部分の頻度の max_age_days 以内の証拠だけ使う"
     },
     "max_age_days": {
       "push": 2,
@@ -91,7 +91,8 @@
       "domain_coverage": "Σ_{pass,partial,fail} w / Σw",
       "confidence": "Σ_{確かめた} w·c / Σ_{確かめた} w。確かめた項目が0なら「算出不可」",
       "overall": "Σ 領域の重み × 領域の点。全項目が対象外の領域は「対象外」と出し、その重みを残りの領域に比例で配る",
-      "overall_upper_coverage": "上限点・確認率も overall と同じ重みで集める"
+      "overall_upper_coverage": "上限点・確認率も overall と同じ重みで集める",
+      "view": "領域を選ぶ見方は、選んだ領域の重みを足して1にそろえ、総合と同じ式で集める。接頭辞で項目を選ぶ見方は、選んだ項目を1つの領域として集める。上限点・確認率・信頼度も同じ"
     },
     "determinism": {
       "inputs": [
@@ -99,7 +100,7 @@
         "評価する commit の SHA",
         "rubric.json の sha256",
         "組み込んだ設定（正規化）",
-        "採用した証拠（項目・SHA・run ID・provenance・取得時刻・hash）",
+        "採用した証拠（項目・部分・SHA・環境・run ID と attempt・provenance・collected_at・正規化した中身の hash）",
         "accepted-risks.json と attestations.json の sha256",
         "道具の版と脆弱性 DB の取得時刻"
       ],
@@ -108,8 +109,13 @@
     "limits": {
       "max_item_impact": 4,
       "max_ai_impact": 12,
-      "$comment": "基準を変えたら、1項目が総合に与える最大の影響（点）と、AI の関わる項目の合計を計算して changelog に書く。どちらかを超えたら配点か領域を直す"
-    }
+      "$comment": "基準を変えたら、1項目が総合に与える最大の影響（点）と、AI の関わる項目の合計を計算して changelog に書く。na・on_empty で外れうる項目を外した最悪の組み合わせでも計算し、どちらかを超えたら配点か領域を直す"
+    },
+    "status_from_score": "s = 1 → pass、0 < s < 1 → partial、s = 0 → fail（検査が落ちた・証拠が無いときは点を付けず unknown）",
+    "na_rule": "対象外は、項目の na の条件に当たる証拠を結果に付けたときだけ。権限が無い・鍵が無い・収集が古いは対象外ではなく unknown。R の on_empty が n_a の項目は、na に「母数が0であること」の条件を書く",
+    "evidence_selection": "同じ項目の同じ部分に候補が複数あれば、対象の SHA が一致するもの → collected_at が新しいもの → run attempt が大きいもの、の順に1つ選ぶ。検査の中断・読み取りの失敗は点を付けず unknown（error）",
+    "rounding": "内部は小数のまま計算し、表示とランクの判定の直前に小数1桁へ四捨五入する（ランクは丸めた値で判定）",
+    "versioning": "MAJOR = 点の付く項目の集合・配点・重み・採点の式が変わる（provisional を外すのも含む）／MINOR = 点の付かない項目（info・provisional）の追加／PATCH = 文言。まだ一度も測っていない間の MAJOR は推移を切らない"
   },
   "groups": [
     {
@@ -421,7 +427,7 @@
         "D10",
         "D11"
       ],
-      "gates": "ゲートが全部 pass と確かめられたときだけ「準備済み」。1つでも fail・unknown なら「公開保留」",
+      "gates": "全ゲートが pass か、許された accepted_exception のときだけ「準備済み」（受容があれば「受容あり」と並べる）。それ以外は「公開保留」",
       "release_requires": [
         "SRE-03",
         "SRE-06"
@@ -476,7 +482,7 @@
         "id": "automation",
         "name": "自動化",
         "points": 20,
-        "computed": "その領域の重要な制御（severity が high 以上の機械の項目）のうち、自動で実行し・結果を確かめ・失敗を通知するのが定着している（unknown の reason が not_implemented でない）配点の割合。その日の計測の成否（error・stale）では下げない。分母0ならこの軸は対象外"
+        "computed": "その領域の重要な制御（severity が high 以上の機械の項目）のうち、自動化が定着している配点の割合。定着 = 結果の履歴で直近の予定の回の8割以上が結果を出し（pass・partial・fail）、失敗の通知先が設定され、通知が届いた記録がある。その日の計測の失敗では下げない。分母0ならこの軸は対象外"
       },
       {
         "id": "maintainability",
@@ -516,7 +522,9 @@
       "軸ごとに根拠（パス・run ID・日次の結果）を付ける。根拠の無い軸は確認率に入れない",
       "実装した agent と別の agent か人が採点する",
       "近い anchor が2つ同じ距離なら低い方にする",
-      "同じ証拠を2つの軸の根拠にするときは、どちらの軸で何を示すかを書く"
+      "同じ証拠を2つの軸の根拠にするときは、どちらの軸で何を示すかを書く",
+      "対象外の軸は、残りの軸の配点で割って100点にそろえる。根拠の無い軸は0点で分母に残し、確認率から外す",
+      "総合と信頼度は日次と同じ式（領域の固定の重み）で集める"
     ],
     "baseline": {
       "date": "2026-12",
@@ -534,7 +542,29 @@
     "gate_fail": "日次で「公開保留」と出し、ゲートごとの issue で知らせる",
     "secrets": "GitHub の push protection で push の時に止める（Phase 2 で User が有効にする）",
     "app_dependencies": "今は知らせるだけ。正式公開の判定で止める",
-    "formal_release": "全ゲートの pass と release_requires を求める"
+    "formal_release": "全ゲートが pass（release_exception が true のゲートは accepted_exception も可）、かつ views.readiness.release_requires",
+    "gate_detector": "関門の変更を検知する仕組み自体の変更は、完全な独立までは求めない（User 判断 2026-12-10）。検知器の最後の成功を日次の採点が見て、2日を超えたら unknown と issue。検知器のファイルの変更も検知の対象。残る穴（検知器と採点を同時に書き換える）は、守る相手が悪意でなく AI の誤りなので受け入れる"
+  },
+  "artifacts": [
+    {
+      "id": "app-pages",
+      "name": "App（Pages に配る build）",
+      "dir": "app",
+      "build": "npm run build"
+    },
+    {
+      "id": "worker",
+      "name": "Worker（本番 Worker に配る bundle）",
+      "dir": "worker",
+      "build": "wrangler deploy --dry-run"
+    }
+  ],
+  "gate_rule": "ゲートは項目の点から推定しない。required の証拠（必須ケースの台帳とその結果）ごとに見る。既知の違反があれば fail。証拠が欠ける・古い・走っていなければ unknown。台帳に要るケースが無いと確定したら fail。全部そろって違反0なら pass。違反が受容の一覧の期限内の例外だけで、そのゲートが受容を許すなら accepted_exception",
+  "gate_states": {
+    "pass": "必須の証拠がそろい、違反0",
+    "fail": "既知の違反がある、または要るケースが台帳に無いと確定",
+    "unknown": "必須の証拠が古い・無い・走っていない",
+    "accepted_exception": "違反が期限内の受容だけ。表示は「受容あり（期限）」。release_exception が true のゲートだけで使える。それ以外のゲートでは fail"
   },
   "gates": [
     {
@@ -544,7 +574,14 @@
         "CICD-01"
       ],
       "fails_when": "CICD-01 が満点でない",
-      "stops_at": "止めない。24時間以内の事後検知で issue"
+      "stops_at": "止めない。24時間以内の事後検知で issue",
+      "release_exception": false,
+      "required": [
+        "develop のルールセットで force push と削除の禁止が有効（API・日次）",
+        "検知器の最後の成功が2日以内（日次の採点が見る。超えたら unknown と issue）",
+        "検知の試しの変更が通知まで届いた記録（100日以内）",
+        "検知器そのもののファイルの変更も検知の対象"
+      ]
     },
     {
       "id": "G-SEC-1",
@@ -553,8 +590,15 @@
         "SEC-09",
         "SEC-10"
       ],
-      "fails_when": "SEC-09 が不合格、または push protection が無効",
-      "stops_at": "push protection（push の時）。全履歴の検出は issue"
+      "fails_when": "未対応の秘密の検出がある、または push protection が無効",
+      "stops_at": "push protection（push の時）。全履歴の検出は issue",
+      "release_exception": false,
+      "required": [
+        "候補 SHA の差分の gitleaks",
+        "全履歴の gitleaks（8日以内）",
+        "GitHub secret scanning の開いた alert 0",
+        "push protection が有効（API か User の確認・35日以内）"
+      ]
     },
     {
       "id": "G-SEC-2",
@@ -562,8 +606,14 @@
       "items": [
         "SUPP-01"
       ],
-      "fails_when": "App か Worker の配る依存に、受容の外の critical・high がある",
-      "stops_at": "Worker は本番の反映前（preflight）。App は通知、正式公開の判定で止める"
+      "fails_when": "成果物ごとに、受容の外の critical・high がある",
+      "stops_at": "同じ audit の結果から成果物ごとに状態を出す。worker の状態は本番 Worker の反映前（preflight）で使う。app-pages は通知し、正式公開の判定で使う",
+      "release_exception": true,
+      "per_artifact": true,
+      "required": [
+        "成果物ごとの audit（配る依存・候補 SHA）。生の件数・期限内の受容・受容の外・欠測を分けて出す",
+        "受容は、緩和のテストがその候補 SHA で緑のときだけ有効"
+      ]
     },
     {
       "id": "G-SEC-3",
@@ -572,7 +622,12 @@
         "SEC-01"
       ],
       "fails_when": "候補の差分で新しく出た critical・high",
-      "stops_at": "通知（develop への push の CodeQL の結果を拾う）。前からあるものは別に出す"
+      "stops_at": "通知（develop への push の CodeQL の結果を拾う）。前からあるものは別に出す",
+      "release_exception": false,
+      "required": [
+        "候補 SHA の CodeQL の解析が完了",
+        "候補の差分で新しく出た critical・high が0（前からあるものは別に件数を出す）"
+      ]
     },
     {
       "id": "G-SEC-4",
@@ -581,8 +636,12 @@
         "SEC-04",
         "SEC-16"
       ],
-      "fails_when": "台帳の必須のケースが候補で実行されていない、または落ちた",
-      "stops_at": "今の関門（ケースが core にある分）"
+      "fails_when": "台帳の必須のケースが候補で落ちた、または要るケースが台帳に無い",
+      "stops_at": "今の関門（ケースが core にある分）",
+      "release_exception": false,
+      "required": [
+        "quality/authz-cases.json の必須のケース（読み取り・書き込み・WebSocket・店の境界・失効）が候補 SHA で実行され全部通った"
+      ]
     },
     {
       "id": "G-DATA-1",
@@ -591,7 +650,11 @@
         "DATA-01"
       ],
       "fails_when": "DATA-01 が不合格",
-      "stops_at": "本番 Worker の反映前（preflight）"
+      "stops_at": "本番 Worker の反映前（preflight）",
+      "release_exception": false,
+      "required": [
+        "候補で増えたデータを失う migration ごとに、hash の合う記録と緑の検証テスト"
+      ]
     },
     {
       "id": "G-DATA-2",
@@ -601,8 +664,14 @@
         "DATA-03",
         "DATA-10"
       ],
-      "fails_when": "どれかが不合格",
-      "stops_at": "今の関門"
+      "fails_when": "どれかの必須ケースが不合格",
+      "stops_at": "今の関門",
+      "release_exception": false,
+      "required": [
+        "DATA-02 の改変の3種類（消す・書き換える・入れ替える）の検出のケース",
+        "DATA-03 の全保存先（D1 の表・DO・R2）の削除のケース",
+        "DATA-10 の再送・内容違い・別端末の確定のケース"
+      ]
     },
     {
       "id": "G-DATA-3",
@@ -611,15 +680,13 @@
         "DATA-05"
       ],
       "fails_when": "DATA-05 が不合格",
-      "stops_at": "本番 Worker の反映前（preflight）"
+      "stops_at": "本番 Worker の反映前（preflight）",
+      "release_exception": false,
+      "required": [
+        "候補 SHA と本番 D1 の preflight の比較（SQL がすべて成功）"
+      ]
     }
   ],
-  "gate_states": {
-    "pass": "必須の証拠がそろい合格",
-    "fail": "不合格",
-    "unknown": "必須の証拠が古い・無い・走っていない",
-    "accepted_exception": "受容の一覧の期限内の例外だけで不合格になっている"
-  },
   "items": [
     {
       "id": "REQ-01",
@@ -637,6 +704,12 @@
       "severity": "medium",
       "frequency": [
         "quarterly"
+      ],
+      "evidence_parts": [
+        {
+          "frequency": "quarterly",
+          "freshness": "periodic"
+        }
       ],
       "kind": [
         "human"
@@ -656,18 +729,25 @@
         "denominator": "固定した重要な受け入れ条件",
         "floor": 0.5,
         "full_at": 1,
-        "on_empty": "n_a"
+        "on_empty": "fail"
       },
       "points": 3,
       "severity": "medium",
       "frequency": [
         "quarterly"
       ],
+      "evidence_parts": [
+        {
+          "frequency": "quarterly",
+          "freshness": "periodic"
+        }
+      ],
       "kind": [
         "ai"
       ],
       "evidence": "対応表",
-      "na": null
+      "na": null,
+      "note": "固定した一覧が空なら fail（一覧を作っていない）"
     },
     {
       "id": "REQ-04",
@@ -685,12 +765,52 @@
       "frequency": [
         "weekly"
       ],
+      "evidence_parts": [
+        {
+          "frequency": "weekly",
+          "freshness": "periodic"
+        }
+      ],
       "kind": [
         "machine"
       ],
       "evidence": "一覧",
       "na": null,
       "note": "通知。担当・次の判断・期限を出す。D-027 で意図して保留したものも見える形で残す"
+    },
+    {
+      "id": "REQ-05",
+      "domain": "D01",
+      "name": "実使用の不具合を再発防止に結び付ける",
+      "purpose": "D-027（実使用の不具合の修正を優先）が測定に出る。起票の数を減らす誘因は作らない",
+      "refs": "D-027・ISO 25010 機能適合性",
+      "method": "直近90日に直した実使用の不具合（task-list の不具合のタスク・ops-report の重大なエラー）を機械で選び、再現の条件と、直した後の回帰テストの結果への参照があるかを見る",
+      "scoring": {
+        "type": "R",
+        "numerator": "再現の条件と回帰テストの結果がそろう直した不具合",
+        "denominator": "直近90日に直した実使用の不具合",
+        "floor": 0.5,
+        "full_at": 1,
+        "on_empty": "n_a"
+      },
+      "points": 6,
+      "severity": "high",
+      "frequency": [
+        "monthly"
+      ],
+      "evidence_parts": [
+        {
+          "frequency": "monthly",
+          "freshness": "periodic"
+        }
+      ],
+      "kind": [
+        "machine",
+        "human"
+      ],
+      "evidence": "対象の一覧・テストの run ID",
+      "na": "直近90日に直した実使用の不具合が0件（task-list と ops-report で確かめた）",
+      "new_in": "3.0.0"
     },
     {
       "id": "SDD-01",
@@ -708,6 +828,18 @@
       "frequency": [
         "push",
         "release"
+      ],
+      "evidence_parts": [
+        {
+          "frequency": "push",
+          "freshness": "per_sha",
+          "what": "同じ commit の画面と Worker"
+        },
+        {
+          "frequency": "release",
+          "freshness": "per_env",
+          "what": "出す候補"
+        }
       ],
       "kind": [
         "machine"
@@ -735,6 +867,12 @@
       "frequency": [
         "push"
       ],
+      "evidence_parts": [
+        {
+          "frequency": "push",
+          "freshness": "per_sha"
+        }
+      ],
       "kind": [
         "machine"
       ],
@@ -758,6 +896,12 @@
       "frequency": [
         "monthly"
       ],
+      "evidence_parts": [
+        {
+          "frequency": "monthly",
+          "freshness": "periodic"
+        }
+      ],
       "kind": [
         "ai"
       ],
@@ -778,6 +922,12 @@
       "severity": "medium",
       "frequency": [
         "quarterly"
+      ],
+      "evidence_parts": [
+        {
+          "frequency": "quarterly",
+          "freshness": "periodic"
+        }
       ],
       "kind": [
         "ai"
@@ -801,6 +951,12 @@
       "frequency": [
         "push"
       ],
+      "evidence_parts": [
+        {
+          "frequency": "push",
+          "freshness": "per_sha"
+        }
+      ],
       "kind": [
         "machine"
       ],
@@ -822,6 +978,12 @@
       "frequency": [
         "push"
       ],
+      "evidence_parts": [
+        {
+          "frequency": "push",
+          "freshness": "per_sha"
+        }
+      ],
       "kind": [
         "machine"
       ],
@@ -831,7 +993,7 @@
     {
       "id": "ARCH-03",
       "domain": "D02",
-      "name": "大きいファイルの総行数が前月より増えない",
+      "name": "大きいファイルの総行数",
       "purpose": "分割が進んでいるか",
       "refs": "ISO 保守性（修正性）",
       "method": "`structure-baseline.json` の合計を前月と比べる",
@@ -844,6 +1006,12 @@
       "severity": "info",
       "frequency": [
         "monthly"
+      ],
+      "evidence_parts": [
+        {
+          "frequency": "monthly",
+          "freshness": "periodic"
+        }
       ],
       "kind": [
         "machine"
@@ -868,6 +1036,12 @@
       "frequency": [
         "weekly"
       ],
+      "evidence_parts": [
+        {
+          "frequency": "weekly",
+          "freshness": "periodic"
+        }
+      ],
       "kind": [
         "machine"
       ],
@@ -888,6 +1062,12 @@
       "severity": "high",
       "frequency": [
         "push"
+      ],
+      "evidence_parts": [
+        {
+          "frequency": "push",
+          "freshness": "per_sha"
+        }
       ],
       "kind": [
         "machine"
@@ -910,10 +1090,17 @@
         "full": 0,
         "half": 5
       },
+      "threshold_basis": "基準値から増やさない（structure-baseline と同じラチェット）",
       "points": 3,
       "severity": "medium",
       "frequency": [
         "daily"
+      ],
+      "evidence_parts": [
+        {
+          "frequency": "daily",
+          "freshness": "periodic"
+        }
       ],
       "kind": [
         "machine"
@@ -936,6 +1123,12 @@
       "severity": "medium",
       "frequency": [
         "push"
+      ],
+      "evidence_parts": [
+        {
+          "frequency": "push",
+          "freshness": "per_sha"
+        }
       ],
       "kind": [
         "machine"
@@ -960,6 +1153,18 @@
         "push",
         "release"
       ],
+      "evidence_parts": [
+        {
+          "frequency": "push",
+          "freshness": "per_sha",
+          "what": "対象の migration と記録"
+        },
+        {
+          "frequency": "release",
+          "freshness": "per_env",
+          "what": "本番に出す候補の migration"
+        }
+      ],
       "kind": [
         "machine"
       ],
@@ -982,11 +1187,18 @@
       "frequency": [
         "push"
       ],
+      "evidence_parts": [
+        {
+          "frequency": "push",
+          "freshness": "per_sha"
+        }
+      ],
       "kind": [
         "machine"
       ],
       "evidence": "run ID",
-      "na": null
+      "na": null,
+      "note": "正しい鎖が通る正常系のテスト（ledger.spec.js）だけでは満たさない"
     },
     {
       "id": "DATA-03",
@@ -1006,6 +1218,12 @@
       "severity": "high",
       "frequency": [
         "push"
+      ],
+      "evidence_parts": [
+        {
+          "frequency": "push",
+          "freshness": "per_sha"
+        }
       ],
       "kind": [
         "machine"
@@ -1033,6 +1251,12 @@
       "frequency": [
         "monthly"
       ],
+      "evidence_parts": [
+        {
+          "frequency": "monthly",
+          "freshness": "periodic"
+        }
+      ],
       "kind": [
         "ai"
       ],
@@ -1052,6 +1276,12 @@
       "severity": "high",
       "frequency": [
         "release"
+      ],
+      "evidence_parts": [
+        {
+          "frequency": "release",
+          "freshness": "per_env"
+        }
       ],
       "kind": [
         "machine"
@@ -1075,6 +1305,12 @@
       "frequency": [
         "weekly"
       ],
+      "evidence_parts": [
+        {
+          "frequency": "weekly",
+          "freshness": "periodic"
+        }
+      ],
       "kind": [
         "machine"
       ],
@@ -1095,6 +1331,12 @@
       "frequency": [
         "push"
       ],
+      "evidence_parts": [
+        {
+          "frequency": "push",
+          "freshness": "per_sha"
+        }
+      ],
       "kind": [
         "machine"
       ],
@@ -1104,17 +1346,23 @@
     {
       "id": "DATA-08",
       "domain": "D03",
-      "name": "切断から再接続までの同期が収束する",
+      "name": "切断から再接続・再参加が成り立つ",
       "refs": "sync-spec",
-      "method": "既存の E2E（reconnect・sync-merge）。core と画面のテストの結果を別に残す。同期の点は D03 にだけ数える",
+      "method": "再接続・再参加の必須ケース（quality/sync-cases.json の reconnect の区分。既存の room-protocol・reconnect の E2E）。core と画面のテストの結果を別に残す",
       "scoring": {
         "type": "B",
-        "pass_when": "候補 SHA で core の該当ケースがすべて緑（画面のテストは参考に並べる）"
+        "pass_when": "reconnect の区分の必須ケースが候補 SHA ですべて緑（画面のテストは参考に並べる）"
       },
       "points": 6,
       "severity": "high",
       "frequency": [
         "push"
+      ],
+      "evidence_parts": [
+        {
+          "frequency": "push",
+          "freshness": "per_sha"
+        }
       ],
       "kind": [
         "machine"
@@ -1129,15 +1377,21 @@
       "name": "同時棚卸の収束",
       "purpose": "通信が戻るだけでは値が正しいか分からない",
       "refs": "ASVS V2・sync-spec",
-      "method": "2端末で同じ品目の競合・切断中の編集・再接続・再読み込みを固定ケースで通す（既存の core を広げる）",
+      "method": "競合の必須ケース（quality/sync-cases.json の converge の区分）: 2端末で同じ品目の競合・切断中の編集・再接続・再読み込み。既存の sync-merge を広げ、確定した値と履歴まで比べる",
       "scoring": {
         "type": "B",
-        "pass_when": "解いた値と確定した履歴が両端末・永続データで一致し、受け付けた入力が説明なく消えるケース0"
+        "pass_when": "converge の区分の必須ケースで、解いた値と確定した履歴が両端末・永続データで一致し、受け付けた入力が説明なく消えるケース0"
       },
       "points": 6,
       "severity": "high",
       "frequency": [
         "push"
+      ],
+      "evidence_parts": [
+        {
+          "frequency": "push",
+          "freshness": "per_sha"
+        }
       ],
       "kind": [
         "machine"
@@ -1151,7 +1405,7 @@
       "domain": "D03",
       "name": "完了の応答が消えても二重に確定しない",
       "purpose": "棚卸の記録を守る中心の不変条件",
-      "refs": "ASVS V2・D-0xx（記録の信頼性）",
+      "refs": "ASVS V2・AGENTS.md（記録の信頼性）",
       "method": "応答を失った後に同じ要求を再送する、内容を変えて再送する、別の端末が確定する、を既存の完了テストに足す",
       "scoring": {
         "type": "B",
@@ -1161,6 +1415,12 @@
       "severity": "critical",
       "frequency": [
         "push"
+      ],
+      "evidence_parts": [
+        {
+          "frequency": "push",
+          "freshness": "per_sha"
+        }
       ],
       "kind": [
         "machine"
@@ -1185,6 +1445,12 @@
       "frequency": [
         "weekly"
       ],
+      "evidence_parts": [
+        {
+          "frequency": "weekly",
+          "freshness": "periodic"
+        }
+      ],
       "kind": [
         "machine"
       ],
@@ -1205,6 +1471,12 @@
       "severity": "medium",
       "frequency": [
         "push"
+      ],
+      "evidence_parts": [
+        {
+          "frequency": "push",
+          "freshness": "per_sha"
+        }
       ],
       "kind": [
         "machine"
@@ -1232,6 +1504,12 @@
       "frequency": [
         "yearly"
       ],
+      "evidence_parts": [
+        {
+          "frequency": "yearly",
+          "freshness": "periodic"
+        }
+      ],
       "kind": [
         "human"
       ],
@@ -1253,6 +1531,12 @@
       "severity": "medium",
       "frequency": [
         "weekly"
+      ],
+      "evidence_parts": [
+        {
+          "frequency": "weekly",
+          "freshness": "periodic"
+        }
       ],
       "kind": [
         "machine"
@@ -1278,6 +1562,12 @@
       "frequency": [
         "quarterly"
       ],
+      "evidence_parts": [
+        {
+          "frequency": "quarterly",
+          "freshness": "periodic"
+        }
+      ],
       "kind": [
         "human"
       ],
@@ -1299,6 +1589,12 @@
       "severity": "high",
       "frequency": [
         "monthly"
+      ],
+      "evidence_parts": [
+        {
+          "frequency": "monthly",
+          "freshness": "periodic"
+        }
       ],
       "kind": [
         "machine",
@@ -1322,6 +1618,12 @@
       "frequency": [
         "push"
       ],
+      "evidence_parts": [
+        {
+          "frequency": "push",
+          "freshness": "per_sha"
+        }
+      ],
       "kind": [
         "machine"
       ],
@@ -1343,6 +1645,12 @@
       "frequency": [
         "push"
       ],
+      "evidence_parts": [
+        {
+          "frequency": "push",
+          "freshness": "per_sha"
+        }
+      ],
       "kind": [
         "machine"
       ],
@@ -1352,7 +1660,7 @@
     {
       "id": "DOCS-04",
       "domain": "D05",
-      "name": "古い候補0",
+      "name": "古い候補の数",
       "purpose": "仕様と実装のずれの早期発見",
       "refs": "SDD",
       "method": "既存 `status.mjs --check`",
@@ -1365,6 +1673,12 @@
       "severity": "info",
       "frequency": [
         "daily"
+      ],
+      "evidence_parts": [
+        {
+          "frequency": "daily",
+          "freshness": "periodic"
+        }
       ],
       "kind": [
         "machine"
@@ -1389,6 +1703,12 @@
       "frequency": [
         "monthly"
       ],
+      "evidence_parts": [
+        {
+          "frequency": "monthly",
+          "freshness": "periodic"
+        }
+      ],
       "kind": [
         "machine"
       ],
@@ -1410,6 +1730,12 @@
       "frequency": [
         "push"
       ],
+      "evidence_parts": [
+        {
+          "frequency": "push",
+          "freshness": "per_sha"
+        }
+      ],
       "kind": [
         "machine"
       ],
@@ -1430,6 +1756,12 @@
       "severity": "high",
       "frequency": [
         "push"
+      ],
+      "evidence_parts": [
+        {
+          "frequency": "push",
+          "freshness": "per_sha"
+        }
       ],
       "kind": [
         "machine"
@@ -1453,6 +1785,12 @@
       "frequency": [
         "daily"
       ],
+      "evidence_parts": [
+        {
+          "frequency": "daily",
+          "freshness": "periodic"
+        }
+      ],
       "kind": [
         "machine"
       ],
@@ -1462,7 +1800,7 @@
     {
       "id": "KM-02",
       "domain": "D05",
-      "name": "進行中で30日動きのないタスク0",
+      "name": "30日動いていない進行中のタスク",
       "refs": "CMMI MPM",
       "method": "`status.mjs`",
       "scoring": {
@@ -1474,6 +1812,12 @@
       "severity": "info",
       "frequency": [
         "daily"
+      ],
+      "evidence_parts": [
+        {
+          "frequency": "daily",
+          "freshness": "periodic"
+        }
       ],
       "kind": [
         "machine"
@@ -1496,6 +1840,12 @@
       "severity": "low",
       "frequency": [
         "push"
+      ],
+      "evidence_parts": [
+        {
+          "frequency": "push",
+          "freshness": "per_sha"
+        }
       ],
       "kind": [
         "machine"
@@ -1523,6 +1873,12 @@
       "frequency": [
         "monthly"
       ],
+      "evidence_parts": [
+        {
+          "frequency": "monthly",
+          "freshness": "periodic"
+        }
+      ],
       "kind": [
         "ai"
       ],
@@ -1543,11 +1899,18 @@
       "frequency": [
         "daily"
       ],
+      "evidence_parts": [
+        {
+          "frequency": "daily",
+          "freshness": "periodic"
+        }
+      ],
       "kind": [
         "machine"
       ],
       "evidence": "run ID・時刻",
-      "na": "鍵が未登録の間"
+      "na": null,
+      "note": "鍵が未登録のときは unknown（no_access）"
     },
     {
       "id": "AGENT-01",
@@ -1563,6 +1926,12 @@
       "severity": "medium",
       "frequency": [
         "monthly"
+      ],
+      "evidence_parts": [
+        {
+          "frequency": "monthly",
+          "freshness": "periodic"
+        }
       ],
       "kind": [
         "machine",
@@ -1586,6 +1955,12 @@
       "frequency": [
         "push"
       ],
+      "evidence_parts": [
+        {
+          "frequency": "push",
+          "freshness": "per_sha"
+        }
+      ],
       "kind": [
         "machine"
       ],
@@ -1607,6 +1982,12 @@
       "severity": "info",
       "frequency": [
         "quarterly"
+      ],
+      "evidence_parts": [
+        {
+          "frequency": "quarterly",
+          "freshness": "periodic"
+        }
       ],
       "kind": [
         "machine"
@@ -1631,6 +2012,12 @@
       "frequency": [
         "quarterly"
       ],
+      "evidence_parts": [
+        {
+          "frequency": "quarterly",
+          "freshness": "periodic"
+        }
+      ],
       "kind": [
         "ai",
         "human"
@@ -1654,10 +2041,17 @@
         "full": 400,
         "half": 500
       },
+      "threshold_basis": "D-072 で決めた予算（毎回読む量400行）",
       "points": 3,
       "severity": "medium",
       "frequency": [
         "push"
+      ],
+      "evidence_parts": [
+        {
+          "frequency": "push",
+          "freshness": "per_sha"
+        }
       ],
       "kind": [
         "machine"
@@ -1680,6 +2074,12 @@
       "frequency": [
         "push"
       ],
+      "evidence_parts": [
+        {
+          "frequency": "push",
+          "freshness": "per_sha"
+        }
+      ],
       "kind": [
         "machine"
       ],
@@ -1692,22 +2092,28 @@
       "name": "MUST の決まりのうち機械で強制している割合",
       "purpose": "案内（guides）を見張り（sensors）に変える",
       "refs": "HE",
-      "method": "AGENTS.md・standards の MUST のうち、機械で確かめられるものを一覧に固定（quality/must-rules.json）し、対応する検査を付ける",
+      "method": "AGENTS.md・standards の MUST のうち機械で確かめられるものを quality/must-rules.json に固定し、各行に対応する検査（script・lint の規則）を書く。機械は、書かれた検査が実在し関門で走ることを確かめる",
       "scoring": {
         "type": "R",
         "numerator": "検査が付いた機械で確かめられる MUST",
         "denominator": "機械で確かめられる MUST",
         "floor": 0.3,
         "full_at": 0.8,
-        "on_empty": "n_a"
+        "on_empty": "fail"
       },
       "points": 3,
       "severity": "medium",
       "frequency": [
         "monthly"
       ],
+      "evidence_parts": [
+        {
+          "frequency": "monthly",
+          "freshness": "periodic"
+        }
+      ],
       "kind": [
-        "ai"
+        "machine"
       ],
       "evidence": "対応表",
       "na": null
@@ -1732,16 +2138,22 @@
       "frequency": [
         "weekly"
       ],
+      "evidence_parts": [
+        {
+          "frequency": "weekly",
+          "freshness": "periodic"
+        }
+      ],
       "kind": [
         "machine"
       ],
       "evidence": "一覧",
-      "na": null
+      "na": "直近30日に develop への commit が0件"
     },
     {
       "id": "QA-01",
       "domain": "D07",
-      "name": "関門のテストが全部緑",
+      "name": "関門の最新の結果",
       "refs": "SWEBOK Testing・SSDF PW.8",
       "method": "develop-preview の最新の結果",
       "scoring": {
@@ -1753,6 +2165,12 @@
       "severity": "info",
       "frequency": [
         "merge"
+      ],
+      "evidence_parts": [
+        {
+          "frequency": "merge",
+          "freshness": "per_sha"
+        }
       ],
       "kind": [
         "machine"
@@ -1767,7 +2185,7 @@
       "name": "関門の不安定率5%以下",
       "purpose": "不安定なテストで本番の画面が止まった（2026-12 初め）。Codex の手元でも1件 timeout",
       "refs": "DORA",
-      "method": "直近50回の初回の実行を母数に、同じ SHA・同じ設定の再実行で緑になった失敗を数える。再実行しなかった失敗・基盤の失敗は別に数える",
+      "method": "直近50回の初回の attempt を母数に、同じ SHA・同じ設定の再実行で緑になった失敗を不安定とする。再実行しなかった失敗は「未判定」、基盤の失敗は別に数える",
       "scoring": {
         "type": "T",
         "metric": "関門の不安定率",
@@ -1781,11 +2199,18 @@
       "frequency": [
         "weekly"
       ],
+      "evidence_parts": [
+        {
+          "frequency": "weekly",
+          "freshness": "periodic"
+        }
+      ],
       "kind": [
         "machine"
       ],
       "evidence": "run 一覧",
-      "na": null
+      "na": null,
+      "provisional": "5%・10% の根拠が無い。50回の実測がそろうまで参考"
     },
     {
       "id": "QA-03",
@@ -1806,6 +2231,12 @@
       "frequency": [
         "weekly"
       ],
+      "evidence_parts": [
+        {
+          "frequency": "weekly",
+          "freshness": "periodic"
+        }
+      ],
       "kind": [
         "machine"
       ],
@@ -1825,13 +2256,20 @@
         "metric": "芯の変異スコア",
         "unit": "%",
         "better": "higher",
-        "full": 60,
-        "half": 40
+        "full": 80,
+        "half": 60
       },
+      "threshold_basis": "Stryker の既定の閾値（high 80・low 60）",
       "points": 3,
       "severity": "medium",
       "frequency": [
         "quarterly"
+      ],
+      "evidence_parts": [
+        {
+          "frequency": "quarterly",
+          "freshness": "periodic"
+        }
       ],
       "kind": [
         "machine"
@@ -1855,11 +2293,46 @@
       "frequency": [
         "push"
       ],
+      "evidence_parts": [
+        {
+          "frequency": "push",
+          "freshness": "per_sha"
+        }
+      ],
       "kind": [
         "machine"
       ],
       "evidence": "比較結果",
       "na": null
+    },
+    {
+      "id": "QA-09",
+      "domain": "D07",
+      "name": "関門のテストを黙って止めていない",
+      "purpose": "テストを skip して緑にするのを防ぐ（AGENTS の決まり）",
+      "refs": "ISO 試験性・PR の決まり",
+      "method": "関門で走るテスト（app・worker の unit、E2E core・smoke）に .skip・.only・fixme・test.fail が無いかを見る。許すものは quality/test-skips.json に理由と期限つきで書く",
+      "scoring": {
+        "type": "B",
+        "pass_when": "許可の一覧の外の skip・only・fixme が0"
+      },
+      "points": 6,
+      "severity": "high",
+      "frequency": [
+        "push"
+      ],
+      "evidence_parts": [
+        {
+          "frequency": "push",
+          "freshness": "per_sha"
+        }
+      ],
+      "kind": [
+        "machine"
+      ],
+      "evidence": "検出の一覧",
+      "na": null,
+      "new_in": "3.0.0"
     },
     {
       "id": "SEC-01",
@@ -1869,13 +2342,25 @@
       "method": "CodeQL（既定設定・JavaScript と Actions）。develop への push の結果で、候補の差分で新しく出たものと、前からあるものを分けて出す",
       "scoring": {
         "type": "B",
-        "pass_when": "候補の差分で新しく出た critical・high が0、かつ前からある critical・high が受容の一覧の中だけ"
+        "pass_when": "候補の差分で新しく出た critical・high が0、かつ前からある critical・high が0（SAST に受容は使わない）"
       },
       "points": 10,
       "severity": "critical",
       "frequency": [
         "push",
         "weekly"
+      ],
+      "evidence_parts": [
+        {
+          "frequency": "push",
+          "freshness": "per_sha",
+          "what": "候補の差分の解析"
+        },
+        {
+          "frequency": "weekly",
+          "freshness": "periodic",
+          "what": "開いた alert の全件"
+        }
       ],
       "kind": [
         "machine"
@@ -1898,6 +2383,12 @@
       "severity": "medium",
       "frequency": [
         "weekly"
+      ],
+      "evidence_parts": [
+        {
+          "frequency": "weekly",
+          "freshness": "periodic"
+        }
       ],
       "kind": [
         "machine"
@@ -1924,12 +2415,19 @@
       "frequency": [
         "quarterly"
       ],
+      "evidence_parts": [
+        {
+          "frequency": "quarterly",
+          "freshness": "periodic"
+        }
+      ],
       "kind": [
         "ai",
         "human"
       ],
       "evidence": "`asvs-l1.json`",
-      "na": "不透明な Bearer token のみ → V9、OAuth なし → V10、WebRTC なし → V17"
+      "na": null,
+      "note": "ASVS の要件ごとの適用除外（V9・V10・V17 など）は quality/asvs-scope.json に理由つきで置く。項目全体の対象外ではない"
     },
     {
       "id": "SEC-04",
@@ -1951,6 +2449,18 @@
       "frequency": [
         "push",
         "monthly"
+      ],
+      "evidence_parts": [
+        {
+          "frequency": "push",
+          "freshness": "per_sha",
+          "what": "台帳のケースの実行"
+        },
+        {
+          "frequency": "monthly",
+          "freshness": "periodic",
+          "what": "経路と台帳の対応付け"
+        }
       ],
       "kind": [
         "machine",
@@ -1979,6 +2489,12 @@
       "frequency": [
         "monthly"
       ],
+      "evidence_parts": [
+        {
+          "frequency": "monthly",
+          "freshness": "periodic"
+        }
+      ],
       "kind": [
         "machine",
         "ai"
@@ -2001,6 +2517,12 @@
       "frequency": [
         "daily"
       ],
+      "evidence_parts": [
+        {
+          "frequency": "daily",
+          "freshness": "periodic"
+        }
+      ],
       "kind": [
         "machine"
       ],
@@ -2022,6 +2544,12 @@
       "frequency": [
         "daily"
       ],
+      "evidence_parts": [
+        {
+          "frequency": "daily",
+          "freshness": "periodic"
+        }
+      ],
       "kind": [
         "machine"
       ],
@@ -2042,6 +2570,12 @@
       "severity": "low",
       "frequency": [
         "quarterly"
+      ],
+      "evidence_parts": [
+        {
+          "frequency": "quarterly",
+          "freshness": "periodic"
+        }
       ],
       "kind": [
         "machine"
@@ -2065,11 +2599,24 @@
         "push",
         "weekly"
       ],
+      "evidence_parts": [
+        {
+          "frequency": "push",
+          "freshness": "per_sha",
+          "what": "候補の差分"
+        },
+        {
+          "frequency": "weekly",
+          "freshness": "periodic",
+          "what": "全履歴"
+        }
+      ],
       "kind": [
         "machine"
       ],
       "evidence": "件数・ルール ID（中身は出さない）",
-      "na": null
+      "na": null,
+      "note": "中身は出さない"
     },
     {
       "id": "SEC-10",
@@ -2086,6 +2633,12 @@
       "severity": "high",
       "frequency": [
         "monthly"
+      ],
+      "evidence_parts": [
+        {
+          "frequency": "monthly",
+          "freshness": "periodic"
+        }
       ],
       "kind": [
         "human"
@@ -2108,6 +2661,12 @@
       "frequency": [
         "quarterly"
       ],
+      "evidence_parts": [
+        {
+          "frequency": "quarterly",
+          "freshness": "periodic"
+        }
+      ],
       "kind": [
         "human"
       ],
@@ -2128,6 +2687,12 @@
       "severity": "high",
       "frequency": [
         "push"
+      ],
+      "evidence_parts": [
+        {
+          "frequency": "push",
+          "freshness": "per_sha"
+        }
       ],
       "kind": [
         "machine"
@@ -2150,6 +2715,12 @@
       "frequency": [
         "release"
       ],
+      "evidence_parts": [
+        {
+          "frequency": "release",
+          "freshness": "per_env"
+        }
+      ],
       "kind": [
         "machine"
       ],
@@ -2159,7 +2730,7 @@
     {
       "id": "SEC-15",
       "domain": "D08",
-      "name": "security-review.md の P0・P1 が90日を超えて残らない",
+      "name": "security-review.md の P0・P1 の滞留",
       "refs": "SAMM Defect Management",
       "method": "台帳の表を読む",
       "scoring": {
@@ -2171,6 +2742,12 @@
       "severity": "info",
       "frequency": [
         "weekly"
+      ],
+      "evidence_parts": [
+        {
+          "frequency": "weekly",
+          "freshness": "periodic"
+        }
       ],
       "kind": [
         "machine"
@@ -2195,6 +2772,12 @@
       "frequency": [
         "push"
       ],
+      "evidence_parts": [
+        {
+          "frequency": "push",
+          "freshness": "per_sha"
+        }
+      ],
       "kind": [
         "machine"
       ],
@@ -2210,13 +2793,25 @@
       "method": "App と Worker の配る対象を build の結果から決め、lockfile と対応付けて audit する。E2E だけの依存は開発側に数える。受容したものも元の件数を残す",
       "scoring": {
         "type": "B",
-        "pass_when": "配る依存の critical・high が0（受容の一覧の、期限内で緩和のテストが緑のものを除く）"
+        "pass_when": "成果物ごとの配る依存の critical・high が0（期限内で、緩和のテストがその候補 SHA で緑の受容を除く）"
       },
       "points": 10,
       "severity": "critical",
       "frequency": [
         "daily",
         "release"
+      ],
+      "evidence_parts": [
+        {
+          "frequency": "daily",
+          "freshness": "periodic",
+          "what": "成果物ごとの audit"
+        },
+        {
+          "frequency": "release",
+          "freshness": "per_env",
+          "what": "出す候補の audit"
+        }
       ],
       "kind": [
         "machine"
@@ -2239,6 +2834,12 @@
       "frequency": [
         "weekly"
       ],
+      "evidence_parts": [
+        {
+          "frequency": "weekly",
+          "freshness": "periodic"
+        }
+      ],
       "kind": [
         "machine"
       ],
@@ -2251,7 +2852,7 @@
       "name": "Actions を commit の SHA で固定",
       "purpose": "タグの付け替えによる乗っ取りを防ぐ",
       "refs": "SC Pinned-Dependencies",
-      "method": "`uses:` が40桁 SHA の割合",
+      "method": "外部の Action と外部の再利用 workflow の uses: を数え、40桁の SHA で固定した割合を出す。ローカルの参照（./）と docker:// は数えない",
       "scoring": {
         "type": "R",
         "numerator": "40桁の SHA で固定した uses:",
@@ -2265,11 +2866,17 @@
       "frequency": [
         "weekly"
       ],
+      "evidence_parts": [
+        {
+          "frequency": "weekly",
+          "freshness": "periodic"
+        }
+      ],
       "kind": [
         "machine"
       ],
       "evidence": "一覧",
-      "na": null
+      "na": "workflow に外部の uses: が0件"
     },
     {
       "id": "SUPP-05",
@@ -2286,6 +2893,12 @@
       "frequency": [
         "push"
       ],
+      "evidence_parts": [
+        {
+          "frequency": "push",
+          "freshness": "per_sha"
+        }
+      ],
       "kind": [
         "machine"
       ],
@@ -2295,7 +2908,7 @@
     {
       "id": "SUPP-06",
       "domain": "D09",
-      "name": "OpenSSF Scorecard 7.0以上",
+      "name": "OpenSSF Scorecard の集計点",
       "refs": "OpenSSF Scorecard（原本も保存）",
       "method": "scorecard-action（結果は公開しない設定）",
       "scoring": {
@@ -2307,6 +2920,12 @@
       "severity": "info",
       "frequency": [
         "weekly"
+      ],
+      "evidence_parts": [
+        {
+          "frequency": "weekly",
+          "freshness": "periodic"
+        }
       ],
       "kind": [
         "machine"
@@ -2330,6 +2949,12 @@
       "frequency": [
         "weekly"
       ],
+      "evidence_parts": [
+        {
+          "frequency": "weekly",
+          "freshness": "periodic"
+        }
+      ],
       "kind": [
         "machine"
       ],
@@ -2351,6 +2976,12 @@
       "frequency": [
         "weekly"
       ],
+      "evidence_parts": [
+        {
+          "frequency": "weekly",
+          "freshness": "periodic"
+        }
+      ],
       "kind": [
         "machine"
       ],
@@ -2363,7 +2994,7 @@
       "name": "本番に出す道が守られている（事後検知）",
       "purpose": "develop への push で関門の定義を書き換えて、そのまま本番に出せる（Codex 1位）",
       "refs": "SC Branch-Protection・SLSA Source・SSDF PS.1",
-      "method": "①develop の force push と削除の禁止が実際に効いていること（ルールセットを API で読む）と、②関門を定義するファイル（.github/workflows/**・呼ぶ scripts・package.json の scripts・e2e の設定と tests/core/**・structure-baseline.json・quality/rubric.json）の変更を24時間以内に検知して issue にすること、を別々に確かめる。②は試しの変更で通知まで届くかを四半期に1回確かめる。PR・必須チェックは求めない（D-072）",
+      "method": "①develop の force push と削除の禁止が効いていること（ルールセットを API で読む）、②関門を定義するファイル（.github/workflows/**・呼ぶ scripts・package.json の scripts・e2e の設定と tests/core/**・structure-baseline.json・quality/rubric.json・検知器そのもの）の変更を24時間以内に事後検知して issue にすること、を別々に確かめる。②は検知器の最後の成功が2日以内であることと、試しの変更で通知まで届いた記録（100日以内）を要る。PR・必須チェックは求めない（D-072）",
       "scoring": {
         "type": "T",
         "metric": "①②のうち確かめられたもの",
@@ -2372,10 +3003,17 @@
         "full": 2,
         "half": 1
       },
+      "threshold_basis": "定義（①②の2つ）",
       "points": 10,
       "severity": "critical",
       "frequency": [
         "daily"
+      ],
+      "evidence_parts": [
+        {
+          "frequency": "daily",
+          "freshness": "periodic"
+        }
       ],
       "kind": [
         "machine"
@@ -2388,7 +3026,7 @@
       "domain": "D10",
       "name": "本番の変更失敗率",
       "refs": "DORA 変更失敗率",
-      "method": "develop への push（本番の画面）のうち、24時間以内に revert・直しの commit・本番エラーの増加のどれかが起きた割合。定義は health-assessment.md に固定。関門で止まった CI の赤は数えない（CICD-11）",
+      "method": "直近30日の、成功した本番の画面への反映（Develop Preview の deploy の成功）を分母に、24時間以内に revert・それを直す commit（反映した SHA への参照）・本番エラーの増加のどれかが結び付いたものを分子にする。結び付けの証拠を残す。関門で止まった CI の赤は数えない（CICD-11）",
       "scoring": {
         "type": "T",
         "metric": "本番の変更失敗率（直近30件）",
@@ -2402,6 +3040,12 @@
       "frequency": [
         "weekly"
       ],
+      "evidence_parts": [
+        {
+          "frequency": "weekly",
+          "freshness": "periodic"
+        }
+      ],
       "kind": [
         "machine"
       ],
@@ -2412,7 +3056,7 @@
     {
       "id": "CICD-03",
       "domain": "D10",
-      "name": "変更のリードタイム中央値1日以下",
+      "name": "変更のリードタイムの中央値",
       "refs": "DORA リードタイム",
       "method": "commit 時刻 → 本番の画面に出た時刻",
       "scoring": {
@@ -2424,6 +3068,12 @@
       "severity": "info",
       "frequency": [
         "weekly"
+      ],
+      "evidence_parts": [
+        {
+          "frequency": "weekly",
+          "freshness": "periodic"
+        }
       ],
       "kind": [
         "machine"
@@ -2437,7 +3087,7 @@
       "domain": "D10",
       "name": "本番の失敗からの復旧時間",
       "refs": "DORA 復旧時間",
-      "method": "CICD-02 で失敗とした変更から、直した版が本番に出るまで",
+      "method": "CICD-02 で失敗とした反映から、直した版の反映が成功するまで（直近90日）",
       "scoring": {
         "type": "T",
         "metric": "復旧時間の中央値（直近の失敗）",
@@ -2451,6 +3101,12 @@
       "frequency": [
         "weekly"
       ],
+      "evidence_parts": [
+        {
+          "frequency": "weekly",
+          "freshness": "periodic"
+        }
+      ],
       "kind": [
         "machine"
       ],
@@ -2461,7 +3117,7 @@
     {
       "id": "CICD-05",
       "domain": "D10",
-      "name": "手戻り率（参考）",
+      "name": "手戻り率",
       "purpose": "AI 開発で不安定さが増えていないか",
       "refs": "DORA rework rate",
       "method": "直し目的の deploy の割合（commit の種類で近似）",
@@ -2474,6 +3130,12 @@
       "severity": "info",
       "frequency": [
         "weekly"
+      ],
+      "evidence_parts": [
+        {
+          "frequency": "weekly",
+          "freshness": "periodic"
+        }
       ],
       "kind": [
         "machine"
@@ -2496,6 +3158,12 @@
       "frequency": [
         "push"
       ],
+      "evidence_parts": [
+        {
+          "frequency": "push",
+          "freshness": "per_sha"
+        }
+      ],
       "kind": [
         "machine"
       ],
@@ -2516,6 +3184,12 @@
       "severity": "high",
       "frequency": [
         "push"
+      ],
+      "evidence_parts": [
+        {
+          "frequency": "push",
+          "freshness": "per_sha"
+        }
       ],
       "kind": [
         "machine"
@@ -2538,6 +3212,12 @@
       "frequency": [
         "daily"
       ],
+      "evidence_parts": [
+        {
+          "frequency": "daily",
+          "freshness": "periodic"
+        }
+      ],
       "kind": [
         "machine"
       ],
@@ -2547,7 +3227,7 @@
     {
       "id": "CICD-09",
       "domain": "D10",
-      "name": "公開 gate（WEB-01〜10）の合格率",
+      "name": "公開 gate の合格数",
       "refs": "web-release-readiness.md（正本）",
       "method": "正本の表を読むだけ",
       "scoring": {
@@ -2559,6 +3239,12 @@
       "severity": "info",
       "frequency": [
         "monthly"
+      ],
+      "evidence_parts": [
+        {
+          "frequency": "monthly",
+          "freshness": "periodic"
+        }
       ],
       "kind": [
         "machine",
@@ -2584,6 +3270,12 @@
       "frequency": [
         "monthly"
       ],
+      "evidence_parts": [
+        {
+          "frequency": "monthly",
+          "freshness": "periodic"
+        }
+      ],
       "kind": [
         "machine"
       ],
@@ -2597,7 +3289,7 @@
       "name": "CI の失敗率（参考）",
       "purpose": "CI の赤は関門が働いた結果でもあるので本番の失敗と分ける",
       "refs": "DORA",
-      "method": "develop への push の関門の初回の失敗の割合",
+      "method": "直近30日の develop への push の初回の attempt だけを数え、関門の失敗・基盤の失敗・取り消しを分けて出す",
       "scoring": {
         "type": "info",
         "metric": "関門の初回の失敗率",
@@ -2607,6 +3299,12 @@
       "severity": "info",
       "frequency": [
         "weekly"
+      ],
+      "evidence_parts": [
+        {
+          "frequency": "weekly",
+          "freshness": "periodic"
+        }
       ],
       "kind": [
         "machine"
@@ -2630,6 +3328,12 @@
       "frequency": [
         "push"
       ],
+      "evidence_parts": [
+        {
+          "frequency": "push",
+          "freshness": "per_sha"
+        }
+      ],
       "kind": [
         "machine"
       ],
@@ -2651,6 +3355,12 @@
       "frequency": [
         "push"
       ],
+      "evidence_parts": [
+        {
+          "frequency": "push",
+          "freshness": "per_sha"
+        }
+      ],
       "kind": [
         "machine"
       ],
@@ -2670,6 +3380,12 @@
       "severity": "low",
       "frequency": [
         "push"
+      ],
+      "evidence_parts": [
+        {
+          "frequency": "push",
+          "freshness": "per_sha"
+        }
       ],
       "kind": [
         "machine"
@@ -2697,6 +3413,12 @@
       "frequency": [
         "weekly"
       ],
+      "evidence_parts": [
+        {
+          "frequency": "weekly",
+          "freshness": "periodic"
+        }
+      ],
       "kind": [
         "machine"
       ],
@@ -2723,6 +3445,12 @@
       "frequency": [
         "daily"
       ],
+      "evidence_parts": [
+        {
+          "frequency": "daily",
+          "freshness": "periodic"
+        }
+      ],
       "kind": [
         "machine"
       ],
@@ -2746,11 +3474,18 @@
       "frequency": [
         "daily"
       ],
+      "evidence_parts": [
+        {
+          "frequency": "daily",
+          "freshness": "periodic"
+        }
+      ],
       "kind": [
         "machine"
       ],
       "evidence": "件数",
-      "na": "鍵の登録前は未確認"
+      "na": null,
+      "note": "鍵が未登録・収集が古いときは unknown（no_access・stale）"
     },
     {
       "id": "OBS-03",
@@ -2767,6 +3502,12 @@
       "frequency": [
         "monthly"
       ],
+      "evidence_parts": [
+        {
+          "frequency": "monthly",
+          "freshness": "periodic"
+        }
+      ],
       "kind": [
         "human"
       ],
@@ -2776,7 +3517,7 @@
     {
       "id": "OBS-04",
       "domain": "D11",
-      "name": "運用の報告 issue が7日以上放置されない",
+      "name": "運用の報告 issue の未対応日数",
       "method": "issue の更新日時と User の反応",
       "scoring": {
         "type": "info",
@@ -2787,6 +3528,12 @@
       "severity": "info",
       "frequency": [
         "weekly"
+      ],
+      "evidence_parts": [
+        {
+          "frequency": "weekly",
+          "freshness": "periodic"
+        }
       ],
       "kind": [
         "machine"
@@ -2809,6 +3556,12 @@
       "frequency": [
         "daily"
       ],
+      "evidence_parts": [
+        {
+          "frequency": "daily",
+          "freshness": "periodic"
+        }
+      ],
       "kind": [
         "machine"
       ],
@@ -2830,6 +3583,12 @@
       "frequency": [
         "quarterly"
       ],
+      "evidence_parts": [
+        {
+          "frequency": "quarterly",
+          "freshness": "periodic"
+        }
+      ],
       "kind": [
         "ai"
       ],
@@ -2850,6 +3609,12 @@
       "severity": "medium",
       "frequency": [
         "monthly"
+      ],
+      "evidence_parts": [
+        {
+          "frequency": "monthly",
+          "freshness": "periodic"
+        }
       ],
       "kind": [
         "human"
@@ -2873,6 +3638,12 @@
       "frequency": [
         "half-yearly"
       ],
+      "evidence_parts": [
+        {
+          "frequency": "half-yearly",
+          "freshness": "periodic"
+        }
+      ],
       "kind": [
         "human"
       ],
@@ -2894,6 +3665,12 @@
       "frequency": [
         "quarterly"
       ],
+      "evidence_parts": [
+        {
+          "frequency": "quarterly",
+          "freshness": "periodic"
+        }
+      ],
       "kind": [
         "human"
       ],
@@ -2906,16 +3683,28 @@
       "name": "バックアップが新しく、使える",
       "purpose": "手順書が現行でも、戻せるデータがあるとは限らない",
       "refs": "Google SRE・NIST SSDF PW.9",
-      "method": "D1（Time Travel の保持期間）・R2 の写真について、取った時刻・対象・読める権限・検証用の hash を証拠にする。証拠は日次、戻す訓練は SRE-03",
+      "method": "対象（D1・R2 の写真）ごとに、復元元と RPO を quality/backup-targets.json に固定する。D1 は Time Travel の保持期間内の復元時点、R2 は別の場所への複製の最新時刻を証拠にする。D1 と R2 は同じ時点にそろえる（D1 の復元時点 T に対し、R2 の複製が T 以降）。日次は取得の証拠、半期は SRE-03 の訓練で戻せたことを見る",
       "scoring": {
         "type": "B",
-        "pass_when": "承認した RPO 内の対象一式があり、期限内の検証の記録がある（RPO が未承認・取得の失敗・証拠なしは区別して出す）"
+        "pass_when": "承認した RPO 内に対象一式の復元元があり、半期以内に戻せた記録がある（RPO が未承認・取得の失敗・証拠なしは区別して出す。複製の仕組みが無いと確定した対象は fail）"
       },
       "points": 10,
       "severity": "critical",
       "frequency": [
         "daily",
         "half-yearly"
+      ],
+      "evidence_parts": [
+        {
+          "frequency": "daily",
+          "freshness": "periodic",
+          "what": "復元元の取得の証拠"
+        },
+        {
+          "frequency": "half-yearly",
+          "freshness": "periodic",
+          "what": "戻せた記録（SRE-03）"
+        }
       ],
       "kind": [
         "machine",
@@ -2944,6 +3733,12 @@
       "frequency": [
         "push"
       ],
+      "evidence_parts": [
+        {
+          "frequency": "push",
+          "freshness": "per_sha"
+        }
+      ],
       "kind": [
         "machine"
       ],
@@ -2962,13 +3757,20 @@
         "metric": "Lighthouse の性能（中央値）",
         "unit": "点",
         "better": "higher",
-        "full": 80,
-        "half": 60
+        "full": 90,
+        "half": 50
       },
+      "threshold_basis": "Lighthouse の公式の色分け（90以上 良好・50〜89 要改善）",
       "points": 3,
       "severity": "medium",
       "frequency": [
         "weekly"
+      ],
+      "evidence_parts": [
+        {
+          "frequency": "weekly",
+          "freshness": "periodic"
+        }
       ],
       "kind": [
         "machine"
@@ -2996,6 +3798,12 @@
       "frequency": [
         "weekly"
       ],
+      "evidence_parts": [
+        {
+          "frequency": "weekly",
+          "freshness": "periodic"
+        }
+      ],
       "kind": [
         "machine"
       ],
@@ -3018,6 +3826,12 @@
       "frequency": [
         "push"
       ],
+      "evidence_parts": [
+        {
+          "frequency": "push",
+          "freshness": "per_sha"
+        }
+      ],
       "kind": [
         "machine"
       ],
@@ -3027,7 +3841,7 @@
     {
       "id": "FIN-01",
       "domain": "D13",
-      "name": "CI の月間の実行時間と重複の割合",
+      "name": "CI の月間の実行時間",
       "refs": "SWEBOK Economics",
       "method": "Actions の API で集計",
       "scoring": {
@@ -3040,6 +3854,12 @@
       "frequency": [
         "monthly"
       ],
+      "evidence_parts": [
+        {
+          "frequency": "monthly",
+          "freshness": "periodic"
+        }
+      ],
       "kind": [
         "machine"
       ],
@@ -3049,7 +3869,7 @@
     {
       "id": "FIN-02",
       "domain": "D13",
-      "name": "Cloudflare の利用量が枠の70%未満",
+      "name": "Cloudflare の利用量が無料枠に収まる見込み",
       "refs": "SWEBOK Economics",
       "method": "Cloudflare の利用量をリソースごとに実測し、月末の予測も出す",
       "scoring": {
@@ -3065,16 +3885,23 @@
       "frequency": [
         "monthly"
       ],
+      "evidence_parts": [
+        {
+          "frequency": "monthly",
+          "freshness": "periodic"
+        }
+      ],
       "kind": [
         "human"
       ],
       "evidence": "画面の記録",
-      "na": null
+      "na": null,
+      "provisional": "70%・90% の根拠が無い。3か月の実測がそろうまで参考"
     },
     {
       "id": "FIN-03",
       "domain": "D13",
-      "name": "有料サービスの一覧（契約・月額・用途）",
+      "name": "有料サービスの一覧",
       "method": "文書",
       "scoring": {
         "type": "info",
@@ -3086,6 +3913,12 @@
       "frequency": [
         "half-yearly"
       ],
+      "evidence_parts": [
+        {
+          "frequency": "half-yearly",
+          "freshness": "periodic"
+        }
+      ],
       "kind": [
         "human"
       ],
@@ -3096,7 +3929,7 @@
     {
       "id": "FIN-04",
       "domain": "D13",
-      "name": "評価の AI 項目が使ったトークンが予算以内",
+      "name": "評価の AI 項目のトークン",
       "refs": "CE",
       "method": "評価の実行記録",
       "scoring": {
@@ -3109,6 +3942,12 @@
       "frequency": [
         "monthly"
       ],
+      "evidence_parts": [
+        {
+          "frequency": "monthly",
+          "freshness": "periodic"
+        }
+      ],
       "kind": [
         "machine"
       ],
@@ -3119,7 +3958,7 @@
     {
       "id": "FIN-05",
       "domain": "D13",
-      "name": "店あたりの原価を実測",
+      "name": "店あたりの原価",
       "purpose": "料金の判断に実績が要る（Codex）",
       "refs": "SWEBOK Economics",
       "method": "請求額 ÷ 使っている店の数",
@@ -3132,6 +3971,12 @@
       "severity": "info",
       "frequency": [
         "quarterly"
+      ],
+      "evidence_parts": [
+        {
+          "frequency": "quarterly",
+          "freshness": "periodic"
+        }
       ],
       "kind": [
         "human"
@@ -3153,6 +3998,12 @@
       "severity": "medium",
       "frequency": [
         "quarterly"
+      ],
+      "evidence_parts": [
+        {
+          "frequency": "quarterly",
+          "freshness": "periodic"
+        }
       ],
       "kind": [
         "human"

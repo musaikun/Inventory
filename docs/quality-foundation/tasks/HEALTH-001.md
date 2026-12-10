@@ -2,7 +2,7 @@
 
 - 状態の正本は [`../task-list.md`](../task-list.md)
 - 起点: User 2026-12-10「継続的に品質・開発基盤・セキュリティ・設計・運用・AI 開発環境の成熟度を測る仕組み」。読み取りだけの調査と設計提案のあと、User が承認（D-072）
-- 決まり: [`docs/health-assessment.md`](../../health-assessment.md)。項目と配点の正本: `quality/rubric.json`（2.0.0・13領域・111項目（点が付くもの87）・ゲート8つ）
+- 決まり: [`docs/health-assessment.md`](../../health-assessment.md)。項目と配点の正本: `quality/rubric.json`（3.0.0・13領域・113項目（点が付くもの87）・ゲート8つ）
 - 進め方: 各 Phase の終わりに User の承認を取って次へ進む。どこで止めても、それまでの分は単独で役に立つ
 
 ## Phase
@@ -18,8 +18,16 @@
     評価の時刻を入力に、unknown に理由、B・T・R・C を数値の欄で、ゲートを4つの状態に、受容をアドバイザリ単位に（`rubric-changelog.md`）
   - 原典: ISO 25010（9特性・一部）・DSOMM の6次元・Scorecard v5.7.0 と重み・ASVS 5.0.0 の17章・WCAG 2.2 を Codex が確かめた（`sources.json`）
   - Phase 1 の範囲: 今ある検査の結果から採れる15〜20項目だけ作る。完了の条件は「固定した少数の証拠で同じ点が出る・欠測が合格にならない・重大な回帰が総合に隠れない」
-- [ ] **1. 骨格**: `scripts/health`（日次の採点・出力・既存の検査の集約・DORA の近似・ブランチの保護の読み取り）、`health.yml`（日次）、
-  R2 `health/` への書き込み、`docs-to-obsidian.yml` に `--exclude 'health/**'`（**必須**: 足さないと結果が消える）、`HEALTH.md`
+- [x] **0c. 2回目の見直し**（2026-12-10）: Codex と Claude の2回目の見直しを User が承認して 3.0.0 に
+  - User の判断: 正式公開での受容は依存（G-SEC-2）だけ許す。関門の変更の検知器は完全な独立を求めず、最後の成功の監視と自分のファイルの検知で足す
+  - 直したもの: 入れ忘れた REQ-05（D-027）・QA-09（テストの skip）・ゲートを必須の証拠の台帳で判定・証拠の部分ごとの鮮度・対象外の誤り・同期の必須ケースを分ける・CICD-02 の分母（`rubric-changelog.md`）
+- [ ] **1. 骨格**: 最初に**基準の検査**（ID の重複・参照切れ・重みの合計・採点の種類ごとの欄・na と on_empty の整合・ゲートの状態・影響の上限。
+  雛形は今回の生成で使った検査）。次に `scripts/health`（日次の採点・出力）、`health.yml`（日次）、R2 `health/` への書き込み、
+  `docs-to-obsidian.yml` に `--exclude 'health/**'`（**必須**: 足さないと結果が消える）、`HEALTH.md`
+  - 最初に作る19項目（Codex 案）: SDD-01・ARCH-01・ARCH-02・CODE-01・DATA-07・UX-02・DOCS-01・DOCS-03・DOCS-04（参考）・DOCS-06・AGENT-02・
+    QA-01（参考）・SUPP-04・SUPP-05・CICD-10・CICD-11（参考）・DX-02・DX-03・PERF-04。CICD-01 は保護の設定だけ先に読める（検知がそろうまで合格は出ない）
+  - Actions から個々のテストの結果が取れなければ、隔離したローカルで対象を指定して走らせるか、unknown にする
+  - 完了の条件: 固定した証拠で同じ点が出る・欠測が合格にならない・既知の違反／欠測／有効な受容がそれぞれゲートの表示に正しく出る（固定の証拠の組で test する）
 - [ ] **2. 守り**: develop のルールセット（force push・削除の禁止）と関門の定義ファイルの変更の検知、GitHub の設定（secret scanning・push protection・Dependabot alerts・CodeQL。**User の操作**）、
   Scorecard・gitleaks・actionlint、ESLint の不具合の型、G-SEC-2・G-DATA-1 を preflight と関門へ、Actions の SHA 固定、下の「見つけたこと」の修正
 - [ ] **3. 画面の品質**: axe（撮影に足す）・Lighthouse CI・coverage・WebKit の smoke・bundle の予算
