@@ -1,6 +1,6 @@
 {
   "$comment": "継続的な品質の測定の基準（正本）。読み方・変え方は docs/health-assessment.md。項目を変えたら version を上げ、quality/rubric-changelog.md に理由を書く",
-  "version": "3.2.0",
+  "version": "3.3.0",
   "date": "2026-12-10",
   "decision": "D-072",
   "scoring": {
@@ -549,6 +549,14 @@
       "note": "基準の版 0（20領域）の値。2.0.0（13領域）とは比べない。値は tasks/HEALTH-001.md"
     }
   },
+  "assumptions": [
+    {
+      "id": "A-1",
+      "what": "リポジトリが公開（public）",
+      "why": "ルールセット（G-CHG-1）・CodeQL（G-SEC-3）・secret scanning と push protection（G-SEC-1）・Scorecard が無料で使え、Actions の分数に枠が無いことを前提にしている。private の GitHub Free では、これらが使えないか有料で、Actions は月2,000分の枠になる",
+      "check": "日次の採点が API で visibility を読む。public でなければ、全体の表示の一番上に「前提が崩れている」と出し issue にする（点は変えない）"
+    }
+  ],
   "enforcement": {
     "$comment": "どこで止めるか（User 判断 2026-12-10）。開発の速さを落とさない",
     "develop_push": "止めない。止めるのは今の関門（Develop Preview）だけ",

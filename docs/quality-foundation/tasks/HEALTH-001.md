@@ -2,7 +2,7 @@
 
 - 状態の正本は [`../task-list.md`](../task-list.md)
 - 起点: User 2026-12-10「継続的に品質・開発基盤・セキュリティ・設計・運用・AI 開発環境の成熟度を測る仕組み」。読み取りだけの調査と設計提案のあと、User が承認（D-072）
-- 決まり: [`docs/health-assessment.md`](../../health-assessment.md)。項目と配点の正本: `quality/rubric.json`（3.2.0・13領域・113項目（点が付くもの87）・証拠の部分124・ゲート8つ）
+- 決まり: [`docs/health-assessment.md`](../../health-assessment.md)。項目と配点の正本: `quality/rubric.json`（3.3.0・13領域・113項目（点が付くもの87）・証拠の部分124・ゲート8つ）
 - 進め方: 各 Phase の終わりに User の承認を取って次へ進む。どこで止めても、それまでの分は単独で役に立つ
 
 ## Phase
@@ -49,9 +49,18 @@
 | 本番依存の high 2件 | `npm audit --omit=dev`（app）: dompurify・pdfjs-dist。pdfjs-dist は受容済み。dompurify は直し方を調べる | SUPP-01・G-SEC-2 |
 | 関門の E2E の設定が本番と違う | E2E は `CONFIG_SPLIT=on`（`e2e/scripts/start-worker.sh`）、本番の `wrangler.toml` は `dual` | QA-08 |
 | E2E の起動が確かめずに消す | `start-worker.sh` が `E2E_STATE_DIR` のフォルダを確かめずに `rm -rf` | DX-01 |
-| 手元と CI の差 | `.nvmrc`・`engines` が無い（CI は Node 24）。Worker の ESLint が `dist/` を除外していない | DX-02・DX-03 |
+| 手元と CI の差 | `.nvmrc`・`engines` が無い（CI は Node 24）。（Worker の ESLint の `dist/` は誤りだった: Worker は `dist/` を作らず、出力の `.wrangler/` は除外済み。試しの測定で確かめた） | DX-02 |
 | Actions の固定 | `uses:` 44箇所すべてタグ指定 | SUPP-04 |
 | 復旧・切り戻しの演習なし | 手順書は下書き（本番実行不可と明記） | SRE-03・SRE-04・SRE-06 |
+
+| リポジトリが一時 private だった | 2026-12-10 の試しの測定で、GitHub Free の private と分かった。ルールセット・CodeQL・push protection が無料で使えず、Actions は直近7日で少なくとも約2,500分（無料枠は月2,000分）。User が同じ日に public に戻した | 基準の前提 A-1 |
+
+## 試しの測定（2026-12-10・基準 3.2.0・`0ac10f92`・手作業）
+
+Phase 1 の前に、今ある検査で採れる17項目とゲートを手で測った（リポジトリは変えていない）。
+総合 確定 **14.5（E）**・上限 96.6・確認率 18%。不合格は UX-02（拡大の禁止）・SUPP-04（SHA 固定 0/44）・DX-02（Node の版）・CICD-01（保護なし）。
+ゲート: 不合格 G-CHG-1・G-SEC-2（App の dompurify の high。pdfjs-dist は受容・緩和のテストは HEAD で緑）、未確認 G-SEC-1・3・4・G-DATA-1・2、G-DATA-3 は公開時だけ。
+参考: 関門の初回の失敗率 22%（直近30日・15/68）。この値は正式な初回ではない（採点の関数がまだ無い）
 
 ## 基準点（四半期の層・基準の版 0）
 
