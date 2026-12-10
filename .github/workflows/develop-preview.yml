@@ -153,6 +153,10 @@ jobs:
       - name: Docs check
         run: node scripts/check-docs-links.mjs
 
+      # ファイルの行数の上限と依存の向き（ci.yml と同じ検査・HARN-001）
+      - name: Code structure
+        run: node scripts/check-structure.mjs
+
       # 先に lint の no-undef を回す
       - name: Install and test Worker
         working-directory: worker

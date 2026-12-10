@@ -36,6 +36,7 @@ develop の画面は本番として使っている。CI は本番へ出す前の
 | 画面の最小確認 | `e2e/tests/smoke.spec.js`（2本） | 起動する、登録→棚卸を数えて完了→別の端末でログインできる |
 | 名前の定義漏れ | ESLint の `no-undef` だけ（`app/eslint.config.mjs`・`worker/eslint.config.mjs`・`shared/eslint.config.mjs`。shared は worker の lint から回る）。`app` の `test:gate`・`worker` の `npm test` の先頭で回る（User 2026-12-06） | 掃除で消した import の名前がまだ使われていて、画面は開けても押すと止まる（TEST-003 の再読み込みの不具合） |
 | 画面とサーバーの約束 | `scripts/check-api-contract.mjs`（Worker のテストでも同じ作業ツリーを1回突き合わせる） | 本番に出ている画面が呼ぶ経路を、Worker から先に消さない。新しい画面が呼ぶ経路が本番 Worker に無いうちは画面を出さない |
+| コードの形 | `scripts/check-structure.mjs` | 新しいファイルは500行まで、記録済みの大きなファイルは増やさない、shared・app・worker の依存の向き（HARN-001） |
 | docs の検査 | `scripts/check-docs-links.mjs` | リンク切れ・主要ファイル一覧の実在。文書の鮮度（`scripts/status.mjs --check`）は `ci.yml` で警告だけ出し、止めない |
 
 芯のテストで必ず確かめる観点（新しい API・テーブル・同期のメッセージを足したら、該当するものを足す）:

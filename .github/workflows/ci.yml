@@ -75,6 +75,9 @@ jobs:
           node-version: 24
       - name: Links, key file list, session file names
         run: node scripts/check-docs-links.mjs
+      # ファイルの行数の上限（大きなファイルは増やさない）と依存の向き（HARN-001）
+      - name: Code structure
+        run: node scripts/check-structure.mjs
       # 文書の鮮度（DOC-006）。警告だけで止めない。古い候補は status の一覧に出る
       - name: Docs freshness (warning only)
         continue-on-error: true

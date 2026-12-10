@@ -157,6 +157,10 @@ rename・削除したら同じcommitでこの一覧も直す。
 - API の経路を足した・消した: `node scripts/check-api-contract.mjs`（画面が呼ぶ経路が Worker に全部あるか）。
   Worker の経路が `docs/api-design.md` に全部載っているかは `check-docs-links.mjs` が見る
 - docsを触ったら: `node scripts/check-docs-links.mjs`（相対リンク切れ・主要ファイル一覧の実在）
+- コードを触ったら: `node scripts/check-structure.mjs`（関門）。新しいファイルは500行まで。
+  もう大きいファイル（`scripts/structure-baseline.json`）は増やさない。足すときは役目ごとに別のファイルへ分ける。
+  減らしたら `--update` で記録を下げて同じ commit に入れる。shared/ は app・worker を読まず、app と worker は互いを読まない。
+  どうしても増やすときは記録を手で上げ、理由を commit に書く
 - E2E: `cd e2e && npm ci && npm run test:gate`（core＋smoke。ローカルWorker=Miniflare＋ブラウザ。本番D1に触れない。詳細 `docs/standards/testing.md`）
   - 根幹（記録・認証・権限・同期のプロトコル）だけなら `npm run test:core`。画面を通さないので UI を変えても直さない。
     API・D1・RoomDO の約束を変えたら、`e2e/tests/core/` も同じタスクで直す

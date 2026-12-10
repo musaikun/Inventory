@@ -45,6 +45,7 @@ develop-preview は `e2e`・`worker-unit`・`app-unit`・`app-build` を同時�
 | App（芯） | `app`: `npm run test:gate` → `npm run build` | ○ | 先に ESLint `no-undef`。`src/components/**` と `src/App.*.test.js` を除く Vitest と本番 build |
 | E2E | `e2e`: `npm run test:gate` | ○ | `tests/core/`（画面なしで HTTP・WS。記録・認証・権限・同期）と `tests/smoke.spec.js`（起動・登録→棚卸完了→別端末ログイン）。ローカル Worker（Miniflare）で毎回まっさらな D1 |
 | docs | `node scripts/check-docs-links.mjs` | ○ | リンク切れ（見出しへのリンクも）・文書の数値と `constants.js`（数のすぐ後に定数の名前があるもの）・Worker の経路が api-design に全部載っているか・主要ファイル一覧・セッション記録のファイル名。`ci.yml` では鮮度（`status.mjs --check`。文書の古い候補・止まった進行中・残った作業記録・本番済みの「更新待ち」・ずれた行番号・D-072 からの「結果」の無い判断）も警告だけで出す。本番の commit は `gh` で Production Backend の最後の apply から読む（`actions: read`） |
+| コードの形 | `node scripts/check-structure.mjs`（docs job と Worker の job） | ○ | 新しいファイルは500行まで。記録済みの大きなファイル（`scripts/structure-baseline.json`）は増やさない・減ったら記録も下げる。依存の向き（shared は app・worker を読まない、app と worker は互いを読まない。test は除く）（HARN-001） |
 | 画面のテスト | `ui-tests`: `npm run test:ui`・`E2E_UI_ONLY=1 npx playwright test` | × | 落ちても止めない。job summary と warning に出る。落ちたら直すか消すかを決める |
 
 - E2E はローカル Worker で回す。本番・Pro Review の Worker/D1/DO は通さない。公開 URL への自動 smoke・自動 rollback は無い
@@ -128,6 +129,8 @@ Worker が消えても（2026-09-18 Pro Review）、許可 origin がずれて�
 .github/workflows/*.yml        # 上の7本
 scripts/check-api-contract.mjs # 画面が呼ぶ経路が Worker に全部あるか
 scripts/check-docs-links.mjs   # docs 検査
+scripts/check-structure.mjs    # ファイルの行数の上限・依存の向き（HARN-001）
+scripts/structure-baseline.json # 上限を超えている既存ファイルの今の行数（増やさない）
 scripts/status.mjs             # 状況の1枚・鮮度の検査（DOC-006）
 scripts/health-check.sh        # 死活確認
 scripts/preflight-prod.sh      # 本番 D1 の読むだけ確認（Production Backend の preflight）
