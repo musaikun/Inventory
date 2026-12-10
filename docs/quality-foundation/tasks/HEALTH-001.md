@@ -37,11 +37,15 @@
   - 完了の条件: 固定した証拠で同じ点が出る・欠測が合格にならない・既知の違反／欠測／有効な受容がそれぞれゲートの表示に正しく出る（固定の証拠の組で test する）
   - **作ったもの（2026-12-10）**: `scripts/health/`（基準の検査・採点・集める3つ・表示・実行）、`quality-measure.yml`、
     `docs-to-obsidian.yml` の `--exclude 'health/**'`、許す差の一覧 `quality/e2e-config-allow.json`（QA-08）・`quality/test-skips.json`（QA-09）。
-    テスト20件（採点の固定データ13・集め方の固定ファイルと偽の API 7）。集める項目は計画の19に QA-08・QA-09・CICD-07・KM-01・KM-03・CTX-01・AGENT-02・SUPP-01・CICD-01 ①を足した27項目
+    テスト20件（採点の固定データ13・集め方の固定ファイルと偽の API 7。下の依頼で23件）。集める項目は計画の19に QA-08・QA-09・CICD-07・KM-01・KM-03・CTX-01・AGENT-02・SUPP-01・CICD-01 ①を足した27項目
   - 手元の1回目（`40d14562`・基準 3.3.1）: 総合 確定 **24.1（E）**・上限 94.5・確認率 30%・公開保留。
     不合格 UX-02・QA-08・SUPP-04・CICD-07・DX-02、ゲート G-CHG-1 不合格・G-SEC-2 受容つき合格・他は未確認（未実装）。
     参考: 関門の初回の失敗率 16.8%（直近30日・28/167。取り消し61は除く）・毎回読む量 328行
-  - 残り: Actions での初回の実行（R2 への写しと issue を確かめる）
+  - Codex の依頼（2026-12-10）で固定したもの: 部分が混ざる項目（B は確かめた違反＋欠測で fail、合格＋欠測で unknown。T・R・C はそろうまで unknown）と、
+    台帳つきのゲート（台帳が無い → unknown・照合先のケースが台帳に無い → fail・台帳は完全で実行の証拠が無い → unknown）。
+    照合先の定義は `health-assessment.md` §5。テスト23件。unknown の項目は欠けた部分と理由（`missing`）を持つ
+  - 残り: Actions での初回の実行（R2 への写しと issue を確かめる。セッションからは起動できない＝403。定時 21:41 UTC か User の手動）。
+    実際の台帳（authz・data）と照合先の数え上げは Phase 4
 - [ ] **2. 守り**: develop のルールセット（force push・削除の禁止）と関門の定義ファイルの変更の検知、GitHub の設定（secret scanning・push protection・Dependabot alerts・CodeQL。**User の操作**）、
   Scorecard・gitleaks・actionlint、ESLint の不具合の型、G-SEC-2・G-DATA-1 を preflight と関門へ、Actions の SHA 固定、下の「見つけたこと」の修正
 - [ ] **3. 画面の品質**: axe（撮影に足す）・Lighthouse CI・coverage・WebKit の smoke・bundle の予算

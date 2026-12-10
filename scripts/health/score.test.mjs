@@ -138,3 +138,91 @@ test('全項目が対象外の領域は外し、重みを残りに配る', () =>
   assert.equal(r.domains.find((d) => d.id === 'Y').na, true)
   assert.equal(r.overall.confirmed, 100)
 })
+
+// ---- Codex の依頼（2026-12-10）: 証拠が混ざるときの採点と、台帳の欠けを固定する ----
+const perms = (a) => (a.length <= 1 ? [a] : a.flatMap((x, i) => perms([...a.slice(0, i), ...a.slice(i + 1)]).map((p) => [x, ...p])))
+const domain = (r, id) => r.domains.find((d) => d.id === id)
+
+test('複数の部分の B: 既知の違反＋欠測は fail（確認済み・上限も下がる）、合格＋欠測は unknown（欠けた部分を残す）', () => {
+  const failPlusMissing = [ev('SEC-09.diff', { pass: false }), ev('SEC-09.history', { pass: true })]
+  const r = run(failPlusMissing)
+  assert.equal(item(r, 'SEC-09').status, 'fail')
+  assert.equal(item(r, 'SEC-09').s, 0)
+  const d = domain(r, 'D08'), none = domain(run([]), 'D08')
+  assert.ok(d.coverage > none.coverage) // fail は確かめた側に数える
+  assert.ok(d.upper < none.upper) // 上限から外れる
+  assert.equal(d.confirmed, 0)
+
+  const passPlusMissing = run([ev('SEC-09.diff', { pass: true }), ev('SEC-09.history', { pass: true })])
+  const u = item(passPlusMissing, 'SEC-09')
+  assert.equal(u.status, 'unknown')
+  assert.equal(u.s, 0)
+  assert.deepEqual(u.missing, [{ part: 'SEC-09.alerts', reason: 'not_implemented' }])
+  assert.equal(domain(passPlusMissing, 'D08').upper, 100) // 合格の見込みは残る
+  assert.equal(domain(passPlusMissing, 'D08').coverage, 0)
+
+  // 並び順を全部変えても同じ（3つの部分 × 違反・合格・欠測の組）
+  const set = [ev('SEC-09.diff', { pass: false }), ev('SEC-09.history', { pass: true }), ev('SDD-01.push', { pass: true })]
+  const first = run(set)
+  for (const p of perms(set)) assert.deepEqual(run(p), first)
+})
+
+test('T の CICD-01: ①の違反＋②の欠測は unknown（点はゲート G-CHG-1 の fail で見せる）', () => {
+  const r = run([ev('CICD-01.ruleset', { pass: false })])
+  assert.equal(item(r, 'CICD-01').status, 'unknown')
+  assert.deepEqual(item(r, 'CICD-01').missing.map((m) => m.part), ['CICD-01.detector', 'CICD-01.events', 'CICD-01.trial'])
+  assert.equal(gate(r, 'G-CHG-1').state, 'fail')
+})
+
+// 仮の台帳（Phase 1 の固定データ）。expected = 台帳の外から数えたあるべきケース、cases = 台帳に載ったケース
+const AUTHZ = 'quality/authz-cases.json', DATA = 'quality/data-cases.json'
+const fullLedgers = () => ({
+  [AUTHZ]: {
+    expected: { read: ['r1', 'r2'], write: ['w1'], websocket: ['ws1'], store_boundary: ['b1'], revocation: ['v1'] },
+    cases: { read: ['r2', 'r1'], write: ['w1'], websocket: ['ws1'], store_boundary: ['b1'], revocation: ['v1'] },
+  },
+  [DATA]: { expected: { tamper: ['t1'], deletion: ['d1'], finalize: ['f1'] }, cases: { tamper: ['t1'], deletion: ['d1'], finalize: ['f1'] } },
+})
+const green = (ids) => ({ cases: Object.fromEntries(ids.map((i) => [i, 'pass'])) })
+const authzRuns = () => [ev('SEC-04.run', green(['r1', 'r2', 'w1', 'ws1'])), ev('SEC-16.run', green(['b1', 'v1'])), ev('SEC-04.ledger', { pass: true })]
+const dataRuns = () => [ev('DATA-02.run', green(['t1'])), ev('DATA-03.run', green(['d1'])), ev('DATA-10.run', green(['f1']))]
+const res = (r, g, id) => gate(r, g).results.find((x) => x.id === id)
+
+test('台帳: 無い → unknown・ケースの欠けが確かめられた → fail・台帳は完全で実行の証拠が無い → unknown', () => {
+  // 1. 台帳がまだ無い（テストが全部緑でも合格にしない）
+  const noLedger = run([...authzRuns(), ...dataRuns()])
+  assert.equal(gate(noLedger, 'G-SEC-4').state, 'unknown')
+  assert.equal(res(noLedger, 'G-SEC-4', 'G-SEC-4.R1').missing, 'ledger')
+  assert.equal(gate(noLedger, 'G-DATA-2').state, 'unknown')
+
+  // 2. 台帳から必須ケースが抜けた → 残りが全部緑でも fail。実行の証拠が無くても fail が先
+  const holed = fullLedgers()
+  holed[AUTHZ].cases.read = ['r1']
+  holed[DATA].cases.deletion = []
+  const a = run([...authzRuns(), ...dataRuns()], { ledgers: holed })
+  assert.equal(gate(a, 'G-SEC-4').state, 'fail')
+  assert.deepEqual(res(a, 'G-SEC-4', 'G-SEC-4.R1').absent_cases, ['r2'])
+  assert.equal(gate(a, 'G-DATA-2').state, 'fail')
+  assert.deepEqual(res(a, 'G-DATA-2', 'G-DATA-2.R2').absent_cases, ['d1'])
+  assert.equal(gate(run([], { ledgers: holed }), 'G-SEC-4').state, 'fail')
+
+  // 3. 台帳は完全だが、実行の証拠が無い・ケースの結果が欠ける → unknown
+  const noRun = run([ev('SEC-04.ledger', { pass: true })], { ledgers: fullLedgers() })
+  assert.equal(gate(noRun, 'G-SEC-4').state, 'unknown')
+  assert.equal(res(noRun, 'G-SEC-4', 'G-SEC-4.R1').missing, 'run')
+  const partial = run([ev('SEC-04.run', green(['r1', 'w1', 'ws1'])), ev('SEC-16.run', green(['b1', 'v1'])), ev('SEC-04.ledger', { pass: true })], { ledgers: fullLedgers() })
+  assert.equal(gate(partial, 'G-SEC-4').state, 'unknown')
+  assert.deepEqual(res(partial, 'G-SEC-4', 'G-SEC-4.R1').not_run_cases, ['r2'])
+
+  // 台帳が完全で全ケースが緑 → pass。1件 fail → fail
+  const ok = run([...authzRuns(), ...dataRuns()], { ledgers: fullLedgers() })
+  assert.equal(gate(ok, 'G-SEC-4').state, 'pass')
+  assert.equal(gate(ok, 'G-DATA-2').state, 'pass')
+  const broken = run([...authzRuns().slice(1), ev('SEC-04.run', { cases: { ...green(['r1', 'r2', 'ws1']).cases, w1: 'fail' } }), ...dataRuns()], { ledgers: fullLedgers() })
+  assert.deepEqual(res(broken, 'G-SEC-4', 'G-SEC-4.R1'), { id: 'G-SEC-4.R1', state: 'fail', failed_cases: ['w1'] })
+
+  // 台帳は指紋に入り、証拠の並び順では変わらない
+  assert.notEqual(ok.fingerprint, run([...authzRuns(), ...dataRuns()], { ledgers: holed }).fingerprint)
+  const list = [...authzRuns(), ...dataRuns()]
+  for (const p of perms(list.slice(0, 4))) assert.deepEqual(run([...p, ...list.slice(4)], { ledgers: fullLedgers() }), ok)
+})

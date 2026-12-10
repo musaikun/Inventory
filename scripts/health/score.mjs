@@ -4,6 +4,8 @@
 //   score({ rubric, context, as_of, target: { sha, env }, evidence, collected, acceptedRisks, assumptions, inputsHash })
 //   evidence  … 証拠の候補（1件 = 1つの部分）。{ part, sha, env?, artifact?, collected_at, provenance, run_id?, attempt?, status: 'ok'|'error', value, hash }
 //   collected … この回に集めようとした部分の ID（集めようとして証拠が無ければ not_run、集めていなければ not_implemented）
+//   ledgers   … 必須ケースの台帳（ゲートの required の ledger）。{ [path]: { expected: { 区分: [ケース ID] }, cases: { 区分: [ケース ID] } } }
+//               expected = 照合先（台帳の外から数え上げた、あるべきケース）、cases = 台帳に載っているケース。無い台帳は欠測
 import { createHash } from 'node:crypto'
 
 const DAY = 86400000
@@ -107,7 +109,7 @@ function combine(item, picked) {
 }
 
 export function score(input) {
-  const { rubric, context = 'daily', as_of, target, evidence = [], collected = [], acceptedRisks, assumptions = {} } = input
+  const { rubric, context = 'daily', as_of, target, evidence = [], collected = [], acceptedRisks, assumptions = {}, ledgers = {} } = input
   const S = rubric.scoring
   const collectedSet = new Set(collected)
   const sorted = [...evidence].sort((a, b) => (evidenceHash(a) < evidenceHash(b) ? -1 : 1))
@@ -154,7 +156,7 @@ export function score(input) {
     if (!scored) { items.push({ ...base, status: 'info', value: value ?? picked.find((p) => p.ev)?.ev.value ?? null, reason: missing[0]?.reason }); continue }
     if (s === null || s === undefined) {
       const reason = missing[0]?.reason ?? 'error'
-      items.push({ ...base, status: 'unknown', reason, s: 0 })
+      items.push({ ...base, status: 'unknown', reason, s: 0, missing: missing.map((p) => ({ part: p.part.id, ...(p.artifact ? { artifact: p.artifact } : {}), reason: p.reason })) })
     } else {
       items.push({ ...base, status: statusOf(s), s, value: value ?? undefined, provenance: prov })
     }
@@ -200,12 +202,32 @@ export function score(input) {
 
   // ---- ゲート（gate_rule） ----
   const partById = new Map(rubric.items.flatMap((i) => i.evidence_parts.map((p) => [p.id, p])))
+  // 台帳つきの必須（gate_rule）: 台帳が無い → unknown ／ 照合先にあるケースが台帳に無い → fail（走った結果によらない）／
+  // 台帳は完全で、要るケースの結果が fail → fail ／ 結果が欠ける → unknown ／ 全部 pass → pass
+  const ledgerResult = (q, part) => {
+    const L = ledgers[q.ledger]
+    const r = (state, extra) => ({ id: q.id, state, ...extra })
+    if (!L) return r('unknown', { reason: 'not_implemented', missing: 'ledger' })
+    if (q.sections.some((sec) => !Array.isArray(L.expected?.[sec]))) return r('unknown', { reason: 'not_implemented', missing: 'expected' })
+    const expected = q.sections.flatMap((sec) => L.expected[sec])
+    const listed = new Set(q.sections.flatMap((sec) => L.cases?.[sec] ?? []))
+    const absent = expected.filter((id) => !listed.has(id)).sort()
+    if (absent.length) return r('fail', { absent_cases: absent })
+    const { ev, reason } = pick(part)
+    if (!ev) return r('unknown', { reason, missing: 'run' })
+    const got = ev.value?.cases ?? {}
+    const failed = expected.filter((id) => got[id] === 'fail').sort()
+    if (failed.length) return r('fail', { failed_cases: failed })
+    const notRun = expected.filter((id) => got[id] !== 'pass').sort()
+    return notRun.length ? r('unknown', { reason: 'not_run', missing: 'cases', not_run_cases: notRun }) : r('pass')
+  }
   const gates = rubric.gates.map((g) => {
     const reqs = g.required.filter((q) => q.contexts.includes(context))
     if (!reqs.length) return { id: g.id, name: g.name, state: 'not_judged' }
     const results = reqs.flatMap((q) => {
       const part = partById.get(q.part)
       const arts = q.per_artifact ? rubric.artifacts.map((a) => a.id) : [undefined]
+      if (q.ledger) return [ledgerResult(q, part)]
       return arts.map((a) => {
         const { ev, reason } = pick(part, a)
         if (!ev) return { id: q.id, artifact: a, state: 'unknown', reason }
@@ -226,6 +248,7 @@ export function score(input) {
     as_of, context, target, rubric_sha256: input.rubricHash ?? sha256(canonical(rubric)),
     accepted_sha256: sha256(canonical(acceptedRisks ?? {})), attestations_sha256: sha256(canonical(input.attestations ?? {})),
     used: [...new Set(used.map((u) => u.hash))].sort(),
+    ledgers_sha256: sha256(canonical(ledgers)),
     tools: input.tools ?? {}, assumptions,
   }))
 
