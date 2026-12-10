@@ -1,11 +1,10 @@
 ---
 summary: 複数 agent が並行するときの決まり
 status: 規範
+reviewed: 2026-12-10
 ---
 
 # 共同作業ルール
-
-最終更新: 2026-11-02
 
 読む順番、検証コマンド、version、push の権限は [`AGENTS.md`](../../AGENTS.md) を正とします（D-029）。
 ここには複数のセッション・agentが並行して作業するときの決まりだけを置きます。
@@ -16,7 +15,7 @@ status: 規範
 2. `AGENTS.md` の「読む順番」の段階1を読む。
 3. 対象タスクを一つ選び、`task-list.md`（状態の正本）の状態と担当を更新する。
    詳細と作業記録は `tasks/<ID>.md` に置く。優先度・状態・担当は`task-list.md`だけで管理する。
-4. User の判断で結果が変わる不明点は、実装前に User へ確認する。決まったら `decisions.md` へ記録する。
+4. User の判断で結果が変わる不明点は、実装前に User へ確認する。決まったら `decisions/D-0xx.md` を足し、`decisions.md` の一覧へ1行足す。
 
 ## 実装
 
@@ -33,15 +32,15 @@ status: 規範
 コマンドは `AGENTS.md` の「コミット前の検証」。App と Worker は個別に実行して結果を報告する。
 
 - 依存を変えたら `npm audit --omit=dev` と `npm outdated` も見る。
-- `TEST-002`のcritical integration/E2Eが残る間は、unit test成功だけで同タスクを完了にしない。
+- push したら CI の結果を確かめてから終える。関門が赤なら新しい作業より先に直す（[テストの基準](../standards/testing.md)）。
 - 既知失敗が残る場合は「全件成功」と表現しない。
 
 ## 完了・引き継ぎ
 
 1. タスクの完了条件を確認し、検証結果を `tasks/<ID>.md` に記録する。
 2. API、DB、認可、ユーザー操作、運用が変わった場合は関連文書を同じタスクで更新する（D-028）。
-3. `task-list.md` の状態を `レビュー待ち` または `完了` にする。完了した `tasks/<ID>.md` はそのまま残し、
-   `task-list.md` の「完了」表へ行を移す（詳細fileの移動・集約はしない）。
+3. 未検証が残るなら `task-list.md` の状態を `レビュー待ち` にする。完了したら行を消す（DOC-006）。
+   完了した `tasks/<ID>.md` は、残すべき既知の課題を現行文書（sync-spec・security-review など）へ、事故を [lessons](../lessons.md) へ移してから消す。
 4. `sessions/` に新しいファイルを作り、変更、検証、残件、次の一手を書く（D-033）。
 5. 未追跡ファイルと意図しない差分がないか `git status` で確認する。
 

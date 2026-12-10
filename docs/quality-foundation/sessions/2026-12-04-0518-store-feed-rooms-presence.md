@@ -8,4 +8,4 @@
 - 検証: worker vitest 875 passed、e2e `core/store-feed.spec.js` 4 passed、app vitest 2420 passed・build OK・E2E 全体 53 passed、docs検査 OK
 - version: 0.261.0
 - 残件: 段3（在庫の数・連絡）。本番は Worker の反映（User）
-- 詳細: [SYNC-001](../tasks/SYNC-001.md)、仕様 `docs/sync-spec.md`
+- 詳細: SYNC-001、仕様 `docs/sync-spec.md`

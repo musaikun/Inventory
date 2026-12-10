@@ -7,4 +7,4 @@
 - 検証: worker vitest 875 passed、e2e `core/store-feed.spec.js` 5 passed、app vitest 2420 passed・build OK・E2E 全体 54 passed、docs検査 OK
 - version: 0.262.0
 - 残件: SYNC-001 完了。本番は migration 0041 → Worker の反映（User）。常時接続（DO）は Worker の反映で作られる
-- 詳細: [SYNC-001](../tasks/SYNC-001.md)、仕様 `docs/sync-spec.md`
+- 詳細: SYNC-001、仕様 `docs/sync-spec.md`

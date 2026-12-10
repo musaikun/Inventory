@@ -8,7 +8,7 @@ covers:
 # データモデルの将来設計（スケーラビリティ）— たたき台 v2
 
 - 状態: **User確認待ち**（[提案箱 2026-12-03](proposals.md)）。採用されるまで現行仕様ではない。実schemaの正は `worker/migrations/`
-- 作業: [CAP-001](quality-foundation/tasks/CAP-001.md)
+- 作業: [CAP-001](quality-foundation/decisions/D-059.md)
 - 前提（User 2026-12-03）:
   - 将来、発注が頻繁に記録されれば、品目ごとに「何曜日に発注しているか」・シーズンを使う（天気・温度は**未定の構想**。設計では塞がないことだけ決める）
   - 帳票（納品書・請求書・発注書・税務やHACCPの書類）を品目と結びつける
@@ -30,7 +30,7 @@ covers:
 | 出勤の記録 5人 | 0.4 MB |
 | **合計（1店1年）** | **約 11 MB** |
 
-品目の設定（[CAP-001](quality-foundation/tasks/CAP-001.md)）は 300品目で 0.2〜0.3 MB。増え方の主役は「出来事」の方。
+品目の設定（[CAP-001](quality-foundation/decisions/D-059.md)）は 300品目で 0.2〜0.3 MB。増え方の主役は「出来事」の方。
 
 ### 上限との関係
 

@@ -14,8 +14,7 @@ status: 索引
 
 現在は[D-027](decisions/D-027.md)により、
 実使用で不足している機能と不具合修正を公開gateより優先します。公開gateは廃止せず後回しです。
-Stripe、trial、TWA、Google Play提出は引き続き保留し、D-021以前の2週間計画は
-履歴として保持します。
+Stripe、trial、TWA、Google Play提出は引き続き保留します。
 
 ## 現在のマイルストーン: Web Free版
 
@@ -36,15 +35,13 @@ ownerと回避策を付けてWeb公開後へ送れる候補です。正式なrel
 | ID | P | 状態 | 担当 | 対象 | 詳細 |
 |---|---:|---|---|---|---|
 | EVAL-001 | P2 | 進行中 | Codex | User依頼による現行アプリの機能・商業評価。実装変更なし | [EVAL-001.md](tasks/EVAL-001.md) |
-| DOC-004 | P2 | 未着手 | 未割当 | 文書の再同期の残り。api-design・sync-spec・test-cases・README・privacy は DOC-006（2026-12-10）で照合済み。残り: test-cases にスタッフ・日誌の手動回帰を足すか、権限の無い端末が `GET /history` を呼ばないようにする（App。ログの雑音だけ）、privacy の操作履歴の件数（200→5,000 の食い違い・User 確認） | [DOC-004.md](tasks/DOC-004.md) |
-| DOC-003 | P2 | レビュー待ち | Claude Code | agent向けdocsの整理（AGENTS.md一本化・段階読み・session log当月化・docsリンク検査）。CI組み込みと鮮度台帳の再監査は残件 | [DOC-003.md](tasks/DOC-003.md) |
+| DOC-004 | P2 | 未着手 | 未割当 | 文書の再同期の残り。api-design・sync-spec・test-cases・README・privacy は DOC-006（2026-12-10）で照合済み。残り: test-cases にスタッフ・日誌の手動回帰を足すか、権限の無い端末が `GET /history` を呼ばないようにする（App。ログの雑音だけ） | [DOC-004.md](tasks/DOC-004.md) |
 | STD-001 | P2 | レビュー待ち | User | 開発基準の整備。フェーズ0（現状確認・過不足の洗い出し）済み。テストの基準は採用・実装済み（D-069: 関門を芯のテスト＋画面の最小確認に絞る・画面とWorkerの経路の突き合わせ・develop ＝ 本番）。AGENTS.md にも反映済み。ピンチ拡大の方針・standards の残りの章は User 判断待ち | [standards-gap-2026-12-06.md](standards-gap-2026-12-06.md) |
 | NFR-001 | P2 | レビュー待ち | User | 非機能要件の文書（`docs/non-functional.md`）。現状は実装から書いた。目標の数値など6点は User 判断待ち（文書末尾の一覧） | [non-functional.md](../non-functional.md) |
 | CF-001 | P2 | 未着手 | 未割当 | Cloudflare の基準（docs/standards/cloudflare.md）とのずれ。小4件（close の返し・秘密の比較・ID・source map）は 0.284.6 で直した（本番 Worker の更新待ち）。残り中4件: 本文の上限・休止で消える依頼・互換日 2025-01-01・索引の確認 | [CF-001.md](tasks/CF-001.md) |
 | CF-002 | P1 | レビュー待ち | User | Wrangler 3 → 4（v3 の保守は 2027年Q1 まで）・wrangler-action v4・Pages の Wrangler の版を固定。E2E の補助を新しい Miniflare に合わせた。関門・E2E 全部・dry-run 済み。本番 Worker を Wrangler 4 で出すのは User のボタン | [CF-002.md](tasks/CF-002.md) |
 | CF-004 | P2 | 保留 | 未割当 | cf への設定の移行（`cf migrate`）。条件がそろったら作業 branch で `--dry-run` から再評価: Wrangler の最後のメジャー版・cf が Pages に対応（または Pages をやめる判断）・DO の更新の issue #903 | [cf 1.0 の調査 §8](../research/cloudflare-cli-1.0.md) |
 | DEP-001 | P2 | 未着手 | 未割当 | 見張りの初回で見つかった依存の更新。`lucide-vue-next` の非推奨（→ `@lucide/vue`）、vite 5→8 など app のメジャー6件、web-push 3→4、手元の Node 22（2027-04-30 で保守終了）、GitHub Actions のメジャー5件（checkout 6→7・setup-node 6→7・cache 4→6・upload-artifact 4→7・download-artifact 4→8）。内容は issue #10 | [OPS-002.md](tasks/OPS-002.md#初回で見つかったこと2026-12-09) |
-| REPO-002 | P2 | レビュー待ち | User | 615a671・0dc97d3をcommit、追加リモート41bc55dも統合。振り分け74 tests・build成功。User依頼により通常pushする | [REPO-002.md](tasks/REPO-002.md) |
 
 ## 次のマイルストーン
 
@@ -70,12 +67,12 @@ Web登録へのtrial適用とStripe/backendの単独公開順はUser判断待ち
 
 ## 保留（P2 / P3）
 
-詳細は [`tasks/backlog.md`](tasks/backlog.md)。スプリント後に優先度を再評価します。
+手を付けるときに `tasks/<ID>.md` を作る。
 
 | ID | P | 状態 | 担当 | 概要 |
 |---|---:|---|---|---|
-| REF-001 | P2 | 保留 | 未割当 | 大型コンポーネントと composable を段階分割 |
-| PERF-001 | P2 | 保留 | 未割当 | フロント bundle を分割 |
+| REF-001 | P2 | 保留 | 未割当 | 大型コンポーネントと composable を段階分割（App.vue・SessionListPage・InventoryTable・useConfig・useSync・RoomDO）。挙動を変えない小さい差分で |
+| PERF-001 | P2 | 保留 | 未割当 | フロント bundle を分割（1 MB 超の chunk 警告。PDF・Excel・分析を遅延 load） |
 
 ## 統合済みの課題（新規IDは作らない）
 
@@ -83,13 +80,9 @@ Web登録へのtrial適用とStripe/backendの単独公開順はUser判断待ち
 
 | 課題 | 統合先 |
 |---|---|
-| CIのNode 20で`node:sqlite`が起動せず、依存packageのengine要件とも不一致 | CI-001 |
-| AppのVitestがWorkerテストを重複実行する問題（分離済み。critical E2E等は未完） | [TEST-002](tasks/TEST-002.md) |
 | `postcss` / `xlsx` の production high 脆弱性 | DEP-001 |
 | TWAでの価格・購入面（D-021のP1） | [PLAY-004](tasks/PLAY-004.md) |
 | plan境界と公開文面の整合（固定Free上限は現在無効） | [WEB-001](tasks/WEB-001.md) |
-| 履歴の端末依存とデータ源の不整合（`R-001` / `F-001`〜`F-004`） | [DATA-002](tasks/DATA-002.md) |
-| ホームを棚卸中心の順路へ戻す画面再編（旧 `UI-002`。実体fileを持たず`UI-001.md`へ誤リンクしていた） | [UI-001](tasks/UI-001.md) |
 
-実使用バグの報告全文・コード根拠・本番D1の調査結果は [`bug-reports.md`](bug-reports.md) に保存しています。
+実使用バグの報告台帳（`bug-reports.md`・2026-07〜08）は 2026-12-10 に消した（全件 DATA-002 へ統合済み。git の履歴で読める）。今は User が会話で報告し、その場でタスクにする。
 

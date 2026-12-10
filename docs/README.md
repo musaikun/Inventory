@@ -34,7 +34,6 @@ Google Play、14日無料体験、Stripe契約は後続マイルストーンで�
 | タスクの状態・優先度・担当 | [タスクボード](quality-foundation/task-list.md) | **状態の唯一の正本** |
 | 採用・変更・廃止した判断 | [判断記録](quality-foundation/decisions.md) | 一覧。本文は `decisions/D-0xx.md`（1件1ファイル） |
 | agentへの指示・読む順番 | [AGENTS.md](../AGENTS.md) | 全agent共通の指示の正本。`CLAUDE.md`は差分だけ（D-029） |
-| 共同作業の入口 | [品質基盤README](quality-foundation/README.md) | 読む順番と再開地点 |
 | 作業規則 | [共同作業ルール](quality-foundation/working-agreement.md) | 競合回避、検証、引き継ぎ |
 | 製品全体の現在地 | [プロジェクト現況](project-status.md) | 現行の短いproduct overview |
 | 法務原文 | [利用規約](legal/terms.md) / [privacy](legal/privacy-policy.md) | 公開HTMLへ同期する原文 |
@@ -56,6 +55,7 @@ Google Play、14日無料体験、Stripe契約は後続マイルストーンで�
 | [db-design-v2.md](db-design-v2.md) | 現行と将来設計が混在。実schemaの正はmigration |
 | [data-model-design.md](data-model-design.md) | 将来のデータモデル（4層・帳票・10,000店）。User確認待ちのたたき台 |
 | [lessons.md](lessons.md) | 事故・ハマりどころと、そこから得た決まり（1件1行） |
+| [ai-usage.md](ai-usage.md) | AI の使い方（いまの形・伸ばせるところ・頼み方の型）。User 向け |
 | [feature-checklist.md](feature-checklist.md) | 新機能・仕様変更の共通DoD |
 | [standards/testing.md](standards/testing.md) | テストの基準。本番の関門は芯のテストと画面の最小確認だけ（D-069） |
 | [standards/cloudflare.md](standards/cloudflare.md) | Cloudflare の基準（Workers・Durable Objects・D1）。公式のベストプラクティスから選んだ決まりと、今の照合結果 |
