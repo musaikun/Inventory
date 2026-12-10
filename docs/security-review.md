@@ -7,7 +7,7 @@ covers:
   - worker/src/tokenRotation.js
   - worker/src/rateLimiter.js
   - app/public/_headers
-reviewed: 2026-10-02
+reviewed: 2026-12-10
 ---
 
 # セキュリティレビュー — 飲食店棚卸システム
@@ -17,7 +17,7 @@ reviewed: 2026-10-02
 | Status | **Current security baseline**。W1 Web Free版は未公開判定 |
 | Role | 実装済みsecurity境界と、Web公開前に閉じるgapの台帳。公開可否は[Web release gate](quality-foundation/web-release-readiness.md)を正とする |
 | Source of truth | Worker/App code、migration、関連test、[task board](quality-foundation/task-list.md)、[decisions](quality-foundation/decisions.md) |
-| Last verified | **2026-10-02 / `develop@49227ff`**（repository baseline。production状態はrelease前に再probeする） |
+| Last verified | **2026-12-10 / `develop@cf501b1f`**（App 0.284.18・migration 0053。本番 Worker は 2026-12-08 apply の `a3aa5ad0`（migration 0053 まで）。production状態はrelease前に再probeする） |
 
 ## 現行baseline
 
@@ -25,13 +25,18 @@ reviewed: 2026-10-02
 
 | 境界 | 現行実装 | 根拠 |
 |---|---|---|
-| PIN / token | 新規PINはPBKDF2-SHA-256（100,000反復・random salt）。旧SHA-256はlogin成功時に移行。Bearer tokenは30日、login成功時は同店舗の既存tokenを失効。2026-10-08からD1にはtokenのSHA-256（`h1:`）だけを保存し、生で保存した旧tokenは失効まで併用で照合（保存値そのものは照合に使わない）。**Workerを2026-10-08以前の版へ戻すと、それ以降に発行したtokenは無効になり再ログインが要る** | [`authHandler.js`](../worker/src/authHandler.js) |
+| PIN / token | 新規PINはPBKDF2-SHA-256（100,000反復・random salt）。旧SHA-256はlogin成功時に移行。Bearer tokenは30日。**毎日入れ替え**（応答の `X-Auth-Token`）、古いものは数分だけ使え、その後に使われたら同じ流れ（family）を全部失効（D-058・[`tokenRotation.js`](../worker/src/tokenRotation.js)）。オーナーのlogin成功時はオーナーの既存token（`staff_id IS NULL`）を失効。2026-10-08からD1にはtokenのSHA-256（`h1:`）だけを保存し、生で保存した旧tokenは失効まで併用で照合（保存値そのものは照合に使わない）。**Workerを2026-10-08以前の版へ戻すと、それ以降に発行したtokenは無効になり再ログインが要る** | [`authHandler.js`](../worker/src/authHandler.js) |
+| 新規登録 | **停止中**（D-056: `REGISTRATION_CLOSED = "1"` で `POST /auth/register` は 403。再開は User の許可）。開けたときの制限は下の行 | [`wrangler.toml`](../worker/wrangler.toml)、[`index.js`](../worker/src/index.js) |
 | 総当たり | 店舗単位15分5失敗、IP単位15分30失敗、登録はIP単位1時間5回（成否を問わず）。rate-limit table障害は補助制御としてfail-openだが、認証・店舗存在・host権限のD1照会はfail-closed | [`constants.js`](../worker/src/constants.js)、[`rateLimiter.js`](../worker/src/rateLimiter.js)、D-015 |
 | HTTP tenant境界 | PIN設定店舗のconfig/inventory/history/room/orders/movementsは同店舗Bearerを要求。sessions/pushはstrict auth。order ownerは事前確認とconditional upsertで越境更新を拒否 | [`index.js`](../worker/src/index.js)、[`storeHandler.js`](../worker/src/storeHandler.js) |
-| WebSocket | Workerがactive店舗をD1確認してからDOへ転送。join前はping以外を遮断し、PIN設定店舗のhost再発行は同店舗Bearer必須。D1障害・binding欠落は503/auth失敗で閉じる | [`RoomDO.js`](../worker/src/RoomDO.js)、[`RoomDO.joinAuth.test.js`](../worker/src/RoomDO.joinAuth.test.js) |
+| スタッフの権限 | オーナー・管理者・スタッフ。スタッフは4つのまとまり（在庫管理・タスク管理・データの更新・レポート）のオン・オフ。App と Worker が同じ [`shared/permissions.js`](../shared/permissions.js) を読み、店舗データの経路にもかける（D-032）。店の削除はオーナーだけ（D-031） | [`staffHandler.js`](../worker/src/staffHandler.js)、[`shared/permissions.js`](../shared/permissions.js) |
+| WebSocket | Workerがactive店舗をD1確認してからDOへ転送。join前はping以外を遮断し、PIN設定店舗のhost再発行は同店舗Bearer必須。D1障害・binding欠落は503/auth失敗で閉じる。1接続 2秒に20通まで（`WS_RATE_*`）。`hostToken`・旧形式PINハッシュの比較は時間一定（[`safeCompare.js`](../worker/src/safeCompare.js)・CF-001） | [`RoomDO.js`](../worker/src/RoomDO.js)、[`RoomDO.joinAuth.test.js`](../worker/src/RoomDO.joinAuth.test.js) |
 | guest data | 進行中WSのguest configから単価を除去し（キーごと。2026-10-08から金額を見られないスタッフのhostにも）、未参加socketにはbroadcastしない。金額（`money`）の無いスタッフにはHTTPでも単価・在庫金額を返さない。完了後の共有resultはUser判断により単価・小計・合計金額を含む。店舗code + session UUIDのURLを知る人が3日間閲覧できる | [`RoomDO.js`](../worker/src/RoomDO.js)、[`storeHandler.js`](../worker/src/storeHandler.js)、`room-url-design.md` |
 | account削除 | Bearer + PIN + 店舗code + UUID requestId。削除中は通常accessを遮断し、stock/order DOの接続・alarm・storageを破棄後、D1関連data/tokenをbatch削除。匿名receipt/tombstoneは7日 | [account deletion contract](quality-foundation/account-deletion-contract.md)、[`accountDeletion.js`](../worker/src/accountDeletion.js) |
-| payload / Push | config/inventory/history/order/movementは約1MB guard。Pushはstrict auth、8KiB、HTTPS endpoint/key形式、owner境界。`/pdf`は2026-10-08廃止 | [`index.js`](../worker/src/index.js)、[`storeHandler.js`](../worker/src/storeHandler.js)、[`pushHandler.js`](../worker/src/pushHandler.js) |
+| 店の常時接続 | `StoreFeedDO` は「変わった」の知らせだけを流し、中身を流さない（止めたスタッフがつながったままでも読める物は増えない）。接続は切符（`POST /feed/ticket`）で、トークンを URL に出さない | [`StoreFeedDO.js`](../worker/src/StoreFeedDO.js)、[`sync-spec.md`](sync-spec.md) |
+| 記録の信頼性 | 変更は「誰が・いつ・何を・前→後」を追記だけの表に（D-054）。完了した記録はハッシュの鎖で封をし、端末にも控え（D-063）。時刻はサーバー（D-055） | [`changeLog.js`](../worker/src/changeLog.js)、[`ledgerSeal.js`](../worker/src/ledgerSeal.js)、[`shared/ledgerHash.js`](../shared/ledgerHash.js) |
+| エラーの収集 | 画面とサーバーの例外を自前の `POST /errors` へ（外部サービスに送らない）。入力の中身は送らず、トークン・メール・長い数字・店舗コードは端末とサーバーの両方で伏せる。1起動20件・IPごと15分30回・30日で消す（D-057） | [`errorLog.js`](../worker/src/errorLog.js) |
+| payload / Push | json 1MB・設定 1.5MB（組み立てた全体 3MB）のguard（`constants.js`）。Pushはstrict auth、8KiB、HTTPS endpoint/key形式、owner境界。`/pdf`は2026-10-08廃止 | [`index.js`](../worker/src/index.js)、[`storeHandler.js`](../worker/src/storeHandler.js)、[`pushHandler.js`](../worker/src/pushHandler.js) |
 | 品目写真 | upload/deleteはstrict同店舗Bearer。thumb 64KiB/full 700KiB、JPEG/WebPの実byteを検証し、非公開R2へ保存。readは`<store>/<128-bit id>/<variant>`を鍵とする無認証URLで1年cache。account削除は店舗prefixをpurgeする | [`imageHandler.js`](../worker/src/imageHandler.js)、[`imageHandler.test.js`](../worker/src/imageHandler.test.js) |
 | browser policy | Pages sourceにCSP、`nosniff`、frame拒否、referrer/permission policyがある。scriptはself、接続先はWorker、weather、PostHog EUへ限定 | [`_headers`](../app/public/_headers) |
 | PostHog | SDKは3つのbuild条件（enabled/key/EU host）と明示同意が揃う場合だけ遅延初期化し、custom event/property allowlistを二重検証。自動capture/replay/error/logはoff | [`analytics.js`](../app/src/utils/analytics.js)、[`PRIV-001`](quality-foundation/tasks/PRIV-001.md) |
@@ -50,22 +55,20 @@ reviewed: 2026-10-02
 | 優先 | Gap / release影響 | 追跡先 |
 |---|---|---|
 | P0 | canonicalとrelease candidateを固定し、productionの許可/拒否Originを対象SHA付きで再確認していない | [`WEB-001`](quality-foundation/tasks/WEB-001.md) / WEB-02 |
-| P1 | `/auth/register`のbot対策がない（IPごと1時間5回の制限とlegacy `/store/create`廃止は2026-10-08実装） | [`SEC-005`](quality-foundation/tasks/SEC-005.md) / WEB-05 |
+| P1 | `/auth/register`のbot対策がない（IPごと1時間5回の制限とlegacy `/store/create`廃止は2026-10-08実装）。**今は登録自体を止めている**（D-056）ので、開ける前に決める | [`SEC-005`](quality-foundation/tasks/SEC-005.md) / WEB-05 |
 | P1 | 共有resultは無認証URLで金額を含む。UI・privacy・運用説明を一致させ、URL漏洩時の扱いをrelease確認する | `DOC-002` / WEB-09〜10 |
 | P1 | 品目写真readは認証なしで、推測困難なURLをaccess境界とする。production R2 binding、別店舗upload/delete拒否、URL漏洩、account削除後404を実環境で確認していない | [`WEB-001`](quality-foundation/tasks/WEB-001.md) / WEB-09〜10 |
 | P1 | 固定Free上限はApp/Workerとも無効。公開規約・画面文言・release contractを同じ状態に保つ | [`WEB-001`](quality-foundation/tasks/WEB-001.md) / WEB-06 |
 | P1 | DATA-001/002・IMPORT-001の原子性/履歴修正は完了したが、release candidateの実D1・別browser確認は未完 | [`WEB-001`](quality-foundation/tasks/WEB-001.md) / WEB-07 |
-| P1 | Workers LogsはUserが有効化済みだが、repositoryにobservability設定、統一structured log、機密masking、閲覧owner、alert/通知先がない | [`OPS-001`](quality-foundation/tasks/OPS-001.md) / WEB-08 |
-| 対応済み | soft auth経路のスタッフ権限（2026-11-02 D-032）: `GET /history`=`report`か`count`、`POST /history`=`stock.finish`、`PUT /inventory`=`count`、`POST /orders`=`order.draft`、`POST /movements`=`move`か`item.admin`。account削除はオーナーだけ（D-031）。production Workerへの反映は未実施 | [`DOC-004`](quality-foundation/tasks/DOC-004.md) |
-| P1 | production migrationは0034までpreflightが必要（旧記述は0018）。critical登録→同期/再接続→別browser履歴→削除E2Eも未完 | [`WEB-001`](quality-foundation/tasks/WEB-001.md) / [`TEST-002`](quality-foundation/tasks/TEST-002.md) |
+| P1 | observability設定・セキュリティイベントの構造化log・masking は実装済み（`wrangler.toml` の `[observability]`・[`securityLog.js`](../worker/src/securityLog.js)）。閲覧owner、alert/通知先が未決 | [`OPS-001`](quality-foundation/tasks/OPS-001.md) / WEB-08 |
+| 対応済み | soft auth経路のスタッフ権限（2026-11-02 D-032）: `GET /history`=`report`か`count`、`POST /history`=`stock.finish`、`PUT /inventory`=`count`、`POST /orders`=`order.draft`、`POST /movements`=`move`か`item.admin`。account削除はオーナーだけ（D-031）。本番 Worker へ反映済み | [`DOC-004`](quality-foundation/tasks/DOC-004.md) |
+| P1 | 本番の D1・Worker は `production-backend.yml` で migration 0053 まで適用済み（2026-12-08）。登録→同期/再接続→別browser履歴→削除を1本で通す E2E は未完（関門の E2E は部分ごと） | [`WEB-001`](quality-foundation/tasks/WEB-001.md) |
+| P2 | 依存の自動監視（Dependabot・`npm audit`）が無い。上流の変化は `upstream-watch.yml` が週1で issue にまとめる | DEP-001（[task-list](quality-foundation/task-list.md)）・[`non-functional.md`](non-functional.md) |
 | P2 | Appの`pdfjs-dist` 5.6.205は既知の脆弱性（GHSA-hq66-cqwq-w95j、修正は6.2.108）の範囲。前提（PDF内スクリプトを有効にした注釈レイヤー、スクリプトを許すCSP）にAppは当たらず、`pdfjsOptions.test.js`で固定。6系は対応ブラウザがSafari 18 / Chrome 125以上でPDF取込の対象端末が減るため、上げる時期はUser判断（2026-10-08 `proposals.md`） | `proposals.md` |
 | P1 | W1 release buildでPostHog用変数を無効のままbuildし、artifactから外部通信が無いことをnetwork確認していない | [`PRIV-001`](quality-foundation/tasks/PRIV-001.md) / WEB-09〜10 |
 
-本更新ではlegal page契約test（59件）とApp production buildを実行して成功した。
-App全test、Worker test、browser/remote probeは未実行。remote事実は2026-08-04および2026-08-29の
-[WEB-001 read-only preflight](quality-foundation/tasks/WEB-001.md)を参照する。過去の成功件数は
-session logに対象commitとcommandを残しており、現在HEADやproductionの
-成功へ読み替えない。
+2026-12-10 の照合は文書とコードの読み合わせだけ（test・remote probe は再実行していない）。
+remote事実は [WEB-001 read-only preflight](quality-foundation/tasks/WEB-001.md) と `production-backend.yml` の実行履歴を参照する。
 
 ## 参考snapshot（旧監査本文）
 
@@ -205,31 +208,9 @@ session logに対象commitとcommandを残しており、現在HEADやproduction
 
 ---
 
-## デプロイチェックリスト
+## デプロイ・テスト（現行）
 
-```bash
-./scripts/deploy.sh
-```
-
-スクリプトが「テスト → 未適用マイグレーションのみ適用 → Worker → Pages」の順序を保証する（すべて Cloudflare）。
-手動デプロイは migration 漏れで /room 全ルートが落ちる事故（2026-06-12 発生）の再発リスクがあるため非推奨。
-
-なお、レート制限（login_attempts / ip_attempts）は**フェイルオープン**実装:
-テーブル未作成・D1障害時は制限を素通しし、ログイン・ルーム接続自体は止めない。
-
-> **注意（S-06）**: ルーム接続は店舗コードの存在チェックを通るようになった。
-> stores テーブルに無いコードのルームは接続不可（ルームID = 店舗コードの統一設計が前提）。
-
----
-
-## テスト状況
-
-| ファイル | ケース数 | カバー範囲 |
-|---|---|---|
-| `worker/src/authHandler.test.js` | 18件 | 登録・ログイン・トークン検証・総当たり対策・ソフト認証 |
-| `worker/src/storeHandler.test.js` | 5件 | ペイロードサイズ上限 |
-| `app/src/composables/useInventory.test.js` | 既存 | 在庫CRUD |
-| `app/src/composables/useSync.conflict.test.js` | 既存 | 競合検知 |
-| `app/src/composables/useSync.reconnect.test.js` | 既存 | 再接続 |
-
-合計 **43件** / 全パス
+- 本番の D1・Worker は `production-backend.yml`（preflight → apply、押すのは User）。`./scripts/deploy.sh` は本番手順に使わない（[`ci-cd.md`](ci-cd.md)）
+- レート制限の表（`login_attempts`・`ip_attempts`）の障害は補助制御として**fail-open**、認証・店舗の存在・host 権限の照会は**fail-closed**
+- セキュリティの回帰は Worker の unit（`worker/src/*.test.js`）と E2E の芯（`e2e/tests/core/`・認可・ルームの参加・アカウント）で見る。
+  件数は固定しない（[`standards/testing.md`](standards/testing.md)）
