@@ -161,6 +161,9 @@ rename・削除したら同じcommitでこの一覧も直す。
   もう大きいファイル（`scripts/structure-baseline.json`）は増やさない。足すときは役目ごとに別のファイルへ分ける。
   減らしたら `--update` で記録を下げて同じ commit に入れる。shared/ は app・worker を読まず、app と worker は互いを読まない。
   どうしても増やすときは記録を手で上げ、理由を commit に書く
+- 画面を変えたら: `cd e2e && npm run shots`（関門ではない）。ローカルの Worker とアプリで主要な画面を撮り、
+  `e2e/.shots/*.png` を見てから push する。開いたときのブラウザのエラーは `e2e/.shots/summary.md`（例外があれば落ちる）。
+  画面を足したら `e2e/shots/screens.spec.js` の一覧に1行足す
 - E2E: `cd e2e && npm ci && npm run test:gate`（core＋smoke。ローカルWorker=Miniflare＋ブラウザ。本番D1に触れない。詳細 `docs/standards/testing.md`）
   - 根幹（記録・認証・権限・同期のプロトコル）だけなら `npm run test:core`。画面を通さないので UI を変えても直さない。
     API・D1・RoomDO の約束を変えたら、`e2e/tests/core/` も同じタスクで直す

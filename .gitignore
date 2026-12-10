@@ -11,3 +11,6 @@ node_modules/
 
 # ルートには package.json がなく、package 単位の lockfile を使用する
 /package-lock.json
+
+# 画面の撮影の出力（npm run shots）
+e2e/.shots/

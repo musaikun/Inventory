@@ -5,7 +5,8 @@
   "scripts": {
     "test": "playwright test",
     "test:core": "playwright test --config playwright.core.config.js",
-    "test:gate": "playwright test tests/core/ tests/smoke.spec.js"
+    "test:gate": "playwright test tests/core/ tests/smoke.spec.js",
+    "shots": "playwright test --config playwright.shots.config.js"
   },
   "devDependencies": {
     "@playwright/test": "1.63.0"

@@ -37,6 +37,7 @@ develop の画面は本番として使っている。CI は本番へ出す前の
 | 名前の定義漏れ | ESLint の `no-undef` だけ（`app/eslint.config.mjs`・`worker/eslint.config.mjs`・`shared/eslint.config.mjs`。shared は worker の lint から回る）。`app` の `test:gate`・`worker` の `npm test` の先頭で回る（User 2026-12-06） | 掃除で消した import の名前がまだ使われていて、画面は開けても押すと止まる（TEST-003 の再読み込みの不具合） |
 | 画面とサーバーの約束 | `scripts/check-api-contract.mjs`（Worker のテストでも同じ作業ツリーを1回突き合わせる） | 本番に出ている画面が呼ぶ経路を、Worker から先に消さない。新しい画面が呼ぶ経路が本番 Worker に無いうちは画面を出さない |
 | コードの形 | `scripts/check-structure.mjs` | 新しいファイルは500行まで、記録済みの大きなファイルは増やさない、shared・app・worker の依存の向き（HARN-001） |
+| 画面を撮って見る | `cd e2e && npm run shots`（`e2e/shots/screens.spec.js`・関門ではない） | ローカルの Worker とアプリで主要な画面（ログイン・ホーム2面・品目・品目の中身・業務・スタッフ・レポート・設定・履歴・非表示）を撮り `e2e/.shots/` へ。画面を開いたときの例外で落ち、console.error は summary.md に出す。画面を変えた AI は撮って見てから push する（HARN-001） |
 | docs の検査 | `scripts/check-docs-links.mjs` | リンク切れ・主要ファイル一覧の実在。文書の鮮度（`scripts/status.mjs --check`）は `ci.yml` で警告だけ出し、止めない |
 
 芯のテストで必ず確かめる観点（新しい API・テーブル・同期のメッセージを足したら、該当するものを足す）:
