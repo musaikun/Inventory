@@ -10,7 +10,7 @@
 //
 // タスクと参照の鮮度: 進行中なのに作業記録が30日動いていない・task-list に行が無い作業記録・
 // 「更新待ち」と書いた版がもう本番 Worker にある（gh で Production Backend の最後の apply を読む）・
-// 行番号つきの参照の先が文書より新しい。
+// 行番号つきの参照の先が文書より新しい。D-072 からの判断の記録に「結果」が無い。
 import { readFileSync, writeFileSync, readdirSync, statSync, existsSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -172,6 +172,14 @@ for (const p of scanDocs) {
   }
 }
 
+// 5) 判断の記録（D-072 から）に「結果」（良い面と、悪い面＝何を諦めたか）が無い（Nygard の ADR の Consequences）
+const DEC_DIR = 'docs/quality-foundation/decisions'
+const CONSEQ_FROM = 72
+const noConsequence = readdirSync(join(root, DEC_DIR)).filter((n) => /^D-\d+\.md$/.test(n))
+  .filter((n) => Number(n.slice(2, -3)) >= CONSEQ_FROM)
+  .map((n) => `${DEC_DIR}/${n}`)
+  .filter((f) => !/^- 結果/m.test(read(f)))
+
 // ---- 直近のセッション記録
 const SESS = 'docs/quality-foundation/sessions'
 const sessions = readdirSync(join(root, SESS)).filter((n) => n !== 'README.md').sort().slice(-7).reverse()
@@ -215,13 +223,14 @@ if (orphans.length) { L.push(`### task-list に行が無い作業記録（${orph
 if (pendingDone.length) { L.push(`### 「更新待ち」と書いた版がもう本番にある（${pendingDone.length}）`); for (const x of pendingDone) L.push(`- ${x.p}:${x.n} — ${x.v} は本番 Worker（${prodSha.slice(0, 8)}）に含まれる`); L.push('') }
 if (pendingLines.length && !prodSha) L.push(`> 「更新待ち」の行が ${pendingLines.length} 件あるが、本番の commit を読めなかった（gh が使えない）ので確かめていない`, '')
 if (lineRefs.length) { L.push(`### 行番号の参照で、指す先が文書より新しい（${lineRefs.length}）— 行がずれているかも`); for (const x of lineRefs) L.push(`- ${x.p} — ${x.ref}`); L.push('') }
-if (!staleProgress.length && !orphans.length && !pendingDone.length && !lineRefs.length) L.push('問題なし', '')
+if (noConsequence.length) { L.push(`### 判断の記録に「結果」が無い（${noConsequence.length}）— 良い面と、悪い面（何を諦めたか）`); for (const f of noConsequence) L.push(`- ${f}`); L.push('') }
+if (!staleProgress.length && !orphans.length && !pendingDone.length && !lineRefs.length && !noConsequence.length) L.push('問題なし', '')
 L.push('## 文書の一覧', '')
 for (const d of docRows) L.push(`- [${d.p.replace(/^docs\//, '')}](${d.p}) — ${d.status}${d.reviewed ? `（確認 ${d.reviewed}）` : ''} — ${d.summary}`)
 const md = L.join('\n') + '\n'
 
 if (checkOnly) {
-  const n = stale.length + badCover.length + missing.length + staleProgress.length + orphans.length + pendingDone.length + lineRefs.length
+  const n = stale.length + badCover.length + missing.length + staleProgress.length + orphans.length + pendingDone.length + lineRefs.length + noConsequence.length
   if (n) {
     for (const s of stale) console.log(`::warning file=${s.p}::古い候補: ${s.c} が文書より ${s.days} 日新しい`)
     for (const b of badCover) console.log(`::warning::covers のパスが無い: ${b}`)
@@ -229,8 +238,9 @@ if (checkOnly) {
     for (const t of staleProgress) console.log(`::warning file=${t.f}::${t.id} は進行中なのに ${t.days} 日動いていない`)
     for (const f of orphans) console.log(`::warning file=${f}::task-list に行が無い作業記録（完了なら消す・残すなら status: 記録）`)
     for (const x of pendingDone) console.log(`::warning file=${x.p},line=${x.n}::「更新待ち」の ${x.v} はもう本番 Worker にある`)
+    for (const f of noConsequence) console.log(`::warning file=${f}::判断の記録に「- 結果:」（良い面と、悪い面＝何を諦めたか）が無い`)
     for (const x of lineRefs) console.log(`::warning file=${x.p}::行番号の参照 ${x.ref} の先が文書より新しい（行がずれているかも）`)
-    console.log(`文書の鮮度: 古い候補 ${stale.length}・covers 不正 ${badCover.length}・プロパティ無し ${missing.length}・止まった進行中 ${staleProgress.length}・残った作業記録 ${orphans.length}・本番済みの更新待ち ${pendingDone.length}・ずれた行番号 ${lineRefs.length}`)
+    console.log(`文書の鮮度: 古い候補 ${stale.length}・covers 不正 ${badCover.length}・プロパティ無し ${missing.length}・止まった進行中 ${staleProgress.length}・残った作業記録 ${orphans.length}・本番済みの更新待ち ${pendingDone.length}・ずれた行番号 ${lineRefs.length}・結果の無い判断 ${noConsequence.length}`)
     process.exit(1)
   }
   console.log('文書の鮮度 OK')
