@@ -226,3 +226,12 @@ test('台帳: 無い → unknown・ケースの欠けが確かめられた → f
   const list = [...authzRuns(), ...dataRuns()]
   for (const p of perms(list.slice(0, 4))) assert.deepEqual(run([...p, ...list.slice(4)], { ledgers: fullLedgers() }), ok)
 })
+
+test('測定の成否は点と別に出す（取れた・検査の失敗・証拠なし）', () => {
+  const r = score({ rubric, context: 'daily', as_of: AS_OF, target: { sha: SHA }, acceptedRisks: accepted,
+    evidence: [ev('SDD-01.push', { pass: true }), ev('UX-02.push', { why: 'x' }, { status: 'error' })],
+    collected: ['SDD-01.push', 'UX-02.push', 'DATA-07.push'] })
+  assert.deepEqual(r.collection, { attempted: 3, ok: 1, error: ['UX-02.push'], none: ['DATA-07.push'] })
+  assert.equal(item(r, 'UX-02').reason, 'error')
+  assert.equal(item(r, 'DATA-07').reason, 'not_run')
+})

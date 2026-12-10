@@ -252,10 +252,15 @@ export function score(input) {
     tools: input.tools ?? {}, assumptions,
   }))
 
+  // 測定の成否（品質の点と分ける）: 集めようとした部分のうち、証拠が取れた・検査が落ちた・証拠が無い
+  const attempted = [...new Set(collected)].sort()
+  const st = (p) => (sorted.some((e) => e.part === p && e.status === 'error') ? 'error' : sorted.some((e) => e.part === p) ? 'ok' : 'none')
+  const collection = { attempted: attempted.length, ok: attempted.filter((p) => st(p) === 'ok').length, error: attempted.filter((p) => st(p) === 'error'), none: attempted.filter((p) => st(p) === 'none') }
+
   const r1 = (o) => o && Object.fromEntries(Object.entries(o).map(([k, v]) => [k, typeof v === 'number' && ['confirmed', 'upper'].includes(k) ? round1(v) : typeof v === 'number' && ['coverage', 'confidence'].includes(k) ? Math.round(v * 1000) / 1000 : v]))
   return {
     rubric_version: rubric.version, context, as_of, target, fingerprint,
-    assumptions,
+    assumptions, collection,
     overall: r1(overall), domains: domains.map(r1), views: views.map(r1), gates, readiness, items,
   }
 }

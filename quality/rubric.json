@@ -1,6 +1,6 @@
 {
   "$comment": "継続的な品質の測定の基準（正本）。読み方・変え方は docs/health-assessment.md。項目を変えたら version を上げ、quality/rubric-changelog.md に理由を書く",
-  "version": "3.3.1",
+  "version": "3.3.2",
   "date": "2026-12-10",
   "decision": "D-072",
   "scoring": {
@@ -3427,7 +3427,7 @@
       "name": "本番に出す道が守られている（事後検知）",
       "purpose": "develop への push で関門の定義を書き換えて、そのまま本番に出せる（Codex 1位）",
       "refs": "SC Branch-Protection・SLSA Source・SSDF PS.1",
-      "method": "①develop の force push と削除の禁止が効いていること（ルールセットを API で読む）、②関門を定義するファイル（.github/workflows/**・呼ぶ scripts・package.json の scripts・e2e の設定と tests/core/**・structure-baseline.json・quality/rubric.json・検知器そのもの）の変更を24時間以内に事後検知して issue にすること、を別々に確かめる。②は検知器の最後の成功が2日以内であることと、試しの入力（手動起動。develop に push しない）で通知まで届いた記録（100日以内）と、実際の変更の時刻と issue の時刻の照合を要る。PR・必須チェックは求めない（D-072）",
+      "method": "①develop の force push と削除の禁止が効いていること（ルールセットを API で読む）、②関門を定義するファイル（.github/workflows/**・呼ぶ scripts・package.json の scripts・e2e の設定と tests/core/**・structure-baseline.json・quality/**（基準・受容・許可の一覧）・scripts/health/**（採点）・検知器そのもの）の変更を24時間以内に事後検知して issue にすること、を別々に確かめる。②は検知器の最後の成功が2日以内であることと、試しの入力（手動起動。develop に push しない）で通知まで届いた記録（100日以内）と、実際の変更の時刻と issue の時刻の照合を要る。PR・必須チェックは求めない（D-072）",
       "scoring": {
         "type": "T",
         "metric": "①②のうち確かめられたもの",

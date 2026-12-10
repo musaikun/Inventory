@@ -2,7 +2,7 @@
 
 - 状態の正本は [`../task-list.md`](../task-list.md)
 - 起点: User 2026-12-10「継続的に品質・開発基盤・セキュリティ・設計・運用・AI 開発環境の成熟度を測る仕組み」。読み取りだけの調査と設計提案のあと、User が承認（D-072）
-- 決まり: [`docs/health-assessment.md`](../../health-assessment.md)。項目と配点の正本: `quality/rubric.json`（3.3.1・13領域・113項目（点が付くもの87）・証拠の部分124・ゲート8つ）
+- 決まり: [`docs/health-assessment.md`](../../health-assessment.md)。項目と配点の正本: `quality/rubric.json`（3.3.2・13領域・113項目（点が付くもの87）・証拠の部分124・ゲート8つ）
 - 進め方: 各 Phase の終わりに User の承認を取って次へ進む。どこで止めても、それまでの分は単独で役に立つ
 
 ## Phase
@@ -46,9 +46,15 @@
     照合先の定義は `health-assessment.md` §5。テスト23件。unknown の項目は欠けた部分と理由（`missing`）を持つ
   - 残り: Actions での初回の実行（R2 への写しと issue を確かめる。セッションからは起動できない＝403。定時 21:41 UTC か User の手動）。
     実際の台帳（authz・data）と照合先の数え上げは Phase 4
+  - ChatGPT の見直し（2026-12-10）で足したもの: CICD-01 ② の見張るファイルに `quality/**`・`scripts/health/**`（基準 3.3.2）と AGENTS.md の決まり、
+    日次の報告の先頭に基準・採点・許可の一覧の直近2日の変更、関門に基準の検査・採点のテスト・QA-09（`check-skips.mjs`）、
+    測定の成否（集めた部分・検査の失敗・証拠なし）を点と別に、1回の記録を上書きしない名前にして sha256 を issue に。
+    指摘のうち証拠の鮮度・点と確認率の分離・日次と公開の分離・標準との対応（`refs`）は実装・設計済みだった
 - [ ] **2. 守り**: develop のルールセット（force push・削除の禁止）と関門の定義ファイルの変更の検知、GitHub の設定（secret scanning・push protection・Dependabot alerts・CodeQL。**User の操作**）、
   Scorecard・gitleaks・actionlint、ESLint の不具合の型、G-SEC-2・G-DATA-1 を preflight と関門へ、Actions の SHA 固定、下の「見つけたこと」の修正
-- [ ] **3. 画面の品質**: axe（撮影に足す）・Lighthouse CI・coverage・WebKit の smoke・bundle の予算
+- [ ] **3. 画面の品質と本番の実測**: axe（撮影に足す）・Lighthouse CI・coverage・WebKit の smoke・bundle の予算。
+  本番の実測（D11・D12。ChatGPT の見直しで予定に入れた）: 本番エラーの件数（Ops report の口を使い回す・OBS-02）、死活（health-check の結果・OBS-01）、
+  Cloudflare の実測（API の応答時間・エラー率・同期の失敗率）、SLO（SRE-01）。Cloudflare の読み取りだけの API トークンが要る（**User の承認**）
 - [ ] **4. 課題の追跡と四半期**: 指紋・台帳・issue の開け閉め、点の低下の通知、人の確認、AI 項目の判定と再利用、ASVS L1 の表、5軸の評価の手順（2027-Q1 に初回）
 - [ ] **5. 任意**: Stryker・ZAP（ローカル）・lychee・SLSA の attestation・SBOM・SAMM の自己評価
 

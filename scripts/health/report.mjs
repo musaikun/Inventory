@@ -6,6 +6,19 @@ const REASON = { not_implemented: '未実装', no_access: '権限なし', stale:
 const n1 = (x) => (x == null ? '—' : Number(x).toFixed(1))
 const pct = (x) => (x == null ? '—' : `${Math.round(x * 100)}%`)
 
+// 測定の成否（品質の点とは別）
+function measured(r) {
+  const c = r.collection
+  const unk = r.items.filter((i) => i.status === 'unknown')
+  const by = Object.entries(unk.reduce((a, i) => ({ ...a, [i.reason]: (a[i.reason] ?? 0) + 1 }), {})).map(([k, n]) => `${REASON[k] ?? k} ${n}`)
+  return `- 測定: 集めた部分 ${c ? `${c.ok}/${c.attempted}（検査の失敗 ${c.error.length}・証拠なし ${c.none.length}）` : '—'}・未確認の項目 ${unk.length}${by.length ? `（${by.join('・')}）` : ''}`
+}
+// 基準・採点・許可の一覧の変更（AI が点を上げるために基準を緩めていないかを人が見る → health-assessment.md §5）
+function changed(changes) {
+  if (!changes) return []
+  return [changes.length ? `- **基準・採点・許可の一覧が変わった**（直近2日・${changes.length}件）: ${changes.map((c) => `\`${c.sha}\``).join('・')}。中身を確かめる` : '- 基準・採点・許可の一覧の変更: 直近2日なし']
+}
+
 function headline(r) {
   const o = r.overall
   const L = []
@@ -13,13 +26,16 @@ function headline(r) {
   else if (r.assumptions?.['A-1']?.holds == null) L.push('> 前提 A-1（リポジトリが公開）を確かめられなかった', '')
   L.push(`- 総合 **${n1(o?.confirmed)}（${o?.rank ?? '—'}）**・上限 ${n1(o?.upper)}・確認率 ${pct(o?.coverage)}・信頼度 ${o?.confidence == null ? '—' : o.confidence.toFixed(2)}`)
   L.push(`- 公開の判定: **${r.readiness.state}**${r.readiness.accepted ? '（受容あり）' : ''}`)
+  L.push(measured(r))
   L.push(`- 対象: \`${r.target.sha.slice(0, 8)}\`・基準 ${r.rubric_version}・as_of ${r.as_of}・指紋 \`${r.fingerprint.slice(0, 12)}\``)
   return L
 }
 const counts = (items, st) => items.filter((i) => i.status === st)
 
-export function renderIssue(r, { runUrl } = {}) {
-  const L = ['<!-- health-report -->', `## 品質の測定（日次）${r.as_of.slice(0, 10)}`, '', ...headline(r), '']
+const saved = (file) => (file ? [`- 記録: \`${file.name}\`・sha256 \`${file.sha256}\`（R2 の写しが書き換わっていないかをこの値で確かめる）`] : [])
+
+export function renderIssue(r, { runUrl, changes, file } = {}) {
+  const L = ['<!-- health-report -->', `## 品質の測定（日次）${r.as_of.slice(0, 10)}`, '', ...headline(r), ...changed(changes), ...saved(file), '']
   L.push('| 見方 | 確定 | 上限 | 確認率 |', '|---|---:|---:|---:|')
   for (const v of r.views) L.push(`| ${v.name} | ${v.na ? '—' : `${n1(v.confirmed)}（${v.rank}）`} | ${n1(v.upper)} | ${pct(v.coverage)} |`)
   L.push('', '| 領域 | 重み | 確定 | 上限 | 確認率 |', '|---|---:|---:|---:|---:|')
@@ -35,8 +51,8 @@ export function renderIssue(r, { runUrl } = {}) {
   return L.join('\n')
 }
 
-export function renderMarkdown(r, evidence = []) {
-  const L = ['---', 'summary: 品質の測定（日次）の最新の結果。scripts/health/run.mjs が書く。手で直さない', 'status: 記録', '---', '', `# 品質の測定 ${r.as_of.slice(0, 10)}`, '', ...headline(r), '']
+export function renderMarkdown(r, evidence = [], { changes, file } = {}) {
+  const L = ['---', 'summary: 品質の測定（日次）の最新の結果。scripts/health/run.mjs が書く。手で直さない', 'status: 記録', '---', '', `# 品質の測定 ${r.as_of.slice(0, 10)}`, '', ...headline(r), ...changed(changes), ...saved(file), '']
   L.push('## 見方', '', '| 見方 | 確定 | 上限 | 確認率 |', '|---|---:|---:|---:|')
   for (const v of r.views) L.push(`| ${v.name} | ${v.na ? '—' : `${n1(v.confirmed)}（${v.rank}）`} | ${n1(v.upper)} | ${pct(v.coverage)} |`)
   L.push('', '## 領域', '', '| 領域 | 重み | 確定 | 上限 | 確認率 | 合格 | 一部 | 不合格 | 未確認 |', '|---|---:|---:|---:|---:|---:|---:|---:|---:|')

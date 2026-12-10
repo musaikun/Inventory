@@ -78,6 +78,12 @@ jobs:
       # ファイルの行数の上限（大きなファイルは増やさない）と依存の向き（HARN-001）
       - name: Code structure
         run: node scripts/check-structure.mjs
+      # 品質の測定の基準の検査・採点のテスト・関門のテストを黙って止めていないか（HEALTH-001・QA-09）。数秒
+      - name: Quality rubric and test skips
+        run: |
+          node scripts/health/check-rubric.mjs
+          node scripts/health/check-skips.mjs
+          node --test scripts/health/*.test.mjs
       # 文書の鮮度（DOC-006）。警告だけで止めない。古い候補は status の一覧に出る
       - name: Docs freshness (warning only)
         continue-on-error: true

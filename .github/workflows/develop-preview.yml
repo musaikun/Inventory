@@ -157,6 +157,13 @@ jobs:
       - name: Code structure
         run: node scripts/check-structure.mjs
 
+      # 品質の測定の基準の検査・採点のテスト・関門のテストを黙って止めていないか（HEALTH-001・QA-09）。数秒
+      - name: Quality rubric and test skips
+        run: |
+          node scripts/health/check-rubric.mjs
+          node scripts/health/check-skips.mjs
+          node --test scripts/health/*.test.mjs
+
       # 先に lint の no-undef を回す
       - name: Install and test Worker
         working-directory: worker

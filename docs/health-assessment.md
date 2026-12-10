@@ -123,9 +123,11 @@ reviewed: 2026-12-10
   - 秘密は GitHub の push protection で push の時に止める（Phase 2 で User が有効にする）
   - Worker の依存・migration・本番 D1 は、本番 Worker の反映前（preflight）で止める。App の依存は今は知らせるだけで、正式公開の判定で止める
 - **G-CHG-1（本番に出す道）**: PR・必須チェックは求めない。develop の force push と削除の禁止が効いていること ＋
-  関門を定義するファイル（workflow・呼ぶ scripts・package.json の scripts・E2E の設定と core・`structure-baseline.json`・`quality/rubric.json`）の変更を**24時間以内に事後検知**して issue、の2つで合格（D-072）。
+  関門を定義するファイル（workflow・呼ぶ scripts・package.json の scripts・E2E の設定と core・`structure-baseline.json`・`quality/**`（基準・受容・許可の一覧）・`scripts/health/**`（採点））の変更を**24時間以内に事後検知**して issue、の2つで合格（D-072）。
   証拠は4つ: ルールセット・検知器の最後の成功・実際の変更の時刻と issue の時刻の照合・四半期に1回の試し（手動起動の試しの入力。develop に push しない）。検知器の最後の成功が2日を超えたら unknown と issue にし、検知器のファイルの変更も検知の対象にする。
   検知器と採点を同時に書き換える穴は、守る相手が悪意でなく AI の誤りなので受け入れる（D-072 の追記2）。
+  - **基準を緩めて点を上げない**: AI は `quality/`・`scripts/health/` を User の承認なしに緩めない（AGENTS.md）。
+    検知器ができるまでの間も、日次の報告の先頭に直近2日の変更の commit を出し、人が中身を見る
 - 受容は依存だけ。`accepted-risks.json` に、アドバイザリ・成果物の ID・パッケージ・版の4つで照合できる形で書く（理由・緩和のテストの ID・承認者・UTC の期限）。
   期限を過ぎるか、緩和のテストが**その候補 SHA で**緑でなければ受容は効かない。受容しても元の件数は結果に残す。SAST・秘密・データには受容を使わない。
 - **本番の変更失敗率**（CICD-02）= 直近30日の成功した本番の画面への反映のうち、24時間以内に revert・それを直す commit・本番エラーの増加のどれかが結び付いたもの（結び付けの証拠を残す）。
@@ -133,7 +135,7 @@ reviewed: 2026-12-10
 
 ## 6. いつ何を走らせるか
 
-- 本番の画面を出す道（develop-preview）には**数秒で終わる検査だけ**を足す。重いものは定時の `quality-measure.yml`（日次）。
+- 本番の画面を出す道（develop-preview）には**数秒で終わる検査だけ**を足す。今は基準の検査・採点のテスト・テストの skip（QA-09。`check-skips.mjs`）。重いものは定時の `quality-measure.yml`（日次）。
   新しいブラウザの job は時間を実測してから足す。axe・WebKit・Lighthouse は同じ build を使い回し、対象を変えたときか週1。
 - 最初（Phase 1）は、今ある検査の結果から採れる15〜20項目だけ作る。残りは unknown（`not_implemented`）のまま点に出る。
 - 変わっていない入力の静的な検査は、日付だけで再実行しない（前の証拠を使い回す）。Phase 1 の検査は全部で約20秒なので毎日集め直す。使い回しは重い検査を足すときに作る。
@@ -153,6 +155,9 @@ reviewed: 2026-12-10
 | リポジトリ | 基準・人の確認・受容（security-review.md に書いた範囲の粒度） |
 
 - 既存の docs の同期（`rclone sync`）はバケットの余分を消すので、`health/` を同期から外す（Phase 1 の必須の変更）。
+- 1回の記録（`runs/<日時>Z-<SHA>.json`）は上書きしない名前で置き、その sha256 を公開の issue に書く。R2 の写しが書き換わっても、issue の値と合わないので分かる。
+  R2 の Object Lock（消せない設定）と復元の試しは、記録が判断に使われるようになってから考える（User の Cloudflare の設定が要る）
+- 品質の点と測定の成否は分けて出す: 集めようとした部分のうち取れた数・検査の失敗・証拠なし（`collection`）と、未確認の項目の理由ごとの数
 - Obsidian に配る報告には token・利用者のデータ・生のログを入れない。要る範囲に正規化した証拠だけ置く。
 - 課題は指紋（項目・規則・場所・パッケージの major 版）で重複を防ぐ。**同じ範囲を正常に2回検査して**見えなければ解消として閉じ（検査が落ちた回は数えない）、再発したら開き直す。
 - issue は巻物1件（label `health`）＋ゲート不合格と致命・高の新しい課題だけ。着手する作業は task-list へ（issue は通知と話し合いの場で、状態の正本ではない）。
@@ -174,7 +179,8 @@ reviewed: 2026-12-10
 | `scripts/health/collect-repo.mjs` | リポジトリの中だけで取れる証拠（既存の検査を走らせる・設定を読む） |
 | `scripts/health/collect-github.mjs` | GitHub の API で読む証拠（前提 A-1・ルールセット・関門の run と E2E の記録・失敗率）。`gh api` で読むだけ |
 | `scripts/health/collect-audit.mjs` | 配る依存の脆弱性（成果物ごと）と、受容の緩和のテストの実行 |
-| `scripts/health/run.mjs` | 集める → 採点 → `latest.json`・`runs/<日付>.json`（証拠つき）・`HEALTH.md` を書く。`--issue` で label `health` の issue を書き換える |
+| `scripts/health/run.mjs` | 集める → 採点 → `latest.json`・`runs/<日時>Z-<SHA>.json`（証拠つき・上書きしない）・`HEALTH.md` を書く。`--issue` で label `health` の issue を書き換える |
+| `scripts/health/check-skips.mjs` | QA-09 を関門（develop-preview・ci）で数秒で回す |
 | `scripts/health/report.mjs` | `HEALTH.md`（中身まで）と issue の本文（点・件数・ID だけ） |
 | `.github/workflows/quality-measure.yml` | 毎日 21:41 UTC に develop の HEAD を測り、R2 の `pantops-docs/health/` へ写す（`rclone copy`） |
 

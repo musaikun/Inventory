@@ -130,6 +130,8 @@ rename・削除したら同じcommitでこの一覧も直す。
   エラーの中身は `node scripts/ops-report.mjs` で読む（鍵が要る。公開リポジトリなので issue に文面は書かない → `docs/ci-cd.md`）
 - **提供元の変化**: 週1の `Upstream watch` が label `upstream-watch` の issue に知らせる（OPS-002・`docs/ci-cd.md`）。
   対応が要るものは task-list へ積む
+- **品質の測定の基準を緩めない**: `quality/`（基準・受容・許可の一覧）と `scripts/health/`（採点）は、点を上げるために緩めない。
+  緩める変更（項目・配点・閾値・受容・許可の追加）は User の承認を得て、commit に書く（→ D-072・`docs/health-assessment.md`）
 - **新機能・仕様変更**: [`docs/feature-checklist.md`](docs/feature-checklist.md)（共通DoD）でセルフチェックしてから完了とする。
   N/A 項目は理由を一言残す
 - **設計判断・仕様提案**: [`docs/proposals.md`](docs/proposals.md)（提案箱）の先頭に、テンプレに従って追記する。

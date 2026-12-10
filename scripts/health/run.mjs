@@ -40,16 +40,24 @@ const as_of = new Date().toISOString()
 const tools = { node: process.version, npm: run('npm', ['--version'], root).stdout.trim() }
 const result = score({ rubric, context: 'daily', as_of, target: { sha, env: null }, evidence, collected, acceptedRisks, assumptions, attestations, tools, rubricHash: sha256(rubricText) })
 
+// 基準・採点・許可の一覧を変えた commit（直近2日）。点を上げるために基準を緩めていないかを人が見る
+const WATCH = ['quality', 'scripts/health', '.github/workflows/quality-measure.yml']
+const log = run('git', ['log', '--since=48 hours ago', '--format=%h', '--', ...WATCH], root)
+const changes = log.code === 0 ? log.stdout.split('\n').filter(Boolean).map((sha) => ({ sha })) : null
+
+// 1回の記録は日時と SHA の名前で上書きしない。sha256 を公開の issue に残し、R2 の写しの書き換えを見破れるようにする
 mkdirSync(join(out, 'runs'), { recursive: true })
+const runText = JSON.stringify({ result, evidence, collected, tools, changes }, null, 2) + '\n'
+const file = { name: `runs/${as_of.replace(/[-:]/g, '').slice(0, 15)}Z-${sha.slice(0, 8)}.json`, sha256: sha256(runText) }
+writeFileSync(join(out, file.name), runText)
 writeFileSync(join(out, 'latest.json'), JSON.stringify(result, null, 2) + '\n')
-writeFileSync(join(out, 'runs', `${as_of.slice(0, 10)}.json`), JSON.stringify({ result, evidence, collected, tools }, null, 2) + '\n')
-writeFileSync(join(out, 'HEALTH.md'), renderMarkdown(result, evidence))
+writeFileSync(join(out, 'HEALTH.md'), renderMarkdown(result, evidence, { changes, file }))
 
 const o = result.overall
 const line = `品質の測定: 総合 ${o.confirmed}（${o.rank}）・上限 ${o.upper}・確認率 ${Math.round(o.coverage * 100)}%・${result.readiness.state}・証拠 ${evidence.length}件（検査の失敗 ${evidence.filter((e) => e.status === 'error').length}）`
 console.log(line)
 const runUrl = process.env.GITHUB_RUN_ID ? `${process.env.GITHUB_SERVER_URL}/${repo}/actions/runs/${process.env.GITHUB_RUN_ID}` : undefined
-const body = renderIssue(result, { runUrl })
+const body = renderIssue(result, { runUrl, changes, file })
 if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, body + '\n')
 
 if (flag('--issue')) {
