@@ -5,7 +5,7 @@ covers:
   - app/src/composables/useSync.js
   - worker/src/RoomDO.js
   - worker/src/StoreFeedDO.js
-reviewed: 2026-10-02
+reviewed: 2026-12-10
 ---
 
 # 同期アーキテクチャ仕様
@@ -15,7 +15,7 @@ reviewed: 2026-10-02
 | Status | **Current baseline**。W1 Web Free版の同期・認可境界。公開可否は[Web release gate](quality-foundation/web-release-readiness.md)を正とする |
 | Role | App / Worker / Durable Objects / D1の責務と、実装済み境界・既知gapを結ぶ現行仕様 |
 | Source of truth | [`useSync.js`](../app/src/composables/useSync.js)、[`RoomDO.js`](../worker/src/RoomDO.js)、[`index.js`](../worker/src/index.js)、[`authHandler.js`](../worker/src/authHandler.js)、migration、関連test |
-| Last verified | **2026-10-02 / `develop@49227ff`**（repository baseline。production反映済みを意味しない） |
+| Last verified | **2026-12-10 / `develop@c30fc0ec`**（App 0.284.17。repository baseline。production反映済みを意味しない） |
 
 ## 現行baseline
 
@@ -32,7 +32,8 @@ reviewed: 2026-10-02
   品目ごとのまとまり `config.items` は**中継しない**（単価を含むため。受けた端末が表から作り直す・I-4b）。
 - 品目写真のbinaryはR2、品目名から画像参照への対応は`config.images`に持つ。`config.images`は
   host/guestのconfig同期対象だが、単価と異なりguest向けsanitizeで除去しない。
-- DOは一律20 device ID、24時間inactivity TTL、chat/audit各200件を上限とする。
+- DOは一律20 device ID（`MAX_PARTICIPANTS`）、24時間inactivity TTL（`ROOM_TTL_MS`）、chat 200件（`MAX_CHAT_MESSAGES`）・
+  audit 5,000件（`MAX_AUDIT_LOG`）を上限とする（値の正は `worker/src/constants.js`）。
   この20台上限はroomの技術的上限で、plan-awareではない。固定Free上限は現在無効。
 
 ### 接続・join認可
@@ -87,7 +88,7 @@ reviewed: 2026-10-02
   棚卸・発注の2 DOへDELETEし、接続close、item request破棄、alarm削除、`deleteAll()`を行う。
 - DO purge成功後にD1関連dataをbatch削除する。DOまたはD1失敗は成功扱いにせず、同じ
   `requestId`で再試行する。Appは削除成功時に同期socket、再接続timer、memory/local sessionを消す。
-- repository code/testは存在するが、production D1の0011適用と現行Worker deployは未完。
+- 本番の D1・Worker への反映は `production-backend.yml`（User のボタン）で行う。どこまで出ているかは同 workflow の apply の実行履歴を正とする。
 
 ### 店で同時に触るもの（ルームの外・SYNC-1・D-053）
 
@@ -137,12 +138,12 @@ reviewed: 2026-10-02
 | Gap | 現状 | 追跡先 |
 |---|---|---|
 | Free接続上限 | Appの事前guardは新規端末のroom人数を信頼できず、DOはplanを見ず20台まで許可 | [`WEB-001`](quality-foundation/tasks/WEB-001.md) / WEB-06 |
-| 履歴の端末依存 | 一覧は`sessions`、表示snapshotはlocalStorage / `store_history`、明細は読取APIのない`inventory_lines`に分裂 | [`DATA-002`](quality-foundation/tasks/DATA-002.md) |
+| ~~履歴の端末依存~~（大部分解消） | 完了済み棚卸の明細は `GET /store/:code/sessions/:id/lines` で D1 から読める（端末に snapshot が無くても開ける・ゲストには出さない） | [`DATA-002`](quality-foundation/tasks/DATA-002.md) |
 | ~~完了writeの部分失敗~~（解消） | 完了（session・明細・snapshot）、発注・入出庫の header/lines は1つの`db.batch`（2026-08）。2026-12-03に業務・設定・チェック表・印・スタッフの操作・参加申請・新規登録も、本体と変更の記録・付随する書き込みを1つの batch にした | `DATA-001` |
 | ~~未送信queue~~（解消） | 未送信の保存は端末に残して再起動をまたいで再送し（`pendingSaves`）、断られた保存も残す（`rejectedSaves`）（2026-08） | [`DATA-002`](quality-foundation/tasks/DATA-002.md) |
-| offline削除 | 在庫mergeにtombstoneがなく、切断中のlocal/server削除を区別できない。発注offline編集も破棄される | [`TEST-002`](quality-foundation/tasks/TEST-002.md) / WEB-09 |
+| offline削除 | 在庫mergeにtombstoneがなく、切断中に相手が消した品目は手元に残る。発注のoffline編集は破棄される | task なし（WEB-09 の範囲） |
 | hibernation | 品目追加要求のrequest先はmemory `Map`だけで、DO休止復帰時に失われる | [`DO-001`](quality-foundation/tasks/DO-001.md) |
-| production証拠 | critical host/guest再接続E2E、実production CORS/migration/smokeは未完 | [`WEB-001`](quality-foundation/tasks/WEB-001.md) / [`TEST-002`](quality-foundation/tasks/TEST-002.md) |
+| production証拠 | 関門（`e2e/tests/core/room-protocol.spec.js`・Miniflare）は参加の認可・ゲストの同期・ホストの再接続・操作ログまで。競合・ゲストの再接続は画面の E2E（関門外）。本番での CORS・smoke は未完 | [`WEB-001`](quality-foundation/tasks/WEB-001.md) |
 
 直近のCI成功はsession logの対象commit・commandを参照する。
 unit testの過去成功をproduction WebSocket / D1 / DO integration成功とは扱わない。
@@ -157,12 +158,18 @@ unit testの過去成功をproduction WebSocket / D1 / DO integration成功と�
 
 ```
 クライアント → DO:   join / update / remove / order_update / order_remove / config /
-                     session_start / session_end / dissolve / ping
+                     session_start / session_end / dissolve / leave / ping /
+                     recount_flag / note / rename / done / undone / typing /
+                     message / message_delete / conflict_notify / conflict_lock /
+                     item_add_request / item_add_response / guests_closed
 DO → クライアント:   joined / update / remove / order_update / order_remove / participants /
                      session_started / session_ended / config_update / audit_entry /
-                     message / dissolved / error / pong / rev
+                     message / message_deleted / recount_flag / note / item_add_response /
+                     guests_closed / guests_state / account_deleted / dissolved / error / pong / rev
 ```
-（他に recount_flag・typing・競合通知系あり。網羅列挙は RoomDO.js の `_handleMessage` が正）
+（2026-12-10 に `RoomDO.js` の `case` と送信 type から列挙。正は `_handleMessage`）
+
+- 端末が接続を閉じたら、DO も閉じ返す（`worker/src/wsClose.js` の `replyClose`。返さないと互換日が古い間は 1006 になりうる・CF-001）
 
 - 在庫の版（SYNC-005）: `joined`・`session_started`・`update`・`remove` に `rev`、送った本人には `{ type: 'rev', rev }`。下の「在庫マージ」で使う
 - 操作ログ（REC-002）: RoomDO は `audit_entry` を配るのと別に、同じ記録を D1 の `session_audit` へ書く。控え（DO storage に1件1キー `d1o:<id>`。D1 が長く落ちても値の大きさの上限に当たらない）に積み、
@@ -223,10 +230,12 @@ DO → クライアント:   joined / update / remove / order_update / order_rem
 
 | 状況 | 処理 |
 |---|---|
-| サーバー側が新しい | サーバーを適用 |
-| ローカルが新しい | ローカルを維持 → サーバーへ再送信 |
-| ローカルのみ（切断後追加） | 保持 → サーバーへ再送信 |
-| ローカルのみ（切断前から存在） | サーバーで削除されたとみなし削除 |
+| 両方が変えて値が違う | 競合。ホストは自分の競合キューで選ぶ。ゲストは品目をロックしてホストへ `conflict_notify` |
+| 自分だけ変えた（切断後の追加を含む） | 手元を維持 → サーバーへ再送信 |
+| 自分は変えていない・サーバーにある | サーバーを適用 |
+| 自分は変えていない・サーバーに無い | 何もしない（手元に残る）。相手が切断中に消した品目は消えない（tombstone なし・下の既知gap） |
+
+判定は `resolveOfflineItem`（`app/src/composables/useSync.js`）。以前の版のこの表は「切断前からある手元だけの品目は削除」と書いていたが、実装は消さない。
 
 ## ゲスト参加時の品目リスト同期
 
@@ -248,13 +257,13 @@ DO → クライアント:   joined / update / remove / order_update / order_rem
 - ⚠️ **オフライン時の仕様（現状・要検討）**: 参加/再接続時は DO のスナップショットが正で、
   ローカルのみの発注編集は**破棄**される（在庫の3方向マージ＋再送とは非対称）。
   ホスト再接続時もローカルの発注下書きは DO へ再送されない。
-  → 取り込みレビュー 2026-07-15 の指摘 R2-03（`docs/intake-reviews.md`）。
+  （2026-07-15 の取り込みレビュー R2-03 の指摘。元の文書は消した）
 
 ## auditLog 構造
 
 ```js
 {
-  id:          string,         // `${timestamp}-${random}`
+  id:          string,         // `${時刻}-${連番2桁}${乱数10桁}`（REC-002）
   ingredient:  string,
   action:      'new' | 'add' | 'overwrite' | 'remove'
              | 'flag_recount' | 'unflag_recount' | 'order_set' | 'order_clear',
@@ -262,9 +271,9 @@ DO → クライアント:   joined / update / remove / order_update / order_rem
   totalQty:    number,
   unit:        string,
   enteredBy:   string,         // 表示名（名前変更時に更新される）
-  enteredById: string,         // deviceId（不変）
+  enteredById: string,         // 人（ログインしたスタッフ）があればその ID、無ければ deviceId（`actorOf`）
   timestamp:   number,         // Unix ms
 }
 ```
 
-最大200件。古いものから削除。
+最大 5,000件（`MAX_AUDIT_LOG`）。古いものから削除。同じ記録は D1 の `session_audit` にも書く（上の「操作ログ」）。
