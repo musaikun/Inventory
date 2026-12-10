@@ -62,7 +62,7 @@
 | 同期 | Cloudflare Durable Objects + WebSocket |
 | DB | Cloudflare D1（SQLite）— セッション・認証・店舗データ永続化 |
 | 認証 | Bearer トークン（D1 管理） |
-| ストレージ | localStorage（高速cache）＋ D1（認証・店舗・在庫を永続化。履歴詳細read pathはDATA-002で未解消） |
+| ストレージ | localStorage（高速cache）＋ D1（認証・店舗・在庫・履歴を永続化。正は D1）＋ R2（品目の写真） |
 
 - 型なし（TypeScriptは不使用）。Vue 3 `<script setup>` 記法で統一
 - 構成: フロント = Cloudflare Pages ／ バックエンド = Cloudflare Worker + D1（すべて Cloudflare）

@@ -52,7 +52,6 @@ Google Play、14日無料体験、Stripe契約は後続マイルストーンで�
 | [sync-spec.md](sync-spec.md) | 同期のやりとり・マージ・join 認可・known gap |
 | [non-functional.md](non-functional.md) | 非機能要件（信頼性・可用性・復旧・性能・保持・監視・互換）。現状は事実、目標は User 判断待ちの案 |
 | [security-review.md](security-review.md) | 現行security baselineとWeb公開前gap |
-| [db-design-v2.md](db-design-v2.md) | 現行と将来設計が混在。実schemaの正はmigration |
 | [data-model-design.md](data-model-design.md) | 将来のデータモデル（4層・帳票・10,000店）。User確認待ちのたたき台 |
 | [lessons.md](lessons.md) | 事故・ハマりどころと、そこから得た決まり（1件1行） |
 | [ai-usage.md](ai-usage.md) | AI の使い方（いまの形・伸ばせるところ・頼み方の型）。User 向け |

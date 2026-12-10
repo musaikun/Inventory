@@ -158,8 +158,8 @@ Cloudflare Worker（worker/src/index.js）… 経路・認証・権限・D1・DO
 | `stores` | 店舗・認証・プラン・削除状態 | `pin_hash` は **PBKDF2**（100,000反復・ランダムsalt、旧SHA-256からログイン時に透過移行）。削除中は`deletion_pending_at` / `deletion_request_id`、完了後は7日匿名tombstone |
 | `auth_tokens` | Bearer トークン（30日有効） | ログインごとに発行。`stores` とは分離 |
 | `sessions` | 棚卸/発注セッション | `type`でstock/orderを区別。statusは`active`/`completed`（旧`incomplete`は後方互換）。破棄中は`deleted_at`を持つ |
-| `store_history` | 完了スナップショット | 最新50件。R2アーカイブ移行が将来課題（db-design-v2） |
-| `inventory_lines` | 1品目1行の時系列（分析用） | db-design-v2 Step 1 |
+| `store_history` | 完了スナップショット | 最新50件。読み先を明細へ寄せる・退避は将来課題（data-model-design §6・§9） |
+| `inventory_lines` | 1品目1行の時系列（分析用） | 完了の batch で書く |
 | `orders` | 発注レコード | v0.48 |
 | `movements` / `movement_lines` | 入出庫レコード | 0010 |
 | `login_attempts` / `ip_attempts` | レート制限 | フェイルオープン実装 |

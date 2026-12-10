@@ -218,7 +218,7 @@ covers:
 - `MovementPage` 在庫ビューにアンロックバナー、品目詳細に動的ヒント。
 
 **未着手（別セッション＝DB）**: `movements` への `source`/`import_batch_id` 列、バルクIngest、`sinceDays` 窓拡張
-（`db-design-v2.md` §10）。**現状は過去1年超の取込が GET 窓外**になるため、DB側対応が必要。
+（古い分の置き場所は `data-model-design.md` §6・§9）。**過去1年超の取込が入出庫の読み出しの窓の外になるか**は、作るときに確かめる。
 
 ---
 

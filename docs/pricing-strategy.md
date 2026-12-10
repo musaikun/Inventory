@@ -3,7 +3,7 @@ summary: 料金と提供順（W1 は Free・A1 で trial と Stripe）
 status: 現行
 covers:
   - worker/src/entitlements.js
-reviewed: 2026-08-30
+reviewed: 2026-12-10
 ---
 
 # 料金・提供順（W1採用仕様 / A1将来フロー）
@@ -12,7 +12,8 @@ reviewed: 2026-08-30
 
 ## 現在の公開状態（W1）
 
-- まずWeb/PWAのFree版を公開する。
+- develop の画面を本番として実際に使っている（D-069）。新規登録は止めている（D-056）。料金は無い。
+- まずWeb/PWAのFree版を公開する（後回し → D-027）。
 - 現行releaseでは14日trial、Stripe、Pro販売、自動有料化、自動課金を行わない。
 - 無料でも登録時に1店舗の店舗コードと6桁の暗証番号を発行し、別端末ログインとルーム同期を利用できる。
 - 公開文面は現在提供中のFree機能だけを現在形で説明する。
@@ -63,7 +64,7 @@ Stripe提供開始前に負荷試験と利用状況を見て確定する。
 - Android trialは自動課金へ接続しないため、無料体験と有料契約の意思を分離できる。
 - A1は同じaccountの権利を利用するだけにし、Play内の購入面を持たない。
 
-## 実装状況（2026-10-01）
+## 実装状況（2026-12-10 照合）
 
 - `planLimits.js`には2台・150品目・履歴3回の候補値と判定関数を残しているが、
   2026-08-30のUser判断で`DEFAULT_LIMITS_ENFORCED=false`とし、通常Appでは固定上限を強制しない。
@@ -85,6 +86,7 @@ Stripe提供開始前に負荷試験と利用状況を見て確定する。
 
 ## 未決事項
 
+- 業務管理（スタッフ・やること・チェック表）と HACCP を Free と Pro のどこに置くか（料金の表は棚卸の頃のまま。D-035 で柱が増えた）
 - Webから登録したaccountにもtrialを付与するか
 - Stripe/backendをPlay前に単独releaseするか、Playと同時にreleaseするか
 - Android trialの起算時点、既存accountへの付与、同一利用者の再trial防止
