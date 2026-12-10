@@ -1,50 +1,27 @@
 ---
-summary: 同期・競合・オフラインの手動回帰ケース
+summary: 同期・競合・オフライン・破棄復元・共有・写真の手動回帰ケース（実機・複数端末）と自動テストとの対応
 status: 現行
 covers:
   - app/src/composables/useSync.js
   - worker/src/RoomDO.js
-reviewed: 2026-10-02
+reviewed: 2026-12-10
 ---
 
-# テストケース — 飲食店棚卸管理システム
+# テストケース（手動回帰）
 
-- **Status:** 現行
-- **Role:** 同期・競合・offlineを中心とする恒久手動回帰仕様
-- **Source of truth:** 本書はケースの操作と期待結果の正本。実行対象は現行のpackage/config/test file、
-  Web公開判定は[Web公開準備](quality-foundation/web-release-readiness.md)を正とする
-- **Last specification sync:** 2026-10-02 / `develop@49227ff`（ケース追加。未実行項目は成功扱いしない）
-
-本書は件数や一回の成功結果を固定する場所ではありません。新規・変更タスク固有の検証は
-`docs/quality-foundation/tasks/<ID>.md`、実行履歴は
-`session-log.md`へ、対象commit・command・環境・結果・未実施を記録します。
-
-## 文書間の責務
-
-| 種別 | 記録先 | 本書との関係 |
-|---|---|---|
-| 恒久回帰仕様 | 本書 | 複数端末、実WebSocket、offline、競合の再現手順と期待結果 |
-| タスク固有検証 | `quality-foundation/tasks/<ID>.md` | 変更ごとの失敗条件、対象file、command、結果 |
-| Web release gate | [`web-release-readiness.md`](quality-foundation/web-release-readiness.md) / [`WEB-001.md`](quality-foundation/tasks/WEB-001.md) | critical E2E、production smoke、rollbackを含む公開可否 |
-| 履歴実績 | `session-log.md` / GitHub Actions | 日付とcommitに紐づく一回の証拠。恒久仕様にはしない |
+複数端末・実 WebSocket・オフライン・競合を実機で確かめる手動ケースの正本（操作と期待結果）。
+2026-12-10 にコードと照合（`develop@c90337e6`）。一回の実行結果は `quality-foundation/tasks/<ID>.md` か
+`quality-foundation/sessions/` へ、対象 commit・環境・未実施と一緒に残す。公開判定は
+[Web公開準備](quality-foundation/web-release-readiness.md)。
 
 ## 自動テストとの境界
 
-自動testの実行範囲は次を正とします。
+自動テストの決まりは [テストの基準](standards/testing.md)、CI の関門は [CI/CD](ci-cd.md)。
 
-- App: `app/package.json`の`npm test`と`app/vitest.config.js`。現行includeは`src/**/*.test.js`
-- Worker: `worker/package.json`の`npm test`。Appとは別packageとして実行
-- Build: `app/package.json`の`npm run build`
+- 関門: Worker `npm test`・App `npm run test:gate`・E2E `npm run test:gate`（`e2e/tests/core/` と `tests/smoke.spec.js`）
+- 画面のテスト（関門ではない）: App `npm run test:ui`・画面の E2E
 
-```bash
-npm --prefix worker test
-npm --prefix app test
-npm --prefix app run build
-```
-
-上記はVitestとproduction buildの検証です。実browser、remote Worker/D1、複数端末の実WebSocketを通す
-critical E2Eや、公開URLのproduction smokeを代替しません。これらは現在
-`WEB-09` / `WEB-10`の未完gateです。
+E2E はローカル Worker（Miniflare）で回す。本番の Worker/D1、実機の通信断、複数の実端末は通らないので、本書の 🖐 は手で確かめる。
 
 下表は本書の手動ケースIDと対応する代表的なテストファイル（全ファイル一覧はソース参照）:
 
@@ -56,6 +33,10 @@ critical E2Eや、公開URLのproduction smokeを代替しません。これら�
 | `app/src/composables/useSync.reconnect.test.js` / `useSync.offlineMerge.test.js` | 再接続・オフラインマージ | N-01, N-02 の前提 |
 | `worker/src/RoomDO.hostAuth.test.js` | ホスト権限の認可（S-A） | R系の前提 |
 | `app/src/composables/accountData.test.js` | アカウント切替のデータ分離（S-10） | — |
+| `e2e/tests/core/room-protocol.spec.js` | ルームの参加・ホスト復帰・入力の配信（画面なし） | R系・N-01・B-01 の前提 |
+| `e2e/tests/core/sync-merge.spec.js` | オフラインの品目ごとのマージ（SYNC-005） | N-01, N-02 の前提 |
+| `e2e/tests/core/accounts.spec.js` | トークン・権限・店の削除 | O-02 ほか |
+| `e2e/tests/smoke.spec.js` | 起動・登録→棚卸完了→別端末ログイン | O-01, O-02 |
 
 各ケースの末尾ラベル: 🤖=自動テスト済 / 🟡=判定部のみ自動 / 🖐=手動（実機・実WS）
 
@@ -174,7 +155,7 @@ critical E2Eや、公開URLのproduction smokeを代替しません。これら�
 ### L-01 ホスト退室中もゲストの入力件数が見える ★重要 🖐
 - 前提: A がホスト。B が参加して入力中。
 - 手順: A がセッション画面から一覧へ戻る（ルームには残る）。
-- ✅ 一覧のセッション行に、B の入力で増えていく**品目数がライブ更新**される（最大5秒間隔）。
+- ✅ 一覧のセッション行に、B の入力で増えていく**品目数がライブ更新**される（店の常時接続〔StoreFeedDO〕の知らせで読み直す。つながらないときは5秒ごと）。
 - 手順: B がさらに数件入力。
 - ✅ A の一覧の件数が追従して増える。
 
@@ -255,6 +236,17 @@ critical E2Eや、公開URLのproduction smokeを代替しません。これら�
 - ✅ アカウント削除後はその店舗prefixのR2画像を取得できない。
 - ✅ 共有結果には現在写真が表示されず、写真URLを知る人だけが認証なしで画像を取得できる境界を確認する。
 
+### U-22 非表示の候補と品目整理の非表示・棚卸の行スワイプ（D-067・2026-12-05） 🖐
+- ✅ 棚卸の行を左へ払い切ると 0 が入る。右へ払い切ると「あとで数える」が付く（付いていれば外れる）。浅く払って離すと何も起きない（unit・E2E `hide-candidates.spec.js`）
+- ✅ 発注・読み取り専用・完了後は払えない。行に「非表示」の帯は出ない（unit）
+- ✅ 棚卸の入力画面・行の長押しで「非表示の候補にする」。隠れはしない（unit・E2E）
+- ✅ メニューの「品目整理」に「非表示候補 N」。品目整理 → 非表示 で候補（だれが・いつ）と非表示中を切り替え、複数選んで隠す・候補から外す・戻す。在庫が残る品目は確かめる（unit・E2E）
+- ✅ 数が入っている品目を左へ払うと「0 にしますか？」（E2E）
+- ✅ 品目の情報シートに「編集する」は無く、項目を押して直す（unit・E2E `item-edit`・`item-merge`）
+- ✅ 数の入力の前後送りは横の入れ替え（cf-swap・閉じる動きなし）。棚卸の最中は品目・在庫のアイコンに鍵（unit）
+- ✅ 棚卸の行を長押し（PCは右クリック）→ 0／数を入れる／あとで数える／非表示の候補 を選ぶ → 品目を押して選ぶ → 下の帯で決める。指が動いたら長押しにしない。数が入っている品目はまとめて1回だけ確かめる。競合中の品目は飛ばす（unit `InventoryTable.bulk`・E2E `hide-candidates.spec.js`）
+- 🖐 実機: 払う手応え（決まる位置・帯の色）と、縦のスクロールの妨げにならないこと。長押しの長さ（0.5秒）とスクロールとの取り違え
+
 ---
 
 ## チェック結果記入欄
@@ -291,14 +283,5 @@ critical E2Eや、公開URLのproduction smokeを代替しません。これら�
 | B-04 | ⬜ | |
 | U-01 | ⬜ | |
 | G-01 | ⬜ | |
-
-### U-22 非表示の候補と品目整理の非表示・棚卸の行スワイプ（D-067・2026-12-05） 🖐
-- ✅ 棚卸の行を左へ払い切ると 0 が入る。右へ払い切ると「あとで数える」が付く（付いていれば外れる）。浅く払って離すと何も起きない（unit・E2E `hide-candidates.spec.js`）
-- ✅ 発注・読み取り専用・完了後は払えない。行に「非表示」の帯は出ない（unit）
-- ✅ 棚卸の入力画面・行の長押しで「非表示の候補にする」。隠れはしない（unit・E2E）
-- ✅ メニューの「品目整理」に「非表示候補 N」。品目整理 → 非表示 で候補（だれが・いつ）と非表示中を切り替え、複数選んで隠す・候補から外す・戻す。在庫が残る品目は確かめる（unit・E2E）
-- ✅ 数が入っている品目を左へ払うと「0 にしますか？」（E2E）
-- ✅ 品目の情報シートに「編集する」は無く、項目を押して直す（unit・E2E `item-edit`・`item-merge`）
-- ✅ 数の入力の前後送りは横の入れ替え（cf-swap・閉じる動きなし）。棚卸の最中は品目・在庫のアイコンに鍵（unit）
-- ✅ 棚卸の行を長押し（PCは右クリック）→ 0／数を入れる／あとで数える／非表示の候補 を選ぶ → 品目を押して選ぶ → 下の帯で決める。指が動いたら長押しにしない。数が入っている品目はまとめて1回だけ確かめる。競合中の品目は飛ばす（unit `InventoryTable.bulk`・E2E `hide-candidates.spec.js`）
-- 🖐 実機: 払う手応え（決まる位置・帯の色）と、縦のスクロールの妨げにならないこと。長押しの長さ（0.5秒）とスクロールとの取り違え
+| P-01 | ⬜ | |
+| U-22 | ⬜ | |

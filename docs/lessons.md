@@ -17,5 +17,6 @@ status: 記録
 | 2026-12-08 | E2E のブラウザを入れる step が 20分止まった | apt の取得元が遅い（23kB/s） | その step を分けて 8分で打ち切る → `develop-preview.yml` |
 | 2026-12-05 | 本番の画面と Worker の版がずれ、本番の機能が壊れた | 不安定なテストが画面の deploy を止め、Worker だけ先に出た | 関門は芯のテストと画面の最小確認だけ・経路の突き合わせ → D-069・`standards/testing.md` |
 | 2026-12-03〜05 | 同じテストが 15回落ちても放置された | 追加した最初の回から CI で timeout に掛かる作り（数 MB を実際に作る） | 不安定なテストは見つけたら即タスクにする → `standards/testing.md` |
+| 2026-09-19 | 同じ commit で無料版は通り Pro だけ落ちる（run #97〜#105） | `VITE_SYNC_WORKER_URL` を一方は job 全体の env、他方は build step だけに置き、test の通る経路が違った | test に効く環境変数を job 全体の env に置かない → `ci-cd.md` |
 | 2026-09-18 | Pro Review の画面が `Failed to fetch` | Worker の script が消え、Cloudflare の 404 が返っていた | 公開 Worker を外から定期的に叩く → `health-check.yml` |
 | 2026-08-28 | 本番の画面が `Failed to fetch` | `ALLOWED_ORIGIN` と実際の host 名の食い違い（CORS） | 同上。CORS は fail-closed のまま、origin を変えたら probe する → `health-check.yml`・`security-review.md` |

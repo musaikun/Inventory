@@ -4,15 +4,15 @@ status: 現行
 covers:
   - worker/migrations
   - .github/workflows/production-backend.yml
-reviewed: 2026-10-02
+reviewed: 2026-12-10
 ---
 
 # Web Free版 公開準備チェックリスト
 
-最終更新: 2026-10-02
-状態: **現在のrelease gateの正本**
-初回監査基準: `develop@bc9fb85`
-最新repository照合: 2026-10-02 / `develop@49227ff`（App 0.129.1・migration 0018まで。production状態はrelease前preflightで再確認）
+- 状態: 正式公開（Web Free版）の gate の正本。**今は後回し**（D-027: 機能の不足と実使用の不具合を先に直す）
+- **すでに実際に使っている**: develop の画面（`develop.inventory-app-c40.pages.dev`）と本番 Worker・D1 を本番として扱っている（D-069）。
+  このgateは「誰でも登録して使える正式公開」の判定で、今の実利用を止めるものではない。新規登録は止めてある（D-056）
+- 照合: 2026-12-10 / `develop@c90337e6`（App 0.284.21・migration 0053。本番 Worker は 2026-12-08 apply の `a3aa5ad0`）。初回監査は `develop@bc9fb85`
 
 ## 公開scope
 
@@ -47,14 +47,14 @@ reviewed: 2026-10-02
 | ID | Gate | 現状 / 完了条件 | Owner |
 |---|---|---|---|
 | WEB-01 | canonical URL・contact | 実際に200で配信するhostと正式問い合わせ先を決定し、legal・削除URL・supportを同期 | User |
-| WEB-02 | production origin / CORS | 2026-10-02に`develop@49227ff`のWorkerをproductionへdeployし、許可Origin `inventory-app-c40.pages.dev`のCORS headerと未知Originの403を実probe済み。canonical確定後、その最終Originでも再確認して完了とする | Codex / User |
-| WEB-03 | Pages production / routing | `inventory-app-c40.pages.dev`のproductionは旧build。develop previewのlegal 3 routeは308 loop。routingを修正し、production branch、Wrangler版、commit SHA、resource名を固定 | Codex |
-| WEB-04 | D1 migration | production schemaをread-only preflightし、未適用の**0009〜0018**をUser承認後に番号順で適用（2026-11-28 追記: repository は **0038** まで。本番は 2026-10-02 時点で 0018 まで。0019〜0038 も同じく番号順で、0038〔品目の ID の列〕は Worker の更新より先）。schema確認後にWorkerを更新。**0012は`DROP TABLE`を含む不可逆点**、0013/0014は列・index追加、0015〜0018は新規table中心でrollback手順を持つ。**migration適用からWorker deployまでの間は過去棚卸取込と棚卸完了を行わせない**（下記「切替境界」） | Codex / User |
-| WEB-05 | 登録濫用 | `/auth/register`をrate limit/bot対策し、legacy `/store/create`を廃止または保護 | Codex |
+| WEB-02 | production origin / CORS | 許可Originは `inventory-app.pages.dev`・`inventory-app-c40.pages.dev`・`develop.inventory-app-c40.pages.dev`（`worker/wrangler.toml`）。許可/拒否は `Worker Health Check` が6時間ごとに実probeする。canonical確定後、その最終Originで再確認して完了 | Codex / User |
+| WEB-03 | Pages production / routing | 今の本番の画面は Pages の `develop` branch（D-069）。Pages の production branch は旧build のまま。legal 3 route の308 loopは repository で解消（2026-10-05・`app/public/_redirects`）、公開URLでの再probeは未。Wrangler 4 に固定（CF-002）。canonical を決めたら production branch・resource名を固定 | Codex / User |
+| WEB-04 | D1 migration | **経路はできた**: `Production Backend` の preflight（読むだけ）→ apply（migration を番号順 → 同じ run で Worker deploy → 同じ commit の画面）。2026-12-08 に 0053 まで適用。残りは release 時点の preflight 記録だけ | User |
+| WEB-05 | 登録濫用 | `/store/create` は廃止。`/auth/register` は IP ごとの失敗で止める。今は登録そのものを閉じている（`REGISTRATION_CLOSED="1"`・D-056）。開くときに bot 対策を決める | Codex / User |
 | WEB-06 | plan境界 | 現行Appどおり2台・150品目・履歴3回の固定上限を無効とし、規約・公開画面・通常App・Workerが同じ説明になることを確認。将来再導入するときはserver enforcementを別タスクで実装 | User / Codex |
 | WEB-07 | 取込・履歴・data integrity | DATA-001/002・IMPORT-001の実装とCodex独立reviewは完了。release candidateで実D1・別browser・取込主経路を確認して通過判定する | Codex |
-| WEB-08 | observability | log masking、閲覧担当、最低限のalert/通知先、障害確認手順を確定 | User / Codex |
-| WEB-09 | critical E2E | 登録→品目取込→棚卸→同期/再接続→完了→別browser履歴詳細→CSV→削除を本番相当環境で安定実行 | Codex |
+| WEB-08 | observability | 画面のエラーを D1 に集める仕組みはある（OPS-001・D-057・`scripts/errors.sh`）。死活は `Worker Health Check`。通知先・閲覧担当・障害確認手順が未定（[非機能要件](../non-functional.md)） | User / Codex |
+| WEB-09 | critical E2E | 関門の E2E（`tests/core`・`tests/smoke.spec.js`）はローカル Worker で毎 push 回る。登録→品目取込→棚卸→同期/再接続→完了→別browser履歴詳細→CSV→削除を1本で、本番相当環境で回すものは未 | Codex |
 | WEB-10 | production smoke / rollback | 公開URLで主経路・β境界・API・CORS・PWA・legal・削除を確認し、直前版へ戻す手順を検証 | User / Codex |
 
 `https://inventory-app.pages.dev/` は2026-08-04のread-only確認で正常な公開先として利用できませんでした。
@@ -69,9 +69,9 @@ WEB-01〜03で対象resourceとSHAを固定して再probeします。
 - [ ] Cloudflare Pages上で`/privacy`、`/terms`、`/support`がredirect loopせず、最終200本文とCSPを返す
 - [x] account削除のWorker/D1/DO/client処理とBack/a11y回帰testがある
 - [x] 品目写真の認証付き登録・削除、画像形式/size検証、private R2 binding、account削除時purgeの回帰testがある
-- [x] `migrate.sh`は0001〜0018を列挙し、列挙testがある（production適用状態はrelease前preflightで確定する）
+- [x] `migrate.sh`は0001〜0053を列挙し、列挙testがある（production適用状態はrelease前preflightで確定する）
 - [x] production dependency auditは直近記録で0件。spreadsheet parserに隔離・上限・timeout testがある
-- [x] develop CIはNode 24でWorker/App test、App build、preview deployに成功
+- [x] develop の関門（E2E core＋smoke・Worker/App の芯のtest・経路の突き合わせ）が通ったときだけ画面を出す（[CI/CD](../ci-cd.md)）
 - [x] 2026-10-02にWorker Version `29f6cb30-9dd2-49b7-8eab-34b4c6892ee9`をproductionへdeployし、health 200、許可OriginのCORS header、未知Origin 403、存在しない画像ID 404を実probeした
 - [ ] 品目取込のpreview・非破壊default・明示的な全置換・error明細をrelease candidateで確認
 - [ ] 棚卸完了後、同一店舗の別browserで一覧と明細が一致することを確認
@@ -88,71 +88,21 @@ WEB-01〜03で対象resourceとSHAを固定して再probeします。
 
 1. release対象commit、resource名、canonical/contact、環境変数を固定する。
 2. clean checkoutでWorker/App test、App build、production dependency auditを実行する。
-3. 本番D1をread-only preflightし、backup/recovery条件を確認する。
-   preflightで確認するsentinel（`scripts/migrate.sh`と同じ）は
-   `idx_stores_plan`（0009）、`idx_movement_lines_item`（0010）、`trg_movement_lines_active_insert`（0011）、
-   `idx_history_session`（0012）、`idx_sessions_import_batch`（0013）、
-   `idx_history_revision`（0014）、`import_batch_requests`（0015）、
-   `session_completions`（0016）、`session_audit`（0017）、`discarded_sessions`（0018）。
-   あわせて**既存の取込バッチ件数**を read-only で数える（切替境界の判断材料）:
-   `SELECT COUNT(*) AS n FROM sessions WHERE import_batch_id IS NOT NULL`。
-   **0012を適用する前に、D1 Time Travelの保持期間内であることを必ず確認する**
-   （`DROP TABLE store_history`を含み、適用後は戻せない）。
-4. 0009 → 0010 → 0011 → 0012 → 0013 → 0014 → 0015 → 0016 → 0017 → 0018 を**この順で**適用し、
-   各段階で table / column / index / trigger を read-only 確認する。
-   `scripts/migrate.sh`はsentinel方式で未適用ぶんだけを当てるため、
-   途中まで適用済みの本番へ再実行しても二重適用にならない。
+3. `Production Backend` を `step=preflight` で回し、本番D1の適用状態を読む。D1 Time Travel（7日）の範囲内であることを確かめる。
+4. `step=apply`（`confirm=APPLY-PRODUCTION`）で未適用の migration を番号順に当て、同じ run で Worker を deploy する
+   （`scripts/migrate.sh` は sentinel 方式で未適用ぶんだけを当てる。途中まで適用済みでも二重にならない）。
+   migration と Worker が同じ run で続くので、旧 Worker が新しい schema のまま動く窓は短い。
+   それでも窓のあいだは取込・棚卸完了を避ける（台帳・claim の無いデータが増えるため）。
 
-   | migration | 変更 | rollback |
+   0015・0016 より前のデータには台帳・claim が無い。fail-closed にしてあり、推測で fingerprint を作らない:
+
+   | 対象 | 再送したとき | 対応 |
    |---|---|---|
-   | 0009 | `stores.plan`列 + `idx_stores_plan`。既存storeを`pro`へ更新 | **単純rollback不可**（列追加と既存data更新。事前exportと意図したplan確認が必要） |
-   | 0010 | `movements` / `movement_lines` table + index | tableはDROP可能だが、適用後の入出庫dataを失うため通常rollbackに使わない |
-   | 0011 | account削除用のstores列、receipt table、各業務tableのactive-store trigger | **単純rollback不可**（列追加を含む。trigger/tableだけのDROPでは元schemaに戻らない） |
-   | 0012 | `store_history`を作り直し、一意制約を`(shop_code, session_id)`へ | **不可**（`DROP TABLE`を含む） |
-   | 0013 | `sessions.import_batch_id`列 + index | 可（indexをDROP。列はNULLのまま無害） |
-   | 0014 | `store_history.revision` / `updated_at`列 + index、取込sessionの一意index | 可（同上） |
-   | 0015 | `import_batch_requests` table + index + trigger | 可（`DROP TABLE import_batch_requests`） |
-   | 0016 | `session_completions` table + trigger、`idx_import_requests_session` | 可（`DROP TABLE session_completions` と index の DROP） |
-   | 0017 | `session_audit` table + index | 可（tableとindexをDROP） |
-   | 0018 | `discarded_sessions` table + `idx_discarded_sessions_at` | 可（tableとindexをDROP。`sessions.deleted_at`列は0004で追加済み） |
+   | 0015 前の取込バッチ | `409 legacy_import_unverified` | `DELETE /imports/:batchId` で取り消してから入れ直す |
+   | 0016 前に完了した session | `409 completion_intent_conflict`（`reason: already_completed`） | 保存済みデータは無傷。修復は不要 |
 
-   後方互換: 0013〜0018はいずれも既存行の意味を変えない。0014適用前の履歴行は
-   `revision = id` / `updated_at = created_at` でバックフィルされる。
-
-### migration → Worker deploy の切替境界
-
-0015 の取込台帳と 0016 の完了 claim は、**適用後に届いた要求からしか記録されない**。
-0017/0018は新しい操作履歴同期と24時間復元を支えるため、新Workerを先にdeployしてはいけない。
-そのため「記録の無い既存データ」が2種類できる。
-
-| 状況 | 影響 | 判断 |
-|---|---|---|
-| 0015 適用前に作られた取込バッチ（`import_batch_id IS NOT NULL` かつ台帳行なし） | 同じ `batchId` + 日付への再送は **`409 legacy_import_unverified`** で拒否される（内容を保証できないものを黙って上書きしないため）。取り込み直すには `DELETE /imports/:batchId` で明示的に取り消す | 許容。preflightの件数で影響範囲を把握し、Userへ取消→再取込の手順を伝える |
-| 0016 適用前に完了した session（claim 行なし） | 同じ内容の完了を再送しても `409 completion_intent_conflict`（`reason: already_completed`）。保存済みデータは無傷で、詳細APIから内容を確認できる | 許容。fail-closed 側 |
-
-**推測で fingerprint を作らない。** 当時の明細から再計算しても「当時の要求と同一である」
-保証がないため、偽の replay 成功を生む。自動 backfill は行わない。
-
-**maintenance条件（必須）**: migration 適用から新Worker deploy 完了までの窓では、
-旧Workerが台帳・claim を書かないまま取込・完了を処理できる。この窓の書き込みは
-上表と同じ「記録の無いデータ」を増やすため、**この間は過去棚卸取込と棚卸完了を行わせない**。
-これは必須条件であり、選択肢ではない。
-
-- 利用の少ない時間帯に migration適用 → Worker deploy を**連続して**実施し、窓を最小化する。
-- 窓を開けたまま放置しない。deployが失敗した場合はWorkerを旧版へ戻して窓を閉じてから再試行する。
-
-窓の間に発生してしまった完了・取込の扱い（**事後対応であって、事前の許可ではない**）:
-
-| 発生したもの | 状態 | 対応 |
-|---|---|---|
-| 棚卸完了 | データは正しく保存される。claim が無いだけ | data修復は不要。ただし同じ完了の再送は `409 completion_intent_conflict`（`reason: already_completed`）になる |
-| 過去棚卸取込 | データは正しく保存される。台帳が無いだけ | **同じ batchId + 日付への再取込が `409 legacy_import_unverified` で塞がる**。取り込み直すには `DELETE /imports/:batchId` で明示的に取り消してから再取込する |
-
-いずれも保存済みデータは無傷で、data修復作業は不要。
-件数を記録し、Userへ「その取込は取り消してから入れ直す必要がある」ことを伝えられるようにする。
-
-5. Workerをdeployし、health、認証、許可Origin、拒否Originをprobeする。
-6. Pagesを明示したproduction branchへdeployする。
+5. health、認証、許可Origin、拒否Originをprobeする（`scripts/health-check.sh`）。
+6. Pagesを明示したproduction branchへdeployする（今は develop branch が本番の画面 → WEB-03）。
 7. 公開URLで新規登録、品目取込、棚卸、同期、別browser履歴詳細、CSV、β境界、legal、削除、PWAをsmokeする。
 8. observabilityで当該requestを確認し、Userがrelease candidateを承認する。
 
