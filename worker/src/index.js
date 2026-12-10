@@ -20,7 +20,8 @@ import { handleAccountDelete } from './accountDeletion.js'
 import { handleImageUpload, handleImageDelete, handleImageGet, purgeShopImages } from './imageHandler.js'
 import { clientIp, isIpBlocked, recordIpFail } from './rateLimiter.js'
 import { securityEvent } from './securityLog.js'
-import { normalizeErrors, recordErrors, safeRecordErrors } from './errorLog.js'
+import { normalizeErrors, safeRecordErrors } from './errorLog.js'
+import { handleErrorReport, handleOpsErrors } from './opsErrors.js'
 import { rejectReusedToken, rotateIfDue } from './tokenRotation.js'
 import { setConfigSplitMode } from './configStore.js'
 import { savePushSubscription, deletePushSubscription, savePushOwner, sendTestPush, handleCron, notifyTaskAdded, notifyTaskAssigned, notifyStaffJoin } from './pushHandler.js'
@@ -320,15 +321,13 @@ async function _fetch(request, env, ctx) {
       // POST /errors … 画面で起きたエラー（OBS-001・D-057）。ログインしていなくても送れる（ログイン前の画面の不具合も拾う）。
       // IP ごとに15分30回まで。中身は伏せてから残し、同じエラーは1日1行にまとめる
       if (path === '/errors' && request.method === 'POST') {
-        const ip = clientIp(request)
-        if (await isIpBlocked(env.DB, ip, 'errors')) return jsonResponse({ ok: false }, 429, origin, allowedOrigin)
-        await recordIpFail(env.DB, ip, 'errors', { quiet: true })
-        const parsed = await _readJsonBodyWithLimit(request, 16 * 1024)
-        if (parsed.error) return resultResponse(parsed.error, origin, allowedOrigin)
-        const shopCode = await verifyAuth(env.DB, request).catch(() => null)
-        const n = await recordErrors(env.DB, normalizeErrors(parsed.body?.errors, 'app'), { shopCode, ua: request.headers.get('User-Agent') ?? '' })
-          .catch(e => { console.warn('[errors] record failed:', e?.message ?? e); return 0 })
-        return jsonResponse({ ok: true, recorded: n }, 200, origin, allowedOrigin)
+        const r = await handleErrorReport(env.DB, request, max => _readJsonBodyWithLimit(request, max))
+        return jsonResponse(r.body, r.status, origin, allowedOrigin)
+      }
+      // GET /ops/errors … 集めたエラーの要約（運用の人と AI が読む・鍵 OPS_READ_KEY・HARN-001）。中身は opsErrors.js
+      if (path === '/ops/errors' && request.method === 'GET') {
+        const r = await handleOpsErrors(env, request, url)
+        return jsonResponse(r.body, r.status, origin, allowedOrigin)
       }
       // 新規登録の受付中か（ログイン画面の「新規登録」を出すか）。止めている間は POST も断る
       if (path === '/auth/register' && request.method === 'GET') {

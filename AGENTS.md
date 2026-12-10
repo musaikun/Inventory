@@ -125,6 +125,8 @@ rename・削除したら同じcommitでこの一覧も直す。
 - **完了時**: 検証結果を `tasks/<ID>.md` に、変更・検証・残件・次の一手を `docs/quality-foundation/sessions/` の新しいファイルに書く
 - **現在の優先（2026-09-30 User → D-027）**: 機能の不足と実使用の不具合の修正を、公開gateより優先する。
   公開gateは廃止せず後回し。Stripe、trial、TWA、Google Play提出は保留
+- **本番の不具合と掃除**: 毎日の `Ops report` が label `ops-report` の issue に、本番のエラーの件数と掃除（鮮度の警告・大きなファイル）を書く。
+  エラーの中身は `node scripts/ops-report.mjs` で読む（鍵が要る。公開リポジトリなので issue に文面は書かない → `docs/ci-cd.md`）
 - **提供元の変化**: 週1の `Upstream watch` が label `upstream-watch` の issue に知らせる（OPS-002・`docs/ci-cd.md`）。
   対応が要るものは task-list へ積む
 - **新機能・仕様変更**: [`docs/feature-checklist.md`](docs/feature-checklist.md)（共通DoD）でセルフチェックしてから完了とする。

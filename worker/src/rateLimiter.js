@@ -1,5 +1,6 @@
 // ── IP 単位レート制限（店舗コード横断のログイン総当たり・ルームコード探索対策）──
 // kind: 'login'（ログイン失敗）| 'probe'（存在しない店舗/ルームへのアクセス）| 'register'（新規登録・成否を問わず）
+//       | 'errors'（エラーの報告）| 'ops'（運用の読む口の鍵の間違い）
 
 import { _now } from './workerUtils.js'
 import { securityEvent } from './securityLog.js'
@@ -12,6 +13,8 @@ const KIND_LIMITS = {
   register: { windowMs: REGISTER_WINDOW_MS, max: REGISTER_MAX_PER_IP },
   // エラーの報告（OBS-001）。壊れた端末が送り続けても D1 を埋めない（15分に30回まで）
   errors: { windowMs: IP_RATE_WINDOW_MS, max: 30 },
+  // 運用の読む口（GET /ops/errors・HARN-001）の鍵の間違い。人と AI しか使わないので少なく（15分に10回まで）
+  ops: { windowMs: IP_RATE_WINDOW_MS, max: 10 },
 }
 function _limit(kind) {
   return KIND_LIMITS[kind] ?? { windowMs: IP_RATE_WINDOW_MS, max: IP_MAX_FAILS }

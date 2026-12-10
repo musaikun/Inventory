@@ -1,5 +1,5 @@
 ---
-summary: workflow 7本の役目・関門の中身・画面とWorkerの版合わせ・docs の Obsidian 同期・提供元の見張り
+summary: workflow 8本の役目・関門の中身・画面とWorkerの版合わせ・docs の Obsidian 同期・提供元の見張り・運用の報告
 status: 現行
 covers:
   - .github/workflows/ci.yml
@@ -28,6 +28,7 @@ reviewed: 2026-12-10
 | `Worker Health Check`（`health-check.yml`） | 6時間ごと・手動 | 公開中の Worker を外から確かめる。落ちたら run が失敗し、それが知らせになる | 読むだけ |
 | `Docs to Obsidian`（`docs-to-obsidian.yml`） | develop で docs が変わったとき・本番 Worker の更新（`Production Backend` の成功）の後・手動 | docs を R2 の docs 専用バケットへ写す（下） | R2 `pantops-docs` |
 | `Upstream watch`（`upstream-watch.yml`） | 毎週月曜・手動 | 提供元の変化を issue へ（下） | issue |
+| `Ops report`（`ops-report.yml`） | 毎日・手動 | 本番のエラーの件数と掃除（鮮度の警告・大きなファイル）を issue へ（下） | issue |
 
 - `main` への push でも `CI`（`ci.yml`。develop 以外の push で回る）の検査は動くが、deploy はしない。`main` は 2026-09-19 で止めた古い版で、使わない（D-045）
 - 連続 push は古い実行を取り消す（`concurrency`）。取り消し（cancelled）は失敗ではない
@@ -123,13 +124,31 @@ Worker が消えても（2026-09-18 Pro Review）、許可 origin がずれて�
 - 手元で見る: `node scripts/upstream-watch.mjs`（標準出力へ。GitHub には書かない）
 - 見張りは CI を赤くしない。取りに行けなかった先は issue に書く
 
+## 運用の報告（`Ops report`）
+
+`.github/workflows/ops-report.yml` が毎日 22:43 UTC（日本時間 7:43）に `scripts/ops-report.mjs --issue` を回す（HARN-001）。
+
+- 書くもの: label `ops-report` の issue 1件に、本番のエラー（直近7日）の**件数**と、掃除（`status.mjs --check` の警告・
+  500行を超えるファイルの上位10）。**新しいエラーが出た日だけコメントを足す**（GitHub の通知が届く）
+- **リポジトリは公開**なので、issue・job summary にエラーの文面・場所・版は書かない（エラーの記録は運営だけが読む → D-057）
+- 中身を読む: `node scripts/ops-report.mjs`。Worker の `GET /ops/errors` を鍵付きで読む（`docs/api-design.md`）。
+  鍵は環境変数 `OPS_READ_KEY`、クラウドのセッションではネットワークの秘密（host `inventory-sync.yuya-takaki.workers.dev`・
+  header `X-Ops-Key`。proxy が足すので AI は値を見ない）。`scripts/errors.sh`（wrangler で本番 D1 を直接読む）も残す
+- 鍵の置き場所（User が1回だけ）:
+  1. 32文字以上の推測できない値を作る（例: パスワード管理アプリで生成）
+  2. GitHub → Settings → Secrets and variables → Actions に `OPS_READ_KEY` として入れる
+  3. `Production Backend` の apply を押す（同じ値を Worker の secret に入れる。無ければ口は 404 のまま）
+  4. クラウドのセッションで読むなら、同じ値をその環境のネットワークの秘密に入れる
+- 鍵が無い・読めない日も CI を赤くしない（issue に「読めない」と書く）
+
 ## 仕組みのファイル
 
 ```
-.github/workflows/*.yml        # 上の7本
+.github/workflows/*.yml        # 上の8本
 scripts/check-api-contract.mjs # 画面が呼ぶ経路が Worker に全部あるか
 scripts/check-docs-links.mjs   # docs 検査
 scripts/check-structure.mjs    # ファイルの行数の上限・依存の向き（HARN-001）
+scripts/ops-report.mjs         # 運用の報告（本番のエラー・掃除。HARN-001）
 scripts/structure-baseline.json # 上限を超えている既存ファイルの今の行数（増やさない）
 scripts/status.mjs             # 状況の1枚・鮮度の検査（DOC-006）
 scripts/health-check.sh        # 死活確認

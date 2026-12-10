@@ -17,5 +17,12 @@
   - 画面は nav.js の層の名前を履歴に入れて再読み込みで開く（D-068 の仕組みをそのまま使う）。`SHOTS=settings` で絞れる
   - 開いたときの例外で落ち、console.error は `summary.md` に出す。関門ではない（画面は変わり続ける → D-069）
   - 確かめた: 11枚とも狙った画面が出ている（起動の演出・「本日の状況」の取り違えを直した）。エラー0件
-- [ ] **D. 週1の掃除**: `status.mjs --check` の警告と大きなファイルの上位を issue にまとめる
-- [ ] **A. 本番のエラーを AI が読む**: `scripts/errors.sh` は wrangler のログインが要り、クラウドの AI は読めない。読むだけの口と、その鍵の置き場所を User と決める
+- [x] **D. 掃除の報告**（2026-12-10・0.284.40）: 毎日の `Ops report`（`ops-report.yml`・`scripts/ops-report.mjs`）が label `ops-report` の issue に、
+  `status.mjs --check` の警告と500行超えのファイルの上位10を書く（Aと同じ issue）
+- [x] **A. 本番のエラーを AI が読む**（2026-12-10・0.284.40・User が方式2を承認）: Worker に `GET /ops/errors`（鍵 `X-Ops-Key` = secret `OPS_READ_KEY`・
+  エラーの要約だけ・店舗コードと端末の情報は返さない・鍵の無い環境は404・IPごと15分10回）。`POST /errors` の受け口も `opsErrors.js` へ移した（index.js は1行減）
+  - **リポジトリが公開**と分かったので、issue と job summary にはエラーの件数だけを書く（文面は D-057 のとおり運営だけ）。中身は `node scripts/ops-report.mjs`
+  - 鍵は GitHub の secret → `Production Backend` の apply が Worker の secret に写す。クラウドのセッションはネットワークの秘密（header `X-Ops-Key`）
+  - 確かめた: `test/opsErrors.sqlite.test.js`（鍵なし環境404・401・429・要約の中身と返さない列）。Worker 906件
+  - **User の作業待ち**: ①鍵を作って GitHub の secret `OPS_READ_KEY` へ ②`Production Backend` の apply ③クラウドで読むならネットワークの秘密にも同じ値。
+    その後 `node scripts/ops-report.mjs` で本番から読めることを確かめる（まだ確かめていない）

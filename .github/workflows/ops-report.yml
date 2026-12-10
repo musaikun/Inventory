@@ -1,0 +1,39 @@
+name: Ops report
+
+# 運用の報告（HARN-001 の A・D）。毎日、label ops-report の issue 1件を書き換える:
+#   本番のエラー（Worker の GET /ops/errors・直近7日）と、掃除（文書とタスクの鮮度の警告・大きなファイル）。
+# 新しいエラーが出た日だけコメントで知らせる（GitHub の通知が届く）。**リポジトリは公開**なので、issue と summary には
+# エラーの件数だけを書き、文面は書かない（D-057）。中身は鍵を持つ人と AI が node scripts/ops-report.mjs で読む。
+# 鍵 OPS_READ_KEY は GitHub の secret。Production Backend の apply が同じ値を Worker の secret に入れる。
+# 鍵が無い間はエラーの節に「読めない」と書くだけで、CI を赤くしない。
+on:
+  schedule:
+    - cron: '43 22 * * *'   # 毎日 22:43 UTC（日本時間 7:43）
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+  actions: read   # status.mjs が Production Backend の最後の apply を読む
+
+concurrency:
+  group: ops-report
+  cancel-in-progress: false
+
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0   # 文書の鮮度は git の日付で見る
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - name: Write the ops report issue
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+          OPS_READ_KEY: ${{ secrets.OPS_READ_KEY }}
+        run: node scripts/ops-report.mjs --issue >> "$GITHUB_STEP_SUMMARY"

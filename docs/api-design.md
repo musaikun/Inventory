@@ -33,6 +33,7 @@ reviewed: 2026-12-10
 - トークンの入れ替え（SEC-006・D-058）: 要求に`X-Token-Rotate: 1`を付けると、発行から24時間（`TOKEN_ROTATE_MS`）を過ぎたトークンは2xxの応答で`X-Auth-Token`（新しいトークン・30日）に替わる（CORSで見せる。WebSocketは対象外）。古いトークンは5分だけ通る。5分を過ぎて古いトークンが来たら盗まれた疑いとして、そのトークンから続く一式（`family`）を消して401。ログアウトも一式を消す。期限切れはCronで毎日消す。
 - 「soft auth」はPIN設定storeで同店舗Bearer必須、PIN未設定legacy storeだけcodeで許可する。
 - `POST /errors`（認証なし・あれば店を残す）: `{ errors: [{ kind, message, stack?, path?, version? }] }`（10件・16KBまで）→ `{ ok, recorded }`。IPごとに15分30回（429）。伏せて`client_errors`に1日1行でまとめる（OBS-001・D-057）。
+- `GET /ops/errors?days=7`（運用だけ・鍵 `X-Ops-Key` = Worker の secret `OPS_READ_KEY`）: `{ days, rows: [{ fingerprint, source, kind, n, shops, first, last, version, message, path, stack }] }`（回数の多い順に50件・1〜30日）。店舗コード・端末の情報は返さない。鍵が無い環境は404、違えば401、IPごとに15分10回間違えると429（HARN-001・`opsErrors.js`）。
 - すべての応答に`X-Server-Time`（サーバーの時刻・ミリ秒。CORSで見せる）。端末はこれで時計のずれを直す。端末から来た時刻は1分より先の未来なら今に丸める（CLOCK-001・D-055）。
 
 ### 認証・account
