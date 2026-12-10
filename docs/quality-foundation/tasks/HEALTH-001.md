@@ -2,7 +2,7 @@
 
 - 状態の正本は [`../task-list.md`](../task-list.md)
 - 起点: User 2026-12-10「継続的に品質・開発基盤・セキュリティ・設計・運用・AI 開発環境の成熟度を測る仕組み」。読み取りだけの調査と設計提案のあと、User が承認（D-072）
-- 決まり: [`docs/health-assessment.md`](../../health-assessment.md)。項目と配点の正本: `quality/rubric.json`（3.3.0・13領域・113項目（点が付くもの87）・証拠の部分124・ゲート8つ）
+- 決まり: [`docs/health-assessment.md`](../../health-assessment.md)。項目と配点の正本: `quality/rubric.json`（3.3.1・13領域・113項目（点が付くもの87）・証拠の部分124・ゲート8つ）
 - 進め方: 各 Phase の終わりに User の承認を取って次へ進む。どこで止めても、それまでの分は単独で役に立つ
 
 ## Phase
@@ -46,7 +46,7 @@
 | 件 | 事実 | 項目 |
 |---|---|---|
 | develop が保護されていない | `protected: false`・必須チェック空・ルールセット空。関門の workflow を develop への push で変えられ、その push で本番の画面が出る | CICD-01・G-CHG-1 |
-| 本番依存の high 2件 | `npm audit --omit=dev`（app）: dompurify・pdfjs-dist。pdfjs-dist は受容済み。dompurify は直し方を調べる | SUPP-01・G-SEC-2 |
+| 本番依存の high 2件 → 1件 | `npm audit --omit=dev`（app）: dompurify（posthog-js 経由）は 2026-12-10 に 3.5.1 へ上げて解消（lockfile だけ）。残る pdfjs-dist は受容済み | SUPP-01・G-SEC-2 |
 | 関門の E2E の設定が本番と違う | E2E は `CONFIG_SPLIT=on`（`e2e/scripts/start-worker.sh`）、本番の `wrangler.toml` は `dual` | QA-08 |
 | E2E の起動が確かめずに消す | `start-worker.sh` が `E2E_STATE_DIR` のフォルダを確かめずに `rm -rf` | DX-01 |
 | 手元と CI の差 | `.nvmrc`・`engines` が無い（CI は Node 24）。（Worker の ESLint の `dist/` は誤りだった: Worker は `dist/` を作らず、出力の `.wrangler/` は除外済み。試しの測定で確かめた） | DX-02 |
@@ -61,6 +61,13 @@ Phase 1 の前に、今ある検査で採れる17項目とゲートを手で測�
 総合 確定 **14.5（E）**・上限 96.6・確認率 18%。不合格は UX-02（拡大の禁止）・SUPP-04（SHA 固定 0/44）・DX-02（Node の版）・CICD-01（保護なし）。
 ゲート: 不合格 G-CHG-1・G-SEC-2（App の dompurify の high。pdfjs-dist は受容・緩和のテストは HEAD で緑）、未確認 G-SEC-1・3・4・G-DATA-1・2、G-DATA-3 は公開時だけ。
 参考: 関門の初回の失敗率 22%（直近30日・15/68）。この値は正式な初回ではない（採点の関数がまだ無い）
+
+Codex も同じ commit を別に試しに測った: 確定 **18.3**・上限 93.2・確認率 25.1%（合格14・不合格8・未確認65）。2人の結果の食い違い:
+- **DX-03**: Codex は不合格（Worker の ESLint に `dist/` が無い）、Claude は合格（Worker は `dist/` を作らない）。基準の文言「Worker の dist/ 等」が両方に読めた → 3.3.1 で出力のフォルダを名指しにした（Worker は `.wrangler`）
+- **CICD-07・DX-01**: Codex だけが測り、どちらも不合格（workflow 5本の最上位に write、`start-worker.sh` の確かめない `rm -rf`）。Claude は測っていなかった
+- **DATA-07・PERF-04**: Claude は CI のログ（per_sha の証拠）で合格、Codex は Windows で E2E が起動できず未確認。証拠の取り方で確認率が変わる
+- **CICD-01**: Claude は不合格（保護なし）、Codex は数えていない（その時 private でルールセットが読めなかった）
+- Codex の手元で Worker の台帳の障害注入テスト1件が既定の5秒で時間切れ（CI では通る）。遅い機械で不安定になりうる
 
 ## 基準点（四半期の層・基準の版 0）
 

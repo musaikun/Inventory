@@ -5,6 +5,7 @@ MAJOR = 項目の削除・配点や重みの変更（推移が比べられなく
 
 | 版 | 日付 | 変更と理由 |
 |---|---|---|
+| 3.3.1 | 2026-12-10 | 文言。Claude と Codex の試しの測定で DX-03 の判定が割れた（「Worker の dist/ 等」）。出力のフォルダを名指しにし（app: dist・dev-dist、worker: .wrangler）、Worker の build の出力先を `.wrangler/bundle` にした |
 | 3.3.0 | 2026-12-10 | 試しの測定で、リポジトリが private だったと分かった（User が public に戻した）。基準の前提 `assumptions` を足した（A-1 リポジトリが公開。日次で確かめ、崩れたら表示と issue。点は変えない） |
 | 3.2.0 | 2026-12-10 | Codex の4回目の見直し（Phase 1 に入ってよい。その前に直すもの2件）。点の付く項目・配点・重みは変えていない。公開時（release）はゲートと公開の条件だけを判定し、点は日次だけにした。証拠の部分に何を測るか（subject: sha・head・repo・candidate）を足し、場面をそこから決めた。依存の audit は日次は HEAD、公開時は候補だけ。その場面で要る部分を持たない項目は「判定しない」で分母に入れない。SDD-01 の公開時の部分を消し、SEC-14 を週1の HEAD に、DATA-05 に日次の部分（直近の preflight の記録）を足した。配る依存の範囲を宣言の区分ではなく build の出力で決める。G-CHG-1 の照合を直近30日・24時間たたない変更は観測中に |
 | 3.1.0 | 2026-12-10 | Codex の3回目の見直し（Phase 1 に入ってよい。その前に直すもの）。点の付く項目・配点・重みは変えていない。評価の場面（daily・release）、証拠の部分に ID（`項目.名前`・124個）と要る場面、項目の frequency を部分から導く形に。候補の選び方を、除く → SHA の一致 → 新しさ → attempt → 中身の hash の順に固定。ゲートの required を ID・部分・台帳と区分・場面の形にし、項目の点を見る fails_when を消した。判定の順を fail → unknown → accepted_exception → pass の1本に、成果物ごとのゲートは悪い方。G-CHG-1 に実際の変更と issue の時刻の照合を足し、試しは手動起動に。成果物に配る依存の範囲（build の出力と lockfile の対応）。受容を advisory・artifact・package・versions で照合し、緩和のテストを ID で。QA-09 に test.fail、CICD-02 を直近30日にそろえ観測中・反映なしを分ける |

@@ -1,6 +1,6 @@
 {
   "$comment": "継続的な品質の測定の基準（正本）。読み方・変え方は docs/health-assessment.md。項目を変えたら version を上げ、quality/rubric-changelog.md に理由を書く",
-  "version": "3.3.0",
+  "version": "3.3.1",
   "date": "2026-12-10",
   "decision": "D-072",
   "scoring": {
@@ -580,7 +580,7 @@
       "name": "Worker（本番 Worker に配る bundle）",
       "dir": "worker",
       "lockfile": "worker/package-lock.json",
-      "build": "wrangler deploy --dry-run --outdir",
+      "build": "wrangler deploy --dry-run --outdir .wrangler/bundle",
       "deps_scope": "bundle の metafile に実際に入った module を、宣言の区分に関係なく lockfile の package と対応付けたもの。対応が取れない module は欠測。範囲の sha256 を証拠に残す"
     }
   ],
@@ -3878,7 +3878,7 @@
       "method": "ESLint の `ignores` に build の出力（Worker の `dist/` 等）がある",
       "scoring": {
         "type": "B",
-        "pass_when": "ESLint の ignores に build の出力（Worker の dist/ 等）がある"
+        "pass_when": "app・worker の ESLint の ignores に、それぞれの build の出力のフォルダ（app: dist・dev-dist、worker: .wrangler）が入っている"
       },
       "points": 1,
       "severity": "low",
@@ -3898,7 +3898,8 @@
         "machine"
       ],
       "evidence": "判定ログ",
-      "na": null
+      "na": null,
+      "note": "出力のフォルダは artifacts の build が書く場所に合わせる（worker は .wrangler の下）"
     },
     {
       "id": "DX-04",
