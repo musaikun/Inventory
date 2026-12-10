@@ -62,6 +62,7 @@ Google Play、14日無料体験、Stripe契約は後続マイルストーンで�
 ## 現在の運用・公開資料
 
 - [Web公開準備](quality-foundation/web-release-readiness.md) — 現在のrelease gate
+- [品質スコアカード](quality-foundation/quality-scorecard.md) — W1 Web Free版の release 判定を2者が独立採点する表（Play へ進むときは別に見直す）
 - [D1復元runbook](quality-foundation/d1-recovery-runbook.md) — draft。前提未整備のため本番実行不可
 - [Pro Review runbook](quality-foundation/pro-review-runbook.md) — Access保護された分離review環境
 - [PostHog checklist](quality-foundation/posthog-setup-checklist.md) — 分析を有効化するreleaseだけで使用
@@ -87,7 +88,6 @@ Play専用資料は削除せず、A1着手時に公式要件を再確認して�
 - [Google Play readiness](quality-foundation/google-play-readiness.md)
 - [Play reviewer guide](quality-foundation/play-reviewer-guide.md)
 - [Data Safety回答draft](quality-foundation/data-safety-form-draft.md)
-- [Play向けquality scorecard](quality-foundation/quality-scorecard.md)
 
 長期・将来設計は [strategy-10yr.md](strategy-10yr.md)、
 [roadmap.md](roadmap.md)、[enterprise-design.md](enterprise-design.md)、

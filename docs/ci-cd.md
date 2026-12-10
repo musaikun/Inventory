@@ -26,7 +26,7 @@ reviewed: 2026-12-10
 | `Production Backend`（`production-backend.yml`） | 手動だけ（User が押す。セッションからは起動不可） | `step=preflight`（読むだけ）→ `step=apply`・`confirm=APPLY-PRODUCTION`・branch=develop のときだけ D1 migration（`scripts/migrate.sh`）→ 本番 Worker deploy → 同じ commit の画面を出す | Worker `inventory-sync`・D1 `inventory-store` |
 | `Pro Review Pages`（`pro-review.yml`） | develop へ push・手動 | test → 検証用 D1 migration → 検証用 Worker → Pro build → Access で守った Pages | `pro-review.inventory-app-pro-review.pages.dev`（本番と分離 → D-018） |
 | `Worker Health Check`（`health-check.yml`） | 6時間ごと・手動 | 公開中の Worker を外から確かめる。落ちたら run が失敗し、それが知らせになる | 読むだけ |
-| `Docs to Obsidian`（`docs-to-obsidian.yml`） | develop で docs が変わったとき・手動 | docs を R2 の docs 専用バケットへ写す（下） | R2 `pantops-docs` |
+| `Docs to Obsidian`（`docs-to-obsidian.yml`） | develop で docs が変わったとき・本番 Worker の更新（`Production Backend` の成功）の後・手動 | docs を R2 の docs 専用バケットへ写す（下） | R2 `pantops-docs` |
 | `Upstream watch`（`upstream-watch.yml`） | 毎週月曜・手動 | 提供元の変化を issue へ（下） | issue |
 
 - `main` への push でも `CI`（`ci.yml`。develop 以外の push で回る）の検査は動くが、deploy はしない。`main` は 2026-09-19 で止めた古い版で、使わない（D-045）

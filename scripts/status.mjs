@@ -22,7 +22,9 @@ const outFile = args.includes('--out') ? args[args.indexOf('--out') + 1] : null
 const checkOnly = args.includes('--check')
 
 const git = (...a) => { try { return execFileSync('git', a, { cwd: root, encoding: 'utf8' }).trim() } catch { return '' } }
-const lastChange = (p) => Number(git('log', '-1', '--format=%ct', '--', p) || 0)
+// git の履歴が無い（まだ commit していない）ファイルは、ファイルの更新時刻で見る（0 だと 1970 年から動いていない扱いになる）
+const lastChange = (p) => Number(git('log', '-1', '--format=%ct', '--', p)) ||
+  (existsSync(join(root, p)) ? Math.floor(statSync(join(root, p)).mtimeMs / 1000) : 0)
 const read = (p) => readFileSync(join(root, p), 'utf8').replace(/\r\n/g, '\n')
 const cut = (s, n) => (s.length > n ? s.slice(0, n - 1) + '…' : s)
 

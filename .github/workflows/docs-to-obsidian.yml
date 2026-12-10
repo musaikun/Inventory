@@ -16,6 +16,10 @@ on:
       - 'app/package.json'
       - 'scripts/status.mjs'
       - '.github/workflows/docs-to-obsidian.yml'
+  # 本番 Worker を更新したら STATUS.md の「本番済みの更新待ち」を読み直す
+  workflow_run:
+    workflows: ['Production Backend (D1 + Worker)']
+    types: [completed]
   workflow_dispatch:
 
 permissions:
@@ -32,6 +36,7 @@ env:
 
 jobs:
   sync:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
