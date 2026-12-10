@@ -4,7 +4,7 @@ status: 現行
 covers:
   - worker/migrations
   - app/src/App.vue
-reviewed: 2026-11-02
+reviewed: 2026-12-10
 ---
 
 # 飲食店棚卸管理システム — 開発者向け仕様書
@@ -14,7 +14,7 @@ reviewed: 2026-11-02
 | **Status** | 現行W1 baseline（既知の未解消事項を含む） |
 | **Role** | Web Free版の機能・architecture・data境界を説明するdeveloper向けoverview |
 | **Source of truth** | [App code](../app/src/)、[Worker code](../worker/src/)、[D1 migrations](../worker/migrations/)、採用済み[decisions](quality-foundation/decisions.md) |
-| **Last verified** | 2026-11-02 / `develop@be58194`（App 0.187.x・migration 0034まで。§2.1機能要件・§4.1スキーマ・画面構成だけ再照合。他の節は2026-10-02 / App 0.129.1のまま → DOC-004） |
+| **Last verified** | 2026-12-10 / `develop@57fefc39`（App 0.284.20・migration 0053。§2.2・§4・§5〜§10 を照合。重複していた節は正本へのリンクに置き換えた） |
 
 この文書はrelease可否の正本ではありません。Web公開判定は
 [Web公開準備](quality-foundation/web-release-readiness.md)、endpoint契約は
@@ -33,10 +33,10 @@ reviewed: 2026-11-02
 
 ## 現行W1 code baseline
 
-| 領域 | `develop@49227ff`の実装 | 公開前のknown gap |
+| 領域 | 実装（2026-12-10 照合） | 公開前のknown gap |
 |---|---|---|
 | 認証 | `/auth/register`で6桁の暗証番号（弱い並びは不可・D-036。以前の店は4桁のまま入れ、30日のうちに`/auth/pin`で6桁へ）をPBKDF2保存し30日Bearerを発行。`/auth/login`成功時は同店舗の旧tokenを全失効。config/inventory/history/orders/movementsはPIN設定店舗で同店舗Bearer必須、sessions/pushはstrict Bearer。登録はIPごと1時間5回 | [SEC-005](quality-foundation/tasks/SEC-005.md): bot対策なし（IPレート制限と無認証legacy `/store/create`廃止は2026-10-08） |
-| account削除 | `DELETE /auth/account`がBearer、現在PIN、店舗code完全一致、UUID requestIdを要求。棚卸/発注DOとR2品目写真をpurge後、0018までのD1業務dataとtokenを削除し、匿名receipt/tombstoneを7日保持。200後だけAppが業務data、端末ID/名、天気位置/cache、Push、authをlocalから消す | production migration、公開URL/canonical、実機確認はrelease前に再確認。[PLAY-002](quality-foundation/tasks/PLAY-002.md) / [WEB-001](quality-foundation/tasks/WEB-001.md) |
+| account削除 | `DELETE /auth/account`がBearer、現在PIN、店舗code完全一致、UUID requestIdを要求。棚卸/発注DOとR2品目写真をpurge後、D1の店の業務dataとtokenを削除し、匿名receipt/tombstoneを7日保持。200後だけAppが業務data、端末ID/名、天気位置/cache、Push、authをlocalから消す | production migration、公開URL/canonical、実機確認はrelease前に再確認。[PLAY-002](quality-foundation/tasks/PLAY-002.md) / [WEB-001](quality-foundation/tasks/WEB-001.md) |
 | ホーム/画面 | 下のタブは無い（D-047・2026-11-28）。ホームは上部1行（名前・店名・日付・天気）と、2画面「本日の状況」「メニュー」（D-046。上のタブか横に払って切り替える・D-066・2026-12-05。以前は上下）。本日の状況は、イベント／今日のやること／進行中／過ぎたタスク（期限を過ぎて未完了）の欄（色の印と件数つき）に分け、1件ずつカードにする（上の「残り n件・次」の見出しと輪はやめた。件数は欄の見出しに出ている・2026-12-06）。カードは縦を詰めて多く見せる（2026-12-07）。欄は枠で囲まず、欄ごとに薄い色を敷く（色の点つきの見出し・件数）。カードには色を付けない（業務まわりはなるべくカラフルにしない・2026-12-06）。件数で切らず全部を出し、欄だけを下へスクロールする（「他 n件」はやめた・D-070・2026-12-06）。カードを押すとホームの上に詳細の画面（`TaskDetailPage.vue`。定期はチェックの画面・進行中は進行中の画面 `ProgressSheet.vue`。進行中も以前の下のシートをやめ、ほかと同じく重ねて開くページ・2026-12-06）。ほかの人が登録してまだ開いていない業務に「新」（端末ごと・開くと消える）。右下に浮かせた＋（丸・業務を追加・task.create）とカレンダー（四角・業務のカレンダーへ）。○で済みにすると✓が弾み、カードが緑に光って消え、短く乾いた音（「カチッ」。端末で作る・`utils/doneSound.js`。設定の「済んだときの音」で端末ごとにオフ）とふるえ（全部済んだときの演出と「ぜんぶ終わりました」は出さない）。各行は2行目に詳細（イベント: 時刻〜終わり・期間・備考／やること: 遅れたときの時刻・担当・子タスク・日付・備考／進行中: 進み具合の棒と予定の印・手順・待っているもの・最後の経過、右に期間）。○でその場で済み・数秒「元に戻す」・今の時刻に線。進行中のカードにも○（子タスク＝手順が残っていれば「子タスクが終わっていません」と確かめる。進行中の画面の「済み」も同じ。元に戻すと進行中へ・2026-12-07）。3段との切り替えはやめた。アプリが自動で登録するやること（管理者だけに見せる・済みにするだけ・`services/autoTasks.js`）: 品目が無い店に「品目を用意する」、導線が無い店に「棚卸の導線を決める」、導線に入っていない品目があれば「導線に入っていない品目 n件」（数は今の値に直す）、前の日に始めて終えていない棚卸・発注があれば「途中の棚卸を終える（M/Dから）」「途中の発注を終える」（セッションごと・終えると自動で済み・2026-12-06）。条件が解ければ自動で済み、開いている間は日付を今日へ送る。済んだあとに入っていない品目がまた出たら登録し直す（人が済みにしたときは数が増えたときだけ）。前に人が消した種類も、条件がそろえば別の id で出し直す（今は消せない・D-070）。繰り返すルーティン（毎日・毎週・毎月・お休み中を除く）があるときだけ「ルーティン」の欄に実施の表を出す（1マス＝予定の1回分なので毎日も毎月25日も同じ見え方。直近14回・左が古い・済み／途中／手つかず／今日まだ・右に済んだ回数／過ぎた回数。押すと最新の回を開く。`routineCells`・2026-12-07）。アプリが登録したやることは、今日のやることに混ぜず「アプリから」の欄にまとめる（最後の棚卸から30日以上なら「棚卸が1か月以上ありません（最後は M/D）」も出す・2026-12-07）。背景はアプリの輪2本が別々の速さで傾きを変え、月ごとに輪の色とモチーフ（1月 初日の出〜12月 雪の結晶。`services/seasonBg.js`）が変わる。南半球は6か月ずらし、季節の無い地域（緯度±15°）は出さない。設定の「季節の背景」でオフにできる（端末ごと）。上に画面が重なっている間・裏・1分さわらないと止まる。メニューは 品目・在庫・棚卸・発注・品目リスト整理・スタッフ・帳票・取り込み・レポート・履歴・設定（権限で出し分け。帳票＝書き出す・取り込み＝品目・納品・棚卸。以前の1枚の「データ」を2枚に分けた・2026-12-04）。メニューの並べ替え（端末ごと・2026-12-07）はやめた（2026-12-08）。業務はメニューに置かず、本日の状況のカレンダーのボタンから開く（「一覧 ›」「カレンダー ›」と新着の印はやめた・D-070）。業務はカレンダーだけを見せ、日を押すとその日の中身（予定ボードはやめた）。日の画面はほかの画面を開くのと同じ速さ（0.26 秒）で横から出て、「‹」か端末の戻るでカレンダーへ（一覧のタブと横に払う切り替えはやめた・D-070・2026-12-06）。前後の日はカレンダーの月と同じく ⌃ ⌄ と上下に払う（上へ＝次の日。中がスクロールする日は端まで来てから）。その後ろに仮の LINE bot・HACCP（グレー・「準備中」・押せない・2026-11-30）。履歴（`HistoryHub.vue`）は重ねて開く画面で、棚卸・発注（履歴カレンダー）／入出庫（日ごと）／済んだ業務を切り替える。業務・在庫はホームの上に重なる画面（`SessionListPage.vue` の `.sub`）で、戻るは「‹ ホーム」・端末の戻る。右へ引いて戻る操作は無い（2026-12-04）。端末の戻るは直前に開いていた画面へ戻り（開いた順の履歴・`composables/nav.js`・D-068）、最後はホームに行き着き、ホームで戻ると終了の確認（ログイン中はランディングへ戻らない）。再読み込みは開いていた画面のまま（業務はカレンダーと、開いていたその日も。シート・確認は閉じる。履歴の無い起動は進行中の棚卸へ・2026-12-05）。横に払って切り替える面は、画面の端から始まった指では払わない（戻るのジェスチャと取り違えない）。業務のカレンダーの月送りは上下。レポート・設定も重ねて開く画面（`ManagerDashboard.vue`・`SettingsPage.vue`）。HACCP を入れるときは、使う店だけメニューに出す予定 | 375px、keyboard、実機でrelease candidateを再確認 |
 | 品目写真 | Appで一覧用128px正方形と拡大用長辺800pxへ圧縮し、`config.images`に参照を持つ。Workerの認証付きupload/deleteと非公開R2へ保存し、推測困難なIDを含む`/img`から表示する | production Worker/R2 binding、写真削除、URL共有範囲を実環境で確認。品目削除時の孤児R2 cleanupと共有結果への表示は未対応 |
 | session | 棚卸/発注を開始・中断・再開・完了。完了済みは削除不可。進行中の破棄は24時間`discarded_sessions`へ保持し、同種の別sessionが無ければ復元できる。破棄できるのは始めた人と管理者以上だけ（サーバーも403）。棚卸・発注中の 🏠 はそのまま中断し、破棄はヘッダーのごみ箱から確認を挟んで行う。店のセッションはひとりで始めてもルームに載り、あとから入ったスタッフと同期・履歴・完了が揃う。招待は QR・URL を出すだけで、「ゲストの受付を止める」で招待リンクのゲストを外して締め切れる（店のスタッフは続けられる・2026-12-08） | productionでは0018適用後にWorker、Appの順で更新する |
@@ -46,7 +46,7 @@ reviewed: 2026-11-02
 | 棚卸履歴 | sessionIdをidentityとして`sessions`、`inventory_lines`、`store_history`を完了APIの1 batchで保存。別端末はlines/history/audit APIから復元する | release candidateの実D1・別browser確認はWEB-07 |
 | 共有結果 | 完了から3日間、店舗code + session UUIDのURLを知る人へ、数量、単価、小計、合計、参加者、操作履歴を読み取り専用で表示 | URL共有範囲とprivacy説明をWEB-09〜10で確認 |
 
-repositoryのCORS実装とallowlistは現行Pages hostを含みます。ただしmigration 0018、Pages routing、
+repositoryのCORS実装とallowlistは現行Pages hostを含みます。ただし Pages routing、
 CORS、smokeを含むproduction状態はrelease candidateの対象SHAで再検証し、
 [Web公開準備](quality-foundation/web-release-readiness.md)だけで判定します。
 
@@ -56,28 +56,6 @@ CORS、smokeを含むproduction状態はrelease candidateの対象SHAで再検�
 Android app内登録を起点とする14日Pro trial、終了後Free、Webで明示契約したStripe entitlementの
 同一accountへの反映です。Web登録者へのtrial、Stripe/backendの単独公開順、起算・再登録防止・grace、
 価格と上限は未決です。W1 codeにこれらの処理はありません。
-
----
-
-## 1. 参考snapshot（旧オンボーディング本文）
-
-> 以下は従来の設計説明を履歴参照用に残したものです。現行挙動・認証・公開可否の判断には使用せず、
-> 上の「現行W1 code baseline」とAPI設計書、code/migrationを優先してください。
-
-### 背景と課題
-
-飲食店の棚卸作業は月1〜2回、閉店後に手作業で行われる。紙に在庫を書き出しながら複数スタッフが分担するが、集計のタイピングミス・転記漏れ・複数端末の結果マージが属人化しており、1回の棚卸に2〜3時間かかるケースも珍しくない。
-
-### 解決アプローチ
-
-- **音声入力**: 棚の前でスマホに話しかけるだけで数量を登録
-- **辞書変換**: 音声認識の誤認識を品目別辞書で自動補正
-- **リアルタイム同期**: 複数スタッフが別エリアを同時に担当し、結果が即時合算される
-- **完了履歴**: 過去セッションのスナップショットをカテゴリ別に閲覧・CSV出力できる
-
-### 対象ユーザー
-
-飲食店オーナー・店長・パート従業員。技術知識は不要。スマートフォン（iOS/Android）のブラウザで動作する PWA として提供する。
 
 ---
 
@@ -132,14 +110,7 @@ Android app内登録を起点とする14日Pro trial、終了後Free、Webで明
 
 ### 2.2 非機能要件
 
-| 区分 | 要件 |
-|------|------|
-| パフォーマンス | 音声入力の遅延 < 500ms。在庫更新の他端末への反映 < 1秒（WebSocket） |
-| オフライン | 接続断中も入力継続可能。再接続時に updatedAt タイムスタンプでマージ |
-| モバイル最適化 | iPhone SE2 以上で動作。タップ領域 44px 以上。最小フォント 13px |
-| PWA | ホーム画面追加・オフラインキャッシュ（vite-plugin-pwa + Workbox） |
-| セキュリティ | Bearer token、PIN再認証、店舗境界、CORS fail-closed。shopCodeだけを秘密情報とは扱わない |
-| スケーラビリティ | Cloudflare のエッジで自動スケール。1 DO = 1 店舗ルームで他店舗との完全分離 |
+正本は [`non-functional.md`](non-functional.md)（音声入力 500ms・他端末への反映 1秒・iPhone SE2・タップ 44px・最小フォント 13px もそこへ移した）。
 
 ---
 
@@ -148,29 +119,16 @@ Android app内登録を起点とする14日Pro trial、終了後Free、Webで明
 ### 3.1 全体構成
 
 ```
-┌─────────────────────────────────────────────────────────────────┐
-│                         ブラウザ (PWA)                           │
-│                                                                   │
-│  App.vue ─── SessionListPage / InventoryView / Modals            │
-│               │                                                   │
-│  Composables: useSession / useInventory / useConfig               │
-│               useSync / useAuth / useHistory / useStore           │
-│               │                                                   │
-│  localStorage: 在庫・品目・認証トークン・履歴スナップショット      │
-└──────────────────────┬───────────────────────────────────────────┘
-                       │ HTTPS REST / WebSocket
-┌──────────────────────▼───────────────────────────────────────────┐
-│                  Cloudflare Workers (index.js)                    │
-│  ルーティング・認証検証・D1 クエリ・Durable Object 転送            │
-└───────────────────┬──────────────────────────┬───────────────────┘
-                    │                          │
-        ┌───────────▼──────────┐  ┌───────────▼────────────┐
-        │  D1 (SQLite)         │  │  Durable Object        │
-        │  stores / sessions   │  │  RoomDO                │
-        │  セッション履歴・認証  │  │  WebSocket ハブ         │
-        │                      │  │  在庫デルタ同期          │
-        │                      │  │  auditLog              │
-        └──────────────────────┘  └────────────────────────┘
+ブラウザ（PWA・Vue 3）
+  App.vue ＋ composables（useSync・useStoreFeed・useInventory・useConfig・useAuth・useSession ほか）
+  localStorage: 業務データの写し・認証・未送信の控え（キーは utils/storageKeys.js）
+      │ HTTPS（Bearer・X-Server-Time）／ WebSocket ×2
+      ▼
+Cloudflare Worker（worker/src/index.js）… 経路・認証・権限・D1・DO への転送・毎時の cron（通知）
+  ├─ D1（SQLite）… 店・認証・スタッフ・セッション・明細・入出庫・発注・業務・変更の記録・封（正本）
+  ├─ RoomDO（店ごと・棚卸と発注で2つ）… ルームの WebSocket・在庫の同期・操作ログ（D1 へも書く）
+  ├─ StoreFeedDO（店に1つ）…「変わった」の知らせだけ
+  └─ R2 … 品目の写真（非公開・/img で返す）
 ```
 
 ### 3.2 技術スタック
@@ -180,10 +138,11 @@ Android app内登録を起点とする14日Pro trial、終了後Free、Webで明
 | フロントエンド | Vue 3 + Vite | Composition API の composable パターンが状態分離に適している |
 | PWA | vite-plugin-pwa + Workbox | ホーム画面追加・オフラインキャッシュ |
 | 音声認識 | Web Speech API | ネイティブ API のため追加 SDK 不要 |
-| PDF解析 | pdfjs-dist | クライアント側処理（Worker 移行を検討中→ roadmap.md） |
+| PDF解析 | pdfjs-dist | 端末内だけで解析（Worker の `/pdf` は 2026-10-08 に廃止） |
 | HTTP + Auth | Cloudflare Workers | エッジ実行、D1/DO へのバインディングが標準機能 |
 | リアルタイム同期 | Cloudflare Durable Objects | 1店舗 = 1 DO インスタンスで分離・WebSocket を集中管理 |
-| DB | Cloudflare D1 (SQLite) | セッション履歴・認証。無料枠で十分 |
+| DB | Cloudflare D1 (SQLite) | 店のデータの正本。Free plan（D-020）。容量は [`non-functional.md`](non-functional.md) §4 |
+| 写真 | Cloudflare R2 | 品目の写真（非公開） |
 | ホスティング | Cloudflare Pages | Workers と同一プラットフォームでデプロイが単純 |
 
 ---
@@ -192,7 +151,7 @@ Android app内登録を起点とする14日Pro trial、終了後Free、Webで明
 
 ### 4.1 D1 スキーマ
 
-スキーマの正は `worker/migrations/`（0001〜0034）。主要テーブルの概要:
+スキーマの正は `worker/migrations/`（0001〜0053）。主要テーブルの概要:
 
 | テーブル | 役割 | 補足 |
 |---|---|---|
@@ -217,6 +176,14 @@ Android app内登録を起点とする14日Pro trial、終了後Free、Webで明
 | `staff` / `staff_invites` / `staff_login_attempts` | スタッフ・招待・スタッフloginの失敗制限。`auth_tokens.staff_id`で本人のtoken | 0022 |
 | `work_sessions` | アプリを開いていた記録 | 0025 |
 | `push_sent` | 送った通知の印（二重送信を防ぐ）。`push_subscriptions.actor_id`で端末の本人（`prefs_json` は 2026-12-06 から読み書きしない。次の migration で消す） | 0021・0026 |
+| `store_configs` / `store_config_items` | 店の設定。品目ごとの表は品目ごとの行へ（D-059・0046）。版（0041）と書き込み ID（0048） | 0041・0046・0048 |
+| `store_inventory` | 進行中在庫の控え（読んだ版のままのときだけ書く・CLOCK-001） | |
+| `order_lines` | 発注の明細 | |
+| `task_templates` | やることのお気に入り（ひな形） | 0035 |
+| `change_log` | 変更の記録（誰が・いつ・何を・前→後。追記だけ・D-054） | 0042 |
+| `client_errors` | 画面とサーバーのエラー（1日1行・30日・D-057） | 0043 |
+| `ledger_seals` / `ledger_cursor` | 記録の封（ハッシュの鎖・D-063） | 0047 |
+| ~~`item_par_levels`~~ | 使っていなかった表。0049 で消した | 0049 |
 | （列の追加） | `movements.deleted_at` / `created_by(_id)`（0019・0023）、`sessions.started_by(_id)`等（0023）、`stores.owner_name` / `owner_unified_at`（0027）、`movement_lines.lot_date` / `lot_kind`（0034） | |
 
 ### 4.2 localStorage キー（`utils/storageKeys.js` で一元管理）
@@ -231,19 +198,11 @@ Android app内登録を起点とする14日Pro trial、終了後Free、Webで明
 
 ### 4.3 Durable Object 状態
 
-DO Storage（永続化）とメモリ（接続中のみ）の2層。
-
-```
-DO Storage:
-  inventory      → Map<item, { qty, unit, updatedAt }>
-  auditLog       → Array<AuditEntry>（最大200件）
-  hostToken      → string（ホスト認証用）
-  config         → { items[], aliases{} }
-
-メモリ（WebSocket セッション）:
-  connections    → Map<ws, { role, deviceId, displayName, sessionUUID }>
-  sessionId      → 現在の D1 sessions.id（ゲストへの通知用）
-```
+`RoomDO` の storage（2026-12-10 に `RoomDO.js` から列挙）: `inventory`（品目ごと `{ qty, unit, updatedAt, rev, … }`）・`orders`・`config`・
+`recountFlags`・`notes`・`messages`（チャット 200件）・`hostToken`・`sessionId`・`isActive`・`guestsClosed`・`shopCode`・`initialized`、
+操作ログは `audit:` の連番キーに塊で（5,000件まで）、D1 へ書く前の控えは `d1o:<id>` に1件1キー。
+参加者は WebSocket の attachment（`joined`・`deviceId`・`isHost` など）。品目追加の申請先だけメモリ（休止で消える・DO-001）。
+`StoreFeedDO` は保存を持たない。詳細は [`sync-spec.md`](sync-spec.md)。
 
 ### 4.4 取込の契約（CSV / Excel / PDF 共通）
 
@@ -287,101 +246,24 @@ DO Storage:
 
 ---
 
-## 5. コンポーネント構成
+## 5. 画面・composable
 
-### 5.1 画面遷移
-
-```
-landing
-  └─ sessions（SessionListPage.vue）
-       ├─ [新規開始] → session-view
-       └─ [再開]    → session-view
-            ├─ SyncModal.vue   （ルーム作成・参加・履歴）
-            ├─ ConfirmModal.vue （数量確認ダイアログ）
-            ├─ ChatModal.vue   （スタッフチャット）
-            └─ SessionDetailPage.vue（完了した棚卸の閲覧・書き出し）
-```
-
-### 5.2 Composable 責務
-
-| Composable | 責務 | シングルトン |
-|------------|------|------------|
-| `useSession.js` | D1 sessions テーブルへの書き込み集約。`_finalized` フラグで完了後の上書きを防止 | ✅ |
-| `useInventory.js` | 在庫 CRUD・localStorage 永続化・`filledCount` 算出 | ✅ |
-| `useConfig.js` | 品目リスト・辞書・CSV/PDF インポート・D1 設定同期 | ✅ |
-| `useSync.js` | WebSocket 接続管理・ホスト/ゲスト役割・在庫デルタ配信 | ✅ |
-| `useAuth.js` | Bearer トークン管理・セッション CRUD API | ✅ |
-| `useHistory.js` | 完了スナップショット保存・CSV エクスポート | ✅ |
-| `useStore.js` | `shopCode` リアクティブ ref（他 composable で共有） | ✅ |
-
-> シングルトン = モジュールスコープで状態を保持。`useXxx()` は同一インスタンスを返す。
-
----
+- 画面の行き来は `app/src/composables/nav.js`（戻るは直前の画面へ・再読み込みはその画面のまま・D-068）。ホームは上部1行と「本日の状況」「メニュー」（D-046・D-047）
+- 入口のファイルと役割は [`AGENTS.md`](../AGENTS.md) の「主要ファイル」を正とする
 
 ## 6. セッションライフサイクル
 
-```
-SessionListPage
-  │
-  ├─[新規開始]─▶ createSession(D1) → begin() → resetToDefault() → session-view
-  │                                                  ↑ 品目リストをリセット（毎回インポート必須）
-  │
-  └─[再開]─────▶ resume(session)  → loadConfig(D1) → session-view
-                                      ↑ 前回の品目リストを復元
-
-session-view（入力中）
-  │  filledCount が変化するたびに touch(count) → 2秒デバウンス → updateSession(active)
-  │
-  ├─[完了]──────▶ complete(count) → updateSession(completed) → saveSnapshot() → sessions
-  │
-  └─[一覧へ戻る]▶ leaveRoom()（ゲストはそのまま継続）
-                   markActive(count) → updateSession(active)
-                   clearSession() → sessions
-```
-
-### `useSession.js` の不変条件
-
-- `_finalized = true` になった後は `touch()` / `markActive()` が D1 への書き込みをスキップする
-- `complete()` は必ず保留中の `touch()` タイマーをキャンセルしてから `_finalized = true` にセットする
-- `begin()` / `resume()` / `clear()` は `_finalized` をリセットする
-
----
+- 開始・中断・再開・完了・破棄（24時間は復元できる）・完了後の再開（3日以内・D-048）。経路は [`api-design.md`](api-design.md) の sessions の行
+- `useSession.js` の不変条件: `_finalized` が立った後は `touch()` / `markActive()` が D1 へ書かない。`complete()` は保留中の `touch()` を止めてから立てる。`begin()` / `resume()` / `clear()` で下ろす
+- 店のセッションはいつもルームに載る（2026-12-08）。詳細は [`sync-spec.md`](sync-spec.md)
 
 ## 7. リアルタイム同期
 
-詳細は `docs/sync-spec.md` を参照。ここでは概要のみ記載。
+正本は [`sync-spec.md`](sync-spec.md)（ルーム・再接続マージ・店の常時接続・時計）。
 
-### 接続トポロジー
+## 8. Worker API
 
-```
-ホスト ─── WebSocket ─── Durable Object (RoomDO) ─── WebSocket ─── ゲスト A
-                                                 └── WebSocket ─── ゲスト B
-```
-
-### ホスト退出時の動作（v2 以降）
-
-ホストが「一覧へ戻る」を選択した場合:
-1. ホスト側: `leaveRoom()` → WebSocket 切断。DO はルームを維持する
-2. ゲスト側: `host_left` イベントを受信 → ゲストは接続継続し入力を継続できる
-3. ホストが再度ルームに入室した場合: `hostToken` で再認証しホスト権限を回復
-
-> `dissolveRoom()` はルームを完全破棄（全員切断）。ホストが「完了」した場合のみ使用する。
-
-### 在庫マージ（オフライン対応）
-
-再接続時に `_disconnectedAt` タイムスタンプと各エントリの `updatedAt` を比較する三方向マージを実施。ローカル優先・サーバー優先のどちらが適切かを品目ごとに判定する。
-
----
-
-## 8. Worker API 一覧
-
-**API の正は `docs/api-design.md`**（認証区分・リクエスト/レスポンス形式を含む）。
-主な系統: `/auth/*`（認証）、`/store/:code/*`（config・inventory・history・sessions・orders・imports・
-push/subscribe・sessions/:id/complete・audit・discarded・restore）、`/room/:code/*`（ws・status・dissolve・result）、
-`/health`（`/pdf`は2026-10-08廃止）。
-
-認証は3段階: Bearer必須（sessions、push）／ソフト認証（PIN設定店舗のみ同店舗Bearer必須 =
-`verifyStoreAccess`）／無認証（resultはURLが鍵＋IPレート制限）。
+正本は [`api-design.md`](api-design.md)。経路が画面と Worker でそろっているかは `node scripts/check-api-contract.mjs`。
 
 ---
 
@@ -403,29 +285,20 @@ npx wrangler dev
 
 ### ビルド・デプロイ
 
-```bash
-# フロントエンド
-cd app && npm run build       # コミット前に必ず実行（型チェック兼）
-
-# Worker
-cd worker && npx wrangler deploy
-```
-
-### ブランチ戦略
-
-- 作業branchは固定名を前提にせず、開始時に`git branch --show-current`で確認する。
-- mainへの統合、deploy、migration、commit、pushはrepositoryの作業規則とUser承認に従う。
+- コミット前: `cd app && npm run build`。テストと検査は [`AGENTS.md`](../AGENTS.md) の「コミット前の検証」
+- 画面: `develop` への push で `develop-preview.yml` が関門を通して出す（develop ＝ 本番・D-069）
+- Worker・D1: `production-backend.yml`（preflight → apply、押すのは User）。`wrangler deploy` を手で打たない。詳細は [`ci-cd.md`](ci-cd.md)
+- branch は開始時に `git branch --show-current` で確かめる。default は `develop`、`main` は使わない（D-045）
 
 ---
 
 ## 10. 既知の制限・今後の課題
 
-実行計画は `docs/roadmap.md`・現在地は `docs/project-status.md`。主要な既知課題を抜粋（2026-07-15更新）:
+実行計画は `docs/roadmap.md`・現在地は `docs/project-status.md`。主要な既知課題（2026-12-10 照合）:
 
 | 課題 | 影響 | 対応状況 |
 |------|------|---------|
-| 入出庫はlocal cache + D1だが本番0010未適用 | repository実装は端末間取得に対応するが、production schemaでは利用不可 | WEB-001でmigration preflight・適用・smoke |
 | PIN 忘れ時の復旧手段がない | 完全ロックアウト（連絡先を保持していない） | リカバリーコード or メールを検討（C-07） |
 | CSPあり・tokenはlocalStorage平文 | XSS成立時のtoken漏洩riskは残る | production responseでCSPをsmokeし、XSS対策を継続 |
 | Google OAuth 未対応 | PIN 管理が必要 | Phase 2 候補 |
-| App.vue 3,400行 | 同期バグ混入率 | R-01 分割（専用セッション推奨） |
+| App.vue 4,901行（2026-12-10） | 同期バグ混入率 | REF-001（保留） |
