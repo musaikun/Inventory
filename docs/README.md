@@ -37,7 +37,7 @@ Google Play、14日無料体験、Stripe契約は後続マイルストーンで�
 | 製品全体の現在地 | [プロジェクト現況](project-status.md) | 現行の短いproduct overview |
 | 法務原文 | [利用規約](legal/terms.md) / [privacy](legal/privacy-policy.md) | 公開HTMLへ同期する原文 |
 | 削除API契約 | [account deletion contract](quality-foundation/account-deletion-contract.md) | App / Worker / D1 / DO境界 |
-| デプロイ方式 | [CI/CD](ci-cd.md) | workflow 8本・関門・画面と Worker の版合わせ |
+| デプロイ方式 | [CI/CD](ci-cd.md) | workflow 9本・関門・画面と Worker の版合わせ |
 | 品質の測定の基準 | [品質の測定](health-assessment.md) | 決まり。項目・配点・ゲートの正本は `quality/rubric.json`（D-072） |
 
 コード・migrationと現行仕様書が矛盾する場合は、D-028により現在のApp / Worker / migrationを正として

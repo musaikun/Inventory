@@ -1,0 +1,10 @@
+{
+  "$comment": "QA-08: 関門の E2E の Worker の設定（e2e/scripts/start-worker.sh の --var）が本番（worker/wrangler.toml の [vars]）と違ってよいもの。1件 = 変数と E2E の値と理由。ここに無い差は QA-08 の不合格",
+  "allow": [
+    {
+      "var": "REGISTRATION_CLOSED",
+      "e2e": "0",
+      "reason": "E2E は店を作って試すので新規登録を受け付ける（本番は止めている）"
+    }
+  ]
+}

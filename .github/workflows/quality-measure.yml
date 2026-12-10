@@ -1,0 +1,89 @@
+name: Quality measure
+
+# 品質の測定（日次）。HEALTH-001・D-072・docs/health-assessment.md。
+# develop の HEAD を集めて採点し、結果を R2 の health/ に置く（Obsidian で読む）。
+# 公開の issue（label `health`）には点・件数・ID だけを書く（D-057）。
+# 読むだけ: 本番の D1・Worker・画面には触れない。リポジトリにも commit しない。
+on:
+  schedule:
+    # 毎日 06:41 JST。develop-preview の run が終わっている時刻に
+    - cron: '41 21 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: quality-measure
+  cancel-in-progress: false
+
+env:
+  CLOUDFLARE_ACCOUNT_ID: d27afd2bc7f0a66b1275eb28d7b3d470
+  BUCKET: pantops-docs
+
+jobs:
+  measure:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      actions: read    # 関門の run と E2E の記録を読む
+      issues: write    # label `health` の issue を1本だけ書き換える
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: develop
+          fetch-depth: 0   # status.mjs の文書の鮮度は git の日付で見る
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            app/package-lock.json
+            worker/package-lock.json
+
+      - name: Install
+        run: |
+          npm ci --prefix app
+          npm ci --prefix worker
+
+      - name: Rubric and scorer tests
+        run: |
+          node scripts/health/check-rubric.mjs
+          node --test scripts/health/*.test.mjs
+
+      - name: Measure
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/health/run.mjs --out .health --issue
+
+      # 鍵が未登録なら置かずに緑で終える（結果は job の summary に残る）
+      - name: Check secrets
+        id: keys
+        env:
+          KEY_ID: ${{ secrets.R2_DOCS_ACCESS_KEY_ID }}
+        run: |
+          if [ -z "$KEY_ID" ]; then
+            echo "R2_DOCS_ACCESS_KEY_ID が未登録のため R2 に置かない"
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Install rclone
+        if: steps.keys.outputs.ready == 'true'
+        timeout-minutes: 4
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq rclone
+
+      # copy なので過去の runs/ は消えない。docs-to-obsidian.yml の sync は health/ を除外している
+      - name: Copy to R2
+        if: steps.keys.outputs.ready == 'true'
+        env:
+          RCLONE_CONFIG_R2_TYPE: s3
+          RCLONE_CONFIG_R2_PROVIDER: Cloudflare
+          RCLONE_CONFIG_R2_ACCESS_KEY_ID: ${{ secrets.R2_DOCS_ACCESS_KEY_ID }}
+          RCLONE_CONFIG_R2_SECRET_ACCESS_KEY: ${{ secrets.R2_DOCS_SECRET_ACCESS_KEY }}
+          RCLONE_CONFIG_R2_ENDPOINT: https://${{ env.CLOUDFLARE_ACCOUNT_ID }}.r2.cloudflarestorage.com
+          RCLONE_CONFIG_R2_NO_CHECK_BUCKET: 'true'
+        run: rclone copy .health "r2:${BUCKET}/health" --checksum --stats-one-line -v

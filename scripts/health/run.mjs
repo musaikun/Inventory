@@ -1,0 +1,66 @@
+// 品質の測定（日次）を1回まわす（HEALTH-001 Phase 1・D-072）。集める → 採点 → 書き出す。
+//   node scripts/health/run.mjs [--out .health] [--issue] [--no-github] [--no-audit]
+//   出力: <out>/latest.json・<out>/runs/<日付>.json（証拠つき）・<out>/HEALTH.md。workflow が R2 の health/ へ写す
+//   --issue … label `health` の issue を1本だけ開けておき、点と件数を書き換える（中身は書かない → D-057）
+import { execSync } from 'node:child_process'
+import { mkdirSync, readFileSync, writeFileSync, appendFileSync } from 'node:fs'
+import { join, dirname } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { score, sha256 } from './score.mjs'
+import { checkRubric } from './check-rubric.mjs'
+import { collectRepo, run } from './collect-repo.mjs'
+import { collectGithub, gh } from './collect-github.mjs'
+import { collectAudit } from './collect-audit.mjs'
+import { renderIssue, renderMarkdown } from './report.mjs'
+
+const root = join(dirname(fileURLToPath(import.meta.url)), '../..')
+const args = process.argv.slice(2)
+const flag = (f) => args.includes(f)
+const out = join(root, args.includes('--out') ? args[args.indexOf('--out') + 1] : '.health')
+const repo = process.env.GITHUB_REPOSITORY ?? 'musaikun/Inventory'
+const readJson = (p) => JSON.parse(readFileSync(join(root, p), 'utf8'))
+
+const rubricText = readFileSync(join(root, 'quality/rubric.json'), 'utf8')
+const rubric = JSON.parse(rubricText)
+const acceptedRisks = readJson('quality/accepted-risks.json')
+const attestations = readJson('quality/attestations.json')
+const { errors } = checkRubric(rubric, { acceptedRisks })
+if (errors.length) { console.error('基準の検査で NG:\n' + errors.join('\n')); process.exit(1) }
+
+const sha = execSync('git rev-parse HEAD', { cwd: root }).toString().trim()
+const started = new Date().toISOString()
+const parts = [collectRepo({ root, sha, now: started })]
+let assumptions = { 'A-1': { holds: null } }
+if (!flag('--no-github')) { const g = collectGithub({ repo, sha, now: started }); parts.push(g); assumptions = g.assumptions }
+if (!flag('--no-audit')) parts.push(collectAudit({ root, sha, now: started, rubric, acceptedRisks }))
+const evidence = parts.flatMap((p) => p.evidence)
+const collected = parts.flatMap((p) => p.collected)
+const as_of = new Date().toISOString()
+
+const tools = { node: process.version, npm: run('npm', ['--version'], root).stdout.trim() }
+const result = score({ rubric, context: 'daily', as_of, target: { sha, env: null }, evidence, collected, acceptedRisks, assumptions, attestations, tools, rubricHash: sha256(rubricText) })
+
+mkdirSync(join(out, 'runs'), { recursive: true })
+writeFileSync(join(out, 'latest.json'), JSON.stringify(result, null, 2) + '\n')
+writeFileSync(join(out, 'runs', `${as_of.slice(0, 10)}.json`), JSON.stringify({ result, evidence, collected, tools }, null, 2) + '\n')
+writeFileSync(join(out, 'HEALTH.md'), renderMarkdown(result, evidence))
+
+const o = result.overall
+const line = `品質の測定: 総合 ${o.confirmed}（${o.rank}）・上限 ${o.upper}・確認率 ${Math.round(o.coverage * 100)}%・${result.readiness.state}・証拠 ${evidence.length}件（検査の失敗 ${evidence.filter((e) => e.status === 'error').length}）`
+console.log(line)
+const runUrl = process.env.GITHUB_RUN_ID ? `${process.env.GITHUB_SERVER_URL}/${repo}/actions/runs/${process.env.GITHUB_RUN_ID}` : undefined
+const body = renderIssue(result, { runUrl })
+if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, body + '\n')
+
+if (flag('--issue')) {
+  const send = (method, path, data) => {
+    const r = execSync(`gh api -X ${method} ${path} --input -`, { input: JSON.stringify(data), cwd: root }).toString()
+    return r ? JSON.parse(r) : null
+  }
+  try { send('POST', `repos/${repo}/labels`, { name: 'health', color: '0e8a16', description: '品質の測定（日次）' }) } catch { /* 既にある */ }
+  const open = gh(`repos/${repo}/issues?labels=health&state=open&per_page=10`).filter((i) => !i.pull_request)
+  const title = `品質の測定: ${o.confirmed}（${o.rank}）・${result.readiness.state}`
+  if (open[0]) send('PATCH', `repos/${repo}/issues/${open[0].number}`, { title, body })
+  else send('POST', `repos/${repo}/issues`, { title, body, labels: ['health'] })
+  console.log(`issue を${open[0] ? '更新' : '作成'}`)
+}

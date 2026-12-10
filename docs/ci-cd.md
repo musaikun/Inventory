@@ -1,5 +1,5 @@
 ---
-summary: workflow 8本の役目・関門の中身・画面とWorkerの版合わせ・docs の Obsidian 同期・提供元の見張り・運用の報告
+summary: workflow 9本の役目・関門の中身・画面とWorkerの版合わせ・docs の Obsidian 同期・提供元の見張り・運用の報告
 status: 現行
 covers:
   - .github/workflows/ci.yml
@@ -9,6 +9,8 @@ covers:
   - .github/workflows/health-check.yml
   - .github/workflows/docs-to-obsidian.yml
   - .github/workflows/upstream-watch.yml
+  - .github/workflows/ops-report.yml
+  - .github/workflows/quality-measure.yml
 reviewed: 2026-12-10
 ---
 
@@ -29,6 +31,7 @@ reviewed: 2026-12-10
 | `Docs to Obsidian`（`docs-to-obsidian.yml`） | develop で docs が変わったとき・本番 Worker の更新（`Production Backend` の成功）の後・手動 | docs を R2 の docs 専用バケットへ写す（下） | R2 `pantops-docs` |
 | `Upstream watch`（`upstream-watch.yml`） | 毎週月曜・手動 | 提供元の変化を issue へ（下） | issue |
 | `Ops report`（`ops-report.yml`） | 毎日・手動 | 本番のエラーの件数と掃除（鮮度の警告・大きなファイル）を issue へ（下） | issue |
+| `Quality measure`（`quality-measure.yml`） | 毎日・手動 | 品質の測定（HEALTH-001）。develop の HEAD を採点し、結果を R2 の `health/` へ、点と件数を issue へ（下） | R2 `pantops-docs/health/`・issue |
 
 - `main` への push でも `CI`（`ci.yml`。develop 以外の push で回る）の検査は動くが、deploy はしない。`main` は 2026-09-19 で止めた古い版で、使わない（D-045）
 - 連続 push は古い実行を取り消す（`concurrency`）。取り消し（cancelled）は失敗ではない
@@ -113,6 +116,8 @@ Worker が消えても（2026-09-18 Pro Review）、許可 origin がずれて�
    - Vault は OneDrive など他の同期サービスの中に置かない（二重の同期で競合する）
    - Obsidian 標準の「同期」（Obsidian Sync）は使わない
 
+`health/` は品質の測定の結果の置き場（`Quality measure` が `rclone copy` で書く）。この workflow の `sync` は `--exclude 'health/**'` で消さない
+
 ## 提供元の変化を見張る（`Upstream watch`）
 
 `.github/workflows/upstream-watch.yml` が毎週月曜 00:17 UTC（日本時間 9:17）に `scripts/upstream-watch.mjs` を回す（OPS-002）。
@@ -141,10 +146,20 @@ Worker が消えても（2026-09-18 Pro Review）、許可 origin がずれて�
   4. クラウドのセッションで読むなら、同じ値をその環境のネットワークの秘密に入れる
 - 鍵が無い・読めない日も CI を赤くしない（issue に「読めない」と書く）
 
+## 品質の測定（`Quality measure`）
+
+`.github/workflows/quality-measure.yml` が毎日 21:41 UTC（日本時間 6:41）に `scripts/health/run.mjs --issue` を回す（HEALTH-001・D-072）。
+決まりは [`health-assessment.md`](health-assessment.md)。
+
+- 集める → 採点 → `latest.json`・`runs/<日付>.json`・`HEALTH.md` を R2 の `pantops-docs/health/` へ（Obsidian で読む）。鍵が無ければ置かずに緑で終わる
+- label `health` の issue 1件に、総合の点・領域の点・ゲートの状態・不合格の項目 ID・未確認の件数だけを書く（中身は書かない → D-057）
+- 読むだけ（`contents: read`・`actions: read`。`issues: write` は job だけ）。本番の D1・Worker・画面に触れず、commit もしない
+- 点が低くても run は赤くしない。赤は「測れなかった」（基準の検査の失敗・採点の script の失敗）
+
 ## 仕組みのファイル
 
 ```
-.github/workflows/*.yml        # 上の8本
+.github/workflows/*.yml        # 上の9本
 scripts/check-api-contract.mjs # 画面が呼ぶ経路が Worker に全部あるか
 scripts/check-docs-links.mjs   # docs 検査
 scripts/check-structure.mjs    # ファイルの行数の上限・依存の向き（HARN-001）
@@ -155,4 +170,5 @@ scripts/health-check.sh        # 死活確認
 scripts/preflight-prod.sh      # 本番 D1 の読むだけ確認（Production Backend の preflight）
 scripts/migrate.sh             # D1 migration（sentinel 方式）
 scripts/upstream-watch.mjs     # 提供元の見張り。対象は scripts/upstream-watch.json
+scripts/health/                # 品質の測定（集める・採点・表示。HEALTH-001）
 ```

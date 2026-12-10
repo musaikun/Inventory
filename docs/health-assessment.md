@@ -6,6 +6,11 @@ covers:
   - quality/sources.json
   - quality/accepted-risks.json
   - quality/attestations.json
+  - quality/e2e-config-allow.json
+  - quality/test-skips.json
+  - scripts/health/score.mjs
+  - scripts/health/run.mjs
+  - .github/workflows/quality-measure.yml
 reviewed: 2026-12-10
 ---
 
@@ -116,10 +121,10 @@ reviewed: 2026-12-10
 
 ## 6. いつ何を走らせるか
 
-- 本番の画面を出す道（develop-preview）には**数秒で終わる検査だけ**を足す。重いものは定時の `health.yml`（日次・週次・月次）。
+- 本番の画面を出す道（develop-preview）には**数秒で終わる検査だけ**を足す。重いものは定時の `quality-measure.yml`（日次）。
   新しいブラウザの job は時間を実測してから足す。axe・WebKit・Lighthouse は同じ build を使い回し、対象を変えたときか週1。
 - 最初（Phase 1）は、今ある検査の結果から採れる15〜20項目だけ作る。残りは unknown（`not_implemented`）のまま点に出る。
-- 変わっていない入力の静的な検査は、日付だけで再実行しない（前の証拠を使い回す）。
+- 変わっていない入力の静的な検査は、日付だけで再実行しない（前の証拠を使い回す）。Phase 1 の検査は全部で約20秒なので毎日集め直す。使い回しは重い検査を足すときに作る。
 - 本番に対しては**読み取りだけ**（ヘッダ・公開 URL・経路の突き合わせ・preflight）。動的検査・負荷・復旧訓練・切り戻し訓練は Pro Review かローカルで行う。
 - AI の項目は CI で走らせない。User が「月次（四半期）の評価をして」と頼んだときだけ。CI に AI の API の鍵は置かない。
 
@@ -148,6 +153,26 @@ reviewed: 2026-12-10
 - 理由を `rubric-changelog.md` に1行足す（1項目の最大の影響と AI の合計も）。基準を変えた回は、前回の証拠を新しい基準で採点し直した値も残す。
 - 公式の基準の版が変わったら `sources.json` を直す。`verified` が `no`・`search` のものは、人が原典を開いて確かめたら `page` にする。
 
-## 9. 進め方
+## 9. 実装（Phase 1）
+
+| ファイル | 役目 |
+|---|---|
+| `scripts/health/check-rubric.mjs` | 基準そのものの検査（ID・参照・重み・採点の欄・ゲート・影響の上限）。採点の前に必ず通す |
+| `scripts/health/score.mjs` | 採点（純粋な関数。時計・ファイル・ネットワークを読まない） |
+| `scripts/health/collect-repo.mjs` | リポジトリの中だけで取れる証拠（既存の検査を走らせる・設定を読む） |
+| `scripts/health/collect-github.mjs` | GitHub の API で読む証拠（前提 A-1・ルールセット・関門の run と E2E の記録・失敗率）。`gh api` で読むだけ |
+| `scripts/health/collect-audit.mjs` | 配る依存の脆弱性（成果物ごと）と、受容の緩和のテストの実行 |
+| `scripts/health/run.mjs` | 集める → 採点 → `latest.json`・`runs/<日付>.json`（証拠つき）・`HEALTH.md` を書く。`--issue` で label `health` の issue を書き換える |
+| `scripts/health/report.mjs` | `HEALTH.md`（中身まで）と issue の本文（点・件数・ID だけ） |
+| `.github/workflows/quality-measure.yml` | 毎日 21:41 UTC に develop の HEAD を測り、R2 の `pantops-docs/health/` へ写す（`rclone copy`） |
+
+- 手元で測る: `node scripts/health/run.mjs --out .health`（`.health/` は git に入れない。`--no-github`・`--no-audit` で外せる）
+- テスト: `node --test scripts/health/*.test.mjs`（採点の固定データと、集め方の固定ファイル・偽の API）
+- 許す差の一覧: QA-08 は `quality/e2e-config-allow.json`、QA-09 は `quality/test-skips.json`（どちらも理由つき。QA-09 は期限も）
+- 近似: SUPP-01 は成果物ごとの `npm audit --omit=dev`（`deps_scope` の build の出力との照合は Phase 2）。
+  DATA-07・PERF-04 は、その SHA の関門の E2E の job の記録で spec の行が全部 ✓ か（job が終わっていなければ証拠なし）
+- 検査が動かなかった部分は `status: error` の証拠になり、点は付かない（unknown）
+
+## 10. 進め方
 
 段階（Phase 0〜5）と現在地は [`tasks/HEALTH-001.md`](quality-foundation/tasks/HEALTH-001.md)。各 Phase の終わりに User の承認を取って次へ進む。

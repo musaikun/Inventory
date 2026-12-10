@@ -75,7 +75,7 @@ jobs:
         run: sudo apt-get update -qq && sudo apt-get install -y -qq rclone
 
       # sync はバケットを out と同じにする（docs で消したファイルはバケットからも消える）。
-      # Obsidian・Remotely Save が置くものは消さない
+      # Obsidian・Remotely Save が置くものと、品質の測定の結果（health/・quality-measure.yml が置く）は消さない
       - name: Sync to R2
         if: steps.keys.outputs.ready == 'true'
         env:
@@ -89,4 +89,5 @@ jobs:
           rclone sync out "r2:${BUCKET}" --checksum \
             --exclude '.obsidian/**' \
             --exclude '_remotely-save*' \
+            --exclude 'health/**' \
             --stats-one-line -v

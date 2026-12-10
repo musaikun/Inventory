@@ -1,0 +1,122 @@
+// 証拠の集め方のテスト（HEALTH-001 Phase 1）。固定のファイルと偽の API で、見つけるべきものを見つけるか。
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, dirname } from 'node:path'
+import { collectRepo, topBlock } from './collect-repo.mjs'
+import { collectGithub, specGreen } from './collect-github.mjs'
+import { auditFindings } from './collect-audit.mjs'
+
+const now = '2026-12-10T00:00:00Z'
+const fixture = (files) => {
+  const root = mkdtempSync(join(tmpdir(), 'health-'))
+  for (const [p, t] of Object.entries(files)) { mkdirSync(dirname(join(root, p)), { recursive: true }); writeFileSync(join(root, p), t) }
+  return root
+}
+const value = (r, part) => r.evidence.find((e) => e.part === part).value
+
+test('QA-09: 許可の外の skip・only・fixme を見つけ、期限内の許可は除く', () => {
+  const root = fixture({
+    'quality/test-skips.json': JSON.stringify({ skips: [
+      { file: 'app/src/a.test.js', what: 'it.skip', reason: 'x', expires_utc: '2027-01-01T00:00:00Z' },
+      { file: 'worker/test/b.test.js', what: 'test.only', reason: 'x', expires_utc: '2026-12-01T00:00:00Z' },
+    ] }),
+    'app/src/a.test.js': "it.skip('a', () => {})\n",
+    'worker/test/b.test.js': "test.only('b', () => {})\n",
+    'e2e/tests/core/c.spec.js': "test.fixme('c', async () => {})\nxit('d')\n",
+    'e2e/tests/other/d.spec.js': "test.skip('not a gate')\n",
+  })
+  const v = value(collectRepo({ root, sha: 's', now, only: ['QA-09.push'] }), 'QA-09.push')
+  assert.equal(v.pass, false)
+  assert.equal(v.found, 4)
+  assert.deepEqual(v.outside.map((x) => x.what).sort(), ['test.fixme', 'test.only', 'xit('])
+})
+
+test('QA-08: 本番の [vars] と E2E の --var の差のうち、許したものだけ通す', () => {
+  const files = {
+    'worker/wrangler.toml': '[vars]\nA = "1"\nB = "dual"\n[env.x.vars]\nB = "on"\n',
+    'e2e/scripts/start-worker.sh': 'exec npx wrangler dev --var A:0 --var B:"${E2E_B:-on}"\n',
+    'quality/e2e-config-allow.json': JSON.stringify({ allow: [{ var: 'A', e2e: '0', reason: 'x' }] }),
+  }
+  const v = value(collectRepo({ root: fixture(files), sha: 's', now, only: ['QA-08.push'] }), 'QA-08.push')
+  assert.equal(v.pass, false)
+  assert.deepEqual(v.outside, [{ var: 'B', prod: 'dual', e2e: 'on' }])
+  files['e2e/scripts/start-worker.sh'] = 'exec npx wrangler dev --var A:0 --var B:"${E2E_B:-dual}"\n'
+  assert.equal(value(collectRepo({ root: fixture(files), sha: 's', now, only: ['QA-08.push'] }), 'QA-08.push').pass, true)
+})
+
+test('CICD-07・SUPP-04・SUPP-05・DX-02: workflow を読む', () => {
+  const wf = (perm, uses, extra = '') => `name: x\non:\n  push:\n${perm}jobs:\n  a:\n    steps:\n      - uses: ${uses}\n        with:\n          node-version: 24\n${extra}`
+  const root = fixture({
+    '.github/workflows/a.yml': wf('permissions:\n  contents: read\n', 'actions/checkout@v6'),
+    '.github/workflows/b.yml': wf('permissions:\n  issues: write\n', 'actions/checkout@' + 'a'.repeat(40)),
+    '.github/workflows/c.yml': wf('', './local', '      - run: npm install\n'),
+    'app/package.json': '{"engines":{"node":">=24"}}', 'app/package-lock.json': '{}',
+    'worker/package.json': '{}', 'e2e/package.json': '{}', 'e2e/package-lock.json': '{}',
+  })
+  const r = collectRepo({ root, sha: 's', now, only: ['CICD-07.push', 'SUPP-04.weekly', 'SUPP-05.push', 'DX-02.push'] })
+  assert.deepEqual(value(r, 'CICD-07.push').bad.map((b) => b.workflow), ['b.yml', 'c.yml'])
+  assert.deepEqual(value(r, 'SUPP-04.weekly'), { num: 1, den: 2 })
+  const s5 = value(r, 'SUPP-05.push')
+  assert.equal(s5.pass, false)
+  assert.deepEqual(s5.noLock, ['worker'])
+  assert.deepEqual(s5.installs, ['c.yml: npm install'])
+  assert.equal(value(r, 'DX-02.push').pass, true)
+  assert.equal(topBlock('on:\n  workflow_dispatch:\npermissions: read-all\n', 'permissions').inline, 'read-all')
+})
+
+test('検査そのものが動かなければ error（合格にしない）', () => {
+  const r = collectRepo({ root: fixture({}), sha: 's', now, only: ['UX-02.push', 'KM-03.push'] })
+  assert.deepEqual(r.evidence.map((e) => e.status), ['error', 'error'])
+})
+
+test('E2E の記録: spec の ✓ があり ✘ が無いときだけ緑', () => {
+  const log = 'x ✓  1 tests/core/export.spec.js:5:5 › a\nx ✘  2 tests/core/capacity.spec.js:8:5 › b\nx ✓  3 tests/core/capacity.spec.js:9:5 › c\n'
+  assert.equal(specGreen(log, 'export.spec.js').pass, true)
+  assert.equal(specGreen(log, 'capacity.spec.js').pass, false)
+  assert.equal(specGreen(log, 'missing.spec.js').pass, false)
+})
+
+test('GitHub: 偽の API で、ルールセット・E2E・失敗率・前提を読む', () => {
+  const runs = [{ id: 7, run_attempt: 1, status: 'completed', conclusion: 'success', created_at: now }]
+  const all = [
+    { id: 1, run_attempt: 1, conclusion: 'success' }, { id: 2, run_attempt: 1, conclusion: 'failure' },
+    { id: 3, run_attempt: 2, conclusion: 'success' }, { id: 4, run_attempt: 1, conclusion: 'cancelled' },
+  ]
+  const api = (path, o) => {
+    if (path === 'repos/o/r') return { private: false }
+    if (path.endsWith('/rules/branches/develop')) return [{ type: 'deletion' }]
+    if (path.includes('head_sha=S')) return { workflow_runs: runs }
+    if (path.includes('runs?branch=develop')) return { workflow_runs: all }
+    if (path.endsWith('/attempts/1')) return { conclusion: 'failure' }
+    if (path.endsWith('/runs/7/jobs?per_page=50')) return { jobs: [{ id: 9, name: 'E2E gate (core + smoke)', status: 'completed', conclusion: 'success' }] }
+    if (path.endsWith('/jobs/9/logs') && o?.raw) return '✓ tests/core/export.spec.js:1 › a\n✓ tests/core/capacity.spec.js:1 › b\n'
+    throw new Error('unexpected ' + path)
+  }
+  const r = collectGithub({ repo: 'o/r', sha: 'S', now, api })
+  assert.deepEqual(r.assumptions, { 'A-1': { holds: true } })
+  assert.equal(value(r, 'CICD-01.ruleset').pass, false)
+  assert.equal(value(r, 'DATA-07.push').pass, true)
+  assert.equal(value(r, 'PERF-04.push').pass, true)
+  assert.deepEqual(value(r, 'CICD-11.weekly'), { rate: 66.7, failed: 2, cancelled: 1, total: 4, since: '2026-11-10' })
+  // その SHA の run が無ければ証拠を作らない（採点で not_run）。API が落ちれば error
+  const none = collectGithub({ repo: 'o/r', sha: 'X', now, api: (p, o) => (p.includes('head_sha=X') ? { workflow_runs: [] } : api(p, o)) })
+  assert.equal(none.evidence.some((e) => e.part === 'DATA-07.push'), false)
+  assert.ok(none.collected.includes('DATA-07.push'))
+  const down = collectGithub({ repo: 'o/r', sha: 'S', now, api: () => { throw new Error('503') } })
+  assert.ok(down.evidence.every((e) => e.status === 'error'))
+  assert.deepEqual(down.assumptions, { 'A-1': { holds: null } })
+})
+
+test('npm audit: 助言・package・入った版にまとめる', () => {
+  const json = { vulnerabilities: {
+    a: { via: [{ url: 'https://github.com/advisories/GHSA-aaaa-bbbb-cccc', severity: 'high' }, 'b'] },
+    b: { via: [{ source: 123, severity: 'moderate' }] },
+  } }
+  const lock = { packages: { 'node_modules/a': { version: '1.0.0' }, 'node_modules/b': { version: '2.0.0' } } }
+  assert.deepEqual(auditFindings(json, lock), [
+    { advisory: 'GHSA-aaaa-bbbb-cccc', package: 'a', version: '1.0.0', severity: 'high' },
+    { advisory: 'npm-123', package: 'b', version: '2.0.0', severity: 'moderate' },
+  ])
+})
