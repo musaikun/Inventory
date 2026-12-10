@@ -9,7 +9,6 @@ reviewed: 2026-12-10
 
 # PLAY-003 / PRIV-001 実装整合監査
 
-最終更新: 2026-10-02
 担当: Codex
 状態: code対応・回答draft作成済み、DS-02整合完了、実環境/公開前 gate の確認待ち
 役割: W1のprivacy/data flow根拠。Play Console回答はA1までdraftとして扱う

@@ -8,7 +8,6 @@ reviewed: 2026-12-10
 
 # D1 Time Travel 復元・削除再適用runbook
 
-最終更新: 2026-10-01
 担当: Codex
 状態: 運用draft。maintenance modeと削除抑止listの外部保管が整うまで本番実行不可
 

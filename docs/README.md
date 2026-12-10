@@ -6,7 +6,6 @@ reviewed: 2026-12-10
 
 # ドキュメント案内
 
-最終整理: 2026-12-10（DOC-006 で現行文書をコードと照合）
 
 このファイルを `docs/` 全体の唯一の総合索引とします。**今の状況は `node scripts/status.mjs`**（Obsidian では `STATUS.md`）で見る。
 develop の画面と本番の Worker・D1 はすでに実際に使っている（[D-069](quality-foundation/decisions/D-069.md)）。
@@ -68,6 +67,7 @@ Google Play、14日無料体験、Stripe契約は後続マイルストーンで�
 - [PostHog checklist](quality-foundation/posthog-setup-checklist.md) — 分析を有効化するreleaseだけで使用
 - [Data flow監査](quality-foundation/data-safety-audit.md) — Web privacyと将来のPlay申告の根拠
 - [cf 1.0 の調査](research/cloudflare-cli-1.0.md) — 2026-12-09。Wrangler と併用し、設定の移行は保留にした根拠（CF-002〜004）
+- [開発基準の過不足の監査](quality-foundation/standards-gap-2026-12-06.md) — 2026-12-06 の記録（STD-001）
 - [アプリの機能・商業評価](research/app-evaluation-2026-09.md) — 2026-09-05（EVAL-001 の結論）。その時点の記録
 
 ## 後続マイルストーン
@@ -91,7 +91,8 @@ Play専用資料は削除せず、A1着手時に公式要件を再確認して�
 
 長期・将来設計は [strategy-10yr.md](strategy-10yr.md)、
 [roadmap.md](roadmap.md)、[enterprise-design.md](enterprise-design.md)、
-[pricing-strategy.md](pricing-strategy.md) を参照します。提案は
+[pricing-strategy.md](pricing-strategy.md)、機能の設計は [ordering-analytics-design.md](ordering-analytics-design.md)（発注アシスト・分析）と
+[order-history-import-design.md](order-history-import-design.md)（過去の納品履歴の取込）を参照します。提案は
 [proposals.md](proposals.md)に記録し、採用前の仕様として扱いません。
 
 ## 履歴
