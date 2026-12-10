@@ -56,7 +56,7 @@ const checks = {
       if (!existsSync(join(root, pkg, 'node_modules'))) return { status: 'error', value: { why: `${pkg} の node_modules が無い` } }
       res[pkg] = run('npm', ['run', 'lint', '--silent'], join(root, pkg)).code
     }
-    if (Object.values(res).some((c) => c !== 0 && c !== 1)) return { status: 'error', value: { codes: res } }
+    if (Object.values(res).some((c) => c !== 0 && c !== 1)) return { status: 'error', value: { why: `lint の終了コード ${JSON.stringify(res)}`, codes: res } }
     return { provenance: 'run', value: { pass: Object.values(res).every((c) => c === 0), codes: res } }
   },
   // UX-02: 拡大を禁じていないか
@@ -94,7 +94,7 @@ const checks = {
   // CTX-01: 毎回読む量（AGENTS.md ＋ status.mjs の出力の行数）
   'CTX-01.push': ({ root }) => {
     const r = run('node', ['scripts/status.mjs'], root)
-    if (r.code !== 0) return { status: 'error', value: { code: r.code } }
+    if (r.code !== 0) return { status: 'error', value: { why: `status ${r.code}: ${r.out.trim().split('\n').slice(-2).join(' / ').slice(0, 160)}` } }
     const agents = read(root, 'AGENTS.md').split('\n').length
     const status = r.stdout.split('\n').length
     return { provenance: 'run', value: { v: agents + status, agents, status } }
@@ -184,14 +184,14 @@ export function collectRepo({ root, sha, now, only }) {
       if (r.code === 0) return { provenance: 'run', value: { pass: true } }
       const errs = r.out.split('\n').filter((l) => l.startsWith('  - '))
       const dep = errs.filter((l) => l.includes('を読んでいる')), lines = errs.filter((l) => l.includes('行'))
-      if (!dep.length && !lines.length) return { status: 'error', value: { code: r.code } }
+      if (!dep.length && !lines.length) return { status: 'error', value: { why: `check-structure ${r.code}: ${r.out.trim().split('\n').slice(-2).join(' / ').slice(0, 160)}` } }
       const mine = kind === 'dep' ? dep : lines
       return { provenance: 'run', value: { pass: mine.length === 0, n: mine.length } }
     },
     docs: (kind) => {
       const r = once('docs', () => run('node', ['scripts/check-docs-links.mjs'], root))
       if (r.code === 0) return { provenance: 'run', value: { pass: true } }
-      if (!r.out.includes('docs検査で')) return { status: 'error', value: { code: r.code } }
+      if (!r.out.includes('docs検査で')) return { status: 'error', value: { why: `check-docs-links ${r.code}: ${r.out.trim().split('\n').slice(-2).join(' / ').slice(0, 160)}` } }
       const lines = r.out.split('\n').slice(r.out.split('\n').findIndex((l) => l.startsWith('docs検査で')) + 1).filter(Boolean)
       const constants = lines.filter((l) => l.includes('と合わない'))
       const links = lines.filter((l) => !l.includes('と合わない') && !l.includes('Worker の経路'))
@@ -205,7 +205,7 @@ export function collectRepo({ root, sha, now, only }) {
       if (r.code === 0 && r.out.includes('文書の鮮度 OK')) n = { stale: 0, missing: 0, orphans: 0, pendingDone: 0 }
       else {
         const line = r.out.split('\n').find((l) => l.startsWith('文書の鮮度:'))
-        if (!line) return { status: 'error', value: { code: r.code } }
+        if (!line) return { status: 'error', value: { why: `status --check ${r.code}: ${r.out.trim().split('\n').slice(-2).join(' / ').slice(0, 160)}` } }
         n = Object.fromEntries(Object.entries(names).map(([k, label]) => [k, Number(line.match(new RegExp(`${label} (\\d+)`))?.[1])]))
         if (Object.values(n).some(Number.isNaN)) return { status: 'error', value: { code: r.code } }
       }

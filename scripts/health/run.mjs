@@ -56,6 +56,8 @@ writeFileSync(join(out, 'HEALTH.md'), renderMarkdown(result, evidence, { changes
 const o = result.overall
 const line = `品質の測定: 総合 ${o.confirmed}（${o.rank}）・上限 ${o.upper}・確認率 ${Math.round(o.coverage * 100)}%・${result.readiness.state}・証拠 ${evidence.length}件（検査の失敗 ${evidence.filter((e) => e.status === 'error').length}）`
 console.log(line)
+// 検査が落ちた部分は理由を run の記録に出す（どこで落ちたかを公開の log だけで追えるように。値の中身は出さない）
+for (const e of evidence.filter((x) => x.status === 'error')) console.log(`  検査の失敗: ${e.part}${e.artifact ? `@${e.artifact}` : ''} — ${String(e.value?.why ?? JSON.stringify(e.value)).slice(0, 200)}`)
 const runUrl = process.env.GITHUB_RUN_ID ? `${process.env.GITHUB_SERVER_URL}/${repo}/actions/runs/${process.env.GITHUB_RUN_ID}` : undefined
 const body = renderIssue(result, { runUrl, changes, file })
 if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, body + '\n')
