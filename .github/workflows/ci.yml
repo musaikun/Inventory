@@ -63,6 +63,9 @@ jobs:
   docs:
     name: Docs check
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read   # status.mjs が Production Backend の最後の apply を読む（本番済みの「更新待ち」を見つける）
     steps:
       - uses: actions/checkout@v6
         with:
@@ -75,6 +78,8 @@ jobs:
       # 文書の鮮度（DOC-006）。警告だけで止めない。古い候補は status の一覧に出る
       - name: Docs freshness (warning only)
         continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: node scripts/status.mjs --check
 
   # 芯のテスト（画面を通さない tests/core）と画面の最小確認（tests/smoke.spec.js）。develop-preview.yml の関門と同じ（D-069）

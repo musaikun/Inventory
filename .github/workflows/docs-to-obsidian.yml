@@ -20,6 +20,7 @@ on:
 
 permissions:
   contents: read
+  actions: read   # STATUS.md の「本番済みの更新待ち」に Production Backend の記録を読む
 
 concurrency:
   group: docs-to-obsidian
@@ -55,6 +56,8 @@ jobs:
       # repository と同じ並びで置く（docs/README.md から ../AGENTS.md へのリンクが Obsidian でも通る）
       - name: Stage
         if: steps.keys.outputs.ready == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           mkdir -p out
           cp -r docs out/docs

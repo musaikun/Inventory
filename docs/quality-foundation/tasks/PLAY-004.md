@@ -6,6 +6,8 @@
 - **2026-10-01補足:** 固定Free上限は2026-08-30のUser判断で現在無効。規約・App・Workerの整合は
   [`WEB-001`](WEB-001.md)へ移した。以下の料金上限に関する記述は当時の監査記録として削除しない。
 
+- **2026-12-10 注記:** 下の監査は 2026-07 時点のコード。その後に消えた・移ったもの（`STRIPE_CHECKOUT_URL`、設定画面の表示条件、天気の位置は `useWeather.js` へ）がある。再開するときに照らし直す
+
 - 着手: 2026-07-26 / Claude Code（前半＝TWA・reviewer導線・名称・store metadata の監査）
 - 分割: 前半は監査のみ（コード変更は指摘として起票）。公開legalページとURL導線は `PLAY-003` 完了後に実装。
   screenshots は 8/6 の UI freeze 後。
@@ -14,8 +16,8 @@
 ## 前半監査の結果(2026-07-26 / コード変更なし)
 
 - **TWA課金導線: 問題なし。** 価格(¥1,980/月)と決済CTAは `UpgradeModal.vue` の1箇所に集約され、
-  `twaMode` で分岐して非表示。呼び出しは `App.vue:2604` の1箇所のみで `:twa-mode="isTwaApp()"` を必ず渡す。
-  `STRIPE_CHECKOUT_URL` は現在空文字（`planLimits.js:41`）で他からの参照なし。TWAでは
+  `twaMode` で分岐して非表示。呼び出しは `App.vue` の1箇所のみで `:twa-mode="isTwaApp()"` を必ず渡す。
+  `STRIPE_CHECKOUT_URL` は現在空文字（`planLimits.js`）で他からの参照なし。TWAでは
   `LandingPage` が「無料版＋PRO契約済みログイン入口」を出すのみ。
   ※この監査時点の構成。2026-07-28のD-016対応後も `twaMode` 分岐の土台は残っている。
   A1再開時に実際の配布artifactで価格・外部購入導線が露出しないことを再照合する。
@@ -24,7 +26,7 @@
   `StoreSetupModal`=`棚卸アプリ`／`UpgradeModal`・onboarding・公開削除ページ=`pantops`。
   store listing名とアプリ内表示・削除リソースの名称一致はPlay要件のため、`pantops`へ統一が必要。
 - **reviewer導線: 条件付きで可。** 削除導線は「設定→各種設定→アカウントの削除」で、
-  `_showGeneral && isAuthenticated && !isGuest`（`SettingsModal.vue:360`）。**未ログインでは不可視**のため
+  `_showGeneral && isAuthenticated && !isGuest`（`SettingsModal.vue`）。**未ログインでは不可視**のため
   reviewer用test店舗の認証情報が必須。公開Web `?delete-account` は未ログインでも到達可でreview手順に使える。
 - **権限申告の要確認点（`PLAY-003`と突合）:** camera=`BarcodeScanner`(getUserMedia)、
   microphone=`useVoice`(SpeechRecognition)、通知=`usePush`、**位置情報=`useWeather`(geolocation)**。
@@ -42,7 +44,7 @@
   test店舗のcode/PINと公開URLはUser記入待ち(`DS-08`依存)。
 - 監査の補正: cameraは`BarcodeScanner.vue`が直接`getUserMedia`を呼ばず、`@zxing/browser`の
   `decodeFromConstraints`経由。位置情報は自動取得ではなくセッション一覧の
-  「📍 現在地で天気を表示」押下時のみ`getCurrentPosition`（`SessionListPage.vue:636`）。
+  「📍 現在地で天気を表示」押下時のみ`getCurrentPosition`（`SessionListPage.vue`）。
 - 検証: App 64 files / 603 tests passed（既知`TEST-001`のみ1 failed）。production build成功。
 
 ## 後半の実施(2026-07-26 / レビュー待ち)
@@ -86,7 +88,7 @@
     「無料プランの上限（150品目）に達しました。上限の緩和は将来提供予定です。」
   - `SessionListPage.vue`: 「過去N件の履歴はPROプランで閲覧できます」→「〜は無料プランでは表示されません」。
     **「アップグレード」ボタンを「詳しく」へ改称**（購入動作を示唆するCTAだった）。
-  - 非対象: `UpgradeModal.vue`（Codexが価格・CTA撤去済み）、接続端末数の警告（`App.vue:225`。元から事実告知のみ）。
+  - 非対象: `UpgradeModal.vue`（Codexが価格・CTA撤去済み）、接続端末数の警告（`App.vue`。元から事実告知のみ）。
   - 検証: App 67 files / 657 tests passed。production build成功（precache 2075.73 KiB）。
     文言に依存するtestが存在しないことをgrepで確認済み。
 - **無料枠の実装整合（P1・未修正）**: `LIMITS_DISABLED = !_IS_TEST` により従来buildは

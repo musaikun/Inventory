@@ -128,7 +128,7 @@
 - **文面の不整合を修正**: `SettingsModal` の「この端末に残るデータ（端末ID・端末名・天気の位置情報）の
   消去方法は…」がD-019の実装と矛盾していたため、「アカウント削除時に自動で消去される」旨へ改めた。
 - 確認済みだった点: 公開ページの店舗コード入力は `[^A-Z]` を除去する正規化で、
-  Workerの発行規則（`ABCDEFGHJKLMNPQRSTUVWXYZ` 6桁・数字なし）および `AuthPage.vue:75` と一致している。
+  Workerの発行規則（`ABCDEFGHJKLMNPQRSTUVWXYZ` 6桁・数字なし）および当時の `AuthPage.vue` の入力の検査と一致している（2026-07 時点）。
 - 検証:
   - 新規 `DeleteAccountModal.a11y.test.js` 12件（フォーカス管理6・誤操作防止4・dialogセマンティクス2）。
     実装を`git stash`した状態で**7件が失敗**することを確認（残り5件は既存挙動の回帰固定）。
