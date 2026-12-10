@@ -42,7 +42,8 @@
 | API・認可・D1 | [`docs/api-design.md`](docs/api-design.md)、[`docs/security-review.md`](docs/security-review.md)、`worker/migrations/` |
 | 公開gate・release | [`docs/quality-foundation/web-release-readiness.md`](docs/quality-foundation/web-release-readiness.md)、[`docs/ci-cd.md`](docs/ci-cd.md) |
 | 他のagentと並行作業 | [`docs/quality-foundation/working-agreement.md`](docs/quality-foundation/working-agreement.md) |
-| 過去の判断の根拠 | [`docs/quality-foundation/decisions.md`](docs/quality-foundation/decisions.md) を `D-0xx` で検索して該当項目だけ |
+| 事故・ハマりどころ | [`docs/lessons.md`](docs/lessons.md)（1件1行） |
+| 過去の判断の根拠 | `docs/quality-foundation/decisions/D-0xx.md` を直接開く（1件1ファイル）。題と状態の一覧は [`decisions.md`](docs/quality-foundation/decisions.md) |
 | Google Play（A1） | `google-play-readiness.md`、`quality-scorecard.md`（どちらも `docs/quality-foundation/`） |
 | テストを書く・直す・CI | [`docs/standards/testing.md`](docs/standards/testing.md)（関門は芯のテストと画面の最小確認だけ → D-069） |
 | Worker・DO・D1 を書く・直す | [`docs/standards/cloudflare.md`](docs/standards/cloudflare.md)（Cloudflare 公式のベストプラクティスから選んだ決まり） |
@@ -138,7 +139,8 @@ rename・削除したら同じcommitでこの一覧も直す。
   現行の文書は `covers`（説明しているコードのパス）と `reviewed`（中身をコードと突き合わせた日）も持つ。
   `covers` のコードが `reviewed` より後に変わると「古い候補」になる（`node scripts/status.mjs`、CI の警告）。
   文書を直したら、または確かめて直す必要が無ければ、`reviewed` を今日にする。新しい文書を作ったら同じ形で書く
-- 役目を終えた文書・記録は残さず消す（git の履歴で読める）。リンクも同じcommitで外す
+- 役目を終えた文書・記録は残さず消す（git の履歴で読める）。リンクも同じcommitで外す。
+  消す前に、残すべき事故・ハマりどころは [`docs/lessons.md`](docs/lessons.md) へ1行で移す
 
 ## コミット前の検証
 

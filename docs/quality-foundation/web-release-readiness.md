@@ -27,7 +27,7 @@ reviewed: 2026-10-02
 - PostHogはrelease buildで無効とし、送信がないことを確認する。
 - TWA、Google Play Console、store listing、Play Data Safetyは今回の判定対象外。
 
-後続の提供順は [D-021](decisions.md#d-021--web先行とplay向け将来フローの分離) を参照します。
+後続の提供順は [D-021](decisions/D-021.md) を参照します。
 
 ## Release candidate product contract
 

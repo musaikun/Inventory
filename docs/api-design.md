@@ -164,13 +164,13 @@ production D1の適用状態は固定値として断定せず、release前のrea
 | Task | API上の未解消事項 |
 |---|---|
 | [SEC-005](quality-foundation/tasks/SEC-005.md) | `/auth/register`のbot対策方針（IPレート制限とlegacy `/store/create`廃止は2026-10-08実装済み） |
-| [DATA-001 / DATA-002 / IMPORT-001](quality-foundation/task-list.md#完了) | 原子性、sessionId履歴、取込契約の実装レビューは完了。release candidateの実D1・別browser・主経路確認は`WEB-07`に残る |
+| DATA-001 / [DATA-002](quality-foundation/tasks/DATA-002.md) / IMPORT-001 | 原子性、sessionId履歴、取込契約の実装レビューは完了。release candidateの実D1・別browser・主経路確認は`WEB-07`に残る |
 | [WEB-001](quality-foundation/tasks/WEB-001.md) | canonical/CORS/Pages、本番migrationのpreflightと0034までの適用、E2E/smoke |
 | [DOC-004](quality-foundation/tasks/DOC-004.md) | 既存の表（Store data）が0018時点の記述のまま（スタッフ権限はD-032で上の節に記載） |
 
 ### 将来A1（現行APIではない）
 
-[D-021](quality-foundation/decisions.md#d-021--web先行とplay向け将来フローの分離)で採用された
+[D-021](quality-foundation/decisions/D-021.md)で採用された
 Android app内登録起点の14日trialと、Web Stripe契約を同一accountへ反映するserver entitlementは未実装です。
 Web登録者へのtrial、Stripe/backendのrelease順、trial起算・再登録防止・grace、価格/上限は未決であり、
 このbaselineのendpoint contractには含めません。

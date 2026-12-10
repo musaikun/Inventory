@@ -19,7 +19,7 @@ reviewed: 2026-11-02
 この文書はrelease可否の正本ではありません。Web公開判定は
 [Web公開準備](quality-foundation/web-release-readiness.md)、endpoint契約は
 [API設計書](api-design.md)、同期詳細は[同期仕様](sync-spec.md)を優先します。
-コードと本文が食い違う場合は[D-028](quality-foundation/decisions.md#d-028--実装と文書の差は現行アプリを正とし文書を再同期する)により、
+コードと本文が食い違う場合は[D-028](quality-foundation/decisions/D-028.md)により、
 現行App / Worker / migrationを正として文書を更新します。
 
 ## 0. 現在の公開scope
@@ -52,7 +52,7 @@ CORS、smokeを含むproduction状態はrelease candidateの対象SHAで再検�
 
 ## 将来A1の境界（現行仕様ではない）
 
-[D-021](quality-foundation/decisions.md#d-021--web先行とplay向け将来フローの分離)で確定した将来像は、
+[D-021](quality-foundation/decisions/D-021.md)で確定した将来像は、
 Android app内登録を起点とする14日Pro trial、終了後Free、Webで明示契約したStripe entitlementの
 同一accountへの反映です。Web登録者へのtrial、Stripe/backendの単独公開順、起算・再登録防止・grace、
 価格と上限は未決です。W1 codeにこれらの処理はありません。

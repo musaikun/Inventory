@@ -25,7 +25,7 @@ reviewed: 2026-08-30
 4. 利用者がWebで明示的にStripe契約するとserver entitlementをProへ更新する。
 5. 同じaccountでAndroid appへloginするとPro権利を自動反映する。
 
-trial終了時のAndroid app文言は[D-021](quality-foundation/decisions.md#d-021--web先行とplay向け将来フローの分離)
+trial終了時のAndroid app文言は[D-021](quality-foundation/decisions/D-021.md)
 を正とする。
 
 - plan/trialの正はbackendとし、localStorageやURL queryでPro化しない。
@@ -36,7 +36,7 @@ trial終了時のAndroid app文言は[D-021](quality-foundation/decisions.md#d-0
 
 Webから登録したaccountへのtrial適用と、Stripe/backendの単独公開順は未決です。
 D-016との置換関係は
-[D-021](quality-foundation/decisions.md#d-021--web先行とplay向け将来フローの分離)を正とする。
+[D-021](quality-foundation/decisions/D-021.md)を正とする。
 
 ## 無料枠
 

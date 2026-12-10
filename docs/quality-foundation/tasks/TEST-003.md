@@ -1,7 +1,7 @@
 # TEST-003 — 関門の外に出した画面のテストを、直すか消すか決める
 
 - 状態の正本は [`../task-list.md`](../task-list.md)
-- 起点: [D-069](../decisions.md#d-069--develop-を本番として扱い本番の関門は芯のテストと画面の最小確認にする)・[テストの基準](../../standards/testing.md)「関門の外に置くもの」
+- 起点: [D-069](../decisions/D-069.md)・[テストの基準](../../standards/testing.md)「関門の外に置くもの」
 - 調査: [standards-gap-2026-12-06.md](../standards-gap-2026-12-06.md) §2-2・§2-2a
 
 D-069 で、画面に基づくテストは `ui-tests` job（落ちても deploy を止めない）へ移した。

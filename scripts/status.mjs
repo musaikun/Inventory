@@ -39,7 +39,7 @@ export function frontmatter(text) {
 }
 
 // ---- 対象の文書: docs/ の .md（sessions・tasks・research は記録なので除く）
-const DOC_SKIP = /^docs\/quality-foundation\/(sessions|tasks)\/|^docs\/research\//
+const DOC_SKIP = /^docs\/quality-foundation\/(sessions|tasks|decisions)\/|^docs\/research\//
 const docs = []
 const walk = (d) => {
   for (const n of readdirSync(join(root, d)).sort()) {
