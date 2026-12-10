@@ -1,19 +1,29 @@
 {
-  "$comment": "受容したリスク（docs/health-assessment.md の「受容」）。1件 = 1つのアドバイザリ × 1つの成果物（rubric.json の artifacts の id）。依存（G-SEC-2）だけに使う。SAST・秘密・データには使わない。期限を過ぎるか、緩和のテストがその候補 SHA で緑でなければ受容は効かない。公開リポジトリなので、security-review.md に既に書いた範囲の粒度で書く",
+  "$comment": "受容したリスク（docs/health-assessment.md の「受容」）。1件 = 1つのアドバイザリ × 1つの成果物（rubric.json の artifacts の id）× 1つのパッケージと版。照合は advisory・artifact・package・versions の4つ。依存（G-SEC-2）だけに使う。SAST・秘密・データには使わない。期限を過ぎるか、緩和のテストがその候補 SHA で緑でなければ受容は効かない。公開リポジトリなので、security-review.md に既に書いた範囲の粒度で書く",
   "risks": [
     {
       "type": "dependency",
       "gate": "G-SEC-2",
       "item": "SUPP-01",
-      "artifact": "app-pages",
-      "package": "pdfjs-dist",
-      "installed": "5.6.205",
-      "advisory": "GHSA-hq66-cqwq-w95j",
+      "match": {
+        "advisory": "GHSA-hq66-cqwq-w95j",
+        "artifact": "app-pages",
+        "package": "pdfjs-dist",
+        "versions": [
+          "5.6.205"
+        ]
+      },
       "fixed_in": "6.2.108",
       "reason": "前提（PDF 内のスクリプトを有効にした注釈レイヤーと、スクリプトを許す CSP）に App は当たらない。6 系は対応ブラウザが狭まるため、上げる時期は User 判断",
       "mitigation": {
-        "test": "app/src/utils/pdfjsOptions.test.js",
-        "must_pass_on": "評価する候補 SHA"
+        "tests": [
+          {
+            "id": "app:src/utils/pdfjsOptions.test.js",
+            "runner": "vitest",
+            "package": "app"
+          }
+        ],
+        "must_pass_on": "candidate_sha"
       },
       "ref": "docs/security-review.md（P2 の行）",
       "approved_by": "User",

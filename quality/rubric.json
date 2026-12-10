@@ -1,6 +1,6 @@
 {
   "$comment": "継続的な品質の測定の基準（正本）。読み方・変え方は docs/health-assessment.md。項目を変えたら version を上げ、quality/rubric-changelog.md に理由を書く",
-  "version": "3.0.0",
+  "version": "3.1.0",
   "date": "2026-12-10",
   "decision": "D-072",
   "scoring": {
@@ -52,7 +52,7 @@
       "info": 0
     },
     "freshness": {
-      "$comment": "鮮度は項目ではなく証拠（evidence_parts の1つ1つ）ごとに見る。項目の状態は、要る部分のうち一番悪いもの（1つでも unknown なら unknown）",
+      "$comment": "鮮度は証拠の部分（evidence_parts の1つ1つ。ID は「項目.名前」）ごとに見る。項目の状態は、その場面で要る部分のうち一番悪いもの（1つでも unknown なら unknown）。その場面で要る部分が無い項目は、その場面では表示だけ",
       "per_sha": "評価する commit（または出す候補）の SHA の証拠だけ使う。日数の期限は使わない。項目の reuse_paths が前の証拠の SHA から変わっていなければ、その証拠を使い回す",
       "per_env": "出す候補の SHA と対象の環境（本番 D1・本番 Worker など）の組に結び付いた証拠だけ使う。35日以内",
       "periodic": "評価の時刻（as_of）から、その部分の頻度の max_age_days 以内の証拠だけ使う"
@@ -113,9 +113,14 @@
     },
     "status_from_score": "s = 1 → pass、0 < s < 1 → partial、s = 0 → fail（検査が落ちた・証拠が無いときは点を付けず unknown）",
     "na_rule": "対象外は、項目の na の条件に当たる証拠を結果に付けたときだけ。権限が無い・鍵が無い・収集が古いは対象外ではなく unknown。R の on_empty が n_a の項目は、na に「母数が0であること」の条件を書く",
-    "evidence_selection": "同じ項目の同じ部分に候補が複数あれば、対象の SHA が一致するもの → collected_at が新しいもの → run attempt が大きいもの、の順に1つ選ぶ。検査の中断・読み取りの失敗は点を付けず unknown（error）",
+    "evidence_selection": "同じ部分の候補を、①その場面の SHA・環境に合わない、collected_at が as_of より後、期限切れ、のものを除き、②SHA が完全に一致するもの（reuse_paths による使い回しより優先）→ collected_at が新しいもの → run attempt が大きいもの、の順に並べ、③それでも同じなら正規化した中身の sha256 が小さいものを1つ選ぶ。検査の中断・読み取りの失敗は点を付けず unknown（error）",
     "rounding": "内部は小数のまま計算し、表示とランクの判定の直前に小数1桁へ四捨五入する（ランクは丸めた値で判定）",
-    "versioning": "MAJOR = 点の付く項目の集合・配点・重み・採点の式が変わる（provisional を外すのも含む）／MINOR = 点の付かない項目（info・provisional）の追加／PATCH = 文言。まだ一度も測っていない間の MAJOR は推移を切らない"
+    "versioning": "MAJOR = 点の付く項目の集合・配点・重み・採点の式が変わる（provisional を外すのも含む）／MINOR = 点の付かない項目（info・provisional）の追加／PATCH = 文言。まだ一度も測っていない間の MAJOR は推移を切らない",
+    "contexts": {
+      "daily": "日次。develop の HEAD を評価する。contexts に daily を含む証拠の部分だけを要る",
+      "release": "公開時。出す候補の SHA と対象の環境を評価する。contexts に release を含む証拠の部分だけを要る"
+    },
+    "frequency_rule": "項目の頻度は evidence_parts の frequency から導く（項目に frequency を持たない）"
   },
   "groups": [
     {
@@ -427,7 +432,7 @@
         "D10",
         "D11"
       ],
-      "gates": "全ゲートが pass か、許された accepted_exception のときだけ「準備済み」（受容があれば「受容あり」と並べる）。それ以外は「公開保留」",
+      "gates": "日次は daily の場面、正式公開は release の場面のゲートで見る。その場面の全ゲートが pass か、許された accepted_exception のときだけ「準備済み」（受容があれば「受容あり」と並べる）。それ以外は「公開保留」",
       "release_requires": [
         "SRE-03",
         "SRE-06"
@@ -550,16 +555,27 @@
       "id": "app-pages",
       "name": "App（Pages に配る build）",
       "dir": "app",
-      "build": "npm run build"
+      "lockfile": "app/package-lock.json",
+      "build": "npm run build",
+      "deps_scope": "build の出力に入った module（vite の manifest と rollup の module の一覧）を、lockfile の配る依存（devDependencies を除く）と対応付けたもの。範囲の sha256 を証拠に残す"
     },
     {
       "id": "worker",
       "name": "Worker（本番 Worker に配る bundle）",
       "dir": "worker",
-      "build": "wrangler deploy --dry-run"
+      "lockfile": "worker/package-lock.json",
+      "build": "wrangler deploy --dry-run --outdir",
+      "deps_scope": "bundle の metafile に入った module を、lockfile と対応付けたもの。範囲の sha256 を証拠に残す"
     }
   ],
-  "gate_rule": "ゲートは項目の点から推定しない。required の証拠（必須ケースの台帳とその結果）ごとに見る。既知の違反があれば fail。証拠が欠ける・古い・走っていなければ unknown。台帳に要るケースが無いと確定したら fail。全部そろって違反0なら pass。違反が受容の一覧の期限内の例外だけで、そのゲートが受容を許すなら accepted_exception",
+  "artifact_evidence": [
+    "artifact（成果物の ID）",
+    "sha（候補）",
+    "deps_scope_sha256",
+    "audit の DB の取得時刻",
+    "生の件数・期限内の受容・受容の外・欠測"
+  ],
+  "gate_rule": "ゲートは項目の点から推定しない。場面（daily・release）ごとに、その場面の required だけを見る。判定の順は1本: ①受容の外の違反が確かめられた → fail、②要る証拠に欠測（無い・古い・走っていない・台帳が未実装）がある → unknown、③証拠がそろい、違反が期限内の有効な受容だけ（release_exception が true のゲートだけ）→ accepted_exception、④違反0 → pass。台帳はあるが要るケースが無いと確定したら違反（fail）。成果物ごとのゲートは、成果物ごとに同じ順で決め、全体は fail > unknown > accepted_exception > pass の悪い方。その場面で required が無いゲートは「その場面では判定しない」と出す",
   "gate_states": {
     "pass": "必須の証拠がそろい、違反0",
     "fail": "既知の違反がある、または要るケースが台帳に無いと確定",
@@ -573,14 +589,41 @@
       "items": [
         "CICD-01"
       ],
-      "fails_when": "CICD-01 が満点でない",
       "stops_at": "止めない。24時間以内の事後検知で issue",
       "release_exception": false,
       "required": [
-        "develop のルールセットで force push と削除の禁止が有効（API・日次）",
-        "検知器の最後の成功が2日以内（日次の採点が見る。超えたら unknown と issue）",
-        "検知の試しの変更が通知まで届いた記録（100日以内）",
-        "検知器そのもののファイルの変更も検知の対象"
+        {
+          "id": "G-CHG-1.R1",
+          "part": "CICD-01.ruleset",
+          "contexts": [
+            "daily",
+            "release"
+          ]
+        },
+        {
+          "id": "G-CHG-1.R2",
+          "part": "CICD-01.detector",
+          "contexts": [
+            "daily",
+            "release"
+          ]
+        },
+        {
+          "id": "G-CHG-1.R3",
+          "part": "CICD-01.events",
+          "contexts": [
+            "daily",
+            "release"
+          ]
+        },
+        {
+          "id": "G-CHG-1.R4",
+          "part": "CICD-01.trial",
+          "contexts": [
+            "daily",
+            "release"
+          ]
+        }
       ]
     },
     {
@@ -590,14 +633,42 @@
         "SEC-09",
         "SEC-10"
       ],
-      "fails_when": "未対応の秘密の検出がある、または push protection が無効",
       "stops_at": "push protection（push の時）。全履歴の検出は issue",
       "release_exception": false,
       "required": [
-        "候補 SHA の差分の gitleaks",
-        "全履歴の gitleaks（8日以内）",
-        "GitHub secret scanning の開いた alert 0",
-        "push protection が有効（API か User の確認・35日以内）"
+        {
+          "id": "G-SEC-1.R1",
+          "part": "SEC-09.diff",
+          "contexts": [
+            "daily",
+            "release"
+          ]
+        },
+        {
+          "id": "G-SEC-1.R2",
+          "part": "SEC-09.history",
+          "contexts": [
+            "daily",
+            "release"
+          ]
+        },
+        {
+          "id": "G-SEC-1.R3",
+          "part": "SEC-09.alerts",
+          "contexts": [
+            "daily",
+            "release"
+          ]
+        },
+        {
+          "id": "G-SEC-1.R4",
+          "part": "SEC-10.settings",
+          "contexts": [
+            "daily",
+            "release"
+          ],
+          "field": "push_protection"
+        }
       ]
     },
     {
@@ -606,13 +677,27 @@
       "items": [
         "SUPP-01"
       ],
-      "fails_when": "成果物ごとに、受容の外の critical・high がある",
       "stops_at": "同じ audit の結果から成果物ごとに状態を出す。worker の状態は本番 Worker の反映前（preflight）で使う。app-pages は通知し、正式公開の判定で使う",
       "release_exception": true,
       "per_artifact": true,
       "required": [
-        "成果物ごとの audit（配る依存・候補 SHA）。生の件数・期限内の受容・受容の外・欠測を分けて出す",
-        "受容は、緩和のテストがその候補 SHA で緑のときだけ有効"
+        {
+          "id": "G-SEC-2.R1",
+          "part": "SUPP-01.audit",
+          "contexts": [
+            "daily",
+            "release"
+          ],
+          "per_artifact": true
+        },
+        {
+          "id": "G-SEC-2.R2",
+          "part": "SUPP-01.candidate",
+          "contexts": [
+            "release"
+          ],
+          "per_artifact": true
+        }
       ]
     },
     {
@@ -621,12 +706,17 @@
       "items": [
         "SEC-01"
       ],
-      "fails_when": "候補の差分で新しく出た critical・high",
       "stops_at": "通知（develop への push の CodeQL の結果を拾う）。前からあるものは別に出す",
       "release_exception": false,
       "required": [
-        "候補 SHA の CodeQL の解析が完了",
-        "候補の差分で新しく出た critical・high が0（前からあるものは別に件数を出す）"
+        {
+          "id": "G-SEC-3.R1",
+          "part": "SEC-01.diff",
+          "contexts": [
+            "daily",
+            "release"
+          ]
+        }
       ]
     },
     {
@@ -636,11 +726,44 @@
         "SEC-04",
         "SEC-16"
       ],
-      "fails_when": "台帳の必須のケースが候補で落ちた、または要るケースが台帳に無い",
       "stops_at": "今の関門（ケースが core にある分）",
       "release_exception": false,
       "required": [
-        "quality/authz-cases.json の必須のケース（読み取り・書き込み・WebSocket・店の境界・失効）が候補 SHA で実行され全部通った"
+        {
+          "id": "G-SEC-4.R1",
+          "part": "SEC-04.run",
+          "contexts": [
+            "daily",
+            "release"
+          ],
+          "ledger": "quality/authz-cases.json",
+          "sections": [
+            "read",
+            "write",
+            "websocket"
+          ]
+        },
+        {
+          "id": "G-SEC-4.R2",
+          "part": "SEC-16.run",
+          "contexts": [
+            "daily",
+            "release"
+          ],
+          "ledger": "quality/authz-cases.json",
+          "sections": [
+            "store_boundary",
+            "revocation"
+          ]
+        },
+        {
+          "id": "G-SEC-4.R3",
+          "part": "SEC-04.ledger",
+          "contexts": [
+            "daily",
+            "release"
+          ]
+        }
       ]
     },
     {
@@ -649,11 +772,24 @@
       "items": [
         "DATA-01"
       ],
-      "fails_when": "DATA-01 が不合格",
       "stops_at": "本番 Worker の反映前（preflight）",
       "release_exception": false,
       "required": [
-        "候補で増えたデータを失う migration ごとに、hash の合う記録と緑の検証テスト"
+        {
+          "id": "G-DATA-1.R1",
+          "part": "DATA-01.ledger",
+          "contexts": [
+            "daily",
+            "release"
+          ]
+        },
+        {
+          "id": "G-DATA-1.R2",
+          "part": "DATA-01.candidate",
+          "contexts": [
+            "release"
+          ]
+        }
       ]
     },
     {
@@ -664,13 +800,45 @@
         "DATA-03",
         "DATA-10"
       ],
-      "fails_when": "どれかの必須ケースが不合格",
       "stops_at": "今の関門",
       "release_exception": false,
       "required": [
-        "DATA-02 の改変の3種類（消す・書き換える・入れ替える）の検出のケース",
-        "DATA-03 の全保存先（D1 の表・DO・R2）の削除のケース",
-        "DATA-10 の再送・内容違い・別端末の確定のケース"
+        {
+          "id": "G-DATA-2.R1",
+          "part": "DATA-02.run",
+          "contexts": [
+            "daily",
+            "release"
+          ],
+          "ledger": "quality/data-cases.json",
+          "sections": [
+            "tamper"
+          ]
+        },
+        {
+          "id": "G-DATA-2.R2",
+          "part": "DATA-03.run",
+          "contexts": [
+            "daily",
+            "release"
+          ],
+          "ledger": "quality/data-cases.json",
+          "sections": [
+            "deletion"
+          ]
+        },
+        {
+          "id": "G-DATA-2.R3",
+          "part": "DATA-10.run",
+          "contexts": [
+            "daily",
+            "release"
+          ],
+          "ledger": "quality/data-cases.json",
+          "sections": [
+            "finalize"
+          ]
+        }
       ]
     },
     {
@@ -679,11 +847,16 @@
       "items": [
         "DATA-05"
       ],
-      "fails_when": "DATA-05 が不合格",
       "stops_at": "本番 Worker の反映前（preflight）",
       "release_exception": false,
       "required": [
-        "候補 SHA と本番 D1 の preflight の比較（SQL がすべて成功）"
+        {
+          "id": "G-DATA-3.R1",
+          "part": "DATA-05.candidate",
+          "contexts": [
+            "release"
+          ]
+        }
       ]
     }
   ],
@@ -702,13 +875,15 @@
       },
       "points": 3,
       "severity": "medium",
-      "frequency": [
-        "quarterly"
-      ],
       "evidence_parts": [
         {
+          "id": "REQ-01.quarterly",
           "frequency": "quarterly",
-          "freshness": "periodic"
+          "freshness": "periodic",
+          "contexts": [
+            "daily",
+            "release"
+          ]
         }
       ],
       "kind": [
@@ -733,13 +908,15 @@
       },
       "points": 3,
       "severity": "medium",
-      "frequency": [
-        "quarterly"
-      ],
       "evidence_parts": [
         {
+          "id": "REQ-02.quarterly",
           "frequency": "quarterly",
-          "freshness": "periodic"
+          "freshness": "periodic",
+          "contexts": [
+            "daily",
+            "release"
+          ]
         }
       ],
       "kind": [
@@ -762,13 +939,15 @@
       },
       "points": 0,
       "severity": "info",
-      "frequency": [
-        "weekly"
-      ],
       "evidence_parts": [
         {
+          "id": "REQ-04.weekly",
           "frequency": "weekly",
-          "freshness": "periodic"
+          "freshness": "periodic",
+          "contexts": [
+            "daily",
+            "release"
+          ]
         }
       ],
       "kind": [
@@ -795,13 +974,15 @@
       },
       "points": 6,
       "severity": "high",
-      "frequency": [
-        "monthly"
-      ],
       "evidence_parts": [
         {
+          "id": "REQ-05.monthly",
           "frequency": "monthly",
-          "freshness": "periodic"
+          "freshness": "periodic",
+          "contexts": [
+            "daily",
+            "release"
+          ]
         }
       ],
       "kind": [
@@ -825,20 +1006,25 @@
       },
       "points": 6,
       "severity": "high",
-      "frequency": [
-        "push",
-        "release"
-      ],
       "evidence_parts": [
         {
+          "id": "SDD-01.push",
           "frequency": "push",
           "freshness": "per_sha",
+          "contexts": [
+            "daily",
+            "release"
+          ],
           "what": "同じ commit の画面と Worker"
         },
         {
+          "id": "SDD-01.candidate",
           "frequency": "release",
           "freshness": "per_env",
-          "what": "出す候補"
+          "contexts": [
+            "release"
+          ],
+          "what": "出す候補の画面と稼働中の Worker"
         }
       ],
       "kind": [
@@ -864,13 +1050,15 @@
       },
       "points": 3,
       "severity": "medium",
-      "frequency": [
-        "push"
-      ],
       "evidence_parts": [
         {
+          "id": "SDD-02.push",
           "frequency": "push",
-          "freshness": "per_sha"
+          "freshness": "per_sha",
+          "contexts": [
+            "daily",
+            "release"
+          ]
         }
       ],
       "kind": [
@@ -893,13 +1081,15 @@
       },
       "points": 3,
       "severity": "medium",
-      "frequency": [
-        "monthly"
-      ],
       "evidence_parts": [
         {
+          "id": "SDD-03.monthly",
           "frequency": "monthly",
-          "freshness": "periodic"
+          "freshness": "periodic",
+          "contexts": [
+            "daily",
+            "release"
+          ]
         }
       ],
       "kind": [
@@ -920,13 +1110,15 @@
       },
       "points": 3,
       "severity": "medium",
-      "frequency": [
-        "quarterly"
-      ],
       "evidence_parts": [
         {
+          "id": "SDD-04.quarterly",
           "frequency": "quarterly",
-          "freshness": "periodic"
+          "freshness": "periodic",
+          "contexts": [
+            "daily",
+            "release"
+          ]
         }
       ],
       "kind": [
@@ -948,13 +1140,15 @@
       },
       "points": 6,
       "severity": "high",
-      "frequency": [
-        "push"
-      ],
       "evidence_parts": [
         {
+          "id": "ARCH-01.push",
           "frequency": "push",
-          "freshness": "per_sha"
+          "freshness": "per_sha",
+          "contexts": [
+            "daily",
+            "release"
+          ]
         }
       ],
       "kind": [
@@ -975,13 +1169,15 @@
       },
       "points": 3,
       "severity": "medium",
-      "frequency": [
-        "push"
-      ],
       "evidence_parts": [
         {
+          "id": "ARCH-02.push",
           "frequency": "push",
-          "freshness": "per_sha"
+          "freshness": "per_sha",
+          "contexts": [
+            "daily",
+            "release"
+          ]
         }
       ],
       "kind": [
@@ -1004,13 +1200,15 @@
       },
       "points": 0,
       "severity": "info",
-      "frequency": [
-        "monthly"
-      ],
       "evidence_parts": [
         {
+          "id": "ARCH-03.monthly",
           "frequency": "monthly",
-          "freshness": "periodic"
+          "freshness": "periodic",
+          "contexts": [
+            "daily",
+            "release"
+          ]
         }
       ],
       "kind": [
@@ -1033,13 +1231,15 @@
       },
       "points": 3,
       "severity": "medium",
-      "frequency": [
-        "weekly"
-      ],
       "evidence_parts": [
         {
+          "id": "ARCH-04.weekly",
           "frequency": "weekly",
-          "freshness": "periodic"
+          "freshness": "periodic",
+          "contexts": [
+            "daily",
+            "release"
+          ]
         }
       ],
       "kind": [
@@ -1060,13 +1260,15 @@
       },
       "points": 6,
       "severity": "high",
-      "frequency": [
-        "push"
-      ],
       "evidence_parts": [
         {
+          "id": "CODE-01.push",
           "frequency": "push",
-          "freshness": "per_sha"
+          "freshness": "per_sha",
+          "contexts": [
+            "daily",
+            "release"
+          ]
         }
       ],
       "kind": [
@@ -1093,13 +1295,15 @@
       "threshold_basis": "基準値から増やさない（structure-baseline と同じラチェット）",
       "points": 3,
       "severity": "medium",
-      "frequency": [
-        "daily"
-      ],
       "evidence_parts": [
         {
+          "id": "CODE-02.daily",
           "frequency": "daily",
-          "freshness": "periodic"
+          "freshness": "periodic",
+          "contexts": [
+            "daily",
+            "release"
+          ]
         }
       ],
       "kind": [
@@ -1121,13 +1325,15 @@
       },
       "points": 3,
       "severity": "medium",
-      "frequency": [
-        "push"
-      ],
       "evidence_parts": [
         {
+          "id": "CODE-03.push",
           "frequency": "push",
-          "freshness": "per_sha"
+          "freshness": "per_sha",
+          "contexts": [
+            "daily",
+            "release"
+          ]
         }
       ],
       "kind": [
@@ -1149,19 +1355,24 @@
       },
       "points": 10,
       "severity": "critical",
-      "frequency": [
-        "push",
-        "release"
-      ],
       "evidence_parts": [
         {
+          "id": "DATA-01.ledger",
           "frequency": "push",
           "freshness": "per_sha",
-          "what": "対象の migration と記録"
+          "contexts": [
+            "daily",
+            "release"
+          ],
+          "what": "対象の migration と記録・検証テスト"
         },
         {
+          "id": "DATA-01.candidate",
           "frequency": "release",
           "freshness": "per_env",
+          "contexts": [
+            "release"
+          ],
           "what": "本番に出す候補の migration"
         }
       ],
@@ -1184,13 +1395,16 @@
       },
       "points": 10,
       "severity": "critical",
-      "frequency": [
-        "push"
-      ],
       "evidence_parts": [
         {
+          "id": "DATA-02.run",
           "frequency": "push",
-          "freshness": "per_sha"
+          "freshness": "per_sha",
+          "contexts": [
+            "daily",
+            "release"
+          ],
+          "what": "改変の3種類の検出のケース（quality/data-cases.json の tamper）"
         }
       ],
       "kind": [
@@ -1216,13 +1430,16 @@
       },
       "points": 6,
       "severity": "high",
-      "frequency": [
-        "push"
-      ],
       "evidence_parts": [
         {
+          "id": "DATA-03.run",
           "frequency": "push",
-          "freshness": "per_sha"
+          "freshness": "per_sha",
+          "contexts": [
+            "daily",
+            "release"
+          ],
+          "what": "全保存先の削除のケース（quality/data-cases.json の deletion）"
         }
       ],
       "kind": [
@@ -1248,13 +1465,15 @@
       },
       "points": 6,
       "severity": "high",
-      "frequency": [
-        "monthly"
-      ],
       "evidence_parts": [
         {
+          "id": "DATA-04.monthly",
           "frequency": "monthly",
-          "freshness": "periodic"
+          "freshness": "periodic",
+          "contexts": [
+            "daily",
+            "release"
+          ]
         }
       ],
       "kind": [
@@ -1274,13 +1493,15 @@
       },
       "points": 6,
       "severity": "high",
-      "frequency": [
-        "release"
-      ],
       "evidence_parts": [
         {
+          "id": "DATA-05.candidate",
           "frequency": "release",
-          "freshness": "per_env"
+          "freshness": "per_env",
+          "contexts": [
+            "release"
+          ],
+          "what": "候補 SHA と本番 D1 の preflight の比較"
         }
       ],
       "kind": [
@@ -1302,13 +1523,15 @@
       },
       "points": 3,
       "severity": "medium",
-      "frequency": [
-        "weekly"
-      ],
       "evidence_parts": [
         {
+          "id": "DATA-06.weekly",
           "frequency": "weekly",
-          "freshness": "periodic"
+          "freshness": "periodic",
+          "contexts": [
+            "daily",
+            "release"
+          ]
         }
       ],
       "kind": [
@@ -1328,13 +1551,15 @@
       },
       "points": 3,
       "severity": "medium",
-      "frequency": [
-        "push"
-      ],
       "evidence_parts": [
         {
+          "id": "DATA-07.push",
           "frequency": "push",
-          "freshness": "per_sha"
+          "freshness": "per_sha",
+          "contexts": [
+            "daily",
+            "release"
+          ]
         }
       ],
       "kind": [
@@ -1355,13 +1580,15 @@
       },
       "points": 6,
       "severity": "high",
-      "frequency": [
-        "push"
-      ],
       "evidence_parts": [
         {
+          "id": "DATA-08.push",
           "frequency": "push",
-          "freshness": "per_sha"
+          "freshness": "per_sha",
+          "contexts": [
+            "daily",
+            "release"
+          ]
         }
       ],
       "kind": [
@@ -1384,13 +1611,15 @@
       },
       "points": 6,
       "severity": "high",
-      "frequency": [
-        "push"
-      ],
       "evidence_parts": [
         {
+          "id": "DATA-09.push",
           "frequency": "push",
-          "freshness": "per_sha"
+          "freshness": "per_sha",
+          "contexts": [
+            "daily",
+            "release"
+          ]
         }
       ],
       "kind": [
@@ -1413,13 +1642,16 @@
       },
       "points": 10,
       "severity": "critical",
-      "frequency": [
-        "push"
-      ],
       "evidence_parts": [
         {
+          "id": "DATA-10.run",
           "frequency": "push",
-          "freshness": "per_sha"
+          "freshness": "per_sha",
+          "contexts": [
+            "daily",
+            "release"
+          ],
+          "what": "再送・内容違い・別端末の確定のケース（quality/data-cases.json の finalize）"
         }
       ],
       "kind": [
@@ -1442,13 +1674,15 @@
       },
       "points": 6,
       "severity": "high",
-      "frequency": [
-        "weekly"
-      ],
       "evidence_parts": [
         {
+          "id": "UX-01.weekly",
           "frequency": "weekly",
-          "freshness": "periodic"
+          "freshness": "periodic",
+          "contexts": [
+            "daily",
+            "release"
+          ]
         }
       ],
       "kind": [
@@ -1469,13 +1703,15 @@
       },
       "points": 3,
       "severity": "medium",
-      "frequency": [
-        "push"
-      ],
       "evidence_parts": [
         {
+          "id": "UX-02.push",
           "frequency": "push",
-          "freshness": "per_sha"
+          "freshness": "per_sha",
+          "contexts": [
+            "daily",
+            "release"
+          ]
         }
       ],
       "kind": [
@@ -1501,13 +1737,15 @@
       },
       "points": 3,
       "severity": "medium",
-      "frequency": [
-        "yearly"
-      ],
       "evidence_parts": [
         {
+          "id": "UX-05.yearly",
           "frequency": "yearly",
-          "freshness": "periodic"
+          "freshness": "periodic",
+          "contexts": [
+            "daily",
+            "release"
+          ]
         }
       ],
       "kind": [
@@ -1529,13 +1767,15 @@
       },
       "points": 3,
       "severity": "medium",
-      "frequency": [
-        "weekly"
-      ],
       "evidence_parts": [
         {
+          "id": "UX-06.weekly",
           "frequency": "weekly",
-          "freshness": "periodic"
+          "freshness": "periodic",
+          "contexts": [
+            "daily",
+            "release"
+          ]
         }
       ],
       "kind": [
@@ -1559,13 +1799,15 @@
       },
       "points": 3,
       "severity": "medium",
-      "frequency": [
-        "quarterly"
-      ],
       "evidence_parts": [
         {
+          "id": "UX-07.quarterly",
           "frequency": "quarterly",
-          "freshness": "periodic"
+          "freshness": "periodic",
+          "contexts": [
+            "daily",
+            "release"
+          ]
         }
       ],
       "kind": [
@@ -1587,13 +1829,15 @@
       },
       "points": 6,
       "severity": "high",
-      "frequency": [
-        "monthly"
-      ],
       "evidence_parts": [
         {
+          "id": "UX-09.monthly",
           "frequency": "monthly",
-          "freshness": "periodic"
+          "freshness": "periodic",
+          "contexts": [
+            "daily",
+            "release"
+          ]
         }
       ],
       "kind": [
@@ -1615,13 +1859,15 @@
       },
       "points": 3,
       "severity": "medium",
-      "frequency": [
-        "push"
-      ],
       "evidence_parts": [
         {
+          "id": "DOCS-01.push",
           "frequency": "push",
-          "freshness": "per_sha"
+          "freshness": "per_sha",
+          "contexts": [
+            "daily",
+            "release"
+          ]
         }
       ],
       "kind": [
@@ -1642,13 +1888,15 @@
       },
       "points": 3,
       "severity": "medium",
-      "frequency": [
-        "push"
-      ],
       "evidence_parts": [
         {
+          "id": "DOCS-03.push",
           "frequency": "push",
-          "freshness": "per_sha"
+          "freshness": "per_sha",
+          "contexts": [
+            "daily",
+            "release"
+          ]
         }
       ],
       "kind": [
@@ -1671,13 +1919,15 @@
       },
       "points": 0,
       "severity": "info",
-      "frequency": [
-        "daily"
-      ],
       "evidence_parts": [
         {
+          "id": "DOCS-04.daily",
           "frequency": "daily",
-          "freshness": "periodic"
+          "freshness": "periodic",
+          "contexts": [
+            "daily",
+            "release"
+          ]
         }
       ],
       "kind": [
@@ -1700,13 +1950,15 @@
       },
       "points": 1,
       "severity": "low",
-      "frequency": [
-        "monthly"
-      ],
       "evidence_parts": [
         {
+          "id": "DOCS-05.monthly",
           "frequency": "monthly",
-          "freshness": "periodic"
+          "freshness": "periodic",
+          "contexts": [
+            "daily",
+            "release"
+          ]
         }
       ],
       "kind": [
@@ -1727,13 +1979,15 @@
       },
       "points": 1,
       "severity": "low",
-      "frequency": [
-        "push"
-      ],
       "evidence_parts": [
         {
+          "id": "DOCS-06.push",
           "frequency": "push",
-          "freshness": "per_sha"
+          "freshness": "per_sha",
+          "contexts": [
+            "daily",
+            "release"
+          ]
         }
       ],
       "kind": [
@@ -1754,13 +2008,15 @@
       },
       "points": 6,
       "severity": "high",
-      "frequency": [
-        "push"
-      ],
       "evidence_parts": [
         {
+          "id": "DOCS-07.push",
           "frequency": "push",
-          "freshness": "per_sha"
+          "freshness": "per_sha",
+          "contexts": [
+            "daily",
+            "release"
+          ]
         }
       ],
       "kind": [
@@ -1782,13 +2038,15 @@
       },
       "points": 3,
       "severity": "medium",
-      "frequency": [
-        "daily"
-      ],
       "evidence_parts": [
         {
+          "id": "KM-01.daily",
           "frequency": "daily",
-          "freshness": "periodic"
+          "freshness": "periodic",
+          "contexts": [
+            "daily",
+            "release"
+          ]
         }
       ],
       "kind": [
@@ -1810,13 +2068,15 @@
       },
       "points": 0,
       "severity": "info",
-      "frequency": [
-        "daily"
-      ],
       "evidence_parts": [
         {
+          "id": "KM-02.daily",
           "frequency": "daily",
-          "freshness": "periodic"
+          "freshness": "periodic",
+          "contexts": [
+            "daily",
+            "release"
+          ]
         }
       ],
       "kind": [
@@ -1838,13 +2098,15 @@
       },
       "points": 1,
       "severity": "low",
-      "frequency": [
-        "push"
-      ],
       "evidence_parts": [
         {
+          "id": "KM-03.push",
           "frequency": "push",
-          "freshness": "per_sha"
+          "freshness": "per_sha",
+          "contexts": [
+            "daily",
+            "release"
+          ]
         }
       ],
       "kind": [
@@ -1870,13 +2132,15 @@
       },
       "points": 1,
       "severity": "low",
-      "frequency": [
-        "monthly"
-      ],
       "evidence_parts": [
         {
+          "id": "KM-05.monthly",
           "frequency": "monthly",
-          "freshness": "periodic"
+          "freshness": "periodic",
+          "contexts": [
+            "daily",
+            "release"
+          ]
         }
       ],
       "kind": [
@@ -1896,13 +2160,15 @@
       },
       "points": 1,
       "severity": "low",
-      "frequency": [
-        "daily"
-      ],
       "evidence_parts": [
         {
+          "id": "KM-06.daily",
           "frequency": "daily",
-          "freshness": "periodic"
+          "freshness": "periodic",
+          "contexts": [
+            "daily",
+            "release"
+          ]
         }
       ],
       "kind": [
@@ -1924,13 +2190,15 @@
       },
       "points": 3,
       "severity": "medium",
-      "frequency": [
-        "monthly"
-      ],
       "evidence_parts": [
         {
+          "id": "AGENT-01.monthly",
           "frequency": "monthly",
-          "freshness": "periodic"
+          "freshness": "periodic",
+          "contexts": [
+            "daily",
+            "release"
+          ]
         }
       ],
       "kind": [
@@ -1952,13 +2220,15 @@
       },
       "points": 1,
       "severity": "low",
-      "frequency": [
-        "push"
-      ],
       "evidence_parts": [
         {
+          "id": "AGENT-02.push",
           "frequency": "push",
-          "freshness": "per_sha"
+          "freshness": "per_sha",
+          "contexts": [
+            "daily",
+            "release"
+          ]
         }
       ],
       "kind": [
@@ -1980,13 +2250,15 @@
       },
       "points": 0,
       "severity": "info",
-      "frequency": [
-        "quarterly"
-      ],
       "evidence_parts": [
         {
+          "id": "AGENT-03.quarterly",
           "frequency": "quarterly",
-          "freshness": "periodic"
+          "freshness": "periodic",
+          "contexts": [
+            "daily",
+            "release"
+          ]
         }
       ],
       "kind": [
@@ -2009,13 +2281,15 @@
       },
       "points": 3,
       "severity": "medium",
-      "frequency": [
-        "quarterly"
-      ],
       "evidence_parts": [
         {
+          "id": "AGENT-05.quarterly",
           "frequency": "quarterly",
-          "freshness": "periodic"
+          "freshness": "periodic",
+          "contexts": [
+            "daily",
+            "release"
+          ]
         }
       ],
       "kind": [
@@ -2044,13 +2318,15 @@
       "threshold_basis": "D-072 で決めた予算（毎回読む量400行）",
       "points": 3,
       "severity": "medium",
-      "frequency": [
-        "push"
-      ],
       "evidence_parts": [
         {
+          "id": "CTX-01.push",
           "frequency": "push",
-          "freshness": "per_sha"
+          "freshness": "per_sha",
+          "contexts": [
+            "daily",
+            "release"
+          ]
         }
       ],
       "kind": [
@@ -2071,13 +2347,15 @@
       },
       "points": 3,
       "severity": "medium",
-      "frequency": [
-        "push"
-      ],
       "evidence_parts": [
         {
+          "id": "CTX-02.push",
           "frequency": "push",
-          "freshness": "per_sha"
+          "freshness": "per_sha",
+          "contexts": [
+            "daily",
+            "release"
+          ]
         }
       ],
       "kind": [
@@ -2103,13 +2381,15 @@
       },
       "points": 3,
       "severity": "medium",
-      "frequency": [
-        "monthly"
-      ],
       "evidence_parts": [
         {
+          "id": "HARN-02.monthly",
           "frequency": "monthly",
-          "freshness": "periodic"
+          "freshness": "periodic",
+          "contexts": [
+            "daily",
+            "release"
+          ]
         }
       ],
       "kind": [
@@ -2135,13 +2415,15 @@
       },
       "points": 1,
       "severity": "low",
-      "frequency": [
-        "weekly"
-      ],
       "evidence_parts": [
         {
+          "id": "HARN-04.weekly",
           "frequency": "weekly",
-          "freshness": "periodic"
+          "freshness": "periodic",
+          "contexts": [
+            "daily",
+            "release"
+          ]
         }
       ],
       "kind": [
@@ -2163,13 +2445,15 @@
       },
       "points": 0,
       "severity": "info",
-      "frequency": [
-        "merge"
-      ],
       "evidence_parts": [
         {
+          "id": "QA-01.merge",
           "frequency": "merge",
-          "freshness": "per_sha"
+          "freshness": "per_sha",
+          "contexts": [
+            "daily",
+            "release"
+          ]
         }
       ],
       "kind": [
@@ -2196,13 +2480,15 @@
       },
       "points": 6,
       "severity": "high",
-      "frequency": [
-        "weekly"
-      ],
       "evidence_parts": [
         {
+          "id": "QA-02.weekly",
           "frequency": "weekly",
-          "freshness": "periodic"
+          "freshness": "periodic",
+          "contexts": [
+            "daily",
+            "release"
+          ]
         }
       ],
       "kind": [
@@ -2228,13 +2514,15 @@
       },
       "points": 3,
       "severity": "medium",
-      "frequency": [
-        "weekly"
-      ],
       "evidence_parts": [
         {
+          "id": "QA-03.weekly",
           "frequency": "weekly",
-          "freshness": "periodic"
+          "freshness": "periodic",
+          "contexts": [
+            "daily",
+            "release"
+          ]
         }
       ],
       "kind": [
@@ -2262,13 +2550,15 @@
       "threshold_basis": "Stryker の既定の閾値（high 80・low 60）",
       "points": 3,
       "severity": "medium",
-      "frequency": [
-        "quarterly"
-      ],
       "evidence_parts": [
         {
+          "id": "QA-04.quarterly",
           "frequency": "quarterly",
-          "freshness": "periodic"
+          "freshness": "periodic",
+          "contexts": [
+            "daily",
+            "release"
+          ]
         }
       ],
       "kind": [
@@ -2290,13 +2580,15 @@
       },
       "points": 6,
       "severity": "high",
-      "frequency": [
-        "push"
-      ],
       "evidence_parts": [
         {
+          "id": "QA-08.push",
           "frequency": "push",
-          "freshness": "per_sha"
+          "freshness": "per_sha",
+          "contexts": [
+            "daily",
+            "release"
+          ]
         }
       ],
       "kind": [
@@ -2314,17 +2606,19 @@
       "method": "関門で走るテスト（app・worker の unit、E2E core・smoke）に .skip・.only・fixme・test.fail が無いかを見る。許すものは quality/test-skips.json に理由と期限つきで書く",
       "scoring": {
         "type": "B",
-        "pass_when": "許可の一覧の外の skip・only・fixme が0"
+        "pass_when": "許可の一覧の外の .skip・.only・fixme・test.fail が0"
       },
       "points": 6,
       "severity": "high",
-      "frequency": [
-        "push"
-      ],
       "evidence_parts": [
         {
+          "id": "QA-09.push",
           "frequency": "push",
-          "freshness": "per_sha"
+          "freshness": "per_sha",
+          "contexts": [
+            "daily",
+            "release"
+          ]
         }
       ],
       "kind": [
@@ -2346,19 +2640,25 @@
       },
       "points": 10,
       "severity": "critical",
-      "frequency": [
-        "push",
-        "weekly"
-      ],
       "evidence_parts": [
         {
+          "id": "SEC-01.diff",
           "frequency": "push",
           "freshness": "per_sha",
-          "what": "候補の差分の解析"
+          "contexts": [
+            "daily",
+            "release"
+          ],
+          "what": "候補の差分の CodeQL の解析（完了と新しい critical・high）"
         },
         {
+          "id": "SEC-01.open",
           "frequency": "weekly",
           "freshness": "periodic",
+          "contexts": [
+            "daily",
+            "release"
+          ],
           "what": "開いた alert の全件"
         }
       ],
@@ -2381,13 +2681,15 @@
       },
       "points": 3,
       "severity": "medium",
-      "frequency": [
-        "weekly"
-      ],
       "evidence_parts": [
         {
+          "id": "SEC-02.weekly",
           "frequency": "weekly",
-          "freshness": "periodic"
+          "freshness": "periodic",
+          "contexts": [
+            "daily",
+            "release"
+          ]
         }
       ],
       "kind": [
@@ -2412,13 +2714,15 @@
       },
       "points": 6,
       "severity": "high",
-      "frequency": [
-        "quarterly"
-      ],
       "evidence_parts": [
         {
+          "id": "SEC-03.quarterly",
           "frequency": "quarterly",
-          "freshness": "periodic"
+          "freshness": "periodic",
+          "contexts": [
+            "daily",
+            "release"
+          ]
         }
       ],
       "kind": [
@@ -2446,20 +2750,26 @@
       },
       "points": 10,
       "severity": "critical",
-      "frequency": [
-        "push",
-        "monthly"
-      ],
       "evidence_parts": [
         {
+          "id": "SEC-04.run",
           "frequency": "push",
           "freshness": "per_sha",
+          "contexts": [
+            "daily",
+            "release"
+          ],
           "what": "台帳のケースの実行"
         },
         {
+          "id": "SEC-04.ledger",
           "frequency": "monthly",
           "freshness": "periodic",
-          "what": "経路と台帳の対応付け"
+          "contexts": [
+            "daily",
+            "release"
+          ],
+          "what": "経路と台帳（quality/authz-cases.json）の対応付け"
         }
       ],
       "kind": [
@@ -2486,13 +2796,15 @@
       },
       "points": 6,
       "severity": "high",
-      "frequency": [
-        "monthly"
-      ],
       "evidence_parts": [
         {
+          "id": "SEC-05.monthly",
           "frequency": "monthly",
-          "freshness": "periodic"
+          "freshness": "periodic",
+          "contexts": [
+            "daily",
+            "release"
+          ]
         }
       ],
       "kind": [
@@ -2514,13 +2826,15 @@
       },
       "points": 6,
       "severity": "high",
-      "frequency": [
-        "daily"
-      ],
       "evidence_parts": [
         {
+          "id": "SEC-06.daily",
           "frequency": "daily",
-          "freshness": "periodic"
+          "freshness": "periodic",
+          "contexts": [
+            "daily",
+            "release"
+          ]
         }
       ],
       "kind": [
@@ -2541,13 +2855,15 @@
       },
       "points": 6,
       "severity": "high",
-      "frequency": [
-        "daily"
-      ],
       "evidence_parts": [
         {
+          "id": "SEC-07.daily",
           "frequency": "daily",
-          "freshness": "periodic"
+          "freshness": "periodic",
+          "contexts": [
+            "daily",
+            "release"
+          ]
         }
       ],
       "kind": [
@@ -2568,13 +2884,15 @@
       },
       "points": 1,
       "severity": "low",
-      "frequency": [
-        "quarterly"
-      ],
       "evidence_parts": [
         {
+          "id": "SEC-08.quarterly",
           "frequency": "quarterly",
-          "freshness": "periodic"
+          "freshness": "periodic",
+          "contexts": [
+            "daily",
+            "release"
+          ]
         }
       ],
       "kind": [
@@ -2595,20 +2913,36 @@
       },
       "points": 10,
       "severity": "critical",
-      "frequency": [
-        "push",
-        "weekly"
-      ],
       "evidence_parts": [
         {
+          "id": "SEC-09.diff",
           "frequency": "push",
           "freshness": "per_sha",
-          "what": "候補の差分"
+          "contexts": [
+            "daily",
+            "release"
+          ],
+          "what": "候補の差分の gitleaks"
         },
         {
+          "id": "SEC-09.history",
           "frequency": "weekly",
           "freshness": "periodic",
-          "what": "全履歴"
+          "contexts": [
+            "daily",
+            "release"
+          ],
+          "what": "全履歴の gitleaks"
+        },
+        {
+          "id": "SEC-09.alerts",
+          "frequency": "daily",
+          "freshness": "periodic",
+          "contexts": [
+            "daily",
+            "release"
+          ],
+          "what": "GitHub secret scanning の開いた alert"
         }
       ],
       "kind": [
@@ -2631,13 +2965,22 @@
       },
       "points": 6,
       "severity": "high",
-      "frequency": [
-        "monthly"
-      ],
       "evidence_parts": [
         {
+          "id": "SEC-10.settings",
           "frequency": "monthly",
-          "freshness": "periodic"
+          "freshness": "periodic",
+          "contexts": [
+            "daily",
+            "release"
+          ],
+          "what": "secret_scanning・push_protection・dependabot_alerts・codeql の4つの有効（fields）",
+          "fields": [
+            "secret_scanning",
+            "push_protection",
+            "dependabot_alerts",
+            "codeql"
+          ]
         }
       ],
       "kind": [
@@ -2658,13 +3001,15 @@
       },
       "points": 3,
       "severity": "medium",
-      "frequency": [
-        "quarterly"
-      ],
       "evidence_parts": [
         {
+          "id": "SEC-12.quarterly",
           "frequency": "quarterly",
-          "freshness": "periodic"
+          "freshness": "periodic",
+          "contexts": [
+            "daily",
+            "release"
+          ]
         }
       ],
       "kind": [
@@ -2685,13 +3030,15 @@
       },
       "points": 6,
       "severity": "high",
-      "frequency": [
-        "push"
-      ],
       "evidence_parts": [
         {
+          "id": "SEC-13.push",
           "frequency": "push",
-          "freshness": "per_sha"
+          "freshness": "per_sha",
+          "contexts": [
+            "daily",
+            "release"
+          ]
         }
       ],
       "kind": [
@@ -2712,13 +3059,14 @@
       },
       "points": 6,
       "severity": "high",
-      "frequency": [
-        "release"
-      ],
       "evidence_parts": [
         {
+          "id": "SEC-14.release",
           "frequency": "release",
-          "freshness": "per_env"
+          "freshness": "per_env",
+          "contexts": [
+            "release"
+          ]
         }
       ],
       "kind": [
@@ -2740,13 +3088,15 @@
       },
       "points": 0,
       "severity": "info",
-      "frequency": [
-        "weekly"
-      ],
       "evidence_parts": [
         {
+          "id": "SEC-15.weekly",
           "frequency": "weekly",
-          "freshness": "periodic"
+          "freshness": "periodic",
+          "contexts": [
+            "daily",
+            "release"
+          ]
         }
       ],
       "kind": [
@@ -2769,13 +3119,16 @@
       },
       "points": 10,
       "severity": "critical",
-      "frequency": [
-        "push"
-      ],
       "evidence_parts": [
         {
+          "id": "SEC-16.run",
           "frequency": "push",
-          "freshness": "per_sha"
+          "freshness": "per_sha",
+          "contexts": [
+            "daily",
+            "release"
+          ],
+          "what": "台帳の店の境界と失効のケースの実行"
         }
       ],
       "kind": [
@@ -2797,20 +3150,25 @@
       },
       "points": 10,
       "severity": "critical",
-      "frequency": [
-        "daily",
-        "release"
-      ],
       "evidence_parts": [
         {
+          "id": "SUPP-01.audit",
           "frequency": "daily",
           "freshness": "periodic",
-          "what": "成果物ごとの audit"
+          "contexts": [
+            "daily",
+            "release"
+          ],
+          "what": "成果物ごとの audit（develop の HEAD）"
         },
         {
+          "id": "SUPP-01.candidate",
           "frequency": "release",
           "freshness": "per_env",
-          "what": "出す候補の audit"
+          "contexts": [
+            "release"
+          ],
+          "what": "出す候補の成果物ごとの audit"
         }
       ],
       "kind": [
@@ -2831,13 +3189,15 @@
       },
       "points": 3,
       "severity": "medium",
-      "frequency": [
-        "weekly"
-      ],
       "evidence_parts": [
         {
+          "id": "SUPP-02.weekly",
           "frequency": "weekly",
-          "freshness": "periodic"
+          "freshness": "periodic",
+          "contexts": [
+            "daily",
+            "release"
+          ]
         }
       ],
       "kind": [
@@ -2863,13 +3223,15 @@
       },
       "points": 3,
       "severity": "medium",
-      "frequency": [
-        "weekly"
-      ],
       "evidence_parts": [
         {
+          "id": "SUPP-04.weekly",
           "frequency": "weekly",
-          "freshness": "periodic"
+          "freshness": "periodic",
+          "contexts": [
+            "daily",
+            "release"
+          ]
         }
       ],
       "kind": [
@@ -2890,13 +3252,15 @@
       },
       "points": 3,
       "severity": "medium",
-      "frequency": [
-        "push"
-      ],
       "evidence_parts": [
         {
+          "id": "SUPP-05.push",
           "frequency": "push",
-          "freshness": "per_sha"
+          "freshness": "per_sha",
+          "contexts": [
+            "daily",
+            "release"
+          ]
         }
       ],
       "kind": [
@@ -2918,13 +3282,15 @@
       },
       "points": 0,
       "severity": "info",
-      "frequency": [
-        "weekly"
-      ],
       "evidence_parts": [
         {
+          "id": "SUPP-06.weekly",
           "frequency": "weekly",
-          "freshness": "periodic"
+          "freshness": "periodic",
+          "contexts": [
+            "daily",
+            "release"
+          ]
         }
       ],
       "kind": [
@@ -2946,13 +3312,15 @@
       },
       "points": 3,
       "severity": "medium",
-      "frequency": [
-        "weekly"
-      ],
       "evidence_parts": [
         {
+          "id": "SUPP-08.weekly",
           "frequency": "weekly",
-          "freshness": "periodic"
+          "freshness": "periodic",
+          "contexts": [
+            "daily",
+            "release"
+          ]
         }
       ],
       "kind": [
@@ -2973,13 +3341,15 @@
       },
       "points": 1,
       "severity": "low",
-      "frequency": [
-        "weekly"
-      ],
       "evidence_parts": [
         {
+          "id": "SUPP-09.weekly",
           "frequency": "weekly",
-          "freshness": "periodic"
+          "freshness": "periodic",
+          "contexts": [
+            "daily",
+            "release"
+          ]
         }
       ],
       "kind": [
@@ -2994,7 +3364,7 @@
       "name": "本番に出す道が守られている（事後検知）",
       "purpose": "develop への push で関門の定義を書き換えて、そのまま本番に出せる（Codex 1位）",
       "refs": "SC Branch-Protection・SLSA Source・SSDF PS.1",
-      "method": "①develop の force push と削除の禁止が効いていること（ルールセットを API で読む）、②関門を定義するファイル（.github/workflows/**・呼ぶ scripts・package.json の scripts・e2e の設定と tests/core/**・structure-baseline.json・quality/rubric.json・検知器そのもの）の変更を24時間以内に事後検知して issue にすること、を別々に確かめる。②は検知器の最後の成功が2日以内であることと、試しの変更で通知まで届いた記録（100日以内）を要る。PR・必須チェックは求めない（D-072）",
+      "method": "①develop の force push と削除の禁止が効いていること（ルールセットを API で読む）、②関門を定義するファイル（.github/workflows/**・呼ぶ scripts・package.json の scripts・e2e の設定と tests/core/**・structure-baseline.json・quality/rubric.json・検知器そのもの）の変更を24時間以内に事後検知して issue にすること、を別々に確かめる。②は検知器の最後の成功が2日以内であることと、試しの入力（手動起動。develop に push しない）で通知まで届いた記録（100日以内）と、実際の変更の時刻と issue の時刻の照合を要る。PR・必須チェックは求めない（D-072）",
       "scoring": {
         "type": "T",
         "metric": "①②のうち確かめられたもの",
@@ -3006,13 +3376,46 @@
       "threshold_basis": "定義（①②の2つ）",
       "points": 10,
       "severity": "critical",
-      "frequency": [
-        "daily"
-      ],
       "evidence_parts": [
         {
+          "id": "CICD-01.ruleset",
           "frequency": "daily",
-          "freshness": "periodic"
+          "freshness": "periodic",
+          "contexts": [
+            "daily",
+            "release"
+          ],
+          "what": "develop のルールセット（force push と削除の禁止）"
+        },
+        {
+          "id": "CICD-01.detector",
+          "frequency": "daily",
+          "freshness": "periodic",
+          "contexts": [
+            "daily",
+            "release"
+          ],
+          "what": "検知器の最後の成功（2日以内）と、監視の一覧に検知器自身のファイルが入っていること"
+        },
+        {
+          "id": "CICD-01.events",
+          "frequency": "daily",
+          "freshness": "periodic",
+          "contexts": [
+            "daily",
+            "release"
+          ],
+          "what": "直近の関門を定義するファイルの変更ごとに、変更の時刻から24時間以内の issue があるか（時刻の照合）"
+        },
+        {
+          "id": "CICD-01.trial",
+          "frequency": "quarterly",
+          "freshness": "periodic",
+          "contexts": [
+            "daily",
+            "release"
+          ],
+          "what": "試しの入力（手動起動）で通知まで届いた記録"
         }
       ],
       "kind": [
@@ -3029,7 +3432,7 @@
       "method": "直近30日の、成功した本番の画面への反映（Develop Preview の deploy の成功）を分母に、24時間以内に revert・それを直す commit（反映した SHA への参照）・本番エラーの増加のどれかが結び付いたものを分子にする。結び付けの証拠を残す。関門で止まった CI の赤は数えない（CICD-11）",
       "scoring": {
         "type": "T",
-        "metric": "本番の変更失敗率（直近30件）",
+        "metric": "本番の変更失敗率（直近30日）",
         "unit": "%",
         "better": "lower",
         "full": 15,
@@ -3037,13 +3440,15 @@
       },
       "points": 6,
       "severity": "high",
-      "frequency": [
-        "weekly"
-      ],
       "evidence_parts": [
         {
+          "id": "CICD-02.weekly",
           "frequency": "weekly",
-          "freshness": "periodic"
+          "freshness": "periodic",
+          "contexts": [
+            "daily",
+            "release"
+          ]
         }
       ],
       "kind": [
@@ -3051,7 +3456,8 @@
       ],
       "evidence": "run・commit 一覧",
       "na": null,
-      "provisional": "直近30件の本番の変更がそろうまで参考（件数を並べて出す）"
+      "provisional": "直近30件の本番の変更がそろうまで参考（件数を並べて出す）",
+      "note": "反映から24時間たっていないものは「観測中」として分母から外す。直近30日に反映が0件なら、失敗率0%ではなく「反映なし」と出す"
     },
     {
       "id": "CICD-03",
@@ -3066,13 +3472,15 @@
       },
       "points": 0,
       "severity": "info",
-      "frequency": [
-        "weekly"
-      ],
       "evidence_parts": [
         {
+          "id": "CICD-03.weekly",
           "frequency": "weekly",
-          "freshness": "periodic"
+          "freshness": "periodic",
+          "contexts": [
+            "daily",
+            "release"
+          ]
         }
       ],
       "kind": [
@@ -3098,13 +3506,15 @@
       },
       "points": 3,
       "severity": "medium",
-      "frequency": [
-        "weekly"
-      ],
       "evidence_parts": [
         {
+          "id": "CICD-04.weekly",
           "frequency": "weekly",
-          "freshness": "periodic"
+          "freshness": "periodic",
+          "contexts": [
+            "daily",
+            "release"
+          ]
         }
       ],
       "kind": [
@@ -3128,13 +3538,15 @@
       },
       "points": 0,
       "severity": "info",
-      "frequency": [
-        "weekly"
-      ],
       "evidence_parts": [
         {
+          "id": "CICD-05.weekly",
           "frequency": "weekly",
-          "freshness": "periodic"
+          "freshness": "periodic",
+          "contexts": [
+            "daily",
+            "release"
+          ]
         }
       ],
       "kind": [
@@ -3155,13 +3567,15 @@
       },
       "points": 3,
       "severity": "medium",
-      "frequency": [
-        "push"
-      ],
       "evidence_parts": [
         {
+          "id": "CICD-06.push",
           "frequency": "push",
-          "freshness": "per_sha"
+          "freshness": "per_sha",
+          "contexts": [
+            "daily",
+            "release"
+          ]
         }
       ],
       "kind": [
@@ -3182,13 +3596,15 @@
       },
       "points": 6,
       "severity": "high",
-      "frequency": [
-        "push"
-      ],
       "evidence_parts": [
         {
+          "id": "CICD-07.push",
           "frequency": "push",
-          "freshness": "per_sha"
+          "freshness": "per_sha",
+          "contexts": [
+            "daily",
+            "release"
+          ]
         }
       ],
       "kind": [
@@ -3209,13 +3625,15 @@
       },
       "points": 6,
       "severity": "high",
-      "frequency": [
-        "daily"
-      ],
       "evidence_parts": [
         {
+          "id": "CICD-08.daily",
           "frequency": "daily",
-          "freshness": "periodic"
+          "freshness": "periodic",
+          "contexts": [
+            "daily",
+            "release"
+          ]
         }
       ],
       "kind": [
@@ -3237,13 +3655,15 @@
       },
       "points": 0,
       "severity": "info",
-      "frequency": [
-        "monthly"
-      ],
       "evidence_parts": [
         {
+          "id": "CICD-09.monthly",
           "frequency": "monthly",
-          "freshness": "periodic"
+          "freshness": "periodic",
+          "contexts": [
+            "daily",
+            "release"
+          ]
         }
       ],
       "kind": [
@@ -3267,13 +3687,15 @@
       },
       "points": 6,
       "severity": "high",
-      "frequency": [
-        "monthly"
-      ],
       "evidence_parts": [
         {
+          "id": "CICD-10.monthly",
           "frequency": "monthly",
-          "freshness": "periodic"
+          "freshness": "periodic",
+          "contexts": [
+            "daily",
+            "release"
+          ]
         }
       ],
       "kind": [
@@ -3297,13 +3719,15 @@
       },
       "points": 0,
       "severity": "info",
-      "frequency": [
-        "weekly"
-      ],
       "evidence_parts": [
         {
+          "id": "CICD-11.weekly",
           "frequency": "weekly",
-          "freshness": "periodic"
+          "freshness": "periodic",
+          "contexts": [
+            "daily",
+            "release"
+          ]
         }
       ],
       "kind": [
@@ -3325,13 +3749,15 @@
       },
       "points": 3,
       "severity": "medium",
-      "frequency": [
-        "push"
-      ],
       "evidence_parts": [
         {
+          "id": "DX-01.push",
           "frequency": "push",
-          "freshness": "per_sha"
+          "freshness": "per_sha",
+          "contexts": [
+            "daily",
+            "release"
+          ]
         }
       ],
       "kind": [
@@ -3352,13 +3778,15 @@
       },
       "points": 1,
       "severity": "low",
-      "frequency": [
-        "push"
-      ],
       "evidence_parts": [
         {
+          "id": "DX-02.push",
           "frequency": "push",
-          "freshness": "per_sha"
+          "freshness": "per_sha",
+          "contexts": [
+            "daily",
+            "release"
+          ]
         }
       ],
       "kind": [
@@ -3378,13 +3806,15 @@
       },
       "points": 1,
       "severity": "low",
-      "frequency": [
-        "push"
-      ],
       "evidence_parts": [
         {
+          "id": "DX-03.push",
           "frequency": "push",
-          "freshness": "per_sha"
+          "freshness": "per_sha",
+          "contexts": [
+            "daily",
+            "release"
+          ]
         }
       ],
       "kind": [
@@ -3410,13 +3840,15 @@
       },
       "points": 1,
       "severity": "low",
-      "frequency": [
-        "weekly"
-      ],
       "evidence_parts": [
         {
+          "id": "DX-04.weekly",
           "frequency": "weekly",
-          "freshness": "periodic"
+          "freshness": "periodic",
+          "contexts": [
+            "daily",
+            "release"
+          ]
         }
       ],
       "kind": [
@@ -3442,13 +3874,15 @@
       },
       "points": 6,
       "severity": "high",
-      "frequency": [
-        "daily"
-      ],
       "evidence_parts": [
         {
+          "id": "OBS-01.daily",
           "frequency": "daily",
-          "freshness": "periodic"
+          "freshness": "periodic",
+          "contexts": [
+            "daily",
+            "release"
+          ]
         }
       ],
       "kind": [
@@ -3471,13 +3905,15 @@
       },
       "points": 6,
       "severity": "high",
-      "frequency": [
-        "daily"
-      ],
       "evidence_parts": [
         {
+          "id": "OBS-02.daily",
           "frequency": "daily",
-          "freshness": "periodic"
+          "freshness": "periodic",
+          "contexts": [
+            "daily",
+            "release"
+          ]
         }
       ],
       "kind": [
@@ -3499,13 +3935,15 @@
       },
       "points": 6,
       "severity": "high",
-      "frequency": [
-        "monthly"
-      ],
       "evidence_parts": [
         {
+          "id": "OBS-03.monthly",
           "frequency": "monthly",
-          "freshness": "periodic"
+          "freshness": "periodic",
+          "contexts": [
+            "daily",
+            "release"
+          ]
         }
       ],
       "kind": [
@@ -3526,13 +3964,15 @@
       },
       "points": 0,
       "severity": "info",
-      "frequency": [
-        "weekly"
-      ],
       "evidence_parts": [
         {
+          "id": "OBS-04.weekly",
           "frequency": "weekly",
-          "freshness": "periodic"
+          "freshness": "periodic",
+          "contexts": [
+            "daily",
+            "release"
+          ]
         }
       ],
       "kind": [
@@ -3553,13 +3993,15 @@
       },
       "points": 3,
       "severity": "medium",
-      "frequency": [
-        "daily"
-      ],
       "evidence_parts": [
         {
+          "id": "OBS-05.daily",
           "frequency": "daily",
-          "freshness": "periodic"
+          "freshness": "periodic",
+          "contexts": [
+            "daily",
+            "release"
+          ]
         }
       ],
       "kind": [
@@ -3580,13 +4022,15 @@
       },
       "points": 1,
       "severity": "low",
-      "frequency": [
-        "quarterly"
-      ],
       "evidence_parts": [
         {
+          "id": "OBS-06.quarterly",
           "frequency": "quarterly",
-          "freshness": "periodic"
+          "freshness": "periodic",
+          "contexts": [
+            "daily",
+            "release"
+          ]
         }
       ],
       "kind": [
@@ -3607,13 +4051,15 @@
       },
       "points": 3,
       "severity": "medium",
-      "frequency": [
-        "monthly"
-      ],
       "evidence_parts": [
         {
+          "id": "SRE-01.monthly",
           "frequency": "monthly",
-          "freshness": "periodic"
+          "freshness": "periodic",
+          "contexts": [
+            "daily",
+            "release"
+          ]
         }
       ],
       "kind": [
@@ -3635,13 +4081,15 @@
       },
       "points": 10,
       "severity": "critical",
-      "frequency": [
-        "half-yearly"
-      ],
       "evidence_parts": [
         {
+          "id": "SRE-03.half-yearly",
           "frequency": "half-yearly",
-          "freshness": "periodic"
+          "freshness": "periodic",
+          "contexts": [
+            "daily",
+            "release"
+          ]
         }
       ],
       "kind": [
@@ -3662,13 +4110,15 @@
       },
       "points": 6,
       "severity": "high",
-      "frequency": [
-        "quarterly"
-      ],
       "evidence_parts": [
         {
+          "id": "SRE-04.quarterly",
           "frequency": "quarterly",
-          "freshness": "periodic"
+          "freshness": "periodic",
+          "contexts": [
+            "daily",
+            "release"
+          ]
         }
       ],
       "kind": [
@@ -3690,19 +4140,25 @@
       },
       "points": 10,
       "severity": "critical",
-      "frequency": [
-        "daily",
-        "half-yearly"
-      ],
       "evidence_parts": [
         {
+          "id": "SRE-06.backup",
           "frequency": "daily",
           "freshness": "periodic",
+          "contexts": [
+            "daily",
+            "release"
+          ],
           "what": "復元元の取得の証拠"
         },
         {
+          "id": "SRE-06.restore",
           "frequency": "half-yearly",
           "freshness": "periodic",
+          "contexts": [
+            "daily",
+            "release"
+          ],
           "what": "戻せた記録（SRE-03）"
         }
       ],
@@ -3730,13 +4186,15 @@
       },
       "points": 3,
       "severity": "medium",
-      "frequency": [
-        "push"
-      ],
       "evidence_parts": [
         {
+          "id": "PERF-01.push",
           "frequency": "push",
-          "freshness": "per_sha"
+          "freshness": "per_sha",
+          "contexts": [
+            "daily",
+            "release"
+          ]
         }
       ],
       "kind": [
@@ -3763,13 +4221,15 @@
       "threshold_basis": "Lighthouse の公式の色分け（90以上 良好・50〜89 要改善）",
       "points": 3,
       "severity": "medium",
-      "frequency": [
-        "weekly"
-      ],
       "evidence_parts": [
         {
+          "id": "PERF-02.weekly",
           "frequency": "weekly",
-          "freshness": "periodic"
+          "freshness": "periodic",
+          "contexts": [
+            "daily",
+            "release"
+          ]
         }
       ],
       "kind": [
@@ -3795,13 +4255,15 @@
       },
       "points": 1,
       "severity": "low",
-      "frequency": [
-        "weekly"
-      ],
       "evidence_parts": [
         {
+          "id": "PERF-03.weekly",
           "frequency": "weekly",
-          "freshness": "periodic"
+          "freshness": "periodic",
+          "contexts": [
+            "daily",
+            "release"
+          ]
         }
       ],
       "kind": [
@@ -3823,13 +4285,15 @@
       },
       "points": 3,
       "severity": "medium",
-      "frequency": [
-        "push"
-      ],
       "evidence_parts": [
         {
+          "id": "PERF-04.push",
           "frequency": "push",
-          "freshness": "per_sha"
+          "freshness": "per_sha",
+          "contexts": [
+            "daily",
+            "release"
+          ]
         }
       ],
       "kind": [
@@ -3851,13 +4315,15 @@
       },
       "points": 0,
       "severity": "info",
-      "frequency": [
-        "monthly"
-      ],
       "evidence_parts": [
         {
+          "id": "FIN-01.monthly",
           "frequency": "monthly",
-          "freshness": "periodic"
+          "freshness": "periodic",
+          "contexts": [
+            "daily",
+            "release"
+          ]
         }
       ],
       "kind": [
@@ -3882,13 +4348,15 @@
       },
       "points": 3,
       "severity": "medium",
-      "frequency": [
-        "monthly"
-      ],
       "evidence_parts": [
         {
+          "id": "FIN-02.monthly",
           "frequency": "monthly",
-          "freshness": "periodic"
+          "freshness": "periodic",
+          "contexts": [
+            "daily",
+            "release"
+          ]
         }
       ],
       "kind": [
@@ -3910,13 +4378,15 @@
       },
       "points": 0,
       "severity": "info",
-      "frequency": [
-        "half-yearly"
-      ],
       "evidence_parts": [
         {
+          "id": "FIN-03.half-yearly",
           "frequency": "half-yearly",
-          "freshness": "periodic"
+          "freshness": "periodic",
+          "contexts": [
+            "daily",
+            "release"
+          ]
         }
       ],
       "kind": [
@@ -3939,13 +4409,15 @@
       },
       "points": 0,
       "severity": "info",
-      "frequency": [
-        "monthly"
-      ],
       "evidence_parts": [
         {
+          "id": "FIN-04.monthly",
           "frequency": "monthly",
-          "freshness": "periodic"
+          "freshness": "periodic",
+          "contexts": [
+            "daily",
+            "release"
+          ]
         }
       ],
       "kind": [
@@ -3969,13 +4441,15 @@
       },
       "points": 0,
       "severity": "info",
-      "frequency": [
-        "quarterly"
-      ],
       "evidence_parts": [
         {
+          "id": "FIN-05.quarterly",
           "frequency": "quarterly",
-          "freshness": "periodic"
+          "freshness": "periodic",
+          "contexts": [
+            "daily",
+            "release"
+          ]
         }
       ],
       "kind": [
@@ -3996,13 +4470,15 @@
       },
       "points": 3,
       "severity": "medium",
-      "frequency": [
-        "quarterly"
-      ],
       "evidence_parts": [
         {
+          "id": "FIN-06.quarterly",
           "frequency": "quarterly",
-          "freshness": "periodic"
+          "freshness": "periodic",
+          "contexts": [
+            "daily",
+            "release"
+          ]
         }
       ],
       "kind": [
