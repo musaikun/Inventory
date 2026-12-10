@@ -1,3 +1,10 @@
+---
+summary: DB の将来設計（100店・10年）。実 schema の正は migration
+status: 将来設計
+covers:
+  - worker/migrations
+---
+
 # DB設計 v2 — スケール・10年運用に向けた設計書
 
 飲食店棚卸システムを「100店舗以上・10年運用・Phase 2分析」に耐える構造へ移行するための設計。

@@ -1,3 +1,12 @@
+---
+summary: テストの決まり。関門は芯のテストと画面の最小確認だけ（D-069）
+status: 規範
+covers:
+  - .github/workflows/ci.yml
+  - .github/workflows/develop-preview.yml
+reviewed: 2026-12-06
+---
+
 # テストの基準
 
 | Field | Value |

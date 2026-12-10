@@ -1,3 +1,11 @@
+---
+summary: 発注アシストと在庫の流れの分析の設計（実装済み部分を含む）
+status: 将来設計
+covers:
+  - app/src/composables/useOrders.js
+  - app/src/composables/useMovements.js
+---
+
 # 発注アシスト＆分析基盤 設計（たたき台 v1）
 
 > **役割:** 実装済み部分を含む設計記録と将来案。現在のWeb release gateではありません。

@@ -1,3 +1,13 @@
+---
+summary: 非機能要件（信頼性・可用性・復旧・性能・保持・監視・互換）。目標は User 判断待ちの案
+status: 現行
+covers:
+  - worker/src/constants.js
+  - worker/wrangler.toml
+  - app/public/_headers
+reviewed: 2026-12-09
+---
+
 # 非機能要件
 
 - **Status:** 現行（2026-12-09 作成）。「現状」は実装の事実、「目標」の多くは **案（User 判断待ち）**

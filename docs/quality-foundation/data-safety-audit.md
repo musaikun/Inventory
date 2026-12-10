@@ -1,3 +1,12 @@
+---
+summary: データの流れの監査（privacy と将来の Play 申告の根拠）
+status: 現行
+covers:
+  - app/public/privacy.html
+  - worker/src/errorLog.js
+reviewed: 2026-10-02
+---
+
 # PLAY-003 / PRIV-001 実装整合監査
 
 最終更新: 2026-10-02

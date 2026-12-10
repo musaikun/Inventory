@@ -65,11 +65,17 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0   # 文書の鮮度は git の日付で見る（浅い clone だと古さが分からない）
       - uses: actions/setup-node@v6
         with:
           node-version: 24
       - name: Links, key file list, session file names
         run: node scripts/check-docs-links.mjs
+      # 文書の鮮度（DOC-006）。警告だけで止めない。古い候補は status の一覧に出る
+      - name: Docs freshness (warning only)
+        continue-on-error: true
+        run: node scripts/status.mjs --check
 
   # 芯のテスト（画面を通さない tests/core）と画面の最小確認（tests/smoke.spec.js）。develop-preview.yml の関門と同じ（D-069）
   e2e:

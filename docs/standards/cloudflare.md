@@ -1,3 +1,11 @@
+---
+summary: Worker・DO・D1 を書くときの決まり（Cloudflare 公式から選んだもの）
+status: 規範
+covers:
+  - worker/wrangler.toml
+reviewed: 2026-12-08
+---
+
 # Cloudflare の基準（Workers・Durable Objects・D1）
 
 | Field | Value |

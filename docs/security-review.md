@@ -1,3 +1,15 @@
+---
+summary: 実装済みのセキュリティ境界と残りの穴の台帳
+status: 現行
+covers:
+  - worker/src/index.js
+  - worker/src/authHandler.js
+  - worker/src/tokenRotation.js
+  - worker/src/rateLimiter.js
+  - app/public/_headers
+reviewed: 2026-10-02
+---
+
 # セキュリティレビュー — 飲食店棚卸システム
 
 | Field | Value |

@@ -1,3 +1,10 @@
+---
+summary: 将来のデータモデル（4層・帳票・10,000店・容量）。User 確認待ちのたたき台
+status: 将来設計
+covers:
+  - worker/migrations
+---
+
 # データモデルの将来設計（スケーラビリティ）— たたき台 v2
 
 - 状態: **User確認待ち**（[提案箱 2026-12-03](proposals.md)）。採用されるまで現行仕様ではない。実schemaの正は `worker/migrations/`

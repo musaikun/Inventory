@@ -1,3 +1,8 @@
+---
+summary: Google Play の Data Safety 回答案（A1 まで保留）
+status: 保留
+---
+
 # Google Play Data Safety 回答案
 
 最終更新: 2026-08-04

@@ -1,3 +1,11 @@
+---
+summary: アカウント削除の App・Worker・D1・DO 境界の契約
+status: 現行
+covers:
+  - worker/src/accountDeletion.js
+reviewed: 2026-11-02
+---
+
 # Account deletion contract
 
 最終更新: 2026-11-02

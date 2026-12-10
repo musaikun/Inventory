@@ -1,3 +1,12 @@
+---
+summary: 同期・競合・オフラインの手動回帰ケース
+status: 現行
+covers:
+  - app/src/composables/useSync.js
+  - worker/src/RoomDO.js
+reviewed: 2026-10-02
+---
+
 # テストケース — 飲食店棚卸管理システム
 
 - **Status:** 現行

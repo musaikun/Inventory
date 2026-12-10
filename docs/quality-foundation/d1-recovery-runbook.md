@@ -1,3 +1,10 @@
+---
+summary: D1 Time Travel の復元と削除の再適用の手順（draft・本番実行不可）
+status: 下書き
+covers:
+  - worker/src/accountDeletion.js
+---
+
 # D1 Time Travel 復元・削除再適用runbook
 
 最終更新: 2026-10-01

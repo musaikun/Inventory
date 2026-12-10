@@ -1,3 +1,8 @@
+---
+summary: quality-foundation の入口（読む順番と再開地点）
+status: 索引
+---
+
 # 共同品質基盤ハブ
 
 最終更新: 2026-10-02

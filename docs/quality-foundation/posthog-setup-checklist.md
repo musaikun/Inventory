@@ -1,3 +1,8 @@
+---
+summary: PostHog を有効にするときだけ使う手順（今は無効）
+status: 保留
+---
+
 # PostHog privacy-first セットアップ
 
 更新日: 2026-07-28  

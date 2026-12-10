@@ -1,3 +1,8 @@
+---
+summary: W1 release 判定の独立採点表
+status: 保留
+---
+
 # 共同品質スコアカード
 
 > **適用対象:** D-021のW1 Web/PWA Free版です。[web-release-readiness.md](web-release-readiness.md)の

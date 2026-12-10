@@ -1,3 +1,13 @@
+---
+summary: 同期（App・DO・D1）の責務・認可・既知の穴
+status: 現行
+covers:
+  - app/src/composables/useSync.js
+  - worker/src/RoomDO.js
+  - worker/src/StoreFeedDO.js
+reviewed: 2026-10-02
+---
+
 # 同期アーキテクチャ仕様
 
 | Field | Value |

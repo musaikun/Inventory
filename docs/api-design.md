@@ -1,3 +1,14 @@
+---
+summary: Worker の HTTP・WebSocket の経路と認可の一覧
+status: 現行
+covers:
+  - worker/src/index.js
+  - worker/src/authHandler.js
+  - worker/src/storeHandler.js
+  - worker/src/staffHandler.js
+reviewed: 2026-11-02
+---
+
 # API設計書 — 飲食店棚卸システム
 
 | 項目 | 内容 |

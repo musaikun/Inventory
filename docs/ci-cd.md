@@ -1,3 +1,14 @@
+---
+summary: CI・develop＝本番の画面・本番 Worker のボタン・docs の Obsidian 同期
+status: 現行
+covers:
+  - .github/workflows/ci.yml
+  - .github/workflows/develop-preview.yml
+  - .github/workflows/production-backend.yml
+  - .github/workflows/docs-to-obsidian.yml
+reviewed: 2026-10-02
+---
+
 # CI/CD パイプライン
 
 - **Status:** 現行。ただしWeb production release経路は未完成

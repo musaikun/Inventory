@@ -1,3 +1,12 @@
+---
+summary: W1 の機能・architecture・データ境界の developer 向け overview
+status: 現行
+covers:
+  - worker/migrations
+  - app/src/App.vue
+reviewed: 2026-11-02
+---
+
 # 飲食店棚卸管理システム — 開発者向け仕様書
 
 | 項目 | 内容 |

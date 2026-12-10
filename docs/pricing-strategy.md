@@ -1,3 +1,11 @@
+---
+summary: 料金と提供順（W1 は Free・A1 で trial と Stripe）
+status: 現行
+covers:
+  - worker/src/entitlements.js
+reviewed: 2026-08-30
+---
+
 # 料金・提供順（W1採用仕様 / A1将来フロー）
 
 2026-07-28 D-016、2026-08-04 D-021、2026-08-30 上限一時無効化 / User決定。

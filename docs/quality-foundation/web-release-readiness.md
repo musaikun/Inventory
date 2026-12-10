@@ -1,3 +1,12 @@
+---
+summary: Web Free 版の公開判定（WEB-01〜10）
+status: 現行
+covers:
+  - worker/migrations
+  - .github/workflows/production-backend.yml
+reviewed: 2026-10-02
+---
+
 # Web Free版 公開準備チェックリスト
 
 最終更新: 2026-10-02

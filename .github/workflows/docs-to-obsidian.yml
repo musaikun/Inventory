@@ -13,6 +13,8 @@ on:
       - 'docs/**'
       - 'AGENTS.md'
       - 'CLAUDE.md'
+      - 'app/package.json'
+      - 'scripts/status.mjs'
       - '.github/workflows/docs-to-obsidian.yml'
   workflow_dispatch:
 
@@ -47,6 +49,8 @@ jobs:
 
       - uses: actions/checkout@v6
         if: steps.keys.outputs.ready == 'true'
+        with:
+          fetch-depth: 0   # STATUS.md の文書の鮮度は git の日付で見る
 
       # repository と同じ並びで置く（docs/README.md から ../AGENTS.md へのリンクが Obsidian でも通る）
       - name: Stage
@@ -55,6 +59,7 @@ jobs:
           mkdir -p out
           cp -r docs out/docs
           cp AGENTS.md CLAUDE.md out/
+          node scripts/status.mjs --out out/STATUS.md   # 今の状況の1枚（DOC-006）
 
       - name: Install rclone
         if: steps.keys.outputs.ready == 'true'

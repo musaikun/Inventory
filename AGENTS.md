@@ -24,9 +24,12 @@
 ### 段階1 — 毎回読む（小さく保つ）
 
 1. このファイル
-2. [`docs/README.md`](docs/README.md) — docs全体の索引・正本の表・情報の優先順位
-3. [`docs/quality-foundation/task-list.md`](docs/quality-foundation/task-list.md) — **状態の正本**（進捗ボード）
-4. [`docs/quality-foundation/sessions/`](docs/quality-foundation/sessions/) の**新しい数件だけ**（`ls docs/quality-foundation/sessions/ | tail -5`） — 直近の作業と再開地点
+2. `node scripts/status.mjs` — **今の状況の1枚**（完了以外のタスク・直近の作業と残件・古い文書の候補・文書の一覧と1行要約）。
+   task-list・sessions・各文書を開く前にこれを見て、要る物だけ開く（DOC-006）
+3. 状態を変えるとき・詳しく見るときだけ [`docs/quality-foundation/task-list.md`](docs/quality-foundation/task-list.md)（**状態の正本**）と
+   [`docs/README.md`](docs/README.md)（正本の表・情報の優先順位）
+
+文書を開く前に、先頭のプロパティ（`summary`・`status`）だけ読めば要否を判断できる（`head -12 <file>`）。
 
 ### 段階2 — 作業の種類に応じて読む
 
@@ -47,7 +50,8 @@
 ### 段階3 — 必要なときだけ探す（通読しない）
 
 - [`docs/proposals.md`](docs/proposals.md) — 提案箱。該当する提案の見出しだけ読む
-- 消した古い文書・記録 — git の履歴（`git log --diff-filter=D --name-only -- docs/`）
+- 消した古い文書・記録 — git の履歴（`git log --diff-filter=D --name-only -- docs/`）。
+  **クラウドのセッションは浅い clone** なので、古い履歴を探す前に `git fetch --unshallow origin` を実行する
 
 ## 技術スタック（現在）
 
@@ -129,6 +133,11 @@ rename・削除したら同じcommitでこの一覧も直す。
   同じタスクで恒久docs（仕様書・設計書）へ反映する。User が明示していない設計判断だけを提案箱で承認待ちにする。
   `docs/quality-foundation/` の共有作業記録と、実装に合わせる鮮度修正（D-028）は直接更新してよい
 - **文書の同期**: API、DB、認可、動作、運用を変えたら、関連する現行文書も同じタスクで更新する（→ D-028）
+- **文書の先頭プロパティ**（DOC-006）: `docs/` の文書（sessions・tasks・research を除く）は先頭に
+  `summary`（1行）・`status`（現行／規範／索引／将来設計／記録／保留／下書き）を持つ。
+  現行の文書は `covers`（説明しているコードのパス）と `reviewed`（中身をコードと突き合わせた日）も持つ。
+  `covers` のコードが `reviewed` より後に変わると「古い候補」になる（`node scripts/status.mjs`、CI の警告）。
+  文書を直したら、または確かめて直す必要が無ければ、`reviewed` を今日にする。新しい文書を作ったら同じ形で書く
 - 役目を終えた文書・記録は残さず消す（git の履歴で読める）。リンクも同じcommitで外す
 
 ## コミット前の検証

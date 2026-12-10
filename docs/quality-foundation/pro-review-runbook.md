@@ -1,3 +1,11 @@
+---
+summary: Pro 機能確認用の分離環境（Pro Review）の手順
+status: 現行
+covers:
+  - .github/workflows/pro-review.yml
+reviewed: 2026-08-23
+---
+
 # Pro Review分離環境
 
 更新日: 2026-08-23  
