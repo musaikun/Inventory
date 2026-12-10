@@ -34,7 +34,7 @@ ownerと回避策を付けてWeb公開後へ送れる候補です。正式なrel
 
 | ID | P | 状態 | 担当 | 対象 | 詳細 |
 |---|---:|---|---|---|---|
-| DOC-004 | P2 | 未着手 | 未割当 | 文書の再同期の残り。api-design・sync-spec・test-cases・README・privacy は DOC-006（2026-12-10）で照合済み。残り: test-cases にスタッフ・日誌の手動回帰を足すか、権限の無い端末が `GET /history` を呼ばないようにする（App。ログの雑音だけ） | [DOC-004.md](tasks/DOC-004.md) |
+| DOC-004 | P2 | 未着手 | 未割当 | 文書の再同期の残り。api-design・sync-spec・test-cases・README は DOC-006（2026-12-10）で照合済み。残り: privacy の業務データと保存期間の表にやること・チェック表・業務日誌・メモが無い（文面は User 確認）、test-cases にスタッフ・日誌の手動回帰を足すか、権限の無い端末が `GET /history` を呼ばないようにする（App。ログの雑音だけ） | [DOC-004.md](tasks/DOC-004.md) |
 | STD-001 | P2 | レビュー待ち | User | 開発基準の整備。フェーズ0（現状確認・過不足の洗い出し）済み。テストの基準は採用・実装済み（D-069: 関門を芯のテスト＋画面の最小確認に絞る・画面とWorkerの経路の突き合わせ・develop ＝ 本番）。AGENTS.md にも反映済み。ピンチ拡大の方針・standards の残りの章は User 判断待ち | [standards-gap-2026-12-06.md](standards-gap-2026-12-06.md) |
 | NFR-001 | P2 | レビュー待ち | User | 非機能要件の文書（`docs/non-functional.md`）。現状は実装から書いた。目標の数値など6点は User 判断待ち（文書末尾の一覧） | [non-functional.md](../non-functional.md) |
 | CF-001 | P2 | 未着手 | 未割当 | Cloudflare の基準（docs/standards/cloudflare.md）とのずれ。小4件（close の返し・秘密の比較・ID・source map）は 0.284.6 で直し、本番に出た（2026-12-08）。残り中4件: 本文の上限・休止で消える依頼・互換日 2025-01-01・索引の確認 | [CF-001.md](tasks/CF-001.md) |

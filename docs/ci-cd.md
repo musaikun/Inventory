@@ -29,7 +29,7 @@ reviewed: 2026-12-10
 | `Docs to Obsidian`（`docs-to-obsidian.yml`） | develop で docs が変わったとき・手動 | docs を R2 の docs 専用バケットへ写す（下） | R2 `pantops-docs` |
 | `Upstream watch`（`upstream-watch.yml`） | 毎週月曜・手動 | 提供元の変化を issue へ（下） | issue |
 
-- `main` への push では何も動かない。`main` は 2026-09-19 で止めた古い版で、使わない（D-045）
+- `main` への push でも `CI`（`ci.yml`。develop 以外の push で回る）の検査は動くが、deploy はしない。`main` は 2026-09-19 で止めた古い版で、使わない（D-045）
 - 連続 push は古い実行を取り消す（`concurrency`）。取り消し（cancelled）は失敗ではない
 - **develop の画面は本番 Worker・本番 D1 を見る**。試しの操作は本番に書かれるので、実機の試しはテスト用の店舗コードで行う。
   backend まで分けた確認は Pro Review（[`pro-review-runbook.md`](quality-foundation/pro-review-runbook.md)）
