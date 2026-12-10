@@ -1,14 +1,21 @@
 {
-  "$comment": "受容したリスク（docs/health-assessment.md の「受容」）。期限を過ぎると不合格に戻る。公開リポジトリなので、security-review.md に既に書いた範囲の粒度で書く",
+  "$comment": "受容したリスク（docs/health-assessment.md の「受容」）。1件 = 1つのアドバイザリ × 1つの成果物。項目全体は通さない。期限を過ぎるか、緩和のテストが落ちると不合格に戻る。公開リポジトリなので、security-review.md に既に書いた範囲の粒度で書く",
   "risks": [
     {
+      "gate": "G-SEC-2",
       "item": "SUPP-01",
-      "target": "app: pdfjs-dist 5.x（GHSA-hq66-cqwq-w95j）",
-      "reason": "前提（PDF 内のスクリプトを有効にした注釈レイヤーと、スクリプトを許す CSP）に App は当たらない。pdfjsOptions.test.js で固定。6 系は対応ブラウザが狭まるため、上げる時期は User 判断",
+      "artifact": "app（Pages に配る build）",
+      "package": "pdfjs-dist",
+      "installed": "5.6.205",
+      "advisory": "GHSA-hq66-cqwq-w95j",
+      "fixed_in": "6.2.108",
+      "reason": "前提（PDF 内のスクリプトを有効にした注釈レイヤーと、スクリプトを許す CSP）に App は当たらない。6 系は対応ブラウザが狭まるため、上げる時期は User 判断",
+      "mitigation_evidence": "app/src/utils/pdfjsOptions.test.js（緑でなければ受容は切れる）",
       "ref": "docs/security-review.md（P2 の行）",
+      "approved_by": "User",
       "decision": "D-072",
-      "accepted": "2026-12-10",
-      "expires": "2027-03-10"
+      "accepted_utc": "2026-12-10T00:00:00Z",
+      "expires_utc": "2027-03-10T00:00:00Z"
     }
   ]
 }

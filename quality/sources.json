@@ -10,8 +10,8 @@
       "purpose": "製品品質の参照モデル",
       "scoring": "点数なし（測定は ISO/IEC 25023）",
       "use": "特性の名前だけを参照する（本文は有償のため写さない）",
-      "verified": "search",
-      "note": "特性の名前（機能適合性・性能効率性・互換性・インタラクション能力・信頼性・セキュリティ・保守性・柔軟性・安全性）は未確認。iso.org と ANSI の試し読みは自動取得を拒否（403）。人が開いて確かめる"
+      "verified": "page（一部）",
+      "note": "Codex が 2026-12-10 に確認: ISO 公式で9特性・第2版、ANSI の試し読みで Interaction capability と Flexibility への置き換えと Safety の追加。残り6つの名前は旧版の公式モデルと改訂の前書きで整合。最新版の本文の9名と副特性の一覧は直接は確かめていない"
     },
     {
       "id": "cmmi",
@@ -52,7 +52,8 @@
       "purpose": "Web アプリの安全の検証要件",
       "scoring": "17章・約350要件。L1〜L3。要件ごとに合否",
       "use": "L1 全体＋L2 の一部（SEC-03）。V9・V10・V17 は対象外",
-      "verified": "search"
+      "verified": "page",
+      "note": "Codex が確認: 5.0.0 は17章。認可は V8、店の分離は V8.4.1（L2）。V9・V10・V17 は機能の有無で適用を判断。適用する要件 ID は quality/asvs-scope.json に固定する（SEC-03）"
     },
     {
       "id": "dsomm",
@@ -63,7 +64,7 @@
       "scoring": "活動ごとの Level",
       "use": "網羅の確認（任意）",
       "verified": "page",
-      "note": "次元の名前と Level の段数は未確認（dsomm.owasp.org は JavaScript で本文が取れない。YAML の default/ を読めば確かめられる）"
+      "note": "Codex が 2026-12-10 に確認: 公式データの6次元（Agentic AI・Build and Deployment・Culture and Organization・Implementation・Information Gathering・Test and Verification）、Level 1〜5。Agentic AI は 5.0.0 で追加"
     },
     {
       "id": "ssdf",
@@ -83,18 +84,19 @@
       "purpose": "届け方の成果",
       "scoring": "実測値（リードタイム・デプロイ頻度・変更失敗率・復旧時間・手戻り率）。2025 から段階を廃し、チームの型で示す",
       "use": "CICD-02〜05・DX-04 の近似の定義",
-      "verified": "search"
+      "verified": "search",
+      "note": "変更失敗率・復旧時間・手戻り率はどれも本番への deploy を基準にする（Codex が確認）。5指標は 2024 年の報告にもある。CI の赤は本番の失敗と分ける（CICD-02・CICD-11）"
     },
     {
       "id": "scorecard",
       "name": "OpenSSF Scorecard",
-      "version": "v5 系（リリースの番号は未確認）",
+      "version": "v5.7.0（公式の Latest・2026-12-10 時点）",
       "url": "https://github.com/ossf/scorecard/blob/main/docs/checks.md",
       "purpose": "OSS リポジトリの安全な慣行",
       "scoring": "check ごと 0〜10、危険度の重みの平均（Critical 10・High 7.5・Medium 5・Low 2.5）",
       "use": "原本の点を保存（SUPP-06）。CICD-01・SUPP-04 の確認",
       "verified": "page",
-      "note": "危険度はページで確かめた: Dangerous-Workflow Critical／Binary-Artifacts・Branch-Protection・Code-Review・Dependency-Update-Tool・Maintained High／Fuzzing・Packaging・Pinned-Dependencies Medium／CI-Tests・CII-Best-Practices・Contributors・License Low。残りの check の危険度と重みの数値はページが途中で切れて未確認"
+      "note": "各 check は0〜10。集計の重みは Critical 10・High 7.5・Medium 5・Low 2.5（Codex が確認）。check ごとの危険度は使う版の一覧に固定してリンクし、実行するバイナリの版と分けて記録する。2.0.0 では集計点を参考（SUPP-06）にした"
     },
     {
       "id": "slsa",
@@ -115,7 +117,7 @@
       "scoring": "達成基準ごとに合否（A/AA/AAA）。13のガイドライン",
       "use": "目標は 2.2 AA（UX-01〜05）",
       "verified": "page",
-      "note": "達成基準の総数は未確認"
+      "note": "Codex が確認: 13ガイドライン、2.1 から達成基準9件の追加と 4.1.1 の削除。採点には総数ではなく、対象画面ごとの A・AA の適用基準 ID と証拠を使う（UX-05）"
     },
     {
       "id": "sre",
