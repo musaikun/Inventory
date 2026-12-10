@@ -65,7 +65,8 @@ async function markDeletionPending(db, shopCode, requestId, pendingAt) {
   `).bind(pendingAt, requestId, shopCode, requestId).run()
 }
 
-function deletionStatements(db, shopCode, requestId, completedAt, expiresAt) {
+// export はテスト用（test/accountDeletionCoverage.test.js が全部の表を消せるかを実際の SQLite で確かめる）
+export function deletionStatements(db, shopCode, requestId, completedAt, expiresAt) {
   return [
     db.prepare('DELETE FROM inventory_lines WHERE shop_code = ?').bind(shopCode),
     db.prepare('DELETE FROM sessions WHERE shop_code = ?').bind(shopCode),

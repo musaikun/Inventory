@@ -33,6 +33,7 @@ reviewed: 2026-12-10
 - [ ] **[必須]** localStorage キーは `utils/storageKeys.js` に登録（直書き禁止）
 - [ ] **[必須]** 新しい業務データは **アカウント切替時の消去対象**に追加（`composables/accountData.js` の `clearLocalAccountData` / 各 composable の `resetLocalData`）→ 事故 S-10（クロスアカウント漏洩）
 - [ ] **[必須]** D1 永続化の要否を明示的に判断（localStorage 専用は「消えてよいデータ」のみ。→ 入出庫が localStorage 専用のまま残った反省）
+- [ ] **[該当時]** 🤖 新しい D1 の表は、アカウント削除で消す（`accountDeletion.js`）か残す理由を書き（`worker/test/accountDeletionCoverage.test.js` の `KEEP`）、`account-deletion-contract.md` の Data map と、利用者のデータならプライバシーポリシーにも載せる（テストが表の抜けで落ちる）
 - [ ] **[該当時]** スキーマ変更は `worker/migrations/` に追加（`scripts/migrate.sh` が未適用のみ適用）＋既存データの移行/後方互換
 - [ ] **[該当時]** config にフィールドを足す場合は **`useConfig.js` のシリアライズと `RoomDO.js normalizeConfig` の両方**に追加 → 事故 B-01（軸データ消失）
 - [ ] **[該当時]** CSV/Excel/PDF 再インポート時に新フィールドの割り当てが維持されるか（軸割り当て維持の既存仕様に揃える）

@@ -89,6 +89,8 @@ DO/R2削除またはD1 batchが失敗した場合は `503 retryable` とし、�
 
 ## Data map
 
+表を足したら、ここに名前を書き、`worker/src/accountDeletion.js` で消すか、`worker/test/accountDeletionCoverage.test.js` の `KEEP` に理由を書く（書かないと Worker のテストが落ちる）。
+
 | Data | 処理 |
 |---|---|
 | `store_configs`, `store_config_items`（品目ごとの行・migration 0046）, `store_inventory`, `store_history` | 物理削除 |
@@ -110,7 +112,7 @@ DO/R2削除またはD1 batchが失敗した場合は `503 retryable` とし、�
 | `push_subscriptions`, `push_sent`（通知設定・送った通知の印・migration 0021/0026） | 物理削除し、以後のPush送信を停止 |
 | `auth_tokens`, `login_attempts` | 物理削除、全token失効 |
 | `stores` | 店名・PIN hash・plan・active roomを消去したtombstoneを7日保持後に物理削除 |
-| account deletion receipt | account識別子を持たないrequestIdと完了時刻だけを7日保持 |
+| `account_deletion_receipts`（削除の受付の控え・migration 0011） | account識別子を持たないrequestIdと完了時刻だけを7日保持（`cleanupExpiredAccountDeletionRecords`） |
 | stock/order Durable Objects | 接続を閉じ、全storageを削除 |
 | StoreFeedDO（店の常時接続） | 接続を閉じる（「変わった」の知らせだけで、業務dataを持たない） |
 | R2 `IMAGES` | 店舗prefixの品目写真（thumb/full）をすべて物理削除。R2削除失敗時はaccount削除を成功扱いにしない |
