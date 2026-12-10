@@ -153,7 +153,8 @@ rename・削除したら同じcommitでこの一覧も直す。
 - `cd app && npm run build` — 必ず実行
 - 変更した側のtest: `cd app && npm run test:gate` ／ `cd worker && npm test`（どちらも先に lint の `no-undef` を回す）
   （画面のテストは `cd app && npm run test:ui`。関門ではない → D-069・`docs/standards/testing.md`）
-- API の経路を足した・消した: `node scripts/check-api-contract.mjs`（画面が呼ぶ経路が Worker に全部あるか）
+- API の経路を足した・消した: `node scripts/check-api-contract.mjs`（画面が呼ぶ経路が Worker に全部あるか）。
+  Worker の経路が `docs/api-design.md` に全部載っているかは `check-docs-links.mjs` が見る
 - docsを触ったら: `node scripts/check-docs-links.mjs`（相対リンク切れ・主要ファイル一覧の実在）
 - E2E: `cd e2e && npm ci && npm run test:gate`（core＋smoke。ローカルWorker=Miniflare＋ブラウザ。本番D1に触れない。詳細 `docs/standards/testing.md`）
   - 根幹（記録・認証・権限・同期のプロトコル）だけなら `npm run test:core`。画面を通さないので UI を変えても直さない。

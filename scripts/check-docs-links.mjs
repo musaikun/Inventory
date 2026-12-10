@@ -6,9 +6,11 @@
 // セッション記録（docs/quality-foundation/sessions/）のファイル名が決まった形か（D-033）を見る。
 // 文書に書いた数値のすぐ後に定数の名前（`MAX_AUDIT_LOG` か <!-- MAX_AUDIT_LOG -->）があれば、
 // worker/src/constants.js の値と同じかも見る（値を変えて文書を直し忘れると落ちる）。
+// Worker の経路（worker/src/index.js）が全部 docs/api-design.md に載っているかも見る（経路の読み方は check-api-contract.mjs と同じ）。
 import { readFileSync, existsSync, readdirSync, statSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { extractWorkerRoutes } from './check-api-contract.mjs'
 
 // URL の pathname は Windows で /C:/… になり日本語も %エンコードのまま残るので、fileURLToPath で直す（STD-001 §3-J）
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
@@ -115,8 +117,26 @@ for (const f of numFiles) {
   })
 }
 
+// ---- Worker の経路が api-design.md に載っているか（`POST /store/:code/xxx` の形。:code・{id} などの動く段は * として比べる）
+const workerRoutes = extractWorkerRoutes(readFileSync(join(root, 'worker/src/index.js'), 'utf8'))
+const apiDoc = readFileSync(join(root, 'docs/api-design.md'), 'utf8')
+const docShapes = []
+for (const m of apiDoc.matchAll(/`(?:[A-Z]+(?:\/[A-Z]+)*\s+)?(\/[^`\s]*)`/g)) {
+  const p = m[1].split('?')[0].replace(/\/$/, '')
+  docShapes.push('/' + p.slice(1).split('/').map((seg) => (/^[:{<*]/.test(seg) ? '*' : seg)).join('/'))
+}
+const sameShape = (a, b) => {
+  const x = a.split('/')
+  const y = b.split('/')
+  return x.length === y.length && x.every((seg, i) => seg === y[i] || seg === '*' || y[i] === '*')
+}
+if (workerRoutes.length === 0) broken.push('worker/src/index.js の経路を1件も読めない（check-api-contract.mjs の読み取りを確かめる）')
+for (const r of workerRoutes) {
+  if (!docShapes.some((d) => sameShape(d, r))) broken.push(`docs/api-design.md: Worker の経路 ${r} が載っていない（経路と認可を足す）`)
+}
+
 if (broken.length) {
   console.error(`docs検査で ${broken.length}件:\n` + broken.join('\n'))
   process.exit(1)
 }
-console.log(`docs検査 OK（リンク切れ0件・${files.length} files・定数と照らした数値 ${numChecked}件）`)
+console.log(`docs検査 OK（リンク切れ0件・${files.length} files・定数と照らした数値 ${numChecked}件・api-design と照らした経路 ${workerRoutes.length}件）`)

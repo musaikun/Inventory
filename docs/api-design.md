@@ -265,7 +265,7 @@ PINのない古い店舗（tokenなし）はオーナーと同じに扱う。
 | `POST /store/:code/tasks/:id/mark` | 「全員」のやることに自分の済み印 | 同store Bearer |
 | `GET/POST /store/:code/checklists` | ルーティン（チェック表）。作るのは「やることを作る」を持つ人、直す・消すのは作った人と管理者（403 `checklist_forbidden`）。順番はサーバーの時刻。`baseUpdatedAt`（前に見ていた版）を送ると、その間に他の人が直していたら上書きせず`{ stale, conflict, checklist }`（CLOCK-001） | 同store Bearer |
 | `POST /store/:code/checklists/:id/runs/:YYYY-MM-DD/mark` | その日の✓。担当の人がいれば担当と管理者 | 同store Bearer |
-| `PUT /store/:code/push/prefs` ／ `POST …/push/test` | この端末が誰のものかを揃える（`{ endpoint, byId }`。道の名前は通知の設定があったころのまま。以前の端末が送る `prefs` は読まない）／試しの通知 | 同store Bearer |
+| `PUT /store/:code/push/prefs` ／ `POST /store/:code/push/test` | この端末が誰のものかを揃える（`{ endpoint, byId }`。道の名前は通知の設定があったころのまま。以前の端末が送る `prefs` は読まない）／試しの通知 | 同store Bearer |
 
 movementのpersist正本はD1 migration 0010で、Appはlocal cacheへ即時保存後にPOSTし、ログイン直後・起動時・在庫タブ・仕入れ/カレンダー/履歴の画面表示時に
 GET結果をid mergeします（起動時と在庫タブは2026-11-28追加）。WebSocketによるreal-time movement同期はありません。入出庫（movement）のclient recordの
