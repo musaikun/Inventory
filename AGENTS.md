@@ -86,7 +86,7 @@ app/src/
     nav.js                  # 画面の行き来（戻るは直前の画面へ・再読み込みはその画面のまま → D-068）
     importRecipes.js        # 取込レシピ（読み方の保存・自動適用／CSV・Excel・PDF共通）
   components/
-    SyncModal.vue           # ルーム管理・変更履歴タブ
+    SyncModal.vue           # ルーム（招待・参加者。参加者を押すとその人の変更履歴）
     ConfirmModal.vue        # 数量入力確認
     ChatModal.vue           # チャット
     ImportMapper.vue        # 列指定（問いを1つずつ→元データの上に色で対応を書く。PDF由来なら元の紙も出せる）
@@ -151,7 +151,7 @@ rename・削除したら同じcommitでこの一覧も直す。
   （画面のテストは `cd app && npm run test:ui`。関門ではない → D-069・`docs/standards/testing.md`）
 - API の経路を足した・消した: `node scripts/check-api-contract.mjs`（画面が呼ぶ経路が Worker に全部あるか）
 - docsを触ったら: `node scripts/check-docs-links.mjs`（相対リンク切れ・主要ファイル一覧の実在）
-- E2E: `cd e2e && npm ci && npm run test:gate`（core＋smoke。ローカルWorker=Miniflare＋ブラウザ。本番D1に触れない。詳細 `docs/quality-foundation/tasks/TEST-002.md`）
+- E2E: `cd e2e && npm ci && npm run test:gate`（core＋smoke。ローカルWorker=Miniflare＋ブラウザ。本番D1に触れない。詳細 `docs/standards/testing.md`）
   - 根幹（記録・認証・権限・同期のプロトコル）だけなら `npm run test:core`。画面を通さないので UI を変えても直さない。
     API・D1・RoomDO の約束を変えたら、`e2e/tests/core/` も同じタスクで直す
   - 手元（Windows）で E2E が起動しないときは CI を正とする

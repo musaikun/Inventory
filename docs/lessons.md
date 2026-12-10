@@ -17,6 +17,10 @@ status: 記録
 | 2026-12-08 | E2E のブラウザを入れる step が 20分止まった | apt の取得元が遅い（23kB/s） | その step を分けて 8分で打ち切る → `develop-preview.yml` |
 | 2026-12-05 | 本番の画面と Worker の版がずれ、本番の機能が壊れた | 不安定なテストが画面の deploy を止め、Worker だけ先に出た | 関門は芯のテストと画面の最小確認だけ・経路の突き合わせ → D-069・`standards/testing.md` |
 | 2026-12-03〜05 | 同じテストが 15回落ちても放置された | 追加した最初の回から CI で timeout に掛かる作り（数 MB を実際に作る） | 不安定なテストは見つけたら即タスクにする → `standards/testing.md` |
+| 2026-11-29 | 守っているつもりのテストが、壊しても通っていた（`/audit` を空にしても通る など） | 何を守っているかを、コードを壊して確かめていなかった | 新しい芯のテストは、守る約束を一度壊して落ちることを見る → `standards/testing.md` |
+| 2026-11-28 | 別の端末の入出庫が、ログインし直すまで在庫の数に入らなかった | 入出庫をサーバーから読むのがログイン直後と一部の画面だけ | 起動時と在庫タブを開くたびに読み直す（`App.vue`）。E2E `staff-two-devices` |
+| 2026-11-27 | 競合カードの名前の取り違え・ホストの解決がゲストに届かない | `fromName` に相手の名前を入れていた。3秒の同時入力の窓に解決の値も入れていた | ゲスト自身の名前を送る・ロック中の品目に届いた値は解決として当てる（`useSync.js`）。E2E `host-reconnect-conflict` |
+| 2026-11-25 | 再接続に1回失敗すると、オフライン中に入れた数が黙って消えた | `onclose` が切断時刻を「今」へ上書きしていた | 最初に切れた時刻を joined まで保つ（`useSync.js`）。Chromium の `setOffline` は張ってある WebSocket を切らないので、E2E は `controllableRoomSocket` で本当に閉じる |
 | 2026-09-19 | 同じ commit で無料版は通り Pro だけ落ちる（run #97〜#105） | `VITE_SYNC_WORKER_URL` を一方は job 全体の env、他方は build step だけに置き、test の通る経路が違った | test に効く環境変数を job 全体の env に置かない → `ci-cd.md` |
 | 2026-09-18 | Pro Review の画面が `Failed to fetch` | Worker の script が消え、Cloudflare の 404 が返っていた | 公開 Worker を外から定期的に叩く → `health-check.yml` |
 | 2026-08-28 | 本番の画面が `Failed to fetch` | `ALLOWED_ORIGIN` と実際の host 名の食い違い（CORS） | 同上。CORS は fail-closed のまま、origin を変えたら probe する → `health-check.yml`・`security-review.md` |

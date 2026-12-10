@@ -3,7 +3,7 @@ summary: Worker・DO・D1 を書くときの決まり（Cloudflare 公式から�
 status: 規範
 covers:
   - worker/wrangler.toml
-reviewed: 2026-12-08
+reviewed: 2026-12-10
 ---
 
 # Cloudflare の基準（Workers・Durable Objects・D1）
@@ -27,13 +27,13 @@ Pantops のサーバーは全部 Cloudflare（Workers・Durable Objects・D1・P
 | W1 | `compatibility_date` を定期的に今日の日付へ上げる（四半期ごと目安・独自）。上げるときは compatibility flags の変更点を読み、E2E を通す | 新しい API・修正は新しい日付でしか入らない。文書は今の動作しか書かない | ✗ `2025-01-01`（CF-001） |
 | W2 | `nodejs_compat` を付ける | Node の組み込みに頼るライブラリが動く | ✓ |
 | W3 | 秘密の値は `wrangler secret put`。`wrangler.toml` とコードに書かない。秘密でない設定は `[vars]` | 漏れ・履歴に残る | ✓ |
-| W4 | 本文を丸ごと読む API（JSON）は、読む前に大きさの上限を決める | 128MB のメモリ上限で落ちる。読みたくない量を読まない | △ `_readJsonBodyWithLimit` は8か所。`request.json()` を直接読む所が`index.js` に27か所（CF-001） |
+| W4 | 本文を丸ごと読む API（JSON）は、読む前に大きさの上限を決める | 128MB のメモリ上限で落ちる。読みたくない量を読まない | △ `_readJsonBodyWithLimit` を通す所は7か所。`request.json()` を直接読む所が`index.js` に27か所（CF-001） |
 | W5 | 応答に関わる Promise は `await`。応答の後でよい処理だけ `ctx.waitUntil()`（30秒以内）。`ctx` を分割代入しない | 待たない Promise は途中で捨てられ、エラーも消える | ✓（目で確認。JS では lint で機械的に見られない） |
 | W6 | リクエストごとの状態をモジュールの変数に置かない | isolate は使い回され、別のリクエストへ漏れる | ✓ 例外あり（下の「例外」） |
 | W7 | 他の Cloudflare 製品は binding で呼ぶ（REST API を使わない） | 同じプロセスの中で呼べる・認証が要らない | ✓ |
 | W8 | 本番前にログとトレースを有効にする。ログは JSON で構造化し、エラーは `console.error`、警告は `console.warn` | 後から調べられない | ✓（`[observability]`・`securityLog.js`） |
-| W9 | 識別子は `crypto.randomUUID()`、乱数は `crypto.getRandomValues()`。`Math.random()` を使わない | 暗号として安全でない | ✓ `crypto.randomUUID()`（0.284.6・本番 Worker の更新待ち） |
-| W10 | 秘密の値（トークン・ハッシュ）を比べるときは時間が一定の比較を使う（`worker/src/safeCompare.js`） | 比べる時間の差から値を推測される | ✓ `safeCompare.js` の `safeEqualText`（0.284.6・本番 Worker の更新待ち） |
+| W9 | 識別子は `crypto.randomUUID()`、乱数は `crypto.getRandomValues()`。`Math.random()` を使わない | 暗号として安全でない | ✓ `crypto.randomUUID()`（0.284.6・本番は 2026-12-08 から） |
+| W10 | 秘密の値（トークン・ハッシュ）を比べるときは時間が一定の比較を使う（`worker/src/safeCompare.js`） | 比べる時間の差から値を推測される | ✓ `safeCompare.js` の `safeEqualText`（0.284.6・本番は 2026-12-08 から） |
 | W11 | `passThroughOnException()` を使わない。`try...catch` と構造化した応答で扱う | 失敗を隠し、開いたまま通す | ✓ |
 
 ## Durable Objects（MUST）
@@ -45,7 +45,7 @@ Pantops のサーバーは全部 Cloudflare（Workers・Durable Objects・D1・P
 | D3 | 大事な状態は先に保存してから、メモリの写しを直す。メモリの状態は消えるものとして扱う | 休止・例外で消える | △ 在庫・参加者は保存している。ゲストの「品目を足して」の依頼（`_itemAddRequests`）だけメモリにあり、休止で消える（CF-001） |
 | D4 | `blockConcurrencyWhile()` は初期化だけ。I/O を中に入れない | 毎回使うと秒あたり約200件まで落ちる | ✓（使っていない） |
 | D5 | WebSocket は Hibernation API（`acceptWebSocket`）。接続ごとの状態は `serializeAttachment()` | 休んでいる間は課金されず、接続も切れない | ✓ |
-| D6 | `webSocketClose` では `ws.close()` で返す（互換日 2026-04-07 より前は必須） | 返さないと 1006（異常切断）になる | ✓ `wsClose.js` の `replyClose`（0.284.6・本番 Worker の更新待ち） |
+| D6 | `webSocketClose` では `ws.close()` で返す（互換日 2026-04-07 より前は必須） | 返さないと 1006（異常切断）になる | ✓ `wsClose.js` の `replyClose`（0.284.6・本番は 2026-12-08 から） |
 | D7 | 生存確認（ping）は自動応答（`setWebSocketAutoResponse`）で返し、DO を起こさない | 起きるたびに課金される | ✓（RoomDO は 0.283.0 から・StoreFeedDO） |
 | D8 | alarm は何度動いても同じ結果になるように書く。予定は保存してから `setAlarm()` | 2回動くことがある | ✓（RoomDO の alarm は接続を閉じて全部消すだけ） |
 | D9 | 互換日 2026-02-24 より前は、`deleteAll()` の前に `deleteAlarm()` | 古い日付では alarm が残る | △ 一部で先に消していない（害は無い: 残った alarm は空の DO を消すだけ） |

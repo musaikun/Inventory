@@ -83,6 +83,8 @@ develop の画面は本番として使っている。CI は本番へ出す前の
 ## 推奨（SHOULD）
 
 - 新しい API は `e2e/tests/core/` に1本足す（画面を通さない）
+- 新しい芯のテストは、守る約束をコードで一度壊して落ちることを確かめる（壊しても通るテストは何も守っていない → [lessons](../lessons.md)）
+- E2E は毎回まっさらなローカル D1（Miniflare）に全 migration を当てる。登録の回数制限は `helpers.resetRegisterLimit` がローカルの分だけ消す。オーナーが入り直すと他の端末のトークンは無効になるので、「同時に2台」はスタッフで作る
 - 純粋な計算・変換は関数に切り出して unit で確かめる（画面のテストで確かめない）
 - CI でブラウザを入れる step が時間切れ（8分）で落ちたら、テストの失敗ではないので re-run する（apt の取得元の遅れ → [lessons](../lessons.md)）
 - 手元（Windows）で E2E が動かないときは CI を正とする（`check-docs-links.mjs` と E2E の起動は Windows 非対応・STD-001 §3-J）

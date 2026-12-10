@@ -80,7 +80,7 @@ reviewed: 2026-12-10
 - 総当たり・濫用: ログイン 15分の窓、IP ごとのレート制限、登録の制限（SEC-005）
 - 通信: CORS は fail-closed、CSP・`X-Frame-Options: DENY`（`app/public/_headers`）
 - 店の境界: tenant 境界、WS の参加認可、ゲストに単価を渡さない
-- 未決: bot 対策の要否（SEC-005）、照合が 2026-10 で止まっている（DOC-004）
+- 未決: bot 対策の要否（SEC-005）、2026-12-10 の照合は文書とコードの読み合わせだけ（test・remote probe は再実行していない）
 
 **目標（案）:** 依存関係の自動監視（Dependabot か `npm audit` を CI に）を足す（standards-gap の D）。
 
@@ -92,7 +92,7 @@ reviewed: 2026-12-10
 | アカウント削除 | 申請から 7日で消す | `ACCOUNT_DELETION_RETENTION_MS`・`quality-foundation/account-deletion-contract.md` |
 | エラーの記録 | 30日。入力の中身・トークン・メールは送らない・伏せる | D-057 |
 | ログイン試行の記録 | 判定に要る期間だけ（最長の窓） | `SECURITY_ATTEMPT_RETENTION_MS` |
-| Workers Logs | 有効（`head_sampling_rate = 1`）。保持期間・閲覧担当・masking は未決 | D-020・OPS-001 |
+| Workers Logs | 有効（`head_sampling_rate = 1`）。保持は Free plan で3日（プライバシーポリシーに記載）。セキュリティイベントは IP を伏せて出す（`securityLog.js`）。閲覧担当は未決 | D-020・OPS-001 |
 
 利用者への約束の正本は [`legal/privacy-policy.md`](legal/privacy-policy.md)。保持を変えたら同じタスクで直す。
 

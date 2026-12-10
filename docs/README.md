@@ -68,6 +68,7 @@ Google Play、14日無料体験、Stripe契約は後続マイルストーンで�
 - [PostHog checklist](quality-foundation/posthog-setup-checklist.md) — 分析を有効化するreleaseだけで使用
 - [Data flow監査](quality-foundation/data-safety-audit.md) — Web privacyと将来のPlay申告の根拠
 - [cf 1.0 の調査](research/cloudflare-cli-1.0.md) — 2026-12-09。Wrangler と併用し、設定の移行は保留にした根拠（CF-002〜004）
+- [アプリの機能・商業評価](research/app-evaluation-2026-09.md) — 2026-09-05（EVAL-001 の結論）。その時点の記録
 
 ## 後続マイルストーン
 
