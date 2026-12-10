@@ -44,7 +44,10 @@
   - Codex の依頼（2026-12-10）で固定したもの: 部分が混ざる項目（B は確かめた違反＋欠測で fail、合格＋欠測で unknown。T・R・C はそろうまで unknown）と、
     台帳つきのゲート（台帳が無い → unknown・照合先のケースが台帳に無い → fail・台帳は完全で実行の証拠が無い → unknown）。
     照合先の定義は `health-assessment.md` §5。テスト23件。unknown の項目は欠けた部分と理由（`missing`）を持つ
-  - 残り: Actions での初回の実行（R2 への写しと issue を確かめる。セッションからは起動できない＝403。定時 21:41 UTC か User の手動）。
+  - Actions での初回（2026-12-10・User の手動）: 成功。issue #11・R2 `health/` への写しを確かめた。検査の失敗2（DATA-07・PERF-04）は、
+    Actions の新しい gh が job の記録の端末の制御文字を拒んでいたため（`--allow-escape-sequences` を使える版でだけ付けて直した）。
+    R2 への写しは1回目の試行が `NotImplemented` で2回目に通る（既存の docs の同期でも同じ。rclone の版を疑う・未対応）
+  - 残り（旧）: Actions での初回の実行（セッションからは起動できない＝403。定時 21:41 UTC か User の手動）。
     実際の台帳（authz・data）と照合先の数え上げは Phase 4
   - ChatGPT の見直し（2026-12-10）で足したもの: CICD-01 ② の見張るファイルに `quality/**`・`scripts/health/**`（基準 3.3.2）と AGENTS.md の決まり、
     日次の報告の先頭に基準・採点・許可の一覧の直近2日の変更、関門に基準の検査・採点のテスト・QA-09（`check-skips.mjs`）、

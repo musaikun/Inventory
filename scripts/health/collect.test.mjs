@@ -76,6 +76,8 @@ test('E2E の記録: spec の ✓ があり ✘ が無いときだけ緑', () =>
   assert.equal(specGreen(log, 'export.spec.js').pass, true)
   assert.equal(specGreen(log, 'capacity.spec.js').pass, false)
   assert.equal(specGreen(log, 'missing.spec.js').pass, false)
+  // 色の制御文字が入っていても読める
+  assert.deepEqual(specGreen('\x1b[32m✓\x1b[39m  1 tests/core/export.spec.js:5:5 › a\n', 'export.spec.js'), { pass: true, ok: 1, bad: 0 })
 })
 
 test('GitHub: 偽の API で、ルールセット・E2E・失敗率・前提を読む', () => {

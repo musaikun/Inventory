@@ -2,15 +2,18 @@
 import { run, evidence } from './collect-repo.mjs'
 
 const DAY = 86400000
+// 新しい gh は端末の制御文字を含む応答（job の記録）を拒むので、使える版では許す（古い版はこの flag を知らない）
+let escFlag
+const allowEsc = () => (escFlag ??= run('gh', ['api', '--help'], process.cwd()).out.includes('--allow-escape-sequences') ? ['--allow-escape-sequences'] : [])
 export function gh(path, { raw = false } = {}) {
-  const r = run('gh', ['api', '-H', 'Accept: application/vnd.github+json', path], process.cwd())
+  const r = run('gh', ['api', '-H', 'Accept: application/vnd.github+json', ...(raw ? allowEsc() : []), path], process.cwd())
   if (r.code !== 0) throw new Error(`gh api ${path.split('?')[0]}: ${r.out.trim().split('\n').pop()?.slice(0, 160)}`)
   return raw ? r.stdout : JSON.parse(r.stdout)
 }
 
 // 関門の E2E の job の記録から、1つの spec が全部緑か（✓ があり ✘ が無い）
 export function specGreen(log, spec) {
-  const lines = log.split('\n').filter((l) => l.includes(`tests/core/${spec}`) || l.includes(`tests/smoke/${spec}`))
+  const lines = log.replace(/\x1b\[[0-9;]*[A-Za-z]/g, '').split('\n').filter((l) => l.includes(`tests/core/${spec}`) || l.includes(`tests/smoke/${spec}`))
   const ok = lines.filter((l) => /✓/.test(l)).length
   const bad = lines.filter((l) => /✘|×/.test(l)).length
   return { pass: ok > 0 && bad === 0, ok, bad }
