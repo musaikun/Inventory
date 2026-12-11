@@ -127,11 +127,9 @@ export function score(input) {
   }
 
   // ---- 項目 ----
-  const items = []
-  for (const item of rubric.items) {
-    const parts = item.evidence_parts.filter((p) => p.contexts.includes(context))
+  // 1項目をその場面の部分で判定する（公開時の release_requires もこれで見る）
+  const judgeItem = (item, parts) => {
     const base = { id: item.id, domain: item.domain, name: item.name, points: item.points, kind: item.kind }
-    if (context === 'release' || !parts.length) { items.push({ ...base, status: 'not_judged' }); continue }
     const scored = item.points > 0 && !item.provisional
     const artifacts = item.id === 'SUPP-01' ? rubric.artifacts.map((a) => a.id) : [undefined]
     const picked = parts.flatMap((part) => artifacts.map((a) => ({ part, artifact: a, ...pick(part, a) })))
@@ -147,20 +145,23 @@ export function score(input) {
     } else {
       value = combine(item, picked)
       if (value?.na === true) {
-        if (item.na) { items.push({ ...base, status: 'n_a', why: value.why ?? null }); continue }
+        if (item.na) return { ...base, status: 'n_a', why: value.why ?? null }
         value = null
       }
       if (value) s = typeScore(item, value)
-      if (s === 'n_a') { items.push({ ...base, status: 'n_a', why: 'on_empty' }); continue }
+      if (s === 'n_a') return { ...base, status: 'n_a', why: 'on_empty' }
     }
-    if (!scored) { items.push({ ...base, status: 'info', value: value ?? picked.find((p) => p.ev)?.ev.value ?? null, reason: missing[0]?.reason }); continue }
+    if (!scored) return { ...base, status: 'info', value: value ?? picked.find((p) => p.ev)?.ev.value ?? null, reason: missing[0]?.reason }
     if (s === null || s === undefined) {
       const reason = missing[0]?.reason ?? 'error'
-      items.push({ ...base, status: 'unknown', reason, s: 0, missing: missing.map((p) => ({ part: p.part.id, ...(p.artifact ? { artifact: p.artifact } : {}), reason: p.reason })) })
-    } else {
-      items.push({ ...base, status: statusOf(s), s, value: value ?? undefined, provenance: prov })
+      return { ...base, status: 'unknown', reason, s: 0, missing: missing.map((p) => ({ part: p.part.id, ...(p.artifact ? { artifact: p.artifact } : {}), reason: p.reason })) }
     }
+    return { ...base, status: statusOf(s), s, value: value ?? undefined, provenance: prov }
   }
+  const partsIn = (item) => item.evidence_parts.filter((p) => p.contexts.includes(context))
+  const items = rubric.items.map((item) => (context === 'release' || !partsIn(item).length
+    ? { id: item.id, domain: item.domain, name: item.name, points: item.points, kind: item.kind, status: 'not_judged' }
+    : judgeItem(item, partsIn(item))))
 
   // ---- 領域と総合 ----
   const cOf = (prov, kind) => {
@@ -240,14 +241,23 @@ export function score(input) {
     return { id: g.id, name: g.name, state, results }
   })
   const judged = gates.filter((g) => g.state !== 'not_judged')
-  const ready = judged.every((g) => g.state === 'pass' || g.state === 'accepted_exception')
-  const readiness = { state: ready ? '準備済み' : '公開保留', accepted: judged.some((g) => g.state === 'accepted_exception') }
+  // 正式公開（release）は、ゲートに加えて views.readiness.release_requires（復旧訓練・バックアップ）が合格であること。欠測は合格にしない
+  const requires = context === 'release'
+    ? (rubric.views.find((v) => v.id === 'readiness')?.release_requires ?? []).map((id) => {
+      const item = rubric.items.find((i) => i.id === id)
+      const r = judgeItem(item, partsIn(item))
+      return { id, state: r.status, ...(r.reason ? { reason: r.reason } : {}), ...(r.missing ? { missing: r.missing } : {}) }
+    })
+    : []
+  const ready = judged.every((g) => g.state === 'pass' || g.state === 'accepted_exception') && requires.every((x) => x.state === 'pass')
+  const readiness = { state: ready ? '準備済み' : '公開保留', accepted: judged.some((g) => g.state === 'accepted_exception'), ...(context === 'release' ? { requires } : {}) }
 
   // ---- 入力の指紋 ----
   const fingerprint = sha256(canonical({
     as_of, context, target, rubric_sha256: input.rubricHash ?? sha256(canonical(rubric)),
     accepted_sha256: sha256(canonical(acceptedRisks ?? {})), attestations_sha256: sha256(canonical(input.attestations ?? {})),
     used: [...new Set(used.map((u) => u.hash))].sort(),
+    collected: [...new Set(collected)].sort(),
     ledgers_sha256: sha256(canonical(ledgers)),
     tools: input.tools ?? {}, assumptions,
   }))

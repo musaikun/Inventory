@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { join, dirname } from 'node:path'
 import { collectRepo, topBlock } from './collect-repo.mjs'
 import { collectGithub, specGreen } from './collect-github.mjs'
-import { auditFindings } from './collect-audit.mjs'
+import { auditFindings, parseAudit } from './collect-audit.mjs'
 
 const now = '2026-12-10T00:00:00Z'
 const fixture = (files) => {
@@ -121,4 +121,13 @@ test('npm audit: 助言・package・入った版にまとめる', () => {
     { advisory: 'GHSA-aaaa-bbbb-cccc', package: 'a', version: '1.0.0', severity: 'high' },
     { advisory: 'npm-123', package: 'b', version: '2.0.0', severity: 'moderate' },
   ])
+})
+
+test('npm audit が動かない・空・形が違う → error（「0件・成功」にしない）', () => {
+  const ok = { auditReportVersion: 2, vulnerabilities: {}, metadata: { vulnerabilities: { high: 0 } } }
+  assert.deepEqual(parseAudit({ code: 0, stdout: JSON.stringify(ok), out: '' }), ok)
+  assert.throws(() => parseAudit({ code: null, stdout: '', out: 'spawnSync npm ENOENT' }), /動かない/) // 起動できない（Windows の npm.cmd など）
+  assert.throws(() => parseAudit({ code: 1, stdout: '  ', out: '' }), /動かない/)
+  assert.throws(() => parseAudit({ code: 0, stdout: '{}', out: '' }), /形が違う/)
+  assert.throws(() => parseAudit({ code: 1, stdout: JSON.stringify({ error: { summary: 'network' } }), out: '' }), /network/)
 })

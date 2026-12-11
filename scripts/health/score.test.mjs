@@ -235,3 +235,35 @@ test('測定の成否は点と別に出す（取れた・検査の失敗・証�
   assert.equal(item(r, 'UX-02').reason, 'error')
   assert.equal(item(r, 'DATA-07').reason, 'not_run')
 })
+
+// ---- Codex の依頼（2026-12-11）: 正式公開の誤合格と、指紋の取りこぼし ----
+test('正式公開: 8ゲートが通っても、復旧訓練・バックアップ（release_requires）の証拠が無ければ公開保留', () => {
+  // 公開時の全ゲートを通す固定データ
+  const L = fullLedgers()
+  const cand = (artifact) => ev('SUPP-01.candidate', { findings: [], mitigation: {} }, { artifact, env: 'prod' })
+  const gatesOk = [
+    ev('CICD-01.ruleset', { pass: true }), ev('CICD-01.detector', { pass: true }), ev('CICD-01.events', { pass: true }), ev('CICD-01.trial', { pass: true }),
+    ...rubric.gates.flatMap((g) => g.required.filter((q) => q.contexts.includes('release') && !q.ledger && !q.per_artifact).map((q) => ev(q.part, q.field ? { [q.field]: true } : { pass: true }, { env: 'prod' }))),
+    cand('app-pages'), cand('worker'), ...authzRuns(), ...dataRuns(),
+  ]
+  const rel = (evidence) => score({ rubric, context: 'release', as_of: AS_OF, target: { sha: SHA, env: 'prod' }, evidence, collected: evidence.map((e) => e.part), acceptedRisks: accepted, ledgers: L })
+  const r = rel(gatesOk)
+  assert.ok(r.gates.filter((g) => g.state !== 'not_judged').every((g) => g.state === 'pass'), JSON.stringify(r.gates.map((g) => [g.id, g.state])))
+  assert.equal(r.readiness.state, '公開保留')
+  assert.deepEqual(r.readiness.requires.map((x) => [x.id, x.state]), [['SRE-03', 'unknown'], ['SRE-06', 'unknown']])
+  // 復旧訓練とバックアップの証拠がそろえば準備済み。片方が不合格なら公開保留
+  const sre = [ev('SRE-03.half-yearly', { pass: true }), ev('SRE-06.backup', { pass: true }), ev('SRE-06.restore', { pass: true })]
+  assert.equal(rel([...gatesOk, ...sre]).readiness.state, '準備済み')
+  assert.equal(rel([...gatesOk, ...sre.slice(0, 2), ev('SRE-06.restore', { pass: false })]).readiness.state, '公開保留')
+  // 日次は今までどおりゲートだけ（requires は出さない）
+  assert.equal(run([]).readiness.requires, undefined)
+})
+
+test('指紋は「集めようとした部分」も含む（欠測の理由と測定の成否が変わるので）', () => {
+  const evs = [ev('SDD-01.push', { pass: true })]
+  const a = score({ rubric, context: 'daily', as_of: AS_OF, target: { sha: SHA }, evidence: evs, collected: ['SDD-01.push'], acceptedRisks: accepted })
+  const b = score({ rubric, context: 'daily', as_of: AS_OF, target: { sha: SHA }, evidence: evs, collected: ['SDD-01.push', 'UX-02.push'], acceptedRisks: accepted })
+  assert.equal(item(a, 'UX-02').reason, 'not_implemented')
+  assert.equal(item(b, 'UX-02').reason, 'not_run')
+  assert.notEqual(a.fingerprint, b.fingerprint)
+})

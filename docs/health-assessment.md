@@ -114,7 +114,7 @@ reviewed: 2026-12-10
     台帳は完全で、要るケースの結果に fail → `fail` ／ 実行の証拠が無い・結果の欠けたケースがある → `unknown` ／ 全部 pass → `pass`。
     台帳と照合先は採点の入力（`ledgers`）として指紋に入る。Phase 1 は仮の台帳の固定データで確かめ、実際の台帳と数え上げは Phase 4
 - 日次は daily の場面、正式公開は release の場面のゲートで見る。その場面の全ゲートが pass（G-SEC-2 は accepted_exception も可）のときだけ、本番運用準備度を「準備済み」と出す（受容があれば「受容あり」と並べる）。それ以外は「公開保留」。
-  正式公開には、加えて直近の復旧訓練（SRE-03）とバックアップの証拠（SRE-06）を求める。
+  正式公開には、加えて直近の復旧訓練（SRE-03）とバックアップの証拠（SRE-06）を求める（`views.readiness.release_requires`。release の結果の `readiness.requires` に出す。欠測は合格にしない）。
 - G-SEC-2 は成果物（`artifacts`: app-pages・worker）ごとに、同じ audit の結果から生の件数・期限内の受容・受容の外・欠測を分けて出す。
   配る依存の範囲は build の出力に実際に入った module（App は vite の manifest、Worker は bundle の metafile）を、宣言の区分に関係なく lockfile と対応付けて決める。
   対応が取れない module は欠測。範囲の sha256 を証拠に残す。
@@ -189,7 +189,9 @@ reviewed: 2026-12-10
 - 許す差の一覧: QA-08 は `quality/e2e-config-allow.json`、QA-09 は `quality/test-skips.json`（どちらも理由つき。QA-09 は期限も）
 - 近似: SUPP-01 は成果物ごとの `npm audit --omit=dev`（`deps_scope` の build の出力との照合は Phase 2）。
   DATA-07・PERF-04 は、その SHA の関門の E2E の job の記録で spec の行が全部 ✓ か（job が終わっていなければ証拠なし）
-- 検査が動かなかった部分は `status: error` の証拠になり、点は付かない（unknown）
+- 検査が動かなかった部分は `status: error` の証拠になり、点は付かない（unknown）。npm audit が起動できない・出力が空・形が違うときも「0件」と読まず error にする
+- 指紋には採用した証拠のほか、集めようとした部分（欠測の理由が変わる）・台帳・道具の版も入る
+- Windows でも動く（npm・npx は shell を通す。許可の一覧のパスは `/` で照らす）
 
 ## 10. 進め方
 

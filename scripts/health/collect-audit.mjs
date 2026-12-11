@@ -5,6 +5,15 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { run, evidence } from './collect-repo.mjs'
 
+// npm audit の出力を確かめる。起動できない・空・形が違う → 例外（「0件」と読まない）
+export function parseAudit(r) {
+  if (r.code === null || !r.stdout.trim()) throw new Error(`npm audit が動かない（${String(r.out).trim().split('\n').pop()?.slice(0, 120) ?? ''}）`)
+  const json = JSON.parse(r.stdout)
+  if (json.error) throw new Error(json.error.summary ?? 'npm audit が失敗')
+  if (!(json.auditReportVersion >= 2) || typeof json.vulnerabilities !== 'object' || typeof json.metadata?.vulnerabilities !== 'object') throw new Error('npm audit の出力の形が違う')
+  return json
+}
+
 // npm audit --json（v7 以降）→ 1件 = { advisory, package, version, severity }
 export function auditFindings(json, lock) {
   const out = []
@@ -24,9 +33,7 @@ export function collectAudit({ root, sha, now, rubric, acceptedRisks }) {
   const out = []
   for (const a of rubric.artifacts) {
     try {
-      const r = run('npm', ['audit', '--omit=dev', '--json'], join(root, a.dir))
-      const json = JSON.parse(r.stdout || '{}')
-      if (json.error) throw new Error(json.error.summary ?? 'npm audit が失敗')
+      const json = parseAudit(run('npm', ['audit', '--omit=dev', '--json'], join(root, a.dir)))
       const lock = JSON.parse(readFileSync(join(root, a.lockfile), 'utf8'))
       const findings = auditFindings(json, lock)
       // 受容の緩和のテスト（この成果物の受容に書いたもの）をこの SHA で走らせる

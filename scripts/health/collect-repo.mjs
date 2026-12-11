@@ -3,15 +3,17 @@
 //   run  … 検査を実際に走らせた結果 ／ read … ファイルの中身を読んで判定した結果
 import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
-import { join, relative } from 'node:path'
+import { join, relative, sep } from 'node:path'
 import { canonical, sha256 } from './score.mjs'
 
 export function evidence(part, value, o) {
   return { part, sha: o.sha, collected_at: o.now, provenance: o.provenance ?? 'read', status: o.status ?? 'ok', value, ...(o.artifact ? { artifact: o.artifact } : {}), ...(o.run_id ? { run_id: o.run_id } : {}) }
 }
+// 起動できなかったら code は null（成功と取り違えない）。Windows の npm・npx は .cmd なので shell を通す（引数は固定の文字だけ）
 export const run = (cmd, args, cwd) => {
-  const r = spawnSync(cmd, args, { cwd, encoding: 'utf8', maxBuffer: 64 << 20, env: { ...process.env, FORCE_COLOR: '0', NO_COLOR: '1' } })
-  return { code: r.status, out: (r.stdout ?? '') + (r.stderr ?? ''), stdout: r.stdout ?? '' }
+  const shell = process.platform === 'win32' && /^np[mx]$/.test(cmd)
+  const r = spawnSync(cmd, args, { cwd, shell, encoding: 'utf8', maxBuffer: 64 << 20, env: { ...process.env, FORCE_COLOR: '0', NO_COLOR: '1' } })
+  return { code: r.error ? null : r.status, out: (r.stdout ?? '') + (r.stderr ?? '') + (r.error ? String(r.error.message) : ''), stdout: r.stdout ?? '' }
 }
 const read = (root, p) => readFileSync(join(root, p), 'utf8')
 const walk = (dir, keep, out = []) => {
@@ -118,7 +120,7 @@ const checks = {
     const re = /\b(?:it|test|describe)\.(?:skip|only|fixme|fail)\b|\bx(?:it|describe)\(/g
     const allow = JSON.parse(read(root, 'quality/test-skips.json')).skips.filter((a) => Date.parse(now) < Date.parse(a.expires_utc))
     const found = files.flatMap((f) => {
-      const rel = relative(root, f)
+      const rel = relative(root, f).split(sep).join('/') // 許可の一覧は / で書く（Windows でも同じ）
       return readFileSync(f, 'utf8').split('\n').flatMap((l, i) => [...l.matchAll(re)].map((m) => ({ file: rel, line: i + 1, what: m[0] })))
     })
     const outside = found.filter((x) => !allow.some((a) => a.file === x.file && a.what === x.what))
