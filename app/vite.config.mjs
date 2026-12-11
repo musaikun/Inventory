@@ -72,6 +72,9 @@ export default defineConfig({
   base: './',
   // 端末とサーバーが同じく読むファイル（../shared/）を dev でも配れるよう、親ディレクトリまで許す
   server: { fs: { allow: ['..'] } },
+  // 対象のブラウザ。vite 8 の既定（baseline-widely-available: Safari 16.4・Chrome 111 以上）にすると古い端末を落とすので、
+  // vite 5 の既定と同じ範囲を明示して保つ（2026-12-11 の vite 8 への上げで動きを変えないため）。狭めるのは User の判断
+  build: { target: ['es2020', 'edge88', 'firefox78', 'chrome87', 'safari14'] },
   define: {
     __APP_VERSION__: JSON.stringify(pkg.version),
     __BUILD_SHA__:   JSON.stringify(buildSha()),

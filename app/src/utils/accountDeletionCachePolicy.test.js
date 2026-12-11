@@ -4,7 +4,7 @@ import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 
-const viteConfig = readFileSync(resolve(process.cwd(), 'vite.config.js'), 'utf8')
+const viteConfig = readFileSync(resolve(process.cwd(), 'vite.config.mjs'), 'utf8')
 const pushWorker = readFileSync(resolve(process.cwd(), 'public/push-sw.js'), 'utf8')
 
 describe('PLAY-002: Cache API / Service Worker のaccount data境界', () => {

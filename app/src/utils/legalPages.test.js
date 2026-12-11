@@ -242,14 +242,14 @@ describe('配信設定: 公開ページが SPA に飲まれない', () => {
   })
 
   it('公開ページはオフライン用のキャッシュに入れない（転送をはさむため。1件でも失敗すると SW が入らない）', () => {
-    const cfg = read('app/vite.config.js')
+    const cfg = read('app/vite.config.mjs')
     const m = cfg.match(/globIgnores:\s*\[(.*?)\]/s)
     expect(m).toBeTruthy()
     for (const f of ['privacy.html', 'terms.html', 'support.html']) expect(m[1]).toContain(f)
   })
 
   it('PWA の navigateFallback が公開ページを index.html へ倒さない', () => {
-    const cfg = read('app/vite.config.js')
+    const cfg = read('app/vite.config.mjs')
     const m = cfg.match(/navigateFallbackDenylist:\s*\[(.*?)\]/s)
     expect(m).toBeTruthy()
     expect(m[1]).toContain('privacy')

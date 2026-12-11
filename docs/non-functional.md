@@ -5,7 +5,8 @@ covers:
   - worker/src/constants.js
   - worker/wrangler.toml
   - app/public/_headers
-reviewed: 2026-12-10
+  - app/vite.config.mjs
+reviewed: 2026-12-11
 ---
 
 # 非機能要件
@@ -117,7 +118,7 @@ reviewed: 2026-12-10
 | オフライン | 表示と操作は続けられ、戻ったらマージ（§1） |
 | 画面と Worker の版 | 別々に出るので、古い画面が新しい Worker を呼んでも壊れないようにする。経路を消すのは呼ばない画面が出てから（D-069） |
 | 端末（以前からの仕様） | iPhone SE2 以上で動く。タップ領域 44px 以上・最小フォント 13px（spec.md §2.2 から移した） |
-| 対応ブラウザ | **明文化なし** |
+| 対応ブラウザ | **明文化なし**。build の出力は `app/vite.config.mjs` の `build.target`（ES2020・Safari 14・Chrome 87 など。vite 5 の既定と同じ範囲）。PDF 取込は pdfjs-dist 5 系（6 系は Safari 18・Chrome 125 以上 → `proposals.md`） |
 
 **目標（案）:** iOS Safari と Android Chrome の直近2版を対応とし、E2E は Chromium で代表させる。
 
