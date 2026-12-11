@@ -117,7 +117,7 @@ describe('再読込しても同じページに留まる', () => {
     await mountApp()
     await seedItems()
     await click(host.querySelector('.ht-fab.cal[aria-label="カレンダーを開く"]'))
-    await click(host.querySelector('.jm-c.today') || host.querySelector('.jm-c[aria-label]'))
+    await click(host.querySelector('.jm-c.today') || host.querySelector('.jm-c[data-date]'))
     expect(host.querySelector('.jp-main.list')).not.toBeNull()
     expect(window.history.state.keys).toEqual(['sub:calendar', expect.stringMatching(/^day:\d{4}-\d{2}-\d{2}$/)])
 

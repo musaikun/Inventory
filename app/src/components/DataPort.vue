@@ -232,7 +232,7 @@ defineExpose({ open: openPicker })
 .mm-row-ico { font-size: 20px; }
 .mm-row-body { flex: 1; min-width: 0; }
 .mm-row-title { display: block; font-size: 15px; font-weight: 700; color: #1f3d45; }
-.mm-row-sub { display: block; font-size: 12px; color: #7d969c; margin-top: 2px; }
+.mm-row-sub { display: block; font-size: 12px; color: #587076; margin-top: 2px; }
 .mm-row-arrow { color: #bfd6dc; font-size: 18px; }
 
 .mm-row-wrap { margin-bottom: 12px; }
@@ -268,7 +268,7 @@ defineExpose({ open: openPicker })
   display: inline-flex; align-items: center; justify-content: center;
   margin-left: auto;
   border: 1px solid #bfd6dc; border-radius: 50%;
-  background: #fff; color: #7d969c;
+  background: #fff; color: #587076;
   font-size: 12px; font-weight: 800; line-height: 1;
   cursor: pointer;
 }
@@ -288,6 +288,6 @@ defineExpose({ open: openPicker })
 @keyframes mm-pick-up { from { transform: translateY(100%); } to { transform: translateY(0); } }
 .mm-pick-head { display: flex; align-items: center; gap: 10px; padding: 12px 4px 10px; }
 .mm-pick-title { font-size: 15px; font-weight: 800; color: #12303a; }
-.mm-pick-close { margin-left: auto; border: none; background: none; font-size: 18px; color: #7d969c; cursor: pointer; padding: 2px 6px; }
+.mm-pick-close { margin-left: auto; border: none; background: none; font-size: 18px; color: #587076; cursor: pointer; padding: 2px 6px; }
 @media (prefers-reduced-motion: reduce) { .mm-pick { animation: none; } }
 </style>

@@ -25,7 +25,7 @@ defineProps({
   justify-content: center;
   gap: 10px;
   padding: 18px 12px;
-  color: var(--text-muted, #7d969c);
+  color: var(--text-muted, #587076);
   font-size: 13px;
 }
 .ld.inline { display: inline-flex; padding: 0; gap: 0; vertical-align: middle; margin-right: 7px; }

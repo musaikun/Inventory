@@ -35,7 +35,7 @@ const row = (form, id) => form.querySelector(`[data-row="${id}"]`)
 const kindOf = form => form.querySelector('[data-test="kind"]').textContent
 // 日を押して、その日のタイムラインを開く
 async function openDay(key) {
-  await click(host.querySelector(`.jm-c[aria-label^="${key}"]`))
+  await click(host.querySelector(`.jm-c[data-date="${key}"]`))
   return host.querySelector('.dt')
 }
 
@@ -55,11 +55,11 @@ describe('日誌（月のカレンダー → 日を押すとタイムライン�
     await mount(JournalPage)
     expect(host.querySelector('.jm')).not.toBeNull()
     expect(listOpen()).toBe(false)                    // 最初は月だけ
-    const cell = host.querySelector(`.jm-c[aria-label^="${today}"]`)
+    const cell = host.querySelector(`.jm-c[data-date="${today}"]`)
     expect(cell.classList.contains('today')).toBe(true)
     expect(cell.querySelector('.st.y')).not.toBeNull()
     expect(cell.querySelector('.tag.plan').textContent).toBe('20時から貸切'.slice(0, 8))
-    if (sameMonth) expect(host.querySelector(`.jm-c[aria-label^="${yday}"] .st.x`)).not.toBeNull()
+    if (sameMonth) expect(host.querySelector(`.jm-c[data-date="${yday}"] .st.x`)).not.toBeNull()
   })
 
   it('進行中は実施日〜締め切りの帯（締め切りが無ければ今日まで）。押すと中身。締め切り過ぎは赤（2026-11-08）', async () => {
@@ -83,7 +83,7 @@ describe('日誌（月のカレンダー → 日を押すとタイムライン�
     expect(label(lb)).toContain(`${md(localDateKey())}〜${md(localDateKey())}`)
     expect(host.querySelectorAll('.jm-c .tag.dl').length, '〆の札は出さない').toBe(0)
     // 帯がかかっている日を押すと、その日の中身にも出る（今日以外の日も）
-    await click(host.querySelector(`.jm-c[aria-label^="${k(4)}"]`))
+    await click(host.querySelector(`.jm-c[data-date="${k(4)}"]`))
     expect(host.querySelector('.dt').textContent).toContain('月末書類準備')
     expect(host.querySelector('.dt').textContent).not.toContain('ラベル貼り')   // 締め切りなしは今日まで
     await click(host.querySelector('.dt-back'))
@@ -106,7 +106,7 @@ describe('日誌（月のカレンダー → 日を押すとタイムライン�
     expect(T.aliveTasks.value.find(x => x.text === '備品の発注')).toMatchObject({ date: localDateKey() })
     expect(document.body.querySelector('.ta')).toBeNull()
     expect(host.querySelector('.jp-fab'), '日を開いている間は日の＋だけ').not.toBeNull()
-    await click(host.querySelector(`.jm-c[aria-label^="${localDateKey()}"]`))
+    await click(host.querySelector(`.jm-c[data-date="${localDateKey()}"]`))
     expect(host.querySelector('.jp-fab')).toBeNull()
     expect(host.querySelector('.dt-fab')).not.toBeNull()
   })
@@ -123,8 +123,8 @@ describe('日誌（月のカレンダー → 日を押すとタイムライン�
     await C.saveChecklist({ name: '毎日の温度', items: [], repeat: 'daily', repeatDays: null, dueTimes: [] })
     const { default: JournalPage } = await import('./JournalPage.vue')
     await mount(JournalPage)
-    const cell = () => host.querySelector(`.jm-c[aria-label^="${k}"]`)
-    expect(cell().getAttribute('aria-label')).toContain('予定あり')
+    const cell = () => host.querySelector(`.jm-c[data-date="${k}"]`)
+    expect(cell().querySelector('.vh').textContent).toContain('予定あり')   // 読み上げの状態は見せない文字で渡す（axe）
     expect([...cell().querySelectorAll('.tag')].map(e => e.textContent)).toEqual(['冷蔵庫の掃除'])
     T.addTask(k, '業者の点検', null, '10:00'); T.addTask(k, '発注の確認'); await tick()
     expect([...cell().querySelectorAll('.tag')].map(e => e.textContent)).toEqual(['業者の点検', 'ほか2'])
@@ -285,7 +285,7 @@ describe('日誌（月のカレンダー → 日を押すとタイムライン�
     localStorage.setItem(STORAGE_KEYS.dayNotes, JSON.stringify({ [today]: { text: '近隣で花火大会', tags: [], excluded: false } }))
     const { default: JournalPage } = await import('./JournalPage.vue')
     await mount(JournalPage)
-    expect(host.querySelector(`.jm-c[aria-label^="${today}"] .tag.plan`).textContent).toBe('近隣で花火大会')
+    expect(host.querySelector(`.jm-c[data-date="${today}"] .tag.plan`).textContent).toBe('近隣で花火大会')
     await openDay(today)
     expect(host.querySelector('.dt [aria-label="メモ"]')).toBeNull()
     await click(host.querySelector('.dt-ad.note .dt-ct'))
@@ -375,10 +375,10 @@ describe('日誌（月のカレンダー → 日を押すとタイムライン�
     T.addTask(k(2), '業者の点検')
     const { default: JournalPage } = await import('./JournalPage.vue')
     await mount(JournalPage)
-    const cell = host.querySelector(`.jm-c[aria-label^="${k(2)}"]`)
+    const cell = host.querySelector(`.jm-c[data-date="${k(2)}"]`)
     // 月末は2日後が翌月のマス（帯を出さない）になるので、今月のマスのときだけ確かめる
     if (cell && !cell.classList.contains('out')) expect(cell.querySelector('.st.f')).not.toBeNull()
-    if (host.querySelector(`.jm-c[aria-label^="${k(-1)}"]`)) {
+    if (host.querySelector(`.jm-c[data-date="${k(-1)}"]`)) {
       await openDay(k(-1))
       await click(host.querySelector('.dt-fab'))
       expect(document.body.querySelector('.ta [data-test="kind"]').textContent).toBe('イベント')
@@ -462,7 +462,7 @@ describe('一覧・カレンダーの切り替え（タブと横に払う・D-06
     await mount(JournalPage)
     expect(listOpen()).toBe(false)
     expect(host.querySelector('.jp-modes')).toBeNull()
-    await click(host.querySelector(`.jm-c[aria-label^="${localDateKey()}"]`))
+    await click(host.querySelector(`.jm-c[data-date="${localDateKey()}"]`))
     const d = new Date(localDateKey() + 'T00:00:00')
     expect(host.querySelector('.dt-t').textContent).toContain(`${d.getMonth() + 1}月${d.getDate()}日`)
     await click(host.querySelector('.dt-back'))
@@ -472,7 +472,7 @@ describe('一覧・カレンダーの切り替え（タブと横に払う・D-06
     const { localDateKey } = await import('../utils/localDate.js')
     const { default: JournalPage } = await import('./JournalPage.vue')
     await mount(JournalPage)
-    await click(host.querySelector(`.jm-c[aria-label^="${localDateKey()}"]`))
+    await click(host.querySelector(`.jm-c[data-date="${localDateKey()}"]`))
     const day = off => { const d = new Date(localDateKey() + 'T00:00:00'); d.setDate(d.getDate() + off); return `${d.getMonth() + 1}月${d.getDate()}日` }
     async function vswipe(dy) {
       const el = host.querySelector('.dt')

@@ -31,7 +31,7 @@ const term = defineModel({ type: String, default: '' })
   border: 1.5px solid #d6e6ea; border-radius: 10px;
   padding: 9px 12px; font-size: 14px;
 }
-.item-search:focus { outline: none; border-color: #7d969c; }
+.item-search:focus { outline: none; border-color: #587076; }
 .item-search-clear {
   flex: none; border: none; background: transparent;
   font-size: 15px; padding: 6px 8px; cursor: pointer; opacity: .6;

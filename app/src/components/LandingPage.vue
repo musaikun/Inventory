@@ -112,7 +112,7 @@ async function onStart() {
   margin-top: 18px;
   text-align: center;
   font-size: 12px;
-  color: #7d969c;
+  color: #587076;
   line-height: 2;
 }
 .lp-legal a {
@@ -225,7 +225,7 @@ async function onStart() {
 
 .lp-card-sub {
   font-size: 12px;
-  opacity: 0.72;
+  opacity: 0.92;   /* 0.72 だと濃い青の上で文字の濃さの差が足りない（axe color-contrast） */
   line-height: 1.4;
   overflow: hidden;
   text-overflow: ellipsis;

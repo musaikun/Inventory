@@ -612,7 +612,7 @@ function onShareMail() {
 .participant-item:active { background: #edf5f7; }
 .participant-chevron {
   margin-left: auto;
-  color: var(--text-muted, #7d969c);
+  color: var(--text-muted, #587076);
   font-size: 18px;
   font-weight: 700;
 }

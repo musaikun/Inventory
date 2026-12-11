@@ -507,7 +507,7 @@ const gid = `ht-${Math.random().toString(36).slice(2, 8)}`
     <div class="ht-grid">
       <button
         v-for="s in shortcuts" :key="s.key" type="button" :class="['ht-sc', { hot: s.hot, ord: s.ord, run: s.run, live: s.live, soon: s.soon }]"
-        :aria-label="s.run ? `${s.label}（${s.badge.text}）を続ける` : s.soon ? `${s.label}（準備中）` : s.lock ? `${s.label}（棚卸の最中は在庫を直せません）` : undefined"
+        :aria-label="s.run ? `${s.label}（${s.badge.text}）を続ける` : s.lock ? `${s.label}（棚卸の最中は在庫を直せません）` : undefined"
         :disabled="s.soon || (s.key === 'stock' && startingKind === 'stock') || (s.key === 'order' && startingKind === 'order')"
         @click="onShortcut(s.key)"
       >

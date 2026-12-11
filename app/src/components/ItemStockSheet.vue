@@ -148,7 +148,7 @@ watch(() => props.item, () => { note.value = ''; selDay.value = localDateKey() }
           <img v-if="imgSrc" :src="imgSrc" alt="" />
           <span v-else class="is-noimg">no<br>image</span>
         </span>
-        <button v-if="editable" type="button" class="is-name is-tap" :aria-label="`名前を直す（${item}）`" @click="emit('field', 'name')">{{ item }}</button>
+        <button v-if="editable" type="button" class="is-name is-tap" :aria-label="`${item}の名前を直す`" @click="emit('field', 'name')">{{ item }}</button>
         <span v-else class="is-name">{{ item }}</span>
         <button class="is-x" type="button" aria-label="閉じる" @click="emit('close')">✕</button>
       </div>
@@ -185,8 +185,9 @@ watch(() => props.item, () => { note.value = ''; selDay.value = localDateKey() }
         <!-- 項目を押すとその場で直す（「編集する」はやめた・User 2026-12-05） -->
         <div class="is-info">
           <component :is="editable ? 'button' : 'div'" v-for="f in infoFields" :key="f.k" :type="editable ? 'button' : undefined"
-            :class="{ 'is-tap': editable }" :aria-label="editable ? `${f.label}を直す` : undefined" @click="editable && onField(f.k)">
-            <small>{{ f.label }}</small><b>{{ f.value }}</b>
+            :class="{ 'is-tap': editable }" :data-field="f.k" @click="editable && onField(f.k)">
+            <!-- 読み上げは見える文字＋「を直す」（aria-label にすると見える値と名前が食い違う → axe） -->
+            <small>{{ f.label }}</small><b>{{ f.value }}</b><span v-if="editable" class="vh">を直す</span>
           </component>
           <div v-if="origin" class="is-origin"><small>登録</small><b>{{ origin }}</b></div>
         </div>
@@ -246,9 +247,9 @@ watch(() => props.item, () => { note.value = ''; selDay.value = localDateKey() }
 .is-head { display: grid; grid-template-columns: 52px 1fr auto; gap: 10px; align-items: center; }
 .is-av { width: 52px; height: 52px; border-radius: 50%; overflow: hidden; border: 1px solid #d6e6ea; background: #edf5f7; display: flex; align-items: center; justify-content: center; }
 .is-av img { width: 100%; height: 100%; object-fit: cover; }
-.is-noimg { font-size: 9px; font-weight: 700; color: #7d969c; text-align: center; line-height: 1.1; }
+.is-noimg { font-size: 9px; font-weight: 700; color: #587076; text-align: center; line-height: 1.1; }
 .is-name { font-size: 18px; font-weight: 800; color: #0b2229; overflow-wrap: anywhere; }
-.is-x { border: none; background: none; font-size: 20px; color: #7d969c; cursor: pointer; }
+.is-x { border: none; background: none; font-size: 20px; color: #587076; cursor: pointer; }
 .is-stock { background: #ecfeff; border-radius: 14px; padding: 12px 14px; display: flex; justify-content: space-between; align-items: flex-end; gap: 10px; }
 .is-lbl { font-size: 12px; font-weight: 700; color: #4c6a72; }
 .is-val { font-size: 30px; font-weight: 800; color: var(--primary, #0e7490); font-variant-numeric: tabular-nums; }
@@ -256,15 +257,15 @@ watch(() => props.item, () => { note.value = ''; selDay.value = localDateKey() }
 .is-basis { font-size: 11px; color: #4c6a72; text-align: right; }
 .is-locked { background: #fffbeb; color: #b45309; border-radius: 10px; padding: 9px 12px; font-size: 12.5px; font-weight: 700; }
 .is-dates { display: grid; gap: 4px; }
-.is-lbl small { font-weight: 600; color: #7d969c; margin-left: 4px; }
+.is-lbl small { font-weight: 600; color: #587076; margin-left: 4px; }
 .is-date { display: flex; justify-content: space-between; align-items: center; gap: 8px; background: #f6fafb; border-radius: 10px; padding: 7px 10px; font-size: 13px; font-weight: 700; color: #1f3d45; }
-.is-date small { display: block; font-size: 11px; font-weight: 700; color: #7d969c; }
+.is-date small { display: block; font-size: 11px; font-weight: 700; color: #587076; }
 .is-date b small { display: inline; margin-left: 2px; }
 .is-date.soon { background: #fffbeb; } .is-date.soon small { color: #b45309; }
 .is-date.over { background: #fef2f2; } .is-date.over small, .is-date.over span { color: #dc2626; }
 .is-adj { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .is-adj button { min-height: 46px; border: none; border-radius: 12px; font: inherit; font-size: 15px; font-weight: 900; color: #fff; cursor: pointer; }
-.is-adj .in { background: #16a34a; } .is-adj .out { background: #dc2626; }
+.is-adj .in { background: #15803d; } .is-adj .out { background: #dc2626; }
 .is-done { background: #f0fdf4; color: #15803d; border-radius: 10px; padding: 8px 10px; font-size: 13px; font-weight: 700; }
 .is-sec { display: grid; gap: 6px; }
 .is-sec h3 { margin: 0; font-size: 13px; color: #4c6a72; display: flex; justify-content: space-between; align-items: center; }
@@ -275,16 +276,16 @@ watch(() => props.item, () => { note.value = ''; selDay.value = localDateKey() }
 .is-info > .is-tap:active { background: #e3f2f6; }
 .is-name.is-tap { border: none; background: none; padding: 0; font-family: inherit; text-align: left; cursor: pointer; text-decoration: underline dotted #9fb6bc; text-underline-offset: 4px; }
 .is-more { display: block; margin: 14px auto 4px; border: none; background: none; color: #4c6a72; font: inherit; font-size: 13px; font-weight: 700; padding: 8px 12px; cursor: pointer; }
-.is-info small { display: block; font-size: 10px; color: #7d969c; }
+.is-info small { display: block; font-size: 10px; color: #587076; }
 .is-info b { font-size: 14px; color: #0b2229; overflow-wrap: anywhere; }
 .is-calbar { display: flex; justify-content: space-between; align-items: center; }
 .is-calbar button { border: none; background: #edf5f7; border-radius: 8px; width: 34px; height: 28px; cursor: pointer; font-size: 14px; }
 .is-cal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; }
-.is-wd { font-size: 10px; text-align: center; color: #7d969c; }
+.is-wd { font-size: 10px; text-align: center; color: #587076; }
 .is-cell { min-height: 48px; border-radius: 8px; background: #f6fafb; padding: 3px; display: grid; grid-template-rows: auto 1fr; font-size: 10px; border: 2px solid transparent; cursor: pointer; text-align: left; }
 .is-cell.blank { background: none; cursor: default; }
 .is-cell.sel { border-color: var(--primary, #0e7490); }
-.is-d { color: #7d969c; }
+.is-d { color: #587076; }
 .is-ns { display: grid; justify-items: center; align-content: center; line-height: 1.15; }
 .n { font-weight: 800; font-size: 11px; font-variant-numeric: tabular-nums; }
 .n.in { color: #15803d; } .n.out { color: #dc2626; } .n.st { color: #7c3aed; font-size: 10px; }
@@ -297,10 +298,10 @@ watch(() => props.item, () => { note.value = ''; selDay.value = localDateKey() }
 .is-ent.del .is-t, .is-ent.del .is-k, .is-ent.del .is-who { opacity: .55; } .is-ent.del .is-k { text-decoration: line-through; }
 .is-act { border: 1px solid #d6e6ea; background: #fff; color: #4c6a72; border-radius: 8px; padding: 4px 9px; font-size: 11.5px; font-weight: 700; cursor: pointer; }
 .is-act.restore { color: var(--primary, #0e7490); border-color: var(--primary, #0e7490); }
-.is-t { color: #7d969c; font-variant-numeric: tabular-nums; }
+.is-t { color: #587076; font-variant-numeric: tabular-nums; }
 .is-k { font-weight: 800; } .is-k.in { color: #15803d; } .is-k.out { color: #dc2626; } .is-k.st { color: #7c3aed; }
-.is-who { color: #7d969c; font-size: 11px; margin-left: 6px; }
-.is-empty { padding: 10px; font-size: 12px; color: #7d969c; }
+.is-who { color: #587076; font-size: 11px; margin-left: 6px; }
+.is-empty { padding: 10px; font-size: 12px; color: #587076; }
 .is-pager { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: -2px 0 6px; font-size: 12px; color: #4c6a72; }
 .is-pager button { border: none; border-radius: 10px; padding: 6px 12px; background: #eef4f6; font: inherit; font-weight: 800; color: #0b2229; cursor: pointer; }
 .is-pager button:disabled { opacity: .35; cursor: default; }

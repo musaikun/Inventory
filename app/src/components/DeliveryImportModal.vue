@@ -229,8 +229,8 @@ function onImport() {
 .err-line { color: #b45309; font-weight: 800; min-width: 56px; }
 .err-col  { color: #1f3d45; }
 .err-val  { color: #7f1d1d; font-weight: 700; word-break: break-all; }
-.err-why  { color: #7d969c; }
-.err-more { font-size: 12px; color: #7d969c; margin: 4px 0 0; }
+.err-why  { color: #587076; }
+.err-more { font-size: 12px; color: #587076; margin: 4px 0 0; }
 .err-ack { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 700; color: #7f1d1d; margin-top: 8px; cursor: pointer; }
 .err-ack input { width: 16px; height: 16px; }
 

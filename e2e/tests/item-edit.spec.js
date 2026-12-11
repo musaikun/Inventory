@@ -13,9 +13,10 @@ async function editItem(page, item, { name, unit, price }) {
     await page.locator('.cf-acts .cf-btn.pri').click()
     await expect(page.locator('.cf-input')).toHaveCount(0)
   }
-  if (unit != null) await put('単位を直す', unit)
-  if (price != null) await put('単価を直す', price)
-  if (name != null) await put(`名前を直す（${item}）`, name)
+  // 項目のボタンの名前は「見える項目名・今の値・を直す」（例: 単位個を直す）
+  if (unit != null) await put(/^単位.*を直す$/, unit)
+  if (price != null) await put(/^単価.*を直す$/, price)
+  if (name != null) await put(`${item}の名前を直す`, name)
   await closeItemSheet(page)
 }
 

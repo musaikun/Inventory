@@ -40,7 +40,7 @@ test('主要な画面を撮る', async ({ page }) => {
   const axe = []
   const check = async (name) => {
     const r = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()
-    axe.push({ screen: name, violations: r.violations.map((v) => ({ id: v.id, impact: v.impact, nodes: v.nodes.length })) })
+    axe.push({ screen: name, violations: r.violations.map((v) => ({ id: v.id, impact: v.impact, nodes: v.nodes.length, targets: v.nodes.slice(0, 8).map((n) => n.target.join(" ")) })) })
   }
   // 見本の店: 品目1つで棚卸を1回締めた店（ホーム・品目・履歴に中身が出る）
   await page.goto('/')

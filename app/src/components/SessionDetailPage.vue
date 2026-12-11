@@ -699,7 +699,7 @@ button.correction-badge { font: inherit; font-size: 11.5px; font-weight: 800; di
   font-size: 10px;
   width: 12px;
   flex-shrink: 0;
-  color: var(--text-muted, #7d969c);
+  color: var(--text-muted, #587076);
 }
 
 .participant-name {
@@ -762,7 +762,7 @@ button.correction-badge { font: inherit; font-size: 11.5px; font-weight: 800; di
 .participant-note {
   margin: 0 0 6px;
   font-size: 11.5px;
-  color: var(--text-muted, #7d969c);
+  color: var(--text-muted, #587076);
   line-height: 1.6;
 }
 
@@ -787,7 +787,7 @@ button.correction-badge { font: inherit; font-size: 11.5px; font-weight: 800; di
 
 .pi-at {
   font-size: 11.5px;
-  color: var(--text-muted, #7d969c);
+  color: var(--text-muted, #587076);
   font-variant-numeric: tabular-nums;
   flex-shrink: 0;
   margin-right: 8px;

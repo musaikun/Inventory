@@ -106,7 +106,7 @@ async function onClear() {
   display: inline-flex; align-items: center; justify-content: center;
   margin-left: auto;
   border: 1px solid #bfd6dc; border-radius: 50%;
-  background: #fff; color: #7d969c;
+  background: #fff; color: #587076;
   font-size: 12px; font-weight: 800; line-height: 1;
   cursor: pointer;
 }

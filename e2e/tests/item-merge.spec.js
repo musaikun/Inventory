@@ -62,7 +62,7 @@ test('在庫タブの品目の情報から名前を変えられ、数はつな�
   await completeStocktake(a)
   await openStockTab(a)
   await openItemSheet(a, 'トマト')
-  await a.getByRole('button', { name: '名前を直す（トマト）' }).click()
+  await a.getByRole('button', { name: 'トマトの名前を直す' }).click()
   await a.locator('.cf-input').fill('ミニトマト')
   await expect(a.getByText('名前を変えても、前の棚卸・入出庫・期限はこの品目の記録として続きます。')).toBeVisible()
   await a.locator('.cf-acts .cf-btn.pri').click()

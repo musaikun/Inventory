@@ -1968,7 +1968,7 @@ function toggleCat(c) { openCat[c] = !openCat[c] }
 .af-prog-fill { height: 100%; background: var(--primary, #0e7490); border-radius: 6px; transition: width 0.35s ease; }
 .af-prog-fill.done { background: #16a34a; }
 
-.af-empty { padding: 24px 16px; color: #7d969c; font-size: 13px; text-align: center; line-height: 1.6; }
+.af-empty { padding: 24px 16px; color: #587076; font-size: 13px; text-align: center; line-height: 1.6; }
 /* 末尾の「＋ 分類先を追加」の枠。破線にして「まだ空いている枠」と分かるようにする。
    0件のときはこの1枚だけが座る（空の円筒を見せない） */
 .af-gcard.add { border-style: dashed; background: #f6fafb; justify-content: center; }
@@ -2106,9 +2106,9 @@ function toggleCat(c) { openCat[c] = !openCat[c] }
    検索欄は .af-tools 側にあるのでここには含まれない。 */
 .af-list { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; padding: 6px 14px 24px; -webkit-overflow-scrolling: touch; touch-action: pan-y; overscroll-behavior-x: contain; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .af-cat-head { width: 100%; display: flex; align-items: center; gap: 8px; background: #edf5f7; border: none; border-radius: 8px; padding: 9px 12px; margin: 6px 0 4px; cursor: pointer; }
-.af-cat-arrow { color: #7d969c; font-size: 11px; }
+.af-cat-arrow { color: #587076; font-size: 11px; }
 .af-cat-name { font-size: 13px; font-weight: 800; color: #3d5a62; }
-.af-cat-count { margin-left: auto; font-size: 12px; font-weight: 700; color: #7d969c; }
+.af-cat-count { margin-left: auto; font-size: 12px; font-weight: 700; color: #587076; }
 .af-item {
   width: 100%; box-sizing: border-box; display: flex; align-items: center; gap: 10px;
   background: #fff; border: 1px solid #edf5f7; border-radius: 12px;
@@ -2165,7 +2165,7 @@ function toggleCat(c) { openCat[c] = !openCat[c] }
 .af-empty-n b { color: #12303a; }
 .af-empty-go { border: none; background: var(--primary, #0e7490); color: #fff; border-radius: 11px;
   padding: 12px 20px; font-size: 14px; font-weight: 800; cursor: pointer; }
-.af-empty-g { font-size: 11px; line-height: 1.6; color: #7d969c; margin: 14px 0 0; }
+.af-empty-g { font-size: 11px; line-height: 1.6; color: #587076; margin: 14px 0 0; }
 
 .af-edit {
   position: fixed; inset: 0; z-index: 65; background: #f6fafb;
@@ -2182,7 +2182,7 @@ function toggleCat(c) { openCat[c] = !openCat[c] }
 .af-edit.on { transform: translateY(0); }
 .af-edit-head { flex-shrink: 0; display: flex; align-items: center; gap: 10px; padding: 14px 14px 12px; background: #fff; border-bottom: 1px solid #d6e6ea; }
 .af-edit-title { font-size: 16px; font-weight: 800; color: #12303a; }
-.af-edit-sub { font-size: 11px; color: #7d969c; font-weight: 700; }
+.af-edit-sub { font-size: 11px; color: #587076; font-weight: 700; }
 .af-edit-done { margin-left: auto; border: none; background: var(--primary, #0e7490); color: #fff; border-radius: 10px; font-size: 14px; font-weight: 800; padding: 9px 18px; cursor: pointer; }
 .af-edit-list { flex: 1; overflow-y: auto; overscroll-behavior: contain; padding: 10px 14px 8px; }
 .af-erow {
@@ -2197,7 +2197,7 @@ function toggleCat(c) { openCat[c] = !openCat[c] }
 .af-edit-list.dragging .af-erow:not(.drag) { opacity: 0.55; }
 /* つまみは「掴める場所」の目印とキーボード操作の受け口。指の掴みはカード全体が受けるので、
    ここで touch-action を奪わない（待っている間はブラウザに普通にスクロールさせる）。 */
-.af-ehandle { flex-shrink: 0; width: 44px; height: 44px; padding: 0; border: 0; background: transparent; display: flex; align-items: center; justify-content: center; color: #7d969c; font-size: 17px; letter-spacing: -2px; cursor: grab; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-user-drag: none; }
+.af-ehandle { flex-shrink: 0; width: 44px; height: 44px; padding: 0; border: 0; background: transparent; display: flex; align-items: center; justify-content: center; color: #587076; font-size: 17px; letter-spacing: -2px; cursor: grab; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-user-drag: none; }
 .af-ehandle:focus-visible { outline: 3px solid var(--primary-border, #a5f3fc); outline-offset: -3px; border-radius: 9px; }
 .af-erow.drag .af-ehandle { cursor: grabbing; color: var(--primary, #0e7490); }
 /* 掴むまでの間。まだ動かないことと、待てば掴めることを同時に見せる */
@@ -2241,8 +2241,8 @@ function toggleCat(c) { openCat[c] = !openCat[c] }
 .af-sheet-head { display: flex; align-items: center; gap: 10px; padding: 14px 16px 8px; }
 .af-sheet-title { font-size: 15px; font-weight: 800; color: #12303a; }
 .af-sheet-title b { color: var(--primary, #0e7490); }
-.af-sheet-close { margin-left: auto; border: none; background: none; font-size: 18px; color: #7d969c; cursor: pointer; padding: 2px 6px; }
-.af-sheet-hint { padding: 0 16px 8px; font-size: 12px; color: #7d969c; }
+.af-sheet-close { margin-left: auto; border: none; background: none; font-size: 18px; color: #587076; cursor: pointer; padding: 2px 6px; }
+.af-sheet-hint { padding: 0 16px 8px; font-size: 12px; color: #587076; }
 .af-sheet-list { flex: 1; overflow-y: auto; padding: 4px 12px 20px; -webkit-overflow-scrolling: touch; }
 .af-sheet-item { display: flex; align-items: center; gap: 10px; background: #f6fafb; border: 1px solid #edf5f7; border-radius: 12px; padding: 8px 10px 8px 14px; margin-bottom: 8px; }
 .af-sheet-item-name { flex: 1; min-width: 0; border: none; background: none; font-size: 15px; font-weight: 700; color: #12303a; text-align: left; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -2265,7 +2265,7 @@ function toggleCat(c) { openCat[c] = !openCat[c] }
 .af-sheet-item.drag { cursor: grabbing; box-shadow: 0 12px 28px rgba(15,23,42,0.22); border-color: var(--primary, #0e7490); position: relative; z-index: 5; }
 .af-sheet-item.holding { border-color: var(--primary-border, #a5f3fc); background: #f8fbff; }
 .af-sheet-list.dragging .af-sheet-item:not(.drag) { opacity: 0.55; }
-.af-sheet-handle { flex-shrink: 0; width: 34px; height: 38px; padding: 0; border: 0; background: transparent; display: flex; align-items: center; justify-content: center; color: #7d969c; font-size: 16px; letter-spacing: -2px; cursor: grab; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.af-sheet-handle { flex-shrink: 0; width: 34px; height: 38px; padding: 0; border: 0; background: transparent; display: flex; align-items: center; justify-content: center; color: #587076; font-size: 16px; letter-spacing: -2px; cursor: grab; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .af-sheet-handle:focus-visible { outline: 3px solid var(--primary-border, #a5f3fc); outline-offset: -3px; border-radius: 9px; }
 .af-sheet-item-name.as-text { cursor: inherit; }
 /* タップ順。押した順の番号がそのまま上からの並びになる */
@@ -2289,7 +2289,7 @@ function toggleCat(c) { openCat[c] = !openCat[c] }
 @keyframes af-pick-in { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: translateY(0); } }
 .af-pick-head { display: flex; align-items: center; gap: 8px; padding: 10px 8px 8px 14px; border-bottom: 1px solid #edf5f7; flex-shrink: 0; }
 .af-pick-name { flex: 1; min-width: 0; font-size: 14px; font-weight: 800; color: #12303a; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.af-pick-close { flex-shrink: 0; border: none; background: none; font-size: 16px; color: #7d969c; cursor: pointer; padding: 4px 8px; }
+.af-pick-close { flex-shrink: 0; border: none; background: none; font-size: 16px; color: #587076; cursor: pointer; padding: 4px 8px; }
 .af-pick-list { flex: 1; min-height: 0; overflow-y: auto; padding: 6px; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
 .af-pick-opt {
   width: 100%; box-sizing: border-box; display: flex; align-items: center; gap: 9px;
@@ -2304,7 +2304,7 @@ function toggleCat(c) { openCat[c] = !openCat[c] }
 .af-pick-opt.on .af-pick-mark { background: var(--primary, #0e7490); color: #fff; border-color: var(--primary, #0e7490); }
 .af-pick-gname { flex: 1; min-width: 0; font-size: 15px; font-weight: 700; color: #12303a; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .af-pick-why { flex-shrink: 0; font-size: 10px; font-weight: 800; color: #4338ca; background: #ecfeff; border-radius: 6px; padding: 2px 7px; }
-.af-pick-count { flex-shrink: 0; min-width: 20px; text-align: right; font-size: 12px; font-weight: 700; color: #7d969c; }
+.af-pick-count { flex-shrink: 0; min-width: 20px; text-align: right; font-size: 12px; font-weight: 700; color: #587076; }
 
 /* ── 取り消しバーとトースト ──────────────────────────────────── */
 .af-undobar {
@@ -2318,7 +2318,7 @@ function toggleCat(c) { openCat[c] = !openCat[c] }
 .af-undo-sub { display: block; font-size: 11px; font-weight: 600; color: #bfd6dc; }
 .af-undo-btn { flex-shrink: 0; min-height: 40px; border: none; border-radius: 10px; background: #fff; color: #12303a; font-size: 13px; font-weight: 800; padding: 0 14px; cursor: pointer; }
 .af-undo-btn:active { background: #d6e6ea; }
-.af-undo-x { flex-shrink: 0; min-width: 32px; min-height: 40px; border: none; background: none; color: #7d969c; font-size: 14px; cursor: pointer; }
+.af-undo-x { flex-shrink: 0; min-width: 32px; min-height: 40px; border: none; background: none; color: #587076; font-size: 14px; cursor: pointer; }
 
 .af-flashbar {
   position: fixed; left: 50%; bottom: 26px; transform: translateX(-50%);

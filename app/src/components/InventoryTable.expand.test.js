@@ -68,19 +68,26 @@ describe('InventoryTable — 全開閉', () => {
     expect(groupArrows().every(a => a === '▶')).toBe(true)   // 全グループが閉じる
   })
 
+  // 行そのものは button にしない（中の拡大ボタンと入れ子になる・名前が見える文字と食い違う → axe）。「品目」の button が受ける
+  const toggle = () => host.querySelector('thead button.th-toggle')
   it('支援技術にも開閉状態を伝える', async () => {
     await mount()
-    expect(headRow().getAttribute('role')).toBe('button')
-    expect(headRow().getAttribute('aria-expanded')).toBe('false')
+    expect(headRow().getAttribute('role')).toBeNull()
+    expect(toggle().getAttribute('aria-expanded')).toBe('false')
+    expect(toggle().getAttribute('aria-label')).toBe('品目をすべて開く')
     await clickHead()
-    expect(headRow().getAttribute('aria-expanded')).toBe('true')
+    expect(toggle().getAttribute('aria-expanded')).toBe('true')
+    expect(toggle().getAttribute('aria-label')).toBe('品目をすべて閉じる')
   })
 
-  it('キーボードでも操作できる', async () => {
+  it('キーボードでも操作できる（button の click が行へ届いて1回だけ開閉する）', async () => {
     await mount()
-    headRow().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+    toggle().click()
     await nextTick()
     expect(arrow()).toBe('▼')
+    toggle().click()
+    await nextTick()
+    expect(arrow()).toBe('▶')
   })
 
   it('数量・金額の見出しは元の位置に残る', async () => {

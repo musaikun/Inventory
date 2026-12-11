@@ -291,7 +291,7 @@ defineExpose({ open })
 .ex-title { flex: 1; font-size: 16px; font-weight: 900; color: var(--text, #12303a); }
 .ex-bk, .ex-x { border: none; background: none; cursor: pointer; font-weight: 800; padding: 2px 6px; }
 .ex-bk { color: var(--primary, #0e7490); font-size: 22px; line-height: 1; }
-.ex-x { color: #7d969c; font-size: 18px; }
+.ex-x { color: #587076; font-size: 18px; }
 .ex-box { background: var(--surface, #fff); border-radius: 14px; overflow: hidden; border: 1px solid var(--border, #d6e6ea); }
 .ex-it { box-sizing: border-box; display: flex; align-items: center; gap: 10px; width: 100%; padding: 12px; border: none; border-top: 1px solid #eef4f6; background: none; text-align: left; font: inherit; color: var(--text, #12303a); }
 button.ex-it { cursor: pointer; }

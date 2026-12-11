@@ -272,7 +272,7 @@ function onApply() {
   padding: 10px 14px; font-size: 13px; font-weight: 700; margin-bottom: 12px;
 }
 
-.rm-label { font-size: 12px; font-weight: 800; color: #7d969c; margin-bottom: 6px; }
+.rm-label { font-size: 12px; font-weight: 800; color: #587076; margin-bottom: 6px; }
 .rm-header-block { margin-bottom: 14px; }
 .rm-opt {
   display: flex; align-items: flex-start; gap: 10px;

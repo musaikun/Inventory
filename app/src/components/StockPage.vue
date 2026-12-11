@@ -610,7 +610,7 @@ useLayerWhile(() => bulkOpen.value, () => { bulkOpen.value = false })
 .sp-body > .sp-search { margin-left: 12px; margin-right: 12px; width: calc(100% - 24px); }
 /* 表の左右の余白は InventoryTable 側（6px） */
 .sp-search { width: 100%; box-sizing: border-box; border: 1.5px solid #d6e6ea; border-radius: 10px; padding: 10px 12px; font-size: 14px; margin-bottom: 6px; background: #fff; }
-.sp-search:focus { outline: none; border-color: #7d969c; }
+.sp-search:focus { outline: none; border-color: #587076; }
 
 .sp-help { margin-left: auto; align-self: center; padding-left: 2px; color: #64748b; }
 .sp-cell.chk { border-color: #fcd34d; background: #fffbeb; justify-content: center; }
@@ -623,7 +623,7 @@ useLayerWhile(() => bulkOpen.value, () => { bulkOpen.value = false })
   display: inline-flex; flex-direction: column; align-items: center; justify-content: center;
   border: 1.5px solid var(--border, #d6e6ea); border-radius: 8px; padding: 2px 4px; background: #f6fafb;
 }
-.sp-cell-basis { max-width: 100%; overflow: hidden; text-overflow: ellipsis; font-size: 9.5px; font-weight: 700; color: #7d969c; line-height: 1.2; white-space: nowrap; }
+.sp-cell-basis { max-width: 100%; overflow: hidden; text-overflow: ellipsis; font-size: 9.5px; font-weight: 700; color: #587076; line-height: 1.2; white-space: nowrap; }
 .sp-cell-val { max-width: 100%; overflow: hidden; text-overflow: ellipsis; font-size: 16px; font-weight: 800; color: #1f3d45; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .sp-cell.rp { border-color: #f59e0b; background: #fffbeb; font: inherit; cursor: pointer; }
 .sp-cell.rp .sp-cell-val { color: #b45309; font-weight: 900; }
@@ -650,7 +650,7 @@ useLayerWhile(() => bulkOpen.value, () => { bulkOpen.value = false })
 /* そのまま入出庫（User決定 2026-12-03） */
 .sp-adj { display: flex; align-items: center; justify-content: flex-end; gap: 3px; }
 .sp-adj > button.sp-cell { font: inherit; cursor: pointer; }
-.sp-pm { flex: none; width: 28px; height: 30px; border-radius: 9px; border: none; background: #eef4f6; color: #7d969c; font: inherit; font-size: 17px; font-weight: 900; line-height: 1; cursor: pointer; padding: 0; -webkit-tap-highlight-color: transparent; }
+.sp-pm { flex: none; width: 28px; height: 30px; border-radius: 9px; border: none; background: #eef4f6; color: #587076; font: inherit; font-size: 17px; font-weight: 900; line-height: 1; cursor: pointer; padding: 0; -webkit-tap-highlight-color: transparent; }
 .sp-pm:active { transform: scale(.94); }
 .sp-pm.p:active, .sp-adj:has(.d-in) .sp-pm.p { background: #dcfce7; color: #15803d; }
 .sp-pm.m:active, .sp-adj:has(.d-out) .sp-pm.m { background: #fee2e2; color: #b91c1c; }

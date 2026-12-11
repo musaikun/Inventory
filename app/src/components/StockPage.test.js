@@ -101,7 +101,7 @@ describe('一覧と品目シート', () => {
     await click(row.querySelector('td'))
     expect(btn('編集する'), '「編集する」はやめた。項目を押して直す').toBeFalsy()
     const ask = await import('../composables/askConfirm.js')
-    await click(host.querySelector('[aria-label="単位を直す"]'))
+    await click(host.querySelector('[data-field="unit"]'))
     expect(ask.confirmState.value.value).toBe('p')
     ask.confirmState.value.value = '袋'
     ask.answerConfirm(true); await tick()

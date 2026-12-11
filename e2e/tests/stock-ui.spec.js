@@ -18,7 +18,7 @@ test('在庫の行は払っても隠れない。品目の情報シートに「�
   await expect(stockCell(page, '玉ねぎ')).toContainText('5')
   await openItemSheet(page, '玉ねぎ')
   await expect(page.locator('.is-sheet').getByRole('button', { name: /編集する|非表示/ })).toHaveCount(0)
-  await expect(page.getByRole('button', { name: '単位を直す' })).toBeVisible()
+  await expect(page.getByRole('button', { name: /^単位.*を直す$/ })).toBeVisible()
 })
 
 test('品目の詳細で前後の品目へ（ボタンと左右スワイプ）', async ({ page }) => {

@@ -229,7 +229,7 @@ const noMatchNotice = computed(() => props.searchTerm && !hasMatch.value)
 
 .item:active {
   background: #f6fafb;
-  border-color: #7d969c;
+  border-color: #587076;
 }
 
 /* 一致品目：青ハイライト */

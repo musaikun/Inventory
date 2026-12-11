@@ -379,7 +379,7 @@ const fmtDate = fmtSnapshotDate
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
 }
-.participant-arrow { font-size: 10px; width: 12px; flex-shrink: 0; color: var(--text-muted, #7d969c); }
+.participant-arrow { font-size: 10px; width: 12px; flex-shrink: 0; color: var(--text-muted, #587076); }
 
 .participant-name { font-size: 14px; font-weight: 700; color: var(--text-primary, #12303a); flex: 1; }
 .pmeta-chip {

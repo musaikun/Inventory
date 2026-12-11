@@ -365,7 +365,7 @@ function submit() {
 }
 .if-similar.armed { border-color: #f59e0b; }
 .if-err { margin-top: 8px; font-size: 12.5px; color: #b91c1c; }
-.if-note { font-size: 11.5px; color: #7d969c; margin: 10px 0 0; }
+.if-note { font-size: 11.5px; color: #587076; margin: 10px 0 0; }
 .if-merge { display: block; width: 100%; margin-top: 12px; padding: 10px; border: 1px solid #d6e2e5; border-radius: 10px; background: #fff; font: inherit; font-weight: 800; color: #0b2229; cursor: pointer; }
 .if-added { margin-top: 10px; font-size: 12.5px; font-weight: 700; color: #047857; background: #f0fdf4; border-radius: 10px; padding: 8px 10px; }
 .if-acts { display: grid; grid-template-columns: 1fr 2fr; gap: 10px; margin-top: 14px; }
@@ -380,7 +380,7 @@ function submit() {
   border: 1.5px solid #bfd6dc; background: #edf5f7; padding: 0; cursor: pointer;
 }
 .if-avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.if-noimg { font-size: 10px; font-weight: 700; color: #7d969c; }
+.if-noimg { font-size: 10px; font-weight: 700; color: #587076; }
 .if-busy { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(255,255,255,.8); font-size: 10px; font-weight: 800; color: #3d5a62; }
 .if-photo-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .if-photo-acts .if-inline { margin-left: 0; }

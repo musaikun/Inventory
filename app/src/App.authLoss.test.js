@@ -207,7 +207,7 @@ describe('App — 中身の無いスナップショットで詳細を騙らな�
     ;host.querySelector('.ht-fab.cal[aria-label="カレンダーを開く"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }))
     for (let i = 0; i < 12; i++) await nextTick()
     await new Promise(r => setTimeout(r, 0))
-    host.querySelector(`.jm-c[aria-label^="${TODAY}"]`)?.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    host.querySelector(`.jm-c[data-date="${TODAY}"]`)?.dispatchEvent(new MouseEvent('click', { bubbles: true }))
     for (let i = 0; i < 8; i++) await nextTick()
     const entry = [...host.querySelectorAll('.dt-card, .dt-ev')].find(c => c.textContent.includes('棚卸'))
     entry?.dispatchEvent(new MouseEvent('click', { bubbles: true }))

@@ -1022,22 +1022,22 @@ function fmtYen(n) {
       <thead>
         <!-- グループ表示のときは、この行をタップで全グループを開閉する。
              記号はグループ行と同じ ▶/▼ で、開いているかどうかも兼ねて示す。
-             列は分けたまま（数量・金額の見出しを元の位置に残す）。 -->
+             列は分けたまま（数量・金額の見出しを元の位置に残す）。
+             キーボード・読み上げは「品目」のボタンが受ける（行を button にすると中の拡大ボタンと入れ子になる → axe） -->
         <tr
           :class="{ 'thead-toggle': _isGroupedMode }"
-          :role="_isGroupedMode ? 'button' : undefined"
-          :tabindex="_isGroupedMode ? 0 : undefined"
-          :aria-expanded="_isGroupedMode ? String(hasAllExpanded) : undefined"
-          :aria-label="_isGroupedMode ? (hasAllExpanded ? 'すべて閉じる' : 'すべて開く') : undefined"
           @click="_isGroupedMode && toggleAllGroups()"
-          @keydown.enter.prevent="_isGroupedMode && toggleAllGroups()"
-          @keydown.space.prevent="_isGroupedMode && toggleAllGroups()"
         >
           <th v-if="hasImages" class="th-avatar" aria-label="写真"></th>
           <th v-if="hasCodes" class="th-code">商品コード</th>
           <th class="th-name">
             <span class="th-name-in">
-              <span><span v-if="_isGroupedMode" class="th-arrow">{{ hasAllExpanded ? '▼' : '▶' }}</span>品目</span>
+              <button
+                v-if="_isGroupedMode" type="button" class="th-toggle"
+                :aria-expanded="String(hasAllExpanded)"
+                :aria-label="`品目をすべて${hasAllExpanded ? '閉じる' : '開く'}`"
+              ><span class="th-arrow" aria-hidden="true">{{ hasAllExpanded ? '▼' : '▶' }}</span>品目</button>
+              <span v-else>品目</span>
               <button
                 v-if="!preview" type="button" class="th-max"
                 :aria-label="maxed ? '表を元の大きさに戻す' : '表を画面いっぱいに広げる'"
@@ -1390,7 +1390,7 @@ function fmtYen(n) {
 .sort-chip-box-label {
   font-size: 10.5px;
   font-weight: 700;
-  color: #7d969c;
+  color: #587076;
 }
 
 .seg-add {
@@ -1434,8 +1434,8 @@ function fmtYen(n) {
 /* グループ表示のヘッダーは全開閉ボタンを兼ねる。行そのものが操作対象と分かるようにする */
 .inv-table thead tr.thead-toggle { cursor: pointer; user-select: none; }
 .inv-table thead tr.thead-toggle:hover { background: var(--primary); }
-.inv-table thead tr.thead-toggle:focus { outline: 2px solid #fff; outline-offset: -3px; }
-.inv-table thead tr.thead-toggle:focus:not(:focus-visible) { outline: none; }
+.th-toggle { background: none; border: 0; padding: 0; margin: 0; color: inherit; font: inherit; cursor: pointer; }
+.th-toggle:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 .th-arrow { display: inline-block; width: 14px; font-size: 10px; }
 
 .th-code   { width: 76px; white-space: nowrap; }
@@ -1644,7 +1644,7 @@ function fmtYen(n) {
 @keyframes tab-in-fwd  { from { transform: translateX(24px);  opacity: 0.4; } to { transform: none; opacity: 1; } }
 @keyframes tab-in-back { from { transform: translateX(-24px); opacity: 0.4; } to { transform: none; opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .tab-in-fwd, .tab-in-back { animation: none; } }
-.hidden-tab-empty { padding: 18px 12px; text-align: center; font-size: 12px; color: #7d969c; }
+.hidden-tab-empty { padding: 18px 12px; text-align: center; font-size: 12px; color: #587076; }
 
 /* ── 商品コードセル ── */
 .th-avatar { width: 44px; padding: 0; }
@@ -1655,7 +1655,7 @@ function fmtYen(n) {
 }
 button.row-avatar { cursor: zoom-in; }
 .row-avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.row-noimg { font-size: 7.5px; line-height: 1.05; font-weight: 700; color: #7d969c; text-align: center; }
+.row-noimg { font-size: 7.5px; line-height: 1.05; font-weight: 700; color: #587076; text-align: center; }
 .td-code {
   padding: 11px 8px 11px 14px;
   font-size: 11px;

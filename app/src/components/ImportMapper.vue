@@ -569,7 +569,7 @@ tryRecipe()
   font-size: 11.5px; position: relative; }
 .peek-row:last-child { border-bottom: none; }
 .peek-no { flex-shrink: 0; width: 30px; padding: 6px 4px; text-align: right;
-  color: #7d969c; font-size: 10px; background: var(--bg); position: sticky; left: 0; z-index: 1;
+  color: #587076; font-size: 10px; background: var(--bg); position: sticky; left: 0; z-index: 1;
   border-right: 1px solid var(--border); font-variant-numeric: tabular-nums; }
 .peek-cells { display: flex; }
 .peek-c { flex-shrink: 0; width: 96px; padding: 6px 7px; border-right: 1px solid var(--border);
@@ -596,10 +596,10 @@ tryRecipe()
 .peek-c.mc { cursor: pointer; }
 .peek-head .peek-c.mc { display: flex; flex-direction: column; gap: 1px; padding: 5px 7px;
   background: var(--bg); border-bottom: 1px solid var(--border); }
-.mc-no { font-size: 9px; color: #7d969c; font-variant-numeric: tabular-nums; }
+.mc-no { font-size: 9px; color: #587076; font-variant-numeric: tabular-nums; }
 .mc-src { font-size: 11px; font-weight: 700; color: var(--text);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.mc-f { font-size: 10px; font-weight: 800; color: #7d969c;
+.mc-f { font-size: 10px; font-weight: 800; color: #587076;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .peek-c.mc.mapped { background: var(--fw); box-shadow: inset 0 -2px 0 var(--fc); }
 .peek-head .peek-c.mc.mapped .mc-f { color: var(--fc); }

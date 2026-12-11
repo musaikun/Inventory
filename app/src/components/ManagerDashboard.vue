@@ -361,8 +361,8 @@ const VIEW_TITLE = { orphan: 'カレンダーに無い棚卸', trend: '在庫金
         <template v-if="view === 'hub'">
         <!-- 分析する月（月末在庫を自動選択）-->
         <div class="dash-picker">
-          <label class="dash-picker-label">分析する月（月末在庫を自動選択）</label>
-          <select v-model="selectedMonth" class="dash-picker-select">
+          <label class="dash-picker-label" for="dash-month">分析する月（月末在庫を自動選択）</label>
+          <select id="dash-month" v-model="selectedMonth" class="dash-picker-select">
             <option v-for="mk in months" :key="mk" :value="mk">{{ _monthLabel(mk) }}</option>
           </select>
         </div>
@@ -622,7 +622,7 @@ const VIEW_TITLE = { orphan: 'カレンダーに無い棚卸', trend: '在庫金
 .dash-empty-desc { font-size: 13px; }
 
 .dash-picker { margin-bottom: 14px; }
-.dash-picker-label { display: block; font-size: 12px; color: #6b7280; margin-bottom: 4px; }
+.dash-picker-label { display: block; font-size: 12px; color: #4b5563; margin-bottom: 4px; }
 .dash-picker-select {
   width: 100%; padding: 10px 12px; font-size: 14px; border: 1px solid #d1d5db;
   border-radius: 10px; background: #fff; color: #111827; appearance: none;
@@ -638,7 +638,7 @@ const VIEW_TITLE = { orphan: 'カレンダーに無い棚卸', trend: '在庫金
 
 .dash-summary-head { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; flex-wrap: wrap; }
 .dash-summary-date { font-size: 13px; color: #6b7280; }
-.dash-designate { font-size: 11px; color: #9ca3af; margin-bottom: 8px; line-height: 1.5; }
+.dash-designate { font-size: 11px; color: #6b7280; margin-bottom: 8px; line-height: 1.5; }
 .dash-orphan-del { flex-shrink: 0; margin-left: 8px; min-height: 36px; padding: 4px 10px; border: 1.5px solid #fecaca; border-radius: 8px; background: #fff; color: #dc2626; font-size: 12px; font-weight: 800; cursor: pointer; }
 .dash-context { font-size: 12px; font-weight: 700; color: #4c6a72; margin-bottom: 10px; }
 .dash-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
@@ -655,8 +655,8 @@ const VIEW_TITLE = { orphan: 'カレンダーに無い棚卸', trend: '在庫金
 .dash-card.warn { border-color: #fde68a; background: #fffbeb; }
 .dash-card.warn .dash-card-value { color: #b45309; }
 .dash-card.off { cursor: default; background: #f9fafb; }
-.dash-card.off .dash-card-head { color: #9ca3af; }
-.dash-card.off .dash-card-sub { color: #9ca3af; }
+.dash-card.off .dash-card-head { color: #6b7280; }
+.dash-card.off .dash-card-sub { color: #6b7280; }
 .dash-weekday {
   font-size: 12px; font-weight: 700; padding: 1px 8px; border-radius: 10px;
   background: #ecfeff; color: #4338ca;
@@ -664,8 +664,8 @@ const VIEW_TITLE = { orphan: 'カレンダーに無い棚卸', trend: '在庫金
 .dash-weekday.sat { background: var(--primary-weak); color: var(--primary); }
 .dash-weekday.sun { background: #fef2f2; color: #dc2626; }
 .dash-total { font-size: 30px; font-weight: 800; color: #111827; letter-spacing: -0.5px; }
-.dash-total-muted { font-size: 20px; color: #9ca3af; }
-.dash-total-label { font-size: 12px; color: #9ca3af; margin-top: 2px; }
+.dash-total-muted { font-size: 20px; color: #6b7280; }
+.dash-total-label { font-size: 12px; color: #6b7280; margin-top: 2px; }
 .dash-diff { font-size: 13px; font-weight: 700; margin-top: 8px; }
 .dash-diff.up { color: #dc2626; }
 .dash-diff.down { color: var(--primary); }
@@ -678,15 +678,15 @@ const VIEW_TITLE = { orphan: 'カレンダーに無い棚卸', trend: '在庫金
 .dash-trend-bar-wrap { flex: 1; width: 100%; display: flex; align-items: flex-end; }
 .dash-trend-bar { width: 100%; background: linear-gradient(180deg, var(--primary-mid), var(--primary-border)); border-radius: 4px 4px 0 0; min-height: 4px; }
 .dash-trend-bar.sel { background: linear-gradient(180deg, #22d3ee, var(--primary)); }
-.dash-trend-label { font-size: 10px; color: #9ca3af; margin-top: 4px; }
+.dash-trend-label { font-size: 10px; color: #6b7280; margin-top: 4px; }
 .dash-trend-label.sel { color: var(--primary); font-weight: 700; }
-.dash-trend-note { text-align: right; font-size: 11px; color: #9ca3af; margin-top: 6px; }
+.dash-trend-note { text-align: right; font-size: 11px; color: #6b7280; margin-top: 6px; }
 
 .dash-genre-row { margin-bottom: 10px; }
 .dash-genre-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 3px; }
 .dash-genre-name { font-size: 13px; color: #374151; }
 .dash-genre-val { font-size: 13px; font-weight: 700; color: #111827; }
-.dash-genre-pct { font-size: 11px; color: #9ca3af; font-weight: 400; }
+.dash-genre-pct { font-size: 11px; color: #6b7280; font-weight: 400; }
 .dash-genre-bar-wrap { height: 8px; background: #f3f4f6; border-radius: 4px; overflow: hidden; }
 .dash-genre-bar { height: 100%; background: linear-gradient(90deg, #34d399, #059669); border-radius: 4px; }
 
@@ -695,12 +695,12 @@ const VIEW_TITLE = { orphan: 'カレンダーに無い棚卸', trend: '在庫金
 .dash-toggle button { border: none; background: none; padding: 6px 18px; font-size: 13px; border-radius: 6px; cursor: pointer; color: #6b7280; }
 .dash-toggle button.on { background: #fff; color: #111827; font-weight: 700; box-shadow: 0 1px 2px rgba(0,0,0,0.08); }
 .dash-toggle button:disabled { opacity: 0.4; cursor: not-allowed; }
-.dash-toggle-note { font-size: 11px; color: #9ca3af; }
+.dash-toggle-note { font-size: 11px; color: #6b7280; }
 .dash-slider-row { margin-bottom: 10px; }
 .dash-slider-label { display: flex; justify-content: space-between; font-size: 12px; color: #6b7280; margin-bottom: 4px; }
 .dash-slider-val { font-weight: 700; color: #374151; }
 .dash-slider { width: 100%; accent-color: var(--primary); }
-.dash-slider-hint { font-size: 11px; color: #9ca3af; margin: 4px 0 12px; }
+.dash-slider-hint { font-size: 11px; color: #6b7280; margin: 4px 0 12px; }
 
 .dash-alert-group { margin-top: 12px; }
 .dash-alert-head { font-size: 13px; font-weight: 700; margin-bottom: 6px; }
@@ -716,7 +716,7 @@ const VIEW_TITLE = { orphan: 'カレンダーに無い棚卸', trend: '在庫金
 .dash-alert-change.new { color: #047857; }
 .dash-alert-change.gone { color: #b45309; }
 .dash-alert-ratio { font-weight: 700; margin-left: 4px; }
-.dash-alert-empty { font-size: 13px; color: #9ca3af; text-align: center; padding: 16px 0; }
+.dash-alert-empty { font-size: 13px; color: #6b7280; text-align: center; padding: 16px 0; }
 
 .dash-note { font-size: 13px; color: #6b7280; text-align: center; }
 

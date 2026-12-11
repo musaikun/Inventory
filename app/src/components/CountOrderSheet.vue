@@ -134,13 +134,13 @@ function apply() {
 .co-cmp-h b { font-size: 13.5px; color: var(--text, #12303a); }
 .co-cmp-h small { font-size: 11.5px; font-weight: 800; color: #b45309; }
 .co-cmp-cols, .co-cmp-r { display: grid; grid-template-columns: 1fr 18px 1fr; gap: 4px; padding: 3px 10px; align-items: center; }
-.co-cmp-cols { font-size: 10.5px; font-weight: 800; color: #7d969c; }
+.co-cmp-cols { font-size: 10.5px; font-weight: 800; color: #587076; }
 .co-cmp-r { font-size: 13px; color: var(--text, #12303a); }
 .co-cmp-r span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .co-cmp-r .mv { background: #fef3c7; border-radius: 5px; padding: 1px 5px; font-weight: 800; }
 .co-ar { color: #94a3b8; text-align: center; }
 .co-same { margin: 0; font-size: 12px; color: var(--text-muted, #4c6a72); }
-.co-go:disabled { background: #e2e8f0; color: #7d969c; cursor: default; }
+.co-go:disabled { background: #e2e8f0; color: #587076; cursor: default; }
 .co-alt { align-self: center; min-height: 40px; border: none; background: none; color: var(--text-muted, #4c6a72); font-size: 12.5px; text-decoration: underline; cursor: pointer; }
 .co-grp { background: var(--surface, #fff); border: 1px solid var(--border, #d6e6ea); border-radius: 14px; overflow: hidden; }
 .co-grp-h { display: flex; align-items: center; gap: 8px; padding: 8px 10px; background: #dbeafe; }
@@ -152,7 +152,7 @@ function apply() {
 .co-who { flex: none; font-size: 11px; font-weight: 800; padding: 2px 8px; border-radius: 999px; background: #fff7ed; color: #c2410c; }
 .co-row { width: 100%; display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 12px; border: none; border-top: 1px solid var(--border, #d6e6ea); background: none; color: var(--text, #12303a); font-size: 14px; text-align: left; cursor: pointer; }
 .co-row.sel { background: var(--primary-weak, #ecfeff); }
-.co-n { flex: none; width: 20px; text-align: right; font-size: 11.5px; color: #7d969c; }
+.co-n { flex: none; width: 20px; text-align: right; font-size: 11.5px; color: #587076; }
 .co-item { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .co-multi { flex: none; font-size: 11px; font-weight: 800; color: #a16207; background: #fef3c7; padding: 2px 8px; border-radius: 999px; }
 .co-cutbar { display: flex; align-items: center; gap: 8px; padding: 6px 10px; background: var(--primary-weak, #ecfeff); border-top: 1px dashed var(--primary); }

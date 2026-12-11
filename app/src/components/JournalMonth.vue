@@ -171,9 +171,11 @@ const ST_LABEL = { y: '全部済み', p: '一部', x: 'やり残し', f: '予定
         v-for="c in cells" :key="c.key" type="button"
         :class="['jm-c', { out: !c.inMonth, sun: c.sun, sat: c.sat, today: c.key === today, sel: c.key === selected }]"
         :style="{ gridRow: c.row + 1, gridColumn: c.col + 1 }"
-        :aria-label="`${c.key}${ST_LABEL[c.info.st] ? ` ${ST_LABEL[c.info.st]}` : ''}`"
+        :data-date="c.key"
         @click="emit('pick', c.key, { col: c.col, row: c.row, rows: c.rows })"
       >
+        <!-- 読み上げの日付と状態は中の文字で渡す（aria-label にすると見える数字・札と名前が食い違う → axe） -->
+        <span class="vh">{{ c.key }}{{ ST_LABEL[c.info.st] ? ` ${ST_LABEL[c.info.st]}` : '' }} </span>
         <span class="dr"><span class="n">{{ c.day }}</span><span v-if="c.hol" class="hol">{{ c.hol }}</span></span>
         <span v-if="lanesH(c.row)" class="lanes" :style="{ height: lanesH(c.row) + 'px' }"></span>
         <span v-for="(t, i) in shownTags(c.info.tags)" :key="i" :class="['tag', t.kind, { fut: t.future }]">{{ t.label }}</span>
@@ -259,7 +261,7 @@ const ST_LABEL = { y: '全部済み', p: '一部', x: 'やり残し', f: '予定
 .jm-mo-it.ev .t { border-left-color: #c2410c; }
 .jm-mo-it .d { flex: none; font-size: 12px; color: var(--text-muted); }
 .jm-c .n { display: grid; place-items: center; min-width: 22px; height: 22px; font-size: 13px; font-weight: 800; }
-.jm-c.out .n { color: #a9b8bf; }
+.jm-c.out .n { color: #587076; font-weight: 600; }
 .jm-c.sun .n { color: #c62828; } .jm-c.sat .n { color: #1d4ed8; }
 .jm-c.today .n { border-radius: 50%; background: var(--primary, #0e7490); color: #fff; }
 .jm-c .hol { font-size: 8px; font-weight: 800; color: #c2410c; line-height: 1.1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }

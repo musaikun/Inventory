@@ -197,7 +197,7 @@ const digits = v => v.replace(/\D/g, '').slice(0, 6)
 .sj-input:focus { outline: none; border-color: var(--primary, #0e7490); }
 .sj-hint { margin: 0; font-size: 12px; color: #4c6a72; line-height: 1.6; }
 .sj-p { margin: 0; font-size: 14px; color: #3d5a62; line-height: 1.7; text-align: center; }
-.sj-small { font-size: 12px; color: #7d969c; }
+.sj-small { font-size: 12px; color: #587076; }
 .sj-err { margin: 0; font-size: 13px; font-weight: 700; color: #b91c1c; text-align: center; }
 .sj-wait { font-size: 40px; text-align: center; }
 .sj-ok { width: 64px; height: 64px; margin: 0 auto; border-radius: 50%; background: #16a34a; color: #fff; font-size: 34px; font-weight: 900; display: flex; align-items: center; justify-content: center; animation: sj-pop .4s cubic-bezier(.2,1.6,.4,1); }

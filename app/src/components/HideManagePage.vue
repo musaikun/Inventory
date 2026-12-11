@@ -129,7 +129,7 @@ onUnmounted(() => { clearTimeout(_settleT); clearTimeout(_okT) })
     </header>
     <ModeTabs v-model="tab" class="hm-tabs" :tabs="TABS" :progress="tabProgress" label="非表示の種類" />
 
-    <div ref="trackEl" class="hm-body" @touchstart.passive="edgeTouchStart" @touchend="edgeTouchEnd" @touchcancel="edgeTouchEnd" @scroll.passive="onTrackScroll">
+    <div ref="trackEl" class="hm-body" tabindex="0" @touchstart.passive="edgeTouchStart" @touchend="edgeTouchEnd" @touchcancel="edgeTouchEnd" @scroll.passive="onTrackScroll">
       <section v-for="k in KEYS" :key="k" class="hm-pane" :data-k="k" :inert="tab !== k || undefined">
         <div class="hm-list">
           <p v-if="!rowsOf(k).length" class="hm-empty">{{ k === 'cand' ? '非表示の候補はありません' : '非表示の品目はありません' }}</p>
@@ -163,10 +163,11 @@ onUnmounted(() => { clearTimeout(_settleT); clearTimeout(_okT) })
 .hm-back { text-align: left; border: none; background: none; color: var(--primary, #0e7490); font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; padding: 4px 2px; }
 .hm-h b { flex: 1; text-align: center; font-size: 16px; font-weight: 800; color: #12303a; }
 .hm-body { flex: 1; min-height: 0; display: flex; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; overscroll-behavior-x: contain; scrollbar-width: none; }
+.hm-body:focus:not(:focus-visible) { outline: none; }
 .hm-body::-webkit-scrollbar { display: none; }
 .hm-pane { flex: 0 0 100%; width: 100%; min-height: 0; display: flex; flex-direction: column; scroll-snap-align: start; scroll-snap-stop: always; }
 .hm-list { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior-y: contain; padding: 6px 12px 20px; display: grid; gap: 6px; align-content: start; }
-.hm-empty { margin: 24px 0; text-align: center; font-size: 13px; color: #7d969c; }
+.hm-empty { margin: 24px 0; text-align: center; font-size: 13px; color: #587076; }
 .hm-all { justify-self: end; border: none; background: none; color: var(--primary, #0e7490); font: inherit; font-size: 13px; font-weight: 700; padding: 4px 2px; cursor: pointer; }
 .hm-row { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 12px; background: #fff; border: 1.5px solid #d6e6ea; cursor: pointer; }
 .hm-row.on { border-color: var(--primary, #0e7490); background: #e3f2f6; }

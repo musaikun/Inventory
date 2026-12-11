@@ -481,7 +481,7 @@ onMounted(() => {
 .hc-key-i { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; font-weight: 700; color: #4c6a72; }
 
 /* 実績マーカーは種別ごとの色のドット（User 2026-10-13。以前は回転する★。光らせるのは 10-14 にやめた）。日付選びと同じ色 */
-.dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: currentColor; color: #7d969c; flex: none; }
+.dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: currentColor; color: #587076; flex: none; }
 .dot-stock { color: #0e7490; }
 .dot-order { color: #ea580c; }
 .dot-in    { color: #16a34a; }

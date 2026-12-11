@@ -75,7 +75,7 @@ function actionClass(a) {
 .ih-list { display: flex; flex-direction: column; border: 1px solid #d6e6ea; border-radius: 10px; overflow: hidden; }
 .ih-row { display: flex; align-items: center; gap: 8px; padding: 9px 12px; font-size: 13px; border-bottom: 1px solid #edf5f7; }
 .ih-row:last-child { border-bottom: none; }
-.ih-when { font-size: 11.5px; color: #7d969c; font-variant-numeric: tabular-nums; flex-shrink: 0; }
+.ih-when { font-size: 11.5px; color: #587076; font-variant-numeric: tabular-nums; flex-shrink: 0; }
 .ih-by { flex: 1; min-width: 0; color: #12303a; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ih-act { font-size: 11px; font-weight: 800; color: #4c6a72; flex-shrink: 0; }
 .ih-act.act-new { color: #059669; }

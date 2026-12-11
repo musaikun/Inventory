@@ -373,7 +373,7 @@ async function onUndo() {
   border: 1px solid #d6e6ea; border-radius: 10px; padding: 8px 4px; background: #fff;
 }
 .count-num   { font-size: 20px; font-weight: 800; line-height: 1; }
-.count-label { font-size: 11px; font-weight: 700; color: #7d969c; text-align: center; }
+.count-label { font-size: 11px; font-weight: 700; color: #587076; text-align: center; }
 .count-cell.add  .count-num { color: #16a34a; }
 .count-cell.upd  .count-num { color: var(--primary, #0e7490); }
 .count-cell.skip .count-num { color: #b45309; }
@@ -405,14 +405,14 @@ async function onUndo() {
 .skip-row:last-child { border-bottom: none; }
 .skip-line   { color: #1f3d45; font-weight: 800; min-width: 88px; }
 .skip-name   { color: #3d5a62; }
-.skip-reason { color: #7d969c; margin-left: auto; }
+.skip-reason { color: #587076; margin-left: auto; }
 
 .policy-note { font-size: 12px; color: #3d5a62; line-height: 1.6; margin: 0 0 12px; }
 .policy-note.undo-failed { color: #b91c1c; font-weight: 700; }
 
 .batch-line { font-size: 12px; color: #4c6a72; margin: 0 0 10px; line-height: 1.6; }
 .batch-id { color: #1f3d45; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; word-break: break-all; }
-.batch-note { display: block; color: #7d969c; }
+.batch-note { display: block; color: #587076; }
 
 .warn-inline {
   background: #fffbeb; border: 1px solid #fde68a; border-radius: 10px;
@@ -426,8 +426,8 @@ async function onUndo() {
 .err-line { color: #b45309; font-weight: 800; min-width: 56px; }
 .err-col  { color: #1f3d45; }
 .err-val  { color: #7f1d1d; font-weight: 700; word-break: break-all; }
-.err-why  { color: #7d969c; }
-.err-more { font-size: 12px; color: #7d969c; margin: 4px 0 0; }
+.err-why  { color: #587076; }
+.err-more { font-size: 12px; color: #587076; margin: 4px 0 0; }
 .err-ack {
   display: flex; align-items: center; gap: 8px;
   font-size: 13px; font-weight: 700; color: #7f1d1d; margin-top: 8px; cursor: pointer;

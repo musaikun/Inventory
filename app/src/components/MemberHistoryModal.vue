@@ -160,7 +160,7 @@ function fmtTime(ts) {
 .member-left {
   font-size: 10px;
   font-weight: 700;
-  color: #7d969c;
+  color: #587076;
   background: #edf5f7;
   border-radius: 6px;
   padding: 2px 7px;
@@ -179,7 +179,7 @@ function fmtTime(ts) {
 
 .member-empty {
   text-align: center;
-  color: var(--text-muted, #7d969c);
+  color: var(--text-muted, #587076);
   font-size: 13px;
   padding: 32px 0;
 }

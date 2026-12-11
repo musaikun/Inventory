@@ -227,7 +227,7 @@ function resetReorder(item) { emit('setReorder', item, '') }
   font-size: 20px; font-weight: 800; color: #1f3d45; cursor: pointer;
 }
 .ob-step-val { min-width: 64px; text-align: center; font-size: 16px; font-weight: 800; color: #12303a; }
-.ob-note { font-size: 11px; color: #7d969c; margin-top: 4px; }
+.ob-note { font-size: 11px; color: #587076; margin-top: 4px; }
 .ob-link {
   border: none; background: none; padding: 6px 0; min-height: 32px;
   color: #0e7490; font-size: 12px; font-weight: 700; cursor: pointer;
@@ -253,21 +253,21 @@ function resetReorder(item) { emit('setReorder', item, '') }
 .ob-badge.assumed { background: #fef3c7; color: #92400e; }
 .ob-badge.actual  { background: #dcfce7; color: #166534; }
 .ob-badge.manual  { background: #fee2e2; color: #b91c1c; }
-.ob-badge.none    { background: #edf5f7; color: #7d969c; }
+.ob-badge.none    { background: #edf5f7; color: #587076; }
 
-.ob-empty { padding: 24px 8px; text-align: center; color: #7d969c; font-size: 13px; }
+.ob-empty { padding: 24px 8px; text-align: center; color: #587076; font-size: 13px; }
 .ob-group-name { font-size: 11.5px; font-weight: 800; color: #4c6a72; padding: 10px 2px 2px; }
 .ob-row { display: flex; align-items: center; gap: 8px; padding: 9px 2px; border-top: 1px solid #edf5f7; }
 .ob-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
 .ob-item { font-size: 13.5px; font-weight: 700; color: #1f3d45; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ob-basis { font-size: 10.5px; color: #7d969c; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ob-basis { font-size: 10.5px; color: #587076; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ob-basis.none { color: #bfd6dc; }
 .ob-reset { flex-shrink: 0; font-size: 11px; }
-.ob-unit { flex-shrink: 0; font-size: 11px; color: #7d969c; width: 26px; }
+.ob-unit { flex-shrink: 0; font-size: 11px; color: #587076; width: 26px; }
 
 .btn { width: 100%; border: none; border-radius: 10px; padding: 13px; font-size: 14px; font-weight: 800; cursor: pointer; }
 .btn-primary { background: var(--btn-bg); color: var(--btn-fg); }
 .btn-secondary { background: #edf5f7; color: #1f3d45; }
 .ob-close { margin-top: 14px; }
-.ob-off { display: block; margin: 8px auto 0; color: #7d969c; }
+.ob-off { display: block; margin: 8px auto 0; color: #587076; }
 </style>

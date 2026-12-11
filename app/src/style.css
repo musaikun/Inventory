@@ -260,7 +260,7 @@ body[data-view="session"] .voice-section { padding: 12px 12px 10px; }
 
 .sync-participant-chip.left {
   background: #edf5f7;
-  color: #7d969c;
+  color: #587076;
 }
 .sync-participant-chip.left:hover { border-color: #bfd6dc; }
 
@@ -724,7 +724,7 @@ body[data-view="session"] .voice-section { padding: 12px 12px 10px; }
 .undo-btn:active { background: #d6e6ea; }
 .undo-x {
   flex-shrink: 0; min-width: 32px; min-height: 40px; border: none; background: none;
-  color: #7d969c; font-size: 14px; cursor: pointer; -webkit-tap-highlight-color: transparent;
+  color: #587076; font-size: 14px; cursor: pointer; -webkit-tap-highlight-color: transparent;
 }
 
 /* ── PWA 更新バナー ── */
@@ -997,3 +997,6 @@ body[data-view="session"] .voice-section { padding: 12px 12px 10px; }
 }
 .app-fab svg { width: 28px; height: 28px; }
 .app-fab:active { transform: scale(.96); }
+
+/* 見せずに読み上げだけに渡す文字（ボタンの名前を見える文字から作るとき。aria-label だと見える文字と食い違う → axe） */
+.vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
