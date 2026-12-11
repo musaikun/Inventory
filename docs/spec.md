@@ -4,7 +4,7 @@ status: 現行
 covers:
   - worker/migrations
   - app/src/App.vue
-reviewed: 2026-12-10
+reviewed: 2026-12-11
 ---
 
 # 飲食店棚卸管理システム — 開発者向け仕様書

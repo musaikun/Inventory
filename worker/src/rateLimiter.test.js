@@ -149,3 +149,29 @@ describe('cleanupExpiredSecurityRecords', () => {
     await expect(cleanupExpiredSecurityRecords(createMockD1(), 'invalid')).rejects.toThrow('Invalid cleanup time')
   })
 })
+
+describe('kind ごとの上限と、D1 が壊れたとき', () => {
+  it('運用の口（ops）は10回、エラーの報告（errors）は30回で止める', async () => {
+    const db = createMockD1()
+    for (let i = 0; i < 9; i++) await recordIpFail(db, '1.2.3.4', 'ops', { quiet: true })
+    expect(await isIpBlocked(db, '1.2.3.4', 'ops')).toBe(false)
+    await recordIpFail(db, '1.2.3.4', 'ops')
+    expect(await isIpBlocked(db, '1.2.3.4', 'ops')).toBe(true)
+    for (let i = 0; i < 29; i++) await recordIpFail(db, '1.2.3.4', 'errors', { quiet: true })
+    expect(await isIpBlocked(db, '1.2.3.4', 'errors')).toBe(false)
+    await recordIpFail(db, '1.2.3.4', 'errors', { quiet: true })
+    expect(await isIpBlocked(db, '1.2.3.4', 'errors')).toBe(true)
+  })
+
+  it('D1 が読めない・書けないときはアプリを止めない（フェイルオープン）', async () => {
+    const broken = { prepare() { throw new Error('no such table') } }
+    expect(await isIpBlocked(broken, '1.2.3.4', 'login')).toBe(false)
+    await expect(recordIpFail(broken, '1.2.3.4', 'login')).resolves.toBeUndefined()
+  })
+
+  it('日次の掃除は、片方でも消せなければ失敗にする（消えたことにしない）', async () => {
+    const db = createMockD1()
+    db.batch = async () => [{ success: true, meta: { changes: 1 } }, { success: false }]
+    await expect(cleanupExpiredSecurityRecords(db, Date.now())).rejects.toThrow('Security record cleanup failed')
+  })
+})
