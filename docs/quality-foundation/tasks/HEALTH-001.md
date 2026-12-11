@@ -60,7 +60,9 @@
 - [ ] **2. 守り**（2026-12-11 に着手・User「phase をすべて終わらせる」）。済み: 関門の定義の変更の検知（`gate-watch`・CICD-01 ②）、DX-01、
   定時が来ない日の測定（関門の後に1日1回）、不合格4つ（DX-02・CICD-07・SUPP-04・QA-08）、
   G-SEC-2（Worker）・G-DATA-1 を Production Backend の preflight へ（`scripts/health/preflight.mjs`・migration の台帳 `quality/migration-ledger.json`。基準値 53本）。
-  残り（Claude）: GitHub の安全設定とアラートの読み取り（SEC-01・SEC-09・SEC-10）、actionlint（CICD-06）、不具合の型（CODE-03）。
+  CodeQL の alert（SEC-01）・gitleaks（SEC-09 の差分と全履歴）・actionlint（CICD-06）・人の確認の読み込み（SEC-10）。
+  残り（Claude）: 不具合の型（CODE-03。既存の `toISOString().slice(0, 10)` 約10か所の仕分けが要る）。
+  User の判断待ち: gitleaks の誤検知1件（2026-04 の commit の localStorage のキーの名前）を除外に足すか、secret scanning の alert を読む鍵（SEC-09.alerts）
   残り（User）: GitHub の設定（下）
   - 計画: develop のルールセット（force push・削除の禁止）と関門の定義ファイルの変更の検知、GitHub の設定（secret scanning・push protection・Dependabot alerts・CodeQL。**User の操作**）、
   Scorecard・gitleaks・actionlint、ESLint の不具合の型、G-SEC-2・G-DATA-1 を preflight と関門へ、Actions の SHA 固定、下の「見つけたこと」の修正

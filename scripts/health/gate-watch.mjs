@@ -54,10 +54,12 @@ if (dry) {
   for (const c of gateChanges(root, { since: '7 days ago' })) console.log(`${c.sha.slice(0, 8)} ${c.time} ${c.files.join(', ')}`)
   process.exit(0)
 }
-const { issue: i, created } = issue()
+const { issue: i } = issue()
 const seen = new Set(comments(i.number).flatMap((c) => c.body.match(/\b[0-9a-f]{40}\b/g) ?? []))
-// 初めて issue を作った回は直近1日だけ（それより前は検知器が無かった）
-const found = gateChanges(root, { since: created ? '1 day ago' : '7 days ago' }).filter((c) => !seen.has(c.sha))
+// 見る範囲は直近7日。ただし issue を作った日の前日より前は見ない（検知器が無かった時期の変更を後から並べない）
+const DAY = 86400000
+const since = new Date(Math.max(Date.parse(i.created_at) - DAY, Date.now() - 7 * DAY)).toISOString()
+const found = gateChanges(root, { since }).filter((c) => !seen.has(c.sha))
 if (!found.length) { console.log('関門の定義の変更: 新しいもの無し'); process.exit(0) }
 const lines = found.slice(0, 50).map((c) => `- \`${c.sha}\`（${c.time}）: ${c.files.slice(0, 15).map((f) => `\`${f}\``).join('・')}${c.files.length > 15 ? ` ほか${c.files.length - 15}件` : ''}`)
 send('POST', `repos/${repo}/issues/${i.number}/comments`, { body: [`**関門の定義が変わった**（${found.length}件）。関門が弱まっていないかを見る`, '', ...lines, found.length > 50 ? `ほか ${found.length - 50}件` : ''].join('\n') })

@@ -36,6 +36,7 @@ jobs:
       contents: read
       actions: read    # 関門の run と E2E の記録を読む
       issues: write    # label `health` の issue を1本だけ書き換える
+      security-events: read   # CodeQL の alert を読む（SEC-01）
     steps:
       # 関門の後に起きた回は、その日にもう測っていれば何もしない（1日1回）
       - name: Once a day
@@ -69,6 +70,20 @@ jobs:
         run: |
           npm ci --prefix app
           npm ci --prefix worker
+
+      # gitleaks（SEC-09）と actionlint（CICD-06）。版を固定し、Go の checksum DB（sum.golang.org）で中身を確かめて入れる
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        if: steps.once.outputs.go == 'true'
+        with:
+          go-version: '1.25.x'
+          cache: false
+
+      - name: Install gitleaks and actionlint
+        if: steps.once.outputs.go == 'true'
+        run: |
+          go install github.com/zricethezav/gitleaks/v8@v8.30.1
+          go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
 
       - name: Rubric and scorer tests
         if: steps.once.outputs.go == 'true'

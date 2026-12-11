@@ -158,7 +158,8 @@ Worker が消えても（2026-09-18 Pro Review）、許可 origin がずれて�
 
 - 集める → 採点 → `latest.json`・`runs/<日付>.json`・`HEALTH.md` を R2 の `pantops-docs/health/` へ（Obsidian で読む）。鍵が無ければ置かずに緑で終わる
 - label `health` の issue 1件に、総合の点・領域の点・ゲートの状態・不合格の項目 ID・未確認の件数だけを書く（中身は書かない → D-057）
-- 読むだけ（`contents: read`・`actions: read`。`issues: write` は job だけ）。本番の D1・Worker・画面に触れず、commit もしない
+- 読むだけ（`contents: read`・`actions: read`・`security-events: read`（CodeQL の alert）。`issues: write` は job だけ）。本番の D1・Worker・画面に触れず、commit もしない
+- gitleaks（全履歴・`--redact`）と actionlint は、版を固定して `go install` で入れる（Go の checksum DB で中身を確かめる）。版を上げるのは workflow の1行
 - 点が低くても run は赤くしない。赤は「測れなかった」（基準の検査の失敗・採点の script の失敗）
 - GitHub の定時は遅れたり飛ばされたりする（2026-12-10 の初回は来なかった）。関門（Develop Pages Preview）が通った後にも起き、その日（UTC）にまだ測っていなければ、関門が通った commit を測る
 

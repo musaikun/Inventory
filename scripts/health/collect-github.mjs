@@ -1,6 +1,7 @@
 // 品質の測定: GitHub の API で読む証拠（HEALTH-001 Phase 1）。gh CLI を使う（Actions では GH_TOKEN）。読むだけ。
 import { run, evidence } from './collect-repo.mjs'
 import { gateChanges, isGateFile } from './gate-files.mjs'
+import { codeScanningEvidence } from './collect-security.mjs'
 
 const DAY = 86400000
 // 新しい gh は端末の制御文字を含む応答（job の記録）を拒むので、使える版では許す（古い版はこの flag を知らない）
@@ -82,6 +83,15 @@ export function collectGithub({ repo, sha, now, root, gate = 'develop-preview.ym
     for (const [name, e] of Object.entries(w)) out.push(evidence(`CICD-01.${name}`, e.value, { sha, now: e.at, provenance: 'read', run_id: e.run_id }))
   } catch (e) {
     for (const name of ['detector', 'events', 'trial']) out.push(evidence(`CICD-01.${name}`, { why: String(e.message ?? e).slice(0, 200) }, { sha, now, status: 'error' }))
+  }
+
+  // SEC-01: CodeQL の開いた critical・high（全件と、その SHA の解析で新しく出たもの）。有効でない・権限が無いときは error
+  collected.push('SEC-01.open', 'SEC-01.diff')
+  try {
+    const c = codeScanningEvidence({ repo, sha, api })
+    for (const [name, e] of Object.entries(c)) out.push(evidence(`SEC-01.${name}`, e.value, { sha, now, provenance: 'read' }))
+  } catch (e) {
+    for (const name of ['open', 'diff']) out.push(evidence(`SEC-01.${name}`, { why: String(e.message ?? e).slice(0, 200) }, { sha, now, status: 'error' }))
   }
 
   // その SHA の関門（develop-preview）の run

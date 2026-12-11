@@ -182,12 +182,17 @@ reviewed: 2026-12-11
 | `scripts/health/run.mjs` | 集める → 採点 → `latest.json`・`runs/<日時>Z-<SHA>.json`（証拠つき・上書きしない）・`HEALTH.md` を書く。`--issue` で label `health` の issue を書き換える |
 | `scripts/health/check-skips.mjs` | QA-09 を関門（develop-preview・ci）で数秒で回す |
 | `scripts/health/gate-files.mjs`・`gate-watch.mjs` | 関門を決めるファイルの一覧と、その変更の事後検知（CICD-01 ②。`gate-watch.yml`） |
+| `scripts/health/collect-security.mjs` | CodeQL の alert（SEC-01。Actions の token で読む）・gitleaks（SEC-09 の差分と全履歴。規則の ID と commit の頭だけ残す）・actionlint（CICD-06）・人の確認（`quality/attestations.json`） |
 | `scripts/health/migrations.mjs` | データを失う migration（DROP・DELETE・RENAME）の台帳 `quality/migration-ledger.json` との照合（DATA-01）。基準値（本番に当てた53本）は中身ごと固定 |
 | `scripts/health/preflight.mjs` | 本番 Worker の反映前の関門（G-SEC-2 の worker・G-DATA-1）を release の場面で採点し、合格でなければ止める（Production Backend の preflight と apply） |
 | `scripts/health/report.mjs` | `HEALTH.md`（中身まで）と issue の本文（点・件数・ID だけ） |
 | `.github/workflows/quality-measure.yml` | 毎日 21:41 UTC に develop の HEAD を測り、R2 の `pantops-docs/health/` へ写す（`rclone copy`） |
 
-- 手元で測る: `node scripts/health/run.mjs --out .health`（`.health/` は git に入れない。`--no-github`・`--no-audit` で外せる）
+- 手元で測る: `node scripts/health/run.mjs --out .health`（`.health/` は git に入れない。`--no-github`・`--no-audit`・`--no-security` で外せる。
+  gitleaks・actionlint が PATH に無ければ、その部分は検査の失敗になる）
+- 人の確認（API で見えない設定など）: `quality/attestations.json` に1件 `{ part, value, by, at, ref }`。`value` は機械の証拠と同じ形（例: SEC-10 は
+  `{ pass, secret_scanning, push_protection, dependabot_alerts, codeql }`）。鮮度は部分の頻度で切れる（SEC-10 は月1）。User が確かめたことだけを書く
+- 読めないもの: GitHub secret scanning の alert（SEC-09.alerts）は Actions の token では読めない。読むには読み取りだけの鍵が要る（User の承認）。それまでは欠測
 - テスト: `node --test scripts/health/*.test.mjs`（採点の固定データと、集め方の固定ファイル・偽の API）
 - 許す差の一覧: QA-08 は `quality/e2e-config-allow.json`、QA-09 は `quality/test-skips.json`（どちらも理由つき。QA-09 は期限も）
 - 近似: SUPP-01 は成果物ごとの `npm audit --omit=dev`（`deps_scope` の build の出力との照合は Phase 2）。
