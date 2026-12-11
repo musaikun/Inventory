@@ -4,6 +4,7 @@ status: 将来設計
 covers:
   - app/src/composables/useOrders.js
   - app/src/composables/useMovements.js
+reviewed: 2026-12-11
 ---
 
 # 発注アシスト＆分析基盤 設計（たたき台 v1）
