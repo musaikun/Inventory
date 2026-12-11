@@ -31,7 +31,7 @@ const sha = execSync('git rev-parse HEAD', { cwd: root }).toString().trim()
 const started = new Date().toISOString()
 const parts = [collectRepo({ root, sha, now: started })]
 let assumptions = { 'A-1': { holds: null } }
-if (!flag('--no-github')) { const g = collectGithub({ repo, sha, now: started }); parts.push(g); assumptions = g.assumptions }
+if (!flag('--no-github')) { const g = collectGithub({ repo, sha, now: started, root }); parts.push(g); assumptions = g.assumptions }
 if (!flag('--no-audit')) parts.push(collectAudit({ root, sha, now: started, rubric, acceptedRisks }))
 const evidence = parts.flatMap((p) => p.evidence)
 const collected = parts.flatMap((p) => p.collected)

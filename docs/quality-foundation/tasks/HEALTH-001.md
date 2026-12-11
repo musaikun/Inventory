@@ -57,7 +57,11 @@
     日次の報告の先頭に基準・採点・許可の一覧の直近2日の変更、関門に基準の検査・採点のテスト・QA-09（`check-skips.mjs`）、
     測定の成否（集めた部分・検査の失敗・証拠なし）を点と別に、1回の記録を上書きしない名前にして sha256 を issue に。
     指摘のうち証拠の鮮度・点と確認率の分離・日次と公開の分離・標準との対応（`refs`）は実装・設計済みだった
-- [ ] **2. 守り**: develop のルールセット（force push・削除の禁止）と関門の定義ファイルの変更の検知、GitHub の設定（secret scanning・push protection・Dependabot alerts・CodeQL。**User の操作**）、
+- [ ] **2. 守り**（2026-12-11 に着手・User「phase をすべて終わらせる」）。済み: 関門の定義の変更の検知（`gate-watch`・CICD-01 ②）、DX-01、
+  定時が来ない日の測定（関門の後に1日1回）、不合格4つ（DX-02・CICD-07・SUPP-04・QA-08）。
+  残り（Claude）: G-SEC-2・G-DATA-1 を preflight へ、GitHub の安全設定とアラートの読み取り（SEC-01・SEC-09・SEC-10）、actionlint（CICD-06）、不具合の型（CODE-03）。
+  残り（User）: GitHub の設定（下）
+  - 計画: develop のルールセット（force push・削除の禁止）と関門の定義ファイルの変更の検知、GitHub の設定（secret scanning・push protection・Dependabot alerts・CodeQL。**User の操作**）、
   Scorecard・gitleaks・actionlint、ESLint の不具合の型、G-SEC-2・G-DATA-1 を preflight と関門へ、Actions の SHA 固定、下の「見つけたこと」の修正
 - [ ] **3. 画面の品質と本番の実測**: axe（撮影に足す）・Lighthouse CI・coverage・WebKit の smoke・bundle の予算。
   本番の実測（D11・D12。ChatGPT の見直しで予定に入れた）: 本番エラーの件数（Ops report の口を使い回す・OBS-02）、死活（health-check の結果・OBS-01）、
@@ -74,7 +78,7 @@
 | develop が保護されていない | `protected: false`・必須チェック空・ルールセット空。関門の workflow を develop への push で変えられ、その push で本番の画面が出る | CICD-01・G-CHG-1 |
 | 本番依存の high 2件 → 1件 | `npm audit --omit=dev`（app）: dompurify（posthog-js 経由）は 2026-12-10 に 3.5.1 へ上げて解消（lockfile だけ）。残る pdfjs-dist は受容済み | SUPP-01・G-SEC-2 |
 | 関門の E2E の設定が本番と違う（2026-12-11 に直した） | E2E は `CONFIG_SPLIT=on`（`e2e/scripts/start-worker.sh`）、本番の `wrangler.toml` は `dual` → E2E を dual に、on は容量のテストだけ別に | QA-08 |
-| E2E の起動が確かめずに消す | `start-worker.sh` が `E2E_STATE_DIR` のフォルダを確かめずに `rm -rf` | DX-01 |
+| E2E の起動が確かめずに消す（2026-12-11 に直した） | `start-worker.sh` が `E2E_STATE_DIR` のフォルダを確かめずに `rm -rf` → `clean-state.sh` が e2e/ の下か `e2e-state*` だけを消す（テストあり） | DX-01 |
 | 手元と CI の差（2026-12-11 に直した） | `.nvmrc`・`engines` が無い（CI は Node 24）→ `.nvmrc` を 24 に。（Worker の ESLint の `dist/` は誤りだった: Worker は `dist/` を作らず、出力の `.wrangler/` は除外済み。試しの測定で確かめた） | DX-02 |
 | Actions の固定（2026-12-11 に直した） | `uses:` 44箇所すべてタグ指定 → 46箇所を commit の SHA に（後ろに `# vN.x.y`。Upstream watch はこの注記でメジャーを見る） | SUPP-04 |
 | workflow の権限（2026-12-11 に直した） | 5本の最上位に write → write は要る job にだけ | CICD-07 |

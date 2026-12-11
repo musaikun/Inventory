@@ -5,7 +5,8 @@ import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, dirname } from 'node:path'
 import { collectRepo, topBlock } from './collect-repo.mjs'
-import { collectGithub, specGreen } from './collect-github.mjs'
+import { collectGithub, specGreen, gateWatchEvidence } from './collect-github.mjs'
+import { isGateFile } from './gate-files.mjs'
 import { auditFindings, parseAudit } from './collect-audit.mjs'
 
 const now = '2026-12-10T00:00:00Z'
@@ -130,4 +131,41 @@ test('npm audit が動かない・空・形が違う → error（「0件・成�
   assert.throws(() => parseAudit({ code: 1, stdout: '  ', out: '' }), /動かない/)
   assert.throws(() => parseAudit({ code: 0, stdout: '{}', out: '' }), /形が違う/)
   assert.throws(() => parseAudit({ code: 1, stdout: JSON.stringify({ error: { summary: 'network' } }), out: '' }), /network/)
+})
+
+test('関門のファイルの一覧: 検知器・採点・基準・E2E の core・設定・scripts を含み、画面のコードは含まない', () => {
+  for (const p of ['.github/workflows/gate-watch.yml', 'scripts/health/gate-watch.mjs', 'scripts/health/score.mjs', 'quality/rubric.json', 'quality/test-skips.json',
+    'e2e/tests/core/capacity.spec.js', 'e2e/scripts/start-worker.sh', 'e2e/playwright.config.js', 'app/eslint.config.mjs', 'app/vitest.config.js', '.nvmrc']) assert.ok(isGateFile(p), p)
+  for (const p of ['app/src/App.vue', 'worker/src/index.js', 'docs/ci-cd.md', 'e2e/tests/ui/x.spec.js', 'app/package.json']) assert.ok(!isGateFile(p), p)
+})
+
+test('CICD-01 ②: 検知器の最後の成功・24時間以内の通知・試しを読む（検知器より前と24時間たたない変更は数えない）', () => {
+  const now = '2026-12-20T00:00:00Z'
+  const C = (sha, time) => ({ sha: sha.repeat(40).slice(0, 40), time, files: ['quality/rubric.json'] })
+  const changes = [
+    C('a', '2026-12-19T12:00:00Z'), // 24時間たっていない → 観測中
+    C('b', '2026-12-18T00:00:00Z'), // 6時間後に通知 → 間に合った
+    C('c', '2026-12-16T00:00:00Z'), // 30時間後に通知 → 遅れ
+    C('d', '2026-12-15T00:00:00Z'), // 通知なし
+    C('e', '2026-12-01T00:00:00Z'), // 検知器より前 → 数えない
+  ]
+  const comments = [
+    { created_at: '2026-12-18T06:00:00Z', body: `- \`${changes[1].sha}\`` },
+    { created_at: '2026-12-17T06:00:00Z', body: `- \`${changes[2].sha}\`` },
+    { created_at: '2026-12-12T00:00:00Z', body: '<!-- gate-watch-trial -->\n試し' },
+  ]
+  const api = (p) => {
+    if (p.includes('gate-watch.yml/runs')) return { workflow_runs: [{ id: 5, updated_at: '2026-12-19T23:00:00Z' }] }
+    if (p.includes('labels=gate-change')) return [{ number: 3, created_at: '2026-12-10T00:00:00Z' }]
+    if (p.includes('/issues/3/comments')) return comments
+    throw new Error(p)
+  }
+  const w = gateWatchEvidence({ repo: 'o/r', now, api, changes })
+  assert.equal(w.detector.at, '2026-12-19T23:00:00Z')
+  assert.equal(w.detector.value.watches_itself, true)
+  assert.equal(w.trial.at, '2026-12-12T00:00:00Z')
+  assert.deepEqual(w.events.value, { pass: false, checked: 3, observing: 1, missing: ['dddddddd'], late: ['cccccccc'] })
+  // 検知器が一度も成功していない・issue が無い → 証拠を作らない（採点で unknown）
+  const none = gateWatchEvidence({ repo: 'o/r', now, api: (p) => (p.includes('runs') ? { workflow_runs: [] } : []), changes })
+  assert.deepEqual(none, {})
 })

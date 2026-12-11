@@ -1,5 +1,6 @@
 // 品質の測定: GitHub の API で読む証拠（HEALTH-001 Phase 1）。gh CLI を使う（Actions では GH_TOKEN）。読むだけ。
 import { run, evidence } from './collect-repo.mjs'
+import { gateChanges, isGateFile } from './gate-files.mjs'
 
 const DAY = 86400000
 // 新しい gh は端末の制御文字を含む応答（job の記録）を拒むので、使える版では許す（古い版はこの flag を知らない）
@@ -19,7 +20,39 @@ export function specGreen(log, spec) {
   return { pass: ok > 0 && bad === 0, ok, bad }
 }
 
-export function collectGithub({ repo, sha, now, gate = 'develop-preview.yml', api = gh }) {
+// CICD-01 ②: 検知器が生きているか・変更が24時間以内に届いたか・試しの入力が届いたか（gate-watch.mjs と同じ issue を読む）
+export function gateWatchEvidence({ repo, now, api, changes }) {
+  const out = {}
+  const runs = api(`repos/${repo}/actions/workflows/gate-watch.yml/runs?status=success&per_page=1`).workflow_runs ?? []
+  // 検知器の最後の成功の時刻を証拠の時刻にする（2日を超えれば採点で stale → unknown）
+  const self = ['.github/workflows/gate-watch.yml', 'scripts/health/gate-watch.mjs', 'scripts/health/gate-files.mjs'].every(isGateFile)
+  if (runs[0]) out.detector = { at: runs[0].updated_at, run_id: runs[0].id, value: { pass: self, last_success: runs[0].updated_at, watches_itself: self } }
+  const issues = api(`repos/${repo}/issues?labels=gate-change&state=all&per_page=5`).filter((i) => !i.pull_request)
+  if (!issues.length) return out
+  const first = issues.reduce((a, b) => (Date.parse(a.created_at) < Date.parse(b.created_at) ? a : b))
+  const comments = []
+  for (const i of issues) for (let page = 1; page <= 20; page++) {
+    const got = api(`repos/${repo}/issues/${i.number}/comments?per_page=100&page=${page}`)
+    comments.push(...got)
+    if (got.length < 100) break
+  }
+  const trial = comments.filter((c) => c.body.includes('<!-- gate-watch-trial -->')).sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))[0]
+  if (trial) out.trial = { at: trial.created_at, value: { pass: true, at: trial.created_at } }
+  // 検知器より前（最初の issue の前）の変更は数えない。24時間たっていない変更は観測中
+  const DAY = 86400000, t0 = Date.parse(first.created_at), tn = Date.parse(now)
+  const target = changes.filter((c) => Date.parse(c.time) >= t0 && tn - Date.parse(c.time) >= DAY)
+  const firstSeen = (sha) => Math.min(...comments.filter((c) => c.body.includes(sha)).map((c) => Date.parse(c.created_at)))
+  const missing = [], late = []
+  for (const c of target) {
+    const t = firstSeen(c.sha)
+    if (!Number.isFinite(t)) missing.push(c.sha.slice(0, 8))
+    else if (t - Date.parse(c.time) > DAY) late.push(c.sha.slice(0, 8))
+  }
+  out.events = { at: now, value: { pass: !missing.length && !late.length, checked: target.length, observing: changes.filter((c) => tn - Date.parse(c.time) < DAY && Date.parse(c.time) >= t0).length, missing, late } }
+  return out
+}
+
+export function collectGithub({ repo, sha, now, root, gate = 'develop-preview.yml', api = gh }) {
   const out = [], collected = []
   const add = (part, f) => {
     collected.push(part)
@@ -40,6 +73,16 @@ export function collectGithub({ repo, sha, now, gate = 'develop-preview.yml', ap
     const types = new Set(api(`repos/${repo}/rules/branches/develop`).map((r) => r.type))
     return { value: { pass: types.has('non_fast_forward') && types.has('deletion'), types: [...types].sort() } }
   })
+
+  // CICD-01 ②: 関門の定義の変更の事後検知（検知器・時刻の照合・試し）
+  collected.push('CICD-01.detector', 'CICD-01.events', 'CICD-01.trial')
+  try {
+    const changes = root ? gateChanges(root, { since: '30 days ago' }) : []
+    const w = gateWatchEvidence({ repo, now, api, changes })
+    for (const [name, e] of Object.entries(w)) out.push(evidence(`CICD-01.${name}`, e.value, { sha, now: e.at, provenance: 'read', run_id: e.run_id }))
+  } catch (e) {
+    for (const name of ['detector', 'events', 'trial']) out.push(evidence(`CICD-01.${name}`, { why: String(e.message ?? e).slice(0, 200) }, { sha, now, status: 'error' }))
+  }
 
   // その SHA の関門（develop-preview）の run
   let gateRun

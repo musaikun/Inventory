@@ -162,7 +162,7 @@ jobs:
         run: |
           node scripts/health/check-rubric.mjs
           node scripts/health/check-skips.mjs
-          node --test scripts/health/*.test.mjs
+          node --test scripts/health/*.test.mjs e2e/scripts/*.test.mjs
 
       # 先に lint の no-undef を回す
       - name: Install and test Worker

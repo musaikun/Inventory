@@ -166,6 +166,15 @@ const checks = {
     const pass = !!want && engines.every((e) => e === want) && used.every((u) => u === want)
     return { value: { pass, nvmrc, engines, workflows: [...new Set(used)] } }
   },
+  // DX-01: E2E の起動が想定外のフォルダを消さない（消すのは clean-state.sh だけで、そのテストが緑）
+  'DX-01.push': ({ root }) => {
+    const dir = join(root, 'e2e/scripts')
+    const raw = readdirSync(dir).filter((n) => n.endsWith('.sh') && n !== 'clean-state.sh')
+      .filter((n) => /\brm\s+-[a-z]*r[a-z]*f|\brm\s+-[a-z]*f[a-z]*r/.test(readFileSync(join(dir, n), 'utf8')))
+    const t = run('node', ['--test', 'e2e/scripts/clean-state.test.mjs'], root)
+    if (t.code === null) return { status: 'error', value: { why: t.out.slice(0, 200) } }
+    return { provenance: 'run', value: { pass: !raw.length && t.code === 0, unguarded: raw, test: t.code === 0 } }
+  },
   // DX-03: ESLint の ignores に build の出力のフォルダ
   'DX-03.push': ({ root }) => {
     const ig = (p) => [...read(root, p).matchAll(/ignores:\s*\[([^\]]*)\]/g)].flatMap((m) => [...m[1].matchAll(/['"]([^'"]+)['"]/g)].map((x) => x[1]))

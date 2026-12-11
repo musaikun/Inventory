@@ -83,7 +83,7 @@ jobs:
         run: |
           node scripts/health/check-rubric.mjs
           node scripts/health/check-skips.mjs
-          node --test scripts/health/*.test.mjs
+          node --test scripts/health/*.test.mjs e2e/scripts/*.test.mjs
       # 文書の鮮度（DOC-006）。警告だけで止めない。古い候補は status の一覧に出る
       - name: Docs freshness (warning only)
         continue-on-error: true

@@ -181,6 +181,7 @@ reviewed: 2026-12-11
 | `scripts/health/collect-audit.mjs` | 配る依存の脆弱性（成果物ごと）と、受容の緩和のテストの実行 |
 | `scripts/health/run.mjs` | 集める → 採点 → `latest.json`・`runs/<日時>Z-<SHA>.json`（証拠つき・上書きしない）・`HEALTH.md` を書く。`--issue` で label `health` の issue を書き換える |
 | `scripts/health/check-skips.mjs` | QA-09 を関門（develop-preview・ci）で数秒で回す |
+| `scripts/health/gate-files.mjs`・`gate-watch.mjs` | 関門を決めるファイルの一覧と、その変更の事後検知（CICD-01 ②。`gate-watch.yml`） |
 | `scripts/health/report.mjs` | `HEALTH.md`（中身まで）と issue の本文（点・件数・ID だけ） |
 | `.github/workflows/quality-measure.yml` | 毎日 21:41 UTC に develop の HEAD を測り、R2 の `pantops-docs/health/` へ写す（`rclone copy`） |
 
