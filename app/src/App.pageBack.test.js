@@ -23,8 +23,9 @@ vi.mock('./utils/analytics.js', async (orig) => ({
 let app = null
 let host = null
 
+// 設定・振り分けなどは開いたときに読む（defineAsyncComponent・PERF-01）。読み込みが済むまで待つ
 async function flush(n = 6) {
-  for (let i = 0; i < n; i++) await nextTick()
+  for (let i = 0; i < n; i++) { await vi.dynamicImportSettled(); await nextTick() }
 }
 
 async function mountApp() {

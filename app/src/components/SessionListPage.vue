@@ -27,7 +27,7 @@ export const _showOrders    = ref(false)
  */
 import { askConfirm, notify } from '../composables/askConfirm.js'
 import LineIcon from './LineIcon.vue'
-import { computed, onMounted, onUnmounted, nextTick } from 'vue'   // ref・watch は上の <script> で読んでいる
+import { computed, onMounted, onUnmounted, nextTick, defineAsyncComponent } from 'vue'   // ref・watch は上の <script> で読んでいる
 import { useLayerWhile } from '../composables/useEscapeKey.js'
 import { registerRestorer, restoreLayers } from '../composables/nav.js'
 import { STORAGE_KEYS } from '../utils/storageKeys.js'
@@ -40,7 +40,7 @@ import ChecklistTemplatesPage from './ChecklistTemplatesPage.vue'
 import TaskAddSheet from './TaskAddSheet.vue'
 import TaskDetailPage from './TaskDetailPage.vue'
 import ProgressSheet from './ProgressSheet.vue'
-import StaffPage from './StaffPage.vue'
+const StaffPage = defineAsyncComponent(() => import('./StaffPage.vue'))   // 開いたときに読む（PERF-01。レポートも）
 import { staffPageOpen } from '../composables/staffNav.js'
 import DataPort from './DataPort.vue'
 import { useSessionLauncher } from '../composables/useSessionLauncher.js'
@@ -54,7 +54,7 @@ import OrderBaseModal from './OrderBaseModal.vue'
 import { useStockView } from '../composables/useStockView.js'
 import { hasSchedule, scheduleName } from '../services/orderScheduleUtil.js'
 import StockPage from './StockPage.vue'
-import ManagerDashboard from './ManagerDashboard.vue'
+const ManagerDashboard = defineAsyncComponent(() => import('./ManagerDashboard.vue'))
 import LoadingSpinner from './LoadingSpinner.vue'
 import HomeTop from './HomeTop.vue'
 import JournalPage, { openJournalDay, openJournalMonth, journalDayReq } from './JournalPage.vue'

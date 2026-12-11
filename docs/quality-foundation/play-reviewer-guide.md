@@ -100,7 +100,7 @@ Google Play はアプリ内の削除導線と、**アプリをインストール
 
 | 経路 | 場所 | 到達条件 |
 |---|---|---|
-| アプリ内 | 「ダッシュボード」タブ →「各種設定」（[SessionListPage.vue:663](../../app/src/components/SessionListPage.vue#L663)）→ 最下部「アカウントの削除」 | ログイン済みのみ表示（[SettingsModal.vue:360](../../app/src/components/SettingsModal.vue#L360) の `isAuthenticated && !isGuest`）。ゲスト参加中は非表示 |
+| アプリ内 | 「ダッシュボード」タブ →「各種設定」（[SettingsList.vue](../../app/src/components/SettingsList.vue)）→ 最下部「アカウントの削除」 | ログイン済みのみ表示（[SettingsModal.vue:360](../../app/src/components/SettingsModal.vue#L360) の `isAuthenticated && !isGuest`）。ゲスト参加中は非表示 |
 | 公開Web | `<canonical>/?delete-account` | **未ログイン・未インストールでも到達可**。ページ内で店舗コード＋PIN ログイン後、アプリ内と同じ削除手続き |
 
 アプリ内導線は未ログインでは見えないため、**審査にはテスト店舗の認証情報が必須**です。
@@ -121,7 +121,7 @@ Google Play はアプリ内の削除導線と、**アプリをインストール
 | マイク | 音声での数量入力 | 音声ボタンを押したとき | `useVoice.js`（Web Speech API） |
 | カメラ | バーコード読み取り | スキャナを開いたとき | `BarcodeScanner.vue` → `@zxing/browser` の `decodeFromConstraints`（内部で getUserMedia） |
 | 通知 | 棚卸の再開リマインド | 設定で通知を ON にしたとき | `usePush.js` |
-| 位置情報 | 履歴カレンダーの天気表示 | セッション一覧の「📍 現在地で天気を表示」を押したとき | `useWeather.js` → `requestGeolocation()`（[SessionListPage.vue:636](../../app/src/components/SessionListPage.vue#L636)） |
+| 位置情報 | 履歴カレンダーの天気表示 | セッション一覧の「📍 現在地で天気を表示」を押したとき | `useWeather.js` → `requestGeolocation()`（[WeatherAsk.vue](../../app/src/components/WeatherAsk.vue)・[SettingsModal.vue](../../app/src/components/SettingsModal.vue) の天気の設定） |
 
 **位置情報は任意の補助機能**で、自動取得はしません（ボタン押下時のみ `getCurrentPosition`）。
 棚卸の主機能とは独立しているため、Data Safety の申告と store 説明で

@@ -182,7 +182,7 @@ Workers Paidで30日。D-020で現行accountをFree planと確定した。復元
 Claude Codeからの証拠補足（2026-07-26 / PLAY-004前半・コード確認）:
 
 - 位置情報は**自動取得しない**。セッション一覧の「📍 現在地で天気を表示」押下時のみ
-  `requestGeolocation()` → `getCurrentPosition`（`SessionListPage.vue:636`、`useWeather.js:72`）。
+  `requestGeolocation()` → `getCurrentPosition`（`WeatherAsk.vue`・`SettingsModal.vue` の `requestGeolocation()` 呼び出し、`useWeather.js`）。
   拒否しても棚卸の主機能は完結する。→ `DS-02` の申告文はこの前提で作成できる。
 - cameraは`BarcodeScanner.vue`が直接`getUserMedia`を呼ばず、`@zxing/browser`の
   `decodeFromConstraints`が内部で取得する（第三者libraryの権限利用として申告の際に留意）。

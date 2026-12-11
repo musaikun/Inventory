@@ -60,7 +60,8 @@ async function mountPage({ items = true, props = {} } = {}) {
   for (let i = 0; i < 6; i++) await nextTick()
   return host
 }
-const tick = async (n = 4) => { for (let i = 0; i < n; i++) await nextTick() }
+// レポート・スタッフは開いたときに読む（defineAsyncComponent・PERF-01）。読み込みが済むまで待つ
+const tick = async (n = 4) => { for (let i = 0; i < n; i++) { await vi.dynamicImportSettled(); await nextTick() } }
 async function click(el) { el.dispatchEvent(new MouseEvent('click', { bubbles: true })); await tick() }
 const btn = (root, label) => [...root.querySelectorAll('button')].find(b => b.textContent.includes(label))
 const sheet = () => host.querySelector('.sh')
