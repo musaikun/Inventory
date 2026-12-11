@@ -1,5 +1,5 @@
 ---
-summary: workflow 10本の役目・関門の中身・画面とWorkerの版合わせ・docs の Obsidian 同期・提供元の見張り・運用の報告
+summary: workflow 11本の役目・関門の中身・画面とWorkerの版合わせ・docs の Obsidian 同期・提供元の見張り・運用の報告
 status: 現行
 covers:
   - .github/workflows/ci.yml
@@ -12,6 +12,7 @@ covers:
   - .github/workflows/ops-report.yml
   - .github/workflows/quality-measure.yml
   - .github/workflows/gate-watch.yml
+  - .github/workflows/quality-weekly.yml
 reviewed: 2026-12-11
 ---
 
@@ -34,6 +35,7 @@ reviewed: 2026-12-11
 | `Ops report`（`ops-report.yml`） | 毎日・手動 | 本番のエラーの件数と掃除（鮮度の警告・大きなファイル）を issue へ（下） | issue |
 | `Gate watch`（`gate-watch.yml`） | develop へ push・8時間ごと・手動（trial） | 関門を決めるファイルを変えた commit を issue へ（事後検知・CICD-01。下） | issue |
 | `Quality measure`（`quality-measure.yml`） | 毎日・手動・関門が通った後（その日にまだ測っていなければ） | 品質の測定（HEALTH-001）。develop の HEAD を採点し、結果を R2 の `health/` へ、点と件数を issue へ（下） | R2 `pantops-docs/health/`・issue |
+| `Quality weekly`（`quality-weekly.yml`） | 毎週月曜・手動・その仕組みを変えた push | 重い測定（カバレッジ・axe・WebKit・Lighthouse・同期の時間）をローカルの Worker とアプリで回し、artifact に置く。日次の測定が読む（下） | artifact |
 
 - `main` への push でも `CI`（`ci.yml`。develop 以外の push で回る）の検査は動くが、deploy はしない。`main` は 2026-09-19 で止めた古い版で、使わない（D-045）
 - 連続 push は古い実行を取り消す（`concurrency`）。取り消し（cancelled）は失敗ではない
@@ -163,6 +165,17 @@ Worker が消えても（2026-09-18 Pro Review）、許可 origin がずれて�
 - 点が低くても run は赤くしない。赤は「測れなかった」（基準の検査の失敗・採点の script の失敗）
 - GitHub の定時は遅れたり飛ばされたりする（2026-12-10 の初回は来なかった）。関門（Develop Pages Preview）が通った後にも起き、その日（UTC）にまだ測っていなければ、関門が通った commit を測る
 
+## 品質の週1の測定（`Quality weekly`）
+
+`.github/workflows/quality-weekly.yml` が毎週日曜 20:23 UTC（日本時間 月曜 5:23）に、重い測定をまとめて回す（HEALTH-001 Phase 3）。
+
+- 芯の分岐カバレッジ（QA-03。`quality/core-files.json`）・主要な画面の axe（UX-01。`npm run shots`）・WebKit の smoke（UX-06）・
+  Lighthouse（PERF-02。モバイル・3回の中央値）・同期の往復時間（PERF-03）
+- ローカルの Worker（Miniflare）とアプリに当てる。本番に触れない。secrets を使わない（`contents: read` だけ）
+- 結果は `scripts/health/weekly.mjs assemble` が件数・点・ID だけの証拠にし、artifact `weekly-evidence`（14日）に置く。
+  日次の `Quality measure` が最後の成功の run から読む（8日を超えれば未確認）
+- 1つの測定が落ちても止めず、その部分を「検査の失敗」の証拠にする。workflow・`weekly.mjs`・`e2e/perf/` などを変えた push でも回る
+
 ## 関門の定義の変更を知らせる（`Gate watch`）
 
 `.github/workflows/gate-watch.yml` が develop への push のたびと8時間ごとに `scripts/health/gate-watch.mjs` を回す（CICD-01 ②・G-CHG-1・D-072）。
@@ -176,7 +189,7 @@ Worker が消えても（2026-09-18 Pro Review）、許可 origin がずれて�
 ## 仕組みのファイル
 
 ```
-.github/workflows/*.yml        # 上の10本
+.github/workflows/*.yml        # 上の11本
 scripts/check-api-contract.mjs # 画面が呼ぶ経路が Worker に全部あるか
 scripts/check-docs-links.mjs   # docs 検査
 scripts/check-structure.mjs    # ファイルの行数の上限・依存の向き（HARN-001）

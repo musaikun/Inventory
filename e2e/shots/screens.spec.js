@@ -1,9 +1,11 @@
 // 主要な画面を順に開いて撮る（HARN-001 の C）。画面の細部は確かめない。確かめるのは次の2つだけ:
 //   - 撮れた画像（AI は Read で、人はファイルで見る）
 //   - 画面を開いたときのブラウザの例外・console.error（summary.md に出し、例外があれば落とす）
+//   - axe（アクセシビリティの機械検査）の違反を画面ごとに .shots/axe.json へ（UX-01。落とさない。品質の測定が数える）
 // 画面は nav.js の「層の名前」で開き直す（再読み込みで開いていた画面に戻る仕組み → D-068）。
 // 画面を足したら下の SCREENS に1行足す。
 import { test, expect } from '@playwright/test'
+import AxeBuilder from '@axe-core/playwright'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { acceptDialogs, registerStore, startFirstStocktake, addItemWithQty, completeStocktake } from '../tests/helpers.js'
@@ -34,11 +36,18 @@ test('主要な画面を撮る', async ({ page }) => {
   page.on('console', (m) => { if (m.type() === 'error') errors.push({ at, kind: 'console.error', text: m.text() }) })
   acceptDialogs(page)
 
+  // axe の違反: 規則 × 画面で1件（UX-01）。見る範囲は WCAG 2.1 A・AA。どこで何件かだけ残す（文言は残さない）
+  const axe = []
+  const check = async (name) => {
+    const r = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()
+    axe.push({ screen: name, violations: r.violations.map((v) => ({ id: v.id, impact: v.impact, nodes: v.nodes.length })) })
+  }
   // 見本の店: 品目1つで棚卸を1回締めた店（ホーム・品目・履歴に中身が出る）
   await page.goto('/')
   await expect(page.getByText('ログイン・店舗の登録')).toBeVisible()
   await page.waitForTimeout(3000)   // 起動の演出が消えるのを待つ
   await page.screenshot({ path: join(OUT, '00-login.png') })
+  await check('00-login')
   await registerStore(page, '撮影の店')
   await startFirstStocktake(page)
   await addItemWithQty(page, 'トマト', 3)
@@ -54,14 +63,19 @@ test('主要な画面を撮る', async ({ page }) => {
     await page.waitForTimeout(800)
     if (after) { await after(page); await page.waitForTimeout(600) }
     await page.screenshot({ path: join(OUT, `${name}.png`) })
+    await check(name)
     shot.push(name)
   }
 
+  const severe = axe.flatMap((s) => s.violations.filter((v) => ['critical', 'serious'].includes(v.impact)).map((v) => `${s.screen}:${v.id}`))
+  writeFileSync(join(OUT, 'axe.json'), JSON.stringify({ at: new Date().toISOString(), tags: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'], screens: axe }, null, 2) + '\n')
   const lines = [
     `# 画面の撮影（${new Date().toISOString()}）`, '',
     `撮った画面 ${shot.length + 1}枚: 00-login, ${shot.join(', ')}（e2e/.shots/*.png）`, '',
     errors.length ? `## ブラウザのエラー ${errors.length}件` : '## ブラウザのエラー 0件',
     ...errors.map((e) => `- [${e.at}] ${e.kind}: ${e.text.slice(0, 300)}`),
+    '', `## axe の critical・serious ${severe.length}件（規則 × 画面。.shots/axe.json）`,
+    ...severe.map((x) => `- ${x}`),
   ]
   writeFileSync(join(OUT, 'summary.md'), lines.join('\n') + '\n')
   console.log(lines.join('\n'))

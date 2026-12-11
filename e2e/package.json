@@ -10,6 +10,8 @@
     "shots": "playwright test --config playwright.shots.config.js"
   },
   "devDependencies": {
-    "@playwright/test": "1.63.0"
+    "@axe-core/playwright": "4.14.1",
+    "@playwright/test": "1.63.0",
+    "lighthouse": "13.8.0"
   }
 }

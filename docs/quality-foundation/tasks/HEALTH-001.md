@@ -67,6 +67,10 @@
   - 計画: develop のルールセット（force push・削除の禁止）と関門の定義ファイルの変更の検知、GitHub の設定（secret scanning・push protection・Dependabot alerts・CodeQL。**User の操作**）、
   Scorecard・gitleaks・actionlint、ESLint の不具合の型、G-SEC-2・G-DATA-1 を preflight と関門へ、Actions の SHA 固定、下の「見つけたこと」の修正
 - [ ] **3. 画面の品質と本番の実測**: axe（撮影に足す）・Lighthouse CI・coverage・WebKit の smoke・bundle の予算。
+  - 2026-12-11 着手（User「頼みます」）。鍵の要らない部分: `quality-weekly.yml`（週1・artifact `weekly-evidence`）に axe（UX-01）・WebKit の smoke（UX-06）・
+    Lighthouse（PERF-02）・同期の往復時間（PERF-03）・芯の分岐カバレッジ（QA-03。`quality/core-files.json` の20ファイル）。日次は最後の成功の run の artifact を読む。
+    PERF-01 は日次で `bundle.mjs`（予算は未定 → User の判断待ち）。手元の初回: axe の critical・serious 19件（規則×画面）・Lighthouse 82・
+    同期 p95 26ms・カバレッジ 67.7%・最初に読む JS 411KB（gzip）。axe の違反を直すのは画面の作業として別に積む
   本番の実測（D11・D12。ChatGPT の見直しで予定に入れた）: 本番エラーの件数（Ops report の口を使い回す・OBS-02）、死活（health-check の結果・OBS-01）、
   Cloudflare の実測（API の応答時間・エラー率・同期の失敗率）、SLO（SRE-01）。Cloudflare の読み取りだけの API トークンが要る（**User の承認**）
 - [ ] **4. 課題の追跡と四半期**: 指紋・台帳・issue の開け閉め、点の低下の通知、人の確認、AI 項目の判定と再利用、ASVS L1 の表、5軸の評価の手順（2027-Q1 に初回）。

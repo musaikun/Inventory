@@ -17,3 +17,4 @@ e2e/.shots/
 
 # 品質の測定の出力（scripts/health/run.mjs。R2 の health/ に置く）
 .health/
+worker/.weekly/

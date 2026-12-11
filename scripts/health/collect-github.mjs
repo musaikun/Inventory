@@ -2,6 +2,10 @@
 import { run, evidence } from './collect-repo.mjs'
 import { gateChanges, isGateFile } from './gate-files.mjs'
 import { codeScanningEvidence } from './collect-security.mjs'
+import { WEEKLY_PARTS } from './weekly.mjs'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 
 const DAY = 86400000
 // 新しい gh は端末の制御文字を含む応答（job の記録）を拒むので、使える版では許す（古い版はこの flag を知らない）
@@ -53,7 +57,24 @@ export function gateWatchEvidence({ repo, now, api, changes }) {
   return out
 }
 
-export function collectGithub({ repo, sha, now, root, gate = 'develop-preview.yml', api = gh }) {
+// 週1の測定（quality-weekly.yml）の最後の成功の artifact を読む。証拠の時刻はその run の時刻のまま（古ければ採点で stale）
+const ghDownload = (repo, id) => {
+  const dir = mkdtempSync(join(tmpdir(), 'weekly-'))
+  try {
+    const r = run('gh', ['run', 'download', String(id), '-R', repo, '-n', 'weekly-evidence', '-D', dir], process.cwd())
+    if (r.code !== 0) throw new Error(`gh run download: ${r.out.trim().split('\n').pop()?.slice(0, 160)}`)
+    return JSON.parse(readFileSync(join(dir, 'weekly-evidence.json'), 'utf8'))
+  } finally { rmSync(dir, { recursive: true, force: true }) }
+}
+export function weeklyEvidence({ repo, api, download = ghDownload }) {
+  const runs = api(`repos/${repo}/actions/workflows/quality-weekly.yml/runs?status=success&branch=develop&per_page=1`).workflow_runs ?? []
+  if (!runs[0]) throw new Error('週1の測定の成功した run が無い')
+  const got = download(repo, runs[0].id)
+  // 週1の部分だけを受け取る（artifact が他の部分の証拠を混ぜても使わない）
+  return (got.evidence ?? []).filter((e) => WEEKLY_PARTS.includes(e.part)).map((e) => ({ ...e, run_id: e.run_id ?? runs[0].id }))
+}
+
+export function collectGithub({ repo, sha, now, root, gate = 'develop-preview.yml', api = gh, download }) {
   const out = [], collected = []
   const add = (part, f) => {
     collected.push(part)
@@ -139,6 +160,14 @@ export function collectGithub({ repo, sha, now, root, gate = 'develop-preview.ym
     const judged = first.length - cancelled
     return { value: { rate: judged ? Math.round((1000 * failed) / judged) / 10 : null, failed, cancelled, total: first.length, since } }
   })
+
+  // UX-01・UX-06・PERF-02・PERF-03・QA-03: 週1の測定の結果
+  collected.push(...WEEKLY_PARTS)
+  try {
+    out.push(...weeklyEvidence({ repo, api, download }))
+  } catch (e) {
+    for (const part of WEEKLY_PARTS) out.push(evidence(part, { why: String(e.message ?? e).slice(0, 200) }, { sha, now, status: 'error' }))
+  }
 
   return { evidence: out, collected, assumptions: assumption }
 }

@@ -9,6 +9,7 @@
     "test": "npm run lint && vitest run"
   },
   "devDependencies": {
+    "@vitest/coverage-v8": "4.1.12",
     "eslint": "^10.16.0",
     "globals": "^17.15.0",
     "vitest": "^4.1.8",

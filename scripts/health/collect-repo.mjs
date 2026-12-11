@@ -6,6 +6,7 @@ import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import { join, relative, sep } from 'node:path'
 import { canonical, sha256 } from './score.mjs'
 import { checkMigrations } from './migrations.mjs'
+import { initialJs } from './bundle.mjs'
 
 export function evidence(part, value, o) {
   return { part, sha: o.sha, collected_at: o.now, provenance: o.provenance ?? 'read', status: o.status ?? 'ok', value, ...(o.artifact ? { artifact: o.artifact } : {}), ...(o.env ? { env: o.env } : {}), ...(o.run_id ? { run_id: o.run_id } : {}) }
@@ -203,6 +204,8 @@ const checks = {
     return { provenance: 'run', value: { pass: !unwired.length && n === 0, violations: n, unwired } }
   },
   // DX-03: ESLint の ignores に build の出力のフォルダ
+  // PERF-01（参考・予算は未定）: 最初に読む JS の gzip の合計（bundle.mjs）
+  'PERF-01.push': ({ root }) => initialJs(root),
   'DX-03.push': ({ root }) => {
     const ig = (p) => [...read(root, p).matchAll(/ignores:\s*\[([^\]]*)\]/g)].flatMap((m) => [...m[1].matchAll(/['"]([^'"]+)['"]/g)].map((x) => x[1]))
     const has = (list, dir) => list.some((g) => g === dir || g.startsWith(dir + '/'))
