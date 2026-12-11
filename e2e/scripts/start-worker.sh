@@ -3,13 +3,14 @@
 # 毎回まっさらな D1 から始める。前回の店舗やレート制限（登録は IP あたり 5 回）を持ち越さないため。
 # 本番・preview の D1 には触れない（--local のみ）。
 set -euo pipefail
-cd "$(dirname "$0")/../../worker"
+HERE="$(cd "$(dirname "$0")" && pwd)"
+cd "$HERE/../../worker"
 
 STATE_DIR="${E2E_STATE_DIR:-$(cd .. && pwd)/e2e/.state}"
 PORT="${E2E_WORKER_PORT:-8787}"
 
 # 消してよいフォルダかを確かめてから空にする（DX-01）
-"$(dirname "$0")/clean-state.sh" "$STATE_DIR"
+"$HERE/clean-state.sh" "$STATE_DIR"
 # migration は番号順に1つのファイルへつないで1回で当てる（1本ずつ wrangler を起動すると50本で約50秒かかった）
 cat migrations/*.sql > "$STATE_DIR/all-migrations.sql"
 npx wrangler d1 execute inventory-store --local --persist-to "$STATE_DIR" --file="$STATE_DIR/all-migrations.sql" >/dev/null
