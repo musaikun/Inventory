@@ -11,7 +11,7 @@ covers:
   - scripts/health/score.mjs
   - scripts/health/run.mjs
   - .github/workflows/quality-measure.yml
-reviewed: 2026-12-10
+reviewed: 2026-12-11
 ---
 
 # 品質の測定（Continuous Engineering Assessment）

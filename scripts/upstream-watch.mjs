@@ -9,7 +9,7 @@
 // 見るもの（対象は scripts/upstream-watch.json）:
 //   1. npm: app・worker・e2e の直接の依存の、入っている版（lockfile）と最新版。メジャーが遅れている・非推奨になった
 //   2. Node.js: CI の node-version と extraNodeCycles の保守終了（endoflife.date）
-//   3. GitHub Actions: workflow の `uses: owner/repo@vN` と、その action の最新リリースのメジャー
+//   3. GitHub Actions: workflow の `uses: owner/repo@vN`（SHA で固定したものは後ろの `# vN.x.y`）と、その action の最新リリースのメジャー
 //   4. Cloudflare の changelog（RSS）: 直近 changelogDays 日の項目。keywords を含むものは「要確認」
 //   5. Worker の compatibility_date の古さ
 //   6. deadlines: 人が書いた期限（{ key, date: "YYYY-MM-DD", what, url }）
@@ -120,9 +120,10 @@ async function checkActions() {
   const used = new Map()   // repo → Set(major)
   for (const f of readdirSync(path.join(ROOT, '.github/workflows'))) {
     const text = readFileSync(path.join(ROOT, '.github/workflows', f), 'utf8')
-    for (const m of text.matchAll(/uses:\s*([\w.-]+\/[\w.-]+)(?:\/[^@\s]*)?@v(\d+)/g)) {
+    // `@vN` か、SHA で固定した `@<40桁> # vN.x.y`（SUPP-04）
+    for (const m of text.matchAll(/uses:\s*([\w.-]+\/[\w.-]+)(?:\/[^@\s]*)?@(?:v(\d+)|[0-9a-f]{40}\s+#\s*v(\d+))/g)) {
       if (!used.has(m[1])) used.set(m[1], new Set())
-      used.get(m[1]).add(Number(m[2]))
+      used.get(m[1]).add(Number(m[2] ?? m[3]))
     }
   }
   const headers = process.env.GITHUB_TOKEN ? { authorization: `Bearer ${process.env.GITHUB_TOKEN}` } : {}

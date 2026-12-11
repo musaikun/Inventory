@@ -5,7 +5,8 @@
   "scripts": {
     "test": "playwright test",
     "test:core": "playwright test --config playwright.core.config.js",
-    "test:gate": "playwright test tests/core/ tests/smoke.spec.js",
+    "test:gate": "playwright test tests/core/ tests/smoke.spec.js && npm run test:split",
+    "test:split": "E2E_CONFIG_SPLIT=on playwright test --config playwright.core.config.js tests/core/capacity.spec.js",
     "shots": "playwright test --config playwright.shots.config.js"
   },
   "devDependencies": {

@@ -4,7 +4,7 @@ status: 規範
 covers:
   - .github/workflows/ci.yml
   - .github/workflows/develop-preview.yml
-reviewed: 2026-12-10
+reviewed: 2026-12-11
 ---
 
 # テストの基準
@@ -101,7 +101,7 @@ develop の画面は本番として使っている。CI は本番へ出す前の
 | 何を | コマンド |
 |---|---|
 | 関門の unit | `cd worker && npm test`、`cd app && npm run test:gate`（どちらも先に lint の `no-undef` を回す。lint だけなら `npm run lint`） |
-| 関門の E2E | `cd e2e && npm run test:gate` |
+| 関門の E2E | `cd e2e && npm run test:gate`（本番と同じ `CONFIG_SPLIT=dual` で回し、続けて `test:split` が容量のテストだけを `on` で回す） |
 | 画面のテスト | `cd app && npm run test:ui`、`cd e2e && E2E_UI_ONLY=1 npx playwright test` |
 | 画面とサーバーの約束 | `node scripts/check-api-contract.mjs`（`--app-ref <sha>` / `--worker-ref <sha>` で本番の版と比べる） |
 

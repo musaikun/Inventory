@@ -50,6 +50,7 @@
   - Codex の確認（2026-12-11・`f5c9ceb1`・Windows）で見つかった誤合格を直した: npm audit が起動できないと「0件・成功」になっていた（App・Worker）／
     正式公開で SRE-03・SRE-06（release_requires）の証拠が無くても「準備済み」になっていた（採点が読んでいなかった）／
     集めようとした部分が指紋に入っていなかった／Windows のパス区切りで許可済みの skip を違反にしていた。テスト27件
+  - 不合格4つを直した（2026-12-11・User「たのむ」）: DX-02（`.nvmrc`）・CICD-07（write を job へ）・SUPP-04（SHA で固定）・QA-08（E2E を dual に。on は `test:split` で容量のテストだけ）
   - 残り（旧）: Actions での初回の実行（セッションからは起動できない＝403。定時 21:41 UTC か User の手動）。
     実際の台帳（authz・data）と照合先の数え上げは Phase 4
   - ChatGPT の見直し（2026-12-10）で足したもの: CICD-01 ② の見張るファイルに `quality/**`・`scripts/health/**`（基準 3.3.2）と AGENTS.md の決まり、
@@ -72,10 +73,11 @@
 |---|---|---|
 | develop が保護されていない | `protected: false`・必須チェック空・ルールセット空。関門の workflow を develop への push で変えられ、その push で本番の画面が出る | CICD-01・G-CHG-1 |
 | 本番依存の high 2件 → 1件 | `npm audit --omit=dev`（app）: dompurify（posthog-js 経由）は 2026-12-10 に 3.5.1 へ上げて解消（lockfile だけ）。残る pdfjs-dist は受容済み | SUPP-01・G-SEC-2 |
-| 関門の E2E の設定が本番と違う | E2E は `CONFIG_SPLIT=on`（`e2e/scripts/start-worker.sh`）、本番の `wrangler.toml` は `dual` | QA-08 |
+| 関門の E2E の設定が本番と違う（2026-12-11 に直した） | E2E は `CONFIG_SPLIT=on`（`e2e/scripts/start-worker.sh`）、本番の `wrangler.toml` は `dual` → E2E を dual に、on は容量のテストだけ別に | QA-08 |
 | E2E の起動が確かめずに消す | `start-worker.sh` が `E2E_STATE_DIR` のフォルダを確かめずに `rm -rf` | DX-01 |
-| 手元と CI の差 | `.nvmrc`・`engines` が無い（CI は Node 24）。（Worker の ESLint の `dist/` は誤りだった: Worker は `dist/` を作らず、出力の `.wrangler/` は除外済み。試しの測定で確かめた） | DX-02 |
-| Actions の固定 | `uses:` 44箇所すべてタグ指定 | SUPP-04 |
+| 手元と CI の差（2026-12-11 に直した） | `.nvmrc`・`engines` が無い（CI は Node 24）→ `.nvmrc` を 24 に。（Worker の ESLint の `dist/` は誤りだった: Worker は `dist/` を作らず、出力の `.wrangler/` は除外済み。試しの測定で確かめた） | DX-02 |
+| Actions の固定（2026-12-11 に直した） | `uses:` 44箇所すべてタグ指定 → 46箇所を commit の SHA に（後ろに `# vN.x.y`。Upstream watch はこの注記でメジャーを見る） | SUPP-04 |
+| workflow の権限（2026-12-11 に直した） | 5本の最上位に write → write は要る job にだけ | CICD-07 |
 | 復旧・切り戻しの演習なし | 手順書は下書き（本番実行不可と明記） | SRE-03・SRE-04・SRE-06 |
 
 | リポジトリが一時 private だった | 2026-12-10 の試しの測定で、GitHub Free の private と分かった。ルールセット・CodeQL・push protection が無料で使えず、Actions は直近7日で少なくとも約2,500分（無料枠は月2,000分）。User が同じ日に public に戻した | 基準の前提 A-1 |

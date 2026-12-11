@@ -11,7 +11,7 @@ covers:
   - .github/workflows/upstream-watch.yml
   - .github/workflows/ops-report.yml
   - .github/workflows/quality-measure.yml
-reviewed: 2026-12-10
+reviewed: 2026-12-11
 ---
 
 # CI/CD
@@ -47,7 +47,7 @@ develop-preview は `e2e`・`worker-unit`・`app-unit`・`app-build` を同時�
 |---|---|---|---|
 | Worker | `worker`: `npm ci` → `npm test` | ○ | 先に ESLint `no-undef`（`worker/`・`shared/`）。Vitest 全部（`test/apiContract.test.js` で同じ作業ツリーの画面と経路も突き合わせ） |
 | App（芯） | `app`: `npm run test:gate` → `npm run build` | ○ | 先に ESLint `no-undef`。`src/components/**` と `src/App.*.test.js` を除く Vitest と本番 build |
-| E2E | `e2e`: `npm run test:gate` | ○ | `tests/core/`（画面なしで HTTP・WS。記録・認証・権限・同期）と `tests/smoke.spec.js`（起動・登録→棚卸完了→別端末ログイン）。ローカル Worker（Miniflare）で毎回まっさらな D1 |
+| E2E | `e2e`: `npm run test:gate` | ○ | `tests/core/`（画面なしで HTTP・WS。記録・認証・権限・同期）と `tests/smoke.spec.js`（起動・登録→棚卸完了→別端末ログイン）。ローカル Worker（Miniflare）で毎回まっさらな D1。Worker の変数は本番と同じ（`CONFIG_SPLIT=dual`。違ってよいのは `quality/e2e-config-allow.json` だけ → QA-08）。続けて `test:split` が `capacity.spec.js` だけを `CONFIG_SPLIT=on` で回す |
 | docs | `node scripts/check-docs-links.mjs` | ○ | リンク切れ（見出しへのリンクも）・文書の数値と `constants.js`（数のすぐ後に定数の名前があるもの）・Worker の経路が api-design に全部載っているか・主要ファイル一覧・セッション記録のファイル名。`ci.yml` では鮮度（`status.mjs --check`。文書の古い候補・止まった進行中・残った作業記録・本番済みの「更新待ち」・ずれた行番号・D-072 からの「結果」の無い判断）も警告だけで出す。本番の commit は `gh` で Production Backend の最後の apply から読む（`actions: read`） |
 | コードの形 | `node scripts/check-structure.mjs`（docs job と Worker の job） | ○ | 新しいファイルは500行まで。記録済みの大きなファイル（`scripts/structure-baseline.json`）は増やさない・減ったら記録も下げる。依存の向き（shared は app・worker を読まない、app と worker は互いを読まない。test は除く）（HARN-001） |
 | 品質の測定 | `scripts/health/check-rubric.mjs`・`check-skips.mjs`・`node --test scripts/health/*.test.mjs`（develop-preview の Worker の job・ci の docs job だけ） | ○ | 基準そのものの検査・採点のテスト・関門のテストを黙って止めていないか（`.skip`・`.only`・`fixme`・`test.fail`・`xit`。許すものは `quality/test-skips.json` に理由と期限）。数秒（HEALTH-001・QA-09） |
