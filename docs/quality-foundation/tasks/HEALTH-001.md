@@ -61,8 +61,8 @@
   定時が来ない日の測定（関門の後に1日1回）、不合格4つ（DX-02・CICD-07・SUPP-04・QA-08）、
   G-SEC-2（Worker）・G-DATA-1 を Production Backend の preflight へ（`scripts/health/preflight.mjs`・migration の台帳 `quality/migration-ledger.json`。基準値 53本）。
   CodeQL の alert（SEC-01）・gitleaks（SEC-09 の差分と全履歴）・actionlint（CICD-06）・人の確認の読み込み（SEC-10）。
-  残り（Claude）: 不具合の型（CODE-03。既存の `toISOString().slice(0, 10)` 約10か所の仕分けが要る）。
-  User の判断待ち: gitleaks の誤検知1件（2026-04 の commit の localStorage のキーの名前）を除外に足すか、secret scanning の alert を読む鍵（SEC-09.alerts）
+  不具合の型（CODE-03。`shared/bugPatterns.mjs`・既存13か所を動きを変えずに `shared/dateKey.js` へ）、gitleaks の誤検知1件の除外（`.gitleaksignore`。User 承認 2026-12-11）。
+  User の判断待ち: secret scanning の alert を読む鍵（SEC-09.alerts）
   残り（User）: GitHub の設定（下）
   - 計画: develop のルールセット（force push・削除の禁止）と関門の定義ファイルの変更の検知、GitHub の設定（secret scanning・push protection・Dependabot alerts・CodeQL。**User の操作**）、
   Scorecard・gitleaks・actionlint、ESLint の不具合の型、G-SEC-2・G-DATA-1 を preflight と関門へ、Actions の SHA 固定、下の「見つけたこと」の修正

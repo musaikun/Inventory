@@ -192,6 +192,7 @@ reviewed: 2026-12-11
   gitleaks・actionlint が PATH に無ければ、その部分は検査の失敗になる）
 - 人の確認（API で見えない設定など）: `quality/attestations.json` に1件 `{ part, value, by, at, ref }`。`value` は機械の証拠と同じ形（例: SEC-10 は
   `{ pass, secret_scanning, push_protection, dependabot_alerts, codeql }`）。鮮度は部分の頻度で切れる（SEC-10 は月1）。User が確かめたことだけを書く
+- gitleaks の除外は `.gitleaksignore`（1件ずつ fingerprint で。規則ごとは外さない。足すのは基準を緩める変更なので User の承認）
 - 読めないもの: GitHub secret scanning の alert（SEC-09.alerts）は Actions の token では読めない。読むには読み取りだけの鍵が要る（User の承認）。それまでは欠測
 - テスト: `node --test scripts/health/*.test.mjs`（採点の固定データと、集め方の固定ファイル・偽の API）
 - 許す差の一覧: QA-08 は `quality/e2e-config-allow.json`、QA-09 は `quality/test-skips.json`（どちらも理由つき。QA-09 は期限も）

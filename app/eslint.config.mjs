@@ -1,7 +1,8 @@
-// 関門の lint は「定義されていない名前を使っていない」だけを見る（no-undef・User 2026-12-06・docs/standards/testing.md）。
+// 関門の lint は「定義されていない名前を使っていない」（no-undef・User 2026-12-06）と、過去の不具合の型（CODE-03・製品のコードだけ。User 2026-12-11）を見る（docs/standards/testing.md）。
 // 掃除で消した import の名前がまだ使われていると、画面は開けても押したときに止まる（TEST-003 の再読み込みの不具合）
 import vue from 'eslint-plugin-vue'
 import globals from 'globals'
+import { bugPatterns } from '../shared/bugPatterns.mjs'
 
 export default [
   { ignores: ['dist/**', 'dev-dist/**', 'node_modules/**'] },
@@ -16,5 +17,6 @@ export default [
     },
     rules: { 'no-undef': 'error' },
   },
+  { files: ['src/**/*.{js,vue}'], ignores: ['**/*.test.js', 'src/test-stubs/**'], rules: bugPatterns },
   { files: ['**/*.test.js', 'src/test-stubs/**', 'test/**'], languageOptions: { globals: { ...globals.vitest } } },
 ]

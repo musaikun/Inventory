@@ -8,12 +8,13 @@
 // ID・日付・数量・件数は切り詰めず拒否する。
 
 import { MAX_ID_LEN } from './constants.js'
+import { utcDateKey } from '../../shared/dateKey.js'
 
 /** ISO日付（YYYY-MM-DD）として妥当か。実在しない日付（2026-02-30）も弾く。 */
 export function isValidDate(v) {
   if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return false
   const d = new Date(`${v}T00:00:00Z`)
-  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === v
+  return !Number.isNaN(d.getTime()) && utcDateKey(d) === v
 }
 
 /**

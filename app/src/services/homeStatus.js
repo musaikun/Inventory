@@ -10,12 +10,13 @@
  * 画面の状態に依らない純粋な関数（テストしやすいように）
  */
 
+import { utcDateKey } from '../../../shared/dateKey.js'
 const _min = hm => { const [h, m] = String(hm).split(':').map(Number); return h * 60 + (m || 0) }
 const _md = d => `${Number(d.slice(5, 7))}/${Number(d.slice(8, 10))}`
 const _hm = t => String(t).replace(/^0/, '')
 const _day = k => Date.UTC(Number(k.slice(0, 4)), Number(k.slice(5, 7)) - 1, Number(k.slice(8, 10)))
 const _diff = (a, b) => Math.round((_day(a) - _day(b)) / 86400_000)   // a - b（日）
-const _addDay = (k, n) => { const d = new Date(_day(k) + n * 86400_000); return d.toISOString().slice(0, 10) }
+const _addDay = (k, n) => utcDateKey(_day(k) + n * 86400_000)   // 日付の文字の上の足し算（UTC の暦で数える）
 const _who = t => (t.assign === 'person' ? (t.assigneeName || '') : t.assign === 'all' ? '全員' : '')   // 「誰でも」（スタッフのいない店の既定）は出さない
 const _steps = t => { const s = Array.isArray(t.steps) ? t.steps : []; return { done: s.filter(x => x.done).length, total: s.length } }
 

@@ -169,3 +169,9 @@ test('CICD-01 ②: 検知器の最後の成功・24時間以内の通知・試�
   const none = gateWatchEvidence({ repo: 'o/r', now, api: (p) => (p.includes('runs') ? { workflow_runs: [] } : []), changes })
   assert.deepEqual(none, {})
 })
+
+test('CODE-03: 不具合の型の規則を読まない lint の設定があれば不合格（違反0でも規則が外れていれば通さない）', () => {
+  const wired = "import { bugPatterns } from '../shared/bugPatterns.mjs'\nexport default [{ rules: bugPatterns }]\n"
+  const root = fixture({ 'app/eslint.config.mjs': wired, 'worker/eslint.config.mjs': 'export default []\n', 'shared/eslint.config.mjs': wired })
+  assert.deepEqual(value(collectRepo({ root, sha: 'x', now, only: ['CODE-03.push'] }), 'CODE-03.push'), { pass: false, violations: null, unwired: ['worker/eslint.config.mjs'] })
+})

@@ -14,6 +14,7 @@
 // あくまで推定値。棚卸で定期的に基準点をリセットして精度を保つ前提。
 
 import { findLine } from '../utils/lineIndex.js'
+import { utcDateKey } from '../../../shared/dateKey.js'
 
 function _ymd(s) { return (s || '').slice(0, 10) }
 function _countedDay(it) {
@@ -141,7 +142,7 @@ export function consumptionIntervals(item, { snapshots = [], orders = [], moveme
 export function avgDailyConsumption(item, { windowDays = 30, snapshots = [], orders = [], movements = [], orderDays = [] } = {}) {
   const intervals = consumptionIntervals(item, { snapshots, orders, movements, orderDays })
   if (!intervals.length) return null
-  const since = new Date(Date.now() - windowDays * 86400000).toISOString().slice(0, 10)
+  const since = utcDateKey(Date.now() - windowDays * 86400000)
   let consumed = 0, days = 0
   for (const iv of intervals) {
     if (iv.flagged) continue

@@ -189,6 +189,19 @@ const checks = {
     if (red) return { status: 'error', value: { why: red } }
     return { provenance: r.flagged.length ? 'run' : 'read', value: r }
   },
+  // CODE-03: 過去の不具合の型（shared/bugPatterns.mjs の no-restricted-syntax）を3つの lint の設定が読み、製品のコードに違反0
+  'CODE-03.push': ({ root }) => {
+    const configs = ['app/eslint.config.mjs', 'worker/eslint.config.mjs', 'shared/eslint.config.mjs']
+    const unwired = configs.filter((c) => !/\bbugPatterns\b[\s\S]*rules:\s*bugPatterns/.test(read(root, c)))
+    if (unwired.length) return { value: { pass: false, violations: null, unwired } }
+    let n = 0
+    for (const [cwd, target] of [['app', '.'], ['worker', '.'], ['worker', '../shared']]) {
+      const r = run('npx', ['eslint', target, '-f', 'json'], join(root, cwd))
+      if (r.code === null || ![0, 1].includes(r.code) || !r.stdout.trim().startsWith('[')) return { status: 'error', value: { why: `eslint ${cwd} ${target}: ${r.out.trim().split('\n').pop()?.slice(0, 160)}` } }
+      n += JSON.parse(r.stdout).flatMap((f) => f.messages).filter((m) => m.ruleId === 'no-restricted-syntax').length
+    }
+    return { provenance: 'run', value: { pass: !unwired.length && n === 0, violations: n, unwired } }
+  },
   // DX-03: ESLint の ignores に build の出力のフォルダ
   'DX-03.push': ({ root }) => {
     const ig = (p) => [...read(root, p).matchAll(/ignores:\s*\[([^\]]*)\]/g)].flatMap((m) => [...m[1].matchAll(/['"]([^'"]+)['"]/g)].map((x) => x[1]))

@@ -4,6 +4,7 @@ import { useConfig } from './useConfig.js'
 import { STORAGE_KEYS } from '../utils/storageKeys.js'
 import { localDateKey } from '../utils/localDate.js'
 import { sortByCategoryAndCode, categoryOrderOf } from '../services/snapshotView.js'
+import { utcDateKey } from '../../../shared/dateKey.js'
 
 // ── モジュールスコープ シングルトン ────────────────────────────────────────────
 const inventory   = reactive({})
@@ -41,7 +42,7 @@ function _load() {
     // 完了済みセッションは日付をまたいでも保持
     // 未完了かつ日付変更 → 当日分として再開しない（破棄）
     // 以前の版は UTC の日付で保存していたので、それも当日として読む
-    const today = [localDateKey(), new Date().toISOString().slice(0, 10)]
+    const today = [localDateKey(), utcDateKey(Date.now())]
     if (!saved.completedAt && !today.includes(saved.date)) return
 
     Object.assign(inventory, saved.data ?? {})

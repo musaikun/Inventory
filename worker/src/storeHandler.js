@@ -7,7 +7,7 @@ import { itemIdMapJson, itemIdFromMapSql } from './itemId.js'
 import { canUnmark } from '../../shared/taskRights.js'
 import { dayJst } from './taskWrite.js'
 import { inventoryLineStatements } from './inventoryLines.js'
-import { _now, clampClientMs, clampClientIso } from './workerUtils.js'
+import { _now, clampClientMs, clampClientIso, _sinceDate } from './workerUtils.js'
 import { securityEvent } from './securityLog.js'
 import {
   MAX_PAYLOAD_BYTES, MAX_CONFIG_BYTES, MAX_CONFIG_TOTAL_BYTES, RESULT_WINDOW_DAYS, MAX_SESSION_LINES, MAX_LINES_PER_REQUEST,
@@ -1179,15 +1179,6 @@ export async function handleSessionUpdate(db, code, sessionId, body) {
 
 // ── 発注 API ───────────────────────────────────────────────────────────────────
 // 発注レコードの正は D1。学習（曜日別・適正在庫）はクライアントが order_lines から算出する。
-
-// GET の `?sinceDays=` から「この日以降」を作る（1〜1000日）。
-// 指定が無い・数でないときは既定の日数。`Number(null)` は 0 なので、そのまま数として扱うと
-// 「指定なし」が「1日」へ丸められ、App（sinceDays を付けずに呼ぶ）には直近1日ぶんしか返らなかった。
-function _sinceDate(sinceDays, defaultDays) {
-  const n = sinceDays == null || sinceDays === '' ? NaN : Number(sinceDays)
-  const days = Number.isFinite(n) ? Math.min(Math.max(n, 1), 1000) : defaultDays
-  return new Date(Date.now() - days * 86400_000).toISOString().slice(0, 10)
-}
 
 // GET /store/:code/orders?sinceDays=400
 // 直近 sinceDays 日ぶんの発注レコードを新しい順で返す（クライアントの applyRemoteOrders 用）。

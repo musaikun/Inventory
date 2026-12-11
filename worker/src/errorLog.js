@@ -1,6 +1,7 @@
 // エラーの記録（OBS-001・migration 0043）。端末とサーバーのエラーを自前の D1 に集める（外部サービスには送らない）。
 // 記録の失敗で本体を止めない。中身は伏せてから残す（トークン・メール・長い数字・URL の ? 以降・店舗コード）。
 import { _now } from './workerUtils.js'
+import { utcDateKey } from '../../shared/dateKey.js'
 
 export const ERROR_KEEP_DAYS = 30
 export const MAX_ERRORS_PER_REQUEST = 10
@@ -71,6 +72,6 @@ export async function safeRecordErrors(db, errors, meta) {
 
 /** 古い記録を消す（日次 cron） */
 export async function cleanupErrors(db, now = new Date()) {
-  const cutoff = new Date(now.getTime() - ERROR_KEEP_DAYS * 86_400_000).toISOString().slice(0, 10)
+  const cutoff = utcDateKey(now.getTime() - ERROR_KEEP_DAYS * 86_400_000)
   await db.prepare('DELETE FROM client_errors WHERE day < ?').bind(cutoff).run()
 }

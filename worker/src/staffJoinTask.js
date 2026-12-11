@@ -5,10 +5,11 @@
 // - 承認・お断り・取り消し（申請中に削除）で、自動で完了にする（人の手では完了・直す・消すができない）
 // - 1日たっても終わっていなければ、担当へもう一度知らせる（pushHandler の cron）
 import { OWNER_ID } from './ownerHandler.js'
+import { jstDateKey } from '../../shared/dateKey.js'
 
 export const JOIN_KIND = 'staff_join'
 const _now = () => new Date().toISOString()
-const _dayJst = (ms = Date.now()) => new Date(ms + 9 * 3600_000).toISOString().slice(0, 10)
+const _dayJst = (ms = Date.now()) => jstDateKey(ms)
 export const joinTaskText = name => `${name}さんから参加の申請がありました。承認するか決めてください`
 
 /** 申請を受け持つ人: 管理者（店長）。いなければオーナー */

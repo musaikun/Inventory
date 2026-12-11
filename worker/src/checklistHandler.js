@@ -9,6 +9,7 @@ import { dayJst } from './taskWrite.js'
 import { checklistChange, logStatements, batchWithLog } from './changeLog.js'
 import { clampClientIso } from './workerUtils.js'
 import { serverUpdatedAt } from './taskPatch.js'
+import { utcDateKey } from '../../shared/dateKey.js'
 
 export const CL_REPEAT = ['none', 'daily', 'weekly', 'monthly']
 export const CL_NAME_MAX = 60
@@ -83,7 +84,7 @@ const _run = r => ({
  */
 export async function handleChecklistsGet(db, code, sinceDays) {
   const n = Math.min(Math.max(Number(sinceDays) || 120, 1), 400)
-  const since = new Date(Date.now() - n * 86400_000).toISOString().slice(0, 10)
+  const since = utcDateKey(Date.now() - n * 86400_000)
   const lists = (await db.prepare(`
     SELECT * FROM checklists WHERE shop_code = ? AND (deleted_at IS NULL OR updated_at >= ?) ORDER BY created_at LIMIT 500
   `).bind(code, since).all()).results ?? []

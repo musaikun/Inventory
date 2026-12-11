@@ -3,7 +3,7 @@
 import { run } from './collect-repo.mjs'
 
 const DIRS = ['.github/workflows/', 'scripts/', 'quality/', 'e2e/scripts/', 'e2e/tests/core/']
-const FILES = ['e2e/tests/smoke.spec.js', '.nvmrc']
+const FILES = ['e2e/tests/smoke.spec.js', '.nvmrc', '.gitleaksignore', 'shared/bugPatterns.mjs']
 const CONFIG = /(^|\/)(eslint|vitest|playwright[\w.]*)\.config\.[cm]?js$/
 export const PACKAGE_FILES = ['app/package.json', 'worker/package.json', 'e2e/package.json'] // version は毎回変わるので scripts の欄だけ見る
 

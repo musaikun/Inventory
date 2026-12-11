@@ -1,6 +1,6 @@
 {
   "app/src/App.vue": 4901,
-  "worker/src/storeHandler.js": 2573,
+  "worker/src/storeHandler.js": 2564,
   "app/src/components/AxisAssignFocus.vue": 2370,
   "app/src/components/InventoryTable.vue": 1888,
   "app/src/composables/useConfig.js": 1726,

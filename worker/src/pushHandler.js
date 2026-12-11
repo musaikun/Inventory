@@ -10,6 +10,7 @@ import { moveConfigSplit } from './storeHandler.js'
 import { sealLedgers } from './ledgerSeal.js'
 import { sealSessionAudits } from './auditSeal.js'
 import { prefsFor, planNotifications, usualHour, DEFAULT_HOUR, jstParts, SENT_KEEP_DAYS } from './pushPlan.js'
+import { utcDateKey } from '../../shared/dateKey.js'
 
 const MAX_PUSH_ENDPOINT_CHARS = 2048
 
@@ -256,7 +257,7 @@ export async function sendScheduledPushes(env, now) {
     if (!byShop.has(r.shop_code)) byShop.set(r.shop_code, [])
     byShop.get(r.shop_code).push({ sub: r })
   }
-  const until = new Date(Date.UTC(t.y, t.m - 1, t.d + 7)).toISOString().slice(0, 10)
+  const until = utcDateKey(Date.UTC(t.y, t.m - 1, t.d + 7))
   for (const [shop, list] of byShop) {
     // 日付で知らせる通知の時刻は、その人がいつも最初にアプリを開く時刻（User決定 2026-10-16）
     const hours = await _usualHours(db, shop, now)

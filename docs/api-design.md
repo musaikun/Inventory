@@ -6,7 +6,7 @@ covers:
   - worker/src/authHandler.js
   - worker/src/storeHandler.js
   - worker/src/staffHandler.js
-reviewed: 2026-12-10
+reviewed: 2026-12-11
 ---
 
 # API設計書 — 飲食店棚卸システム

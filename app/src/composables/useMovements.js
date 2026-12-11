@@ -4,6 +4,7 @@ import { reactive, ref, toRaw } from 'vue'
 import { STORAGE_KEYS } from '../utils/storageKeys.js'
 import { effectiveLot } from '../services/lot.js'
 import { itemIdOf } from './useConfig.js'
+import { utcDateKey } from '../../../shared/dateKey.js'
 
 // 入出庫レコード（フロー）。発注(useOrders)と同型の別倉庫。
 // 1レコード = { id, date, type: 'in'|'out', note, savedAt, orderId, source, importBatchId, lines:[{ item, qty, unit, lotDate?, lotKind? }] }
@@ -68,7 +69,7 @@ export function deliveryLinesFromOrder(order) {
 // (orderId) を持つ入庫がまだ記録されていないもの。日付の新しい順。
 // ホームカードのバッジと入庫タブの「反映しますか？」プロンプトで共用する。
 export function unreflectedOrders(orders = [], movements = [], sinceDays = 30) {
-  const since = new Date(serverNow() - sinceDays * 86400000).toISOString().slice(0, 10)
+  const since = utcDateKey(serverNow() - sinceDays * 86400000)
   const reflected = new Set((movements || []).map(m => m?.orderId).filter(Boolean))
   return (orders || [])
     .filter(o => o && o.id && (o.date || '') >= since && !reflected.has(o.id))

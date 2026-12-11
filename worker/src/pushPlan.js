@@ -13,6 +13,7 @@
  * 日付で知らせる通知の時刻（hour）は、その人がいつもその日に最初にアプリを開く時刻（usualHour）。記録が無ければ9時。
  * 以前の端末が送ってくる設定（prefs）は読まない
  */
+import { utcDateKey } from '../../shared/dateKey.js'
 export const DEFAULT_HOUR = 9
 export const DEFAULT_PREFS = Object.freeze({
   hour: DEFAULT_HOUR,
@@ -48,7 +49,7 @@ export function usualHour(startedAts) {
     const ms = Date.parse(iso || '')
     if (!Number.isFinite(ms)) continue
     const j = new Date(ms + 9 * 3600 * 1000)
-    const key = j.toISOString().slice(0, 10)
+    const key = utcDateKey(j)   // j は日本時間へずらした時刻。その UTC の暦が日本時間の日付
     const min = j.getUTCHours() * 60 + j.getUTCMinutes()
     if (!first.has(key) || first.get(key) > min) first.set(key, min)
   }
