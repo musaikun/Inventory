@@ -5,6 +5,9 @@
 import { test, expect } from '@playwright/test'
 import { api, newStore, roomSocket } from './client.js'
 
+// 単価は時刻や ID に偶然現れない値にする（120 にしていたら、時刻のミリ秒 1796958120131 に含まれて落ちた・2026-12-11）
+const PRICE = 12345.67
+
 async function startRoom(code, token, inventory) {
   const host = await roomSocket(code)
   host.send({ type: 'join', role: 'host', deviceId: 'dev-host', deviceName: 'オーナー', authToken: token })
@@ -14,7 +17,7 @@ async function startRoom(code, token, inventory) {
   host.send({
     type: 'session_start', sessionId,
     inventory,
-    config: { order: Object.keys(inventory), prices: { トマト: 120 } },
+    config: { order: Object.keys(inventory), prices: { トマト: PRICE } },
   })
   await host.waitFor((m) => m.type === 'session_started', 'session_started')
   return { host, sessionId, hostToken: joined.hostToken }
@@ -52,7 +55,8 @@ test('ゲストはホストの在庫に揃い、入力は全員に届き、金�
   joinGuest(a, { name: '鈴木', sessionId, deviceId: 'dev-a' })
   const ja = await a.waitFor((m) => m.type === 'joined', 'guest joined')
   expect(Object.fromEntries(Object.entries(ja.inventory).map(([k, v]) => [k, v.qty]))).toEqual({ トマト: 7, なす: 2 })
-  expect(JSON.stringify(ja)).not.toContain('120')   // 単価はゲストに届かない
+  expect(JSON.stringify(ja)).not.toContain(String(PRICE))   // 単価はゲストに届かない
+  expect(JSON.stringify(ja)).not.toContain('"prices"')
 
   const b = await roomSocket(code)
   joinGuest(b, { name: '田中', sessionId, deviceId: 'dev-b' })
