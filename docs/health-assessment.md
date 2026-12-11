@@ -187,13 +187,14 @@ reviewed: 2026-12-11
 | `scripts/health/collect-security.mjs` | CodeQL の alert（SEC-01。Actions の token で読む）・gitleaks（SEC-09 の差分と全履歴。規則の ID と commit の頭だけ残す）・actionlint（CICD-06）・人の確認（`quality/attestations.json`） |
 | `scripts/health/migrations.mjs` | データを失う migration（DROP・DELETE・RENAME）の台帳 `quality/migration-ledger.json` との照合（DATA-01）。基準値（本番に当てた53本）は中身ごと固定 |
 | `scripts/health/preflight.mjs` | 本番 Worker の反映前の関門（G-SEC-2 の worker・G-DATA-1）を release の場面で採点し、合格でなければ止める（Production Backend の preflight と apply） |
+| `scripts/health/collect-prod.mjs` | 本番を外から読むだけ（鍵なし・GET と OPTIONS）: 画面のセキュリティヘッダ（SEC-06）・許可外の origin に CORS を返さない（SEC-07。許可した画面に返らなければ検査の失敗）・規約・privacy・サポートが200（OBS-05）。死活の成功率（OBS-01）は `collect-github.mjs` が health-check.yml の直近30日の run から（失敗と欠測を分ける） |
 | `scripts/health/weekly.mjs` | 週1の測定（`quality-weekly.yml`）: 芯の分岐カバレッジを回し（`coverage`）、axe・WebKit・Lighthouse・同期の時間とまとめて件数・点・ID だけの証拠にする（`assemble`）。日次は `collect-github.mjs` が artifact `weekly-evidence` を読む |
 | `scripts/health/bundle.mjs` | PERF-01: 一時の場所へ `vite build --manifest` し、入口から静的 import でたどった JS の gzip の合計（予算 満点 350KB・半分 450KB。基準 3.4.0） |
 | `scripts/health/report.mjs` | `HEALTH.md`（中身まで）と issue の本文（点・件数・ID だけ） |
 | `quality/core-files.json` | QA-03 で測る芯のファイル（記録・認証・権限・同期）。狭めるのは基準を緩める変更（User の承認） |
 | `.github/workflows/quality-measure.yml` | 毎日 21:41 UTC に develop の HEAD を測り、R2 の `pantops-docs/health/` へ写す（`rclone copy`） |
 
-- 手元で測る: `node scripts/health/run.mjs --out .health`（`.health/` は git に入れない。`--no-github`・`--no-audit`・`--no-security` で外せる。
+- 手元で測る: `node scripts/health/run.mjs --out .health`（`.health/` は git に入れない。`--no-github`・`--no-audit`・`--no-security`・`--no-prod` で外せる。
   gitleaks・actionlint が PATH に無ければ、その部分は検査の失敗になる）
 - 人の確認（API で見えない設定など）: `quality/attestations.json` に1件 `{ part, value, by, at, ref }`。`value` は機械の証拠と同じ形（例: SEC-10 は
   `{ pass, secret_scanning, push_protection, dependabot_alerts, codeql }`）。鮮度は部分の頻度で切れる（SEC-10 は月1）。User が確かめたことだけを書く

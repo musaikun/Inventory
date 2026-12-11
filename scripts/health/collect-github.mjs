@@ -57,6 +57,22 @@ export function gateWatchEvidence({ repo, now, api, changes }) {
   return out
 }
 
+// OBS-01: 死活の確認（health-check.yml・6時間ごと）の直近30日の成功率。失敗は本番の異常、取り消し・来なかった回は欠測として別に数える
+// （GitHub の定時は遅れたり飛ばされたりするので、欠測は分母に入れない）。対象（本番・Pro Review の Worker と CORS）はまとめて1回
+export function uptimeEvidence({ repo, now, api, days = 30, perDay = 4 }) {
+  const since = new Date(Date.parse(now) - days * DAY).toISOString().slice(0, 10)
+  const runs = []
+  for (let page = 1; page <= 5; page++) {
+    const got = api(`repos/${repo}/actions/workflows/health-check.yml/runs?status=completed&created=>=${since}&per_page=100&page=${page}`).workflow_runs ?? []
+    runs.push(...got)
+    if (got.length < 100) break
+  }
+  const success = runs.filter((r) => r.conclusion === 'success').length
+  const failure = runs.filter((r) => r.conclusion === 'failure' || r.conclusion === 'timed_out').length
+  const judged = success + failure
+  return { value: { v: judged ? Math.round((1000 * success) / judged) / 10 : null, success, failure, missing: Math.max(0, days * perDay - judged), since } }
+}
+
 // 週1の測定（quality-weekly.yml）の最後の成功の artifact を読む。証拠の時刻はその run の時刻のまま（古ければ採点で stale）
 const ghDownload = (repo, id) => {
   const dir = mkdtempSync(join(tmpdir(), 'weekly-'))
@@ -159,6 +175,11 @@ export function collectGithub({ repo, sha, now, root, gate = 'develop-preview.ym
     const cancelled = first.filter((c) => c === 'cancelled').length
     const judged = first.length - cancelled
     return { value: { rate: judged ? Math.round((1000 * failed) / judged) / 10 : null, failed, cancelled, total: first.length, since } }
+  })
+
+  add('OBS-01.daily', () => {
+    const r = uptimeEvidence({ repo, now, api })
+    return r.value.v == null ? { status: 'error', value: { why: '直近30日に終わった死活の確認が無い', ...r.value } } : r
   })
 
   // UX-01・UX-06・PERF-02・PERF-03・QA-03: 週1の測定の結果

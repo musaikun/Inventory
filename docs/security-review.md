@@ -7,7 +7,7 @@ covers:
   - worker/src/tokenRotation.js
   - worker/src/rateLimiter.js
   - app/public/_headers
-reviewed: 2026-12-10
+reviewed: 2026-12-11
 ---
 
 # セキュリティレビュー — 飲食店棚卸システム
@@ -39,7 +39,7 @@ reviewed: 2026-12-10
 | 運用の読む口 | `GET /ops/errors` はエラーの要約だけを返す（店舗コード・端末の情報なし）。鍵 `OPS_READ_KEY` は Worker の secret と GitHub の secret だけに置き、比べるのは同じ時間で（SHA-256 の差）。鍵の無い環境は404、IPごと15分10回まで。公開リポジトリの issue には件数だけを書く（HARN-001） | [`opsErrors.js`](../worker/src/opsErrors.js)・[`ops-report.mjs`](../scripts/ops-report.mjs) |
 | payload / Push | json 1MB・設定 1.5MB（組み立てた全体 3MB）のguard（`constants.js`）。Pushはstrict auth、8KiB、HTTPS endpoint/key形式、owner境界。`/pdf`は2026-10-08廃止 | [`index.js`](../worker/src/index.js)、[`storeHandler.js`](../worker/src/storeHandler.js)、[`pushHandler.js`](../worker/src/pushHandler.js) |
 | 品目写真 | upload/deleteはstrict同店舗Bearer。thumb 64KiB/full 700KiB、JPEG/WebPの実byteを検証し、非公開R2へ保存。readは`<store>/<128-bit id>/<variant>`を鍵とする無認証URLで1年cache。account削除は店舗prefixをpurgeする | [`imageHandler.js`](../worker/src/imageHandler.js)、[`imageHandler.test.js`](../worker/src/imageHandler.test.js) |
-| browser policy | Pages sourceにCSP、`nosniff`、frame拒否、referrer/permission policyがある。scriptはself、接続先はWorker、weather、PostHog EUへ限定 | [`_headers`](../app/public/_headers) |
+| browser policy | Pages sourceにCSP、HSTS（1年）、`nosniff`、frame拒否、referrer/permission policyがある。scriptはself、接続先はWorker、weather、PostHog EUへ限定 | [`_headers`](../app/public/_headers) |
 | PostHog | SDKは3つのbuild条件（enabled/key/EU host）と明示同意が揃う場合だけ遅延初期化し、custom event/property allowlistを二重検証。自動capture/replay/error/logはoff | [`analytics.js`](../app/src/utils/analytics.js)、[`PRIV-001`](quality-foundation/tasks/PRIV-001.md) |
 
 ### repository CORSとproduction確認
@@ -175,7 +175,7 @@ remote事実は [WEB-001 read-only preflight](quality-foundation/tasks/WEB-001.m
 ### S-07 ✅ CSP（XSS時のトークン漏洩・外部通信制限）（2026-07-21）
 - **対策**: `app/public/_headers` に CSP。`script-src 'self'`（インライン無し確認済み）、
   `connect-src` は self＋Worker(https/wss)＋Open-Meteo＋BigDataCloud＋PostHog に限定。
-  X-Content-Type-Options / X-Frame-Options: DENY / frame-ancestors 'none' / Referrer-Policy /
+  Strict-Transport-Security（max-age 1年・2026-12-11）/ X-Content-Type-Options / X-Frame-Options: DENY / frame-ancestors 'none' / Referrer-Policy /
   Permissions-Policy（geolocation/camera/microphone=self）も付与。
 - **検証**: dist を CSP ヘッダ付き配信で実ブラウザ起動 → CSP違反0・正常mount。
 - **残**: トークン保存方式の強化（httpOnly Cookie 等）は S-H と併せ将来。

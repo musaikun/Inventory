@@ -1,5 +1,5 @@
 // 品質の測定（日次）を1回まわす（HEALTH-001 Phase 1・D-072）。集める → 採点 → 書き出す。
-//   node scripts/health/run.mjs [--out .health] [--issue] [--no-github] [--no-audit] [--no-security]
+//   node scripts/health/run.mjs [--out .health] [--issue] [--no-github] [--no-audit] [--no-security] [--no-prod]
 //   出力: <out>/latest.json・<out>/runs/<日付>.json（証拠つき）・<out>/HEALTH.md。workflow が R2 の health/ へ写す
 //   --issue … label `health` の issue を1本だけ開けておき、点と件数を書き換える（中身は書かない → D-057）
 import { execSync } from 'node:child_process'
@@ -12,6 +12,7 @@ import { collectRepo, run } from './collect-repo.mjs'
 import { collectGithub, gh } from './collect-github.mjs'
 import { collectAudit } from './collect-audit.mjs'
 import { collectSecurity } from './collect-security.mjs'
+import { collectProd } from './collect-prod.mjs'
 import { renderIssue, renderMarkdown } from './report.mjs'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '../..')
@@ -36,6 +37,8 @@ if (!flag('--no-github')) { const g = collectGithub({ repo, sha, now: started, r
 if (!flag('--no-audit')) parts.push(collectAudit({ root, sha, now: started, rubric, acceptedRisks }))
 // gitleaks・actionlint（PATH に無ければ検査の失敗）と人の確認
 if (!flag('--no-security')) parts.push(collectSecurity({ root, sha, now: started, rubric, attestations }))
+// 本番の公開の URL を外から読むだけ（ヘッダ・CORS・規約の URL）
+if (!flag('--no-prod')) parts.push(await collectProd({ sha, now: started }))
 const evidence = parts.flatMap((p) => p.evidence)
 const collected = parts.flatMap((p) => p.collected)
 const as_of = new Date().toISOString()
