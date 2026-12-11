@@ -1,7 +1,7 @@
 {
   "$comment": "継続的な品質の測定の基準（正本）。読み方・変え方は docs/health-assessment.md。項目を変えたら version を上げ、quality/rubric-changelog.md に理由を書く",
-  "version": "3.3.2",
-  "date": "2026-12-10",
+  "version": "3.4.0",
+  "date": "2026-12-11",
   "decision": "D-072",
   "scoring": {
     "statuses": {
@@ -4263,15 +4263,16 @@
       "domain": "D12",
       "name": "最初に読む JS が予算以内",
       "refs": "ISO 性能効率性",
-      "method": "`vite build` の manifest から初回 chunk の gzip 合計。予算は初回測定から決める",
+      "method": "`vite build` の manifest から初回 chunk の gzip 合計（入口から静的 import でたどる。動的 import は数えない）",
       "scoring": {
         "type": "T",
         "metric": "最初に読む JS の gzip の合計",
         "unit": "KB",
         "better": "lower",
-        "full": null,
-        "half": null
+        "full": 350,
+        "half": 450
       },
+      "threshold_basis": "初回の測定 411KB（2026-12-11）。今のままで半分、画面ごとに分けて読めば満点に届く線（User 承認 2026-12-11）",
       "points": 3,
       "severity": "medium",
       "evidence_parts": [
@@ -4290,8 +4291,7 @@
         "machine"
       ],
       "evidence": "サイズ表",
-      "na": null,
-      "provisional": "予算を初回の測定から決めるまで参考"
+      "na": null
     },
     {
       "id": "PERF-02",

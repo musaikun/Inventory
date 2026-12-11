@@ -22,7 +22,7 @@ reviewed: 2026-12-11
 
 | 正本 | 中身 |
 |---|---|
-| [`quality/rubric.json`](../quality/rubric.json) | 13領域・113項目（点が付くもの87）・証拠の部分・配点・式・ゲート・5軸の目安・ランク・止める場所・成果物。**項目の一覧はここだけに置く**（文書に写さない） |
+| [`quality/rubric.json`](../quality/rubric.json) | 13領域・113項目（点が付くもの88）・証拠の部分・配点・式・ゲート・5軸の目安・ランク・止める場所・成果物。**項目の一覧はここだけに置く**（文書に写さない） |
 | [`quality/sources.json`](../quality/sources.json) | 参照する公式の基準の版・URL・確かめた日 |
 | [`quality/accepted-risks.json`](../quality/accepted-risks.json) | 受容したリスク（依存だけ。1つのアドバイザリ × 1つの成果物・期限と緩和のテストつき） |
 | [`quality/attestations.json`](../quality/attestations.json) | 人の確認の記録（期限つき） |
@@ -188,7 +188,7 @@ reviewed: 2026-12-11
 | `scripts/health/migrations.mjs` | データを失う migration（DROP・DELETE・RENAME）の台帳 `quality/migration-ledger.json` との照合（DATA-01）。基準値（本番に当てた53本）は中身ごと固定 |
 | `scripts/health/preflight.mjs` | 本番 Worker の反映前の関門（G-SEC-2 の worker・G-DATA-1）を release の場面で採点し、合格でなければ止める（Production Backend の preflight と apply） |
 | `scripts/health/weekly.mjs` | 週1の測定（`quality-weekly.yml`）: 芯の分岐カバレッジを回し（`coverage`）、axe・WebKit・Lighthouse・同期の時間とまとめて件数・点・ID だけの証拠にする（`assemble`）。日次は `collect-github.mjs` が artifact `weekly-evidence` を読む |
-| `scripts/health/bundle.mjs` | PERF-01: 一時の場所へ `vite build --manifest` し、入口から静的 import でたどった JS の gzip の合計（予算は未定なので参考） |
+| `scripts/health/bundle.mjs` | PERF-01: 一時の場所へ `vite build --manifest` し、入口から静的 import でたどった JS の gzip の合計（予算 満点 350KB・半分 450KB。基準 3.4.0） |
 | `scripts/health/report.mjs` | `HEALTH.md`（中身まで）と issue の本文（点・件数・ID だけ） |
 | `quality/core-files.json` | QA-03 で測る芯のファイル（記録・認証・権限・同期）。狭めるのは基準を緩める変更（User の承認） |
 | `.github/workflows/quality-measure.yml` | 毎日 21:41 UTC に develop の HEAD を測り、R2 の `pantops-docs/health/` へ写す（`rclone copy`） |

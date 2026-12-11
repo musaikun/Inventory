@@ -259,7 +259,7 @@ User が会話で依頼・承認した仕様は、ここを経ずに採用済み
 - **影響範囲 / 実装状況**: 実装済み（v0.152.8）。`getDocument` は `pdfDocumentOptions`（`isEvalSupported:false`・`enableXfa:false`）だけを通す。
   `pdfjsOptions.test.js` が「getDocument は共通設定だけ」「AnnotationLayer / enableScripting / pdf_viewer を使わない」「CSP が inline・eval を許さない」を固定。
   Worker 側の pdfjs は `/pdf` 廃止で削除済み。ほかの依存の指摘（vue 3.5.43 / nanoid / source-map-js / dompurify）は互換範囲で更新した。
-- **User判断**: ⬜ 6 系へ上げる時期（PDF取込の対象を iOS 18 以上に絞ってよいか）
+- **User判断**: ✅ 2026-12-11 受容の期限（2027-03-10・`quality/accepted-risks.json`）まで 5 系のまま。期限の前に利用者の iOS の版を見て、6 系（Safari 18・Chrome 125 以上）へ上げるかを決める
 
 ## 2026-09-25: 品目マスタのバックアップ（提案元: User相談 / Claude Code）— 🕓 User判断で保留
 

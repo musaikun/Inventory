@@ -2,7 +2,7 @@
 
 - 状態の正本は [`../task-list.md`](../task-list.md)
 - 起点: User 2026-12-10「継続的に品質・開発基盤・セキュリティ・設計・運用・AI 開発環境の成熟度を測る仕組み」。読み取りだけの調査と設計提案のあと、User が承認（D-072）
-- 決まり: [`docs/health-assessment.md`](../../health-assessment.md)。項目と配点の正本: `quality/rubric.json`（3.3.2・13領域・113項目（点が付くもの87）・証拠の部分124・ゲート8つ）
+- 決まり: [`docs/health-assessment.md`](../../health-assessment.md)。項目と配点の正本: `quality/rubric.json`（3.4.0・13領域・113項目（点が付くもの88）・証拠の部分124・ゲート8つ）
 - 進め方: 各 Phase の終わりに User の承認を取って次へ進む。どこで止めても、それまでの分は単独で役に立つ
 
 ## Phase
@@ -69,7 +69,7 @@
 - [ ] **3. 画面の品質と本番の実測**: axe（撮影に足す）・Lighthouse CI・coverage・WebKit の smoke・bundle の予算。
   - 2026-12-11 着手（User「頼みます」）。鍵の要らない部分: `quality-weekly.yml`（週1・artifact `weekly-evidence`）に axe（UX-01）・WebKit の smoke（UX-06）・
     Lighthouse（PERF-02）・同期の往復時間（PERF-03）・芯の分岐カバレッジ（QA-03。`quality/core-files.json` の20ファイル）。日次は最後の成功の run の artifact を読む。
-    PERF-01 は日次で `bundle.mjs`（予算は未定 → User の判断待ち）。手元の初回: axe の critical・serious 19件（規則×画面）・Lighthouse 82・
+    PERF-01 は日次で `bundle.mjs`（予算 満点 350KB・半分 450KB。User 承認 2026-12-11・基準 3.4.0）。手元の初回: axe の critical・serious 19件（規則×画面）・Lighthouse 82・
     同期 p95 26ms・カバレッジ 67.7%・最初に読む JS 411KB（gzip）。axe の違反を直すのは画面の作業として別に積む
   本番の実測（D11・D12。ChatGPT の見直しで予定に入れた）: 本番エラーの件数（Ops report の口を使い回す・OBS-02）、死活（health-check の結果・OBS-01）、
   Cloudflare の実測（API の応答時間・エラー率・同期の失敗率）、SLO（SRE-01）。Cloudflare の読み取りだけの API トークンが要る（**User の承認**）
