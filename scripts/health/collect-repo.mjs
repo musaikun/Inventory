@@ -5,9 +5,10 @@ import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import { join, relative, sep } from 'node:path'
 import { canonical, sha256 } from './score.mjs'
+import { checkMigrations } from './migrations.mjs'
 
 export function evidence(part, value, o) {
-  return { part, sha: o.sha, collected_at: o.now, provenance: o.provenance ?? 'read', status: o.status ?? 'ok', value, ...(o.artifact ? { artifact: o.artifact } : {}), ...(o.run_id ? { run_id: o.run_id } : {}) }
+  return { part, sha: o.sha, collected_at: o.now, provenance: o.provenance ?? 'read', status: o.status ?? 'ok', value, ...(o.artifact ? { artifact: o.artifact } : {}), ...(o.env ? { env: o.env } : {}), ...(o.run_id ? { run_id: o.run_id } : {}) }
 }
 // 起動できなかったら code は null（成功と取り違えない）。Windows の npm・npx は .cmd なので shell を通す（引数は固定の文字だけ）
 export const run = (cmd, args, cwd) => {
@@ -174,6 +175,19 @@ const checks = {
     const t = run('node', ['--test', 'e2e/scripts/clean-state.test.mjs'], root)
     if (t.code === null) return { status: 'error', value: { why: t.out.slice(0, 200) } }
     return { provenance: 'run', value: { pass: !raw.length && t.code === 0, unguarded: raw, test: t.code === 0 } }
+  },
+  // DATA-01: データを失う migration に台帳（hash・意図・前提・判断 ID）と緑の検証テスト
+  'DATA-01.ledger': ({ root }) => {
+    let red = null
+    const r = checkMigrations(root, {
+      runTest: (t) => {
+        const x = run('npx', ['vitest', 'run', t.slice('worker/'.length)], join(root, 'worker'))
+        if (x.code === null) red = x.out.slice(0, 200)
+        return x.code === 0
+      },
+    })
+    if (red) return { status: 'error', value: { why: red } }
+    return { provenance: r.flagged.length ? 'run' : 'read', value: r }
   },
   // DX-03: ESLint の ignores に build の出力のフォルダ
   'DX-03.push': ({ root }) => {

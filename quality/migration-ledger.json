@@ -1,0 +1,9 @@
+{
+  "$comment": "データを失う migration の台帳（DATA-01・G-DATA-1。scripts/health/migrations.mjs が読む）。baseline は本番に当てた既存の migration（基準値・中身ごと固定）。それより後で DROP TABLE・DROP COLUMN・DELETE FROM・RENAME を含む migration は entries に1件ずつ、その migration の sha256・種類（kinds）・意図（intent）・移行の前提（assumption）・判断 ID（decision）・検証テスト（tests: worker/test/ のパス。d1Harness で直前の migration まで当て、代表データの件数と不変条件を確かめる）を書く。列の改名だけ・履歴の意図した削除は kinds と intent で分けて書く。entries を足すのは基準を緩める変更ではないが、baseline を書き換えるのは User の承認が要る（AGENTS.md）",
+  "baseline": {
+    "count": 53,
+    "last": "0053_session_completions_completed_at.sql",
+    "sha256": "e117d613efac8b8ce3302ba055b8bb8f1b28a26ad5a6a90efea2e6dac5954dd5"
+  },
+  "entries": {}
+}

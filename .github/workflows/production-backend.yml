@@ -155,6 +155,16 @@ jobs:
           { echo '## 本番の画面との突き合わせ'; echo '```'; cat /tmp/contract.txt; echo '```'; } >> $GITHUB_STEP_SUMMARY
           exit $STATUS
 
+      # 本番 Worker の反映前の関門（HEALTH-001）。Worker に配る依存の critical・high（G-SEC-2。受容は期限内で
+      # 緩和のテストが緑のものだけ）と、データを失う migration の台帳（G-DATA-1・quality/migration-ledger.json）。
+      # 不合格・測れないときは preflight でも apply でも止める。出すのは件数と ID だけ（公開リポジトリ・D-057）
+      - name: Quality gates (G-SEC-2 worker deps, G-DATA-1 migrations)
+        run: |
+          node scripts/health/preflight.mjs --env production 2>&1 | tee /tmp/gates.txt
+          STATUS=${PIPESTATUS[0]}
+          { echo '## 反映前の関門'; echo '```'; cat /tmp/gates.txt; echo '```'; } >> $GITHUB_STEP_SUMMARY
+          exit $STATUS
+
       # 読むだけ。適用状況・行数・Time Travel の復元可能期間を job summary へ出す。
       - name: Preflight production D1 (read-only)
         env:

@@ -29,9 +29,10 @@ export function auditFindings(json, lock) {
   return [...new Map(out.map((f) => [key(f), f])).values()].sort((a, b) => (key(a) < key(b) ? -1 : 1))
 }
 
-export function collectAudit({ root, sha, now, rubric, acceptedRisks }) {
+// part・env・artifacts を渡すと、本番の反映前（preflight）の候補の audit（SUPP-01.candidate）として出す
+export function collectAudit({ root, sha, now, rubric, acceptedRisks, part = 'SUPP-01.audit', env, artifacts }) {
   const out = []
-  for (const a of rubric.artifacts) {
+  for (const a of rubric.artifacts.filter((x) => !artifacts || artifacts.includes(x.id))) {
     try {
       const json = parseAudit(run('npm', ['audit', '--omit=dev', '--json'], join(root, a.dir)))
       const lock = JSON.parse(readFileSync(join(root, a.lockfile), 'utf8'))
@@ -45,10 +46,10 @@ export function collectAudit({ root, sha, now, rubric, acceptedRisks }) {
           mitigation[t.id] = t.runner === 'vitest' && run('npx', ['vitest', 'run', file], join(root, t.package)).code === 0
         }
       }
-      out.push(evidence('SUPP-01.audit', { findings, mitigation, scope: 'npm-audit-omit-dev' }, { sha, now, provenance: 'run', artifact: a.id }))
+      out.push(evidence(part, { findings, mitigation, scope: 'npm-audit-omit-dev' }, { sha, now, provenance: 'run', artifact: a.id, env }))
     } catch (e) {
-      out.push(evidence('SUPP-01.audit', { why: String(e.message ?? e).slice(0, 200) }, { sha, now, status: 'error', artifact: a.id }))
+      out.push(evidence(part, { why: String(e.message ?? e).slice(0, 200) }, { sha, now, status: 'error', artifact: a.id, env }))
     }
   }
-  return { evidence: out, collected: ['SUPP-01.audit'] }
+  return { evidence: out, collected: [part] }
 }

@@ -67,6 +67,8 @@ develop-preview は `e2e`・`worker-unit`・`app-unit`・`app-build` を同時�
 Worker から経路を消し、本番の申し送りが壊れた。`scripts/check-api-contract.mjs` で次の3つを守る。
 
 - Production Backend は、本番に出ている画面（develop-preview の最後の成功 commit）が呼ぶ経路が全部あるときだけ進む（preflight でも確かめる）
+- Production Backend は、Worker に配る依存に受容の外の critical・high が無く（G-SEC-2）、データを失う migration に台帳と検証テストがある（G-DATA-1）ときだけ進む
+  （`node scripts/health/preflight.mjs`。DROP・DELETE・RENAME を含む migration を足すときは `quality/migration-ledger.json` に1件書く → `docs/health-assessment.md`）
 - develop-preview は、本番に出ている Worker（Production Backend の最後の apply 成功 commit。run 名に `apply`）に、
   これから出す画面が呼ぶ経路が全部あるときだけ画面を出す。apply の記録が無いうちは warning で通す
 - apply が終わると同じ commit の develop-preview を起動する

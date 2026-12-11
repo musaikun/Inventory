@@ -58,8 +58,9 @@
     測定の成否（集めた部分・検査の失敗・証拠なし）を点と別に、1回の記録を上書きしない名前にして sha256 を issue に。
     指摘のうち証拠の鮮度・点と確認率の分離・日次と公開の分離・標準との対応（`refs`）は実装・設計済みだった
 - [ ] **2. 守り**（2026-12-11 に着手・User「phase をすべて終わらせる」）。済み: 関門の定義の変更の検知（`gate-watch`・CICD-01 ②）、DX-01、
-  定時が来ない日の測定（関門の後に1日1回）、不合格4つ（DX-02・CICD-07・SUPP-04・QA-08）。
-  残り（Claude）: G-SEC-2・G-DATA-1 を preflight へ、GitHub の安全設定とアラートの読み取り（SEC-01・SEC-09・SEC-10）、actionlint（CICD-06）、不具合の型（CODE-03）。
+  定時が来ない日の測定（関門の後に1日1回）、不合格4つ（DX-02・CICD-07・SUPP-04・QA-08）、
+  G-SEC-2（Worker）・G-DATA-1 を Production Backend の preflight へ（`scripts/health/preflight.mjs`・migration の台帳 `quality/migration-ledger.json`。基準値 53本）。
+  残り（Claude）: GitHub の安全設定とアラートの読み取り（SEC-01・SEC-09・SEC-10）、actionlint（CICD-06）、不具合の型（CODE-03）。
   残り（User）: GitHub の設定（下）
   - 計画: develop のルールセット（force push・削除の禁止）と関門の定義ファイルの変更の検知、GitHub の設定（secret scanning・push protection・Dependabot alerts・CodeQL。**User の操作**）、
   Scorecard・gitleaks・actionlint、ESLint の不具合の型、G-SEC-2・G-DATA-1 を preflight と関門へ、Actions の SHA 固定、下の「見つけたこと」の修正
