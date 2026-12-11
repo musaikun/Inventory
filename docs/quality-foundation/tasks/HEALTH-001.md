@@ -62,8 +62,8 @@
   G-SEC-2（Worker）・G-DATA-1 を Production Backend の preflight へ（`scripts/health/preflight.mjs`・migration の台帳 `quality/migration-ledger.json`。基準値 53本）。
   CodeQL の alert（SEC-01）・gitleaks（SEC-09 の差分と全履歴）・actionlint（CICD-06）・人の確認の読み込み（SEC-10）。
   不具合の型（CODE-03。`shared/bugPatterns.mjs`・既存13か所を動きを変えずに `shared/dateKey.js` へ）、gitleaks の誤検知1件の除外（`.gitleaksignore`。User 承認 2026-12-11）。
+  User の GitHub 設定（2026-12-11 済み）: develop の ruleset（削除・force push の禁止。API で確認）、Secret Protection・Push protection・Dependabot alerts・CodeQL（人の確認として `quality/attestations.json`）。
   User の判断待ち: secret scanning の alert を読む鍵（SEC-09.alerts）
-  残り（User）: GitHub の設定（下）
   - 計画: develop のルールセット（force push・削除の禁止）と関門の定義ファイルの変更の検知、GitHub の設定（secret scanning・push protection・Dependabot alerts・CodeQL。**User の操作**）、
   Scorecard・gitleaks・actionlint、ESLint の不具合の型、G-SEC-2・G-DATA-1 を preflight と関門へ、Actions の SHA 固定、下の「見つけたこと」の修正
 - [ ] **3. 画面の品質と本番の実測**: axe（撮影に足す）・Lighthouse CI・coverage・WebKit の smoke・bundle の予算。

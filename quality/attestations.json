@@ -1,4 +1,18 @@
 {
   "$comment": "人の確認の記録（実機・訓練・設定など、機械で見えないもの）。1件 = 項目・日付・誰が・結果・期限・根拠。値（鍵など）は書かない",
-  "attestations": []
+  "attestations": [
+    {
+      "part": "SEC-10.settings",
+      "value": {
+        "pass": true,
+        "secret_scanning": true,
+        "push_protection": true,
+        "dependabot_alerts": true,
+        "codeql": true
+      },
+      "by": "User",
+      "at": "2026-12-11T03:21:41Z",
+      "ref": "Settings → Advanced Security の画面で User が確かめた（Secret Protection・Push protection・Dependabot alerts が On、CodeQL は Default setup）。CodeQL Setup の run が develop で緑。docs/quality-foundation/sessions/2026-12-11-0330-health-001-github-settings.md"
+    }
+  ]
 }
