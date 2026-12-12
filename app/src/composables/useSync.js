@@ -194,9 +194,7 @@ watch(deviceName, (newName, oldName) => {
   if (participants[deviceId]) {
     participants[deviceId].name = name
   }
-  if (_ws?.readyState === WebSocket.OPEN) {
-    sendMsg(_ws, { type: 'rename', deviceName: name })
-  }
+  _sendIfOpen({ type: 'rename', deviceName: name })
 })
 
 // ── コールバック ──────────────────────────────────────────────────────────────
