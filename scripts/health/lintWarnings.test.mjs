@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { lintWarnings, LINT_BASELINE } from './lintWarnings.mjs'
 
-const fake = (n) => async (_root, pkg) => ({ n: n[pkg], byRule: { 'no-unused-vars': n[pkg] } })
+const fake = (n) => async (_root, pkg) => ({ n: n[pkg] ?? 0, byRule: { 'no-unused-vars': n[pkg] ?? 0 } })
 const repo = (base, extra = {}) => {
   const root = mkdtempSync(join(tmpdir(), 'lint-'))
   if (base != null) { mkdirSync(join(root, 'quality')); writeFileSync(join(root, LINT_BASELINE), JSON.stringify({ total: base, ...extra })) }
@@ -33,4 +33,9 @@ test('関数の大きさ（size）とそれ以外（other）を別々に比べ�
   assert.deepEqual([r.total, r.size, r.other, r.v], [100, 30, 70, 40])
   // 両方減っていれば0
   assert.equal((await lintWarnings(repo(100, { size: 50, other: 50 }), mixed(40, 50))).value.v, 0)
+})
+
+test('shared/ も合計に入る（TS-001 段階0a）', async () => {
+  const v = (await lintWarnings(repo(100), fake({ app: 80, worker: 20, shared: 10 }))).value
+  assert.deepEqual([v.total, v.shared, v.v], [110, 10, 10])
 })
