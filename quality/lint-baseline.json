@@ -1,7 +1,7 @@
 {
-  "about": "CODE-02: 推奨ルールの警告数の基準値（初回の測定 2026-12-12・scripts/health/lintWarnings.mjs）。減ったら下げてよい。上げるのは基準を緩める変更（User の承認）",
+  "about": "CODE-02: 推奨ルールの警告数の基準値（初回の測定 2026-12-12・scripts/health/lintWarnings.mjs）。減ったら下げてよい。上げるのは基準を緩める変更（User の承認）。2026-12-12 に関数の大きさの4規則（lintWarnings.mjs の SIZE_RULES）を足して 751 → 1029 に上げた（規則を足した分だけ。User 承認 2026-12-12・D-073）",
   "measured_at": "2026-12-12",
-  "total": 751,
-  "app": 637,
-  "worker": 114
+  "total": 1029,
+  "app": 748,
+  "worker": 281
 }

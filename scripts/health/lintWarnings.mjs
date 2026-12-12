@@ -3,6 +3,7 @@
 // vue の見た目だけの規則（meta.type が layout: 属性の改行・字下げなど）は数えない。新しい画面で数百増え、不具合の兆しが埋もれるため。
 // 道具を足さないため、規則の一覧は ESLint 本体から読む（@eslint/js を入れない）。テストのファイルは数えない。
 // 基準値は quality/lint-baseline.json（初回の測定）。減ったら下げてよい。上げるのは基準を緩める変更（User の承認）
+// 関数の大きさの4規則（SIZE_RULES）も警告として数える（コードの形の決まり → docs/standards/code-structure.md・D-073。User 承認 2026-12-12）
 import { createRequire } from 'node:module'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -10,6 +11,13 @@ import { pathToFileURL } from 'node:url'
 
 export const LINT_BASELINE = 'quality/lint-baseline.json'
 const PKGS = { app: ['src'], worker: ['src'] }
+/** 関数の大きさ（docs/standards/code-structure.md の決まり2）。値を変えたら文書も同じ commit で直す */
+export const SIZE_RULES = {
+  'max-lines-per-function': ['warn', { max: 80, skipBlankLines: true, skipComments: true }],
+  complexity: ['warn', 20],
+  'max-depth': ['warn', 4],
+  'max-params': ['warn', 5],
+}
 
 async function load(root, pkg, name) {
   const req = createRequire(join(root, pkg, 'package.json'))
@@ -30,7 +38,7 @@ async function countPkg(root, pkg) {
     const layout = (k) => vue.rules[k.replace(/^vue\//, '')]?.meta?.type === 'layout'
     config.push(...vue.configs['flat/recommended'].map((c) => (c.rules ? { ...c, rules: Object.fromEntries(Object.keys(c.rules).filter((k) => !layout(k)).map((k) => [k, 'warn'])) } : c)))
   }
-  config.push({ files: ['**/*.{js,vue}'], rules })
+  config.push({ files: ['**/*.{js,vue}'], rules: { ...rules, ...SIZE_RULES } })
   const eslint = new ESLint({ cwd: join(root, pkg), overrideConfigFile: true, overrideConfig: config })
   const results = await eslint.lintFiles(PKGS[pkg])
   const byRule = {}

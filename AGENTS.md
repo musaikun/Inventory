@@ -48,6 +48,7 @@
 | テストを書く・直す・CI | [`docs/standards/testing.md`](docs/standards/testing.md)（関門は芯のテストと画面の最小確認だけ → D-069） |
 | 品質の測定・採点・評価項目 | [`docs/health-assessment.md`](docs/health-assessment.md)（項目と配点の正本は `quality/rubric.json`） |
 | Worker・DO・D1 を書く・直す | [`docs/standards/cloudflare.md`](docs/standards/cloudflare.md)（Cloudflare 公式のベストプラクティスから選んだ決まり） |
+| 機能を足す置き場所・リファクタリング | [`docs/standards/code-structure.md`](docs/standards/code-structure.md)（ルートと入口は組み立てだけ・関数の大きさ・移す／直す／型を付けるは別の commit → D-073） |
 
 ### 段階3 — 必要なときだけ探す（通読しない）
 
@@ -65,7 +66,8 @@
 | 認証 | Bearer トークン（D1 管理） |
 | ストレージ | localStorage（高速cache）＋ D1（認証・店舗・在庫・履歴を永続化。正は D1）＋ R2（品目の写真） |
 
-- 型なし（TypeScriptは不使用）。Vue 3 `<script setup>` 記法で統一
+- 今は型なし（JavaScript）。TypeScript へ段階的に移すと決めた（D-073・[`docs/ts-migration-plan.md`](docs/ts-migration-plan.md)）。
+  新しいコードを TS で書くのは、型の検査が関門に入る段階0c から（それまでは JS）。Vue 3 `<script setup>` 記法で統一
 - 構成: フロント = Cloudflare Pages ／ バックエンド = Cloudflare Worker + D1（すべて Cloudflare）
 - Cloudflare Workers / Durable Objects / D1 の変更では、[`docs/standards/cloudflare.md`](docs/standards/cloudflare.md) と、実装時点の公式ドキュメント・利用可能な
   Cloudflare skills を確認する
@@ -131,6 +133,8 @@ rename・削除したら同じcommitでこの一覧も直す。
   エラーの中身は `node scripts/ops-report.mjs` で読む（鍵が要る。公開リポジトリなので issue に文面は書かない → `docs/ci-cd.md`）
 - **提供元の変化**: 週1の `Upstream watch` が label `upstream-watch` の issue に知らせる（OPS-002・`docs/ci-cd.md`）。
   対応が要るものは task-list へ積む
+- **コードの形**: ルートと入口（App.vue・Worker の `index.js`）は組み立てだけ。新しい機能は新しいファイルに書く。
+  移す・直す・型を付けるは別の commit。直すのは通ったところだけ（→ `docs/standards/code-structure.md`・D-073）
 - **品質の測定の基準を緩めない**: `quality/`（基準・受容・許可の一覧）と `scripts/health/`（採点）は、点を上げるために緩めない。
   緩める変更（項目・配点・閾値・受容・許可の追加）は User の承認を得て、commit に書く（→ D-072・`docs/health-assessment.md`）
 - **新機能・仕様変更**: [`docs/feature-checklist.md`](docs/feature-checklist.md)（共通DoD）でセルフチェックしてから完了とする。

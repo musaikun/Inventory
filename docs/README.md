@@ -56,6 +56,7 @@ Google Play、14日無料体験、Stripe契約は後続マイルストーンで�
 | [lessons.md](lessons.md) | 事故・ハマりどころと、そこから得た決まり（1件1行） |
 | [ai-usage.md](ai-usage.md) | AI の使い方（いまの形・伸ばせるところ・頼み方の型）。User 向け |
 | [feature-checklist.md](feature-checklist.md) | 新機能・仕様変更の共通DoD |
+| [standards/code-structure.md](standards/code-structure.md) | コードの形の決まり（ルートと入口は組み立てだけ・関数の大きさ・通ったところのリファクタリング。D-073） |
 | [standards/testing.md](standards/testing.md) | テストの基準。本番の関門は芯のテストと画面の最小確認だけ（D-069） |
 | [standards/cloudflare.md](standards/cloudflare.md) | Cloudflare の基準（Workers・Durable Objects・D1）。公式のベストプラクティスから選んだ決まりと、今の照合結果 |
 | [ts-migration-plan.md](ts-migration-plan.md) | TypeScript 移行と App.vue 分割の要件の下書き（TS-001）。各 agent が詰め、採否は User |
