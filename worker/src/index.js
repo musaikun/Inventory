@@ -1147,7 +1147,7 @@ async function _fetch(request, env, ctx) {
       const rtype  = url.searchParams.get('type') === 'order' ? ':order' : ''
       const id   = env.ROOMS.idFromName(`room:${code}${rtype}`)
       const room = env.ROOMS.get(id)
-      if (action === 'ws') return room.fetch(request)
+      if (action === 'ws' && request.method === 'GET') return room.fetch(request)
       if ((action === 'dissolve' && request.method === 'POST') ||
           (action === 'status'   && request.method === 'GET')) {
         const res  = await room.fetch(request)
@@ -1169,11 +1169,11 @@ async function _fetch(request, env, ctx) {
     }
 
     // ── ヘルスチェック ────────────────────────────────────────────────────────
-    if (path === '/health') {
+    if (path === '/health' && (request.method === 'GET' || request.method === 'HEAD')) {
       return new Response('OK', { headers: { 'Content-Type': 'text/plain' } })
     }
 
-    return jsonResponse({ error: 'Not found' }, 404, origin, allowedOrigin)
+    return jsonResponse({ code: 'no_route', error: 'Not found' }, 404, origin, allowedOrigin)   // 経路が無い（SDD-02 の照合が見分ける）
 
     } catch (e) {
       // 未処理の例外でも必ずCORSヘッダー付きでエラーを返す

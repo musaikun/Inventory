@@ -5,7 +5,7 @@
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { join, relative, sep } from 'node:path'
 import { tmpdir } from 'node:os'
-import { extractWorkerRoutes } from '../check-api-contract.mjs'
+import { extractWorkerRoutes, workerRouteList } from '../check-api-contract.mjs'
 
 export const DATA_LEDGER = 'quality/data-cases.json'
 export const AUTHZ_LEDGER = 'quality/authz-cases.json'
@@ -133,24 +133,31 @@ export function authzParts(expected, ledger, { cases, missing }) {
 }
 
 /**
- * SEC-05: 本文の上限。台帳は持たず、Worker の全経路をそのままケースにする（入口で全経路に効くので、全経路で確かめる）。
- * テストの名前は worker/test/bodyLimit.sqlite.test.js の it.each と同じ形
+ * 台帳を持たず、Worker の全経路をそのままケースにする検査（経路ごとのテストの名前は it.each と同じ形）。
+ * SEC-05: 本文の上限（入口で全経路に効くので、全経路で確かめる）。SDD-02: 経路と api-design.md の表（部屋の経路は action ごと）
  */
 export const BODY_TEST = 'worker/test/bodyLimit.sqlite.test.js'
 export const bodyTitle = (shape) => `${shape} は上限を超えた本文を、処理の前に 413 で断る`
+export const API_DOC_TEST = 'worker/test/apiDoc.sqlite.test.js'
+export const apiDocTitle = (shape) => `${shape} は api-design.md とメソッド・認可が合う`
 export function bodySections(root) {
-  const routes = extractWorkerRoutes(readFileSync(join(root, 'worker/src/index.js'), 'utf8'))
-  return { body_limit: routes.map((s) => ({ id: `body:${s}`, tests: [{ file: BODY_TEST, title: bodyTitle(s) }] })) }
-}
-/** SEC-05.monthly: 413 を確かめた経路 / 全経路 */
-export function bodyParts(sections, { cases, missing }) {
-  const ids = sections.body_limit.map((c) => c.id)
+  const src = readFileSync(join(root, 'worker/src/index.js'), 'utf8')
+  const cases = (key, routes, file, title) => routes.map((s) => ({ id: `${key}:${s}`, tests: [{ file, title: title(s) }] }))
   return {
-    'SEC-05.monthly': {
+    body_limit: cases('body', extractWorkerRoutes(src), BODY_TEST, bodyTitle),
+    api_doc: cases('doc', workerRouteList(src), API_DOC_TEST, apiDocTitle),
+  }
+}
+/** SEC-05.monthly（413 を確かめた経路 / 全経路）・SDD-02.push（表と合う経路 / 全経路） */
+export function bodyParts(sections, { cases, missing }) {
+  const part = (key) => {
+    const ids = sections[key].map((c) => c.id)
+    return {
       num: ids.filter((id) => cases[id] === 'pass').length, den: ids.length,
       failed: ids.filter((id) => cases[id] !== 'pass'), missing_tests: missing.filter((m) => ids.includes(m.id)).length,
-    },
+    }
   }
+  return { 'SEC-05.monthly': part('body_limit'), 'SDD-02.push': part('api_doc') }
 }
 
 /**

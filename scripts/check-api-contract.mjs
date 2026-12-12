@@ -221,6 +221,32 @@ export function extractWorkerRoutes(src) {
   return [...routes]
 }
 
+// extractWorkerRoutes の部屋の経路（/room/:code/:action）を、ルーターの action ごとの経路に分ける（ws・status・dissolve。SDD-02 の照合で使う）
+export function workerRouteList(src) {
+  const actions = [...new Set([...src.matchAll(/\baction\s*===\s*'(\w+)'/g)].map((m) => m[1]))]
+  return extractWorkerRoutes(src).flatMap((r) => (r === '/room/*/*' ? actions.map((a) => `/room/*/${a}`) : [r]))
+}
+
+// docs/api-design.md の表の行（| `METHOD /path` | … | Auth |）から「METHOD 形」→ Auth の文。
+// 1つの欄に複数の経路（`GET/PUT …`・`A` ／ `B`）を書ける。`…/x` は `/store/:code/x` の略。動く段（:x・{x}・(a|b)）は *
+export function parseApiDocTable(md) {
+  const out = new Map()
+  for (const line of md.split('\n')) {
+    if (!line.startsWith('| `')) continue
+    const cells = line.split(/(?<!\\)\|/).slice(1, -1).map((c) => c.trim())
+    if (cells.length < 2) continue
+    const auth = cells[cells.length - 1].replace(/\\\|/g, '|')
+    for (const m of cells[0].matchAll(/`([A-Z]+(?:\/[A-Z]+)*)\s+([^`\s]+)`/g)) {
+      const p = m[2].replace(/\\\|/g, '|').replace(/^…/, '/store/:code').split('?')[0].replace(/\/$/, '')
+      const shape = '/' + p.slice(1).split('/').map((seg) => (/^[:{<*(]/.test(seg) ? '*' : seg)).join('/')
+      for (const method of m[1].split('/')) if (!out.has(`${method} ${shape}`)) out.set(`${method} ${shape}`, auth)
+    }
+  }
+  return out
+}
+/** Auth の文を2つに分ける: Worker が Bearer・鍵を見ない（open）か、見る（auth）か */
+export const docAuthClass = (text) => (/^(不要|無認証|任意|store存在|切符)/.test(text) ? 'open' : 'auth')
+
 // ── 突き合わせ ───────────────────────────────────────────────────────────────
 export function shapeMatches(appShape, routeShape) {
   const a = appShape.split('/')

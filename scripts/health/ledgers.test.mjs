@@ -82,7 +82,7 @@ test('同期の台帳: 関門の E2E の記録から名前でケースを読む�
   assert.deepEqual(syncParts(holed, e2eCaseResults(holed, green))['DATA-09.push'].absent, ['same_item'])
 })
 
-test('SEC-05: Worker の全経路がケースになり、通った経路 / 全経路', async () => {
+test('SEC-05・SDD-02: Worker の全経路がケースになり、通った経路 / 全経路', async () => {
   const { bodySections, bodyParts, bodyTitle, BODY_TEST } = await import('./ledgers.mjs')
   const B = bodySections(process.cwd())
   assert.ok(B.body_limit.length > 40)
@@ -91,4 +91,9 @@ test('SEC-05: Worker の全経路がケースになり、通った経路 / 全�
   const cases = Object.fromEntries(ids.map((id, i) => [id, i === 0 ? 'fail' : 'pass']))
   const v = bodyParts(B, { cases, missing: [{ id: ids[0], title: 'x' }] })['SEC-05.monthly']
   assert.deepEqual([v.num, v.den, v.failed, v.missing_tests], [ids.length - 1, ids.length, [ids[0]], 1])
+  // SDD-02 は部屋の経路を action ごとに分ける
+  const docIds = B.api_doc.map((c) => c.id)
+  assert.ok(docIds.includes('doc:/room/*/ws') && !docIds.includes('doc:/room/*/*'))
+  const d = bodyParts(B, { cases: Object.fromEntries(docIds.map((id) => [id, 'pass'])), missing: [] })['SDD-02.push']
+  assert.deepEqual([d.num, d.den], [docIds.length, docIds.length])
 })

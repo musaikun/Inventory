@@ -31,6 +31,7 @@ reviewed: 2026-12-12
   設定不一致と旧production Workerは[WEB-001](quality-foundation/tasks/WEB-001.md)で未解消。
 - Bearerは`Authorization: Bearer <token>`。token有効期間は30日（`TOKEN_EXPIRY_MS`）で、削除中/削除済みstoreは無効。
 - トークンの入れ替え（SEC-006・D-058）: 要求に`X-Token-Rotate: 1`を付けると、発行から24時間（`TOKEN_ROTATE_MS`）を過ぎたトークンは2xxの応答で`X-Auth-Token`（新しいトークン・30日）に替わる（CORSで見せる。WebSocketは対象外）。古いトークンは5分だけ通る。5分を過ぎて古いトークンが来たら盗まれた疑いとして、そのトークンから続く一式（`family`）を消して401。ログアウトも一式を消す。期限切れはCronで毎日消す。
+- 経路が無いときは404 `{ code: 'no_route' }`。この表の経路・メソッド・認可（Bearer・鍵を見るか）は `apiDoc.sqlite.test.js` が実の Worker と照らす（SDD-02）。行を足すときは最初の欄に `` `METHOD /path` ``、最後の欄に Auth を書く
 - 本文の大きさ（SEC-05・`bodyLimit.js`）: 認証・D1・DO より前の入口で、経路の形で決めた上限を超える本文を413 `payload_too_large`で断る（Content-Length が超えれば読まない。無い・偽る本文は読んだ量で断る）。ログイン・スタッフ・`/errors`・通知・在席・名前の経路は16KB（`MAX_SMALL_BODY_BYTES`）、設定は3MB（`MAX_CONFIG_TOTAL_BYTES`）に64KB（`BODY_SLACK_BYTES`）を足した大きさ、写真は1MB、ほかは1MB（`MAX_PAYLOAD_BYTES`）に64KB（`BODY_SLACK_BYTES`）を足した大きさ。経路の側の上限（各ハンドラの413）はこれまでどおり
 - 「soft auth」はPIN設定storeで同店舗Bearer必須、PIN未設定legacy storeだけcodeで許可する。
 - `POST /errors`（認証なし・あれば店を残す）: `{ errors: [{ kind, message, stack?, path?, version? }] }`（10件・16KBまで）→ `{ ok, recorded }`。IPごとに15分30回（429）。伏せて`client_errors`に1日1行でまとめる（OBS-001・D-057）。
@@ -41,6 +42,8 @@ reviewed: 2026-12-12
 
 | Method / path | 現行contract | Auth |
 |---|---|---|
+| `POST /errors` | 画面のエラーの報告（上の「共通境界」） | 不要。IPごとに15分30回 |
+| `GET /ops/errors?days=7` | 運用のエラーの一覧（上の「共通境界」） | 鍵 `X-Ops-Key`（Worker の secret `OPS_READ_KEY`） |
 | `GET /auth/register` | → `{ open }`。新規登録を受け付けているか（D-056） | 不要 |
 | `POST /auth/register` | `{ storeName?, pin }` → `{ shopCode, token, storeName, plan, isPro, inTrial:false, trialEndsAt:null }`。暗証番号は6桁（同じ数字だけ・連番・くり返しは400 `invalid_pin`・D-036）、PBKDF2で保存 | 不要。IPごとに1時間5回（成否を問わず計上・超過は429 `rate_limited`）。bot対策は未実装。`REGISTRATION_CLOSED="1"` の間は403 `registration_closed`（D-056・2026-12-04から停止中） |
 | `POST /auth/login` | `{ shopCode, pin }` → 同上entitlement付きtoken＋`pinUpgrade`（4桁の店だけ `{ due, overdue }`・6桁なら null）。4桁でも入れる。4桁で初めて入ったとき`stores.pin_upgrade_due`に30日後を入れる（migration 0037）。成功時は同storeの既存tokenを全失効 | 不要。store/IP単位の失敗制限あり |
@@ -80,6 +83,7 @@ requestIdだけのreceiptは7日（`ACCOUNT_DELETION_RETENTION_MS`）保持し�
 | `GET/POST /store/:code/sessions` | 一覧または`type`が`stock` / `order`のbodyで作成。**不正な`type`はHTTP 400 `invalid_type`**（旧実装はrouterが200で包み直していた）。省略時のdefaultは`stock`。一覧・作成とも始めた人の`startedById`（スタッフID・オーナーは`owner`・2026-12-08。破棄できる人の判定に使う）を返す | strict同store Bearer |
 | `PUT /store/:code/sessions/:uuid` | `active` / `incomplete`への更新だけ。**`completed`への遷移はこのAPIでは行わない**（409 `use_complete_endpoint`・書込み0件）。`completed`からの巻き戻しも409 `session_completed`。`completed`→`completed`は何も変えず冪等に200。不在/他storeは404 | strict同store Bearer |
 | `DELETE /store/:code/sessions/:uuid` | 完了済みは409 `session_completed`で拒否。スタッフは`stock.discard`に加えて、管理者以外は自分が始めた（`started_by_id`）ものだけ。ほかは403 `discard_forbidden`（2026-12-08）。進行中だけを破棄し、`sessions.deleted_at`と`discarded_sessions`へ下書きを保存する。24時間以内は復元可能で、期限後は関連明細・履歴・取込台帳・完了claim・auditとともに完全削除。任意bodyの`draft`を復元用に保持する（migration 0018） | strict同store Bearer |
+| `POST /store/:code/sessions/purge-unfinished` | 完了していない棚卸（作り直しも除く）を関連dataごと消す。全品目の削除と一緒に呼ぶ | strict同store Bearer + `item.purge` |
 | `GET /store/:code/sessions/discarded` | 24時間以内に破棄したセッションを新しい順で返す。取得時に期限切れを関連dataごとpurgeする | strict同store Bearer |
 | `POST /store/:code/sessions/:uuid/restore` | 破棄を取り消して中断中へ戻し、保存した下書きを返す。同じ種類の別の進行中sessionがあれば409 `active_exists`、期限切れは410 `discard_expired` | strict同store Bearer |
 | `POST /store/:code/sessions/:uuid/complete` | **`sessions.type`で契約が分かれる**（下記「§3.1 棚卸完了API」）。`stock`は`{ inventory, prices, takenAt?, snapshot }` → `{ok,sessionId,type:'stock',date,itemCount,totalValue,snapshotSaved:true,serverRevision,serverSavedAt}`。`order`は`{ itemCount }` → `{ok,sessionId,type:'order',itemCount,snapshotSaved:false}`で`store_history`を書かない。**確定できるのは最初の1要求だけ**。同一intentの再送は保存済み結果（`replay:true`）、内容の違う再送は409 `completion_intent_conflict`。intentの同一性は**保存するcanonical snapshot全体**（`savedAt` / `activeMs`を除く）で判定する。棚卸日は`takenAt`ひとつで決まり、`snapshot.date`が違えば400 `snapshot_date_mismatch` | strict同store Bearer |
