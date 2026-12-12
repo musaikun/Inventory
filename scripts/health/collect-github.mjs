@@ -6,6 +6,8 @@ import { WEEKLY_PARTS } from './weekly.mjs'
 import { collect as apiContract } from '../check-api-contract.mjs'
 import { SYNC_LEDGER, e2eCaseResults, readLedger, syncParts } from './ledgers.mjs'
 import { obsidianEvidence } from './obsidian.mjs'
+import { deliveryEvidence, gitRunner } from './delivery.mjs'
+import { opsBacklog } from './notices.mjs'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -211,6 +213,19 @@ export function collectGithub({ repo, sha, now, root, gate = 'develop-preview.ym
   add('CICD-08.daily', () => liveContractEvidence({ repo, api, gate, contract }))
   // KM-06: Docs to Obsidian が最後の docs の変更まで届け、バケットの STATUS.md がその commit（obsidian.mjs）
   add('KM-06.daily', () => obsidianEvidence({ repo, api, root }))
+
+  // OBS-04（通知）: 運用の報告の「新しいエラー」に反応が無い日数
+  add('OBS-04.weekly', () => ({ value: opsBacklog({ repo, api, now }) }))
+
+  // QA-02・DX-04・CICD-02〜05: 関門の実行の記録と git の履歴（delivery.mjs）
+  const DELIVERY = ['QA-02.weekly', 'DX-04.weekly', 'CICD-02.weekly', 'CICD-03.weekly', 'CICD-04.weekly', 'CICD-05.weekly']
+  collected.push(...DELIVERY)
+  try {
+    const d = deliveryEvidence({ repo, api, git: gitRunner(root ?? process.cwd()), now, gate })
+    for (const part of DELIVERY) out.push(evidence(part, d[part], { sha, now, provenance: 'read' }))
+  } catch (e) {
+    for (const part of DELIVERY) out.push(evidence(part, { why: String(e.message ?? e).slice(0, 200) }, { sha, now, status: 'error' }))
+  }
 
   // UX-01・UX-06・PERF-02・PERF-03・QA-03: 週1の測定の結果
   collected.push(...WEEKLY_PARTS)

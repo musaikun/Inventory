@@ -12,6 +12,7 @@ import { compareLegal } from './legal.mjs'
 import { checkLicenses } from './licenses.mjs'
 import { mustRules } from './mustRules.mjs'
 import { sessionRecords } from './sessions.mjs'
+import { bigFilesTrend, securityBacklog, stalledTasks, userWaiting } from './notices.mjs'
 import { AUTHZ_LEDGER, DATA_LEDGER, authzExpected, authzParts, bodyParts, bodySections, dataParts, readLedger, runLedgerTests } from './ledgers.mjs'
 
 export function evidence(part, value, o) {
@@ -257,6 +258,11 @@ const checks = {
   },
   // HARN-04: 直近30日の作業記録のうち、対象 commit・command・結果がそろうもの（sessions.mjs）
   'HARN-04.weekly': ({ root }) => ({ provenance: 'run', value: sessionRecords(root) }),
+  // KM-02・REQ-04・SEC-15・ARCH-03（通知だけ・点にしない）: 止まった進行中・User 待ち・セキュリティの P0/P1 の滞留・大きいファイルの総行数（notices.mjs）
+  'KM-02.daily': ({ root, now }) => ({ value: stalledTasks(root, now) }),
+  'REQ-04.weekly': ({ root, now }) => ({ value: userWaiting(root, now) }),
+  'SEC-15.weekly': ({ root, now }) => ({ value: securityBacklog(root, now) }),
+  'ARCH-03.monthly': ({ root, now }) => ({ value: bigFilesTrend(root, now) }),
   // HARN-02: MUST の決まりのうち、書いた検査が関門で走るもの / 機械で確かめられるもの（quality/must-rules.json）
   'HARN-02.monthly': ({ root }) => ({ provenance: 'run', value: mustRules(root) }),
   // SUPP-09: 本番の依存のライセンスが quality/license-allow.json の中（licenses.mjs）

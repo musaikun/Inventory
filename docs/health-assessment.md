@@ -32,6 +32,8 @@ covers:
   - scripts/health/sessions.mjs
   - scripts/health/obsidian.mjs
   - scripts/health/extLinks.mjs
+  - scripts/health/delivery.mjs
+  - scripts/health/notices.mjs
   - .github/workflows/quality-measure.yml
 reviewed: 2026-12-12
 ---
@@ -223,6 +225,8 @@ reviewed: 2026-12-12
 | `scripts/health/sessions.mjs` | HARN-04: 直近30日の作業記録のうち、対象 commit（本文の SHA か、記録を足した commit が git で引ける）・command（`node …` などか、test:gate・check-*.mjs・vitest などの名前）・結果（検証の行の件数・passed・OK など）がそろうもの。初回 135/179 |
 | `scripts/health/obsidian.mjs` | KM-06: Docs to Obsidian の最後の実行が成功し、同期の対象（workflow の paths）を最後に変えた develop の commit を含み、バケットの `STATUS.md` の1行目の sha がその実行の commit と同じ。24時間の決まりは使わない（docs を変えない日は同期が走らず、届いていても落ちるため）。バケットは quality-measure.yml が読む |
 | `scripts/health/extLinks.mjs` | DOCS-05: docs・AGENTS.md・CLAUDE.md の外部 URL を node の fetch で1回ずつ（lychee は入れない）。切れ = 404・410・名前が引けない。401・403・429・5xx・時間切れは「確かでない」として数えない。パスの無い URL はホストが応えれば ok。例（`<host>`・example・localhost）とログインの要る claude.ai は見ない |
+| `scripts/health/delivery.mjs` | QA-02・DX-04・CICD-02〜05（どれも参考で点にしない）: 関門（develop-preview）の直近の実行と git の履歴だけで測る。QA-02 = 直近50回の初回のうち再実行で緑になった失敗（再実行しなかった失敗は未判定、依存の手順で落ちたのは基盤、取り消しは母数の外）。DX-04 = push から deploy の job の終わりまで（直近30回の中央値）。CICD-03 = commit から本番の画面まで。CICD-02 = 24時間以内に revert か、その deploy の commit の SHA を書いた commit が続いた deploy の割合（数字だけの語は SHA と見なさない。本番エラーの増加との結び付けは OBS-02 の後）。CICD-04 = 失敗から直した commit の deploy まで。CICD-05 = 直し目的（件名が fix・revert・直す）の commit を含む deploy の割合 |
+| `scripts/health/notices.mjs` | 通知だけ（点にしない）: KM-02 進行中なのに作業記録が30日動いていない、REQ-04 レビュー待ちの件数と最長の日数、SEC-15 security-review.md の P0・P1 の行の数と最長の日数（行を最後に変えた日から）、ARCH-03 大きいファイルの総行数と30日前の差、OBS-04 運用の報告の「新しいエラー」にリアクションも人のコメントも無い日数 |
 | `scripts/health/cycles.mjs` | 循環依存（ARCH-04）: app/src・worker/src・shared の相対の静的 import の強連結成分。動的 import とテストは数えない |
 | 足した部分（Phase 4 の続き） | SEC-02（CodeQL の medium 以下・SEC-01 と同じ alert から）・SUPP-02（`collectDevAudit`: app・worker・e2e の開発も含めた critical）・CICD-08（`liveContractEvidence`: 関門の最後の成功の画面と、Production Backend の最後の apply の Worker を `check-api-contract` で突き合わせる）・CTX-02（CLAUDE.md が `@AGENTS.md` を読み、AGENTS.md と同じ行0・`CLAUDE_MAX_LINES` 40行まで）。SEC-04 は run の経路の数で採点し、台帳の部分は欠けていないことを見る（`score.mjs`） |
 | `scripts/health/trend.mjs` | 前回との比較と課題の追跡（§7）。`syncIssues` が巻物と課題の issue を書く（`run.mjs --issue`）。GitHub の API は引数で渡すので、偽の API で試せる |

@@ -86,6 +86,7 @@
   SUPP-09（`licenses.mjs`・`quality/license-allow.json`。一覧は User 承認 2026-12-12）。SUPP-08（`eol.mjs`。upstream-watch と Node の版の読み方を共有）。
   HARN-02（`quality/must-rules.json`・`mustRules.mjs`。関門に `scripts/check-rules.mjs` と Worker の lint（Math.random・passThroughOnException）を足した。22/27）。
   HARN-04（`sessions.mjs`・135/179）・KM-06（`obsidian.mjs`・quality-measure がバケットの STATUS.md を読む）・DOCS-05（`extLinks.mjs`・切れ1: Pro Review の Worker が今いない）。
+  本番に出す道の実測（`delivery.mjs`・QA-02・DX-04・CICD-02〜05。初回: 不安定0/33・未判定3、push から画面まで中央値2.1分、変更失敗率0.7%（1/141）、手戻り19%）と通知（`notices.mjs`・KM-02・REQ-04・SEC-15・ARCH-03・OBS-04）。
   後に回した: OBS-02（「重大なエラー」の分け方が未定。Ops report の定時は 2026-12-12 に初めて動いた）。
   残りの計画: 人の確認、AI 項目の判定と再利用、ASVS L1 の表、5軸の評価の手順（2027-Q1 に初回）。
   **配点の当て直し**（Codex の指摘 2026-12-11・手順は User の承認待ち）: 四半期に1回、直近の事故・不具合（`lessons.md`・Ops report の新しいエラー・実使用の不具合の修正）を1件ずつ、
