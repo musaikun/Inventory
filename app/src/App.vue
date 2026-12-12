@@ -4,6 +4,7 @@ import FeedbackPrompts from './components/FeedbackPrompts.vue'
 import ChatNotifBanner from './components/ChatNotifBanner.vue'
 import OnboardingGuide from './components/OnboardingGuide.vue'
 import CsvExportConfirm from './components/CsvExportConfirm.vue'
+import HideUndoBar from './components/HideUndoBar.vue'
 import { ref, computed, watch, watchEffect, nextTick, onMounted, onUnmounted, defineAsyncComponent } from 'vue'
 import { useRegisterSW } from 'virtual:pwa-register/vue'
 import { useVoice, parseText } from './composables/useVoice.js'
@@ -3254,23 +3255,10 @@ function onDeleteConfigItem(name) {
   if (syncActive.value) broadcastRemove(name)
 }
 
-// ── 直前の非表示を戻す（Undo）────────────────────────────────────────────────
-// 非表示は引き切った左スワイプなら確認なしに決まる。速さはそのままにしたいので、
-// 確認を足す代わりに**戻り道**を出す。誤って隠しても、指を離した場所のすぐ下で戻せる。
-// 出るのは直前の1件だけ（それ以前は「非表示中」の一覧が最後に隠した順で持つ）。
-const hideUndo = ref(null)     // { name } 直前に非表示にした品目
-const HIDE_UNDO_MS = 9000
-let _hideUndoTimer = null
-function _offerHideUndo(name) {
-  hideUndo.value = { name }
-  clearTimeout(_hideUndoTimer)
-  _hideUndoTimer = setTimeout(() => { hideUndo.value = null }, HIDE_UNDO_MS)
-}
-function dismissHideUndo() { clearTimeout(_hideUndoTimer); hideUndo.value = null }
-function runHideUndo() {
-  const name = hideUndo.value?.name
-  dismissHideUndo()
-  if (!name) return
+// ── 直前の非表示を戻す（components/HideUndoBar.vue）──────────────────────────────
+const hideUndoBar = ref(null)
+function _offerHideUndo(name) { hideUndoBar.value?.offer(name) }
+function runHideUndo(name) {
   onUnhideItem(name)
   showToast(`「${name}」を一覧に戻しました`, 2200, 'success')
 }
@@ -3880,13 +3868,7 @@ registerRestorer('view', v => { if (v === 'history' && isAuthenticated.value) op
     </Transition>
 
     <!-- 直前の非表示を戻す（確認を挟まない非表示の戻り道）-->
-    <Transition name="undo">
-      <div v-if="hideUndo" class="undo-bar">
-        <span class="undo-msg">「{{ hideUndo.name }}」を一覧から非表示にしました</span>
-        <button class="undo-btn" @click="runHideUndo">元に戻す</button>
-        <button class="undo-x" aria-label="閉じる" @click="dismissHideUndo">✕</button>
-      </div>
-    </Transition>
+    <HideUndoBar ref="hideUndoBar" @undo="runHideUndo" />
 
     <!-- トースト（画面の上・弾むように出る）-->
     <Transition name="toast">
