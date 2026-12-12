@@ -311,8 +311,7 @@ export function mergeAuditLog(incoming = []) {
 
 // ── 送信 API ──────────────────────────────────────────────────────────────────
 export function broadcastConfig(cfg) {
-  if (_ws?.readyState !== WebSocket.OPEN) return
-  _ws.send(JSON.stringify({ type: 'config', ...cfg }))
+  _sendIfOpen({ type: 'config', ...cfg })
 }
 
 // 同時入力とみなす時間窓（WS往復遅延を考慮）
@@ -352,46 +351,43 @@ export function resolveOfflineItem(local, server, disc, discRev = null) {
   return null
 }
 
+// 開いていれば送る。閉じていれば何もしない（送る側の決まった形）
+function _sendIfOpen(msg) {
+  if (_ws?.readyState === WebSocket.OPEN) _ws.send(JSON.stringify(msg))
+}
+
 export function broadcastUpdate(ingredient, qty, unit, enteredBy = '', isAdd = false) {
-  if (_ws?.readyState !== WebSocket.OPEN) return
-  _ws.send(JSON.stringify({ type: 'update', ingredient, qty, unit: unit ?? '', enteredBy, isAdd }))
+  _sendIfOpen({ type: 'update', ingredient, qty, unit: unit ?? '', enteredBy, isAdd })
 }
 
 export function broadcastRemove(ingredient) {
-  if (_ws?.readyState !== WebSocket.OPEN) return
-  _ws.send(JSON.stringify({ type: 'remove', ingredient }))
+  _sendIfOpen({ type: 'remove', ingredient })
 }
 
 // 発注数の同期（発注ルーム専用・在庫とは別チャネル）。
 export function broadcastOrderUpdate(ingredient, orderQty, unit = '', lot = 1, enteredBy = '') {
-  if (_ws?.readyState !== WebSocket.OPEN) return
-  _ws.send(JSON.stringify({ type: 'order_update', ingredient, orderQty, unit: unit ?? '', lot: lot ?? 1, enteredBy }))
+  _sendIfOpen({ type: 'order_update', ingredient, orderQty, unit: unit ?? '', lot: lot ?? 1, enteredBy })
 }
 
 export function broadcastOrderRemove(ingredient) {
-  if (_ws?.readyState !== WebSocket.OPEN) return
-  _ws.send(JSON.stringify({ type: 'order_remove', ingredient }))
+  _sendIfOpen({ type: 'order_remove', ingredient })
 }
 
 
 export function broadcastRecountFlag(ingredient, on) {
-  if (_ws?.readyState !== WebSocket.OPEN) return
-  _ws.send(JSON.stringify({ type: 'recount_flag', ingredient, on: !!on }))
+  _sendIfOpen({ type: 'recount_flag', ingredient, on: !!on })
 }
 
 export function broadcastNote(ingredient, text) {
-  if (_ws?.readyState !== WebSocket.OPEN) return
-  _ws.send(JSON.stringify({ type: 'note', ingredient, text: text ?? '' }))
+  _sendIfOpen({ type: 'note', ingredient, text: text ?? '' })
 }
 
 export function broadcastDone(isFinal = false) {
-  if (_ws?.readyState !== WebSocket.OPEN) return
-  _ws.send(JSON.stringify({ type: 'done', isFinal }))
+  _sendIfOpen({ type: 'done', isFinal })
 }
 
 export function broadcastUndone() {
-  if (_ws?.readyState !== WebSocket.OPEN) return
-  _ws.send(JSON.stringify({ type: 'undone' }))
+  _sendIfOpen({ type: 'undone' })
 }
 
 export function broadcastSessionStart(sessionId) {
@@ -416,24 +412,20 @@ export function setGuestsClosed(closed) {
 }
 
 export function broadcastSessionEnd(status = 'completed') {
-  if (_ws?.readyState !== WebSocket.OPEN) return
-  _ws.send(JSON.stringify({ type: 'session_end', status }))
+  _sendIfOpen({ type: 'session_end', status })
 }
 
 export function broadcastMessage(text, replyTo = null) {
-  if (_ws?.readyState !== WebSocket.OPEN) return
-  _ws.send(JSON.stringify({ type: 'message', text, replyTo }))
+  _sendIfOpen({ type: 'message', text, replyTo })
 }
 
 // メッセージの送信取り消し（自分のメッセージのみ・サーバー側で所有者検証）
 export function broadcastMessageDelete(id) {
-  if (_ws?.readyState !== WebSocket.OPEN) return
-  _ws.send(JSON.stringify({ type: 'message_delete', id }))
+  _sendIfOpen({ type: 'message_delete', id })
 }
 
 export function broadcastTyping(ingredient, active) {
-  if (_ws?.readyState !== WebSocket.OPEN) return
-  _ws.send(JSON.stringify({ type: 'typing', ingredient, active }))
+  _sendIfOpen({ type: 'typing', ingredient, active })
 }
 
 function _setTyping(ingredient, did, name) {
@@ -455,18 +447,15 @@ function _clearAllTypingByDevice(did) {
 }
 
 export function broadcastConflictNotify(ingredient, fromName, guestQty, guestUnit, hostQty, hostUnit) {
-  if (_ws?.readyState !== WebSocket.OPEN) return
-  _ws.send(JSON.stringify({ type: 'conflict_notify', ingredient, fromName, guestQty, guestUnit, hostQty, hostUnit }))
+  _sendIfOpen({ type: 'conflict_notify', ingredient, fromName, guestQty, guestUnit, hostQty, hostUnit })
 }
 
 export function broadcastItemAddRequest(name, unit, code, requestId) {
-  if (_ws?.readyState !== WebSocket.OPEN) return
-  _ws.send(JSON.stringify({ type: 'item_add_request', name, unit: unit ?? '', code: code ?? '', requestId }))
+  _sendIfOpen({ type: 'item_add_request', name, unit: unit ?? '', code: code ?? '', requestId })
 }
 
 export function broadcastItemAddResponse(requestId, approved, name) {
-  if (_ws?.readyState !== WebSocket.OPEN) return
-  _ws.send(JSON.stringify({ type: 'item_add_response', requestId, approved, name }))
+  _sendIfOpen({ type: 'item_add_response', requestId, approved, name })
 }
 
 export function dismissItemAddRequest(requestId) {
@@ -480,9 +469,7 @@ let _conflictQueue = []
 function _syncConflictLock() {
   lockedIngredients.clear()
   for (const c of _conflictQueue) lockedIngredients.add(c.ingredient)
-  if (_ws?.readyState === WebSocket.OPEN) {
-    _ws.send(JSON.stringify({ type: 'conflict_lock', ingredients: [...lockedIngredients] }))
-  }
+  _sendIfOpen({ type: 'conflict_lock', ingredients: [...lockedIngredients] })
 }
 
 export function dismissConflict(ingredient) {
@@ -538,9 +525,7 @@ function _mergeOnReconnect(serverInv, disc, discRev = null) {
 // ── 内部ヘルパー ──────────────────────────────────────────────────────────────
 function _startHeartbeat() {
   _stopHeartbeat()
-  _heartbeatTimer = setInterval(() => {
-    if (_ws?.readyState === WebSocket.OPEN) _ws.send(JSON.stringify({ type: 'ping' }))
-  }, 25000)
+  _heartbeatTimer = setInterval(() => _sendIfOpen({ type: 'ping' }), 25000)
 }
 
 function _stopHeartbeat() {
