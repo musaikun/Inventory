@@ -1,11 +1,13 @@
 // 品質の測定: 循環依存（ARCH-04）。app/src・worker/src・shared の相対の静的 import だけをたどる
-// （動的 import は読み込みの順を作らないので数えない。テストのファイルは外す）。同じ環は1件（強連結成分で数える）
+// （動的 import は読み込みの順を作らないので数えない。TS の `import type`・`export type` は消えるので数えない。
+// テストのファイルは外す）。同じ環は1件（強連結成分で数える）
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import { dirname, join, relative, resolve, sep } from 'node:path'
+import { isSourceFile } from '../sourceFiles.mjs'
 
 const DIRS = ['app/src', 'worker/src', 'shared']
-const STATIC_RE = /(?:^|\n)\s*(?:import\s[^'"]*?from\s*|export\s[^'"]*?from\s*|import\s*)['"](\.{1,2}\/[^'"]+)['"]/g
-const isSource = (n) => /\.(m?js|vue)$/.test(n) && !/\.test\.m?js$/.test(n)
+const STATIC_RE = /(?:^|\n)\s*(?:import\s(?!type\s)[^'"]*?from\s*|export\s(?!type\s)[^'"]*?from\s*|import\s*)['"](\.{1,2}\/[^'"]+)['"]/g
+const isSource = (n) => isSourceFile(n) && !n.endsWith('.d.ts')
 
 function files(root) {
   const out = []
@@ -22,9 +24,12 @@ function files(root) {
   return out
 }
 
+// Vite と同じく、`./foo.js` と書いた import は foo.ts も探す（JS から TS へ改名しても import を書き換えない。§4-3b）
 function resolveImport(from, spec) {
   const base = resolve(dirname(from), spec)
-  for (const c of [base, `${base}.js`, `${base}.mjs`, `${base}.vue`, join(base, 'index.js')]) if (existsSync(c) && statSync(c).isFile()) return c
+  const ts = /\.m?js$/.test(base) ? [base.replace(/\.(m?)js$/, '.$1ts')] : []
+  const cands = [base, ...ts, ...['.js', '.mjs', '.ts', '.mts', '.vue'].map((e) => base + e), join(base, 'index.js'), join(base, 'index.ts')]
+  for (const c of cands) if (existsSync(c) && statSync(c).isFile()) return c
   return null
 }
 

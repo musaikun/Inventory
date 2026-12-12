@@ -7,10 +7,10 @@ const both = ['crypto', 'TextEncoder', 'TextDecoder', 'console', 'URL', 'globalT
 
 export default [
   {
-    files: ['**/*.js'],
+    files: ['**/*.{js,ts}'],
     languageOptions: { ecmaVersion: 'latest', sourceType: 'module', globals: Object.fromEntries(both.map(n => [n, 'readonly'])) },
     rules: { 'no-undef': 'error' },
   },
   // 日付の文字を作る関数だけは toISOString を切ってよい（ここが名前で選ばせる側）
-  { files: ['**/*.js'], ignores: ['**/*.test.js', 'dateKey.js'], rules: bugPatterns },
+  { files: ['**/*.{js,ts}'], ignores: ['**/*.test.{js,ts}', 'dateKey.{js,ts}'], rules: bugPatterns },
 ]

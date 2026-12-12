@@ -13,7 +13,7 @@ AGENTS.md の「型なし（TypeScript は不使用）」を変える判断に�
 
 §15 の問いは User が全部推しのとおりに決めた（2026-12-12・[D-073](quality-foundation/decisions/D-073.md)）。
 コードの形の決まり（§9・§10）は [`standards/code-structure.md`](standards/code-structure.md) に置き、関数の大きさは CODE-02 で数え始めた。
-移行と分割の実装はまだ始めていない。
+段階0a（検査の `.ts` 対応）は済んだ（2026-12-12・§6）。
 
 ## 0. この文書の使い方（各 agent へ）
 
@@ -100,7 +100,7 @@ AGENTS.md の「型なし（TypeScript は不使用）」を変える判断に�
 
 | 段階 | 中身 | 完了の条件 | 確かめ方 | 戻し方 |
 |---|---|---|---|---|
-| 0a 検査 | §6 の検査を `.ts` に対応させる。古い版（本番の SHA）を読む検査は、**その版のツリー**から入口のファイルを探す | 製品の `.ts` が既存の検査から1つも抜けない | 一時的な入力で、500行超過・禁止の依存の向き（型の位置の `import('…')` も）・`.ts` にだけある API 呼び出し・Worker の禁止規則が検出されること。**TS の書き方**（型の注釈・`as const`・`fetchJson<T>('/x')`）を含む入力でも、経路・メッセージの種類・API 呼び出しを数え落とさないこと。CODE-02（`lintWarnings.mjs`）が `.ts` の関数の大きさの違反を数えること（parser は 0b で渡す）。代表のファイルを改名する前と後で、経路・API 呼び出し・WS のメッセージの種類の**集合**（件数だけでなく中身）が同じであること、TS 側にだけある未実装の呼び出しで関門が落ちること（JS と TS が混ざる間は、一部を読み落としても全体は0件にならないため。CDX-13）。古い JS の Worker × 新しい TS の App、新しい TS の Worker × 古い JS の App の両方で経路の突き合わせが合うこと。候補が複数・見つからない・経路が0件は失敗 | 製品の改名より前なので、この commit だけ戻せる |
+| 0a 検査（済み 2026-12-12） | §6 の検査を `.ts` に対応させる。古い版（本番の SHA）を読む検査は、**その版のツリー**から入口のファイルを探す | 製品の `.ts` が既存の検査から1つも抜けない | 一時的な入力で、500行超過・禁止の依存の向き（型の位置の `import('…')` も）・`.ts` にだけある API 呼び出し・Worker の禁止規則が検出されること。**TS の書き方**（型の注釈・`as const`・`fetchJson<T>('/x')`）を含む入力でも、経路・メッセージの種類・API 呼び出しを数え落とさないこと。CODE-02（`lintWarnings.mjs`）が `.ts` の関数の大きさの違反を数えること（parser は 0b で渡す）。代表のファイルを改名する前と後で、経路・API 呼び出し・WS のメッセージの種類の**集合**（件数だけでなく中身）が同じであること、TS 側にだけある未実装の呼び出しで関門が落ちること（JS と TS が混ざる間は、一部を読み落としても全体は0件にならないため。CDX-13）。古い JS の Worker × 新しい TS の App、新しい TS の Worker × 古い JS の App の両方で経路の突き合わせが合うこと。候補が複数・見つからない・経路が0件は失敗 | 製品の改名より前なので、この commit だけ戻せる |
 | 0b 試行（branch） | ・tsconfig を**動く場所ごとに4つ**（画面＝DOM、`app/src/workers/` の Web Worker、Cloudflare Worker＝workers-types、`shared/`。shared は app と worker の両方から `include`）<br>・型の宣言 `env.d.ts`（`vite/client`・`virtual:pwa-register/vue`・`*.vue`・`ImportMetaEnv` の `VITE_SYNC_WORKER_URL`・`VITE_POSTHOG_KEY`）<br>・devDeps（typescript・vue-tsc・typescript-eslint）。**依存の更新の担当（DEP-001 など）と基準の SHA・Node・lockfile をそろえてから**<br>・`typecheck` の script・`wrangler types`<br>・shared の1モジュールと、App の composable・小さな SFC を1組 TS に | 4つの tsconfig（画面・Web Worker・Cloudflare Worker・shared）それぞれにわざと型エラーを1つ入れ、対応する関門が落ちる（CDX-14）。わざと入れた lint 違反を拾う。TS にしたモジュールにわざと関数の大きさの違反を入れ、ESLint の警告と CODE-02 の数の**両方**に出る（対象のファイル・規則・command を記録。JS と Vue の警告も今までどおり数える）。App の SFC・Vitest の JS テスト・wrangler のローカル実行が同じ shared を読める。§4-3b と §4-2 の `noUncheckedIndexedAccess` が決まる | 関門すべて。**同じ job の構成・同じ区間**で基準と候補を比べ、型検査の時間と配信前の経過時間を別々に3回ずつ測る（`scripts/health/delivery.mjs`）。キャッシュの条件と SHA を記録。中央値で +30 秒を超えたら置き方を見直す（branch の値は仮の判定。0c で本番の値を確かめる） | 試行のコードを先に、道具と設定を後に戻す |
 | 0c develop へ | 最初の `.ts` を develop に入れる commit で、型の検査を関門に入れ、AGENTS.md を直す（§3-13） | 通常の CI・develop の配信前・本番 Worker の候補の3か所で型の検査が走る | CI の結果と画面の SHA。配信までの時間を本番の値で確かめる | `git revert` |
 | A App.vue の分割（JS のまま） | §7 の順に1責務ずつ。最初の commit で App のテストを関門に入れる（§3） | 途中 800 行以下 → 最後 500 行以下。最後の commit で App のテストを関門から外す | §7「毎回確かめること」 | 1責務の commit を戻す。後の commit が依存していれば branch で逆順に戻して確かめる |
@@ -134,6 +134,18 @@ AGENTS.md の「型なし（TypeScript は不使用）」を変える判断に�
 ## 6. 改名の前に直す検査（確かめた場所）
 
 0a の担当は、ここに無い所も探して足すこと。
+
+**段階0a で直した（2026-12-12）**: 拡張子と入口の決まりを [`scripts/sourceFiles.mjs`](../scripts/sourceFiles.mjs) に寄せ、下の表の検査がそれを使う。
+入口（Worker のルーター）は**その版の** `worker/wrangler.toml` の `main` から、RoomDO・constants は拡張子だけ違う候補からちょうど1つを探す（0件・複数は失敗）。
+`check-structure` は行の途中の `import('…')`（型の位置）も、循環（`cycles.mjs`）は `./foo.js` と書いた import から `foo.ts` も辿る（`import type` は数えない）。
+`check-docs-links` は constants が `.ts` なら Node の型の除去で読む（Node 22.18 以降）。gate の lint 3つと CODE-02 は `.ts` も対象（TS の parser は 0b。それまで `.ts` は構文エラーで落ちる）。
+確かめたこと（一時的な作業ツリー。新しい検査は全部止め、直す前の検査は全部素通りした）: 500行超の `.ts`・型の位置の `import('…')` と `import type` で app → worker・
+`fetchJson<T>(…)` と `as const` を含む `.ts` にだけある未実装の呼び出し・Worker の `.ts` の CREATE と `Math.random`・shared の `.ts` の日付の規則・`./b.js` → `b.ts` の循環・
+`.ts` の関数の大きさ（CODE-02）。index・RoomDO・constants を `.ts` へ改名した前後で、経路・API 呼び出し・認可の照合先（WS のメッセージの種類を含む）・本文の上限のケースの**集合**が同じ。
+古い JS の Worker × 新しい App、改名した Worker（作業ツリーと commit の ref の両方）× 古い App で経路の突き合わせが合う。`apiDoc`・`bodyLimit` のテストは改名後も通る。
+改名すると、文書のリンク・AGENTS.md の主要ファイル・structure-baseline が落ちる（気づける。§4-6 のとおり同じ commit で直す）。単体テストは `scripts/health/sourceFiles.test.mjs`。
+**残り**: CODE-02 に `shared/` を足すと警告が1件増える（`configPatch.js` の `diffConfig` の複雑さ 22）。基準値を 1029 → 1030（size 278 → 279）に上げるのは D-072 の承認が要るので、まだ足していない。
+`spreadsheetWorkerClient.js` の Web Worker の名前は §4-3b（0b）で試す。`quality/*.json` などパスを名前で持つ所は改名の commit で直す。
 
 | 場所 | 今の作り | 直さないと |
 |---|---|---|

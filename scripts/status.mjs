@@ -167,7 +167,7 @@ const lineRefs = []
 for (const p of scanDocs) {
   const text = read(p)
   const docT = lastChange(p)
-  for (const m of text.matchAll(/([A-Za-z0-9_./-]+\.(?:js|vue|mjs|toml|yml|sql)):(\d+)(?:-\d+)?/g)) {
+  for (const m of text.matchAll(/([A-Za-z0-9_./-]+\.(?:js|vue|mjs|ts|toml|yml|sql)):(\d+)(?:-\d+)?/g)) {
     const f = resolveRef(m[1].replace(/^(\.\.\/)+/, ''))
     if (!f) continue
     if (lastChange(f) > docT) lineRefs.push({ p, ref: m[0] })

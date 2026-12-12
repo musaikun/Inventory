@@ -6,14 +6,18 @@
  */
 import { describe, it, expect, beforeAll } from 'vitest'
 import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import { createD1 } from './d1Harness.js'
 import worker from '../src/index.js'
 import { _hashPin } from '../src/credentials.js'
 import { workerRouteList, parseApiDocTable, docAuthClass } from '../../scripts/check-api-contract.mjs'
+import { workerEntry } from '../../scripts/sourceFiles.mjs'
 
 const A = 'SHOPAA'
 const UUID = '11111111-1111-4111-8111-111111111111'
-const ROUTES = workerRouteList(readFileSync(new URL('../src/index.js', import.meta.url), 'utf8'))
+// 入口は wrangler.toml の main から探す（.ts へ改名しても、上の import と同じファイルを文字で読む。TS-001 段階0a）
+const REPO = fileURLToPath(new URL('../../', import.meta.url))
+const ROUTES = workerRouteList(readFileSync(new URL(workerEntry(REPO), new URL('../../', import.meta.url)), 'utf8'))
 const DOC = parseApiDocTable(readFileSync(new URL('../../docs/api-design.md', import.meta.url), 'utf8'))
 const METHODS = ['GET', 'POST', 'PUT', 'DELETE']
 const PIN = '000000'

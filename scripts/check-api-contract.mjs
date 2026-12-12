@@ -1,5 +1,5 @@
-// 画面とサーバーの約束（D-069）: 画面（app/src）が呼ぶ API の経路が、Worker（worker/src/index.js）に
-// あるかを機械で突き合わせる。
+// 画面とサーバーの約束（D-069）: 画面（app/src）が呼ぶ API の経路が、Worker の入口（worker/wrangler.toml の main。
+// 今は worker/src/index.js）にあるかを機械で突き合わせる。
 //
 // なぜ要るか:
 //   2026-12-05、画面の deploy だけが不安定な test で止まっているあいだに、Worker から申し送りの
@@ -17,7 +17,9 @@
 //   - 経路の形だけを見る（method・認証・body は見ない）。動く部分（店舗コード・ID）は * として比べる
 //   - 画面側は、関数呼び出しの最初の引数に直接書いた文字列（'…' / `…`）で、/store/・/auth/ などで
 //     始まるもの。変数に入れてから渡す呼び方は拾えない（見落とす側に倒れる。誤って止めはしない）
-//   - Worker 側は index.js の `path === '…'`・`subpath === '…'`・`path.match(/…/)`・`subpath.match(/…/)`。
+//   - 画面側は .js・.vue・.ts（テスト・test-stubs・型の宣言 .d.ts は除く）。入口は ref ごとにその版の
+//     wrangler.toml から探す（.js から .ts へ改名した前後の版どうしでも突き合わせられる。TS-001 段階0a）
+//   - Worker 側は入口の `path === '…'`・`subpath === '…'`・`path.match(/…/)`・`subpath.match(/…/)`。
 //     経路は index.js に置く約束（docs/feature-checklist.md §5）
 //
 // 落とし方: 画面が呼ぶのに Worker に無い経路が1つでもあれば非ゼロで終わる。
@@ -25,9 +27,9 @@ import { execFileSync } from 'node:child_process'
 import { readFileSync, readdirSync, statSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { isSourceFile, workerEntry } from './sourceFiles.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
-const WORKER_ROUTER = 'worker/src/index.js'
 const APP_DIR = 'app/src'
 // 画面が Worker を呼ぶときに付ける基点（api.js の HTTP_BASE / WS_BASE、useSync.js の WORKER_URL）
 const BASES = new Set(['HTTP_BASE', 'WS_BASE', 'WORKER_URL'])
@@ -261,10 +263,11 @@ export function findMissing(calls, routes) {
 
 export function collect({ appRef, workerRef } = {}) {
   const files = listFiles(APP_DIR, appRef)
-    .filter((f) => /\.(js|vue)$/.test(f) && !/\.test\.js$/.test(f) && !f.includes('/test-stubs/'))
+    .filter((f) => isSourceFile(f) &&!f.includes('/test-stubs/'))
   const calls = files.flatMap((f) => extractAppCalls(f, readFile(f, appRef)))
-  const routes = extractWorkerRoutes(readFile(WORKER_ROUTER, workerRef))
-  return { calls, routes, missing: findMissing(calls, routes) }
+  const router = workerEntry(ROOT, workerRef)
+  const routes = extractWorkerRoutes(readFile(router, workerRef))
+  return { calls, routes, router, missing: findMissing(calls, routes) }
 }
 
 function main(argv) {
@@ -273,9 +276,14 @@ function main(argv) {
     if (argv[i] === '--app-ref') opt.appRef = argv[++i]
     else if (argv[i] === '--worker-ref') opt.workerRef = argv[++i]
   }
-  const { calls, routes, missing } = collect(opt)
+  let got
+  try { got = collect(opt) } catch (e) {
+    console.error(`入口を決められませんでした: ${e.message}`)
+    return 2
+  }
+  const { calls, routes, router, missing } = got
   const label = (ref) => (ref ? ref.slice(0, 12) : '作業ツリー')
-  console.log(`画面: ${label(opt.appRef)}（呼び出し ${calls.length} 件）／ Worker: ${label(opt.workerRef)}（経路 ${routes.length} 件）`)
+  console.log(`画面: ${label(opt.appRef)}（呼び出し ${calls.length} 件）／ Worker: ${label(opt.workerRef)} の ${router}（経路 ${routes.length} 件）`)
   // 読み取りが壊れて 0 件になったのを「問題なし」と言わない
   if (calls.length === 0 || routes.length === 0) {
     console.error('呼び出しか経路を1件も読めませんでした。scripts/check-api-contract.mjs の読み取りを確かめてください。')

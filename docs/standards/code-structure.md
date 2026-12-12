@@ -16,7 +16,7 @@ App.vue が 4,901 行になったのは、新しい機能をルートに書き�
 
 | # | 決まり | 守らせ方 |
 |---|---|---|
-| 1 | **ルートと入口は組み立てだけ**。App.vue は起動・依存の組み立て・上の層の描画だけ。Worker の `index.js` は経路を handler へ渡すだけ。新しい機能は新しい composable・component・handler に書き、そこへつなぐ | 大きいファイルは今の行数を超えられない・新しいファイルは500行まで（`node scripts/check-structure.mjs`・関門）。feature-checklist |
+| 1 | **ルートと入口は組み立てだけ**。App.vue は起動・依存の組み立て・上の層の描画だけ。Worker の `index.js` は経路を handler へ渡すだけ。新しい機能は新しい composable・component・handler に書き、そこへつなぐ | 大きいファイルは今の行数を超えられない・新しいファイルは500行まで（`node scripts/check-structure.mjs`・関門。`.ts` も数える）。feature-checklist |
 | 2 | **関数の大きさ**: 1つの関数は 80 行まで・複雑さ 20 まで・入れ子 4 段まで・引数 5 個まで（目安） | `scripts/health/lintWarnings.mjs` の `SIZE_RULES` が警告として数え、CODE-02 の基準値（`quality/lint-baseline.json`）から増やさない。基準値は関数の大きさ（`size`）とそれ以外（`other`）を別々に持ち、別々に比べる。減ったら同じ commit で下げる。関門ではない |
 | 3 | **1つのファイル・composable は1つの役目**。状態の持ち主は1つ。役目を一言で言えないファイルは分ける | レビュー。feature-checklist |
 | 4 | **新しい製品コードは TypeScript**（strict） | 始めるのは TS-001 の段階0c から（→ [移行計画](../ts-migration-plan.md)）。型の検査（関門）は TS の中身を見るが、新しい `.js` を止めない。App.vue の分割（段階A）で切り出すファイルは JS の例外。段階A の間はレビューで見て、段階A の後に `check-structure.mjs` で止める |

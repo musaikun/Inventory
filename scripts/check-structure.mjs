@@ -13,13 +13,15 @@
 import { readFileSync, writeFileSync, readdirSync, statSync } from 'node:fs'
 import { join, dirname, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { SOURCE_RE, isSourceFile, isTestFile } from './sourceFiles.mjs'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const MAX_LINES = 500
 const BASELINE = 'scripts/structure-baseline.json'
 const DIRS = ['app/src', 'worker/src', 'shared', 'scripts']
-const isSource = (p) => /\.(js|mjs|vue)$/.test(p) && !/\.test\.(js|mjs)$/.test(p) && !/\/__tests__\//.test(p)
-const isTest = (p) => /\.test\.(js|mjs)$/.test(p) || /\/__tests__\//.test(p)
+// 拡張子の決まりは sourceFiles.mjs（.ts も同じく数える。TS-001 段階0a）
+const isSource = isSourceFile
+const isTest = isTestFile
 
 const files = []
 const walk = (d) => {
@@ -27,7 +29,7 @@ const walk = (d) => {
     if (n === 'node_modules' || n.startsWith('.')) continue
     const p = `${d}/${n}`
     if (statSync(join(root, p)).isDirectory()) walk(p)
-    else if (/\.(js|mjs|vue)$/.test(p)) files.push(p)
+    else if (SOURCE_RE.test(p)) files.push(p)
   }
 }
 DIRS.forEach(walk)
@@ -55,11 +57,14 @@ for (const p of Object.keys(baseline)) {
 const area = (p) => p.startsWith('shared/') ? 'shared' : p.startsWith('app/') ? 'app' : p.startsWith('worker/') ? 'worker' : null
 const ALLOWED = { shared: ['shared'], app: ['app', 'shared'], worker: ['worker', 'shared'] }
 const IMPORT_RE = /(?:^|\n)\s*(?:import\s[^'"]*?from\s*|import\s*\(\s*|export\s[^'"]*?from\s*|import\s*)['"](\.{1,2}\/[^'"]+)['"]/g
+// 行の途中の import('…')（動的 import と、TS の型の位置の `import('…').Type`）も依存として見る
+const INLINE_IMPORT_RE = /\bimport\s*\(\s*['"](\.{1,2}\/[^'"]+)['"]/g
+const importSpecs = (text) => [...new Set([...text.matchAll(IMPORT_RE), ...text.matchAll(INLINE_IMPORT_RE)].map((m) => m[1]))]
 for (const p of files.filter((p) => !isTest(p))) {
   const from = area(p)
   if (!from) continue
   const text = readFileSync(join(root, p), 'utf8')
-  for (const m of text.matchAll(IMPORT_RE)) {
+  for (const m of importSpecs(text).map((spec) => [null, spec])) {
     const target = relative(root, resolve(join(root, dirname(p)), m[1])).replace(/\\/g, '/')
     const to = area(target)
     if (to && !ALLOWED[from].includes(to)) errors.push(`${p}: ${from} から ${to} を読んでいる（${m[1]}）。共通の決まりは shared/ に置く`)

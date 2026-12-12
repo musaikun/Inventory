@@ -5,12 +5,13 @@
 // あわせて AGENTS.md「主要ファイル」のツリーに載ったファイルが実在するか、
 // セッション記録（docs/quality-foundation/sessions/）のファイル名が決まった形か（D-033）を見る。
 // 文書に書いた数値のすぐ後に定数の名前（`MAX_AUDIT_LOG` か <!-- MAX_AUDIT_LOG -->）があれば、
-// worker/src/constants.js の値と同じかも見る（値を変えて文書を直し忘れると落ちる）。
-// Worker の経路（worker/src/index.js）が全部 docs/api-design.md に載っているかも見る（経路の読み方は check-api-contract.mjs と同じ）。
+// worker/src/constants.js（.ts でも可）の値と同じかも見る（値を変えて文書を直し忘れると落ちる）。
+// Worker の経路（入口 = wrangler.toml の main）が全部 docs/api-design.md に載っているかも見る（経路の読み方は check-api-contract.mjs と同じ）。
 import { readFileSync, existsSync, readdirSync, statSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { extractWorkerRoutes } from './check-api-contract.mjs'
+import { constantsFile, workerEntry } from './sourceFiles.mjs'
 
 // URL の pathname は Windows で /C:/… になり日本語も %エンコードのまま残るので、fileURLToPath で直す（STD-001 §3-J）
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
@@ -85,8 +86,12 @@ if (existsSync(join(root, SESSIONS))) {
 
 // ---- 文書の数値と worker/src/constants.js の定数（「5,000件（`MAX_AUDIT_LOG`）」の形）
 // 記録（sessions・decisions・research・tasks）は当時の値なので見ない。公開する規約・ポリシーの HTML も見る
-// constants.js は import を持たない。worker の package.json に type が無く Node が警告を出すので、中身を data URL で読む
-const constants = await import('data:text/javascript,' + encodeURIComponent(readFileSync(join(root, 'worker/src/constants.js'), 'utf8')))
+// constants.js は import を持たない。worker の package.json に type が無く Node が警告を出すので、中身を data URL で読む。
+// .ts に移したら Node の型の除去（Node 22.18 以降）でファイルから読む（data URL は型を除かない。TS-001 §16-7）
+const constantsPath = constantsFile(root)
+const constants = constantsPath.endsWith('.ts')
+  ? await import(pathToFileURL(join(root, constantsPath)).href)
+  : await import('data:text/javascript,' + encodeURIComponent(readFileSync(join(root, constantsPath), 'utf8')))
 const NUM_SKIP = /(^|\/)docs\/quality-foundation\/(sessions|decisions|tasks)\/|(^|\/)docs\/research\//
 const numFiles = [...files.filter((f) => !NUM_SKIP.test(f.replace(/\\/g, '/'))), 'app/public/privacy.html', 'app/public/terms.html']
 const UNIT_MS = { 秒: 1000, 分: 60_000, 時間: 3_600_000, 日: 86_400_000 }
@@ -118,7 +123,8 @@ for (const f of numFiles) {
 }
 
 // ---- Worker の経路が api-design.md に載っているか（`POST /store/:code/xxx` の形。:code・{id} などの動く段は * として比べる）
-const workerRoutes = extractWorkerRoutes(readFileSync(join(root, 'worker/src/index.js'), 'utf8'))
+const workerRouter = workerEntry(root)
+const workerRoutes = extractWorkerRoutes(readFileSync(join(root, workerRouter), 'utf8'))
 const apiDoc = readFileSync(join(root, 'docs/api-design.md'), 'utf8')
 const docShapes = []
 for (const m of apiDoc.matchAll(/`(?:[A-Z]+(?:\/[A-Z]+)*\s+)?(\/[^`\s]*)`/g)) {
@@ -130,7 +136,7 @@ const sameShape = (a, b) => {
   const y = b.split('/')
   return x.length === y.length && x.every((seg, i) => seg === y[i] || seg === '*' || y[i] === '*')
 }
-if (workerRoutes.length === 0) broken.push('worker/src/index.js の経路を1件も読めない（check-api-contract.mjs の読み取りを確かめる）')
+if (workerRoutes.length === 0) broken.push(`${workerRouter} の経路を1件も読めない（check-api-contract.mjs の読み取りを確かめる）`)
 for (const r of workerRoutes) {
   if (!docShapes.some((d) => sameShape(d, r))) broken.push(`docs/api-design.md: Worker の経路 ${r} が載っていない（経路と認可を足す）`)
 }

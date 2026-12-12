@@ -4,6 +4,7 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { isSourceFile } from './sourceFiles.mjs'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const read = (p) => readFileSync(join(root, p), 'utf8')
@@ -47,7 +48,7 @@ try {
   if (/^\s*new_classes\s*=/m.test(t)) fail('D2', 'worker/wrangler.toml の DO の migration が new_classes（new_sqlite_classes にする）')
 }
 // Q5: 表の形を変えるのは migration だけ（リクエストの中で CREATE しない）
-for (const p of files('worker/src', (f) => f.endsWith('.js') && !f.endsWith('.test.js'))) {
+for (const p of files('worker/src', isSourceFile)) {
   if (/\bCREATE\s+(TABLE|INDEX|UNIQUE\s+INDEX|TRIGGER|VIEW)\b/i.test(read(p))) fail('Q5', `${p} に CREATE がある（worker/migrations/ に書く）`)
 }
 // T-no-fixed-wait: 関門の E2E（core・smoke）は画面・応答の状態で待つ。固定の waitForTimeout を使わない（docs/standards/testing.md）

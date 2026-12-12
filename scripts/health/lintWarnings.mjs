@@ -4,6 +4,8 @@
 // 道具を足さないため、規則の一覧は ESLint 本体から読む（@eslint/js を入れない）。テストのファイルは数えない。
 // 基準値は quality/lint-baseline.json（初回の測定）。減ったら下げてよい。上げるのは基準を緩める変更（User の承認）
 // 関数の大きさの4規則（SIZE_RULES）も警告として数える（コードの形の決まり → docs/standards/code-structure.md・D-073。User 承認 2026-12-12）
+// .ts も数える（TS-001 段階0a）。TS の parser は段階0b で渡す。それまで .ts は構文エラー（parse）として数え、黙って外さない。
+// shared/ はまだ数えていない（足すと警告が1件増え、基準値を上げる承認が要る。TS-001 の作業記録）
 import { createRequire } from 'node:module'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -30,7 +32,7 @@ async function countPkg(root, pkg) {
   const globals = (await load(root, pkg, 'globals')).default
   const rules = Object.fromEntries([...builtinRules].filter(([, r]) => r.meta?.docs?.recommended).map(([k]) => [k, 'warn']))
   const config = [
-    { ignores: ['**/*.test.js', 'src/test-stubs/**'] },
+    { ignores: ['**/*.test.{js,ts}', 'src/test-stubs/**', '**/*.d.ts'] },
     { languageOptions: { ecmaVersion: 'latest', sourceType: 'module', globals: { ...globals.browser, ...globals.node, ...globals.serviceworker, __APP_VERSION__: 'readonly', __BUILD_SHA__: 'readonly', WebSocketPair: 'readonly', WebSocketRequestResponsePair: 'readonly', HTMLRewriter: 'readonly' } } },
   ]
   if (pkg === 'app') {
@@ -38,7 +40,7 @@ async function countPkg(root, pkg) {
     const layout = (k) => vue.rules[k.replace(/^vue\//, '')]?.meta?.type === 'layout'
     config.push(...vue.configs['flat/recommended'].map((c) => (c.rules ? { ...c, rules: Object.fromEntries(Object.keys(c.rules).filter((k) => !layout(k)).map((k) => [k, 'warn'])) } : c)))
   }
-  config.push({ files: ['**/*.{js,vue}'], rules: { ...rules, ...SIZE_RULES } })
+  config.push({ files: ['**/*.{js,vue,ts}'], rules: { ...rules, ...SIZE_RULES } })
   const eslint = new ESLint({ cwd: join(root, pkg), overrideConfigFile: true, overrideConfig: config })
   const results = await eslint.lintFiles(PKGS[pkg])
   const byRule = {}

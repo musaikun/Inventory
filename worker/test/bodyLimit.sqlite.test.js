@@ -1,18 +1,22 @@
 /**
- * 本文の大きさの上限（SEC-05）。Worker の全経路（index.js から読む）へ、上限を1バイト超える本文を送り、
+ * 本文の大きさの上限（SEC-05）。Worker の全経路（入口の index から読む）へ、上限を1バイト超える本文を送り、
  * 認証・D1・DO・R2 より前に 413 で断ることを見る。Content-Length を付けた場合と、付けずに流した場合の両方。
  * scripts/health/ledgers.mjs が同じ経路の一覧と、この名前（BODY_TITLE）でテストの結果を読む。
  */
 import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import { createD1 } from './d1Harness.js'
 import worker from '../src/index.js'
 import { bodyLimitFor, DEFAULT_BODY_BYTES } from '../src/bodyLimit.js'
 import { MAX_SMALL_BODY_BYTES } from '../src/constants.js'
 import { extractWorkerRoutes } from '../../scripts/check-api-contract.mjs'
+import { workerEntry } from '../../scripts/sourceFiles.mjs'
 
 const A = 'SHOPAA'
-const ROUTES = extractWorkerRoutes(readFileSync(new URL('../src/index.js', import.meta.url), 'utf8'))
+// 入口は wrangler.toml の main から探す（.ts へ改名しても、上の import と同じファイルを文字で読む。TS-001 段階0a）
+const REPO = fileURLToPath(new URL('../../', import.meta.url))
+const ROUTES = extractWorkerRoutes(readFileSync(new URL(workerEntry(REPO), new URL('../../', import.meta.url)), 'utf8'))
 const sample = (shape) => shape.replace(/^\/store\/\*/, `/store/${A}`).replace(/\*/g, 'x1')
 
 function setup() {
