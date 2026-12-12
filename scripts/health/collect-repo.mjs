@@ -7,6 +7,7 @@ import { join, relative, sep } from 'node:path'
 import { canonical, sha256 } from './score.mjs'
 import { checkMigrations } from './migrations.mjs'
 import { analyzeBuild } from './bundle.mjs'
+import { DATA_LEDGER, dataParts, readLedger, runLedgerTests } from './ledgers.mjs'
 
 export function evidence(part, value, o) {
   return { part, sha: o.sha, collected_at: o.now, provenance: o.provenance ?? 'read', status: o.status ?? 'ok', value, ...(o.artifact ? { artifact: o.artifact } : {}), ...(o.env ? { env: o.env } : {}), ...(o.run_id ? { run_id: o.run_id } : {}) }
@@ -207,6 +208,10 @@ const checks = {
   // PERF-01: 最初に読む JS の gzip の合計・SEC-13: 成果物の外部の宛先（bundle.mjs。本番と同じ形の build を1回）
   'PERF-01.push': (c) => c.build().perf01,
   'SEC-13.push': (c) => c.build().sec13,
+  // DATA-02・03・10: 台帳（quality/data-cases.json）に書いたテストを走らせ、ケースごとの結果（ledgers.mjs）
+  'DATA-02.run': (c) => c.data('DATA-02.run'),
+  'DATA-03.run': (c) => c.data('DATA-03.run'),
+  'DATA-10.run': (c) => c.data('DATA-10.run'),
   'DX-03.push': ({ root }) => {
     const ig = (p) => [...read(root, p).matchAll(/ignores:\s*\[([^\]]*)\]/g)].flatMap((m) => [...m[1].matchAll(/['"]([^'"]+)['"]/g)].map((x) => x[1]))
     const has = (list, dir) => list.some((g) => g === dir || g.startsWith(dir + '/'))
@@ -222,6 +227,13 @@ export function collectRepo({ root, sha, now, only }) {
   const ctx = {
     root, now,
     build: () => once('build', () => analyzeBuild(root)),
+    data: (part) => {
+      const L = readLedger(root, DATA_LEDGER)
+      if (!L) return { status: 'error', value: { why: `${DATA_LEDGER} が無い` } }
+      const r = once('data', () => runLedgerTests(root, L, run))
+      if (r.error) return { status: 'error', value: { why: r.error } }
+      return { provenance: 'run', value: dataParts(L, r)[part] }
+    },
     structure: (kind) => {
       const r = once('structure', () => run('node', ['scripts/check-structure.mjs'], root))
       if (r.code === 0) return { provenance: 'run', value: { pass: true } }

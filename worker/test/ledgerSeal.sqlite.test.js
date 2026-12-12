@@ -51,6 +51,26 @@ describe('記録の封', () => {
     expect(await verify(db, 'S1')).toBe(false)
   })
 
+  it('封をした記録を1行消すと、封と合わなくなる（トリガーを外して消した場合）', async () => {
+    const { db, log, sqlite } = setup()
+    log('S1'); log('S1'); log('S1')
+    await sealLedgers(db)
+    expect(() => sqlite.prepare('DELETE FROM change_log WHERE seq = 2').run()).toThrow(/append-only/)
+    sqlite.prepare('DROP TRIGGER trg_change_log_no_delete').run()
+    sqlite.prepare('DELETE FROM change_log WHERE seq = 2').run()
+    expect(await verify(db, 'S1')).toBe(false)
+  })
+
+  it('封をした記録の順を入れ替えると、封と合わなくなる', async () => {
+    const { db, log, sqlite } = setup()
+    log('S1', 'add'); log('S1', 'done')
+    await sealLedgers(db)
+    expect(await verify(db, 'S1')).toBe(true)
+    sqlite.prepare('DROP TRIGGER trg_change_log_no_update').run()
+    sqlite.prepare("UPDATE change_log SET action = CASE seq WHEN 1 THEN 'done' ELSE 'add' END WHERE seq IN (1, 2)").run()
+    expect(await verify(db, 'S1')).toBe(false)
+  })
+
   it('封は書き換え・削除できない（消している最中の店だけ消せる）', async () => {
     const { db, log, sqlite, run } = setup()
     log('S1')

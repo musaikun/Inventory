@@ -14,6 +14,8 @@ covers:
   - quality/core-files.json
   - quality/egress-allow.json
   - scripts/health/bundle.mjs
+  - quality/data-cases.json
+  - scripts/health/ledgers.mjs
   - .github/workflows/quality-measure.yml
 reviewed: 2026-12-12
 ---
@@ -116,7 +118,7 @@ reviewed: 2026-12-12
     データの tamper・deletion・finalize は、封・削除・確定を行う経路と関数。台帳は「ケース ID → それを確かめるテスト」の対応で、実行の証拠はケース ID ごとの結果。
     判定: 台帳が無い・照合先を数えられない → `unknown` ／ 照合先のケースが台帳に無い → `fail`（実行の結果によらない）／
     台帳は完全で、要るケースの結果に fail → `fail` ／ 実行の証拠が無い・結果の欠けたケースがある → `unknown` ／ 全部 pass → `pass`。
-    台帳と照合先は採点の入力（`ledgers`）として指紋に入る。Phase 1 は仮の台帳の固定データで確かめ、実際の台帳と数え上げは Phase 4
+    台帳と照合先は採点の入力（`ledgers`）として指紋に入る。照合先と台帳の読み取り・実行は `scripts/health/ledgers.mjs`（G-DATA-2 は済み。G-SEC-4 は Phase 4 の続き）
 - 日次は daily の場面、正式公開は release の場面のゲートで見る。その場面の全ゲートが pass（G-SEC-2 は accepted_exception も可）のときだけ、本番運用準備度を「準備済み」と出す（受容があれば「受容あり」と並べる）。それ以外は「公開保留」。
   正式公開には、加えて直近の復旧訓練（SRE-03）とバックアップの証拠（SRE-06）を求める（`views.readiness.release_requires`。release の結果の `readiness.requires` に出す。欠測は合格にしない）。
 - G-SEC-2 は成果物（`artifacts`: app-pages・worker）ごとに、同じ audit の結果から生の件数・期限内の受容・受容の外・欠測を分けて出す。
@@ -192,6 +194,8 @@ reviewed: 2026-12-12
 | `scripts/health/collect-prod.mjs` | 本番を外から読むだけ（鍵なし・GET と OPTIONS）: 画面のセキュリティヘッダ（SEC-06）・許可外の origin に CORS を返さない（SEC-07。許可した画面に返らなければ検査の失敗）・規約・privacy・サポートが200（OBS-05）。死活の成功率（OBS-01）は `collect-github.mjs` が health-check.yml の直近30日の run から（失敗と欠測を分ける） |
 | `scripts/health/weekly.mjs` | 週1の測定（`quality-weekly.yml`）: 芯の分岐カバレッジを回し（`coverage`）、axe・WebKit・Lighthouse・同期の時間とまとめて件数・点・ID だけの証拠にする（`assemble`）。日次は `collect-github.mjs` が artifact `weekly-evidence` を読む |
 | `scripts/health/bundle.mjs` | 本番と同じ形の build（Worker の宛先を埋める）を一時の場所に1回して2つを測る: PERF-01（入口から静的 import でたどった JS の gzip の合計。予算 満点 350KB・半分 450KB）と SEC-13（成果物の https・wss の宛先と CSP の通信先が `quality/egress-allow.json` の中だけ） |
+| `scripts/health/ledgers.mjs` | 台帳つきの必須の照合先（ケース ID の一覧はここに持つ）と、台帳に書いたテストを vitest で走らせてケースごとに pass・fail を出す（書いたテストが見つからないケースは fail）。DATA-02・DATA-03（保存先 d1・do・r2 の数）・DATA-10 |
+| `quality/data-cases.json` | G-DATA-2 の台帳（tamper・deletion・finalize のケース → それを確かめるテストのファイルと名前）。テストの名前を変えたら直す |
 | `quality/egress-allow.json` | SEC-13 の宛先の一覧（通信する先 connect と、文字としてあるだけの先 not_contacted。どちらも理由つき）。足すのは基準を緩める変更（User の承認） |
 | `scripts/health/report.mjs` | `HEALTH.md`（中身まで）と issue の本文（点・件数・ID だけ） |
 | `quality/core-files.json` | QA-03 で測る芯のファイル（記録・認証・権限・同期）。狭めるのは基準を緩める変更（User の承認） |

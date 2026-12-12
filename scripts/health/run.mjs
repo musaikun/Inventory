@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url'
 import { score, sha256 } from './score.mjs'
 import { checkRubric } from './check-rubric.mjs'
 import { collectRepo, run } from './collect-repo.mjs'
+import { ledgerInputs } from './ledgers.mjs'
 import { collectGithub, gh } from './collect-github.mjs'
 import { collectAudit } from './collect-audit.mjs'
 import { collectSecurity } from './collect-security.mjs'
@@ -45,7 +46,7 @@ const as_of = new Date().toISOString()
 
 const ver = (cmd, a) => { const r = run(cmd, a, root); return r.code === 0 ? r.stdout.trim().split('\n')[0] : null }
 const tools = { node: process.version, npm: ver('npm', ['--version']), gitleaks: ver('gitleaks', ['version']), actionlint: ver('actionlint', ['-version']) }
-const result = score({ rubric, context: 'daily', as_of, target: { sha, env: null }, evidence, collected, acceptedRisks, assumptions, attestations, tools, rubricHash: sha256(rubricText) })
+const result = score({ rubric, context: 'daily', as_of, target: { sha, env: null }, evidence, collected, acceptedRisks, assumptions, attestations, tools, ledgers: ledgerInputs(root), rubricHash: sha256(rubricText) })
 
 // 基準・採点・許可の一覧を変えた commit（直近2日）。点を上げるために基準を緩めていないかを人が見る
 const WATCH = ['quality', 'scripts/health', '.github/workflows/quality-measure.yml']
