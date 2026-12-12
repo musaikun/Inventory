@@ -39,9 +39,9 @@ async function countPkg(root, pkg) {
   return { n, byRule }
 }
 
-/** { v: 基準値からの増加率（%・減っていれば0）, total, base, app, worker, top } */
-export async function lintWarnings(root) {
-  const app = await countPkg(root, 'app'), worker = await countPkg(root, 'worker')
+/** { v: 基準値からの増加率（%・減っていれば0）, total, base, app, worker, top }。count は試験で差し替える（関門の docs 検査は app の依存を入れない） */
+export async function lintWarnings(root, count = countPkg) {
+  const app = await count(root, 'app'), worker = await count(root, 'worker')
   const total = app.n + worker.n
   const p = join(root, LINT_BASELINE)
   const base = existsSync(p) ? JSON.parse(readFileSync(p, 'utf8')).total : null
