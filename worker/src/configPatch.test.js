@@ -67,3 +67,27 @@ describe('まるごと置き換える項目', () => {
     expect(diffConfig({ ...base, _version: 3 }, { ...base, _version: 4 })).toBeNull()
   })
 })
+
+// diffConfig を分ける前に、今の分岐の振る舞いを固定する（TS-001・docs/standards/code-structure.md の「直す」の前にテスト）
+describe('diffConfig の境目', () => {
+  it('前か今が設定でない（null・配列）なら空の設定として比べる', () => {
+    expect(diffConfig(null, { units: { トマト: '個' } })).toEqual({ keys: { units: { トマト: '個' } } })
+    expect(diffConfig({ axisNames: ['a'] }, ['x'])).toEqual({ keys: { axisNames: null } })
+    expect(diffConfig(null, undefined)).toBeNull()
+  })
+  it('並びの項目でも、今が配列でなければまるごと置き換える。前が無ければ足すだけの並び', () => {
+    expect(diffConfig(base, { ...base, order: undefined })).toEqual({ keys: { order: null } })
+    expect(diffConfig(base, { ...base, hiddenItems: 'x' })).toEqual({ keys: { hiddenItems: 'x' } })
+    expect(diffConfig({}, { order: ['トマト', 'なす'] })).toEqual({ lists: { order: { add: [['トマト', null], ['なす', 'トマト']], remove: [] } } })
+  })
+  it('表と表でなければまるごと。表の中身が同じで並びだけ違うと差分は空（入れない）', () => {
+    expect(diffConfig(base, { ...base, units: ['個'] })).toEqual({ keys: { units: ['個'] } })
+    expect(diffConfig({ units: undefined }, { units: { トマト: '個' } })).toEqual({ keys: { units: { トマト: '個' } } })
+    expect(diffConfig({ m: { a: 1, b: 2 } }, { m: { b: 2, a: 1 } })).toBeNull()
+  })
+  it('3種類を同時に変えると keys・maps・lists の順にそろう', () => {
+    const d = diffConfig(base, { ...base, axisNames: ['x'], units: { ...base.units, トマト: 'kg' }, order: ['なす', 'トマト', 'きゅうり'] })
+    expect(Object.keys(d)).toEqual(['keys', 'maps', 'lists'])
+    expect(d).toEqual({ keys: { axisNames: ['x'] }, maps: { units: { トマト: 'kg' } }, lists: { order: { add: [], remove: [], seq: ['なす', 'トマト', 'きゅうり'] } } })
+  })
+})
