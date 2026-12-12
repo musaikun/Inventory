@@ -3,7 +3,7 @@
 // 応答の X-Auth-Token で渡す。古いトークンは数分だけ使え、その後に使われたら同じ流れ（family）を全部取り消す。
 // 盗まれたトークンは、本人の端末が次に入れ替えた時点（最長1日）で使えなくなり、盗んだ側が先に入れ替えれば本人がログアウトされて気づける。
 // 列が無い（マイグレーション前）D1 では何もしない。
-import { tokenHash, tokenKeys } from './authHandler.js'
+import { tokenHash, tokenKeys } from './credentials.js'
 import { TOKEN_EXPIRY_MS, TOKEN_ROTATE_MS, TOKEN_REUSE_GRACE_MS } from './constants.js'
 import { securityEvent } from './securityLog.js'
 

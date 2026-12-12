@@ -5,9 +5,10 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { join } from 'node:path'
 import { handleRegister, handleLogin, verifyAuthToken } from '../src/authHandler.js'
+import { pinProblem } from '../src/credentials.js'
 import {
   handleStaffInvite, handleInviteInfo, handleStaffJoin, handleStaffPending, handleStaffAction,
-  handleStaffList, handleStaffLogin, handleStaffUnlock, handleMe, pinProblem,
+  handleStaffList, handleStaffLogin, handleStaffUnlock, handleMe,
 } from '../src/staffHandler.js'
 
 const migrationsDir = fileURLToPath(new URL('../migrations/', import.meta.url))

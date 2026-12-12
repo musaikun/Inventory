@@ -139,7 +139,7 @@ remote事実は [WEB-001 read-only preflight](quality-foundation/tasks/WEB-001.m
   保存形式 `pbkdf2$<iter>$<saltB64>$<hashB64>`。照合は定数時間比較（`_ctEqual`）
 - **透過移行**: 新規登録は即PBKDF2。既存の旧SHA-256店舗は**次回ログイン成功時に自動で再ハッシュ**して
   `stores.pin_hash` を更新（ユーザー操作・強制ログアウト不要）。反復回数を将来引き上げた場合も同経路で更新
-- **実装**: `authHandler.js`（`_hashPin` / `_verifyPin` / `_legacySha256` / login の rehash）、`constants.js`（`PBKDF2_ITERATIONS`）
+- **実装**: `credentials.js`（`_hashPin` / `verifyPinHash` / `_legacySha256`）・`authHandler.js`（login の rehash）、`constants.js`（`PBKDF2_ITERATIONS`）
 - **テスト**: `authHandler.test.js` — PBKDF2形式・衝突しない・旧hash移行成功・誤PINは非移行
 - **残**: PIN 4桁の空間は依然 10^4。総当たりスプレー（1234等×全店舗）への追加対策（6桁化 or 頻出PIN拒否）は別途検討
 - **2026-11-10 更新（D-036）**: オーナーも6桁・弱い並びを拒否（スタッフと同じ `pinProblem`）。4桁の既存店は、4桁で初めてログインしてから30日のうちに `/auth/pin` で6桁へ（期限後もログインはでき、アプリが変更の画面で止める）。`/auth/pin` の今の番号の間違いはログイン失敗と同じ店舗・IP の回数に数える

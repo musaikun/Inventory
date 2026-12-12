@@ -1,7 +1,8 @@
 // オーナーの暗証番号を6桁にそろえる（D-036・migration 0037）。全マイグレーションを当てた SQLite で確かめる
 import { describe, it, expect } from 'vitest'
 import { createD1 } from './d1Harness.js'
-import { handleRegister, handleLogin, handlePinChange, _hashPin } from '../src/authHandler.js'
+import { handleRegister, handleLogin, handlePinChange } from '../src/authHandler.js'
+import { _hashPin } from '../src/credentials.js'
 import { handleMe } from '../src/staffHandler.js'
 
 const req = token => new Request('https://w.test/', { headers: { Authorization: `Bearer ${token}` } })

@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest'
-import { handleRegister, handleLogin, handleLogout, verifyAuth, verifyStoreAccess, tokenHash } from './authHandler.js'
+import { handleRegister, handleLogin, handleLogout, verifyAuth, verifyStoreAccess } from './authHandler.js'
+import { tokenHash } from './credentials.js'
 
 // ── 最小限の D1 モック（authHandler が使うクエリだけ解釈する）──────────────────
 function createMockD1() {

@@ -9,7 +9,7 @@
 import { createJoinTask, resolveJoinTask } from './staffJoinTask.js'
 import { logStatements, batchWithLog } from './changeLog.js'
 import { _now } from './workerUtils.js'
-import { _hashPin, verifyPinHash, extractBearerToken, tokenHash, tokenKeys, pinUpgradeInfo } from './authHandler.js'
+import { _hashPin, verifyPinHash, extractBearerToken, tokenHash, tokenKeys, pinUpgradeInfo, pinProblem } from './credentials.js'
 import { LOGIN_WINDOW_MS, LOGIN_MAX_FAILS, TOKEN_EXPIRY_MS } from './constants.js'
 import { entitlement } from './entitlements.js'
 import { normalizeGroups, groupsOf, can, DEFAULT_GROUPS } from '../../shared/permissions.js'
@@ -25,16 +25,6 @@ async function _sha256(s) {
 }
 const _normName = s => String(s ?? '').normalize('NFKC').trim().replace(/\s+/g, ' ').slice(0, NAME_MAX)
 const _nameKey = s => _normName(s).toLowerCase()
-
-/** 6桁の暗証番号として使えるか。同じ数字の並び・連番などは使わせない */
-export function pinProblem(pin) {
-  if (!/^\d{6}$/.test(pin)) return '暗証番号は6桁の数字で入れてください'
-  if (/^(\d)\1{5}$/.test(pin)) return '同じ数字だけの暗証番号は使えません'
-  const asc = '01234567890', desc = '09876543210'
-  if (asc.includes(pin) || desc.includes(pin)) return '連続した数字の暗証番号は使えません'
-  if (/^(\d\d\d)\1$/.test(pin) || /^(\d\d)\1\1$/.test(pin)) return '同じ並びのくり返しは使えません'
-  return ''
-}
 
 /**
  * トークンから「誰か」を引く。オーナー（staff_id なし）は role='owner'。

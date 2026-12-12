@@ -1,4 +1,4 @@
-import { extractBearerToken, verifyPinHash, tokenKeys } from './authHandler.js'
+import { extractBearerToken, verifyPinHash, tokenKeys } from './credentials.js'
 import {
   ACCOUNT_DELETION_RETENTION_MS,
   LOGIN_MAX_FAILS,
