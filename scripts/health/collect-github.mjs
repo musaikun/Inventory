@@ -4,6 +4,7 @@ import { gateChanges, isGateFile } from './gate-files.mjs'
 import { codeScanningEvidence } from './collect-security.mjs'
 import { WEEKLY_PARTS } from './weekly.mjs'
 import { collect as apiContract } from '../check-api-contract.mjs'
+import { SYNC_LEDGER, e2eCaseResults, readLedger, syncParts } from './ledgers.mjs'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -170,6 +171,17 @@ export function collectGithub({ repo, sha, now, root, gate = 'develop-preview.ym
       if (!j) return null
       const g = specGreen(j.log, spec)
       return { provenance: 'run', run_id: j.run_id, value: { ...g, pass: g.pass && j.conclusion === 'success', job: j.conclusion } }
+    })
+  }
+
+  // DATA-08・DATA-09: 同期の台帳（quality/sync-cases.json）のケースを、関門の E2E の記録で名前ごとに読む
+  for (const part of ['DATA-08.push', 'DATA-09.push']) {
+    add(part, () => {
+      const L = readLedger(root, SYNC_LEDGER)
+      if (!L) return { status: 'error', value: { why: `${SYNC_LEDGER} が無い` } }
+      const j = e2e()
+      if (!j) return null
+      return { provenance: 'run', run_id: j.run_id, value: syncParts(L, e2eCaseResults(L, j.log))[part] }
     })
   }
 

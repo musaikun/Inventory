@@ -9,7 +9,12 @@ import { extractWorkerRoutes } from '../check-api-contract.mjs'
 
 export const DATA_LEDGER = 'quality/data-cases.json'
 export const AUTHZ_LEDGER = 'quality/authz-cases.json'
+export const SYNC_LEDGER = 'quality/sync-cases.json'
 export const EXPECTED = {
+  [SYNC_LEDGER]: {
+    reconnect: ['host_return', 'guest_rejoin', 'offline_edit'],
+    converge: ['same_item', 'store_merge', 'stale_save', 'deleted', 'config_merge'],
+  },
   [DATA_LEDGER]: {
     tamper: ['valid', 'modify', 'delete', 'reorder'],
     deletion: ['d1', 'do', 'r2', 'retry'],
@@ -125,4 +130,36 @@ export function authzParts(expected, ledger, { cases, missing }) {
     'SEC-16.run': { pass: b.every((id) => cases[id] === 'pass'), cases: pick(cases, b), missing_tests: miss(b) },
     'SEC-04.ledger': { pass: absent.length === 0, absent },
   }
+}
+
+/**
+ * 関門の E2E の記録（Playwright の list）から、台帳のケースごとの pass・fail。行は `✓ … tests/core/<file>:<行> › <名前> (…)`。
+ * 同じテストが複数行（やり直し）なら最後の行で決める。行が無いテストは missing（台帳が古い・走っていない）
+ */
+export function e2eCaseResults(ledger, log) {
+  const lines = String(log).replace(/\x1b\[[0-9;]*[A-Za-z]/g, '').split('\n')
+  const cases = {}, missing = []
+  for (const cs of Object.values(ledger.sections ?? {})) {
+    for (const c of cs) {
+      const got = (c.tests ?? []).map((t) => {
+        const file = t.file.replace(/^e2e\//, '')
+        const hit = lines.filter((l) => l.includes(`${file}:`) && (l.includes(`› ${t.title} (`) || l.trimEnd().endsWith(`› ${t.title}`)) && /[✓✘×]/.test(l)).pop()
+        if (!hit) missing.push({ id: c.id, title: t.title })
+        return hit && /✓/.test(hit)
+      })
+      cases[c.id] = got.length && got.every(Boolean) ? 'pass' : 'fail'
+    }
+  }
+  return { cases, missing }
+}
+
+/** DATA-08（reconnect）・DATA-09（converge）の値。照合先のケースが台帳に無ければ通さない */
+export function syncParts(ledger, { cases, missing }) {
+  const exp = EXPECTED[SYNC_LEDGER]
+  const part = (s) => {
+    const listed = new Set((ledger.sections?.[s] ?? []).map((c) => c.id))
+    const absent = exp[s].filter((id) => !listed.has(id))
+    return { pass: !absent.length && exp[s].every((id) => cases[id] === 'pass'), cases: pick(cases, exp[s]), absent, missing_tests: missing.filter((m) => exp[s].includes(m.id)) }
+  }
+  return { 'DATA-08.push': part('reconnect'), 'DATA-09.push': part('converge') }
 }

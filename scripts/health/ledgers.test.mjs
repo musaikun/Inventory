@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { join } from 'node:path'
-import { AUTHZ_LEDGER, DATA_LEDGER, EXPECTED, REVOCATIONS, authzExpected, authzParts, caseResults, dataParts, ledgerInputs, readLedger } from './ledgers.mjs'
+import { SYNC_LEDGER, e2eCaseResults, syncParts, AUTHZ_LEDGER, DATA_LEDGER, EXPECTED, REVOCATIONS, authzExpected, authzParts, caseResults, dataParts, ledgerInputs, readLedger } from './ledgers.mjs'
 
 const root = '/r'
 const ledger = {
@@ -63,4 +63,21 @@ test('台帳に無い経路は write に入って absent。1件の fail で SEC-
   const p = authzParts(exp, holed, { cases: { ...cases, staff_stop: 'fail' }, missing: [] })
   assert.deepEqual(p['SEC-04.ledger'].absent, [L.sections.read[0].id])
   assert.equal(p['SEC-16.run'].pass, false)
+})
+
+test('同期の台帳: 関門の E2E の記録から名前でケースを読む。最後の行で決め、無い名前は missing', () => {
+  const repo = join(import.meta.dirname, '../..')
+  const L = readLedger(repo, SYNC_LEDGER)
+  const all = Object.values(L.sections).flat().flatMap((c) => c.tests)
+  const line = (t, mark, n) => `  ${mark}  ${n} [chromium] › ${t.file.replace('e2e/', '')}:10:1 › ${t.title} (12ms)`
+  const green = all.map((t, n) => line(t, '✓', n)).join('\n')
+  const ok = syncParts(L, e2eCaseResults(L, '\x1b[32m' + green))
+  assert.equal(ok['DATA-08.push'].pass, true)
+  assert.equal(ok['DATA-09.push'].pass, true)
+  const flaky = green + '\n' + line(all[0], '✘', 99) + '\n' + line(all[0], '✓', 100)
+  assert.equal(syncParts(L, e2eCaseResults(L, flaky))['DATA-08.push'].pass, true, 'やり直しで通れば最後の行')
+  const broken = syncParts(L, e2eCaseResults(L, green.split('\n').slice(1).join('\n')))
+  assert.deepEqual([broken['DATA-08.push'].pass, broken['DATA-08.push'].missing_tests.length], [false, 1])
+  const holed = { sections: { ...L.sections, converge: L.sections.converge.slice(1) } }
+  assert.deepEqual(syncParts(holed, e2eCaseResults(holed, green))['DATA-09.push'].absent, ['same_item'])
 })

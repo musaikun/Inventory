@@ -5,7 +5,7 @@ covers:
   - app/src/composables/useSync.js
   - worker/src/RoomDO.js
   - worker/src/StoreFeedDO.js
-reviewed: 2026-12-10
+reviewed: 2026-12-12
 ---
 
 # 同期アーキテクチャ仕様
@@ -145,7 +145,7 @@ reviewed: 2026-12-10
 | 届いたかの確認 | 送った更新の ack と、送り直しの冪等（メッセージの id）は無い。`rev` の返事は届いた版を知らせるだけ（SYNC-005 の残り） | task なし |
 | 在庫の大きさ | 在庫を DO の1つのキー（`inventory`）に持つ。品目が非常に多い店での大きさは未計測 | task なし |
 | hibernation | 品目追加要求のrequest先はmemory `Map`だけで、DO休止復帰時に失われる | [`DO-001`](quality-foundation/tasks/DO-001.md) |
-| production証拠 | 関門（`e2e/tests/core/room-protocol.spec.js`・Miniflare）は参加の認可・ゲストの同期・ホストの再接続・操作ログまで。競合・ゲストの再接続は画面の E2E（関門外）。本番での CORS・smoke は未完 | [`WEB-001`](quality-foundation/tasks/WEB-001.md) |
+| production証拠 | 関門（`e2e/tests/core/room-protocol.spec.js`・`room-converge.spec.js`・Miniflare）は参加の認可・ゲストの同期・ホストとゲストの再接続・切れている間の入力・同じ品目の同時入力の収束・操作ログまで（台帳 `quality/sync-cases.json`）。画面での競合の選び方は画面の E2E（関門外）。本番での CORS・smoke は未完 | [`WEB-001`](quality-foundation/tasks/WEB-001.md) |
 
 直近のCI成功はsession logの対象commit・commandを参照する。
 unit testの過去成功をproduction WebSocket / D1 / DO integration成功とは扱わない。

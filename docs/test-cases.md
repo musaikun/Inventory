@@ -4,7 +4,7 @@ status: 現行
 covers:
   - app/src/composables/useSync.js
   - worker/src/RoomDO.js
-reviewed: 2026-12-10
+reviewed: 2026-12-12
 ---
 
 # テストケース（手動回帰）
@@ -34,6 +34,7 @@ E2E はローカル Worker（Miniflare）で回す。本番の Worker/D1、実�
 | `worker/src/RoomDO.hostAuth.test.js` | ホスト権限の認可（S-A） | R系の前提 |
 | `app/src/composables/accountData.test.js` | アカウント切替のデータ分離（S-10） | — |
 | `e2e/tests/core/room-protocol.spec.js` | ルームの参加・ホスト復帰・入力の配信（画面なし） | R系・N-01・B-01 の前提 |
+| `e2e/tests/core/room-converge.spec.js` | ゲストの入り直し・切れている間の入力・同じ品目の同時入力の収束（画面なし・DATA-08・09） | R系の前提 |
 | `e2e/tests/core/sync-merge.spec.js` | オフラインの品目ごとのマージ（SYNC-005） | N-01, N-02 の前提 |
 | `e2e/tests/core/accounts.spec.js` | トークン・権限・店の削除 | O-02 ほか |
 | `e2e/tests/smoke.spec.js` | 起動・登録→棚卸完了→別端末ログイン | O-01, O-02 |
