@@ -18,6 +18,7 @@ import { handleSessionReopen } from './sessionReopen.js'
 import { handleRegister, handleLogin, handleLogout, verifyAuth, verifyStoreAccess, handlePinChange, extractBearerToken } from './authHandler.js'
 import { handleAccountDelete } from './accountDeletion.js'
 import { handleImageUpload, handleImageDelete, handleImageGet, purgeShopImages } from './imageHandler.js'
+import { guardBody, readJsonBodyWithLimit } from './bodyLimit.js'
 import { clientIp, isIpBlocked, recordIpFail } from './rateLimiter.js'
 import { securityEvent } from './securityLog.js'
 import { normalizeErrors, safeRecordErrors } from './errorLog.js'
@@ -183,60 +184,6 @@ async function _sessionType(db, code, id) {
   return row?.type === 'order' ? 'order' : 'stock'
 }
 
-async function _readJsonBodyWithLimit(request, maxBytes) {
-  const tooLarge = {
-    _status: 413,
-    code: 'payload_too_large',
-    error: 'リクエストデータが大きすぎます',
-  }
-  const declared = Number(request.headers.get('Content-Length') ?? '')
-  if (Number.isFinite(declared) && declared > maxBytes) return { error: tooLarge }
-
-  // Unit-test request doubles do not always expose a ReadableStream.
-  if (!request.body || typeof request.body.getReader !== 'function') {
-    try {
-      const body = await request.json()
-      if (new TextEncoder().encode(JSON.stringify(body)).byteLength > maxBytes) return { error: tooLarge }
-      return { body }
-    } catch (_) {
-      return { error: { _status: 400, code: 'invalid_json', error: 'JSONが不正です' } }
-    }
-  }
-
-  const reader = request.body.getReader()
-  const chunks = []
-  let total = 0
-  try {
-    while (true) {
-      const { done, value } = await reader.read()
-      if (done) break
-      const chunk = value instanceof Uint8Array ? value : new Uint8Array(value)
-      total += chunk.byteLength
-      if (total > maxBytes) {
-        await reader.cancel().catch(() => {})
-        return { error: tooLarge }
-      }
-      chunks.push(chunk)
-    }
-  } catch (_) {
-    return { error: { _status: 400, code: 'invalid_json', error: 'JSONが不正です' } }
-  } finally {
-    reader.releaseLock()
-  }
-
-  const bytes = new Uint8Array(total)
-  let offset = 0
-  for (const chunk of chunks) {
-    bytes.set(chunk, offset)
-    offset += chunk.byteLength
-  }
-  try {
-    return { body: JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)) }
-  } catch (_) {
-    return { error: { _status: 400, code: 'invalid_json', error: 'JSONが不正です' } }
-  }
-}
-
 export async function purgeAccountRooms(rooms, shopCode) {
   const results = await Promise.allSettled(['', ':order'].map(async suffix => {
     const id = rooms.idFromName(`room:${shopCode}${suffix}`)
@@ -307,6 +254,11 @@ async function _fetch(request, env, ctx) {
 
     const path = url.pathname
 
+    // 本文の大きさ（SEC-05）: 認証・D1・DO より前に、経路の形で決めた上限を超える本文を断る（bodyLimit.js）
+    const capped = await guardBody(request, path)
+    if (capped.error) return resultResponse(capped.error, origin, allowedOrigin)
+    request = capped.request
+
     // ── 全ルートを try/catch で包む（例外時も必ずCORSヘッダーを返す）─────────
     try {
 
@@ -321,7 +273,7 @@ async function _fetch(request, env, ctx) {
       // POST /errors … 画面で起きたエラー（OBS-001・D-057）。ログインしていなくても送れる（ログイン前の画面の不具合も拾う）。
       // IP ごとに15分30回まで。中身は伏せてから残し、同じエラーは1日1行にまとめる
       if (path === '/errors' && request.method === 'POST') {
-        const r = await handleErrorReport(env.DB, request, max => _readJsonBodyWithLimit(request, max))
+        const r = await handleErrorReport(env.DB, request, max => readJsonBodyWithLimit(request, max))
         return jsonResponse(r.body, r.status, origin, allowedOrigin)
       }
       // GET /ops/errors … 集めたエラーの要約（運用の人と AI が読む・鍵 OPS_READ_KEY・HARN-001）。中身は opsErrors.js
@@ -458,7 +410,7 @@ async function _fetch(request, env, ctx) {
             return jsonResponse({ error: '認証が必要です' }, 401, origin, allowedOrigin)
           }
           // 在席（SYNC-2 段2）: 誰がつなぐか（スタッフはトークン、オーナーは端末名）。接続が「開いている」の知らせになる
-          const parsedT = await _readJsonBodyWithLimit(request, 1024)
+          const parsedT = await readJsonBodyWithLimit(request, 1024)
           const whoT = await _actor(env.DB, request, code, parsedT.error ? {} : (parsedT.body ?? {}))
           const actor = whoT.ctx && whoT.id ? { id: whoT.id, name: whoT.name, staff: !!whoT.staff } : null
           const r = await env.FEED.get(env.FEED.idFromName(`feed:${code}`)).fetch(`https://feed/ticket?code=${code}`, { method: 'POST', body: JSON.stringify({ actor }) })
@@ -624,7 +576,7 @@ async function _fetch(request, env, ctx) {
         if (subpath === '/push/subscribe' && (request.method === 'POST' || request.method === 'DELETE')) {
           const deny = await _requireAuth(env.DB, request, code, origin, allowedOrigin)
           if (deny) return deny
-          const parsed = await _readJsonBodyWithLimit(request, MAX_PUSH_SUBSCRIPTION_BYTES)
+          const parsed = await readJsonBodyWithLimit(request, MAX_PUSH_SUBSCRIPTION_BYTES)
           if (parsed.error) return resultResponse(parsed.error, origin, allowedOrigin)
           const result = request.method === 'POST'
             ? await savePushSubscription(env.DB, code, parsed.body, (await _actor(env.DB, request, code, { byId: parsed.body?.byId })).id)
@@ -637,7 +589,7 @@ async function _fetch(request, env, ctx) {
         if (subpath === '/presence' && request.method === 'POST') {
           const deny = await _requireAuth(env.DB, request, code, origin, allowedOrigin)
           if (deny) return deny
-          const parsed = await _readJsonBodyWithLimit(request, 1024)
+          const parsed = await readJsonBodyWithLimit(request, 1024)
           const body = parsed.error ? {} : (parsed.body ?? {})
           const who = await _actor(env.DB, request, code, body)
           return resultResponse(await handlePresenceBeat(env.DB, code, who, body?.state === 'off' ? 'off' : 'on'), origin, allowedOrigin)
@@ -698,7 +650,7 @@ async function _fetch(request, env, ctx) {
           return resultResponse(await handleStaffList(env.DB, request, code), origin, allowedOrigin)
         }
         if (subpath === '/staff/invites' && request.method === 'POST') {
-          const parsed = await _readJsonBodyWithLimit(request, 4096)
+          const parsed = await readJsonBodyWithLimit(request, 4096)
           if (parsed.error) return resultResponse(parsed.error, origin, allowedOrigin)
           return resultResponse(await handleStaffInvite(env.DB, request, code, parsed.body), origin, allowedOrigin)
         }
@@ -708,7 +660,7 @@ async function _fetch(request, env, ctx) {
         }
         const stAct = subpath.match(/^\/staff\/(st_[0-9a-f]{16})\/(approve|reject|stop|resume|delete|role|grants|unlock)$/)
         if (stAct && request.method === 'POST') {
-          const parsed = await _readJsonBodyWithLimit(request, 4096)
+          const parsed = await readJsonBodyWithLimit(request, 4096)
           const body = parsed.error ? {} : (parsed.body ?? {})
           const result = stAct[2] === 'unlock'
             ? await handleStaffUnlock(env.DB, request, code, stAct[1])
@@ -720,7 +672,7 @@ async function _fetch(request, env, ctx) {
         if ((subpath === '/push/prefs' && request.method === 'PUT') || (subpath === '/push/test' && request.method === 'POST')) {
           const deny = await _requireAuth(env.DB, request, code, origin, allowedOrigin)
           if (deny) return deny
-          const parsed = await _readJsonBodyWithLimit(request, MAX_PUSH_SUBSCRIPTION_BYTES)
+          const parsed = await readJsonBodyWithLimit(request, MAX_PUSH_SUBSCRIPTION_BYTES)
           if (parsed.error) return resultResponse(parsed.error, origin, allowedOrigin)
           const result = subpath === '/push/prefs'
             ? await savePushOwner(env.DB, code, parsed.body, (await _actor(env.DB, request, code, { byId: parsed.body?.byId })).id)

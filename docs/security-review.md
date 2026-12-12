@@ -101,6 +101,9 @@ remote事実は [WEB-001 read-only preflight](quality-foundation/tasks/WEB-001.m
 - **対策**: `config` / `inventory` / `history` の書き込みを約1MB（1,000,000文字）で制限。超過時は413
 - **実装**: `storeHandler.js` `_tooLarge()` + 各ハンドラの先頭でチェック
 - **テスト**: `storeHandler.test.js` — 5ケース
+- **2026-12-12 更新（SEC-05）**: 経路ごとに上限がばらつき、上限の無い経路もあった。Worker の入口（`bodyLimit.js` の `guardBody`）で、
+  認証・D1・DO・R2 より前に全経路の本文を上限まで読んで、超えたら413で断る（経路の形で上限を選ぶ。足した経路にも効く）。
+  `bodyLimit.sqlite.test.js` が Worker の全経路へ上限を1バイト超える本文を送り（Content-Length あり・なし）、413 と何にも触れていないことを見る
 
 ### S-05 ✅ HTTPレート制限（IPベース）
 - **リスク**: `/auth/login` の店舗単位制限（S-01）は店舗コードを変えながらの総当たりに無力だった

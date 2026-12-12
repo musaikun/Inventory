@@ -6,7 +6,7 @@ covers:
   - worker/src/authHandler.js
   - worker/src/storeHandler.js
   - worker/src/staffHandler.js
-reviewed: 2026-12-11
+reviewed: 2026-12-12
 ---
 
 # API設計書 — 飲食店棚卸システム
@@ -31,6 +31,7 @@ reviewed: 2026-12-11
   設定不一致と旧production Workerは[WEB-001](quality-foundation/tasks/WEB-001.md)で未解消。
 - Bearerは`Authorization: Bearer <token>`。token有効期間は30日（`TOKEN_EXPIRY_MS`）で、削除中/削除済みstoreは無効。
 - トークンの入れ替え（SEC-006・D-058）: 要求に`X-Token-Rotate: 1`を付けると、発行から24時間（`TOKEN_ROTATE_MS`）を過ぎたトークンは2xxの応答で`X-Auth-Token`（新しいトークン・30日）に替わる（CORSで見せる。WebSocketは対象外）。古いトークンは5分だけ通る。5分を過ぎて古いトークンが来たら盗まれた疑いとして、そのトークンから続く一式（`family`）を消して401。ログアウトも一式を消す。期限切れはCronで毎日消す。
+- 本文の大きさ（SEC-05・`bodyLimit.js`）: 認証・D1・DO より前の入口で、経路の形で決めた上限を超える本文を413 `payload_too_large`で断る（Content-Length が超えれば読まない。無い・偽る本文は読んだ量で断る）。ログイン・スタッフ・`/errors`・通知・在席・名前の経路は16KB（`MAX_SMALL_BODY_BYTES`）、設定は3MB（`MAX_CONFIG_TOTAL_BYTES`）に64KB（`BODY_SLACK_BYTES`）を足した大きさ、写真は1MB、ほかは1MB（`MAX_PAYLOAD_BYTES`）に64KB（`BODY_SLACK_BYTES`）を足した大きさ。経路の側の上限（各ハンドラの413）はこれまでどおり
 - 「soft auth」はPIN設定storeで同店舗Bearer必須、PIN未設定legacy storeだけcodeで許可する。
 - `POST /errors`（認証なし・あれば店を残す）: `{ errors: [{ kind, message, stack?, path?, version? }] }`（10件・16KBまで）→ `{ ok, recorded }`。IPごとに15分30回（429）。伏せて`client_errors`に1日1行でまとめる（OBS-001・D-057）。
 - `GET /ops/errors?days=7`（運用だけ・鍵 `X-Ops-Key` = Worker の secret `OPS_READ_KEY`）: `{ days, rows: [{ fingerprint, source, kind, n, shops, first, last, version, message, path, stack }] }`（回数の多い順に50件・1〜30日）。店舗コード・端末の情報は返さない。鍵が無い環境は404、違えば401、IPごとに15分10回間違えると429（HARN-001・`opsErrors.js`）。

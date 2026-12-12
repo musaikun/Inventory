@@ -3,7 +3,7 @@ summary: D1 Time Travel の復元と削除の再適用の手順（draft・本番
 status: 下書き
 covers:
   - worker/src/accountDeletion.js
-reviewed: 2026-12-10
+reviewed: 2026-12-12
 ---
 
 # D1 Time Travel 復元・削除再適用runbook

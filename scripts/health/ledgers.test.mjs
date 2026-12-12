@@ -81,3 +81,14 @@ test('同期の台帳: 関門の E2E の記録から名前でケースを読む�
   const holed = { sections: { ...L.sections, converge: L.sections.converge.slice(1) } }
   assert.deepEqual(syncParts(holed, e2eCaseResults(holed, green))['DATA-09.push'].absent, ['same_item'])
 })
+
+test('SEC-05: Worker の全経路がケースになり、通った経路 / 全経路', async () => {
+  const { bodySections, bodyParts, bodyTitle, BODY_TEST } = await import('./ledgers.mjs')
+  const B = bodySections(process.cwd())
+  assert.ok(B.body_limit.length > 40)
+  assert.deepEqual(B.body_limit[0].tests, [{ file: BODY_TEST, title: bodyTitle(B.body_limit[0].id.slice(5)) }])
+  const ids = B.body_limit.map((c) => c.id)
+  const cases = Object.fromEntries(ids.map((id, i) => [id, i === 0 ? 'fail' : 'pass']))
+  const v = bodyParts(B, { cases, missing: [{ id: ids[0], title: 'x' }] })['SEC-05.monthly']
+  assert.deepEqual([v.num, v.den, v.failed, v.missing_tests], [ids.length - 1, ids.length, [ids[0]], 1])
+})

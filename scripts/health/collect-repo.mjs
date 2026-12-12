@@ -9,7 +9,7 @@ import { checkMigrations } from './migrations.mjs'
 import { analyzeBuild } from './bundle.mjs'
 import { findCycles } from './cycles.mjs'
 import { compareLegal } from './legal.mjs'
-import { AUTHZ_LEDGER, DATA_LEDGER, authzExpected, authzParts, dataParts, readLedger, runLedgerTests } from './ledgers.mjs'
+import { AUTHZ_LEDGER, DATA_LEDGER, authzExpected, authzParts, bodyParts, bodySections, dataParts, readLedger, runLedgerTests } from './ledgers.mjs'
 
 export function evidence(part, value, o) {
   return { part, sha: o.sha, collected_at: o.now, provenance: o.provenance ?? 'read', status: o.status ?? 'ok', value, ...(o.artifact ? { artifact: o.artifact } : {}), ...(o.env ? { env: o.env } : {}), ...(o.run_id ? { run_id: o.run_id } : {}) }
@@ -221,6 +221,8 @@ const checks = {
   'SEC-04.run': (c) => c.data('SEC-04.run'),
   'SEC-16.run': (c) => c.data('SEC-16.run'),
   'SEC-04.ledger': (c) => c.data('SEC-04.ledger'),
+  // SEC-05: 全経路へ上限を超える本文を送り、入口で 413（bodyLimit.sqlite.test.js）
+  'SEC-05.monthly': (c) => c.data('SEC-05.monthly'),
   // ARCH-04: 循環依存の環（cycles.mjs）
   'ARCH-04.weekly': ({ root }) => ({ provenance: 'run', value: findCycles(root) }),
   // CTX-02: CLAUDE.md が AGENTS.md を読み、共通ルールを写していない（D-029）。行数の上限 CLAUDE_MAX_LINES、AGENTS.md と同じ行（20文字以上）が0
@@ -247,14 +249,15 @@ export function collectRepo({ root, sha, now, only }) {
   const ctx = {
     root, now,
     build: () => once('build', () => analyzeBuild(root)),
-    // 2つの台帳のテストを1回の vitest で走らせる（区分の名前・ケース ID は重ならない）
+    // 2つの台帳と本文の上限のテストを1回の vitest で走らせる（区分の名前・ケース ID は重ならない）
+    // SEC-05 の本文の上限（台帳なし・全経路）も同じ回に入れる
     data: (part) => {
-      const D = readLedger(root, DATA_LEDGER), Z = readLedger(root, AUTHZ_LEDGER)
-      const L = part.startsWith('DATA-') ? D : Z
+      const D = readLedger(root, DATA_LEDGER), Z = readLedger(root, AUTHZ_LEDGER), B = bodySections(root)
+      const L = part.startsWith('DATA-') ? D : part.startsWith('SEC-05') ? { sections: B } : Z
       if (!L) return { status: 'error', value: { why: `${part.startsWith('DATA-') ? DATA_LEDGER : AUTHZ_LEDGER} が無い` } }
-      const r = once('ledgers', () => runLedgerTests(root, { sections: { ...D?.sections, ...Z?.sections } }, run))
+      const r = once('ledgers', () => runLedgerTests(root, { sections: { ...D?.sections, ...Z?.sections, ...B } }, run))
       if (r.error) return { status: 'error', value: { why: r.error } }
-      const parts = part.startsWith('DATA-') ? dataParts(L, r) : authzParts(authzExpected(root, L), L, r)
+      const parts = part.startsWith('DATA-') ? dataParts(L, r) : part.startsWith('SEC-05') ? bodyParts(B, r) : authzParts(authzExpected(root, L), L, r)
       return { provenance: part.endsWith('.ledger') ? 'read' : 'run', value: parts[part] }
     },
     structure: (kind) => {

@@ -38,6 +38,10 @@ export const MAX_CONFIG_BYTES = 1_500_000
 // 組み立てた設定全体と、1回の保存の本文はこれまで。app/src/utils/configSize.js の CONFIG_TOTAL_LIMIT_BYTES と同じ値。
 export const MAX_CONFIG_TOTAL_BYTES = 3_000_000
 export const MAX_PUSH_SUBSCRIPTION_BYTES = 8 * 1024 // PushSubscription JSON guard
+// 入口で本文を読む上限（SEC-05・bodyLimit.js）。認証・D1・DO より前に、経路の形で決めた上限を超える本文を 413 で断る。
+// 中の検査（MAX_PAYLOAD_BYTES・MAX_CONFIG_TOTAL_BYTES）は解いた後の大きさで見るので、入口はそれに余裕を足す
+export const BODY_SLACK_BYTES     = 64 * 1024
+export const MAX_SMALL_BODY_BYTES = 16 * 1024        // ログイン・スタッフ・画面のエラー・通知・在席など、小さい本文だけの経路
 
 // GET /store/:code/sessions/:id/lines で1回に返す明細の上限。
 // Free上限150品目に対して十分な余裕を持たせつつ、1セッションぶんの転送を有界にする。

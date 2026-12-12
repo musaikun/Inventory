@@ -133,6 +133,27 @@ export function authzParts(expected, ledger, { cases, missing }) {
 }
 
 /**
+ * SEC-05: 本文の上限。台帳は持たず、Worker の全経路をそのままケースにする（入口で全経路に効くので、全経路で確かめる）。
+ * テストの名前は worker/test/bodyLimit.sqlite.test.js の it.each と同じ形
+ */
+export const BODY_TEST = 'worker/test/bodyLimit.sqlite.test.js'
+export const bodyTitle = (shape) => `${shape} は上限を超えた本文を、処理の前に 413 で断る`
+export function bodySections(root) {
+  const routes = extractWorkerRoutes(readFileSync(join(root, 'worker/src/index.js'), 'utf8'))
+  return { body_limit: routes.map((s) => ({ id: `body:${s}`, tests: [{ file: BODY_TEST, title: bodyTitle(s) }] })) }
+}
+/** SEC-05.monthly: 413 を確かめた経路 / 全経路 */
+export function bodyParts(sections, { cases, missing }) {
+  const ids = sections.body_limit.map((c) => c.id)
+  return {
+    'SEC-05.monthly': {
+      num: ids.filter((id) => cases[id] === 'pass').length, den: ids.length,
+      failed: ids.filter((id) => cases[id] !== 'pass'), missing_tests: missing.filter((m) => ids.includes(m.id)).length,
+    },
+  }
+}
+
+/**
  * 関門の E2E の記録（Playwright の list）から、台帳のケースごとの pass・fail。行は `✓ … tests/core/<file>:<行> › <名前> (…)`。
  * 同じテストが複数行（やり直し）なら最後の行で決める。行が無いテストは missing（台帳が古い・走っていない）
  */

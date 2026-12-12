@@ -6,7 +6,7 @@ covers:
   - worker/wrangler.toml
   - app/public/_headers
   - app/vite.config.mjs
-reviewed: 2026-12-11
+reviewed: 2026-12-12
 ---
 
 # 非機能要件
@@ -60,7 +60,7 @@ reviewed: 2026-12-11
 
 | 項目 | 現状（事実） | 根拠 |
 |---|---|---|
-| 1回の本文 | JSON 1MB（`MAX_PAYLOAD_BYTES`）、設定 1.5MB（`MAX_CONFIG_BYTES`・全体 3MB（`MAX_CONFIG_TOTAL_BYTES`））、Push 購読 8KB（`MAX_PUSH_SUBSCRIPTION_BYTES`） | `constants.js` |
+| 1回の本文 | 入口で経路ごとに上限（`bodyLimit.js`・小さい経路は16KB（`MAX_SMALL_BODY_BYTES`））。JSON 1MB（`MAX_PAYLOAD_BYTES`）、設定 1.5MB（`MAX_CONFIG_BYTES`・全体 3MB（`MAX_CONFIG_TOTAL_BYTES`））、Push 購読 8KB（`MAX_PUSH_SUBSCRIPTION_BYTES`） | `constants.js` |
 | 画像 | 一覧用 64KB・詳細 700KB、アップロード 1MB まで | `worker/src/imageHandler.js` |
 | WebSocket | 1接続 2秒（`WS_RATE_WINDOW_MS`）に20通（`WS_RATE_MAX_MSG`）まで | `constants.js` |
 | データの増え方 | よく使う店で1年に約 11MB | `data-model-design.md` |

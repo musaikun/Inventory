@@ -6,7 +6,7 @@
   "app/src/composables/useConfig.js": 1726,
   "worker/src/RoomDO.js": 1373,
   "app/src/composables/useSync.js": 1348,
-  "worker/src/index.js": 1239,
+  "worker/src/index.js": 1191,
   "app/src/components/SettingsModal.vue": 1079,
   "app/src/components/ConfirmModal.vue": 1006,
   "app/src/utils/pdfGrid.js": 923,
