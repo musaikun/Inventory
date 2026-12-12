@@ -47,17 +47,27 @@ async function countPkg(root, pkg) {
   return { n, byRule }
 }
 
-/** { v: 基準値からの増加率（%・減っていれば0）, total, base, app, worker, top }。count は試験で差し替える（関門の docs 検査は app の依存を入れない） */
+const rate = (n, base) => (base > 0 ? Math.max(0, Math.round(((n - base) / base) * 1000) / 10) : (n > 0 ? 100 : 0))
+
+/**
+ * { v: 基準値からの増加率（%・減っていれば0）, total, base, app, worker, size, other, top }。count は試験で差し替える（関門の docs 検査は app の依存を入れない）
+ * 基準値に size（関数の大きさの4規則）と other（それ以外）があれば別々に比べ、悪い方を v にする。
+ * 合計だけだと、関数の大きさの違反が減った分だけ別の警告が増えても気づけない（TS-001 R-9）
+ */
 export async function lintWarnings(root, count = countPkg) {
   const app = await count(root, 'app'), worker = await count(root, 'worker')
   const total = app.n + worker.n
   const p = join(root, LINT_BASELINE)
-  const base = existsSync(p) ? JSON.parse(readFileSync(p, 'utf8')).total : null
+  const baseline = existsSync(p) ? JSON.parse(readFileSync(p, 'utf8')) : null
+  const base = baseline?.total ?? null
   const all = {}
   for (const x of [app, worker]) for (const [k, c] of Object.entries(x.byRule)) all[k] = (all[k] ?? 0) + c
+  const size = Object.keys(SIZE_RULES).reduce((s, k) => s + (all[k] ?? 0), 0)
+  const other = total - size
   const top = Object.entries(all).sort((a, b) => b[1] - a[1]).slice(0, 8)
   if (base == null) return { status: 'error', value: { why: `${LINT_BASELINE} が無い（初回の測定 ${total} を記録する）`, total } }
-  return { value: { v: base > 0 ? Math.max(0, Math.round(((total - base) / base) * 1000) / 10) : (total > 0 ? 100 : 0), total, base, app: app.n, worker: worker.n, top } }
+  const v = baseline.size != null && baseline.other != null ? Math.max(rate(size, baseline.size), rate(other, baseline.other)) : rate(total, base)
+  return { value: { v, total, base, app: app.n, worker: worker.n, size, other, top } }
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

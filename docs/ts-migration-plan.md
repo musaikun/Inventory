@@ -1,6 +1,6 @@
 ---
 summary: TypeScript への段階的な移行・App.vue の分割・通ったところのリファクタリング・再発を防ぐ決まりの計画（D-073 で採用。§16 の未決は各 agent が詰める）（TS-001）
-status: 下書き
+status: 将来設計
 reviewed: 2026-12-12
 ---
 
@@ -100,8 +100,8 @@ AGENTS.md の「型なし（TypeScript は不使用）」を変える判断に�
 
 | 段階 | 中身 | 完了の条件 | 確かめ方 | 戻し方 |
 |---|---|---|---|---|
-| 0a 検査 | §6 の検査を `.ts` に対応させる。古い版（本番の SHA）を読む検査は、**その版のツリー**から入口のファイルを探す | 製品の `.ts` が既存の検査から1つも抜けない | 一時的な入力で、500行超過・禁止の依存の向き（型の位置の `import('…')` も）・`.ts` にだけある API 呼び出し・Worker の禁止規則が検出されること。**TS の書き方**（型の注釈・`as const`・`fetchJson<T>('/x')`）を含む入力でも、経路・メッセージの種類・API 呼び出しを数え落とさないこと。古い JS の Worker × 新しい TS の App、新しい TS の Worker × 古い JS の App の両方で経路の突き合わせが合うこと。候補が複数・見つからない・経路が0件は失敗 | 製品の改名より前なので、この commit だけ戻せる |
-| 0b 試行（branch） | ・tsconfig を**動く場所ごとに4つ**（画面＝DOM、`app/src/workers/` の Web Worker、Cloudflare Worker＝workers-types、`shared/`。shared は app と worker の両方から `include`）<br>・型の宣言 `env.d.ts`（`vite/client`・`virtual:pwa-register/vue`・`*.vue`・`ImportMetaEnv` の `VITE_SYNC_WORKER_URL`・`VITE_POSTHOG_KEY`）<br>・devDeps（typescript・vue-tsc・typescript-eslint）。**依存の更新の担当（DEP-001 など）と基準の SHA・Node・lockfile をそろえてから**<br>・`typecheck` の script・`wrangler types`<br>・shared の1モジュールと、App の composable・小さな SFC を1組 TS に | わざと入れた型エラー・lint 違反を拾う。App の SFC・Vitest の JS テスト・wrangler のローカル実行が同じ shared を読める。§4-3b と §4-2 の `noUncheckedIndexedAccess` が決まる | 関門すべて。**同じ job の構成・同じ区間**で基準と候補を比べ、型検査の時間と配信前の経過時間を別々に3回ずつ測る（`scripts/health/delivery.mjs`）。キャッシュの条件と SHA を記録。中央値で +30 秒を超えたら置き方を見直す（branch の値は仮の判定。0c で本番の値を確かめる） | 試行のコードを先に、道具と設定を後に戻す |
+| 0a 検査 | §6 の検査を `.ts` に対応させる。古い版（本番の SHA）を読む検査は、**その版のツリー**から入口のファイルを探す | 製品の `.ts` が既存の検査から1つも抜けない | 一時的な入力で、500行超過・禁止の依存の向き（型の位置の `import('…')` も）・`.ts` にだけある API 呼び出し・Worker の禁止規則が検出されること。**TS の書き方**（型の注釈・`as const`・`fetchJson<T>('/x')`）を含む入力でも、経路・メッセージの種類・API 呼び出しを数え落とさないこと。CODE-02（`lintWarnings.mjs`）が `.ts` の関数の大きさの違反を数えること（parser は 0b で渡す）。古い JS の Worker × 新しい TS の App、新しい TS の Worker × 古い JS の App の両方で経路の突き合わせが合うこと。候補が複数・見つからない・経路が0件は失敗 | 製品の改名より前なので、この commit だけ戻せる |
+| 0b 試行（branch） | ・tsconfig を**動く場所ごとに4つ**（画面＝DOM、`app/src/workers/` の Web Worker、Cloudflare Worker＝workers-types、`shared/`。shared は app と worker の両方から `include`）<br>・型の宣言 `env.d.ts`（`vite/client`・`virtual:pwa-register/vue`・`*.vue`・`ImportMetaEnv` の `VITE_SYNC_WORKER_URL`・`VITE_POSTHOG_KEY`）<br>・devDeps（typescript・vue-tsc・typescript-eslint）。**依存の更新の担当（DEP-001 など）と基準の SHA・Node・lockfile をそろえてから**<br>・`typecheck` の script・`wrangler types`<br>・shared の1モジュールと、App の composable・小さな SFC を1組 TS に | わざと入れた型エラー・lint 違反を拾う。TS にしたモジュールにわざと関数の大きさの違反を入れ、ESLint の警告と CODE-02 の数の**両方**に出る（対象のファイル・規則・command を記録。JS と Vue の警告も今までどおり数える）。App の SFC・Vitest の JS テスト・wrangler のローカル実行が同じ shared を読める。§4-3b と §4-2 の `noUncheckedIndexedAccess` が決まる | 関門すべて。**同じ job の構成・同じ区間**で基準と候補を比べ、型検査の時間と配信前の経過時間を別々に3回ずつ測る（`scripts/health/delivery.mjs`）。キャッシュの条件と SHA を記録。中央値で +30 秒を超えたら置き方を見直す（branch の値は仮の判定。0c で本番の値を確かめる） | 試行のコードを先に、道具と設定を後に戻す |
 | 0c develop へ | 最初の `.ts` を develop に入れる commit で、型の検査を関門に入れ、AGENTS.md を直す（§3-13） | 通常の CI・develop の配信前・本番 Worker の候補の3か所で型の検査が走る | CI の結果と画面の SHA。配信までの時間を本番の値で確かめる | `git revert` |
 | A App.vue の分割（JS のまま） | §7 の順に1責務ずつ。最初の commit で App のテストを関門に入れる（§3） | 途中 800 行以下 → 最後 500 行以下。最後の commit で App のテストを関門から外す | §7「毎回確かめること」 | 1責務の commit を戻す。後の commit が依存していれば branch で逆順に戻して確かめる |
 | 1 shared | 9 ファイル | shared に `.js` が0件 | 関門すべて | `git revert`。shared の改名は両方の流れに響くので、入れる担当を1人に決める |
@@ -111,14 +111,16 @@ AGENTS.md の「型なし（TypeScript は不使用）」を変える判断に�
 
 ### 段階3 の対象（案。§16-5 で詰める）
 
-| 境界 | 今の入口 | 型を付ける責務 | 残す JS | 合格の条件 |
-|---|---|---|---|---|
-| 共有の決まり | `shared/` の全部 | 全部 | なし | 型エラー0件 |
-| Worker の入口 | `index.js`（1,191行） | 経路の表・Env と Binding・認証済みの操作者と店と権限を決める所 | 個々の経路の中身（handler） | 経路の突き合わせ（両向き）・authz の台帳 |
-| 同期のメッセージ | `RoomDO.js`（1,373行）・`useSync.js`（1,348行） | 送る・受けるメッセージの型（shared に置く） | DO・composable の中身 | 違う形のメッセージを型で止める |
-| 記録 | 棚卸の確定・監査の記録と封（`ledgerHash`・`auditDigest`）へ渡す値 | 渡す値の型 | — | 封の鎖のテスト |
-| App の API・下書き | `useStore`・`useAuth`・下書きの保存 | API の応答・localStorage の形 | — | 古い下書きの復旧のテスト |
-| App.vue のルート | 分割後の App.vue | 全部 | なし | 型エラー0件 |
+型で止める誤りと、実行時のテストで確かめる動きを分けて書く（CDX-09）。
+
+| 境界 | 今の入口 | 型を付ける責務 | 残す JS | 型で止める誤り | 実行時に確かめる動き（既存のテスト） |
+|---|---|---|---|---|---|
+| 共有の決まり | `shared/` の全部 | 全部 | なし | 型エラー0件 | 既存の shared のテスト |
+| Worker の入口 | `index.js`（1,191行） | 経路の表・Env と Binding・認証済みの操作者と店と権限を決める所 | 個々の経路の中身（handler） | Binding の取り違え・操作者の型 | 経路の突き合わせ（両向き）・authz の台帳（権限の無い操作者の確定は断る・別の店の値が混ざらない） |
+| 同期のメッセージ | `RoomDO.js`（1,373行）・`useSync.js`（1,348行） | 送る・受けるメッセージの型（shared に置く） | DO・composable の中身 | 違う形のメッセージ | E2E core の同期・別のセッションの値が混ざらない |
+| 記録 | 棚卸の確定・監査の記録と封（`ledgerHash`・`auditDigest`）へ渡す値 | 渡す値の型 | — | 封に渡す値の欠け | 封の鎖のテスト |
+| App の API・下書き | `useStore`・`useAuth`・下書きの保存 | API の応答・localStorage の形 | — | 応答の形の取り違え | 古い下書きが再読み込み後に戻る（`App.auditPersist`・`App.authLoss`） |
+| App.vue のルート | 分割後の App.vue | 全部 | なし | 型エラー0件 | App のテスト・smoke |
 
 ## 6. 改名の前に直す検査（確かめた場所）
 
@@ -135,6 +137,7 @@ AGENTS.md の「型なし（TypeScript は不使用）」を変える判断に�
 | `scripts/check-rules.mjs` の Worker のソースの列挙 | `.js` だけ | `.ts` が CREATE の検査から外れる |
 | `scripts/health/cycles.mjs` の `resolveImport` | `.js`・`.mjs`・`.vue`・`index.js` を試す | `.ts` への依存を辿れず、循環を見落とす |
 | `app/eslint.config.mjs` | `files: ['**/*.{js,vue}']`（日付の規則 `bugPatterns` も） | `.ts` が lint と日付の規則から外れる |
+| `scripts/health/lintWarnings.mjs`（CODE-02） | **自前の設定**（`overrideConfigFile: true`）で `files: ['**/*.{js,vue}']`・`app/src` と `worker/src` だけ・parser は既定 | `.ts` と `shared/` が関数の大きさと推奨ルールの数から外れる。改名で数が減ったように見える。TS の parser が無いと構文エラーが `parse` として数えられる。**改名だけの commit では `lint-baseline.json` を下げない**（R-8） |
 | `worker/eslint.config.mjs`・`shared/eslint.config.mjs` | `files: ['**/*.js']` | `.ts` が lint されない |
 | `worker/wrangler.toml` の `main` | `src/index.js` | 入口の改名で build が落ちる（気づける） |
 | `app/src/utils/spreadsheetWorkerClient.js` | `new URL('../workers/spreadsheetImport.worker.js', import.meta.url)` とファイル名を文字で持つ | Web Worker の改名で読めなくなる。§4-3b で試す |
@@ -174,7 +177,11 @@ AGENTS.md の「型なし（TypeScript は不使用）」を変える判断に�
 ### 危ない回の前に
 
 5〜8 の前に、移す責務に当たる既存の画面 E2E（`reconnect`・`back-button`・`stock-reopen`・`same-day-stocktakes` など）を関門へ上げるか決める。
-新しく書く前に今あるものを使う。上げたものは段階A の終わりに App のテストと一緒に外すか、残すかを決める（§16-6）。
+**決めるまで手順5 に入らない**。決めるのは手順4 を終えた時点（§16-10）。新しく書く前に今あるものを使う。
+上げたものは段階A の終わりに App のテストと一緒に外すか、残すかを決める（§16-6）。
+
+起動・同期・棚卸・認可に触れる回は、着手の前に「移す動き」と「それを守るテスト」を対応づけて作業記録に書き、その成功を入れる条件にする（CDX-09）。
+例: 古い下書きが再読み込み後に戻る／別の店・別のセッションの値が混ざらない／権限の無い操作者の確定は断る。変更に合うものを既存のテストで確かめる。
 
 ## 8. 並行作業
 
@@ -228,7 +235,7 @@ App.vue が大きくなったのは、新しい機能をルートに書き足し
 | # | 決まり | 守らせ方 | 新しく要るもの |
 |---|---|---|---|
 | 1 | **ルートと入口は組み立てだけ**。App.vue は起動・依存の組み立て・上の層の描画だけ。Worker の `index.js` は経路を handler へ渡すだけ。新しい機能は新しい composable・component・handler に書き、そこへつなぐ | 大きいファイルは今の行数を超えられない（structure-baseline。今もある）。App.vue は分割の後 500 行が上限になる。feature-checklist に1行 | feature-checklist の1行 |
-| 2 | **関数の大きさ**: 1つの関数は 80 行まで・複雑さ 20 まで・入れ子 4 段まで・引数 5 個まで（目安。根拠は §2 の実測） | ESLint の `max-lines-per-function`・`complexity`・`max-depth`・`max-params` を**警告**で足し、CODE-02（推奨ルールの警告数）の基準値に含めて増やさない。関門にはしない | ESLint の設定4行。CODE-02 の基準値を上げる（D-072 の承認） |
+| 2 | **関数の大きさ**: 1つの関数は 80 行まで・複雑さ 20 まで・入れ子 4 段まで・引数 5 個まで（目安。根拠は §2 の実測） | ESLint の `max-lines-per-function`・`complexity`・`max-depth`・`max-params` を**警告**で足し、CODE-02（推奨ルールの警告数）で数えて増やさない。基準値は関数の大きさ（`size`）とそれ以外（`other`）を分けて持ち、別々に比べる（R-9・済み）。分割で減った分は同じ commit で下げる。関門にはしない | ESLint の設定4行。CODE-02 の基準値を上げる（D-072 の承認） |
 | 3 | **1つのファイル・composable は1つの役目**。状態の持ち主は1つ。役目を一言で言えないファイルは分ける | レビューで見る（機械では見ない）。feature-checklist に1行 | feature-checklist の1行 |
 | 4 | **新しい製品コードは TS**（段階0c から） | 型の検査（関門） | §3 |
 
@@ -242,7 +249,7 @@ AGENTS.md の段階2 の表から1行で指す。feature-checklist には「置�
 - 型エラー0件: 配信前の**条件**にする（関門）。採点の項目にはしない
 - TS の割合: App・Worker・shared ごとに「型検査の対象の TS ファイル数 ÷ 製品のソースのファイル数」。`.vue` は TS の script を持ち検査の対象のものを数える。テスト・生成した型・スタイルは除く。月1回、**配点なし**の参考値
 - 例外の数（`any`・`@ts-expect-error`）: 参考値。試行の後で関門にするか決める
-- 関数の大きさ: §10-2 を CODE-02 の警告数に含める（新しい項目は作らない）
+- 関数の大きさ: §10-2 を CODE-02 の警告数に含める（新しい項目は作らない）。`size` と `other` を別々に比べる
 - App.vue の行数: 作業記録に残す（ARCH-03 は大きいファイルの合計で、App.vue 単独ではない）
 
 ## 12. CI の時間（見積もり）
@@ -297,6 +304,7 @@ AGENTS.md の段階2 の表から1行で指す。feature-checklist には「置�
 7. **`constants.js`**: TS にするか、JS のまま残すか
 8. **DEP-002**: Codex の作業記録に「DEP-002 のステージ済み変更」とあるが、develop の task-list に DEP-002 は無い。どこにある作業か（User 確認待ち）
 9. **§10-2 の数値**: 80 行・20・4 段・5 個でよいか。worker の `index.js` の入れ子 110 件は経路の書き方そのものなので、経路を表にするリファクタリング（経路の読み取りの検査 §6 と一緒に直す）を段階2 に入れるか
+10. **手順5〜8 の前の画面 E2E**: どれを関門へ上げるか。手順4 を終えた時点で決める（決めるまで手順5 に入らない）
 
 ## 17. 文案（承認の後に入れる）
 
@@ -331,7 +339,7 @@ AGENTS.md の段階2 の表から1行で指す。feature-checklist には「置�
 
 ## 18. 経緯と取り込んだ提案
 
-- 2026-12-12 Claude Code の初案 → Codex の案 → 互いのレビュー → この原本（22a2732）→ 提案 R-1〜R-7（Claude）・CDX-01〜07（Codex）→ 取り込み（この版）
+- 2026-12-12 Claude Code の初案 → Codex の案 → 互いのレビュー → この原本（22a2732）→ 提案 R-1〜R-7（Claude）・CDX-01〜07（Codex）→ 取り込み（64488fd）→ D-073 採用（561537a）→ 2周目の提案 R-8〜R-11・CDX-08〜09 → 取り込み（この版）
 - Claude 初案の誤りで直したもの: 直す検査を5か所としていた／Vite は JS からは `.js` → `.ts` を読み替えないとしていた（読み替える）／
   `check-docs-links.mjs` の無いファイルを飛ばす所を改名の穴としていた（定数の照合の所だった）／全 JS 0件を終わりにしていた（500行の上限とぶつかる）
 
@@ -347,3 +355,7 @@ AGENTS.md の段階2 の表から1行で指す。feature-checklist には「置�
 | CDX-02 記録と認可の境界 | 取り込み済み | §5 段階3 の表 |
 | CDX-03 新旧の版の互換 | 取り込み済み（変更あり: 入口を改名する回だけ。§15-6） | §4-7・§5 段階3 |
 | CDX-06 CI の時間の測り方 | 取り込み済み | §5 段階0b・0c |
+| R-8・CDX-08 CODE-02 が `.ts` を数えない | 取り込み済み | §5 段階0a・0b・§6 |
+| R-9 CODE-02 が合計だけで比べる | 取り込み済み・実装済み（`lintWarnings.mjs` が `size`・`other` を別々に比べる） | §10-2・§11 |
+| R-10・CDX-09 危ない回の前の E2E・境界ごとの必須回帰 | 取り込み済み | §5 段階3 の表・§7・§16-10 |
+| R-11 採用後も「下書き」 | 取り込み済み（`status: 将来設計`） | 先頭・docs/README.md |

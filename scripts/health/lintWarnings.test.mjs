@@ -7,9 +7,9 @@ import { join } from 'node:path'
 import { lintWarnings, LINT_BASELINE } from './lintWarnings.mjs'
 
 const fake = (n) => async (_root, pkg) => ({ n: n[pkg], byRule: { 'no-unused-vars': n[pkg] } })
-const repo = (base) => {
+const repo = (base, extra = {}) => {
   const root = mkdtempSync(join(tmpdir(), 'lint-'))
-  if (base != null) { mkdirSync(join(root, 'quality')); writeFileSync(join(root, LINT_BASELINE), JSON.stringify({ total: base })) }
+  if (base != null) { mkdirSync(join(root, 'quality')); writeFileSync(join(root, LINT_BASELINE), JSON.stringify({ total: base, ...extra })) }
   return root
 }
 
@@ -24,4 +24,13 @@ test('基準値が無ければ測れない（初回の数を返す）', async ()
   const r = await lintWarnings(repo(null), fake({ app: 1, worker: 2 }))
   assert.equal(r.status, 'error')
   assert.equal(r.value.total, 3)
+})
+
+test('関数の大きさ（size）とそれ以外（other）を別々に比べ、悪い方を返す（合計が同じでも気づく）', async () => {
+  const mixed = (size, other) => async (_root, pkg) => (pkg === 'app' ? { n: size + other, byRule: { complexity: size, 'no-unused-vars': other } } : { n: 0, byRule: {} })
+  // 合計は 100 のまま、関数の大きさが 20 減って別の警告が 20 増えた
+  const r = (await lintWarnings(repo(100, { size: 50, other: 50 }), mixed(30, 70))).value
+  assert.deepEqual([r.total, r.size, r.other, r.v], [100, 30, 70, 40])
+  // 両方減っていれば0
+  assert.equal((await lintWarnings(repo(100, { size: 50, other: 50 }), mixed(40, 50))).value.v, 0)
 })
