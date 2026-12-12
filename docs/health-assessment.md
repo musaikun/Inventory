@@ -12,8 +12,10 @@ covers:
   - scripts/health/run.mjs
   - scripts/health/weekly.mjs
   - quality/core-files.json
+  - quality/egress-allow.json
+  - scripts/health/bundle.mjs
   - .github/workflows/quality-measure.yml
-reviewed: 2026-12-11
+reviewed: 2026-12-12
 ---
 
 # 品質の測定（Continuous Engineering Assessment）
@@ -189,7 +191,8 @@ reviewed: 2026-12-11
 | `scripts/health/preflight.mjs` | 本番 Worker の反映前の関門（G-SEC-2 の worker・G-DATA-1）を release の場面で採点し、合格でなければ止める（Production Backend の preflight と apply） |
 | `scripts/health/collect-prod.mjs` | 本番を外から読むだけ（鍵なし・GET と OPTIONS）: 画面のセキュリティヘッダ（SEC-06）・許可外の origin に CORS を返さない（SEC-07。許可した画面に返らなければ検査の失敗）・規約・privacy・サポートが200（OBS-05）。死活の成功率（OBS-01）は `collect-github.mjs` が health-check.yml の直近30日の run から（失敗と欠測を分ける） |
 | `scripts/health/weekly.mjs` | 週1の測定（`quality-weekly.yml`）: 芯の分岐カバレッジを回し（`coverage`）、axe・WebKit・Lighthouse・同期の時間とまとめて件数・点・ID だけの証拠にする（`assemble`）。日次は `collect-github.mjs` が artifact `weekly-evidence` を読む |
-| `scripts/health/bundle.mjs` | PERF-01: 一時の場所へ `vite build --manifest` し、入口から静的 import でたどった JS の gzip の合計（予算 満点 350KB・半分 450KB。基準 3.4.0） |
+| `scripts/health/bundle.mjs` | 本番と同じ形の build（Worker の宛先を埋める）を一時の場所に1回して2つを測る: PERF-01（入口から静的 import でたどった JS の gzip の合計。予算 満点 350KB・半分 450KB）と SEC-13（成果物の https・wss の宛先と CSP の通信先が `quality/egress-allow.json` の中だけ） |
+| `quality/egress-allow.json` | SEC-13 の宛先の一覧（通信する先 connect と、文字としてあるだけの先 not_contacted。どちらも理由つき）。足すのは基準を緩める変更（User の承認） |
 | `scripts/health/report.mjs` | `HEALTH.md`（中身まで）と issue の本文（点・件数・ID だけ） |
 | `quality/core-files.json` | QA-03 で測る芯のファイル（記録・認証・権限・同期）。狭めるのは基準を緩める変更（User の承認） |
 | `.github/workflows/quality-measure.yml` | 毎日 21:41 UTC に develop の HEAD を測り、R2 の `pantops-docs/health/` へ写す（`rclone copy`） |

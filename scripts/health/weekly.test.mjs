@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { assemble, WEEKLY_PARTS } from './weekly.mjs'
 import { weeklyEvidence } from './collect-github.mjs'
-import { initialChunks } from './bundle.mjs'
+import { initialChunks, externalHosts, cspHosts, egressFindings } from './bundle.mjs'
 
 const now = '2026-12-11T00:00:00Z'
 const inputs = {
@@ -57,4 +57,14 @@ test('PERF-01: 入口から静的 import だけをたどる（動的 import・CS
     'src/pdf.js': { file: 'assets/pdf.js', isDynamicEntry: true },
   }
   assert.deepEqual(initialChunks(manifest), ['assets/index.js', 'assets/vendor.js'])
+})
+
+test('SEC-13: build の外部の宛先は一覧の中だけ。CSP の通信先は connect の中だけ。http は見ない', () => {
+  const hosts = externalHosts(['fetch(`https://api.test/x`);a="wss://api.test";b="http://www.w3.org/x";c="https://new.example.com/"'])
+  assert.deepEqual(hosts, ['api.test', 'new.example.com'])
+  const csp = cspHosts("/*\n  Content-Security-Policy: default-src 'self'; connect-src 'self' https://api.test wss://api.test https://cdn.test; img-src data: https://img.test\n")
+  assert.deepEqual(csp, ['api.test', 'cdn.test', 'img.test'])
+  const allow = { connect: { 'api.test': '', 'img.test': '' }, not_contacted: { 'cdn.test': '' } }
+  assert.deepEqual(egressFindings({ hosts, csp, allow }), { pass: false, unknown: ['new.example.com'], csp_outside: ['cdn.test'], hosts: 2 })
+  assert.equal(egressFindings({ hosts: ['api.test'], csp: ['api.test'], allow }).pass, true)
 })

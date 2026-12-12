@@ -6,15 +6,15 @@ import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import { join, relative, sep } from 'node:path'
 import { canonical, sha256 } from './score.mjs'
 import { checkMigrations } from './migrations.mjs'
-import { initialJs } from './bundle.mjs'
+import { analyzeBuild } from './bundle.mjs'
 
 export function evidence(part, value, o) {
   return { part, sha: o.sha, collected_at: o.now, provenance: o.provenance ?? 'read', status: o.status ?? 'ok', value, ...(o.artifact ? { artifact: o.artifact } : {}), ...(o.env ? { env: o.env } : {}), ...(o.run_id ? { run_id: o.run_id } : {}) }
 }
 // 起動できなかったら code は null（成功と取り違えない）。Windows の npm・npx は .cmd なので shell を通す（引数は固定の文字だけ）
-export const run = (cmd, args, cwd) => {
+export const run = (cmd, args, cwd, env = {}) => {
   const shell = process.platform === 'win32' && /^np[mx]$/.test(cmd)
-  const r = spawnSync(cmd, args, { cwd, shell, encoding: 'utf8', maxBuffer: 64 << 20, env: { ...process.env, FORCE_COLOR: '0', NO_COLOR: '1' } })
+  const r = spawnSync(cmd, args, { cwd, shell, encoding: 'utf8', maxBuffer: 64 << 20, env: { ...process.env, FORCE_COLOR: '0', NO_COLOR: '1', ...env } })
   return { code: r.error ? null : r.status, out: (r.stdout ?? '') + (r.stderr ?? '') + (r.error ? String(r.error.message) : ''), stdout: r.stdout ?? '' }
 }
 const read = (root, p) => readFileSync(join(root, p), 'utf8')
@@ -204,8 +204,9 @@ const checks = {
     return { provenance: 'run', value: { pass: !unwired.length && n === 0, violations: n, unwired } }
   },
   // DX-03: ESLint の ignores に build の出力のフォルダ
-  // PERF-01（参考・予算は未定）: 最初に読む JS の gzip の合計（bundle.mjs）
-  'PERF-01.push': ({ root }) => initialJs(root),
+  // PERF-01: 最初に読む JS の gzip の合計・SEC-13: 成果物の外部の宛先（bundle.mjs。本番と同じ形の build を1回）
+  'PERF-01.push': (c) => c.build().perf01,
+  'SEC-13.push': (c) => c.build().sec13,
   'DX-03.push': ({ root }) => {
     const ig = (p) => [...read(root, p).matchAll(/ignores:\s*\[([^\]]*)\]/g)].flatMap((m) => [...m[1].matchAll(/['"]([^'"]+)['"]/g)].map((x) => x[1]))
     const has = (list, dir) => list.some((g) => g === dir || g.startsWith(dir + '/'))
@@ -220,6 +221,7 @@ export function collectRepo({ root, sha, now, only }) {
   const once = (k, f) => (memo[k] ??= f())
   const ctx = {
     root, now,
+    build: () => once('build', () => analyzeBuild(root)),
     structure: (kind) => {
       const r = once('structure', () => run('node', ['scripts/check-structure.mjs'], root))
       if (r.code === 0) return { provenance: 'run', value: { pass: true } }

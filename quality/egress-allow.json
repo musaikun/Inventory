@@ -1,0 +1,25 @@
+{
+  "$comment": "SEC-13: 本番の画面の build（dist）に出てくる外部の宛先（https・wss の host）の一覧。connect は通信する先（CSP の connect-src・img-src もこの中だけ）、not_contacted は文字としてあるだけで通信しない先（理由つき）。一覧に無い host が build に出たら不合格（新しい依存が外へ送る宛先を持ち込んでいないかを人が確かめる）。足すのは基準を緩める変更なので User の承認（AGENTS.md）",
+  "connect": {
+    "inventory-sync.yuya-takaki.workers.dev": "同期・API（本番の Worker）",
+    "inventory-sync-pro-review.yuya-takaki.workers.dev": "同期・API（Pro Review の Worker。CSP にだけある）",
+    "api.open-meteo.com": "天気（位置を許した人だけ）",
+    "api.bigdatacloud.net": "位置から地名（位置を許した人だけ）",
+    "eu.i.posthog.com": "分析（PostHog EU。同意した人だけ）"
+  },
+  "analytics": ["eu.i.posthog.com"],
+  "not_contacted": {
+    "app.posthog.com": "PostHog の SDK の既定値。api_host を EU にしているので使わない",
+    "us.i.posthog.com": "PostHog の SDK の既定値（同上）",
+    "us.posthog.com": "PostHog の SDK の既定値（同上）",
+    "posthog.com": "PostHog の SDK の文字",
+    "sentry.io": "PostHog の SDK の Sentry 連携の文字（使っていない）",
+    "line.me": "LINE で送るリンク（window.open で画面を移る。通信ではない）",
+    "inventory-app-c40.pages.dev": "共有のカード（OGP）の置き換え前の文字",
+    "foo.bar": "URL を組み立てるための仮の基点（ライブラリの中）",
+    "bit.ly": "workbox の警告の文中のリンク",
+    "vuejs.org": "Vue の警告の文中のリンク",
+    "sheetjs.com": "SheetJS の文字",
+    "cdn.sheetjs.com": "SheetJS の文字"
+  }
+}
