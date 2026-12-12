@@ -1,5 +1,6 @@
 import { handlePresenceBeat } from './presenceHandler.js'
 import { replyClose } from './wsClose.js'
+import { encodeMsg, sendMsg } from './wsMessage.js'
 
 // 店に1本の常時接続（SYNC-2・D-053）。1店＝1つの Durable Object（名前 `feed:<店舗コード>`）。
 //
@@ -68,7 +69,7 @@ export class StoreFeedDO {
     const { 0: client, 1: server } = new WebSocketPair()
     this.state.acceptWebSocket(server)
     try { server.serializeAttachment({ actor: t.actor, at: Date.now() }) } catch (_) {}
-    server.send(JSON.stringify({ type: 'hello', presence: !!t.actor }))
+    sendMsg(server, { type: 'hello', presence: !!t.actor })
     if (t.actor) {
       await this._beat(t.actor, 'on')
       try { if (!(await this.state.storage.getAlarm())) await this.state.storage.setAlarm(Date.now() + BEAT_MS) } catch (_) {}
@@ -79,7 +80,7 @@ export class StoreFeedDO {
   _notify(body) {
     const kinds = (Array.isArray(body?.kinds) ? body.kinds : []).filter(k => KINDS.has(k))
     if (!kinds.length) return Response.json({ sent: 0 })
-    const msg = JSON.stringify({ type: 'changed', kinds })
+    const msg = encodeMsg({ type: 'changed', kinds })
     let sent = 0
     for (const ws of this.state.getWebSockets()) {
       try { ws.send(msg); sent++ } catch (_) {}

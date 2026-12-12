@@ -15,6 +15,7 @@ import { clampClientMs, _now } from './workerUtils.js'   // 端末の時刻は�
 import { auditInsertStatements, auditRowFromEntry } from './storeHandler.js'
 import { safeEqualText } from './safeCompare.js'
 import { replyClose } from './wsClose.js'
+import { encodeMsg, sendMsg, parseMsg } from './wsMessage.js'
 
 // 監査ログのチャンクキー。ゼロ埋めして key の昇順＝時系列順にする。
 const AUDIT_PREFIX = 'audit:'
@@ -171,8 +172,8 @@ export function keepImagesFromPrevious(next, src, prev) {
   return next
 }
 
-const PING_FRAME = JSON.stringify({ type: 'ping' })
-const PONG_FRAME = JSON.stringify({ type: 'pong' })
+const PING_FRAME = encodeMsg({ type: 'ping' })
+const PONG_FRAME = encodeMsg({ type: 'pong' })
 
 export class RoomDO {
   constructor(state, env) {
@@ -300,9 +301,8 @@ export class RoomDO {
   }
 
   async webSocketMessage(ws, message) {
-    let msg
-    try { msg = JSON.parse(message) } catch { return }
-
+    const msg = parseMsg(message)
+    if (msg === undefined) return
     try {
       await this._handleMessage(ws, msg)
     } catch (err) {
@@ -319,11 +319,11 @@ export class RoomDO {
     // WebSocket upgrade 自体は公開経路のため、join が成功するまでは room data への
     // 読み書きを一切許可しない。認可状態は attachment に置き、hibernation 後も維持する。
     if (type === 'join' && isJoined) {
-      ws.send(JSON.stringify({ type: 'error', code: 'already_joined' }))
+      sendMsg(ws, { type: 'error', code: 'already_joined' })
       return
     }
     if (type !== 'join' && type !== 'ping' && !isJoined) {
-      ws.send(JSON.stringify({ type: 'error', code: 'join_required' }))
+      sendMsg(ws, { type: 'error', code: 'join_required' })
       ws.close(1008, 'Join required')
       return
     }
@@ -355,7 +355,7 @@ export class RoomDO {
         const role       = msg.role === 'host' ? 'host' : 'guest'
 
         if (!deviceId) {
-          ws.send(JSON.stringify({ type: 'error', code: 'invalid_device_id' }))
+          sendMsg(ws, { type: 'error', code: 'invalid_device_id' })
           ws.close(1008, 'Invalid device ID')
           return
         }
@@ -394,7 +394,7 @@ export class RoomDO {
               newHostToken   = token
             } else {
               securityEvent('room_host_auth_failed', { shop: shopCode, reason: protectedStore ? (authOk ? 'host_present' : 'no_valid_token') : 'host_present' })
-              ws.send(JSON.stringify({ type: 'error', code: 'auth_failed' }))
+              sendMsg(ws, { type: 'error', code: 'auth_failed' })
               ws.close(1008, 'Host authentication failed')
               return
             }
@@ -404,13 +404,13 @@ export class RoomDO {
           // ゲストのみ: セッションアクティブチェック
           const isActive = await this.state.storage.get('isActive')
           if (!isActive) {
-            ws.send(JSON.stringify({ type: 'error', code: 'session_not_active' }))
+            sendMsg(ws, { type: 'error', code: 'session_not_active' })
             ws.close(1008, 'Session not active')
             return
           }
           // まとめ役がゲストの受付を止めている（店のスタッフ＝ホストは入れる・2026-12-08）
           if (await this.state.storage.get('guestsClosed')) {
-            ws.send(JSON.stringify({ type: 'error', code: 'guests_closed' }))
+            sendMsg(ws, { type: 'error', code: 'guests_closed' })
             ws.close(1008, 'Guests closed')
             return
           }
@@ -420,7 +420,7 @@ export class RoomDO {
           if (sid) {
             const provided = String(msg.joinSessionId ?? '')
             if (provided !== sid) {
-              ws.send(JSON.stringify({ type: 'error', code: 'invalid_link' }))
+              sendMsg(ws, { type: 'error', code: 'invalid_link' })
               ws.close(1008, 'Invalid invite link')
               return
             }
@@ -434,7 +434,7 @@ export class RoomDO {
             .filter(Boolean)
         )
         if (!existingIds.has(deviceId) && existingIds.size >= MAX_PARTICIPANTS) {
-          ws.send(JSON.stringify({ type: 'error', code: 'room_full' }))
+          sendMsg(ws, { type: 'error', code: 'room_full' })
           ws.close(1008, 'Room full')
           return
         }
@@ -451,7 +451,7 @@ export class RoomDO {
               .filter(Boolean)
           )
           if (existingNames.has(deviceName)) {
-            ws.send(JSON.stringify({ type: 'error', code: 'name_taken' }))
+            sendMsg(ws, { type: 'error', code: 'name_taken' })
             ws.close(1008, 'Name already taken')
             return
           }
@@ -501,7 +501,7 @@ export class RoomDO {
           ...(newHostToken ? { hostToken: newHostToken } : {}),
         }
         // ゲストには単価を渡さない（S-G）。ホスト検証済みで金額を見られる人だけ全量。
-        ws.send(JSON.stringify(isVerifiedHost && !noMoney ? joinedMsg : this._stripPricesForGuest(joinedMsg)))
+        sendMsg(ws, isVerifiedHost && !noMoney ? joinedMsg : this._stripPricesForGuest(joinedMsg))
         this._broadcast({ type: 'participants', list: this._getParticipants() }, ws)
         break
       }
@@ -567,7 +567,7 @@ export class RoomDO {
           ws,
         )
         // 送った本人には update を返さないので、版だけ知らせる（SYNC-005）
-        try { ws.send(JSON.stringify({ type: 'rev', rev })) } catch (_) {}
+        try { sendMsg(ws, { type: 'rev', rev }) } catch (_) {}
         break
       }
 
@@ -598,7 +598,7 @@ export class RoomDO {
 
         const { deviceId } = ws.deserializeAttachment() ?? {}
         this._broadcast({ type: 'remove', ingredient, fromDeviceId: deviceId, rev }, ws)
-        try { ws.send(JSON.stringify({ type: 'rev', rev })) } catch (_) {}
+        try { sendMsg(ws, { type: 'rev', rev }) } catch (_) {}
         break
       }
 
@@ -817,7 +817,7 @@ export class RoomDO {
           for (const w of this.state.getWebSockets()) {
             const a = w.deserializeAttachment()
             if (!a?.joined || a.isHost) continue
-            try { w.send(JSON.stringify({ type: 'guests_closed' })) } catch (_) {}
+            try { sendMsg(w, { type: 'guests_closed' }) } catch (_) {}
             try { w.serializeAttachment({ ...a, joined: false, leftCleanly: true }) } catch (_) {}
             try { w.close(1000, 'Guests closed') } catch (_) {}
           }
@@ -850,7 +850,7 @@ export class RoomDO {
               .filter(Boolean)
           )
           if (existingNames.has(newName)) {
-            ws.send(JSON.stringify({ type: 'error', code: 'name_taken', context: 'rename' }))
+            sendMsg(ws, { type: 'error', code: 'name_taken', context: 'rename' })
             return
           }
         }
@@ -1030,11 +1030,11 @@ export class RoomDO {
 
         const hostWs = this.state.getWebSockets().find(w => w.deserializeAttachment()?.isHost)
         if (!hostWs) {
-          ws.send(JSON.stringify({ type: 'item_add_response', requestId, approved: false, reason: 'host_offline', name }))
+          sendMsg(ws, { type: 'item_add_response', requestId, approved: false, reason: 'host_offline', name })
           this._itemAddRequests.delete(requestId)
           return
         }
-        hostWs.send(JSON.stringify({
+        sendMsg(hostWs, {
           type:           'item_add_request',
           requestId,
           name,
@@ -1042,7 +1042,7 @@ export class RoomDO {
           code:           String(msg.code ?? '').slice(0, 64),
           fromDeviceId:   att.deviceId   ?? '',
           fromDeviceName: att.deviceName ?? '',
-        }))
+        })
         break
       }
 
@@ -1053,19 +1053,19 @@ export class RoomDO {
         this._itemAddRequests.delete(requestId)
         if (requesterWs) {
           try {
-            requesterWs.send(JSON.stringify({
+            sendMsg(requesterWs, {
               type:     'item_add_response',
               requestId,
               approved: !!msg.approved,
               name:     String(msg.name ?? '').slice(0, MAX_INGREDIENT_LEN),
-            }))
+            })
           } catch (_) {}
         }
         break
       }
 
       case 'ping':
-        ws.send(JSON.stringify({ type: 'pong' }))
+        sendMsg(ws, { type: 'pong' })
         break
     }
   }
@@ -1118,7 +1118,7 @@ export class RoomDO {
 
   _broadcast(msg, exclude = null) {
     this._feedRooms()
-    const data = JSON.stringify(msg)
+    const data = encodeMsg(msg)
     for (const ws of this.state.getWebSockets()) {
       if (ws !== exclude && this._isJoined(ws)) {
         try { ws.send(data) } catch (_) {}
@@ -1145,8 +1145,8 @@ export class RoomDO {
   // ゲストと金額を見られないホストには prices を落として送る。
   _broadcastPriceAware(msg, exclude = null) {
     this._feedRooms()
-    const full  = JSON.stringify(msg)
-    const guest = JSON.stringify(this._stripPricesForGuest(msg))
+    const full  = encodeMsg(msg)
+    const guest = encodeMsg(this._stripPricesForGuest(msg))
     for (const ws of this.state.getWebSockets()) {
       if (ws === exclude || !this._isJoined(ws)) continue
       const seesPrices = this._isHost(ws) && !this._noMoney(ws)
