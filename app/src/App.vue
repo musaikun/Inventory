@@ -1,6 +1,8 @@
 <script setup>
 import LineIcon from './components/LineIcon.vue'
 import FeedbackPrompts from './components/FeedbackPrompts.vue'
+import ChatNotifBanner from './components/ChatNotifBanner.vue'
+import OnboardingGuide from './components/OnboardingGuide.vue'
 import { ref, computed, watch, watchEffect, nextTick, onMounted, onUnmounted, defineAsyncComponent } from 'vue'
 import { useRegisterSW } from 'virtual:pwa-register/vue'
 import { useVoice, parseText } from './composables/useVoice.js'
@@ -107,6 +109,7 @@ import { settingsSection, showAxisAssign, axisAssignInitial, axisAssignUnassigne
 import { canDiscardSession } from './composables/sessionRights.js'
 import { handleBack, initNavHistory, armRootGuard, allowExit, isAtRoot, registerRestorer, restoreLayers } from './composables/nav.js'
 import { useLayerWhile } from './composables/useEscapeKey.js'
+import { useToast } from './composables/useToast.js'
 import SessionDetailPage from './components/SessionDetailPage.vue'
 import GuestResultView from './components/GuestResultView.vue'
 import { findCandidates as matcherFind } from './utils/itemMatcher.js'
@@ -2533,20 +2536,8 @@ const sessionElapsed = computed(() => {
   return m > 0 ? `${h}時間${m}分` : `${h}時間`
 })
 
-// ── Toast ──────────────────────────────────────────────────────────────────────
-// type: 'default' | 'success' | 'error' | 'warning' | 'join' | 'leave' | 'update'
-const toastMsg  = ref('')
-const toastType = ref('default')
-const toastShow = ref(false)
-let   toastTimer = null
-
-function showToast(msg, duration = 2600, type = 'default') {
-  clearTimeout(toastTimer)
-  toastMsg.value  = msg
-  toastType.value = type
-  toastShow.value = true
-  toastTimer = setTimeout(() => (toastShow.value = false), duration)
-}
+// ── Toast（composables/useToast.js）────────────────────────────────────────────
+const { toastMsg, toastType, toastShow, showToast } = useToast()
 
 // ── チャットモーダル ───────────────────────────────────────────────────────────
 const showChat = ref(false)
@@ -2564,14 +2555,9 @@ watch(
   }
 )
 
-// ── LINE風チャット通知バナー（上部フェードイン）────────────────────────────────
-const chatNotif = ref(null)  // { text, senderName }
-let chatNotifTimer = null
-function showChatNotif(text, senderName = '') {
-  clearTimeout(chatNotifTimer)
-  chatNotif.value = { text, senderName }
-  chatNotifTimer  = setTimeout(() => { chatNotif.value = null }, 3500)
-}
+// ── チャットの通知（components/ChatNotifBanner.vue）──────────────────────────────
+const chatNotifBanner = ref(null)
+function showChatNotif(text, senderName = '') { chatNotifBanner.value?.show(text, senderName) }
 
 // 競合チャット投稿: ホストのみ・同一品目5秒以内は重複投稿しない
 const _conflictPostedAt = new Map()
@@ -3388,24 +3374,6 @@ const dateStr = new Date().toLocaleDateString('ja-JP', {
   year: 'numeric', month: 'long', day: 'numeric', weekday: 'short',
 })
 
-// ── 初回オンボーディング ────────────────────────────────────────────────────────
-const _ONBOARD_KEY   = STORAGE_KEYS.onboarded
-const showOnboarding = ref(false)
-
-watch(() => currentView.value, (v) => {
-  // 説明は棚卸の数え方なので、発注では出さない（2026-11-09 触診）
-  if (v === 'session' && sessionMode.value !== 'order' && !localStorage.getItem(_ONBOARD_KEY)) {
-    showOnboarding.value = true
-  } else if (v !== 'session') {
-    showOnboarding.value = false   // 画面を離れたら畳む（読んだことにはしない。次に入ったときにまた出る）
-  }
-})
-
-function dismissOnboarding() {
-  showOnboarding.value = false
-  localStorage.setItem(_ONBOARD_KEY, '1')
-}
-
 // ── フィードバック・レビューのお願い（components/FeedbackPrompts.vue）──────────
 const feedbackPrompts = ref(null)
 function openFeedback() { feedbackPrompts.value?.openFeedback() }
@@ -3424,7 +3392,6 @@ useLayerWhile(() => currentView.value === 'sessions' && !isAuthenticated.value, 
 useLayerWhile(() => showAxisAssign.value, () => { showAxisAssign.value = false })
 useLayerWhile(() => recountOpen.value, () => { recountOpen.value = false })
 useLayerWhile(() => conflictOpen.value, () => { conflictOpen.value = false })
-useLayerWhile(() => showOnboarding.value && currentView.value === 'session', () => dismissOnboarding())
 useLayerWhile(() => confirmState.value, () => onCancelConfirm())
 useLayerWhile(() => candidateState.value, () => onCancelCandidate())
 useLayerWhile(() => showNameModal.value, () => { showNameModal.value = false })
@@ -3977,13 +3944,7 @@ registerRestorer('view', v => { if (v === 'history' && isAuthenticated.value) op
     <UpgradeModal         v-if="showUpgrade"    :reason="upgradeReason" :twa-mode="isTwaApp()" @close="showUpgrade = false" />
     <BarcodeScanner       v-if="showBarcode"    :recent-code="lastBarcode" @scanned="onBarcodeScanned" @close="showBarcode = false; lastBarcode = ''" />
 
-    <!-- LINE風チャット通知バナー（上部スライドイン） -->
-    <Transition name="chat-notif">
-      <div v-if="chatNotif" class="chat-notif-banner" @click="chatNotif = null">
-        <div class="chat-notif-sender">{{ chatNotif.senderName }}</div>
-        <div class="chat-notif-text">{{ chatNotif.text }}</div>
-      </div>
-    </Transition>
+    <ChatNotifBanner ref="chatNotifBanner" />
 
     <!-- PWA 更新バナー -->
     <Transition name="pwa-banner">
@@ -4007,49 +3968,8 @@ registerRestorer('view', v => { if (v === 'history' && isAuthenticated.value) op
       <div v-if="toastShow" class="toast" :data-type="toastType">{{ toastMsg }}</div>
     </Transition>
 
-    <!-- 初回オンボーディング -->
-    <Transition name="onboard">
-      <!-- 棚卸・発注の画面の説明なので、その画面にいる間だけ出す。ホストの完了でランディングへ戻された
-           参加者の画面に、閉じていない説明が重なったまま残っていた（2026-11-14 実機確認） -->
-      <div v-if="showOnboarding && currentView === 'session'" class="onboard-overlay" @click.self="dismissOnboarding">
-        <div class="onboard-card pt-dialog">
-          <div class="onboard-title">pantopsの使い方</div>
-          <ol class="onboard-steps">
-            <!-- 声で数えるは推さない（User決定 2026-10-19）。みんなで同時に数えるを先に -->
-            <li class="onboard-step">
-              <span class="onboard-icon"><LineIcon name="users" /></span>
-              <div>
-                <strong>みんなで同時に数える</strong>
-                <p>「招待して始める」のQRで仲間のスマホをつなぐ。入れた数はすぐ全員の画面にそろいます</p>
-              </div>
-            </li>
-            <li class="onboard-step">
-              <span class="onboard-icon"><LineIcon name="box" /></span>
-              <div>
-                <strong>場所ごとに手分け</strong>
-                <p>冷蔵庫・冷凍庫など、担当の場所を開いて上から数えます。誰かが入力中の品目は黄色</p>
-              </div>
-            </li>
-            <li class="onboard-step">
-              <span class="onboard-icon">✓</span>
-              <div>
-                <strong>品目を押して数を打つ</strong>
-                <p>確定すると次の品目が開きます</p>
-              </div>
-            </li>
-            <li class="onboard-step">
-              <span class="onboard-icon"><LineIcon name="clipboard" /></span>
-              <div>
-                <strong>品目がない場合は追加</strong>
-                <p>「＋ 品目を追加」フォームからその場で登録できます</p>
-              </div>
-            </li>
-          </ol>
-          <button class="onboard-btn" @click="dismissOnboarding">はじめる</button>
-        </div>
-      </div>
-    </Transition>
-
+    <!-- 初回の使い方（棚卸の画面にいる間だけ）-->
+    <OnboardingGuide :view="currentView" :mode="sessionMode" />
 
     <!-- フィードバック・レビューのお願い -->
     <FeedbackPrompts ref="feedbackPrompts" />
@@ -4264,45 +4184,6 @@ registerRestorer('view', v => { if (v === 'history' && isAuthenticated.value) op
   line-height: 1;
   pointer-events: none;
 }
-
-/* ── LINE風チャット通知バナー ── */
-.chat-notif-banner {
-  position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  z-index: 4000;
-  background: rgba(15, 23, 42, 0.93);
-  backdrop-filter: blur(6px);
-  color: #f6fafb;
-  padding: 14px 18px calc(14px + env(safe-area-inset-top, 0px));
-  padding-top: calc(14px + env(safe-area-inset-top, 0px));
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
-}
-
-.chat-notif-sender {
-  font-size: 11px;
-  font-weight: 700;
-  color: var(--primary-mid);
-  letter-spacing: 0.04em;
-}
-
-.chat-notif-text {
-  font-size: 14px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  line-height: 1.4;
-}
-
-.chat-notif-enter-active { transition: transform 0.25s ease, opacity 0.2s ease; }
-.chat-notif-leave-active  { transition: transform 0.3s ease,  opacity 0.25s ease; }
-.chat-notif-enter-from,
-.chat-notif-leave-to      { transform: translateY(-100%); opacity: 0; }
 
 /* 終了確認は、どのレイヤーが開いていても最前面に出す */
 .exit-modal-overlay { z-index: 4000; }
@@ -4531,105 +4412,4 @@ registerRestorer('view', v => { if (v === 'history' && isAuthenticated.value) op
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
 }
-
-/* ── 初回オンボーディング ── */
-.onboard-overlay {
-  position: fixed;
-  inset: 0;
-  background: rgba(15, 23, 42, 0.72);
-  backdrop-filter: blur(4px);
-  z-index: 5000;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 20px;
-}
-
-.onboard-card {
-  background: #fff;
-  border-radius: 20px;
-  padding: 28px 24px 24px;
-  width: 100%;
-  max-width: 400px;
-  box-shadow: 0 20px 60px rgba(0,0,0,0.3);
-  animation: onboardIn 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
-}
-
-@keyframes onboardIn {
-  from { transform: scale(0.88) translateY(20px); opacity: 0; }
-  to   { transform: scale(1)    translateY(0);    opacity: 1; }
-}
-
-.onboard-title {
-  font-size: 18px;
-  font-weight: 800;
-  color: var(--text);
-  text-align: center;
-  margin-bottom: 22px;
-  letter-spacing: -0.02em;
-}
-
-.onboard-steps {
-  list-style: none;
-  padding: 0;
-  margin: 0 0 22px;
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-}
-
-.onboard-step {
-  display: flex;
-  align-items: flex-start;
-  gap: 14px;
-}
-
-.onboard-icon {
-  font-size: 22px;
-  width: 38px;
-  height: 38px;
-  background: #f0f6ff;
-  border-radius: 10px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  line-height: 1;
-}
-
-.onboard-step strong {
-  display: block;
-  font-size: 14px;
-  font-weight: 700;
-  color: var(--text);
-  margin-bottom: 2px;
-}
-
-.onboard-step p {
-  font-size: 12px;
-  color: var(--text-muted);
-  margin: 0;
-  line-height: 1.5;
-}
-
-.onboard-btn {
-  width: 100%;
-  padding: 15px;
-  background: var(--primary);
-  color: #fff;
-  border: none;
-  border-radius: 14px;
-  font-size: 16px;
-  font-weight: 800;
-  cursor: pointer;
-  letter-spacing: 0.02em;
-  -webkit-tap-highlight-color: transparent;
-  transition: opacity 0.15s;
-}
-.onboard-btn:active { opacity: 0.85; }
-
-.onboard-enter-active { transition: opacity 0.2s ease; }
-.onboard-leave-active { transition: opacity 0.25s ease; }
-.onboard-enter-from,
-.onboard-leave-to     { opacity: 0; }
 </style>
