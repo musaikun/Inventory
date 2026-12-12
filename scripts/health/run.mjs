@@ -10,6 +10,7 @@ import { score, sha256 } from './score.mjs'
 import { checkRubric } from './check-rubric.mjs'
 import { collectRepo, run } from './collect-repo.mjs'
 import { ledgerInputs } from './ledgers.mjs'
+import { syncIssues } from './trend.mjs'
 import { collectGithub, gh } from './collect-github.mjs'
 import { collectAudit } from './collect-audit.mjs'
 import { collectSecurity } from './collect-security.mjs'
@@ -75,10 +76,6 @@ if (flag('--issue')) {
     const r = execSync(`gh api -X ${method} ${path} --input -`, { input: JSON.stringify(data), cwd: root }).toString()
     return r ? JSON.parse(r) : null
   }
-  try { send('POST', `repos/${repo}/labels`, { name: 'health', color: '0e8a16', description: '品質の測定（日次）' }) } catch { /* 既にある */ }
-  const open = gh(`repos/${repo}/issues?labels=health&state=open&per_page=10`).filter((i) => !i.pull_request)
-  const title = `品質の測定: ${o.confirmed}（${o.rank}）・${result.readiness.state}`
-  if (open[0]) send('PATCH', `repos/${repo}/issues/${open[0].number}`, { title, body })
-  else send('POST', `repos/${repo}/issues`, { title, body, labels: ['health'] })
-  console.log(`issue を${open[0] ? '更新' : '作成'}`)
+  const r = syncIssues({ repo, result, rubric, body, runUrl, api: { get: gh, send } })
+  console.log(`issue を${r.created ? '作成' : '更新'}・課題 ${r.tracked}（新 ${r.opened}・解消 ${r.closed}）・下がった ${r.down}`)
 }

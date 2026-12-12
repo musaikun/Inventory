@@ -16,6 +16,7 @@ covers:
   - scripts/health/bundle.mjs
   - quality/data-cases.json
   - quality/authz-cases.json
+  - scripts/health/trend.mjs
   - scripts/health/ledgers.mjs
   - .github/workflows/quality-measure.yml
 reviewed: 2026-12-12
@@ -167,7 +168,8 @@ reviewed: 2026-12-12
 - 品質の点と測定の成否は分けて出す: 集めようとした部分のうち取れた数・検査の失敗・証拠なし（`collection`）と、未確認の項目の理由ごとの数
 - Obsidian に配る報告には token・利用者のデータ・生のログを入れない。要る範囲に正規化した証拠だけ置く。
 - 課題は指紋（項目・規則・場所・パッケージの major 版）で重複を防ぐ。**同じ範囲を正常に2回検査して**見えなければ解消として閉じ（検査が落ちた回は数えない）、再発したら開き直す。
-- issue は巻物1件（label `health`）＋ゲート不合格と致命・高の新しい課題だけ。着手する作業は task-list へ（issue は通知と話し合いの場で、状態の正本ではない）。
+- issue は巻物1件（label `health`）＋ゲート不合格と致命・高の新しい課題だけ（label `health-finding`。指紋は項目 ID・ゲート ID）。
+  前回の状態は巻物の本文の隠しコメント（点・ゲート・課題の ID）。総合が1点（`DROP_POINTS`）以上下がった・合格のゲートが落ちた・新しい課題が出た回だけ巻物にコメントする（初回は知らせない）。着手する作業は task-list へ（issue は通知と話し合いの場で、状態の正本ではない）。
 - **AI の自動修正はしない**。直すのは User が頼んだときだけ。
 
 ## 8. 基準の変え方
@@ -196,6 +198,7 @@ reviewed: 2026-12-12
 | `scripts/health/weekly.mjs` | 週1の測定（`quality-weekly.yml`）: 芯の分岐カバレッジを回し（`coverage`）、axe・WebKit・Lighthouse・同期の時間とまとめて件数・点・ID だけの証拠にする（`assemble`）。日次は `collect-github.mjs` が artifact `weekly-evidence` を読む |
 | `scripts/health/bundle.mjs` | 本番と同じ形の build（Worker の宛先を埋める）を一時の場所に1回して2つを測る: PERF-01（入口から静的 import でたどった JS の gzip の合計。予算 満点 350KB・半分 450KB）と SEC-13（成果物の https・wss の宛先と CSP の通信先が `quality/egress-allow.json` の中だけ） |
 | `scripts/health/ledgers.mjs` | 台帳つきの必須の照合先（ケース ID の一覧はここに持つ）と、台帳に書いたテストを vitest で走らせてケースごとに pass・fail を出す（書いたテストが見つからないケースは fail）。DATA-02・DATA-03（保存先 d1・do・r2 の数）・DATA-10・SEC-04（経路の数）・SEC-16・SEC-04.ledger。2つの台帳のテストは1回の vitest で走らせる |
+| `scripts/health/trend.mjs` | 前回との比較と課題の追跡（§7）。`syncIssues` が巻物と課題の issue を書く（`run.mjs --issue`）。GitHub の API は引数で渡すので、偽の API で試せる |
 | `quality/authz-cases.json` | G-SEC-4 の台帳（経路・メッセージ・店の境界・取り消し → テスト）。経路のテストの多くは `worker/test/authzSweep.sqlite.test.js`。SEC-04.ledger は照合先が台帳に全部あるかを毎回読む |
 | `quality/data-cases.json` | G-DATA-2 の台帳（tamper・deletion・finalize のケース → それを確かめるテストのファイルと名前）。テストの名前を変えたら直す |
 | `quality/egress-allow.json` | SEC-13 の宛先の一覧（通信する先 connect と、文字としてあるだけの先 not_contacted。どちらも理由つき）。足すのは基準を緩める変更（User の承認） |

@@ -35,7 +35,7 @@ jobs:
     permissions:
       contents: read
       actions: read    # 関門の run と E2E の記録を読む
-      issues: write    # label `health` の issue を1本だけ書き換える
+      issues: write    # label `health` の issue を書き換え、課題の issue（health-finding）を開け閉めする
       security-events: read   # CodeQL の alert を読む（SEC-01）
     steps:
       # 関門の後に起きた回は、その日にもう測っていれば何もしない（1日1回）

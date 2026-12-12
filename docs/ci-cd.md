@@ -159,7 +159,10 @@ Worker が消えても（2026-09-18 Pro Review）、許可 origin がずれて�
 決まりは [`health-assessment.md`](health-assessment.md)。
 
 - 集める → 採点 → `latest.json`・`runs/<日付>.json`・`HEALTH.md` を R2 の `pantops-docs/health/` へ（Obsidian で読む）。鍵が無ければ置かずに緑で終わる
-- label `health` の issue 1件に、総合の点・領域の点・ゲートの状態・不合格の項目 ID・未確認の件数だけを書く（中身は書かない → D-057）
+- label `health` の issue 1件に、総合の点・領域の点・ゲートの状態・不合格の項目 ID・未確認の件数だけを書く（中身は書かない → D-057）。
+  本文の末尾の隠しコメントに前回の点・ゲート・課題の ID を残し、次の回で比べる（`trend.mjs`）。**総合が1点以上下がった・合格のゲートが落ちた・新しい課題が出た日だけコメントを足す**（通知が届く）
+- ゲートの不合格と、致命・高の項目の不合格は、label `health-finding` の issue を1件ずつ立てる（題 `品質の課題 <ID>: <項目名>`）。
+  正常に測れた回に2回続けて見えなければ閉じ、再発したら同じ issue を開き直す
 - 読むだけ（`contents: read`・`actions: read`・`security-events: read`（CodeQL の alert）。`issues: write` は job だけ）。本番の D1・Worker・画面に書かず、commit もしない。
   本番は公開の URL を外から読むだけ（画面のヘッダ・Worker の CORS の preflight・規約の URL。`collect-prod.mjs`）
 - gitleaks（全履歴・`--redact`）と actionlint は、版を固定して `go install` で入れる（Go の checksum DB で中身を確かめる）。版を上げるのは workflow の1行
