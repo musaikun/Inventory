@@ -5,7 +5,7 @@ covers:
   - AGENTS.md
   - CLAUDE.md
   - scripts/status.mjs
-reviewed: 2026-12-11
+reviewed: 2026-12-12
 ---
 
 # AI の使い方

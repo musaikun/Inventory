@@ -91,12 +91,6 @@ jobs:
           node scripts/health/check-rubric.mjs
           node --test scripts/health/*.test.mjs e2e/scripts/*.test.mjs
 
-      - name: Measure
-        if: steps.once.outputs.go == 'true'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: node scripts/health/run.mjs --out .health --issue
-
       # 鍵が未登録なら置かずに緑で終える（結果は job の summary に残る）
       - name: Check secrets
         if: steps.once.outputs.go == 'true'
@@ -115,6 +109,25 @@ jobs:
         if: steps.once.outputs.go == 'true' && steps.keys.outputs.ready == 'true'
         timeout-minutes: 4
         run: sudo apt-get update -qq && sudo apt-get install -y -qq rclone
+
+      # KM-06: Obsidian のバケットに今ある STATUS.md の1行目（同期した commit）を読む。読めなければ KM-06 は測れない
+      - name: Read Obsidian status
+        if: steps.once.outputs.go == 'true' && steps.keys.outputs.ready == 'true'
+        env:
+          RCLONE_CONFIG_R2_TYPE: s3
+          RCLONE_CONFIG_R2_PROVIDER: Cloudflare
+          RCLONE_CONFIG_R2_ACCESS_KEY_ID: ${{ secrets.R2_DOCS_ACCESS_KEY_ID }}
+          RCLONE_CONFIG_R2_SECRET_ACCESS_KEY: ${{ secrets.R2_DOCS_SECRET_ACCESS_KEY }}
+          RCLONE_CONFIG_R2_ENDPOINT: https://${{ env.CLOUDFLARE_ACCOUNT_ID }}.r2.cloudflarestorage.com
+          RCLONE_CONFIG_R2_NO_CHECK_BUCKET: 'true'
+        run: rclone cat "r2:${BUCKET}/STATUS.md" --count 400 > "$RUNNER_TEMP/obsidian-status.md" || echo "STATUS.md を読めない"
+
+      - name: Measure
+        if: steps.once.outputs.go == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OBSIDIAN_STATUS_FILE: ${{ runner.temp }}/obsidian-status.md
+        run: node scripts/health/run.mjs --out .health --issue
 
       # copy なので過去の runs/ は消えない。docs-to-obsidian.yml の sync は health/ を除外している
       - name: Copy to R2

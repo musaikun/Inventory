@@ -5,6 +5,7 @@ import { codeScanningEvidence } from './collect-security.mjs'
 import { WEEKLY_PARTS } from './weekly.mjs'
 import { collect as apiContract } from '../check-api-contract.mjs'
 import { SYNC_LEDGER, e2eCaseResults, readLedger, syncParts } from './ledgers.mjs'
+import { obsidianEvidence } from './obsidian.mjs'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -208,6 +209,8 @@ export function collectGithub({ repo, sha, now, root, gate = 'develop-preview.ym
 
   // CICD-08: 本番の画面（関門の最後の成功の commit）が呼ぶ経路が、本番 Worker（Production Backend の最後の apply の commit）に全部あるか
   add('CICD-08.daily', () => liveContractEvidence({ repo, api, gate, contract }))
+  // KM-06: Docs to Obsidian が最後の docs の変更まで届け、バケットの STATUS.md がその commit（obsidian.mjs）
+  add('KM-06.daily', () => obsidianEvidence({ repo, api, root }))
 
   // UX-01・UX-06・PERF-02・PERF-03・QA-03: 週1の測定の結果
   collected.push(...WEEKLY_PARTS)

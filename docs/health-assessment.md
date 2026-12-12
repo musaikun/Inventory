@@ -29,6 +29,9 @@ covers:
   - scripts/health/eol.mjs
   - scripts/health/mustRules.mjs
   - quality/must-rules.json
+  - scripts/health/sessions.mjs
+  - scripts/health/obsidian.mjs
+  - scripts/health/extLinks.mjs
   - .github/workflows/quality-measure.yml
 reviewed: 2026-12-12
 ---
@@ -217,6 +220,9 @@ reviewed: 2026-12-12
 | `scripts/health/licenses.mjs` | SUPP-09: app・worker の lockfile の本番の依存（dev でないもの）の `license` を `quality/license-allow.json`（User 承認 2026-12-12: MIT・ISC・Apache-2.0・BSD-2/3-Clause・OFL-1.1・Unlicense・0BSD）と照らす。SPDX の OR は1つ、AND は全部が一覧にあれば可。`license` が無いものは不明として数える |
 | `scripts/health/eol.mjs` | SUPP-08: CI の node-version と `extraNodeCycles` の保守終了（endoflife.date）と、`scripts/upstream-watch.json` の deadlines のうち過ぎたもの。近いものの知らせは upstream-watch（同じ `nodeCycles` で読む） |
 | `scripts/health/mustRules.mjs` | HARN-02: `quality/must-rules.json`（User 承認 2026-12-12）の機械で確かめられる MUST のうち、書いた検査が関門で走るもの。script は ci.yml か develop-preview.yml が `node <ref>` で回す、lint は規則が設定にあり app の test:gate・worker の test が eslint を回す、test は関門で走るテストのファイル。初回 22/27（検査の無い5件は理由つき） |
+| `scripts/health/sessions.mjs` | HARN-04: 直近30日の作業記録のうち、対象 commit（本文の SHA か、記録を足した commit が git で引ける）・command（`node …` などか、test:gate・check-*.mjs・vitest などの名前）・結果（検証の行の件数・passed・OK など）がそろうもの。初回 135/179 |
+| `scripts/health/obsidian.mjs` | KM-06: Docs to Obsidian の最後の実行が成功し、同期の対象（workflow の paths）を最後に変えた develop の commit を含み、バケットの `STATUS.md` の1行目の sha がその実行の commit と同じ。24時間の決まりは使わない（docs を変えない日は同期が走らず、届いていても落ちるため）。バケットは quality-measure.yml が読む |
+| `scripts/health/extLinks.mjs` | DOCS-05: docs・AGENTS.md・CLAUDE.md の外部 URL を node の fetch で1回ずつ（lychee は入れない）。切れ = 404・410・名前が引けない。401・403・429・5xx・時間切れは「確かでない」として数えない。パスの無い URL はホストが応えれば ok。例（`<host>`・example・localhost）とログインの要る claude.ai は見ない |
 | `scripts/health/cycles.mjs` | 循環依存（ARCH-04）: app/src・worker/src・shared の相対の静的 import の強連結成分。動的 import とテストは数えない |
 | 足した部分（Phase 4 の続き） | SEC-02（CodeQL の medium 以下・SEC-01 と同じ alert から）・SUPP-02（`collectDevAudit`: app・worker・e2e の開発も含めた critical）・CICD-08（`liveContractEvidence`: 関門の最後の成功の画面と、Production Backend の最後の apply の Worker を `check-api-contract` で突き合わせる）・CTX-02（CLAUDE.md が `@AGENTS.md` を読み、AGENTS.md と同じ行0・`CLAUDE_MAX_LINES` 40行まで）。SEC-04 は run の経路の数で採点し、台帳の部分は欠けていないことを見る（`score.mjs`） |
 | `scripts/health/trend.mjs` | 前回との比較と課題の追跡（§7）。`syncIssues` が巻物と課題の issue を書く（`run.mjs --issue`）。GitHub の API は引数で渡すので、偽の API で試せる |
