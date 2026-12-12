@@ -3,6 +3,7 @@ import LineIcon from './components/LineIcon.vue'
 import FeedbackPrompts from './components/FeedbackPrompts.vue'
 import ChatNotifBanner from './components/ChatNotifBanner.vue'
 import OnboardingGuide from './components/OnboardingGuide.vue'
+import CsvExportConfirm from './components/CsvExportConfirm.vue'
 import { ref, computed, watch, watchEffect, nextTick, onMounted, onUnmounted, defineAsyncComponent } from 'vue'
 import { useRegisterSW } from 'virtual:pwa-register/vue'
 import { useVoice, parseText } from './composables/useVoice.js'
@@ -134,7 +135,7 @@ const {
   inventory, recountFlags, filledCount, totalValue, itemNotes,
   isCompleted, completedAt,
   entryLog,
-  setItem, updateQty, removeItem, setRecountFlag, reset, exportCSV,
+  setItem, updateQty, removeItem, setRecountFlag, reset,
   completeSession,
 } = useInventory()
 
@@ -3309,41 +3310,10 @@ function onClearMaster(opts = {}) {
   showToast(opts.resetAssignments ? '品目と分け方を削除しました' : '品目を削除しました', 2600, 'default')
 }
 
-// ── CSV export ─────────────────────────────────────────────────────────────────
-const zeroItems     = ref([])  // 数量0品目
-const unfilledItems = ref([])  // 未入力品目
-
-function onExport() {
-  const zeros    = Object.entries(inventory)
-    .filter(([, e]) => e.qty === 0)
-    .map(([item]) => item)
-  const unfilled = config.order
-    .filter(item => !(item in inventory))
-
-  if (zeros.length > 0 || unfilled.length > 0) {
-    zeroItems.value     = zeros
-    unfilledItems.value = unfilled
-    return
-  }
-  doExport()
-}
-
-function doExport() {
-  zeroItems.value     = []
-  unfilledItems.value = []
-  const csv  = exportCSV()
-  const date = localDateKey()
-  const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8' })
-  const url  = URL.createObjectURL(blob)
-  const a    = document.createElement('a')
-  a.href     = url
-  a.download = `棚卸_${date}.csv`
-  document.body.appendChild(a)
-  a.click()
-  document.body.removeChild(a)
-  URL.revokeObjectURL(url)
-  showToast('CSVを保存しました', 2600, 'success')
-}
+// ── CSV の書き出し（components/CsvExportConfirm.vue）─────────────────────────────
+// 未入力・在庫0の品目があれば確認を出してから保存する
+const csvExport = ref(null)
+function onExport() { csvExport.value?.start() }
 
 // ── Date ───────────────────────────────────────────────────────────────────────
 const dateStr = new Date().toLocaleDateString('ja-JP', {
@@ -3831,31 +3801,10 @@ registerRestorer('view', v => { if (v === 'history' && isAuthenticated.value) op
         </div>
       </div>
 
-      <!-- 未入力・数量0品目の確認モーダル -->
-      <div v-if="zeroItems.length || unfilledItems.length" class="modal-overlay" @click.self="zeroItems = []; unfilledItems = []">
-        <div class="modal-sheet">
-          <div class="sheet-handle"></div>
-          <div class="sheet-title">確認してください</div>
-          <template v-if="unfilledItems.length">
-            <div class="zero-confirm-msg">以下の品目が<strong>未入力</strong>のため数量空欄でCSVに含まれます。</div>
-            <ul class="zero-list">
-              <li v-for="item in unfilledItems" :key="item" class="unfilled-item">{{ item }}</li>
-            </ul>
-          </template>
-          <template v-if="zeroItems.length">
-            <div class="zero-confirm-msg" :style="unfilledItems.length ? 'margin-top:12px' : ''">以下の品目が<strong>在庫0</strong>として記録されます。</div>
-            <ul class="zero-list">
-              <li v-for="item in zeroItems" :key="item">{{ item }}</li>
-            </ul>
-          </template>
-          <div class="actions">
-            <button class="btn btn-secondary" @click="zeroItems = []; unfilledItems = []">戻る</button>
-            <button class="btn btn-success" @click="doExport">このまま保存</button>
-          </div>
-        </div>
-      </div>
-
     </template>
+
+    <!-- 未入力・数量0品目の確認（棚卸の画面にいる間だけ）-->
+    <CsvExportConfirm ref="csvExport" :active="currentView === 'session'" @saved="showToast('CSVを保存しました', 2600, 'success')" />
 
     <!-- ── 名前設定モーダル（ルーム参加前） ── -->
     <!-- 終了確認。戻るで最後の1枚まで来たときだけ出る -->
