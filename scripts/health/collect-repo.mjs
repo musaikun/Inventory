@@ -234,6 +234,12 @@ const checks = {
     const copied = claude.filter((l) => l.trim().length >= 20 && agents.has(l.trim())).length
     return { value: { pass: imports && copied === 0 && claude.length <= CLAUDE_MAX_LINES, imports, copied, lines: claude.length } }
   },
+  // CODE-02: 推奨ルールの警告数の基準値からの増加率（lintWarnings.mjs を別の process で。ESLint の API が非同期のため）
+  'CODE-02.daily': ({ root }) => {
+    const r = run('node', ['scripts/health/lintWarnings.mjs'], root)
+    try { const j = JSON.parse(r.stdout.trim().split('\n').pop()); return j.status ? j : { provenance: 'run', value: j.value } }
+    catch { return { status: 'error', value: { why: `lintWarnings ${r.code}: ${r.out.trim().split('\n').slice(-1)[0]?.slice(0, 160)}` } } }
+  },
   // DOCS-07: 公開の規約・ポリシーと docs/legal の原文（legal.mjs・quality/legal-compare.json）
   'DOCS-07.push': ({ root }) => ({ provenance: 'run', value: compareLegal(root) }),
   'DX-03.push': ({ root }) => {

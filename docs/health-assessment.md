@@ -22,6 +22,8 @@ covers:
   - scripts/health/ledgers.mjs
   - scripts/health/legal.mjs
   - quality/legal-compare.json
+  - scripts/health/lintWarnings.mjs
+  - quality/lint-baseline.json
   - .github/workflows/quality-measure.yml
 reviewed: 2026-12-12
 ---
@@ -206,6 +208,7 @@ reviewed: 2026-12-12
 | `scripts/health/legal.mjs` | DOCS-07: 公開の規約・ポリシー（`app/public`）と原文（`docs/legal`）を、`quality/legal-compare.json` の start の文から終わりまで比べる。原文は Markdown の記号・引用の `>`・コメントを、公開版はタグ・nav・footer を外し、節番号と空白を除く。違えば最初の違いの前後を出す（公開している文面なので証拠に残してよい） |
 | SEC-05（`ledgers.mjs` の `bodySections`・`bodyParts`） | 台帳を持たず、Worker の全経路をケースにする（入口の `guardBody` が全経路に効くので、全経路で確かめる）。`worker/test/bodyLimit.sqlite.test.js` の経路ごとのテストを、DATA・SEC-04 の台帳と同じ vitest の回で走らせ、413 を確かめた経路 / 全経路 |
 | SDD-02（`worker/test/apiDoc.sqlite.test.js`） | 実の Worker に聞く: 全経路（部屋は action ごと）を店のオーナーのトークン（と運用の鍵）で GET・POST・PUT・DELETE と叩き、404 `no_route` でないメソッドを受けるメソッドとする。トークン無しで 401・403 になり、あればならないものを「認可あり」。`api-design.md` の表の行（`parseApiDocTable`）と、メソッドと認可の2分類（`docAuthClass`: 不要・無認証・任意・store存在・切符は「なし」）を照らす。役割ごとの権限は SEC-04 が見る |
+| `scripts/health/lintWarnings.mjs` | CODE-02: 関門の lint とは別に、ESLint の推奨（本体の組み込みの規則のうち recommended・`@eslint/js` は入れない）と vue の recommended を警告として app・worker の `src` で数える（テストは数えない）。vue の見た目だけの規則（`meta.type` が layout）は数えない（新しい画面で数百増えて不具合の兆しが埋もれる。入れると初回 9,768件のうち約9,000件がこれ）。基準値は `quality/lint-baseline.json`（初回 751件）。減ったら下げてよい |
 | `scripts/health/cycles.mjs` | 循環依存（ARCH-04）: app/src・worker/src・shared の相対の静的 import の強連結成分。動的 import とテストは数えない |
 | 足した部分（Phase 4 の続き） | SEC-02（CodeQL の medium 以下・SEC-01 と同じ alert から）・SUPP-02（`collectDevAudit`: app・worker・e2e の開発も含めた critical）・CICD-08（`liveContractEvidence`: 関門の最後の成功の画面と、Production Backend の最後の apply の Worker を `check-api-contract` で突き合わせる）・CTX-02（CLAUDE.md が `@AGENTS.md` を読み、AGENTS.md と同じ行0・`CLAUDE_MAX_LINES` 40行まで）。SEC-04 は run の経路の数で採点し、台帳の部分は欠けていないことを見る（`score.mjs`） |
 | `scripts/health/trend.mjs` | 前回との比較と課題の追跡（§7）。`syncIssues` が巻物と課題の issue を書く（`run.mjs --issue`）。GitHub の API は引数で渡すので、偽の API で試せる |

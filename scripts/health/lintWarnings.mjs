@@ -1,0 +1,58 @@
+// 品質の測定: 推奨ルールの警告数（CODE-02）。関門の lint（no-undef と過去の不具合の型）とは別に、
+// ESLint の推奨（組み込みの規則のうち recommended のもの）と vue の recommended を警告として数える。
+// vue の見た目だけの規則（meta.type が layout: 属性の改行・字下げなど）は数えない。新しい画面で数百増え、不具合の兆しが埋もれるため。
+// 道具を足さないため、規則の一覧は ESLint 本体から読む（@eslint/js を入れない）。テストのファイルは数えない。
+// 基準値は quality/lint-baseline.json（初回の測定）。減ったら下げてよい。上げるのは基準を緩める変更（User の承認）
+import { createRequire } from 'node:module'
+import { existsSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
+
+export const LINT_BASELINE = 'quality/lint-baseline.json'
+const PKGS = { app: ['src'], worker: ['src'] }
+
+async function load(root, pkg, name) {
+  const req = createRequire(join(root, pkg, 'package.json'))
+  return import(pathToFileURL(req.resolve(name)).href)
+}
+
+async function countPkg(root, pkg) {
+  const { ESLint } = await load(root, pkg, 'eslint')
+  const { builtinRules } = await load(root, pkg, 'eslint/use-at-your-own-risk')
+  const globals = (await load(root, pkg, 'globals')).default
+  const rules = Object.fromEntries([...builtinRules].filter(([, r]) => r.meta?.docs?.recommended).map(([k]) => [k, 'warn']))
+  const config = [
+    { ignores: ['**/*.test.js', 'src/test-stubs/**'] },
+    { languageOptions: { ecmaVersion: 'latest', sourceType: 'module', globals: { ...globals.browser, ...globals.node, ...globals.serviceworker, __APP_VERSION__: 'readonly', __BUILD_SHA__: 'readonly', WebSocketPair: 'readonly', WebSocketRequestResponsePair: 'readonly', HTMLRewriter: 'readonly' } } },
+  ]
+  if (pkg === 'app') {
+    const vue = (await load(root, pkg, 'eslint-plugin-vue')).default
+    const layout = (k) => vue.rules[k.replace(/^vue\//, '')]?.meta?.type === 'layout'
+    config.push(...vue.configs['flat/recommended'].map((c) => (c.rules ? { ...c, rules: Object.fromEntries(Object.keys(c.rules).filter((k) => !layout(k)).map((k) => [k, 'warn'])) } : c)))
+  }
+  config.push({ files: ['**/*.{js,vue}'], rules })
+  const eslint = new ESLint({ cwd: join(root, pkg), overrideConfigFile: true, overrideConfig: config })
+  const results = await eslint.lintFiles(PKGS[pkg])
+  const byRule = {}
+  let n = 0
+  for (const r of results) for (const m of r.messages) { n++; byRule[m.ruleId ?? 'parse'] = (byRule[m.ruleId ?? 'parse'] ?? 0) + 1 }
+  return { n, byRule }
+}
+
+/** { v: 基準値からの増加率（%・減っていれば0）, total, base, app, worker, top } */
+export async function lintWarnings(root) {
+  const app = await countPkg(root, 'app'), worker = await countPkg(root, 'worker')
+  const total = app.n + worker.n
+  const p = join(root, LINT_BASELINE)
+  const base = existsSync(p) ? JSON.parse(readFileSync(p, 'utf8')).total : null
+  const all = {}
+  for (const x of [app, worker]) for (const [k, c] of Object.entries(x.byRule)) all[k] = (all[k] ?? 0) + c
+  const top = Object.entries(all).sort((a, b) => b[1] - a[1]).slice(0, 8)
+  if (base == null) return { status: 'error', value: { why: `${LINT_BASELINE} が無い（初回の測定 ${total} を記録する）`, total } }
+  return { value: { v: base > 0 ? Math.max(0, Math.round(((total - base) / base) * 1000) / 10) : (total > 0 ? 100 : 0), total, base, app: app.n, worker: worker.n, top } }
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const r = await lintWarnings(process.cwd())
+  console.log(JSON.stringify(r))
+}
