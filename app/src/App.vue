@@ -3,6 +3,8 @@ import LineIcon from './components/LineIcon.vue'
 import FeedbackPrompts from './components/FeedbackPrompts.vue'
 import ChatNotifBanner from './components/ChatNotifBanner.vue'
 import OnboardingGuide from './components/OnboardingGuide.vue'
+import CsvExportConfirm from './components/CsvExportConfirm.vue'
+import HideUndoBar from './components/HideUndoBar.vue'
 import { ref, computed, watch, watchEffect, nextTick, onMounted, onUnmounted, defineAsyncComponent } from 'vue'
 import { useRegisterSW } from 'virtual:pwa-register/vue'
 import { useVoice, parseText } from './composables/useVoice.js'
@@ -117,7 +119,7 @@ import UpgradeModal from './components/UpgradeModal.vue'
 import BarcodeScanner from './components/BarcodeScanner.vue'
 import MemberHistoryModal from './components/MemberHistoryModal.vue'
 import DesktopNav from './components/DesktopNav.vue'
-import { useMediaQuery, DESKTOP_QUERY } from './composables/useMediaQuery.js'
+import { useDesktopShell } from './composables/useDesktopShell.js'
 import { track } from './utils/analytics.js'
 import { canJoinRoom, FREE_DEVICE_LIMIT, canAddItem, FREE_ITEM_LIMIT, isProReviewEnvironment } from './utils/planLimits.js'
 import { isTwaApp } from './utils/appMode.js'
@@ -134,7 +136,7 @@ const {
   inventory, recountFlags, filledCount, totalValue, itemNotes,
   isCompleted, completedAt,
   entryLog,
-  setItem, updateQty, removeItem, setRecountFlag, reset, exportCSV,
+  setItem, updateQty, removeItem, setRecountFlag, reset,
   completeSession,
 } = useInventory()
 
@@ -903,32 +905,8 @@ const BARCODE_BUTTON = false
 // ── Sync ───────────────────────────────────────────────────────────────────────
 const { state: syncState, isActive: syncActive, isHost: syncIsHost, participantList, createRoom, joinRoom, leaveRoom, dissolveRoom, unreadCount, auditLog } = useSync()
 
-// ── デスクトップシェル（サイドナビ + 広い本文）────────────────────────────────
-// 1024px 以上かつログイン済みの「アプリ内」画面でのみサイドナビを出す。
-// ランディング・認証・削除申請・ゲスト結果はナビを持たない単独画面のまま残す。
-// matchMedia 非対応環境（jsdom）では isDesktop が常に false になり、モバイル表示になる。
-const isDesktop = useMediaQuery(DESKTOP_QUERY)
-const DESKTOP_NAV_VIEWS = ['sessions', 'session', 'master', 'history', 'session-detail']
-const showDesktopNav = computed(() =>
-  isDesktop.value && isAuthenticated.value && DESKTOP_NAV_VIEWS.includes(currentView.value)
-)
-
-// サイドナビは position:fixed のため、本文の逃げ幅は body の padding で確保する。
-// #app 自身の max-width / margin:auto を壊さずに済む。
-// data-view はサイドナビを持たない単独画面（ランディング等）をCSSから識別するために出す。
-watchEffect(() => {
-  if (typeof document === 'undefined') return
-  // 下部ナビはやめた（User決定 2026-11-28）。--app-footer-h を使う画面のために 0 を入れておく
-  document.body.style.setProperty('--app-footer-h', '0px')
-  document.body.classList.toggle('dt-shell', showDesktopNav.value)
-  document.body.dataset.view = currentView.value
-})
-
-onUnmounted(() => {
-  if (typeof document === 'undefined') return
-  document.body.classList.remove('dt-shell')
-  delete document.body.dataset.view
-})
+// ── デスクトップの外枠（composables/useDesktopShell.js）────────────────────────────
+const { showDesktopNav } = useDesktopShell({ currentView, isAuthenticated })
 
 // ほかの画面（履歴など）→ ホームの業務・在庫へ
 function onFooterGo(tab) {
@@ -3277,23 +3255,10 @@ function onDeleteConfigItem(name) {
   if (syncActive.value) broadcastRemove(name)
 }
 
-// ── 直前の非表示を戻す（Undo）────────────────────────────────────────────────
-// 非表示は引き切った左スワイプなら確認なしに決まる。速さはそのままにしたいので、
-// 確認を足す代わりに**戻り道**を出す。誤って隠しても、指を離した場所のすぐ下で戻せる。
-// 出るのは直前の1件だけ（それ以前は「非表示中」の一覧が最後に隠した順で持つ）。
-const hideUndo = ref(null)     // { name } 直前に非表示にした品目
-const HIDE_UNDO_MS = 9000
-let _hideUndoTimer = null
-function _offerHideUndo(name) {
-  hideUndo.value = { name }
-  clearTimeout(_hideUndoTimer)
-  _hideUndoTimer = setTimeout(() => { hideUndo.value = null }, HIDE_UNDO_MS)
-}
-function dismissHideUndo() { clearTimeout(_hideUndoTimer); hideUndo.value = null }
-function runHideUndo() {
-  const name = hideUndo.value?.name
-  dismissHideUndo()
-  if (!name) return
+// ── 直前の非表示を戻す（components/HideUndoBar.vue）──────────────────────────────
+const hideUndoBar = ref(null)
+function _offerHideUndo(name) { hideUndoBar.value?.offer(name) }
+function runHideUndo(name) {
   onUnhideItem(name)
   showToast(`「${name}」を一覧に戻しました`, 2200, 'success')
 }
@@ -3333,41 +3298,10 @@ function onClearMaster(opts = {}) {
   showToast(opts.resetAssignments ? '品目と分け方を削除しました' : '品目を削除しました', 2600, 'default')
 }
 
-// ── CSV export ─────────────────────────────────────────────────────────────────
-const zeroItems     = ref([])  // 数量0品目
-const unfilledItems = ref([])  // 未入力品目
-
-function onExport() {
-  const zeros    = Object.entries(inventory)
-    .filter(([, e]) => e.qty === 0)
-    .map(([item]) => item)
-  const unfilled = config.order
-    .filter(item => !(item in inventory))
-
-  if (zeros.length > 0 || unfilled.length > 0) {
-    zeroItems.value     = zeros
-    unfilledItems.value = unfilled
-    return
-  }
-  doExport()
-}
-
-function doExport() {
-  zeroItems.value     = []
-  unfilledItems.value = []
-  const csv  = exportCSV()
-  const date = localDateKey()
-  const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8' })
-  const url  = URL.createObjectURL(blob)
-  const a    = document.createElement('a')
-  a.href     = url
-  a.download = `棚卸_${date}.csv`
-  document.body.appendChild(a)
-  a.click()
-  document.body.removeChild(a)
-  URL.revokeObjectURL(url)
-  showToast('CSVを保存しました', 2600, 'success')
-}
+// ── CSV の書き出し（components/CsvExportConfirm.vue）─────────────────────────────
+// 未入力・在庫0の品目があれば確認を出してから保存する
+const csvExport = ref(null)
+function onExport() { csvExport.value?.start() }
 
 // ── Date ───────────────────────────────────────────────────────────────────────
 const dateStr = new Date().toLocaleDateString('ja-JP', {
@@ -3855,31 +3789,10 @@ registerRestorer('view', v => { if (v === 'history' && isAuthenticated.value) op
         </div>
       </div>
 
-      <!-- 未入力・数量0品目の確認モーダル -->
-      <div v-if="zeroItems.length || unfilledItems.length" class="modal-overlay" @click.self="zeroItems = []; unfilledItems = []">
-        <div class="modal-sheet">
-          <div class="sheet-handle"></div>
-          <div class="sheet-title">確認してください</div>
-          <template v-if="unfilledItems.length">
-            <div class="zero-confirm-msg">以下の品目が<strong>未入力</strong>のため数量空欄でCSVに含まれます。</div>
-            <ul class="zero-list">
-              <li v-for="item in unfilledItems" :key="item" class="unfilled-item">{{ item }}</li>
-            </ul>
-          </template>
-          <template v-if="zeroItems.length">
-            <div class="zero-confirm-msg" :style="unfilledItems.length ? 'margin-top:12px' : ''">以下の品目が<strong>在庫0</strong>として記録されます。</div>
-            <ul class="zero-list">
-              <li v-for="item in zeroItems" :key="item">{{ item }}</li>
-            </ul>
-          </template>
-          <div class="actions">
-            <button class="btn btn-secondary" @click="zeroItems = []; unfilledItems = []">戻る</button>
-            <button class="btn btn-success" @click="doExport">このまま保存</button>
-          </div>
-        </div>
-      </div>
-
     </template>
+
+    <!-- 未入力・数量0品目の確認（棚卸の画面にいる間だけ）-->
+    <CsvExportConfirm ref="csvExport" :active="currentView === 'session'" @saved="showToast('CSVを保存しました', 2600, 'success')" />
 
     <!-- ── 名前設定モーダル（ルーム参加前） ── -->
     <!-- 終了確認。戻るで最後の1枚まで来たときだけ出る -->
@@ -3955,13 +3868,7 @@ registerRestorer('view', v => { if (v === 'history' && isAuthenticated.value) op
     </Transition>
 
     <!-- 直前の非表示を戻す（確認を挟まない非表示の戻り道）-->
-    <Transition name="undo">
-      <div v-if="hideUndo" class="undo-bar">
-        <span class="undo-msg">「{{ hideUndo.name }}」を一覧から非表示にしました</span>
-        <button class="undo-btn" @click="runHideUndo">元に戻す</button>
-        <button class="undo-x" aria-label="閉じる" @click="dismissHideUndo">✕</button>
-      </div>
-    </Transition>
+    <HideUndoBar ref="hideUndoBar" @undo="runHideUndo" />
 
     <!-- トースト（画面の上・弾むように出る）-->
     <Transition name="toast">
