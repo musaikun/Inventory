@@ -325,13 +325,15 @@ App.vue が大きくなったのは、新しい機能をルートに書き足し
 ### AGENTS.md の技術スタック（「型なし」の行と置き換え。段階0c で）
 
 > - 型は TypeScript へ段階的に移している（→ D-073）。新しい製品コードは `.ts`／`<script setup lang="ts">` で、`strict`。
+>   ただし App.vue の分割（段階A）で切り出すファイルは JS のまま（段階A の後は `check-structure.mjs` が新しい `.js` を止める → `docs/standards/code-structure.md`）。
 >   既存の JS は決めた順にだけ移し、ついでには移さない。テスト・E2E・`scripts/` は JS のまま。
 >   移行中は `allowJs: true`・`checkJs: false`。外からの入力（HTTP・WebSocket・D1・localStorage）は `unknown` で受け、今ある検証で絞る。
 >   明示の `any` は使わない（例外の扱いは D-073）。型の検査（`npm run typecheck`）は関門。build は型を見ない
 
 ### AGENTS.md のコミット前の検証（1行足す）
 
-> - TS を触ったら: `npm run typecheck`（App は `vue-tsc --noEmit`、Worker と shared は `wrangler types` の型で `tsc --noEmit`）。
+> - TS を触ったら: `app/` と `worker/` で `npm run typecheck`。中身は4つで、どれも抜かない:
+>   画面（`vue-tsc --noEmit`）と Web Worker（`app/src/workers/` の tsconfig）は app で、Cloudflare Worker（`wrangler types` の型で `tsc --noEmit`）と shared だけの設定は worker で回す（shared には `package.json` が無い）。
 >   ソースを改名するときは、検査・実行の設定・台帳・現行の文書が指すパスを同じ commit で直す
 
 ### AGENTS.md の作業の進め方（入れた。2026-12-12）
@@ -353,7 +355,7 @@ App.vue が大きくなったのは、新しい機能をルートに書き足し
 
 ## 18. 経緯と取り込んだ提案
 
-- 2026-12-12 Claude Code の初案 → Codex の案 → 互いのレビュー → この原本（22a2732）→ 提案 R-1〜R-7（Claude）・CDX-01〜07（Codex）→ 取り込み（64488fd）→ D-073 採用（561537a）→ 2周目の提案 R-8〜R-11・CDX-08〜09 → 取り込み（001ff28）→ 3周目の提案 R-13・CDX-10 → 取り込み（bb8938e）→ 4周目の提案 CDX-11〜17 → 取り込み（この版）
+- 2026-12-12 Claude Code の初案 → Codex の案 → 互いのレビュー → この原本（22a2732）→ 提案 R-1〜R-7（Claude）・CDX-01〜07（Codex）→ 取り込み（64488fd）→ D-073 採用（561537a）→ 2周目の提案 R-8〜R-11・CDX-08〜09 → 取り込み（001ff28）→ 3周目の提案 R-13・CDX-10 → 取り込み（bb8938e）→ 4周目の提案 CDX-11〜17 → 取り込み（43e846b）→ 5周目の提案 R-14 → 取り込み（この版）
 - Claude 初案の誤りで直したもの: 直す検査を5か所としていた／Vite は JS からは `.js` → `.ts` を読み替えないとしていた（読み替える）／
   `check-docs-links.mjs` の無いファイルを飛ばす所を改名の穴としていた（定数の照合の所だった）／全 JS 0件を終わりにしていた（500行の上限とぶつかる）
 
@@ -381,4 +383,5 @@ App.vue が大きくなったのは、新しい機能をルートに書き足し
 | CDX-15 分割の後とルート TS 化の回帰 | 取り込み済み | §5 段階3 の表・§7 |
 | CDX-16 回数の見積もり | 取り込み済み | §7・§13 |
 | CDX-17 承認済みと未決の書き分け | 取り込み済み | §0・§10・§11・§16-8 |
+| R-14 AGENTS.md の文案が CDX-14 に追いついていない | 取り込み済み（typecheck は app と worker で2つずつ、計4つ） | §17 |
 | CDX-10 互換を支える処理を切り出す回 | 取り込み済み（変更あり: 環境を組み合わせる試験ではなく、古い形の入力のテストで確かめる。環境の組み合わせは入口を改名する回だけのまま。D-073 は変えない） | §7 |
