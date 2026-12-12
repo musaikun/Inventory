@@ -7,6 +7,7 @@ import { join, relative, sep } from 'node:path'
 import { canonical, sha256 } from './score.mjs'
 import { checkMigrations } from './migrations.mjs'
 import { analyzeBuild } from './bundle.mjs'
+import { findCycles } from './cycles.mjs'
 import { AUTHZ_LEDGER, DATA_LEDGER, authzExpected, authzParts, dataParts, readLedger, runLedgerTests } from './ledgers.mjs'
 
 export function evidence(part, value, o) {
@@ -43,6 +44,9 @@ export function topBlock(text, key) {
   for (const l of lines.slice(i + 1)) { if (/^\S/.test(l)) break; body.push(l) }
   return { inline, body }
 }
+
+// CLAUDE.md は Claude Code 固有の差分だけ（今は13行）。これを超えたら共通ルールが入り込んだ疑い
+export const CLAUDE_MAX_LINES = 40
 
 // ---- 各部分 ----
 const checks = {
@@ -216,6 +220,15 @@ const checks = {
   'SEC-04.run': (c) => c.data('SEC-04.run'),
   'SEC-16.run': (c) => c.data('SEC-16.run'),
   'SEC-04.ledger': (c) => c.data('SEC-04.ledger'),
+  // ARCH-04: 循環依存の環（cycles.mjs）
+  'ARCH-04.weekly': ({ root }) => ({ provenance: 'run', value: findCycles(root) }),
+  // CTX-02: CLAUDE.md が AGENTS.md を読み、共通ルールを写していない（D-029）。行数の上限 CLAUDE_MAX_LINES、AGENTS.md と同じ行（20文字以上）が0
+  'CTX-02.push': ({ root }) => {
+    const claude = read(root, 'CLAUDE.md').split('\n'), agents = new Set(read(root, 'AGENTS.md').split('\n').map((l) => l.trim()))
+    const imports = claude.some((l) => l.trim() === '@AGENTS.md')
+    const copied = claude.filter((l) => l.trim().length >= 20 && agents.has(l.trim())).length
+    return { value: { pass: imports && copied === 0 && claude.length <= CLAUDE_MAX_LINES, imports, copied, lines: claude.length } }
+  },
   'DX-03.push': ({ root }) => {
     const ig = (p) => [...read(root, p).matchAll(/ignores:\s*\[([^\]]*)\]/g)].flatMap((m) => [...m[1].matchAll(/['"]([^'"]+)['"]/g)].map((x) => x[1]))
     const has = (list, dir) => list.some((g) => g === dir || g.startsWith(dir + '/'))

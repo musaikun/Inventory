@@ -5,9 +5,10 @@ import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, dirname } from 'node:path'
 import { collectRepo, topBlock } from './collect-repo.mjs'
-import { collectGithub, specGreen, gateWatchEvidence } from './collect-github.mjs'
+import { findCycles } from './cycles.mjs'
+import { collectGithub, specGreen, gateWatchEvidence, liveContractEvidence } from './collect-github.mjs'
 import { isGateFile } from './gate-files.mjs'
-import { auditFindings, parseAudit } from './collect-audit.mjs'
+import { auditFindings, parseAudit, collectDevAudit } from './collect-audit.mjs'
 
 const now = '2026-12-10T00:00:00Z'
 const fixture = (files) => {
@@ -174,4 +175,45 @@ test('CODE-03: 不具合の型の規則を読まない lint の設定があれ�
   const wired = "import { bugPatterns } from '../shared/bugPatterns.mjs'\nexport default [{ rules: bugPatterns }]\n"
   const root = fixture({ 'app/eslint.config.mjs': wired, 'worker/eslint.config.mjs': 'export default []\n', 'shared/eslint.config.mjs': wired })
   assert.deepEqual(value(collectRepo({ root, sha: 'x', now, only: ['CODE-03.push'] }), 'CODE-03.push'), { pass: false, violations: null, unwired: ['worker/eslint.config.mjs'] })
+})
+
+test('SUPP-02: 開発の依存も含めた critical を3つのフォルダで足す。1つでも audit が動かなければ error', () => {
+  const out = (critical) => ({ code: critical ? 1 : 0, out: '', stdout: JSON.stringify({ auditReportVersion: 2, vulnerabilities: {}, metadata: { vulnerabilities: { critical } } }) })
+  const ok = collectDevAudit({ root: '/r', sha: 'x', now: 't', exec: (c, a, cwd) => out(cwd.endsWith('e2e') ? 1 : 0) }).evidence[0]
+  assert.deepEqual(ok.value, { pass: false, n: 1, by: { app: 0, worker: 0, e2e: 1 } })
+  const bad = collectDevAudit({ root: '/r', sha: 'x', now: 't', exec: (c, a, cwd) => (cwd.endsWith('worker') ? { code: null, out: 'ENOENT', stdout: '' } : out(0)) }).evidence[0]
+  assert.equal(bad.status, 'error')
+})
+
+test('CICD-08: 画面は関門の最後の成功、Worker は最後の apply（preflight は数えない）。分からなければ error', () => {
+  const runs = { 'production-backend.yml': [{ head_sha: 'p'.repeat(40), display_title: 'Production Backend (preflight)' }, { head_sha: 'w'.repeat(40), display_title: 'Production Backend (apply)' }], 'develop-preview.yml': [{ head_sha: 'a'.repeat(40) }] }
+  const api = (p) => ({ workflow_runs: runs[p.match(/workflows\/([^/]+)\//)[1]] })
+  let got
+  const r = liveContractEvidence({ repo: 'o/r', api, contract: (refs) => { got = refs; return { missing: [{ shape: '/x' }] } } })
+  assert.deepEqual(got, { appRef: 'a'.repeat(40), workerRef: 'w'.repeat(40) })
+  assert.deepEqual(r.value, { pass: false, n: 1, app: 'aaaaaaaa', worker: 'wwwwwwww' })
+  runs['production-backend.yml'] = []
+  assert.equal(liveContractEvidence({ repo: 'o/r', api, contract: () => ({ missing: [] }) }).status, 'error')
+})
+
+test('ARCH-04: 相対の静的 import の環を数える（同じ環は1件・動的 import とテストは数えない）', () => {
+  const root = mkdtempSync(join(tmpdir(), 'cyc-'))
+  const put = (p, t) => { mkdirSync(dirname(join(root, p)), { recursive: true }); writeFileSync(join(root, p), t) }
+  put('worker/src/a.js', "import { b } from './b.js'\nexport const a = 1")
+  put('worker/src/b.js', "import { c } from './c'\nexport const b = 1")
+  put('worker/src/c.js', "import { a } from './a.js'\nexport const c = 1")
+  put('app/src/x.js', "const y = () => import('./y.js')")
+  put('app/src/y.js', "import './x.js'")
+  put('shared/s.js', "export const s = 1")
+  put('worker/src/a.test.js', "import { a } from './a.js'")
+  assert.deepEqual(findCycles(root), { n: 1, cycles: [['worker/src/a.js', 'worker/src/b.js', 'worker/src/c.js']] })
+})
+
+test('CTX-02: CLAUDE.md が @AGENTS.md を読み、AGENTS.md の行を写していない', () => {
+  const root = mkdtempSync(join(tmpdir(), 'ctx-'))
+  const rule = '- 実行していない test を成功と報告しない。報告には対象 commit を残す'
+  writeFileSync(join(root, 'AGENTS.md'), `# A\n${rule}\n`)
+  const check = (claude) => { writeFileSync(join(root, 'CLAUDE.md'), claude); return collectRepo({ root, sha: 'x', now: 't', only: ['CTX-02.push'] }).evidence[0].value }
+  assert.equal(check('# C\n@AGENTS.md\n- 固有の差分\n').pass, true)
+  assert.deepEqual([check(`# C\n@AGENTS.md\n${rule}\n`).copied, check('# C\n').imports], [1, false])
 })

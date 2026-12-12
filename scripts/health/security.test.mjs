@@ -22,6 +22,7 @@ test('SEC-01: 開いた critical・high を数え、その SHA の解析で新�
   }) })
   assert.deepEqual(r.open.value, { pass: false, n: 2, alerts: [1, 2] })
   assert.deepEqual(r.diff.value, { pass: false, new: 1, alerts: [2], analyses: 1 })
+  assert.deepEqual(r.rest.value, { n: 1, alerts: [3] }, 'SEC-02 は medium 以下')
 })
 
 test('SEC-01: その SHA の解析がまだ無ければ差分の証拠は出さない（未完了を合格と読まない）', () => {

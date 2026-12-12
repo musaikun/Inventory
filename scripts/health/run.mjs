@@ -12,7 +12,7 @@ import { collectRepo, run } from './collect-repo.mjs'
 import { ledgerInputs } from './ledgers.mjs'
 import { syncIssues } from './trend.mjs'
 import { collectGithub, gh } from './collect-github.mjs'
-import { collectAudit } from './collect-audit.mjs'
+import { collectAudit, collectDevAudit } from './collect-audit.mjs'
 import { collectSecurity } from './collect-security.mjs'
 import { collectProd } from './collect-prod.mjs'
 import { renderIssue, renderMarkdown } from './report.mjs'
@@ -36,7 +36,7 @@ const started = new Date().toISOString()
 const parts = [collectRepo({ root, sha, now: started })]
 let assumptions = { 'A-1': { holds: null } }
 if (!flag('--no-github')) { const g = collectGithub({ repo, sha, now: started, root }); parts.push(g); assumptions = g.assumptions }
-if (!flag('--no-audit')) parts.push(collectAudit({ root, sha, now: started, rubric, acceptedRisks }))
+if (!flag('--no-audit')) parts.push(collectAudit({ root, sha, now: started, rubric, acceptedRisks }), collectDevAudit({ root, sha, now: started }))
 // gitleaks・actionlint（PATH に無ければ検査の失敗）と人の確認
 if (!flag('--no-security')) parts.push(collectSecurity({ root, sha, now: started, rubric, attestations }))
 // 本番の公開の URL を外から読むだけ（ヘッダ・CORS・規約の URL）

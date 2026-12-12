@@ -227,6 +227,15 @@ test('台帳: 無い → unknown・ケースの欠けが確かめられた → f
   for (const p of perms(list.slice(0, 4))) assert.deepEqual(run([...p, ...list.slice(4)], { ledgers: fullLedgers() }), ok)
 })
 
+test('SEC-04 は run の経路の数で採点し、台帳の部分が欠ければ採点しない', () => {
+  const r = (ledger) => item(run([ev('SEC-04.run', { num: 60, den: 65, cases: {} }), ...(ledger ? [ev('SEC-04.ledger', ledger)] : [])]), 'SEC-04')
+  const full = r({ pass: true, absent: [] })
+  assert.equal(full.status, 'partial')
+  assert.ok(Math.abs(full.s - (60 / 65 - 0.8) / 0.2) < 1e-9)
+  assert.equal(item(run([ev('SEC-04.run', { num: 65, den: 65 }), ev('SEC-04.ledger', { pass: false, absent: ['x'] })]), 'SEC-04').status, 'partial', '台帳から抜けた経路は通ったと数えない')
+  assert.equal(r(null).status, 'unknown')
+})
+
 test('測定の成否は点と別に出す（取れた・検査の失敗・証拠なし）', () => {
   const r = score({ rubric, context: 'daily', as_of: AS_OF, target: { sha: SHA }, acceptedRisks: accepted,
     evidence: [ev('SDD-01.push', { pass: true }), ev('UX-02.push', { why: 'x' }, { status: 'error' })],

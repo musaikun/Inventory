@@ -22,7 +22,9 @@ export function codeScanningEvidence({ repo, sha, api }) {
     if (got.length < 100) break
   }
   const severe = alerts.filter((a) => SEVERE.has(a.rule?.security_severity_level)).sort((a, b) => a.number - b.number)
-  const out = { open: { value: { pass: severe.length === 0, n: severe.length, alerts: severe.map((a) => a.number) } } }
+  const rest = alerts.filter((a) => !SEVERE.has(a.rule?.security_severity_level)).sort((a, b) => a.number - b.number)
+  // rest = SEC-02（medium 以下と、重大度の無い品質の規則）。alert の番号だけ
+  const out = { open: { value: { pass: severe.length === 0, n: severe.length, alerts: severe.map((a) => a.number) } }, rest: { value: { n: rest.length, alerts: rest.map((a) => a.number) } } }
   // その SHA の解析が終わっていなければ差分の証拠は無い（未完了を合格と読まない）
   if (analyses.length) {
     const since = Math.min(...analyses.map((a) => Date.parse(a.created_at))) - 60_000

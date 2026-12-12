@@ -53,3 +53,17 @@ export function collectAudit({ root, sha, now, rubric, acceptedRisks, part = 'SU
   }
   return { evidence: out, collected: [part] }
 }
+
+// SUPP-02: 開発の依存も含めた critical の数（package-lock を持つフォルダごと。lockfile だけで読める）
+export const DEV_AUDIT_DIRS = ['app', 'worker', 'e2e']
+export function collectDevAudit({ root, sha, now, exec = run }) {
+  const part = 'SUPP-02.weekly'
+  try {
+    const by = {}
+    for (const d of DEV_AUDIT_DIRS) by[d] = parseAudit(exec('npm', ['audit', '--json'], join(root, d))).metadata.vulnerabilities.critical ?? 0
+    const n = Object.values(by).reduce((a, b) => a + b, 0)
+    return { evidence: [evidence(part, { pass: n === 0, n, by }, { sha, now, provenance: 'run' })], collected: [part] }
+  } catch (e) {
+    return { evidence: [evidence(part, { why: String(e.message ?? e).slice(0, 200) }, { sha, now, status: 'error' })], collected: [part] }
+  }
+}

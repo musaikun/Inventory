@@ -101,6 +101,13 @@ function combine(item, picked) {
     if (one === undefined || two.some((x) => x === undefined)) return null
     return { v: (one ? 1 : 0) + (two.every(Boolean) ? 1 : 0) }
   }
+  // SEC-04: 分子（台帳のケースがあり候補で通った経路）は run が数える。台帳の部分（照合先が全部あるか）は欠けていないことだけ見る
+  if (item.id === 'SEC-04') {
+    const run = picked.find((p) => p.part.id === 'SEC-04.run')?.ev?.value
+    const ledger = picked.find((p) => p.part.id === 'SEC-04.ledger')?.ev?.value
+    if (!run || typeof ledger?.pass !== 'boolean') return null
+    return { num: ledger.pass ? run.num : Math.min(run.num, run.den - (ledger.absent?.length ?? 1)), den: run.den }
+  }
   if (item.scoring.type === 'B') {
     if (vals.some((v) => v?.pass === undefined)) return null
     return { pass: vals.every((v) => v.pass) }

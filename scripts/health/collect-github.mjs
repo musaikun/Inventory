@@ -3,6 +3,7 @@ import { run, evidence } from './collect-repo.mjs'
 import { gateChanges, isGateFile } from './gate-files.mjs'
 import { codeScanningEvidence } from './collect-security.mjs'
 import { WEEKLY_PARTS } from './weekly.mjs'
+import { collect as apiContract } from '../check-api-contract.mjs'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -90,7 +91,16 @@ export function weeklyEvidence({ repo, api, download = ghDownload }) {
   return (got.evidence ?? []).filter((e) => WEEKLY_PARTS.includes(e.part)).map((e) => ({ ...e, run_id: e.run_id ?? runs[0].id }))
 }
 
-export function collectGithub({ repo, sha, now, root, gate = 'develop-preview.yml', api = gh, download }) {
+export function liveContractEvidence({ repo, api, gate = 'develop-preview.yml', contract = apiContract }) {
+  const runs = (wf, n) => api(`repos/${repo}/actions/workflows/${wf}/runs?branch=develop&status=success&per_page=${n}`).workflow_runs ?? []
+  const worker = runs('production-backend.yml', 50).find((r) => /apply/.test(r.display_title ?? ''))?.head_sha
+  const app = runs(gate, 1)[0]?.head_sha
+  if (!worker || !app) return { status: 'error', value: { why: `本番の ${worker ? '画面' : 'Worker'} の commit が分からない` } }
+  const { missing } = contract({ appRef: app, workerRef: worker })
+  return { value: { pass: missing.length === 0, n: missing.length, app: app.slice(0, 8), worker: worker.slice(0, 8) } }
+}
+
+export function collectGithub({ repo, sha, now, root, gate = 'develop-preview.yml', api = gh, download, contract = apiContract }) {
   const out = [], collected = []
   const add = (part, f) => {
     collected.push(part)
@@ -123,12 +133,14 @@ export function collectGithub({ repo, sha, now, root, gate = 'develop-preview.ym
   }
 
   // SEC-01: CodeQL の開いた critical・high（全件と、その SHA の解析で新しく出たもの）。有効でない・権限が無いときは error
-  collected.push('SEC-01.open', 'SEC-01.diff')
+  // SEC-02: 同じ alert のうち medium 以下の件数
+  const CS = { open: 'SEC-01.open', diff: 'SEC-01.diff', rest: 'SEC-02.weekly' }
+  collected.push(...Object.values(CS))
   try {
     const c = codeScanningEvidence({ repo, sha, api })
-    for (const [name, e] of Object.entries(c)) out.push(evidence(`SEC-01.${name}`, e.value, { sha, now, provenance: 'read' }))
+    for (const [name, e] of Object.entries(c)) out.push(evidence(CS[name], e.value, { sha, now, provenance: 'read' }))
   } catch (e) {
-    for (const name of ['open', 'diff']) out.push(evidence(`SEC-01.${name}`, { why: String(e.message ?? e).slice(0, 200) }, { sha, now, status: 'error' }))
+    for (const part of Object.values(CS)) out.push(evidence(part, { why: String(e.message ?? e).slice(0, 200) }, { sha, now, status: 'error' }))
   }
 
   // その SHA の関門（develop-preview）の run
@@ -181,6 +193,9 @@ export function collectGithub({ repo, sha, now, root, gate = 'develop-preview.ym
     const r = uptimeEvidence({ repo, now, api })
     return r.value.v == null ? { status: 'error', value: { why: '直近30日に終わった死活の確認が無い', ...r.value } } : r
   })
+
+  // CICD-08: 本番の画面（関門の最後の成功の commit）が呼ぶ経路が、本番 Worker（Production Backend の最後の apply の commit）に全部あるか
+  add('CICD-08.daily', () => liveContractEvidence({ repo, api, gate, contract }))
 
   // UX-01・UX-06・PERF-02・PERF-03・QA-03: 週1の測定の結果
   collected.push(...WEEKLY_PARTS)
