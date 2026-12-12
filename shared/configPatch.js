@@ -29,31 +29,37 @@ function _listDiff(a, b) {
   return { add, remove, ...(reordered ? { seq: B } : {}) }
 }
 
+// 品目ごとの表の差分（消した品目は null）。変わっていなければ null
+function _mapDiff(x, y) {
+  const m = {}
+  for (const n of new Set([...Object.keys(x), ...Object.keys(y)])) {
+    if (_j(x[n]) !== _j(y[n])) m[n] = y[n] === undefined ? null : y[n]
+  }
+  return Object.keys(m).length ? m : null
+}
+
+// 変わった1項目を、種類（lists・maps・keys）ごとの入れ物へ入れる
+function _addKeyDiff(acc, k, x, y) {
+  if (LIST_KEYS.includes(k) && (Array.isArray(x) || x == null) && Array.isArray(y)) {
+    const d = _listDiff(x, y)
+    if (d) acc.lists[k] = d
+  } else if (_isMap(x) && _isMap(y)) {
+    const m = _mapDiff(x, y)
+    if (m) acc.maps[k] = m
+  } else {
+    acc.keys[k] = y === undefined ? null : y
+  }
+}
+
 /** base（前にサーバーから受けた設定）から next（今の手元）への差分。変わっていなければ null */
 export function diffConfig(base, next) {
   const a = _isMap(base) ? base : {}, b = _isMap(next) ? next : {}
-  const keys = {}, maps = {}, lists = {}
+  const acc = { keys: {}, maps: {}, lists: {} }
   for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) {
-    if (SKIP.has(k)) continue
-    const x = a[k], y = b[k]
-    if (_j(x) === _j(y)) continue
-    if (LIST_KEYS.includes(k) && (Array.isArray(x) || x == null) && Array.isArray(y)) {
-      const d = _listDiff(x, y)
-      if (d) lists[k] = d
-    } else if (_isMap(x) && _isMap(y)) {
-      const m = {}
-      for (const n of new Set([...Object.keys(x), ...Object.keys(y)])) {
-        if (_j(x[n]) !== _j(y[n])) m[n] = y[n] === undefined ? null : y[n]
-      }
-      if (Object.keys(m).length) maps[k] = m
-    } else {
-      keys[k] = y === undefined ? null : y
-    }
+    if (SKIP.has(k) || _j(a[k]) === _j(b[k])) continue
+    _addKeyDiff(acc, k, a[k], b[k])
   }
-  const out = {}
-  if (Object.keys(keys).length) out.keys = keys
-  if (Object.keys(maps).length) out.maps = maps
-  if (Object.keys(lists).length) out.lists = lists
+  const out = Object.fromEntries(Object.entries(acc).filter(([, v]) => Object.keys(v).length))
   return Object.keys(out).length ? out : null
 }
 

@@ -1,10 +1,10 @@
 {
-  "about": "CODE-02: 推奨ルールの警告数の基準値（初回の測定 2026-12-12・scripts/health/lintWarnings.mjs）。減ったら下げてよい。上げるのは基準を緩める変更（User の承認）。2026-12-12 に関数の大きさの4規則（lintWarnings.mjs の SIZE_RULES）を足して 751 → 1029 に上げた（規則を足した分だけ。User 承認 2026-12-12・D-073）。size（関数の大きさの4規則）と other（それ以外）を別々に比べる（TS-001 R-9。厳しくする向き）。減ったら同じ commit で下げる。2026-12-12 に shared/ を数えに入れて 1029 → 1030（size 278 → 279。shared/configPatch.js の diffConfig の複雑さ 22 の1件。範囲を足した分だけ。User 承認 2026-12-12・TS-001 段階0a）",
+  "about": "CODE-02: 推奨ルールの警告数の基準値（初回の測定 2026-12-12・scripts/health/lintWarnings.mjs）。減ったら下げてよい。上げるのは基準を緩める変更（User の承認）。2026-12-12 に関数の大きさの4規則（lintWarnings.mjs の SIZE_RULES）を足して 751 → 1029 に上げた（規則を足した分だけ。User 承認 2026-12-12・D-073）。size（関数の大きさの4規則）と other（それ以外）を別々に比べる（TS-001 R-9。厳しくする向き）。減ったら同じ commit で下げる。2026-12-12 に shared/ を数えに入れて 1029 → 1030（size 278 → 279。shared/configPatch.js の diffConfig の複雑さ 22 の1件。範囲を足した分だけ。User 承認 2026-12-12・TS-001 段階0a）。同日 diffConfig を分けて 1029・size 278 に戻した",
   "measured_at": "2026-12-12",
-  "total": 1030,
+  "total": 1029,
   "app": 748,
   "worker": 281,
-  "shared": 1,
-  "size": 279,
+  "shared": 0,
+  "size": 278,
   "other": 751
 }
