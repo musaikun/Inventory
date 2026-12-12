@@ -15,7 +15,7 @@ import { clampClientMs, _now } from './workerUtils.js'   // 端末の時刻は�
 import { auditInsertStatements, auditRowFromEntry } from './storeHandler.js'
 import { safeEqualText } from './safeCompare.js'
 import { replyClose } from './wsClose.js'
-import { encodeMsg, sendMsg, parseMsg } from './wsMessage.js'
+import { encodeMsg, sendMsg, parseMsg } from '../../shared/wsMessage.js'
 
 // 監査ログのチャンクキー。ゼロ埋めして key の昇順＝時系列順にする。
 const AUDIT_PREFIX = 'audit:'

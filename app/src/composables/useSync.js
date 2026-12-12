@@ -4,6 +4,7 @@ import { STORAGE_KEYS } from '../utils/storageKeys.js'
 import { HTTP_BASE, WS_BASE as WORKER_URL } from '../utils/api.js'
 import { shopCode } from './useStore.js'
 import { serverNow } from '../utils/clock.js'
+import { sendMsg, parseMsg } from '../../../shared/wsMessage.js'
 
 function _saveSession() {
   if (!state.roomCode || state.mode === 'idle') return
@@ -194,7 +195,7 @@ watch(deviceName, (newName, oldName) => {
     participants[deviceId].name = name
   }
   if (_ws?.readyState === WebSocket.OPEN) {
-    _ws.send(JSON.stringify({ type: 'rename', deviceName: name }))
+    sendMsg(_ws, { type: 'rename', deviceName: name })
   }
 })
 
@@ -351,9 +352,9 @@ export function resolveOfflineItem(local, server, disc, discRev = null) {
   return null
 }
 
-// 開いていれば送る。閉じていれば何もしない（送る側の決まった形）
+// 開いていれば送る。閉じていれば何もしない（送る形は shared/wsMessage.js を通す）
 function _sendIfOpen(msg) {
-  if (_ws?.readyState === WebSocket.OPEN) _ws.send(JSON.stringify(msg))
+  if (_ws?.readyState === WebSocket.OPEN) sendMsg(_ws, msg)
 }
 
 export function broadcastUpdate(ingredient, qty, unit, enteredBy = '', isAdd = false) {
@@ -401,13 +402,13 @@ export function broadcastSessionStart(sessionId) {
   const flags  = _getRecountFlags?.() ?? {}
   const orders = _getOrders?.() ?? {}
   const notes  = _getNotes?.() ?? {}
-  _ws.send(JSON.stringify({ type: 'session_start', sessionId, inventory: inv, config: cfg, recountFlags: flags, orders, notes }))
+  sendMsg(_ws, { type: 'session_start', sessionId, inventory: inv, config: cfg, recountFlags: flags, orders, notes })
 }
 
 /** ゲストの受付を止める（true）／再開する（false）。ホストだけが送れる（DO も確かめる） */
 export function setGuestsClosed(closed) {
   if (_ws?.readyState !== WebSocket.OPEN) return false
-  _ws.send(JSON.stringify({ type: 'guests_closed', closed: !!closed }))
+  sendMsg(_ws, { type: 'guests_closed', closed: !!closed })
   return true
 }
 
@@ -1023,7 +1024,7 @@ function _connect(code) {
       state.error       = null
       _saveSession()
 
-      ws.send(JSON.stringify({
+      sendMsg(ws, {
         type:       'join',
         deviceId,
         deviceName: deviceName.value || '名前未設定',
@@ -1034,7 +1035,7 @@ function _connect(code) {
         ...(isHostMode
           ? { hostToken: _loadHostToken(), authToken: localStorage.getItem(STORAGE_KEYS.authToken) || '' }
           : { joinSessionId: _joinSessionId || '' }),
-      }))
+      })
 
       if (isHostMode) {
         // 新規接続は session_start が一括同期。オフライン切断からの再接続時は
@@ -1050,7 +1051,8 @@ function _connect(code) {
     ws.onmessage = (e) => {
       if (connection !== _connectGeneration || _ws !== ws || state.mode === 'idle') return
       try {
-        const data = JSON.parse(e.data)
+        const data = parseMsg(e.data)
+        if (data === undefined) return
         if (!settled) {
           if (data.type === 'joined') {
             settled = true
@@ -1262,7 +1264,7 @@ export function useSync() {
       if (_connectingWs === pending) _connectingWs = null
     }
     if (_ws?.readyState === WebSocket.OPEN) {
-      try { _ws.send(JSON.stringify({ type: 'leave' })) } catch (_) {}
+      try { sendMsg(_ws, { type: 'leave' }) } catch (_) {}
     }
     if (_ws) { try { _ws.close(1000, 'User left') } catch (_) {} ; _ws = null }
     _resetClientState()
@@ -1289,7 +1291,7 @@ export function useSync() {
     const connection = _connectGeneration
 
     if (socket?.readyState === WebSocket.OPEN) {
-      try { socket.send(JSON.stringify({ type: 'dissolve' })) } catch (_) {}
+      try { sendMsg(socket, { type: 'dissolve' }) } catch (_) {}
       await new Promise(r => setTimeout(r, 150))
       // **「socket が変わった」だけでは中止しない。**
       // Worker（RoomDO の dissolve）はホスト自身へ dissolved を送らず、直後に socket を

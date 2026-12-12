@@ -1,6 +1,6 @@
 import { handlePresenceBeat } from './presenceHandler.js'
 import { replyClose } from './wsClose.js'
-import { encodeMsg, sendMsg } from './wsMessage.js'
+import { encodeMsg, sendMsg } from '../../shared/wsMessage.js'
 
 // 店に1本の常時接続（SYNC-2・D-053）。1店＝1つの Durable Object（名前 `feed:<店舗コード>`）。
 //

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest'
-import { encodeMsg, sendMsg, parseMsg } from './wsMessage.js'
+import { encodeMsg, sendMsg, parseMsg } from '../../shared/wsMessage.js'
 
 describe('wsMessage', () => {
   it('送る形は JSON.stringify と同じ', () => {
