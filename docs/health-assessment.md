@@ -20,6 +20,8 @@ covers:
   - scripts/health/cycles.mjs
   - quality/sync-cases.json
   - scripts/health/ledgers.mjs
+  - scripts/health/legal.mjs
+  - quality/legal-compare.json
   - .github/workflows/quality-measure.yml
 reviewed: 2026-12-12
 ---
@@ -201,6 +203,7 @@ reviewed: 2026-12-12
 | `scripts/health/bundle.mjs` | 本番と同じ形の build（Worker の宛先を埋める）を一時の場所に1回して2つを測る: PERF-01（入口から静的 import でたどった JS の gzip の合計。予算 満点 350KB・半分 450KB）と SEC-13（成果物の https・wss の宛先と CSP の通信先が `quality/egress-allow.json` の中だけ） |
 | `scripts/health/ledgers.mjs` | 台帳つきの必須の照合先（ケース ID の一覧はここに持つ）と、台帳に書いたテストを vitest で走らせてケースごとに pass・fail を出す（書いたテストが見つからないケースは fail）。DATA-02・DATA-03（保存先 d1・do・r2 の数）・DATA-10・SEC-04（経路の数）・SEC-16・SEC-04.ledger。2つの台帳のテストは1回の vitest で走らせる |
 | `quality/sync-cases.json` | DATA-08（reconnect）・DATA-09（converge）の台帳。ケース → E2E core のテスト。結果は関門の E2E の記録を名前で読む（`e2eCaseResults`。やり直しは最後の行） |
+| `scripts/health/legal.mjs` | DOCS-07: 公開の規約・ポリシー（`app/public`）と原文（`docs/legal`）を、`quality/legal-compare.json` の start の文から終わりまで比べる。原文は Markdown の記号・引用の `>`・コメントを、公開版はタグ・nav・footer を外し、節番号と空白を除く。違えば最初の違いの前後を出す（公開している文面なので証拠に残してよい） |
 | `scripts/health/cycles.mjs` | 循環依存（ARCH-04）: app/src・worker/src・shared の相対の静的 import の強連結成分。動的 import とテストは数えない |
 | 足した部分（Phase 4 の続き） | SEC-02（CodeQL の medium 以下・SEC-01 と同じ alert から）・SUPP-02（`collectDevAudit`: app・worker・e2e の開発も含めた critical）・CICD-08（`liveContractEvidence`: 関門の最後の成功の画面と、Production Backend の最後の apply の Worker を `check-api-contract` で突き合わせる）・CTX-02（CLAUDE.md が `@AGENTS.md` を読み、AGENTS.md と同じ行0・`CLAUDE_MAX_LINES` 40行まで）。SEC-04 は run の経路の数で採点し、台帳の部分は欠けていないことを見る（`score.mjs`） |
 | `scripts/health/trend.mjs` | 前回との比較と課題の追跡（§7）。`syncIssues` が巻物と課題の issue を書く（`run.mjs --issue`）。GitHub の API は引数で渡すので、偽の API で試せる |

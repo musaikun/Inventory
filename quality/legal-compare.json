@@ -1,0 +1,7 @@
+{
+  "about": "DOCS-07: 公開の規約・ポリシー（app/public）と原文（docs/legal）を比べる範囲。start の文から終わりまでを、空白・表と見出しの記号・タグを除いて比べる。冒頭（題・改定の履歴）は外す。範囲を狭めるのは基準を緩める変更（User の承認）",
+  "pairs": [
+    { "md": "docs/legal/privacy-policy.md", "html": "app/public/privacy.html", "start": "「pantops」（以下「本サービス」）" },
+    { "md": "docs/legal/terms.md", "html": "app/public/terms.html", "start": "第1条（適用）" }
+  ]
+}

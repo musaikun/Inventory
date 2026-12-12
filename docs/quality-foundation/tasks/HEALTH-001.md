@@ -79,6 +79,7 @@
   D の点の低下の通知と課題の追跡（`trend.mjs`。巻物の本文に前回の状態、ゲートの不合格と致命・高は `health-finding` の issue、2回続けて見えなければ閉じる）。
   続き（2026-12-12）: SEC-04 が採点されていなかった（R 型で部分が2つのまとめ方が無い）のを直した。SEC-02・SUPP-02・CICD-08・CTX-02・ARCH-04 を集める。ARCH-04 で循環1件（worker の authHandler → staffHandler → tokenRotation）。
   DATA-08・09（`quality/sync-cases.json`。E2E core に `room-converge.spec.js` の3件: ゲストの入り直し・切れている間の入力・同じ品目の同時入力の収束）。
+  DOCS-07（`legal.mjs`・`quality/legal-compare.json`）。比べると原文と公開版が7か所ずれていた（公開版が後から直した言い回し）。原文を公開版に合わせた。
   後に回した: OBS-02（「重大なエラー」の分け方が未定。Ops report の定時は 2026-12-12 に初めて動いた）。
   残りの計画: 人の確認、AI 項目の判定と再利用、ASVS L1 の表、5軸の評価の手順（2027-Q1 に初回）。
   **配点の当て直し**（Codex の指摘 2026-12-11・手順は User の承認待ち）: 四半期に1回、直近の事故・不具合（`lessons.md`・Ops report の新しいエラー・実使用の不具合の修正）を1件ずつ、

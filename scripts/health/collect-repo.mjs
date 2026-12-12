@@ -8,6 +8,7 @@ import { canonical, sha256 } from './score.mjs'
 import { checkMigrations } from './migrations.mjs'
 import { analyzeBuild } from './bundle.mjs'
 import { findCycles } from './cycles.mjs'
+import { compareLegal } from './legal.mjs'
 import { AUTHZ_LEDGER, DATA_LEDGER, authzExpected, authzParts, dataParts, readLedger, runLedgerTests } from './ledgers.mjs'
 
 export function evidence(part, value, o) {
@@ -229,6 +230,8 @@ const checks = {
     const copied = claude.filter((l) => l.trim().length >= 20 && agents.has(l.trim())).length
     return { value: { pass: imports && copied === 0 && claude.length <= CLAUDE_MAX_LINES, imports, copied, lines: claude.length } }
   },
+  // DOCS-07: 公開の規約・ポリシーと docs/legal の原文（legal.mjs・quality/legal-compare.json）
+  'DOCS-07.push': ({ root }) => ({ provenance: 'run', value: compareLegal(root) }),
   'DX-03.push': ({ root }) => {
     const ig = (p) => [...read(root, p).matchAll(/ignores:\s*\[([^\]]*)\]/g)].flatMap((m) => [...m[1].matchAll(/['"]([^'"]+)['"]/g)].map((x) => x[1]))
     const has = (list, dir) => list.some((g) => g === dir || g.startsWith(dir + '/'))
