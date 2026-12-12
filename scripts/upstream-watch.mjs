@@ -25,6 +25,7 @@
 import { readFileSync, readdirSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { nodeCycles } from './health/eol.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const CONFIG = JSON.parse(readFileSync(path.join(ROOT, 'scripts/upstream-watch.json'), 'utf8'))
@@ -96,14 +97,10 @@ async function checkNpm() {
 
 // 2. Node.js
 async function checkNode() {
-  const cycles = new Set(CONFIG.extraNodeCycles)
-  for (const f of readdirSync(path.join(ROOT, '.github/workflows'))) {
-    const text = readFileSync(path.join(ROOT, '.github/workflows', f), 'utf8')
-    for (const m of text.matchAll(/node-version:\s*['"]?(\d+)/g)) cycles.add(m[1])
-  }
+  const cycles = nodeCycles(ROOT, CONFIG.extraNodeCycles)   // 品質の測定（SUPP-08）と同じ読み方
   let table
   try { table = await getJson('https://endoflife.date/api/nodejs.json') } catch (e) { errors.push(`Node.js: ${e.message}`); return }
-  for (const c of [...cycles].sort()) {
+  for (const c of cycles) {
     const row = table.find(r => r.cycle === c)
     if (!row) { add(`node:${c}:unknown`, 'check', `Node.js ${c} が endoflife.date に無い`); continue }
     const left = Date.parse(row.eol) - NOW

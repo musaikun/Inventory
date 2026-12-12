@@ -83,6 +83,7 @@
   ARCH-04 の循環を直した（認証の部品を `worker/src/credentials.js` へ。動作は変えない）。SEC-05（入口の本文の上限 `bodyLimit.js`。経路ごとにばらつき・上限の無い経路があったのを、認証より前に全経路で断る形にした。全65経路で 413 を確かめる）。
   SDD-02（実の Worker に経路・メソッド・認可を聞いて api-design.md の表と照らす `apiDoc.sqlite.test.js`。表に無かった `/errors`・`/ops/errors`・`purge-unfinished` を足した。`/room/:code/ws` は GET だけ、`/health` は GET・HEAD だけに締めた。経路が無い 404 に `code: no_route`）。
   CODE-02（`lintWarnings.mjs`・基準値 `quality/lint-baseline.json` 751件。見た目だけの vue の規則は数えない）。
+  SUPP-09（`licenses.mjs`・`quality/license-allow.json`。一覧は User 承認 2026-12-12）。SUPP-08（`eol.mjs`。upstream-watch と Node の版の読み方を共有）。
   後に回した: OBS-02（「重大なエラー」の分け方が未定。Ops report の定時は 2026-12-12 に初めて動いた）。
   残りの計画: 人の確認、AI 項目の判定と再利用、ASVS L1 の表、5軸の評価の手順（2027-Q1 に初回）。
   **配点の当て直し**（Codex の指摘 2026-12-11・手順は User の承認待ち）: 四半期に1回、直近の事故・不具合（`lessons.md`・Ops report の新しいエラー・実使用の不具合の修正）を1件ずつ、
