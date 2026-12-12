@@ -126,7 +126,7 @@ jobs:
           npm ci
           npm test
 
-      # 画面に基づく unit（components / App.*）は Worker の本番反映の関門にしない（D-069）
+      # 画面に基づく unit（components。App.* は TS-001 の段階A の間だけ関門 → D-073）は Worker の本番反映の関門にしない（D-069）
       - name: Install and test App (gate)
         working-directory: app
         run: |

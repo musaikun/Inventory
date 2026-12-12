@@ -8,8 +8,8 @@
     "preview": "vite preview",
     "test": "vitest run",
     "lint": "eslint .",
-    "test:gate": "eslint . && vitest run --exclude \"src/components/**\" --exclude \"src/App.*.test.js\"",
-    "test:ui": "vitest run src/components/ src/App.",
+    "test:gate": "eslint . && vitest run --exclude \"src/components/**\"",
+    "test:ui": "vitest run src/components/",
     "test:watch": "vitest"
   },
   "dependencies": {
