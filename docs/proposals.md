@@ -26,10 +26,10 @@ User が会話で依頼・承認した仕様は、ここを経ずに採用済み
 
 ## 2026-12-12: TypeScript の段階導入と App.vue の分割（提案元: User相談 / Claude Code・Codex）
 
-- **概要**: 新しい製品コードを strict な TypeScript にし、既存は重要な境界から移す。App.vue は JS のまま1責務ずつ分ける。
+- **概要**: 新しい製品コードを strict な TypeScript にし、既存は重要な境界から移す。App.vue は JS のまま1責務ずつ分ける。通ったところだけリファクタリングし、同じ作りに戻さない決まり（コードの形）を置く。
 - **背景・根拠**: 外部の指摘（型が無い・App.vue が 4,901 行）。User は TS を使いたい（AGENTS.md の「型なし」を変える判断）。
-- **影響範囲 / 実装状況**: 未実装。要件は [ts-migration-plan.md](ts-migration-plan.md)（§11 が User の判断、§12 が未決）。
-  追加の [Codex 提案](ts-migration-plan-codex-proposals.md) に、原本の反映先と提案ごとの採否・反映状況を記録する。
+- **影響範囲 / 実装状況**: 未実装。要件は [ts-migration-plan.md](ts-migration-plan.md)（§15 が User の判断、§16 が未決）。
+  提案 R-1〜R-7・CDX-01〜07 は原本に取り込み済み（§18）。段階A の間だけ App のテストを関門に入れることは User が決定（2026-12-12）。
 - **User判断**: ⬜User確認待ち
 
 ## 2026-12-11: AI アシスタントから pantops を使えるようにする（MCP の入口）（提案元: User相談 / Claude Code）
