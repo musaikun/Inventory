@@ -4,7 +4,7 @@
 //   --issue … label `health` の issue を1本だけ開けておき、点と件数を書き換える（中身は書かない → D-057）
 import { execSync } from 'node:child_process'
 import { mkdirSync, readFileSync, writeFileSync, appendFileSync } from 'node:fs'
-import { join, dirname } from 'node:path'
+import { join, dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { score, sha256 } from './score.mjs'
 import { checkRubric } from './check-rubric.mjs'
@@ -19,7 +19,7 @@ import { renderIssue, renderMarkdown } from './report.mjs'
 const root = join(dirname(fileURLToPath(import.meta.url)), '../..')
 const args = process.argv.slice(2)
 const flag = (f) => args.includes(f)
-const out = join(root, args.includes('--out') ? args[args.indexOf('--out') + 1] : '.health')
+const out = resolve(root, args.includes('--out') ? args[args.indexOf('--out') + 1] : '.health')
 const repo = process.env.GITHUB_REPOSITORY ?? 'musaikun/Inventory'
 const readJson = (p) => JSON.parse(readFileSync(join(root, p), 'utf8'))
 

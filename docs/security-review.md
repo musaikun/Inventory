@@ -7,7 +7,7 @@ covers:
   - worker/src/tokenRotation.js
   - worker/src/rateLimiter.js
   - app/public/_headers
-reviewed: 2026-12-11
+reviewed: 2026-12-12
 ---
 
 # セキュリティレビュー — 飲食店棚卸システム
@@ -216,3 +216,6 @@ remote事実は [WEB-001 read-only preflight](quality-foundation/tasks/WEB-001.m
 - レート制限の表（`login_attempts`・`ip_attempts`）の障害は補助制御として**fail-open**、認証・店舗の存在・host 権限の照会は**fail-closed**
 - セキュリティの回帰は Worker の unit（`worker/src/*.test.js`）と E2E の芯（`e2e/tests/core/`・認可・ルームの参加・アカウント）で見る。
   件数は固定しない（[`standards/testing.md`](standards/testing.md)）
+- Worker の全経路は `worker/test/authzSweep.sqlite.test.js` が1つずつ、トークン無し・別の店のトークンで叩き、断る（DO・R2 にも届かない）ことを見る。
+  鍵を持たずに呼べる経路（ログイン・招待・公開の結果・画像）は理由とその経路の鍵の検査を並べる。取り消し（止める・消す・権限を外す）は
+  `authzRevocation.sqlite.test.js`。**経路を足したら authzSweep に1行足し、`quality/authz-cases.json` も直す**（足さないと品質の測定の G-SEC-4 が fail）

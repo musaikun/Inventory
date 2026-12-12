@@ -75,7 +75,7 @@
   Cloudflare の実測（API の応答時間・エラー率・同期の失敗率）、SLO（SRE-01）。Cloudflare の読み取りだけの API トークンが要る（**User の承認**）
 - [ ] **4. 課題の追跡と四半期**（2026-12-11 着手・User「つづけよう」。順: A 本番を外から読む → B 外部の宛先 → C 台帳 → D 点の低下と課題の追跡）。
   済み: A の SEC-06・SEC-07・OBS-05（`collect-prod.mjs`）・OBS-01（health-check の直近30日）。SEC-06 で本番の画面に HSTS が無いのを見つけて足した。B の SEC-13（`bundle.mjs`・`quality/egress-allow.json`。通信先5・文字だけの先12）。
-  C の G-DATA-2（`ledgers.mjs`・`quality/data-cases.json`。12ケース。足りなかった封の「1行消す」「順を入れ替える」のテストを足した）。残り: G-SEC-4 の台帳（authz）。
+  C の G-DATA-2（`ledgers.mjs`・`quality/data-cases.json`。12ケース。足りなかった封の「1行消す」「順を入れ替える」のテストを足した）。G-SEC-4（`quality/authz-cases.json`。経路65・メッセージ24・店の境界51・取り消し6。全経路を叩く `authzSweep`・取り消しの `authzRevocation` を足した。WS の未参加の一覧に note・guests_closed が抜けていたのを足した）。
   後に回した: OBS-02（「重大なエラー」の分け方が未定。Ops report は 2026-12-10 に足してから定時が一度も来ていない）。
   計画: 指紋・台帳・issue の開け閉め、点の低下の通知、人の確認、AI 項目の判定と再利用、ASVS L1 の表、5軸の評価の手順（2027-Q1 に初回）。
   **配点の当て直し**（Codex の指摘 2026-12-11・手順は User の承認待ち）: 四半期に1回、直近の事故・不具合（`lessons.md`・Ops report の新しいエラー・実使用の不具合の修正）を1件ずつ、

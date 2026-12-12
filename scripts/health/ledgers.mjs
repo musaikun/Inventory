@@ -5,14 +5,35 @@
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { join, relative, sep } from 'node:path'
 import { tmpdir } from 'node:os'
+import { extractWorkerRoutes } from '../check-api-contract.mjs'
 
 export const DATA_LEDGER = 'quality/data-cases.json'
+export const AUTHZ_LEDGER = 'quality/authz-cases.json'
 export const EXPECTED = {
   [DATA_LEDGER]: {
     tamper: ['valid', 'modify', 'delete', 'reorder'],
     deletion: ['d1', 'do', 'r2', 'retry'],
     finalize: ['same_resend', 'different_resend', 'race', 'audit_no_double'],
   },
+}
+// 権限の取り消しの種類（SEC-16）。止める・消す・権限を外す・ログアウト・オーナーの入り直し・店の削除の受付
+export const REVOCATIONS = ['staff_stop', 'staff_delete', 'grants_reduce', 'logout', 'owner_relogin', 'deletion_pending']
+
+/**
+ * 認可の照合先を台帳の外から数える: Worker の全経路（check-api-contract と同じ読み取り）と RoomDO が受けるメッセージの種類。
+ * 経路を read・write・websocket のどれに置くかは台帳の区分に従い、台帳に無い経路は write に入れる（→ absent で fail）。
+ * store_boundary は店の ID を URL に持つ経路（b: を付ける）。
+ */
+export function authzExpected(root, ledger) {
+  const routes = extractWorkerRoutes(readFileSync(join(root, 'worker/src/index.js'), 'utf8'))
+  const types = [...readFileSync(join(root, 'worker/src/RoomDO.js'), 'utf8').matchAll(/^\s+case '(\w+)':/gm)].map((m) => `msg:${m[1]}`)
+  const label = new Map(['read', 'websocket'].flatMap((s) => (ledger?.sections?.[s] ?? []).map((c) => [c.id, s])))
+  const at = (s) => routes.filter((r) => (label.get(r) ?? 'write') === s)
+  return {
+    read: at('read'), write: at('write'), websocket: [...at('websocket'), ...types],
+    store_boundary: routes.filter((r) => /^\/(store|img|room)\//.test(r)).map((r) => `b:${r}`),
+    revocation: REVOCATIONS,
+  }
 }
 // 削除を確かめる保存先（DATA-03 の分母）。retry は保存先ではないので関門だけで見る
 const STORES = ['d1', 'do', 'r2']
@@ -25,9 +46,10 @@ export function readLedger(root, path) {
 /** score.mjs に渡す形: { [path]: { expected, cases: { 区分: [ID] } } }。台帳が無いものは入れない（unknown になる） */
 export function ledgerInputs(root) {
   const out = {}
-  for (const [path, expected] of Object.entries(EXPECTED)) {
+  for (const path of [DATA_LEDGER, AUTHZ_LEDGER]) {
     const L = readLedger(root, path)
     if (!L) continue
+    const expected = path === AUTHZ_LEDGER ? authzExpected(root, L) : EXPECTED[path]
     out[path] = { expected, cases: Object.fromEntries(Object.entries(L.sections ?? {}).map(([s, cs]) => [s, cs.map((c) => c.id)])) }
   }
   return out
@@ -45,7 +67,7 @@ export function caseResults(ledger, testResults, root) {
   for (const cs of Object.values(ledger.sections ?? {})) {
     for (const c of cs) {
       const got = (c.tests ?? []).map((t) => status.get(`${t.file}\u0000${t.title}`))
-      got.forEach((s, i) => { if (s === undefined) missing.push(`${c.id}: ${c.tests[i].title}`) })
+      got.forEach((s, i) => { if (s === undefined) missing.push({ id: c.id, title: c.tests[i].title }) })
       cases[c.id] = got.length && got.every((s) => s === 'passed') ? 'pass' : 'fail'
     }
   }
@@ -81,10 +103,26 @@ export function dataParts(ledger, { cases, missing }) {
   const sec = (s) => (ledger.sections?.[s] ?? []).map((c) => c.id)
   const exp = EXPECTED[DATA_LEDGER]
   const all = (s) => exp[s].every((id) => cases[id] === 'pass')
-  const miss = (s) => missing.filter((m) => sec(s).includes(m.split(':')[0]))
+  const miss = (s) => missing.filter((m) => sec(s).includes(m.id))
   return {
     'DATA-02.run': { pass: all('tamper'), cases: pick(cases, sec('tamper')), missing_tests: miss('tamper') },
     'DATA-03.run': { num: STORES.filter((id) => cases[id] === 'pass').length, den: STORES.length, cases: pick(cases, sec('deletion')), missing_tests: miss('deletion') },
     'DATA-10.run': { pass: all('finalize'), cases: pick(cases, sec('finalize')), missing_tests: miss('finalize') },
+  }
+}
+
+/** G-SEC-4 の証拠の値。SEC-04.run（経路の数: 台帳のケースが全部通った経路 / 全経路）・SEC-16.run・SEC-04.ledger（照合先が台帳に全部ある） */
+export function authzParts(expected, ledger, { cases, missing }) {
+  const ids = (secs) => secs.flatMap((s) => expected[s])
+  const listed = new Set(Object.values(ledger.sections ?? {}).flat().map((c) => c.id))
+  const routeIds = ids(['read', 'write', 'websocket'])
+  const routes = routeIds.filter((id) => !id.startsWith('msg:'))
+  const b = ids(['store_boundary', 'revocation'])
+  const absent = [...routeIds, ...b].filter((id) => !listed.has(id)).sort()
+  const miss = (want) => missing.filter((m) => want.includes(m.id))
+  return {
+    'SEC-04.run': { num: routes.filter((id) => cases[id] === 'pass').length, den: routes.length, cases: pick(cases, routeIds), missing_tests: miss(routeIds) },
+    'SEC-16.run': { pass: b.every((id) => cases[id] === 'pass'), cases: pick(cases, b), missing_tests: miss(b) },
+    'SEC-04.ledger': { pass: absent.length === 0, absent },
   }
 }

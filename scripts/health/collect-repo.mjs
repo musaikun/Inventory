@@ -7,7 +7,7 @@ import { join, relative, sep } from 'node:path'
 import { canonical, sha256 } from './score.mjs'
 import { checkMigrations } from './migrations.mjs'
 import { analyzeBuild } from './bundle.mjs'
-import { DATA_LEDGER, dataParts, readLedger, runLedgerTests } from './ledgers.mjs'
+import { AUTHZ_LEDGER, DATA_LEDGER, authzExpected, authzParts, dataParts, readLedger, runLedgerTests } from './ledgers.mjs'
 
 export function evidence(part, value, o) {
   return { part, sha: o.sha, collected_at: o.now, provenance: o.provenance ?? 'read', status: o.status ?? 'ok', value, ...(o.artifact ? { artifact: o.artifact } : {}), ...(o.env ? { env: o.env } : {}), ...(o.run_id ? { run_id: o.run_id } : {}) }
@@ -212,6 +212,10 @@ const checks = {
   'DATA-02.run': (c) => c.data('DATA-02.run'),
   'DATA-03.run': (c) => c.data('DATA-03.run'),
   'DATA-10.run': (c) => c.data('DATA-10.run'),
+  // SEC-04・SEC-16: 台帳（quality/authz-cases.json）。照合先は Worker の全経路・RoomDO のメッセージ・取り消しの種類
+  'SEC-04.run': (c) => c.data('SEC-04.run'),
+  'SEC-16.run': (c) => c.data('SEC-16.run'),
+  'SEC-04.ledger': (c) => c.data('SEC-04.ledger'),
   'DX-03.push': ({ root }) => {
     const ig = (p) => [...read(root, p).matchAll(/ignores:\s*\[([^\]]*)\]/g)].flatMap((m) => [...m[1].matchAll(/['"]([^'"]+)['"]/g)].map((x) => x[1]))
     const has = (list, dir) => list.some((g) => g === dir || g.startsWith(dir + '/'))
@@ -227,12 +231,15 @@ export function collectRepo({ root, sha, now, only }) {
   const ctx = {
     root, now,
     build: () => once('build', () => analyzeBuild(root)),
+    // 2つの台帳のテストを1回の vitest で走らせる（区分の名前・ケース ID は重ならない）
     data: (part) => {
-      const L = readLedger(root, DATA_LEDGER)
-      if (!L) return { status: 'error', value: { why: `${DATA_LEDGER} が無い` } }
-      const r = once('data', () => runLedgerTests(root, L, run))
+      const D = readLedger(root, DATA_LEDGER), Z = readLedger(root, AUTHZ_LEDGER)
+      const L = part.startsWith('DATA-') ? D : Z
+      if (!L) return { status: 'error', value: { why: `${part.startsWith('DATA-') ? DATA_LEDGER : AUTHZ_LEDGER} が無い` } }
+      const r = once('ledgers', () => runLedgerTests(root, { sections: { ...D?.sections, ...Z?.sections } }, run))
       if (r.error) return { status: 'error', value: { why: r.error } }
-      return { provenance: 'run', value: dataParts(L, r)[part] }
+      const parts = part.startsWith('DATA-') ? dataParts(L, r) : authzParts(authzExpected(root, L), L, r)
+      return { provenance: part.endsWith('.ledger') ? 'read' : 'run', value: parts[part] }
     },
     structure: (kind) => {
       const r = once('structure', () => run('node', ['scripts/check-structure.mjs'], root))

@@ -1,7 +1,7 @@
 ---
 summary: 新機能・仕様変更の共通 DoD（9分野・事故から育てる）
 status: 規範
-reviewed: 2026-12-11
+reviewed: 2026-12-12
 ---
 
 # 新機能 共通チェックリスト（Definition of Done）
@@ -86,7 +86,8 @@ reviewed: 2026-12-11
 
 - [ ] **[必須]** 🤖 ユニットテスト追加（ロジックは Vitest。`app`/`worker` 該当側。競合・マージ系は既存テストパターンを流用）。
   関門に入るのは芯のテストだけ。画面のテストは関門の外（[テストの基準](standards/testing.md)・D-069）
-- [ ] **[該当時]** 🤖 API の経路を足した・消した: `node scripts/check-api-contract.mjs` が通る。消すのは呼ばない画面が本番に出てから
+- [ ] **[該当時]** 🤖 API の経路を足した・消した: `node scripts/check-api-contract.mjs` が通る。消すのは呼ばない画面が本番に出てから。
+  足したら `worker/test/authzSweep.sqlite.test.js` に1行（鍵が無ければ断る）と `quality/authz-cases.json` に1件
 - [ ] **[必須]** 恒久回帰は`test-cases.md`、タスク固有の手動確認は`quality-foundation/tasks/<ID>.md`へ追加する
 - [ ] **[必須]** 状態・担当は`task-list.md`、実装と検証証拠は対象taskと`quality-foundation/sessions/`の新しいファイルへ記録する
 - [ ] **[該当時]** 仕様の決定事項は該当設計書へ追記し、`covers` のある文書は `reviewed` を今日に（該当書が無ければ spec に1行）
