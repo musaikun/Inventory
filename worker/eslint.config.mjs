@@ -16,5 +16,10 @@ export default [
     rules: { 'no-undef': 'error' },
   },
   { files: ['src/**/*.js'], ignores: ['**/*.test.js'], rules: bugPatterns },
+  // Cloudflare の決まり（docs/standards/cloudflare.md）: W9 乱数は crypto（Math.random を使わない）・W11 passThroughOnException を使わない
+  { files: ['src/**/*.js'], ignores: ['**/*.test.js'], rules: { 'no-restricted-properties': ['error',
+    { object: 'Math', property: 'random', message: 'Math.random は暗号として安全でない。crypto.randomUUID()・crypto.getRandomValues() を使う（W9）' },
+    { property: 'passThroughOnException', message: '失敗を隠して開いたまま通す。try...catch と構造化した応答で扱う（W11）' },
+  ] } },
   { files: ['test/**', '**/*.test.js'], languageOptions: { globals: { ...globals.vitest } } },
 ]

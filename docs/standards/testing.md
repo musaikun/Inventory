@@ -4,7 +4,7 @@ status: 規範
 covers:
   - .github/workflows/ci.yml
   - .github/workflows/develop-preview.yml
-reviewed: 2026-12-11
+reviewed: 2026-12-12
 ---
 
 # テストの基準
@@ -37,6 +37,7 @@ develop の画面は本番として使っている。CI は本番へ出す前の
 | 名前の定義漏れ | ESLint の `no-undef` だけ（`app/eslint.config.mjs`・`worker/eslint.config.mjs`・`shared/eslint.config.mjs`。shared は worker の lint から回る）。`app` の `test:gate`・`worker` の `npm test` の先頭で回る（User 2026-12-06） | 掃除で消した import の名前がまだ使われていて、画面は開けても押すと止まる（TEST-003 の再読み込みの不具合） |
 | 過去の不具合の型（CODE-03） | ESLint の `no-restricted-syntax`（`shared/bugPatterns.mjs`。3つの設定が読む）。製品のコードだけ（テストは対象外）。上と同じ lint で回る（User 2026-12-11） | 日付を `toISOString().slice(0, 10)` で作ると UTC になり、日本時間 0:00〜9:00 の記録が前日になる。どの暦の日付かを `localDateKey`・`utcDateKey`・`jstDateKey`（`shared/dateKey.js`）で選ぶ |
 | 画面とサーバーの約束 | `scripts/check-api-contract.mjs`（Worker のテストでも同じ作業ツリーを1回突き合わせる） | 本番に出ている画面が呼ぶ経路を、Worker から先に消さない。新しい画面が呼ぶ経路が本番 Worker に無いうちは画面を出さない |
+| 決まり | `scripts/check-rules.mjs`・Worker の lint（`no-restricted-properties`） | lint・テストで見ていない決まり（version・docs の先頭・commit・wrangler.toml・CREATE・関門の E2E の waitForTimeout）と、Worker の Math.random・passThroughOnException。一覧と強制の割合は `quality/must-rules.json`（HARN-02） |
 | コードの形 | `scripts/check-structure.mjs` | 新しいファイルは500行まで、記録済みの大きなファイルは増やさない、shared・app・worker の依存の向き（HARN-001） |
 | 画面を撮って見る | `cd e2e && npm run shots`（`e2e/shots/screens.spec.js`・関門ではない） | ローカルの Worker とアプリで主要な画面（ログイン・ホーム2面・品目・品目の中身・業務・スタッフ・レポート・設定・履歴・非表示）を撮り `e2e/.shots/` へ。画面を開いたときの例外で落ち、console.error は summary.md に出す。axe（WCAG 2.1 A・AA）の違反を `.shots/axe.json` に残す（落とさない。UX-01 で数える）。画面を変えた AI は撮って見てから push する（HARN-001） |
 | 週1の測定 | `quality-weekly.yml`（関門ではない） | WebKit の smoke（`playwright.webkit.config.js`）・Lighthouse と同期の往復時間（`playwright.perf.config.js`・`e2e/perf/`）・芯の分岐カバレッジ（`node scripts/health/weekly.mjs coverage`）。手元でも同じ command で回せる（WebKit は `npx playwright install webkit` が要る） |

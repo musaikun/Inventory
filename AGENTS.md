@@ -167,6 +167,8 @@ rename・削除したら同じcommitでこの一覧も直す。
   もう大きいファイル（`scripts/structure-baseline.json`）は増やさない。足すときは役目ごとに別のファイルへ分ける。
   減らしたら `--update` で記録を下げて同じ commit に入れる。shared/ は app・worker を読まず、app と worker は互いを読まない。
   どうしても増やすときは記録を手で上げ、理由を commit に書く
+- 毎回: `node scripts/check-rules.mjs`（関門・数秒）。lint・テストで見ていない決まり（version と lockfile・docs の先頭プロパティと「最終更新:」・
+  commit の model の ID・wrangler.toml・Worker の CREATE・関門の E2E の waitForTimeout）。一覧と強制の割合は `quality/must-rules.json`（HARN-02）
 - 画面を変えたら: `cd e2e && npm run shots`（関門ではない）。ローカルの Worker とアプリで主要な画面を撮り、
   `e2e/.shots/*.png` を見てから push する。開いたときのブラウザのエラーは `e2e/.shots/summary.md`（例外があれば落ちる）。
   画面を足したら `e2e/shots/screens.spec.js` の一覧に1行足す

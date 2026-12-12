@@ -54,6 +54,7 @@ develop-preview は `e2e`・`worker-unit`・`app-unit`・`app-build` を同時�
 | E2E | `e2e`: `npm run test:gate` | ○ | `tests/core/`（画面なしで HTTP・WS。記録・認証・権限・同期）と `tests/smoke.spec.js`（起動・登録→棚卸完了→別端末ログイン）。ローカル Worker（Miniflare）で毎回まっさらな D1。Worker の変数は本番と同じ（`CONFIG_SPLIT=dual`。違ってよいのは `quality/e2e-config-allow.json` だけ → QA-08）。続けて `test:split` が `capacity.spec.js` だけを `CONFIG_SPLIT=on` で回す |
 | docs | `node scripts/check-docs-links.mjs` | ○ | リンク切れ（見出しへのリンクも）・文書の数値と `constants.js`（数のすぐ後に定数の名前があるもの）・Worker の経路が api-design に全部載っているか・主要ファイル一覧・セッション記録のファイル名。`ci.yml` では鮮度（`status.mjs --check`。文書の古い候補・止まった進行中・残った作業記録・本番済みの「更新待ち」・ずれた行番号・D-072 からの「結果」の無い判断）も警告だけで出す。本番の commit は `gh` で Production Backend の最後の apply から読む（`actions: read`） |
 | コードの形 | `node scripts/check-structure.mjs`（docs job と Worker の job） | ○ | 新しいファイルは500行まで。記録済みの大きなファイル（`scripts/structure-baseline.json`）は増やさない・減ったら記録も下げる。依存の向き（shared は app・worker を読まない、app と worker は互いを読まない。test は除く）（HARN-001） |
+| 決まり | `node scripts/check-rules.mjs`（ci の docs job・develop-preview の関門） | ○ | lint・テストで見ていない決まり: version と lockfile・docs の先頭プロパティと本文の「最終更新:」・最後の commit に model の ID が無い・wrangler.toml（nodejs_compat・observability・DO は SQLite）・Worker で CREATE しない・関門の E2E で waitForTimeout を使わない（HARN-02） |
 | 品質の測定 | `scripts/health/check-rubric.mjs`・`check-skips.mjs`・`node --test scripts/health/*.test.mjs`（develop-preview の Worker の job・ci の docs job だけ） | ○ | 基準そのものの検査・採点のテスト・関門のテストを黙って止めていないか（`.skip`・`.only`・`fixme`・`test.fail`・`xit`。許すものは `quality/test-skips.json` に理由と期限）。数秒（HEALTH-001・QA-09） |
 | 画面のテスト | `ui-tests`: `npm run test:ui`・`E2E_UI_ONLY=1 npx playwright test` | × | 落ちても止めない。job summary と warning に出る。落ちたら直すか消すかを決める |
 
@@ -197,6 +198,7 @@ Worker が消えても（2026-09-18 Pro Review）、許可 origin がずれて�
 scripts/check-api-contract.mjs # 画面が呼ぶ経路が Worker に全部あるか
 scripts/check-docs-links.mjs   # docs 検査
 scripts/check-structure.mjs    # ファイルの行数の上限・依存の向き（HARN-001）
+scripts/check-rules.mjs        # lint・テストで見ていない決まり（HARN-02・quality/must-rules.json）
 scripts/ops-report.mjs         # 運用の報告（本番のエラー・掃除。HARN-001）
 scripts/structure-baseline.json # 上限を超えている既存ファイルの今の行数（増やさない）
 scripts/status.mjs             # 状況の1枚・鮮度の検査（DOC-006）

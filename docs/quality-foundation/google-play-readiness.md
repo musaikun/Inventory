@@ -1,11 +1,10 @@
 ---
 summary: Google Play 公開準備のチェックリスト（A1 まで保留）
 status: 保留
+reviewed: 2026-11-07
 ---
 
 # Google Play 公開準備チェックリスト
-
-最終更新: 2026-11-07（§6 追記）
 
 > **後続マイルストーン:** D-021により、現在はWeb Free版の公開を優先します。
 > この文書はA1（Android / Google Play）まで保留し、現在のWeb release gateには

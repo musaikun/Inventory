@@ -10,6 +10,7 @@ import { analyzeBuild } from './bundle.mjs'
 import { findCycles } from './cycles.mjs'
 import { compareLegal } from './legal.mjs'
 import { checkLicenses } from './licenses.mjs'
+import { mustRules } from './mustRules.mjs'
 import { AUTHZ_LEDGER, DATA_LEDGER, authzExpected, authzParts, bodyParts, bodySections, dataParts, readLedger, runLedgerTests } from './ledgers.mjs'
 
 export function evidence(part, value, o) {
@@ -247,6 +248,8 @@ const checks = {
     try { const j = JSON.parse(r.stdout.trim().split('\n').pop()); return j.status ? j : { provenance: 'run', value: j.value } }
     catch { return { status: 'error', value: { why: `eol ${r.code}: ${r.out.trim().split('\n').slice(-1)[0]?.slice(0, 160)}` } } }
   },
+  // HARN-02: MUST の決まりのうち、書いた検査が関門で走るもの / 機械で確かめられるもの（quality/must-rules.json）
+  'HARN-02.monthly': ({ root }) => ({ provenance: 'run', value: mustRules(root) }),
   // SUPP-09: 本番の依存のライセンスが quality/license-allow.json の中（licenses.mjs）
   'SUPP-09.weekly': ({ root }) => ({ provenance: 'run', value: checkLicenses(root) }),
   // DOCS-07: 公開の規約・ポリシーと docs/legal の原文（legal.mjs・quality/legal-compare.json）

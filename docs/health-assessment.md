@@ -27,6 +27,8 @@ covers:
   - scripts/health/licenses.mjs
   - quality/license-allow.json
   - scripts/health/eol.mjs
+  - scripts/health/mustRules.mjs
+  - quality/must-rules.json
   - .github/workflows/quality-measure.yml
 reviewed: 2026-12-12
 ---
@@ -214,6 +216,7 @@ reviewed: 2026-12-12
 | `scripts/health/lintWarnings.mjs` | CODE-02: 関門の lint とは別に、ESLint の推奨（本体の組み込みの規則のうち recommended・`@eslint/js` は入れない）と vue の recommended を警告として app・worker の `src` で数える（テストは数えない）。vue の見た目だけの規則（`meta.type` が layout）は数えない（新しい画面で数百増えて不具合の兆しが埋もれる。入れると初回 9,768件のうち約9,000件がこれ）。基準値は `quality/lint-baseline.json`（初回 751件）。減ったら下げてよい |
 | `scripts/health/licenses.mjs` | SUPP-09: app・worker の lockfile の本番の依存（dev でないもの）の `license` を `quality/license-allow.json`（User 承認 2026-12-12: MIT・ISC・Apache-2.0・BSD-2/3-Clause・OFL-1.1・Unlicense・0BSD）と照らす。SPDX の OR は1つ、AND は全部が一覧にあれば可。`license` が無いものは不明として数える |
 | `scripts/health/eol.mjs` | SUPP-08: CI の node-version と `extraNodeCycles` の保守終了（endoflife.date）と、`scripts/upstream-watch.json` の deadlines のうち過ぎたもの。近いものの知らせは upstream-watch（同じ `nodeCycles` で読む） |
+| `scripts/health/mustRules.mjs` | HARN-02: `quality/must-rules.json`（User 承認 2026-12-12）の機械で確かめられる MUST のうち、書いた検査が関門で走るもの。script は ci.yml か develop-preview.yml が `node <ref>` で回す、lint は規則が設定にあり app の test:gate・worker の test が eslint を回す、test は関門で走るテストのファイル。初回 22/27（検査の無い5件は理由つき） |
 | `scripts/health/cycles.mjs` | 循環依存（ARCH-04）: app/src・worker/src・shared の相対の静的 import の強連結成分。動的 import とテストは数えない |
 | 足した部分（Phase 4 の続き） | SEC-02（CodeQL の medium 以下・SEC-01 と同じ alert から）・SUPP-02（`collectDevAudit`: app・worker・e2e の開発も含めた critical）・CICD-08（`liveContractEvidence`: 関門の最後の成功の画面と、Production Backend の最後の apply の Worker を `check-api-contract` で突き合わせる）・CTX-02（CLAUDE.md が `@AGENTS.md` を読み、AGENTS.md と同じ行0・`CLAUDE_MAX_LINES` 40行まで）。SEC-04 は run の経路の数で採点し、台帳の部分は欠けていないことを見る（`score.mjs`） |
 | `scripts/health/trend.mjs` | 前回との比較と課題の追跡（§7）。`syncIssues` が巻物と課題の issue を書く（`run.mjs --issue`）。GitHub の API は引数で渡すので、偽の API で試せる |

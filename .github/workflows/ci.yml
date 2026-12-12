@@ -78,6 +78,9 @@ jobs:
       # ファイルの行数の上限（大きなファイルは増やさない）と依存の向き（HARN-001）
       - name: Code structure
         run: node scripts/check-structure.mjs
+      # 決まりのうち lint・テストで見ていないもの（version・docs の先頭・commit・wrangler.toml・CREATE・E2E の待ち方。HARN-02）
+      - name: Rules
+        run: node scripts/check-rules.mjs
       # 品質の測定の基準の検査・採点のテスト・関門のテストを黙って止めていないか（HEALTH-001・QA-09）。数秒
       - name: Quality rubric and test skips
         run: |

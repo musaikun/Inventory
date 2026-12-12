@@ -1,11 +1,11 @@
 ---
 summary: Play 審査担当者向けの確認手順の原稿（A1 まで保留）
 status: 保留
+reviewed: 2026-07-26
 ---
 
 # Google Play 審査担当者向け 確認手順（PLAY-004）
 
-最終更新: 2026-07-26
 担当: Claude Code
 状態: 下書き（テスト店舗の認証情報と公開URLはUser記入待ち）
 

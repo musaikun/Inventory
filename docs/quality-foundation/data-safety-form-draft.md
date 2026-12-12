@@ -1,11 +1,11 @@
 ---
 summary: Google Play の Data Safety 回答案（A1 まで保留）
 status: 保留
+reviewed: 2026-08-04
 ---
 
 # Google Play Data Safety 回答案
 
-最終更新: 2026-08-04
 担当: Codex
 状態: Play Console転記前のdraft（`DS-02`・`DS-05`整合済み、`DS-04`・`DS-06`〜`DS-10`の確認待ち）
 
