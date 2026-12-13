@@ -9,7 +9,7 @@ import { useEscapeKey } from '../composables/useEscapeKey.js'
 defineProps({
   noun:  { type: String, default: '棚卸' },   // 棚卸 | 発注
   name:  { type: String, default: '' },       // 参加した名前
-  count: { type: Number, default: null },     // 自分が入れた品目数（分からなければ出さない）
+  count: { type: [Number, null], default: null },     // 自分が入れた品目数（分からなければ出さない）
 })
 const emit = defineEmits(['close'])
 useEscapeKey(() => emit('close'))

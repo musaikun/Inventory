@@ -14,7 +14,7 @@ import { useMovements } from '../composables/useMovements.js'
 
 const props = defineProps({
   snapshot: { type: Object, required: true },   // 完了した棚卸
-  prev:     { type: Object, default: null },    // 直前に完了した棚卸（無ければ比べない）
+  prev:     { type: [Object, null], default: null },    // 直前に完了した棚卸（無ければ比べない）
 })
 const emit = defineEmits(['close', 'detail'])
 useEscapeKey(() => emit('close'))
