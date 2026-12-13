@@ -111,7 +111,7 @@ worker/src/
   authHandler.js            # 店舗認証
 shared/                     # App と Worker が同じく読む決まり（写しを2つ持たない）
   permissions.js            # 権限の名前とまとまり
-  taskRights.js             # やることの完了・取り消し・直す権限
+  taskRights.ts             # やることの完了・取り消し・直す権限
   configPatch.js            # 設定の「変えたところだけ」を作る・重ねる
   ledgerHash.ts             # 記録の封の決まった形
   auditDigest.ts            # 完了した棚卸の操作ログの指紋（記録の封の鎖に入れる）

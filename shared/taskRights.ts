@@ -12,44 +12,71 @@
  * - アプリが登録する「はじめにやること」（作った人 pantops・id auto_）は直す・消すができない。済みにはできる（User 2026-12-06）
  * 管理者 = オーナーと管理者（役割 admin）
  *
- * @typedef {{ id: string, admin: boolean, canCreate: boolean, owner?: boolean }} Me
  * dayOf(iso) は「その日」の日付キー（端末はその端末の日付、サーバーは日本時間）
  */
 
-const _done = t => !!t?.doneAt
+/** 確かめる人 */
+export interface Me {
+  id: string
+  admin: boolean
+  canCreate: boolean
+  owner?: boolean
+}
+
+/** やることのうち、権限の判定で見るところ（端末の記録とサーバーの1件の両方） */
+export interface TaskLike {
+  id?: string | number | null
+  kind?: string | null
+  deletedAt?: string | null
+  doneAt?: string | null
+  doneById?: string | null
+  doneList?: readonly { id: string, at: string }[] | null
+  assign?: string | null
+  assigneeId?: string | null
+  createdBy?: string | null
+  createdById?: string | null
+  prevDoneAt?: string | null
+  prevDoneById?: string | null
+}
+
+type MaybeTask = TaskLike | null | undefined
+/** 「その日」の日付キーを作る */
+export type DayOf = (iso: string) => string
+
+const _done = (t: MaybeTask): t is TaskLike & { doneAt: string } => !!t?.doneAt
 
 /** 完了の印を付けられるか（「全員」は各自の印なので別） */
-export function canComplete(t, me) {
+export function canComplete(t: MaybeTask, me: Me): boolean {
   if (!t || t.deletedAt || t.kind || _done(t)) return false
   if (t.assign === 'person') return t.assigneeId === me.id || me.admin
   return true
 }
 
 /** 完了を取り消せるか。本人はその日のうち、管理者はいつでも */
-export function canUndo(t, me, today, dayOf) {
+export function canUndo(t: MaybeTask, me: Me, today: string, dayOf: DayOf): boolean {
   if (!t || t.deletedAt || t.kind || !_done(t)) return false
   if (me.admin) return true
   return !!t.doneById && t.doneById === me.id && dayOf(t.doneAt) === today
 }
 
 /** 「全員」のやることで自分の印を外せるか（本人がその日のうち。管理者はいつでも） */
-export function canUnmark(t, me, today, dayOf) {
+export function canUnmark(t: MaybeTask, me: Me, today: string, dayOf: DayOf): boolean {
   const mine = (t?.doneList ?? []).find(x => x.id === me.id)
   if (!mine) return false
   return me.admin || dayOf(mine.at) === today
 }
 
 /** アプリが登録したはじめにやること（品目を用意する・導線を決める など） */
-export function isAutoTask(t) { return t?.createdBy === 'pantops' || String(t?.id || '').startsWith('auto_') }
+export function isAutoTask(t: MaybeTask): boolean { return t?.createdBy === 'pantops' || String(t?.id || '').startsWith('auto_') }
 
 /** 文面・日付・時刻・担当・メモを直せるか（作った人とオーナー） */
-export function canEdit(t, me) {
+export function canEdit(t: MaybeTask, me: Me): boolean {
   if (!t || t.deletedAt || t.kind || _done(t) || isAutoTask(t)) return false
   return !!me.owner || (t.createdById === me.id && me.canCreate)
 }
 
 /** 消せるか（直せる人と同じ。完了したものは誰も消せない） */
-export function canRemove(t, me) {
+export function canRemove(t: MaybeTask, me: Me): boolean {
   return canEdit(t, me)
 }
 
@@ -57,13 +84,13 @@ export function canRemove(t, me) {
  * 付け直しのときの完了時刻。その日のうちに取り消した本人なら元の時刻、ほかは now。
  * 取り消しのときに prevDoneAt / prevDoneById を残しておく（管理者の差し戻しは残さない）
  */
-export function redoDoneAt(t, me, now, today, dayOf) {
+export function redoDoneAt(t: MaybeTask, me: Me, now: string, today: string, dayOf: DayOf): string {
   if (t?.prevDoneAt && t.prevDoneById === me.id && dayOf(t.prevDoneAt) === today) return t.prevDoneAt
   return now
 }
 
 /** 取り消しのときに残す元の完了（本人の取り消しだけ。管理者が他人の完了を差し戻したら残さない） */
-export function undoKeep(t, me) {
+export function undoKeep(t: MaybeTask, me: Me): { prevDoneAt: string | null | undefined, prevDoneById: string | null } {
   if (t?.doneById && t.doneById === me.id) return { prevDoneAt: t.doneAt, prevDoneById: t.doneById }
   return { prevDoneAt: null, prevDoneById: null }
 }

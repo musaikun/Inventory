@@ -6,7 +6,7 @@
     "shared/itemId.ts",
     "shared/ledgerHash.ts",
     "shared/permissions.js",
-    "shared/taskRights.js",
+    "shared/taskRights.ts",
     "worker/src/RoomDO.js",
     "worker/src/StoreFeedDO.js",
     "worker/src/auditSeal.js",
