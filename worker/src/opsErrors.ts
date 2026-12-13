@@ -11,8 +11,21 @@ import { normalizeErrors, recordErrors, ERROR_KEEP_DAYS } from './errorLog.js'
 
 const MAX_ROWS = 50
 
-/** @returns {Promise<{ status: number, body: object }>} */
-export async function handleErrorReport(db, request, readBody) {
+/** 経路の結果（入口が Response にする） */
+export interface OpsResult {
+  status: number
+  body: Record<string, unknown>
+}
+/** 本文を上限まで読んだ結果（bodyLimit の readJsonBodyWithLimit）。body は確かめる前 */
+export interface BodyRead {
+  body?: unknown
+  error?: { _status?: number } & Record<string, unknown>
+}
+
+/** 本文の errors（本文が物でなければ無い） */
+const _errorsOf = (body: unknown): unknown => (typeof body === 'object' && body !== null && 'errors' in body ? body.errors : undefined)
+
+export async function handleErrorReport(db: D1Database, request: Request, readBody: (maxBytes: number) => Promise<BodyRead>): Promise<OpsResult> {
   const ip = clientIp(request)
   if (await isIpBlocked(db, ip, 'errors')) return { status: 429, body: { ok: false } }
   await recordIpFail(db, ip, 'errors', { quiet: true })
@@ -22,23 +35,22 @@ export async function handleErrorReport(db, request, readBody) {
     return { status: _status ?? 400, body: rest }
   }
   const shopCode = await verifyAuth(db, request).catch(() => null)
-  const n = await recordErrors(db, normalizeErrors(parsed.body?.errors, 'app'), { shopCode, ua: request.headers.get('User-Agent') ?? '' })
+  const n = await recordErrors(db, normalizeErrors(_errorsOf(parsed.body), 'app'), { shopCode, ua: request.headers.get('User-Agent') ?? '' })
     .catch(e => { console.warn('[errors] record failed:', e?.message ?? e); return 0 })
   return { status: 200, body: { ok: true, recorded: n } }
 }
 
 /** 長さに関係なく同じ時間で比べる（鍵の先頭から当てていく攻撃を防ぐ） */
-async function _sameKey(a, b) {
+async function _sameKey(a: string, b: string): Promise<boolean> {
   const enc = new TextEncoder()
   const [x, y] = await Promise.all([a, b].map(s => crypto.subtle.digest('SHA-256', enc.encode(s))))
-  const u = new Uint8Array(x), v = new Uint8Array(y)
+  const u = new Uint8Array(x!), v = new Uint8Array(y!)   // 2つ渡したので2つ返る
   let diff = 0
-  for (let i = 0; i < u.length; i++) diff |= u[i] ^ v[i]
+  for (let i = 0; i < u.length; i++) diff |= u[i]! ^ v[i]!   // 添字は長さの内（?? の分岐は足さない）
   return diff === 0
 }
 
-/** @returns {Promise<{ status: number, body: object }>} */
-export async function handleOpsErrors(env, request, url) {
+export async function handleOpsErrors(env: Env, request: Request, url: URL): Promise<OpsResult> {
   const key = env.OPS_READ_KEY
   if (!key) return { status: 404, body: { error: 'Not Found' } }
   const ip = clientIp(request)

@@ -35,7 +35,7 @@ reviewed: 2026-12-12
 - 本文の大きさ（SEC-05・`bodyLimit.js`）: 認証・D1・DO より前の入口で、経路の形で決めた上限を超える本文を413 `payload_too_large`で断る（Content-Length が超えれば読まない。無い・偽る本文は読んだ量で断る）。ログイン・スタッフ・`/errors`・通知・在席・名前の経路は16KB（`MAX_SMALL_BODY_BYTES`）、設定は3MB（`MAX_CONFIG_TOTAL_BYTES`）に64KB（`BODY_SLACK_BYTES`）を足した大きさ、写真は1MB、ほかは1MB（`MAX_PAYLOAD_BYTES`）に64KB（`BODY_SLACK_BYTES`）を足した大きさ。経路の側の上限（各ハンドラの413）はこれまでどおり
 - 「soft auth」はPIN設定storeで同店舗Bearer必須、PIN未設定legacy storeだけcodeで許可する。
 - `POST /errors`（認証なし・あれば店を残す）: `{ errors: [{ kind, message, stack?, path?, version? }] }`（10件・16KBまで）→ `{ ok, recorded }`。IPごとに15分30回（429）。伏せて`client_errors`に1日1行でまとめる（OBS-001・D-057）。
-- `GET /ops/errors?days=7`（運用だけ・鍵 `X-Ops-Key` = Worker の secret `OPS_READ_KEY`）: `{ days, rows: [{ fingerprint, source, kind, n, shops, first, last, version, message, path, stack }] }`（回数の多い順に50件・1〜30日）。店舗コード・端末の情報は返さない。鍵が無い環境は404、違えば401、IPごとに15分10回間違えると429（HARN-001・`opsErrors.js`）。
+- `GET /ops/errors?days=7`（運用だけ・鍵 `X-Ops-Key` = Worker の secret `OPS_READ_KEY`）: `{ days, rows: [{ fingerprint, source, kind, n, shops, first, last, version, message, path, stack }] }`（回数の多い順に50件・1〜30日）。店舗コード・端末の情報は返さない。鍵が無い環境は404、違えば401、IPごとに15分10回間違えると429（HARN-001・`opsErrors.ts`）。
 - すべての応答に`X-Server-Time`（サーバーの時刻・ミリ秒。CORSで見せる）。端末はこれで時計のずれを直す。端末から来た時刻は1分より先の未来なら今に丸める（CLOCK-001・D-055）。
 
 ### 認証・account
