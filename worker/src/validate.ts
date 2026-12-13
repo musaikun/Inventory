@@ -10,8 +10,14 @@
 import { MAX_ID_LEN } from './constants.js'
 import { utcDateKey } from '../../shared/dateKey.js'
 
+/** 数の範囲（両端を含む） */
+export interface NumRange {
+  min: number
+  max: number
+}
+
 /** ISO日付（YYYY-MM-DD）として妥当か。実在しない日付（2026-02-30）も弾く。 */
-export function isValidDate(v) {
+export function isValidDate(v: unknown): v is string {
   if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return false
   const d = new Date(`${v}T00:00:00Z`)
   return !Number.isNaN(d.getTime()) && utcDateKey(d) === v
@@ -20,7 +26,7 @@ export function isValidDate(v) {
 /**
  * 日付を受け取る。未指定なら今日。形式不正は null（呼び出し側が400にする）。
  */
-export function parseDate(v, today) {
+export function parseDate(v: unknown, today: string): string | null {
   if (v == null || v === '') return today
   return isValidDate(v) ? v : null
 }
@@ -30,7 +36,7 @@ export function parseDate(v, today) {
  * 未指定なら null を返し、呼び出し側が crypto.randomUUID() を使う。
  * 不正な形は undefined を返して区別する。
  */
-export function parseClientId(v) {
+export function parseClientId(v: unknown): string | null | undefined {
   if (v == null || v === '') return null
   if (typeof v !== 'string') return undefined
   if (v.length > MAX_ID_LEN) return undefined
@@ -41,10 +47,8 @@ export function parseClientId(v) {
  * 数量。契約に合わなければ null を返す（呼び出し側が400にする）。
  * 文字列の数値表現は受け付けるが、空文字・NaN・Infinity・範囲外は拒否する。
  *
- * @param {*} v
- * @param {{ min: number, max: number }} range
  */
-export function parseQty(v, { min, max }) {
+export function parseQty(v: unknown, { min, max }: NumRange): number | null {
   if (v === '' || v == null || typeof v === 'boolean') return null
   if (Array.isArray(v)) return null
   const n = Number(v)
@@ -57,7 +61,7 @@ export function parseQty(v, { min, max }) {
  * 任意の数値（単価・在庫数など）。未指定は null を許す。
  * 指定されていて非有限・範囲外なら undefined（=拒否）を返す。
  */
-export function parseOptionalNumber(v, { min, max }) {
+export function parseOptionalNumber(v: unknown, { min, max }: NumRange): number | null | undefined {
   if (v == null || v === '') return null
   const n = Number(v)
   if (!Number.isFinite(n)) return undefined
@@ -69,16 +73,16 @@ export function parseOptionalNumber(v, { min, max }) {
  * 列挙値。許可リストに無い値は undefined（=拒否）。未指定は null。
  * 「不正なら既定値へ倒す」をやめるための入口（movement type / session type）。
  */
-export function parseEnum(v, allowed) {
+export function parseEnum<T extends string>(v: unknown, allowed: readonly T[]): T | null | undefined {
   if (v == null || v === '') return null
-  return allowed.includes(v) ? v : undefined
+  return allowed.find(a => a === v)   // 許可リストにあれば v と同じ値、無ければ undefined
 }
 
 /**
  * 0以上の整数（件数）。未指定は null。非整数・負数・非有限は undefined（=拒否）。
  * 旧実装は `typeof === 'number'` 以外を黙って 0 にしていた。
  */
-export function parseCount(v, max) {
+export function parseCount(v: unknown, max: number): number | null | undefined {
   if (v == null || v === '') return null
   const n = Number(v)
   if (!Number.isInteger(n) || n < 0 || n > max) return undefined
@@ -86,7 +90,7 @@ export function parseCount(v, max) {
 }
 
 /** JSON化したときの UTF-8 バイト数。直列化できない値は Infinity（=拒否側へ倒す）。 */
-export function jsonByteLength(body) {
+export function jsonByteLength(body: unknown): number {
   try {
     const json = JSON.stringify(body ?? {})
     if (typeof json !== 'string') return Infinity
@@ -97,7 +101,7 @@ export function jsonByteLength(body) {
 }
 
 /** 文字列を trim して上限で切る。非文字列は空文字。 */
-export function text(v, maxLen) {
+export function text(v: unknown, maxLen: number): string {
   if (v == null) return ''
   return String(v).trim().slice(0, maxLen)
 }
@@ -112,12 +116,9 @@ export function text(v, maxLen) {
  *
  * VALUES を FROM に置くと列名は `column1`, `column2`, … になる（SQLite の既定）。
  * 呼び出し側がその番号を数えなくて済むよう、列名 → 参照式の対応も返す。
- *
- * @param {number} rowCount まとめる行数
- * @param {string[]} columns 行の列名（VALUES の並び順）
- * @returns {{ sql: string, col: Record<string,string> }}
+ * rowCount はまとめる行数、columns は行の列名（VALUES の並び順）
  */
-export function valueRows(rowCount, columns) {
+export function valueRows(rowCount: number, columns: readonly string[]): { sql: string, col: Record<string, string> } {
   const row = `(${columns.map(() => '?').join(', ')})`
   return {
     sql: Array.from({ length: rowCount }, () => row).join(', '),
@@ -126,8 +127,8 @@ export function valueRows(rowCount, columns) {
 }
 
 /** 配列を size ごとに分ける（明細INSERTのまとめ単位）。 */
-export function chunk(rows, size) {
-  const out = []
+export function chunk<T>(rows: readonly T[], size: number): T[][] {
+  const out: T[][] = []
   for (let i = 0; i < rows.length; i += size) out.push(rows.slice(i, i + size))
   return out
 }
