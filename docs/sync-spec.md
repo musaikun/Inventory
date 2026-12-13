@@ -4,7 +4,7 @@ status: 現行
 covers:
   - app/src/composables/useSync.js
   - worker/src/RoomDO.js
-  - worker/src/StoreFeedDO.js
+  - worker/src/StoreFeedDO.ts
 reviewed: 2026-12-12
 ---
 
@@ -105,7 +105,7 @@ reviewed: 2026-12-12
 
 ### 店に1本の常時接続（SYNC-2・D-053）
 
-- 1店＝1つの Durable Object `StoreFeedDO`（名前 `feed:<店舗コード>`・`worker/src/StoreFeedDO.js`）。端末は `app/src/composables/useStoreFeed.js`。
+- 1店＝1つの Durable Object `StoreFeedDO`（名前 `feed:<店舗コード>`・`worker/src/StoreFeedDO.ts`）。端末は `app/src/composables/useStoreFeed.js`。
 - 流すのは「変わった」の知らせだけ。端末は受けたら今の読み込み（`pullTasks`・`pullChecklists`）で最新を取る。重ね方は SYNC-1 のまま。
   中身を流さないので、止めたスタッフがつながったままでも読めるものは増えない。
 - 知らせを出すのは Worker の入口（`feedKindsFor`）: `/store/:code/(tasks|templates)…` → `tasks`、`/checklists…` → `checklists`。GET と 2xx 以外は知らせない。

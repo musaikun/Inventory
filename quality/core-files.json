@@ -8,7 +8,7 @@
     "shared/permissions.ts",
     "shared/taskRights.ts",
     "worker/src/RoomDO.js",
-    "worker/src/StoreFeedDO.js",
+    "worker/src/StoreFeedDO.ts",
     "worker/src/auditSeal.ts",
     "worker/src/authHandler.ts",
     "worker/src/changeLog.ts",

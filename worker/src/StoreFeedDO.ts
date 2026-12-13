@@ -1,6 +1,7 @@
 import { handlePresenceBeat } from './presenceHandler.js'
 import { replyClose } from './wsClose.js'
 import { encodeMsg, sendMsg } from '../../shared/wsMessage.js'
+import { getField } from './unknownField.js'
 
 // 店に1本の常時接続（SYNC-2・D-053）。1店＝1つの Durable Object（名前 `feed:<店舗コード>`）。
 //
@@ -20,19 +21,35 @@ import { encodeMsg, sendMsg } from '../../shared/wsMessage.js'
 const TICKET_MS = 60_000
 const MAX_TICKETS = 200
 const MAX_SOCKETS = 200
-const KINDS = new Set(['tasks', 'checklists', 'rooms', 'stock', 'orders'])
+const KINDS: ReadonlySet<string> = new Set(['tasks', 'checklists', 'rooms', 'stock', 'orders'])
 const BEAT_MS = 90_000
 const STALE_MS = 150_000
 
+/** 切符をもらった人（在席に使う）。切符を出すときに文字へ揃える */
+interface FeedActor { id: string, name: string, staff: boolean }
+/** 接続に付ける印（serializeAttachment） */
+interface FeedAttachment { actor: FeedActor | null, at: number }
+
+// 接続の印から人を読む（印を書くのはこのファイルだけ。id が文字の人か null）
+const _asActor = (v: unknown): FeedActor | null => {
+  const id = getField(v, 'id'), name = getField(v, 'name'), staff = getField(v, 'staff')
+  return typeof id === 'string' && typeof name === 'string' && typeof staff === 'boolean' ? { id, name, staff } : null
+}
+
 export class StoreFeedDO {
-  constructor(state, env) {
+  state: DurableObjectState
+  env: Env
+  _tickets: Map<string, { exp: number, actor: FeedActor | null }>
+  _shop?: string | null
+
+  constructor(state: DurableObjectState, env: Env) {
     this.state = state
     this.env = env
     this._tickets = new Map()   // ticket -> 期限（ms）
     try { state.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong')) } catch (_) {}
   }
 
-  async fetch(request) {
+  async fetch(request: Request): Promise<Response> {
     const url = new URL(request.url)
     const p = url.pathname
     const c = url.searchParams.get('code')
@@ -47,20 +64,21 @@ export class StoreFeedDO {
     return new Response('Not found', { status: 404 })
   }
 
-  _ticket(body) {
+  _ticket(body: unknown): Response {
     const now = Date.now()
     for (const [t, v] of this._tickets) if (v.exp <= now) this._tickets.delete(t)
     if (this._tickets.size >= MAX_TICKETS) return Response.json({ error: 'busy' }, { status: 429 })
     const b = new Uint8Array(24)
     crypto.getRandomValues(b)
     const ticket = [...b].map(x => x.toString(16).padStart(2, '0')).join('')
-    const a = body?.actor
-    const actor = a?.id ? { id: String(a.id).slice(0, 64), name: String(a.name ?? '').slice(0, 40), staff: !!a.staff } : null
+    const a = getField(body, 'actor')
+    const aid = getField(a, 'id')
+    const actor: FeedActor | null = aid ? { id: String(aid).slice(0, 64), name: String(getField(a, 'name') ?? '').slice(0, 40), staff: !!getField(a, 'staff') } : null
     this._tickets.set(ticket, { exp: now + TICKET_MS, actor })
     return Response.json({ ticket })
   }
 
-  async _connect(request, ticket) {
+  async _connect(request: Request, ticket: string): Promise<Response> {
     if (request.headers.get('Upgrade') !== 'websocket') return new Response('WebSocket upgrade required', { status: 426 })
     const t = this._tickets.get(ticket)
     this._tickets.delete(ticket)
@@ -68,7 +86,7 @@ export class StoreFeedDO {
     if (this.state.getWebSockets().length >= MAX_SOCKETS) return new Response('busy', { status: 429 })
     const { 0: client, 1: server } = new WebSocketPair()
     this.state.acceptWebSocket(server)
-    try { server.serializeAttachment({ actor: t.actor, at: Date.now() }) } catch (_) {}
+    try { server.serializeAttachment({ actor: t.actor, at: Date.now() } satisfies FeedAttachment) } catch (_) {}
     sendMsg(server, { type: 'hello', presence: !!t.actor })
     if (t.actor) {
       await this._beat(t.actor, 'on')
@@ -77,8 +95,10 @@ export class StoreFeedDO {
     return new Response(null, { status: 101, webSocket: client })
   }
 
-  _notify(body) {
-    const kinds = (Array.isArray(body?.kinds) ? body.kinds : []).filter(k => KINDS.has(k))
+  _notify(body: unknown): Response {
+    const raw = getField(body, 'kinds')
+    // 種類の集まりは文字だけなので、文字でない値は前も has で外れた
+    const kinds = (Array.isArray(raw) ? raw : []).filter((k: unknown): k is string => typeof k === 'string' && KINDS.has(k))
     if (!kinds.length) return Response.json({ sent: 0 })
     const msg = encodeMsg({ type: 'changed', kinds })
     let sent = 0
@@ -89,7 +109,7 @@ export class StoreFeedDO {
   }
 
   /** 店の削除: つないでいる端末を切る */
-  _closeAll() {
+  _closeAll(): Response {
     for (const ws of this.state.getWebSockets()) {
       try { ws.close(1000, 'closed') } catch (_) {}
     }
@@ -99,27 +119,28 @@ export class StoreFeedDO {
   }
 
   // ── 在席（段2）──
-  async _code() {
-    if (!this._shop) { try { this._shop = (await this.state.storage.get('code')) ?? null } catch (_) {} }
+  async _code(): Promise<string | null> {
+    if (!this._shop) { try { this._shop = (await this.state.storage.get<string>('code')) ?? null } catch (_) {} }
     return this._shop ?? null
   }
-  async _beat(actor, state) {
+  async _beat(actor: FeedActor | null, state: 'on' | 'off'): Promise<void> {
     const code = await this._code()
     if (!actor?.id || !code || !this.env?.DB) return
-    try { await handlePresenceBeat(this.env.DB, code, actor, state) } catch (e) { console.warn('[feed] presence failed:', e?.message ?? e) }
+    try { await handlePresenceBeat(this.env.DB, code, actor, state) } catch (e) { console.warn('[feed] presence failed:', getField(e, 'message') ?? e) }
   }
-  _actorOf(ws) { try { return ws.deserializeAttachment()?.actor ?? null } catch (_) { return null } }
-  _lastSeen(ws) {
+  _actorOf(ws: WebSocket): FeedActor | null { try { const att: unknown = ws.deserializeAttachment(); return _asActor(getField(att, 'actor')) } catch (_) { return null } }
+  _lastSeen(ws: WebSocket): number {
     let at = 0
-    try { at = ws.deserializeAttachment()?.at ?? 0 } catch (_) {}
+    // 印の at は数（Math.max も引き算も数にしてから比べる）
+    try { const att: unknown = ws.deserializeAttachment(); at = Number(getField(att, 'at') ?? 0) } catch (_) {}
     try { const d = this.state.getWebSocketAutoResponseTimestamp?.(ws); if (d) at = Math.max(at, d.getTime()) } catch (_) {}
     return at
   }
 
   /** 90秒ごと: つないでいる人へ「開いている」。ping の途絶えた接続は閉じる。誰もいなければ止まる */
-  async alarm() {
+  async alarm(): Promise<void> {
     const now = Date.now()
-    const live = new Map()
+    const live = new Map<string, FeedActor>()
     for (const ws of this.state.getWebSockets()) {
       if (now - this._lastSeen(ws) > STALE_MS) { await this._gone(ws); try { ws.close(1001, 'stale') } catch (_) {} continue }
       const a = this._actorOf(ws)
@@ -130,50 +151,51 @@ export class StoreFeedDO {
   }
 
   /** この接続が切れた: 同じ人のほかの接続が無ければ「閉じた」 */
-  async _gone(ws) {
+  async _gone(ws: WebSocket): Promise<void> {
     const a = this._actorOf(ws)
     if (!a?.id) return
-    try { ws.serializeAttachment({ actor: null, at: 0 }) } catch (_) {}   // 2回数えない
+    try { ws.serializeAttachment({ actor: null, at: 0 } satisfies FeedAttachment) } catch (_) {}   // 2回数えない
     const others = this.state.getWebSockets().some(o => o !== ws && this._actorOf(o)?.id === a.id)
     if (!others) await this._beat(a, 'off')
   }
 
   // 端末からは ping（自動応答）以外を受けない
-  async webSocketMessage(_ws, _message) {}
-  async webSocketClose(ws, code, reason) {
+  async webSocketMessage(_ws: WebSocket, _message: string | ArrayBuffer): Promise<void> {}
+  async webSocketClose(ws: WebSocket, code: number, reason: string): Promise<void> {
     await this._gone(ws)
     replyClose(ws, code, reason)
   }
-  async webSocketError(ws) { await this._gone(ws) }
+  async webSocketError(ws: WebSocket): Promise<void> { await this._gone(ws) }
 }
 
 /** 保存が成功した後に呼ぶ（待たない）。DO が無い・失敗しても保存は止めない */
-export async function notifyFeed(env, code, kinds) {
+export async function notifyFeed(env: Pick<Env, 'FEED'> | null | undefined, code: string, kinds: readonly string[] | null | undefined): Promise<void> {
   if (!env?.FEED || !code || !kinds?.length) return
   try {
     const stub = env.FEED.get(env.FEED.idFromName(`feed:${code}`))
     await stub.fetch(`https://feed/notify?code=${code}`, { method: 'POST', body: JSON.stringify({ kinds }) })
   } catch (e) {
-    console.warn('[feed] notify failed:', e?.message ?? e)
+    console.warn('[feed] notify failed:', getField(e, 'message') ?? e)
   }
 }
 
 /** どの保存が、どの「変わった」になるか（書き込みの道 → 種類）。読むだけ・失敗は知らせない */
-export function feedKindsFor(method, path, status) {
+export function feedKindsFor(method: string, path: string, status: number): { code: string, kinds: string[] } | null {
   if (method === 'GET' || method === 'HEAD' || method === 'OPTIONS') return null
   if (status < 200 || status >= 300) return null
   // 棚卸・発注の回が増えた・終わった・戻った（数えている途中の保存 /lines は知らせない。数の変化はルームが知らせる）。
   // 完了・再開は在庫の数（最後の棚卸）も変わる（段3）
   const r = path.match(/^\/store\/([A-Z]{4,8})\/sessions(\/[0-9a-f-]{36}(\/(complete|reopen|restore))?|\/purge-unfinished)?$/i)
-  if (r) return { code: r[1].toUpperCase(), kinds: /\/(complete|reopen)$/i.test(path) ? ['rooms', 'stock'] : ['rooms'] }
+  // 組（[A-Z]{4,8}）は当たれば必ずある
+  if (r) return { code: r[1]!.toUpperCase(), kinds: /\/(complete|reopen)$/i.test(path) ? ['rooms', 'stock'] : ['rooms'] }
   // 段3: 在庫の数（入出庫・完了した棚卸の訂正・過去の棚卸の取込）、発注の記録、申し送り
   const s3 = path.match(/^\/store\/([A-Z]{4,8})\/(movements|history|imports|orders)(\/|$)/i)
   if (s3) {
-    const w = s3[2].toLowerCase()
-    return { code: s3[1].toUpperCase(), kinds: [w === 'orders' ? 'orders' : 'stock'] }
+    const w = s3[2]!.toLowerCase()
+    return { code: s3[1]!.toUpperCase(), kinds: [w === 'orders' ? 'orders' : 'stock'] }
   }
   const m = path.match(/^\/store\/([A-Z]{4,8})\/(tasks|templates|checklists)(\/|$)/i)
   if (!m) return null
-  const kind = m[2].toLowerCase() === 'checklists' ? 'checklists' : 'tasks'
-  return { code: m[1].toUpperCase(), kinds: [kind] }
+  const kind = m[2]!.toLowerCase() === 'checklists' ? 'checklists' : 'tasks'
+  return { code: m[1]!.toUpperCase(), kinds: [kind] }
 }

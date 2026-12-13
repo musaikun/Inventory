@@ -403,7 +403,7 @@ async function _fetch(request, env, ctx) {
           }
         }
 
-        // 店に1本の常時接続（SYNC-2・StoreFeedDO.js）。切符はログインしている端末だけ。つなぐのは切符で
+        // 店に1本の常時接続（SYNC-2・StoreFeedDO.ts）。切符はログインしている端末だけ。つなぐのは切符で
         if (subpath === '/feed/ticket' && request.method === 'POST') {
           if (!env.FEED) return jsonResponse({ code: 'feed_unavailable', error: 'feed unavailable' }, 404, origin, allowedOrigin)
           if (!(await verifyStoreAccess(env.DB, code, request))) {

@@ -42,7 +42,7 @@ CONFIG_SPLIT = "dual"
 [durable_objects]
 bindings = [
   { name = "ROOMS", class_name = "RoomDO" },
-  # 店に1本の常時接続（SYNC-2・StoreFeedDO.js）。「変わった」の知らせだけを流す
+  # 店に1本の常時接続（SYNC-2・StoreFeedDO.ts）。「変わった」の知らせだけを流す
   { name = "FEED", class_name = "StoreFeedDO" }
 ]
 

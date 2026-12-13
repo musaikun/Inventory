@@ -107,7 +107,7 @@ app/src/
 worker/src/
   index.js                  # Cloudflare Worker ルーター
   RoomDO.js                 # Durable Object（WS・在庫・auditLog）
-  StoreFeedDO.js            # 店に1本の常時接続（「変わった」の知らせだけ・SYNC-2）
+  StoreFeedDO.ts            # 店に1本の常時接続（「変わった」の知らせだけ・SYNC-2）
   storeHandler.js           # 店舗データ・D1 クエリ
   authHandler.ts            # 店舗認証
 shared/                     # App と Worker が同じく読む決まり（写しを2つ持たない）
