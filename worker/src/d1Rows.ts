@@ -188,3 +188,15 @@ export interface TaskTemplateRow {
   updated_at: string
   deleted_at: string | null
 }
+
+/** store_history（0001・0012 で作り直し・0014）。棚卸の記録（snapshot_json は表示用の記録） */
+export interface StoreHistoryRow {
+  id: number
+  shop_code: string
+  session_id: string | null
+  snapshot_date: string
+  snapshot_json: string
+  created_at: string
+  revision: number
+  updated_at: string | null
+}

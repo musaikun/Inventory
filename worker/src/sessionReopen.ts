@@ -16,38 +16,68 @@
 //   - オーナー・管理者、または完了させた本人（ルームのホスト）
 import { _now } from './workerUtils.js'
 import { batchWithLog, logStatements } from './changeLog.js'
+import type { SessionRow, StoreHistoryRow } from './d1Rows.js'
+import { getField } from './unknownField.js'
 
 export const REOPEN_DAYS = 3
 const DAY_MS = 86400_000
 
-function _deny(status, code, error) { return { _status: status, code, retryable: false, error } }
+export interface ReopenDeny {
+  _status: number
+  code: string
+  retryable: boolean
+  error: string
+}
+
+function _deny(status: number, code: string, error: string): ReopenDeny { return { _status: status, code, retryable: false, error } }
 
 /** 記録（snapshot）の数から、進行中の在庫の控え（store_inventory の形）を作る */
 // 並びが配列でなければ空（記録はサーバーが作るので普段は配列。崩れた記録で投げて 500 にしない）
-const _arr = v => (Array.isArray(v) ? v : [])
+const _arr = (v: unknown): readonly unknown[] => (Array.isArray(v) ? v : [])
 
-export function reopenInventoryPayload(sessionId, snap, asOfMs, nowMs) {
-  const byItem = new Map()
-  for (const p of _arr(snap?.participants)) for (const it of _arr(p?.items)) if (it?.item) byItem.set(it.item, p.name ?? '')
-  const inventory = {}, recountFlags = {}, notes = {}
-  for (const it of _arr(snap?.items)) {
-    if (!it?.item) continue
-    const at = Number(it.at) > 0 ? Math.min(Number(it.at), asOfMs) : asOfMs
-    if (typeof it.qty === 'number') inventory[it.item] = { qty: it.qty, unit: it.unit ?? '', enteredBy: byItem.get(it.item) ?? '', updatedAt: at }
-    if (it.flagged) recountFlags[it.item] = { by: '', at }
-    if (typeof it.note === 'string' && it.note) notes[it.item] = { text: it.note, by: '', at }
+/** 進行中の在庫の控え（store_inventory.inventory_json の形）。単位・入れた人は記録の値のまま */
+export interface ReopenPayload {
+  sessionId: string
+  inventory: Record<string, { qty: number, unit: unknown, enteredBy: unknown, updatedAt: number }>
+  recountFlags: Record<string, { by: string, at: number }>
+  notes: Record<string, { text: string, by: string, at: number }>
+  removedAt: Record<string, never>
+  savedAt: number
+}
+
+/** snap は記録（store_history.snapshot_json を解いたもの。確かめる前）。品目名は物の鍵にする（JS と同じく文字にして） */
+export function reopenInventoryPayload(sessionId: string, snap: unknown, asOfMs: number, nowMs: number): ReopenPayload {
+  const byItem = new Map<unknown, unknown>()
+  for (const p of _arr(getField(snap, 'participants'))) {
+    for (const it of _arr(getField(p, 'items'))) {
+      const item = getField(it, 'item')
+      if (item) byItem.set(item, getField(p, 'name') ?? '')
+    }
+  }
+  const inventory: ReopenPayload['inventory'] = {}, recountFlags: ReopenPayload['recountFlags'] = {}, notes: ReopenPayload['notes'] = {}
+  for (const it of _arr(getField(snap, 'items'))) {
+    const item = getField(it, 'item')
+    if (!item) continue
+    const key = String(item)
+    const rawAt = getField(it, 'at')
+    const at = Number(rawAt) > 0 ? Math.min(Number(rawAt), asOfMs) : asOfMs
+    const qty = getField(it, 'qty')
+    if (typeof qty === 'number') inventory[key] = { qty, unit: getField(it, 'unit') ?? '', enteredBy: byItem.get(item) ?? '', updatedAt: at }
+    if (getField(it, 'flagged')) recountFlags[key] = { by: '', at }
+    const note = getField(it, 'note')
+    if (typeof note === 'string' && note) notes[key] = { text: note, by: '', at }
   }
   return { sessionId, inventory, recountFlags, notes, removedAt: {}, savedAt: nowMs }
 }
 
-/**
- * @param {{ name?: string, id?: string, admin?: boolean }} who 再開する人
- */
-export async function handleSessionReopen(db, code, sessionId, who = {}, nowMs = Date.now()) {
+/** who は再開する人 */
+export async function handleSessionReopen(
+  db: D1Database, code: string, sessionId: string, who: { name?: string, id?: string, admin?: boolean } = {}, nowMs: number = Date.now(),
+): Promise<ReopenDeny | { ok: true, session: { id: string, type: 'stock', status: 'active', reopenedAt: string, reopenAsOf: string | null } }> {
   const s = await db.prepare(`
     SELECT id, type, status, ended_at, import_batch_id, completed_by_id, reopen_as_of
     FROM sessions WHERE id = ? AND shop_code = ? AND deleted_at IS NULL
-  `).bind(sessionId, code).first()
+  `).bind(sessionId, code).first<Pick<SessionRow, 'id' | 'type' | 'status' | 'ended_at' | 'import_batch_id' | 'completed_by_id' | 'reopen_as_of'>>()
   if (!s) return _deny(404, 'session_not_found', 'セッションが見つかりません')
   if (s.type === 'order' || s.import_batch_id) return _deny(409, 'not_reopenable', '再開できるのは棚卸だけです')
   if (s.status !== 'completed') return _deny(409, 'not_completed', 'この棚卸は完了していません')
@@ -64,14 +94,14 @@ export async function handleSessionReopen(db, code, sessionId, who = {}, nowMs =
       AND import_batch_id IS NULL AND id <> ? AND ended_at > ?
   `).bind(code, sessionId, s.ended_at ?? '').first()
   const hist = await db.prepare('SELECT snapshot_json FROM store_history WHERE shop_code = ? AND session_id = ?')
-    .bind(code, sessionId).first()
-  let snap = null
+    .bind(code, sessionId).first<Pick<StoreHistoryRow, 'snapshot_json'>>()
+  let snap: unknown = null
   try { snap = hist ? JSON.parse(hist.snapshot_json) : null } catch (_) { snap = null }
-  if (newer || snap?.locked === true) return _deny(409, 'reopen_locked', 'このあとに別の棚卸を完了しているため、再開できません')
-  if (!snap?.items?.length) return _deny(409, 'record_missing', 'この棚卸の記録が見つからないため、再開できません')
+  if (newer || getField(snap, 'locked') === true) return _deny(409, 'reopen_locked', 'このあとに別の棚卸を完了しているため、再開できません')
+  if (!getField(getField(snap, 'items'), 'length')) return _deny(409, 'record_missing', 'この棚卸の記録が見つからないため、再開できません')
   const other = await db.prepare(`
     SELECT type FROM sessions WHERE shop_code = ? AND status <> 'completed' AND deleted_at IS NULL AND id <> ? LIMIT 1
-  `).bind(code, sessionId).first()
+  `).bind(code, sessionId).first<Pick<SessionRow, 'type'>>()
   if (other) {
     return _deny(409, 'active_exists', `進行中の${other.type === 'order' ? '発注' : '棚卸'}があります。完了するか破棄してから再開してください`)
   }
@@ -82,10 +112,10 @@ export async function handleSessionReopen(db, code, sessionId, who = {}, nowMs =
   const stillDone = "EXISTS (SELECT 1 FROM sessions x WHERE x.id = ? AND x.shop_code = ? AND x.status = 'completed' AND x.deleted_at IS NULL)"
   // 記録帳（REC-001 段2）: 再開したこと。この再開の控えが書けたときだけ
   const ledger = who.id || who.name
-    ? logStatements(db, code, { id: who.id, name: who.name }, [{ target: 'session', targetId: sessionId, action: 'reopen', changes: { type: [null, 'stock'], date: [null, snap.date ?? null] } }], now,
+    ? logStatements(db, code, { id: who.id, name: who.name }, [{ target: 'session', targetId: sessionId, action: 'reopen', changes: { type: [null, 'stock'], date: [null, getField(snap, 'date') ?? null] } }], now,
       { sql: 'SELECT 1 FROM session_reopens WHERE shop_code = ? AND session_id = ? AND reopened_at = ? AND reopened_by_id = ?', binds: [code, sessionId, now, who.id ?? ''] })
     : []
-  let results
+  let results: D1Result[]
   try {
     results = await batchWithLog(db, [
       db.prepare(`
@@ -109,7 +139,7 @@ export async function handleSessionReopen(db, code, sessionId, who = {}, nowMs =
       `).bind(now, sessionId, code),
     ], ledger)
   } catch (e) {
-    console.error('[sessionReopen] reopen failed:', code, sessionId, e?.message ?? e)
+    console.error('[sessionReopen] reopen failed:', code, sessionId, getField(e, 'message') ?? e)
     return { _status: 503, code: 'reopen_failed', retryable: true, error: '再開できませんでした' }
   }
   if (results?.[3]?.meta?.changes !== 1) return _deny(409, 'not_completed', 'この棚卸は完了していません')
