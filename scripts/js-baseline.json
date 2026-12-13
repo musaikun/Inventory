@@ -312,7 +312,6 @@
   "worker/src/checklistHandler.js",
   "worker/src/configStore.js",
   "worker/src/constants.js",
-  "worker/src/credentials.js",
   "worker/src/errorLog.js",
   "worker/src/exportHandler.js",
   "worker/src/imageHandler.js",
