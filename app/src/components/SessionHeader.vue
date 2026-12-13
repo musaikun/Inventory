@@ -13,7 +13,7 @@ const props = defineProps({
   canDiscard: { type: Boolean, default: false },
   actNoun: { type: String, default: '棚卸' },
   sessionPaused: { type: Boolean, default: false },
-  sessionElapsed: { type: String, default: null },   // 1分未満は null
+  sessionElapsed: { type: [String, null], default: null },   // 1分未満は null
   dateStr: { type: String, default: '' },
   soloRoom: { type: Boolean, default: false },
   historyMembers: { type: Array, default: () => [] },

@@ -39,7 +39,7 @@ export function useSessionFlow({
   openUpgrade, practiceMode, queueConfigSave, recountOpen, showSync, showToast, soloRoom,
 }) {
   const { config, dictionary, masterDict, setEmptyList } = useConfig()
-  const { inventory, isCompleted } = useInventory()
+  const { inventory, isCompleted, recountFlags } = useInventory()
   const {
     pendingSession, completionBusy, touch: touchSession, captureLifecycle, isLifecycleStale, clear: clearSession,
   } = useSession()
@@ -274,6 +274,10 @@ export function useSessionFlow({
   const feedbackPrompts = ref(null)
   function openFeedback() { feedbackPrompts.value?.openFeedback() }
 
+  // 表の開いた区分を覚える鍵（セッションごと）と、「あとで数える」のスワイプ（棚卸の画面の template から移した）
+  const openStateKey = computed(() => pendingSession.value?.id ?? '')
+  function onSwipeLater(item) { onToggleRecountFlag(item, !recountFlags[item]) }
+
   // ── 棚卸・発注の画面へ渡す（components/SessionScreen.vue・composables/sessionScreenContext.js）──────────
   provideSessionScreen({
     _todayStr, actNoun, approveItemAdd, approvedAddItem, canDiscardFromMenu, carriedStock, completedAtDisplay,
@@ -284,8 +288,8 @@ export function useSessionFlow({
     onConfirmNavigate, onConfirmRevert, onCreateRoomFromMain, onDeleteConfigItem, onDiscardBtn, onEditSave, onExport, onForceStop,
     onHomeBtn, onItemEditDeleted, onItemEditSaved, onItemNote, onResolveConflict, onSearchFocus,
     onSessionItemAdded, onSessionItemFormClose, onSessionItemRequest, onSessionItemUnhide, onSessionItemUseExisting,
-    onStartNew, onSwipeZero, onTableTap, onTableUpdate, onTextSearch, onToggleRecountFlag, onUndone, onVoiceButtonTap,
-    openMemberHistory, openMyHistory, practiceMode, recountOpen, rejectItemAdd, reopenInfo, reopenMovesOpen,
+    onStartNew, onSwipeLater, onSwipeZero, onTableTap, onTableUpdate, onTextSearch, onToggleRecountFlag, onUndone, onVoiceButtonTap,
+    openMemberHistory, openMyHistory, openStateKey, practiceMode, recountOpen, rejectItemAdd, reopenInfo, reopenMovesOpen,
     sessionElapsed, sessionPaused, showChat, showSync, showToast, soloRoom, startEditItem,
   })
 
