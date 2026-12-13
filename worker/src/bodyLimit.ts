@@ -6,7 +6,7 @@ import { BODY_SLACK_BYTES, MAX_CONFIG_TOTAL_BYTES, MAX_PAYLOAD_BYTES, MAX_SMALL_
 import { IMAGE_UPLOAD_MAX_BYTES } from './imageHandler.js'
 
 const STORE = '^/store/[^/]+'
-export const BODY_LIMITS = [
+export const BODY_LIMITS: readonly (readonly [RegExp, number])[] = [
   [new RegExp(`${STORE}/config(/patch)?$`), MAX_CONFIG_TOTAL_BYTES + BODY_SLACK_BYTES],
   [new RegExp(`${STORE}/images$`), IMAGE_UPLOAD_MAX_BYTES],
   [/^\/(auth|staff)\//, MAX_SMALL_BODY_BYTES],
@@ -15,22 +15,39 @@ export const BODY_LIMITS = [
 ]
 export const DEFAULT_BODY_BYTES = MAX_PAYLOAD_BYTES + BODY_SLACK_BYTES
 
-export function bodyLimitFor(path) {
+export function bodyLimitFor(path: string): number {
   return BODY_LIMITS.find(([re]) => re.test(path))?.[1] ?? DEFAULT_BODY_BYTES
 }
 
+/** 断るときの本文（_status は入口が応答の状態にして消す） */
+export interface BodyError {
+  _status: number
+  code: string
+  error: string
+}
+/** 本文を読んだ結果。body は確かめる前 */
+export interface BodyRead {
+  body?: unknown
+  error?: BodyError
+}
+interface Capped {
+  bytes?: Uint8Array | null
+  error?: BodyError
+  skip?: boolean
+}
+
 // 呼ぶたびに新しく作る（resultResponse が _status を消すので、使い回すと2回目から 200 になる）
-const TOO_LARGE = () => ({ _status: 413, code: 'payload_too_large', error: 'リクエストデータが大きすぎます' })
-const BAD_JSON = () => ({ _status: 400, code: 'invalid_json', error: 'JSONが不正です' })
+const TOO_LARGE = (): BodyError => ({ _status: 413, code: 'payload_too_large', error: 'リクエストデータが大きすぎます' })
+const BAD_JSON = (): BodyError => ({ _status: 400, code: 'invalid_json', error: 'JSONが不正です' })
 
 /** 本文を maxBytes まで読む。{ bytes } ／ { error }（超えた・読めない）／ { skip }（流れを持たない試験の偽物） */
-async function readCapped(request, maxBytes) {
+async function readCapped(request: Request, maxBytes: number): Promise<Capped> {
   const declared = Number(request.headers.get('Content-Length') ?? '')
   if (Number.isFinite(declared) && declared > maxBytes) return { error: TOO_LARGE() }
   if (!request.body) return { bytes: null }
   if (typeof request.body.getReader !== 'function') return { skip: true }
   const reader = request.body.getReader()
-  const chunks = []
+  const chunks: Uint8Array[] = []
   let total = 0
   try {
     while (true) {
@@ -56,7 +73,7 @@ async function readCapped(request, maxBytes) {
 }
 
 /** 入口の検査。{ request }（読んだ本文を詰め直した要求）／ { error }（413） */
-export async function guardBody(request, path) {
+export async function guardBody(request: Request, path: string): Promise<{ request?: Request, error?: BodyError }> {
   if (request.method === 'GET' || request.method === 'HEAD' || request.method === 'OPTIONS') return { request }
   const r = await readCapped(request, bodyLimitFor(path))
   if (r.error) return { error: r.error }
@@ -65,7 +82,7 @@ export async function guardBody(request, path) {
 }
 
 /** JSON の本文を maxBytes まで読んで解く。{ body } ／ { error } */
-export async function readJsonBodyWithLimit(request, maxBytes) {
+export async function readJsonBodyWithLimit(request: Request, maxBytes: number): Promise<BodyRead> {
   const r = await readCapped(request, maxBytes)
   if (r.error) return { error: r.error }
   if (r.skip) {
@@ -77,6 +94,7 @@ export async function readJsonBodyWithLimit(request, maxBytes) {
     } catch (_) { return { error: BAD_JSON() } }
   }
   try {
-    return { body: JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(r.bytes ?? new Uint8Array())) }
+    // ignoreBOM: false は既定の値（workers-types の型が両方を求める）
+    return { body: JSON.parse(new TextDecoder('utf-8', { fatal: true, ignoreBOM: false }).decode(r.bytes ?? new Uint8Array())) }
   } catch (_) { return { error: BAD_JSON() } }
 }

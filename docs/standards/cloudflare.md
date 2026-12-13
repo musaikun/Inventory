@@ -27,7 +27,7 @@ Pantops のサーバーは全部 Cloudflare（Workers・Durable Objects・D1・P
 | W1 | `compatibility_date` を定期的に今日の日付へ上げる（四半期ごと目安・独自）。上げるときは compatibility flags の変更点を読み、E2E を通す | 新しい API・修正は新しい日付でしか入らない。文書は今の動作しか書かない | ✗ `2025-01-01`（CF-001） |
 | W2 | `nodejs_compat` を付ける | Node の組み込みに頼るライブラリが動く | ✓ |
 | W3 | 秘密の値は `wrangler secret put`。`wrangler.toml` とコードに書かない。秘密でない設定は `[vars]` | 漏れ・履歴に残る | ✓ |
-| W4 | 本文を丸ごと読む API（JSON）は、読む前に大きさの上限を決める | 128MB のメモリ上限で落ちる。読みたくない量を読まない | ✓ 入口の `guardBody`（`bodyLimit.js`・SEC-05）が全経路で上限まで読んで超えたら 413 |
+| W4 | 本文を丸ごと読む API（JSON）は、読む前に大きさの上限を決める | 128MB のメモリ上限で落ちる。読みたくない量を読まない | ✓ 入口の `guardBody`（`bodyLimit.ts`・SEC-05）が全経路で上限まで読んで超えたら 413 |
 | W5 | 応答に関わる Promise は `await`。応答の後でよい処理だけ `ctx.waitUntil()`（30秒以内）。`ctx` を分割代入しない | 待たない Promise は途中で捨てられ、エラーも消える | ✓（目で確認。JS では lint で機械的に見られない） |
 | W6 | リクエストごとの状態をモジュールの変数に置かない | isolate は使い回され、別のリクエストへ漏れる | ✓ 例外あり（下の「例外」） |
 | W7 | 他の Cloudflare 製品は binding で呼ぶ（REST API を使わない） | 同じプロセスの中で呼べる・認証が要らない | ✓ |

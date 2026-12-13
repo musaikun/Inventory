@@ -9,6 +9,7 @@ import { clientIp, isIpBlocked, recordIpFail } from './rateLimiter.js'
 import { verifyAuth } from './authHandler.js'
 import { normalizeErrors, recordErrors, ERROR_KEEP_DAYS } from './errorLog.js'
 import { safeEqualText } from './safeCompare.js'
+import type { BodyRead } from './bodyLimit.js'
 
 const MAX_ROWS = 50
 
@@ -16,11 +17,6 @@ const MAX_ROWS = 50
 export interface OpsResult {
   status: number
   body: Record<string, unknown>
-}
-/** 本文を上限まで読んだ結果（bodyLimit の readJsonBodyWithLimit）。body は確かめる前 */
-export interface BodyRead {
-  body?: unknown
-  error?: { _status?: number } & Record<string, unknown>
 }
 
 /** 本文の errors（本文が物でなければ無い） */

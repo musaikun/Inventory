@@ -307,7 +307,6 @@
   "worker/src/activityHandler.js",
   "worker/src/auditSeal.js",
   "worker/src/authHandler.js",
-  "worker/src/bodyLimit.js",
   "worker/src/changeLog.js",
   "worker/src/checklistHandler.js",
   "worker/src/configStore.js",
