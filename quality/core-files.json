@@ -17,7 +17,7 @@
     "worker/src/inventoryLines.ts",
     "worker/src/ledgerSeal.js",
     "worker/src/moneyGuard.ts",
-    "worker/src/rateLimiter.js",
+    "worker/src/rateLimiter.ts",
     "worker/src/safeCompare.ts",
     "worker/src/tokenRotation.js",
     "worker/src/validate.ts"
