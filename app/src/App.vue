@@ -24,10 +24,9 @@ import {
   setSessionEndedCallback, setNewSessionStartedCallback, setResetConfigCallback,
   setExpectedSessionId, myRecordId, broadcastNote, registerNotesGetter, setNoteCallbacks,
   setOrderCallbacks, setOrdersSnapshotCallback, registerOrdersGetter,
-  broadcastOrderUpdate, broadcastOrderRemove,
   broadcastUpdate, broadcastRemove, broadcastDone, broadcastUndone, broadcastConfig,
   broadcastSessionEnd, broadcastSessionStart, broadcastRecountFlag,
-  dismissConflict, broadcastTyping, typingMap, lockedIngredients, broadcastMessage,
+  dismissConflict, typingMap, lockedIngredients, broadcastMessage,
   markMessagesRead, addLocalAuditEntry, clearAuditLog, mergeAuditLog, setAuditEntryCallback, restoreSession,
   getSavedGuestSession, discardSavedSession,
   hasHostToken, dissolveRoomRemote,
@@ -112,6 +111,7 @@ import { useBackButton } from './composables/useBackButton.js'
 import { PAGE_VIEWS, usePageReturn } from './composables/pageReturn.js'
 import { useViewIn } from './composables/useViewIn.js'
 import { useItemSearch } from './composables/useItemSearch.js'
+import { useQuantityConfirm } from './composables/useQuantityConfirm.js'
 import {
   sessionMode, confirmState, candidateState, pendingCandidates, searchText, searchStatus, itemForm,
   showBarcode, lastBarcode, pendingGuestRequest, orderDraft, orderNone, conflictQueue, resetSessionScreenState,
@@ -126,7 +126,7 @@ import MemberHistoryModal from './components/MemberHistoryModal.vue'
 import DesktopNav from './components/DesktopNav.vue'
 import { useDesktopShell } from './composables/useDesktopShell.js'
 import { track } from './utils/analytics.js'
-import { canJoinRoom, FREE_DEVICE_LIMIT, canAddItem, FREE_ITEM_LIMIT, isProReviewEnvironment } from './utils/planLimits.js'
+import { canJoinRoom, FREE_DEVICE_LIMIT, isProReviewEnvironment } from './utils/planLimits.js'
 import { isTwaApp } from './utils/appMode.js'
 
 // 棚卸・発注の画面が分け合う状態は App を開くたびに初めの値へ戻す（モジュールに置いたので、前に開いた App の値が残らないように）
@@ -140,7 +140,7 @@ const { needRefresh, updateServiceWorker } = useRegisterSW({ immediate: true })
 const proReviewBuild = isProReviewEnvironment()
 
 // ── Config（動的品目リスト）────────────────────────────────────────────────────
-const { config, dictionary, masterDict, registerAlias, clearConfig, loadSampleData, setEmptyList, snapshotConfig, restoreConfigSnapshot, addItem, updateConfigItem, removeConfigItem, setItemCategory, setItemExtras, setItemTag, hideItem, unhideItem, hideItems, unhideItems, serializeConfigData, markHideCandidate } = useConfig()
+const { config, dictionary, masterDict, clearConfig, loadSampleData, setEmptyList, snapshotConfig, restoreConfigSnapshot, addItem, updateConfigItem, removeConfigItem, setItemExtras, setItemTag, hideItem, unhideItem, hideItems, unhideItems, serializeConfigData, markHideCandidate } = useConfig()
 
 // ── Inventory ──────────────────────────────────────────────────────────────────
 const {
@@ -2511,7 +2511,8 @@ const {
   _walkRegister, continuousMode, isListening, stopVoice, onVoiceButtonTap, onForceStop, _restartIfContinuous, onSearchFocus, onTextSearch,
 } = useItemSearch({
   config, dictionary, masterDict, candidateState, searchText, searchStatus, searchInputRef,
-  syncActive, syncIsHost, pendingGuestRequest, openConfirm, openUpgrade, showToast,
+  syncActive, syncIsHost, pendingGuestRequest, openUpgrade, showToast,
+  openConfirm: (...a) => openConfirm(...a),   // useQuantityConfirm が下で作る（声を止めるためにこちらを先に作る）
   openItemForm: (v) => { itemForm.value = v },
 })
 
@@ -2566,175 +2567,15 @@ function onCandidateCreate() {
 const tapContinuous = true
 try { localStorage.removeItem(STORAGE_KEYS.tapContinuous) } catch (_) {}
 
-// ── Confirm modal ──────────────────────────────────────────────────────────────
-// source: 'search'（テキスト/音声）| 'table'（棚卸表タップ）
-function openConfirm(ingredient, qty, unit, source = 'search', opts = {}) {
-  // TR行がfocusを持ったままだとEnterキーがTRの@keydownとModalのhandleKeydown
-  // 両方に発火し、確定と同時に openConfirm(A) が再度呼ばれるバグを防ぐ
-  document.activeElement?.blur()
-  // 数値入力モーダル中は音声認識を止める（確定/キャンセル後に _restartIfContinuous が再開する）
-  if (isListening.value) stopVoice()
-
-  if (syncActive.value && typingMap[ingredient]) {
-    const who = typingMap[ingredient].name || '他のメンバー'
-    showToast(`「${ingredient}」は${who}が入力中です`, 2500, 'warning')
-    return
-  }
-  if (conflictQueue.value.some(c => c.ingredient === ingredient) || lockedIngredients.has(ingredient)) {
-    showToast(`「${ingredient}」の競合を先に解決してください`, 2500, 'warning')
-    return
-  }
-
-  // PDF登録済みの単位・ジャンルを優先し、ロック状態にする
-  const configUnit     = config.units?.[ingredient]
-  const configCategory = config.categories?.[ingredient]
-  const isOrder = sessionMode.value === 'order'
-  const draft   = orderDraft.value[ingredient]
-  confirmState.value = {
-    ingredient,
-    // 入力済みの在庫は欄に入れない（入力済みとして別に出す。開いただけで「足す」に見えた・2026-10-17）
-    qty:            qty,
-    unit:           configUnit || unit || '',
-    unitLocked:     !!configUnit,
-    category:       configCategory || '',
-    categoryLocked: !!configCategory,
-    source,
-    lotSize:        config.lotSizes?.[ingredient] ?? '',
-    isNew:          !!opts.isNew,
-    orderMode:      isOrder,
-    orderLot:       isOrder ? effectiveLot(config.lotSizes?.[ingredient]) : 1,
-    initialOrderQty: isOrder ? (draft?.orderQty ?? null) : null,
-    replenish:      isOrder ? _replenishFor(ingredient) : null,
-  }
-  if (syncActive.value) {
-    broadcastTyping(ingredient, true)
-    _startTypingKeepalive(ingredient)
-  }
-}
-
-let _typingKeepaliveTimer = null
-function _startTypingKeepalive(ingredient) {
-  clearInterval(_typingKeepaliveTimer)
-  _typingKeepaliveTimer = setInterval(() => {
-    if (syncActive.value && confirmState.value?.ingredient === ingredient) {
-      broadcastTyping(ingredient, true)
-    } else {
-      clearInterval(_typingKeepaliveTimer)
-      _typingKeepaliveTimer = null
-    }
-  }, 7000)
-}
-function _stopTypingKeepalive() {
-  clearInterval(_typingKeepaliveTimer)
-  _typingKeepaliveTimer = null
-}
-
-// 確定後の画面遷移（検索欄クリア/フォーカス・バーコード再開・候補の続き）
-function _finishConfirmNav(source) {
-  searchText.value   = ''
-  searchStatus.value = ''
-  if (source === 'table') {
-    _stopTypingKeepalive()
-    confirmState.value = null
-    const next = _tapNextItem
-    _tapNextItem = null
-    if (tapContinuous && next && !inputLocked.value) {
-      nextTick(() => _openTableConfirm(next))
-      return
-    }
-    _restartIfContinuous()
-    return
-  } else if (pendingCandidates.value) {
-    _stopTypingKeepalive()
-    candidateState.value = { ...pendingCandidates.value }
-    pendingCandidates.value = null
-    confirmState.value = null
-  } else if (source === 'barcode') {
-    _stopTypingKeepalive()
-    confirmState.value = null
-    showBarcode.value = true
-    return
-  } else {
-    _stopTypingKeepalive()
-    confirmState.value = null
-    nextTick(() => searchInputRef.value?.focus())
-  }
-  _restartIfContinuous()
-}
-
-// 数量入力の保存本体。次遷移/ナビゲーションは呼び出し側で行う。
-// 戻り値: 'blocked'（競合/上限で保存せず）/ 'skipped'（数量未入力で名前のみ）/ 'saved'
-function _applyConfirm({ ingredient, qty, unit, category, isAdd, isNew }) {
-  _stopTypingKeepalive()
-  if (syncActive.value) broadcastTyping(ingredient, false)
-
-  if (syncActive.value && (lockedIngredients.has(ingredient) || conflictQueue.value.some(c => c.ingredient === ingredient))) {
-    showToast(`「${ingredient}」の競合を先に解決してください`, 2500, 'warning')
-    return 'blocked'
-  }
-
-  // 新規品目: 「新規登録」ボタンが押されて初めてマスタへ追加する（誤登録を防ぐ）
-  if (isNew && !config.order.includes(ingredient)) {
-    if (!canAddItem(config.order.length)) {
-      openUpgrade(`無料プランの上限（${FREE_ITEM_LIMIT}品目）に達しました。上限の緩和は将来提供予定です。`)
-      return 'blocked'
-    }
-    addItem(ingredient, null, category || null, unit || null, null)
-    track('item_added_walk')
-  }
-
-  // モーダルで選んだジャンルを品目マスタへ反映（ロック中＝設定済みは触らない）
-  if (!confirmState.value.categoryLocked && category) setItemCategory(ingredient, category)
-
-  const existing = confirmExisting.value
-
-  // 数量が未入力なら記録はせず、名前だけ登録
-  if (qty === null || qty === undefined) {
-    if (isNew) showToast(`「${ingredient}」を登録しました`)
-    return 'skipped'
-  }
-
-  const rawFinal  = isAdd && existing ? existing.qty + qty : qty
-  const finalQty  = Math.round(rawFinal * 10000) / 10000
-  setItem(ingredient, qty, unit, isAdd, deviceName.value || '名前未設定')
-  markActivity()
-  if (!syncActive.value) {
-    const action = !existing ? 'new' : isAdd ? 'add' : 'overwrite'
-    _localAudit(ingredient, action, isAdd ? qty : finalQty, finalQty, unit)
-  }
-  if (syncActive.value) broadcastUpdate(ingredient, finalQty, unit, deviceName.value || '名前未設定', isAdd && !!existing)
-  showToast(isAdd ? `${ingredient} に追加しました` : `${ingredient} を更新しました`)
-  // 入れた行が畳まれたグループの中に隠れたままにしない（行ができてから開く）
-  nextTick(() => inventoryTableRef.value?.revealItem?.(ingredient))
-  return 'saved'
-}
-
-// 発注確定: 在庫を（入力があれば）反映し、発注下書きへ集約して D1 に保存する。
-function _applyOrderConfirm({ ingredient, stock, orderQty, unit, lot, stockOnly = false }) {
-  // 在庫入力があれば棚卸同様に反映（表に表示・同期）
-  if (stock != null && Number.isFinite(stock)) {
-    setItem(ingredient, stock, unit, false, deviceName.value || '名前未設定')
-    markActivity()
-    if (syncActive.value) broadcastUpdate(ingredient, stock, unit, deviceName.value || '名前未設定', false)
-    else _localAudit(ingredient, inventory[ingredient] ? 'overwrite' : 'new', stock, stock, unit)
-  }
-  // 在庫だけを確定した（発注数に触れていない）: 発注は決めていないので下書きも「発注なし」も変えない（2026-10-17）
-  if (stockOnly) return 'saved'
-  // 発注下書きを更新。発注数0は「発注しない」＝下書きから外す（保留は廃止 2026-09-28）。
-  // 数えた在庫は上の setItem で在庫として残る。
-  const draft = { ...orderDraft.value }
-  if (orderQty > 0) draft[ingredient] = { orderQty, stock: stock ?? null, unit, lot, by: deviceName.value || '' }
-  else delete draft[ingredient]
-  orderDraft.value = draft
-  _setOrderNone(ingredient, !(orderQty > 0))
-  // ルーム接続中は発注数を全端末へ同期（在庫とは別チャネル）。
-  if (syncActive.value) {
-    if (orderQty > 0) broadcastOrderUpdate(ingredient, orderQty, unit, lot, deviceName.value || '名前未設定')
-    else              broadcastOrderRemove(ingredient)
-  }
-  _persistOrderDraft()
-  return 'saved'
-}
+// ── 数量の確認・候補の選択（composables/useQuantityConfirm.js）────────────────────
+const {
+  openConfirm, _applyOrderConfirm, onConfirm, onConfirmNavigate, onCancelConfirm, onConfirmRevert, confirmSlide, confirmCanPrev, confirmCanNext,
+  onCandidateSelect, onCancelCandidate, _openTableConfirm, onTableTap,
+} = useQuantityConfirm({
+  syncActive, inventoryTableRef, searchInputRef, confirmExisting, inputLocked, tapContinuous,
+  isListening, stopVoice, _restartIfContinuous, showToast, openUpgrade, markActivity,
+  _localAudit, _replenishFor, _setOrderNone, _persistOrderDraft,
+})
 
 // ── 発注数の同期（受信・スナップショット・送信ペイロード）─────────────────────
 // リモートからの発注数更新: 下書きへ反映（localStorage のみ保存。D1 は発信元が書く）。
@@ -2791,75 +2632,6 @@ function _upsertOrderRecord() {
   return upsertOrder({ id: _orderId(), date: _todayStr(), sessionId: pendingSession.value?.id ?? null, lines })
 }
 
-function onConfirm(payload) {
-  const source = confirmState.value?.source
-  const r = payload.orderMode ? _applyOrderConfirm(payload) : _applyConfirm(payload)
-  if (r === 'blocked') {
-    confirmState.value = null
-    pendingCandidates.value = null
-    _restartIfContinuous()
-    return
-  }
-  _finishConfirmNav(source)
-}
-
-// 入力モーダルの左右矢印: 現在値を保存してから前/次の品目のモーダルへ移動する
-function onConfirmNavigate({ dir, ...payload }) {
-  const current = confirmState.value?.ingredient
-  const table   = inventoryTableRef.value
-  if (!current || !table) return
-  const target = dir === 'prev' ? table.getPrevVisibleItem(current) : table.getNextVisibleItem(current)
-  if (!target) return   // 端: 移動しない
-  // skip: 何も決めずに移る（発注で、打ちかけの数が何の数か決まっていない）
-  const apply = payload.skip ? 'saved' : payload.orderMode ? _applyOrderConfirm(payload) : _applyConfirm(payload)
-  if (apply === 'blocked') return   // 競合等: 現在のモーダルを維持
-  confirmSlide.value = dir   // 送りは横（品目・在庫のシートと同じ・User 2026-12-05）。下から出し直さない
-  _openTableConfirm(target)
-}
-const confirmSlide = ref('')   // '' | 'next' | 'prev'
-watch(() => confirmState.value?.ingredient ?? null, (v, old) => { if (!v || !old) confirmSlide.value = '' })
-
-const confirmCanPrev = computed(() => {
-  const i = confirmState.value?.ingredient
-  return !!(i && inventoryTableRef.value?.getPrevVisibleItem?.(i))
-})
-const confirmCanNext = computed(() => {
-  const i = confirmState.value?.ingredient
-  return !!(i && inventoryTableRef.value?.getNextVisibleItem?.(i))
-})
-
-function onCancelConfirm() {
-  _stopTypingKeepalive()
-  _tapNextItem = null
-  const wasBarcode = confirmState.value?.source === 'barcode'
-  if (syncActive.value && confirmState.value) broadcastTyping(confirmState.value.ingredient, false)
-  confirmState.value = null
-  pendingCandidates.value = null
-  if (wasBarcode) {
-    // 連続スキャン: キャンセルでもカメラに戻す（カメラを閉じればループ終了）
-    showBarcode.value = true
-    return
-  }
-  _restartIfContinuous()
-}
-
-// 入力済みを未入力に戻す（1個前の値に戻す機能は廃止・「未入力に戻す」に統一）
-function onConfirmRevert() {
-  _stopTypingKeepalive()
-  _tapNextItem = null
-  const ingredient = confirmState.value.ingredient
-  const wasBarcode = confirmState.value?.source === 'barcode'
-  if (syncActive.value) broadcastTyping(ingredient, false)
-  const cur = confirmExisting.value
-  removeItem(ingredient)
-  if (syncActive.value) broadcastRemove(ingredient)
-  else _localAudit(ingredient, 'remove', -(cur?.qty ?? 0), 0, cur?.unit ?? '')
-  showToast(`「${ingredient}」を未入力に戻しました`)
-  confirmState.value = null
-  if (wasBarcode) { showBarcode.value = true; return }
-  _restartIfContinuous()
-}
-
 // 品目編集モーダルの保存（品目名・数量・単位・ジャンル・単価をまとめて更新）
 function onEditSave({ originalName, name, qty, unit, category, price, tagA, tagB }) {
   const n = (name || '').trim()
@@ -2895,37 +2667,6 @@ function onEditSave({ originalName, name, qty, unit, category, price, tagA, tagB
   confirmState.value = null
   markActivity()
   showToast(`「${n}」を更新しました`, 2500, 'success')
-}
-
-// ── Candidate modal ────────────────────────────────────────────────────────────
-function onCandidateSelect(canonical) {
-  const { qty, unit, searchTerm, matched } = candidateState.value
-  const remaining = matched.filter(c => c !== canonical)
-  pendingCandidates.value = remaining.length > 0
-    ? { matched: remaining, searchTerm, qty, unit }
-    : null
-  candidateState.value = null
-  registerAlias(searchTerm, canonical)
-  openConfirm(canonical, qty, unit)
-}
-
-function onCancelCandidate() {
-  candidateState.value = null
-  pendingCandidates.value = null
-  _restartIfContinuous()
-}
-
-// マイクなしで棚卸表から直接タップした場合（qty=null → 数量未入力で確認画面へ）
-// 連続入力用に「次の品目」を開いた時点で確保する（確定後は絞り込みで消える可能性があるため）
-let _tapNextItem = null
-function _openTableConfirm(item) {
-  _tapNextItem = inventoryTableRef.value?.getNextVisibleItem(item) || null
-  openConfirm(item, null, config.units?.[item] || '', 'table')
-}
-function onTableTap(item) {
-  if (inputLocked.value) return
-  confirmSlide.value = ''
-  _openTableConfirm(item)
 }
 
 // ── Table handlers ─────────────────────────────────────────────────────────────
