@@ -101,6 +101,7 @@ import { useConfigSave } from './composables/useConfigSave.js'
 import { useStoreData } from './composables/useStoreData.js'
 import { useInviteJoin } from './composables/useInviteJoin.js'
 import { useBoot } from './composables/useBoot.js'
+import { useDraft } from './composables/useDraft.js'
 import { useInventorySync } from './composables/useInventorySync.js'
 import { useOrderSync, ORDER_DRAFT_PREFIX } from './composables/useOrderSync.js'
 import { useRoomNotices } from './composables/useRoomNotices.js'
@@ -985,7 +986,7 @@ const actNoun = computed(() => sessionMode.value === 'order' ? '発注' : '棚�
 const { showSplash, bootReady, bootProgress } = useBoot({
   currentView, pendingSession, restorePendingSession, _bootKeys, setStaffJoinToken: (v) => { staffJoinToken.value = v }, showToast,
   _askNameAndJoin, _enterStoreLink, _adoptConfigFromD1, _syncHistoryFromD1, _pullMovements, _loadOrderData,
-  _restoreDraftAudit, _restoreAuditFromD1, _restoreInventoryFromD1, _restoreOrderDraft,
+  _restoreDraftAudit: (...a) => _restoreDraftAudit(...a), _restoreAuditFromD1, _restoreInventoryFromD1, _restoreOrderDraft,
 })
 
 // アカウント削除の完了（DeleteAccountModal が既に token/ローカルデータを破棄済み）。
@@ -1043,9 +1044,7 @@ const guestLocked = computed(() => syncActive.value && !syncIsHost.value && gues
 // （再送は同じ body でしか通らない＝編集分は保存されない）。
 const inputLocked = computed(() => isCompleted.value || guestLocked.value || completionBusy.value)
 
-// ── セッション単位の在庫下書き保存（セッション切り替え時のデータ消失防止）────────
-const _DRAFT_PREFIX = 'inv_draft_'
-
+// ── 発注の下書きの復元 ──────────────────────────────────────────────────────────
 // 発注下書きを localStorage から復元（発注セッション再開時）
 function _restoreOrderDraft() {
   try {
@@ -1062,86 +1061,10 @@ function _restoreOrderDraft() {
   } catch (_) { orderNone.value = [] }
 }
 
-function _saveDraft(sessionId) {
-  if (!sessionId) return
-  if (Object.keys(inventory).length === 0 && auditLog.length === 0) return
-  try {
-    localStorage.setItem(_DRAFT_PREFIX + sessionId, JSON.stringify({
-      inv:      { ...inventory },
-      notes:    { ...itemNotes },
-      activeMs: activeTimer.activeMs.value,
-      // 変更履歴はメモリにしか無い。下書きに入れておかないと、退室・再読込のたびに
-      // そこまでの履歴が消え、完了時のスナップショットにも入らない。
-      audit:    [...auditLog],
-    }))
-  } catch (_) {}
-}
-
-/**
- * 完了済みセッションを開き直したときの復元。
- *
- * 完了すると下書きは消える（`_clearDraft`）。同じ日の2回目の棚卸を「続きから」にする以上、
- * **完了したときの姿へ戻す**必要がある。スナップショットは sessionId で引けて、
- * 数量・変更履歴・稼働時間・誰が入れたかを全部持っているので、そこから戻す。
- *
- * 戻さないと、続きのはずが空の在庫と 0 分から始まり、完了したときに前の記録を
- * 上書きしてしまう（スナップショットは sessionId が正本キーなので、同じ枠に入る）。
- */
-function _restoreFromSnapshot(sessionId) {
-  const snap = getSnapshotBySessionId(sessionId)
-  if (!snap) return false
-  if (typeof snap.activeMs === 'number') activeTimer.resume(snap.activeMs)
-  mergeAuditLog(snap.auditLog)
-  // 「誰が・いつ」は participants 側にしか無い。ここで品目へ引き直す
-  const by = new Map()
-  for (const p of snap.participants ?? []) {
-    for (const it of p.items ?? []) by.set(it.item, { name: p.name, at: it.at })
-  }
-  mergeNotes(Object.fromEntries((snap.items ?? []).filter(it => it?.note).map(it => [it.item, { text: it.note, by: '', at: 0 }])))
-  for (const it of snap.items ?? []) {
-    if (it?.qty === null || it?.qty === undefined) continue
-    const a = by.get(it.item)
-    applyRemoteUpdate(it.item, it.qty, it.unit ?? '', a?.name ?? '', a?.at ?? snap.savedAt)
-  }
-  return true
-}
-
-function _restoreDraft(sessionId) {
-  if (!sessionId) return
-  try {
-    const raw = localStorage.getItem(_DRAFT_PREFIX + sessionId)
-    // 下書きが無い＝完了済みを開き直した。完了したときの姿へ戻す
-    if (!raw) { _restoreFromSnapshot(sessionId); return }
-    const saved = JSON.parse(raw)
-    // 新形式 { inv, activeMs } と旧形式（フラットな inventory）の両対応
-    const inv = saved.inv ?? saved
-    if (typeof saved.activeMs === 'number') activeTimer.resume(saved.activeMs)
-    // 変更履歴を先に戻す。applyRemoteUpdate は auditLog を触らないので二重にはならない。
-    mergeAuditLog(saved.audit)
-    mergeNotes(saved.notes)
-    for (const [ingredient, entry] of Object.entries(inv)) {
-      if (!entry || typeof entry.qty === 'undefined') continue
-      applyRemoteUpdate(ingredient, entry.qty, entry.unit ?? '', entry.enteredBy ?? '', entry.updatedAt)
-    }
-  } catch (_) {}
-}
-
-// 変更履歴だけを下書きから戻す。
-// 起動時（再読込）は在庫を useInventory 側の保存から戻すので _restoreDraft を通らない。
-// auditLog はメモリにしか無いため、ここで戻さないと再読込のたびに履歴が空になる。
-function _restoreDraftAudit(sessionId) {
-  if (!sessionId) return
-  try {
-    const raw = localStorage.getItem(_DRAFT_PREFIX + sessionId)
-    if (!raw) return
-    mergeAuditLog(JSON.parse(raw)?.audit)
-  } catch (_) {}
-}
-
-function _clearDraft(sessionId) {
-  if (!sessionId) return
-  try { localStorage.removeItem(_DRAFT_PREFIX + sessionId) } catch (_) {}
-}
+// ── 棚卸の下書き（composables/useDraft.js）──────────────────────────────────────
+const { _saveDraft, _restoreFromSnapshot, _restoreDraft, _restoreDraftAudit, _clearDraft } = useDraft({
+  currentView, pendingSession, activeTimer, auditLog, touchSession,
+})
 
 // セッション削除時は対応するスナップショット（分析データ）も削除する。
 // 残しておくと在庫分析の対象として選べてしまうため、履歴からも消す。
@@ -1174,18 +1097,6 @@ function _startDateOf(s) {
   const t = s?.startedAt ? new Date(s.startedAt) : null
   return t && !Number.isNaN(t.getTime()) ? localDateKey(t) : null
 }
-
-// 入力中の品目数を D1 に保存（active）。直列化・確定後の無視は useSession が担当
-let _draftSaveTimer = null
-watch(filledCount, (count) => {
-  if (currentView.value !== 'session' || isCompleted.value) return
-  touchSession(count)
-  // 在庫変更のたびに下書きをローカル保存（ブラウザクラッシュ時の保護）
-  clearTimeout(_draftSaveTimer)
-  _draftSaveTimer = setTimeout(() => {
-    if (pendingSession.value?.id) _saveDraft(pendingSession.value.id)
-  }, 2000)
-})
 
 // ── 進行中在庫の D1 永続化（端末紛失・キャッシュ消去からの復旧用）─────────────────
 // デバウンス保存。同期中はホストのみ書き込み（競合回避）、ソロは本人が書き込む。
