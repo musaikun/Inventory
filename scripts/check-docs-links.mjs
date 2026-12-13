@@ -4,6 +4,7 @@
 // 外部URLは対象外。
 // あわせて AGENTS.md「主要ファイル」のツリーに載ったファイルが実在するか、
 // セッション記録（docs/quality-foundation/sessions/）のファイル名が決まった形か（D-033）を見る。
+// 芯のファイルの台帳（quality/core-files.json）に載ったファイルが実在するかも見る。
 // 文書に書いた数値のすぐ後に定数の名前（`MAX_AUDIT_LOG` か <!-- MAX_AUDIT_LOG -->）があれば、
 // worker/src/constants.js（.ts でも可）の値と同じかも見る（値を変えて文書を直し忘れると落ちる）。
 // Worker の経路（入口 = wrangler.toml の main）が全部 docs/api-design.md に載っているかも見る（経路の読み方は check-api-contract.mjs と同じ）。
@@ -71,6 +72,13 @@ else {
     if (name.endsWith('/')) { stack[depth] = name; continue }
     if (!existsSync(join(root, path))) broken.push(`AGENTS.md 主要ファイル: ${path} が無い`)
   }
+}
+
+// 芯のファイルの台帳（quality/core-files.json・QA-03 のカバレッジの範囲）。改名して直し忘れると、
+// カバレッジの include が何にも当たらず、そのファイルが黙って範囲から抜ける（TS-001 で .js → .ts に移すとき）
+const CORE = 'quality/core-files.json'
+for (const f of JSON.parse(readFileSync(join(root, CORE), 'utf8')).files) {
+  if (!existsSync(join(root, f))) broken.push(`${CORE}: ${f} が無い（改名したら台帳も直す）`)
 }
 
 // セッション記録のファイル名: YYYY-MM-DD-HHMM-<slug>.md（UTC・slugは英小文字・数字・ハイフン）
