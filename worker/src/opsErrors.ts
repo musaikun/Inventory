@@ -8,6 +8,7 @@
 import { clientIp, isIpBlocked, recordIpFail } from './rateLimiter.js'
 import { verifyAuth } from './authHandler.js'
 import { normalizeErrors, recordErrors, ERROR_KEEP_DAYS } from './errorLog.js'
+import { safeEqualText } from './safeCompare.js'
 
 const MAX_ROWS = 50
 
@@ -40,23 +41,14 @@ export async function handleErrorReport(db: D1Database, request: Request, readBo
   return { status: 200, body: { ok: true, recorded: n } }
 }
 
-/** 長さに関係なく同じ時間で比べる（鍵の先頭から当てていく攻撃を防ぐ） */
-async function _sameKey(a: string, b: string): Promise<boolean> {
-  const enc = new TextEncoder()
-  const [x, y] = await Promise.all([a, b].map(s => crypto.subtle.digest('SHA-256', enc.encode(s))))
-  const u = new Uint8Array(x!), v = new Uint8Array(y!)   // 2つ渡したので2つ返る
-  let diff = 0
-  for (let i = 0; i < u.length; i++) diff |= u[i]! ^ v[i]!   // 添字は長さの内（?? の分岐は足さない）
-  return diff === 0
-}
-
 export async function handleOpsErrors(env: Env, request: Request, url: URL): Promise<OpsResult> {
   const key = env.OPS_READ_KEY
   if (!key) return { status: 404, body: { error: 'Not Found' } }
   const ip = clientIp(request)
   if (await isIpBlocked(env.DB, ip, 'ops')) return { status: 429, body: { error: '時間をおいてください' } }
   const given = request.headers.get('X-Ops-Key') ?? ''
-  if (!given || !(await _sameKey(given, key))) {
+  // 長さに関係なく同じ時間で比べる（鍵の先頭から当てていく攻撃を防ぐ。safeCompare・W10）
+  if (!given || !(await safeEqualText(given, key))) {
     await recordIpFail(env.DB, ip, 'ops', { quiet: true })
     return { status: 401, body: { error: '鍵が違います' } }
   }
