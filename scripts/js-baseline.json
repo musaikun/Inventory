@@ -302,7 +302,6 @@
   "app/src/utils/storageKeys.js",
   "app/src/workers/spreadsheetImport.worker.js",
   "shared/bugPatterns.mjs",
-  "shared/configPatch.js",
   "worker/src/RoomDO.js",
   "worker/src/StoreFeedDO.js",
   "worker/src/accountDeletion.js",
