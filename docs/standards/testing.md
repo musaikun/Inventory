@@ -31,7 +31,7 @@ develop の画面は本番として使っている。CI は本番へ出す前の
 
 | 種類 | どこ | 何を守るか |
 |---|---|---|
-| 芯の unit | `worker` の全テスト、`app` の `npm run test:gate`（`src/components/**` 以外。`src/App.*.test.js` は App.vue の分割（TS-001 の段階A）の間だけ関門に入れる → D-073） | データの整合性・CRUD、権限、計算、取込、同期の組み立て、記録 |
+| 芯の unit | `worker` の全テスト、`app` の `npm run test:gate`（`src/components/**` と `src/App.*.test.js` 以外） | データの整合性・CRUD、権限、計算、取込、同期の組み立て、記録 |
 | 芯の E2E | `e2e/tests/core/`（画面を通さず HTTP・WebSocket で Worker を叩く） | 認証・トークン、他の店のデータが見えないこと、同期のやりとり、記録の封、変更の記録、書き出し、時計 |
 | 画面の最小確認 | `e2e/tests/smoke.spec.js`（2本） | 起動する、登録→棚卸を数えて完了→別の端末でログインできる |
 | 名前の定義漏れ | ESLint の `no-undef` だけ（`app/eslint.config.mjs`・`worker/eslint.config.mjs`・`shared/eslint.config.mjs`。shared は worker の lint から回る）。`app` の `test:gate`・`worker` の `npm test` の先頭で回る（User 2026-12-06） | 掃除で消した import の名前がまだ使われていて、画面は開けても押すと止まる（TEST-003 の再読み込みの不具合） |
@@ -59,7 +59,7 @@ develop の画面は本番として使っている。CI は本番へ出す前の
 
 ## 関門の外に置くもの（MUST）
 
-- **画面に基づくテスト**（`app` の `src/components/**`・`src/App.*.test.js`（段階A の間は関門）、`e2e/tests/` の core と smoke 以外）は、
+- **画面に基づくテスト**（`app` の `src/components/**`・`src/App.*.test.js`、`e2e/tests/` の core と smoke 以外）は、
   `ui-tests` job で回し、落ちても deploy を止めない（独自）
 - 落ちたら放置しない。その画面が変わったならテストを消す、変わっていないなら直す、のどちらかを決めて task に書く
 - 機能が確定した画面は、User の判断で smoke（関門）へ移してよい

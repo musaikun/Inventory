@@ -4,53 +4,23 @@ import FeedbackPrompts from './components/FeedbackPrompts.vue'
 import ChatNotifBanner from './components/ChatNotifBanner.vue'
 import OnboardingGuide from './components/OnboardingGuide.vue'
 import CsvExportConfirm from './components/CsvExportConfirm.vue'
-import { ref, computed, watch, watchEffect, nextTick, defineAsyncComponent } from 'vue'
+import { ref, computed, defineAsyncComponent } from 'vue'
 import { useRegisterSW } from 'virtual:pwa-register/vue'
 import { useInventory } from './composables/useInventory.js'
-import { localDateKey } from './utils/localDate.js'
-import { toEpochMs } from './services/participantStats.js'
-import { useConfig, setItemAddSession } from './composables/useConfig.js'
-import { useHistory } from './composables/useHistory.js'
 import { useActiveTimer } from './composables/useActiveTimer.js'
-import {
-  useSync,
-  myRecordId,
-  broadcastUpdate, broadcastRemove, broadcastUndone, broadcastConfig,
-  typingMap, lockedIngredients,
-  markMessagesRead, clearAuditLog,
-  broadcastItemAddRequest,
-  pendingItemRequests,
-} from './composables/useSync.js'
-import { deviceId, deviceName, isMeId } from './composables/useDeviceId.js'
+import { useSync } from './composables/useSync.js'
 import {
   shopCode,
-  deleteSnapshotFromD1,
-  updateActiveRoomInD1,
   saveState,
   pendingCount, rejectedSaves,
-  clearAuthBlock,
 } from './composables/useStore.js'
 import { setTaskNoticeCallback } from './composables/useTasks.js'
-import { resumeAfterLogin } from './services/authResume.js'
-import { useOrders } from './composables/useOrders.js'
-import { useMovements } from './composables/useMovements.js'
-import { parLevel as calcParLevel, weekdayOf } from './services/orderLearning.js'
-import { orderBaseFor } from './services/orderBase.js'
-import { allOrderDays, orderIntervalDays } from './services/orderScheduleUtil.js'
-import { dropHeldLines } from './services/orderSync.js'
-import { isAuthenticated, can, refreshMe, currentStaff } from './composables/useAuth.js'
-import ReopenMovesSheet from './components/ReopenMovesSheet.vue'
+import { isAuthenticated, can } from './composables/useAuth.js'
 import { useSession } from './composables/useSession.js'
-import VoiceButton from './components/VoiceButton.vue'
-import OrderSheet from './components/OrderSheet.vue'
-import ConfirmModal from './components/ConfirmModal.vue'
-import CandidateModal from './components/CandidateModal.vue'
-import InventoryTable from './components/InventoryTable.vue'
 const SettingsModal = defineAsyncComponent(() => import('./components/SettingsModal.vue'))   // 開いたときに読む（PERF-01。下の2つも）
 import DeleteAccountModal from './components/DeleteAccountModal.vue'
 import DeleteAccountPage from './components/DeleteAccountPage.vue'
 import StartupSplash from './components/StartupSplash.vue'
-import { STORAGE_KEYS } from './utils/storageKeys.js'
 const SyncModal = defineAsyncComponent(() => import('./components/SyncModal.vue'))
 import ChatModal from './components/ChatModal.vue'
 import LandingPage from './components/LandingPage.vue'
@@ -60,42 +30,34 @@ import StocktakeDoneSheet from './components/StocktakeDoneSheet.vue'
 import OrderUndecidedSheet from './components/OrderUndecidedSheet.vue'
 import ConfirmSheet from './components/ConfirmSheet.vue'
 import GuestDoneView from './components/GuestDoneView.vue'
-import { askConfirm, answerConfirm, confirmState as askState } from './composables/askConfirm.js'
+import { confirmState as askState } from './composables/askConfirm.js'
 import StaffJoinPage from './components/StaffJoinPage.vue'
 import { openJournalDay } from './components/JournalPage.vue'
 import SessionListPage, { _persistedTab as homeTab, _showDashboard as dashboardOpen, _showSettings as settingsOpen, _showHistory as historyOpen, _showOrders as ordersOpen } from './components/SessionListPage.vue'
 const AxisAssignFocus = defineAsyncComponent(() => import('./components/AxisAssignFocus.vue'))
-import ItemFormModal from './components/ItemFormModal.vue'
 import HistoryCalendarPage from './components/HistoryCalendarPage.vue'
 import ConnectionBanner from './components/ConnectionBanner.vue'
 import BusyOverlay from './components/BusyOverlay.vue'
 import { isOnline } from './composables/useConnectivity.js'
-import { settingsSection, showAxisAssign, axisAssignInitial, axisAssignUnassigned, showDeleteAccount, isBackBlocked } from './composables/appMenuState.js'
+import { settingsSection, showAxisAssign, axisAssignInitial, axisAssignUnassigned, showDeleteAccount } from './composables/appMenuState.js'
 import { registerRestorer } from './composables/nav.js'
 import { useBackButton } from './composables/useBackButton.js'
-import { PAGE_VIEWS, usePageReturn } from './composables/pageReturn.js'
 import { useViewIn } from './composables/useViewIn.js'
-import { useItemSearch } from './composables/useItemSearch.js'
-import { useQuantityConfirm } from './composables/useQuantityConfirm.js'
-import { useTableActions } from './composables/useTableActions.js'
-import { useItemEdit } from './composables/useItemEdit.js'
 import { useConfigSave } from './composables/useConfigSave.js'
 import { useStoreData } from './composables/useStoreData.js'
 import { useInviteJoin } from './composables/useInviteJoin.js'
 import { useBoot } from './composables/useBoot.js'
-import { useDraft } from './composables/useDraft.js'
-import { useInventoryPersist } from './composables/useInventoryPersist.js'
-import { useSessionClock } from './composables/useSessionClock.js'
-import { useCompletion } from './composables/useCompletion.js'
-import { useRoomLifecycle } from './composables/useRoomLifecycle.js'
-import { useLeaveSession } from './composables/useLeaveSession.js'
-import { useSessionStart } from './composables/useSessionStart.js'
+import { useOrderSupport } from './composables/useOrderSupport.js'
+import { useAppNavigate } from './composables/useAppNavigate.js'
+import { useEntryFlow } from './composables/useEntryFlow.js'
+import { useSessionFlow } from './composables/useSessionFlow.js'
+import ExitConfirmSheet from './components/ExitConfirmSheet.vue'
+import NameModal from './components/NameModal.vue'
+import SessionScreen from './components/SessionScreen.vue'
 import { useInventorySync } from './composables/useInventorySync.js'
-import { useOrderSync, ORDER_DRAFT_PREFIX } from './composables/useOrderSync.js'
-import { useRoomNotices } from './composables/useRoomNotices.js'
 import {
-  sessionMode, confirmState, candidateState, pendingCandidates, searchText, searchStatus, itemForm,
-  showBarcode, lastBarcode, pendingGuestRequest, orderDraft, orderNone, conflictQueue, resetSessionScreenState,
+  sessionMode, confirmState, candidateState,
+  showBarcode, lastBarcode, resetSessionScreenState,
 } from './composables/sessionScreenState.js'
 import { useLayerWhile } from './composables/useEscapeKey.js'
 import { useToast } from './composables/useToast.js'
@@ -106,7 +68,6 @@ import BarcodeScanner from './components/BarcodeScanner.vue'
 import MemberHistoryModal from './components/MemberHistoryModal.vue'
 import DesktopNav from './components/DesktopNav.vue'
 import { useDesktopShell } from './composables/useDesktopShell.js'
-import { track } from './utils/analytics.js'
 import { isProReviewEnvironment } from './utils/planLimits.js'
 import { isTwaApp } from './utils/appMode.js'
 
@@ -120,115 +81,17 @@ const { toastMsg, toastType, toastShow, showToast } = useToast()
 const { needRefresh, updateServiceWorker } = useRegisterSW({ immediate: true })
 const proReviewBuild = isProReviewEnvironment()
 
-// ── Config（動的品目リスト）────────────────────────────────────────────────────
-const { config, dictionary, masterDict, setEmptyList, addItem, setItemExtras } = useConfig()
-
 // ── Inventory ──────────────────────────────────────────────────────────────────
 const {
-  inventory, recountFlags, filledCount, totalValue, itemNotes,
+  inventory, filledCount,
   isCompleted,
-  setItem, updateQty, removeItem, reset,
 } = useInventory()
 
-// ── History ────────────────────────────────────────────────────────────────────
-const { deleteSnapshotLocal, getSnapshots, getSnapshotBySessionId } = useHistory()
-
-// ── Orders（発注支援）────────────────────────────────────────────────────────────
-const { getOrders, getLearningEvents } = useOrders()
-// 進行中の発注の下書き（orderDraft）と「発注なしで確定」した品目（orderNone）は composables/sessionScreenState.js
-const _ORDER_NONE_PREFIX = 'order_none_'
-
-/**
- * 発注に参考として持ち込んだ前回の棚卸の在庫（User決定 2026-11-01）。
- * { date, savedAt, items: { [item]: { qty, unit } } } | null
- *
- * 棚卸の数は日が経つほど当てにならないので、完了から2日以内の棚卸だけ、
- * 発注を始めるときに入れるか訊く。入れた数は一覧に「前回」として薄く出し、推奨の計算に使う。
- * この発注で数えた在庫（inventory）とは分けて持つ。混ぜると、始めた瞬間に全品目が
- * 「確認済み」に数えられてしまう。
- */
-const carriedStock = ref(null)
-const _ORDER_CARRY_PREFIX = 'order_carry_'
-const CARRY_MAX_MS = 2 * 24 * 60 * 60 * 1000
-function _persistCarry() {
-  try {
-    if (carriedStock.value) localStorage.setItem(_ORDER_CARRY_PREFIX + _orderId(), JSON.stringify(carriedStock.value))
-    else localStorage.removeItem(_ORDER_CARRY_PREFIX + _orderId())
-  } catch (_) {}
-}
-// 完了した棚卸のうち、いちばん新しいもの（破棄した棚卸は履歴に残らないので入らない）
-function _latestStockSnapshot() {
-  let best = null, bestMs = 0
-  for (const snap of getSnapshots()) {
-    const ms = toEpochMs(snap?.savedAt) ?? (snap?.date ? new Date(snap.date + 'T00:00:00').getTime() : null)
-    if (ms != null && ms > bestMs) { best = snap; bestMs = ms }
-  }
-  return best ? { snap: best, ms: bestMs } : null
-}
-async function _offerCarryStock() {
-  const latest = _latestStockSnapshot()
-  if (!latest || Date.now() - latest.ms > CARRY_MAX_MS) return
-  const items = {}
-  for (const it of latest.snap.items ?? []) {
-    if (it?.qty == null) continue
-    items[it.item] = { qty: it.qty, unit: it.unit ?? '' }
-  }
-  if (!Object.keys(items).length) return
-  const d = new Date(latest.ms)
-  const when = `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
-  if (!await _ask({
-    title: `${when} の棚卸の在庫（${Object.keys(items).length}品目）を、この発注の参考に入れますか？`,
-    body: '一覧に「前回」として出し、推奨の数の計算に使います。数え直した品目はその数を使います。',
-    ok: '参考に入れる', cancel: '入れない',
-  })) return
-  if (carriedStock.value) return
-  carriedStock.value = { date: localDateKey(d), savedAt: latest.ms, items }
-  _persistCarry()
-}
-/**
- * 発注: 発注数も「発注なし」も決めていない品目（完了時に「すべて発注なし（0）で保存しますか？」と訊く・User決定 2026-10-19）。
- * 在庫だけ入れた品目（＝あとで決める）も、まだ開いていない品目も入る。非表示の品目は入れない
- */
-function _orderUndecided() {
-  const none = new Set(orderNone.value)
-  const hidden = new Set(config.hiddenItems ?? [])
-  return (config.order ?? []).filter(item => !hidden.has(item) && !(Number(orderDraft.value[item]?.orderQty) > 0) && !none.has(item))
-}
-function _setOrderNone(item, on) {
-  const has = orderNone.value.includes(item)
-  if (on === has) return
-  orderNone.value = on ? [...orderNone.value, item] : orderNone.value.filter(n => n !== item)
-  try { localStorage.setItem(_ORDER_NONE_PREFIX + _orderId(), JSON.stringify(orderNone.value)) } catch (_) {}
-}
-function _orderId() { return pendingSession.value?.id ? `ord_${pendingSession.value.id}` : `ord_${shopCode.value || 'local'}` }
-// 発注の日付・曜日学習の「今日」。UTC だと日本時間の朝9時まで前日になり、完了した発注が昨日のマスに入っていた
-function _todayStr() { return localDateKey() }
-
-// この品目・今日の曜日の適正在庫（学習不足なら null）。
-// 日ごとに「発注の見込みから外す」機能はやめた（User決定 2026-11-11・D-041）。発注の行ごとの除外（excluded）はそのまま
-function _parLevelFor(item) {
-  const events = getLearningEvents()
-  return calcParLevel(events, item, weekdayOf(_todayStr()))
-}
-// 理論在庫は発注の入力画面に出さない（消費が入らず、日をまたぐと当てにならない・User決定 2026-11-02）
-const { getMovements } = useMovements()
-// 補充目標（発注してここまで戻す水準）と、その根拠。
-// 発注点はトリガーであって目標ではないので、目標は別に決める（services/orderBase）。
-// 学習（適正在庫）が貯まらない部分利用でも、発注点さえ入っていれば推奨が出る。
-// 発注間隔・発注曜日は「店舗としていつ発注が入るか」で決まる。スケジュールが複数あっても
-// 品目とスケジュールの紐付けはまだ無いので、全スケジュールの曜日の和集合で扱う。
-function _orderHorizonDays() {
-  return orderIntervalDays(config.orderSchedules)
-}
-function _replenishFor(item) {
-  return orderBaseFor(item, {
-    reorderPoints: config.reorderPoints ?? {}, replenishTargets: config.replenishTargets ?? {},
-    assumptions: config.orderAssumptions ?? null, category: config.categories?.[item] ?? '',
-    snapshots: getSnapshots(), orders: getOrders(), movements: getMovements(),
-    orderDays: allOrderDays(config.orderSchedules), horizonDays: _orderHorizonDays(),
-    parLevel: _parLevelFor(item),
-  }).target
-}
+// ── 発注の支え: 前回の在庫の繰り越し・発注なし・補充の目標・下書きの復元（composables/useOrderSupport.js）──
+const {
+  _ORDER_NONE_PREFIX, carriedStock, _offerCarryStock, _orderUndecided, _setOrderNone, _orderId, _todayStr, _replenishFor,
+  _restoreOrderDraft,
+} = useOrderSupport({ _ask: (...a) => _ask(...a) })
 
 
 // ── 稼働時間タイマー（アイドル5分で一時停止し、棚卸の実働時間のみ計測）──────────
@@ -256,12 +119,7 @@ const detailSessionSpan = computed(() => {
 const guestResult      = ref(null)   // 結果スナップショット（null = エラー表示）
 const guestResultError = ref('')
 // セッションライフサイクル（D1 状態遷移はすべて useSession 経由）
-const {
-  pendingSession, isCompleting: completing, completionBusy,
-  restore: restorePendingSession,
-  touch: touchSession,
-  captureLifecycle, isLifecycleStale, clear: clearSession,
-} = useSession()
+const { pendingSession, restore: restorePendingSession } = useSession()
 
 // ── 完了セッションの NEW バッジ ───────────────────────────────────────────────
 const newSessionId = ref(null)
@@ -275,75 +133,30 @@ function _setNewSession(id) {
 // ── 招待リンクから入る（composables/useInviteJoin.js）────────────────────────────────
 const {
   showNameModal, pendingName, pendingNameError,
-  _clearInviteParams, _askNameAndJoin, _enterStoreLink, onLeaveGuestResult, onConfirmName, onCancelNameModal,
+  _askNameAndJoin, _enterStoreLink, onLeaveGuestResult, onConfirmName, onCancelNameModal,
 } = useInviteJoin({ currentView, guestResult, guestResultError, openUpgrade, showToast })
 
-async function onLandingStarted(payload) {
-  if (payload?.joinRoom) {
-    // ゲスト参加（認証不要）
-    _askNameAndJoin(payload.joinRoom, payload.joinSessionId ?? null)
-  } else if (payload?.hostMode) {
-    // ホスト開始 → 認証済みならセッション一覧へ、未認証なら認証ページへ
-    if (isAuthenticated.value) {
-      currentView.value = 'sessions'
-    } else {
-      currentView.value = 'auth'
-    }
-  } else {
-    // 直接セッション開始（認証なし）
-    await _startSessionView()
-  }
-}
 
 // ── 店のデータを D1 から読む（composables/useStoreData.js）──────────────────────────
 const { _syncHistoryFromD1, _pushSnapshot, _startSessionView, _pullAccountConfig, _loadOrderData, _pullMovements } = useStoreData({
   currentView, pendingSession, homeTab, _adoptConfigFromD1: (...a) => _adoptConfigFromD1(...a),
 })
 
-// 認証後にセッション一覧へ
-async function onAuthDone() {
-  currentView.value = 'sessions'
-  refreshMe()   // 役割・オーナーの名前（店に1つ）を取り直す
-  // 401 で止めていた再送を解除する（DATA-001 §2）。送るのは現在の店舗ぶんだけなので、
-  // 別店舗へログインした場合に旧店舗の未送信データは送られない。
-  // 別アカウントなら useAuth の accountReset が先に旧店舗ぶんを破棄している。
-  //
-  // **drain の完了を待ってから pull する**（第2セッション §6）。同じ店舗へ再ログインした
-  // 直後は、端末側にサーバーより新しい未送信の版が残っている。先にリモートを読むと
-  // 古い内容でローカルを上書きし、送るべき差分ごと消える。順序は services/authResume.js。
-  await resumeAfterLogin({
-    drain: clearAuthBlock,
-    pull:  _pullAccountConfig,
-    // 送り切れていない。リモートは反映しない（未送信の変更が消えるため）。
-    // キューは残り、指数バックオフの再送とバナーの導線がそのまま効く。
-    onPendingLeft: (n) => showToast(
-      `未送信の変更が${n}件残っています。送信できるまでこの端末の内容を表示します`, 6000, 'warning',
-    ),
-  })
-}
+// ── 入口・ログインの後・スタッフの参加・アカウント削除の後（composables/useEntryFlow.js）──────────
+const { onLandingStarted, onAuthDone, staffJoinToken, onStaffJoined, onAccountDeleted } = useEntryFlow({
+  currentView, showToast, _askNameAndJoin, _startSessionView, _pullAccountConfig,
+})
 
 // 再読み込みの前に開いていた画面（nav.js の履歴）。'view:session' なら棚卸へ、それ以外はホームから開き直す。
 // 履歴に印が無い（アプリを開いた直後）ときは、進行中の棚卸へ戻す（以前どおり）
 const _bootKeys = (() => { try { const st = history.state; return st?.pt === 2 && Array.isArray(st.keys) ? st.keys : null } catch (_) { return null } })()
 
-// 発注セッションから離れる先。以前は仕入れの発注タブへ返していたが、発注の入口はホームの
-// 操作ボタンへ移った（画面の再設計・2026-09-30）ので、棚卸と同じくホームへ返す。
-const leaveSessionIcon  = computed(() => 'home')   // 線のアイコンの名前
-const leaveSessionTitle = computed(() => (practiceMode.value ? '練習を終了して戻る' : 'ホームに戻る'))
-
-// ── 独立ページの戻り先（composables/pageReturn.js）──────────────────────────────
-const { rememberFrom: _rememberPageFrom, take: _takePageReturn } = usePageReturn(currentView)
-function openPage(view) {
-  // 履歴カレンダーは独立した画面（下部ナビから外した・User 2026-10-01。タブ送りと月送りのスワイプが重なる）。
-  // レポートの一番上から開く。完了の結果が未確定でも見られる
-  if (view === 'history') { _rememberPageFrom('history'); currentView.value = 'history'; _loadOrderData(); _pullMovements(); return }
-  // データ管理はホームの設定に統合した（独立ページは廃止・User決定 2026-10-01。設定はタブをやめて重ねて開く画面・2026-11-27）
-  if (view === 'master') { homeTab.value = 'home'; settingsOpen.value = true; currentView.value = 'sessions'; return }
-  // 完了の結果が確定するまで、品目・在庫を変える画面へは入らない（履歴は見られる）
-  if (_blockedByCompletion()) return
-  _rememberPageFrom(view)
-  currentView.value = view
-}
+// ── 画面の行き来: 独立ページ・戻る・下のナビ・サイドナビ（composables/useAppNavigate.js）──────────
+const { openPage, onPageBack, onHistoryPickDay, onDesktopNavigate } = useAppNavigate({
+  currentView, homeTab, settingsOpen, _loadOrderData, _pullMovements, openJournalDay,
+  _blockedByCompletion: (...a) => _blockedByCompletion(...a), onGoHome: (...a) => onGoHome(...a),
+  onSessionResume: (...a) => onSessionResume(...a),
+})
 
 
 // ── Settings / History / Sync modal ────────────────────────────────────────────
@@ -353,25 +166,6 @@ const upgradeReason     = ref('')
 // ゲスト: 非表示の承認待ち { requestId, name }。追加申請とは別枠にする
 // （品目を足しながら別の品目の非表示も頼める。片方が片方を塞ぐ理由が無い）。
 // ゲストが出した非表示の申請（承認待ち）。何件でも続けて出せる（User 2026-10-01。以前は1件ずつ）
-const memberHistoryTarget = ref(null)  // タップした参加者のリアルタイム変更履歴 { id, name, isMe }
-// 履歴は人の ID（actorId）で残る。参加者一覧の id は端末 ID なので、ここで人の ID に揃える
-function openMemberHistory(p) {
-  if (!p) return
-  memberHistoryTarget.value = p.isMe ? _myIdentity() : { ...p, id: p.actorId || p.id }
-}
-// 自分の変更履歴。以前の記録は端末 ID で残っているので、それも自分として数える
-function _isMyEntry(e) {
-  if (!e.enteredById) return e.enteredBy === (deviceName.value || '名前未設定')
-  return e.enteredById === myRecordId() || e.enteredById === deviceId || isMeId(e.enteredById)
-}
-function _myIdentity() { return { id: myRecordId(), name: deviceName.value || '名前未設定', isMe: true, match: _isMyEntry } }
-function openMyHistory() { memberHistoryTarget.value = _myIdentity() }
-// メンバー履歴の品目タップ → その品目の数量編集モーダルを開く
-function onMemberHistoryEdit(ingredient) {
-  if (inputLocked.value || !ingredient) return
-  memberHistoryTarget.value = null
-  openConfirm(ingredient, null, config.units?.[ingredient] || '', 'search')
-}
 const practiceMode      = ref(false)  // 練習モード（履歴に残さない）
 const inventoryTableRef = ref(null)
 
@@ -380,100 +174,13 @@ function openUpgrade(reason = '') {
   showUpgrade.value   = true
 }
 
-// バーコードスキャン: 品目コードと照合して確認モーダルを開く
-function onBarcodeScanned(text) {
-  showBarcode.value = false
-  lastBarcode.value = text            // 連続スキャンでカメラに戻った直後の同一商品を無視するため記録
-  const item = Object.entries(config.codes ?? {}).find(([, code]) => code === text)?.[0]
-  if (item) {
-    showToast(`バーコード認識: ${item}`, 2000, 'success')
-    // source='barcode' にすると、数量入力完了後すぐカメラに戻る（連続スキャン）
-    openConfirm(item, null, config.units?.[item] || '', 'barcode')
-  } else {
-    showToast(`バーコード「${text}」は未登録です`, 3200, 'warning')
-  }
-}
 
-// 棚卸結果CSVから入力（数量）を復元する。
-// 同名品目があればその数量を復元、無ければ新規追加して数量を入れる（数量のみ・単価は現リスト優先）。
-function onRestoreInventory(rows) {
-  if (!Array.isArray(rows) || rows.length === 0) return
-  if (currentView.value !== 'session') {
-    showToast('棚卸セッションを開始してから復元してください', 4000, 'warning')
-    return
-  }
-  if (inputLocked.value) { showToast('完了済みのため復元できません', 3000, 'warning'); return }
-
-  let restored = 0, added = 0
-  for (const r of rows) {
-    if (!r?.name || typeof r.qty !== 'number') continue
-    // 単価は parser（共通の数値契約）が数値か null にして渡す。ここで parseFloat し直すと
-    // 前方一致で `12abc` → 12 を作り直してしまうので、値をそのまま使う。
-    const price = typeof r.price === 'number' && r.price > 0 ? r.price : null
-    if (!config.order.includes(r.name)) {
-      // CSVの情報（単価・ジャンル・単位・コード）をまとめて復元
-      addItem(r.name, price, r.category || null, r.unit || null, r.code || null)
-      added++
-    }
-    // 入数・前月実績も復元
-    if (r.lotSize || r.prevMonth) setItemExtras(r.name, { lotSize: r.lotSize, prevMonth: r.prevMonth })
-    const unit = r.unit || config.units?.[r.name] || ''
-    updateQty(r.name, r.qty, unit, deviceName.value || '名前未設定')
-    if (syncActive.value) broadcastUpdate(r.name, r.qty, unit, deviceName.value || '名前未設定')
-    restored++
-  }
-  if (restored) markActivity()
-  showToast(`${restored}件の数量を復元しました${added ? `（新規${added}件）` : ''}`, 4500, 'success')
-}
-
-const hasBarcodedItems = computed(() => Object.keys(config.codes ?? {}).length > 0)
-// 検索欄のバーコード（📷）ボタンは一旦隠す（User 2026-10-07。読み取り自体は残す）
-const BARCODE_BUTTON = false
 
 // ── Sync ───────────────────────────────────────────────────────────────────────
-const { state: syncState, isActive: syncActive, isHost: syncIsHost, participantList, joinRoom, unreadCount, auditLog } = useSync()
+const { state: syncState, isActive: syncActive, isHost: syncIsHost, participantList, auditLog } = useSync()
 
 // ── デスクトップの外枠（composables/useDesktopShell.js）────────────────────────────
 const { showDesktopNav } = useDesktopShell({ currentView, isAuthenticated })
-
-// ほかの画面（履歴など）→ ホームの業務・在庫へ
-function onFooterGo(tab) {
-  if (isBackBlocked()) return
-  homeTab.value = tab
-  currentView.value = 'sessions'
-}
-
-// 履歴の画面の月で日付を押した → 日誌のその日へ（2026-10-25 から日誌はカレンダー。その日の中身を出す）
-function onHistoryPickDay(date) {
-  openJournalDay(date)
-  onFooterGo('calendar')
-}
-
-// サイドナビからの画面遷移。棚卸画面からの離脱は保存・確認を伴うため onGoHome を通す。
-async function onDesktopNavigate(view) {
-  if (view === currentView.value) return
-  // 閉じてはいけないモーダル（取込の結果不明・取消必須）が開いているあいだは遷移しない。
-  // サイドナビは背景に居るので、overlay でポインタを遮っても Tab / スクリーンリーダーから
-  // 実行できる。ここで view を変えると MasterManagePage / MovementPage ごと unmount され、
-  // 確定していない importBatchId と計画を失う。
-  // PWA Back（nav.js）・画面内の戻る（onPageBack）と同じ判定を共有する。
-  if (isBackBlocked()) return
-
-  if (currentView.value === 'session') {
-    await onGoHome()
-    // 確認ダイアログをキャンセルした場合は遷移しない
-    if (currentView.value !== 'sessions') return
-    if (view === 'sessions') return
-  }
-
-  if (view === 'session') {
-    if (pendingSession.value) await onSessionResume(pendingSession.value)
-    return
-  }
-  if (view === 'master') { openPage('master'); return }   // ホームの「管理」タブ
-  if (PAGE_VIEWS.includes(view)) { openPage(view); return }
-  currentView.value = view
-}
 
 // メイン画面の目立つ「ルームを作成」CTA から呼ぶ。
 // SyncModal の作成フロー（セッション開始＝isActive 設定・QR生成・再接続判定）を
@@ -492,26 +199,7 @@ function onCreateRoomFromMain() {
   showSync.value = true
 }
 
-// 履歴を確認できるメンバー = 在室中の参加者 ＋ 退室済みでも履歴を1件以上持つ人
-const historyMembers = computed(() => {
-  const map = new Map()
-  for (const p of participantList.value) {
-    const id = p.actorId || p.id
-    // 同じ人が2台で入っているときは1人として出す（自分の端末を優先）
-    if (map.has(id) && !p.isMe) continue
-    map.set(id, { id, actorId: id, name: p.name, isMe: p.isMe, isDone: p.isDone, present: true })
-  }
-  for (const e of auditLog) {
-    if (!e.enteredById || map.has(e.enteredById)) continue
-    if (_isMyEntry(e)) continue   // 以前の端末 ID で残った自分の記録
-    map.set(e.enteredById, { id: e.enteredById, name: e.enteredBy || '名前未設定', isMe: false, isDone: false, present: false })
-  }
-  return [...map.values()]
-})
-
-
 // ── あとで数える 一覧 ──────────────────────────────────────────────────────────
-const recountItems = computed(() => Object.keys(recountFlags))
 const recountOpen  = ref(false)
 
 // ── 在庫の記録と同期の受け口（composables/useInventorySync.js）──────────────────────
@@ -542,362 +230,29 @@ const { showSplash, bootReady, bootProgress } = useBoot({
   _restoreInventoryFromD1: (...a) => _restoreInventoryFromD1(...a), _restoreOrderDraft,
 })
 
-// アカウント削除の完了（DeleteAccountModal が既に token/ローカルデータを破棄済み）。
-// ログイン状態は解除されているため、ランディングへ戻す。
-function onAccountDeleted() {
-  showDeleteAccount.value = false
-  currentView.value = 'landing'
-}
 
 // 画面の移り変わりは右から入る（composables/useViewIn.js・D-066）
 const viewIn = useViewIn(currentView)
 
-/**
- * 画面内の「‹ 戻る」（データ管理・入出庫）の共通ハンドラ。
- *
- * これらのページは過去棚卸取込モーダルを載せている。モーダルには focus trap が無いので、
- * ポインタは overlay で塞げても **キーボードの Tab / Shift+Tab で背景の戻るボタンへ到達**できる。
- * そこで view を切り替えるとモーダルごと unmount され、確定していない importBatchId と
- * 計画を失う（履歴画面に別の取消導線が無いため、以後その取込を取り消せない）。
- *
- * PWA / ブラウザ Back と同じ guard をここでも見る。guard が解除されれば通常どおり戻る。
- */
-// 独立ページのヘッダーにある戻る。PWA Back と同じ行き先にする
-// （同じ「戻る」で結果が2通りになるのを避ける）。
-function onPageBack() {
-  if (isBackBlocked()) return
-  currentView.value = _takePageReturn()
-}
-
 // ── 端末・ブラウザの戻ると終了の確認（composables/useBackButton.js）─────────────────
 const { showExitConfirm, onCancelExit, onConfirmExit } = useBackButton({ showToast })
 
-// ── Modal state（confirmState・candidateState・pendingCandidates は sessionScreenState.js）──────────
-// モーダルが開いている間も inventory のライブ値を参照（リモート更新を即時反映）
-const confirmExisting = computed(() =>
-  confirmState.value ? (inventory[confirmState.value.ingredient] ?? null) : null
-)
-
-// ── Transcript / テキスト検索（文字は sessionScreenState.js）────────────────────────
-const searchInputRef = ref(null)
-
-// ── ゲスト担当完了の報告済み状態 ──────────────────────────────────────────────
-// 報告後は入力ロック状態になる。棚卸再開で解除される。
-const guestReported = ref(false)
-watch(syncActive, (v) => { if (!v) guestReported.value = false })
-
-// ゲストが棚卸完了を報告している間は入力を完全ロック
-const guestLocked = computed(() => syncActive.value && !syncIsHost.value && guestReported.value)
-// 完了中・結果不明中も入力を止める。組み立て済みの完了要求は固定されているので、
-// ここで編集できると「画面の内容」と「サーバーへ送る（送った）内容」がずれる
-// （再送は同じ body でしか通らない＝編集分は保存されない）。
-const inputLocked = computed(() => isCompleted.value || guestLocked.value || completionBusy.value)
-
-// ── 発注の下書きの復元 ──────────────────────────────────────────────────────────
-// 発注下書きを localStorage から復元（発注セッション再開時）
-function _restoreOrderDraft() {
-  try {
-    const raw = localStorage.getItem(_ORDER_CARRY_PREFIX + _orderId())
-    carriedStock.value = raw ? JSON.parse(raw) : null
-  } catch (_) { carriedStock.value = null }
-  try {
-    const raw = localStorage.getItem(ORDER_DRAFT_PREFIX + _orderId())
-    orderDraft.value = raw ? dropHeldLines(JSON.parse(raw) || {}) : {}
-  } catch (_) { orderDraft.value = {} }
-  try {
-    const none = JSON.parse(localStorage.getItem(_ORDER_NONE_PREFIX + _orderId()) || '[]')
-    orderNone.value = Array.isArray(none) ? none.filter(n => !orderDraft.value[n]) : []
-  } catch (_) { orderNone.value = [] }
-}
-
-// ── 棚卸の下書き（composables/useDraft.js）──────────────────────────────────────
-const { _saveDraft, _restoreFromSnapshot, _restoreDraft, _restoreDraftAudit, _clearDraft } = useDraft({
-  currentView, pendingSession, activeTimer, auditLog, touchSession,
-})
-
-// セッション削除時は対応するスナップショット（分析データ）も削除する。
-// 残しておくと在庫分析の対象として選べてしまうため、履歴からも消す。
-function onDeleteSession(sessionId) {
-  // 完了要求の対象を、結果が出る前に破棄させない
-  if (sessionId && sessionId === pendingSession.value?.id && _blockedByCompletion()) return
-  _clearDraft(sessionId)
-  if (!sessionId) return
-  // この端末で開いていた棚卸を破棄したなら、手元の数も捨てる。残すと「途中で数が入っている」と
-  // 品目の削除が止まり、次の棚卸にも混ざる（User報告 2026-10-27）
-  // ホームへ戻ると pendingSession は外れるが数は残るので、セッションを開いていなければ（＝ホームで破棄）手元の数も捨てる。
-  // 再開は reset() してから下書き／D1 から戻すので、ここで捨てても失わない。
-  if (sessionId === pendingSession.value?.id) { clearSession(); reset(); clearAuditLog() }
-  else if (!pendingSession.value?.id && !isCompleted.value) { reset(); clearAuditLog() }
-  // sessionId をキーに消す。日付で消すと同じ日の別セッションまで巻き込む（F-001）。
-  const snap = getSnapshotBySessionId(sessionId)
-  if (snap) {
-    deleteSnapshotLocal(sessionId)
-    deleteSnapshotFromD1(sessionId).catch(() => {})
-  }
-}
-// ホームで、続きのある棚卸がサーバーに1つも無いのに手元に途中の数が残っていたら捨てる（前の版で破棄した端末を直す）
-function onNoOpenStock() {
-  if (pendingSession.value?.id || isCompleted.value || !Object.keys(inventory).length) return
-  reset(); clearAuditLog()
-}
-
-// 棚卸を始めた日（端末の地域の日付）。日をまたいだ棚卸の日付に使う（User決定 2026-11-05）
-function _startDateOf(s) {
-  const t = s?.startedAt ? new Date(s.startedAt) : null
-  return t && !Number.isNaN(t.getTime()) ? localDateKey(t) : null
-}
-
-// ── 進行中の在庫の D1 への保存と復旧（composables/useInventoryPersist.js）──────────────
-const { _flushDebouncedSavesToQueue, _restoreAuditFromD1, _restoreInventoryFromD1 } = useInventoryPersist({
-  currentView, pendingSession, syncActive, syncIsHost, queueConfigSave,
-})
-
-// スタッフの招待から参加する画面（段 2-1）
-const staffJoinToken = ref('')
-function onStaffJoined() {
-  currentView.value = 'sessions'
-  onAuthDone()
-  // 承認されて入ったことをアプリの中でも一言（User 2026-11-04）
-  showToast(`参加が承認されました。${currentStaff.value?.name ? `${currentStaff.value.name}さん、` : ''}ようこそ`, 4000, 'success')
-}
-
-/**
- * アプリの中で訊く（標準の confirm() の置き換え）。標準と違って訊いている間も裏は動くので、
- * 答えが返るまでにアカウント・セッション・画面が変わっていたら「取りやめ」として扱う
- * （旧セッションへの答えで、いまのセッションを完了・退出させない）。
- */
-async function _ask(opts) {
-  const origin = captureLifecycle()
-  const view = currentView.value
-  const ok = await askConfirm(opts)
-  return ok && !isLifecycleStale(origin) && currentView.value === view
-}
-// 画面が切り替わったら、出ている確認は取りやめる
-watch(currentView, () => answerConfirm(false))
-
-function onUndone() {
-  broadcastUndone()
-  guestReported.value = false
-  showToast('棚卸を再開しました', 2500, 'default')
-}
-
-// 棚卸・発注の画面にいる間に手で足した品目へ、そのセッションの印を付ける（破棄で一緒に消す・User決定 2026-10-27）
-watchEffect(() => setItemAddSession(currentView.value === 'session' && !practiceMode.value ? pendingSession.value?.id : null))
-
-// ── 棚卸の経過の時計（composables/useSessionClock.js）──────────────────────────────
-const { sessionPaused, sessionElapsed } = useSessionClock({ currentView, activeTimer })
-
-// ── チャットモーダル ───────────────────────────────────────────────────────────
-const showChat = ref(false)
-watch(showChat, (val) => { if (val) markMessagesRead() })
-
-// ゲストのモーダルが開いている最中に競合ロックが届いたら自動で閉じる
-watch(
-  () => !syncIsHost.value && confirmState.value ? lockedIngredients.has(confirmState.value.ingredient) : false,
-  (isLocked) => {
-    if (isLocked && confirmState.value) {
-      const ing = confirmState.value.ingredient
-      onCancelConfirm()
-      showToast(`「${ing}」で競合が発生しました。まとめ役が解決します`, 3000, 'warning')
-    }
-  }
-)
-
-// ── チャットの通知（components/ChatNotifBanner.vue）──────────────────────────────
-const chatNotifBanner = ref(null)
-function showChatNotif(text, senderName = '') { chatNotifBanner.value?.show(text, senderName) }
-
-// ── ルームからの知らせと競合（composables/useRoomNotices.js）──────────────────────
-const { approveItemAdd, rejectItemAdd, onResolveConflict, approvedAddItem, onApprovedAddQty } = useRoomNotices({
-  syncActive, syncIsHost, showToast, showChat, showChatNotif, markActivity, _localAudit, openConfirm: (...a) => openConfirm(...a),
-})
-
-// ── 複数人編集品目（同期中のみ）──────────────────────────────────────────────
-const conflictOpen = ref(false)
-const conflictItems = computed(() => {
-  if (!syncActive.value || auditLog.length === 0) return []
-  const byIngredient = new Map()
-  for (const entry of auditLog) {
-    // フラグ操作は数量編集ではないため複数人編集判定から除外
-    if (entry.action === 'flag_recount' || entry.action === 'unflag_recount') continue
-    if (!byIngredient.has(entry.ingredient)) {
-      byIngredient.set(entry.ingredient, { entries: [], editors: new Set() })
-    }
-    const g = byIngredient.get(entry.ingredient)
-    g.entries.push(entry)
-    if (entry.enteredBy) g.editors.add(entry.enteredBy)
-  }
-  const result = []
-  for (const [ingredient, { entries, editors }] of byIngredient) {
-    if (editors.size >= 2) {
-      result.push({ ingredient, editors: [...editors], recentQty: entries[entries.length - 1]?.totalQty, recentUnit: entries[entries.length - 1]?.unit })
-    }
-  }
-  return result
-})
-
-// ── ホスト: 品目リスト変更をルーム全員に同期（debounce 300ms）─────────────────
-let _configBroadcastTimer = null
-watch(config, () => {
-  if (!syncIsHost.value || !syncActive.value) return
-  clearTimeout(_configBroadcastTimer)
-  _configBroadcastTimer = setTimeout(() => {
-    broadcastConfig(_configPayload())
-  }, 300)
-}, { deep: true })
-
-// ── ルームコード変更を D1 に反映（ルーム作成・解散の追跡）──────────────────────
-watch(() => syncState.roomCode, (code) => {
-  if (shopCode.value) updateActiveRoomInD1(code ?? null)
-})
-
-// ── 品目を探す（声・文字。composables/useItemSearch.js）──────────────────────────
+// ── 棚卸・発注の流れの組み立て（数量の確認・完了・離れる・始める・表と品目の操作・棚卸の画面へ渡す。composables/useSessionFlow.js）──
 const {
-  _walkRegister, continuousMode, isListening, stopVoice, onVoiceButtonTap, onForceStop, _restartIfContinuous, onSearchFocus, onTextSearch,
-} = useItemSearch({
-  config, dictionary, masterDict, candidateState, searchText, searchStatus, searchInputRef,
-  syncActive, syncIsHost, pendingGuestRequest, openUpgrade, showToast,
-  openConfirm: (...a) => openConfirm(...a),   // useQuantityConfirm が下で作る（声を止めるためにこちらを先に作る）
-  openItemForm: (v) => { itemForm.value = v },
+  _ask, _blockedByCompletion, _isMyEntry, _restoreAuditFromD1, _restoreDraftAudit, _restoreInventoryFromD1,
+  chatNotifBanner, conflictOpen, csvExport, detailCanReopen, feedbackPrompts, guestDone, inputLocked,
+  memberHistoryTarget, onBarcodeScanned, onCancelCandidate, onCancelConfirm, onClearMaster, onDeleteSession,
+  onGoHome, onHideItem, onHideItems, onMemberHistoryEdit, onNoOpenStock, onReopenSession, onRestoreInventory,
+  onSessionResume, onSessionStart, onStartPractice, onStockDoneDetail, onSyncNewSession, onUnhideItem, onUnhideItems,
+  onViewSession, openFeedback, openMemberHistory, orderExport, showChat, stockDone, undecidedAsk,
+} = useSessionFlow({
+  homeTab, dashboardOpen, settingsOpen, historyOpen, ordersOpen,
+  _ORDER_NONE_PREFIX, _configPayload, _loadOrderData, _localAudit, _offerCarryStock, _orderId, _orderUndecided,
+  _persistConfigToD1, _pushSnapshot, _replenishFor, _restoreOrderDraft, _setNewSession, _setOrderNone,
+  _startSessionView, _todayStr, actNoun, activeTimer, carriedStock, currentView, detailReturnView, detailSession,
+  detailSnapshot, inventoryTableRef, markActivity, onCreateRoomFromMain, onItemNote, onToggleRecountFlag,
+  openUpgrade, practiceMode, queueConfigSave, recountOpen, showSync, showToast, soloRoom,
 })
-
-// ── 棚卸・発注中の品目登録（ItemFormModal。開く状態 itemForm は sessionScreenState.js）──────────
-function _afterItemForm() {
-  searchText.value = ''
-}
-function _openQtyAfterForm(n, f) {
-  itemForm.value = null
-  _afterItemForm()
-  openConfirm(n, f?.qty ?? null, f?.unit || config.units?.[n] || '', 'search')
-}
-function onSessionItemAdded(n) {
-  const f = itemForm.value
-  track('item_added_walk')
-  if (syncActive.value && syncIsHost.value) broadcastConfig(_configPayload())
-  _openQtyAfterForm(n, f)
-}
-function onSessionItemUnhide(n) {
-  const f = itemForm.value
-  onUnhideItem(n)
-  _openQtyAfterForm(n, f)
-}
-function onSessionItemUseExisting(n) { _openQtyAfterForm(n, itemForm.value) }
-function onSessionItemRequest({ name, unit }) {
-  itemForm.value = null
-  _afterItemForm()
-  const requestId = `req-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`
-  pendingGuestRequest.value = { requestId, name }
-  broadcastItemAddRequest(name, unit || '', '', requestId)
-  showToast(`「${name}」の追加をまとめ役に申請しました`, 3000, 'info')
-  nextTick(() => searchInputRef.value?.focus())
-}
-function onSessionItemFormClose() {
-  itemForm.value = null
-  _afterItemForm()
-  _restartIfContinuous()
-}
-
-// CandidateModal から「新規登録」を選んだとき
-function onCandidateCreate() {
-  const c = candidateState.value
-  if (!c) return
-  candidateState.value = null
-  pendingCandidates.value = null
-  _walkRegister(c.searchTerm, c.qty, c.unit)
-}
-
-// ── タップ連続入力（品目タップで確定→自動で次の品目を開く。音声/文字検索は対象外）──
-// 連続入力は常にON（User決定 2026-10-17）。表を上から順に回る作業なので、確定したら次の品目を開く。
-// 1品目だけ直したいときは、次に開いた品目でキャンセルすれば止まる
-const tapContinuous = true
-try { localStorage.removeItem(STORAGE_KEYS.tapContinuous) } catch (_) {}
-
-// ── 発注数の同期と下書きの保存（composables/useOrderSync.js）──────────────────────
-const { _persistOrderDraft, _upsertOrderRecord } = useOrderSync({ pendingSession, _orderId, _todayStr, _setOrderNone })
-
-// ── 数量の確認・候補の選択（composables/useQuantityConfirm.js）────────────────────
-const {
-  openConfirm, _applyOrderConfirm, onConfirm, onConfirmNavigate, onCancelConfirm, onConfirmRevert, confirmSlide, confirmCanPrev, confirmCanNext,
-  onCandidateSelect, onCancelCandidate, _openTableConfirm, onTableTap,
-} = useQuantityConfirm({
-  syncActive, inventoryTableRef, searchInputRef, confirmExisting, inputLocked, tapContinuous,
-  isListening, stopVoice, _restartIfContinuous, showToast, openUpgrade, markActivity,
-  _localAudit, _replenishFor, _setOrderNone, _persistOrderDraft,
-})
-
-// ── 完了（composables/useCompletion.js）──────────────────────────────────────────
-const {
-  completedAtDisplay, onComplete, orderExport, undecidedAsk, stockDone, onStockDoneDetail,
-  _buildCompletionRequest, _finishSession, _showStockDone, _warnCompleteUnsaved, _blockedByCompletion, _resolveUnknownCompletion,
-} = useCompletion({
-  currentView, practiceMode, guestReported, activeTimer, syncActive, syncIsHost, continuousMode, onForceStop,
-  _exitPractice: () => _exitPractice(), _ask, actNoun, _orderUndecided, _orderId, _ORDER_NONE_PREFIX, _upsertOrderRecord, _startDateOf,
-  _pushSnapshot, _markSelfDissolve: () => _markSelfDissolve(), _clearSelfDissolve: () => _clearSelfDissolve(), _setNewSession, _clearDraft,
-  detailSnapshot, detailSession, detailReturnView, showToast,
-})
-
-// ── 画面を離れる（composables/useLeaveSession.js）──────────────────────────────────
-const { _goHomeMain, onGoHome, canDiscardFromMenu, onHomeBtn, onDiscardBtn, onStartNew, onSyncNewSession } = useLeaveSession({
-  currentView, homeTab, dashboardOpen, settingsOpen, historyOpen, ordersOpen,
-  practiceMode, continuousMode, onForceStop, _exitPractice: () => _exitPractice(), _ask, actNoun, showSync, showChat, soloRoom,
-  _resolveUnknownCompletion, _buildCompletionRequest, _warnCompleteUnsaved, _showStockDone, _blockedByCompletion,
-  _saveDraft, _markSelfDissolve: () => _markSelfDissolve(), _clearSelfDissolve: () => _clearSelfDissolve(), showToast,
-})
-
-// ── ルームとアカウントの終わりの受け口（composables/useRoomLifecycle.js）──────────────
-const { guestDone, _markSelfDissolve, _clearSelfDissolve } = useRoomLifecycle({
-  currentView, showChat, showSync, guestReported, practiceMode, actNoun, continuousMode, onForceStop,
-  _goHomeMain, _buildCompletionRequest, _flushDebouncedSavesToQueue, _saveDraft, showToast,
-})
-
-// ── 始める・再開する（composables/useSessionStart.js）──────────────────────────────
-const {
-  onSessionStart, onStartPractice, _exitPractice,
-  viewSessionLoading, onViewSession, detailCanReopen, onReopenSession, reopenInfo, reopenMovesOpen,
-  onSessionResume,
-} = useSessionStart({
-  currentView, practiceMode, activeTimer, carriedStock, _offerCarryStock, onCreateRoomFromMain,
-  _blockedByCompletion, _startSessionView, _loadOrderData, _restoreOrderDraft, _persistConfigToD1,
-  _restoreAuditFromD1, _restoreDraft, _restoreInventoryFromD1,
-  detailSnapshot, detailSession, detailReturnView, showToast,
-})
-
-// ── 棚卸の表の操作（composables/useTableActions.js）──────────────────────────────
-const { onEditSave, onTableUpdate, onSwipeZero, onBulk } = useTableActions({
-  syncActive, inputLocked, showToast, markActivity, _localAudit, _applyOrderConfirm,
-})
-
-// ── 品目の編集（composables/useItemEdit.js）─────────────────────────────────────
-const {
-  existingCategories, existingTagsA, existingTagsB, itemEdit, startEditItem, onItemEditSaved, onItemEditDeleted,
-  onDeleteConfigItem, onHideItem, onHideItems, onUnhideItems, onUnhideItem,
-} = useItemEdit({ syncActive, showToast })
-
-// 品目マスタの一括削除（店舗コードゲートはページ側で確認済み）。軸は残す。
-function onClearMaster(opts = {}) {
-  // 完了していない棚卸・発注はサーバーで消し済み（SessionListPage）。この端末の参照と下書きも外す
-  const purged = Array.isArray(opts.purgedIds) ? opts.purgedIds : []
-  for (const id of purged) _clearDraft(id)
-  if (pendingSession.value?.id && purged.includes(pendingSession.value.id)) clearSession()
-  setEmptyList({ resetAssignments: opts.resetAssignments === true })
-  _persistConfigToD1()
-  if (syncActive.value) broadcastConfig(_configPayload())
-  showToast(opts.resetAssignments ? '品目と分け方を削除しました' : '品目を削除しました', 2600, 'default')
-}
-
-// ── CSV の書き出し（components/CsvExportConfirm.vue）─────────────────────────────
-// 未入力・在庫0の品目があれば確認を出してから保存する
-const csvExport = ref(null)
-function onExport() { csvExport.value?.start() }
-
-// ── Date ───────────────────────────────────────────────────────────────────────
-const dateStr = new Date().toLocaleDateString('ja-JP', {
-  year: 'numeric', month: 'long', day: 'numeric', weekday: 'short',
-})
-
-// ── フィードバック（components/FeedbackPrompts.vue）──────────────────────────────
-const feedbackPrompts = ref(null)
-function openFeedback() { feedbackPrompts.value?.openFeedback() }
 
 // ── App の層（nav.js）──────────────────────────────────────────────────────────
 // 開いた順に戻る。部品の中で useEscapeKey を持つもの（チャット・ルーム・バーコード・アップグレード・
@@ -1022,402 +377,23 @@ registerRestorer('view', v => { if (v === 'history' && isAuthenticated.value) op
     <LandingPage v-else-if="currentView === 'landing'" @started="onLandingStarted" />
 
     <!-- ── セッション ── -->
-    <template v-if="currentView === 'session'">
-
-      <!-- ヘッダー -->
-      <header class="app-header">
-        <div class="header-left">
-          <button v-if="isAuthenticated" class="settings-btn home-btn" :disabled="completing" @click="onHomeBtn" :title="leaveSessionTitle"><LineIcon :name="leaveSessionIcon" /></button>
-          <button v-if="canDiscardFromMenu" class="settings-btn discard-btn" type="button" :disabled="completing" :title="`この${actNoun}を破棄`" :aria-label="`この${actNoun}を破棄`" @click="onDiscardBtn"><LineIcon name="trash" /></button>
-          <span v-if="practiceMode" class="practice-chip"><LineIcon name="target" /> 練習モード</span>
-        </div>
-        <div class="header-right">
-          <div v-if="sessionPaused" class="session-elapsed paused" title="5分間操作が無いため計測を一時停止しています。操作すると自動で再開します"><LineIcon name="pause" /> 一時停止中</div>
-          <div v-else-if="sessionElapsed" class="session-elapsed" title="棚卸の実働時間（離席時間は除外）"><LineIcon name="timer" /> {{ sessionElapsed }}</div>
-          <div class="date">{{ dateStr }}</div>
-          <!-- 同期中はステータス表示（タップで詳細）。未同期時はメニューから開く -->
-          <button
-            v-if="syncActive && !soloRoom"
-            class="settings-btn sync-btn active"
-            @click="showSync = true"
-            :title="`招待 ${syncState.roomCode}（${participantList.length}名）`"
-          >
-            <span class="sync-badge"><LineIcon name="link" /><span class="sync-count">{{ participantList.length }}</span></span>
-          </button>
-          <!-- ひとりで数えているとき、途中からスタッフを呼ぶ入口（大きなカードはやめて小さく・User決定 2026-10-04） -->
-          <button
-            v-if="(!syncActive || soloRoom) && !isCompleted && shopCode && !practiceMode"
-            class="room-mini" type="button" @click="onCreateRoomFromMain" title="招待して、スタッフのスマホをつなぐ"
-          ><LineIcon name="users" /> 招待する</button>
-        </div>
-      </header>
-
-      <!-- 同期中バナー -->
-      <div v-if="syncActive && !soloRoom" class="sync-banner" :class="{ offline: !syncState.isConnected }">
-        <div class="sync-banner-top">
-          <span class="sync-banner-dot"></span>
-          <span class="sync-banner-text">
-            <strong>{{ syncIsHost ? 'まとめ役' : '参加中' }}</strong>
-            ・{{ syncState.isConnected ? '招待 ' + syncState.roomCode : '再接続中…' }}
-          </span>
-          <button class="sync-banner-btn sync-msg-btn" @click="showChat = true" title="チャット">
-            <LineIcon name="chat" /><span v-if="unreadCount > 0" class="unread-badge">!</span>
-          </button>
-          <button class="sync-banner-btn" @click="showSync = true">詳細</button>
-        </div>
-        <div class="sync-banner-participants">
-          <button
-            v-for="p in historyMembers"
-            :key="p.id"
-            class="sync-participant-chip"
-            :class="{ done: p.isDone, me: p.isMe, left: !p.present }"
-            @click="openMemberHistory(p)"
-            :title="p.present ? 'タップでこのメンバーの変更履歴を見る' : '退室済み — タップで履歴を見る'"
-          >{{ p.name }}<span v-if="p.isDone" class="chip-check"> ✓</span><span v-else-if="!p.present" class="chip-left"> ·退室</span></button>
-        </div>
-      </div>
-
-      <!-- 再開中の棚卸: どの時点の数を入れるか・その後の入出庫（User決定 2026-11-30） -->
-      <div v-if="reopenInfo" class="reopen-bar" role="note">
-        <b>{{ reopenInfo.day }} 時点の数を入れてください</b>
-        <button v-if="reopenInfo.moves.length" type="button" @click="reopenMovesOpen = true">その後の入出庫 {{ reopenInfo.moves.length }}件は自動で反映 ›</button>
-        <span v-else>完了した棚卸を直しています</span>
-      </div>
-      <ReopenMovesSheet v-if="reopenMovesOpen && reopenInfo" :day="reopenInfo.day" :moves="reopenInfo.moves" @close="reopenMovesOpen = false" />
-
-      <!-- 棚卸完了バナー -->
-      <div v-if="isCompleted" class="complete-banner">
-        <span class="complete-icon">✓</span>
-        <span class="complete-text">{{ actNoun }}完了 — {{ completedAtDisplay }}</span>
-      </div>
-
-      <!-- 音声入力 / テキスト検索（完了時・ゲスト棚卸完了後は非表示） -->
-      <section v-if="!inputLocked" class="voice-section">
-        <div v-if="continuousMode" class="continuous-banner">
-          <span class="continuous-pulse"></span>
-          <span class="continuous-status">{{ isListening ? '聞いています…' : '認識停止中' }}</span>
-          <button class="continuous-stop-btn" @click="onForceStop">■ 停止</button>
-        </div>
-
-        <div class="search-row">
-          <input
-            ref="searchInputRef"
-            type="text"
-            v-model="searchText"
-            :class="['search-input', searchStatus]"
-            placeholder="例：コーヒー　（音声 or 入力）"
-            enterkeyhint="search"
-            @keyup.enter="onTextSearch"
-            @focus="onSearchFocus"
-          />
-          <VoiceButton
-            :is-listening="isListening"
-            :continuous-mode="continuousMode"
-            @toggle="onVoiceButtonTap"
-          />
-          <button class="search-btn" @click="onTextSearch" title="検索"><LineIcon name="search" /></button>
-          <!-- バーコードのある品目があるときだけ（☰ から移した・User決定 2026-10-04） -->
-          <button v-if="BARCODE_BUTTON && hasBarcodedItems && !inputLocked" class="search-btn barcode-btn" type="button" title="バーコードスキャン" aria-label="バーコードスキャン" @click="showBarcode = true"><LineIcon name="camera" /></button>
-        </div>
-
-      </section>
-
-      <!-- 同時入力 競合解決バナー（入力欄直下） -->
-      <div v-if="conflictQueue.length > 0" class="conflict-resolve-wrap">
-        <div v-for="c in conflictQueue" :key="c.ingredient" class="conflict-resolve-card">
-          <div class="conflict-resolve-title"><LineIcon name="zap" /> 「{{ c.ingredient }}」の同時入力</div>
-          <div class="conflict-resolve-vals">
-            <span class="crv-mine">あなた: {{ c.local.qty }}{{ c.local.unit }}</span>
-            <span class="crv-sep">｜</span>
-            <span class="crv-theirs">{{ c.remoteBy }}: {{ c.remoteQty }}{{ c.remoteUnit }}</span>
-          </div>
-          <div class="conflict-resolve-actions">
-            <button class="crv-btn crv-sum"    @click="onResolveConflict(c, 'sum')">
-              合計 {{ Math.round((c.local.qty + c.remoteQty) * 10000) / 10000 }}{{ c.local.unit }}
-            </button>
-            <button class="crv-btn crv-mine"   @click="onResolveConflict(c, 'mine')">
-              自分 ({{ c.local.qty }}{{ c.local.unit }})
-            </button>
-            <button class="crv-btn crv-theirs" @click="onResolveConflict(c, 'theirs')">
-              相手 ({{ c.remoteQty }}{{ c.remoteUnit }})
-            </button>
-          </div>
-        </div>
-      </div>
-
-      <!-- ホスト: ゲストからの品目追加申請 -->
-      <div v-if="syncIsHost && pendingItemRequests.length > 0" class="item-req-wrap">
-        <div v-for="req in pendingItemRequests" :key="req.requestId" class="item-req-card">
-          <div class="item-req-info">
-            <span class="item-req-icon"><LineIcon name="clipboard" /></span>
-            <span class="item-req-text">
-              <strong>{{ req.fromDeviceName }}</strong> が
-              「<strong>{{ req.name }}</strong>」の追加を申請
-            </span>
-          </div>
-          <div class="item-req-actions">
-            <button class="item-req-btn item-req-approve" @click="approveItemAdd(req)">承認</button>
-            <button class="item-req-btn item-req-reject"  @click="rejectItemAdd(req)">拒否</button>
-          </div>
-        </div>
-      </div>
-
-      <!-- ゲスト: ホスト承認待ち状態 -->
-      <div v-if="approvedAddItem" class="item-req-pending-guest item-req-approved">
-        <span class="item-req-pending-icon"><LineIcon name="check-circle" /></span>
-        「<strong>{{ approvedAddItem }}</strong>」の追加が承認されました
-        <button class="item-req-pending-cancel item-req-go" @click="onApprovedAddQty">数量を入れる</button>
-        <button class="item-req-pending-cancel" aria-label="閉じる" @click="approvedAddItem = null">✕</button>
-      </div>
-
-      <div v-if="pendingGuestRequest" class="item-req-pending-guest">
-        <span class="item-req-pending-icon"><LineIcon name="hourglass" /></span>
-        「<strong>{{ pendingGuestRequest.name }}</strong>」の追加をまとめ役に申請中…
-        <button class="item-req-pending-cancel" @click="pendingGuestRequest = null">取消</button>
-      </div>
-
-      <!-- あとで数える 一覧バナー（ソロ・複数人 共通）-->
-      <div v-if="recountItems.length > 0" class="recount-notice">
-        <button class="recount-notice-toggle" @click="recountOpen = !recountOpen" type="button">
-          <span class="recount-notice-icon"><LineIcon name="bookmark" /></span>
-          <span class="recount-notice-label">あとで数える品目が {{ recountItems.length }}件あります</span>
-          <span class="recount-notice-arrow">{{ recountOpen ? '▲' : '▼' }}</span>
-        </button>
-        <div v-if="recountOpen" class="recount-notice-body">
-          <div
-            v-for="item in recountItems"
-            :key="item"
-            class="recount-notice-item"
-          >
-            <span class="recount-notice-name" @click="onTableTap(item)">
-              {{ item }}
-              <span v-if="inventory[item]" class="recount-notice-qty">{{ inventory[item].qty }}{{ inventory[item].unit }}</span>
-              <span v-else class="recount-notice-empty">未入力</span>
-            </span>
-            <button
-              v-if="!inputLocked"
-              class="recount-notice-clear"
-              @click="onToggleRecountFlag(item, false)"
-              type="button"
-            >解除</button>
-          </div>
-        </div>
-      </div>
-
-      <!-- 複数人編集品目バナー -->
-      <div v-if="conflictItems.length > 0" class="conflict-notice">
-        <button class="conflict-notice-toggle" @click="conflictOpen = !conflictOpen" type="button">
-          <span class="conflict-notice-icon"><LineIcon name="zap" /></span>
-          <span class="conflict-notice-label">複数人が入力した品目が {{ conflictItems.length }}件あります</span>
-          <span class="conflict-notice-arrow">{{ conflictOpen ? '▲' : '▼' }}</span>
-        </button>
-        <div v-if="conflictOpen" class="conflict-notice-body">
-          <div
-            v-for="ci in conflictItems"
-            :key="ci.ingredient"
-            class="conflict-notice-item"
-            @click="onTableTap(ci.ingredient)"
-          >
-            <span class="conflict-notice-name">{{ ci.ingredient }}</span>
-            <span class="conflict-notice-meta">{{ ci.editors.join('・') }} / 現在 {{ ci.recentQty }}{{ ci.recentUnit }}</span>
-          </div>
-        </div>
-      </div>
-
-      <InventoryTable
-        ref="inventoryTableRef"
-        fill-height
-        :inventory="inventory"
-        :filled-count="filledCount"
-        :progress-tappable="!practiceMode && (!syncActive || participantList.length <= 1)"
-        @progress-tap="openMyHistory"
-        :read-only="inputLocked"
-        :recount-flags="recountFlags"
-        :typing-map="syncActive ? typingMap : null"
-        :conflict-locked="syncActive ? lockedIngredients : null"
-        :open-state-key="pendingSession?.id ?? ''"
-        :manual-items="config.manualItems"
-        :hidden-items="config.hiddenItems"
-        :order-map="sessionMode === 'order' ? orderDraft : null"
-        :order-none="sessionMode === 'order' ? orderNone : null"
-        :order-mode="sessionMode === 'order'"
-        :carried-stock="sessionMode === 'order' ? carriedStock?.items ?? null : null"
-        :item-notes="itemNotes"
-        :can-manage-list="(!syncActive || syncIsHost) && can('item.edit')"
-        :swipe-actions="!isCompleted"
-        @update="onTableUpdate"
-        @remove="item => { removeItem(item); if (syncActive) broadcastRemove(item) }"
-        @tap="onTableTap"
-        @edit-item="startEditItem"
-        @delete-item="onDeleteConfigItem"
-        @swipe-zero="onSwipeZero"
-        @bulk="onBulk"
-        @swipe-later="item => onToggleRecountFlag(item, !recountFlags[item])"
-      />
-
-      <!-- 確認モーダル -->
-      <ItemFormModal
-      v-if="itemEdit"
-      mode="edit"
-      :item="itemEdit"
-      @saved="onItemEditSaved"
-      @deleted="onItemEditDeleted"
-      @merge="itemEdit = ''; showToast('まとめるのは、品目・在庫の品目の情報から行えます', 3200, 'default')"
-      @close="itemEdit = ''"
-    />
-      <ItemFormModal
-      v-if="itemForm"
-      :context="itemForm.request ? 'request' : 'session'"
-      :initial-name="itemForm.name"
-      :initial-unit="itemForm.unit"
-      @added="onSessionItemAdded"
-      @request="onSessionItemRequest"
-      @unhide="onSessionItemUnhide"
-      @use-existing="onSessionItemUseExisting"
-      @close="onSessionItemFormClose"
-    />
-    <!-- 発注の1品目は「先に打って、何の数かは後で選ぶ」（User決定 2026-10-17） -->
-    <OrderSheet
-        v-if="confirmState && confirmState.orderMode"
-        :key="'o_' + confirmState.ingredient"
-        :ingredient="confirmState.ingredient"
-        :unit="confirmState.unit"
-        :order-lot="confirmState.orderLot ?? 1"
-        :orders="getOrders()"
-        :today="_todayStr()"
-        :target="confirmState.replenish"
-        :note="itemNotes[confirmState.ingredient]?.text ?? ''"
-        @note="t => onItemNote(confirmState.ingredient, t)"
-        :existing-stock="inventory[confirmState.ingredient]?.qty ?? null"
-        :carried-stock="carriedStock?.items?.[confirmState.ingredient] ? { ...carriedStock.items[confirmState.ingredient], date: carriedStock.date } : null"
-        :initial-order-qty="confirmState.initialOrderQty"
-        :initial-typed="confirmState.qty"
-        :decided-none="orderNone.includes(confirmState.ingredient)"
-        :can-prev="confirmCanPrev"
-        :can-next="confirmCanNext"
-        :typing-user="syncActive ? (typingMap[confirmState.ingredient]?.name ?? null) : null"
-        @confirm="onConfirm"
-        @navigate="onConfirmNavigate"
-        @cancel="onCancelConfirm"
-      />
-    <ConfirmModal
-        v-else-if="confirmState"
-        :key="confirmState.ingredient"
-        :slide="confirmSlide"
-        :ingredient="confirmState.ingredient"
-        :initial-qty="confirmState.qty"
-        :initial-unit="confirmState.unit"
-        :unit-locked="confirmState.unitLocked"
-        :initial-category="confirmState.category"
-        :category-locked="confirmState.categoryLocked"
-        :is-new="!!confirmState.isNew"
-        :is-edit="!!confirmState.isEdit"
-        :initial-price="confirmState.price ?? ''"
-        :existing-categories="existingCategories"
-        :axis-names="config.axisNames"
-        :initial-tag-a="confirmState.tagA ?? ''"
-        :initial-tag-b="confirmState.tagB ?? ''"
-        :existing-tags-a="existingTagsA"
-        :existing-tags-b="existingTagsB"
-        :existing="confirmExisting"
-        :note="itemNotes[confirmState.ingredient]?.text ?? ''"
-        @note="t => onItemNote(confirmState.ingredient, t)"
-        :prev-month="config.prevMonths?.[confirmState.ingredient] ?? ''"
-        :lot-size="confirmState.lotSize"
-        :audit-log="auditLog"
-        :is-flagged="!!recountFlags[confirmState.ingredient]"
-        :typing-user="syncActive ? (typingMap[confirmState.ingredient]?.name ?? null) : null"
-        :can-prev="confirmCanPrev"
-        :can-next="confirmCanNext"
-        @confirm="onConfirm"
-        @navigate="onConfirmNavigate"
-        @cancel="onCancelConfirm"
-        @revert="onConfirmRevert"
-        @edit-save="onEditSave"
-        @toggle-flag="on => onToggleRecountFlag(confirmState.ingredient, on)"
-      />
-
-      <!-- 候補選択モーダル -->
-      <CandidateModal
-        v-if="candidateState"
-        :search-term="candidateState.searchTerm"
-        :matched="candidateState.matched"
-        :qty="candidateState.qty"
-        :unit="candidateState.unit"
-        :can-create="!(syncActive && !syncIsHost) || !pendingGuestRequest"
-        @select="onCandidateSelect"
-        @create="onCandidateCreate"
-        @cancel="onCancelCandidate"
-      />
-
-      <!-- フッター -->
-      <div class="app-footer">
-        <div v-if="totalValue != null" class="footer-total">
-          在庫合計　<strong>¥{{ totalValue.toLocaleString('ja-JP') }}</strong>
-        </div>
-        <div class="footer-actions">
-          <template v-if="!isCompleted">
-            <button
-              class="btn-complete"
-              :class="{ reported: guestReported }"
-              :disabled="completing"
-              @click="guestReported ? onUndone() : onComplete()"
-            >{{ guestReported
-                ? (syncActive && !syncIsHost ? '↩ 入力再開' : `↩ ${actNoun}再開`)
-                : (syncActive && !syncIsHost ? '✓ 入力完了' : `✓ ${actNoun}完了`)
-              }}</button>
-            <button v-if="!syncActive || syncIsHost" class="btn-export" @click="onExport"><LineIcon name="save" /> CSV</button>
-          </template>
-          <template v-else>
-            <button class="btn-new-session" @click="onStartNew">＋ 新規棚卸</button>
-            <button v-if="!syncActive || syncIsHost" class="btn-export" @click="onExport"><LineIcon name="save" /> CSV</button>
-          </template>
-        </div>
-      </div>
-
-    </template>
+    <!-- ── 棚卸・発注の画面（components/SessionScreen.vue。App の値と関数は provide で渡す） ── -->
+    <SessionScreen v-if="currentView === 'session'" />
 
     <!-- 未入力・数量0品目の確認（棚卸の画面にいる間だけ）-->
     <CsvExportConfirm ref="csvExport" :active="currentView === 'session'" @saved="showToast('CSVを保存しました', 2600, 'success')" />
 
-    <!-- ── 名前設定モーダル（ルーム参加前） ── -->
     <!-- 終了確認。戻るで最後の1枚まで来たときだけ出る -->
-    <div v-if="showExitConfirm" class="name-modal-overlay exit-modal-overlay" @click.self="onCancelExit">
-      <div class="name-modal-sheet" role="dialog" aria-modal="true" aria-label="アプリを終了しますか？">
-        <div class="sheet-handle"></div>
-        <div class="name-modal-title">アプリを終了しますか？</div>
-        <div class="name-modal-prev">入力した内容は保存されています</div>
-        <div class="name-modal-actions">
-          <button class="btn btn-secondary" @click="onCancelExit">キャンセル</button>
-          <button class="btn btn-primary exit-modal-ok" @click="onConfirmExit">終了する</button>
-        </div>
-      </div>
-    </div>
+    <ExitConfirmSheet v-if="showExitConfirm" @cancel="onCancelExit" @confirm="onConfirmExit" />
 
-    <div v-if="showNameModal" class="name-modal-overlay" @click.self="onCancelNameModal">
-      <div class="name-modal-sheet">
-        <div class="sheet-handle"></div>
-        <div class="name-modal-title">参加者の名前を入力してください</div>
-        <div v-if="deviceName" class="name-modal-prev">前回: {{ deviceName }}</div>
-        <input
-          class="name-modal-input"
-          :class="{ error: pendingNameError }"
-          type="text"
-          v-model="pendingName"
-          placeholder="名前（例: Aさん、田中）"
-          maxlength="20"
-          autocomplete="off"
-          spellcheck="false"
-          @input="pendingNameError = false"
-          @keyup.enter="onConfirmName"
-        />
-        <div v-if="pendingNameError" class="name-modal-error">名前を入力してください</div>
-        <div class="name-modal-actions">
-          <button class="btn btn-secondary" @click="onCancelNameModal">キャンセル</button>
-          <button class="btn btn-primary" @click="onConfirmName">参加する</button>
-        </div>
-      </div>
-    </div>
+    <!-- 名前設定モーダル（ルーム参加前） -->
+    <NameModal
+      v-if="showNameModal"
+      v-model:name="pendingName"
+      v-model:error="pendingNameError"
+      @confirm="onConfirmName"
+      @cancel="onCancelNameModal"
+    />
 
     <!-- ── グローバルモーダル（どの画面からでも開ける） ── -->
     <SettingsModal  v-if="settingsSection" :section="settingsSection" :is-guest="syncActive && !syncIsHost" :can-restore="currentView === 'session'" @close="settingsSection = null" @open-upgrade="reason => openUpgrade(reason)" @restore-inventory="onRestoreInventory" />
@@ -1473,14 +449,6 @@ registerRestorer('view', v => { if (v === 'history' && isAuthenticated.value) op
 </template>
 
 <style scoped>
-/* 棚卸・発注中の破棄（始めた人と管理者以上だけ・確認を挟む）。目立たせない */
-.discard-btn { color: var(--text-muted); }
-/* ひとりのときの「みんなで」（ルーム作成）。大きなカードの代わりに見出しの右に小さく */
-.room-mini {
-  flex: none; height: 34px; padding: 0 12px; border-radius: 999px; border: 1.5px solid rgba(255, 255, 255, .7);
-  background: rgba(255, 255, 255, .16); color: #fff; font: inherit; font-size: 12.5px; font-weight: 800; cursor: pointer; white-space: nowrap;
-}
-.barcode-btn { background: var(--surface); color: var(--primary); border: 1.5px solid var(--primary-border); font-size: 20px; }
 .pro-review-badge {
   position: fixed;
   top: 8px;
@@ -1502,405 +470,4 @@ registerRestorer('view', v => { if (v === 'history' && isAuthenticated.value) op
 /* ── バーコード未登録ヒント ── */
 
 
-/* ── あとで数える 一覧バナー ── */
-.recount-notice {
-  margin: 0 16px 8px;
-  border: 1.5px solid #fdba74;
-  border-radius: 12px;
-  overflow: hidden;
-}
-
-.recount-notice-toggle {
-  width: 100%;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 10px 14px;
-  background: #fff7ed;
-  border: none;
-  cursor: pointer;
-  font-size: 13px;
-  font-weight: 700;
-  color: #9a3412;
-  text-align: left;
-  -webkit-tap-highlight-color: transparent;
-}
-
-.recount-notice-toggle:active { background: #ffedd5; }
-.recount-notice-icon  { flex-shrink: 0; }
-.recount-notice-label { flex: 1; }
-.recount-notice-arrow { font-size: 10px; flex-shrink: 0; }
-
-.recount-notice-body {
-  background: #fff;
-  border-top: 1px solid #fed7aa;
-}
-
-.recount-notice-item {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 8px 14px;
-  border-bottom: 1px solid #edf5f7;
-  gap: 8px;
-}
-
-.recount-notice-item:last-child { border-bottom: none; }
-
-.recount-notice-name {
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--text);
-  flex: 1;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
-}
-
-.recount-notice-qty {
-  font-size: 11px;
-  font-weight: 700;
-  color: var(--primary);
-  margin-left: 6px;
-}
-
-.recount-notice-empty {
-  font-size: 11px;
-  color: var(--text-muted);
-  margin-left: 6px;
-}
-
-.recount-notice-clear {
-  flex-shrink: 0;
-  padding: 5px 12px;
-  font-size: 12px;
-  font-weight: 700;
-  color: #9a3412;
-  background: #fff7ed;
-  border: 1.5px solid #fdba74;
-  border-radius: 8px;
-  cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
-}
-.recount-notice-clear:active { background: #ffedd5; }
-
-/* ── 複数人編集品目バナー ── */
-.conflict-notice {
-  margin: 0 16px 8px;
-  border: 1.5px solid #fcd34d;
-  border-radius: 12px;
-  overflow: hidden;
-}
-
-.conflict-notice-toggle {
-  width: 100%;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 10px 14px;
-  background: #fffbeb;
-  border: none;
-  cursor: pointer;
-  font-size: 13px;
-  font-weight: 700;
-  color: #92400e;
-  text-align: left;
-  -webkit-tap-highlight-color: transparent;
-}
-
-.conflict-notice-toggle:active { background: #fef3c7; }
-.conflict-notice-icon { flex-shrink: 0; }
-.conflict-notice-label { flex: 1; }
-.conflict-notice-arrow { font-size: 10px; flex-shrink: 0; }
-
-.conflict-notice-body {
-  background: #fff;
-  border-top: 1px solid #fde68a;
-}
-
-.conflict-notice-item {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 8px 14px;
-  border-bottom: 1px solid #edf5f7;
-  cursor: pointer;
-  gap: 8px;
-  -webkit-tap-highlight-color: transparent;
-}
-
-.conflict-notice-item:last-child { border-bottom: none; }
-.conflict-notice-item:active { background: #fffbeb; }
-
-.conflict-notice-name {
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--text);
-  flex: 1;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.conflict-notice-meta {
-  font-size: 11px;
-  color: #b45309;
-  white-space: nowrap;
-  flex-shrink: 0;
-}
-
-/* ── バナー内メッセージボタン ── */
-.sync-msg-btn {
-  position: relative;
-  font-size: 16px;
-  padding: 4px 8px;
-}
-
-.unread-badge {
-  position: absolute;
-  top: -3px;
-  right: -3px;
-  background: var(--danger);
-  color: #fff;
-  font-size: 9px;
-  font-weight: 800;
-  border-radius: 50%;
-  width: 15px;
-  height: 15px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  line-height: 1;
-  pointer-events: none;
-}
-
-/* 終了確認は、どのレイヤーが開いていても最前面に出す */
-.exit-modal-overlay { z-index: 4000; }
-.exit-modal-ok { background: var(--danger); }
-
-.name-modal-overlay {
-  position: fixed;
-  inset: 0;
-  background: rgba(0,0,0,0.5);
-  z-index: 3000;
-  display: flex;
-  align-items: flex-end;
-  justify-content: center;
-}
-
-.name-modal-sheet {
-  background: #fff;
-  border-radius: 20px 20px 0 0;
-  padding: 20px 20px 40px;
-  width: 100%;
-  max-width: 480px;
-  box-shadow: 0 -4px 24px rgba(0,0,0,0.15);
-  animation: pt-up var(--pt-dur) var(--pt-ease);   /* 下から（D-066・style.css） */
-}
-
-.name-modal-title {
-  font-size: 16px;
-  font-weight: 800;
-  color: var(--text);
-  margin-bottom: 14px;
-  text-align: center;
-}
-
-.name-modal-prev {
-  font-size: 12px;
-  color: var(--text-muted);
-  text-align: center;
-  margin-bottom: 10px;
-}
-
-.name-modal-input {
-  width: 100%;
-  padding: 14px 16px;
-  font-size: 16px;
-  font-weight: 600;
-  border: 2px solid var(--border);
-  border-radius: 12px;
-  outline: none;
-  box-sizing: border-box;
-  margin-bottom: 16px;
-  color: var(--text);
-  background: var(--bg);
-  -webkit-appearance: none;
-}
-.name-modal-input:focus { border-color: var(--primary); }
-.name-modal-input.error { border-color: var(--danger); }
-
-.name-modal-error {
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--danger);
-  margin: -10px 0 12px;
-}
-
-.name-modal-actions {
-  display: flex;
-  gap: 10px;
-}
-.name-modal-actions .btn {
-  flex: 1;
-  padding: 14px;
-  font-size: 15px;
-}
-
-/* ── 担当完了 報告済みボタン ── */
-.btn-complete.reported {
-  background: #6b7280;
-  cursor: default;
-  opacity: 0.75;
-}
-.btn-complete:disabled {
-  pointer-events: none;
-}
-
-/* ── 同時入力 競合解決 ── */
-.conflict-resolve-wrap {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 0 16px 8px;
-}
-
-.conflict-resolve-card {
-  background: #fff;
-  border: 2px solid #f59e0b;
-  border-radius: 14px;
-  padding: 14px 16px 12px;
-  box-shadow: 0 2px 12px rgba(245,158,11,0.15);
-}
-
-.conflict-resolve-title {
-  font-size: 13px;
-  font-weight: 800;
-  color: #92400e;
-  margin-bottom: 8px;
-}
-
-.conflict-resolve-vals {
-  font-size: 13px;
-  color: var(--text);
-  margin-bottom: 10px;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.conflict-resolve-vals .crv-mine   { font-weight: 700; color: var(--primary); }
-.conflict-resolve-vals .crv-sep    { color: var(--text-muted); }
-.conflict-resolve-vals .crv-theirs { font-weight: 700; color: #dc2626; }
-
-.conflict-resolve-actions {
-  display: flex;
-  gap: 8px;
-}
-
-.crv-btn {
-  flex: 1;
-  padding: 9px 4px;
-  font-size: 12px;
-  font-weight: 700;
-  border-radius: 9px;
-  border: none;
-  cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
-  transition: opacity 0.15s;
-}
-.crv-btn:active { opacity: 0.75; }
-
-.crv-btn.crv-sum    { background: #d1fae5; color: #065f46; }
-.crv-btn.crv-mine   { background: var(--primary-soft); color: var(--primary-deep); }
-.crv-btn.crv-theirs { background: #fee2e2; color: #991b1b; }
-
-/* ── ゲスト品目追加申請 ── */
-.item-req-wrap {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 0 16px 8px;
-}
-
-.item-req-card {
-  background: #fff;
-  border: 2px solid var(--primary);
-  border-radius: 14px;
-  padding: 12px 14px 10px;
-  box-shadow: 0 2px 10px rgba(99,102,241,0.12);
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.item-req-info {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.item-req-icon {
-  font-size: 18px;
-  flex-shrink: 0;
-}
-
-.item-req-text {
-  font-size: 13px;
-  color: var(--text);
-  line-height: 1.4;
-}
-
-.item-req-actions {
-  display: flex;
-  gap: 6px;
-  flex-shrink: 0;
-}
-
-.item-req-btn {
-  padding: 7px 14px;
-  font-size: 13px;
-  font-weight: 700;
-  border-radius: 9px;
-  border: none;
-  cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
-  transition: opacity 0.15s;
-}
-.item-req-btn:active { opacity: 0.75; }
-.item-req-approve { background: #d1fae5; color: #065f46; }
-.item-req-reject  { background: #fee2e2; color: #991b1b; }
-
-.item-req-pending-guest {
-  margin: 0 16px 8px;
-  background: var(--primary-weak);
-  border: 1.5px solid var(--primary-mid);
-  border-radius: 12px;
-  padding: 10px 14px;
-  font-size: 13px;
-  color: var(--primary-deep);
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.item-req-pending-icon { font-size: 16px; }
-.item-req-approved { background: #f0fdf4; border-color: #86efac; color: #166534; }
-.item-req-go { margin-left: auto; background: #16a34a !important; color: #fff !important; border-color: #16a34a !important; font-weight: 800; }
-.item-req-go + .item-req-pending-cancel { margin-left: 4px; }
-
-.item-req-pending-cancel {
-  margin-left: auto;
-  background: none;
-  border: 1px solid var(--primary-mid);
-  border-radius: 7px;
-  padding: 4px 10px;
-  font-size: 12px;
-  color: var(--primary-bright);
-  cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
-}
 </style>

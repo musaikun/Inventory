@@ -6,6 +6,10 @@
 //    大きなファイルは、人にも AI にも読み違え・壊しの元になる。少しずつ小さくする。
 // 2) 依存の向き: shared/ は app・worker を読まない。app と worker は互いを読まない（決まりは shared/ に置く）。
 //    test は除く（app の test が Worker の定数と照らすのは正しい使い方）。
+// 3) 新しい製品コードは TS（TS-001・D-073。App.vue の分割＝段階A が済んだ 2026-12-13 から）:
+//    app/src・worker/src・shared の新しい .js／.mjs と、<script lang="ts"> の無い新しい SFC を止める。
+//    今ある分は scripts/js-baseline.json に載せ、TS へ移したら外す（増やす更新はしない）。
+//    test・test-stubs・設定ファイル（*.config.*）は JS のまま。
 //
 //   node scripts/check-structure.mjs           … 検査
 //   node scripts/check-structure.mjs --update  … 減ったファイルの記録を今の行数へ下げる（増やす更新はしない。
@@ -18,6 +22,8 @@ import { SOURCE_RE, isSourceFile, isTestFile } from './sourceFiles.mjs'
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const MAX_LINES = 500
 const BASELINE = 'scripts/structure-baseline.json'
+const JS_BASELINE = 'scripts/js-baseline.json'
+const PRODUCT_DIRS = ['app/src/', 'worker/src/', 'shared/']
 const DIRS = ['app/src', 'worker/src', 'shared', 'scripts']
 // 拡張子の決まりは sourceFiles.mjs（.ts も同じく数える。TS-001 段階0a）
 const isSource = isSourceFile
@@ -71,7 +77,23 @@ for (const p of files.filter((p) => !isTest(p))) {
   }
 }
 
+// 3) 新しい製品コードは TS
+const isProduct = (p) => PRODUCT_DIRS.some((d) => p.startsWith(d)) && isSource(p) &&
+  !p.includes('/test-stubs/') && !/\.config\.[cm]?[jt]s$/.test(p)
+const isJsLike = (p) => /\.m?js$/.test(p) ||
+  (p.endsWith('.vue') && !/<script\b[^>]*\blang=["']ts["']/.test(readFileSync(join(root, p), 'utf8')))
+const jsBaseline = JSON.parse(readFileSync(join(root, JS_BASELINE), 'utf8'))
+const jsNow = files.filter((p) => isProduct(p) && isJsLike(p))
+for (const p of jsNow.filter((p) => !jsBaseline.includes(p))) {
+  errors.push(`${p}: 新しい製品コードは TS で書く（.ts・<script setup lang="ts"> → docs/standards/code-structure.md の4）`)
+}
+const jsGone = jsBaseline.filter((p) => !jsNow.includes(p))
+
 if (process.argv.includes('--update')) {
+  if (jsGone.length) {
+    writeFileSync(join(root, JS_BASELINE), JSON.stringify(jsBaseline.filter((p) => jsNow.includes(p)), null, 2) + '\n')
+    console.log(`JS の記録から外した ${jsGone.length}件`)
+  }
   for (const [p, n] of shrunk) {
     if (n === null || n <= MAX_LINES) delete baseline[p]
     else baseline[p] = n
@@ -84,8 +106,11 @@ if (process.argv.includes('--update')) {
 if (shrunk.length && !process.argv.includes('--update')) {
   errors.push(...shrunk.map(([p, n]) => `${p}: ${n === null ? '無くなった' : `${n}行に減った`}のに記録が ${baseline[p]}行のまま。node scripts/check-structure.mjs --update を回して記録も commit する`))
 }
+if (jsGone.length && !process.argv.includes('--update')) {
+  errors.push(...jsGone.map((p) => `${p}: TS へ移した（または消した）のに ${JS_BASELINE} に残っている。node scripts/check-structure.mjs --update を回して記録も commit する`))
+}
 if (errors.length) {
   console.error('コードの形の検査で NG:\n' + errors.map((e) => '  - ' + e).join('\n'))
   process.exit(1)
 }
-console.log(`コードの形 OK（${files.filter(isSource).length} files・上限 ${MAX_LINES}行・記録済みの大きなファイル ${Object.keys(baseline).length}件）`)
+console.log(`コードの形 OK（${files.filter(isSource).length} files・上限 ${MAX_LINES}行・記録済みの大きなファイル ${Object.keys(baseline).length}件・TS でない製品コード ${jsNow.length}件）`)

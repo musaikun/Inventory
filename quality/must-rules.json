@@ -1,8 +1,9 @@
 {
-  "about": "HARN-02: AGENTS.md・docs/standards の MUST と、それを強制する関門の検査。machine: 機械で確かめられるか。check: 関門で走る検査（script = ci.yml か develop-preview.yml が node で回す・lint = 規則が設定にあり、関門の lint（app の test:gate・worker の test）が回す・test = 関門で走るテストのファイル）。check を外す・machine を false にするのは基準を緩める変更（User の承認）。この一覧は User 承認 2026-12-12",
+  "about": "HARN-02: AGENTS.md・docs/standards の MUST と、それを強制する関門の検査。machine: 機械で確かめられるか。check: 関門で走る検査（script = ci.yml か develop-preview.yml が node で回す・lint = 規則が設定にあり、関門の lint（app の test:gate・worker の test）が回す・test = 関門で走るテストのファイル）。check を外す・machine を false にするのは基準を緩める変更（User の承認）。この一覧は User 承認 2026-12-12（A-new-ts は 2026-12-13）",
   "rules": [
     { "id": "A-file-lines", "source": "AGENTS.md", "rule": "新しいファイルは500行まで。記録済みの大きなファイルは増やさない", "machine": true, "check": { "kind": "script", "ref": "scripts/check-structure.mjs" } },
     { "id": "A-deps", "source": "AGENTS.md", "rule": "shared は app・worker を読まず、app と worker は互いを読まない", "machine": true, "check": { "kind": "script", "ref": "scripts/check-structure.mjs" } },
+    { "id": "A-new-ts", "source": "AGENTS.md・code-structure.md", "rule": "app/src・worker/src・shared の新しい製品コードは TS（新しい .js・.mjs と lang=\"ts\" の無い新しい SFC を作らない。今ある分は scripts/js-baseline.json）", "machine": true, "check": { "kind": "script", "ref": "scripts/check-structure.mjs" } },
     { "id": "A-key-files", "source": "AGENTS.md", "rule": "主要ファイルの一覧に載せたファイルが実在する", "machine": true, "check": { "kind": "script", "ref": "scripts/check-docs-links.mjs" } },
     { "id": "A-doc-links", "source": "AGENTS.md", "rule": "docs の相対リンクが切れていない", "machine": true, "check": { "kind": "script", "ref": "scripts/check-docs-links.mjs" } },
     { "id": "A-doc-constants", "source": "AGENTS.md", "rule": "docs に書く constants.js の値には名前を添え、値が合う", "machine": true, "check": { "kind": "script", "ref": "scripts/check-docs-links.mjs" } },

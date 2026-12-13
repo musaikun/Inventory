@@ -51,7 +51,7 @@ jobs:
           node-version: 24
           cache: npm
           cache-dependency-path: app/package-lock.json
-      # 画面に基づく unit（components。App.* は TS-001 の段階A の間だけ関門 → D-073）は下の ui-tests で回す（D-069）
+      # 画面に基づく unit（components / App.*）は下の ui-tests で回す（D-069）
       - name: Install and test (gate)
         working-directory: app
         run: |
@@ -144,7 +144,7 @@ jobs:
             e2e/test-results
           retention-days: 7
 
-  # 画面に基づくテスト（App の components と画面の E2E。App.* は TS-001 の段階A の間だけ関門 → D-073）。落ちても run は失敗にしない（D-069）。
+  # 画面に基づくテスト（App の components / App.* と画面の E2E）。落ちても run は失敗にしない（D-069）。
   # 結果は job summary と warning に出る。落ちていたら、直すか・画面が変わったなら消すかを決める
   ui-tests:
     name: UI tests (not a gate)
