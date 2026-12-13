@@ -51,7 +51,7 @@ develop-preview は `e2e`・`worker-unit`・`app-unit`・`app-build` を同時�
 |---|---|---|---|
 | Worker | `worker`: `npm ci` → `npm test` | ○ | 先に ESLint `no-undef`（`worker/`・`shared/`）。Vitest 全部（`test/apiContract.test.js` で同じ作業ツリーの画面と経路も突き合わせ） |
 | Worker の型 | `worker`: `npm run typecheck` | ○ | `wrangler types --check`（`worker-configuration.d.ts` が wrangler.toml と合うか）→ Cloudflare Worker の `tsc --noEmit`（DOM の型なし）→ shared だけの `tsc --noEmit`（どちらの実行環境の型も無し）。TS-001 段階0c から（D-073） |
-| App（芯） | `app`: `npm run test:gate` → `npm run build` | ○ | 先に ESLint `no-undef`。`src/components/**` を除く Vitest と本番 build（`src/App.*.test.js` は TS-001 の段階A の間だけ含める → D-073） |
+| App（芯） | `app`: `npm run test:gate` → `npm run build` | ○ | 先に ESLint `no-undef`。`src/components/**` と `src/App.*.test.js` を除く Vitest と本番 build |
 | App の型 | `app`: `npm run typecheck` | ○ | 画面の `vue-tsc --noEmit`（`.ts`・`<script lang="ts">`・template）と Web Worker（`src/workers/`）の `tsc --noEmit`。build は型を見ないので別に回す。JS は検査しない（`checkJs: false`） |
 | E2E | `e2e`: `npm run test:gate` | ○ | `tests/core/`（画面なしで HTTP・WS。記録・認証・権限・同期）と `tests/smoke.spec.js`（起動・登録→棚卸完了→別端末ログイン）。ローカル Worker（Miniflare）で毎回まっさらな D1。Worker の変数は本番と同じ（`CONFIG_SPLIT=dual`。違ってよいのは `quality/e2e-config-allow.json` だけ → QA-08）。続けて `test:split` が `capacity.spec.js` だけを `CONFIG_SPLIT=on` で回す |
 | docs | `node scripts/check-docs-links.mjs` | ○ | リンク切れ（見出しへのリンクも）・文書の数値と `constants.js`（数のすぐ後に定数の名前があるもの）・Worker の経路が api-design に全部載っているか・主要ファイル一覧・セッション記録のファイル名。`ci.yml` では鮮度（`status.mjs --check`。文書の古い候補・止まった進行中・残った作業記録・本番済みの「更新待ち」・ずれた行番号・D-072 からの「結果」の無い判断）も警告だけで出す。本番の commit は `gh` で Production Backend の最後の apply から読む（`actions: read`） |

@@ -23,7 +23,7 @@ env:
 jobs:
   # develop の画面は本番として使っている（D-069）。ここが本番へ出す前の関門。
   # 関門で回すのは芯のテスト（画面を通さない tests/core）と画面の最小確認（tests/smoke.spec.js）だけ。
-  # 画面に基づくテスト（App の components と、画面の E2E。App.* は TS-001 の段階A の間だけ関門 → D-073）は下の ui-tests で回し、落ちても deploy を止めない。
+  # 画面に基づくテスト（App の components / App.* と、画面の E2E）は下の ui-tests で回し、落ちても deploy を止めない。
   # 画面は変わり続けるので、細部のテストで deploy が止まり、画面と Worker の版がずれた（2026-12-05 申し送りの事故）。
   e2e:
     name: E2E gate (core + smoke)
@@ -211,7 +211,7 @@ jobs:
             app/package-lock.json
             worker/package-lock.json
 
-      # 先に lint の no-undef。画面に基づく unit（components。App.* は TS-001 の段階A の間だけ関門 → D-073）は ui-tests で回す（D-069）
+      # 先に lint の no-undef。画面に基づく unit（components / App.*）は ui-tests で回す（D-069）
       - name: Install and test App (gate)
         working-directory: app
         run: |

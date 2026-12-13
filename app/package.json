@@ -9,8 +9,8 @@
     "test": "vitest run",
     "lint": "eslint .",
     "typecheck": "vue-tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.worker.json",
-    "test:gate": "eslint . && vitest run --exclude \"src/components/**\"",
-    "test:ui": "vitest run src/components/",
+    "test:gate": "eslint . && vitest run --exclude \"src/components/**\" --exclude \"src/App.*.test.js\"",
+    "test:ui": "vitest run src/components/ src/App.",
     "test:watch": "vitest"
   },
   "dependencies": {
