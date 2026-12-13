@@ -6,7 +6,7 @@ import OnboardingGuide from './components/OnboardingGuide.vue'
 import CsvExportConfirm from './components/CsvExportConfirm.vue'
 import { ref, computed, watch, watchEffect, nextTick, onMounted, onUnmounted, defineAsyncComponent } from 'vue'
 import { useRegisterSW } from 'virtual:pwa-register/vue'
-import { useInventory, applyRemoteUpdate, applyRemoteRemove, applyRemoteRecountFlag, applyPersistedInventory, getRemovedAt, applyNote, mergeNotes } from './composables/useInventory.js'
+import { useInventory, applyRemoteUpdate, applyRemoteRemove, applyPersistedInventory, getRemovedAt, mergeNotes } from './composables/useInventory.js'
 import { localDateKey } from './utils/localDate.js'
 import { toEpochMs } from './services/participantStats.js'
 import { useConfig, setItemAddSession } from './composables/useConfig.js'
@@ -14,32 +14,26 @@ import { useHistory } from './composables/useHistory.js'
 import { useActiveTimer, computeActive } from './composables/useActiveTimer.js'
 import {
   useSync,
-  setInventoryCallbacks, registerInventoryGetter,
-  setRecountFlagCallback, registerRecountFlagsGetter,
-  registerConfigGetter,
   setDissolvedCallback,
-  setGuestLeaveCallback, setClearInventoryCallback,
+  setGuestLeaveCallback,
   setSessionEndedCallback, setNewSessionStartedCallback,
-  setExpectedSessionId, myRecordId, broadcastNote, registerNotesGetter, setNoteCallbacks,
+  setExpectedSessionId, myRecordId,
   broadcastUpdate, broadcastRemove, broadcastDone, broadcastUndone, broadcastConfig,
-  broadcastSessionEnd, broadcastSessionStart, broadcastRecountFlag,
+  broadcastSessionEnd, broadcastSessionStart,
   typingMap, lockedIngredients,
-  markMessagesRead, addLocalAuditEntry, clearAuditLog, mergeAuditLog, setAuditEntryCallback, restoreSession,
-  getSavedGuestSession, discardSavedSession,
-  hasHostToken, dissolveRoomRemote,
+  markMessagesRead, clearAuditLog, mergeAuditLog, hasHostToken, dissolveRoomRemote,
   broadcastItemAddRequest,
-  setItemAddRequestCallback, setItemAddResponseCallback, pendingItemRequests,
-  fetchRoomStatus, fetchRoomResult,
+  pendingItemRequests,
+  fetchRoomStatus,
   captureSyncConnection, isSyncConnectionStale,
 } from './composables/useSync.js'
-import { deviceId, deviceName, setDeviceName, staffIdentity, isMeId } from './composables/useDeviceId.js'
+import { deviceId, deviceName, isMeId } from './composables/useDeviceId.js'
 import {
   shopCode,
-  loadStore, saveSnapshotToD1, deleteSnapshotFromD1,
-  loadHistoryFromD1, loadConfigFromD1, updateActiveRoomInD1,
+  deleteSnapshotFromD1,
+  updateActiveRoomInD1,
   saveInventoryToD1, loadInventoryFromD1, saveState,
-  loadOrdersFromD1,
-  loadMovementsFromD1, resumePendingSaves, pendingCount, rejectedSaves,
+  pendingCount, rejectedSaves,
   noteAuthInvalidated, clearAuthBlock, queuePendingSave,
 } from './composables/useStore.js'
 import { setTaskNoticeCallback } from './composables/useTasks.js'
@@ -47,22 +41,18 @@ import { buildCompletionRequest, completionErrorMessage, COMPLETION_STOCK } from
 import { resumeAfterLogin } from './services/authResume.js'
 import { categoryOrderOf } from './services/snapshotView.js'
 import { isSnapshotComplete } from './utils/snapshotSync.js'
-import { missingSnapshots } from './services/historyBackfill.js'
 import { useOrders } from './composables/useOrders.js'
 import { useMovements } from './composables/useMovements.js'
 import { parLevel as calcParLevel, weekdayOf } from './services/orderLearning.js'
 import { orderBaseFor } from './services/orderBase.js'
 import { allOrderDays, orderIntervalDays } from './services/orderScheduleUtil.js'
 import {
-  queueAuditEntries, flushAuditQueue, restoreAuditQueue, clearAuditQueue, loadAuditFromD1,
+  flushAuditQueue, clearAuditQueue, loadAuditFromD1,
 } from './composables/useAuditSync.js'
 import { dropHeldLines } from './services/orderSync.js'
-import { isAuthenticated, clearAuthLocal, setAccountResetHandler, getSessionLines, pendingJoin, can, denyMessage, refreshMe, currentStaff, isAdmin, reopenSession, getSessions } from './composables/useAuth.js'
+import { isAuthenticated, clearAuthLocal, setAccountResetHandler, getSessionLines, can, denyMessage, refreshMe, currentStaff, isAdmin, reopenSession, getSessions } from './composables/useAuth.js'
 import { reopenAsOfOf, movesSince, moveCounts, clampItemsAt, mdOf } from './services/stockReopen.js'
 import ReopenMovesSheet from './components/ReopenMovesSheet.vue'
-import { startPresence } from './composables/usePresence.js'
-import { startStoreFeed, onFeed } from './composables/useStoreFeed.js'
-import { syncPushOwner } from './composables/usePush.js'
 import { buildSnapshotFromLines } from './services/snapshotFromLines.js'
 import { findPrevSnapshot } from './services/sessionReport.js'
 import { clearLocalAccountData } from './composables/accountData.js'
@@ -78,7 +68,6 @@ import DeleteAccountModal from './components/DeleteAccountModal.vue'
 import DeleteAccountPage from './components/DeleteAccountPage.vue'
 import StartupSplash from './components/StartupSplash.vue'
 import { STORAGE_KEYS } from './utils/storageKeys.js'
-import { isDeleteAccountRoute } from './utils/startupRoute.js'
 const SyncModal = defineAsyncComponent(() => import('./components/SyncModal.vue'))
 import ChatModal from './components/ChatModal.vue'
 import LandingPage from './components/LandingPage.vue'
@@ -89,7 +78,6 @@ import OrderUndecidedSheet from './components/OrderUndecidedSheet.vue'
 import ConfirmSheet from './components/ConfirmSheet.vue'
 import GuestDoneView from './components/GuestDoneView.vue'
 import { askConfirm, answerConfirm, confirmState as askState } from './composables/askConfirm.js'
-import { checkLedgerOnOpen } from './composables/useLedgerCheck.js'
 import StaffJoinPage from './components/StaffJoinPage.vue'
 import { openJournalDay } from './components/JournalPage.vue'
 import SessionListPage, { _persistedTab as homeTab, _showDashboard as dashboardOpen, _showSettings as settingsOpen, _showHistory as historyOpen, _showOrders as ordersOpen } from './components/SessionListPage.vue'
@@ -98,10 +86,10 @@ import ItemFormModal from './components/ItemFormModal.vue'
 import HistoryCalendarPage from './components/HistoryCalendarPage.vue'
 import ConnectionBanner from './components/ConnectionBanner.vue'
 import BusyOverlay from './components/BusyOverlay.vue'
-import { initConnectivity, isOnline } from './composables/useConnectivity.js'
+import { isOnline } from './composables/useConnectivity.js'
 import { settingsSection, showAxisAssign, axisAssignInitial, axisAssignUnassigned, showDeleteAccount, pendingDiscardId, pendingDiscardConfirmed, isBackBlocked } from './composables/appMenuState.js'
 import { canDiscardSession } from './composables/sessionRights.js'
-import { registerRestorer, restoreLayers } from './composables/nav.js'
+import { registerRestorer } from './composables/nav.js'
 import { useBackButton } from './composables/useBackButton.js'
 import { PAGE_VIEWS, usePageReturn } from './composables/pageReturn.js'
 import { useViewIn } from './composables/useViewIn.js'
@@ -110,6 +98,10 @@ import { useQuantityConfirm } from './composables/useQuantityConfirm.js'
 import { useTableActions } from './composables/useTableActions.js'
 import { useItemEdit } from './composables/useItemEdit.js'
 import { useConfigSave } from './composables/useConfigSave.js'
+import { useStoreData } from './composables/useStoreData.js'
+import { useInviteJoin } from './composables/useInviteJoin.js'
+import { useBoot } from './composables/useBoot.js'
+import { useInventorySync } from './composables/useInventorySync.js'
 import { useOrderSync, ORDER_DRAFT_PREFIX } from './composables/useOrderSync.js'
 import { useRoomNotices } from './composables/useRoomNotices.js'
 import {
@@ -126,7 +118,7 @@ import MemberHistoryModal from './components/MemberHistoryModal.vue'
 import DesktopNav from './components/DesktopNav.vue'
 import { useDesktopShell } from './composables/useDesktopShell.js'
 import { track } from './utils/analytics.js'
-import { canJoinRoom, FREE_DEVICE_LIMIT, isProReviewEnvironment } from './utils/planLimits.js'
+import { isProReviewEnvironment } from './utils/planLimits.js'
 import { isTwaApp } from './utils/appMode.js'
 
 // 棚卸・発注の画面が分け合う状態は App を開くたびに初めの値へ戻す（モジュールに置いたので、前に開いた App の値が残らないように）
@@ -140,22 +132,22 @@ const { needRefresh, updateServiceWorker } = useRegisterSW({ immediate: true })
 const proReviewBuild = isProReviewEnvironment()
 
 // ── Config（動的品目リスト）────────────────────────────────────────────────────
-const { config, dictionary, masterDict, clearConfig, loadSampleData, setEmptyList, snapshotConfig, restoreConfigSnapshot, addItem, setItemExtras, serializeConfigData } = useConfig()
+const { config, dictionary, masterDict, clearConfig, loadSampleData, setEmptyList, snapshotConfig, restoreConfigSnapshot, addItem, setItemExtras } = useConfig()
 
 // ── Inventory ──────────────────────────────────────────────────────────────────
 const {
   inventory, recountFlags, filledCount, totalValue, itemNotes,
   isCompleted, completedAt,
   entryLog,
-  setItem, updateQty, removeItem, setRecountFlag, reset,
+  setItem, updateQty, removeItem, reset,
   completeSession,
 } = useInventory()
 
 // ── History ────────────────────────────────────────────────────────────────────
-const { buildSnapshot, commitSnapshot, applyRemoteHistory, markSnapshotSynced, dropLocalEdit, deleteSnapshotLocal, getSnapshots, getSnapshotBySessionId, lockOtherSnapshots } = useHistory()
+const { buildSnapshot, commitSnapshot, deleteSnapshotLocal, getSnapshots, getSnapshotBySessionId, lockOtherSnapshots } = useHistory()
 
 // ── Orders（発注支援）────────────────────────────────────────────────────────────
-const { getOrders, getLearningEvents, applyRemoteOrders } = useOrders()
+const { getOrders, getLearningEvents } = useOrders()
 // 進行中の発注の下書き（orderDraft）と「発注なしで確定」した品目（orderNone）は composables/sessionScreenState.js
 const _ORDER_NONE_PREFIX = 'order_none_'
 
@@ -232,7 +224,7 @@ function _parLevelFor(item) {
   return calcParLevel(events, item, weekdayOf(_todayStr()))
 }
 // 理論在庫は発注の入力画面に出さない（消費が入らず、日をまたぐと当てにならない・User決定 2026-11-02）
-const { getMovements, applyRemoteMovements } = useMovements()
+const { getMovements } = useMovements()
 // 補充目標（発注してここまで戻す水準）と、その根拠。
 // 発注点はトリガーであって目標ではないので、目標は別に決める（services/orderBase）。
 // 学習（適正在庫）が貯まらない部分利用でも、発注点さえ入っていれば推奨が出る。
@@ -294,110 +286,11 @@ function _setNewSession(id) {
   _newSessionTimer = setTimeout(() => { newSessionId.value = null }, 60000)
 }
 
-// ── ルーム参加前の名前設定 ────────────────────────────────────────────────────
-const pendingJoinCode      = ref(null)
-const pendingJoinSessionId = ref(null)  // 招待リンクのセッションID（鍵）
-const pendingJoinType      = ref('stock') // 参加先ルームの種類（棚卸/発注）
-const showNameModal    = ref(false)
-const pendingName      = ref('')
-const pendingNameError = ref(false)
-
-/**
- * 招待リンクのパラメータ（?store / ?room / ?s / ?type）をURLから外す。
- *
- * **参加が済むまで呼ばない。** LINE などのアプリ内ブラウザで開いた直後に
- * 「別のブラウザで開く」を選ぶと、渡されるのは受け取った元のリンクではなく
- * **いま表示しているURL**になる。起動直後に消していると、渡るのはパラメータの無いURLで、
- * 移った先のブラウザは名前入力に来ないままホーム（ホストとして開始）を出していた。
- * 招待は使い切るまでURLに残す。
- */
-function _clearInviteParams() {
-  if (typeof window === 'undefined' || typeof history?.replaceState !== 'function') return
-  const url = new URL(window.location.href)
-  let touched = false
-  for (const key of ['room', 'store', 's', 'type']) {
-    if (url.searchParams.has(key)) { url.searchParams.delete(key); touched = true }
-  }
-  if (!touched) return
-  const q = url.searchParams.toString()
-  history.replaceState(history.state, '', url.pathname + (q ? `?${q}` : ''))
-}
-
-function _askNameAndJoin(code, joinSessionId = null, type = 'stock') {
-  pendingJoinCode.value      = code
-  pendingJoinSessionId.value = joinSessionId
-  pendingJoinType.value      = type === 'order' ? 'order' : 'stock'
-  pendingName.value      = deviceName.value || ''
-  pendingNameError.value = false
-  // スタッフは本人の名前で入る（名前を訊かない・段 2-2）
-  if (staffIdentity.value) { onConfirmName(); return }
-  showNameModal.value    = true
-}
-
-// セッションID付きリンク（?store=CODE&s=SID）の入口
-// まずライブ参加を試み、対象セッションが非アクティブなら完了結果を読み取り専用で表示する。
-async function _enterStoreLink(code, sessionId, type = 'stock') {
-  const status = await fetchRoomStatus(code, type, sessionId).catch(() => null)
-  if (status?.isActive && status.sessionId === sessionId) {
-    _askNameAndJoin(code, sessionId, type)   // ライブ中: ルームに参加（鍵を渡す）
-    return
-  }
-  // 完了後: D1 スナップショットから金額抜きの結果を取得
-  const result = await fetchRoomResult(code, sessionId)
-  guestResult.value      = result
-  guestResultError.value = result ? '' : 'この棚卸の閲覧期間が終了したか、まだ完了していません。'
-  currentView.value      = 'guest-result'
-}
-
-// 結果ビューを閉じる。ここで招待パラメータを外さないと、リロードのたびに結果へ戻る。
-function onLeaveGuestResult() {
-  _clearInviteParams()
-  currentView.value = isAuthenticated.value ? 'sessions' : 'landing'
-}
-
-async function onConfirmName() {
-  const name = pendingName.value.trim()
-  if (!name) {
-    pendingNameError.value = true
-    return
-  }
-  pendingNameError.value = false
-  if (!staffIdentity.value) setDeviceName(name)
-  showNameModal.value   = false
-  const code            = pendingJoinCode.value
-  const joinSid         = pendingJoinSessionId.value
-  const joinType        = pendingJoinType.value
-  pendingJoinCode.value = null
-  pendingJoinSessionId.value = null
-
-  // Free プラン: 2台制限チェック（ルーム参加前に参加者数を確認）
-  if (!canJoinRoom(participantList.value.length)) {
-    openUpgrade(`現在${participantList.value.length}台接続中です。無料プランは${FREE_DEVICE_LIMIT}台まで接続できます。`)
-    currentView.value = 'landing'
-    return
-  }
-
-  sessionMode.value     = joinType === 'order' ? 'order' : 'stock'
-  currentView.value     = 'session'
-  try {
-    await joinRoom(code, joinSid, joinType)
-    _clearInviteParams()   // 参加できた。招待はもう使い切ったのでURLから外す
-    const isRejoined = syncState.mode === 'hosting'
-    showToast(
-      isRejoined ? 'まとめ役として再接続しました' : '参加しました',
-      3000, 'join'
-    )
-  } catch {
-    // state.error に具体的なエラーメッセージがあれば使用する
-    showToast(syncState.error || '参加できませんでした', 5000, 'error')
-    currentView.value = 'landing'
-  }
-}
-
-function onCancelNameModal() {
-  showNameModal.value   = false
-  pendingJoinCode.value = null
-}
+// ── 招待リンクから入る（composables/useInviteJoin.js）────────────────────────────────
+const {
+  showNameModal, pendingName, pendingNameError,
+  _clearInviteParams, _askNameAndJoin, _enterStoreLink, onLeaveGuestResult, onConfirmName, onCancelNameModal,
+} = useInviteJoin({ currentView, guestResult, guestResultError, openUpgrade, showToast })
 
 async function onLandingStarted(payload) {
   if (payload?.joinRoom) {
@@ -416,82 +309,10 @@ async function onLandingStarted(payload) {
   }
 }
 
-// D1 の履歴を端末へ反映し、端末にしか無いスナップショットを送り直す（DATA-002 Phase 2）。
-// 完了時の保存が片方だけ失敗すると「一覧には出るが詳細が開けない」状態が残るため、
-// 履歴を読むタイミング（起動・ログイン・セッション開始）ごとに片落ちを埋める。
-// 差分の判定は applyRemoteHistory より前に行う（後だとローカルがリモートで潰れて差分が消える）。
-//
-// 進行中セッションは対象外。まだ完了していない棚卸のスナップショットを送ると、
-// サーバー側で「active なのに完了履歴だけある」状態が生まれ、一覧と詳細が食い違う。
-async function _syncHistoryFromD1(remoteHistory) {
-  const activeSessionIds = pendingSession.value?.id && !isCompleted.value
-    ? [pendingSession.value.id]
-    : []
-  const toBackfill = missingSnapshots(getSnapshots(), remoteHistory, { activeSessionIds })
-  if (remoteHistory?.length) applyRemoteHistory(remoteHistory)
-  for (const snap of toBackfill) await _pushSnapshot(snap)
-  return toBackfill.length
-}
-
-// スナップショットを D1 へ送り、成功したらサーバーの revision を端末へ書き戻す。
-// dirty（端末でだけ訂正した状態）を下ろすのはサーバーが受け付けた後だけ。
-// dirty / synced / localRev は端末側の同期状態なのでサーバーへは送らない（保存内容に混ぜない）。
-//
-// ack は**送った版にだけ**効かせる（localRev）。送信中に同じセッションの新しい訂正が
-// 作られていた場合、この応答でそれを「サーバー確認済み」にすると、一度も送っていない
-// 版が未送信キューとバックフィルの対象から外れて黙って消える。
-//
-// サーバーが「確定済み（ロック済み）のため訂正できない」（409 snapshot_locked）と返したら、
-// 端末の訂正を捨ててサーバーの版を読み直す。dirty のままだと、端末だけが違う数量を見せ続け、
-// 起動のたびにバックフィルが送っては拒否されるのを繰り返す。戻り値はこのときだけ 'locked'。
-async function _pushSnapshot(snap) {
-  const { dirty, synced, localRev, ...payload } = snap
-  const { ok, result, rejected } = await saveSnapshotToD1(payload)
-  if (ok) markSnapshotSynced(snap.sessionId ?? snap.date, result, localRev ?? null)
-  if (!ok && rejected?.code === 'snapshot_locked') {
-    dropLocalEdit(snap.sessionId ?? snap.date)
-    const remote = await loadHistoryFromD1().catch(() => null)
-    if (Array.isArray(remote)) applyRemoteHistory(remote)
-    return 'locked'
-  }
-  return ok
-}
-
-async function _startSessionView({ loadConfig = true } = {}) {
-  currentView.value = 'session'
-  try {
-    const [remoteConfig, remoteHistory] = await Promise.all([
-      loadConfig ? loadConfigFromD1() : Promise.resolve(null),
-      loadHistoryFromD1(),
-    ])
-    if (loadConfig && remoteConfig?.order?.length && (!pendingSession.value?.id || config.isCustom)) {
-      _adoptConfigFromD1(remoteConfig)
-    }
-    await _syncHistoryFromD1(remoteHistory)
-  } catch (_) {
-    // ネットワークエラーは無視してローカルデータで継続
-  }
-}
-
-// アカウント設定（品目・並び替え・履歴）を D1 から取得してこの端末へ反映する。
-// 別端末でログインした直後など、mount 時点で shopCode が無かった経路の取りこぼしを防ぐ。
-async function _pullAccountConfig() {
-  if (!shopCode.value) return
-  try {
-    const [remoteConfig, remoteHistory] = await Promise.all([
-      loadConfigFromD1(),
-      loadHistoryFromD1(),
-    ])
-    if (remoteConfig?.order?.length && (!pendingSession.value?.id || config.isCustom)) {
-      _adoptConfigFromD1(remoteConfig)
-    }
-    await _syncHistoryFromD1(remoteHistory)
-  } catch (_) {
-    // ネットワークエラーは無視してローカルデータで継続
-  }
-  await _pullMovements()  // 入出庫（ホームの未反映バッジ・カレンダー表示で使用）
-  await _loadOrderData()  // 発注（履歴カレンダーの★・未反映の入庫）。発注を始めた端末以外にも出す
-}
+// ── 店のデータを D1 から読む（composables/useStoreData.js）──────────────────────────
+const { _syncHistoryFromD1, _pushSnapshot, _startSessionView, _pullAccountConfig, _loadOrderData, _pullMovements } = useStoreData({
+  currentView, pendingSession, homeTab, _adoptConfigFromD1: (...a) => _adoptConfigFromD1(...a),
+})
 
 // 認証後にセッション一覧へ
 async function onAuthDone() {
@@ -567,28 +388,6 @@ async function _autoRoom(session) {
     setExpectedSessionId(null)
   }
 }
-
-// D1 の発注を取り込む（学習データ・履歴カレンダー・未反映の入庫）。
-// 以前は発注セッションの開始時にしか読まなかったため、発注した端末以外（ホーム画面の
-// PWA とブラウザは保存領域が別）では、完了した発注が履歴カレンダーに出なかった。
-async function _loadOrderData() {
-  try {
-    const remote = await loadOrdersFromD1()
-    if (Array.isArray(remote) && remote.length) applyRemoteOrders(remote)
-  } catch (_) {}
-}
-
-// 入出庫を D1 から取り込む（端末間共有・キャッシュ削除からの復旧）。id重複排除で冪等。
-async function _pullMovements() {
-  if (!shopCode.value) return
-  try {
-    const remote = await loadMovementsFromD1()
-    if (Array.isArray(remote) && remote.length) applyRemoteMovements(remote)
-  } catch (_) {}
-}
-
-// 在庫タブを開くたびに入出庫を読み直す。在庫の数（棚卸＋入出庫）は別の端末の入出庫でも変わるため
-watch(homeTab, (tab) => { if (tab === 'sessions') _pullMovements() })
 
 // 再読み込みの前に開いていた画面（nav.js の履歴）。'view:session' なら棚卸へ、それ以外はホームから開き直す。
 // 履歴に印が無い（アプリを開いた直後）ときは、進行中の棚卸へ戻す（以前どおり）
@@ -970,77 +769,11 @@ const historyMembers = computed(() => {
 const recountItems = computed(() => Object.keys(recountFlags))
 const recountOpen  = ref(false)
 
-// ── オフライン時のローカル auditLog 追記 ───────────────────────────────────────
-function _localAudit(ingredient, action, delta, totalQty, unit) {
-  const entry = {
-    id:          `local-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
-    ingredient,
-    action,
-    delta,
-    totalQty,
-    unit,
-    enteredBy:   deviceName.value || '名前未設定',
-    enteredById: myRecordId(),
-    timestamp:   Date.now(),
-  }
-  addLocalAuditEntry(entry)
-  _recordAudit(entry)
-}
+// ── 在庫の記録と同期の受け口（composables/useInventorySync.js）──────────────────────
+const { _localAudit, onToggleRecountFlag, onItemNote } = useInventorySync({
+  syncActive, syncIsHost, syncState, pendingSession, showToast, markActivity,
+})
 
-/**
- * 変更履歴を D1 へ残す（migration 0017）。
- *
- * D1 への記録は1端末が代表して行う。ソロは自分、ルームではホスト。
- * ゲストは店舗の認証を持たないので送れない（送っても 401 になる）。
- * 同じ id は server 側で重複しないので、二重に送られても行は増えない。
- */
-function _recordAudit(entry) {
-  if (!isAuthenticated.value) return
-  if (syncActive.value && !syncIsHost.value) return
-  const sessionId = pendingSession.value?.id
-  if (!sessionId) return          // 練習モードなど、セッションを持たない入力は残さない
-  queueAuditEntries(sessionId, entry)
-}
-
-// ── あとで数える フラグの切替（ソロ=ローカル監査 / 同期中=ブロードキャスト）──
-function onToggleRecountFlag(item, on) {
-  if (isCompleted.value) return
-  markActivity()
-  setRecountFlag(item, on, deviceName.value || '名前未設定')
-  if (syncActive.value) {
-    broadcastRecountFlag(item, on)
-  } else {
-    const cur = inventory[item]
-    _localAudit(item, on ? 'flag_recount' : 'unflag_recount', 0, cur?.qty ?? 0, cur?.unit ?? '')
-  }
-  showToast(on ? `「${item}」を“あとで数える”に追加` : `「${item}」の“あとで数える”を解除`, 2400, on ? 'warning' : 'default')
-}
-
-// 受信ハンドラを登録（useInventory ↔ useSync を循環なしで接続）
-// ルームから届く在庫は、いま開いているセッションと同じ種類のルームのものだけ受ける。
-// 発注中に棚卸のルーム（破棄した棚卸の数を持ったまま残っている）から数が入らないように
-function _roomMatchesSession() {
-  return (syncState.roomType === 'order' ? 'order' : 'stock') === sessionMode.value
-}
-setInventoryCallbacks(
-  (...a) => { if (_roomMatchesSession()) applyRemoteUpdate(...a) },
-  (...a) => { if (_roomMatchesSession()) applyRemoteRemove(...a) },
-)
-registerNotesGetter(() => ({ ...itemNotes }))
-setNoteCallbacks(
-  (item, text, by, at) => { if (_roomMatchesSession()) applyNote(item, text, by, at) },
-  (notes) => { if (_roomMatchesSession()) mergeNotes(notes) },
-)
-// 品目の備考を書いた（入力画面から）。ルームに入っていれば配る
-function onItemNote(item, text) {
-  if (applyNote(item, text, deviceName.value || '名前未設定') && syncActive.value) broadcastNote(item, text)
-}
-setAuditEntryCallback(_recordAudit)
-setRecountFlagCallback(applyRemoteRecountFlag)
-setClearInventoryCallback(() => reset())
-registerInventoryGetter(() => ({ ...inventory }))
-registerRecountFlagsGetter(() => ({ ...recountFlags }))
-registerConfigGetter(() => ({ ...serializeConfigData(), isCustom: config.isCustom }))
 // ── 品目リストの保存と受け取り（composables/useConfigSave.js）──────────────────────
 const { _configPayload, _adoptConfigFromD1, _persistConfigToD1, queueConfigSave } = useConfigSave({ syncActive, syncIsHost, showToast })
 // やることの保存で、他の人の変更とぶつかった・消されていたときに下の帯で知らせる（SYNC-1）
@@ -1238,35 +971,6 @@ setAuthInvalidatedHandler(() => {
   console.warn('[App] auth invalidated; work preserved for shop:', lostShop)
 })
 
-// ゲスト→ホスト 品目追加申請フロー
-setItemAddRequestCallback((req) => {
-  // ホスト側: ゲストからの申請を受信（pendingItemRequests に自動追加済み）
-  showToast(`${req.fromDeviceName} が「${req.name}」の追加を申請`, 5000, 'info')
-})
-setItemAddResponseCallback((requestId, approved, name, reason) => {
-  // ゲスト側: ホストの承認/拒否を受信
-  if (pendingGuestRequest.value?.requestId === requestId) {
-    pendingGuestRequest.value = null
-  }
-  if (reason === 'host_offline') {
-    showToast(`まとめ役がオフラインのため「${name}」の申請が失敗しました`, 4000, 'warning')
-  } else if (approved) {
-    showToast(`「${name}」がまとめ役に承認されました ✓`, 3000, 'success')
-    approvedAddItem.value = name   // 「数量を入れる」を出す（承認前は数量を入れさせない）
-  } else {
-    showToast(`「${name}」の追加がまとめ役に拒否されました`, 3000, 'warning')
-  }
-})
-// ゲスト: 追加が承認された品目（数量を入れる入口を出す）
-const approvedAddItem = ref(null)
-function onApprovedAddQty() {
-  const n = approvedAddItem.value
-  if (!n) return
-  if (!config.order.includes(n)) { showToast('品目の更新を待っています。少ししてからもう一度押してください', 2500, 'warning'); return }
-  approvedAddItem.value = null
-  openConfirm(n, null, config.units?.[n] || '', 'search')
-}
-
 // URL パラメータ ?room=CODE / ?store=CODE があれば自動参加（ホーム画面をスキップ）
 // ConnectionBanner の表示条件と対で保つ（本文をバナー分だけ下げるため）。
 const _bannerActive = computed(() =>
@@ -1277,154 +981,11 @@ const _bannerActive = computed(() =>
 // セッション種別に応じた主語（棚卸/発注）。UI文言・確認・トーストで共用。
 const actNoun = computed(() => sessionMode.value === 'order' ? '発注' : '棚卸')
 
-// ── 起動時の読み込み画面（StartupSplash）────────────────────────────────
-// アプリを開いたときに1回だけ出す。同じタブの再読み込みでは出さない（User 2026-10-03・sessionStorage）。
-// 輪は読み込みの進み具合（bootProgress）に合わせて伸び、店舗のデータを読み終えたら閉じる（最低1.6秒・最長6秒）。
-// 削除申請ページとテスト（vitest）では出さない。
-function _splashAlreadyShown() {
-  try { return sessionStorage.getItem(STORAGE_KEYS.splashShown) === '1' } catch (_) { return false }
-}
-const showSplash = ref(import.meta.env.MODE !== 'test' && !isDeleteAccountRoute(window.location.search) && !_splashAlreadyShown())
-if (showSplash.value) { try { sessionStorage.setItem(STORAGE_KEYS.splashShown, '1') } catch (_) { /* 出せなくても動く */ } }
-const bootReady = ref(false)
-const bootProgress = ref(0.08)
-
-onMounted(async () => {
-  initConnectivity()
-  // スタッフの役割・足し引きを取り直す（管理者が変えたら次に開いたときに反映・段 2-3）
-  if (isAuthenticated.value) refreshMe()
-  // 記録の封を裏で確かめる（REC-001）。合っていれば何も出さない。起動直後の画面が落ち着いてから
-  setTimeout(() => { if (isAuthenticated.value) checkLedgerOnOpen(shopCode.value, { admin: isAdmin.value }) }, 5000)
-  // アプリを開いている知らせ（管理者の「いま開いている」・段 2-5）
-  startPresence()
-  startStoreFeed()   // 店に1本の常時接続（SYNC-2）
-  // 段3: 在庫の数（最後の棚卸＋入出庫）と発注の記録が別の端末で変わったら読み直す
-  onFeed('stock', async () => {
-    if (!shopCode.value) return
-    const remote = await loadHistoryFromD1().catch(() => null)
-    if (Array.isArray(remote)) await _syncHistoryFromD1(remote).catch(() => {})
-    await _pullMovements()
-  })
-  onFeed('orders', () => _loadOrderData())
-  // 通知を受けている端末が誰のものかを揃える（担当になった人への通知・TODO A）。ログインする人が変わったときも
-  syncPushOwner()
-  watch(() => staffIdentity.value?.id, () => syncPushOwner())
-  const params = new URLSearchParams(window.location.search)
-  const roomCode   = params.get('room')
-  const storeParam = params.get('store')
-  const joinSid    = params.get('s')   // 招待リンクのセッションID（鍵）
-  const joinType   = params.get('type') === 'order' ? 'order' : 'stock'
-
-  // 公開Web削除申請（Play Console の Data deletion URL）。認証・ルーム・セッション復元より
-  // 優先し、未ログインでもブラウザから削除申請できる専用ページを表示する。
-  if (isDeleteAccountRoute(window.location.search)) {
-    currentView.value = 'delete-account'
-    return
-  }
-
-  // スタッフの招待（?join=…・段 2-1）。招待の鍵はすぐ URL から消す（履歴・共有に残さない）。
-  // 申請して承認を待っている端末も、ログインしていなければ待ちの画面へ戻す
-  const joinToken = params.get('join')
-  if (joinToken || (!isAuthenticated.value && pendingJoin())) {
-    staffJoinToken.value = joinToken || ''
-    if (joinToken) {
-      const u = new URL(window.location.href); u.searchParams.delete('join')
-      window.history.replaceState(window.history.state, '', u.pathname + (u.search ? u.search : '') + u.hash)
-    }
-    currentView.value = 'staff-join'
-    bootReady.value = true
-    return
-  }
-
-  // ここで招待パラメータを消さない（→ _clearInviteParams のコメント）。
-  // 消すのは参加が確定したとき（onConfirmName）と、結果ビューを閉じたとき。
-  if (roomCode) {
-    _askNameAndJoin(roomCode, joinSid, joinType)
-  } else if (storeParam) {
-    // 店舗コード = ルームコード（統一済み）なので D1 経由不要で直接参加
-    // セッションID付きリンク: ライブ中なら参加、完了後なら読み取り専用の結果ビューへ
-    if (joinSid) _enterStoreLink(storeParam, joinSid, joinType)
-    else         _askNameAndJoin(storeParam, joinSid, joinType)
-  } else {
-    const guestSession = getSavedGuestSession()
-    if (guestSession) {
-      // ゲスト参加中だったセッションを優先復帰（ホスト登録があっても関係なく戻す）
-      discardSavedSession()
-      const rejoinType = guestSession.roomType === 'order' ? 'order' : 'stock'
-      sessionMode.value = rejoinType
-      currentView.value = 'session'
-      const rejoinCode = guestSession.roomCode
-      const rejoinSid  = guestSession.sessionId ?? null
-      if (deviceName.value) {
-        joinRoom(rejoinCode, rejoinSid, rejoinType)
-          .then(() => showToast('再参加しました', 3000, 'join'))
-          .catch(() => {
-            showToast(syncState.error || '参加できませんでした', 5000, 'error')
-            currentView.value = isAuthenticated.value ? 'sessions' : 'landing'
-          })
-      } else {
-        _askNameAndJoin(rejoinCode, rejoinSid, rejoinType)
-      }
-    } else {
-      // ゲストセッションなし: ホストセッションを自動復元
-      restoreSession()
-      // 前回送り切れなかった変更履歴を再送する（再読込・アプリ再起動をまたぐ）
-      restoreAuditQueue()
-      flushAuditQueue()
-
-      // 認証済み: 進行中のセッションがあれば直接復帰、なければ一覧へ
-      if (isAuthenticated.value) {
-        if (!isCompleted.value) restorePendingSession()
-        // 行き先: 再読み込みなら直前の画面（棚卸か、ホームとその上の画面）。開いた直後なら進行中の棚卸 > ホーム。
-        // ホームの上の画面（在庫・スタッフ・履歴…）は、ホームが出てから nav.js が開き直す
-        const live = !!(pendingSession.value?.id && !isCompleted.value)
-        const toSession = live && (_bootKeys ? _bootKeys[0] === 'view:session' : true)
-        currentView.value = toSession ? 'session' : 'sessions'
-        if (!toSession && _bootKeys?.[0] === 'view:history') nextTick(() => restoreLayers())
-        // リロード時もセッションの種類でテーマ（青=棚卸 / 橙=発注）を復元する
-        sessionMode.value = pendingSession.value?.type === 'order' ? 'order' : 'stock'
-        // 進行中セッションがあれば D1 から在庫を復旧（端末紛失・キャッシュ消去対策）
-        if (pendingSession.value?.id && !isCompleted.value) {
-          _restoreDraftAudit(pendingSession.value.id)
-          _restoreAuditFromD1(pendingSession.value.id).catch(() => {})
-          _restoreInventoryFromD1().catch(() => {})
-          if (sessionMode.value === 'order') _loadOrderData().then(_restoreOrderDraft)
-        }
-      }
-    }
-  }
-
-  // 既存の店舗コードがある場合は D1 からデータを読み込む（起動画面の輪はこの進み具合で伸びる）
-  if (shopCode.value) {
-    bootProgress.value = 0.2
-    try {
-      await loadStore(shopCode.value)
-      bootProgress.value = 0.4
-      const [remoteConfig, remoteHistory] = await Promise.all([
-        loadConfigFromD1().finally(() => { bootProgress.value = Math.max(bootProgress.value, 0.6) }),
-        loadHistoryFromD1().finally(() => { bootProgress.value = Math.max(bootProgress.value, 0.6) }),
-      ])
-      bootProgress.value = 0.8
-      if (remoteConfig?.order?.length && (!pendingSession.value?.id || config.isCustom)) {
-        _adoptConfigFromD1(remoteConfig)
-      }
-      await _syncHistoryFromD1(remoteHistory)
-    } catch (_) {
-      // ネットワークエラーは無視してローカルデータで継続
-    }
-    // 入出庫・発注も読む（ログイン直後の _pullAccountConfig と同じ）。以前は起動では読まず、ログイン済みの端末は
-    // 別の端末（スタッフなど）が入れた入出庫を、ログインし直すまで在庫の数に足さなかった（2026-11-28 E2E で発見）。
-    // 待たない: 起動画面を長くしない。届いたら在庫の数が更新される
-    _pullMovements()
-    _loadOrderData()
-  }
-
-  bootProgress.value = 1
-  bootReady.value = true
-
-  // 前回のアプリ終了時に残っていた未送信分を送り直す（DATA-002 Phase 2）。
-  // バックフィルの後に置く: 履歴の差分送信で増えた分もまとめて片付く。
-  resumePendingSaves()
+// ── 起動（composables/useBoot.js）──────────────────────────────────────────────
+const { showSplash, bootReady, bootProgress } = useBoot({
+  currentView, pendingSession, restorePendingSession, _bootKeys, setStaffJoinToken: (v) => { staffJoinToken.value = v }, showToast,
+  _askNameAndJoin, _enterStoreLink, _adoptConfigFromD1, _syncHistoryFromD1, _pullMovements, _loadOrderData,
+  _restoreDraftAudit, _restoreAuditFromD1, _restoreInventoryFromD1, _restoreOrderDraft,
 })
 
 // アカウント削除の完了（DeleteAccountModal が既に token/ローカルデータを破棄済み）。
@@ -2338,8 +1899,8 @@ const chatNotifBanner = ref(null)
 function showChatNotif(text, senderName = '') { chatNotifBanner.value?.show(text, senderName) }
 
 // ── ルームからの知らせと競合（composables/useRoomNotices.js）──────────────────────
-const { approveItemAdd, rejectItemAdd, onResolveConflict } = useRoomNotices({
-  syncActive, syncIsHost, showToast, showChat, showChatNotif, markActivity, _localAudit,
+const { approveItemAdd, rejectItemAdd, onResolveConflict, approvedAddItem, onApprovedAddQty } = useRoomNotices({
+  syncActive, syncIsHost, showToast, showChat, showChatNotif, markActivity, _localAudit, openConfirm: (...a) => openConfirm(...a),
 })
 
 // ── 複数人編集品目（同期中のみ）──────────────────────────────────────────────

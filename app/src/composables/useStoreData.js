@@ -1,0 +1,122 @@
+/**
+ * 店のデータを D1 から読んで端末へ当てる（設定・履歴・入出庫・発注）。App.vue から移した（TS-001 段階A）。
+ * 履歴を読むたびに、端末にしか無いスナップショットを送り直す（DATA-002 Phase 2）。
+ * 起動・ログイン・セッションの開始・在庫タブを開いたときに呼ばれる。
+ */
+import { watch } from 'vue'
+import { useConfig } from './useConfig.js'
+import { useInventory } from './useInventory.js'
+import { useHistory } from './useHistory.js'
+import { useMovements } from './useMovements.js'
+import { useOrders } from './useOrders.js'
+import { shopCode, saveSnapshotToD1, loadHistoryFromD1, loadConfigFromD1, loadOrdersFromD1, loadMovementsFromD1 } from './useStore.js'
+import { missingSnapshots } from '../services/historyBackfill.js'
+
+export function useStoreData({ currentView, pendingSession, homeTab, _adoptConfigFromD1 }) {
+  const { config } = useConfig()
+  const { isCompleted } = useInventory()
+  const { applyRemoteHistory, markSnapshotSynced, dropLocalEdit, getSnapshots } = useHistory()
+  const { applyRemoteMovements } = useMovements()
+  const { applyRemoteOrders } = useOrders()
+
+  // D1 の履歴を端末へ反映し、端末にしか無いスナップショットを送り直す（DATA-002 Phase 2）。
+  // 完了時の保存が片方だけ失敗すると「一覧には出るが詳細が開けない」状態が残るため、
+  // 履歴を読むタイミング（起動・ログイン・セッション開始）ごとに片落ちを埋める。
+  // 差分の判定は applyRemoteHistory より前に行う（後だとローカルがリモートで潰れて差分が消える）。
+  //
+  // 進行中セッションは対象外。まだ完了していない棚卸のスナップショットを送ると、
+  // サーバー側で「active なのに完了履歴だけある」状態が生まれ、一覧と詳細が食い違う。
+  async function _syncHistoryFromD1(remoteHistory) {
+    const activeSessionIds = pendingSession.value?.id && !isCompleted.value
+      ? [pendingSession.value.id]
+      : []
+    const toBackfill = missingSnapshots(getSnapshots(), remoteHistory, { activeSessionIds })
+    if (remoteHistory?.length) applyRemoteHistory(remoteHistory)
+    for (const snap of toBackfill) await _pushSnapshot(snap)
+    return toBackfill.length
+  }
+
+  // スナップショットを D1 へ送り、成功したらサーバーの revision を端末へ書き戻す。
+  // dirty（端末でだけ訂正した状態）を下ろすのはサーバーが受け付けた後だけ。
+  // dirty / synced / localRev は端末側の同期状態なのでサーバーへは送らない（保存内容に混ぜない）。
+  //
+  // ack は**送った版にだけ**効かせる（localRev）。送信中に同じセッションの新しい訂正が
+  // 作られていた場合、この応答でそれを「サーバー確認済み」にすると、一度も送っていない
+  // 版が未送信キューとバックフィルの対象から外れて黙って消える。
+  //
+  // サーバーが「確定済み（ロック済み）のため訂正できない」（409 snapshot_locked）と返したら、
+  // 端末の訂正を捨ててサーバーの版を読み直す。dirty のままだと、端末だけが違う数量を見せ続け、
+  // 起動のたびにバックフィルが送っては拒否されるのを繰り返す。戻り値はこのときだけ 'locked'。
+  async function _pushSnapshot(snap) {
+    const { dirty, synced, localRev, ...payload } = snap
+    const { ok, result, rejected } = await saveSnapshotToD1(payload)
+    if (ok) markSnapshotSynced(snap.sessionId ?? snap.date, result, localRev ?? null)
+    if (!ok && rejected?.code === 'snapshot_locked') {
+      dropLocalEdit(snap.sessionId ?? snap.date)
+      const remote = await loadHistoryFromD1().catch(() => null)
+      if (Array.isArray(remote)) applyRemoteHistory(remote)
+      return 'locked'
+    }
+    return ok
+  }
+
+  async function _startSessionView({ loadConfig = true } = {}) {
+    currentView.value = 'session'
+    try {
+      const [remoteConfig, remoteHistory] = await Promise.all([
+        loadConfig ? loadConfigFromD1() : Promise.resolve(null),
+        loadHistoryFromD1(),
+      ])
+      if (loadConfig && remoteConfig?.order?.length && (!pendingSession.value?.id || config.isCustom)) {
+        _adoptConfigFromD1(remoteConfig)
+      }
+      await _syncHistoryFromD1(remoteHistory)
+    } catch (_) {
+      // ネットワークエラーは無視してローカルデータで継続
+    }
+  }
+
+  // アカウント設定（品目・並び替え・履歴）を D1 から取得してこの端末へ反映する。
+  // 別端末でログインした直後など、mount 時点で shopCode が無かった経路の取りこぼしを防ぐ。
+  async function _pullAccountConfig() {
+    if (!shopCode.value) return
+    try {
+      const [remoteConfig, remoteHistory] = await Promise.all([
+        loadConfigFromD1(),
+        loadHistoryFromD1(),
+      ])
+      if (remoteConfig?.order?.length && (!pendingSession.value?.id || config.isCustom)) {
+        _adoptConfigFromD1(remoteConfig)
+      }
+      await _syncHistoryFromD1(remoteHistory)
+    } catch (_) {
+      // ネットワークエラーは無視してローカルデータで継続
+    }
+    await _pullMovements()  // 入出庫（ホームの未反映バッジ・カレンダー表示で使用）
+    await _loadOrderData()  // 発注（履歴カレンダーの★・未反映の入庫）。発注を始めた端末以外にも出す
+  }
+
+  // D1 の発注を取り込む（学習データ・履歴カレンダー・未反映の入庫）。
+  // 以前は発注セッションの開始時にしか読まなかったため、発注した端末以外（ホーム画面の
+  // PWA とブラウザは保存領域が別）では、完了した発注が履歴カレンダーに出なかった。
+  async function _loadOrderData() {
+    try {
+      const remote = await loadOrdersFromD1()
+      if (Array.isArray(remote) && remote.length) applyRemoteOrders(remote)
+    } catch (_) {}
+  }
+
+  // 入出庫を D1 から取り込む（端末間共有・キャッシュ削除からの復旧）。id重複排除で冪等。
+  async function _pullMovements() {
+    if (!shopCode.value) return
+    try {
+      const remote = await loadMovementsFromD1()
+      if (Array.isArray(remote) && remote.length) applyRemoteMovements(remote)
+    } catch (_) {}
+  }
+
+  // 在庫タブを開くたびに入出庫を読み直す。在庫の数（棚卸＋入出庫）は別の端末の入出庫でも変わるため
+  watch(homeTab, (tab) => { if (tab === 'sessions') _pullMovements() })
+
+  return { _syncHistoryFromD1, _pushSnapshot, _startSessionView, _pullAccountConfig, _loadOrderData, _pullMovements }
+}

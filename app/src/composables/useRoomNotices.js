@@ -1,20 +1,22 @@
 /**
  * ルームからの知らせと競合（同期の受け手のうち、画面の片付けを伴わないもの）。App.vue から移した（TS-001 段階A）。
  * 完了の報告・チャット・参加と退出・他の人の更新・端末名の重なりを知らせ、同時入力の競合を解決し、
- * ゲストからの品目の追加の願いを受ける。解散・退出・完了の通知は画面と棚卸を片付けるので App に残す。
+ * ゲストからの品目の追加の願いを受ける（ゲストは承認されたら数量を入れる入口を出す）。解散・退出・完了の通知は画面と棚卸を片付けるので App に残す。
  */
+import { ref } from 'vue'
 import { useConfig } from './useConfig.js'
 import { useInventory } from './useInventory.js'
 import {
   setDoneCallback, setMessageCallback, setParticipantJoinCallback, setParticipantLeaveCallback,
   setConflictCallback, setConflictQueueCallback, setConflictNotifyCallback, setNameTakenCallback, setRemoteUpdateCallback,
+  setItemAddRequestCallback, setItemAddResponseCallback,
   broadcastConfig, broadcastItemAddResponse, dismissItemAddRequest, broadcastUpdate, broadcastMessage, dismissConflict,
 } from './useSync.js'
 import { deviceName, setDeviceName } from './useDeviceId.js'
-import { conflictQueue } from './sessionScreenState.js'
+import { conflictQueue, pendingGuestRequest } from './sessionScreenState.js'
 
-export function useRoomNotices({ syncActive, syncIsHost, showToast, showChat, showChatNotif, markActivity, _localAudit }) {
-  const { addItem, serializeConfigData } = useConfig()
+export function useRoomNotices({ syncActive, syncIsHost, showToast, showChat, showChatNotif, markActivity, _localAudit, openConfirm }) {
+  const { config, addItem, serializeConfigData } = useConfig()
   const { setItem } = useInventory()
   const _configPayload = () => serializeConfigData()
 
@@ -100,5 +102,34 @@ export function useRoomNotices({ syncActive, syncIsHost, showToast, showChat, sh
     showToast(msg, 2800, 'update')
   })
 
-  return { approveItemAdd, rejectItemAdd, onResolveConflict }
+  // ゲスト→ホスト 品目追加申請フロー
+  setItemAddRequestCallback((req) => {
+    // ホスト側: ゲストからの申請を受信（pendingItemRequests に自動追加済み）
+    showToast(`${req.fromDeviceName} が「${req.name}」の追加を申請`, 5000, 'info')
+  })
+  setItemAddResponseCallback((requestId, approved, name, reason) => {
+    // ゲスト側: ホストの承認/拒否を受信
+    if (pendingGuestRequest.value?.requestId === requestId) {
+      pendingGuestRequest.value = null
+    }
+    if (reason === 'host_offline') {
+      showToast(`まとめ役がオフラインのため「${name}」の申請が失敗しました`, 4000, 'warning')
+    } else if (approved) {
+      showToast(`「${name}」がまとめ役に承認されました ✓`, 3000, 'success')
+      approvedAddItem.value = name   // 「数量を入れる」を出す（承認前は数量を入れさせない）
+    } else {
+      showToast(`「${name}」の追加がまとめ役に拒否されました`, 3000, 'warning')
+    }
+  })
+  // ゲスト: 追加が承認された品目（数量を入れる入口を出す）
+  const approvedAddItem = ref(null)
+  function onApprovedAddQty() {
+    const n = approvedAddItem.value
+    if (!n) return
+    if (!config.order.includes(n)) { showToast('品目の更新を待っています。少ししてからもう一度押してください', 2500, 'warning'); return }
+    approvedAddItem.value = null
+    openConfirm(n, null, config.units?.[n] || '', 'search')
+  }
+
+  return { approveItemAdd, rejectItemAdd, onResolveConflict, approvedAddItem, onApprovedAddQty }
 }
