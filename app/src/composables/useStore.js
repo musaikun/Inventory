@@ -23,7 +23,7 @@ function _initialShopCode() {
     return fixed
   } catch (_) { return '' }
 }
-export const shopCode  = ref(_initialShopCode())
+/** @type {import('vue').Ref<string>} 型は JSDoc だけ（TS-001 段階3） */ export const shopCode = ref(_initialShopCode())
 export const activeRoom = ref(null)  // D1 に記録されている進行中ルームコード
 
 // ── D1保存の状態と未送信の再送 ────────────────────────────────────────────────
