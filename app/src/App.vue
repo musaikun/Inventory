@@ -21,7 +21,6 @@ import {
   setGuestLeaveCallback, setClearInventoryCallback,
   setSessionEndedCallback, setNewSessionStartedCallback,
   setExpectedSessionId, myRecordId, broadcastNote, registerNotesGetter, setNoteCallbacks,
-  setOrderCallbacks, setOrdersSnapshotCallback, registerOrdersGetter,
   broadcastUpdate, broadcastRemove, broadcastDone, broadcastUndone, broadcastConfig,
   broadcastSessionEnd, broadcastSessionStart, broadcastRecountFlag,
   typingMap, lockedIngredients,
@@ -39,7 +38,7 @@ import {
   loadStore, saveSnapshotToD1, deleteSnapshotFromD1,
   loadHistoryFromD1, loadConfigFromD1, updateActiveRoomInD1,
   saveInventoryToD1, loadInventoryFromD1, saveState,
-  saveOrderToD1, loadOrdersFromD1,
+  loadOrdersFromD1,
   loadMovementsFromD1, resumePendingSaves, pendingCount, rejectedSaves,
   noteAuthInvalidated, clearAuthBlock, queuePendingSave,
 } from './composables/useStore.js'
@@ -57,7 +56,7 @@ import { allOrderDays, orderIntervalDays } from './services/orderScheduleUtil.js
 import {
   queueAuditEntries, flushAuditQueue, restoreAuditQueue, clearAuditQueue, loadAuditFromD1,
 } from './composables/useAuditSync.js'
-import { mergeOrderSnapshot, applyOrderLine, orderDraftToPayload, dropHeldLines } from './services/orderSync.js'
+import { dropHeldLines } from './services/orderSync.js'
 import { isAuthenticated, clearAuthLocal, setAccountResetHandler, getSessionLines, pendingJoin, can, denyMessage, refreshMe, currentStaff, isAdmin, reopenSession, getSessions } from './composables/useAuth.js'
 import { reopenAsOfOf, movesSince, moveCounts, clampItemsAt, mdOf } from './services/stockReopen.js'
 import ReopenMovesSheet from './components/ReopenMovesSheet.vue'
@@ -111,6 +110,7 @@ import { useQuantityConfirm } from './composables/useQuantityConfirm.js'
 import { useTableActions } from './composables/useTableActions.js'
 import { useItemEdit } from './composables/useItemEdit.js'
 import { useConfigSave } from './composables/useConfigSave.js'
+import { useOrderSync, ORDER_DRAFT_PREFIX } from './composables/useOrderSync.js'
 import { useRoomNotices } from './composables/useRoomNotices.js'
 import {
   sessionMode, confirmState, candidateState, pendingCandidates, searchText, searchStatus, itemForm,
@@ -155,7 +155,7 @@ const {
 const { buildSnapshot, commitSnapshot, applyRemoteHistory, markSnapshotSynced, dropLocalEdit, deleteSnapshotLocal, getSnapshots, getSnapshotBySessionId, lockOtherSnapshots } = useHistory()
 
 // ── Orders（発注支援）────────────────────────────────────────────────────────────
-const { upsertOrder, getOrders, getLearningEvents, applyRemoteOrders } = useOrders()
+const { getOrders, getLearningEvents, applyRemoteOrders } = useOrders()
 // 進行中の発注の下書き（orderDraft）と「発注なしで確定」した品目（orderNone）は composables/sessionScreenState.js
 const _ORDER_NONE_PREFIX = 'order_none_'
 
@@ -1041,9 +1041,6 @@ setClearInventoryCallback(() => reset())
 registerInventoryGetter(() => ({ ...inventory }))
 registerRecountFlagsGetter(() => ({ ...recountFlags }))
 registerConfigGetter(() => ({ ...serializeConfigData(), isCustom: config.isCustom }))
-setOrderCallbacks(applyRemoteOrderUpdate, applyRemoteOrderRemove)
-setOrdersSnapshotCallback(applyOrdersSnapshot)
-registerOrdersGetter(_ordersPayload)
 // ── 品目リストの保存と受け取り（composables/useConfigSave.js）──────────────────────
 const { _configPayload, _adoptConfigFromD1, _persistConfigToD1, queueConfigSave } = useConfigSave({ syncActive, syncIsHost, showToast })
 // やることの保存で、他の人の変更とぶつかった・消されていたときに下の帯で知らせる（SYNC-1）
@@ -1487,7 +1484,6 @@ const inputLocked = computed(() => isCompleted.value || guestLocked.value || com
 
 // ── セッション単位の在庫下書き保存（セッション切り替え時のデータ消失防止）────────
 const _DRAFT_PREFIX = 'inv_draft_'
-const _ORDER_DRAFT_PREFIX = 'order_draft_'
 
 // 発注下書きを localStorage から復元（発注セッション再開時）
 function _restoreOrderDraft() {
@@ -1496,7 +1492,7 @@ function _restoreOrderDraft() {
     carriedStock.value = raw ? JSON.parse(raw) : null
   } catch (_) { carriedStock.value = null }
   try {
-    const raw = localStorage.getItem(_ORDER_DRAFT_PREFIX + _orderId())
+    const raw = localStorage.getItem(ORDER_DRAFT_PREFIX + _orderId())
     orderDraft.value = raw ? dropHeldLines(JSON.parse(raw) || {}) : {}
   } catch (_) { orderDraft.value = {} }
   try {
@@ -2446,6 +2442,9 @@ function onCandidateCreate() {
 const tapContinuous = true
 try { localStorage.removeItem(STORAGE_KEYS.tapContinuous) } catch (_) {}
 
+// ── 発注数の同期と下書きの保存（composables/useOrderSync.js）──────────────────────
+const { _persistOrderDraft, _upsertOrderRecord } = useOrderSync({ pendingSession, _orderId, _todayStr, _setOrderNone })
+
 // ── 数量の確認・候補の選択（composables/useQuantityConfirm.js）────────────────────
 const {
   openConfirm, _applyOrderConfirm, onConfirm, onConfirmNavigate, onCancelConfirm, onConfirmRevert, confirmSlide, confirmCanPrev, confirmCanNext,
@@ -2455,61 +2454,6 @@ const {
   isListening, stopVoice, _restartIfContinuous, showToast, openUpgrade, markActivity,
   _localAudit, _replenishFor, _setOrderNone, _persistOrderDraft,
 })
-
-// ── 発注数の同期（受信・スナップショット・送信ペイロード）─────────────────────
-// リモートからの発注数更新: 下書きへ反映（localStorage のみ保存。D1 は発信元が書く）。
-function applyRemoteOrderUpdate(ingredient, orderQty, unit, lot, by) {
-  orderDraft.value = applyOrderLine(orderDraft.value, ingredient, { orderQty, unit, lot, by })
-  if (Number(orderQty) > 0) _setOrderNone(ingredient, false)
-  _persistOrderDraftLocal()
-  _upsertOrderRecord()
-}
-
-function applyRemoteOrderRemove(ingredient) {
-  _setOrderNone(ingredient, true)   // ほかの端末で「発注なしで確定」した
-  if (!orderDraft.value[ingredient]) return
-  orderDraft.value = applyOrderLine(orderDraft.value, ingredient, { orderQty: 0 })
-  _persistOrderDraftLocal()
-  _upsertOrderRecord()
-}
-
-// 参加/新セッション時の一括同期: DO の発注数を正として揃える（在庫は別ルートで保持）。
-function applyOrdersSnapshot(orders) {
-  if (!orders || typeof orders !== 'object') return
-  orderDraft.value = mergeOrderSnapshot(orderDraft.value, orders)
-  _persistOrderDraftLocal()
-  _upsertOrderRecord()
-}
-
-// session_start でホストが送る発注数ペイロード。
-function _ordersPayload() {
-  return orderDraftToPayload(orderDraft.value, deviceName.value || '')
-}
-
-// 発注下書きを localStorage にのみ保存（リモート反映時の軽量保存・D1 書き込みなし）。
-function _persistOrderDraftLocal() {
-  try { localStorage.setItem(_ORDER_DRAFT_PREFIX + _orderId(), JSON.stringify(orderDraft.value)) } catch (_) {}
-}
-
-// 発注下書きをセッション単位で 1 レコードに集約し、localStorage + useOrders + D1 へ保存する。
-function _persistOrderDraft() {
-  _persistOrderDraftLocal()
-  const rec = _upsertOrderRecord()
-  if (rec) saveOrderToD1(rec)
-}
-
-// 下書きから発注の記録（orders）を組み直す。D1 へは書かない（書くのは入力した端末）。
-// 他の端末が入れた発注数もここで記録に載せる。以前は自分で確定したときしか組み直さず、
-// ゲストだけが入力した発注はホストの記録（＝履歴カレンダー）に出なかった。
-function _upsertOrderRecord() {
-  if (sessionMode.value !== 'order') return null
-  const lines = Object.entries(orderDraft.value)
-    .filter(([, d]) => Number(d.orderQty) > 0)
-    .map(([item, d]) => ({
-      item, qty: d.orderQty, unit: d.unit || '', stock: d.stock, lot: d.lot,
-    }))
-  return upsertOrder({ id: _orderId(), date: _todayStr(), sessionId: pendingSession.value?.id ?? null, lines })
-}
 
 // ── 棚卸の表の操作（composables/useTableActions.js）──────────────────────────────
 const { onEditSave, onTableUpdate, onSwipeZero, onBulk } = useTableActions({
