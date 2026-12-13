@@ -261,3 +261,21 @@ export interface StoreRow {
   pin_digits: number | null
   pin_upgrade_due: string | null
 }
+
+/** store_configs（0001・0041・0046・0048）。店の設定の塊 */
+export interface StoreConfigRow {
+  shop_code: string
+  config_json: string
+  updated_at: string
+  version: number
+  items_split: number
+  write_id: string | null
+}
+
+/** store_config_items（0046）。品目ごとの設定の行 */
+export interface StoreConfigItemRow {
+  shop_code: string
+  kind: string
+  item_key: string
+  data_json: string
+}
