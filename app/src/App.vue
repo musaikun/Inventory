@@ -112,6 +112,10 @@ import { useBackButton } from './composables/useBackButton.js'
 import { PAGE_VIEWS, usePageReturn } from './composables/pageReturn.js'
 import { useViewIn } from './composables/useViewIn.js'
 import { useItemSearch } from './composables/useItemSearch.js'
+import {
+  sessionMode, confirmState, candidateState, pendingCandidates, searchText, searchStatus, itemForm,
+  showBarcode, lastBarcode, pendingGuestRequest, orderDraft, orderNone, conflictQueue, resetSessionScreenState,
+} from './composables/sessionScreenState.js'
 import { useLayerWhile } from './composables/useEscapeKey.js'
 import { useToast } from './composables/useToast.js'
 import SessionDetailPage from './components/SessionDetailPage.vue'
@@ -124,6 +128,9 @@ import { useDesktopShell } from './composables/useDesktopShell.js'
 import { track } from './utils/analytics.js'
 import { canJoinRoom, FREE_DEVICE_LIMIT, canAddItem, FREE_ITEM_LIMIT, isProReviewEnvironment } from './utils/planLimits.js'
 import { isTwaApp } from './utils/appMode.js'
+
+// 棚卸・発注の画面が分け合う状態は App を開くたびに初めの値へ戻す（モジュールに置いたので、前に開いた App の値が残らないように）
+resetSessionScreenState()
 
 // ── Toast（composables/useToast.js）────────────────────────────────────────────
 const { toastMsg, toastType, toastShow, showToast } = useToast()
@@ -149,11 +156,7 @@ const { buildSnapshot, commitSnapshot, applyRemoteHistory, markSnapshotSynced, d
 
 // ── Orders（発注支援）────────────────────────────────────────────────────────────
 const { upsertOrder, getOrders, getLearningEvents, applyRemoteOrders } = useOrders()
-// 進行中発注の下書き（品目→行）。セッション単位で 1 発注レコードに集約して D1 へ。
-const orderDraft = ref({})
-// 「発注なしで確定」した品目（この発注で、発注しないと決めた）。一覧で 0 と出す（User報告 2026-10-17: 未入力に見えた）。
-// 発注の記録・完了の件数には入れない（発注数>0 だけが発注）
-const orderNone = ref([])
+// 進行中の発注の下書き（orderDraft）と「発注なしで確定」した品目（orderNone）は composables/sessionScreenState.js
 const _ORDER_NONE_PREFIX = 'order_none_'
 
 /**
@@ -803,9 +806,6 @@ async function _reconnectToRoom(session) {
 const showSync          = ref(false)
 const showUpgrade       = ref(false)
 const upgradeReason     = ref('')
-const showBarcode       = ref(false)
-const lastBarcode       = ref('')  // 直前に読み取ったコード（連続スキャン時の同一商品無視用）
-const pendingGuestRequest = ref(null)  // ゲスト: ホスト承認待ち中の申請 { requestId, name }
 // ゲスト: 非表示の承認待ち { requestId, name }。追加申請とは別枠にする
 // （品目を足しながら別の品目の非表示も頼める。片方が片方を塞ぐ理由が無い）。
 // ゲストが出した非表示の申請（承認待ち）。何件でも続けて出せる（User 2026-10-01。以前は1件ずつ）
@@ -1174,8 +1174,7 @@ setConflictCallback((ingredient, remoteQty, remoteUnit, remoteBy, local) => {
   showToast(`${who}: 「${ingredient}」${remoteQty}${remoteUnit}に更新（あなた: ${local.qty}${local.unit}）`, 5000, 'warning')
 })
 
-// 同時入力（3秒以内）競合: キューをリアクティブに保持し解決モーダルへ
-const conflictQueue = ref([])
+// 同時入力（3秒以内）競合: キュー（conflictQueue・sessionScreenState.js）を解決モーダルへ
 setConflictQueueCallback((q) => { conflictQueue.value = q })
 
 // ホスト側: ゲストからの競合通知をポップアップ＋チャットで通知
@@ -1389,8 +1388,7 @@ const _bannerActive = computed(() =>
   !isOnline.value || saveState.value === 'pending' || pendingCount.value > 0 || rejectedSaves.value.length > 0
 )
 
-// セッションの種類。'stock' = 棚卸（青） / 'order' = 発注確認（オレンジ）
-const sessionMode = ref('stock')
+// セッションの種類（sessionMode）は composables/sessionScreenState.js
 // セッション種別に応じた主語（棚卸/発注）。UI文言・確認・トーストで共用。
 const actNoun = computed(() => sessionMode.value === 'order' ? '発注' : '棚卸')
 
@@ -1578,19 +1576,13 @@ onUnmounted(() => {
   _dissolvedTimer = null
 })
 
-// ── Modal state ────────────────────────────────────────────────────────────────
-const confirmState      = ref(null) // { ingredient, qty, unit, unitLocked, source, lotSize }
-const candidateState    = ref(null) // { candidates, qty, unit }
-const pendingCandidates = ref(null) // { matched, searchTerm, qty, unit } — 候補リスト残り
-
+// ── Modal state（confirmState・candidateState・pendingCandidates は sessionScreenState.js）──────────
 // モーダルが開いている間も inventory のライブ値を参照（リモート更新を即時反映）
 const confirmExisting = computed(() =>
   confirmState.value ? (inventory[confirmState.value.ingredient] ?? null) : null
 )
 
-// ── Transcript / テキスト検索 ──────────────────────────────────────────────────
-const searchText     = ref('')
-const searchStatus   = ref('') // '' | 'active'
+// ── Transcript / テキスト検索（文字は sessionScreenState.js）────────────────────────
 const searchInputRef = ref(null)
 
 // ── ゲスト担当完了の報告済み状態 ──────────────────────────────────────────────
@@ -2523,8 +2515,7 @@ const {
   openItemForm: (v) => { itemForm.value = v },
 })
 
-// ── 棚卸・発注中の品目登録（ItemFormModal）──────────────────────
-const itemForm = ref(null)   // null | { name, qty, unit, request }
+// ── 棚卸・発注中の品目登録（ItemFormModal。開く状態 itemForm は sessionScreenState.js）──────────
 function _afterItemForm() {
   searchText.value = ''
 }
