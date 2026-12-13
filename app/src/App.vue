@@ -6,7 +6,7 @@ import OnboardingGuide from './components/OnboardingGuide.vue'
 import CsvExportConfirm from './components/CsvExportConfirm.vue'
 import { ref, computed, watch, watchEffect, nextTick, onMounted, onUnmounted, defineAsyncComponent } from 'vue'
 import { useRegisterSW } from 'virtual:pwa-register/vue'
-import { useInventory, applyRemoteUpdate, applyRemoteRemove, applyRemoteRecountFlag, applyPersistedInventory, getRemovedAt, applyNote, mergeNotes } from './composables/useInventory.js'
+import { useInventory, applyRemoteUpdate, applyRemoteRemove, applyPersistedInventory, getRemovedAt, mergeNotes } from './composables/useInventory.js'
 import { localDateKey } from './utils/localDate.js'
 import { toEpochMs } from './services/participantStats.js'
 import { useConfig, setItemAddSession } from './composables/useConfig.js'
@@ -14,17 +14,14 @@ import { useHistory } from './composables/useHistory.js'
 import { useActiveTimer, computeActive } from './composables/useActiveTimer.js'
 import {
   useSync,
-  setInventoryCallbacks, registerInventoryGetter,
-  setRecountFlagCallback, registerRecountFlagsGetter,
-  registerConfigGetter,
   setDissolvedCallback,
-  setGuestLeaveCallback, setClearInventoryCallback,
+  setGuestLeaveCallback,
   setSessionEndedCallback, setNewSessionStartedCallback,
-  setExpectedSessionId, myRecordId, broadcastNote, registerNotesGetter, setNoteCallbacks,
+  setExpectedSessionId, myRecordId,
   broadcastUpdate, broadcastRemove, broadcastDone, broadcastUndone, broadcastConfig,
-  broadcastSessionEnd, broadcastSessionStart, broadcastRecountFlag,
+  broadcastSessionEnd, broadcastSessionStart,
   typingMap, lockedIngredients,
-  markMessagesRead, addLocalAuditEntry, clearAuditLog, mergeAuditLog, setAuditEntryCallback, restoreSession,
+  markMessagesRead, clearAuditLog, mergeAuditLog, restoreSession,
   getSavedGuestSession, discardSavedSession,
   hasHostToken, dissolveRoomRemote,
   broadcastItemAddRequest,
@@ -54,7 +51,7 @@ import { parLevel as calcParLevel, weekdayOf } from './services/orderLearning.js
 import { orderBaseFor } from './services/orderBase.js'
 import { allOrderDays, orderIntervalDays } from './services/orderScheduleUtil.js'
 import {
-  queueAuditEntries, flushAuditQueue, restoreAuditQueue, clearAuditQueue, loadAuditFromD1,
+  flushAuditQueue, restoreAuditQueue, clearAuditQueue, loadAuditFromD1,
 } from './composables/useAuditSync.js'
 import { dropHeldLines } from './services/orderSync.js'
 import { isAuthenticated, clearAuthLocal, setAccountResetHandler, getSessionLines, pendingJoin, can, denyMessage, refreshMe, currentStaff, isAdmin, reopenSession, getSessions } from './composables/useAuth.js'
@@ -110,6 +107,7 @@ import { useQuantityConfirm } from './composables/useQuantityConfirm.js'
 import { useTableActions } from './composables/useTableActions.js'
 import { useItemEdit } from './composables/useItemEdit.js'
 import { useConfigSave } from './composables/useConfigSave.js'
+import { useInventorySync } from './composables/useInventorySync.js'
 import { useOrderSync, ORDER_DRAFT_PREFIX } from './composables/useOrderSync.js'
 import { useRoomNotices } from './composables/useRoomNotices.js'
 import {
@@ -140,14 +138,14 @@ const { needRefresh, updateServiceWorker } = useRegisterSW({ immediate: true })
 const proReviewBuild = isProReviewEnvironment()
 
 // ── Config（動的品目リスト）────────────────────────────────────────────────────
-const { config, dictionary, masterDict, clearConfig, loadSampleData, setEmptyList, snapshotConfig, restoreConfigSnapshot, addItem, setItemExtras, serializeConfigData } = useConfig()
+const { config, dictionary, masterDict, clearConfig, loadSampleData, setEmptyList, snapshotConfig, restoreConfigSnapshot, addItem, setItemExtras } = useConfig()
 
 // ── Inventory ──────────────────────────────────────────────────────────────────
 const {
   inventory, recountFlags, filledCount, totalValue, itemNotes,
   isCompleted, completedAt,
   entryLog,
-  setItem, updateQty, removeItem, setRecountFlag, reset,
+  setItem, updateQty, removeItem, reset,
   completeSession,
 } = useInventory()
 
@@ -970,77 +968,11 @@ const historyMembers = computed(() => {
 const recountItems = computed(() => Object.keys(recountFlags))
 const recountOpen  = ref(false)
 
-// ── オフライン時のローカル auditLog 追記 ───────────────────────────────────────
-function _localAudit(ingredient, action, delta, totalQty, unit) {
-  const entry = {
-    id:          `local-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
-    ingredient,
-    action,
-    delta,
-    totalQty,
-    unit,
-    enteredBy:   deviceName.value || '名前未設定',
-    enteredById: myRecordId(),
-    timestamp:   Date.now(),
-  }
-  addLocalAuditEntry(entry)
-  _recordAudit(entry)
-}
+// ── 在庫の記録と同期の受け口（composables/useInventorySync.js）──────────────────────
+const { _localAudit, onToggleRecountFlag, onItemNote } = useInventorySync({
+  syncActive, syncIsHost, syncState, pendingSession, showToast, markActivity,
+})
 
-/**
- * 変更履歴を D1 へ残す（migration 0017）。
- *
- * D1 への記録は1端末が代表して行う。ソロは自分、ルームではホスト。
- * ゲストは店舗の認証を持たないので送れない（送っても 401 になる）。
- * 同じ id は server 側で重複しないので、二重に送られても行は増えない。
- */
-function _recordAudit(entry) {
-  if (!isAuthenticated.value) return
-  if (syncActive.value && !syncIsHost.value) return
-  const sessionId = pendingSession.value?.id
-  if (!sessionId) return          // 練習モードなど、セッションを持たない入力は残さない
-  queueAuditEntries(sessionId, entry)
-}
-
-// ── あとで数える フラグの切替（ソロ=ローカル監査 / 同期中=ブロードキャスト）──
-function onToggleRecountFlag(item, on) {
-  if (isCompleted.value) return
-  markActivity()
-  setRecountFlag(item, on, deviceName.value || '名前未設定')
-  if (syncActive.value) {
-    broadcastRecountFlag(item, on)
-  } else {
-    const cur = inventory[item]
-    _localAudit(item, on ? 'flag_recount' : 'unflag_recount', 0, cur?.qty ?? 0, cur?.unit ?? '')
-  }
-  showToast(on ? `「${item}」を“あとで数える”に追加` : `「${item}」の“あとで数える”を解除`, 2400, on ? 'warning' : 'default')
-}
-
-// 受信ハンドラを登録（useInventory ↔ useSync を循環なしで接続）
-// ルームから届く在庫は、いま開いているセッションと同じ種類のルームのものだけ受ける。
-// 発注中に棚卸のルーム（破棄した棚卸の数を持ったまま残っている）から数が入らないように
-function _roomMatchesSession() {
-  return (syncState.roomType === 'order' ? 'order' : 'stock') === sessionMode.value
-}
-setInventoryCallbacks(
-  (...a) => { if (_roomMatchesSession()) applyRemoteUpdate(...a) },
-  (...a) => { if (_roomMatchesSession()) applyRemoteRemove(...a) },
-)
-registerNotesGetter(() => ({ ...itemNotes }))
-setNoteCallbacks(
-  (item, text, by, at) => { if (_roomMatchesSession()) applyNote(item, text, by, at) },
-  (notes) => { if (_roomMatchesSession()) mergeNotes(notes) },
-)
-// 品目の備考を書いた（入力画面から）。ルームに入っていれば配る
-function onItemNote(item, text) {
-  if (applyNote(item, text, deviceName.value || '名前未設定') && syncActive.value) broadcastNote(item, text)
-}
-setAuditEntryCallback(_recordAudit)
-setRecountFlagCallback(applyRemoteRecountFlag)
-setClearInventoryCallback(() => reset())
-registerInventoryGetter(() => ({ ...inventory }))
-registerRecountFlagsGetter(() => ({ ...recountFlags }))
-registerConfigGetter(() => ({ ...serializeConfigData(), isCustom: config.isCustom }))
 // ── 品目リストの保存と受け取り（composables/useConfigSave.js）──────────────────────
 const { _configPayload, _adoptConfigFromD1, _persistConfigToD1, queueConfigSave } = useConfigSave({ syncActive, syncIsHost, showToast })
 // やることの保存で、他の人の変更とぶつかった・消されていたときに下の帯で知らせる（SYNC-1）
