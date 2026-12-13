@@ -38,4 +38,10 @@ describe('崩れた前の版・送られた値', () => {
     expect(restoreSnapshotMoney(prev, { participants: [{ name: 'A', items: [{ item: 'a', subtotal: 9 }] }] }))
       .toEqual({ totalValue: null, participants: [{ name: 'A', totalValue: 3, items: [{ item: 'a', subtotal: null }] }] })
   })
+  it('前の版の小計が数でなければ在庫金額に足さない（文字のつなぎにしない）', () => {
+    const prev = { items: [{ item: 'a', qty: 1, unitPrice: 100, subtotal: '100' }, { item: 'b', qty: 1, unitPrice: 50, subtotal: 50 }] }
+    const out = restoreSnapshotMoney(prev, { items: [{ item: 'a', qty: 1 }, { item: 'b', qty: 2 }] })
+    expect(out.totalValue).toBe(100)
+    expect(out.items[0].subtotal).toBe('100')
+  })
 })

@@ -95,7 +95,8 @@ export function restoreSnapshotMoney(prev, next) {
   } else {
     let total = 0, has = false
     for (const it of _arr(items)) {
-      if (_obj(it) && it.qty != null && it.subtotal != null) { total += it.subtotal; has = true }
+      // 数でない小計（崩れた前の版の文字など）は足さない。足すと文字のつなぎになる（"0100100"）
+      if (_obj(it) && it.qty != null && typeof it.subtotal === 'number') { total += it.subtotal; has = true }
     }
     totalValue = has ? total : null
   }
