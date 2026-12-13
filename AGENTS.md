@@ -66,8 +66,11 @@
 | 認証 | Bearer トークン（D1 管理） |
 | ストレージ | localStorage（高速cache）＋ D1（認証・店舗・在庫・履歴を永続化。正は D1）＋ R2（品目の写真） |
 
-- 今は型なし（JavaScript）。TypeScript へ段階的に移すと決めた（D-073・[`docs/ts-migration-plan.md`](docs/ts-migration-plan.md)）。
-  新しいコードを TS で書くのは、型の検査が関門に入る段階0c から（それまでは JS）。Vue 3 `<script setup>` 記法で統一
+- 型は TypeScript へ段階的に移している（→ D-073・[`docs/ts-migration-plan.md`](docs/ts-migration-plan.md)）。新しい製品コードは `.ts`／`<script setup lang="ts">` で、`strict`。
+  ただし App.vue の分割（段階A）で切り出すファイルは JS のまま（段階A の後は `check-structure.mjs` が新しい `.js` を止める → `docs/standards/code-structure.md`）。
+  既存の JS は決めた順にだけ移し、ついでには移さない。テスト・E2E・`scripts/` は JS のまま。
+  移行中は `allowJs: true`・`checkJs: false`。外からの入力（HTTP・WebSocket・D1・localStorage）は `unknown` で受け、今ある検証で絞る。
+  明示の `any` は使わない（例外の扱いは D-073）。型の検査（`npm run typecheck`）は関門。build は型を見ない。Vue 3 `<script setup>` 記法で統一
 - 構成: フロント = Cloudflare Pages ／ バックエンド = Cloudflare Worker + D1（すべて Cloudflare）
 - Cloudflare Workers / Durable Objects / D1 の変更では、[`docs/standards/cloudflare.md`](docs/standards/cloudflare.md) と、実装時点の公式ドキュメント・利用可能な
   Cloudflare skills を確認する
@@ -165,6 +168,10 @@ rename・削除したら同じcommitでこの一覧も直す。
 - `cd app && npm run build` — 必ず実行
 - 変更した側のtest: `cd app && npm run test:gate` ／ `cd worker && npm test`（どちらも先に lint の `no-undef` を回す）
   （画面のテストは `cd app && npm run test:ui`。関門ではない → D-069・`docs/standards/testing.md`）
+- TS を触ったら: `app/` と `worker/` で `npm run typecheck`（関門）。中身は4つで、どれも抜かない:
+  画面（`vue-tsc --noEmit`）と Web Worker（`app/src/workers/` の tsconfig）は app で、Cloudflare Worker（`wrangler types` の型で `tsc --noEmit`）と shared だけの設定は worker で回す（shared には `package.json` が無い）。
+  `wrangler.toml` を変えたら `cd worker && npx wrangler types` で `worker-configuration.d.ts` を作り直す（古いと `--check` が落ちる）。
+  ソースを改名するときは、検査・実行の設定・台帳・現行の文書が指すパスを同じ commit で直す
 - API の経路を足した・消した: `node scripts/check-api-contract.mjs`（画面が呼ぶ経路が Worker に全部あるか）。
   Worker の経路が `docs/api-design.md` に全部載っているかは `check-docs-links.mjs` が見る
 - docsを触ったら: `node scripts/check-docs-links.mjs`（相対リンク切れ・主要ファイル一覧の実在）

@@ -126,12 +126,22 @@ jobs:
           npm ci
           npm test
 
+      # 型の検査（生成した型の古さ・Cloudflare Worker・shared。関門 → TS-001 段階0c・D-073）
+      - name: Typecheck Worker
+        working-directory: worker
+        run: npm run typecheck
+
       # 画面に基づく unit（components。App.* は TS-001 の段階A の間だけ関門 → D-073）は Worker の本番反映の関門にしない（D-069）
       - name: Install and test App (gate)
         working-directory: app
         run: |
           npm ci
           npm run test:gate
+
+      # 型の検査（画面 = vue-tsc、Web Worker = 別の tsconfig）。build は型を見ないので別に回す（関門 → TS-001 段階0c・D-073）
+      - name: Typecheck App
+        working-directory: app
+        run: npm run typecheck
 
       # 本番に出ている画面が呼ぶ経路を、この Worker が全部持っているか（D-069）。
       # 2026-12-05、画面の deploy が止まっているあいだに申し送りの経路を消し、本番の申し送りが壊れた。

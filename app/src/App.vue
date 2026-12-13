@@ -4,59 +4,42 @@ import FeedbackPrompts from './components/FeedbackPrompts.vue'
 import ChatNotifBanner from './components/ChatNotifBanner.vue'
 import OnboardingGuide from './components/OnboardingGuide.vue'
 import CsvExportConfirm from './components/CsvExportConfirm.vue'
-import { ref, computed, watch, watchEffect, nextTick, onMounted, onUnmounted, defineAsyncComponent } from 'vue'
+import { ref, computed, watch, watchEffect, nextTick, defineAsyncComponent } from 'vue'
 import { useRegisterSW } from 'virtual:pwa-register/vue'
-import { useInventory, applyRemoteUpdate, applyRemoteRemove, applyPersistedInventory, getRemovedAt, mergeNotes } from './composables/useInventory.js'
+import { useInventory } from './composables/useInventory.js'
 import { localDateKey } from './utils/localDate.js'
 import { toEpochMs } from './services/participantStats.js'
 import { useConfig, setItemAddSession } from './composables/useConfig.js'
 import { useHistory } from './composables/useHistory.js'
-import { useActiveTimer, computeActive } from './composables/useActiveTimer.js'
+import { useActiveTimer } from './composables/useActiveTimer.js'
 import {
   useSync,
-  setDissolvedCallback,
-  setGuestLeaveCallback,
-  setSessionEndedCallback, setNewSessionStartedCallback,
-  setExpectedSessionId, myRecordId,
-  broadcastUpdate, broadcastRemove, broadcastDone, broadcastUndone, broadcastConfig,
-  broadcastSessionEnd, broadcastSessionStart,
+  myRecordId,
+  broadcastUpdate, broadcastRemove, broadcastUndone, broadcastConfig,
   typingMap, lockedIngredients,
-  markMessagesRead, clearAuditLog, mergeAuditLog, hasHostToken, dissolveRoomRemote,
+  markMessagesRead, clearAuditLog,
   broadcastItemAddRequest,
   pendingItemRequests,
-  fetchRoomStatus,
-  captureSyncConnection, isSyncConnectionStale,
 } from './composables/useSync.js'
 import { deviceId, deviceName, isMeId } from './composables/useDeviceId.js'
 import {
   shopCode,
   deleteSnapshotFromD1,
   updateActiveRoomInD1,
-  saveInventoryToD1, loadInventoryFromD1, saveState,
+  saveState,
   pendingCount, rejectedSaves,
-  noteAuthInvalidated, clearAuthBlock, queuePendingSave,
+  clearAuthBlock,
 } from './composables/useStore.js'
 import { setTaskNoticeCallback } from './composables/useTasks.js'
-import { buildCompletionRequest, completionErrorMessage, COMPLETION_STOCK } from './services/sessionCompletion.js'
 import { resumeAfterLogin } from './services/authResume.js'
-import { categoryOrderOf } from './services/snapshotView.js'
-import { isSnapshotComplete } from './utils/snapshotSync.js'
 import { useOrders } from './composables/useOrders.js'
 import { useMovements } from './composables/useMovements.js'
 import { parLevel as calcParLevel, weekdayOf } from './services/orderLearning.js'
 import { orderBaseFor } from './services/orderBase.js'
 import { allOrderDays, orderIntervalDays } from './services/orderScheduleUtil.js'
-import {
-  flushAuditQueue, clearAuditQueue, loadAuditFromD1,
-} from './composables/useAuditSync.js'
 import { dropHeldLines } from './services/orderSync.js'
-import { isAuthenticated, clearAuthLocal, setAccountResetHandler, getSessionLines, can, denyMessage, refreshMe, currentStaff, isAdmin, reopenSession, getSessions } from './composables/useAuth.js'
-import { reopenAsOfOf, movesSince, moveCounts, clampItemsAt, mdOf } from './services/stockReopen.js'
+import { isAuthenticated, can, refreshMe, currentStaff } from './composables/useAuth.js'
 import ReopenMovesSheet from './components/ReopenMovesSheet.vue'
-import { buildSnapshotFromLines } from './services/snapshotFromLines.js'
-import { findPrevSnapshot } from './services/sessionReport.js'
-import { clearLocalAccountData } from './composables/accountData.js'
-import { setAuthInvalidatedHandler } from './utils/api.js'
 import { useSession } from './composables/useSession.js'
 import VoiceButton from './components/VoiceButton.vue'
 import OrderSheet from './components/OrderSheet.vue'
@@ -87,8 +70,7 @@ import HistoryCalendarPage from './components/HistoryCalendarPage.vue'
 import ConnectionBanner from './components/ConnectionBanner.vue'
 import BusyOverlay from './components/BusyOverlay.vue'
 import { isOnline } from './composables/useConnectivity.js'
-import { settingsSection, showAxisAssign, axisAssignInitial, axisAssignUnassigned, showDeleteAccount, pendingDiscardId, pendingDiscardConfirmed, isBackBlocked } from './composables/appMenuState.js'
-import { canDiscardSession } from './composables/sessionRights.js'
+import { settingsSection, showAxisAssign, axisAssignInitial, axisAssignUnassigned, showDeleteAccount, isBackBlocked } from './composables/appMenuState.js'
 import { registerRestorer } from './composables/nav.js'
 import { useBackButton } from './composables/useBackButton.js'
 import { PAGE_VIEWS, usePageReturn } from './composables/pageReturn.js'
@@ -101,6 +83,13 @@ import { useConfigSave } from './composables/useConfigSave.js'
 import { useStoreData } from './composables/useStoreData.js'
 import { useInviteJoin } from './composables/useInviteJoin.js'
 import { useBoot } from './composables/useBoot.js'
+import { useDraft } from './composables/useDraft.js'
+import { useInventoryPersist } from './composables/useInventoryPersist.js'
+import { useSessionClock } from './composables/useSessionClock.js'
+import { useCompletion } from './composables/useCompletion.js'
+import { useRoomLifecycle } from './composables/useRoomLifecycle.js'
+import { useLeaveSession } from './composables/useLeaveSession.js'
+import { useSessionStart } from './composables/useSessionStart.js'
 import { useInventorySync } from './composables/useInventorySync.js'
 import { useOrderSync, ORDER_DRAFT_PREFIX } from './composables/useOrderSync.js'
 import { useRoomNotices } from './composables/useRoomNotices.js'
@@ -132,19 +121,17 @@ const { needRefresh, updateServiceWorker } = useRegisterSW({ immediate: true })
 const proReviewBuild = isProReviewEnvironment()
 
 // ── Config（動的品目リスト）────────────────────────────────────────────────────
-const { config, dictionary, masterDict, clearConfig, loadSampleData, setEmptyList, snapshotConfig, restoreConfigSnapshot, addItem, setItemExtras } = useConfig()
+const { config, dictionary, masterDict, setEmptyList, addItem, setItemExtras } = useConfig()
 
 // ── Inventory ──────────────────────────────────────────────────────────────────
 const {
   inventory, recountFlags, filledCount, totalValue, itemNotes,
-  isCompleted, completedAt,
-  entryLog,
+  isCompleted,
   setItem, updateQty, removeItem, reset,
-  completeSession,
 } = useInventory()
 
 // ── History ────────────────────────────────────────────────────────────────────
-const { buildSnapshot, commitSnapshot, deleteSnapshotLocal, getSnapshots, getSnapshotBySessionId, lockOtherSnapshots } = useHistory()
+const { deleteSnapshotLocal, getSnapshots, getSnapshotBySessionId } = useHistory()
 
 // ── Orders（発注支援）────────────────────────────────────────────────────────────
 const { getOrders, getLearningEvents } = useOrders()
@@ -270,10 +257,9 @@ const guestResult      = ref(null)   // 結果スナップショット（null = 
 const guestResultError = ref('')
 // セッションライフサイクル（D1 状態遷移はすべて useSession 経由）
 const {
-  pendingSession, isCompleting: completing, completionUnknown, completionBusy,
-  begin: beginSession, resume: resumeSession, restore: restorePendingSession,
-  touch: touchSession, markActive: markSessionActive, complete: completeSessionD1,
-  verifyCompletion, pendingCompletionIntent, ackCompletionFinalized,
+  pendingSession, isCompleting: completing, completionBusy,
+  restore: restorePendingSession,
+  touch: touchSession,
   captureLifecycle, isLifecycleStale, clear: clearSession,
 } = useSession()
 
@@ -336,59 +322,6 @@ async function onAuthDone() {
   })
 }
 
-// セッション一覧から「セッション開始」（棚卸=stock / 発注=order の型付きセッション）
-async function onSessionStart(session, mode = 'stock', { room = false } = {}) {
-  // 完了処理の最中に別セッションへ移ると、完了要求の対象と端末の状態がずれる
-  if (_blockedByCompletion()) return
-  const isOrder = mode === 'order'
-  sessionMode.value = isOrder ? 'order' : 'stock'
-  // 残存ルームの解散は通信を待つ。**待機中にアカウントが切り替わりうる**ので、
-  // 切替前に選んだセッションをそのまま開始しない（別店舗の session を
-  // beginSession してしまうと、reset() で現在の在庫まで消える）。
-  const origin = captureLifecycle()
-  // 棚卸: 残存ルームを解散。発注: 棚卸ルームは壊さず、この端末は現在のルームから離脱のみ。
-  if (!isOrder && hasHostToken('stock')) await dissolveRoomRemote('stock')
-  if (isLifecycleStale(origin)) {
-    console.warn('[App] account/session changed while dissolving; not starting the selected session:', session?.id)
-    return
-  }
-  if (isOrder && syncActive.value) leaveRoom()
-  practiceMode.value = false
-  beginSession(session)
-  reset()
-  clearAuditLog()
-  activeTimer.start()
-  // 空リストで開始しても自動でモーダルは開かない（検索→その場登録が主動線）。
-  const startedEmpty = config.order.length === 0
-  if (startedEmpty) _persistConfigToD1()
-  track('session_started')
-  await _startSessionView({ loadConfig: false })
-  if (isOrder) {
-    await _loadOrderData(); _restoreOrderDraft()
-    if (!carriedStock.value) _offerCarryStock()
-    showToast('発注確認を開始しました', 2600, 'default')
-  }
-  // 店のセッションは、ひとりで始めても必ずルームに載せる（スタッフが入っても同期・履歴・完了が揃う・User決定 2026-12-08）
-  if (pendingSession.value?.id !== session?.id) return   // 待つ間に別のセッションへ移った
-  await _autoRoom(session)
-  // ホームの開始シートで「みんなで」を選んだ：ルームの QR を出す
-  if (room) onCreateRoomFromMain()
-}
-
-// 店のセッションをルームに載せる。ルームが無い・別のセッションのときは、このセッションで始め直す
-// （手元の在庫と品目を DO へ送る）。届かない（オフライン等）ときは手元だけで続ける
-async function _autoRoom(session) {
-  if (!shopCode.value || !isAuthenticated.value || practiceMode.value || !session?.id) return
-  const rtype = session.type === 'order' ? 'order' : 'stock'
-  try {
-    setExpectedSessionId(session.id)
-    await createRoom(rtype)
-    if (!(syncState.isSessionActive && syncState.sessionId === session.id)) broadcastSessionStart(session.id)
-  } catch (_) {
-    setExpectedSessionId(null)
-  }
-}
-
 // 再読み込みの前に開いていた画面（nav.js の履歴）。'view:session' なら棚卸へ、それ以外はホームから開き直す。
 // 履歴に印が無い（アプリを開いた直後）ときは、進行中の棚卸へ戻す（以前どおり）
 const _bootKeys = (() => { try { const st = history.state; return st?.pt === 2 && Array.isArray(st.keys) ? st.keys : null } catch (_) { return null } })()
@@ -412,194 +345,6 @@ function openPage(view) {
   currentView.value = view
 }
 
-
-// セッション一覧から「練習モードで開始」（テスト用リスト・履歴に残さない・D1非永続）
-let _prepracticeConfig = null
-async function onStartPractice() {
-  if (_blockedByCompletion()) return
-  sessionMode.value = 'stock'
-  // 残存ルームの解散待ちの間にアカウントが切り替わりうる。そのまま進むと
-  // 現在の在庫・セッションを消して練習モードへ入ってしまう（onSessionStart と同じ）。
-  const origin = captureLifecycle()
-  if (hasHostToken('stock')) await dissolveRoomRemote('stock')
-  if (isLifecycleStale(origin)) {
-    console.warn('[App] account/session changed while dissolving; not entering practice mode')
-    return
-  }
-  if (syncActive.value) leaveRoom()
-  practiceMode.value = true
-  reset()
-  clearAuditLog()
-  clearSession()                            // D1 セッションを持たない（履歴に残さない）
-  activeTimer.start()
-  _prepracticeConfig = snapshotConfig()     // 本来の品目リストを退避（練習で上書きするため）
-  loadSampleData()                          // 初期からあるテスト用リスト
-  showToast('練習モードを開始しました（履歴には残りません）', 3500, 'default')
-  currentView.value = 'session'
-}
-
-// 練習モードを抜けるときに本来の品目リストを復元する
-function _exitPractice() {
-  practiceMode.value = false
-  if (_prepracticeConfig) { restoreConfigSnapshot(_prepracticeConfig); _prepracticeConfig = null }
-  reset()
-  clearAuditLog()
-}
-
-// セッション一覧から「完了済みセッション詳細」
-//
-// 端末にスナップショットが無ければ D1 の明細（inventory_lines）から組み立てて表示する
-// （DATA-002 Phase 1 / R-001）。端末を変えると詳細が開けなくなっていた実害への対処で、
-// 端末の localStorage にも D1 にも書き戻さない。読むだけ。
-const viewSessionLoading = ref(false)
-async function onViewSession(session) {
-  if (viewSessionLoading.value) return
-  if (session?.id && session.id === pendingSession.value?.id && _blockedByCompletion()) return
-  // sessionId で一致するものだけを端末の記録として採用する。
-  // 以前は「日付が同じスナップショット」へfallbackしていたが、同じ日に2回棚卸すると
-  // 別セッションの中身を出してしまう。取り違えて見せるより、サーバーから取り直す（fail-closed）。
-  //
-  // 中身の揃わないスナップショット（明細が空・書きかけ）は「端末に記録がある」と
-  // 扱わない。サーバーには正しい明細があるのに空の詳細を見せてしまうため、
-  // sessionId で明細を取り直す。
-  let snap = getSnapshotBySessionId(session.id)
-  if (snap && !isSnapshotComplete(snap)) snap = null
-
-  if (!snap && session.id) {
-    viewSessionLoading.value = true
-    try {
-      snap = buildSnapshotFromLines(await getSessionLines(session.id))
-    } catch (err) {
-      // 404 = この店舗に無いセッション。それ以外（通信・認証）は原因を分けて伝える
-      if (err?.status && err.status !== 404) {
-        console.error('[App] session lines fetch failed:', session.id, err?.message ?? err)
-        showToast('棚卸データを取得できませんでした。通信状況を確認してください', 3500, 'warning')
-        viewSessionLoading.value = false
-        return
-      }
-    } finally {
-      viewSessionLoading.value = false
-    }
-  }
-
-  if (!snap) {
-    showToast('この棚卸の明細が見つかりません', 3000, 'warning')
-    return
-  }
-  if (snap.truncated) {
-    showToast('明細が多いため一部のみ表示しています', 3500, 'warning')
-  }
-  detailSnapshot.value = snap
-  detailSession.value  = session ?? null
-  detailReturnView.value = currentView.value === 'history' ? 'history' : 'sessions'
-  currentView.value = 'session-detail'
-}
-
-// ── 完了した棚卸を続きから再開（User決定 2026-11-30・以前の「修正」をまとめた）──────────────
-// 同じ棚卸（同じ id）を進行中へ戻すので、ルームの招待リンクもそのまま使える。条件はサーバー（sessionReopen.js）が決める。
-// 再開して入れた数は「最初に完了した時点の在庫」として記録する（論理在庫＝この棚卸＋それより後の入出庫）
-const detailCanReopen = computed(() => {
-  const s = detailSession.value
-  return !!s && isAuthenticated.value && !!shopCode.value && s.type !== 'order' && !s.importBatchId && s.status === 'completed'
-    && (isAdmin.value || can('stock.finish')) && !pendingSession.value?.id && !syncActive.value
-})
-async function onReopenSession() {
-  const s = detailSession.value, snap = detailSnapshot.value
-  if (!s?.id) return
-  const asOf = reopenAsOfOf(s, snap), day = mdOf(asOf)
-  const c = moveCounts(movesSince(getMovements(), asOf))
-  const moves = c.all ? [c.in ? `入庫 ${c.in}件` : '', c.out ? `出庫 ${c.out}件` : ''].filter(Boolean).join('・') : ''
-  const ok = await askConfirm({
-    title: `${day} の棚卸を直します`,
-    body: [
-      '完了を取り消して、続きから数え直します。招待リンクは前と同じです。',
-      moves ? `この棚卸のあとに、${moves} の記録があります。直した数に、これらの入出庫を足し引きして今の在庫を出します。` : '',
-      `${day} の時点の数を入れてください（今の数ではありません）。`,
-    ].filter(Boolean).join('\n'),
-    ok: '再開する',
-  })
-  if (!ok) return
-  try {
-    await reopenSession(s.id)
-  } catch (e) {
-    showToast(e?.message || '再開できませんでした', 5000, 'warning')
-    return
-  }
-  // 前の完了の要求が端末に残っていても、もう送らない（古い内容で完了し直さない）
-  ackCompletionFinalized(s.id)
-  let fresh = null
-  try { fresh = (await getSessions()).find(x => x.id === s.id) ?? null } catch (_) { fresh = null }
-  await onSessionResume(fresh ?? { ...s, status: 'active', endedAt: null, reopenAsOf: asOf, reopenedAt: new Date().toISOString() })
-  // 別の端末で完了した棚卸（この端末に記録が無い）でも、サーバーの控えから数を戻す
-  await _restoreInventoryFromD1().catch(() => {})
-  showToast(`${day} の棚卸を再開しました`, 3000, 'success')
-}
-// 再開中の帯: どの時点の数を入れるか・その後の入出庫（押すと一覧）
-const reopenInfo = computed(() => {
-  const s = pendingSession.value
-  if (!s?.reopenAsOf || sessionMode.value !== 'stock' || isCompleted.value) return null
-  const moves = movesSince(getMovements(), s.reopenAsOf)
-  return { day: mdOf(s.reopenAsOf), moves }
-})
-const reopenMovesOpen = ref(false)
-
-// セッション一覧から「再開」
-async function onSessionResume(session) {
-  // 結果不明のまま離脱したセッションへは戻れる（戻って「完了」を押し直すのが復旧手段）
-  if (_blockedByCompletion({ resumingSessionId: session?.id })) return
-  sessionMode.value = session?.type === 'order' ? 'order' : 'stock'
-  // 前セッションのメモリ残留を完全に断つ（共有ルーム由来の在庫汚染を防止）
-  reset()
-  clearAuditLog()
-  practiceMode.value = false
-  activeTimer.start()   // 下書きに保存済み稼働時間があれば _restoreDraft が resume() で継続する
-  resumeSession(session)
-  // 別端末で記録された変更履歴を取り込む（この端末の下書きには無い）
-  _restoreAuditFromD1(session.id).catch(() => {})
-  await _startSessionView()
-  if (sessionMode.value === 'order') { await _loadOrderData(); _restoreOrderDraft() }
-  if (shopCode.value && !syncActive.value) {
-    // このセッションがライブなルームを持つ時だけ復帰判定する
-    await _reconnectToRoom(session)
-  } else {
-    // 店舗コードなし: 下書きから在庫を復元
-    _restoreDraft(session.id)
-  }
-}
-
-// ルーム自動復帰（再開時）
-// 店舗ルームは shopCode 単位の共有シングルトンのため、DO のアクティブセッションが
-// このセッションと一致する時だけ復帰する。不一致なら乗っ取らず退出しオフライン継続。
-async function _reconnectToRoom(session) {
-  const rtype = session?.type === 'order' ? 'order' : 'stock'
-  try {
-    // まず GET /status で確認（ルームを作らない）。ライブで同一セッションの時だけ復帰接続する。
-    // ここで createRoom で確認すると、ライブでなくても hostToken を発行＝幽霊ルームが残る。
-    const status = await fetchRoomStatus(shopCode.value, rtype, session.id).catch(() => null)
-    if (!(status?.isActive && status.sessionId === session.id)) {
-      // ライブルーム無し → 下書きを戻してから、このセッションでルームを始める（ひとりで始めた棚卸にも後から入れる）
-      _restoreDraft(session.id)
-      if (status) await _autoRoom(session)
-      return
-    }
-    // 期待セッションIDを設定: joined ハンドラが同一セッション時のみ DO 在庫を適用
-    setExpectedSessionId(session.id)
-    await createRoom(rtype)
-    if (syncState.isSessionActive && syncState.sessionId === session.id) {
-      // 本物の再接続: このセッションのライブルームに復帰（ゲスト入力含む在庫を適用済み）
-      showToast('復帰しました', 2500, 'join')
-    } else {
-      // 別セッションのルーム or 非アクティブ: 乗っ取らず即退出し、下書きでオフライン継続
-      setExpectedSessionId(null)
-      leaveRoom()
-      _restoreDraft(session.id)
-    }
-  } catch (_) {
-    setExpectedSessionId(null)
-    // 接続失敗（オフライン等）: 下書きから在庫を復元してオフライン継続
-    _restoreDraft(session.id)
-  }
-}
 
 // ── Settings / History / Sync modal ────────────────────────────────────────────
 const showSync          = ref(false)
@@ -686,7 +431,7 @@ const hasBarcodedItems = computed(() => Object.keys(config.codes ?? {}).length >
 const BARCODE_BUTTON = false
 
 // ── Sync ───────────────────────────────────────────────────────────────────────
-const { state: syncState, isActive: syncActive, isHost: syncIsHost, participantList, createRoom, joinRoom, leaveRoom, dissolveRoom, unreadCount, auditLog } = useSync()
+const { state: syncState, isActive: syncActive, isHost: syncIsHost, participantList, joinRoom, unreadCount, auditLog } = useSync()
 
 // ── デスクトップの外枠（composables/useDesktopShell.js）────────────────────────────
 const { showDesktopNav } = useDesktopShell({ currentView, isAuthenticated })
@@ -779,198 +524,6 @@ const { _configPayload, _adoptConfigFromD1, _persistConfigToD1, queueConfigSave 
 // やることの保存で、他の人の変更とぶつかった・消されていたときに下の帯で知らせる（SYNC-1）
 setTaskNoticeCallback(m => showToast(m, 3500, 'warning'))
 
-// 解散の片付けはトーストを読ませてから行うため 3.5 秒遅らせる。
-// **その間に別セッション開始・アカウント切替が起きうる。** 無条件に実行すると、
-// 旧ルームのタイマーが現在の作業（session・入力・画面）を消す（再レビュー2 §3）。
-let _dissolvedTimer = null
-setDissolvedCallback(() => {
-  showChat.value = false
-  showSync.value = false
-  const selfDissolved = _consumeSelfDissolve()
-  if (!selfDissolved) {
-    showToast('セッションが破棄されました', 4000, 'error')
-    // セッション世代だけでは足りない。**同じ pendingSession のまま新しいルームを作る**
-    // 経路（SyncModal は `begin()` を呼ばない）では世代が変わらず、旧ルームのタイマーが
-    // 新ルームで使用中のセッション・在庫を消せる。同期接続の世代も併せて確認する。
-    const origin     = captureLifecycle()
-    const connection = captureSyncConnection()
-    clearTimeout(_dissolvedTimer)
-    _dissolvedTimer = setTimeout(() => {
-      _dissolvedTimer = null
-      if (isLifecycleStale(origin) || isSyncConnectionStale(connection)) {
-        console.warn('[App] dissolved cleanup skipped; the session or connection changed while waiting')
-        return
-      }
-      clearSession()
-      reset()
-      clearAuditLog()
-      currentView.value = 'landing'
-    }, 3500)
-  } else {
-    showToast('招待が終わりました', 2500)
-  }
-})
-let _hostCompletedLeave = false
-// 自分（このホスト）が起こした解散を示すマーカー。**boolean にしてはいけない。**
-// 実 Worker の WS 解散（worker/src/RoomDO.js の `case 'dissolve'`）は
-// **送信元ホストを dissolved 通知から除外する**ため、正常に解散できても
-// このコールバックは呼ばれない。解散を中止（connection_changed）した場合も同じ。
-// boolean だと true が残り続け、その後に別ルームへゲスト参加してそのルームが
-// 解散されたとき「自分が解散した」と誤認し、session・在庫の片付けを飛ばす
-// （別店舗のゲストデータが画面とメモリに残る。再レビュー6 §1）。
-// 接続世代に紐づけて、新しい接続を張った時点で自動的に失効させる。
-let _selfDissolveToken = null
-function _markSelfDissolve()  { _selfDissolveToken = captureSyncConnection() }
-function _clearSelfDissolve() { _selfDissolveToken = null }
-// 消費は1回だけ。**同じ接続で**届いた通知だけを「自分の解散」として扱う。
-function _consumeSelfDissolve() {
-  const token = _selfDissolveToken
-  _selfDissolveToken = null
-  return !!token && !isSyncConnectionStale(token)
-}
-
-setGuestLeaveCallback((reason) => {
-  showSync.value = false
-  showChat.value = false
-  clearSession()
-  reset()
-  clearConfig()
-  clearAuditLog()
-  guestReported.value = false
-  if (reason === 'guests_closed') {
-    showToast('まとめ役がゲストの受付を止めたため、退室しました', 5000, 'warning')
-  } else if (!_hostCompletedLeave) {
-    showToast('退出しました', 2500, 'leave')
-  }
-  _hostCompletedLeave = false
-  currentView.value = 'landing'
-})
-setSessionEndedCallback(async (status, sessionId, itemCount) => {
-  // ホスト自身の完了処理が走っている最中に自分の session_ended を受けても、
-  // useSession が実行中の1本へ合流させるので完了要求は増えない。
-  //
-  // 完了要求は本番経路すべてで同じ helper から作る（第2セッション §2）。
-  // 以前はここだけ snapshot 無しで呼んでおり、snapshot 必須化した現行 Worker では
-  // 400 snapshot_required になる＝ホストの完了がこの経路から壊れていた。
-  //
-  // **どのセッションの通知かを必ず確かめる。** 古いルームから遅れて届いた session_ended で
-  // いま開いている別のセッションを完了させない。sessionId を持たない通知（sessionId を
-  // 保存していないルーム）は、対象を特定できないので完了させない（fail-closed）。
-  // ホスト自身の完了は `_finishSession` が主経路で、ここはそれへ合流するだけの保険。
-  //
-  // **await をまたぐので、通知を受けた時点の状態を捕まえておく。** 完了APIを待っている
-  // 間にアカウント・セッション・ルームが切り替わると、この続きが「いま参加している
-  // ルーム」を leaveRoom() し、現在の作業を閉じてしまう。
-  const origin = captureLifecycle()
-  const wasHost = syncIsHost.value
-
-  // 店の仲間（同じ店でログインして同じルームにいる人）が完了した。自分は完了を送らずに閉じてホームへ
-  // （ひとりで始めた棚卸にスタッフが入っても、ルームと同じに閉じる・User決定 2026-12-08）。
-  // 自分が完了したとき（完了の要求中・完了済み）は下の合流へ
-  if (status === 'completed' && sessionId && sessionId === pendingSession.value?.id && wasHost
-    && isAuthenticated.value && !practiceMode.value && !isCompleted.value && !completing.value && !completionBusy.value) {
-    _closeCompletedByOther()
-    return
-  }
-
-  if (status === 'completed' && sessionId && sessionId === pendingSession.value?.id) {
-    const req = _buildCompletionRequest()
-    if (req.ok) {
-      const completed = await completeSessionD1(req)
-      if (completed?.stale || isLifecycleStale(origin)) {
-        console.warn('[App] session_ended: account/session changed while completing; ignoring:', sessionId)
-        return
-      }
-    } else {
-      console.error('[App] session_ended: completion payload unavailable:', req.reason)
-    }
-  } else if (status === 'completed' && (!sessionId || pendingSession.value?.id)) {
-    // 対象を特定できない通知（sessionId 欠落）と、**自分の進行中セッションとは別の**
-    // セッションの通知は fail-closed。完了させないだけでなく、退出も通知もしない。
-    // 古いルームから遅れて届いた通知で、いま参加しているルームを閉じてしまうため。
-    console.warn('[App] session_ended: not for the current session; ignoring:', sessionId)
-    return
-  }
-  // 自分のセッションを持たないゲストは、ホストの完了通知で従来どおり退出する
-  // （このルームについての通知であり、取り違える対象が無い）。
-
-  // 退出も通知も、通知を受けた時点のホスト/ゲストで判断する（await 中の変化に従わない）
-  if (!wasHost && status === 'completed') {
-    // ゲスト: ホストが完了 → 即座にホームへ遷移
-    // 通知だけでランディングへ戻すと、店に登録していない人には行き止まりになる。
-    // 終わったことを1画面で伝える（退出で在庫・名前が消える前に控える）。
-    guestDone.value = {
-      noun: actNoun.value,
-      name: deviceName.value || '',
-      count: sessionMode.value === 'order' ? null : Object.values(inventory).filter(e => e?.localEntry).length,
-    }
-    _hostCompletedLeave = true
-    leaveRoom()
-  } else {
-    const msg = status === 'completed' ? '棚卸セッションが完了しました ✓' : 'セッションが中断されました'
-    showToast(msg, 4000, status === 'completed' ? 'join' : 'warning')
-  }
-})
-
-// ほかの人が完了したセッションを、この端末で閉じる。完了の記録はサーバーにあり、ホームの履歴で見える
-function _closeCompletedByOther() {
-  const noun = actNoun.value
-  _hostCompletedLeave = true
-  if (syncActive.value) leaveRoom()
-  if (continuousMode.value) onForceStop()
-  clearSession()
-  reset()
-  clearAuditLog()
-  showSync.value = false
-  showChat.value = false
-  showToast(`${noun}が完了しました ✓`, 4000, 'join')
-  _goHomeMain()
-  sessionMode.value = 'stock'
-}
-
-setNewSessionStartedCallback(() => {
-  showToast('まとめ役が新しい棚卸を開始したため退室します', 4000, 'warning')
-  _hostCompletedLeave = true
-  leaveRoom()
-})
-
-// 別アカウントでログイン/登録したとき、前アカウントのローカルデータを全消去する
-// （品目マスタ・棚卸・発注・入出庫・履歴等がアカウント境界を越えて見える漏洩を防ぐ）
-setAccountResetHandler(() => {
-  clearLocalAccountData()
-  clearSession()
-  reset()
-  clearAuditLog()
-  // 旧アカウントで作った記録を新しいトークンで送らない
-  clearAuditQueue()
-})
-
-/**
- * 別端末で同じ店舗にログインされ、この端末のトークンが失効したとき。
- *
- * **消す前に残す。** 以前はここで clearSession()（＝進行中セッションの参照）と
- * reset()（＝当日の入力）を無条件に捨てていた。失効は入力中でも起きるため、
- * 数十品目の入力が確認も再送手段もないまま消えていた。
- *
- * いまは
- *   1. 未送信キューを失効時点の shopCode へ紐付けて端末へ書く（noteAuthInvalidated）
- *   2. 作業中の入力を同じセッションの下書きとして書く（_saveDraft）
- *   3. その後でローカルの認証状態を捨てる
- * とし、同じ店舗へ再ログインしたときだけ 1 の再送と 2 の復元が走る。
- * 別店舗へログインした場合は useAuth の accountReset が旧店舗ぶんをまとめて捨てる。
- */
-setAuthInvalidatedHandler(() => {
-  const lostShop = noteAuthInvalidated(shopCode.value)
-  _flushDebouncedSavesToQueue(lostShop)
-  _saveDraft(pendingSession.value?.id)
-  if (syncActive.value) { _hostCompletedLeave = true; leaveRoom() }
-  clearAuthLocal()
-  // pendingSession / 入力値は残す。同じ店舗へ戻れば同じセッションを完了し直せる。
-  showToast('別の端末でログインされたため、この端末からはログアウトしました。入力内容はこの端末に残しています', 7000, 'warning')
-  currentView.value = 'landing'
-  console.warn('[App] auth invalidated; work preserved for shop:', lostShop)
-})
-
 // URL パラメータ ?room=CODE / ?store=CODE があれば自動参加（ホーム画面をスキップ）
 // ConnectionBanner の表示条件と対で保つ（本文をバナー分だけ下げるため）。
 const _bannerActive = computed(() =>
@@ -985,7 +538,8 @@ const actNoun = computed(() => sessionMode.value === 'order' ? '発注' : '棚�
 const { showSplash, bootReady, bootProgress } = useBoot({
   currentView, pendingSession, restorePendingSession, _bootKeys, setStaffJoinToken: (v) => { staffJoinToken.value = v }, showToast,
   _askNameAndJoin, _enterStoreLink, _adoptConfigFromD1, _syncHistoryFromD1, _pullMovements, _loadOrderData,
-  _restoreDraftAudit, _restoreAuditFromD1, _restoreInventoryFromD1, _restoreOrderDraft,
+  _restoreDraftAudit: (...a) => _restoreDraftAudit(...a), _restoreAuditFromD1: (...a) => _restoreAuditFromD1(...a),
+  _restoreInventoryFromD1: (...a) => _restoreInventoryFromD1(...a), _restoreOrderDraft,
 })
 
 // アカウント削除の完了（DeleteAccountModal が既に token/ローカルデータを破棄済み）。
@@ -1017,10 +571,6 @@ function onPageBack() {
 
 // ── 端末・ブラウザの戻ると終了の確認（composables/useBackButton.js）─────────────────
 const { showExitConfirm, onCancelExit, onConfirmExit } = useBackButton({ showToast })
-onUnmounted(() => {
-  clearTimeout(_dissolvedTimer)
-  _dissolvedTimer = null
-})
 
 // ── Modal state（confirmState・candidateState・pendingCandidates は sessionScreenState.js）──────────
 // モーダルが開いている間も inventory のライブ値を参照（リモート更新を即時反映）
@@ -1043,9 +593,7 @@ const guestLocked = computed(() => syncActive.value && !syncIsHost.value && gues
 // （再送は同じ body でしか通らない＝編集分は保存されない）。
 const inputLocked = computed(() => isCompleted.value || guestLocked.value || completionBusy.value)
 
-// ── セッション単位の在庫下書き保存（セッション切り替え時のデータ消失防止）────────
-const _DRAFT_PREFIX = 'inv_draft_'
-
+// ── 発注の下書きの復元 ──────────────────────────────────────────────────────────
 // 発注下書きを localStorage から復元（発注セッション再開時）
 function _restoreOrderDraft() {
   try {
@@ -1062,86 +610,10 @@ function _restoreOrderDraft() {
   } catch (_) { orderNone.value = [] }
 }
 
-function _saveDraft(sessionId) {
-  if (!sessionId) return
-  if (Object.keys(inventory).length === 0 && auditLog.length === 0) return
-  try {
-    localStorage.setItem(_DRAFT_PREFIX + sessionId, JSON.stringify({
-      inv:      { ...inventory },
-      notes:    { ...itemNotes },
-      activeMs: activeTimer.activeMs.value,
-      // 変更履歴はメモリにしか無い。下書きに入れておかないと、退室・再読込のたびに
-      // そこまでの履歴が消え、完了時のスナップショットにも入らない。
-      audit:    [...auditLog],
-    }))
-  } catch (_) {}
-}
-
-/**
- * 完了済みセッションを開き直したときの復元。
- *
- * 完了すると下書きは消える（`_clearDraft`）。同じ日の2回目の棚卸を「続きから」にする以上、
- * **完了したときの姿へ戻す**必要がある。スナップショットは sessionId で引けて、
- * 数量・変更履歴・稼働時間・誰が入れたかを全部持っているので、そこから戻す。
- *
- * 戻さないと、続きのはずが空の在庫と 0 分から始まり、完了したときに前の記録を
- * 上書きしてしまう（スナップショットは sessionId が正本キーなので、同じ枠に入る）。
- */
-function _restoreFromSnapshot(sessionId) {
-  const snap = getSnapshotBySessionId(sessionId)
-  if (!snap) return false
-  if (typeof snap.activeMs === 'number') activeTimer.resume(snap.activeMs)
-  mergeAuditLog(snap.auditLog)
-  // 「誰が・いつ」は participants 側にしか無い。ここで品目へ引き直す
-  const by = new Map()
-  for (const p of snap.participants ?? []) {
-    for (const it of p.items ?? []) by.set(it.item, { name: p.name, at: it.at })
-  }
-  mergeNotes(Object.fromEntries((snap.items ?? []).filter(it => it?.note).map(it => [it.item, { text: it.note, by: '', at: 0 }])))
-  for (const it of snap.items ?? []) {
-    if (it?.qty === null || it?.qty === undefined) continue
-    const a = by.get(it.item)
-    applyRemoteUpdate(it.item, it.qty, it.unit ?? '', a?.name ?? '', a?.at ?? snap.savedAt)
-  }
-  return true
-}
-
-function _restoreDraft(sessionId) {
-  if (!sessionId) return
-  try {
-    const raw = localStorage.getItem(_DRAFT_PREFIX + sessionId)
-    // 下書きが無い＝完了済みを開き直した。完了したときの姿へ戻す
-    if (!raw) { _restoreFromSnapshot(sessionId); return }
-    const saved = JSON.parse(raw)
-    // 新形式 { inv, activeMs } と旧形式（フラットな inventory）の両対応
-    const inv = saved.inv ?? saved
-    if (typeof saved.activeMs === 'number') activeTimer.resume(saved.activeMs)
-    // 変更履歴を先に戻す。applyRemoteUpdate は auditLog を触らないので二重にはならない。
-    mergeAuditLog(saved.audit)
-    mergeNotes(saved.notes)
-    for (const [ingredient, entry] of Object.entries(inv)) {
-      if (!entry || typeof entry.qty === 'undefined') continue
-      applyRemoteUpdate(ingredient, entry.qty, entry.unit ?? '', entry.enteredBy ?? '', entry.updatedAt)
-    }
-  } catch (_) {}
-}
-
-// 変更履歴だけを下書きから戻す。
-// 起動時（再読込）は在庫を useInventory 側の保存から戻すので _restoreDraft を通らない。
-// auditLog はメモリにしか無いため、ここで戻さないと再読込のたびに履歴が空になる。
-function _restoreDraftAudit(sessionId) {
-  if (!sessionId) return
-  try {
-    const raw = localStorage.getItem(_DRAFT_PREFIX + sessionId)
-    if (!raw) return
-    mergeAuditLog(JSON.parse(raw)?.audit)
-  } catch (_) {}
-}
-
-function _clearDraft(sessionId) {
-  if (!sessionId) return
-  try { localStorage.removeItem(_DRAFT_PREFIX + sessionId) } catch (_) {}
-}
+// ── 棚卸の下書き（composables/useDraft.js）──────────────────────────────────────
+const { _saveDraft, _restoreFromSnapshot, _restoreDraft, _restoreDraftAudit, _clearDraft } = useDraft({
+  currentView, pendingSession, activeTimer, auditLog, touchSession,
+})
 
 // セッション削除時は対応するスナップショット（分析データ）も削除する。
 // 残しておくと在庫分析の対象として選べてしまうため、履歴からも消す。
@@ -1175,342 +647,10 @@ function _startDateOf(s) {
   return t && !Number.isNaN(t.getTime()) ? localDateKey(t) : null
 }
 
-// 入力中の品目数を D1 に保存（active）。直列化・確定後の無視は useSession が担当
-let _draftSaveTimer = null
-watch(filledCount, (count) => {
-  if (currentView.value !== 'session' || isCompleted.value) return
-  touchSession(count)
-  // 在庫変更のたびに下書きをローカル保存（ブラウザクラッシュ時の保護）
-  clearTimeout(_draftSaveTimer)
-  _draftSaveTimer = setTimeout(() => {
-    if (pendingSession.value?.id) _saveDraft(pendingSession.value.id)
-  }, 2000)
+// ── 進行中の在庫の D1 への保存と復旧（composables/useInventoryPersist.js）──────────────
+const { _flushDebouncedSavesToQueue, _restoreAuditFromD1, _restoreInventoryFromD1 } = useInventoryPersist({
+  currentView, pendingSession, syncActive, syncIsHost, queueConfigSave,
 })
-
-// ── 進行中在庫の D1 永続化（端末紛失・キャッシュ消去からの復旧用）─────────────────
-// デバウンス保存。同期中はホストのみ書き込み（競合回避）、ソロは本人が書き込む。
-// 数量編集（品目数が変わらない更新）も捕捉するため inventory/recountFlags を deep watch。
-let _invD1Timer    = null
-let _invD1LastSave = 0
-function _inventoryPayload() {
-  return {
-    inventory:    { ...inventory },
-    recountFlags: { ...recountFlags },
-    removedAt:    getRemovedAt(),   // サーバーが品目ごとに合わせるとき、消した品目を生き返らせない
-    notes:        { ...itemNotes },
-    sessionId:    pendingSession.value?.id ?? null,
-    savedAt:      Date.now(),
-  }
-}
-function _flushInventoryToD1() {
-  _invD1Timer    = null
-  _invD1LastSave = Date.now()
-  saveInventoryToD1(_inventoryPayload())
-}
-function _persistInventoryToD1() {
-  if (!shopCode.value || isCompleted.value) return
-  if (currentView.value !== 'session') return
-  if (syncActive.value && !syncIsHost.value) return
-  clearTimeout(_invD1Timer)
-  // 連続入力で3秒デバウンスが永遠にリセットされても、最大30秒で必ず保存
-  if (Date.now() - _invD1LastSave > 30000) { _flushInventoryToD1(); return }
-  _invD1Timer = setTimeout(_flushInventoryToD1, 3000)
-}
-watch([inventory, recountFlags], _persistInventoryToD1, { deep: true })
-
-/**
- * 認証失効の瞬間に、まだ送っていないデバウンス中の変更を未送信キューへ確定する
- * （第2セッション §6）。
- *
- * 失効ハンドラは shopCode と token を消す。デバウンスの timer はそのまま残っており、
- * 発火しても `_save` が「店舗未設定」で何も送らずに捨てていた。数十秒ぶんの入力と
- * 品目リストの変更が、キューにも端末にも残らないまま消える経路だった。
- *
- * 無効なトークンで送らず、**送信せずにキューへ入れるだけ**にする。同じ店舗へ
- * 再ログインしたときの drain が改めて送る。
- */
-function _flushDebouncedSavesToQueue(code) {
-  if (!code) return
-  queueConfigSave(code)
-  if (_invD1Timer) {
-    clearTimeout(_invD1Timer)
-    _invD1Timer = null
-    queuePendingSave('inventory', _inventoryPayload(), { shopCode: code })
-  }
-}
-
-// 起動・セッション再開時に D1 から進行中在庫を復旧（ローカルが空 or D1 が新しい場合のみ）
-/**
- * 進行中セッションの変更履歴を D1 から取り込む（migration 0017）。
- *
- * これが「別の端末が入っても確認できる」経路。DO はルームの生存期間しか持たず、
- * 端末の下書きは1台にしか無いので、別端末で開いたときはここからしか復元できない。
- * 既にある分とは id で突き合わせて統合する（重複しない）。
- */
-async function _restoreAuditFromD1(sessionId) {
-  if (!sessionId || !shopCode.value) return
-  mergeAuditLog(await loadAuditFromD1(sessionId))
-}
-
-async function _restoreInventoryFromD1() {
-  if (!shopCode.value || isCompleted.value) return
-  const remote = await loadInventoryFromD1()
-  if (!remote?.inventory) return
-  // このセッションのものだけを使う。どのセッションのものか分からない在庫も入れない
-  // （発注を始めたのに、破棄した棚卸の数が在庫に入っていた・User報告 2026-11-01）
-  if (!pendingSession.value?.id || remote.sessionId !== pendingSession.value.id) return
-  // 手元が空のとき（端末紛失・キャッシュ消去）だけ丸ごと戻す。
-  // 手元に入力があるときは品目ごとに新しい方を採り、手元の品目は消さない。
-  // 以前は「D1 の保存時刻が手元の最終入力より新しければ丸ごと置換」で、同じ店にログインした
-  // 別の端末（在庫が空のまま棚卸画面を開いた等）が保存した空の在庫で、ホストの入力が全部消えた（2026-10-30 実機）
-  mergeNotes(remote.notes)
-  if (Object.keys(inventory).length === 0) {
-    applyPersistedInventory(remote.inventory, remote.recountFlags)
-    return
-  }
-  for (const [ingredient, entry] of Object.entries(remote.inventory)) {
-    if (!entry || typeof entry.qty !== 'number') continue
-    const local = inventory[ingredient]
-    if (local && (local.updatedAt ?? 0) >= (entry.updatedAt ?? 0)) continue
-    if ((remote.removedAt?.[ingredient] ?? 0) > (entry.updatedAt ?? 0)) continue
-    applyRemoteUpdate(ingredient, entry.qty, entry.unit ?? '', entry.enteredBy ?? '', entry.updatedAt)
-  }
-  // 別のブラウザで「未入力に戻した」品目。手元の入力がそれより古ければ消す
-  for (const [ingredient, at] of Object.entries(remote.removedAt ?? {})) {
-    const local = inventory[ingredient]
-    if (local && (local.updatedAt ?? 0) < at && !remote.inventory[ingredient]) applyRemoteRemove(ingredient)
-  }
-}
-
-// 別のブラウザ（LINE のアプリ内ブラウザ ⇔ Safari 等）から戻ってきたとき、そちらで入れた分を取り込む。
-// ブラウザごとに手元の保存は別なので、ルームに入っていないと行き来した分が見えない（2026-10-30 実使用）
-function _onVisible() {
-  if (document.visibilityState !== 'visible') return
-  if (currentView.value !== 'session' || !pendingSession.value?.id || isCompleted.value) return
-  if (syncActive.value) return   // ルームに入っていればルームが揃える
-  _restoreInventoryFromD1().catch(() => {})
-}
-onMounted(() => document.addEventListener('visibilitychange', _onVisible))
-onUnmounted(() => document.removeEventListener('visibilitychange', _onVisible))
-
-// ── セッション管理 ─────────────────────────────────────────────────────────────
-const completedAtDisplay = computed(() => {
-  if (!completedAt.value) return ''
-  const d = new Date(completedAt.value)
-  return d.toLocaleDateString('ja-JP', { month: 'long', day: 'numeric' }) +
-    ' ' + d.toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' })
-})
-
-async function onComplete() {
-  // 完了は役割で（段 2-3。サーバーでも止める）。数えるのは誰でもできるので、ここで初めて止まる
-  const finishPerm = sessionMode.value === 'order' ? 'order.finish' : 'stock.finish'
-  if (!practiceMode.value && !can(finishPerm)) { showToast(denyMessage(finishPerm), 3600, 'warning'); return }
-  // 練習モード: 履歴に残さず終了
-  if (practiceMode.value) {
-    if (!await _ask({ title: '練習を終了しますか？', body: '結果は履歴に保存されません。', ok: '終了する' })) return
-    if (continuousMode.value) onForceStop()
-    _exitPractice()
-    showToast('練習を終了しました', 3000, 'success')
-    currentView.value = isAuthenticated.value ? 'sessions' : 'landing'
-    return
-  }
-
-  // 完了に必要な件数: 発注モードは「発注数」の件数、棚卸は在庫入力件数。
-  // 発注では在庫入力は任意なので、在庫0でも発注数が1件以上あれば完了できる。
-  const isOrderMode = sessionMode.value === 'order'
-  const completionCount = isOrderMode ? Object.keys(orderDraft.value).length : filledCount.value
-  if (completionCount === 0) {
-    showToast(isOrderMode ? '発注数を1件以上入力してから完了してください' : '1件以上入力してから完了してください', 2600, 'warning')
-    return
-  }
-
-  // ゲスト（ルーム参加中）: 完了報告のみ。画面ロック・スナップショット保存は行わない
-  if (syncActive.value && !syncIsHost.value) {
-    if (!await _ask({ title: '担当分の入力完了をまとめ役に報告しますか？', body: '報告後も再開できます。', ok: '報告する' })) return
-    broadcastDone()
-    guestReported.value = true
-    if (continuousMode.value) onForceStop()
-    showToast('入力完了をまとめ役に報告しました ✓', 3000, 'success')
-    return
-  }
-
-  // ホスト or ソロ: 棚卸を締める
-  const isHostInRoom = syncActive.value && syncIsHost.value
-  const confirmAsk = {
-    title: `${actNoun.value}を完了しますか？`,
-    body: isHostInRoom ? '参加者へ完了通知を送り、招待を終えます。' : '完了後は読み取り専用になります。',
-    ok: '完了する',
-  }
-  // 発注: 発注数を決めていない品目（在庫だけ入れた品目を含む）は、まとめて発注なし（0）で保存してよいか訊く（User決定 2026-10-19）
-  const undecided = isOrderMode ? _orderUndecided() : []
-  if (undecided.length) {
-    // どれが 0 になるのかを全部見せてから訊く（標準の確認は3品目までしか出せなかった・User 2026-11-14）
-    if (undecidedAsk.value) return   // 既に訊いている
-    const ok = await new Promise(resolve => {
-      undecidedAsk.value = { items: undecided, stockOnly: undecided.filter(i => inventory[i] != null), closesRoom: isHostInRoom, resolve }
-    })
-    undecidedAsk.value = null
-    if (!ok) return
-    // 完了と同時に閉じるので、ルームの端末へ1件ずつは送らない（発注の記録には発注数>0 だけが載る）
-    orderNone.value = [...new Set([...orderNone.value, ...undecided])]
-    try { localStorage.setItem(_ORDER_NONE_PREFIX + _orderId(), JSON.stringify(orderNone.value)) } catch (_) {}
-  } else if (!await _ask(confirmAsk)) return
-
-  // 完了要求そのものは useSession が1本に束ねるが、後片付け（解散・draft削除・遷移）は
-  // ここにしかない。合流した2本目が同じ後片付けを走らせないよう、入口でも締める。
-  if (_finishing) return
-  _finishing = true
-  try {
-    await _finishSession(completionCount, isHostInRoom)
-  } finally {
-    _finishing = false
-  }
-}
-let _finishing = false
-
-/**
- * 完了要求の組み立て（本番の完了経路はすべてここを通る・第2セッション §2）。
- *
- * 種別ごとの契約は services/sessionCompletion.js に置き、組み立てられない場合は
- * API を呼ばずに理由を返す。発注セッションへ架空の snapshot を付けない。
- *
- * **結果不明のあいだは同じ body を保持して再送する（第2セッション §7）。**
- * server は canonical snapshot 全体から fingerprint を作り、内容が違う再送を
- * `409 completion_intent_conflict` で拒否する。応答を取りこぼした要求がサーバー側で
- * 確定していた場合、組み立て直した body（`auditLog` が1件増えているだけでも）では
- * 二度と確定できない。サーバーが受け付けていないと断定できた失敗のときだけ捨て、
- * 最新の入力で作り直す。
- */
-function _buildCompletionRequest() {
-  const sessionId = pendingSession.value?.id ?? null
-  // 結果不明のまま残っている要求があれば、それをそのまま使う。
-  // useSession が端末へ永続化しているので、**再読込をまたいでも同じ body で再送できる**。
-  const kept = pendingCompletionIntent()
-  if (kept) return kept
-
-  const type = pendingSession.value?.type ?? sessionMode.value
-  // 端末へは書かない。完了APIと同じ要求で送るためだけの組み立て（DATA-001 / 第2セッション）。
-  // 発注セッションでは snapshot 自体を作らない（送れないので作る意味が無い）。
-  const snapshot = type === 'order' ? null
-    : buildSnapshot(inventory, config.prices, config.order, config.codes, entryLog, auditLog, recountFlags, config.categories, sessionId, activeTimer.elapsedMs(), config.lotSizes, config.prevMonths, config.tagsA, config.tagsB, config.axisNames,
-        { categoryOrder: categoryOrderOf(config), axisGroupsA: config.axisGroupsA, axisGroupsB: config.axisGroupsB }, _startDateOf(pendingSession.value))
-  // 品目の備考は明細の行に添えて残す（履歴で見返せるように）
-  if (snapshot?.items) snapshot.items = snapshot.items.map(it => itemNotes[it.item]?.text ? { ...it, note: itemNotes[it.item].text } : it)
-  // 再開した棚卸は「最初に完了した時点の在庫」。数えた時刻をその時点より後にしない（User決定 2026-11-30）
-  if (snapshot && pendingSession.value?.reopenAsOf) snapshot.items = clampItemsAt(snapshot, pendingSession.value.reopenAsOf).items
-
-  const request = buildCompletionRequest({
-    sessionType: type,
-    snapshot,
-    inventory,
-    prices:     config.prices ?? {},
-    orderCount: Object.keys(orderDraft.value).length,
-    // 発注の記録を完了と一緒に送る（サーバーが同じトランザクションで確定する）
-    order:      type === 'order' ? _upsertOrderRecord() : null,
-  })
-  return request
-}
-
-/**
- * 棚卸／発注を締める本体（ホスト・ソロ共通）。
- *
- * **サーバーが完了を受け付けるまで、端末側の状態を一切変えない。**
- * 以前は completeSession()（＝読み取り専用マーク）と saveSnapshot()（＝履歴への
- * 書き込み）を完了APIより先に実行していた。そのため
- *
- *   - 通信中にタブを閉じると、端末は「完了済み」で復帰し、進行中セッションが
- *     復元されない＝同じ棚卸を完了し直す導線が消える
- *   - サーバーには active なセッションしか無いのに、端末には完了履歴が残る
- *   - その履歴をバックフィルが送り、一覧と詳細が食い違う
- *
- * という消失経路ができていた。送信用スナップショットはメモリ上で組み立て、
- * サーバー成功後に commitSnapshot() で端末へ確定する。
- *
- * 二重押し・ホーム・session_ended が重なっても、完了要求は useSession 側で
- * 1本に束ねられる（同じ sessionId・同じ内容で冪等に再試行できる）。
- */
-async function _finishSession(completionCount, isHostInRoom) {
-  const completedId = pendingSession.value?.id
-
-  const req = _buildCompletionRequest()
-  if (!req.ok) {
-    // 通らないと分かっている要求はサーバーへ投げない。理由をそのまま伝える。
-    console.error('[App] completion payload unavailable:', req.reason)
-    showToast(completionErrorMessage(req.reason), 6000, 'error')
-    return
-  }
-  // 1MB に収めるため変更履歴の古い方を落とした場合は黙って捨てない。
-  // 数量・参加者別は残っているので完了自体は続ける（ここで止める方が損失が大きい）。
-  // 未送信の変更履歴を送り出す。**待たない** — 完了要求の前に await を挟むと、
-  // その隙にホームや session_ended が割り込めてしまう（完了は1本でなければならない）。
-  // 完了スナップショットが履歴そのものを D1 へ運ぶので、ここで送り切れなくても記録は残る。
-  flushAuditQueue()
-  if (req.droppedAuditEntries > 0) {
-    showToast(`変更履歴のうち古い${req.droppedAuditEntries}件は保存されません（サイズ上限）`, 6000, 'warning')
-  }
-  // stock はサーバーが sessions・inventory_lines・store_history を1トランザクションで書く。
-  // 成功条件には snapshotSaved を含める（useSession）。明細が入らない完了は完了ではない。
-  // order は sessions だけを更新し、明細の正本は orders / order_lines に残る。
-  const completed = await completeSessionD1(req)
-  // 応答が返るまでにアカウント・セッションが切り替わっていた。旧アカウントの結果で
-  // いまの履歴を確定したり、いまの draft・セッションを消したりしない（useSession が検出）。
-  if (completed?.stale) return
-  if (!completed?.ok) {
-    // 入力値・draft・pendingSession・ルーム・参加者はすべて保持したまま。
-    // 読み取り専用にもしていないので、同じ画面の同じボタンからそのまま再試行できる。
-    _warnCompleteUnsaved(completed)
-    return
-  }
-
-  // ── ここから下は完了が成立した場合だけ ──
-  completeSession()                              // 端末を読み取り専用へ
-  // 履歴へ確定（サーバー確認済みとして）。order は store_history を持たない。
-  if (req.type === COMPLETION_STOCK) commitSnapshot(req.snapshot, completed.result)
-
-  // 前回までの棚卸を恒久ロック（新しい方を後で削除してもロックは外れない）。
-  // 完了が成立した後なので、失敗しても今回の記録は失われない。
-  for (const prev of lockOtherSnapshots(completedId)) _pushSnapshot(prev)
-
-  if (continuousMode.value) onForceStop()
-
-  if (isHostInRoom) {
-    broadcastSessionEnd('completed')
-    _markSelfDissolve()
-    // ルーム解散も await をまたぐ。ここで待っている間にアカウント・セッションが
-    // 変わると、以降の後片付け（draft削除・intent破棄・clearSession・遷移）が
-    // **現在のセッション**に対して走る。
-    //
-    // 同期側は「解散できたか」を返す。接続が張り替わって解散を中止した場合、
-    // 旧ルーム前提の後片付けを続けると、いま使っているセッション・intent・draft を消す。
-    // セッション世代と接続世代の両方を確認する。
-    const beforeDissolve = captureLifecycle()
-    const beforeConnection = captureSyncConnection()
-    const dissolved = await dissolveRoom()
-    if (dissolved?.ok === false || isLifecycleStale(beforeDissolve) || isSyncConnectionStale(beforeConnection)) {
-      // 解散していない（または別の接続になった）以上、自分の解散マークも捨てる。
-      // 残すと、次に参加したルームの解散通知を自分の解散と誤認する。
-      _clearSelfDissolve()
-      console.warn('[App] session or connection changed while dissolving the room; skipping cleanup:', completedId)
-      return
-    }
-  } else {
-    track('session_completed', { item_count: completionCount, mode: 'solo' })
-  }
-
-  _clearDraft(completedId)
-  // 発注を終えたら、そのまま業者へ送れるよう書き出しを開く（User決定 2026-10-07）
-  const finishedOrder = req.type !== COMPLETION_STOCK ? (getOrders().find(o => o.id === _orderId()) ?? null) : null
-  // **端末側の確定がすべて終わってから**、保存してある完了要求を捨てる（再レビュー §1）。
-  // API 成功だけで消すと、履歴 commit の前に端末が落ちたときに送った内容を復元できない。
-  ackCompletionFinalized(completedId)
-  clearSession()
-  showToast(`${actNoun.value}を完了しました ✓`, 3000, 'success')
-  _setNewSession(completedId)
-  currentView.value  = 'sessions'
-  if (finishedOrder) orderExport.value = finishedOrder
-  // 棚卸は、終えた直後に何を数えたかを1枚で出す（発注の書き出しと対。User 2026-11-13）
-  else if (req.type === COMPLETION_STOCK) _showStockDone(completedId, req.snapshot)
-}
 
 // スタッフの招待から参加する画面（段 2-1）
 const staffJoinToken = ref('')
@@ -1521,8 +661,6 @@ function onStaffJoined() {
   showToast(`参加が承認されました。${currentStaff.value?.name ? `${currentStaff.value.name}さん、` : ''}ようこそ`, 4000, 'success')
 }
 
-// 発注の書き出し（品目名と数量だけを業者ごとに）。発注を終えたときに開く
-const orderExport = ref(null)
 /**
  * アプリの中で訊く（標準の confirm() の置き換え）。標準と違って訊いている間も裏は動くので、
  * 答えが返るまでにアカウント・セッション・画面が変わっていたら「取りやめ」として扱う
@@ -1537,346 +675,17 @@ async function _ask(opts) {
 // 画面が切り替わったら、出ている確認は取りやめる
 watch(currentView, () => answerConfirm(false))
 
-// 棚卸のまとめを出す（完了が成立したあと）
-function _showStockDone(sessionId, fallback = null) {
-  const snap = getSnapshotBySessionId(sessionId) ?? fallback
-  if (snap) stockDone.value = { snapshot: snap, prev: findPrevSnapshot(snap, getSnapshots()) }
-}
-// 発注の完了前: 発注数が未入力の品目を発注なし（0）にしてよいか { items, stockOnly, closesRoom, resolve }
-const undecidedAsk = ref(null)
-// ゲスト: ホストが完了してルームが閉じた { noun, name, count }
-const guestDone = ref(null)
-// 棚卸を終えた直後のまとめ { snapshot, prev }
-const stockDone = ref(null)
-function onStockDoneDetail() {
-  const snap = stockDone.value?.snapshot
-  stockDone.value = null
-  if (!snap) return
-  detailSnapshot.value = snap
-  detailSession.value  = null
-  detailReturnView.value = 'sessions'
-  currentView.value = 'session-detail'
-}
-
-
-// 完了をサーバーへ書けなかったときの通知（DATA-001）。
-// 明細・完了状態・スナップショットは1トランザクションなので、拒否された＝サーバー側には
-// 何も入っていない。端末側の入力・下書き・セッションはそのまま残っており、
-// 同じ画面の同じボタンから同じ内容で再試行できる。
-//
-// 応答が返らなかった場合（result 不明）は「入っていない」と断定できない。
-// この状態では active も書かないので、案内は再送またはサーバー状態の確認へ寄せる。
-function _warnCompleteUnsaved(result = null) {
-  // 別内容で既に確定済み（409 completion_intent_conflict）。再試行では解消せず、
-  // サーバーの記録は無傷。この session へ後からの変更を足す手段は無い。
-  if (result?.conflict) {
-    showToast(
-      `この${actNoun.value}はサーバー上で別の内容として確定済みです。確定後にこの端末で変えた内容は保存できません。一覧から確定済みの内容を確認してください`,
-      9000, 'error',
-    )
-    return
-  }
-  // 端末へ再送用データを保存できず、**そもそも送信していない**。
-  // サーバー起因のように読める文言だと、ユーザーは通信を疑って同じ操作を繰り返す。
-  if (result?.reason === 'intent_not_persisted') {
-    showToast(
-      `この端末に再送用のデータを保存できないため、${actNoun.value}を送信していません。入力内容はこの端末に残っています。ブラウザの空き容量を空けてからもう一度お試しください`,
-      9000, 'error',
-    )
-    return
-  }
-  const msg = result?.unknown
-    ? `${actNoun.value}の完了結果を確認できませんでした。入力内容はこの端末に残っています。接続が戻ってからもう一度「完了」を押すと、送信時と同じ内容で確定できます（それ以降の変更は含まれません）`
-    : 'サーバーへ完了を記録できませんでした。入力内容はこの端末に残っています。接続が戻ってからもう一度完了してください'
-  // 失敗の内訳を添える。スマホ（とくにPWA）では DevTools を開けず、
-  // 「通信が悪い」のか「サーバーが 503 を返した」のかを利用者が区別できない。
-  // 同じ文言のまま押し直すしかない状況にしないため、原因を画面に出す。
-  showToast(result?.detail ? `${msg}\n［${result.detail}］` : msg, 10000, 'error')
-}
-
-/**
- * 完了処理が競合する操作（ホーム・戻る・セッション切替・破棄）を止める。
- * @returns {boolean} true = 進行中なので呼び出し側は処理を中断する
- */
-function _blockedByCompletion({ resumingSessionId = null } = {}) {
-  if (completing.value) {
-    showToast(`${actNoun.value}の完了処理中です。結果が出るまでお待ちください`, 3000, 'warning')
-    return true
-  }
-  if (completionUnknown.value) {
-    // 結果不明のセッション**そのもの**へ戻るのは復旧手段（戻って「完了」を押し直す）。
-    // ここを塞ぐと、離脱したあと二度と確定できなくなる。別セッションへ移るのは従来どおり止める。
-    if (resumingSessionId && resumingSessionId === pendingSession.value?.id) return false
-    showToast(`${actNoun.value}の完了結果が未確定です。一覧から再開して「完了」を押し直してください`, 5000, 'warning')
-    return true
-  }
-  return false
-}
-
-
 function onUndone() {
   broadcastUndone()
   guestReported.value = false
   showToast('棚卸を再開しました', 2500, 'default')
 }
 
-/**
- * 棚卸セッションを離れてホームへ返す。**ホームタブ**で開く（開始もホームのショートカットから・User決定 2026-10-10）。
- *
- * ホームのタブ（_persistedTab）と在庫分析 overlay はモジュール側に持っていて画面を跨いで残る。
- * ダッシュボードタブを見てから棚卸へ入ると、戻ったときもそこへ出てしまい、
- * 「品目を準備する → 棚卸をする → 仕入れ」の主導線が見えない。棚卸から戻る先は常に主導線にする。
- */
-function _goHomeMain() {
-  // **ルームに参加しただけのゲストは、この店舗のセッション一覧を持たない。**
-  // 一覧はホスト側の面（過去の棚卸・履歴・削除・データ管理への入口）で、
-  // 招待リンクで入っただけの端末を通してよい場所ではない。
-  // 認証していない端末はランディングへ返す（ゲストの出口はここ）。
-  if (!isAuthenticated.value) {
-    dashboardOpen.value = false
-    settingsOpen.value = false
-    historyOpen.value = false
-    ordersOpen.value = false
-    currentView.value = 'landing'
-    return
-  }
-  homeTab.value = 'home'
-  dashboardOpen.value = false
-  settingsOpen.value = false
-  historyOpen.value = false
-  ordersOpen.value = false
-  currentView.value = 'sessions'
-}
-
-// メイン画面のホームアイコン／端末の戻る → ホーム（発注セッションだけ「仕入れ」の発注タブ）
-async function onGoHome() {
-  // 練習モード: 保存せず破棄して戻る
-  if (practiceMode.value) {
-    if (filledCount.value > 0 && !await _ask({ title: '練習を終了して一覧に戻りますか？', body: '結果は保存されません。', ok: '終了する' })) return
-    if (continuousMode.value) onForceStop()
-    _exitPractice()
-    clearSession()
-    if (isAuthenticated.value) _goHomeMain()
-    else currentView.value = 'landing'
-    sessionMode.value = 'stock'
-    return
-  }
-
-  // 完了要求が走っている間は画面を離れない。以前はここで isCompleted がまだ false のため
-  // markSessionActive() が走り、直後に確定するサーバー側の completed を active へ
-  // 巻き戻していた（明細と履歴はあるのに進行中に見えるセッションができる）。
-  if (completing.value) {
-    showToast(`${actNoun.value}の完了処理中です。結果が出るまでお待ちください`, 3000, 'warning')
-    return
-  }
-  // 結果不明: active は書かず、まずサーバーの状態を確認してから同じ完了要求を送り直す。
-  if (completionUnknown.value) {
-    if (await _resolveUnknownCompletion()) return
-    // ここへ来る = サーバーの状態を読めなかった。サーバーが戻るまで画面に閉じ込めない。
-    // 入力も再送用の body も端末に残っており、一覧から再開して押し直せば確定できる。
-    if (!await _ask({
-      title: `${actNoun.value}の完了結果をまだ確認できません。一覧に戻りますか？`,
-      body: '入力内容と送信済みの内容はこの端末に残ります。\nあとで再開して「完了」を押すと確定できます。',
-      ok: '一覧に戻る',
-    })) return
-    _leaveUnresolvedSession()
-    return
-  }
-
-  // 🏠 はそのまま中断する（確認を出さない・User決定 2026-12-08）。ルームは残り、ほかの人は続けられる
-  // ホストでも解散せず退出するだけ（ルームは残りゲストは継続できる）
-  if (syncActive.value) leaveRoom()
-
-  // 状態を書き込んでから遷移（完了は completed、未完了は進行中=active のまま品目数を確定保存）
-  const completedId = pendingSession.value?.id
-  if (isCompleted.value) {
-    // 完了済みセッションを離れる経路でも、サーバーへ書けなければ画面を離れない。
-    // ここで抜けると draft と session 参照が消え、完了を記録し直す手段が無くなる。
-    // 完了ボタンの要求が走っている最中なら、useSession がそれへ合流させる（要求は1本）。
-    //
-    // 送るのは完了ボタンと同じ helper の payload（第2セッション §2）。
-    // 以前はここだけ snapshot 無しで呼んでおり、現行 Worker では 400 になる。
-    const req = _buildCompletionRequest()
-    if (!req.ok) {
-      console.error('[App] completion payload unavailable (go home):', req.reason)
-      showToast(completionErrorMessage(req.reason), 6000, 'error')
-      return
-    }
-    const completed = await completeSessionD1(req)
-    if (completed?.stale) return
-    if (!completed?.ok) {
-      // reopenSession() は呼ばない。完了済みを端末側で「進行中」へ戻すと、
-      // 次のホームで active がサーバーへ飛び、確定済みの completed を巻き戻す。
-      _warnCompleteUnsaved(completed)
-      // 別内容で確定済み（409）なら、この画面から確定し直す手段は無い。
-      // サーバーの記録を正として離脱させる（次の履歴取得で正しい内容が入る）。
-      if (!completed?.conflict) return
-      // 409 のときは useSession が保持していた要求を捨てている（再送しても解消しない）
-    } else {
-      if (req.type === COMPLETION_STOCK) {
-        commitSnapshot(req.snapshot, completed.result)
-        // 送り直しで確定した棚卸にも、まとめを出す（ホームへ戻ったところで見える）
-        _showStockDone(completedId, req.snapshot)
-      }
-      ackCompletionFinalized(completedId)
-    }
-  } else {
-    _saveDraft(pendingSession.value?.id)
-    const marked = await markSessionActive(filledCount.value)
-    // 応答を待つ間にアカウント・セッションが切り替わった。いまの画面を閉じない
-    // （旧店舗の結果で現在のセッションを clear すると入力が行き場を失う）。
-    if (marked?.stale) return
-  }
-
-  if (continuousMode.value) onForceStop()
-  clearSession()
-  showSync.value = false
-  showChat.value = false
-  _goHomeMain()
-  sessionMode.value = 'stock'   // 画面遷移後にテーマを戻す（発注→ホームで一瞬青くなるのを防ぐ）
-}
-
-/**
- * 結果不明のまま一覧へ戻る。
- *
- * **`markSessionActive()` を呼ばない。** サーバーが完了を記録済みだった場合に
- * active で巻き戻すと、明細と履歴はあるのに進行中に見えるセッションができる。
- * **`clearSession()` も呼ばない。** clear は intent（再送用の body）ごと捨てるため、
- * 同じ内容で確定し直す手段が無くなり、作り直した body は 409 で弾かれる。
- *
- * `completionUnknown` は下ろさない。別セッションの開始・削除は引き続き止まり、
- * このセッションへの再開だけが通る（`_blockedByCompletion`）。
- */
-function _leaveUnresolvedSession() {
-  _saveDraft(pendingSession.value?.id)
-  if (continuousMode.value) onForceStop()
-  if (syncActive.value) leaveRoom()
-  showSync.value = false
-  showChat.value = false
-  _goHomeMain()
-  sessionMode.value = 'stock'
-}
-
-/**
- * 完了結果が不明なまま離脱しようとしたときの収束処理（第2セッション §1）。
- *
- * 1. サーバーの状態を読み直す。まだ active なら、同じ完了要求をそのまま送り直す
- *    （sessionId も内容も同じなのでサーバー側は冪等）。
- * 2. 既に completed なら、端末側の確定（読み取り専用・履歴・後片付け）を進める。
- * 3. どちらも確認できなければ、active を書かずに画面へ留まる。
- */
-/** @returns {Promise<boolean>} true = 解決を試みた（呼び出し側は何もしない） */
-async function _resolveUnknownCompletion() {
-  if (_finishing) return true
-  _finishing = true
-  try {
-    const before = pendingSession.value?.id
-    const state = await verifyCompletion()
-    // 確認中にアカウント・セッションが切り替わった。いまの画面へは何も適用しない
-    if (state.stale || pendingSession.value?.id !== before) return true
-    if (!state.ok) {
-      // **サーバーへ届かなかった場合だけ**、呼び出し側に離脱を選ばせる。
-      // `not_found`（読めたが該当セッションが無い）は届いている＝別の問題なので、
-      // 従来どおり画面に留めて知らせる。ここを一緒くたにすると、消えたセッションの
-      // 結果不明を「通信が戻れば直る」と誤って案内することになる。
-      if (state.reason === 'unreachable' || state.reason === 'offline') return false
-      showToast(`${actNoun.value}の完了結果を確認できませんでした。接続が戻ってからもう一度「完了」を押してください`, 6000, 'warning')
-      return true
-    }
-    // active でも completed でも、**保存してある同じ body** を送り直せば端末とサーバーが揃う
-    // （server は同じ intent の再送を replay として受ける）。現在の在庫からは作り直さない。
-    await _finishSession(filledCount.value, syncActive.value && syncIsHost.value)
-    return true
-  } finally {
-    _finishing = false
-  }
-}
-
 // 棚卸・発注の画面にいる間に手で足した品目へ、そのセッションの印を付ける（破棄で一緒に消す・User決定 2026-10-27）
 watchEffect(() => setItemAddSession(currentView.value === 'session' && !practiceMode.value ? pendingSession.value?.id : null))
 
-// 破棄（User 2026-12-08）: 🏠 は迷わず中断してホームへ。破棄はヘッダーの専用ボタンから、確認を出してから。
-// 破棄できるのは始めた人と管理者以上（composables/sessionRights.js・サーバーも同じ規則）。
-// 確認のあとホームへ戻り、ホームの破棄（消す直前にサーバーの状態を確かめる）で消す。破棄の実装を1つに保つため
-const canDiscardFromMenu = computed(() =>
-  isAuthenticated.value && !practiceMode.value && !isCompleted.value && !!pendingSession.value?.id
-  && !completionBusy.value && canDiscardSession(pendingSession.value) && !pendingSession.value?.reopenedAt)
-function onHomeBtn() { onGoHome() }
-async function onDiscardBtn() {
-  if (_blockedByCompletion() || !canDiscardFromMenu.value) return
-  const n = sessionMode.value === 'order' ? Object.keys(orderDraft.value).length : filledCount.value
-  const ok = await _ask({
-    title: `この${actNoun.value}を破棄しますか？`,
-    body: `入力済みの ${n}品目と変更履歴を破棄します。履歴には残りません。\n24時間以内なら、ホームの「${actNoun.value}」から元に戻して始められます。\nあとで続けるだけなら、🏠 で中断してください。`,
-    ok: '破棄する', danger: true,
-  })
-  if (!ok) return
-  const id = pendingSession.value?.id
-  if (!id) return
-  pendingDiscardId.value = id
-  pendingDiscardConfirmed.value = true
-  await onGoHome()
-  // ホームへ戻れなかった（確認で取りやめ等）なら、破棄の予約も取り消す
-  if (currentView.value === 'session') { pendingDiscardId.value = null; pendingDiscardConfirmed.value = false }
-}
-
-// 完了後に新規棚卸を開始
-async function onStartNew() {
-  if (_blockedByCompletion()) return
-  // ホスト中はルームを解散してから開始（ゲストと在庫が乖離するのを防ぐ）
-  if (syncIsHost.value && syncActive.value) {
-    if (!soloRoom.value && !await _ask({ title: '新しい棚卸を始めますか？', body: 'いまの招待は終わります。', ok: '終えて始める', danger: true })) return
-    _markSelfDissolve()
-    const origin     = captureLifecycle()
-    const connection = captureSyncConnection()
-    const dissolved  = await dissolveRoom()
-    // 解散が中止された／待機中に切り替わったなら、reset() で現在の在庫を消さない
-    if (dissolved?.ok === false || isLifecycleStale(origin) || isSyncConnectionStale(connection)) {
-      _clearSelfDissolve()
-      console.warn('[App] session or connection changed while dissolving; not starting a new session')
-      return
-    }
-  }
-  reset()
-  clearAuditLog()
-  if (continuousMode.value) onForceStop()
-}
-
-// SyncModal からの新規セッション開始（在庫をDOへ送信）
-// ホストがルーム作成前に入力した在庫はそのまま引き継ぐ（joined ハンドラでスキップ済み）
-function onSyncNewSession({ sessionId }) {
-  broadcastSessionStart(sessionId)
-}
-
-
-// ── セッション経過タイマー ──────────────────────────────────────────────────────
-const sessionNow = ref(Date.now())
-let _sessionTimer = null
-watch(() => currentView.value, (v) => {
-  clearInterval(_sessionTimer)
-  if (v === 'session') _sessionTimer = setInterval(() => { sessionNow.value = Date.now() }, 15_000)
-}, { immediate: true })
-onUnmounted(() => clearInterval(_sessionTimer))
-
-// 稼働時間（アイドル除外）と一時停止状態
-const _activeState = computed(() =>
-  computeActive(
-    { activeMs: activeTimer.activeMs.value, lastActivityAt: activeTimer.lastActivityAt.value },
-    sessionNow.value,
-  )
-)
-const sessionPaused = computed(() =>
-  currentView.value === 'session' && !isCompleted.value && !!activeTimer.lastActivityAt.value && _activeState.value.paused
-)
-
-const sessionElapsed = computed(() => {
-  if (currentView.value !== 'session' || isCompleted.value || !activeTimer.lastActivityAt.value) return null
-  const min = Math.floor(_activeState.value.elapsedMs / 60000)
-  if (min < 1) return null
-  if (min < 60) return `${min}分`
-  const h = Math.floor(min / 60), m = min % 60
-  return m > 0 ? `${h}時間${m}分` : `${h}時間`
-})
+// ── 棚卸の経過の時計（composables/useSessionClock.js）──────────────────────────────
+const { sessionPaused, sessionElapsed } = useSessionClock({ currentView, activeTimer })
 
 // ── チャットモーダル ───────────────────────────────────────────────────────────
 const showChat = ref(false)
@@ -2014,6 +823,43 @@ const {
   syncActive, inventoryTableRef, searchInputRef, confirmExisting, inputLocked, tapContinuous,
   isListening, stopVoice, _restartIfContinuous, showToast, openUpgrade, markActivity,
   _localAudit, _replenishFor, _setOrderNone, _persistOrderDraft,
+})
+
+// ── 完了（composables/useCompletion.js）──────────────────────────────────────────
+const {
+  completedAtDisplay, onComplete, orderExport, undecidedAsk, stockDone, onStockDoneDetail,
+  _buildCompletionRequest, _finishSession, _showStockDone, _warnCompleteUnsaved, _blockedByCompletion, _resolveUnknownCompletion,
+} = useCompletion({
+  currentView, practiceMode, guestReported, activeTimer, syncActive, syncIsHost, continuousMode, onForceStop,
+  _exitPractice: () => _exitPractice(), _ask, actNoun, _orderUndecided, _orderId, _ORDER_NONE_PREFIX, _upsertOrderRecord, _startDateOf,
+  _pushSnapshot, _markSelfDissolve: () => _markSelfDissolve(), _clearSelfDissolve: () => _clearSelfDissolve(), _setNewSession, _clearDraft,
+  detailSnapshot, detailSession, detailReturnView, showToast,
+})
+
+// ── 画面を離れる（composables/useLeaveSession.js）──────────────────────────────────
+const { _goHomeMain, onGoHome, canDiscardFromMenu, onHomeBtn, onDiscardBtn, onStartNew, onSyncNewSession } = useLeaveSession({
+  currentView, homeTab, dashboardOpen, settingsOpen, historyOpen, ordersOpen,
+  practiceMode, continuousMode, onForceStop, _exitPractice: () => _exitPractice(), _ask, actNoun, showSync, showChat, soloRoom,
+  _resolveUnknownCompletion, _buildCompletionRequest, _warnCompleteUnsaved, _showStockDone, _blockedByCompletion,
+  _saveDraft, _markSelfDissolve: () => _markSelfDissolve(), _clearSelfDissolve: () => _clearSelfDissolve(), showToast,
+})
+
+// ── ルームとアカウントの終わりの受け口（composables/useRoomLifecycle.js）──────────────
+const { guestDone, _markSelfDissolve, _clearSelfDissolve } = useRoomLifecycle({
+  currentView, showChat, showSync, guestReported, practiceMode, actNoun, continuousMode, onForceStop,
+  _goHomeMain, _buildCompletionRequest, _flushDebouncedSavesToQueue, _saveDraft, showToast,
+})
+
+// ── 始める・再開する（composables/useSessionStart.js）──────────────────────────────
+const {
+  onSessionStart, onStartPractice, _exitPractice,
+  viewSessionLoading, onViewSession, detailCanReopen, onReopenSession, reopenInfo, reopenMovesOpen,
+  onSessionResume,
+} = useSessionStart({
+  currentView, practiceMode, activeTimer, carriedStock, _offerCarryStock, onCreateRoomFromMain,
+  _blockedByCompletion, _startSessionView, _loadOrderData, _restoreOrderDraft, _persistConfigToD1,
+  _restoreAuditFromD1, _restoreDraft, _restoreInventoryFromD1,
+  detailSnapshot, detailSession, detailReturnView, showToast,
 })
 
 // ── 棚卸の表の操作（composables/useTableActions.js）──────────────────────────────

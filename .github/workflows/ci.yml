@@ -36,7 +36,7 @@ jobs:
         run: |
           npm ci
           npm test
-      # 型の検査（生成した型の古さ・Cloudflare Worker・shared だけ）。TS-001 段階0b の試行。関門にするのは 0c
+      # 型の検査（生成した型の古さ・Cloudflare Worker・shared。関門 → TS-001 段階0c・D-073）
       - name: Typecheck
         working-directory: worker
         run: npm run typecheck
@@ -57,7 +57,7 @@ jobs:
         run: |
           npm ci
           npm run test:gate
-      # 型の検査（画面 = vue-tsc、Web Worker = 別の tsconfig）。build は型を見ないので別に回す（TS-001 段階0b の試行。関門にするのは 0c）
+      # 型の検査（画面 = vue-tsc、Web Worker = 別の tsconfig）。build は型を見ないので別に回す（関門 → TS-001 段階0c・D-073）
       - name: Typecheck
         working-directory: app
         run: npm run typecheck
