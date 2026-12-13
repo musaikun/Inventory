@@ -92,6 +92,7 @@ import { useSessionStart } from './composables/useSessionStart.js'
 import SessionNotices from './components/SessionNotices.vue'
 import ExitConfirmSheet from './components/ExitConfirmSheet.vue'
 import NameModal from './components/NameModal.vue'
+import SessionFooter from './components/SessionFooter.vue'
 import { useInventorySync } from './composables/useInventorySync.js'
 import { useOrderSync, ORDER_DRAFT_PREFIX } from './composables/useOrderSync.js'
 import { useRoomNotices } from './composables/useRoomNotices.js'
@@ -1242,30 +1243,15 @@ registerRestorer('view', v => { if (v === 'history' && isAuthenticated.value) op
         @cancel="onCancelCandidate"
       />
 
-      <!-- フッター -->
-      <div class="app-footer">
-        <div v-if="totalValue != null" class="footer-total">
-          在庫合計　<strong>¥{{ totalValue.toLocaleString('ja-JP') }}</strong>
-        </div>
-        <div class="footer-actions">
-          <template v-if="!isCompleted">
-            <button
-              class="btn-complete"
-              :class="{ reported: guestReported }"
-              :disabled="completing"
-              @click="guestReported ? onUndone() : onComplete()"
-            >{{ guestReported
-                ? (syncActive && !syncIsHost ? '↩ 入力再開' : `↩ ${actNoun}再開`)
-                : (syncActive && !syncIsHost ? '✓ 入力完了' : `✓ ${actNoun}完了`)
-              }}</button>
-            <button v-if="!syncActive || syncIsHost" class="btn-export" @click="onExport"><LineIcon name="save" /> CSV</button>
-          </template>
-          <template v-else>
-            <button class="btn-new-session" @click="onStartNew">＋ 新規棚卸</button>
-            <button v-if="!syncActive || syncIsHost" class="btn-export" @click="onExport"><LineIcon name="save" /> CSV</button>
-          </template>
-        </div>
-      </div>
+      <!-- フッター（components/SessionFooter.vue） -->
+      <SessionFooter
+        :guest-reported="guestReported"
+        :act-noun="actNoun"
+        @complete="onComplete"
+        @undone="onUndone"
+        @export="onExport"
+        @start-new="onStartNew"
+      />
 
     </template>
 
@@ -1389,16 +1375,6 @@ registerRestorer('view', v => { if (v === 'history' && isAuthenticated.value) op
   align-items: center;
   justify-content: center;
   line-height: 1;
-  pointer-events: none;
-}
-
-/* ── 担当完了 報告済みボタン ── */
-.btn-complete.reported {
-  background: #6b7280;
-  cursor: default;
-  opacity: 0.75;
-}
-.btn-complete:disabled {
   pointer-events: none;
 }
 
