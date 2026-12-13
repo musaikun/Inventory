@@ -2,9 +2,10 @@
 // 80 個ほどを props・emit で渡すと App に受け渡しだけが残るので、provide/inject でまとめて渡す。
 // 中身は useSessionFlow が provideSessionScreen に渡す1つのオブジェクト（名前は App と同じ）。
 //
-// 型（TS-001 段階3・App 側 4a）: 画面が受ける側を SessionScreenContext で確かめる（名前の打ち間違い・
-// 書けない値への代入・子の props の型の取り違えは画面の型の検査が止める）。渡す側の useSessionFlow はまだ JS なので、
-// 渡す側の形はこの型では確かめていない（名前がそろっているかは useSessionFlow.test が見る。4b で渡す側も TS にする）。
+// 型（TS-001 段階3・App 側 4a・4b）: 画面が受ける側を SessionScreenContext で確かめる（名前の打ち間違い・
+// 書けない値への代入・子の props の型の取り違えは画面の型の検査が止める）。
+// 渡す側の useSessionFlow（TS）が provideSessionScreen に渡す形もこの型で確かめる。ただし中で使う部品（use*）は JS なので、
+// 関数の引数は呼ばれ方を書いたもの（部品の推論の型は引数を確かめない。部品が TS になるときに確かめる）。
 // 子の部品が形を決める値（数量の確認・表の操作の中身）は、ここでは Record<string, unknown> のまま渡す。
 import { provide, inject } from 'vue'
 import type { InjectionKey, Ref, ComputedRef } from 'vue'
@@ -31,6 +32,24 @@ export interface ItemAddRequest {
   name: string
   unit?: string | null
   code?: string | null
+}
+
+/** 数量の確認の左右（ConfirmModal・OrderSheet の navigate）。dir のほかは確定する数（OrderSheet は { dir, skip }） */
+export interface ConfirmNavigate {
+  dir: string
+  [k: string]: unknown
+}
+
+/** 品目の編集の保存（ConfirmModal の edit-save） */
+export interface ItemEditSave {
+  originalName: string
+  name: string
+  qty: number | null
+  unit: string
+  category: string
+  price: string
+  tagA: string
+  tagB: string
 }
 
 /** 中身を子の部品が決める値 */
@@ -92,12 +111,12 @@ export interface SessionScreenContext {
   onCandidateSelect: (canonical: string) => void
   onComplete: Handler
   onConfirm: (payload: Payload) => void
-  onConfirmNavigate: (payload: Payload) => void
+  onConfirmNavigate: (payload: ConfirmNavigate) => void
   onConfirmRevert: Handler
   onCreateRoomFromMain: Handler
   onDeleteConfigItem: (name: string) => void
   onDiscardBtn: Handler
-  onEditSave: (payload: Payload) => void
+  onEditSave: (payload: ItemEditSave) => void
   onExport: Handler
   onForceStop: Handler
   onHomeBtn: Handler
@@ -108,7 +127,8 @@ export interface SessionScreenContext {
   onSearchFocus: Handler
   onSessionItemAdded: (name: string) => void
   onSessionItemFormClose: Handler
-  onSessionItemRequest: (req: { name: string, unit?: string }) => void
+  /** ItemFormModal の request（{ name, unit, category }） */
+  onSessionItemRequest: (req: { name: string, unit: string, category?: string }) => void
   onSessionItemUnhide: (name: string) => void
   onSessionItemUseExisting: (name: string) => void
   onStartNew: Handler

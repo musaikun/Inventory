@@ -1,4 +1,4 @@
-// 棚卸・発注の流れの組み立て（composables/useSessionFlow.js）。中の動きは App のテスト（App.*.test.js）が外から見る。
+// 棚卸・発注の流れの組み立て（composables/useSessionFlow.ts）。中の動きは App のテスト（App.*.test.js）が外から見る。
 // ここで見るのは受け渡しの漏れだけ: 棚卸の画面（components/SessionScreen.vue）が受け取る名前が全部渡っていること、
 // App へ返すものが全部あること。名前を1つ落とすと、画面は開いても押したところで止まる。
 import { describe, it, expect, vi } from 'vitest'

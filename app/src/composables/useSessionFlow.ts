@@ -1,7 +1,12 @@
 // 棚卸・発注の流れの組み立て: 数量の確認・下書きと D1 への保存・完了・画面を離れる・ルームの終わり・始める／再開する・
 // 表と品目の操作・チャットとルームの知らせ・棚卸の画面へ渡す（App.vue の setup から順番を変えずに移した・TS-001 段階A）。
 // watch の登録の順番は App の中にあったときと同じ（この関数は App の setup の同じ位置で呼ぶ）
+//
+// 型（TS-001 段階3・App 側 4b）: 棚卸の画面へ渡す形（SessionScreenContext）をここで確かめる。中で使う部品（use*）はまだ JS なので、
+// 部品の引数と戻り値は JS からの推論の型（引数は確かめていない）。App から受けるもの（SessionFlowDeps）は、
+// 画面へそのまま渡すものは画面の型と同じ、ここでは部品へ渡すだけのものは呼ばれ方を書いた（部品が TS になるときに確かめる）。
 import { ref, computed, watch, watchEffect } from 'vue'
+import type { Ref } from 'vue'
 import { useConfig, setItemAddSession } from './useConfig.js'
 import { useInventory } from './useInventory.js'
 import { useSession } from './useSession.js'
@@ -10,6 +15,8 @@ import { shopCode, updateActiveRoomInD1 } from './useStore.js'
 import { askConfirm, answerConfirm } from './askConfirm.js'
 import { confirmState, candidateState, itemForm, pendingGuestRequest, searchText, searchStatus } from './sessionScreenState.js'
 import { provideSessionScreen } from './sessionScreenContext.js'
+import type { SessionScreenContext } from './sessionScreenContext.js'
+import type { useActiveTimer } from './useActiveTimer.js'
 import { STORAGE_KEYS } from '../utils/storageKeys.js'
 import { localDateKey } from '../utils/localDate.js'
 import { useDraft } from './useDraft.js'
@@ -30,6 +37,55 @@ import { useSessionStart } from './useSessionStart.js'
 import { useTableActions } from './useTableActions.js'
 import { useItemEdit } from './useItemEdit.js'
 
+/** 画面へそのまま渡すもの（形は棚卸の画面の型） */
+type ScreenDeps = Pick<SessionScreenContext,
+  '_todayStr' | 'actNoun' | 'carriedStock' | 'practiceMode' | 'recountOpen' | 'showSync' | 'showToast' | 'soloRoom' |
+  'inventoryTableRef' | 'onCreateRoomFromMain' | 'onItemNote' | 'onToggleRecountFlag'>
+
+/** App から受けるもの */
+export interface SessionFlowDeps extends ScreenDeps {
+  /** ホームのタブとメニューの開閉（components/SessionListPage.vue） */
+  homeTab: Ref<string>
+  dashboardOpen: Ref<boolean>
+  settingsOpen: Ref<boolean>
+  historyOpen: Ref<boolean>
+  ordersOpen: Ref<boolean>
+  /** 今の画面（'landing'・'session'・'history' など）と、詳細から戻る先 */
+  currentView: Ref<string>
+  detailReturnView: Ref<string>
+  /** 完了した棚卸の詳細（中身は useCompletion・useSessionStart が読む） */
+  detailSession: Ref<unknown>
+  detailSnapshot: Ref<unknown>
+  activeTimer: ReturnType<typeof useActiveTimer>
+  markActivity: () => void
+  openUpgrade: (reason?: string) => void
+  queueConfigSave: (code?: string) => void
+  /** 発注 */
+  _ORDER_NONE_PREFIX: string
+  _orderId: () => string
+  _orderUndecided: () => string[]
+  _setOrderNone: (item: string, on: boolean) => void
+  _replenishFor: (item: string) => unknown
+  _restoreOrderDraft: () => void
+  _loadOrderData: () => Promise<unknown>
+  _offerCarryStock: () => Promise<unknown>
+  /** 設定と記録 */
+  _configPayload: () => unknown
+  _persistConfigToD1: () => unknown
+  _localAudit: (ingredient: string, action: string, delta: unknown, totalQty: unknown, unit: unknown) => void
+  _pushSnapshot: (snap: unknown) => Promise<unknown>
+  _setNewSession: (id: string) => void
+  _startSessionView: (opts?: { loadConfig?: boolean }) => Promise<unknown>
+}
+
+/** 品目マスタの一括削除の後片付け（SessionListPage が渡す） */
+interface ClearMasterOpts {
+  /** サーバーで消した、完了していない棚卸・発注の ID */
+  purgedIds?: unknown
+  /** 分け方（軸）も消した */
+  resetAssignments?: unknown
+}
+
 export function useSessionFlow({
   homeTab, dashboardOpen, settingsOpen, historyOpen, ordersOpen,
   _ORDER_NONE_PREFIX, _configPayload, _loadOrderData, _localAudit, _offerCarryStock, _orderId, _orderUndecided,
@@ -37,7 +93,7 @@ export function useSessionFlow({
   _startSessionView, _todayStr, actNoun, activeTimer, carriedStock, currentView, detailReturnView, detailSession,
   detailSnapshot, inventoryTableRef, markActivity, onCreateRoomFromMain, onItemNote, onToggleRecountFlag,
   openUpgrade, practiceMode, queueConfigSave, recountOpen, showSync, showToast, soloRoom,
-}) {
+}: SessionFlowDeps) {
   const { config, dictionary, masterDict, setEmptyList } = useConfig()
   const { inventory, isCompleted, recountFlags } = useInventory()
   const {
@@ -52,7 +108,7 @@ export function useSessionFlow({
   )
 
   // ── Transcript / テキスト検索（文字は sessionScreenState.js）────────────────────────
-  const searchInputRef = ref(null)
+  const searchInputRef: Ref<unknown> = ref(null)
 
   // ── ゲスト担当完了の報告済み状態 ──────────────────────────────────────────────
   // 報告後は入力ロック状態になる。棚卸再開で解除される。
@@ -72,11 +128,12 @@ export function useSessionFlow({
   })
 
   // ── ホームで棚卸を消す・残った途中の数を捨てる（composables/useSessionDelete.js）──────────
-  const { onDeleteSession, onNoOpenStock } = useSessionDelete({ _clearDraft, _blockedByCompletion: (...a) => _blockedByCompletion(...a) })
+  const { onDeleteSession, onNoOpenStock } = useSessionDelete({ _clearDraft, _blockedByCompletion: (...a: Parameters<typeof _blockedByCompletion>) => _blockedByCompletion(...a) })
 
   // 棚卸を始めた日（端末の地域の日付）。日をまたいだ棚卸の日付に使う（User決定 2026-11-05）
-  function _startDateOf(s) {
-    const t = s?.startedAt ? new Date(s.startedAt) : null
+  function _startDateOf(s: { startedAt?: unknown } | null | undefined): string | null {
+    const at = s?.startedAt
+    const t = at && (typeof at === 'string' || typeof at === 'number') ? new Date(at) : null
     return t && !Number.isNaN(t.getTime()) ? localDateKey(t) : null
   }
 
@@ -91,7 +148,7 @@ export function useSessionFlow({
    * 答えが返るまでにアカウント・セッション・画面が変わっていたら「取りやめ」として扱う
    * （旧セッションへの答えで、いまのセッションを完了・退出させない）。
    */
-  async function _ask(opts) {
+  async function _ask(opts: Parameters<typeof askConfirm>[0]): Promise<boolean> {
     const origin = captureLifecycle()
     const view = currentView.value
     const ok = await askConfirm(opts)
@@ -129,19 +186,19 @@ export function useSessionFlow({
   )
 
   // ── チャットの通知（components/ChatNotifBanner.vue）──────────────────────────────
-  const chatNotifBanner = ref(null)
-  function showChatNotif(text, senderName = '') { chatNotifBanner.value?.show(text, senderName) }
+  const chatNotifBanner: Ref<{ show: (text: string, senderName: string) => void } | null> = ref(null)
+  function showChatNotif(text: string, senderName = '') { chatNotifBanner.value?.show(text, senderName) }
 
   // ── ルームからの知らせと競合（composables/useRoomNotices.js）──────────────────────
   const { approveItemAdd, rejectItemAdd, onResolveConflict, approvedAddItem, onApprovedAddQty } = useRoomNotices({
-    syncActive, syncIsHost, showToast, showChat, showChatNotif, markActivity, _localAudit, openConfirm: (...a) => openConfirm(...a),
+    syncActive, syncIsHost, showToast, showChat, showChatNotif, markActivity, _localAudit, openConfirm: (...a: Parameters<typeof openConfirm>) => openConfirm(...a),
   })
 
   // ── 複数人編集品目の開閉（一覧は components/SessionNotices.vue）────────────────────
   const conflictOpen = ref(false)
 
   // ── ホスト: 品目リスト変更をルーム全員に同期（debounce 300ms）─────────────────
-  let _configBroadcastTimer = null
+  let _configBroadcastTimer: ReturnType<typeof setTimeout> | undefined
   watch(config, () => {
     if (!syncIsHost.value || !syncActive.value) return
     clearTimeout(_configBroadcastTimer)
@@ -161,8 +218,8 @@ export function useSessionFlow({
   } = useItemSearch({
     config, dictionary, masterDict, candidateState, searchText, searchStatus, searchInputRef,
     syncActive, syncIsHost, pendingGuestRequest, openUpgrade, showToast,
-    openConfirm: (...a) => openConfirm(...a),   // useQuantityConfirm が下で作る（声を止めるためにこちらを先に作る）
-    openItemForm: (v) => { itemForm.value = v },
+    openConfirm: (...a: Parameters<typeof openConfirm>) => openConfirm(...a),   // useQuantityConfirm が下で作る（声を止めるためにこちらを先に作る）
+    openItemForm: (v: typeof itemForm.value) => { itemForm.value = v },
   })
 
   // ── 棚卸・発注中の品目の登録と候補からの新規登録（composables/useSessionItemForm.js）──────────
@@ -170,7 +227,7 @@ export function useSessionFlow({
     onSessionItemAdded, onSessionItemUnhide, onSessionItemUseExisting, onSessionItemRequest, onSessionItemFormClose, onCandidateCreate,
   } = useSessionItemForm({
     searchInputRef, showToast, _configPayload, _walkRegister, _restartIfContinuous,
-    openConfirm: (...a) => openConfirm(...a), onUnhideItem: (...a) => onUnhideItem(...a),
+    openConfirm: (...a: Parameters<typeof openConfirm>) => openConfirm(...a), onUnhideItem: (...a: Parameters<typeof onUnhideItem>) => onUnhideItem(...a),
   })
 
   // ── タップ連続入力（品目タップで確定→自動で次の品目を開く。音声/文字検索は対象外）──
@@ -249,7 +306,7 @@ export function useSessionFlow({
   } = useItemEdit({ syncActive, showToast })
 
   // 品目マスタの一括削除（店舗コードゲートはページ側で確認済み）。軸は残す。
-  function onClearMaster(opts = {}) {
+  function onClearMaster(opts: ClearMasterOpts = {}) {
     // 完了していない棚卸・発注はサーバーで消し済み（SessionListPage）。この端末の参照と下書きも外す
     const purged = Array.isArray(opts.purgedIds) ? opts.purgedIds : []
     for (const id of purged) _clearDraft(id)
@@ -262,7 +319,7 @@ export function useSessionFlow({
 
   // ── CSV の書き出し（components/CsvExportConfirm.vue）─────────────────────────────
   // 未入力・在庫0の品目があれば確認を出してから保存する
-  const csvExport = ref(null)
+  const csvExport: Ref<{ start: () => void } | null> = ref(null)
   function onExport() { csvExport.value?.start() }
 
   // ── Date ───────────────────────────────────────────────────────────────────────
@@ -271,14 +328,14 @@ export function useSessionFlow({
   })
 
   // ── フィードバック（components/FeedbackPrompts.vue）──────────────────────────────
-  const feedbackPrompts = ref(null)
+  const feedbackPrompts: Ref<{ openFeedback: () => void } | null> = ref(null)
   function openFeedback() { feedbackPrompts.value?.openFeedback() }
 
   // 表の開いた区分を覚える鍵（セッションごと）と、「あとで数える」のスワイプ（棚卸の画面の template から移した）
   const openStateKey = computed(() => pendingSession.value?.id ?? '')
-  function onSwipeLater(item) { onToggleRecountFlag(item, !recountFlags[item]) }
+  function onSwipeLater(item: string) { onToggleRecountFlag(item, !recountFlags[item]) }
 
-  // ── 棚卸・発注の画面へ渡す（components/SessionScreen.vue・composables/sessionScreenContext.js）──────────
+  // ── 棚卸・発注の画面へ渡す（components/SessionScreen.vue・composables/sessionScreenContext.ts）──────────
   provideSessionScreen({
     _todayStr, actNoun, approveItemAdd, approvedAddItem, canDiscardFromMenu, carriedStock, completedAtDisplay,
     confirmCanNext, confirmCanPrev, confirmExisting, confirmSlide, conflictOpen, continuousMode, dateStr,

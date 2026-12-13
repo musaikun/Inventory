@@ -178,7 +178,6 @@
   "app/src/composables/useSession.js",
   "app/src/composables/useSessionClock.js",
   "app/src/composables/useSessionDelete.js",
-  "app/src/composables/useSessionFlow.js",
   "app/src/composables/useSessionItemForm.js",
   "app/src/composables/useSessionLauncher.js",
   "app/src/composables/useSessionStart.js",
