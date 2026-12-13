@@ -12,7 +12,7 @@
     "worker/src/auditSeal.js",
     "worker/src/authHandler.js",
     "worker/src/changeLog.js",
-    "worker/src/configGuard.js",
+    "worker/src/configGuard.ts",
     "worker/src/entitlements.ts",
     "worker/src/inventoryLines.js",
     "worker/src/ledgerSeal.js",

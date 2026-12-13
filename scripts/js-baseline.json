@@ -310,7 +310,6 @@
   "worker/src/bodyLimit.js",
   "worker/src/changeLog.js",
   "worker/src/checklistHandler.js",
-  "worker/src/configGuard.js",
   "worker/src/configStore.js",
   "worker/src/constants.js",
   "worker/src/credentials.js",
