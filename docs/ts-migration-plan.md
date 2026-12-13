@@ -48,7 +48,7 @@ AGENTS.md の「型なし（TypeScript は不使用）」を変える判断に�
 | ソースのパスを名前で指す所 | 約 93〜110（数える範囲で違う）。他に structure-baseline の 33 件 | grep |
 | 関数の大きさ（参考） | 関数 80 行超・複雑さ 20 超・入れ子 4 段超・引数 5 個超を ESLint で数えると、app 111 件（App.vue 13・useSync 11・useConfig 7 など）、worker 167 件（index.js 110 件。ほぼ経路の if の入れ子） | §10-2 の規則を一時的に足して `eslint src -f json`（b5e854a） |
 
-道具: Vue 3・Vite 8（8.4.2）・Vitest 4・ESLint 10（flat config）・Wrangler 4（4.173.1）・Node 24（CI）。
+道具: Vue 3・Vite 8（8.4.2）・Vitest 4・ESLint 10（flat config）・Wrangler 4（4.172.1。2026-12-13 に 4.173.1）・Node 24（CI）。
 
 ## 3. 決まったこと
 
@@ -119,7 +119,7 @@ AGENTS.md の「型なし（TypeScript は不使用）」を変える判断に�
 - TS にしたもの: `composables/useBusy.ts`・`BusyOverlay.vue`（`lang="ts"`）。呼び出し側の import と `vi.mock` は書き換えていない
 - わざと入れて止まったもの: 画面の `.ts` の型エラー・SFC の script と template の型エラー・Web Worker の `.ts` の型エラー（DOM の名前を使う誤りも）・JS のモジュールに無い名前の import・`.ts` の日付の規則（lint）・`.ts` の関数の大きさ（ESLint の警告と CODE-02 の数の両方）
 - 関門（手元）: build・`test:gate`（190 ファイル・1687 件）・typecheck 0件・構造・経路・docs・決まりの検査。CI は全部緑
-- 残り（DEP-002 が develop に入ってから）: Worker の devDeps と tsconfig（workers-types・`wrangler types`）・shared だけの tsconfig・shared の1モジュールを TS に・wrangler と Node と Web Worker の `new URL(…)` での読み方・Cloudflare Worker と shared の tsconfig にわざと型エラー・CI の標本を3回に
+- 残り（Worker 側。DEP-002 の小さい更新の後）: Worker の devDeps と tsconfig（workers-types・`wrangler types`）・shared だけの tsconfig・shared の1モジュールを TS に・wrangler と Node と Web Worker の `new URL(…)` での読み方・Cloudflare Worker と shared の tsconfig にわざと型エラー・CI の標本を3回に
 - 注意: 3ecd9f5 は型を付ける前の改名（`useBusy.ts` の中身が JS のまま）を含み、その commit だけでは typecheck が通らない。develop に入れるときは commit を分け直す
 
 ### 段階3 の対象（案。§16-5 で詰める）
@@ -342,7 +342,7 @@ App.vue が大きくなったのは、新しい機能をルートに書き足し
 5. **段階3 の対象**: §5 の表で足りるか。足す・削るもの
 6. ~~**画面 E2E の扱い**~~ 要らなくなった（2026-12-13）: §16-10 で関門へ上げないと決めた
 7. **`constants.js`**: TS にするか、JS のまま残すか
-8. ~~**DEP-002**~~ 決定（2026-12-13）: 入れる。ただし User の手元の作業ツリーに staged のまま（task-list・Worker の package と lockfile）で、リポジトリのどこにも無い。手元で commit・push して develop に入ってから、それを段階0b の基準にする
+8. ~~**DEP-002**~~ 決定（2026-12-13）: 元の DEP-002 は User の手元で消え、中身は分からない。issue #10 から作り直し、小さい更新（wrangler 4.173.1・eslint 10.17.0）を入れた版を段階0b の Worker 側の基準にする。メジャーの更新（vitest 5・web-push 4）は task-list の DEP-002 で後に
 9. **§10-2 の数値**: 80 行・20・4 段・5 個でよいか。worker の `index.js` の入れ子 110 件は経路の書き方そのものなので、経路を表にするリファクタリング（経路の読み取りの検査 §6 と一緒に直す）は段階2 に入れる（User 決定 2026-12-13）。経路の表への変更は改名と別の commit にし、経路・認可・本文の上限を数える検査が同じ経路を拾うことを確かめる（CDX-13）。数値（80・20・4・5）は未決のまま
 10. ~~**手順5〜8 の前の画面 E2E**~~ 決定（2026-12-13）: 関門へ上げない。手順5〜8 の各回は、移す責務に当たる既存の画面 E2E（`reconnect`・`back-button`・`stock-reopen`・`same-day-stocktakes` など）をその回で手で回し、結果を作業記録に書く
 
