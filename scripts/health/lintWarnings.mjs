@@ -6,7 +6,8 @@
 // 関数の大きさの4規則（SIZE_RULES）も警告として数える（コードの形の決まり → docs/standards/code-structure.md・D-073。User 承認 2026-12-12）
 // .ts と shared/ も数える（TS-001 段階0a。shared を足して基準値 1029 → 1030 は User 承認 2026-12-12）。
 // shared は package.json を持たないので worker の ESLint で読む。
-// TS の parser は段階0b で渡す。それまで .ts は構文エラー（parse）として数え、黙って外さない
+// .ts と <script lang="ts"> は、その package に typescript-eslint があればその parser で読む（段階0b）。
+// 無い package の .ts は構文エラー（parse）として数え、黙って外さない
 import { createRequire } from 'node:module'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -38,6 +39,8 @@ async function countPkg(root, pkg) {
   const { builtinRules } = await load(root, from, 'eslint/use-at-your-own-risk')
   const globals = (await load(root, from, 'globals')).default
   const rules = Object.fromEntries([...builtinRules].filter(([, r]) => r.meta?.docs?.recommended).map(([k]) => [k, 'warn']))
+  let ts = null
+  try { ts = (await load(root, from, 'typescript-eslint')).default } catch { /* まだ入れていない package */ }
   const config = [
     { ignores: ['**/*.test.{js,ts}', 'src/test-stubs/**', '**/*.d.ts'] },
     { languageOptions: { ecmaVersion: 'latest', sourceType: 'module', globals: { ...globals.browser, ...globals.node, ...globals.serviceworker, __APP_VERSION__: 'readonly', __BUILD_SHA__: 'readonly', WebSocketPair: 'readonly', WebSocketRequestResponsePair: 'readonly', HTMLRewriter: 'readonly' } } },
@@ -46,6 +49,11 @@ async function countPkg(root, pkg) {
     const vue = (await load(root, from, 'eslint-plugin-vue')).default
     const layout = (k) => vue.rules[k.replace(/^vue\//, '')]?.meta?.type === 'layout'
     config.push(...vue.configs['flat/recommended'].map((c) => (c.rules ? { ...c, rules: Object.fromEntries(Object.keys(c.rules).filter((k) => !layout(k)).map((k) => [k, 'warn'])) } : c)))
+  }
+  if (ts) {
+    const lib = ['es2023', 'dom', 'dom.iterable', 'webworker']
+    config.push({ files: ['**/*.ts'], languageOptions: { parser: ts.parser, parserOptions: { lib } } })
+    if (pkg === 'app') config.push({ files: ['**/*.vue'], languageOptions: { parserOptions: { parser: { ts: ts.parser, js: 'espree' }, lib } } })
   }
   config.push({ files: ['**/*.{js,vue,ts}'], rules: { ...rules, ...SIZE_RULES } })
   const eslint = new ESLint({ cwd: join(root, dir), overrideConfigFile: true, overrideConfig: config })

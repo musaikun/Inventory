@@ -53,6 +53,10 @@ jobs:
         run: |
           npm ci
           npm run test:gate
+      # 型の検査（画面 = vue-tsc、Web Worker = 別の tsconfig）。build は型を見ないので別に回す（TS-001 段階0b の試行。関門にするのは 0c）
+      - name: Typecheck
+        working-directory: app
+        run: npm run typecheck
       # build にだけ Worker の URL を渡す（test に入ると jsdom から本番へ fetch が飛ぶ。develop-preview.yml と同じ理由）
       - name: Build
         working-directory: app
