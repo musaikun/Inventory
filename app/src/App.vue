@@ -62,10 +62,9 @@ import HistoryCalendarPage from './components/HistoryCalendarPage.vue'
 import ConnectionBanner from './components/ConnectionBanner.vue'
 import BusyOverlay from './components/BusyOverlay.vue'
 import { isOnline } from './composables/useConnectivity.js'
-import { settingsSection, showAxisAssign, axisAssignInitial, axisAssignUnassigned, showDeleteAccount, isBackBlocked } from './composables/appMenuState.js'
+import { settingsSection, showAxisAssign, axisAssignInitial, axisAssignUnassigned, showDeleteAccount } from './composables/appMenuState.js'
 import { registerRestorer } from './composables/nav.js'
 import { useBackButton } from './composables/useBackButton.js'
-import { PAGE_VIEWS, usePageReturn } from './composables/pageReturn.js'
 import { useViewIn } from './composables/useViewIn.js'
 import { useItemSearch } from './composables/useItemSearch.js'
 import { useQuantityConfirm } from './composables/useQuantityConfirm.js'
@@ -84,6 +83,7 @@ import { useLeaveSession } from './composables/useLeaveSession.js'
 import { useOrderSupport } from './composables/useOrderSupport.js'
 import { useSessionItemForm } from './composables/useSessionItemForm.js'
 import { useMemberHistory } from './composables/useMemberHistory.js'
+import { useAppNavigate } from './composables/useAppNavigate.js'
 import { useSessionStart } from './composables/useSessionStart.js'
 import SessionNotices from './components/SessionNotices.vue'
 import ExitConfirmSheet from './components/ExitConfirmSheet.vue'
@@ -235,19 +235,12 @@ async function onAuthDone() {
 // 履歴に印が無い（アプリを開いた直後）ときは、進行中の棚卸へ戻す（以前どおり）
 const _bootKeys = (() => { try { const st = history.state; return st?.pt === 2 && Array.isArray(st.keys) ? st.keys : null } catch (_) { return null } })()
 
-// ── 独立ページの戻り先（composables/pageReturn.js）──────────────────────────────
-const { rememberFrom: _rememberPageFrom, take: _takePageReturn } = usePageReturn(currentView)
-function openPage(view) {
-  // 履歴カレンダーは独立した画面（下部ナビから外した・User 2026-10-01。タブ送りと月送りのスワイプが重なる）。
-  // レポートの一番上から開く。完了の結果が未確定でも見られる
-  if (view === 'history') { _rememberPageFrom('history'); currentView.value = 'history'; _loadOrderData(); _pullMovements(); return }
-  // データ管理はホームの設定に統合した（独立ページは廃止・User決定 2026-10-01。設定はタブをやめて重ねて開く画面・2026-11-27）
-  if (view === 'master') { homeTab.value = 'home'; settingsOpen.value = true; currentView.value = 'sessions'; return }
-  // 完了の結果が確定するまで、品目・在庫を変える画面へは入らない（履歴は見られる）
-  if (_blockedByCompletion()) return
-  _rememberPageFrom(view)
-  currentView.value = view
-}
+// ── 画面の行き来: 独立ページ・戻る・下のナビ・サイドナビ（composables/useAppNavigate.js）──────────
+const { openPage, onPageBack, onHistoryPickDay, onDesktopNavigate } = useAppNavigate({
+  currentView, homeTab, settingsOpen, _loadOrderData, _pullMovements, openJournalDay,
+  _blockedByCompletion: (...a) => _blockedByCompletion(...a), onGoHome: (...a) => onGoHome(...a),
+  onSessionResume: (...a) => onSessionResume(...a),
+})
 
 
 // ── Settings / History / Sync modal ────────────────────────────────────────────
@@ -321,45 +314,6 @@ const { state: syncState, isActive: syncActive, isHost: syncIsHost, participantL
 // ── デスクトップの外枠（composables/useDesktopShell.js）────────────────────────────
 const { showDesktopNav } = useDesktopShell({ currentView, isAuthenticated })
 
-// ほかの画面（履歴など）→ ホームの業務・在庫へ
-function onFooterGo(tab) {
-  if (isBackBlocked()) return
-  homeTab.value = tab
-  currentView.value = 'sessions'
-}
-
-// 履歴の画面の月で日付を押した → 日誌のその日へ（2026-10-25 から日誌はカレンダー。その日の中身を出す）
-function onHistoryPickDay(date) {
-  openJournalDay(date)
-  onFooterGo('calendar')
-}
-
-// サイドナビからの画面遷移。棚卸画面からの離脱は保存・確認を伴うため onGoHome を通す。
-async function onDesktopNavigate(view) {
-  if (view === currentView.value) return
-  // 閉じてはいけないモーダル（取込の結果不明・取消必須）が開いているあいだは遷移しない。
-  // サイドナビは背景に居るので、overlay でポインタを遮っても Tab / スクリーンリーダーから
-  // 実行できる。ここで view を変えると MasterManagePage / MovementPage ごと unmount され、
-  // 確定していない importBatchId と計画を失う。
-  // PWA Back（nav.js）・画面内の戻る（onPageBack）と同じ判定を共有する。
-  if (isBackBlocked()) return
-
-  if (currentView.value === 'session') {
-    await onGoHome()
-    // 確認ダイアログをキャンセルした場合は遷移しない
-    if (currentView.value !== 'sessions') return
-    if (view === 'sessions') return
-  }
-
-  if (view === 'session') {
-    if (pendingSession.value) await onSessionResume(pendingSession.value)
-    return
-  }
-  if (view === 'master') { openPage('master'); return }   // ホームの「管理」タブ
-  if (PAGE_VIEWS.includes(view)) { openPage(view); return }
-  currentView.value = view
-}
-
 // メイン画面の目立つ「ルームを作成」CTA から呼ぶ。
 // SyncModal の作成フロー（セッション開始＝isActive 設定・QR生成・再接続判定）を
 // そのまま再利用するため、autoCreate フラグを立ててモーダルを開く。
@@ -417,23 +371,6 @@ function onAccountDeleted() {
 
 // 画面の移り変わりは右から入る（composables/useViewIn.js・D-066）
 const viewIn = useViewIn(currentView)
-
-/**
- * 画面内の「‹ 戻る」（データ管理・入出庫）の共通ハンドラ。
- *
- * これらのページは過去棚卸取込モーダルを載せている。モーダルには focus trap が無いので、
- * ポインタは overlay で塞げても **キーボードの Tab / Shift+Tab で背景の戻るボタンへ到達**できる。
- * そこで view を切り替えるとモーダルごと unmount され、確定していない importBatchId と
- * 計画を失う（履歴画面に別の取消導線が無いため、以後その取込を取り消せない）。
- *
- * PWA / ブラウザ Back と同じ guard をここでも見る。guard が解除されれば通常どおり戻る。
- */
-// 独立ページのヘッダーにある戻る。PWA Back と同じ行き先にする
-// （同じ「戻る」で結果が2通りになるのを避ける）。
-function onPageBack() {
-  if (isBackBlocked()) return
-  currentView.value = _takePageReturn()
-}
 
 // ── 端末・ブラウザの戻ると終了の確認（composables/useBackButton.js）─────────────────
 const { showExitConfirm, onCancelExit, onConfirmExit } = useBackButton({ showToast })
