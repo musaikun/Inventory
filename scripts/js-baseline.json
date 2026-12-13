@@ -305,7 +305,6 @@
   "shared/configPatch.js",
   "shared/permissions.js",
   "shared/taskRights.js",
-  "shared/wsMessage.js",
   "worker/src/RoomDO.js",
   "worker/src/StoreFeedDO.js",
   "worker/src/accountDeletion.js",
