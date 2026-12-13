@@ -17,20 +17,18 @@ import {
   setInventoryCallbacks, registerInventoryGetter,
   setRecountFlagCallback, registerRecountFlagsGetter,
   registerConfigGetter,
-  setDoneCallback, setMessageCallback, setDissolvedCallback,
-  setConflictCallback, setConflictQueueCallback, setConflictNotifyCallback,
-  setNameTakenCallback, setParticipantJoinCallback, setParticipantLeaveCallback,
-  setGuestLeaveCallback, setRemoteUpdateCallback, setClearInventoryCallback,
+  setDissolvedCallback,
+  setGuestLeaveCallback, setClearInventoryCallback,
   setSessionEndedCallback, setNewSessionStartedCallback,
   setExpectedSessionId, myRecordId, broadcastNote, registerNotesGetter, setNoteCallbacks,
   setOrderCallbacks, setOrdersSnapshotCallback, registerOrdersGetter,
   broadcastUpdate, broadcastRemove, broadcastDone, broadcastUndone, broadcastConfig,
   broadcastSessionEnd, broadcastSessionStart, broadcastRecountFlag,
-  dismissConflict, typingMap, lockedIngredients, broadcastMessage,
+  typingMap, lockedIngredients,
   markMessagesRead, addLocalAuditEntry, clearAuditLog, mergeAuditLog, setAuditEntryCallback, restoreSession,
   getSavedGuestSession, discardSavedSession,
   hasHostToken, dissolveRoomRemote,
-  broadcastItemAddRequest, broadcastItemAddResponse, dismissItemAddRequest,
+  broadcastItemAddRequest,
   setItemAddRequestCallback, setItemAddResponseCallback, pendingItemRequests,
   fetchRoomStatus, fetchRoomResult,
   captureSyncConnection, isSyncConnectionStale,
@@ -113,6 +111,7 @@ import { useQuantityConfirm } from './composables/useQuantityConfirm.js'
 import { useTableActions } from './composables/useTableActions.js'
 import { useItemEdit } from './composables/useItemEdit.js'
 import { useConfigSave } from './composables/useConfigSave.js'
+import { useRoomNotices } from './composables/useRoomNotices.js'
 import {
   sessionMode, confirmState, candidateState, pendingCandidates, searchText, searchStatus, itemForm,
   showBarcode, lastBarcode, pendingGuestRequest, orderDraft, orderNone, conflictQueue, resetSessionScreenState,
@@ -1050,15 +1049,6 @@ const { _configPayload, _adoptConfigFromD1, _persistConfigToD1, queueConfigSave 
 // やることの保存で、他の人の変更とぶつかった・消されていたときに下の帯で知らせる（SYNC-1）
 setTaskNoticeCallback(m => showToast(m, 3500, 'warning'))
 
-setDoneCallback((name, isFinal) => {
-  const msg = isFinal
-    ? `棚卸が締められました。入力を終了してください。`
-    : `${name} が棚卸完了を報告しました ✓`
-  showChatNotif(msg)
-})
-setMessageCallback((msgObj) => {
-  if (!showChat.value) showChatNotif(msgObj.text, msgObj.senderName)
-})
 // 解散の片付けはトーストを読ませてから行うため 3.5 秒遅らせる。
 // **その間に別セッション開始・アカウント切替が起きうる。** 無条件に実行すると、
 // 旧ルームのタイマーが現在の作業（session・入力・画面）を消す（再レビュー2 §3）。
@@ -1090,8 +1080,6 @@ setDissolvedCallback(() => {
     showToast('招待が終わりました', 2500)
   }
 })
-setParticipantJoinCallback((name) => showToast(`${name} が参加しました`, 3000, 'join'))
-setParticipantLeaveCallback((name) => showToast(`${name} が退出しました`, 3000, 'leave'))
 let _hostCompletedLeave = false
 // 自分（このホスト）が起こした解散を示すマーカー。**boolean にしてはいけない。**
 // 実 Worker の WS 解散（worker/src/RoomDO.js の `case 'dissolve'`）は
@@ -1126,64 +1114,6 @@ setGuestLeaveCallback((reason) => {
   }
   _hostCompletedLeave = false
   currentView.value = 'landing'
-})
-setConflictCallback((ingredient, remoteQty, remoteUnit, remoteBy, local) => {
-  const who = remoteBy || '他のメンバー'
-  showToast(`${who}: 「${ingredient}」${remoteQty}${remoteUnit}に更新（あなた: ${local.qty}${local.unit}）`, 5000, 'warning')
-})
-
-// 同時入力（3秒以内）競合: キュー（conflictQueue・sessionScreenState.js）を解決モーダルへ
-setConflictQueueCallback((q) => { conflictQueue.value = q })
-
-// ホスト側: ゲストからの競合通知をポップアップ＋チャットで通知
-setConflictNotifyCallback((ingredient) => {
-  _postConflictToChat(ingredient)
-})
-
-function approveItemAdd(req) {
-  addItem(req.name, null, null, req.unit || null, req.code || null)
-  broadcastConfig(_configPayload())
-  broadcastItemAddResponse(req.requestId, true, req.name)
-  dismissItemAddRequest(req.requestId)
-  showToast(`「${req.name}」を品目に追加しました`, 2500, 'success')
-}
-
-function rejectItemAdd(req) {
-  broadcastItemAddResponse(req.requestId, false, req.name)
-  dismissItemAddRequest(req.requestId)
-  showToast(`「${req.name}」の追加を拒否しました`, 2000, 'default')
-}
-
-function onResolveConflict(c, resolution) {
-  const qty  = resolution === 'sum'    ? Math.round((c.local.qty + c.remoteQty) * 10000) / 10000
-             : resolution === 'mine'   ? c.local.qty
-             :                          c.remoteQty
-  const unit = resolution === 'theirs' ? c.remoteUnit : c.local.unit
-  setItem(c.ingredient, qty, unit, false, deviceName.value || '名前未設定')
-  markActivity()
-  if (!syncActive.value) {
-    _localAudit(c.ingredient, 'overwrite', qty, qty, unit)
-  } else {
-    broadcastUpdate(c.ingredient, qty, unit, deviceName.value || '名前未設定', false)
-  }
-  dismissConflict(c.ingredient)
-  showToast(`「${c.ingredient}」を ${qty}${unit} に確定しました`, 2400, 'success')
-  if (syncActive.value) {
-    const label = resolution === 'sum' ? '合計' : resolution === 'mine' ? '自分の値' : '相手の値'
-    broadcastMessage(`「${c.ingredient}」: ${label}（${qty}${unit}）で確定 — ${deviceName.value || '名前未設定'}`)
-  }
-}
-setNameTakenCallback((prevName) => {
-  setDeviceName(prevName)
-  showToast('この端末名は既に使用されています', 4000, 'warning')
-})
-setRemoteUpdateCallback((ingredient, qty, unit, by) => {
-  markActivity()   // 他端末の操作もルームの稼働とみなす（誰かが動いていれば一時停止しない）
-  const who = by || '他のメンバー'
-  const msg  = qty === null
-    ? `${who}: 「${ingredient}」を削除`
-    : `${who}: 「${ingredient}」${qty}${unit}`
-  showToast(msg, 2800, 'update')
 })
 setSessionEndedCallback(async (status, sessionId, itemCount) => {
   // ホスト自身の完了処理が走っている最中に自分の session_ended を受けても、
@@ -2411,15 +2341,10 @@ watch(
 const chatNotifBanner = ref(null)
 function showChatNotif(text, senderName = '') { chatNotifBanner.value?.show(text, senderName) }
 
-// 競合チャット投稿: ホストのみ・同一品目5秒以内は重複投稿しない
-const _conflictPostedAt = new Map()
-function _postConflictToChat(ingredient) {
-  if (!syncIsHost.value) return
-  const last = _conflictPostedAt.get(ingredient) ?? 0
-  if (Date.now() - last < 5000) return
-  _conflictPostedAt.set(ingredient, Date.now())
-  broadcastMessage(`「${ingredient}」で同時入力が発生しました`)
-}
+// ── ルームからの知らせと競合（composables/useRoomNotices.js）──────────────────────
+const { approveItemAdd, rejectItemAdd, onResolveConflict } = useRoomNotices({
+  syncActive, syncIsHost, showToast, showChat, showChatNotif, markActivity, _localAudit,
+})
 
 // ── 複数人編集品目（同期中のみ）──────────────────────────────────────────────
 const conflictOpen = ref(false)
