@@ -6,7 +6,6 @@ import OnboardingGuide from './components/OnboardingGuide.vue'
 import CsvExportConfirm from './components/CsvExportConfirm.vue'
 import { ref, computed, watch, watchEffect, nextTick, onMounted, onUnmounted, defineAsyncComponent } from 'vue'
 import { useRegisterSW } from 'virtual:pwa-register/vue'
-import { useVoice, parseText } from './composables/useVoice.js'
 import { useInventory, applyRemoteUpdate, applyRemoteRemove, applyRemoteRecountFlag, applyPersistedInventory, getRemovedAt, applyNote, mergeNotes } from './composables/useInventory.js'
 import { localDateKey } from './utils/localDate.js'
 import { toEpochMs } from './services/participantStats.js'
@@ -112,11 +111,11 @@ import { registerRestorer, restoreLayers } from './composables/nav.js'
 import { useBackButton } from './composables/useBackButton.js'
 import { PAGE_VIEWS, usePageReturn } from './composables/pageReturn.js'
 import { useViewIn } from './composables/useViewIn.js'
+import { useItemSearch } from './composables/useItemSearch.js'
 import { useLayerWhile } from './composables/useEscapeKey.js'
 import { useToast } from './composables/useToast.js'
 import SessionDetailPage from './components/SessionDetailPage.vue'
 import GuestResultView from './components/GuestResultView.vue'
-import { findCandidates as matcherFind } from './utils/itemMatcher.js'
 import UpgradeModal from './components/UpgradeModal.vue'
 import BarcodeScanner from './components/BarcodeScanner.vue'
 import MemberHistoryModal from './components/MemberHistoryModal.vue'
@@ -2515,70 +2514,14 @@ watch(() => syncState.roomCode, (code) => {
   if (shopCode.value) updateActiveRoomInD1(code ?? null)
 })
 
-// ── Dictionary matching（実体は utils/itemMatcher.js・テスト付き）──────────────
-function findCandidates(name) {
-  return matcherFind(name, {
-    dictionary: dictionary.value,
-    order:      config.order,
-    categories: config.categories,
-    masterDict,
-  })
-}
-
-// ── 検索共通処理（音声・テキスト兼用）────────────────────────────────────────
-function runSearch(raw, { typed = false } = {}) {
-  const { name, qty, unit } = parseText(raw, { typed })
-
-  // 商品コード完全一致: parseText は数字を qty に抜き取るため
-  // "A001" → name="A" のように壊れる。raw をそのまま照合する
-  const rawTrimmed = raw.trim()
-  if (rawTrimmed && config.codes) {
-    for (const [item, code] of Object.entries(config.codes)) {
-      if (code && code.trim() === rawTrimmed) {
-        openConfirm(item, null, config.units?.[item] || '', 'search')
-        return
-      }
-    }
-  }
-
-  // 文字全体がそのまま既存の品目名なら、数量に分けずにその品目（例: 品目「コーラ500ml」を声で言った）
-  const _key = x => String(x ?? '').replace(/[０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0)).replace(/\s+/g, '').toLowerCase()
-  const whole = config.order.find(it => _key(it) === _key(raw))
-  if (whole && whole !== name) { openConfirm(whole, null, config.units?.[whole] || '', 'search'); return }
-
-  const matched = name ? findCandidates(name) : []
-  // 候補ゼロ = 新規とみなし、その場で登録 → 数量モーダル（歩きながら積み上げ登録）
-  if (name && matched.length === 0) {
-    _walkRegister(name, qty, unit)
-    return
-  }
-  candidateState.value = { searchTerm: name ?? raw, matched, qty, unit }
-}
-
-// 積み上げ登録: 新しい品目名を登録し、そのまま数量・単位モーダルへ。
-// 既存ならそのまま数量モーダル。ゲストはホスト承認、Free 上限も考慮。
-function _walkRegister(name, qty = null, unit = '') {
-  const n = (name ?? '').trim()
-  if (!n) return
-
-  if (config.order.includes(n)) {
-    openConfirm(n, qty, unit || config.units?.[n] || '', 'search')
-    return
-  }
-  if (!canAddItem(config.order.length)) {
-    openUpgrade(`無料プランの上限（${FREE_ITEM_LIMIT}品目）に達しました。上限の緩和は将来提供予定です。`)
-    return
-  }
-  // ゲスト: 品目追加はホスト承認が必要（申請は1件ずつ）
-  if (syncActive.value && !syncIsHost.value && pendingGuestRequest.value) {
-    showToast('前の申請がまとめ役の承認待ちです。しばらくお待ちください。', 3000, 'warning')
-    return
-  }
-  // 品目を足す画面は1つ（ItemFormModal）に統一した（User決定 2026-10-02）。
-  // まず登録画面（名前だけ必須・他は「詳しく」に畳む）、登録したらすぐ数量の画面を開く。
-  // 声・検索で言った数量と単位は引き継ぐ（2回打たせない）。ゲストは登録画面の送信がホストへの申請になる。
-  itemForm.value = { name: n, qty, unit: unit || '', request: syncActive.value && !syncIsHost.value }
-}
+// ── 品目を探す（声・文字。composables/useItemSearch.js）──────────────────────────
+const {
+  _walkRegister, continuousMode, isListening, stopVoice, onVoiceButtonTap, onForceStop, _restartIfContinuous, onSearchFocus, onTextSearch,
+} = useItemSearch({
+  config, dictionary, masterDict, candidateState, searchText, searchStatus, searchInputRef,
+  syncActive, syncIsHost, pendingGuestRequest, openConfirm, openUpgrade, showToast,
+  openItemForm: (v) => { itemForm.value = v },
+})
 
 // ── 棚卸・発注中の品目登録（ItemFormModal）──────────────────────
 const itemForm = ref(null)   // null | { name, qty, unit, request }
@@ -2631,66 +2574,6 @@ function onCandidateCreate() {
 // 1品目だけ直したいときは、次に開いた品目でキャンセルすれば止まる
 const tapContinuous = true
 try { localStorage.removeItem(STORAGE_KEYS.tapContinuous) } catch (_) {}
-
-// ── Voice（連続入力がデフォルト動作）─────────────────────────────────────────
-const continuousMode = ref(false)
-
-function onVoiceResult(raw) {
-  searchText.value   = raw
-  searchStatus.value = ''
-  track('voice_used')
-  runSearch(raw)
-}
-
-const { isListening, liveText, start: startVoice, stop: stopVoice } = useVoice(onVoiceResult)
-
-watch(liveText, v => {
-  if (isListening.value) {
-    searchText.value   = v
-    searchStatus.value = 'active'
-  }
-})
-
-/** ボタンタップの挙動（タップ・トゥ・トーク＝一言だけの短時間バースト）:
- *  - 認識中  → 即停止
- *  - 停止中  → 1回だけ認識開始（約2秒で自動終了。常時オンにはしない）
- */
-function onVoiceButtonTap() {
-  if (isListening.value) stopVoice()
-  else startVoice()
-}
-
-/** バナーの停止ボタン用（どの状態でも即停止） */
-function onForceStop() {
-  continuousMode.value = false
-  stopVoice()
-}
-
-/** 確定 or キャンセル後に自動で次の音声認識を開始 */
-function _restartIfContinuous() {
-  if (!continuousMode.value) return
-  setTimeout(() => {
-    if (continuousMode.value && !isListening.value) startVoice()
-  }, 400)
-}
-
-// ── テキスト検索 ───────────────────────────────────────────────────────────────
-function onSearchFocus() {
-  searchStatus.value = ''
-  // 「話してください…」が残っている場合はフォーカス時に消す
-  if (searchText.value === '話してください…') searchText.value = ''
-  // テキスト入力に切り替えたら音声を止める（continuousMode は維持し次の確定後に再開）
-  if (isListening.value) stopVoice()
-}
-
-function onTextSearch() {
-  // 検索キーを押したらスマホのキーボードを畳む（見つからなければ登録の画面が出る・User 2026-12-06）
-  searchInputRef.value?.blur?.()
-  const raw = searchText.value.trim()
-  if (!raw) return
-  searchStatus.value = ''
-  runSearch(raw, { typed: true })
-}
 
 // ── Confirm modal ──────────────────────────────────────────────────────────────
 // source: 'search'（テキスト/音声）| 'table'（棚卸表タップ）
