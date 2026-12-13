@@ -29,6 +29,15 @@ export const SIZE_RULES = {
   'max-params': ['warn', 5],
 }
 
+/** worker-configuration.d.ts（wrangler types が作る）の一番外で宣言された名前。worker/eslint.config.mjs と同じ読み方 */
+function workerTypeNames(root) {
+  const file = join(root, 'worker', 'worker-configuration.d.ts')
+  if (!existsSync(file)) return {}
+  return Object.fromEntries([...readFileSync(file, 'utf8')
+    .matchAll(/^(?:export )?(?:declare )?(?:abstract )?(?:interface|class|type|const|let|var|function|namespace|enum) +([A-Za-z_$][\w$]*)/gm)]
+    .map((m) => [m[1], 'readonly']))
+}
+
 async function load(root, pkg, name) {
   const req = createRequire(join(root, pkg, 'package.json'))
   return import(pathToFileURL(req.resolve(name)).href)
@@ -59,6 +68,9 @@ async function countPkg(root, pkg) {
   config.push({ files: ['**/*.{js,vue,ts}'], rules: { ...rules, ...SIZE_RULES } })
   // .ts の未使用の変数は typescript-eslint の同じ規則で数える。本体の規則は型の中の名前（関数の型の引数名・
   // interface のメソッドの引数名）を使っていない変数と数える誤検知になるため（TS-001 段階1。User 承認 2026-12-13）
+  // Worker の .ts には、関門の lint（worker/eslint.config.mjs）と同じく worker-configuration.d.ts の一番外の宣言の名前を渡す。
+  // 渡さないと D1Database などの型の名前を no-undef と数える誤検知になる（TS-001 段階2。User 承認 2026-12-13）
+  if (ts && pkg === 'worker') config.push({ files: ['**/*.ts'], languageOptions: { globals: workerTypeNames(root) } })
   if (ts) config.push({ files: ['**/*.ts'], plugins: { '@typescript-eslint': ts.plugin }, rules: { 'no-unused-vars': 'off', '@typescript-eslint/no-unused-vars': 'warn' } })
   const eslint = new ESLint({ cwd: join(root, dir), overrideConfigFile: true, overrideConfig: config })
   const results = await eslint.lintFiles(patterns)
