@@ -127,8 +127,9 @@ export function configChanges(prev: unknown, next: unknown): ConfigChangeRow[] {
 // ── 書く・読む ──
 /** 書いた人（定期処理の封など、人がいないときは null） */
 export interface LogActor {
-  id?: string
-  name?: string
+  id?: string | null
+  /** 名前の無いオーナーは null（記録には空で書く） */
+  name?: string | null
 }
 
 /** 記録の1行の元。target・targetId・action のどれかが欠けた行は書かない */
