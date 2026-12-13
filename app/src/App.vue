@@ -15,7 +15,7 @@ import {
   pendingCount, rejectedSaves,
 } from './composables/useStore.js'
 import { setTaskNoticeCallback } from './composables/useTasks.js'
-import { isAuthenticated, can } from './composables/useAuth.js'
+import { isAuthenticated } from './composables/useAuth.js'
 import { useSession } from './composables/useSession.js'
 const SettingsModal = defineAsyncComponent(() => import('./components/SettingsModal.vue'))   // 開いたときに読む（PERF-01。下の2つも）
 import DeleteAccountModal from './components/DeleteAccountModal.vue'
@@ -83,7 +83,7 @@ const proReviewBuild = isProReviewEnvironment()
 
 // ── Inventory ──────────────────────────────────────────────────────────────────
 const {
-  inventory, filledCount,
+  filledCount,
   isCompleted,
 } = useInventory()
 

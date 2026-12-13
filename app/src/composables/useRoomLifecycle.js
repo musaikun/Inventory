@@ -100,7 +100,7 @@ export function useRoomLifecycle({
     _hostCompletedLeave = false
     currentView.value = 'landing'
   })
-  setSessionEndedCallback(async (status, sessionId, itemCount) => {
+  setSessionEndedCallback(async (status, sessionId) => {
     // ホスト自身の完了処理が走っている最中に自分の session_ended を受けても、
     // useSession が実行中の1本へ合流させるので完了要求は増えない。
     //
