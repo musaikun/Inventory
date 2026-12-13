@@ -200,3 +200,46 @@ export interface StoreHistoryRow {
   revision: number
   updated_at: string | null
 }
+
+/** task_notes（0031）。やることの経過 */
+export interface TaskNoteRow {
+  id: string
+  shop_code: string
+  task_id: string
+  body: string
+  by_name: string
+  by_id: string
+  created_at: string
+}
+
+/** checklists（0030）。チェック表 */
+export interface ChecklistRow {
+  id: string
+  shop_code: string
+  name: string
+  items_json: string
+  repeat_mode: string
+  repeat_days: string | null
+  start_date: string
+  due_times: string | null
+  assign_mode: string
+  assignee_id: string | null
+  assignee_name: string | null
+  paused: number
+  created_by: string
+  created_by_id: string
+  created_at: string
+  updated_at: string
+  deleted_at: string | null
+}
+
+/** checklist_runs（0030）。チェック表の1回の記録 */
+export interface ChecklistRunRow {
+  shop_code: string
+  checklist_id: string
+  run_date: string
+  run_slot: string
+  items_json: string
+  marks_json: string
+  updated_at: string
+}
