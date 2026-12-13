@@ -7,7 +7,8 @@
 // .ts と shared/ も数える（TS-001 段階0a。shared を足して基準値 1029 → 1030 は User 承認 2026-12-12）。
 // shared は package.json を持たないので worker の ESLint で読む。
 // .ts と <script lang="ts"> は、その package に typescript-eslint があればその parser で読む（段階0b）。
-// 無い package の .ts は構文エラー（parse）として数え、黙って外さない
+// 無い package の .ts は構文エラー（parse）として数え、黙って外さない。
+// .ts の未使用の変数だけは本体の規則の代わりに typescript-eslint の同じ規則で数える（型の中の名前を数える誤検知を避ける）
 import { createRequire } from 'node:module'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -56,6 +57,9 @@ async function countPkg(root, pkg) {
     if (pkg === 'app') config.push({ files: ['**/*.vue'], languageOptions: { parserOptions: { parser: { ts: ts.parser, js: 'espree' }, lib } } })
   }
   config.push({ files: ['**/*.{js,vue,ts}'], rules: { ...rules, ...SIZE_RULES } })
+  // .ts の未使用の変数は typescript-eslint の同じ規則で数える。本体の規則は型の中の名前（関数の型の引数名・
+  // interface のメソッドの引数名）を使っていない変数と数える誤検知になるため（TS-001 段階1。User 承認 2026-12-13）
+  if (ts) config.push({ files: ['**/*.ts'], plugins: { '@typescript-eslint': ts.plugin }, rules: { 'no-unused-vars': 'off', '@typescript-eslint/no-unused-vars': 'warn' } })
   const eslint = new ESLint({ cwd: join(root, dir), overrideConfigFile: true, overrideConfig: config })
   const results = await eslint.lintFiles(patterns)
   const byRule = {}
