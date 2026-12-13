@@ -67,7 +67,7 @@
 | ストレージ | localStorage（高速cache）＋ D1（認証・店舗・在庫・履歴を永続化。正は D1）＋ R2（品目の写真） |
 
 - 型は TypeScript へ段階的に移している（→ D-073・[`docs/ts-migration-plan.md`](docs/ts-migration-plan.md)）。新しい製品コードは `.ts`／`<script setup lang="ts">` で、`strict`。
-  ただし App.vue の分割（段階A）で切り出すファイルは JS のまま（段階A の後は `check-structure.mjs` が新しい `.js` を止める → `docs/standards/code-structure.md`）。
+  新しい `.js`・`lang="ts"` の無い新しい SFC は `check-structure.mjs` が止める（今ある分は `scripts/js-baseline.json` → `docs/standards/code-structure.md`）。
   既存の JS は決めた順にだけ移し、ついでには移さない。テスト・E2E・`scripts/` は JS のまま。
   移行中は `allowJs: true`・`checkJs: false`。外からの入力（HTTP・WebSocket・D1・localStorage）は `unknown` で受け、今ある検証で絞る。
   明示の `any` は使わない（例外の扱いは D-073）。型の検査（`npm run typecheck`）は関門。build は型を見ない。Vue 3 `<script setup>` 記法で統一
@@ -178,7 +178,8 @@ rename・削除したら同じcommitでこの一覧も直す。
 - コードを触ったら: `node scripts/check-structure.mjs`（関門）。新しいファイルは500行まで。
   もう大きいファイル（`scripts/structure-baseline.json`）は増やさない。足すときは役目ごとに別のファイルへ分ける。
   減らしたら `--update` で記録を下げて同じ commit に入れる。shared/ は app・worker を読まず、app と worker は互いを読まない。
-  どうしても増やすときは記録を手で上げ、理由を commit に書く
+  どうしても増やすときは記録を手で上げ、理由を commit に書く。
+  app/src・worker/src・shared の新しい `.js`・`lang="ts"` の無い新しい SFC は止まる。TS へ移したら `--update` で `scripts/js-baseline.json` から外す
 - 毎回: `node scripts/check-rules.mjs`（関門・数秒）。lint・テストで見ていない決まり（version と lockfile・docs の先頭プロパティと「最終更新:」・
   commit の model の ID・wrangler.toml・Worker の CREATE・関門の E2E の waitForTimeout）。一覧と強制の割合は `quality/must-rules.json`（HARN-02）
 - 画面を変えたら: `cd e2e && npm run shots`（関門ではない）。ローカルの Worker とアプリで主要な画面を撮り、

@@ -4,7 +4,7 @@ status: 現行
 covers:
   - worker/migrations
   - .github/workflows/production-backend.yml
-reviewed: 2026-12-11
+reviewed: 2026-12-13
 ---
 
 # Web Free版 公開準備チェックリスト

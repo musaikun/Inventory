@@ -291,7 +291,7 @@ App.vue が大きくなったのは、新しい機能をルートに書き足し
 | 1 | **ルートと入口は組み立てだけ**。App.vue は起動・依存の組み立て・上の層の描画だけ。Worker の `index.js` は経路を handler へ渡すだけ。新しい機能は新しい composable・component・handler に書き、そこへつなぐ | 大きいファイルは今の行数を超えられない（structure-baseline。今もある）。App.vue は分割の後 500 行が上限になる。feature-checklist に1行 | feature-checklist の1行 |
 | 2 | **関数の大きさ**: 1つの関数は 80 行まで・複雑さ 20 まで・入れ子 4 段まで・引数 5 個まで（目安。根拠は §2 の実測） | ESLint の `max-lines-per-function`・`complexity`・`max-depth`・`max-params` を**警告**で足し、CODE-02（推奨ルールの警告数）で数えて増やさない。基準値は関数の大きさ（`size`）とそれ以外（`other`）を分けて持ち、別々に比べる（R-9・済み）。分割で減った分は同じ commit で下げる。関門にはしない | ESLint の設定4行。CODE-02 の基準値を上げる（D-072 の承認） |
 | 3 | **1つのファイル・composable は1つの役目**。状態の持ち主は1つ。役目を一言で言えないファイルは分ける | レビューで見る（機械では見ない）。feature-checklist に1行 | feature-checklist の1行 |
-| 4 | **新しい製品コードは TS**（段階0c から） | 型の検査は新しい `.js` や `lang="ts"` の無い SFC を止めない（`allowJs`・`checkJs: false`）。段階A で App.vue から切り出すファイルは JS の例外。段階A の間はレビューで見て、段階A が終わったら `check-structure.mjs` で src の新しい `.js` と `lang="ts"` の無い新しい SFC を止める（CDX-14） | `check-structure.mjs` に数行（段階A の後） |
+| 4 | **新しい製品コードは TS**（段階0c から） | 型の検査は新しい `.js` や `lang="ts"` の無い SFC を止めない（`allowJs`・`checkJs: false`）。段階A で App.vue から切り出すファイルは JS の例外。段階A の間はレビューで見て、段階A が終わったら `check-structure.mjs` で src の新しい `.js` と `lang="ts"` の無い新しい SFC を止める（CDX-14） | `check-structure.mjs` に数行（入れた 2026-12-13。今ある分は `scripts/js-baseline.json`） |
 
 置き場所: `docs/standards/code-structure.md`（規範）に置いた。AGENTS.md の段階2 の表と作業の進め方、feature-checklist の「10. コードの形」から指す（2026-12-12）。
 
