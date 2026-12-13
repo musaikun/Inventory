@@ -111,7 +111,7 @@ User（2026-11-28・D-044・`enterprise-design.md` §0.7）: 品目の ID と商
 
 ## 2026-11-28 I-3 実装（Claude Code）
 
-- `worker/src/itemIdBackfill.js`（新）: `item_id` が NULL の行だけを、その店の設定の `itemIds`（無い名前は店舗コード＋名前から計算）で埋める。
+- `worker/src/itemIdBackfill.ts`（新）: `item_id` が NULL の行だけを、その店の設定の `itemIds`（無い名前は店舗コード＋名前から計算）で埋める。
   I-2 以降の行（端末が ID を添えた行）は上書きしない。1文で 200 名ずつ（`json_each`）。
 - 毎時の cron（`pushHandler.handleCron`）で、1回あたり最大 2 店・D1 呼び出し 20 本までで少しずつ進める（尽きたら次の回に続き）。
 - migration 0038 に部分 index（`… WHERE item_id IS NULL`）を4つ追加（0038 はまだ本番に当てていないので同じファイルに足した）。
