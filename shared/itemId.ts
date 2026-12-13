@@ -5,7 +5,7 @@
 // 本部の品目（og_…）は組織の単位でサーバーが付ける（テナント T-4・まだ無い）。純関数。
 
 // 53 ビットのハッシュ（cyrb53）を2つの種で回して 64 ビットぶんにする
-function _cyrb53(str, seed) {
+function _cyrb53(str: string, seed: number): string {
   let h1 = 0xdeadbeef ^ seed, h2 = 0x41c6ce57 ^ seed
   for (let i = 0; i < str.length; i++) {
     const ch = str.charCodeAt(i)
@@ -18,8 +18,8 @@ function _cyrb53(str, seed) {
 }
 
 /** 店舗コードと名前から決まる ID */
-export function itemIdFor(shop, name) {
+export function itemIdFor(shop: string | null | undefined, name: string): string {
   return 'it_' + _cyrb53(`${shop || ''}\u0000${name}`, 0x9e3779b9)
 }
 
-export const isItemId = v => typeof v === 'string' && /^(it|og)_[0-9a-f]{16}$/.test(v)
+export const isItemId = (v: unknown): v is string => typeof v === 'string' && /^(it|og)_[0-9a-f]{16}$/.test(v)
