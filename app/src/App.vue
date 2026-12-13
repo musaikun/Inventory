@@ -13,11 +13,10 @@ import { useHistory } from './composables/useHistory.js'
 import { useActiveTimer } from './composables/useActiveTimer.js'
 import {
   useSync,
-  broadcastUpdate, broadcastRemove, broadcastUndone, broadcastConfig,
+  broadcastRemove, broadcastUndone, broadcastConfig,
   typingMap, lockedIngredients,
   markMessagesRead, clearAuditLog,
 } from './composables/useSync.js'
-import { deviceName } from './composables/useDeviceId.js'
 import {
   shopCode,
   deleteSnapshotFromD1,
@@ -83,6 +82,7 @@ import { useOrderSupport } from './composables/useOrderSupport.js'
 import { useSessionItemForm } from './composables/useSessionItemForm.js'
 import { useMemberHistory } from './composables/useMemberHistory.js'
 import { useAppNavigate } from './composables/useAppNavigate.js'
+import { useExternalInput } from './composables/useExternalInput.js'
 import { useSessionStart } from './composables/useSessionStart.js'
 import SessionNotices from './components/SessionNotices.vue'
 import ExitConfirmSheet from './components/ExitConfirmSheet.vue'
@@ -120,13 +120,13 @@ const { needRefresh, updateServiceWorker } = useRegisterSW({ immediate: true })
 const proReviewBuild = isProReviewEnvironment()
 
 // ── Config（動的品目リスト）────────────────────────────────────────────────────
-const { config, dictionary, masterDict, setEmptyList, addItem, setItemExtras } = useConfig()
+const { config, dictionary, masterDict, setEmptyList } = useConfig()
 
 // ── Inventory ──────────────────────────────────────────────────────────────────
 const {
   inventory, recountFlags, filledCount, itemNotes,
   isCompleted,
-  updateQty, removeItem, reset,
+  removeItem, reset,
 } = useInventory()
 
 // ── History ────────────────────────────────────────────────────────────────────
@@ -258,51 +258,6 @@ function openUpgrade(reason = '') {
   showUpgrade.value   = true
 }
 
-// バーコードスキャン: 品目コードと照合して確認モーダルを開く
-function onBarcodeScanned(text) {
-  showBarcode.value = false
-  lastBarcode.value = text            // 連続スキャンでカメラに戻った直後の同一商品を無視するため記録
-  const item = Object.entries(config.codes ?? {}).find(([, code]) => code === text)?.[0]
-  if (item) {
-    showToast(`バーコード認識: ${item}`, 2000, 'success')
-    // source='barcode' にすると、数量入力完了後すぐカメラに戻る（連続スキャン）
-    openConfirm(item, null, config.units?.[item] || '', 'barcode')
-  } else {
-    showToast(`バーコード「${text}」は未登録です`, 3200, 'warning')
-  }
-}
-
-// 棚卸結果CSVから入力（数量）を復元する。
-// 同名品目があればその数量を復元、無ければ新規追加して数量を入れる（数量のみ・単価は現リスト優先）。
-function onRestoreInventory(rows) {
-  if (!Array.isArray(rows) || rows.length === 0) return
-  if (currentView.value !== 'session') {
-    showToast('棚卸セッションを開始してから復元してください', 4000, 'warning')
-    return
-  }
-  if (inputLocked.value) { showToast('完了済みのため復元できません', 3000, 'warning'); return }
-
-  let restored = 0, added = 0
-  for (const r of rows) {
-    if (!r?.name || typeof r.qty !== 'number') continue
-    // 単価は parser（共通の数値契約）が数値か null にして渡す。ここで parseFloat し直すと
-    // 前方一致で `12abc` → 12 を作り直してしまうので、値をそのまま使う。
-    const price = typeof r.price === 'number' && r.price > 0 ? r.price : null
-    if (!config.order.includes(r.name)) {
-      // CSVの情報（単価・ジャンル・単位・コード）をまとめて復元
-      addItem(r.name, price, r.category || null, r.unit || null, r.code || null)
-      added++
-    }
-    // 入数・前月実績も復元
-    if (r.lotSize || r.prevMonth) setItemExtras(r.name, { lotSize: r.lotSize, prevMonth: r.prevMonth })
-    const unit = r.unit || config.units?.[r.name] || ''
-    updateQty(r.name, r.qty, unit, deviceName.value || '名前未設定')
-    if (syncActive.value) broadcastUpdate(r.name, r.qty, unit, deviceName.value || '名前未設定')
-    restored++
-  }
-  if (restored) markActivity()
-  showToast(`${restored}件の数量を復元しました${added ? `（新規${added}件）` : ''}`, 4500, 'success')
-}
 
 
 // ── Sync ───────────────────────────────────────────────────────────────────────
@@ -554,6 +509,9 @@ const {
 const {
   memberHistoryTarget, openMemberHistory, _isMyEntry, openMyHistory, onMemberHistoryEdit, historyMembers,
 } = useMemberHistory({ inputLocked, openConfirm })
+
+// ── 外から数を入れる: バーコード・棚卸結果の CSV からの復元（composables/useExternalInput.js）──────────
+const { onBarcodeScanned, onRestoreInventory } = useExternalInput({ currentView, inputLocked, showToast, markActivity, openConfirm })
 
 // ── 完了（composables/useCompletion.js）──────────────────────────────────────────
 const {
