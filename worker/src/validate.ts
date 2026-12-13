@@ -118,11 +118,12 @@ export function text(v: unknown, maxLen: number): string {
  * 呼び出し側がその番号を数えなくて済むよう、列名 → 参照式の対応も返す。
  * rowCount はまとめる行数、columns は行の列名（VALUES の並び順）
  */
-export function valueRows(rowCount: number, columns: readonly string[]): { sql: string, col: Record<string, string> } {
+export function valueRows<K extends string>(rowCount: number, columns: readonly K[]): { sql: string, col: Record<K, string> } {
   const row = `(${columns.map(() => '?').join(', ')})`
   return {
     sql: Array.from({ length: rowCount }, () => row).join(', '),
-    col: Object.fromEntries(columns.map((name, i) => [name, `v.column${i + 1}`])),
+    // 鍵はちょうど columns の名前（外から来た値ではない）。fromEntries は鍵の型を string に広げるので戻す
+    col: Object.fromEntries(columns.map((name, i) => [name, `v.column${i + 1}`])) as Record<K, string>,
   }
 }
 
