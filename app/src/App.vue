@@ -9,19 +9,19 @@ import { useRegisterSW } from 'virtual:pwa-register/vue'
 import { useInventory, applyRemoteUpdate, applyRemoteRemove, applyRemoteRecountFlag, applyPersistedInventory, getRemovedAt, applyNote, mergeNotes } from './composables/useInventory.js'
 import { localDateKey } from './utils/localDate.js'
 import { toEpochMs } from './services/participantStats.js'
-import { useConfig, applyRemoteConfig, setConfigChangedCallback, setItemAddSession, noteConfigSplit } from './composables/useConfig.js'
+import { useConfig, setItemAddSession } from './composables/useConfig.js'
 import { useHistory } from './composables/useHistory.js'
 import { useActiveTimer, computeActive } from './composables/useActiveTimer.js'
 import {
   useSync,
   setInventoryCallbacks, registerInventoryGetter,
   setRecountFlagCallback, registerRecountFlagsGetter,
-  registerConfigGetter, setConfigCallback,
+  registerConfigGetter,
   setDoneCallback, setMessageCallback, setDissolvedCallback,
   setConflictCallback, setConflictQueueCallback, setConflictNotifyCallback,
   setNameTakenCallback, setParticipantJoinCallback, setParticipantLeaveCallback,
   setGuestLeaveCallback, setRemoteUpdateCallback, setClearInventoryCallback,
-  setSessionEndedCallback, setNewSessionStartedCallback, setResetConfigCallback,
+  setSessionEndedCallback, setNewSessionStartedCallback,
   setExpectedSessionId, myRecordId, broadcastNote, registerNotesGetter, setNoteCallbacks,
   setOrderCallbacks, setOrdersSnapshotCallback, registerOrdersGetter,
   broadcastUpdate, broadcastRemove, broadcastDone, broadcastUndone, broadcastConfig,
@@ -38,15 +38,14 @@ import {
 import { deviceId, deviceName, setDeviceName, staffIdentity, isMeId } from './composables/useDeviceId.js'
 import {
   shopCode,
-  loadStore, saveConfigToD1, saveSnapshotToD1, deleteSnapshotFromD1,
+  loadStore, saveSnapshotToD1, deleteSnapshotFromD1,
   loadHistoryFromD1, loadConfigFromD1, updateActiveRoomInD1,
   saveInventoryToD1, loadInventoryFromD1, saveState,
   saveOrderToD1, loadOrdersFromD1,
   loadMovementsFromD1, resumePendingSaves, pendingCount, rejectedSaves,
-  noteAuthInvalidated, clearAuthBlock, queuePendingSave, noteConfigBase, setConfigRebaseHook,
+  noteAuthInvalidated, clearAuthBlock, queuePendingSave,
 } from './composables/useStore.js'
 import { setTaskNoticeCallback } from './composables/useTasks.js'
-import { diffConfig, applyConfigPatch } from '../../shared/configPatch.js'
 import { buildCompletionRequest, completionErrorMessage, COMPLETION_STOCK } from './services/sessionCompletion.js'
 import { resumeAfterLogin } from './services/authResume.js'
 import { categoryOrderOf } from './services/snapshotView.js'
@@ -113,6 +112,7 @@ import { useItemSearch } from './composables/useItemSearch.js'
 import { useQuantityConfirm } from './composables/useQuantityConfirm.js'
 import { useTableActions } from './composables/useTableActions.js'
 import { useItemEdit } from './composables/useItemEdit.js'
+import { useConfigSave } from './composables/useConfigSave.js'
 import {
   sessionMode, confirmState, candidateState, pendingCandidates, searchText, searchStatus, itemForm,
   showBarcode, lastBarcode, pendingGuestRequest, orderDraft, orderNone, conflictQueue, resetSessionScreenState,
@@ -1045,54 +1045,11 @@ registerConfigGetter(() => ({ ...serializeConfigData(), isCustom: config.isCusto
 setOrderCallbacks(applyRemoteOrderUpdate, applyRemoteOrderRemove)
 setOrdersSnapshotCallback(applyOrdersSnapshot)
 registerOrdersGetter(_ordersPayload)
-setConfigCallback((cfg) => {
-  applyRemoteConfig(cfg)
-  if (syncActive.value && !syncIsHost.value) {
-    showToast('品目一覧が更新されました', 3000, 'update')
-  }
-})
-// ホストに品目リストが無いルームへ参加した場合はローカルを空に揃える
-setResetConfigCallback(() => clearConfig())
+// ── 品目リストの保存と受け取り（composables/useConfigSave.js）──────────────────────
+const { _configPayload, _adoptConfigFromD1, _persistConfigToD1, queueConfigSave } = useConfigSave({ syncActive, syncIsHost, showToast })
 // やることの保存で、他の人の変更とぶつかった・消されていたときに下の帯で知らせる（SYNC-1）
 setTaskNoticeCallback(m => showToast(m, 3500, 'warning'))
 
-function _configPayload() {
-  return serializeConfigData()
-}
-
-// サーバーの設定を手元に当て、そこを「前に受けた版」として覚える（次の保存は差分だけ・SYNC-1b）
-function _adoptConfigFromD1(remote) {
-  noteConfigSplit(remote?._split)   // 品目ごとの行へ分けた店か（CAP-001 段2・上限の測り方）
-  applyRemoteConfig(remote)
-  noteConfigBase(_configPayload(), remote?._version)
-}
-// 保存の間に他の人が設定を変えていた: サーバーの重ねた設定にそろえ、送った後に手元で変えた分を重ね直す
-setConfigRebaseHook((serverCfg, version, sent) => {
-  const mine = diffConfig(sent, _configPayload())
-  applyRemoteConfig(serverCfg)
-  noteConfigBase(_configPayload(), version)
-  if (mine) {
-    applyRemoteConfig(applyConfigPatch(_configPayload(), mine))
-    _persistConfigToD1()
-  }
-  showToast('他の端末の変更も取り込みました', 2500, 'update')
-})
-
-// 即時に現在の config を D1 へ保存（空リスト開始の確定など、デバウンスを待てない場面用）
-function _persistConfigToD1() {
-  clearTimeout(_configSaveTimer)
-  _configSaveTimer = null
-  saveConfigToD1(_configPayload())
-}
-
-let _configSaveTimer = null
-setConfigChangedCallback(() => {
-  clearTimeout(_configSaveTimer)
-  _configSaveTimer = setTimeout(() => {
-    _configSaveTimer = null
-    saveConfigToD1(_configPayload())
-  }, 2000)
-})
 setDoneCallback((name, isFinal) => {
   const msg = isFinal
     ? `棚卸が締められました。入力を終了してください。`
@@ -1787,11 +1744,7 @@ watch([inventory, recountFlags], _persistInventoryToD1, { deep: true })
  */
 function _flushDebouncedSavesToQueue(code) {
   if (!code) return
-  if (_configSaveTimer) {
-    clearTimeout(_configSaveTimer)
-    _configSaveTimer = null
-    queuePendingSave('config', _configPayload(), { shopCode: code })
-  }
+  queueConfigSave(code)
   if (_invD1Timer) {
     clearTimeout(_invD1Timer)
     _invD1Timer = null
