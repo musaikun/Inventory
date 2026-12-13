@@ -1,9 +1,13 @@
 // 関門の lint は「定義されていない名前を使っていない」（no-undef・User 2026-12-06）と、過去の不具合の型（CODE-03・製品のコードだけ。User 2026-12-11）を見る（docs/standards/testing.md）。
 // 掃除で消した import の名前がまだ使われていると、画面は開けても押したときに止まる（TEST-003 の再読み込みの不具合）
-// .ts も対象（TS-001 段階0a）。TS の parser を入れるまでは、.ts は構文エラーで落ちる（黙って外れない）
+// .ts と <script lang="ts"> は typescript-eslint の parser で読む（TS-001 段階0b）。型情報を使う規則と推奨セットは入れない（§3-6）。
+// no-undef が TS の型の名前（RequestInit など）を知らない名前と言わないよう、scope の解析に lib を渡す
 import vue from 'eslint-plugin-vue'
 import globals from 'globals'
+import tseslint from 'typescript-eslint'
 import { bugPatterns } from '../shared/bugPatterns.mjs'
+
+const TS_LIB = ['es2023', 'dom', 'dom.iterable', 'webworker']
 
 export default [
   { ignores: ['dist/**', 'dev-dist/**', 'node_modules/**'] },
@@ -18,6 +22,9 @@ export default [
     },
     rules: { 'no-undef': 'error' },
   },
+  // tsconfig.json・tsconfig.worker.json の lib と同じ
+  { files: ['**/*.ts'], languageOptions: { parser: tseslint.parser, parserOptions: { lib: TS_LIB } } },
+  { files: ['**/*.vue'], languageOptions: { parserOptions: { parser: { ts: tseslint.parser, js: 'espree' }, lib: TS_LIB } } },
   { files: ['src/**/*.{js,vue,ts}'], ignores: ['**/*.test.{js,ts}', 'src/test-stubs/**'], rules: bugPatterns },
   { files: ['**/*.test.js', 'src/test-stubs/**', 'test/**'], languageOptions: { globals: { ...globals.vitest } } },
 ]

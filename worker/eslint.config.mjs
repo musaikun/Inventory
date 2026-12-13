@@ -1,7 +1,9 @@
 // 関門の lint は「定義されていない名前を使っていない」（no-undef・User 2026-12-06）と、過去の不具合の型（CODE-03・製品のコードだけ。User 2026-12-11）を見る（docs/standards/testing.md）。
 // App と同じく読む ../shared/ は、shared/eslint.config.mjs で見る（ESLint 10 は設定をファイルの場所から探す）
-// .ts も対象（TS-001 段階0a）。TS の parser を入れるまでは、.ts は構文エラーで落ちる（黙って外れない）
+// .ts は typescript-eslint の parser で読む（TS-001 段階0b）。型情報を使う規則と推奨セットは入れない（§3-6）。
+// no-undef が TS の型の名前を知らない名前と言わないよう、scope の解析に lib を渡す（Worker の実行環境の型は worker-configuration.d.ts）
 import globals from 'globals'
+import tseslint from 'typescript-eslint'
 import { bugPatterns } from '../shared/bugPatterns.mjs'
 
 export default [
@@ -16,6 +18,7 @@ export default [
     },
     rules: { 'no-undef': 'error' },
   },
+  { files: ['**/*.ts'], languageOptions: { parser: tseslint.parser, parserOptions: { lib: ['es2023', 'webworker'] } } },
   { files: ['src/**/*.{js,ts}'], ignores: ['**/*.test.{js,ts}'], rules: bugPatterns },
   // Cloudflare の決まり（docs/standards/cloudflare.md）: W9 乱数は crypto（Math.random を使わない）・W11 passThroughOnException を使わない
   { files: ['src/**/*.{js,ts}'], ignores: ['**/*.test.{js,ts}'], rules: { 'no-restricted-properties': ['error',

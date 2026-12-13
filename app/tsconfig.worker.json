@@ -1,0 +1,21 @@
+{
+  // 画面の Web Worker（src/workers/）の型の検査（TS-001 段階0b）。DOM ではなく WebWorker の型で回す。
+  // 画面の tsconfig.json から外した所を、どの command にも入らない場所にしない（CDX-14）
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "lib": ["ES2023", "WebWorker"],
+    "types": [],
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "allowJs": true,
+    "checkJs": false,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "isolatedModules": true,
+    "verbatimModuleSyntax": true
+  },
+  "include": ["src/workers/**/*.ts", "src/workers/**/*.js"],
+  "exclude": ["src/**/*.test.*"]
+}
