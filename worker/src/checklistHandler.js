@@ -25,6 +25,8 @@ const _now = () => new Date().toISOString()
 const _short = (v, n) => (typeof v === 'string' ? v.trim().slice(0, n) : '')
 const _iso = v => (typeof v === 'string' && !Number.isNaN(Date.parse(v)) ? new Date(v).toISOString() : null)
 const _json = (s, fallback) => { try { const v = JSON.parse(s ?? ''); return v ?? fallback } catch (_) { return fallback } }
+// 記録の印は { 項目 id: 印 } の形。配列や数なら、印は無いものとして読む（配列だと書いた印が JSON に残らず、数だと書けずに落ちていた）
+const _marks = s => { const v = _json(s, {}); return typeof v === 'object' && !Array.isArray(v) ? v : {} }
 
 /** 項目: [{ id, text }]。空の文面・重なった id は捨てる */
 export function cleanItems(v) {
@@ -192,7 +194,7 @@ export async function handleChecklistMark(db, code, id, date, body = {}, who = {
     const items = run ? cleanItems(_json(run.items_json, [])) : cleanItems(_json(cl.items_json, []))
     // 項目なしのルーティンは、全体を1つの印（'_'）で済ませる
     if (!(items.length ? items.some(x => x.id === itemId) : itemId === WHOLE)) return { _status: 404, error: '項目が見つかりません' }
-    const marks = run ? _json(run.marks_json, {}) : {}
+    const marks = run ? _marks(run.marks_json) : {}
     const cur = marks[itemId]
     if (!state) {
       if (!cur) return { ok: true, run: { checklistId: id, date, slot, items, marks } }

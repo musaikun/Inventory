@@ -212,3 +212,16 @@ describe('外からの入力の読み方（TS-001 の留め）', () => {
     expect(r.run.marks.i1).toMatchObject({ s: 'done', byId: 'st1' })
   })
 })
+
+describe('記録の印が壊れていても✓を付けられる', () => {
+  for (const bad of ['[]', '5', '"x"']) {
+    it(`marks_json が ${bad} のときは印が無いものとして読む`, async () => {
+      const db = fakeDb()
+      await handleChecklistUpsert(db, 'S1', base)
+      db.state.runs.push({ shop_code: 'S1', checklist_id: 'cl_close', run_date: '2026-10-20', run_slot: '', items_json: JSON.stringify(base.items), marks_json: bad, updated_at: NOW })
+      const r = await handleChecklistMark(db, 'S1', 'cl_close', '2026-10-20', { itemId: 'i1', state: 'done' }, { id: 'st1', name: '佐藤' }, { nowIso: NOW })
+      expect(r.run.marks.i1).toMatchObject({ s: 'done', byId: 'st1' })
+      expect(JSON.parse(db.state.runs[0].marks_json).i1).toMatchObject({ s: 'done' })
+    })
+  }
+})
