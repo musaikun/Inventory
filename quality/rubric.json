@@ -1,6 +1,6 @@
 {
   "$comment": "継続的な品質の測定の基準（正本）。読み方・変え方は docs/health-assessment.md。項目を変えたら version を上げ、quality/rubric-changelog.md に理由を書く",
-  "version": "3.4.0",
+  "version": "3.5.0",
   "date": "2026-12-11",
   "decision": "D-072",
   "scoring": {
@@ -1258,6 +1258,38 @@
       ],
       "evidence": "循環の一覧",
       "na": null
+    },
+    {
+      "id": "ARCH-05",
+      "domain": "D02",
+      "name": "TS の割合",
+      "purpose": "TypeScript への移行が進んでいるか（TS-001・D-073）",
+      "refs": "ISO 保守性（修正性・試験性）",
+      "method": "App・Worker・shared ごとに、型の検査の対象の TS ファイル ÷ 製品のソースのファイル（`scripts/health/tsRatio.mjs`）。`.vue` は `<script lang=\"ts\">` を持つものを TS と数える。テスト・生成した型・型の宣言・設定は数えない",
+      "scoring": {
+        "type": "info",
+        "metric": "TS のファイル ÷ 製品のソースのファイル（App・Worker・shared ごとと全体）",
+        "unit": "比"
+      },
+      "points": 0,
+      "severity": "info",
+      "evidence_parts": [
+        {
+          "id": "ARCH-05.monthly",
+          "frequency": "monthly",
+          "freshness": "periodic",
+          "subject": "head",
+          "contexts": [
+            "daily"
+          ]
+        }
+      ],
+      "kind": [
+        "machine"
+      ],
+      "evidence": "範囲ごとの TS のファイル数・製品のソースのファイル数・割合",
+      "na": null,
+      "note": "移行の推移。参考（TS-001 §11。型エラー0件は関門で見るので項目にしない）"
     },
     {
       "id": "CODE-01",

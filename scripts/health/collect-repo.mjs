@@ -12,6 +12,7 @@ import { compareLegal } from './legal.mjs'
 import { checkLicenses } from './licenses.mjs'
 import { mustRules } from './mustRules.mjs'
 import { sessionRecords } from './sessions.mjs'
+import { tsRatio } from './tsRatio.mjs'
 import { bigFilesTrend, securityBacklog, stalledTasks, userWaiting } from './notices.mjs'
 import { AUTHZ_LEDGER, DATA_LEDGER, authzExpected, authzParts, bodyParts, bodySections, dataParts, readLedger, runLedgerTests } from './ledgers.mjs'
 
@@ -263,6 +264,8 @@ const checks = {
   'REQ-04.weekly': ({ root, now }) => ({ value: userWaiting(root, now) }),
   'SEC-15.weekly': ({ root, now }) => ({ value: securityBacklog(root, now) }),
   'ARCH-03.monthly': ({ root, now }) => ({ value: bigFilesTrend(root, now) }),
+  // ARCH-05（参考・点にしない）: App・Worker・shared ごとの TS の割合（tsRatio.mjs・TS-001 §11）
+  'ARCH-05.monthly': ({ root }) => ({ value: tsRatio(root) }),
   // HARN-02: MUST の決まりのうち、書いた検査が関門で走るもの / 機械で確かめられるもの（quality/must-rules.json）
   'HARN-02.monthly': ({ root }) => ({ provenance: 'run', value: mustRules(root) }),
   // SUPP-09: 本番の依存のライセンスが quality/license-allow.json の中（licenses.mjs）
