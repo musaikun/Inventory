@@ -27,6 +27,11 @@ describe('設定の前後', () => {
   it('品目の ID は前と後の itemIds から引く（文字の itemIds は1字ずつの鍵）', () => {
     expect(configChanges({ itemIds: { a: 'it_1' } }, { itemIds: 'xy', units: { a: '個', 0: '袋' } }).map(r => r.targetId).sort()).toEqual(['it_1', 'x'])
   })
+  it('品目名が __proto__ でも、その品目の ID を引く', () => {
+    const prev = JSON.parse('{"order":[],"itemIds":{"__proto__":"it_p"}}')
+    const next = JSON.parse('{"order":["__proto__"],"itemIds":{"__proto__":"it_p"}}')
+    expect(configChanges(prev, next).map(r => r.targetId)).toEqual(['it_p'])
+  })
   it('並びの名前が文字でなくても、そのまま名前として持つ', () => {
     const rows = configChanges({ order: [] }, { order: [5] })
     expect(rows).toEqual([{ targetId: 5, action: 'create', changes: { name: [null, 5] } }])
