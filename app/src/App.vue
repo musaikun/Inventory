@@ -25,12 +25,10 @@ import {
 } from './composables/useStore.js'
 import { setTaskNoticeCallback } from './composables/useTasks.js'
 import { resumeAfterLogin } from './services/authResume.js'
-import { useOrders } from './composables/useOrders.js'
 import { isAuthenticated, can, refreshMe, currentStaff } from './composables/useAuth.js'
 import ReopenMovesSheet from './components/ReopenMovesSheet.vue'
 import { useSession } from './composables/useSession.js'
-import OrderSheet from './components/OrderSheet.vue'
-import ConfirmModal from './components/ConfirmModal.vue'
+import SessionQtySheet from './components/SessionQtySheet.vue'
 import CandidateModal from './components/CandidateModal.vue'
 import InventoryTable from './components/InventoryTable.vue'
 const SettingsModal = defineAsyncComponent(() => import('./components/SettingsModal.vue'))   // 開いたときに読む（PERF-01。下の2つも）
@@ -128,7 +126,6 @@ const {
 } = useInventory()
 
 // ── 発注の支え: 前回の在庫の繰り越し・発注なし・補充の目標・下書きの復元（composables/useOrderSupport.js）──
-const { getOrders } = useOrders()
 const {
   _ORDER_NONE_PREFIX, carriedStock, _offerCarryStock, _orderUndecided, _setOrderNone, _orderId, _todayStr, _replenishFor,
   _restoreOrderDraft,
@@ -794,65 +791,24 @@ registerRestorer('view', v => { if (v === 'history' && isAuthenticated.value) op
       @use-existing="onSessionItemUseExisting"
       @close="onSessionItemFormClose"
     />
-    <!-- 発注の1品目は「先に打って、何の数かは後で選ぶ」（User決定 2026-10-17） -->
-    <OrderSheet
-        v-if="confirmState && confirmState.orderMode"
-        :key="'o_' + confirmState.ingredient"
-        :ingredient="confirmState.ingredient"
-        :unit="confirmState.unit"
-        :order-lot="confirmState.orderLot ?? 1"
-        :orders="getOrders()"
-        :today="_todayStr()"
-        :target="confirmState.replenish"
-        :note="itemNotes[confirmState.ingredient]?.text ?? ''"
-        @note="t => onItemNote(confirmState.ingredient, t)"
-        :existing-stock="inventory[confirmState.ingredient]?.qty ?? null"
-        :carried-stock="carriedStock?.items?.[confirmState.ingredient] ? { ...carriedStock.items[confirmState.ingredient], date: carriedStock.date } : null"
-        :initial-order-qty="confirmState.initialOrderQty"
-        :initial-typed="confirmState.qty"
-        :decided-none="orderNone.includes(confirmState.ingredient)"
+      <!-- 数量の確認（発注は OrderSheet・棚卸は ConfirmModal。components/SessionQtySheet.vue） -->
+      <SessionQtySheet
+        :slide="confirmSlide"
         :can-prev="confirmCanPrev"
         :can-next="confirmCanNext"
-        :typing-user="syncActive ? (typingMap[confirmState.ingredient]?.name ?? null) : null"
-        @confirm="onConfirm"
-        @navigate="onConfirmNavigate"
-        @cancel="onCancelConfirm"
-      />
-    <ConfirmModal
-        v-else-if="confirmState"
-        :key="confirmState.ingredient"
-        :slide="confirmSlide"
-        :ingredient="confirmState.ingredient"
-        :initial-qty="confirmState.qty"
-        :initial-unit="confirmState.unit"
-        :unit-locked="confirmState.unitLocked"
-        :initial-category="confirmState.category"
-        :category-locked="confirmState.categoryLocked"
-        :is-new="!!confirmState.isNew"
-        :is-edit="!!confirmState.isEdit"
-        :initial-price="confirmState.price ?? ''"
+        :existing="confirmExisting"
+        :carried-stock="carriedStock"
+        :today="_todayStr()"
         :existing-categories="existingCategories"
-        :axis-names="config.axisNames"
-        :initial-tag-a="confirmState.tagA ?? ''"
-        :initial-tag-b="confirmState.tagB ?? ''"
         :existing-tags-a="existingTagsA"
         :existing-tags-b="existingTagsB"
-        :existing="confirmExisting"
-        :note="itemNotes[confirmState.ingredient]?.text ?? ''"
-        @note="t => onItemNote(confirmState.ingredient, t)"
-        :prev-month="config.prevMonths?.[confirmState.ingredient] ?? ''"
-        :lot-size="confirmState.lotSize"
-        :audit-log="auditLog"
-        :is-flagged="!!recountFlags[confirmState.ingredient]"
-        :typing-user="syncActive ? (typingMap[confirmState.ingredient]?.name ?? null) : null"
-        :can-prev="confirmCanPrev"
-        :can-next="confirmCanNext"
+        @note="onItemNote"
         @confirm="onConfirm"
         @navigate="onConfirmNavigate"
         @cancel="onCancelConfirm"
         @revert="onConfirmRevert"
         @edit-save="onEditSave"
-        @toggle-flag="on => onToggleRecountFlag(confirmState.ingredient, on)"
+        @toggle-flag="onToggleRecountFlag"
       />
 
       <!-- 候補選択モーダル -->
