@@ -9,17 +9,15 @@ import { useRegisterSW } from 'virtual:pwa-register/vue'
 import { useInventory } from './composables/useInventory.js'
 import { localDateKey } from './utils/localDate.js'
 import { useConfig, setItemAddSession } from './composables/useConfig.js'
-import { useHistory } from './composables/useHistory.js'
 import { useActiveTimer } from './composables/useActiveTimer.js'
 import {
   useSync,
   broadcastRemove, broadcastUndone, broadcastConfig,
   typingMap, lockedIngredients,
-  markMessagesRead, clearAuditLog,
+  markMessagesRead,
 } from './composables/useSync.js'
 import {
   shopCode,
-  deleteSnapshotFromD1,
   updateActiveRoomInD1,
   saveState,
   pendingCount, rejectedSaves,
@@ -28,7 +26,6 @@ import {
 import { setTaskNoticeCallback } from './composables/useTasks.js'
 import { resumeAfterLogin } from './services/authResume.js'
 import { useOrders } from './composables/useOrders.js'
-import { useMovements } from './composables/useMovements.js'
 import { isAuthenticated, can, refreshMe, currentStaff } from './composables/useAuth.js'
 import ReopenMovesSheet from './components/ReopenMovesSheet.vue'
 import { useSession } from './composables/useSession.js'
@@ -83,6 +80,7 @@ import { useSessionItemForm } from './composables/useSessionItemForm.js'
 import { useMemberHistory } from './composables/useMemberHistory.js'
 import { useAppNavigate } from './composables/useAppNavigate.js'
 import { useExternalInput } from './composables/useExternalInput.js'
+import { useSessionDelete } from './composables/useSessionDelete.js'
 import { useSessionStart } from './composables/useSessionStart.js'
 import SessionNotices from './components/SessionNotices.vue'
 import ExitConfirmSheet from './components/ExitConfirmSheet.vue'
@@ -126,11 +124,8 @@ const { config, dictionary, masterDict, setEmptyList } = useConfig()
 const {
   inventory, recountFlags, filledCount, itemNotes,
   isCompleted,
-  removeItem, reset,
+  removeItem,
 } = useInventory()
-
-// ── History ────────────────────────────────────────────────────────────────────
-const { deleteSnapshotLocal, getSnapshotBySessionId } = useHistory()
 
 // ── 発注の支え: 前回の在庫の繰り越し・発注なし・補充の目標・下書きの復元（composables/useOrderSupport.js）──
 const { getOrders } = useOrders()
@@ -261,7 +256,7 @@ function openUpgrade(reason = '') {
 
 
 // ── Sync ───────────────────────────────────────────────────────────────────────
-const { state: syncState, isActive: syncActive, isHost: syncIsHost, participantList, joinRoom, auditLog } = useSync()
+const { state: syncState, isActive: syncActive, isHost: syncIsHost, participantList, auditLog } = useSync()
 
 // ── デスクトップの外枠（composables/useDesktopShell.js）────────────────────────────
 const { showDesktopNav } = useDesktopShell({ currentView, isAuthenticated })
@@ -353,31 +348,8 @@ const { _saveDraft, _restoreDraft, _restoreDraftAudit, _clearDraft } = useDraft(
   currentView, pendingSession, activeTimer, auditLog, touchSession,
 })
 
-// セッション削除時は対応するスナップショット（分析データ）も削除する。
-// 残しておくと在庫分析の対象として選べてしまうため、履歴からも消す。
-function onDeleteSession(sessionId) {
-  // 完了要求の対象を、結果が出る前に破棄させない
-  if (sessionId && sessionId === pendingSession.value?.id && _blockedByCompletion()) return
-  _clearDraft(sessionId)
-  if (!sessionId) return
-  // この端末で開いていた棚卸を破棄したなら、手元の数も捨てる。残すと「途中で数が入っている」と
-  // 品目の削除が止まり、次の棚卸にも混ざる（User報告 2026-10-27）
-  // ホームへ戻ると pendingSession は外れるが数は残るので、セッションを開いていなければ（＝ホームで破棄）手元の数も捨てる。
-  // 再開は reset() してから下書き／D1 から戻すので、ここで捨てても失わない。
-  if (sessionId === pendingSession.value?.id) { clearSession(); reset(); clearAuditLog() }
-  else if (!pendingSession.value?.id && !isCompleted.value) { reset(); clearAuditLog() }
-  // sessionId をキーに消す。日付で消すと同じ日の別セッションまで巻き込む（F-001）。
-  const snap = getSnapshotBySessionId(sessionId)
-  if (snap) {
-    deleteSnapshotLocal(sessionId)
-    deleteSnapshotFromD1(sessionId).catch(() => {})
-  }
-}
-// ホームで、続きのある棚卸がサーバーに1つも無いのに手元に途中の数が残っていたら捨てる（前の版で破棄した端末を直す）
-function onNoOpenStock() {
-  if (pendingSession.value?.id || isCompleted.value || !Object.keys(inventory).length) return
-  reset(); clearAuditLog()
-}
+// ── ホームで棚卸を消す・残った途中の数を捨てる（composables/useSessionDelete.js）──────────
+const { onDeleteSession, onNoOpenStock } = useSessionDelete({ _clearDraft, _blockedByCompletion: (...a) => _blockedByCompletion(...a) })
 
 // 棚卸を始めた日（端末の地域の日付）。日をまたいだ棚卸の日付に使う（User決定 2026-11-05）
 function _startDateOf(s) {
