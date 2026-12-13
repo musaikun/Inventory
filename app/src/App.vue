@@ -237,7 +237,7 @@ const viewIn = useViewIn(currentView)
 // ── 端末・ブラウザの戻ると終了の確認（composables/useBackButton.js）─────────────────
 const { showExitConfirm, onCancelExit, onConfirmExit } = useBackButton({ showToast })
 
-// ── 棚卸・発注の流れの組み立て（数量の確認・完了・離れる・始める・表と品目の操作・棚卸の画面へ渡す。composables/useSessionFlow.js）──
+// ── 棚卸・発注の流れの組み立て（数量の確認・完了・離れる・始める・表と品目の操作・棚卸の画面へ渡す。composables/useSessionFlow.ts）──
 const {
   _ask, _blockedByCompletion, _isMyEntry, _restoreAuditFromD1, _restoreDraftAudit, _restoreInventoryFromD1,
   chatNotifBanner, conflictOpen, csvExport, detailCanReopen, feedbackPrompts, guestDone, inputLocked,
