@@ -15,11 +15,8 @@ import {
 import { deviceName, setDeviceName } from './useDeviceId.js'
 import { conflictQueue, pendingGuestRequest } from './sessionScreenState.js'
 
-export function useRoomNotices({ syncActive, syncIsHost, showToast, showChat, showChatNotif, markActivity, _localAudit, openConfirm }) {
-  const { config, addItem, serializeConfigData } = useConfig()
-  const { setItem } = useInventory()
-  const _configPayload = () => serializeConfigData()
-
+// 知らせの受け手（トースト・チャットの知らせ・競合の行列・端末名の重なり）。在庫と品目は変えない
+function _registerToastNotices({ syncIsHost, showToast, showChat, showChatNotif, markActivity }) {
   setDoneCallback((name, isFinal) => {
     const msg = isFinal
       ? `棚卸が締められました。入力を終了してください。`
@@ -56,6 +53,34 @@ export function useRoomNotices({ syncActive, syncIsHost, showToast, showChat, sh
     _postConflictToChat(ingredient)
   })
 
+  setNameTakenCallback((prevName) => {
+    setDeviceName(prevName)
+    showToast('この端末名は既に使用されています', 4000, 'warning')
+  })
+  setRemoteUpdateCallback((ingredient, qty, unit, by) => {
+    markActivity()   // 他端末の操作もルームの稼働とみなす（誰かが動いていれば一時停止しない）
+    const who = by || '他のメンバー'
+    const msg  = qty === null
+      ? `${who}: 「${ingredient}」を削除`
+      : `${who}: 「${ingredient}」${qty}${unit}`
+    showToast(msg, 2800, 'update')
+  })
+
+  // ゲスト→ホスト 品目追加申請フロー
+  setItemAddRequestCallback((req) => {
+    // ホスト側: ゲストからの申請を受信（pendingItemRequests に自動追加済み）
+    showToast(`${req.fromDeviceName} が「${req.name}」の追加を申請`, 5000, 'info')
+  })
+}
+
+export function useRoomNotices({ syncActive, syncIsHost, showToast, showChat, showChatNotif, markActivity, _localAudit, openConfirm }) {
+  const { config, addItem, serializeConfigData } = useConfig()
+  const { setItem } = useInventory()
+  const _configPayload = () => serializeConfigData()
+
+  _registerToastNotices({ syncIsHost, showToast, showChat, showChatNotif, markActivity })
+
+
   function approveItemAdd(req) {
     addItem(req.name, null, null, req.unit || null, req.code || null)
     broadcastConfig(_configPayload())
@@ -89,24 +114,6 @@ export function useRoomNotices({ syncActive, syncIsHost, showToast, showChat, sh
       broadcastMessage(`「${c.ingredient}」: ${label}（${qty}${unit}）で確定 — ${deviceName.value || '名前未設定'}`)
     }
   }
-  setNameTakenCallback((prevName) => {
-    setDeviceName(prevName)
-    showToast('この端末名は既に使用されています', 4000, 'warning')
-  })
-  setRemoteUpdateCallback((ingredient, qty, unit, by) => {
-    markActivity()   // 他端末の操作もルームの稼働とみなす（誰かが動いていれば一時停止しない）
-    const who = by || '他のメンバー'
-    const msg  = qty === null
-      ? `${who}: 「${ingredient}」を削除`
-      : `${who}: 「${ingredient}」${qty}${unit}`
-    showToast(msg, 2800, 'update')
-  })
-
-  // ゲスト→ホスト 品目追加申請フロー
-  setItemAddRequestCallback((req) => {
-    // ホスト側: ゲストからの申請を受信（pendingItemRequests に自動追加済み）
-    showToast(`${req.fromDeviceName} が「${req.name}」の追加を申請`, 5000, 'info')
-  })
   setItemAddResponseCallback((requestId, approved, name, reason) => {
     // ゲスト側: ホストの承認/拒否を受信
     if (pendingGuestRequest.value?.requestId === requestId) {
