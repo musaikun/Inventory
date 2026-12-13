@@ -3,7 +3,7 @@ summary: データの流れの監査（privacy と将来の Play 申告の根拠
 status: 現行
 covers:
   - app/public/privacy.html
-  - worker/src/errorLog.js
+  - worker/src/errorLog.ts
 reviewed: 2026-12-11
 ---
 

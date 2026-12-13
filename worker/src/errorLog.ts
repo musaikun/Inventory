@@ -6,10 +6,23 @@ import { utcDateKey } from '../../shared/dateKey.js'
 export const ERROR_KEEP_DAYS = 30
 export const MAX_ERRORS_PER_REQUEST = 10
 const KINDS = new Set(['error', 'rejection', 'vue', 'api', 'worker', 'ledger'])   // ledger: 記録の封が合わない（REC-001）
-const _cut = (v, n) => (typeof v === 'string' ? v.slice(0, n) : '')
+const _cut = (v: unknown, n: number): string => (typeof v === 'string' ? v.slice(0, n) : '')
+
+/** 残す1件（normalizeErrors で形にしたもの） */
+export interface ClientError {
+  source: string
+  kind: string
+  message: string
+  stack: string | null
+  path: string | null
+  version: string | null
+}
+
+/** 届いた1件の項目。物でなければ無い（文字・数の上の message などは無いので、x?.message と同じ） */
+const _field = (x: unknown, k: string): unknown => (typeof x === 'object' && x !== null ? Reflect.get(x, k) : undefined)
 
 /** 伏せる: トークン（長い16進・英数）・メール・6桁以上の数・URL の問い合わせ・/store/<code>/ の店舗コード */
-export function scrub(s) {
+export function scrub(s: unknown): string {
   if (typeof s !== 'string') return ''
   return s
     .replace(/[\w.+-]+@[\w-]+\.[\w.-]+/g, '<email>')
@@ -19,37 +32,42 @@ export function scrub(s) {
     .replace(/\?[^\s)'"]*/g, '')
 }
 
-async function _hash(s) {
+async function _hash(s: string): Promise<string> {
   const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s))
   return [...new Uint8Array(buf)].slice(0, 8).map(b => b.toString(16).padStart(2, '0')).join('')
 }
 
 /** 同じエラーの印: 種類・文面（数字は # に）・呼び出しの跡の最初の行 */
-export async function fingerprint(e) {
+export async function fingerprint(e: ClientError): Promise<string> {
   const msg = e.message.replace(/\d+/g, '#')
   const top = (e.stack ?? '').split('\n').map(x => x.trim()).find(x => x && !x.startsWith(e.message.slice(0, 20))) ?? ''
   return _hash(`${e.source}|${e.kind}|${msg}|${top.replace(/:\d+:\d+\)?$/, '')}`)
 }
 
 /** 受け取ったエラーを形にする（不正なものは落とす） */
-export function normalizeErrors(list, source = 'app') {
-  return (Array.isArray(list) ? list : []).slice(0, MAX_ERRORS_PER_REQUEST).map(x => {
-    const message = scrub(_cut(x?.message, 500)).trim()
+export function normalizeErrors(list: unknown, source: string = 'app'): ClientError[] {
+  const items: readonly unknown[] = Array.isArray(list) ? list : []
+  return items.slice(0, MAX_ERRORS_PER_REQUEST).map((x): ClientError | null => {
+    const message = scrub(_cut(_field(x, 'message'), 500)).trim()
     if (!message) return null
+    const kind = _field(x, 'kind')
     return {
-      source, kind: KINDS.has(x?.kind) ? x.kind : 'error', message,
-      stack: scrub(_cut(x?.stack, 2000)) || null,
-      path: scrub(_cut(x?.path, 200)) || null,
-      version: _cut(x?.version, 40) || null,
+      source, kind: typeof kind === 'string' && KINDS.has(kind) ? kind : 'error', message,
+      stack: scrub(_cut(_field(x, 'stack'), 2000)) || null,
+      path: scrub(_cut(_field(x, 'path'), 200)) || null,
+      version: _cut(_field(x, 'version'), 40) || null,
     }
-  }).filter(Boolean)
+  }).filter((e): e is ClientError => e !== null)
 }
 
-/**
- * 残す。同じ日・同じ印は1行にまとめて回数を進める
- * @param {{ shopCode?: string|null, ua?: string }} meta
- */
-export async function recordErrors(db, errors, meta = {}, nowIso = _now()) {
+/** 残すときの添え（店舗コードと端末の User-Agent） */
+export interface ErrorMeta {
+  shopCode?: string | null
+  ua?: string
+}
+
+/** 残す。同じ日・同じ印は1行にまとめて回数を進める */
+export async function recordErrors(db: D1Database, errors: readonly ClientError[], meta: ErrorMeta = {}, nowIso: string = _now()): Promise<number> {
   if (!errors.length) return 0
   const day = nowIso.slice(0, 10)
   const ua = _cut(meta.ua ?? '', 200) || null
@@ -66,12 +84,12 @@ export async function recordErrors(db, errors, meta = {}, nowIso = _now()) {
 }
 
 /** 失敗しても投げない版（サーバー自身のエラーを残すときなど） */
-export async function safeRecordErrors(db, errors, meta) {
-  try { return await recordErrors(db, errors, meta) } catch (e) { console.warn('[errors] skipped:', e?.message ?? e); return 0 }
+export async function safeRecordErrors(db: D1Database, errors: readonly ClientError[], meta?: ErrorMeta): Promise<number> {
+  try { return await recordErrors(db, errors, meta) } catch (e) { console.warn('[errors] skipped:', _field(e, 'message') ?? e); return 0 }
 }
 
 /** 古い記録を消す（日次 cron） */
-export async function cleanupErrors(db, now = new Date()) {
+export async function cleanupErrors(db: D1Database, now: Date = new Date()): Promise<void> {
   const cutoff = utcDateKey(now.getTime() - ERROR_KEEP_DAYS * 86_400_000)
   await db.prepare('DELETE FROM client_errors WHERE day < ?').bind(cutoff).run()
 }
