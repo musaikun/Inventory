@@ -112,6 +112,7 @@ import { canDiscardSession } from './composables/sessionRights.js'
 import { registerRestorer, restoreLayers } from './composables/nav.js'
 import { useBackButton } from './composables/useBackButton.js'
 import { PAGE_VIEWS, usePageReturn } from './composables/pageReturn.js'
+import { useViewIn } from './composables/useViewIn.js'
 import { useLayerWhile } from './composables/useEscapeKey.js'
 import { useToast } from './composables/useToast.js'
 import SessionDetailPage from './components/SessionDetailPage.vue'
@@ -1552,16 +1553,8 @@ function onAccountDeleted() {
   currentView.value = 'landing'
 }
 
-// 画面の移り変わりは右から入る（D-066）。ホーム・ランディングへ戻るときは動かさない（下にあったものが見えるだけ）
-const viewIn = ref(false)
-let _viewInT = null
-// 深さが増える（奥へ進む）ときだけ。戻る（浅くなる）ときは動かさない
-const _VIEW_DEPTH = { landing: 0, auth: 1, 'staff-join': 1, 'delete-account': 1, sessions: 1, history: 2, session: 2, 'guest-result': 2, 'session-detail': 3 }
-watch(currentView, (to, from) => {
-  if (!from || (_VIEW_DEPTH[to] ?? 2) <= (_VIEW_DEPTH[from] ?? 2)) return
-  viewIn.value = true
-  clearTimeout(_viewInT); _viewInT = setTimeout(() => { viewIn.value = false }, 400)
-})
+// 画面の移り変わりは右から入る（composables/useViewIn.js・D-066）
+const viewIn = useViewIn(currentView)
 
 /**
  * 画面内の「‹ 戻る」（データ管理・入出庫）の共通ハンドラ。
