@@ -243,3 +243,21 @@ export interface ChecklistRunRow {
   marks_json: string
   updated_at: string
 }
+
+/** stores（0001・0002・0004・0009・0011・0027・0037）。店 */
+export interface StoreRow {
+  shop_code: string
+  active_room: string | null
+  created_at: string
+  updated_at: string
+  store_name: string | null
+  pin_hash: string | null
+  deleted_at: string | null
+  plan: string
+  deletion_pending_at: string | null
+  deletion_request_id: string | null
+  owner_name: string | null
+  owner_unified_at: string | null
+  pin_digits: number | null
+  pin_upgrade_due: string | null
+}
