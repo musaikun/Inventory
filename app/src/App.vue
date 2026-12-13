@@ -112,6 +112,7 @@ import { useViewIn } from './composables/useViewIn.js'
 import { useItemSearch } from './composables/useItemSearch.js'
 import { useQuantityConfirm } from './composables/useQuantityConfirm.js'
 import { useTableActions } from './composables/useTableActions.js'
+import { useItemEdit } from './composables/useItemEdit.js'
 import {
   sessionMode, confirmState, candidateState, pendingCandidates, searchText, searchStatus, itemForm,
   showBarcode, lastBarcode, pendingGuestRequest, orderDraft, orderNone, conflictQueue, resetSessionScreenState,
@@ -140,7 +141,7 @@ const { needRefresh, updateServiceWorker } = useRegisterSW({ immediate: true })
 const proReviewBuild = isProReviewEnvironment()
 
 // ── Config（動的品目リスト）────────────────────────────────────────────────────
-const { config, dictionary, masterDict, clearConfig, loadSampleData, setEmptyList, snapshotConfig, restoreConfigSnapshot, addItem, removeConfigItem, setItemExtras, hideItem, unhideItem, hideItems, unhideItems, serializeConfigData } = useConfig()
+const { config, dictionary, masterDict, clearConfig, loadSampleData, setEmptyList, snapshotConfig, restoreConfigSnapshot, addItem, setItemExtras, serializeConfigData } = useConfig()
 
 // ── Inventory ──────────────────────────────────────────────────────────────────
 const {
@@ -2637,69 +2638,11 @@ const { onEditSave, onTableUpdate, onSwipeZero, onBulk } = useTableActions({
   syncActive, inputLocked, showToast, markActivity, _localAudit, _applyOrderConfirm,
 })
 
-// ── 品目追加・編集フォーム（音声検索下） ──────────────────────────────────────
-
-const existingCategories = computed(() =>
-  [...new Set(Object.values(config.categories ?? {}))].sort((a, b) => a.localeCompare(b, 'ja'))
-)
-const existingTagsA = computed(() =>
-  [...new Set(Object.values(config.tagsA ?? {}).flat())].sort((a, b) => a.localeCompare(b, 'ja'))
-)
-const existingTagsB = computed(() =>
-  [...new Set(Object.values(config.tagsB ?? {}).flat())].sort((a, b) => a.localeCompare(b, 'ja'))
-)
-
-// 棚卸の表の「編集」: 登録した内容（名前・単位・ジャンル・入数・単価など）を直す画面。
-// 数を打つ画面（ConfirmModal）ではない（User 2026-12-06）
-const itemEdit = ref('')
-function startEditItem(name) {
-  if (!config.order.includes(name)) return
-  itemEdit.value = name
-}
-function onItemEditSaved(target) {
-  const oldName = itemEdit.value
-  itemEdit.value = ''
-  if (!oldName || !target || target === oldName) return
-  // 名前を変えたら、この棚卸で打った数も新しい名前へ移す
-  const entry = inventory[oldName]
-  if (entry) {
-    updateQty(target, entry.qty, entry.unit || '', entry.enteredBy || '')
-    if (syncActive.value) broadcastUpdate(target, entry.qty, entry.unit || '', entry.enteredBy || '')
-  }
-  removeItem(oldName)
-  if (syncActive.value) broadcastRemove(oldName)
-}
-function onItemEditDeleted(name) {
-  itemEdit.value = ''
-  removeItem(name)
-  if (syncActive.value) broadcastRemove(name)
-}
-
-function onDeleteConfigItem(name) {
-  removeConfigItem(name)
-  removeItem(name)
-  if (syncActive.value) broadcastRemove(name)
-}
-
-// 手動非表示（一覧から隠す・進捗の分母から除外）。config 変更で D1 保存＋同期は自動。
-// 戻す道は呼び出し元（振り分け画面の取り消しバー）が出す
-function onHideItem(name) {
-  if (!can('item.edit')) { showToast(denyMessage('item.edit'), 3200, 'warning'); return }
-  hideItem(name)
-  if (syncActive.value) broadcastConfig(_configPayload())
-}
-// 何品目もまとめて（振り分けの「残りをまとめる」）。保存と同期は1回
-function onHideItems(names) {
-  if (!can('item.edit')) { showToast(denyMessage('item.edit'), 3200, 'warning'); return }
-  if (hideItems(names) && syncActive.value) broadcastConfig(_configPayload())
-}
-function onUnhideItems(names) {
-  if (unhideItems(names) && syncActive.value) broadcastConfig(_configPayload())
-}
-function onUnhideItem(name) {
-  unhideItem(name)
-  if (syncActive.value) broadcastConfig(_configPayload())
-}
+// ── 品目の編集（composables/useItemEdit.js）─────────────────────────────────────
+const {
+  existingCategories, existingTagsA, existingTagsB, itemEdit, startEditItem, onItemEditSaved, onItemEditDeleted,
+  onDeleteConfigItem, onHideItem, onHideItems, onUnhideItems, onUnhideItem,
+} = useItemEdit({ syncActive, showToast })
 
 // 品目マスタの一括削除（店舗コードゲートはページ側で確認済み）。軸は残す。
 function onClearMaster(opts = {}) {
