@@ -46,3 +46,12 @@ describe('止まっている進行中', () => {
     expect(await remindStaleProgress(env, T0 + 8 * DAY)).toBe(1)
   })
 })
+
+// TS へ移す前の留め（TS-001 段階2）: 知らない progress は「進行中」と同じ日数で数える
+describe('止まっている進行中（知らない progress）', () => {
+  it('知らない progress は 3日・5日', async () => {
+    const env = fakeEnv([task({ progress: 'later' })])
+    expect(await remindStaleProgress(env, T0 + 2 * DAY)).toBe(0)
+    expect(await remindStaleProgress(env, T0 + 3 * DAY)).toBe(1)
+  })
+})
