@@ -1,5 +1,7 @@
 import { ref, computed } from 'vue'
 
+interface BusyEntry { token: number; label: string }
+
 /**
  * 時間のかかる処理のあいだ「待っていればいい」と分かる表示を出す。
  *
@@ -24,43 +26,42 @@ const SHOW_AFTER_MS = 180
 const MIN_VISIBLE_MS = 320
 
 // いま出しているラベルの積み。入れ子でも外側のラベルを失わない
-const _stack = ref([])
+const _stack = ref<BusyEntry[]>([])
 
 /** 画面に出す文言。空なら出さない。積みの一番上（最後に始めた処理）を出す */
 export const busyLabel = computed(() => _stack.value[_stack.value.length - 1]?.label ?? '')
 export const isBusy = computed(() => _stack.value.length > 0)
 
 const _now = () => (typeof performance === 'object' ? performance.now() : Date.now())
-const _sleep = ms => new Promise(r => setTimeout(r, ms))
+const _sleep = (ms: number): Promise<void> => new Promise(r => setTimeout(r, ms))
 
 // 「描かれた」と言えるまで待つ。1フレームでは、Vueのpatchが載る前に
 // 呼び出し側の同期処理が始まってしまうことがある。
-function _nextPaint() {
+function _nextPaint(): Promise<void> {
   if (typeof requestAnimationFrame !== 'function') return _sleep(32)
-  return new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))
+  return new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => r())))
 }
 
 let _seq = 0
-function _show(label) {
+function _show(label: string): number {
   const token = ++_seq
   _stack.value = [..._stack.value, { token, label }]
   return token
 }
-function _hide(token) {
+function _hide(token: number): void {
   _stack.value = _stack.value.filter(x => x.token !== token)
 }
 
 /**
  * 時間のかかる処理を包む。成否にかかわらず必ず表示を片付ける。
  *
- * @param {string}   label 出す文言（例: '取り込み中…'）
- * @param {Function} fn    実際の処理。async でも同期でもよい
- * @param {object}   [opts]
- * @param {boolean}  [opts.paintFirst] 同期処理のとき true。先に描いてから始める
+ * @param label 出す文言（例: '取り込み中…'）
+ * @param fn    実際の処理。async でも同期でもよい
+ * @param opts.paintFirst 同期処理のとき true。先に描いてから始める
  * @returns fn の戻り値
  */
-export async function runBusy(label, fn, { paintFirst = false } = {}) {
-  let token = null
+export async function runBusy<T>(label: string, fn: () => T | Promise<T>, { paintFirst = false }: { paintFirst?: boolean } = {}): Promise<T> {
+  let token: number | null = null
   let shownAt = 0
 
   const reveal = () => {
@@ -69,7 +70,7 @@ export async function runBusy(label, fn, { paintFirst = false } = {}) {
     shownAt = _now()
   }
 
-  let timer = null
+  let timer: ReturnType<typeof setTimeout> | undefined
   if (paintFirst) {
     reveal()
     await _nextPaint()
@@ -100,4 +101,4 @@ export async function runBusy(label, fn, { paintFirst = false } = {}) {
 export const HEAVY_ROWS = 200
 
 /** testや画面遷移の後始末用。出しているものを全部畳む */
-export function clearBusy() { _stack.value = [] }
+export function clearBusy(): void { _stack.value = [] }
