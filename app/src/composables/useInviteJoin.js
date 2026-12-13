@@ -9,6 +9,27 @@ import { deviceName, setDeviceName, staffIdentity } from './useDeviceId.js'
 import { canJoinRoom, FREE_DEVICE_LIMIT } from '../utils/planLimits.js'
 import { sessionMode } from './sessionScreenState.js'
 
+/**
+ * 招待リンクのパラメータ（?store / ?room / ?s / ?type）をURLから外す。
+ *
+ * **参加が済むまで呼ばない。** LINE などのアプリ内ブラウザで開いた直後に
+ * 「別のブラウザで開く」を選ぶと、渡されるのは受け取った元のリンクではなく
+ * **いま表示しているURL**になる。起動直後に消していると、渡るのはパラメータの無いURLで、
+ * 移った先のブラウザは名前入力に来ないままホーム（ホストとして開始）を出していた。
+ * 招待は使い切るまでURLに残す。
+ */
+function _clearInviteParams() {
+  if (typeof window === 'undefined' || typeof history?.replaceState !== 'function') return
+  const url = new URL(window.location.href)
+  let touched = false
+  for (const key of ['room', 'store', 's', 'type']) {
+    if (url.searchParams.has(key)) { url.searchParams.delete(key); touched = true }
+  }
+  if (!touched) return
+  const q = url.searchParams.toString()
+  history.replaceState(history.state, '', url.pathname + (q ? `?${q}` : ''))
+}
+
 export function useInviteJoin({ currentView, guestResult, guestResultError, openUpgrade, showToast }) {
   const { state: syncState, participantList, joinRoom } = useSync()
 
@@ -19,27 +40,6 @@ export function useInviteJoin({ currentView, guestResult, guestResultError, open
   const showNameModal    = ref(false)
   const pendingName      = ref('')
   const pendingNameError = ref(false)
-
-  /**
-   * 招待リンクのパラメータ（?store / ?room / ?s / ?type）をURLから外す。
-   *
-   * **参加が済むまで呼ばない。** LINE などのアプリ内ブラウザで開いた直後に
-   * 「別のブラウザで開く」を選ぶと、渡されるのは受け取った元のリンクではなく
-   * **いま表示しているURL**になる。起動直後に消していると、渡るのはパラメータの無いURLで、
-   * 移った先のブラウザは名前入力に来ないままホーム（ホストとして開始）を出していた。
-   * 招待は使い切るまでURLに残す。
-   */
-  function _clearInviteParams() {
-    if (typeof window === 'undefined' || typeof history?.replaceState !== 'function') return
-    const url = new URL(window.location.href)
-    let touched = false
-    for (const key of ['room', 'store', 's', 'type']) {
-      if (url.searchParams.has(key)) { url.searchParams.delete(key); touched = true }
-    }
-    if (!touched) return
-    const q = url.searchParams.toString()
-    history.replaceState(history.state, '', url.pathname + (q ? `?${q}` : ''))
-  }
 
   function _askNameAndJoin(code, joinSessionId = null, type = 'stock') {
     pendingJoinCode.value      = code

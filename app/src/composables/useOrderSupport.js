@@ -16,15 +16,29 @@ import { orderBaseFor } from '../services/orderBase.js'
 import { allOrderDays, orderIntervalDays } from '../services/orderScheduleUtil.js'
 import { dropHeldLines } from '../services/orderSync.js'
 
+// 進行中の発注の下書き（orderDraft）と「発注なしで確定」した品目（orderNone）は composables/sessionScreenState.js
+const _ORDER_NONE_PREFIX = 'order_none_'
+const _ORDER_CARRY_PREFIX = 'order_carry_'
+const CARRY_MAX_MS = 2 * 24 * 60 * 60 * 1000
+
+// 完了した棚卸のうち、いちばん新しいもの（破棄した棚卸は履歴に残らないので入らない）
+function _latestStockSnapshot(snapshots) {
+  let best = null, bestMs = 0
+  for (const snap of snapshots) {
+    const ms = toEpochMs(snap?.savedAt) ?? (snap?.date ? new Date(snap.date + 'T00:00:00').getTime() : null)
+    if (ms != null && ms > bestMs) { best = snap; bestMs = ms }
+  }
+  return best ? { snap: best, ms: bestMs } : null
+}
+// 発注の日付・曜日学習の「今日」。UTC だと日本時間の朝9時まで前日になり、完了した発注が昨日のマスに入っていた
+function _todayStr() { return localDateKey() }
+
 export function useOrderSupport({ _ask }) {
   const { config } = useConfig()
   const { getSnapshots } = useHistory()
   const { getOrders, getLearningEvents } = useOrders()
   const { getMovements } = useMovements()
   const { pendingSession } = useSession()
-
-  // 進行中の発注の下書き（orderDraft）と「発注なしで確定」した品目（orderNone）は composables/sessionScreenState.js
-  const _ORDER_NONE_PREFIX = 'order_none_'
 
   /**
    * 発注に参考として持ち込んだ前回の棚卸の在庫（User決定 2026-11-01）。
@@ -36,25 +50,14 @@ export function useOrderSupport({ _ask }) {
    * 「確認済み」に数えられてしまう。
    */
   const carriedStock = ref(null)
-  const _ORDER_CARRY_PREFIX = 'order_carry_'
-  const CARRY_MAX_MS = 2 * 24 * 60 * 60 * 1000
   function _persistCarry() {
     try {
       if (carriedStock.value) localStorage.setItem(_ORDER_CARRY_PREFIX + _orderId(), JSON.stringify(carriedStock.value))
       else localStorage.removeItem(_ORDER_CARRY_PREFIX + _orderId())
     } catch (_) {}
   }
-  // 完了した棚卸のうち、いちばん新しいもの（破棄した棚卸は履歴に残らないので入らない）
-  function _latestStockSnapshot() {
-    let best = null, bestMs = 0
-    for (const snap of getSnapshots()) {
-      const ms = toEpochMs(snap?.savedAt) ?? (snap?.date ? new Date(snap.date + 'T00:00:00').getTime() : null)
-      if (ms != null && ms > bestMs) { best = snap; bestMs = ms }
-    }
-    return best ? { snap: best, ms: bestMs } : null
-  }
   async function _offerCarryStock() {
-    const latest = _latestStockSnapshot()
+    const latest = _latestStockSnapshot(getSnapshots())
     if (!latest || Date.now() - latest.ms > CARRY_MAX_MS) return
     const items = {}
     for (const it of latest.snap.items ?? []) {
@@ -89,8 +92,6 @@ export function useOrderSupport({ _ask }) {
     try { localStorage.setItem(_ORDER_NONE_PREFIX + _orderId(), JSON.stringify(orderNone.value)) } catch (_) {}
   }
   function _orderId() { return pendingSession.value?.id ? `ord_${pendingSession.value.id}` : `ord_${shopCode.value || 'local'}` }
-  // 発注の日付・曜日学習の「今日」。UTC だと日本時間の朝9時まで前日になり、完了した発注が昨日のマスに入っていた
-  function _todayStr() { return localDateKey() }
 
   // この品目・今日の曜日の適正在庫（学習不足なら null）。
   // 日ごとに「発注の見込みから外す」機能はやめた（User決定 2026-11-11・D-041）。発注の行ごとの除外（excluded）はそのまま

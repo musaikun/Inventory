@@ -10,42 +10,46 @@ import { findCandidates as matcherFind } from '../utils/itemMatcher.js'
 import { track } from '../utils/analytics.js'
 import { canAddItem, FREE_ITEM_LIMIT } from '../utils/planLimits.js'
 
+// ── Dictionary matching（実体は utils/itemMatcher.js・テスト付き）──────────────
+function _findCandidates(name, config, dictionary, masterDict) {
+  return matcherFind(name, {
+    dictionary: dictionary.value,
+    order:      config.order,
+    categories: config.categories,
+    masterDict,
+  })
+}
+
+// 商品コードの完全一致（無ければ null）
+function _itemByCode(codes, raw) {
+  const rawTrimmed = raw.trim()
+  if (!rawTrimmed || !codes) return null
+  for (const [item, code] of Object.entries(codes)) {
+    if (code && code.trim() === rawTrimmed) return item
+  }
+  return null
+}
+
+const _key = x => String(x ?? '').replace(/[０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0)).replace(/\s+/g, '').toLowerCase()
+
 export function useItemSearch({
   config, dictionary, masterDict, candidateState, searchText, searchStatus, searchInputRef,
   syncActive, syncIsHost, pendingGuestRequest, openConfirm, openUpgrade, showToast, openItemForm,
 }) {
-  // ── Dictionary matching（実体は utils/itemMatcher.js・テスト付き）──────────────
-  function findCandidates(name) {
-    return matcherFind(name, {
-      dictionary: dictionary.value,
-      order:      config.order,
-      categories: config.categories,
-      masterDict,
-    })
-  }
-
   // ── 検索共通処理（音声・テキスト兼用）────────────────────────────────────────
   function runSearch(raw, { typed = false } = {}) {
     const { name, qty, unit } = parseText(raw, { typed })
 
     // 商品コード完全一致: parseText は数字を qty に抜き取るため
     // "A001" → name="A" のように壊れる。raw をそのまま照合する
-    const rawTrimmed = raw.trim()
-    if (rawTrimmed && config.codes) {
-      for (const [item, code] of Object.entries(config.codes)) {
-        if (code && code.trim() === rawTrimmed) {
-          openConfirm(item, null, config.units?.[item] || '', 'search')
-          return
-        }
-      }
-    }
+    const byCode = _itemByCode(config.codes, raw)
+    if (byCode) { openConfirm(byCode, null, config.units?.[byCode] || '', 'search'); return }
 
     // 文字全体がそのまま既存の品目名なら、数量に分けずにその品目（例: 品目「コーラ500ml」を声で言った）
-    const _key = x => String(x ?? '').replace(/[０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0)).replace(/\s+/g, '').toLowerCase()
     const whole = config.order.find(it => _key(it) === _key(raw))
     if (whole && whole !== name) { openConfirm(whole, null, config.units?.[whole] || '', 'search'); return }
 
-    const matched = name ? findCandidates(name) : []
+    const matched = name ? _findCandidates(name, config, dictionary, masterDict) : []
     // 候補ゼロ = 新規とみなし、その場で登録 → 数量モーダル（歩きながら積み上げ登録）
     if (name && matched.length === 0) {
       _walkRegister(name, qty, unit)
