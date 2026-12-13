@@ -13,12 +13,11 @@ import { useHistory } from './composables/useHistory.js'
 import { useActiveTimer } from './composables/useActiveTimer.js'
 import {
   useSync,
-  myRecordId,
   broadcastUpdate, broadcastRemove, broadcastUndone, broadcastConfig,
   typingMap, lockedIngredients,
   markMessagesRead, clearAuditLog,
 } from './composables/useSync.js'
-import { deviceId, deviceName, isMeId } from './composables/useDeviceId.js'
+import { deviceName } from './composables/useDeviceId.js'
 import {
   shopCode,
   deleteSnapshotFromD1,
@@ -84,6 +83,7 @@ import { useRoomLifecycle } from './composables/useRoomLifecycle.js'
 import { useLeaveSession } from './composables/useLeaveSession.js'
 import { useOrderSupport } from './composables/useOrderSupport.js'
 import { useSessionItemForm } from './composables/useSessionItemForm.js'
+import { useMemberHistory } from './composables/useMemberHistory.js'
 import { useSessionStart } from './composables/useSessionStart.js'
 import SessionNotices from './components/SessionNotices.vue'
 import ExitConfirmSheet from './components/ExitConfirmSheet.vue'
@@ -257,25 +257,6 @@ const upgradeReason     = ref('')
 // ゲスト: 非表示の承認待ち { requestId, name }。追加申請とは別枠にする
 // （品目を足しながら別の品目の非表示も頼める。片方が片方を塞ぐ理由が無い）。
 // ゲストが出した非表示の申請（承認待ち）。何件でも続けて出せる（User 2026-10-01。以前は1件ずつ）
-const memberHistoryTarget = ref(null)  // タップした参加者のリアルタイム変更履歴 { id, name, isMe }
-// 履歴は人の ID（actorId）で残る。参加者一覧の id は端末 ID なので、ここで人の ID に揃える
-function openMemberHistory(p) {
-  if (!p) return
-  memberHistoryTarget.value = p.isMe ? _myIdentity() : { ...p, id: p.actorId || p.id }
-}
-// 自分の変更履歴。以前の記録は端末 ID で残っているので、それも自分として数える
-function _isMyEntry(e) {
-  if (!e.enteredById) return e.enteredBy === (deviceName.value || '名前未設定')
-  return e.enteredById === myRecordId() || e.enteredById === deviceId || isMeId(e.enteredById)
-}
-function _myIdentity() { return { id: myRecordId(), name: deviceName.value || '名前未設定', isMe: true, match: _isMyEntry } }
-function openMyHistory() { memberHistoryTarget.value = _myIdentity() }
-// メンバー履歴の品目タップ → その品目の数量編集モーダルを開く
-function onMemberHistoryEdit(ingredient) {
-  if (inputLocked.value || !ingredient) return
-  memberHistoryTarget.value = null
-  openConfirm(ingredient, null, config.units?.[ingredient] || '', 'search')
-}
 const practiceMode      = ref(false)  // 練習モード（履歴に残さない）
 const inventoryTableRef = ref(null)
 
@@ -395,24 +376,6 @@ function onCreateRoomFromMain() {
   syncAutoCreate.value = true
   showSync.value = true
 }
-
-// 履歴を確認できるメンバー = 在室中の参加者 ＋ 退室済みでも履歴を1件以上持つ人
-const historyMembers = computed(() => {
-  const map = new Map()
-  for (const p of participantList.value) {
-    const id = p.actorId || p.id
-    // 同じ人が2台で入っているときは1人として出す（自分の端末を優先）
-    if (map.has(id) && !p.isMe) continue
-    map.set(id, { id, actorId: id, name: p.name, isMe: p.isMe, isDone: p.isDone, present: true })
-  }
-  for (const e of auditLog) {
-    if (!e.enteredById || map.has(e.enteredById)) continue
-    if (_isMyEntry(e)) continue   // 以前の端末 ID で残った自分の記録
-    map.set(e.enteredById, { id: e.enteredById, name: e.enteredBy || '名前未設定', isMe: false, isDone: false, present: false })
-  }
-  return [...map.values()]
-})
-
 
 // ── あとで数える 一覧 ──────────────────────────────────────────────────────────
 const recountOpen  = ref(false)
@@ -652,6 +615,11 @@ const {
   isListening, stopVoice, _restartIfContinuous, showToast, openUpgrade, markActivity,
   _localAudit, _replenishFor, _setOrderNone, _persistOrderDraft,
 })
+
+// ── 参加者の変更履歴（composables/useMemberHistory.js）──────────────────────────────
+const {
+  memberHistoryTarget, openMemberHistory, _isMyEntry, openMyHistory, onMemberHistoryEdit, historyMembers,
+} = useMemberHistory({ inputLocked, openConfirm })
 
 // ── 完了（composables/useCompletion.js）──────────────────────────────────────────
 const {
