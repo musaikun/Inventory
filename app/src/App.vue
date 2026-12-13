@@ -4,7 +4,7 @@ import FeedbackPrompts from './components/FeedbackPrompts.vue'
 import ChatNotifBanner from './components/ChatNotifBanner.vue'
 import OnboardingGuide from './components/OnboardingGuide.vue'
 import CsvExportConfirm from './components/CsvExportConfirm.vue'
-import { ref, computed, watch, watchEffect, nextTick, defineAsyncComponent } from 'vue'
+import { ref, computed, watch, watchEffect, defineAsyncComponent } from 'vue'
 import { useRegisterSW } from 'virtual:pwa-register/vue'
 import { useInventory } from './composables/useInventory.js'
 import { localDateKey } from './utils/localDate.js'
@@ -17,7 +17,6 @@ import {
   broadcastUpdate, broadcastRemove, broadcastUndone, broadcastConfig,
   typingMap, lockedIngredients,
   markMessagesRead, clearAuditLog,
-  broadcastItemAddRequest,
 } from './composables/useSync.js'
 import { deviceId, deviceName, isMeId } from './composables/useDeviceId.js'
 import {
@@ -84,6 +83,7 @@ import { useCompletion } from './composables/useCompletion.js'
 import { useRoomLifecycle } from './composables/useRoomLifecycle.js'
 import { useLeaveSession } from './composables/useLeaveSession.js'
 import { useOrderSupport } from './composables/useOrderSupport.js'
+import { useSessionItemForm } from './composables/useSessionItemForm.js'
 import { useSessionStart } from './composables/useSessionStart.js'
 import SessionNotices from './components/SessionNotices.vue'
 import ExitConfirmSheet from './components/ExitConfirmSheet.vue'
@@ -106,7 +106,6 @@ import BarcodeScanner from './components/BarcodeScanner.vue'
 import MemberHistoryModal from './components/MemberHistoryModal.vue'
 import DesktopNav from './components/DesktopNav.vue'
 import { useDesktopShell } from './composables/useDesktopShell.js'
-import { track } from './utils/analytics.js'
 import { isProReviewEnvironment } from './utils/planLimits.js'
 import { isTwaApp } from './utils/appMode.js'
 
@@ -627,50 +626,13 @@ const {
   openItemForm: (v) => { itemForm.value = v },
 })
 
-// ── 棚卸・発注中の品目登録（ItemFormModal。開く状態 itemForm は sessionScreenState.js）──────────
-function _afterItemForm() {
-  searchText.value = ''
-}
-function _openQtyAfterForm(n, f) {
-  itemForm.value = null
-  _afterItemForm()
-  openConfirm(n, f?.qty ?? null, f?.unit || config.units?.[n] || '', 'search')
-}
-function onSessionItemAdded(n) {
-  const f = itemForm.value
-  track('item_added_walk')
-  if (syncActive.value && syncIsHost.value) broadcastConfig(_configPayload())
-  _openQtyAfterForm(n, f)
-}
-function onSessionItemUnhide(n) {
-  const f = itemForm.value
-  onUnhideItem(n)
-  _openQtyAfterForm(n, f)
-}
-function onSessionItemUseExisting(n) { _openQtyAfterForm(n, itemForm.value) }
-function onSessionItemRequest({ name, unit }) {
-  itemForm.value = null
-  _afterItemForm()
-  const requestId = `req-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`
-  pendingGuestRequest.value = { requestId, name }
-  broadcastItemAddRequest(name, unit || '', '', requestId)
-  showToast(`「${name}」の追加をまとめ役に申請しました`, 3000, 'info')
-  nextTick(() => searchInputRef.value?.focus())
-}
-function onSessionItemFormClose() {
-  itemForm.value = null
-  _afterItemForm()
-  _restartIfContinuous()
-}
-
-// CandidateModal から「新規登録」を選んだとき
-function onCandidateCreate() {
-  const c = candidateState.value
-  if (!c) return
-  candidateState.value = null
-  pendingCandidates.value = null
-  _walkRegister(c.searchTerm, c.qty, c.unit)
-}
+// ── 棚卸・発注中の品目の登録と候補からの新規登録（composables/useSessionItemForm.js）──────────
+const {
+  onSessionItemAdded, onSessionItemUnhide, onSessionItemUseExisting, onSessionItemRequest, onSessionItemFormClose, onCandidateCreate,
+} = useSessionItemForm({
+  searchInputRef, showToast, _configPayload, _walkRegister, _restartIfContinuous,
+  openConfirm: (...a) => openConfirm(...a), onUnhideItem: (...a) => onUnhideItem(...a),
+})
 
 // ── タップ連続入力（品目タップで確定→自動で次の品目を開く。音声/文字検索は対象外）──
 // 連続入力は常にON（User決定 2026-10-17）。表を上から順に回る作業なので、確定したら次の品目を開く。
