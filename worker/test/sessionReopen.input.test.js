@@ -32,4 +32,10 @@ describe('reopenInventoryPayload の読み方', () => {
     const snap = { participants: [{ name: 'B', items: 'ab' }, { name: 'A', items: [{ item: 'x' }] }], items: [{ item: 'x', qty: 1 }] }
     expect(P(snap).inventory.x.enteredBy).toBe('A')
   })
+  it('参加者・品目の並びが配列でなければ空として扱う（投げない）', () => {
+    for (const participants of [5, { a: 1 }, true]) {
+      expect(P({ participants, items: [{ item: 'x', qty: 1, at: 10 }] }).inventory).toEqual({ x: { qty: 1, unit: '', enteredBy: '', updatedAt: 10 } })
+    }
+    expect(P({ participants: [{ name: 'A', items: 7 }], items: { length: 1 } }).inventory).toEqual({})
+  })
 })

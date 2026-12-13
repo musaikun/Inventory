@@ -23,11 +23,14 @@ const DAY_MS = 86400_000
 function _deny(status, code, error) { return { _status: status, code, retryable: false, error } }
 
 /** 記録（snapshot）の数から、進行中の在庫の控え（store_inventory の形）を作る */
+// 並びが配列でなければ空（記録はサーバーが作るので普段は配列。崩れた記録で投げて 500 にしない）
+const _arr = v => (Array.isArray(v) ? v : [])
+
 export function reopenInventoryPayload(sessionId, snap, asOfMs, nowMs) {
   const byItem = new Map()
-  for (const p of snap?.participants ?? []) for (const it of p?.items ?? []) if (it?.item) byItem.set(it.item, p.name ?? '')
+  for (const p of _arr(snap?.participants)) for (const it of _arr(p?.items)) if (it?.item) byItem.set(it.item, p.name ?? '')
   const inventory = {}, recountFlags = {}, notes = {}
-  for (const it of snap?.items ?? []) {
+  for (const it of _arr(snap?.items)) {
     if (!it?.item) continue
     const at = Number(it.at) > 0 ? Math.min(Number(it.at), asOfMs) : asOfMs
     if (typeof it.qty === 'number') inventory[it.item] = { qty: it.qty, unit: it.unit ?? '', enteredBy: byItem.get(it.item) ?? '', updatedAt: at }
