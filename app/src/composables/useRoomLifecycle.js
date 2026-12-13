@@ -19,87 +19,13 @@ import { shopCode, noteAuthInvalidated } from './useStore.js'
 import { deviceName } from './useDeviceId.js'
 import { sessionMode } from './sessionScreenState.js'
 
-export function useRoomLifecycle({
-  currentView, showChat, showSync, guestReported, practiceMode, actNoun, continuousMode, onForceStop,
-  _goHomeMain, _buildCompletionRequest, _flushDebouncedSavesToQueue, _saveDraft, showToast,
-}) {
+// セッションの終わり（完了・中断）と、まとめ役の新しい棚卸。flags.hostCompletedLeave は退出のトーストを出し分ける印
+function _registerSessionEnded({ showToast, practiceMode, actNoun, _buildCompletionRequest }, flags, guestDone, _closeCompletedByOther) {
   const {
-    pendingSession, isCompleting: completing, completionBusy, complete: completeSessionD1,
-    captureLifecycle, isLifecycleStale, clear: clearSession,
+    pendingSession, isCompleting: completing, completionBusy, complete: completeSessionD1, captureLifecycle, isLifecycleStale,
   } = useSession()
-  const { inventory, isCompleted, reset } = useInventory()
-  const { clearConfig } = useConfig()
-  const { isActive: syncActive, isHost: syncIsHost, leaveRoom } = useSync()
-
-  // ゲスト: ホストが完了してルームが閉じた { noun, name, count }
-  const guestDone = ref(null)
-
-  // 解散の片付けはトーストを読ませてから行うため 3.5 秒遅らせる。
-  // **その間に別セッション開始・アカウント切替が起きうる。** 無条件に実行すると、
-  // 旧ルームのタイマーが現在の作業（session・入力・画面）を消す（再レビュー2 §3）。
-  let _dissolvedTimer = null
-  setDissolvedCallback(() => {
-    showChat.value = false
-    showSync.value = false
-    const selfDissolved = _consumeSelfDissolve()
-    if (!selfDissolved) {
-      showToast('セッションが破棄されました', 4000, 'error')
-      // セッション世代だけでは足りない。**同じ pendingSession のまま新しいルームを作る**
-      // 経路（SyncModal は `begin()` を呼ばない）では世代が変わらず、旧ルームのタイマーが
-      // 新ルームで使用中のセッション・在庫を消せる。同期接続の世代も併せて確認する。
-      const origin     = captureLifecycle()
-      const connection = captureSyncConnection()
-      clearTimeout(_dissolvedTimer)
-      _dissolvedTimer = setTimeout(() => {
-        _dissolvedTimer = null
-        if (isLifecycleStale(origin) || isSyncConnectionStale(connection)) {
-          console.warn('[App] dissolved cleanup skipped; the session or connection changed while waiting')
-          return
-        }
-        clearSession()
-        reset()
-        clearAuditLog()
-        currentView.value = 'landing'
-      }, 3500)
-    } else {
-      showToast('招待が終わりました', 2500)
-    }
-  })
-  let _hostCompletedLeave = false
-  // 自分（このホスト）が起こした解散を示すマーカー。**boolean にしてはいけない。**
-  // 実 Worker の WS 解散（worker/src/RoomDO.js の `case 'dissolve'`）は
-  // **送信元ホストを dissolved 通知から除外する**ため、正常に解散できても
-  // このコールバックは呼ばれない。解散を中止（connection_changed）した場合も同じ。
-  // boolean だと true が残り続け、その後に別ルームへゲスト参加してそのルームが
-  // 解散されたとき「自分が解散した」と誤認し、session・在庫の片付けを飛ばす
-  // （別店舗のゲストデータが画面とメモリに残る。再レビュー6 §1）。
-  // 接続世代に紐づけて、新しい接続を張った時点で自動的に失効させる。
-  let _selfDissolveToken = null
-  function _markSelfDissolve()  { _selfDissolveToken = captureSyncConnection() }
-  function _clearSelfDissolve() { _selfDissolveToken = null }
-  // 消費は1回だけ。**同じ接続で**届いた通知だけを「自分の解散」として扱う。
-  function _consumeSelfDissolve() {
-    const token = _selfDissolveToken
-    _selfDissolveToken = null
-    return !!token && !isSyncConnectionStale(token)
-  }
-
-  setGuestLeaveCallback((reason) => {
-    showSync.value = false
-    showChat.value = false
-    clearSession()
-    reset()
-    clearConfig()
-    clearAuditLog()
-    guestReported.value = false
-    if (reason === 'guests_closed') {
-      showToast('まとめ役がゲストの受付を止めたため、退室しました', 5000, 'warning')
-    } else if (!_hostCompletedLeave) {
-      showToast('退出しました', 2500, 'leave')
-    }
-    _hostCompletedLeave = false
-    currentView.value = 'landing'
-  })
+  const { inventory, isCompleted } = useInventory()
+  const { isHost: syncIsHost, leaveRoom } = useSync()
   setSessionEndedCallback(async (status, sessionId) => {
     // ホスト自身の完了処理が走っている最中に自分の session_ended を受けても、
     // useSession が実行中の1本へ合流させるので完了要求は増えない。
@@ -159,7 +85,7 @@ export function useRoomLifecycle({
         name: deviceName.value || '',
         count: sessionMode.value === 'order' ? null : Object.values(inventory).filter(e => e?.localEntry).length,
       }
-      _hostCompletedLeave = true
+      flags.hostCompletedLeave = true
       leaveRoom()
     } else {
       const msg = status === 'completed' ? '棚卸セッションが完了しました ✓' : 'セッションが中断されました'
@@ -167,28 +93,18 @@ export function useRoomLifecycle({
     }
   })
 
-  // ほかの人が完了したセッションを、この端末で閉じる。完了の記録はサーバーにあり、ホームの履歴で見える
-  function _closeCompletedByOther() {
-    const noun = actNoun.value
-    _hostCompletedLeave = true
-    if (syncActive.value) leaveRoom()
-    if (continuousMode.value) onForceStop()
-    clearSession()
-    reset()
-    clearAuditLog()
-    showSync.value = false
-    showChat.value = false
-    showToast(`${noun}が完了しました ✓`, 4000, 'join')
-    _goHomeMain()
-    sessionMode.value = 'stock'
-  }
-
   setNewSessionStartedCallback(() => {
     showToast('まとめ役が新しい棚卸を開始したため退室します', 4000, 'warning')
-    _hostCompletedLeave = true
+    flags.hostCompletedLeave = true
     leaveRoom()
   })
+}
 
+// アカウントの切り替え・失効
+function _registerAccountEnd({ currentView, _flushDebouncedSavesToQueue, _saveDraft, showToast }, flags) {
+  const { pendingSession, clear: clearSession } = useSession()
+  const { reset } = useInventory()
+  const { isActive: syncActive, leaveRoom } = useSync()
   // 別アカウントでログイン/登録したとき、前アカウントのローカルデータを全消去する
   // （品目マスタ・棚卸・発注・入出庫・履歴等がアカウント境界を越えて見える漏洩を防ぐ）
   setAccountResetHandler(() => {
@@ -218,13 +134,114 @@ export function useRoomLifecycle({
     const lostShop = noteAuthInvalidated(shopCode.value)
     _flushDebouncedSavesToQueue(lostShop)
     _saveDraft(pendingSession.value?.id)
-    if (syncActive.value) { _hostCompletedLeave = true; leaveRoom() }
+    if (syncActive.value) { flags.hostCompletedLeave = true; leaveRoom() }
     clearAuthLocal()
     // pendingSession / 入力値は残す。同じ店舗へ戻れば同じセッションを完了し直せる。
     showToast('別の端末でログインされたため、この端末からはログアウトしました。入力内容はこの端末に残しています', 7000, 'warning')
     currentView.value = 'landing'
     console.warn('[App] auth invalidated; work preserved for shop:', lostShop)
   })
+}
+
+// 自分（このホスト）が起こした解散を示すマーカー。**boolean にしてはいけない。**
+// 実 Worker の WS 解散（worker/src/RoomDO.js の `case 'dissolve'`）は
+// **送信元ホストを dissolved 通知から除外する**ため、正常に解散できても
+// このコールバックは呼ばれない。解散を中止（connection_changed）した場合も同じ。
+// boolean だと true が残り続け、その後に別ルームへゲスト参加してそのルームが
+// 解散されたとき「自分が解散した」と誤認し、session・在庫の片付けを飛ばす
+// （別店舗のゲストデータが画面とメモリに残る。再レビュー6 §1）。
+// 接続世代に紐づけて、新しい接続を張った時点で自動的に失効させる。
+function _selfDissolveMarker() {
+  let token = null
+  return {
+    mark: () => { token = captureSyncConnection() },
+    clear: () => { token = null },
+    // 消費は1回だけ。**同じ接続で**届いた通知だけを「自分の解散」として扱う。
+    consume: () => { const t = token; token = null; return !!t && !isSyncConnectionStale(t) },
+  }
+}
+
+export function useRoomLifecycle(d) {
+  const {
+    currentView, showChat, showSync, guestReported, actNoun, continuousMode, onForceStop, _goHomeMain, showToast,
+  } = d
+  const { captureLifecycle, isLifecycleStale, clear: clearSession } = useSession()
+  const { reset } = useInventory()
+  const { clearConfig } = useConfig()
+  const { isActive: syncActive, leaveRoom } = useSync()
+
+  const { mark: _markSelfDissolve, clear: _clearSelfDissolve, consume: _consumeSelfDissolve } = _selfDissolveMarker()
+
+  // ゲスト: ホストが完了してルームが閉じた { noun, name, count }
+  const guestDone = ref(null)
+
+  // 解散の片付けはトーストを読ませてから行うため 3.5 秒遅らせる。
+  // **その間に別セッション開始・アカウント切替が起きうる。** 無条件に実行すると、
+  // 旧ルームのタイマーが現在の作業（session・入力・画面）を消す（再レビュー2 §3）。
+  let _dissolvedTimer = null
+  setDissolvedCallback(() => {
+    showChat.value = false
+    showSync.value = false
+    const selfDissolved = _consumeSelfDissolve()
+    if (!selfDissolved) {
+      showToast('セッションが破棄されました', 4000, 'error')
+      // セッション世代だけでは足りない。**同じ pendingSession のまま新しいルームを作る**
+      // 経路（SyncModal は `begin()` を呼ばない）では世代が変わらず、旧ルームのタイマーが
+      // 新ルームで使用中のセッション・在庫を消せる。同期接続の世代も併せて確認する。
+      const origin     = captureLifecycle()
+      const connection = captureSyncConnection()
+      clearTimeout(_dissolvedTimer)
+      _dissolvedTimer = setTimeout(() => {
+        _dissolvedTimer = null
+        if (isLifecycleStale(origin) || isSyncConnectionStale(connection)) {
+          console.warn('[App] dissolved cleanup skipped; the session or connection changed while waiting')
+          return
+        }
+        clearSession()
+        reset()
+        clearAuditLog()
+        currentView.value = 'landing'
+      }, 3500)
+    } else {
+      showToast('招待が終わりました', 2500)
+    }
+  })
+  // 退出のトーストを出し分ける印（まとめ役の完了・新しい棚卸・失効で退出したときは「退出しました」を出さない）
+  const flags = { hostCompletedLeave: false }
+  _registerSessionEnded(d, flags, guestDone, _closeCompletedByOther)
+  _registerAccountEnd(d, flags)
+
+  setGuestLeaveCallback((reason) => {
+    showSync.value = false
+    showChat.value = false
+    clearSession()
+    reset()
+    clearConfig()
+    clearAuditLog()
+    guestReported.value = false
+    if (reason === 'guests_closed') {
+      showToast('まとめ役がゲストの受付を止めたため、退室しました', 5000, 'warning')
+    } else if (!flags.hostCompletedLeave) {
+      showToast('退出しました', 2500, 'leave')
+    }
+    flags.hostCompletedLeave = false
+    currentView.value = 'landing'
+  })
+  // ほかの人が完了したセッションを、この端末で閉じる。完了の記録はサーバーにあり、ホームの履歴で見える
+  function _closeCompletedByOther() {
+    const noun = actNoun.value
+    flags.hostCompletedLeave = true
+    if (syncActive.value) leaveRoom()
+    if (continuousMode.value) onForceStop()
+    clearSession()
+    reset()
+    clearAuditLog()
+    showSync.value = false
+    showChat.value = false
+    showToast(`${noun}が完了しました ✓`, 4000, 'join')
+    _goHomeMain()
+    sessionMode.value = 'stock'
+  }
 
   onUnmounted(() => {
     clearTimeout(_dissolvedTimer)
