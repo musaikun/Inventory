@@ -100,3 +100,20 @@ export interface WorkSessionRow {
   last_seen_at: string
   closed_at: string | null
 }
+
+/** session_audit（0017・0038）。棚卸の操作ログの1行 */
+export interface SessionAuditRow {
+  id: string
+  shop_code: string
+  session_id: string
+  item_name: string
+  action: string
+  delta: number | null
+  total_qty: number | null
+  unit: string
+  entered_by: string
+  entered_by_id: string
+  at: number
+  created_at: string
+  item_id: string | null
+}

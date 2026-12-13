@@ -9,7 +9,7 @@
     "shared/taskRights.ts",
     "worker/src/RoomDO.js",
     "worker/src/StoreFeedDO.js",
-    "worker/src/auditSeal.js",
+    "worker/src/auditSeal.ts",
     "worker/src/authHandler.js",
     "worker/src/changeLog.js",
     "worker/src/configGuard.ts",
