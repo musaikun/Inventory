@@ -315,7 +315,6 @@
   "worker/src/index.js",
   "worker/src/itemIdBackfill.js",
   "worker/src/ledgerSeal.js",
-  "worker/src/moneyGuard.js",
   "worker/src/ownerHandler.js",
   "worker/src/pastImport.js",
   "worker/src/presenceHandler.js",

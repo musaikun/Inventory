@@ -10,11 +10,14 @@
  * 端末は `unitPrice != null` などで判定しているので、null なら「金額なし」として動く。
  */
 
-const _obj = v => (v && typeof v === 'object' && !Array.isArray(v) ? v : null)
-const _arr = v => (Array.isArray(v) ? v : [])
+/** 届いた JSON の物（配列でない）。中身は確かめる前 */
+type Obj = { readonly [k: string]: unknown }
+const _isObj = (v: unknown): v is Obj => !!v && typeof v === 'object' && !Array.isArray(v)
+const _obj = (v: unknown): Obj | null => (_isObj(v) ? v : null)
+const _arr = (v: unknown): readonly unknown[] => (Array.isArray(v) ? v : [])
 
 /** config から単価を落としたコピー */
-export function stripConfigMoney(config) {
+export function stripConfigMoney(config: unknown): unknown {
   const c = _obj(config)
   if (!c) return config
   // 品目ごとのまとまり（items・ITEM-001 I-4b）にも単価が入るので、まとまりごと落とす（端末が表から作り直す）
@@ -23,7 +26,7 @@ export function stripConfigMoney(config) {
 }
 
 /** 金額を見られない人の config 保存: 単価は送られてきた値を採らず、前の値のまま残す */
-export function restoreConfigMoney(prev, next) {
+export function restoreConfigMoney(prev: unknown, next: unknown): unknown {
   const n = _obj(next)
   if (!n) return next
   // 単価の無いまとまり（items）は保存しない。単価を見られる人の次の保存で作り直される
@@ -32,16 +35,16 @@ export function restoreConfigMoney(prev, next) {
 }
 
 /** 履歴スナップショット（GET /history の1件）から金額を落としたコピー */
-export function stripSnapshotMoney(snap) {
+export function stripSnapshotMoney(snap: unknown): unknown {
   const s = _obj(snap)
   if (!s) return snap
-  const out = { ...s, totalValue: null }
-  if (Array.isArray(s.items)) out.items = s.items.map(it => (_obj(it) ? { ...it, unitPrice: null, subtotal: null } : it))
+  const out: Record<string, unknown> = { ...s, totalValue: null }
+  if (Array.isArray(s.items)) out.items = s.items.map((it: unknown) => (_isObj(it) ? { ...it, unitPrice: null, subtotal: null } : it))
   if (Array.isArray(s.participants)) {
-    out.participants = s.participants.map(p => {
-      if (!_obj(p)) return p
-      const q = { ...p, totalValue: null }
-      if (Array.isArray(p.items)) q.items = p.items.map(it => (_obj(it) ? { ...it, subtotal: null } : it))
+    out.participants = s.participants.map((p: unknown) => {
+      if (!_isObj(p)) return p
+      const q: Record<string, unknown> = { ...p, totalValue: null }
+      if (Array.isArray(p.items)) q.items = p.items.map((it: unknown) => (_isObj(it) ? { ...it, subtotal: null } : it))
       return q
     })
   }
@@ -49,16 +52,17 @@ export function stripSnapshotMoney(snap) {
 }
 
 /** 明細（GET /sessions/:id/lines）から金額を落としたコピー */
-export function stripLinesMoney(result) {
+export function stripLinesMoney(result: unknown): unknown {
   const r = _obj(result)
   if (!r || r._status) return result
-  const out = { ...r, totalValue: null }
-  if (Array.isArray(r.lines)) out.lines = r.lines.map(l => (_obj(l) ? { ...l, unitPrice: null, subtotal: null } : l))
+  const out: Record<string, unknown> = { ...r, totalValue: null }
+  if (Array.isArray(r.lines)) out.lines = r.lines.map((l: unknown) => (_isObj(l) ? { ...l, unitPrice: null, subtotal: null } : l))
   return out
 }
 
-const _sameQty = (a, b) => (a ?? null) === (b ?? null)
-const _lineValue = (qty, price) => (qty != null && price != null ? Math.round(qty * price) : null)
+const _sameQty = (a: unknown, b: unknown): boolean => (a ?? null) === (b ?? null)
+// Number() は * と同じく数にしてから掛ける（JSON に BigInt は来ない）
+const _lineValue = (qty: unknown, price: unknown): number | null => (qty != null && price != null ? Math.round(Number(qty) * Number(price)) : null)
 
 /**
  * 金額を見られない人の履歴保存: 金額は前の版（サーバーにある版）から戻す。
@@ -71,15 +75,15 @@ const _lineValue = (qty, price) => (qty != null && price != null ? Math.round(qt
  * - 参加者別の金額は、名前と品目名で前の版の値を戻す。
  * 前の版が無ければ、金額はすべて null（送られてきた値は採らない）。
  */
-export function restoreSnapshotMoney(prev, next) {
+export function restoreSnapshotMoney(prev: unknown, next: unknown): unknown {
   const n = _obj(next)
   if (!n) return next
-  const p = _obj(prev) ?? {}
-  const prevItems = new Map(_arr(p.items).filter(_obj).map(it => [it.item, it]))
+  const p: Obj = _obj(prev) ?? {}
+  const prevItems = new Map(_arr(p.items).filter(_isObj).map(it => [it.item, it]))
 
   let changed = false
-  const items = Array.isArray(n.items) ? n.items.map(it => {
-    if (!_obj(it)) return it
+  const items: unknown = Array.isArray(n.items) ? n.items.map((it: unknown) => {
+    if (!_isObj(it)) return it
     const before = prevItems.get(it.item)
     const unitPrice = before?.unitPrice ?? null
     const same = !!before && _sameQty(before.qty, it.qty)
@@ -89,29 +93,29 @@ export function restoreSnapshotMoney(prev, next) {
   }) : n.items
   if (_arr(n.items).length !== prevItems.size) changed = true
 
-  let totalValue
+  let totalValue: unknown
   if (!changed) {
     totalValue = p.totalValue ?? null
   } else {
     let total = 0, has = false
     for (const it of _arr(items)) {
       // 数でない小計（崩れた前の版の文字など）は足さない。足すと文字のつなぎになる（"0100100"）
-      if (_obj(it) && it.qty != null && typeof it.subtotal === 'number') { total += it.subtotal; has = true }
+      if (_isObj(it) && it.qty != null && typeof it.subtotal === 'number') { total += it.subtotal; has = true }
     }
     totalValue = has ? total : null
   }
 
-  const out = { ...n, totalValue }
+  const out: Record<string, unknown> = { ...n, totalValue }
   if (Array.isArray(n.items)) out.items = items
   if (Array.isArray(n.participants)) {
-    const prevPeople = new Map(_arr(p.participants).filter(_obj).map(x => [x.name, x]))
-    out.participants = n.participants.map(x => {
-      if (!_obj(x)) return x
+    const prevPeople = new Map(_arr(p.participants).filter(_isObj).map(x => [x.name, x]))
+    out.participants = n.participants.map((x: unknown) => {
+      if (!_isObj(x)) return x
       const before = prevPeople.get(x.name)
-      const beforeItems = new Map(_arr(before?.items).filter(_obj).map(it => [it.item, it]))
-      const q = { ...x, totalValue: before?.totalValue ?? null }
+      const beforeItems = new Map(_arr(before?.items).filter(_isObj).map(it => [it.item, it]))
+      const q: Record<string, unknown> = { ...x, totalValue: before?.totalValue ?? null }
       if (Array.isArray(x.items)) {
-        q.items = x.items.map(it => (_obj(it) ? { ...it, subtotal: beforeItems.get(it.item)?.subtotal ?? null } : it))
+        q.items = x.items.map((it: unknown) => (_isObj(it) ? { ...it, subtotal: beforeItems.get(it.item)?.subtotal ?? null } : it))
       }
       return q
     })
