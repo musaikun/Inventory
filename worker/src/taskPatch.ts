@@ -9,6 +9,7 @@
 // changed の無い古い端末の送信は、これまでどおり丸ごと（index.js がこのモジュールを通さない）。
 
 import type { TaskRow } from './d1Rows.js'
+import { objField } from './unknownField.js'
 
 /** 端末が変えられる項目。いっしょに動く項目は1つにまとめて扱う（担当の人・済みにした人） */
 const GROUPS: Record<string, readonly string[]> = {
@@ -21,9 +22,6 @@ const GROUPS: Record<string, readonly string[]> = {
 }
 /** 競合（同じところを別の人が先に直していた）を見る項目。担当・済みは誰がしたかが別に残るので見ない */
 const WATCH: readonly (keyof TaskBody)[] = ['text', 'date', 'dueTime', 'endTime', 'category', 'visibility', 'waitNote', 'deadline', 'steps', 'note']
-
-/** 届いた値の項目。物でなければ無い（文字・数の上に id などは無いので、v?.id と同じ） */
-const _field = (v: unknown, k: string): unknown => (typeof v === 'object' && v !== null ? Reflect.get(v, k) : undefined)
 
 const _steps = (v: unknown): unknown[] => {
   let a: unknown = v
@@ -77,7 +75,7 @@ export function taskRowToBody(row: TaskBodyRow): TaskBody {
 }
 
 const _norm = (k: string, v: unknown): string | null => {
-  if (k === 'steps') return JSON.stringify(_steps(v).map(s => [String(_field(s, 'id') ?? ''), String(_field(s, 'text') ?? '').trim(), !!_field(s, 'done')]))
+  if (k === 'steps') return JSON.stringify(_steps(v).map(s => [String(objField(s, 'id') ?? ''), String(objField(s, 'text') ?? '').trim(), !!objField(s, 'done')]))
   if (v === undefined || v === null || v === '') return null
   return typeof v === 'string' ? v.trim() : JSON.stringify(v)
 }
@@ -97,19 +95,19 @@ export function mergeTaskPatch(
 ): { body: Record<string, unknown>, conflicts: string[] } {
   const cur = taskRowToBody(row)
   const keys = new Set<string>()
-  const changed = _field(body, 'changed')
+  const changed = objField(body, 'changed')
   // 項目の名前は文字にして引く（表の鍵はもともと文字に変わる）
   for (const k of Array.isArray(changed) ? changed : []) for (const g of GROUPS[String(k)] ?? []) keys.add(g)
   const merged: Record<string, unknown> = { ...cur }
-  for (const k of keys) merged[k] = _field(body, k) ?? null
-  if (_field(body, 'restore') === true) { merged.restore = true; merged.deletedAt = null }
-  const pushEndpoint = _field(body, 'pushEndpoint')
+  for (const k of keys) merged[k] = objField(body, k) ?? null
+  if (objField(body, 'restore') === true) { merged.restore = true; merged.deletedAt = null }
+  const pushEndpoint = objField(body, 'pushEndpoint')
   if (typeof pushEndpoint === 'string') merged.pushEndpoint = pushEndpoint
   merged.updatedAt = serverUpdatedAt(row.updated_at, nowIso)
-  const rawBase = _field(body, 'base')
+  const rawBase = objField(body, 'base')
   const base = rawBase && typeof rawBase === 'object' ? rawBase : null
   const conflicts = base
-    ? WATCH.filter(k => keys.has(k) && k in base && _norm(k, Reflect.get(base, k)) !== _norm(k, cur[k]) && _norm(k, _field(body, k)) !== _norm(k, cur[k]))
+    ? WATCH.filter(k => keys.has(k) && k in base && _norm(k, Reflect.get(base, k)) !== _norm(k, cur[k]) && _norm(k, objField(body, k)) !== _norm(k, cur[k]))
     : []
   return { body: merged, conflicts }
 }

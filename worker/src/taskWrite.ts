@@ -3,6 +3,7 @@
 import { canComplete, canUndo, canEdit, canRemove, redoDoneAt, undoKeep, isAutoTask } from '../../shared/taskRights.js'
 import { jstDateKey } from '../../shared/dateKey.js'
 import type { TaskRow } from './d1Rows.js'
+import { objField } from './unknownField.js'
 
 /** taskWriteCheck が見る tasks の列（index.js の SELECT に含まれる） */
 export type TaskWriteRow = Pick<TaskRow, 'id' | 'created_by' | 'created_by_id' | 'assign_mode' | 'assignee_id' | 'done_at' | 'done_by_id'
@@ -47,9 +48,6 @@ export interface TaskWriteResult {
   keepPrev?: { prevDoneAt: string | null | undefined, prevDoneById: string | null } | null
 }
 
-/** 届いた値の項目。物でなければ無い（文字・数の上に id などは無いので、x?.id と同じ） */
-const _field = (v: unknown, k: string): unknown => (typeof v === 'object' && v !== null ? Reflect.get(v, k) : undefined)
-
 /** 「その日」は日本時間の日付（店は日本。端末の日付とは日付が変わる前後だけずれうる） */
 export const dayJst = (iso: string | null | undefined): string => {
   const t = Date.parse(iso || '')
@@ -59,7 +57,7 @@ export const dayJst = (iso: string | null | undefined): string => {
 const _stepsOf = (v: unknown): [string, string, boolean][] => {
   let a: unknown = v
   if (typeof v === 'string') { try { a = JSON.parse(v) } catch (_) { a = [] } }
-  return Array.isArray(a) ? a.map((x: unknown): [string, string, boolean] => [String(_field(x, 'id') ?? ''), String(_field(x, 'text') ?? '').trim(), !!_field(x, 'done')]) : []
+  return Array.isArray(a) ? a.map((x: unknown): [string, string, boolean] => [String(objField(x, 'id') ?? ''), String(objField(x, 'text') ?? '').trim(), !!objField(x, 'done')]) : []
 }
 
 const _task = (r: TaskWriteRow) => ({

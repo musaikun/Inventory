@@ -1,6 +1,7 @@
 // エラーの記録（OBS-001・migration 0043）。端末とサーバーのエラーを自前の D1 に集める（外部サービスには送らない）。
 // 記録の失敗で本体を止めない。中身は伏せてから残す（トークン・メール・長い数字・URL の ? 以降・店舗コード）。
 import { _now } from './workerUtils.js'
+import { objField } from './unknownField.js'
 import { utcDateKey } from '../../shared/dateKey.js'
 
 export const ERROR_KEEP_DAYS = 30
@@ -17,9 +18,6 @@ export interface ClientError {
   path: string | null
   version: string | null
 }
-
-/** 届いた1件の項目。物でなければ無い（文字・数の上の message などは無いので、x?.message と同じ） */
-const _field = (x: unknown, k: string): unknown => (typeof x === 'object' && x !== null ? Reflect.get(x, k) : undefined)
 
 /** 伏せる: トークン（長い16進・英数）・メール・6桁以上の数・URL の問い合わせ・/store/<code>/ の店舗コード */
 export function scrub(s: unknown): string {
@@ -48,14 +46,14 @@ export async function fingerprint(e: ClientError): Promise<string> {
 export function normalizeErrors(list: unknown, source: string = 'app'): ClientError[] {
   const items: readonly unknown[] = Array.isArray(list) ? list : []
   return items.slice(0, MAX_ERRORS_PER_REQUEST).map((x): ClientError | null => {
-    const message = scrub(_cut(_field(x, 'message'), 500)).trim()
+    const message = scrub(_cut(objField(x, 'message'), 500)).trim()
     if (!message) return null
-    const kind = _field(x, 'kind')
+    const kind = objField(x, 'kind')
     return {
       source, kind: typeof kind === 'string' && KINDS.has(kind) ? kind : 'error', message,
-      stack: scrub(_cut(_field(x, 'stack'), 2000)) || null,
-      path: scrub(_cut(_field(x, 'path'), 200)) || null,
-      version: _cut(_field(x, 'version'), 40) || null,
+      stack: scrub(_cut(objField(x, 'stack'), 2000)) || null,
+      path: scrub(_cut(objField(x, 'path'), 200)) || null,
+      version: _cut(objField(x, 'version'), 40) || null,
     }
   }).filter((e): e is ClientError => e !== null)
 }
@@ -85,7 +83,7 @@ export async function recordErrors(db: D1Database, errors: readonly ClientError[
 
 /** 失敗しても投げない版（サーバー自身のエラーを残すときなど） */
 export async function safeRecordErrors(db: D1Database, errors: readonly ClientError[], meta?: ErrorMeta): Promise<number> {
-  try { return await recordErrors(db, errors, meta) } catch (e) { console.warn('[errors] skipped:', _field(e, 'message') ?? e); return 0 }
+  try { return await recordErrors(db, errors, meta) } catch (e) { console.warn('[errors] skipped:', objField(e, 'message') ?? e); return 0 }
 }
 
 /** 古い記録を消す（日次 cron） */

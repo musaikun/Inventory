@@ -14,6 +14,7 @@
  * 以前の端末が送ってくる設定（prefs）は読まない
  */
 import { utcDateKey } from '../../shared/dateKey.js'
+import { getField } from './unknownField.js'
 export const DEFAULT_HOUR = 9
 export const DEFAULT_PREFS = Object.freeze({
   hour: DEFAULT_HOUR,
@@ -110,9 +111,6 @@ export interface PushPayload {
 }
 const _payload = (body: string, tag: string): PushPayload => ({ title: 'pantops', body, tag, url: '/' })
 
-/** v?.[k] と同じ読み方（null・undefined は無い） */
-const _get = (v: unknown, k: string): unknown => (v == null ? undefined : Reflect.get(Object(v), k))
-
 export interface PlanInput {
   now: Date
   prefs: PushPrefs
@@ -182,19 +180,19 @@ export function planNotifications({ now, prefs, lastCompletedAt = null, staleSes
   if (prefs.orderDeadline.on) {
     const nowMin = t.hour * 60   // cron は毎時0分。この1時間に来る分を送る
     for (const s of schedules) {
-      const days = _get(s, 'days')
+      const days = getField(s, 'days')
       if (!Array.isArray(days) || !days.includes(t.dow)) continue
-      const m = /^(\d{1,2}):(\d{2})$/.exec(String(_get(s, 'deadline') ?? ''))
+      const m = /^(\d{1,2}):(\d{2})$/.exec(String(getField(s, 'deadline') ?? ''))
       if (!m) continue
       const dl = Number(m[1]) * 60 + Number(m[2])
       for (const lead of prefs.orderDeadline.mins) {
         const at = dl - lead
         if (at < 0 || at < nowMin || at >= nowMin + 60) continue
-        const name = String(_get(s, 'name') || '発注').slice(0, 30)
+        const name = String(getField(s, 'name') || '発注').slice(0, 30)
         const rem = dl - nowMin   // 送るのは毎時0分なので、残りは「決めた何時間前」より少し長いことがある
         const left = `${Math.floor(rem / 60)}時間${rem % 60 ? `${rem % 60}分` : ''}`
         out.push({
-          key: `ord:${t.key}:${_get(s, 'id') ?? name}:${lead}`,
+          key: `ord:${t.key}:${getField(s, 'id') ?? name}:${lead}`,
           payload: _payload(`「${name}」の発注の締切は ${_pad(Number(m[1]))}:${m[2]} です（あと${left}）🧾`, 'order-deadline'),
         })
       }

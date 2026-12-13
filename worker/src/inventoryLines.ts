@@ -22,6 +22,7 @@ import {
   INVENTORY_ROWS_PER_STATEMENT,
 } from './constants.js'
 import { parseQty, text, chunk, valueRows } from './validate.js'
+import { getField } from './unknownField.js'
 
 /** 完了を1要求だけに従属させる式（storeHandler の completionClaimGuard。sessions s と相関する） */
 export interface CompletionClaim {
@@ -60,9 +61,6 @@ export type InventoryLineResult =
   | { statements: D1PreparedStatement[], rows: InventoryLineRow[], itemCount: number, totalValue: number | null, error?: undefined }
   | { error: InventoryLineError, statements?: undefined, rows?: undefined, itemCount?: undefined, totalValue?: undefined }
 
-/** v?.[k] と同じ読み方（null・undefined は無い。文字・数はその値の項目を読む） */
-const _get = (v: unknown, k: string): unknown => (v == null ? undefined : Reflect.get(Object(v), k))
-
 /**
  * 棚卸完了ぶんの inventory_lines を貼り直す文を返す。
  *
@@ -94,7 +92,7 @@ export function inventoryLineStatements(
     seen.add(itemName)
 
     // 棚卸数量: 0 は正当（在庫なし）。負数・NaN・Infinity・範囲外は拒否する。
-    const qty = parseQty(_get(entry, 'qty') ?? 0, { min: 0, max: MAX_INVENTORY_QTY })
+    const qty = parseQty(getField(entry, 'qty') ?? 0, { min: 0, max: MAX_INVENTORY_QTY })
     if (qty === null) {
       return { error: { _status: 400, code: 'invalid_qty', error: `数量が不正です: ${itemName}` } }
     }
@@ -102,7 +100,7 @@ export function inventoryLineStatements(
     // 単価は分析用のnullable列。数値でなければ「単価不明」= null（金額合計から外れる）。
     // ただし有限の負数・桁外れは記録として誤りなので拒否する。
     let unitPrice: number | null = null
-    const rawPrice = _get(prices, rawName)
+    const rawPrice = getField(prices, rawName)
     if (rawPrice != null && rawPrice !== '') {
       const p = Number(rawPrice)
       if (Number.isFinite(p)) {
@@ -118,9 +116,9 @@ export function inventoryLineStatements(
 
     rows.push({
       item:  itemName,
-      itemId: _get(entry, 'itemId'),
+      itemId: getField(entry, 'itemId'),
       qty,
-      unit:  _get(entry, 'unit') == null ? null : text(_get(entry, 'unit'), MAX_UNIT_LEN),
+      unit:  getField(entry, 'unit') == null ? null : text(getField(entry, 'unit'), MAX_UNIT_LEN),
       price: unitPrice,
       value: lineValue,
     })
