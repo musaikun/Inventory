@@ -26,8 +26,20 @@ export const DEFAULT_PREFS = Object.freeze({
   orderDeadline: { on: true, mins: [60] },
 })
 
+/** 通知の設定（prefsFor の結果。テストは一部を差し替えて渡す） */
+export interface PushPrefs {
+  hour: number
+  monthEnd: { on: boolean, days: number[] }
+  gap: { on: boolean, days: number }
+  stale: { on: boolean }
+  taskDay: { on: boolean, days: number[] }
+  taskAdded: { on: boolean }
+  taskAssigned: { on: boolean }
+  orderDeadline: { on: boolean, mins: number[] }
+}
+
 /** いつも同じ設定（hour だけ人ごとに変わる） */
-export function prefsFor(hour = DEFAULT_HOUR) {
+export function prefsFor(hour: number = DEFAULT_HOUR): PushPrefs {
   const d = DEFAULT_PREFS
   return {
     hour: Number.isInteger(hour) && hour >= 0 && hour <= 23 ? hour : DEFAULT_HOUR,
@@ -43,27 +55,40 @@ export function prefsFor(hour = DEFAULT_HOUR) {
  * 例: 9:40・9:10・10:20 に最初に開く人 → 9時（いつも開く前後に届く）
  */
 export const USUAL_MIN_DAYS = 3
-export function usualHour(startedAts) {
-  const first = new Map()
+export function usualHour(startedAts: Iterable<unknown> | null | undefined): number | null {
+  const first = new Map<string, number>()
   for (const iso of startedAts ?? []) {
-    const ms = Date.parse(iso || '')
+    const ms = Date.parse(String(iso || ''))
     if (!Number.isFinite(ms)) continue
     const j = new Date(ms + 9 * 3600 * 1000)
     const key = utcDateKey(j)   // j は日本時間へずらした時刻。その UTC の暦が日本時間の日付
     const min = j.getUTCHours() * 60 + j.getUTCMinutes()
-    if (!first.has(key) || first.get(key) > min) first.set(key, min)
+    const prev = first.get(key)
+    if (prev === undefined || prev > min) first.set(key, min)
   }
   if (first.size < USUAL_MIN_DAYS) return null
   const mins = [...first.values()].sort((a, b) => a - b)
-  return Math.floor(mins[Math.floor((mins.length - 1) / 2)] / 60)
+  return Math.floor(mins[Math.floor((mins.length - 1) / 2)]! / 60)
 }
 
 // ── 日付（JST）────────────────────────────────────────────
 const JST_MS = 9 * 3600 * 1000
 const DAY_MS = 86400000
-const _pad = n => String(n).padStart(2, '0')
+const _pad = (n: number): string => String(n).padStart(2, '0')
+/** JST の暦と時刻（key は 'YYYY-MM-DD'、dayMs は JST のその日の 0時を UTC の数直線で表したもの） */
+export interface JstParts {
+  y: number
+  m: number
+  d: number
+  hour: number
+  minute: number
+  dow: number
+  key: string
+  dayMs: number
+}
+
 /** UTC の Date → JST の { y, m, d, hour, minute, dow, key:'YYYY-MM-DD', dayMs } */
-export function jstParts(now) {
+export function jstParts(now: Date): JstParts {
   const j = new Date(now.getTime() + JST_MS)
   const y = j.getUTCFullYear(), m = j.getUTCMonth() + 1, d = j.getUTCDate()
   return {
@@ -72,27 +97,44 @@ export function jstParts(now) {
     dayMs: Date.UTC(y, m - 1, d),            // JST のその日の 0時を UTC の数直線で表したもの
   }
 }
-const _keyOf = ms => { const t = new Date(ms); return `${t.getUTCFullYear()}-${_pad(t.getUTCMonth() + 1)}-${_pad(t.getUTCDate())}` }
-const _md = key => { const [, m, d] = key.split('-').map(Number); return `${m}/${d}` }
-const _dowJa = ms => '日月火水木金土'[new Date(ms).getUTCDay()]
-const _when = n => (n === 0 ? '今日' : n === 1 ? '明日' : `${n}日後`)
+const _keyOf = (ms: number): string => { const t = new Date(ms); return `${t.getUTCFullYear()}-${_pad(t.getUTCMonth() + 1)}-${_pad(t.getUTCDate())}` }
+const _md = (key: string): string => { const [, m, d] = key.split('-').map(Number); return `${m}/${d}` }
+const _dowJa = (ms: number): string => '日月火水木金土'[new Date(ms).getUTCDay()]!
+const _when = (n: number): string => (n === 0 ? '今日' : n === 1 ? '明日' : `${n}日後`)
 
-const _payload = (body, tag) => ({ title: 'pantops', body, tag, url: '/' })
+export interface PushPayload {
+  title: string
+  body: string
+  tag: string
+  url: string
+}
+const _payload = (body: string, tag: string): PushPayload => ({ title: 'pantops', body, tag, url: '/' })
 
-/**
- * いま送る通知を決める（1端末ぶん）。
- * @param {object} a
- * @param {Date}   a.now
- * @param {object} a.prefs           prefsFor の結果
- * @param {string|null} a.lastCompletedAt  最後に終えた棚卸の時刻（ISO / 'YYYY-MM-DD HH:MM:SS'）
- * @param {string[]} a.staleSessionIds     始めて1日以上・7日以内の途中の棚卸
- * @param {{date:string, text:string}[]} a.openTasks  まだ終わっていないやること（今日〜7日後）
- * @param {{id:string, name:string, days:number[], deadline:string}[]} a.schedules  発注日・締切
- * @returns {{ key: string, payload: object }[]}
- */
-export function planNotifications({ now, prefs, lastCompletedAt = null, staleSessionIds = [], openTasks = [], schedules = [] }) {
+/** v?.[k] と同じ読み方（null・undefined は無い） */
+const _get = (v: unknown, k: string): unknown => (v == null ? undefined : Reflect.get(Object(v), k))
+
+export interface PlanInput {
+  now: Date
+  prefs: PushPrefs
+  /** 最後に終えた棚卸の時刻（ISO / 'YYYY-MM-DD HH:MM:SS'） */
+  lastCompletedAt?: string | null
+  /** 始めて1日以上・7日以内の途中の棚卸 */
+  staleSessionIds?: readonly string[]
+  /** まだ終わっていないやること（今日〜7日後） */
+  openTasks?: readonly { date: string, text: string }[]
+  /** 発注日・締切（設定の orderSchedules。中身は確かめる前） */
+  schedules?: readonly unknown[]
+}
+
+export interface PlannedPush {
+  key: string
+  payload: PushPayload
+}
+
+/** いま送る通知を決める（1端末ぶん）。prefs は prefsFor の結果 */
+export function planNotifications({ now, prefs, lastCompletedAt = null, staleSessionIds = [], openTasks = [], schedules = [] }: PlanInput): PlannedPush[] {
   const t = jstParts(now)
-  const out = []
+  const out: PlannedPush[] = []
   const atHour = t.hour === prefs.hour
 
   if (atHour && prefs.monthEnd.on) {
@@ -129,7 +171,8 @@ export function planNotifications({ now, prefs, lastCompletedAt = null, staleSes
       const dateKey = _keyOf(t.dayMs + n * DAY_MS)
       const list = openTasks.filter(x => x.date === dateKey)
       if (!list.length) continue
-      const head = list[0].text.length > 40 ? list[0].text.slice(0, 40) + '…' : list[0].text
+      const first = list[0]!
+      const head = first.text.length > 40 ? first.text.slice(0, 40) + '…' : first.text
       const more = list.length > 1 ? ` ほか${list.length - 1}件` : ''
       const label = n <= 1 ? `${_when(n)}のやること` : `${_md(dateKey)}（${_when(n)}）のやること`
       out.push({ key: `task:${dateKey}:${n}`, payload: _payload(`${label}：${head}${more}`, 'task-day') })
@@ -139,18 +182,19 @@ export function planNotifications({ now, prefs, lastCompletedAt = null, staleSes
   if (prefs.orderDeadline.on) {
     const nowMin = t.hour * 60   // cron は毎時0分。この1時間に来る分を送る
     for (const s of schedules) {
-      if (!Array.isArray(s?.days) || !s.days.includes(t.dow)) continue
-      const m = /^(\d{1,2}):(\d{2})$/.exec(String(s.deadline ?? ''))
+      const days = _get(s, 'days')
+      if (!Array.isArray(days) || !days.includes(t.dow)) continue
+      const m = /^(\d{1,2}):(\d{2})$/.exec(String(_get(s, 'deadline') ?? ''))
       if (!m) continue
       const dl = Number(m[1]) * 60 + Number(m[2])
       for (const lead of prefs.orderDeadline.mins) {
         const at = dl - lead
         if (at < 0 || at < nowMin || at >= nowMin + 60) continue
-        const name = String(s.name || '発注').slice(0, 30)
+        const name = String(_get(s, 'name') || '発注').slice(0, 30)
         const rem = dl - nowMin   // 送るのは毎時0分なので、残りは「決めた何時間前」より少し長いことがある
         const left = `${Math.floor(rem / 60)}時間${rem % 60 ? `${rem % 60}分` : ''}`
         out.push({
-          key: `ord:${t.key}:${s.id ?? name}:${lead}`,
+          key: `ord:${t.key}:${_get(s, 'id') ?? name}:${lead}`,
           payload: _payload(`「${name}」の発注の締切は ${_pad(Number(m[1]))}:${m[2]} です（あと${left}）🧾`, 'order-deadline'),
         })
       }
