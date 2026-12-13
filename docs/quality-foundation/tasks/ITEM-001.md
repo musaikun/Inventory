@@ -52,7 +52,7 @@ User（2026-11-28・D-044・`enterprise-design.md` §0.7）: 品目の ID と商
 
 ### 5. Worker
 
-- 品目名を扱う: `RoomDO.js`・`storeHandler.js`・`inventoryLines.js`・`pastImport.js`・`activityHandler.js`・`moneyGuard.js`。
+- 品目名を扱う: `RoomDO.js`・`storeHandler.js`・`inventoryLines.ts`・`pastImport.js`・`activityHandler.js`・`moneyGuard.js`。
 
 ## 方針（案・User 確認待ち）
 

@@ -11,7 +11,7 @@
 //
 // まとめ方は **VALUES 形式**（`(VALUES (?,…),(?,…)) v`）。`SELECT ? AS … UNION ALL …`
 // は実D1では19項でも `too many terms in compound SELECT` で落ちる（2026-08-28計測）
-// → validate.js の valueRows()
+// → validate.ts の valueRows()
 
 import { itemIdMapJson, itemIdFromMapSql } from './itemId.js'
 import {
@@ -22,6 +22,46 @@ import {
   INVENTORY_ROWS_PER_STATEMENT,
 } from './constants.js'
 import { parseQty, text, chunk, valueRows } from './validate.js'
+
+/** 完了を1要求だけに従属させる式（storeHandler の completionClaimGuard。sessions s と相関する） */
+export interface CompletionClaim {
+  sql: string
+  binds: readonly unknown[]
+}
+
+export interface InventoryLineArgs {
+  sessionId: string
+  shopCode: string
+  takenAt: string
+  /** 品目名 → 端末の1件（中身は確かめる前）。呼び出し側が「配列でない物」だけを渡す */
+  inventory?: Readonly<Record<string, unknown>> | null
+  /** 品目名 → 単価（確かめる前） */
+  prices?: unknown
+  claim?: CompletionClaim | null
+}
+
+/** 検証済みの明細の1行 */
+export interface InventoryLineRow {
+  item: string
+  itemId: unknown
+  qty: number
+  unit: string | null
+  price: number | null
+  value: number | null
+}
+
+export interface InventoryLineError {
+  _status: 400
+  code: 'invalid_qty' | 'invalid_price'
+  error: string
+}
+
+export type InventoryLineResult =
+  | { statements: D1PreparedStatement[], rows: InventoryLineRow[], itemCount: number, totalValue: number | null, error?: undefined }
+  | { error: InventoryLineError, statements?: undefined, rows?: undefined, itemCount?: undefined, totalValue?: undefined }
+
+/** v?.[k] と同じ読み方（null・undefined は無い。文字・数はその値の項目を読む） */
+const _get = (v: unknown, k: string): unknown => (v == null ? undefined : Reflect.get(Object(v), k))
 
 /**
  * 棚卸完了ぶんの inventory_lines を貼り直す文を返す。
@@ -36,12 +76,12 @@ import { parseQty, text, chunk, valueRows } from './validate.js'
  * `rows` も返す。完了APIが表示用 snapshot を **検証済みのこの行から** 組み立てるため
  * （DATA-002 §1）。client が送った snapshot をそのまま保存すると、明細と食い違う
  * itemCount / totalValue / items を履歴として残せてしまう。
- *
- * @returns {{ statements?: object[], rows?: object[], itemCount?: number, totalValue?: number|null, error?: object }}
  */
-export function inventoryLineStatements(db, { sessionId, shopCode, takenAt, inventory, prices, claim = null }) {
-  const rows = []
-  const seen = new Set()
+export function inventoryLineStatements(
+  db: D1Database, { sessionId, shopCode, takenAt, inventory, prices, claim = null }: InventoryLineArgs,
+): InventoryLineResult {
+  const rows: InventoryLineRow[] = []
+  const seen = new Set<string>()
   let total = 0
   let hasPrices = false
 
@@ -54,15 +94,15 @@ export function inventoryLineStatements(db, { sessionId, shopCode, takenAt, inve
     seen.add(itemName)
 
     // 棚卸数量: 0 は正当（在庫なし）。負数・NaN・Infinity・範囲外は拒否する。
-    const qty = parseQty(entry?.qty ?? 0, { min: 0, max: MAX_INVENTORY_QTY })
+    const qty = parseQty(_get(entry, 'qty') ?? 0, { min: 0, max: MAX_INVENTORY_QTY })
     if (qty === null) {
       return { error: { _status: 400, code: 'invalid_qty', error: `数量が不正です: ${itemName}` } }
     }
 
     // 単価は分析用のnullable列。数値でなければ「単価不明」= null（金額合計から外れる）。
     // ただし有限の負数・桁外れは記録として誤りなので拒否する。
-    let unitPrice = null
-    const rawPrice = prices?.[rawName]
+    let unitPrice: number | null = null
+    const rawPrice = _get(prices, rawName)
     if (rawPrice != null && rawPrice !== '') {
       const p = Number(rawPrice)
       if (Number.isFinite(p)) {
@@ -78,9 +118,9 @@ export function inventoryLineStatements(db, { sessionId, shopCode, takenAt, inve
 
     rows.push({
       item:  itemName,
-      itemId: entry?.itemId,
+      itemId: _get(entry, 'itemId'),
       qty,
-      unit:  entry?.unit == null ? null : text(entry.unit, MAX_UNIT_LEN),
+      unit:  _get(entry, 'unit') == null ? null : text(_get(entry, 'unit'), MAX_UNIT_LEN),
       price: unitPrice,
       value: lineValue,
     })
@@ -90,9 +130,9 @@ export function inventoryLineStatements(db, { sessionId, shopCode, takenAt, inve
   // claim は `sessions s` と相関する EXISTS なので、1文あたり bound parameter を
   // fingerprint の1個しか増やさない（constants.js の行数計算はこれを織り込んでいる）。
   const claimSql   = claim ? ` AND ${claim.sql}` : ''
-  const claimBinds = claim ? claim.binds : []
+  const claimBinds: readonly unknown[] = claim ? claim.binds : []
 
-  const deleteBinds = [sessionId, shopCode]
+  const deleteBinds: unknown[] = [sessionId, shopCode]
   let deleteClaimSql = ''
   if (claim) {
     // DELETE には `sessions s` が無いので、非相関の EXISTS を使う。
@@ -108,7 +148,7 @@ export function inventoryLineStatements(db, { sessionId, shopCode, takenAt, inve
 
   for (const group of chunk(rows, INVENTORY_ROWS_PER_STATEMENT)) {
     const { sql: values, col } = valueRows(group.length, ['item', 'qty', 'unit', 'price', 'value'])
-    const binds = []
+    const binds: unknown[] = []
     binds.push(takenAt, itemIdMapJson(group, shopCode))  // SELECT リストの ?（文ごと2個: 日時・名前 → ID の表）
     for (const r of group) binds.push(r.item, r.qty, r.unit, r.price, r.value)
     binds.push(sessionId, shopCode, ...claimBinds)        // WHERE の ?（文ごと2〜3個）
