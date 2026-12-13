@@ -4,13 +4,13 @@ export const bugPatterns = {
   'no-restricted-syntax': ['error',
     {
       // UTC の日付になり、日本時間 0:00〜9:00 の記録が前日になる（lessons・app/src/utils/localDate.js）。
-      // どの暦の日付かを名前で選ぶ: localDateKey（端末のローカル）・utcDateKey・jstDateKey（shared/dateKey.js）
+      // どの暦の日付かを名前で選ぶ: localDateKey（端末のローカル）・utcDateKey・jstDateKey（shared/dateKey.ts）
       selector: "CallExpression[callee.property.name=/^(slice|substring|substr)$/][callee.object.type='CallExpression'][callee.object.callee.property.name='toISOString'][arguments.1.value=10]",
-      message: 'toISOString().slice(0, 10) は UTC の日付。localDateKey・utcDateKey・jstDateKey（shared/dateKey.js）から選ぶ（CODE-03）',
+      message: 'toISOString().slice(0, 10) は UTC の日付。localDateKey・utcDateKey・jstDateKey（shared/dateKey.ts）から選ぶ（CODE-03）',
     },
     {
       selector: "CallExpression[callee.property.name='split'][callee.object.type='CallExpression'][callee.object.callee.property.name='toISOString'][arguments.0.value='T']",
-      message: "toISOString().split('T') は UTC の日付。localDateKey・utcDateKey・jstDateKey（shared/dateKey.js）から選ぶ（CODE-03）",
+      message: "toISOString().split('T') は UTC の日付。localDateKey・utcDateKey・jstDateKey（shared/dateKey.ts）から選ぶ（CODE-03）",
     },
   ],
 }
