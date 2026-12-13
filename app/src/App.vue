@@ -90,6 +90,8 @@ import { useRoomLifecycle } from './composables/useRoomLifecycle.js'
 import { useLeaveSession } from './composables/useLeaveSession.js'
 import { useSessionStart } from './composables/useSessionStart.js'
 import SessionNotices from './components/SessionNotices.vue'
+import ExitConfirmSheet from './components/ExitConfirmSheet.vue'
+import NameModal from './components/NameModal.vue'
 import { useInventorySync } from './composables/useInventorySync.js'
 import { useOrderSync, ORDER_DRAFT_PREFIX } from './composables/useOrderSync.js'
 import { useRoomNotices } from './composables/useRoomNotices.js'
@@ -1270,44 +1272,17 @@ registerRestorer('view', v => { if (v === 'history' && isAuthenticated.value) op
     <!-- 未入力・数量0品目の確認（棚卸の画面にいる間だけ）-->
     <CsvExportConfirm ref="csvExport" :active="currentView === 'session'" @saved="showToast('CSVを保存しました', 2600, 'success')" />
 
-    <!-- ── 名前設定モーダル（ルーム参加前） ── -->
     <!-- 終了確認。戻るで最後の1枚まで来たときだけ出る -->
-    <div v-if="showExitConfirm" class="name-modal-overlay exit-modal-overlay" @click.self="onCancelExit">
-      <div class="name-modal-sheet" role="dialog" aria-modal="true" aria-label="アプリを終了しますか？">
-        <div class="sheet-handle"></div>
-        <div class="name-modal-title">アプリを終了しますか？</div>
-        <div class="name-modal-prev">入力した内容は保存されています</div>
-        <div class="name-modal-actions">
-          <button class="btn btn-secondary" @click="onCancelExit">キャンセル</button>
-          <button class="btn btn-primary exit-modal-ok" @click="onConfirmExit">終了する</button>
-        </div>
-      </div>
-    </div>
+    <ExitConfirmSheet v-if="showExitConfirm" @cancel="onCancelExit" @confirm="onConfirmExit" />
 
-    <div v-if="showNameModal" class="name-modal-overlay" @click.self="onCancelNameModal">
-      <div class="name-modal-sheet">
-        <div class="sheet-handle"></div>
-        <div class="name-modal-title">参加者の名前を入力してください</div>
-        <div v-if="deviceName" class="name-modal-prev">前回: {{ deviceName }}</div>
-        <input
-          class="name-modal-input"
-          :class="{ error: pendingNameError }"
-          type="text"
-          v-model="pendingName"
-          placeholder="名前（例: Aさん、田中）"
-          maxlength="20"
-          autocomplete="off"
-          spellcheck="false"
-          @input="pendingNameError = false"
-          @keyup.enter="onConfirmName"
-        />
-        <div v-if="pendingNameError" class="name-modal-error">名前を入力してください</div>
-        <div class="name-modal-actions">
-          <button class="btn btn-secondary" @click="onCancelNameModal">キャンセル</button>
-          <button class="btn btn-primary" @click="onConfirmName">参加する</button>
-        </div>
-      </div>
-    </div>
+    <!-- 名前設定モーダル（ルーム参加前） -->
+    <NameModal
+      v-if="showNameModal"
+      v-model:name="pendingName"
+      v-model:error="pendingNameError"
+      @confirm="onConfirmName"
+      @cancel="onCancelNameModal"
+    />
 
     <!-- ── グローバルモーダル（どの画面からでも開ける） ── -->
     <SettingsModal  v-if="settingsSection" :section="settingsSection" :is-guest="syncActive && !syncIsHost" :can-restore="currentView === 'session'" @close="settingsSection = null" @open-upgrade="reason => openUpgrade(reason)" @restore-inventory="onRestoreInventory" />
@@ -1415,79 +1390,6 @@ registerRestorer('view', v => { if (v === 'history' && isAuthenticated.value) op
   justify-content: center;
   line-height: 1;
   pointer-events: none;
-}
-
-/* 終了確認は、どのレイヤーが開いていても最前面に出す */
-.exit-modal-overlay { z-index: 4000; }
-.exit-modal-ok { background: var(--danger); }
-
-.name-modal-overlay {
-  position: fixed;
-  inset: 0;
-  background: rgba(0,0,0,0.5);
-  z-index: 3000;
-  display: flex;
-  align-items: flex-end;
-  justify-content: center;
-}
-
-.name-modal-sheet {
-  background: #fff;
-  border-radius: 20px 20px 0 0;
-  padding: 20px 20px 40px;
-  width: 100%;
-  max-width: 480px;
-  box-shadow: 0 -4px 24px rgba(0,0,0,0.15);
-  animation: pt-up var(--pt-dur) var(--pt-ease);   /* 下から（D-066・style.css） */
-}
-
-.name-modal-title {
-  font-size: 16px;
-  font-weight: 800;
-  color: var(--text);
-  margin-bottom: 14px;
-  text-align: center;
-}
-
-.name-modal-prev {
-  font-size: 12px;
-  color: var(--text-muted);
-  text-align: center;
-  margin-bottom: 10px;
-}
-
-.name-modal-input {
-  width: 100%;
-  padding: 14px 16px;
-  font-size: 16px;
-  font-weight: 600;
-  border: 2px solid var(--border);
-  border-radius: 12px;
-  outline: none;
-  box-sizing: border-box;
-  margin-bottom: 16px;
-  color: var(--text);
-  background: var(--bg);
-  -webkit-appearance: none;
-}
-.name-modal-input:focus { border-color: var(--primary); }
-.name-modal-input.error { border-color: var(--danger); }
-
-.name-modal-error {
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--danger);
-  margin: -10px 0 12px;
-}
-
-.name-modal-actions {
-  display: flex;
-  gap: 10px;
-}
-.name-modal-actions .btn {
-  flex: 1;
-  padding: 14px;
-  font-size: 15px;
 }
 
 /* ── 担当完了 報告済みボタン ── */
