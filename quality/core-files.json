@@ -4,7 +4,7 @@
     "shared/auditDigest.js",
     "shared/configPatch.js",
     "shared/itemId.ts",
-    "shared/ledgerHash.js",
+    "shared/ledgerHash.ts",
     "shared/permissions.js",
     "shared/taskRights.js",
     "worker/src/RoomDO.js",
