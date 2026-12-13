@@ -103,7 +103,7 @@ AGENTS.md の「型なし（TypeScript は不使用）」を変える判断に�
 | 段階 | 中身 | 完了の条件 | 確かめ方 | 戻し方 |
 |---|---|---|---|---|
 | 0a 検査（済み 2026-12-12） | §6 の検査を `.ts` に対応させる。古い版（本番の SHA）を読む検査は、**その版のツリー**から入口のファイルを探す | 製品の `.ts` が既存の検査から1つも抜けない | 一時的な入力で、500行超過・禁止の依存の向き（型の位置の `import('…')` も）・`.ts` にだけある API 呼び出し・Worker の禁止規則が検出されること。**TS の書き方**（型の注釈・`as const`・`fetchJson<T>('/x')`）を含む入力でも、経路・メッセージの種類・API 呼び出しを数え落とさないこと。CODE-02（`lintWarnings.mjs`）が `.ts` の関数の大きさの違反を数えること（parser は 0b で渡す）。代表のファイルを改名する前と後で、経路・API 呼び出し・WS のメッセージの種類の**集合**（件数だけでなく中身）が同じであること、TS 側にだけある未実装の呼び出しで関門が落ちること（JS と TS が混ざる間は、一部を読み落としても全体は0件にならないため。CDX-13）。古い JS の Worker × 新しい TS の App、新しい TS の Worker × 古い JS の App の両方で経路の突き合わせが合うこと。候補が複数・見つからない・経路が0件は失敗 | 製品の改名より前なので、この commit だけ戻せる |
-| 0b 試行（branch。App 側は済み 2026-12-13・下の「段階0b の結果」） | ・tsconfig を**動く場所ごとに4つ**（画面＝DOM、`app/src/workers/` の Web Worker、Cloudflare Worker＝workers-types、`shared/`。shared は app と worker の両方から `include`）<br>・型の宣言 `env.d.ts`（`vite/client`・`virtual:pwa-register/vue`・`*.vue`・`ImportMetaEnv` の `VITE_SYNC_WORKER_URL`・`VITE_POSTHOG_KEY`）<br>・devDeps（typescript・vue-tsc・typescript-eslint）。**依存の更新の担当（DEP-001 など）と基準の SHA・Node・lockfile をそろえてから**<br>・`typecheck` の script・`wrangler types`<br>・shared の1モジュールと、App の composable・小さな SFC を1組 TS に | 4つの tsconfig（画面・Web Worker・Cloudflare Worker・shared）それぞれにわざと型エラーを1つ入れ、対応する関門が落ちる（CDX-14）。わざと入れた lint 違反を拾う。TS にしたモジュールにわざと関数の大きさの違反を入れ、ESLint の警告と CODE-02 の数の**両方**に出る（対象のファイル・規則・command を記録。JS と Vue の警告も今までどおり数える）。App の SFC・Vitest の JS テスト・wrangler のローカル実行が同じ shared を読める。§4-3b と §4-2 の `noUncheckedIndexedAccess` が決まる | 関門すべて。**同じ job の構成・同じ区間**で基準と候補を比べ、型検査の時間と配信前の経過時間を別々に3回ずつ測る（`scripts/health/delivery.mjs`）。キャッシュの条件と SHA を記録。中央値で +30 秒を超えたら置き方を見直す（branch の値は仮の判定。0c で本番の値を確かめる） | 試行のコードを先に、道具と設定を後に戻す |
+| 0b 試行（branch。済み 2026-12-13・下の「段階0b の結果」） | ・tsconfig を**動く場所ごとに4つ**（画面＝DOM、`app/src/workers/` の Web Worker、Cloudflare Worker＝workers-types、`shared/`。shared は app と worker の両方から `include`）<br>・型の宣言 `env.d.ts`（`vite/client`・`virtual:pwa-register/vue`・`*.vue`・`ImportMetaEnv` の `VITE_SYNC_WORKER_URL`・`VITE_POSTHOG_KEY`）<br>・devDeps（typescript・vue-tsc・typescript-eslint）。**依存の更新の担当（DEP-001 など）と基準の SHA・Node・lockfile をそろえてから**<br>・`typecheck` の script・`wrangler types`<br>・shared の1モジュールと、App の composable・小さな SFC を1組 TS に | 4つの tsconfig（画面・Web Worker・Cloudflare Worker・shared）それぞれにわざと型エラーを1つ入れ、対応する関門が落ちる（CDX-14）。わざと入れた lint 違反を拾う。TS にしたモジュールにわざと関数の大きさの違反を入れ、ESLint の警告と CODE-02 の数の**両方**に出る（対象のファイル・規則・command を記録。JS と Vue の警告も今までどおり数える）。App の SFC・Vitest の JS テスト・wrangler のローカル実行が同じ shared を読める。§4-3b と §4-2 の `noUncheckedIndexedAccess` が決まる | 関門すべて。**同じ job の構成・同じ区間**で基準と候補を比べ、型検査の時間と配信前の経過時間を別々に3回ずつ測る（`scripts/health/delivery.mjs`）。キャッシュの条件と SHA を記録。中央値で +30 秒を超えたら置き方を見直す（branch の値は仮の判定。0c で本番の値を確かめる） | 試行のコードを先に、道具と設定を後に戻す |
 | 0c develop へ | 最初の `.ts` を develop に入れる commit で、型の検査を関門に入れ、AGENTS.md を直す（§3-13） | 通常の CI・develop の配信前・本番 Worker の候補の3か所で型の検査が走る | CI の結果と画面の SHA。配信までの時間を本番の値で確かめる | `git revert` |
 | A App.vue の分割（JS のまま） | §7 の順に1責務ずつ。最初の commit で App のテストを関門に入れる（§3） | 途中 800 行以下 → 最後 500 行以下。最後の commit で App のテストを関門から外す | §7「毎回確かめること」 | 1責務の commit を戻す。後の commit が依存していれば branch で逆順に戻して確かめる |
 | 1 shared | 9 ファイル | shared に `.js` が0件 | 関門すべて | `git revert`。shared の改名は両方の流れに響くので、入れる担当を1人に決める |
@@ -111,7 +111,7 @@ AGENTS.md の「型なし（TypeScript は不使用）」を変える判断に�
 | 3 重要な境界 | 下の表 | 決めた範囲の型エラー0件 | 決めた範囲のファイルを列挙し、検証していない値や違うメッセージの型を渡す誤りを型の検査が止めることを確かめる。認証・店の分離・同期・記録の unit と E2E。入口を改名した回は古い本番 Worker × 候補の App（とその逆）を試す（§4-7）：認証・再接続とセッションの分離・古い下書きの復旧・確定の記録と監査の指紋。DO のクラス名・binding・保存の形は変えない | 改名・型・参照を同じ単位で戻す。保存の形は変えないので、コードを戻せば戻る |
 | 4 閉じる | 残る JS と例外の一覧を作り、User が承認 | §4-1b | 対象の SHA・command・対象ファイル数・例外の数・CI の時間を作業記録に | 測定の追加は別に戻せる形にする |
 
-### 段階0b の結果（App 側・2026-12-13・branch `ccr-c2d9f258-svibup` の 3ecd9f5・a826c2d。develop には入れていない）
+### 段階0b の結果（2026-12-13・branch `ccr-c2d9f258-svibup`。App 側 3ecd9f5・a826c2d、Worker と shared 側 3244fcd・990a81c。develop には入れていない）
 
 - 道具: typescript **6.0.3**（`~6.0.3`）・vue-tsc 3.4・typescript-eslint 8.75。TypeScript 7.0（Go の版）は JS の API が無く、vue-tsc と typescript-eslint（6.1 未満まで）が動かないので使わない
 - 設定: `app/tsconfig.json`（画面・DOM。shared の `.ts` も含む）・`app/tsconfig.worker.json`（`src/workers/`・WebWorker）・`app/env.d.ts`。`npm run typecheck` が両方を回す。strict・`noUncheckedIndexedAccess`・`allowJs`・`checkJs: false`
@@ -119,8 +119,12 @@ AGENTS.md の「型なし（TypeScript は不使用）」を変える判断に�
 - TS にしたもの: `composables/useBusy.ts`・`BusyOverlay.vue`（`lang="ts"`）。呼び出し側の import と `vi.mock` は書き換えていない
 - わざと入れて止まったもの: 画面の `.ts` の型エラー・SFC の script と template の型エラー・Web Worker の `.ts` の型エラー（DOM の名前を使う誤りも）・JS のモジュールに無い名前の import・`.ts` の日付の規則（lint）・`.ts` の関数の大きさ（ESLint の警告と CODE-02 の数の両方）
 - 関門（手元）: build・`test:gate`（190 ファイル・1687 件）・typecheck 0件・構造・経路・docs・決まりの検査。CI は全部緑
-- 残り（Worker 側。DEP-002 の小さい更新の後）: Worker の devDeps と tsconfig（workers-types・`wrangler types`）・shared だけの tsconfig・shared の1モジュールを TS に・wrangler と Node と Web Worker の `new URL(…)` での読み方・Cloudflare Worker と shared の tsconfig にわざと型エラー・CI の標本を3回に
-- 注意: 3ecd9f5 は型を付ける前の改名（`useBusy.ts` の中身が JS のまま）を含み、その commit だけでは typecheck が通らない。develop に入れるときは commit を分け直す
+- Worker と shared: worker に typescript 6.0・typescript-eslint（DEP-002 の小さい更新 = wrangler 4.173.1 の後の版が基準）。`wrangler types` の `worker-configuration.d.ts`（約 17,000 行。Env と実行環境の型）を commit し、`wrangler types --check` で古さを見る。`worker/tsconfig.json` は DOM を入れない。`shared/tsconfig.json` はどちらの実行環境の型も入れない（両方にある名前を使うときに宣言を足す）。worker の `npm run typecheck` が「生成した型の古さ・Worker・shared だけ」を回す。shared の ESLint の設定は worker の依存から typescript-eslint を読む
+- TS にしたもの: `shared/itemId.ts`。呼び出し側（`app/src/services/itemId.js`・`worker/src/itemId.js`）の import は書き換えていない。Vitest（App・Worker）・wrangler の bundle（esbuild）・ローカルの wrangler（E2E core 40 件）が `.ts` を読む。Web Worker の `new URL('…worker.js')` も、改名して試すと Vite が `.ts` を build した（試しただけで戻した）
+- Worker と shared でわざと入れて止まったもの: Worker の `.ts` の型エラー・DOM の名前（`document`）・binding の取り違え（`env.IMAGES` を D1 として返す）・shared の型エラー（shared だけ・Worker・画面の3つの検査で）・shared で片方の環境だけの名前（`window`・`Request`）・lint（shared の日付の規則・Worker の `Math.random`）・wrangler.toml を変えて型を作り直さない（`--check` が落ちる）・関数の大きさ（CODE-02 の worker・shared の数）
+- CI の時間: App の Typecheck は 4・5・7・4 秒、Worker の Typecheck は 2 秒（ci.yml の別の手順）。App の job は 61〜93 秒で、基準の直近7回（67〜88 秒・中央値 77 秒）と同じ幅。+30 秒の目安に遠い
+- 次は 0c: 型の検査を関門に入れる（通常の CI・develop の配信前・本番 Worker の候補）。AGENTS.md の文案（§17）を入れる。TS の割合を参考値で足す（§11）
+- 注意: 3ecd9f5 は型を付ける前の改名（`useBusy.ts` の中身が JS のまま）を含み、その commit だけでは typecheck が通らない。develop に入れるとき（0c）は commit を分け直す
 
 ### 段階3 の対象（案。§16-5 で詰める）
 
@@ -297,7 +301,7 @@ App.vue が大きくなったのは、新しい機能をルートに書き足し
 | 足すもの | 時間 | 確かめ方 |
 |---|---|---|
 | App のテスト（段階A の間） | 手元で約 20 秒（12 本・124 件。b5e854a） | CI では未計測 |
-| 型の検査 | App: CI の `Typecheck` の手順で 4 秒（a826c2d・1回。App の job は 68 秒で、基準の直近7回 67〜88 秒・中央値 77 秒の幅の中）。Worker・shared は未計測 | 段階0b。標本を足す |
+| 型の検査 | App 4〜7 秒（4回）・Worker と shared 2 秒（1回）。job の時間は基準と同じ幅（段階0b の結果） | 0c で本番の値を確かめる |
 | ESLint の TS の parser・§10-2 の規則 | App の `eslint .` は手元で約3秒のまま（parser を足した後） | 段階0b |
 
 ## 13. 費用
