@@ -259,7 +259,6 @@
   "app/src/utils/accountDeletionFlow.js",
   "app/src/utils/analysisQuality.js",
   "app/src/utils/analytics.js",
-  "app/src/utils/api.js",
   "app/src/utils/appHeight.js",
   "app/src/utils/appMode.js",
   "app/src/utils/auditAction.js",
