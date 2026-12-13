@@ -171,7 +171,7 @@ DO → クライアント:   joined / update / remove / order_update / order_rem
 ```
 （2026-12-10 に `RoomDO.js` の `case` と送信 type から列挙。正は `_handleMessage`）
 
-- 端末が接続を閉じたら、DO も閉じ返す（`worker/src/wsClose.js` の `replyClose`。返さないと互換日が古い間は 1006 になりうる・CF-001）
+- 端末が接続を閉じたら、DO も閉じ返す（`worker/src/wsClose.ts` の `replyClose`。返さないと互換日が古い間は 1006 になりうる・CF-001）
 
 - 在庫の版（SYNC-005）: `joined`・`session_started`・`update`・`remove` に `rev`、送った本人には `{ type: 'rev', rev }`。下の「在庫マージ」で使う
 - 操作ログ（REC-002）: RoomDO は `audit_entry` を配るのと別に、同じ記録を D1 の `session_audit` へ書く。控え（DO storage に1件1キー `d1o:<id>`。D1 が長く落ちても値の大きさの上限に当たらない）に積み、

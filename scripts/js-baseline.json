@@ -344,6 +344,5 @@
   "worker/src/tokenRotation.js",
   "worker/src/validate.js",
   "worker/src/webPush.js",
-  "worker/src/workerUtils.js",
-  "worker/src/wsClose.js"
+  "worker/src/workerUtils.js"
 ]
