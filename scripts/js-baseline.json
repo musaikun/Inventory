@@ -320,7 +320,6 @@
   "worker/src/imageHandler.js",
   "worker/src/index.js",
   "worker/src/inventoryLines.js",
-  "worker/src/itemId.js",
   "worker/src/itemIdBackfill.js",
   "worker/src/ledgerSeal.js",
   "worker/src/moneyGuard.js",
