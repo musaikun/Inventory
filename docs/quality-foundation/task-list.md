@@ -34,7 +34,7 @@ ownerと回避策を付けてWeb公開後へ送れる候補です。正式なrel
 
 | ID | P | 状態 | 担当 | 対象 | 詳細 |
 |---|---:|---|---|---|---|
-| TS-001 | P2 | 進行中 | Claude Code | TypeScript の段階導入と App.vue の分割（D-073）。段階0（検査の .ts 対応・道具の試行・型の検査を関門へ）は済み（最初の .ts は useBusy・BusyOverlay・shared/itemId）。段階A を始めた: App のテストを関門へ・9回目（template を CSS ごと分ける）の途中、App.vue 4,901 → 1,066 行。画面の E2E は関門に入れない（§16-10）。次は段階A の続き（棚卸の画面の template と残りの受け口を分けて 500 行へ）と段階1（shared）。計画の未決は §16 | [TS-001.md](tasks/TS-001.md) |
+| TS-001 | P2 | 進行中 | Claude Code | TypeScript の段階導入と App.vue の分割（D-073）。段階0（検査の .ts 対応・道具の試行・型の検査を関門へ）は済み（最初の .ts は useBusy・BusyOverlay・shared/itemId）。段階A を始めた: App のテストを関門へ・9回目（template を CSS ごと分ける）の途中、App.vue 4,901 → 881 行。画面の E2E は関門に入れない（§16-10）。次は段階A の続き（棚卸の画面の template と残りの受け口を分けて 500 行へ）と段階1（shared）。計画の未決は §16 | [TS-001.md](tasks/TS-001.md) |
 | DOC-004 | P2 | 未着手 | 未割当 | 文書の再同期の残り。api-design・sync-spec・test-cases・README は DOC-006 で照合済み、privacy は業務データを追記（2026-12-10）。残り: test-cases にスタッフ・日誌の手動回帰を足すか、権限の無い端末が `GET /history` を呼ばないようにする（App。ログの雑音だけ） | [DOC-004.md](tasks/DOC-004.md) |
 | STD-001 | P2 | レビュー待ち | User | 開発基準の整備。フェーズ0（現状確認・過不足の洗い出し）済み。テストの基準は採用・実装済み（D-069: 関門を芯のテスト＋画面の最小確認に絞る・画面とWorkerの経路の突き合わせ・develop ＝ 本番）。AGENTS.md にも反映済み。ピンチ拡大の方針・standards の残りの章は User 判断待ち | [standards-gap-2026-12-06.md](standards-gap-2026-12-06.md) |
 | NFR-001 | P2 | レビュー待ち | User | 非機能要件の文書（`docs/non-functional.md`）。現状は実装から書いた。目標の数値など6点は User 判断待ち（文書末尾の一覧） | [non-functional.md](../non-functional.md) |
