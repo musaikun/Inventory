@@ -5,7 +5,7 @@ covers:
   - worker/src/index.js
   - worker/src/authHandler.ts
   - worker/src/storeHandler.js
-  - worker/src/staffHandler.js
+  - worker/src/staffHandler.ts
 reviewed: 2026-12-12
 ---
 

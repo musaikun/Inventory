@@ -136,6 +136,28 @@ export interface StaffRow {
   updated_at: string
 }
 
+/** staff_invites（0022・0040）。スタッフの招待（鍵はハッシュ・1回きり） */
+export interface StaffInviteRow {
+  id: string
+  shop_code: string
+  token_hash: string
+  name: string
+  role: string
+  expires_at: string
+  used_at: string | null
+  created_at: string
+  created_by: string | null
+  groups_json: string | null
+}
+
+/** staff_login_attempts（0022）。スタッフの暗証番号の失敗（店×名前×端末） */
+export interface StaffLoginAttemptRow {
+  shop_code: string
+  staff_key: string
+  device_id: string
+  attempted_at: string
+}
+
 /** auth_tokens（0002・0022・0044）。ログインのトークン（token はハッシュ。古い行は生のまま） */
 export interface AuthTokenRow {
   token: string

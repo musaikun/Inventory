@@ -13,36 +13,53 @@ import { _hashPin, verifyPinHash, extractBearerToken, tokenHash, tokenKeys, pinU
 import { LOGIN_WINDOW_MS, LOGIN_MAX_FAILS, TOKEN_EXPIRY_MS } from './constants.js'
 import { entitlement } from './entitlements.js'
 import { normalizeGroups, groupsOf, can, DEFAULT_GROUPS } from '../../shared/permissions.js'
+import { getField } from './unknownField.js'
+import type { AuthTokenRow, StaffInviteRow, StaffLoginAttemptRow, StaffRow, StoreRow } from './d1Rows.js'
 
-export const STAFF_ROLES = ['arbeit', 'shain', 'admin']
+/** トークンの持ち主（オーナーは staffId が null・role 'owner'） */
+export interface AuthCtx {
+  shopCode: string
+  staffId: string | null
+  role: string
+  name: string | null
+  /** 権限の足し引き（新しい形 { v: 2, groups } か以前の配列。permissions が読む） */
+  grants: unknown
+  isAdmin: boolean
+}
+/** 失敗の答え（ルーターが _status を HTTP の状態に読み替える） */
+interface StaffDeny { _status: number, code?: string, error: string }
+type StoreInfo = Pick<StoreRow, 'shop_code' | 'store_name' | 'plan' | 'created_at' | 'deleted_at' | 'deletion_pending_at'>
+
+export const STAFF_ROLES = ['arbeit', 'shain', 'admin'] as const
 export const INVITE_TTL_MS = 10 * 60 * 1000
 const NAME_MAX = 30
 
-const _hex = bytes => Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('')
-const _rand = n => _hex(crypto.getRandomValues(new Uint8Array(n)))
-async function _sha256(s) {
+const _hex = (bytes: Uint8Array): string => Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('')
+const _rand = (n: number): string => _hex(crypto.getRandomValues(new Uint8Array(n)))
+async function _sha256(s: string): Promise<string> {
   return _hex(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s))))
 }
-const _normName = s => String(s ?? '').normalize('NFKC').trim().replace(/\s+/g, ' ').slice(0, NAME_MAX)
-const _nameKey = s => _normName(s).toLowerCase()
+const _normName = (s: unknown): string => String(s ?? '').normalize('NFKC').trim().replace(/\s+/g, ' ').slice(0, NAME_MAX)
+const _nameKey = (s: unknown): string => _normName(s).toLowerCase()
 
 /**
  * トークンから「誰か」を引く。オーナー（staff_id なし）は role='owner'。
  * 停止・削除・承認前のスタッフのトークンは無効（null）。
  */
-export async function authContext(db, request) {
+export async function authContext(db: D1Database, request: Request): Promise<AuthCtx | null> {
   const token = extractBearerToken(request)
   if (!token) return null
   const row = await db.prepare(`
     SELECT a.shop_code, a.staff_id, s.deleted_at, s.deletion_pending_at, s.owner_name
     FROM auth_tokens a JOIN stores s ON s.shop_code = a.shop_code
     WHERE a.token IN (?, ?) AND a.expires_at > datetime('now')
-  `).bind(...await tokenKeys(token)).first()
+  `).bind(...await tokenKeys(token))
+    .first<Pick<AuthTokenRow, 'shop_code' | 'staff_id'> & Pick<StoreRow, 'deleted_at' | 'deletion_pending_at' | 'owner_name'>>()
   if (!row?.shop_code || row.deleted_at || row.deletion_pending_at) return null
   // オーナーはどの端末でも1人（ID 'owner'・名前は店に1つ。User決定 2026-10-14）
   if (!row.staff_id) return { shopCode: row.shop_code, staffId: null, role: 'owner', name: row.owner_name || null, grants: [], isAdmin: true }
   const st = await db.prepare('SELECT id, name, role, status, grants_json FROM staff WHERE id = ? AND shop_code = ?')
-    .bind(row.staff_id, row.shop_code).first()
+    .bind(row.staff_id, row.shop_code).first<Pick<StaffRow, 'id' | 'name' | 'role' | 'status' | 'grants_json'>>()
   if (!st || st.status !== 'active') return null
   return { shopCode: row.shop_code, staffId: st.id, role: st.role, name: st.name, grants: _grants(st), isAdmin: st.role === 'admin' }
 }
@@ -52,7 +69,7 @@ export async function authContext(db, request) {
  * やったことは残し、名前の後ろに印を付けるだけ。ID で結び付いた記録だけを書き換える。
  * やることは updated_at を進め、各端末が次に取り直したときに新しい名前へ揃うようにする。
  */
-async function _markDeletedInRecords(db, code, id, name, now) {
+async function _markDeletedInRecords(db: D1Database, code: string, id: string, name: string, now: string): Promise<void> {
   const label = `${name}（削除済み）`
   await db.batch([
     db.prepare('UPDATE tasks SET created_by = ?, updated_at = ? WHERE shop_code = ? AND created_by_id = ?').bind(label, now, code, id),
@@ -69,17 +86,19 @@ async function _markDeletedInRecords(db, code, id, name, now) {
 }
 
 // 管理者（店長）は店に1人（User決定 2026-10-14）。承認待ち・停止中・まだ使われていない招待も数える
-const _ADMIN_TAKEN = { _status: 409, code: 'admin_taken', error: '管理者は店に1人です。今の管理者を別の役割にしてから選んでください' }
-async function _adminTaken(db, code, exceptId = '') {
+const _ADMIN_TAKEN: StaffDeny = { _status: 409, code: 'admin_taken', error: '管理者は店に1人です。今の管理者を別の役割にしてから選んでください' }
+async function _adminTaken(db: D1Database, code: string, exceptId: string = ''): Promise<boolean> {
   const st = await db.prepare("SELECT id FROM staff WHERE shop_code = ? AND role = 'admin' AND status IN ('active','stopped','pending') AND id != ? LIMIT 1")
-    .bind(code, exceptId).first()
+    .bind(code, exceptId).first<Pick<StaffRow, 'id'>>()
   if (st) return true
   const inv = await db.prepare("SELECT id FROM staff_invites WHERE shop_code = ? AND role = 'admin' AND used_at IS NULL AND expires_at > ? LIMIT 1")
-    .bind(code, _now()).first()
+    .bind(code, _now()).first<Pick<StaffInviteRow, 'id'>>()
   return !!inv
 }
 
-async function _requireAdmin(db, request, code) {
+async function _requireAdmin(
+  db: D1Database, request: Request, code: string,
+): Promise<{ deny: StaffDeny, ctx?: undefined } | { deny?: undefined, ctx: AuthCtx }> {
   const ctx = await authContext(db, request)
   if (!ctx || ctx.shopCode !== code) return { deny: { _status: 401, error: '認証が必要です' } }
   if (!ctx.isAdmin) return { deny: { _status: 403, code: 'forbidden', error: '管理者だけができる操作です' } }
@@ -87,29 +106,34 @@ async function _requireAdmin(db, request, code) {
 }
 
 // 招待で選んだ権限のまとまり（migration 0040）。無い・読めなければ既定（在庫管理とタスク管理）
-function _inviteGrants(inv) {
-  try { const g = inv?.groups_json ? JSON.parse(inv.groups_json) : null; if (g && Array.isArray(g.groups)) return JSON.stringify(normalizeGroups(g.groups)) } catch (_) { /* 既定へ */ }
+function _inviteGrants(inv: Pick<StaffInviteRow, 'groups_json'> | null | undefined): string {
+  try { const g: unknown = inv?.groups_json ? JSON.parse(inv.groups_json) : null; const groups = getField(g, 'groups'); if (g && Array.isArray(groups)) return JSON.stringify(normalizeGroups(groups)) } catch (_) { /* 既定へ */ }
   return JSON.stringify(normalizeGroups(DEFAULT_GROUPS))
 }
-function _grants(r) {
+function _grants(r: Pick<StaffRow, 'grants_json'> | null | undefined): unknown {
   // 新しい形 { v: 2, groups } はそのまま、以前の形（足し引きの配列）は配列のまま渡す（permissions.groupsOf が読み替える）
-  try { const g = JSON.parse(r?.grants_json || '[]'); return g && typeof g === 'object' ? g : [] } catch (_) { return [] }
+  try { const g: unknown = JSON.parse(r?.grants_json || '[]'); return g && typeof g === 'object' ? g : [] } catch (_) { return [] }
 }
-const _me = st => ({ id: st.id, name: st.name, role: st.role, grants: _grants(st) })
+const _me = (st: Pick<StaffRow, 'id' | 'name' | 'role' | 'grants_json'>): { id: string, name: string, role: string, grants: unknown } => ({ id: st.id, name: st.name, role: st.role, grants: _grants(st) })
 
 /** その人がその操作をできるか（オーナー・管理者は全部） */
-export function ctxCan(ctx, perm) {
+export function ctxCan(ctx: Pick<AuthCtx, 'role' | 'grants'> | null | undefined, perm: string): boolean {
   return !!ctx && can(ctx.role, ctx.grants ?? [], perm)
 }
 
-function _staffView(r) {
+/** 管理者の一覧に出す1人 */
+export interface StaffView {
+  id: string, name: string, role: string, status: string, grants: unknown, groups: string[],
+  createdAt: string, approvedAt: string | null, lastSeenAt: string | null,
+}
+function _staffView(r: StaffRow): StaffView {
   return {
     id: r.id, name: r.name, role: r.role, status: r.status, grants: _grants(r), groups: groupsOf(r.role, _grants(r)),
     createdAt: r.created_at, approvedAt: r.approved_at ?? null, lastSeenAt: r.last_seen_at ?? null,
   }
 }
 
-async function _issueToken(db, shopCode, staffId) {
+async function _issueToken(db: D1Database, shopCode: string, staffId: string): Promise<string> {
   const token = _rand(24)
   const now = _now()
   const expires = new Date(Date.now() + TOKEN_EXPIRY_MS).toISOString()
@@ -118,23 +142,25 @@ async function _issueToken(db, shopCode, staffId) {
   return token
 }
 
-async function _storeInfo(db, code) {
+async function _storeInfo(db: D1Database, code: string): Promise<StoreInfo | null> {
   return db.prepare('SELECT shop_code, store_name, plan, created_at, deleted_at, deletion_pending_at FROM stores WHERE shop_code = ?')
-    .bind(code).first()
+    .bind(code).first<StoreInfo>()
 }
 
 // ── 管理者の操作 ───────────────────────────────────────────
 
 /** GET /store/:code/staff … スタッフと、まだ使われていない招待の一覧 */
-export async function handleStaffList(db, request, code) {
+export async function handleStaffList(
+  db: D1Database, request: Request, code: string,
+): Promise<StaffDeny | { staff: (StaffView & { lockedUntil: string | null })[], invites: { id: string, name: string, role: string, expiresAt: string }[] }> {
   const { deny } = await _requireAdmin(db, request, code)
   if (deny) return deny
   const { results: staff } = await db.prepare(
     "SELECT * FROM staff WHERE shop_code = ? AND status != 'rejected' ORDER BY created_at",
-  ).bind(code).all()
+  ).bind(code).all<StaffRow>()
   const { results: invites } = await db.prepare(
     "SELECT id, name, role, expires_at, created_at FROM staff_invites WHERE shop_code = ? AND used_at IS NULL AND expires_at > ? ORDER BY created_at DESC",
-  ).bind(code, _now()).all()
+  ).bind(code, _now()).all<Pick<StaffInviteRow, 'id' | 'name' | 'role' | 'expires_at' | 'created_at'>>()
   const locks = await _lockedUntil(db, code)
   return {
     staff: (staff ?? []).map(r => ({ ..._staffView(r), lockedUntil: locks.get(_nameKey(r.name)) ?? null })),
@@ -147,38 +173,46 @@ export async function handleStaffList(db, request, code) {
  * 失敗は端末ごとに数えるので、どれかの端末で LOGIN_MAX_FAILS 回に達していれば止まっている。
  * 解けるのは、新しいほうから数えて LOGIN_MAX_FAILS 回目の失敗が窓から外れたとき
  */
-async function _lockedUntil(db, code, nowMs = Date.now()) {
+async function _lockedUntil(db: D1Database, code: string, nowMs: number = Date.now()): Promise<Map<string, string>> {
   const since = new Date(nowMs - LOGIN_WINDOW_MS).toISOString()
   const { results } = await db.prepare(
     'SELECT staff_key, device_id, attempted_at FROM staff_login_attempts WHERE shop_code = ? AND attempted_at > ? ORDER BY attempted_at DESC',
-  ).bind(code, since).all()
-  const byDev = new Map()
+  ).bind(code, since).all<Pick<StaffLoginAttemptRow, 'staff_key' | 'device_id' | 'attempted_at'>>()
+  const byDev = new Map<string, { key: string, at: string[] }>()
   for (const r of results ?? []) {
     const k = r.staff_key + '\u0000' + r.device_id
-    if (!byDev.has(k)) byDev.set(k, { key: r.staff_key, at: [] })
-    byDev.get(k).at.push(r.attempted_at)
+    let dev = byDev.get(k)
+    if (!dev) { dev = { key: r.staff_key, at: [] }; byDev.set(k, dev) }
+    dev.at.push(r.attempted_at)
   }
-  const out = new Map()
+  const out = new Map<string, string>()
   for (const { key, at } of byDev.values()) {
     if (at.length < LOGIN_MAX_FAILS) continue
-    const until = new Date(Date.parse(at[LOGIN_MAX_FAILS - 1]) + LOGIN_WINDOW_MS).toISOString()
-    if (!out.has(key) || out.get(key) < until) out.set(key, until)
+    // 上で LOGIN_MAX_FAILS 回以上あるのを確かめた
+    const until = new Date(Date.parse(at[LOGIN_MAX_FAILS - 1]!) + LOGIN_WINDOW_MS).toISOString()
+    const cur = out.get(key)
+    if (cur === undefined || cur < until) out.set(key, until)
   }
   return out
 }
+
+/** 招待の本文（端末から・中身は確かめてから使う） */
+interface InviteBody { name?: unknown, admin?: unknown, role?: unknown, groups?: unknown }
 
 /**
  * POST /store/:code/staff/invites { name, groups?, admin? }（古い端末は { name, role }）… 招待を出す（生の鍵はこの応答でだけ返す）
  * 肩書きはやめ、招待のときに権限のまとまり（groups）を選ぶ。admin は「スタッフの管理」＝管理者（店に1人）（User 2026-12-02）
  */
-export async function handleStaffInvite(db, request, code, body) {
+export async function handleStaffInvite(
+  db: D1Database, request: Request, code: string, body: InviteBody | null | undefined,
+): Promise<StaffDeny | { invite: { id: string, name: string, role: string, expiresAt: string, token: string, groups?: unknown } }> {
   const { deny, ctx } = await _requireAdmin(db, request, code)
   if (deny) return deny
   const name = _normName(body?.name)
   const role = body?.admin === true ? 'admin'
-    : STAFF_ROLES.includes(body?.role) ? body.role
-    : Array.isArray(body?.groups) ? 'arbeit' : null
-  const groupsJson = Array.isArray(body?.groups) ? JSON.stringify(normalizeGroups(body.groups)) : null
+    : STAFF_ROLES.find(r => r === body?.role)
+    ?? (Array.isArray(body?.groups) ? 'arbeit' : null)
+  const groupsJson = Array.isArray(body?.groups) ? JSON.stringify(normalizeGroups(body?.groups)) : null
   if (!name) return { _status: 400, error: '名前を入れてください' }
   if (!role) return { _status: 400, error: '権限を選んでください' }
   if (role === 'admin' && await _adminTaken(db, code)) return _ADMIN_TAKEN
@@ -188,11 +222,11 @@ export async function handleStaffInvite(db, request, code, body) {
   await db.prepare(
     'INSERT INTO staff_invites (id, shop_code, token_hash, name, role, expires_at, created_at, created_by, groups_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
   ).bind(id, code, await _sha256(token), name, role, expiresAt, _now(), ctx.staffId ?? 'owner', groupsJson).run()
-  return { invite: { id, name, role, expiresAt, token, ...(groupsJson ? { groups: JSON.parse(groupsJson).groups } : {}) } }
+  return { invite: { id, name, role, expiresAt, token, ...(groupsJson ? { groups: getField(JSON.parse(groupsJson), 'groups') } : {}) } }
 }
 
 /** DELETE /store/:code/staff/invites/:id … 招待を取り消す */
-export async function handleStaffInviteRevoke(db, request, code, id) {
+export async function handleStaffInviteRevoke(db: D1Database, request: Request, code: string, id: string): Promise<StaffDeny | { ok: true }> {
   const { deny } = await _requireAdmin(db, request, code)
   if (deny) return deny
   await db.prepare('DELETE FROM staff_invites WHERE id = ? AND shop_code = ? AND used_at IS NULL').bind(id, code).run()
@@ -203,10 +237,12 @@ export async function handleStaffInviteRevoke(db, request, code, id) {
  * POST /store/:code/staff/:id/:action … approve / reject / stop / resume / delete / role
  * 停止・削除・断るは、その人のトークンを即座に消す。
  */
-export async function handleStaffAction(db, request, code, id, action, body = {}) {
+export async function handleStaffAction(
+  db: D1Database, request: Request, code: string, id: string, action: string, body: { role?: unknown, groups?: unknown } | null | undefined = {},
+): Promise<StaffDeny | { staff: StaffView }> {
   const { deny, ctx } = await _requireAdmin(db, request, code)
   if (deny) return deny
-  const st = await db.prepare('SELECT * FROM staff WHERE id = ? AND shop_code = ?').bind(id, code).first()
+  const st = await db.prepare('SELECT * FROM staff WHERE id = ? AND shop_code = ?').bind(id, code).first<StaffRow>()
   if (!st || st.status === 'deleted') return { _status: 404, error: 'スタッフが見つかりません' }
   if (ctx.staffId && ctx.staffId === id && ['stop', 'delete', 'role', 'grants'].includes(action)) {
     return { _status: 400, error: '自分自身は変えられません。オーナーか他の管理者に頼んでください' }
@@ -214,11 +250,11 @@ export async function handleStaffAction(db, request, code, id, action, body = {}
   const now = _now()
   // 1回の操作の書き込み（状態・トークンの取り消し・変更の記録）は1つの batch で書く（DATA-001）。
   // 以前は別々で、途中で切れると「止めたのにトークンが残る」「止めたのに記録が無い」になり得た
-  const stmts = []
-  const set = (sql, ...args) => stmts.push(db.prepare(`UPDATE staff SET ${sql}, updated_at = ? WHERE id = ? AND shop_code = ?`).bind(...args, now, id, code))
-  const dropTokens = () => stmts.push(db.prepare('DELETE FROM auth_tokens WHERE staff_id = ?').bind(id))
+  const stmts: D1PreparedStatement[] = []
+  const set = (sql: string, ...args: unknown[]): number => stmts.push(db.prepare(`UPDATE staff SET ${sql}, updated_at = ? WHERE id = ? AND shop_code = ?`).bind(...args, now, id, code))
+  const dropTokens = (): number => stmts.push(db.prepare('DELETE FROM auth_tokens WHERE staff_id = ?').bind(id))
   const actor = ctx.staffId ? { id: ctx.staffId, name: ctx.name } : { id: 'owner', name: ctx.name || 'オーナー' }
-  let after = null   // 書いた後（記録と画面のため）
+  let after: { status?: string, role?: string, grants_json?: string } | null = null   // 書いた後（記録と画面のため）
   switch (action) {
     case 'approve':
       if (st.status !== 'pending') return { _status: 409, error: '承認待ちではありません' }
@@ -246,7 +282,7 @@ export async function handleStaffAction(db, request, code, id, action, body = {}
       after = { status: 'deleted' }
       break
     case 'role': {
-      const role = STAFF_ROLES.includes(body?.role) ? body.role : null
+      const role = STAFF_ROLES.find(r => r === body?.role) ?? null
       if (!role) return { _status: 400, error: '役割を選んでください' }
       if (role === 'admin' && await _adminTaken(db, code, id)) return _ADMIN_TAKEN
       // 肩書き（社員・アルバイト）を変えてもできることは変えない: 今のまとまりを新しい形で残す
@@ -266,7 +302,7 @@ export async function handleStaffAction(db, request, code, id, action, body = {}
       return { _status: 404, error: 'Not found' }
   }
   // 変更の記録（AUDIT-001）: 誰を・どう変えたか
-  const changes = { name: [st.name, st.name] }
+  const changes: Record<string, unknown> = { name: [st.name, st.name] }
   if (after.status && st.status !== after.status) changes.status = [st.status, after.status]
   if (after.role && st.role !== after.role) changes.role = [st.role, after.role]
   if (after.grants_json !== undefined && (st.grants_json ?? null) !== after.grants_json) changes.groups = [st.grants_json ?? null, after.grants_json]
@@ -275,18 +311,19 @@ export async function handleStaffAction(db, request, code, id, action, body = {}
   if (action === 'approve') await resolveJoinTask(db, code, id, st.name, '承認しました', actor).catch(() => {})
   if (action === 'reject') await resolveJoinTask(db, code, id, st.name, 'お断りしました', actor).catch(() => {})
   if (action === 'delete') {
-    await _markDeletedInRecords(db, code, id, st.name, now).catch(e => console.warn('[staff] mark deleted failed:', e?.message ?? e))
+    await _markDeletedInRecords(db, code, id, st.name, now).catch((e: unknown) => console.warn('[staff] mark deleted failed:', getField(e, 'message') ?? e))
     if (st.status === 'pending') await resolveJoinTask(db, code, id, st.name, '取り消しました', actor).catch(() => {})
   }
-  const row = await db.prepare('SELECT * FROM staff WHERE id = ?').bind(id).first()
-  return { staff: _staffView(row) }
+  // 上で読んだ行（消しても行は残す）
+  const row = await db.prepare('SELECT * FROM staff WHERE id = ?').bind(id).first<StaffRow>()
+  return { staff: _staffView(row!) }
 }
 
 // ── 招待を受けた人（ログイン前）─────────────────────────────
 
-async function _liveInvite(db, token) {
+async function _liveInvite(db: D1Database, token: unknown): Promise<{ inv: StaffInviteRow, store: StoreInfo } | null> {
   if (typeof token !== 'string' || !/^[0-9a-f]{48}$/.test(token)) return null
-  const inv = await db.prepare('SELECT * FROM staff_invites WHERE token_hash = ?').bind(await _sha256(token)).first()
+  const inv = await db.prepare('SELECT * FROM staff_invites WHERE token_hash = ?').bind(await _sha256(token)).first<StaffInviteRow>()
   if (!inv || inv.used_at || inv.expires_at <= _now()) return null
   const store = await _storeInfo(db, inv.shop_code)
   if (!store || store.deleted_at || store.deletion_pending_at) return null
@@ -294,7 +331,9 @@ async function _liveInvite(db, token) {
 }
 
 /** GET /staff/invite?token= … 招待の中身（店の名前・名前・役割・期限） */
-export async function handleInviteInfo(db, token) {
+export async function handleInviteInfo(
+  db: D1Database, token: unknown,
+): Promise<StaffDeny | { storeName: string | null, shopCode: string, name: string, role: string, expiresAt: string }> {
   const live = await _liveInvite(db, token)
   if (!live) return { _status: 404, code: 'invite_invalid', error: 'この招待は使えません（期限切れ・使用済み・取り消し）。管理者にもう一度出してもらってください' }
   return {
@@ -304,7 +343,9 @@ export async function handleInviteInfo(db, token) {
 }
 
 /** POST /staff/join { token, name, pin } … 申請。承認を受け取るための鍵を返す */
-export async function handleStaffJoin(db, body) {
+export async function handleStaffJoin(
+  db: D1Database, body: { token?: unknown, name?: unknown, pin?: unknown } | null | undefined,
+): Promise<StaffDeny | { pendingKey: string, shopCode: string, storeName: string | null, name: string, staffId: string, assigneeId: unknown }> {
   const live = await _liveInvite(db, body?.token)
   if (!live) return { _status: 404, code: 'invite_invalid', error: 'この招待は使えません（期限切れ・使用済み・取り消し）。管理者にもう一度出してもらってください' }
   const { inv, store } = live
@@ -314,7 +355,7 @@ export async function handleStaffJoin(db, body) {
   if (bad) return { _status: 400, code: 'weak_pin', error: bad }
   const dup = await db.prepare(
     "SELECT name FROM staff WHERE shop_code = ? AND status IN ('pending','active','stopped')",
-  ).bind(inv.shop_code).all()
+  ).bind(inv.shop_code).all<Pick<StaffRow, 'name'>>()
   if ((dup.results ?? []).some(r => _nameKey(r.name) === _nameKey(name))) {
     return { _status: 409, code: 'name_taken', error: 'その名前は店ですでに使われています。名字＋名前など、見分けのつく名前にしてください' }
   }
@@ -342,9 +383,9 @@ export async function handleStaffJoin(db, body) {
 /**
  * GET /staff/pending?key= … 承認を待つ端末が聞きに来る。承認されたら1回だけトークンを渡す。
  */
-export async function handleStaffPending(db, key) {
+export async function handleStaffPending(db: D1Database, key: unknown): Promise<StaffDeny | Record<string, unknown>> {
   if (typeof key !== 'string' || !/^[0-9a-f]{48}$/.test(key)) return { _status: 404, error: 'Not found' }
-  const st = await db.prepare('SELECT * FROM staff WHERE pending_key_hash = ?').bind(await _sha256(key)).first()
+  const st = await db.prepare('SELECT * FROM staff WHERE pending_key_hash = ?').bind(await _sha256(key)).first<StaffRow>()
   if (!st) return { status: 'gone' }
   if (st.status === 'pending') return { status: 'pending' }
   if (st.status !== 'active') return { status: st.status }
@@ -358,12 +399,14 @@ export async function handleStaffPending(db, key) {
 }
 
 /** POST /auth/staff-login { shopCode, name, pin, deviceId } */
-export async function handleStaffLogin(db, body) {
+export async function handleStaffLogin(
+  db: D1Database, body: { shopCode?: unknown, name?: unknown, pin?: unknown, deviceId?: unknown } | null | undefined,
+): Promise<StaffDeny | Record<string, unknown>> {
   const shopCode = String(body?.shopCode ?? '').toUpperCase().trim()
   const name = _normName(body?.name)
   const pin = String(body?.pin ?? '').replace(/\D/g, '')
   const device = String(body?.deviceId ?? '').slice(0, 64) || 'unknown'
-  const generic = { _status: 401, error: '店舗コード・名前・暗証番号を確かめてください' }
+  const generic: StaffDeny = { _status: 401, error: '店舗コード・名前・暗証番号を確かめてください' }
   if (!shopCode || !name || !pin) return generic
   const store = await _storeInfo(db, shopCode)
   if (!store || store.deleted_at || store.deletion_pending_at) return generic
@@ -371,13 +414,13 @@ export async function handleStaffLogin(db, body) {
   const since = new Date(Date.now() - LOGIN_WINDOW_MS).toISOString()
   const fails = await db.prepare(
     'SELECT COUNT(*) AS n FROM staff_login_attempts WHERE shop_code = ? AND staff_key = ? AND device_id = ? AND attempted_at > ?',
-  ).bind(shopCode, key, device, since).first()
+  ).bind(shopCode, key, device, since).first<{ n: number }>()
   if ((fails?.n ?? 0) >= LOGIN_MAX_FAILS) {
     return { _status: 429, error: '暗証番号を5回まちがえたため、15分止めています。急ぎのときは管理者に解除してもらってください' }
   }
-  const { results } = await db.prepare("SELECT * FROM staff WHERE shop_code = ? AND status IN ('active','stopped','pending')").bind(shopCode).all()
+  const { results } = await db.prepare("SELECT * FROM staff WHERE shop_code = ? AND status IN ('active','stopped','pending')").bind(shopCode).all<StaffRow>()
   const st = (results ?? []).find(r => _nameKey(r.name) === key)
-  const fail = async () => {
+  const fail = async (): Promise<StaffDeny> => {
     await db.prepare('INSERT INTO staff_login_attempts (shop_code, staff_key, device_id, attempted_at) VALUES (?, ?, ?, ?)')
       .bind(shopCode, key, device, _now()).run().catch(() => {})
     return generic
@@ -397,23 +440,23 @@ export async function handleStaffLogin(db, body) {
 }
 
 /** POST /store/:code/staff/:id/unlock … 暗証番号の失敗で止まったのを解除（管理者） */
-export async function handleStaffUnlock(db, request, code, id) {
+export async function handleStaffUnlock(db: D1Database, request: Request, code: string, id: string): Promise<StaffDeny | { ok: true }> {
   const { deny } = await _requireAdmin(db, request, code)
   if (deny) return deny
-  const st = await db.prepare('SELECT name FROM staff WHERE id = ? AND shop_code = ?').bind(id, code).first()
+  const st = await db.prepare('SELECT name FROM staff WHERE id = ? AND shop_code = ?').bind(id, code).first<Pick<StaffRow, 'name'>>()
   if (!st) return { _status: 404, error: 'スタッフが見つかりません' }
   await db.prepare('DELETE FROM staff_login_attempts WHERE shop_code = ? AND staff_key = ?').bind(code, _nameKey(st.name)).run()
   return { ok: true }
 }
 
-async function _ownerPinUpgrade(db, code) {
+async function _ownerPinUpgrade(db: D1Database, code: string): Promise<ReturnType<typeof pinUpgradeInfo> | undefined> {
   try {
-    const row = await db.prepare('SELECT pin_digits, pin_upgrade_due FROM stores WHERE shop_code = ?').bind(code).first()
+    const row = await db.prepare('SELECT pin_digits, pin_upgrade_due FROM stores WHERE shop_code = ?').bind(code).first<Pick<StoreRow, 'pin_digits' | 'pin_upgrade_due'>>()
     return pinUpgradeInfo(row)
   } catch (_) { return undefined }   // 列が無い（migration 前）なら何も言わない
 }
 /** GET /auth/me … いまのトークンは誰か（役割の取り直し用） */
-export async function handleMe(db, request) {
+export async function handleMe(db: D1Database, request: Request): Promise<StaffDeny | Record<string, unknown>> {
   const ctx = await authContext(db, request)
   if (!ctx) return { _status: 401, error: '認証が必要です' }
   return {
@@ -434,7 +477,7 @@ export async function handleMe(db, request) {
  * - 招待: 期限（発行から10分）を過ぎて15分たったもの（使った・使わないに関わらず）
  * - 開いていた記録（段 2-5）: 90日より古いもの（店ごとの書き込みでも消すが、使われなくなった店の分をここで）
  */
-export async function cleanupStaffRecords(db, nowMs = Date.now(), retentionMs = 15 * 60_000) {
+export async function cleanupStaffRecords(db: D1Database, nowMs: number = Date.now(), retentionMs: number = 15 * 60_000): Promise<void> {
   const cutoff = new Date(nowMs - retentionMs).toISOString()
   const old = new Date(nowMs - 90 * 86400_000).toISOString()
   await db.batch([
