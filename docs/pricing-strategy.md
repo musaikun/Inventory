@@ -2,7 +2,7 @@
 summary: 料金と提供順（W1 は Free・A1 で trial と Stripe）
 status: 現行
 covers:
-  - worker/src/entitlements.js
+  - worker/src/entitlements.ts
 reviewed: 2026-12-10
 ---
 

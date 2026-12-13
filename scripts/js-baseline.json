@@ -315,7 +315,6 @@
   "worker/src/configStore.js",
   "worker/src/constants.js",
   "worker/src/credentials.js",
-  "worker/src/entitlements.js",
   "worker/src/errorLog.js",
   "worker/src/exportHandler.js",
   "worker/src/imageHandler.js",
