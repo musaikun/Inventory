@@ -106,7 +106,7 @@ export function configChanges(prev, next) {
 /**
  * 記録を足す文（本体の書き込みと同じ db.batch に載せる＝どちらか片方だけにならない・DATA-001）。
  * guard を渡すと、その SELECT が行を返すときだけ足す（本体が書かれなかった＝版が合わなかったときは足さない）。
- * @param {{ id?: string, name?: string }} actor
+ * @param {{ id?: string, name?: string } | null} actor 書いた人（定期処理の封など、人がいないときは null）
  * @param {{ target: string, targetId: string, action: string, changes: object }[]} rows
  * @param {{ sql: string, binds: any[] } | null} guard
  */
