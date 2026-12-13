@@ -33,7 +33,6 @@ import { useMovements } from './composables/useMovements.js'
 import { isAuthenticated, can, refreshMe, currentStaff } from './composables/useAuth.js'
 import ReopenMovesSheet from './components/ReopenMovesSheet.vue'
 import { useSession } from './composables/useSession.js'
-import VoiceButton from './components/VoiceButton.vue'
 import OrderSheet from './components/OrderSheet.vue'
 import ConfirmModal from './components/ConfirmModal.vue'
 import CandidateModal from './components/CandidateModal.vue'
@@ -90,6 +89,7 @@ import ExitConfirmSheet from './components/ExitConfirmSheet.vue'
 import NameModal from './components/NameModal.vue'
 import SessionFooter from './components/SessionFooter.vue'
 import SessionHeader from './components/SessionHeader.vue'
+import SessionSearchBar from './components/SessionSearchBar.vue'
 import { useInventorySync } from './composables/useInventorySync.js'
 import { useOrderSync } from './composables/useOrderSync.js'
 import { useRoomNotices } from './composables/useRoomNotices.js'
@@ -304,9 +304,6 @@ function onRestoreInventory(rows) {
   showToast(`${restored}件の数量を復元しました${added ? `（新規${added}件）` : ''}`, 4500, 'success')
 }
 
-const hasBarcodedItems = computed(() => Object.keys(config.codes ?? {}).length > 0)
-// 検索欄のバーコード（📷）ボタンは一旦隠す（User 2026-10-07。読み取り自体は残す）
-const BARCODE_BUTTON = false
 
 // ── Sync ───────────────────────────────────────────────────────────────────────
 const { state: syncState, isActive: syncActive, isHost: syncIsHost, participantList, joinRoom, auditLog } = useSync()
@@ -789,36 +786,17 @@ registerRestorer('view', v => { if (v === 'history' && isAuthenticated.value) op
         <span class="complete-text">{{ actNoun }}完了 — {{ completedAtDisplay }}</span>
       </div>
 
-      <!-- 音声入力 / テキスト検索（完了時・ゲスト棚卸完了後は非表示） -->
-      <section v-if="!inputLocked" class="voice-section">
-        <div v-if="continuousMode" class="continuous-banner">
-          <span class="continuous-pulse"></span>
-          <span class="continuous-status">{{ isListening ? '聞いています…' : '認識停止中' }}</span>
-          <button class="continuous-stop-btn" @click="onForceStop">■ 停止</button>
-        </div>
-
-        <div class="search-row">
-          <input
-            ref="searchInputRef"
-            type="text"
-            v-model="searchText"
-            :class="['search-input', searchStatus]"
-            placeholder="例：コーヒー　（音声 or 入力）"
-            enterkeyhint="search"
-            @keyup.enter="onTextSearch"
-            @focus="onSearchFocus"
-          />
-          <VoiceButton
-            :is-listening="isListening"
-            :continuous-mode="continuousMode"
-            @toggle="onVoiceButtonTap"
-          />
-          <button class="search-btn" @click="onTextSearch" title="検索"><LineIcon name="search" /></button>
-          <!-- バーコードのある品目があるときだけ（☰ から移した・User決定 2026-10-04） -->
-          <button v-if="BARCODE_BUTTON && hasBarcodedItems && !inputLocked" class="search-btn barcode-btn" type="button" title="バーコードスキャン" aria-label="バーコードスキャン" @click="showBarcode = true"><LineIcon name="camera" /></button>
-        </div>
-
-      </section>
+      <!-- 音声入力 / テキスト検索（完了時・ゲスト棚卸完了後は非表示。components/SessionSearchBar.vue） -->
+      <SessionSearchBar
+        v-if="!inputLocked"
+        ref="searchInputRef"
+        :continuous-mode="continuousMode"
+        :is-listening="isListening"
+        @force-stop="onForceStop"
+        @text-search="onTextSearch"
+        @search-focus="onSearchFocus"
+        @voice-toggle="onVoiceButtonTap"
+      />
 
       <!-- 競合の解決・追加の申請・あとで数える・複数人の入力（components/SessionNotices.vue） -->
       <SessionNotices
@@ -1041,7 +1019,6 @@ registerRestorer('view', v => { if (v === 'history' && isAuthenticated.value) op
 </template>
 
 <style scoped>
-.barcode-btn { background: var(--surface); color: var(--primary); border: 1.5px solid var(--primary-border); font-size: 20px; }
 .pro-review-badge {
   position: fixed;
   top: 8px;
