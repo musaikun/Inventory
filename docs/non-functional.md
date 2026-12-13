@@ -24,7 +24,7 @@ reviewed: 2026-12-12
 | 項目 | 現状（事実） | 根拠 |
 |---|---|---|
 | 変更の記録 | 「誰が・いつ・何を・前→後」を追記だけの表に残す | D-054 |
-| 改ざんの検出 | 記録の封（ハッシュの鎖）と端末の控え。完了した棚卸の操作ログの指紋も鎖に入れる | D-063・`shared/ledgerHash.ts`・`shared/auditDigest.js` |
+| 改ざんの検出 | 記録の封（ハッシュの鎖）と端末の控え。完了した棚卸の操作ログの指紋も鎖に入れる | D-063・`shared/ledgerHash.ts`・`shared/auditDigest.ts` |
 | 時刻 | 記録の時刻はサーバーが刻む（`serverNow`） | `docs/sync-spec.md` |
 | オフライン中の操作 | 端末に残し、戻ったら品目ごとにマージ（相手は `rev`、自分は `updatedAt`） | SYNC-005 |
 | 訂正できる期間 | 棚卸結果の訂正 3日（`RESULT_WINDOW_DAYS`）、取り消した入出庫の復元 24時間（`MOVEMENT_RESTORE_WINDOW_MS`） | `constants.js` |

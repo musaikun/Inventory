@@ -301,7 +301,6 @@
   "app/src/utils/startupRoute.js",
   "app/src/utils/storageKeys.js",
   "app/src/workers/spreadsheetImport.worker.js",
-  "shared/auditDigest.js",
   "shared/bugPatterns.mjs",
   "shared/configPatch.js",
   "shared/permissions.js",

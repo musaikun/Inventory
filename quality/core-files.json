@@ -1,7 +1,7 @@
 {
   "$comment": "芯のコード（QA-03 の分岐カバレッジを測る範囲。AGENTS.md の「根幹（記録・認証・権限・同期のプロトコル）」）。worker の vitest で測る（shared は worker のテストからも読まれる）。範囲を狭めるのは基準を緩める変更なので User の承認が要る（AGENTS.md）",
   "files": [
-    "shared/auditDigest.js",
+    "shared/auditDigest.ts",
     "shared/configPatch.js",
     "shared/itemId.ts",
     "shared/ledgerHash.ts",
