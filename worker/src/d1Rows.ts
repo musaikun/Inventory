@@ -147,3 +147,29 @@ export interface AuthTokenRow {
   replaced_at: string | null
   replaced_by: string | null
 }
+
+/** change_log（0042）。変更の記録（追記だけ） */
+export interface ChangeLogRow {
+  seq: number
+  shop_code: string
+  at: string
+  actor_id: string | null
+  actor_name: string | null
+  target: string
+  target_id: string
+  action: string
+  changes_json: string
+}
+
+/** ledger_seals（0047）。記録の封（追記だけ） */
+export interface LedgerSealRow {
+  shop_code: string
+  n: number
+  from_seq: number
+  upto_seq: number
+  rows: number
+  rows_hash: string
+  prev_hash: string
+  hash: string
+  at: string
+}
