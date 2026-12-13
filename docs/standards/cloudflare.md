@@ -31,7 +31,7 @@ Pantops のサーバーは全部 Cloudflare（Workers・Durable Objects・D1・P
 | W5 | 応答に関わる Promise は `await`。応答の後でよい処理だけ `ctx.waitUntil()`（30秒以内）。`ctx` を分割代入しない | 待たない Promise は途中で捨てられ、エラーも消える | ✓（目で確認。JS では lint で機械的に見られない） |
 | W6 | リクエストごとの状態をモジュールの変数に置かない | isolate は使い回され、別のリクエストへ漏れる | ✓ 例外あり（下の「例外」） |
 | W7 | 他の Cloudflare 製品は binding で呼ぶ（REST API を使わない） | 同じプロセスの中で呼べる・認証が要らない | ✓ |
-| W8 | 本番前にログとトレースを有効にする。ログは JSON で構造化し、エラーは `console.error`、警告は `console.warn` | 後から調べられない | ✓（`[observability]`・`securityLog.js`） |
+| W8 | 本番前にログとトレースを有効にする。ログは JSON で構造化し、エラーは `console.error`、警告は `console.warn` | 後から調べられない | ✓（`[observability]`・`securityLog.ts`） |
 | W9 | 識別子は `crypto.randomUUID()`、乱数は `crypto.getRandomValues()`。`Math.random()` を使わない | 暗号として安全でない | ✓ `crypto.randomUUID()`（0.284.6・本番は 2026-12-08 から） |
 | W10 | 秘密の値（トークン・ハッシュ）を比べるときは時間が一定の比較を使う（`worker/src/safeCompare.ts`） | 比べる時間の差から値を推測される | ✓ `safeCompare.ts` の `safeEqualText`（0.284.6・本番は 2026-12-08 から） |
 | W11 | `passThroughOnException()` を使わない。`try...catch` と構造化した応答で扱う | 失敗を隠し、開いたまま通す | ✓ |

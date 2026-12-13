@@ -61,7 +61,7 @@ reviewed: 2026-12-12
 | P1 | 品目写真readは認証なしで、推測困難なURLをaccess境界とする。production R2 binding、別店舗upload/delete拒否、URL漏洩、account削除後404を実環境で確認していない | [`WEB-001`](quality-foundation/tasks/WEB-001.md) / WEB-09〜10 |
 | P1 | 固定Free上限はApp/Workerとも無効。公開規約・画面文言・release contractを同じ状態に保つ | [`WEB-001`](quality-foundation/tasks/WEB-001.md) / WEB-06 |
 | P1 | DATA-001/002・IMPORT-001の原子性/履歴修正は完了したが、release candidateの実D1・別browser確認は未完 | [`WEB-001`](quality-foundation/tasks/WEB-001.md) / WEB-07 |
-| P1 | observability設定・セキュリティイベントの構造化log・masking は実装済み（`wrangler.toml` の `[observability]`・[`securityLog.js`](../worker/src/securityLog.js)）。閲覧owner、alert/通知先が未決 | [`OPS-001`](quality-foundation/tasks/OPS-001.md) / WEB-08 |
+| P1 | observability設定・セキュリティイベントの構造化log・masking は実装済み（`wrangler.toml` の `[observability]`・[`securityLog.ts`](../worker/src/securityLog.ts)）。閲覧owner、alert/通知先が未決 | [`OPS-001`](quality-foundation/tasks/OPS-001.md) / WEB-08 |
 | 対応済み | soft auth経路のスタッフ権限（2026-11-02 D-032）: `GET /history`=`report`か`count`、`POST /history`=`stock.finish`、`PUT /inventory`=`count`、`POST /orders`=`order.draft`、`POST /movements`=`move`か`item.admin`。account削除はオーナーだけ（D-031）。本番 Worker へ反映済み | [`DOC-004`](quality-foundation/tasks/DOC-004.md) |
 | P1 | 本番の D1・Worker は `production-backend.yml` で migration 0053 まで適用済み（2026-12-08）。登録→同期/再接続→別browser履歴→削除を1本で通す E2E は未完（関門の E2E は部分ごと） | [`WEB-001`](quality-foundation/tasks/WEB-001.md) |
 | P2 | 依存の自動監視（Dependabot・`npm audit`）が無い。上流の変化は `upstream-watch.yml` が週1で issue にまとめる | DEP-001（[task-list](quality-foundation/task-list.md)）・[`non-functional.md`](non-functional.md) |

@@ -93,7 +93,7 @@ reviewed: 2026-12-12
 | アカウント削除 | 申請したらすぐ消す。匿名の受付の控えと店の墓標だけ 7日（`ACCOUNT_DELETION_RETENTION_MS`）残す | `quality-foundation/account-deletion-contract.md` |
 | エラーの記録 | 30日。入力の中身・トークン・メールは送らない・伏せる | D-057 |
 | ログイン試行の記録 | 判定に要る期間だけ（最長の窓） | `SECURITY_ATTEMPT_RETENTION_MS` |
-| Workers Logs | 有効（`head_sampling_rate = 1`）。保持は Free plan で3日（プライバシーポリシーに記載）。セキュリティイベントは IP を伏せて出す（`securityLog.js`）。閲覧担当は未決 | D-020・OPS-001 |
+| Workers Logs | 有効（`head_sampling_rate = 1`）。保持は Free plan で3日（プライバシーポリシーに記載）。セキュリティイベントは IP を伏せて出す（`securityLog.ts`）。閲覧担当は未決 | D-020・OPS-001 |
 
 利用者への約束の正本は [`legal/privacy-policy.md`](legal/privacy-policy.md)。保持を変えたら同じタスクで直す。
 
