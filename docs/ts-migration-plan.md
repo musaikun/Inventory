@@ -242,6 +242,7 @@ CODE-02 は `shared/` も数える（足したときの警告1件 = `configPatch
   - **土台**（0a・0b・0c、CI・全体の glob・共用の設定・lockfile）: Claude Code 1人
   - **App.vue**（段階A と、そこから切り出すファイル・structure-baseline の App.vue の行）: 1人に固定
   - **Worker の独立した所**（段階2）: 別の担当でよい
+  - 2026-12-13（User）: 段階A の後は「App 側」と「shared と Worker 側」の2つのセッションに分けた（中身は `quality-foundation/tasks/TS-001.md` の担当）
 - shared の改名・共有の約束（メッセージの型）・lockfile に触れる変更は、1つずつ順に入れる
 - App.vue に触れる機能の追加: 分割している責務に触れるものは待ち行列に入れる。新しい component・composable として作っておき、つなぎ込みは App.vue の担当に頼む。緊急の修正は先に通し、分割の側が合わせる
 - D-027（機能の不足と実使用の不具合を先にする）は TS-001 の間も変わらない。分割の回と機能・不具合の修正がぶつかったら、機能と修正を先に通し、分割の回をずらす（R-13）
