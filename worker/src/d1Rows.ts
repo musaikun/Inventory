@@ -117,3 +117,21 @@ export interface SessionAuditRow {
   created_at: string
   item_id: string | null
 }
+
+/** staff（0022）。店のスタッフ */
+export interface StaffRow {
+  id: string
+  shop_code: string
+  name: string
+  role: string
+  grants_json: string | null
+  pin_hash: string | null
+  status: string
+  pending_key_hash: string | null
+  created_at: string
+  approved_at: string | null
+  approved_by: string | null
+  deleted_at: string | null
+  last_seen_at: string | null
+  updated_at: string
+}

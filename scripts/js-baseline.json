@@ -314,7 +314,6 @@
   "worker/src/ledgerSeal.js",
   "worker/src/ownerHandler.js",
   "worker/src/pastImport.js",
-  "worker/src/presenceHandler.js",
   "worker/src/pushHandler.js",
   "worker/src/sessionReopen.js",
   "worker/src/staffHandler.js",
