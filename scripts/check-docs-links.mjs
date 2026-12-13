@@ -6,9 +6,10 @@
 // セッション記録（docs/quality-foundation/sessions/）のファイル名が決まった形か（D-033）を見る。
 // 芯のファイルの台帳（quality/core-files.json）に載ったファイルが実在するかも見る。
 // 文書に書いた数値のすぐ後に定数の名前（`MAX_AUDIT_LOG` か <!-- MAX_AUDIT_LOG -->）があれば、
-// worker/src/constants.js（.ts でも可）の値と同じかも見る（値を変えて文書を直し忘れると落ちる）。
+// worker/src/constants.ts（古い版を読むときは .js も可）の値と同じかも見る（値を変えて文書を直し忘れると落ちる）。
 // Worker の経路（入口 = wrangler.toml の main）が全部 docs/api-design.md に載っているかも見る（経路の読み方は check-api-contract.mjs と同じ）。
-import { readFileSync, existsSync, readdirSync, statSync } from 'node:fs'
+import { readFileSync, existsSync, readdirSync, statSync, mkdtempSync, copyFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { extractWorkerRoutes } from './check-api-contract.mjs'
@@ -92,14 +93,21 @@ if (existsSync(join(root, SESSIONS))) {
   }
 }
 
-// ---- 文書の数値と worker/src/constants.js の定数（「5,000件（`MAX_AUDIT_LOG`）」の形）
+// ---- 文書の数値と worker/src/constants.ts の定数（「5,000件（`MAX_AUDIT_LOG`）」の形）
 // 記録（sessions・decisions・research・tasks）は当時の値なので見ない。公開する規約・ポリシーの HTML も見る
-// constants.js は import を持たない。worker の package.json に type が無く Node が警告を出すので、中身を data URL で読む。
-// .ts に移したら Node の型の除去（Node 22.18 以降）でファイルから読む（data URL は型を除かない。TS-001 §16-7）
+// constants は import を持たない。worker の package.json に type が無く、そのまま読むと Node が警告を出す。
+// .ts は .mts の写しにして Node の型の除去（Node 22.18 以降）で読む（data URL は型を除かない。TS-001 §16-7）。
+// .js（TS へ移す前の版）は中身を data URL で読む
+async function loadConstants(file) {
+  if (!file.endsWith('.ts')) return import('data:text/javascript,' + encodeURIComponent(readFileSync(file, 'utf8')))
+  const dir = mkdtempSync(join(tmpdir(), 'constants-'))
+  try {
+    copyFileSync(file, join(dir, 'constants.mts'))
+    return await import(pathToFileURL(join(dir, 'constants.mts')).href)
+  } finally { rmSync(dir, { recursive: true, force: true }) }
+}
 const constantsPath = constantsFile(root)
-const constants = constantsPath.endsWith('.ts')
-  ? await import(pathToFileURL(join(root, constantsPath)).href)
-  : await import('data:text/javascript,' + encodeURIComponent(readFileSync(join(root, constantsPath), 'utf8')))
+const constants = await loadConstants(join(root, constantsPath))
 const NUM_SKIP = /(^|\/)docs\/quality-foundation\/(sessions|decisions|tasks)\/|(^|\/)docs\/research\//
 const numFiles = [...files.filter((f) => !NUM_SKIP.test(f.replace(/\\/g, '/'))), 'app/public/privacy.html', 'app/public/terms.html']
 const UNIT_MS = { 秒: 1000, 分: 60_000, 時間: 3_600_000, 日: 86_400_000 }

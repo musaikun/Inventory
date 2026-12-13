@@ -1519,7 +1519,7 @@ export async function handleMovementCreate(db, code, body = {}, { actor = null }
 
   const delStmt = db.prepare('DELETE FROM movement_lines WHERE movement_id = ? AND shop_code = ?').bind(moveId, code)
 
-  // 明細は複数行を1文へまとめる（D1の queries/invocation 対策・constants.js 参照）。
+  // 明細は複数行を1文へまとめる（D1の queries/invocation 対策・constants.ts 参照）。
   // 持ち主の確認は JOIN 元の movements 絞り込みが担う。
   const lineStmts = chunk(clean, MOVEMENT_ROWS_PER_STATEMENT).map(group => {
     const { sql: values, col } = valueRows(group.length, ['item', 'qty', 'unit', 'lotDate', 'lotKind'])
@@ -2254,7 +2254,7 @@ function _auditRow(e, now) {
 
 /**
  * 操作ログの行を INSERT OR IGNORE する文を作る（端末の送信と RoomDO の直接書き込みで共通）。
- * 複数行を1文へまとめる（D1の queries/invocation 対策・constants.js 参照）。同じ id の再送は黙って無視される（＝冪等）。
+ * 複数行を1文へまとめる（D1の queries/invocation 対策・constants.ts 参照）。同じ id の再送は黙って無視される（＝冪等）。
  * requireSession: その店のセッション行があるときだけ書く（RoomDO は持ち主の確認を別に読まないので SQL で絞る）。
  */
 export function auditInsertStatements(db, code, sessionId, rows, now, { requireSession = false } = {}) {

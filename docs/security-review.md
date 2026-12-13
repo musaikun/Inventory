@@ -27,7 +27,7 @@ reviewed: 2026-12-12
 |---|---|---|
 | PIN / token | 新規PINはPBKDF2-SHA-256（100,000反復・random salt）。旧SHA-256はlogin成功時に移行。Bearer tokenは30日（`TOKEN_EXPIRY_MS`）。**毎日入れ替え**（応答の `X-Auth-Token`）、古いものは数分だけ使え、その後に使われたら同じ流れ（family）を全部失効（D-058・[`tokenRotation.ts`](../worker/src/tokenRotation.ts)）。オーナーのlogin成功時はオーナーの既存token（`staff_id IS NULL`）を失効。2026-10-08からD1にはtokenのSHA-256（`h1:`）だけを保存し、生で保存した旧tokenは失効まで併用で照合（保存値そのものは照合に使わない）。**Workerを2026-10-08以前の版へ戻すと、それ以降に発行したtokenは無効になり再ログインが要る** | [`authHandler.ts`](../worker/src/authHandler.ts) |
 | 新規登録 | **停止中**（D-056: `REGISTRATION_CLOSED = "1"` で `POST /auth/register` は 403。再開は User の許可）。開けたときの制限は下の行 | [`wrangler.toml`](../worker/wrangler.toml)、[`index.js`](../worker/src/index.js) |
-| 総当たり | 店舗単位15分（`LOGIN_WINDOW_MS`）5失敗（`LOGIN_MAX_FAILS`）、IP単位15分（`IP_RATE_WINDOW_MS`）30失敗（`IP_MAX_FAILS`）、登録はIP単位1時間（`REGISTER_WINDOW_MS`）5回（`REGISTER_MAX_PER_IP`・成否を問わず）。rate-limit table障害は補助制御としてfail-openだが、認証・店舗存在・host権限のD1照会はfail-closed | [`constants.js`](../worker/src/constants.js)、[`rateLimiter.ts`](../worker/src/rateLimiter.ts)、D-015 |
+| 総当たり | 店舗単位15分（`LOGIN_WINDOW_MS`）5失敗（`LOGIN_MAX_FAILS`）、IP単位15分（`IP_RATE_WINDOW_MS`）30失敗（`IP_MAX_FAILS`）、登録はIP単位1時間（`REGISTER_WINDOW_MS`）5回（`REGISTER_MAX_PER_IP`・成否を問わず）。rate-limit table障害は補助制御としてfail-openだが、認証・店舗存在・host権限のD1照会はfail-closed | [`constants.ts`](../worker/src/constants.ts)、[`rateLimiter.ts`](../worker/src/rateLimiter.ts)、D-015 |
 | HTTP tenant境界 | PIN設定店舗のconfig/inventory/history/room/orders/movementsは同店舗Bearerを要求。sessions/pushはstrict auth。order ownerは事前確認とconditional upsertで越境更新を拒否 | [`index.js`](../worker/src/index.js)、[`storeHandler.js`](../worker/src/storeHandler.js) |
 | スタッフの権限 | オーナー・管理者・スタッフ。スタッフは4つのまとまり（在庫管理・タスク管理・データの更新・レポート）のオン・オフ。App と Worker が同じ [`shared/permissions.ts`](../shared/permissions.ts) を読み、店舗データの経路にもかける（D-032）。店の削除はオーナーだけ（D-031） | [`staffHandler.ts`](../worker/src/staffHandler.ts)、[`shared/permissions.ts`](../shared/permissions.ts) |
 | WebSocket | Workerがactive店舗をD1確認してからDOへ転送。join前はping以外を遮断し、PIN設定店舗のhost再発行は同店舗Bearer必須。D1障害・binding欠落は503/auth失敗で閉じる。1接続 2秒に20通まで（`WS_RATE_*`）。`hostToken`・旧形式PINハッシュの比較は時間一定（[`safeCompare.ts`](../worker/src/safeCompare.ts)・CF-001） | [`RoomDO.js`](../worker/src/RoomDO.js)、[`RoomDO.joinAuth.test.js`](../worker/src/RoomDO.joinAuth.test.js) |
@@ -37,7 +37,7 @@ reviewed: 2026-12-12
 | 記録の信頼性 | 変更は「誰が・いつ・何を・前→後」を追記だけの表に（D-054）。完了した記録はハッシュの鎖で封をし、端末にも控え（D-063）。時刻はサーバー（D-055） | [`changeLog.ts`](../worker/src/changeLog.ts)、[`ledgerSeal.ts`](../worker/src/ledgerSeal.ts)、[`shared/ledgerHash.ts`](../shared/ledgerHash.ts) |
 | エラーの収集 | 画面とサーバーの例外を自前の `POST /errors` へ（外部サービスに送らない）。入力の中身は送らず、トークン・メール・長い数字・店舗コードは端末とサーバーの両方で伏せる。1起動20件・IPごと15分30回・30日で消す（D-057） | [`errorLog.ts`](../worker/src/errorLog.ts) |
 | 運用の読む口 | `GET /ops/errors` はエラーの要約だけを返す（店舗コード・端末の情報なし）。鍵 `OPS_READ_KEY` は Worker の secret と GitHub の secret だけに置き、比べるのは同じ時間で（SHA-256 の差）。鍵の無い環境は404、IPごと15分10回まで。公開リポジトリの issue には件数だけを書く（HARN-001） | [`opsErrors.ts`](../worker/src/opsErrors.ts)・[`ops-report.mjs`](../scripts/ops-report.mjs) |
-| payload / Push | json 1MB・設定 1.5MB（組み立てた全体 3MB）のguard（`constants.js`）。Pushはstrict auth、8KiB、HTTPS endpoint/key形式、owner境界。`/pdf`は2026-10-08廃止 | [`index.js`](../worker/src/index.js)、[`storeHandler.js`](../worker/src/storeHandler.js)、[`pushHandler.ts`](../worker/src/pushHandler.ts) |
+| payload / Push | json 1MB・設定 1.5MB（組み立てた全体 3MB）のguard（`constants.ts`）。Pushはstrict auth、8KiB、HTTPS endpoint/key形式、owner境界。`/pdf`は2026-10-08廃止 | [`index.js`](../worker/src/index.js)、[`storeHandler.js`](../worker/src/storeHandler.js)、[`pushHandler.ts`](../worker/src/pushHandler.ts) |
 | 品目写真 | upload/deleteはstrict同店舗Bearer。thumb 64KiB/full 700KiB、JPEG/WebPの実byteを検証し、非公開R2へ保存。readは`<store>/<128-bit id>/<variant>`を鍵とする無認証URLで1年cache。account削除は店舗prefixをpurgeする | [`imageHandler.ts`](../worker/src/imageHandler.ts)、[`imageHandler.test.js`](../worker/src/imageHandler.test.js) |
 | browser policy | Pages sourceにCSP、HSTS（1年）、`nosniff`、frame拒否、referrer/permission policyがある。scriptはself、接続先はWorker、weather、PostHog EUへ限定 | [`_headers`](../app/public/_headers) |
 | PostHog | SDKは3つのbuild条件（enabled/key/EU host）と明示同意が揃う場合だけ遅延初期化し、custom event/property allowlistを二重検証。自動capture/replay/error/logはoff | [`analytics.js`](../app/src/utils/analytics.js)、[`PRIV-001`](quality-foundation/tasks/PRIV-001.md) |
@@ -142,7 +142,7 @@ remote事実は [WEB-001 read-only preflight](quality-foundation/tasks/WEB-001.m
   保存形式 `pbkdf2$<iter>$<saltB64>$<hashB64>`。照合は定数時間比較（`_ctEqual`）
 - **透過移行**: 新規登録は即PBKDF2。既存の旧SHA-256店舗は**次回ログイン成功時に自動で再ハッシュ**して
   `stores.pin_hash` を更新（ユーザー操作・強制ログアウト不要）。反復回数を将来引き上げた場合も同経路で更新
-- **実装**: `credentials.ts`（`_hashPin` / `verifyPinHash` / `_legacySha256`）・`authHandler.ts`（login の rehash）、`constants.js`（`PBKDF2_ITERATIONS`）
+- **実装**: `credentials.ts`（`_hashPin` / `verifyPinHash` / `_legacySha256`）・`authHandler.ts`（login の rehash）、`constants.ts`（`PBKDF2_ITERATIONS`）
 - **テスト**: `authHandler.test.js` — PBKDF2形式・衝突しない・旧hash移行成功・誤PINは非移行
 - **残**: PIN 4桁の空間は依然 10^4。総当たりスプレー（1234等×全店舗）への追加対策（6桁化 or 頻出PIN拒否）は別途検討
 - **2026-11-10 更新（D-036）**: オーナーも6桁・弱い並びを拒否（スタッフと同じ `pinProblem`）。4桁の既存店は、4桁で初めてログインしてから30日のうちに `/auth/pin` で6桁へ（期限後もログインはでき、アプリが変更の画面で止める）。`/auth/pin` の今の番号の間違いはログイン失敗と同じ店舗・IP の回数に数える

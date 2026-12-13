@@ -102,10 +102,10 @@ export const D1_BATCH_STATEMENT_BUDGET =
  * 1 statement へ何行まとめられるかを bound parameter 上限から求める。
  * 明細は「行ごとの値 × N ＋ 文ごとの固定値」でパラメータを消費する。
  *
- * @param {number} perRow   1行あたりのbound parameter数
- * @param {number} fixed    文ごとの固定bound parameter数
+ * @param perRow   1行あたりのbound parameter数
+ * @param fixed    文ごとの固定bound parameter数
  */
-export function rowsPerStatement(perRow, fixed) {
+export function rowsPerStatement(perRow: number, fixed: number): number {
   return Math.max(1, Math.floor((D1_MAX_BOUND_PARAMS - fixed) / perRow))
 }
 
@@ -227,4 +227,4 @@ export const MAX_ID_LEN          = 64               // client採番ID（order/mo
 export const MAX_STORE_NAME_LEN  = 50
 
 // 棚卸の導線（品目リストの3つ目の枠・2026-10-30）のキー。導線を知らない古い端末の保存で消さないために引き継ぐ
-export const ROUTE_KEYS = ['axisGroupsR', 'tagsR', 'axisItemOrderR', 'tagsArchiveR', 'routeMore']
+export const ROUTE_KEYS: readonly string[] = ['axisGroupsR', 'tagsR', 'axisItemOrderR', 'tagsArchiveR', 'routeMore']

@@ -7,7 +7,7 @@
 // statement 数を有界にする（2026-08-09 / D1公式制限）:
 //   1行1 INSERT だと N+2 statements になり、Free の「Queries per Worker invocation = 50」を
 //   150品目でも超える。複数行を1文へまとめ、statement 数を ceil(N/19)+1 に抑える。
-//   まとめ行数は bound parameter 上限（100/query）から逆算している → constants.js
+//   まとめ行数は bound parameter 上限（100/query）から逆算している → constants.ts
 //
 // まとめ方は **VALUES 形式**（`(VALUES (?,…),(?,…)) v`）。`SELECT ? AS … UNION ALL …`
 // は実D1では19項でも `too many terms in compound SELECT` で落ちる（2026-08-28計測）
@@ -126,7 +126,7 @@ export function inventoryLineStatements(
 
   // claim を渡すと「この要求が勝者である」ことにも従属させる（DATA-002 §3）。
   // claim は `sessions s` と相関する EXISTS なので、1文あたり bound parameter を
-  // fingerprint の1個しか増やさない（constants.js の行数計算はこれを織り込んでいる）。
+  // fingerprint の1個しか増やさない（constants.ts の行数計算はこれを織り込んでいる）。
   const claimSql   = claim ? ` AND ${claim.sql}` : ''
   const claimBinds: readonly unknown[] = claim ? claim.binds : []
 

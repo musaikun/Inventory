@@ -6,7 +6,7 @@
     { "id": "A-new-ts", "source": "AGENTS.md・code-structure.md", "rule": "app/src・worker/src・shared の新しい製品コードは TS（新しい .js・.mjs と lang=\"ts\" の無い新しい SFC を作らない。今ある分は scripts/js-baseline.json）", "machine": true, "check": { "kind": "script", "ref": "scripts/check-structure.mjs" } },
     { "id": "A-key-files", "source": "AGENTS.md", "rule": "主要ファイルの一覧に載せたファイルが実在する", "machine": true, "check": { "kind": "script", "ref": "scripts/check-docs-links.mjs" } },
     { "id": "A-doc-links", "source": "AGENTS.md", "rule": "docs の相対リンクが切れていない", "machine": true, "check": { "kind": "script", "ref": "scripts/check-docs-links.mjs" } },
-    { "id": "A-doc-constants", "source": "AGENTS.md", "rule": "docs に書く constants.js の値には名前を添え、値が合う", "machine": true, "check": { "kind": "script", "ref": "scripts/check-docs-links.mjs" } },
+    { "id": "A-doc-constants", "source": "AGENTS.md", "rule": "docs に書く constants.ts の値には名前を添え、値が合う", "machine": true, "check": { "kind": "script", "ref": "scripts/check-docs-links.mjs" } },
     { "id": "A-api-contract", "source": "AGENTS.md・testing.md", "rule": "画面が呼ぶ経路が Worker に全部ある", "machine": true, "check": { "kind": "script", "ref": "scripts/check-api-contract.mjs" } },
     { "id": "A-api-doc", "source": "AGENTS.md", "rule": "Worker の経路が api-design.md にメソッド・認可まで載る", "machine": true, "check": { "kind": "test", "ref": "worker/test/apiDoc.sqlite.test.js" } },
     { "id": "A-version-lock", "source": "AGENTS.md", "rule": "lockfile の自アプリの version（2か所）を package.json と同じにする", "machine": true, "check": { "kind": "script", "ref": "scripts/check-rules.mjs" } },

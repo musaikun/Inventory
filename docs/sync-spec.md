@@ -33,7 +33,7 @@ reviewed: 2026-12-12
 - 品目写真のbinaryはR2、品目名から画像参照への対応は`config.images`に持つ。`config.images`は
   host/guestのconfig同期対象だが、単価と異なりguest向けsanitizeで除去しない。
 - DOは一律20 device ID（`MAX_PARTICIPANTS`）、24時間inactivity TTL（`ROOM_TTL_MS`）、chat 200件（`MAX_CHAT_MESSAGES`）・
-  audit 5,000件（`MAX_AUDIT_LOG`）を上限とする（値の正は `worker/src/constants.js`）。
+  audit 5,000件（`MAX_AUDIT_LOG`）を上限とする（値の正は `worker/src/constants.ts`）。
   この20台上限はroomの技術的上限で、plan-awareではない。固定Free上限は現在無効。
 
 ### 接続・join認可

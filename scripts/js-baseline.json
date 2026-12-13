@@ -298,7 +298,6 @@
   "app/src/workers/spreadsheetImport.worker.js",
   "shared/bugPatterns.mjs",
   "worker/src/RoomDO.js",
-  "worker/src/constants.js",
   "worker/src/index.js",
   "worker/src/pastImport.js",
   "worker/src/storeHandler.js"
