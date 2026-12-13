@@ -39,3 +39,64 @@ export interface TaskRow {
   end_time: string | null
   category: string | null
 }
+
+/** sessions（0002・0004・0007・0013・0023・0039、archive_key は 0050 で消した）。棚卸・発注の1回 */
+export interface SessionRow {
+  id: string
+  shop_code: string
+  started_at: string
+  ended_at: string | null
+  status: string
+  item_count: number
+  total_value: number | null
+  deleted_at: string | null
+  type: string
+  import_batch_id: string | null
+  started_by: string | null
+  started_by_id: string | null
+  completed_by: string | null
+  completed_by_id: string | null
+  reopened_at: string | null
+  reopen_as_of: string | null
+}
+
+/** movements（0010・0019・0023）。入庫・出庫の1回 */
+export interface MovementRow {
+  id: string
+  shop_code: string
+  move_date: string
+  type: string
+  note: string
+  order_id: string | null
+  saved_at: string
+  deleted_at: string | null
+  created_by: string
+  created_by_id: string | null
+}
+
+/** movement_lines（0010・0034・0038）。入庫・出庫の明細 */
+export interface MovementLineRow {
+  id: number
+  movement_id: string
+  shop_code: string
+  move_date: string
+  item: string
+  qty: number
+  unit: string
+  created_at: string
+  lot_date: string | null
+  lot_kind: string | null
+  item_id: string | null
+}
+
+/** work_sessions（0025）。アプリを開いていた区間 */
+export interface WorkSessionRow {
+  id: string
+  shop_code: string
+  actor_id: string
+  staff_id: string | null
+  name: string
+  started_at: string
+  last_seen_at: string
+  closed_at: string | null
+}
