@@ -26,18 +26,18 @@ const props = defineProps({
   // 入力の可否には影響しない（表示だけ）。
   highlightItems:   { type: Object,  default: null },
   categoryScope:    { type: String,  default: 'all' },
-  typingMap:        { type: Object,  default: null },
-  conflictLocked:   { type: Object,  default: null },
+  typingMap:        { type: [Object, null], default: null },
+  conflictLocked:   { type: [Set, null], default: null },   // 同時入力でロック中の品目（useSync の lockedIngredients）
   configSource:     { type: Object,  default: null },
   manualItems:      { type: Array,   default: () => [] },
   hiddenItems:      { type: Array,   default: () => [] }, // 手動で非表示にした品目名
   canManageList:    { type: Boolean, default: true },  // 並び替え/非表示/絞り込みの操作可否（ゲストは false）
   preview:          { type: Boolean, default: false }, // 品目マスタ確認用: 数量欄に振り分け先を表示・入力/進捗なし
-  orderMap:         { type: Object,  default: null },  // 発注セッション: { 品目: { orderQty, by } } を行に表示
-  orderNone:        { type: Array,   default: null },  // 発注セッション: 「発注なしで確定」した品目（0 と出す・入力済みに数える）
+  orderMap:         { type: [Object, null], default: null },  // 発注セッション: { 品目: { orderQty, by } } を行に表示
+  orderNone:        { type: [Array, null], default: null },  // 発注セッション: 「発注なしで確定」した品目（0 と出す・入力済みに数える）
   orderMode:        { type: Boolean, default: false }, // 発注セッションか（発注チップ表示の切替）
   itemNotes:        { type: Object,  default: null },  // 品目の備考 { [item]: { text } }。品目名の下に1行出す
-  carriedStock:     { type: Object,  default: null },  // 発注: 参考に持ち込んだ前回の棚卸 { [item]: { qty, unit } }（確認済みには数えない）
+  carriedStock:     { type: [Object, null], default: null },  // 発注: 参考に持ち込んだ前回の棚卸 { [item]: { qty, unit } }（確認済みには数えない）
   // ── 入出庫（棚卸・発注と同じ一覧を使うための調整。既定はすべて従来動作 ──
   noteMap:          { type: Object,  default: null },  // { 品目: 補足文字列 } を行のヒント欄へ出す（理論在庫など）
   hideAmount:       { type: Boolean, default: false }, // 金額列を出さない（在庫金額ではない画面用）
