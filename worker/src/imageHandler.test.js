@@ -74,4 +74,15 @@ describe('品目の画像（R2）', () => {
     await purgeShopImages(b, 'ABCD')
     expect([...b.store.keys()].every(k => k.startsWith('WXYZ/'))).toBe(true)
   })
+
+  it('画像の項目が文字・欠けていれば「画像がありません」（TS-001 で型を付ける前の動き）', async () => {
+    const b = fakeBucket()
+    const fd = new FormData()
+    fd.append('thumb', 'not a file')
+    fd.append('full', new Blob([JPEG]), 'f')
+    const r = await handleImageUpload(b, 'ABCD', new Request('https://w/store/ABCD/images', { method: 'POST', body: fd }))
+    expect(r).toEqual({ _status: 400, error: '画像がありません' })
+    expect(await handleImageUpload(b, 'ABCD', uploadReq(JPEG, null))).toEqual({ _status: 400, error: '画像がありません' })
+    expect(b.store.size).toBe(0)
+  })
 })
