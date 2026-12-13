@@ -2,6 +2,7 @@ import { ref, computed } from 'vue'
 import { diffConfig } from '../../../shared/configPatch.js'
 import { STORAGE_KEYS } from '../utils/storageKeys.js'
 import { HTTP_BASE as BASE, apiFetch as _api } from '../utils/api.js'
+import { readStoreInfo, readExportPage, readLatestSeal, readConfigSaveResult } from '../utils/storeShape.js'
 import { onReconnect } from './useConnectivity.js'
 
 // ── モジュールスコープ シングルトン ───────────────────────────────────────────
@@ -579,14 +580,14 @@ async function _sendOnce({ kind, code, resourceId, payload, rev, generation, ide
 // ── 店舗コード 確認・読み込み ──────────────────────────────────────────────────
 export async function loadStore(code) {
   const store = await _api(`/store/${code}`)
+  const info = readStoreInfo(store)
   // 返事に店舗コードが無い（途中のエラーページなど）ときは、保存している店舗コードを書き換えない
-  if (!isValidShopCode(store?.shopCode)) throw new Error('店舗の情報を読み取れませんでした')
-  shopCode.value  = store.shopCode
-  activeRoom.value = store.activeRoom
-  localStorage.setItem(STORAGE_KEYS.shopCode, store.shopCode)
+  if (!isValidShopCode(info.shopCode)) throw new Error('店舗の情報を読み取れませんでした')
+  shopCode.value  = info.shopCode
+  activeRoom.value = info.activeRoom
+  localStorage.setItem(STORAGE_KEYS.shopCode, info.shopCode)
   return store
 }
-
 
 // ── 品目リスト ────────────────────────────────────────────────────────────────
 export async function loadConfigFromD1() {
@@ -616,12 +617,11 @@ export async function saveConfigToD1(configData) {
     if (!patch) return true
     const r = await _save('config', '', { _patch: patch, _base: base.version })
     if (r.ok) {
-      const res = r.result
-      if (res?.config) {
-        const { _version, ...srv } = res.config
+      const res = readConfigSaveResult(r.result)   // config は _version を除いたサーバーの設定
+      if (res.config) {
         noteConfigBase(configData, res.version)   // 仮。フックがサーバーの設定を当てて置き直す
-        try { _cfgRebaseHook?.(srv, res.version, configData) } catch (_) { /* そろえられなくても保存はできている */ }
-      } else if (Number.isFinite(Number(res?.version))) {
+        try { _cfgRebaseHook?.(res.config, res.version, configData) } catch (_) { /* そろえられなくても保存はできている */ }
+      } else if (Number.isFinite(Number(res.version))) {
         noteConfigBase(configData, res.version)
       }
       return true
@@ -791,11 +791,11 @@ export async function loadExportFromD1(kind, { from = '', to = '' } = {}, maxPag
     if (from) q.set('from', from)
     if (to) q.set('to', to)
     if (next) q.set('next', next)
-    const r = await _api(`/store/${shopCode.value}/export?${q}`)
-    if (!r || !Array.isArray(r.rows)) throw new Error('記録を読めませんでした')
-    rows.push(...r.rows)
-    if (!r.next) return rows
-    next = r.next
+    const page = readExportPage(await _api(`/store/${shopCode.value}/export?${q}`))
+    if (!page) throw new Error('記録を読めませんでした')
+    rows.push(...page.rows)
+    if (!page.next) return rows
+    next = page.next
   }
   throw new Error('記録が多すぎます。期間を短くしてください')
 }
@@ -803,7 +803,7 @@ export async function loadExportFromD1(kind, { from = '', to = '' } = {}, maxPag
 /** 最新の記録の封（REC-001）。書き出したファイルに指紋として残す。読めなければ null */
 export async function loadLatestSealFromD1() {
   if (!shopCode.value) return null
-  return (await _api(`/store/${shopCode.value}/ledger`).catch(() => null))?.seals?.[0] ?? null
+  return readLatestSeal(await _api(`/store/${shopCode.value}/ledger`).catch(() => null))
 }
 
 /** 進行中のやることの経過（2026-10-23）。足していくだけなので、その場で送る */
