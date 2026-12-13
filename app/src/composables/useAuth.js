@@ -2,6 +2,7 @@ import { ref, computed, watch } from 'vue'
 import { shopCode } from './useStore.js'
 import { STORAGE_KEYS } from '../utils/storageKeys.js'
 import { apiFetch as _api } from '../utils/api.js'
+import { readAuthGrant, readPinUpgrade, readMe, readPendingStatus } from '../utils/authShape.js'
 import { can as canFor, PERMS } from '../../../shared/permissions.js'
 import { setStaffIdentity, setOwnerIdentity, deviceName, actorId } from './useDeviceId.js'
 
@@ -93,11 +94,13 @@ export function denyMessage(perm) {
 export async function refreshMe() {
   if (!_token.value) return
   try {
-    const me = await _api('/auth/me')
-    if (me?.staff) { _staff.value = me.staff; localStorage.setItem(STORAGE_KEYS.authStaff, JSON.stringify(me.staff)) }
-    if (me?.owner) _setOwnerName(me.owner.name || '')
-    if (typeof me?.storeName === 'string') _setStoreName(me.storeName)
-    if (!me?.staff && me?.pinUpgrade !== undefined) _setPinUpgrade(me.pinUpgrade)   // 古いサーバーは返さない（そのとき触らない）
+    const raw = await _api('/auth/me')
+    const me = readMe(raw)
+    if (me.staff) { _staff.value = me.staff; localStorage.setItem(STORAGE_KEYS.authStaff, JSON.stringify(me.staff)) }
+    if (me.ownerName !== undefined) _setOwnerName(me.ownerName)
+    if (me.storeName !== undefined) _setStoreName(me.storeName)
+    const upgrade = readPinUpgrade(raw)
+    if (!me.staff && upgrade.present) _setPinUpgrade(upgrade.value)   // 古いサーバーは返さない（そのとき触らない）
   } catch (_) { /* 失効は api.js の 401 で扱う */ }
 }
 
@@ -127,6 +130,13 @@ function _ensureAccountData(code) {
     }
     localStorage.setItem(STORAGE_KEYS.dataOwner, code)
   } catch (_) {}
+}
+
+// ログインの応答を確かめて保存する（utils/authShape.ts）。読めない応答は保存せずに止める
+function _adoptGrant(data) {
+  const g = readAuthGrant(data)
+  if (!g) throw new Error('ログインの応答が読めませんでした。もう一度お試しください')
+  _setAuth(g.token, g.shopCode, g.storeName, g.staff)
 }
 
 function _setAuth(token, code, name, staff = null) {
@@ -167,7 +177,7 @@ export async function register(storeNameVal, pin) {
     method: 'POST',
     body:   JSON.stringify({ storeName: storeNameVal, pin }),
   })
-  _setAuth(data.token, data.shopCode, data.storeName)
+  _adoptGrant(data)
   return data
 }
 
@@ -177,8 +187,9 @@ export async function login(code, pin) {
     method: 'POST',
     body:   JSON.stringify({ shopCode: code, pin }),
   })
-  _setAuth(data.token, data.shopCode, data.storeName)
-  if (data.pinUpgrade !== undefined) _setPinUpgrade(data.pinUpgrade)
+  _adoptGrant(data)
+  const upgrade = readPinUpgrade(data)
+  if (upgrade.present) _setPinUpgrade(upgrade.value)
   return data
 }
 
@@ -189,7 +200,7 @@ export async function staffLogin(code, name, pin, deviceId) {
     method: 'POST',
     body:   JSON.stringify({ shopCode: code, name, pin, deviceId }),
   })
-  _setAuth(data.token, data.shopCode, data.storeName, data.staff)
+  _adoptGrant(data)
   return data
 }
 /** 招待の中身（店の名前・名前・役割・期限） */
@@ -208,13 +219,15 @@ export async function checkPendingJoin() {
   const p = pendingJoin()
   if (!p) return 'none'
   const data = await _api(`/staff/pending?key=${p.pendingKey}`)
-  if (data.status === 'active' && data.token) {
-    _setAuth(data.token, data.shopCode, data.storeName, data.staff)
+  const status = readPendingStatus(data)
+  const grant = status === 'active' ? readAuthGrant(data) : null
+  if (grant) {
+    _setAuth(grant.token, grant.shopCode, grant.storeName, grant.staff)
     forgetPendingJoin()
-  } else if (data.status !== 'pending') {
+  } else if (status !== 'pending') {
     forgetPendingJoin()
   }
-  return data.status
+  return status
 }
 
 // スタッフの管理（管理者）
