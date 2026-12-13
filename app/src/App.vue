@@ -111,6 +111,7 @@ import { settingsSection, showAxisAssign, axisAssignInitial, axisAssignUnassigne
 import { canDiscardSession } from './composables/sessionRights.js'
 import { registerRestorer, restoreLayers } from './composables/nav.js'
 import { useBackButton } from './composables/useBackButton.js'
+import { PAGE_VIEWS, usePageReturn } from './composables/pageReturn.js'
 import { useLayerWhile } from './composables/useEscapeKey.js'
 import { useToast } from './composables/useToast.js'
 import SessionDetailPage from './components/SessionDetailPage.vue'
@@ -596,19 +597,8 @@ const _bootKeys = (() => { try { const st = history.state; return st?.pt === 2 &
 const leaveSessionIcon  = computed(() => 'home')   // 線のアイコンの名前
 const leaveSessionTitle = computed(() => (practiceMode.value ? '練習を終了して戻る' : 'ホームに戻る'))
 
-// ── 独立ページの戻り先 ────────────────────────────────────────────────────────
-// データ管理・仕入れ・履歴は複数の場所から開ける（データ管理はホームと仕入れの両方）。
-// 戻るは常に「その画面へ来る前に居た画面」へ返したいので、開くときに出発点を覚える。
-// 覚えるのはホームと独立ページ3つだけ。棚卸中・起動直後から開いた場合はホームへ返す
-// （数えかけの棚卸へ戻ると作業に割り込むため）。
-// 入出庫の画面はやめた（在庫の画面でそのまま入出庫・D-050）
-const PAGE_VIEWS = ['history']
-const pageReturn = { master: 'sessions', history: 'sessions' }   // 描画には使わないので素のオブジェクト
-function _rememberPageFrom(view) {
-  const from = currentView.value
-  if (from === view) return
-  pageReturn[view] = (from === 'sessions' || PAGE_VIEWS.includes(from)) ? from : 'sessions'
-}
+// ── 独立ページの戻り先（composables/pageReturn.js）──────────────────────────────
+const { rememberFrom: _rememberPageFrom, take: _takePageReturn } = usePageReturn(currentView)
 function openPage(view) {
   // 履歴カレンダーは独立した画面（下部ナビから外した・User 2026-10-01。タブ送りと月送りのスワイプが重なる）。
   // レポートの一番上から開く。完了の結果が未確定でも見られる
@@ -619,15 +609,6 @@ function openPage(view) {
   if (_blockedByCompletion()) return
   _rememberPageFrom(view)
   currentView.value = view
-}
-// 戻り先を1つ取り出す。取り出したら既定（ホーム）へ戻し、
-// 独立ページ同士を行き来したあとの戻るが2画面を往復し続けないようにする。
-function _takePageReturn() {
-  const view = currentView.value
-  if (!PAGE_VIEWS.includes(view)) return 'sessions'
-  const to = pageReturn[view]
-  pageReturn[view] = 'sessions'
-  return to
 }
 
 
