@@ -11,7 +11,7 @@ import { localDateKey } from './utils/localDate.js'
 import { toEpochMs } from './services/participantStats.js'
 import { useConfig, setItemAddSession } from './composables/useConfig.js'
 import { useHistory } from './composables/useHistory.js'
-import { useActiveTimer, computeActive } from './composables/useActiveTimer.js'
+import { useActiveTimer } from './composables/useActiveTimer.js'
 import {
   useSync,
   setDissolvedCallback,
@@ -102,6 +102,7 @@ import { useInviteJoin } from './composables/useInviteJoin.js'
 import { useBoot } from './composables/useBoot.js'
 import { useDraft } from './composables/useDraft.js'
 import { useInventoryPersist } from './composables/useInventoryPersist.js'
+import { useSessionClock } from './composables/useSessionClock.js'
 import { useInventorySync } from './composables/useInventorySync.js'
 import { useOrderSync, ORDER_DRAFT_PREFIX } from './composables/useOrderSync.js'
 import { useRoomNotices } from './composables/useRoomNotices.js'
@@ -1660,34 +1661,8 @@ function onSyncNewSession({ sessionId }) {
 }
 
 
-// ── セッション経過タイマー ──────────────────────────────────────────────────────
-const sessionNow = ref(Date.now())
-let _sessionTimer = null
-watch(() => currentView.value, (v) => {
-  clearInterval(_sessionTimer)
-  if (v === 'session') _sessionTimer = setInterval(() => { sessionNow.value = Date.now() }, 15_000)
-}, { immediate: true })
-onUnmounted(() => clearInterval(_sessionTimer))
-
-// 稼働時間（アイドル除外）と一時停止状態
-const _activeState = computed(() =>
-  computeActive(
-    { activeMs: activeTimer.activeMs.value, lastActivityAt: activeTimer.lastActivityAt.value },
-    sessionNow.value,
-  )
-)
-const sessionPaused = computed(() =>
-  currentView.value === 'session' && !isCompleted.value && !!activeTimer.lastActivityAt.value && _activeState.value.paused
-)
-
-const sessionElapsed = computed(() => {
-  if (currentView.value !== 'session' || isCompleted.value || !activeTimer.lastActivityAt.value) return null
-  const min = Math.floor(_activeState.value.elapsedMs / 60000)
-  if (min < 1) return null
-  if (min < 60) return `${min}分`
-  const h = Math.floor(min / 60), m = min % 60
-  return m > 0 ? `${h}時間${m}分` : `${h}時間`
-})
+// ── 棚卸の経過の時計（composables/useSessionClock.js）──────────────────────────────
+const { sessionPaused, sessionElapsed } = useSessionClock({ currentView, activeTimer })
 
 // ── チャットモーダル ───────────────────────────────────────────────────────────
 const showChat = ref(false)
