@@ -109,7 +109,8 @@ import BusyOverlay from './components/BusyOverlay.vue'
 import { initConnectivity, isOnline } from './composables/useConnectivity.js'
 import { settingsSection, showAxisAssign, axisAssignInitial, axisAssignUnassigned, showDeleteAccount, pendingDiscardId, pendingDiscardConfirmed, isBackBlocked } from './composables/appMenuState.js'
 import { canDiscardSession } from './composables/sessionRights.js'
-import { handleBack, initNavHistory, armRootGuard, allowExit, isAtRoot, registerRestorer, restoreLayers } from './composables/nav.js'
+import { registerRestorer, restoreLayers } from './composables/nav.js'
+import { useBackButton } from './composables/useBackButton.js'
 import { useLayerWhile } from './composables/useEscapeKey.js'
 import { useToast } from './composables/useToast.js'
 import SessionDetailPage from './components/SessionDetailPage.vue'
@@ -123,6 +124,9 @@ import { useDesktopShell } from './composables/useDesktopShell.js'
 import { track } from './utils/analytics.js'
 import { canJoinRoom, FREE_DEVICE_LIMIT, canAddItem, FREE_ITEM_LIMIT, isProReviewEnvironment } from './utils/planLimits.js'
 import { isTwaApp } from './utils/appMode.js'
+
+// ── Toast（composables/useToast.js）────────────────────────────────────────────
+const { toastMsg, toastType, toastShow, showToast } = useToast()
 
 // ── PWA 更新検知 ───────────────────────────────────────────────────────────────
 const { needRefresh, updateServiceWorker } = useRegisterSW({ immediate: true })
@@ -1560,48 +1564,11 @@ onMounted(async () => {
   resumePendingSaves()
 })
 
-// ── 端末・ブラウザの戻る（nav.js）──────────────────────────────────────────────
-// 開いたもの（画面・シート・確認）は開いた順に層として積まれ、それぞれ履歴を1つ持つ。
-// 戻るはブラウザが1つ前の履歴へ戻るのを受け、その時より上に開いているものを閉じる（どの画面でも直前へ）。
-// 層の登録は各部品（useEscapeKey・useLayerWhile）と、このファイルの下の「App の層」。
-// ホームで何も開いていないところで戻ると、終了の確認を出す。
-function _onBrowserBack() {
-  handleBack({
-    // 閉じると復旧できなくなるモーダル（取込の結果不明・取消必須）が開いているあいだは何も閉じない
-    blocked: isBackBlocked,
-    onRoot: () => {
-      showExitConfirm.value = !showExitConfirm.value   // 確認が出ているときの戻る＝やめる
-      armRootGuard()
-    },
-  })
-}
-
 // アカウント削除の完了（DeleteAccountModal が既に token/ローカルデータを破棄済み）。
 // ログイン状態は解除されているため、ランディングへ戻す。
 function onAccountDeleted() {
   showDeleteAccount.value = false
   currentView.value = 'landing'
-}
-
-// 終了確認。閉じるものが無いところまで戻ったら、いきなり離れずにここで一度止める。
-const showExitConfirm = ref(false)
-// true のあいだ戻るを横取りせず、そのままブラウザに通す（＝アプリを離れる）。
-let _exitHintTimer = null
-
-function onCancelExit() { showExitConfirm.value = false }
-
-function onConfirmExit() {
-  showExitConfirm.value = false
-  allowExit()
-  // 受け皿とその手前を戻ってアプリを離れる。webアプリは自分でウィンドウを閉じられないので、
-  // 「履歴を戻り切る」以外に出口が無い。
-  const atRoot = isAtRoot()
-  if (!atRoot) history.back()
-  setTimeout(() => history.back(), atRoot ? 0 : 80)
-  // ホーム画面から起動した PWA など、手前に履歴が無い環境では上の戻るが空振りする。
-  // その場合はまだ生きているので、端末の戻るで抜けられることを伝える（戻るはそのまま通る）。
-  clearTimeout(_exitHintTimer)
-  _exitHintTimer = setTimeout(() => showToast('端末の戻るをもう一度押すと終了します', 4000, 'default'), 500)
 }
 
 // 画面の移り変わりは右から入る（D-066）。ホーム・ランディングへ戻るときは動かさない（下にあったものが見えるだけ）
@@ -1632,16 +1599,9 @@ function onPageBack() {
   currentView.value = _takePageReturn()
 }
 
-onMounted(() => {
-  initNavHistory()
-  window.addEventListener('popstate', _onBrowserBack)
-  // ホームのいちばん下の履歴の上に受け皿を1つ（タップの中で足すので Android でも読み飛ばされない）。
-  // ホームで戻ったときに、アプリを離れる前に終了の確認を出すため
-  window.addEventListener('click', armRootGuard, { capture: true, passive: true })
-})
+// ── 端末・ブラウザの戻ると終了の確認（composables/useBackButton.js）─────────────────
+const { showExitConfirm, onCancelExit, onConfirmExit } = useBackButton({ showToast })
 onUnmounted(() => {
-  window.removeEventListener('popstate', _onBrowserBack)
-  window.removeEventListener('click', armRootGuard, { capture: true })
   clearTimeout(_dissolvedTimer)
   _dissolvedTimer = null
 })
@@ -2513,9 +2473,6 @@ const sessionElapsed = computed(() => {
   const h = Math.floor(min / 60), m = min % 60
   return m > 0 ? `${h}時間${m}分` : `${h}時間`
 })
-
-// ── Toast（composables/useToast.js）────────────────────────────────────────────
-const { toastMsg, toastType, toastShow, showToast } = useToast()
 
 // ── チャットモーダル ───────────────────────────────────────────────────────────
 const showChat = ref(false)
