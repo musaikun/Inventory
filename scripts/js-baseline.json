@@ -326,6 +326,5 @@
   "worker/src/staffHandler.js",
   "worker/src/storeHandler.js",
   "worker/src/templateHandler.js",
-  "worker/src/tokenRotation.js",
-  "worker/src/webPush.js"
+  "worker/src/tokenRotation.js"
 ]

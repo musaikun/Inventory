@@ -10,29 +10,57 @@
 
 const te = new TextEncoder()
 
-export function b64urlToBytes(s) {
+export function b64urlToBytes(s: string): Uint8Array {
   const pad = '='.repeat((4 - (s.length % 4)) % 4)
   const bin = atob((s + pad).replace(/-/g, '+').replace(/_/g, '/'))
   return Uint8Array.from(bin, c => c.charCodeAt(0))
 }
-export function bytesToB64url(bytes) {
+export function bytesToB64url(bytes: Iterable<number>): string {
   let bin = ''
   for (const b of bytes) bin += String.fromCharCode(b)
   return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
 }
-function concat(...parts) {
+function concat(...parts: Uint8Array[]): Uint8Array {
   const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0))
   let o = 0
   for (const p of parts) { out.set(p, o); o += p.length }
   return out
 }
-async function hmac(key, data) {
+async function hmac(key: Uint8Array, data: Uint8Array): Promise<Uint8Array> {
   const k = await crypto.subtle.importKey('raw', key, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'])
   return new Uint8Array(await crypto.subtle.sign('HMAC', k, data))
 }
 
+/** ECDH の鍵の組を作る（Workers の型は generateKey を CryptoKey | CryptoKeyPair で返すので、組であることを確かめる） */
+async function _ecdhPair(): Promise<CryptoKeyPair> {
+  const k = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits'])
+  if (!('privateKey' in k)) throw new Error('ECDH の鍵の組を作れません')
+  return k
+}
+
+/** raw で書き出した鍵（Workers の型は JsonWebKey も含むので、ArrayBuffer であることを確かめる） */
+async function _exportRaw(key: CryptoKey): Promise<Uint8Array> {
+  const raw = await crypto.subtle.exportKey('raw', key)
+  if (!(raw instanceof ArrayBuffer)) throw new Error('鍵を書き出せません')
+  return new Uint8Array(raw)
+}
+
+/** VAPID の鍵（base64url）と連絡先 */
+export interface Vapid {
+  publicKey: string
+  privateKey: string
+  subject?: string
+}
+
+/** 端末の購読（push_subscriptions の行から） */
+export interface PushSub {
+  endpoint: string
+  p256dh: string
+  auth: string
+}
+
 /** VAPID の JWT（ES256）。aud は送り先のオリジン */
-export async function vapidJwt(endpoint, { publicKey, privateKey, subject }, nowSec = Math.floor(Date.now() / 1000)) {
+export async function vapidJwt(endpoint: string, { publicKey, privateKey, subject }: Vapid, nowSec: number = Math.floor(Date.now() / 1000)): Promise<string> {
   const pub = b64urlToBytes(publicKey)
   const jwk = {
     kty: 'EC', crv: 'P-256', ext: true,
@@ -53,17 +81,20 @@ export async function vapidJwt(endpoint, { publicKey, privateKey, subject }, now
   return `${unsigned}.${bytesToB64url(sig)}`
 }
 
-/**
- * 本文を端末の鍵で暗号化する（RFC 8291 / RFC 8188 aes128gcm、1レコード）。
- * @returns {Promise<Uint8Array>} そのまま POST する本文
- */
-export async function encryptPayload(plaintext, { p256dh, auth }, { salt, serverKeys } = {}) {
+/** 本文を端末の鍵で暗号化する（RFC 8291 / RFC 8188 aes128gcm、1レコード）。戻り値はそのまま POST する本文。salt・serverKeys はテストで決まった値を渡す */
+export async function encryptPayload(
+  plaintext: string | Uint8Array, { p256dh, auth }: Pick<PushSub, 'p256dh' | 'auth'>,
+  { salt, serverKeys }: { salt?: Uint8Array, serverKeys?: CryptoKeyPair } = {},
+): Promise<Uint8Array> {
   const uaPublic = b64urlToBytes(p256dh)
   const authSecret = b64urlToBytes(auth)
-  const keys = serverKeys ?? await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits'])
-  const asPublic = new Uint8Array(await crypto.subtle.exportKey('raw', keys.publicKey))
+  const keys = serverKeys ?? await _ecdhPair()
+  const asPublic = await _exportRaw(keys.publicKey)
   const uaKey = await crypto.subtle.importKey('raw', uaPublic, { name: 'ECDH', namedCurve: 'P-256' }, false, [])
-  const ecdhSecret = new Uint8Array(await crypto.subtle.deriveBits({ name: 'ECDH', public: uaKey }, keys.privateKey, 256))
+  // Workers の型はこの項目を $public と書くが、実行環境が読むのは WebCrypto の名前の public。
+  // 字句のまま渡すと型の「余分な項目」の検査に当たるので、先に変数へ置く
+  const ecdh = { name: 'ECDH', public: uaKey }
+  const ecdhSecret = new Uint8Array(await crypto.subtle.deriveBits(ecdh, keys.privateKey, 256))
   const s = salt ?? crypto.getRandomValues(new Uint8Array(16))
 
   const prkKey = await hmac(authSecret, ecdhSecret)
@@ -80,11 +111,11 @@ export async function encryptPayload(plaintext, { p256dh, auth }, { salt, server
   return concat(s, rs, new Uint8Array([asPublic.length]), asPublic, cipher)
 }
 
-/**
- * 1件送る。戻り値は送り先の HTTP ステータス（201 などで成功、404/410 は購読が消えている）。
- * @param {{endpoint:string,p256dh:string,auth:string}} sub
- */
-export async function sendWebPush(sub, payload, vapid, { ttl = 86400, fetchImpl = fetch } = {}) {
+/** 1件送る。戻り値は送り先の HTTP ステータス（201 などで成功、404/410 は購読が消えている） */
+export async function sendWebPush(
+  sub: PushSub, payload: unknown, vapid: Vapid,
+  { ttl = 86400, fetchImpl = fetch }: { ttl?: number, fetchImpl?: typeof fetch } = {},
+): Promise<number> {
   const jwt = await vapidJwt(sub.endpoint, vapid)
   const body = await encryptPayload(JSON.stringify(payload), sub)
   const res = await fetchImpl(sub.endpoint, {
