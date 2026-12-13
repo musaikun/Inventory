@@ -312,7 +312,6 @@
   "worker/src/configStore.js",
   "worker/src/constants.js",
   "worker/src/exportHandler.js",
-  "worker/src/imageHandler.js",
   "worker/src/index.js",
   "worker/src/itemIdBackfill.js",
   "worker/src/ledgerSeal.js",
