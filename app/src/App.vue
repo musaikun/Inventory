@@ -93,6 +93,7 @@ import SessionNotices from './components/SessionNotices.vue'
 import ExitConfirmSheet from './components/ExitConfirmSheet.vue'
 import NameModal from './components/NameModal.vue'
 import SessionFooter from './components/SessionFooter.vue'
+import SessionHeader from './components/SessionHeader.vue'
 import { useInventorySync } from './composables/useInventorySync.js'
 import { useOrderSync, ORDER_DRAFT_PREFIX } from './composables/useOrderSync.js'
 import { useRoomNotices } from './composables/useRoomNotices.js'
@@ -128,7 +129,7 @@ const { config, dictionary, masterDict, setEmptyList, addItem, setItemExtras } =
 
 // ── Inventory ──────────────────────────────────────────────────────────────────
 const {
-  inventory, recountFlags, filledCount, totalValue, itemNotes,
+  inventory, recountFlags, filledCount, itemNotes,
   isCompleted,
   setItem, updateQty, removeItem, reset,
 } = useInventory()
@@ -260,7 +261,7 @@ const guestResult      = ref(null)   // 結果スナップショット（null = 
 const guestResultError = ref('')
 // セッションライフサイクル（D1 状態遷移はすべて useSession 経由）
 const {
-  pendingSession, isCompleting: completing, completionBusy,
+  pendingSession, completionBusy,
   restore: restorePendingSession,
   touch: touchSession,
   captureLifecycle, isLifecycleStale, clear: clearSession,
@@ -328,11 +329,6 @@ async function onAuthDone() {
 // 再読み込みの前に開いていた画面（nav.js の履歴）。'view:session' なら棚卸へ、それ以外はホームから開き直す。
 // 履歴に印が無い（アプリを開いた直後）ときは、進行中の棚卸へ戻す（以前どおり）
 const _bootKeys = (() => { try { const st = history.state; return st?.pt === 2 && Array.isArray(st.keys) ? st.keys : null } catch (_) { return null } })()
-
-// 発注セッションから離れる先。以前は仕入れの発注タブへ返していたが、発注の入口はホームの
-// 操作ボタンへ移った（画面の再設計・2026-09-30）ので、棚卸と同じくホームへ返す。
-const leaveSessionIcon  = computed(() => 'home')   // 線のアイコンの名前
-const leaveSessionTitle = computed(() => (practiceMode.value ? '練習を終了して戻る' : 'ホームに戻る'))
 
 // ── 独立ページの戻り先（composables/pageReturn.js）──────────────────────────────
 const { rememberFrom: _rememberPageFrom, take: _takePageReturn } = usePageReturn(currentView)
@@ -434,7 +430,7 @@ const hasBarcodedItems = computed(() => Object.keys(config.codes ?? {}).length >
 const BARCODE_BUTTON = false
 
 // ── Sync ───────────────────────────────────────────────────────────────────────
-const { state: syncState, isActive: syncActive, isHost: syncIsHost, participantList, joinRoom, unreadCount, auditLog } = useSync()
+const { state: syncState, isActive: syncActive, isHost: syncIsHost, participantList, joinRoom, auditLog } = useSync()
 
 // ── デスクトップの外枠（composables/useDesktopShell.js）────────────────────────────
 const { showDesktopNav } = useDesktopShell({ currentView, isAuthenticated })
@@ -1005,58 +1001,23 @@ registerRestorer('view', v => { if (v === 'history' && isAuthenticated.value) op
     <!-- ── セッション ── -->
     <template v-if="currentView === 'session'">
 
-      <!-- ヘッダー -->
-      <header class="app-header">
-        <div class="header-left">
-          <button v-if="isAuthenticated" class="settings-btn home-btn" :disabled="completing" @click="onHomeBtn" :title="leaveSessionTitle"><LineIcon :name="leaveSessionIcon" /></button>
-          <button v-if="canDiscardFromMenu" class="settings-btn discard-btn" type="button" :disabled="completing" :title="`この${actNoun}を破棄`" :aria-label="`この${actNoun}を破棄`" @click="onDiscardBtn"><LineIcon name="trash" /></button>
-          <span v-if="practiceMode" class="practice-chip"><LineIcon name="target" /> 練習モード</span>
-        </div>
-        <div class="header-right">
-          <div v-if="sessionPaused" class="session-elapsed paused" title="5分間操作が無いため計測を一時停止しています。操作すると自動で再開します"><LineIcon name="pause" /> 一時停止中</div>
-          <div v-else-if="sessionElapsed" class="session-elapsed" title="棚卸の実働時間（離席時間は除外）"><LineIcon name="timer" /> {{ sessionElapsed }}</div>
-          <div class="date">{{ dateStr }}</div>
-          <!-- 同期中はステータス表示（タップで詳細）。未同期時はメニューから開く -->
-          <button
-            v-if="syncActive && !soloRoom"
-            class="settings-btn sync-btn active"
-            @click="showSync = true"
-            :title="`招待 ${syncState.roomCode}（${participantList.length}名）`"
-          >
-            <span class="sync-badge"><LineIcon name="link" /><span class="sync-count">{{ participantList.length }}</span></span>
-          </button>
-          <!-- ひとりで数えているとき、途中からスタッフを呼ぶ入口（大きなカードはやめて小さく・User決定 2026-10-04） -->
-          <button
-            v-if="(!syncActive || soloRoom) && !isCompleted && shopCode && !practiceMode"
-            class="room-mini" type="button" @click="onCreateRoomFromMain" title="招待して、スタッフのスマホをつなぐ"
-          ><LineIcon name="users" /> 招待する</button>
-        </div>
-      </header>
-
-      <!-- 同期中バナー -->
-      <div v-if="syncActive && !soloRoom" class="sync-banner" :class="{ offline: !syncState.isConnected }">
-        <div class="sync-banner-top">
-          <span class="sync-banner-dot"></span>
-          <span class="sync-banner-text">
-            <strong>{{ syncIsHost ? 'まとめ役' : '参加中' }}</strong>
-            ・{{ syncState.isConnected ? '招待 ' + syncState.roomCode : '再接続中…' }}
-          </span>
-          <button class="sync-banner-btn sync-msg-btn" @click="showChat = true" title="チャット">
-            <LineIcon name="chat" /><span v-if="unreadCount > 0" class="unread-badge">!</span>
-          </button>
-          <button class="sync-banner-btn" @click="showSync = true">詳細</button>
-        </div>
-        <div class="sync-banner-participants">
-          <button
-            v-for="p in historyMembers"
-            :key="p.id"
-            class="sync-participant-chip"
-            :class="{ done: p.isDone, me: p.isMe, left: !p.present }"
-            @click="openMemberHistory(p)"
-            :title="p.present ? 'タップでこのメンバーの変更履歴を見る' : '退室済み — タップで履歴を見る'"
-          >{{ p.name }}<span v-if="p.isDone" class="chip-check"> ✓</span><span v-else-if="!p.present" class="chip-left"> ·退室</span></button>
-        </div>
-      </div>
+      <!-- 見出しと同期の帯（components/SessionHeader.vue） -->
+      <SessionHeader
+        :practice-mode="practiceMode"
+        :can-discard="canDiscardFromMenu"
+        :act-noun="actNoun"
+        :session-paused="sessionPaused"
+        :session-elapsed="sessionElapsed"
+        :date-str="dateStr"
+        :solo-room="soloRoom"
+        :history-members="historyMembers"
+        @home="onHomeBtn"
+        @discard="onDiscardBtn"
+        @open-sync="showSync = true"
+        @open-chat="showChat = true"
+        @invite="onCreateRoomFromMain"
+        @member-history="openMemberHistory"
+      />
 
       <!-- 再開中の棚卸: どの時点の数を入れるか・その後の入出庫（User決定 2026-11-30） -->
       <div v-if="reopenInfo" class="reopen-bar" role="note">
@@ -1324,13 +1285,6 @@ registerRestorer('view', v => { if (v === 'history' && isAuthenticated.value) op
 </template>
 
 <style scoped>
-/* 棚卸・発注中の破棄（始めた人と管理者以上だけ・確認を挟む）。目立たせない */
-.discard-btn { color: var(--text-muted); }
-/* ひとりのときの「みんなで」（ルーム作成）。大きなカードの代わりに見出しの右に小さく */
-.room-mini {
-  flex: none; height: 34px; padding: 0 12px; border-radius: 999px; border: 1.5px solid rgba(255, 255, 255, .7);
-  background: rgba(255, 255, 255, .16); color: #fff; font: inherit; font-size: 12.5px; font-weight: 800; cursor: pointer; white-space: nowrap;
-}
 .barcode-btn { background: var(--surface); color: var(--primary); border: 1.5px solid var(--primary-border); font-size: 20px; }
 .pro-review-badge {
   position: fixed;
@@ -1352,30 +1306,5 @@ registerRestorer('view', v => { if (v === 'history' && isAuthenticated.value) op
 
 /* ── バーコード未登録ヒント ── */
 
-
-/* ── バナー内メッセージボタン ── */
-.sync-msg-btn {
-  position: relative;
-  font-size: 16px;
-  padding: 4px 8px;
-}
-
-.unread-badge {
-  position: absolute;
-  top: -3px;
-  right: -3px;
-  background: var(--danger);
-  color: #fff;
-  font-size: 9px;
-  font-weight: 800;
-  border-radius: 50%;
-  width: 15px;
-  height: 15px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  line-height: 1;
-  pointer-events: none;
-}
 
 </style>
