@@ -238,7 +238,7 @@ POST /store/:code/sessions/:id/complete        （要認証・type=order）
 
 ### スタッフ・権限（migration 0022〜0025・0027）
 
-権限の名前とまとまりは `shared/permissions.js`（AppとWorkerが同じファイルを読む）。
+権限の名前とまとまりは `shared/permissions.ts`（AppとWorkerが同じファイルを読む）。
 オーナー・管理者は全権限。スタッフは在庫管理・タスク管理・データの更新・レポートの4まとまりのオン・オフ。
 PINのない古い店舗（tokenなし）はオーナーと同じに扱う。
 

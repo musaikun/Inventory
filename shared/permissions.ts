@@ -15,9 +15,11 @@
  * 保存の形: staff.grants_json = { v: 2, groups: [...] }。
  *   以前の形（足し引きの配列・または NULL）は役割から読み替える（できることは前と同じ）
  */
-export const ROLES = ['arbeit', 'shain', 'admin']
-export const GROUP_KEYS = ['inventory', 'tasks', 'data', 'report']
-export const DEFAULT_GROUPS = ['inventory', 'tasks']
+export const ROLES: readonly string[] = ['arbeit', 'shain', 'admin']
+export const GROUP_KEYS = ['inventory', 'tasks', 'data', 'report'] as const
+/** 権限のまとまり */
+export type GroupKey = typeof GROUP_KEYS[number]
+export const DEFAULT_GROUPS: readonly GroupKey[] = ['inventory', 'tasks']
 
 export const PERMS = {
   count:            '数える（招待から参加）',
@@ -42,31 +44,37 @@ export const PERMS = {
   staff:            'スタッフの管理',
   monitor:          'ほかのスタッフの使用履歴（ログイン中・作業時間・やったこと）',
 }
+/** 権限の名前 */
+export type PermKey = keyof typeof PERMS
 
 /** まとまりごとに増える権限 */
-export const GROUP_PERMS = {
+export const GROUP_PERMS: Readonly<Record<GroupKey, readonly string[]>> = {
   inventory: ['count', 'order.draft', 'move', 'item.add', 'stock.start', 'stock.finish', 'stock.discard',
     'order.start', 'order.finish', 'sort', 'money'],
   tasks:     ['task.create'],
   data:      ['item.edit', 'item.admin', 'orderSettings'],
   report:    ['report', 'monitor'],
-}
+} satisfies Record<GroupKey, readonly PermKey[]>
 /** スタッフなら誰でも */
-const ALWAYS = new Set(['task.complete'])
-const ALL = new Set(Object.keys(PERMS))
+const ALWAYS = new Set<string>(['task.complete'] satisfies PermKey[])
+const ALL = new Set<string>(Object.keys(PERMS))
+
+/** 新しい保存の形 { v: 2, groups }（groups は確かめる前） */
+const _isV2 = (g: unknown): g is { v: 2, groups?: unknown } =>
+  typeof g === 'object' && g !== null && !Array.isArray(g) && 'v' in g && g.v === 2
 
 /**
  * その人のまとまり。新しい形 { v: 2, groups } はそのまま、以前の形は役割と足し引きから読み替える
  * （以前の社員は全部、アルバイトは在庫管理＋足し引きの分）
  */
-export function groupsOf(role, grants) {
+export function groupsOf(role: string, grants: unknown): GroupKey[] {
   if (role === 'owner' || role === 'admin') return [...GROUP_KEYS]
-  if (grants && !Array.isArray(grants) && grants.v === 2) {
+  if (_isV2(grants)) {
     return GROUP_KEYS.filter(k => Array.isArray(grants.groups) && grants.groups.includes(k))
   }
   const old = Array.isArray(grants) ? grants : []
   if (role === 'shain') return [...GROUP_KEYS]
-  const out = new Set(['inventory'])
+  const out = new Set<GroupKey>(['inventory'])
   if (old.includes('task')) out.add('tasks')
   if (old.includes('itemEdit')) out.add('data')
   return GROUP_KEYS.filter(k => out.has(k))
@@ -74,7 +82,7 @@ export function groupsOf(role, grants) {
 
 
 /** その役割（＋まとまり）で perm ができるか */
-export function can(role, grants, perm) {
+export function can(role: string, grants: unknown, perm: string): boolean {
   if (role === 'owner' || role === 'admin') return ALL.has(perm)
   if (!ROLES.includes(role)) return false
   if (ALWAYS.has(perm)) return true
@@ -82,6 +90,6 @@ export function can(role, grants, perm) {
 }
 
 /** 保存する形（知らないまとまりは捨てる） */
-export function normalizeGroups(groups) {
+export function normalizeGroups(groups: unknown): { v: 2, groups: GroupKey[] } {
   return { v: 2, groups: GROUP_KEYS.filter(k => Array.isArray(groups) && groups.includes(k)) }
 }

@@ -5,7 +5,7 @@
     "shared/configPatch.js",
     "shared/itemId.ts",
     "shared/ledgerHash.ts",
-    "shared/permissions.js",
+    "shared/permissions.ts",
     "shared/taskRights.ts",
     "worker/src/RoomDO.js",
     "worker/src/StoreFeedDO.js",

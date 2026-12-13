@@ -110,7 +110,7 @@ worker/src/
   storeHandler.js           # 店舗データ・D1 クエリ
   authHandler.js            # 店舗認証
 shared/                     # App と Worker が同じく読む決まり（写しを2つ持たない）
-  permissions.js            # 権限の名前とまとまり
+  permissions.ts            # 権限の名前とまとまり
   taskRights.ts             # やることの完了・取り消し・直す権限
   configPatch.js            # 設定の「変えたところだけ」を作る・重ねる
   ledgerHash.ts             # 記録の封の決まった形
