@@ -17,6 +17,7 @@ const _json = (s, fallback) => { try { const v = JSON.parse(s ?? ''); return v ?
 
 /** 中身をととのえる（種類に要らないものは捨てる） */
 export function cleanTemplateData(kind, d = {}) {
+  if (d === null) d = {}   // data: null は中身なし（以前は d.items で投げて 500 だった）
   const out = {}
   if (kind === 'checklist') { const items = cleanItems(d.items); if (items.length) out.items = items }
   if (kind === 'checklist' || kind === 'routine') {

@@ -80,6 +80,7 @@ describe('お気に入り', () => {
     expect(cleanTemplateData('checklist', { repeat: 7 }).repeat).toBe('none')
     expect(cleanTemplateData('routine', { repeat: ['weekly'] }).repeat).toBe('daily')
     expect(cleanTemplateData('progress')).toEqual({})
+    expect(cleanTemplateData('task', null)).toEqual({})
     const db = fakeDb()
     const who = { id: 'u1', name: '佐藤' }
     expect(await handleTemplateUpsert(db, 'S1', { id: 't1', kind: ['task'], name: 'x' }, who)).toMatchObject({ _status: 400 })
