@@ -31,8 +31,9 @@ export interface ConfirmState {
 export interface CandidateState {
   searchTerm: string
   matched: string[]
-  qty: unknown
-  unit: unknown
+  /** 言った・打った数（useVoice の parseText。無ければ null） */
+  qty: number | null
+  unit: string
 }
 
 /** 棚卸・発注中の品目の登録（ItemFormModal） */

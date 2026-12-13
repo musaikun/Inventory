@@ -1,6 +1,6 @@
-<script setup>
+<script setup lang="ts">
 // 棚卸・発注の画面（App.vue の template から移した・TS-001 段階A）。
-// 在庫・同期・画面の状態は singleton をそのまま読み、App が持つ値と関数は inject で受ける（composables/sessionScreenContext.js）
+// 在庫・同期・画面の状態は singleton をそのまま読み、App が持つ値と関数は inject で受ける（composables/sessionScreenContext.ts）
 import SessionHeader from './SessionHeader.vue'
 import SessionSearchBar from './SessionSearchBar.vue'
 import SessionNotices from './SessionNotices.vue'
