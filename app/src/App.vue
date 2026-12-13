@@ -9,29 +9,25 @@ import { useRegisterSW } from 'virtual:pwa-register/vue'
 import { useInventory, applyRemoteUpdate, applyRemoteRemove, applyRemoteRecountFlag, applyPersistedInventory, getRemovedAt, applyNote, mergeNotes } from './composables/useInventory.js'
 import { localDateKey } from './utils/localDate.js'
 import { toEpochMs } from './services/participantStats.js'
-import { useConfig, applyRemoteConfig, setConfigChangedCallback, setItemAddSession, noteConfigSplit } from './composables/useConfig.js'
+import { useConfig, setItemAddSession } from './composables/useConfig.js'
 import { useHistory } from './composables/useHistory.js'
 import { useActiveTimer, computeActive } from './composables/useActiveTimer.js'
 import {
   useSync,
   setInventoryCallbacks, registerInventoryGetter,
   setRecountFlagCallback, registerRecountFlagsGetter,
-  registerConfigGetter, setConfigCallback,
-  setDoneCallback, setMessageCallback, setDissolvedCallback,
-  setConflictCallback, setConflictQueueCallback, setConflictNotifyCallback,
-  setNameTakenCallback, setParticipantJoinCallback, setParticipantLeaveCallback,
-  setGuestLeaveCallback, setRemoteUpdateCallback, setClearInventoryCallback,
-  setSessionEndedCallback, setNewSessionStartedCallback, setResetConfigCallback,
+  registerConfigGetter,
+  setDissolvedCallback,
+  setGuestLeaveCallback, setClearInventoryCallback,
+  setSessionEndedCallback, setNewSessionStartedCallback,
   setExpectedSessionId, myRecordId, broadcastNote, registerNotesGetter, setNoteCallbacks,
-  setOrderCallbacks, setOrdersSnapshotCallback, registerOrdersGetter,
-  broadcastOrderUpdate, broadcastOrderRemove,
   broadcastUpdate, broadcastRemove, broadcastDone, broadcastUndone, broadcastConfig,
   broadcastSessionEnd, broadcastSessionStart, broadcastRecountFlag,
-  dismissConflict, broadcastTyping, typingMap, lockedIngredients, broadcastMessage,
+  typingMap, lockedIngredients,
   markMessagesRead, addLocalAuditEntry, clearAuditLog, mergeAuditLog, setAuditEntryCallback, restoreSession,
   getSavedGuestSession, discardSavedSession,
   hasHostToken, dissolveRoomRemote,
-  broadcastItemAddRequest, broadcastItemAddResponse, dismissItemAddRequest,
+  broadcastItemAddRequest,
   setItemAddRequestCallback, setItemAddResponseCallback, pendingItemRequests,
   fetchRoomStatus, fetchRoomResult,
   captureSyncConnection, isSyncConnectionStale,
@@ -39,15 +35,14 @@ import {
 import { deviceId, deviceName, setDeviceName, staffIdentity, isMeId } from './composables/useDeviceId.js'
 import {
   shopCode,
-  loadStore, saveConfigToD1, saveSnapshotToD1, deleteSnapshotFromD1,
+  loadStore, saveSnapshotToD1, deleteSnapshotFromD1,
   loadHistoryFromD1, loadConfigFromD1, updateActiveRoomInD1,
   saveInventoryToD1, loadInventoryFromD1, saveState,
-  saveOrderToD1, loadOrdersFromD1,
+  loadOrdersFromD1,
   loadMovementsFromD1, resumePendingSaves, pendingCount, rejectedSaves,
-  noteAuthInvalidated, clearAuthBlock, queuePendingSave, noteConfigBase, setConfigRebaseHook,
+  noteAuthInvalidated, clearAuthBlock, queuePendingSave,
 } from './composables/useStore.js'
 import { setTaskNoticeCallback } from './composables/useTasks.js'
-import { diffConfig, applyConfigPatch } from '../../shared/configPatch.js'
 import { buildCompletionRequest, completionErrorMessage, COMPLETION_STOCK } from './services/sessionCompletion.js'
 import { resumeAfterLogin } from './services/authResume.js'
 import { categoryOrderOf } from './services/snapshotView.js'
@@ -61,8 +56,7 @@ import { allOrderDays, orderIntervalDays } from './services/orderScheduleUtil.js
 import {
   queueAuditEntries, flushAuditQueue, restoreAuditQueue, clearAuditQueue, loadAuditFromD1,
 } from './composables/useAuditSync.js'
-import { effectiveLot } from './services/lot.js'
-import { mergeOrderSnapshot, applyOrderLine, orderDraftToPayload, dropHeldLines } from './services/orderSync.js'
+import { dropHeldLines } from './services/orderSync.js'
 import { isAuthenticated, clearAuthLocal, setAccountResetHandler, getSessionLines, pendingJoin, can, denyMessage, refreshMe, currentStaff, isAdmin, reopenSession, getSessions } from './composables/useAuth.js'
 import { reopenAsOfOf, movesSince, moveCounts, clampItemsAt, mdOf } from './services/stockReopen.js'
 import ReopenMovesSheet from './components/ReopenMovesSheet.vue'
@@ -94,7 +88,7 @@ import StocktakeDoneSheet from './components/StocktakeDoneSheet.vue'
 import OrderUndecidedSheet from './components/OrderUndecidedSheet.vue'
 import ConfirmSheet from './components/ConfirmSheet.vue'
 import GuestDoneView from './components/GuestDoneView.vue'
-import { askConfirm, askText, answerConfirm, confirmState as askState } from './composables/askConfirm.js'
+import { askConfirm, answerConfirm, confirmState as askState } from './composables/askConfirm.js'
 import { checkLedgerOnOpen } from './composables/useLedgerCheck.js'
 import StaffJoinPage from './components/StaffJoinPage.vue'
 import { openJournalDay } from './components/JournalPage.vue'
@@ -112,6 +106,16 @@ import { useBackButton } from './composables/useBackButton.js'
 import { PAGE_VIEWS, usePageReturn } from './composables/pageReturn.js'
 import { useViewIn } from './composables/useViewIn.js'
 import { useItemSearch } from './composables/useItemSearch.js'
+import { useQuantityConfirm } from './composables/useQuantityConfirm.js'
+import { useTableActions } from './composables/useTableActions.js'
+import { useItemEdit } from './composables/useItemEdit.js'
+import { useConfigSave } from './composables/useConfigSave.js'
+import { useOrderSync, ORDER_DRAFT_PREFIX } from './composables/useOrderSync.js'
+import { useRoomNotices } from './composables/useRoomNotices.js'
+import {
+  sessionMode, confirmState, candidateState, pendingCandidates, searchText, searchStatus, itemForm,
+  showBarcode, lastBarcode, pendingGuestRequest, orderDraft, orderNone, conflictQueue, resetSessionScreenState,
+} from './composables/sessionScreenState.js'
 import { useLayerWhile } from './composables/useEscapeKey.js'
 import { useToast } from './composables/useToast.js'
 import SessionDetailPage from './components/SessionDetailPage.vue'
@@ -122,8 +126,11 @@ import MemberHistoryModal from './components/MemberHistoryModal.vue'
 import DesktopNav from './components/DesktopNav.vue'
 import { useDesktopShell } from './composables/useDesktopShell.js'
 import { track } from './utils/analytics.js'
-import { canJoinRoom, FREE_DEVICE_LIMIT, canAddItem, FREE_ITEM_LIMIT, isProReviewEnvironment } from './utils/planLimits.js'
+import { canJoinRoom, FREE_DEVICE_LIMIT, isProReviewEnvironment } from './utils/planLimits.js'
 import { isTwaApp } from './utils/appMode.js'
+
+// 棚卸・発注の画面が分け合う状態は App を開くたびに初めの値へ戻す（モジュールに置いたので、前に開いた App の値が残らないように）
+resetSessionScreenState()
 
 // ── Toast（composables/useToast.js）────────────────────────────────────────────
 const { toastMsg, toastType, toastShow, showToast } = useToast()
@@ -133,7 +140,7 @@ const { needRefresh, updateServiceWorker } = useRegisterSW({ immediate: true })
 const proReviewBuild = isProReviewEnvironment()
 
 // ── Config（動的品目リスト）────────────────────────────────────────────────────
-const { config, dictionary, masterDict, registerAlias, clearConfig, loadSampleData, setEmptyList, snapshotConfig, restoreConfigSnapshot, addItem, updateConfigItem, removeConfigItem, setItemCategory, setItemExtras, setItemTag, hideItem, unhideItem, hideItems, unhideItems, serializeConfigData, markHideCandidate } = useConfig()
+const { config, dictionary, masterDict, clearConfig, loadSampleData, setEmptyList, snapshotConfig, restoreConfigSnapshot, addItem, setItemExtras, serializeConfigData } = useConfig()
 
 // ── Inventory ──────────────────────────────────────────────────────────────────
 const {
@@ -148,12 +155,8 @@ const {
 const { buildSnapshot, commitSnapshot, applyRemoteHistory, markSnapshotSynced, dropLocalEdit, deleteSnapshotLocal, getSnapshots, getSnapshotBySessionId, lockOtherSnapshots } = useHistory()
 
 // ── Orders（発注支援）────────────────────────────────────────────────────────────
-const { upsertOrder, getOrders, getLearningEvents, applyRemoteOrders } = useOrders()
-// 進行中発注の下書き（品目→行）。セッション単位で 1 発注レコードに集約して D1 へ。
-const orderDraft = ref({})
-// 「発注なしで確定」した品目（この発注で、発注しないと決めた）。一覧で 0 と出す（User報告 2026-10-17: 未入力に見えた）。
-// 発注の記録・完了の件数には入れない（発注数>0 だけが発注）
-const orderNone = ref([])
+const { getOrders, getLearningEvents, applyRemoteOrders } = useOrders()
+// 進行中の発注の下書き（orderDraft）と「発注なしで確定」した品目（orderNone）は composables/sessionScreenState.js
 const _ORDER_NONE_PREFIX = 'order_none_'
 
 /**
@@ -803,9 +806,6 @@ async function _reconnectToRoom(session) {
 const showSync          = ref(false)
 const showUpgrade       = ref(false)
 const upgradeReason     = ref('')
-const showBarcode       = ref(false)
-const lastBarcode       = ref('')  // 直前に読み取ったコード（連続スキャン時の同一商品無視用）
-const pendingGuestRequest = ref(null)  // ゲスト: ホスト承認待ち中の申請 { requestId, name }
 // ゲスト: 非表示の承認待ち { requestId, name }。追加申請とは別枠にする
 // （品目を足しながら別の品目の非表示も頼める。片方が片方を塞ぐ理由が無い）。
 // ゲストが出した非表示の申請（承認待ち）。何件でも続けて出せる（User 2026-10-01。以前は1件ずつ）
@@ -1041,66 +1041,11 @@ setClearInventoryCallback(() => reset())
 registerInventoryGetter(() => ({ ...inventory }))
 registerRecountFlagsGetter(() => ({ ...recountFlags }))
 registerConfigGetter(() => ({ ...serializeConfigData(), isCustom: config.isCustom }))
-setOrderCallbacks(applyRemoteOrderUpdate, applyRemoteOrderRemove)
-setOrdersSnapshotCallback(applyOrdersSnapshot)
-registerOrdersGetter(_ordersPayload)
-setConfigCallback((cfg) => {
-  applyRemoteConfig(cfg)
-  if (syncActive.value && !syncIsHost.value) {
-    showToast('品目一覧が更新されました', 3000, 'update')
-  }
-})
-// ホストに品目リストが無いルームへ参加した場合はローカルを空に揃える
-setResetConfigCallback(() => clearConfig())
+// ── 品目リストの保存と受け取り（composables/useConfigSave.js）──────────────────────
+const { _configPayload, _adoptConfigFromD1, _persistConfigToD1, queueConfigSave } = useConfigSave({ syncActive, syncIsHost, showToast })
 // やることの保存で、他の人の変更とぶつかった・消されていたときに下の帯で知らせる（SYNC-1）
 setTaskNoticeCallback(m => showToast(m, 3500, 'warning'))
 
-function _configPayload() {
-  return serializeConfigData()
-}
-
-// サーバーの設定を手元に当て、そこを「前に受けた版」として覚える（次の保存は差分だけ・SYNC-1b）
-function _adoptConfigFromD1(remote) {
-  noteConfigSplit(remote?._split)   // 品目ごとの行へ分けた店か（CAP-001 段2・上限の測り方）
-  applyRemoteConfig(remote)
-  noteConfigBase(_configPayload(), remote?._version)
-}
-// 保存の間に他の人が設定を変えていた: サーバーの重ねた設定にそろえ、送った後に手元で変えた分を重ね直す
-setConfigRebaseHook((serverCfg, version, sent) => {
-  const mine = diffConfig(sent, _configPayload())
-  applyRemoteConfig(serverCfg)
-  noteConfigBase(_configPayload(), version)
-  if (mine) {
-    applyRemoteConfig(applyConfigPatch(_configPayload(), mine))
-    _persistConfigToD1()
-  }
-  showToast('他の端末の変更も取り込みました', 2500, 'update')
-})
-
-// 即時に現在の config を D1 へ保存（空リスト開始の確定など、デバウンスを待てない場面用）
-function _persistConfigToD1() {
-  clearTimeout(_configSaveTimer)
-  _configSaveTimer = null
-  saveConfigToD1(_configPayload())
-}
-
-let _configSaveTimer = null
-setConfigChangedCallback(() => {
-  clearTimeout(_configSaveTimer)
-  _configSaveTimer = setTimeout(() => {
-    _configSaveTimer = null
-    saveConfigToD1(_configPayload())
-  }, 2000)
-})
-setDoneCallback((name, isFinal) => {
-  const msg = isFinal
-    ? `棚卸が締められました。入力を終了してください。`
-    : `${name} が棚卸完了を報告しました ✓`
-  showChatNotif(msg)
-})
-setMessageCallback((msgObj) => {
-  if (!showChat.value) showChatNotif(msgObj.text, msgObj.senderName)
-})
 // 解散の片付けはトーストを読ませてから行うため 3.5 秒遅らせる。
 // **その間に別セッション開始・アカウント切替が起きうる。** 無条件に実行すると、
 // 旧ルームのタイマーが現在の作業（session・入力・画面）を消す（再レビュー2 §3）。
@@ -1132,8 +1077,6 @@ setDissolvedCallback(() => {
     showToast('招待が終わりました', 2500)
   }
 })
-setParticipantJoinCallback((name) => showToast(`${name} が参加しました`, 3000, 'join'))
-setParticipantLeaveCallback((name) => showToast(`${name} が退出しました`, 3000, 'leave'))
 let _hostCompletedLeave = false
 // 自分（このホスト）が起こした解散を示すマーカー。**boolean にしてはいけない。**
 // 実 Worker の WS 解散（worker/src/RoomDO.js の `case 'dissolve'`）は
@@ -1168,65 +1111,6 @@ setGuestLeaveCallback((reason) => {
   }
   _hostCompletedLeave = false
   currentView.value = 'landing'
-})
-setConflictCallback((ingredient, remoteQty, remoteUnit, remoteBy, local) => {
-  const who = remoteBy || '他のメンバー'
-  showToast(`${who}: 「${ingredient}」${remoteQty}${remoteUnit}に更新（あなた: ${local.qty}${local.unit}）`, 5000, 'warning')
-})
-
-// 同時入力（3秒以内）競合: キューをリアクティブに保持し解決モーダルへ
-const conflictQueue = ref([])
-setConflictQueueCallback((q) => { conflictQueue.value = q })
-
-// ホスト側: ゲストからの競合通知をポップアップ＋チャットで通知
-setConflictNotifyCallback((ingredient) => {
-  _postConflictToChat(ingredient)
-})
-
-function approveItemAdd(req) {
-  addItem(req.name, null, null, req.unit || null, req.code || null)
-  broadcastConfig(_configPayload())
-  broadcastItemAddResponse(req.requestId, true, req.name)
-  dismissItemAddRequest(req.requestId)
-  showToast(`「${req.name}」を品目に追加しました`, 2500, 'success')
-}
-
-function rejectItemAdd(req) {
-  broadcastItemAddResponse(req.requestId, false, req.name)
-  dismissItemAddRequest(req.requestId)
-  showToast(`「${req.name}」の追加を拒否しました`, 2000, 'default')
-}
-
-function onResolveConflict(c, resolution) {
-  const qty  = resolution === 'sum'    ? Math.round((c.local.qty + c.remoteQty) * 10000) / 10000
-             : resolution === 'mine'   ? c.local.qty
-             :                          c.remoteQty
-  const unit = resolution === 'theirs' ? c.remoteUnit : c.local.unit
-  setItem(c.ingredient, qty, unit, false, deviceName.value || '名前未設定')
-  markActivity()
-  if (!syncActive.value) {
-    _localAudit(c.ingredient, 'overwrite', qty, qty, unit)
-  } else {
-    broadcastUpdate(c.ingredient, qty, unit, deviceName.value || '名前未設定', false)
-  }
-  dismissConflict(c.ingredient)
-  showToast(`「${c.ingredient}」を ${qty}${unit} に確定しました`, 2400, 'success')
-  if (syncActive.value) {
-    const label = resolution === 'sum' ? '合計' : resolution === 'mine' ? '自分の値' : '相手の値'
-    broadcastMessage(`「${c.ingredient}」: ${label}（${qty}${unit}）で確定 — ${deviceName.value || '名前未設定'}`)
-  }
-}
-setNameTakenCallback((prevName) => {
-  setDeviceName(prevName)
-  showToast('この端末名は既に使用されています', 4000, 'warning')
-})
-setRemoteUpdateCallback((ingredient, qty, unit, by) => {
-  markActivity()   // 他端末の操作もルームの稼働とみなす（誰かが動いていれば一時停止しない）
-  const who = by || '他のメンバー'
-  const msg  = qty === null
-    ? `${who}: 「${ingredient}」を削除`
-    : `${who}: 「${ingredient}」${qty}${unit}`
-  showToast(msg, 2800, 'update')
 })
 setSessionEndedCallback(async (status, sessionId, itemCount) => {
   // ホスト自身の完了処理が走っている最中に自分の session_ended を受けても、
@@ -1389,8 +1273,7 @@ const _bannerActive = computed(() =>
   !isOnline.value || saveState.value === 'pending' || pendingCount.value > 0 || rejectedSaves.value.length > 0
 )
 
-// セッションの種類。'stock' = 棚卸（青） / 'order' = 発注確認（オレンジ）
-const sessionMode = ref('stock')
+// セッションの種類（sessionMode）は composables/sessionScreenState.js
 // セッション種別に応じた主語（棚卸/発注）。UI文言・確認・トーストで共用。
 const actNoun = computed(() => sessionMode.value === 'order' ? '発注' : '棚卸')
 
@@ -1578,19 +1461,13 @@ onUnmounted(() => {
   _dissolvedTimer = null
 })
 
-// ── Modal state ────────────────────────────────────────────────────────────────
-const confirmState      = ref(null) // { ingredient, qty, unit, unitLocked, source, lotSize }
-const candidateState    = ref(null) // { candidates, qty, unit }
-const pendingCandidates = ref(null) // { matched, searchTerm, qty, unit } — 候補リスト残り
-
+// ── Modal state（confirmState・candidateState・pendingCandidates は sessionScreenState.js）──────────
 // モーダルが開いている間も inventory のライブ値を参照（リモート更新を即時反映）
 const confirmExisting = computed(() =>
   confirmState.value ? (inventory[confirmState.value.ingredient] ?? null) : null
 )
 
-// ── Transcript / テキスト検索 ──────────────────────────────────────────────────
-const searchText     = ref('')
-const searchStatus   = ref('') // '' | 'active'
+// ── Transcript / テキスト検索（文字は sessionScreenState.js）────────────────────────
 const searchInputRef = ref(null)
 
 // ── ゲスト担当完了の報告済み状態 ──────────────────────────────────────────────
@@ -1607,7 +1484,6 @@ const inputLocked = computed(() => isCompleted.value || guestLocked.value || com
 
 // ── セッション単位の在庫下書き保存（セッション切り替え時のデータ消失防止）────────
 const _DRAFT_PREFIX = 'inv_draft_'
-const _ORDER_DRAFT_PREFIX = 'order_draft_'
 
 // 発注下書きを localStorage から復元（発注セッション再開時）
 function _restoreOrderDraft() {
@@ -1616,7 +1492,7 @@ function _restoreOrderDraft() {
     carriedStock.value = raw ? JSON.parse(raw) : null
   } catch (_) { carriedStock.value = null }
   try {
-    const raw = localStorage.getItem(_ORDER_DRAFT_PREFIX + _orderId())
+    const raw = localStorage.getItem(ORDER_DRAFT_PREFIX + _orderId())
     orderDraft.value = raw ? dropHeldLines(JSON.parse(raw) || {}) : {}
   } catch (_) { orderDraft.value = {} }
   try {
@@ -1794,11 +1670,7 @@ watch([inventory, recountFlags], _persistInventoryToD1, { deep: true })
  */
 function _flushDebouncedSavesToQueue(code) {
   if (!code) return
-  if (_configSaveTimer) {
-    clearTimeout(_configSaveTimer)
-    _configSaveTimer = null
-    queuePendingSave('config', _configPayload(), { shopCode: code })
-  }
+  queueConfigSave(code)
   if (_invD1Timer) {
     clearTimeout(_invD1Timer)
     _invD1Timer = null
@@ -2465,15 +2337,10 @@ watch(
 const chatNotifBanner = ref(null)
 function showChatNotif(text, senderName = '') { chatNotifBanner.value?.show(text, senderName) }
 
-// 競合チャット投稿: ホストのみ・同一品目5秒以内は重複投稿しない
-const _conflictPostedAt = new Map()
-function _postConflictToChat(ingredient) {
-  if (!syncIsHost.value) return
-  const last = _conflictPostedAt.get(ingredient) ?? 0
-  if (Date.now() - last < 5000) return
-  _conflictPostedAt.set(ingredient, Date.now())
-  broadcastMessage(`「${ingredient}」で同時入力が発生しました`)
-}
+// ── ルームからの知らせと競合（composables/useRoomNotices.js）──────────────────────
+const { approveItemAdd, rejectItemAdd, onResolveConflict } = useRoomNotices({
+  syncActive, syncIsHost, showToast, showChat, showChatNotif, markActivity, _localAudit,
+})
 
 // ── 複数人編集品目（同期中のみ）──────────────────────────────────────────────
 const conflictOpen = ref(false)
@@ -2519,12 +2386,12 @@ const {
   _walkRegister, continuousMode, isListening, stopVoice, onVoiceButtonTap, onForceStop, _restartIfContinuous, onSearchFocus, onTextSearch,
 } = useItemSearch({
   config, dictionary, masterDict, candidateState, searchText, searchStatus, searchInputRef,
-  syncActive, syncIsHost, pendingGuestRequest, openConfirm, openUpgrade, showToast,
+  syncActive, syncIsHost, pendingGuestRequest, openUpgrade, showToast,
+  openConfirm: (...a) => openConfirm(...a),   // useQuantityConfirm が下で作る（声を止めるためにこちらを先に作る）
   openItemForm: (v) => { itemForm.value = v },
 })
 
-// ── 棚卸・発注中の品目登録（ItemFormModal）──────────────────────
-const itemForm = ref(null)   // null | { name, qty, unit, request }
+// ── 棚卸・発注中の品目登録（ItemFormModal。開く状態 itemForm は sessionScreenState.js）──────────
 function _afterItemForm() {
   searchText.value = ''
 }
@@ -2575,517 +2442,29 @@ function onCandidateCreate() {
 const tapContinuous = true
 try { localStorage.removeItem(STORAGE_KEYS.tapContinuous) } catch (_) {}
 
-// ── Confirm modal ──────────────────────────────────────────────────────────────
-// source: 'search'（テキスト/音声）| 'table'（棚卸表タップ）
-function openConfirm(ingredient, qty, unit, source = 'search', opts = {}) {
-  // TR行がfocusを持ったままだとEnterキーがTRの@keydownとModalのhandleKeydown
-  // 両方に発火し、確定と同時に openConfirm(A) が再度呼ばれるバグを防ぐ
-  document.activeElement?.blur()
-  // 数値入力モーダル中は音声認識を止める（確定/キャンセル後に _restartIfContinuous が再開する）
-  if (isListening.value) stopVoice()
+// ── 発注数の同期と下書きの保存（composables/useOrderSync.js）──────────────────────
+const { _persistOrderDraft, _upsertOrderRecord } = useOrderSync({ pendingSession, _orderId, _todayStr, _setOrderNone })
 
-  if (syncActive.value && typingMap[ingredient]) {
-    const who = typingMap[ingredient].name || '他のメンバー'
-    showToast(`「${ingredient}」は${who}が入力中です`, 2500, 'warning')
-    return
-  }
-  if (conflictQueue.value.some(c => c.ingredient === ingredient) || lockedIngredients.has(ingredient)) {
-    showToast(`「${ingredient}」の競合を先に解決してください`, 2500, 'warning')
-    return
-  }
-
-  // PDF登録済みの単位・ジャンルを優先し、ロック状態にする
-  const configUnit     = config.units?.[ingredient]
-  const configCategory = config.categories?.[ingredient]
-  const isOrder = sessionMode.value === 'order'
-  const draft   = orderDraft.value[ingredient]
-  confirmState.value = {
-    ingredient,
-    // 入力済みの在庫は欄に入れない（入力済みとして別に出す。開いただけで「足す」に見えた・2026-10-17）
-    qty:            qty,
-    unit:           configUnit || unit || '',
-    unitLocked:     !!configUnit,
-    category:       configCategory || '',
-    categoryLocked: !!configCategory,
-    source,
-    lotSize:        config.lotSizes?.[ingredient] ?? '',
-    isNew:          !!opts.isNew,
-    orderMode:      isOrder,
-    orderLot:       isOrder ? effectiveLot(config.lotSizes?.[ingredient]) : 1,
-    initialOrderQty: isOrder ? (draft?.orderQty ?? null) : null,
-    replenish:      isOrder ? _replenishFor(ingredient) : null,
-  }
-  if (syncActive.value) {
-    broadcastTyping(ingredient, true)
-    _startTypingKeepalive(ingredient)
-  }
-}
-
-let _typingKeepaliveTimer = null
-function _startTypingKeepalive(ingredient) {
-  clearInterval(_typingKeepaliveTimer)
-  _typingKeepaliveTimer = setInterval(() => {
-    if (syncActive.value && confirmState.value?.ingredient === ingredient) {
-      broadcastTyping(ingredient, true)
-    } else {
-      clearInterval(_typingKeepaliveTimer)
-      _typingKeepaliveTimer = null
-    }
-  }, 7000)
-}
-function _stopTypingKeepalive() {
-  clearInterval(_typingKeepaliveTimer)
-  _typingKeepaliveTimer = null
-}
-
-// 確定後の画面遷移（検索欄クリア/フォーカス・バーコード再開・候補の続き）
-function _finishConfirmNav(source) {
-  searchText.value   = ''
-  searchStatus.value = ''
-  if (source === 'table') {
-    _stopTypingKeepalive()
-    confirmState.value = null
-    const next = _tapNextItem
-    _tapNextItem = null
-    if (tapContinuous && next && !inputLocked.value) {
-      nextTick(() => _openTableConfirm(next))
-      return
-    }
-    _restartIfContinuous()
-    return
-  } else if (pendingCandidates.value) {
-    _stopTypingKeepalive()
-    candidateState.value = { ...pendingCandidates.value }
-    pendingCandidates.value = null
-    confirmState.value = null
-  } else if (source === 'barcode') {
-    _stopTypingKeepalive()
-    confirmState.value = null
-    showBarcode.value = true
-    return
-  } else {
-    _stopTypingKeepalive()
-    confirmState.value = null
-    nextTick(() => searchInputRef.value?.focus())
-  }
-  _restartIfContinuous()
-}
-
-// 数量入力の保存本体。次遷移/ナビゲーションは呼び出し側で行う。
-// 戻り値: 'blocked'（競合/上限で保存せず）/ 'skipped'（数量未入力で名前のみ）/ 'saved'
-function _applyConfirm({ ingredient, qty, unit, category, isAdd, isNew }) {
-  _stopTypingKeepalive()
-  if (syncActive.value) broadcastTyping(ingredient, false)
-
-  if (syncActive.value && (lockedIngredients.has(ingredient) || conflictQueue.value.some(c => c.ingredient === ingredient))) {
-    showToast(`「${ingredient}」の競合を先に解決してください`, 2500, 'warning')
-    return 'blocked'
-  }
-
-  // 新規品目: 「新規登録」ボタンが押されて初めてマスタへ追加する（誤登録を防ぐ）
-  if (isNew && !config.order.includes(ingredient)) {
-    if (!canAddItem(config.order.length)) {
-      openUpgrade(`無料プランの上限（${FREE_ITEM_LIMIT}品目）に達しました。上限の緩和は将来提供予定です。`)
-      return 'blocked'
-    }
-    addItem(ingredient, null, category || null, unit || null, null)
-    track('item_added_walk')
-  }
-
-  // モーダルで選んだジャンルを品目マスタへ反映（ロック中＝設定済みは触らない）
-  if (!confirmState.value.categoryLocked && category) setItemCategory(ingredient, category)
-
-  const existing = confirmExisting.value
-
-  // 数量が未入力なら記録はせず、名前だけ登録
-  if (qty === null || qty === undefined) {
-    if (isNew) showToast(`「${ingredient}」を登録しました`)
-    return 'skipped'
-  }
-
-  const rawFinal  = isAdd && existing ? existing.qty + qty : qty
-  const finalQty  = Math.round(rawFinal * 10000) / 10000
-  setItem(ingredient, qty, unit, isAdd, deviceName.value || '名前未設定')
-  markActivity()
-  if (!syncActive.value) {
-    const action = !existing ? 'new' : isAdd ? 'add' : 'overwrite'
-    _localAudit(ingredient, action, isAdd ? qty : finalQty, finalQty, unit)
-  }
-  if (syncActive.value) broadcastUpdate(ingredient, finalQty, unit, deviceName.value || '名前未設定', isAdd && !!existing)
-  showToast(isAdd ? `${ingredient} に追加しました` : `${ingredient} を更新しました`)
-  // 入れた行が畳まれたグループの中に隠れたままにしない（行ができてから開く）
-  nextTick(() => inventoryTableRef.value?.revealItem?.(ingredient))
-  return 'saved'
-}
-
-// 発注確定: 在庫を（入力があれば）反映し、発注下書きへ集約して D1 に保存する。
-function _applyOrderConfirm({ ingredient, stock, orderQty, unit, lot, stockOnly = false }) {
-  // 在庫入力があれば棚卸同様に反映（表に表示・同期）
-  if (stock != null && Number.isFinite(stock)) {
-    setItem(ingredient, stock, unit, false, deviceName.value || '名前未設定')
-    markActivity()
-    if (syncActive.value) broadcastUpdate(ingredient, stock, unit, deviceName.value || '名前未設定', false)
-    else _localAudit(ingredient, inventory[ingredient] ? 'overwrite' : 'new', stock, stock, unit)
-  }
-  // 在庫だけを確定した（発注数に触れていない）: 発注は決めていないので下書きも「発注なし」も変えない（2026-10-17）
-  if (stockOnly) return 'saved'
-  // 発注下書きを更新。発注数0は「発注しない」＝下書きから外す（保留は廃止 2026-09-28）。
-  // 数えた在庫は上の setItem で在庫として残る。
-  const draft = { ...orderDraft.value }
-  if (orderQty > 0) draft[ingredient] = { orderQty, stock: stock ?? null, unit, lot, by: deviceName.value || '' }
-  else delete draft[ingredient]
-  orderDraft.value = draft
-  _setOrderNone(ingredient, !(orderQty > 0))
-  // ルーム接続中は発注数を全端末へ同期（在庫とは別チャネル）。
-  if (syncActive.value) {
-    if (orderQty > 0) broadcastOrderUpdate(ingredient, orderQty, unit, lot, deviceName.value || '名前未設定')
-    else              broadcastOrderRemove(ingredient)
-  }
-  _persistOrderDraft()
-  return 'saved'
-}
-
-// ── 発注数の同期（受信・スナップショット・送信ペイロード）─────────────────────
-// リモートからの発注数更新: 下書きへ反映（localStorage のみ保存。D1 は発信元が書く）。
-function applyRemoteOrderUpdate(ingredient, orderQty, unit, lot, by) {
-  orderDraft.value = applyOrderLine(orderDraft.value, ingredient, { orderQty, unit, lot, by })
-  if (Number(orderQty) > 0) _setOrderNone(ingredient, false)
-  _persistOrderDraftLocal()
-  _upsertOrderRecord()
-}
-
-function applyRemoteOrderRemove(ingredient) {
-  _setOrderNone(ingredient, true)   // ほかの端末で「発注なしで確定」した
-  if (!orderDraft.value[ingredient]) return
-  orderDraft.value = applyOrderLine(orderDraft.value, ingredient, { orderQty: 0 })
-  _persistOrderDraftLocal()
-  _upsertOrderRecord()
-}
-
-// 参加/新セッション時の一括同期: DO の発注数を正として揃える（在庫は別ルートで保持）。
-function applyOrdersSnapshot(orders) {
-  if (!orders || typeof orders !== 'object') return
-  orderDraft.value = mergeOrderSnapshot(orderDraft.value, orders)
-  _persistOrderDraftLocal()
-  _upsertOrderRecord()
-}
-
-// session_start でホストが送る発注数ペイロード。
-function _ordersPayload() {
-  return orderDraftToPayload(orderDraft.value, deviceName.value || '')
-}
-
-// 発注下書きを localStorage にのみ保存（リモート反映時の軽量保存・D1 書き込みなし）。
-function _persistOrderDraftLocal() {
-  try { localStorage.setItem(_ORDER_DRAFT_PREFIX + _orderId(), JSON.stringify(orderDraft.value)) } catch (_) {}
-}
-
-// 発注下書きをセッション単位で 1 レコードに集約し、localStorage + useOrders + D1 へ保存する。
-function _persistOrderDraft() {
-  _persistOrderDraftLocal()
-  const rec = _upsertOrderRecord()
-  if (rec) saveOrderToD1(rec)
-}
-
-// 下書きから発注の記録（orders）を組み直す。D1 へは書かない（書くのは入力した端末）。
-// 他の端末が入れた発注数もここで記録に載せる。以前は自分で確定したときしか組み直さず、
-// ゲストだけが入力した発注はホストの記録（＝履歴カレンダー）に出なかった。
-function _upsertOrderRecord() {
-  if (sessionMode.value !== 'order') return null
-  const lines = Object.entries(orderDraft.value)
-    .filter(([, d]) => Number(d.orderQty) > 0)
-    .map(([item, d]) => ({
-      item, qty: d.orderQty, unit: d.unit || '', stock: d.stock, lot: d.lot,
-    }))
-  return upsertOrder({ id: _orderId(), date: _todayStr(), sessionId: pendingSession.value?.id ?? null, lines })
-}
-
-function onConfirm(payload) {
-  const source = confirmState.value?.source
-  const r = payload.orderMode ? _applyOrderConfirm(payload) : _applyConfirm(payload)
-  if (r === 'blocked') {
-    confirmState.value = null
-    pendingCandidates.value = null
-    _restartIfContinuous()
-    return
-  }
-  _finishConfirmNav(source)
-}
-
-// 入力モーダルの左右矢印: 現在値を保存してから前/次の品目のモーダルへ移動する
-function onConfirmNavigate({ dir, ...payload }) {
-  const current = confirmState.value?.ingredient
-  const table   = inventoryTableRef.value
-  if (!current || !table) return
-  const target = dir === 'prev' ? table.getPrevVisibleItem(current) : table.getNextVisibleItem(current)
-  if (!target) return   // 端: 移動しない
-  // skip: 何も決めずに移る（発注で、打ちかけの数が何の数か決まっていない）
-  const apply = payload.skip ? 'saved' : payload.orderMode ? _applyOrderConfirm(payload) : _applyConfirm(payload)
-  if (apply === 'blocked') return   // 競合等: 現在のモーダルを維持
-  confirmSlide.value = dir   // 送りは横（品目・在庫のシートと同じ・User 2026-12-05）。下から出し直さない
-  _openTableConfirm(target)
-}
-const confirmSlide = ref('')   // '' | 'next' | 'prev'
-watch(() => confirmState.value?.ingredient ?? null, (v, old) => { if (!v || !old) confirmSlide.value = '' })
-
-const confirmCanPrev = computed(() => {
-  const i = confirmState.value?.ingredient
-  return !!(i && inventoryTableRef.value?.getPrevVisibleItem?.(i))
-})
-const confirmCanNext = computed(() => {
-  const i = confirmState.value?.ingredient
-  return !!(i && inventoryTableRef.value?.getNextVisibleItem?.(i))
+// ── 数量の確認・候補の選択（composables/useQuantityConfirm.js）────────────────────
+const {
+  openConfirm, _applyOrderConfirm, onConfirm, onConfirmNavigate, onCancelConfirm, onConfirmRevert, confirmSlide, confirmCanPrev, confirmCanNext,
+  onCandidateSelect, onCancelCandidate, _openTableConfirm, onTableTap,
+} = useQuantityConfirm({
+  syncActive, inventoryTableRef, searchInputRef, confirmExisting, inputLocked, tapContinuous,
+  isListening, stopVoice, _restartIfContinuous, showToast, openUpgrade, markActivity,
+  _localAudit, _replenishFor, _setOrderNone, _persistOrderDraft,
 })
 
-function onCancelConfirm() {
-  _stopTypingKeepalive()
-  _tapNextItem = null
-  const wasBarcode = confirmState.value?.source === 'barcode'
-  if (syncActive.value && confirmState.value) broadcastTyping(confirmState.value.ingredient, false)
-  confirmState.value = null
-  pendingCandidates.value = null
-  if (wasBarcode) {
-    // 連続スキャン: キャンセルでもカメラに戻す（カメラを閉じればループ終了）
-    showBarcode.value = true
-    return
-  }
-  _restartIfContinuous()
-}
+// ── 棚卸の表の操作（composables/useTableActions.js）──────────────────────────────
+const { onEditSave, onTableUpdate, onSwipeZero, onBulk } = useTableActions({
+  syncActive, inputLocked, showToast, markActivity, _localAudit, _applyOrderConfirm,
+})
 
-// 入力済みを未入力に戻す（1個前の値に戻す機能は廃止・「未入力に戻す」に統一）
-function onConfirmRevert() {
-  _stopTypingKeepalive()
-  _tapNextItem = null
-  const ingredient = confirmState.value.ingredient
-  const wasBarcode = confirmState.value?.source === 'barcode'
-  if (syncActive.value) broadcastTyping(ingredient, false)
-  const cur = confirmExisting.value
-  removeItem(ingredient)
-  if (syncActive.value) broadcastRemove(ingredient)
-  else _localAudit(ingredient, 'remove', -(cur?.qty ?? 0), 0, cur?.unit ?? '')
-  showToast(`「${ingredient}」を未入力に戻しました`)
-  confirmState.value = null
-  if (wasBarcode) { showBarcode.value = true; return }
-  _restartIfContinuous()
-}
-
-// 品目編集モーダルの保存（品目名・数量・単位・ジャンル・単価をまとめて更新）
-function onEditSave({ originalName, name, qty, unit, category, price, tagA, tagB }) {
-  const n = (name || '').trim()
-  if (!n) return
-  const oldEntry = inventory[originalName] ? { ...inventory[originalName] } : null
-  const priceNum = parseFloat(price)
-  const p = (!isNaN(priceNum) && priceNum > 0) ? priceNum : null
-
-  const result = updateConfigItem(originalName, n, p, category || null, unit || '')
-  if (!result) {
-    showToast('その品目名は既に使われています', 3000, 'warning')
-    return
-  }
-
-  // 汎用軸の値を反映（軸が未使用でも空文字で安全）
-  if (tagA !== undefined) setItemTag(n, 0, tagA)
-  if (tagB !== undefined) setItemTag(n, 1, tagB)
-
-  // リネーム時は旧在庫エントリを削除（新名で入れ直す）
-  if (n !== originalName && oldEntry) {
-    removeItem(originalName)
-    if (syncActive.value) broadcastRemove(originalName)
-  }
-
-  // 反映する数量: 入力があればそれ、無ければ元の数量。未入力品目はそのまま未入力
-  const finalQty  = (qty !== null && qty !== undefined && !isNaN(qty)) ? qty : (oldEntry ? oldEntry.qty : null)
-  const finalUnit = unit || oldEntry?.unit || ''
-  if (finalQty !== null && finalQty !== undefined) {
-    updateQty(n, finalQty, finalUnit, deviceName.value || '名前未設定')
-    if (syncActive.value) broadcastUpdate(n, finalQty, finalUnit, deviceName.value || '名前未設定')
-  }
-
-  confirmState.value = null
-  markActivity()
-  showToast(`「${n}」を更新しました`, 2500, 'success')
-}
-
-// ── Candidate modal ────────────────────────────────────────────────────────────
-function onCandidateSelect(canonical) {
-  const { qty, unit, searchTerm, matched } = candidateState.value
-  const remaining = matched.filter(c => c !== canonical)
-  pendingCandidates.value = remaining.length > 0
-    ? { matched: remaining, searchTerm, qty, unit }
-    : null
-  candidateState.value = null
-  registerAlias(searchTerm, canonical)
-  openConfirm(canonical, qty, unit)
-}
-
-function onCancelCandidate() {
-  candidateState.value = null
-  pendingCandidates.value = null
-  _restartIfContinuous()
-}
-
-// マイクなしで棚卸表から直接タップした場合（qty=null → 数量未入力で確認画面へ）
-// 連続入力用に「次の品目」を開いた時点で確保する（確定後は絞り込みで消える可能性があるため）
-let _tapNextItem = null
-function _openTableConfirm(item) {
-  _tapNextItem = inventoryTableRef.value?.getNextVisibleItem(item) || null
-  openConfirm(item, null, config.units?.[item] || '', 'table')
-}
-function onTableTap(item) {
-  if (inputLocked.value) return
-  confirmSlide.value = ''
-  _openTableConfirm(item)
-}
-
-// ── Table handlers ─────────────────────────────────────────────────────────────
-function onTableUpdate({ item, qty, unit }) {
-  updateQty(item, qty, unit, deviceName.value || '名前未設定')
-  markActivity()
-  if (syncActive.value) broadcastUpdate(item, qty, unit, deviceName.value || '名前未設定')
-}
-
-// 行を左へ払って 0 を入れる（D-067）。数え終わって「無い」と分かった品目を、入力の画面を開かずに決める
-async function onSwipeZero(item) {
-  if (inputLocked.value || isCompleted.value) return
-  if (_conflicted(item)) { showToast(`「${item}」の競合を先に解決してください`, 2500, 'warning'); return }
-  if (sessionMode.value === 'order') { await _swipeOrderZero(item); return }
-  const cur = inventory[item] ?? null
-  // もう数が入っている品目は確かめる（払い間違いで数を消さない・User 2026-12-05）
-  if (cur && Number(cur.qty) === 0) return
-  if (cur && !await askConfirm({ title: `「${item}」を 0 にしますか？`, body: `いまの数 ${cur.qty}${cur.unit ?? ''}`, ok: '0 にする' })) return
-  if (inputLocked.value || isCompleted.value) return
-  _setQtyDirect(item, 0)
-  showToast(`${item} を 0 にしました`)
-}
-// 発注の行を左へ払う: 発注数を 0（発注しない）に決める（User 2026-12-07）。在庫の数には触れない
-async function _swipeOrderZero(item) {
-  const cur = orderDraft.value[item]
-  if (!cur && orderNone.value.includes(item)) return
-  if (Number(cur?.orderQty) > 0 && !await askConfirm({ title: `「${item}」の発注を 0 にしますか？`, body: `いまの発注数 ${cur.orderQty}${cur.unit ?? ''}`, ok: '0 にする' })) return
-  if (inputLocked.value || isCompleted.value) return
-  _applyOrderConfirm({ ingredient: item, stock: null, orderQty: 0, unit: cur?.unit ?? config.units?.[item] ?? '', lot: cur?.lot ?? effectiveLot(config.lotSizes?.[item]) })
-  markActivity()
-  showToast(`${item} の発注を 0 にしました`)
-}
-const _conflicted = item => syncActive.value && (lockedIngredients.has(item) || conflictQueue.value.some(c => c.ingredient === item))
-// 入力の画面を通さずに数を決める（払う・まとめて）。記録と配信は入力の画面と同じ
-function _setQtyDirect(item, q) {
-  const cur = inventory[item] ?? null
-  const unit = cur?.unit ?? config.units?.[item] ?? ''
-  const name = deviceName.value || '名前未設定'
-  setItem(item, q, unit, false, name)
-  markActivity()
-  if (syncActive.value) broadcastUpdate(item, q, unit, name, false)
-  else _localAudit(item, cur ? 'overwrite' : 'new', q, q, unit)
-}
-
-// 長押しでまとめて（User 2026-12-05）。0・数・あとで数える・非表示の候補を、選んだ品目に一度に
-async function onBulk({ action, items }) {
-  if (inputLocked.value || isCompleted.value || !items?.length) return
-  const name = deviceName.value || '名前未設定'
-  if (action === 'candidate') {
-    let n = 0
-    for (const it of items) if (markHideCandidate(it, name)) n++
-    showToast(`${n}品目を非表示の候補にしました`)
-    return
-  }
-  if (action === 'later') {
-    let n = 0
-    for (const it of items) {
-      if (recountFlags[it]) continue
-      setRecountFlag(it, true, name)
-      if (syncActive.value) broadcastRecountFlag(it, true)
-      else { const cur = inventory[it]; _localAudit(it, 'flag_recount', 0, cur?.qty ?? 0, cur?.unit ?? '') }
-      n++
-    }
-    markActivity()
-    showToast(`${n}品目を“あとで数える”にしました`, 2400, 'warning')
-    return
-  }
-  let q = 0
-  if (action === 'qty') {
-    const v = await askText({ title: `${items.length}品目に入れる数`, placeholder: '例：1', inputmode: 'decimal', maxLength: 10,
-      validate: x => (Number.isFinite(Number(x)) && Number(x) >= 0 ? '' : '0 以上の数字で入れてください') })
-    if (v == null) return
-    q = Math.round(Number(v) * 10000) / 10000
-  }
-  const targets = items.filter(it => !_conflicted(it))
-  // もう数が入っている品目があれば、まとめて1回だけ確かめる
-  const filled = targets.filter(it => inventory[it] && Number(inventory[it].qty) !== q)
-  if (filled.length && !await askConfirm({
-    title: `${filled.length}品目はもう数が入っています`,
-    body: `${filled.slice(0, 5).join('、')}${filled.length > 5 ? ` ほか${filled.length - 5}品目` : ''}\n${q} に書き換えますか？`,
-    ok: '書き換える',
-  })) return
-  if (inputLocked.value || isCompleted.value) return
-  for (const it of targets) _setQtyDirect(it, q)
-  const skipped = items.length - targets.length
-  showToast(`${targets.length}品目を ${q} にしました${skipped ? `（競合中の${skipped}品目はそのまま）` : ''}`)
-}
-
-// ── 品目追加・編集フォーム（音声検索下） ──────────────────────────────────────
-
-const existingCategories = computed(() =>
-  [...new Set(Object.values(config.categories ?? {}))].sort((a, b) => a.localeCompare(b, 'ja'))
-)
-const existingTagsA = computed(() =>
-  [...new Set(Object.values(config.tagsA ?? {}).flat())].sort((a, b) => a.localeCompare(b, 'ja'))
-)
-const existingTagsB = computed(() =>
-  [...new Set(Object.values(config.tagsB ?? {}).flat())].sort((a, b) => a.localeCompare(b, 'ja'))
-)
-
-// 棚卸の表の「編集」: 登録した内容（名前・単位・ジャンル・入数・単価など）を直す画面。
-// 数を打つ画面（ConfirmModal）ではない（User 2026-12-06）
-const itemEdit = ref('')
-function startEditItem(name) {
-  if (!config.order.includes(name)) return
-  itemEdit.value = name
-}
-function onItemEditSaved(target) {
-  const oldName = itemEdit.value
-  itemEdit.value = ''
-  if (!oldName || !target || target === oldName) return
-  // 名前を変えたら、この棚卸で打った数も新しい名前へ移す
-  const entry = inventory[oldName]
-  if (entry) {
-    updateQty(target, entry.qty, entry.unit || '', entry.enteredBy || '')
-    if (syncActive.value) broadcastUpdate(target, entry.qty, entry.unit || '', entry.enteredBy || '')
-  }
-  removeItem(oldName)
-  if (syncActive.value) broadcastRemove(oldName)
-}
-function onItemEditDeleted(name) {
-  itemEdit.value = ''
-  removeItem(name)
-  if (syncActive.value) broadcastRemove(name)
-}
-
-function onDeleteConfigItem(name) {
-  removeConfigItem(name)
-  removeItem(name)
-  if (syncActive.value) broadcastRemove(name)
-}
-
-// 手動非表示（一覧から隠す・進捗の分母から除外）。config 変更で D1 保存＋同期は自動。
-// 戻す道は呼び出し元（振り分け画面の取り消しバー）が出す
-function onHideItem(name) {
-  if (!can('item.edit')) { showToast(denyMessage('item.edit'), 3200, 'warning'); return }
-  hideItem(name)
-  if (syncActive.value) broadcastConfig(_configPayload())
-}
-// 何品目もまとめて（振り分けの「残りをまとめる」）。保存と同期は1回
-function onHideItems(names) {
-  if (!can('item.edit')) { showToast(denyMessage('item.edit'), 3200, 'warning'); return }
-  if (hideItems(names) && syncActive.value) broadcastConfig(_configPayload())
-}
-function onUnhideItems(names) {
-  if (unhideItems(names) && syncActive.value) broadcastConfig(_configPayload())
-}
-function onUnhideItem(name) {
-  unhideItem(name)
-  if (syncActive.value) broadcastConfig(_configPayload())
-}
+// ── 品目の編集（composables/useItemEdit.js）─────────────────────────────────────
+const {
+  existingCategories, existingTagsA, existingTagsB, itemEdit, startEditItem, onItemEditSaved, onItemEditDeleted,
+  onDeleteConfigItem, onHideItem, onHideItems, onUnhideItems, onUnhideItem,
+} = useItemEdit({ syncActive, showToast })
 
 // 品目マスタの一括削除（店舗コードゲートはページ側で確認済み）。軸は残す。
 function onClearMaster(opts = {}) {
