@@ -6,15 +6,28 @@ import { LOGIN_WINDOW_MS, LOGIN_MAX_FAILS, TOKEN_EXPIRY_MS, MAX_STORE_NAME_LEN, 
 import { _hashPin, verifyPinHash, tokenHash, tokenKeys, extractBearerToken, pinProblem, pinUpgradeInfo } from './credentials.js'
 export { extractBearerToken } from './credentials.js'   // index.js が読む（入口の import を増やさない）
 import { entitlement } from './entitlements.js'
+import type { Entitlement } from './entitlements.js'
+import type { AuthTokenRow, StaffRow, StoreRow } from './d1Rows.js'
+import { getField } from './unknownField.js'
 
-function _genToken() {
+/** 断り（index.js の resultResponse が _status を HTTP のステータスにする） */
+export interface AuthDeny {
+  _status: number
+  code?: string
+  error: string
+}
+type PinUpgrade = ReturnType<typeof pinUpgradeInfo>
+
+function _genToken(): string {
   return Array.from(crypto.getRandomValues(new Uint8Array(24)))
     .map(b => b.toString(16).padStart(2, '0')).join('')
 }
 
 // POST /auth/register  body: { storeName?, pin }
 // defaultPlan='pro' は分離されたPro Review Workerだけで指定する。
-export async function handleRegister(db, body, { defaultPlan = 'free' } = {}) {
+export async function handleRegister(
+  db: D1Database, body: { pin?: unknown, storeName?: unknown }, { defaultPlan = 'free' }: { defaultPlan?: string } = {},
+): Promise<AuthDeny | ({ shopCode: string, token: string, storeName: string | null } & Entitlement)> {
   // 暗証番号は6桁（スタッフと同じ決まり・D-036。以前は4桁）
   const pin       = String(body.pin ?? '').replace(/\D/g, '')
   const storeName = String(body.storeName ?? '').trim().slice(0, MAX_STORE_NAME_LEN)
@@ -43,13 +56,15 @@ export async function handleRegister(db, body, { defaultPlan = 'free' } = {}) {
 }
 
 // POST /auth/login  body: { shopCode, pin }
-export async function handleLogin(db, body) {
+export async function handleLogin(
+  db: D1Database, body: { shopCode?: unknown, pin?: unknown },
+): Promise<AuthDeny | ({ token: string, shopCode: string, storeName: string | null, pinUpgrade?: PinUpgrade } & Entitlement)> {
   const shopCode = String(body.shopCode ?? '').toUpperCase().trim()
   const pin      = String(body.pin      ?? '').replace(/\D/g, '')
 
   const store = await db.prepare(
     'SELECT shop_code, store_name, pin_hash, plan, created_at, deleted_at, deletion_pending_at FROM stores WHERE shop_code = ?'
-  ).bind(shopCode).first()
+  ).bind(shopCode).first<Pick<StoreRow, 'shop_code' | 'store_name' | 'pin_hash' | 'plan' | 'created_at' | 'deleted_at' | 'deletion_pending_at'>>()
 
   if (!store)           return { _status: 401, error: '店舗コードが見つかりません' }
   if (store.deleted_at || store.deletion_pending_at) {
@@ -63,19 +78,19 @@ export async function handleLogin(db, body) {
     const since = new Date(Date.now() - LOGIN_WINDOW_MS).toISOString()
     const fails = await db.prepare(
       'SELECT COUNT(*) AS n FROM login_attempts WHERE shop_code = ? AND attempted_at > ?'
-    ).bind(shopCode, since).first()
+    ).bind(shopCode, since).first<{ n: number }>()
     if ((fails?.n ?? 0) >= LOGIN_MAX_FAILS) {
       return { _status: 429, error: 'ログイン試行が多すぎます。15分ほど待ってから再度お試しください' }
     }
   } catch (e) {
-    console.error('[auth] login_attempts check failed (fail-open):', e?.message ?? e)
+    console.error('[auth] login_attempts check failed (fail-open):', getField(e, 'message') ?? e)
   }
 
   const { ok, needsRehash } = await verifyPinHash(shopCode, pin, store.pin_hash)
   if (!ok) {
     await db.prepare('INSERT INTO login_attempts (shop_code, attempted_at) VALUES (?, ?)')
-      .bind(shopCode, _now()).run().catch(e =>
-        console.error('[auth] login_attempts insert failed (fail-open):', e?.message ?? e))
+      .bind(shopCode, _now()).run().catch((e: unknown) =>
+        console.error('[auth] login_attempts insert failed (fail-open):', getField(e, 'message') ?? e))
     return { _status: 401, error: '暗証番号が正しくありません' }
   }
 
@@ -85,13 +100,13 @@ export async function handleLogin(db, body) {
       await db.prepare('UPDATE stores SET pin_hash = ?, updated_at = ? WHERE shop_code = ?')
         .bind(await _hashPin(pin), _now(), shopCode).run()
     } catch (e) {
-      console.error('[auth] pin rehash failed (continue):', e?.message ?? e)
+      console.error('[auth] pin rehash failed (continue):', getField(e, 'message') ?? e)
     }
   }
 
   // 成功: 失敗履歴をクリア
-  await db.prepare('DELETE FROM login_attempts WHERE shop_code = ?').bind(shopCode).run().catch(e =>
-    console.error('[auth] login_attempts clear failed (fail-open):', e?.message ?? e))
+  await db.prepare('DELETE FROM login_attempts WHERE shop_code = ?').bind(shopCode).run().catch((e: unknown) =>
+    console.error('[auth] login_attempts clear failed (fail-open):', getField(e, 'message') ?? e))
 
   // 単一ホストセッション: 既存トークンを全て無効化してから新トークンを発行する。
   // これにより、同じ店舗を別端末/別ブラウザからログインすると前の端末は失効し、
@@ -112,19 +127,19 @@ export async function handleLogin(db, body) {
 
 // ── 暗証番号の桁数（D-036・migration 0037）────────────────────────────────────
 // 列が無い（migration 前）でもログイン・登録は止めない（読み書きに失敗したら何もしない）
-async function _setPinDigits(db, code, digits, due) {
+async function _setPinDigits(db: D1Database, code: string, digits: number, due: string | null): Promise<void> {
   try {
     await db.prepare('UPDATE stores SET pin_digits = ?, pin_upgrade_due = ? WHERE shop_code = ?').bind(digits, due, code).run()
-  } catch (e) { console.error('[auth] pin_digits update failed (fail-open):', e?.message ?? e) }
+  } catch (e) { console.error('[auth] pin_digits update failed (fail-open):', getField(e, 'message') ?? e) }
 }
 // 4桁でログインしたら、期限が無ければ今から30日で入れる。6桁でログインしたら6桁と覚える
-async function _pinUpgradeOnLogin(db, code, pin) {
+async function _pinUpgradeOnLogin(db: D1Database, code: string, pin: string): Promise<{ pinUpgrade?: PinUpgrade }> {
   try {
     if (pin.length >= OWNER_PIN_DIGITS) {
       await db.prepare('UPDATE stores SET pin_digits = ?, pin_upgrade_due = NULL WHERE shop_code = ? AND (pin_digits IS NULL OR pin_digits <> ?)').bind(pin.length, code, pin.length).run()
       return { pinUpgrade: null }
     }
-    const row = await db.prepare('SELECT pin_digits, pin_upgrade_due FROM stores WHERE shop_code = ?').bind(code).first()
+    const row = await db.prepare('SELECT pin_digits, pin_upgrade_due FROM stores WHERE shop_code = ?').bind(code).first<Pick<StoreRow, 'pin_digits' | 'pin_upgrade_due'>>()
     let due = row?.pin_upgrade_due
     if (!due) {
       due = new Date(Date.now() + PIN_UPGRADE_DAYS * 86400_000).toISOString()
@@ -132,7 +147,7 @@ async function _pinUpgradeOnLogin(db, code, pin) {
     }
     return { pinUpgrade: pinUpgradeInfo({ pin_digits: pin.length, pin_upgrade_due: due }) }
   } catch (e) {
-    console.error('[auth] pin upgrade check failed (fail-open):', e?.message ?? e)
+    console.error('[auth] pin upgrade check failed (fail-open):', getField(e, 'message') ?? e)
     return {}
   }
 }
@@ -142,12 +157,14 @@ async function _pinUpgradeOnLogin(db, code, pin) {
  * 今の番号を確かめる（間違いはログインと同じ回数制限に数える）。新しい番号は6桁・弱い並びは不可。
  * 他の端末のログインは切らない（オーナーのトークンは1つだけなので、いまの端末がそのまま使える）
  */
-export async function handlePinChange(db, request, body) {
+export async function handlePinChange(
+  db: D1Database, request: Request, body: { currentPin?: unknown, newPin?: unknown } | null | undefined,
+): Promise<AuthDeny | { ok: true, pinUpgrade: null }> {
   const token = extractBearerToken(request)
   if (!token) return { _status: 401, error: '認証が必要です' }
   const row = await db.prepare(
     "SELECT shop_code, staff_id FROM auth_tokens WHERE token IN (?, ?) AND expires_at > datetime('now')"
-  ).bind(...await tokenKeys(token)).first()
+  ).bind(...await tokenKeys(token)).first<Pick<AuthTokenRow, 'shop_code' | 'staff_id'>>()
   if (!row?.shop_code) return { _status: 401, error: '認証が必要です' }
   if (row.staff_id) return { _status: 403, code: 'forbidden', error: 'オーナーの暗証番号を変えられるのはオーナーだけです' }
   const code = row.shop_code
@@ -158,10 +175,11 @@ export async function handlePinChange(db, request, body) {
   if (newPin === currentPin) return { _status: 400, code: 'same_pin', error: '今と同じ暗証番号です' }
   try {
     const since = new Date(Date.now() - LOGIN_WINDOW_MS).toISOString()
-    const fails = await db.prepare('SELECT COUNT(*) AS n FROM login_attempts WHERE shop_code = ? AND attempted_at > ?').bind(code, since).first()
+    const fails = await db.prepare('SELECT COUNT(*) AS n FROM login_attempts WHERE shop_code = ? AND attempted_at > ?').bind(code, since).first<{ n: number }>()
     if ((fails?.n ?? 0) >= LOGIN_MAX_FAILS) return { _status: 429, error: '間違いが多すぎます。15分ほど待ってから再度お試しください' }
-  } catch (e) { console.error('[auth] login_attempts check failed (fail-open):', e?.message ?? e) }
-  const store = await db.prepare('SELECT pin_hash, deleted_at, deletion_pending_at FROM stores WHERE shop_code = ?').bind(code).first()
+  } catch (e) { console.error('[auth] login_attempts check failed (fail-open):', getField(e, 'message') ?? e) }
+  const store = await db.prepare('SELECT pin_hash, deleted_at, deletion_pending_at FROM stores WHERE shop_code = ?').bind(code)
+    .first<Pick<StoreRow, 'pin_hash' | 'deleted_at' | 'deletion_pending_at'>>()
   if (!store || store.deleted_at || store.deletion_pending_at) return { _status: 401, error: '認証が必要です' }
   const { ok } = await verifyPinHash(code, currentPin, store.pin_hash)
   if (!ok) {
@@ -174,7 +192,7 @@ export async function handlePinChange(db, request, body) {
 }
 
 // POST /auth/logout
-export async function handleLogout(db, request) {
+export async function handleLogout(db: D1Database, request: Request): Promise<{ ok: true }> {
   const token = extractBearerToken(request)
   // 入れ替えてきた同じ流れのトークンもまとめて消す（SEC-006）
   if (token) await revokeTokenFamily(db, token)
@@ -183,34 +201,34 @@ export async function handleLogout(db, request) {
 
 // 生トークン文字列を検証して active な shopCode を返す（無効なら null）
 // WebSocket の join メッセージなど、ヘッダを使えない経路からも呼べるよう分離する。
-export async function verifyAuthToken(db, token) {
+export async function verifyAuthToken(db: D1Database, token: unknown): Promise<string | null> {
   if (!token) return null
   const row = await db.prepare(
     "SELECT shop_code, staff_id FROM auth_tokens WHERE token IN (?, ?) AND expires_at > datetime('now')"
-  ).bind(...await tokenKeys(token)).first()
+  ).bind(...await tokenKeys(token)).first<Pick<AuthTokenRow, 'shop_code' | 'staff_id'>>()
   if (!row?.shop_code) return null
   // スタッフのトークンは、その人が使える状態（承認済み・停止でも削除でもない）のときだけ有効
   if (row.staff_id) {
-    const st = await db.prepare('SELECT status FROM staff WHERE id = ? AND shop_code = ?').bind(row.staff_id, row.shop_code).first()
+    const st = await db.prepare('SELECT status FROM staff WHERE id = ? AND shop_code = ?').bind(row.staff_id, row.shop_code).first<Pick<StaffRow, 'status'>>()
     if (st?.status !== 'active') return null
   }
   const store = await db.prepare(
     'SELECT deleted_at, deletion_pending_at FROM stores WHERE shop_code = ?'
-  ).bind(row.shop_code).first()
+  ).bind(row.shop_code).first<Pick<StoreRow, 'deleted_at' | 'deletion_pending_at'>>()
   return store && !store.deleted_at && !store.deletion_pending_at ? row.shop_code : null
 }
 
 // Bearer トークンを検証して shopCode を返す（無効なら null）
-export async function verifyAuth(db, request) {
+export async function verifyAuth(db: D1Database, request: Request): Promise<string | null> {
   return verifyAuthToken(db, extractBearerToken(request))
 }
 
 // 店舗データAPIのアクセス可否（後方互換ソフト認証）。
 // PIN設定済みの店舗は有効なトークン必須。PIN未設定のレガシー店舗は従来通り許可。
-export async function verifyStoreAccess(db, code, request) {
+export async function verifyStoreAccess(db: D1Database, code: string, request: Request): Promise<boolean> {
   const row = await db.prepare(
     'SELECT pin_hash, deleted_at, deletion_pending_at FROM stores WHERE shop_code = ?'
-  ).bind(code).first()
+  ).bind(code).first<Pick<StoreRow, 'pin_hash' | 'deleted_at' | 'deletion_pending_at'>>()
   if (!row || row.deleted_at || row.deletion_pending_at) return false
   if (!row.pin_hash) return true
   const authCode = await verifyAuth(db, request)

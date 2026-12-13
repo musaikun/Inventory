@@ -301,7 +301,6 @@
   "worker/src/RoomDO.js",
   "worker/src/StoreFeedDO.js",
   "worker/src/accountDeletion.js",
-  "worker/src/authHandler.js",
   "worker/src/checklistHandler.js",
   "worker/src/constants.js",
   "worker/src/index.js",

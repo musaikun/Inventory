@@ -3,7 +3,7 @@ summary: 実装済みのセキュリティ境界と残りの穴の台帳
 status: 現行
 covers:
   - worker/src/index.js
-  - worker/src/authHandler.js
+  - worker/src/authHandler.ts
   - worker/src/tokenRotation.ts
   - worker/src/rateLimiter.ts
   - app/public/_headers
@@ -25,7 +25,7 @@ reviewed: 2026-12-12
 
 | 境界 | 現行実装 | 根拠 |
 |---|---|---|
-| PIN / token | 新規PINはPBKDF2-SHA-256（100,000反復・random salt）。旧SHA-256はlogin成功時に移行。Bearer tokenは30日（`TOKEN_EXPIRY_MS`）。**毎日入れ替え**（応答の `X-Auth-Token`）、古いものは数分だけ使え、その後に使われたら同じ流れ（family）を全部失効（D-058・[`tokenRotation.ts`](../worker/src/tokenRotation.ts)）。オーナーのlogin成功時はオーナーの既存token（`staff_id IS NULL`）を失効。2026-10-08からD1にはtokenのSHA-256（`h1:`）だけを保存し、生で保存した旧tokenは失効まで併用で照合（保存値そのものは照合に使わない）。**Workerを2026-10-08以前の版へ戻すと、それ以降に発行したtokenは無効になり再ログインが要る** | [`authHandler.js`](../worker/src/authHandler.js) |
+| PIN / token | 新規PINはPBKDF2-SHA-256（100,000反復・random salt）。旧SHA-256はlogin成功時に移行。Bearer tokenは30日（`TOKEN_EXPIRY_MS`）。**毎日入れ替え**（応答の `X-Auth-Token`）、古いものは数分だけ使え、その後に使われたら同じ流れ（family）を全部失効（D-058・[`tokenRotation.ts`](../worker/src/tokenRotation.ts)）。オーナーのlogin成功時はオーナーの既存token（`staff_id IS NULL`）を失効。2026-10-08からD1にはtokenのSHA-256（`h1:`）だけを保存し、生で保存した旧tokenは失効まで併用で照合（保存値そのものは照合に使わない）。**Workerを2026-10-08以前の版へ戻すと、それ以降に発行したtokenは無効になり再ログインが要る** | [`authHandler.ts`](../worker/src/authHandler.ts) |
 | 新規登録 | **停止中**（D-056: `REGISTRATION_CLOSED = "1"` で `POST /auth/register` は 403。再開は User の許可）。開けたときの制限は下の行 | [`wrangler.toml`](../worker/wrangler.toml)、[`index.js`](../worker/src/index.js) |
 | 総当たり | 店舗単位15分（`LOGIN_WINDOW_MS`）5失敗（`LOGIN_MAX_FAILS`）、IP単位15分（`IP_RATE_WINDOW_MS`）30失敗（`IP_MAX_FAILS`）、登録はIP単位1時間（`REGISTER_WINDOW_MS`）5回（`REGISTER_MAX_PER_IP`・成否を問わず）。rate-limit table障害は補助制御としてfail-openだが、認証・店舗存在・host権限のD1照会はfail-closed | [`constants.js`](../worker/src/constants.js)、[`rateLimiter.ts`](../worker/src/rateLimiter.ts)、D-015 |
 | HTTP tenant境界 | PIN設定店舗のconfig/inventory/history/room/orders/movementsは同店舗Bearerを要求。sessions/pushはstrict auth。order ownerは事前確認とconditional upsertで越境更新を拒否 | [`index.js`](../worker/src/index.js)、[`storeHandler.js`](../worker/src/storeHandler.js) |
@@ -87,13 +87,13 @@ remote事実は [WEB-001 read-only preflight](quality-foundation/tasks/WEB-001.m
 ### S-01 ログイン総当たり対策
 - **リスク**: PIN 4桁 × 高速ハッシュ × 試行制限なし → 数秒で突破可能
 - **対策**: `login_attempts` テーブルで失敗回数を記録。15分以内に5回失敗で429ブロック。成功でクリア
-- **実装**: `authHandler.js` / migration `0003_login_attempts.sql`
+- **実装**: `authHandler.ts` / migration `0003_login_attempts.sql`
 - **テスト**: `authHandler.test.js` — 3ケース
 
 ### S-02 データ系APIの後方互換ソフト認証
 - **リスク**: `config` / `inventory` / `history` / `room` が店舗コードだけで誰でも読み書きできた
 - **対策**: `verifyStoreAccess` — PIN設定済み店舗はBearerトークン必須。レガシー（PIN未設定）店舗は従来通り許可
-- **実装**: `authHandler.js` + `index.js` ルーターにゲート追加
+- **実装**: `authHandler.ts` + `index.js` ルーターにゲート追加
 - **テスト**: `authHandler.test.js` — 4ケース
 
 ### S-03 ペイロードサイズ上限
@@ -130,7 +130,7 @@ remote事実は [WEB-001 read-only preflight](quality-foundation/tasks/WEB-001.m
   hostToken 一致の再接続は従来どおり高速パス（D1照合なし）。レガシー（PIN未設定）店舗は後方互換で
   従来のトポロジ判定を維持。D1障害時はフェイルオープン（レガシー扱い）で可用性を優先
 - **実装**: `RoomDO.js`（`canGrantHost` / `_isStoreProtected` / `_hostAuthOk` / fetch で店舗コード記録）、
-  `authHandler.js`（`verifyAuthToken` 分離）、`useSync.js`（ホスト join に `authToken` 同梱）
+  `authHandler.ts`（`verifyAuthToken` 分離）、`useSync.js`（ホスト join に `authToken` 同梱）
 - **テスト**: `RoomDO.hostAuth.test.js` — 保護店舗8ケース（認証必須の確認）／レガシー後方互換
 
 ---
@@ -142,7 +142,7 @@ remote事実は [WEB-001 read-only preflight](quality-foundation/tasks/WEB-001.m
   保存形式 `pbkdf2$<iter>$<saltB64>$<hashB64>`。照合は定数時間比較（`_ctEqual`）
 - **透過移行**: 新規登録は即PBKDF2。既存の旧SHA-256店舗は**次回ログイン成功時に自動で再ハッシュ**して
   `stores.pin_hash` を更新（ユーザー操作・強制ログアウト不要）。反復回数を将来引き上げた場合も同経路で更新
-- **実装**: `credentials.ts`（`_hashPin` / `verifyPinHash` / `_legacySha256`）・`authHandler.js`（login の rehash）、`constants.js`（`PBKDF2_ITERATIONS`）
+- **実装**: `credentials.ts`（`_hashPin` / `verifyPinHash` / `_legacySha256`）・`authHandler.ts`（login の rehash）、`constants.js`（`PBKDF2_ITERATIONS`）
 - **テスト**: `authHandler.test.js` — PBKDF2形式・衝突しない・旧hash移行成功・誤PINは非移行
 - **残**: PIN 4桁の空間は依然 10^4。総当たりスプレー（1234等×全店舗）への追加対策（6桁化 or 頻出PIN拒否）は別途検討
 - **2026-11-10 更新（D-036）**: オーナーも6桁・弱い並びを拒否（スタッフと同じ `pinProblem`）。4桁の既存店は、4桁で初めてログインしてから30日のうちに `/auth/pin` で6桁へ（期限後もログインはでき、アプリが変更の画面で止める）。`/auth/pin` の今の番号の間違いはログイン失敗と同じ店舗・IP の回数に数える

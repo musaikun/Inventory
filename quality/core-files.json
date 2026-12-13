@@ -10,7 +10,7 @@
     "worker/src/RoomDO.js",
     "worker/src/StoreFeedDO.js",
     "worker/src/auditSeal.ts",
-    "worker/src/authHandler.js",
+    "worker/src/authHandler.ts",
     "worker/src/changeLog.ts",
     "worker/src/configGuard.ts",
     "worker/src/entitlements.ts",

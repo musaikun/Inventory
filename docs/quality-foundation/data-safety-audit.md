@@ -87,7 +87,7 @@ Claude Codeが修正した。Codexの独立再reviewでは、削除時のみ`_da
 | data / Play候補 | 取得・発生 | 送信・保存先 | 目的 | 任意性 | 現在の保持・削除 | 申告候補 / 実装根拠 |
 |---|---|---|---|---|---|---|
 | 店舗code・店舗名（User ID候補） | 登録/login | Cloudflare Worker / D1 / localStorage | account識別、同期 | 必須 | D1はaccount削除時に店舗を匿名tombstone化し7日後削除。local authは削除成功時に消去 | collected / app functionality。`useAuth.js`、`stores` migration、`accountDeletion.js` |
-| PIN hash・auth token | 登録/login | D1、tokenはlocalStorageにも保存 | 認証・security | 必須 | token は最後に使ってから30日（1日ごとに入れ替え）。account削除で全token削除 | collected / account management, security。`authHandler.js`、`constants.js` |
+| PIN hash・auth token | 登録/login | D1、tokenはlocalStorageにも保存 | 認証・security | 必須 | token は最後に使ってから30日（1日ごとに入れ替え）。account削除で全token削除 | collected / account management, security。`authHandler.ts`、`constants.js` |
 | 棚卸・品目・価格・注文・移動・設定・履歴・session操作履歴・破棄下書き | 利用者入力/import | D1、localStorage、同期中はDurable Objects | 主機能、同期、24時間の破棄復元 | 必須 | D1はaccount削除まで。破棄下書きは通常24時間。DOは明示終了/削除または最終activityから24時間。local業務dataはaccount境界/削除時に消去 | collected / app functionality。migrations 0001〜0018、`RoomDO.js`、`accountData.js` |
 | 端末名（Personal info候補） | 利用者が任意入力 | localStorage、DO接続attachment、audit/chat、他参加者 | 複数端末の識別 | 任意 | account削除成功時にlocalStorageとmemoryを消去。logout/account切替では保持。DOはaccount削除時にpurgeし、通常時も最大200件/24時間TTL | collected / app functionality。`useDeviceId.js`、`accountData.js`、`RoomDO.js` |
 | 端末ID（Device or other IDs） | browserで生成 | localStorage、DO、他参加者への同期event | 再接続・参加者識別・監査 | 自動 | account削除成功時に保存値を消去しmemory上は別IDへ交換。次回起動で新IDを保存。logout/account切替では保持。DOはaccount削除時にpurge | collected / app functionality, fraud/security候補。`useDeviceId.js`、`accountData.js`、`useSync.js`、`RoomDO.js` |

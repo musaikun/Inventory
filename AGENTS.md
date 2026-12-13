@@ -109,7 +109,7 @@ worker/src/
   RoomDO.js                 # Durable Object（WS・在庫・auditLog）
   StoreFeedDO.js            # 店に1本の常時接続（「変わった」の知らせだけ・SYNC-2）
   storeHandler.js           # 店舗データ・D1 クエリ
-  authHandler.js            # 店舗認証
+  authHandler.ts            # 店舗認証
 shared/                     # App と Worker が同じく読む決まり（写しを2つ持たない）
   permissions.ts            # 権限の名前とまとまり
   taskRights.ts             # やることの完了・取り消し・直す権限

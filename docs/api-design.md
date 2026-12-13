@@ -3,7 +3,7 @@ summary: Worker の HTTP・WebSocket の経路と認可の一覧
 status: 現行
 covers:
   - worker/src/index.js
-  - worker/src/authHandler.js
+  - worker/src/authHandler.ts
   - worker/src/storeHandler.js
   - worker/src/staffHandler.js
 reviewed: 2026-12-12
@@ -15,7 +15,7 @@ reviewed: 2026-12-12
 |---|---|
 | **Status** | 現行W1 API baseline（known gapを併記） |
 | **Role** | Web Free版で実装済みのHTTP/WebSocket境界を一覧化する派生仕様 |
-| **Source of truth** | [`worker/src/index.js`](../worker/src/index.js)、[`authHandler.js`](../worker/src/authHandler.js)、[`storeHandler.js`](../worker/src/storeHandler.js)、[`imageHandler.ts`](../worker/src/imageHandler.ts)、[`accountDeletion.js`](../worker/src/accountDeletion.js)、[migrations](../worker/migrations/) |
+| **Source of truth** | [`worker/src/index.js`](../worker/src/index.js)、[`authHandler.ts`](../worker/src/authHandler.ts)、[`storeHandler.js`](../worker/src/storeHandler.js)、[`imageHandler.ts`](../worker/src/imageHandler.ts)、[`accountDeletion.js`](../worker/src/accountDeletion.js)、[migrations](../worker/migrations/) |
 | **Last verified** | 2026-12-10 / `develop@6e05815d`（経路は `worker/src/index.js` から機械で突き合わせた。下の旧記述は2026-11-02 / `develop@be58194`）。以前の記述:（migration 0034まで。「スタッフ・権限」「日誌・申し送り・通知」の節を追加。既存の表は2026-10-02 / migration 0018時点の記述のまま → DOC-004。production適用状態はrelease前preflightが正） |
 
 実装と矛盾する場合は上記code/migrationを優先します。account削除の詳細は
