@@ -4,7 +4,6 @@ import FeedbackPrompts from './components/FeedbackPrompts.vue'
 import ChatNotifBanner from './components/ChatNotifBanner.vue'
 import OnboardingGuide from './components/OnboardingGuide.vue'
 import CsvExportConfirm from './components/CsvExportConfirm.vue'
-import HideUndoBar from './components/HideUndoBar.vue'
 import { ref, computed, watch, watchEffect, nextTick, onMounted, onUnmounted, defineAsyncComponent } from 'vue'
 import { useRegisterSW } from 'virtual:pwa-register/vue'
 import { useVoice, parseText } from './composables/useVoice.js'
@@ -3185,23 +3184,12 @@ function onDeleteConfigItem(name) {
   if (syncActive.value) broadcastRemove(name)
 }
 
-// ── 直前の非表示を戻す（components/HideUndoBar.vue）──────────────────────────────
-const hideUndoBar = ref(null)
-function _offerHideUndo(name) { hideUndoBar.value?.offer(name) }
-function runHideUndo(name) {
-  onUnhideItem(name)
-  showToast(`「${name}」を一覧に戻しました`, 2200, 'success')
-}
-
 // 手動非表示（一覧から隠す・進捗の分母から除外）。config 変更で D1 保存＋同期は自動。
-// silent: 呼び出し元が自前の通知（振り分け画面の取り消しバーなど）を出す場合、
-// 取り消しバーを重ねない。
-function onHideItem(name, opts = {}) {
+// 戻す道は呼び出し元（振り分け画面の取り消しバー）が出す
+function onHideItem(name) {
   if (!can('item.edit')) { showToast(denyMessage('item.edit'), 3200, 'warning'); return }
   hideItem(name)
   if (syncActive.value) broadcastConfig(_configPayload())
-  // トーストではなく取り消しバーを出す。読むだけの通知と違い、押す先がある。
-  if (!opts.silent) _offerHideUndo(name)
 }
 // 何品目もまとめて（振り分けの「残りをまとめる」）。保存と同期は1回
 function onHideItems(names) {
@@ -3775,7 +3763,7 @@ registerRestorer('view', v => { if (v === 'history' && isAuthenticated.value) op
       :initial-axis="axisAssignInitial"
       :start-unassigned="axisAssignUnassigned"
       @close="showAxisAssign = false; axisAssignUnassigned = false"
-      @hide-item="onHideItem($event, { silent: true })"
+      @hide-item="onHideItem"
       @unhide-item="onUnhideItem"
       @hide-items="onHideItems"
       @unhide-items="onUnhideItems"
@@ -3796,8 +3784,6 @@ registerRestorer('view', v => { if (v === 'history' && isAuthenticated.value) op
       </div>
     </Transition>
 
-    <!-- 直前の非表示を戻す（確認を挟まない非表示の戻り道）-->
-    <HideUndoBar ref="hideUndoBar" @undo="runHideUndo" />
 
     <!-- トースト（画面の上・弾むように出る）-->
     <Transition name="toast">

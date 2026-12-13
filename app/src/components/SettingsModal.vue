@@ -794,8 +794,8 @@ function onImporterImported({ csvText }) {
 .undo-btn {
   display: block; margin-top: 8px;
   border: 1px solid currentColor; border-radius: 8px;
-  background: #fff; color: inherit;
-  font-size: 12px; font-weight: 800; padding: 6px 12px; cursor: pointer;
+  background: #fff; color: inherit; font-size: 12px; font-weight: 800; padding: 6px 12px; cursor: pointer;
+  flex-shrink: 0; min-height: 40px; -webkit-tap-highlight-color: transparent; /* 消した style.css の .undo-btn から受けていた分 */
 }
 
 .format-help {
