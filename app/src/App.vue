@@ -12,8 +12,8 @@ import { useConfig, setItemAddSession } from './composables/useConfig.js'
 import { useActiveTimer } from './composables/useActiveTimer.js'
 import {
   useSync,
-  broadcastRemove, broadcastUndone, broadcastConfig,
-  typingMap, lockedIngredients,
+  broadcastUndone, broadcastConfig,
+  lockedIngredients,
   markMessagesRead,
 } from './composables/useSync.js'
 import {
@@ -24,11 +24,7 @@ import {
 } from './composables/useStore.js'
 import { setTaskNoticeCallback } from './composables/useTasks.js'
 import { isAuthenticated, can } from './composables/useAuth.js'
-import ReopenMovesSheet from './components/ReopenMovesSheet.vue'
 import { useSession } from './composables/useSession.js'
-import SessionQtySheet from './components/SessionQtySheet.vue'
-import CandidateModal from './components/CandidateModal.vue'
-import InventoryTable from './components/InventoryTable.vue'
 const SettingsModal = defineAsyncComponent(() => import('./components/SettingsModal.vue'))   // 開いたときに読む（PERF-01。下の2つも）
 import DeleteAccountModal from './components/DeleteAccountModal.vue'
 import DeleteAccountPage from './components/DeleteAccountPage.vue'
@@ -48,7 +44,6 @@ import StaffJoinPage from './components/StaffJoinPage.vue'
 import { openJournalDay } from './components/JournalPage.vue'
 import SessionListPage, { _persistedTab as homeTab, _showDashboard as dashboardOpen, _showSettings as settingsOpen, _showHistory as historyOpen, _showOrders as ordersOpen } from './components/SessionListPage.vue'
 const AxisAssignFocus = defineAsyncComponent(() => import('./components/AxisAssignFocus.vue'))
-import ItemFormModal from './components/ItemFormModal.vue'
 import HistoryCalendarPage from './components/HistoryCalendarPage.vue'
 import ConnectionBanner from './components/ConnectionBanner.vue'
 import BusyOverlay from './components/BusyOverlay.vue'
@@ -79,18 +74,16 @@ import { useExternalInput } from './composables/useExternalInput.js'
 import { useSessionDelete } from './composables/useSessionDelete.js'
 import { useEntryFlow } from './composables/useEntryFlow.js'
 import { useSessionStart } from './composables/useSessionStart.js'
-import SessionNotices from './components/SessionNotices.vue'
 import ExitConfirmSheet from './components/ExitConfirmSheet.vue'
 import NameModal from './components/NameModal.vue'
-import SessionFooter from './components/SessionFooter.vue'
-import SessionHeader from './components/SessionHeader.vue'
-import SessionSearchBar from './components/SessionSearchBar.vue'
+import SessionScreen from './components/SessionScreen.vue'
+import { provideSessionScreen } from './composables/sessionScreenContext.js'
 import { useInventorySync } from './composables/useInventorySync.js'
 import { useOrderSync } from './composables/useOrderSync.js'
 import { useRoomNotices } from './composables/useRoomNotices.js'
 import {
   sessionMode, confirmState, candidateState, pendingCandidates, searchText, searchStatus, itemForm,
-  showBarcode, lastBarcode, pendingGuestRequest, orderDraft, orderNone, resetSessionScreenState,
+  showBarcode, lastBarcode, pendingGuestRequest, resetSessionScreenState,
 } from './composables/sessionScreenState.js'
 import { useLayerWhile } from './composables/useEscapeKey.js'
 import { useToast } from './composables/useToast.js'
@@ -119,9 +112,8 @@ const { config, dictionary, masterDict, setEmptyList } = useConfig()
 
 // ── Inventory ──────────────────────────────────────────────────────────────────
 const {
-  inventory, recountFlags, filledCount, itemNotes,
+  inventory, filledCount,
   isCompleted,
-  removeItem,
 } = useInventory()
 
 // ── 発注の支え: 前回の在庫の繰り越し・発注なし・補充の目標・下書きの復元（composables/useOrderSupport.js）──
@@ -508,6 +500,21 @@ const dateStr = new Date().toLocaleDateString('ja-JP', {
 const feedbackPrompts = ref(null)
 function openFeedback() { feedbackPrompts.value?.openFeedback() }
 
+// ── 棚卸・発注の画面へ渡す（components/SessionScreen.vue・composables/sessionScreenContext.js）──────────
+provideSessionScreen({
+  _todayStr, actNoun, approveItemAdd, approvedAddItem, canDiscardFromMenu, carriedStock, completedAtDisplay,
+  confirmCanNext, confirmCanPrev, confirmExisting, confirmSlide, conflictOpen, continuousMode, dateStr,
+  existingCategories, existingTagsA, existingTagsB, guestReported, historyMembers, inputLocked, isListening, itemEdit,
+  inventoryTableRef, searchInputRef,
+  onApprovedAddQty, onBulk, onCancelCandidate, onCancelConfirm, onCandidateCreate, onCandidateSelect, onComplete, onConfirm,
+  onConfirmNavigate, onConfirmRevert, onCreateRoomFromMain, onDeleteConfigItem, onDiscardBtn, onEditSave, onExport, onForceStop,
+  onHomeBtn, onItemEditDeleted, onItemEditSaved, onItemNote, onResolveConflict, onSearchFocus,
+  onSessionItemAdded, onSessionItemFormClose, onSessionItemRequest, onSessionItemUnhide, onSessionItemUseExisting,
+  onStartNew, onSwipeZero, onTableTap, onTableUpdate, onTextSearch, onToggleRecountFlag, onUndone, onVoiceButtonTap,
+  openMemberHistory, openMyHistory, practiceMode, recountOpen, rejectItemAdd, reopenInfo, reopenMovesOpen,
+  sessionElapsed, sessionPaused, showChat, showSync, showToast, soloRoom, startEditItem,
+})
+
 // ── App の層（nav.js）──────────────────────────────────────────────────────────
 // 開いた順に戻る。部品の中で useEscapeKey を持つもの（チャット・ルーム・バーコード・アップグレード・
 // 設定の各項目・メンバーの履歴・発注の予定・アカウント削除）はその部品が積むので、ここでは積まない。
@@ -631,162 +638,8 @@ registerRestorer('view', v => { if (v === 'history' && isAuthenticated.value) op
     <LandingPage v-else-if="currentView === 'landing'" @started="onLandingStarted" />
 
     <!-- ── セッション ── -->
-    <template v-if="currentView === 'session'">
-
-      <!-- 見出しと同期の帯（components/SessionHeader.vue） -->
-      <SessionHeader
-        :practice-mode="practiceMode"
-        :can-discard="canDiscardFromMenu"
-        :act-noun="actNoun"
-        :session-paused="sessionPaused"
-        :session-elapsed="sessionElapsed"
-        :date-str="dateStr"
-        :solo-room="soloRoom"
-        :history-members="historyMembers"
-        @home="onHomeBtn"
-        @discard="onDiscardBtn"
-        @open-sync="showSync = true"
-        @open-chat="showChat = true"
-        @invite="onCreateRoomFromMain"
-        @member-history="openMemberHistory"
-      />
-
-      <!-- 再開中の棚卸: どの時点の数を入れるか・その後の入出庫（User決定 2026-11-30） -->
-      <div v-if="reopenInfo" class="reopen-bar" role="note">
-        <b>{{ reopenInfo.day }} 時点の数を入れてください</b>
-        <button v-if="reopenInfo.moves.length" type="button" @click="reopenMovesOpen = true">その後の入出庫 {{ reopenInfo.moves.length }}件は自動で反映 ›</button>
-        <span v-else>完了した棚卸を直しています</span>
-      </div>
-      <ReopenMovesSheet v-if="reopenMovesOpen && reopenInfo" :day="reopenInfo.day" :moves="reopenInfo.moves" @close="reopenMovesOpen = false" />
-
-      <!-- 棚卸完了バナー -->
-      <div v-if="isCompleted" class="complete-banner">
-        <span class="complete-icon">✓</span>
-        <span class="complete-text">{{ actNoun }}完了 — {{ completedAtDisplay }}</span>
-      </div>
-
-      <!-- 音声入力 / テキスト検索（完了時・ゲスト棚卸完了後は非表示。components/SessionSearchBar.vue） -->
-      <SessionSearchBar
-        v-if="!inputLocked"
-        ref="searchInputRef"
-        :continuous-mode="continuousMode"
-        :is-listening="isListening"
-        @force-stop="onForceStop"
-        @text-search="onTextSearch"
-        @search-focus="onSearchFocus"
-        @voice-toggle="onVoiceButtonTap"
-      />
-
-      <!-- 競合の解決・追加の申請・あとで数える・複数人の入力（components/SessionNotices.vue） -->
-      <SessionNotices
-        v-model:approved-add-item="approvedAddItem"
-        v-model:recount-open="recountOpen"
-        v-model:conflict-open="conflictOpen"
-        :input-locked="inputLocked"
-        @resolve-conflict="onResolveConflict"
-        @approve="approveItemAdd"
-        @reject="rejectItemAdd"
-        @approved-qty="onApprovedAddQty"
-        @tap="onTableTap"
-        @toggle-recount="onToggleRecountFlag"
-      />
-
-      <InventoryTable
-        ref="inventoryTableRef"
-        fill-height
-        :inventory="inventory"
-        :filled-count="filledCount"
-        :progress-tappable="!practiceMode && (!syncActive || participantList.length <= 1)"
-        @progress-tap="openMyHistory"
-        :read-only="inputLocked"
-        :recount-flags="recountFlags"
-        :typing-map="syncActive ? typingMap : null"
-        :conflict-locked="syncActive ? lockedIngredients : null"
-        :open-state-key="pendingSession?.id ?? ''"
-        :manual-items="config.manualItems"
-        :hidden-items="config.hiddenItems"
-        :order-map="sessionMode === 'order' ? orderDraft : null"
-        :order-none="sessionMode === 'order' ? orderNone : null"
-        :order-mode="sessionMode === 'order'"
-        :carried-stock="sessionMode === 'order' ? carriedStock?.items ?? null : null"
-        :item-notes="itemNotes"
-        :can-manage-list="(!syncActive || syncIsHost) && can('item.edit')"
-        :swipe-actions="!isCompleted"
-        @update="onTableUpdate"
-        @remove="item => { removeItem(item); if (syncActive) broadcastRemove(item) }"
-        @tap="onTableTap"
-        @edit-item="startEditItem"
-        @delete-item="onDeleteConfigItem"
-        @swipe-zero="onSwipeZero"
-        @bulk="onBulk"
-        @swipe-later="item => onToggleRecountFlag(item, !recountFlags[item])"
-      />
-
-      <!-- 確認モーダル -->
-      <ItemFormModal
-      v-if="itemEdit"
-      mode="edit"
-      :item="itemEdit"
-      @saved="onItemEditSaved"
-      @deleted="onItemEditDeleted"
-      @merge="itemEdit = ''; showToast('まとめるのは、品目・在庫の品目の情報から行えます', 3200, 'default')"
-      @close="itemEdit = ''"
-    />
-      <ItemFormModal
-      v-if="itemForm"
-      :context="itemForm.request ? 'request' : 'session'"
-      :initial-name="itemForm.name"
-      :initial-unit="itemForm.unit"
-      @added="onSessionItemAdded"
-      @request="onSessionItemRequest"
-      @unhide="onSessionItemUnhide"
-      @use-existing="onSessionItemUseExisting"
-      @close="onSessionItemFormClose"
-    />
-      <!-- 数量の確認（発注は OrderSheet・棚卸は ConfirmModal。components/SessionQtySheet.vue） -->
-      <SessionQtySheet
-        :slide="confirmSlide"
-        :can-prev="confirmCanPrev"
-        :can-next="confirmCanNext"
-        :existing="confirmExisting"
-        :carried-stock="carriedStock"
-        :today="_todayStr()"
-        :existing-categories="existingCategories"
-        :existing-tags-a="existingTagsA"
-        :existing-tags-b="existingTagsB"
-        @note="onItemNote"
-        @confirm="onConfirm"
-        @navigate="onConfirmNavigate"
-        @cancel="onCancelConfirm"
-        @revert="onConfirmRevert"
-        @edit-save="onEditSave"
-        @toggle-flag="onToggleRecountFlag"
-      />
-
-      <!-- 候補選択モーダル -->
-      <CandidateModal
-        v-if="candidateState"
-        :search-term="candidateState.searchTerm"
-        :matched="candidateState.matched"
-        :qty="candidateState.qty"
-        :unit="candidateState.unit"
-        :can-create="!(syncActive && !syncIsHost) || !pendingGuestRequest"
-        @select="onCandidateSelect"
-        @create="onCandidateCreate"
-        @cancel="onCancelCandidate"
-      />
-
-      <!-- フッター（components/SessionFooter.vue） -->
-      <SessionFooter
-        :guest-reported="guestReported"
-        :act-noun="actNoun"
-        @complete="onComplete"
-        @undone="onUndone"
-        @export="onExport"
-        @start-new="onStartNew"
-      />
-
-    </template>
+    <!-- ── 棚卸・発注の画面（components/SessionScreen.vue。App の値と関数は provide で渡す） ── -->
+    <SessionScreen v-if="currentView === 'session'" />
 
     <!-- 未入力・数量0品目の確認（棚卸の画面にいる間だけ）-->
     <CsvExportConfirm ref="csvExport" :active="currentView === 'session'" @saved="showToast('CSVを保存しました', 2600, 'success')" />
