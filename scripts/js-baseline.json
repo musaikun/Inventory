@@ -332,7 +332,6 @@
   "worker/src/rateLimiter.js",
   "worker/src/sessionReopen.js",
   "worker/src/staffHandler.js",
-  "worker/src/staffJoinTask.js",
   "worker/src/storeHandler.js",
   "worker/src/taskPatch.js",
   "worker/src/taskWrite.js",

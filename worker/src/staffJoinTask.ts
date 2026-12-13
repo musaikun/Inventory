@@ -10,10 +10,21 @@ import { jstDateKey } from '../../shared/dateKey.js'
 export const JOIN_KIND = 'staff_join'
 const _now = () => new Date().toISOString()
 const _dayJst = (ms = Date.now()) => jstDateKey(ms)
-export const joinTaskText = name => `${name}さんから参加の申請がありました。承認するか決めてください`
+export const joinTaskText = (name: string): string => `${name}さんから参加の申請がありました。承認するか決めてください`
+
+/** 申請を受け持つ人。D1 の値は確かめていないので unknown のまま運ぶ（bind に渡すだけ） */
+export interface JoinOwner {
+  id: unknown
+  name: unknown
+}
+/** 承認・お断りをした人 */
+export interface JoinActor {
+  id?: string | null
+  name?: string | null
+}
 
 /** 申請を受け持つ人: 管理者（店長）。いなければオーナー */
-export async function responsibleAdmin(db, code) {
+export async function responsibleAdmin(db: D1Database, code: string): Promise<JoinOwner> {
   const admin = await db.prepare("SELECT id, name FROM staff WHERE shop_code = ? AND role = 'admin' AND status = 'active' ORDER BY created_at LIMIT 1")
     .bind(code).first()
   if (admin) return { id: admin.id, name: admin.name }
@@ -22,7 +33,7 @@ export async function responsibleAdmin(db, code) {
 }
 
 /** 申請のやることを作る（同じ申請で2つ作らない）。管理者だけに見せる（visibility 'admins'・2026-10-15） */
-export async function createJoinTask(db, code, staffId, name) {
+export async function createJoinTask(db: D1Database, code: string, staffId: string, name: string): Promise<JoinOwner> {
   const who = await responsibleAdmin(db, code)
   const now = _now()
   await db.prepare(`
@@ -34,7 +45,9 @@ export async function createJoinTask(db, code, staffId, name) {
 }
 
 /** 承認・お断りで申請のやることを完了にする。result は「承認しました」など */
-export async function resolveJoinTask(db, code, staffId, name, result, actor) {
+export async function resolveJoinTask(
+  db: D1Database, code: string, staffId: string, name: string, result: string, actor?: JoinActor | null,
+): Promise<void> {
   const now = _now()
   await db.prepare(`
     UPDATE tasks SET done_at = ?, done_by = ?, done_by_id = ?, body = ?, updated_at = ?
