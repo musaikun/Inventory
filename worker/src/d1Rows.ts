@@ -173,3 +173,18 @@ export interface LedgerSealRow {
   hash: string
   at: string
 }
+
+/** task_templates（0035）。やることのお気に入り */
+export interface TaskTemplateRow {
+  id: string
+  shop_code: string
+  kind: string
+  name: string
+  data_json: string
+  sort: number
+  created_by: string
+  created_by_id: string
+  created_at: string
+  updated_at: string
+  deleted_at: string | null
+}
