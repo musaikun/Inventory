@@ -115,7 +115,7 @@ shared/                     # App と Worker が同じく読む決まり（写�
   configPatch.js            # 設定の「変えたところだけ」を作る・重ねる
   ledgerHash.js             # 記録の封の決まった形
   auditDigest.js            # 完了した棚卸の操作ログの指紋（記録の封の鎖に入れる）
-  itemId.js                 # 品目の変わらない ID の決め方
+  itemId.ts                 # 品目の変わらない ID の決め方
   dateKey.js                # 日付の文字（UTC・日本時間）を名前で選ぶ（生の toISOString().slice は lint で止める）
   wsMessage.js              # WebSocket のメッセージの出入口（DO と useSync の送る・受けるはここを通す。TS-001 段階3 で型を付ける）
 ```

@@ -3,7 +3,7 @@
   "files": [
     "shared/auditDigest.js",
     "shared/configPatch.js",
-    "shared/itemId.js",
+    "shared/itemId.ts",
     "shared/ledgerHash.js",
     "shared/permissions.js",
     "shared/taskRights.js",
