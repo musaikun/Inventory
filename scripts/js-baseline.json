@@ -303,6 +303,5 @@
   "worker/src/constants.js",
   "worker/src/index.js",
   "worker/src/pastImport.js",
-  "worker/src/pushHandler.js",
   "worker/src/storeHandler.js"
 ]

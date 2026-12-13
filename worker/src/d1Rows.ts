@@ -308,3 +308,16 @@ export interface AccountDeletionReceiptRow {
   completed_at: string
   expires_at: string
 }
+
+/** push_subscriptions（0006・0021・0026）。端末の通知の購読（prefs_json は 2026-10-16 から読まない） */
+export interface PushSubscriptionRow {
+  id: number
+  shop_code: string
+  endpoint: string
+  p256dh: string
+  auth: string
+  created_at: string
+  updated_at: string | null
+  prefs_json: string | null
+  actor_id: string | null
+}
