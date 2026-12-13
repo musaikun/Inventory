@@ -18,3 +18,6 @@ e2e/.shots/
 # 品質の測定の出力（scripts/health/run.mjs。R2 の health/ に置く）
 .health/
 worker/.weekly/
+
+# シンボリックリンクの node_modules も入れない（ディレクトリだけを指す node_modules/ では外れない）
+node_modules
