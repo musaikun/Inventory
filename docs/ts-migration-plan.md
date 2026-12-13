@@ -1,7 +1,7 @@
 ---
 summary: TypeScript への段階的な移行・App.vue の分割・通ったところのリファクタリング・再発を防ぐ決まりの計画（D-073 で採用。§16 の未決は各 agent が詰める）（TS-001）
 status: 将来設計
-reviewed: 2026-12-12
+reviewed: 2026-12-13
 ---
 
 # TypeScript 移行と App.vue 分割の要件（TS-001）
@@ -88,10 +88,10 @@ AGENTS.md の「型なし（TypeScript は不使用）」を変える判断に�
 | 1 | 範囲 | 新しい製品コードは TS（段階0c から）。既存は**名前を決めた重要な境界**（§5 段階3）から移す。触ったついでには移さない | 効果の出る所から。緊急の修正に移行を抱き合わせない | 一度に全部／期限も終わりも無い「触ったら移す」 |
 | 1b | 終わりの条件 | 重要な境界の型エラー0件・App.vue が 500 行以下・残る JS の一覧（User 承認）で TS-001 を閉じる。全部の JS を0件にするのは別の判断 | 大きいファイルは改名すると新しいファイル扱いで500行の上限に当たる。全件 TS 化は大きいファイルの分割と一緒に決める | 全 JS が0件になるまで閉じない |
 | 1c | 500 行を超える境界のファイル | ファイル全体は改名しない。型を付ける責務を 500 行以下の新しい TS のモジュールに切り出し、元の JS から呼ぶ（CDX-01） | 上限を迂回しない。分割と型付けを1回で済ませない | 拡張子を変えて上限を引き継ぐ |
-| 2 | 厳しさ | §3-2・3。`noUncheckedIndexedAccess`（配列の添字・キーで引いた値に `undefined` を含める）は試行でエラー数を測って決める（R-7） | 在庫・記録・設定はキーで引く所が多い | 先に緩い TS を広げる／全 JS に `checkJs` |
+| 2 | 厳しさ | §3-2・3。`noUncheckedIndexedAccess`（配列の添字・キーで引いた値に `undefined` を含める）は**入れる**（段階0b の試行で決めた。今の JS 全体を仮に `checkJs` で検査すると 3,900 件 → 3,987 件で +87 件・約2%。JS は型が `any` に寄るので小さく出る）（R-7） | 在庫・記録・設定はキーで引く所が多い | 先に緩い TS を広げる／全 JS に `checkJs` |
 | 2b | 例外の管理（`any`・`@ts-expect-error`） | `@typescript-eslint/ban-ts-comment` を「説明があれば許す」にして理由はコードに書かせ、数は §11 で数える。推論で入る `any`（JS から読んだ値）は数に出ないので、段階3 の境界は入出力の型をレビューで見る | 帳面を別に持たない | 1件ずつ作業記録に理由・担当・見直し時期を書く（Codex 案。§15-5） |
 | 3 | 道具 | §3-4〜7。生成した Worker の型は commit し、`wrangler types --check` で古さを見る。生成した型は500行の上限と TS の割合の集計から外す | 道具を増やさない | Vite の型検査 plugin・テストの一括改名 |
-| 3b | import の書き方 | 試行で決める。(a) 今の `./foo.js` のまま `.ts` を読ませる (b) `./foo.ts` と書く。Vite 8.4.2 は読み込む側が JS でも `.js` → `.ts` を探す（`tryCleanFsResolve` の `isPossibleTsOutput`）。Vitest・wrangler（esbuild）・Node・`vue-tsc`・`vi.mock` の path・Web Worker の `new URL(…)` で動くかを試す | (a) なら import と `vi.mock` を書き換えずに済む | — |
+| 3b | import の書き方 | **(a) に決めた**（段階0b の試行。App の側: Vite の build・Vitest・vue-tsc が `./useBusy.js` から `useBusy.ts` を読み、`vi.mock('…/useBusy.js')` も効く。wrangler・Node・Web Worker の `new URL(…)` は Worker 側の試行で確かめる）。(a) 今の `./foo.js` のまま `.ts` を読ませる (b) `./foo.ts` と書く。Vite 8.4.2 は読み込む側が JS でも `.js` → `.ts` を探す（`tryCleanFsResolve` の `isPossibleTsOutput`）。Vitest・wrangler（esbuild）・Node・`vue-tsc`・`vi.mock` の path・Web Worker の `new URL(…)` で動くかを試す | (a) なら import と `vi.mock` を書き換えずに済む | — |
 | 4 | 順番 | 段階A（App.vue の分割）は道具が要らないので**すぐ始められる**。並行して 0a → 0b → 0c → shared → Worker の小さいモジュール → 重要な境界 → App.vue のルート | 分割と Worker は触るファイルが重ならない | 直列／4,901行のまま先に TS 化 |
 | 5 | App.vue の目標 | 途中 800 行以下、最後 500 行以下（ルートは起動・依存の組み立て・上の層の描画だけ） | template だけで約700行あるので、500行には template の分割が要る | — |
 | 5b | CSS | それを使う画面と一緒に移す | まとめて先に出すと行数だけ減って分割が進んだように見える | `<style scoped src>` で先に700行を出す |
@@ -103,13 +103,24 @@ AGENTS.md の「型なし（TypeScript は不使用）」を変える判断に�
 | 段階 | 中身 | 完了の条件 | 確かめ方 | 戻し方 |
 |---|---|---|---|---|
 | 0a 検査（済み 2026-12-12） | §6 の検査を `.ts` に対応させる。古い版（本番の SHA）を読む検査は、**その版のツリー**から入口のファイルを探す | 製品の `.ts` が既存の検査から1つも抜けない | 一時的な入力で、500行超過・禁止の依存の向き（型の位置の `import('…')` も）・`.ts` にだけある API 呼び出し・Worker の禁止規則が検出されること。**TS の書き方**（型の注釈・`as const`・`fetchJson<T>('/x')`）を含む入力でも、経路・メッセージの種類・API 呼び出しを数え落とさないこと。CODE-02（`lintWarnings.mjs`）が `.ts` の関数の大きさの違反を数えること（parser は 0b で渡す）。代表のファイルを改名する前と後で、経路・API 呼び出し・WS のメッセージの種類の**集合**（件数だけでなく中身）が同じであること、TS 側にだけある未実装の呼び出しで関門が落ちること（JS と TS が混ざる間は、一部を読み落としても全体は0件にならないため。CDX-13）。古い JS の Worker × 新しい TS の App、新しい TS の Worker × 古い JS の App の両方で経路の突き合わせが合うこと。候補が複数・見つからない・経路が0件は失敗 | 製品の改名より前なので、この commit だけ戻せる |
-| 0b 試行（branch） | ・tsconfig を**動く場所ごとに4つ**（画面＝DOM、`app/src/workers/` の Web Worker、Cloudflare Worker＝workers-types、`shared/`。shared は app と worker の両方から `include`）<br>・型の宣言 `env.d.ts`（`vite/client`・`virtual:pwa-register/vue`・`*.vue`・`ImportMetaEnv` の `VITE_SYNC_WORKER_URL`・`VITE_POSTHOG_KEY`）<br>・devDeps（typescript・vue-tsc・typescript-eslint）。**依存の更新の担当（DEP-001 など）と基準の SHA・Node・lockfile をそろえてから**<br>・`typecheck` の script・`wrangler types`<br>・shared の1モジュールと、App の composable・小さな SFC を1組 TS に | 4つの tsconfig（画面・Web Worker・Cloudflare Worker・shared）それぞれにわざと型エラーを1つ入れ、対応する関門が落ちる（CDX-14）。わざと入れた lint 違反を拾う。TS にしたモジュールにわざと関数の大きさの違反を入れ、ESLint の警告と CODE-02 の数の**両方**に出る（対象のファイル・規則・command を記録。JS と Vue の警告も今までどおり数える）。App の SFC・Vitest の JS テスト・wrangler のローカル実行が同じ shared を読める。§4-3b と §4-2 の `noUncheckedIndexedAccess` が決まる | 関門すべて。**同じ job の構成・同じ区間**で基準と候補を比べ、型検査の時間と配信前の経過時間を別々に3回ずつ測る（`scripts/health/delivery.mjs`）。キャッシュの条件と SHA を記録。中央値で +30 秒を超えたら置き方を見直す（branch の値は仮の判定。0c で本番の値を確かめる） | 試行のコードを先に、道具と設定を後に戻す |
+| 0b 試行（branch。App 側は済み 2026-12-13・下の「段階0b の結果」） | ・tsconfig を**動く場所ごとに4つ**（画面＝DOM、`app/src/workers/` の Web Worker、Cloudflare Worker＝workers-types、`shared/`。shared は app と worker の両方から `include`）<br>・型の宣言 `env.d.ts`（`vite/client`・`virtual:pwa-register/vue`・`*.vue`・`ImportMetaEnv` の `VITE_SYNC_WORKER_URL`・`VITE_POSTHOG_KEY`）<br>・devDeps（typescript・vue-tsc・typescript-eslint）。**依存の更新の担当（DEP-001 など）と基準の SHA・Node・lockfile をそろえてから**<br>・`typecheck` の script・`wrangler types`<br>・shared の1モジュールと、App の composable・小さな SFC を1組 TS に | 4つの tsconfig（画面・Web Worker・Cloudflare Worker・shared）それぞれにわざと型エラーを1つ入れ、対応する関門が落ちる（CDX-14）。わざと入れた lint 違反を拾う。TS にしたモジュールにわざと関数の大きさの違反を入れ、ESLint の警告と CODE-02 の数の**両方**に出る（対象のファイル・規則・command を記録。JS と Vue の警告も今までどおり数える）。App の SFC・Vitest の JS テスト・wrangler のローカル実行が同じ shared を読める。§4-3b と §4-2 の `noUncheckedIndexedAccess` が決まる | 関門すべて。**同じ job の構成・同じ区間**で基準と候補を比べ、型検査の時間と配信前の経過時間を別々に3回ずつ測る（`scripts/health/delivery.mjs`）。キャッシュの条件と SHA を記録。中央値で +30 秒を超えたら置き方を見直す（branch の値は仮の判定。0c で本番の値を確かめる） | 試行のコードを先に、道具と設定を後に戻す |
 | 0c develop へ | 最初の `.ts` を develop に入れる commit で、型の検査を関門に入れ、AGENTS.md を直す（§3-13） | 通常の CI・develop の配信前・本番 Worker の候補の3か所で型の検査が走る | CI の結果と画面の SHA。配信までの時間を本番の値で確かめる | `git revert` |
 | A App.vue の分割（JS のまま） | §7 の順に1責務ずつ。最初の commit で App のテストを関門に入れる（§3） | 途中 800 行以下 → 最後 500 行以下。最後の commit で App のテストを関門から外す | §7「毎回確かめること」 | 1責務の commit を戻す。後の commit が依存していれば branch で逆順に戻して確かめる |
 | 1 shared | 9 ファイル | shared に `.js` が0件 | 関門すべて | `git revert`。shared の改名は両方の流れに響くので、入れる担当を1人に決める |
 | 2 Worker | 小さいモジュールから。入口（`index.js`）・`constants.js`・RoomDO・storeHandler は後（§4-1c）。`index.js` の経路を表にする「直す」を含む（§16-9。改名と別の commit にし、経路・認可・本文の上限を数える検査が同じ経路の集合を拾うことを確かめる） | 段階3で名前を決めた境界まで | worker のテスト・E2E core・経路の突き合わせ（両向き）。本番に出るのは User の Production Backend のボタンを押したときだけ | 本番に出る前: コードを戻して候補を確かめ直す。出た後: revert の候補を User が本番の手順で出す。D1・DO の migration は含めない |
 | 3 重要な境界 | 下の表 | 決めた範囲の型エラー0件 | 決めた範囲のファイルを列挙し、検証していない値や違うメッセージの型を渡す誤りを型の検査が止めることを確かめる。認証・店の分離・同期・記録の unit と E2E。入口を改名した回は古い本番 Worker × 候補の App（とその逆）を試す（§4-7）：認証・再接続とセッションの分離・古い下書きの復旧・確定の記録と監査の指紋。DO のクラス名・binding・保存の形は変えない | 改名・型・参照を同じ単位で戻す。保存の形は変えないので、コードを戻せば戻る |
 | 4 閉じる | 残る JS と例外の一覧を作り、User が承認 | §4-1b | 対象の SHA・command・対象ファイル数・例外の数・CI の時間を作業記録に | 測定の追加は別に戻せる形にする |
+
+### 段階0b の結果（App 側・2026-12-13・branch `ccr-c2d9f258-svibup` の 3ecd9f5・a826c2d。develop には入れていない）
+
+- 道具: typescript **6.0.3**（`~6.0.3`）・vue-tsc 3.4・typescript-eslint 8.75。TypeScript 7.0（Go の版）は JS の API が無く、vue-tsc と typescript-eslint（6.1 未満まで）が動かないので使わない
+- 設定: `app/tsconfig.json`（画面・DOM。shared の `.ts` も含む）・`app/tsconfig.worker.json`（`src/workers/`・WebWorker）・`app/env.d.ts`。`npm run typecheck` が両方を回す。strict・`noUncheckedIndexedAccess`・`allowJs`・`checkJs: false`
+- ESLint（関門と CODE-02）は `.ts` と `<script lang="ts">` を typescript-eslint の parser で読む。`no-undef` が TS の型の名前を知らない名前と言わないよう、scope の解析に lib を渡す
+- TS にしたもの: `composables/useBusy.ts`・`BusyOverlay.vue`（`lang="ts"`）。呼び出し側の import と `vi.mock` は書き換えていない
+- わざと入れて止まったもの: 画面の `.ts` の型エラー・SFC の script と template の型エラー・Web Worker の `.ts` の型エラー（DOM の名前を使う誤りも）・JS のモジュールに無い名前の import・`.ts` の日付の規則（lint）・`.ts` の関数の大きさ（ESLint の警告と CODE-02 の数の両方）
+- 関門（手元）: build・`test:gate`（190 ファイル・1687 件）・typecheck 0件・構造・経路・docs・決まりの検査。CI は全部緑
+- 残り（DEP-002 が develop に入ってから）: Worker の devDeps と tsconfig（workers-types・`wrangler types`）・shared だけの tsconfig・shared の1モジュールを TS に・wrangler と Node と Web Worker の `new URL(…)` での読み方・Cloudflare Worker と shared の tsconfig にわざと型エラー・CI の標本を3回に
+- 注意: 3ecd9f5 は型を付ける前の改名（`useBusy.ts` の中身が JS のまま）を含み、その commit だけでは typecheck が通らない。develop に入れるときは commit を分け直す
 
 ### 段階3 の対象（案。§16-5 で詰める）
 
@@ -203,6 +214,7 @@ CODE-02 は `shared/` も数える（足したときの警告1件 = `configPatch
 5〜8 の前に、移す責務に当たる既存の画面 E2E（`reconnect`・`back-button`・`stock-reopen`・`same-day-stocktakes` など）を関門へ上げるか決める。
 **決めるまで手順5 に入らない**。手順4（画面の行き来）の回は、関門の外の画面 E2E `back-button` も手で回す（App の戻る・再読み込みのテストは段階A の間は関門で回る。CDX-15）。決めるのは手順4 を終えた時点（§16-10）。新しく書く前に今あるものを使う。
 上げたものは段階A の終わりに App のテストと一緒に外すか、残すかを決める（§16-6）。
+→ **上げないと決めた**（User 2026-12-13・§16-10）。手順5〜8 の各回で、当たる画面 E2E を手で回して作業記録に書く。
 
 起動・同期・棚卸・認可に触れる回は、着手の前に「移す動き」と「それを守るテスト」を対応づけて作業記録に書き、その成功を入れる条件にする（CDX-09）。
 例: 古い下書きが再読み込み後に戻る／別の店・別のセッションの値が混ざらない／権限の無い操作者の確定は断る。変更に合うものを既存のテストで確かめる。
@@ -285,8 +297,8 @@ App.vue が大きくなったのは、新しい機能をルートに書き足し
 | 足すもの | 時間 | 確かめ方 |
 |---|---|---|
 | App のテスト（段階A の間） | 手元で約 20 秒（12 本・124 件。b5e854a） | CI では未計測 |
-| 型の検査 | 未計測（Claude の見積もり +約1分、Codex の見積もり +8〜32 秒） | 段階0b |
-| ESLint の TS の parser・§10-2 の規則 | 数秒の見込み（未計測） | 段階0b |
+| 型の検査 | App: CI の `Typecheck` の手順で 4 秒（a826c2d・1回。App の job は 68 秒で、基準の直近7回 67〜88 秒・中央値 77 秒の幅の中）。Worker・shared は未計測 | 段階0b。標本を足す |
+| ESLint の TS の parser・§10-2 の規則 | App の `eslint .` は手元で約3秒のまま（parser を足した後） | 段階0b |
 
 ## 13. 費用
 
@@ -325,14 +337,14 @@ App.vue が大きくなったのは、新しい機能をルートに書き足し
 
 1. **見直しの時点**: 試行の後の見直しを「6週間」と期限で置くか、段階ごとに置くか
 2. **推論で入る `any`**: 段階3 の境界のレビューで足りるか
-3. **import の書き方**: §4-3b の試行の結果
+3. ~~**import の書き方**~~ 決定: (a) 今の `./foo.js` のまま（§4-3b）
 4. **まとめ役**: Claude Code でよいか（User 確認待ち）
 5. **段階3 の対象**: §5 の表で足りるか。足す・削るもの
-6. **画面 E2E の扱い**: §7 で関門へ上げたものを段階A の後も残すか
+6. ~~**画面 E2E の扱い**~~ 要らなくなった（2026-12-13）: §16-10 で関門へ上げないと決めた
 7. **`constants.js`**: TS にするか、JS のまま残すか
 8. ~~**DEP-002**~~ 決定（2026-12-13）: 入れる。ただし User の手元の作業ツリーに staged のまま（task-list・Worker の package と lockfile）で、リポジトリのどこにも無い。手元で commit・push して develop に入ってから、それを段階0b の基準にする
 9. **§10-2 の数値**: 80 行・20・4 段・5 個でよいか。worker の `index.js` の入れ子 110 件は経路の書き方そのものなので、経路を表にするリファクタリング（経路の読み取りの検査 §6 と一緒に直す）は段階2 に入れる（User 決定 2026-12-13）。経路の表への変更は改名と別の commit にし、経路・認可・本文の上限を数える検査が同じ経路を拾うことを確かめる（CDX-13）。数値（80・20・4・5）は未決のまま
-10. **手順5〜8 の前の画面 E2E**: どれを関門へ上げるか。手順4 を終えた時点で決める（決めるまで手順5 に入らない）
+10. ~~**手順5〜8 の前の画面 E2E**~~ 決定（2026-12-13）: 関門へ上げない。手順5〜8 の各回は、移す責務に当たる既存の画面 E2E（`reconnect`・`back-button`・`stock-reopen`・`same-day-stocktakes` など）をその回で手で回し、結果を作業記録に書く
 
 ## 17. 文案（承認の後に入れる）
 
