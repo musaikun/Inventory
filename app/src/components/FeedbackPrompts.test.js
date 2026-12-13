@@ -1,7 +1,7 @@
 /**
- * 意見を集める2つのシート（App.vue から移した。TS-001 段階A）。
+ * 意見を集めるシート（App.vue から移した。TS-001 段階A）。
  * フィードバックは親の openFeedback() で開き、送ると閉じる。
- * レビューのお願いは完了ごとに checkReviewPrompt() で数え、3回目で1度だけ出す。高い評価ならもう出さない。
+ * レビューのお願いは消した（User 2026-12-13）。端末に残った値は開いたときに消す。
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 vi.mock('../utils/analytics.js', () => ({ track: vi.fn() }))
@@ -49,36 +49,12 @@ describe('FeedbackPrompts', () => {
     expect(host.querySelector('.feedback-overlay')).toBeNull()
   })
 
-  it('レビューのお願い: 3回目の完了で出し、高い評価ならもう出さない', async () => {
+  it('以前のレビューのお願いが残した値を消す', async () => {
+    localStorage.setItem(STORAGE_KEYS.completedCountLegacy, '2')
+    localStorage.setItem(STORAGE_KEYS.reviewPromptedLegacy, '1')
     await mount()
-    api.value.checkReviewPrompt()
-    api.value.checkReviewPrompt()
-    await nextTick()
-    expect(host.querySelector('.feedback-overlay')).toBeNull()
-    api.value.checkReviewPrompt()
-    await nextTick()
-    expect(title()).toBe('pantopsはいかがですか？')
-    host.querySelectorAll('.review-star')[4].click()
-    await nextTick()
-    expect(title()).toBe('ありがとうございます！')
-    expect(localStorage.getItem(STORAGE_KEYS.reviewPrompted)).toBe('1')
-    btn('閉じる').click()
-    api.value.checkReviewPrompt()
-    await nextTick()
-    expect(host.querySelector('.feedback-overlay')).toBeNull()
-  })
-
-  it('レビューのお願い: 低い評価なら改善点を訊く', async () => {
-    localStorage.setItem(STORAGE_KEYS.completedCount, '2')
-    await mount()
-    api.value.checkReviewPrompt()
-    await nextTick()
-    host.querySelectorAll('.review-star')[1].click()
-    await nextTick()
-    expect(title()).toBe('改善点を教えてください')
-    btn('スキップ').click()
-    await nextTick()
-    expect(host.querySelector('.feedback-overlay')).toBeNull()
-    expect(localStorage.getItem(STORAGE_KEYS.reviewPrompted)).toBe('1')
+    expect(localStorage.getItem(STORAGE_KEYS.completedCountLegacy)).toBeNull()
+    expect(localStorage.getItem(STORAGE_KEYS.reviewPromptedLegacy)).toBeNull()
+    expect(api.value.checkReviewPrompt).toBeUndefined()
   })
 })

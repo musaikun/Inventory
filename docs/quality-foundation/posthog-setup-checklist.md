@@ -65,8 +65,6 @@ Personal API keyは秘密情報なので、chat、Git、`.env`へ貼らない。
 - `session_completed`: `item_count_bucket`、`mode`のみ
 - `item_added`: `method`のみ（`walk` / `manual`）
 - `voice_used`: propertyなし
-- `review_prompt_shown`: `completed_count_bucket`のみ
-- `review_rated`: `stars`、`positive`のみ
 
 feedback本文はPostHogへ送らない。event/propertyは実装時に定数allowlistとunit testで固定する。
 

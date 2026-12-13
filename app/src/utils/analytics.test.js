@@ -49,11 +49,8 @@ describe('PRIV-001: privacy-first analytics gate', () => {
     expect(normalizeAnalyticsEvent('session_completed', { item_count: 42, mode: 'solo', shop_code: 'ABCD' })).toEqual({
       event: 'session_completed', properties: { item_count_bucket: '11-50', mode: 'solo' },
     })
-    expect(normalizeAnalyticsEvent('review_rated', { stars: 4, positive: false, text: '本文' })).toEqual({
-      event: 'review_rated', properties: { stars: 4, positive: true },
-    })
     expect(normalizeAnalyticsEvent('feedback_submitted', { text: '本文' })).toBeNull()
-    expect(normalizeAnalyticsEvent('review_feedback_submitted', { text: '本文' })).toBeNull()
+    expect(normalizeAnalyticsEvent('review_rated', { stars: 4 })).toBeNull()
   })
 
   it('件数は生値ではなくbucketへ変換する', () => {
@@ -65,21 +62,21 @@ describe('PRIV-001: privacy-first analytics gate', () => {
 
   it('before_sendでURL・自由記述・店舗／端末dataを除去する', () => {
     expect(sanitizePostHogEvent({
-      event: 'review_rated',
+      event: 'session_completed',
       properties: {
         token: 'public-token',
         distinct_id: 'analytics-id',
-        stars: 5,
-        positive: true,
+        item_count_bucket: '11-50',
+        mode: 'solo',
         '$current_url': 'https://example.test/?shop=ABCD',
         shop_code: 'ABCD',
         device_name: '厨房',
         text: '自由記述',
       },
     })).toEqual({
-      event: 'review_rated',
+      event: 'session_completed',
       properties: {
-        token: 'public-token', distinct_id: 'analytics-id', stars: 5, positive: true,
+        token: 'public-token', distinct_id: 'analytics-id', item_count_bucket: '11-50', mode: 'solo',
       },
     })
     expect(sanitizePostHogEvent({ event: '$pageview', properties: {} })).toBeNull()

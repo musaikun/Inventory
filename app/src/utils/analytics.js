@@ -15,8 +15,6 @@ export const ANALYTICS_EVENT_ALLOWLIST = Object.freeze([
   'session_completed',
   'item_added',
   'voice_used',
-  'review_prompt_shown',
-  'review_rated',
 ])
 
 const EVENT_NAMES = new Set(ANALYTICS_EVENT_ALLOWLIST)
@@ -28,11 +26,8 @@ const ALLOWED_POSTHOG_PROPERTIES = new Set([
   '$lib_version',
   '$process_person_profile',
   'item_count_bucket',
-  'completed_count_bucket',
   'mode',
   'method',
-  'stars',
-  'positive',
 ])
 
 export function isAnalyticsConfigured(env = import.meta.env) {
@@ -126,18 +121,6 @@ export function normalizeAnalyticsEvent(event, rawProps = {}) {
     return { event, properties: { method: rawProps.method } }
   }
 
-  if (event === 'review_prompt_shown') {
-    const completedCountBucket = toCountBucket(rawProps.completed_count)
-    if (!completedCountBucket) return null
-    return { event, properties: { completed_count_bucket: completedCountBucket } }
-  }
-
-  if (event === 'review_rated') {
-    const stars = Number(rawProps.stars)
-    if (!Number.isInteger(stars) || stars < 1 || stars > 5) return null
-    return { event, properties: { stars, positive: stars >= 4 } }
-  }
-
   return null
 }
 
@@ -155,11 +138,6 @@ export function sanitizePostHogEvent(event) {
       || properties.mode !== 'solo') return null
   } else if (event.event === 'item_added') {
     if (!['walk', 'manual'].includes(properties.method)) return null
-  } else if (event.event === 'review_prompt_shown') {
-    if (!['0', '1-10', '11-50', '51-100', '101+'].includes(properties.completed_count_bucket)) return null
-  } else if (event.event === 'review_rated') {
-    if (!Number.isInteger(properties.stars) || properties.stars < 1 || properties.stars > 5
-      || properties.positive !== (properties.stars >= 4)) return null
   }
 
   return { ...event, properties }

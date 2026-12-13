@@ -2064,7 +2064,6 @@ async function _finishSession(completionCount, isHostInRoom) {
     }
   } else {
     track('session_completed', { item_count: completionCount, mode: 'solo' })
-    _checkReviewPrompt()
   }
 
   _clearDraft(completedId)
@@ -3239,10 +3238,9 @@ const dateStr = new Date().toLocaleDateString('ja-JP', {
   year: 'numeric', month: 'long', day: 'numeric', weekday: 'short',
 })
 
-// ── フィードバック・レビューのお願い（components/FeedbackPrompts.vue）──────────
+// ── フィードバック（components/FeedbackPrompts.vue）──────────────────────────────
 const feedbackPrompts = ref(null)
 function openFeedback() { feedbackPrompts.value?.openFeedback() }
-function _checkReviewPrompt() { feedbackPrompts.value?.checkReviewPrompt() }
 
 // ── App の層（nav.js）──────────────────────────────────────────────────────────
 // 開いた順に戻る。部品の中で useEscapeKey を持つもの（チャット・ルーム・バーコード・アップグレード・
@@ -3809,7 +3807,7 @@ registerRestorer('view', v => { if (v === 'history' && isAuthenticated.value) op
     <!-- 初回の使い方（棚卸の画面にいる間だけ）-->
     <OnboardingGuide :view="currentView" :mode="sessionMode" />
 
-    <!-- フィードバック・レビューのお願い -->
+    <!-- フィードバック -->
     <FeedbackPrompts ref="feedbackPrompts" />
 
     <!-- 取込・書き出し・読み込みのあいだの表示。どの画面・どのモーダルの中から始めても

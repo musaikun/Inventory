@@ -75,8 +75,8 @@ export const STORAGE_KEYS = {
   ledgerAnchor:     '_ledger_anchor_v1',   // 前に確かめた記録の封 { shop, n, hash }（REC-001・useLedgerCheck・端末ごと）
   // 値は昔の名前（tanaoro_ はアプリの旧名）のまま。変えると端末に残った値が読めなくなる
   onboarded:        'tanaoro_onboarded',          // 初めての棚卸の案内を出したか
-  completedCount:   'tanaoro_completed_count',    // 棚卸を終えた回数（レビューのお願いを出す時期）
-  reviewPrompted:   'tanaoro_review_prompted',    // レビューのお願いを出したか
+  completedCountLegacy: 'tanaoro_completed_count', // 以前のレビューのお願いの回数（2026-12-13 にやめた。FeedbackPrompts が開いたときに消す）
+  reviewPromptedLegacy: 'tanaoro_review_prompted', // 以前のレビューのお願いを出したか（同上）
   pushSubscribed:   'tanaoro_push_subscribed',    // この端末で通知を受け取るか
   pushPrefsLegacy:  'tanaoro_push_prefs',         // 以前の通知の設定（2026-10-16 にやめた。起動時に消す）
   isTwa:            'tanaoro_is_twa',             // Android のアプリ（TWA）として開いたことがあるか

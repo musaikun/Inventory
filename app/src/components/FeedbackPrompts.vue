@@ -1,8 +1,7 @@
 <script setup>
-// 意見を集める2つのシート: 設定などから開く「フィードバック」と、3回目の完了の後に1度だけ出す「レビューのお願い」。
-// App.vue から移した（TS-001 段階A・中身は変えていない）。開くのは親から openFeedback()・checkReviewPrompt() で。
+// 意見を集めるシート: 設定などから開く「フィードバック」。App.vue から移した（TS-001 段階A）。開くのは親から openFeedback() で。
+// 3回目の完了の後に出していた「レビューのお願い」は消した（店の棚卸はいつもルームに載り、出る道が無かった・User 2026-12-13）。
 import { ref } from 'vue'
-import LineIcon from './LineIcon.vue'
 import { STORAGE_KEYS } from '../utils/storageKeys.js'
 import { useLayerWhile } from '../composables/useEscapeKey.js'
 import { track } from '../utils/analytics.js'
@@ -27,56 +26,15 @@ function submitFeedback() {
   setTimeout(() => { showFeedback.value = false }, 2000)
 }
 
-// ── レビュー促進（3回目完了後） ────────────────────────────────────────────────
-const _COMPLETED_KEY = STORAGE_KEYS.completedCount
-const _REVIEW_KEY    = STORAGE_KEYS.reviewPrompted
-const showReview     = ref(false)
-const reviewRating   = ref(0)
-const reviewStep     = ref('rating') // 'rating' | 'thanks' | 'feedback'
-const reviewFeedback = ref('')
-
-function _checkReviewPrompt() {
-  if (localStorage.getItem(_REVIEW_KEY)) return
-  const count = parseInt(localStorage.getItem(_COMPLETED_KEY) || '0', 10) + 1
-  localStorage.setItem(_COMPLETED_KEY, String(count))
-  if (count >= 3) {
-    reviewRating.value   = 0
-    reviewStep.value     = 'rating'
-    reviewFeedback.value = ''
-    showReview.value     = true
-    track('review_prompt_shown', { completed_count: count })
-  }
-}
-
-function onReviewRate(star) {
-  reviewRating.value = star
-  if (star >= 4) {
-    reviewStep.value = 'thanks'
-    track('review_rated', { stars: star, positive: true })
-    localStorage.setItem(_REVIEW_KEY, '1')
-  } else {
-    reviewStep.value = 'feedback'
-    track('review_rated', { stars: star, positive: false })
-  }
-}
-
-function submitReviewFeedback() {
-  const text = reviewFeedback.value.trim()
-  if (text) track('review_feedback_submitted', { stars: reviewRating.value, text })
-  localStorage.setItem(_REVIEW_KEY, '1')
-  showReview.value = false
-}
-
-function dismissReview() {
-  localStorage.setItem(_REVIEW_KEY, '1')
-  showReview.value = false
-  track('review_dismissed')
-}
+// 以前のレビューのお願いが端末に残した値（2026-12-13 にやめた。開いたときに消す）
+try {
+  localStorage.removeItem(STORAGE_KEYS.completedCountLegacy)
+  localStorage.removeItem(STORAGE_KEYS.reviewPromptedLegacy)
+} catch (_) { /* 消せなくても動く */ }
 
 useLayerWhile(() => showFeedback.value, () => { showFeedback.value = false })
-useLayerWhile(() => showReview.value, () => dismissReview())
 
-defineExpose({ openFeedback, checkReviewPrompt: _checkReviewPrompt })
+defineExpose({ openFeedback })
 </script>
 
 <template>
@@ -106,60 +64,10 @@ defineExpose({ openFeedback, checkReviewPrompt: _checkReviewPrompt })
     </div>
   </div>
 
-  <!-- レビュー促進モーダル -->
-  <div v-if="showReview" class="feedback-overlay" @click.self="dismissReview">
-    <div class="feedback-sheet">
-      <div class="sheet-handle"></div>
-
-      <!-- 評価ステップ -->
-      <template v-if="reviewStep === 'rating'">
-        <div class="feedback-title">pantopsはいかがですか？</div>
-        <p class="feedback-desc">3回目の棚卸が完了しました。使い心地を教えてください。</p>
-        <div class="review-stars">
-          <button
-            v-for="s in 5"
-            :key="s"
-            class="review-star"
-            :class="{ filled: s <= reviewRating }"
-            @click="onReviewRate(s)"
-          ><LineIcon name="star" /></button>
-        </div>
-        <button class="feedback-skip" @click="dismissReview">あとで</button>
-      </template>
-
-      <!-- 高評価 ありがとう -->
-      <template v-else-if="reviewStep === 'thanks'">
-        <div class="feedback-title">ありがとうございます！</div>
-        <div class="review-thanks-stars">
-          <span v-for="s in reviewRating" :key="s" class="review-star-filled"><LineIcon name="star" /></span>
-        </div>
-        <p class="feedback-desc">ご愛用いただき、誠にありがとうございます。</p>
-        <div class="feedback-actions">
-          <button class="btn btn-primary" @click="showReview = false">閉じる</button>
-        </div>
-      </template>
-
-      <!-- 低評価 → フィードバック -->
-      <template v-else>
-        <div class="feedback-title">改善点を教えてください</div>
-        <p class="feedback-desc">より良いアプリにするために、ご意見をお聞かせください。</p>
-        <textarea
-          v-model="reviewFeedback"
-          class="feedback-textarea"
-          placeholder="使いにくかった点、欲しい機能など"
-          rows="4"
-        ></textarea>
-        <div class="feedback-actions">
-          <button class="btn btn-secondary" @click="dismissReview">スキップ</button>
-          <button class="btn btn-primary" @click="submitReviewFeedback">送信</button>
-        </div>
-      </template>
-    </div>
-  </div>
 </template>
 
 <style scoped>
-/* ── フィードバック / レビュー モーダル ── */
+/* ── フィードバック モーダル ── */
 .feedback-overlay {
   position: fixed;
   inset: 0;
@@ -257,35 +165,4 @@ defineExpose({ openFeedback, checkReviewPrompt: _checkReviewPrompt })
   color: var(--text);
 }
 
-/* ── レビュー星 ── */
-.review-stars {
-  display: flex;
-  justify-content: center;
-  gap: 10px;
-  margin: 8px 0 20px;
-}
-.review-star {
-  font-size: 38px;
-  background: none;
-  border: none;
-  cursor: pointer;
-  color: #d1d5db;
-  transition: color 0.15s, transform 0.1s;
-  -webkit-tap-highlight-color: transparent;
-  line-height: 1;
-  padding: 4px;
-}
-.review-star.filled { color: #f59e0b; }
-.review-star:active  { transform: scale(1.2); }
-
-.review-thanks-stars {
-  display: flex;
-  justify-content: center;
-  gap: 4px;
-  margin: 8px 0 12px;
-}
-.review-star-filled {
-  font-size: 28px;
-  color: #f59e0b;
-}
 </style>
