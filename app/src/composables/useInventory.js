@@ -7,7 +7,10 @@ import { sortByCategoryAndCode, categoryOrderOf } from '../services/snapshotView
 import { utcDateKey } from '../../../shared/dateKey.js'
 
 // ── モジュールスコープ シングルトン ────────────────────────────────────────────
+// 型は JSDoc だけ（TS の部品が品目の名前で引く。中身はまだ確かめない・TS-001 段階3）
+/** @type {Record<string, Record<string, unknown>>} */
 const inventory   = reactive({})
+/** @type {Record<string, unknown>} */
 const recountFlags = reactive({})  // { [item]: { by, at } } 「あとで数える」フラグ（未入力品目にも立つ）
 const entryLog    = reactive([])   // 今日の入力順（初入力の順番を記録）
 const completedAt = ref(null)      // null=進行中, ISO文字列=完了済み
