@@ -135,3 +135,15 @@ export interface StaffRow {
   last_seen_at: string | null
   updated_at: string
 }
+
+/** auth_tokens（0002・0022・0044）。ログインのトークン（token はハッシュ。古い行は生のまま） */
+export interface AuthTokenRow {
+  token: string
+  shop_code: string
+  expires_at: string
+  created_at: string
+  staff_id: string | null
+  family: string | null
+  replaced_at: string | null
+  replaced_by: string | null
+}

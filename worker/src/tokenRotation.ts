@@ -6,20 +6,20 @@
 import { tokenHash, tokenKeys } from './credentials.js'
 import { TOKEN_EXPIRY_MS, TOKEN_ROTATE_MS, TOKEN_REUSE_GRACE_MS } from './constants.js'
 import { securityEvent } from './securityLog.js'
+import type { AuthTokenRow } from './d1Rows.js'
+import { getField } from './unknownField.js'
 
-function _genToken() {
+function _genToken(): string {
   return Array.from(crypto.getRandomValues(new Uint8Array(24))).map(b => b.toString(16).padStart(2, '0')).join('')
 }
-const _isMissingColumn = e => /no such column|has no column/i.test(String(e?.message ?? e))
+const _isMissingColumn = (e: unknown): boolean => /no such column|has no column/i.test(String(getField(e, 'message') ?? e))
 
-/**
- * 入れ替え済みのトークンが使われたか。猶予を過ぎていたら同じ流れを全部取り消して true（＝無効）
- * @returns {Promise<boolean>} true なら、このトークンは使えない
- */
-export async function rejectReusedToken(db, token, nowMs = Date.now()) {
-  let row
+/** 入れ替え済みのトークンが使われたか。猶予を過ぎていたら同じ流れを全部取り消して true（＝このトークンは使えない） */
+export async function rejectReusedToken(db: D1Database, token: unknown, nowMs: number = Date.now()): Promise<boolean> {
+  let row: Pick<AuthTokenRow, 'token' | 'family' | 'replaced_at' | 'shop_code' | 'staff_id'> | null
   try {
-    row = await db.prepare('SELECT token, family, replaced_at, shop_code, staff_id FROM auth_tokens WHERE token IN (?, ?)').bind(...await tokenKeys(token)).first()
+    row = await db.prepare('SELECT token, family, replaced_at, shop_code, staff_id FROM auth_tokens WHERE token IN (?, ?)').bind(...await tokenKeys(token))
+      .first<Pick<AuthTokenRow, 'token' | 'family' | 'replaced_at' | 'shop_code' | 'staff_id'>>()
   } catch (e) {
     if (_isMissingColumn(e)) return false
     throw e
@@ -35,12 +35,13 @@ export async function rejectReusedToken(db, token, nowMs = Date.now()) {
 /**
  * 発行から1日たっていれば新しいトークンを出す（同じ流れ・期限は今から30日）。出さないときは null
  */
-export async function rotateIfDue(db, token, nowMs = Date.now()) {
+export async function rotateIfDue(db: D1Database, token: unknown, nowMs: number = Date.now()): Promise<string | null> {
   if (!token) return null
-  let row
+  let row: Pick<AuthTokenRow, 'token' | 'shop_code' | 'staff_id' | 'created_at' | 'family' | 'replaced_at'> | null
   try {
     row = await db.prepare(`SELECT token, shop_code, staff_id, created_at, family, replaced_at FROM auth_tokens
-      WHERE token IN (?, ?) AND expires_at > ?`).bind(...await tokenKeys(token), new Date(nowMs).toISOString()).first()
+      WHERE token IN (?, ?) AND expires_at > ?`).bind(...await tokenKeys(token), new Date(nowMs).toISOString())
+      .first<Pick<AuthTokenRow, 'token' | 'shop_code' | 'staff_id' | 'created_at' | 'family' | 'replaced_at'>>()
   } catch (e) {
     if (_isMissingColumn(e)) return null
     throw e
@@ -65,10 +66,10 @@ export async function rotateIfDue(db, token, nowMs = Date.now()) {
 }
 
 /** 同じ流れのトークンを全部消す（ログアウト） */
-export async function revokeTokenFamily(db, token) {
+export async function revokeTokenFamily(db: D1Database, token: unknown): Promise<void> {
   const keys = await tokenKeys(token)
   try {
-    const row = await db.prepare('SELECT token, family FROM auth_tokens WHERE token IN (?, ?)').bind(...keys).first()
+    const row = await db.prepare('SELECT token, family FROM auth_tokens WHERE token IN (?, ?)').bind(...keys).first<Pick<AuthTokenRow, 'token' | 'family'>>()
     if (row) {
       const family = row.family ?? row.token
       await db.prepare('DELETE FROM auth_tokens WHERE family = ? OR token = ? OR token IN (?, ?)').bind(family, family, ...keys).run()
@@ -76,12 +77,12 @@ export async function revokeTokenFamily(db, token) {
     }
   } catch (e) {
     // 列が無い（マイグレーション前）など。このトークンだけは必ず消す
-    console.warn('[token] family revoke fell back:', e?.message ?? e)
+    console.warn('[token] family revoke fell back:', getField(e, 'message') ?? e)
   }
   await db.prepare('DELETE FROM auth_tokens WHERE token IN (?, ?)').bind(...keys).run()
 }
 
 /** 期限の切れたトークンを消す（日次 cron。以前は消しておらず、行が残り続けていた） */
-export async function cleanupExpiredTokens(db, nowMs = Date.now()) {
+export async function cleanupExpiredTokens(db: D1Database, nowMs: number = Date.now()): Promise<void> {
   await db.prepare('DELETE FROM auth_tokens WHERE expires_at <= ?').bind(new Date(nowMs).toISOString()).run()
 }

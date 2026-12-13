@@ -4,7 +4,7 @@ status: 現行
 covers:
   - worker/src/index.js
   - worker/src/authHandler.js
-  - worker/src/tokenRotation.js
+  - worker/src/tokenRotation.ts
   - worker/src/rateLimiter.ts
   - app/public/_headers
 reviewed: 2026-12-12
@@ -25,7 +25,7 @@ reviewed: 2026-12-12
 
 | 境界 | 現行実装 | 根拠 |
 |---|---|---|
-| PIN / token | 新規PINはPBKDF2-SHA-256（100,000反復・random salt）。旧SHA-256はlogin成功時に移行。Bearer tokenは30日（`TOKEN_EXPIRY_MS`）。**毎日入れ替え**（応答の `X-Auth-Token`）、古いものは数分だけ使え、その後に使われたら同じ流れ（family）を全部失効（D-058・[`tokenRotation.js`](../worker/src/tokenRotation.js)）。オーナーのlogin成功時はオーナーの既存token（`staff_id IS NULL`）を失効。2026-10-08からD1にはtokenのSHA-256（`h1:`）だけを保存し、生で保存した旧tokenは失効まで併用で照合（保存値そのものは照合に使わない）。**Workerを2026-10-08以前の版へ戻すと、それ以降に発行したtokenは無効になり再ログインが要る** | [`authHandler.js`](../worker/src/authHandler.js) |
+| PIN / token | 新規PINはPBKDF2-SHA-256（100,000反復・random salt）。旧SHA-256はlogin成功時に移行。Bearer tokenは30日（`TOKEN_EXPIRY_MS`）。**毎日入れ替え**（応答の `X-Auth-Token`）、古いものは数分だけ使え、その後に使われたら同じ流れ（family）を全部失効（D-058・[`tokenRotation.ts`](../worker/src/tokenRotation.ts)）。オーナーのlogin成功時はオーナーの既存token（`staff_id IS NULL`）を失効。2026-10-08からD1にはtokenのSHA-256（`h1:`）だけを保存し、生で保存した旧tokenは失効まで併用で照合（保存値そのものは照合に使わない）。**Workerを2026-10-08以前の版へ戻すと、それ以降に発行したtokenは無効になり再ログインが要る** | [`authHandler.js`](../worker/src/authHandler.js) |
 | 新規登録 | **停止中**（D-056: `REGISTRATION_CLOSED = "1"` で `POST /auth/register` は 403。再開は User の許可）。開けたときの制限は下の行 | [`wrangler.toml`](../worker/wrangler.toml)、[`index.js`](../worker/src/index.js) |
 | 総当たり | 店舗単位15分（`LOGIN_WINDOW_MS`）5失敗（`LOGIN_MAX_FAILS`）、IP単位15分（`IP_RATE_WINDOW_MS`）30失敗（`IP_MAX_FAILS`）、登録はIP単位1時間（`REGISTER_WINDOW_MS`）5回（`REGISTER_MAX_PER_IP`・成否を問わず）。rate-limit table障害は補助制御としてfail-openだが、認証・店舗存在・host権限のD1照会はfail-closed | [`constants.js`](../worker/src/constants.js)、[`rateLimiter.ts`](../worker/src/rateLimiter.ts)、D-015 |
 | HTTP tenant境界 | PIN設定店舗のconfig/inventory/history/room/orders/movementsは同店舗Bearerを要求。sessions/pushはstrict auth。order ownerは事前確認とconditional upsertで越境更新を拒否 | [`index.js`](../worker/src/index.js)、[`storeHandler.js`](../worker/src/storeHandler.js) |

@@ -318,6 +318,5 @@
   "worker/src/sessionReopen.js",
   "worker/src/staffHandler.js",
   "worker/src/storeHandler.js",
-  "worker/src/templateHandler.js",
-  "worker/src/tokenRotation.js"
+  "worker/src/templateHandler.js"
 ]

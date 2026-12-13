@@ -19,7 +19,7 @@
     "worker/src/moneyGuard.ts",
     "worker/src/rateLimiter.ts",
     "worker/src/safeCompare.ts",
-    "worker/src/tokenRotation.js",
+    "worker/src/tokenRotation.ts",
     "worker/src/validate.ts"
   ]
 }
