@@ -23,7 +23,7 @@ import {
   typingMap, lockedIngredients,
   markMessagesRead, clearAuditLog, mergeAuditLog, hasHostToken, dissolveRoomRemote,
   broadcastItemAddRequest,
-  setItemAddRequestCallback, setItemAddResponseCallback, pendingItemRequests,
+  pendingItemRequests,
   fetchRoomStatus,
   captureSyncConnection, isSyncConnectionStale,
 } from './composables/useSync.js'
@@ -971,35 +971,6 @@ setAuthInvalidatedHandler(() => {
   console.warn('[App] auth invalidated; work preserved for shop:', lostShop)
 })
 
-// ゲスト→ホスト 品目追加申請フロー
-setItemAddRequestCallback((req) => {
-  // ホスト側: ゲストからの申請を受信（pendingItemRequests に自動追加済み）
-  showToast(`${req.fromDeviceName} が「${req.name}」の追加を申請`, 5000, 'info')
-})
-setItemAddResponseCallback((requestId, approved, name, reason) => {
-  // ゲスト側: ホストの承認/拒否を受信
-  if (pendingGuestRequest.value?.requestId === requestId) {
-    pendingGuestRequest.value = null
-  }
-  if (reason === 'host_offline') {
-    showToast(`まとめ役がオフラインのため「${name}」の申請が失敗しました`, 4000, 'warning')
-  } else if (approved) {
-    showToast(`「${name}」がまとめ役に承認されました ✓`, 3000, 'success')
-    approvedAddItem.value = name   // 「数量を入れる」を出す（承認前は数量を入れさせない）
-  } else {
-    showToast(`「${name}」の追加がまとめ役に拒否されました`, 3000, 'warning')
-  }
-})
-// ゲスト: 追加が承認された品目（数量を入れる入口を出す）
-const approvedAddItem = ref(null)
-function onApprovedAddQty() {
-  const n = approvedAddItem.value
-  if (!n) return
-  if (!config.order.includes(n)) { showToast('品目の更新を待っています。少ししてからもう一度押してください', 2500, 'warning'); return }
-  approvedAddItem.value = null
-  openConfirm(n, null, config.units?.[n] || '', 'search')
-}
-
 // URL パラメータ ?room=CODE / ?store=CODE があれば自動参加（ホーム画面をスキップ）
 // ConnectionBanner の表示条件と対で保つ（本文をバナー分だけ下げるため）。
 const _bannerActive = computed(() =>
@@ -1928,8 +1899,8 @@ const chatNotifBanner = ref(null)
 function showChatNotif(text, senderName = '') { chatNotifBanner.value?.show(text, senderName) }
 
 // ── ルームからの知らせと競合（composables/useRoomNotices.js）──────────────────────
-const { approveItemAdd, rejectItemAdd, onResolveConflict } = useRoomNotices({
-  syncActive, syncIsHost, showToast, showChat, showChatNotif, markActivity, _localAudit,
+const { approveItemAdd, rejectItemAdd, onResolveConflict, approvedAddItem, onApprovedAddQty } = useRoomNotices({
+  syncActive, syncIsHost, showToast, showChat, showChatNotif, markActivity, _localAudit, openConfirm: (...a) => openConfirm(...a),
 })
 
 // ── 複数人編集品目（同期中のみ）──────────────────────────────────────────────

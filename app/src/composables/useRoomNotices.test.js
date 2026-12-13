@@ -4,7 +4,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { ref, reactive } from 'vue'
 
 const m = vi.hoisted(() => ({ cb: {} }))
-vi.mock('./useConfig.js', () => ({ useConfig: () => ({ addItem: m.addItem, serializeConfigData: () => 'CFG' }) }))
+vi.mock('./useConfig.js', () => ({ useConfig: () => ({ config: m.config, addItem: m.addItem, serializeConfigData: () => 'CFG' }) }))
 vi.mock('./useInventory.js', () => ({ useInventory: () => ({ setItem: m.setItem }) }))
 vi.mock('./useSync.js', () => {
   const on = (k) => (f) => { m.cb[k] = f }
@@ -12,6 +12,7 @@ vi.mock('./useSync.js', () => {
     setDoneCallback: on('done'), setMessageCallback: on('message'), setParticipantJoinCallback: on('join'),
     setParticipantLeaveCallback: on('leave'), setConflictCallback: on('conflict'), setConflictQueueCallback: on('queue'),
     setConflictNotifyCallback: on('notify'), setNameTakenCallback: on('nameTaken'), setRemoteUpdateCallback: on('remote'),
+    setItemAddRequestCallback: on('itemReq'), setItemAddResponseCallback: on('itemRes'),
     broadcastConfig: (...a) => m.sent.push(['config', ...a]),
     broadcastItemAddResponse: (...a) => m.sent.push(['itemRes', ...a]),
     dismissItemAddRequest: (...a) => m.sent.push(['dismissReq', ...a]),
@@ -27,10 +28,10 @@ const { useRoomNotices } = await import('./useRoomNotices.js')
 let d, api
 function setup({ sync = false, host = false } = {}) {
   st.resetSessionScreenState()
-  Object.assign(m, { sent: [], addItem: vi.fn(), setItem: vi.fn() })
+  Object.assign(m, { sent: [], addItem: vi.fn(), setItem: vi.fn(), config: { order: ['トマト'], units: { トマト: '個' } } })
   d = {
     syncActive: ref(sync), syncIsHost: ref(host), showToast: vi.fn(), showChat: ref(false), showChatNotif: vi.fn(),
-    markActivity: vi.fn(), _localAudit: vi.fn(),
+    markActivity: vi.fn(), _localAudit: vi.fn(), openConfirm: vi.fn(),
   }
   api = useRoomNotices(d)
 }
@@ -95,5 +96,27 @@ describe('useRoomNotices: 競合の解決と品目の追加の願い', () => {
     expect(m.addItem).toHaveBeenCalledWith('なす', null, null, '本', null)
     api.rejectItemAdd({ requestId: 'r2', name: 'きゅうり' })
     expect(m.sent).toEqual([['config', 'CFG'], ['itemRes', 'r1', true, 'なす'], ['dismissReq', 'r1'], ['itemRes', 'r2', false, 'きゅうり'], ['dismissReq', 'r2']])
+  })
+})
+
+describe('useRoomNotices: ゲストの品目の追加の願い', () => {
+  it('承認されたら申請中を消して、品目が届いてから数量を入れる入口を開く', () => {
+    st.pendingGuestRequest.value = { requestId: 'r1', name: 'なす' }
+    m.cb.itemRes('r1', true, 'なす')
+    expect(st.pendingGuestRequest.value).toBeNull()
+    expect(api.approvedAddItem.value).toBe('なす')
+    api.onApprovedAddQty()
+    expect(d.showToast).toHaveBeenLastCalledWith('品目の更新を待っています。少ししてからもう一度押してください', 2500, 'warning')
+    m.config.order.push('なす')
+    api.onApprovedAddQty()
+    expect(d.openConfirm).toHaveBeenCalledWith('なす', null, '', 'search')
+    expect(api.approvedAddItem.value).toBeNull()
+  })
+
+  it('まとめ役がオフライン・拒否なら知らせるだけ', () => {
+    m.cb.itemRes('r9', false, 'なす', 'host_offline')
+    m.cb.itemRes('r9', false, 'なす')
+    expect(d.showToast.mock.calls.map(c => c[0])).toEqual(['まとめ役がオフラインのため「なす」の申請が失敗しました', '「なす」の追加がまとめ役に拒否されました'])
+    expect(api.approvedAddItem.value).toBeNull()
   })
 })
