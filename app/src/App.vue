@@ -21,11 +21,9 @@ import {
   updateActiveRoomInD1,
   saveState,
   pendingCount, rejectedSaves,
-  clearAuthBlock,
 } from './composables/useStore.js'
 import { setTaskNoticeCallback } from './composables/useTasks.js'
-import { resumeAfterLogin } from './services/authResume.js'
-import { isAuthenticated, can, refreshMe, currentStaff } from './composables/useAuth.js'
+import { isAuthenticated, can } from './composables/useAuth.js'
 import ReopenMovesSheet from './components/ReopenMovesSheet.vue'
 import { useSession } from './composables/useSession.js'
 import SessionQtySheet from './components/SessionQtySheet.vue'
@@ -79,6 +77,7 @@ import { useMemberHistory } from './composables/useMemberHistory.js'
 import { useAppNavigate } from './composables/useAppNavigate.js'
 import { useExternalInput } from './composables/useExternalInput.js'
 import { useSessionDelete } from './composables/useSessionDelete.js'
+import { useEntryFlow } from './composables/useEntryFlow.js'
 import { useSessionStart } from './composables/useSessionStart.js'
 import SessionNotices from './components/SessionNotices.vue'
 import ExitConfirmSheet from './components/ExitConfirmSheet.vue'
@@ -179,49 +178,16 @@ const {
   _askNameAndJoin, _enterStoreLink, onLeaveGuestResult, onConfirmName, onCancelNameModal,
 } = useInviteJoin({ currentView, guestResult, guestResultError, openUpgrade, showToast })
 
-async function onLandingStarted(payload) {
-  if (payload?.joinRoom) {
-    // ゲスト参加（認証不要）
-    _askNameAndJoin(payload.joinRoom, payload.joinSessionId ?? null)
-  } else if (payload?.hostMode) {
-    // ホスト開始 → 認証済みならセッション一覧へ、未認証なら認証ページへ
-    if (isAuthenticated.value) {
-      currentView.value = 'sessions'
-    } else {
-      currentView.value = 'auth'
-    }
-  } else {
-    // 直接セッション開始（認証なし）
-    await _startSessionView()
-  }
-}
 
 // ── 店のデータを D1 から読む（composables/useStoreData.js）──────────────────────────
 const { _syncHistoryFromD1, _pushSnapshot, _startSessionView, _pullAccountConfig, _loadOrderData, _pullMovements } = useStoreData({
   currentView, pendingSession, homeTab, _adoptConfigFromD1: (...a) => _adoptConfigFromD1(...a),
 })
 
-// 認証後にセッション一覧へ
-async function onAuthDone() {
-  currentView.value = 'sessions'
-  refreshMe()   // 役割・オーナーの名前（店に1つ）を取り直す
-  // 401 で止めていた再送を解除する（DATA-001 §2）。送るのは現在の店舗ぶんだけなので、
-  // 別店舗へログインした場合に旧店舗の未送信データは送られない。
-  // 別アカウントなら useAuth の accountReset が先に旧店舗ぶんを破棄している。
-  //
-  // **drain の完了を待ってから pull する**（第2セッション §6）。同じ店舗へ再ログインした
-  // 直後は、端末側にサーバーより新しい未送信の版が残っている。先にリモートを読むと
-  // 古い内容でローカルを上書きし、送るべき差分ごと消える。順序は services/authResume.js。
-  await resumeAfterLogin({
-    drain: clearAuthBlock,
-    pull:  _pullAccountConfig,
-    // 送り切れていない。リモートは反映しない（未送信の変更が消えるため）。
-    // キューは残り、指数バックオフの再送とバナーの導線がそのまま効く。
-    onPendingLeft: (n) => showToast(
-      `未送信の変更が${n}件残っています。送信できるまでこの端末の内容を表示します`, 6000, 'warning',
-    ),
-  })
-}
+// ── 入口・ログインの後・スタッフの参加・アカウント削除の後（composables/useEntryFlow.js）──────────
+const { onLandingStarted, onAuthDone, staffJoinToken, onStaffJoined, onAccountDeleted } = useEntryFlow({
+  currentView, showToast, _askNameAndJoin, _startSessionView, _pullAccountConfig,
+})
 
 // 再読み込みの前に開いていた画面（nav.js の履歴）。'view:session' なら棚卸へ、それ以外はホームから開き直す。
 // 履歴に印が無い（アプリを開いた直後）ときは、進行中の棚卸へ戻す（以前どおり）
@@ -306,12 +272,6 @@ const { showSplash, bootReady, bootProgress } = useBoot({
   _restoreInventoryFromD1: (...a) => _restoreInventoryFromD1(...a), _restoreOrderDraft,
 })
 
-// アカウント削除の完了（DeleteAccountModal が既に token/ローカルデータを破棄済み）。
-// ログイン状態は解除されているため、ランディングへ戻す。
-function onAccountDeleted() {
-  showDeleteAccount.value = false
-  currentView.value = 'landing'
-}
 
 // 画面の移り変わりは右から入る（composables/useViewIn.js・D-066）
 const viewIn = useViewIn(currentView)
@@ -359,14 +319,6 @@ const { _flushDebouncedSavesToQueue, _restoreAuditFromD1, _restoreInventoryFromD
   currentView, pendingSession, syncActive, syncIsHost, queueConfigSave,
 })
 
-// スタッフの招待から参加する画面（段 2-1）
-const staffJoinToken = ref('')
-function onStaffJoined() {
-  currentView.value = 'sessions'
-  onAuthDone()
-  // 承認されて入ったことをアプリの中でも一言（User 2026-11-04）
-  showToast(`参加が承認されました。${currentStaff.value?.name ? `${currentStaff.value.name}さん、` : ''}ようこそ`, 4000, 'success')
-}
 
 /**
  * アプリの中で訊く（標準の confirm() の置き換え）。標準と違って訊いている間も裏は動くので、
