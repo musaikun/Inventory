@@ -300,7 +300,6 @@
   "shared/bugPatterns.mjs",
   "worker/src/RoomDO.js",
   "worker/src/StoreFeedDO.js",
-  "worker/src/accountDeletion.js",
   "worker/src/constants.js",
   "worker/src/index.js",
   "worker/src/pastImport.js",

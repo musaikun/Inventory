@@ -279,3 +279,10 @@ export interface StoreConfigItemRow {
   item_key: string
   data_json: string
 }
+
+/** account_deletion_receipts（0011）。アカウント削除の済みの控え（店の識別子は持たない） */
+export interface AccountDeletionReceiptRow {
+  request_id: string
+  completed_at: string
+  expires_at: string
+}

@@ -86,7 +86,7 @@ Claude Codeが修正した。Codexの独立再reviewでは、削除時のみ`_da
 
 | data / Play候補 | 取得・発生 | 送信・保存先 | 目的 | 任意性 | 現在の保持・削除 | 申告候補 / 実装根拠 |
 |---|---|---|---|---|---|---|
-| 店舗code・店舗名（User ID候補） | 登録/login | Cloudflare Worker / D1 / localStorage | account識別、同期 | 必須 | D1はaccount削除時に店舗を匿名tombstone化し7日後削除。local authは削除成功時に消去 | collected / app functionality。`useAuth.js`、`stores` migration、`accountDeletion.js` |
+| 店舗code・店舗名（User ID候補） | 登録/login | Cloudflare Worker / D1 / localStorage | account識別、同期 | 必須 | D1はaccount削除時に店舗を匿名tombstone化し7日後削除。local authは削除成功時に消去 | collected / app functionality。`useAuth.js`、`stores` migration、`accountDeletion.ts` |
 | PIN hash・auth token | 登録/login | D1、tokenはlocalStorageにも保存 | 認証・security | 必須 | token は最後に使ってから30日（1日ごとに入れ替え）。account削除で全token削除 | collected / account management, security。`authHandler.ts`、`constants.js` |
 | 棚卸・品目・価格・注文・移動・設定・履歴・session操作履歴・破棄下書き | 利用者入力/import | D1、localStorage、同期中はDurable Objects | 主機能、同期、24時間の破棄復元 | 必須 | D1はaccount削除まで。破棄下書きは通常24時間。DOは明示終了/削除または最終activityから24時間。local業務dataはaccount境界/削除時に消去 | collected / app functionality。migrations 0001〜0018、`RoomDO.js`、`accountData.js` |
 | 端末名（Personal info候補） | 利用者が任意入力 | localStorage、DO接続attachment、audit/chat、他参加者 | 複数端末の識別 | 任意 | account削除成功時にlocalStorageとmemoryを消去。logout/account切替では保持。DOはaccount削除時にpurgeし、通常時も最大200件/24時間TTL | collected / app functionality。`useDeviceId.js`、`accountData.js`、`RoomDO.js` |
@@ -102,7 +102,7 @@ Claude Codeが修正した。Codexの独立再reviewでは、削除時のみ`_da
 | IP・失敗種別・時刻 | login/room/PDF失敗時 | D1 `ip_attempts` / `login_attempts` | abuse防止 | 自動 | 判定窓15分。期限切れrowを日次cronで全体cleanupし、実保持は最長約24時間15分 | collected / security。`rateLimiter.ts`、`pushHandler.js` |
 | platform access/error log | Worker実行、error | Cloudflare platform | security/運用 | 自動 | `console.error`はあるが、現行`wrangler.toml`にobservabilityの明示設定なし | collected候補。OPS-001でdashboardの有効/無効・plan・payloadを確認 |
 | analytics custom events / feedback自由記述 | App内call site | 送信しない | — | — | `posthog-js`を除去し、`track()`を常時no-op化。旧PostHog localStorageだけをcleanup | 現行公開buildではnot collected。`analytics.js`、`analytics.test.js` |
-| account削除receipt | 削除request | D1 | 冪等replay | 削除時必須 | account識別子を含めず7日でcleanup | account非連結の運用metadata。`0011_account_deletion.sql`、`accountDeletion.js` |
+| account削除receipt | 削除request | D1 | 冪等replay | 削除時必須 | account識別子を含めず7日でcleanup | account非連結の運用metadata。`0011_account_deletion.sql`、`accountDeletion.ts` |
 
 ## 4. Account deletion / retention整合
 

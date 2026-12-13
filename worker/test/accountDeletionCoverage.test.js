@@ -6,7 +6,7 @@ import { deletionStatements } from '../src/accountDeletion.js'
 
 // アカウント削除の漏れを検査で見つける（2026-12-10。契約の文書から7つの表が抜けていたのを人が見つけた反省）。
 // 新しい表を足したら、次のどれかに入れないとここで落ちる:
-//   1. 店のデータ → accountDeletion.js の deletionStatements で消す（または匿名化する）
+//   1. 店のデータ → accountDeletion.ts の deletionStatements で消す（または匿名化する）
 //   2. 店に結び付かない・残す理由がある → 下の KEEP に理由つきで足す
 // どちらでも、docs/quality-foundation/account-deletion-contract.md の Data map に表の名前を書く。
 
@@ -43,9 +43,9 @@ function insertRow(h, table, shopCode) {
 describe('アカウント削除がすべての表を扱う', () => {
   it('すべての表が「消す」か「理由つきで残す」のどちらかに入っている', () => {
     const h = createD1()
-    const src = readFileSync(fileURLToPath(new URL('../src/accountDeletion.js', import.meta.url)), 'utf8')
+    const src = readFileSync(fileURLToPath(new URL('../src/accountDeletion.ts', import.meta.url)), 'utf8')
     const missing = tablesOf(h).filter((t) => !KEEP[t] && !new RegExp(`(DELETE FROM|UPDATE)\\s+${t}\\b`).test(src))
-    expect(missing, 'accountDeletion.js で消すか、このテストの KEEP に理由を書く').toEqual([])
+    expect(missing, 'accountDeletion.ts で消すか、このテストの KEEP に理由を書く').toEqual([])
   })
 
   it('すべての表が削除の契約（account-deletion-contract.md）に載っている', () => {

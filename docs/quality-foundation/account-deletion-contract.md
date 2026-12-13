@@ -2,14 +2,14 @@
 summary: アカウント削除の App・Worker・D1・DO 境界の契約
 status: 現行
 covers:
-  - worker/src/accountDeletion.js
+  - worker/src/accountDeletion.ts
 reviewed: 2026-12-12
 ---
 
 # Account deletion contract
 
 役割: W1 Webと将来A1で共用する削除境界の正本
-最新照合: 2026-12-10 / `develop@82085e81`（`worker/src/accountDeletion.js`・`index.js` の削除の流れと Data map を照合。migration 0053 まで）
+最新照合: 2026-12-10 / `develop@82085e81`（`worker/src/accountDeletion.ts`・`index.js` の削除の流れと Data map を照合。migration 0053 まで）
 状態: 実装済み。本番の D1・Worker も 0053 まで（2026-12-08）。canonical URL・実機確認は公開前に再確認
 
 ## 目的
@@ -89,7 +89,7 @@ DO/R2削除またはD1 batchが失敗した場合は `503 retryable` とし、�
 
 ## Data map
 
-表を足したら、ここに名前を書き、`worker/src/accountDeletion.js` で消すか、`worker/test/accountDeletionCoverage.test.js` の `KEEP` に理由を書く（書かないと Worker のテストが落ちる）。
+表を足したら、ここに名前を書き、`worker/src/accountDeletion.ts` で消すか、`worker/test/accountDeletionCoverage.test.js` の `KEEP` に理由を書く（書かないと Worker のテストが落ちる）。
 
 | Data | 処理 |
 |---|---|

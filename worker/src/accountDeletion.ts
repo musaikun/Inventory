@@ -5,10 +5,19 @@ import {
   LOGIN_WINDOW_MS,
   MAX_TOKEN_LEN,
 } from './constants.js'
+import { getField } from './unknownField.js'
+import type { AccountDeletionReceiptRow, AuthTokenRow, StoreRow } from './d1Rows.js'
+
+/** 失敗の答え（ルーターが _status を HTTP の状態に読み替える） */
+interface DeletionError { _status: number, code: string, error: string, retryable?: boolean }
+interface DeletionSuccess { ok: true, status: 'deleted', requestId: string, deletedAt: string, alreadyDeleted: boolean }
+/** DELETE /auth/account の本文（端末から・中身は確かめてから使う） */
+interface DeleteBody { requestId?: unknown, pin?: unknown, confirmation?: unknown }
+type DeletionIdentity = Pick<AuthTokenRow, 'shop_code' | 'staff_id'> & Pick<StoreRow, 'pin_hash' | 'deletion_pending_at' | 'deletion_request_id' | 'deleted_at'>
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 
-function deletionUnavailable() {
+function deletionUnavailable(): DeletionError {
   return {
     _status: 503,
     code: 'deletion_temporarily_unavailable',
@@ -17,7 +26,7 @@ function deletionUnavailable() {
   }
 }
 
-function deletionSuccess(requestId, deletedAt, alreadyDeleted) {
+function deletionSuccess(requestId: string, deletedAt: string, alreadyDeleted: boolean): DeletionSuccess {
   return {
     ok: true,
     status: 'deleted',
@@ -27,35 +36,37 @@ function deletionSuccess(requestId, deletedAt, alreadyDeleted) {
   }
 }
 
-async function findActiveReceipt(db, requestId, nowIso) {
+async function findActiveReceipt(
+  db: D1Database, requestId: string, nowIso: string,
+): Promise<Pick<AccountDeletionReceiptRow, 'request_id' | 'completed_at'> | null> {
   return db.prepare(`
     SELECT request_id, completed_at
     FROM account_deletion_receipts
     WHERE request_id = ? AND expires_at > ?
-  `).bind(requestId, nowIso).first()
+  `).bind(requestId, nowIso).first<Pick<AccountDeletionReceiptRow, 'request_id' | 'completed_at'>>()
 }
 
-async function loadDeletionIdentity(db, token) {
+async function loadDeletionIdentity(db: D1Database, token: string): Promise<DeletionIdentity | null> {
   return db.prepare(`
     SELECT t.shop_code, t.staff_id, s.pin_hash, s.deletion_pending_at,
            s.deletion_request_id, s.deleted_at
     FROM auth_tokens t
     JOIN stores s ON s.shop_code = t.shop_code
     WHERE t.token IN (?, ?) AND t.expires_at > datetime('now')
-  `).bind(...await tokenKeys(token)).first()
+  `).bind(...await tokenKeys(token)).first<DeletionIdentity>()
 }
 
-async function checkPinRateLimit(db, shopCode, nowMs) {
+async function checkPinRateLimit(db: D1Database, shopCode: string, nowMs: number): Promise<boolean> {
   const since = new Date(nowMs - LOGIN_WINDOW_MS).toISOString()
   const row = await db.prepare(`
     SELECT COUNT(*) AS n
     FROM login_attempts
     WHERE shop_code = ? AND attempted_at > ?
-  `).bind(shopCode, since).first()
+  `).bind(shopCode, since).first<{ n: number }>()
   return (row?.n ?? 0) >= LOGIN_MAX_FAILS
 }
 
-async function markDeletionPending(db, shopCode, requestId, pendingAt) {
+async function markDeletionPending(db: D1Database, shopCode: string, requestId: string, pendingAt: string): Promise<D1Result> {
   return db.prepare(`
     UPDATE stores
     SET deletion_pending_at = ?, deletion_request_id = ?
@@ -66,7 +77,9 @@ async function markDeletionPending(db, shopCode, requestId, pendingAt) {
 }
 
 // export はテスト用（test/accountDeletionCoverage.test.js が全部の表を消せるかを実際の SQLite で確かめる）
-export function deletionStatements(db, shopCode, requestId, completedAt, expiresAt) {
+export function deletionStatements(
+  db: D1Database, shopCode: string, requestId: string, completedAt: string, expiresAt: string,
+): D1PreparedStatement[] {
   return [
     db.prepare('DELETE FROM inventory_lines WHERE shop_code = ?').bind(shopCode),
     db.prepare('DELETE FROM sessions WHERE shop_code = ?').bind(shopCode),
@@ -145,7 +158,9 @@ export function deletionStatements(db, shopCode, requestId, completedAt, expires
 
 // DELETE /auth/account
 // purgeRooms(shopCode) must close and delete both stock/order Durable Objects.
-export async function handleAccountDelete(db, request, body = {}, purgeRooms) {
+export async function handleAccountDelete(
+  db: D1Database, request: Request, body: DeleteBody | null | undefined = {}, purgeRooms: (shopCode: string) => Promise<unknown>,
+): Promise<DeletionError | DeletionSuccess> {
   const requestId = typeof body?.requestId === 'string' ? body.requestId.trim() : ''
   if (!UUID_PATTERN.test(requestId)) {
     return { _status: 400, code: 'invalid_request', error: 'requestIdが無効です' }
@@ -156,8 +171,8 @@ export async function handleAccountDelete(db, request, body = {}, purgeRooms) {
   try {
     const receipt = await findActiveReceipt(db, requestId, nowIso)
     if (receipt) return deletionSuccess(requestId, receipt.completed_at, true)
-  } catch (error) {
-    console.error('[account-deletion] receipt lookup failed:', error?.message ?? error)
+  } catch (error: unknown) {
+    console.error('[account-deletion] receipt lookup failed:', getField(error, 'message') ?? error)
     return deletionUnavailable()
   }
 
@@ -168,11 +183,11 @@ export async function handleAccountDelete(db, request, body = {}, purgeRooms) {
   }
 
   const token = extractBearerToken(request).slice(0, MAX_TOKEN_LEN)
-  let identity
+  let identity: DeletionIdentity | null
   try {
     identity = await loadDeletionIdentity(db, token)
-  } catch (error) {
-    console.error('[account-deletion] identity lookup failed:', error?.message ?? error)
+  } catch (error: unknown) {
+    console.error('[account-deletion] identity lookup failed:', getField(error, 'message') ?? error)
     return deletionUnavailable()
   }
   if (!identity || identity.deleted_at || !identity.pin_hash) {
@@ -217,7 +232,7 @@ export async function handleAccountDelete(db, request, body = {}, purgeRooms) {
       const current = await db.prepare(`
         SELECT deletion_pending_at, deletion_request_id, deleted_at
         FROM stores WHERE shop_code = ?
-      `).bind(shopCode).first()
+      `).bind(shopCode).first<Pick<StoreRow, 'deletion_pending_at' | 'deletion_request_id' | 'deleted_at'>>()
       if (current?.deletion_pending_at && current.deletion_request_id !== requestId) {
         return {
           _status: 409,
@@ -228,15 +243,15 @@ export async function handleAccountDelete(db, request, body = {}, purgeRooms) {
       }
       return deletionUnavailable()
     }
-  } catch (error) {
-    console.error('[account-deletion] reauthentication or marker failed:', error?.message ?? error)
+  } catch (error: unknown) {
+    console.error('[account-deletion] reauthentication or marker failed:', getField(error, 'message') ?? error)
     return deletionUnavailable()
   }
 
   try {
     await purgeRooms(shopCode)
-  } catch (error) {
-    console.error('[account-deletion] Durable Object purge failed:', error?.message ?? error)
+  } catch (error: unknown) {
+    console.error('[account-deletion] Durable Object purge failed:', getField(error, 'message') ?? error)
     return deletionUnavailable()
   }
 
@@ -253,15 +268,17 @@ export async function handleAccountDelete(db, request, body = {}, purgeRooms) {
       if (receipt) return deletionSuccess(requestId, receipt.completed_at, true)
       throw new Error('account tombstone was not written')
     }
-  } catch (error) {
-    console.error('[account-deletion] D1 deletion batch failed:', error?.message ?? error)
+  } catch (error: unknown) {
+    console.error('[account-deletion] D1 deletion batch failed:', getField(error, 'message') ?? error)
     return deletionUnavailable()
   }
 
   return deletionSuccess(requestId, completedAt, false)
 }
 
-export async function cleanupExpiredAccountDeletionRecords(db, now = new Date()) {
+export async function cleanupExpiredAccountDeletionRecords(
+  db: D1Database, now: Date | string | number = new Date(),
+): Promise<{ receiptsDeleted: number, tombstonesDeleted: number }> {
   const nowDate = now instanceof Date ? now : new Date(now)
   if (!Number.isFinite(nowDate.getTime())) throw new TypeError('Invalid cleanup time')
   const nowIso = nowDate.toISOString()
