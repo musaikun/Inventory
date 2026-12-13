@@ -20,96 +20,64 @@ import { clampItemsAt } from '../services/stockReopen.js'
 import { findPrevSnapshot } from '../services/sessionReport.js'
 import { sessionMode, orderDraft, orderNone } from './sessionScreenState.js'
 
-export function useCompletion({
-  currentView, practiceMode, guestReported, activeTimer, syncActive, syncIsHost, continuousMode, onForceStop,
-  _exitPractice, _ask, actNoun, _orderUndecided, _orderId, _ORDER_NONE_PREFIX, _upsertOrderRecord, _startDateOf,
-  _pushSnapshot, _markSelfDissolve, _clearSelfDissolve, _setNewSession, _clearDraft,
-  detailSnapshot, detailSession, detailReturnView, showToast,
-}) {
-  const {
-    pendingSession, isCompleting: completing, completionUnknown, complete: completeSessionD1,
-    verifyCompletion, pendingCompletionIntent, ackCompletionFinalized, captureLifecycle, isLifecycleStale, clear: clearSession,
-  } = useSession()
-  const { inventory, recountFlags, itemNotes, filledCount, completedAt, entryLog, completeSession } = useInventory()
-  const { config } = useConfig()
-  const { buildSnapshot, commitSnapshot, getSnapshotBySessionId, getSnapshots, lockOtherSnapshots } = useHistory()
-  const { getOrders } = useOrders()
-  const { auditLog, dissolveRoom } = useSync()
-
-  const completedAtDisplay = computed(() => {
-    if (!completedAt.value) return ''
-    const d = new Date(completedAt.value)
-    return d.toLocaleDateString('ja-JP', { month: 'long', day: 'numeric' }) +
-      ' ' + d.toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' })
+// 発注: 発注数を決めていない品目（在庫だけ入れた品目を含む）は、まとめて発注なし（0）で保存してよいか訊く（User決定 2026-10-19）。
+// 訊いて OK なら true
+async function _askOrderNone({ _ORDER_NONE_PREFIX, _orderId }, undecidedAsk, undecided, isHostInRoom) {
+  const { inventory } = useInventory()
+  // どれが 0 になるのかを全部見せてから訊く（標準の確認は3品目までしか出せなかった・User 2026-11-14）
+  if (undecidedAsk.value) return false   // 既に訊いている
+  const ok = await new Promise(resolve => {
+    undecidedAsk.value = { items: undecided, stockOnly: undecided.filter(i => inventory[i] != null), closesRoom: isHostInRoom, resolve }
   })
+  undecidedAsk.value = null
+  if (!ok) return false
+  // 完了と同時に閉じるので、ルームの端末へ1件ずつは送らない（発注の記録には発注数>0 だけが載る）
+  orderNone.value = [...new Set([...orderNone.value, ...undecided])]
+  try { localStorage.setItem(_ORDER_NONE_PREFIX + _orderId(), JSON.stringify(orderNone.value)) } catch (_) {}
+  return true
+}
 
-  async function onComplete() {
-    // 完了は役割で（段 2-3。サーバーでも止める）。数えるのは誰でもできるので、ここで初めて止まる
-    const finishPerm = sessionMode.value === 'order' ? 'order.finish' : 'stock.finish'
-    if (!practiceMode.value && !can(finishPerm)) { showToast(denyMessage(finishPerm), 3600, 'warning'); return }
-    // 練習モード: 履歴に残さず終了
-    if (practiceMode.value) {
-      if (!await _ask({ title: '練習を終了しますか？', body: '結果は履歴に保存されません。', ok: '終了する' })) return
-      if (continuousMode.value) onForceStop()
-      _exitPractice()
-      showToast('練習を終了しました', 3000, 'success')
-      currentView.value = isAuthenticated.value ? 'sessions' : 'landing'
-      return
-    }
-
-    // 完了に必要な件数: 発注モードは「発注数」の件数、棚卸は在庫入力件数。
-    // 発注では在庫入力は任意なので、在庫0でも発注数が1件以上あれば完了できる。
-    const isOrderMode = sessionMode.value === 'order'
-    const completionCount = isOrderMode ? Object.keys(orderDraft.value).length : filledCount.value
-    if (completionCount === 0) {
-      showToast(isOrderMode ? '発注数を1件以上入力してから完了してください' : '1件以上入力してから完了してください', 2600, 'warning')
-      return
-    }
-
-    // ゲスト（ルーム参加中）: 完了報告のみ。画面ロック・スナップショット保存は行わない
-    if (syncActive.value && !syncIsHost.value) {
-      if (!await _ask({ title: '担当分の入力完了をまとめ役に報告しますか？', body: '報告後も再開できます。', ok: '報告する' })) return
-      broadcastDone()
-      guestReported.value = true
-      if (continuousMode.value) onForceStop()
-      showToast('入力完了をまとめ役に報告しました ✓', 3000, 'success')
-      return
-    }
-
-    // ホスト or ソロ: 棚卸を締める
-    const isHostInRoom = syncActive.value && syncIsHost.value
-    const confirmAsk = {
-      title: `${actNoun.value}を完了しますか？`,
-      body: isHostInRoom ? '参加者へ完了通知を送り、招待を終えます。' : '完了後は読み取り専用になります。',
-      ok: '完了する',
-    }
-    // 発注: 発注数を決めていない品目（在庫だけ入れた品目を含む）は、まとめて発注なし（0）で保存してよいか訊く（User決定 2026-10-19）
-    const undecided = isOrderMode ? _orderUndecided() : []
-    if (undecided.length) {
-      // どれが 0 になるのかを全部見せてから訊く（標準の確認は3品目までしか出せなかった・User 2026-11-14）
-      if (undecidedAsk.value) return   // 既に訊いている
-      const ok = await new Promise(resolve => {
-        undecidedAsk.value = { items: undecided, stockOnly: undecided.filter(i => inventory[i] != null), closesRoom: isHostInRoom, resolve }
-      })
-      undecidedAsk.value = null
-      if (!ok) return
-      // 完了と同時に閉じるので、ルームの端末へ1件ずつは送らない（発注の記録には発注数>0 だけが載る）
-      orderNone.value = [...new Set([...orderNone.value, ...undecided])]
-      try { localStorage.setItem(_ORDER_NONE_PREFIX + _orderId(), JSON.stringify(orderNone.value)) } catch (_) {}
-    } else if (!await _ask(confirmAsk)) return
-
-    // 完了要求そのものは useSession が1本に束ねるが、後片付け（解散・draft削除・遷移）は
-    // ここにしかない。合流した2本目が同じ後片付けを走らせないよう、入口でも締める。
-    if (_finishing) return
-    _finishing = true
-    try {
-      await _finishSession(completionCount, isHostInRoom)
-    } finally {
-      _finishing = false
-    }
+// 完了をサーバーへ書けなかったときの通知（DATA-001）。
+// 明細・完了状態・スナップショットは1トランザクションなので、拒否された＝サーバー側には
+// 何も入っていない。端末側の入力・下書き・セッションはそのまま残っており、
+// 同じ画面の同じボタンから同じ内容で再試行できる。
+//
+// 応答が返らなかった場合（result 不明）は「入っていない」と断定できない。
+// この状態では active も書かないので、案内は再送またはサーバー状態の確認へ寄せる。
+function _warnUnsaved({ actNoun, showToast }, result = null) {
+  // 別内容で既に確定済み（409 completion_intent_conflict）。再試行では解消せず、
+  // サーバーの記録は無傷。この session へ後からの変更を足す手段は無い。
+  if (result?.conflict) {
+    showToast(
+      `この${actNoun.value}はサーバー上で別の内容として確定済みです。確定後にこの端末で変えた内容は保存できません。一覧から確定済みの内容を確認してください`,
+      9000, 'error',
+    )
+    return
   }
-  let _finishing = false
+  // 端末へ再送用データを保存できず、**そもそも送信していない**。
+  // サーバー起因のように読める文言だと、ユーザーは通信を疑って同じ操作を繰り返す。
+  if (result?.reason === 'intent_not_persisted') {
+    showToast(
+      `この端末に再送用のデータを保存できないため、${actNoun.value}を送信していません。入力内容はこの端末に残っています。ブラウザの空き容量を空けてからもう一度お試しください`,
+      9000, 'error',
+    )
+    return
+  }
+  const msg = result?.unknown
+    ? `${actNoun.value}の完了結果を確認できませんでした。入力内容はこの端末に残っています。接続が戻ってからもう一度「完了」を押すと、送信時と同じ内容で確定できます（それ以降の変更は含まれません）`
+    : 'サーバーへ完了を記録できませんでした。入力内容はこの端末に残っています。接続が戻ってからもう一度完了してください'
+  // 失敗の内訳を添える。スマホ（とくにPWA）では DevTools を開けず、
+  // 「通信が悪い」のか「サーバーが 503 を返した」のかを利用者が区別できない。
+  // 同じ文言のまま押し直すしかない状況にしないため、原因を画面に出す。
+  showToast(result?.detail ? `${msg}\n［${result.detail}］` : msg, 10000, 'error')
+}
 
+function _useBuildRequest({ activeTimer, _upsertOrderRecord, _startDateOf }) {
+  const { pendingSession, pendingCompletionIntent } = useSession()
+  const { inventory, recountFlags, itemNotes, entryLog } = useInventory()
+  const { config } = useConfig()
+  const { buildSnapshot } = useHistory()
+  const { auditLog } = useSync()
   /**
    * 完了要求の組み立て（本番の完了経路はすべてここを通る・第2セッション §2）。
    *
@@ -152,7 +120,21 @@ export function useCompletion({
     })
     return request
   }
+  return _buildCompletionRequest
+}
 
+function _useFinishSession(d, { _buildCompletionRequest, _warnCompleteUnsaved, _showStockDone, orderExport }) {
+  const {
+    currentView, continuousMode, onForceStop, actNoun, _orderId, _pushSnapshot, _markSelfDissolve, _clearSelfDissolve,
+    _setNewSession, _clearDraft, showToast,
+  } = d
+  const {
+    pendingSession, complete: completeSessionD1, ackCompletionFinalized, captureLifecycle, isLifecycleStale, clear: clearSession,
+  } = useSession()
+  const { completeSession } = useInventory()
+  const { commitSnapshot, lockOtherSnapshots } = useHistory()
+  const { getOrders } = useOrders()
+  const { dissolveRoom } = useSync()
   /**
    * 棚卸／発注を締める本体（ホスト・ソロ共通）。
    *
@@ -253,6 +235,146 @@ export function useCompletion({
     // 棚卸は、終えた直後に何を数えたかを1枚で出す（発注の書き出しと対。User 2026-11-13）
     else if (req.type === COMPLETION_STOCK) _showStockDone(completedId, req.snapshot)
   }
+  return _finishSession
+}
+
+function _useBlocked({ actNoun, showToast }) {
+  const { pendingSession, isCompleting: completing, completionUnknown } = useSession()
+  /**
+   * 完了処理が競合する操作（ホーム・戻る・セッション切替・破棄）を止める。
+   * @returns {boolean} true = 進行中なので呼び出し側は処理を中断する
+   */
+  function _blockedByCompletion({ resumingSessionId = null } = {}) {
+    if (completing.value) {
+      showToast(`${actNoun.value}の完了処理中です。結果が出るまでお待ちください`, 3000, 'warning')
+      return true
+    }
+    if (completionUnknown.value) {
+      // 結果不明のセッション**そのもの**へ戻るのは復旧手段（戻って「完了」を押し直す）。
+      // ここを塞ぐと、離脱したあと二度と確定できなくなる。別セッションへ移るのは従来どおり止める。
+      if (resumingSessionId && resumingSessionId === pendingSession.value?.id) return false
+      showToast(`${actNoun.value}の完了結果が未確定です。一覧から再開して「完了」を押し直してください`, 5000, 'warning')
+      return true
+    }
+    return false
+  }
+  return _blockedByCompletion
+}
+
+// lock.finishing: 後片付けを1度だけ走らせる印（onComplete と共有）
+function _useResolveUnknown({ actNoun, showToast, syncActive, syncIsHost }, lock, finishSession) {
+  const { pendingSession, verifyCompletion } = useSession()
+  const { filledCount } = useInventory()
+  /**
+   * 完了結果が不明なまま離脱しようとしたときの収束処理（第2セッション §1）。
+   *
+   * 1. サーバーの状態を読み直す。まだ active なら、同じ完了要求をそのまま送り直す
+   *    （sessionId も内容も同じなのでサーバー側は冪等）。
+   * 2. 既に completed なら、端末側の確定（読み取り専用・履歴・後片付け）を進める。
+   * 3. どちらも確認できなければ、active を書かずに画面へ留まる。
+   */
+  /** @returns {Promise<boolean>} true = 解決を試みた（呼び出し側は何もしない） */
+  async function _resolveUnknownCompletion() {
+    if (lock.finishing) return true
+    lock.finishing = true
+    try {
+      const before = pendingSession.value?.id
+      const state = await verifyCompletion()
+      // 確認中にアカウント・セッションが切り替わった。いまの画面へは何も適用しない
+      if (state.stale || pendingSession.value?.id !== before) return true
+      if (!state.ok) {
+        // **サーバーへ届かなかった場合だけ**、呼び出し側に離脱を選ばせる。
+        // `not_found`（読めたが該当セッションが無い）は届いている＝別の問題なので、
+        // 従来どおり画面に留めて知らせる。ここを一緒くたにすると、消えたセッションの
+        // 結果不明を「通信が戻れば直る」と誤って案内することになる。
+        if (state.reason === 'unreachable' || state.reason === 'offline') return false
+        showToast(`${actNoun.value}の完了結果を確認できませんでした。接続が戻ってからもう一度「完了」を押してください`, 6000, 'warning')
+        return true
+      }
+      // active でも completed でも、**保存してある同じ body** を送り直せば端末とサーバーが揃う
+      // （server は同じ intent の再送を replay として受ける）。現在の在庫からは作り直さない。
+      await finishSession(filledCount.value, syncActive.value && syncIsHost.value)
+      return true
+    } finally {
+      lock.finishing = false
+    }
+  }
+  return _resolveUnknownCompletion
+}
+
+// ゲスト（ルーム参加中）の完了: まとめ役へ報告するだけ
+async function _reportGuestDone({ _ask, guestReported, continuousMode, onForceStop, showToast }) {
+  if (!await _ask({ title: '担当分の入力完了をまとめ役に報告しますか？', body: '報告後も再開できます。', ok: '報告する' })) return
+  broadcastDone()
+  guestReported.value = true
+  if (continuousMode.value) onForceStop()
+  showToast('入力完了をまとめ役に報告しました ✓', 3000, 'success')
+}
+
+export function useCompletion(d) {
+  const {
+    currentView, practiceMode, syncActive, syncIsHost, continuousMode, onForceStop,
+    _exitPractice, _ask, actNoun, _orderUndecided, detailSnapshot, detailSession, detailReturnView, showToast,
+  } = d
+  const { completedAt, filledCount } = useInventory()
+  const { getSnapshotBySessionId, getSnapshots } = useHistory()
+  const lock = { finishing: false }
+  const completedAtDisplay = computed(() => {
+    if (!completedAt.value) return ''
+    const d = new Date(completedAt.value)
+    return d.toLocaleDateString('ja-JP', { month: 'long', day: 'numeric' }) +
+      ' ' + d.toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' })
+  })
+
+  async function onComplete() {
+    // 完了は役割で（段 2-3。サーバーでも止める）。数えるのは誰でもできるので、ここで初めて止まる
+    const finishPerm = sessionMode.value === 'order' ? 'order.finish' : 'stock.finish'
+    if (!practiceMode.value && !can(finishPerm)) { showToast(denyMessage(finishPerm), 3600, 'warning'); return }
+    // 練習モード: 履歴に残さず終了
+    if (practiceMode.value) {
+      if (!await _ask({ title: '練習を終了しますか？', body: '結果は履歴に保存されません。', ok: '終了する' })) return
+      if (continuousMode.value) onForceStop()
+      _exitPractice()
+      showToast('練習を終了しました', 3000, 'success')
+      currentView.value = isAuthenticated.value ? 'sessions' : 'landing'
+      return
+    }
+
+    // 完了に必要な件数: 発注モードは「発注数」の件数、棚卸は在庫入力件数。
+    // 発注では在庫入力は任意なので、在庫0でも発注数が1件以上あれば完了できる。
+    const isOrderMode = sessionMode.value === 'order'
+    const completionCount = isOrderMode ? Object.keys(orderDraft.value).length : filledCount.value
+    if (completionCount === 0) {
+      showToast(isOrderMode ? '発注数を1件以上入力してから完了してください' : '1件以上入力してから完了してください', 2600, 'warning')
+      return
+    }
+
+    // ゲスト（ルーム参加中）: 完了報告のみ。画面ロック・スナップショット保存は行わない
+    if (syncActive.value && !syncIsHost.value) { await _reportGuestDone(d); return }
+
+    // ホスト or ソロ: 棚卸を締める
+    const isHostInRoom = syncActive.value && syncIsHost.value
+    const confirmAsk = {
+      title: `${actNoun.value}を完了しますか？`,
+      body: isHostInRoom ? '参加者へ完了通知を送り、招待を終えます。' : '完了後は読み取り専用になります。',
+      ok: '完了する',
+    }
+    // 発注: 発注数を決めていない品目（在庫だけ入れた品目を含む）は、まとめて発注なし（0）で保存してよいか訊く（User決定 2026-10-19）
+    const undecided = isOrderMode ? _orderUndecided() : []
+    if (undecided.length) {
+      if (!await _askOrderNone(d, undecidedAsk, undecided, isHostInRoom)) return
+    } else if (!await _ask(confirmAsk)) return
+
+    // 完了要求そのものは useSession が1本に束ねるが、後片付け（解散・draft削除・遷移）は
+    // ここにしかない。合流した2本目が同じ後片付けを走らせないよう、入口でも締める。
+    if (lock.finishing) return
+    lock.finishing = true
+    try {
+      await _finishSession(completionCount, isHostInRoom)
+    } finally {
+      lock.finishing = false
+    }
+  }
 
   // 発注の書き出し（品目名と数量だけを業者ごとに）。発注を終えたときに開く
   const orderExport = ref(null)
@@ -277,95 +399,11 @@ export function useCompletion({
     currentView.value = 'session-detail'
   }
 
-
-  // 完了をサーバーへ書けなかったときの通知（DATA-001）。
-  // 明細・完了状態・スナップショットは1トランザクションなので、拒否された＝サーバー側には
-  // 何も入っていない。端末側の入力・下書き・セッションはそのまま残っており、
-  // 同じ画面の同じボタンから同じ内容で再試行できる。
-  //
-  // 応答が返らなかった場合（result 不明）は「入っていない」と断定できない。
-  // この状態では active も書かないので、案内は再送またはサーバー状態の確認へ寄せる。
-  function _warnCompleteUnsaved(result = null) {
-    // 別内容で既に確定済み（409 completion_intent_conflict）。再試行では解消せず、
-    // サーバーの記録は無傷。この session へ後からの変更を足す手段は無い。
-    if (result?.conflict) {
-      showToast(
-        `この${actNoun.value}はサーバー上で別の内容として確定済みです。確定後にこの端末で変えた内容は保存できません。一覧から確定済みの内容を確認してください`,
-        9000, 'error',
-      )
-      return
-    }
-    // 端末へ再送用データを保存できず、**そもそも送信していない**。
-    // サーバー起因のように読める文言だと、ユーザーは通信を疑って同じ操作を繰り返す。
-    if (result?.reason === 'intent_not_persisted') {
-      showToast(
-        `この端末に再送用のデータを保存できないため、${actNoun.value}を送信していません。入力内容はこの端末に残っています。ブラウザの空き容量を空けてからもう一度お試しください`,
-        9000, 'error',
-      )
-      return
-    }
-    const msg = result?.unknown
-      ? `${actNoun.value}の完了結果を確認できませんでした。入力内容はこの端末に残っています。接続が戻ってからもう一度「完了」を押すと、送信時と同じ内容で確定できます（それ以降の変更は含まれません）`
-      : 'サーバーへ完了を記録できませんでした。入力内容はこの端末に残っています。接続が戻ってからもう一度完了してください'
-    // 失敗の内訳を添える。スマホ（とくにPWA）では DevTools を開けず、
-    // 「通信が悪い」のか「サーバーが 503 を返した」のかを利用者が区別できない。
-    // 同じ文言のまま押し直すしかない状況にしないため、原因を画面に出す。
-    showToast(result?.detail ? `${msg}\n［${result.detail}］` : msg, 10000, 'error')
-  }
-
-  /**
-   * 完了処理が競合する操作（ホーム・戻る・セッション切替・破棄）を止める。
-   * @returns {boolean} true = 進行中なので呼び出し側は処理を中断する
-   */
-  function _blockedByCompletion({ resumingSessionId = null } = {}) {
-    if (completing.value) {
-      showToast(`${actNoun.value}の完了処理中です。結果が出るまでお待ちください`, 3000, 'warning')
-      return true
-    }
-    if (completionUnknown.value) {
-      // 結果不明のセッション**そのもの**へ戻るのは復旧手段（戻って「完了」を押し直す）。
-      // ここを塞ぐと、離脱したあと二度と確定できなくなる。別セッションへ移るのは従来どおり止める。
-      if (resumingSessionId && resumingSessionId === pendingSession.value?.id) return false
-      showToast(`${actNoun.value}の完了結果が未確定です。一覧から再開して「完了」を押し直してください`, 5000, 'warning')
-      return true
-    }
-    return false
-  }
-
-  /**
-   * 完了結果が不明なまま離脱しようとしたときの収束処理（第2セッション §1）。
-   *
-   * 1. サーバーの状態を読み直す。まだ active なら、同じ完了要求をそのまま送り直す
-   *    （sessionId も内容も同じなのでサーバー側は冪等）。
-   * 2. 既に completed なら、端末側の確定（読み取り専用・履歴・後片付け）を進める。
-   * 3. どちらも確認できなければ、active を書かずに画面へ留まる。
-   */
-  /** @returns {Promise<boolean>} true = 解決を試みた（呼び出し側は何もしない） */
-  async function _resolveUnknownCompletion() {
-    if (_finishing) return true
-    _finishing = true
-    try {
-      const before = pendingSession.value?.id
-      const state = await verifyCompletion()
-      // 確認中にアカウント・セッションが切り替わった。いまの画面へは何も適用しない
-      if (state.stale || pendingSession.value?.id !== before) return true
-      if (!state.ok) {
-        // **サーバーへ届かなかった場合だけ**、呼び出し側に離脱を選ばせる。
-        // `not_found`（読めたが該当セッションが無い）は届いている＝別の問題なので、
-        // 従来どおり画面に留めて知らせる。ここを一緒くたにすると、消えたセッションの
-        // 結果不明を「通信が戻れば直る」と誤って案内することになる。
-        if (state.reason === 'unreachable' || state.reason === 'offline') return false
-        showToast(`${actNoun.value}の完了結果を確認できませんでした。接続が戻ってからもう一度「完了」を押してください`, 6000, 'warning')
-        return true
-      }
-      // active でも completed でも、**保存してある同じ body** を送り直せば端末とサーバーが揃う
-      // （server は同じ intent の再送を replay として受ける）。現在の在庫からは作り直さない。
-      await _finishSession(filledCount.value, syncActive.value && syncIsHost.value)
-      return true
-    } finally {
-      _finishing = false
-    }
-  }
+  const _warnCompleteUnsaved = (result = null) => _warnUnsaved(d, result)
+  const _buildCompletionRequest = _useBuildRequest(d)
+  const _finishSession = _useFinishSession(d, { _buildCompletionRequest, _warnCompleteUnsaved, _showStockDone, orderExport })
+  const _blockedByCompletion = _useBlocked(d)
+  const _resolveUnknownCompletion = _useResolveUnknown(d, lock, _finishSession)
 
   return {
     completedAtDisplay, onComplete, orderExport, undecidedAsk, stockDone, onStockDoneDetail,
