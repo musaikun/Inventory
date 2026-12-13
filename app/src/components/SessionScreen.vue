@@ -13,7 +13,6 @@ import CandidateModal from './CandidateModal.vue'
 import { useConfig } from '../composables/useConfig.js'
 import { useInventory } from '../composables/useInventory.js'
 import { useSync, typingMap, lockedIngredients, broadcastRemove } from '../composables/useSync.js'
-import { useSession } from '../composables/useSession.js'
 import { can } from '../composables/useAuth.js'
 import { sessionMode, candidateState, itemForm, orderDraft, orderNone, pendingGuestRequest } from '../composables/sessionScreenState.js'
 import { useSessionScreen } from '../composables/sessionScreenContext.js'
@@ -21,7 +20,6 @@ import { useSessionScreen } from '../composables/sessionScreenContext.js'
 const { config } = useConfig()
 const { inventory, filledCount, itemNotes, recountFlags, isCompleted, removeItem } = useInventory()
 const { isActive: syncActive, isHost: syncIsHost, participantList } = useSync()
-const { pendingSession } = useSession()
 const {
   _todayStr, actNoun, approveItemAdd, approvedAddItem, canDiscardFromMenu, carriedStock, completedAtDisplay,
   confirmCanNext, confirmCanPrev, confirmExisting, confirmSlide, conflictOpen, continuousMode, dateStr,
@@ -31,8 +29,8 @@ const {
   onConfirmNavigate, onConfirmRevert, onCreateRoomFromMain, onDeleteConfigItem, onDiscardBtn, onEditSave, onExport, onForceStop,
   onHomeBtn, onItemEditDeleted, onItemEditSaved, onItemNote, onResolveConflict, onSearchFocus,
   onSessionItemAdded, onSessionItemFormClose, onSessionItemRequest, onSessionItemUnhide, onSessionItemUseExisting,
-  onStartNew, onSwipeZero, onTableTap, onTableUpdate, onTextSearch, onToggleRecountFlag, onUndone, onVoiceButtonTap,
-  openMemberHistory, openMyHistory, practiceMode, recountOpen, rejectItemAdd, reopenInfo, reopenMovesOpen,
+  onStartNew, onSwipeLater, onSwipeZero, onTableTap, onTableUpdate, onTextSearch, onToggleRecountFlag, onUndone, onVoiceButtonTap,
+  openMemberHistory, openMyHistory, openStateKey, practiceMode, recountOpen, rejectItemAdd, reopenInfo, reopenMovesOpen,
   sessionElapsed, sessionPaused, showChat, showSync, showToast, soloRoom, startEditItem,
 } = useSessionScreen()
 </script>
@@ -107,7 +105,7 @@ const {
     :recount-flags="recountFlags"
     :typing-map="syncActive ? typingMap : null"
     :conflict-locked="syncActive ? lockedIngredients : null"
-    :open-state-key="pendingSession?.id ?? ''"
+    :open-state-key="openStateKey"
     :manual-items="config.manualItems"
     :hidden-items="config.hiddenItems"
     :order-map="sessionMode === 'order' ? orderDraft : null"
@@ -124,7 +122,7 @@ const {
     @delete-item="onDeleteConfigItem"
     @swipe-zero="onSwipeZero"
     @bulk="onBulk"
-    @swipe-later="item => onToggleRecountFlag(item, !recountFlags[item])"
+    @swipe-later="onSwipeLater"
   />
 
   <!-- 確認モーダル -->
