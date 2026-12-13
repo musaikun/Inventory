@@ -33,7 +33,7 @@ Pantops のサーバーは全部 Cloudflare（Workers・Durable Objects・D1・P
 | W7 | 他の Cloudflare 製品は binding で呼ぶ（REST API を使わない） | 同じプロセスの中で呼べる・認証が要らない | ✓ |
 | W8 | 本番前にログとトレースを有効にする。ログは JSON で構造化し、エラーは `console.error`、警告は `console.warn` | 後から調べられない | ✓（`[observability]`・`securityLog.js`） |
 | W9 | 識別子は `crypto.randomUUID()`、乱数は `crypto.getRandomValues()`。`Math.random()` を使わない | 暗号として安全でない | ✓ `crypto.randomUUID()`（0.284.6・本番は 2026-12-08 から） |
-| W10 | 秘密の値（トークン・ハッシュ）を比べるときは時間が一定の比較を使う（`worker/src/safeCompare.js`） | 比べる時間の差から値を推測される | ✓ `safeCompare.js` の `safeEqualText`（0.284.6・本番は 2026-12-08 から） |
+| W10 | 秘密の値（トークン・ハッシュ）を比べるときは時間が一定の比較を使う（`worker/src/safeCompare.ts`） | 比べる時間の差から値を推測される | ✓ `safeCompare.ts` の `safeEqualText`（0.284.6・本番は 2026-12-08 から） |
 | W11 | `passThroughOnException()` を使わない。`try...catch` と構造化した応答で扱う | 失敗を隠し、開いたまま通す | ✓ |
 
 ## Durable Objects（MUST）

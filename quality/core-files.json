@@ -18,7 +18,7 @@
     "worker/src/ledgerSeal.js",
     "worker/src/moneyGuard.js",
     "worker/src/rateLimiter.js",
-    "worker/src/safeCompare.js",
+    "worker/src/safeCompare.ts",
     "worker/src/tokenRotation.js",
     "worker/src/validate.js"
   ]

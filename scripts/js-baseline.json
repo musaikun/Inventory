@@ -331,7 +331,6 @@
   "worker/src/pushHandler.js",
   "worker/src/pushPlan.js",
   "worker/src/rateLimiter.js",
-  "worker/src/safeCompare.js",
   "worker/src/securityLog.js",
   "worker/src/sessionReopen.js",
   "worker/src/staffHandler.js",
