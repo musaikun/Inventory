@@ -328,7 +328,6 @@
   "worker/src/sessionReopen.js",
   "worker/src/staffHandler.js",
   "worker/src/storeHandler.js",
-  "worker/src/taskPatch.js",
   "worker/src/taskWrite.js",
   "worker/src/templateHandler.js",
   "worker/src/tokenRotation.js",
