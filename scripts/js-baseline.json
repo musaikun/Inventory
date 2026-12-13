@@ -126,7 +126,6 @@
   "app/src/composables/pageReturn.js",
   "app/src/composables/sessionRights.js",
   "app/src/composables/sessionScreenContext.js",
-  "app/src/composables/sessionScreenState.js",
   "app/src/composables/staffNav.js",
   "app/src/composables/stepsToChecklist.js",
   "app/src/composables/useActiveTimer.js",
