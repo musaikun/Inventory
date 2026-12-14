@@ -268,7 +268,6 @@
   "app/src/utils/importBatch.js",
   "app/src/utils/importDate.js",
   "app/src/utils/itemCheck.js",
-  "app/src/utils/itemImport.js",
   "app/src/utils/itemMatcher.js",
   "app/src/utils/lineIcons.js",
   "app/src/utils/lineIndex.js",

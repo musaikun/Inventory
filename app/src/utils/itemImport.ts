@@ -4,7 +4,7 @@
  * 取込は「解析 → 計画 → 適用」の3段に分かれる。
  *   parse*  … ファイルを行の中間表現へ。取り込めない行は行番号・列・理由を残す
  *   buildImportPlan … 現在の品目マスタ＋解析結果から「取込後の状態」と「差分」を組み立てる
- *   （適用は useConfig.js 側。ここでは何も書き換えない）
+ *   （適用は composables/configImport.ts。ここでは何も書き換えない）
  *
  * 計画が状態を書き換えないので、取込前プレビューと実際の取込で必ず同じ結果になる。
  * プレビューで作った計画をそのまま適用する（同じ入力から2回組み立て直さない）。
@@ -15,13 +15,15 @@
 import { parseCSVLine as _parseCSVLine } from './csvParse.js'
 import { parsePackSpec } from '../services/packSpec.js'
 import { noValidRowsError } from './itemImportParse.js'
+import type { ImportRow, ParsedImport } from './itemImportParse.js'
+import type { AliasConflict, ImportChange, ImportPlan, ImportSummary } from './importPlan.js'
 // 解析（parse*）は itemImportParse.ts（REF-001）。画面・useConfig は今までどおりここから読む
 export {
   ITEM_NAME_MAX, IMPORT_ERROR_NO_HEADER, IMPORT_ERROR_NO_VALID_ROWS,
   SKIP_NO_NAME, SKIP_DUPLICATE, SKIP_SAME_NAME_OTHER_CODE,
   looksLikeHeaderRow, parseItemCSV, OWN_ITEM_HEADERS, ownItemMapping, parseMappedCSV,
 } from './itemImportParse.js'
-const _halfNum = v => String(v ?? '').trim().replace(/[０-９．]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0))
+const _halfNum = (v: unknown): string => String(v ?? '').trim().replace(/[０-９．]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0))
 
 export const IMPORT_MODE_MERGE   = 'merge'    // 追加・更新（既定）。ファイルに無い既存品目は残す
 export const IMPORT_MODE_REPLACE = 'replace'  // 全入れ替え。ファイルに無い既存品目は削除する
@@ -30,8 +32,28 @@ export const IMPORT_MODE_REPLACE = 'replace'  // 全入れ替え。ファイル�
 export const ALIAS_KEEP_EXISTING = 'keep'      // 既存品目のエイリアスをそのまま残す
 export const ALIAS_TAKEOVER      = 'takeover'  // ファイルの指定を優先して付け替える
 
+type Tags = Record<string, string[]>
+/** 差分に出す表の名前 */
+type DiffMap = 'units' | 'prices' | 'categories' | 'codes' | 'prevMonths' | 'lotSizes' | 'reorderPoints'
+/** 計画が作る表 */
+type PlanMaps = Record<DiffMap | 'categoryCodes', Record<string, unknown>>
+
+/** 計画が読む今の品目リスト（useConfig の config と同じ形。表の中の値は確かめない） */
+export interface ImportCurrent extends Partial<PlanMaps> {
+  order?: readonly string[] | null
+  deletedItems?: readonly string[] | null
+  dictionary?: Record<string, unknown> | null
+  tagsA?: Tags
+  tagsB?: Tags
+  tagsArchiveA?: Tags
+  tagsArchiveB?: Tags
+  hiddenItems?: readonly string[] | null
+  axisNames?: readonly string[] | null
+  manualItems?: readonly string[] | null
+}
+
 // 差分表示の対象フィールド（label は画面表示、map は config のマップ名）
-export const DIFF_FIELDS = [
+export const DIFF_FIELDS: readonly { key: string, label: string, map: DiffMap }[] = [
   { key: 'unit',         label: '単位',       map: 'units' },
   { key: 'price',        label: '単価',       map: 'prices' },
   { key: 'category',     label: '分類',   map: 'categories' },
@@ -46,9 +68,9 @@ export const parseCSVLine = _parseCSVLine
 
 // ── 割り当て（並び替え軸）の復元 ──────────────────────────────────────────────
 // 優先度: ファイルの軸列 > 現在の割り当て > アーカイブ。返すだけで書き換えない。
-function _planAssignments(order, current, fileTagsA, fileTagsB) {
-  const a = {}, b = {}
-  const restored = new Set()
+function _planAssignments(order: readonly string[], current: ImportCurrent, fileTagsA: Tags, fileTagsB: Tags): { tagsA: Tags, tagsB: Tags, restoredTags: number } {
+  const a: Tags = {}, b: Tags = {}
+  const restored = new Set<string>()
   for (const nm of order) {
     const liveA = current.tagsA?.[nm],        liveB = current.tagsB?.[nm]
     const fA    = fileTagsA?.[nm],            fB    = fileTagsB?.[nm]
@@ -65,24 +87,29 @@ function _planAssignments(order, current, fileTagsA, fileTagsB) {
 
 // ── 差分 ──────────────────────────────────────────────────────────────────────
 // dictionary は「別名 → 品目名」なので、品目名から別名を引く索引を1回だけ作る。
-function _aliasIndex(dictionary) {
-  const idx = new Map()
+function _aliasIndex(dictionary: Record<string, unknown> | null | undefined): Map<unknown, string[]> {
+  const idx = new Map<unknown, string[]>()
   for (const [alias, target] of Object.entries(dictionary ?? {})) {
     if (!idx.has(target)) idx.set(target, [])
-    idx.get(target).push(alias)
+    idx.get(target)!.push(alias)   // 上で入れた
   }
   for (const list of idx.values()) list.sort()
   return idx
 }
 
-function _fmt(v) {
+function _fmt(v: unknown): string {
   if (v === undefined || v === null || v === '') return ''
   if (Array.isArray(v)) return v.join('・')
   return String(v)
 }
 
-function _diffItem(name, current, next, beforeAliases, afterAliases) {
-  const changes = []
+const TAG_FIELDS: readonly ['tagsA' | 'tagsB', string][] = [['tagsA', '並び替え①'], ['tagsB', '並び替え②']]
+
+function _diffItem(
+  name: string, current: ImportCurrent, next: PlanMaps & { tagsA: Tags, tagsB: Tags },
+  beforeAliases: Map<unknown, string[]>, afterAliases: Map<unknown, string[]>,
+): ImportChange[] {
+  const changes: ImportChange[] = []
   for (const f of DIFF_FIELDS) {
     const before = _fmt(current[f.map]?.[name])
     const after  = _fmt(next[f.map]?.[name])
@@ -91,7 +118,7 @@ function _diffItem(name, current, next, beforeAliases, afterAliases) {
   const ba = (beforeAliases.get(name) ?? []).join(',')
   const aa = (afterAliases.get(name)  ?? []).join(',')
   if (ba !== aa) changes.push({ field: 'エイリアス', before: ba, after: aa })
-  for (const [key, label] of [['tagsA', '並び替え①'], ['tagsB', '並び替え②']]) {
+  for (const [key, label] of TAG_FIELDS) {
     const before = _fmt(current[key]?.[name])
     const after  = _fmt(next[key]?.[name])
     if (before !== after) changes.push({ field: label, before, after })
@@ -120,10 +147,13 @@ function _diffItem(name, current, next, beforeAliases, afterAliases) {
  *              （「ファイルの指定を優先する」を選んだのに先頭行だけが残ると、
  *                画面の説明と結果がずれるため、ファイル内衝突も同じ規則で動かす）
  */
-function _planAliases({ rows, orderSet, baseDictionary, removedSet, policy }) {
+function _planAliases({ rows, orderSet, baseDictionary, removedSet, policy }: {
+  rows: readonly ImportRow[], orderSet: ReadonlySet<string>, baseDictionary: Record<string, unknown>,
+  removedSet: ReadonlySet<unknown>, policy: string,
+}): { dictionary: Record<string, unknown>, aliasConflicts: AliasConflict[] } {
   const dictionary = { ...baseDictionary }
-  const conflicts  = []
-  const claimed    = new Map()   // alias -> 今回のファイルで採用済みの品目
+  const conflicts: AliasConflict[] = []
+  const claimed    = new Map<string, string>()   // alias -> 今回のファイルで採用済みの品目
   const takeover   = policy === ALIAS_TAKEOVER
 
   for (const row of rows) {
@@ -163,27 +193,36 @@ function _planAliases({ rows, orderSet, baseDictionary, removedSet, policy }) {
  * @param {object}  opts     { mode, itemLimit, axisNameMax, aliasPolicy }
  * @returns {object} 適用に必要な全マップ＋summary（件数と差分）
  */
-function _mergeOrder(existingOrder, incoming, acceptedNew) {
+function _mergeOrder(existingOrder: readonly string[], incoming: readonly string[], acceptedNew: ReadonlySet<string>): string[] {
   const existingSet = new Set(existingOrder)
   const file = [...new Set(incoming)].filter(n => existingSet.has(n) || acceptedNew.has(n))
   const fileExisting = file.filter(n => existingSet.has(n))
   const fileExistingSet = new Set(fileExisting)
   // 1. 既存品目の並べ直し
   let k = 0
-  const out = existingOrder.map(n => fileExistingSet.has(n) ? fileExisting[k++] : n)
+  // fileExisting は既存の並びにある品目だけなので、k はその数を超えない
+  const out = existingOrder.map(n => fileExistingSet.has(n) ? fileExisting[k++]! : n)
   // 2. 新しい品目を差し込む
-  for (let i = 0; i < file.length; i++) {
-    const n = file[i]
+  for (const [i, n] of file.entries()) {
     if (!acceptedNew.has(n)) continue
-    if (i > 0) { out.splice(out.indexOf(file[i - 1]) + 1, 0, n); continue }
+    if (i > 0) { out.splice(out.indexOf(file[i - 1]!) + 1, 0, n); continue }
     const next = file.find(x => existingSet.has(x))
     if (next) out.splice(out.indexOf(next), 0, n)
     else out.push(n)
   }
   return out
 }
-/** @returns {import('./importPlan.js').ImportPlan} 取込計画（形は importPlan.ts） */
-export function buildImportPlan(parsed, current, opts = {}) {
+/** 計画の選び方 */
+export interface ImportPlanOpts {
+  mode?: string
+  itemLimit?: number
+  axisNameMax?: number
+  aliasPolicy?: string
+  restoreDeleted?: boolean
+}
+
+/** 取込計画（形は importPlan.ts） */
+export function buildImportPlan(parsed: ParsedImport, current: ImportCurrent, opts: ImportPlanOpts = {}): ImportPlan {
   const {
     mode        = IMPORT_MODE_MERGE,
     itemLimit   = Infinity,     // Free プランの品目上限（Pro は Infinity）
@@ -226,7 +265,7 @@ export function buildImportPlan(parsed, current, opts = {}) {
 
   // マージは既存値から始め、ファイルにある値だけを上書きする（空欄は既存を消さない）。
   // 全入れ替えは空から組み立て直すので、ファイルに無い品目の属性は残らない。
-  const next = isMerge
+  const next: PlanMaps = isMerge
     ? {
         units:         { ...current.units },
         prices:        { ...current.prices },
@@ -248,12 +287,13 @@ export function buildImportPlan(parsed, current, opts = {}) {
   const baseDictionary = isMerge
     ? { ...current.dictionary }
     : Object.fromEntries(
-        Object.entries(current.dictionary ?? {}).filter(([, target]) => orderSet.has(target)),
+        // 並びは文字だけなので、文字でない指し先は Set.has と同じく残らない
+        Object.entries(current.dictionary ?? {}).filter(([, target]) => typeof target === 'string' && orderSet.has(target)),
       )
 
-  const fileTagsA = {}, fileTagsB = {}
-  const packHints = []   // 規格から読んだ入数の候補（取り込みの確認画面で人が確かめる・D-050④）
-  const categoryCodeChanges = []
+  const fileTagsA: Tags = {}, fileTagsB: Tags = {}
+  const packHints: unknown[] = []   // 規格から読んだ入数の候補（取り込みの確認画面で人が確かめる・D-050④）
+  const categoryCodeChanges: ImportSummary['categoryCodeChanges'] = []
   for (const row of rows) {
     if (!orderSet.has(row.name)) continue      // 上限を超えて入らなかった品目
     if (row.unit      !== undefined) next.units[row.name]      = row.unit
@@ -285,7 +325,7 @@ export function buildImportPlan(parsed, current, opts = {}) {
 
   // 非表示の列があるファイルだけ、非表示を置き直す（○ で非表示・空欄で表示。ファイルに無い品目はそのまま）
   const hiddenNow = new Set(current.hiddenItems ?? [])
-  const hide = [], unhide = []
+  const hide: string[] = [], unhide: string[] = []
   if (parsed.hasHiddenColumn) {
     for (const row of rows) {
       if (!orderSet.has(row.name) || row.hidden === undefined) continue
@@ -301,22 +341,20 @@ export function buildImportPlan(parsed, current, opts = {}) {
   }
   for (const category of Object.keys(current.categoryCodes ?? {})) {
     if (!(category in next.categoryCodes)) {
-      categoryCodeChanges.push({ category, before: current.categoryCodes[category], after: null })
+      categoryCodeChanges.push({ category, before: current.categoryCodes?.[category], after: null })   // この表の鍵を回している
     }
   }
 
   const { dictionary, aliasConflicts } = _planAliases({
     rows, orderSet, baseDictionary, removedSet: new Set(removed), policy: aliasPolicy,
   })
-  next.dictionary = dictionary
-
   const { tagsA, tagsB, restoredTags } = _planAssignments(order, current, fileTagsA, fileTagsB)
-  next.tagsA = tagsA
-  next.tagsB = tagsB
+  // 今までどおり next に足す（差分も返す計画も同じ表を見る。項目の並びは units … reorderPoints, dictionary, tagsA, tagsB）
+  const planned = Object.assign(next, { dictionary, tagsA, tagsB })
 
   // 軸名が未設定なら、ファイルの列名を軸名に採用する
   const axisNames = [...(Array.isArray(current.axisNames) ? current.axisNames : ['', ''])]
-  const axisNameChanges = []
+  const axisNameChanges: ImportSummary['axisNameChanges'] = []
   for (const i of [0, 1]) {
     const header = parsed.axisHeaders?.[i]
     if (header && !axisNames[i]) {
@@ -329,12 +367,12 @@ export function buildImportPlan(parsed, current, opts = {}) {
   // 差分。全入れ替えでも「取込後の値 vs 現在の値」で判定するので、
   // 値が消える品目も「更新」として現れる。
   const beforeAliases = _aliasIndex(current.dictionary)
-  const afterAliases  = _aliasIndex(next.dictionary)
-  const added = [], updated = [], unchanged = []
+  const afterAliases  = _aliasIndex(planned.dictionary)
+  const added: string[] = [], updated: ImportSummary['updated'] = [], unchanged: string[] = []
   for (const row of rows) {
     if (!orderSet.has(row.name)) continue
     if (!existingSet.has(row.name)) { added.push(row.name); continue }
-    const changes = _diffItem(row.name, current, next, beforeAliases, afterAliases)
+    const changes = _diffItem(row.name, current, planned, beforeAliases, afterAliases)
     if (changes.length) updated.push({ name: row.name, changes })
     else unchanged.push(row.name)
   }
@@ -343,7 +381,7 @@ export function buildImportPlan(parsed, current, opts = {}) {
     mode: isMerge ? IMPORT_MODE_MERGE : IMPORT_MODE_REPLACE,
     aliasPolicy,
     order,
-    ...next,
+    ...planned,
     axisNames,
     restoredTags,
     manualItems: (current.manualItems ?? []).filter(n => orderSet.has(n)),
@@ -383,7 +421,7 @@ export function buildImportPlan(parsed, current, opts = {}) {
 }
 
 /** プレビュー用に件数だけを取り出す（UIが毎回数え直さないため） */
-export function summaryCounts(summary) {
+export function summaryCounts(summary: ImportSummary): Record<string, number> {
   return {
     added:          summary.added.length,
     updated:        summary.updated.length,
@@ -409,11 +447,12 @@ export const EXCLUDED_BY_LIMIT = '品目数の上限で入りませんでした'
 /**
  * 取込で品目にならなかった行を、あとから一覧で確かめられる形にする（直近1回分だけ残す）。
  * 名前の無い行（空行）は数えない。見せても何の行か分からず、戻しようもない。
- * @returns {{ at:string, total:number, rows:Array<{name:string, reason:string}> }}
  */
-export function importExcludedRecord(summary, at = new Date().toISOString()) {
-  const rows = []
-  const push = (name, reason) => { if (name) rows.push({ name: String(name), reason }) }
+export function importExcludedRecord(
+  summary: ImportSummary | null | undefined, at: string = new Date().toISOString(),
+): { at: string, total: number, rows: { name: string, reason: string }[] } {
+  const rows: { name: string, reason: string }[] = []
+  const push = (name: unknown, reason: string): void => { if (name) rows.push({ name: String(name), reason }) }
   for (const r of summary?.metaRows ?? [])       push(r.name, r.reason)
   for (const r of summary?.skipped ?? [])        push(r.name, r.reason)
   for (const r of summary?.codeCollisions ?? []) push(r.code ? `${r.name}（${r.code}）` : r.name, r.reason)
