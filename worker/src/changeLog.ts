@@ -169,6 +169,18 @@ export function logStatements(
   return stmts
 }
 
+/**
+ * 記録帳（変更の記録）へ足す文（REC-001 段2）。actor が無ければ足さない（古い呼び方・テスト）。
+ * guard を満たすときだけ効く（本体が書けたときだけ・同じ batch）。storeHandler.js から移した（REF-001）
+ */
+export function _ledgerStmts(
+  db: D1Database, code: string, actor: LogActor | null | undefined, rows: readonly (LogRowIn | null | undefined)[] | null | undefined,
+  guard: { sql: string, binds: readonly unknown[] } | null = null,
+): D1PreparedStatement[] {
+  if (!actor) return []
+  try { return logStatements(db, code, actor, rows, undefined, guard) } catch (e) { console.warn('[change_log] ledger skipped:', getField(e, 'message') ?? e); return [] }
+}
+
 /** 記録の表がまだ無い（マイグレーション前の D1）。このときは本体だけ書く */
 export const isMissingLogTable = (e: unknown): boolean => /no such table:\s*change_log/i.test(String(getField(e, 'message') ?? e))
 

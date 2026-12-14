@@ -2,7 +2,7 @@
 
 import { applyConfigPatch } from '../../shared/configPatch.js'
 import { readConfig, configWritePlan, configSplitMode } from './configStore.js'
-import { batchWithLog, logStatements } from './changeLog.js'
+import { batchWithLog, _ledgerStmts } from './changeLog.js'
 import { itemIdMapJson, itemIdFromMapSql } from './itemId.js'
 import { inventoryLineStatements } from './inventoryLines.js'
 import { _now, clampClientMs, clampClientIso, _sinceDate } from './workerUtils.js'
@@ -1228,14 +1228,6 @@ function _snapshotItemLabels(raw) {
 //
 // 冪等性: どちらも同じ要求の再送で最終状態が変わらない。
 // completed になった後の active 更新は `handleSessionUpdate` が 409 で拒否する。
-/**
- * 記録帳（変更の記録）へ足す文（REC-001 段2）。actor が無ければ足さない（古い呼び方・テスト）。
- * guard を満たすときだけ効く（本体が書けたときだけ・同じ batch）
- */
-function _ledgerStmts(db, code, actor, rows, guard = null) {
-  if (!actor) return []
-  try { return logStatements(db, code, actor, rows, undefined, guard) } catch (e) { console.warn('[change_log] ledger skipped:', e?.message ?? e); return [] }
-}
 
 export async function handleSessionComplete(db, code, sessionId, body, { actor = null } = {}) {
   if (_tooLarge(body)) return { _status: 413, error: 'データサイズが大きすぎます' }
