@@ -66,7 +66,7 @@
 | 認証 | Bearer トークン（D1 管理） |
 | ストレージ | localStorage（高速cache）＋ D1（認証・店舗・在庫・履歴を永続化。正は D1）＋ R2（品目の写真） |
 
-- 型は TypeScript へ段階的に移している（→ D-073・[`docs/ts-migration-plan.md`](docs/ts-migration-plan.md)）。新しい製品コードは `.ts`／`<script setup lang="ts">` で、`strict`。
+- 型は TypeScript へ段階的に移した（→ D-073・TS-001 は 2026-12-14 に閉じた。残る JS の一覧は [`TS-001.md`](docs/quality-foundation/tasks/TS-001.md) の段階4）。新しい製品コードは `.ts`／`<script setup lang="ts">` で、`strict`。
   新しい `.js`・`lang="ts"` の無い新しい SFC は `check-structure.mjs` が止める（今ある分は `scripts/js-baseline.json` → `docs/standards/code-structure.md`）。
   既存の JS は決めた順にだけ移し、ついでには移さない。テスト・E2E・`scripts/` は JS のまま。
   移行中は `allowJs: true`・`checkJs: false`。外からの入力（HTTP・WebSocket・D1・localStorage）は `unknown` で受け、今ある検証で絞る。

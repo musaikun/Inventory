@@ -1,7 +1,6 @@
 ---
-summary: TypeScript への段階的な移行・App.vue の分割・通ったところのリファクタリング・再発を防ぐ決まりの計画（D-073 で採用。§16 の未決は各 agent が詰める）（TS-001）
-status: 将来設計
-reviewed: 2026-12-14
+summary: 完了した TS-001 の記録（2026-12-14 閉じた）。TypeScript への段階的な移行・App.vue の分割・通ったところのリファクタリング・再発を防ぐ決まりの計画（D-073 で採用。§16 の未決は各 agent が詰める）（TS-001）
+status: 記録
 ---
 
 # TypeScript 移行と App.vue 分割の要件（TS-001）
