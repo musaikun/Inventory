@@ -12,6 +12,7 @@ import { useRowHideSwipe, REVEAL_AT } from '../composables/useRowHideSwipe.js'
 import { useListDragReorder } from '../composables/useListDragReorder.js'
 import { useLongPressPick } from '../composables/useLongPressPick.js'
 import { useGroupWheel } from '../composables/useGroupWheel.js'
+import { pickOptionsFor, pickAnchorStyle } from '../services/axisPick.js'
 
 const props = defineProps({
   initialAxis: { type: Number, default: 0 },
@@ -387,10 +388,8 @@ const {
 // 運んでいる最中に分類先を作り直す（ホイール→カード）ことになり、指の下で
 // 落とし先が生まれる。20件近い分類先はどのみち1画面に並ばないので、
 // ドラッグ中のスクロールまで要る。長押し＋タップならどれも要らない。
-const PICK_HINT_MAX = 3      // ジャンルからの推測の印を何件まで付けるか（並びは動かさない）
+// 選択肢・ジャンルの推測・出す位置の計算は services/axisPick.ts（REF-001）
 const PICK_RECENT_MAX = 5    // 直近に使った分類先を何件覚えるか
-const PICK_MIN_H = 120       // 行の上下どちらに出しても、これだけは高さを取る
-const PICK_GAP = 6
 // 複数所属が日常になったら true にする（1タップで閉じる → 開いたまま連続で入れる）
 const PICK_KEEP_OPEN = false
 
@@ -406,62 +405,10 @@ function rememberGroup(g) {
   recentGroups.value = [g, ...recentGroups.value.filter(x => x !== g)].slice(0, PICK_RECENT_MAX)
 }
 
-// 同じジャンルの他の品目が、どの分類先に集まっているか。ジャンルは取込元由来で
-// 1品目に1つあり（config.categories）、実際の保管場所や仕入先と相関が強い。
-// 20件のうち正解が1タップ目で目に入れば、探している時間がそのまま消える。
-function genreHint(item) {
-  const cat = config.categories?.[item]
-  if (!cat) return []
-  const tally = {}
-  for (const other of config.order) {
-    if (other === item || hiddenSet.value.has(other)) continue
-    if ((config.categories?.[other] || '') !== cat) continue
-    for (const g of itemGroups(other)) tally[g] = (tally[g] || 0) + 1
-  }
-  return Object.entries(tally).sort((a, b) => b[1] - a[1]).map(([g]) => g)
-}
-
-// 並びは**ホイールと同じ順で固定**（User要望 2026-10-10）。以前は「入っている → 同じジャンルが
-// 多い → 直近」を上へ寄せていたが、開くたびに並びが変わり、覚えた位置で押せなかった。
-// 寄せる代わりに、入っている分類先は ✓、ジャンルの推測・直近は印（why）で見せる。
-const pickOptions = computed(() => {
-  const item = pickItem.value
-  if (!item) return []
-  const cat = config.categories?.[item] || ''
-  const mine = new Set(itemGroups(item))
-  const hint = genreHint(item).slice(0, PICK_HINT_MAX)
-  const hintSet = new Set(hint)
-  const recentSet = new Set(recentGroups.value)
-  const out = []
-  const seen = new Set()
-  const push = g => {
-    if (!g || seen.has(g) || !groups.value.includes(g)) return
-    seen.add(g)
-    out.push({
-      name: g,
-      on: mine.has(g),
-      count: groupCount.value[g] || 0,
-      why: mine.has(g) ? '' : hintSet.has(g) ? (cat ? `${cat}が多い` : 'よく使う') : recentSet.has(g) ? '直近' : '',
-    })
-  }
-  for (const g of groups.value) push(g)
-  return out
-})
-
-// 押した行のすぐ下（入らなければ上）へ出す。画面下端に固定すると親指の移動距離が
-// 毎回そのまま乗るので、速さを狙う機能としては置き場所を変えている。
-function pickAnchorStyle(row) {
-  const vh = typeof window === 'undefined' ? 640 : window.innerHeight
-  const r = row?.getBoundingClientRect?.()
-  if (!r || !r.height) return null              // 位置が取れない環境は CSS 側の既定（画面下）
-  const below = vh - r.bottom - PICK_GAP
-  const above = r.top - PICK_GAP
-  const useBelow = below >= above
-  const space = Math.max(PICK_MIN_H, Math.round(useBelow ? below : above))
-  return useBelow
-    ? { top: `${Math.round(r.bottom + PICK_GAP)}px`, maxHeight: `${space - 8}px` }
-    : { bottom: `${Math.round(vh - r.top + PICK_GAP)}px`, maxHeight: `${space - 8}px` }
-}
+const pickOptions = computed(() => pickOptionsFor(pickItem.value, {
+  categories: config.categories, order: config.order, hidden: hiddenSet.value, groupsOf: itemGroups,
+  groups: groups.value, groupCount: groupCount.value, recent: recentGroups.value,
+}))
 
 // 長押しは見えない操作なので、一度使うまでは一覧の上に一行だけ出す
 const pickHinted = ref(false)
