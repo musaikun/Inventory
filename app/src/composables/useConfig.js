@@ -17,6 +17,7 @@ import { createItemEditOps, DELETED_CAP } from './configItemEdit.js'
 import { createHiddenOps } from './configHidden.js'
 import { createImportOps, dropImportBackup, importUndoAvailable } from './configImport.js'
 import { createListOps } from './configList.js'
+import { table, names } from './configShape.js'
 import {
   learnedAliases, masterDict, loadAliases, loadMaster, validateLearnedAliases, clearDictionaries,
   registerAlias,
@@ -168,19 +169,19 @@ function _serializeConfigData() {
 function _assignConfigData(src) {
   // 表が無く品目ごとのまとまりだけがある設定（将来の配布物・I-6 以降）は、まとまりから表を組み立てる（ITEM-001 I-4b）
   src = expandConfigItems(src) ?? {}
-  config.order         = Array.isArray(src.order) ? src.order : []
-  config.units         = src.units         ?? {}
-  config.prices        = src.prices        ?? {}
-  config.categories    = src.categories    ?? {}
-  config.codes         = src.codes         ?? {}
-  config.categoryCodes = src.categoryCodes ?? {}
-  config.prevMonths    = src.prevMonths    ?? {}
-  config.lotSizes      = src.lotSizes      ?? {}
+  config.order         = names(src.order)
+  config.units         = table(src.units)
+  config.prices        = table(src.prices)
+  config.categories    = table(src.categories)
+  config.codes         = table(src.codes)
+  config.categoryCodes = table(src.categoryCodes)
+  config.prevMonths    = table(src.prevMonths)
+  config.lotSizes      = table(src.lotSizes)
   config.packs         = src.packs && typeof src.packs === 'object' && !Array.isArray(src.packs) ? src.packs : {}
-  config.reorderPoints = src.reorderPoints ?? {}
-  config.replenishTargets = src.replenishTargets ?? {}
+  config.reorderPoints = table(src.reorderPoints)
+  config.replenishTargets = table(src.replenishTargets)
   config.images        = src.images && typeof src.images === 'object' && !Array.isArray(src.images) ? src.images : {}
-  config.dictionary    = src.dictionary    ?? {}
+  config.dictionary    = table(src.dictionary)
   config.axisNames     = Array.isArray(src.axisNames) ? src.axisNames : ['', '']
   config.tagsA         = _normTags(src.tagsA)
   config.tagsB         = _normTags(src.tagsB)
@@ -198,9 +199,9 @@ function _assignConfigData(src) {
   config.tagsArchiveR   = _normTags(src.tagsArchiveR)
   config.routeMore      = Array.isArray(src.routeMore) ? src.routeMore.filter(n => typeof n === 'string') : []
   config.deletedItems   = Array.isArray(src.deletedItems) ? src.deletedItems.filter(n => typeof n === 'string').slice(0, DELETED_CAP) : []
-  config.hiddenItems   = Array.isArray(src.hiddenItems) ? src.hiddenItems : []
-  config.hiddenAuto    = Array.isArray(src.hiddenAuto) ? src.hiddenAuto : []
-  config.hiddenAt      = src.hiddenAt      ?? {}
+  config.hiddenItems   = names(src.hiddenItems)
+  config.hiddenAuto    = names(src.hiddenAuto)
+  config.hiddenAt      = table(src.hiddenAt)
   config.hideCandidates = src.hideCandidates && typeof src.hideCandidates === 'object' && !Array.isArray(src.hideCandidates) ? src.hideCandidates : {}
   config.tagsArchiveA  = _normTags(src.tagsArchiveA)
   config.tagsArchiveB  = _normTags(src.tagsArchiveB)
@@ -256,7 +257,7 @@ function _load() {
     // 空の品目リストでも軸名・グループ等を復元できるよう order 空も許容する。
     if (Array.isArray(saved.order)) {
       _assignConfigData(saved)
-      config.manualItems   = saved.manualItems   ?? []
+      config.manualItems   = names(saved.manualItems)
       config.isCustom      = true
       config.savedAt       = saved.savedAt       ?? null
     }
