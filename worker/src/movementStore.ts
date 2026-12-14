@@ -29,8 +29,8 @@ export async function handleMovementsGet(db: D1Database, code: string, sinceDays
   const since = _sinceDate(sinceDays, 400)
 
   const heads = (await db.prepare(
-    'SELECT id, move_date, type, note, order_id, saved_at, deleted_at, created_by FROM movements WHERE shop_code = ? AND move_date >= ? ORDER BY move_date DESC LIMIT 1000'
-  ).bind(code, since).all<Pick<MovementRow, 'id' | 'move_date' | 'type' | 'note' | 'order_id' | 'saved_at' | 'deleted_at' | 'created_by'>>()).results ?? []
+    'SELECT id, move_date, type, note, order_id, saved_at, deleted_at, created_by, created_by_id FROM movements WHERE shop_code = ? AND move_date >= ? ORDER BY move_date DESC LIMIT 1000'
+  ).bind(code, since).all<Pick<MovementRow, 'id' | 'move_date' | 'type' | 'note' | 'order_id' | 'saved_at' | 'deleted_at' | 'created_by' | 'created_by_id'>>()).results ?? []
   if (heads.length === 0) return []
 
   const lineRows = (await db.prepare(
@@ -60,7 +60,7 @@ export async function handleMovementsGet(db: D1Database, code: string, sinceDays
     savedAt: h.saved_at,
     deletedAt: h.deleted_at ?? null,      // 取り消し済み（理論在庫には数えない・24時間は元に戻せる）
     by:      h.created_by || null,
-    byId:    getField(h, 'created_by_id') || null,   // 今の SELECT は created_by_id を読んでいない（常に null）
+    byId:    h.created_by_id || null,
     lines:   byMove.get(h.id) ?? [],
   }))
 }

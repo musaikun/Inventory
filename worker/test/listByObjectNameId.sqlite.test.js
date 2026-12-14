@@ -32,3 +32,13 @@ describe('ID が Object の名前でも一覧を返す（BUG-004）', () => {
     expect(list.map(m => [m.id, m.lines.map(l => l.item)]).sort()).toEqual(IDS.map(id => [id, [`品目${id}`]]).sort())
   })
 })
+
+describe('入出庫の一覧が記録した人の ID を返す（BUG-005）', () => {
+  it('byId は保存した created_by_id', async () => {
+    const h = createD1(); h.seedStore(CODE)
+    await handleMovementCreate(h.db, CODE, { id: 'm-1', date: today, type: 'in', by: '山田', byId: 'staff-1', lines: [{ item: 'トマト', qty: 1 }] })
+    await handleMovementCreate(h.db, CODE, { id: 'm-2', date: today, type: 'out', lines: [{ item: 'トマト', qty: 1 }] })
+    const byIdOf = Object.fromEntries((await handleMovementsGet(h.db, CODE, 30)).map(m => [m.id, [m.by, m.byId]]))
+    expect(byIdOf).toEqual({ 'm-1': ['山田', 'staff-1'], 'm-2': [null, null] })
+  })
+})
