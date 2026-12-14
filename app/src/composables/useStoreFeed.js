@@ -13,6 +13,7 @@ import { shopCode } from './useStore.js'
 import { pullTasks } from './useTasks.js'
 import { pullChecklists } from './useChecklists.js'
 import { deviceName, actorId } from './useDeviceId.js'
+import { readFeedMsg } from './feedInbound.js'
 
 const PING_MS = 50_000
 const PULL_WAIT_MS = 800
@@ -96,15 +97,14 @@ async function _connect() {
   try { ws = new WebSocket(`${WS_BASE}/store/${code}/feed?t=${encodeURIComponent(ticket)}`) } catch (_) { _scheduleRetry(); return }
   _ws = ws
   ws.onmessage = ev => {
-    let m
-    try { m = JSON.parse(ev.data) } catch (_) { return }   // "pong" など
+    const m = readFeedMsg(ev.data)   // "pong"・知らない種類は null（shared/wsMessage.ts の FeedServerMsg）
     if (m?.type === 'hello') {
       // つながった（つなぎ直した）: 切れていた間の変更を取りこぼさないよう読み直す
       _tries = 0
       feedLive.value = true
-      feedPresence.value = m.presence === true
+      feedPresence.value = m.presence
       _queue([...Object.keys(PULL), ..._listeners.keys()])
-    } else if (m?.type === 'changed' && Array.isArray(m.kinds)) {
+    } else if (m?.type === 'changed') {
       _queue(m.kinds)
     }
   }
