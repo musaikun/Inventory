@@ -3,7 +3,7 @@
 // 後でここに型を付ければ、送る形・受ける形の誤りを1か所で止められる。
 // 動きは直接 JSON.stringify / JSON.parse を呼んでいた頃と同じ（送信の失敗はそのまま投げる）。
 // 段階1 では今の形のまま型を付けた。段階3 で種類ごとの型（ルーム→端末 RoomServerMsg・端末→ルーム RoomClientMsg）と
-// 型の付いた送り口（sendRoomServerMsg・sendRoomClientMsg）を足した（下）。店の常時接続（StoreFeedDO）の型はまだ無い
+// 型の付いた送り口（sendRoomServerMsg・sendRoomClientMsg）、店の常時接続（StoreFeedDO）から端末への型（FeedServerMsg）を足した（下）
 
 /** 送り先。画面の WebSocket と Worker の WebSocket の両方に当てはまる形だけ */
 export interface MsgSocket {
@@ -195,5 +195,26 @@ export function encodeRoomClientMsg(msg: RoomClientMsg): string {
 }
 /** 端末からルームへ送る。送れないときは投げる */
 export function sendRoomClientMsg(ws: MsgSocket, msg: RoomClientMsg): void {
+  sendMsg(ws, msg)
+}
+
+// ── 店の常時接続（StoreFeedDO・SYNC-2）から端末へ送るメッセージ（TS-001 段階3）─────────────────
+// 流すのは「変わった」という知らせだけ。端末からの生存確認は JSON でない 'ping'（DO は 'pong' を自動で返す）
+
+export type FeedServerMsg =
+  /** つながった。presence は在席を知らせる接続か（ログインした人の接続） */
+  | { type: 'hello', presence: boolean }
+  /** 変わったものの種類（tasks・rooms など）。端末はその種類を読み直す */
+  | { type: 'changed', kinds: string[] }
+
+/** 端末が受ける、店の常時接続からのメッセージ */
+export type ReceivedFeedServerMsg = Received<FeedServerMsg>
+
+/** 店の常時接続から送る文字列にする（同じ知らせを何台にも送るとき） */
+export function encodeFeedServerMsg(msg: FeedServerMsg): string {
+  return encodeMsg(msg)
+}
+/** 店の常時接続から1台へ送る。送れないときは投げる */
+export function sendFeedServerMsg(ws: MsgSocket, msg: FeedServerMsg): void {
   sendMsg(ws, msg)
 }

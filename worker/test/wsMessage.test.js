@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from 'vitest'
 import {
   encodeMsg, sendMsg, parseMsg, isRoomClientMsgType, encodeRoomClientMsg, sendRoomClientMsg, encodeRoomServerMsg, sendRoomServerMsg,
+  encodeFeedServerMsg, sendFeedServerMsg,
 } from '../../shared/wsMessage.js'
 
 describe('wsMessage', () => {
@@ -33,6 +34,10 @@ describe('wsMessage', () => {
     sendRoomServerMsg(ws, fromRoom)
     expect(ws.send.mock.calls).toEqual([[JSON.stringify(toRoom)], [JSON.stringify(fromRoom)]])
     expect(() => sendRoomServerMsg({ send: () => { throw new Error('closed') } }, { type: 'pong' })).toThrow('closed')
+    const feed = { type: 'changed', kinds: ['tasks'] }
+    expect(encodeFeedServerMsg(feed)).toBe(JSON.stringify(feed))
+    sendFeedServerMsg(ws, { type: 'hello', presence: true })
+    expect(ws.send).toHaveBeenLastCalledWith(JSON.stringify({ type: 'hello', presence: true }))
   })
 
   it('端末からルームへの種類: 知っている種類だけ（Object の名前・文字でない値は違う）', () => {
