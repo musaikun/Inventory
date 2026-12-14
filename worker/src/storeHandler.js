@@ -4,7 +4,7 @@ import { applyConfigPatch } from '../../shared/configPatch.js'
 import { readConfig, configWritePlan, configSplitMode } from './configStore.js'
 import { batchWithLog, _ledgerStmts } from './changeLog.js'
 import { inventoryLineStatements } from './inventoryLines.js'
-import { _now, clampClientMs } from './workerUtils.js'
+import { _now } from './workerUtils.js'
 import { securityEvent } from './securityLog.js'
 import {
   MAX_CONFIG_TOTAL_BYTES, MAX_LINES_PER_REQUEST, MAX_INGREDIENT_LEN, MAX_UNIT_LEN, MAX_SUPPLIER_LEN,
@@ -22,6 +22,7 @@ export {
   handleTasksGet, handleTaskUpsert, handleTaskMark, handleTaskNoteAdd, handleTaskNotesGet,
 } from './taskStore.js'
 export { handleRoomResult } from './resultView.js'
+export { handleInventoryGet, mergeInventoryPayload, clampInventoryTimes, handleInventoryPut } from './inventoryStore.js'
 export { handleOrdersGet, handleOrderCreate, handleOrderDelete } from './orderStore.js'
 export { handleMovementsGet, handleMovementCreate, handleMovementDelete } from './movementStore.js'
 import { _orderWrite } from './orderStore.js'
@@ -206,96 +207,6 @@ export async function handleConfigPut(db, code, body, { logFor = null } = {}) {
     `).bind(code, JSON.stringify(body), now).run()
   }
   return { ok: true }
-}
-
-// GET /store/:code/inventory
-export async function handleInventoryGet(db, code) {
-  const row = await db.prepare('SELECT inventory_json FROM store_inventory WHERE shop_code = ?').bind(code).first()
-  return row ? JSON.parse(row.inventory_json) : null
-}
-
-/**
- * 同じセッションの進行中在庫を品目ごとに合わせる（純粋関数）。
- *
- * 同じ店にログインしたブラウザ（同じ人の LINE のアプリ内ブラウザと Safari 等）は、
- * それぞれ自分の手元の在庫を送ってくる。以前は後から来たものが丸ごと置き換え、
- * 別のブラウザで入れた品目が D1 から消えていた（2026-10-30 実使用）。
- * 品目は updatedAt の新しい方を採る。removedAt（未入力に戻した時刻）より古い品目は落とす。
- * 別のセッション・セッション不明のときは従来どおり置き換える。
- */
-export function mergeInventoryPayload(prev, next, now = Date.now()) {
-  next = clampInventoryTimes(next, now)
-  prev = clampInventoryTimes(prev, now)   // 以前に入った未来の時刻も、ここで今に戻す
-  if (!prev || !next?.sessionId || prev.sessionId !== next.sessionId) return next
-  const removedAt = { ...(prev.removedAt ?? {}) }
-  for (const [k, at] of Object.entries(next.removedAt ?? {})) {
-    if (typeof at === 'number' && at > (removedAt[k] ?? 0)) removedAt[k] = at
-  }
-  const inventory = {}
-  for (const src of [prev.inventory ?? {}, next.inventory ?? {}]) {
-    for (const [k, v] of Object.entries(src)) {
-      if (!v || typeof v.qty !== 'number') continue
-      if (inventory[k] && (inventory[k].updatedAt ?? 0) > (v.updatedAt ?? 0)) continue
-      inventory[k] = v
-    }
-  }
-  for (const [k, at] of Object.entries(removedAt)) {
-    if (inventory[k] && (inventory[k].updatedAt ?? 0) < at) delete inventory[k]
-  }
-  // 品目の備考も品目ごとに新しい方（空にした備考は at つきの空文字で届く）
-  const notes = { ...(prev.notes ?? {}) }
-  for (const [k, v] of Object.entries(next.notes ?? {})) {
-    if (!v || typeof v.text !== 'string') continue
-    if (notes[k] && (notes[k].at ?? 0) > (v.at ?? 0)) continue
-    notes[k] = v
-  }
-  return {
-    ...next,
-    inventory,
-    removedAt,
-    notes,
-    savedAt: Math.max(prev.savedAt ?? 0, next.savedAt ?? 0),
-  }
-}
-
-/** 端末から来た時刻（品目ごとの updatedAt・removedAt・備考の at）の未来すぎる値を今に丸める（CLOCK-001） */
-export function clampInventoryTimes(p, now = Date.now()) {
-  if (!p || typeof p !== 'object') return p
-  const out = { ...p }
-  if (p.inventory && typeof p.inventory === 'object') {
-    out.inventory = {}
-    for (const [k, v] of Object.entries(p.inventory)) out.inventory[k] = v && typeof v === 'object' && 'updatedAt' in v ? { ...v, updatedAt: clampClientMs(v.updatedAt, now) } : v
-  }
-  if (p.removedAt && typeof p.removedAt === 'object') {
-    out.removedAt = {}
-    for (const [k, at] of Object.entries(p.removedAt)) out.removedAt[k] = typeof at === 'number' ? clampClientMs(at, now) : at
-  }
-  if (p.notes && typeof p.notes === 'object') {
-    out.notes = {}
-    for (const [k, v] of Object.entries(p.notes)) out.notes[k] = v && typeof v === 'object' && typeof v.at === 'number' ? { ...v, at: clampClientMs(v.at, now) } : v
-  }
-  if (typeof p.savedAt === 'number') out.savedAt = clampClientMs(p.savedAt, now)
-  return out
-}
-
-// PUT /store/:code/inventory
-// 読んで重ねて書く間に別の端末が書いたら、その分を消さないよう読み直して重ね直す（前に読んだ updated_at のままのときだけ書く）
-export async function handleInventoryPut(db, code, body) {
-  if (_tooLarge(body)) return { _status: 413, error: 'データサイズが大きすぎます' }
-  for (let attempt = 0; attempt < 4; attempt++) {
-    const row = await db.prepare('SELECT inventory_json, updated_at FROM store_inventory WHERE shop_code = ?').bind(code).first().catch(() => null)
-    let prev = null
-    try { prev = row ? JSON.parse(row.inventory_json) : null } catch (_) { prev = null }
-    const merged = mergeInventoryPayload(prev, body)
-    const now = _now()
-    const res = row
-      ? await db.prepare('UPDATE store_inventory SET inventory_json = ?, updated_at = ? WHERE shop_code = ? AND updated_at = ?')
-        .bind(JSON.stringify(merged), now, code, row.updated_at).run()
-      : await db.prepare('INSERT INTO store_inventory (shop_code, inventory_json, updated_at) VALUES (?, ?, ?) ON CONFLICT(shop_code) DO NOTHING')
-        .bind(code, JSON.stringify(merged), now).run()
-    if ((res?.meta?.changes ?? 0) > 0) return { ok: true }
-  }
-  return { _status: 409, code: 'inventory_busy', error: '保存が重なりました。少ししてからもう一度保存してください' }
 }
 
 // GET /store/:code/history

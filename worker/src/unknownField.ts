@@ -22,3 +22,20 @@ export const listOrThrow = (v: unknown): unknown[] => {
   if (Array.isArray(v)) return v
   throw new TypeError('v.map is not a function')
 }
+
+/** JS の a < b と同じ（JSON の値の範囲）。物・配列は文字に、真偽・null・undefined は数にしてから比べる。両方が文字なら文字の順 */
+export const lessThan = (a: unknown, b: unknown): boolean => {
+  const prim = (v: unknown): string | number => (typeof v === 'string' || typeof v === 'number' ? v : typeof v === 'object' && v !== null ? String(v) : Number(v))
+  const pa = prim(a), pb = prim(b)
+  if (typeof pa === 'string' && typeof pb === 'string') return pa < pb
+  return Number(pa) < Number(pb)
+}
+
+/** JS の { ...v } と同じ（自分の列挙できる項目を写す。null・undefined は {}・文字は1字ずつ）。__proto__ も自分の項目として写す */
+export const spreadOf = (v: unknown): Record<string, unknown> => Object.fromEntries(Object.entries(Object(v ?? {})))
+
+/** Object.entries(v) と同じ（null・undefined は投げる）。値は unknown */
+export const entriesOf = (v: unknown): [string, unknown][] => {
+  if (v == null) throw new TypeError('Cannot convert undefined or null to object')
+  return Object.entries(Object(v))
+}
