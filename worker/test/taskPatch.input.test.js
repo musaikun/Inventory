@@ -21,6 +21,13 @@ describe('taskPatch の崩れた入力', () => {
     expect(mergeTaskPatch(row, { changed: ['nope', 1, null, ['text']], text: 'x' }, NOW).body.text).toBe('x')
     expect(mergeTaskPatch(row, { changed: ['nope', 1, null], text: 'x' }, NOW).body.text).toBe('掃除')
   })
+  it('Object の項目の名前（constructor・toString・__proto__ など）も知らない名前として無視する（BUG-001。前は投げて 500）', () => {
+    for (const k of ['constructor', 'toString', '__proto__', 'hasOwnProperty', 'valueOf']) {
+      const r = mergeTaskPatch(row, { changed: [k, 'text'], text: 'x', [k]: 'y' }, NOW)
+      expect(r.body.text).toBe('x')
+      expect(Object.hasOwn(r.body, k)).toBe(false)
+    }
+  })
   it('送られた値が無ければ null。restore は true のときだけ・pushEndpoint は文字のときだけ', () => {
     const r = mergeTaskPatch(row, { changed: ['note'], restore: 'yes', pushEndpoint: 5 }, NOW).body
     expect(r.note).toBe(null)

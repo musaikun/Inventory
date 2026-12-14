@@ -96,8 +96,11 @@ export function mergeTaskPatch(
   const cur = taskRowToBody(row)
   const keys = new Set<string>()
   const changed = objField(body, 'changed')
-  // 項目の名前は文字にして引く（表の鍵はもともと文字に変わる）
-  for (const k of Array.isArray(changed) ? changed : []) for (const g of GROUPS[String(k)] ?? []) keys.add(g)
+  // 項目の名前は文字にして引く（表の鍵はもともと文字に変わる）。表が自分で持つ名前だけ（constructor などは知らない名前・BUG-001）
+  for (const k of Array.isArray(changed) ? changed : []) {
+    const name = String(k)
+    for (const g of Object.hasOwn(GROUPS, name) ? GROUPS[name] ?? [] : []) keys.add(g)
+  }
   const merged: Record<string, unknown> = { ...cur }
   for (const k of keys) merged[k] = objField(body, k) ?? null
   if (objField(body, 'restore') === true) { merged.restore = true; merged.deletedAt = null }
