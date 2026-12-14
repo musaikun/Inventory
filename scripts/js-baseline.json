@@ -276,7 +276,6 @@
   "app/src/utils/mapGetOrInsert.js",
   "app/src/utils/masterImportWarning.js",
   "app/src/utils/pdfGrid.js",
-  "app/src/utils/pdfTableParser.js",
   "app/src/utils/pdfjsOptions.js",
   "app/src/utils/planLimits.js",
   "app/src/utils/recentUnits.js",

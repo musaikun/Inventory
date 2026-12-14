@@ -11,7 +11,20 @@ const LEFT_SLACK = 12  // 右寄せ数値を左隣の列に取り込むための
 const SEC_SLACK = 6    // 段（セクション）境界の許容差
 
 // ヘッダ語 → フィールドの判定。順序＝優先度（品目コードが品目名より先、入数が数量より先）
-const HEADER_RULES = [
+/** 品目の項目。見出しの語から決める */
+export type PdfField = 'code' | 'packQty' | 'prevMonth' | 'category' | 'unit' | 'price' | 'qty' | 'name'
+/** PDF の文字トークン（読み方向の座標） */
+export interface PdfTextItem { text?: unknown, x: number, y: number }
+/** 列の指定（見本行で人がタップした列・保存済みのレシピ） */
+export interface PdfColumn { field: string, x: number }
+/** 読み取った品目 */
+export interface PdfProduct { name: string, unit: string, price: string, category: string, code: string, packQty: string, prevMonth: string }
+
+interface RowCell { text: string, x: number }
+interface Row { y: number, cells: RowCell[] }
+interface Section { xMin: number, xMax: number, columns: PdfColumn[] }
+
+const HEADER_RULES: readonly { field: PdfField, re: RegExp }[] = [
   { field: 'code',      re: /コード|ｺｰﾄﾞ|品番|code/i },
   { field: 'packQty',   re: /入数|入り数|入数量/i },
   { field: 'prevMonth', re: /前月|前回/i },
@@ -24,7 +37,7 @@ const HEADER_RULES = [
 
 const _norm = normText
 
-function _fieldOf(text) {
+function _fieldOf(text: unknown): PdfField | null {
   const t = _norm(text)
   if (!t) return null
   for (const rule of HEADER_RULES) if (rule.re.test(t)) return rule.field
@@ -32,13 +45,13 @@ function _fieldOf(text) {
 }
 
 // y でクラスタリングして行を作る（上→下）
-function _clusterRows(items) {
+function _clusterRows(items: readonly PdfTextItem[]): Row[] {
   const sorted = [...items]
     .map(i => ({ text: _norm(i.text), x: i.x, y: i.y }))
     .filter(i => i.text)
     .sort((a, b) => b.y - a.y || a.x - b.x)
-  const rows = []
-  let cur = null
+  const rows: Row[] = []
+  let cur: Row | null = null
   for (const it of sorted) {
     if (!cur || Math.abs(cur.y - it.y) > ROW_TOL) { cur = { y: it.y, cells: [] }; rows.push(cur) }
     cur.cells.push({ text: it.text, x: it.x })
@@ -48,12 +61,12 @@ function _clusterRows(items) {
 }
 
 // 認識できるヘッダ語が最も多い行をヘッダとみなす（最低2、name必須）
-function _findHeader(rows) {
-  let best = null
-  for (let i = 0; i < rows.length; i++) {
-    const cells = []
-    const seen = new Set()
-    for (const c of rows[i].cells) {
+function _findHeader(rows: readonly Row[]): { rowIndex: number, cells: PdfColumn[] } | null {
+  let best: { rowIndex: number, cells: PdfColumn[] } | null = null
+  for (const [i, row] of rows.entries()) {
+    const cells: PdfColumn[] = []
+    const seen = new Set<string>()
+    for (const c of row.cells) {
       const field = _fieldOf(c.text)
       // 同一セル内で1フィールド。ただし段組みでは同じfieldが複数x位置に出るので許容
       if (field) cells.push({ field, x: c.x })
@@ -67,14 +80,16 @@ function _findHeader(rows) {
 }
 
 // ヘッダセルを段（左右2列レイアウト等）に分割
-function _splitSections(headerCells) {
+// 見出しのセルは2つ以上ある（呼ぶ側の _findHeader・extractRows が確かめる）
+function _splitSections(headerCells: readonly PdfColumn[]): Section[] {
   const sorted = [...headerCells].sort((a, b) => a.x - b.x)
-  const anchorField = sorted[0].field
+  const anchorField = sorted[0]!.field
   const starts = sorted.filter(c => c.field === anchorField).map(c => c.x)
-  const sections = []
-  for (let i = 0; i < starts.length; i++) {
-    const xMin = starts[i] - SEC_SLACK
-    const xMax = i + 1 < starts.length ? starts[i + 1] - SEC_SLACK : Infinity
+  const sections: Section[] = []
+  for (const [i, start] of starts.entries()) {
+    const next = starts[i + 1]
+    const xMin = start - SEC_SLACK
+    const xMax = next !== undefined ? next - SEC_SLACK : Infinity
     const columns = sorted.filter(c => c.x >= xMin && c.x < xMax)
     if (columns.length >= 2) sections.push({ xMin, xMax, columns })
   }
@@ -82,15 +97,17 @@ function _splitSections(headerCells) {
 }
 
 // 1行のセル群を、その段の列（フィールド）へ割り当ててレコード化
-function _mapRow(cells, columns) {
+// 列は2つ以上ある（段は2列以上だけ作る）
+function _mapRow(cells: readonly RowCell[], columns: readonly PdfColumn[]): PdfProduct | null {
   const cols = [...columns].sort((a, b) => a.x - b.x)
   const bounds = cols.map(c => c.x - LEFT_SLACK)   // 右寄せ数値を左列に取り込む境界
-  const rec = {}
+  const rec: Record<string, string> = {}
   for (const cell of cells) {
     let idx = 0
-    for (let i = 0; i < bounds.length; i++) if (cell.x >= bounds[i]) idx = i
-    const field = cols[idx].field
-    rec[field] = rec[field] ? `${rec[field]} ${cell.text}` : cell.text
+    for (const [i, bound] of bounds.entries()) if (cell.x >= bound) idx = i
+    const field = cols[idx]!.field
+    const prev = rec[field]
+    rec[field] = prev ? `${prev} ${cell.text}` : cell.text
   }
   if (!rec.name) return null
   return {
@@ -118,12 +135,16 @@ function _mapRow(cells, columns) {
  *
  * @returns {Array<{name,unit,price,category,code,packQty,prevMonth}>}
  */
-export function extractRows(items, columns, { fromY = Infinity } = {}) {
+export function extractRows(
+  items: readonly PdfTextItem[] | null | undefined,
+  columns: readonly PdfColumn[] | null | undefined,
+  { fromY = Infinity }: { fromY?: number } = {},
+): PdfProduct[] {
   if (!Array.isArray(items) || !Array.isArray(columns) || columns.length < 2) return []
   if (!columns.some(c => c.field === 'name')) return []
   const rows = _clusterRows(items).filter(r => r.y <= fromY + ROW_TOL)
   const sections = _splitSections(columns)
-  const products = []
+  const products: PdfProduct[] = []
   for (const sec of sections) {
     for (const row of rows) {
       // 段が1つのときは左端より外のセルも今までどおり左の列へ寄せる
@@ -153,7 +174,7 @@ export function extractRows(items, columns, { fromY = Infinity } = {}) {
  * 読み方向は「y が右・x が下」なので、列軸は +y、行軸は -x（大きいほど上）になる。
  * 270度はその鏡像（90度ぶんは実測、270度は対称から導いた）。
  */
-export function toReadingCoords(x, y, rotate) {
+export function toReadingCoords(x: number, y: number, rotate: number | null | undefined): { x: number, y: number } {
   const r = ((rotate ?? 0) % 360 + 360) % 360
   if (r === 90)  return { x: y, y: -x }
   if (r === 270) return { x: -y, y: x }
@@ -164,14 +185,14 @@ export function toReadingCoords(x, y, rotate) {
  * 汎用テーブル解析。items = [{ text, x, y }]（rotate=0の読み方向座標）。
  * @returns {Array<{name,unit,price,category,code,packQty,prevMonth}>}
  */
-export function parseGenericTable(items) {
+export function parseGenericTable(items: readonly PdfTextItem[] | null | undefined): PdfProduct[] {
   if (!Array.isArray(items) || items.length < 6) return []
   const rows = _clusterRows(items)
   const header = _findHeader(rows)
   if (!header) return []
   const sections = _splitSections(header.cells)
   const dataRows = rows.slice(header.rowIndex + 1)
-  const products = []
+  const products: PdfProduct[] = []
   for (const sec of sections) {
     for (const row of dataRows) {
       const cells = row.cells.filter(c => c.x >= sec.xMin - 2 && c.x < sec.xMax)
