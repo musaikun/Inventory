@@ -5,6 +5,7 @@ import { HTTP_BASE, WS_BASE as WORKER_URL } from '../utils/api.js'
 import { shopCode } from './useStore.js'
 import { serverNow } from '../utils/clock.js'
 import { sendMsg, parseMsg } from '../../../shared/wsMessage.js'
+import { isRoomServerMsg } from './syncInbound.js'
 
 function _saveSession() {
   if (!state.roomCode || state.mode === 'idle') return
@@ -1049,8 +1050,7 @@ function _connect(code) {
     ws.onmessage = (e) => {
       if (connection !== _connectGeneration || _ws !== ws || state.mode === 'idle') return
       try {
-        const data = parseMsg(e.data)
-        if (data === undefined) return
+        const data = parseMsg(e.data); if (!isRoomServerMsg(data)) return   // 知っている種類だけ（syncInbound.ts。知らないものは今も何もしない）
         if (!settled) {
           if (data.type === 'joined') {
             settled = true
