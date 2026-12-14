@@ -101,7 +101,7 @@ const _run = (r: Pick<ChecklistRunRow, 'checklist_id' | 'run_date' | 'run_slot' 
 })
 
 /** 書いた人（ルーターが確かめた人） */
-interface Who { id?: string, name?: string }
+interface Who { id?: string, name?: string | null }
 /** POST /store/:code/checklists の本文（端末から・中身は確かめてから使う） */
 interface ChecklistBody {
   id?: unknown, name?: unknown, items?: unknown, repeat?: unknown, repeatDays?: unknown, startDate?: unknown, deletedAt?: unknown,

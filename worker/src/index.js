@@ -1,5 +1,5 @@
 import { RoomDO } from './RoomDO.js'
-import { handleTasksGet, handleTaskUpsert, handleTaskMark, handleTaskNoteAdd, handleTaskNotesGet, handleRoomResult, setDebugErrors } from './storeHandler.js'
+import { handleRoomResult, setDebugErrors } from './storeHandler.js'
 import { handleRegister, handleLogin, handleLogout, verifyAuth, verifyStoreAccess, handlePinChange, extractBearerToken } from './authHandler.js'
 import { handleAccountDelete } from './accountDeletion.js'
 import { handleImageGet, purgeShopImages } from './imageHandler.js'
@@ -10,24 +10,18 @@ import { normalizeErrors, safeRecordErrors } from './errorLog.js'
 import { handleErrorReport, handleOpsErrors } from './opsErrors.js'
 import { rejectReusedToken, rotateIfDue } from './tokenRotation.js'
 import { setConfigSplitMode } from './configStore.js'
-import { handleCron, notifyTaskAdded, notifyTaskAssigned, notifyStaffJoin } from './pushHandler.js'
-import { authContext, ctxCan } from './staffHandler.js'
-import { taskWriteCheck } from './taskWrite.js'
-import { mergeTaskPatch, taskRowToBody } from './taskPatch.js'
-import { taskChange, withUndoReason, logStatements } from './changeLog.js'
-import { handleChecklistsGet, handleChecklistUpsert, handleChecklistMark } from './checklistHandler.js'
-import { handleTemplatesGet, handleTemplateUpsert } from './templateHandler.js'
+import { handleCron, notifyStaffJoin } from './pushHandler.js'
 import { handleInviteInfo, handleStaffJoin, handleStaffPending, handleStaffLogin, handleMe } from './staffHandler.js'
 import { ACCOUNT_DELETION_INTERNAL_HEADER } from './constants.js'
 export { RoomDO }
 export { StoreFeedDO } from './StoreFeedDO.js'
 import { notifyFeed, feedKindsFor } from './StoreFeedDO.js'
 import { isAllowedOrigin, corsHeaders, jsonResponse, resultResponse } from './httpResponse.js'
-import { Pass, DB, route, storeRoute, dispatch } from './routeTable.js'
-import { _requireAuth, _requirePerm, _actor } from './routeGuards.js'
+import { Pass, DB, route, dispatch } from './routeTable.js'
 import { STORE_DATA_ROUTES } from './storeDataRoutes.js'
 import { STORE_STAFF_ROUTES } from './storeStaffRoutes.js'
 import { STORE_SESSION_ROUTES, STORE_SESSION_OP_ROUTES } from './storeSessionRoutes.js'
+import { STORE_TASK_ROUTES } from './storeTaskRoutes.js'
 export { isAllowedOrigin }
 
 
@@ -148,148 +142,7 @@ const STORE_ROUTES = [
 
   ...STORE_SESSION_ROUTES,
 
-  // GET/POST /store/:code/tasks … カレンダーのやること（要認証）
-  storeRoute('GET', '/tasks', async ({ request, env, url, origin, allowedOrigin, code }) => {
-    const deny = await _requireAuth(env.DB, request, code, origin, allowedOrigin)
-    if (deny) return deny
-    const ctxT = await authContext(env.DB, request)
-    return jsonResponse(await handleTasksGet(env.DB, code, url.searchParams.get('sinceDays'), { admin: !ctxT || !!ctxT.isAdmin }), 200, origin, allowedOrigin)
-  }),
-  storeRoute('POST', '/tasks', async ({ request, env, ctx, origin, allowedOrigin, code }) => {
-    const deny = await _requireAuth(env.DB, request, code, origin, allowedOrigin)
-    if (deny) return deny
-    let body = await request.json().catch(() => ({}))
-    // 済みを取り消した理由（任意・記録にだけ残す。業務の行には持たない・User 2026-12-07）
-    const undoReason = typeof body?.undoReason === 'string' ? body.undoReason.trim().slice(0, 200) : ''
-    const prevTask = typeof body?.id === 'string'
-      ? await env.DB.prepare(`SELECT id, deleted_at, assign_mode, assignee_id, assignee_name, body, task_date, due_time, created_by, created_by_id, created_at,
-          done_at, done_by, done_by_id, updated_at,
-          prev_done_at, prev_done_by_id, kind, visibility, progress, wait_note, deadline, steps_json, note, end_time, category FROM tasks WHERE id = ? AND shop_code = ?`).bind(body.id, code).first()
-      : null
-    // 変えたところだけ（SYNC-1）: 今の行に changed の項目だけを重ね、順番はサーバーの時刻で決める
-    let conflicts = []
-    const patched = !!prevTask && Array.isArray(body?.changed)
-    if (patched) ({ body, conflicts } = mergeTaskPatch(prevTask, body))
-    // 誰が（スタッフは本人・オーナーは 'owner'）。作った人・完了した人はサーバーが刻む
-    const who = await _actor(env.DB, request, code, { by: body?.createdBy })
-    let keepPrev = null
-    if (!prevTask) {
-      // 新しく作るのは「やることを作る」権限。「管理者だけ」のやることは管理者だけ
-      const denyP = await _requirePerm(env.DB, request, code, 'task.create', origin, allowedOrigin)
-      if (denyP) return denyP
-      if (body?.visibility === 'admins' && who.ctx && !who.admin) {
-        return jsonResponse({ code: 'task_forbidden', error: '「管理者だけ」にできるのは管理者だけです' }, 403, origin, allowedOrigin)
-      }
-    } else {
-      const r = taskWriteCheck(prevTask, body, who, ctxCan)
-      // 消されていたら、直していた端末に知らせられるように deleted を付ける
-      if (r.stale) return resultResponse({ ok: true, created: false, stale: true, ...(prevTask.deleted_at ? { deleted: true } : {}) }, origin, allowedOrigin)
-      if (r.deny) return jsonResponse({ code: 'task_forbidden', error: r.deny }, 403, origin, allowedOrigin)
-      keepPrev = r.keepPrev
-    }
-    if (who.ctx && body && typeof body === 'object') {
-      if (!prevTask) { body.createdBy = who.name; body.createdById = who.id }
-      if (body.doneAt && !prevTask?.done_at) { body.doneBy = who.name; body.doneById = who.id }
-    }
-    // 変更の記録（AUDIT-001）は本体と同じ batch で書く（DATA-001）
-    const prevBody = prevTask ? taskRowToBody(prevTask) : null
-    const result = await handleTaskUpsert(env.DB, code, body, keepPrev, {
-      logFor: (t, guard) => {
-        const ch = withUndoReason(taskChange(prevBody, t), undoReason)
-        return ch ? logStatements(env.DB, code, who, [{ target: 'task', targetId: t.id, ...ch }], undefined, guard) : []
-      },
-    })
-    // 新しく追加されたときだけ、他の端末へ通知（応答は待たせない）
-    const except = typeof body.pushEndpoint === 'string' ? body.pushEndpoint : ''
-    // イベント（やることではない出来事）は「やることを追加した」の通知を出さない（2026-11-11）
-    if (result?.created && result.task && result.task.category !== 'event') {
-      const job = notifyTaskAdded(env, code, result.task, except)
-        .catch(e => console.warn('[push] task notify failed:', e?.message ?? e))
-      if (ctx?.waitUntil) ctx.waitUntil(job)
-    }
-    // 担当の人になった（新しく作った・担当を変えた）ときは、その人の端末にだけ知らせる
-    const newlyAssigned = result?.task?.assign === 'person' && !result.stale && !result.task.deletedAt
-      && (result.created || (prevTask && (prevTask.assign_mode !== 'person' || prevTask.assignee_id !== result.task.assigneeId)))
-    if (newlyAssigned) {
-      const job = notifyTaskAssigned(env, code, result.task, except)
-        .catch(e => console.warn('[push] task assign notify failed:', e?.message ?? e))
-      if (ctx?.waitUntil) ctx.waitUntil(job)
-    }
-    const { task: _t, ...rest } = result ?? {}
-    // 重ねた結果を返す（端末は他の人の変更も含めた今の1件にそろえる）。同じところを先に直されていたら conflicts
-    if (patched && _t) return resultResponse({ ...rest, task: _t, ...(conflicts.length ? { conflicts } : {}) }, origin, allowedOrigin)
-    return resultResponse(rest, origin, allowedOrigin)
-  }),
-
-  // GET/POST /store/:code/tasks/:id/notes … 進行中のやることの経過（migration 0031・足していくだけ。書けるのは見える人なら誰でも）
-  storeRoute('GET|POST', /^\/tasks\/([\w-]{1,64})\/notes$/, async ({ request, env, origin, allowedOrigin, code }, taskNotes) => {
-    const deny = await _requireAuth(env.DB, request, code, origin, allowedOrigin)
-    if (deny) return deny
-    if (request.method === 'GET') {
-      const ctxN = await authContext(env.DB, request)
-      return resultResponse(await handleTaskNotesGet(env.DB, code, taskNotes[1], { admin: !ctxN || !!ctxN.isAdmin }), origin, allowedOrigin)
-    }
-    const body = await request.json().catch(() => ({}))
-    const who = await _actor(env.DB, request, code, body)
-    return resultResponse(await handleTaskNoteAdd(env.DB, code, taskNotes[1], body, who, { admin: !!who.admin || !who.ctx }), origin, allowedOrigin)
-  }),
-
-  // POST /store/:code/tasks/:id/mark … 「全員」のやることに自分の印（段 2-4。印は誰でも）
-  storeRoute('POST', /^\/tasks\/([\w-]{1,64})\/mark$/, async ({ request, env, origin, allowedOrigin, code }, taskMark) => {
-    const deny = await _requireAuth(env.DB, request, code, origin, allowedOrigin)
-    if (deny) return deny
-    const body = await request.json().catch(() => ({}))
-    const who = await _actor(env.DB, request, code, body)
-    const rm = await handleTaskMark(env.DB, code, taskMark[1], who, !!body?.done, {
-      admin: !!who.admin || !who.ctx,
-      logFor: ({ doneAt }, guard) => logStatements(env.DB, code, who, [{ target: 'task', targetId: taskMark[1], action: 'mark',
-        changes: { mark: [!body?.done, !!body?.done], ...(doneAt ? { doneAt: [null, doneAt] } : {}) } }], undefined, guard),
-    })
-    return resultResponse(rm, origin, allowedOrigin)
-  }),
-
-  // ルーティン（チェック表。User決定 2026-10-19・2026-10-22・migration 0030）。読むのは店の誰でも、作るのは「やることを作る」を持つ人、
-  // 直す・消すのは作った人と管理者（2026-11-05）、✓は誰でも（担当の人がいれば担当と管理者）
-  storeRoute('GET', '/checklists', async ({ request, env, url, origin, allowedOrigin, code }) => {
-    const deny = await _requireAuth(env.DB, request, code, origin, allowedOrigin)
-    if (deny) return deny
-    return resultResponse(await handleChecklistsGet(env.DB, code, url.searchParams.get('sinceDays')), origin, allowedOrigin)
-  }),
-  storeRoute('POST', '/checklists', async ({ request, env, origin, allowedOrigin, code }) => {
-    const deny = await _requireAuth(env.DB, request, code, origin, allowedOrigin)
-    if (deny) return deny
-    const body = await request.json().catch(() => ({}))
-    const who = await _actor(env.DB, request, code, { by: body?.createdBy, byId: body?.createdById })
-    // 作るのは「やることを作る」を持つ人（スタッフも・User決定 2026-11-05）。人が作ったものを直す・消すのは作った人と管理者
-    if (who.ctx && !who.admin && !ctxCan(who.ctx, 'task.create')) {
-      return jsonResponse({ code: 'checklist_forbidden', error: 'チェック表・ルーティンを作る権限がありません' }, 403, origin, allowedOrigin)
-    }
-    return resultResponse(await handleChecklistUpsert(env.DB, code, body, who, { admin: !!who.admin || !who.ctx }), origin, allowedOrigin)
-  }),
-  // やることのお気に入り（ひな形・migration 0035・2026-11-05）。読むのは店の誰でも、足すのは「やることを作る」を持つ人、直す・外すのは作った人と管理者
-  storeRoute('GET', '/templates', async ({ request, env, origin, allowedOrigin, code }) => {
-    const deny = await _requireAuth(env.DB, request, code, origin, allowedOrigin)
-    if (deny) return deny
-    return resultResponse(await handleTemplatesGet(env.DB, code), origin, allowedOrigin)
-  }),
-  storeRoute('POST', '/templates', async ({ request, env, origin, allowedOrigin, code }) => {
-    const deny = await _requireAuth(env.DB, request, code, origin, allowedOrigin)
-    if (deny) return deny
-    const body = await request.json().catch(() => ({}))
-    const who = await _actor(env.DB, request, code, { by: body?.createdBy, byId: body?.createdById })
-    if (who.ctx && !who.admin && !ctxCan(who.ctx, 'task.create')) {
-      return jsonResponse({ code: 'template_forbidden', error: 'お気に入りを足す権限がありません' }, 403, origin, allowedOrigin)
-    }
-    return resultResponse(await handleTemplateUpsert(env.DB, code, body, who, { admin: !!who.admin || !who.ctx }), origin, allowedOrigin)
-  }),
-  storeRoute('POST', /^\/checklists\/([\w-]{1,64})\/runs\/(\d{4}-\d{2}-\d{2})\/mark$/, async ({ request, env, origin, allowedOrigin, code }, clMark) => {
-    const deny = await _requireAuth(env.DB, request, code, origin, allowedOrigin)
-    if (deny) return deny
-    const body = await request.json().catch(() => ({}))
-    const who = await _actor(env.DB, request, code, body)
-    return resultResponse(await handleChecklistMark(env.DB, code, clMark[1], clMark[2], body, who, { admin: !!who.admin || !who.ctx }), origin, allowedOrigin)
-  }),
-
+  ...STORE_TASK_ROUTES,
   ...STORE_SESSION_OP_ROUTES,
 ]
 
