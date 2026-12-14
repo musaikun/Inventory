@@ -381,3 +381,15 @@ export interface OrderLineRow {
   created_at: string
   item_id: string | null
 }
+
+/** session_completions（0016・0053）。完了の確定（1セッション1行・指紋つき） */
+export interface SessionCompletionRow {
+  shop_code: string
+  session_id: string
+  fingerprint: string
+  type: string
+  taken_at: string | null
+  item_count: number
+  total_value: number | null
+  completed_at: string
+}
