@@ -34,7 +34,6 @@ ownerと回避策を付けてWeb公開後へ送れる候補です。正式なrel
 
 | ID | P | 状態 | 担当 | 対象 | 詳細 |
 |---|---:|---|---|---|---|
-| BUG-001 | P2 | 未着手 | 未割当 | やることの変更（`changed`）に Object の名前（`constructor` など）が来ると 500。taskPatch の `GROUPS[String(k)]` が Object の項目を引く（TS-001 で見つけた・移す前から） | [BUG-001.md](tasks/BUG-001.md) |
 | DOC-004 | P2 | 未着手 | 未割当 | 文書の再同期の残り。api-design・sync-spec・test-cases・README は DOC-006 で照合済み、privacy は業務データを追記（2026-12-10）。残り: test-cases にスタッフ・日誌の手動回帰を足すか、権限の無い端末が `GET /history` を呼ばないようにする（App。ログの雑音だけ） | [DOC-004.md](tasks/DOC-004.md) |
 | STD-001 | P2 | レビュー待ち | User | 開発基準の整備。フェーズ0（現状確認・過不足の洗い出し）済み。テストの基準は採用・実装済み（D-069: 関門を芯のテスト＋画面の最小確認に絞る・画面とWorkerの経路の突き合わせ・develop ＝ 本番）。AGENTS.md にも反映済み。ピンチ拡大の方針・standards の残りの章は User 判断待ち | [standards-gap-2026-12-06.md](standards-gap-2026-12-06.md) |
 | NFR-001 | P2 | レビュー待ち | User | 非機能要件の文書（`docs/non-functional.md`）。現状は実装から書いた。目標の数値など6点は User 判断待ち（文書末尾の一覧） | [non-functional.md](../non-functional.md) |
