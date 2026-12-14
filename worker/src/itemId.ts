@@ -17,14 +17,15 @@ export function itemIdMapJson(
   rows: Iterable<ItemRow>, shop: string,
   nameOf: (r: ItemRow) => unknown = r => r.item, hintOf: (r: ItemRow) => unknown = r => r.itemId,
 ): string {
-  const map: Record<string, string> = {}
+  // Map で持つ（{} だと constructor・__proto__ などの名前が Object の項目に当たって表に入らない・BUG-002）
+  const map = new Map<string, string>()
   for (const r of rows) {
     const n = nameOf(r)
-    if (typeof n !== 'string' || !n || map[n]) continue
+    if (typeof n !== 'string' || !n || map.has(n)) continue
     const h = hintOf(r)
-    map[n] = isItemId(h) ? h : itemIdFor(shop, n)
+    map.set(n, isItemId(h) ? h : itemIdFor(shop, n))
   }
-  return JSON.stringify(map)
+  return JSON.stringify(Object.fromEntries(map))
 }
 
 /** INSERT ... SELECT の SELECT リストで、名前の列から ID を引く式（bound parameter は1個） */
