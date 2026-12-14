@@ -13,7 +13,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { extractWorkerRoutes } from './check-api-contract.mjs'
-import { constantsFile, workerEntry } from './sourceFiles.mjs'
+import { constantsFile, workerEntry, workerRouteSource } from './sourceFiles.mjs'
 
 // URL の pathname は Windows で /C:/… になり日本語も %エンコードのまま残るので、fileURLToPath で直す（STD-001 §3-J）
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
@@ -140,7 +140,7 @@ for (const f of numFiles) {
 
 // ---- Worker の経路が api-design.md に載っているか（`POST /store/:code/xxx` の形。:code・{id} などの動く段は * として比べる）
 const workerRouter = workerEntry(root)
-const workerRoutes = extractWorkerRoutes(readFileSync(join(root, workerRouter), 'utf8'))
+const workerRoutes = extractWorkerRoutes(workerRouteSource(root))
 const apiDoc = readFileSync(join(root, 'docs/api-design.md'), 'utf8')
 const docShapes = []
 for (const m of apiDoc.matchAll(/`(?:[A-Z]+(?:\/[A-Z]+)*\s+)?(\/[^`\s]*)`/g)) {

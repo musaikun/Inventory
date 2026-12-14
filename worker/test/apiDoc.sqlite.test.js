@@ -11,13 +11,13 @@ import { createD1 } from './d1Harness.js'
 import worker from '../src/index.js'
 import { _hashPin } from '../src/credentials.js'
 import { workerRouteList, parseApiDocTable, docAuthClass } from '../../scripts/check-api-contract.mjs'
-import { workerEntry } from '../../scripts/sourceFiles.mjs'
+import { workerRouteSource } from '../../scripts/sourceFiles.mjs'
 
 const A = 'SHOPAA'
 const UUID = '11111111-1111-4111-8111-111111111111'
-// 入口は wrangler.toml の main から探す（.ts へ改名しても、上の import と同じファイルを文字で読む。TS-001 段階0a）
+// 入口は wrangler.toml の main から探し、入口が読む経路の表（*Routes）も読む（.ts へ改名・分割しても数え落とさない。TS-001 段階0a・REF-001）
 const REPO = fileURLToPath(new URL('../../', import.meta.url))
-const ROUTES = workerRouteList(readFileSync(new URL(workerEntry(REPO), new URL('../../', import.meta.url)), 'utf8'))
+const ROUTES = workerRouteList(workerRouteSource(REPO))
 const DOC = parseApiDocTable(readFileSync(new URL('../../docs/api-design.md', import.meta.url), 'utf8'))
 const METHODS = ['GET', 'POST', 'PUT', 'DELETE']
 const PIN = '000000'

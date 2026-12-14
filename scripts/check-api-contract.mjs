@@ -1,5 +1,5 @@
 // 画面とサーバーの約束（D-069）: 画面（app/src）が呼ぶ API の経路が、Worker の入口（worker/wrangler.toml の main。
-// 今は worker/src/index.js）にあるかを機械で突き合わせる。
+// 今は worker/src/index.js と、そこが読む経路の表 *Routes.ts）にあるかを機械で突き合わせる。
 //
 // なぜ要るか:
 //   2026-12-05、画面の deploy だけが不安定な test で止まっているあいだに、Worker から申し送りの
@@ -21,14 +21,14 @@
 //     wrangler.toml から探す（.js から .ts へ改名した前後の版どうしでも突き合わせられる。TS-001 段階0a）
 //   - Worker 側は入口の経路の表 `route('GET', '…' | /…/, …)`・`storeRoute(…)`（§16-9）。表にする前の版は
 //     `path === '…'`・`subpath === '…'`・`path.match(/…/)`・`subpath.match(/…/)`。
-//     経路は index.js に置く約束（docs/feature-checklist.md §5）
+//     経路は入口か、入口が読む経路の表（`from './xxxRoutes.js'`）に置く約束（docs/feature-checklist.md §5・REF-001）
 //
 // 落とし方: 画面が呼ぶのに Worker に無い経路が1つでもあれば非ゼロで終わる。
 import { execFileSync } from 'node:child_process'
 import { readFileSync, readdirSync, statSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { isSourceFile, workerEntry } from './sourceFiles.mjs'
+import { isSourceFile, workerEntry, workerRouteSource } from './sourceFiles.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const APP_DIR = 'app/src'
@@ -156,7 +156,7 @@ export function extractAppCalls(file, src) {
   return calls
 }
 
-// ── Worker 側: index.js の経路 ───────────────────────────────────────────────
+// ── Worker 側: 入口と経路の表の経路 ───────────────────────────────────────────────
 // 経路の正規表現（/^\/store\/([A-Z]{4,8})$/ の中身）を形にする。すべてを受ける形（.*）は経路でないので null
 export function regexToShape(source) {
   if (source.includes('.*')) return null
@@ -279,7 +279,7 @@ export function collect({ appRef, workerRef } = {}) {
     .filter((f) => isSourceFile(f) &&!f.includes('/test-stubs/'))
   const calls = files.flatMap((f) => extractAppCalls(f, readFile(f, appRef)))
   const router = workerEntry(ROOT, workerRef)
-  const routes = extractWorkerRoutes(readFile(router, workerRef))
+  const routes = extractWorkerRoutes(workerRouteSource(ROOT, workerRef))
   return { calls, routes, router, missing: findMissing(calls, routes) }
 }
 

@@ -6,7 +6,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { join, relative, sep } from 'node:path'
 import { tmpdir } from 'node:os'
 import { extractWorkerRoutes, workerRouteList } from '../check-api-contract.mjs'
-import { roomDoFile, workerEntry } from '../sourceFiles.mjs'
+import { roomDoFile, workerRouteSource } from '../sourceFiles.mjs'
 
 export const DATA_LEDGER = 'quality/data-cases.json'
 export const AUTHZ_LEDGER = 'quality/authz-cases.json'
@@ -31,7 +31,7 @@ export const REVOCATIONS = ['staff_stop', 'staff_delete', 'grants_reduce', 'logo
  * store_boundary は店の ID を URL に持つ経路（b: を付ける）。
  */
 export function authzExpected(root, ledger) {
-  const routes = extractWorkerRoutes(readFileSync(join(root, workerEntry(root)), 'utf8'))
+  const routes = extractWorkerRoutes(workerRouteSource(root))
   const types = [...readFileSync(join(root, roomDoFile(root)), 'utf8').matchAll(/^\s+case '(\w+)':/gm)].map((m) => `msg:${m[1]}`)
   const label = new Map(['read', 'websocket'].flatMap((s) => (ledger?.sections?.[s] ?? []).map((c) => [c.id, s])))
   const at = (s) => routes.filter((r) => (label.get(r) ?? 'write') === s)
@@ -142,7 +142,7 @@ export const bodyTitle = (shape) => `${shape} は上限を超えた本文を、�
 export const API_DOC_TEST = 'worker/test/apiDoc.sqlite.test.js'
 export const apiDocTitle = (shape) => `${shape} は api-design.md とメソッド・認可が合う`
 export function bodySections(root) {
-  const src = readFileSync(join(root, workerEntry(root)), 'utf8')
+  const src = workerRouteSource(root)
   const cases = (key, routes, file, title) => routes.map((s) => ({ id: `${key}:${s}`, tests: [{ file, title: title(s) }] }))
   return {
     body_limit: cases('body', extractWorkerRoutes(src), BODY_TEST, bodyTitle),

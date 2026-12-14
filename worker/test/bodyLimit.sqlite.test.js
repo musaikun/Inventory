@@ -4,19 +4,18 @@
  * scripts/health/ledgers.mjs が同じ経路の一覧と、この名前（BODY_TITLE）でテストの結果を読む。
  */
 import { describe, it, expect } from 'vitest'
-import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { createD1 } from './d1Harness.js'
 import worker from '../src/index.js'
 import { bodyLimitFor, DEFAULT_BODY_BYTES } from '../src/bodyLimit.js'
 import { MAX_SMALL_BODY_BYTES } from '../src/constants.js'
 import { extractWorkerRoutes } from '../../scripts/check-api-contract.mjs'
-import { workerEntry } from '../../scripts/sourceFiles.mjs'
+import { workerRouteSource } from '../../scripts/sourceFiles.mjs'
 
 const A = 'SHOPAA'
-// 入口は wrangler.toml の main から探す（.ts へ改名しても、上の import と同じファイルを文字で読む。TS-001 段階0a）
+// 入口は wrangler.toml の main から探し、入口が読む経路の表（*Routes）も読む（.ts へ改名・分割しても数え落とさない。TS-001 段階0a・REF-001）
 const REPO = fileURLToPath(new URL('../../', import.meta.url))
-const ROUTES = extractWorkerRoutes(readFileSync(new URL(workerEntry(REPO), new URL('../../', import.meta.url)), 'utf8'))
+const ROUTES = extractWorkerRoutes(workerRouteSource(REPO))
 const sample = (shape) => shape.replace(/^\/store\/\*/, `/store/${A}`).replace(/\*/g, 'x1')
 
 function setup() {
