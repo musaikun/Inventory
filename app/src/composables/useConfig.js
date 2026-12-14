@@ -17,7 +17,7 @@ import { createItemEditOps, DELETED_CAP } from './configItemEdit.js'
 import { createHiddenOps } from './configHidden.js'
 import { createImportOps, dropImportBackup, importUndoAvailable } from './configImport.js'
 import { createListOps } from './configList.js'
-import { table, names } from './configShape.js'
+import { table, names, slotNames } from './configShape.js'
 import {
   learnedAliases, masterDict, loadAliases, loadMaster, validateLearnedAliases, clearDictionaries,
   registerAlias,
@@ -182,11 +182,11 @@ function _assignConfigData(src) {
   config.replenishTargets = table(src.replenishTargets)
   config.images        = src.images && typeof src.images === 'object' && !Array.isArray(src.images) ? src.images : {}
   config.dictionary    = table(src.dictionary)
-  config.axisNames     = Array.isArray(src.axisNames) ? src.axisNames : ['', '']
+  config.axisNames     = slotNames(src.axisNames, ['', ''])
   config.tagsA         = _normTags(src.tagsA)
   config.tagsB         = _normTags(src.tagsB)
-  config.axisGroupsA   = Array.isArray(src.axisGroupsA) ? src.axisGroupsA : []
-  config.axisGroupsB   = Array.isArray(src.axisGroupsB) ? src.axisGroupsB : []
+  config.axisGroupsA   = names(src.axisGroupsA)
+  config.axisGroupsB   = names(src.axisGroupsB)
   // 以前は並び替えの操作で order そのものを書き換えていた。持っていない設定では、
   // 振り分け済みの軸に限り今の order を軸の並びとして引き継ぐ（見えている並びを変えない）
   const _seedAxisOrder = (v, tags) => Array.isArray(v) ? v.filter(n => typeof n === 'string')

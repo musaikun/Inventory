@@ -28,6 +28,13 @@ describe('読み込みの形', () => {
     expect(cfg.config.dictionary).toEqual({})
   })
 
+  it('軸の名前は位置を変えずに名前でない値を空に、分類先は名前の並びと同じ揃え方', () => {
+    applyRemoteConfig({ order: ['トマト'], axisNames: [null, '仕入先', 3], axisGroupsA: ['冷蔵', null, 2], axisGroupsB: 'x' })
+    expect(cfg.config.axisNames).toEqual(['', '仕入先', '3'])
+    expect(cfg.config.axisGroupsA).toEqual(['冷蔵', '2'])
+    expect(cfg.config.axisGroupsB).toEqual([])
+  })
+
   it('端末に保存した設定の手で足した品目も同じ揃え方', async () => {
     const { vi } = await import('vitest')
     localStorage.setItem(STORAGE_KEYS.config, JSON.stringify({ order: ['トマト'], manualItems: ['トマト', 5, null] }))

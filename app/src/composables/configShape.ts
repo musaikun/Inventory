@@ -21,3 +21,9 @@ export function names(v: unknown): string[] {
   }
   return out
 }
+
+/** 位置に意味のある名前の並び（軸の名前: 0=軸1・1=軸2）。外すと位置がずれるので、名前になれない値は空の名前にする */
+export function slotNames(v: unknown, fallback: string[]): string[] {
+  if (!Array.isArray(v)) return [...fallback]
+  return v.map(x => (typeof x === 'string' ? x : (typeof x === 'number' && Number.isFinite(x) ? String(x) : '')))
+}
