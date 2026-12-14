@@ -1,5 +1,5 @@
 {
-  "worker/src/storeHandler.js": 2564,
+  "worker/src/storeHandler.js": 2479,
   "app/src/components/AxisAssignFocus.vue": 2370,
   "app/src/components/InventoryTable.vue": 1888,
   "app/src/composables/useConfig.js": 1726,
