@@ -38,6 +38,11 @@ describe('useItemEdit', () => {
     expect(api.existingTagsA.value).toEqual(['冷蔵'])
   })
 
+  it('古いデータで分類が数でも候補を出せる（文字にする・空は出さない）', () => {
+    m.config.categories = { トマト: 5, なす: '野菜', 牛: null, 豚: '' }
+    expect(api.existingCategories.value).toEqual(['5', '野菜'])
+  })
+
   it('一覧に無い品目は編集を開かない', () => {
     api.startEditItem('牛')
     expect(api.itemEdit.value).toBe('')
