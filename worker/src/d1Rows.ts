@@ -393,3 +393,16 @@ export interface SessionCompletionRow {
   total_value: number | null
   completed_at: string
 }
+
+/** import_batch_requests（0015）。過去取込の要求台帳（店・バッチ・日付に1行・指紋つき） */
+export interface ImportBatchRequestRow {
+  shop_code: string
+  batch_id: string
+  import_date: string
+  fingerprint: string
+  session_id: string
+  item_count: number
+  total_value: number | null
+  replaced: number
+  created_at: string
+}

@@ -16,7 +16,6 @@
   "app/src/components/ChatModal.vue": 716,
   "app/src/components/SyncModal.vue": 703,
   "app/src/components/StockPage.vue": 696,
-  "worker/src/pastImport.js": 684,
   "app/src/components/ImportMapper.vue": 639,
   "app/src/components/TaskAddSheet.vue": 639,
   "app/src/composables/useHistory.js": 579,
