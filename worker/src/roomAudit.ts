@@ -163,11 +163,12 @@ export class RoomAuditLog {
   }
 
   /** ログインしていない端末は actorId に端末 ID そのものを送ってくる（useDeviceId の actorId()） */
-  async recordIdFor({ deviceId, deviceName, actorId }: { deviceId: string, deviceName: string, actorId?: unknown }): Promise<unknown> {
+  async recordIdFor({ deviceId, deviceName, actorId }: { deviceId: string, deviceName: string, actorId?: string }): Promise<string> {
     if (actorId && actorId !== deviceId) return actorId
     const name = deviceName.trim()
     if (!name) return deviceId
-    const map = ownTable(await this.state.storage.get(GUEST_ACTORS_KEY))
+    // 名前 → 端末 ID の表はこのルームだけが書く（下の put）
+    const map = ownTable(await this.state.storage.get<Record<string, string>>(GUEST_ACTORS_KEY))
     if (map[name]) return map[name]
     map[name] = deviceId
     await this.state.storage.put(GUEST_ACTORS_KEY, map)

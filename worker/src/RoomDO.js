@@ -1,18 +1,14 @@
 import { notifyFeed } from './StoreFeedDO.js'
 const FEED_THROTTLE_MS = 3000
-import {
-  ROOM_TTL_MS, MAX_PARTICIPANTS, WS_RATE_WINDOW_MS, WS_RATE_MAX_MSG, MAX_TOKEN_LEN, MAX_DEVICE_ID_LEN, MAX_DEVICE_NAME_LEN,
-  ACCOUNT_DELETION_INTERNAL_HEADER,
-} from './constants.js'
-import { securityEvent } from './securityLog.js'
-import { safeEqualText } from './safeCompare.js'
+import { ROOM_TTL_MS, WS_RATE_WINDOW_MS, WS_RATE_MAX_MSG, MAX_TOKEN_LEN, ACCOUNT_DELETION_INTERNAL_HEADER } from './constants.js'
 import { replyClose } from './wsClose.js'
 import { isJoined, isHost, noMoney, participantsOf, sendToJoined, sendPriceAware, stripPricesForGuest } from './roomPeers.js'
 import { isStoreProtected, hostSeesMoney, hostAuthOk } from './roomAuth.js'
+import { onJoin } from './roomJoin.js'
 import { onConfig, onUpdate, onRemove, onOrderUpdate, onOrderRemove, onNote, onRecountFlag } from './roomItemMsgs.js'
 import { onLeave, onDone, onUndone, onGuestsClosed, onDissolve, onRename, onSessionStart, onSessionEnd } from './roomSessionMsgs.js'
 import { onChatMessage, onChatDelete, onTyping, onConflictNotify, onConflictLock, onItemAddRequest, onItemAddResponse } from './roomChatMsgs.js'
-import { RoomAuditLog, AUDIT_PREFIX, REV_KEY } from './roomAudit.js'
+import { RoomAuditLog, AUDIT_PREFIX } from './roomAudit.js'
 import { canGrantHost, normalizeConfig, keepImagesFromPrevious } from './roomConfig.js'
 export { canGrantHost, normalizeConfig, keepImagesFromPrevious }
 import { encodeRoomServerMsg, sendRoomServerMsg, encodeRoomClientMsg, parseMsg } from '../../shared/wsMessage.js'
@@ -197,164 +193,7 @@ export class RoomDO {
     }
 
     switch (msg.type) {
-      case 'join': {
-        const deviceId   = String(msg.deviceId   ?? '').trim().slice(0, MAX_DEVICE_ID_LEN)
-        const deviceName = String(msg.deviceName ?? '').slice(0, MAX_DEVICE_NAME_LEN)
-        // 誰か（スタッフ ID・オーナーは 'owner'）。同じ人の別の端末を「名前が重なった」と断らないために使う
-        const actorId    = String(msg.actorId    ?? '').trim().slice(0, MAX_DEVICE_ID_LEN)
-        const role       = msg.role === 'host' ? 'host' : 'guest'
-
-        if (!deviceId) {
-          sendRoomServerMsg(ws, { type: 'error', code: 'invalid_device_id' })
-          ws.close(1008, 'Invalid device ID')
-          return
-        }
-
-        let isVerifiedHost = false
-        let newHostToken   = null   // 初回発行時のみ送り返す
-
-        if (role === 'host') {
-          const storedToken   = await this.state.storage.get('hostToken')
-          const providedToken = String(msg.hostToken ?? '').slice(0, MAX_TOKEN_LEN)
-
-          if (storedToken && await safeEqualText(providedToken, storedToken)) {
-            // 再接続: hostToken 一致（発行済みの能力トークン）→ 承認（D1照合は不要）
-            isVerifiedHost = true
-          } else {
-            // hostToken 不一致 or 未発行（初回・復旧）: ホスト権限の（再）発行判定。
-            // PIN設定店舗は D1 認証トークンの検証を必須にし、店舗コードを知るだけの
-            // 第三者がホスト不在時に乗っ取れる穴（監査 S-A）を塞ぐ。
-            const shopCode       = await this.state.storage.get('shopCode')
-            const protectedStore = await this._isStoreProtected(shopCode)
-            const authOk         = protectedStore
-              ? await this._hostAuthOk(shopCode, msg.authToken)
-              : false
-
-            const others = this.state.getWebSockets().filter(w => w !== ws && this._isJoined(w))
-            const sameDeviceHost  = others.some(w => {
-              const a = w.deserializeAttachment()
-              return a?.deviceId === deviceId && a?.isHost
-            })
-            const anyVerifiedHost = others.some(w => w.deserializeAttachment()?.isHost)
-
-            if (canGrantHost({ protectedStore, authOk, isEmpty: others.length === 0, sameDeviceHost, anyVerifiedHost })) {
-              const token = crypto.randomUUID()
-              await this.state.storage.put('hostToken', token)
-              isVerifiedHost = true
-              newHostToken   = token
-            } else {
-              securityEvent('room_host_auth_failed', { shop: shopCode, reason: protectedStore ? (authOk ? 'host_present' : 'no_valid_token') : 'host_present' })
-              sendRoomServerMsg(ws, { type: 'error', code: 'auth_failed' })
-              ws.close(1008, 'Host authentication failed')
-              return
-            }
-          }
-          await this.state.storage.put('initialized', true)
-        } else {
-          // ゲストのみ: セッションアクティブチェック
-          const isActive = await this.state.storage.get('isActive')
-          if (!isActive) {
-            sendRoomServerMsg(ws, { type: 'error', code: 'session_not_active' })
-            ws.close(1008, 'Session not active')
-            return
-          }
-          // まとめ役がゲストの受付を止めている（店のスタッフ＝ホストは入れる・2026-12-08）
-          if (await this.state.storage.get('guestsClosed')) {
-            sendRoomServerMsg(ws, { type: 'error', code: 'guests_closed' })
-            ws.close(1008, 'Guests closed')
-            return
-          }
-          // 招待リンク検証: 現在のセッションIDと一致する鍵を持つゲストのみ許可。
-          // 古いURL（別セッションID）や鍵なし参加（店舗コード手入力）は拒否する。
-          const sid = await this.state.storage.get('sessionId')
-          if (sid) {
-            const provided = String(msg.joinSessionId ?? '')
-            if (provided !== sid) {
-              sendRoomServerMsg(ws, { type: 'error', code: 'invalid_link' })
-              ws.close(1008, 'Invalid invite link')
-              return
-            }
-          }
-        }
-
-        const existingIds = new Set(
-          this.state.getWebSockets()
-            .filter(w => w !== ws && this._isJoined(w))
-            .map(w => w.deserializeAttachment()?.deviceId)
-            .filter(Boolean)
-        )
-        if (!existingIds.has(deviceId) && existingIds.size >= MAX_PARTICIPANTS) {
-          sendRoomServerMsg(ws, { type: 'error', code: 'room_full' })
-          ws.close(1008, 'Room full')
-          return
-        }
-
-        // 端末名重複チェック（同じ deviceId のセッション復帰は除外）。
-        // 同じ人（actorId が同じ＝オーナーのスマホと PC など）は同じ名前でよい（2026-10-14）
-        if (deviceName) {
-          const existingNames = new Set(
-            this.state.getWebSockets()
-              .filter(w => w !== ws && this._isJoined(w))
-              .filter(w => w.deserializeAttachment()?.deviceId !== deviceId)
-              .filter(w => !actorId || w.deserializeAttachment()?.actorId !== actorId)
-              .map(w => w.deserializeAttachment()?.deviceName)
-              .filter(Boolean)
-          )
-          if (existingNames.has(deviceName)) {
-            sendRoomServerMsg(ws, { type: 'error', code: 'name_taken' })
-            ws.close(1008, 'Name already taken')
-            return
-          }
-        }
-
-        // セッション復帰: 同じ deviceId の既存 WS を閉じる
-        // close() の後 webSocketClose コールバックは非同期で発火するため、
-        // その前に attachment を無効化して _getParticipants() からゾンビを即時除外する。
-        for (const existingWs of this.state.getWebSockets()) {
-          if (existingWs === ws) continue
-          const att = existingWs.deserializeAttachment()
-          if (this._isJoined(existingWs) && att?.deviceId === deviceId) {
-            try {
-              existingWs.serializeAttachment({ leftCleanly: true })  // deviceId を除去してゾンビを即時非表示
-              existingWs.close(1000, 'Session recovered')
-            } catch (_) {}
-          }
-        }
-
-        // 金額を見られないスタッフがホストのときは、ホストにも単価を渡さない（段 2-3 の money）。
-        // 判定はホストの join に毎回付く D1 トークン。ゲストはもとから単価を落としている。
-        const noMoney = isVerifiedHost && !(await this._hostSeesMoney(await this.state.storage.get('shopCode'), msg.authToken))
-        // 履歴に残す「誰が」。ログインしている人はその人の ID（端末やブラウザが変わっても1人）。
-        // ログインしていないゲストは、同じセッションで同じ名前なら前と同じ ID を使い回す。
-        // QR を読み直すたびに別のブラウザ（アプリ内ブラウザ等）で開かれ、端末 ID が変わるため（2026-10-30）
-        const recordId = await this._recordIdFor({ deviceId, deviceName, actorId })
-        ws.serializeAttachment({ joined: true, deviceId, deviceName, actorId: recordId, isHost: isVerifiedHost, ...(noMoney ? { noMoney: true } : {}) })
-
-        const [inventory, orders, recountFlags, config, messages, auditLog, isActive, sessionId, notes, rev, guestsClosed] = await Promise.all([
-          this.state.storage.get('inventory').then(v => v ?? {}),
-          this.state.storage.get('orders').then(v => v ?? {}),
-          this.state.storage.get('recountFlags').then(v => v ?? {}),
-          this.state.storage.get('config').then(v => v ?? null),
-          this.state.storage.get('messages').then(v => v ?? []),
-          this._readAudit(),
-          this.state.storage.get('isActive').then(v => v ?? false),
-          this.state.storage.get('sessionId').then(v => v ?? ''),
-          this.state.storage.get('notes').then(v => v ?? {}),
-          this.state.storage.get(REV_KEY).then(v => v ?? 0),
-          this.state.storage.get('guestsClosed').then(v => !!v),
-        ])
-        const participants = this._getParticipants()
-
-        const joinedMsg = {
-          type: 'joined', inventory, orders, recountFlags, notes, config, participants, messages, auditLog,
-          isSessionActive: isActive, sessionId, actorId: recordId, rev, guestsClosed,
-          ...(newHostToken ? { hostToken: newHostToken } : {}),
-        }
-        // ゲストには単価を渡さない（S-G）。ホスト検証済みで金額を見られる人だけ全量。
-        sendRoomServerMsg(ws, isVerifiedHost && !noMoney ? joinedMsg : this._stripPricesForGuest(joinedMsg))
-        this._broadcast({ type: 'participants', list: this._getParticipants() }, ws)
-        break
-      }
+      case 'join': return onJoin(this, ws, msg)
 
       case 'config': return onConfig(this, ws, msg)
 

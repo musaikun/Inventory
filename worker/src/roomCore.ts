@@ -16,7 +16,7 @@ export interface RoomCore {
   _clearAudit(): Promise<void>
   _readAudit(): Promise<unknown[]>
   _flushD1(): Promise<boolean>
-  _recordIdFor(who: { deviceId: string, deviceName: string, actorId?: unknown }): Promise<unknown>
+  _recordIdFor(who: { deviceId: string, deviceName: string, actorId?: string }): Promise<string>
   _isStoreProtected(shopCode: unknown): Promise<boolean>
   _hostSeesMoney(shopCode: unknown, rawToken: unknown): Promise<boolean>
   _hostAuthOk(shopCode: unknown, rawToken: unknown): Promise<boolean>
