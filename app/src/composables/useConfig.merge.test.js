@@ -53,6 +53,15 @@ describe('品目の統合', () => {
     expect(cfg.mergeItems({ keep: 'トマト', drop: 'なす' })).toEqual({ ok: false, reason: 'unit' })
   })
 
+  it('古いデータで分類が数でも、名前を変える統合で落ちない', () => {
+    cfg.config.categories['トマト'] = 5
+    cfg.config.prices['トマト'] = '120'
+    const r = cfg.mergeItems({ keep: 'トマト', drop: 'とまと', name: 'ミニトマト' })
+    expect(r.ok).toBe(true)
+    expect(cfg.config.categories['ミニトマト']).toBe('5')
+    expect(cfg.config.prices['ミニトマト']).toBe(120)
+  })
+
   it('元に戻すと2つに分かれる', () => {
     const r = cfg.mergeItems({ keep: 'トマト', drop: 'とまと' })
     expect(cfg.undoMerge(r.undo)).toBe(true)

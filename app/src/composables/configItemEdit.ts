@@ -44,6 +44,11 @@ export interface ItemEditDeps {
   addingSession: () => string | null
 }
 
+// 表の値を品目の追加・名前の変更へ渡すときの形。古いデータの値（数の分類・文字の単価など）は確かめずに入っているので、
+// 文字は文字に、単価は数にしてから渡す（そのまま渡すと .trim() で落ちる）
+function _priceArg(v: unknown): number | null { return v == null ? null : Number(v) }
+function _textArg(v: unknown): string | null { return v == null ? null : String(v) }
+
 export function createItemEditOps({ config, save: _save, serialize: _serializeConfigData, assign: _assignConfigData, itemIdOf, addingSession }: ItemEditDeps) {
   /**
    * 1品目を品目リストの決まった位置へ置き直す（手で追加・編集したとき。User指示 2026-10-02）。
@@ -132,7 +137,7 @@ export function createItemEditOps({ config, save: _save, serialize: _serializeCo
     if (dropId !== keepId) aliases[dropId] = keepId
     config.itemAliases = aliases
     config.order = config.order.filter(n => n !== drop)
-    if (newName !== keep) updateConfigItem(keep, newName === drop ? drop : newName, config.prices[keep] ?? null, config.categories[keep] ?? '', undefined)
+    if (newName !== keep) updateConfigItem(keep, newName === drop ? drop : newName, _priceArg(config.prices[keep]), _textArg(config.categories[keep]) ?? '', undefined)
     _save()
     return { ok: true, keep: newName, undo: before }
   }
@@ -354,7 +359,7 @@ export function createItemEditOps({ config, save: _save, serialize: _serializeCo
     let n = 0
     for (const r of list ?? []) {
       if (!r?.name || config.order.includes(r.name)) continue
-      if (!addItem(r.name, r.price, r.category, r.unit, r.code)) continue
+      if (!addItem(r.name, _priceArg(r.price), _textArg(r.category), _textArg(r.unit), _textArg(r.code))) continue
       if (r.lot != null) config.lotSizes[r.name] = r.lot
       if (r.image) config.images[r.name] = r.image
       if (r.tagsA) config.tagsA[r.name] = r.tagsA
