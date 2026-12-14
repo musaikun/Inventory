@@ -367,10 +367,37 @@ export function createItemEditOps({ config, save: _save, serialize: _serializeCo
     return n
   }
 
+  // 変更の記録から前の値へ戻す（「この変更を戻す」・services/changeUndo.js の計画）。保存は1回
+  // fields: { units|prices|categories|codes|lotSizes|reorderPoints|replenishTargets: 前の値（null は外す） }
+  const REVERT_NUM = ['prices', 'reorderPoints', 'replenishTargets'] as const
+  const REVERT_KEYS = ['units', 'categories', 'codes', 'lotSizes', ...REVERT_NUM] as const
+  const _isRevertKey = (k: string): k is typeof REVERT_KEYS[number] => REVERT_KEYS.some(x => x === k)
+  const _isRevertNum = (k: string): k is typeof REVERT_NUM[number] => REVERT_NUM.some(x => x === k)
+  function revertItemFields(name: string, fields: Record<string, unknown> = {}, hidden?: boolean): boolean {
+    if (!config.order.includes(name)) return false
+    for (const [k, v] of Object.entries(fields)) {
+      if (!_isRevertKey(k)) continue
+      if (!config[k] || typeof config[k] !== 'object') config[k] = {}
+      const m: Record<string, unknown> = config[k]
+      const n = Number(v)
+      if (v === null || v === undefined || v === '') delete m[name]
+      else if (_isRevertNum(k)) { if (Number.isFinite(n)) m[name] = n; else continue }
+      else m[name] = k === 'lotSizes' ? String(v) : v
+      if (k === 'categories') _placeItem(name)
+    }
+    if (hidden === true && !config.hiddenItems.includes(name)) { config.hiddenItems.push(name); config.hiddenAt[name] = serverIso() }
+    if (hidden === false) {
+      config.hiddenItems = config.hiddenItems.filter(n => n !== name)
+      config.hiddenAuto = config.hiddenAuto.filter(n => n !== name)
+      delete config.hiddenAt[name]
+    }
+    _save()
+    return true
+  }
+
   return {
-    placeItem: _placeItem,
     addItem, mergeItems, undoMerge, markNotDuplicate, updateConfigItem,
     setItemImage, setReorderPoint, setReplenishTarget, setItemPack, patchItem, dropImportExcluded, setItemExtras, setItemCategory,
-    removeConfigItem, removeItemsAddedIn, restoreAddedItems,
+    removeConfigItem, removeItemsAddedIn, restoreAddedItems, revertItemFields,
   }
 }

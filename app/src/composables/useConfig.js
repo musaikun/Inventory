@@ -19,6 +19,7 @@ import { expandConfigItems } from '../services/configItems.js'
 import { setItemKeyResolver, bumpItemKeys } from '../utils/lineIndex.js'
 import { createAxisOps, AXIS_NAME_MAX, ROUTE } from './configAxis.js'
 import { createItemEditOps, DELETED_CAP } from './configItemEdit.js'
+import { createHiddenOps } from './configHidden.js'
 import {
   parseItemCSV,
   parseMappedCSV,
@@ -558,11 +559,15 @@ export function useConfig() {
     setRouteMore, moveAxisToRoute,
   } = _axis
   const {
-    placeItem: _placeItem,
     addItem, mergeItems, undoMerge, markNotDuplicate, updateConfigItem,
     setItemImage, setReorderPoint, setReplenishTarget, setItemPack, patchItem, dropImportExcluded, setItemExtras, setItemCategory,
-    removeConfigItem, removeItemsAddedIn, restoreAddedItems,
+    removeConfigItem, removeItemsAddedIn, restoreAddedItems, revertItemFields,
   } = _items
+  // 隠す・戻す・非表示の候補（composables/configHidden.ts。数は呼ぶたびに作る）
+  const {
+    hiddenSet, activeItemCount, hideCandidateCount,
+    hideItem, hideItems, unhideItems, unhideItem, markHideCandidate, unmarkHideCandidates,
+  } = createHiddenOps({ config, save: _save })
 
   /** 品目選択時にサイレント自動登録（learnedAliases + masterDict の両方に書く）*/
   function registerAlias(searchTerm, canonical) {
@@ -865,95 +870,6 @@ export function useConfig() {
     return { bytes: _configBytes.value, percent: Math.round(ratio * 100), warn: ratio >= CONFIG_WARN_RATIO }
   })
   const learnedAliasCount = computed(() => Object.keys(learnedAliases).length)
-
-  // ── 手動非表示 ────────────────────────────────────────────────────────────────
-  const hiddenSet = computed(() => new Set(config.hiddenItems))
-  // 非表示を除いた実効品目数（ホーム進捗の分母用）
-  const activeItemCount = computed(() => config.order.reduce((n, i) => n + (hiddenSet.value.has(i) ? 0 : 1), 0))
-
-  function hideItem(name, auto = false) {
-    if (!name) return
-    if (!config.hiddenItems.includes(name)) config.hiddenItems.push(name)
-    if (auto) { if (!config.hiddenAuto.includes(name)) config.hiddenAuto.push(name) }
-    else      { const j = config.hiddenAuto.indexOf(name); if (j >= 0) config.hiddenAuto.splice(j, 1) }
-    // いつ隠したか。非表示は引き切った左スワイプで確認なしに決まるので、誤操作に
-    // 気づいた人が一覧で「直前に隠したもの」から辿れるように時刻を残す。
-    // 隠し直したときは新しい時刻で上書きする（一覧の先頭へ来る）。
-    config.hiddenAt[name] = serverIso()
-    delete config.hideCandidates[name]
-    _save()
-  }
-  // まとめて隠す・戻す（保存は1回）
-  function hideItems(names) {
-    const now = serverIso()
-    const hidden = new Set(config.hiddenItems)
-    let n = 0
-    for (const name of names ?? []) {
-      if (!name) continue
-      if (!hidden.has(name)) { config.hiddenItems.push(name); hidden.add(name) }
-      const j = config.hiddenAuto.indexOf(name); if (j >= 0) config.hiddenAuto.splice(j, 1)
-      config.hiddenAt[name] = now; delete config.hideCandidates[name]; n++
-    }
-    if (n) _save()
-    return n
-  }
-  function unhideItems(names) {
-    const drop = new Set(names ?? [])
-    if (!drop.size) return 0
-    const before = config.hiddenItems.length + config.hiddenAuto.length
-    config.hiddenItems = config.hiddenItems.filter(n => !drop.has(n))
-    config.hiddenAuto = config.hiddenAuto.filter(n => !drop.has(n))
-    for (const n of drop) delete config.hiddenAt[n]
-    const changed = before - config.hiddenItems.length - config.hiddenAuto.length
-    if (changed) _save()
-    return changed
-  }
-  // 変更の記録から前の値へ戻す（「この変更を戻す」・services/changeUndo.js の計画）。保存は1回
-  // fields: { units|prices|categories|codes|lotSizes|reorderPoints|replenishTargets: 前の値（null は外す） }
-  function revertItemFields(name, fields = {}, hidden) {
-    if (!config.order.includes(name)) return false
-    const NUM = ['prices', 'reorderPoints', 'replenishTargets']
-    for (const [k, v] of Object.entries(fields)) {
-      if (!['units', 'categories', 'codes', 'lotSizes', ...NUM].includes(k)) continue
-      if (!config[k] || typeof config[k] !== 'object') config[k] = {}
-      const n = Number(v)
-      if (v === null || v === undefined || v === '') delete config[k][name]
-      else if (NUM.includes(k)) { if (Number.isFinite(n)) config[k][name] = n; else continue }
-      else config[k][name] = k === 'lotSizes' ? String(v) : v
-      if (k === 'categories') _placeItem(name)
-    }
-    if (hidden === true && !config.hiddenItems.includes(name)) { config.hiddenItems.push(name); config.hiddenAt[name] = serverIso() }
-    if (hidden === false) {
-      config.hiddenItems = config.hiddenItems.filter(n => n !== name)
-      config.hiddenAuto = config.hiddenAuto.filter(n => n !== name)
-      delete config.hiddenAt[name]
-    }
-    _save()
-    return true
-  }
-  // ── 非表示の候補（D-067）──
-  const hideCandidateCount = computed(() => config.order.reduce((n, i) => n + (config.hideCandidates[i] && !hiddenSet.value.has(i) ? 1 : 0), 0))
-  function markHideCandidate(name, by = '') {
-    if (!config.order.includes(name) || config.hideCandidates[name]) return false
-    config.hideCandidates[name] = { by, at: serverIso() }
-    _save()
-    return true
-  }
-  function unmarkHideCandidates(names) {
-    let n = 0
-    for (const name of names ?? []) if (config.hideCandidates[name]) { delete config.hideCandidates[name]; n++ }
-    if (n) _save()
-    return n
-  }
-  function unhideItem(name) {
-    const i = config.hiddenItems.indexOf(name)
-    const j = config.hiddenAuto.indexOf(name)
-    if (i < 0 && j < 0) return
-    if (i >= 0) config.hiddenItems.splice(i, 1)
-    if (j >= 0) config.hiddenAuto.splice(j, 1)
-    delete config.hiddenAt[name]
-    _save()
-  }
 
   return {
     config,
