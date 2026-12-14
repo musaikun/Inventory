@@ -2,18 +2,19 @@ import { notifyFeed } from './StoreFeedDO.js'
 const FEED_THROTTLE_MS = 3000
 import {
   ROOM_TTL_MS, MAX_PARTICIPANTS, WS_RATE_WINDOW_MS, WS_RATE_MAX_MSG, MAX_TOKEN_LEN, MAX_DEVICE_ID_LEN, MAX_DEVICE_NAME_LEN,
-  MAX_INGREDIENT_LEN, MAX_UNIT_LEN, MAX_ORDER_QTY, ACCOUNT_DELETION_INTERNAL_HEADER,
+  MAX_UNIT_LEN, MAX_ORDER_QTY, ACCOUNT_DELETION_INTERNAL_HEADER,
 } from './constants.js'
 import { securityEvent } from './securityLog.js'
 import { clampClientMs } from './workerUtils.js'
 import { safeEqualText } from './safeCompare.js'
 import { replyClose } from './wsClose.js'
 import { ownTable } from './ownTable.js'
-import { actorOf, isJoined, isHost, noMoney, participantsOf, sendToJoined, sendPriceAware, stripPricesForGuest } from './roomPeers.js'
+import { isJoined, isHost, noMoney, participantsOf, sendToJoined, sendPriceAware, stripPricesForGuest } from './roomPeers.js'
 import { isStoreProtected, hostSeesMoney, hostAuthOk } from './roomAuth.js'
+import { onConfig, onUpdate, onRemove, onOrderUpdate, onOrderRemove, onNote, onRecountFlag } from './roomItemMsgs.js'
 import { onChatMessage, onChatDelete, onTyping, onConflictNotify, onConflictLock, onItemAddRequest, onItemAddResponse } from './roomChatMsgs.js'
 import { RoomAuditLog, AUDIT_PREFIX, GUEST_ACTORS_KEY, REV_KEY } from './roomAudit.js'
-import { MAX_NOTE_LEN, normNotes, canGrantHost, normalizeConfig, keepImagesFromPrevious } from './roomConfig.js'
+import { normNotes, canGrantHost, normalizeConfig, keepImagesFromPrevious } from './roomConfig.js'
 export { canGrantHost, normalizeConfig, keepImagesFromPrevious }
 import { encodeRoomServerMsg, sendRoomServerMsg, encodeRoomClientMsg, parseMsg } from '../../shared/wsMessage.js'
 
@@ -356,227 +357,19 @@ export class RoomDO {
         break
       }
 
-      case 'config': {
-        if (!this._isHost(ws)) return
-        if (!Array.isArray(msg.order)) return
-        const prevCfg = await this.state.storage.get('config')
-        const stored = keepImagesFromPrevious(normalizeConfig(msg), msg, prevCfg)   // 軸・非表示等を含む全フィールドを保存/中継
-        // 金額を見られないホストの端末は単価を持っていない。送られた単価は採らず、前の値を残す
-        if (this._noMoney(ws)) stored.prices = { ...(prevCfg?.prices ?? {}) }
-        await this.state.storage.put('config', stored)
-        // ゲスト全員に品目リスト更新を通知（ゲストには prices を落とす・S-G）
-        this._broadcastPriceAware({ type: 'config_update', ...stored }, ws)
-        break
-      }
+      case 'config': return onConfig(this, ws, msg)
 
-      case 'update': {
-        const { ingredient, qty, unit, enteredBy, isAdd } = msg
-        if (!ingredient || typeof qty !== 'number') return
-        if (String(ingredient).length > MAX_INGREDIENT_LEN) return
+      case 'update': return onUpdate(this, ws, msg)
 
-        const inventory = ownTable(await this.state.storage.get('inventory'))
+      case 'remove': return onRemove(this, ws, msg)
 
-        const prev = inventory[ingredient]
-        const prevQty = prev?.qty ?? null
-        let action
-        if (prevQty === null) {
-          action = 'new'
-        } else if (isAdd) {
-          action = 'add'
-        } else {
-          action = 'overwrite'
-        }
-        const delta = action === 'add' ? qty - (prevQty ?? 0) : qty
+      case 'order_update': return onOrderUpdate(this, ws, msg)
 
-        const rev = await this._nextRev()
-        inventory[ingredient] = {
-          qty,
-          unit:      unit      ?? '',
-          enteredBy: String(enteredBy ?? '').slice(0, MAX_DEVICE_NAME_LEN),
-          updatedAt: Date.now(),
-          rev,
-        }
+      case 'order_remove': return onOrderRemove(this, ws, msg)
 
-        const att = ws.deserializeAttachment() ?? {}
-        const entry = await this._appendAudit({
-          ingredient,
-          action,
-          delta,
-          totalQty:    qty,
-          unit:        unit ?? '',
-          enteredBy:   String(enteredBy ?? '').slice(0, MAX_DEVICE_NAME_LEN),
-          enteredById: actorOf(att),
-        })
+      case 'note': return onNote(this, ws, msg)
 
-        await this.state.storage.put('inventory', inventory)
-
-        const { deviceId } = att
-        this._broadcast({ type: 'audit_entry', entry })
-        this._broadcast(
-          { type: 'update', ingredient, qty, unit: unit ?? '', enteredBy: enteredBy ?? '', fromDeviceId: deviceId, rev },
-          ws,
-        )
-        // 送った本人には update を返さないので、版だけ知らせる（SYNC-005）
-        try { sendRoomServerMsg(ws, { type: 'rev', rev }) } catch (_) {}
-        break
-      }
-
-      case 'remove': {
-        const { ingredient } = msg
-        if (!ingredient || String(ingredient).length > MAX_INGREDIENT_LEN) return
-
-        const inventory = ownTable(await this.state.storage.get('inventory'))
-
-        const prev = inventory[ingredient]
-        if (prev) {
-          const att = ws.deserializeAttachment() ?? {}
-          const entry = await this._appendAudit({
-            ingredient,
-            action:      'remove',
-            delta:       -(prev.qty ?? 0),
-            totalQty:    0,
-            unit:        prev.unit ?? '',
-            enteredBy:   att.deviceName ?? '',
-            enteredById: actorOf(att),
-          })
-          this._broadcast({ type: 'audit_entry', entry })
-        }
-
-        delete inventory[ingredient]
-        const rev = await this._nextRev()
-        await this.state.storage.put('inventory', inventory)
-
-        const { deviceId } = ws.deserializeAttachment() ?? {}
-        this._broadcast({ type: 'remove', ingredient, fromDeviceId: deviceId, rev }, ws)
-        try { sendRoomServerMsg(ws, { type: 'rev', rev }) } catch (_) {}
-        break
-      }
-
-      // ── 発注数の同期（発注ルーム専用・在庫の update とは別マップ 'orders'）──────
-      case 'order_update': {
-        const { ingredient, orderQty, unit, lot, enteredBy } = msg
-        if (!ingredient || typeof orderQty !== 'number') return
-        if (String(ingredient).length > MAX_INGREDIENT_LEN) return
-        // 有限・上限ガード（R2-05）。0以下は「取り消し」で防御的に無視、Infinity/巨大値も弾く
-        // （JSON化で null 化して壊れるのを防ぐ）。取り消しは order_remove を使う想定。
-        if (!Number.isFinite(orderQty) || orderQty <= 0 || orderQty > MAX_ORDER_QTY) return
-
-        const orders = ownTable(await this.state.storage.get('orders'))
-
-        const att      = ws.deserializeAttachment() ?? {}
-        const cleanBy  = String(enteredBy ?? att.deviceName ?? '').slice(0, MAX_DEVICE_NAME_LEN)
-        const cleanUnit = String(unit ?? '').slice(0, MAX_UNIT_LEN)
-        const cleanLot  = Number.isFinite(Number(lot)) && Number(lot) > 0 ? Number(lot) : 1
-
-        orders[ingredient] = {
-          orderQty,
-          unit:        cleanUnit,
-          lot:         cleanLot,
-          enteredBy:   cleanBy,
-          enteredById: actorOf(att),
-          updatedAt:   Date.now(),
-        }
-
-        const entry = await this._appendAudit({
-          ingredient,
-          action:      'order_set',
-          delta:       0,
-          totalQty:    orderQty,
-          unit:        cleanUnit,
-          enteredBy:   cleanBy,
-          enteredById: actorOf(att),
-        })
-
-        await this.state.storage.put('orders', orders)
-
-        this._broadcast({ type: 'audit_entry', entry })
-        this._broadcast(
-          { type: 'order_update', ingredient, orderQty, unit: cleanUnit, lot: cleanLot, enteredBy: cleanBy, fromDeviceId: att.deviceId ?? '' },
-          ws,
-        )
-        break
-      }
-
-      case 'order_remove': {
-        const { ingredient } = msg
-        if (!ingredient || String(ingredient).length > MAX_INGREDIENT_LEN) return
-
-        const orders = ownTable(await this.state.storage.get('orders'))
-
-        const att  = ws.deserializeAttachment() ?? {}
-        const prev = orders[ingredient]
-        if (prev) {
-          const entry = await this._appendAudit({
-            ingredient,
-            action:      'order_clear',
-            delta:       0,
-            totalQty:    0,
-            unit:        prev.unit ?? '',
-            enteredBy:   att.deviceName ?? '',
-            enteredById: actorOf(att),
-          })
-          this._broadcast({ type: 'audit_entry', entry })
-          delete orders[ingredient]
-          await this.state.storage.put('orders', orders)
-        }
-
-        this._broadcast({ type: 'order_remove', ingredient, fromDeviceId: att.deviceId ?? '' }, ws)
-        break
-      }
-
-      // 品目の備考。空文字は消す。ほかの端末へ同じ形で配る
-      case 'note': {
-        const ingredient = String(msg.ingredient ?? '')
-        if (!ingredient || ingredient.length > MAX_INGREDIENT_LEN) return
-        const att  = ws.deserializeAttachment() ?? {}
-        const text = String(msg.text ?? '').trim().slice(0, MAX_NOTE_LEN)
-        const at   = Date.now()
-        const by   = String(att.deviceName ?? '').slice(0, MAX_DEVICE_NAME_LEN)
-        const notes = ownTable(await this.state.storage.get('notes'))
-        if (text) notes[ingredient] = { text, by, at }
-        else      delete notes[ingredient]
-        await this.state.storage.put('notes', notes)
-        this._broadcast({ type: 'note', ingredient, text, by, at, fromDeviceId: att.deviceId ?? '' }, ws)
-        break
-      }
-
-      case 'recount_flag': {
-        const ingredient = String(msg.ingredient ?? '')
-        if (!ingredient || ingredient.length > MAX_INGREDIENT_LEN) return
-        const on  = !!msg.on
-        const att = ws.deserializeAttachment() ?? {}
-
-        const flags = ownTable(await this.state.storage.get('recountFlags'))
-        const was   = !!flags[ingredient]
-        // 状態変化なし（ホスト再接続時の再送など）: 監査ログは増やさず同期のみ
-        if (on === was) {
-          this._broadcast({ type: 'recount_flag', ingredient, on, fromDeviceId: att.deviceId ?? '' }, ws)
-          break
-        }
-
-        const at = Date.now()
-        if (on) flags[ingredient] = { by: String(att.deviceName ?? '').slice(0, MAX_DEVICE_NAME_LEN), at }
-        else    delete flags[ingredient]
-
-        const inventory = ownTable(await this.state.storage.get('inventory'))
-        const cur       = inventory[ingredient]
-        const entry = await this._appendAudit({
-          ingredient,
-          action:      on ? 'flag_recount' : 'unflag_recount',
-          delta:       0,
-          totalQty:    cur?.qty ?? 0,
-          unit:        cur?.unit ?? '',
-          enteredBy:   String(att.deviceName ?? '').slice(0, MAX_DEVICE_NAME_LEN),
-          enteredById: actorOf(att),
-          timestamp:   at,
-        })
-
-        await this.state.storage.put('recountFlags', flags)
-
-        this._broadcast({ type: 'audit_entry', entry })
-        this._broadcast({ type: 'recount_flag', ingredient, on, enteredBy: entry.enteredBy, at, fromDeviceId: att.deviceId ?? '' }, ws)
-        break
-      }
+      case 'recount_flag': return onRecountFlag(this, ws, msg)
 
       case 'leave': {
         // クリーン退出フラグを立て、webSocketClose での二重ブロードキャストを防ぐ
