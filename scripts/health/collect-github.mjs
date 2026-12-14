@@ -213,7 +213,7 @@ export function collectGithub({ repo, sha, now, root, gate = 'develop-preview.ym
   // CICD-08: 本番の画面（関門の最後の成功の commit）が呼ぶ経路が、本番 Worker（Production Backend の最後の apply の commit）に全部あるか
   add('CICD-08.daily', () => liveContractEvidence({ repo, api, gate, contract }))
   // KM-06: Docs to Obsidian が最後の docs の変更まで届け、バケットの STATUS.md がその commit（obsidian.mjs）
-  add('KM-06.daily', () => obsidianEvidence({ repo, api, root }))
+  add('KM-06.daily', () => obsidianEvidence({ repo, api, root, now }))
 
   // OBS-02: 重大な本番エラー（prodErrors.mjs）。要約は鍵のある前の step が file に書く。収集が古い・読めなければ unknown
   add('OBS-02.daily', () => prodErrorsEvidence({ repo, api, now }))

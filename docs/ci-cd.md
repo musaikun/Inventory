@@ -13,7 +13,7 @@ covers:
   - .github/workflows/quality-measure.yml
   - .github/workflows/gate-watch.yml
   - .github/workflows/quality-weekly.yml
-reviewed: 2026-12-13
+reviewed: 2026-12-14
 ---
 
 # CI/CD
