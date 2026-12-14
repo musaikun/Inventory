@@ -1,6 +1,6 @@
 import { handlePresenceBeat } from './presenceHandler.js'
 import { replyClose } from './wsClose.js'
-import { encodeMsg, sendMsg } from '../../shared/wsMessage.js'
+import { encodeFeedServerMsg, sendFeedServerMsg } from '../../shared/wsMessage.js'
 import { getField } from './unknownField.js'
 
 // 店に1本の常時接続（SYNC-2・D-053）。1店＝1つの Durable Object（名前 `feed:<店舗コード>`）。
@@ -87,7 +87,7 @@ export class StoreFeedDO {
     const { 0: client, 1: server } = new WebSocketPair()
     this.state.acceptWebSocket(server)
     try { server.serializeAttachment({ actor: t.actor, at: Date.now() } satisfies FeedAttachment) } catch (_) {}
-    sendMsg(server, { type: 'hello', presence: !!t.actor })
+    sendFeedServerMsg(server, { type: 'hello', presence: !!t.actor })
     if (t.actor) {
       await this._beat(t.actor, 'on')
       try { if (!(await this.state.storage.getAlarm())) await this.state.storage.setAlarm(Date.now() + BEAT_MS) } catch (_) {}
@@ -100,7 +100,7 @@ export class StoreFeedDO {
     // 種類の集まりは文字だけなので、文字でない値は前も has で外れた
     const kinds = (Array.isArray(raw) ? raw : []).filter((k: unknown): k is string => typeof k === 'string' && KINDS.has(k))
     if (!kinds.length) return Response.json({ sent: 0 })
-    const msg = encodeMsg({ type: 'changed', kinds })
+    const msg = encodeFeedServerMsg({ type: 'changed', kinds })
     let sent = 0
     for (const ws of this.state.getWebSockets()) {
       try { ws.send(msg); sent++ } catch (_) {}
