@@ -48,66 +48,8 @@ import {
 export { RoomDO }
 export { StoreFeedDO } from './StoreFeedDO.js'
 import { notifyFeed, feedKindsFor } from './StoreFeedDO.js'
-
-// 配信元の Pages project の host。**この project へ deploy できるのは所有者だけ**なので、
-// サブドメイン（preview）ごと許可する。Pages の preview URL は
-//   - 固定alias        : `develop.<project>.pages.dev`
-//   - deployment hash  : `568e490f.<project>.pages.dev`  ← 毎回変わる
-// の2種類があり、hash 側は事前に列挙できない。だからここは host 単位で持つ。
-//
-// **`inventory-app` と `inventory-app-c40` は別物**。実際に配信されているのは `-c40` 付き。
-// 2026-08-28、任意Originを反射する旧Workerから現行Workerへ入れ替えた直後、
-// `-c40` が入っていなかったせいでフロントが全滅した（`Failed to fetch` = preflight が
-// 403 で Access-Control-Allow-Origin を返さない）。旧Workerが緩く、名前も似ていたため、
-// 入れ替えるまで食い違いが表面化しなかった。→ 回帰testは test/corsOrigins.test.js
-const PAGES_HOSTS = ['inventory-app-c40.pages.dev', 'inventory-app.pages.dev']
-
-// 許可オリジン判定（フェイルクローズ・S-E）。ALLOWED_ORIGIN（カンマ区切りの完全一致）に加え、
-// 上記 Pages project とそのサブドメイン、ローカル開発（localhost / 127.0.0.1）を許可する。
-// それ以外の Origin は拒否。
-// Origin ヘッダ無し（同一オリジン・WebSocket・server-to-server）は従来どおり通す。
-export function isAllowedOrigin(origin, allowedOrigin) {
-  if (!origin) return true
-  const list = String(allowedOrigin || '').split(',').map(s => s.trim()).filter(Boolean)
-  if (list.includes(origin)) return true
-  try {
-    const { hostname: h, protocol } = new URL(origin)
-    // Pages は https のみで配信される。http を許すと、同じ host名の平文Originまで通る。
-    if (protocol === 'https:' && PAGES_HOSTS.some(p => h === p || h.endsWith(`.${p}`))) return true
-    if (h === 'localhost' || h === '127.0.0.1') return true
-  } catch (_) { /* 不正な Origin は不許可 */ }
-  return false
-}
-
-function corsHeaders(origin, allowedOrigin) {
-  const headers = {
-    'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Token-Rotate',
-    // サーバーの時刻（CLOCK-001）。端末はこれで自分の時計のずれを直す。X-Auth-Token は入れ替えた新しいトークン（SEC-006）
-    'Access-Control-Expose-Headers': 'X-Server-Time, X-Auth-Token',
-    'X-Server-Time': String(Date.now()),
-    'Vary': 'Origin',
-  }
-  // 許可した Origin のみを個別に反映（ワイルドカード '*' は使わない＝フェイルクローズ）。
-  if (origin && isAllowedOrigin(origin, allowedOrigin)) {
-    headers['Access-Control-Allow-Origin'] = origin
-  }
-  return headers
-}
-
-function jsonResponse(body, status, origin, allowedOrigin) {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { 'Content-Type': 'application/json', ...corsHeaders(origin, allowedOrigin) },
-  })
-}
-
-// ハンドラ戻り値の { _status } をHTTPステータスへ変換して返す（本文からは除去）
-function resultResponse(result, origin, allowedOrigin) {
-  const status = result._status ?? 200
-  delete result._status
-  return jsonResponse(result, status, origin, allowedOrigin)
-}
+import { isAllowedOrigin, corsHeaders, jsonResponse, resultResponse } from './httpResponse.js'
+export { isAllowedOrigin }
 
 async function _requireAuth(db, request, code, origin, allowedOrigin) {
   const authCode = await verifyAuth(db, request)
