@@ -9,12 +9,12 @@
  */
 
 /** NFKC で字形をそろえる。半角カナ・全角英数を、辞書と同じ土俵に乗せるため。 */
-export function normText(s) {
+export function normText(s: unknown): string {
   return String(s ?? '').normalize('NFKC').trim()
 }
 
 /** 見出しの突き合わせ用。字形・大小・空白の違いを消す。 */
-export function normHeader(s) {
+export function normHeader(s: unknown): string {
   return normText(s).toLowerCase().replace(/\s+/g, '')
 }
 
@@ -23,14 +23,14 @@ export function normHeader(s) {
  * 見出し行があると分かっているときだけ使う（無いファイルで推測すると
  * 1行目のデータを列名と誤読する）。
  */
-export function headerMatches(header, hints) {
+export function headerMatches(header: unknown, hints: readonly unknown[] | null | undefined): boolean {
   const h = normHeader(header)
   if (!h) return false
   return (hints ?? []).some(hint => hint && h.includes(normHeader(hint)))
 }
 
 // 列見出しそのものの語。見出し行をデータとして拾ってしまったときに品目から外す。
-const HEADER_LABELS = new Set([
+const HEADER_LABELS: ReadonlySet<string> = new Set([
   '品目名', '商品名', '品名', '名称', '品目', '商品', '品目コード', '商品コード', 'コード', '品番',
   '単価', '価格', '金額', '値段', '数量', '在庫', '個数', '分類', 'カテゴリ', 'ジャンル', '区分',
   '単位', '入数', '前月', '前月実績', '発注点',
@@ -44,7 +44,7 @@ const HEADER_LABELS = new Set([
  * 品目リスト・棚卸カード・発注点に残る。**呼び出し側は既定で外し、
  * 外したことを理由つきで見せて戻せるようにする**（黙って足すのも黙って捨てるのも避ける）。
  */
-export function isMetaName(name) {
+export function isMetaName(name: unknown): boolean {
   const t = normText(name)
   if (!t) return true
   if (/^[\d,.\s]+$/.test(t)) return true                                     // 数字だけ
@@ -64,7 +64,7 @@ export function isMetaName(name) {
  * 隣の見出しどうしが1つのセルに連結されて入ってくる。`isMetaName` は
  * 完全一致でしか見出しを見分けないので、連結されたとたん品目として通ってしまう。
  */
-export function isHeaderish(text) {
+export function isHeaderish(text: unknown): boolean {
   const t = normText(text)
   if (!t) return false
   const parts = t.split(/[\s　]+/).filter(Boolean)
@@ -73,7 +73,7 @@ export function isHeaderish(text) {
 }
 
 /** 外した理由を人の言葉で返す（画面にそのまま出す。理由が無いと戻す判断ができない）。 */
-export function metaReason(name) {
+export function metaReason(name: unknown): string {
   const t = normText(name)
   if (/^[【〔[(（].*[】〕\])）]$/.test(t)) return '区分の見出しに見えます'
   if (/合計|小計/.test(t)) return '合計・小計の行に見えます'

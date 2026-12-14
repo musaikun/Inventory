@@ -268,8 +268,6 @@
   "app/src/utils/hiddenItems.js",
   "app/src/utils/importBatch.js",
   "app/src/utils/importDate.js",
-  "app/src/utils/importLimits.js",
-  "app/src/utils/importText.js",
   "app/src/utils/itemCheck.js",
   "app/src/utils/itemImport.js",
   "app/src/utils/itemMatcher.js",

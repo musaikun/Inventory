@@ -102,7 +102,7 @@ app/src/
     PdfPageViewer.vue       # PDFの描画・ページ送り・拡大（元の紙を見せる共通部品）
   utils/
     storageKeys.js          # localStorageキー一元管理
-    importText.js           # 取込の文字の読み方（見出しの正規化・品目でない行の判定）
+    importText.ts           # 取込の文字の読み方（見出しの正規化・品目でない行の判定）
     pdfGrid.js              # PDFのトークンを行×列の表へ（段組み・行の高さ・列の境界。以降はCSVと同じ経路）
 worker/src/
   index.ts                  # Cloudflare Worker の入口（経路の表。店の経路は store*Routes.ts へ役目ごとに）
