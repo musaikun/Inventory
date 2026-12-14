@@ -2,19 +2,18 @@ import { notifyFeed } from './StoreFeedDO.js'
 const FEED_THROTTLE_MS = 3000
 import {
   ROOM_TTL_MS, MAX_PARTICIPANTS, WS_RATE_WINDOW_MS, WS_RATE_MAX_MSG, MAX_TOKEN_LEN, MAX_DEVICE_ID_LEN, MAX_DEVICE_NAME_LEN,
-  MAX_UNIT_LEN, MAX_ORDER_QTY, ACCOUNT_DELETION_INTERNAL_HEADER,
+  ACCOUNT_DELETION_INTERNAL_HEADER,
 } from './constants.js'
 import { securityEvent } from './securityLog.js'
-import { clampClientMs } from './workerUtils.js'
 import { safeEqualText } from './safeCompare.js'
 import { replyClose } from './wsClose.js'
-import { ownTable } from './ownTable.js'
 import { isJoined, isHost, noMoney, participantsOf, sendToJoined, sendPriceAware, stripPricesForGuest } from './roomPeers.js'
 import { isStoreProtected, hostSeesMoney, hostAuthOk } from './roomAuth.js'
 import { onConfig, onUpdate, onRemove, onOrderUpdate, onOrderRemove, onNote, onRecountFlag } from './roomItemMsgs.js'
+import { onLeave, onDone, onUndone, onGuestsClosed, onDissolve, onRename, onSessionStart, onSessionEnd } from './roomSessionMsgs.js'
 import { onChatMessage, onChatDelete, onTyping, onConflictNotify, onConflictLock, onItemAddRequest, onItemAddResponse } from './roomChatMsgs.js'
-import { RoomAuditLog, AUDIT_PREFIX, GUEST_ACTORS_KEY, REV_KEY } from './roomAudit.js'
-import { normNotes, canGrantHost, normalizeConfig, keepImagesFromPrevious } from './roomConfig.js'
+import { RoomAuditLog, AUDIT_PREFIX, REV_KEY } from './roomAudit.js'
+import { canGrantHost, normalizeConfig, keepImagesFromPrevious } from './roomConfig.js'
 export { canGrantHost, normalizeConfig, keepImagesFromPrevious }
 import { encodeRoomServerMsg, sendRoomServerMsg, encodeRoomClientMsg, parseMsg } from '../../shared/wsMessage.js'
 
@@ -371,219 +370,25 @@ export class RoomDO {
 
       case 'recount_flag': return onRecountFlag(this, ws, msg)
 
-      case 'leave': {
-        // クリーン退出フラグを立て、webSocketClose での二重ブロードキャストを防ぐ
-        // joined/deviceId も除去し、このメッセージ以降の操作・受信を即時停止する。
-        ws.serializeAttachment({ leftCleanly: true })
-        // 退出を即時通知: TCP クローズ検出を待たず参加者リストを更新してブロードキャスト
-        this._broadcast({ type: 'participants', list: this._getParticipants() }, ws)
-        break
-      }
+      case 'leave': return onLeave(this, ws, msg)
 
-      case 'done': {
-        const att = ws.deserializeAttachment() ?? {}
-        const isFinal = !!(msg.isFinal ?? false)
-        if (!isFinal) {
-          ws.serializeAttachment({ ...att, isDone: true })
-        }
-        this._broadcast({
-          type:         'done',
-          deviceName:   att.deviceName ?? '名前未設定',
-          fromDeviceId: att.deviceId   ?? '',
-          isFinal,
-        })
-        if (!isFinal) {
-          this._broadcast({ type: 'participants', list: this._getParticipants() })
-        }
-        break
-      }
+      case 'done': return onDone(this, ws, msg)
 
-      case 'undone': {
-        const att = ws.deserializeAttachment() ?? {}
-        ws.serializeAttachment({ ...att, isDone: false })
-        this._broadcast({ type: 'participants', list: this._getParticipants() })
-        // undone は participants ブロードキャストで全員の状態が反映されるため追加メッセージ不要
-        break
-      }
+      case 'undone': return onUndone(this, ws, msg)
 
       case 'message': return onChatMessage(this, ws, msg)
 
       case 'message_delete': return onChatDelete(this, ws, msg)
 
-      // ゲストの受付を止める／再開する（ホストだけ）。止めると入っているゲストも外す。
-      // ルームは残し、店のスタッフ（ホスト）は続けられる（「受付終了」で解散していたのをやめた・2026-12-08）
-      case 'guests_closed': {
-        if (!this._isHost(ws)) return
-        const closed = !!msg.closed
-        await this.state.storage.put('guestsClosed', closed)
-        if (closed) {
-          for (const w of this.state.getWebSockets()) {
-            const a = w.deserializeAttachment()
-            if (!a?.joined || a.isHost) continue
-            try { sendRoomServerMsg(w, { type: 'guests_closed' }) } catch (_) {}
-            try { w.serializeAttachment({ ...a, joined: false, leftCleanly: true }) } catch (_) {}
-            try { w.close(1000, 'Guests closed') } catch (_) {}
-          }
-        }
-        this._broadcast({ type: 'guests_state', closed })
-        this._broadcast({ type: 'participants', list: this._getParticipants() })
-        break
-      }
+      case 'guests_closed': return onGuestsClosed(this, ws, msg)
 
-      case 'dissolve': {
-        if (!this._isHost(ws)) return
-        this._broadcast({ type: 'dissolved' }, ws)
-        await this._flushD1()   // 消す前に操作ログを D1 へ書き切る（REC-002）
-        await this.state.storage.deleteAll()
-        for (const w of this.state.getWebSockets()) {
-          try { w.close(1000, 'Room dissolved') } catch (_) {}
-        }
-        break
-      }
+      case 'dissolve': return onDissolve(this, ws, msg)
 
-      case 'rename': {
-        const newName = String(msg.deviceName ?? '').slice(0, MAX_DEVICE_NAME_LEN)
-        if (newName) {
-          const myActor = ws.deserializeAttachment()?.actorId
-          const existingNames = new Set(
-            this.state.getWebSockets()
-              .filter(w => w !== ws)
-              .filter(w => !myActor || w.deserializeAttachment()?.actorId !== myActor)
-              .map(w => w.deserializeAttachment()?.deviceName)
-              .filter(Boolean)
-          )
-          if (existingNames.has(newName)) {
-            sendRoomServerMsg(ws, { type: 'error', code: 'name_taken', context: 'rename' })
-            return
-          }
-        }
-        const att = ws.deserializeAttachment() ?? {}
-        ws.serializeAttachment({ ...att, deviceName: newName })
-        this._broadcast({ type: 'participants', list: this._getParticipants() })
-        break
-      }
+      case 'rename': return onRename(this, ws, msg)
 
-      // ── セッション管理 ────────────────────────────────────────────────────
-      case 'session_start': {
-        if (!this._isHost(ws)) return
-        const newId  = String(msg.sessionId ?? '').slice(0, MAX_TOKEN_LEN)
-        const prevId = (await this.state.storage.get('sessionId')) ?? ''
-        const isResume = !!(newId && newId === prevId)
+      case 'session_start': return onSessionStart(this, ws, msg)
 
-        const puts = [
-          this.state.storage.put('isActive',  true),
-          this.state.storage.put('sessionId', newId),
-        ]
-        // 新しいセッションでは、ゲストの受付を開け直す（前の棚卸で止めたまま残さない）
-        if (!isResume) puts.push(this.state.storage.delete('guestsClosed'))
-
-        let broadcastInv    = ownTable()
-        let broadcastOrders = ownTable()
-        let broadcastFlags  = ownTable()
-        let broadcastCfg    = null
-        let broadcastNotes  = {}
-
-        if (!isResume) {
-          // 新規セッション: 全員の完了フラグをリセット
-          for (const existingWs of this.state.getWebSockets()) {
-            const a = existingWs.deserializeAttachment()
-            if (a?.isDone) existingWs.serializeAttachment({ ...a, isDone: false })
-          }
-          // ホストが送った在庫・フラグ・品目リストを原子的に保存
-          const now = Date.now()
-          if (msg.inventory && typeof msg.inventory === 'object') {
-            for (const [k, v] of Object.entries(msg.inventory)) {
-              if (typeof v?.qty === 'number' && String(k).length <= 200) {
-                broadcastInv[k] = {
-                  qty:       v.qty,
-                  unit:      String(v.unit      ?? '').slice(0, MAX_UNIT_LEN),
-                  enteredBy: String(v.enteredBy ?? '').slice(0, MAX_DEVICE_NAME_LEN),
-                  updatedAt: clampClientMs(v.updatedAt, now),
-                }
-              }
-            }
-          }
-          const rev = await this._nextRev()
-          for (const v of Object.values(broadcastInv)) v.rev = rev
-          puts.push(this.state.storage.put('inventory', broadcastInv))
-          puts.push(this._clearAudit())
-          puts.push(this.state.storage.delete(GUEST_ACTORS_KEY))
-          broadcastNotes = normNotes(msg.notes)
-          puts.push(this.state.storage.put('notes', broadcastNotes))
-
-          // 発注数（発注ルームのみ送られてくる。棚卸は undefined → 空のまま）
-          if (msg.orders && typeof msg.orders === 'object') {
-            for (const [k, v] of Object.entries(msg.orders)) {
-              if (Number.isFinite(v?.orderQty) && v.orderQty > 0 && v.orderQty <= MAX_ORDER_QTY && String(k).length <= 200) {
-                broadcastOrders[k] = {
-                  orderQty:    v.orderQty,
-                  unit:        String(v.unit ?? '').slice(0, MAX_UNIT_LEN),
-                  lot:         Number.isFinite(Number(v.lot)) && Number(v.lot) > 0 ? Number(v.lot) : 1,
-                  enteredBy:   String(v.enteredBy ?? '').slice(0, MAX_DEVICE_NAME_LEN),
-                  enteredById: String(v.enteredById ?? '').slice(0, MAX_DEVICE_ID_LEN),
-                  updatedAt:   clampClientMs(v.updatedAt, now),
-                }
-              }
-            }
-          }
-          puts.push(this.state.storage.put('orders', broadcastOrders))
-
-          if (msg.recountFlags && typeof msg.recountFlags === 'object') {
-            for (const [k, v] of Object.entries(msg.recountFlags)) {
-              if (String(k).length <= 200) {
-                broadcastFlags[k] = {
-                  by: String(v?.by ?? '').slice(0, MAX_DEVICE_NAME_LEN),
-                  at: clampClientMs(v?.at, now),
-                }
-              }
-            }
-          }
-          puts.push(this.state.storage.put('recountFlags', broadcastFlags))
-
-          const c = msg.config
-          if (c && Array.isArray(c.order) && c.order.length > 0) {
-            const prevCfg = await this.state.storage.get('config')
-            broadcastCfg = keepImagesFromPrevious(normalizeConfig(c), c, prevCfg)   // 軸・非表示等を含む全フィールド
-            if (this._noMoney(ws)) broadcastCfg.prices = { ...(prevCfg?.prices ?? {}) }   // 単価は前の値（上の config と同じ）
-            puts.push(this.state.storage.put('config', broadcastCfg))
-          }
-        } else {
-          // 再開セッション: 既存の在庫・発注数・フラグ・品目リストをブロードキャスト用に読み込む
-          ;[broadcastInv, broadcastOrders, broadcastFlags, broadcastCfg, broadcastNotes] = await Promise.all([
-            this.state.storage.get('inventory').then(v => v ?? {}),
-            this.state.storage.get('orders').then(v => v ?? {}),
-            this.state.storage.get('recountFlags').then(v => v ?? {}),
-            this.state.storage.get('config').then(v => v ?? null),
-            this.state.storage.get('notes').then(v => v ?? {}),
-          ])
-        }
-
-        await Promise.all(puts)
-        // session_started に在庫・発注数・フラグ・品目リストを同梱する
-        // → 既接続ゲストが新セッション開始時に完全な状態へ同期できる（ゲストには prices を落とす・S-G）
-        this._broadcastPriceAware({
-          type:         'session_started',
-          sessionId:    newId,
-          rev:          (await this.state.storage.get(REV_KEY)) ?? 0,
-          inventory:    broadcastInv,
-          orders:       broadcastOrders,
-          recountFlags: broadcastFlags,
-          notes:        broadcastNotes,
-          ...(broadcastCfg ? { config: broadcastCfg } : {}),
-        })
-        break
-      }
-
-      case 'session_end': {
-        if (!this._isHost(ws)) return
-        const status    = msg.status === 'completed' ? 'completed' : 'incomplete'
-        const sessionId = (await this.state.storage.get('sessionId')) ?? ''
-        const inventory = ownTable(await this.state.storage.get('inventory'))
-        const itemCount = Object.keys(inventory).length
-        await this.state.storage.put('isActive', false)
-        this._broadcast({ type: 'session_ended', status, sessionId, itemCount })
-        break
-      }
+      case 'session_end': return onSessionEnd(this, ws, msg)
 
       case 'typing': return onTyping(this, ws, msg)
 
