@@ -173,6 +173,7 @@ export function useRoomLifecycle(d) {
   const { mark: _markSelfDissolve, clear: _clearSelfDissolve, consume: _consumeSelfDissolve } = _selfDissolveMarker()
 
   // ゲスト: ホストが完了してルームが閉じた { noun, name, count }
+  /** @type {import('vue').Ref<{ noun: string, name: string, count: number | null } | null>} */
   const guestDone = ref(null)
 
   // 解散の片付けはトーストを読ませてから行うため 3.5 秒遅らせる。

@@ -68,8 +68,8 @@ import HideManagePage from './HideManagePage.vue'
 
 const props = defineProps({
   liveItemCount:  { type: Number, default: null },
-  liveSessionId:  { type: String, default: null },
-  newSessionId:   { type: String, default: null },
+  liveSessionId:  { type: [String, null], default: null },
+  newSessionId:   { type: [String, null], default: null },
 })
 const emit = defineEmits(['startSession', 'resumeSession', 'calendarShown', 'viewSession', 'back', 'deleteSession', 'noOpenStock', 'openSettings', 'openMaster', 'openUpgrade', 'startPractice', 'openFeedback', 'clearMaster'])
 

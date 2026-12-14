@@ -137,7 +137,7 @@ export function myRecordId() { return state.actorId || actorId() }
 
 const participants  = reactive({})
 const messages      = reactive([])
-const auditLog      = reactive([])
+/** @type {Record<string, unknown>[]} 型は JSDoc だけ（TS-001 段階3） */ const auditLog = reactive([])
 const unreadCount   = ref(0)
 // { [ingredient]: { name: string, deviceId: string, _timer: number } }
 export const typingMap            = reactive({})

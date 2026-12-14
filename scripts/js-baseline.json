@@ -1,5 +1,4 @@
 [
-  "app/src/App.vue",
   "app/src/appInfo.js",
   "app/src/components/AppMark.vue",
   "app/src/components/AppWordmark.vue",

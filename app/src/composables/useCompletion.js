@@ -385,9 +385,11 @@ export function useCompletion(d) {
     if (snap) stockDone.value = { snapshot: snap, prev: findPrevSnapshot(snap, getSnapshots()) }
   }
   // 発注の完了前: 発注数が未入力の品目を発注なし（0）にしてよいか { items, stockOnly, closesRoom, resolve }
+  /** @type {import('vue').Ref<{ items: string[], stockOnly: string[], closesRoom: boolean, resolve: (ok: boolean) => void } | null>} */
   const undecidedAsk = ref(null)
 
   // 棚卸を終えた直後のまとめ { snapshot, prev }
+  /** @type {import('vue').Ref<{ snapshot: Record<string, unknown>, prev: Record<string, unknown> | null } | null>} */
   const stockDone = ref(null)
   function onStockDoneDetail() {
     const snap = stockDone.value?.snapshot
