@@ -39,3 +39,17 @@ export const entriesOf = (v: unknown): [string, unknown][] => {
   if (v == null) throw new TypeError('Cannot convert undefined or null to object')
   return Object.entries(Object(v))
 }
+
+/** v.k = x と同じ（モジュールは strict mode）。物・配列なら書く。null・undefined・文字・数などは JS と同じく投げる */
+export const setField = (v: unknown, k: string, x: unknown): void => {
+  if ((typeof v !== 'object' && typeof v !== 'function') || v === null) {
+    throw new TypeError(`Cannot set properties of ${v === null ? 'null' : typeof v} (setting '${k}')`)
+  }
+  Reflect.set(v, k, x)
+}
+
+/** v.k で読む前の受け口: null・undefined は JS と同じく投げる。ほかは物にして返す（文字・数は包む。読める項目は同じ） */
+export const objectOrThrow = (v: unknown, k: string): object => {
+  if (v == null) throw new TypeError(`Cannot read properties of ${v === null ? 'null' : 'undefined'} (reading '${k}')`)
+  return Object(v)
+}

@@ -1,6 +1,6 @@
 // unknownField の読み方が JS の書き方と同じ結果・同じ落ち方になること（型を付けても動きを変えないため・REF-001）
 import { describe, it, expect } from 'vitest'
-import { getField, objField, dotField, listOrThrow, lessThan, spreadOf, entriesOf } from '../src/unknownField.js'
+import { getField, objField, dotField, listOrThrow, lessThan, spreadOf, entriesOf, setField, objectOrThrow } from '../src/unknownField.js'
 
 const values = [null, undefined, 0, 1, '', 'abc', true, false, [], [1], {}, { k: 1, length: 2 }]
 const throwsLike = (fn) => { try { return { v: fn() } } catch (e) { return { err: e.constructor.name } } }
@@ -38,5 +38,18 @@ describe('unknownField', () => {
   })
   it('entriesOf は Object.entries と同じ', () => {
     for (const v of values) expect(throwsLike(() => entriesOf(v))).toEqual(throwsLike(() => Object.entries(v)))
+  })
+  it('setField は v.k = x と同じ（strict mode。null・undefined・文字・数などは TypeError）', () => {
+    for (const v of values) {
+      const a = (typeof v === 'object' && v !== null) ? structuredClone(v) : v
+      const b = (typeof v === 'object' && v !== null) ? structuredClone(v) : v
+      expect(throwsLike(() => setField(a, 'by', 'x'))).toEqual(throwsLike(() => { b.by = 'x' }))
+      expect(a).toEqual(b)
+    }
+  })
+  it('objectOrThrow の後に読む項目は v.k と同じ（null・undefined は TypeError）', () => {
+    for (const v of values) for (const k of ['k', 'length']) {
+      expect(throwsLike(() => objectOrThrow(v, k)[k])).toEqual(throwsLike(() => v[k]))
+    }
   })
 })
