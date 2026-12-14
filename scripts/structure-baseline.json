@@ -2,7 +2,7 @@
   "worker/src/storeHandler.js": 2138,
   "app/src/components/AxisAssignFocus.vue": 2370,
   "app/src/components/InventoryTable.vue": 1888,
-  "app/src/composables/useConfig.js": 812,
+  "app/src/composables/useConfig.js": 635,
   "worker/src/RoomDO.js": 1373,
   "app/src/composables/useSync.js": 1333,
   "worker/src/index.js": 1058,
