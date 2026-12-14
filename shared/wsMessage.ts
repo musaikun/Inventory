@@ -50,11 +50,12 @@ export interface RoomJoinedMsg {
   guestsClosed: boolean
   hostToken?: string
 }
-export interface RoomUpdateMsg { type: 'update', ingredient: string, qty: unknown, unit: string, enteredBy: string, fromDeviceId: string, rev: number }
+// 品目名・単位・入れた人は、端末から来た値をそのまま中継する（文字とは限らない）
+export interface RoomUpdateMsg { type: 'update', ingredient: unknown, qty: unknown, unit: unknown, enteredBy: unknown, fromDeviceId: string, rev: number }
 export interface RoomRevMsg { type: 'rev', rev: number }
-export interface RoomRemoveMsg { type: 'remove', ingredient: string, fromDeviceId: string, rev: number }
-export interface RoomOrderUpdateMsg { type: 'order_update', ingredient: string, orderQty: unknown, unit: string, lot: unknown, enteredBy: string, fromDeviceId: string }
-export interface RoomOrderRemoveMsg { type: 'order_remove', ingredient: string, fromDeviceId: string }
+export interface RoomRemoveMsg { type: 'remove', ingredient: unknown, fromDeviceId: string, rev: number }
+export interface RoomOrderUpdateMsg { type: 'order_update', ingredient: unknown, orderQty: unknown, unit: string, lot: unknown, enteredBy: string, fromDeviceId: string }
+export interface RoomOrderRemoveMsg { type: 'order_remove', ingredient: unknown, fromDeviceId: string }
 export interface RoomParticipantsMsg { type: 'participants', list: unknown[] }
 export interface RoomDoneMsg { type: 'done', deviceName: string, fromDeviceId: string, isFinal: boolean }
 export interface RoomChatMsg { type: 'message', id: string, text: string, senderName: string, senderId: string, timestamp: number, replyTo: unknown }
