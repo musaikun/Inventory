@@ -552,7 +552,7 @@ function _mergeOrder(existingOrder, incoming, acceptedNew) {
   }
   return out
 }
-
+/** @returns {import('./importPlan.js').ImportPlan} 取込計画（形は importPlan.ts） */
 export function buildImportPlan(parsed, current, opts = {}) {
   const {
     mode        = IMPORT_MODE_MERGE,
