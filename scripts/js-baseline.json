@@ -181,7 +181,6 @@
   "app/src/composables/useSessionStart.js",
   "app/src/composables/useSortSetup.js",
   "app/src/composables/useStockView.js",
-  "app/src/composables/useStore.js",
   "app/src/composables/useStoreData.js",
   "app/src/composables/useStoreFeed.js",
   "app/src/composables/useSwipe.js",

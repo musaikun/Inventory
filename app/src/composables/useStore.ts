@@ -1,4 +1,3 @@
-import { ref, computed } from 'vue'
 import { diffConfig } from '../../../shared/configPatch.js'
 import { STORAGE_KEYS } from '../utils/storageKeys.js'
 import { HTTP_BASE as BASE, apiFetch as _api } from '../utils/api.js'
@@ -8,8 +7,9 @@ import {
   saveState, saveFailures, pendingPersisted, unpersistedCount, rejectedSaves, queue as _queue, nextRev as _nextRev,
   resetRev as _resetRev, pendingSize as _pendingSize, ENDPOINT as _ENDPOINT, queueKey as _key, resourceIdOf as _resourceId,
   activeEntries as _activeEntries, syncSize as _syncSize, noteSent as _noteSent, enqueue as _enqueue, ack as _ack,
-  persistPending as _persistPending, persistRejected as _persistRejected, reject as _reject, mergePatch as _mergePatch,
+  persistPending as _persistPending, persistRejected as _persistRejected, reject as _reject, mergePatch as _mergePatch, isSaveKind,
 } from './storeQueue.js'
+import type { SaveKind } from './storeQueue.js'
 import { onReconnect } from './useConnectivity.js'
 
 // ── モジュールスコープ シングルトン ───────────────────────────────────────────
@@ -25,9 +25,15 @@ export {
 export {
   saveState, saveFailures, pendingPersisted, unpersistedCount, rejectedSaves, pendingCount, pendingDetails,
 } from './storeQueue.js'
-let _retryTimer = null
+// 保存の結果。ok = サーバーへ保存済み。rejected = サーバーが内容を拒否した（理由で分岐するため）
+export interface SaveResult { ok: boolean, result: unknown, rejected?: { status: unknown, code: unknown } }
+// 保存の要求（論理要求を作った時点の店舗・世代・認証主体を持つ）
+interface Ticket { kind: SaveKind, code: string, resourceId: unknown, payload: unknown, rev: number, generation: number, identity: string }
+// 例外・端末の値から項目を読む（オブジェクトでなければ undefined）
+function _field(v: unknown, k: string): unknown { return typeof v === 'object' && v !== null && k in v ? Reflect.get(v, k) : undefined }
+let _retryTimer: ReturnType<typeof setTimeout> | null = null
 let _saveGeneration = 0
-let _draining = null         // 実行中のdrain（同時実行を1本に束ねる）
+let _draining: Promise<void> | null = null         // 実行中のdrain（同時実行を1本に束ねる）
 let _authBlocked = false     // 認証失効。再ログインまで送らない
 // 同一対象への送信レーン（key -> 実行中のPromise）。
 //
@@ -35,7 +41,7 @@ let _authBlocked = false     // 認証失効。再ログインまで送らない
 // 直接送っていたため、「Aの再送が飛んでいる最中に新しいBを直接保存」すると2本が
 // 同時にサーバーへ向かい、遅れて決着したAが新しいBを最終状態として上書きできた。
 // レーンは key（kind + shopCode + resourceId）単位なので、別の対象は待たされない。
-const _inflight = new Map()
+const _inflight = new Map<string, Promise<unknown>>()
 
 /**
  * 現在の認証主体。**論理要求を作った時点で捕まえる**ための値。
@@ -45,12 +51,12 @@ const _inflight = new Map()
  * useAuth は useStore を import しているため（循環になる）、api.js と同じく
  * localStorage を直接読む。
  */
-function _authIdentity() {
+function _authIdentity(): string {
   // トークンそのものは入れ替わる（SEC-006）ので、店舗とスタッフで「同じアカウントか」を見る
   try {
     if (!localStorage.getItem(STORAGE_KEYS.authToken)) return ''
-    const staff = JSON.parse(localStorage.getItem(STORAGE_KEYS.authStaff) || 'null')
-    return `${localStorage.getItem(STORAGE_KEYS.shopCode) ?? ''}|${staff?.id ?? 'owner'}`
+    const staff: unknown = JSON.parse(localStorage.getItem(STORAGE_KEYS.authStaff) || 'null')
+    return `${localStorage.getItem(STORAGE_KEYS.shopCode) ?? ''}|${String(_field(staff, 'id') ?? 'owner')}`
   } catch (_) { return '' }
 }
 
@@ -59,7 +65,7 @@ function _authIdentity() {
  * 先行が無ければ待たずに実行する（要求を1tick遅らせない）。
  * 先行の成否は問わない — 失敗はキューが引き継ぐので、ここで守るのは順序だけ。
  */
-function _lane(key, task) {
+function _lane<T>(key: string, task: () => Promise<T>): Promise<T> {
   const prev = _inflight.get(key)
   const run  = prev ? prev.catch(() => {}).then(task) : task()
   _inflight.set(key, run)
@@ -74,11 +80,12 @@ function _lane(key, task) {
  *  'retry'     … 通信断・5xx・429。時間を置いて再送する
  */
 const _FORBIDDEN_CODES = new Set(['forbidden', 'task_forbidden', 'checklist_forbidden'])
-function _classify(err) {
-  const s = err?.status
+function _classify(err: unknown): 'auth' | 'permanent' | 'retry' {
+  const s = _field(err, 'status')
   // 権限が無い（スタッフの役割で断られた）403 は、送り直しても通らない。その1件だけを拒否にする。
   // 'auth' にするとキュー全体が止まり、やることなど権限のある保存まで届かなくなる（2026-11-02）
-  if (s === 403 && _FORBIDDEN_CODES.has(err?.code)) return 'permanent'
+  const code = _field(err, 'code')
+  if (s === 403 && typeof code === 'string' && _FORBIDDEN_CODES.has(code)) return 'permanent'
   if (s === 401 || s === 403) return 'auth'
   if (s === 429) return 'retry'
   if (typeof s === 'number' && s >= 500) return 'retry'
@@ -87,7 +94,7 @@ function _classify(err) {
 }
 
 
-function _settle() {
+function _settle(): void {
   _syncSize()
   saveState.value = _pendingSize.value === 0 ? 'idle' : 'pending'
   if (saveState.value === 'idle') saveFailures.value = 0
@@ -95,7 +102,7 @@ function _settle() {
 }
 
 // 失敗が続くほど間隔を空ける（8秒 → 最大2分）。復旧しない障害で毎8秒叩き続けない。
-function _scheduleRetry() {
+function _scheduleRetry(): void {
   if (_retryTimer || _authBlocked) return
   const delay = Math.min(8000 * 2 ** Math.max(0, saveFailures.value - 1), 120_000)
   _retryTimer = setTimeout(() => { _retryTimer = null; retryPendingSaves() }, delay)
@@ -106,7 +113,7 @@ function _scheduleRetry() {
  * 同時に呼ばれても drain は1本に束ねる。並行に走ると同じ項目を二重送信し、
  * 片方の shift でもう片方の成功を取りこぼす。
  */
-export function retryPendingSaves() {
+export function retryPendingSaves(): Promise<void> {
   if (_draining) return _draining
   _draining = _drain().finally(() => { _draining = null })
   return _draining
@@ -120,12 +127,12 @@ export function retryPendingSaves() {
  *     （古い版を送り直して新しい版を巻き戻さない）
  *   - 新しい版へ差し替わっている → 新しい方を送る
  */
-async function _sendQueued(key, code, generation) {
+type SendOutcome = 'stale' | 'done' | 'ok' | 'auth' | 'permanent' | 'retry'
+async function _sendQueued(key: string, code: string, generation: number): Promise<SendOutcome> {
   if (generation !== _saveGeneration || code !== shopCode.value) return 'stale'
   const cur = _queue.get(key)
   if (!cur) return 'done'
   const ep = _ENDPOINT[cur.kind]
-  if (!ep) { _queue.delete(key); return 'done' }
   try {
     await _api(ep.path(code, cur.payload), { method: ep.methodOf?.(cur.payload) ?? ep.method, body: JSON.stringify(cur.payload) })
     if (generation !== _saveGeneration || code !== shopCode.value) return 'stale'
@@ -148,7 +155,7 @@ async function _sendQueued(key, code, generation) {
   }
 }
 
-async function _drain() {
+async function _drain(): Promise<void> {
   const generation = _saveGeneration
   const code = shopCode.value
   if (!code || !BASE || _authBlocked) return
@@ -181,14 +188,14 @@ onReconnect(() => retryPendingSaves())
 
 // 起動直後に呼ぶ。前回のアプリ終了時に残っていた未送信分をここから再送し始める
 // （接続復帰イベントは待たない＝起動時点で既にオンラインなら即座に送る）。
-export function resumePendingSaves() {
+export function resumePendingSaves(): boolean {
   if (_pendingSize.value === 0) return false
   retryPendingSaves()
   return true
 }
 
 // 拒否された保存の通知をユーザーが読んだあと消す（内容は復元できないので確認のみ）。
-export function dismissRejectedSaves() {
+export function dismissRejectedSaves(): void {
   rejectedSaves.value = []
   _persistRejected()
 }
@@ -203,7 +210,7 @@ export function dismissRejectedSaves() {
  *
  * @param {string} code 失効した時点の店舗コード
  */
-export function noteAuthInvalidated(code) {
+export function noteAuthInvalidated(code?: string | null): string {
   _authBlocked = true
   if (_retryTimer) { clearTimeout(_retryTimer); _retryTimer = null }
   // 直接保存の catch がまだ走っていない場合に備え、現在分を確実に書き出す
@@ -225,7 +232,7 @@ export function noteAuthInvalidated(code) {
  * @returns {Promise<{ wasBlocked: boolean, drained: boolean, pending: number }>}
  *   drained = この店舗の未送信を送り切れた
  */
-export function clearAuthBlock() {
+export function clearAuthBlock(): Promise<{ wasBlocked: boolean, drained: boolean, pending: number }> {
   const wasBlocked = _authBlocked
   _authBlocked = false
   _syncSize()
@@ -246,8 +253,8 @@ export function clearAuthBlock() {
  * @param {object} payload 保存内容
  * @param {object} opts    { shopCode, resourceId }
  */
-export function queuePendingSave(kind, payload, { shopCode: code = shopCode.value, resourceId } = {}) {
-  if (!_ENDPOINT[kind] || !code || payload == null) return false
+export function queuePendingSave(kind: unknown, payload: unknown, { shopCode: code = shopCode.value, resourceId }: { shopCode?: string, resourceId?: unknown } = {}): boolean {
+  if (!isSaveKind(kind) || !code || payload == null) return false
   _enqueue(kind, code, resourceId ?? _resourceId(kind, payload), _nextRev(), payload)
   _persistPending()
   if (code === shopCode.value) saveState.value = 'pending'
@@ -267,14 +274,14 @@ export function queuePendingSave(kind, payload, { shopCode: code = shopCode.valu
  *
  * @returns {Promise<{ ok: boolean, result: any }>} ok = サーバーへ保存済み
  */
-function _save(kind, resourceId, payload) {
+function _save(kind: SaveKind, resourceId: unknown, payload: unknown): Promise<SaveResult> {
   if (!shopCode.value || !BASE) return Promise.resolve({ ok: false, result: null })
   const code = shopCode.value
   const key  = _key(kind, code, resourceId)
   // 待っている古い版があれば、変えた項目を合わせて送る（成功すると古い版は捨てられるため）
   const waiting = _queue.get(key)
   if (waiting) payload = _mergePatch(waiting.payload, payload)
-  const ticket = {
+  const ticket: Ticket = {
     kind, code, resourceId, payload,
     rev:        _nextRev(),
     generation: _saveGeneration,
@@ -283,7 +290,7 @@ function _save(kind, resourceId, payload) {
   return _lane(key, () => _sendOnce(ticket))
 }
 
-async function _sendOnce({ kind, code, resourceId, payload, rev, generation, identity }) {
+async function _sendOnce({ kind, code, resourceId, payload, rev, generation, identity }: Ticket): Promise<SaveResult> {
   const ep = _ENDPOINT[kind]
   // アカウント切替で捨てられた要求は送らない（別アカウントへ書き込まない）。
   // resetAccountData が旧店舗ぶんを破棄済みなので、キューへも戻さない。
@@ -314,7 +321,7 @@ async function _sendOnce({ kind, code, resourceId, payload, rev, generation, ide
       _reject(kind, code, resourceId, err)
       _settle()
       // 呼び出し側が拒否の理由で分岐できるように返す（例: 確定済みの棚卸 snapshot_locked）
-      return { ok: false, result: null, rejected: { status: err?.status ?? null, code: err?.code ?? null } }
+      return { ok: false, result: null, rejected: { status: _field(err, 'status') ?? null, code: _field(err, 'code') ?? null } }
     }
     if (cls === 'auth') _authBlocked = true
     _enqueue(kind, code, resourceId, rev, payload)
@@ -329,18 +336,19 @@ async function _sendOnce({ kind, code, resourceId, payload, rev, generation, ide
 // 以前は丸ごと送り、サーバーはそのまま置き換えた。古い設定を持つ端末の保存で、他の人の変更（発注点・並べ方など）が黙って戻った。
 // サーバーから受けて手元に当てた設定（端末の形）と版を覚えておき、そこからの差分だけを送る。
 // サーバーが版を返さない（古い Worker）・まだ読んでいないときは、これまでどおり丸ごと。
-let _cfgBase = null   // { config, version }
+let _cfgBase: { config: unknown, version: number } | null = null
 /** サーバーの設定を手元に当てた直後に呼ぶ（config は当てた後の手元を serialize したもの） */
-export function noteConfigBase(config, version) {
+export function noteConfigBase(config: unknown, version: unknown): void {
   const v = Number(version)
   _cfgBase = config && typeof config === 'object' && Number.isFinite(v) ? { config: JSON.parse(JSON.stringify(config)), version: v } : null
 }
-export function _configBase() { return _cfgBase }
-let _cfgRebaseHook = null
+export function _configBase(): { config: unknown, version: number } | null { return _cfgBase }
+type RebaseHook = (config: Record<string, unknown>, version: unknown, sent: unknown) => void
+let _cfgRebaseHook: RebaseHook | null = null
 /** 保存の間に他の人が設定を変えていた: (サーバーの重ねた設定, 版, 送った手元) を受けて手元をそろえる（App） */
-export function setConfigRebaseHook(fn) { _cfgRebaseHook = typeof fn === 'function' ? fn : null }
+export function setConfigRebaseHook(fn: RebaseHook | null | undefined): void { _cfgRebaseHook = typeof fn === 'function' ? fn : null }
 
-export async function saveConfigToD1(configData) {
+export async function saveConfigToD1(configData: unknown): Promise<boolean> {
   const base = _cfgBase
   if (base) {
     const patch = diffConfig(base.config, configData)
@@ -357,13 +365,13 @@ export async function saveConfigToD1(configData) {
       return true
     }
     // 差分を受け付けない（古い Worker の 404 など）: 丸ごとで送り直す
-    if (r.rejected && [404, 405].includes(r.rejected.status)) { _cfgBase = null; return saveConfigToD1(configData) }
+    if (r.rejected && (r.rejected.status === 404 || r.rejected.status === 405)) { _cfgBase = null; return saveConfigToD1(configData) }
     return false
   }
   return (await _save('config', '', configData)).ok
 }
 
-export async function saveInventoryToD1(inventoryData) {
+export async function saveInventoryToD1(inventoryData: unknown): Promise<boolean> {
   return (await _save('inventory', '', inventoryData)).ok
 }
 
@@ -378,24 +386,25 @@ export async function saveInventoryToD1(inventoryData) {
  *   ok = D1へ保存済み。result はサーバー応答（serverRevision / serverSavedAt）。
  *   ok:false は未送信キューへ入れた（端末には残る）ことを意味する。
  */
-export async function saveSnapshotToD1(snapshot) {
+export async function saveSnapshotToD1(snapshot: unknown): Promise<SaveResult> {
   return _save('snapshot', _resourceId('snapshot', snapshot), snapshot)
 }
 
-export async function saveOrderToD1(order) {
+export async function saveOrderToD1(order: unknown): Promise<boolean> {
   return (await _save('order', _resourceId('order', order), order)).ok
 }
 
 
-export async function saveMovementToD1(movement) {
+export async function saveMovementToD1(movement: unknown): Promise<boolean> {
   return (await _save('movement', _resourceId('movement', movement), movement)).ok
 }
 
 
 // やることの保存の返事を受け取る（SYNC-1: 重ねた結果・消されていた・同じところを先に直されていた）
-let _taskResultHook = null
-export function setTaskResultHook(fn) { _taskResultHook = typeof fn === 'function' ? fn : null }
-export async function saveTaskToD1(task) {
+type TaskResultHook = (task: unknown, result: unknown) => void
+let _taskResultHook: TaskResultHook | null = null
+export function setTaskResultHook(fn: TaskResultHook | null | undefined): void { _taskResultHook = typeof fn === 'function' ? fn : null }
+export async function saveTaskToD1(task: unknown): Promise<boolean> {
   const r = await _save('task', _resourceId('task', task), task)
   if (r.ok && r.result && _taskResultHook) { try { _taskResultHook(task, r.result) } catch (_) { /* 返事の扱いで保存を失敗にしない */ } }
   return r.ok
@@ -403,7 +412,7 @@ export async function saveTaskToD1(task) {
 
 // アカウント削除・切替時に、旧店舗の未送信データと再送タイマーを破棄する。
 // generation更新により、既に待機中の通信が後から失敗してもqueueを復活させない。
-export function resetAccountData() {
+export function resetAccountData(): void {
   _saveGeneration++
   _queue.clear()
   _inflight.clear()

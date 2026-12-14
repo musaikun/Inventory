@@ -88,7 +88,7 @@ app/src/
     useInventory.js         # 在庫CRUD・localStorage永続化
     useConfig.ts            # 品目リスト・辞書・CSV取込
     useAuth.js              # 認証・セッションAPI
-    useStore.js             # 店舗コード・D1連携
+    useStore.ts             # 店舗コード・D1連携
     useStoreFeed.js         # 店の常時接続を受けて読み直す（SYNC-2）
     nav.js                  # 画面の行き来（戻るは直前の画面へ・再読み込みはその画面のまま → D-068）
     importRecipes.js        # 取込レシピ（読み方の保存・自動適用／CSV・Excel・PDF共通）
