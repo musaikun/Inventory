@@ -16,7 +16,9 @@ const SEVERE = ['critical', 'serious']
 export const readers = {
   'UX-01.weekly': (axe) => {
     const hits = axe.screens.flatMap((s) => s.violations.filter((v) => SEVERE.includes(v.impact)).map((v) => `${s.screen}:${v.id}`))
-    return { n: hits.length, screens: axe.screens.length, rules: [...new Set(hits.map((h) => h.split(':')[1]))].sort() }
+    // どの画面のどの要素か（CSS の selector だけ。文言は残さない）。CI でだけ出る違反を手元で追えるように
+    const where = axe.screens.flatMap((s) => s.violations.filter((v) => SEVERE.includes(v.impact)).map((v) => ({ screen: s.screen, rule: v.id, targets: (v.targets ?? []).slice(0, 4) })))
+    return { n: hits.length, screens: axe.screens.length, rules: [...new Set(hits.map((h) => h.split(':')[1]))].sort(), where }
   },
   'UX-06.weekly': (pw) => {
     const s = pw.stats ?? {}

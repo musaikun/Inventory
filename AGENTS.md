@@ -141,6 +141,8 @@ rename・削除したら同じcommitでこの一覧も直す。
   対応が要るものは task-list へ積む
 - **コードの形**: ルートと入口（App.vue・Worker の `index.js`）は組み立てだけ。新しい機能は新しいファイルに書く。
   移す・直す・型を付けるは別の commit。直すのは通ったところだけ（→ `docs/standards/code-structure.md`・D-073）
+- **直す commit には元の SHA を書く（推奨）**: 前の commit の不具合を直すときは、本文に元の commit の SHA（7文字以上）を書く。
+  本番の変更失敗率（CICD-02）はこれで直しを元の反映に結び付ける
 - **品質の測定の基準を緩めない**: `quality/`（基準・受容・許可の一覧）と `scripts/health/`（採点）は、点を上げるために緩めない。
   緩める変更（項目・配点・閾値・受容・許可の追加）は User の承認を得て、commit に書く（→ D-072・`docs/health-assessment.md`）
 - **新機能・仕様変更**: [`docs/feature-checklist.md`](docs/feature-checklist.md)（共通DoD）でセルフチェックしてから完了とする。

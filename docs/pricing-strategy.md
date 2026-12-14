@@ -3,7 +3,7 @@ summary: 料金と提供順（W1 は Free・A1 で trial と Stripe）
 status: 現行
 covers:
   - worker/src/entitlements.ts
-reviewed: 2026-12-10
+reviewed: 2026-12-14
 ---
 
 # 料金・提供順（W1採用仕様 / A1将来フロー）

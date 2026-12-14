@@ -6,7 +6,7 @@ covers:
   - worker/wrangler.toml
   - app/public/_headers
   - app/vite.config.mjs
-reviewed: 2026-12-12
+reviewed: 2026-12-14
 ---
 
 # 非機能要件

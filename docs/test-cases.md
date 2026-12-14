@@ -4,7 +4,7 @@ status: 現行
 covers:
   - app/src/composables/useSync.js
   - worker/src/RoomDO.js
-reviewed: 2026-12-12
+reviewed: 2026-12-14
 ---
 
 # テストケース（手動回帰）

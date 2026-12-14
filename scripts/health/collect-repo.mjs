@@ -13,7 +13,7 @@ import { checkLicenses } from './licenses.mjs'
 import { mustRules } from './mustRules.mjs'
 import { sessionRecords } from './sessions.mjs'
 import { tsRatio } from './tsRatio.mjs'
-import { bigFilesTrend, securityBacklog, stalledTasks, userWaiting } from './notices.mjs'
+import { bigFilesTrend, quarterlyDue, securityBacklog, stalledTasks, userWaiting } from './notices.mjs'
 import { AUTHZ_LEDGER, DATA_LEDGER, authzExpected, authzParts, bodyParts, bodySections, dataParts, readLedger, runLedgerTests } from './ledgers.mjs'
 
 export function evidence(part, value, o) {
@@ -264,6 +264,7 @@ const checks = {
   'REQ-04.weekly': ({ root, now }) => ({ value: userWaiting(root, now) }),
   'SEC-15.weekly': ({ root, now }) => ({ value: securityBacklog(root, now) }),
   'ARCH-03.monthly': ({ root, now }) => ({ value: bigFilesTrend(root, now) }),
+  'AGENT-03.quarterly': ({ root, now }) => ({ value: quarterlyDue(root, now) }),
   // ARCH-05（参考・点にしない）: App・Worker・shared ごとの TS の割合（tsRatio.mjs・TS-001 §11）
   'ARCH-05.monthly': ({ root }) => ({ value: tsRatio(root) }),
   // HARN-02: MUST の決まりのうち、書いた検査が関門で走るもの / 機械で確かめられるもの（quality/must-rules.json）

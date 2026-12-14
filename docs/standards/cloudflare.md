@@ -3,7 +3,7 @@ summary: Worker・DO・D1 を書くときの決まり（Cloudflare 公式から�
 status: 規範
 covers:
   - worker/wrangler.toml
-reviewed: 2026-12-12
+reviewed: 2026-12-14
 ---
 
 # Cloudflare の基準（Workers・Durable Objects・D1）
@@ -45,7 +45,7 @@ Pantops のサーバーは全部 Cloudflare（Workers・Durable Objects・D1・P
 | D3 | 大事な状態は先に保存してから、メモリの写しを直す。メモリの状態は消えるものとして扱う | 休止・例外で消える | △ 在庫・参加者は保存している。ゲストの「品目を足して」の依頼（`_itemAddRequests`）だけメモリにあり、休止で消える（CF-001） |
 | D4 | `blockConcurrencyWhile()` は初期化だけ。I/O を中に入れない | 毎回使うと秒あたり約200件まで落ちる | ✓（使っていない） |
 | D5 | WebSocket は Hibernation API（`acceptWebSocket`）。接続ごとの状態は `serializeAttachment()` | 休んでいる間は課金されず、接続も切れない | ✓ |
-| D6 | `webSocketClose` では `ws.close()` で返す（互換日 2026-04-07 より前は必須） | 返さないと 1006（異常切断）になる | ✓ `wsClose.js` の `replyClose`（0.284.6・本番は 2026-12-08 から） |
+| D6 | `webSocketClose` では `ws.close()` で返す（互換日 2026-04-07 より前は必須） | 返さないと 1006（異常切断）になる | ✓ `wsClose.ts` の `replyClose`（0.284.6・本番は 2026-12-08 から） |
 | D7 | 生存確認（ping）は自動応答（`setWebSocketAutoResponse`）で返し、DO を起こさない | 起きるたびに課金される | ✓（RoomDO は 0.283.0 から・StoreFeedDO） |
 | D8 | alarm は何度動いても同じ結果になるように書く。予定は保存してから `setAlarm()` | 2回動くことがある | ✓（RoomDO の alarm は接続を閉じて全部消すだけ） |
 | D9 | 互換日 2026-02-24 より前は、`deleteAll()` の前に `deleteAlarm()` | 古い日付では alarm が残る | △ 一部で先に消していない（害は無い: 残った alarm は空の DO を消すだけ） |

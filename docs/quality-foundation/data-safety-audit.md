@@ -4,7 +4,7 @@ status: 現行
 covers:
   - app/public/privacy.html
   - worker/src/errorLog.ts
-reviewed: 2026-12-11
+reviewed: 2026-12-14
 ---
 
 # PLAY-003 / PRIV-001 実装整合監査

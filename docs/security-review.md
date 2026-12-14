@@ -3,11 +3,13 @@ summary: 実装済みのセキュリティ境界と残りの穴の台帳
 status: 現行
 covers:
   - worker/src/index.js
+  - worker/src/routeTable.ts
+  - worker/src/routeGuards.ts
   - worker/src/authHandler.ts
   - worker/src/tokenRotation.ts
   - worker/src/rateLimiter.ts
   - app/public/_headers
-reviewed: 2026-12-12
+reviewed: 2026-12-14
 ---
 
 # セキュリティレビュー — 飲食店棚卸システム
@@ -93,7 +95,7 @@ remote事実は [WEB-001 read-only preflight](quality-foundation/tasks/WEB-001.m
 ### S-02 データ系APIの後方互換ソフト認証
 - **リスク**: `config` / `inventory` / `history` / `room` が店舗コードだけで誰でも読み書きできた
 - **対策**: `verifyStoreAccess` — PIN設定済み店舗はBearerトークン必須。レガシー（PIN未設定）店舗は従来通り許可
-- **実装**: `authHandler.ts` + `index.js` ルーターにゲート追加
+- **実装**: `authHandler.ts` + 経路の表（`routeTable.ts`・`index.js`）の店の経路の前のゲート（`routeGuards.ts`）
 - **テスト**: `authHandler.test.js` — 4ケース
 
 ### S-03 ペイロードサイズ上限
@@ -108,7 +110,7 @@ remote事実は [WEB-001 read-only preflight](quality-foundation/tasks/WEB-001.m
 ### S-05 ✅ HTTPレート制限（IPベース）
 - **リスク**: `/auth/login` の店舗単位制限（S-01）は店舗コードを変えながらの総当たりに無力だった
 - **対策**: IP単位の失敗カウント（15分窓・30回）。超過で429。`kind='login'` と `kind='probe'` を独立管理
-- **実装**: `rateLimiter.ts`（`clientIp` / `isIpBlocked` / `recordIpFail`）+ `index.js` ログインルート + migration `0005_ip_attempts.sql`
+- **実装**: `rateLimiter.ts`（`clientIp` / `isIpBlocked` / `recordIpFail`）+ ログインの経路（`index.js` の経路の表） + migration `0005_ip_attempts.sql`
 - **テスト**: `rateLimiter.test.js` 8ケース + `index.test.js` 統合6ケース
 
 ### S-06 ✅ ルームコード総当たり対策
@@ -116,7 +118,7 @@ remote事実は [WEB-001 read-only preflight](quality-foundation/tasks/WEB-001.m
 - **対策**:
   1. `/room/:code/(ws|status|dissolve)` で店舗コードの存在を Worker 層（D1）で先に確認。存在しなければ404で **DOを起動させない**
   2. 存在しないコードへのアクセスを IP 単位で記録（`kind='probe'`）。15分窓30回で429
-- **実装**: `index.js` ルームルート共通ゲート + `rateLimiter.ts`
+- **実装**: ルームの経路の共通ゲート（`index.js` の経路の表・`routeGuards.ts`） + `rateLimiter.ts`
 - **テスト**: `index.test.js` — 404/DO非到達・転送・記録・429・別IP非ブロック
 
 ### S-A ✅ ホスト乗っ取り（DOトークン復旧の認可強化）

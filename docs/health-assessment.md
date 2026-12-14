@@ -34,9 +34,10 @@ covers:
   - scripts/health/extLinks.mjs
   - scripts/health/delivery.mjs
   - scripts/health/notices.mjs
+  - scripts/health/prodErrors.mjs
   - scripts/health/tsRatio.mjs
   - .github/workflows/quality-measure.yml
-reviewed: 2026-12-13
+reviewed: 2026-12-14
 ---
 
 # 品質の測定（Continuous Engineering Assessment）
@@ -110,6 +111,7 @@ reviewed: 2026-12-13
 
 ## 4. 四半期の層（5軸）
 
+- 記録は `docs/quality-foundation/assessments/<YYYY>-Q<n>.md`（先頭に `status: 記録`・`assessed_at`・`assessor`）。docs に置くので Docs to Obsidian が R2（Obsidian）にも写す。AGENT-03 が前回からの日数と次の期限（四半期の終わり）を出す
 - 各軸は目安の5段階（0・25・50・75・100%）だけで付ける。段階の条件は `rubric.json` の `maturity.anchors`。
 - 軸ごとに根拠（パス・run ID・日次の結果）を付ける。根拠の無い軸は確認率に入れない。
 - 「自動化」の軸 = その領域の重要な制御（high 以上の機械の項目）のうち、自動化が**定着**している配点の割合。
@@ -227,6 +229,7 @@ reviewed: 2026-12-13
 | `scripts/health/obsidian.mjs` | KM-06: Docs to Obsidian の最後の実行が成功し、同期の対象（workflow の paths）を最後に変えた develop の commit を含み、バケットの `STATUS.md` の1行目の sha がその実行の commit と同じ。24時間の決まりは使わない（docs を変えない日は同期が走らず、届いていても落ちるため）。バケットは quality-measure.yml が読む |
 | `scripts/health/extLinks.mjs` | DOCS-05: docs・AGENTS.md・CLAUDE.md の外部 URL を node の fetch で1回ずつ（lychee は入れない）。切れ = 404・410・名前が引けない。401・403・429・5xx・時間切れは「確かでない」として数えない。パスの無い URL はホストが応えれば ok。例（`<host>`・example・localhost）とログインの要る claude.ai は見ない |
 | `scripts/health/delivery.mjs` | QA-02・DX-04・CICD-02〜05（どれも参考で点にしない）: 関門（develop-preview）の直近の実行と git の履歴だけで測る。QA-02 = 直近50回の初回のうち再実行で緑になった失敗（再実行しなかった失敗は未判定、依存の手順で落ちたのは基盤、取り消しは母数の外）。DX-04 = push から deploy の job の終わりまで（直近30回の中央値）。CICD-03 = commit から本番の画面まで。CICD-02 = 24時間以内に revert か、その deploy の commit の SHA を書いた commit が続いた deploy の割合（数字だけの語は SHA と見なさない。本番エラーの増加との結び付けは OBS-02 の後）。CICD-04 = 失敗から直した commit の deploy まで。CICD-05 = 直し目的（件名が fix・revert・直す）の commit を含む deploy の割合 |
+| `scripts/health/prodErrors.mjs` | OBS-02: 本番の Worker の `GET /ops/errors?days=7` の要約のうち**重大**なものの種類（指紋）の数。重大 = 記録の封が合わない（kind ledger）・サーバーの処理が投げた（source worker）・画面の例外（error・rejection・vue）で2店以上か7日で20回以上。通信の失敗（api）は数えない（User が判断を任せた 2026-12-14）。鍵 `OPS_READ_KEY` は quality-measure の別の step にだけ渡し、指紋と数だけを file に書く（文面・場所は残さない）。Ops report の収集が2日以内に成功していない・読めないときは unknown |
 | `scripts/health/notices.mjs` | 通知だけ（点にしない）: KM-02 進行中なのに作業記録が30日動いていない、REQ-04 レビュー待ちの件数と最長の日数、SEC-15 security-review.md の P0・P1 の行の数と最長の日数（行を最後に変えた日から）、ARCH-03 大きいファイルの総行数と30日前の差、OBS-04 運用の報告の「新しいエラー」にリアクションも人のコメントも無い日数 |
 | `scripts/health/tsRatio.mjs` | 参考（点にしない）: ARCH-05 App・Worker・shared ごとの TS の割合（TS のファイル ÷ 製品のソースのファイル。`.vue` は `<script lang="ts">` のもの。TS-001 §11） |
 | `scripts/health/cycles.mjs` | 循環依存（ARCH-04）: app/src・worker/src・shared の相対の静的 import の強連結成分。動的 import とテストは数えない |

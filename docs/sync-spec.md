@@ -5,7 +5,7 @@ covers:
   - app/src/composables/useSync.js
   - worker/src/RoomDO.js
   - worker/src/StoreFeedDO.ts
-reviewed: 2026-12-12
+reviewed: 2026-12-14
 ---
 
 # 同期アーキテクチャ仕様
@@ -14,7 +14,7 @@ reviewed: 2026-12-12
 |---|---|
 | Status | **Current baseline**。W1 Web Free版の同期・認可境界。公開可否は[Web release gate](quality-foundation/web-release-readiness.md)を正とする |
 | Role | App / Worker / Durable Objects / D1の責務と、実装済み境界・既知gapを結ぶ現行仕様 |
-| Source of truth | [`useSync.js`](../app/src/composables/useSync.js)、[`RoomDO.js`](../worker/src/RoomDO.js)、[`index.js`](../worker/src/index.js)、[`authHandler.ts`](../worker/src/authHandler.ts)、migration、関連test |
+| Source of truth | [`useSync.js`](../app/src/composables/useSync.js)（ルームから届いたメッセージは [`syncInbound.ts`](../app/src/composables/syncInbound.ts) が知っている種類だけ通す）、[`RoomDO.js`](../worker/src/RoomDO.js)、[`index.js`](../worker/src/index.js)、[`authHandler.ts`](../worker/src/authHandler.ts)、migration、関連test |
 | Last verified | **2026-12-10 / `develop@c30fc0ec`**（App 0.284.17。repository baseline。production反映済みを意味しない） |
 
 ## 現行baseline

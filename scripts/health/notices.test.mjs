@@ -20,3 +20,15 @@ test('OBS-04: 反応の無い「新しいエラー」の知らせの最長日数
   comments.push({ body: '見た', created_at: '2026-12-10T00:00:00Z', user: { type: 'User', login: 'owner' } })
   assert.deepEqual(opsBacklog({ repo: 'o/r', api, now }), { v: 0, unanswered: 0, issues: 1 })
 })
+
+test('AGENT-03: 四半期の評価の記録が無ければ次の期限だけ、あれば前回からの日数', async () => {
+  const { mkdtempSync, mkdirSync, writeFileSync } = await import('node:fs')
+  const { tmpdir } = await import('node:os')
+  const { join } = await import('node:path')
+  const { quarterlyDue, ASSESSMENTS } = await import('./notices.mjs')
+  const root = mkdtempSync(join(tmpdir(), 'q-'))
+  assert.deepEqual(quarterlyDue(root, '2026-12-14T00:00:00Z'), { v: null, none: true, due: '2026-12-31' })
+  mkdirSync(join(root, ASSESSMENTS), { recursive: true })
+  writeFileSync(join(root, ASSESSMENTS, '2027-Q1.md'), '---\nsummary: x\nstatus: 記録\nassessed_at: 2027-03-20\nassessor: Codex\n---\n')
+  assert.deepEqual(quarterlyDue(root, '2027-04-01T00:00:00Z'), { v: 12, last: '2027-Q1.md', assessor: 'Codex', due: '2027-06-30' })
+})
