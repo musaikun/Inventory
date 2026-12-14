@@ -67,7 +67,7 @@ W1（互換日が古い・CF-001）・W3（gitleaks は日次の測定だけ）�
 
 ## 例外（独自）
 
-- **モジュールの変数**（W6）: `configStore.ts` の `_mode`、`storeHandler.js` の `_debugErrors` は env から決まる値で、どのリクエストでも同じ。
+- **モジュールの変数**（W6）: `configStore.ts` の `_mode`、`storeLimits.ts` の `_debugErrors` は env から決まる値で、どのリクエストでも同じ。
   `_writeIdCol` は D1 の列の有無の記憶（表の形が変わらない限り同じ）。どれもリクエストごとの値ではないので許す
 - **テストの仕方**: 出典は `@cloudflare/vitest-plugin`（Workers の実行環境の中で回す）を勧める。Pantops は Node の SQLite で D1 を模した unit と、
   Miniflare の実 Worker に当てる E2E の芯（`e2e/tests/core/`）で確かめている（[テストの基準](testing.md)）。今は変えない

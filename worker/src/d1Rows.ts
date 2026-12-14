@@ -381,3 +381,28 @@ export interface OrderLineRow {
   created_at: string
   item_id: string | null
 }
+
+/** session_completions（0016・0053）。完了の確定（1セッション1行・指紋つき） */
+export interface SessionCompletionRow {
+  shop_code: string
+  session_id: string
+  fingerprint: string
+  type: string
+  taken_at: string | null
+  item_count: number
+  total_value: number | null
+  completed_at: string
+}
+
+/** import_batch_requests（0015）。過去取込の要求台帳（店・バッチ・日付に1行・指紋つき） */
+export interface ImportBatchRequestRow {
+  shop_code: string
+  batch_id: string
+  import_date: string
+  fingerprint: string
+  session_id: string
+  item_count: number
+  total_value: number | null
+  replaced: number
+  created_at: string
+}

@@ -2,7 +2,7 @@
 summary: 過去の納品履歴の一括取込の設計（実装済み部分を含む）
 status: 将来設計
 covers:
-  - worker/src/pastImport.js
+  - worker/src/pastImport.ts
 ---
 
 # 過去発注（納品）履歴 取込 設計 v2
