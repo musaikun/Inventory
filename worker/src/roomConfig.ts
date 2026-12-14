@@ -10,7 +10,9 @@ export interface RoomNote { text: string, by: string, at: number }
 
 // 備考の正規化 { [item]: { text, by, at } }。壊れた値・長すぎる値は落とす
 export function normNotes(src: unknown, now: number = Date.now()): Record<string, RoomNote> {
+  // 品目名をキーにする表なので原型を持たせない（__proto__ の備考も残す・BUG-008）
   const out: Record<string, RoomNote> = {}
+  Object.setPrototypeOf(out, null)
   if (!src || typeof src !== 'object') return out
   for (const [k, v] of entriesOf(src)) {
     const raw = getField(v, 'text')

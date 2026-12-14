@@ -13,6 +13,7 @@ import { clampClientMs, _now } from './workerUtils.js'   // 端末の時刻は�
 import { auditInsertStatements, auditRowFromEntry } from './storeHandler.js'
 import { safeEqualText } from './safeCompare.js'
 import { replyClose } from './wsClose.js'
+import { ownTable } from './ownTable.js'
 import { MAX_NOTE_LEN, normNotes, canGrantHost, normalizeConfig, keepImagesFromPrevious } from './roomConfig.js'
 export { canGrantHost, normalizeConfig, keepImagesFromPrevious }
 import { encodeRoomServerMsg, sendRoomServerMsg, encodeRoomClientMsg, parseMsg } from '../../shared/wsMessage.js'
@@ -388,7 +389,7 @@ export class RoomDO {
         if (!ingredient || typeof qty !== 'number') return
         if (String(ingredient).length > MAX_INGREDIENT_LEN) return
 
-        const inventory = (await this.state.storage.get('inventory')) ?? {}
+        const inventory = ownTable(await this.state.storage.get('inventory'))
 
         const prev = inventory[ingredient]
         const prevQty = prev?.qty ?? null
@@ -439,7 +440,7 @@ export class RoomDO {
         const { ingredient } = msg
         if (!ingredient || String(ingredient).length > MAX_INGREDIENT_LEN) return
 
-        const inventory = (await this.state.storage.get('inventory')) ?? {}
+        const inventory = ownTable(await this.state.storage.get('inventory'))
 
         const prev = inventory[ingredient]
         if (prev) {
@@ -475,7 +476,7 @@ export class RoomDO {
         // （JSON化で null 化して壊れるのを防ぐ）。取り消しは order_remove を使う想定。
         if (!Number.isFinite(orderQty) || orderQty <= 0 || orderQty > MAX_ORDER_QTY) return
 
-        const orders = (await this.state.storage.get('orders')) ?? {}
+        const orders = ownTable(await this.state.storage.get('orders'))
 
         const att      = ws.deserializeAttachment() ?? {}
         const cleanBy  = String(enteredBy ?? att.deviceName ?? '').slice(0, MAX_DEVICE_NAME_LEN)
@@ -515,7 +516,7 @@ export class RoomDO {
         const { ingredient } = msg
         if (!ingredient || String(ingredient).length > MAX_INGREDIENT_LEN) return
 
-        const orders = (await this.state.storage.get('orders')) ?? {}
+        const orders = ownTable(await this.state.storage.get('orders'))
 
         const att  = ws.deserializeAttachment() ?? {}
         const prev = orders[ingredient]
@@ -546,7 +547,7 @@ export class RoomDO {
         const text = String(msg.text ?? '').trim().slice(0, MAX_NOTE_LEN)
         const at   = Date.now()
         const by   = String(att.deviceName ?? '').slice(0, MAX_DEVICE_NAME_LEN)
-        const notes = (await this.state.storage.get('notes')) ?? {}
+        const notes = ownTable(await this.state.storage.get('notes'))
         if (text) notes[ingredient] = { text, by, at }
         else      delete notes[ingredient]
         await this.state.storage.put('notes', notes)
@@ -560,7 +561,7 @@ export class RoomDO {
         const on  = !!msg.on
         const att = ws.deserializeAttachment() ?? {}
 
-        const flags = (await this.state.storage.get('recountFlags')) ?? {}
+        const flags = ownTable(await this.state.storage.get('recountFlags'))
         const was   = !!flags[ingredient]
         // 状態変化なし（ホスト再接続時の再送など）: 監査ログは増やさず同期のみ
         if (on === was) {
@@ -572,7 +573,7 @@ export class RoomDO {
         if (on) flags[ingredient] = { by: String(att.deviceName ?? '').slice(0, MAX_DEVICE_NAME_LEN), at }
         else    delete flags[ingredient]
 
-        const inventory = (await this.state.storage.get('inventory')) ?? {}
+        const inventory = ownTable(await this.state.storage.get('inventory'))
         const cur       = inventory[ingredient]
         const entry = await this._appendAudit({
           ingredient,
@@ -738,9 +739,9 @@ export class RoomDO {
         // 新しいセッションでは、ゲストの受付を開け直す（前の棚卸で止めたまま残さない）
         if (!isResume) puts.push(this.state.storage.delete('guestsClosed'))
 
-        let broadcastInv    = {}
-        let broadcastOrders = {}
-        let broadcastFlags  = {}
+        let broadcastInv    = ownTable()
+        let broadcastOrders = ownTable()
+        let broadcastFlags  = ownTable()
         let broadcastCfg    = null
         let broadcastNotes  = {}
 
@@ -839,7 +840,7 @@ export class RoomDO {
         if (!this._isHost(ws)) return
         const status    = msg.status === 'completed' ? 'completed' : 'incomplete'
         const sessionId = (await this.state.storage.get('sessionId')) ?? ''
-        const inventory = (await this.state.storage.get('inventory')) ?? {}
+        const inventory = ownTable(await this.state.storage.get('inventory'))
         const itemCount = Object.keys(inventory).length
         await this.state.storage.put('isActive', false)
         this._broadcast({ type: 'session_ended', status, sessionId, itemCount })
@@ -1215,7 +1216,7 @@ export class RoomDO {
     if (actorId && actorId !== deviceId) return actorId
     const name = deviceName.trim()
     if (!name) return deviceId
-    const map = (await this.state.storage.get(GUEST_ACTORS_KEY)) ?? {}
+    const map = ownTable(await this.state.storage.get(GUEST_ACTORS_KEY))
     if (map[name]) return map[name]
     map[name] = deviceId
     await this.state.storage.put(GUEST_ACTORS_KEY, map)
