@@ -321,3 +321,63 @@ export interface PushSubscriptionRow {
   prefs_json: string | null
   actor_id: string | null
 }
+
+/** discarded_sessions（0018）。取り戻せる破棄（24時間） */
+export interface DiscardedSessionRow {
+  shop_code: string
+  session_id: string
+  type: string | null
+  item_count: number | null
+  started_at: string | null
+  discarded_at: string
+  payload_json: string | null
+}
+
+/** inventory_lines（0004・0038）。完了した棚卸の明細 */
+export interface InventoryLineRow {
+  session_id: string
+  shop_code: string
+  taken_at: string
+  item_name: string
+  category: string | null
+  qty: number
+  unit: string | null
+  unit_price: number | null
+  line_value: number | null
+  item_id: string | null
+}
+
+/** store_inventory（0001）。進行中の在庫の控え（端末を変えて続きをするため） */
+export interface StoreInventoryRow {
+  shop_code: string
+  inventory_json: string
+  updated_at: string
+}
+
+/** orders（0008）。発注の1件 */
+export interface OrderRow {
+  id: string
+  shop_code: string
+  order_date: string
+  supplier: string
+  axis: string
+  session_id: string | null
+  saved_at: string
+}
+
+/** order_lines（0008・0038）。発注の明細 */
+export interface OrderLineRow {
+  id: number
+  order_id: string
+  shop_code: string
+  order_date: string
+  item: string
+  qty: number
+  unit: string
+  stock: number | null
+  lot: number
+  post_stock: number | null
+  excluded: number
+  created_at: string
+  item_id: string | null
+}
