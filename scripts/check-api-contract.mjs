@@ -19,7 +19,8 @@
 //     始まるもの。変数に入れてから渡す呼び方は拾えない（見落とす側に倒れる。誤って止めはしない）
 //   - 画面側は .js・.vue・.ts（テスト・test-stubs・型の宣言 .d.ts は除く）。入口は ref ごとにその版の
 //     wrangler.toml から探す（.js から .ts へ改名した前後の版どうしでも突き合わせられる。TS-001 段階0a）
-//   - Worker 側は入口の `path === '…'`・`subpath === '…'`・`path.match(/…/)`・`subpath.match(/…/)`。
+//   - Worker 側は入口の経路の表 `route('GET', '…' | /…/, …)`・`storeRoute(…)`（§16-9）。表にする前の版は
+//     `path === '…'`・`subpath === '…'`・`path.match(/…/)`・`subpath.match(/…/)`。
 //     経路は index.js に置く約束（docs/feature-checklist.md §5）
 //
 // 落とし方: 画面が呼ぶのに Worker に無い経路が1つでもあれば非ゼロで終わる。
@@ -191,7 +192,7 @@ export function regexToShape(source) {
   return '/' + out.slice(1).split('/').map((seg) => (seg.includes(MARK) ? '*' : seg)).join('/')
 }
 
-// `.match(/` の直後から正規表現の本文を読む（[...] の中の / は区切りでない）
+// `.match(/`・`route('GET', /` の直後から正規表現の本文を読む（[...] の中の / は区切りでない）
 function readRegexLiteral(src, i) {
   let body = ''
   let inClass = false
@@ -209,7 +210,19 @@ function readRegexLiteral(src, i) {
 
 export function extractWorkerRoutes(src) {
   const routes = new Set()
-  const prefix = (v) => (v === 'subpath' ? '/store/*' : '')
+  const prefix = (v) => (v === 'subpath' || v === 'storeRoute' ? '/store/*' : '')
+  // 経路の表（§16-9）: route('GET', '/health', …)・storeRoute('POST', /^\/tasks\/…$/, …)。storeRoute は /store/:code より後ろ
+  for (const m of src.matchAll(/\b(route|storeRoute)\(\s*'[^']*'\s*,\s*'([^']*)'/g)) {
+    const shape = prefix(m[1]) + m[2]
+    if (shape) routes.add(shape)
+  }
+  for (const m of src.matchAll(/\b(route|storeRoute)\(\s*'[^']*'\s*,\s*\//g)) {
+    const body = readRegexLiteral(src, m.index + m[0].length)
+    if (body == null) continue
+    const shape = regexToShape(body)
+    if (shape) routes.add(prefix(m[1]) + shape)
+  }
+  // 表にする前の書き方（古い版の Worker と突き合わせるとき）
   for (const m of src.matchAll(/\b(path|subpath)\s*===\s*'([^']*)'/g)) {
     const shape = prefix(m[1]) + m[2]
     if (shape) routes.add(shape)
