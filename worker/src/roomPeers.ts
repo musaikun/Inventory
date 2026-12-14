@@ -75,3 +75,9 @@ export function sendPriceAware(sockets: readonly WebSocket[], msg: RoomServerMsg
     try { ws.send(seesPrices ? full : guest) } catch (_) { /* 切れた接続は飛ばす */ }
   }
 }
+
+/** 接続の状態の文字の項目（join が String にしてから書く）。文字でなければ undefined */
+export function attText(att: unknown, k: string): string | undefined {
+  const v = getField(att, k)
+  return typeof v === 'string' ? v : undefined
+}

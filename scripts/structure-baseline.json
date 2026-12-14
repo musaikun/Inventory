@@ -1,7 +1,7 @@
 {
   "app/src/components/AxisAssignFocus.vue": 2370,
   "app/src/components/InventoryTable.vue": 1888,
-  "worker/src/RoomDO.js": 993,
+  "worker/src/RoomDO.js": 882,
   "app/src/composables/useSync.js": 1333,
   "app/src/components/SettingsModal.vue": 1079,
   "app/src/components/ConfirmModal.vue": 1006,

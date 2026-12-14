@@ -1,8 +1,8 @@
 import { notifyFeed } from './StoreFeedDO.js'
 const FEED_THROTTLE_MS = 3000
 import {
-  ROOM_TTL_MS, MAX_PARTICIPANTS, MAX_CHAT_MESSAGES, WS_RATE_WINDOW_MS, WS_RATE_MAX_MSG, MAX_TOKEN_LEN, MAX_DEVICE_ID_LEN,
-  MAX_DEVICE_NAME_LEN, MAX_INGREDIENT_LEN, MAX_UNIT_LEN, MAX_CHAT_TEXT_LEN, MAX_ORDER_QTY, ACCOUNT_DELETION_INTERNAL_HEADER,
+  ROOM_TTL_MS, MAX_PARTICIPANTS, WS_RATE_WINDOW_MS, WS_RATE_MAX_MSG, MAX_TOKEN_LEN, MAX_DEVICE_ID_LEN, MAX_DEVICE_NAME_LEN,
+  MAX_INGREDIENT_LEN, MAX_UNIT_LEN, MAX_ORDER_QTY, ACCOUNT_DELETION_INTERNAL_HEADER,
 } from './constants.js'
 import { securityEvent } from './securityLog.js'
 import { clampClientMs } from './workerUtils.js'
@@ -11,6 +11,7 @@ import { replyClose } from './wsClose.js'
 import { ownTable } from './ownTable.js'
 import { actorOf, isJoined, isHost, noMoney, participantsOf, sendToJoined, sendPriceAware, stripPricesForGuest } from './roomPeers.js'
 import { isStoreProtected, hostSeesMoney, hostAuthOk } from './roomAuth.js'
+import { onChatMessage, onChatDelete, onTyping, onConflictNotify, onConflictLock, onItemAddRequest, onItemAddResponse } from './roomChatMsgs.js'
 import { RoomAuditLog, AUDIT_PREFIX, GUEST_ACTORS_KEY, REV_KEY } from './roomAudit.js'
 import { MAX_NOTE_LEN, normNotes, canGrantHost, normalizeConfig, keepImagesFromPrevious } from './roomConfig.js'
 export { canGrantHost, normalizeConfig, keepImagesFromPrevious }
@@ -612,49 +613,9 @@ export class RoomDO {
         break
       }
 
-      case 'message': {
-        const text = String(msg.text ?? '').trim().slice(0, MAX_CHAT_TEXT_LEN)
-        if (!text) return
-        const att = ws.deserializeAttachment() ?? {}
+      case 'message': return onChatMessage(this, ws, msg)
 
-        const replyTo = msg.replyTo ? {
-          id:         String(msg.replyTo.id         ?? '').slice(0, MAX_UNIT_LEN),
-          text:       String(msg.replyTo.text       ?? '').slice(0, 100),
-          senderName: String(msg.replyTo.senderName ?? '').slice(0, MAX_DEVICE_NAME_LEN),
-        } : null
-
-        const msgObj = {
-          id:        crypto.randomUUID(),
-          text,
-          senderName: att.deviceName ?? '名前未設定',
-          senderId:   att.deviceId   ?? '',
-          timestamp:  Date.now(),
-          replyTo,
-        }
-
-        const messages = (await this.state.storage.get('messages')) ?? []
-        messages.push(msgObj)
-        if (messages.length > MAX_CHAT_MESSAGES) messages.splice(0, messages.length - MAX_CHAT_MESSAGES)
-        await this.state.storage.put('messages', messages)
-
-        this._broadcast({ type: 'message', ...msgObj })
-        break
-      }
-
-      case 'message_delete': {
-        const id = String(msg.id ?? '')
-        if (!id) return
-        const att = ws.deserializeAttachment() ?? {}
-        const messages = (await this.state.storage.get('messages')) ?? []
-        const idx = messages.findIndex(m => m.id === id)
-        if (idx < 0) return
-        // 自分が送ったメッセージのみ取り消し可
-        if (messages[idx].senderId !== (att.deviceId ?? '')) return
-        messages.splice(idx, 1)
-        await this.state.storage.put('messages', messages)
-        this._broadcast({ type: 'message_deleted', id })
-        break
-      }
+      case 'message_delete': return onChatDelete(this, ws, msg)
 
       // ゲストの受付を止める／再開する（ホストだけ）。止めると入っているゲストも外す。
       // ルームは残し、店のスタッフ（ホスト）は続けられる（「受付終了」で解散していたのをやめた・2026-12-08）
@@ -831,87 +792,15 @@ export class RoomDO {
         break
       }
 
-      case 'typing': {
-        // 入力中インジケータ: 送信者以外の全員へ転送（deviceId/deviceName を付与）
-        const att = ws.deserializeAttachment() ?? {}
-        this._broadcast({
-          type:       'typing',
-          ingredient: String(msg.ingredient ?? '').slice(0, MAX_INGREDIENT_LEN),
-          active:     !!msg.active,
-          deviceId:   att.deviceId   ?? '',
-          deviceName: att.deviceName ?? '',
-        }, ws)
-        break
-      }
+      case 'typing': return onTyping(this, ws, msg)
 
-      case 'conflict_notify': {
-        // 同時入力競合の発生をルーム全員（主にホスト）へ通知
-        const att = ws.deserializeAttachment() ?? {}
-        this._broadcast({
-          type:        'conflict_notify',
-          ingredient:  String(msg.ingredient ?? '').slice(0, MAX_INGREDIENT_LEN),
-          fromName:    String(msg.fromName   ?? att.deviceName ?? '').slice(0, MAX_DEVICE_NAME_LEN),
-          guestQty:    msg.guestQty,
-          guestUnit:   msg.guestUnit  != null ? String(msg.guestUnit).slice(0, 20)  : undefined,
-          hostQty:     msg.hostQty,
-          hostUnit:    msg.hostUnit   != null ? String(msg.hostUnit).slice(0, 20)   : undefined,
-        }, ws)
-        break
-      }
+      case 'conflict_notify': return onConflictNotify(this, ws, msg)
 
-      case 'conflict_lock': {
-        // 競合中品目リストをゲストへ転送（ホスト→全員）
-        if (!this._isHost(ws)) return
-        this._broadcast({
-          type:        'conflict_lock',
-          ingredients: (msg.ingredients ?? []).map(s => String(s).slice(0, MAX_INGREDIENT_LEN)),
-        }, ws)
-        break
-      }
+      case 'conflict_lock': return onConflictLock(this, ws, msg)
 
-      case 'item_add_request': {
-        const att  = ws.deserializeAttachment() ?? {}
-        const name = String(msg.name ?? '').trim().slice(0, MAX_INGREDIENT_LEN)
-        const requestId = String(msg.requestId ?? '').slice(0, 64)
-        if (!name || !requestId) return
+      case 'item_add_request': return onItemAddRequest(this, ws, msg)
 
-        this._itemAddRequests.set(requestId, ws)
-
-        const hostWs = this.state.getWebSockets().find(w => w.deserializeAttachment()?.isHost)
-        if (!hostWs) {
-          sendRoomServerMsg(ws, { type: 'item_add_response', requestId, approved: false, reason: 'host_offline', name })
-          this._itemAddRequests.delete(requestId)
-          return
-        }
-        sendRoomServerMsg(hostWs, {
-          type:           'item_add_request',
-          requestId,
-          name,
-          unit:           String(msg.unit ?? '').slice(0, MAX_UNIT_LEN),
-          code:           String(msg.code ?? '').slice(0, 64),
-          fromDeviceId:   att.deviceId   ?? '',
-          fromDeviceName: att.deviceName ?? '',
-        })
-        break
-      }
-
-      case 'item_add_response': {
-        if (!this._isHost(ws)) return
-        const requestId   = String(msg.requestId ?? '').slice(0, 64)
-        const requesterWs = this._itemAddRequests.get(requestId)
-        this._itemAddRequests.delete(requestId)
-        if (requesterWs) {
-          try {
-            sendRoomServerMsg(requesterWs, {
-              type:     'item_add_response',
-              requestId,
-              approved: !!msg.approved,
-              name:     String(msg.name ?? '').slice(0, MAX_INGREDIENT_LEN),
-            })
-          } catch (_) {}
-        }
-        break
-      }
+      case 'item_add_response': return onItemAddResponse(this, ws, msg)
 
       case 'ping':
         sendRoomServerMsg(ws, { type: 'pong' })
