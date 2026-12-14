@@ -4,14 +4,13 @@ import {
   ROOM_TTL_MS, MAX_PARTICIPANTS, MAX_CHAT_MESSAGES, WS_RATE_WINDOW_MS, WS_RATE_MAX_MSG, MAX_TOKEN_LEN, MAX_DEVICE_ID_LEN,
   MAX_DEVICE_NAME_LEN, MAX_INGREDIENT_LEN, MAX_UNIT_LEN, MAX_CHAT_TEXT_LEN, MAX_ORDER_QTY, ACCOUNT_DELETION_INTERNAL_HEADER,
 } from './constants.js'
-import { verifyAuthToken } from './authHandler.js'
-import { rejectReusedToken } from './tokenRotation.js'
-import { authContext, ctxCan } from './staffHandler.js'
 import { securityEvent } from './securityLog.js'
 import { clampClientMs } from './workerUtils.js'
 import { safeEqualText } from './safeCompare.js'
 import { replyClose } from './wsClose.js'
 import { ownTable } from './ownTable.js'
+import { actorOf, isJoined, isHost, noMoney, participantsOf, sendToJoined, sendPriceAware, stripPricesForGuest } from './roomPeers.js'
+import { isStoreProtected, hostSeesMoney, hostAuthOk } from './roomAuth.js'
 import { RoomAuditLog, AUDIT_PREFIX, GUEST_ACTORS_KEY, REV_KEY } from './roomAudit.js'
 import { MAX_NOTE_LEN, normNotes, canGrantHost, normalizeConfig, keepImagesFromPrevious } from './roomConfig.js'
 export { canGrantHost, normalizeConfig, keepImagesFromPrevious }
@@ -20,8 +19,6 @@ import { encodeRoomServerMsg, sendRoomServerMsg, encodeRoomClientMsg, parseMsg }
 // 操作ログを D1 へ書き切れないとき、ルームを消す前に試し直す間隔と回数（REC-002）
 const D1_ALARM_RETRY_MS = 10 * 60 * 1000
 const D1_ALARM_RETRY_MAX = 6
-// 履歴の「誰が」。古い接続（actorId を持たない）は端末 ID
-const actorOf = (att) => att?.actorId || att?.deviceId || ''
 
 const PING_FRAME = encodeRoomClientMsg({ type: 'ping' })
 const PONG_FRAME = encodeRoomServerMsg({ type: 'pong' })
@@ -968,109 +965,23 @@ export class RoomDO {
     }, FEED_THROTTLE_MS)
   }
 
+  // 参加者への配信と接続の状態は roomPeers.ts、ホストの確かめは roomAuth.ts（ここは呼び口だけ）
   _broadcast(msg, exclude = null) {
     this._feedRooms()
-    const data = encodeRoomServerMsg(msg)
-    for (const ws of this.state.getWebSockets()) {
-      if (ws !== exclude && this._isJoined(ws)) {
-        try { ws.send(data) } catch (_) {}
-      }
-    }
+    sendToJoined(this.state.getWebSockets(), msg, exclude)
   }
-
-  // ゲストには単価（原価）を渡さない（S-G）。config_update はトップレベル prices、
-  // joined/session_started は config.prices に入るため、両方を**取り除いた**コピーを返す。
-  // 空（{}）で送ると、受け取った端末は「単価が全部消えた」と読んで手元の単価を上書きする。
-  // オーナーの2台目がゲストで入ると、その端末の次の保存で店の単価が消えていた。
-  // キーが無ければ App は手元の単価を残す（useConfig.applyRemoteConfig）。
-  _stripPricesForGuest(msg) {
-    const out = { ...msg }
-    if ('prices' in out) delete out.prices
-    if (out.config && typeof out.config === 'object' && 'prices' in out.config) {
-      const { prices: _drop, ...rest } = out.config
-      out.config = rest
-    }
-    return out
-  }
-
-  // 単価を含みうるメッセージのブロードキャスト。金額を見られるホストには全量、
-  // ゲストと金額を見られないホストには prices を落として送る。
+  _stripPricesForGuest(msg) { return stripPricesForGuest(msg) }
   _broadcastPriceAware(msg, exclude = null) {
     this._feedRooms()
-    const full  = encodeRoomServerMsg(msg)
-    const guest = encodeRoomServerMsg(this._stripPricesForGuest(msg))
-    for (const ws of this.state.getWebSockets()) {
-      if (ws === exclude || !this._isJoined(ws)) continue
-      const seesPrices = this._isHost(ws) && !this._noMoney(ws)
-      try { ws.send(seesPrices ? full : guest) } catch (_) {}
-    }
+    sendPriceAware(this.state.getWebSockets(), msg, exclude)
   }
-
-  // 金額を見られないスタッフのホストか（join で決めて attachment に持つ。休止から戻っても残る）
-  _noMoney(ws) {
-    return ws.deserializeAttachment()?.noMoney === true
-  }
-
-  _isJoined(ws) {
-    const attachment = ws.deserializeAttachment()
-    return attachment?.joined === true
-      && typeof attachment.deviceId === 'string'
-      && attachment.deviceId.length > 0
-  }
-
-  _isHost(ws) {
-    return this._isJoined(ws) && ws.deserializeAttachment()?.isHost === true
-  }
-
-  // PIN設定済み（＝D1認証で保護すべき）店舗か。明示的に存在しPIN未設定と確認できた
-  // 店舗だけfalse（レガシー）にする。不明・DB未設定・D1障害は保護対象として扱い、
-  // 続くauth token検証も成功しない限り新規host tokenを発行しない。
-  async _isStoreProtected(shopCode) {
-    if (!shopCode || !this.env?.DB) return true
-    try {
-      const row = await this.env.DB.prepare('SELECT pin_hash FROM stores WHERE shop_code = ?').bind(shopCode).first()
-      return !row || !!row.pin_hash
-    } catch (e) {
-      console.error('[RoomDO] store protection lookup failed (fail-closed):', e?.message ?? e)
-      return true
-    }
-  }
-
-  /**
-   * ホストが金額（単価）を見られるか（段 2-3 の money）。
-   * トークンで人が分かれば役割で決める（オーナー・管理者・社員は見られる）。
-   * 人が分からないとき（トークンなし・失効）は、PIN の無い古い店（役割が無い）だけ見せる。
-   * D1 の無い環境（開発・単体テスト）は従来どおり見せる。D1 障害は見せない側へ倒す。
-   */
-  async _hostSeesMoney(shopCode, rawToken) {
-    if (!shopCode || !this.env?.DB) return true
-    try {
-      const token = String(rawToken ?? '').slice(0, MAX_TOKEN_LEN)
-      const ctx = token
-        ? await authContext(this.env.DB, new Request('https://internal/', { headers: { Authorization: `Bearer ${token}` } }))
-        : null
-      if (ctx && ctx.shopCode === shopCode) return ctxCan(ctx, 'money')
-      return !(await this._isStoreProtected(shopCode))
-    } catch (e) {
-      console.error('[RoomDO] host money check failed (hide prices):', e?.message ?? e)
-      return false
-    }
-  }
-
-  // join メッセージの認証トークンが、この店舗の有効な D1 トークンか。
-  async _hostAuthOk(shopCode, rawToken) {
-    if (!shopCode || !this.env?.DB) return false
-    try {
-      const token = String(rawToken ?? '').slice(0, MAX_TOKEN_LEN)
-      // 入れ替え済みの古いトークンが猶予の後に使われたら、同じ流れを取り消して断る（SEC-006）
-      if (token && await rejectReusedToken(this.env.DB, token)) return false
-      const tokenStore = await verifyAuthToken(this.env.DB, token)
-      return !!tokenStore && tokenStore === shopCode
-    } catch (e) {
-      console.error('[RoomDO] host auth check failed:', e?.message ?? e)
-      return false
-    }
-  }
+  _noMoney(ws) { return noMoney(ws) }
+  _isJoined(ws) { return isJoined(ws) }
+  _isHost(ws) { return isHost(ws) }
+  _isStoreProtected(shopCode) { return isStoreProtected(this.env, shopCode) }
+  _hostSeesMoney(shopCode, rawToken) { return hostSeesMoney(this.env, shopCode, rawToken) }
+  _hostAuthOk(shopCode, rawToken) { return hostAuthOk(this.env, shopCode, rawToken) }
+  _getParticipants() { return participantsOf(this.state.getWebSockets()) }
 
   // 操作ログ・在庫の版・D1 への控えは roomAudit.ts（ここは呼び口だけ）
   _readAudit() { return this._audit.read() }
@@ -1079,17 +990,4 @@ export class RoomDO {
   _flushD1() { return this._audit.flush() }
   _clearAudit() { return this._audit.clear() }
   _recordIdFor(who) { return this._audit.recordIdFor(who) }
-
-  _getParticipants() {
-    return this.state.getWebSockets()
-      .map(ws => ws.deserializeAttachment())
-      .filter(a => a?.joined === true && typeof a.deviceId === 'string' && a.deviceId.length > 0)
-      .map(a => ({
-        deviceId:   a.deviceId,
-        deviceName: a.deviceName ?? '',
-        actorId:    actorOf(a),
-        isHost:     a.isHost === true,
-        isDone:     a.isDone === true,
-      }))
-  }
 }
