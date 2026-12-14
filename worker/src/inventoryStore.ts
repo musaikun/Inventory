@@ -26,33 +26,37 @@ export function mergeInventoryPayload(prevIn: unknown, nextIn: unknown, now: num
   const next = clampInventoryTimes(nextIn, now)
   const prev = clampInventoryTimes(prevIn, now)   // 以前に入った未来の時刻も、ここで今に戻す
   if (!prev || !getField(next, 'sessionId') || dotField(prev, 'sessionId') !== dotField(next, 'sessionId')) return next
-  const removedAt = spreadOf(dotField(prev, 'removedAt') ?? {})
+  // 品目名で引く表は Map で持つ（{} だと __proto__ の品目が消え、constructor などは Object の項目に当たる・BUG-006）
+  const removedAt = new Map(entriesOf(dotField(prev, 'removedAt') ?? {}))
   for (const [k, at] of entriesOf(dotField(next, 'removedAt') ?? {})) {
-    if (typeof at === 'number' && lessThan(removedAt[k] ?? 0, at)) removedAt[k] = at
+    if (typeof at === 'number' && lessThan(removedAt.get(k) ?? 0, at)) removedAt.set(k, at)
   }
-  const inventory: Record<string, unknown> = {}
+  const inventory = new Map<string, unknown>()
   for (const src of [dotField(prev, 'inventory') ?? {}, dotField(next, 'inventory') ?? {}]) {
     for (const [k, v] of entriesOf(src)) {
       if (!v || typeof getField(v, 'qty') !== 'number') continue
-      if (inventory[k] && lessThan(getField(v, 'updatedAt') ?? 0, getField(inventory[k], 'updatedAt') ?? 0)) continue
-      inventory[k] = v
+      const cur = inventory.get(k)
+      if (cur && lessThan(getField(v, 'updatedAt') ?? 0, getField(cur, 'updatedAt') ?? 0)) continue
+      inventory.set(k, v)
     }
   }
-  for (const [k, at] of entriesOf(removedAt)) {
-    if (inventory[k] && lessThan(getField(inventory[k], 'updatedAt') ?? 0, at)) delete inventory[k]
+  for (const [k, at] of removedAt) {
+    const cur = inventory.get(k)
+    if (cur && lessThan(getField(cur, 'updatedAt') ?? 0, at)) inventory.delete(k)
   }
   // 品目の備考も品目ごとに新しい方（空にした備考は at つきの空文字で届く）
-  const notes = spreadOf(dotField(prev, 'notes') ?? {})
+  const notes = new Map(entriesOf(dotField(prev, 'notes') ?? {}))
   for (const [k, v] of entriesOf(dotField(next, 'notes') ?? {})) {
     if (!v || typeof getField(v, 'text') !== 'string') continue
-    if (notes[k] && lessThan(getField(v, 'at') ?? 0, getField(notes[k], 'at') ?? 0)) continue
-    notes[k] = v
+    const cur = notes.get(k)
+    if (cur && lessThan(getField(v, 'at') ?? 0, getField(cur, 'at') ?? 0)) continue
+    notes.set(k, v)
   }
   return {
     ...spreadOf(next),
-    inventory,
-    removedAt,
-    notes,
+    inventory: Object.fromEntries(inventory),
+    removedAt: Object.fromEntries(removedAt),
+    notes: Object.fromEntries(notes),
     // Math.max は引数を数にしてから比べる（JS と同じ）
     savedAt: Math.max(Number(dotField(prev, 'savedAt') ?? 0), Number(dotField(next, 'savedAt') ?? 0)),
   }
@@ -63,23 +67,19 @@ export function clampInventoryTimes(p: unknown, now: number = Date.now()): unkno
   if (!p || typeof p !== 'object') return p
   const out = spreadOf(p)
   const inv = getField(p, 'inventory'), rem = getField(p, 'removedAt'), notes = getField(p, 'notes'), savedAt = getField(p, 'savedAt')
+  // 品目名の表は Object.fromEntries で作る（o[k] = … だと __proto__ の品目が消える・BUG-006）
   if (inv && typeof inv === 'object') {
-    const o: Record<string, unknown> = {}
-    out.inventory = o
-    for (const [k, v] of entriesOf(inv)) o[k] = v && typeof v === 'object' && 'updatedAt' in v ? { ...spreadOf(v), updatedAt: clampClientMs(getField(v, 'updatedAt'), now) } : v
+    out.inventory = Object.fromEntries(entriesOf(inv).map(([k, v]) =>
+      [k, v && typeof v === 'object' && 'updatedAt' in v ? { ...spreadOf(v), updatedAt: clampClientMs(getField(v, 'updatedAt'), now) } : v]))
   }
   if (rem && typeof rem === 'object') {
-    const o: Record<string, unknown> = {}
-    out.removedAt = o
-    for (const [k, at] of entriesOf(rem)) o[k] = typeof at === 'number' ? clampClientMs(at, now) : at
+    out.removedAt = Object.fromEntries(entriesOf(rem).map(([k, at]) => [k, typeof at === 'number' ? clampClientMs(at, now) : at]))
   }
   if (notes && typeof notes === 'object') {
-    const o: Record<string, unknown> = {}
-    out.notes = o
-    for (const [k, v] of entriesOf(notes)) {
+    out.notes = Object.fromEntries(entriesOf(notes).map(([k, v]) => {
       const at = getField(v, 'at')
-      o[k] = v && typeof v === 'object' && typeof at === 'number' ? { ...spreadOf(v), at: clampClientMs(at, now) } : v
-    }
+      return [k, v && typeof v === 'object' && typeof at === 'number' ? { ...spreadOf(v), at: clampClientMs(at, now) } : v]
+    }))
   }
   if (typeof savedAt === 'number') out.savedAt = clampClientMs(savedAt, now)
   return out
