@@ -4,14 +4,9 @@ import {
   DICTIONARY as DEFAULT_DICT,
   INVENTORY_ORDER as DEFAULT_ORDER,
   ITEM_UNITS as DEFAULT_UNITS,
-  SAMPLE_DICTIONARY,
-  SAMPLE_ORDER,
-  SAMPLE_UNITS,
 } from '../config.js'
 import { STORAGE_KEYS } from '../utils/storageKeys.js'
-import { isPro, FREE_ITEM_LIMIT, itemLimit } from '../utils/planLimits.js'
-import { toCSVRow } from '../utils/csvParse.js'
-import { CONFIG_WARN_RATIO, configUsage, configBlobByteLength, configRatio } from '../utils/configSize.js'
+import { CONFIG_WARN_RATIO, configBlobByteLength, configRatio } from '../utils/configSize.js'
 import { normalizeSchedules } from '../services/orderScheduleUtil.js'
 import { normalizeAssumptions } from '../services/assumedOrderBase.js'
 import { ensureItemIds, itemIdFor } from '../services/itemId.js'
@@ -20,20 +15,13 @@ import { setItemKeyResolver, bumpItemKeys } from '../utils/lineIndex.js'
 import { createAxisOps, AXIS_NAME_MAX, ROUTE } from './configAxis.js'
 import { createItemEditOps, DELETED_CAP } from './configItemEdit.js'
 import { createHiddenOps } from './configHidden.js'
+import { createImportOps, dropImportBackup, importUndoAvailable } from './configImport.js'
+import { createListOps } from './configList.js'
 import {
   learnedAliases, masterDict, loadAliases, loadMaster, validateLearnedAliases, clearDictionaries,
   registerAlias,
 } from './configDictionary.js'
-import {
-  parseItemCSV,
-  parseMappedCSV,
-  buildImportPlan,
-  importExcludedRecord,
-  IMPORT_MODE_MERGE,
-  IMPORT_MODE_REPLACE,
-  ALIAS_KEEP_EXISTING,
-  ALIAS_TAKEOVER,
-} from '../utils/itemImport.js'
+import { IMPORT_MODE_MERGE, IMPORT_MODE_REPLACE, ALIAS_KEEP_EXISTING, ALIAS_TAKEOVER } from '../utils/itemImport.js'
 
 export { IMPORT_MODE_MERGE, IMPORT_MODE_REPLACE, ALIAS_KEEP_EXISTING, ALIAS_TAKEOVER }
 
@@ -242,7 +230,7 @@ function _fillItemIds() {
 }
 watch(() => config.order.join('\u0001'), _fillItemIds, { flush: 'sync' })
 /** 品目の ID。まだ表に無い名前でも、今の店舗コードから決まる値を返す */
-export function itemIdOf(name) { return config.itemIds?.[name] ?? itemIdFor(_shop(), name) }
+export function itemIdOf(name) { return (config.itemIds && Object.hasOwn(config.itemIds, name) ? config.itemIds[name] : null) ?? itemIdFor(_shop(), name) }   // 自分の項目だけ（BUG-003）
 // 記録の行を品目の ID で結ぶ（ITEM-001 I-4a・utils/lineIndex.js）。対応が変われば索引を作り直す
 /** 統合の付け替えを済ませた ID（消した品目の ID → 残した品目の ID。付け替えが続いていればたどる） */
 export function canonItemId(id) {
@@ -307,7 +295,7 @@ function _saveLocalOnly() {
 
 function _save() {
   // 取込の取り消しは「取り込んだ直後」だけ有効。品目マスタが他の理由で変わった時点で失効させる。
-  _dropImportBackup()
+  dropImportBackup()
   _saveLocalOnly()
   _onConfigChanged?.()
 }
@@ -335,7 +323,7 @@ loadMaster()
 // メモリと localStorage の両方を初期状態へ戻す（前アカウントのデータ残存＝漏洩を防ぐ）。
 export function resetLocalData() {
   // 取込の退避は前アカウントの品目マスタそのもの。境界では必ず捨てる（漏洩防止）
-  _dropImportBackup()
+  dropImportBackup()
   _assignConfigData({ order: [...DEFAULT_ORDER], units: { ...DEFAULT_UNITS }, dictionary: { ...DEFAULT_DICT }, itemAdded: {} })
   config.manualItems = []
   config.isCustom    = false
@@ -353,7 +341,7 @@ export function applyRemoteConfig(cfg) {
   cfg = expandConfigItems(cfg)   // まとまりだけの設定（ITEM-001 I-4b）は表に組み立ててから
   if (!cfg || !Array.isArray(cfg.order) || cfg.order.length === 0) return
   // ホストのリストで上書きされたあとに「取込を取り消す」とホスト側と食い違うため退避を捨てる
-  _dropImportBackup()
+  dropImportBackup()
   validateLearnedAliases(cfg.order)
   // 写真（images）を知らない古い端末から届いた config では、手元の写真の割り当てを消さない
   // （新しい端末は0枚でも images: {} を送る。キーが無いのは古い端末だけ）
@@ -383,122 +371,15 @@ function _pruneArchive() {
   }
 }
 
-// 取込計画の共通オプション（Free は品目上限つき、Pro は無制限）
-function _planOptions(mode, aliasPolicy = ALIAS_KEEP_EXISTING, restoreDeleted = false) {
-  return {
-    mode,
-    aliasPolicy,
-    restoreDeleted,
-    itemLimit:   itemLimit(),
-    axisNameMax: AXIS_NAME_MAX,
-  }
-}
-
-// 直前の取込を1回だけ元に戻すための退避。メモリのみで、再読込・アカウント切替では消える。
-// 「取り込んだ直後に間違いに気づく」ケースを救うためのもので、履歴ではない。
-// 品目マスタが他の理由で1回でも変わったら（_save 経由）失効する。
-let _importBackup = null
-export const importUndoAvailable = ref(false)
-
-function _snapshotForUndo() {
-  try {
-    return JSON.parse(JSON.stringify({
-      ..._serializeConfigData(),
-      manualItems: config.manualItems,
-    }))
-  } catch (_) {
-    return null
-  }
-}
-
-function _dropImportBackup() {
-  _importBackup = null
-  importUndoAvailable.value = false
-}
-
-// 取込計画を config へ適用する。ここだけが状態を書き換える。
-function _applyImportPlan(plan) {
-  // 取り込んだ後の設定が保存できる量を超えるなら、書き換える前に止める（CAP-001 段1）
-  const { summary: _s, hide: _h, unhide: _u, restoredTags: _r, packHints: _p, hasReorderColumn: _c, aliasPolicy: _a, mode: _m, ...planData } = plan
-  const after = configUsage({ ..._serializeConfigData(), ...planData }, { split: _configSplit })
-  if (after.over) {
-    const e = new Error(`品目の情報が多すぎて取り込めません（保存できる量の${Math.round(after.ratio * 100)}%）。品目を分けるか、列を減らして取り込んでください`)
-    e.code = 'config_too_large'
-    throw e
-  }
-  const backup = _snapshotForUndo()   // 取込前の品目マスタ
-  validateLearnedAliases(plan.order)
-
-  config.order         = plan.order
-  config.units         = plan.units
-  config.prices        = plan.prices
-  config.categories    = plan.categories
-  config.codes         = plan.codes
-  config.categoryCodes = plan.categoryCodes
-  config.prevMonths    = plan.prevMonths
-  config.lotSizes      = plan.lotSizes
-  config.reorderPoints = plan.reorderPoints
-  config.dictionary    = plan.dictionary
-  config.tagsA         = plan.tagsA
-  config.tagsB         = plan.tagsB
-  config.axisNames     = [plan.axisNames[0] ?? '', plan.axisNames[1] ?? '']
-  config.manualItems   = plan.manualItems
-  config.importExcluded = importExcludedRecord(plan.summary)
-  // このアプリの品目リスト（非表示の列あり）を取り込んだときだけ、非表示を置き直す（2026-10-17）
-  if (plan.hide?.length || plan.unhide?.length) {
-    const now = serverIso()
-    const drop = new Set(plan.unhide ?? [])
-    config.hiddenItems = (config.hiddenItems ?? []).filter(n => !drop.has(n))
-    config.hiddenAuto = (config.hiddenAuto ?? []).filter(n => !drop.has(n))
-    for (const n of drop) delete config.hiddenAt[n]
-    for (const n of plan.hide ?? []) { if (!config.hiddenItems.includes(n)) config.hiddenItems.push(n); config.hiddenAt[n] = now }
-  }
-  // 取り込んで戻した品目は「削除した」から外す
-  const inPlan = new Set(plan.order)
-  config.deletedItems = (config.deletedItems ?? []).filter(n => !inPlan.has(n))
-
-  // 復元した割り当てを再びアーカイブへ記憶（取込をまたいで復元できるように）
-  for (const nm of plan.order) {
-    if (plan.tagsA[nm]?.length) config.tagsArchiveA[nm] = [...plan.tagsA[nm]]
-    if (plan.tagsB[nm]?.length) config.tagsArchiveB[nm] = [...plan.tagsB[nm]]
-  }
-  // 導線は取込では変えない。リストから消えた品目は外し、戻ってきた品目は記憶から戻す
-  for (const nm of Object.keys(config.tagsR)) if (!inPlan.has(nm)) delete config.tagsR[nm]
-  for (const nm of plan.order) if (config.tagsR[nm] === undefined && Array.isArray(config.tagsArchiveR[nm])) config.tagsR[nm] = [...config.tagsArchiveR[nm]]
-  config.routeMore = (config.routeMore ?? []).filter(n => inPlan.has(n))
-  _pruneArchive()
-  _save()   // ここで前回の退避が失効する
-
-  // 退避は保存のあとに立てる。以降、取込以外の変更が入るまで取り消せる。
-  _importBackup = backup
-  importUndoAvailable.value = !!backup
-
-  return _importResult(plan)
-}
-
-// 取込結果のサマリー（count / truncated / merged は従来の呼び出し元との互換のため維持）
-function _importResult(plan) {
-  const s = plan.summary
-  return {
-    mode:         plan.mode,
-    count:        plan.order.length,    // 取込後の総品目数
-    added:        s.added.length,
-    updated:      s.updated.length,
-    unchanged:    s.unchanged.length,
-    removed:      s.removed.length,     // 全入れ替えで消えた品目数
-    skipped:      s.skipped.length,     // 取り込めなかった行数
-    truncated:    s.truncated.length,   // Free上限で入らなかった品目数
-    merged:       s.duplicates,         // ファイル内の同名重複行
-    unreadable:   (s.unreadable ?? []).length,      // 読めなくて、その欄だけ変えなかった数
-    metaRows:     (s.metaRows ?? []).length,        // 品目に見えないので外した行（小計・区分見出し）
-    codeCollisions: (s.codeCollisions ?? []).length, // 同名・別コードで入らなかった行
-
-    restoredTags: plan.restoredTags,
-  }
-}
-
 // 並び替え（軸）と導線の操作（composables/configAxis.ts）
 const _axis = createAxisOps({ config, save: _save, pruneArchive: _pruneArchive })
+// 取込（composables/configImport.ts）
+export { importUndoAvailable }
+const _import = createImportOps({
+  config, save: _save, serialize: _serializeConfigData, assign: _assignConfigData, pruneArchive: _pruneArchive, configSplit: () => _configSplit,
+})
+// 品目リスト全体の操作（composables/configList.ts）
+const _list = createListOps({ config, serialize: _serializeConfigData, assign: _assignConfigData, saveLocalOnly: _saveLocalOnly })
 // 品目の編集（composables/configItemEdit.ts）
 const _items = createItemEditOps({
   config, save: _save, serialize: _serializeConfigData, assign: _assignConfigData, itemIdOf, addingSession: () => _addingSession,
@@ -524,212 +405,11 @@ export function useConfig() {
     hiddenSet, activeItemCount, hideCandidateCount,
     hideItem, hideItems, unhideItems, unhideItem, markHideCandidate, unmarkHideCandidates,
   } = createHiddenOps({ config, save: _save })
-
-  /**
-   * 棚卸品目 CSV 読み込み（品目名,単位,単価,カテゴリ,エイリアス,…）
-   * 旧フォーマット（2/3/4列）も互換。
-   *
-   * 既定は「追加・更新」（IMPORT_MODE_MERGE）。ファイルに無い既存品目は消さず、
-   * 同名品目はファイルにある列だけを上書きする。全入れ替えは呼び出し側が
-   * { mode: IMPORT_MODE_REPLACE } を明示したときだけ行う（S5 / 2026-08-08）。
-   */
-  function loadFromCSV(csvText, { mode = IMPORT_MODE_MERGE, aliasPolicy } = {}) {
-    return applyImportPlan(planCSVImport(csvText, { mode, aliasPolicy }))
-  }
-
-  /**
-   * 取込計画を組み立てる（config は変更しない）。
-   * 画面はこの計画をプレビューへ出し、**同じ計画オブジェクト**を applyImportPlan へ渡す。
-   * プレビューと取込で解析・計画を2回作らないので、両者がずれる余地が無い。
-   */
-  function planCSVImport(csvText, { mode = IMPORT_MODE_MERGE, aliasPolicy, keepMeta = false, splitByCode = false, restoreDeleted = false } = {}) {
-    return buildImportPlan(parseItemCSV(csvText, { keepMeta, splitByCode }), config, _planOptions(mode, aliasPolicy, restoreDeleted))
-  }
-
-  /** loadFromCSV の取込前プレビュー（件数と差分だけ必要な呼び出し元向け） */
-  function previewCSVImport(csvText, opts = {}) {
-    return planCSVImport(csvText, opts).summary
-  }
-
-  /**
-   * 棚卸品目 CSV エクスポート。
-   *
-   * セルの書き出しは utils/csvParse.js の toCSVRow に一本化する（フォーミュラ対策も込み）。
-   * 以前は値を `"..."` で囲むだけだったので、`5" 皿` のように引用符を含む品目名・単位・
-   * エイリアスを出力すると、読み戻したときにセルが割れて列がずれていた。
-   */
-  function exportConfigCSV() {
-    const a0 = config.axisNames?.[0] || '軸1'
-    const a1 = config.axisNames?.[1] || '軸2'
-    const rows = [toCSVRow(
-      ['品目名', '単位', '単価', 'カテゴリ', 'エイリアス', '商品コード', '分類コード', '前月実績', '入数', a0, a1, '発注点'],
-    )]
-    config.order.forEach(item => {
-      const aliases = Object.entries(config.dictionary)
-        .filter(([, v]) => v === item)
-        .map(([k]) => k)
-      rows.push(toCSVRow([
-        item,
-        config.units[item]      ?? '',
-        config.prices[item]     ?? '',
-        config.categories[item] ?? '',
-        aliases.join(','),
-        config.codes[item]      ?? '',
-        config.categoryCodes[config.categories[item]] ?? '',
-        config.prevMonths[item] ?? '',
-        config.lotSizes[item]   ?? '',
-        (config.tagsA[item] ?? []).join('|'),
-        (config.tagsB[item] ?? []).join('|'),
-        config.reorderPoints?.[item] ?? '',
-      ], { formulaGuard: true }))
-    })
-    return rows.join('\r\n')
-  }
-
-  /** 現在の品目リストをディープコピーで退避する（練習モードの一時切替用） */
-  function snapshotConfig() {
-    return JSON.parse(JSON.stringify({
-      ..._serializeConfigData(),
-      isCustom:    config.isCustom,
-      manualItems: config.manualItems,
-    }))
-  }
-
-  /** snapshotConfig で退避した品目リストを復元する */
-  function restoreConfigSnapshot(snap) {
-    if (!snap) return
-    _assignConfigData(snap)
-    config.manualItems   = snap.manualItems   ?? []
-    config.isCustom      = !!snap.isCustom
-    if (snap.isCustom) _saveLocalOnly()
-    else localStorage.removeItem(CONFIG_KEY)
-  }
-
-  /**
-   * 空の品目リストで開始（棚卸しながら品目を追加／一括削除して再取込する用）。
-   * 既定では振り分けのアーカイブを残し、同名品目を再登録すれば割り当てが復活する。
-   * opts.resetAssignments=true で振り分けの記憶も消す。
-   */
-  function setEmptyList(opts = {}) {
-    config.order         = []
-    config.units         = {}
-    config.prices        = {}
-    config.categories    = {}
-    config.codes         = {}
-    config.categoryCodes = {}
-    config.prevMonths    = {}
-    config.lotSizes      = {}
-    config.packs         = {}
-    config.reorderPoints = {}
-    config.replenishTargets = {}
-    config.images        = {}
-    config.dictionary    = {}
-    config.manualItems   = []
-    config.itemAdded     = {}
-    // 軸（軸名・グループ定義）は店舗の永続設定。品目を空にしても消さない。
-    config.tagsA         = {}
-    config.tagsB         = {}
-    config.tagsR         = {}
-    config.routeMore     = []
-    if (opts.resetAssignments === true) { config.tagsArchiveA = {}; config.tagsArchiveB = {}; config.tagsArchiveR = {} }
-    config.hiddenItems   = []
-    config.hiddenAuto    = []
-    config.hiddenAt      = {}
-    config.hideCandidates = {}
-    config.importExcluded = null
-    config.isCustom      = true   // 意図的な空リスト（セットアップ完了扱い）
-    config.savedAt       = null
-    localStorage.removeItem(CONFIG_KEY)
-  }
-
-  /** サンプルデータを読み込む（動作確認用） */
-  function loadSampleData() {
-    config.order         = [...SAMPLE_ORDER]
-    config.units         = { ...SAMPLE_UNITS }
-    config.prices        = {}
-    config.categories    = {}
-    config.codes         = {}
-    config.categoryCodes = {}
-    config.prevMonths    = {}
-    config.lotSizes      = {}
-    config.packs         = {}
-    config.reorderPoints = {}
-    config.replenishTargets = {}
-    config.images        = {}
-    config.dictionary    = { ...SAMPLE_DICTIONARY }
-    // 軸（軸名・グループ定義）は店舗の永続設定。練習でも消さない（終了時に復元もされる）。
-    config.tagsA         = {}
-    config.tagsB         = {}
-    config.tagsR         = {}
-    config.routeMore     = []
-    config.hiddenItems   = []
-    config.hiddenAuto    = []
-    config.hiddenAt      = {}
-    config.hideCandidates = {}
-    config.isCustom      = false
-    config.savedAt       = null
-    localStorage.removeItem(CONFIG_KEY)
-  }
-
-  /**
-   * ローカルの品目リストを空（初期状態）に掃除する
-   * ゲストのルーム参加/退出時専用 — ホストが正のため、退出端末にデータを残さない（流出対策）
-   * ※「デフォルトに戻す」UIではない。ホストの正データを消す用途には絶対に使わないこと
-   */
-  function clearConfig() {
-    _assignConfigData({ order: [...DEFAULT_ORDER], units: { ...DEFAULT_UNITS }, dictionary: { ...DEFAULT_DICT }, itemAdded: {} })
-    config.manualItems = []
-    config.isCustom    = false
-    config.savedAt     = null
-    localStorage.removeItem(CONFIG_KEY)
-  }
-
-  /**
-   * 任意CSVをフィールドマッピング指定でインポート
-   * mapping = { name, unit, price, category, code, lotSize, prevMonth, axisA, axisB }
-   *   — 各フィールドの列インデックス（null=使用しない）
-   * loadFromCSV と同じく既定は「追加・更新」。
-   */
-  function loadFromCSVMapped(csvText, mapping, opts = {}) {
-    return applyImportPlan(planMappedImport(csvText, mapping, opts))
-  }
-
-  /** loadFromCSVMapped の取込計画（config は変更しない） */
-  function planMappedImport(csvText, mapping, opts = {}) {
-    const { mode = IMPORT_MODE_MERGE, aliasPolicy, hasHeader, headerRow, headerNamed,
-            keepMeta = false, splitByCode = false, restoreDeleted = false } = opts
-    const parsed = parseMappedCSV(csvText, mapping, {
-      keepMeta, splitByCode,
-      ...(hasHeader   !== undefined ? { hasHeader }   : {}),
-      ...(headerRow   !== undefined ? { headerRow }   : {}),
-      ...(headerNamed !== undefined ? { headerNamed } : {}),
-    })
-    return buildImportPlan(parsed, config, _planOptions(mode, aliasPolicy, restoreDeleted))
-  }
-
-  /** loadFromCSVMapped の取込前プレビュー（件数と差分だけ必要な呼び出し元向け） */
-  function previewMappedImport(csvText, mapping, opts = {}) {
-    return planMappedImport(csvText, mapping, opts).summary
-  }
-
-  /** プレビューで見せた計画をそのまま適用する（唯一の書き換え地点） */
-  function applyImportPlan(plan) {
-    return _applyImportPlan(plan)
-  }
-
-  /**
-   * 直前の取込を取り消して、取込前の品目マスタへ戻す。1回だけ・メモリ上のみ。
-   * 取り消せる状態かは importUndoAvailable で判定する。
-   */
-  function undoLastImport() {
-    if (!_importBackup) return false
-    const snap = _importBackup
-    _assignConfigData(snap)
-    config.manualItems = snap.manualItems ?? []
-    validateLearnedAliases(config.order)
-    _save()   // 退避はここで失効する（取り消しは1回だけ）
-    return true
-  }
+  const {
+    loadFromCSV, planCSVImport, previewCSVImport, loadFromCSVMapped, planMappedImport, previewMappedImport,
+    applyImportPlan, undoLastImport,
+  } = _import
+  const { exportConfigCSV, snapshotConfig, restoreConfigSnapshot, setEmptyList, loadSampleData, clearConfig } = _list
 
   const itemCount         = computed(() => config.order.length)
   // 品目の設定が保存できる量のどれだけか（CAP-001 段1）。7割を超えたら画面で知らせる
