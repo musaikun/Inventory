@@ -4,6 +4,8 @@ status: 現行
 covers:
   - worker/src/constants.ts
   - worker/wrangler.toml
+  - app/index.html
+  - app/src/utils/iosInputZoom.ts
   - app/public/_headers
   - app/vite.config.mjs
 reviewed: 2026-12-14
@@ -124,8 +126,11 @@ reviewed: 2026-12-14
 
 ## 9. アクセシビリティ
 
-- 現状: 基準・自動検査なし。`index.html` が拡大を禁止（`user-scalable=no`）。DoD は最小フォント 13px だけ
-- 目標（案）: WCAG 2.2 AA を目安に、まず拡大の禁止を外すかを決める（standards-gap の C・STD-001）
+- 現状: 指で広げる拡大を許す（User 2026-12-14・UX-02・WCAG 1.4.4）。`index.html` の viewport は `width=device-width, initial-scale=1.0` だけ。
+  ダブルタップの拡大は `style.css` の `touch-action: manipulation` で止める。iPhone が16px未満の入力欄に触れたときの自動の拡大は、
+  iOS のときだけ起動時に `maximum-scale=1` を足して止める（`app/src/utils/iosInputZoom.ts`。iOS の Safari は指の拡大にはこれを使わない。Android の Chrome は触れても拡大しない）。
+  axe（WCAG 2.1 A・AA）は週1の撮影で主要な11画面に回す（UX-01）。DoD は最小フォント 13px
+- 目標（案）: WCAG 2.2 AA を目安にする（standards-gap の C・STD-001）
 
 ## 10. 保守性
 
