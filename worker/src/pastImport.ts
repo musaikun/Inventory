@@ -24,6 +24,9 @@ import { MAX_LINES_PER_REQUEST, MAX_REPLACE_SESSIONS, INVENTORY_ROWS_PER_STATEME
 import { isValidDate, parseClientId, chunk, valueRows } from './validate.js'
 import { sessionSnapshotStatement, historyStampStatement, readStampResult } from './storeHandler.js'
 import { logStatements } from './changeLog.js'
+import type { LogActor } from './changeLog.js'
+import { getField } from './unknownField.js'
+import type { SessionRow } from './d1Rows.js'
 import { _now, parseBatchId, _tooLarge, importSessionId, _buildRows, _canonicalSnapshot } from './pastImportRows.js'
 import {
   _validateReplaceTargets, _replaceDenied, _replaceGuardSql, _fingerprint, _readLedger, _ledgerExists, _ledgerClaimGuard,
@@ -38,13 +41,20 @@ export { parseBatchId, importSessionId } from './pastImportRows.js'
  * @returns { ok, sessionId, date, itemCount, totalValue, importBatchId, replaced,
  *            snapshotSaved, serverRevision, serverSavedAt }
  */
-export async function handlePastImportCreate(db, code, batchId, body, { actor = null } = {}) {
+export async function handlePastImportCreate(
+  db: D1Database, code: string, batchId: unknown, body: unknown, { actor = null }: { actor?: LogActor | null } = {},
+) {
   if (_tooLarge(body)) return { _status: 413, error: 'データサイズが大きすぎます' }
 
   const batch = parseBatchId(batchId)
   if (!batch) return { _status: 400, code: 'invalid_batch', error: '取込IDが不正です' }
 
-  const { date, items, replaceSessionIds = [], snapshot } = body ?? {}
+  const date     = getField(body, 'date')
+  const items    = getField(body, 'items')
+  const snapshot = getField(body, 'snapshot')
+  // 分割代入の既定値と同じく、無い（undefined）ときだけ []
+  const rawReplace = getField(body, 'replaceSessionIds')
+  const replaceSessionIds = rawReplace === undefined ? [] : rawReplace
 
   if (!isValidDate(date)) {
     return { _status: 400, code: 'invalid_date', error: '日付の形式が不正です' }
@@ -58,8 +68,9 @@ export async function handlePastImportCreate(db, code, batchId, body, { actor = 
   if (!Array.isArray(replaceSessionIds) || replaceSessionIds.length > MAX_REPLACE_SESSIONS) {
     return { _status: 400, code: 'invalid_replace', error: '上書き対象の指定が不正です' }
   }
-  const replaceIds = []
-  for (const id of replaceSessionIds) {
+  const replaceList: readonly unknown[] = replaceSessionIds
+  const replaceIds: string[] = []
+  for (const id of replaceList) {
     const parsed = parseClientId(id)
     if (!parsed) return { _status: 400, code: 'invalid_replace', error: '上書き対象の指定が不正です' }
     if (!replaceIds.includes(parsed)) replaceIds.push(parsed)
@@ -112,7 +123,7 @@ export async function handlePastImportCreate(db, code, batchId, body, { actor = 
     SELECT id FROM sessions
     WHERE shop_code = ? AND import_batch_id = ? AND date(started_at) = ?
     ORDER BY started_at LIMIT 1
-  `).bind(code, batch, date).first()
+  `).bind(code, batch, date).first<Pick<SessionRow, 'id'>>()
 
   // 台帳を持たない既存取込（0015 適用前に旧Workerが書いたもの、または台帳だけを
   // 消したもの）は、**別内容で黙って上書きさせない**。
@@ -149,7 +160,7 @@ export async function handlePastImportCreate(db, code, batchId, body, { actor = 
   const claim  = _ledgerExists(code, batch, date, fingerprint)
   const sClaim = _ledgerClaimGuard(fingerprint)
 
-  const statements = []
+  const statements: D1PreparedStatement[] = []
 
   // ── batch 内の順序と従属関係が契約の本体 ────────────────────────────────────
   // 1) 台帳へ claim を立てる。件数 guard を評価するのはここだけ。
@@ -192,7 +203,7 @@ export async function handlePastImportCreate(db, code, batchId, body, { actor = 
 
   for (const group of chunk(rows, INVENTORY_ROWS_PER_STATEMENT)) {
     const { sql: values, col } = valueRows(group.length, ['item', 'qty', 'unit', 'price', 'value'])
-    const binds = [date, itemIdMapJson(group, code)]
+    const binds: unknown[] = [date, itemIdMapJson(group, code)]
     for (const r of group) binds.push(r.item, r.qty, r.unit, r.price, r.value)
     binds.push(sessionId, code, ...sClaim.binds)
 
@@ -264,11 +275,11 @@ export async function handlePastImportCreate(db, code, batchId, body, { actor = 
   const stampStmtIndex = statements.length
   statements.push(historyStampStatement(db, code, { sessionId }))
 
-  let results
+  let results: D1Result[]
   try {
     results = await db.batch(statements)
   } catch (e) {
-    console.error('[pastImport] create batch failed:', code, batch, date, e?.message ?? e)
+    console.error('[pastImport] create batch failed:', code, batch, date, getField(e, 'message') ?? e)
     // 並行した同一要求に台帳を先取りされた場合はここへ来る。相手が確定させた
     // 結果を読み直し、同じ要求なら同じ成功を返す（重複は作らない）。
     const raced = await _resolveRacedLedger(db, code, batch, date, fingerprint)
@@ -322,7 +333,7 @@ export async function handlePastImportCreate(db, code, batchId, body, { actor = 
  * 取り消したバッチを同じ内容で取り込み直したときに「前回と同じ要求」と判定され、
  * 何も書かずに成功を返してしまう。
  */
-export async function handlePastImportCancel(db, code, batchId, { actor = null } = {}) {
+export async function handlePastImportCancel(db: D1Database, code: string, batchId: unknown, { actor = null }: { actor?: LogActor | null } = {}) {
   const batch = parseBatchId(batchId)
   if (!batch) return { _status: 400, code: 'invalid_batch', error: '取込IDが不正です' }
 
@@ -337,7 +348,7 @@ export async function handlePastImportCancel(db, code, batchId, { actor = null }
   // D1 の batch は statement を順に実行し、結果配列も statement 順に返す（公式）。
   // 先頭の SELECT はこのトランザクション内の削除前の状態を見るので、
   // 応答の件数とIDは「実際に消した対象」と必ず一致する。
-  let results
+  let results: D1Result[]
   try {
     // 記録帳: 取込の取り消し（REC-003）。消す前に、消すものがあるときだけ足す
     const ledger = actor ? logStatements(db, code, actor, [{ target: 'import', targetId: batch, action: 'cancel', changes: {} }],
@@ -357,10 +368,10 @@ export async function handlePastImportCancel(db, code, batchId, { actor = null }
       db.prepare('DELETE FROM import_batch_requests WHERE shop_code = ? AND batch_id = ?').bind(code, batch),
     ])
   } catch (e) {
-    console.error('[pastImport] cancel batch failed:', code, batch, e?.message ?? e)
+    console.error('[pastImport] cancel batch failed:', code, batch, getField(e, 'message') ?? e)
     return { _status: 503, code: 'cancel_failed', retryable: true, error: '取込を取り消せませんでした' }
   }
 
-  const ids = (results?.[0]?.results ?? []).map(r => r.id)
+  const ids = (results?.[0]?.results ?? []).map(r => getField(r, 'id'))
   return { ok: true, removed: ids.length, sessionIds: ids, importBatchId: batch }
 }
