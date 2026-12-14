@@ -242,7 +242,7 @@ function _fillItemIds() {
 }
 watch(() => config.order.join('\u0001'), _fillItemIds, { flush: 'sync' })
 /** 品目の ID。まだ表に無い名前でも、今の店舗コードから決まる値を返す */
-export function itemIdOf(name) { return config.itemIds?.[name] ?? itemIdFor(_shop(), name) }
+export function itemIdOf(name) { return (config.itemIds && Object.hasOwn(config.itemIds, name) ? config.itemIds[name] : null) ?? itemIdFor(_shop(), name) }   // 自分の項目だけ（BUG-003）
 // 記録の行を品目の ID で結ぶ（ITEM-001 I-4a・utils/lineIndex.js）。対応が変われば索引を作り直す
 /** 統合の付け替えを済ませた ID（消した品目の ID → 残した品目の ID。付け替えが続いていればたどる） */
 export function canonItemId(id) {
