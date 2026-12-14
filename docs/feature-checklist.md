@@ -35,7 +35,7 @@ reviewed: 2026-12-14
 - [ ] **[該当時]** 🤖 新しい D1 の表は、アカウント削除で消す（`accountDeletion.ts`）か残す理由を書き（`worker/test/accountDeletionCoverage.test.js` の `KEEP`）、`account-deletion-contract.md` の Data map と、利用者のデータならプライバシーポリシーにも載せる（テストが表の抜けで落ちる）
 - [ ] **[該当時]** スキーマ変更は `worker/migrations/` に追加（`scripts/migrate.sh` が未適用のみ適用）＋既存データの移行/後方互換
   - DROP・DELETE・RENAME を含むなら `quality/migration-ledger.json` に1件（sha256・意図・前提・判断 ID・`worker/test/` の検証テスト）。無いと本番 Worker の反映が止まる（G-DATA-1）
-- [ ] **[該当時]** config にフィールドを足す場合は **`useConfig.ts` のシリアライズと `RoomDO.js normalizeConfig` の両方**に追加 → 事故 B-01（軸データ消失）
+- [ ] **[該当時]** config にフィールドを足す場合は **`useConfig.ts` のシリアライズと `roomConfig.ts` の `normalizeConfig` の両方**に追加 → 事故 B-01（軸データ消失）
 - [ ] **[該当時]** CSV/Excel/PDF 再インポート時に新フィールドの割り当てが維持されるか（軸割り当て維持の既存仕様に揃える）
 
 ## 3. エラー処理・通信

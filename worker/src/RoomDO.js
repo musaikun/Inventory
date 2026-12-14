@@ -1,11 +1,9 @@
 import { notifyFeed } from './StoreFeedDO.js'
 const FEED_THROTTLE_MS = 3000
 import {
-  ROOM_TTL_MS, MAX_PARTICIPANTS, MAX_AUDIT_LOG, AUDIT_CHUNK_SIZE, MAX_CHAT_MESSAGES,
-  WS_RATE_WINDOW_MS, WS_RATE_MAX_MSG,
-  MAX_TOKEN_LEN, MAX_DEVICE_ID_LEN, MAX_DEVICE_NAME_LEN,
-  MAX_INGREDIENT_LEN, MAX_UNIT_LEN, MAX_CHAT_TEXT_LEN, MAX_ORDER_QTY,
-  ACCOUNT_DELETION_INTERNAL_HEADER, ROUTE_KEYS,
+  ROOM_TTL_MS, MAX_PARTICIPANTS, MAX_AUDIT_LOG, AUDIT_CHUNK_SIZE, MAX_CHAT_MESSAGES, WS_RATE_WINDOW_MS, WS_RATE_MAX_MSG,
+  MAX_TOKEN_LEN, MAX_DEVICE_ID_LEN, MAX_DEVICE_NAME_LEN, MAX_INGREDIENT_LEN, MAX_UNIT_LEN, MAX_CHAT_TEXT_LEN, MAX_ORDER_QTY,
+  ACCOUNT_DELETION_INTERNAL_HEADER,
 } from './constants.js'
 import { verifyAuthToken } from './authHandler.js'
 import { rejectReusedToken } from './tokenRotation.js'
@@ -15,6 +13,8 @@ import { clampClientMs, _now } from './workerUtils.js'   // 端末の時刻は�
 import { auditInsertStatements, auditRowFromEntry } from './storeHandler.js'
 import { safeEqualText } from './safeCompare.js'
 import { replyClose } from './wsClose.js'
+import { MAX_NOTE_LEN, normNotes, canGrantHost, normalizeConfig, keepImagesFromPrevious } from './roomConfig.js'
+export { canGrantHost, normalizeConfig, keepImagesFromPrevious }
 import { encodeRoomServerMsg, sendRoomServerMsg, encodeRoomClientMsg, parseMsg } from '../../shared/wsMessage.js'
 
 // 監査ログのチャンクキー。ゼロ埋めして key の昇順＝時系列順にする。
@@ -32,145 +32,9 @@ const D1_ALARM_RETRY_MAX = 6
 // 在庫の版（SYNC-005）。在庫を変えるたびにルームが1つ進める。端末は「最後に見た版」と比べて、
 // 切れている間に誰かが変えたかを判断する（端末の時計に頼らない）
 const REV_KEY = 'rev'
-// 品目の備考（棚卸・発注とも、そのセッションの中だけ）の上限
-const MAX_NOTE_LEN = 200
-// 備考の正規化 { [item]: { text, by, at } }。壊れた値・長すぎる値は落とす
-function _normNotes(src, now = Date.now()) {
-  const out = {}
-  if (!src || typeof src !== 'object') return out
-  for (const [k, v] of Object.entries(src)) {
-    if (String(k).length > MAX_INGREDIENT_LEN || typeof v?.text !== 'string') continue
-    const text = v.text.trim().slice(0, MAX_NOTE_LEN)
-    if (!text) continue
-    out[k] = { text, by: String(v.by ?? '').slice(0, MAX_DEVICE_NAME_LEN), at: clampClientMs(v.at, now) }
-  }
-  return out
-}
 // 履歴の「誰が」。古い接続（actorId を持たない）は端末 ID
 const actorOf = (att) => att?.actorId || att?.deviceId || ''
 const _auditKey = (i) => `${AUDIT_PREFIX}${String(i).padStart(6, '0')}`
-
-// 発注スケジュールの正規化（client services/orderScheduleUtil の normalizeSchedules と
-// 一致させること）。仕入先ごとに曜日・締切が違うため配列で持つ。
-//   [{ id, name, days: 0..6 の整数配列, deadline: 'HH:MM' }]、最大 MAX_ORDER_SCHEDULES 件。
-// 曜日が空の行は捨てる。legacy = 旧・単一形式 { days, deadline }。
-const MAX_ORDER_SCHEDULES = 5
-const SCHEDULE_NAME_MAX = 20
-
-function _normSchedule(s, index) {
-  const days = Array.isArray(s?.days)
-    ? [...new Set(s.days.map(Number).filter(n => Number.isInteger(n) && n >= 0 && n <= 6))].sort((a, b) => a - b)
-    : []
-  const deadline = /^\d{1,2}:\d{2}$/.test(s?.deadline || '') ? s.deadline : ''
-  const name = String(s?.name ?? '').trim().slice(0, SCHEDULE_NAME_MAX)
-  const id = typeof s?.id === 'string' && s.id ? s.id : `sch_${index}`
-  return { id, name, days, deadline }
-}
-
-function _normSchedules(list, legacy) {
-  const src = Array.isArray(list) && list.length ? list
-    : (legacy && Array.isArray(legacy.days) && legacy.days.length ? [legacy] : [])
-  const out = []
-  const seen = new Set()
-  for (const s of src) {
-    const n = _normSchedule(s, out.length)
-    if (!n.days.length) continue
-    if (seen.has(n.id)) n.id = `sch_${out.length}`
-    seen.add(n.id)
-    out.push(n)
-    if (out.length >= MAX_ORDER_SCHEDULES) break
-  }
-  return out
-}
-
-// ホスト権限を（再）発行してよいかの判定。純関数・テスト容易化のため抽出。
-// protectedStore = PIN設定済み店舗（D1認証で守る）。この場合トポロジ（空室・同端末・
-// 他ホスト不在）は信用せず、D1トークンの検証結果 authOk のみで判断する。
-// レガシー店舗（PIN未設定）は後方互換で従来のトポロジ判定を維持する。
-//   ① 空室（再初期化） ② 同一 deviceId のホスト残存（本人のオフライン復帰）
-//   ③ 他にホスト権限を持つ接続が無い（ホスト不在ルームの引き継ぎ）
-export function canGrantHost({ protectedStore, authOk, isEmpty, sameDeviceHost, anyVerifiedHost }) {
-  if (protectedStore) return authOk === true
-  return isEmpty || sameDeviceHost || !anyVerifiedHost
-}
-
-// 品目リスト設定として保存・中継する全フィールドを一箇所で正規化する。
-// App.vue の getter（registerConfigGetter）が送る全フィールドと1:1で対応させること。
-// ここに列挙漏れがあると、ホストの品目更新でゲスト側の軸/非表示等が消える。
-export function normalizeConfig(src = {}) {
-  return {
-    order:         Array.isArray(src.order) ? src.order : [],
-    isCustom:      !!src.isCustom,
-    units:         src.units         ?? {},
-    prices:        src.prices        ?? {},
-    categories:    src.categories    ?? {},
-    codes:         src.codes         ?? {},
-    categoryCodes: src.categoryCodes ?? {},
-    prevMonths:    src.prevMonths    ?? {},
-    lotSizes:      src.lotSizes      ?? {},
-    reorderPoints: src.reorderPoints ?? {},
-    replenishTargets: src.replenishTargets ?? {},
-    images:        src.images && typeof src.images === 'object' && !Array.isArray(src.images) ? src.images : {},
-    orderSchedules: _normSchedules(src.orderSchedules, src.orderSchedule),
-    // 値の検証は受け取った端末（normalizeAssumptions）が行う。ここは形だけ守って中継する。
-    orderAssumptions: src.orderAssumptions && typeof src.orderAssumptions === 'object' && !Array.isArray(src.orderAssumptions)
-      ? src.orderAssumptions : null,
-    importExcluded: src.importExcluded && typeof src.importExcluded === 'object' && Array.isArray(src.importExcluded.rows)
-      ? src.importExcluded : null,
-    dictionary:    src.dictionary    ?? {},
-    manualItems:   Array.isArray(src.manualItems) ? src.manualItems : [],
-    // 手で足した品目の記録（いつ・どのセッションで）。無い（古い端末）なら送らない＝受けた端末が手元の記録を残す
-    ...(src.itemAdded && typeof src.itemAdded === 'object' && !Array.isArray(src.itemAdded) ? { itemAdded: src.itemAdded } : {}),
-    // 品目名 → 変わらない ID（ITEM-001）。無い（古い端末）なら送らない＝受けた端末が手元の対応を残す
-    ...(src.itemIds && typeof src.itemIds === 'object' && !Array.isArray(src.itemIds) ? { itemIds: src.itemIds } : {}),
-    // 統合の付け替え・「別の品目」の組（ITEM-001 I-5）。無い（古い端末）なら送らない
-    ...(src.itemAliases && typeof src.itemAliases === 'object' && !Array.isArray(src.itemAliases) ? { itemAliases: src.itemAliases } : {}),
-    ...(Array.isArray(src.notDuplicates) ? { notDuplicates: src.notDuplicates } : {}),
-    // 包装（ケース・間の単位・＋−の増え方・D-050）。無い（古い端末）なら送らない＝受けた端末が手元の値を残す
-    ...(src.packs && typeof src.packs === 'object' && !Array.isArray(src.packs) ? { packs: src.packs } : {}),
-    axisNames:     Array.isArray(src.axisNames) ? src.axisNames : ['', ''],
-    tagsA:         src.tagsA         ?? {},
-    tagsB:         src.tagsB         ?? {},
-    axisGroupsA:   Array.isArray(src.axisGroupsA) ? src.axisGroupsA : [],
-    axisGroupsB:   Array.isArray(src.axisGroupsB) ? src.axisGroupsB : [],
-    // 並び替え（軸）ごとの品目の並び。無い（古い端末）なら送らない＝受けた端末が今の並びから作る
-    ...(Array.isArray(src.axisItemOrderA) ? { axisItemOrderA: src.axisItemOrderA } : {}),
-    ...(Array.isArray(src.axisItemOrderB) ? { axisItemOrderB: src.axisItemOrderB } : {}),
-    // 棚卸の導線（3つ目の枠・2026-10-30）。無い（古い端末）なら送らない＝前の値を keepImagesFromPrevious で引き継ぐ
-    ...(Array.isArray(src.axisGroupsR) ? {
-      axisGroupsR: src.axisGroupsR,
-      tagsR: src.tagsR && typeof src.tagsR === 'object' && !Array.isArray(src.tagsR) ? src.tagsR : {},
-      axisItemOrderR: Array.isArray(src.axisItemOrderR) ? src.axisItemOrderR : [],
-      tagsArchiveR: src.tagsArchiveR && typeof src.tagsArchiveR === 'object' && !Array.isArray(src.tagsArchiveR) ? src.tagsArchiveR : {},
-      routeMore: Array.isArray(src.routeMore) ? src.routeMore : [],
-    } : {}),
-    // 削除した品目名（次の取込で聞くため）。無い（古い端末）なら送らない
-    ...(Array.isArray(src.deletedItems) ? { deletedItems: src.deletedItems } : {}),
-    hiddenItems:   Array.isArray(src.hiddenItems) ? src.hiddenItems : [],
-    hiddenAuto:    Array.isArray(src.hiddenAuto) ? src.hiddenAuto : [],
-    hiddenAt:      src.hiddenAt      ?? {},
-    // 非表示の候補（D-067）。無い（古い端末）なら送らない
-    ...(src.hideCandidates && typeof src.hideCandidates === 'object' && !Array.isArray(src.hideCandidates) ? { hideCandidates: src.hideCandidates } : {}),
-    tagsArchiveA:  src.tagsArchiveA ?? {},
-    tagsArchiveB:  src.tagsArchiveB ?? {},
-  }
-}
-
-/**
- * 写真（images）を知らない古い端末が送った config で、写真の割り当てを消さない。
- * 新しい端末は写真を全部外しても `images: {}` を送るので、キーが無いのは古い端末だけ。
- * 導線（axisGroupsR ほか）も同じ。新しい端末は導線が無くても `axisGroupsR: []` を送る。
- */
-export function keepImagesFromPrevious(next, src, prev) {
-  const has = src && typeof src.images === 'object' && src.images !== null && !Array.isArray(src.images)
-  if (!has && prev && typeof prev.images === 'object' && prev.images && !Array.isArray(prev.images)) {
-    next.images = prev.images
-  }
-  if (!Array.isArray(src?.axisGroupsR) && prev && Array.isArray(prev.axisGroupsR)) {
-    for (const k of ROUTE_KEYS) if (prev[k] !== undefined) next[k] = prev[k]
-  }
-  return next
-}
 
 const PING_FRAME = encodeRoomClientMsg({ type: 'ping' })
 const PONG_FRAME = encodeRoomServerMsg({ type: 'pong' })
@@ -905,7 +769,7 @@ export class RoomDO {
           puts.push(this.state.storage.put('inventory', broadcastInv))
           puts.push(this._clearAudit())
           puts.push(this.state.storage.delete(GUEST_ACTORS_KEY))
-          broadcastNotes = _normNotes(msg.notes)
+          broadcastNotes = normNotes(msg.notes)
           puts.push(this.state.storage.put('notes', broadcastNotes))
 
           // 発注数（発注ルームのみ送られてくる。棚卸は undefined → 空のまま）

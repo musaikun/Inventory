@@ -135,7 +135,7 @@ remote事実は [WEB-001 read-only preflight](quality-foundation/tasks/WEB-001.m
   DO は自分の店舗コード（URLパス由来・Worker で存在検証済み）に対して `verifyAuthToken` で照合する。
   hostToken 一致の再接続は従来どおり高速パス（D1照合なし）。レガシー（PIN未設定）店舗は後方互換で
   従来のトポロジ判定を維持。D1障害時はフェイルオープン（レガシー扱い）で可用性を優先
-- **実装**: `RoomDO.js`（`canGrantHost` / `_isStoreProtected` / `_hostAuthOk` / fetch で店舗コード記録）、
+- **実装**: `roomConfig.ts`（`canGrantHost`）・`RoomDO.js`（`_isStoreProtected` / `_hostAuthOk` / fetch で店舗コード記録）、
   `authHandler.ts`（`verifyAuthToken` 分離）、`useSync.js`（ホスト join に `authToken` 同梱）
 - **テスト**: `RoomDO.hostAuth.test.js` — 保護店舗8ケース（認証必須の確認）／レガシー後方互換
 
