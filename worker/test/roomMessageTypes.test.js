@@ -4,13 +4,16 @@
 //   - RoomDO が書く種類（type: '…'）は、ルーム→端末の種類（RoomServerMsg）のどれか（ping は端末→ルームの生存確認の文字列）
 //   - 実際に送ったメッセージの種類も、ルーム→端末の種類のどれか
 import { describe, it, expect } from 'vitest'
-import { readFileSync } from 'node:fs'
+import { readFileSync, readdirSync } from 'node:fs'
 import { RoomDO } from '../src/RoomDO.js'
 import { makeState } from './doState.js'
 import { isRoomServerMsgType, isRoomClientMsgType } from '../../shared/wsMessage.js'
 
 const read = (rel) => readFileSync(new URL(rel, import.meta.url), 'utf8')
-const roomSrc = read('../src/RoomDO.js')
+// RoomDO（.js か .ts）と、そこから分けたルームの部品（room*.ts: メッセージの処理・配信など。REF-001）
+const roomFiles = readdirSync(new URL('../src/', import.meta.url)).filter((f) => /^RoomDO\.(js|ts)$|^room\w*\.ts$/.test(f)).sort()
+const roomDoSrc = read(`../src/${roomFiles.find((f) => f.startsWith('RoomDO.'))}`)
+const roomSrc = roomFiles.map((f) => read(`../src/${f}`)).join('\n')
 const sharedSrc = read('../../shared/wsMessage.ts')
 
 // shared の種類の一覧（Record）のキー
@@ -20,9 +23,9 @@ function recordKeys(name) {
   return [...m[1].matchAll(/(\w+): true/g)].map((x) => x[1]).sort()
 }
 function handledTypes() {
-  const start = roomSrc.indexOf('async _handleMessage(ws, msg) {')
-  const end = roomSrc.indexOf('async webSocketClose(')
-  return [...new Set([...roomSrc.slice(start, end).matchAll(/^\s*case '(\w+)':/gm)].map((m) => m[1]))].sort()
+  const start = roomDoSrc.indexOf('async _handleMessage(ws')
+  const end = roomDoSrc.indexOf('async webSocketClose(')
+  return [...new Set([...roomDoSrc.slice(start, end).matchAll(/^\s*case '(\w+)':/gm)].map((m) => m[1]))].sort()
 }
 
 describe('ルームのメッセージの種類（RoomDO と shared/wsMessage）', () => {
