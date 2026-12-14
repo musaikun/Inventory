@@ -353,3 +353,31 @@ export interface StoreInventoryRow {
   inventory_json: string
   updated_at: string
 }
+
+/** orders（0008）。発注の1件 */
+export interface OrderRow {
+  id: string
+  shop_code: string
+  order_date: string
+  supplier: string
+  axis: string
+  session_id: string | null
+  saved_at: string
+}
+
+/** order_lines（0008・0038）。発注の明細 */
+export interface OrderLineRow {
+  id: number
+  order_id: string
+  shop_code: string
+  order_date: string
+  item: string
+  qty: number
+  unit: string
+  stock: number | null
+  lot: number
+  post_stock: number | null
+  excluded: number
+  created_at: string
+  item_id: string | null
+}
