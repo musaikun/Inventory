@@ -32,6 +32,11 @@ type Marks = Record<string, unknown>
 const _isMarks = (v: unknown): v is Marks => typeof v === 'object' && v !== null && !Array.isArray(v)
 // 記録の印は { 項目 id: 印 } の形。配列や数なら、印は無いものとして読む（配列だと書いた印が JSON に残らず、数だと書けずに落ちていた）
 const _marks = (s: string | null | undefined): Marks => { const v = _json(s, {}); return _isMarks(v) ? v : {} }
+// 項目 id は端末が決める（[\w-]+）ので constructor・__proto__ も来うる。Object の項目を印と読まず、__proto__ も印として書く（BUG-007）
+const _markOf = (marks: Marks, id: string): unknown => (Object.hasOwn(marks, id) ? marks[id] : undefined)
+const _setMark = (marks: Marks, id: string, m: unknown): void => {
+  Object.defineProperty(marks, id, { value: m, enumerable: true, writable: true, configurable: true })
+}
 
 export interface ChecklistItem { id: string, text: string }
 
@@ -237,7 +242,7 @@ export async function handleChecklistMark(
     // 項目なしのルーティンは、全体を1つの印（'_'）で済ませる
     if (!(items.length ? items.some(x => x.id === itemId) : itemId === WHOLE)) return { _status: 404, error: '項目が見つかりません' }
     const marks = run ? _marks(run.marks_json) : {}
-    const cur = marks[itemId]
+    const cur = _markOf(marks, itemId)
     if (!state) {
       if (!cur) return { ok: true, run: { checklistId: id, date, slot, items, marks } }
       const at = getField(cur, 'at')
@@ -249,7 +254,7 @@ export async function handleChecklistMark(
       return { ok: true, run: { checklistId: id, date, slot, items, marks } }   // 同じ印の送り直し（時刻は前のまま）
     } else {
       const reason = state === 'skip' ? _short(body.reason, CL_REASON_MAX) : ''
-      marks[itemId] = { s: state, by: _short(who.name, 40), byId: who.id, at: nowIso, ...(reason ? { reason } : {}) }
+      _setMark(marks, itemId, { s: state, by: _short(who.name, 40), byId: who.id, at: nowIso, ...(reason ? { reason } : {}) })
     }
     const next = JSON.stringify(marks)
     const write = run
@@ -260,7 +265,7 @@ export async function handleChecklistMark(
           VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING`)
         .bind(code, id, date, slot, JSON.stringify(items), next, nowIso)
     // 記録帳（REC-001 段2）: ✓・飛ばし（理由）・外した。この印が書けたときだけ
-    const now = marks[itemId] ?? null
+    const now = _markOf(marks, itemId) ?? null
     const itemText = items.find(x => x.id === itemId)?.text ?? ''
     const ledger = logStatements(db, code, { id: who.id, name: who.name }, [{ target: 'checklist', targetId: id, action: 'mark',
       changes: {
