@@ -2,8 +2,8 @@
 // DO と端末（useSync）が交わすメッセージは、送るときも受けるときもここを通す。
 // 後でここに型を付ければ、送る形・受ける形の誤りを1か所で止められる。
 // 動きは直接 JSON.stringify / JSON.parse を呼んでいた頃と同じ（送信の失敗はそのまま投げる）。
-// 段階1 では今の形のまま型を付けた。段階3 で、ルーム（RoomDO）から端末へ送るメッセージの種類ごとの型を足した（下）。
-// 端末から RoomDO へ送るメッセージの型と、店の常時接続（StoreFeedDO）の型はまだ無い
+// 段階1 では今の形のまま型を付けた。段階3 で種類ごとの型（ルーム→端末 RoomServerMsg・端末→ルーム RoomClientMsg）と
+// 型の付いた送り口（sendRoomServerMsg・sendRoomClientMsg）を足した（下）。店の常時接続（StoreFeedDO）の型はまだ無い
 
 /** 送り先。画面の WebSocket と Worker の WebSocket の両方に当てはまる形だけ */
 export interface MsgSocket {
@@ -121,3 +121,79 @@ export type Received<M> = M extends { type: infer T } ? { type: T } & { [K in Ex
 
 /** 端末が受ける、ルームからのメッセージ */
 export type ReceivedRoomServerMsg = Received<RoomServerMsg>
+
+/** ルームから端末へ送る文字列にする（RoomDO が何台にも同じものを送るとき） */
+export function encodeRoomServerMsg(msg: RoomServerMsg): string {
+  return encodeMsg(msg)
+}
+/** ルームから1台へ送る。送れないときは投げる */
+export function sendRoomServerMsg(ws: MsgSocket, msg: RoomServerMsg): void {
+  sendMsg(ws, msg)
+}
+
+// ── 端末からルーム（RoomDO）へ送るメッセージ（TS-001 段階3）─────────────────────────────
+// 送る形（useSync が作る値）を種類ごとに書く。受ける側（RoomDO）は Received で、値は unknown のまま受けて今ある確かめ方で絞る。
+// 中身の形をここで決めないもの（在庫・設定・記録）は unknown のまま。
+
+/** ルームへ送るメッセージ */
+export type RoomClientMsg =
+  /** 参加する。ホストは hostToken と authToken、ゲストは joinSessionId を添える */
+  | { type: 'join', deviceId: string, deviceName: string, actorId: string, role: 'host' | 'guest', hostToken?: string, authToken?: string, joinSessionId?: string }
+  | { type: 'rename', deviceName: string }
+  /** 品目リスト（設定の項目がそのまま並ぶ。order は品目の並び） */
+  | { type: 'config', [field: string]: unknown }
+  | { type: 'update', ingredient: string, qty: number, unit: string, enteredBy: string, isAdd?: boolean }
+  | { type: 'remove', ingredient: string }
+  | { type: 'order_update', ingredient: string, orderQty: number, unit: string, lot: number, enteredBy: string }
+  | { type: 'order_remove', ingredient: string }
+  | { type: 'recount_flag', ingredient: string, on: boolean }
+  | { type: 'note', ingredient: string, text: string }
+  | { type: 'done', isFinal: boolean }
+  | { type: 'undone' }
+  | {
+    type: 'session_start'
+    sessionId: string
+    inventory: Record<string, unknown>
+    config: unknown
+    recountFlags: Record<string, unknown>
+    orders: Record<string, unknown>
+    notes: Record<string, unknown>
+  }
+  | { type: 'guests_closed', closed: boolean }
+  | { type: 'session_end', status: string }
+  | { type: 'message', text: string, replyTo: unknown }
+  | { type: 'message_delete', id: string }
+  | { type: 'typing', ingredient: string, active: boolean }
+  | { type: 'conflict_notify', ingredient: string, fromName: string, guestQty: unknown, guestUnit?: string, hostQty: unknown, hostUnit?: string }
+  | { type: 'conflict_lock', ingredients: string[] }
+  | { type: 'item_add_request', name: string, unit: string, code: string, requestId: string }
+  | { type: 'item_add_response', requestId: string, approved: boolean, name: string }
+  | { type: 'leave' }
+  | { type: 'dissolve' }
+  /** 生存確認。RoomDO は DO を起こさずに pong を返す（文字列そのままで照合する） */
+  | { type: 'ping' }
+
+// 端末からルームへ送るメッセージの種類。Record にして、型に足した種類をここに書き忘れると型の検査が止める
+const _ROOM_CLIENT_MSG_TYPES: Record<RoomClientMsg['type'], true> = {
+  join: true, rename: true, config: true, update: true, remove: true, order_update: true, order_remove: true,
+  recount_flag: true, note: true, done: true, undone: true, session_start: true, guests_closed: true,
+  session_end: true, message: true, message_delete: true, typing: true, conflict_notify: true,
+  conflict_lock: true, item_add_request: true, item_add_response: true, leave: true, dissolve: true, ping: true,
+}
+
+/** 端末からルームへ送るメッセージの種類か */
+export function isRoomClientMsgType(t: unknown): t is RoomClientMsg['type'] {
+  return typeof t === 'string' && Object.prototype.hasOwnProperty.call(_ROOM_CLIENT_MSG_TYPES, t)
+}
+
+/** ルームが受ける、端末からのメッセージ */
+export type ReceivedRoomClientMsg = Received<RoomClientMsg>
+
+/** 端末からルームへ送る文字列にする */
+export function encodeRoomClientMsg(msg: RoomClientMsg): string {
+  return encodeMsg(msg)
+}
+/** 端末からルームへ送る。送れないときは投げる */
+export function sendRoomClientMsg(ws: MsgSocket, msg: RoomClientMsg): void {
+  sendMsg(ws, msg)
+}
