@@ -9,21 +9,26 @@ import {
   SAMPLE_UNITS,
 } from '../config.js'
 import { STORAGE_KEYS } from '../utils/storageKeys.js'
-import { isPro, FREE_ITEM_LIMIT, itemLimit, canAddItem } from '../utils/planLimits.js'
+import { isPro, FREE_ITEM_LIMIT, itemLimit } from '../utils/planLimits.js'
 import { toCSVRow } from '../utils/csvParse.js'
 import { CONFIG_WARN_RATIO, configUsage, configBlobByteLength, configRatio } from '../utils/configSize.js'
 import { normalizeSchedules } from '../services/orderScheduleUtil.js'
 import { normalizeAssumptions } from '../services/assumedOrderBase.js'
-import { ensureItemIds, renameItemId, itemIdFor } from '../services/itemId.js'
+import { ensureItemIds, itemIdFor } from '../services/itemId.js'
 import { expandConfigItems } from '../services/configItems.js'
 import { setItemKeyResolver, bumpItemKeys } from '../utils/lineIndex.js'
 import { createAxisOps, AXIS_NAME_MAX, ROUTE } from './configAxis.js'
+import { createItemEditOps, DELETED_CAP } from './configItemEdit.js'
+import { createHiddenOps } from './configHidden.js'
+import {
+  learnedAliases, masterDict, loadAliases, loadMaster, validateLearnedAliases, clearDictionaries,
+  registerAlias,
+} from './configDictionary.js'
 import {
   parseItemCSV,
   parseMappedCSV,
   buildImportPlan,
   importExcludedRecord,
-  parseCSVLine,
   IMPORT_MODE_MERGE,
   IMPORT_MODE_REPLACE,
   ALIAS_KEEP_EXISTING,
@@ -32,8 +37,6 @@ import {
 
 export { IMPORT_MODE_MERGE, IMPORT_MODE_REPLACE, ALIAS_KEEP_EXISTING, ALIAS_TAKEOVER }
 
-// 削除した品目名を覚える上限（古い方から忘れる）
-const DELETED_CAP = 500
 const CONFIG_KEY  = STORAGE_KEYS.config
 const ALIASES_KEY = STORAGE_KEYS.aliases
 
@@ -101,12 +104,6 @@ const config = reactive({
   // 直近の取込で品目にならなかった行 { at, total, rows:[{ name, reason }] }。null = 記録なし
   importExcluded: null,
 })
-
-// 自動学習エイリアス（別ストレージ）
-const learnedAliases = reactive({})
-
-// マスター辞書: { keyword: canonical[] }（1対多・永続）
-const masterDict = reactive({})
 
 // マージ済み辞書: CSV定義 + 自動学習エイリアス
 const dictionary = computed(() => ({
@@ -330,49 +327,9 @@ function setOrderAssumptions(src) {
   _save()
 }
 
-// ── 自動学習エイリアス ────────────────────────────────────────────────────────
-function _loadAliases() {
-  try {
-    const raw = localStorage.getItem(ALIASES_KEY)
-    if (!raw) return
-    const saved = JSON.parse(raw)
-    if (saved && typeof saved === 'object') Object.assign(learnedAliases, saved)
-  } catch (_) {}
-}
-
-function _saveAliases() {
-  try {
-    localStorage.setItem(ALIASES_KEY, JSON.stringify({ ...learnedAliases }))
-  } catch (_) {}
-}
-
-function _validateLearnedAliases(newOrder) {
-  const orderSet = new Set(newOrder)
-  for (const alias of Object.keys(learnedAliases)) {
-    if (!orderSet.has(learnedAliases[alias])) delete learnedAliases[alias]
-  }
-  _saveAliases()
-}
-
-// ── マスター辞書 ロード / セーブ ─────────────────────────────────────────────
-function _loadMaster() {
-  try {
-    const raw = localStorage.getItem(MASTER_KEY)
-    if (!raw) return
-    const saved = JSON.parse(raw)
-    if (saved && typeof saved === 'object') Object.assign(masterDict, saved)
-  } catch (_) {}
-}
-
-function _saveMaster() {
-  try {
-    localStorage.setItem(MASTER_KEY, JSON.stringify({ ...masterDict }))
-  } catch (_) {}
-}
-
 _load()
-_loadAliases()
-_loadMaster()
+loadAliases()
+loadMaster()
 
 // アカウント切替時のローカル全消去（品目マスタ・辞書・学習エイリアス）。
 // メモリと localStorage の両方を初期状態へ戻す（前アカウントのデータ残存＝漏洩を防ぐ）。
@@ -383,8 +340,7 @@ export function resetLocalData() {
   config.manualItems = []
   config.isCustom    = false
   config.savedAt     = null
-  for (const k of Object.keys(learnedAliases)) delete learnedAliases[k]
-  for (const k of Object.keys(masterDict))     delete masterDict[k]
+  clearDictionaries()
   try {
     localStorage.removeItem(CONFIG_KEY)
     localStorage.removeItem(ALIASES_KEY)
@@ -398,7 +354,7 @@ export function applyRemoteConfig(cfg) {
   if (!cfg || !Array.isArray(cfg.order) || cfg.order.length === 0) return
   // ホストのリストで上書きされたあとに「取込を取り消す」とホスト側と食い違うため退避を捨てる
   _dropImportBackup()
-  _validateLearnedAliases(cfg.order)
+  validateLearnedAliases(cfg.order)
   // 写真（images）を知らない古い端末から届いた config では、手元の写真の割り当てを消さない
   // （新しい端末は0枚でも images: {} を送る。キーが無いのは古い端末だけ）
   const keepImages = cfg.images === undefined ? config.images : null
@@ -471,7 +427,7 @@ function _applyImportPlan(plan) {
     throw e
   }
   const backup = _snapshotForUndo()   // 取込前の品目マスタ
-  _validateLearnedAliases(plan.order)
+  validateLearnedAliases(plan.order)
 
   config.order         = plan.order
   config.units         = plan.units
@@ -543,6 +499,10 @@ function _importResult(plan) {
 
 // 並び替え（軸）と導線の操作（composables/configAxis.ts）
 const _axis = createAxisOps({ config, save: _save, pruneArchive: _pruneArchive })
+// 品目の編集（composables/configItemEdit.ts）
+const _items = createItemEditOps({
+  config, save: _save, serialize: _serializeConfigData, assign: _assignConfigData, itemIdOf, addingSession: () => _addingSession,
+})
 
 // ── Public API ────────────────────────────────────────────────────────────────
 export function useConfig() {
@@ -554,26 +514,16 @@ export function useConfig() {
     addItemToGroup, addItemsToGroup, removeItemFromGroup, assignItemsToGroup,
     setRouteMore, moveAxisToRoute,
   } = _axis
-
-  /** 品目選択時にサイレント自動登録（learnedAliases + masterDict の両方に書く）*/
-  function registerAlias(searchTerm, canonical) {
-    if (!searchTerm || !canonical) return
-    const term = searchTerm.trim()
-    if (!term || term === canonical) return
-
-    // learnedAliases: 1対1・CSV差替で無効分削除
-    if (learnedAliases[term] !== canonical) {
-      learnedAliases[term] = canonical
-      _saveAliases()
-    }
-
-    // masterDict: 1対多・永続
-    if (!masterDict[term]) masterDict[term] = []
-    if (!masterDict[term].includes(canonical)) {
-      masterDict[term].push(canonical)
-      _saveMaster()
-    }
-  }
+  const {
+    addItem, mergeItems, undoMerge, markNotDuplicate, updateConfigItem,
+    setItemImage, setReorderPoint, setReplenishTarget, setItemPack, patchItem, dropImportExcluded, setItemExtras, setItemCategory,
+    removeConfigItem, removeItemsAddedIn, restoreAddedItems, revertItemFields,
+  } = _items
+  // 隠す・戻す・非表示の候補（composables/configHidden.ts。数は呼ぶたびに作る）
+  const {
+    hiddenSet, activeItemCount, hideCandidateCount,
+    hideItem, hideItems, unhideItems, unhideItem, markHideCandidate, unmarkHideCandidates,
+  } = createHiddenOps({ config, save: _save })
 
   /**
    * 棚卸品目 CSV 読み込み（品目名,単位,単価,カテゴリ,エイリアス,…）
@@ -734,386 +684,6 @@ export function useConfig() {
     localStorage.removeItem(CONFIG_KEY)
   }
 
-  // ── マスター辞書 API ──────────────────────────────────────────────────────────
-
-  /**
-   * マスター辞書 CSV 読み込み（キーワード,品目名）
-   * 1つのキーワードが複数品目を指せる（1対多）
-   */
-  function loadMasterFromCSV(csvText) {
-    const text  = csvText.replace(/^\uFEFF/, '').trim()
-    const lines = text.split(/\r?\n/).filter(l => l.trim())
-
-    if (lines.length < 2) throw new Error('データ行がありません')
-
-    // 全削除して再構築
-    Object.keys(masterDict).forEach(k => delete masterDict[k])
-
-    for (let i = 1; i < lines.length; i++) {
-      const cols    = parseCSVLine(lines[i])
-      const keyword = cols[0]?.trim()
-      const item    = cols[1]?.trim()
-      if (!keyword || !item) continue
-      if (!masterDict[keyword]) masterDict[keyword] = []
-      if (!masterDict[keyword].includes(item)) masterDict[keyword].push(item)
-    }
-
-    _saveMaster()
-    return { keywordCount: Object.keys(masterDict).length }
-  }
-
-  /** マスター辞書 CSV エクスポート */
-  function exportMasterCSV() {
-    const rows = ['キーワード,品目名']
-    for (const [keyword, items] of Object.entries(masterDict)) {
-      for (const item of items) {
-        rows.push(`"${keyword}","${item}"`)
-      }
-    }
-    return rows.join('\r\n')
-  }
-
-  /** マスター辞書をすべて削除 */
-  function resetMaster() {
-    Object.keys(masterDict).forEach(k => delete masterDict[k])
-    localStorage.removeItem(MASTER_KEY)
-  }
-
-  /** キーワード→品目の1ペアを追加 */
-  function addMasterEntry(keyword, item) {
-    const k = keyword.trim()
-    const i = item.trim()
-    if (!k || !i) return
-    if (!masterDict[k]) masterDict[k] = []
-    if (!masterDict[k].includes(i)) {
-      masterDict[k].push(i)
-      _saveMaster()
-    }
-  }
-
-  /** キーワード→品目の1ペアを削除（そのキーワードの最後の品目なら行ごと削除）*/
-  function deleteMasterEntry(keyword, item) {
-    if (!masterDict[keyword]) return
-    const idx = masterDict[keyword].indexOf(item)
-    if (idx < 0) return
-    masterDict[keyword].splice(idx, 1)
-    if (masterDict[keyword].length === 0) delete masterDict[keyword]
-    _saveMaster()
-  }
-
-  /**
-   * 1品目を品目リストの決まった位置へ置き直す（手で追加・編集したとき。User指示 2026-10-02）。
-   * - 同じジャンルの中で、商品コードがあればコード順の位置（コードの無い品目より前）
-   * - コードが無ければ、そのジャンルの末尾
-   * - ジャンルが無い（またはまだそのジャンルの品目が無い）ときは一番下
-   * ファイル取込はこれを使わない（ファイルの並びをそのまま再現する）。
-   */
-  function _placeItem(n) {
-    const i = config.order.indexOf(n)
-    if (i < 0) return
-    config.order.splice(i, 1)
-    const cat = config.categories[n]
-    const code = config.codes[n]
-    const same = cat ? config.order.filter(x => config.categories[x] === cat) : []
-    if (!same.length) { config.order.push(n); return }
-    let before = null
-    if (code != null && code !== '') {
-      before = same.find(x => {
-        const c = config.codes[x]
-        if (c == null || c === '') return true          // コード無しより前
-        return String(c).localeCompare(String(code), 'ja', { numeric: true }) > 0
-      }) ?? null
-    }
-    if (before) config.order.splice(config.order.indexOf(before), 0, n)
-    else config.order.splice(config.order.indexOf(same[same.length - 1]) + 1, 0, n)
-  }
-
-  function addItem(name, price, category, unit, code) {
-    const n = name.trim()
-    if (!n || config.order.includes(n)) return false
-    if (!canAddItem(config.order.length)) return false
-    config.order.push(n)
-    config.deletedItems = (config.deletedItems ?? []).filter(x => x !== n)   // 手で入れ直したら「削除した」から外す
-    if (price != null && !isNaN(price) && price > 0) config.prices[n] = price
-    if (category?.trim()) config.categories[n] = category.trim()
-    if (unit?.trim())     config.units[n]       = unit.trim()
-    if (code?.trim())     config.codes[n]        = code.trim()
-    if (!config.manualItems.includes(n)) config.manualItems.push(n)
-    config.itemAdded[n] = { at: serverIso(), ...(_addingSession ? { session: _addingSession } : {}) }
-    _placeItem(n)
-    // 同名品目が過去に振り分けられていれば復元（削除→再追加・個人利用の積み上げに対応）
-    if (config.tagsA[n] === undefined && Array.isArray(config.tagsArchiveA[n])) config.tagsA[n] = [...config.tagsArchiveA[n]]
-    if (config.tagsB[n] === undefined && Array.isArray(config.tagsArchiveB[n])) config.tagsB[n] = [...config.tagsArchiveB[n]]
-    if (config.tagsR[n] === undefined && Array.isArray(config.tagsArchiveR[n])) config.tagsR[n] = [...config.tagsArchiveR[n]]
-    _save()
-    return true
-  }
-
-  // unit を渡すと単位も更新する（undefined のときは触らない＝後方互換）
-  // ── 品目の統合（ITEM-001 I-5・User 決定 2026-11-28・モック https://claude.ai/artifact/TARkmMdMB8v7Ucxut732oq）──
-  // drop を keep にまとめる。記録の行は書き換えない: drop の ID → keep の ID の付け替え（itemAliases）を足すだけ。
-  // keep に無い値（単価・写真・発注点など）は drop から引き継ぐ。drop は品目の一覧から外れる（消した品目の扱いにはしない）。
-  // 音声の辞書は drop の名前でも keep が出るようにする。単位が違えば止める。
-  // 戻り値: { ok: true, undo } ／ { ok: false, reason: 'missing' | 'same' | 'unit' | 'name' }
-  const MERGE_FILL = ['units', 'prices', 'categories', 'codes', 'lotSizes', 'packs', 'images', 'prevMonths', 'reorderPoints', 'replenishTargets', 'tagsA', 'tagsB', 'tagsR']
-  const MERGE_DROP_ARRAYS = ['manualItems', 'hiddenItems', 'hiddenAuto', 'axisItemOrderA', 'axisItemOrderB', 'axisItemOrderR', 'routeMore']
-  function mergeItems({ keep, drop, name = null }) {
-    if (!config.order.includes(keep) || !config.order.includes(drop)) return { ok: false, reason: 'missing' }
-    if (keep === drop) return { ok: false, reason: 'same' }
-    const uK = (config.units[keep] ?? '').trim(), uD = (config.units[drop] ?? '').trim()
-    if (uK && uD && uK !== uD) return { ok: false, reason: 'unit' }
-    const newName = (name ?? keep).trim()
-    if (!newName) return { ok: false, reason: 'name' }
-    if (newName !== keep && newName !== drop && config.order.includes(newName)) return { ok: false, reason: 'name' }
-    const before = JSON.parse(JSON.stringify({ ..._serializeConfigData(), manualItems: config.manualItems }))
-    const keepId = itemIdOf(keep), dropId = itemIdOf(drop)
-    for (const k of MERGE_FILL) {
-      const m = config[k]
-      if (!m) continue
-      const empty = v => v == null || v === '' || (Array.isArray(v) && !v.length)
-      if (empty(m[keep]) && !empty(m[drop])) m[keep] = m[drop]
-      delete m[drop]
-    }
-    for (const k of MERGE_DROP_ARRAYS) if (Array.isArray(config[k])) config[k] = config[k].filter(n => n !== drop)
-    delete config.hiddenAt[drop]
-    delete config.hideCandidates[drop]
-    delete config.itemAdded[drop]
-    for (const [alias, target] of Object.entries(config.dictionary)) if (target === drop) config.dictionary[alias] = keep
-    if (!config.dictionary[drop]) config.dictionary[drop] = keep
-    // 付け替え: drop の ID と、drop へ付け替えていた ID を keep へ
-    const aliases = { ...(config.itemAliases ?? {}) }
-    for (const [from, to] of Object.entries(aliases)) if (to === dropId) aliases[from] = keepId
-    if (dropId !== keepId) aliases[dropId] = keepId
-    config.itemAliases = aliases
-    config.order = config.order.filter(n => n !== drop)
-    if (newName !== keep) updateConfigItem(keep, newName === drop ? drop : newName, config.prices[keep] ?? null, config.categories[keep] ?? '', undefined)
-    _save()
-    return { ok: true, keep: newName, undo: before }
-  }
-  /** 統合を元に戻す（mergeItems の undo をそのまま渡す）。記録は書き換えていないので、付け替えを外せば元の2つに分かれる */
-  function undoMerge(before) {
-    if (!before || typeof before !== 'object') return false
-    _assignConfigData(before)
-    if (Array.isArray(before.manualItems)) config.manualItems = before.manualItems
-    _save()
-    return true
-  }
-  /** 重複の候補で「別の品目」と答えた組を覚える（次から出さない） */
-  function markNotDuplicate(a, b) {
-    const key = [itemIdOf(a), itemIdOf(b)].sort().join('|')
-    if (!(config.notDuplicates ?? []).includes(key)) config.notDuplicates = [...(config.notDuplicates ?? []), key]
-    _save()
-  }
-
-  function updateConfigItem(oldName, newName, price, category, unit) {
-    const idx = config.order.indexOf(oldName)
-    if (idx < 0) return false
-    const n = newName.trim()
-    if (!n) return false
-    if (n !== oldName && config.order.includes(n)) return false
-    if (n !== oldName) {
-      config.order[idx] = n
-      for (const obj of [config.units, config.prices, config.categories, config.codes, config.prevMonths, config.lotSizes, config.packs, config.reorderPoints, config.replenishTargets, config.images, config.tagsA, config.tagsB, config.tagsR, config.hideCandidates]) {
-        if (obj[oldName] !== undefined) { obj[n] = obj[oldName]; delete obj[oldName] }
-      }
-      for (const k of ['axisItemOrderA', 'axisItemOrderB', 'axisItemOrderR', 'routeMore']) {
-        const i = (config[k] ?? []).indexOf(oldName)
-        if (i >= 0) config[k][i] = n
-      }
-      for (const [alias, target] of Object.entries(config.dictionary)) {
-        if (target === oldName) config.dictionary[alias] = n
-      }
-      const mi = config.manualItems.indexOf(oldName)
-      if (mi >= 0) config.manualItems[mi] = n
-      if (config.itemAdded[oldName]) { config.itemAdded[n] = config.itemAdded[oldName]; delete config.itemAdded[oldName] }
-      config.itemIds = renameItemId(config.itemIds, oldName, n)   // 名前を変えても ID は変えない（ITEM-001）
-    }
-    if (price != null && !isNaN(price) && price > 0) config.prices[n] = price
-    else delete config.prices[n]
-    const prevCat = config.categories[n]
-    if (category?.trim()) config.categories[n] = category.trim()
-    else delete config.categories[n]
-    if (config.categories[n] !== prevCat) _placeItem(n)   // ジャンルが変わったら移った先の位置へ
-    if (unit !== undefined) {
-      const u = (unit ?? '').trim()
-      if (u) config.units[n] = u
-      else   delete config.units[n]
-    }
-    _save()
-    return n
-  }
-
-  /**
-   * 品目の画像を付け替える（ref = '<店舗コード>/<id>'、null で外す）。
-   * 前の参照を返す（呼び出し側が R2 から消す）。
-   */
-  function setItemImage(name, ref) {
-    if (!config.order.includes(name)) return undefined
-    const prev = config.images[name] ?? null
-    if (ref) config.images[name] = ref
-    else delete config.images[name]
-    _save()
-    return prev
-  }
-
-  // 発注点（この理論在庫以下で「要補充」）を設定。空/不正なら解除。
-  function setReorderPoint(name, value) {
-    if (!config.order.includes(name)) return false
-    const v = Number(value)
-    if (value !== '' && value != null && Number.isFinite(v) && v >= 0) config.reorderPoints[name] = v
-    else delete config.reorderPoints[name]
-    _save()
-    return true
-  }
-
-  // 補充目標（発注してここまで戻す水準）を設定。空/不正なら解除＝自動算出へ戻す。
-  // 発注点とは別概念。発注点へ戻すと補充直後にまた発注点を割るため、目標は別に持つ。
-  function setReplenishTarget(name, value) {
-    if (!config.order.includes(name)) return false
-    const v = Number(value)
-    if (value !== '' && value != null && Number.isFinite(v) && v >= 0) config.replenishTargets[name] = v
-    else delete config.replenishTargets[name]
-    _save()
-    return true
-  }
-
-  // 包装（D-050）: ケース入数と、間の単位・ケースの名前・＋−の増え方。渡した欄だけ変える
-  // lotSize: ケース入数（在庫の単位で）／inner: { name, size } か null（外す）／caseName／step: 'case'|'inner'|'unit'|null
-  function setItemPack(name, { lotSize, inner, caseName, step } = {}) {
-    if (!config.order.includes(name)) return false
-    if (lotSize !== undefined) {
-      const l = Number(lotSize)
-      if (Number.isFinite(l) && l > 0) config.lotSizes[name] = String(l); else delete config.lotSizes[name]
-    }
-    const cur = { ...(config.packs?.[name] ?? {}) }
-    if (inner !== undefined) {
-      const sz = Number(inner?.size)
-      if (inner && Number.isFinite(sz) && sz > 0) cur.inner = { name: String(inner.name || '袋').trim().slice(0, 8) || '袋', size: sz }
-      else delete cur.inner
-    }
-    if (caseName !== undefined) { const c = String(caseName ?? '').trim().slice(0, 8); if (c && c !== 'ケース') cur.caseName = c; else delete cur.caseName }
-    if (step !== undefined) { if (['case', 'inner', 'unit'].includes(step)) cur.step = step; else delete cur.step }
-    if (!config.packs) config.packs = {}
-    if (Object.keys(cur).length) config.packs[name] = cur; else delete config.packs[name]
-    _save()
-    return true
-  }
-
-  // 品目の点検から、空欄だけを埋める。渡した欄だけ変える（undefined は触らない）。
-  function patchItem(name, { unit, price, category, lotSize, code } = {}) {
-    if (!config.order.includes(name)) return false
-    const put = (obj, v) => { const t = String(v ?? '').trim(); if (t) obj[name] = t; else delete obj[name] }
-    if (unit !== undefined)     put(config.units, unit)
-    if (category !== undefined) {
-      const prevCat = config.categories[name]
-      put(config.categories, category)
-      if (config.categories[name] !== prevCat) _placeItem(name)
-    }
-    if (lotSize !== undefined)  put(config.lotSizes, lotSize)
-    if (code !== undefined)     put(config.codes, code)
-    if (price !== undefined) {
-      const v = Number(price)
-      if (price !== '' && price != null && Number.isFinite(v) && v > 0) config.prices[name] = v
-      else delete config.prices[name]
-    }
-    _save()
-    return true
-  }
-
-  // 取込で除外した行を1つ記録から外す（品目にした・もう要らない）
-  function dropImportExcluded(index) {
-    const rec = config.importExcluded
-    if (!rec || !rec.rows?.[index]) return false
-    const rows = rec.rows.filter((_, i) => i !== index)
-    config.importExcluded = { ...rec, rows, total: Math.max(0, (rec.total ?? rows.length + 1) - 1) }
-    _save()
-    return true
-  }
-
-  // 復元時などに入数・前月実績をまとめて設定する
-  function setItemExtras(name, { lotSize, prevMonth } = {}) {
-    if (!config.order.includes(name)) return false
-    if (lotSize !== undefined) {
-      const l = (lotSize ?? '').trim()
-      if (l) config.lotSizes[name] = l; else delete config.lotSizes[name]
-    }
-    if (prevMonth !== undefined) {
-      const p = (prevMonth ?? '').trim()
-      if (p) config.prevMonths[name] = p; else delete config.prevMonths[name]
-    }
-    _save()
-    return true
-  }
-
-  // 数量入力モーダルからジャンルだけを設定する（単価・並びは変えない）
-  function setItemCategory(name, category) {
-    if (!config.order.includes(name)) return false
-    const c = (category ?? '').trim()
-    if (c) config.categories[name] = c
-    else   delete config.categories[name]
-    _save()
-    return true
-  }
-
-  function removeConfigItem(name) {
-    const idx = config.order.indexOf(name)
-    if (idx < 0) return false
-    config.order.splice(idx, 1)
-    for (const obj of [config.units, config.prices, config.categories, config.codes, config.prevMonths, config.lotSizes, config.packs, config.reorderPoints, config.replenishTargets, config.images, config.tagsA, config.tagsB, config.tagsR, config.hiddenAt, config.hideCandidates]) {
-      delete obj[name]
-    }
-    { const i = (config.routeMore ?? []).indexOf(name); if (i >= 0) config.routeMore.splice(i, 1) }
-    const mi = config.manualItems.indexOf(name)
-    if (mi >= 0) config.manualItems.splice(mi, 1)
-    delete config.itemAdded[name]
-    for (const k of ['hiddenItems', 'hiddenAuto']) {
-      const i = (config[k] ?? []).indexOf(name)
-      if (i >= 0) config[k].splice(i, 1)
-    }
-    // 別名（辞書）でこの品目を指していたものも外す
-    for (const [alias, target] of Object.entries(config.dictionary ?? {})) if (target === name) delete config.dictionary[alias]
-    config.deletedItems = [name, ...(config.deletedItems ?? []).filter(n => n !== name)].slice(0, DELETED_CAP)
-    _save()
-    return true
-  }
-  /**
-   * そのセッションの最中に手で足した品目を外す（セッションを破棄したとき・User決定 2026-10-27）。
-   * 破棄は24時間なら元に戻せるので、戻すための中身を返す。「削除した品目」には入れない（次の取込で訊かない）。
-   */
-  function removeItemsAddedIn(sessionId) {
-    if (!sessionId) return []
-    const names = Object.entries(config.itemAdded ?? {}).filter(([n, v]) => v?.session === sessionId && config.order.includes(n)).map(([n]) => n)
-    const out = names.map(n => ({
-      name: n, added: config.itemAdded[n], unit: config.units[n] ?? null, price: config.prices[n] ?? null,
-      category: config.categories[n] ?? null, code: config.codes[n] ?? null, lot: config.lotSizes[n] ?? null,
-      image: config.images[n] ?? null, tagsA: config.tagsA[n] ?? null, tagsB: config.tagsB[n] ?? null, tagsR: config.tagsR[n] ?? null,
-    }))
-    for (const n of names) {
-      removeConfigItem(n)
-      config.deletedItems = config.deletedItems.filter(x => x !== n)
-    }
-    if (names.length) _save()
-    return out
-  }
-  /** removeItemsAddedIn で外した品目を戻す（破棄を元に戻したとき） */
-  function restoreAddedItems(list) {
-    let n = 0
-    for (const r of list ?? []) {
-      if (!r?.name || config.order.includes(r.name)) continue
-      if (!addItem(r.name, r.price, r.category, r.unit, r.code)) continue
-      if (r.lot != null) config.lotSizes[r.name] = r.lot
-      if (r.image) config.images[r.name] = r.image
-      if (r.tagsA) config.tagsA[r.name] = r.tagsA
-      if (r.tagsB) config.tagsB[r.name] = r.tagsB
-      if (r.tagsR) config.tagsR[r.name] = r.tagsR
-      if (r.added) config.itemAdded[r.name] = r.added
-      n++
-    }
-    if (n) _save()
-    return n
-  }
-
-
   /**
    * 任意CSVをフィールドマッピング指定でインポート
    * mapping = { name, unit, price, category, code, lotSize, prevMonth, axisA, axisB }
@@ -1156,7 +726,7 @@ export function useConfig() {
     const snap = _importBackup
     _assignConfigData(snap)
     config.manualItems = snap.manualItems ?? []
-    _validateLearnedAliases(config.order)
+    validateLearnedAliases(config.order)
     _save()   // 退避はここで失効する（取り消しは1回だけ）
     return true
   }
@@ -1168,95 +738,6 @@ export function useConfig() {
     return { bytes: _configBytes.value, percent: Math.round(ratio * 100), warn: ratio >= CONFIG_WARN_RATIO }
   })
   const learnedAliasCount = computed(() => Object.keys(learnedAliases).length)
-
-  // ── 手動非表示 ────────────────────────────────────────────────────────────────
-  const hiddenSet = computed(() => new Set(config.hiddenItems))
-  // 非表示を除いた実効品目数（ホーム進捗の分母用）
-  const activeItemCount = computed(() => config.order.reduce((n, i) => n + (hiddenSet.value.has(i) ? 0 : 1), 0))
-
-  function hideItem(name, auto = false) {
-    if (!name) return
-    if (!config.hiddenItems.includes(name)) config.hiddenItems.push(name)
-    if (auto) { if (!config.hiddenAuto.includes(name)) config.hiddenAuto.push(name) }
-    else      { const j = config.hiddenAuto.indexOf(name); if (j >= 0) config.hiddenAuto.splice(j, 1) }
-    // いつ隠したか。非表示は引き切った左スワイプで確認なしに決まるので、誤操作に
-    // 気づいた人が一覧で「直前に隠したもの」から辿れるように時刻を残す。
-    // 隠し直したときは新しい時刻で上書きする（一覧の先頭へ来る）。
-    config.hiddenAt[name] = serverIso()
-    delete config.hideCandidates[name]
-    _save()
-  }
-  // まとめて隠す・戻す（保存は1回）
-  function hideItems(names) {
-    const now = serverIso()
-    const hidden = new Set(config.hiddenItems)
-    let n = 0
-    for (const name of names ?? []) {
-      if (!name) continue
-      if (!hidden.has(name)) { config.hiddenItems.push(name); hidden.add(name) }
-      const j = config.hiddenAuto.indexOf(name); if (j >= 0) config.hiddenAuto.splice(j, 1)
-      config.hiddenAt[name] = now; delete config.hideCandidates[name]; n++
-    }
-    if (n) _save()
-    return n
-  }
-  function unhideItems(names) {
-    const drop = new Set(names ?? [])
-    if (!drop.size) return 0
-    const before = config.hiddenItems.length + config.hiddenAuto.length
-    config.hiddenItems = config.hiddenItems.filter(n => !drop.has(n))
-    config.hiddenAuto = config.hiddenAuto.filter(n => !drop.has(n))
-    for (const n of drop) delete config.hiddenAt[n]
-    const changed = before - config.hiddenItems.length - config.hiddenAuto.length
-    if (changed) _save()
-    return changed
-  }
-  // 変更の記録から前の値へ戻す（「この変更を戻す」・services/changeUndo.js の計画）。保存は1回
-  // fields: { units|prices|categories|codes|lotSizes|reorderPoints|replenishTargets: 前の値（null は外す） }
-  function revertItemFields(name, fields = {}, hidden) {
-    if (!config.order.includes(name)) return false
-    const NUM = ['prices', 'reorderPoints', 'replenishTargets']
-    for (const [k, v] of Object.entries(fields)) {
-      if (!['units', 'categories', 'codes', 'lotSizes', ...NUM].includes(k)) continue
-      if (!config[k] || typeof config[k] !== 'object') config[k] = {}
-      const n = Number(v)
-      if (v === null || v === undefined || v === '') delete config[k][name]
-      else if (NUM.includes(k)) { if (Number.isFinite(n)) config[k][name] = n; else continue }
-      else config[k][name] = k === 'lotSizes' ? String(v) : v
-      if (k === 'categories') _placeItem(name)
-    }
-    if (hidden === true && !config.hiddenItems.includes(name)) { config.hiddenItems.push(name); config.hiddenAt[name] = serverIso() }
-    if (hidden === false) {
-      config.hiddenItems = config.hiddenItems.filter(n => n !== name)
-      config.hiddenAuto = config.hiddenAuto.filter(n => n !== name)
-      delete config.hiddenAt[name]
-    }
-    _save()
-    return true
-  }
-  // ── 非表示の候補（D-067）──
-  const hideCandidateCount = computed(() => config.order.reduce((n, i) => n + (config.hideCandidates[i] && !hiddenSet.value.has(i) ? 1 : 0), 0))
-  function markHideCandidate(name, by = '') {
-    if (!config.order.includes(name) || config.hideCandidates[name]) return false
-    config.hideCandidates[name] = { by, at: serverIso() }
-    _save()
-    return true
-  }
-  function unmarkHideCandidates(names) {
-    let n = 0
-    for (const name of names ?? []) if (config.hideCandidates[name]) { delete config.hideCandidates[name]; n++ }
-    if (n) _save()
-    return n
-  }
-  function unhideItem(name) {
-    const i = config.hiddenItems.indexOf(name)
-    const j = config.hiddenAuto.indexOf(name)
-    if (i < 0 && j < 0) return
-    if (i >= 0) config.hiddenItems.splice(i, 1)
-    if (j >= 0) config.hiddenAuto.splice(j, 1)
-    delete config.hiddenAt[name]
-    _save()
-  }
 
   return {
     config,

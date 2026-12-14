@@ -8,5 +8,5 @@
 - 見つけたもの（次の回で直す）: 発注・入出庫の一覧が ID ごとの表を `{}` で持ち、ID が `constructor` などの発注・入出庫が1件あると、その店の一覧の読み出しが毎回 500 になる（BUG-002 と同じ形）
 - 検証: worker typecheck 0・worker test 1,304・app typecheck 0・test:gate・build・E2E gate・画面の E2E 全部・check-structure・check-rules・check-docs-links・check-api-contract
 - 本番: Worker の変更なので、User が Production Backend のボタンを押したときに出る
-- version: 0.286.79
+- version: 0.286.80
 - 次: 発注・入出庫を分ける → 上の不具合を直す → 在庫・設定・履歴・snapshot・完了
