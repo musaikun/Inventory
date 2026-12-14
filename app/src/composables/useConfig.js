@@ -21,11 +21,14 @@ import { createAxisOps, AXIS_NAME_MAX, ROUTE } from './configAxis.js'
 import { createItemEditOps, DELETED_CAP } from './configItemEdit.js'
 import { createHiddenOps } from './configHidden.js'
 import {
+  learnedAliases, masterDict, loadAliases, loadMaster, validateLearnedAliases, clearDictionaries,
+  registerAlias,
+} from './configDictionary.js'
+import {
   parseItemCSV,
   parseMappedCSV,
   buildImportPlan,
   importExcludedRecord,
-  parseCSVLine,
   IMPORT_MODE_MERGE,
   IMPORT_MODE_REPLACE,
   ALIAS_KEEP_EXISTING,
@@ -101,12 +104,6 @@ const config = reactive({
   // 直近の取込で品目にならなかった行 { at, total, rows:[{ name, reason }] }。null = 記録なし
   importExcluded: null,
 })
-
-// 自動学習エイリアス（別ストレージ）
-const learnedAliases = reactive({})
-
-// マスター辞書: { keyword: canonical[] }（1対多・永続）
-const masterDict = reactive({})
 
 // マージ済み辞書: CSV定義 + 自動学習エイリアス
 const dictionary = computed(() => ({
@@ -330,49 +327,9 @@ function setOrderAssumptions(src) {
   _save()
 }
 
-// ── 自動学習エイリアス ────────────────────────────────────────────────────────
-function _loadAliases() {
-  try {
-    const raw = localStorage.getItem(ALIASES_KEY)
-    if (!raw) return
-    const saved = JSON.parse(raw)
-    if (saved && typeof saved === 'object') Object.assign(learnedAliases, saved)
-  } catch (_) {}
-}
-
-function _saveAliases() {
-  try {
-    localStorage.setItem(ALIASES_KEY, JSON.stringify({ ...learnedAliases }))
-  } catch (_) {}
-}
-
-function _validateLearnedAliases(newOrder) {
-  const orderSet = new Set(newOrder)
-  for (const alias of Object.keys(learnedAliases)) {
-    if (!orderSet.has(learnedAliases[alias])) delete learnedAliases[alias]
-  }
-  _saveAliases()
-}
-
-// ── マスター辞書 ロード / セーブ ─────────────────────────────────────────────
-function _loadMaster() {
-  try {
-    const raw = localStorage.getItem(MASTER_KEY)
-    if (!raw) return
-    const saved = JSON.parse(raw)
-    if (saved && typeof saved === 'object') Object.assign(masterDict, saved)
-  } catch (_) {}
-}
-
-function _saveMaster() {
-  try {
-    localStorage.setItem(MASTER_KEY, JSON.stringify({ ...masterDict }))
-  } catch (_) {}
-}
-
 _load()
-_loadAliases()
-_loadMaster()
+loadAliases()
+loadMaster()
 
 // アカウント切替時のローカル全消去（品目マスタ・辞書・学習エイリアス）。
 // メモリと localStorage の両方を初期状態へ戻す（前アカウントのデータ残存＝漏洩を防ぐ）。
@@ -383,8 +340,7 @@ export function resetLocalData() {
   config.manualItems = []
   config.isCustom    = false
   config.savedAt     = null
-  for (const k of Object.keys(learnedAliases)) delete learnedAliases[k]
-  for (const k of Object.keys(masterDict))     delete masterDict[k]
+  clearDictionaries()
   try {
     localStorage.removeItem(CONFIG_KEY)
     localStorage.removeItem(ALIASES_KEY)
@@ -398,7 +354,7 @@ export function applyRemoteConfig(cfg) {
   if (!cfg || !Array.isArray(cfg.order) || cfg.order.length === 0) return
   // ホストのリストで上書きされたあとに「取込を取り消す」とホスト側と食い違うため退避を捨てる
   _dropImportBackup()
-  _validateLearnedAliases(cfg.order)
+  validateLearnedAliases(cfg.order)
   // 写真（images）を知らない古い端末から届いた config では、手元の写真の割り当てを消さない
   // （新しい端末は0枚でも images: {} を送る。キーが無いのは古い端末だけ）
   const keepImages = cfg.images === undefined ? config.images : null
@@ -471,7 +427,7 @@ function _applyImportPlan(plan) {
     throw e
   }
   const backup = _snapshotForUndo()   // 取込前の品目マスタ
-  _validateLearnedAliases(plan.order)
+  validateLearnedAliases(plan.order)
 
   config.order         = plan.order
   config.units         = plan.units
@@ -568,26 +524,6 @@ export function useConfig() {
     hiddenSet, activeItemCount, hideCandidateCount,
     hideItem, hideItems, unhideItems, unhideItem, markHideCandidate, unmarkHideCandidates,
   } = createHiddenOps({ config, save: _save })
-
-  /** 品目選択時にサイレント自動登録（learnedAliases + masterDict の両方に書く）*/
-  function registerAlias(searchTerm, canonical) {
-    if (!searchTerm || !canonical) return
-    const term = searchTerm.trim()
-    if (!term || term === canonical) return
-
-    // learnedAliases: 1対1・CSV差替で無効分削除
-    if (learnedAliases[term] !== canonical) {
-      learnedAliases[term] = canonical
-      _saveAliases()
-    }
-
-    // masterDict: 1対多・永続
-    if (!masterDict[term]) masterDict[term] = []
-    if (!masterDict[term].includes(canonical)) {
-      masterDict[term].push(canonical)
-      _saveMaster()
-    }
-  }
 
   /**
    * 棚卸品目 CSV 読み込み（品目名,単位,単価,カテゴリ,エイリアス,…）
@@ -748,74 +684,6 @@ export function useConfig() {
     localStorage.removeItem(CONFIG_KEY)
   }
 
-  // ── マスター辞書 API ──────────────────────────────────────────────────────────
-
-  /**
-   * マスター辞書 CSV 読み込み（キーワード,品目名）
-   * 1つのキーワードが複数品目を指せる（1対多）
-   */
-  function loadMasterFromCSV(csvText) {
-    const text  = csvText.replace(/^\uFEFF/, '').trim()
-    const lines = text.split(/\r?\n/).filter(l => l.trim())
-
-    if (lines.length < 2) throw new Error('データ行がありません')
-
-    // 全削除して再構築
-    Object.keys(masterDict).forEach(k => delete masterDict[k])
-
-    for (let i = 1; i < lines.length; i++) {
-      const cols    = parseCSVLine(lines[i])
-      const keyword = cols[0]?.trim()
-      const item    = cols[1]?.trim()
-      if (!keyword || !item) continue
-      if (!masterDict[keyword]) masterDict[keyword] = []
-      if (!masterDict[keyword].includes(item)) masterDict[keyword].push(item)
-    }
-
-    _saveMaster()
-    return { keywordCount: Object.keys(masterDict).length }
-  }
-
-  /** マスター辞書 CSV エクスポート */
-  function exportMasterCSV() {
-    const rows = ['キーワード,品目名']
-    for (const [keyword, items] of Object.entries(masterDict)) {
-      for (const item of items) {
-        rows.push(`"${keyword}","${item}"`)
-      }
-    }
-    return rows.join('\r\n')
-  }
-
-  /** マスター辞書をすべて削除 */
-  function resetMaster() {
-    Object.keys(masterDict).forEach(k => delete masterDict[k])
-    localStorage.removeItem(MASTER_KEY)
-  }
-
-  /** キーワード→品目の1ペアを追加 */
-  function addMasterEntry(keyword, item) {
-    const k = keyword.trim()
-    const i = item.trim()
-    if (!k || !i) return
-    if (!masterDict[k]) masterDict[k] = []
-    if (!masterDict[k].includes(i)) {
-      masterDict[k].push(i)
-      _saveMaster()
-    }
-  }
-
-  /** キーワード→品目の1ペアを削除（そのキーワードの最後の品目なら行ごと削除）*/
-  function deleteMasterEntry(keyword, item) {
-    if (!masterDict[keyword]) return
-    const idx = masterDict[keyword].indexOf(item)
-    if (idx < 0) return
-    masterDict[keyword].splice(idx, 1)
-    if (masterDict[keyword].length === 0) delete masterDict[keyword]
-    _saveMaster()
-  }
-
-
   /**
    * 任意CSVをフィールドマッピング指定でインポート
    * mapping = { name, unit, price, category, code, lotSize, prevMonth, axisA, axisB }
@@ -858,7 +726,7 @@ export function useConfig() {
     const snap = _importBackup
     _assignConfigData(snap)
     config.manualItems = snap.manualItems ?? []
-    _validateLearnedAliases(config.order)
+    validateLearnedAliases(config.order)
     _save()   // 退避はここで失効する（取り消しは1回だけ）
     return true
   }
