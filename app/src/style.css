@@ -5,6 +5,10 @@
   -webkit-tap-highlight-color: transparent;
 }
 
+/* 指で広げる拡大は許す（UX-02・WCAG 1.4.4）。素早く押したときのダブルタップの拡大だけ止める。
+   :where で詳細度 0 にして、touch-action を決めている部品（表の横スワイプ・PDF の拡大・カレンダー）の指定を優先する */
+:where(*) { touch-action: manipulation; }
+
 :root {
   --primary:        #0e7490;
   --primary-bright: #0891b2;
