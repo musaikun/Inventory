@@ -34,14 +34,16 @@ export const CSV_ERROR_BAD_QUOTE = 'bad_quote'
  * 戻り値の `line` は**ファイル上の物理行番号**（レコード開始行）。引用符内の改行で
  * レコードが複数行にまたがる場合も、そのレコードの開始行を指す。
  *
- * @param {string} text
- * @returns {{ rows: Array<{ line: number, cols: string[] }>, error: null | { code: string, line: number, message: string } }}
  */
-export function tokenizeCSV(text) {
+export interface CsvRecord { line: number, cols: string[] }
+export interface CsvError { code: string, line: number, message: string }
+export interface CsvTokens { rows: CsvRecord[], error: CsvError | null }
+
+export function tokenizeCSV(text: unknown): CsvTokens {
   const src = String(text ?? '').replace(/^﻿/, '')
 
-  const rows = []
-  let cols = []
+  const rows: CsvRecord[] = []
+  let cols: string[] = []
   let cur  = ''
   let inQuote = false
   let line = 1           // 現在の物理行
@@ -60,12 +62,12 @@ export function tokenizeCSV(text) {
   const endRow = () => {
     endCol()
     // 空行（区切りも中身も無い行）は捨てる。行番号は line で別に進めているのでずれない。
-    if (!(cols.length === 1 && cols[0].trim() === '')) rows.push({ line: recordLine, cols })
+    if (!(cols.length === 1 && (cols[0] ?? '').trim() === '')) rows.push({ line: recordLine, cols })
     cols = []
     started = false
   }
 
-  const badQuote = (atLine, why) => ({
+  const badQuote = (atLine: number, why: string): CsvTokens => ({
     rows: [],
     error: {
       code: CSV_ERROR_BAD_QUOTE,
@@ -75,7 +77,7 @@ export function tokenizeCSV(text) {
   })
 
   for (let i = 0; i < src.length; i++) {
-    const ch = src[i]
+    const ch = src.charAt(i)   // i < src.length なので src[i] と同じ
     if (!started && !inQuote) { recordLine = line; started = true }
 
     if (inQuote) {
@@ -128,7 +130,7 @@ export function tokenizeCSV(text) {
 }
 
 /** 1行だけをセルへ分解する（ヘッダ判定など、行単位で十分な場面用） */
-export function parseCSVLine(line) {
+export function parseCSVLine(line: unknown): string[] {
   const { rows } = tokenizeCSV(String(line ?? ''))
   return rows[0]?.cols ?? ['']
 }
@@ -136,8 +138,9 @@ export function parseCSVLine(line) {
 // 全角の数字・記号を半角へ寄せる（Excel から貼られた表でよく混ざる）
 const FULLWIDTH_SRC = '０１２３４５６７８９．，－'
 const FULLWIDTH_DST = '0123456789.,-'
-function _toHalfWidth(s) {
-  return s.replace(/[０-９．，－]/g, c => FULLWIDTH_DST[FULLWIDTH_SRC.indexOf(c)])
+function _toHalfWidth(s: string): string {
+  // 置き換えるのは FULLWIDTH_SRC の字だけなので、対応する字は必ずある
+  return s.replace(/[０-９．，－]/g, c => FULLWIDTH_DST.charAt(FULLWIDTH_SRC.indexOf(c)))
 }
 
 /**
@@ -156,10 +159,10 @@ function _toHalfWidth(s) {
  * 通貨記号は**先頭の1個だけ**。任意位置から削り取ると `1¥2` が 12、`100￥` が 100、
  * `¥1¥2` が 12 として通り、元のセルに無い数値を作ってしまう。
  *
- * @param {*} raw
- * @returns {{ empty: true } | { value: number } | { invalid: true, raw: string }}
  */
-export function parseNumericCell(raw) {
+export type NumericCell = { empty: true } | { value: number } | { invalid: true, raw: string }
+
+export function parseNumericCell(raw: unknown): NumericCell {
   const original = String(raw ?? '').trim()
   if (original === '') return { empty: true }
 
@@ -183,27 +186,38 @@ export function parseNumericCell(raw) {
  * 数値セルを読み、不正なら**行番号・列・元の値・理由**を持つエラーを返す。
  * 4つの取込入口が同じ形のエラーを作るための共通入口（画面はこの形だけを描く）。
  *
- * @param {*} raw
- * @param {object} opts
- * @param {number}  opts.line          ファイル上の行番号
- * @param {number}  [opts.column]      列インデックス（0始まり・不明なら null）
- * @param {string}  [opts.columnLabel] 画面に出す列名
- * @param {boolean} [opts.positive]    0以下を不正にする（単価・入数など）
- * @param {boolean} [opts.allowNegative] 負数を許可する（既定は不許可）
- * @param {number}  [opts.max]         上限（この値ちょうどは受理・超過は拒否）。
- *                                     値は utils/importLimits.js（＝worker の契約）から渡す。
- *                                     渡さなければ上限判定をしない
- * @returns {{ empty: true } | { value: number } | { error: object }}
+ * opts:
+ *   line          ファイル上の行番号
+ *   column        列インデックス（0始まり・不明なら null）
+ *   columnLabel   画面に出す列名
+ *   positive      0以下を不正にする（単価・入数など）
+ *   allowNegative 負数を許可する（既定は不許可）
+ *   max           上限（この値ちょうどは受理・超過は拒否）。
+ *                 値は utils/importLimits.ts（＝worker の契約）から渡す。
+ *                 渡さなければ上限判定をしない
  */
-export function readNumericCell(raw, {
+export interface NumericCellOpts {
+  line?: number
+  column?: number | null
+  columnLabel?: string
+  positive?: boolean
+  allowNegative?: boolean
+  max?: number | null
+}
+export interface NumericCellError {
+  line: number | undefined, column: number | null, columnLabel: string, value: string, reason: string
+}
+export type ReadNumericCell = { empty: true } | { value: number } | { error: NumericCellError }
+
+export function readNumericCell(raw: unknown, {
   line, column = null, columnLabel = '', positive = false, allowNegative = false, max = null,
-} = {}) {
+}: NumericCellOpts = {}): ReadNumericCell {
   const original = String(raw ?? '').trim()
   const parsed   = parseNumericCell(raw)
-  const fail = (reason) => ({ error: { line, column, columnLabel, value: original, reason } })
+  const fail = (reason: string): ReadNumericCell => ({ error: { line, column, columnLabel, value: original, reason } })
 
-  if (parsed.empty)   return { empty: true }
-  if (parsed.invalid) return fail(`${columnLabel || '数値'}「${original}」は数値として読めません`)
+  if ('empty' in parsed)   return { empty: true }
+  if ('invalid' in parsed) return fail(`${columnLabel || '数値'}「${original}」は数値として読めません`)
 
   const n = parsed.value
   if (positive && !(n > 0)) {
@@ -226,11 +240,11 @@ export function readNumericCell(raw, {
  * `"${v}"` で囲むだけの実装は、値の中の `"` でセルが割れる（`5" 皿` → `5 皿` や列ずれ）。
  * ここでは RFC4180 どおり `"` を `""` へ倍にしてから囲む。tokenizeCSV と対で往復する。
  *
- * @param {*} value
- * @param {object} [opts]
- * @param {boolean} [opts.formulaGuard] `=+-@|` 始まりの文字列に `'` を付ける（表計算のフォーミュラ実行対策）
+ * formulaGuard: `=+-@|` 始まりの文字列に `'` を付ける（表計算のフォーミュラ実行対策）
  */
-export function csvEscapeCell(value, { formulaGuard = false } = {}) {
+export interface CsvCellOpts { formulaGuard?: boolean }
+
+export function csvEscapeCell(value: unknown, { formulaGuard = false }: CsvCellOpts = {}): string {
   let s = value === undefined || value === null ? '' : String(value)
   if (s === '') return ''
   if (formulaGuard && /^[=+\-@|]/.test(s)) s = `'${s}`
@@ -239,6 +253,6 @@ export function csvEscapeCell(value, { formulaGuard = false } = {}) {
 }
 
 /** セル配列を1行のCSV文字列にする（区切りはカンマ固定） */
-export function toCSVRow(cells, opts) {
+export function toCSVRow(cells: readonly unknown[], opts?: CsvCellOpts): string {
   return cells.map(c => csvEscapeCell(c, opts)).join(',')
 }
