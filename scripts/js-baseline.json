@@ -134,7 +134,6 @@
   "app/src/composables/useBoot.js",
   "app/src/composables/useChecklists.js",
   "app/src/composables/useCompletion.js",
-  "app/src/composables/useConfig.js",
   "app/src/composables/useConfigSave.js",
   "app/src/composables/useConnectivity.js",
   "app/src/composables/useDataImport.js",

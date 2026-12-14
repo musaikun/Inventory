@@ -1,7 +1,6 @@
 // 品目リスト（useConfig の config）の形（REF-001）。
-// 書く側（useConfig・configAxis・configItemEdit・取込）が入れる値の形を書く。
-// 読み込み（localStorage・同期で届いた設定）は useConfig の _assignConfigData が受けるが、まだ全部の項目は確かめていない。
-// useConfig が TS になるときに、読み込みで絞る（外からの入力は unknown で受ける決まり）。
+// 読み込み（端末に保存した設定・同期で届いた設定）は useConfig の _assignConfigData が形だけ揃える（configShape.ts）。
+// 古いデータの値を落とさないため、表の中の値は確かめない（User 2026-12-14 案 A）。その表の値はここでも unknown にする。
 import type { AxisConfig } from './configAxis.js'
 
 /** 包装（D-050）: ケースと1個の間の単位・ケースの名前・＋−の増え方 */
@@ -25,39 +24,42 @@ export interface HideCandidate {
 
 /** 直近の取込で品目にならなかった行 */
 export interface ImportExcluded {
-  at?: string
-  total?: number
-  rows: { name?: string, reason?: string }[]
+  at?: unknown
+  total?: unknown
+  rows: unknown[]
+  [k: string]: unknown
 }
 
 export interface ItemConfig extends AxisConfig {
-  units: Record<string, string>
-  prices: Record<string, number>
-  codes: Record<string, string>
-  prevMonths: Record<string, string>
+  units: Record<string, unknown>
+  prices: Record<string, unknown>
+  codes: Record<string, unknown>
+  prevMonths: Record<string, unknown>
   /** ケース入数（在庫の単位で）。文字で持つ */
-  lotSizes: Record<string, string>
-  packs: Record<string, ItemPack>
-  reorderPoints: Record<string, number>
-  replenishTargets: Record<string, number>
+  lotSizes: Record<string, unknown>
+  packs: Record<string, unknown>
+  reorderPoints: Record<string, unknown>
+  replenishTargets: Record<string, unknown>
   /** 品目 → 画像の参照 '<店舗コード>/<id>' */
-  images: Record<string, string>
+  images: Record<string, unknown>
   /** 呼び名 → 品目 */
-  dictionary: Record<string, string>
+  dictionary: Record<string, unknown>
   isCustom: boolean
-  savedAt: string | null
+  /** 書くだけで読まない。端末に保存した値は確かめない */
+  savedAt: unknown
   manualItems: string[]
   /** 統合で消した品目の ID → 残した品目の ID */
-  itemAliases: Record<string, string>
+  itemAliases: Record<string, unknown>
   notDuplicates: string[]
   /** 品目名 → 変わらない ID */
   itemIds: Record<string, string>
-  itemAdded: Record<string, ItemAdded>
+  /** 中は確かめない（オブジェクトであることだけ） */
+  itemAdded: Record<string, Record<string, unknown>>
   deletedItems: string[]
   hiddenItems: string[]
   hiddenAuto: string[]
-  hiddenAt: Record<string, string>
-  hideCandidates: Record<string, HideCandidate>
+  hiddenAt: Record<string, unknown>
+  hideCandidates: Record<string, unknown>
   orderSchedules: unknown[]
   orderAssumptions: unknown
   importExcluded: ImportExcluded | null

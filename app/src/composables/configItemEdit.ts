@@ -16,13 +16,14 @@ function _isPackStep(v: unknown): v is NonNullable<ItemPack['step']> {
 /** 棚卸を破棄したときに外した品目（戻すための中身） */
 export interface AddedItemBackup {
   name: string
-  added?: ItemAdded
-  unit?: string | null
-  price?: number | null
-  category?: string | null
-  code?: string | null
-  lot?: string | null
-  image?: string | null
+  // 表の値をそのまま写す（読み込みで中の値を確かめないので unknown）
+  added?: Record<string, unknown>
+  unit?: unknown
+  price?: unknown
+  category?: unknown
+  code?: unknown
+  lot?: unknown
+  image?: unknown
   tagsA?: string[] | null
   tagsB?: string[] | null
   tagsR?: string[] | null
@@ -201,7 +202,7 @@ export function createItemEditOps({ config, save: _save, serialize: _serializeCo
    * 品目の画像を付け替える（ref = '<店舗コード>/<id>'、null で外す）。
    * 前の参照を返す（呼び出し側が R2 から消す）。
    */
-  function setItemImage(name: string, ref: string | null): string | null | undefined {
+  function setItemImage(name: string, ref: string | null): unknown {
     if (!config.order.includes(name)) return undefined
     const prev = config.images[name] ?? null
     if (ref) config.images[name] = ref
@@ -260,7 +261,7 @@ export function createItemEditOps({ config, save: _save, serialize: _serializeCo
     unit?: unknown, price?: unknown, category?: unknown, lotSize?: unknown, code?: unknown,
   } = {}): boolean {
     if (!config.order.includes(name)) return false
-    const put = (obj: Record<string, string>, v: unknown) => { const t = String(v ?? '').trim(); if (t) obj[name] = t; else delete obj[name] }
+    const put = (obj: Record<string, unknown>, v: unknown) => { const t = String(v ?? '').trim(); if (t) obj[name] = t; else delete obj[name] }
     if (unit !== undefined)     put(config.units, unit)
     if (category !== undefined) {
       const prevCat = config.categories[name]
@@ -283,7 +284,7 @@ export function createItemEditOps({ config, save: _save, serialize: _serializeCo
     const rec = config.importExcluded
     if (!rec || !rec.rows?.[index]) return false
     const rows = rec.rows.filter((_, i) => i !== index)
-    config.importExcluded = { ...rec, rows, total: Math.max(0, (rec.total ?? rows.length + 1) - 1) }
+    config.importExcluded = { ...rec, rows, total: Math.max(0, Number(rec.total ?? rows.length + 1) - 1) }
     _save()
     return true
   }

@@ -4,7 +4,10 @@ export { itemIdFor, isItemId }
 
 /**
  * 名前 → ID の表に、まだ ID の無い品目を足す。今ある対応は変えない・消さない（消した品目の ID も残す）。
- * @returns {{ map: object, added: number }} map は新しいオブジェクト（足すものが無ければ元のまま）
+ * @param {unknown} itemIds
+ * @param {unknown[]} names
+ * @param {string} shop
+ * @returns {{ map: Record<string, string>, added: number }} map は新しいオブジェクト（足すものが無ければ元のまま。どちらも値は ID だけ）
  */
 export function ensureItemIds(itemIds, names, shop) {
   const src = itemIds && typeof itemIds === 'object' && !Array.isArray(itemIds) ? itemIds : {}

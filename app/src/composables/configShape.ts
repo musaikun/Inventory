@@ -8,6 +8,9 @@ export function table(v: unknown): Record<string, unknown> {
   return Array.isArray(v) ? Object.fromEntries(Object.entries(v)) : v
 }
 
+/** 配列でないオブジェクトだけ（配列・オブジェクトでない値は null） */
+export function plainRecord(v: unknown): Record<string, unknown> | null { return isRecord(v) && !Array.isArray(v) ? v : null }
+
 /** オブジェクト（配列も含む）か */
 export function isRecord(v: unknown): v is Record<string, unknown> { return typeof v === 'object' && v !== null }
 

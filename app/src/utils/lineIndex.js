@@ -13,7 +13,11 @@ let _resolve = null   // 名前 → ID（統合の付け替えまで済ませた
 let _canon = null     // 行の ID → 統合の付け替えを済ませた ID（ITEM-001 I-5）
 let _ver = 0          // 名前 → ID の対応が変わったら上げる（索引を作り直す）
 
-/** 名前 → ID の求め方を渡す（useConfig が1回呼ぶ）。canon は行の ID を統合先へ付け替える。null で名前に戻す */
+/**
+ * 名前 → ID の求め方を渡す（useConfig が1回呼ぶ）。canon は行の ID を統合先へ付け替える。null で名前に戻す
+ * @param {((name: string) => string) | null} fn
+ * @param {((id: string) => string) | null} [canon]
+ */
 export function setItemKeyResolver(fn, canon = null) {
   _resolve = typeof fn === 'function' ? fn : null
   _canon = typeof canon === 'function' ? canon : null

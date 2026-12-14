@@ -10,8 +10,9 @@ type Tags = Record<string, string[]>
 /** 軸の操作が読み書きする品目リストの項目 */
 export interface AxisConfig {
   order: string[]
-  categories: Record<string, string>
-  categoryCodes: Record<string, number>
+  /** 読み込みで中の値は確かめない（configTypes.ts） */
+  categories: Record<string, unknown>
+  categoryCodes: Record<string, unknown>
   axisNames: string[]
   axisGroupsA: string[]
   axisGroupsB: string[]
@@ -221,20 +222,22 @@ export function createAxisOps({ config, save: _save, pruneArchive: _pruneArchive
 
   // 現在のジャンル構成をこの軸へコピー（ジャンルと同名グループを作り、品目を割り当て）
   // 追加的（既存の割り当ては消さない）・冪等
+  // 分類の名前（読み込みで中の値を確かめないので、数の分類は文字にする。分類先の名前は文字）
+  function _categoryOf(item: string): string { const c = config.categories?.[item]; return c ? String(c) : '' }
   function copyCategoriesToAxis(axisIndex: number): number | false {
     const list = _axisList(axisIndex), map = _axisMap(axisIndex)
     if (!list || !map) return false
-    const cats = [...new Set(config.order.map(i => config.categories?.[i]).filter((c): c is string => Boolean(c)))]
+    const cats = [...new Set(config.order.map(_categoryOf).filter(Boolean))]
     cats.sort((a, b) => {
       const ca = config.categoryCodes?.[a], cb = config.categoryCodes?.[b]
-      if (ca != null && cb != null) return ca - cb
+      if (ca != null && cb != null) return Number(ca) - Number(cb)
       if (ca != null) return -1
       if (cb != null) return  1
       return a.localeCompare(b, 'ja')
     })
     for (const c of cats) if (!list.includes(c)) list.push(c)
     for (const item of config.order) {
-      const c = config.categories?.[item]
+      const c = _categoryOf(item)
       if (!c) continue
       const cur = map[item]
       const arr = Array.isArray(cur) ? [...cur] : []
