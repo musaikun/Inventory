@@ -16,13 +16,14 @@ function _isPackStep(v: unknown): v is NonNullable<ItemPack['step']> {
 /** 棚卸を破棄したときに外した品目（戻すための中身） */
 export interface AddedItemBackup {
   name: string
-  added?: ItemAdded
-  unit?: string | null
-  price?: number | null
-  category?: string | null
-  code?: string | null
-  lot?: string | null
-  image?: string | null
+  // 表の値をそのまま写す（読み込みで中の値を確かめないので unknown）
+  added?: Record<string, unknown>
+  unit?: unknown
+  price?: unknown
+  category?: unknown
+  code?: unknown
+  lot?: unknown
+  image?: unknown
   tagsA?: string[] | null
   tagsB?: string[] | null
   tagsR?: string[] | null
@@ -43,6 +44,11 @@ export interface ItemEditDeps {
   /** 今いる棚卸・発注のセッション（この間に足した品目に印を付ける） */
   addingSession: () => string | null
 }
+
+// 表の値を品目の追加・名前の変更へ渡すときの形。古いデータの値（数の分類・文字の単価など）は確かめずに入っているので、
+// 文字は文字に、単価は数にしてから渡す（そのまま渡すと .trim() で落ちる）
+function _priceArg(v: unknown): number | null { return v == null ? null : Number(v) }
+function _textArg(v: unknown): string | null { return v == null ? null : String(v) }
 
 export function createItemEditOps({ config, save: _save, serialize: _serializeConfigData, assign: _assignConfigData, itemIdOf, addingSession }: ItemEditDeps) {
   /**
@@ -106,7 +112,7 @@ export function createItemEditOps({ config, save: _save, serialize: _serializeCo
   function mergeItems({ keep, drop, name = null }: { keep: string, drop: string, name?: string | null }): MergeResult {
     if (!config.order.includes(keep) || !config.order.includes(drop)) return { ok: false, reason: 'missing' }
     if (keep === drop) return { ok: false, reason: 'same' }
-    const uK = (config.units[keep] ?? '').trim(), uD = (config.units[drop] ?? '').trim()
+    const uK = String(config.units[keep] ?? '').trim(), uD = String(config.units[drop] ?? '').trim()
     if (uK && uD && uK !== uD) return { ok: false, reason: 'unit' }
     const newName = (name ?? keep).trim()
     if (!newName) return { ok: false, reason: 'name' }
@@ -132,7 +138,7 @@ export function createItemEditOps({ config, save: _save, serialize: _serializeCo
     if (dropId !== keepId) aliases[dropId] = keepId
     config.itemAliases = aliases
     config.order = config.order.filter(n => n !== drop)
-    if (newName !== keep) updateConfigItem(keep, newName === drop ? drop : newName, config.prices[keep] ?? null, config.categories[keep] ?? '', undefined)
+    if (newName !== keep) updateConfigItem(keep, newName === drop ? drop : newName, _priceArg(config.prices[keep]), _textArg(config.categories[keep]) ?? '', undefined)
     _save()
     return { ok: true, keep: newName, undo: before }
   }
@@ -196,7 +202,7 @@ export function createItemEditOps({ config, save: _save, serialize: _serializeCo
    * 品目の画像を付け替える（ref = '<店舗コード>/<id>'、null で外す）。
    * 前の参照を返す（呼び出し側が R2 から消す）。
    */
-  function setItemImage(name: string, ref: string | null): string | null | undefined {
+  function setItemImage(name: string, ref: string | null): unknown {
     if (!config.order.includes(name)) return undefined
     const prev = config.images[name] ?? null
     if (ref) config.images[name] = ref
@@ -255,7 +261,7 @@ export function createItemEditOps({ config, save: _save, serialize: _serializeCo
     unit?: unknown, price?: unknown, category?: unknown, lotSize?: unknown, code?: unknown,
   } = {}): boolean {
     if (!config.order.includes(name)) return false
-    const put = (obj: Record<string, string>, v: unknown) => { const t = String(v ?? '').trim(); if (t) obj[name] = t; else delete obj[name] }
+    const put = (obj: Record<string, unknown>, v: unknown) => { const t = String(v ?? '').trim(); if (t) obj[name] = t; else delete obj[name] }
     if (unit !== undefined)     put(config.units, unit)
     if (category !== undefined) {
       const prevCat = config.categories[name]
@@ -278,7 +284,7 @@ export function createItemEditOps({ config, save: _save, serialize: _serializeCo
     const rec = config.importExcluded
     if (!rec || !rec.rows?.[index]) return false
     const rows = rec.rows.filter((_, i) => i !== index)
-    config.importExcluded = { ...rec, rows, total: Math.max(0, (rec.total ?? rows.length + 1) - 1) }
+    config.importExcluded = { ...rec, rows, total: Math.max(0, Number(rec.total ?? rows.length + 1) - 1) }
     _save()
     return true
   }
@@ -354,7 +360,7 @@ export function createItemEditOps({ config, save: _save, serialize: _serializeCo
     let n = 0
     for (const r of list ?? []) {
       if (!r?.name || config.order.includes(r.name)) continue
-      if (!addItem(r.name, r.price, r.category, r.unit, r.code)) continue
+      if (!addItem(r.name, _priceArg(r.price), _textArg(r.category), _textArg(r.unit), _textArg(r.code))) continue
       if (r.lot != null) config.lotSizes[r.name] = r.lot
       if (r.image) config.images[r.name] = r.image
       if (r.tagsA) config.tagsA[r.name] = r.tagsA

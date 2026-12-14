@@ -86,7 +86,7 @@ app/src/
   composables/
     useSync.js              # WebSocket同期・全クライアント状態
     useInventory.js         # 在庫CRUD・localStorage永続化
-    useConfig.js            # 品目リスト・辞書・CSV取込
+    useConfig.ts            # 品目リスト・辞書・CSV取込
     useAuth.js              # 認証・セッションAPI
     useStore.js             # 店舗コード・D1連携
     useStoreFeed.js         # 店の常時接続を受けて読み直す（SYNC-2）

@@ -14,7 +14,7 @@ export function useItemEdit({ syncActive, showToast }) {
   const { inventory, updateQty, removeItem } = useInventory()
 
   const existingCategories = computed(() =>
-    [...new Set(Object.values(config.categories ?? {}))].sort((a, b) => a.localeCompare(b, 'ja'))
+    [...new Set(Object.values(config.categories ?? {}).filter(c => c != null && c !== '').map(String))].sort((a, b) => a.localeCompare(b, 'ja'))
   )
   const existingTagsA = computed(() =>
     [...new Set(Object.values(config.tagsA ?? {}).flat())].sort((a, b) => a.localeCompare(b, 'ja'))

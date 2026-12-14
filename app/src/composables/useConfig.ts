@@ -1,5 +1,6 @@
 import { serverIso } from '../utils/clock.js'
 import { reactive, computed, ref, watch } from 'vue'
+import type { ComputedRef, Ref } from 'vue'
 import {
   DICTIONARY as DEFAULT_DICT,
   INVENTORY_ORDER as DEFAULT_ORDER,
@@ -17,6 +18,8 @@ import { createItemEditOps, DELETED_CAP } from './configItemEdit.js'
 import { createHiddenOps } from './configHidden.js'
 import { createImportOps, dropImportBackup, importUndoAvailable } from './configImport.js'
 import { createListOps } from './configList.js'
+import { table, names, slotNames, isRecord, plainRecord as _plain } from './configShape.js'
+import type { ItemConfig } from './configTypes.js'
 import {
   learnedAliases, masterDict, loadAliases, loadMaster, validateLearnedAliases, clearDictionaries,
   registerAlias,
@@ -31,11 +34,11 @@ const ALIASES_KEY = STORAGE_KEYS.aliases
 export { AXIS_NAME_MAX, ROUTE }   // 分類名の文字数上限・棚卸の導線の axisIndex（composables/configAxis.ts）
 const MASTER_KEY  = STORAGE_KEYS.master
 
-let _onConfigChanged = null
-export function setConfigChangedCallback(fn) { _onConfigChanged = fn }
+let _onConfigChanged: (() => void) | null = null
+export function setConfigChangedCallback(fn: (() => void) | null): void { _onConfigChanged = fn }
 
 // ── モジュールスコープ シングルトン ────────────────────────────────────────────
-const config = reactive({
+const config: ItemConfig = reactive<ItemConfig>({
   order:          [...DEFAULT_ORDER],
   units:          { ...DEFAULT_UNITS },
   prices:         {},
@@ -94,7 +97,7 @@ const config = reactive({
 })
 
 // マージ済み辞書: CSV定義 + 自動学習エイリアス
-const dictionary = computed(() => ({
+const dictionary: ComputedRef<Record<string, unknown>> = computed(() => ({
   ...config.dictionary,
   ...learnedAliases,
 }))
@@ -103,9 +106,9 @@ const dictionary = computed(() => ({
 
 // 軸の割り当ては「品目 → グループ名の配列」（多ロケーション対応）。
 // 旧データ（文字列）や不正値を配列へ正規化する。
-function _normTags(m) {
-  const out = {}
-  if (m && typeof m === 'object') {
+function _normTags(m: unknown): Record<string, string[]> {
+  const out: Record<string, string[]> = {}
+  if (isRecord(m)) {
     for (const k of Object.keys(m)) {
       const v = m[k]
       const arr = (Array.isArray(v) ? v : (v ? [v] : []))
@@ -119,7 +122,7 @@ function _normTags(m) {
 // ── 品目リストのデータフィールドを一箇所で扱う（同期・永続の食い違いを防ぐ）──────
 // ここに追加すれば save / load / snapshot / restore / getter / payload すべてに反映される。
 // manualItems / isCustom / savedAt は文脈ごとに扱いが違うため各関数で個別に付与する。
-function _serializeConfigData() {
+function _serializeConfigData(): Omit<ItemConfig, 'isCustom' | 'savedAt' | 'manualItems'> {
   return {
     order:         config.order,
     units:         config.units,
@@ -165,30 +168,30 @@ function _serializeConfigData() {
     // スタッフに単価が届く。items は表から作れるので、要るときに toConfigItems で作る（読み込みは items だけの設定も受ける）
   }
 }
-function _assignConfigData(src) {
+function _assignConfigData(raw: unknown): void {
   // 表が無く品目ごとのまとまりだけがある設定（将来の配布物・I-6 以降）は、まとまりから表を組み立てる（ITEM-001 I-4b）
-  src = expandConfigItems(src) ?? {}
-  config.order         = Array.isArray(src.order) ? src.order : []
-  config.units         = src.units         ?? {}
-  config.prices        = src.prices        ?? {}
-  config.categories    = src.categories    ?? {}
-  config.codes         = src.codes         ?? {}
-  config.categoryCodes = src.categoryCodes ?? {}
-  config.prevMonths    = src.prevMonths    ?? {}
-  config.lotSizes      = src.lotSizes      ?? {}
-  config.packs         = src.packs && typeof src.packs === 'object' && !Array.isArray(src.packs) ? src.packs : {}
-  config.reorderPoints = src.reorderPoints ?? {}
-  config.replenishTargets = src.replenishTargets ?? {}
-  config.images        = src.images && typeof src.images === 'object' && !Array.isArray(src.images) ? src.images : {}
-  config.dictionary    = src.dictionary    ?? {}
-  config.axisNames     = Array.isArray(src.axisNames) ? src.axisNames : ['', '']
+  const src = table(expandConfigItems(raw))
+  config.order         = names(src.order)
+  config.units         = table(src.units)
+  config.prices        = table(src.prices)
+  config.categories    = table(src.categories)
+  config.codes         = table(src.codes)
+  config.categoryCodes = table(src.categoryCodes)
+  config.prevMonths    = table(src.prevMonths)
+  config.lotSizes      = table(src.lotSizes)
+  config.packs         = _plain(src.packs) ?? {}
+  config.reorderPoints = table(src.reorderPoints)
+  config.replenishTargets = table(src.replenishTargets)
+  config.images        = _plain(src.images) ?? {}
+  config.dictionary    = table(src.dictionary)
+  config.axisNames     = slotNames(src.axisNames, ['', ''])
   config.tagsA         = _normTags(src.tagsA)
   config.tagsB         = _normTags(src.tagsB)
-  config.axisGroupsA   = Array.isArray(src.axisGroupsA) ? src.axisGroupsA : []
-  config.axisGroupsB   = Array.isArray(src.axisGroupsB) ? src.axisGroupsB : []
+  config.axisGroupsA   = names(src.axisGroupsA)
+  config.axisGroupsB   = names(src.axisGroupsB)
   // 以前は並び替えの操作で order そのものを書き換えていた。持っていない設定では、
   // 振り分け済みの軸に限り今の order を軸の並びとして引き継ぐ（見えている並びを変えない）
-  const _seedAxisOrder = (v, tags) => Array.isArray(v) ? v.filter(n => typeof n === 'string')
+  const _seedAxisOrder = (v: unknown, tags: Record<string, string[]>): string[] => Array.isArray(v) ? v.filter(n => typeof n === 'string')
     : (Object.values(tags).some(x => x?.length) ? [...config.order] : [])
   config.axisItemOrderA = _seedAxisOrder(src.axisItemOrderA, config.tagsA)
   config.axisItemOrderB = _seedAxisOrder(src.axisItemOrderB, config.tagsB)
@@ -198,65 +201,68 @@ function _assignConfigData(src) {
   config.tagsArchiveR   = _normTags(src.tagsArchiveR)
   config.routeMore      = Array.isArray(src.routeMore) ? src.routeMore.filter(n => typeof n === 'string') : []
   config.deletedItems   = Array.isArray(src.deletedItems) ? src.deletedItems.filter(n => typeof n === 'string').slice(0, DELETED_CAP) : []
-  config.hiddenItems   = Array.isArray(src.hiddenItems) ? src.hiddenItems : []
-  config.hiddenAuto    = Array.isArray(src.hiddenAuto) ? src.hiddenAuto : []
-  config.hiddenAt      = src.hiddenAt      ?? {}
-  config.hideCandidates = src.hideCandidates && typeof src.hideCandidates === 'object' && !Array.isArray(src.hideCandidates) ? src.hideCandidates : {}
+  config.hiddenItems   = names(src.hiddenItems)
+  config.hiddenAuto    = names(src.hiddenAuto)
+  config.hiddenAt      = table(src.hiddenAt)
+  config.hideCandidates = _plain(src.hideCandidates) ?? {}
   config.tagsArchiveA  = _normTags(src.tagsArchiveA)
   config.tagsArchiveB  = _normTags(src.tagsArchiveB)
   // src.orderSchedule = 旧・単一形式。orderSchedules が無いときだけ1件へ移行する。
   config.orderSchedules = normalizeSchedules(src.orderSchedules, src.orderSchedule)
   config.orderAssumptions = normalizeAssumptions(src.orderAssumptions)
-  config.importExcluded = src.importExcluded && Array.isArray(src.importExcluded.rows) ? src.importExcluded : null
+  const excluded = _plain(src.importExcluded)
+  config.importExcluded = excluded && Array.isArray(excluded.rows) ? { ...excluded, rows: excluded.rows } : null
   // 古い端末・取込計画など itemAdded を持たない元からは、今の記録を品目が残る分だけ引き継ぐ
-  const added = src.itemAdded && typeof src.itemAdded === 'object' && !Array.isArray(src.itemAdded) ? src.itemAdded : (config.itemAdded ?? {})
+  const added = _plain(src.itemAdded) ?? (config.itemAdded ?? {})
   const inOrder = new Set(config.order)
-  config.itemAdded = Object.fromEntries(Object.entries(added).filter(([n, v]) => inOrder.has(n) && v && typeof v === 'object'))
+  config.itemAdded = Object.fromEntries(Object.entries(added).flatMap(([n, v]) => (inOrder.has(n) && isRecord(v) ? [[n, v] as const] : [])))
   // 品目の ID。持たない元（古い端末・取込計画）からは今の対応を引き継ぎ、無い品目に足す（ITEM-001）
-  const ids = src.itemIds && typeof src.itemIds === 'object' && !Array.isArray(src.itemIds) ? { ...(config.itemIds ?? {}), ...src.itemIds } : (config.itemIds ?? {})
-  config.itemIds = ids
+  const srcIds = _plain(src.itemIds)
+  const ids = srcIds ? { ...(config.itemIds ?? {}), ...srcIds } : (config.itemIds ?? {})
+  // ID でない値は ensureItemIds が外し、無い品目に足す（下の _fillItemIds と同じ）
+  config.itemIds = ensureItemIds(ids, config.order, _shop()).map
   // 統合の付け替え・「別の品目」の組。持たない元（古い端末）からは手元を残す（ITEM-001 I-5）
-  config.itemAliases = src.itemAliases && typeof src.itemAliases === 'object' && !Array.isArray(src.itemAliases) ? src.itemAliases : (config.itemAliases ?? {})
+  config.itemAliases = _plain(src.itemAliases) ?? (config.itemAliases ?? {})
   config.notDuplicates = Array.isArray(src.notDuplicates) ? src.notDuplicates.filter(x => typeof x === 'string') : (config.notDuplicates ?? [])
   _fillItemIds()
 }
 
 // ── 品目の ID（ITEM-001 段 I-1）─────────────────────────────
 // 店舗コード＋最初の名前から決まるので端末で付けてよい。品目が増えたら（取込・手で追加）すぐ付ける
-function _shop() { try { return localStorage.getItem(STORAGE_KEYS.shopCode) || '' } catch (_) { return '' } }
-function _fillItemIds() {
+function _shop(): string { try { return localStorage.getItem(STORAGE_KEYS.shopCode) || '' } catch (_) { return '' } }
+function _fillItemIds(): void {
   const { map, added } = ensureItemIds(config.itemIds, config.order, _shop())
   if (added || map !== config.itemIds) config.itemIds = map
 }
 watch(() => config.order.join('\u0001'), _fillItemIds, { flush: 'sync' })
 /** 品目の ID。まだ表に無い名前でも、今の店舗コードから決まる値を返す */
-export function itemIdOf(name) { return (config.itemIds && Object.hasOwn(config.itemIds, name) ? config.itemIds[name] : null) ?? itemIdFor(_shop(), name) }   // 自分の項目だけ（BUG-003）
+export function itemIdOf(name: string): string { return (config.itemIds && Object.hasOwn(config.itemIds, name) ? config.itemIds[name] : null) ?? itemIdFor(_shop(), name) }   // 自分の項目だけ（BUG-003）
 // 記録の行を品目の ID で結ぶ（ITEM-001 I-4a・utils/lineIndex.js）。対応が変われば索引を作り直す
 /** 統合の付け替えを済ませた ID（消した品目の ID → 残した品目の ID。付け替えが続いていればたどる） */
-export function canonItemId(id) {
+export function canonItemId(id: string): string {
   let cur = id
-  for (let i = 0; i < 10; i++) { const next = config.itemAliases?.[cur]; if (!next || next === cur) break; cur = next }
+  for (let i = 0; i < 10; i++) { const next = config.itemAliases?.[cur]; if (typeof next !== 'string' || !next || next === cur) break; cur = next }
   return cur
 }
 setItemKeyResolver(name => canonItemId(itemIdOf(name)), canonItemId)
 watch(() => [config.itemIds, config.itemAliases], bumpItemKeys, { flush: 'sync' })
 
 // 今いる棚卸・発注のセッション（App が画面に合わせて入れる）。この間に足した品目に印を付ける
-let _addingSession = null
-export function setItemAddSession(id) { _addingSession = id || null }
+let _addingSession: string | null = null
+export function setItemAddSession(id: string | null | undefined): void { _addingSession = id || null }
 
 // ── 品目リスト ロード / セーブ ───────────────────────────────────────────────
-function _load() {
+function _load(): void {
   try {
     const raw = localStorage.getItem(CONFIG_KEY)
     if (!raw) return
     _noteConfigBytes(raw)
-    const saved = JSON.parse(raw)
+    const saved: unknown = JSON.parse(raw)
     // CONFIG_KEY はカスタム設定でのみ保存される（空リスト開始も含む）。
     // 空の品目リストでも軸名・グループ等を復元できるよう order 空も許容する。
-    if (Array.isArray(saved.order)) {
+    if (isRecord(saved) && Array.isArray(saved.order)) {
       _assignConfigData(saved)
-      config.manualItems   = saved.manualItems   ?? []
+      config.manualItems   = names(saved.manualItems)
       config.isCustom      = true
       config.savedAt       = saved.savedAt       ?? null
     }
@@ -268,18 +274,18 @@ const _configBytes = ref(0)
 const _configBlobBytes = ref(0)
 // サーバーが品目ごとの表を行へ分けた店か（GET の _split・CAP-001 段2）。分けた店では塊に残る分だけが 1.5MB の対象
 let _configSplit = false
-export function noteConfigSplit(v) { _configSplit = v === true; _measureBlob() }
+export function noteConfigSplit(v: unknown): void { _configSplit = v === true; _measureBlob() }
 const _utf8 = typeof TextEncoder !== 'undefined' ? new TextEncoder() : null
-function _measureBlob() {
+function _measureBlob(): void {
   if (!_configSplit) { _configBlobBytes.value = _configBytes.value; return }
   try { _configBlobBytes.value = configBlobByteLength(_serializeConfigData()) } catch (_) { _configBlobBytes.value = _configBytes.value }
 }
-function _noteConfigBytes(json) {
+function _noteConfigBytes(json: string): void {
   _configBytes.value = _utf8 ? _utf8.encode(json).length : json.length * 3
   _measureBlob()
 }
 
-function _saveLocalOnly() {
+function _saveLocalOnly(): void {
   try {
     config.savedAt = serverIso()
     const json = JSON.stringify({
@@ -293,7 +299,7 @@ function _saveLocalOnly() {
   } catch (_) {}
 }
 
-function _save() {
+function _save(): void {
   // 取込の取り消しは「取り込んだ直後」だけ有効。品目マスタが他の理由で変わった時点で失効させる。
   dropImportBackup()
   _saveLocalOnly()
@@ -302,14 +308,14 @@ function _save() {
 
 // 発注スケジュール一覧（仕入先ごとの発注曜日・締切）を設定して保存（localStorage + D1）。
 // 曜日が空の行は normalizeSchedules が捨て、上限を超えた分は切り捨てる。
-function setOrderSchedules(list) {
+function setOrderSchedules(list: unknown): void {
   config.orderSchedules = normalizeSchedules(list)
   config.isCustom = true
   _save()
 }
 
 // 仮の発注基準の仮定を保存。null で解除（従来どおり手動の発注点だけに戻る）。
-function setOrderAssumptions(src) {
+function setOrderAssumptions(src: unknown): void {
   config.orderAssumptions = normalizeAssumptions(src)
   config.isCustom = true
   _save()
@@ -321,7 +327,7 @@ loadMaster()
 
 // アカウント切替時のローカル全消去（品目マスタ・辞書・学習エイリアス）。
 // メモリと localStorage の両方を初期状態へ戻す（前アカウントのデータ残存＝漏洩を防ぐ）。
-export function resetLocalData() {
+export function resetLocalData(): void {
   // 取込の退避は前アカウントの品目マスタそのもの。境界では必ず捨てる（漏洩防止）
   dropImportBackup()
   _assignConfigData({ order: [...DEFAULT_ORDER], units: { ...DEFAULT_UNITS }, dictionary: { ...DEFAULT_DICT }, itemAdded: {} })
@@ -337,9 +343,9 @@ export function resetLocalData() {
 }
 
 // ── リモート設定の適用（同期ゲスト参加時にホストの品目リストを受け取る） ───────
-export function applyRemoteConfig(cfg) {
-  cfg = expandConfigItems(cfg)   // まとまりだけの設定（ITEM-001 I-4b）は表に組み立ててから
-  if (!cfg || !Array.isArray(cfg.order) || cfg.order.length === 0) return
+export function applyRemoteConfig(raw: unknown): void {
+  const cfg: unknown = expandConfigItems(raw)   // まとまりだけの設定（ITEM-001 I-4b）は表に組み立ててから
+  if (!isRecord(cfg) || !Array.isArray(cfg.order) || cfg.order.length === 0) return
   // ホストのリストで上書きされたあとに「取込を取り消す」とホスト側と食い違うため退避を捨てる
   dropImportBackup()
   validateLearnedAliases(cfg.order)
@@ -359,12 +365,13 @@ export function applyRemoteConfig(cfg) {
   _saveLocalOnly()
 }
 
-const ROUTE_KEYS = ['tagsR', 'axisGroupsR', 'axisItemOrderR', 'tagsArchiveR', 'routeMore']
-function _routeData() { return Object.fromEntries(ROUTE_KEYS.map(k => [k, config[k]])) }
+function _routeData(): Pick<ItemConfig, 'tagsR' | 'axisGroupsR' | 'axisItemOrderR' | 'tagsArchiveR' | 'routeMore'> {
+  const { tagsR, axisGroupsR, axisItemOrderR, tagsArchiveR, routeMore } = config; return { tagsR, axisGroupsR, axisItemOrderR, tagsArchiveR, routeMore }
+}
 
 // 振り分けアーカイブの上限（古いキーから捨てる）
 const ARCHIVE_CAP = 2000
-function _pruneArchive() {
+function _pruneArchive(): void {
   for (const arch of [config.tagsArchiveA, config.tagsArchiveB, config.tagsArchiveR]) {
     const keys = Object.keys(arch)
     if (keys.length > ARCHIVE_CAP) for (const k of keys.slice(0, keys.length - ARCHIVE_CAP)) delete arch[k]
