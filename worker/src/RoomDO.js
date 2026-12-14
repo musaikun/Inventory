@@ -1,41 +1,27 @@
 import { notifyFeed } from './StoreFeedDO.js'
 const FEED_THROTTLE_MS = 3000
 import {
-  ROOM_TTL_MS, MAX_PARTICIPANTS, MAX_AUDIT_LOG, AUDIT_CHUNK_SIZE, MAX_CHAT_MESSAGES, WS_RATE_WINDOW_MS, WS_RATE_MAX_MSG,
-  MAX_TOKEN_LEN, MAX_DEVICE_ID_LEN, MAX_DEVICE_NAME_LEN, MAX_INGREDIENT_LEN, MAX_UNIT_LEN, MAX_CHAT_TEXT_LEN, MAX_ORDER_QTY,
-  ACCOUNT_DELETION_INTERNAL_HEADER,
+  ROOM_TTL_MS, MAX_PARTICIPANTS, MAX_CHAT_MESSAGES, WS_RATE_WINDOW_MS, WS_RATE_MAX_MSG, MAX_TOKEN_LEN, MAX_DEVICE_ID_LEN,
+  MAX_DEVICE_NAME_LEN, MAX_INGREDIENT_LEN, MAX_UNIT_LEN, MAX_CHAT_TEXT_LEN, MAX_ORDER_QTY, ACCOUNT_DELETION_INTERNAL_HEADER,
 } from './constants.js'
 import { verifyAuthToken } from './authHandler.js'
 import { rejectReusedToken } from './tokenRotation.js'
 import { authContext, ctxCan } from './staffHandler.js'
 import { securityEvent } from './securityLog.js'
-import { clampClientMs, _now } from './workerUtils.js'   // 端末の時刻は未来すぎれば今（CLOCK-001）
-import { auditInsertStatements, auditRowFromEntry } from './storeHandler.js'
+import { clampClientMs } from './workerUtils.js'
 import { safeEqualText } from './safeCompare.js'
 import { replyClose } from './wsClose.js'
 import { ownTable } from './ownTable.js'
+import { RoomAuditLog, AUDIT_PREFIX, GUEST_ACTORS_KEY, REV_KEY } from './roomAudit.js'
 import { MAX_NOTE_LEN, normNotes, canGrantHost, normalizeConfig, keepImagesFromPrevious } from './roomConfig.js'
 export { canGrantHost, normalizeConfig, keepImagesFromPrevious }
 import { encodeRoomServerMsg, sendRoomServerMsg, encodeRoomClientMsg, parseMsg } from '../../shared/wsMessage.js'
 
-// 監査ログのチャンクキー。ゼロ埋めして key の昇順＝時系列順にする。
-const AUDIT_PREFIX = 'audit:'
-// ログインしていないゲストの「名前 → 履歴の ID」（セッションごと。新規セッションで消す）
-const GUEST_ACTORS_KEY = 'guestActors'
-// 操作ログを D1（session_audit）へ書く前の控え（REC-002）。書けたものから消す。
-// ルームが消える（24時間の alarm・解散）前に書き切る。端末の送信（useAuditSync）は予備として残る（同じ id は重ならない）。
-// 1件1キー（`d1o:` + 記録 id）。1つの配列に溜めると、D1 が長く落ちたとき DO の値の大きさの上限に当たり、
-// 在庫の保存まで失敗する
-const D1_OUTBOX_PREFIX = 'd1o:'
-const D1_FLUSH_PER_BATCH = 200
+// 操作ログを D1 へ書き切れないとき、ルームを消す前に試し直す間隔と回数（REC-002）
 const D1_ALARM_RETRY_MS = 10 * 60 * 1000
 const D1_ALARM_RETRY_MAX = 6
-// 在庫の版（SYNC-005）。在庫を変えるたびにルームが1つ進める。端末は「最後に見た版」と比べて、
-// 切れている間に誰かが変えたかを判断する（端末の時計に頼らない）
-const REV_KEY = 'rev'
 // 履歴の「誰が」。古い接続（actorId を持たない）は端末 ID
 const actorOf = (att) => att?.actorId || att?.deviceId || ''
-const _auditKey = (i) => `${AUDIT_PREFIX}${String(i).padStart(6, '0')}`
 
 const PING_FRAME = encodeRoomClientMsg({ type: 'ping' })
 const PONG_FRAME = encodeRoomServerMsg({ type: 'pong' })
@@ -45,6 +31,7 @@ export class RoomDO {
     this.state = state
     this.env   = env
     this._itemAddRequests = new Map()  // requestId → requesting WS (in-memory only)
+    this._audit = new RoomAuditLog(state, env)
     // 生存確認（25秒ごと）は DO を起こさずに返す（hibernation のまま・2026-12-08）。
     // 端末は JSON.stringify({ type: 'ping' }) を送るので、その文字列そのままで照合する。
     // ルームの寿命は alarm() が応答の時刻（getWebSocketAutoResponseTimestamp）を見て延ばす
@@ -1085,143 +1072,13 @@ export class RoomDO {
     }
   }
 
-  // ── 監査ログ（変更履歴）のチャンク保存 ──────────────────────────────────
-  //
-  // 参加者別の重複カウントと品目ごとの履歴の正本なので、品目数を大きく上回る件数
-  // （1品目を複数人が直す）を保持する。DO storage は1つの値が 128KiB 上限のため、
-  // 全件を1キーへ書くと 500件前後で put が落ちて同期そのものが壊れる。
-  // AUDIT_CHUNK_SIZE 件ずつ別キーへ分け、追記は**末尾チャンクだけ**を読み書きする。
-
-  // 全チャンクを連結して返す。旧形式（1キー `auditLog` に全件）が残っていれば先頭に置く。
-  async _readAudit() {
-    const legacy = await this.state.storage.get('auditLog')
-    const out = Array.isArray(legacy) ? [...legacy] : []
-    const chunks = await this.state.storage.list({ prefix: AUDIT_PREFIX })
-    for (const chunk of chunks.values()) if (Array.isArray(chunk)) out.push(...chunk)
-    return out
-  }
-
-  // 監査ログを1件追記して保存する（put まで済ませる）。id/timestamp は fields で上書き可。
-  async _appendAudit(fields) {
-    const entry = {
-      // 同じミリ秒に重なっても D1 の主キー（店×id）で落ちないよう、乱数を長くとる（REC-002・以前は3文字）。
-      // 頭の連番で、同じミリ秒の記録も入れた順に並ぶ（読むときは at → id の順）
-      id:        `${Date.now()}-${(this._auditSeq = ((this._auditSeq ?? 0) + 1) % 1296).toString(36).padStart(2, '0')}${crypto.randomUUID().replace(/-/g, '').slice(0, 10)}`,
-      timestamp: Date.now(),
-      ...fields,
-    }
-
-    const tail = await this.state.storage.list({ prefix: AUDIT_PREFIX, reverse: true, limit: 1 })
-    let index = 0
-    let chunk = []
-    for (const [key, value] of tail) {
-      index = Number(key.slice(AUDIT_PREFIX.length)) || 0
-      chunk = Array.isArray(value) ? [...value] : []
-    }
-
-    // 旧形式が残っている状態での初回追記: チャンクへ移してから追記する
-    if (tail.size === 0) {
-      const legacy = await this.state.storage.get('auditLog')
-      if (Array.isArray(legacy) && legacy.length > 0) {
-        const puts = {}
-        for (let i = 0; i * AUDIT_CHUNK_SIZE < legacy.length; i++) {
-          puts[_auditKey(i)] = legacy.slice(i * AUDIT_CHUNK_SIZE, (i + 1) * AUDIT_CHUNK_SIZE)
-        }
-        await this.state.storage.put(puts)
-        await this.state.storage.delete('auditLog')
-        index = Object.keys(puts).length - 1
-        chunk = [...puts[_auditKey(index)]]
-      }
-    }
-
-    if (chunk.length >= AUDIT_CHUNK_SIZE) { index += 1; chunk = [] }
-    chunk.push(entry)
-    await this.state.storage.put(_auditKey(index), chunk)
-    await this._trimAudit()
-    await this._queueD1(entry)
-    return entry
-  }
-
-  async _nextRev() {
-    const rev = ((await this.state.storage.get(REV_KEY)) ?? 0) + 1
-    await this.state.storage.put(REV_KEY, rev)
-    return rev
-  }
-
-  // ── 操作ログを D1 へ（REC-002）──────────────────────────────────────────────
-  // 以前は D1 への記録を端末（ホスト）だけが代わりに送っていた。その端末が送る前に失われると、
-  // ルームの記録は24時間で消えて戻らなかった。ルーム自身が書く（端末の送信は予備・ソロ用に残る）。
-  async _queueD1(entry) {
-    if (!this.env?.DB) return
-    const sessionId = await this.state.storage.get('sessionId')
-    if (!sessionId) return
-    // 記録 id は時刻が頭なので、キーの順＝入れた順。控えに積めなくても入力は止めない（端末の送信が予備）
-    try { await this.state.storage.put(`${D1_OUTBOX_PREFIX}${entry.id}`, { sessionId, entry }) } catch (e) {
-      console.error('[RoomDO] audit outbox put failed:', e?.message ?? e)
-    }
-  }
-
-  /** 溜まった操作ログを D1 へ書く。全部書けた（または書くものが無い）なら true */
-  async _flushD1() {
-    if (!this.env?.DB) return true
-    if (this._d1Flushing) return this._d1Flushing
-    this._d1Flushing = (async () => {
-      try {
-        for (;;) {
-          const box = await this.state.storage.list({ prefix: D1_OUTBOX_PREFIX, limit: D1_FLUSH_PER_BATCH })
-          if (box.size === 0) { await this.state.storage.delete('d1Retry'); return true }
-          const code = await this.state.storage.get('shopCode')
-          if (!code) return false
-          const part = [...box.values()]
-          const now = _now()
-          const bySession = new Map()
-          for (const { sessionId, entry } of part) {
-            const row = auditRowFromEntry(entry, now)
-            if (!row) continue
-            if (!bySession.has(sessionId)) bySession.set(sessionId, [])
-            bySession.get(sessionId).push(row)
-          }
-          const stmts = []
-          for (const [sid, rows] of bySession) stmts.push(...auditInsertStatements(this.env.DB, code, sid, rows, now, { requireSession: true }))
-          if (stmts.length) await this.env.DB.batch(stmts)
-          // 書けたキーだけ消す（書いている間に足されたものは残る）
-          await this.state.storage.delete([...box.keys()])
-        }
-      } catch (e) {
-        console.error('[RoomDO] audit D1 write failed:', e?.message ?? e)
-        return false
-      } finally {
-        this._d1Flushing = null
-      }
-    })()
-    return this._d1Flushing
-  }
-
-  // 上限超過分は古いチャンクごと捨てる（件数単位で切るより読み書きが軽い）
-  async _trimAudit() {
-    const maxChunks = Math.ceil(MAX_AUDIT_LOG / AUDIT_CHUNK_SIZE)
-    const keys = [...(await this.state.storage.list({ prefix: AUDIT_PREFIX })).keys()]
-    if (keys.length <= maxChunks) return
-    await this.state.storage.delete(keys.slice(0, keys.length - maxChunks))
-  }
-
-  // 新しいセッションの開始時に全消去する（前回の履歴を混ぜない）
-  async _clearAudit() {
-    const keys = [...(await this.state.storage.list({ prefix: AUDIT_PREFIX })).keys()]
-    await this.state.storage.delete([...keys, 'auditLog'])
-  }
-
-  // ログインしていない端末は actorId に端末 ID そのものを送ってくる（useDeviceId の actorId()）
-  async _recordIdFor({ deviceId, deviceName, actorId }) {
-    if (actorId && actorId !== deviceId) return actorId
-    const name = deviceName.trim()
-    if (!name) return deviceId
-    const map = ownTable(await this.state.storage.get(GUEST_ACTORS_KEY))
-    if (map[name]) return map[name]
-    map[name] = deviceId
-    await this.state.storage.put(GUEST_ACTORS_KEY, map)
-    return deviceId
-  }
+  // 操作ログ・在庫の版・D1 への控えは roomAudit.ts（ここは呼び口だけ）
+  _readAudit() { return this._audit.read() }
+  _appendAudit(fields) { return this._audit.append(fields) }
+  _nextRev() { return this._audit.nextRev() }
+  _flushD1() { return this._audit.flush() }
+  _clearAudit() { return this._audit.clear() }
+  _recordIdFor(who) { return this._audit.recordIdFor(who) }
 
   _getParticipants() {
     return this.state.getWebSockets()
