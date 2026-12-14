@@ -36,9 +36,12 @@ export async function handleOrdersGet(db: D1Database, code: string, sinceDays: u
     'SELECT order_id, item, qty, unit, stock, lot, post_stock, excluded FROM order_lines WHERE shop_code = ? AND order_date >= ?'
   ).bind(code, since).all<Pick<OrderLineRow, 'order_id' | 'item' | 'qty' | 'unit' | 'stock' | 'lot' | 'post_stock' | 'excluded'>>()).results ?? []
 
-  const byOrder: Record<string, OrderLineOut[]> = {}
+  // Map で持つ（{} だと ID が constructor・__proto__ などのとき Object の項目に当たって落ちる・BUG-004）
+  const byOrder = new Map<string, OrderLineOut[]>()
   for (const l of lineRows) {
-    ;(byOrder[l.order_id] ??= []).push({
+    const list = byOrder.get(l.order_id) ?? []
+    byOrder.set(l.order_id, list)
+    list.push({
       item:      l.item,
       qty:       l.qty,
       unit:      l.unit ?? '',
@@ -56,7 +59,7 @@ export async function handleOrdersGet(db: D1Database, code: string, sinceDays: u
     axis:      h.axis ?? '',
     sessionId: h.session_id ?? null,
     savedAt:   h.saved_at,
-    lines:     byOrder[h.id] ?? [],
+    lines:     byOrder.get(h.id) ?? [],
   }))
 }
 

@@ -37,9 +37,12 @@ export async function handleMovementsGet(db: D1Database, code: string, sinceDays
     'SELECT movement_id, item, qty, unit, lot_date, lot_kind FROM movement_lines WHERE shop_code = ? AND move_date >= ?'
   ).bind(code, since).all<Pick<MovementLineRow, 'movement_id' | 'item' | 'qty' | 'unit' | 'lot_date' | 'lot_kind'>>()).results ?? []
 
-  const byMove: Record<string, MoveLineOut[]> = {}
+  // Map で持つ（{} だと ID が constructor・__proto__ などのとき Object の項目に当たって落ちる・BUG-004）
+  const byMove = new Map<string, MoveLineOut[]>()
   for (const l of lineRows) {
-    ;(byMove[l.movement_id] ??= []).push({
+    const list = byMove.get(l.movement_id) ?? []
+    byMove.set(l.movement_id, list)
+    list.push({
       item: l.item,
       qty:  l.qty,
       unit: l.unit ?? '',
@@ -58,7 +61,7 @@ export async function handleMovementsGet(db: D1Database, code: string, sinceDays
     deletedAt: h.deleted_at ?? null,      // 取り消し済み（理論在庫には数えない・24時間は元に戻せる）
     by:      h.created_by || null,
     byId:    getField(h, 'created_by_id') || null,   // 今の SELECT は created_by_id を読んでいない（常に null）
-    lines:   byMove[h.id] ?? [],
+    lines:   byMove.get(h.id) ?? [],
   }))
 }
 
