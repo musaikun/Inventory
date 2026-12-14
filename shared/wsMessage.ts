@@ -2,7 +2,8 @@
 // DO と端末（useSync）が交わすメッセージは、送るときも受けるときもここを通す。
 // 後でここに型を付ければ、送る形・受ける形の誤りを1か所で止められる。
 // 動きは直接 JSON.stringify / JSON.parse を呼んでいた頃と同じ（送信の失敗はそのまま投げる）。
-// 段階1 では今の形のまま型を付けた。メッセージの種類ごとの型は段階3 で足す
+// 段階1 では今の形のまま型を付けた。段階3 で、ルーム（RoomDO）から端末へ送るメッセージの種類ごとの型を足した（下）。
+// 端末から RoomDO へ送るメッセージの型と、店の常時接続（StoreFeedDO）の型はまだ無い
 
 /** 送り先。画面の WebSocket と Worker の WebSocket の両方に当てはまる形だけ */
 export interface MsgSocket {
@@ -23,3 +24,100 @@ export function sendMsg(ws: MsgSocket, msg: unknown): void {
 export function parseMsg(raw: string): unknown {
   try { return JSON.parse(raw) } catch { return undefined }
 }
+
+// ── ルーム（RoomDO）から端末へ送るメッセージ（TS-001 段階3）─────────────────────────────
+// 送る形（RoomDO が作る値）を種類ごとに書く。受ける側（useSync）は Received で、種類と項目の名前だけを使い、
+// 値は unknown のまま受けて、今ある確かめ方で絞る（外からの入力は unknown で受ける決まり）。
+// 中身の形を RoomDO 以外が決めるもの（在庫・設定・記録・参加者）は、ここでは unknown のまま。
+
+/** エラー（code は理由。context は名前を変えたときの重なり） */
+export interface RoomErrorMsg { type: 'error', code: string, context?: string }
+/** 参加した: ルームの今の状態を丸ごと渡す */
+export interface RoomJoinedMsg {
+  type: 'joined'
+  inventory: Record<string, unknown>
+  orders: Record<string, unknown>
+  recountFlags: Record<string, unknown>
+  notes: Record<string, unknown>
+  config: unknown
+  participants: unknown[]
+  messages: unknown[]
+  auditLog: unknown[]
+  isSessionActive: boolean
+  sessionId: string | null
+  actorId: string | null
+  rev: number
+  guestsClosed: boolean
+  hostToken?: string
+}
+export interface RoomUpdateMsg { type: 'update', ingredient: string, qty: unknown, unit: string, enteredBy: string, fromDeviceId: string, rev: number }
+export interface RoomRevMsg { type: 'rev', rev: number }
+export interface RoomRemoveMsg { type: 'remove', ingredient: string, fromDeviceId: string, rev: number }
+export interface RoomOrderUpdateMsg { type: 'order_update', ingredient: string, orderQty: unknown, unit: string, lot: unknown, enteredBy: string, fromDeviceId: string }
+export interface RoomOrderRemoveMsg { type: 'order_remove', ingredient: string, fromDeviceId: string }
+export interface RoomParticipantsMsg { type: 'participants', list: unknown[] }
+export interface RoomDoneMsg { type: 'done', deviceName: string, fromDeviceId: string, isFinal: boolean }
+export interface RoomChatMsg { type: 'message', id: string, text: string, senderName: string, senderId: string, timestamp: number, replyTo: unknown }
+export interface RoomChatDeletedMsg { type: 'message_deleted', id: string }
+export interface RoomAuditEntryMsg { type: 'audit_entry', entry: unknown }
+/** 品目リストの更新（設定の項目がそのまま並ぶ） */
+export interface RoomConfigUpdateMsg { type: 'config_update', [field: string]: unknown }
+export interface RoomNoteMsg { type: 'note', ingredient: string, text: string, by: string, at: unknown, fromDeviceId: string }
+export interface RoomRecountFlagMsg { type: 'recount_flag', ingredient: string, on: boolean, enteredBy?: string, at?: unknown, fromDeviceId: string }
+export interface RoomSessionStartedMsg {
+  type: 'session_started'
+  sessionId: string
+  rev: number
+  inventory: Record<string, unknown>
+  orders: Record<string, unknown>
+  recountFlags: Record<string, unknown>
+  notes: Record<string, unknown>
+  config?: unknown
+}
+export interface RoomSessionEndedMsg { type: 'session_ended', status: string, sessionId: unknown, itemCount: unknown }
+export interface RoomGuestsStateMsg { type: 'guests_state', closed: boolean }
+export interface RoomGuestsClosedMsg { type: 'guests_closed' }
+export interface RoomDissolvedMsg { type: 'dissolved' }
+export interface RoomAccountDeletedMsg { type: 'account_deleted' }
+export interface RoomTypingMsg { type: 'typing', ingredient: string, active: boolean, deviceId: string, deviceName: string }
+export interface RoomConflictNotifyMsg {
+  type: 'conflict_notify'
+  ingredient: string
+  fromName: string
+  guestQty: unknown
+  guestUnit?: string
+  hostQty: unknown
+  hostUnit?: string
+}
+export interface RoomConflictLockMsg { type: 'conflict_lock', ingredients: string[] }
+export interface RoomItemAddRequestMsg { type: 'item_add_request', requestId: string, name: string, unit: string, code: string, fromDeviceId: string, fromDeviceName: string }
+export interface RoomItemAddResponseMsg { type: 'item_add_response', requestId: string, approved: boolean, name: string, reason?: string }
+export interface RoomPongMsg { type: 'pong' }
+
+/** ルームから端末へ送るメッセージ */
+export type RoomServerMsg =
+  | RoomErrorMsg | RoomJoinedMsg | RoomUpdateMsg | RoomRevMsg | RoomRemoveMsg | RoomOrderUpdateMsg | RoomOrderRemoveMsg
+  | RoomParticipantsMsg | RoomDoneMsg | RoomChatMsg | RoomChatDeletedMsg | RoomAuditEntryMsg | RoomConfigUpdateMsg
+  | RoomNoteMsg | RoomRecountFlagMsg | RoomSessionStartedMsg | RoomSessionEndedMsg | RoomGuestsStateMsg
+  | RoomGuestsClosedMsg | RoomDissolvedMsg | RoomAccountDeletedMsg | RoomTypingMsg | RoomConflictNotifyMsg
+  | RoomConflictLockMsg | RoomItemAddRequestMsg | RoomItemAddResponseMsg | RoomPongMsg
+
+// ルームから端末へ送るメッセージの種類。Record にして、型に足した種類をここに書き忘れると型の検査が止める
+const _ROOM_SERVER_MSG_TYPES: Record<RoomServerMsg['type'], true> = {
+  error: true, joined: true, update: true, rev: true, remove: true, order_update: true, order_remove: true,
+  participants: true, done: true, message: true, message_deleted: true, audit_entry: true, config_update: true,
+  note: true, recount_flag: true, session_started: true, session_ended: true, guests_state: true,
+  guests_closed: true, dissolved: true, account_deleted: true, typing: true, conflict_notify: true,
+  conflict_lock: true, item_add_request: true, item_add_response: true, pong: true,
+}
+
+/** ルームから端末へ送るメッセージの種類か（受ける側はこの中のものだけを読む） */
+export function isRoomServerMsgType(t: unknown): t is RoomServerMsg['type'] {
+  return typeof t === 'string' && Object.prototype.hasOwnProperty.call(_ROOM_SERVER_MSG_TYPES, t)
+}
+
+/** 受けたメッセージの形: 種類はそのまま、ほかの項目は名前だけ（値は unknown・無いこともある） */
+export type Received<M> = M extends { type: infer T } ? { type: T } & { [K in Exclude<keyof M, 'type'>]?: unknown } : never
+
+/** 端末が受ける、ルームからのメッセージ */
+export type ReceivedRoomServerMsg = Received<RoomServerMsg>
