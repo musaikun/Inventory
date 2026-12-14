@@ -105,7 +105,7 @@ app/src/
     importText.js           # 取込の文字の読み方（見出しの正規化・品目でない行の判定）
     pdfGrid.js              # PDFのトークンを行×列の表へ（段組み・行の高さ・列の境界。以降はCSVと同じ経路）
 worker/src/
-  index.js                  # Cloudflare Worker ルーター（経路の表と各経路の処理）
+  index.ts                  # Cloudflare Worker の入口（経路の表。店の経路は store*Routes.ts へ役目ごとに）
   routeTable.ts             # 経路の振り分けと型（上から順に最初に当たった経路・§16-9）
   RoomDO.js                 # Durable Object（WS・在庫・auditLog）
   StoreFeedDO.ts            # 店に1本の常時接続（「変わった」の知らせだけ・SYNC-2）
@@ -139,7 +139,7 @@ rename・削除したら同じcommitでこの一覧も直す。
   エラーの中身は `node scripts/ops-report.mjs` で読む（鍵が要る。公開リポジトリなので issue に文面は書かない → `docs/ci-cd.md`）
 - **提供元の変化**: 週1の `Upstream watch` が label `upstream-watch` の issue に知らせる（OPS-002・`docs/ci-cd.md`）。
   対応が要るものは task-list へ積む
-- **コードの形**: ルートと入口（App.vue・Worker の `index.js`）は組み立てだけ。新しい機能は新しいファイルに書く。
+- **コードの形**: ルートと入口（App.vue・Worker の `index.ts`）は組み立てだけ。新しい機能は新しいファイルに書く。
   移す・直す・型を付けるは別の commit。直すのは通ったところだけ（→ `docs/standards/code-structure.md`・D-073）
 - **直す commit には元の SHA を書く（推奨）**: 前の commit の不具合を直すときは、本文に元の commit の SHA（7文字以上）を書く。
   本番の変更失敗率（CICD-02）はこれで直しを元の反映に結び付ける

@@ -1,5 +1,5 @@
 // 画面とサーバーの約束（D-069）: 画面（app/src）が呼ぶ API の経路が、Worker の入口（worker/wrangler.toml の main。
-// 今は worker/src/index.js と、そこが読む経路の表 *Routes.ts）にあるかを機械で突き合わせる。
+// 今は worker/src/index.ts と、そこが読む経路の表 *Routes.ts）にあるかを機械で突き合わせる。
 //
 // なぜ要るか:
 //   2026-12-05、画面の deploy だけが不安定な test で止まっているあいだに、Worker から申し送りの

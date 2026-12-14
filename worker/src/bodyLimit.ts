@@ -73,7 +73,9 @@ async function readCapped(request: Request, maxBytes: number): Promise<Capped> {
 }
 
 /** 入口の検査。{ request }（読んだ本文を詰め直した要求）／ { error }（413） */
-export async function guardBody(request: Request, path: string): Promise<{ request?: Request, error?: BodyError }> {
+export async function guardBody(
+  request: Request, path: string,
+): Promise<{ request: Request, error?: undefined } | { error: BodyError, request?: undefined }> {
   if (request.method === 'GET' || request.method === 'HEAD' || request.method === 'OPTIONS') return { request }
   const r = await readCapped(request, bodyLimitFor(path))
   if (r.error) return { error: r.error }

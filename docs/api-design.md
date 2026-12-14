@@ -2,7 +2,11 @@
 summary: Worker の HTTP・WebSocket の経路と認可の一覧
 status: 現行
 covers:
-  - worker/src/index.js
+  - worker/src/index.ts
+  - worker/src/storeDataRoutes.ts
+  - worker/src/storeStaffRoutes.ts
+  - worker/src/storeSessionRoutes.ts
+  - worker/src/storeTaskRoutes.ts
   - worker/src/routeTable.ts
   - worker/src/routeGuards.ts
   - worker/src/authHandler.ts
@@ -17,7 +21,7 @@ reviewed: 2026-12-14
 |---|---|
 | **Status** | 現行W1 API baseline（known gapを併記） |
 | **Role** | Web Free版で実装済みのHTTP/WebSocket境界を一覧化する派生仕様 |
-| **Source of truth** | [`worker/src/index.js`](../worker/src/index.js)（経路の表）・[`routeTable.ts`](../worker/src/routeTable.ts)（振り分け）・[`routeGuards.ts`](../worker/src/routeGuards.ts)（操作者・権限）、[`authHandler.ts`](../worker/src/authHandler.ts)、[`storeHandler.ts`](../worker/src/storeHandler.ts)、[`imageHandler.ts`](../worker/src/imageHandler.ts)、[`accountDeletion.ts`](../worker/src/accountDeletion.ts)、[migrations](../worker/migrations/) |
+| **Source of truth** | [`worker/src/index.ts`](../worker/src/index.ts)（経路の表。店の経路は [`storeDataRoutes.ts`](../worker/src/storeDataRoutes.ts)・[`storeStaffRoutes.ts`](../worker/src/storeStaffRoutes.ts)・[`storeSessionRoutes.ts`](../worker/src/storeSessionRoutes.ts)・[`storeTaskRoutes.ts`](../worker/src/storeTaskRoutes.ts)）・[`routeTable.ts`](../worker/src/routeTable.ts)（振り分け）・[`routeGuards.ts`](../worker/src/routeGuards.ts)（操作者・権限）、[`authHandler.ts`](../worker/src/authHandler.ts)、[`storeHandler.ts`](../worker/src/storeHandler.ts)、[`imageHandler.ts`](../worker/src/imageHandler.ts)、[`accountDeletion.ts`](../worker/src/accountDeletion.ts)、[migrations](../worker/migrations/) |
 | **Last verified** | 2026-12-10 / `develop@6e05815d`（経路は `worker/src/index.js` から機械で突き合わせた。下の旧記述は2026-11-02 / `develop@be58194`）。以前の記述:（migration 0034まで。「スタッフ・権限」「日誌・申し送り・通知」の節を追加。既存の表は2026-10-02 / migration 0018時点の記述のまま → DOC-004。production適用状態はrelease前preflightが正） |
 
 実装と矛盾する場合は上記code/migrationを優先します。account削除の詳細は

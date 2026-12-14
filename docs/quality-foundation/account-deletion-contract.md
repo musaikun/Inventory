@@ -80,7 +80,7 @@ Success / replay:
 4. Worker内部から `X-Inventory-Internal-Action: account-delete-v1` を付け、棚卸用・発注用の
    2つのDurable Objectをcloseする。互換日を考慮してalarmを消し、storageを `deleteAll()` する。
    同時に非公開R2の`<shopCode>/` prefixを列挙し、品目写真をすべて削除する。店の常時接続（StoreFeedDO）も閉じる
-   （`index.js` の `purgeAccountRooms`・`purgeShopImages`・`closeStoreFeed`）。
+   （`index.ts` の `purgeAccountRooms`・`purgeShopImages`・`closeStoreFeed`）。
 5. D1 `batch()` で関連data削除、全token失効、store匿名化、receipt作成を原子的に行う。
 6. 日次cronで7日後に匿名tombstoneとreceiptを削除する。
 

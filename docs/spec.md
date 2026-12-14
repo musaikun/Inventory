@@ -4,7 +4,7 @@ status: 現行
 covers:
   - worker/migrations
   - app/src/App.vue
-reviewed: 2026-12-13
+reviewed: 2026-12-14
 ---
 
 # 飲食店棚卸管理システム — 開発者向け仕様書
@@ -124,7 +124,7 @@ Android app内登録を起点とする14日Pro trial、終了後Free、Webで明
   localStorage: 業務データの写し・認証・未送信の控え（キーは utils/storageKeys.js）
       │ HTTPS（Bearer・X-Server-Time）／ WebSocket ×2
       ▼
-Cloudflare Worker（worker/src/index.js）… 経路・認証・権限・D1・DO への転送・毎時の cron（通知）
+Cloudflare Worker（worker/src/index.ts）… 経路・認証・権限・D1・DO への転送・毎時の cron（通知）
   ├─ D1（SQLite）… 店・認証・スタッフ・セッション・明細・入出庫・発注・業務・変更の記録・封（正本）
   ├─ RoomDO（店ごと・棚卸と発注で2つ）… ルームの WebSocket・在庫の同期・操作ログ（D1 へも書く）
   ├─ StoreFeedDO（店に1つ）…「変わった」の知らせだけ

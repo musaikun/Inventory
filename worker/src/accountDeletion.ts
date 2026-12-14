@@ -12,7 +12,6 @@ import type { AccountDeletionReceiptRow, AuthTokenRow, StoreRow } from './d1Rows
 interface DeletionError { _status: number, code: string, error: string, retryable?: boolean }
 interface DeletionSuccess { ok: true, status: 'deleted', requestId: string, deletedAt: string, alreadyDeleted: boolean }
 /** DELETE /auth/account の本文（端末から・中身は確かめてから使う） */
-interface DeleteBody { requestId?: unknown, pin?: unknown, confirmation?: unknown }
 type DeletionIdentity = Pick<AuthTokenRow, 'shop_code' | 'staff_id'> & Pick<StoreRow, 'pin_hash' | 'deletion_pending_at' | 'deletion_request_id' | 'deleted_at'>
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
@@ -159,9 +158,10 @@ export function deletionStatements(
 // DELETE /auth/account
 // purgeRooms(shopCode) must close and delete both stock/order Durable Objects.
 export async function handleAccountDelete(
-  db: D1Database, request: Request, body: DeleteBody | null | undefined = {}, purgeRooms: (shopCode: string) => Promise<unknown>,
+  db: D1Database, request: Request, body: unknown = {}, purgeRooms: (shopCode: string) => Promise<unknown>,
 ): Promise<DeletionError | DeletionSuccess> {
-  const requestId = typeof body?.requestId === 'string' ? body.requestId.trim() : ''
+  const rawRequestId = getField(body, 'requestId')
+  const requestId = typeof rawRequestId === 'string' ? rawRequestId.trim() : ''
   if (!UUID_PATTERN.test(requestId)) {
     return { _status: 400, code: 'invalid_request', error: 'requestIdが無効です' }
   }
@@ -176,8 +176,9 @@ export async function handleAccountDelete(
     return deletionUnavailable()
   }
 
-  const pin = typeof body?.pin === 'string' ? body.pin : ''
-  const confirmation = typeof body?.confirmation === 'string' ? body.confirmation.trim() : ''
+  const rawPin = getField(body, 'pin'), rawConfirmation = getField(body, 'confirmation')
+  const pin = typeof rawPin === 'string' ? rawPin : ''
+  const confirmation = typeof rawConfirmation === 'string' ? rawConfirmation.trim() : ''
   if (!/^(\d{4}|\d{6})$/.test(pin) || !confirmation) {
     return { _status: 400, code: 'invalid_request', error: 'PINと店舗コードを確認してください' }
   }

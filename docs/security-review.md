@@ -2,7 +2,11 @@
 summary: 実装済みのセキュリティ境界と残りの穴の台帳
 status: 現行
 covers:
-  - worker/src/index.js
+  - worker/src/index.ts
+  - worker/src/storeDataRoutes.ts
+  - worker/src/storeStaffRoutes.ts
+  - worker/src/storeSessionRoutes.ts
+  - worker/src/storeTaskRoutes.ts
   - worker/src/routeTable.ts
   - worker/src/routeGuards.ts
   - worker/src/authHandler.ts
@@ -28,9 +32,9 @@ reviewed: 2026-12-14
 | 境界 | 現行実装 | 根拠 |
 |---|---|---|
 | PIN / token | 新規PINはPBKDF2-SHA-256（100,000反復・random salt）。旧SHA-256はlogin成功時に移行。Bearer tokenは30日（`TOKEN_EXPIRY_MS`）。**毎日入れ替え**（応答の `X-Auth-Token`）、古いものは数分だけ使え、その後に使われたら同じ流れ（family）を全部失効（D-058・[`tokenRotation.ts`](../worker/src/tokenRotation.ts)）。オーナーのlogin成功時はオーナーの既存token（`staff_id IS NULL`）を失効。2026-10-08からD1にはtokenのSHA-256（`h1:`）だけを保存し、生で保存した旧tokenは失効まで併用で照合（保存値そのものは照合に使わない）。**Workerを2026-10-08以前の版へ戻すと、それ以降に発行したtokenは無効になり再ログインが要る** | [`authHandler.ts`](../worker/src/authHandler.ts) |
-| 新規登録 | **停止中**（D-056: `REGISTRATION_CLOSED = "1"` で `POST /auth/register` は 403。再開は User の許可）。開けたときの制限は下の行 | [`wrangler.toml`](../worker/wrangler.toml)、[`index.js`](../worker/src/index.js) |
+| 新規登録 | **停止中**（D-056: `REGISTRATION_CLOSED = "1"` で `POST /auth/register` は 403。再開は User の許可）。開けたときの制限は下の行 | [`wrangler.toml`](../worker/wrangler.toml)、[`index.ts`](../worker/src/index.ts) |
 | 総当たり | 店舗単位15分（`LOGIN_WINDOW_MS`）5失敗（`LOGIN_MAX_FAILS`）、IP単位15分（`IP_RATE_WINDOW_MS`）30失敗（`IP_MAX_FAILS`）、登録はIP単位1時間（`REGISTER_WINDOW_MS`）5回（`REGISTER_MAX_PER_IP`・成否を問わず）。rate-limit table障害は補助制御としてfail-openだが、認証・店舗存在・host権限のD1照会はfail-closed | [`constants.ts`](../worker/src/constants.ts)、[`rateLimiter.ts`](../worker/src/rateLimiter.ts)、D-015 |
-| HTTP tenant境界 | PIN設定店舗のconfig/inventory/history/room/orders/movementsは同店舗Bearerを要求。sessions/pushはstrict auth。order ownerは事前確認とconditional upsertで越境更新を拒否 | [`index.js`](../worker/src/index.js)、[`storeHandler.ts`](../worker/src/storeHandler.ts) |
+| HTTP tenant境界 | PIN設定店舗のconfig/inventory/history/room/orders/movementsは同店舗Bearerを要求。sessions/pushはstrict auth。order ownerは事前確認とconditional upsertで越境更新を拒否 | [`index.ts`](../worker/src/index.ts)、[`storeDataRoutes.ts`](../worker/src/storeDataRoutes.ts)、[`storeHandler.ts`](../worker/src/storeHandler.ts) |
 | スタッフの権限 | オーナー・管理者・スタッフ。スタッフは4つのまとまり（在庫管理・タスク管理・データの更新・レポート）のオン・オフ。App と Worker が同じ [`shared/permissions.ts`](../shared/permissions.ts) を読み、店舗データの経路にもかける（D-032）。店の削除はオーナーだけ（D-031） | [`staffHandler.ts`](../worker/src/staffHandler.ts)、[`shared/permissions.ts`](../shared/permissions.ts) |
 | WebSocket | Workerがactive店舗をD1確認してからDOへ転送。join前はping以外を遮断し、PIN設定店舗のhost再発行は同店舗Bearer必須。D1障害・binding欠落は503/auth失敗で閉じる。1接続 2秒に20通まで（`WS_RATE_*`）。`hostToken`・旧形式PINハッシュの比較は時間一定（[`safeCompare.ts`](../worker/src/safeCompare.ts)・CF-001） | [`RoomDO.js`](../worker/src/RoomDO.js)、[`RoomDO.joinAuth.test.js`](../worker/src/RoomDO.joinAuth.test.js) |
 | guest data | 進行中WSのguest configから単価を除去し（キーごと。2026-10-08から金額を見られないスタッフのhostにも）、未参加socketにはbroadcastしない。金額（`money`）の無いスタッフにはHTTPでも単価・在庫金額を返さない。完了後の共有resultはUser判断により単価・小計・合計金額を含む。店舗code + session UUIDのURLを知る人が3日間閲覧できる | [`RoomDO.js`](../worker/src/RoomDO.js)、[`storeHandler.ts`](../worker/src/storeHandler.ts)、`room-url-design.md` |
@@ -39,7 +43,7 @@ reviewed: 2026-12-14
 | 記録の信頼性 | 変更は「誰が・いつ・何を・前→後」を追記だけの表に（D-054）。完了した記録はハッシュの鎖で封をし、端末にも控え（D-063）。時刻はサーバー（D-055） | [`changeLog.ts`](../worker/src/changeLog.ts)、[`ledgerSeal.ts`](../worker/src/ledgerSeal.ts)、[`shared/ledgerHash.ts`](../shared/ledgerHash.ts) |
 | エラーの収集 | 画面とサーバーの例外を自前の `POST /errors` へ（外部サービスに送らない）。入力の中身は送らず、トークン・メール・長い数字・店舗コードは端末とサーバーの両方で伏せる。1起動20件・IPごと15分30回・30日で消す（D-057） | [`errorLog.ts`](../worker/src/errorLog.ts) |
 | 運用の読む口 | `GET /ops/errors` はエラーの要約だけを返す（店舗コード・端末の情報なし）。鍵 `OPS_READ_KEY` は Worker の secret と GitHub の secret だけに置き、比べるのは同じ時間で（SHA-256 の差）。鍵の無い環境は404、IPごと15分10回まで。公開リポジトリの issue には件数だけを書く（HARN-001） | [`opsErrors.ts`](../worker/src/opsErrors.ts)・[`ops-report.mjs`](../scripts/ops-report.mjs) |
-| payload / Push | json 1MB・設定 1.5MB（組み立てた全体 3MB）のguard（`constants.ts`）。Pushはstrict auth、8KiB、HTTPS endpoint/key形式、owner境界。`/pdf`は2026-10-08廃止 | [`index.js`](../worker/src/index.js)、[`storeHandler.ts`](../worker/src/storeHandler.ts)、[`pushHandler.ts`](../worker/src/pushHandler.ts) |
+| payload / Push | json 1MB・設定 1.5MB（組み立てた全体 3MB）のguard（`constants.ts`）。Pushはstrict auth、8KiB、HTTPS endpoint/key形式、owner境界。`/pdf`は2026-10-08廃止 | [`index.ts`](../worker/src/index.ts)、[`storeStaffRoutes.ts`](../worker/src/storeStaffRoutes.ts)、[`storeHandler.ts`](../worker/src/storeHandler.ts)、[`pushHandler.ts`](../worker/src/pushHandler.ts) |
 | 品目写真 | upload/deleteはstrict同店舗Bearer。thumb 64KiB/full 700KiB、JPEG/WebPの実byteを検証し、非公開R2へ保存。readは`<store>/<128-bit id>/<variant>`を鍵とする無認証URLで1年cache。account削除は店舗prefixをpurgeする | [`imageHandler.ts`](../worker/src/imageHandler.ts)、[`imageHandler.test.js`](../worker/src/imageHandler.test.js) |
 | browser policy | Pages sourceにCSP、HSTS（1年）、`nosniff`、frame拒否、referrer/permission policyがある。scriptはself、接続先はWorker、weather、PostHog EUへ限定 | [`_headers`](../app/public/_headers) |
 | PostHog | SDKは3つのbuild条件（enabled/key/EU host）と明示同意が揃う場合だけ遅延初期化し、custom event/property allowlistを二重検証。自動capture/replay/error/logはoff | [`analytics.js`](../app/src/utils/analytics.js)、[`PRIV-001`](quality-foundation/tasks/PRIV-001.md) |
@@ -95,7 +99,7 @@ remote事実は [WEB-001 read-only preflight](quality-foundation/tasks/WEB-001.m
 ### S-02 データ系APIの後方互換ソフト認証
 - **リスク**: `config` / `inventory` / `history` / `room` が店舗コードだけで誰でも読み書きできた
 - **対策**: `verifyStoreAccess` — PIN設定済み店舗はBearerトークン必須。レガシー（PIN未設定）店舗は従来通り許可
-- **実装**: `authHandler.ts` + 経路の表（`routeTable.ts`・`index.js`）の店の経路の前のゲート（`routeGuards.ts`）
+- **実装**: `authHandler.ts` + 経路の表（`routeTable.ts`・`index.ts`）の店の経路の前のゲート（`routeGuards.ts`）
 - **テスト**: `authHandler.test.js` — 4ケース
 
 ### S-03 ペイロードサイズ上限
@@ -110,7 +114,7 @@ remote事実は [WEB-001 read-only preflight](quality-foundation/tasks/WEB-001.m
 ### S-05 ✅ HTTPレート制限（IPベース）
 - **リスク**: `/auth/login` の店舗単位制限（S-01）は店舗コードを変えながらの総当たりに無力だった
 - **対策**: IP単位の失敗カウント（15分窓・30回）。超過で429。`kind='login'` と `kind='probe'` を独立管理
-- **実装**: `rateLimiter.ts`（`clientIp` / `isIpBlocked` / `recordIpFail`）+ ログインの経路（`index.js` の経路の表） + migration `0005_ip_attempts.sql`
+- **実装**: `rateLimiter.ts`（`clientIp` / `isIpBlocked` / `recordIpFail`）+ ログインの経路（`index.ts` の経路の表） + migration `0005_ip_attempts.sql`
 - **テスト**: `rateLimiter.test.js` 8ケース + `index.test.js` 統合6ケース
 
 ### S-06 ✅ ルームコード総当たり対策
@@ -118,7 +122,7 @@ remote事実は [WEB-001 read-only preflight](quality-foundation/tasks/WEB-001.m
 - **対策**:
   1. `/room/:code/(ws|status|dissolve)` で店舗コードの存在を Worker 層（D1）で先に確認。存在しなければ404で **DOを起動させない**
   2. 存在しないコードへのアクセスを IP 単位で記録（`kind='probe'`）。15分窓30回で429
-- **実装**: ルームの経路の共通ゲート（`index.js` の経路の表・`routeGuards.ts`） + `rateLimiter.ts`
+- **実装**: ルームの経路の共通ゲート（`index.ts` の経路の表・`routeGuards.ts`） + `rateLimiter.ts`
 - **テスト**: `index.test.js` — 404/DO非到達・転送・記録・429・別IP非ブロック
 
 ### S-A ✅ ホスト乗っ取り（DOトークン復旧の認可強化）

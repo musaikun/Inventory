@@ -296,6 +296,5 @@
   "app/src/utils/storageKeys.js",
   "app/src/workers/spreadsheetImport.worker.js",
   "shared/bugPatterns.mjs",
-  "worker/src/RoomDO.js",
-  "worker/src/index.js"
+  "worker/src/RoomDO.js"
 ]

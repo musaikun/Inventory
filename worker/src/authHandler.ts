@@ -8,7 +8,7 @@ export { extractBearerToken } from './credentials.js'   // index.js が読む（
 import { entitlement } from './entitlements.js'
 import type { Entitlement } from './entitlements.js'
 import type { AuthTokenRow, StaffRow, StoreRow } from './d1Rows.js'
-import { getField } from './unknownField.js'
+import { getField, dotField } from './unknownField.js'
 
 /** 断り（index.js の resultResponse が _status を HTTP のステータスにする） */
 export interface AuthDeny {
@@ -26,11 +26,11 @@ function _genToken(): string {
 // POST /auth/register  body: { storeName?, pin }
 // defaultPlan='pro' は分離されたPro Review Workerだけで指定する。
 export async function handleRegister(
-  db: D1Database, body: { pin?: unknown, storeName?: unknown }, { defaultPlan = 'free' }: { defaultPlan?: string } = {},
+  db: D1Database, body: unknown, { defaultPlan = 'free' }: { defaultPlan?: string } = {},
 ): Promise<AuthDeny | ({ shopCode: string, token: string, storeName: string | null } & Entitlement)> {
   // 暗証番号は6桁（スタッフと同じ決まり・D-036。以前は4桁）
-  const pin       = String(body.pin ?? '').replace(/\D/g, '')
-  const storeName = String(body.storeName ?? '').trim().slice(0, MAX_STORE_NAME_LEN)
+  const pin       = String(dotField(body, 'pin') ?? '').replace(/\D/g, '')
+  const storeName = String(dotField(body, 'storeName') ?? '').trim().slice(0, MAX_STORE_NAME_LEN)
   const bad = pinProblem(pin)
   if (bad) return { _status: 400, code: 'invalid_pin', error: bad }
 
@@ -57,10 +57,10 @@ export async function handleRegister(
 
 // POST /auth/login  body: { shopCode, pin }
 export async function handleLogin(
-  db: D1Database, body: { shopCode?: unknown, pin?: unknown },
+  db: D1Database, body: unknown,
 ): Promise<AuthDeny | ({ token: string, shopCode: string, storeName: string | null, pinUpgrade?: PinUpgrade } & Entitlement)> {
-  const shopCode = String(body.shopCode ?? '').toUpperCase().trim()
-  const pin      = String(body.pin      ?? '').replace(/\D/g, '')
+  const shopCode = String(dotField(body, 'shopCode') ?? '').toUpperCase().trim()
+  const pin      = String(dotField(body, 'pin')      ?? '').replace(/\D/g, '')
 
   const store = await db.prepare(
     'SELECT shop_code, store_name, pin_hash, plan, created_at, deleted_at, deletion_pending_at FROM stores WHERE shop_code = ?'
@@ -158,7 +158,7 @@ async function _pinUpgradeOnLogin(db: D1Database, code: string, pin: string): Pr
  * 他の端末のログインは切らない（オーナーのトークンは1つだけなので、いまの端末がそのまま使える）
  */
 export async function handlePinChange(
-  db: D1Database, request: Request, body: { currentPin?: unknown, newPin?: unknown } | null | undefined,
+  db: D1Database, request: Request, body: unknown,
 ): Promise<AuthDeny | { ok: true, pinUpgrade: null }> {
   const token = extractBearerToken(request)
   if (!token) return { _status: 401, error: '認証が必要です' }
@@ -168,8 +168,8 @@ export async function handlePinChange(
   if (!row?.shop_code) return { _status: 401, error: '認証が必要です' }
   if (row.staff_id) return { _status: 403, code: 'forbidden', error: 'オーナーの暗証番号を変えられるのはオーナーだけです' }
   const code = row.shop_code
-  const currentPin = String(body?.currentPin ?? '').replace(/\D/g, '')
-  const newPin     = String(body?.newPin ?? '').replace(/\D/g, '')
+  const currentPin = String(getField(body, 'currentPin') ?? '').replace(/\D/g, '')
+  const newPin     = String(getField(body, 'newPin') ?? '').replace(/\D/g, '')
   const bad = pinProblem(newPin)
   if (bad) return { _status: 400, code: 'invalid_pin', error: bad }
   if (newPin === currentPin) return { _status: 400, code: 'same_pin', error: '今と同じ暗証番号です' }
