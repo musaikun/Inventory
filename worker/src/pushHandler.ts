@@ -152,9 +152,9 @@ export async function deletePushSubscription(db: D1Database, shopCode: string, e
  * スタッフが入れ替わった共有端末でも、起動・ログインのたびに今の人へ揃う
  */
 export async function savePushOwner(
-  db: D1Database, shopCode: string, body: { endpoint?: unknown } | null | undefined, actorId: string | null = null,
+  db: D1Database, shopCode: string, body: unknown, actorId: string | null = null,
 ): Promise<PushDeny | { ok: true }> {
-  const endpoint = _normalizePushEndpoint(body?.endpoint)
+  const endpoint = _normalizePushEndpoint(getField(body, 'endpoint'))
   if (!endpoint) return { _status: 400, code: 'invalid_subscription', error: 'Push購読情報が不正です' }
   const result = await db.prepare('UPDATE push_subscriptions SET actor_id = COALESCE(?, actor_id), updated_at = datetime(\'now\') WHERE shop_code = ? AND endpoint = ?')
     .bind(actorId || null, shopCode, endpoint).run()
@@ -165,8 +165,8 @@ export async function savePushOwner(
 }
 
 /** POST /store/:code/push/test … この端末へ試しの通知を1件送る */
-export async function sendTestPush(env: Env, shopCode: string, body: { endpoint?: unknown } | null | undefined): Promise<PushDeny | { ok: true }> {
-  const endpoint = _normalizePushEndpoint(body?.endpoint)
+export async function sendTestPush(env: Env, shopCode: string, body: unknown): Promise<PushDeny | { ok: true }> {
+  const endpoint = _normalizePushEndpoint(getField(body, 'endpoint'))
   if (!endpoint) return { _status: 400, code: 'invalid_subscription', error: 'Push購読情報が不正です' }
   if (!env.VAPID_PUBLIC_KEY || !env.VAPID_PRIVATE_KEY) {
     return { _status: 503, code: 'push_not_configured', error: '通知を送る準備がサーバーでできていません' }

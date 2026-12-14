@@ -196,23 +196,20 @@ async function _lockedUntil(db: D1Database, code: string, nowMs: number = Date.n
   return out
 }
 
-/** 招待の本文（端末から・中身は確かめてから使う） */
-interface InviteBody { name?: unknown, admin?: unknown, role?: unknown, groups?: unknown }
-
 /**
  * POST /store/:code/staff/invites { name, groups?, admin? }（古い端末は { name, role }）… 招待を出す（生の鍵はこの応答でだけ返す）
  * 肩書きはやめ、招待のときに権限のまとまり（groups）を選ぶ。admin は「スタッフの管理」＝管理者（店に1人）（User 2026-12-02）
  */
 export async function handleStaffInvite(
-  db: D1Database, request: Request, code: string, body: InviteBody | null | undefined,
+  db: D1Database, request: Request, code: string, body: unknown,
 ): Promise<StaffDeny | { invite: { id: string, name: string, role: string, expiresAt: string, token: string, groups?: unknown } }> {
   const { deny, ctx } = await _requireAdmin(db, request, code)
   if (deny) return deny
-  const name = _normName(body?.name)
-  const role = body?.admin === true ? 'admin'
-    : STAFF_ROLES.find(r => r === body?.role)
-    ?? (Array.isArray(body?.groups) ? 'arbeit' : null)
-  const groupsJson = Array.isArray(body?.groups) ? JSON.stringify(normalizeGroups(body?.groups)) : null
+  const name = _normName(getField(body, 'name'))
+  const role = getField(body, 'admin') === true ? 'admin'
+    : STAFF_ROLES.find(r => r === getField(body, 'role'))
+    ?? (Array.isArray(getField(body, 'groups')) ? 'arbeit' : null)
+  const groupsJson = Array.isArray(getField(body, 'groups')) ? JSON.stringify(normalizeGroups(getField(body, 'groups'))) : null
   if (!name) return { _status: 400, error: '名前を入れてください' }
   if (!role) return { _status: 400, error: '権限を選んでください' }
   if (role === 'admin' && await _adminTaken(db, code)) return _ADMIN_TAKEN
@@ -344,13 +341,13 @@ export async function handleInviteInfo(
 
 /** POST /staff/join { token, name, pin } … 申請。承認を受け取るための鍵を返す */
 export async function handleStaffJoin(
-  db: D1Database, body: { token?: unknown, name?: unknown, pin?: unknown } | null | undefined,
+  db: D1Database, body: unknown,
 ): Promise<StaffDeny | { pendingKey: string, shopCode: string, storeName: string | null, name: string, staffId: string, assigneeId: unknown }> {
-  const live = await _liveInvite(db, body?.token)
+  const live = await _liveInvite(db, getField(body, 'token'))
   if (!live) return { _status: 404, code: 'invite_invalid', error: 'この招待は使えません（期限切れ・使用済み・取り消し）。管理者にもう一度出してもらってください' }
   const { inv, store } = live
-  const name = _normName(body?.name) || inv.name
-  const pin = String(body?.pin ?? '')
+  const name = _normName(getField(body, 'name')) || inv.name
+  const pin = String(getField(body, 'pin') ?? '')
   const bad = pinProblem(pin)
   if (bad) return { _status: 400, code: 'weak_pin', error: bad }
   const dup = await db.prepare(
@@ -400,12 +397,12 @@ export async function handleStaffPending(db: D1Database, key: unknown): Promise<
 
 /** POST /auth/staff-login { shopCode, name, pin, deviceId } */
 export async function handleStaffLogin(
-  db: D1Database, body: { shopCode?: unknown, name?: unknown, pin?: unknown, deviceId?: unknown } | null | undefined,
+  db: D1Database, body: unknown,
 ): Promise<StaffDeny | Record<string, unknown>> {
-  const shopCode = String(body?.shopCode ?? '').toUpperCase().trim()
-  const name = _normName(body?.name)
-  const pin = String(body?.pin ?? '').replace(/\D/g, '')
-  const device = String(body?.deviceId ?? '').slice(0, 64) || 'unknown'
+  const shopCode = String(getField(body, 'shopCode') ?? '').toUpperCase().trim()
+  const name = _normName(getField(body, 'name'))
+  const pin = String(getField(body, 'pin') ?? '').replace(/\D/g, '')
+  const device = String(getField(body, 'deviceId') ?? '').slice(0, 64) || 'unknown'
   const generic: StaffDeny = { _status: 401, error: '店舗コード・名前・暗証番号を確かめてください' }
   if (!shopCode || !name || !pin) return generic
   const store = await _storeInfo(db, shopCode)
