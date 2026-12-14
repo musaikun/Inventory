@@ -49,6 +49,7 @@ export { RoomDO }
 export { StoreFeedDO } from './StoreFeedDO.js'
 import { notifyFeed, feedKindsFor } from './StoreFeedDO.js'
 import { isAllowedOrigin, corsHeaders, jsonResponse, resultResponse } from './httpResponse.js'
+import { Pass, DB, route, storeRoute, dispatch } from './routeTable.js'
 export { isAllowedOrigin }
 
 async function _requireAuth(db, request, code, origin, allowedOrigin) {
@@ -223,22 +224,7 @@ async function _fetch(request, env, ctx) {
 }
 
 
-// ── 経路の表（§16-9）。上から順に見て、最初に当たった経路の応答を返す（undefined なら次へ）。方法は 'GET|HEAD' のように
-// | で並べ、'*' はどれでも。道は文字か正規表現。DB 付きは env.DB が無ければ飛ばす。店の経路は /store/:code より後ろの道で見る
-class Pass { constructor(p) { this.p = p } }
-const DB = { db: true }
-const route = (method, pattern, handler, { db = false } = {}) => ({ methods: method === '*' ? null : method.split('|'), pattern, handler, db })
-const storeRoute = (method, pattern, handler) => route(method, pattern, handler, DB)
-async function dispatch(routes, c, p) {
-  for (const r of routes) {
-    if ((r.db && !c.env.DB) || (r.methods && !r.methods.includes(c.request.method))) continue
-    const m = typeof r.pattern === 'string' ? (r.pattern === p ? [p] : null) : p.match(r.pattern)
-    if (!m) continue
-    const res = await r.handler(c, m)
-    if (res !== undefined) return res
-  }
-}
-
+// ── 経路の表（§16-9）。上から順に見て、最初に当たった経路の応答を返す（振り分けは routeTable.ts）
 const _staffInviteOrPending = async ({ request, env, url, path, origin, allowedOrigin }) => {
   const ip = clientIp(request)
   if (await isIpBlocked(env.DB, ip, 'login')) {
