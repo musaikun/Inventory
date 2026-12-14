@@ -72,7 +72,7 @@ export function reopenInventoryPayload(sessionId: string, snap: unknown, asOfMs:
 
 /** who は再開する人 */
 export async function handleSessionReopen(
-  db: D1Database, code: string, sessionId: string, who: { name?: string, id?: string, admin?: boolean } = {}, nowMs: number = Date.now(),
+  db: D1Database, code: string, sessionId: string, who: { name?: string | null, id?: string, admin?: boolean } = {}, nowMs: number = Date.now(),
 ): Promise<ReopenDeny | { ok: true, session: { id: string, type: 'stock', status: 'active', reopenedAt: string, reopenAsOf: string | null } }> {
   const s = await db.prepare(`
     SELECT id, type, status, ended_at, import_batch_id, completed_by_id, reopen_as_of
