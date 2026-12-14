@@ -44,6 +44,15 @@ describe('品目の統合', () => {
     expect(cfg.config.order).toEqual(['トマト', 'とまと'])
   })
 
+  it('古いデータで単位が文字でなくても落ちない（文字として比べる）', () => {
+    cfg.config.units['トマト'] = 1
+    cfg.config.units['とまと'] = 1
+    expect(cfg.mergeItems({ keep: 'トマト', drop: 'とまと' }).ok).toBe(true)
+    cfg.addItem('なす', null, '', '個')
+    cfg.config.units['なす'] = 2
+    expect(cfg.mergeItems({ keep: 'トマト', drop: 'なす' })).toEqual({ ok: false, reason: 'unit' })
+  })
+
   it('元に戻すと2つに分かれる', () => {
     const r = cfg.mergeItems({ keep: 'トマト', drop: 'とまと' })
     expect(cfg.undoMerge(r.undo)).toBe(true)

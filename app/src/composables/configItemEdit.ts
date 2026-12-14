@@ -106,7 +106,7 @@ export function createItemEditOps({ config, save: _save, serialize: _serializeCo
   function mergeItems({ keep, drop, name = null }: { keep: string, drop: string, name?: string | null }): MergeResult {
     if (!config.order.includes(keep) || !config.order.includes(drop)) return { ok: false, reason: 'missing' }
     if (keep === drop) return { ok: false, reason: 'same' }
-    const uK = (config.units[keep] ?? '').trim(), uD = (config.units[drop] ?? '').trim()
+    const uK = String(config.units[keep] ?? '').trim(), uD = String(config.units[drop] ?? '').trim()
     if (uK && uD && uK !== uD) return { ok: false, reason: 'unit' }
     const newName = (name ?? keep).trim()
     if (!newName) return { ok: false, reason: 'name' }
