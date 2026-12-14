@@ -1,5 +1,6 @@
 // Worker の応答の部品（TS-001 段階2・§16-9）: 許可する Origin・CORS の見出し・JSON の応答。
 // 経路の表（index.js）と、操作者・権限を決める所（routeGuards.ts）が使う
+import { dotField } from './unknownField.js'
 
 // 配信元の Pages project の host。**この project へ deploy できるのは所有者だけ**なので、
 // サブドメイン（preview）ごと許可する。Pages の preview URL は
@@ -54,12 +55,10 @@ export function jsonResponse(body: unknown, status: number, origin: string, allo
   })
 }
 
-/** ハンドラの答え。_status は HTTP の状態（無ければ 200）で、本文には載せない */
-export interface HandlerResult { _status?: number }
-
-// ハンドラ戻り値の { _status } をHTTPステータスへ変換して返す（本文からは除去）
-export function resultResponse(result: HandlerResult, origin: string, allowedOrigin: string): Response {
-  const status = result._status ?? 200
-  delete result._status
+// ハンドラ戻り値の { _status } をHTTPステータスへ変換して返す（本文からは除去）。
+// 答えの形はハンドラごとに違うので unknown で受ける（_status は HTTP の状態。無ければ 200。null なら JS と同じく投げる）
+export function resultResponse(result: unknown, origin: string, allowedOrigin: string): Response {
+  const status = Number(dotField(result, '_status') ?? 200)
+  if (typeof result === 'object' && result !== null) Reflect.deleteProperty(result, '_status')
   return jsonResponse(result, status, origin, allowedOrigin)
 }
