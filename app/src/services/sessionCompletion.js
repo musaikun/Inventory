@@ -39,7 +39,7 @@ import { utcDateKey } from '../../../shared/dateKey.js'
 export const COMPLETION_STOCK = 'stock'
 export const COMPLETION_ORDER = 'order'
 
-// server 側と同じ正規化・上限（worker/src/constants.js・validate.js の text()）。
+// server 側と同じ正規化・上限（worker/src/constants.ts・validate.js の text()）。
 // **値をずらすと、App が「正常」と判断した payload を server が 400/413 で落とす。**
 // MAX_LINES_PER_REQUEST は D1 の statement 予算から逆算された 500（旧 5,000 ではない）。
 const MAX_INGREDIENT_LEN    = 200

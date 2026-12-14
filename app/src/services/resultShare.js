@@ -22,7 +22,7 @@
 
 /**
  * ゲストが結果を閲覧できる日数。
- * **Worker の `RESULT_WINDOW_DAYS`（worker/src/constants.js）と一致させること。**
+ * **Worker の `RESULT_WINDOW_DAYS`（worker/src/constants.ts）と一致させること。**
  * ここはあくまで画面に残り日数を出すための表示用で、実際の可否はサーバーが決める。
  */
 export const RESULT_WINDOW_DAYS = 3
