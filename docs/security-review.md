@@ -36,8 +36,8 @@ reviewed: 2026-12-14
 | 総当たり | 店舗単位15分（`LOGIN_WINDOW_MS`）5失敗（`LOGIN_MAX_FAILS`）、IP単位15分（`IP_RATE_WINDOW_MS`）30失敗（`IP_MAX_FAILS`）、登録はIP単位1時間（`REGISTER_WINDOW_MS`）5回（`REGISTER_MAX_PER_IP`・成否を問わず）。rate-limit table障害は補助制御としてfail-openだが、認証・店舗存在・host権限のD1照会はfail-closed | [`constants.ts`](../worker/src/constants.ts)、[`rateLimiter.ts`](../worker/src/rateLimiter.ts)、D-015 |
 | HTTP tenant境界 | PIN設定店舗のconfig/inventory/history/room/orders/movementsは同店舗Bearerを要求。sessions/pushはstrict auth。order ownerは事前確認とconditional upsertで越境更新を拒否 | [`index.ts`](../worker/src/index.ts)、[`storeDataRoutes.ts`](../worker/src/storeDataRoutes.ts)、[`storeHandler.ts`](../worker/src/storeHandler.ts) |
 | スタッフの権限 | オーナー・管理者・スタッフ。スタッフは4つのまとまり（在庫管理・タスク管理・データの更新・レポート）のオン・オフ。App と Worker が同じ [`shared/permissions.ts`](../shared/permissions.ts) を読み、店舗データの経路にもかける（D-032）。店の削除はオーナーだけ（D-031） | [`staffHandler.ts`](../worker/src/staffHandler.ts)、[`shared/permissions.ts`](../shared/permissions.ts) |
-| WebSocket | Workerがactive店舗をD1確認してからDOへ転送。join前はping以外を遮断し、PIN設定店舗のhost再発行は同店舗Bearer必須。D1障害・binding欠落は503/auth失敗で閉じる。1接続 2秒に20通まで（`WS_RATE_*`）。`hostToken`・旧形式PINハッシュの比較は時間一定（[`safeCompare.ts`](../worker/src/safeCompare.ts)・CF-001） | [`RoomDO.js`](../worker/src/RoomDO.js)、[`RoomDO.joinAuth.test.js`](../worker/src/RoomDO.joinAuth.test.js) |
-| guest data | 進行中WSのguest configから単価を除去し（キーごと。2026-10-08から金額を見られないスタッフのhostにも）、未参加socketにはbroadcastしない。金額（`money`）の無いスタッフにはHTTPでも単価・在庫金額を返さない。完了後の共有resultはUser判断により単価・小計・合計金額を含む。店舗code + session UUIDのURLを知る人が3日間閲覧できる | [`RoomDO.js`](../worker/src/RoomDO.js)、[`storeHandler.ts`](../worker/src/storeHandler.ts)、`room-url-design.md` |
+| WebSocket | Workerがactive店舗をD1確認してからDOへ転送。join前はping以外を遮断し、PIN設定店舗のhost再発行は同店舗Bearer必須。D1障害・binding欠落は503/auth失敗で閉じる。1接続 2秒に20通まで（`WS_RATE_*`）。`hostToken`・旧形式PINハッシュの比較は時間一定（[`safeCompare.ts`](../worker/src/safeCompare.ts)・CF-001） | [`RoomDO.ts`](../worker/src/RoomDO.ts)、[`RoomDO.joinAuth.test.js`](../worker/src/RoomDO.joinAuth.test.js) |
+| guest data | 進行中WSのguest configから単価を除去し（キーごと。2026-10-08から金額を見られないスタッフのhostにも）、未参加socketにはbroadcastしない。金額（`money`）の無いスタッフにはHTTPでも単価・在庫金額を返さない。完了後の共有resultはUser判断により単価・小計・合計金額を含む。店舗code + session UUIDのURLを知る人が3日間閲覧できる | [`RoomDO.ts`](../worker/src/RoomDO.ts)、[`storeHandler.ts`](../worker/src/storeHandler.ts)、`room-url-design.md` |
 | account削除 | Bearer + PIN + 店舗code + UUID requestId。削除中は通常accessを遮断し、stock/order DOの接続・alarm・storageを破棄後、D1関連data/tokenをbatch削除。匿名receipt/tombstoneは7日 | [account deletion contract](quality-foundation/account-deletion-contract.md)、[`accountDeletion.ts`](../worker/src/accountDeletion.ts) |
 | 店の常時接続 | `StoreFeedDO` は「変わった」の知らせだけを流し、中身を流さない（止めたスタッフがつながったままでも読める物は増えない）。接続は切符（`POST /feed/ticket`）で、トークンを URL に出さない | [`StoreFeedDO.ts`](../worker/src/StoreFeedDO.ts)、[`sync-spec.md`](sync-spec.md) |
 | 記録の信頼性 | 変更は「誰が・いつ・何を・前→後」を追記だけの表に（D-054）。完了した記録はハッシュの鎖で封をし、端末にも控え（D-063）。時刻はサーバー（D-055） | [`changeLog.ts`](../worker/src/changeLog.ts)、[`ledgerSeal.ts`](../worker/src/ledgerSeal.ts)、[`shared/ledgerHash.ts`](../shared/ledgerHash.ts) |
@@ -135,7 +135,7 @@ remote事実は [WEB-001 read-only preflight](quality-foundation/tasks/WEB-001.m
   DO は自分の店舗コード（URLパス由来・Worker で存在検証済み）に対して `verifyAuthToken` で照合する。
   hostToken 一致の再接続は従来どおり高速パス（D1照合なし）。レガシー（PIN未設定）店舗は後方互換で
   従来のトポロジ判定を維持。D1障害時はフェイルオープン（レガシー扱い）で可用性を優先
-- **実装**: `roomConfig.ts`（`canGrantHost`）・`RoomDO.js`（`_isStoreProtected` / `_hostAuthOk` / fetch で店舗コード記録）、
+- **実装**: `roomConfig.ts`（`canGrantHost`）・`roomAuth.ts`（`isStoreProtected` / `hostAuthOk`）・`roomJoin.ts`（ホストの join）・`RoomDO.ts`（fetch で店舗コード記録）、
   `authHandler.ts`（`verifyAuthToken` 分離）、`useSync.js`（ホスト join に `authToken` 同梱）
 - **テスト**: `RoomDO.hostAuth.test.js` — 保護店舗8ケース（認証必須の確認）／レガシー後方互換
 

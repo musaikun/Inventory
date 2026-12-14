@@ -7,7 +7,7 @@
     "shared/ledgerHash.ts",
     "shared/permissions.ts",
     "shared/taskRights.ts",
-    "worker/src/RoomDO.js",
+    "worker/src/RoomDO.ts",
     "worker/src/StoreFeedDO.ts",
     "worker/src/auditSeal.ts",
     "worker/src/authHandler.ts",

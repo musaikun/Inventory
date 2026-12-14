@@ -3,7 +3,7 @@ summary: 同期・競合・オフライン・破棄復元・共有・写真の�
 status: 現行
 covers:
   - app/src/composables/useSync.js
-  - worker/src/RoomDO.js
+  - worker/src/RoomDO.ts
 reviewed: 2026-12-14
 ---
 

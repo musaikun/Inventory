@@ -107,7 +107,7 @@ app/src/
 worker/src/
   index.ts                  # Cloudflare Worker の入口（経路の表。店の経路は store*Routes.ts へ役目ごとに）
   routeTable.ts             # 経路の振り分けと型（上から順に最初に当たった経路・§16-9）
-  RoomDO.js                 # Durable Object（WS・在庫・auditLog）
+  RoomDO.ts                 # Durable Object（WS の受け口・HTTP・寿命。メッセージの処理は room*Msgs.ts・roomJoin.ts、操作ログは roomAudit.ts）
   StoreFeedDO.ts            # 店に1本の常時接続（「変わった」の知らせだけ・SYNC-2）
   storeHandler.ts           # 店舗データ・D1 クエリ（経路の入口。役目ごとのファイルを読み直して出す）
   authHandler.ts            # 店舗認証

@@ -36,7 +36,7 @@ User（2026-11-28・D-044・`enterprise-design.md` §0.7）: 品目の ID と商
 | `import_batch_requests`・`session_completions` | 品目名は持たないが、二重送信の照合値（`fingerprint`）を明細（品目名を含む）から作る。ID へ切り替えると照合値が変わるので、照合値の作り方は名前のまま固定するか版を付ける |
 | `task_templates.data_json`・`checklists` | 品目ではなくチェック項目（**対象外**） |
 
-### 3. 同期（Durable Object `RoomDO.js`）
+### 3. 同期（Durable Object `RoomDO.ts`）
 
 - 棚卸中の在庫 `inventory[ingredient]` が品目名キー（`ingredient` の出現 **43 か所**）。変更履歴（auditLog）の `item`、品目追加・非表示の申請も名前。
 - 古いアプリ（更新前の端末）が名前だけで送ってくる期間がある → サーバーは**名前と ID の両方を受ける**必要がある。
@@ -52,7 +52,7 @@ User（2026-11-28・D-044・`enterprise-design.md` §0.7）: 品目の ID と商
 
 ### 5. Worker
 
-- 品目名を扱う: `RoomDO.js`・`storeHandler.js`・`inventoryLines.ts`・`pastImport.js`・`activityHandler.ts`・`moneyGuard.ts`。
+- 品目名を扱う: `RoomDO.ts`・`storeHandler.js`・`inventoryLines.ts`・`pastImport.js`・`activityHandler.ts`・`moneyGuard.ts`。
 
 ## 方針（案・User 確認待ち）
 
