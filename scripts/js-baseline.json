@@ -298,6 +298,5 @@
   "shared/bugPatterns.mjs",
   "worker/src/RoomDO.js",
   "worker/src/index.js",
-  "worker/src/pastImport.js",
-  "worker/src/storeHandler.js"
+  "worker/src/pastImport.js"
 ]

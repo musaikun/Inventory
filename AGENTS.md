@@ -109,7 +109,7 @@ worker/src/
   routeTable.ts             # 経路の振り分けと型（上から順に最初に当たった経路・§16-9）
   RoomDO.js                 # Durable Object（WS・在庫・auditLog）
   StoreFeedDO.ts            # 店に1本の常時接続（「変わった」の知らせだけ・SYNC-2）
-  storeHandler.js           # 店舗データ・D1 クエリ
+  storeHandler.ts           # 店舗データ・D1 クエリ（経路の入口。役目ごとのファイルを読み直して出す）
   authHandler.ts            # 店舗認証
 shared/                     # App と Worker が同じく読む決まり（写しを2つ持たない）
   permissions.ts            # 権限の名前とまとまり
