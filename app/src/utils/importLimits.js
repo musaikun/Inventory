@@ -1,7 +1,7 @@
 /**
  * 取込の数量・単価の上限（IMPORT-001）。
  *
- * 値の正本は **Worker の `worker/src/constants.js`**（読み取り専用）。ここは同じ契約を
+ * 値の正本は **Worker の `worker/src/constants.ts`**（読み取り専用）。ここは同じ契約を
  * client 側へ写したものであって、App が独自に決める上限ではない。
  *
  * client に上限が無いと、画面のプレビューは「取り込めます」と出したあとに
