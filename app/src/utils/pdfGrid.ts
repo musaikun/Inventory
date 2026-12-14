@@ -29,14 +29,38 @@ import {
   COL_GAP, WIDE_RATIO, DENSE_CELLS, MODAL_MIN, ROW_FACTOR, isNumberish, ROW_KEY,
   readingTokens, joinCell, rowsOf, rowTolOf, headTokensOf, tableBodyTokens,
 } from './pdfGridTokens.js'
+import type { GridCell, GridToken, PdfPage } from './pdfGridTokens.js'
 import { bandsOf, normLayout } from './pdfGridLayout.js'
+import type { GridLayout, LayoutOpts } from './pdfGridLayout.js'
 // 紙の割り方は pdfGridLayout.ts、土台のトークン・見出し・行は pdfGridTokens.ts（REF-001）。画面はここから読む
 export { GRID_MAX, planLayout, detectLayout } from './pdfGridLayout.js'
 
+/** 見出し帯から足す列の位置（値ではなく位置を覚える。レシピに残る） */
+export interface GridHead { x: number, y: number }
+/** 列の範囲 */
+interface ColRange { left: number, right: number }
+/** 段ごと・行ごとのセルと、その行のページ */
+interface PageRow { cells: GridCell[], page: number }
+/** 表の作り方（画面で直した結果をそのままレシピに保存できる数値） */
+export interface TableOpts extends LayoutOpts {
+  rowFactor?: number
+  edges?: readonly number[] | null
+  heads?: readonly GridHead[] | null
+}
+/** 組み上がった表と、その作り方 */
+export interface GridTable {
+  rows: string[][]
+  edges: readonly number[]
+  rowFactor: number
+  sections: number
+  layout: GridLayout
+  heads: GridHead[]
+}
+
 
 /** ページごとの見出し帯の語。画面は1ページ目を出し、値はページごとに読む */
-export function pageHeads(pages, { rowFactor = ROW_FACTOR } = {}) {
-  const out = []
+export function pageHeads(pages: readonly PdfPage[] | null | undefined, { rowFactor = ROW_FACTOR }: { rowFactor?: number } = {}): GridToken[][] {
+  const out: GridToken[][] = []
   for (const page of pages ?? []) {
     const tokens = readingTokens(page)
     out.push(tokens.length ? headTokensOf(tokens, rowTolOf(tokens, rowFactor)) : [])
@@ -54,10 +78,10 @@ const HEAD_SNAP = 30
  * ページごとに読むので、1ページ目=冷凍 / 2ページ目=乾物 のように**分類が混ざらない**
  * （ファイル単位の固定値にすると、ここで使えなくなる）。
  */
-function headValuesOf(pages, heads, rowFactor) {
+function headValuesOf(pages: readonly PdfPage[] | null | undefined, heads: readonly GridHead[], rowFactor: number): string[][] {
   const perPage = pageHeads(pages, { rowFactor })
-  return perPage.map(tokens => (heads ?? []).map(h => {
-    let best = null, bestD = Infinity
+  return perPage.map(tokens => heads.map(h => {
+    let best: GridToken | null = null, bestD = Infinity
     for (const t of tokens) {
       const d = Math.hypot(t.x - h.x, t.y - h.y)
       if (d < bestD) { bestD = d; best = t }
@@ -66,11 +90,12 @@ function headValuesOf(pages, heads, rowFactor) {
   }))
 }
 
-const median = (xs) => {
+const median = (xs: readonly number[]): number => {
   if (!xs.length) return 0
   const a = [...xs].sort((p, q) => p - q)
   const i = a.length >> 1
-  return a.length % 2 ? a[i] : (a[i - 1] + a[i]) / 2
+  // 空でないので a[i] はある。偶数個なら i は1以上
+  return a.length % 2 ? a[i]! : (a[i - 1]! + a[i]!) / 2
 }
 
 /**
@@ -87,30 +112,31 @@ const median = (xs) => {
  * 少し左に来る。そろっている行から「何番目のセルか」で列を作れば、見出しも数字も
  * 同じ列に入る。
  */
-function ordinalColumns(dense) {
-  const count = new Map()
+function ordinalColumns(dense: readonly GridCell[][]): { cols: ColRange[], modal: number } | null {
+  const count = new Map<number, number>()
   for (const cells of dense) count.set(cells.length, (count.get(cells.length) ?? 0) + 1)
   let modal = 0, modalN = 0
   for (const [len, n] of count) if (n > modalN || (n === modalN && len > modal)) { modal = len; modalN = n }
   if (!modal || modalN < Math.max(2, dense.length * MODAL_MIN)) return null
 
-  const lefts  = Array.from({ length: modal }, () => [])
-  const rights = Array.from({ length: modal }, () => [])
+  const lefts: number[][]  = Array.from({ length: modal }, () => [])
+  const rights: number[][] = Array.from({ length: modal }, () => [])
   for (const cells of dense) {
     if (cells.length !== modal) continue
-    cells.forEach((c, i) => { lefts[i].push(c.left); rights[i].push(c.right) })
+    // セルの数は modal なので、どの i も lefts・rights の中
+    cells.forEach((c, i) => { lefts[i]!.push(c.left); rights[i]!.push(c.right) })
   }
   const cols = lefts.map((ls, i) => {
-    const l = median(ls), r = median(rights[i])
+    const l = median(ls), r = median(rights[i]!)
     return { left: l, right: Math.max(l, r) }
   })
   return { cols, modal }
 }
 
 /** 位置だけで列を作る（セル数がそろわない紙の受け皿）。区間が触れていれば同じ列 */
-function geometricColumns(cells, secWidth) {
+function geometricColumns(cells: readonly GridCell[], secWidth: number): ColRange[] {
   const usable = secWidth > 0 ? cells.filter(c => c.right - c.left <= secWidth * WIDE_RATIO) : cells
-  const cols = []
+  const cols: ColRange[] = []
   for (const c of [...usable].sort((a, b) => a.left - b.left)) {
     const last = cols[cols.length - 1]
     if (last && c.left <= last.right + COL_GAP) last.right = Math.max(last.right, c.right)
@@ -127,22 +153,23 @@ function geometricColumns(cells, secWidth) {
  * レシピに残せる（`edges`）。列の区間が重なっていても、中間で切れば右寄せの数字と
  * 左寄せの見出しは同じ側に落ちる。
  */
-export function edgesOfColumns(cols) {
-  const out = []
+export function edgesOfColumns(cols: readonly ColRange[]): number[] {
+  const out: number[] = []
   for (let i = 0; i + 1 < cols.length; i++) {
-    const at = (cols[i].right + cols[i + 1].left) / 2
+    const at = (cols[i]!.right + cols[i + 1]!.left) / 2   // i + 1 < cols.length
     // 必ず左から右へ。列の範囲が重なっている紙で境界が前後すると、
     // `columnAtEdges` の走査が破綻して列がまるごと空になる
-    out.push(out.length && at <= out[out.length - 1] ? out[out.length - 1] : at)
+    const last = out[out.length - 1]
+    out.push(last !== undefined && at <= last ? last : at)
   }
   return out
 }
 
 /** 境界の並びからセルの入る列番号を出す（境界方式。人が直したときはこちらを使う） */
-function columnAtEdges(edges, cell) {
+function columnAtEdges(edges: readonly number[], cell: ColRange): number {
   const mid = (cell.left + cell.right) / 2
   let i = 0
-  while (i < edges.length && mid >= edges[i]) i++
+  while (i < edges.length && mid >= edges[i]!) i++
   return i
 }
 
@@ -157,18 +184,18 @@ function columnAtEdges(edges, cell) {
  * ページのトークンを、段ごと・行ごとのセルに集める（列を決める前の段階）。
  * 表を組むときと、画面で「ここで分ける」と言われたときの両方から呼ぶ。
  */
-function collectCells(pages, layout, rowFactor) {
-  const all = []
+function collectCells(pages: readonly PdfPage[] | null | undefined, layout: GridLayout, rowFactor: number): { all: PageRow[], secWidth: number } {
+  const all: PageRow[] = []
   let secWidth = 0
 
   for (let pi = 0; pi < (pages?.length ?? 0); pi++) {
-    const raw = readingTokens(pages[pi])
+    const raw = readingTokens(pages?.[pi])
     if (!raw.length) continue
     const rowTol = rowTolOf(raw, rowFactor)
     const tokens = tableBodyTokens(raw, rowTol)
     if (!tokens.length) continue
     for (const band of bandsOf(tokens, layout.cols, layout.rows)) {
-      const raw2 = []
+      const raw2: GridToken[] = []
       for (const t of tokens) {
         if (t.x < band.xMin || t.x >= band.xMax) continue
         if (t.y < band.yMin || t.y >= band.yMax) continue
@@ -196,16 +223,20 @@ function collectCells(pages, layout, rowFactor) {
  * 位置を人に指定させるより、紙の上の空白に合わせたほうが速くて外れない。
  * 分けられる空白が無ければ null（画面はボタンを出さない）。
  */
-export function suggestEdge(pages, opts = {}, colIndex = 0) {
+export function suggestEdge(
+  pages: readonly PdfPage[] | null | undefined,
+  opts: LayoutOpts & { rowFactor?: number, edges?: readonly number[] } = {},
+  colIndex = 0,
+): number | null {
   const { rowFactor = ROW_FACTOR, edges = [] } = opts
   const { all } = collectCells(pages, normLayout(opts), rowFactor)
-  const inCol = []
+  const inCol: GridCell[] = []
   for (const { cells } of all) {
     for (const c of cells) if (columnAtEdges(edges, c) === colIndex) inCol.push(c)
   }
   if (inCol.length < 2) return null
   inCol.sort((a, b) => a.left - b.left)
-  let cur = inCol[0].right, bestGap = 0, bestAt = null
+  let cur = inCol[0]!.right, bestGap = 0, bestAt: number | null = null   // 2つ以上ある
   for (const c of inCol.slice(1)) {
     if (c.left > cur) {
       const gap = c.left - cur
@@ -216,7 +247,7 @@ export function suggestEdge(pages, opts = {}, colIndex = 0) {
   return bestGap >= COL_GAP ? bestAt : null
 }
 
-export function pdfPagesToRows(pages, opts) {
+export function pdfPagesToRows(pages: readonly PdfPage[] | null | undefined, opts?: TableOpts): string[][] {
   return pdfPagesToTable(pages, opts).rows
 }
 
@@ -227,30 +258,29 @@ export function pdfPagesToRows(pages, opts) {
  * そのままレシピに保存できる。専用の解析を持たない見知らぬ帳票では、一度で正しく
  * 組み上がる前提を置かない ── 人が画面で直し、その直し方が次回に効くことを前提にする。
  *
- * @param {Array<{tokens: Array<{text,x,y,w,h}>, rotate: number}>} pages `parsePdfFile` が返すページ
- * @param {{layout?: {cols:number,rows:number}, sections?: number, rowFactor?: number, edges?: number[]}} opts
+ * pages = `parsePdfFile` が返すページ
+ * opts:
  *   layout    = 紙の割り方（横×縦）。人が答えた枚数から `planLayout` が決める
  *   sections  = 横の段の数（`layout` の無い古いレシピ向け。横だけを意味する）
  *   rowFactor = 行としてまとめる高さ（文字の高さに対する倍率）
  *   edges     = 列の境界（段の原点からの相対x）。人が直したときだけ入る
  *   heads     = 見出し帯から足す列の**位置**（値ではなく位置を覚える）
- * @returns {{rows, edges, rowFactor, sections, layout, heads}}
  */
-export function pdfPagesToTable(pages, opts = {}) {
+export function pdfPagesToTable(pages: readonly PdfPage[] | null | undefined, opts: TableOpts = {}): GridTable {
   const { rowFactor = ROW_FACTOR, edges = null } = opts
   const layout = normLayout(opts)
-  const heads = Array.isArray(opts.heads) ? opts.heads : []
+  const heads: readonly GridHead[] = Array.isArray(opts.heads) ? opts.heads : []
   const { all, secWidth } = collectCells(pages, layout, rowFactor)
 
   // 見出しから足す列は、紙の列をぜんぶ決めたあとで右端に足す。
   // ページごとに値が違うので、行ごとに由来のページを見て入れる。
   const headVals = heads.length ? headValuesOf(pages, heads, rowFactor) : []
-  const withHeads = (rows, rowPages) => {
+  const withHeads = (rows: string[][], rowPages: readonly number[]): string[][] => {
     if (!heads.length) return rows
     const blank = heads.map(() => '')
-    return rows.map((r, i) => [...r, ...(headVals[rowPages[i]] ?? blank)])
+    return rows.map((r, i) => [...r, ...(headVals[rowPages[i]!] ?? blank)])   // 行とページは同じ数
   }
-  const made = (rows, rowPages, eg) => ({
+  const made = (rows: string[][], rowPages: readonly number[], eg: readonly number[]): GridTable => ({
     rows: withHeads(rows, rowPages), edges: eg,
     rowFactor, sections: layout.cols, layout, heads: heads.map(h => ({ ...h })),
   })
@@ -260,12 +290,12 @@ export function pdfPagesToTable(pages, opts = {}) {
   // 人が境界を直していればそれが正。直していなければ自動で列を決める
   if (Array.isArray(edges) && edges.length) {
     const width = edges.length + 1
-    const rows = [], rowPages = []
+    const rows: string[][] = [], rowPages: number[] = []
     for (const { cells, page } of all) {
-      const row = new Array(width).fill('')
+      const row = new Array<string>(width).fill('')
       for (const c of cells) {
         const i = columnAtEdges(edges, c)
-        row[i] = joinCell(row[i], c.text)
+        row[i] = joinCell(row[i] ?? '', c.text)   // i は境界の数まで＝width の中（'' で埋めてある）
       }
       if (row.some(v => v !== '')) { rows.push(row); rowPages.push(page) }
     }
@@ -303,7 +333,7 @@ export function pdfPagesToTable(pages, opts = {}) {
    * 「数字の無い行はぜんぶ見出し」にはしない ── 数字が隣へ押し出された壊れた行まで
    * 並び順で入れてしまい、直したかったずれがそのまま残る。
    */
-  let headerKey = null
+  let headerKey: string | null = null
   for (const { cells } of all) {
     if (cells.length && !cells.some(c => isNumberish(c.text))) {
       headerKey = cells.map(c => c.text).join(ROW_KEY)
@@ -311,25 +341,27 @@ export function pdfPagesToTable(pages, opts = {}) {
     }
   }
 
-  const out = [], outPages = []
+  const out: string[][] = [], outPages: number[] = []
   for (const { cells, page } of all) {
-    const row = new Array(cols.length).fill('')
+    const row = new Array<string>(cols.length).fill('')
     const isHeaderRow = headerKey !== null && cells.length === cols.length &&
       cells.map(c => c.text).join(ROW_KEY) === headerKey
     const at = isHeaderRow
       ? cells.map((_, i) => i)
       : cells.map(c => columnAtEdges(posEdges, c))
     cells.forEach((c, i) => {
-      row[at[i]] = joinCell(row[at[i]], c.text)
+      const k = at[i]!   // at はセルと同じ数
+      row[k] = joinCell(row[k] ?? '', c.text)
     })
     if (row.some(v => v !== '')) { out.push(row); outPages.push(page) }
   }
 
   // 空の列を落とし、残った列から境界を作る（この境界が画面での直しの出発点になる）
-  const keep = []
+  const keep: number[] = []
   for (let i = 0; i < cols.length; i++) if (out.some(r => r[i] !== '')) keep.push(i)
-  const rows = keep.length === cols.length ? out : out.map(r => keep.map(i => r[i]))
-  return made(rows, outPages, edgesOfColumns(keep.map(i => cols[i])))
+  // keep の番号はどれも列の中（行は列の数で作ってある）
+  const rows = keep.length === cols.length ? out : out.map(r => keep.map(i => r[i]!))
+  return made(rows, outPages, edgesOfColumns(keep.map(i => cols[i]!)))
 }
 
 /**
@@ -351,21 +383,19 @@ export function pdfPagesToTable(pages, opts = {}) {
  * 紙では同じ見出しが何度も出るため。「数字を持たない行はぜんぶ見出し」にはしない。
  * 数字がまるごと隣へ押し出された行こそが、いちばん見つけたいずれだから。
  *
- * @param {string[][]} rows
- * @param {{ignoreRight?: number}} [opts] ignoreRight = 右端から見ない列の数（見出しから足した列）
- * @returns {number[]} 行番号（0始まり）
+ * ignoreRight = 右端から見ない列の数（見出しから足した列）。返すのは行番号（0始まり）
  */
-export function oddRowIndexes(rows, { ignoreRight = 0 } = {}) {
+export function oddRowIndexes(rows: readonly (readonly unknown[])[] | null | undefined, { ignoreRight = 0 }: { ignoreRight?: number } = {}): number[] {
   const list = rows ?? []
   if (list.length < 3) return []
   const width = Math.max(0, list.reduce((n, r) => Math.max(n, r.length), 0) - ignoreRight)
   if (width < 2) return []
 
   const body = list.map(r => r.slice(0, width))
-  const filledOf = (r) => r.filter(v => v !== '' && v != null).length
+  const filledOf = (r: readonly unknown[]): number => r.filter(v => v !== '' && v != null).length
 
   // 値の入っているセルの数の多数派。見出しの行も同じ数なので一緒に数えてよい
-  const count = new Map()
+  const count = new Map<number, number>()
   for (const r of body) {
     const n = filledOf(r)
     if (n) count.set(n, (count.get(n) ?? 0) + 1)
@@ -375,7 +405,7 @@ export function oddRowIndexes(rows, { ignoreRight = 0 } = {}) {
 
   // いつも数字の列。そろっている行のうち、数字を持つ行（＝データの行）だけで見る
   const dataRows = body.filter(r => filledOf(r) === modal && r.some(isNumberish))
-  const numericCol = []
+  const numericCol: boolean[] = []
   for (let c = 0; c < width; c++) {
     let filled = 0, num = 0
     for (const r of dataRows) {
@@ -388,12 +418,12 @@ export function oddRowIndexes(rows, { ignoreRight = 0 } = {}) {
 
   // 見出しの行。数字を1つも持たない最初の行と、それと同じ並びの行（段組みの再掲）
   const KEY = ROW_KEY
-  let headerKey = null
+  let headerKey: string | null = null
   for (const r of body) {
     if (filledOf(r) > 0 && !r.some(isNumberish)) { headerKey = r.join(KEY); break }
   }
 
-  const out = []
+  const out: number[] = []
   body.forEach((r, i) => {
     const n = filledOf(r)
     if (!n) return
@@ -405,7 +435,7 @@ export function oddRowIndexes(rows, { ignoreRight = 0 } = {}) {
 }
 
 /** 組み直した表をCSVテキストにする。以降は CSV・Excel とまったく同じ経路を通る。 */
-export function rowsToCsv(rows) {
+export function rowsToCsv(rows: readonly (readonly unknown[])[] | null | undefined): string {
   return (rows ?? []).map(r => toCSVRow(r)).join('\r\n')
 }
 
