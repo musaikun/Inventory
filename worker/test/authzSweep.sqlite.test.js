@@ -100,6 +100,7 @@ const DENY = [
   ['GET', '/store/*/ai-keys', `${S}/ai-keys`],
   ['POST', '/store/*/ai-keys', `${S}/ai-keys`],
   ['POST', '/store/*/ai-keys/*/revoke', `${S}/ai-keys/aik_0000000000000001/revoke`],
+  ['POST', '/store/*/ai-keys/*/scopes', `${S}/ai-keys/aik_0000000000000001/scopes`],
   ['GET', '/store/*/ai-connect/*', `${S}/ai-connect/oar_0123456789abcdef0123456789abcdef`],
   ['POST', '/store/*/ai-connect/*', `${S}/ai-connect/oar_0123456789abcdef0123456789abcdef`],
 ]

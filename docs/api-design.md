@@ -76,7 +76,7 @@ requestIdだけのreceiptは7日（`ACCOUNT_DELETION_RETENTION_MS`）保持し�
 | Method / path | 主なbody / response | Auth |
 |---|---|---|
 | `GET/PUT /store/:code/config` | 品目・辞書・価格等の設定JSON。保存後の塊（品目ごとの行へ分けた店では表を除いた残り）は1.5 MB（`MAX_CONFIG_BYTES`）、本文と組み立てた設定全体は3 MB（`MAX_CONFIG_TOTAL_BYTES`）まで。超えると413 `config_too_large`（`bytes`・`limit`。CAP-001）。品目ごとの表と`items`は`store_config_items`に品目ごとの行で置くことがある（`CONFIG_SPLIT`・D-059）。GETは今と同じ形に組み立てて返し、行へ分けた店では`_split: true`を付ける。品目の ID の表 `itemIds`（名前 → ID）は前の値に重ねて保存し、送らない古い端末の保存でも消さない（ITEM-001）。品目ごとのまとまり `items`（ID → 名前・単位・単価…）も持つ（移行中は表が正で、端末が保存のたびに作り直す・ITEM-001 I-4b）。金額を見られない人への応答と、その人の保存では `items` ごと落とす。GETは版`_version`を付ける（migration 0041）。PUT（丸ごと・古い端末）も版を進める | soft |
-| `GET /store/:code/changes` | 変更の記録（`change_log`・追記だけ）。業務・品目と設定・チェック表・スタッフの「誰が・いつ・何を・前→後」。保存の道（tasks・mark・config・config/patch・checklists・staff の操作、棚卸・発注の完了と再開・入出庫・チェック表の✓＝REC-001 段2）がサーバーの時刻で書く。書けなくても保存は止めない（AUDIT-001・D-054） | soft |
+| `GET /store/:code/changes` | 変更の記録（`change_log`・追記だけ）。業務・品目と設定・チェック表・スタッフの「誰が・いつ・何を・前→後」。保存の道（tasks・mark・config・config/patch・checklists・staff の操作、棚卸・発注の完了と再開・入出庫・チェック表の✓＝REC-001 段2、AI の許可の変更）がサーバーの時刻で書く。スタッフと AI の許可（`ai_key`）の記録は管理者だけに返す。書けなくても保存は止めない（AUDIT-001・D-054） | soft |
 | `POST /store/:code/config/patch` | 変えたところだけ（`{ _patch: { keys, maps, lists }, _base }`・`shared/configPatch.ts`）。今の設定に重ね、版を進める（読んだ版のままのときだけ書く）。`_base`が前の版でなければ重ねた`config`を返す。権限・金額の規則はPUTと同じ（SYNC-1b・D-053）。上限はPUTと同じ（413 `config_too_large`） | soft |
 | `GET/PUT /store/:code/inventory` | 進行中在庫JSON。PUTは1 MB（UTF-8 byte）guard。読んだ版のままのときだけ書き、重なれば重ね直す（4回でだめなら409 `inventory_busy`・CLOCK-001） | soft |
 | `POST /store/:code/images` | `multipart/form-data`の`thumb`（64 KiB以下）と`full`（700 KiB以下）をJPEG/WebPとして検証し、非公開R2へ保存して128-bit乱数の`id`を返す | strict同store Bearer |
@@ -300,6 +300,7 @@ AI（Claude など）から店を読み、やることと品目を足す入口�
 | `GET /store/:code/ai-keys` | 鍵の一覧（`{ keys: [{ id, name, scopes, createdAt, createdBy, lastUsedAt, revokedAt }] }`。鍵そのもの・ハッシュは返さない） | 管理者（オーナーを含む） |
 | `POST /store/:code/ai-keys` | 発行（16 KiB以下・`{ name, scopes[] }`）。応答の `key` はこのときだけ。生きている鍵は店に5つまで（`MAX_AI_KEYS_PER_STORE`）で、超えると409 | 管理者（オーナーを含む） |
 | `POST /store/:code/ai-keys/:aik_id/revoke` | 取り消し（すぐ通らなくなる。行は記録の「誰が」のために残す） | 管理者（オーナーを含む） |
+| `POST /store/:code/ai-keys/:aik_id/scopes` | 許可を変える（`{ scopes[] }`・read は常に入る）。手で作った鍵も OAuth でつないだ AI も同じ。入口は呼ばれるたびに許可を読むので、狭めると今のトークンにもすぐ効き、広げるのもつなぎ直しなしで効く。`{ ok, scopes, changed }`。並びでなければ400、外した接続は409。変えたときだけ記録帳に `ai_key`・`scopes`（変えた人と前後）を足す（管理者だけが読める） | 管理者（オーナーを含む） |
 | `POST /mcp` | MCP（Streamable HTTP・状態なし）。JSON-RPC を1つ受けて JSON で1つ返す（通知は202）。方法は `initialize`・`ping`・`tools/list`・`tools/call`。鍵が無い・違う・取り消し済み・切れたトークンは401（`WWW-Authenticate: Bearer resource_metadata="…/.well-known/oauth-protected-resource"`）、回数の上限は429（`Retry-After`）、本文は256KB（`MAX_MCP_BODY_BYTES`）まで（超えたら413）。知らない `MCP-Protocol-Version` は400（受ける版は 2025-11-25・2025-06-18・2025-03-26）。道具はあるが鍵の許可に無いときは403（`WWW-Authenticate: Bearer error="insufficient_scope", scope="…"`。AI がつなぎ直して許可を足せる）。誤りの `error.data.next` に AI が次にすることを入れる | AI 用の鍵 `Authorization: Bearer pak_…` か `pat_…`（ログインのトークンは401） |
 | `GET /mcp` | 405（サーバーからの SSE は出さない） | 不要 |
 | `GET /store/:code/ai-connect/:oar_id` | 「許可する」画面に出すもの（`{ clientName, redirectHost, scopes, trust, knownAs }`。`clientName` は相手の名乗り、`trust` は戻り先で見分けた `known`（Claude・ChatGPT の公式）・`local`（手元のアプリ）・`unknown`）。切れた・使った依頼は404 | 管理者（オーナーを含む） |

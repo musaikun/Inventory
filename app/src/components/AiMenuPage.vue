@@ -5,7 +5,7 @@ import { onMounted, ref } from 'vue'
 import { isAdmin } from '../composables/useAuth.js'
 import { useEscapeKey } from '../composables/useEscapeKey.js'
 import { askConfirm } from '../composables/askConfirm.js'
-import { MCP_URL, listConnectedAis, disconnectAi } from '../composables/aiMenu.js'
+import { MCP_URL, listConnectedAis, disconnectAi, updateAiScopes } from '../composables/aiMenu.js'
 import type { ConnectedAi } from '../composables/aiMenu.js'
 
 const emit = defineEmits<{ close: [] }>()
@@ -35,6 +35,23 @@ async function copyUrl() {
 async function remove(a: ConnectedAi) {
   if (!await askConfirm({ title: `${a.name} を外しますか？`, body: 'この AI は、すぐにこの店の pantops を使えなくなります。', ok: '外す', danger: true })) return
   try { await disconnectAi(a.id); await load() } catch (e) { error.value = e instanceof Error ? e.message : '外せませんでした' }
+}
+
+// 許可を変える（User 2026-12-15「接続したAIの権限をpantopsがわで後から変更できるようにしたい」）。読むは常に入る
+const EDITABLE = ['tasks.add', 'items.add', 'stock.in', 'money'] as const
+const editing = ref('')
+const picked = ref<string[]>([])
+const saving = ref(false)
+function toggleEdit(a: ConnectedAi) {
+  if (editing.value === a.id) { editing.value = ''; return }
+  editing.value = a.id
+  picked.value = a.scopes.filter(s => s !== 'read')
+}
+async function saveScopes(a: ConnectedAi) {
+  saving.value = true
+  error.value = ''
+  try { await updateAiScopes(a.id, ['read', ...picked.value]); editing.value = ''; await load() } catch (e) { error.value = e instanceof Error ? e.message : '変えられませんでした' }
+  saving.value = false
 }
 
 const dayLabel = (iso: string | null): string => (iso ? `${new Date(iso).getMonth() + 1}/${new Date(iso).getDate()}` : 'まだ')
@@ -72,7 +89,7 @@ const dayLabel = (iso: string | null): string => (iso ? `${new Date(iso).getMont
 
       <section class="am-card">
         <h3>つないでいる AI</h3>
-        <p v-if="!isAdmin" class="am-note">つなぐ・外すのは管理者です。</p>
+        <p v-if="!isAdmin" class="am-note">つなぐ・許可を変える・外すのは管理者です。</p>
         <template v-else>
           <p v-if="loading" class="am-note">読み込んでいます…</p>
           <p v-else-if="!ais.length" class="am-note">まだありません。</p>
@@ -81,7 +98,13 @@ const dayLabel = (iso: string | null): string => (iso ? `${new Date(iso).getMont
               <b>{{ a.name }}</b>
               <small>{{ a.scopes.map(s => SCOPE_LABEL[s] ?? s).join('・') }} ／ 最後に使った日 {{ dayLabel(a.lastUsedAt) }}</small>
             </div>
+            <button type="button" class="am-edit" @click="toggleEdit(a)">許可</button>
             <button type="button" class="am-off" @click="remove(a)">外す</button>
+          </div>
+          <div v-if="editing === a.id" class="am-scopes">
+            <p class="am-note">読むことは常に許します。印を外すと、その AI はすぐ使えなくなります。足したものは、AI の新しい会話から使えます。</p>
+            <label v-for="s in EDITABLE" :key="s"><input v-model="picked" type="checkbox" :value="s" /> {{ SCOPE_LABEL[s] }}</label>
+            <button type="button" class="am-copy" :disabled="saving" @click="saveScopes(a)">{{ saving ? '保存しています…' : '保存する' }}</button>
           </div>
         </template>
         <p v-if="error" class="am-err" role="alert">{{ error }}</p>
@@ -115,4 +138,7 @@ const dayLabel = (iso: string | null): string => (iso ? `${new Date(iso).getMont
 .am-tx small { font-size: 12px; color: #4c6a72; }
 .am-off { flex: none; min-height: 36px; padding: 0 12px; border: 1.5px solid #fecaca; border-radius: 10px; background: #fff; color: #b91c1c; font: inherit; font-size: 13px; font-weight: 800; cursor: pointer; }
 .am-err { margin: 8px 0 0; font-size: 13px; color: #b91c1c; }
+.am-edit { flex: none; min-height: 36px; padding: 0 12px; border: 1px solid #b9d6de; border-radius: 10px; background: #fff; color: var(--primary, #0e7490); font: inherit; font-size: 13px; font-weight: 800; cursor: pointer; }
+.am-scopes { display: grid; gap: 8px; padding: 10px 4px 12px; border-bottom: 1px solid #e3eef1; }
+.am-scopes label { display: flex; align-items: center; gap: 8px; font-size: 14px; }
 </style>

@@ -244,7 +244,7 @@ export async function handleChangeLogGet(
   // 操作ログの指紋（REC-004）は封のための行。人が読む一覧には出さない
   where.push("action <> 'seal'")
   if (!who.admin) {
-    where.push("target <> 'staff'")
+    where.push("target NOT IN ('staff', 'ai_key')")   // スタッフと AI の許可の記録は管理者だけ
     // 「管理者だけ」のやることの記録も管理者だけ
     where.push("NOT (target = 'task' AND target_id IN (SELECT id FROM tasks WHERE shop_code = ? AND visibility = 'admins'))")
     binds.push(code)

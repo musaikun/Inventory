@@ -1,5 +1,5 @@
 // メニューの「AI とつなぐ」（User 2026-12-15「メニュー画面にMCPを入れてくれる？設定とかにはせず、メニューにおいてあぴーるしたい」）。
-// メニューの1枚と、開く画面（components/AiMenuPage.vue）の通信。つないだ AI の一覧・取り消しは管理者以上（worker/src/storeAiKeyRoutes.ts）
+// メニューの1枚と、開く画面（components/AiMenuPage.vue）の通信。つないだ AI の一覧・許可の変更・取り消しは管理者以上（worker/src/storeAiKeyRoutes.ts）
 import { ref, computed } from 'vue'
 import { apiFetch, HTTP_BASE } from '../utils/api.js'
 import { shopCode } from './storeShopCode.js'
@@ -56,4 +56,9 @@ export async function listConnectedAis(): Promise<ConnectedAi[]> {
 /** つないだ AI を外す（その AI はすぐ使えなくなる） */
 export async function disconnectAi(id: string): Promise<void> {
   await apiFetch(`/store/${shopCode.value}/ai-keys/${id}/revoke`, { method: 'POST' })
+}
+
+/** つないだ AI の許可を変える（read は常に入る）。狭めても広げても、その AI に次の呼び出しから効く */
+export async function updateAiScopes(id: string, scopes: string[]): Promise<void> {
+  await apiFetch(`/store/${shopCode.value}/ai-keys/${id}/scopes`, { method: 'POST', body: JSON.stringify({ scopes }) })
 }
