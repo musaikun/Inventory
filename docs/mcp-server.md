@@ -130,7 +130,7 @@ User の言葉（2026-12-15）「Pantopsがわの反応もAIがしっかりわ�
 - 流れ: dryRun で試す → invalid を自分で直して試し直す → invalid が無くなったら利用者に見せ、`dryRun: false` で登録する（利用者がもう「登録して」と頼んでいるならそのまま）。
 - 道具の誤り（`isError: true`）: 文に「次にすること」を付け、`structuredContent` に `{ error, next, …直す材料 }` を入れる。
 - 入口の誤り（JSON-RPC の `error.data.next`）: 鍵が通らない401（つなぎ直す・鍵を作り直す。`WWW-Authenticate` から自分でつなぎ直せる）、
-  回数の上限429（待つ秒数 `retryAfterSeconds` と `Retry-After`）、本文が大きすぎる413（分けて送る）、不明な道具（tools/list で確かめる・許可はつなぎ直しで足す）。
+  回数の上限429（待つ秒数 `retryAfterSeconds` と `Retry-After`）、本文が大きすぎる413（分けて送る）、不明な道具（tools/list で確かめる）、許可が足りない403（管理者がメニューで印を付ける・つなぎ直し不要）。
 - 300行の上限: 道具の入力は1〜300行（`MAX_ROWS`）。読む道具は300行を超えると `truncated: true`。
 - プランの上限: 今はどこにも無い。無料枠の品目150（`app/src/utils/planLimits.js` の `FREE_ITEM_LIMIT`）は 2026-08-30 から効かせておらず、サーバーも強制していない。
   料金案（User 2026-12-13）の「無料は品目50まで」はまだ実装していないので、AI に「あと何品目足せるか」は返さない。上限を入れるときは、足す道具の結果に「あと何件」を返す。
@@ -152,7 +152,7 @@ User の言葉（2026-12-15）「Muse　チャットgpt dot / Claude duet がひ
 - CIMD（URL をクライアント ID にする形・MCP の認可 2025-11-25 で先に試す形）: `client_id` が https の URL なら、その説明の JSON を取り寄せ、
   中の `client_id` が URL と同じで戻り先が決まりに合えば、登録なしで許可へ進む（`oauthCimd.ts`）。登録（DCR）も残す。
 - 許す範囲: AI が求めた範囲のうち、管理者が印を付けたものだけ（求めた以上はサーバーで切る）。印は最初は外れていて、読むだけが既定。
-  道具はあるが許可に無いときは 403 と `WWW-Authenticate: Bearer error="insufficient_scope", scope="…"` で、AI がつなぎ直して足せる。
+  道具はあるが許可に無いときは 403 と `WWW-Authenticate: Bearer error="insufficient_scope", scope="…"`。本文の `next` は「管理者がメニューで印を付ける（つなぎ直し不要）」。
 - 取り消し: AI のアプリが `POST /oauth/revoke` でトークンを返せる（リフレッシュトークンなら接続ごと）。
   使い終えたリフレッシュトークンが60秒（`OAUTH_REFRESH_REUSE_GRACE_MS`）より後にまた来たら、盗まれた見込みとして接続を止める。
 - 版: 2025-11-25・2025-06-18・2025-03-26。`MCP-Protocol-Version` が知らない版なら 400。
@@ -160,7 +160,11 @@ User の言葉（2026-12-15）「Muse　チャットgpt dot / Claude duet がひ
   「つないでいる AI」で、管理者が AI ごとに「許可」を開き、印を付け外しして保存する（`POST /store/:code/ai-keys/:id/scopes`・`aiKeyScopes.ts`）。
   手で作った鍵も OAuth でつないだ AI も同じ。入口は呼ばれるたびに許可を読むので、**狭めると今のアクセストークンにもすぐ効き**、
   リフレッシュで取り直したトークンも狭いまま（トークンを止めずに済む）。**広げるのもつなぎ直しなしでそのまま効かせる**:
-  許可を決めるのはもともと店の管理者で、つなぎ直しは利用者の手を増やすだけのため。AI の側は次に道具の一覧を読んだとき（多くは新しい会話）に見える。
+  許可を決めるのはもともと店の管理者で、つなぎ直しは利用者の手を増やすだけのため。
+  そのため **`tools/list` は許可に関わらず全部の道具を返す**（2026-12-15 に変更。以前は許可のある道具だけ）。AI のクライアントは道具の一覧を覚えて使い回し、
+  このサーバーは状態なしで `notifications/tools/list_changed` を送れない（`listChanged: false`）ため、許可で一覧を変えると広げても道具が増えなかった。
+  使えるかは呼んだときに見る（無ければ上の 403）。読む以外の道具の説明には要る許可を書き、今の許可は `get_store` の `scopes` で分かる。
+  ただし道具の中身（新しい道具・新しい引数）が変わったときは、AI 側で一覧を読み直す必要がある（ChatGPT は設定のアプリの画面で更新、Claude は新しい会話）。
   変えたことは記録帳に `ai_key`・`scopes`（変えた人・前と後）で残り、管理者だけが読める。
 - 無才君の接続チェックリストと照らした結果は [mcp-connect-checklist.md](mcp-connect-checklist.md)。
 
@@ -252,4 +256,4 @@ User の言葉（2026-12-15）「pantopsのurlに私の名前が入っている�
 
 1. Actions の `Production Backend` を branch=develop・step=preflight で押す（新しい migration は無い）
 2. step=apply・confirm=`APPLY-PRODUCTION` で押す（本番 Worker → 同じ commit の画面）
-3. Claude・ChatGPT のコネクタをつなぎ直す（新しいまとまり `items.add`・`stock.in` を選ぶため）
+3. AI 側で道具の一覧を読み直す（ChatGPT は設定 → アプリ → pantops で更新、Claude は新しい会話）。許可はメニュー「AI とつなぐ」で足せるので、つなぎ直しは要らない
