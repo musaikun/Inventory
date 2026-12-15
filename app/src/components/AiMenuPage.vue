@@ -93,19 +93,21 @@ const dayLabel = (iso: string | null): string => (iso ? `${new Date(iso).getMont
         <template v-else>
           <p v-if="loading" class="am-note">読み込んでいます…</p>
           <p v-else-if="!ais.length" class="am-note">まだありません。</p>
-          <div v-for="a in ais" :key="a.id" class="am-row">
-            <div class="am-tx">
-              <b>{{ a.name }}</b>
-              <small>{{ a.scopes.map(s => SCOPE_LABEL[s] ?? s).join('・') }} ／ 最後に使った日 {{ dayLabel(a.lastUsedAt) }}</small>
+          <template v-for="a in ais" :key="a.id">
+            <div class="am-row">
+              <div class="am-tx">
+                <b>{{ a.name }}</b>
+                <small>{{ a.scopes.map(s => SCOPE_LABEL[s] ?? s).join('・') }} ／ 最後に使った日 {{ dayLabel(a.lastUsedAt) }}</small>
+              </div>
+              <button type="button" class="am-edit" @click="toggleEdit(a)">許可</button>
+              <button type="button" class="am-off" @click="remove(a)">外す</button>
             </div>
-            <button type="button" class="am-edit" @click="toggleEdit(a)">許可</button>
-            <button type="button" class="am-off" @click="remove(a)">外す</button>
-          </div>
-          <div v-if="editing === a.id" class="am-scopes">
-            <p class="am-note">読むことは常に許します。印を外すと、その AI はすぐ使えなくなります。足したものは、AI の新しい会話から使えます。</p>
-            <label v-for="s in EDITABLE" :key="s"><input v-model="picked" type="checkbox" :value="s" /> {{ SCOPE_LABEL[s] }}</label>
-            <button type="button" class="am-copy" :disabled="saving" @click="saveScopes(a)">{{ saving ? '保存しています…' : '保存する' }}</button>
-          </div>
+            <div v-if="editing === a.id" class="am-scopes">
+              <p class="am-note">読むことは常に許します。印を外すと、その AI はすぐ使えなくなります。足したものは、AI の新しい会話から使えます。</p>
+              <label v-for="s in EDITABLE" :key="s"><input v-model="picked" type="checkbox" :value="s" /> {{ SCOPE_LABEL[s] }}</label>
+              <button type="button" class="am-copy" :disabled="saving" @click="saveScopes(a)">{{ saving ? '保存しています…' : '保存する' }}</button>
+            </div>
+          </template>
         </template>
         <p v-if="error" class="am-err" role="alert">{{ error }}</p>
       </section>
