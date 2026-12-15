@@ -6,6 +6,8 @@ import { createHash } from 'node:crypto'
 import { createD1 } from './d1Harness.js'
 import worker from '../src/index.js'
 import { redirectMatches, validRedirectUri, consentAppUrl, cleanupOAuth, OAUTH_ACCESS_TTL_S } from '../src/oauth.js'
+import { clientTrust } from '../src/oauthTrust.js'
+import { OAUTH_REGISTER_MAX_PER_IP, MAX_SMALL_BODY_BYTES } from '../src/constants.js'
 
 const A = 'SHOPAA'
 const ORIGIN = 'https://w.test'
@@ -102,7 +104,7 @@ describe('許可の入口と「許可する」画面', () => {
     expect(res.status).toBe(302)
     expect(res.headers.get('Location')).toMatch(/^https:\/\/app\.test\/\?ai-connect=oar_[0-9a-f]{32}$/)
     const view = await (await t.call('GET', `/store/${A}/ai-connect/${t.reqId(res)}`, { token: t.owner })).json()
-    expect(view).toEqual({ clientName: 'Claude', redirectHost: 'claude.ai', scopes: ['read', 'tasks.add'] })
+    expect(view).toEqual({ clientName: 'Claude', redirectHost: 'claude.ai', scopes: ['read', 'tasks.add'], trust: 'known', knownAs: 'Claude' })
   })
 
   it('知らないアプリ・登録と違う戻り先には戻らない（400）。PKCE が無ければ戻り先へエラーを返す', async () => {
@@ -233,5 +235,47 @@ describe('トークン', () => {
     expect(t.h.rows('SELECT client_id FROM oauth_clients')).toHaveLength(1)
     expect(t.h.rows('SELECT * FROM oauth_tokens')).toHaveLength(0)
     expect(t.h.rows('SELECT * FROM oauth_requests')).toHaveLength(0)
+  })
+})
+
+describe('名乗りの偽物と登録の量（User 2026-12-15「1と2を直して」）', () => {
+  it('戻り先で AI を見分ける: 公式の Claude・ChatGPT だけ確か、手元のアプリは local、ほかは unknown', () => {
+    expect(clientTrust(CB)).toEqual({ trust: 'known', knownAs: 'Claude' })
+    expect(clientTrust('https://chatgpt.com/connector_platform_oauth_redirect')).toEqual({ trust: 'known', knownAs: 'ChatGPT' })
+    expect(clientTrust('https://chatgpt.com/connector/oauth/abc_123')).toEqual({ trust: 'known', knownAs: 'ChatGPT' })
+    expect(clientTrust('http://localhost:3118/callback')).toEqual({ trust: 'local', knownAs: null })
+    for (const bad of ['https://chatgpt.com.evil.test/connector_platform_oauth_redirect', 'https://claude.ai/other', 'https://claude.ai:8443/api/mcp/auth_callback', 'https://claude.ai/api/mcp/auth_callback?x=1', 'https://evil.test/cb', 'not a url']) {
+      expect(clientTrust(bad), bad).toEqual({ trust: 'unknown', knownAs: null })
+    }
+  })
+
+  it('「ChatGPT」と名乗っても、戻り先が公式でなければ許可の画面は unknown（名乗りの名前とは別に出す）', async () => {
+    const t = setup()
+    const fake = await t.register(['https://evil.test/cb'], 'ChatGPT')
+    const id = t.reqId(await t.authorize(fake.client_id, { redirect_uri: 'https://evil.test/cb' }))
+    const view = await (await t.call('GET', `/store/${A}/ai-connect/${id}`, { token: t.owner })).json()
+    expect(view).toMatchObject({ clientName: 'ChatGPT', redirectHost: 'evil.test', trust: 'unknown', knownAs: null })
+    const real = await t.register()
+    const id2 = t.reqId(await t.authorize(real.client_id))
+    expect(await (await t.call('GET', `/store/${A}/ai-connect/${id2}`, { token: t.owner })).json()).toMatchObject({ trust: 'known', knownAs: 'Claude' })
+  })
+
+  it('登録は IP ごとに1時間 OAUTH_REGISTER_MAX_PER_IP 回まで（成否を問わず数える）。ほかの IP は通る', async () => {
+    const t = setup()
+    for (let i = 0; i < OAUTH_REGISTER_MAX_PER_IP; i++) {
+      expect((await t.call('POST', '/oauth/register', { body: i % 2 ? {} : { client_name: 'Claude', redirect_uris: [CB] } })).status).not.toBe(429)
+    }
+    const over = await t.call('POST', '/oauth/register', { body: { client_name: 'Claude', redirect_uris: [CB] } })
+    expect(over.status).toBe(429)
+    expect((await over.json()).error).toBe('too_many_requests')
+    const other = await t.call('POST', '/oauth/register', { body: { client_name: 'Claude', redirect_uris: [CB] }, headers: { 'CF-Connecting-IP': '198.51.100.7' } })
+    expect(other.status).toBe(201)
+  })
+
+  it('登録とトークンの本文は小さいものだけ（MAX_SMALL_BODY_BYTES を超えたら 413）', async () => {
+    const t = setup()
+    const big = 'x'.repeat(MAX_SMALL_BODY_BYTES + 10)
+    expect((await t.call('POST', '/oauth/token', { form: { grant_type: 'refresh_token', refresh_token: big } })).status).toBe(413)
+    expect((await t.call('POST', '/oauth/register', { body: { client_name: big, redirect_uris: [CB] } })).status).toBe(413)
   })
 })

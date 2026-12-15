@@ -11,6 +11,7 @@ export const BODY_LIMITS: readonly (readonly [RegExp, number])[] = [
   [new RegExp(`${STORE}/images$`), IMAGE_UPLOAD_MAX_BYTES],
   [/^\/(auth|staff)\//, MAX_SMALL_BODY_BYTES],
   [/^\/errors$/, MAX_SMALL_BODY_BYTES],
+  [/^\/oauth\//, MAX_SMALL_BODY_BYTES],   // AI のアプリの登録・トークン（誰でも呼べる。本文は小さい）
   [new RegExp(`${STORE}/(push/|presence$|feed/ticket$|owner-name$|store-name$|staff(/|$))`), MAX_SMALL_BODY_BYTES],
 ]
 export const DEFAULT_BODY_BYTES = MAX_PAYLOAD_BYTES + BODY_SLACK_BYTES

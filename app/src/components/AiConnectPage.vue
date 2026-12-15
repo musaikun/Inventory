@@ -13,6 +13,7 @@ const error = ref('')
 const busy = ref(false)
 const money = ref(false)
 const tasks = ref(true)
+const sure = ref(false)   // 確かめられない AI のときだけ、自分でつないだと分かっている印を求める
 
 onMounted(async () => {
   if (!id) { error.value = 'この依頼は読めません。AI の画面からもう一度つないでください'; return }
@@ -51,16 +52,26 @@ const toApp = () => window.location.replace(window.location.pathname)
       <p v-else-if="!isAdmin" class="acp-text">AI とつなげるのは管理者だけです。</p>
       <template v-else-if="req">
         <p class="acp-text">
-          <strong>{{ req.clientName }}</strong> が <strong>{{ storeName || 'この店' }}</strong> の pantops を使おうとしています。
+          <strong>{{ req.trust === 'known' ? req.knownAs : req.clientName }}</strong> が <strong>{{ storeName || 'この店' }}</strong> の pantops を使おうとしています。
         </p>
+        <!-- 名前は相手が自由に名乗れるので、戻り先で見分けた結果を出す（User 2026-12-15・worker/src/oauthTrust.ts） -->
+        <p v-if="req.trust === 'known'" class="acp-ok">{{ req.knownAs }} の公式の戻り先（{{ req.redirectHost }}）です。</p>
+        <div v-else-if="req.trust === 'local'" class="acp-warn" role="note">
+          この端末の中のアプリ（Claude Code など）からの依頼です。どのアプリでも名乗れるので、自分で始めたときだけ許可してください。
+        </div>
+        <div v-else class="acp-danger" role="alert">
+          「{{ req.clientName }}」と名乗っていますが、確かめられません。戻り先の {{ req.redirectHost }} は ChatGPT・Claude の公式のものではありません。
+          心当たりが無ければ許可しないでください。
+          <label class="acp-sure"><input v-model="sure" type="checkbox" /> 自分でつないだ AI だと分かっている</label>
+        </div>
         <ul class="acp-list">
           <li>品目・前回の棚卸・入出庫・やることを読む</li>
           <li><label><input v-model="tasks" type="checkbox" /> やることを足す</label></li>
           <li><label><input v-model="money" type="checkbox" /> 単価と金額も読む</label></li>
         </ul>
-        <p class="acp-note">消す・済みにする・設定を変えることはできません。設定の AI の一覧から、いつでも取り消せます。</p>
-        <p class="acp-note">戻り先: {{ req.redirectHost }}</p>
-        <button class="acp-btn acp-btn-primary" :disabled="busy" @click="answer(true)">許可する</button>
+        <p class="acp-note">消す・済みにする・設定を変えることはできません。メニューの「AI とつなぐ」から、いつでも外せます。</p>
+        <p v-if="req.trust !== 'known'" class="acp-note">戻り先: {{ req.redirectHost }}</p>
+        <button class="acp-btn acp-btn-primary" :disabled="busy || (req.trust === 'unknown' && !sure)" @click="answer(true)">許可する</button>
         <button class="acp-btn acp-btn-link" :disabled="busy" @click="answer(false)">やめる</button>
       </template>
       <div v-if="error" class="acp-error" role="alert">{{ error }}</div>
@@ -77,6 +88,11 @@ const toApp = () => window.location.replace(window.location.pathname)
 .acp-text { font-size: 14px; color: var(--text); line-height: 1.7; margin: 0 0 12px; }
 .acp-list { font-size: 14px; color: var(--text); line-height: 2; margin: 0 0 12px; padding-left: 20px; }
 .acp-note { font-size: 12px; color: var(--text-muted); line-height: 1.6; margin: 0 0 8px; }
+.acp-ok { font-size: 12px; color: #047857; background: #ecfdf5; border-radius: 8px; padding: 8px 12px; margin: 0 0 12px; }
+.acp-warn, .acp-danger { font-size: 13px; line-height: 1.6; border-radius: 10px; padding: 10px 12px; margin: 0 0 12px; overflow-wrap: anywhere; }
+.acp-warn { color: #92400e; background: #fffbeb; border: 1px solid #fcd34d; }
+.acp-danger { color: #b91c1c; background: #fef2f2; border: 1.5px solid #fca5a5; font-weight: 700; }
+.acp-sure { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-weight: 600; }
 .acp-error { font-size: 12px; color: var(--danger); background: #fef2f2; border-radius: 8px; padding: 8px 12px; margin-top: 10px; }
 .acp-btn { width: 100%; padding: 13px; font-size: 15px; font-weight: 700; border-radius: 10px; border: none; cursor: pointer; margin-top: 12px; }
 .acp-btn-primary { background: var(--primary); color: #fff; }

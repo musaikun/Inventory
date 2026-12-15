@@ -6,6 +6,8 @@ import { MAX_AI_KEYS_PER_STORE } from './aiKeys.js'
 import { normalizeScopes } from './aiScopes.js'
 import type { AiScope } from './aiScopes.js'
 import { findClient, randHex, redirectWith } from './oauth.js'
+import { clientTrust } from './oauthTrust.js'
+import type { ClientTrust } from './oauthTrust.js'
 import type { OAuthRequestRow } from './d1Rows.js'
 
 interface Deny { _status: number, code?: string, error: string }
@@ -21,13 +23,16 @@ function _scopes(row: Pick<OAuthRequestRow, 'scopes_json'>): AiScope[] {
   try { return normalizeScopes(JSON.parse(row.scopes_json)) } catch { return ['read'] }
 }
 
-/** GET /store/:code/ai-connect/:id … 画面に出すもの（どの AI が・どこへ戻るか・求めている道具） */
-export async function readConsent(db: D1Database, id: string, nowMs: number): Promise<Deny | { clientName: string, redirectHost: string, scopes: AiScope[] }> {
+/** 画面に出すもの。clientName は相手の名乗り、knownAs は戻り先で確かめた名前（oauthTrust.ts） */
+export interface ConsentView { clientName: string, redirectHost: string, scopes: AiScope[], trust: ClientTrust, knownAs: string | null }
+
+/** GET /store/:code/ai-connect/:id … 画面に出すもの（どの AI が・どこへ戻るか・確かめられたか・求めている道具） */
+export async function readConsent(db: D1Database, id: string, nowMs: number): Promise<Deny | ConsentView> {
   const req = await _pending(db, id, nowMs)
   if (!req) return GONE
   const client = await findClient(db, req.client_id)
   if (!client) return GONE
-  return { clientName: client.name, redirectHost: new URL(req.redirect_uri).host, scopes: _scopes(req) }
+  return { clientName: client.name, redirectHost: new URL(req.redirect_uri).host, scopes: _scopes(req), ...clientTrust(req.redirect_uri) }
 }
 
 /**

@@ -5,6 +5,7 @@ import { readJsonBodyWithLimit } from './bodyLimit.js'
 import { route, DB } from './routeTable.js'
 import type { Route, RouteCtx } from './routeTable.js'
 import { MAX_SMALL_BODY_BYTES } from './constants.js'
+import { clientIp, isIpBlocked, recordIpFail } from './rateLimiter.js'
 
 const _resource = ({ url }: RouteCtx): Response => oauthJson(protectedResourceMetadata(url.origin))
 
@@ -15,7 +16,11 @@ export const OAUTH_ROUTES: Route<RouteCtx>[] = [
   // RFC 8414: 認可サーバーの設定
   route('GET', '/.well-known/oauth-authorization-server', ({ url }) => oauthJson(authorizationServerMetadata(url.origin))),
   // RFC 7591: AI のアプリが自分を登録する（戻り先と名前だけ）
+  // 誰でも呼べるので、IP ごとに数える（成否を問わず。1時間に OAUTH_REGISTER_MAX_PER_IP 回まで）
   route('POST', '/oauth/register', async ({ request, env }) => {
+    const ip = clientIp(request)
+    if (await isIpBlocked(env.DB, ip, 'oauth_register')) return oauthJson({ error: 'too_many_requests', error_description: 'too many registrations from this address' }, 429)
+    await recordIpFail(env.DB, ip, 'oauth_register', { quiet: true })
     const parsed = await readJsonBodyWithLimit(request, MAX_SMALL_BODY_BYTES)
     if (parsed.error) return oauthJson({ error: 'invalid_client_metadata', error_description: 'body must be JSON' }, 400)
     return registerClient(env.DB, parsed.body, new Date().toISOString())

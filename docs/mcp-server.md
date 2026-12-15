@@ -10,6 +10,7 @@ covers:
   - worker/src/oauth.ts
   - worker/src/oauthConsent.ts
   - worker/src/oauthRoutes.ts
+  - worker/src/oauthTrust.ts
   - app/src/components/AiConnectPage.vue
   - app/src/composables/aiConnect.ts
   - app/src/composables/aiMenu.ts
@@ -74,13 +75,18 @@ User の言葉（2026-12-15）「Muse　チャットgpt dot / Claude duet がひ
   - Claude（Claude Duet・claude.ai・Claude Code）: カスタムコネクタは OAuth の登録（DCR）＋PKCE で入れる。戻り先は `https://claude.ai/api/mcp/auth_callback`。
   - ChatGPT: 開発者モードのコネクタが OAuth（DCR）で入れる。書く道具（add_task）は ChatGPT が確認を出す。
   - Muse（Meta）: 公開の HTTPS の MCP の URL と OAuth でつなぐと書く第三者の記事はあるが、Meta の公式の説明では確かめていない。出す前に確かめる。
-- 未対応: CIMD（URL をクライアント ID にする形）。Claude は登録（DCR）に戻るので無くても入れる。`/oauth/register` に回数の上限はまだ無い。
+- 名乗りの偽物（User 2026-12-15「1と2を直して」）: AI のアプリの名前は相手が自由に名乗れるので、許可の画面は戻り先で見分ける（`oauthTrust.ts`）。
+  Claude（`https://claude.ai/api/mcp/auth_callback`）と ChatGPT（`https://chatgpt.com/connector_platform_oauth_redirect`・`/connector/oauth/{callback_id}`）の公式の戻り先だけ「確か」として名前を出す
+  （出典: claude.com/docs/connectors/building/authentication・developers.openai.com/apps-sdk/build/auth、2026-12-15 に確認）。
+  手元のアプリ（Claude Code など・loopback）は黄色の注意、それ以外は赤の注意を出し、「自分でつないだ AI だと分かっている」に印を付けるまで許可を押せない。
+- 登録の量: `POST /oauth/register` は誰でも呼べるので、IP ごとに1時間（`REGISTER_WINDOW_MS`）60回（`OAUTH_REGISTER_MAX_PER_IP`）まで（成否を問わず数える。超えたら 429）。
+  Claude・ChatGPT は自分のサーバーの IP から、つなぐたびに登録するので、店の登録より多くした。`/oauth/` の本文は 16KB（`MAX_SMALL_BODY_BYTES`）まで。
+- 未対応: CIMD（URL をクライアント ID にする形）。Claude は登録（DCR）に戻るので無くても入れる。
 
 ## 5. 次の段（試作に含めない）
 
-1. `/oauth/register` に回数の上限を付ける。
-2. 棚卸の1行入力を REST で受ける（今は RoomDO の WebSocket だけ）。
-3. 理論在庫（`app/src/services/theoreticalStock.js`）を shared へ移し、不足・発注候補を道具にする（TS 移行の順番に合わせる）。
+1. 棚卸の1行入力を REST で受ける（今は RoomDO の WebSocket だけ）。
+2. 理論在庫（`app/src/services/theoreticalStock.js`）を shared へ移し、不足・発注候補を道具にする（TS 移行の順番に合わせる）。
 
 ## 6. 本番に出す手順（User）
 
