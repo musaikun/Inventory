@@ -1,6 +1,6 @@
 ---
-summary: AI（Claude など）が pantops を読み・やることを足せる MCP の入口の設計と試作の範囲。User 確認待ち
-status: 将来設計
+summary: AI（Claude・ChatGPT など）が pantops を読み・やることを足せる MCP の入口と OAuth の「許可する」。develop に取り込み済み・本番 Worker への反映待ち
+status: 現行
 covers:
   - worker/src/mcpRoutes.ts
   - worker/src/mcpServer.ts
@@ -23,7 +23,7 @@ reviewed: 2026-12-15
 User の言葉（2026-12-15）「今のpantopsをmcpを構築して、AIが操作できるようにしたい」への設計と試作。
 元になった User の意向は [proposals.md](proposals.md) の 2026-10-17・2026-12-11 の項（全部できる入口にしない・最終形は OAuth の「許可する」・
 まず読むこととやることの追加だけ・削除や完了やスタッフ操作は含めない・店ごとの鍵で取り消せる・ログインの Bearer は渡さない）。
-試作は `feature/mcp-server` ブランチだけにあり、`develop` への取り込み・本番の D1 への migration・公開は User の返事を待つ。
+User の了承（2026-12-15「デベロップにプッシュしてください」）で `develop` に取り込んだ（0.287.0）。本番の D1 への migration 0054 と本番 Worker の反映は User が production-backend のボタンで行う。機能追加を止めている中で、この MCP だけの例外（User 2026-12-15）。
 
 ## 1. 形（おすすめ）
 
@@ -82,7 +82,8 @@ User の言葉（2026-12-15）「Muse　チャットgpt dot / Claude duet がひ
 2. 棚卸の1行入力を REST で受ける（今は RoomDO の WebSocket だけ）。
 3. 理論在庫（`app/src/services/theoreticalStock.js`）を shared へ移し、不足・発注候補を道具にする（TS 移行の順番に合わせる）。
 
-## 6. User が決めること
+## 6. 本番に出す手順（User）
 
-- `develop` への取り込み（画面の「AI とつなぐ」が利用者に届く）・本番 D1 への migration 0054・本番 Worker の反映（ボタンは User）
-- Muse の公式の手順を確かめてからつなぐか
+1. Actions の `Production Backend` を branch=develop・step=preflight で押し、0054 が未適用と出るのを見る
+2. step=apply・confirm=`APPLY-PRODUCTION` で押す（migration 0054 → 本番 Worker → 同じ commit の画面）
+3. Claude・ChatGPT のコネクタに、メニューの「AI とつなぐ」に出る URL（Worker の `/mcp`）を入れて確かめる。Muse は公式の手順を確かめてから
