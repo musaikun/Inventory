@@ -183,6 +183,7 @@ Cloudflare Worker（worker/src/index.ts）… 経路・認証・権限・D1・DO
 | `change_log` | 変更の記録（誰が・いつ・何を・前→後。追記だけ・D-054） | 0042 |
 | `client_errors` | 画面とサーバーのエラー（1日1行・30日・D-057） | 0043 |
 | `ledger_seals` / `ledger_cursor` | 記録の封（ハッシュの鎖・D-063） | 0047 |
+| `ai_keys` | AI 用の鍵（店ごと・ハッシュだけ・取り消し・1分の回数。MCP の入口・[mcp-server.md](mcp-server.md)） | 0054 |
 | ~~`item_par_levels`~~ | 使っていなかった表。0049 で消した | 0049 |
 | （列の追加） | `movements.deleted_at` / `created_by(_id)`（0019・0023）、`sessions.started_by(_id)`等（0023）、`stores.owner_name` / `owner_unified_at`（0027）、`movement_lines.lot_date` / `lot_kind`（0034） | |
 

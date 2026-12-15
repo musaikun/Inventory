@@ -97,6 +97,9 @@ const DENY = [
   ['POST', '/store/*/sessions/*/reopen', `${S}/sessions/${UUID}/reopen`],
   ['POST', '/store/*/sessions/*/audit', `${S}/sessions/${UUID}/audit`],
   ['GET', '/store/*/sessions/*/audit', `${S}/sessions/${UUID}/audit`],
+  ['GET', '/store/*/ai-keys', `${S}/ai-keys`],
+  ['POST', '/store/*/ai-keys', `${S}/ai-keys`],
+  ['POST', '/store/*/ai-keys/*/revoke', `${S}/ai-keys/aik_0123456789abcdef/revoke`],
 ]
 // 自分のアカウントの経路（店の ID を受けない）: トークン無しで断る。運用の経路は鍵 X-Ops-Key
 const SELF = [
@@ -104,6 +107,7 @@ const SELF = [
   ['POST', '/auth/pin', '/auth/pin', { currentPin: '0000', newPin: '1234' }],
   ['DELETE', '/auth/account', '/auth/account', { requestId: UUID, pin: '0000', confirmation: A }],
   ['GET', '/ops/errors', '/ops/errors'],
+  ['POST', '/mcp', '/mcp', { jsonrpc: '2.0', id: 1, method: 'tools/list' }],   // AI 用の鍵（pak_）だけで入る。ログインのトークンでも断る
 ]
 
 describe('店のデータ・ログインの経路は、トークン無し・別の店のトークンを断る', () => {
