@@ -34,9 +34,9 @@ export async function readConsent(db: D1Database, id: string, nowMs: number): Pr
  * POST /store/:code/ai-connect/:id { allow, scopes[] } … 許可する・断る。どちらも戻り先の URL を返し、画面がそこへ移る。
  * 許可した道具は画面で選んだもの（read は常に入る）。店が決まるのはここ（AI からは店を選べない）
  */
-export async function answerConsent(
-  db: D1Database, code: string, id: string, body: unknown, by: string | null, origin: string, nowMs: number,
-): Promise<Deny | { redirect: string }> {
+export interface ConsentAnswer { code: string, id: string, body: unknown, by: string | null, origin: string, nowMs: number }
+export async function answerConsent(db: D1Database, a: ConsentAnswer): Promise<Deny | { redirect: string }> {
+  const { code, id, body, by, origin, nowMs } = a
   const req = await _pending(db, id, nowMs)
   if (!req) return GONE
   const client = await findClient(db, req.client_id)

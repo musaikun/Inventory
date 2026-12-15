@@ -211,41 +211,48 @@ async function _issue(db: D1Database, key: LiveKey, nowMs: number): Promise<Resp
 /** POST /oauth/token（application/x-www-form-urlencoded）。code の交換と、リフレッシュトークンの入れ替え */
 export async function exchangeToken(db: D1Database, form: URLSearchParams, nowMs: number): Promise<Response> {
   const grant = form.get('grant_type')
-  const clientId = form.get('client_id') ?? ''
-  if (grant === 'authorization_code') {
-    const code = form.get('code') ?? ''
-    const req = code ? await db.prepare('SELECT * FROM oauth_requests WHERE code_hash = ?').bind(await tokenHash(code)).first<OAuthRequestRow>() : null
-    if (!req || !req.key_id) return _err('invalid_grant', 'unknown code')
-    if (req.used_at) {
-      // 同じ code が2回来た（盗まれたかもしれない）→ その許可で渡したトークンを全部止める
-      await db.prepare('UPDATE oauth_tokens SET revoked_at = COALESCE(revoked_at, ?) WHERE key_id = ?').bind(new Date(nowMs).toISOString(), req.key_id).run()
-      return _err('invalid_grant', 'code already used')
-    }
-    if (req.expires_at <= nowMs) return _err('invalid_grant', 'code expired')
-    if (req.client_id !== clientId || req.redirect_uri !== (form.get('redirect_uri') ?? '')) return _err('invalid_grant', 'client or redirect_uri does not match')
-    if (await _s256(form.get('code_verifier') ?? '') !== req.code_challenge) return _err('invalid_grant', 'PKCE verification failed')
-    const claimed = await db.prepare('UPDATE oauth_requests SET used_at = ? WHERE id = ? AND used_at IS NULL RETURNING id')
-      .bind(new Date(nowMs).toISOString(), req.id).first<{ id: string }>()
-    if (!claimed) return _err('invalid_grant', 'code already used')
-    const key = await _liveKey(db, req.key_id)
-    if (!key) return _err('invalid_grant', 'the connection was revoked')
-    return _issue(db, key, nowMs)
-  }
-  if (grant === 'refresh_token') {
-    const token = form.get('refresh_token') ?? ''
-    if (!token.startsWith(REFRESH_PREFIX)) return _err('invalid_grant', 'unknown refresh_token')
-    const hash = await tokenHash(token)
-    const row = await db.prepare("SELECT * FROM oauth_tokens WHERE token_hash = ? AND kind = 'refresh'").bind(hash).first<OAuthTokenRow>()
-    if (!row || row.revoked_at || row.expires_at <= nowMs) return _err('invalid_grant', 'refresh_token expired or revoked')
-    const key = await _liveKey(db, row.key_id)
-    if (!key || key.client_id !== clientId) return _err('invalid_grant', 'the connection was revoked')
-    // 使ったリフレッシュトークンは止めて、新しい組を渡す（同時に2回来たら1回だけ通す）
-    const spent = await db.prepare('UPDATE oauth_tokens SET revoked_at = ? WHERE token_hash = ? AND revoked_at IS NULL RETURNING token_hash')
-      .bind(new Date(nowMs).toISOString(), hash).first<{ token_hash: string }>()
-    if (!spent) return _err('invalid_grant', 'refresh_token already used')
-    return _issue(db, key, nowMs)
-  }
+  if (grant === 'authorization_code') return _exchangeCode(db, form, nowMs)
+  if (grant === 'refresh_token') return _rotateRefresh(db, form, nowMs)
   return _err('unsupported_grant_type', 'grant_type must be authorization_code or refresh_token')
+}
+
+/** code を1回だけトークンに換える（PKCE・戻り先・アプリが合うこと） */
+async function _exchangeCode(db: D1Database, form: URLSearchParams, nowMs: number): Promise<Response> {
+  const clientId = form.get('client_id') ?? ''
+  const code = form.get('code') ?? ''
+  const req = code ? await db.prepare('SELECT * FROM oauth_requests WHERE code_hash = ?').bind(await tokenHash(code)).first<OAuthRequestRow>() : null
+  if (!req || !req.key_id) return _err('invalid_grant', 'unknown code')
+  if (req.used_at) {
+    // 同じ code が2回来た（盗まれたかもしれない）→ その許可で渡したトークンを全部止める
+    await db.prepare('UPDATE oauth_tokens SET revoked_at = COALESCE(revoked_at, ?) WHERE key_id = ?').bind(new Date(nowMs).toISOString(), req.key_id).run()
+    return _err('invalid_grant', 'code already used')
+  }
+  if (req.expires_at <= nowMs) return _err('invalid_grant', 'code expired')
+  if (req.client_id !== clientId || req.redirect_uri !== (form.get('redirect_uri') ?? '')) return _err('invalid_grant', 'client or redirect_uri does not match')
+  if (await _s256(form.get('code_verifier') ?? '') !== req.code_challenge) return _err('invalid_grant', 'PKCE verification failed')
+  const claimed = await db.prepare('UPDATE oauth_requests SET used_at = ? WHERE id = ? AND used_at IS NULL RETURNING id')
+    .bind(new Date(nowMs).toISOString(), req.id).first<{ id: string }>()
+  if (!claimed) return _err('invalid_grant', 'code already used')
+  const key = await _liveKey(db, req.key_id)
+  if (!key) return _err('invalid_grant', 'the connection was revoked')
+  return _issue(db, key, nowMs)
+}
+
+/** リフレッシュトークンを1回だけ使い、新しい組に入れ替える */
+async function _rotateRefresh(db: D1Database, form: URLSearchParams, nowMs: number): Promise<Response> {
+  const clientId = form.get('client_id') ?? ''
+  const token = form.get('refresh_token') ?? ''
+  if (!token.startsWith(REFRESH_PREFIX)) return _err('invalid_grant', 'unknown refresh_token')
+  const hash = await tokenHash(token)
+  const row = await db.prepare("SELECT * FROM oauth_tokens WHERE token_hash = ? AND kind = 'refresh'").bind(hash).first<OAuthTokenRow>()
+  if (!row || row.revoked_at || row.expires_at <= nowMs) return _err('invalid_grant', 'refresh_token expired or revoked')
+  const key = await _liveKey(db, row.key_id)
+  if (!key || key.client_id !== clientId) return _err('invalid_grant', 'the connection was revoked')
+  // 使ったリフレッシュトークンは止めて、新しい組を渡す（同時に2回来たら1回だけ通す）
+  const spent = await db.prepare('UPDATE oauth_tokens SET revoked_at = ? WHERE token_hash = ? AND revoked_at IS NULL RETURNING token_hash')
+    .bind(new Date(nowMs).toISOString(), hash).first<{ token_hash: string }>()
+  if (!spent) return _err('invalid_grant', 'refresh_token already used')
+  return _issue(db, key, nowMs)
 }
 
 /** アクセストークン（pat_）から、つないだ許可（ai_keys の行の ID）を引く。切れた・止めたものは null */
@@ -258,10 +265,11 @@ export async function accessTokenKeyId(db: D1Database, token: string, nowMs: num
 /** 日次の掃除: 切れた要求とトークン、30日使われずつながっていないアプリの登録 */
 export async function cleanupOAuth(db: D1Database, nowMs: number = Date.now()): Promise<void> {
   const idle = new Date(nowMs - OAUTH_CLIENT_IDLE_DAYS * 86_400_000).toISOString()
+  // 掃除が失敗しても cron のほかの仕事は続ける（警告だけ）
   await db.batch([
     db.prepare('DELETE FROM oauth_requests WHERE expires_at < ?').bind(nowMs - 3_600_000),
     db.prepare('DELETE FROM oauth_tokens WHERE expires_at < ?').bind(nowMs),
     db.prepare(`DELETE FROM oauth_clients WHERE last_used_at < ?
       AND client_id NOT IN (SELECT client_id FROM ai_keys WHERE client_id IS NOT NULL AND revoked_at IS NULL)`).bind(idle),
-  ])
+  ]).catch((error: unknown) => { console.warn('[oauth] cleanup failed:', error instanceof Error ? error.message : error) })
 }

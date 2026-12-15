@@ -208,11 +208,7 @@ export async function handleCron(env: Env): Promise<void> {
   } catch (error) {
     console.warn('[token] cleanup failed:', getField(error, 'message') ?? error)
   }
-  try {
-    await cleanupOAuth(env.DB)   // AI の「つなぐ」の切れた要求・トークンと、使われないアプリの登録（oauth.ts）
-  } catch (error) {
-    console.warn('[oauth] cleanup failed:', getField(error, 'message') ?? error)
-  }
+  await cleanupOAuth(env.DB)   // AI の「つなぐ」の切れた要求・トークンと、使われないアプリの登録（失敗は中で警告だけ・oauth.ts）
   try {
     await cleanupErrors(env.DB)   // エラーの記録は30日（OBS-001）
   } catch (error) {

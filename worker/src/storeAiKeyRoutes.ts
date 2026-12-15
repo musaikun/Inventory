@@ -48,6 +48,6 @@ export const STORE_AI_KEY_ROUTES: Route<StoreCtx>[] = [
     if ('deny' in a) return a.deny
     const parsed = await readJsonBodyWithLimit(c.request, MAX_SMALL_BODY_BYTES)
     if (parsed.error) return resultResponse(parsed.error, c.origin, c.allowedOrigin)
-    return resultResponse(await answerConsent(c.env.DB, c.code, m[1] ?? '', parsed.body, a.by, c.url.origin, Date.now()), c.origin, c.allowedOrigin)
+    return resultResponse(await answerConsent(c.env.DB, { code: c.code, id: m[1] ?? '', body: parsed.body, by: a.by, origin: c.url.origin, nowMs: Date.now() }), c.origin, c.allowedOrigin)
   }),
 ]
