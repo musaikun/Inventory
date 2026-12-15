@@ -6,6 +6,7 @@
  * - 札は3つだけ: 遅れ（時刻・締め切りを過ぎた）／本日まで／明日まで（締め切りの前日に限って）
  * - イベント（今日にかかる期間のもの）は、やることと混ぜずに別の欄（events）で返す。数には入れない（User 2026-11-24・11-25）
  *   並びは始まりの順（同じ日なら時刻の順）。maxEvents を超えた分は eventsMore
+ * - 担当（who）はカードに名前で出す。メモ（memo）は文ではなく、あることだけを線のアイコンで（User 2026-12-15）
  * - 並び: 遅れ → 本日まで → 明日まで → 今日の時刻の順 → 今日の時刻なし → 締め切りの順。済んだものは出さない
  * 画面の状態に依らない純粋な関数（テストしやすいように）
  */
@@ -23,6 +24,8 @@ const _steps = t => { const s = Array.isArray(t.steps) ? t.steps : []; return { 
 const RANK = { late: 0, today: 1, tmr: 2 }
 // ホームの行の2行目に出す一言（備考の1行目・User 2026-11-29「ある程度詳細を」）
 const _note = v => String(v ?? '').trim().split('\n')[0].slice(0, 60)
+// メモがあるか。ホームではメモの文は出さず、線のアイコンで知らせる（担当はメモではなく who で出す・User 2026-12-15）
+const _hasMemo = t => !!String(t.note ?? '').trim()
 
 /**
  * @param {object} p
@@ -62,7 +65,7 @@ export function homeStatus({ today, now, tasks = [], overdue = [], carry = [], c
     push({
       key: t.id, ref: { type: 'task', id: t.id }, title: t.text, kind: '', time: t.dueTime || '',
       pct: s.total ? s.done / s.total : 0, plan: null, tag,
-      left: [_who(t), s.total ? `子タスク ${s.done}/${s.total}` : ''].filter(Boolean).join(' ・ '), note: _note(t.note),
+      who: _who(t), memo: _hasMemo(t), left: s.total ? `子タスク ${s.done}/${s.total}` : '', note: '',
       right: t.dueTime ? `本日 ${_hm(t.dueTime)}${t.endTime ? `〜${_hm(t.endTime)}` : ''}` : '本日',
     }, t.dueTime ? 0 : 1, t.dueTime || '')
   }
@@ -74,7 +77,7 @@ export function homeStatus({ today, now, tasks = [], overdue = [], carry = [], c
       key: t.id, ref: { type: 'task', id: t.id }, title: t.text, kind: '', time: '',
       past: true,   // 過ぎたタスク（ホームでは別の欄・User 2026-12-06）
       pct: s.total ? s.done / s.total : 0, plan: null, tag: { k: 'late', label: `${_diff(today, t.deadline && t.deadline < today ? t.deadline : t.date)}日遅れ` },
-      left: [_who(t), s.total ? `子タスク ${s.done}/${s.total}` : ''].filter(Boolean).join(' ・ '), note: _note(t.note),
+      who: _who(t), memo: _hasMemo(t), left: s.total ? `子タスク ${s.done}/${s.total}` : '', note: '',
       right: _md(t.date),
     }, -1, t.date)
   }
@@ -85,7 +88,7 @@ export function homeStatus({ today, now, tasks = [], overdue = [], carry = [], c
     push({
       key: t.id, ref: { type: 'task', id: t.id }, title: t.text, kind: '', time: '',
       pct: s.total ? s.done / s.total : 0, plan: null, tag: dueTag(t.deadline),
-      left: [_who(t), s.total ? `子タスク ${s.done}/${s.total}` : ''].filter(Boolean).join(' ・ '), note: _note(t.note),
+      who: _who(t), memo: _hasMemo(t), left: s.total ? `子タスク ${s.done}/${s.total}` : '', note: '',
       right: t.deadline === today ? '本日まで' : `${_md(t.deadline)}まで`,
     }, 2, t.deadline)
   }
@@ -99,7 +102,7 @@ export function homeStatus({ today, now, tasks = [], overdue = [], carry = [], c
       push({
         key: `cl:${r.cl.id}:${s.slot}`, ref: { type: 'list', clId: r.cl.id, slot: s.slot }, title: many ? `${r.cl.name}（${i + 1}回目）` : r.cl.name, kind: '定期', time: s.slot || '',
         pct: s.total ? s.filled / s.total : 0, plan: null, tag: late ? { k: 'late', label: '遅れ' } : null,
-        left: [_who(r.cl), simple ? '' : `${s.filled}/${s.total}`].filter(Boolean).join(' ・ '), note: '',
+        who: _who(r.cl), memo: false, left: simple ? '' : `${s.filled}/${s.total}`, note: '',
         right: s.slot ? `本日 ${_hm(s.slot)}` : '本日',
       }, s.slot ? 0 : 1, s.slot || '')
     })
@@ -118,9 +121,10 @@ export function homeStatus({ today, now, tasks = [], overdue = [], carry = [], c
     push({
       key: t.id, ref: { type: 'progress', id: t.id }, title: t.text, kind: '進行中', time: '',
       pct: s.total ? s.done / s.total : 0, plan, tag: dueTag(t.deadline),
-      left: [_who(t), s.total ? `手順 ${s.done}/${s.total}` : '', t.progress === 'waiting' && !t.waitNote ? '待ち' : ''].filter(Boolean).join(' ・ '),
-      // 待っているもの → 最後の経過 → 備考
-      note: t.progress === 'waiting' && t.waitNote ? `待ち: ${_note(t.waitNote)}` : _note(t.lastNote?.body) || _note(t.note),
+      who: _who(t), memo: _hasMemo(t),
+      left: [s.total ? `手順 ${s.done}/${s.total}` : '', t.progress === 'waiting' && !t.waitNote ? '待ち' : ''].filter(Boolean).join(' ・ '),
+      // 待っているもの → 最後の経過（メモは文ではなく印で出す・User 2026-12-15）
+      note: t.progress === 'waiting' && t.waitNote ? `待ち: ${_note(t.waitNote)}` : _note(t.lastNote?.body),
       right: start > today ? `${_md(start)}から` : t.deadline ? `${_md(start)}〜${end}` : `${_md(start)}〜 締め切り未定`,
     }, 3, t.deadline || '9999')
   }

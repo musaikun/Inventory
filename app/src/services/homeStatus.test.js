@@ -16,11 +16,21 @@ describe('本日の状況', () => {
       progress: [{ id: 'p1', text: '見積もり', date: '2026-11-10', deadline: '2026-11-30', progress: 'doing', steps: [{ done: true }, { done: false }] }],
     })
     expect(r.rows.map(x => x.title)).toEqual(['トイレ掃除', '開店準備', '見積もり'])
-    expect(r.rows[0]).toMatchObject({ tag: null, pct: 0, left: '高木', right: '本日 14:00', ref: { type: 'task', id: 't2' } })
+    expect(r.rows[0]).toMatchObject({ tag: null, pct: 0, who: '高木', memo: false, left: '', right: '本日 14:00', ref: { type: 'task', id: 't2' } })
     expect(r.rows[1]).toMatchObject({ kind: '定期', left: '1/3', ref: { type: 'list', clId: 'c1', slot: '15:30' } })
     expect(r.rows[1].pct).toBeCloseTo(1 / 3)
     expect(r.rows[2]).toMatchObject({ kind: '進行中', pct: 0.5, right: '11/10〜11/30', ref: { type: 'progress', id: 'p1' } })
     expect(r.rows[2].plan).toBeCloseTo(2 / 20)                  // 予定ではここまで（始まり〜締め切りの今日の位置）
+  })
+  it('担当は名前で、メモは文ではなく印（memo）で返す（User 2026-12-15）', () => {
+    const r = homeStatus({ ...base,
+      tasks: [{ id: 'a', text: '発注', date: today, assign: 'person', assigneeName: '佐藤', note: '担当 佐藤\n2行目' }, { id: 'b', text: '掃除', date: today, assign: 'all', note: '  ' }],
+      progress: [{ id: 'p', text: '見積もり', date: today, progress: 'doing', note: '業者に連絡', assign: 'person', assigneeName: '高木' }],
+    })
+    const by = id => r.rows.find(x => x.key === id)
+    expect(by('a')).toMatchObject({ who: '佐藤', memo: true, note: '', left: '' })
+    expect(by('b')).toMatchObject({ who: '全員', memo: false, note: '' })
+    expect(by('p')).toMatchObject({ who: '高木', memo: true, note: '' })   // メモは文で出さない。経過・待ちは今までどおり文
   })
   it('札は 遅れ／本日まで／明日まで だけ。並びも その順', () => {
     const r = homeStatus({ ...base,

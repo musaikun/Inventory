@@ -17,6 +17,7 @@ import ModeTabs from './ModeTabs.vue'
 import { edgeTouchStart, edgeTouchEnd } from '../utils/edgeSwipe.js'
 import { useLayerWhile } from '../composables/useEscapeKey.js'
 import LineIcon from './LineIcon.vue'
+import HomeRowSub from './HomeRowSub.vue'
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import AppWordmark from './AppWordmark.vue'
 import { tasksOn, eventsOn, overdueTasks, carriedTasks, isMarkedByMe, pullTasks, progressTasks, isNewTask, toggleTask, canToggleTask, canProgress, finishProgress, reopenProgress } from '../composables/useTasks.js'
@@ -24,7 +25,7 @@ import { askConfirm } from '../composables/askConfirm.js'
 import { checklistsForDay, pullChecklists, checklists, checklistRuns } from '../composables/useChecklists.js'
 import { routineCells, repeatLabel } from '../services/checklistSchedule.js'
 import { homeStatus } from '../services/homeStatus.js'
-import { storeName, isAuthenticated, isAdmin, can, canSeeReport } from '../composables/useAuth.js'
+import { storeName, isAuthenticated, isAdmin, can, canSeeReport, loadStaffNames } from '../composables/useAuth.js'
 import { aliveTasks, isAutoTask } from '../composables/useTasks.js'
 import { useHistory } from '../composables/useHistory.js'
 import { useWeather } from '../composables/useWeather.js'
@@ -53,9 +54,9 @@ const props = defineProps({
 })
 const emit = defineEmits(['go', 'stock', 'order', 'resume', 'add', 'openCalendar', 'openItem', 'firstImport', 'firstCount'])
 
-// サーバーの一覧を取り込めたら、はじめにやること・導線に入っていない品目を自動で登録する（User決定 2026-11-29・useAutoTasks）
+// 一覧を取り込めたら、はじめにやること等を自動で登録（User決定 2026-11-29・useAutoTasks）。担当の名前も読む（業務を開かずに足しても担当を選べる・User 2026-12-15）
 const _tasksPulled = ref(false)
-onMounted(() => { pullTasks().then(ok => { if (ok) _tasksPulled.value = true }); pullChecklists() })
+onMounted(() => { pullTasks().then(ok => { if (ok) _tasksPulled.value = true }); pullChecklists(); loadStaffNames() })
 
 // ── 日付（あいさつは出さない・User決定 2026-10-30）──
 const now = new Date()
@@ -184,9 +185,8 @@ onUnmounted(() => { _ro?.disconnect(); clearTimeout(_ppT); bodyEl.value?.removeE
 const BAR_PCT = x => `${Math.round(x * 100)}%`
 
 const hmLabel = t => String(t || '').replace(/^0/, '')
-// 行の2行目: 担当・子タスクなど → 備考（進行中は待っているもの・最後の経過）。今日のやることは日付（本日・時刻）は右に出すので省く
+// 行の2行目: 子タスクなど → 進行中の待ち・最後の経過（担当とメモの印は HomeRowSub）。今日の日付は右に出すので省く。イベントは期間・備考
 const rowSub = r => [r.tag && r.time ? hmLabel(r.time) : '', r.left, r.kind !== '進行中' && !r.right.startsWith('本日') ? r.right : '', r.note].filter(Boolean).join(' ・ ')
-// イベントの2行目: 何日かにわたるときはその期間、備考
 const evSub = e => [e.right.startsWith('本日') ? '' : e.right, e.note].filter(Boolean).join(' ・ ')
 // 今の時刻の線を入れる位置（その行の前）。時刻つきの行が今より後に無ければ出さない
 const nowIdx = computed(() => status.value.rows.findIndex(r => !r.tag && r.time && r.time >= nowHm.value))
@@ -414,7 +414,7 @@ const gid = `ht-${Math.random().toString(36).slice(2, 8)}`
               </button>
               <button type="button" class="ht-nm" :aria-label="`${r.title}を開く`" @click="emit('openItem', r.ref)">
                 <span class="ht-t1"><b>{{ r.title }}</b><em v-if="r.kind" class="ht-kd">{{ r.kind }}</em><i v-if="isNew(r)" class="ht-nw">新</i></span>
-                <span v-if="rowSub(r)" class="ht-t2">{{ rowSub(r) }}</span>
+                <HomeRowSub :who="r.who" :memo="r.memo" :sub="rowSub(r)" />
               </button>
               <span :class="['ht-rt', r.tag?.k]">{{ r.tag ? r.tag.label : r.time ? hmLabel(r.time) : '' }}</span>
             </div>
@@ -432,7 +432,7 @@ const gid = `ht-${Math.random().toString(36).slice(2, 8)}`
             <button type="button" class="ht-nm" :aria-label="`${r.title}を開く`" @click="emit('openItem', r.ref)">
               <span class="ht-t1"><b>{{ r.title }}</b><i v-if="isNew(r)" class="ht-nw">新</i></span>
               <span class="ht-bar"><i :style="{ width: BAR_PCT(r.pct) }"></i><s v-if="r.plan != null" :style="{ left: BAR_PCT(r.plan) }"></s></span>
-              <span v-if="rowSub(r)" class="ht-t2">{{ rowSub(r) }}</span>
+              <HomeRowSub :who="r.who" :memo="r.memo" :sub="rowSub(r)" />
             </button>
             <span :class="['ht-rt', r.tag?.k || 'prog']">{{ r.tag ? r.tag.label : r.right.replace(' 締め切り未定', '') }}</span>
           </div>
@@ -475,7 +475,7 @@ const gid = `ht-${Math.random().toString(36).slice(2, 8)}`
             </button>
             <button type="button" class="ht-nm" :aria-label="`${r.title}を開く`" @click="emit('openItem', r.ref)">
               <span class="ht-t1"><b>{{ r.title }}</b><i v-if="isNew(r)" class="ht-nw">新</i></span>
-              <span v-if="rowSub(r)" class="ht-t2">{{ rowSub(r) }}</span>
+              <HomeRowSub :who="r.who" :memo="r.memo" :sub="rowSub(r)" />
             </button>
             <span class="ht-rt late">{{ r.tag?.label }}</span>
           </div>
