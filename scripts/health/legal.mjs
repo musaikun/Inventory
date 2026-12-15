@@ -17,7 +17,7 @@ export function mdText(t) {
 export function htmlText(t) {
   let body = t.replace(/<head>[\s\S]*?<\/head>/, '')
   for (let prev = ''; prev !== body;) { prev = body; body = body.replace(/<!--[\s\S]*?-->/g, '').replace(/<(script|style|nav|footer)\b[\s\S]*?<\/\1>/g, '') }
-  const plain = body.replace(/<\/(p|li|h\d|tr|td|th|div|section|ul|ol|table)>/g, '\n').replace(/<[^>]+>/g, ' ').replace(/&[a-z#0-9]+;/g, (e) => ENT[e] ?? e)
+  const plain = body.replace(/<\/(p|li|h\d|tr|td|th|div|section|ul|ol|table)>/g, '\n').replace(/<[^>]+>/g, ' ').replace(/[<>]/g, ' ').replace(/&[a-z#0-9]+;/g, (e) => ENT[e] ?? e)
   return lines(plain).join('').replace(/\s+/g, '')
 }
 
