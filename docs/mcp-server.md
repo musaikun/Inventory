@@ -151,6 +151,8 @@ User の言葉（2026-12-15）「Muse　チャットgpt dot / Claude duet がひ
   Muse（Meta）は公式の説明で確かめていない。
 - CIMD（URL をクライアント ID にする形・MCP の認可 2025-11-25 で先に試す形）: `client_id` が https の URL なら、その説明の JSON を取り寄せ、
   中の `client_id` が URL と同じで戻り先が決まりに合えば、登録なしで許可へ進む（`oauthCimd.ts`）。登録（DCR）も残す。
+  秘密を持たない形（`none`・PKCE）だけ受ける。`token_endpoint_auth_method` が `none` 以外でも、`token_endpoint_auth_methods_supported` に `none` があれば受ける
+  （ChatGPT の説明は `private_key_jwt` を好みに書き、一覧に `none` を持つ。AI は pantops の `none` との重なりで選ぶ。2026-12-15 これを止めていて ChatGPT がつながらなかった）。
 - 許す範囲: AI が求めた範囲のうち、管理者が印を付けたものだけ（求めた以上はサーバーで切る）。印は最初は外れていて、読むだけが既定。
   道具はあるが許可に無いときは 403 と `WWW-Authenticate: Bearer error="insufficient_scope", scope="…"`。本文の `next` は「管理者がメニューで印を付ける（つなぎ直し不要）」。
 - 取り消し: AI のアプリが `POST /oauth/revoke` でトークンを返せる（リフレッシュトークンなら接続ごと）。

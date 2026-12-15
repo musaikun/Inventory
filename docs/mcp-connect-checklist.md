@@ -35,6 +35,7 @@ User の決めたことと食い違う1項目: チェックリストは「設定
 ### OAuth の自動化
 
 - 今回: CIMD に対応する（`oauthCimd.ts`）
+- 済（0.293.1）: ChatGPT の CIMD の説明（`private_key_jwt` を好み・一覧に `none`）を受ける。前は止めていて、足し直すとつながらなかった
 - 今回: Authorization Server Metadata に `client_id_metadata_document_supported: true`
 - 今回: URL 形式の `client_id` を受け取り、メタデータ JSON を取得して検証する（https・道を持つ URL だけ、5KB・5秒・転送はたどらない、IP ごとの数は登録口と同じ）
 - 今回: JSON の `client_id` が URL と一致・`redirect_uris` が決まりに合い、来た戻り先がその中にある
