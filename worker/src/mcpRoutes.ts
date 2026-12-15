@@ -1,7 +1,7 @@
 // MCP の入口の経路（docs/mcp-server.md）。POST /mcp を AI 用の鍵（Bearer pak_…）か「許可する」のトークン（pat_…）で受ける。
 // ログインのトークンは通さない（aiKeys.checkAiKey）。鍵の発行・取り消しは storeAiKeyRoutes.ts
 import { checkAiKey, AI_KEY_CALLS_PER_MIN } from './aiKeys.js'
-import { handleRpc } from './mcpServer.js'
+import { handleRpc, MCP_PROTOCOL_VERSIONS, RPC_INSUFFICIENT_SCOPE } from './mcpServer.js'
 import { resourceMetadataUrl } from './oauth.js'
 import { readJsonBodyWithLimit } from './bodyLimit.js'
 import { securityEvent } from './securityLog.js'
@@ -31,6 +31,11 @@ export const MCP_ROUTES: Route<RouteCtx>[] = [
         // 401 には認可サーバーの設定の場所を付ける（AI はここから「つなぐ」を始める・RFC 9728）
         auth.status === 401 ? { 'WWW-Authenticate': `Bearer resource_metadata="${resourceMetadataUrl(url.origin)}"` } : { 'Retry-After': String(retry) })
     }
+    // MCP-Protocol-Version: 決めた版のあとの要求に付く。知らない版なら 400（無ければ 2025-03-26 として受ける）
+    const pv = request.headers.get('MCP-Protocol-Version')
+    if (pv && !MCP_PROTOCOL_VERSIONS.some(v => v === pv)) {
+      return _rpcError(-32600, `MCP-Protocol-Version ${pv} は使えません`, { supported: [...MCP_PROTOCOL_VERSIONS], next: 'initialize をやり直し、返った protocolVersion を見出しに入れる' }, 400)
+    }
     const parsed = await readJsonBodyWithLimit(request, MAX_MCP_BODY_BYTES)
     if (parsed.error) {
       return parsed.error._status === 413
@@ -39,6 +44,12 @@ export const MCP_ROUTES: Route<RouteCtx>[] = [
     }
     const out = await handleRpc(parsed.body, { env, ctx, key: auth.key, nowMs })
     if (!out) return new Response(null, { status: 202 })
+    if ('error' in out && out.error.code === RPC_INSUFFICIENT_SCOPE) {
+      // 追加の許可（MCP の認可の step-up）: 今の許可と足りないものを scope に並べ、AI がつなぎ直せるようにする
+      const scope = [...auth.key.scopes, String(out.error.data?.requiredScope ?? '')].join(' ')
+      return new Response(JSON.stringify(out), { status: 403, headers: { ...JSON_HEADERS,
+        'WWW-Authenticate': `Bearer error="insufficient_scope", scope="${scope}", resource_metadata="${resourceMetadataUrl(url.origin)}"` } })
+    }
     return new Response(JSON.stringify(out), { status: 'error' in out && out.error.code === -32600 ? 400 : 200, headers: JSON_HEADERS })
   }, DB),
   // GET /mcp … サーバーからの SSE は出さない（MCP の決まりどおり 405）

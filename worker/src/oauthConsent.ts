@@ -37,7 +37,7 @@ export async function readConsent(db: D1Database, id: string, nowMs: number): Pr
 
 /**
  * POST /store/:code/ai-connect/:id { allow, scopes[] } … 許可する・断る。どちらも戻り先の URL を返し、画面がそこへ移る。
- * 許可した道具は画面で選んだもの（read は常に入る）。店が決まるのはここ（AI からは店を選べない）
+ * 許可した道具は、AI が求めた範囲のうち画面で選んだもの（read は常に入る）。店が決まるのはここ（AI からは店を選べない）
  */
 export interface ConsentAnswer { code: string, id: string, body: unknown, by: string | null, origin: string, nowMs: number }
 export async function answerConsent(db: D1Database, a: ConsentAnswer): Promise<Deny | { redirect: string }> {
@@ -58,7 +58,9 @@ export async function answerConsent(db: D1Database, a: ConsentAnswer): Promise<D
   if ((live?.n ?? 0) >= MAX_AI_KEYS_PER_STORE) {
     return { _status: 409, code: 'too_many_keys', error: `AI とのつながりは ${MAX_AI_KEYS_PER_STORE} 個までです。設定で使っていないものを取り消してください` }
   }
-  const scopes = normalizeScopes(get('scopes'))
+  // 許すのは AI が求めた範囲のうち、管理者が印を付けたものだけ（求めた以上は渡さない）
+  const asked = _scopes(req)
+  const scopes = normalizeScopes(get('scopes')).filter(s => asked.includes(s))
   const keyId = `aik_${randHex(8)}`
   const authCode = `pac_${randHex(24)}`
   // 店へ結び付けるのは1回だけ（同時に2回押しても code は1つ）

@@ -71,7 +71,7 @@ describe('record_stock_in（MCP の入口）', () => {
     const t = setup()
     await t.seed()
     const ro = await t.issue()
-    expect((await t.tool(ro.key, 'record_stock_in', { lines: [{ item: 'キャベツ', qty: 1 }] })).error.code).toBe(-32602)
+    expect((await t.tool(ro.key, 'record_stock_in', { lines: [{ item: 'キャベツ', qty: 1 }] })).error.code).toBe(-32003)
     const k = await t.issue(['stock.in'], 'Claude2')
     const dry = (await t.tool(k.key, 'record_stock_in', { lines: [{ item: 'キャベツ', qty: 8 }] })).result.structuredContent
     expect(dry).toMatchObject({ dryRun: true, recorded: false, ok: 1, invalid: 0, next: expect.stringMatching(/dryRun: false/) })

@@ -1,6 +1,7 @@
 // AI の「つなぐ」の経路（OAuth 2.1・MCP の認可。oauth.ts・docs/mcp-server.md）。
 // 設定（/.well-known/…）・アプリの登録・利用者の許可への入口・トークン。許可そのものはアプリの画面（storeAiKeyRoutes.ts）
-import { authorizationServerMetadata, exchangeToken, oauthJson, protectedResourceMetadata, registerClient, startAuthorize } from './oauth.js'
+import { authorizationServerMetadata, exchangeToken, isCimdClientId, oauthJson, protectedResourceMetadata, registerClient, revokeToken, startAuthorize } from './oauth.js'
+import { resolveCimdClient } from './oauthCimd.js'
 import { readJsonBodyWithLimit } from './bodyLimit.js'
 import { route, DB } from './routeTable.js'
 import type { Route, RouteCtx } from './routeTable.js'
@@ -26,11 +27,28 @@ export const OAUTH_ROUTES: Route<RouteCtx>[] = [
     return registerClient(env.DB, parsed.body, new Date().toISOString())
   }, DB),
   // 利用者のブラウザが来る。確かめて控え、アプリの「許可する」画面へ送る
-  route('GET', '/oauth/authorize', ({ env, url, allowedOrigin }) => startAuthorize(env.DB, url, allowedOrigin, Date.now()), DB),
+  // client_id が URL（CIMD）なら、先にその説明を取り寄せて確かめる（oauthCimd.ts）。読めなければ戻り先へ送らずに止める
+  route('GET', '/oauth/authorize', async ({ request, env, url, allowedOrigin }) => {
+    const cid = url.searchParams.get('client_id') ?? ''
+    if (isCimdClientId(cid)) {
+      const r = await resolveCimdClient(env.DB, request, cid)
+      if (!r.ok) {
+        return new Response(`AI のアプリの説明（${new URL(cid).host}）を確かめられませんでした: ${r.reason}。AI の画面からもう一度つないでください（pantops）`,
+          { status: 400, headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' } })
+      }
+    }
+    return startAuthorize(env.DB, url, allowedOrigin, Date.now())
+  }, DB),
   // code の交換・リフレッシュ（フォームで受ける）
-  route('POST', '/oauth/token', async ({ request, env }) => {
+  route('POST', '/oauth/token', async ({ request, env, url }) => {
     let form: URLSearchParams
     try { form = new URLSearchParams(await request.text()) } catch { return oauthJson({ error: 'invalid_request' }, 400) }
-    return exchangeToken(env.DB, form, Date.now())
+    return exchangeToken(env.DB, form, Date.now(), url.origin)
+  }, DB),
+  // RFC 7009: AI のアプリがトークンを返す（リフレッシュトークンなら接続ごと止める）
+  route('POST', '/oauth/revoke', async ({ request, env }) => {
+    let form: URLSearchParams
+    try { form = new URLSearchParams(await request.text()) } catch { return oauthJson({ error: 'invalid_request' }, 400) }
+    return revokeToken(env.DB, form, Date.now())
   }, DB),
 ]

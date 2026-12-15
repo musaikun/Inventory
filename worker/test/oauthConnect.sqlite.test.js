@@ -1,0 +1,200 @@
+// 無才君の「MCP かんたん接続チェックリスト」（docs/mcp-connect-checklist.md）の P0 を、実の SQLite と実の経路で確かめる:
+// 求めた以上の許可を渡さない・足りない許可は 403 で伝える・版の交渉と見出し・CIMD・トークンの取り消し・リフレッシュの使い回し
+import { describe, it, expect, vi, afterEach } from 'vitest'
+import { createHash } from 'node:crypto'
+import { createD1 } from './d1Harness.js'
+import worker from '../src/index.js'
+import { isCimdClientId, OAUTH_REFRESH_REUSE_GRACE_MS } from '../src/oauth.js'
+import { checkCimdDocument, CIMD_MAX_BYTES } from '../src/oauthCimd.js'
+import { MCP_PROTOCOL_VERSIONS } from '../src/mcpServer.js'
+
+const A = 'SHOPAA'
+const ORIGIN = 'https://w.test'
+const CB = 'https://claude.ai/api/mcp/auth_callback'
+const CIMD = 'https://muse.example/oauth/client.json'
+const ns = { idFromName: (n) => n, get: () => ({ fetch: async () => new Response('{}') }) }
+const verifier = 'v'.repeat(50)
+const challenge = createHash('sha256').update(verifier).digest('base64url')
+
+afterEach(() => { vi.unstubAllGlobals() })
+
+function setup() {
+  const h = createD1()
+  h.seedStore(A)
+  const owner = h.seedToken(A)
+  const env = { DB: h.db, ALLOWED_ORIGIN: 'https://app.test', ROOMS: ns, FEED: ns, IMAGES: { get: async () => null } }
+  const call = (method, path, { token, body, form, headers = {} } = {}) => worker.fetch(new Request(`${ORIGIN}${path}`, {
+    method,
+    headers: {
+      'Content-Type': form ? 'application/x-www-form-urlencoded' : 'application/json', 'CF-Connecting-IP': '203.0.113.9',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}), ...headers,
+    },
+    body: form ? new URLSearchParams(form).toString() : body === undefined ? undefined : JSON.stringify(body),
+    redirect: 'manual',
+  }), env, { waitUntil: () => {} })
+  const register = async () => (await call('POST', '/oauth/register', { body: { client_name: 'Claude', redirect_uris: [CB] } })).json()
+  const authorize = (clientId, extra = {}) => call('GET', `/oauth/authorize?${new URLSearchParams({
+    response_type: 'code', client_id: clientId, redirect_uri: CB, code_challenge: challenge, code_challenge_method: 'S256', state: 's', ...extra,
+  })}`)
+  const reqId = (res) => new URL(res.headers.get('Location')).searchParams.get('ai-connect')
+  /** 許可して code をトークンに換える。ask は AI が求める scope（undefined は送らない）、pick は管理者が印を付けたもの */
+  const connect = async ({ ask, pick, clientId } = {}) => {
+    const cid = clientId ?? (await register()).client_id
+    const id = reqId(await authorize(cid, ask === undefined ? {} : { scope: ask }))
+    const { redirect } = await (await call('POST', `/store/${A}/ai-connect/${id}`, { token: owner, body: { allow: true, scopes: pick } })).json()
+    const code = new URL(redirect).searchParams.get('code')
+    const tok = await (await call('POST', '/oauth/token', { form: { grant_type: 'authorization_code', code, redirect_uri: CB, client_id: cid, code_verifier: verifier } })).json()
+    return { cid, tok }
+  }
+  let seq = 0
+  const rpc = async (tok, method, params, headers = {}) => {
+    const res = await call('POST', '/mcp', { token: tok, headers, body: { jsonrpc: '2.0', id: ++seq, method, ...(params ? { params } : {}) } })
+    return { status: res.status, headers: res.headers, body: await res.json() }
+  }
+  return { h, owner, call, register, authorize, reqId, connect, rpc }
+}
+
+const cimdFetch = (doc, status = 200) => vi.fn(async () => new Response(JSON.stringify(doc), { status, headers: { 'Content-Type': 'application/json' } }))
+
+describe('許可の範囲（求めた以上を渡さない・最初は読むだけ）', () => {
+  it('read だけ求めた AI には、管理者が money・tasks.add に印を付けても read だけ', async () => {
+    const t = setup()
+    const { tok } = await t.connect({ ask: 'read', pick: ['money', 'tasks.add'] })
+    expect(tok.scope).toBe('read')
+    const tools = (await t.rpc(tok.access_token, 'tools/list')).body.result.tools.map(x => x.name)
+    expect(tools).not.toContain('add_task')
+    expect(t.h.db.prepare('SELECT scopes_json FROM ai_keys').first).toBeDefined()
+  })
+
+  it('scope を送らない AI は全部を求めたことになるが、渡すのは印を付けたものだけ', async () => {
+    const t = setup()
+    expect((await t.connect({ pick: [] })).tok.scope).toBe('read')
+    expect((await t.connect({ pick: ['tasks.add'] })).tok.scope).toBe('read tasks.add')
+  })
+
+  it('道具はあるが許可に無いときは 403 と insufficient_scope（今の許可と足りないもの）で、つなぎ直しを促す', async () => {
+    const t = setup()
+    const { tok } = await t.connect({ ask: 'read' })
+    const res = await t.rpc(tok.access_token, 'tools/call', { name: 'add_task', arguments: { title: 'x' } })
+    expect(res.status).toBe(403)
+    expect(res.headers.get('WWW-Authenticate')).toBe(`Bearer error="insufficient_scope", scope="read tasks.add", resource_metadata="${ORIGIN}/.well-known/oauth-protected-resource"`)
+    expect(res.body.error).toMatchObject({ code: -32003, data: { requiredScope: 'tasks.add' } })
+    expect(res.body.error.data.next).toContain('つなぎ直')
+    // 無い道具は今までどおり（403 にしない）
+    expect((await t.rpc(tok.access_token, 'tools/call', { name: 'no_such_tool' })).status).toBe(200)
+  })
+})
+
+describe('版の交渉と MCP-Protocol-Version', () => {
+  it('2025-11-25・2025-06-18・2025-03-26 はその版で、知らない版は一番新しい版で返す', async () => {
+    const t = setup()
+    const { tok } = await t.connect({ ask: 'read' })
+    for (const v of ['2025-11-25', '2025-06-18', '2025-03-26']) {
+      const res = await t.rpc(tok.access_token, 'initialize', { protocolVersion: v, capabilities: {}, clientInfo: { name: 'x', version: '1' } })
+      expect(res.status).toBe(200)
+      expect(res.body.result.protocolVersion).toBe(v)
+    }
+    expect((await t.rpc(tok.access_token, 'initialize', { protocolVersion: '2099-01-01' })).body.result.protocolVersion).toBe(MCP_PROTOCOL_VERSIONS[0])
+  })
+
+  it('見出しの版が知っている版なら通し、知らない版なら 400 と受ける版を返す', async () => {
+    const t = setup()
+    const { tok } = await t.connect({ ask: 'read' })
+    expect((await t.rpc(tok.access_token, 'tools/list', null, { 'MCP-Protocol-Version': '2025-11-25' })).status).toBe(200)
+    const bad = await t.rpc(tok.access_token, 'tools/list', null, { 'MCP-Protocol-Version': '1999-01-01' })
+    expect(bad.status).toBe(400)
+    expect(bad.body.error.data.supported).toEqual([...MCP_PROTOCOL_VERSIONS])
+  })
+})
+
+describe('CIMD（URL のクライアント ID）', () => {
+  it('設定に CIMD と取り消しの場所を出す', async () => {
+    const as = await (await setup().call('GET', '/.well-known/oauth-authorization-server')).json()
+    expect(as).toMatchObject({ client_id_metadata_document_supported: true, revocation_endpoint: `${ORIGIN}/oauth/revoke` })
+  })
+
+  it('URL の説明を取り寄せて確かめ、登録なしで許可からトークンまで通る', async () => {
+    const t = setup()
+    const f = cimdFetch({ client_id: CIMD, client_name: 'Muse', redirect_uris: [CB] })
+    vi.stubGlobal('fetch', f)
+    const res = await t.authorize(CIMD, { scope: 'read' })
+    expect(res.status).toBe(302)
+    expect(f).toHaveBeenCalledWith(CIMD, expect.objectContaining({ redirect: 'manual' }))
+    const view = await (await t.call('GET', `/store/${A}/ai-connect/${t.reqId(res)}`, { token: t.owner })).json()
+    expect(view.clientName).toBe('Muse')
+    const { tok } = await t.connect({ ask: 'read', clientId: CIMD })
+    expect(tok.access_token).toMatch(/^pat_/)
+    expect((await t.rpc(tok.access_token, 'tools/list')).status).toBe(200)
+  })
+
+  it('中の client_id が違う・戻り先が違う・読めない・大きすぎるときは 400 で止め、戻り先へ送らない', async () => {
+    const t = setup()
+    for (const f of [
+      cimdFetch({ client_id: 'https://other.example/c.json', redirect_uris: [CB] }),
+      cimdFetch({ client_id: CIMD, redirect_uris: ['http://evil.example/cb'] }),
+      cimdFetch({ client_id: CIMD, redirect_uris: [CB] }, 404),
+      vi.fn(async () => { throw new Error('timeout') }),
+      vi.fn(async () => new Response('x'.repeat(CIMD_MAX_BYTES + 1))),
+    ]) {
+      vi.stubGlobal('fetch', f)
+      const res = await t.authorize(CIMD)
+      expect(res.status).toBe(400)
+      expect(res.headers.get('Location')).toBeNull()
+    }
+    // 戻り先が説明に無い
+    vi.stubGlobal('fetch', cimdFetch({ client_id: CIMD, redirect_uris: ['https://muse.example/cb'] }))
+    expect((await t.authorize(CIMD)).status).toBe(400)
+  })
+
+  it('URL の形: https で道を持つものだけ（IP の直書き・手元・# は受けない）', () => {
+    expect(isCimdClientId(CIMD)).toBe(true)
+    for (const bad of ['https://muse.example', 'https://muse.example/', 'http://muse.example/c.json', 'https://127.0.0.1/c.json',
+      'https://[::1]/c.json', 'https://localhost/c.json', 'https://muse.example/c.json#x', 'https://u:p@muse.example/c.json', 'https://muse.example:8443/c.json']) {
+      expect(isCimdClientId(bad), bad).toBe(false)
+    }
+    expect(checkCimdDocument(CIMD, { client_id: CIMD, redirect_uris: [CB], token_endpoint_auth_method: 'client_secret_basic' })).toHaveProperty('reason')
+    expect(checkCimdDocument(CIMD, { client_id: CIMD, redirect_uris: [CB] })).toEqual({ name: 'muse.example', uris: [CB] })
+  })
+})
+
+describe('トークンの取り消しと使い回し', () => {
+  it('/oauth/revoke にリフレッシュトークンを返すと接続ごと止まる。ほかのアプリの名前では止まらない', async () => {
+    const t = setup()
+    const { cid, tok } = await t.connect({ ask: 'read' })
+    expect((await t.call('POST', '/oauth/revoke', { form: { token: tok.refresh_token, client_id: 'pcl_' + '0'.repeat(32) } })).status).toBe(200)
+    expect((await t.rpc(tok.access_token, 'tools/list')).status).toBe(200)
+    expect((await t.call('POST', '/oauth/revoke', { form: { token: tok.refresh_token, client_id: cid } })).status).toBe(200)
+    expect((await t.rpc(tok.access_token, 'tools/list')).status).toBe(401)
+    expect(await t.h.db.prepare('SELECT revoked_at FROM ai_keys').first()).toHaveProperty('revoked_at', expect.any(String))
+    expect((await t.call('POST', '/oauth/revoke', { form: { token: 'pat_unknown', client_id: cid } })).status).toBe(200)
+  })
+
+  it('アクセストークンを返すとその1つだけ止まる', async () => {
+    const t = setup()
+    const { cid, tok } = await t.connect({ ask: 'read' })
+    await t.call('POST', '/oauth/revoke', { form: { token: tok.access_token, client_id: cid } })
+    expect((await t.rpc(tok.access_token, 'tools/list')).status).toBe(401)
+    const again = await (await t.call('POST', '/oauth/token', { form: { grant_type: 'refresh_token', refresh_token: tok.refresh_token, client_id: cid } })).json()
+    expect(again.access_token).toMatch(/^pat_/)
+  })
+
+  it('使い終えたリフレッシュトークンが猶予の後にまた来たら接続を止める。猶予の中なら止めない', async () => {
+    const t = setup()
+    const { cid, tok } = await t.connect({ ask: 'read' })
+    const refresh = (rt) => t.call('POST', '/oauth/token', { form: { grant_type: 'refresh_token', refresh_token: rt, client_id: cid } })
+    const next = await (await refresh(tok.refresh_token)).json()
+    expect((await refresh(tok.refresh_token)).status).toBe(400)   // すぐ（猶予の中）
+    expect((await t.rpc(next.access_token, 'tools/list')).status).toBe(200)
+    const old = new Date(Date.now() - OAUTH_REFRESH_REUSE_GRACE_MS - 1000).toISOString()
+    await t.h.db.prepare("UPDATE oauth_tokens SET revoked_at = ? WHERE kind = 'refresh' AND revoked_at IS NOT NULL").bind(old).run()
+    expect((await refresh(tok.refresh_token)).status).toBe(400)
+    expect((await t.rpc(next.access_token, 'tools/list')).status).toBe(401)
+  })
+
+  it('トークンの resource が別の入口なら invalid_target', async () => {
+    const t = setup()
+    const { cid, tok } = await t.connect({ ask: 'read' })
+    const res = await t.call('POST', '/oauth/token', { form: { grant_type: 'refresh_token', refresh_token: tok.refresh_token, client_id: cid, resource: 'https://other.test/mcp' } })
+    expect((await res.json()).error).toBe('invalid_target')
+  })
+})

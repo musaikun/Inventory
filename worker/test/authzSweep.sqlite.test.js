@@ -152,6 +152,7 @@ const OPEN = [
   ['POST', '/oauth/register', 'AI のアプリの登録（戻り先が無ければ断る）', '/oauth/register', (r) => r.status === 400],
   ['GET', '/oauth/authorize', '許可の入口（登録したアプリと戻り先が無ければ断る。許可はアプリで管理者が押す）', '/oauth/authorize', (r) => r.status === 400],
   ['POST', '/oauth/token', 'トークン（code か refresh_token が無ければ断る）', '/oauth/token', (r) => r.status === 400],
+  ['POST', '/oauth/revoke', 'トークンを返す（token が無ければ断る）', '/oauth/revoke', (r) => r.status === 400],
 ]
 
 describe('鍵を持たずに呼べる経路は、その経路の鍵で守る', () => {

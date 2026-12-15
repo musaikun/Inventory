@@ -90,7 +90,7 @@ describe('add_item・import_items（MCP の入口）', () => {
     const list = async (k) => (await (await t.call('POST', '/mcp', { token: k, body: { jsonrpc: '2.0', id: 1, method: 'tools/list' } })).json()).result.tools.map((x) => x.name)
     expect(await list(ro.key)).not.toContain('add_item')
     expect(await list(rw.key)).toEqual(expect.arrayContaining(['add_item', 'import_items']))
-    expect((await t.tool(ro.key, 'add_item', { name: 'x' })).error.code).toBe(-32602)
+    expect((await t.tool(ro.key, 'add_item', { name: 'x' })).error.code).toBe(-32003)
   })
 
   it('add_item は品目を足し、変更の記録に「鍵の名前（AI）」で残す。もうある品目は足さない', async () => {

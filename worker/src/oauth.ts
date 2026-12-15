@@ -15,6 +15,8 @@ export const OAUTH_REQUEST_TTL_MS = 10 * 60_000
 export const OAUTH_ACCESS_TTL_S = 3600
 /** リフレッシュトークンの寿命。使うたびに新しいものへ替える */
 export const OAUTH_REFRESH_TTL_MS = 30 * 86_400_000
+/** 使い終えたリフレッシュトークンがまた来ても、接続を止めない間（同時に2回送る AI のため） */
+export const OAUTH_REFRESH_REUSE_GRACE_MS = 60_000
 /** 使われていないアプリの登録を消すまでの日数 */
 export const OAUTH_CLIENT_IDLE_DAYS = 30
 const MAX_REDIRECT_URIS = 5
@@ -53,6 +55,10 @@ export function authorizationServerMetadata(origin: string) {
     authorization_endpoint: `${origin}/oauth/authorize`,
     token_endpoint: `${origin}/oauth/token`,
     registration_endpoint: `${origin}/oauth/register`,
+    revocation_endpoint: `${origin}/oauth/revoke`,
+    revocation_endpoint_auth_methods_supported: ['none'],
+    // URL をクライアント ID にする形（CIMD）。登録（DCR）は今までどおり使える（oauthCimd.ts）
+    client_id_metadata_document_supported: true,
     response_types_supported: ['code'],
     grant_types_supported: ['authorization_code', 'refresh_token'],
     code_challenge_methods_supported: ['S256'],
@@ -94,6 +100,19 @@ function _uris(row: Pick<OAuthClientRow, 'redirect_uris_json'>): string[] {
   } catch { return [] }
 }
 
+/**
+ * CIMD のクライアント ID か（https の URL で、道（path）を持つ。手元・IP の直書き・# ・利用者名は持たない）。
+ * 中身の取り寄せと確かめは oauthCimd.ts
+ */
+export function isCimdClientId(id: string): boolean {
+  if (!id.startsWith('https://') || id.length > URI_MAX) return false
+  let u: URL
+  try { u = new URL(id) } catch { return false }
+  if (u.hash || u.username || u.password || u.port || u.pathname === '/' || LOOPBACK.has(u.hostname)) return false
+  // IP の直書き（v4・v6）は受けない（名前で引けるアプリだけ）
+  return !/^[\d.]+$/.test(u.hostname) && !u.hostname.startsWith('[')
+}
+
 /** POST /oauth/register（RFC 7591）。誰でも呼べるので、受けるのは名前と戻り先だけ */
 export async function registerClient(db: D1Database, body: unknown, nowIso: string): Promise<Response> {
   const get = (k: string): unknown => (body && typeof body === 'object' ? Reflect.get(body, k) : undefined)
@@ -120,7 +139,7 @@ export async function registerClient(db: D1Database, body: unknown, nowIso: stri
 }
 
 export async function findClient(db: D1Database, clientId: string): Promise<{ id: string, name: string, uris: string[] } | null> {
-  if (!/^pcl_[0-9a-f]{32}$/.test(clientId)) return null
+  if (!/^pcl_[0-9a-f]{32}$/.test(clientId) && !isCimdClientId(clientId)) return null
   const row = await db.prepare('SELECT client_id, client_name, redirect_uris_json FROM oauth_clients WHERE client_id = ?')
     .bind(clientId).first<Pick<OAuthClientRow, 'client_id' | 'client_name' | 'redirect_uris_json'>>()
   return row ? { id: row.client_id, name: row.client_name, uris: _uris(row) } : null
@@ -209,7 +228,10 @@ async function _issue(db: D1Database, key: LiveKey, nowMs: number): Promise<Resp
 }
 
 /** POST /oauth/token（application/x-www-form-urlencoded）。code の交換と、リフレッシュトークンの入れ替え */
-export async function exchangeToken(db: D1Database, form: URLSearchParams, nowMs: number): Promise<Response> {
+export async function exchangeToken(db: D1Database, form: URLSearchParams, nowMs: number, origin: string): Promise<Response> {
+  // resource（RFC 8707）が来たら、この MCP の入口だけを受ける。トークンはこの入口でしか通らない
+  const resource = form.get('resource')
+  if (resource && resource.replace(/\/$/, '') !== mcpResource(origin)) return _err('invalid_target', 'unknown resource')
   const grant = form.get('grant_type')
   if (grant === 'authorization_code') return _exchangeCode(db, form, nowMs)
   if (grant === 'refresh_token') return _rotateRefresh(db, form, nowMs)
@@ -245,7 +267,13 @@ async function _rotateRefresh(db: D1Database, form: URLSearchParams, nowMs: numb
   if (!token.startsWith(REFRESH_PREFIX)) return _err('invalid_grant', 'unknown refresh_token')
   const hash = await tokenHash(token)
   const row = await db.prepare("SELECT * FROM oauth_tokens WHERE token_hash = ? AND kind = 'refresh'").bind(hash).first<OAuthTokenRow>()
-  if (!row || row.revoked_at || row.expires_at <= nowMs) return _err('invalid_grant', 'refresh_token expired or revoked')
+  if (!row || row.expires_at <= nowMs) return _err('invalid_grant', 'refresh_token expired or revoked')
+  if (row.revoked_at) {
+    // 使い終えたリフレッシュトークンがまた来た（盗まれたかもしれない）→ その接続を止める。
+    // 同時に2回送る AI があるので、使ってすぐ（OAUTH_REFRESH_REUSE_GRACE_MS 以内）は止めない
+    if (nowMs - Date.parse(row.revoked_at) > OAUTH_REFRESH_REUSE_GRACE_MS) await revokeConnection(db, row.key_id, nowMs)
+    return _err('invalid_grant', 'refresh_token expired or revoked')
+  }
   const key = await _liveKey(db, row.key_id)
   if (!key || key.client_id !== clientId) return _err('invalid_grant', 'the connection was revoked')
   // 使ったリフレッシュトークンは止めて、新しい組を渡す（同時に2回来たら1回だけ通す）
@@ -253,6 +281,34 @@ async function _rotateRefresh(db: D1Database, form: URLSearchParams, nowMs: numb
     .bind(new Date(nowMs).toISOString(), hash).first<{ token_hash: string }>()
   if (!spent) return _err('invalid_grant', 'refresh_token already used')
   return _issue(db, key, nowMs)
+}
+
+/** 接続（ai_keys の1行）と、そのトークンを全部止める。鍵の一覧では取り消し済みになる */
+export async function revokeConnection(db: D1Database, keyId: string, nowMs: number): Promise<void> {
+  const nowIso = new Date(nowMs).toISOString()
+  await db.batch([
+    db.prepare('UPDATE oauth_tokens SET revoked_at = COALESCE(revoked_at, ?) WHERE key_id = ?').bind(nowIso, keyId),
+    db.prepare('UPDATE ai_keys SET revoked_at = COALESCE(revoked_at, ?) WHERE id = ?').bind(nowIso, keyId),
+  ])
+}
+
+/**
+ * POST /oauth/revoke（RFC 7009）。AI のアプリが自分のトークンを返す。
+ * リフレッシュトークンなら接続ごと止め、アクセストークンならその1つだけ。知らないトークンでも 200（あるかどうかを教えない）
+ */
+export async function revokeToken(db: D1Database, form: URLSearchParams, nowMs: number): Promise<Response> {
+  const token = form.get('token') ?? ''
+  if (!token) return _err('invalid_request', 'token is required')
+  if (!token.startsWith(ACCESS_PREFIX) && !token.startsWith(REFRESH_PREFIX)) return new Response(null, { status: 200 })
+  const row = await db.prepare(`
+    SELECT t.kind, t.key_id, k.client_id FROM oauth_tokens t JOIN ai_keys k ON k.id = t.key_id WHERE t.token_hash = ?
+  `).bind(await tokenHash(token)).first<Pick<OAuthTokenRow, 'kind' | 'key_id'> & { client_id: string | null }>()
+  // 渡した相手のアプリからだけ受ける（ほかのアプリの名前では止めない）
+  if (row && row.client_id === (form.get('client_id') ?? '')) {
+    if (row.kind === 'refresh') await revokeConnection(db, row.key_id, nowMs)
+    else await db.prepare('UPDATE oauth_tokens SET revoked_at = COALESCE(revoked_at, ?) WHERE token_hash = ?').bind(new Date(nowMs).toISOString(), await tokenHash(token)).run()
+  }
+  return new Response(null, { status: 200 })
 }
 
 /** アクセストークン（pat_）から、つないだ許可（ai_keys の行の ID）を引く。切れた・止めたものは null */

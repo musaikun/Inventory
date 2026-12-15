@@ -11,9 +11,10 @@ const id = takeAiConnectId()
 const req = ref<AiConnectRequest | null>(null)
 const error = ref('')
 const busy = ref(false)
+// 書く道具・金額は、AI が求めたものだけを出し、最初は外しておく（読むだけが既定。接続チェックリスト P0・User 2026-12-15）
 const money = ref(false)
-const tasks = ref(true)
-const items = ref(true)
+const tasks = ref(false)
+const items = ref(false)
 const stock = ref(false)
 const sure = ref(false)   // 確かめられない AI のときだけ、自分でつないだと分かっている印を求める
 
@@ -22,14 +23,12 @@ onMounted(async () => {
   if (!isAuthenticated.value || !isAdmin.value) return
   try {
     req.value = await readAiConnect(id)
-    money.value = req.value.scopes.includes('money')
-    tasks.value = req.value.scopes.includes('tasks.add')
-    items.value = req.value.scopes.includes('items.add')
-    stock.value = req.value.scopes.includes('stock.in')
   } catch (e) {
     error.value = e instanceof Error ? e.message : '依頼を読み取れませんでした'
   }
 })
+
+const asked = (s: AiConnectScope): boolean => req.value?.scopes.includes(s) ?? false
 
 async function answer(allow: boolean) {
   busy.value = true
@@ -70,11 +69,12 @@ const toApp = () => window.location.replace(window.location.pathname)
         </div>
         <ul class="acp-list">
           <li>品目・前回の棚卸・入出庫・やることを読む</li>
-          <li><label><input v-model="tasks" type="checkbox" /> やることを足す</label></li>
-          <li><label><input v-model="items" type="checkbox" /> 品目を足す・取り込む</label></li>
-          <li><label><input v-model="stock" type="checkbox" /> 入庫を記録する（在庫の数が増えます）</label></li>
-          <li><label><input v-model="money" type="checkbox" /> 単価と金額も読む</label></li>
+          <li v-if="asked('tasks.add')"><label><input v-model="tasks" type="checkbox" /> やることを足す</label></li>
+          <li v-if="asked('items.add')"><label><input v-model="items" type="checkbox" /> 品目を足す・取り込む</label></li>
+          <li v-if="asked('stock.in')"><label><input v-model="stock" type="checkbox" /> 入庫を記録する（在庫の数が増えます）</label></li>
+          <li v-if="asked('money')"><label><input v-model="money" type="checkbox" /> 単価と金額も読む</label></li>
         </ul>
+        <p class="acp-note">印を付けたものだけを許します（付けなければ読むだけ）。あとで足すときは、AI の画面からつなぎ直してください。</p>
         <p class="acp-note">消す・済みにする・今ある品目や記録を変えることはできません。メニューの「AI とつなぐ」から、いつでも外せます。</p>
         <p v-if="req.trust !== 'known'" class="acp-note">戻り先: {{ req.redirectHost }}</p>
         <button class="acp-btn acp-btn-primary" :disabled="busy || (req.trust === 'unknown' && !sure)" @click="answer(true)">許可する</button>

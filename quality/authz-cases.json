@@ -53,6 +53,7 @@
       {"id":"/store/*/ai-connect/*","tests":[{"file":"worker/test/authzSweep.sqlite.test.js","title":"GET /store/*/ai-connect/* は鍵が無ければ断る"},{"file":"worker/test/authzSweep.sqlite.test.js","title":"POST /store/*/ai-connect/* は鍵が無ければ断る"}]},
       {"id":"/oauth/register","tests":[{"file":"worker/test/authzSweep.sqlite.test.js","title":"POST /oauth/register は公開（AI のアプリの登録（戻り先が無ければ断る））"}]},
       {"id":"/oauth/token","tests":[{"file":"worker/test/authzSweep.sqlite.test.js","title":"POST /oauth/token は公開（トークン（code か refresh_token が無ければ断る））"}]},
+      {"id":"/oauth/revoke","tests":[{"file":"worker/test/authzSweep.sqlite.test.js","title":"POST /oauth/revoke は公開（トークンを返す（token が無ければ断る））"}]},
       {"id":"/store/*/ai-keys","tests":[{"file":"worker/test/authzSweep.sqlite.test.js","title":"GET /store/*/ai-keys は鍵が無ければ断る"},{"file":"worker/test/authzSweep.sqlite.test.js","title":"POST /store/*/ai-keys は鍵が無ければ断る"}]},
       {"id":"/store/*/ai-keys/*/revoke","tests":[{"file":"worker/test/authzSweep.sqlite.test.js","title":"POST /store/*/ai-keys/*/revoke は鍵が無ければ断る"}]},
       {"id":"/mcp","tests":[{"file":"worker/test/authzSweep.sqlite.test.js","title":"POST /mcp は鍵が無ければ断る"}]},

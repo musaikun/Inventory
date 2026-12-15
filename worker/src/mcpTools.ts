@@ -15,6 +15,7 @@ import { ITEM_TOOLS } from './mcpItemTools.js'
 import { STOCK_TOOLS } from './mcpStockTools.js'
 import { storePeople, findPerson } from './mcpStaff.js'
 import type { AiKeyCtx } from './aiKeys.js'
+import type { AiScope } from './aiScopes.js'
 import type { StoreRow } from './d1Rows.js'
 
 export { ToolInputError, foldName }
@@ -254,6 +255,12 @@ export function listTools(key: AiKeyCtx) {
     name: t.name, title: t.title, description: t.description, inputSchema: t.inputSchema,
     annotations: { title: t.title, readOnlyHint: t.readOnly, destructiveHint: false, idempotentHint: t.readOnly, openWorldHint: false },
   }))
+}
+
+/** 道具はあるが鍵の許可に無いとき、要るまとまり（追加の許可を求める 403 に使う）。道具が無ければ null */
+export function missingScope(key: AiKeyCtx, name: unknown): AiScope | null {
+  const t = TOOLS.find(x => x.name === name)
+  return t && !key.scopes.includes(t.scope) ? t.scope : null
 }
 
 /** 道具を探す。鍵に無い道具は無いのと同じに扱う（null） */

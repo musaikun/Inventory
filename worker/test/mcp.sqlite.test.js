@@ -89,7 +89,7 @@ describe('POST /mcp の入口', () => {
     expect((await t.rpc(k.key, 'resources/list')).body.error.code).toBe(-32601)
   })
 
-  it('道具は鍵の scopes だけ。読むだけの鍵に add_task は無い（呼んでも不明な道具）', async () => {
+  it('道具は鍵の scopes だけ。読むだけの鍵に add_task は無く、呼ぶと許可が足りない（-32003・403）', async () => {
     const t = setup()
     const ro = await t.issue()
     const rw = await t.issue(['tasks.add'], 'Claude2')
@@ -99,7 +99,7 @@ describe('POST /mcp の入口', () => {
     const tools = (await t.rpc(rw.key, 'tools/list')).body.result.tools
     expect(tools.find((x) => x.name === 'add_task').annotations).toMatchObject({ readOnlyHint: false, destructiveHint: false })
     expect(tools.find((x) => x.name === 'search_items').annotations.readOnlyHint).toBe(true)
-    expect((await t.tool(ro.key, 'add_task', { text: 'x' })).error.code).toBe(-32602)
+    expect((await t.tool(ro.key, 'add_task', { text: 'x' })).error.code).toBe(-32003)
   })
 })
 
