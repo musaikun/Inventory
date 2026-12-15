@@ -12,6 +12,8 @@ covers:
   - worker/src/oauthRoutes.ts
   - app/src/components/AiConnectPage.vue
   - app/src/composables/aiConnect.ts
+  - app/src/composables/aiMenu.ts
+  - app/src/components/AiMenuPage.vue
   - worker/migrations/0054_ai_keys.sql
 reviewed: 2026-12-15
 ---
@@ -65,6 +67,8 @@ User の言葉（2026-12-15）「Muse　チャットgpt dot / Claude duet がひ
 - 「許可する」で `ai_keys` に1行できる（名前は AI のアプリの名前）。取り消しは今の鍵と同じ（`DELETE /store/:code/ai-keys/:id`）で、トークンもすべて使えなくなる。
   同じ AI のアプリをつなぎ直すと前の分は取り消す。1店5本の上限は OAuth の分も数える。
 - code は1回だけ。2回目が来たら、その許可のトークンをすべて取り消す。期限切れの依頼・トークン、30日使われず鍵にもつながらないアプリの登録は毎日の cron で消す。
+- メニューの入口: ホームのメニューに「AI とつなぐ」を1枚置く（発注の次・「新しい」の印。設定の奥には入れない。User 2026-12-15）。
+  開くと、できること・MCP の URL（コピー）・つなぎ方と、つないでいる AI の一覧（外す）。一覧と外すは管理者以上、ほかの人には「つなぐのは管理者」とだけ出す。
 - 料金プラン: すべてのプランで使える（プランで止めない）。鍵・許可は管理者以上。
 - 対象の AI（調べた範囲）:
   - Claude（Claude Duet・claude.ai・Claude Code）: カスタムコネクタは OAuth の登録（DCR）＋PKCE で入れる。戻り先は `https://claude.ai/api/mcp/auth_callback`。
@@ -74,10 +78,9 @@ User の言葉（2026-12-15）「Muse　チャットgpt dot / Claude duet がひ
 
 ## 5. 次の段（試作に含めない）
 
-1. アプリの設定画面に、つないだ AI と鍵の一覧・取り消しを出す（今は API だけ）。
-2. `/oauth/register` に回数の上限を付ける。
-3. 棚卸の1行入力を REST で受ける（今は RoomDO の WebSocket だけ）。
-4. 理論在庫（`app/src/services/theoreticalStock.js`）を shared へ移し、不足・発注候補を道具にする（TS 移行の順番に合わせる）。
+1. `/oauth/register` に回数の上限を付ける。
+2. 棚卸の1行入力を REST で受ける（今は RoomDO の WebSocket だけ）。
+3. 理論在庫（`app/src/services/theoreticalStock.js`）を shared へ移し、不足・発注候補を道具にする（TS 移行の順番に合わせる）。
 
 ## 6. User が決めること
 

@@ -1,0 +1,118 @@
+<script setup lang="ts">
+// メニューの「AI とつなぐ」（User 2026-12-15・docs/mcp-server.md）。何ができるか・つなぎ方（MCP の URL）・つないでいる AI と外す。
+// つなぐときの「許可する」は AI の側から開く別の画面（AiConnectPage.vue）。つなぐ・外すは管理者以上
+import { onMounted, ref } from 'vue'
+import { isAdmin } from '../composables/useAuth.js'
+import { useEscapeKey } from '../composables/useEscapeKey.js'
+import { askConfirm } from '../composables/askConfirm.js'
+import { MCP_URL, listConnectedAis, disconnectAi } from '../composables/aiMenu.js'
+import type { ConnectedAi } from '../composables/aiMenu.js'
+
+const emit = defineEmits<{ close: [] }>()
+useEscapeKey(() => emit('close'), { key: 'ai-menu' })
+
+const EXAMPLES = ['牛乳の在庫はいくつ？', '先週の入出庫をまとめて', '明日の朝にやることに「冷蔵庫の掃除」を足して']
+const SCOPE_LABEL: Record<string, string> = { read: '読む', money: '金額も読む', 'tasks.add': 'やることを足す' }
+
+const ais = ref<ConnectedAi[]>([])
+const loading = ref(false)
+const error = ref('')
+const copied = ref(false)
+
+async function load() {
+  if (!isAdmin.value) return
+  loading.value = true
+  error.value = ''
+  try { ais.value = await listConnectedAis() } catch (e) { error.value = e instanceof Error ? e.message : '読み込めませんでした' }
+  loading.value = false
+}
+onMounted(load)
+
+async function copyUrl() {
+  try { await navigator.clipboard.writeText(MCP_URL); copied.value = true; setTimeout(() => { copied.value = false }, 2000) } catch { copied.value = false }
+}
+
+async function remove(a: ConnectedAi) {
+  if (!await askConfirm({ title: `${a.name} を外しますか？`, body: 'この AI は、すぐにこの店の pantops を使えなくなります。', ok: '外す', danger: true })) return
+  try { await disconnectAi(a.id); await load() } catch (e) { error.value = e instanceof Error ? e.message : '外せませんでした' }
+}
+
+const dayLabel = (iso: string | null): string => (iso ? `${new Date(iso).getMonth() + 1}/${new Date(iso).getDate()}` : 'まだ')
+</script>
+
+<template>
+  <div class="am pt-page" role="dialog" aria-label="AI とつなぐ">
+    <header class="am-h">
+      <button type="button" class="am-back" @click="emit('close')">‹ 戻る</button>
+      <b>AI とつなぐ</b>
+      <span class="am-sp" aria-hidden="true"></span>
+    </header>
+    <div class="am-body">
+      <section class="am-hero">
+        <h2>話しかけるだけで、在庫とやることを</h2>
+        <p>ChatGPT や Claude に pantops をつなぐと、AI に聞くだけで在庫を調べたり、やることを足したりできます。</p>
+        <ul class="am-ex"><li v-for="e in EXAMPLES" :key="e">「{{ e }}」</li></ul>
+      </section>
+
+      <section class="am-card">
+        <h3>つなぎ方</h3>
+        <ol class="am-steps">
+          <li>AI のアプリでコネクタ（MCP）を足す画面を開く（Claude は「コネクタ」、ChatGPT は開発者モードの「コネクタ」）</li>
+          <li>この URL を入れる</li>
+        </ol>
+        <div class="am-url">
+          <code>{{ MCP_URL }}</code>
+          <button type="button" class="am-copy" @click="copyUrl">{{ copied ? 'コピーしました' : 'コピー' }}</button>
+        </div>
+        <ol class="am-steps" start="3">
+          <li>pantops の画面が開いたら、AI に許すことを選んで「許可する」</li>
+        </ol>
+        <p class="am-note">AI ができるのは、読むことと、やることを足すことだけです。削除や完了、品目の編集はできません。</p>
+      </section>
+
+      <section class="am-card">
+        <h3>つないでいる AI</h3>
+        <p v-if="!isAdmin" class="am-note">つなぐ・外すのは管理者です。</p>
+        <template v-else>
+          <p v-if="loading" class="am-note">読み込んでいます…</p>
+          <p v-else-if="!ais.length" class="am-note">まだありません。</p>
+          <div v-for="a in ais" :key="a.id" class="am-row">
+            <div class="am-tx">
+              <b>{{ a.name }}</b>
+              <small>{{ a.scopes.map(s => SCOPE_LABEL[s] ?? s).join('・') }} ／ 最後に使った日 {{ dayLabel(a.lastUsedAt) }}</small>
+            </div>
+            <button type="button" class="am-off" @click="remove(a)">外す</button>
+          </div>
+        </template>
+        <p v-if="error" class="am-err" role="alert">{{ error }}</p>
+      </section>
+    </div>
+  </div>
+</template>
+
+<style scoped>
+.am { position: fixed; inset: 0; z-index: 45; display: flex; flex-direction: column; background: var(--bg, #edf5f7); }
+.am-h { flex: none; display: flex; align-items: center; gap: 8px; padding: calc(12px + env(safe-area-inset-top, 0px)) 14px 10px; background: #fff; border-bottom: 1px solid #d6e6ea; }
+.am-back, .am-sp { width: 64px; }
+.am-back { text-align: left; border: none; background: none; color: var(--primary, #0e7490); font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; padding: 4px 2px; }
+.am-h b { flex: 1; text-align: center; font-size: 16px; font-weight: 800; color: #12303a; }
+.am-body { flex: 1; min-height: 0; overflow-y: auto; padding: 14px 12px calc(24px + env(safe-area-inset-bottom, 0px)); display: grid; gap: 12px; align-content: start; }
+.am-hero { border-radius: 16px; padding: 18px 16px; color: #fff; background: linear-gradient(145deg, #0e7490, #0b3b48); box-shadow: 0 6px 14px rgba(14,116,144,.3); }
+.am-hero h2 { margin: 0 0 6px; font-size: 18px; font-weight: 800; }
+.am-hero p { margin: 0; font-size: 13.5px; line-height: 1.6; opacity: .92; }
+.am-ex { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 6px; }
+.am-ex li { font-size: 13px; padding: 7px 10px; border-radius: 10px; background: rgba(255,255,255,.14); }
+.am-card { border-radius: 14px; padding: 14px; background: #fff; border: 1px solid #d6e6ea; }
+.am-card h3 { margin: 0 0 8px; font-size: 15px; font-weight: 800; color: #12303a; }
+.am-steps { margin: 0; padding-left: 20px; display: grid; gap: 6px; font-size: 13.5px; line-height: 1.5; color: #23414a; }
+.am-url { display: flex; align-items: center; gap: 8px; margin: 8px 0; padding: 8px 10px; border-radius: 10px; background: #eef4f6; }
+.am-url code { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: 13px; color: #12303a; }
+.am-copy { flex: none; min-height: 36px; padding: 0 12px; border: none; border-radius: 10px; background: var(--primary, #0e7490); color: #fff; font: inherit; font-size: 13px; font-weight: 800; cursor: pointer; }
+.am-note { margin: 8px 0 0; font-size: 12.5px; color: #4c6a72; line-height: 1.5; }
+.am-row { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-top: 1px solid #e4eef1; }
+.am-tx { flex: 1; min-width: 0; display: grid; }
+.am-tx b { font-size: 15px; color: #12303a; }
+.am-tx small { font-size: 12px; color: #4c6a72; }
+.am-off { flex: none; min-height: 36px; padding: 0 12px; border: 1.5px solid #fecaca; border-radius: 10px; background: #fff; color: #b91c1c; font: inherit; font-size: 13px; font-weight: 800; cursor: pointer; }
+.am-err { margin: 8px 0 0; font-size: 13px; color: #b91c1c; }
+</style>

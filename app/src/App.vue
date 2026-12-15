@@ -22,6 +22,8 @@ const SettingsModal = defineAsyncComponent(() => import('./components/SettingsMo
 import DeleteAccountModal from './components/DeleteAccountModal.vue'
 import DeleteAccountPage from './components/DeleteAccountPage.vue'
 import AiConnectPage from './components/AiConnectPage.vue'
+const AiMenuPage = defineAsyncComponent(() => import('./components/AiMenuPage.vue'))   // メニューの「AI とつなぐ」。開いたときに読む
+import { aiMenuOpen } from './composables/aiMenu.js'
 import StartupSplash from './components/StartupSplash.vue'
 const SyncModal = defineAsyncComponent(() => import('./components/SyncModal.vue'))
 import ChatModal from './components/ChatModal.vue'
@@ -404,6 +406,7 @@ registerRestorer('view', (v: string) => { if (v === 'history' && isAuthenticated
     <!-- ── グローバルモーダル（どの画面からでも開ける） ── -->
     <SettingsModal  v-if="settingsSection" :section="settingsSection" :is-guest="syncActive && !syncIsHost" :can-restore="currentView === 'session'" @close="settingsSection = null" @open-upgrade="reason => openUpgrade(reason)" @restore-inventory="onRestoreInventory" />
     <OrderExportSheet v-if="orderExport" :order="orderExport" title="発注を業者へ送る" @close="orderExport = null" />
+    <AiMenuPage v-if="aiMenuOpen" @close="aiMenuOpen = false" />
     <ConfirmSheet v-if="askState" />
     <GuestDoneView v-if="guestDone" :noun="guestDone.noun" :name="guestDone.name" :count="guestDone.count" @close="guestDone = null" />
     <OrderUndecidedSheet v-if="undecidedAsk" :items="undecidedAsk.items" :stock-only="undecidedAsk.stockOnly" :closes-room="undecidedAsk.closesRoom" @ok="undecidedAsk.resolve(true)" @cancel="undecidedAsk.resolve(false)" />
