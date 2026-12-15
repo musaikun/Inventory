@@ -22,6 +22,8 @@ export const REGISTER_WINDOW_MS  = 60 * 60 * 1000
 export const REGISTER_MAX_PER_IP = 5
 // AI のアプリの登録（POST /oauth/register）。Claude・ChatGPT は自分のサーバーの IP から、つなぐたびに登録するので、店の登録より多く（1時間に60回まで）
 export const OAUTH_REGISTER_MAX_PER_IP = 60
+// AI が URL から品目の画像を付ける（MCP の set_item_images）。1枚ずつ R2 に置くので、店ごとに1時間に60枚まで
+export const AI_IMAGES_PER_HOUR = 60
 // login_attempts / ip_attempts はレート制限窓を超えて保持しない。
 // global cleanupは日次cronのため、実際の削除は窓終了後の次回cron（最長約24時間15分）となる。
 export const SECURITY_ATTEMPT_RETENTION_MS = Math.max(LOGIN_WINDOW_MS, IP_RATE_WINDOW_MS, REGISTER_WINDOW_MS)

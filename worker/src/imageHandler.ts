@@ -69,6 +69,16 @@ export async function handleImageUpload(bucket: R2Bucket | null | undefined, cod
   return { ok: true, id }
 }
 
+/**
+ * AI が渡した画像（imageFetch.ts で確かめ済み）を、大きく見る用（f）だけ保存して id を返す（MCP の set_item_images）。
+ * Worker では縮められないので、一覧用（t）は置かない。読み出しは t が無ければ f を返す（handleImageGet）
+ */
+export async function storeFullImage(bucket: R2Bucket, code: string, bytes: Uint8Array, type: string): Promise<string> {
+  const id = _newId()
+  await bucket.put(_key(code, id, 'f'), bytes, { httpMetadata: { contentType: type } })
+  return id
+}
+
 /** DELETE /store/:code/images/:id */
 export async function handleImageDelete(bucket: R2Bucket | null | undefined, code: string, id: unknown): Promise<ImageResult> {
   if (!bucket) return { _status: 503, error: '画像の保存先が設定されていません' }
@@ -80,7 +90,8 @@ export async function handleImageDelete(bucket: R2Bucket | null | undefined, cod
 /** GET /img/:code/:id/:v → 画像そのもの（無ければ 404） */
 export async function handleImageGet(bucket: R2Bucket | null | undefined, code: string, id: unknown, v: unknown): Promise<Response> {
   if (!bucket || !isImageId(id) || (v !== 't' && v !== 'f')) return new Response('Not found', { status: 404 })
-  const obj = await bucket.get(_key(code, id, v))
+  // AI が付けた画像は一覧用（t）を持たないので、大きく見る用（f）を返す（storeFullImage）
+  const obj = await bucket.get(_key(code, id, v)) ?? (v === 't' ? await bucket.get(_key(code, id, 'f')) : null)
   if (!obj) return new Response('Not found', { status: 404 })
   return new Response(obj.body, {
     headers: {

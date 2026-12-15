@@ -3,13 +3,13 @@
 import { apiFetch } from '../utils/api.js'
 import { shopCode } from './storeShopCode.js'
 
-/** 画面で選べる道具（read は常に入る・worker/src/aiScopes.ts と同じ名前） */
-export type AiConnectScope = 'read' | 'money' | 'tasks.add' | 'items.add' | 'stock.in'
+/** 道具の許可の名前（worker/src/aiScopes.ts と同じ名前。つなぐときは全部を許す・User 2026-12-15） */
+export type AiConnectScope = 'read' | 'money' | 'tasks.add' | 'items.add' | 'stock.in' | 'items.image'
 /** known: 戻り先が Claude・ChatGPT の公式 ／ local: この端末の中のアプリ ／ unknown: 名乗りを確かめられない（worker/src/oauthTrust.ts） */
 export type AiConnectTrust = 'known' | 'local' | 'unknown'
 export interface AiConnectRequest { clientName: string, redirectHost: string, scopes: AiConnectScope[], trust: AiConnectTrust, knownAs: string }
 
-const SCOPES: readonly AiConnectScope[] = ['read', 'money', 'tasks.add', 'items.add', 'stock.in']
+const SCOPES: readonly AiConnectScope[] = ['read', 'money', 'tasks.add', 'items.add', 'stock.in', 'items.image']
 const _isScope = (v: unknown): v is AiConnectScope => typeof v === 'string' && (SCOPES as readonly string[]).includes(v)
 const _trust = (v: string): AiConnectTrust => (v === 'known' || v === 'local' ? v : 'unknown')
 const _str = (o: object, k: string): string => { const v: unknown = Reflect.get(o, k); return typeof v === 'string' ? v : '' }
@@ -44,9 +44,9 @@ export async function readAiConnect(id: string): Promise<AiConnectRequest> {
   }
 }
 
-/** 許可する・断る。戻り先（AI のアプリ）の URL を返す */
-export async function answerAiConnect(id: string, allow: boolean, scopes: AiConnectScope[]): Promise<string> {
-  const body = await apiFetch(`/store/${shopCode.value}/ai-connect/${id}`, { method: 'POST', body: JSON.stringify({ allow, scopes }) })
+/** 許可する・断る。戻り先（AI のアプリ）の URL を返す。許すのは全部の道具（サーバーが決める。狭めるのはメニューの「つないでいる AI」） */
+export async function answerAiConnect(id: string, allow: boolean): Promise<string> {
+  const body = await apiFetch(`/store/${shopCode.value}/ai-connect/${id}`, { method: 'POST', body: JSON.stringify({ allow }) })
   const to = typeof body === 'object' && body !== null ? _str(body, 'redirect') : ''
   if (!/^https?:\/\//.test(to)) throw new Error('戻り先を受け取れませんでした')
   return to

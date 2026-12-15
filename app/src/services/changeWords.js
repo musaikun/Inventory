@@ -16,7 +16,7 @@ const TARGET = { task: '業務', config: '品目・設定', checklist: 'チェ�
 const STATUS = { active: '使える', stopped: '停止中', pending: '承認待ち', rejected: '断った', deleted: '削除' }
 const MARK = { done: '済み', skip: '飛ばした' }
 const KIND = { stock: '棚卸', order: '発注', in: '入庫', out: '出庫' }
-const SCOPE = { read: '読む', money: '金額も読む', 'tasks.add': 'やることを足す', 'items.add': '品目を足す', 'stock.in': '入庫を記録する' }
+const SCOPE = { read: '読む', money: '金額も読む', 'tasks.add': 'やることを足す', 'items.add': '品目を足す', 'stock.in': '入庫を記録する', 'items.image': '品目の画像を付ける' }
 const ROLE = { admin: '管理者', employee: '社員', arbeit: 'アルバイト', owner: 'オーナー' }
 
 export const actionWord = a => ACTION[a] ?? a

@@ -12,6 +12,7 @@ import { getField } from './unknownField.js'
 import { ToolInputError, MAX_ROWS, _obj, _str, _list, foldName, _money, _today, _int, _date } from './mcpToolKit.js'
 import type { ToolCtx, ToolDef } from './mcpToolKit.js'
 import { ITEM_TOOLS } from './mcpItemTools.js'
+import { IMAGE_TOOLS } from './mcpImageTools.js'
 import { STOCK_TOOLS } from './mcpStockTools.js'
 import { storePeople, findPerson } from './mcpStaff.js'
 import type { AiKeyCtx } from './aiKeys.js'
@@ -247,9 +248,10 @@ const TOOLS: ToolDef[] = [
   },
   ...ITEM_TOOLS,
   ...STOCK_TOOLS,
+  ...IMAGE_TOOLS,
 ]
 
-const SCOPE_WORD: Record<AiScope, string> = { read: '読む', money: '金額も読む', 'tasks.add': 'やることを足す', 'items.add': '品目を足す', 'stock.in': '入庫を記録する' }
+const SCOPE_WORD: Record<AiScope, string> = { read: '読む', money: '金額も読む', 'tasks.add': 'やることを足す', 'items.add': '品目を足す', 'stock.in': '入庫を記録する', 'items.image': '品目の画像を付ける' }
 
 /**
  * 道具の一覧（tools/list）。許可に関わらず全部を出す（User 2026-12-15: 許可を広げたらつなぎ直さずに使える）。

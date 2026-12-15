@@ -1,9 +1,11 @@
 // アプリの「許可する」画面の裏（OAuth の同意・oauth.ts の続き）。店の管理者（オーナーを含む）だけが使う。
-// 許可すると ai_keys に1行（AI のアプリの名前・選んだ道具）を作り、1回だけ使える code を戻り先へ渡す。
+// 許可すると ai_keys に1行（AI のアプリの名前・道具は全部）を作り、1回だけ使える code を戻り先へ渡す。
+// つなぐのは管理者・オーナーなので、つなぐときは全部の道具を許す（User 2026-12-15「MCP接続する時点で、すべての権限はONにして選択させない」）。
+// 狭めるのはあとからメニューの「つないでいる AI」で（aiKeyScopes.ts）。
 // 同じアプリをつなぎ直したときは、前の許可を取り消してから新しく作る（鍵の数が増え続けない）。
 import { tokenHash } from './credentials.js'
 import { MAX_AI_KEYS_PER_STORE } from './aiKeys.js'
-import { normalizeScopes } from './aiScopes.js'
+import { AI_SCOPES } from './aiScopes.js'
 import type { AiScope } from './aiScopes.js'
 import { findClient, randHex, redirectWith } from './oauth.js'
 import { clientTrust } from './oauthTrust.js'
@@ -19,25 +21,21 @@ async function _pending(db: D1Database, id: string, nowMs: number): Promise<OAut
 
 const GONE: Deny = { _status: 404, code: 'request_gone', error: 'この許可の依頼は見つからないか、10分を過ぎて切れました。AI の画面からもう一度つないでください' }
 
-function _scopes(row: Pick<OAuthRequestRow, 'scopes_json'>): AiScope[] {
-  try { return normalizeScopes(JSON.parse(row.scopes_json)) } catch { return ['read'] }
-}
-
 /** 画面に出すもの。clientName は相手の名乗り、knownAs は戻り先で確かめた名前（oauthTrust.ts） */
 export interface ConsentView { clientName: string, redirectHost: string, scopes: AiScope[], trust: ClientTrust, knownAs: string | null }
 
-/** GET /store/:code/ai-connect/:id … 画面に出すもの（どの AI が・どこへ戻るか・確かめられたか・求めている道具） */
+/** GET /store/:code/ai-connect/:id … 画面に出すもの（どの AI が・どこへ戻るか・確かめられたか・許す道具＝全部） */
 export async function readConsent(db: D1Database, id: string, nowMs: number): Promise<Deny | ConsentView> {
   const req = await _pending(db, id, nowMs)
   if (!req) return GONE
   const client = await findClient(db, req.client_id)
   if (!client) return GONE
-  return { clientName: client.name, redirectHost: new URL(req.redirect_uri).host, scopes: _scopes(req), ...clientTrust(req.redirect_uri) }
+  return { clientName: client.name, redirectHost: new URL(req.redirect_uri).host, scopes: [...AI_SCOPES], ...clientTrust(req.redirect_uri) }
 }
 
 /**
- * POST /store/:code/ai-connect/:id { allow, scopes[] } … 許可する・断る。どちらも戻り先の URL を返し、画面がそこへ移る。
- * 許可した道具は、AI が求めた範囲のうち画面で選んだもの（read は常に入る）。店が決まるのはここ（AI からは店を選べない）
+ * POST /store/:code/ai-connect/:id { allow } … 許可する・断る。どちらも戻り先の URL を返し、画面がそこへ移る。
+ * 許可した道具は全部（AI が求めた範囲・送られた scopes は見ない）。店が決まるのはここ（AI からは店を選べない）
  */
 export interface ConsentAnswer { code: string, id: string, body: unknown, by: string | null, origin: string, nowMs: number }
 export async function answerConsent(db: D1Database, a: ConsentAnswer): Promise<Deny | { redirect: string }> {
@@ -58,9 +56,7 @@ export async function answerConsent(db: D1Database, a: ConsentAnswer): Promise<D
   if ((live?.n ?? 0) >= MAX_AI_KEYS_PER_STORE) {
     return { _status: 409, code: 'too_many_keys', error: `AI とのつながりは ${MAX_AI_KEYS_PER_STORE} 個までです。設定で使っていないものを取り消してください` }
   }
-  // 許すのは AI が求めた範囲のうち、管理者が印を付けたものだけ（求めた以上は渡さない）
-  const asked = _scopes(req)
-  const scopes = normalizeScopes(get('scopes')).filter(s => asked.includes(s))
+  const scopes: AiScope[] = [...AI_SCOPES]
   const keyId = `aik_${randHex(8)}`
   const authCode = `pac_${randHex(24)}`
   // 店へ結び付けるのは1回だけ（同時に2回押しても code は1つ）

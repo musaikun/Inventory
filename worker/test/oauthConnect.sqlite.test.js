@@ -1,5 +1,5 @@
 // 無才君の「MCP かんたん接続チェックリスト」（docs/mcp-connect-checklist.md）の P0 を、実の SQLite と実の経路で確かめる:
-// 求めた以上の許可を渡さない・足りない許可は 403 で伝える・版の交渉と見出し・CIMD・トークンの取り消し・リフレッシュの使い回し
+// つなぐと全部の道具を許す（User 2026-12-15・P0 の「求めた以上を渡さない」を持ち主の判断で改めた）・足りない許可は 403 で伝える・版の交渉と見出し・CIMD・トークンの取り消し・リフレッシュの使い回し
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import { createHash } from 'node:crypto'
 import { createD1 } from './d1Harness.js'
@@ -7,6 +7,7 @@ import worker from '../src/index.js'
 import { isCimdClientId, OAUTH_REFRESH_REUSE_GRACE_MS } from '../src/oauth.js'
 import { checkCimdDocument, CIMD_MAX_BYTES } from '../src/oauthCimd.js'
 import { MCP_PROTOCOL_VERSIONS } from '../src/mcpServer.js'
+import { AI_SCOPES } from '../src/aiScopes.js'
 
 const A = 'SHOPAA'
 const ORIGIN = 'https://w.test'
@@ -37,7 +38,7 @@ function setup() {
     response_type: 'code', client_id: clientId, redirect_uri: CB, code_challenge: challenge, code_challenge_method: 'S256', state: 's', ...extra,
   })}`)
   const reqId = (res) => new URL(res.headers.get('Location')).searchParams.get('ai-connect')
-  /** 許可して code をトークンに換える。ask は AI が求める scope（undefined は送らない）、pick は管理者が印を付けたもの */
+  /** 許可して code をトークンに換える。ask は AI が求める scope（undefined は送らない）、pick は昔の画面が送っていた印（今は見ない） */
   const connect = async ({ ask, pick, clientId } = {}) => {
     const cid = clientId ?? (await register()).client_id
     const id = reqId(await authorize(cid, ask === undefined ? {} : { scope: ask }))
@@ -56,24 +57,28 @@ function setup() {
 
 const cimdFetch = (doc, status = 200) => vi.fn(async () => new Response(JSON.stringify(doc), { status, headers: { 'Content-Type': 'application/json' } }))
 
-describe('許可の範囲（求めた以上を渡さない・最初は読むだけ）', () => {
-  it('read だけ求めた AI には、管理者が money・tasks.add に印を付けても read だけ', async () => {
+describe('許可の範囲（つなぐと全部・狭めるのはあとから）', () => {
+  // User 2026-12-15「MCP接続する時点で、すべての権限はONにして選択させない、これは管理者かオーナーがやる想定だから」
+  const narrow = (t, scopes) => t.call('POST', `/store/${A}/ai-keys/${t.h.rows('SELECT id FROM ai_keys WHERE revoked_at IS NULL')[0].id}/scopes`, { token: t.owner, body: { scopes } })
+
+  it('AI が read だけ求めても、画面が印を送っても、渡すのは全部の道具', async () => {
     const t = setup()
-    const { tok } = await t.connect({ ask: 'read', pick: ['money', 'tasks.add'] })
-    expect(tok.scope).toBe('read')
-    expect((await t.rpc(tok.access_token, 'tools/call', { name: 'add_task', arguments: { text: 'x' } })).status).toBe(403)
-    expect(t.h.db.prepare('SELECT scopes_json FROM ai_keys').first).toBeDefined()
+    const { tok } = await t.connect({ ask: 'read', pick: ['money'] })
+    expect(tok.scope).toBe(AI_SCOPES.join(' '))
+    expect((await t.rpc(tok.access_token, 'tools/call', { name: 'add_task', arguments: { text: 'x' } })).status).toBe(200)
+    expect(JSON.parse(t.h.rows('SELECT scopes_json FROM ai_keys')[0].scopes_json)).toEqual([...AI_SCOPES])
   })
 
-  it('scope を送らない AI は全部を求めたことになるが、渡すのは印を付けたものだけ', async () => {
+  it('scope を送らない AI・印の無い画面でも全部', async () => {
     const t = setup()
-    expect((await t.connect({ pick: [] })).tok.scope).toBe('read')
-    expect((await t.connect({ pick: ['tasks.add'] })).tok.scope).toBe('read tasks.add')
+    expect((await t.connect({ pick: [] })).tok.scope).toBe(AI_SCOPES.join(' '))
+    expect((await t.connect({})).tok.scope).toBe(AI_SCOPES.join(' '))
   })
 
-  it('道具はあるが許可に無いときは 403 と insufficient_scope（今の許可と足りないもの）で、つなぎ直しを促す', async () => {
+  it('狭めた道具を呼ぶと 403 と insufficient_scope（今の許可と足りないもの）で伝える', async () => {
     const t = setup()
     const { tok } = await t.connect({ ask: 'read' })
+    await narrow(t, ['read'])
     const res = await t.rpc(tok.access_token, 'tools/call', { name: 'add_task', arguments: { title: 'x' } })
     expect(res.status).toBe(403)
     expect(res.headers.get('WWW-Authenticate')).toBe(`Bearer error="insufficient_scope", scope="read tasks.add", resource_metadata="${ORIGIN}/.well-known/oauth-protected-resource"`)
@@ -224,7 +229,7 @@ describe('あとから許可を変える（POST /store/:code/ai-keys/:id/scopes�
 
   it('狭めると今のアクセストークンにすぐ効き、リフレッシュで取り直しても狭いまま。記録帳に変えた人が残る', async () => {
     const t = setup()
-    const { cid, tok } = await t.connect({ pick: ['tasks.add', 'money'] })
+    const { cid, tok } = await t.connect({})
     expect(await allowed(t, tok.access_token, 'add_task')).toBe(true)
     const res = await setScopes(t, keyId(t), ['read', 'money'])
     expect(await res.json()).toEqual({ ok: true, scopes: ['read', 'money'], changed: true })
@@ -235,17 +240,18 @@ describe('あとから許可を変える（POST /store/:code/ai-keys/:id/scopes�
     const log = t.h.rows("SELECT actor_id, target, action, changes_json FROM change_log WHERE target = 'ai_key'")
     expect(log).toHaveLength(1)
     expect(log[0]).toMatchObject({ actor_id: 'owner', action: 'scopes' })
-    expect(JSON.parse(log[0].changes_json)).toEqual({ _name: 'Claude', scopes: [['read', 'money', 'tasks.add'], ['read', 'money']] })
+    expect(JSON.parse(log[0].changes_json)).toEqual({ _name: 'Claude', scopes: [[...AI_SCOPES], ['read', 'money']] })
   })
 
   it('広げるのはつなぎ直しなしでそのまま効く。同じなら書かず記録も足さない。read は外せない', async () => {
     const t = setup()
     const { tok } = await t.connect({ ask: 'read' })
+    await setScopes(t, keyId(t), ['read'])
     expect(await allowed(t, tok.access_token, 'record_stock_in')).toBe(false)
     await setScopes(t, keyId(t), ['stock.in'])
     expect(await allowed(t, tok.access_token, 'record_stock_in')).toBe(true)   // 同じトークン・同じ道具の一覧のまま使える
     expect(await (await setScopes(t, keyId(t), ['read', 'stock.in'])).json()).toMatchObject({ changed: false })
-    expect(t.h.rows("SELECT seq FROM change_log WHERE target = 'ai_key'")).toHaveLength(1)
+    expect(t.h.rows("SELECT seq FROM change_log WHERE target = 'ai_key'")).toHaveLength(2)
   })
 
   it('管理者だけ・自分の店だけ。並びでない・知らない・外した接続は断る。記録はスタッフの一覧に出ない', async () => {

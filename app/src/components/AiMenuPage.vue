@@ -12,7 +12,7 @@ const emit = defineEmits<{ close: [] }>()
 useEscapeKey(() => emit('close'), { key: 'ai-menu' })
 
 const EXAMPLES = ['牛乳の在庫はいくつ？', 'このメールの品目を pantops に取り込んで', '今日の納品書の分を入庫して', '明日の朝、田中さんに「冷蔵庫の掃除」を頼んで']
-const SCOPE_LABEL: Record<string, string> = { read: '読む', money: '金額も読む', 'tasks.add': 'やることを足す', 'items.add': '品目を足す', 'stock.in': '入庫を記録する' }
+const SCOPE_LABEL: Record<string, string> = { read: '読む', money: '金額も読む', 'tasks.add': 'やることを足す', 'items.add': '品目を足す', 'stock.in': '入庫を記録する', 'items.image': '品目の画像を付ける' }
 
 const ais = ref<ConnectedAi[]>([])
 const loading = ref(false)
@@ -38,7 +38,7 @@ async function remove(a: ConnectedAi) {
 }
 
 // 許可を変える（User 2026-12-15「接続したAIの権限をpantopsがわで後から変更できるようにしたい」）。読むは常に入る。行（名前）を押しても「許可」と同じく開く（User 2026-12-15「欄をタップしても何もおこらない」）
-const EDITABLE = ['tasks.add', 'items.add', 'stock.in', 'money'] as const
+const EDITABLE = ['tasks.add', 'items.add', 'stock.in', 'items.image', 'money'] as const
 const editing = ref('')
 const picked = ref<string[]>([])
 const saving = ref(false)

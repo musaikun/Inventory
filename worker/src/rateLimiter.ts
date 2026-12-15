@@ -1,16 +1,17 @@
 // ── IP 単位レート制限（店舗コード横断のログイン総当たり・ルームコード探索対策）──
 // kind: 'login'（ログイン失敗）| 'probe'（存在しない店舗/ルームへのアクセス）| 'register'（新規登録・成否を問わず）
 //       | 'errors'（エラーの報告）| 'ops'（運用の読む口の鍵の間違い）| 'oauth_register'（AI のアプリの登録・成否を問わず）
+//       | 'ai_image'（AI が付ける品目の画像・店ごと）
 
 import { _now } from './workerUtils.js'
 import { securityEvent } from './securityLog.js'
 import {
-  IP_RATE_WINDOW_MS, IP_MAX_FAILS, SECURITY_ATTEMPT_RETENTION_MS, REGISTER_WINDOW_MS, REGISTER_MAX_PER_IP, OAUTH_REGISTER_MAX_PER_IP,
+  IP_RATE_WINDOW_MS, IP_MAX_FAILS, SECURITY_ATTEMPT_RETENTION_MS, REGISTER_WINDOW_MS, REGISTER_MAX_PER_IP, OAUTH_REGISTER_MAX_PER_IP, AI_IMAGES_PER_HOUR,
 } from './constants.js'
 import { getField } from './unknownField.js'
 
 /** ip_attempts の kind（上の説明のとおり） */
-export type IpKind = 'login' | 'probe' | 'register' | 'errors' | 'ops' | 'oauth_register'
+export type IpKind = 'login' | 'probe' | 'register' | 'errors' | 'ops' | 'oauth_register' | 'ai_image'
 interface KindLimit { windowMs: number, max: number }
 
 // kind ごとの窓と上限（無い kind は既定の 15分・30回）
@@ -18,6 +19,8 @@ const KIND_LIMITS: Partial<Record<IpKind, KindLimit>> = {
   register: { windowMs: REGISTER_WINDOW_MS, max: REGISTER_MAX_PER_IP },
   // AI のアプリの登録（oauthRoutes.ts）。登録の行で D1 を埋めない（1時間に60回まで）
   oauth_register: { windowMs: REGISTER_WINDOW_MS, max: OAUTH_REGISTER_MAX_PER_IP },
+  // AI が付ける品目の画像（mcpImageTools.ts）。ip の欄には店（ai_image:店舗コード）を入れて、店ごとに数える
+  ai_image: { windowMs: REGISTER_WINDOW_MS, max: AI_IMAGES_PER_HOUR },
   // エラーの報告（OBS-001）。壊れた端末が送り続けても D1 を埋めない（15分に30回まで）
   errors: { windowMs: IP_RATE_WINDOW_MS, max: 30 },
   // 運用の読む口（GET /ops/errors・HARN-001）の鍵の間違い。人と AI しか使わないので少なく（15分に10回まで）

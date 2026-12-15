@@ -8,6 +8,7 @@ import worker from '../src/index.js'
 import { redirectMatches, validRedirectUri, consentAppUrl, cleanupOAuth, OAUTH_ACCESS_TTL_S } from '../src/oauth.js'
 import { clientTrust } from '../src/oauthTrust.js'
 import { OAUTH_REGISTER_MAX_PER_IP, MAX_SMALL_BODY_BYTES } from '../src/constants.js'
+import { AI_SCOPES } from '../src/aiScopes.js'
 
 const A = 'SHOPAA'
 const ORIGIN = 'https://w.test'
@@ -97,14 +98,14 @@ describe('アプリの登録（RFC 7591）', () => {
 })
 
 describe('許可の入口と「許可する」画面', () => {
-  it('正しい要求はアプリの画面（ALLOWED_ORIGIN の最後）へ送り、画面には AI の名前・戻り先・求めた道具を出す', async () => {
+  it('正しい要求はアプリの画面（ALLOWED_ORIGIN の最後）へ送り、画面には AI の名前・戻り先・許す道具（全部）を出す', async () => {
     const t = setup()
     const client = await t.register()
     const res = await t.authorize(client.client_id)
     expect(res.status).toBe(302)
     expect(res.headers.get('Location')).toMatch(/^https:\/\/app\.test\/\?ai-connect=oar_[0-9a-f]{32}$/)
     const view = await (await t.call('GET', `/store/${A}/ai-connect/${t.reqId(res)}`, { token: t.owner })).json()
-    expect(view).toEqual({ clientName: 'Claude', redirectHost: 'claude.ai', scopes: ['read', 'tasks.add'], trust: 'known', knownAs: 'Claude' })
+    expect(view).toEqual({ clientName: 'Claude', redirectHost: 'claude.ai', scopes: [...AI_SCOPES], trust: 'known', knownAs: 'Claude' })
   })
 
   it('知らないアプリ・登録と違う戻り先には戻らない（400）。PKCE が無ければ戻り先へエラーを返す', async () => {
@@ -143,17 +144,17 @@ describe('許可の入口と「許可する」画面', () => {
 })
 
 describe('トークン', () => {
-  it('code と PKCE でトークンを受け取り、/mcp で許可した道具だけ使える。鍵の一覧に AI の名前で出る', async () => {
+  it('code と PKCE でトークンを受け取り、/mcp で道具を使える。許すのは全部の道具（選んだ印は見ない）。鍵の一覧に AI の名前で出る', async () => {
     const t = setup()
     const { tokens } = await t.connect(['tasks.add'])
-    expect(tokens).toMatchObject({ token_type: 'Bearer', expires_in: OAUTH_ACCESS_TTL_S, scope: 'read tasks.add' })
+    expect(tokens).toMatchObject({ token_type: 'Bearer', expires_in: OAUTH_ACCESS_TTL_S, scope: AI_SCOPES.join(' ') })
     expect(tokens.access_token).toMatch(/^pat_/)
     expect(tokens.refresh_token).toMatch(/^prt_/)
     const list = await t.rpc(tokens.access_token, 'tools/list')
     expect(list.status).toBe(200)
     expect(list.body.result.tools.map((x) => x.name)).toContain('add_task')
     const keys = await (await t.call('GET', `/store/${A}/ai-keys`, { token: t.owner })).json()
-    expect(keys.keys).toMatchObject([{ name: 'Claude', scopes: ['read', 'tasks.add'] }])
+    expect(keys.keys).toMatchObject([{ name: 'Claude', scopes: [...AI_SCOPES] }])
     expect(JSON.stringify(t.h.rows('SELECT * FROM oauth_tokens'))).not.toContain(tokens.access_token)
   })
 

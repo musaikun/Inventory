@@ -94,7 +94,7 @@ describe('POST /mcp の入口', () => {
     const ro = await t.issue()
     const rw = await t.issue(['tasks.add'], 'Claude2')
     const names = async (key) => (await t.rpc(key, 'tools/list')).body.result.tools.map((x) => x.name)
-    const all = ['get_store', 'search_items', 'get_last_count', 'list_movements', 'list_tasks', 'list_staff', 'add_task', 'add_item', 'import_items', 'record_stock_in']
+    const all = ['get_store', 'search_items', 'get_last_count', 'list_movements', 'list_tasks', 'list_staff', 'add_task', 'add_item', 'import_items', 'record_stock_in', 'set_item_images']
     expect(await names(ro.key)).toEqual(all)
     expect(await names(rw.key)).toEqual(all)   // 一覧は許可で変わらない（クライアントが覚えた一覧が古くならない）
     const roTools = (await t.rpc(ro.key, 'tools/list')).body.result.tools
