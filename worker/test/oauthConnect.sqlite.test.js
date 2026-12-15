@@ -145,6 +145,24 @@ describe('CIMD（URL のクライアント ID）', () => {
     expect((await t.authorize(CIMD)).status).toBe(400)
   })
 
+  it('ChatGPT の説明（古い形の好みは private_key_jwt、一覧に none）も受け、none（秘密なし・PKCE）でトークンまで通る', async () => {
+    // 2026-12-15 足し直すと「only token_endpoint_auth_method "none" is supported」で止まった。形は ChatGPT の説明に合わせる
+    const t = setup()
+    const chatgpt = {
+      client_id: CIMD, client_name: 'ChatGPT', client_uri: 'https://chatgpt.com/', redirect_uris: [CB],
+      grant_types: ['authorization_code', 'refresh_token'], response_types: ['code'],
+      token_endpoint_auth_method: 'private_key_jwt', token_endpoint_auth_methods_supported: ['none', 'private_key_jwt'],
+      token_endpoint_auth_signing_alg: 'RS256', jwks_uri: 'https://chatgpt.com/oauth/jwks.json',
+    }
+    expect(checkCimdDocument(CIMD, chatgpt)).toEqual({ name: 'ChatGPT', uris: [CB] })
+    vi.stubGlobal('fetch', cimdFetch(chatgpt))
+    const { tok } = await t.connect({ ask: 'read', clientId: CIMD })
+    expect(tok.access_token).toMatch(/^pat_/)
+    // 秘密の形しか選べないアプリは受けない
+    expect(checkCimdDocument(CIMD, { ...chatgpt, token_endpoint_auth_methods_supported: ['private_key_jwt'] })).toHaveProperty('reason')
+    expect(checkCimdDocument(CIMD, { ...chatgpt, token_endpoint_auth_methods_supported: 'none' })).toHaveProperty('reason')
+  })
+
   it('URL の形: https で道を持つものだけ（IP の直書き・手元・# は受けない）', () => {
     expect(isCimdClientId(CIMD)).toBe(true)
     for (const bad of ['https://muse.example', 'https://muse.example/', 'http://muse.example/c.json', 'https://127.0.0.1/c.json',

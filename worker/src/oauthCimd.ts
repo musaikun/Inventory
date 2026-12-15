@@ -25,11 +25,22 @@ export function checkCimdDocument(clientId: string, doc: unknown): { name: strin
   if (!Array.isArray(uris) || uris.length === 0 || uris.length > MAX_REDIRECT_URIS || !uris.every(validRedirectUri)) {
     return { reason: 'redirect_uris must be 1-5 https or loopback http URLs' }
   }
-  const method = getField(doc, 'token_endpoint_auth_method')
-  if (method !== undefined && method !== 'none') return { reason: 'only token_endpoint_auth_method "none" is supported' }
+  if (!_canBePublic(doc)) return { reason: 'the client must support token_endpoint_auth_method "none"' }
   const raw = getField(doc, 'client_name')
   const name = (typeof raw === 'string' ? raw : '').normalize('NFKC').replace(/\p{Cc}/gu, '').trim().slice(0, CLIENT_NAME_MAX) || new URL(clientId).hostname
   return { name, uris }
+}
+
+/**
+ * pantops は秘密を持たない形（none・PKCE）だけ。AI は自分の方法と pantops の方法（none だけ）の重なりから選ぶ。
+ * ChatGPT の説明は token_endpoint_auth_method に private_key_jwt（古い形の好み）、token_endpoint_auth_methods_supported に
+ * ["none", "private_key_jwt"] を書く。一覧に none があれば受ける（none で来る）。none を選べないアプリは止める
+ */
+function _canBePublic(doc: object): boolean {
+  const method = getField(doc, 'token_endpoint_auth_method')
+  if (method === undefined || method === 'none') return true
+  const supported = getField(doc, 'token_endpoint_auth_methods_supported')
+  return Array.isArray(supported) && supported.includes('none')
 }
 
 async function _readCapped(res: Response): Promise<string | null> {
