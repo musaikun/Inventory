@@ -1,0 +1,47 @@
+// AI の「つなぐ」→ pantops の「許可する」画面の通信（OAuth の同意・worker/src/oauthConsent.ts・docs/mcp-server.md）。
+// 起動の URL の ?ai-connect=要求の ID で開く。許可も断るも、サーバーが返す戻り先（AI のアプリ）へ移って終わる
+import { apiFetch } from '../utils/api.js'
+import { shopCode } from './storeShopCode.js'
+
+/** 画面で選べる道具（read は常に入る・worker/src/aiScopes.ts と同じ名前） */
+export type AiConnectScope = 'read' | 'money' | 'tasks.add'
+export interface AiConnectRequest { clientName: string, redirectHost: string, scopes: AiConnectScope[] }
+
+const SCOPES: readonly AiConnectScope[] = ['read', 'money', 'tasks.add']
+const _isScope = (v: unknown): v is AiConnectScope => typeof v === 'string' && (SCOPES as readonly string[]).includes(v)
+const _str = (o: object, k: string): string => { const v: unknown = Reflect.get(o, k); return typeof v === 'string' ? v : '' }
+
+/** 起動の URL から要求の ID を取り出し、URL からは消す（履歴・共有に残さない） */
+export function takeAiConnectId(): string {
+  try {
+    const u = new URL(window.location.href)
+    const id = u.searchParams.get('ai-connect') ?? ''
+    if (u.searchParams.has('ai-connect')) {
+      u.searchParams.delete('ai-connect')
+      window.history.replaceState(window.history.state, '', u.pathname + u.search + u.hash)
+    }
+    return /^oar_[0-9a-f]{32}$/.test(id) ? id : ''
+  } catch { return '' }
+}
+
+/** 起動の URL が「許可する」画面か */
+export const isAiConnectRoute = (search: string): boolean => new URLSearchParams(search).has('ai-connect')
+
+export async function readAiConnect(id: string): Promise<AiConnectRequest> {
+  const body = await apiFetch(`/store/${shopCode.value}/ai-connect/${id}`)
+  if (typeof body !== 'object' || body === null) throw new Error('依頼を読み取れませんでした')
+  const raw: unknown = Reflect.get(body, 'scopes')
+  return {
+    clientName: _str(body, 'clientName') || 'AI',
+    redirectHost: _str(body, 'redirectHost'),
+    scopes: Array.isArray(raw) ? raw.filter(_isScope) : ['read'],
+  }
+}
+
+/** 許可する・断る。戻り先（AI のアプリ）の URL を返す */
+export async function answerAiConnect(id: string, allow: boolean, scopes: AiConnectScope[]): Promise<string> {
+  const body = await apiFetch(`/store/${shopCode.value}/ai-connect/${id}`, { method: 'POST', body: JSON.stringify({ allow, scopes }) })
+  const to = typeof body === 'object' && body !== null ? _str(body, 'redirect') : ''
+  if (!/^https?:\/\//.test(to)) throw new Error('戻り先を受け取れませんでした')
+  return to
+}

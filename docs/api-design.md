@@ -291,7 +291,8 @@ production D1の適用状態は固定値として断定せず、release前のrea
 ### AI の入口（MCP・migration 0054・試作）
 
 AI（Claude など）から店を読み、やることを足す入口。設計は [MCP サーバー](mcp-server.md)。
-ログインのトークンは通さず、店の管理者が発行した **AI 用の鍵**（`pak_…`・D1 にはハッシュだけ）で入る。
+ログインのトークンは通さず、店の管理者が発行した **AI 用の鍵**（`pak_…`）か、AI の「つなぐ」で管理者が「許可する」を押して渡した
+**アクセストークン**（`pat_…`・OAuth 2.1）で入る。D1 にはどれもハッシュだけ。
 鍵ごとに道具のまとまり（`read` は常に・`money`・`tasks.add`）を選び、1分あたりの回数に上限（`aiKeys.ts` の `AI_KEY_CALLS_PER_MIN`）がある。
 
 | Method / path | 現行contract | Auth |
@@ -299,8 +300,16 @@ AI（Claude など）から店を読み、やることを足す入口。設計�
 | `GET /store/:code/ai-keys` | 鍵の一覧（`{ keys: [{ id, name, scopes, createdAt, createdBy, lastUsedAt, revokedAt }] }`。鍵そのもの・ハッシュは返さない） | 管理者（オーナーを含む） |
 | `POST /store/:code/ai-keys` | 発行（16 KiB以下・`{ name, scopes[] }`）。応答の `key` はこのときだけ。生きている鍵は店に5つまで（`MAX_AI_KEYS_PER_STORE`）で、超えると409 | 管理者（オーナーを含む） |
 | `POST /store/:code/ai-keys/:aik_id/revoke` | 取り消し（すぐ通らなくなる。行は記録の「誰が」のために残す） | 管理者（オーナーを含む） |
-| `POST /mcp` | MCP（Streamable HTTP・状態なし）。JSON-RPC を1つ受けて JSON で1つ返す（通知は202）。方法は `initialize`・`ping`・`tools/list`・`tools/call`。鍵が無い・違う・取り消し済みは401（`WWW-Authenticate: Bearer`）、回数の上限は429 | AI 用の鍵 `Authorization: Bearer pak_…`（ログインのトークンは401） |
+| `POST /mcp` | MCP（Streamable HTTP・状態なし）。JSON-RPC を1つ受けて JSON で1つ返す（通知は202）。方法は `initialize`・`ping`・`tools/list`・`tools/call`。鍵が無い・違う・取り消し済み・切れたトークンは401（`WWW-Authenticate: Bearer resource_metadata="…/.well-known/oauth-protected-resource"`）、回数の上限は429 | AI 用の鍵 `Authorization: Bearer pak_…` か `pat_…`（ログインのトークンは401） |
 | `GET /mcp` | 405（サーバーからの SSE は出さない） | 不要 |
+| `GET /store/:code/ai-connect/:oar_id` | 「許可する」画面に出すもの（`{ clientName, redirectHost, scopes }`）。切れた・使った依頼は404 | 管理者（オーナーを含む） |
+| `POST /store/:code/ai-connect/:oar_id` | 許可する・断る（`{ allow, scopes[] }`）。`{ redirect }`（AI の戻り先と code か `error=access_denied`）。同じアプリの前の許可は取り消す。つながりと鍵は合わせて店に5つまで | 管理者（オーナーを含む） |
+| `GET /.well-known/oauth-protected-resource` | RFC 9728。`{ resource: <origin>/mcp, authorization_servers: [<origin>] }` | 不要 |
+| `GET /.well-known/oauth-protected-resource/mcp` | 上と同じ（MCP の URL の後ろに付けて探す AI 向け） | 不要 |
+| `GET /.well-known/oauth-authorization-server` | RFC 8414。登録・許可・トークンの場所、PKCE は S256 だけ、`token_endpoint_auth_methods_supported: ["none"]` | 不要 |
+| `POST /oauth/register` | RFC 7591。AI のアプリが自分を登録する（`redirect_uris` は https か http の localhost・127.0.0.1、5つまで）。`client_id`（`pcl_…`）を返す（201）。30日使われずつながっていない登録は日次で消す | 不要 |
+| `GET /oauth/authorize` | 利用者のブラウザが来る。アプリと戻り先が合わなければ400（戻り先へ送らない）。PKCE（S256）が無い・`resource` が違うなどは戻り先へエラー。正しければ控え（10分・`OAUTH_REQUEST_TTL_MS`）、アプリの `?ai-connect=<oar_id>`（`ALLOWED_ORIGIN` の最後）へ302 | 不要（許可はアプリで管理者が押す） |
+| `POST /oauth/token` | フォームで受ける。`authorization_code`（code・PKCE・戻り先・client_id を照らす。code は1回だけで、2回目はその許可のトークンを止める）と `refresh_token`（使うたびに替える）。アクセストークンは1時間（`OAUTH_ACCESS_TTL_S`）、リフレッシュは30日 | 不要（code か refresh_token が鍵） |
 
 ### Room / utility
 

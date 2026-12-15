@@ -34,6 +34,7 @@ const FILL = {
   store: A, room: A, history: '2026-08-09', orders: 'o1', movements: 'm1', staff: 'st_0123456789abcdef', invites: 'inv_0123456789abcdef',
   images: '0123456789abcdef0123456789abcdef', ledger: '1', tasks: 't1', checklists: 'c1', runs: '2026-08-09', sessions: UUID, imports: 'b1',
   'ai-keys': 'aik_0123456789abcdef',
+  'ai-connect': 'oar_0123456789abcdef0123456789abcdef',
 }
 export function samplePath(shape) {
   if (shape === '/img/*/*/*') return `/img/${A}/${FILL.images}/t`

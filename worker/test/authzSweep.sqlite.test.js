@@ -100,6 +100,8 @@ const DENY = [
   ['GET', '/store/*/ai-keys', `${S}/ai-keys`],
   ['POST', '/store/*/ai-keys', `${S}/ai-keys`],
   ['POST', '/store/*/ai-keys/*/revoke', `${S}/ai-keys/aik_0123456789abcdef/revoke`],
+  ['GET', '/store/*/ai-connect/*', `${S}/ai-connect/oar_0123456789abcdef0123456789abcdef`],
+  ['POST', '/store/*/ai-connect/*', `${S}/ai-connect/oar_0123456789abcdef0123456789abcdef`],
 ]
 // 自分のアカウントの経路（店の ID を受けない）: トークン無しで断る。運用の経路は鍵 X-Ops-Key
 const SELF = [
@@ -143,6 +145,12 @@ const OPEN = [
   ['GET', '/health', '死活', '/health', (r) => r.status === 200],
   ['GET', '/img/*/*/*', '画像は推測できない ID が鍵（無い ID は 404）', `/img/${A}/${IMG}/t`, (r) => r.status === 404],
   ['GET', '/room/*/result', '完了の結果は棚卸の ID が鍵（無ければ断る）', `/room/${A}/result`, (r) => r.status >= 400 && r.status < 500],
+  ['GET', '/.well-known/oauth-protected-resource', 'AI の「つなぐ」の設定（店のデータを持たない）', '/.well-known/oauth-protected-resource', async (r) => Object.keys(await r.json()).every((k) => ['resource', 'authorization_servers', 'scopes_supported', 'bearer_methods_supported', 'resource_name'].includes(k))],
+  ['GET', '/.well-known/oauth-protected-resource/mcp', 'AI の「つなぐ」の設定（同じもの）', '/.well-known/oauth-protected-resource/mcp', (r) => r.status === 200],
+  ['GET', '/.well-known/oauth-authorization-server', '認可サーバーの設定（店のデータを持たない）', '/.well-known/oauth-authorization-server', (r) => r.status === 200],
+  ['POST', '/oauth/register', 'AI のアプリの登録（戻り先が無ければ断る）', '/oauth/register', (r) => r.status === 400],
+  ['GET', '/oauth/authorize', '許可の入口（登録したアプリと戻り先が無ければ断る。許可はアプリで管理者が押す）', '/oauth/authorize', (r) => r.status === 400],
+  ['POST', '/oauth/token', 'トークン（code か refresh_token が無ければ断る）', '/oauth/token', (r) => r.status === 400],
 ]
 
 describe('鍵を持たずに呼べる経路は、その経路の鍵で守る', () => {

@@ -27,6 +27,7 @@ import { STORE_SESSION_ROUTES, STORE_SESSION_OP_ROUTES } from './storeSessionRou
 import { STORE_TASK_ROUTES } from './storeTaskRoutes.js'
 import { STORE_AI_KEY_ROUTES } from './storeAiKeyRoutes.js'
 import { MCP_ROUTES } from './mcpRoutes.js'
+import { OAUTH_ROUTES } from './oauthRoutes.js'
 export { isAllowedOrigin }
 
 export async function purgeAccountRooms(rooms: Env['ROOMS'], shopCode: string): Promise<void> {
@@ -375,6 +376,7 @@ const ROUTES: Route<RouteCtx>[] = [
 
   // ── AI の入口（MCP・AI 用の鍵だけで入る）── mcpRoutes.ts・docs/mcp-server.md
   ...MCP_ROUTES,
+  ...OAUTH_ROUTES,
 
   // ── ヘルスチェック ────────────────────────────────────────────────────────
   route('GET|HEAD', '/health', async () => {

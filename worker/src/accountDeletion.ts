@@ -126,6 +126,8 @@ export function deletionStatements(
     db.prepare('DELETE FROM work_sessions WHERE shop_code = ?').bind(shopCode),
     db.prepare('DELETE FROM auth_tokens WHERE shop_code = ?').bind(shopCode),
     // AI 用の鍵（migration 0054・MCP の入口）。鍵の名前も残さない
+    db.prepare('DELETE FROM oauth_tokens WHERE shop_code = ?').bind(shopCode),
+    db.prepare('DELETE FROM oauth_requests WHERE shop_code = ?').bind(shopCode),
     db.prepare('DELETE FROM ai_keys WHERE shop_code = ?').bind(shopCode),
     db.prepare(`
       UPDATE stores

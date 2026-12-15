@@ -112,6 +112,8 @@ DO/R2削除またはD1 batchが失敗した場合は `503 retryable` とし、�
 | `push_subscriptions`, `push_sent`（通知設定・送った通知の印・migration 0021/0026） | 物理削除し、以後のPush送信を停止 |
 | `auth_tokens`, `login_attempts` | 物理削除、全token失効 |
 | `ai_keys`（AI 用の鍵・migration 0054・[MCP の入口](../mcp-server.md)） | 物理削除。鍵の名前・ハッシュ・選んだ道具を持つ。削除中の店の鍵は通さない |
+| `oauth_tokens`・`oauth_requests`（AI の「許可する」・migration 0054） | 物理削除。渡したトークンのハッシュと、許可を待つ要求・code のハッシュ。店に結び付く前の要求は10分で切れる |
+| `oauth_clients`（AI のアプリの登録・migration 0054） | 残す。アプリの名前と戻り先だけで店のデータを持たない。最後に使ってから30日で日次に消す |
 | `stores` | 店名・PIN hash・plan・active roomを消去したtombstoneを7日保持後に物理削除 |
 | `account_deletion_receipts`（削除の受付の控え・migration 0011） | account識別子を持たないrequestIdと完了時刻だけを7日保持（`cleanupExpiredAccountDeletionRecords`） |
 | stock/order Durable Objects | 接続を閉じ、全storageを削除 |

@@ -1,7 +1,8 @@
-// 店の経路のうち、AI 用の鍵の発行・一覧・取り消し（MCP の入口・docs/mcp-server.md）。
+// 店の経路のうち、AI 用の鍵の発行・一覧・取り消しと、AI の「つなぐ」の許可（MCP の入口・docs/mcp-server.md）。
 // 扱えるのは管理者（オーナーを含む）だけ。暗証番号の無い古い店（トークン無しで使える）では発行しない
 import { authContext } from './staffHandler.js'
 import { issueAiKey, listAiKeys, revokeAiKey } from './aiKeys.js'
+import { answerConsent, readConsent } from './oauthConsent.js'
 import { readJsonBodyWithLimit } from './bodyLimit.js'
 import { jsonResponse, resultResponse } from './httpResponse.js'
 import { storeRoute } from './routeTable.js'
@@ -35,5 +36,18 @@ export const STORE_AI_KEY_ROUTES: Route<StoreCtx>[] = [
     const a = await _admin(c)
     if ('deny' in a) return a.deny
     return resultResponse(await revokeAiKey(c.env.DB, c.code, m[1] ?? ''), c.origin, c.allowedOrigin)
+  }),
+  // GET/POST /store/:code/ai-connect/:id … アプリの「許可する」画面（OAuth の同意・oauthConsent.ts）。どちらも管理者だけ
+  storeRoute('GET', /^\/ai-connect\/(oar_[0-9a-f]{32})$/, async (c, m) => {
+    const a = await _admin(c)
+    if ('deny' in a) return a.deny
+    return resultResponse(await readConsent(c.env.DB, m[1] ?? '', Date.now()), c.origin, c.allowedOrigin)
+  }),
+  storeRoute('POST', /^\/ai-connect\/(oar_[0-9a-f]{32})$/, async (c, m) => {
+    const a = await _admin(c)
+    if ('deny' in a) return a.deny
+    const parsed = await readJsonBodyWithLimit(c.request, MAX_SMALL_BODY_BYTES)
+    if (parsed.error) return resultResponse(parsed.error, c.origin, c.allowedOrigin)
+    return resultResponse(await answerConsent(c.env.DB, c.code, m[1] ?? '', parsed.body, a.by, c.url.origin, Date.now()), c.origin, c.allowedOrigin)
   }),
 ]

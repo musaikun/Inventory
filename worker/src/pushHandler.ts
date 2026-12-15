@@ -4,6 +4,7 @@ import { JOIN_KIND, joinTaskText, responsibleAdmin } from './staffJoinTask.js'
 import { backfillItemIds } from './itemIdBackfill.js'
 import { sendWebPush } from './webPush.js'
 import { cleanupExpiredAccountDeletionRecords } from './accountDeletion.js'
+import { cleanupOAuth } from './oauth.js'
 import { cleanupExpiredSecurityRecords } from './rateLimiter.js'
 import { cleanupStaffRecords } from './staffHandler.js'
 import { moveConfigSplit } from './storeHandler.js'
@@ -206,6 +207,11 @@ export async function handleCron(env: Env): Promise<void> {
     await cleanupExpiredTokens(env.DB)   // 期限の切れたログインのトークン（SEC-006。以前は残り続けていた）
   } catch (error) {
     console.warn('[token] cleanup failed:', getField(error, 'message') ?? error)
+  }
+  try {
+    await cleanupOAuth(env.DB)   // AI の「つなぐ」の切れた要求・トークンと、使われないアプリの登録（oauth.ts）
+  } catch (error) {
+    console.warn('[oauth] cleanup failed:', getField(error, 'message') ?? error)
   }
   try {
     await cleanupErrors(env.DB)   // エラーの記録は30日（OBS-001）

@@ -21,6 +21,7 @@ import { useSession } from './composables/useSession.js'
 const SettingsModal = defineAsyncComponent(() => import('./components/SettingsModal.vue'))   // 開いたときに読む（PERF-01。下の2つも）
 import DeleteAccountModal from './components/DeleteAccountModal.vue'
 import DeleteAccountPage from './components/DeleteAccountPage.vue'
+import AiConnectPage from './components/AiConnectPage.vue'
 import StartupSplash from './components/StartupSplash.vue'
 const SyncModal = defineAsyncComponent(() => import('./components/SyncModal.vue'))
 import ChatModal from './components/ChatModal.vue'
@@ -374,6 +375,9 @@ registerRestorer('view', (v: string) => { if (v === 'history' && isAuthenticated
 
     <!-- ── 公開Web アカウント削除申請（?delete-account） ── -->
     <DeleteAccountPage v-else-if="currentView === 'delete-account'" />
+
+    <!-- ── AI とつなぐ（?ai-connect・OAuth の「許可する」） ── -->
+    <AiConnectPage v-else-if="currentView === 'ai-connect'" />
 
     <!-- ── ランディング ── -->
     <LandingPage v-else-if="currentView === 'landing'" @started="onLandingStarted" />

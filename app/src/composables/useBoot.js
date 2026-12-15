@@ -20,6 +20,7 @@ import { syncPushOwner } from './usePush.js'
 import { restoreLayers } from './nav.js'
 import { STORAGE_KEYS } from '../utils/storageKeys.js'
 import { isDeleteAccountRoute } from '../utils/startupRoute.js'
+import { isAiConnectRoute } from './aiConnect.js'
 import { sessionMode } from './sessionScreenState.js'
 
 // 裏で動かし始めるもの（接続の見張り・記録の封・開いている知らせ・店の常時接続・通知の持ち主）
@@ -58,6 +59,13 @@ function _routeOnOpen(d) {
   // 優先し、未ログインでもブラウザから削除申請できる専用ページを表示する。
   if (isDeleteAccountRoute(window.location.search)) {
     currentView.value = 'delete-account'
+    return true
+  }
+
+  // AI とつなぐ「許可する」画面（?ai-connect・OAuth の同意）。ここで止め、画面が要求を読む
+  if (isAiConnectRoute(window.location.search)) {
+    currentView.value = 'ai-connect'
+    bootReady.value = true
     return true
   }
 
@@ -184,7 +192,7 @@ export function useBoot(d) {
   function _splashAlreadyShown() {
     try { return sessionStorage.getItem(STORAGE_KEYS.splashShown) === '1' } catch (_) { return false }
   }
-  const showSplash = ref(import.meta.env.MODE !== 'test' && !isDeleteAccountRoute(window.location.search) && !_splashAlreadyShown())
+  const showSplash = ref(import.meta.env.MODE !== 'test' && !isDeleteAccountRoute(window.location.search) && !isAiConnectRoute(window.location.search) && !_splashAlreadyShown())
   if (showSplash.value) { try { sessionStorage.setItem(STORAGE_KEYS.splashShown, '1') } catch (_) { /* 出せなくても動く */ } }
   const bootReady = ref(false)
   const bootProgress = ref(0.08)

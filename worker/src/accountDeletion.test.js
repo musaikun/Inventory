@@ -41,6 +41,7 @@ function createMockD1({ failBatchOnce = false } = {}) {
     task_templates: [],   // お気に入り（migration 0035）
     task_notes: [],                       // やることの経過（migration 0031）
     ai_keys: [],                          // AI用の鍵（migration 0054）
+    oauth_tokens: [], oauth_requests: [],   // AI の「許可する」（migration 0054）
     push_sent: [],               // 送った通知の印（migration 0021）
     staff: [], staff_invites: [], staff_login_attempts: [],   // スタッフ（migration 0022）
     work_sessions: [],   // 開いていた記録（migration 0025）
@@ -224,7 +225,7 @@ async function seedAccount(db, { shopCode = 'STOREA', pin = '583920', token = 't
     'store_configs', 'store_config_items', 'store_inventory', 'store_history', 'sessions', 'inventory_lines',
     'push_subscriptions', 'orders', 'order_lines', 'movements', 'movement_lines',
     // 取込台帳・完了claimも店舗の業務dataなので削除範囲に入る（DATA-002 §6）
-    'import_batch_requests', 'session_completions', 'session_reopens', 'session_audit', 'change_log', 'ledger_seals', 'client_errors', 'discarded_sessions', 'tasks', 'checklists', 'task_templates', 'checklist_runs', 'task_notes', 'ai_keys',
+    'import_batch_requests', 'session_completions', 'session_reopens', 'session_audit', 'change_log', 'ledger_seals', 'client_errors', 'discarded_sessions', 'tasks', 'checklists', 'task_templates', 'checklist_runs', 'task_notes', 'ai_keys', 'oauth_tokens', 'oauth_requests',
   ]) {
     db._state[table].push({ shop_code: shopCode, id: `${table}-${shopCode}` })
   }
@@ -365,7 +366,7 @@ describe('PLAY-001: account deletion', () => {
       'auth_tokens', 'login_attempts', 'store_configs', 'store_config_items', 'store_inventory', 'store_history',
       'sessions', 'inventory_lines', 'push_subscriptions', 'orders',
       'order_lines', 'movements', 'movement_lines',
-      'import_batch_requests', 'session_completions', 'session_reopens', 'session_audit', 'change_log', 'ledger_seals', 'client_errors', 'discarded_sessions', 'tasks', 'checklists', 'task_templates', 'checklist_runs', 'task_notes', 'ai_keys',
+      'import_batch_requests', 'session_completions', 'session_reopens', 'session_audit', 'change_log', 'ledger_seals', 'client_errors', 'discarded_sessions', 'tasks', 'checklists', 'task_templates', 'checklist_runs', 'task_notes', 'ai_keys', 'oauth_tokens', 'oauth_requests',
     ]) {
       expect(db._state[table].some(row => row.shop_code === first.shopCode), table).toBe(false)
       expect(db._state[table].some(row => row.shop_code === 'STOREB'), table).toBe(true)

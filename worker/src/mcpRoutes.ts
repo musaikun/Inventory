@@ -1,7 +1,8 @@
-// MCP の入口の経路（docs/mcp-server.md）。POST /mcp を AI 用の鍵（Bearer pak_…）で受ける。
+// MCP の入口の経路（docs/mcp-server.md）。POST /mcp を AI 用の鍵（Bearer pak_…）か「許可する」のトークン（pat_…）で受ける。
 // ログインのトークンは通さない（aiKeys.checkAiKey）。鍵の発行・取り消しは storeAiKeyRoutes.ts
 import { checkAiKey } from './aiKeys.js'
 import { handleRpc } from './mcpServer.js'
+import { resourceMetadataUrl } from './oauth.js'
 import { readJsonBodyWithLimit } from './bodyLimit.js'
 import { securityEvent } from './securityLog.js'
 import { route, DB } from './routeTable.js'
@@ -18,7 +19,8 @@ export const MCP_ROUTES: Route<RouteCtx>[] = [
       if (auth.status === 401) securityEvent('ai_key_denied', { path: url.pathname })
       return new Response(JSON.stringify({ jsonrpc: '2.0', id: null, error: { code: -32001, message: auth.error } }), {
         status: auth.status,
-        headers: { ...JSON_HEADERS, ...(auth.status === 401 ? { 'WWW-Authenticate': 'Bearer realm="pantops-mcp"' } : { 'Retry-After': '60' }) },
+        // 401 には認可サーバーの設定の場所を付ける（AI はここから「つなぐ」を始める・RFC 9728）
+        headers: { ...JSON_HEADERS, ...(auth.status === 401 ? { 'WWW-Authenticate': `Bearer resource_metadata="${resourceMetadataUrl(url.origin)}"` } : { 'Retry-After': '60' }) },
       })
     }
     const parsed = await readJsonBodyWithLimit(request, MAX_SMALL_BODY_BYTES)

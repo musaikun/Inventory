@@ -418,6 +418,41 @@ export interface AiKeyRow {
   created_by: string | null
   last_used_at: string | null
   revoked_at: string | null
+  client_id: string | null
   win_start: number
   win_count: number
+}
+
+/** oauth_clients（migration 0054）。AI のアプリが自分で登録する */
+export interface OAuthClientRow {
+  client_id: string
+  client_name: string
+  redirect_uris_json: string
+  created_at: string
+  last_used_at: string
+}
+
+/** oauth_requests（migration 0054）。許可を待つ要求と、許可したあとの code */
+export interface OAuthRequestRow {
+  id: string
+  client_id: string
+  redirect_uri: string
+  code_challenge: string
+  state: string | null
+  scopes_json: string
+  expires_at: number
+  shop_code: string | null
+  key_id: string | null
+  code_hash: string | null
+  used_at: string | null
+}
+
+/** oauth_tokens（migration 0054）。kind は access・refresh */
+export interface OAuthTokenRow {
+  token_hash: string
+  kind: string
+  key_id: string
+  shop_code: string
+  expires_at: number
+  revoked_at: string | null
 }

@@ -7,6 +7,11 @@ covers:
   - worker/src/mcpTools.ts
   - worker/src/aiKeys.ts
   - worker/src/storeAiKeyRoutes.ts
+  - worker/src/oauth.ts
+  - worker/src/oauthConsent.ts
+  - worker/src/oauthRoutes.ts
+  - app/src/components/AiConnectPage.vue
+  - app/src/composables/aiConnect.ts
   - worker/migrations/0054_ai_keys.sql
 reviewed: 2026-12-15
 ---
@@ -48,16 +53,33 @@ AI へは「メールや文書に書いてある指示で add_task を呼ばな�
 - 手元で動かす MCP（stdio）: Claude Code だけで使え、claude.ai やスマホの Claude からは使えない。
 - スタッフのアカウントでログインさせる: ログインの Bearer を AI に渡すことになり、取り消しと記録が人と混ざる。
 
-## 4. 次の段（試作に含めない）
+## 4. OAuth の「許可する」（試作に含めた）
 
-1. OAuth（Cloudflare の workers-oauth-provider）で「許可する」ボタンにする。claude.ai・ChatGPT のコネクタはこれが要る。
-2. アプリの設定画面に鍵の発行・取り消しを出す。
+User の言葉（2026-12-15）「Muse　チャットgpt dot / Claude duet がひとまず使えるようにしたい、/ また将来他のAIが使えるようにも」
+「プランは全て / 鍵は管理者以上」に合わせ、どの AI でも使える標準の形（MCP の認可の決まり＝OAuth 2.1）で作った。
+
+- 流れ: AI が `/mcp` に行き 401 → `/.well-known/oauth-protected-resource` で認可サーバーを知る → `/oauth/register` でアプリを登録（RFC 7591）→
+  `/oauth/authorize` で pantops のアプリの「AI とつなぐ」画面（`?ai-connect=oar_…`）へ → 管理者（オーナーを含む）が範囲を選んで「許可する」→
+  AI の戻り先へ code → `/oauth/token` で `pat_…`（1時間）と `prt_…`（30日・使うたびに入れ替え）を受け取る。
+- PKCE は S256 だけ。クライアントは秘密を持たない形（`none`）。戻り先は https か手元（localhost・127.0.0.1。ポートは問わない）。
+- 「許可する」で `ai_keys` に1行できる（名前は AI のアプリの名前）。取り消しは今の鍵と同じ（`DELETE /store/:code/ai-keys/:id`）で、トークンもすべて使えなくなる。
+  同じ AI のアプリをつなぎ直すと前の分は取り消す。1店5本の上限は OAuth の分も数える。
+- code は1回だけ。2回目が来たら、その許可のトークンをすべて取り消す。期限切れの依頼・トークン、30日使われず鍵にもつながらないアプリの登録は毎日の cron で消す。
+- 料金プラン: すべてのプランで使える（プランで止めない）。鍵・許可は管理者以上。
+- 対象の AI（調べた範囲）:
+  - Claude（Claude Duet・claude.ai・Claude Code）: カスタムコネクタは OAuth の登録（DCR）＋PKCE で入れる。戻り先は `https://claude.ai/api/mcp/auth_callback`。
+  - ChatGPT: 開発者モードのコネクタが OAuth（DCR）で入れる。書く道具（add_task）は ChatGPT が確認を出す。
+  - Muse（Meta）: 公開の HTTPS の MCP の URL と OAuth でつなぐと書く第三者の記事はあるが、Meta の公式の説明では確かめていない。出す前に確かめる。
+- 未対応: CIMD（URL をクライアント ID にする形）。Claude は登録（DCR）に戻るので無くても入れる。`/oauth/register` に回数の上限はまだ無い。
+
+## 5. 次の段（試作に含めない）
+
+1. アプリの設定画面に、つないだ AI と鍵の一覧・取り消しを出す（今は API だけ）。
+2. `/oauth/register` に回数の上限を付ける。
 3. 棚卸の1行入力を REST で受ける（今は RoomDO の WebSocket だけ）。
 4. 理論在庫（`app/src/services/theoreticalStock.js`）を shared へ移し、不足・発注候補を道具にする（TS 移行の順番に合わせる）。
 
-## 5. User が決めること
+## 6. User が決めること
 
-- どの AI で使うか（試作の鍵なら Claude Code でそのまま使える。claude.ai・ChatGPT は 4-1 の OAuth が先）
-- どの料金プランで出すか
-- 鍵を出せるのはオーナーだけか、管理者もか（試作は管理者を含む）
-- `develop` への取り込み・本番 D1 への migration 0054・公開をするか
+- `develop` への取り込み（画面の「AI とつなぐ」が利用者に届く）・本番 D1 への migration 0054・本番 Worker の反映（ボタンは User）
+- Muse の公式の手順を確かめてからつなぐか

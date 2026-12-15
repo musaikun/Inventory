@@ -5,10 +5,12 @@
 import { tokenHash, extractBearerToken } from './credentials.js'
 import { _now } from './workerUtils.js'
 import type { AiKeyRow } from './d1Rows.js'
+import { ACCESS_PREFIX, accessTokenKeyId } from './oauth.js'
+import { normalizeScopes } from './aiScopes.js'
+import type { AiScope } from './aiScopes.js'
+export { AI_SCOPES, normalizeScopes } from './aiScopes.js'
+export type { AiScope } from './aiScopes.js'
 
-/** 鍵の道具のまとまり。read は常に入る */
-export const AI_SCOPES = ['read', 'money', 'tasks.add'] as const
-export type AiScope = typeof AI_SCOPES[number]
 /** 1つの店で使える鍵の数（取り消したものは数えない） */
 export const MAX_AI_KEYS_PER_STORE = 5
 /** 鍵ごと・1分あたりに受ける呼び出しの数 */
@@ -29,12 +31,6 @@ export interface AiKeyCtx {
 
 const _hex = (bytes: Uint8Array): string => Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('')
 const _rand = (n: number): string => _hex(crypto.getRandomValues(new Uint8Array(n)))
-
-/** scopes の入力を、決まった名前だけの並びにする（read は必ず入れる） */
-export function normalizeScopes(input: unknown): AiScope[] {
-  const want = new Set(Array.isArray(input) ? input.filter((s): s is string => typeof s === 'string') : [])
-  return AI_SCOPES.filter(s => s === 'read' || want.has(s))
-}
 
 function _scopesOf(row: Pick<AiKeyRow, 'scopes_json'>): AiScope[] {
   try { return normalizeScopes(JSON.parse(row.scopes_json)) } catch { return ['read'] }
@@ -84,16 +80,23 @@ export type AiKeyCheck =
   | { ok: false, status: 401 | 429, error: string }
 
 /**
- * 要求の鍵（Authorization: Bearer pak_…）を確かめ、1分の回数を1つ進める。
- * ログインのトークンは通さない（頭が pak_ でなければ断る）。店が削除中・削除済み・取り消した鍵も断る。
+ * 要求の鍵（Authorization: Bearer pak_… か pat_…）を確かめ、1分の回数を1つ進める。
+ * ログインのトークンは通さない（頭が pak_・pat_ でなければ断る）。店が削除中・削除済み・取り消した鍵も断る。
  */
 export async function checkAiKey(db: D1Database, request: Request, nowMs: number = Date.now()): Promise<AiKeyCheck> {
   const bearer = extractBearerToken(request)
-  if (!bearer.startsWith(AI_KEY_PREFIX)) return { ok: false, status: 401, error: 'AI 用の鍵が要ります' }
+  // 手で発行した鍵（pak_）か、「許可する」でつないだ AI のアクセストークン（pat_・oauth.ts）。ほかは通さない
+  let where: string, arg: string
+  if (bearer.startsWith(AI_KEY_PREFIX)) { where = 'k.key_hash = ?'; arg = await tokenHash(bearer) }
+  else if (bearer.startsWith(ACCESS_PREFIX)) {
+    const keyId = await accessTokenKeyId(db, bearer, nowMs)
+    if (!keyId) return { ok: false, status: 401, error: 'トークンが切れたか、取り消されています' }
+    where = 'k.id = ?'; arg = keyId
+  } else return { ok: false, status: 401, error: 'AI 用の鍵が要ります' }
   const row = await db.prepare(`
     SELECT k.id, k.shop_code, k.name, k.scopes_json, k.revoked_at, s.deleted_at, s.deletion_pending_at
-    FROM ai_keys k JOIN stores s ON s.shop_code = k.shop_code WHERE k.key_hash = ?
-  `).bind(await tokenHash(bearer))
+    FROM ai_keys k JOIN stores s ON s.shop_code = k.shop_code WHERE ${where}
+  `).bind(arg)
     .first<Pick<AiKeyRow, 'id' | 'shop_code' | 'name' | 'scopes_json' | 'revoked_at'> & { deleted_at: string | null, deletion_pending_at: string | null }>()
   if (!row || row.revoked_at || row.deleted_at || row.deletion_pending_at) return { ok: false, status: 401, error: '鍵が正しくないか、取り消されています' }
   // 1分の窓: 窓が変われば1から数え直す。上限を超えていれば書かずに断る（1文で読んで足す）

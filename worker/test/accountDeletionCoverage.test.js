@@ -14,6 +14,7 @@ const KEEP = {
   ip_attempts: 'IP ごとの試行の記録。店（アカウント）の鍵を持たない。窓を過ぎたら日次で消す',
   ledger_cursor: '記録の封を作る cron の進み具合（全体で1行）。店のデータを持たない',
   account_deletion_receipts: '削除の受付の控え（匿名）。期限で cleanupExpiredAccountDeletionRecords が消す',
+  oauth_clients: 'AI のアプリが自分で登録した控え（名前と戻り先）。店の鍵を持たない。最後に使ってから30日で日次に消す',
   push_sent: '送った Push の控え。店の push_subscriptions の endpoint で消す（deletionStatements の中）',
 }
 const SYSTEM = /^(sqlite_|_cf_|d1_migrations$)/
