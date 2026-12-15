@@ -293,7 +293,7 @@ production D1の適用状態は固定値として断定せず、release前のrea
 AI（Claude など）から店を読み、やることと品目を足す入口。設計は [MCP サーバー](mcp-server.md)。
 ログインのトークンは通さず、店の管理者が発行した **AI 用の鍵**（`pak_…`）か、AI の「つなぐ」で管理者が「許可する」を押して渡した
 **アクセストークン**（`pat_…`・OAuth 2.1）で入る。D1 にはどれもハッシュだけ。
-鍵ごとに道具のまとまり（`read` は常に・`money`・`tasks.add`・`items.add`・`stock.in`）を選び、1分あたりの回数に上限（`aiKeys.ts` の `AI_KEY_CALLS_PER_MIN`）がある。
+鍵ごとに道具のまとまり（`read` は常に・`money`・`tasks.add`・`items.add`・`stock.in`・`items.image`）を選び（OAuth でつなぐときは全部）、1分あたりの回数に上限（`aiKeys.ts` の `AI_KEY_CALLS_PER_MIN`）がある。
 
 | Method / path | 現行contract | Auth |
 |---|---|---|
@@ -303,8 +303,8 @@ AI（Claude など）から店を読み、やることと品目を足す入口�
 | `POST /store/:code/ai-keys/:aik_id/scopes` | 許可を変える（`{ scopes[] }`・read は常に入る）。手で作った鍵も OAuth でつないだ AI も同じ。入口は呼ばれるたびに許可を読むので、狭めると今のトークンにもすぐ効き、広げるのもつなぎ直しなしで効く。`{ ok, scopes, changed }`。並びでなければ400、外した接続は409。変えたときだけ記録帳に `ai_key`・`scopes`（変えた人と前後）を足す（管理者だけが読める） | 管理者（オーナーを含む） |
 | `POST /mcp` | MCP（Streamable HTTP・状態なし）。JSON-RPC を1つ受けて JSON で1つ返す（通知は202）。方法は `initialize`・`ping`・`tools/list`・`tools/call`。鍵が無い・違う・取り消し済み・切れたトークンは401（`WWW-Authenticate: Bearer resource_metadata="…/.well-known/oauth-protected-resource"`）、回数の上限は429（`Retry-After`）、本文は256KB（`MAX_MCP_BODY_BYTES`）まで（超えたら413）。知らない `MCP-Protocol-Version` は400（受ける版は 2025-11-25・2025-06-18・2025-03-26）。`tools/list` は許可に関わらず全部の道具を返す（許可を広げたらつなぎ直さずに使える）。道具はあるが鍵の許可に無いときは呼んだときに403（`WWW-Authenticate: Bearer error="insufficient_scope", scope="…"`。管理者がメニューで許可を足せる）。誤りの `error.data.next` に AI が次にすることを入れる | AI 用の鍵 `Authorization: Bearer pak_…` か `pat_…`（ログインのトークンは401） |
 | `GET /mcp` | 405（サーバーからの SSE は出さない） | 不要 |
-| `GET /store/:code/ai-connect/:oar_id` | 「許可する」画面に出すもの（`{ clientName, redirectHost, scopes, trust, knownAs }`。`clientName` は相手の名乗り、`trust` は戻り先で見分けた `known`（Claude・ChatGPT の公式）・`local`（手元のアプリ）・`unknown`）。切れた・使った依頼は404 | 管理者（オーナーを含む） |
-| `POST /store/:code/ai-connect/:oar_id` | 許可する・断る（`{ allow, scopes[] }`）。`{ redirect }`（AI の戻り先と code か `error=access_denied`）。同じアプリの前の許可は取り消す。つながりと鍵は合わせて店に5つまで | 管理者（オーナーを含む） |
+| `GET /store/:code/ai-connect/:oar_id` | 「許可する」画面に出すもの（`{ clientName, redirectHost, scopes, trust, knownAs }`。`scopes` は許すことになる全部のまとまり。`clientName` は相手の名乗り、`trust` は戻り先で見分けた `known`（Claude・ChatGPT の公式）・`local`（手元のアプリ）・`unknown`）。切れた・使った依頼は404 | 管理者（オーナーを含む） |
+| `POST /store/:code/ai-connect/:oar_id` | 許可する・断る（`{ allow }`）。許すのは全部のまとまり（`scopes` を送っても見ない・User 2026-12-15）。`{ redirect }`（AI の戻り先と code か `error=access_denied`）。同じアプリの前の許可は取り消す。つながりと鍵は合わせて店に5つまで | 管理者（オーナーを含む） |
 | `GET /.well-known/oauth-protected-resource` | RFC 9728。`{ resource: <origin>/mcp, authorization_servers: [<origin>] }` | 不要 |
 | `GET /.well-known/oauth-protected-resource/mcp` | 上と同じ（MCP の URL の後ろに付けて探す AI 向け） | 不要 |
 | `GET /.well-known/oauth-authorization-server` | RFC 8414。登録・許可・トークン・取り消しの場所、PKCE は S256 だけ、`token_endpoint_auth_methods_supported: ["none"]`、`client_id_metadata_document_supported: true`（CIMD） | 不要 |
@@ -324,7 +324,7 @@ AI（Claude など）から店を読み、やることと品目を足す入口�
 | `GET /room/:code/status` | item/order件数、participants、room状態 | store存在 + IP probe制限 |
 | `POST /room/:code/dissolve` | `{hostToken}`一致でroom破棄 | store存在 + DO hostToken |
 | `GET /room/:code/result?s=:sessionId` | 指定した完了結果を3日間返す。数量、単価、小計、合計金額、参加者別金額、前回比較に必要な直前候補を含む。共有URLを受け取った人は店舗の在庫金額を閲覧できる | 無認証。店舗code + session UUIDのURLが鍵 + IP probe制限 |
-| `GET /img/:code/:id/:t\|f` | R2の一覧用thumbまたは拡大用fullを返す。1年immutable cache。共有結果には現在画像参照を含めない | 無認証。店舗code + 推測困難な128-bit image idがURLの鍵 |
+| `GET /img/:code/:id/:t\|f` | R2の一覧用thumbまたは拡大用fullを返す。一覧用が無ければ（AI が付けた画像は full だけ）full を返す。1年immutable cache。共有結果には現在画像参照を含めない | 無認証。店舗code + 推測困難な128-bit image idがURLの鍵 |
 | `GET /api/push/vapid-key` | `{key}` | 不要 |
 | `GET /health` | text `OK` | 不要 |
 

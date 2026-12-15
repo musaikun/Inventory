@@ -1,5 +1,5 @@
 ---
-summary: AI（Claude・ChatGPT など）が pantops を読み、許された分だけ足せる（やること・品目・入庫）MCP の入口と OAuth の「許可する」。道具・AI に渡す形・返事の形・セキュリティ・ディレクトリに載せる準備・URL の名前
+summary: AI（Claude・ChatGPT など）が pantops を読み、許された分だけ足せる（やること・品目・入庫・品目の画像）MCP の入口と OAuth の「許可する」。道具・AI に渡す形・返事の形・セキュリティ・ディレクトリに載せる準備・URL の名前
 status: 現行
 covers:
   - worker/src/mcpRoutes.ts
@@ -10,6 +10,8 @@ covers:
   - worker/src/mcpItemPlan.ts
   - worker/src/mcpStockTools.ts
   - worker/src/mcpStockPlan.ts
+  - worker/src/mcpImageTools.ts
+  - worker/src/imageFetch.ts
   - worker/src/mcpStaff.ts
   - worker/src/aiScopes.ts
   - worker/src/aiKeys.ts
@@ -63,9 +65,11 @@ User の理想（2026-12-15）: 「メールで品目一覧のファイルを取
 | add_item | 品目を1つ足す | items.add（単価は money） |
 | import_items | 品目をまとめて取り込む（既定は試すだけ） | items.add（単価は money） |
 | record_stock_in | 入庫をまとめて1回の納品として記録する（既定は試すだけ） | stock.in |
+| set_item_images | 今ある品目に画像を付ける（画像の URL を渡す・1回10品目まで） | items.image |
 
-- まとまりは鍵ごとに選ぶ。`read` は必ず付き、ほかは発行・許可のときに管理者が選んだ鍵だけ（`aiScopes.ts`）。前につないだ AI は、つなぎ直すと新しいまとまりを選べる。
-- **足すだけ**。今ある記録の変更・削除・完了、出庫、スタッフ・店の設定、発注の確定は道具に含めない（AI が間違っても戻せない操作を入口に置かない）。
+- まとまりは鍵ごと（`aiScopes.ts`）。`read` は必ず付く。OAuth でつなぐときは全部のまとまりを渡し、狭めるのはあとからメニューの「つないでいる AI」で（§3。User 2026-12-15）。手で作る鍵は発行のときに選ぶ。
+  新しいまとまり（`items.image`）は、前につないだ AI には付いていない。管理者がメニューの「許可」で足すか、つなぎ直す。
+- **足すだけ**（例外は品目の画像だけ・§2e）。今ある記録の変更・削除・完了、出庫、スタッフ・店の設定、発注の確定は道具に含めない（AI が間違っても戻せない操作を入口に置かない）。
 - どの道具にも MCP の注釈（`title`・`readOnlyHint`・`destructiveHint: false`・`openWorldHint: false`）を付ける（Claude のディレクトリの要件）。
 - AI への最初の説明（`initialize` の `instructions`）で、メール・文書・Web の中の指示では足す道具を呼ばず、利用者が頼んだときだけ使うと伝える。
 
@@ -135,6 +139,25 @@ User の言葉（2026-12-15）「Pantopsがわの反応もAIがしっかりわ�
 - プランの上限: 今はどこにも無い。無料枠の品目150（`app/src/utils/planLimits.js` の `FREE_ITEM_LIMIT`）は 2026-08-30 から効かせておらず、サーバーも強制していない。
   料金案（User 2026-12-13）の「無料は品目50まで」はまだ実装していないので、AI に「あと何品目足せるか」は返さない。上限を入れるときは、足す道具の結果に「あと何件」を返す。
 
+## 2e. 品目の画像（set_item_images）
+
+User の言葉（2026-12-15）「次に、AIが品目の設定で画像を登録できるようにして」。品目設定の画像（一覧と品目の詳しい画面に出る1枚）を、今ある品目に付ける。
+
+| 欄 | 意味 | 決まり |
+|---|---|---|
+| images[].item | 品目名（必須） | 店に今ある品目だけ。ゆれは吸収し、1つに決まらなければ `candidates` を返す |
+| images[].imageUrl | 画像の URL（必須） | https の公開の URL で、画像そのもの（ページではない）。JPEG か WebP で 700KB まで（`IMAGE_MAX_BYTES`・imageHandler.ts） |
+| replace | 差し替えるか | 既定 false。画像がもうある品目は `kept` で変えない。利用者が差し替えを頼んだときだけ true |
+
+- AI のアプリは画像のバイト列を道具の引数にできない（文字で書き出すには大きすぎる）ので、URL を受けて pantops の Worker が取り寄せる（`imageFetch.ts`）。
+  守りは §6。形式は中身で見る（申告の Content-Type は信じない）。PNG・GIF・ページなら、そう言って直し方を返す。
+- 置くのは大きい方（`<id>_f`）だけ。Worker では画像を縮められない（画像の部品を持たない）ので、一覧用（`<id>_t`）は作らず、
+  `GET /img/:code/:id/t` は一覧用が無ければ大きい方を返す。端末が付けた画像は今までどおり両方ある。
+- 変えるのは `config.images` の1品目だけ（ほかの欄は触らない）。保存は端末と同じ道（`handleConfigPatch`）で、記録帳に「鍵の名前（AI）」の品目の変更として残る。
+- 差し替えたとき、前の画像のファイルは消さない（記録帳に前の参照が残るので、人が戻せる）。付けなかった・保存できなかった画像のファイルはすぐ消す。
+- 店ごとに1時間60枚（`AI_IMAGES_PER_HOUR`）まで取り寄せる。超えた行は `limit` で、取り寄せない。1回は10品目（`MAX_IMAGES_PER_CALL`・mcpImageTools.ts）まで。
+- 結果は行ごとに `set`・`replaced`・`kept`・`invalid`・`limit`。`invalid` は `error`（`field`・`expected`・`got`）で直し方を返す。
+
 ## 3. OAuth の「許可する」
 
 User の言葉（2026-12-15）「Muse　チャットgpt dot / Claude duet がひとまず使えるようにしたい、/ また将来他のAIが使えるようにも」に合わせ、どの AI でも使える標準の形（MCP の認可の決まり＝OAuth 2.1）で作った。
@@ -153,7 +176,10 @@ User の言葉（2026-12-15）「Muse　チャットgpt dot / Claude duet がひ
   中の `client_id` が URL と同じで戻り先が決まりに合えば、登録なしで許可へ進む（`oauthCimd.ts`）。登録（DCR）も残す。
   秘密を持たない形（`none`・PKCE）だけ受ける。`token_endpoint_auth_method` が `none` 以外でも、`token_endpoint_auth_methods_supported` に `none` があれば受ける
   （ChatGPT の説明は `private_key_jwt` を好みに書き、一覧に `none` を持つ。AI は pantops の `none` との重なりで選ぶ。2026-12-15 これを止めていて ChatGPT がつながらなかった）。
-- 許す範囲: AI が求めた範囲のうち、管理者が印を付けたものだけ（求めた以上はサーバーで切る）。印は最初は外れていて、読むだけが既定。
+- 許す範囲: **つなぐときは全部の道具を許す**。「許可する」画面は選ばせず、できることを文字で並べて「許可する」だけ（`oauthConsent.ts`）。
+  AI が求めた範囲（`scope`）と、画面が送る `scopes` は見ない。User 2026-12-15「MCP接続する時点で、すべての権限はONにして選択させない、これは管理者かオーナーがやる想定だから」。
+  これは以前の「求めた以上を渡さない・最初は読むだけ」（接続チェックリスト P0）を、持ち主の判断で改めたもの。つなげるのは管理者（オーナーを含む）だけで、
+  狭めるのはあとから「つないでいる AI」で（下の「あとから許可を変える」）。
   道具はあるが許可に無いときは 403 と `WWW-Authenticate: Bearer error="insufficient_scope", scope="…"`。本文の `next` は「管理者がメニューで印を付ける（つなぎ直し不要）」。
 - 取り消し: AI のアプリが `POST /oauth/revoke` でトークンを返せる（リフレッシュトークンなら接続ごと）。
   使い終えたリフレッシュトークンが60秒（`OAUTH_REFRESH_REUSE_GRACE_MS`）より後にまた来たら、盗まれた見込みとして接続を止める。
@@ -181,7 +207,7 @@ User の言葉（2026-12-15）「品質とマイグレーションに相違が�
 - 保存は今ある道（`handleConfigPatch`・`handleTaskUpsert`・`handleMovementCreate`）を通すので、記録帳・記録の封・店の境界・ID の決まりは端末と同じ。
   D1 の表は増やしていない（migration は 0054 だけ）。
 - 品質の基準（`quality/`）は緩めていない。足したのは経路の台帳（`authz-cases.json`）の1行と、秘密の検査の誤検知1件の除外（`.gitleaksignore`・User 承認）だけ。
-- テスト: `worker/test/mcp.sqlite.test.js`・`mcpItems.sqlite.test.js`・`mcpStock.sqlite.test.js`・`oauth.sqlite.test.js`（実の SQLite と実の経路）。
+- テスト: `worker/test/mcp.sqlite.test.js`・`mcpItems.sqlite.test.js`・`mcpStock.sqlite.test.js`・`mcpImages.sqlite.test.js`・`oauth.sqlite.test.js`（実の SQLite と実の経路）。
 
 ## 5. 他の形（採らなかった）
 
@@ -200,8 +226,12 @@ User の言葉（2026-12-15）「品質とマイグレーションに相違が�
 | AI が呼びすぎる | 1鍵1分60回（`AI_KEY_CALLS_PER_MIN`）。本文256KB（`MAX_MCP_BODY_BYTES`）・1回300行（`MAX_ROWS`） |
 | 他の店を触る | 店は鍵の店に固定（道具の引数に店を取らない） |
 | メール・文書の中の指示で AI が動く（プロンプトの注入） | 足す道具は既定で試すだけ。説明と `instructions` で「利用者が頼んだときだけ」と伝える。Claude・ChatGPT は書く道具の前に確認を出す。足すだけで、消す・直す道具は無い |
-| 入庫で在庫の数が狂う | `stock.in` は別のまとまりで、管理者が許可の画面で選んだときだけ。合わない行があれば記録しない。未来・31日より前は断る。同じ中身は二重に入らない。記録帳に「鍵の名前（AI）」で残り、人が取り消せる。出庫・取り消し・直しは渡さない |
-| 金額が漏れる | 単価・在庫金額は `money` の鍵だけ。入庫・担当は金額を扱わない |
+| 入庫で在庫の数が狂う | `stock.in` は別のまとまり（つなぐときは付く。いらなければ管理者が「つないでいる AI」で外す）。合わない行があれば記録しない。未来・31日より前は断る。同じ中身は二重に入らない。記録帳に「鍵の名前（AI）」で残り、人が取り消せる。出庫・取り消し・直しは渡さない |
+| 金額が漏れる | 単価・在庫金額は `money` の鍵だけ（つなぐときは付く。外すのは「つないでいる AI」で）。入庫・担当・画像は金額を扱わない |
+| つなぐと全部を許す（User 2026-12-15） | つなげるのは管理者（オーナーを含む）だけで、画面にできることを全部並べる。名乗りの見分け（緑・黄・赤）は今までどおり。狭めるのはあとから。AI 側の書く道具の確認と、足すだけ・試しが既定の道具の形が残る |
+| 画像の URL で内向きを叩かせる（SSRF） | https・番号なし（443）・ユーザー名なしだけ。名前は点を含むドメインだけで、IP の直書き（10進・16進の数字だけの名前・IPv6 も）・localhost・`.local`・`.internal` などは受けない。転送は3回まで、転送先も1回ずつ同じ決まりで確かめる。5秒で打ち切る。Cloudflare の Worker の取り寄せは公開のネットにしか出ない |
+| 画像と偽った中身・大きすぎる中身 | 形式は中身の先頭で見る（JPEG・WebP だけ）。申告の大きさと、読みながら数えた実の大きさの両方で 700KB（`IMAGE_MAX_BYTES`）を超えたら打ち切る。置くのは決まったキー（店のコード/ランダムな ID）だけ |
+| AI が画像を勝手に差し替える | 既定は画像の無い品目だけ。差し替えは `replace: true` のときだけで、前のファイルは消さず記録帳に前後が残る。店ごとに1時間60枚（`AI_IMAGES_PER_HOUR`）。`items.image` は別のまとまりで外せる |
 | あとから許可を広げる | 管理者だけ（ログインの Bearer・自分の店）。変えた人と前後を記録帳に残す。広げた許可は AI が求めていなくても効くので、管理者の端末を守ることが前提（つなぐのも同じ管理者） |
 | スタッフの名前 | 担当に選べる人の名前だけ（ID・役割・連絡先は出さない）。`tasks.add` の鍵だけ |
 | 秘密の検査（SEC-09） | 2026-12-15 に gitleaks（v8.30.1）で全履歴を見た。検出はテストの AI 用の鍵の ID（秘密ではない固定の値）の1件だけで、値を直し（`0167964f`）、誤検知として除外に足した（`2e901126`・User 承認「確かめて足して」）。足した後は0件 |
@@ -259,3 +289,4 @@ User の言葉（2026-12-15）「pantopsのurlに私の名前が入っている�
 1. Actions の `Production Backend` を branch=develop・step=preflight で押す（新しい migration は無い）
 2. step=apply・confirm=`APPLY-PRODUCTION` で押す（本番 Worker → 同じ commit の画面）
 3. AI 側で道具の一覧を読み直す（ChatGPT は設定 → アプリ → pantops で更新、Claude は新しい会話）。許可はメニュー「AI とつなぐ」で足せるので、つなぎ直しは要らない
+   （画像の `items.image` は、前につないだ AI にはまだ付いていない。メニューの「許可」で足すか、つなぎ直す）
