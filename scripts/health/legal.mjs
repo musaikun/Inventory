@@ -14,13 +14,25 @@ export function mdText(t) {
   const plain = body.replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/^\s*\|?\s*:?-{3,}.*$/gm, '').replace(/[*`#|]/g, ' ').replace(/^\s*[-*]\s+/gm, '')
   return lines(plain).join('').replace(/\s+/g, '')
 }
+const BLOCK = /^<(script|style|nav|footer)\b/
+/** コメントと script・style・nav・footer の塊を外す（正規表現の置き換えではなく前から読む。閉じが無ければ最後まで外す） */
+function dropBlocks(t) {
+  let out = '', i = 0
+  while (i < t.length) {
+    const lt = t.indexOf('<', i)
+    if (lt < 0) return out + t.slice(i)
+    out += t.slice(i, lt)
+    const tag = BLOCK.exec(t.slice(lt, lt + 8))?.[1]
+    const end = t.startsWith('<!--', lt) ? '-->' : tag ? `</${tag}>` : null
+    if (!end) { out += '<'; i = lt + 1; continue }
+    const at = t.indexOf(end, lt + 4)
+    i = at < 0 ? t.length : at + end.length
+  }
+  return out
+}
 export function htmlText(t) {
   let body = t.replace(/<head>[\s\S]*?<\/head>/, '')
-  for (let prev = ''; prev !== body;) {
-    prev = body
-    body = body.replace(/<!--[\s\S]*?-->/g, '')
-    body = body.replace(/<(script|style|nav|footer)\b[\s\S]*?<\/\1>/g, '')
-  }
+  for (let prev = ''; prev !== body;) { prev = body; body = dropBlocks(body) }
   const plain = body.replace(/<\/(p|li|h\d|tr|td|th|div|section|ul|ol|table)>/g, '\n').replace(/<[^>]+>/g, ' ').replace(/[<>]/g, ' ').replace(/&[a-z#0-9]+;/g, (e) => ENT[e] ?? e)
   return lines(plain).join('').replace(/\s+/g, '')
 }
