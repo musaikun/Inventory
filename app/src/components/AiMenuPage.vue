@@ -37,7 +37,7 @@ async function remove(a: ConnectedAi) {
   try { await disconnectAi(a.id); await load() } catch (e) { error.value = e instanceof Error ? e.message : '外せませんでした' }
 }
 
-// 許可を変える（User 2026-12-15「接続したAIの権限をpantopsがわで後から変更できるようにしたい」）。読むは常に入る
+// 許可を変える（User 2026-12-15「接続したAIの権限をpantopsがわで後から変更できるようにしたい」）。読むは常に入る。行（名前）を押しても「許可」と同じく開く（User 2026-12-15「欄をタップしても何もおこらない」）
 const EDITABLE = ['tasks.add', 'items.add', 'stock.in', 'money'] as const
 const editing = ref('')
 const picked = ref<string[]>([])
@@ -95,10 +95,10 @@ const dayLabel = (iso: string | null): string => (iso ? `${new Date(iso).getMont
           <p v-else-if="!ais.length" class="am-note">まだありません。</p>
           <template v-for="a in ais" :key="a.id">
             <div class="am-row">
-              <div class="am-tx">
+              <button type="button" class="am-tx" :aria-expanded="editing === a.id" @click="toggleEdit(a)">
                 <b>{{ a.name }}</b>
                 <small>{{ a.scopes.map(s => SCOPE_LABEL[s] ?? s).join('・') }} ／ 最後に使った日 {{ dayLabel(a.lastUsedAt) }}</small>
-              </div>
+              </button>
               <button type="button" class="am-edit" @click="toggleEdit(a)">許可</button>
               <button type="button" class="am-off" @click="remove(a)">外す</button>
             </div>
@@ -135,7 +135,7 @@ const dayLabel = (iso: string | null): string => (iso ? `${new Date(iso).getMont
 .am-copy { flex: none; min-height: 36px; padding: 0 12px; border: none; border-radius: 10px; background: var(--primary, #0e7490); color: #fff; font: inherit; font-size: 13px; font-weight: 800; cursor: pointer; }
 .am-note { margin: 8px 0 0; font-size: 12.5px; color: #4c6a72; line-height: 1.5; }
 .am-row { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-top: 1px solid #e4eef1; }
-.am-tx { flex: 1; min-width: 0; display: grid; }
+.am-tx { flex: 1; min-width: 0; display: grid; padding: 0; border: 0; background: none; font: inherit; text-align: left; cursor: pointer; }
 .am-tx b { font-size: 15px; color: #12303a; }
 .am-tx small { font-size: 12px; color: #4c6a72; }
 .am-off { flex: none; min-height: 36px; padding: 0 12px; border: 1.5px solid #fecaca; border-radius: 10px; background: #fff; color: #b91c1c; font: inherit; font-size: 13px; font-weight: 800; cursor: pointer; }
