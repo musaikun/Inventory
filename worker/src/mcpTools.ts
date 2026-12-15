@@ -7,51 +7,14 @@ import { stripConfigMoney, stripSnapshotMoney } from './moneyGuard.js'
 import { taskChange, logStatements } from './changeLog.js'
 import { notifyTaskAdded } from './pushHandler.js'
 import { notifyFeed } from './StoreFeedDO.js'
-import { getField, spreadOf } from './unknownField.js'
-import { jstDateKey } from '../../shared/dateKey.js'
-import type { AiKeyCtx, AiScope } from './aiKeys.js'
+import { getField } from './unknownField.js'
+import { ToolInputError, MAX_ROWS, _obj, _str, _list, foldName, _money, _today, _int, _date } from './mcpToolKit.js'
+import type { ToolCtx, ToolDef } from './mcpToolKit.js'
+import type { AiKeyCtx } from './aiKeys.js'
 import type { StoreRow } from './d1Rows.js'
 
-export interface ToolCtx {
-  env: Env
-  ctx: ExecutionContext | undefined
-  key: AiKeyCtx
-  nowMs: number
-}
-/** 入力が道具の決まりに合わない（AI へ isError で返し、直して呼び直してもらう） */
-export class ToolInputError extends Error {}
-
-interface ToolDef {
-  name: string
-  title: string
-  description: string
-  inputSchema: Record<string, unknown>
-  /** 読むだけか（MCP の annotations。クライアントが確認の要否を決める材料） */
-  readOnly: boolean
-  scope: AiScope
-  run: (c: ToolCtx, args: Record<string, unknown>) => Promise<unknown>
-}
-
-const MAX_ROWS = 300
-const _obj = (v: unknown): Record<string, unknown> => (v && typeof v === 'object' && !Array.isArray(v) ? spreadOf(v) : {})
-const _str = (v: unknown): string => (typeof v === 'string' ? v : '')
-const _list = (v: unknown): unknown[] => (Array.isArray(v) ? v : [])
-/** 名前のゆれを吸収した比べ方（全角半角・大文字小文字・カタカナとひらがな） */
-export const foldName = (s: unknown): string => String(s ?? '').normalize('NFKC').toLowerCase()
-  .replace(/[ァ-ヶ]/g, ch => String.fromCharCode(ch.charCodeAt(0) - 0x60)).replace(/\s+/g, '')
-const _money = (c: ToolCtx): boolean => c.key.scopes.includes('money')
-const _today = (c: ToolCtx): string => jstDateKey(c.nowMs)
-
-function _int(v: unknown, name: string, min: number, max: number, dflt: number): number {
-  if (v === undefined || v === null) return dflt
-  if (typeof v !== 'number' || !Number.isInteger(v) || v < min || v > max) throw new ToolInputError(`${name} は ${min}〜${max} の整数で指定してください`)
-  return v
-}
-function _date(v: unknown, name: string): string | null {
-  if (v === undefined || v === null) return null
-  if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(v)) throw new ToolInputError(`${name} は YYYY-MM-DD の形で指定してください`)
-  return v
-}
+export { ToolInputError, foldName }
+export type { ToolCtx }
 
 /** 品目の一覧（並び順・非表示・単位・分類・単価）を設定から組む */
 async function _items(c: ToolCtx) {
