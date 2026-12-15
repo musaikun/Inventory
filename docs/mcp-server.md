@@ -18,6 +18,7 @@ covers:
   - worker/src/oauthConsent.ts
   - worker/src/oauthRoutes.ts
   - worker/src/oauthTrust.ts
+  - worker/src/oauthCimd.ts
   - app/src/components/AiConnectPage.vue
   - app/src/composables/aiConnect.ts
   - app/src/composables/aiMenu.ts
@@ -146,7 +147,14 @@ User の言葉（2026-12-15）「Muse　チャットgpt dot / Claude duet がひ
 - 対象の AI（調べた範囲）: Claude（Claude Duet・claude.ai・Claude Code。戻り先 `https://claude.ai/api/mcp/auth_callback`）、
   ChatGPT（開発者モードのコネクタ。戻り先 `https://chatgpt.com/connector_platform_oauth_redirect`・`/connector/oauth/{callback_id}`）。
   Muse（Meta）は公式の説明で確かめていない。
-- 未対応: CIMD（URL をクライアント ID にする形）。Claude・ChatGPT は登録（DCR）で入れる。
+- CIMD（URL をクライアント ID にする形・MCP の認可 2025-11-25 で先に試す形）: `client_id` が https の URL なら、その説明の JSON を取り寄せ、
+  中の `client_id` が URL と同じで戻り先が決まりに合えば、登録なしで許可へ進む（`oauthCimd.ts`）。登録（DCR）も残す。
+- 許す範囲: AI が求めた範囲のうち、管理者が印を付けたものだけ（求めた以上はサーバーで切る）。印は最初は外れていて、読むだけが既定。
+  道具はあるが許可に無いときは 403 と `WWW-Authenticate: Bearer error="insufficient_scope", scope="…"` で、AI がつなぎ直して足せる。
+- 取り消し: AI のアプリが `POST /oauth/revoke` でトークンを返せる（リフレッシュトークンなら接続ごと）。
+  使い終えたリフレッシュトークンが60秒（`OAUTH_REFRESH_REUSE_GRACE_MS`）より後にまた来たら、盗まれた見込みとして接続を止める。
+- 版: 2025-11-25・2025-06-18・2025-03-26。`MCP-Protocol-Version` が知らない版なら 400。
+- 無才君の接続チェックリストと照らした結果は [mcp-connect-checklist.md](mcp-connect-checklist.md)。
 
 ## 4. 品質・TS 移行との食い違いが無いこと
 
