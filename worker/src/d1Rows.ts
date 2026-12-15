@@ -406,3 +406,18 @@ export interface ImportBatchRequestRow {
   replaced: number
   created_at: string
 }
+
+/** AI 用の鍵（migration 0054・MCP の入口） */
+export interface AiKeyRow {
+  id: string
+  shop_code: string
+  name: string
+  key_hash: string
+  scopes_json: string
+  created_at: string
+  created_by: string | null
+  last_used_at: string | null
+  revoked_at: string | null
+  win_start: number
+  win_count: number
+}

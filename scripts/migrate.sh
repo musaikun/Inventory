@@ -109,3 +109,4 @@ apply_if_column_present 0050_drop_archive_key.sql sessions archive_key
 apply_if_missing 0051_session_audit_no_rewrite.sql trg_session_audit_no_rewrite
 apply_if_missing 0052_session_audit_keep_completed.sql trg_session_audit_keep_completed
 apply_if_missing 0053_session_completions_completed_at.sql idx_session_completions_completed
+apply_if_missing 0054_ai_keys.sql             idx_ai_keys_shop

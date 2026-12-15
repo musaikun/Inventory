@@ -9,7 +9,7 @@ import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { createD1 } from './d1Harness.js'
 import worker from '../src/index.js'
-import { _hashPin } from '../src/credentials.js'
+import { _hashPin, tokenHash } from '../src/credentials.js'
 import { workerRouteList, parseApiDocTable, docAuthClass } from '../../scripts/check-api-contract.mjs'
 import { workerRouteSource } from '../../scripts/sourceFiles.mjs'
 
@@ -33,6 +33,7 @@ const BODY = {
 const FILL = {
   store: A, room: A, history: '2026-08-09', orders: 'o1', movements: 'm1', staff: 'st_0123456789abcdef', invites: 'inv_0123456789abcdef',
   images: '0123456789abcdef0123456789abcdef', ledger: '1', tasks: 't1', checklists: 'c1', runs: '2026-08-09', sessions: UUID, imports: 'b1',
+  'ai-keys': 'aik_0123456789abcdef',
 }
 export function samplePath(shape) {
   if (shape === '/img/*/*/*') return `/img/${A}/${FILL.images}/t`
@@ -44,7 +45,12 @@ async function probe(method, path, withToken, shape) {
   const h = createD1()
   h.seedStore(A, { sessionId: UUID })
   h.sqlite.prepare('UPDATE stores SET pin_hash = ? WHERE shop_code = ?').run(pinHash, A)
-  const tok = h.seedToken(A)
+  // MCP の入口（/mcp）はログインのトークンを通さず、AI 用の鍵（pak_…・migration 0054）で入る
+  const tok = shape === '/mcp' ? 'pak_0123456789abcdef' : h.seedToken(A)
+  if (shape === '/mcp') {
+    h.sqlite.prepare("INSERT INTO ai_keys (id, shop_code, name, key_hash, scopes_json, created_at) VALUES ('aik_0123456789abcdef', ?, 'AI', ?, '[\"read\"]', ?)")
+      .run(A, await tokenHash(tok), new Date().toISOString())
+  }
   const ns = { idFromName: (n) => n, get: () => ({ fetch: async () => new Response('{}') }) }
   const env = { DB: h.db, ALLOWED_ORIGIN: 'https://app.test', ROOMS: ns, FEED: ns, IMAGES: { get: async () => null, put: async () => null, delete: async () => null }, OPS_READ_KEY: 'k' }
   return worker.fetch(new Request(`https://w.test${path}`, {

@@ -3,7 +3,7 @@ summary: アカウント削除の App・Worker・D1・DO 境界の契約
 status: 現行
 covers:
   - worker/src/accountDeletion.ts
-reviewed: 2026-12-14
+reviewed: 2026-12-15
 ---
 
 # Account deletion contract
@@ -111,6 +111,7 @@ DO/R2削除またはD1 batchが失敗した場合は `503 retryable` とし、�
 | `movements`, `movement_lines` | 物理削除 |
 | `push_subscriptions`, `push_sent`（通知設定・送った通知の印・migration 0021/0026） | 物理削除し、以後のPush送信を停止 |
 | `auth_tokens`, `login_attempts` | 物理削除、全token失効 |
+| `ai_keys`（AI 用の鍵・migration 0054・[MCP の入口](../mcp-server.md)） | 物理削除。鍵の名前・ハッシュ・選んだ道具を持つ。削除中の店の鍵は通さない |
 | `stores` | 店名・PIN hash・plan・active roomを消去したtombstoneを7日保持後に物理削除 |
 | `account_deletion_receipts`（削除の受付の控え・migration 0011） | account識別子を持たないrequestIdと完了時刻だけを7日保持（`cleanupExpiredAccountDeletionRecords`） |
 | stock/order Durable Objects | 接続を閉じ、全storageを削除 |

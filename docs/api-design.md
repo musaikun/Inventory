@@ -12,7 +12,9 @@ covers:
   - worker/src/authHandler.ts
   - worker/src/storeHandler.ts
   - worker/src/staffHandler.ts
-reviewed: 2026-12-14
+  - worker/src/mcpRoutes.ts
+  - worker/src/storeAiKeyRoutes.ts
+reviewed: 2026-12-15
 ---
 
 # API設計書 — 飲食店棚卸システム
@@ -285,6 +287,20 @@ GET結果をid mergeします（起動時と在庫タブは2026-11-28追加）�
 migration 0013 で `sessions.import_batch_id` として保存されます**。両者は別物）。
 production D1の適用状態は固定値として断定せず、release前のread-only preflightで確認します。
 適用順・rollback可否・切替境界は[Web公開準備](quality-foundation/web-release-readiness.md)の「公開手順」を正とします。
+
+### AI の入口（MCP・migration 0054・試作）
+
+AI（Claude など）から店を読み、やることを足す入口。設計は [MCP サーバー](mcp-server.md)。
+ログインのトークンは通さず、店の管理者が発行した **AI 用の鍵**（`pak_…`・D1 にはハッシュだけ）で入る。
+鍵ごとに道具のまとまり（`read` は常に・`money`・`tasks.add`）を選び、1分あたりの回数に上限（`aiKeys.ts` の `AI_KEY_CALLS_PER_MIN`）がある。
+
+| Method / path | 現行contract | Auth |
+|---|---|---|
+| `GET /store/:code/ai-keys` | 鍵の一覧（`{ keys: [{ id, name, scopes, createdAt, createdBy, lastUsedAt, revokedAt }] }`。鍵そのもの・ハッシュは返さない） | 管理者（オーナーを含む） |
+| `POST /store/:code/ai-keys` | 発行（16 KiB以下・`{ name, scopes[] }`）。応答の `key` はこのときだけ。生きている鍵は店に5つまで（`MAX_AI_KEYS_PER_STORE`）で、超えると409 | 管理者（オーナーを含む） |
+| `POST /store/:code/ai-keys/:aik_id/revoke` | 取り消し（すぐ通らなくなる。行は記録の「誰が」のために残す） | 管理者（オーナーを含む） |
+| `POST /mcp` | MCP（Streamable HTTP・状態なし）。JSON-RPC を1つ受けて JSON で1つ返す（通知は202）。方法は `initialize`・`ping`・`tools/list`・`tools/call`。鍵が無い・違う・取り消し済みは401（`WWW-Authenticate: Bearer`）、回数の上限は429 | AI 用の鍵 `Authorization: Bearer pak_…`（ログインのトークンは401） |
+| `GET /mcp` | 405（サーバーからの SSE は出さない） | 不要 |
 
 ### Room / utility
 
