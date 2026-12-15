@@ -1,5 +1,5 @@
 // MCP の道具（docs/mcp-server.md）。AI 用の鍵で入った AI が使える操作の一覧と、その中身。
-// 方針（User 2026-12-11・proposals）: 何でもできる入口にしない。読む5つと「やることを足す」だけ。
+// 方針（User 2026-12-11・proposals）: 何でもできる入口にしない。読む5つと「やることを足す」、品目を足す2つ（mcpItemTools.ts・User 2026-12-15）。
 // 消す・直す・完了にする・スタッフ・店の削除は渡さない。単価・在庫金額は money の鍵だけに見せる。
 // 中身は今の経路と同じ処理（handle…）を呼び、店の境界（shop_code）は鍵の店に固定する。
 import { handleConfigGet, handleHistoryGet, handleMovementsGet, handleTasksGet, handleTaskUpsert } from './storeHandler.js'
@@ -10,6 +10,7 @@ import { notifyFeed } from './StoreFeedDO.js'
 import { getField } from './unknownField.js'
 import { ToolInputError, MAX_ROWS, _obj, _str, _list, foldName, _money, _today, _int, _date } from './mcpToolKit.js'
 import type { ToolCtx, ToolDef } from './mcpToolKit.js'
+import { ITEM_TOOLS } from './mcpItemTools.js'
 import type { AiKeyCtx } from './aiKeys.js'
 import type { StoreRow } from './d1Rows.js'
 
@@ -203,6 +204,7 @@ const TOOLS: ToolDef[] = [
       return { ok: true, task: { id: r.task.id, date: r.task.date || null, text: r.task.text, dueTime: r.task.dueTime, createdBy: r.task.createdBy } }
     },
   },
+  ...ITEM_TOOLS,
 ]
 
 /** 鍵で使える道具だけ（tools/list）。annotations は MCP の決まりの名前 */

@@ -11,8 +11,8 @@ import type { ConnectedAi } from '../composables/aiMenu.js'
 const emit = defineEmits<{ close: [] }>()
 useEscapeKey(() => emit('close'), { key: 'ai-menu' })
 
-const EXAMPLES = ['牛乳の在庫はいくつ？', '先週の入出庫をまとめて', '明日の朝にやることに「冷蔵庫の掃除」を足して']
-const SCOPE_LABEL: Record<string, string> = { read: '読む', money: '金額も読む', 'tasks.add': 'やることを足す' }
+const EXAMPLES = ['牛乳の在庫はいくつ？', 'この仕入れの表を品目に取り込んで', '明日の朝にやることに「冷蔵庫の掃除」を足して']
+const SCOPE_LABEL: Record<string, string> = { read: '読む', money: '金額も読む', 'tasks.add': 'やることを足す', 'items.add': '品目を足す' }
 
 const ais = ref<ConnectedAi[]>([])
 const loading = ref(false)
@@ -50,7 +50,7 @@ const dayLabel = (iso: string | null): string => (iso ? `${new Date(iso).getMont
     <div class="am-body">
       <section class="am-hero">
         <h2>話しかけるだけで、在庫とやることを</h2>
-        <p>ChatGPT や Claude に pantops をつなぐと、AI に聞くだけで在庫を調べたり、やることを足したりできます。</p>
+        <p>ChatGPT や Claude に pantops をつなぐと、AI に聞くだけで在庫を調べたり、やることや品目を足したりできます。仕入れの表や伝票を渡せば、品目の形に整えて取り込みます。</p>
         <ul class="am-ex"><li v-for="e in EXAMPLES" :key="e">「{{ e }}」</li></ul>
       </section>
 
@@ -67,7 +67,7 @@ const dayLabel = (iso: string | null): string => (iso ? `${new Date(iso).getMont
         <ol class="am-steps" start="3">
           <li>pantops の画面が開いたら、AI に許すことを選んで「許可する」</li>
         </ol>
-        <p class="am-note">AI ができるのは、読むことと、やることを足すことだけです。削除や完了、品目の編集はできません。</p>
+        <p class="am-note">AI ができるのは、読むことと、やること・品目を足すことだけです。削除や完了、今ある品目の編集はできません。</p>
       </section>
 
       <section class="am-card">
