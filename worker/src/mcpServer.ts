@@ -12,7 +12,7 @@ export const MCP_SERVER_INFO = {
   name: 'pantops', title: 'pantops（在庫とやること）', version: '0.2.0',
   description: '飲食店などの在庫・棚卸・入出庫・やることを、1つの店の鍵で読み、許された分だけ足す（品目・入庫・やること）',
 }
-const INSTRUCTIONS = 'pantops は飲食店などの在庫とやることのアプリ。この接続は1つの店の鍵で、読む道具と、鍵が許す分だけ「足す」道具（やること・品目・入庫）を持つ。'
+const INSTRUCTIONS = 'pantops は飲食店などの在庫とやることのアプリ。この接続は1つの店の鍵。道具は全部見えるが、「足す」道具（やること・品目・入庫）は許可がある分だけ使える（今の許可は get_store の scopes。許可は pantops の管理者があとから変えられ、つなぎ直さずに効く）。'
   + '今ある記録の変更・削除はできない。最初に get_store でどの店かを確かめ、品目は search_items で名前を確かめてから使う。'
   + '足す道具（import_items・record_stock_in）は既定で試すだけ（dryRun）。結果の rows と next を読み、入れられない行は自分で直して試し直してから、dryRun: false で登録する。'
   + '誤りの結果（isError）にも next（次にすること）が付く。'
@@ -42,10 +42,10 @@ async function _callTool(id: Id, params: unknown, c: ToolCtx): Promise<RpcOut> {
     if (need) {
       return { jsonrpc: '2.0', id, error: { code: RPC_INSUFFICIENT_SCOPE, message: `この接続には「${need}」の許可がありません`, data: {
         requiredScope: need,
-        next: `利用者に、AI の画面から pantops をつなぎ直して「${need}」に印を付けてもらう（手で入れた鍵なら、メニュー「AI とつなぐ」で ${need} の付いた鍵を作り直してもらう）`,
+        next: `利用者に、pantops のメニュー「AI とつなぐ」→「つないでいる AI」でこの AI の「${need}」に印を付けて保存してもらう（管理者以上。つなぎ直しは要らない）。保存したら同じ呼び出しをもう一度する`,
       } } }
     }
-    return _err(id, -32602, `Unknown tool: ${String(name)}。この鍵で使える道具は tools/list で確かめる（鍵の許可に無い道具は出ない。許可を足すには利用者が pantops でつなぎ直す）`)
+    return _err(id, -32602, `Unknown tool: ${String(name)}。道具の名前は tools/list で確かめる`)
   }
   const rawArgs = getField(params, 'arguments')
   const args = rawArgs && typeof rawArgs === 'object' && !Array.isArray(rawArgs) ? { ...rawArgs } as Record<string, unknown> : {}
@@ -82,7 +82,7 @@ export async function handleRpc(msg: unknown, c: ToolCtx): Promise<RpcOut | null
     case 'ping':
       return _ok(id, {})
     case 'tools/list':
-      return _ok(id, { tools: listTools(c.key) })
+      return _ok(id, { tools: listTools() })
     case 'tools/call':
       return _callTool(id, params, c)
     default:

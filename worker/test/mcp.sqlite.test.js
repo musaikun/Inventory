@@ -89,17 +89,23 @@ describe('POST /mcp の入口', () => {
     expect((await t.rpc(k.key, 'resources/list')).body.error.code).toBe(-32601)
   })
 
-  it('道具は鍵の scopes だけ。読むだけの鍵に add_task は無く、呼ぶと許可が足りない（-32003・403）', async () => {
+  it('道具は許可に関わらず全部見える（広げたらつなぎ直さずに使える）。読むだけの鍵で add_task を呼ぶと許可が足りない（-32003・403）', async () => {
     const t = setup()
     const ro = await t.issue()
     const rw = await t.issue(['tasks.add'], 'Claude2')
     const names = async (key) => (await t.rpc(key, 'tools/list')).body.result.tools.map((x) => x.name)
-    expect(await names(ro.key)).toEqual(['get_store', 'search_items', 'get_last_count', 'list_movements', 'list_tasks'])
-    expect(await names(rw.key)).toContain('add_task')
+    const all = ['get_store', 'search_items', 'get_last_count', 'list_movements', 'list_tasks', 'list_staff', 'add_task', 'add_item', 'import_items', 'record_stock_in']
+    expect(await names(ro.key)).toEqual(all)
+    expect(await names(rw.key)).toEqual(all)   // 一覧は許可で変わらない（クライアントが覚えた一覧が古くならない）
+    const roTools = (await t.rpc(ro.key, 'tools/list')).body.result.tools
+    expect(roTools.find((x) => x.name === 'record_stock_in').description).toContain('入庫を記録する')   // 要る許可を説明に書く
+    expect(roTools.find((x) => x.name === 'search_items').description).not.toContain('許可「')
     const tools = (await t.rpc(rw.key, 'tools/list')).body.result.tools
     expect(tools.find((x) => x.name === 'add_task').annotations).toMatchObject({ readOnlyHint: false, destructiveHint: false })
     expect(tools.find((x) => x.name === 'search_items').annotations.readOnlyHint).toBe(true)
-    expect((await t.tool(ro.key, 'add_task', { text: 'x' })).error.code).toBe(-32003)
+    const denied = await t.tool(ro.key, 'add_task', { text: 'x' })
+    expect(denied.error.code).toBe(-32003)
+    expect(denied.error.data.next).toContain('AI とつなぐ')
   })
 })
 

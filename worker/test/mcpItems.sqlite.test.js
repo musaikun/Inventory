@@ -82,13 +82,13 @@ describe('品目の確かめ方（mcpItemPlan.ts）', () => {
 })
 
 describe('add_item・import_items（MCP の入口）', () => {
-  it('items.add の鍵だけに出る', async () => {
+  it('items.add の鍵だけが使える（一覧には全部出る）', async () => {
     const t = setup()
     const ro = await t.issue()
     const rw = await t.issue(['items.add'], 'Claude2')
     expect(rw.scopes).toEqual(['read', 'items.add'])
     const list = async (k) => (await (await t.call('POST', '/mcp', { token: k, body: { jsonrpc: '2.0', id: 1, method: 'tools/list' } })).json()).result.tools.map((x) => x.name)
-    expect(await list(ro.key)).not.toContain('add_item')
+    expect(await list(ro.key)).toEqual(expect.arrayContaining(['add_item', 'import_items']))   // 一覧は許可に関わらず全部（使えるかは呼んだときに見る）
     expect(await list(rw.key)).toEqual(expect.arrayContaining(['add_item', 'import_items']))
     expect((await t.tool(ro.key, 'add_item', { name: 'x' })).error.code).toBe(-32003)
   })

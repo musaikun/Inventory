@@ -61,8 +61,7 @@ describe('許可の範囲（求めた以上を渡さない・最初は読むだ�
     const t = setup()
     const { tok } = await t.connect({ ask: 'read', pick: ['money', 'tasks.add'] })
     expect(tok.scope).toBe('read')
-    const tools = (await t.rpc(tok.access_token, 'tools/list')).body.result.tools.map(x => x.name)
-    expect(tools).not.toContain('add_task')
+    expect((await t.rpc(tok.access_token, 'tools/call', { name: 'add_task', arguments: { text: 'x' } })).status).toBe(403)
     expect(t.h.db.prepare('SELECT scopes_json FROM ai_keys').first).toBeDefined()
   })
 
@@ -202,15 +201,16 @@ describe('トークンの取り消しと使い回し', () => {
 describe('あとから許可を変える（POST /store/:code/ai-keys/:id/scopes）', () => {
   const keyId = (t) => t.h.rows('SELECT id FROM ai_keys WHERE revoked_at IS NULL')[0].id
   const setScopes = (t, id, scopes, token = t.owner) => t.call('POST', `/store/${A}/ai-keys/${id}/scopes`, { token, body: { scopes } })
-  const toolNames = async (t, tok) => (await t.rpc(tok, 'tools/list')).body.result.tools.map(x => x.name)
+  // 一覧は許可で変わらない（全部見える）ので、使えるかは呼んで見る。空の引数なら許可があれば入力の誤り（200）、無ければ 403
+  const allowed = async (t, tok, name) => (await t.rpc(tok, 'tools/call', { name, arguments: {} })).status !== 403
 
   it('狭めると今のアクセストークンにすぐ効き、リフレッシュで取り直しても狭いまま。記録帳に変えた人が残る', async () => {
     const t = setup()
     const { cid, tok } = await t.connect({ pick: ['tasks.add', 'money'] })
-    expect(await toolNames(t, tok.access_token)).toContain('add_task')
+    expect(await allowed(t, tok.access_token, 'add_task')).toBe(true)
     const res = await setScopes(t, keyId(t), ['read', 'money'])
     expect(await res.json()).toEqual({ ok: true, scopes: ['read', 'money'], changed: true })
-    expect(await toolNames(t, tok.access_token)).not.toContain('add_task')
+    expect(await allowed(t, tok.access_token, 'add_task')).toBe(false)
     expect((await t.rpc(tok.access_token, 'tools/call', { name: 'add_task', arguments: { text: 'x' } })).status).toBe(403)
     const again = await (await t.call('POST', '/oauth/token', { form: { grant_type: 'refresh_token', refresh_token: tok.refresh_token, client_id: cid } })).json()
     expect(again.scope).toBe('read money')
@@ -223,8 +223,9 @@ describe('あとから許可を変える（POST /store/:code/ai-keys/:id/scopes�
   it('広げるのはつなぎ直しなしでそのまま効く。同じなら書かず記録も足さない。read は外せない', async () => {
     const t = setup()
     const { tok } = await t.connect({ ask: 'read' })
+    expect(await allowed(t, tok.access_token, 'record_stock_in')).toBe(false)
     await setScopes(t, keyId(t), ['stock.in'])
-    expect(await toolNames(t, tok.access_token)).toContain('record_stock_in')
+    expect(await allowed(t, tok.access_token, 'record_stock_in')).toBe(true)   // 同じトークン・同じ道具の一覧のまま使える
     expect(await (await setScopes(t, keyId(t), ['read', 'stock.in'])).json()).toMatchObject({ changed: false })
     expect(t.h.rows("SELECT seq FROM change_log WHERE target = 'ai_key'")).toHaveLength(1)
   })

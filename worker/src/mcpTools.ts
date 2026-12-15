@@ -249,10 +249,18 @@ const TOOLS: ToolDef[] = [
   ...STOCK_TOOLS,
 ]
 
-/** 鍵で使える道具だけ（tools/list）。annotations は MCP の決まりの名前 */
-export function listTools(key: AiKeyCtx) {
-  return TOOLS.filter(t => key.scopes.includes(t.scope)).map(t => ({
-    name: t.name, title: t.title, description: t.description, inputSchema: t.inputSchema,
+const SCOPE_WORD: Record<AiScope, string> = { read: '読む', money: '金額も読む', 'tasks.add': 'やることを足す', 'items.add': '品目を足す', 'stock.in': '入庫を記録する' }
+
+/**
+ * 道具の一覧（tools/list）。許可に関わらず全部を出す（User 2026-12-15: 許可を広げたらつなぎ直さずに使える）。
+ * AI のクライアントは一覧を覚えて使い回すので、許可で一覧を変えると、広げても道具が増えない。使えるかは呼んだときに見る（findTool・-32003）。
+ * 読む以外の道具の説明には要る許可を書く（今の許可は get_store の scopes）。annotations は MCP の決まりの名前
+ */
+export function listTools() {
+  return TOOLS.map(t => ({
+    name: t.name, title: t.title, inputSchema: t.inputSchema,
+    description: t.scope === 'read' ? t.description
+      : `${t.description}（pantops の許可「${SCOPE_WORD[t.scope]}」（${t.scope}）が要る。今の許可は get_store の scopes。無ければ管理者がメニュー「AI とつなぐ」で印を付ける）`,
     annotations: { title: t.title, readOnlyHint: t.readOnly, destructiveHint: false, idempotentHint: t.readOnly, openWorldHint: false },
   }))
 }
