@@ -8,4 +8,6 @@ interface Env {
   VAPID_PUBLIC_KEY?: string
   VAPID_PRIVATE_KEY?: string
   VAPID_SUBJECT?: string
+  /** ChatGPT のアプリの一覧に載せるときのドメインの確かめの文字（GET /.well-known/openai-apps-challenge・mcpRoutes）。入れるのは User */
+  OPENAI_APPS_CHALLENGE?: string
 }

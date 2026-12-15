@@ -42,11 +42,24 @@ async function _addItems(c: ToolCtx, input: unknown[], dryRun: boolean): Promise
 }
 
 const _count = (p: ItemPlan, k: string) => p.rows.filter(r => r.result === k).length
+
+/** 次にすること（AI が利用者の手を借りずに、直す→試す→登録 を回せるように） */
+function _next(p: ItemPlan, dryRun: boolean): string {
+  const invalid = _count(p, 'invalid'), add = p.add.length
+  const asks = p.rows.some(r => r.newCategory || r.newUnit || r.similar) ? '新しい分類・単位（newCategory・newUnit）は candidates にそろえられないか、似た名前（similar）は同じ品目でないかを確かめる。' : ''
+  if (dryRun && invalid) return `invalid の${invalid}行を rows[].error（field・expected）に従って直し、もう一度 dryRun: true で送る。元のデータから分からない行だけ items から外し、利用者に伝える。${asks}`
+  if (dryRun && add) return `${asks}足す${add}品目を利用者に短く見せ、よければ同じ items を dryRun: false で送る（利用者がもう「登録して」と頼んでいるならそのまま送ってよい）。`
+  if (dryRun) return '足す品目はありません（もうある・重複だけ）。利用者にそう伝える。'
+  if (invalid) return `${add}品目を足した。invalid の${invalid}行は登録していない。直せる行だけ直して、その行だけをもう一度送る。`
+  return `${add}品目を足した。足した品目は search_items で確かめられる。`
+}
+
 function _summary(p: ItemPlan, dryRun: boolean) {
   return {
     dryRun,
     added: dryRun ? 0 : p.add.length, willAdd: dryRun ? p.add.length : 0,
     exists: _count(p, 'exists'), duplicate: _count(p, 'duplicate'), invalid: _count(p, 'invalid'),
+    next: _next(p, dryRun),
     ...(p.rows.some(r => r.priceSkipped) ? { note: '単価は金額を扱える鍵ではないため入れていません' } : {}),
     categories: p.categories, units: p.units,
     rows: p.rows.slice(0, MAX_ROWS),
@@ -58,24 +71,30 @@ export const ITEM_TOOLS: ToolDef[] = [
     name: 'add_item',
     title: '品目を足す',
     description: '品目を1つ店に足す（店の全員の品目リストに出る）。名前のゆれ（ひらがな・カタカナ・全角半角）で同じ品目がもうあれば足さない。'
-      + '今ある品目の変更・削除はできない。作った人は鍵の名前で記録に残る。利用者が頼んだときだけ使う。',
+      + '分類・単位は表記のゆれだけ違う今あるものに自動でそろえる。入れられないときは error（直す欄・期待する形）を見て直し、呼び直す。'
+      + '今ある品目の変更・削除はできない。作った人は鍵の名前で記録に残る。利用者が頼んだときだけ使う。2品目以上なら import_items を使う。',
     inputSchema: ITEM_SCHEMA,
     readOnly: false,
     scope: 'items.add',
     async run(c, a) {
       const p = await _addItems(c, [a], false)
       const row = p.rows[0]
-      return { ok: row?.result === 'add', ...row, categories: p.categories, units: p.units }
+      if (row?.result === 'invalid') throw new ToolInputError(row.reason ?? '入れられません', 'fix.field の欄を fix.expected の形に直して呼び直す', { fix: row.error })
+      const next = row?.result === 'add' ? '足した。' + (row.newCategory || row.newUnit ? '新しい分類・単位を作ったので、利用者にそう伝える。' : '')
+        : `もうある品目（${row?.existing ?? ''}）なので足していない。${row?.hidden ? '非表示になっているので、出したいなら利用者が pantops で表示に戻す。' : ''}`
+      return { ok: row?.result === 'add', ...row, next, categories: p.categories, units: p.units }
     },
   },
   {
     name: 'import_items',
     title: '品目をまとめて取り込む',
-    description: '手元のデータ（表・CSV・PDF・メモ・写真の読み取りなど）を、items の形（1行1品目）に整えて、まとめて店に足す。'
-      + '既定は試し（dryRun: true）で、何も保存せずに 足す／もうある／重複／入れられない を1行ずつ返す。'
-      + '試しの結果を利用者に見せ、よければ dryRun: false で同じ items を送って登録する。'
-      + '分類・単位は結果の categories・units（店に今あるもの）にそろえる。合計・小計・見出しの行は品目ではないので入れない。'
-      + '今ある品目は変えない・消さない。1回に300品目まで。',
+    description: '品目をまとめて店に足す。元は何でもよい: 添付のファイル（CSV・Excel・PDF）、メールの本文、メモ、写真の読み取り、会話で言われた名前。'
+      + 'それを items の形（1行1品目・name は必須）に整えて送る。合計・小計・見出し・送料の行は品目ではないので入れない。'
+      + '進め方: (1) dryRun: true（既定）で送る。何も保存せず、行ごとに add／exists（もうある）／duplicate（この中で重複）／invalid（入れられない）を返す。'
+      + '(2) invalid は rows[].error の field・expected に従って自分で直し、もう一度試す。結果の next に次にすることが書いてある。'
+      + '(3) 分類・単位は結果の categories・units（店に今あるもの）にそろえる。表記のゆれだけなら自動でそろう（aligned）。'
+      + '(4) invalid が無くなったら、足す品目を利用者に見せ、dryRun: false で同じ items を送って登録する。'
+      + '今ある品目は変えない・消さない（exists の行は何もしない）。1回に300品目まで。多ければ分けて送る。',
     inputSchema: {
       type: 'object',
       properties: {

@@ -14,6 +14,7 @@ const busy = ref(false)
 const money = ref(false)
 const tasks = ref(true)
 const items = ref(true)
+const stock = ref(false)
 const sure = ref(false)   // 確かめられない AI のときだけ、自分でつないだと分かっている印を求める
 
 onMounted(async () => {
@@ -24,6 +25,7 @@ onMounted(async () => {
     money.value = req.value.scopes.includes('money')
     tasks.value = req.value.scopes.includes('tasks.add')
     items.value = req.value.scopes.includes('items.add')
+    stock.value = req.value.scopes.includes('stock.in')
   } catch (e) {
     error.value = e instanceof Error ? e.message : '依頼を読み取れませんでした'
   }
@@ -32,7 +34,7 @@ onMounted(async () => {
 async function answer(allow: boolean) {
   busy.value = true
   error.value = ''
-  const scopes: AiConnectScope[] = ['read', ...(money.value ? ['money' as const] : []), ...(tasks.value ? ['tasks.add' as const] : []), ...(items.value ? ['items.add' as const] : [])]
+  const scopes: AiConnectScope[] = ['read', ...(money.value ? ['money' as const] : []), ...(tasks.value ? ['tasks.add' as const] : []), ...(items.value ? ['items.add' as const] : []), ...(stock.value ? ['stock.in' as const] : [])]
   try {
     window.location.assign(await answerAiConnect(id, allow, scopes))
   } catch (e) {
@@ -70,9 +72,10 @@ const toApp = () => window.location.replace(window.location.pathname)
           <li>品目・前回の棚卸・入出庫・やることを読む</li>
           <li><label><input v-model="tasks" type="checkbox" /> やることを足す</label></li>
           <li><label><input v-model="items" type="checkbox" /> 品目を足す・取り込む</label></li>
+          <li><label><input v-model="stock" type="checkbox" /> 入庫を記録する（在庫の数が増えます）</label></li>
           <li><label><input v-model="money" type="checkbox" /> 単価と金額も読む</label></li>
         </ul>
-        <p class="acp-note">消す・済みにする・今ある品目や設定を変えることはできません。メニューの「AI とつなぐ」から、いつでも外せます。</p>
+        <p class="acp-note">消す・済みにする・今ある品目や記録を変えることはできません。メニューの「AI とつなぐ」から、いつでも外せます。</p>
         <p v-if="req.trust !== 'known'" class="acp-note">戻り先: {{ req.redirectHost }}</p>
         <button class="acp-btn acp-btn-primary" :disabled="busy || (req.trust === 'unknown' && !sure)" @click="answer(true)">許可する</button>
         <button class="acp-btn acp-btn-link" :disabled="busy" @click="answer(false)">やめる</button>

@@ -2,7 +2,7 @@
 // 上限は経路の形で決め（BODY_LIMITS の最初に合うもの・無ければ既定）、どの経路にも効く（経路を足しても漏れない）。
 // Content-Length が上限を超えれば読まずに断り、無い・偽る本文は上限まで読んで超えたら断る。
 // 読んだ本文はそのまま渡し直すので、経路の側の検査（readJsonBodyWithLimit・MAX_PAYLOAD_BYTES）はこれまでどおり効く。
-import { BODY_SLACK_BYTES, MAX_CONFIG_TOTAL_BYTES, MAX_PAYLOAD_BYTES, MAX_SMALL_BODY_BYTES } from './constants.js'
+import { BODY_SLACK_BYTES, MAX_CONFIG_TOTAL_BYTES, MAX_MCP_BODY_BYTES, MAX_PAYLOAD_BYTES, MAX_SMALL_BODY_BYTES } from './constants.js'
 import { IMAGE_UPLOAD_MAX_BYTES } from './imageHandler.js'
 
 const STORE = '^/store/[^/]+'
@@ -12,6 +12,7 @@ export const BODY_LIMITS: readonly (readonly [RegExp, number])[] = [
   [/^\/(auth|staff)\//, MAX_SMALL_BODY_BYTES],
   [/^\/errors$/, MAX_SMALL_BODY_BYTES],
   [/^\/oauth\//, MAX_SMALL_BODY_BYTES],   // AI のアプリの登録・トークン（誰でも呼べる。本文は小さい）
+  [/^\/mcp$/, MAX_MCP_BODY_BYTES],        // AI の入口（品目・入庫をまとめて送る）
   [new RegExp(`${STORE}/(push/|presence$|feed/ticket$|owner-name$|store-name$|staff(/|$))`), MAX_SMALL_BODY_BYTES],
 ]
 export const DEFAULT_BODY_BYTES = MAX_PAYLOAD_BYTES + BODY_SLACK_BYTES

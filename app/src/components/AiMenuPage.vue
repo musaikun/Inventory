@@ -11,8 +11,8 @@ import type { ConnectedAi } from '../composables/aiMenu.js'
 const emit = defineEmits<{ close: [] }>()
 useEscapeKey(() => emit('close'), { key: 'ai-menu' })
 
-const EXAMPLES = ['牛乳の在庫はいくつ？', 'この仕入れの表を品目に取り込んで', '明日の朝にやることに「冷蔵庫の掃除」を足して']
-const SCOPE_LABEL: Record<string, string> = { read: '読む', money: '金額も読む', 'tasks.add': 'やることを足す', 'items.add': '品目を足す' }
+const EXAMPLES = ['牛乳の在庫はいくつ？', 'このメールの品目を pantops に取り込んで', '今日の納品書の分を入庫して', '明日の朝、田中さんに「冷蔵庫の掃除」を頼んで']
+const SCOPE_LABEL: Record<string, string> = { read: '読む', money: '金額も読む', 'tasks.add': 'やることを足す', 'items.add': '品目を足す', 'stock.in': '入庫を記録する' }
 
 const ais = ref<ConnectedAi[]>([])
 const loading = ref(false)
@@ -50,7 +50,7 @@ const dayLabel = (iso: string | null): string => (iso ? `${new Date(iso).getMont
     <div class="am-body">
       <section class="am-hero">
         <h2>話しかけるだけで、在庫とやることを</h2>
-        <p>ChatGPT や Claude に pantops をつなぐと、AI に聞くだけで在庫を調べたり、やることや品目を足したりできます。仕入れの表や伝票を渡せば、品目の形に整えて取り込みます。</p>
+        <p>ChatGPT や Claude に pantops をつなぐと、AI に聞くだけで在庫を調べたり、やることや品目を足したりできます。仕入れの表・伝票・メールを渡せば、品目や入庫の形に整えて取り込みます。</p>
         <ul class="am-ex"><li v-for="e in EXAMPLES" :key="e">「{{ e }}」</li></ul>
       </section>
 

@@ -148,6 +148,7 @@ const OPEN = [
   ['GET', '/.well-known/oauth-protected-resource', 'AI の「つなぐ」の設定（店のデータを持たない）', '/.well-known/oauth-protected-resource', async (r) => Object.keys(await r.json()).every((k) => ['resource', 'authorization_servers', 'scopes_supported', 'bearer_methods_supported', 'resource_name'].includes(k))],
   ['GET', '/.well-known/oauth-protected-resource/mcp', 'AI の「つなぐ」の設定（同じもの）', '/.well-known/oauth-protected-resource/mcp', (r) => r.status === 200],
   ['GET', '/.well-known/oauth-authorization-server', '認可サーバーの設定（店のデータを持たない）', '/.well-known/oauth-authorization-server', (r) => r.status === 200],
+  ['GET', '/.well-known/openai-apps-challenge', 'ChatGPT のドメインの確かめ（秘密を入れるまで 404。店のデータを持たない）', '/.well-known/openai-apps-challenge', (r) => r.status === 404],
   ['POST', '/oauth/register', 'AI のアプリの登録（戻り先が無ければ断る）', '/oauth/register', (r) => r.status === 400],
   ['GET', '/oauth/authorize', '許可の入口（登録したアプリと戻り先が無ければ断る。許可はアプリで管理者が押す）', '/oauth/authorize', (r) => r.status === 400],
   ['POST', '/oauth/token', 'トークン（code か refresh_token が無ければ断る）', '/oauth/token', (r) => r.status === 400],

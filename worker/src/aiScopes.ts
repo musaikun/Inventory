@@ -1,6 +1,6 @@
 // AI に渡す道具のまとまり（AI 用の鍵・「許可する」で共通。aiKeys.ts・oauth.ts）
 /** 鍵の道具のまとまり。read は常に入る */
-export const AI_SCOPES = ['read', 'money', 'tasks.add', 'items.add'] as const
+export const AI_SCOPES = ['read', 'money', 'tasks.add', 'items.add', 'stock.in'] as const
 export type AiScope = typeof AI_SCOPES[number]
 
 /** scopes の入力を、決まった名前だけの並びにする（read は必ず入れる） */

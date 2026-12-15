@@ -4,12 +4,12 @@ import { apiFetch } from '../utils/api.js'
 import { shopCode } from './storeShopCode.js'
 
 /** 画面で選べる道具（read は常に入る・worker/src/aiScopes.ts と同じ名前） */
-export type AiConnectScope = 'read' | 'money' | 'tasks.add' | 'items.add'
+export type AiConnectScope = 'read' | 'money' | 'tasks.add' | 'items.add' | 'stock.in'
 /** known: 戻り先が Claude・ChatGPT の公式 ／ local: この端末の中のアプリ ／ unknown: 名乗りを確かめられない（worker/src/oauthTrust.ts） */
 export type AiConnectTrust = 'known' | 'local' | 'unknown'
 export interface AiConnectRequest { clientName: string, redirectHost: string, scopes: AiConnectScope[], trust: AiConnectTrust, knownAs: string }
 
-const SCOPES: readonly AiConnectScope[] = ['read', 'money', 'tasks.add', 'items.add']
+const SCOPES: readonly AiConnectScope[] = ['read', 'money', 'tasks.add', 'items.add', 'stock.in']
 const _isScope = (v: unknown): v is AiConnectScope => typeof v === 'string' && (SCOPES as readonly string[]).includes(v)
 const _trust = (v: string): AiConnectTrust => (v === 'known' || v === 'local' ? v : 'unknown')
 const _str = (o: object, k: string): string => { const v: unknown = Reflect.get(o, k); return typeof v === 'string' ? v : '' }

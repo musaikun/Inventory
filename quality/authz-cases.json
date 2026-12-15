@@ -5,6 +5,7 @@
       {"id":"/.well-known/oauth-protected-resource","tests":[{"file":"worker/test/authzSweep.sqlite.test.js","title":"GET /.well-known/oauth-protected-resource は公開（AI の「つなぐ」の設定（店のデータを持たない））"}]},
       {"id":"/.well-known/oauth-protected-resource/mcp","tests":[{"file":"worker/test/authzSweep.sqlite.test.js","title":"GET /.well-known/oauth-protected-resource/mcp は公開（AI の「つなぐ」の設定（同じもの））"}]},
       {"id":"/.well-known/oauth-authorization-server","tests":[{"file":"worker/test/authzSweep.sqlite.test.js","title":"GET /.well-known/oauth-authorization-server は公開（認可サーバーの設定（店のデータを持たない））"}]},
+      {"id":"/.well-known/openai-apps-challenge","tests":[{"file":"worker/test/authzSweep.sqlite.test.js","title":"GET /.well-known/openai-apps-challenge は公開（ChatGPT のドメインの確かめ（秘密を入れるまで 404。店のデータを持たない））"}]},
       {"id":"/oauth/authorize","tests":[{"file":"worker/test/authzSweep.sqlite.test.js","title":"GET /oauth/authorize は公開（許可の入口（登録したアプリと戻り先が無ければ断る。許可はアプリで管理者が押す））"}]},
       {"id":"/store/*/staff/names","tests":[{"file":"worker/test/authzSweep.sqlite.test.js","title":"GET /store/*/staff/names は鍵が無ければ断る"}]},
       {"id":"/store/*/staff/*/activity","tests":[{"file":"worker/test/authzSweep.sqlite.test.js","title":"GET /store/*/staff/*/activity は鍵が無ければ断る"}]},
