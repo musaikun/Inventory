@@ -1,0 +1,45 @@
+name: Gate watch
+
+# 関門の定義の変更を事後に知らせる（CICD-01 ②・G-CHG-1・D-072）。
+# develop への push のたびと定時に、関門を決めるファイル（scripts/health/gate-files.mjs の一覧）を変えた commit を
+# label `gate-change` の issue にコメントで足す。止めはしない（develop への push は止めない）。
+# 手動起動で trial を選ぶと、試しの入力（架空の変更。develop に push しない）で通知まで届くかを確かめる（四半期に1回）。
+on:
+  push:
+    branches: [develop]
+  schedule:
+    # push が無い日も動いていることを示す（品質の測定が、最後の成功が2日以内かを見る）
+    - cron: '23 */8 * * *'
+  workflow_dispatch:
+    inputs:
+      trial:
+        description: '試しの入力（架空の変更）で通知まで届くかを確かめる'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read   # write は要る job にだけ付ける（最小権限・CICD-07）
+
+concurrency:
+  group: gate-watch
+  cancel-in-progress: false
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          ref: develop
+          fetch-depth: 0   # 直近7日の commit と、package.json の scripts の前後を見る
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: 24
+      - name: Watch gate files
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/health/gate-watch.mjs ${{ inputs.trial && '--trial' || '' }}

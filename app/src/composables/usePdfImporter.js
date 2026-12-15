@@ -1,5 +1,8 @@
-import * as XLSX from 'xlsx'
+import { toCSVRow } from '../utils/csvParse.js'
 import { parseGenericTable } from '../utils/pdfTableParser.js'
+import { parseSpreadsheetInWorker } from '../utils/spreadsheetWorkerClient.js'
+import { pdfDocumentOptions } from '../utils/pdfjsOptions.js'
+export { assertSpreadsheetFile } from '../utils/spreadsheetImport.js'
 
 // pdfjs-dist は PDF インポート時のみ動的ロード（初期バンドルから除外）
 let _pdfjs = null
@@ -137,19 +140,13 @@ function parseTemplateRows(rows) {
 }
 
 // Excel（先頭シート）を CSV テキストに変換する。列指定インポート・棚卸結果復元で流用。
-export function excelToCsv(arrayBuffer) {
-  const wb    = XLSX.read(arrayBuffer, { type: 'array' })
-  const sheet = wb.Sheets[wb.SheetNames[0]]
-  return sheet ? XLSX.utils.sheet_to_csv(sheet) : ''
+export async function excelToCsv(arrayBuffer) {
+  return await parseSpreadsheetInWorker(arrayBuffer, 'csv')
 }
 
-export function parseExcelFile(arrayBuffer) {
-  const wb    = XLSX.read(arrayBuffer, { type: 'array' })
+export async function parseExcelFile(arrayBuffer) {
   const items = []
-
-  const allRows = wb.SheetNames.map(
-    name => XLSX.utils.sheet_to_json(wb.Sheets[name], { header: 1, defval: '' })
-  )
+  const allRows = await parseSpreadsheetInWorker(arrayBuffer, 'rows')
 
   // ユーザー作成テンプレート（品目名ヘッダー）なら全シートを直接解析
   if (allRows.length && isTemplateRows(allRows[0])) {
@@ -175,26 +172,14 @@ export function parseExcelFile(arrayBuffer) {
   return items
 }
 
-// ── 空テンプレート（.xlsx）をダウンロード ──────────────────────────────────────
-export function downloadItemTemplate() {
-  const header = ['品目名', '単位', '単価', 'カテゴリ', 'エイリアス', '商品コード', 'カテゴリコード', '前月実績', '入数']
-  const examples = [
-    ['ビール（プレモル生樽）', '本',     '', '酒類',   '生,ビール,プレモル', '', '', '', ''],
-    ['牛乳 成分無調整 1Lパック', 'パック', '', '乳製品', '牛乳,ミルク',        '', '', '', ''],
-    ['レタス 1玉',             '玉',     '', '野菜',   '',                   '', '', '', ''],
-  ]
-  const ws = XLSX.utils.aoa_to_sheet([header, ...examples])
-  ws['!cols'] = header.map(() => ({ wch: 16 }))
-  const wb = XLSX.utils.book_new()
-  XLSX.utils.book_append_sheet(wb, ws, '品目リスト')
-  XLSX.writeFile(wb, '棚卸品目テンプレート.xlsx')
-}
-
 // ── PDF テキスト抽出 ──────────────────────────────────────────────────────────
+// w（文字の幅）と h（高さ）も持って出る。幅があると列を「開始xの近さ」ではなく**区間の重なり**で
+// 束ねられ、折り返した品目名（`豆乳` / `２００ｍｌ`）が別々の列に割れない。高さは
+// 「どこまでを同じ行とみなすか」を紙ごとに決めるのに要る（utils/pdfGrid.js）。
 async function getPdfPageItems(page) {
   const tc = await page.getTextContent()
   return tc.items
-    .map(i => ({ text: (i.str ?? '').trim(), x: i.transform[4], y: i.transform[5] }))
+    .map(i => ({ text: (i.str ?? '').trim(), x: i.transform[4], y: i.transform[5], w: i.width ?? 0, h: i.height ?? 0 }))
     .filter(i => i.text)
 }
 
@@ -342,7 +327,7 @@ function parsePdfPageRotated(items) {
 export async function parsePdfFile(arrayBuffer, { onProgress, signal } = {}) {
   // PDF は端末内で解析する（外部送信なし）。仕入情報を外に出さないためサーバー送信は行わない。
   const pdfjsLib    = await _getPdfjs()
-  const loadingTask = pdfjsLib.getDocument({ data: new Uint8Array(arrayBuffer), cMapUrl: _cMapUrl(), cMapPacked: true })
+  const loadingTask = pdfjsLib.getDocument(pdfDocumentOptions(new Uint8Array(arrayBuffer), _cMapUrl()))
   const timeoutId   = setTimeout(() => loadingTask.destroy(), 40000)
 
   let pdf
@@ -525,22 +510,34 @@ function autoAliases(name, base) {
 }
 
 // ── アプリ形式 CSV に変換 ────────────────────────────────────────────────────
+//
+// 変換はここで数値を「直さない」。以前は単価から数字以外を落としていたため、
+// PDF/Excel の `-100` が `100`、`abc100` が `100` になって**取込前の確認画面にも
+// 正しい値として並んでいた**。元のセル値をそのまま渡し、良し悪しは
+// itemImport（= 共通の数値契約）に判定させる。読めない値はそこで行番号つきのエラーになる。
+//
+// カンマ・改行・引用符のエスケープは csvParse.toCSVRow に一本化する。
+// `"${v}"` で囲むだけだと、`5" 皿` のような値でセルが割れて列がずれる。
 export function itemsToConfigCSV(items) {
-  const rows = ['品目名,単位,単価,カテゴリ,エイリアス,商品コード,カテゴリコード,前月実績,入数']
+  const HEADER = ['品目名', '単位', '単価', 'カテゴリ', 'エイリアス', '商品コード', 'カテゴリコード', '前月実績', '入数']
+  const rows = [toCSVRow(HEADER)]
   for (const { name, unit, price, category, categoryCode, code, prevMonth, packQty, aliases } of items) {
-    const u  = unit         ? `"${unit}"`       : ''
-    const p  = price        ? String(price).replace(/[^0-9.]/g, '') : ''
-    const c  = category     ? `"${category}"`   : ''
-    const d  = code         ? `"${code}"`       : ''
-    const e  = categoryCode ? `${categoryCode}` : ''
-    const pm = prevMonth    ? `"${prevMonth}"`  : ''
-    const pk = packQty      ? `"${packQty}"`    : ''
     // カテゴリ名＋ユーザー入力エイリアスをベースに自動エイリアスを付与
     const base = category ? [category] : []
     if (Array.isArray(aliases)) base.push(...aliases)
     const merged = autoAliases(name, base)
-    const a = merged.length > 0 ? `"${merged.join(',')}"` : ''
-    rows.push(`"${name}",${u},${p},${c},${a},${d},${e},${pm},${pk}`)
+
+    rows.push(toCSVRow([
+      name,
+      unit ?? '',
+      price === undefined || price === null ? '' : String(price).trim(),
+      category ?? '',
+      merged.join(','),
+      code ?? '',
+      categoryCode ?? '',
+      prevMonth ?? '',
+      packQty ?? '',
+    ]))
   }
   return rows.join('\r\n')
 }

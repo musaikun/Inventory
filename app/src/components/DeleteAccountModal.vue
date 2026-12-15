@@ -5,15 +5,18 @@
 // - 200 deleted / alreadyDeleted を受けてから端末のローカルデータを消去する
 // - 503 / 通信失敗では local token を先に消さず、同じ requestId で再試行できる
 // - 409（別requestId競合）は retryable:false。保存済みの元IDを保持し自動再送しない
-import { ref, computed, onMounted, nextTick } from 'vue'
+import LineIcon from './LineIcon.vue'
+import { ref, computed, onMounted, nextTick, watch } from 'vue'
 import { useEscapeKey } from '../composables/useEscapeKey.js'
+import { useFocusTrap } from '../composables/useFocusTrap.js'
 import { deleteAccount, clearAuthLocal, storeName } from '../composables/useAuth.js'
 import { shopCode } from '../composables/useStore.js'
 import { unsubscribePushLocal } from '../composables/usePush.js'
-import { clearLocalAccountData } from '../composables/accountData.js'
+import { clearDeletedAccountLocalData } from '../composables/accountData.js'
 import { resetAnalytics } from '../utils/analytics.js'
 import { STORAGE_KEYS } from '../utils/storageKeys.js'
 import { resolveRequestId, mapDeletionError } from '../utils/accountDeletionFlow.js'
+import PasswordReveal from './PasswordReveal.vue'
 
 const emit = defineEmits(['close', 'deleted'])
 
@@ -52,18 +55,31 @@ const retryable  = ref(false)
 // close 時に requestId を保持するか（削除が進行中/保留になり得るケースは保持して再開可能に）
 let keepId = false
 
-const pinRef = ref(null)
+const pinRef   = ref(null)
+const sheetRef = ref(null)
 
 const busy = computed(() => phase.value === 'deleting')
-const canSubmit = computed(() => /^\d{4}$/.test(pin.value) && confirmVal.value === targetShop)
+const canSubmit = computed(() => /^(\d{4}|\d{6})$/.test(pin.value) && confirmVal.value === targetShop)
 
 // ESC: 処理中と完了後は閉じない（誤操作・二重操作の防止）
 useEscapeKey(() => { if (phase.value !== 'deleting' && phase.value !== 'done') requestClose() })
 
-onMounted(() => { nextTick(() => pinRef.value?.focus()) })
+// フォーカスをモーダル内へ閉じ込め、閉じたら開く前の要素へ戻す
+const { focusFirst } = useFocusTrap(sheetRef)
+
+onMounted(() => nextTick(() => pinRef.value?.focus()))
+
+// 局面が変わると前の局面の要素は v-if で DOM から消えるため、
+// フォーカスが body へ落ちてトラップが空回りする。新しい局面の先頭へ移す。
+watch(phase, (p) => {
+  nextTick(() => {
+    if (p === 'form') { pinRef.value?.focus(); return }
+    focusFirst()
+  })
+})
 
 function onPinInput(e) {
-  const v = e.target.value.replace(/\D/g, '').slice(0, 4)
+  const v = e.target.value.replace(/\D/g, '').slice(0, 6)
   e.target.value = v
   pin.value = v
 }
@@ -75,7 +91,7 @@ function onConfirmInput(e) {
 
 function goConfirm() {
   formError.value = ''
-  if (!/^\d{4}$/.test(pin.value)) { formError.value = 'PINは4桁の数字で入力してください'; return }
+  if (!/^(\d{4}|\d{6})$/.test(pin.value)) { formError.value = '暗証番号は6桁（まだ変えていない店は4桁）の数字で入力してください'; return }
   if (confirmVal.value !== targetShop) { formError.value = '店舗コードが一致しません'; return }
   phase.value = 'confirm'
 }
@@ -108,10 +124,13 @@ function applyError(e) {
 
 // 200 deleted / alreadyDeleted 後の端末側クリーンアップ（data map の client 担当分）。
 // Push はサーバー側で削除済み・token 失効済みのため local-only 解除にする。
+// 業務データに加え dataOwner（削除済み店舗コード）も消す（DS-01）。
+// さらに端末ID・端末名・天気の位置情報とキャッシュも消す（D-019）。
+// 失敗時はここへ来ないため、認証・業務データ・端末設定はすべて保持され再試行できる。
 async function finalize() {
   try { localStorage.removeItem(STORAGE_KEYS.deleteRequestId) } catch (_) {}
   try { await unsubscribePushLocal() } catch (_) {}
-  try { clearLocalAccountData() } catch (_) {}
+  try { clearDeletedAccountLocalData() } catch (_) {}
   try { resetAnalytics() } catch (_) {}
   try { clearAuthLocal() } catch (_) {}
   phase.value = 'done'
@@ -132,7 +151,14 @@ function onOverlay() {
 
 <template>
   <div class="modal-overlay" @click.self="onOverlay">
-    <div class="modal-sheet da-sheet" role="dialog" aria-modal="true" aria-labelledby="da-title">
+    <div
+      ref="sheetRef"
+      class="modal-sheet da-sheet"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="da-title"
+      tabindex="-1"
+    >
       <div class="sheet-handle"></div>
 
       <!-- 完了 -->
@@ -175,6 +201,9 @@ function onOverlay() {
             「<strong>{{ targetName }}（{{ targetShop }}）</strong>」のアカウントと
             すべての関連データを<strong class="da-strong">完全に削除</strong>します。
           </p>
+          <p class="da-final-note">
+            この端末に残る設定（端末名・端末ID・天気の位置情報）も消去されます。
+          </p>
           <p class="da-final-warn">この操作は取り消せません。復元はできません。</p>
         </div>
         <div class="da-actions">
@@ -193,30 +222,33 @@ function onOverlay() {
         </div>
 
         <div class="da-warn-box">
-          <div class="da-warn-head">⚠️ 次のデータがすべて削除され、復元できません</div>
+          <div class="da-warn-head"><LineIcon name="alert" /> 次のデータがすべて削除され、復元できません</div>
           <ul class="da-warn-list">
-            <li>品目リスト・辞書・単価</li>
+            <li>品目・辞書・単価</li>
             <li>棚卸データと履歴</li>
             <li>発注・入出庫の記録</li>
             <li>店舗設定・ログイン情報（PIN）</li>
-            <li>通知の購読・共有ルーム</li>
+            <li>通知の購読・招待</li>
+            <li>この端末の設定（端末名・端末ID・天気の位置情報）</li>
           </ul>
           <p class="da-warn-note">削除後は同じ店舗コードでログインできなくなります。</p>
         </div>
 
-        <label class="da-label" for="da-pin">現在の PIN（4桁）</label>
-        <input
-          id="da-pin"
-          ref="pinRef"
-          type="password"
-          inputmode="numeric"
-          class="da-input"
-          placeholder="●●●●"
-          :value="pin"
-          @input="onPinInput"
-          maxlength="4"
-          autocomplete="off"
-        />
+        <label class="da-label" for="da-pin">今の暗証番号（6桁・まだ変えていない店は4桁）</label>
+        <PasswordReveal v-slot="{ type }">
+          <input
+            id="da-pin"
+            ref="pinRef"
+            :type="type"
+            inputmode="numeric"
+            class="da-input"
+            placeholder="●●●●●●"
+            :value="pin"
+            @input="onPinInput"
+            maxlength="6"
+            autocomplete="off"
+          />
+        </PasswordReveal>
 
         <label class="da-label" for="da-confirm">確認のため店舗コードを入力</label>
         <input
@@ -243,6 +275,21 @@ function onOverlay() {
 
 <style scoped>
 .da-sheet { max-height: 90vh; overflow-y: auto; }
+/* 処理中は操作対象が無いためシート自体へフォーカスを移す。
+   その際にコンテナ全体が枠で囲まれると不自然なので、プログラム的なフォーカスでは輪郭を出さない。
+   キーボード操作由来（:focus-visible）のときだけ輪郭を出す。 */
+.da-sheet:focus { outline: none; }
+.da-sheet:focus-visible { outline: 2px solid var(--danger); outline-offset: -2px; }
+
+/* 店舗名・サーバー由来のエラー文など、長さを制御できないテキストが
+   375px 幅で横へはみ出さないようにする（日本語・英数字の連続いずれも折り返す） */
+.da-target-name,
+.da-final-lead,
+.da-error-box,
+.da-form-error,
+.da-progress-text,
+.da-done-text,
+.da-warn-list li { overflow-wrap: anywhere; }
 
 .da-title { text-align: center; }
 .da-title-danger { color: var(--danger); }
@@ -310,6 +357,7 @@ function onOverlay() {
 }
 .da-final-lead { font-size: 14px; color: var(--text); line-height: 1.7; margin: 0 0 8px; }
 .da-strong { color: var(--danger); }
+.da-final-note { font-size: 12px; color: var(--text-muted); line-height: 1.6; margin: 0 0 8px; }
 .da-final-warn { font-size: 13px; font-weight: 700; color: var(--danger); margin: 0; }
 
 /* 処理中 */
@@ -353,7 +401,9 @@ function onOverlay() {
 
 /* アクション・ボタン */
 .da-actions { display: flex; gap: 10px; margin-top: 12px; }
-.da-actions .btn { flex: 1; }
+/* min-width:0 が無いと flex item は内容幅より縮まず、狭い端末で行から溢れる。
+   .btn は line-height:1 のため、折り返した場合に文字が重ならないよう行間も戻す。 */
+.da-actions .btn { flex: 1; min-width: 0; line-height: 1.35; }
 
 .da-btn-danger {
   background: var(--danger);
@@ -364,11 +414,11 @@ function onOverlay() {
 .da-btn-danger:disabled { opacity: 0.45; cursor: default; }
 
 .da-btn-secondary {
-  background: #f1f5f9;
+  background: #edf5f7;
   color: var(--text);
   border: 1.5px solid var(--border);
 }
-.da-btn-secondary:active { background: #e2e8f0; }
+.da-btn-secondary:active { background: #d6e6ea; }
 
 .da-btn-primary {
   width: 100%;

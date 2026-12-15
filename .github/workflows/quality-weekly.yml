@@ -1,0 +1,81 @@
+name: Quality weekly
+
+# 品質の測定（週1）。HEALTH-001 Phase 3・docs/health-assessment.md。
+# 重い測定（ブラウザ・カバレッジ）を日次から外し、週1でまとめて回す。結果は artifact `weekly-evidence` に置き、
+# 日次の Quality measure が最後の成功の run から読む（UX-01・UX-06・PERF-02・PERF-03・QA-03）。
+# ローカルの Worker（Miniflare）とアプリに当てる。本番の D1・Worker・画面には触れない。secrets も使わない。
+# 測定が落ちても job は止めず、その部分を error の証拠にする（黙って抜かない）。
+on:
+  schedule:
+    # 毎週月曜 05:23 JST（日次の測定の前）
+    - cron: '23 20 * * 0'
+  workflow_dispatch:
+  push:
+    branches: [develop]
+    paths:
+      - .github/workflows/quality-weekly.yml
+      - scripts/health/weekly.mjs
+      - e2e/perf/**
+      - e2e/playwright.webkit.config.js
+      - e2e/playwright.perf.config.js
+      - quality/core-files.json
+
+permissions:
+  contents: read
+
+concurrency:
+  group: quality-weekly
+  cancel-in-progress: true
+
+jobs:
+  weekly:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          ref: develop
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            app/package-lock.json
+            worker/package-lock.json
+            e2e/package-lock.json
+      - name: Install
+        run: |
+          npm ci --prefix worker
+          npm ci --prefix app
+          npm ci --prefix e2e
+      - name: Install browsers
+        timeout-minutes: 10
+        run: npx --prefix e2e playwright install --with-deps --only-shell chromium webkit
+
+      # QA-03: 芯の分岐カバレッジ（quality/core-files.json）
+      - name: Coverage
+        continue-on-error: true
+        run: node scripts/health/weekly.mjs coverage
+      # UX-01: 主要な画面の axe（.shots/axe.json）
+      - name: Screens and axe
+        continue-on-error: true
+        working-directory: e2e
+        run: npm run shots
+      # UX-06: WebKit（iPhone の Safari）で smoke
+      - name: WebKit smoke
+        continue-on-error: true
+        working-directory: e2e
+        run: npx playwright test --config playwright.webkit.config.js
+      # PERF-02・PERF-03: Lighthouse（モバイル・3回の中央値）と同期の往復時間
+      - name: Performance
+        continue-on-error: true
+        working-directory: e2e
+        run: npx playwright test --config playwright.perf.config.js
+
+      - name: Assemble evidence
+        run: node scripts/health/weekly.mjs assemble weekly-evidence.json | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: weekly-evidence
+          path: weekly-evidence.json
+          retention-days: 14

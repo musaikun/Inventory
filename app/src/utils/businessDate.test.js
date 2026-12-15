@@ -1,5 +1,7 @@
+// @vitest-environment node
+// ↑ ブラウザの機能を使わないテスト。jsdom の用意を省いて速く回す（関門の時間）
 import { describe, it, expect } from 'vitest'
-import { businessDate, monthKeyOf, designateMonthEnds, monthEndLabelFor } from './businessDate.js'
+import { businessDate, monthKeyOf, designateMonthEnds } from './businessDate.js'
 
 // ローカル時刻で構築（TZ非依存にするため new Date(y, mIndex, d, h, m) を使う）
 const at = (y, mIndex, d, h = 12, min = 0) => new Date(y, mIndex, d, h, min)
@@ -64,10 +66,15 @@ describe('designateMonthEnds', () => {
   })
 })
 
-describe('monthEndLabelFor', () => {
-  it('採用中の月キーを返す', () => {
-    const designation = { '2026-07': { date: '2026-07-28' } }
-    expect(monthEndLabelFor('2026-07-28', designation)).toBe('2026-07')
-    expect(monthEndLabelFor('2026-07-10', designation)).toBe(null)
+describe('designateMonthEnds — 過去の棚卸の取込', () => {
+  it('取り込んだ月ではなく実施日の月に入る', async () => {
+    const { designateMonthEnds } = await import('./businessDate.js')
+    const d = designateMonthEnds([
+      { date: '2026-06-30', savedAt: '2026-09-25T10:00:00', sessionId: 'imp', source: 'import' },
+      { date: '2026-09-20', savedAt: '2026-09-20T22:00:00', sessionId: 'now' },
+    ])
+    expect(Object.keys(d).sort()).toEqual(['2026-06', '2026-09'])
+    expect(d['2026-06'].date).toBe('2026-06-30')
+    expect(d['2026-09'].date).toBe('2026-09-20')   // 取込（9/25保存）に9月の月末を奪われない
   })
 })

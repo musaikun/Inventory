@@ -1,0 +1,4 @@
+{
+  "$comment": "QA-09: 関門で走るテストに置いてよい .skip・.only・fixme・test.fail・xit。1件 = { file, what（見つかった文字そのまま）, reason, expires_utc }。期限を過ぎたものは許さない",
+  "skips": []
+}

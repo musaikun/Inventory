@@ -1,19 +1,49 @@
 name = "inventory-sync"
-main = "src/index.js"
+main = "src/index.ts"
 compatibility_date = "2025-01-01"
 compatibility_flags = ["nodejs_compat"]
+# エラーの行を元のファイルで出す（Cloudflare の基準・推奨）
+upload_source_maps = true
+
 account_id = "d27afd2bc7f0a66b1275eb28d7b3d470"
+
+# Workers Logs（OPS-001）。Dashboard で有効化済みだった設定を、deploy で上書きされないよう明示する。
+# セキュリティ上の出来事は securityLog.ts が {"evt":"security","type":...} の1行 JSON で出す
+# （IP は下位を伏せる・トークン/PIN/本文は書かない）。検索と警報の条件は docs/quality-foundation/tasks/OPS-001.md。
+[observability]
+enabled = true
+head_sampling_rate = 1
 
 
 [vars]
-# 許可オリジン（カンマ区切りの完全一致）。本番/プレビュー（*.inventory-app.pages.dev）と
-# localhost はコード側（isAllowedOrigin）で常に許可されるため、ここには独自ドメイン取得時に
-# その本番ドメインを追記する。空でもフェイルクローズ（既定の許可以外は 403）。
-ALLOWED_ORIGIN = "https://inventory-app.pages.dev"
+# 許可オリジン（カンマ区切りの完全一致）。空でもフェイルクローズ（既定の許可以外は 403）。
+#
+# **実際に配信されている host を必ずここへ書く**（WEB-02）。コード側 isAllowedOrigin が
+# 常に許可するのは `*.inventory-app.pages.dev` と localhost だけで、
+# 実際の Pages project の host は **`inventory-app-c40.pages.dev`**（`-c40` 付き）である。
+# 名前が似ているため一致しない。
+#
+# 2026-08-28、旧Worker（任意Originを反射する状態）から現行Workerへ入れ替えた直後に
+# フロントが全滅した（`Failed to fetch` = 403 で CORS ヘッダが付かない）。
+# 旧Workerが緩かったせいで、host名の食い違いがそれまで表面化していなかった。
+#   → 回帰testは cors.origins.test.js（この値を読んで実hostを確かめる）
+#
+# develop preview は仕様上この本番Workerを見る（docs/ci-cd.md）。外すと日々の実機確認が
+# 止まるため許可へ含める。deployment hash の preview URL は含めない（都度変わるため）。
+ALLOWED_ORIGIN = "https://inventory-app.pages.dev,https://inventory-app-c40.pages.dev,https://develop.inventory-app-c40.pages.dev"
+# 新規登録（店舗を作る）を止める。"1" で止める・それ以外は受け付ける（User 2026-12-04「許可するまで停止」）。
+# 再開は User の許可を得てからこの行を "0" にして本番 Worker を反映する
+REGISTRATION_CLOSED = "1"
+# 品目の設定の置き方（CAP-001 段2・migration 0046）。off / dual / on。
+#   dual … 塊に全部を残したまま、品目ごとの行も書く（古い Worker へ戻せる）。まずこれで様子を見る
+#   on   … 品目ごとの表を行へ移す（毎時少しずつ移る）。on から古い Worker へ戻すときは、先に dual で戻しきる
+CONFIG_SPLIT = "dual"
 
 [durable_objects]
 bindings = [
-  { name = "ROOMS", class_name = "RoomDO" }
+  { name = "ROOMS", class_name = "RoomDO" },
+  # 店に1本の常時接続（SYNC-2・StoreFeedDO.ts）。「変わった」の知らせだけを流す
+  { name = "FEED", class_name = "StoreFeedDO" }
 ]
 
 # D1 データベース
@@ -27,14 +57,64 @@ database_name = "inventory-store"
 database_id = "0bcb5cd0-0c51-44f9-b7b7-65b0ce5862df"
 
 
+# 品目の画像（R2）。バケットは公開しない（読み出しは Worker の /img/... を通す）
+[[r2_buckets]]
+binding = "IMAGES"
+bucket_name = "inventory-images"
+
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["RoomDO"]
 
-# Cronトリガー（毎日JST 10:00 = UTC 01:00）
-# プッシュ通知の送信タイミング
+# SYNC-2: 店の常時接続。保存は使わないが、新しいクラスは SQLite 型で作る（Cloudflare の推奨）
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["StoreFeedDO"]
+
+# Cronトリガー（毎時0分）。通知は端末ごとに選んだ時刻・発注の締切の前に送る（User決定 2026-10-05）
 [triggers]
-crons = ["0 1 * * *"]
+crons = ["0 * * * *"]
+
+# Pro機能確認専用。productionとはWorker、D1、Durable Objectsを分離する。
+# cronとVAPID secretsは継承しないため、review環境からPush通知は送らない。
+[env.pro_review]
+name = "inventory-sync-pro-review"
+
+[env.pro_review.vars]
+ALLOWED_ORIGIN = "https://pro-review.inventory-app-pro-review.pages.dev"
+DEFAULT_STORE_PLAN = "pro"
+# 検証環境だけ、サーバー側エラーの要約を応答へ載せる。
+# スマホ（とくにPWA）は DevTools が使えず Worker のログも見られないため、
+# 「503 でした」までしか分からず切り分けが止まる。**本番では設定しない**
+# （DBのエラー文面はスキーマの手掛かりを含むため）。
+DEBUG_ERRORS = "1"
+CONFIG_SPLIT = "dual"
+
+[env.pro_review.durable_objects]
+bindings = [
+  { name = "ROOMS", class_name = "RoomDO" },
+  { name = "FEED", class_name = "StoreFeedDO" }
+]
+
+[[env.pro_review.d1_databases]]
+binding = "DB"
+database_name = "inventory-store-pro-review"
+database_id = "e237eca8-89c8-44be-a3f2-323267e80539"
+
+[[env.pro_review.r2_buckets]]
+binding = "IMAGES"
+bucket_name = "inventory-images-pro-review"
+
+[[env.pro_review.migrations]]
+tag = "v1"
+new_sqlite_classes = ["RoomDO"]
+
+[[env.pro_review.migrations]]
+tag = "v2"
+new_sqlite_classes = ["StoreFeedDO"]
+
+[env.pro_review.triggers]
+crons = []
 
 # VAPID キー（プッシュ通知用）— wrangler secret で設定:
 #   npx wrangler secret put VAPID_PUBLIC_KEY

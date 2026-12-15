@@ -1,5 +1,7 @@
+// @vitest-environment node
+// ↑ ブラウザの機能を使わないテスト。jsdom の用意を省いて速く回す（関門の時間）
 import { describe, it, expect } from 'vitest'
-import { parseGenericTable, extractRows } from './pdfTableParser.js'
+import { parseGenericTable, extractRows, toReadingCoords } from './pdfTableParser.js'
 
 // 実サンプルPDF（テキスト層あり・rotate=0）から抽出した座標を使う
 
@@ -129,5 +131,112 @@ describe('extractRows（手動マッピング/プロファイル適用）', () =
     expect(extractRows([], columns, {})).toEqual([])
     expect(extractRows([{ text: 'x', x: 1, y: 1 }], [{ field: 'name', x: 1 }], {})).toEqual([])
     expect(extractRows(null, columns, {})).toEqual([])
+  })
+})
+
+// 1ページに同じ表が2枚並ぶ帳票（港水産の納品書のような形）。
+// 自動解析は段を分けて正しく読めていたのに、手動指定（PdfColumnMapper・保存済みレシピ）が
+// 通る extractRows だけ段を分けていなかった。右段の値が左段の列へ吸い込まれ、
+// 単価が 1200 と 280 で `1200280` に連結され、右段の4品目はまるごと消えていた。
+// 壊れた値は数値として読めてしまうので、取込の検証も素通りする。
+describe('2段組みの手動指定', () => {
+  const page = () => {
+    const it = []
+    const push = (t, x, y) => it.push({ text: t, x, y })
+    const L = [['豚バラ', 'kg', '1200'], ['鶏もも', 'kg', '980'], ['牛肩ロース', 'kg', '2400']]
+    const R = [['キャベツ', '個', '280'], ['玉ねぎ', 'kg', '320'], ['にんじん', 'kg', '410']]
+    push('品名', 30, 750); push('単位', 110, 750); push('単価', 155, 750)
+    push('品名', 300, 750); push('単位', 380, 750); push('単価', 425, 750)
+    L.forEach((r, i) => { const y = 720 - i * 20; push(r[0], 30, y); push(r[1], 110, y); push(r[2], 155, y) })
+    R.forEach((r, i) => { const y = 720 - i * 20; push(r[0], 300, y); push(r[1], 380, y); push(r[2], 425, y) })
+    return it
+  }
+  const LEFT  = [{ field: 'name', x: 30 }, { field: 'unit', x: 110 }, { field: 'price', x: 155 }]
+  const BOTH  = [...LEFT, { field: 'name', x: 300 }, { field: 'unit', x: 380 }, { field: 'price', x: 425 }]
+
+  it('同じフィールドを2か所に指定すると、段ごとに読んで全品目が入る', () => {
+    const out = extractRows(page(), BOTH, { fromY: 750 })
+    expect(out.map(p => `${p.name}:${p.price}`)).toEqual([
+      '豚バラ:1200', '鶏もも:980', '牛肩ロース:2400',
+      'キャベツ:280', '玉ねぎ:320', 'にんじん:410',
+    ])
+  })
+
+  it('自動解析と同じ結果になる（経路で答えが変わらない）', () => {
+    const auto = parseGenericTable(page()).map(p => `${p.name}:${p.price}`).sort()
+    const manual = extractRows(page(), BOTH, { fromY: 750 }).map(p => `${p.name}:${p.price}`).sort()
+    expect(manual).toEqual(auto)
+  })
+
+  it('段が1つのファイルの読み方は変えない', () => {
+    const it = [
+      { text: '品名', x: 30, y: 750 }, { text: '単価', x: 155, y: 750 },
+      { text: '豚バラ', x: 30, y: 720 }, { text: '1200', x: 155, y: 720 },
+      { text: '鶏もも', x: 30, y: 700 }, { text: '980', x: 155, y: 700 },
+    ]
+    const out = extractRows(it, [{ field: 'name', x: 30 }, { field: 'price', x: 155 }], { fromY: 750 })
+    expect(out.map(p => `${p.name}:${p.price}`)).toEqual(['豚バラ:1200', '鶏もも:980'])
+  })
+})
+
+// 回転して刷られた帳票（実物の棚卸記入表は rotate=90）。
+// そのままでは x が行・y が列なので、列を x で束ねる仕組みが全部ずれる。
+// 「2枚目の表の商品名」が1枚目と同じ列に見えて、タップしても付かずに外れていた。
+describe('回転した紙の座標をそろえる', () => {
+  // 実測値（PRONTO 棚卸記入表・1ページ目）
+  const HEAD_Y = 129            // 見出しの行
+  const ROW1_Y = 143, ROW2_Y = 157
+  const COL = { no: 46, code: 74, name: 107, pack: 228, unit: 246, prev: 376 }
+  const SEC2 = { no: 439, code: 457, name: 539 }
+
+  it('列は左から右へ、行は上から下へ並ぶ向きになる', () => {
+    const r = (x, y) => toReadingCoords(x, y, 90)
+    // 列（同じ行の中）: 行番号 → コード → 商品名 → 単位 の順に x が増える
+    const cols = [COL.no, COL.code, COL.name, COL.unit].map(y => r(HEAD_Y, y).x)
+    expect(cols).toEqual([...cols].sort((a, b) => a - b))
+    // 2枚目の表は1枚目より右
+    expect(r(HEAD_Y, SEC2.name).x).toBeGreaterThan(r(HEAD_Y, COL.name).x)
+    // 行: 見出しがいちばん上（y が大きい）で、下へ行くほど小さくなる
+    expect(r(HEAD_Y, COL.name).y).toBeGreaterThan(r(ROW1_Y, COL.name).y)
+    expect(r(ROW1_Y, COL.name).y).toBeGreaterThan(r(ROW2_Y, COL.name).y)
+  })
+
+  it('2枚の表の「商品名」が別の列として区別できる', () => {
+    // 直す前は x（＝行の位置）で比べていたので、この2つは同じ列に見えていた
+    const a = toReadingCoords(HEAD_Y, COL.name, 90)
+    const b = toReadingCoords(HEAD_Y, SEC2.name, 90)
+    expect(Math.abs(a.x - b.x)).toBeGreaterThan(14)   // COL_TOL より離れている
+  })
+
+  it('回っていない紙は何も変えない', () => {
+    expect(toReadingCoords(30, 750, 0)).toEqual({ x: 30, y: 750 })
+    expect(toReadingCoords(30, 750, undefined)).toEqual({ x: 30, y: 750 })
+    expect(toReadingCoords(30, 750, 180)).toEqual({ x: 30, y: 750 })
+  })
+
+  it('270度は90度の鏡像', () => {
+    const a = toReadingCoords(129, 107, 90)
+    const b = toReadingCoords(129, 107, 270)
+    expect(b).toEqual({ x: -a.x, y: -a.y })
+  })
+
+  it('回転した紙の見出し行を、そろえたあとの座標で読める', () => {
+    const raw = [
+      [HEAD_Y, COL.code, '商品ｺｰﾄﾞ'], [HEAD_Y, COL.name, '商品名'], [HEAD_Y, COL.unit, '単位'],
+      [HEAD_Y, SEC2.code, '商品ｺｰﾄﾞ'], [HEAD_Y, SEC2.name, '商品名'], [HEAD_Y, 647, '単位'],
+      [ROW1_Y, COL.code, '60588'], [ROW1_Y, COL.name, 'アイスコーヒー粉22'], [ROW1_Y, COL.unit, 'p'],
+      [ROW1_Y, SEC2.code, '13546'], [ROW1_Y, SEC2.name, 'ミル付きガンエン'], [ROW1_Y, 647, 'ホン'],
+    ]
+    const items = raw.map(([x, y, text]) => {
+      const c = toReadingCoords(x, y, 90)
+      return { text, x: c.x, y: c.y }
+    })
+    const cols = [
+      { field: 'code', x: COL.code }, { field: 'name', x: COL.name }, { field: 'unit', x: COL.unit },
+      { field: 'code', x: SEC2.code }, { field: 'name', x: SEC2.name }, { field: 'unit', x: 647 },
+    ]
+    const out = extractRows(items, cols, { fromY: -HEAD_Y })
+    expect(out.map(r => `${r.code}/${r.name}/${r.unit}`))
+      .toEqual(['60588/アイスコーヒー粉22/p', '13546/ミル付きガンエン/ホン'])
   })
 })

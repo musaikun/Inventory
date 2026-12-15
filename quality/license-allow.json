@@ -1,0 +1,5 @@
+{
+  "about": "SUPP-09: 本番の依存（lockfile の dev でないもの）に許すライセンス（SPDX）。OR は1つでも入っていれば、AND は全部入っていれば許す。足すのは基準を緩める変更（User の承認）。この一覧は User 承認 2026-12-12",
+  "lockfiles": ["app/package-lock.json", "worker/package-lock.json"],
+  "allow": ["MIT", "ISC", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "OFL-1.1", "Unlicense", "0BSD"]
+}

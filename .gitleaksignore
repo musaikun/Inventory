@@ -1,0 +1,6 @@
+# gitleaks の除外（SEC-09）。1行 = 1件の検出の fingerprint（commit:ファイル:規則:行）。規則ごとは外さない。
+# 足すのは基準を緩める変更なので User の承認が要る（AGENTS.md・docs/health-assessment.md）。秘密の値そのものは書かない
+# 2026-12-11 User 承認: localStorage のキーの名前（inventory_aliases_v1）を generic-api-key が誤検知
+37e6561fb562d1d586b5b8fee98d7fe01bf90463:app/src/composables/useConfig.js:generic-api-key:9
+# 2026-12-15 User 承認（「確かめて足して」）: テストの AI 用の鍵の ID（秘密ではない固定の値）を generic-api-key が誤検知。値は 0167964f で直した
+ed571ede629df8bb7ed1952ca29c2be1ffe36813:worker/test/apiDoc.sqlite.test.js:generic-api-key:36

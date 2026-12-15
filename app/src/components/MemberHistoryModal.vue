@@ -1,9 +1,10 @@
 <script setup>
 import { computed } from 'vue'
 import { useEscapeKey } from '../composables/useEscapeKey.js'
+import { auditActionLabel as actionLabel, auditActionClass as actionClass } from '../utils/auditAction.js'
 
 const props = defineProps({
-  participant: { type: Object,  required: true },   // { id, name, isMe }
+  participant: { type: Object,  required: true },   // { id, name, isMe, match? }（match = 自分の記録を以前の端末 ID の分まで拾う判定）
   auditLog:    { type: Array,   default: () => [] },
   editable:    { type: Boolean, default: false },   // タップで品目編集を許可するか
 })
@@ -12,9 +13,9 @@ useEscapeKey(() => emit('close'))
 
 // このメンバーの変更だけを新しい順で抽出（auditLog はリアクティブなのでリアルタイム更新）
 const entries = computed(() => {
-  const { id, name } = props.participant
+  const { id, name, match } = props.participant
   return props.auditLog
-    .filter(e => (e.enteredById ? e.enteredById === id : e.enteredBy === name))
+    .filter(match ?? (e => (e.enteredById ? e.enteredById === id : e.enteredBy === name)))
     .slice()
     .reverse()
 })
@@ -30,17 +31,6 @@ function fmtTime(ts) {
   return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
 }
 
-function actionLabel(action) {
-  const m = { new: '新規', add: '追加', overwrite: '上書き', remove: '削除', flag_recount: '🔖フラグ', unflag_recount: 'フラグ解除', order_set: '発注', order_clear: '発注取消' }
-  return m[action] ?? action
-}
-function actionClass(action) {
-  if (action === 'remove')    return 'act-remove'
-  if (action === 'new')       return 'act-new'
-  if (action === 'add')       return 'act-add'
-  if (action === 'overwrite') return 'act-over'
-  return 'act-flag'
-}
 </script>
 
 <template>
@@ -109,7 +99,7 @@ function actionClass(action) {
   align-items: center;
   gap: 12px;
   padding-bottom: 12px;
-  border-bottom: 1px solid var(--border, #e2e8f0);
+  border-bottom: 1px solid var(--border, #d6e6ea);
   margin-bottom: 10px;
 }
 
@@ -132,7 +122,7 @@ function actionClass(action) {
 .member-name {
   font-size: 16px;
   font-weight: 800;
-  color: var(--text, #0f172a);
+  color: var(--text, #0b2229);
   display: flex;
   align-items: center;
   gap: 6px;
@@ -147,7 +137,7 @@ function actionClass(action) {
 }
 .member-sub {
   font-size: 12px;
-  color: var(--text-muted, #64748b);
+  color: var(--text-muted, #4c6a72);
   margin-top: 2px;
 }
 
@@ -170,8 +160,8 @@ function actionClass(action) {
 .member-left {
   font-size: 10px;
   font-weight: 700;
-  color: #94a3b8;
-  background: #f1f5f9;
+  color: #587076;
+  background: #edf5f7;
   border-radius: 6px;
   padding: 2px 7px;
   flex-shrink: 0;
@@ -189,7 +179,7 @@ function actionClass(action) {
 
 .member-empty {
   text-align: center;
-  color: var(--text-muted, #94a3b8);
+  color: var(--text-muted, #587076);
   font-size: 13px;
   padding: 32px 0;
 }
@@ -198,7 +188,7 @@ function actionClass(action) {
   display: flex;
   gap: 10px;
   padding: 9px 2px;
-  border-bottom: 1px solid #f1f5f9;
+  border-bottom: 1px solid #edf5f7;
 }
 .log-entry:last-child { border-bottom: none; }
 
@@ -206,7 +196,7 @@ function actionClass(action) {
 .log-time {
   font-size: 12px;
   font-weight: 600;
-  color: var(--text-muted, #64748b);
+  color: var(--text-muted, #4c6a72);
   font-variant-numeric: tabular-nums;
 }
 
@@ -214,7 +204,7 @@ function actionClass(action) {
 .log-item {
   font-size: 14px;
   font-weight: 700;
-  color: var(--text, #0f172a);
+  color: var(--text, #0b2229);
 }
 .log-item-edit {
   background: none;
@@ -246,12 +236,12 @@ function actionClass(action) {
 .act-add    { background: var(--primary-soft); color: var(--primary-deep); }
 .act-over   { background: #fef3c7; color: #b45309; }
 .act-remove { background: #fee2e2; color: #991b1b; }
-.act-flag   { background: #f1f5f9; color: #475569; }
+.act-flag   { background: #edf5f7; color: #3d5a62; }
 
 .log-qty {
   font-size: 13px;
   font-weight: 700;
-  color: var(--text, #0f172a);
+  color: var(--text, #0b2229);
 }
 .log-delta {
   font-size: 12px;

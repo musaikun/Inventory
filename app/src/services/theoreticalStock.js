@@ -6,25 +6,44 @@
 // 記録されない消費（営業中の使用等）は含まれないため、値は「参考値」であり
 // 実地の入力（棚卸・発注時在庫）とのズレ検出に使う。
 
+import { linesOf } from '../utils/lineIndex.js'
+
 function _round(v) { return Math.round(v * 1000) / 1000 }
+
+// 基準点の日付と時刻。明細の行が「数えた時刻」（at・ms）を持てばそれを使う。
+// 日をまたいだ棚卸では、棚卸日（始めた日）と完了の時刻ではなく、その品目を数えた時点から入出庫を数える
+// （1日目に数えた品目に2日目の納品を足し、2日目に数えた品目には足さない・User決定 2026-11-05）
+function _pad(n) { return String(n).padStart(2, '0') }
+export function countMoment(s, it) {
+  const ms = Number(it?.at)
+  if (it?.at != null && Number.isFinite(ms) && ms > 0) {
+    const t = new Date(ms)
+    return { date: `${t.getFullYear()}-${_pad(t.getMonth() + 1)}-${_pad(t.getDate())}`, savedAt: t.toISOString() }
+  }
+  return { date: s.date || '', savedAt: s.savedAt || '' }
+}
 
 /**
  * @param {string} item      品目名
  * @param {Array}  snapshots useHistory.getSnapshots() の配列（順不同でよい）
  * @param {Array}  movements useMovements.getMovements() の配列（順不同でよい）
  * @param {object} opts      { asOf: 'YYYY-MM-DD' } この日までの入出庫のみ反映
+ *                           { before: { date, savedAt } } この時点より前に記録した入出庫だけ（棚卸で数えた時点の帳簿を出す）
  * @returns {object|null} { qty, baseQty, baseDate, inQty, outQty, moveCount }
  *   基準点も入出庫も無い品目は null（理論在庫を語れない）
  */
-export function theoreticalStock(item, snapshots = [], movements = [], { asOf = null } = {}) {
+export function theoreticalStock(item, snapshots = [], movements = [], { asOf = null, before = null } = {}) {
+  // item は品目名、または品目名の配列（統合する前の見込み・ITEM-001 I-5）。
+  // 同じ棚卸に同じ品目の行が2つ以上あれば（統合した2品目を両方数えていた日）足す
+  const names = Array.isArray(item) ? item : [item]
+  const _lines = (arr) => { const out = []; const seen = new Set(); for (const n of names) for (const l of linesOf(arr, n)) if (!seen.has(l)) { seen.add(l); out.push(l) } return out }
   let base = null
   for (const s of snapshots) {
-    const it = (s?.items || []).find(i => i.item === item && i.qty != null)
-    if (!it) continue
-    const d = s.date || ''
-    const at = s.savedAt || ''
+    const its = _lines(s?.items).filter(i => i.qty != null)
+    if (!its.length) continue
+    const { date: d, savedAt: at } = countMoment(s, its[0])
     if (!base || d.localeCompare(base.date) > 0 || (d === base.date && at.localeCompare(base.savedAt) > 0)) {
-      base = { date: d, savedAt: at, qty: Number(it.qty) }
+      base = { date: d, savedAt: at, qty: its.reduce((t, i) => t + Number(i.qty), 0) }
     }
   }
 
@@ -35,6 +54,10 @@ export function theoreticalStock(item, snapshots = [], movements = [], { asOf = 
     if (!m || !Array.isArray(m.lines)) continue
     const d = m.date || ''
     if (asOf && d.localeCompare(asOf) > 0) continue
+    if (before) {
+      const cmp = d.localeCompare(before.date)
+      if (cmp > 0 || (cmp === 0 && (m.savedAt || '').localeCompare(before.savedAt || '') >= 0)) continue
+    }
     if (base) {
       const cmp = d.localeCompare(base.date)
       if (cmp < 0) continue
@@ -42,8 +65,7 @@ export function theoreticalStock(item, snapshots = [], movements = [], { asOf = 
       if (cmp === 0 && (m.savedAt || '').localeCompare(base.savedAt) <= 0) continue
     }
     let touched = false
-    for (const l of m.lines) {
-      if (l.item !== item) continue
+    for (const l of _lines(m.lines)) {
       const q = Number(l.qty)
       if (!Number.isFinite(q) || q <= 0) continue
       if (m.type === 'out') outQty += q

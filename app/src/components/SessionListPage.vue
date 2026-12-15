@@ -1,1983 +1,788 @@
 <script>
-import { ref } from 'vue'
-export const _persistedTab  = ref('sessions')
+import { ref, watch } from 'vue'
+// App から参照する（戻る操作・ホームへ戻るときのリセット）。
+// _persistedTab: 'home' = トップ / 'calendar' = 業務 / 'sessions' = 在庫
+// （レポート・設定のタブはやめ、ホームのショートカットから開く画面にした・User決定 2026-11-27）
+// 再読み込みしても同じ画面に留まるのは nav.js（履歴に開いていた画面の名前を持つ）。ここでは覚えない
+export const _persistedTab  = ref('home')
+// レポート（在庫分析）と設定は、ホームの上に重ねて開く画面（User決定 2026-11-27・以前は下部ナビのタブ）。
+// モジュール側に持つ: 棚卸の詳細を見て戻ったときもレポートのまま。棚卸から戻るときは App が閉じる
 export const _showDashboard = ref(false)
+export const _showSettings  = ref(false)
+export const _showHistory  = ref(false)   // 履歴（メニューから・User決定 2026-11-29）
 export const _showOrders    = ref(false)
 </script>
 
 <script setup>
-import { ref, onMounted, onUnmounted, computed } from 'vue'
-import { getSessions, createSession, updateSession, deleteSession, isAuthenticated, storeName, logout } from '../composables/useAuth.js'
-import { shopCode } from '../composables/useStore.js'
-import { fetchRoomStatus } from '../composables/useSync.js'
-import { useHorizontalSwipe } from '../composables/useSwipe.js'
-import { isPro, FREE_HISTORY_COUNT } from '../utils/planLimits.js'
+/**
+ * ホーム（画面の再設計「表がホーム」・proposals.md 2026-09-30）。
+ *
+ * 起動したら品目・在庫の表（InventoryTable）が見える。棚卸・発注を始めると同じ表が
+ * 青・橙に変わる（セッション画面）。上の段は、中断中のセッション → 今日のやること →
+ * 操作ボタン（棚卸・発注・入出庫）。下部ナビは 在庫（ここ）／履歴／管理。
+ *
+ * 以前は縦長のカード（データ管理・棚卸・品目・履歴・β仕入れ）とダッシュボードタブで、
+ * 最初の画面が「とっつきにくい」（User 2026-09-30）。確認はブラウザの confirm をやめて
+ * 下から出るシートで訊く（OK/キャンセルの意味が読みにくかった）。
+ */
+import { askConfirm, notify } from '../composables/askConfirm.js'
+import LineIcon from './LineIcon.vue'
+import { computed, onMounted, onUnmounted, nextTick, defineAsyncComponent } from 'vue'   // ref・watch は上の <script> で読んでいる
+import { useLayerWhile } from '../composables/useEscapeKey.js'
+import { registerRestorer, restoreLayers } from '../composables/nav.js'
+import { STORAGE_KEYS } from '../utils/storageKeys.js'
+import { isAuthenticated, isAdmin, logout, currentStaff, ROLE_LABELS, can, denyMessage, canSeeReport, ownerName, pinUpgrade, pinUpgradeOverdue } from '../composables/useAuth.js'
+import PinChangeSheet from './PinChangeSheet.vue'
+import SettingsList from './SettingsList.vue'
+import ChecklistsPage from './ChecklistsPage.vue'
+import ChecklistRunSheet from './ChecklistRunSheet.vue'
+import ChecklistTemplatesPage from './ChecklistTemplatesPage.vue'
+import TaskAddSheet from './TaskAddSheet.vue'
+import TaskDetailPage from './TaskDetailPage.vue'
+import ProgressSheet from './ProgressSheet.vue'
+const StaffPage = defineAsyncComponent(() => import('./StaffPage.vue'))   // 開いたときに読む（PERF-01。レポートも）
+import { staffPageOpen } from '../composables/staffNav.js'
+import DataPort from './DataPort.vue'
+import { useSessionLauncher } from '../composables/useSessionLauncher.js'
+import { deleteSnapshotFromD1 } from '../composables/useStore.js'
 import { useConfig } from '../composables/useConfig.js'
 import { useHistory } from '../composables/useHistory.js'
-import { useMovementDraft } from '../composables/useMovementDraft.js'
-import { useMovements, unreflectedOrders } from '../composables/useMovements.js'
-import { useOrders } from '../composables/useOrders.js'
-import { hasSchedule, scheduleSummary, todayOrderContext, deadlineStatus } from '../services/orderScheduleUtil.js'
+import { settingsSection, showOrderSchedule, orderScheduleFocusId, pendingDiscardId, pendingDiscardConfirmed, pendingImportFile } from '../composables/appMenuState.js'
+import { canDiscardSession } from '../composables/sessionRights.js'
 import OrderScheduleModal from './OrderScheduleModal.vue'
-import ManagerDashboard from './ManagerDashboard.vue'
-import HistoryCalendar from './HistoryCalendar.vue'
-import { useWeather, requestGeolocation } from '../composables/useWeather.js'
-import { settingsSection, showOrderSchedule } from '../composables/appMenuState.js'
+import OrderBaseModal from './OrderBaseModal.vue'
+import { useStockView } from '../composables/useStockView.js'
+import { hasSchedule, scheduleName } from '../services/orderScheduleUtil.js'
+import StockPage from './StockPage.vue'
+const ManagerDashboard = defineAsyncComponent(() => import('./ManagerDashboard.vue'))
+import LoadingSpinner from './LoadingSpinner.vue'
+import HomeTop from './HomeTop.vue'
+import JournalPage, { openJournalDay, openJournalMonth, journalDayReq } from './JournalPage.vue'
+import { localDateKey } from '../utils/localDate.js'
+import { taskById } from '../composables/useTasks.js'
+import { checklists } from '../composables/useChecklists.js'
+import MasterManagePage from './MasterManagePage.vue'
+import SettingsPage from './SettingsPage.vue'
+import HistoryHub from './HistoryHub.vue'
+import HideManagePage from './HideManagePage.vue'
 
 const props = defineProps({
   liveItemCount:  { type: Number, default: null },
-  liveSessionId:  { type: String, default: null },
-  newSessionId:   { type: String, default: null },
+  liveSessionId:  { type: [String, null], default: null },
+  newSessionId:   { type: [String, null], default: null },
 })
-const emit = defineEmits(['startSession', 'resumeSession', 'viewSession', 'back', 'deleteSession', 'openSettings', 'openMaster', 'openUpgrade', 'startPractice', 'openMovement'])
+const emit = defineEmits(['startSession', 'resumeSession', 'calendarShown', 'viewSession', 'back', 'deleteSession', 'noOpenStock', 'openSettings', 'openMaster', 'openUpgrade', 'startPractice', 'openFeedback', 'clearMaster'])
 
-const { config, itemCount, activeItemCount, setEmptyList } = useConfig()
-const { getSnapshotBySessionId, getSnapshots } = useHistory()
-const { hasDraft: hasMovementDraft, draftCount: movementDraftCount, discardAll: discardMovementDraft } = useMovementDraft()
-const { getMovements } = useMovements()
-const { getOrders } = useOrders()
+const { config, itemCount, setEmptyList, removeItemsAddedIn, restoreAddedItems } = useConfig()
+const { getSnapshots, deleteSnapshotLocal } = useHistory()
 
-// 天気（Open-Meteo・任意）。位置情報許可でカレンダーに気温・降水・天気を表示。
-const { state: weatherState } = useWeather()
-const weatherBusy = ref(false)
-async function onEnableWeather() {
-  weatherBusy.value = true
-  try { await requestGeolocation() } catch (_) { /* 拒否/失敗は state.error に反映 */ }
-  finally { weatherBusy.value = false }
+const tab = _persistedTab
+
+// ── 下部ナビのタブ（ホーム → 在庫 → 日誌 → レポート → 設定）。押して移る（左右のスワイプはやめた・2026-10-14） ──
+// 履歴は以前は別ページで、開くと下部ナビが消えた（User 2026-09-30）。ホームのタブにした。
+// レポート（在庫分析）と、データ管理を統合した管理を加えた（User決定 2026-10-01）。
+// 履歴カレンダーは下部ナビから外し、レポートの一番上から開く独立した画面にした。タブ送りのスワイプと
+// カレンダーの月送りのスワイプが重なって使いにくかった（User 2026-10-01）
+// カレンダー（履歴カレンダーをタブにした・User決定 2026-10-04）。日ごとに予定・やること・記録を並べる
+// アルバイトには金額を見せないので、レポートのタブは飛ばす（段 2-3）
+// トップ（ホーム）を先頭に（User決定 2026-10-07）
+// ホーム → 業務 → 在庫 の3つ（User決定 2026-11-27）。レポート・設定はホームのショートカットから開く画面へ。
+// HACCP を入れるときは 4つめのタブにする予定（HACCP を使う店だけ）
+const tabsNow = () => ['home', 'calendar', 'sessions']
+// トップの「今日のやること」→ 日誌のリスト
+// ホームの2枚は行き先を分ける（User 2026-11-08）: 今日のやること → 今日の一覧 ／ 店の今 → 今日の予定ボード・押した業務の中身
+// オーナーの暗証番号を6桁へ（D-036・案A）。4桁の店はホームで知らせる。「あとで」はその日だけ。期限を過ぎたら閉じられない
+const pinPrompt = ref(false)
+function _pinSnoozed() { try { return localStorage.getItem(STORAGE_KEYS.pinPromptSnooze) === localDateKey() } catch (_) { return false } }
+watch([pinUpgrade, pinUpgradeOverdue, isAuthenticated], ([v, late, auth]) => {
+  if (auth && v && (late || !_pinSnoozed())) pinPrompt.value = true
+  if (!auth) pinPrompt.value = false   // 変えたあとは「変えました」を見せてから閉じる（v が null になっても閉じない）
+}, { immediate: true })
+function laterPin() {
+  try { localStorage.setItem(STORAGE_KEYS.pinPromptSnooze, localDateKey()) } catch (_) {}
+  pinPrompt.value = false
 }
-// 入庫として未反映の発注件数（直近30日で入庫が未記録のもの）。ホームカードのバッジ用。
-const unreflectedInboundCount = computed(() => unreflectedOrders(getOrders(), getMovements(), 30).length)
-
-// ── 発注スケジュール（頻度・締切）─────────────────────────────
-// 開閉状態は appMenuState 共有（App の戻る/ESC 制御＝_closeTopLayer に載せるため）。
-const showScheduleModal = showOrderSchedule
-const orderSchedule   = computed(() => config.orderSchedule ?? { days: [], deadline: '' })
-const hasSched        = computed(() => hasSchedule(orderSchedule.value))
-const schedSummary    = computed(() => scheduleSummary(orderSchedule.value))
-const schedTodayCtx   = computed(() => todayOrderContext(orderSchedule.value, new Date(now.value)))
-const schedDeadline   = computed(() => deadlineStatus(orderSchedule.value, new Date(now.value)))
-// 入出庫カードのサブ文言（未記録ドラフト＞未反映の入庫＞既定の順で表示）。
-const moveCardSub = computed(() => {
-  if (hasMovementDraft.value) return '記録していない入力があります（タップで再開）'
-  if (unreflectedInboundCount.value > 0) return `発注 ${unreflectedInboundCount.value}件が入庫として未反映です（タップで反映）`
-  return '現在の在庫を確認／入庫・出庫を品目ごとに記録'
-})
-function onDiscardMovementDraft() {
-  if (!confirm('未記録の入出庫の入力を破棄しますか？')) return
-  discardMovementDraft()
-}
-const showDashboard = _showDashboard
-const dashboardSnapshots = computed(() => getSnapshots())
-
-const sessions       = ref([])
-const loading        = ref(true)
-const error          = ref('')
-// どのカードを開始処理中か（null | 'stock' | 'order'）。棚卸・発注は独立したセッション
-// なので、開始中の「開始中…」表示も disabled も自カードの種別のときだけに閉じる
-// （もう一方のカードを薄く/無効化しない＝互いに影響しないことを見た目でも保証）。
-const startingKind   = ref(null)
-const deletingId     = ref(null)
-const dragOffset     = ref(0)
-const showStartModal = ref(false)
-
-const listSavedLabel = computed(() => {
-  if (!config.savedAt) return ''
-  const d = new Date(config.savedAt)
-  if (isNaN(d.getTime())) return ''
-  return d.toLocaleString('ja-JP', { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
-})
-const hiddenCount   = computed(() => Math.max(0, itemCount.value - activeItemCount.value))
-const axisNamesSet  = computed(() => (config.axisNames || []).filter(Boolean))
-// 分類は最大2枠。登録済み＝チップ、未登録＝破線の丸で「あと何枠か」を可視化。
-const axisSlots     = computed(() => [0, 1].map(i => (config.axisNames?.[i] || '').trim()))
-
-const activeTab    = _persistedTab
-
-const swipe = useHorizontalSwipe({
-  onLeft:  () => { if (activeTab.value === 'sessions')  activeTab.value = 'dashboard' },
-  onRight: () => { if (activeTab.value === 'dashboard') activeTab.value = 'sessions' },
-  onDrag: (dx) => {
-    if (dx === 0) { dragOffset.value = 0; return }
-    if (activeTab.value === 'sessions'  && dx > 0) return
-    if (activeTab.value === 'dashboard' && dx < 0) return
-    dragOffset.value = dx
-  },
-})
-
-const trackStyle = computed(() => {
-  const base = activeTab.value === 'sessions' ? 0 : -50
-  if (dragOffset.value === 0) {
-    return { transform: `translateX(${base}%)`, transition: 'transform 0.32s cubic-bezier(0.4, 0, 0.2, 1)' }
-  }
-  return { transform: `translateX(calc(${base}% + ${dragOffset.value}px))`, transition: 'none' }
-})
-
-const liveRoom      = ref(null)   // 棚卸ルーム /status
-const liveOrderRoom = ref(null)   // 発注ルーム /status（type=order）
-const now      = ref(Date.now())
-let _statusTimer = null
-
-async function _pollRoomStatus() {
-  now.value = Date.now()
-  if (!shopCode.value) { liveRoom.value = null; liveOrderRoom.value = null; return }
-  liveRoom.value = await fetchRoomStatus(shopCode.value, 'stock')
-  liveOrderRoom.value = activeOrderSession.value ? await fetchRoomStatus(shopCode.value, 'order') : null
-}
-
-// 指定セッションに対応するライブルーム状態に正規化（別セッションのルームは無視）
-function _normStatus(r, session) {
-  if (!r || !session) return null
-  if (r.sessionId && r.sessionId !== session.id) return null
-  return {
-    ...r,
-    participants: Array.isArray(r.participants) ? r.participants : [],
-    clientCount:  typeof r.clientCount === 'number' ? r.clientCount : 0,
-    roomExists:   r.roomExists ?? r.isActive ?? false,
-    totalItems:   typeof r.totalItems === 'number' ? r.totalItems : null,
+function openJournalCalendar() { openJournalMonth(); goTab('calendar') }
+// ホームのカードを押したら、ホームの上にその詳細を開く（一覧を通さない・User 2026-12-06）
+const homeTask = ref(null)       // やること・イベント・進行中の詳細の画面（task id）
+const homeProg = ref(null)       // 進行中は専用のシート
+function openHomeItem(r) {
+  if (!r) return
+  if (r.type === 'task' || r.type === 'event') homeTask.value = r.id
+  else if (r.type === 'progress') {
+    const t = taskById(r.id)
+    if (t) homeProg.value = t
+  } else if (r.type === 'list') {
+    const cl = checklists.value.find(c => c.id === r.clId)
+    if (cl) routineRun.value = { cl, date: r.date || localDateKey(), slot: r.slot || '' }
   }
 }
-
-const liveStatus       = computed(() => _normStatus(liveRoom.value, activeSession.value))
-const orderLiveStatus  = computed(() => _normStatus(liveOrderRoom.value, activeOrderSession.value))
-const isRoomConnected      = computed(() => (liveStatus.value?.clientCount ?? 0) > 0)
-const isOrderRoomConnected = computed(() => (orderLiveStatus.value?.clientCount ?? 0) > 0)
-// 進捗率（入力済み / 総品目）。総品目はルーム状態が無ければローカルの品目数で補完し、
-// ルームの有無に依らず 0/100 品目・ゲージを表示できるようにする。
-function _pct(count, total) {
-  if (!total) return null
-  return Math.min(100, Math.round((count / total) * 100))
+// 業務の「まだ入庫していない発注」→ 品目・在庫の入出庫に、その発注を入れて開く
+function receiveOrder(o) { goTab('sessions'); stockRef.value?.importOrder?.(o) }
+function goTab(next) {
+  const tabs = tabsNow()
+  if (!tabs.includes(next) || next === tab.value) return
+  leavingSub.value = ''
+  tab.value = next
 }
-
-// 進捗の分母は手動非表示を除いた実効品目数（ローカル）。ルームの totalItems は
-// 非表示を反映しないため、ホームの進捗はローカルの activeItemCount を優先する。
-// 発注は「発注数が決まった品目数」を数える（在庫入力数ではない）。ルームがあれば
-// DO の orderItemCount を正とし、オフライン時のみ保存済みセッションの件数で補完する。
-const orderItemCount = computed(() => {
-  const s = orderLiveStatus.value
-  if (s && typeof s.orderItemCount === 'number' && (s.clientCount > 0 || s.roomExists)) return s.orderItemCount
-  return activeOrderSession.value ? _itemCount(activeOrderSession.value) : 0
-})
-const orderTotalItems = computed(() => (activeItemCount.value || orderLiveStatus.value?.totalItems || null))
-const orderProgressPct = computed(() => _pct(orderItemCount.value, orderTotalItems.value))
-
-const liveItemCount = computed(() => (activeSession.value ? _itemCount(activeSession.value) : 0))
-const liveTotalItems = computed(() => (activeItemCount.value || liveStatus.value?.totalItems || null))
-const liveProgressPct = computed(() => _pct(liveItemCount.value, liveTotalItems.value))
-
-function _formatElapsed(iso) {
-  if (!iso) return ''
-  const ms = now.value - new Date(iso).getTime()
-  if (ms < 0) return ''
-  const min = Math.floor(ms / 60000)
-  if (min < 1)  return 'まもなく'
-  if (min < 60) return `${min}分`
-  const h = Math.floor(min / 60)
-  const m = min % 60
-  return m > 0 ? `${h}時間${m}分` : `${h}時間`
+// 業務・在庫を閉じてホームへ（右へ滑らせて消す）。右へ引いて戻る操作はやめた（User決定 2026-12-04）
+const leavingSub = ref('')
+let _leaveT = null
+async function closeSub() {
+  if (tab.value === 'home') return
+  // 在庫で入れた入出庫を記録していない（下書きは端末に残る・User決定 2026-12-03）
+  if (tab.value === 'sessions' && stockRef.value?.hasDraft?.()) {
+    const n = stockRef.value.draftSize()
+    if (!await askConfirm({ title: '記録していない入出庫があります', body: `${n}品目の数を入れたまま、まだ記録していません。入れた数は残るので、あとで続きから記録できます。`, ok: '残して戻る', cancel: '戻らない' })) return
+  }
+  const reduce = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
+  if (reduce || typeof requestAnimationFrame !== 'function') { goTab('home'); return }
+  leavingSub.value = tab.value
+  clearTimeout(_leaveT); _leaveT = setTimeout(() => { if (leavingSub.value) goTab('home') }, 200)
 }
+onUnmounted(() => clearTimeout(_leaveT))
+// カレンダーを開いたら、発注・入出庫の記録を取り込み直す（App が受ける）
+watch(tab, t => { if (t === 'calendar') emit('calendarShown') }, { immediate: true })
+
+// セッションの一覧・開始・再開・破棄・ルーム状態（共通の部品）
+const launcher = useSessionLauncher()
+const {
+  loading, error, startingKind, deletingId, discarded, restoringId,
+  activeSession, otherActiveSessions, activeOrderSession, completedSessions, liveRoom,
+} = launcher
 
 onMounted(async () => {
-  await _loadSessions()
-  _pollRoomStatus()
-  _statusTimer = setInterval(_pollRoomStatus, 5000)
+  const loaded = await launcher.load()
+  if (loaded === 'unauthorized') { emit('back'); return }
+  // 続きのある棚卸が1つも無ければ、手元に残った途中の数を捨てさせる（品目の削除が止まらないように・User報告 2026-10-27）
+  if (loaded === 'ok' && !launcher.sessions.value.some(s => s.status !== 'completed' && (s.type ?? 'stock') === 'stock')) emit('noOpenStock')
+  launcher.startRoomPolling()
+  // 棚卸中・発注中の破棄ボタンから戻ってきた。確認を済ませていればそのまま破棄、まだなら確認を開く
+  const id = pendingDiscardId.value
+  const confirmed = pendingDiscardConfirmed.value
+  pendingDiscardId.value = null
+  pendingDiscardConfirmed.value = false
+  const target = id ? launcher.sessions.value.find(x => x.id === id && x.status !== 'completed') : null
+  if (target && confirmed) await _discardNow(target)
+  else if (target) askDiscard(target)
+})
+// アプリに戻ってきたら一覧を読み直す。開いたままの画面では、別の端末で完了した棚卸が
+// 「中断中」のまま残って見える（そこから破棄すると完了済みを消してしまう）
+// 裏で静かに読む（読み込み中にすると各タブが作り直され、入力途中のシートが消える・User報告 2026-11-28）
+function _onVisible() { if (document.visibilityState === 'visible') launcher.load({ quiet: true }) }
+onMounted(() => document.addEventListener('visibilitychange', _onVisible))
+onUnmounted(() => { launcher.stopRoomPolling(); document.removeEventListener('visibilitychange', _onVisible) })
+
+const stockRef = ref(null)   // StockPage（要補充の件数・＋の追加を借りる）
+
+// ── 中断中のセッション（帯）────────────────────────────────
+function _itemCount(session) {
+  if (!session) return 0
+  if (session.id === props.liveSessionId && props.liveItemCount > 0) return props.liveItemCount
+  const r = liveRoom.value
+  if (r?.isActive && session.id === r.sessionId && r.itemCount > 0) return r.itemCount
+  return session.itemCount ?? 0
+}
+// トップの進行中のカード: そのセッションのルームが開いているときだけ、ルームの状態（人・最近の変更）を渡す
+function liveFor(room, session) {
+  return room?.isActive && session && room.sessionId === session.id ? room : null
+}
+const _WEEK = ['日', '月', '火', '水', '木', '金', '土']
+function _hm(iso) {
+  const d = new Date(iso)
+  return Number.isNaN(d.getTime()) ? '' : `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
+}
+function _mdw(d) { return `${d.getMonth() + 1}/${d.getDate()}（${_WEEK[d.getDay()]}）` }
+
+// （今日のやることは出さない・User決定 2026-10-01）
+
+// ── 前回の棚卸（開始シート）─────────────────────────────────
+const lastStock = computed(() => {
+  let best = null
+  for (const s of completedSessions.value) {
+    const t = new Date(launcher.stockAt(s))
+    if (!Number.isNaN(t.getTime()) && (!best || t > best)) best = t
+  }
+  return best ? _mdw(best) : null
+})
+// トップのショートカット: 今日が発注日か・いちばん早い締切
+const todayOrder = computed(() => {
+  const dow = new Date().getDay()
+  const list = (config.orderSchedules ?? []).filter(s => hasSchedule(s) && s.days.includes(dow))
+  const deadlines = list.map(s => s.deadline).filter(Boolean).sort()
+  return { isDay: list.length > 0, deadline: deadlines[0] || '' }
+})
+const todaySchedules = computed(() => {
+  const dow = new Date().getDay()
+  return (config.orderSchedules ?? []).map((s, i) => ({ s, i }))
+    .filter(({ s }) => hasSchedule(s) && s.days.includes(dow))
+    .map(({ s, i }) => `${scheduleName(s, i)}${s.deadline ? `（${s.deadline}締切）` : ''}`)
 })
 
-onUnmounted(() => {
-  if (_statusTimer) clearInterval(_statusTimer)
-})
+// ── シート ───────────────────────────────────────────────
+// null | 'stock' | 'order' | { discard: session }
+const sheet = ref(null)
+const sameDay = ref(null)     // 同じ日の2回目のとき、今日の棚卸
+function closeSheet() { sheet.value = null; sameDay.value = null }
 
-async function _loadSessions() {
-  loading.value = true
-  error.value   = ''
-  try {
-    sessions.value = await getSessions()
-  } catch (e) {
-    if (e.message.includes('401') || e.message.toLowerCase().includes('unauthorized')) {
-      await logout()
-      emit('back')
-      return
-    }
-    error.value = e.message
-  } finally {
-    loading.value = false
-  }
+const hasOwnList = computed(() => config.isCustom && itemCount.value > 0)
+
+// できない操作は押した時点で止めて理由を出す（段 2-3。サーバーでも同じ表で止める）
+const denyNote = ref('')
+let _denyT = null
+function _allowed(perm) {
+  if (can(perm)) return true
+  denyNote.value = denyMessage(perm)
+  clearTimeout(_denyT); _denyT = setTimeout(() => { denyNote.value = '' }, 3200)
+  return false
 }
+function openStockSheet()  { if (!_allowed('stock.start')) return; sameDay.value = null; sheet.value = 'stock' }
+function openOrderSheet()  { if (!_allowed('order.start')) return; sheet.value = 'order' }
 
-const inProgressSessions = computed(() =>
-  sessions.value
-    .filter(s => s.status !== 'completed')
-    .sort((a, b) => new Date(b.startedAt) - new Date(a.startedAt))
-)
-// 種類で振り分け（棚卸=stock / 発注=order）。type未設定の旧行は棚卸扱い。
-const stockInProgress = computed(() => inProgressSessions.value.filter(s => (s.type ?? 'stock') !== 'order'))
-const orderInProgress = computed(() => inProgressSessions.value.filter(s => s.type === 'order'))
-
-// 棚卸: 1店舗=同時に1棚卸。最新の進行中をヒーローに、残りはレガシー整理用に下へ
-const activeSession = computed(() => stockInProgress.value[0] || null)
-const otherActiveSessions = computed(() => stockInProgress.value.slice(1))
-// 発注: 進行中の発注セッション（あれば発注カードをヒーロー表示）
-const activeOrderSession = computed(() => orderInProgress.value[0] || null)
-
-const completedSessions = computed(() =>
-  sessions.value.filter(s => s.status === 'completed' && (s.type ?? 'stock') !== 'order')
-)
-
-// Free プラン: 直近 FREE_HISTORY_COUNT 件のみ表示（新しい順）
-const visibleCompletedSessions = computed(() => {
-  if (isPro()) return completedSessions.value
-  return [...completedSessions.value]
-    .sort((a, b) => new Date(b.endedAt ?? b.startedAt) - new Date(a.endedAt ?? a.startedAt))
-    .slice(0, FREE_HISTORY_COUNT)
-})
-
-const hiddenByPlanCount = computed(() =>
-  completedSessions.value.length - visibleCompletedSessions.value.length
-)
-
-const CORRECTION_DAYS = 3
-
-function _isSessionLocked(session) {
-  // 恒久ロック（新しい棚卸の完了で確定済み）。新しい方を削除しても外れない。
-  if (getSnapshotBySessionId(session.id)?.locked) return true
-  if (!session.endedAt) return false
-  if (Date.now() - new Date(session.endedAt).getTime() > CORRECTION_DAYS * 86400_000) return true
-  return completedSessions.value.some(s =>
-    s.id !== session.id && new Date(s.startedAt) > new Date(session.endedAt)
-  )
+async function startStock({ room = false, force = false } = {}) {
+  const r = await launcher.startStock({ force })
+  if (r?.sameDay) { sameDay.value = r.sameDay; return }
+  if (r?.session) { closeSheet(); emit('startSession', r.session, 'stock', { room }) }
 }
-
-function onStartNew() {
-  // マスタが正なので、実データがあれば確認を挟まず即開始。
-  // 開始バナーは「空マスタ / サンプル」の誘導だけに縮小。
-  if (config.isCustom && itemCount.value > 0) { confirmStart(); return }
-  showStartModal.value = true
-}
-
-async function confirmStart() {
-  showStartModal.value = false
-  startingKind.value = 'stock'
-  try {
-    const session = await createSession()
-    emit('startSession', session)
-  } catch (e) {
-    error.value = e.message
-  } finally {
-    startingKind.value = null
-  }
-}
-
-function onImportList() {
-  // 進行中セッションがあるまま品目リストを一括変更すると、その対象リストが変わる。
-  if (activeSession.value || activeOrderSession.value) {
-    if (!confirm('進行中のセッションがあります。\n品目リストを変更すると、進行中の棚卸／発注の対象リストも変わります。\n続けますか？')) return
-  }
-  showStartModal.value = false
-  emit('openSettings')
-}
-
-// 発注確認を開始（type=order の型付きセッションを作成。棚卸カードは type=stock で振り分けるため汚さない）
-async function onStartOrder() {
-  if (itemCount.value === 0) { error.value = '先に品目マスタを登録してください（取込む、または棚卸で追加）'; return }
-  startingKind.value = 'order'
-  try {
-    const session = await createSession('order')
-    emit('startSession', session, 'order')
-  } catch (e) {
-    error.value = e.message
-  } finally {
-    startingKind.value = null
-  }
-}
-
-// 空のリストで開始（棚卸しながら品目を追加）
-async function onStartEmpty() {
+async function startStockEmpty() {
+  // 品目が無い（またはサンプル）→ 空のリストで始めて、数えながら登録する
   setEmptyList()
-  await confirmStart()
+  await startStock({ force: true })
+}
+function resumeSameDay() { const s = sameDay.value; closeSheet(); emit('resumeSession', s) }
+
+async function startOrder({ room = false } = {}) {
+  const s = await launcher.startOrder()
+  if (s) { closeSheet(); emit('startSession', s, 'order', { room }) }
 }
 
-// 練習モードで開始（テスト用リスト・履歴に残さない）
-function onStartPractice() {
-  showStartModal.value = false
-  emit('startPractice')
+function resume(session) {
+  if (!_allowed(session?.type === 'order' ? 'order.start' : 'stock.start')) return
+  closeSheet(); emit('resumeSession', session)
 }
-
-function onResume(session) {
-  emit('resumeSession', session)
+function askDiscard(session) {
+  if (!_allowed('stock.discard')) return
+  // 破棄できるのは、始めた人と管理者以上だけ（サーバーも断る・User決定 2026-12-08）
+  if (!canDiscardSession(session)) { notify({ title: '破棄できません', body: '破棄できるのは、始めた人と管理者だけです。' }); return }
+  // 再開した棚卸（完了を取り消して続けている）は破棄しない。元の完了の記録ごと消えてしまう（サーバーも断る・2026-11-30）
+  if (session?.reopenedAt) { notify({ title: '再開中の棚卸は破棄できません', body: '直し終えたら、もう一度「完了」してください。' }); return }
+  sheet.value = { discard: session }
 }
-
-async function onDelete(session) {
-  const isActive = session.status === 'active'
-  const locked   = session.status === 'completed' && _isSessionLocked(session)
-  const msg = isActive
-    ? `進行中のセッションを削除します。\n入力中のデータも失われます。\n\nこの操作は取り消せません。本当に削除しますか？`
-    : locked
-      ? `確定済み（編集ロック）の棚卸です。\n削除すると復元できません。\n\n本当に削除しますか？`
-      : `このセッションを削除します。\n\nこの操作は取り消せません。本当に削除しますか？`
-  if (!confirm(msg)) return
-  deletingId.value = session.id
-  try {
-    await deleteSession(session.id)
-    sessions.value = sessions.value.filter(s => s.id !== session.id)
-    emit('deleteSession', session.id)
-  } catch (e) {
-    error.value = e.message
-  } finally {
-    deletingId.value = null
+async function confirmDiscard() {
+  const s = sheet.value?.discard
+  if (!s) return
+  await _discardNow(s)
+  closeSheet()
+}
+// 中断中の破棄。消す直前にサーバーを読み直し、完了済みなら消さない（launcher.remove）
+async function _discardNow(s) {
+  if (await launcher.remove(s, { confirmed: true })) {
+    _dropItemsOf(s.id)
+    emit('deleteSession', s.id)
   }
 }
+// 破棄して24時間以内のもの（元に戻せる）。残り時間は在庫の帯と同じ間隔で更新される launcher.now で数える
+function discardRemain(d) {
+  const ms = Date.parse(d.restorableUntil) - launcher.now.value
+  if (!(ms > 0)) return 'まもなく'
+  const h = Math.floor(ms / 3600_000), m = Math.floor((ms % 3600_000) / 60_000)
+  return h > 0 ? `あと${h}時間` : `あと${Math.max(1, m)}分`
+}
+// 破棄したものを元に戻して、そのまま続きから始める（開始シートから）
+const discardedStock = computed(() => discarded.value.filter(d => (d.type ?? 'stock') !== 'order'))
+const discardedOrder = computed(() => discarded.value.filter(d => d.type === 'order'))
+async function restoreAndResume(d) {
+  if (!_allowed('stock.discard')) return
+  const s = await launcher.restore(d)
+  if (s) { _bringItemsBack(d.id); resume(s) }
+}
+// 破棄したセッションの最中に手で足した品目は残さない（破棄だから・User決定 2026-10-27）。
+// 24時間は元に戻せるので、外した品目はこの端末に取っておき、戻したときに入れ直す
+const _DROP_KEY = id => `${STORAGE_KEYS.discardedItemsPrefix}${id}`
+function _dropItemsOf(id) {
+  const out = removeItemsAddedIn(id)
+  if (!out.length) return
+  try { localStorage.setItem(_DROP_KEY(id), JSON.stringify({ at: Date.now(), items: out })) } catch (_) {}
+}
+// 元に戻せる期間（24時間）を過ぎた取り置きは捨てる
+onMounted(() => {
+  try {
+    for (let i = localStorage.length - 1; i >= 0; i--) {
+      const k = localStorage.key(i)
+      if (!k?.startsWith(STORAGE_KEYS.discardedItemsPrefix)) continue
+      const at = JSON.parse(localStorage.getItem(k) || '{}').at ?? 0
+      if (Date.now() - at > 26 * 3600_000) localStorage.removeItem(k)
+    }
+  } catch (_) {}
+})
+function _bringItemsBack(id) {
+  try {
+    const raw = localStorage.getItem(_DROP_KEY(id))
+    if (!raw) return
+    localStorage.removeItem(_DROP_KEY(id))
+    restoreAddedItems(JSON.parse(raw).items)
+  } catch (_) {}
+}
+// 品目マスタの一括削除。先に完了していない棚卸・発注をサーバーで消し、消せたときだけ品目を消す
+// （品目だけ消えて、古い数量のまま再開・取り戻しができる状態を作らない）
+async function onClearMaster(p) {
+  if (!_allowed('item.admin')) return
+  const ids = await launcher.purgeUnfinished()
+  if (!ids) {
+    notify({ title: '品目の削除をやめました', body: `中断中・破棄した棚卸と発注を消せませんでした。\n通信を確認して、もう一度お試しください。（${launcher.error.value}）` })
+    return
+  }
+  emit('clearMaster', { ...p, purgedIds: ids })
+}
+const discardTarget = computed(() => (sheet.value && typeof sheet.value === 'object' ? sheet.value.discard : null))
+const discardKind   = computed(() => (discardTarget.value?.type === 'order' ? '発注' : '棚卸'))
 
+// ── 管理タブ ─────────────────────────────────────────────
+// 発注の設定（以前は「仕入れ」ページの中。入出庫の画面を記録だけにしたため管理タブへ）
+const { allItems, baseOf, unitOf, reorderHorizon } = useStockView()
+const { setReorderPoint, setOrderAssumptions } = useConfig()
+const showOrderBase = ref(false)
+const routinesOpen = ref(false), routineRun = ref(null), templatesOpen = ref(false), taskAdd = ref(null)
+// 追加の途中でチェック表を作りに行ったら、戻るときに打った中身ごと追加へ戻す（User 2026-11-10）
+let _ctBack = null
+function toTemplates(draft) { _ctBack = draft ? { ...taskAdd.value, draft } : null; taskAdd.value = null; templatesOpen.value = true }
+function fromTemplates(extra = null) {
+  templatesOpen.value = false
+  const back = _ctBack; _ctBack = null
+  if (extra?.template) { taskAdd.value = { template: extra.template }; return }
+  if (back || extra) taskAdd.value = { ...(back || {}), ...(extra || {}) }
+}
+// スタッフの管理（段 2-1・管理者だけ）。ホームのカードと参加申請のやることから開く（2026-10-14・管理から移した）
+const showStaff = staffPageOpen
+
+// ── 取り込む・書き出す・品目ファイル（User決定 2026-10-14）──
+const portRef = ref(null)
+const itemFileInput = ref(null)
+/** 品目が0件の画面の「ファイルからまとめて取込」: 管理へ移さず、その場でファイル選択を開く（押した操作の中で開く） */
+function pickItemFile() {
+  if (!_allowed('item.admin')) return
+  itemFileInput.value?.click()
+}
+function onItemFile(e) {
+  const f = e.target.files?.[0]
+  e.target.value = ''
+  if (!f) return
+  pendingImportFile.value = f
+  settingsSection.value = 'import'
+}
+const showReport = _showDashboard
+const showSettings = _showSettings
+const showHistory = _showHistory
+const showHidden = ref(false)
+// 履歴を開いたら、破棄して24時間以内の棚卸・発注を読み直す（「破棄」の行・User 2026-12-02）
+watch(showHistory, v => { if (v) launcher.loadDiscarded?.() })
+// 履歴の「棚卸・発注」で日を押した → 履歴を閉じて業務のその日へ
+function onHistoryDay(d) { showHistory.value = false; openJournalDay(d); goTab('calendar') }
+function onHomeGo(k) {
+  if (k === 'staff') showStaff.value = true
+  else if (k === 'import' || k === 'export') portRef.value?.open(k)
+  else if (k === 'report') { if (canSeeReport.value) showReport.value = true }
+  else if (k === 'settings') showSettings.value = true
+  else if (k === 'history') showHistory.value = true
+  else if (k === 'hidden') showHidden.value = true   // 品目整理の「非表示」（D-067）
+  else if (k === 'work') goTab('calendar')        // 業務・在庫は以前のタブ。メニューから重ねて開く（User決定 2026-11-28）
+  else if (k === 'inventory') goTab('sessions')
+  else goTab(k)
+}
+const orderBaseRows = computed(() => allItems.value.map(item => ({
+  item, category: config.categories?.[item] ?? '', ...baseOf(item),
+})))
+function openSchedule() {
+  if (!_allowed('orderSettings')) return
+  orderScheduleFocusId.value = null; showOrderSchedule.value = true
+}
+const historyTick = ref(0)
+const dashboardSnapshots = computed(() => { void historyTick.value; return getSnapshots() })
+
+// レポート：分析の月の棚卸から、その棚卸の詳細（品目一覧・参加者・変更履歴・レポート）へ
+function openSnapshot(snap) {
+  const id = snap?.sessionId
+  if (!id) return
+  const sess = launcher.sessions.value.find(x => x.id === id)
+  emit('viewSession', sess ?? { id, status: 'completed', type: 'stock', startedAt: snap.date, endedAt: snap.savedAt ?? null })
+}
+// レポート：単価が無くて金額が出ないとき、在庫タブの「要確認」（単価なしが並ぶ）へ
+function openPriceCheck() {
+  showReport.value = false
+  goTab('sessions')
+  stockRef.value?.showCheck?.()
+}
+function onDeleteOrphan(snap) {
+  const key = snap?.sessionId
+  if (!key) return
+  deleteSnapshotLocal(key)
+  deleteSnapshotFromD1(key)
+  historyTick.value++
+}
 async function onLogout() {
-  if (!confirm('ログアウトしますか？')) return
+  if (!await askConfirm({ title: 'ログアウトしますか？', ok: 'ログアウト' })) return
   await logout()
   emit('back')
 }
 
-function _formatDate(iso) {
-  if (!iso) return ''
-  const d = new Date(iso)
-  return d.toLocaleDateString('ja-JP', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
-}
-
-function _statusLabel(status) {
-  return status === 'completed' ? '完了' : '進行中'
-}
-
-function _statusClass(status) {
-  return status === 'completed' ? 'status-done' : 'status-active'
-}
-
-function _itemCount(session) {
-  if (session.id === props.liveSessionId && props.liveItemCount > 0) return props.liveItemCount
-  if (liveRoom.value?.isActive && session.id === liveRoom.value.sessionId && liveRoom.value.itemCount > 0) {
-    return liveRoom.value.itemCount
-  }
-  return session.itemCount
-}
+// 端末の戻る（nav.js）: 開いた順に1つずつ閉じる。名前のある層は再読み込みで開き直す
+// 業務はカレンダーの層。その日は上に積む別の層（`day:YYYY-MM-DD`・DayTimeline）で、戻るでカレンダーへ（D-070）
+useLayerWhile(() => tab.value !== 'home', () => closeSub(), { key: () => `sub:${tab.value}` })
+useLayerWhile(() => sheet.value, () => closeSheet())
+useLayerWhile(() => showOrderBase.value, () => { showOrderBase.value = false })
+const historyTab = ref('')
+const _restorers = [
+  registerRestorer('sub', a => {
+    const [t, pane, d] = a.split('/')
+    if (t === 'calendar') {
+      if (pane === 'list' && /^\d{4}-\d{2}-\d{2}$/.test(d || '')) openJournalDay(d)
+      else openJournalMonth()
+    }
+    if (['sessions', 'calendar'].includes(t)) goTab(t)
+  }),
+  registerRestorer('day', d => { if (tab.value === 'calendar' && /^\d{4}-\d{2}-\d{2}$/.test(d || '')) journalDayReq.value = d }),
+  registerRestorer('task', id => { if (id && taskById(id)) homeTask.value = id }),
+  registerRestorer('staff', () => { if (isAuthenticated.value && isAdmin.value) showStaff.value = true }),
+  registerRestorer('hidden', () => { showHidden.value = true }),
+  registerRestorer('report', () => { if (canSeeReport.value) showReport.value = true }),
+  registerRestorer('settings', () => { showSettings.value = true }),
+  registerRestorer('history', t => { historyTab.value = t; showHistory.value = true }),
+]
+onUnmounted(() => _restorers.forEach(off => off()))
+// 読み込みが済んだら、再読み込みの前に開いていた画面を開き直す
+watch(loading, v => { if (!v) nextTick(() => restoreLayers()) }, { immediate: true })
 </script>
 
 <template>
-  <div class="sessions-page">
+  <div class="home">
 
-    <!-- ヘッダー -->
-    <div class="sessions-header">
-      <button class="btn-back" @click="emit('back')">‹ 戻る</button>
-      <div class="sessions-title">
-        <div class="store-name">{{ storeName || '店舗' }}</div>
-        <div class="shop-code-badge">{{ shopCode }}</div>
-      </div>
-      <button class="btn-logout" @click="onLogout">ログアウト</button>
+    <LoadingSpinner v-if="loading" />
+
+    <!-- 下のタブはやめた（User決定 2026-11-28）。ホームはいつも下にあり、業務・在庫はその上に重なる画面 -->
+    <div class="home-panels">
+    <!-- ── トップ（ホーム）とやること（User決定 2026-10-07）── -->
+    <div v-if="!loading" class="home-panel top-panel">
+      <HomeTop
+        :covered="tab !== 'home' || showReport || showSettings || showHistory || showHidden"
+        :active-session="activeSession"
+        :active-order-session="activeOrderSession"
+        :is-order-day="todayOrder.isDay"
+        :order-deadline="todayOrder.deadline"
+        :reorder-count="stockRef?.reorderCount ?? 0"
+        :starting-kind="startingKind"
+        :live="liveFor(liveRoom, activeSession)"
+        :live-order="liveFor(launcher.liveOrderRoom.value, activeOrderSession)"
+        :first-run="!loading && !hasOwnList && !activeSession"
+        @first-import="pickItemFile"
+        @first-count="startStockEmpty"
+        @go="onHomeGo"
+        @stock="openStockSheet"
+        @order="openOrderSheet"
+        @resume="resume"
+        @add="taskAdd = {}"
+        @open-calendar="openJournalCalendar"
+        @open-item="openHomeItem"
+      />
     </div>
 
-    <!-- タブバー -->
-    <div class="tab-bar">
-      <button :class="['tab-btn', { active: activeTab === 'sessions' }]" @click="activeTab = 'sessions'">
-        セッション
-        <span v-if="inProgressSessions.length > 0" class="tab-badge">{{ inProgressSessions.length }}</span>
-      </button>
-      <button :class="['tab-btn', { active: activeTab === 'dashboard' }]" @click="activeTab = 'dashboard'">
-        ダッシュボード
-      </button>
-    </div>
-
-    <!-- スライドパネル -->
-    <div
-      class="tab-panels-wrapper"
-      @touchstart.passive="swipe.onTouchStart"
-      @touchmove.passive="swipe.onTouchMove"
-      @touchend.passive="swipe.onTouchEnd"
-    >
-      <div v-if="loading" class="loading-msg">読み込み中...</div>
-      <div v-else class="tab-panels-track" :style="trackStyle">
-
-        <!-- セッションパネル -->
-        <div class="tab-panel">
-          <div v-if="error" class="msg-error">{{ error }}</div>
-
-          <!-- データ管理（品目マスタ＋過去データ取込／書き出し）。カード全体タップで管理へ -->
-          <div class="master-card pulse" @click="emit('openMaster')">
-            <div class="master-head">
-              <span class="master-title">🗂 データ管理</span>
-              <span v-if="itemCount > 0 && !config.isCustom" class="master-sample">サンプル</span>
-              <span class="master-open">管理 →</span>
-            </div>
-            <template v-if="itemCount > 0">
-              <div class="master-detail">
-                <div class="md-row">
-                  <span class="md-k">最終更新</span>
-                  <span class="md-v">{{ listSavedLabel || '—' }}</span>
-                </div>
-                <div class="md-row">
-                  <span class="md-k">品目数</span>
-                  <span class="md-v">全 <b>{{ itemCount }}</b> ・ 表示中 <b>{{ activeItemCount }}</b><span v-if="hiddenCount > 0" class="md-sub">（非表示 {{ hiddenCount }}）</span></span>
-                </div>
-                <div class="md-row">
-                  <span class="md-k">分類</span>
-                  <span class="md-v md-axes">
-                    <template v-for="(name, i) in axisSlots" :key="i">
-                      <span v-if="name" class="md-chip">{{ name }}</span>
-                      <span v-else class="md-slot" title="未登録の分類枠"></span>
-                    </template>
-                  </span>
-                </div>
-              </div>
-            </template>
-            <template v-else>
-              <div class="master-empty">まだ品目がありません。タップして取込むか、下の「棚卸を開始」で数えながら追加できます。</div>
-            </template>
-          </div>
-
-          <!-- ヒーロー: 進行中があれば LIVE 再開、なければ開始 -->
-          <div v-if="activeSession" class="hero-live">
-            <div class="hero-live-head">
-              <span class="hero-live-title">進行中の棚卸</span>
-              <button class="hero-live-discard" :disabled="deletingId === activeSession.id" @click="onDelete(activeSession)">破棄</button>
-            </div>
-
-            <!-- 開始時刻・経過 -->
-            <div class="hl-row hl-times">
-              <span class="hl-label">開始</span>
-              <span class="hl-value">{{ _formatDate(activeSession.startedAt) }}</span>
-              <span class="hl-elapsed">経過 {{ _formatElapsed(activeSession.startedAt) }}</span>
-            </div>
-
-            <!-- ルーム状態 -->
-            <div class="hl-row hl-room">
-              <template v-if="isRoomConnected">
-                <span class="room-badge online">🟢 ルーム接続中</span>
-                <span class="room-people">{{ liveStatus.clientCount }}人が参加中</span>
-              </template>
-              <template v-else-if="liveStatus && liveStatus.roomExists">
-                <span class="room-badge idle">🟡 ルーム保持中</span>
-                <span class="room-people">接続中の端末はありません</span>
-              </template>
-              <template v-else>
-                <span class="room-badge off">⚪ ルーム未接続</span>
-                <span class="room-people">オフライン（端末内に保存済み）</span>
-              </template>
-            </div>
-
-            <!-- 参加者 -->
-            <div v-if="liveStatus?.participants?.length" class="hl-people">
-              <span
-                v-for="(p, i) in liveStatus.participants"
-                :key="i"
-                class="person-chip"
-                :class="{ host: p.isHost, done: p.isDone }"
-              >
-                <span v-if="p.isHost" class="person-crown">👑</span>{{ p.name }}<span v-if="p.isDone" class="person-check">✓</span>
-              </span>
-            </div>
-
-            <!-- 品目進捗 -->
-            <div class="hl-progress">
-              <div class="hl-prog-text">
-                <span class="hl-prog-count">{{ liveItemCount }}</span><span
-                  v-if="liveTotalItems" class="hl-prog-total"> / {{ liveTotalItems }} 品目</span><span
-                  v-else class="hl-prog-total"> 品目入力済み</span>
-                <span v-if="liveProgressPct != null" class="hl-prog-pct">{{ liveProgressPct }}%</span>
-              </div>
-              <div v-if="liveProgressPct != null" class="hl-prog-bar">
-                <div class="hl-prog-fill" :style="{ width: liveProgressPct + '%' }"></div>
-              </div>
-            </div>
-
-            <button class="hero-live-resume" @click="onResume(activeSession)">再開する →</button>
-          </div>
-
-          <button v-else class="hero-start" :disabled="startingKind === 'stock'" @click="onStartNew">
-            <div class="hero-start-icon">👥</div>
-            <div class="hero-start-text">
-              <div class="hero-start-title">{{ startingKind === 'stock' ? '開始中...' : '棚卸を開始' }}</div>
-              <div class="hero-start-sub">みんなで一緒に、その場で記録</div>
-            </div>
-            <div class="hero-start-arrow">→</div>
-          </button>
-
-          <!-- 在庫確認・入出庫の記録（専用ページ：在庫/入庫/出庫の3タブ） -->
-          <div class="move-wrap">
-            <button class="move-start" :class="{ 'has-draft': hasMovementDraft }" @click="emit('openMovement')">
-              <div class="move-start-icon">📥</div>
-              <div class="move-start-text">
-                <div class="move-start-title">
-                  在庫・入出庫
-                  <span v-if="hasMovementDraft" class="move-draft-badge">未記録 {{ movementDraftCount }}</span>
-                  <span v-if="unreflectedInboundCount > 0" class="move-inbound-badge">🧾 未反映の入庫 {{ unreflectedInboundCount }}</span>
-                </div>
-                <div class="move-start-sub">
-                  {{ moveCardSub }}
-                </div>
-              </div>
-              <div class="move-start-arrow">→</div>
-            </button>
-            <button
-              v-if="hasMovementDraft"
-              class="move-discard"
-              @click.stop="onDiscardMovementDraft"
-              title="未記録の入力を破棄"
-            >破棄</button>
-          </div>
-
-          <!-- 発注確認（淡いオレンジ）── 棚卸とは別のセッション -->
-          <div v-if="activeOrderSession" class="order-live">
-            <div class="order-live-top">
-              <span class="order-live-badge">🧾 進行中の発注</span>
-              <button class="order-live-discard" :disabled="deletingId === activeOrderSession.id" @click="onDelete(activeOrderSession)">破棄</button>
-            </div>
-            <div class="order-live-row">
-              <span class="hl-label">開始</span>
-              <span class="hl-value">{{ _formatDate(activeOrderSession.startedAt) }}</span>
-              <span class="hl-elapsed">経過 {{ _formatElapsed(activeOrderSession.startedAt) }}</span>
-            </div>
-
-            <!-- ルーム状態（棚卸カードと同じ） -->
-            <div class="order-live-row hl-room">
-              <template v-if="isOrderRoomConnected">
-                <span class="room-badge online">🟢 ルーム接続中</span>
-                <span class="room-people">{{ orderLiveStatus.clientCount }}人が参加中</span>
-              </template>
-              <template v-else-if="orderLiveStatus && orderLiveStatus.roomExists">
-                <span class="room-badge idle">🟡 ルーム保持中</span>
-                <span class="room-people">接続中の端末はありません</span>
-              </template>
-              <template v-else>
-                <span class="room-badge off">⚪ ルーム未接続</span>
-                <span class="room-people">オフライン（端末内に保存済み）</span>
-              </template>
-            </div>
-
-            <!-- 参加者 -->
-            <div v-if="orderLiveStatus?.participants?.length" class="hl-people">
-              <span
-                v-for="(p, i) in orderLiveStatus.participants" :key="i"
-                class="person-chip" :class="{ host: p.isHost, done: p.isDone }"
-              >
-                <span v-if="p.isHost" class="person-crown">👑</span>{{ p.name }}<span v-if="p.isDone" class="person-check">✓</span>
-              </span>
-            </div>
-
-            <!-- 品目進捗（棚卸カードと統一）-->
-            <div class="hl-progress">
-              <div class="hl-prog-text">
-                <span class="hl-prog-count">{{ orderItemCount }}</span><span
-                  v-if="orderTotalItems" class="hl-prog-total"> / {{ orderTotalItems }} 品目</span><span
-                  v-else class="hl-prog-total"> 品目入力済み</span>
-                <span v-if="orderProgressPct != null" class="hl-prog-pct">{{ orderProgressPct }}%</span>
-              </div>
-              <div v-if="orderProgressPct != null" class="hl-prog-bar">
-                <div class="hl-prog-fill" :style="{ width: orderProgressPct + '%' }"></div>
-              </div>
-            </div>
-
-            <button class="order-live-resume" @click="onResume(activeOrderSession)">発注を再開する →</button>
-          </div>
-          <button v-else class="order-start" :class="{ disabled: itemCount === 0 }" :disabled="startingKind === 'order' || itemCount === 0" @click="onStartOrder">
-            <div class="order-start-icon">🧾</div>
-            <div class="order-start-text">
-              <div class="order-start-title">{{ startingKind === 'order' ? '開始中...' : '発注確認を開始' }}</div>
-              <div class="order-start-sub">{{ itemCount === 0 ? '先に品目マスタを登録してください' : '仕入先ごとに、発注をまとめて記録' }}</div>
-            </div>
-            <div class="order-start-arrow">→</div>
-          </button>
-
-          <!-- 発注スケジュール（頻度・締切）。未設定なら設定を促す -->
-          <button v-if="!activeOrderSession && itemCount > 0" class="order-sched" type="button" @click="showScheduleModal = true">
-            <span class="order-sched-ico">🗓</span>
-            <span class="order-sched-text">
-              <template v-if="hasSched">
-                <span class="order-sched-summary">
-                  {{ schedSummary }}
-                  <span v-if="schedDeadline.has" :class="['order-sched-dl', { past: schedDeadline.past }]">・{{ schedDeadline.label }}</span>
-                </span>
-                <span v-if="schedTodayCtx" class="order-sched-ctx">{{ schedTodayCtx }}</span>
-              </template>
-              <template v-else>
-                <span class="order-sched-summary">発注スケジュールを設定</span>
-                <span class="order-sched-ctx">発注する曜日・締切を登録（任意）</span>
-              </template>
-            </span>
-            <span class="order-sched-edit">{{ hasSched ? '変更' : '設定' }}</span>
-          </button>
-
-          <!-- レガシー: 古い未完了セッション（整理用） -->
-          <template v-if="otherActiveSessions.length > 0">
-            <div class="section-title">その他の未完了（古い）</div>
-            <div
-              v-for="s in otherActiveSessions"
-              :key="s.id"
-              class="session-card"
-            >
-              <div class="session-main">
-                <span class="session-status status-active">進行中</span>
-                <span class="session-date">開始: {{ _formatDate(s.startedAt) }}</span>
-                <button class="btn-delete" :disabled="deletingId === s.id" @click.stop="onDelete(s)" title="削除">🗑</button>
-              </div>
-              <div class="session-sub">
-                <span class="session-count">{{ _itemCount(s) }}品目入力済み</span>
-              </div>
-              <button class="btn btn-primary session-resume-btn" @click="onResume(s)">再開する</button>
+    <!-- ── 在庫・業務: ホームの上に重なる画面。戻るは「‹ ホーム」・端末の戻る（右へ引いて戻るはやめた・User決定 2026-12-04）── -->
+    <section
+      v-show="!loading && tab === 'sessions'" :class="['sub', { leaving: leavingSub === 'sessions' }]" aria-label="品目・在庫">
+      <header class="sub-h"><button type="button" class="sub-back" @click="closeSub">‹ ホーム</button><b>品目・在庫</b><span class="sub-sp" aria-hidden="true"></span></header>
+      <div class="sub-body">
+        <StockPage
+          ref="stockRef"
+          embedded
+          :stocktake-open="!!activeSession"
+          @open-master="pickItemFile"
+          @start-session="startStockEmpty"
+        >
+          <template #top="{ empty }">
+            <div class="home-top">
+              <div v-if="error" class="home-err">{{ error }}</div>
             </div>
           </template>
-
-        </div>
-
-        <!-- ダッシュボードパネル -->
-        <div class="tab-panel">
-
-          <!-- 履歴カレンダー（日付を選ぶ → その日の棚卸/発注を見る） -->
-          <div class="section-title">📅 履歴</div>
-          <div class="wx-bar">
-            <template v-if="weatherState.loc">
-              <span class="wx-loc">🌤 天気表示中{{ weatherState.loading ? '（更新中…）' : '' }}</span>
-              <span class="wx-coord">📍 {{ weatherState.loc.name || `${weatherState.loc.lat}, ${weatherState.loc.lon}` }}</span>
-              <button class="wx-btn" :disabled="weatherBusy || weatherState.loading" @click="onEnableWeather">現在地で更新</button>
-            </template>
-            <template v-else>
-              <span class="wx-hint">天気・気温・降水をカレンダーに表示できます</span>
-              <button class="wx-btn primary" :disabled="weatherBusy" @click="onEnableWeather">{{ weatherBusy ? '取得中…' : '📍 現在地で天気を表示' }}</button>
-            </template>
-            <span v-if="weatherState.error" class="wx-err">{{ weatherState.error }}</span>
-          </div>
-          <HistoryCalendar
-            :sessions="visibleCompletedSessions"
-            :weather="weatherState.weather"
-            @view-session="s => emit('viewSession', s)"
-            @delete-session="onDelete"
-          />
-          <div v-if="!isPro() && hiddenByPlanCount > 0" class="plan-limit-notice">
-            <span class="plan-limit-icon">🔒</span>
-            <span class="plan-limit-text">過去 {{ hiddenByPlanCount }}件の履歴はPROプランで閲覧できます</span>
-            <button class="plan-limit-link" @click="emit('openUpgrade', `無料プランで閲覧できるのは直近${FREE_HISTORY_COUNT}回の棚卸のみです`)">アップグレード</button>
-          </div>
-
-          <div class="section-title" style="margin-top:24px">📊 分析</div>
-          <div class="dashboard-card" @click="showDashboard = true">
-            <div class="dashboard-card-icon">📊</div>
-            <div class="dashboard-card-body">
-              <div class="dashboard-card-title">在庫分析</div>
-              <div class="dashboard-card-desc">在庫金額・前回差・ABC分析・棚卸メタ</div>
-            </div>
-            <span class="dashboard-card-arrow">›</span>
-          </div>
-
-          <div class="section-title" style="margin-top:16px">⚙️ 設定</div>
-          <div class="dashboard-card" @click="settingsSection = 'general'">
-            <div class="dashboard-card-icon">⚙️</div>
-            <div class="dashboard-card-body">
-              <div class="dashboard-card-title">各種設定</div>
-              <div class="dashboard-card-desc">端末名・プッシュ通知・アプリ情報</div>
-            </div>
-            <span class="dashboard-card-arrow">›</span>
-          </div>
-
-          <div class="section-title" style="margin-top:16px">❓ ヘルプ</div>
-          <div class="dashboard-card dashboard-card-disabled">
-            <div class="dashboard-card-icon">📖</div>
-            <div class="dashboard-card-body">
-              <div class="dashboard-card-title">使い方ガイド</div>
-              <div class="dashboard-card-desc">操作マニュアルを準備中</div>
-            </div>
-            <span class="coming-badge">準備中</span>
-          </div>
-
-        </div>
-
+        </StockPage>
       </div>
-    </div>
+    </section>
 
-    <ManagerDashboard v-if="showDashboard" :snapshots="dashboardSnapshots" @close="showDashboard = false" />
+    <!-- 業務（やること・予定・記録。以前の日誌・カレンダー） -->
+    <section
+      v-if="!loading && tab === 'calendar'" :class="['sub', { leaving: leavingSub === 'calendar' }]" aria-label="業務">
+      <header class="sub-h"><button type="button" class="sub-back" @click="closeSub">‹ ホーム</button><b>業務</b><span class="sub-sp" aria-hidden="true"></span></header>
+      <div class="sub-body">
+        <JournalPage
+          :active-session="activeSession"
+          :active-order-session="activeOrderSession"
+          :stock-count="_itemCount(activeSession)"
+          :order-count="_itemCount(activeOrderSession)"
+          @view-session="s => emit('viewSession', s)"
+          @open-upgrade="r => emit('openUpgrade', r)"
+          @resume="resume"
+          @receive-order="receiveOrder"
+        />
+      </div>
+    </section>
 
-    <OrderScheduleModal v-if="showScheduleModal" @close="showScheduleModal = false" />
+    <!-- ── レポート（在庫分析）。ホームのショートカットから重ねて開く（User決定 2026-11-27・以前はタブ）── -->
+    <ManagerDashboard
+      v-if="!loading && showReport && canSeeReport"
+      :snapshots="dashboardSnapshots"
+      :sessions="loading || error ? null : launcher.sessions.value"
+      @close="showReport = false"
+      @delete-orphan="onDeleteOrphan"
+      @view-snapshot="openSnapshot"
+      @fix-prices="openPriceCheck"
+    />
 
-    <!-- 開始バナー: 使用する品目リストを確認 -->
-    <div v-if="showStartModal" class="start-overlay" @click.self="showStartModal = false">
-      <div class="start-sheet">
-        <div class="start-handle"></div>
+    <HideManagePage v-if="!loading && showHidden" @close="showHidden = false" />
 
-        <!-- カスタムリスト -->
-        <template v-if="config.isCustom">
-          <div class="start-icon ok">✓</div>
-          <div class="start-title">この品目リストで開始します</div>
-          <div class="start-listbox">
-            <span class="start-count">{{ itemCount }}件</span>
-            <span v-if="listSavedLabel" class="start-date">最終更新：{{ listSavedLabel }}</span>
-          </div>
-          <button class="start-btn primary" :disabled="startingKind === 'stock'" @click="confirmStart">このまま開始</button>
-          <button class="start-btn ghost" @click="onImportList">最新リストに更新</button>
+    <!-- ── 履歴（棚卸・発注／入出庫／済んだ業務）。メニューから重ねて開く（User決定 2026-11-29）── -->
+    <HistoryHub
+      v-if="!loading && showHistory"
+      :initial-tab="historyTab"
+      :discarded="discarded"
+      :discard-remain="discardRemain"
+      @restore="d => { showHistory = false; restoreAndResume(d) }"
+      @close="showHistory = false"
+      @pick-day="onHistoryDay"
+      @view-session="s => emit('viewSession', s)"
+      @open-upgrade="r => emit('openUpgrade', r)"
+      @refresh="emit('calendarShown')"
+    />
+
+    <!-- ── 設定（データ管理を統合）。ホームのショートカットから重ねて開く（User決定 2026-11-27・以前はタブ）── -->
+    <SettingsPage v-if="!loading && showSettings" @close="showSettings = false">
+    <MasterManagePage
+      embedded
+      :unfinished-count="launcher.inProgressSessions.value.length + discarded.length"
+      @clear-master="onClearMaster"
+    >
+      <template #extra>
+        <div class="manage">
+          <SettingsList part="top" @schedule="openSchedule" @order-base="_allowed('orderSettings') && (showOrderBase = true)" @routines="routinesOpen = true" @templates="templatesOpen = true" />
+        </div>
+      </template>
+      <template #bottom>
+        <div class="manage">
+          <SettingsList part="bottom" @feedback="emit('openFeedback')" />
+          <template v-if="otherActiveSessions.length">
+            <div class="m-h">その他の未完了（古い）</div>
+            <div v-for="s in otherActiveSessions" :key="s.id" class="m-old">
+              <span>{{ _hm(s.startedAt) }} 開始 ・ {{ _itemCount(s) }}品目</span>
+              <button type="button" class="m-old-btn" @click="resume(s)">再開</button>
+              <button v-if="canDiscardSession(s)" type="button" class="m-old-btn ng" :disabled="deletingId === s.id" @click="askDiscard(s)">破棄</button>
+            </div>
+          </template>
+          <p v-if="isAuthenticated" class="m-who">ログイン中：{{ currentStaff ? `${currentStaff.name}（${ROLE_LABELS[currentStaff.role]}）` : `${ownerName || 'オーナー'}（オーナー）` }}</p>
+          <p v-if="isAuthenticated && currentStaff" class="m-who-note">アプリを開いている時間は、管理者から見えます</p>
+          <button v-if="isAuthenticated" class="m-logout" type="button" @click="onLogout">ログアウト</button>
+        </div>
+      </template>
+    </MasterManagePage>
+    </SettingsPage>
+    <StaffPage v-if="showStaff" @close="showStaff = false" />
+    <!-- 取り込む・書き出す（ホームのカードから。管理から移した・2026-10-14） -->
+    <DataPort ref="portRef" />
+    <!-- 品目リストのファイル選択（品目が0件の画面から、その場で開く） -->
+    <input
+      ref="itemFileInput" type="file" class="item-file-input" hidden
+      accept=".csv,.txt,.pdf,.xlsx,.xls,text/csv,text/comma-separated-values,text/plain,application/pdf,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel"
+      @change="onItemFile"
+    />
+    <Teleport to="body">
+      <Transition name="toast">
+        <div v-if="denyNote" class="toast" data-type="warning" role="status">{{ denyNote }}</div>
+      </Transition>
+    </Teleport>
+
+    </div><!-- /.home-panels -->
+    <PinChangeSheet v-if="pinPrompt" mode="upgrade" @close="laterPin" />
+
+
+    <OrderScheduleModal v-if="showOrderSchedule" @close="showOrderSchedule = false" />
+    <!-- 業務: ルーティンの一覧とチェック表（設定から・User決定 2026-11-07） -->
+    <ChecklistsPage v-if="routinesOpen" @close="routinesOpen = false" @edit="cl => taskAdd = { editOf: cl }" @open-run="x => routineRun = x" @add="routinesOpen = false; taskAdd = {}" />
+    <ChecklistRunSheet v-if="routineRun" :cl="routineRun.cl" :date="routineRun.date" :slot="routineRun.slot || ''" @close="routineRun = null" />
+    <ChecklistTemplatesPage v-if="templatesOpen" @close="fromTemplates()" @use-checklist="t => fromTemplates({ checklist: t })" @use-template="t => fromTemplates({ template: t })" />
+    <TaskDetailPage v-if="homeTask" :key="homeTask" :task-id="homeTask" @close="homeTask = null" />
+    <ProgressSheet v-if="homeProg" :task="homeProg" @close="homeProg = null" @edit="x => { homeProg = null; taskAdd = { editTaskOf: x } }" />
+    <TaskAddSheet v-if="taskAdd" :checklist="taskAdd.checklist || null" :template="taskAdd.template || null" :draft="taskAdd.draft || null" :edit-of="taskAdd.editOf || null" :edit-task-of="taskAdd.editTaskOf || null" @close="taskAdd = null" @templates="toTemplates" />
+    <OrderBaseModal
+      v-if="showOrderBase"
+      :rows="orderBaseRows"
+      :unit-of="unitOf"
+      :assumptions="config.orderAssumptions ?? null"
+      :interval-days="reorderHorizon"
+      @save-assumptions="setOrderAssumptions"
+      @set-reorder="(item, v) => setReorderPoint(item, v)"
+      @close="showOrderBase = false"
+    />
+
+
+    <!-- ── 棚卸の開始シート ── -->
+    <div v-if="sheet === 'stock'" class="sh-bg pt-fade" @click.self="closeSheet">
+      <div class="sh pt-sheet" role="dialog" aria-modal="true" aria-label="棚卸を始める">
+        <div class="sh-handle"></div>
+        <!-- 中断中の棚卸がある：新しく始めずに再開を勧める（同時に1つ） -->
+        <template v-if="activeSession">
+          <div class="sh-t">中断中の棚卸があります</div>
+          <div class="sh-s">{{ _hm(activeSession.startedAt) }} 開始 ・ {{ _itemCount(activeSession) }}品目入力済み</div>
+          <button class="bb stock" type="button" @click="resume(activeSession)">▶︎<span>続きから再開</span></button>
+          <div class="note">やめる場合は、棚卸の画面のごみ箱から破棄できます（始めた人と管理者だけ）。</div>
         </template>
-
-        <!-- 未設定（品目ゼロ） -->
-        <template v-else-if="itemCount === 0">
-          <div class="start-icon warn">📋</div>
-          <div class="start-title">品目リストが未設定です</div>
-          <div class="start-desc">
-            実際の棚卸を始める前に、お店の品目リストをインポートしてください。<br>
-            まず動作を確認したい場合は、下の「サンプルで試す（練習）」で試せます。
-          </div>
-          <button class="start-btn primary" @click="onImportList">品目リストをインポート</button>
+        <!-- 同じ日の2回目 -->
+        <template v-else-if="sameDay">
+          <div class="sh-t">今日はもう棚卸をしています</div>
+          <div class="sh-s">{{ _hm(sameDay.startedAt) }} 開始 ・ 完了済み</div>
+          <div class="note blue">たいていは続きか数え直しです。続きから開くと、数量・変更履歴・時間がそのまま残ります。</div>
+          <button class="bb stock" type="button" @click="resumeSameDay">↩︎<span>続きから開く<small>今日の棚卸を直す</small></span></button>
+          <button class="bb" type="button" :disabled="startingKind === 'stock'" @click="startStock({ force: true })">＋<span>別の棚卸として新しく始める<small>本当に2回数える日だけ</small></span></button>
         </template>
-
-        <!-- サンプルデータ読み込み済み -->
+        <!-- 品目がまだ無い（サンプルのまま） -->
+        <template v-else-if="!hasOwnList">
+          <div class="sh-t">品目がまだありません</div>
+          <div class="sh-s">数えながら、その場で品目を登録できます。</div>
+          <button class="bb stock" type="button" :disabled="startingKind === 'stock'" @click="startStockEmpty"><LineIcon name="users" /><span>数えながら登録して始める</span></button>
+          <button class="bb" type="button" @click="closeSheet(); pickItemFile()"><LineIcon name="file" /><span>ファイルから品目を取り込む</span></button>
+        </template>
         <template v-else>
-          <div class="start-icon warn">⚠️</div>
-          <div class="start-title">サンプルデータで試します</div>
-          <div class="start-desc">
-            品目名に【テスト】が付いた仮データです。<br>
-            実際の棚卸ではお店の品目リストをインポートしてください。
-          </div>
-          <div class="start-listbox warn">
-            <span class="start-count">{{ itemCount }}件</span>
-            <span class="start-date">サンプル</span>
-          </div>
-          <button class="start-btn primary" @click="onImportList">品目リストをインポート</button>
-          <button class="start-btn ghost-weak" :disabled="startingKind === 'stock'" @click="confirmStart">このままサンプルで開始</button>
+          <div class="sh-t">棚卸を始める</div>
+          <div class="sh-s">数えた数が、今の在庫として確定します。</div>
+          <div class="info"><div>前回<b>{{ lastStock || 'まだありません' }}</b></div><div>数える品目<b>{{ itemCount }}</b></div></div>
+          <button class="bb stock" type="button" :disabled="startingKind === 'stock'" @click="startStock()"><LineIcon name="user" /><span>ひとりで始める<small>この端末だけで数える</small></span></button>
+          <button class="bb stock-soft" type="button" :disabled="startingKind === 'stock'" @click="startStock({ room: true })"><LineIcon name="users" /><span>招待して始める<small>QRを出して、スタッフのスマホをつなぐ</small></span></button>
+          <!-- 破棄して24時間以内の棚卸は、ここから元に戻して続きから始める（ホームの上に帯を出さない・User決定 2026-10-04） -->
+          <button
+            v-for="d in discardedStock" :key="d.id" class="bb restore" type="button"
+            :disabled="restoringId === d.id" @click="restoreAndResume(d)"
+          >↩︎<span>{{ restoringId === d.id ? '戻しています…' : `破棄した棚卸を元に戻して始める（${discardRemain(d)}）` }}<small>{{ d.itemCount }}品目 ・ {{ _hm(d.startedAt) }} 開始</small></span></button>
         </template>
-
-        <!-- その他の開始方法（常時） -->
-        <div class="start-alt">
-          <div class="start-alt-divider"><span>その他の開始方法</span></div>
-          <button class="start-alt-btn" :disabled="startingKind === 'stock'" @click="onStartEmpty">
-            <span class="start-alt-ico">➕</span>
-            <span class="start-alt-body">
-              <span class="start-alt-title">空のリストで開始</span>
-              <span class="start-alt-sub">棚卸しながら品目を追加していく</span>
-            </span>
-          </button>
-          <button class="start-alt-btn" @click="onStartPractice">
-            <span class="start-alt-ico">🎯</span>
-            <span class="start-alt-body">
-              <span class="start-alt-title">サンプルで試す（練習モード）</span>
-              <span class="start-alt-sub">テスト用リストで操作を試す・履歴には残りません</span>
-            </span>
-          </button>
-        </div>
-
-        <button class="start-cancel" @click="showStartModal = false">キャンセル</button>
+        <div v-if="error" class="home-err">{{ error }}</div>
       </div>
     </div>
 
+    <!-- ── 発注の開始シート ── -->
+    <div v-if="sheet === 'order'" class="sh-bg pt-fade" @click.self="closeSheet">
+      <div class="sh pt-sheet" role="dialog" aria-modal="true" aria-label="発注を始める">
+        <div class="sh-handle"></div>
+        <template v-if="activeOrderSession">
+          <div class="sh-t">中断中の発注があります</div>
+          <div class="sh-s">{{ _hm(activeOrderSession.startedAt) }} 開始 ・ {{ _itemCount(activeOrderSession) }}品目</div>
+          <button class="bb order" type="button" @click="resume(activeOrderSession)">▶︎<span>続きから再開</span></button>
+          <div class="note">やめる場合は、発注の画面のごみ箱から破棄できます（始めた人と管理者だけ）。</div>
+        </template>
+        <template v-else>
+          <div class="sh-t">発注を始める</div>
+          <!-- 発注は確認・記録まで（仕入先へ送らない）。誤解すると実害が出るので、ここで1回はっきり言う -->
+          <div class="note orange"><LineIcon name="note" /> <b>このアプリは発注内容の確認と記録までです。</b>仕入先へは送信されません。完了後に CSV やコピーで共有できます。</div>
+          <div class="info">
+            <div>要補充<b class="warn">{{ stockRef?.reorderCount ?? 0 }}品目</b></div>
+            <div>今日の発注日<b>{{ todaySchedules.length ? todaySchedules.join('・') : 'なし' }}</b></div>
+          </div>
+          <button class="bb order" type="button" :disabled="startingKind === 'order'" @click="startOrder()"><LineIcon name="receipt" /><span>ひとりで始める</span></button>
+          <button class="bb order-soft" type="button" :disabled="startingKind === 'order'" @click="startOrder({ room: true })"><LineIcon name="users" /><span>招待して発注する<small>QRを出して、スタッフのスマホをつなぐ</small></span></button>
+          <button
+            v-for="d in discardedOrder" :key="d.id" class="bb restore" type="button"
+            :disabled="restoringId === d.id" @click="restoreAndResume(d)"
+          >↩︎<span>{{ restoringId === d.id ? '戻しています…' : `破棄した発注を元に戻して始める（${discardRemain(d)}）` }}<small>{{ d.itemCount }}品目 ・ {{ _hm(d.startedAt) }} 開始</small></span></button>
+        </template>
+        <div v-if="error" class="home-err">{{ error }}</div>
+      </div>
+    </div>
+
+    <!-- ── 破棄の確認 ── -->
+    <div v-if="discardTarget" class="sh-bg pt-fade" @click.self="closeSheet">
+      <div class="sh pt-sheet" role="alertdialog" aria-modal="true" :aria-label="`${discardKind}を破棄`">
+        <div class="sh-handle"></div>
+        <div class="sh-t ng">この{{ discardKind }}を破棄しますか？</div>
+        <div class="note red">
+          <b>入力済みの {{ _itemCount(discardTarget) }}品目</b>と変更履歴を破棄します。履歴カレンダーには残りません。<br>
+          <b>24時間以内なら、ホームの「{{ discardKind }}」のボタンから元に戻して始められます。</b>過ぎると完全に消えます。
+        </div>
+        <div class="note blue">あとで続けるだけなら、破棄せずにそのまま置いておけます（「再開」で続きから）。</div>
+        <div class="two">
+          <button class="btn" type="button" @click="closeSheet">やめる</button>
+          <button class="btn ng" type="button" :disabled="deletingId === discardTarget.id" @click="confirmDiscard">破棄する</button>
+        </div>
+      </div>
+    </div>
   </div>
 </template>
 
 <style scoped>
-.sessions-page {
-  height: 100dvh;
-  background: var(--bg-secondary, #f8fafc);
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-}
-
-.sessions-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 16px 16px 12px;
-  background: white;
-  border-bottom: 1px solid #e2e8f0;
-  flex-shrink: 0;
-}
-
-.btn-back {
-  background: none;
-  border: none;
-  font-size: 18px;
-  color: var(--primary, var(--primary-bright));
-  cursor: pointer;
-  padding: 4px 8px;
-  transition: opacity 0.12s;
-  -webkit-tap-highlight-color: transparent;
-}
-.btn-back:active { opacity: 0.5; }
-
-.sessions-title { text-align: center; }
-
-.store-name {
-  font-size: 15px;
-  font-weight: 700;
-  color: var(--text-primary, #1e293b);
-}
-
-.shop-code-badge {
-  font-size: 11px;
-  color: var(--text-muted, #64748b);
-  font-family: monospace;
-  letter-spacing: 0.1em;
-}
-
-.btn-logout {
-  background: none;
-  border: none;
-  font-size: 12px;
-  color: #ef4444;
-  cursor: pointer;
-  padding: 4px 6px;
-  transition: opacity 0.12s;
-  -webkit-tap-highlight-color: transparent;
-}
-.btn-logout:active { opacity: 0.5; }
-
-/* タブバー */
-.tab-bar {
-  display: flex;
-  background: white;
-  border-bottom: 1px solid #e2e8f0;
-  flex-shrink: 0;
-}
-
-.tab-btn {
-  flex: 1;
-  padding: 12px 8px;
-  background: none;
-  border: none;
-  font-size: 14px;
-  font-weight: 500;
-  color: var(--text-muted, #64748b);
-  cursor: pointer;
-  border-bottom: 2px solid transparent;
-  transition: color 0.2s, border-color 0.2s, transform 0.1s;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  -webkit-tap-highlight-color: transparent;
-}
-
-.tab-btn.active {
-  color: var(--primary, var(--primary-bright));
-  border-bottom-color: var(--primary, var(--primary-bright));
-  font-weight: 600;
-}
-
-.tab-btn:active { transform: scale(0.95); }
-
-.tab-badge {
-  background: var(--primary-bright);
-  color: white;
-  font-size: 10px;
-  font-weight: 700;
-  padding: 1px 6px;
-  border-radius: 10px;
-  line-height: 1.6;
-}
-
-.tab-badge-gray { background: #94a3b8; }
-
-/* スライドパネル */
-.tab-panels-wrapper {
-  flex: 1;
-  overflow: hidden;
-  min-height: 0;
-  position: relative;
-}
-
-.tab-panels-track {
-  position: absolute;
-  top: 0;
-  left: 0;
-  display: flex;
-  width: 200%;
-  height: 100%;
-  will-change: transform;
-}
-
-.tab-panel {
-  width: 50%;
-  height: 100%;
-  overflow-y: auto;
-  padding: 16px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  touch-action: pan-y;
-  box-sizing: border-box;
-  -webkit-overflow-scrolling: touch;
-}
-
-.wx-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
-.wx-hint, .wx-loc { font-size: 12px; color: #64748b; font-weight: 600; }
-.wx-coord { font-size: 11px; color: #0369a1; font-weight: 700; background: #f0f9ff; border: 1px solid #bae6fd; border-radius: 8px; padding: 2px 8px; }
-.wx-btn { border: 1.5px solid #d1d5db; background: #fff; border-radius: 16px; padding: 5px 12px; font-size: 12px; font-weight: 700; color: #4b5563; cursor: pointer; -webkit-tap-highlight-color: transparent; }
-.wx-btn.primary { border-color: #38bdf8; background: #f0f9ff; color: #0369a1; }
-.wx-btn:disabled { opacity: 0.5; cursor: default; }
-.wx-err { font-size: 11px; color: #dc2626; }
-
-.section-title {
-  font-size: 12px;
-  font-weight: 700;
-  color: var(--text-muted, #64748b);
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  margin-top: 8px;
-  margin-bottom: 4px;
-}
-
-/* 品目マスタ カード */
-.master-card {
-  background: #fff;
-  border: 1.5px solid var(--border, #e2e8f0);
-  border-radius: 14px;
-  padding: 12px 14px;
-  margin-bottom: 10px;
-  cursor: pointer;
-  transition: transform 0.12s;
-}
-.master-card:active { transform: scale(0.99); }
-.master-card.pulse { animation: master-pulse 3s ease-in-out infinite; }
-@keyframes master-pulse {
-  0%, 100% { border-color: var(--border, #e2e8f0); box-shadow: 0 1px 4px rgba(37,99,235,0.05); }
-  50%      { border-color: var(--primary-bright, #60a5fa); box-shadow: 0 3px 16px rgba(37,99,235,0.22); }
-}
-@media (prefers-reduced-motion: reduce) { .master-card.pulse { animation: none; } }
-.master-head { display: flex; align-items: center; gap: 8px; }
-.master-title { font-size: 14px; font-weight: 800; color: #334155; }
-.master-open { margin-left: auto; font-size: 12px; font-weight: 800; color: var(--primary, #2563eb); }
-.master-count { font-size: 13px; font-weight: 800; color: var(--primary, #2563eb); }
-.master-sample { font-size: 11px; font-weight: 700; color: #b45309; background: #fffbeb; border: 1px solid #fde68a; border-radius: 20px; padding: 1px 9px; }
-.master-empty { font-size: 12px; color: #64748b; margin-top: 6px; line-height: 1.5; }
-
-.master-detail { margin-top: 8px; display: flex; flex-direction: column; gap: 4px; }
-.md-row { display: flex; gap: 8px; font-size: 12px; align-items: baseline; }
-.md-k { flex-shrink: 0; width: 56px; color: #94a3b8; font-weight: 700; }
-.md-v { color: #334155; }
-.md-v b { color: #1e293b; }
-.md-sub { color: #94a3b8; margin-left: 4px; }
-.md-none { color: #b45309; }
-.md-axes { display: inline-flex; align-items: center; gap: 6px; }
-.md-chip { display: inline-block; font-size: 11px; font-weight: 700; color: var(--primary, #2563eb); background: var(--primary-weak, #eff6ff); border-radius: 12px; padding: 1px 9px; }
-.md-slot { display: inline-block; width: 20px; height: 20px; border-radius: 50%; border: 1.5px dashed #cbd5e1; flex-shrink: 0; }
-.master-actions { display: flex; gap: 8px; margin-top: 10px; }
-.master-btn {
-  border: 1px solid var(--primary-border, #bfdbfe);
-  background: #fff;
-  color: var(--primary, #2563eb);
-  border-radius: 9px;
-  font-size: 13px;
-  font-weight: 700;
-  padding: 8px 14px;
-  cursor: pointer;
-}
-.master-btn.primary { background: var(--primary, #2563eb); color: #fff; border-color: var(--primary, #2563eb); }
-.master-btn:active { transform: scale(0.98); }
-
-.order-start.disabled {
-  background: #f1f5f9;
-  color: #94a3b8;
-  border-color: #e2e8f0;
-  box-shadow: none;
-  cursor: not-allowed;
-}
-.order-start.disabled .order-start-title { color: #64748b; }
-.order-start.disabled .order-start-sub,
-.order-start.disabled .order-start-arrow { color: #94a3b8; }
-.order-start.disabled .order-start-icon { filter: grayscale(1); opacity: 0.6; }
-
-/* ヒーロー: 開始カード（枠は標準カードと統一・中身は青テーマ） */
-.hero-start {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  width: 100%;
-  padding: 18px;
-  background: #fff;
-  color: var(--primary, #2563eb);
-  border: 1.5px solid var(--border, #e2e8f0);
-  border-radius: 14px;
-  cursor: pointer;
-  box-shadow: 0 1px 4px rgba(0,0,0,0.06);
-  margin-bottom: 4px;
-  text-align: left;
-  transition: transform 0.14s ease;
-  -webkit-tap-highlight-color: transparent;
-}
-.hero-start:active { transform: scale(0.98); }
-.hero-start:disabled { opacity: 0.7; cursor: not-allowed; }
-
-.hero-start-icon {
-  font-size: 26px;
-  width: 50px;
-  height: 50px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: var(--primary-weak, #eff6ff);
-  border-radius: 14px;
-  flex-shrink: 0;
-}
-
-.hero-start-text { flex: 1; min-width: 0; }
-
-.hero-start-title {
-  font-size: 17px;
-  font-weight: 700;
-  letter-spacing: 0.02em;
-  color: var(--primary, #2563eb);
-}
-
-.hero-start-sub {
-  font-size: 12px;
-  color: var(--primary-bright, #3b82f6);
-  margin-top: 2px;
-}
-
-.hero-start-arrow {
-  font-size: 22px;
-  font-weight: 300;
-  color: var(--primary-mid, #93c5fd);
-  flex-shrink: 0;
-}
-
-/* 入出庫カード（枠は標準カードと統一・中身はグリーンテーマ） */
-.move-start {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  width: 100%;
-  padding: 18px;
-  background: #fff;
-  border: 1.5px solid var(--border, #e2e8f0);
-  border-radius: 14px;
-  cursor: pointer;
-  box-shadow: 0 1px 4px rgba(0,0,0,0.06);
-  margin-bottom: 4px;
-  text-align: left;
-  transition: transform 0.14s ease;
-  -webkit-tap-highlight-color: transparent;
-}
-.move-start:active { transform: scale(0.98); }
-.move-start-icon {
-  font-size: 26px;
-  width: 50px;
-  height: 50px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: #d1fae5;
-  border-radius: 14px;
-  flex-shrink: 0;
-}
-.move-start-text { flex: 1; min-width: 0; }
-.move-start-title { font-size: 17px; font-weight: 700; letter-spacing: 0.02em; color: #047857; display: flex; align-items: center; gap: 8px; }
-.move-start-sub { font-size: 12px; color: #059669; margin-top: 2px; }
-.move-start-arrow { font-size: 22px; font-weight: 300; color: #10b981; flex-shrink: 0; }
-.move-wrap { position: relative; }
-.move-start.has-draft { border-color: #fbbf24; box-shadow: 0 1px 4px rgba(217,119,6,0.16); }
-.move-draft-badge { font-size: 11px; font-weight: 800; color: #fff; background: #f59e0b; border-radius: 10px; padding: 1px 8px; letter-spacing: 0; }
-.move-inbound-badge { font-size: 11px; font-weight: 800; color: #fff; background: #ea580c; border-radius: 10px; padding: 1px 8px; letter-spacing: 0; }
-.move-start.has-draft .move-start-sub { color: #b45309; }
-.move-discard {
-  position: absolute; top: 8px; right: 10px; z-index: 1;
-  border: 1px solid #fecaca; background: #fff; color: #dc2626;
-  border-radius: 8px; font-size: 11px; font-weight: 700; padding: 3px 9px;
-  cursor: pointer; -webkit-tap-highlight-color: transparent;
-}
-.move-discard:active { color: #ef4444; }
-
-/* 発注確認カード（枠は標準カードと統一・中身はオレンジテーマのまま） */
-/* 発注スケジュール行（発注カードの直下・頻度/締切/位置づけ） */
-.order-sched {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  width: 100%;
-  padding: 10px 14px;
-  margin: -2px 0 6px;
-  background: #fff7ed;
-  border: 1px solid #fed7aa;
-  border-radius: 12px;
-  text-align: left;
-  cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
-}
-.order-sched:active { background: #ffedd5; }
-.order-sched-ico { font-size: 16px; flex-shrink: 0; }
-.order-sched-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
-.order-sched-summary { font-size: 13px; font-weight: 800; color: #c2410c; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.order-sched-dl { font-weight: 700; color: #b45309; }
-.order-sched-dl.past { color: #dc2626; }
-.order-sched-ctx { font-size: 11px; color: #b45309; }
-.order-sched-edit { flex-shrink: 0; font-size: 12px; font-weight: 800; color: #ea580c; border: 1px solid #fed7aa; border-radius: 8px; padding: 3px 10px; background: #fff; }
-
-.order-start {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  width: 100%;
-  padding: 18px;
-  background: #fff;
-  color: #9a3412;
-  border: 1.5px solid var(--border, #e2e8f0);
-  border-radius: 14px;
-  cursor: pointer;
-  box-shadow: 0 1px 4px rgba(0,0,0,0.06);
-  margin-bottom: 4px;
-  text-align: left;
-  transition: transform 0.14s ease, box-shadow 0.14s ease, opacity 0.12s;
-  -webkit-tap-highlight-color: transparent;
-}
-.order-start:active { transform: scale(0.98); }
-.order-start:disabled { opacity: 0.7; cursor: not-allowed; }
-.order-start-icon {
-  font-size: 26px;
-  width: 50px;
-  height: 50px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: #ffe4c4;
-  border-radius: 14px;
-  flex-shrink: 0;
-}
-.order-start-text { flex: 1; min-width: 0; }
-.order-start-title { font-size: 17px; font-weight: 700; letter-spacing: 0.02em; color: #c2410c; }
-.order-start-sub { font-size: 12px; color: #b45309; margin-top: 2px; }
-.order-start-arrow { font-size: 22px; font-weight: 300; color: #ea580c; flex-shrink: 0; }
-
-/* 進行中の発注（淡いオレンジのヒーロー） */
-.order-live {
-  background: linear-gradient(135deg, #fff7ed 0%, #ffedd5 100%);
-  border: 1.5px solid #fed7aa;
-  border-radius: 18px;
-  padding: 16px 18px;
-  margin-bottom: 4px;
-  box-shadow: 0 3px 12px rgba(234,88,12,0.14);
-  animation: order-breathe 3.2s ease-in-out infinite;
-}
-@keyframes order-breathe {
-  0%, 100% { border-color: #fed7aa; box-shadow: 0 3px 12px rgba(234,88,12,0.14); }
-  50%      { border-color: #fb923c; box-shadow: 0 6px 24px rgba(234,88,12,0.40); }
-}
-
-/* アクセシビリティ: モーション低減設定では点滅を止める */
-@media (prefers-reduced-motion: reduce) {
-  .hero-live, .order-live { animation: none; }
-}
-.order-live-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
-.order-live-badge { font-size: 15px; font-weight: 800; color: #c2410c; }
-.order-live-discard { border: 1px solid #fecaca; background: #fff; color: #dc2626; border-radius: 8px; font-size: 12px; font-weight: 700; padding: 4px 10px; cursor: pointer; }
-.order-live-discard:disabled { opacity: 0.4; cursor: default; }
-.order-live-row { display: flex; align-items: center; gap: 8px; font-size: 12px; color: #b45309; margin-bottom: 12px; }
-.order-live-row .hl-label { font-weight: 700; }
-.order-live-row .hl-elapsed { margin-left: auto; }
-.order-live-resume {
-  width: 100%; border: none; border-radius: 12px; padding: 12px;
-  background: linear-gradient(135deg, #fb923c 0%, #ea580c 100%);
-  color: #fff; font-size: 15px; font-weight: 800; cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
-}
-.order-live-resume:active { transform: scale(0.98); }
-
-/* ヒーロー: LIVE 再開カード */
-.hero-live {
-  width: 100%;
-  padding: 16px 18px;
-  background: white;
-  border: 2px solid var(--primary-bright);
-  border-radius: 18px;
-  box-shadow: 0 4px 16px rgba(37,99,235,0.16);
-  margin-bottom: 4px;
-  transition: border-color 0.3s;
-  animation: hero-breathe 3.2s ease-in-out infinite;
-}
-@keyframes hero-breathe {
-  0%, 100% { border-color: var(--primary-bright); box-shadow: 0 4px 16px rgba(37,99,235,0.16); }
-  50%      { border-color: var(--primary);        box-shadow: 0 6px 26px rgba(37,99,235,0.42); }
-}
-.hero-live-head {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 12px;
-}
-
-.hero-live-title {
-  font-size: 15px;
-  font-weight: 700;
-  color: var(--text-primary, #1e293b);
-}
-
-.hero-live-discard {
-  margin-left: auto;
-  border: 1px solid #fecaca;
-  background: #fff;
-  color: #dc2626;
-  border-radius: 8px;
-  font-size: 12px;
-  font-weight: 700;
-  padding: 4px 10px;
-  cursor: pointer;
-  transition: color 0.12s;
-  -webkit-tap-highlight-color: transparent;
-}
-.hero-live-discard:active { color: #ef4444; }
-.hero-live-discard:disabled { opacity: 0.4; cursor: default; }
-
-/* 情報行 */
-.hl-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 8px;
-  font-size: 12px;
-}
-
-.hl-label {
-  font-size: 11px;
-  font-weight: 700;
-  color: var(--text-muted, #94a3b8);
-  background: #f1f5f9;
-  padding: 1px 7px;
-  border-radius: 6px;
-  flex-shrink: 0;
-}
-
-.hl-value {
-  font-weight: 600;
-  color: var(--text-primary, #1e293b);
-}
-
-.hl-elapsed {
-  margin-left: auto;
-  color: var(--text-muted, #64748b);
-  font-variant-numeric: tabular-nums;
-}
-
-.room-badge {
-  font-size: 12px;
-  font-weight: 700;
-}
-.room-badge.online { color: #15803d; }
-.room-badge.idle   { color: #b45309; }
-.room-badge.off    { color: #94a3b8; }
-
-.room-people {
-  margin-left: auto;
-  color: var(--text-muted, #64748b);
-  font-size: 11px;
-}
-
-/* 参加者チップ */
-.hl-people {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-bottom: 12px;
-}
-
-.person-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--primary-deep);
-  background: var(--primary-weak);
-  border: 1px solid var(--primary-soft);
-  padding: 3px 9px;
-  border-radius: 14px;
-}
-.person-chip.host {
-  color: #92400e;
-  background: #fffbeb;
-  border-color: #fde68a;
-}
-.person-chip.done {
-  color: #15803d;
-  background: #f0fdf4;
-  border-color: #bbf7d0;
-}
-
-.person-crown { font-size: 11px; }
-.person-check { font-size: 11px; font-weight: 800; }
-
-/* 品目進捗 */
-.hl-progress { margin-bottom: 14px; }
-
-.hl-prog-text {
-  display: flex;
-  align-items: baseline;
-  margin-bottom: 6px;
-}
-
-.hl-prog-count {
-  font-size: 22px;
-  font-weight: 800;
-  color: var(--text-primary, #1e293b);
-  line-height: 1;
-}
-
-.hl-prog-total {
-  font-size: 13px;
-  color: var(--text-muted, #64748b);
-  margin-left: 2px;
-}
-
-.hl-prog-pct {
-  margin-left: auto;
-  font-size: 13px;
-  font-weight: 700;
-  color: var(--primary, var(--primary-bright));
-}
-
-.hl-prog-bar {
-  height: 7px;
-  background: #eef2f7;
-  border-radius: 4px;
-  overflow: hidden;
-}
-
-.hl-prog-fill {
-  height: 100%;
-  background: linear-gradient(90deg, var(--primary-bright), var(--primary));
-  border-radius: 4px;
-  transition: width 0.5s cubic-bezier(0.4, 0, 0.2, 1);
-}
-
-.hero-live-resume {
-  width: 100%;
-  padding: 13px;
-  background: var(--primary, var(--primary-bright));
-  color: white;
-  border: none;
-  border-radius: 12px;
-  font-size: 15px;
-  font-weight: 700;
-  cursor: pointer;
-  box-shadow: 0 2px 8px rgba(59,130,246,0.3);
-  transition: transform 0.12s ease, opacity 0.12s;
-  -webkit-tap-highlight-color: transparent;
-}
-.hero-live-resume:active { transform: scale(0.97); opacity: 0.9; }
-
-.hero-hint {
-  text-align: center;
-  color: var(--text-muted, #94a3b8);
-  font-size: 12px;
-  line-height: 1.7;
-  padding: 24px 16px;
-}
-
-/* セットアップバナー */
-.setup-banner {
-  background: white;
-  border: 1.5px solid var(--primary-border);
-  border-radius: 18px;
-  padding: 16px;
-  box-shadow: 0 2px 12px rgba(37,99,235,0.10);
-}
-
-.setup-banner-head {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin-bottom: 14px;
-}
-
-.setup-banner-icon { font-size: 28px; flex-shrink: 0; }
-
-.setup-banner-title {
-  font-size: 15px;
-  font-weight: 800;
-  color: var(--primary, var(--primary));
-  margin-bottom: 2px;
-}
-
-.setup-banner-sub {
-  font-size: 12px;
-  color: var(--text-muted, #64748b);
-  line-height: 1.4;
-}
-
-.setup-paths {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.setup-path {
-  width: 100%;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 12px 14px;
-  background: #f8fafc;
-  border: 1.5px solid #e2e8f0;
-  border-radius: 12px;
-  cursor: pointer;
-  text-align: left;
-  -webkit-tap-highlight-color: transparent;
-  transition: background 0.12s, border-color 0.12s;
-}
-.setup-path.primary {
-  background: linear-gradient(135deg, var(--primary-weak) 0%, var(--primary-soft) 100%);
-  border-color: var(--primary-mid);
-}
-.setup-path.weak {
-  background: #fafafa;
-  border-color: #e5e7eb;
-}
-.setup-path:active { opacity: 0.8; }
-
-.sp-icon { font-size: 20px; flex-shrink: 0; }
-
-.sp-body {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.sp-title {
-  font-size: 13px;
-  font-weight: 700;
-  color: var(--text-primary, #1e293b);
-}
-
-.setup-path.primary .sp-title { color: var(--primary, var(--primary)); }
-.setup-path.weak .sp-title    { color: var(--text-muted, #64748b); }
-
-.sp-sub {
-  font-size: 11px;
-  color: var(--text-muted, #64748b);
-}
-.setup-path.primary .sp-sub { color: var(--primary-bright); }
-
-.sp-arr {
-  font-size: 18px;
-  color: var(--text-muted, #94a3b8);
-  flex-shrink: 0;
-}
-
-/* 年カード（完了済み一覧） */
-.year-card {
-  width: 100%;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 14px 16px;
-  background: white;
-  border: 1.5px solid transparent;
-  border-radius: 14px;
-  box-shadow: 0 1px 4px rgba(0,0,0,0.06);
-  cursor: pointer;
-  text-align: left;
-  -webkit-tap-highlight-color: transparent;
-  transition: transform 0.12s ease;
-}
-.year-card:active { transform: scale(0.98); background: #f0f9ff; border-color: var(--primary-soft); }
-
-.year-card-info { flex: 1; min-width: 0; }
-
-.year-card-year {
-  display: block;
-  font-size: 16px;
-  font-weight: 700;
-  color: var(--text-primary, #1e293b);
-}
-
-.year-card-range {
-  font-size: 12px;
-  color: var(--text-muted, #64748b);
-}
-
-.year-count {
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--text-muted, #64748b);
-  background: #f1f5f9;
-  padding: 3px 10px;
-  border-radius: 10px;
-  white-space: nowrap;
-  flex-shrink: 0;
-}
-
-.year-card-arrow {
-  font-size: 18px;
-  color: var(--primary, var(--primary-bright));
-  font-weight: 600;
-  flex-shrink: 0;
-}
-
-/* 年詳細ビュー */
-.year-back-btn {
-  background: none;
-  border: none;
-  font-size: 15px;
-  color: var(--primary, var(--primary-bright));
-  cursor: pointer;
-  padding: 4px 0;
-  text-align: left;
-  font-weight: 600;
-  -webkit-tap-highlight-color: transparent;
-  align-self: flex-start;
-}
-.year-back-btn:active { opacity: 0.6; }
-
-.year-detail-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin: 4px 0 4px;
-}
-
-.year-detail-title {
-  font-size: 18px;
-  font-weight: 700;
-  color: var(--text-primary, #1e293b);
-}
-
-/* 月ごとの見出し */
-.month-header {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 16px 2px 8px;
-}
-.month-header:first-of-type { margin-top: 8px; }
-.month-title {
-  font-size: 14px;
-  font-weight: 700;
-  color: var(--text-primary, #1e293b);
-}
-.month-count {
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--text-muted, #64748b);
-  background: #f1f5f9;
-  padding: 1px 8px;
-  border-radius: 10px;
-}
-
-/* NEW バッジ */
-.badge-new {
-  font-size: 10px;
-  font-weight: 800;
-  color: white;
-  background: #ef4444;
-  padding: 2px 7px;
-  border-radius: 10px;
-  letter-spacing: 0.04em;
-  flex-shrink: 0;
-  animation: badge-pulse 2s infinite;
-}
-
-@keyframes badge-pulse {
-  0%, 100% { opacity: 1; }
-  50%       { opacity: 0.65; }
-}
-
-/* セッションカード */
-.session-card {
-  background: white;
-  border-radius: 14px;
-  padding: 14px 16px;
-  box-shadow: 0 1px 4px rgba(0,0,0,0.06);
-  border: 1.5px solid transparent;
-  transition: transform 0.12s ease;
-  -webkit-tap-highlight-color: transparent;
-}
-.session-card.active { border-color: var(--primary-bright); }
-
-.session-main {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 4px;
-}
-
-.btn-delete {
-  margin-left: auto;
-  background: none;
-  border: none;
-  font-size: 15px;
-  cursor: pointer;
-  opacity: 0.4;
-  padding: 2px 4px;
-  line-height: 1;
-  transition: opacity 0.15s;
-  min-width: 28px;
-  min-height: 28px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-.btn-delete:hover  { opacity: 0.8; }
-.btn-delete:disabled { opacity: 0.2; cursor: not-allowed; }
-
-.session-status {
-  font-size: 11px;
-  font-weight: 700;
-  padding: 2px 8px;
-  border-radius: 20px;
-  white-space: nowrap;
-}
-
-.status-active { background: var(--primary-soft); color: var(--primary-deep); }
-.status-done   { background: #dcfce7; color: #15803d; }
-
-.session-date {
-  font-size: 12px;
-  color: var(--text-muted, #64748b);
-}
-
-.session-sub {
-  display: flex;
-  gap: 12px;
-  font-size: 12px;
-  color: var(--text-muted, #64748b);
-  align-items: center;
-}
-
-.session-resume-btn {
-  width: 100%;
-  margin-top: 10px;
-  padding: 10px;
-  font-size: 14px;
-}
-
-.session-card-completed {
-  cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
-}
-.session-card-completed:active { transform: scale(0.99); background: #f0f9ff; }
-
-.badge-correction {
-  font-size: 10px;
-  font-weight: 700;
-  color: #d97706;
-  background: #fffbeb;
-  border: 1px solid #fde68a;
-  padding: 2px 7px;
-  border-radius: 10px;
-  white-space: nowrap;
-  flex-shrink: 0;
-}
-
-.badge-locked {
-  font-size: 10px;
-  font-weight: 700;
-  color: #64748b;
-  background: #f1f5f9;
-  border: 1px solid #e2e8f0;
-  padding: 2px 7px;
-  border-radius: 10px;
-  white-space: nowrap;
-  flex-shrink: 0;
-}
-
-.session-detail-arrow {
-  margin-left: auto;
-  font-size: 12px;
-  color: var(--primary, var(--primary-bright));
-  font-weight: 600;
-}
-
-.session-stats-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin-top: 6px;
-  flex-wrap: wrap;
-}
-
-.sstat {
-  font-size: 12px;
-  color: var(--text-muted, #64748b);
-  font-weight: 500;
-}
-
-.session-parts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-top: 7px;
-}
-
-.part-chip {
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--primary-deep);
-  background: var(--primary-weak);
-  border: 1px solid var(--primary-soft);
-  padding: 3px 10px;
-  border-radius: 14px;
-  white-space: nowrap;
-}
-
-/* ダッシュボードカード */
-.dashboard-card {
-  background: white;
-  border-radius: 14px;
-  padding: 14px 16px;
-  box-shadow: 0 1px 4px rgba(0,0,0,0.06);
-  border: 1.5px solid transparent;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
-  transition: transform 0.12s ease;
-}
-.dashboard-card:active { transform: scale(0.98); background: #f0f9ff; }
-
-.dashboard-card-disabled {
-  cursor: default;
-  opacity: 0.55;
-}
-.dashboard-card-disabled:active { transform: none; background: white; }
-
-.dashboard-card-icon {
-  font-size: 24px;
-  width: 36px;
-  text-align: center;
-  flex-shrink: 0;
-}
-
-.dashboard-card-body { flex: 1; min-width: 0; }
-
-.dashboard-card-title {
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--text-primary, #1e293b);
-}
-
-.dashboard-card-desc {
-  font-size: 12px;
-  color: var(--text-muted, #64748b);
-  margin-top: 2px;
-}
-
-.dashboard-card-arrow {
-  font-size: 18px;
-  color: var(--primary, var(--primary-bright));
-  font-weight: 600;
-}
-
-.coming-badge {
-  font-size: 10px;
-  font-weight: 700;
-  background: #f1f5f9;
-  color: #64748b;
-  padding: 3px 8px;
-  border-radius: 10px;
-  white-space: nowrap;
-}
-
-/* その他 */
-.no-sessions {
-  text-align: center;
-  color: var(--text-muted, #64748b);
-  font-size: 13px;
-  line-height: 1.7;
-  padding: 32px 16px;
-}
-
-.plan-limit-notice {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 10px 14px;
-  margin-top: 6px;
-  background: #fefce8;
-  border: 1.5px solid #fde047;
-  border-radius: 10px;
-  font-size: 12px;
-}
-.plan-limit-icon { flex-shrink: 0; }
-.plan-limit-text { flex: 1; color: #854d0e; font-weight: 600; }
-.plan-limit-link {
-  flex-shrink: 0;
-  color: var(--primary);
-  font-weight: 700;
-  font-size: 12px;
-  background: none;
-  border: none;
-  cursor: pointer;
-  padding: 0;
-  -webkit-tap-highlight-color: transparent;
-}
-.plan-limit-link:active { opacity: 0.7; }
-
-.msg-error {
-  padding: 10px 14px;
-  background: #fef2f2;
-  border: 1px solid #fecaca;
-  border-radius: 10px;
-  color: #ef4444;
-  font-size: 13px;
-}
-
-.loading-msg {
-  text-align: center;
-  color: var(--text-muted, #64748b);
-  padding: 32px;
-  font-size: 13px;
-}
-
-/* 開始バナー */
-.start-overlay {
-  position: fixed;
-  inset: 0;
-  background: rgba(15, 23, 42, 0.45);
-  display: flex;
-  align-items: flex-end;
-  justify-content: center;
-  z-index: 100;
-  animation: start-fade 0.18s ease;
-}
-@keyframes start-fade { from { opacity: 0; } to { opacity: 1; } }
-
-.start-sheet {
-  width: 100%;
-  max-width: 480px;
-  background: white;
-  border-radius: 20px 20px 0 0;
-  padding: 10px 20px calc(20px + env(safe-area-inset-bottom));
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 10px;
-  animation: start-up 0.26s cubic-bezier(0.22, 1, 0.36, 1);
-}
-@keyframes start-up { from { transform: translateY(100%); } to { transform: translateY(0); } }
-
-.start-handle {
-  width: 40px;
-  height: 4px;
-  border-radius: 2px;
-  background: #cbd5e1;
-  margin-bottom: 6px;
-}
-
-.start-icon {
-  font-size: 30px;
-  width: 56px;
-  height: 56px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 50%;
-}
-.start-icon.ok   { background: #ecfdf5; }
-.start-icon.warn { background: #fffbeb; }
-
-.start-title {
-  font-size: 17px;
-  font-weight: 700;
-  color: var(--text-primary, #1e293b);
-  text-align: center;
-}
-
-.start-desc {
-  font-size: 13px;
-  color: var(--text-muted, #64748b);
-  text-align: center;
-  line-height: 1.7;
-}
-
-.start-listbox {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  background: #f1f5f9;
-  border-radius: 12px;
-  padding: 10px 16px;
-  margin: 2px 0 4px;
-}
-.start-listbox.warn { background: #fef3c7; }
-
-.start-count {
-  font-size: 16px;
-  font-weight: 700;
-  color: var(--text-primary, #1e293b);
-}
-
-.start-date {
-  font-size: 12px;
-  color: var(--text-muted, #64748b);
-}
-
-.start-btn {
-  width: 100%;
-  padding: 14px;
-  border: none;
-  border-radius: 14px;
-  font-size: 15px;
-  font-weight: 700;
-  cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
-  transition: transform 0.12s, opacity 0.12s;
-}
-.start-btn:active { transform: scale(0.97); }
-.start-btn:disabled { opacity: 0.6; cursor: not-allowed; }
-
-.start-btn.primary {
-  background: linear-gradient(135deg, var(--primary-bright) 0%, var(--primary) 100%);
-  color: white;
-  box-shadow: 0 4px 14px rgba(37, 99, 235, 0.3);
-}
-.start-btn.ghost {
-  background: var(--primary-weak);
-  color: var(--primary);
-}
-.start-btn.ghost-weak {
-  background: none;
-  color: var(--text-muted, #64748b);
-  font-weight: 600;
-  padding: 10px;
-}
-
-.start-cancel {
-  background: none;
-  border: none;
-  color: var(--text-muted, #94a3b8);
-  font-size: 13px;
-  padding: 8px;
-  cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
-}
-
-/* ── その他の開始方法 ── */
-.start-alt {
-  width: 100%;
-  margin-top: 8px;
-}
-.start-alt-divider {
-  display: flex;
-  align-items: center;
-  text-align: center;
-  color: var(--text-muted, #94a3b8);
-  font-size: 11px;
-  font-weight: 700;
-  margin: 4px 0 10px;
-}
-.start-alt-divider::before,
-.start-alt-divider::after {
-  content: '';
-  flex: 1;
-  height: 1px;
-  background: var(--border, #e2e8f0);
-}
-.start-alt-divider span { padding: 0 10px; }
-
-.start-alt-btn {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  width: 100%;
-  padding: 12px 14px;
-  margin-bottom: 8px;
-  background: #f8fafc;
-  border: 1.5px solid var(--border, #e2e8f0);
-  border-radius: 12px;
-  cursor: pointer;
-  text-align: left;
-  -webkit-tap-highlight-color: transparent;
-  transition: background 0.15s;
-}
-.start-alt-btn:active { background: #f1f5f9; }
-.start-alt-btn:disabled { opacity: 0.6; cursor: not-allowed; }
-.start-alt-ico { font-size: 20px; flex-shrink: 0; }
-.start-alt-body { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.start-alt-title { font-size: 14px; font-weight: 700; color: var(--text, #0f172a); }
-.start-alt-sub { font-size: 11px; color: var(--text-muted, #64748b); }
+/* ホームは画面の高さぴったりの枠（ページそのものはスクロールしない・User 2026-10-04）。
+   下のタブはやめた（User決定 2026-11-28）。ホーム（HomeTop）はいつも下にあり、業務・在庫（.sub）はその上に重なる */
+.home {
+  position: relative; height: 100vh; height: var(--app-h, 100dvh); display: flex; flex-direction: column; overflow: hidden;
+  background: var(--bg, #edf5f7);
+}
+.home-panels { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+.home-panels > .top-panel { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
+/* 業務・在庫。右から出て、右へ消える。transform は動いている間だけ（終われば付けない＝中の＋のボタンがずれない・2026-11-08）。
+   この面は画面と同じ大きさなので、動いている間も＋のボタンの位置は変わらない */
+.sub { position: absolute; inset: 0; z-index: 5; display: flex; flex-direction: column; background: var(--bg, #edf5f7);
+  animation: pt-right var(--pt-dur) var(--pt-ease); }   /* 開閉の基準（style.css の動きの決まり・D-066） */
+.sub.leaving { animation: pt-right-out var(--pt-out-dur) var(--pt-out-ease) forwards; }
+@media (prefers-reduced-motion: reduce) { .sub, .sub.leaving { animation: none; } }
+.sub-h { flex: none; display: flex; align-items: center; gap: 8px; padding: calc(10px + env(safe-area-inset-top, 0px)) 12px 10px;
+  background: #fff; border-bottom: 1px solid #d6e6ea; }
+.sub-back { width: 76px; text-align: left; border: none; background: none; font: inherit; font-size: 14px; font-weight: 800; color: var(--primary, #0e7490); cursor: pointer; padding: 4px 2px; }
+.sub-h b { flex: 1; text-align: center; font-size: 16px; font-weight: 900; color: #12303a; }
+.sub-sp { width: 76px; }
+.sub-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; }
+.sub-body > * { flex: 1 1 auto; min-height: 0; }
+.home-top { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px 0; }
+.home-err { font-size: 12.5px; color: #b91c1c; background: #fef2f2; border: 1px solid #fecaca; border-radius: 10px; padding: 8px 10px; }
+
+.manage { padding: 0 0 12px; }
+.m-h { font-size: 12px; font-weight: 800; color: #4c6a72; margin: 14px 2px 6px; }
+.m-card {
+  display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; font-family: inherit;
+  background: #fff; border: 1px solid #d6e6ea; border-radius: 12px; padding: 12px 14px; margin-bottom: 8px;
+  font-size: 20px; cursor: pointer;
+}
+.m-card span { flex: 1; font-size: 14.5px; font-weight: 800; color: #12303a; display: flex; flex-direction: column; gap: 2px; }
+.m-card small { font-size: 11.5px; font-weight: 600; color: #4c6a72; }
+.m-card i { font-style: normal; color: #587076; font-size: 18px; }
+.m-old { display: flex; align-items: center; gap: 8px; background: #fff; border: 1px solid #d6e6ea; border-radius: 12px; padding: 10px 12px; margin-bottom: 8px; font-size: 12.5px; color: #1f3d45; }
+.m-old span { flex: 1; }
+.m-old-btn { border: 1.5px solid #bfd6dc; background: #fff; border-radius: 8px; padding: 5px 10px; font-weight: 800; font-size: 12px; cursor: pointer; }
+.m-old-btn.ng { border-color: #fca5a5; color: #b91c1c; }
+.m-who-note { margin: 4px 0 0; text-align: center; font-size: 11.5px; color: #587076; }
+.m-who { margin: 20px 0 0; text-align: center; font-size: 12.5px; color: #4c6a72; }
+.m-logout { display: block; margin: 24px auto 0; border: none; background: none; color: #dc2626; font-weight: 700; font-size: 14px; cursor: pointer; }
+
+.sh-bg { position: fixed; inset: 0; z-index: 50; background: rgba(15, 23, 42, .45); display: flex; align-items: flex-end; justify-content: center; }
+.sh { width: 100%; max-width: 600px; background: #fff; border-radius: 18px 18px 0 0; padding: 12px 16px calc(18px + env(safe-area-inset-bottom)); max-height: 90vh; overflow-y: auto; }
+.sh-handle { width: 40px; height: 4px; border-radius: 2px; background: #bfd6dc; margin: 0 auto 12px; }
+.sh-t { font-size: 18px; font-weight: 800; color: #12303a; }
+.sh-t.ng { color: #b91c1c; }
+.sh-s { font-size: 12.5px; color: #4c6a72; margin: 4px 0 12px; line-height: 1.5; }
+.info { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 12px; }
+.info div { background: #f6fafb; border: 1px solid #d6e6ea; border-radius: 10px; padding: 8px 10px; font-size: 11.5px; color: #4c6a72; font-weight: 700; }
+.info b { display: block; font-size: 15px; color: #0b2229; margin-top: 2px; }
+.info b.warn { color: #c2410c; }
+.bb {
+  display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; font-family: inherit;
+  border-radius: 13px; padding: 13px 14px; margin-bottom: 9px; font-size: 22px; cursor: pointer;
+  background: #fff; color: #1f3d45; border: 1.5px solid #bfd6dc;
+}
+.bb span { flex: 1; font-size: 15px; font-weight: 800; display: flex; flex-direction: column; gap: 2px; }
+.bb small { font-size: 11.5px; font-weight: 600; opacity: .85; }
+.bb:disabled { opacity: .6; cursor: default; }
+.bb.stock { background: #0e7490; color: #fff; border-color: #0e7490; }
+.bb.restore { border: 1.5px dashed #587076; background: #fff; color: #1f3d45; }
+.bb.stock-soft { background: #ecfeff; color: #155e75; border-color: #67e8f9; }
+.bb.order { background: #ea580c; color: #fff; border-color: #ea580c; }
+.bb.order-soft { background: #fff7ed; color: #c2410c; border-color: #fdba74; }
+.bb.ng { color: #b91c1c; border-color: #fca5a5; }
+
+.note { border-radius: 10px; padding: 9px 11px; font-size: 12.5px; line-height: 1.6; margin-bottom: 12px; }
+.note.orange { background: #fff7ed; border: 1px solid #fdba74; color: #9a3412; }
+.note.blue { background: #ecfeff; border: 1px solid #67e8f9; color: #164e63; }
+.note.red { background: #fef2f2; border: 1px solid #fca5a5; color: #7f1d1d; }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.btn { border: 1.5px solid #bfd6dc; background: #edf5f7; color: #1f3d45; border-radius: 11px; padding: 13px 0; font-weight: 800; font-size: 15px; cursor: pointer; font-family: inherit; }
+.btn.ng { background: #b91c1c; color: #fff; border-color: #b91c1c; }
 </style>

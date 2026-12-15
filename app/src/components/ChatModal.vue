@@ -1,4 +1,6 @@
 <script setup>
+import { askConfirm } from '../composables/askConfirm.js'
+import LineIcon from './LineIcon.vue'
 import { ref, computed, nextTick, onMounted, watch } from 'vue'
 import { useSync, broadcastMessage, broadcastMessageDelete } from '../composables/useSync.js'
 import { deviceId } from '../composables/useDeviceId.js'
@@ -93,11 +95,11 @@ function actionReply() {
   if (actionMsg.value) setReply(actionMsg.value)
   closeActions()
 }
-function actionUnsend() {
+async function actionUnsend() {
   const m = actionMsg.value
   closeActions()
   if (!m || m.senderId !== deviceId) return   // 自分のメッセージのみ
-  if (!confirm('このメッセージの送信を取り消しますか？\n全員の画面から消え、記録にも残りません。')) return
+  if (!await askConfirm({ title: 'このメッセージの送信を取り消しますか？', body: '全員の画面から消え、記録にも残りません。', ok: '取り消す', cancel: 'やめる', danger: true })) return
   broadcastMessageDelete(m.id)
 }
 
@@ -182,18 +184,18 @@ function needsDateSep(idx) {
 
 <template>
   <div class="modal-overlay" @click.self="$emit('close')">
-    <div class="chat-sheet">
+    <div class="chat-sheet pt-sheet">
       <!-- ヘッダー -->
       <div class="chat-header">
-        <span class="chat-title">💬 チャット</span>
-        <span class="chat-room">ルーム {{ state.roomCode }}</span>
+        <span class="chat-title"><LineIcon name="chat" /> チャット</span>
+        <span class="chat-room">招待 {{ state.roomCode }}</span>
         <button class="chat-close-btn" @click="$emit('close')">×</button>
       </div>
 
       <!-- メッセージリスト -->
       <div ref="listRef" class="chat-messages">
         <div v-if="messages.length === 0" class="chat-empty">
-          <div class="chat-empty-icon">💬</div>
+          <div class="chat-empty-icon"><LineIcon name="chat" /></div>
           <div>まだメッセージはありません</div>
           <div class="chat-empty-hint">「牛乳の数あってますか？」など<br>気軽に送りましょう</div>
         </div>
@@ -252,15 +254,15 @@ function needsDateSep(idx) {
       </div>
 
       <!-- 長押しメニュー（返信 / 送信取り消し） -->
-      <div v-if="actionMsg" class="action-overlay" @click.self="closeActions">
-        <div class="action-sheet">
+      <div v-if="actionMsg" class="action-overlay pt-fade" @click.self="closeActions">
+        <div class="action-sheet pt-sheet">
           <div class="action-preview">{{ actionMsg.text }}</div>
           <button class="action-item" @click="actionReply">↩ 返信</button>
           <button
             v-if="actionMsg.senderId === deviceId"
             class="action-item danger"
             @click="actionUnsend"
-          >🗑 送信を取り消す</button>
+          ><LineIcon name="trash" /> 送信を取り消す</button>
           <button class="action-item cancel" @click="closeActions">キャンセル</button>
         </div>
       </div>
@@ -397,7 +399,7 @@ function needsDateSep(idx) {
   text-align: center;
   font-size: 12px;
   color: var(--text-muted);
-  background: #f1f5f9;
+  background: #edf5f7;
   padding: 4px 14px;
   border-radius: 20px;
   margin: 6px auto;
@@ -415,7 +417,7 @@ function needsDateSep(idx) {
 .date-sep span {
   font-size: 11px;
   color: var(--text-muted);
-  background: #f1f5f9;
+  background: #edf5f7;
   padding: 3px 12px;
   border-radius: 20px;
   font-weight: 600;
@@ -455,7 +457,7 @@ function needsDateSep(idx) {
 }
 
 .msg-bubble {
-  background: #f1f5f9;
+  background: #edf5f7;
   border-radius: 18px 18px 18px 4px;
   padding: 10px 14px;
   max-width: 100%;
@@ -574,7 +576,7 @@ function needsDateSep(idx) {
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
 }
-.action-item:active { background: #f1f5f9; }
+.action-item:active { background: #edf5f7; }
 .action-item.danger { color: var(--danger, #dc2626); }
 .action-item.cancel { color: var(--text-muted); text-align: center; }
 

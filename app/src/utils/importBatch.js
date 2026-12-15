@@ -26,23 +26,6 @@ export function existingLineKeys(movements = []) {
   return set
 }
 
-// 取込行に duplicate フラグを付ける。既存キーとの衝突＋バッチ内の重複を検知。
-//   row.name を品目名として使う（未解決の生の名前）。
-//   解決後の品目名でも判定したい場合は itemOf(row) を渡す。
-// @returns {{ rows: Array, duplicateCount: number }}
-export function annotateDuplicates(rows = [], existingKeys = new Set(), itemOf = r => r.name) {
-  const seen = new Set()
-  let duplicateCount = 0
-  const out = rows.map(row => {
-    const key = lineKey({ date: row.date, type: row.type, item: itemOf(row), qty: row.qty })
-    const duplicate = existingKeys.has(key) || seen.has(key)
-    if (duplicate) duplicateCount++
-    else seen.add(key)
-    return { ...row, duplicate }
-  })
-  return { rows: out, duplicateCount }
-}
-
 // 取込バッチID（一括取消・再取込の追跡用）。
 export function newImportBatchId() {
   return 'imp_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7)

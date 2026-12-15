@@ -1,0 +1,93 @@
+name: Docs to Obsidian
+
+# develop の docs を R2 の docs 専用バケットへ写す。PC・スマホの Obsidian は
+# Remotely Save プラグインでこのバケットを読み、開いたとき・数分おきに最新になる。
+# 本番（画像の R2・D1・Worker・Pages）には触れない。トークンはこのバケットだけに限る。
+# 正本は repository の docs。バケットは写しなので、Obsidian 側では編集しない（次の同期で上書きされる）。
+
+on:
+  push:
+    branches:
+      - develop
+    paths:
+      - 'docs/**'
+      - 'AGENTS.md'
+      - 'CLAUDE.md'
+      - 'app/package.json'
+      - 'scripts/status.mjs'
+      - '.github/workflows/docs-to-obsidian.yml'
+  # 本番 Worker を更新したら STATUS.md の「本番済みの更新待ち」を読み直す
+  workflow_run:
+    workflows: ['Production Backend (D1 + Worker)']
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read   # STATUS.md の「本番済みの更新待ち」に Production Backend の記録を読む
+
+concurrency:
+  group: docs-to-obsidian
+  cancel-in-progress: true
+
+env:
+  CLOUDFLARE_ACCOUNT_ID: d27afd2bc7f0a66b1275eb28d7b3d470
+  BUCKET: pantops-docs
+
+jobs:
+  sync:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      # 鍵が未登録の間は何もしないで緑で終える（初回セットアップ前に赤を出さない）
+      - name: Check secrets
+        id: keys
+        env:
+          KEY_ID: ${{ secrets.R2_DOCS_ACCESS_KEY_ID }}
+        run: |
+          if [ -z "$KEY_ID" ]; then
+            echo "R2_DOCS_ACCESS_KEY_ID が未登録のため同期しない（docs/ci-cd.md の「docs を Obsidian へ」）"
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        if: steps.keys.outputs.ready == 'true'
+        with:
+          fetch-depth: 0   # STATUS.md の文書の鮮度は git の日付で見る
+
+      # repository と同じ並びで置く（docs/README.md から ../AGENTS.md へのリンクが Obsidian でも通る）
+      - name: Stage
+        if: steps.keys.outputs.ready == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p out
+          cp -r docs out/docs
+          cp AGENTS.md CLAUDE.md out/
+          node scripts/status.mjs --out out/STATUS.md   # 今の状況の1枚（DOC-006）
+
+      - name: Install rclone
+        if: steps.keys.outputs.ready == 'true'
+        timeout-minutes: 4
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq rclone
+
+      # sync はバケットを out と同じにする（docs で消したファイルはバケットからも消える）。
+      # Obsidian・Remotely Save が置くものと、品質の測定の結果（health/・quality-measure.yml が置く）は消さない
+      - name: Sync to R2
+        if: steps.keys.outputs.ready == 'true'
+        env:
+          RCLONE_CONFIG_R2_TYPE: s3
+          RCLONE_CONFIG_R2_PROVIDER: Cloudflare
+          RCLONE_CONFIG_R2_ACCESS_KEY_ID: ${{ secrets.R2_DOCS_ACCESS_KEY_ID }}
+          RCLONE_CONFIG_R2_SECRET_ACCESS_KEY: ${{ secrets.R2_DOCS_SECRET_ACCESS_KEY }}
+          RCLONE_CONFIG_R2_ENDPOINT: https://${{ env.CLOUDFLARE_ACCOUNT_ID }}.r2.cloudflarestorage.com
+          RCLONE_CONFIG_R2_NO_CHECK_BUCKET: 'true'
+        run: |
+          rclone sync out "r2:${BUCKET}" --checksum \
+            --exclude '.obsidian/**' \
+            --exclude '_remotely-save*' \
+            --exclude 'health/**' \
+            --stats-one-line -v

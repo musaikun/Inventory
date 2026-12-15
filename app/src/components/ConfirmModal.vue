@@ -1,8 +1,12 @@
 <script setup>
+import { noteUnit, orderUnits } from '../utils/recentUnits.js'
+import LineIcon from './LineIcon.vue'
 import { ref, computed, onMounted, onUnmounted, nextTick } from 'vue'
 import NumPad from './NumPad.vue'
-import { suggestOrder } from '../services/orderSuggestion.js'
+import NoteField from './NoteField.vue'
 import { useHorizontalSwipe } from '../composables/useSwipe.js'
+import { useConfig } from '../composables/useConfig.js'
+import { deviceName } from '../composables/useDeviceId.js'
 
 const props = defineProps({
   ingredient:      { type: String,  required: true },
@@ -28,20 +32,35 @@ const props = defineProps({
   existingTagsB:   { type: Array,  default: () => [] }, // 軸2の既存値（候補）
   canPrev:         { type: Boolean, default: false }, // 前の品目へ移動可能
   canNext:         { type: Boolean, default: false }, // 次の品目へ移動可能
-  orderMode:       { type: Boolean, default: false }, // 発注セッション: qty=現在在庫 + 発注数入力
-  parLevel:        { type: Number,  default: null },  // 適正在庫（null=学習不足）
-  orderLot:        { type: Number,  default: 1 },     // 入数（数値）
-  lastWeekQty:     { type: Number,  default: null },  // 前週同曜日の発注数
-  weekdayHistory:  { type: Object,  default: null },  // 品目×同曜の発注履歴 { lastWeek, lastMonth, median, values, samples, count }
-  initialOrderQty: { type: Number,  default: null },  // 発注数の初期値（再開時）
-  theoStock:       { type: Object,  default: null },  // 理論在庫 { qty, baseQty, baseDate, inQty, outQty }
+  note:            { type: String,  default: '' },    // 品目の備考（このセッションの中だけ）
+  slide:           { type: String,  default: '' },    // 前後の品目から来た（'next'|'prev'）。下から出さず横に入れ替える
 })
 
-const emit = defineEmits(['confirm', 'cancel', 'revert', 'toggle-flag', 'edit-save', 'navigate'])
+// 検索で開いた品目が非表示中なら、名前に印を付ける（表には居ない品目を数えている、と分かるように）
+const { config: _config, markHideCandidate, unmarkHideCandidates } = useConfig()
+const isHiddenItem = computed(() => (_config.hiddenItems ?? []).includes(props.ingredient))
+// 要らない品目を見つけたら、非表示の候補に残す（D-067）。隠すのは品目整理でまとめて。数えている最中は流れを止めない
+const isKnownItem = computed(() => (_config.order ?? []).includes(props.ingredient))
+const isCandidate = computed(() => !!_config.hideCandidates?.[props.ingredient])
+function toggleCandidate() {
+  if (isCandidate.value) unmarkHideCandidates([props.ingredient])
+  else markHideCandidate(props.ingredient, deviceName.value || '')
+}
+
+const emit = defineEmits(['confirm', 'cancel', 'revert', 'toggle-flag', 'edit-save', 'navigate', 'note'])
 
 // 編集モードでは単位のロックを解除して編集できる（編集が唯一の変更手段）。
 // ジャンルは取込元由来のみ＝常に読み取り専用（ユーザー分類はユーザー軸で行う）。
 const unitEditable = computed(() => props.isEdit || !props.unitLocked)
+
+// 見出し。通常の数量入力だけは持たない（すぐ下に品目名が出るので重複する）。
+// 見出しを持つのは編集と新規登録だけ。すぐ下に品目名が出るので重複する。
+// 発注は別の画面（OrderSheet.vue・2026-10-17）。
+const sheetTitle = computed(() => {
+  if (props.isEdit) return '品目を編集'
+  if (props.isNew)  return '新しい品目を登録'
+  return ''
+})
 
 // 編集モード: 品目名・単価
 const editName = ref(props.ingredient)
@@ -52,89 +71,13 @@ const tagA = ref(props.initialTagA ?? '')
 const tagB = ref(props.initialTagB ?? '')
 
 // 単位ドロップダウンの選択肢（p・ヶ を追加）
-const UNIT_OPTIONS = ['袋', '本', '個', 'パック', '缶', 'ケース', '枚', '玉', 'kg', 'L', 'p', 'ヶ']
+// 並びは「最近選んだ単位 → 残り」。開いている間は並びを動かさない（選んだ瞬間に順番が変わると押し間違える）
+const UNIT_OPTIONS = orderUnits(['袋', '本', '個', 'パック', '缶', 'ケース', '枚', '玉', 'kg', 'L', 'p', 'ヶ'])
 const CUSTOM = '__custom__'
 
 const qty      = ref(props.initialQty != null ? String(props.initialQty) : '')
 const unit     = ref(props.initialUnit ?? '')
 const hasError = ref(false)
-
-// ── 発注モード（qty = 現在在庫 / 別に発注数を持つ）─────────────────────────────
-const orderQty     = ref(props.initialOrderQty)   // null=未編集（推奨に追従）
-const orderTouched = ref(props.initialOrderQty != null)
-
-// 現在在庫から算出した推奨発注数（適正在庫が無ければ null）
-const suggested = computed(() => {
-  if (!props.orderMode || props.parLevel == null) return null
-  const stock = qty.value === '' ? null : parseFloat(qty.value)
-  if (stock == null || isNaN(stock)) return null
-  return suggestOrder(props.parLevel, stock, props.orderLot)
-})
-
-// 実際に確定される発注数（ユーザーが触っていれば手入力値、未編集なら推奨）
-const effectiveOrderQty = computed(() => {
-  if (orderTouched.value && orderQty.value != null) return Math.max(0, orderQty.value)
-  return suggested.value ?? 0
-})
-
-function orderStep(delta) {
-  orderQty.value     = Math.max(0, (effectiveOrderQty.value ?? 0) + delta)
-  orderTouched.value = true
-  orderFocus.value   = 'order'
-}
-
-// 発注モードで NumPad/プリセットが編集する対象。初期は発注数（主役）。
-// 'order' = 発注数（整数）／'stock' = 現在在庫（小数OK・従来どおり）
-const orderFocus = ref('order')
-
-// 学習値（推奨・前週）をタップして発注数にセット（そこから微調整できる）
-function setOrderQty(v) {
-  if (v == null || isNaN(v)) return
-  orderQty.value     = Math.max(0, Math.round(v))
-  orderTouched.value = true
-  orderFocus.value   = 'order'
-}
-
-// 品目×同曜の発注履歴（前週・先月・中央値・ミニ推移）
-const WD = ['日', '月', '火', '水', '木', '金', '土']
-const orderWeekdayLabel = computed(() => {
-  const s = props.weekdayHistory?.lastWeek?.date || props.weekdayHistory?.samples?.[0]?.date
-  return s ? WD[new Date(s + 'T12:00:00').getDay()] : WD[new Date().getDay()]
-})
-// スパークライン: 値を 8..100% の高さへ正規化
-const spark = computed(() => {
-  const vals = props.weekdayHistory?.values ?? []
-  if (!vals.length) return []
-  const max = Math.max(...vals, 1)
-  return vals.map(v => Math.max(8, Math.round((v / max) * 100)))
-})
-
-// ── 理論在庫（直近棚卸＋入出庫の導出値）──────────────────────────────────────
-// タップでプリフィルできるが、自動入力はしない（在庫入力は独立した観測値として
-// ズレ検出・学習品質に使うため、意図した採用だけを許す）。
-function _md(dateStr) {
-  const [, m, d] = String(dateStr || '').split('-').map(Number)
-  return m && d ? `${m}/${d}` : ''
-}
-const theoBasis = computed(() => {
-  const t = props.theoStock
-  if (!t) return ''
-  const parts = [t.baseDate ? `${_md(t.baseDate)}棚卸 ${t.baseQty}` : '棚卸実績なし']
-  if (t.inQty)  parts.push(`＋入庫${t.inQty}`)
-  if (t.outQty) parts.push(`−出庫${t.outQty}`)
-  return parts.join(' ')
-})
-function useTheoStock() {
-  qty.value = String(props.theoStock.qty)
-  hasError.value = false
-}
-// 入力値と理論在庫のズレ（0 は「一致」表示に使うため null と区別する）
-const stockDrift = computed(() => {
-  if (!props.orderMode || !props.theoStock || qty.value === '') return null
-  const v = parseFloat(qty.value)
-  if (isNaN(v)) return null
-  return Math.round((v - props.theoStock.qty) * 1000) / 1000
-})
 
 // ── 単位ドロップダウン ─────────────────────────────────────────────────────────
 const unitCustom    = ref(!!props.initialUnit && !UNIT_OPTIONS.includes(props.initialUnit))
@@ -146,6 +89,7 @@ function onUnitChange(v) {
     nextTick(() => unitCustomRef.value?.focus())   // その他選択で即キーボードを開く
   } else {
     unitCustom.value = false; unit.value = v
+    noteUnit(v)
   }
 }
 
@@ -153,17 +97,7 @@ function onUnitChange(v) {
 const category = ref(props.initialCategory ?? '')
 
 // ── テンキー入力 ───────────────────────────────────────────────────────────────
-// 発注数フォーカス中か（NumPad/プリセットの編集対象が発注数）
-const editingOrder = computed(() => props.orderMode && orderFocus.value === 'order')
-
 function numpadDigit(d) {
-  if (editingOrder.value) {
-    const cur  = orderTouched.value && orderQty.value != null ? String(orderQty.value) : ''
-    const next = cur === '0' ? d : cur + d
-    orderQty.value     = Math.min(999999, parseInt(next, 10) || 0)  // 発注は整数
-    orderTouched.value = true
-    return
-  }
   const s = String(qty.value)
   if (s === '0') qty.value = d
   else           qty.value = s + d
@@ -171,29 +105,16 @@ function numpadDigit(d) {
 }
 
 function numpadDot() {
-  if (editingOrder.value) return   // 発注は整数のみ（小数点なし）
   const s = String(qty.value)
   if (!s.includes('.')) qty.value = (s || '0') + '.'
 }
 
 function numpadBack() {
-  if (editingOrder.value) {
-    const cur  = orderTouched.value && orderQty.value != null ? String(orderQty.value) : ''
-    const next = cur.length <= 1 ? '' : cur.slice(0, -1)
-    orderQty.value     = next === '' ? 0 : parseInt(next, 10)
-    orderTouched.value = true
-    return
-  }
   const s = String(qty.value)
   qty.value = s.length <= 1 ? '' : s.slice(0, -1)
 }
 
 function numpadClear() {
-  if (editingOrder.value) {
-    orderQty.value     = 0
-    orderTouched.value = true
-    return
-  }
   qty.value      = ''
   hasError.value = false
 }
@@ -218,15 +139,10 @@ onMounted(()   => document.addEventListener('keydown', handleKeydown))
 onUnmounted(() => document.removeEventListener('keydown', handleKeydown))
 
 // ── プリセット数量ボタン ───────────────────────────────────────────────────────
-const PRESETS       = [0.1, 0.5, 1, 5, 10]  // 在庫: 小数を含む加算
-const ORDER_PRESETS = [-1, 1, 5, 10]        // 発注: 整数の増減（微調整）
-
-// 発注数フォーカス時は整数プリセット、在庫入力時は従来のプリセット。
-const activePresets = computed(() => (editingOrder.value ? ORDER_PRESETS : PRESETS))
+const PRESETS = [0.1, 0.5, 1, 5, 10]  // 小数を含む加算
 function presetLabel(n) { return n < 0 ? `−${Math.abs(n)}` : `+${n}` }
 
 function addPreset(n) {
-  if (editingOrder.value) { orderStep(n); return }  // 発注数の微調整
   const current  = parseFloat(qty.value) || 0
   const result   = Math.round((current + n) * 10000) / 10000
   qty.value      = String(result)
@@ -262,8 +178,8 @@ function formatAction(action) {
   if (action === 'add')       return '追加'
   if (action === 'overwrite') return '上書'
   if (action === 'remove')    return '削除'
-  if (action === 'flag_recount')   return '🔖付'
-  if (action === 'unflag_recount') return '🔖解'
+  if (action === 'flag_recount')   return '印 付'
+  if (action === 'unflag_recount') return '印 解'
   return action
 }
 
@@ -277,13 +193,19 @@ function handleRevert() {
 // ── 重複 ───────────────────────────────────────────────────────────────────────
 const hasDuplicate = computed(() => props.existing !== null)
 
-const addLabel = computed(() => {
-  if (!hasDuplicate.value) return ''
+// 入力済みの数と、いま打った数は分けて扱う（User報告 2026-10-17: 開いただけで「10 を追加」に見えた）。
+// 欄にはいまの数を薄く出し（User 2026-11-02）、打ち始めると打った数に置き換わる。
+// 打ったら、上書き・足すそれぞれの「結果の数」を並べて選ばせる
+const typedQty = computed(() => {
   const q = parseFloat(qty.value)
-  if (isNaN(q)) return '追加'
-  const sum = Math.round((props.existing.qty + q) * 10000) / 10000
-  return `追加 (→${sum}${unit.value})`
+  return qty.value === '' || isNaN(q) ? null : q
 })
+const addedQty = computed(() => {
+  if (!hasDuplicate.value || typedQty.value === null) return null
+  return Math.round((props.existing.qty + typedQty.value) * 10000) / 10000
+})
+// 入力済みの品目で数を打った＝上書きか足すかを選ぶ段
+const choosing = computed(() => hasDuplicate.value && !props.isEdit && typedQty.value !== null)
 
 // ── 送信 ───────────────────────────────────────────────────────────────────────
 function submit(isAdd) {
@@ -309,42 +231,31 @@ function submit(isAdd) {
   })
 }
 
-// 発注モードの送信ペイロード（在庫は任意・発注数は推奨/手入力）
-function _orderPayload() {
-  const stock = qty.value === '' ? null : parseFloat(qty.value)
-  return {
-    ingredient: props.ingredient,
-    orderMode:  true,
-    stock:      stock == null || isNaN(stock) ? null : stock,
-    orderQty:   effectiveOrderQty.value ?? 0,
-    unit:       unit.value.trim(),
-    lot:        props.orderLot,
-    isNew:      props.isNew,
-  }
-}
-
-function submitOrder() {
-  const stock = qty.value === '' ? null : parseFloat(qty.value)
-  if (stock !== null && (isNaN(stock) || stock < 0)) { hasError.value = true; return }
-  hasError.value = false
-  emit('confirm', _orderPayload())
-}
 
 // アクションボタン/Enter の主送信（モードで分岐）
 function onPrimary() {
-  if (props.orderMode) submitOrder()
-  else                 submit(false)
+  submit(false)
+}
+
+// 確定の文言。
+const primaryLabel = computed(() => {
+  if (props.isNew)       return '新規登録'
+  if (hasDuplicate.value) return 'このまま'
+  return '確定'
+})
+
+// 「後で」= いま数えられない。あとで数える印を付けて閉じる
+// 前回のテストで「あとで数える」が使われなかったのは、抜ける瞬間（▶・キャンセル）に
+// この道が無く、印が画面の上の飾りに見えていたため。決める場所と同じ行へ置く。
+function deferItem() {
+  if (!props.isFlagged) emit('toggle-flag', true)
+  // 数を打ってあれば捨てない。「数えたが自信が無い」も同じ道で拾える
+  if (qty.value === '') { emit('cancel'); return }
+  submit(false)
 }
 
 // 前後の品目へ移動（現在の入力を保存してから移動先を開く。空欄=変更なしで移動）
 function navigate(dir) {
-  if (props.orderMode) {
-    const stock = qty.value === '' ? null : parseFloat(qty.value)
-    if (stock !== null && (isNaN(stock) || stock < 0)) { hasError.value = true; return }
-    hasError.value = false
-    emit('navigate', { dir, ..._orderPayload() })
-    return
-  }
   const empty = qty.value === '' || qty.value == null
   const q = empty ? null : parseFloat(qty.value)
   if (q !== null && (isNaN(q) || q < 0)) { hasError.value = true; return }
@@ -362,7 +273,7 @@ function navigate(dir) {
 
 // ── スワイプで前後の品目へ移動（左=次 / 右=前）─────────────────────────────────
 const dragX = ref(0)
-const { onTouchStart, onTouchMove, onTouchEnd } = useHorizontalSwipe({
+const { onTouchStart, onTouchMove, onTouchEnd, onTouchCancel } = useHorizontalSwipe({
   onLeft:  () => { if (!props.isEdit && props.canNext) navigate('next') },
   onRight: () => { if (!props.isEdit && props.canPrev) navigate('prev') },
   onDrag:  dx => { dragX.value = props.isEdit ? 0 : Math.max(-32, Math.min(32, dx * 0.28)) },
@@ -390,25 +301,28 @@ function saveEdit() {
 </script>
 
 <template>
-  <div class="modal-overlay" @click.self="$emit('cancel')">
+  <div :class="['modal-overlay', { 'cf-swap': slide }]" :data-pt-swap="slide ? '' : undefined" @click.self="$emit('cancel')">
     <div
-      class="modal-sheet"
+      :class="['modal-sheet', slide && `cf-from-${slide}`]"
       @touchstart.passive="onTouchStart"
       @touchmove.passive="onTouchMove"
       @touchend="onTouchEnd"
+      @touchcancel="onTouchCancel"
     >
       <div class="sheet-handle"></div>
-      <div class="sheet-title">{{ isEdit ? '品目を編集' : (isNew ? '新しい品目を登録' : (orderMode ? '発注数を入力' : '数量を入力')) }}</div>
+      <!-- 通常の数量入力では見出しを持たない。すぐ下に品目名が出ており、
+           「数量を入力」は画面から自明。1行ぶんの高さはテンキーへ回す。 -->
+      <div v-if="sheetTitle" class="sheet-title">{{ sheetTitle }}</div>
 
       <!-- 新規登録の注意（誤登録防止・何をしているかの明確化）-->
       <div v-if="isNew" class="new-item-notice">
-        🆕 この品目を<strong>新しく追加</strong>します<br>
+        <LineIcon name="new" /> この品目を<strong>新しく追加</strong>します<br>
         <span class="new-item-sub">リストに無い品目です。下の「新規登録」で追加します</span>
       </div>
 
       <!-- 他メンバーの入力中インジケータ -->
       <div v-if="typingUser" class="typing-user-banner">
-        ✏️ {{ typingUser }}が入力中…
+        <LineIcon name="pencil" /> {{ typingUser }}が入力中…
       </div>
 
       <!-- 品目名：編集モードは入力欄、それ以外は表示のみ -->
@@ -429,7 +343,16 @@ function saveEdit() {
             type="button"
             aria-label="前の品目"
           >◀</button>
-          <span class="name-text">{{ ingredient }}</span>
+          <span class="name-text">{{ ingredient }}<span v-if="isHiddenItem" class="hidden-mark">非表示</span></span>
+          <!-- あとで数える：印だけ。入っているときにだけ出し、押しても何も起きない
+               （入れるのは下の「後で」、外すのは数えて確定したとき・User 2026-10-01） -->
+          <span
+            v-if="!isEdit && isFlagged"
+            class="name-flag on"
+            role="img"
+            aria-label="あとで数えるに入っています"
+            title="あとで数えるに入っています"
+          ><LineIcon name="bookmark" /></span>
           <button
             class="name-nav next"
             :disabled="!canNext"
@@ -438,33 +361,39 @@ function saveEdit() {
             aria-label="次の品目"
           >▶</button>
         </div>
+        <!-- 参考情報はすべてこの1行に集める。1つずつ行を持つと、見る回数の少ない
+             ものほど画面の上を占める。 -->
         <div class="name-hints">
+          <span v-if="isFlagged && !isEdit" class="hint-chip hint-flag"><LineIcon name="bookmark" /> あとで数える</span>
           <span v-if="lotSize"   class="hint-chip hint-lot">入数: {{ lotSize }}</span>
           <span v-if="prevMonth" class="hint-chip hint-prev">前月: {{ prevMonth }}</span>
+          <span v-if="category" class="hint-chip hint-genre">{{ category }} <LineIcon name="lock" /></span>
+          <button
+            v-if="itemHistory.length > 0 && !isEdit"
+            class="hint-chip hint-history"
+            type="button"
+            :aria-expanded="historyOpen ? 'true' : 'false'"
+            @click="historyOpen = !historyOpen"
+          >履歴 {{ itemHistory.length }}件 {{ historyOpen ? '▲' : '▼' }}</button>
+          <button
+            v-if="!isEdit && isKnownItem && !isHiddenItem"
+            :class="['hint-chip', 'hint-cand', { on: isCandidate }]"
+            type="button"
+            :aria-pressed="isCandidate ? 'true' : 'false'"
+            @click="toggleCandidate"
+          >{{ isCandidate ? '非表示の候補 ✓' : '非表示の候補にする' }}</button>
         </div>
       </div>
 
-      <!-- あとで数えるフラグ -->
-      <button
-        v-if="!isEdit"
-        class="recount-toggle"
-        :class="{ on: isFlagged }"
-        @click="$emit('toggle-flag', !isFlagged)"
-        type="button"
-      >🔖 {{ isFlagged ? 'あとで数える：ON（タップで解除）' : 'あとで数える' }}</button>
-
       <!-- 重複警告 -->
       <div v-if="hasDuplicate && !isEdit" class="dup-warn">
-        ⚠️ 入力済み：{{ existing.qty }}{{ existing.unit }}
+        いまの数：<b>{{ existing.qty }}{{ existing.unit }}</b>
         <span v-if="existing.enteredBy" class="dup-entered-by">（{{ existing.enteredBy }}）</span>
+        <small class="dup-hint">数を打つと「上書き」と「足す」の結果が出ます</small>
       </div>
 
-      <!-- 変更履歴アコーディオン -->
+      <!-- 変更履歴。開く操作はヒント行のチップが持つ -->
       <div v-if="itemHistory.length > 0 && !isEdit" class="history-accordion">
-        <button class="history-toggle" @click="historyOpen = !historyOpen" type="button">
-          <span class="history-toggle-label">変更履歴 ({{ itemHistory.length }}件)</span>
-          <span class="history-toggle-arrow">{{ historyOpen ? '▲' : '▼' }}</span>
-        </button>
         <div v-if="historyOpen" class="history-list">
           <div
             v-for="entry in [...itemHistory].reverse()"
@@ -480,32 +409,18 @@ function saveEdit() {
         </div>
       </div>
 
-      <!-- 発注モード: 現在在庫のラベル＋理論在庫 -->
-      <div v-if="orderMode" class="stock-label">
-        現在在庫（任意）
-        <span v-if="orderFocus === 'stock'" class="focus-badge">⌨ 入力中</span>
-      </div>
-      <div v-if="orderMode && theoStock" class="theo-row">
-        <button class="theo-chip" type="button" @click="useTheoStock">理論在庫 {{ theoStock.qty }}{{ unit }} を使う</button>
-        <span class="theo-basis">{{ theoBasis }}</span>
-      </div>
-      <div v-if="stockDrift != null" :class="['theo-drift', stockDrift === 0 ? 'ok' : '']">
-        <template v-if="stockDrift === 0">✓ 理論在庫と一致</template>
-        <template v-else-if="stockDrift < 0">理論在庫より {{ Math.abs(stockDrift) }} 少ない（未記録の使用・ロスの可能性）</template>
-        <template v-else>理論在庫より {{ stockDrift }} 多い（入庫の記録漏れや数え直しの可能性）</template>
-      </div>
+      <NoteField v-if="!isEdit && !isNew" :note="note" @save="t => emit('note', t)" />
 
       <!-- 数量表示 + 単位 -->
       <div class="qty-row">
-        <div
-          :class="['qty-display', { error: hasError, filled: qty !== '', 'focus-on': orderMode && orderFocus === 'stock' }]"
-          @click="orderMode && (orderFocus = 'stock')"
-        >
-          {{ qty !== '' ? qty : '—' }}
+        <div :class="['qty-display', { error: hasError, filled: qty !== '', current: qty === '' && hasDuplicate && !isEdit }]">
+          <template v-if="qty !== ''">{{ qty }}</template>
+          <template v-else-if="hasDuplicate && !isEdit">{{ existing.qty }}<small class="qty-current-tag">いまの数</small></template>
+          <template v-else>—</template>
         </div>
         <!-- 単位：インポートでロック済みはバッジ、編集モードや未ロックはドロップダウン -->
         <div v-if="!unitEditable" class="unit-locked-badge">
-          {{ unit }}<span class="unit-lock-icon">🔒</span>
+          {{ unit }}<span class="unit-lock-icon"><LineIcon name="lock" /></span>
         </div>
         <div v-else class="select-wrap unit-select-wrap">
           <select class="field-select" :value="unitSelectValue" @change="onUnitChange($event.target.value)">
@@ -516,6 +431,7 @@ function saveEdit() {
           <span class="select-arrow">▾</span>
         </div>
       </div>
+
       <!-- 単位：その他（手入力）-->
       <input
         v-if="unitEditable && unitCustom"
@@ -528,61 +444,7 @@ function saveEdit() {
       />
 
       <!-- 単位警告 -->
-      <div v-if="unitWarning" class="unit-warning">⚠️ {{ unitWarning }}</div>
-
-      <!-- 発注ブロック: 発注数（推奨プリセット）＋ 適正在庫/前週参考 -->
-      <div v-if="orderMode" class="order-block">
-        <!-- 学習値チップ: 推奨はタップで発注数にセット（そこから微調整）-->
-        <div class="order-refs">
-          <span class="ref-chip ref-par">適正在庫: {{ parLevel != null ? parLevel : '学習中' }}</span>
-          <button v-if="suggested != null" class="ref-chip ref-sug tappable" type="button" @click="setOrderQty(suggested)">推奨: {{ suggested }}</button>
-        </div>
-
-        <!-- 品目×同曜の発注実績（前週・先月・直近中央値・ミニ推移）。タップで発注数にセット -->
-        <div v-if="weekdayHistory && weekdayHistory.count" class="order-hist">
-          <div class="oh-title">{{ orderWeekdayLabel }}曜の発注実績（タップで発注数に）</div>
-          <div class="oh-row">
-            <button v-if="weekdayHistory.lastWeek" class="oh-chip" type="button" @click="setOrderQty(weekdayHistory.lastWeek.qty)">
-              前週 {{ _md(weekdayHistory.lastWeek.date) }} <b>{{ weekdayHistory.lastWeek.qty }}</b>
-            </button>
-            <button v-if="weekdayHistory.lastMonth" class="oh-chip" type="button" @click="setOrderQty(weekdayHistory.lastMonth.qty)">
-              先月 {{ _md(weekdayHistory.lastMonth.date) }} <b>{{ weekdayHistory.lastMonth.qty }}</b>
-            </button>
-            <button v-if="weekdayHistory.median != null" class="oh-chip oh-median" type="button" @click="setOrderQty(weekdayHistory.median)">
-              直近中央値 <b>{{ weekdayHistory.median }}</b>
-            </button>
-          </div>
-          <div v-if="spark.length" class="oh-spark">
-            <span
-              v-for="(h, i) in spark" :key="i"
-              class="oh-bar"
-              :style="{ height: h + '%' }"
-              :title="`${_md(weekdayHistory.samples[i].date)}: ${weekdayHistory.samples[i].qty}`"
-            ></span>
-          </div>
-        </div>
-
-        <div v-if="suggested != null || (weekdayHistory && weekdayHistory.count)" class="order-refs-hint">↑ タップで発注数にセット・下のテンキーで微調整</div>
-        <div class="order-qty-block" @click="orderFocus = 'order'">
-          <div class="order-qty-head">
-            <span class="order-qty-label">発注数</span>
-            <span v-if="orderFocus === 'order'" class="focus-badge">⌨ 入力中</span>
-          </div>
-          <div :class="['order-qty-row', { 'focus-on': orderFocus === 'order' }]">
-            <button class="order-step" @click.stop="orderStep(-1)" :disabled="effectiveOrderQty <= 0" type="button">−</button>
-            <span :class="['order-qty-value', { auto: !orderTouched }]">{{ effectiveOrderQty }}</span>
-            <button class="order-step" @click.stop="orderStep(1)" type="button">＋</button>
-            <span class="order-qty-hint">×{{ orderLot }}{{ unit ? unit : '' }}{{ orderLot > 1 ? ' 納品' : '' }}</span>
-          </div>
-        </div>
-        <div v-if="parLevel == null" class="order-note">まだ学習データがありません。発注を続けると適正在庫を学習します。</div>
-      </div>
-
-      <!-- ジャンル：取込元由来のみ・読み取り専用（無ければ表示しない）-->
-      <div v-if="!orderMode && category" class="genre-row">
-        <span class="genre-label">ジャンル</span>
-        <span class="genre-locked-badge">{{ category }}<span class="unit-lock-icon">🔒</span></span>
-      </div>
+      <div v-if="unitWarning" class="unit-warning"><LineIcon name="alert" /> {{ unitWarning }}</div>
 
       <!-- 単価（編集モードのみ） -->
       <div v-if="isEdit" class="price-row">
@@ -617,10 +479,10 @@ function saveEdit() {
         </datalist>
       </div>
 
-      <!-- プリセットボタン（発注数フォーカス時は整数の増減）-->
+      <!-- プリセットボタン -->
       <div class="preset-row">
         <button
-          v-for="n in activePresets"
+          v-for="n in PRESETS"
           :key="n"
           class="preset-btn"
           @click="addPreset(n)"
@@ -628,29 +490,49 @@ function saveEdit() {
         >{{ presetLabel(n) }}</button>
       </div>
 
-      <!-- テンキー（発注数フォーカス時は小数点なし）-->
-      <NumPad :integer="editingOrder" @digit="numpadDigit" @dot="numpadDot" @backspace="numpadBack" @clear="numpadClear" />
+      <!-- 棚卸と同じ。1枚に収まるので貼り付けない。貼り付けると影の帯が常に出て、
+           見出しのシートとテンキーのシートが重なって見える。 -->
+      <div class="keypad-dock">
+      <!-- テンキー -->
+      <NumPad @digit="numpadDigit" @dot="numpadDot" @backspace="numpadBack" @clear="numpadClear" />
 
       <!-- アクションボタン -->
       <div v-if="isEdit" class="actions">
         <button class="btn btn-secondary" @click="$emit('cancel')">キャンセル</button>
         <button class="btn btn-success" @click="saveEdit">保存</button>
       </div>
-      <div v-else-if="orderMode" class="actions">
-        <button class="btn btn-secondary" @click="$emit('cancel')">キャンセル</button>
-        <button class="btn btn-success" @click="submitOrder">
-          {{ effectiveOrderQty > 0 ? `発注 ${effectiveOrderQty} を確定` : '発注なしで確定' }}
-        </button>
-      </div>
-      <div v-else class="actions" :class="{ 'three-col': hasDuplicate }">
-        <button class="btn btn-secondary" @click="$emit('cancel')">キャンセル</button>
-        <button v-if="hasDuplicate" class="btn btn-primary" @click="submit(true)">
-          {{ addLabel }}
-        </button>
-        <button class="btn btn-success" @click="submit(false)">
-          {{ isNew ? '新規登録' : (hasDuplicate ? '上書き' : '確定') }}
-        </button>
-      </div>
+      <!-- 「後で」を確定の隣に、同じ大きさで置く。
+           数えられない／決められない品目から抜ける道は、ここにしか無い。 -->
+      <template v-else>
+        <!-- 既に誰かが入れている時の「足す」。確定の仲間なので確定の側へ寄せ、
+             キャンセル・後で・確定の3つ並びは崩さない。 -->
+        <div v-if="choosing" class="choose-row">
+          <button class="choose-btn choose-over" @click="submit(false)" type="button">
+            <span class="choose-kind">上書き</span>
+            <span class="choose-result">{{ typedQty }}<small>{{ unit }}</small></span>
+            <span class="choose-sub">{{ existing.qty }} → {{ typedQty }}</span>
+          </button>
+          <button class="choose-btn choose-add" @click="submit(true)" type="button">
+            <span class="choose-kind">足す</span>
+            <span class="choose-result">{{ addedQty }}<small>{{ unit }}</small></span>
+            <span class="choose-sub">{{ existing.qty }} ＋ {{ typedQty }}</span>
+          </button>
+        </div>
+        <div v-if="choosing" class="actions">
+          <button class="btn btn-secondary" @click="$emit('cancel')" type="button">キャンセル</button>
+          <button class="btn btn-later" @click="deferItem" type="button" title="いま数えられない。あとで数える一覧に入れる">後で</button>
+        </div>
+        <div v-else class="actions three-col">
+          <button class="btn btn-secondary" @click="$emit('cancel')" type="button">キャンセル</button>
+          <button
+            class="btn btn-later"
+            @click="deferItem"
+            type="button"
+            title="いま数えられない。あとで数える一覧に入れる"
+          >後で</button>
+          <button class="btn btn-success" @click="onPrimary" type="button">{{ primaryLabel }}</button>
+        </div>
+      </template>
 
       <!-- ひとつ前の状態に戻す（入力済みの場合のみ） -->
       <button
@@ -659,11 +541,20 @@ function saveEdit() {
         @click="handleRevert"
         type="button"
       >{{ undoLabel }}</button>
+      </div>
     </div>
   </div>
 </template>
 
 <style scoped>
+/* テンキー・確定を、シートの下端に貼り付ける。
+   シートがスクロールしても、打つ場所は動かない。 */
+.keypad-dock {
+  background: var(--surface);
+  margin: 0 -20px -40px;
+  padding: 8px 20px calc(40px + env(safe-area-inset-bottom));
+}
+
 .typing-user-banner {
   background: #fefce8;
   border: 1px solid #fde68a;
@@ -722,6 +613,11 @@ function saveEdit() {
   flex: 1;
   min-width: 0;
 }
+.hidden-mark {
+  margin-left: 6px; padding: 1px 6px; border-radius: 6px;
+  font-size: 10px; font-weight: 700; vertical-align: 2px;
+  background: #fef2f2; color: #dc2626;
+}
 
 .name-nav {
   flex: 0 0 auto;
@@ -757,140 +653,8 @@ function saveEdit() {
   margin-top: 6px;
 }
 
-.stock-label {
-  font-size: 12px;
-  font-weight: 700;
-  color: var(--primary);
-  margin: 2px 0 4px;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 18px;   /* 入力中バッジの出入りで高さがガタつかないよう予約 */
-}
-
-.theo-row { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; flex-wrap: wrap; }
-.theo-chip {
-  border: 1px solid #a7f3d0;
-  background: #ecfdf5;
-  color: #047857;
-  border-radius: 16px;
-  padding: 5px 12px;
-  font-size: 12px;
-  font-weight: 700;
-  cursor: pointer;
-  flex-shrink: 0;
-  -webkit-tap-highlight-color: transparent;
-}
-.theo-chip:active { background: #d1fae5; }
-.theo-basis { font-size: 11px; color: #94a3b8; }
-.theo-drift { font-size: 11.5px; font-weight: 600; color: #b45309; margin-bottom: 6px; }
-.theo-drift.ok { color: #059669; }
-
-.order-block {
-  background: var(--primary-weak);
-  border: 1px solid var(--primary-border);
-  border-radius: 12px;
-  padding: 10px 12px;
-  margin-bottom: 12px;
-}
-
-.order-refs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-bottom: 8px;
-}
-
-.ref-chip {
-  font-size: 11px;
-  font-weight: 700;
-  border-radius: 20px;
-  padding: 3px 10px;
-  background: #fff;
-  color: var(--primary);
-  border: 1px solid var(--primary-border);
-}
-.ref-sug { background: var(--primary); color: #fff; border-color: var(--primary); }
-.ref-chip.tappable { cursor: pointer; -webkit-tap-highlight-color: transparent; }
-.ref-chip.tappable:active { transform: scale(0.95); }
-.ref-last.tappable { background: #fff7ed; color: #c2410c; border-color: #fed7aa; }
-.order-refs-hint { font-size: 10.5px; color: var(--primary); opacity: 0.85; margin: -3px 0 8px; }
-
-/* 品目×同曜の発注実績 */
-.order-hist { background: #fff; border: 1px solid var(--primary-border); border-radius: 10px; padding: 8px 10px; margin: 8px 0; }
-.oh-title { font-size: 11px; font-weight: 800; color: #64748b; margin-bottom: 6px; }
-.oh-row { display: flex; flex-wrap: wrap; gap: 6px; }
-.oh-chip { border: 1px solid var(--primary-border); background: var(--primary-weak); color: var(--primary); border-radius: 16px; padding: 4px 11px; font-size: 12px; font-weight: 700; cursor: pointer; -webkit-tap-highlight-color: transparent; }
-.oh-chip b { font-weight: 800; margin-left: 2px; }
-.oh-chip:active { transform: scale(0.96); }
-.oh-chip.oh-median { border-color: #a7f3d0; background: #ecfdf5; color: #047857; }
-.oh-spark { display: flex; align-items: flex-end; gap: 3px; height: 28px; margin-top: 8px; }
-.oh-bar { flex: 1; min-width: 4px; max-width: 16px; background: var(--primary); opacity: 0.55; border-radius: 2px 2px 0 0; }
-.oh-bar:last-child { opacity: 0.9; }
-
 /* NumPad が編集中の欄を示すバッジ・枠 */
-.focus-badge { font-size: 10px; font-weight: 800; color: #fff; background: var(--primary); border-radius: 8px; padding: 1px 6px; margin-left: 6px; letter-spacing: 0.02em; }
 .qty-display { transition: box-shadow 0.12s; }
-.qty-display.focus-on { box-shadow: 0 0 0 2px var(--primary); }
-
-.order-qty-block { cursor: pointer; -webkit-tap-highlight-color: transparent; }
-.order-qty-head {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 18px;   /* 入力中バッジの出入りで高さがガタつかないよう予約 */
-  margin-bottom: 6px;
-}
-.order-qty-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  border-radius: 10px;
-  padding: 4px;
-  transition: box-shadow 0.12s;
-}
-.order-qty-row.focus-on { box-shadow: inset 0 0 0 2px var(--primary); }
-
-.order-qty-label {
-  font-size: 13px;
-  font-weight: 700;
-  color: #374151;
-}
-
-.order-step {
-  width: 40px;
-  height: 40px;
-  border: none;
-  border-radius: 10px;
-  background: var(--primary);
-  color: #fff;
-  font-size: 22px;
-  font-weight: 700;
-  line-height: 1;
-  cursor: pointer;
-}
-.order-step:disabled { opacity: 0.3; cursor: default; }
-
-.order-qty-value {
-  min-width: 46px;
-  text-align: center;
-  font-size: 26px;
-  font-weight: 800;
-  color: #111827;
-}
-.order-qty-value.auto { color: var(--primary); }
-
-.order-qty-hint {
-  font-size: 12px;
-  color: #6b7280;
-  margin-left: auto;
-}
-
-.order-note {
-  font-size: 11px;
-  color: #6b7280;
-  margin-top: 8px;
-}
 
 .hint-chip {
   font-size: 11px;
@@ -900,7 +664,7 @@ function saveEdit() {
 }
 
 .hint-lot  { background: #ede9fe; color: #6d28d9; }  /* 紫: 入数 */
-.hint-prev { background: #f1f5f9; color: #64748b; }  /* グレー: 前月 */
+.hint-prev { background: #edf5f7; color: #4c6a72; }  /* グレー: 前月 */
 
 .dup-warn {
   background: #fefce8;
@@ -912,6 +676,7 @@ function saveEdit() {
   margin-bottom: 10px;
 }
 
+.dup-hint { display: block; font-size: 11.5px; font-weight: 600; color: #854d0e; margin-top: 2px; }
 .dup-entered-by {
   font-weight: 700;
   color: var(--primary);
@@ -934,7 +699,7 @@ function saveEdit() {
   font-weight: 700;
   text-align: center;
   color: var(--text-muted);
-  background: #f8fafc;
+  background: #f6fafb;
   min-height: 58px;
   display: flex;
   align-items: center;
@@ -1074,31 +839,12 @@ function saveEdit() {
   gap: 8px;
   margin-bottom: 8px;
 }
-.genre-hint {
-  font-size: 11px;
-  color: #94a3b8;
-  margin: -2px 0 10px;
-  line-height: 1.4;
-}
+
 .genre-label {
   font-size: 13px;
   font-weight: 700;
   color: var(--text-muted);
   flex-shrink: 0;
-}
-.genre-select-wrap { flex: 1; }
-.genre-locked-badge {
-  flex: 1;
-  border: 2px solid #d1fae5;
-  border-radius: 10px;
-  padding: 10px 12px;
-  font-size: 14px;
-  font-weight: 700;
-  background: #f0fdf4;
-  color: var(--success);
-  display: flex;
-  align-items: center;
-  gap: 4px;
 }
 
 /* プリセットボタン */
@@ -1138,6 +884,32 @@ function saveEdit() {
   display: grid;
   grid-template-columns: 1fr 1fr 1fr;
 }
+/* 「後で」。キャンセル（灰）とも確定（緑）とも違う三つ目の道だと分かる色にする。
+   あとで数える印の色（#f97316 系）と揃え、一覧に出る🔖と結び付ける。 */
+.btn-later {
+  background: #fff7ed;
+  color: #9a3412;
+  border: 1.5px solid #fdba74;
+}
+.btn-later:active { background: #ffedd5; }
+/* 入力済みの品目で数を打ったとき: 上書き・足すの結果を並べて選ぶ */
+.choose-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
+.choose-btn {
+  display: flex; flex-direction: column; align-items: center; gap: 2px;
+  padding: 10px 8px; border-radius: 12px; border: 2px solid; cursor: pointer;
+  font-family: inherit; line-height: 1.2;
+}
+.choose-over { background: #ecfdf5; border-color: #10b981; color: #065f46; }
+.choose-add  { background: #eff6ff; border-color: #3b82f6; color: #1e3a8a; }
+.choose-over:active { background: #d1fae5; }
+.choose-add:active  { background: #dbeafe; }
+.choose-kind   { font-size: 13px; font-weight: 700; }
+.choose-result { font-size: 28px; font-weight: 800; }
+.choose-result small { font-size: 14px; margin-left: 2px; }
+.choose-sub    { font-size: 12px; opacity: 0.8; }
+/* 入力済みの品目を開いた直後: いまの数を薄く出す（打ち始めると置き換わる） */
+.qty-display.current { color: var(--text-muted); flex-direction: column; gap: 0; }
+.qty-current-tag { font-size: 11px; font-weight: 600; letter-spacing: 0; }
 
 .btn-undo-entry {
   display: block;
@@ -1163,26 +935,6 @@ function saveEdit() {
   overflow: hidden;
 }
 
-.history-toggle {
-  width: 100%;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 8px 12px;
-  background: #f8fafc;
-  border: none;
-  cursor: pointer;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--text-muted);
-  -webkit-tap-highlight-color: transparent;
-}
-
-.history-toggle:active { background: #f1f5f9; }
-
-.history-toggle-label { flex: 1; text-align: left; }
-.history-toggle-arrow { font-size: 10px; }
-
 .history-list {
   background: #fff;
   max-height: 160px;
@@ -1197,7 +949,7 @@ function saveEdit() {
   gap: 4px;
   padding: 5px 10px;
   font-size: 12px;
-  border-top: 1px solid #f1f5f9;
+  border-top: 1px solid #edf5f7;
 }
 
 .history-row:first-child { border-top: none; }
@@ -1213,26 +965,42 @@ function saveEdit() {
 .action-overwrite { background: #fef9c3; color: #854d0e; }
 .action-remove    { background: #fee2e2; color: #991b1b; }
 .action-flag_recount   { background: #ffedd5; color: #9a3412; }
-.action-unflag_recount { background: #f1f5f9; color: #475569; }
+.action-unflag_recount { background: #edf5f7; color: #3d5a62; }
 
-/* あとで数える トグル */
-.recount-toggle {
-  width: 100%;
-  padding: 9px 12px;
-  margin-bottom: 10px;
-  font-size: 13px;
-  font-weight: 700;
-  color: #9a3412;
+/* あとで数える。全幅の行をやめ、品目名の隣の印にした */
+/* 前後送り（.name-nav）と同じ 34px。並びの中で1つだけ大きさが違うと、
+   同じ行の同じ役割の押し物に見えなくなる */
+.name-flag {
+  flex: 0 0 auto;
+  width: 34px; height: 34px;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 15px; line-height: 1;
   background: #fff7ed;
   border: 1.5px solid #fdba74;
-  border-radius: 10px;
-  cursor: pointer;
+  border-radius: 9px;
+  user-select: none;
+}
+.name-flag.on { background: #f97316; border-color: #f97316; }
+
+/* ヒント行のチップ。ジャンル・履歴・フラグはここに集める */
+.hint-flag  { background: #fff7ed; color: #9a3412; }
+.hint-genre { background: #f0fdf4; color: var(--success); }
+
+.hint-history {
+  font-family: inherit;
+  padding: 6px 12px;
+  background: #f6fafb; color: var(--text-muted);
+  border: 1px solid var(--border); cursor: pointer;
   -webkit-tap-highlight-color: transparent;
 }
-.recount-toggle.on {
-  color: #fff;
-  background: #f97316;
-  border-color: #f97316;
-}
-.recount-toggle:active { opacity: 0.8; }
+.hint-history:active { background: #edf5f7; }
+/* 前後の品目への送り: 幕とシートは出し直さず、中身だけ横に入れ替える（品目・在庫のシートと同じ動き） */
+.modal-overlay.cf-swap, .cf-swap .modal-sheet { animation: none; }
+.cf-from-next > :not(.sheet-handle) { animation: cfFromNext .24s cubic-bezier(.2,.8,.2,1); }
+.cf-from-prev > :not(.sheet-handle) { animation: cfFromPrev .24s cubic-bezier(.2,.8,.2,1); }
+@keyframes cfFromNext { from { transform: translateX(28%); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes cfFromPrev { from { transform: translateX(-28%); opacity: 0; } to { transform: none; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .cf-from-next > *, .cf-from-prev > * { animation: none; } }
+.hint-cand { font-family: inherit; padding: 6px 12px; background: #fff; color: var(--text-muted); border: 1px dashed var(--border); cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.hint-cand.on { background: #fffbeb; color: #b45309; border: 1px solid #fcd34d; }
 </style>

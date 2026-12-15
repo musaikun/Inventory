@@ -6,8 +6,18 @@ worker/node_modules/
 node_modules/
 
 # ローカルの Cloudflare / build 生成物
-/.wrangler/
+.wrangler/
 /worker/dist/
 
 # ルートには package.json がなく、package 単位の lockfile を使用する
 /package-lock.json
+
+# 画面の撮影の出力（npm run shots）
+e2e/.shots/
+
+# 品質の測定の出力（scripts/health/run.mjs。R2 の health/ に置く）
+.health/
+worker/.weekly/
+
+# シンボリックリンクの node_modules も入れない（ディレクトリだけを指す node_modules/ では外れない）
+node_modules

@@ -1,0 +1,303 @@
+name: Develop Pages Preview
+
+on:
+  push:
+    branches:
+      - develop
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read   # 本番に出ている Worker の commit を、production-backend の実行履歴から読む（D-069）
+  # deployments: write は deploy の job だけ（最小権限・CICD-07）
+
+concurrency:
+  group: develop-pages-preview
+  cancel-in-progress: true
+
+env:
+  CLOUDFLARE_ACCOUNT_ID: d27afd2bc7f0a66b1275eb28d7b3d470
+  PAGES_PROJECT: inventory-app
+  PAGES_BRANCH: develop
+
+jobs:
+  # develop の画面は本番として使っている（D-069）。ここが本番へ出す前の関門。
+  # 関門で回すのは芯のテスト（画面を通さない tests/core）と画面の最小確認（tests/smoke.spec.js）だけ。
+  # 画面に基づくテスト（App の components / App.* と、画面の E2E）は下の ui-tests で回し、落ちても deploy を止めない。
+  # 画面は変わり続けるので、細部のテストで deploy が止まり、画面と Worker の版がずれた（2026-12-05 申し送りの事故）。
+  e2e:
+    name: E2E gate (core + smoke)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            app/package-lock.json
+            worker/package-lock.json
+            e2e/package-lock.json
+      # ブラウザは Playwright の版（e2e の lockfile）が同じ間は使い回す。OS の依存（apt）は毎回入れる
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('e2e/package-lock.json') }}
+      - name: Install
+        run: |
+          npm ci --prefix worker
+          npm ci --prefix app
+          npm ci --prefix e2e
+      # OS の部品（apt）は取得元が遅いと止まる（2026-12-08 に 23kB/s で job の上限20分まで止まった）。8分で打ち切り、re-run で流し直す
+      - name: Install browser
+        timeout-minutes: 8
+        run: npx --prefix e2e playwright install --with-deps --only-shell chromium
+      - name: Run E2E (core + smoke)
+        working-directory: e2e
+        run: npm run test:gate
+      - name: Upload report on failure
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: playwright-report
+          path: |
+            e2e/playwright-report
+            e2e/test-results
+          retention-days: 7
+
+  # 画面に基づくテスト。**落ちても deploy は止めない**が、落ちたら直すか消すかを決める（D-069）。
+  # 結果は run の画面と job summary に出る。push した session は確かめてから終える。
+  ui-tests:
+    name: UI tests (not a gate)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            app/package-lock.json
+            worker/package-lock.json
+            e2e/package-lock.json
+      # ブラウザは Playwright の版（e2e の lockfile）が同じ間は使い回す。OS の依存（apt）は毎回入れる
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('e2e/package-lock.json') }}
+      - name: Install
+        run: |
+          npm ci --prefix worker
+          npm ci --prefix app
+          npm ci --prefix e2e
+      # OS の部品（apt）は取得元が遅いと止まる（2026-12-08 に 23kB/s で job の上限20分まで止まった）。8分で打ち切り、re-run で流し直す
+      - name: Install browser
+        timeout-minutes: 8
+        run: npx --prefix e2e playwright install --with-deps --only-shell chromium
+      - name: App UI unit tests
+        id: unit
+        continue-on-error: true
+        working-directory: app
+        run: npm run test:ui
+      - name: UI E2E
+        id: e2e
+        continue-on-error: true
+        working-directory: e2e
+        env:
+          E2E_UI_ONLY: '1'
+        run: npx playwright test
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo '## 画面のテスト（関門の外・D-069）'
+            echo "- App の画面 unit: ${{ steps.unit.outcome }}"
+            echo "- 画面の E2E: ${{ steps.e2e.outcome }}"
+            echo '落ちていたら、直すか・その画面が変わったなら消すかを決める（放置しない）。'
+          } >> $GITHUB_STEP_SUMMARY
+          if [ "${{ steps.unit.outcome }}" != success ] || [ "${{ steps.e2e.outcome }}" != success ]; then
+            echo "::warning::画面のテストが落ちています（deploy は止めていません）。直すか消すかを決めてください"
+          fi
+      - name: Upload UI report on failure
+        if: steps.e2e.outcome == 'failure'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: playwright-ui-report
+          path: |
+            e2e/playwright-report
+            e2e/test-results
+          retention-days: 7
+
+  # 芯の unit・経路の突き合わせ・本番向けの build は、E2E と同時に、互いにも同時に回す（待ち時間を重ねない）。
+  # 出来上がった画面（app/dist）は artifact にして、下の deploy が全部通ったときだけ出す
+  worker-unit:
+    name: Worker unit and checks
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            app/package-lock.json
+            worker/package-lock.json
+
+      # リンク切れ・主要ファイル一覧の実在・セッション記録のファイル名（ci.yml と同じ検査）
+      - name: Docs check
+        run: node scripts/check-docs-links.mjs
+
+      # ファイルの行数の上限と依存の向き（ci.yml と同じ検査・HARN-001）
+      - name: Code structure
+        run: node scripts/check-structure.mjs
+      # 決まりのうち lint・テストで見ていないもの（version・docs の先頭・commit・wrangler.toml・CREATE・E2E の待ち方。HARN-02）
+      - name: Rules
+        run: node scripts/check-rules.mjs
+
+      # 品質の測定の基準の検査・採点のテスト・関門のテストを黙って止めていないか（HEALTH-001・QA-09）。数秒
+      - name: Quality rubric and test skips
+        run: |
+          node scripts/health/check-rubric.mjs
+          node scripts/health/check-skips.mjs
+          node --test scripts/health/*.test.mjs e2e/scripts/*.test.mjs
+
+      # 先に lint の no-undef を回す
+      - name: Install and test Worker
+        working-directory: worker
+        run: |
+          npm ci
+          npm test
+
+      # 型の検査（生成した型の古さ・Cloudflare Worker・shared。関門 → TS-001 段階0c・D-073）
+      - name: Typecheck Worker
+        working-directory: worker
+        run: npm run typecheck
+
+      # 本番に出ている Worker に、これから出す画面が呼ぶ経路がすべてあるか（D-069）。
+      # 無ければ出さない。Worker を先に出す（production-backend の apply）と、終わったあとに
+      # このworkflowが自動で流れ直して画面が出る。apply の記録がまだ無いうちは確かめずに通す。
+      - name: API contract (this app vs live Worker)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          SHA=$(gh run list --repo "${{ github.repository }}" --workflow production-backend.yml --branch develop --status success --limit 50 \
+            --json headSha,displayTitle -q '[.[] | select(.displayTitle | test("apply"))][0].headSha // ""')
+          if [ -z "$SHA" ]; then
+            echo "::warning::本番 Worker の commit が分からないため、本番 Worker との突き合わせを飛ばしました"
+            exit 0
+          fi
+          git fetch --depth=1 origin "$SHA"
+          node scripts/check-api-contract.mjs --worker-ref "$SHA"
+
+  app-unit:
+    name: App unit (gate)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            app/package-lock.json
+            worker/package-lock.json
+
+      # 先に lint の no-undef。画面に基づく unit（components / App.*）は ui-tests で回す（D-069）
+      - name: Install and test App (gate)
+        working-directory: app
+        run: |
+          npm ci
+          npm run test:gate
+
+      # 型の検査（画面 = vue-tsc、Web Worker = 別の tsconfig）。build は型を見ないので別に回す（関門 → TS-001 段階0c・D-073）
+      - name: Typecheck App
+        working-directory: app
+        run: npm run typecheck
+
+  app-build:
+    name: Build app
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            app/package-lock.json
+            worker/package-lock.json
+
+      - name: Install App
+        working-directory: app
+        run: npm ci
+
+      # VITE_SYNC_WORKER_URL は **build にだけ** 渡す。job全体のenvに置くとtestにも入り、
+      # `utils/api.js` の HTTP_BASE が埋まって jsdom から本番Workerへ実際に fetch が飛ぶ
+      # （api.js をmockしていないtestは、未設定なら即rejectする別の経路を通る）。
+      # Pro Review 側は最初から build step だけに渡していたため、**同じcommitで
+      # develop preview は通り Pro Review だけ落ちる**という非対称が生まれていた。
+      # 手元も未設定なので、この形なら手元・develop・Pro Review の3つが揃う。
+      - name: Build App
+        working-directory: app
+        env:
+          VITE_SYNC_WORKER_URL: wss://inventory-sync.yuya-takaki.workers.dev
+          VITE_PUBLIC_ORIGIN: https://develop.inventory-app-c40.pages.dev
+        run: npm run build
+
+      - name: Keep the built app for deploy
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: app-dist
+          path: app/dist
+          include-hidden-files: true
+          retention-days: 1
+
+  # 関門（E2E・worker-unit・app-unit）と build が全部通ったときだけ、同じ commit で build した画面を出す
+  deploy:
+    name: Deploy develop preview
+    needs: [e2e, worker-unit, app-unit, app-build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      deployments: write   # Pages の deploy を GitHub の deployment に記録する（wrangler-action の gitHubToken）
+    steps:
+      # Wrangler の版は worker の lockfile に揃える（ここで決めないと、action が既定の版を入れる。CF-002）
+      - name: Checkout the Wrangler lockfile
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          sparse-checkout: worker/package-lock.json
+          sparse-checkout-cone-mode: false
+
+      - name: Wrangler version (same as worker)
+        id: wrangler
+        run: echo "version=$(jq -r '.packages["node_modules/wrangler"].version' worker/package-lock.json)" >> "$GITHUB_OUTPUT"
+
+      - name: Get the built app
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: app-dist
+          path: app/dist
+
+      - name: Deploy develop preview to Cloudflare Pages
+        uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0 # v4.1.3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ env.CLOUDFLARE_ACCOUNT_ID }}
+          wranglerVersion: ${{ steps.wrangler.outputs.version }}
+          command: pages deploy app/dist --project-name=${{ env.PAGES_PROJECT }} --branch=${{ env.PAGES_BRANCH }} --commit-hash=${{ github.sha }}
+          gitHubToken: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Write preview URL
+        run: echo 'Preview URL = https://develop.inventory-app-c40.pages.dev' >> $GITHUB_STEP_SUMMARY

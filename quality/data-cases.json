@@ -1,0 +1,40 @@
+{
+  "about": "G-DATA-2 の台帳。どのケースをどのテストが確かめるか（ケースの一覧そのものは scripts/health/ledgers.mjs が持つ）。テストの名前を変えたらここも直す",
+  "sections": {
+    "tamper": [
+      { "id": "valid", "what": "正しい鎖は通る", "tests": [
+        { "file": "worker/test/ledgerSeal.sqlite.test.js", "title": "店ごとに封をつなぐ。2回目は前の封の続き" } ] },
+      { "id": "modify", "what": "1件書き換えると合わない", "tests": [
+        { "file": "worker/test/ledgerSeal.sqlite.test.js", "title": "記録を書き換えると、封と合わなくなる（トリガーを外して書き換えた場合）" } ] },
+      { "id": "delete", "what": "1件消すと合わない", "tests": [
+        { "file": "worker/test/ledgerSeal.sqlite.test.js", "title": "封をした記録を1行消すと、封と合わなくなる（トリガーを外して消した場合）" } ] },
+      { "id": "reorder", "what": "順を入れ替えると合わない", "tests": [
+        { "file": "worker/test/ledgerSeal.sqlite.test.js", "title": "封をした記録の順を入れ替えると、封と合わなくなる" } ] }
+    ],
+    "deletion": [
+      { "id": "d1", "what": "D1 の店のデータを持つ表がすべて消える（別の店は残る）", "tests": [
+        { "file": "worker/test/accountDeletionCoverage.test.js", "title": "すべての表が「消す」か「理由つきで残す」のどちらかに入っている" },
+        { "file": "worker/test/accountDeletionCoverage.test.js", "title": "店のデータを持つ表は、消す店の行が全部消え、別の店の行は残る" } ] },
+      { "id": "do", "what": "棚卸・発注の DO の状態が消える", "tests": [
+        { "file": "worker/src/RoomDO.joinAuth.test.js", "title": "account deletion内部操作は全接続を閉じてDO storageを消去する" },
+        { "file": "worker/src/index.test.js", "title": "棚卸・発注の2つのDOを専用内部requestで削除する" } ] },
+      { "id": "r2", "what": "R2 の品目の写真が店ごと消える", "tests": [
+        { "file": "worker/src/imageHandler.test.js", "title": "削除と、店舗ごとの全削除（アカウント削除）" } ] },
+      { "id": "retry", "what": "どこかが失敗したら成功にしない（やり直せる）", "tests": [
+        { "file": "worker/src/index.test.js", "title": "どちらかのDOが失敗statusなら削除成功にしない" } ] }
+    ],
+    "finalize": [
+      { "id": "same_resend", "what": "同じ完了要求の再送は同じ結果", "tests": [
+        { "file": "worker/test/completionClaim.sqlite.test.js", "title": "まったく同じ完了要求の再送は同じ結果を返す" } ] },
+      { "id": "different_resend", "what": "内容が違う再送は 409 で、元の記録を変えない", "tests": [
+        { "file": "worker/test/completionClaim.sqlite.test.js", "title": "数量が違う 再送は 409 で、元の記録を変更しない" },
+        { "file": "worker/test/completionClaim.sqlite.test.js", "title": "単価が違う 再送は 409 で、元の記録を変更しない" },
+        { "file": "worker/test/completionClaim.sqlite.test.js", "title": "日付が違う 再送は 409 で、元の記録を変更しない" },
+        { "file": "worker/test/completionClaim.sqlite.test.js", "title": "品目が違う 再送は 409 で、元の記録を変更しない" } ] },
+      { "id": "race", "what": "別の端末が同時に確定しても片方だけが勝つ", "tests": [
+        { "file": "worker/test/completionClaim.sqlite.test.js", "title": "同一ミリ秒に届いた異なる2要求は、片方だけが勝ち混合状態を作らない" } ] },
+      { "id": "audit_no_double", "what": "操作ログが二重に入らない", "tests": [
+        { "file": "worker/test/sessionAudit.sqlite.test.js", "title": "同じ id の再送で行が増えない（冪等）" } ] }
+    ]
+  }
+}

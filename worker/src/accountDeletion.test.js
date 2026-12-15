@@ -18,16 +18,33 @@ function createMockD1({ failBatchOnce = false } = {}) {
     auth_tokens: [],
     login_attempts: [],
     store_configs: [],
+    store_config_items: [],      // 品目ごとの行（migration 0046）
+    ledger_seals: [],            // 記録の封（migration 0047）
     store_inventory: [],
     store_history: [],
     sessions: [],
     inventory_lines: [],
-    item_par_levels: [],
     push_subscriptions: [],
     orders: [],
     order_lines: [],
     movements: [],
     movement_lines: [],
+    import_batch_requests: [],   // 過去棚卸取込の要求台帳（migration 0015）
+    session_completions: [],     // 棚卸完了のclaim（migration 0016）
+    session_reopens: [],         // 再開で取り消した完了の控え（migration 0039）
+    session_audit: [],           // 操作ログ（migration 0017）
+    change_log: [],              // 変更の記録（migration 0042）
+    client_errors: [],           // エラーの記録（migration 0043）
+    discarded_sessions: [],      // 破棄して24時間取り戻せるセッション（migration 0018）
+    tasks: [],                   // カレンダーのやること（migration 0020）
+    checklists: [], checklist_runs: [],   // チェック表（migration 0030）
+    task_templates: [],   // お気に入り（migration 0035）
+    task_notes: [],                       // やることの経過（migration 0031）
+    ai_keys: [],                          // AI用の鍵（migration 0054）
+    oauth_tokens: [], oauth_requests: [],   // AI の「許可する」（migration 0054）
+    push_sent: [],               // 送った通知の印（migration 0021）
+    staff: [], staff_invites: [], staff_login_attempts: [],   // スタッフ（migration 0022）
+    work_sessions: [],   // 開いていた記録（migration 0025）
     account_deletion_receipts: [],
   }
   let shouldFailBatch = failBatchOnce
@@ -43,13 +60,14 @@ function createMockD1({ failBatchOnce = false } = {}) {
       return row ? { request_id: row.request_id, completed_at: row.completed_at } : null
     }
     if (s.includes('FROM auth_tokens t JOIN stores s')) {
-      const token = state.auth_tokens.find(row =>
-        row.token === args[0] && new Date(row.expires_at).getTime() > Date.now())
+      const token = state.auth_tokens.find(row =>   // token IN (ハッシュ, 生)
+        (row.token === args[0] || row.token === args[1]) && new Date(row.expires_at).getTime() > Date.now())
       if (!token) return null
       const store = state.stores.find(row => row.shop_code === token.shop_code)
       if (!store) return null
       return {
         shop_code: store.shop_code,
+        staff_id: token.staff_id ?? null,
         pin_hash: store.pin_hash,
         deletion_pending_at: store.deletion_pending_at ?? null,
         deletion_request_id: store.deletion_request_id ?? null,
@@ -101,6 +119,10 @@ function createMockD1({ failBatchOnce = false } = {}) {
       store.deletion_pending_at = pendingAt
       store.deletion_request_id = requestId
       return result(1)
+    }
+    if (s.startsWith('DELETE FROM push_sent WHERE endpoint IN (SELECT endpoint FROM push_subscriptions WHERE shop_code = ?)')) {
+      const eps = new Set(state.push_subscriptions.filter(r => r.shop_code === args[0]).map(r => r.endpoint))
+      return removeWhere(state.push_sent, row => eps.has(row.endpoint))
     }
     const shopDelete = s.match(/^DELETE FROM (\w+) WHERE shop_code = \?$/)
     if (shopDelete) {
@@ -183,7 +205,7 @@ function createMockD1({ failBatchOnce = false } = {}) {
   return { prepare, batch, _state: state }
 }
 
-async function seedAccount(db, { shopCode = 'STOREA', pin = '1234', token = 'token-a' } = {}) {
+async function seedAccount(db, { shopCode = 'STOREA', pin = '583920', token = 'token-a' } = {}) {
   const future = new Date(Date.now() + 86_400_000).toISOString()
   db._state.stores.push({
     shop_code: shopCode,
@@ -200,8 +222,10 @@ async function seedAccount(db, { shopCode = 'STOREA', pin = '1234', token = 'tok
   db._state.auth_tokens.push({ token, shop_code: shopCode, expires_at: future })
   db._state.login_attempts.push({ shop_code: shopCode, attempted_at: '2026-01-01T00:00:00.000Z' })
   for (const table of [
-    'store_configs', 'store_inventory', 'store_history', 'sessions', 'inventory_lines',
-    'item_par_levels', 'push_subscriptions', 'orders', 'order_lines', 'movements', 'movement_lines',
+    'store_configs', 'store_config_items', 'store_inventory', 'store_history', 'sessions', 'inventory_lines',
+    'push_subscriptions', 'orders', 'order_lines', 'movements', 'movement_lines',
+    // 取込台帳・完了claimも店舗の業務dataなので削除範囲に入る（DATA-002 §6）
+    'import_batch_requests', 'session_completions', 'session_reopens', 'session_audit', 'change_log', 'ledger_seals', 'client_errors', 'discarded_sessions', 'tasks', 'checklists', 'task_templates', 'checklist_runs', 'task_notes', 'ai_keys', 'oauth_tokens', 'oauth_requests',
   ]) {
     db._state[table].push({ shop_code: shopCode, id: `${table}-${shopCode}` })
   }
@@ -219,7 +243,7 @@ function requestWithToken(token) {
 }
 
 function validBody(overrides = {}) {
-  return { requestId: REQUEST_ID, pin: '1234', confirmation: 'STOREA', ...overrides }
+  return { requestId: REQUEST_ID, pin: '583920', confirmation: 'STOREA', ...overrides }
 }
 
 describe('PLAY-001: account deletion', () => {
@@ -294,6 +318,22 @@ describe('PLAY-001: account deletion', () => {
     expect(purgeRooms).not.toHaveBeenCalled()
   })
 
+  it('スタッフのtokenは店舗PINが合っても403で断り、PIN失敗にも数えない', async () => {
+    const account = await seedAccount(db)
+    db._state.auth_tokens.push({ token: 'staff-token', shop_code: account.shopCode, staff_id: 'st_0123456789abcdef', expires_at: new Date(Date.now() + 86_400_000).toISOString() })
+    const purgeRooms = vi.fn()
+    const attemptsBefore = db._state.login_attempts.length
+
+    const response = await handleAccountDelete(
+      db, requestWithToken('staff-token'), validBody(), purgeRooms)
+
+    expect(response).toMatchObject({ _status: 403, code: 'owner_only' })
+    expect(db._state.login_attempts).toHaveLength(attemptsBefore)
+    expect(db._state.stores[0].deletion_pending_at).toBeNull()
+    expect(db._state.stores[0].deleted_at).toBeNull()
+    expect(purgeRooms).not.toHaveBeenCalled()
+  })
+
   it('別店舗tokenと対象店舗codeの組み合わせでは他店舗を削除できない', async () => {
     const first = await seedAccount(db)
     const second = await seedAccount(db, { shopCode: 'STOREB', pin: '5678', token: 'token-b' })
@@ -323,9 +363,10 @@ describe('PLAY-001: account deletion', () => {
     expect(purgeRooms).toHaveBeenCalledOnce()
     expect(purgeRooms).toHaveBeenCalledWith(first.shopCode)
     for (const table of [
-      'auth_tokens', 'login_attempts', 'store_configs', 'store_inventory', 'store_history',
-      'sessions', 'inventory_lines', 'item_par_levels', 'push_subscriptions', 'orders',
+      'auth_tokens', 'login_attempts', 'store_configs', 'store_config_items', 'store_inventory', 'store_history',
+      'sessions', 'inventory_lines', 'push_subscriptions', 'orders',
       'order_lines', 'movements', 'movement_lines',
+      'import_batch_requests', 'session_completions', 'session_reopens', 'session_audit', 'change_log', 'ledger_seals', 'client_errors', 'discarded_sessions', 'tasks', 'checklists', 'task_templates', 'checklist_runs', 'task_notes', 'ai_keys', 'oauth_tokens', 'oauth_requests',
     ]) {
       expect(db._state[table].some(row => row.shop_code === first.shopCode), table).toBe(false)
       expect(db._state[table].some(row => row.shop_code === 'STOREB'), table).toBe(true)

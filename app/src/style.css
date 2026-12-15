@@ -5,23 +5,35 @@
   -webkit-tap-highlight-color: transparent;
 }
 
+/* 指で広げる拡大は許す（UX-02・WCAG 1.4.4）。素早く押したときのダブルタップの拡大だけ止める。
+   :where で詳細度 0 にして、touch-action を決めている部品（表の横スワイプ・PDF の拡大・カレンダー）の指定を優先する */
+:where(*) { touch-action: manipulation; }
+
 :root {
-  --primary:        #2563eb;
-  --primary-bright: #3b82f6;
-  --primary-soft:   #dbeafe;
-  --primary-weak:   #eff6ff;
-  --primary-border: #bfdbfe;
-  --primary-deep:   #1d4ed8;
-  --primary-mid:    #93c5fd;
-  --primary-grad:   #4f46e5;
+  --primary:        #0e7490;
+  --primary-bright: #0891b2;
+  --primary-soft:   #cffafe;
+  --primary-weak:   #ecfeff;
+  --primary-border: #a5f3fc;
+  --primary-deep:   #155e75;
+  --primary-mid:    #67e8f9;
+  --primary-grad:   #0891b2;
   --success:      #16a34a;
   --danger:       #dc2626;
-  --bg:           #f1f5f9;
+  --bg:           #edf5f7;
   --surface:      #ffffff;
-  --border:       #e2e8f0;
-  --text:         #1e293b;
-  --text-muted:   #64748b;
+  --border:       #d6e6ea;
+  --text:         #12303a;
+  --text-muted:   #4c6a72;
   --shadow:       0 2px 8px rgba(0,0,0,0.08);
+  /* アイコンの光る輪（青→水色→緑）。輪・進み具合・選択中の印に使う */
+  --grad-ring:    linear-gradient(90deg, #2563eb, #22d3ee 55%, #34d399);
+  /* 主なボタン（水色→緑）。上の文字は暗い色（白だと読めない） */
+  --grad-btn:     linear-gradient(90deg, #22d3ee, #34d399);
+  --on-grad:      #04212a;
+  /* 主なボタンの地と文字。発注（オレンジ）の画面では単色に戻す */
+  --btn-bg:       var(--grad-btn);
+  --btn-fg:       var(--on-grad);
 }
 
 /* 発注確認セッションのオレンジテーマ（このクラスが付いた要素配下だけ変色） */
@@ -34,6 +46,8 @@
   --primary-deep:   #c2410c;
   --primary-mid:    #fdba74;
   --primary-grad:   #f97316;
+  --btn-bg:         var(--primary);
+  --btn-fg:         #fff;
 }
 
 body {
@@ -53,6 +67,33 @@ body {
 /* 接続バナー表示中は内容を下げてヘッダーを隠さない */
 #app.has-banner { padding-top: 34px; }
 
+/* 自前で `height:100dvh; overflow:hidden` の全画面シェルを持つ画面は、
+   #app のフッター用 padding-bottom(80px) を外す。
+   付いたままだと文書全体が **100dvh + 80px** になり、画面内のスクロール（品目一覧）とは
+   別に**ページ自体も動く**。指を上下すると2つのスクロールが交互に効いて、ヘッダーが
+   流れたり下に死んだ余白が出たりする（履歴プレビューで実機確認・2026-08-31）。
+   `.app-footer` を持つのは session ビューだけなので、これらの画面に下余白は要らない。
+   `min-height:100dvh` の画面（auth / 仕入れなど）はページ自体が伸びる作りなのでそのまま。 */
+body[data-view="session-detail"] #app,
+body[data-view="guest-result"] #app,
+body[data-view="history"] #app,
+body[data-view="sessions"] #app { padding-bottom: 0; }
+
+/* 棚卸・発注の画面（session）も、ホームの在庫タブと同じく画面の高さに固定し、
+   品目の表だけを枠の中でスクロールさせる（User 2026-10-07）。見出し・帯・検索は上に残り、
+   合計と完了ボタン（.app-footer）は流れの一番下に置く（固定配置だと表の下が隠れる）。 */
+body[data-view="session"] #app {
+  height: var(--app-h, 100dvh); padding-bottom: 0;
+  display: flex; flex-direction: column; overflow: hidden;
+}
+body[data-view="session"] #app > * { flex: none; }
+body[data-view="session"] #app > .inventory-section { flex: 1; min-height: 0; }
+body[data-view="session"] #app > .app-footer { position: static; }
+/* 横幅を在庫タブと揃える（User 2026-10-07）: 縦の flex にすると #app が中身の幅に縮み、左右に数 px の隙間が出ていた。
+   検索の段の左右の余白も在庫タブ（12px）に合わせる（以前は 20px） */
+body[data-view="session"] #app { width: 100%; }
+body[data-view="session"] .voice-section { padding: 12px 12px 10px; }
+
 /* ── Header ── */
 .app-header {
   background: var(--primary);
@@ -64,8 +105,14 @@ body {
   position: sticky;
   top: 0;
   z-index: 10;
-  box-shadow: 0 2px 8px rgba(37,99,235,0.3);
+  box-shadow: 0 2px 8px rgba(14, 116, 144,0.3);
 }
+/* 見出しの下に、アイコンの光る輪の色の細い線（発注のオレンジの画面には付けない） */
+.app-header::after {
+  content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 2px;
+  background: var(--grad-ring); pointer-events: none;
+}
+.theme-order .app-header::after, .app-header.theme-order::after { display: none; }
 
 .header-left {
   display: flex;
@@ -83,19 +130,6 @@ body {
 .app-header .date {
   font-size: 12px;
   opacity: 0.85;
-}
-
-.device-badge {
-  font-size: 11px;
-  font-weight: 700;
-  background: rgba(255,255,255,0.2);
-  border-radius: 6px;
-  padding: 3px 8px;
-  color: white;
-  white-space: nowrap;
-  max-width: 80px;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 /* ── 同期ボタン（アクティブ時の光る表示）── */
@@ -135,72 +169,6 @@ body {
   white-space: nowrap;
 }
 
-/* ── ハンバーガーメニュー ── */
-.menu-wrap { position: relative; }
-
-.menu-btn { font-size: 20px; }
-.menu-btn.open { background: rgba(255,255,255,0.35); }
-
-.menu-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 40;
-}
-
-.menu-dropdown {
-  position: absolute;
-  top: calc(100% + 8px);
-  right: 0;
-  z-index: 50;
-  background: #fff;
-  border-radius: 12px;
-  box-shadow: 0 8px 28px rgba(0,0,0,0.18);
-  border: 1px solid #e2e8f0;
-  padding: 6px;
-  min-width: 230px;
-  display: flex;
-  flex-direction: column;
-}
-
-.menu-item {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  width: 100%;
-  padding: 11px 12px;
-  background: none;
-  border: none;
-  border-radius: 8px;
-  font-size: 14px;
-  font-weight: 600;
-  color: #0f172a;
-  text-align: left;
-  cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
-}
-.menu-item:active { background: #f1f5f9; }
-.menu-ico { font-size: 17px; width: 22px; text-align: center; flex-shrink: 0; }
-
-/* ── 品目追加フォームのトグル ── */
-.add-item-toggle {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  width: 100%;
-  padding: 9px 14px;
-  background: #f8fafc;
-  border: 1.5px dashed #cbd5e1;
-  border-radius: 10px;
-  font-size: 13px;
-  font-weight: 700;
-  color: #475569;
-  cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
-}
-.add-item-toggle:active { background: #f1f5f9; }
-.add-item-toggle-arrow { font-size: 11px; color: #94a3b8; font-weight: 600; }
-
-
 /* ── 同期中バナー ── */
 .sync-banner {
   display: flex;
@@ -216,70 +184,10 @@ body {
 }
 
 /* ── ルーム作成 CTA（目玉機能）── */
-.room-cta {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  width: calc(100% - 32px);
-  margin: 14px 16px 4px;
-  padding: 16px 18px;
-  border: none;
-  border-radius: 16px;
-  background: linear-gradient(135deg, var(--primary) 0%, var(--primary-grad) 100%);
-  color: #fff;
-  cursor: pointer;
-  text-align: left;
-  box-shadow: 0 6px 20px rgba(37,99,235,0.32);
-  -webkit-tap-highlight-color: transparent;
-  transition: transform 0.12s, box-shadow 0.12s;
-  animation: room-cta-in 0.35s ease both;
-}
-.room-cta:active { transform: scale(0.985); box-shadow: 0 3px 12px rgba(37,99,235,0.3); }
-.room-cta:disabled { opacity: 0.7; cursor: default; }
 
-@keyframes room-cta-in {
-  from { opacity: 0; transform: translateY(-6px); }
-  to   { opacity: 1; transform: translateY(0); }
-}
-
-.room-cta-icon {
-  font-size: 30px;
-  flex-shrink: 0;
-  filter: drop-shadow(0 1px 2px rgba(0,0,0,0.2));
-}
-
-.room-cta-body {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.room-cta-title {
-  font-size: 16px;
-  font-weight: 800;
-  line-height: 1.25;
-}
-
-.room-cta-sub {
-  font-size: 11.5px;
-  opacity: 0.9;
-  line-height: 1.4;
-}
-
-.room-cta-action {
-  flex-shrink: 0;
-  font-size: 13px;
-  font-weight: 800;
-  background: rgba(255,255,255,0.22);
-  border-radius: 999px;
-  padding: 8px 14px;
-  white-space: nowrap;
-}
 .sync-banner.offline {
   background: #fafafa;
-  border-bottom-color: #cbd5e1;
+  border-bottom-color: #bfd6dc;
 }
 .sync-banner.offline .sync-banner-dot {
   background: var(--text-muted);
@@ -355,10 +263,10 @@ body {
 }
 
 .sync-participant-chip.left {
-  background: #f1f5f9;
-  color: #94a3b8;
+  background: #edf5f7;
+  color: #587076;
 }
-.sync-participant-chip.left:hover { border-color: #cbd5e1; }
+.sync-participant-chip.left:hover { border-color: #bfd6dc; }
 
 .chip-check {
   font-weight: 700;
@@ -448,7 +356,6 @@ body {
 
 /* ── 棚卸対象スコープバー（食材 / 資材・備品）── */
 
-
 .search-input {
   flex: 1;
   background: var(--surface);
@@ -493,6 +400,7 @@ body {
   display: flex;
   align-items: flex-end;
   backdrop-filter: blur(2px);
+  animation: pt-fade var(--pt-dur) ease-out;
 }
 
 .modal-sheet {
@@ -505,12 +413,43 @@ body {
   max-height: 90dvh;
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
-  animation: slideUp 0.22s ease-out;
+  animation: pt-up var(--pt-dur) var(--pt-ease);   /* 下から（D-066） */
+  /* 横スワイプ（ConfirmModal の品目送り）をこの要素が受け持つ。→ AxisAssignFocus の同注記 */
+  touch-action: pan-y;
+  overscroll-behavior-x: contain;
 }
 
-@keyframes slideUp {
-  from { transform: translateY(60px); opacity: 0; }
-  to   { transform: translateY(0);    opacity: 1; }
+/* ── 動きの決まり（D-066） ──────────────────────────────────────────
+   モーダル（上に重なるもの）は下から、画面の移り変わりは右から。新しい画面・シートもこのクラスを付ける。
+   - .pt-sheet  下の端から上がってくるシート
+   - .pt-dialog 真ん中に出る小さな確認・カード。少し下から浮き上がる
+   - .pt-page   全面の画面。右から入ってくる
+   - .pt-fade   シートの後ろの暗い幕
+   fill-mode を付けない: 終わったら transform が外れる（残すと中の position: fixed が面に付いてずれる）。 */
+/* 速さと緩急は品目・在庫の開閉が基準（User 2026-12-05）: 開くは .26s で滑らかに止まり、閉じるは .2s で加速して抜ける */
+:root { --pt-ease: cubic-bezier(.3, .7, .2, 1); --pt-dur: .26s; --pt-out-ease: ease-in; --pt-out-dur: .2s; }
+@keyframes pt-right-out { from { transform: none; } to { transform: translateX(100%); } }
+@keyframes pt-down-out  { from { transform: none; } to { transform: translateY(100%); } }
+@keyframes pt-sink-out  { from { transform: none; opacity: 1; } to { transform: translateY(28px); opacity: 0; } }
+@keyframes pt-fade-out  { from { opacity: 1; } to { opacity: 0; } }
+@keyframes pt-up    { from { transform: translateY(100%); } to { transform: none; } }
+@keyframes pt-rise  { from { transform: translateY(28px); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes pt-right { from { transform: translateX(100%); } to { transform: none; } }
+@keyframes pt-fade  { from { opacity: 0; } to { opacity: 1; } }
+.pt-sheet  { animation: pt-up var(--pt-dur) var(--pt-ease); }
+.pt-dialog { animation: pt-rise var(--pt-dur) var(--pt-ease); }
+.pt-page   { animation: pt-right var(--pt-dur) var(--pt-ease); }
+.pt-fade   { animation: pt-fade var(--pt-dur) ease-out; }
+#app.pt-view-in { animation: pt-right var(--pt-dur) var(--pt-ease); }
+/* 閉じるとき（utils/exitMotion.js が外された要素を戻して逆向きに動かす）。中の動きは止め、押せないように */
+.pt-out, .pt-out * { animation: none !important; transition: none !important; pointer-events: none !important; }
+.pt-out.pt-out-page  { animation: pt-right-out var(--pt-out-dur) var(--pt-out-ease) forwards !important; }
+.pt-out.pt-out-sheet { animation: pt-down-out var(--pt-out-dur) var(--pt-out-ease) forwards !important; }
+.pt-out.pt-out-backdrop { animation: pt-fade-out var(--pt-out-dur) var(--pt-out-ease) forwards !important; }
+.pt-out .pt-out-down { animation: pt-down-out var(--pt-out-dur) var(--pt-out-ease) forwards !important; }
+.pt-out .pt-out-sink { animation: pt-sink-out var(--pt-out-dur) var(--pt-out-ease) forwards !important; }
+@media (prefers-reduced-motion: reduce) {
+  .pt-sheet, .pt-dialog, .pt-page, .pt-fade, #app.pt-view-in, .modal-overlay, .modal-sheet { animation: none !important; }
 }
 
 .sheet-handle {
@@ -545,38 +484,19 @@ body {
 }
 
 .btn:active { opacity: 0.8; }
-.btn-primary   { background: var(--primary); color: white; }
+.btn-primary   { background: var(--btn-bg); color: var(--btn-fg); }
 .btn-success   { background: var(--success); color: white; }
 .btn-secondary { background: var(--bg); color: var(--text); border: 2px solid var(--border); }
-.btn-danger-sm {
-  background: transparent;
-  color: var(--danger);
-  border: 1.5px solid var(--danger);
-  border-radius: 8px;
-  padding: 5px 12px;
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
+
+/* 再開した棚卸（User決定 2026-11-30）: どの時点の数を入れるか */
+.reopen-bar {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px;
+  background: #fffbeb; border-bottom: 1.5px solid #fcd34d; padding: 8px 16px;
+  font-size: 12.5px; color: #78350f;
 }
+.reopen-bar b { font-weight: 900; }
+.reopen-bar button { border: none; background: none; padding: 2px 0; font: inherit; font-weight: 800; color: #b45309; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
 
-.btn-collapse-all,
-.btn-expand-all {
-  background: transparent;
-  border: 1.5px solid var(--border);
-  border-radius: 8px;
-  padding: 5px 10px;
-  font-size: 12px;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.btn-collapse-all { color: var(--text-muted); }
-.btn-expand-all   { color: var(--primary); border-color: var(--primary-border); }
-
-.btn-collapse-all:active { background: #f1f5f9; }
-.btn-expand-all:active   { background: var(--primary-weak); }
-
-/* ── 棚卸完了バナー ── */
 .complete-banner {
   display: flex;
   align-items: center;
@@ -602,7 +522,6 @@ body {
   color: var(--success);
   flex: 1;
 }
-
 
 /* ── Footer ── */
 .app-footer {
@@ -712,24 +631,39 @@ body {
   gap: 10px;
 }
 
-/* ── Toast ── */
+/* ── Toast ──
+   画面の上に出す（User 2026-10-01：誰が何を入力したかの知らせは下だと操作の手元と重なって読めない）。
+   出るときは弾むように大きく、消えるときは上へすっと抜ける。 */
 .toast {
   position: fixed;
-  bottom: 82px;
+  top: calc(10px + env(safe-area-inset-top));
   left: 50%;
   transform: translateX(-50%);
-  background: #1e293b;
+  background: #12303a;
   color: #fff;
-  padding: 10px 22px;
+  /* 上下の余白は透明な枠で取る（padding だと4行で切った下の行が余白に覗く） */
+  padding: 0 22px;
+  border-block: 10px solid transparent;
   border-radius: 24px;
   font-size: 14px;
   font-weight: 600;
   z-index: 9000;
-  white-space: normal;
+  /* 失敗の内訳を改行して添えるため、\n を保ちつつ折り返す */
+  white-space: pre-line;
   text-align: center;
   pointer-events: none;
-  max-width: calc(100vw - 48px);
-  box-shadow: 0 4px 16px rgba(0,0,0,0.2);
+  /* left: 50% のままだと幅が画面の半分までに縮み、長い文が縦長の柱になっていた（2026-11-09 触診）。
+     文の長さに合わせて広げ、長すぎる名前は4行で切る */
+  width: max-content;
+  max-width: min(calc(100vw - 32px), 480px);
+  box-sizing: border-box;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  overflow-wrap: anywhere;
+  box-shadow: 0 8px 24px rgba(0,0,0,0.25);
+  transform-origin: 50% 0;
 }
 
 /* 入室 */
@@ -745,8 +679,21 @@ body {
 /* 警告・競合 */
 .toast[data-type="warning"] { background: #d97706; }
 
-.toast-enter-active, .toast-leave-active { transition: opacity 0.25s, transform 0.25s; }
-.toast-enter-from, .toast-leave-to       { opacity: 0; transform: translateX(-50%) translateY(8px); }
+.toast-enter-active { animation: toast-pop-in 0.5s cubic-bezier(0.34, 1.56, 0.64, 1) both; }
+.toast-leave-active { animation: toast-pop-out 0.22s ease-in both; }
+@keyframes toast-pop-in {
+  0%   { opacity: 0; transform: translateX(-50%) translateY(-28px) scale(0.6); }
+  55%  { opacity: 1; transform: translateX(-50%) translateY(4px) scale(1.08); }
+  75%  { transform: translateX(-50%) translateY(-2px) scale(0.97); }
+  100% { opacity: 1; transform: translateX(-50%) translateY(0) scale(1); }
+}
+@keyframes toast-pop-out {
+  from { opacity: 1; transform: translateX(-50%) translateY(0) scale(1); }
+  to   { opacity: 0; transform: translateX(-50%) translateY(-16px) scale(0.9); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .toast-enter-active, .toast-leave-active { animation-duration: 0.01s; }
+}
 
 /* ── PWA 更新バナー ── */
 .pwa-update-banner {
@@ -788,7 +735,6 @@ body {
 .pwa-banner-enter-active, .pwa-banner-leave-active { transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.3s; }
 .pwa-banner-enter-from, .pwa-banner-leave-to       { transform: translateY(-100%); opacity: 0; }
 
-
 /* ── セッション経過タイマー ── */
 .session-elapsed {
   font-size: 11px;
@@ -804,132 +750,220 @@ body {
   background: #fef3c7;
 }
 
-/* ── 音声ヒント ── */
-.voice-hint {
-  font-size: 11px;
-  color: var(--text-muted, #94a3b8);
-  text-align: center;
-  padding: 2px 16px 4px;
-}
-
-/* ── 品目追加フォーム ── */
-.add-item-form {
-  margin: 10px 16px 4px;
-  padding: 12px 14px;
-  background: #f8fafc;
-  border: 1.5px dashed #cbd5e1;
-  border-radius: 12px;
-}
-
-.add-item-label {
-  font-size: 12px;
-  font-weight: 700;
-  color: var(--primary);
-  margin-bottom: 8px;
-  letter-spacing: 0.03em;
-}
-
-.add-item-row {
-  display: flex;
-  gap: 6px;
-  align-items: center;
-  flex-wrap: wrap;
-}
-
-.add-item-row2 {
-  margin-top: 6px;
-}
-
-.add-input {
-  border: 1.5px solid #e2e8f0;
-  border-radius: 8px;
-  padding: 8px 10px;
-  font-size: 14px;
-  background: white;
-  color: #1e293b;
-  outline: none;
-  min-width: 0;
-}
-
-.add-input:focus {
-  border-color: var(--primary);
-  box-shadow: 0 0 0 2px rgba(37,99,235,0.15);
-}
-
-.add-input-name { flex: 2; min-width: 120px; }
-.add-input-sm   { flex: 1; min-width: 72px; }
-.add-input-cat  { flex: 1; min-width: 120px; }
-
-.add-item-btn {
-  padding: 8px 18px;
-  background: var(--primary);
-  color: white;
-  border: none;
-  border-radius: 8px;
-  font-size: 13px;
-  font-weight: 700;
-  cursor: pointer;
-  white-space: nowrap;
-  flex-shrink: 0;
-}
-
-.add-item-btn:active { background: var(--primary-deep); }
-
-.add-item-error {
-  margin-top: 6px;
-  font-size: 12px;
-  color: #dc2626;
-}
-
-.add-item-btn-cancel {
-  padding: 8px 12px;
-  background: #f1f5f9;
-  color: #64748b;
-  border: 1.5px solid #e2e8f0;
-  border-radius: 8px;
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
-  white-space: nowrap;
-  flex-shrink: 0;
-}
-
 /* ── 品目未設定 空状態 ── */
-.empty-items-state {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-  padding: 48px 24px;
-  flex: 1;
+
+/* ══════════════════════════════════════════════════════════════════════════════
+   デスクトップレイアウト（>= 1024px）
+
+   このセクションより上はすべてモバイル前提のスタイルで、意図的に手を入れていない。
+   デスクトップ表示はここだけを読めば把握できるように一箇所へまとめる。
+
+   有効化は body.dt-shell（App.vue の showDesktopNav が true の時に付与）。
+   サイドナビは position:fixed なので、本文の逃げ幅は body の padding-left で作り、
+   #app の max-width / margin:auto をそのまま活かす。
+
+   body.dt-shell を前置きすると詳細度が (0,2,1) になり、各コンポーネントの
+   scoped スタイル（.x[data-v-*] = (0,2,0)）を、コンポーネントを編集せずに上書きできる。
+   ══════════════════════════════════════════════════════════════════════════════ */
+
+:root {
+  /* 閾値 1024px は useMediaQuery.js の DESKTOP_QUERY と対で保つこと。
+     メディアクエリは custom property を読めないため、値は下にも直書きしている。 */
+  --dt-nav-w: 232px;
+  --dt-content-max: 1080px;
+  --dt-reading-max: 640px;   /* 入力欄など、広げても読みにくくなるだけの要素 */
+  /* 全幅の帯（ヘッダー等）の中身だけを本文カラムに揃えるための内側余白 */
+  --dt-gutter: max(24px, (100% - var(--dt-content-max)) / 2);
 }
 
-.empty-items-icon { font-size: 48px; }
+@media (min-width: 1024px) {
 
-.empty-items-title {
-  font-size: 16px;
-  font-weight: 700;
-  color: var(--text, #1e293b);
+  /* ── シェル本体 ──
+     #app の 600px 制限は外し、幅は各ブロックが自分で決める。
+     ここで #app を 1080px に固定すると、ヘッダーの青帯やフッターまで 1080px で切れ、
+     左右にグレーの帯が残って「浮いた板」に見えてしまう。 */
+  body.dt-shell { padding-left: var(--dt-nav-w); }
+  body.dt-shell #app { max-width: none; }
+
+  /* 本文ブロックはカラム幅で中央に揃える（帯だけが全幅になる） */
+  body.dt-shell .complete-banner,
+  body.dt-shell .conflict-resolve-wrap,
+  body.dt-shell .item-req-wrap,
+  body.dt-shell .item-req-pending-guest,
+  body.dt-shell .recount-notice,
+  body.dt-shell .conflict-notice,
+  body.dt-shell .inventory-section {
+    max-width: var(--dt-content-max);
+    margin-inline: auto;
+  }
+
+  /* サイドナビを持たない単独画面は #app の 600px 制限を外す。
+     外さないと .lp / .auth 自身の背景が 600px 幅で切れ、body 背景との継ぎ目が出る。 */
+  body[data-view="landing"] #app,
+  body[data-view="auth"] #app,
+  body[data-view="delete-account"] #app,
+  body[data-view="guest-result"] #app { max-width: none; }
+
+  /* .app-footer を持つのは session ビューだけ。他の画面は自前で 100vh/100dvh を取るため、
+     #app のフッター用 padding-bottom(80px) が下端に死んだ余白とスクロールを作る。 */
+  body[data-view]:not([data-view="session"]):not([data-view="guest-result"]) #app {
+    padding-bottom: 0;
+  }
+
+  /* 帯は全幅のまま、中身だけ本文カラムに揃える */
+  body.dt-shell .app-header {
+    padding-block: 12px;
+    padding-inline: var(--dt-gutter);
+  }
+  body.dt-shell .sync-banner { padding-inline: var(--dt-gutter); }
+
+  /* position:fixed 要素はビューポート基準なので body の padding が効かない。個別に逃がす。
+     フッターの中身は .footer-actions が自前で max-width:600px + margin:auto を持ち、
+     #app と同じ「ナビ右端〜画面右端」の中央に載るのでガター指定は不要。 */
+  body.dt-shell .app-footer { left: var(--dt-nav-w); padding: 12px 24px; }
+  body.dt-shell .pwa-update-banner,
+  body.dt-shell .chat-notif-banner { left: var(--dt-nav-w); }
+  body.dt-shell .toast { left: calc(50% + var(--dt-nav-w) / 2); }
+
+  /* ── ボトムシート → 中央ダイアログ ── */
+  body.dt-shell .modal-overlay,
+  body.dt-shell .feedback-overlay,
+  body.dt-shell .name-modal-overlay,
+  body.dt-shell .os-overlay {
+    align-items: center;
+    justify-content: center;
+    padding: 32px;
+  }
+
+  body.dt-shell .modal-sheet,
+  body.dt-shell .feedback-sheet,
+  body.dt-shell .name-modal-sheet,
+  body.dt-shell .os-sheet {
+    border-radius: 16px;
+    max-height: 82vh;
+    padding-bottom: 24px;
+    box-shadow: 0 24px 60px rgba(15, 23, 42, 0.28);
+    animation: pt-rise var(--pt-dur) var(--pt-ease);   /* PC は真ん中に。下から浮き上がる（D-066） */
+  }
+  /* .os-sheet だけ max-width を持たず width:100% で伸びるため、ここで止める */
+  body.dt-shell .os-sheet { max-width: 560px; }
+
+  /* ドラッグハンドルはタッチ専用の見た目なので隠す */
+  body.dt-shell .sheet-handle { display: none; }
+
+  /* ── 入力系は広げすぎない ── */
+  body.dt-shell .voice-section {
+    max-width: var(--dt-reading-max);
+    margin: 0 auto;
+    padding: 20px 24px;
+  }
+
+  /* ── セッション一覧・セッション詳細 ──
+     .tab-panel はスライドトラックの一枚なので width:50% を変えられない。
+     max-width ではなく padding-inline で内側を中央に寄せる。
+     カード一覧は表と違い、伸ばすほど1行が長くなって読みにくいので 760px で止める。 */
+  body.dt-shell .tab-panel,
+  body.dt-shell .tab-panel-scroll,
+  body.dt-shell .tab-panel-items,
+  body.dt-shell .tab-bar,
+  body.dt-shell .detail-header {
+    padding-inline: max(20px, (100% - 760px) / 2);
+  }
+  body.dt-shell .tab-panel,
+  body.dt-shell .tab-panel-scroll { padding-block: 20px; }
+
+  /* セッションタブ（トラック1枚目）は「準備 → 棚卸 → 記録を見る」の順路なので、
+     全体を2列に割らない。順路は縦一列で読ませ、並列の選択肢である
+     β機能（入出庫 / 発注 / スケジュール）だけを2列に組む。
+     以前は panel 全体を grid にしていたが、順路の各段が横に割れて
+     「どれから手を付けるのか」が読めなくなるため、対象を .beta-group に絞った。 */
+
+  /* 同じ行のカードは高さを揃える。.move-wrap だけボタンを内包する構造なので、
+     wrap自身が伸びてもボタンが伸びず、隣のカードと段差になる。ここで追従させる。 */
+
+  /* 進行中の発注は情報量が多く、隣に並べると縦に伸びて釣り合わないので全幅に戻す */
+
+  body.dt-shell .detail-header { padding-block: 18px 14px; }
+
+  /* 品目マスタ・入出庫は自前で max-width:620px を持つので幅はそのまま、余白だけ足す */
+  body.dt-shell .mp-scroll { padding: 20px 24px; }
+
+  /* ── 在庫テーブル ──
+     テーブルは幅が広がるほど読みやすくなるので伸ばしたままにし、
+     行のポインタ追従（hover）だけ足す。モバイルは :active のみで足りている。 */
+  body.dt-shell .inventory-section { padding: 0 24px; }
+
+  /* 品目・在庫（ホームに重ねる画面）: 縦並びの箱の中では、中央寄せの表が中身の幅まで縮む（PCで表が細くなる・User 2026-12-03）。
+     表は幅いっぱい（上限は content-max）、上の段（切替・検索・絞り込み）も同じ幅にそろえる。下の記録の帯は左のメニューを避ける */
+  body.dt-shell .sp.embedded > .sp-body > .inventory-section { width: 100%; box-sizing: border-box; }
+  body.dt-shell .sp.embedded > .sp-body > :is(.sp-modes, .sp-search, .sp-tools, .sp-ord, .sp-ordon, .sp-locked) {
+    width: calc(min(100%, var(--dt-content-max)) - 48px); box-sizing: border-box; margin-left: auto; margin-right: auto;
+  }
+  body.dt-shell .sp-bar { left: var(--dt-nav-w); width: calc(100vw - var(--dt-nav-w)); max-width: none; padding-left: 24px; padding-right: 24px; }
+
+  @media (hover: hover) {
+    body.dt-shell .item-row:not(.read-only):not(.conflict):hover {
+      background: var(--primary-weak);
+    }
+    /* .active は選択中を示す primary-bright の枠を持つので上書きしない */
+
+    body.dt-shell .tab-btn:not(.active):hover { color: var(--text); }
+    body.dt-shell .btn-back:hover { opacity: 0.65; }
+  }
+
+  /* ── ポインタ操作のフィードバック ──
+     モバイルは :active だけで成立するが、マウスは押す前の手応えが要る。
+     hover:hover で「本物のポインタがある環境」に限定し、タッチ端末のsticky hoverを避ける */
+  @media (hover: hover) {
+    body.dt-shell .search-btn:hover,
+    body.dt-shell .settings-btn:hover { opacity: 0.85; }
+
+    body.dt-shell .continuous-stop-btn:hover { background: #fef2f2; }
+  }
+
+  /* キーボード操作の可視化はデスクトップで必須 */
+  body.dt-shell button:focus-visible,
+  body.dt-shell a:focus-visible,
+  body.dt-shell input:focus-visible,
+  body.dt-shell select:focus-visible,
+  body.dt-shell textarea:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+  }
+
+  /* ── 幅は足りるが指で操作する環境（横向きタブレット等）──
+     端末種別は判定しない。iPadOS Safari は自分を Macintosh と名乗るため UA では
+     区別できず、判定したいのは結局「入力が精密か」だけなので pointer で分岐する。
+     サイドナビ下部の設定・フィードバックだけが 44px を下回るのでここで確保する。 */
+  @media (pointer: coarse) {
+    body.dt-shell .dt-nav-mini { padding-block: 13px; }
+  }
 }
 
-.empty-items-desc {
-  font-size: 13px;
-  color: var(--text-muted, #64748b);
-  text-align: center;
+/* ── ポインタ環境ではクリックできる要素にカーソルを出す（全ブレークポイント共通）──
+   モバイル表示のPCブラウザや、ウィンドウを狭めた状態でも効かせたいので
+   dt-shell の外に置く。見た目は変えずカーソルだけを補う。 */
+@media (hover: hover) and (pointer: fine) {
+  .app-header button,
+  .sync-banner button,
+  .sync-participant-chip,
+  .recount-notice-toggle,
+  .conflict-notice-toggle,
+  .btn-complete,
+  .btn-export,
+  .btn-new-session { cursor: pointer; }
 }
 
-.empty-items-btn {
-  margin-top: 8px;
-  padding: 12px 28px;
-  background: var(--primary, var(--primary-bright));
-  color: white;
-  border: none;
-  border-radius: 14px;
-  font-size: 15px;
-  font-weight: 700;
-  cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
-  transition: opacity 0.12s;
+/* 丸い＋（追加）のボタン。在庫・業務管理（カレンダー・その日）で同じ形・同じ場所（User 2026-11-08: 完全に統一）。
+   下のメニューの少し上に、画面に対して固定する。中の＋は線のアイコン（文字の＋はフォントで太さ・位置が揺れる） */
+.app-fab {
+  position: fixed; right: max(16px, calc(50vw - 320px)); bottom: calc(20px + env(safe-area-inset-bottom)); z-index: 20;   /* 下のメニューはやめた（2026-11-28） */
+  width: 58px; height: 58px; padding: 0; border: none; border-radius: 50%;
+  background: var(--btn-bg); color: var(--btn-fg); display: grid; place-items: center; cursor: pointer;
+  box-shadow: 0 6px 18px rgba(34, 211, 238, 0.45);
 }
-.empty-items-btn:active { opacity: 0.8; }
+.app-fab svg { width: 28px; height: 28px; }
+.app-fab:active { transform: scale(.96); }
+
+/* 見せずに読み上げだけに渡す文字（ボタンの名前を見える文字から作るとき。aria-label だと見える文字と食い違う → axe） */
+.vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

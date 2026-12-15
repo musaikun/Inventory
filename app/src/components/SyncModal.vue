@@ -1,7 +1,9 @@
 <script setup>
+import { askConfirm } from '../composables/askConfirm.js'
+import LineIcon from './LineIcon.vue'
 import { ref, computed, onMounted, nextTick } from 'vue'
 import QRCode from 'qrcode'
-import { useSync } from '../composables/useSync.js'
+import { useSync, setGuestsClosed } from '../composables/useSync.js'
 import { deviceName, setDeviceName } from '../composables/useDeviceId.js'
 import { useEscapeKey } from '../composables/useEscapeKey.js'
 import { isAuthenticated, createSession } from '../composables/useAuth.js'
@@ -24,19 +26,21 @@ const { pendingSession, markActive, begin } = useSession()
 useEscapeKey(() => emit('close'))
 const {
   state, participantList, isHost, isGuest,
-  createRoom, joinRoom, leaveRoom, dissolveRoom, getShareUrl,
+  createRoom, leaveRoom, getShareUrl,
 } = useSync()
 
-// 受付終了（保存せずルームを閉じる・ゲスト全員退室）
-async function onCloseRoom() {
-  const guestCount = participantList.value.length - 1
-  const msg = guestCount > 0
-    ? 'ゲストは全員退室します。ルームを閉じますか？'
-    : 'ルームを閉じますか？'
-  if (!confirm(msg)) return
-  await dissolveRoom()
-  view.value = 'home'
-  emit('close')
+// ゲストの受付を止める／再開する（User決定 2026-12-08）。ルームは解散しない（店のスタッフはそのまま続ける）。
+// 止めると、招待リンク／QRで入っているゲストは外れ、新しく入れない。以前の「受付終了」はルームごと解散していた
+async function onToggleGuests() {
+  if (!state.guestsClosed) {
+    const guests = participantList.value.filter(p => !p.isHost).length
+    if (!await askConfirm({
+      title: 'ゲストの受付を止めますか？',
+      body: `招待リンク／QRでは入れなくなります。${guests > 0 ? `\n入っているゲスト（${guests}人）は退室します。` : ''}\n店のスタッフはこのまま続けられます。`,
+      ok: '受付を止める', danger: true,
+    })) return
+  }
+  setGuestsClosed(!state.guestsClosed)
 }
 
 // ── UI state ─────────────────────────────────────────────────────────────────
@@ -111,7 +115,7 @@ async function onCreateRoom() {
     await _generateQR()
     showQR.value = true
   } catch (e) {
-    createError.value = state.error || 'ルームを作成できませんでした'
+    createError.value = state.error || '招待を始められませんでした'
   }
 }
 
@@ -156,7 +160,7 @@ async function _generateQR() {
     qrDataUrl.value = await QRCode.toDataURL(url, {
       width: 200,
       margin: 1,
-      color: { dark: '#1e293b', light: '#ffffff' },
+      color: { dark: '#12303a', light: '#ffffff' },
     })
   } catch (_) {}
 }
@@ -166,7 +170,7 @@ const urlCopied = ref(false)
 const canNativeShare = typeof navigator !== 'undefined' && typeof navigator.share === 'function'
 
 function _inviteText() {
-  return `${actLabel.value}ルームへの招待です。下記リンクから参加してください。`
+  return `${actLabel.value}への招待です。下記リンクから参加してください。`
 }
 
 async function onCopyUrl() {
@@ -183,7 +187,7 @@ async function onNativeShare() {
   const url = getShareUrl()
   if (!url) return
   try {
-    await navigator.share({ title: `${actLabel.value}ルーム招待`, text: _inviteText(), url })
+    await navigator.share({ title: `${actLabel.value}への招待`, text: _inviteText(), url })
   } catch (_) { /* ユーザーがキャンセル */ }
 }
 
@@ -197,7 +201,7 @@ function onShareLine() {
 function onShareMail() {
   const url = getShareUrl()
   if (!url) return
-  const subject = encodeURIComponent(`${actLabel.value}ルームへの招待`)
+  const subject = encodeURIComponent(`${actLabel.value}への招待`)
   const body    = encodeURIComponent(`${_inviteText()}\n\n${url}`)
   window.location.href = `mailto:?subject=${subject}&body=${body}`
 }
@@ -218,11 +222,11 @@ function onShareMail() {
         </div>
 
         <div v-if="!deviceName" class="sync-warn">
-          ⚠️ 端末名が未設定です。設定画面で「Aさん」「厨房」などの名前を付けると、誰が入力したか分かりやすくなります。
+          <LineIcon name="alert" /> 端末名が未設定です。設定画面で「Aさん」「厨房」などの名前を付けると、誰が入力したか分かりやすくなります。
         </div>
 
         <button class="btn btn-primary sync-main-btn" @click="onCreateRoom">
-          🔗 {{ actLabel }}ルームを開始
+          <LineIcon name="link" /> {{ actLabel }}に招待する
         </button>
 
         <div v-if="createError" class="msg error" style="margin-top:10px">
@@ -237,48 +241,50 @@ function onShareMail() {
 
       <!-- ==== ホスト画面 ==== -->
       <template v-else-if="view === 'host'">
-        <div class="sheet-title">ルームを共有</div>
+        <div class="sheet-title">招待する</div>
 
         <!-- 参加受付状態 -->
-        <div class="accepting-card">
+        <div class="accepting-card" :class="{ closed: state.guestsClosed }">
           <div class="accepting-info">
             <span class="accepting-dot"></span>
             <div>
-              <div class="accepting-status">参加を受け付け中</div>
-              <div class="accepting-sub">下の招待リンク／QRを共有して参加してもらいます</div>
+              <div class="accepting-status">{{ state.guestsClosed ? 'ゲストの受付を止めています' : '参加を受け付け中' }}</div>
+              <div class="accepting-sub">{{ state.guestsClosed ? '招待リンク／QRでは入れません。店のスタッフは入れます' : '下の招待リンク／QRを共有して参加してもらいます' }}</div>
             </div>
           </div>
-          <button class="accepting-btn" @click="onCloseRoom">受付終了</button>
+          <button class="accepting-btn" :class="{ reopen: state.guestsClosed }" type="button" @click="onToggleGuests">{{ state.guestsClosed ? '受付を再開' : '受付を止める' }}</button>
         </div>
 
         <!-- 招待リンク共有 -->
+        <template v-if="!state.guestsClosed">
         <div class="share-section">
           <div class="share-label">招待リンクを送る</div>
           <button class="share-url-row" @click="onCopyUrl">
             <span class="share-url-text">{{ getShareUrl() }}</span>
-            <span class="share-url-copy">{{ urlCopied ? '✓' : '📋' }}</span>
+            <span class="share-url-copy"><LineIcon :name="urlCopied ? 'check' : 'copy'" /></span>
           </button>
           <div class="share-btns">
             <button v-if="canNativeShare" class="share-btn share-btn-native" @click="onNativeShare">
-              📤 共有
+              <LineIcon name="upload" /> 共有
             </button>
             <button class="share-btn share-btn-line" @click="onShareLine">
-              <span class="share-btn-ico">💬</span> LINE
+              <span class="share-btn-ico"><LineIcon name="chat" /></span> LINE
             </button>
             <button class="share-btn share-btn-mail" @click="onShareMail">
-              <span class="share-btn-ico">✉️</span> メール
+              <span class="share-btn-ico"><LineIcon name="mail" /></span> メール
             </button>
           </div>
         </div>
 
         <button class="btn btn-secondary qr-toggle-btn" @click="toggleQR">
-          {{ showQR ? '🔼 QRコードを閉じる' : '📷 QRコードを表示' }}
+          <LineIcon :name="showQR ? 'up' : 'qr'" /> {{ showQR ? 'QRコードを閉じる' : 'QRコードを表示' }}
         </button>
 
         <div v-if="showQR && qrDataUrl" class="qr-wrap">
-          <img :src="qrDataUrl" alt="ルーム参加QR" class="qr-img" />
-          <div class="qr-hint">このQRコードを読み取るとルームに参加できます</div>
+          <img :src="qrDataUrl" alt="参加QR" class="qr-img" />
+          <div class="qr-hint">このQRコードを読み取ると参加できます</div>
         </div>
+        </template>
 
         <div class="participants-section">
           <div class="participants-title">参加者（{{ participantList.length }}名）</div>
@@ -304,7 +310,7 @@ function onShareMail() {
         <div class="sheet-title">端末名を設定</div>
 
         <div class="sync-intro">
-          ルームに参加するには端末名が必要です。<br>
+          参加するには端末名が必要です。<br>
           他の参加者にはこの名前が表示されます。
         </div>
 
@@ -328,7 +334,7 @@ function onShareMail() {
 
       <!-- ==== ゲスト画面（参加中）==== -->
       <template v-else-if="view === 'guest'">
-        <div class="sheet-title">ルーム参加中</div>
+        <div class="sheet-title">参加中</div>
 
         <div class="connect-status connected">
           <span class="status-dot"></span>
@@ -446,6 +452,10 @@ function onShareMail() {
   -webkit-tap-highlight-color: transparent;
 }
 .accepting-btn:active { background: #fef2f2; }
+.accepting-card.closed { background: var(--surface-2, #f1f5f9); border-color: var(--border, #cbd5e1); }
+.accepting-card.closed .accepting-dot { background: #94a3b8; animation: none; }
+.accepting-card.closed .accepting-status, .accepting-card.closed .accepting-sub { color: var(--text-muted, #64748b); }
+.accepting-btn.reopen { color: var(--primary, #0e7490); border-color: var(--primary, #0e7490); }
 
 /* ── 招待リンク共有 ── */
 .share-section {
@@ -465,7 +475,7 @@ function onShareMail() {
   gap: 8px;
   width: 100%;
   padding: 10px 12px;
-  background: #f8fafc;
+  background: #f6fafb;
   border: 1.5px solid var(--border);
   border-radius: 10px;
   cursor: pointer;
@@ -473,7 +483,7 @@ function onShareMail() {
   -webkit-tap-highlight-color: transparent;
   text-align: left;
 }
-.share-url-row:active { background: #f1f5f9; }
+.share-url-row:active { background: #edf5f7; }
 
 .share-url-text {
   flex: 1;
@@ -513,9 +523,9 @@ function onShareMail() {
 }
 .share-btn:active { opacity: 0.8; }
 
-.share-btn-native { background: #e0e7ff; color: #3730a3; }
+.share-btn-native { background: #cffafe; color: #3730a3; }
 .share-btn-line   { background: #06c755; color: #fff; }
-.share-btn-mail   { background: #f1f5f9; color: #334155; }
+.share-btn-mail   { background: #edf5f7; color: #1f3d45; }
 .share-btn-ico    { font-size: 13px; }
 
 /* ── QR ── */
@@ -581,7 +591,7 @@ function onShareMail() {
 .participants-list {
   border: 1.5px solid var(--border);
   border-radius: 10px;
-  background: #f8fafc;
+  background: #f6fafb;
   overflow: hidden;
 }
 .participant-item {
@@ -599,10 +609,10 @@ function onShareMail() {
   -webkit-tap-highlight-color: transparent;
 }
 .participant-item:last-child { border-bottom: none; }
-.participant-item:active { background: #f1f5f9; }
+.participant-item:active { background: #edf5f7; }
 .participant-chevron {
   margin-left: auto;
-  color: var(--text-muted, #94a3b8);
+  color: var(--text-muted, #587076);
   font-size: 18px;
   font-weight: 700;
 }
@@ -637,7 +647,7 @@ function onShareMail() {
 }
 .participant-status.working {
   color: var(--text-muted);
-  background: #f1f5f9;
+  background: #edf5f7;
 }
 
 /* ── 名前入力 ── */

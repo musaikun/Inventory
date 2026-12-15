@@ -1,0 +1,150 @@
+name: Quality measure
+
+# 品質の測定（日次）。HEALTH-001・D-072・docs/health-assessment.md。
+# develop の HEAD を集めて採点し、結果を R2 の health/ に置く（Obsidian で読む）。
+# 公開の issue（label `health`）には点・件数・ID だけを書く（D-057）。
+# 読むだけ: 本番の D1・Worker・画面には触れない。リポジトリにも commit しない。
+on:
+  schedule:
+    # 毎日 06:41 JST。develop-preview の run が終わっている時刻に
+    - cron: '41 21 * * *'
+  workflow_dispatch:
+  # GitHub の定時は遅れたり飛ばされたりする（2026-12-10 の初回の定時は来なかった）。
+  # 関門が通ったら、その日（UTC）にまだ測っていなければここで測る
+  workflow_run:
+    workflows: [Develop Pages Preview]
+    types: [completed]
+    branches: [develop]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: quality-measure
+  cancel-in-progress: false
+
+env:
+  CLOUDFLARE_ACCOUNT_ID: d27afd2bc7f0a66b1275eb28d7b3d470
+  BUCKET: pantops-docs
+
+jobs:
+  measure:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      actions: read    # 関門の run と E2E の記録を読む
+      issues: write    # label `health` の issue を書き換え、課題の issue（health-finding）を開け閉めする
+      security-events: read   # CodeQL の alert を読む（SEC-01）
+    steps:
+      # 関門の後に起きた回は、その日にもう測っていれば何もしない（1日1回）
+      - name: Once a day
+        id: once
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "${{ github.event_name }}" != "workflow_run" ]; then echo "go=true" >> "$GITHUB_OUTPUT"; exit 0; fi
+          today=$(date -u +%Y-%m-%d)
+          n=$(gh api "repos/${{ github.repository }}/actions/workflows/quality-measure.yml/runs?status=success&created=>=${today}&per_page=5" --jq '.workflow_runs | length')
+          if [ "$n" -gt 0 ]; then echo "今日はもう測った（${n}回）"; echo "go=false" >> "$GITHUB_OUTPUT"; else echo "go=true" >> "$GITHUB_OUTPUT"; fi
+
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        if: steps.once.outputs.go == 'true'
+        with:
+          # 関門が通った commit を測る（定時・手動は develop の HEAD）
+          ref: ${{ github.event.workflow_run.head_sha || 'develop' }}
+          fetch-depth: 0   # status.mjs の文書の鮮度は git の日付で見る
+
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        if: steps.once.outputs.go == 'true'
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            app/package-lock.json
+            worker/package-lock.json
+
+      - name: Install
+        if: steps.once.outputs.go == 'true'
+        run: |
+          npm ci --prefix app
+          npm ci --prefix worker
+
+      # gitleaks（SEC-09）と actionlint（CICD-06）。版を固定し、Go の checksum DB（sum.golang.org）で中身を確かめて入れる
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        if: steps.once.outputs.go == 'true'
+        with:
+          go-version: '1.25.x'
+          cache: false
+
+      - name: Install gitleaks and actionlint
+        if: steps.once.outputs.go == 'true'
+        run: |
+          go install github.com/zricethezav/gitleaks/v8@v8.30.1
+          go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+
+      - name: Rubric and scorer tests
+        if: steps.once.outputs.go == 'true'
+        run: |
+          node scripts/health/check-rubric.mjs
+          node --test scripts/health/*.test.mjs e2e/scripts/*.test.mjs
+
+      # 鍵が未登録なら置かずに緑で終える（結果は job の summary に残る）
+      - name: Check secrets
+        if: steps.once.outputs.go == 'true'
+        id: keys
+        env:
+          KEY_ID: ${{ secrets.R2_DOCS_ACCESS_KEY_ID }}
+        run: |
+          if [ -z "$KEY_ID" ]; then
+            echo "R2_DOCS_ACCESS_KEY_ID が未登録のため R2 に置かない"
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Install rclone
+        if: steps.once.outputs.go == 'true' && steps.keys.outputs.ready == 'true'
+        timeout-minutes: 4
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq rclone
+
+      # KM-06: Obsidian のバケットに今ある STATUS.md の1行目（同期した commit）を読む。読めなければ KM-06 は測れない
+      - name: Read Obsidian status
+        if: steps.once.outputs.go == 'true' && steps.keys.outputs.ready == 'true'
+        env:
+          RCLONE_CONFIG_R2_TYPE: s3
+          RCLONE_CONFIG_R2_PROVIDER: Cloudflare
+          RCLONE_CONFIG_R2_ACCESS_KEY_ID: ${{ secrets.R2_DOCS_ACCESS_KEY_ID }}
+          RCLONE_CONFIG_R2_SECRET_ACCESS_KEY: ${{ secrets.R2_DOCS_SECRET_ACCESS_KEY }}
+          RCLONE_CONFIG_R2_ENDPOINT: https://${{ env.CLOUDFLARE_ACCOUNT_ID }}.r2.cloudflarestorage.com
+          RCLONE_CONFIG_R2_NO_CHECK_BUCKET: 'true'
+        run: rclone cat "r2:${BUCKET}/STATUS.md" --count 400 > "$RUNNER_TEMP/obsidian-status.md" || echo "STATUS.md を読めない"
+
+      # OBS-02: 本番の重大なエラーの要約（指紋と数だけ）。鍵はこの step にだけ渡す（Measure は依存の多い検査を走らせるので渡さない）
+      - name: Read production errors
+        if: steps.once.outputs.go == 'true'
+        env:
+          OPS_READ_KEY: ${{ secrets.OPS_READ_KEY }}
+        run: node scripts/health/prodErrors.mjs > "$RUNNER_TEMP/prod-errors.json"
+
+      - name: Measure
+        if: steps.once.outputs.go == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OBSIDIAN_STATUS_FILE: ${{ runner.temp }}/obsidian-status.md
+          PROD_ERRORS_FILE: ${{ runner.temp }}/prod-errors.json
+        run: node scripts/health/run.mjs --out .health --issue
+
+      # copy なので過去の runs/ は消えない。docs-to-obsidian.yml の sync は health/ を除外している
+      - name: Copy to R2
+        if: steps.once.outputs.go == 'true' && steps.keys.outputs.ready == 'true'
+        env:
+          RCLONE_CONFIG_R2_TYPE: s3
+          RCLONE_CONFIG_R2_PROVIDER: Cloudflare
+          RCLONE_CONFIG_R2_ACCESS_KEY_ID: ${{ secrets.R2_DOCS_ACCESS_KEY_ID }}
+          RCLONE_CONFIG_R2_SECRET_ACCESS_KEY: ${{ secrets.R2_DOCS_SECRET_ACCESS_KEY }}
+          RCLONE_CONFIG_R2_ENDPOINT: https://${{ env.CLOUDFLARE_ACCOUNT_ID }}.r2.cloudflarestorage.com
+          RCLONE_CONFIG_R2_NO_CHECK_BUCKET: 'true'
+        run: rclone copy .health "r2:${BUCKET}/health" --checksum --stats-one-line -v

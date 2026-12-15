@@ -33,6 +33,22 @@ describe('useConfig 汎用2軸（A-1配線）', () => {
     expect(cfg.config.tagsB['パスタ']).toEqual(['八百屋'])
   })
 
+  it('もう一方の分類と同じ名前は付けられない', () => {
+    cfg.setAxisName(0, '場所')
+    expect(cfg.setAxisName(1, '場所')).toBe(false)
+    expect(cfg.config.axisNames).toEqual(['場所', ''])
+    // 前後の空白だけ違う名前も同じ名前として扱う
+    expect(cfg.setAxisName(1, ' 場所 ')).toBe(false)
+    // 自分自身の付け直しは通す（名前変更でそのまま確定しても弾かない）
+    expect(cfg.setAxisName(0, '場所')).toBe(true)
+    // 別の名前なら通る
+    expect(cfg.setAxisName(1, '仕入先')).toBe(true)
+    expect(cfg.config.axisNames).toEqual(['場所', '仕入先'])
+    // 設定済みの分類①を、分類②と同じ名前へは変えられない
+    expect(cfg.setAxisName(0, '仕入先')).toBe(false)
+    expect(cfg.config.axisNames).toEqual(['場所', '仕入先'])
+  })
+
   it('空文字で軸値を削除できる', () => {
     cfg.setItemTag('パスタ', 0, '冷凍庫')
     cfg.setItemTag('パスタ', 0, '')
@@ -194,17 +210,28 @@ describe('useConfig 汎用2軸（A-1配線）', () => {
     expect(cfg.config.tagsA['パスタ']).toBeUndefined()
   })
 
-  it('再インポートで既存割り当てを名前一致で維持し、新規はその他', () => {
+  it('全入れ替え取込で既存割り当てを名前一致で維持し、新規はその他', () => {
     cfg.config.order = ['パスタ', 'トマト']
     cfg.config.axisNames = ['場所', '']
     cfg.config.axisGroupsA = ['冷凍庫']
     cfg.config.tagsA = { パスタ: ['冷凍庫'], トマト: ['冷凍庫'] }
-    // 軸列なしのCSVを再インポート（トマト消滅・レタス新規）
-    cfg.loadFromCSVMapped('品目名\nパスタ\nレタス', { name: 0 })
+    // 軸列なしのCSVを全入れ替えで再インポート（トマト消滅・レタス新規）
+    cfg.loadFromCSVMapped('品目名\nパスタ\nレタス', { name: 0 }, { mode: 'replace' })
     expect(cfg.config.tagsA['パスタ']).toEqual(['冷凍庫'])  // 維持
     expect(cfg.config.tagsA['トマト']).toBeUndefined() // 消えた品目は破棄
     expect(cfg.config.tagsA['レタス']).toBeUndefined() // 新規はその他
     expect(cfg.config.axisGroupsA).toContain('冷凍庫')  // グループ定義は維持
+  })
+
+  it('既定（追加・更新）の取込では消えた品目も割り当ても残る', () => {
+    cfg.config.order = ['パスタ', 'トマト']
+    cfg.config.axisNames = ['場所', '']
+    cfg.config.axisGroupsA = ['冷凍庫']
+    cfg.config.tagsA = { パスタ: ['冷凍庫'], トマト: ['冷凍庫'] }
+    cfg.loadFromCSVMapped('品目名\nパスタ\nレタス', { name: 0 })
+    expect(cfg.config.order).toEqual(['パスタ', 'レタス', 'トマト'])  // 新規はファイルで直前の品目の後ろ
+    expect(cfg.config.tagsA['トマト']).toEqual(['冷凍庫'])  // ファイルに無くても消えない
+    expect(cfg.config.tagsA['レタス']).toBeUndefined()
   })
 })
 
@@ -231,5 +258,65 @@ describe('useConfig 軸は店舗の永続設定（空開始・練習で消えな
     cfg.loadSampleData()
     expect(cfg.config.axisNames).toEqual(['場所', '仕入先'])
     expect(cfg.config.axisGroupsA).toEqual(['冷凍庫', '棚'])
+  })
+})
+
+describe('useConfig restoreAxisGroup（削除の取り消し）', () => {
+  beforeEach(() => {
+    localStorage.clear()
+    cfg.config.order       = ['パスタ', 'トマト']
+    cfg.config.manualItems = []
+    cfg.config.axisNames   = ['場所', '']
+    cfg.config.axisGroupsA = ['冷蔵庫', '棚', '冷凍庫']
+    cfg.config.axisGroupsB = []
+    cfg.config.tagsA       = { パスタ: ['棚'], トマト: ['棚', '冷蔵庫'] }
+    cfg.config.tagsB       = {}
+    cfg.config.tagsArchiveA = {}
+    cfg.config.tagsArchiveB = {}
+    cfg.config.isCustom    = true
+  })
+
+  it('一覧での位置と、割り当てられていた品目をまとめて戻す', () => {
+    cfg.removeAxisGroup(0, '棚')
+    expect(cfg.config.axisGroupsA).toEqual(['冷蔵庫', '冷凍庫'])
+    expect(cfg.config.tagsA['パスタ']).toBeUndefined()
+    expect(cfg.config.tagsA['トマト']).toEqual(['冷蔵庫'])
+
+    cfg.restoreAxisGroup(0, '棚', 1, ['パスタ', 'トマト'])
+    expect(cfg.config.axisGroupsA).toEqual(['冷蔵庫', '棚', '冷凍庫'])   // 末尾ではなく元の位置
+    expect(cfg.config.tagsA['パスタ']).toEqual(['棚'])
+    expect(cfg.config.tagsA['トマト']).toEqual(['冷蔵庫', '棚'])         // 他の割り当ては保つ
+  })
+
+  it('戻した割り当てはアーカイブにも載る（再取込で復元できる）', () => {
+    cfg.removeAxisGroup(0, '棚')
+    cfg.restoreAxisGroup(0, '棚', 1, ['パスタ'])
+    expect(cfg.config.tagsArchiveA['パスタ']).toEqual(['棚'])
+  })
+
+  it('同名を作り直したあとに戻しても、カードは二重にならない', () => {
+    cfg.removeAxisGroup(0, '棚')
+    cfg.addAxisGroup(0, '棚')                                  // 末尾へ再作成
+    cfg.restoreAxisGroup(0, '棚', 1, ['パスタ'])
+    expect(cfg.config.axisGroupsA).toEqual(['冷蔵庫', '冷凍庫', '棚'])
+    expect(cfg.config.tagsA['パスタ']).toEqual(['棚'])          // 割り当てだけ戻る
+  })
+
+  it('削除後に消えた品目は戻さない', () => {
+    cfg.removeAxisGroup(0, '棚')
+    cfg.config.order = ['トマト']                               // パスタが品目マスタから消えた
+    cfg.restoreAxisGroup(0, '棚', 1, ['パスタ', 'トマト'])
+    expect(cfg.config.tagsA['パスタ']).toBeUndefined()
+    expect(cfg.config.tagsA['トマト']).toEqual(['冷蔵庫', '棚'])
+  })
+
+  it('位置が範囲外・未指定なら末尾へ戻す', () => {
+    cfg.removeAxisGroup(0, '冷凍庫')
+    cfg.restoreAxisGroup(0, '冷凍庫', 99, [])
+    expect(cfg.config.axisGroupsA).toEqual(['冷蔵庫', '棚', '冷凍庫'])
+
+    cfg.removeAxisGroup(0, '冷蔵庫')
+    cfg.restoreAxisGroup(0, '冷蔵庫')
+    expect(cfg.config.axisGroupsA).toEqual(['棚', '冷凍庫', '冷蔵庫'])
   })
 })

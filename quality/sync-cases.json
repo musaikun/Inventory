@@ -1,0 +1,17 @@
+{
+  "about": "DATA-08（reconnect）・DATA-09（converge）の台帳。ケース → それを確かめる E2E core のテスト（関門の E2E の記録で名前ごとに読む）。ケースの一覧は scripts/health/ledgers.mjs",
+  "sections": {
+    "reconnect": [
+      { "id": "host_return", "what": "ホストが切れても hostToken で戻り、在庫はそのまま", "tests": [{ "file": "e2e/tests/core/room-protocol.spec.js", "title": "ホストは切れても hostToken で同じルームのホストに戻り、在庫はそのまま" }] },
+      { "id": "guest_rejoin", "what": "ゲストが入り直すと、切れている間の入力を含む在庫に揃う", "tests": [{ "file": "e2e/tests/core/room-converge.spec.js", "title": "ゲストは切れても同じ招待で入り直し、切れている間の入力を含むルームの在庫に揃う" }] },
+      { "id": "offline_edit", "what": "切れている間の入力は、入り直してから届き、操作ログに残る", "tests": [{ "file": "e2e/tests/core/room-converge.spec.js", "title": "切れている間に入れた分は、入り直してから送ればホストに届き、操作ログに残る" }] }
+    ],
+    "converge": [
+      { "id": "same_item", "what": "同じ品目の同時入力は全員が同じ値に揃い、両方が操作ログに残る", "tests": [{ "file": "e2e/tests/core/room-converge.spec.js", "title": "同じ品目を2人が同時に入れると、全員が版の大きい方に揃い、両方の入力が操作ログに残る" }] },
+      { "id": "store_merge", "what": "別の端末の別の項目は両方残り、同じ項目は知らせる", "tests": [{ "file": "e2e/tests/core/sync-merge.spec.js", "title": "別の端末が別の項目を同時に直すと、両方残る。同じ項目は後の方を残し conflicts で知らせる" }] },
+      { "id": "stale_save", "what": "古い画面からの保存で済みを取り消さない。順番はサーバーの時刻", "tests": [{ "file": "e2e/tests/core/sync-merge.spec.js", "title": "古い画面からの保存で「済み」は取り消されない。端末の時計が未来でも順番はサーバーの時刻" }] },
+      { "id": "deleted", "what": "消されたものを直す送信は捨てて知らせる", "tests": [{ "file": "e2e/tests/core/sync-merge.spec.js", "title": "消されたものを直す送信は捨て、deleted で知らせる" }] },
+      { "id": "config_merge", "what": "設定の差分の保存で、その間の他の人の変更が残る", "tests": [{ "file": "e2e/tests/core/sync-merge.spec.js", "title": "設定: 古い版から差分で保存しても、その間の他の人の変更は残る。丸ごとの保存も版を進める" }] }
+    ]
+  }
+}

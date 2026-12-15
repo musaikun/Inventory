@@ -1,8 +1,19 @@
 <script setup>
-import { ref, computed, reactive } from 'vue'
-import { useConfig } from '../composables/useConfig.js'
-import { isSupplyItem } from '../utils/itemMatcher.js'
+import { useEscapeKey, useLayerWhile } from '../composables/useEscapeKey.js'
+import { notify, askText } from '../composables/askConfirm.js'
+import LineIcon from './LineIcon.vue'
+import { ref, computed, reactive, watch, nextTick, onUnmounted } from 'vue'
+import { useConfig, ROUTE } from '../composables/useConfig.js'
+import { STORAGE_KEYS } from '../utils/storageKeys.js'
+import { useRowSwipeActions } from '../composables/useRowSwipeActions.js'
+import { sortHiddenByRecent, hiddenAtLabel } from '../utils/hiddenItems.js'
+import { useHorizontalSwipe } from '../composables/useSwipe.js'
+import { isSupplyItem, normalize } from '../utils/itemMatcher.js'
 import { showAxisAssign, axisAssignInitial } from '../composables/appMenuState.js'
+import { itemImageUrl } from '../services/itemImages.js'
+import { canSeeMoney } from '../composables/useAuth.js'
+import ItemImageViewer from './ItemImageViewer.vue'
+import SwipeDemo from './SwipeDemo.vue'
 
 const { config: liveConfig, setAxisName } = useConfig()
 
@@ -11,21 +22,64 @@ const props = defineProps({
   filledCount:      { type: Number,  required: true },
   readOnly:         { type: Boolean, default: false },
   recountFlags:     { type: Object,  default: null },
+  // 目立たせたい品目 { 品目名: true }。履歴で「複数人が変更した品目」を示すのに使う。
+  // 入力の可否には影響しない（表示だけ）。
+  highlightItems:   { type: Object,  default: null },
   categoryScope:    { type: String,  default: 'all' },
-  typingMap:        { type: Object,  default: null },
-  conflictLocked:   { type: Object,  default: null },
+  typingMap:        { type: [Object, null], default: null },
+  conflictLocked:   { type: [Set, null], default: null },   // 同時入力でロック中の品目（useSync の lockedIngredients）
   configSource:     { type: Object,  default: null },
   manualItems:      { type: Array,   default: () => [] },
-  usageMap:         { type: Object,  default: null }, // { 品目: 直近N回で入力された回数 }
   hiddenItems:      { type: Array,   default: () => [] }, // 手動で非表示にした品目名
   canManageList:    { type: Boolean, default: true },  // 並び替え/非表示/絞り込みの操作可否（ゲストは false）
-  tapContinuous:    { type: Boolean, default: false },
   preview:          { type: Boolean, default: false }, // 品目マスタ確認用: 数量欄に振り分け先を表示・入力/進捗なし
-  orderMap:         { type: Object,  default: null },  // 発注セッション: { 品目: { orderQty, by } } を行に表示
+  orderMap:         { type: [Object, null], default: null },  // 発注セッション: { 品目: { orderQty, by } } を行に表示
+  orderNone:        { type: [Array, null], default: null },  // 発注セッション: 「発注なしで確定」した品目（0 と出す・入力済みに数える）
   orderMode:        { type: Boolean, default: false }, // 発注セッションか（発注チップ表示の切替）
+  itemNotes:        { type: Object,  default: null },  // 品目の備考 { [item]: { text } }。品目名の下に1行出す
+  carriedStock:     { type: [Object, null], default: null },  // 発注: 参考に持ち込んだ前回の棚卸 { [item]: { qty, unit } }（確認済みには数えない）
+  // ── 入出庫（棚卸・発注と同じ一覧を使うための調整。既定はすべて従来動作 ──
+  noteMap:          { type: Object,  default: null },  // { 品目: 補足文字列 } を行のヒント欄へ出す（理論在庫など）
+  hideAmount:       { type: Boolean, default: false }, // 金額列を出さない（在庫金額ではない画面用）
+  searchTerm:       { type: String,  default: '' },    // 品目名の絞り込み（空=絞り込みなし）
+  // 親が持つ絞り込み条件（filters スロットと対で使う）。null = 内蔵フィルターを使う
+  itemFilter:       { type: Function, default: null },
+  // 「非表示設定品目」「非表示にした順」を足し、並び替えをタブではなくチップで出す
+  // （データ管理の設定済み品目一覧）。作ったグループは「設定済みグループ」の枠の中で切り替える。
+  // どちらも非表示の品目だけを出す。前者は取込由来のジャンル別、後者は直前に隠したものが先頭で、
+  // 誤って隠したものを遡って探せる。
+  hiddenTabs:       { type: Boolean, default: false },
+  // 表の上を左右にスワイプして並び替えのタブを切り替える（データ管理の設定済み品目一覧）。
+  // 行の左スワイプ（非表示）と取り合うので、行を操作できない確認用の表でだけ使う
+  swipeTabs:        { type: Boolean, default: false },
+  // 棚卸の行を左右に払う（D-067）: 右＝あとで数える（swipe-later）・左＝0 を入れる（swipe-zero）。
+  // 長押しでまとめて（先に操作を選び、品目を選んで bulk を出す・User 2026-12-05）も同じ条件。
+  // 非表示は行の操作から外した（品目整理の「非表示」でまとめて扱う）
+  swipeActions:     { type: Boolean, default: false },
+  // 連続入力・進捗のヘッダー行を出さない（ホームの在庫。件数はチップで出す・User決定 2026-10-04）
+  hideHeader:       { type: Boolean, default: false },
+  // 表を親の高さいっぱいに広げ、枠の中だけでスクロールする（ホームの在庫。見出し行は上に残る・User 2026-10-04）
+  fillHeight:       { type: Boolean, default: false },
+  // 「N / M 件入力済み」を押せるようにする（ひとりの棚卸で自分の変更履歴を開く。☰ から移した）
+  progressTappable: { type: Boolean, default: false },
+  // グループの帯に「入力済み/件数」と進捗バーを出さず、件数だけにする（在庫タブ。
+  // 数える画面ではないので、0/3 と出ると「数えていない」と読める・User 2026-11-13）
+  hideProgress:     { type: Boolean, default: false },
+  // グループの開閉を、同じタブの再読み込みをまたいで覚える鍵（棚卸・発注のセッションID）。
+  // 数えている途中で読み込み直すと全部畳まれ、どこまで見ていたかを失っていた（User 2026-11-14）
+  openStateKey:     { type: String,  default: '' },
 })
 
-const emit = defineEmits(['update', 'remove', 'tap', 'edit-item', 'delete-item', 'update:tapContinuous', 'hide-item', 'unhide-item'])
+const emit = defineEmits(['update', 'remove', 'tap', 'edit-item', 'delete-item', 'swipe-zero', 'swipe-later', 'bulk', 'progress-tap'])
+
+// 品目名の正規化はキャッシュする。1000品目の一覧では1打鍵ごとに全件を
+// normalize することになり、端末によっては入力が引っかかる。品目名は不変なので使い回せる。
+const _normCache = new Map()
+function _normName(name) {
+  let v = _normCache.get(name)
+  if (v === undefined) { v = normalize(name); _normCache.set(name, v) }
+  return v
+}
 
 const manualSet = computed(() => new Set(props.manualItems))
 const hiddenSet = computed(() => new Set(props.hiddenItems))
@@ -39,44 +93,27 @@ function _isSupply(item) {
   return isSupplyItem(item, config.value.categories)
 }
 
-// ── よく使う品目に絞る（履歴ベース・表示のみ／マスタは不変）─────────────────────
-// 直近N回で一度も入力されていない品目を隠し、よく使う順に並べる。
-// 検索は常に全品目対象、今回入力済みの品目は必ず表示、いつでも全表示に戻せる。
-const usage        = computed(() => props.usageMap ?? {})
-const hasUsageData = computed(() => !props.readOnly && Object.keys(usage.value).length > 0)
-const usedOnly     = ref(false)
-try { usedOnly.value = localStorage.getItem('inv_used_only') === '1' } catch (_) {}
-function toggleUsedOnly() {
-  usedOnly.value = !usedOnly.value
-  try { localStorage.setItem('inv_used_only', usedOnly.value ? '1' : '0') } catch (_) {}
-}
-const _usedActive = computed(() => usedOnly.value && hasUsageData.value && props.canManageList)
-// 表示対象か: 今回入力済み / カスタム品目 / 直近N回で1回でも入力あり
-function _isUsed(row) {
-  return row.custom || row.entry !== null || (usage.value[row.item] ?? 0) >= 1
-}
-// 名前ベースの「使う品目」判定（進捗集計用・filterMode非依存）
-function _isUsedName(item) {
-  return props.inventory[item] != null || (usage.value[item] ?? 0) >= 1
-}
-// グループ内をよく使う順に並べ替え（絞り込みON時のみ・元の順は安定ソートで保持）
-function _sortByUsage(arr) {
-  if (!_usedActive.value) return arr
-  return [...arr].sort((a, b) => (usage.value[b.item] ?? 0) - (usage.value[a.item] ?? 0))
-}
-
 // ── 並べ替え / フィルター ─────────────────────────────────────────────────────
-const sortMode     = ref('category')  // 'category' | 'alpha' | 'axisA' | 'axisB'
+// 'route'（棚卸の導線・User決定 2026-10-30）| 'category' | 'alpha' | 'axisA' | 'axisB' | 'hidden' | 'hiddenAt'
+// 導線があれば最初は導線の順（作った導線を使う側。無ければ今までどおりジャンル）
+const hasRoute     = computed(() => (config.value.axisGroupsR ?? []).length > 0)
+const ROUTE_NONE   = '導線に入っていない'   // 導線の並びで、どの場所にも入っていない品目の見出し（最後に出す）
+const sortMode     = ref(hasRoute.value ? 'route' : 'category')
 const filterMode   = ref('all')       // 'all' | 'filled' | 'empty'
 
 // 並べ替え軸の選択肢（軸名が設定されている汎用軸のみ追加）
 const sortOpts = computed(() => {
   const opts = [
-    { value: 'category', label: 'ジャンル' },
+    ...(hasRoute.value ? [{ value: 'route', label: '導線' }] : []),
+    { value: 'category', label: '分類' },
   ]
   const names = config.value.axisNames ?? ['', '']
   if (names[0]) opts.push({ value: 'axisA', label: names[0] })
   if (names[1]) opts.push({ value: 'axisB', label: names[1] })
+  if (props.hiddenTabs) {
+    opts.push({ value: 'hidden',   label: '非表示設定品目' })
+    opts.push({ value: 'hiddenAt', label: '非表示にした順' })
+  }
   return opts
 })
 
@@ -86,22 +123,48 @@ const canAddAxis = computed(() => {
   const names = config.value.axisNames ?? ['', '']
   return !names[0] || !names[1]
 })
-function onAddAxis() {
+async function onAddAxis() {
   const names = config.value.axisNames ?? ['', '']
   const idx = !names[0] ? 0 : (!names[1] ? 1 : -1)
   if (idx < 0) return
-  const name = (window.prompt('並び替えの名前を入力（例：場所・仕入先）') || '').trim()
+  const other = (names[idx === 0 ? 1 : 0] || '').trim()
+  const name = await askText({
+    title: '並び替えの名前', placeholder: '例：場所・仕入先', ok: '追加する',
+    validate: v => (v === other ? 'その名前は既に使われています' : ''),
+  })
   if (!name) return
-  setAxisName(idx, name)
+  // もう一方の並び替えと同じ名前は付けられない（タブが見分けられなくなる）
+  if (!setAxisName(idx, name)) { notify('その名前は既に使われています'); return }
   sortMode.value = idx === 0 ? 'axisA' : 'axisB'  // 追加した並び替えに切替
   axisAssignInitial.value = idx
   showAxisAssign.value = true                      // 振り分けページへ
 }
 // アクティブな自作並び替えタブの ✎ から振り分けページへ
 function openAxisEdit(value) {
-  axisAssignInitial.value = value === 'axisA' ? 0 : 1
+  axisAssignInitial.value = value === 'route' ? ROUTE : value === 'axisA' ? 0 : 1
   showAxisAssign.value = true
 }
+
+// ── スワイプでタブを切り替える（swipeTabs のときだけ）──────────────
+// 左へ払う＝右隣のタブ、右へ払う＝左隣のタブ。端では止まる（ループさせると今どこか見失う）
+const tabSlide = ref('')   // 'fwd' | 'back' | ''（スワイプで切り替えた向き。表の入り方に使う）
+function stepTab(d) {
+  const opts = sortOpts.value
+  const i = opts.findIndex(o => o.value === sortMode.value)
+  const next = opts[i + d]
+  if (!next) return
+  tabSlide.value = d > 0 ? 'fwd' : 'back'
+  sortMode.value = next.value
+}
+const _tabSwipe = useHorizontalSwipe({ onLeft: () => stepTab(1), onRight: () => stepTab(-1) })
+const tabSwipe = {
+  onTouchStart:  e => { if (props.swipeTabs) _tabSwipe.onTouchStart(e) },
+  onTouchMove:   e => { if (props.swipeTabs) _tabSwipe.onTouchMove(e) },
+  onTouchEnd:    e => { if (props.swipeTabs) _tabSwipe.onTouchEnd(e) },
+  onTouchCancel: e => { if (props.swipeTabs) _tabSwipe.onTouchCancel(e) },
+}
+// タブを押して切り替えたときは向きの演出を付けない
+function selectSort(v) { tabSlide.value = ''; sortMode.value = v }
 
 // 未設定の軸を選んだ状態でも壊れないよう、実効モードにフォールバック
 const _effectiveSort = computed(() => {
@@ -109,23 +172,92 @@ const _effectiveSort = computed(() => {
   const names = config.value.axisNames ?? ['', '']
   if (m === 'axisA' && !names[0]) return 'order'
   if (m === 'axisB' && !names[1]) return 'order'
+  if (m === 'route' && !hasRoute.value) return 'category'
   return m
 })
-const _isGroupedMode = computed(() => ['category', 'alpha', 'axisA', 'axisB'].includes(_effectiveSort.value))
+// 非表示の品目だけを見るタブ（hiddenTabs のときだけ選べる）
+const _isHiddenMode = computed(() => _effectiveSort.value === 'hidden' || _effectiveSort.value === 'hiddenAt')
+const _isGroupedMode = computed(() => ['route', 'category', 'alpha', 'axisA', 'axisB', 'hidden'].includes(_effectiveSort.value))
+// チップ表示（hiddenTabs）用: 作ったグループだけを枠に入れ、それ以外は並べて出す
+const axisChipOpts  = computed(() => sortOpts.value.filter(o => o.value === 'axisA' || o.value === 'axisB'))
+const plainChipOpts = computed(() => sortOpts.value.filter(o => o.value !== 'axisA' && o.value !== 'axisB'))
 
 // アコーディオン展開状態は「モード + ラベル」でキー化し、軸切替時の同名グループ混線を防ぐ
 const expandedGroups = reactive({})
 const SEP = '\u0000'
 function _gkey(label) { return _effectiveSort.value + SEP + label }
 
+// 開閉を人が触った／自動で開いた並び。グループが少ないときに一度だけ自動で開くための印
+const _touchedModes = new Set()
+const AUTO_OPEN_MAX = 3
+// 開閉の保存（sessionStorage・直近の1セッションぶんだけ）。下の自動オープンより先に読む
+function _loadOpenState() {
+  if (!props.openStateKey) return
+  try {
+    const v = JSON.parse(sessionStorage.getItem(STORAGE_KEYS.tableOpen) || 'null')
+    if (v?.key !== props.openStateKey) return
+    for (const k of v.open ?? []) expandedGroups[k] = true
+    for (const m of v.touched ?? []) _touchedModes.add(m)
+  } catch (_) { /* 読めなければ畳んだ状態から */ }
+}
+function _saveOpenState() {
+  if (!props.openStateKey) return
+  try {
+    sessionStorage.setItem(STORAGE_KEYS.tableOpen, JSON.stringify({ key: props.openStateKey, open: Object.keys(expandedGroups), touched: [..._touchedModes] }))
+  } catch (_) { /* 保存できなくても操作は続ける */ }
+}
+_loadOpenState()
+watch(() => props.openStateKey, _loadOpenState)
+watch(expandedGroups, _saveOpenState, { deep: true })
 function toggleGroup(row) {
+  _touchedModes.add(_effectiveSort.value)
   const k = _gkey(row.label)
   if (expandedGroups[k]) delete expandedGroups[k]
   else expandedGroups[k] = true
 }
 function isGroupExpanded(row) { return !!expandedGroups[_gkey(row.label)] }
 
+// ── 開いているジャンルの帯を上に固定（User決定 2026-10-17）────────────────
+// 見出しの下へ隠れた「開いている」グループの帯を、表の見出しのすぐ下に重ねて出す。
+// 次のグループの帯が下から来たら、その分だけ押し上げる（連絡先アプリの「あ・か・さ」と同じ）。
+const scrollRef = ref(null)
+const theadH = ref(0)
+const stuck = ref(null)   // { row, push }
+const STUCK_H = 38        // 帯の高さ（押し上げの目安）
+let _stickRaf = 0
+function _computeStuck() {
+  _stickRaf = 0
+  const el = scrollRef.value
+  if (!el || !(props.fillHeight || maxed.value) || props.preview || !_isGroupedMode.value) { stuck.value = null; return }
+  const top = el.getBoundingClientRect().top
+  theadH.value = el.querySelector('thead')?.getBoundingClientRect().height ?? 0
+  const line = top + theadH.value
+  const heads = [...el.querySelectorAll('tr.group-header-row')]
+  let cur = -1
+  for (let i = 0; i < heads.length; i++) {
+    if (heads[i].getBoundingClientRect().top < line - 1) cur = i
+    else break
+  }
+  const row = cur >= 0 ? rows.value.find(r => r.type === 'group-header' && r.label === heads[cur].dataset.glabel) : null
+  if (!row || !isGroupExpanded(row)) { stuck.value = null; return }
+  const next = heads[cur + 1]
+  const gap = next ? next.getBoundingClientRect().top - line : Infinity
+  stuck.value = { row, push: Math.min(0, gap - STUCK_H) }
+}
+function onScrollStick() { if (!_stickRaf) _stickRaf = requestAnimationFrame(_computeStuck) }
+async function closeStuck() {
+  const row = stuck.value?.row
+  if (!row) return
+  toggleGroup(row)
+  await nextTick()
+  const el = scrollRef.value
+  const head = el?.querySelector(`tr.group-header-row[data-glabel="${CSS.escape(row.label)}"]`)
+  if (el && head) el.scrollTop += head.getBoundingClientRect().top - el.getBoundingClientRect().top - theadH.value
+  _computeStuck()
+}
+
 function collapseAll() {
+  _touchedModes.add(_effectiveSort.value)
   const prefix = _effectiveSort.value + SEP
   Object.keys(expandedGroups).forEach(k => { if (k.startsWith(prefix)) delete expandedGroups[k] })
 }
@@ -136,11 +268,24 @@ function expandAll() {
   }
 }
 
-const hasExpanded = computed(() => {
-  if (!_isGroupedMode.value) return false
-  const prefix = _effectiveSort.value + SEP
-  return Object.keys(expandedGroups).some(k => k.startsWith(prefix))
-})
+// 親の絞り込み（在庫タブの要補充・要確認など）に切り替えたら、当てはまる品目をすぐ見せる。
+// 閉じたグループの中に隠れていると、絞ったのに何も無いように見える
+watch(() => props.itemFilter, f => { if (f) nextTick(expandAll) })
+
+// 数を入れた・登録した品目のグループを開く（入れた直後に、その行が見えるように）
+function revealItem(item) {
+  if (!_isGroupedMode.value) return
+  const row = rows.value.find(r => r.type !== 'group-header' && r.item === item && r._grp != null)
+  if (row) expandedGroups[_gkey(row._grp)] = true
+}
+
+
+// 表ヘッダーの ▶/▼ から全開閉する。グループ行と同じ操作・同じ記号で揃える
+// （文字ボタンを2つ並べるより、開いているかどうかが一目で分かる）。
+function toggleAllGroups() {
+  if (hasAllExpanded.value) collapseAll()
+  else expandAll()
+}
 
 const hasAllExpanded = computed(() => {
   const groups = rows.value.filter(r => r.type === 'group-header')
@@ -148,7 +293,20 @@ const hasAllExpanded = computed(() => {
   return groups.every(r => isGroupExpanded(r))
 })
 
+// 「入力済み」の意味。棚卸＝在庫を入れた／発注＝発注数を入れた（在庫は任意の参考値）。
+// 発注で在庫を数えても「入力済み」に数えると、発注していない品目が済みに見える（User報告 2026-09-29）。
+const _noneSet = computed(() => new Set(props.orderNone ?? []))
+const _orderedZero = item => _noneSet.value.has(item) && !(Number(props.orderMap?.[item]?.orderQty) > 0)
+function _isFilled(item) {
+  // 発注は「発注数か在庫のどちらかが入っていれば確認済み」（User決定 2026-10-17。2026-09-29 の「発注数だけ」を置き換え）。
+  // 発注なしで確定（0）も確認済み
+  if (props.orderMode) return Number(props.orderMap?.[item]?.orderQty) > 0 || _orderedZero(item) || props.inventory[item] != null
+  return props.inventory[item] != null
+}
+
 // ── カテゴリごとの実際の進捗（フィルターに依存しない・スコープ反映）──────────
+// 導線の場所ごとの件数（rows より前に置く。rows は下の watch で作るときにすぐ読まれる）
+const routeStats = computed(() => _axisStats(config.value.tagsR, ROUTE_NONE))
 const catRealStats = computed(() => {
   const map = {}
   const all = [
@@ -159,20 +317,31 @@ const catRealStats = computed(() => {
     if (!props.readOnly && hiddenSet.value.has(item)) continue
     if (props.categoryScope === 'food'   && _isSupply(item)) continue
     if (props.categoryScope === 'supply' && !_isSupply(item)) continue
-    if (_usedActive.value && !_isUsedName(item)) continue
     const cat = config.value.categories?.[item] ?? 'その他'
     if (!map[cat]) map[cat] = { total: 0, filled: 0 }
     map[cat].total++
-    if (props.inventory[item] != null) map[cat].filled++
+    if (_isFilled(item)) map[cat].filled++
   }
   return map
 })
 
-const filterOpts = [
-  { value: 'all',    label: 'すべて' },
-  { value: 'filled', label: '入力済み' },
-  { value: 'empty',  label: '未入力' },
-]
+const filterOpts = computed(() => props.orderMode
+  ? [
+      { value: 'all',    label: 'すべて' },
+      { value: 'filled', label: '確認済み' },
+      { value: 'empty',  label: '未確認' },
+    ]
+  : [
+      { value: 'all',    label: 'すべて' },
+      { value: 'filled', label: '入力済み' },
+      { value: 'empty',  label: '未入力' },
+    ])
+
+// ── 表の最大化（PCのブラウザのタブのように・User 2026-10-06）────────────────
+// 見出し行の右端のボタンで、表だけを画面いっぱいに広げる／元に戻す。戻る操作・Esc でも戻る
+const maxed = ref(false)
+useLayerWhile(() => maxed.value, () => { maxed.value = false })
+function onMaxKey(e) { if (e.key === 'Escape' && maxed.value) { e.stopPropagation(); maxed.value = false } }
 
 // ── 行データ生成 ──────────────────────────────────────────────────────────────
 const rows = computed(() => {
@@ -190,6 +359,7 @@ const rows = computed(() => {
     lotSize:   config.value.lotSizes?.[item]    ?? null,
     tagA:      config.value.tagsA?.[item]       ?? [],
     tagB:      config.value.tagsB?.[item]       ?? [],
+    tagR:      config.value.tagsR?.[item]       ?? [],
   }))
 
   // 2. config.value.order に含まれないカスタム品目
@@ -208,6 +378,7 @@ const rows = computed(() => {
       lotSize:   config.value.lotSizes?.[item]    ?? null,
       tagA:      config.value.tagsA?.[item]       ?? [],
       tagB:      config.value.tagsB?.[item]       ?? [],
+      tagR:      config.value.tagsR?.[item]       ?? [],
     }))
 
   // 3. カテゴリスコープフィルター（食材 / 資材・備品）
@@ -221,15 +392,33 @@ const rows = computed(() => {
   } else if (props.categoryScope === 'supply') {
     all = all.filter(r => _isSupply(r.item))
   }
-
-  // 3.5 よく使う品目のみ（ON時のみ・履歴で未使用の品目を隠す）
-  if (_usedActive.value) {
-    all = all.filter(_isUsed)
+  // 3.2 品目名の絞り込み（呼び出し元が検索欄を持つ画面のみ。既定は空＝素通り）
+  //
+  // 素の includes だと **ﾄﾏﾄ と トマト が別物**になる。品目名は取込元によって
+  // 半角カナ・全角カナが混在する（実データで「ｽﾓｰｸｻｰﾓﾝ500g」と「サラダ油」が同居）。
+  // 探す側はどちらで打つか分からないので、辞書マッチと同じ normalize を通して比べる。
+  // NFKC（半角カナ→全角カナ / 全角英数→半角英数）+ 小文字化 + 空白除去 + カナ→ひらがな。
+  const _term = props.searchTerm.trim()
+  if (_term) {
+    const nTerm = normalize(_term)
+    if (nTerm) all = all.filter(r => _normName(r.item).includes(nTerm))
+  }
+  // 3.25 非表示タブは非表示の品目だけ
+  if (_isHiddenMode.value) {
+    all = all.filter(r => hiddenSet.value.has(r.item))
+  }
+  // 3.3 親が持つ絞り込み（filters スロットを差した画面。既定は null＝素通り）
+  if (props.itemFilter) {
+    all = all.filter(r => props.itemFilter(r.item, r))
   }
 
   // 4. 入力済み/未入力フィルター適用
   let items
-  if (filterMode.value === 'filled') {
+  if (props.orderMode && filterMode.value === 'filled') {
+    items = all.filter(r => _isFilled(r.item))
+  } else if (props.orderMode && filterMode.value === 'empty') {
+    items = all.filter(r => !_isFilled(r.item))
+  } else if (filterMode.value === 'filled') {
     items = all.filter(r => r.entry !== null)
   } else if (filterMode.value === 'empty') {
     // 未入力は config.value.order 内のみ（カスタム品目は常に入力済みなので対象外）
@@ -261,21 +450,24 @@ const rows = computed(() => {
     for (const [grp, groupRows] of sorted) {
       const real = kanaRealStats.value[grp] ?? { total: groupRows.length, filled: 0 }
       result.push({ type: 'group-header', label: grp, count: real.total, filled: real.filled, isKana: true })
-      result.push(..._sortByUsage(groupRows))
+      result.push(...groupRows)
     }
     return result
   }
 
-  if (mode === 'category' || mode === 'axisA' || mode === 'axisB') {
-    // ジャンル / 汎用軸によるグループ化（共通ロジック）
-    // 軸は多ロケーション対応: 1品目が複数グループに属する場合、各グループに複製して出す
-    const emptyLabel = 'その他'
+  if (mode === 'route' || mode === 'category' || mode === 'axisA' || mode === 'axisB' || mode === 'hidden') {
+    // ジャンル / 汎用軸 / 導線によるグループ化（共通ロジック）。非表示設定品目は取込由来のジャンル別
+    // 軸・導線は多ロケーション対応: 1品目が複数グループに属する場合、各グループに複製して出す
+    const emptyLabel = mode === 'route' ? ROUTE_NONE : 'その他'
     const groupsOf = (row) => {
-      if (mode === 'category') return [row.category ?? 'その他']
-      const arr = mode === 'axisA' ? row.tagA : row.tagB
-      return (Array.isArray(arr) && arr.length) ? arr : ['その他']
+      if (mode === 'category' || mode === 'hidden') return [row.category ?? 'その他']
+      const arr = mode === 'route' ? row.tagR : mode === 'axisA' ? row.tagA : row.tagB
+      return (Array.isArray(arr) && arr.length) ? arr : [emptyLabel]
     }
-    const statsMap = mode === 'category' ? catRealStats.value
+    // 非表示設定品目は見えている行（非表示の品目だけ）が件数そのもの
+    const statsMap = mode === 'hidden' ? {}
+      : mode === 'category' ? catRealStats.value
+      : mode === 'route' ? routeStats.value
       : mode === 'axisA' ? axisAStats.value
       :                    axisBStats.value
 
@@ -286,15 +478,40 @@ const rows = computed(() => {
         groupMap.get(k).push({ ...row, _grp: k })
       }
     }
+    // グループの中の並び（User 2026-10-04）
+    // - 並び替え（軸）: その並び替えで決めた順（振り分けの画面・数えた順）。無い品目は品目リストの順で後ろ
+    // - ジャンル: 商品コードがあればコード順、無い品目は品目リスト（取込ファイル）の順で後ろ
+    if (mode === 'route' || mode === 'axisA' || mode === 'axisB') {
+      const own = (mode === 'route' ? config.value.axisItemOrderR : mode === 'axisA' ? config.value.axisItemOrderA : config.value.axisItemOrderB) ?? []
+      const rank = new Map()
+      own.forEach((n, i) => { if (!rank.has(n)) rank.set(n, i) })
+      const base = own.length
+      for (const arr of groupMap.values()) {
+        arr.sort((a, b) => (rank.get(a.item) ?? base + (a.index === '*' ? 1e9 : a.index)) - (rank.get(b.item) ?? base + (b.index === '*' ? 1e9 : b.index)))
+      }
+    } else {
+      const code = r => { const c = r.code; return c == null || String(c).trim() === '' ? null : String(c) }
+      for (const arr of groupMap.values()) {
+        const pos = new Map(arr.map((r, i) => [r, i]))
+        arr.sort((a, b) => {
+          const ca = code(a), cb = code(b)
+          if (ca && cb) return ca.localeCompare(cb, 'ja', { numeric: true }) || pos.get(a) - pos.get(b)
+          if (ca) return -1
+          if (cb) return 1
+          return pos.get(a) - pos.get(b)
+        })
+      }
+    }
     // ジャンルは分類コード順（未設定は末尾）、軸は五十音順（未設定は末尾）
     // 軸は「振り分けページで定義したグループ順」を優先（未定義グループは末尾）
-    const axisOrder = mode === 'axisA' ? (config.value.axisGroupsA ?? [])
+    const axisOrder = mode === 'route' ? (config.value.axisGroupsR ?? [])
+      : mode === 'axisA' ? (config.value.axisGroupsA ?? [])
       : mode === 'axisB' ? (config.value.axisGroupsB ?? [])
       : []
     const sorted = [...groupMap.entries()].sort(([a], [b]) => {
       if (a === emptyLabel) return 1
       if (b === emptyLabel) return -1
-      if (mode === 'category') {
+      if (mode === 'category' || mode === 'hidden') {
         const codeA = config.value.categoryCodes?.[a]
         const codeB = config.value.categoryCodes?.[b]
         if (codeA != null && codeB != null) return codeA - codeB
@@ -314,9 +531,15 @@ const rows = computed(() => {
     for (const [key, groupRows] of sorted) {
       const real = statsMap[key] ?? { total: groupRows.length, filled: 0 }
       result.push({ type: 'group-header', label: key, count: real.total, filled: real.filled, isKana: false })
-      result.push(..._sortByUsage(groupRows))
+      result.push(...groupRows)
     }
     return result
+  }
+
+  // 非表示にした順（新しい順・グループなし）。時刻の無い品目は元の順のまま後ろへ。
+  if (mode === 'hiddenAt') {
+    const byName = new Map(items.map(r => [r.item, r]))
+    return sortHiddenByRecent([...byName.keys()], config.value.hiddenAt ?? {}).map(n => byName.get(n))
   }
 
   // その他（フォールバック）: config.value.order 順のまま
@@ -328,23 +551,6 @@ const visibleItemCount = computed(() =>
   rows.value.filter(r => r.type === 'item').length
 )
 
-// よく使う絞り込みで隠れている品目数（スコープ適用後・filterMode非依存）
-const hiddenCount = computed(() => {
-  if (!_usedActive.value) return 0
-  let hidden = 0
-  const all = [
-    ...config.value.order.map(item => ({ item, entry: props.inventory[item] ?? null, custom: false })),
-    ...Object.keys(props.inventory).filter(k => !config.value.order.includes(k))
-      .map(item => ({ item, entry: props.inventory[item], custom: true })),
-  ]
-  for (const r of all) {
-    if (props.categoryScope === 'food'   && _isSupply(r.item)) continue
-    if (props.categoryScope === 'supply' && !_isSupply(r.item)) continue
-    if (!_isUsed(r)) hidden++
-  }
-  return hidden
-})
-
 // ── 価格・金額 ────────────────────────────────────────────────────────────────
 const hasPrices = computed(() =>
   config.value.prices && Object.keys(config.value.prices).length > 0
@@ -355,11 +561,35 @@ const hasPrices = computed(() =>
 const hasCodes = computed(() => false)
 
 // preview では金額列は出さない（数値なしの確認用途）
-const showAmount = computed(() => hasPrices.value && !props.preview)
+const showAmount = computed(() => hasPrices.value && !props.preview && !props.hideAmount && canSeeMoney.value)   // アルバイトには金額を出さない（段 2-3）
 
-// 列数（商品コード列 + 品目列 + 数量列 [+ 金額列]）
+// 「誰が発注したか」は、2人以上が発注しているときだけ出す。
+// 1台で回している店ではどの行も同じ名前になり、狭い列で名前を削るだけの表示になる。
+const showOrderBy = computed(() => {
+  if (!props.orderMode || !props.orderMap) return false
+  const who = new Set()
+  for (const v of Object.values(props.orderMap)) {
+    if (v?.orderQty > 0 && v.by) who.add(v.by)
+    if (who.size > 1) return true
+  }
+  return false
+})
+
+// 品目の画像（LINE のアイコンのような丸）。写真が1枚も無くても最初から「no image」の丸を出す
+// （User 2026-10-03：写真を付けられることが一覧から分かるように）。画像はタップで大きく見る。
+// 写真の割り当てを持たない一覧（完了済みの詳細・閲覧用・取込の確認）と preview では出さない。
+const hasImages = computed(() => {
+  if (props.preview) return false
+  const m = config.value.images
+  return !!m && typeof m === 'object' && !Array.isArray(m)
+})
+const imageUrlOf = (item, v = 't') => itemImageUrl(config.value.images?.[item], v)
+const viewImage = ref(null)   // 大きく見ている品目
+
+// 列数（[画像列 +] 商品コード列 + 品目列 + 数量列 [+ 金額列]）
 const totalCols = computed(() => {
   let n = 2 // 品目 + 数量
+  if (hasImages.value)  n++
   if (hasCodes.value)   n++
   if (showAmount.value) n++
   return n
@@ -384,16 +614,20 @@ const grandTotal = computed(() => {
 // preview: 現在の並び替え軸で、その品目が振り分けられているグループ名（多ロケーションは複数）
 function previewGroups(row) {
   const m = _effectiveSort.value
+  if (m === 'route') return Array.isArray(row.tagR) ? row.tagR : []
   if (m === 'axisA') return Array.isArray(row.tagA) ? row.tagA : []
   if (m === 'axisB') return Array.isArray(row.tagB) ? row.tagB : []
   if (m === 'category') return row.category ? [row.category] : []
   return []
 }
 
+function hiddenAtOf(item) { return hiddenAtLabel(config.value.hiddenAt?.[item]) }
+
 function rowClick(item) {
   if (props.preview) return
-  if (swipeItem.value === item && swipeDx.value < 0) { _resetSwipe(); return }  // 開いている→タップで閉じる
-  if (_suppressClick) { _suppressClick = false; return }                        // 直前がスワイプ操作
+  if (_lpFired) { _lpFired = false; return }                                     // 長押しの指を離したときの click
+  if (consumeClick()) return                                                    // 直前がスワイプ操作
+  if (bulk.value) { toggleBulk(item); return }                                   // まとめて選んでいる間は選ぶ・外す
   if (props.conflictLocked?.has(item)) return
   emit('tap', item)
 }
@@ -441,8 +675,9 @@ function _focusRow(item) {
   }
 }
 
+// 読み取り専用でも行はタップできる（履歴の品目一覧から変更履歴を開く）。
+// 移動と tap しか行わないので readOnly でも塞がない。
 function onRowKeydown(e, item) {
-  if (props.readOnly) return
   switch (e.key) {
     case 'Enter':
     case ' ':
@@ -468,7 +703,21 @@ function onRowKeydown(e, item) {
   }
 }
 
-defineExpose({ getNextVisibleItem, getPrevVisibleItem })
+// 開閉・並べ方・中身が変わったら、固定する帯を選び直す
+watch([rows, maxed, () => props.fillHeight], () => nextTick(_computeStuck), { deep: false })
+onUnmounted(() => { if (_stickRaf) cancelAnimationFrame(_stickRaf) })
+
+defineExpose({ getNextVisibleItem, getPrevVisibleItem, revealItem, getVisibleItems: () => _getVisibleItems() })
+
+// グループが3つまでなら最初から開いておく。畳んだままだと、数えた数も品目も1つも見えない
+// 画面から始まる（User 2026-11-13）。人が一度でも開閉した並びには手を出さない。
+const _groupLabels = computed(() => (_isGroupedMode.value ? rows.value.filter(r => r.type === 'group-header').map(r => r.label) : []))
+watch(() => [_effectiveSort.value, _groupLabels.value.length], ([mode, n]) => {
+  if (!n || n > AUTO_OPEN_MAX || _touchedModes.has(mode)) return
+  _touchedModes.add(mode)
+  expandAll()
+}, { immediate: true })
+
 
 const pendingDelete = ref(null)  // 削除確認中の品目名
 
@@ -479,63 +728,73 @@ function confirmDelete(item) {
   emit('delete-item', item)
 }
 
-// ── 手動非表示（左スワイプでカードが追従 → 非表示アクション → 確認ダイアログ）──────
-const ACTION_W  = 96   // 非表示アクションの幅(px)
-const REVEAL_AT = 40   // これ以上引いたらアクションを表示
-const OPEN_SNAP = 56   // これ以上で離すとスナップして開いたまま
-
-const swipeItem     = ref(null)   // ドラッグ/オープン中の品目名
-const swipeDx       = ref(0)      // 現在の移動量（<=0）
-const swipeDragging = ref(false)  // 指が触れている間（transition を切る）
-const hideDialogItem = ref(null)  // 確認ダイアログ対象
-let _sx = 0, _sy = 0, _dir = null, _baseDx = 0, _suppressClick = false
-
-function _resetSwipe() { swipeItem.value = null; swipeDx.value = 0; swipeDragging.value = false }
-
-function onRowTouchStart(e, item) {
-  if (!canManage.value) return   // ゲスト/読み取り専用は非表示スワイプ不可
-  if (swipeItem.value && swipeItem.value !== item) _resetSwipe()  // 別行に触れたら閉じる
-  const t = e.changedTouches[0]
-  _sx = t.clientX; _sy = t.clientY; _dir = null
-  _baseDx = (swipeItem.value === item) ? swipeDx.value : 0
-  swipeItem.value = item
-  swipeDragging.value = true
+// ── 行を左右に払う（棚卸だけ・D-067）──────────────────────────────────────────
+const {
+  swipeItem, swipeDragging, swipeSide, swipeShown, swipeReady,
+  onRowTouchStart, onRowTouchMove, onRowTouchEnd, onRowTouchCancel, consumeClick, resetSwipe,
+} = useRowSwipeActions({
+  enabled: () => swipeEnabled() && !bulk.value,
+  onLeft:  item => emit('swipe-zero', item),
+  onRight: item => emit('swipe-later', item),
+})
+// ── 長押しでまとめて（棚卸だけ・User 2026-12-05）──
+// 長押し → 何をまとめてするか選ぶ → 品目を押して選ぶ → 下の帯で決める。長押しした品目は最初から選んである。
+// 指が少しでも動いたら長押しにしない（縦のスクロール・左右に払うと取り違えない）
+function swipeEnabled() { return props.swipeActions && !props.readOnly && !props.preview }   // 発注でも払える（左＝発注数 0・User 2026-12-07）
+const BULK = [
+  { k: 'zero', label: '0 にする', verb: 'を 0 にする' },
+  { k: 'qty', label: '数を入れる', verb: 'に数を入れる' },
+  { k: 'later', label: 'あとで数える', verb: 'をあとで数える' },
+  { k: 'candidate', label: '非表示の候補にする', verb: 'を非表示の候補にする' },
+]
+const bulkMenu = ref(null)   // 長押しした品目（操作を選ぶシートを出している）
+const bulk = ref(null)       // { action, picked: Set }
+const bulkVerb = computed(() => BULK.find(b => b.k === bulk.value?.action)?.verb ?? '')
+let _lpT = null, _lpX = 0, _lpY = 0, _lpFired = false
+const LONG_MS = 500
+function _lpStart(e, item) {
+  if (!swipeEnabled() || bulk.value || bulkMenu.value) return
+  const t = e.changedTouches?.[0]
+  if (!t) return
+  _lpX = t.clientX; _lpY = t.clientY; _lpFired = false
+  clearTimeout(_lpT)
+  _lpT = setTimeout(() => { _lpT = null; _lpFired = true; resetSwipe(); navigator.vibrate?.(12); bulkMenu.value = item }, LONG_MS)
 }
-function onRowTouchMove(e) {
-  if (!swipeDragging.value) return
-  const t  = e.changedTouches[0]
-  const dx = t.clientX - _sx
-  const dy = t.clientY - _sy
-  if (_dir === null) {
-    if (Math.abs(dx) < 5 && Math.abs(dy) < 5) return
-    _dir = Math.abs(dx) > Math.abs(dy) ? 'h' : 'v'
-  }
-  if (_dir !== 'h') return   // 縦スクロールは妨げない
-  let nx = _baseDx + dx
-  if (nx > 0) nx = 0
-  if (nx < -ACTION_W) nx = -ACTION_W - (-ACTION_W - nx) * 0.3  // 端で抵抗
-  swipeDx.value = nx
+function _lpMove(e) {
+  if (!_lpT) return
+  const t = e.changedTouches?.[0]
+  if (t && (Math.abs(t.clientX - _lpX) > 8 || Math.abs(t.clientY - _lpY) > 8)) { clearTimeout(_lpT); _lpT = null }
 }
-function onRowTouchEnd() {
-  if (!swipeDragging.value) return
-  swipeDragging.value = false
-  if (_dir === 'h') {
-    _suppressClick = true
-    swipeDx.value = (-swipeDx.value >= OPEN_SNAP) ? -ACTION_W : 0   // スナップ開/閉
-    if (swipeDx.value === 0) swipeItem.value = null
-  }
+function _lpEnd() { clearTimeout(_lpT); _lpT = null; if (_lpFired) setTimeout(() => { _lpFired = false }, 350) }   // 離した直後の click だけ捨てる
+// PC の右クリック・Android の長押しで来る contextmenu（タッチの長押しで開いていれば重ねない）
+function onRowContext(e, item) {
+  if (!swipeEnabled() || bulk.value) return
+  e.preventDefault()
+  if (!bulkMenu.value) bulkMenu.value = item
 }
+function pickBulk(k) { const it = bulkMenu.value; bulkMenu.value = null; if (it) bulk.value = { action: k, picked: new Set([it]) } }
+function toggleBulk(item) {
+  const s = new Set(bulk.value.picked)
+  s.has(item) ? s.delete(item) : s.add(item)
+  bulk.value = { ...bulk.value, picked: s }
+}
+function runBulk() {
+  const b = bulk.value
+  if (!b?.picked.size) return
+  bulk.value = null
+  emit('bulk', { action: b.action, items: [...b.picked] })
+}
+useLayerWhile(() => bulkMenu.value, () => { bulkMenu.value = null })
+useLayerWhile(() => bulk.value, () => { bulk.value = null })
+watch(swipeEnabled, on => { if (!on) { bulk.value = null; bulkMenu.value = null } })
+onUnmounted(() => clearTimeout(_lpT))
 
-function openHideDialog(item) { hideDialogItem.value = item }
-function confirmHideDialog() {
-  const it = hideDialogItem.value
-  hideDialogItem.value = null
-  _resetSwipe()
-  if (it) emit('hide-item', it)
-}
-function cancelHideDialog() { hideDialogItem.value = null; _resetSwipe() }  // カードは滑らかに戻る
-
-const manageHiddenOpen = ref(false)
+const swipeLabel = computed(() => {
+  if (swipeSide.value === 'left') { const z = props.orderMode ? '発注 0' : '0'; return swipeReady.value ? `離すと ${z}` : z }
+  const on = !!props.recountFlags?.[swipeItem.value]
+  const t = on ? 'あとで を外す' : props.orderMode ? 'あとで' : 'あとで数える'
+  return swipeReady.value ? `離すと${t}` : t
+})
 
 // ── 五十音グループ ─────────────────────────────────────────────────────────────
 const KANA_ROWS = [
@@ -580,17 +839,16 @@ const kanaRealStats = computed(() => {
     if (!props.readOnly && hiddenSet.value.has(item)) continue
     if (props.categoryScope === 'food'   && _isSupply(item)) continue
     if (props.categoryScope === 'supply' && !_isSupply(item)) continue
-    if (_usedActive.value && !_isUsedName(item)) continue
     const grp = _kanaGroup(item)
     if (!map[grp]) map[grp] = { total: 0, filled: 0 }
     map[grp].total++
-    if (props.inventory[item] != null) map[grp].filled++
+    if (_isFilled(item)) map[grp].filled++
   }
   return map
 })
 
 // 汎用軸ごとの進捗（catRealStats と同じくフィルター非依存・スコープ反映）
-function _axisStats(tagMap) {
+function _axisStats(tagMap, emptyLabel = 'その他') {
   const map = {}
   const all = [
     ...config.value.order,
@@ -600,13 +858,12 @@ function _axisStats(tagMap) {
     if (!props.readOnly && hiddenSet.value.has(item)) continue
     if (props.categoryScope === 'food'   && _isSupply(item)) continue
     if (props.categoryScope === 'supply' && !_isSupply(item)) continue
-    if (_usedActive.value && !_isUsedName(item)) continue
     const arr = tagMap?.[item]
-    const groups = (Array.isArray(arr) && arr.length) ? arr : ['その他']
+    const groups = (Array.isArray(arr) && arr.length) ? arr : [emptyLabel]
     for (const grp of groups) {
       if (!map[grp]) map[grp] = { total: 0, filled: 0 }
       map[grp].total++
-      if (props.inventory[item] != null) map[grp].filled++
+      if (_isFilled(item)) map[grp].filled++
     }
   }
   return map
@@ -614,21 +871,31 @@ function _axisStats(tagMap) {
 const axisAStats = computed(() => _axisStats(config.value.tagsA))
 const axisBStats = computed(() => _axisStats(config.value.tagsB))
 
-// スコープ対応の品目数（ヘッダー表示用・絞り込み中は使う品目のみ）
+// スコープ対応の品目数（ヘッダー表示用）
 const scopedTotal = computed(() => {
   const inScope = props.categoryScope === 'all'
     ? config.value.order
     : config.value.order.filter(item => props.categoryScope === 'food' ? !_isSupply(item) : _isSupply(item))
-  return _usedActive.value ? inScope.filter(_isUsedName).length : inScope.length
+  return inScope.length
 })
 
 const scopedFilled = computed(() => {
-  return Object.entries(props.inventory).filter(([item]) => {
+  const src = props.orderMode
+    ? config.value.order.filter(_isFilled).map(n => [n])
+    : Object.entries(props.inventory)
+  return src.filter(([item]) => {
     if (props.categoryScope === 'food')   return !_isSupply(item)
     if (props.categoryScope === 'supply') return _isSupply(item)
     return true
   }).length
 })
+
+// 発注数の単位。入数が2以上なら「口」（まとめて頼む単位）、1なら棚卸の単位
+function _orderUnit(row) {
+  const d = props.orderMap?.[row.item]
+  const lot = Number(d?.lot) || 1
+  return lot > 1 ? '口' : (d?.unit || row.entry?.unit || '')
+}
 
 function subtotal(row) {
   if (!row.entry || row.unitPrice == null) return null
@@ -642,47 +909,68 @@ function fmtYen(n) {
 </script>
 
 <template>
-  <section class="inventory-section" :class="{ 'inv-preview': preview }">
-    <!-- ヘッダー行 -->
-    <div class="section-header">
-      <button
-        v-if="!readOnly"
-        :class="['tap-continuous-toggle', { active: tapContinuous }]"
-        @click="emit('update:tapContinuous', !tapContinuous)"
-        title="ONにすると、品目をタップして入力した後、自動で次の品目の入力画面が開きます（音声・文字検索は対象外）"
-      >
-        <span class="tc-track"><span class="tc-knob"></span></span>
-        連続入力
-      </button>
-      <div v-else></div>
+  <section
+    class="inventory-section" :class="{ 'inv-preview': preview, fill: fillHeight || maxed, maxed }"
+    :role="maxed ? 'dialog' : undefined" :aria-label="maxed ? '品目の表（最大化）' : undefined"
+    @keydown="onMaxKey"
+    @touchstart.passive="tabSwipe.onTouchStart"
+    @touchmove.passive="tabSwipe.onTouchMove"
+    @touchend.passive="tabSwipe.onTouchEnd"
+    @touchcancel.passive="tabSwipe.onTouchCancel"
+  >
+    <!-- ヘッダー行（連続入力も進捗も出さない画面＝ホームの在庫では行ごと出さない） -->
+    <div v-if="!hideHeader" class="section-header">
+      <!-- 連続入力は常にON（User決定 2026-10-17・トグルは外した） -->
+      <div></div>
       <div class="header-right">
-        <span v-if="!preview" class="progress">
-          <strong>{{ scopedFilled }}</strong> / {{ scopedTotal }} 件入力済み
-        </span>
-        <button
-          v-if="!hasAllExpanded"
-          class="btn-expand-all"
-          @click="expandAll"
-        >全て開く</button>
-        <button
-          v-if="hasExpanded"
-          class="btn-collapse-all"
-          @click="collapseAll"
-        >すべて閉じる</button>
+        <!-- 進捗。入力画面以外（在庫の閲覧など）は親が差し替える -->
+        <slot name="progress" :filled="scopedFilled" :total="scopedTotal">
+          <button v-if="!preview && progressTappable" type="button" class="progress progress-tap" title="自分の変更履歴を見る" @click="emit('progress-tap')">
+            <strong>{{ scopedFilled }}</strong> / {{ scopedTotal }} 件{{ orderMode ? '確認済み' : '入力済み' }}<span class="progress-more" aria-hidden="true">›</span>
+          </button>
+          <span v-else-if="!preview" class="progress">
+            <strong>{{ scopedFilled }}</strong> / {{ scopedTotal }} 件{{ orderMode ? '確認済み' : '入力済み' }}
+          </span>
+        </slot>
       </div>
     </div>
 
     <!-- 並べ替え / フィルター ツールバー -->
     <div class="toolbar">
       <!-- 並べ替え（軸の切替はゲストも可。作成・編集＝✎/＋ はホストのみ） -->
-      <div class="seg-group">
+      <div v-if="hiddenTabs" class="sort-chips">
+        <button
+          v-for="opt in plainChipOpts.slice(0, 1)" :key="opt.value" type="button"
+          :class="['sort-chip', { active: sortMode === opt.value }]" :aria-pressed="sortMode === opt.value"
+          @click="selectSort(opt.value)"
+        >{{ opt.label }}</button>
+        <div v-if="axisChipOpts.length" class="sort-chip-box" role="group" aria-label="設定済みグループ">
+          <span class="sort-chip-box-label">設定済みグループ</span>
+          <button
+            v-for="opt in axisChipOpts" :key="opt.value" type="button"
+            :class="['sort-chip', { active: sortMode === opt.value }]" :aria-pressed="sortMode === opt.value"
+            @click="selectSort(opt.value)"
+          >{{ opt.label }}<span
+              v-if="sortMode === opt.value && canManage"
+              class="seg-edit"
+              title="この並び替えのグループを編集"
+              @click.stop="openAxisEdit(opt.value)"
+            >✎</span></button>
+        </div>
+        <button
+          v-for="opt in plainChipOpts.slice(1)" :key="opt.value" type="button"
+          :class="['sort-chip', { active: sortMode === opt.value }]" :aria-pressed="sortMode === opt.value"
+          @click="selectSort(opt.value)"
+        >{{ opt.label }}</button>
+      </div>
+      <div v-else class="seg-group">
         <button
           v-for="opt in sortOpts"
           :key="opt.value"
           :class="['seg-btn', { active: sortMode === opt.value }]"
-          @click="sortMode = opt.value"
+          @click="selectSort(opt.value)"
         >{{ opt.label }}<span
-            v-if="sortMode === opt.value && (opt.value === 'axisA' || opt.value === 'axisB') && canManage"
+            v-if="sortMode === opt.value && (opt.value === 'route' || opt.value === 'axisA' || opt.value === 'axisB') && canManage"
             class="seg-edit"
             title="この並び替えのグループを編集"
             @click.stop="openAxisEdit(opt.value)"
@@ -694,57 +982,96 @@ function fmtYen(n) {
           @click="onAddAxis"
         >＋</button>
       </div>
-      <div v-if="!preview" class="seg-group">
-        <button
-          v-for="opt in filterOpts"
-          :key="opt.value"
-          :class="['seg-btn', { active: filterMode === opt.value }]"
-          @click="filterMode = opt.value"
-        >{{ opt.label }}</button>
+      <!-- 絞り込み。画面ごとに意味が違う（棚卸=入力済み/未入力、在庫=在庫あり/要補充）ので
+           親が差し替えられるようにする。差し替えたときは itemFilter で行も絞る。 -->
+      <slot name="filters">
+        <div v-if="!preview" class="seg-group">
+          <button
+            v-for="opt in filterOpts"
+            :key="opt.value"
+            :class="['seg-btn', { active: filterMode === opt.value }]"
+            @click="filterMode = opt.value"
+          >{{ opt.label }}</button>
+        </div>
+      </slot>
+    </div>
+
+    <!-- テーブル（fillHeight のときはこの枠の中だけでスクロール） -->
+    <div ref="scrollRef" class="inv-scroll" @scroll.passive="onScrollStick">
+    <!-- 開いているジャンルの帯を、表の見出しのすぐ下に固定する（User決定 2026-10-17）。
+         いま見ている（見出しの下へ隠れた）開いたグループの帯だけ。次の開いた帯が来たら押し上げて入れ替わる。
+         押すとそのグループを閉じ、閉じた帯の位置へ戻る。枠の中でスクロールするとき（棚卸・発注）だけ -->
+    <div v-if="stuck" class="stuck-wrap" :style="{ top: theadH + 'px' }">
+      <div class="stuck-band" :style="{ transform: `translateY(${stuck.push}px)` }" role="button" tabindex="0"
+        :aria-label="`${stuck.row.label}を閉じる`" @click="closeStuck" @keydown.enter.prevent="closeStuck">
+        <div class="cat-info-row">
+          <span class="cat-arrow">▼</span>
+          <span class="cat-label">{{ stuck.row.label }}</span>
+          <span class="cat-badge"><template v-if="hideProgress">{{ stuck.row.count }}</template><template v-else>{{ stuck.row.filled }}<span class="cat-badge-sep">/</span>{{ stuck.row.count }}</template></span>
+        </div>
+        <div v-if="!hideProgress" class="cat-progress-track">
+          <div class="cat-progress-fill" :class="{ complete: stuck.row.filled === stuck.row.count && stuck.row.count > 0 }"
+            :style="{ width: (stuck.row.count > 0 ? stuck.row.filled / stuck.row.count * 100 : 0) + '%' }"></div>
+        </div>
       </div>
-      <button
-        v-if="hasUsageData && canManage && !preview"
-        :class="['used-toggle', { active: usedOnly }]"
-        @click="toggleUsedOnly"
-        title="直近3回の棚卸で入力があった品目だけを表示（検索は全品目対象）"
-      >{{ usedOnly ? '✓ ' : '' }}前回までに入力した品目のみ表示</button>
     </div>
-
-    <!-- 絞り込み中インジケータ（いつでも全表示に戻せる） -->
-    <div v-if="_usedActive && hiddenCount > 0" class="used-notice" @click="toggleUsedOnly">
-      前回まで入力の無い {{ hiddenCount }}件を非表示中 ・ <strong>タップで全表示</strong>（検索は全品目が対象）
-    </div>
-
-    <!-- 手動非表示の管理（左スワイプで隠した品目。ゲストは操作不可） -->
-    <div v-if="canManage && hiddenSet.size > 0" class="hidden-notice" @click="manageHiddenOpen = true">
-      手動非表示 {{ hiddenSet.size }}件 ・ <strong>タップで管理</strong>
-    </div>
-
-    <!-- テーブル -->
-    <table class="inv-table">
+    <table
+      :key="swipeTabs ? sortMode : undefined"
+      :class="['inv-table', swipeTabs && tabSlide ? `tab-in-${tabSlide}` : '', { 'swipe-rows': swipeEnabled() }]"
+    >
       <thead>
-        <tr>
+        <!-- グループ表示のときは、この行をタップで全グループを開閉する。
+             記号はグループ行と同じ ▶/▼ で、開いているかどうかも兼ねて示す。
+             列は分けたまま（数量・金額の見出しを元の位置に残す）。
+             キーボード・読み上げは「品目」のボタンが受ける（行を button にすると中の拡大ボタンと入れ子になる → axe） -->
+        <tr
+          :class="{ 'thead-toggle': _isGroupedMode }"
+          @click="_isGroupedMode && toggleAllGroups()"
+        >
+          <th v-if="hasImages" class="th-avatar" aria-label="写真"></th>
           <th v-if="hasCodes" class="th-code">商品コード</th>
-          <th>品目</th>
-          <th class="th-qty">{{ preview ? '振り分け' : '数量' }}</th>
+          <th class="th-name">
+            <span class="th-name-in">
+              <button
+                v-if="_isGroupedMode" type="button" class="th-toggle"
+                :aria-expanded="String(hasAllExpanded)"
+                :aria-label="`品目をすべて${hasAllExpanded ? '閉じる' : '開く'}`"
+              ><span class="th-arrow" aria-hidden="true">{{ hasAllExpanded ? '▼' : '▶' }}</span>品目</button>
+              <span v-else>品目</span>
+              <button
+                v-if="!preview" type="button" class="th-max"
+                :aria-label="maxed ? '表を元の大きさに戻す' : '表を画面いっぱいに広げる'"
+                :title="maxed ? '元の大きさに戻す' : '画面いっぱいに広げる'"
+                @click.stop="maxed = !maxed" @keydown.enter.stop @keydown.space.stop
+              >
+                <svg v-if="!maxed" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg>
+                <svg v-else width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7"/></svg>
+              </button>
+            </span>
+          </th>
+          <th class="th-qty" :class="{ 'th-qty-order': orderMode }">{{
+            preview ? ($slots.qty ? '設定' : _isHiddenMode ? '非表示日時' : '分け先') : '数量' }}</th>
           <th v-if="showAmount" class="th-amount">金額</th>
         </tr>
       </thead>
       <tbody>
+        <tr v-if="_isHiddenMode && visibleItemCount === 0" class="hidden-tab-empty-row">
+          <td :colspan="totalCols" class="hidden-tab-empty">非表示の品目はありません。</td>
+        </tr>
         <template v-for="(row, rowIdx) in rows" :key="row.type === 'group-header' ? `__g__${row.label}` : `${rowIdx}_${row.item}`">
 
           <!-- グループヘッダー行（クリックでアコーディオン開閉・ジャンル/五十音共通） -->
-          <tr v-if="row.type === 'group-header'" class="group-header-row" @click="toggleGroup(row)">
+          <tr v-if="row.type === 'group-header'" class="group-header-row" :data-glabel="row.label" @click="toggleGroup(row)">
             <td :colspan="totalCols" class="group-header-cell">
               <div class="cat-info-row">
                 <span class="cat-arrow">{{ isGroupExpanded(row) ? '▼' : '▶' }}</span>
                 <span class="cat-label">{{ row.label }}</span>
                 <span class="cat-badge">
-                  <template v-if="preview">{{ row.count }}</template>
+                  <template v-if="preview || hideProgress">{{ row.count }}</template>
                   <template v-else>{{ row.filled }}<span class="cat-badge-sep">/</span>{{ row.count }}</template>
                 </span>
               </div>
-              <div v-if="!preview" class="cat-progress-track">
+              <div v-if="!preview && !hideProgress" class="cat-progress-track">
                 <div
                   class="cat-progress-fill"
                   :style="{ width: (row.count > 0 ? row.filled / row.count * 100 : 0) + '%' }"
@@ -757,25 +1084,31 @@ function fmtYen(n) {
           <!-- 品目行（展開中のみ表示） -->
           <tr v-else
               v-show="_isRowVisible(row)"
-              :class="{ filled: row.entry !== null, 'read-only': readOnly, typing: typingMap?.[row.item], conflict: conflictLocked?.has(row.item), 'swipe-dragging': swipeDragging && swipeItem === row.item }"
-              :style="swipeItem === row.item ? { transform: `translateX(${swipeDx}px)` } : null"
-              :tabindex="readOnly ? undefined : 0"
+              :class="{ filled: orderMode ? _isFilled(row.item) : row.entry !== null, 'read-only': readOnly, typing: typingMap?.[row.item], conflict: conflictLocked?.has(row.item), highlight: highlightItems?.[row.item], 'swipe-dragging': swipeDragging && swipeItem === row.item, 'swipe-on': swipeItem === row.item, 'bulk-on': !!bulk, picked: bulk?.picked.has(row.item) }"
+              :tabindex="0"
               :data-item="row.item"
               class="item-row"
               @click="rowClick(row.item)"
               @keydown="onRowKeydown($event, row.item)"
-              @touchstart.passive="onRowTouchStart($event, row.item)"
-              @touchmove.passive="onRowTouchMove"
-              @touchend="onRowTouchEnd">
+              @touchstart.passive="onRowTouchStart($event, row.item); _lpStart($event, row.item)"
+              @touchmove.passive="onRowTouchMove($event); _lpMove($event)"
+              @touchend="onRowTouchEnd($event); _lpEnd()"
+              @touchcancel="onRowTouchCancel(); _lpEnd()"
+              @contextmenu="onRowContext($event, row.item)">
+            <td v-if="hasImages" class="td-avatar">
+              <button v-if="imageUrlOf(row.item)" type="button" class="row-avatar" :aria-label="`${row.item}の写真を見る`" @click.stop="viewImage = row.item">
+                <img :src="imageUrlOf(row.item)" alt="" loading="lazy" decoding="async" />
+              </button>
+              <span v-else class="row-avatar row-noimg" aria-hidden="true">no<br>image</span>
+            </td>
             <td v-if="hasCodes" class="td-code">{{ row.code ?? '' }}</td>
             <td class="td-name">
-              <!-- 左スワイプで現れる非表示アクション（右端に固定表示） -->
-              <button
-                v-if="swipeItem === row.item && -swipeDx >= REVEAL_AT"
-                class="row-action"
-                :style="{ transform: `translateX(${-swipeDx}px)` }"
-                @click.stop="openHideDialog(row.item)"
-              >非表示</button>
+              <!-- 払った側の後ろから出る帯（右へ＝左端に「あとで」、左へ＝右端に「0」） -->
+              <span
+                v-if="swipeItem === row.item && swipeShown"
+                :class="['row-action', swipeSide, { ready: swipeReady }]"
+                aria-hidden="true"
+              >{{ swipeLabel }}</span>
               <div class="name-main">
                 {{ row.item }}
                 <span v-if="row.custom" class="badge">追加</span>
@@ -784,45 +1117,77 @@ function fmtYen(n) {
                   v-if="recountFlags?.[row.item]"
                   class="recount-flag-badge"
                   title="あとで数えるフラグが立っています"
-                >🔖</span>
-                <span
-                  v-if="orderMode && orderMap?.[row.item]?.orderQty > 0"
-                  class="order-chip"
-                  :title="orderMap[row.item].by ? `${orderMap[row.item].by} が発注` : '発注済み'"
-                >🧾 発注 {{ orderMap[row.item].orderQty }}<span
-                  v-if="orderMap[row.item].by" class="order-chip-by">・{{ orderMap[row.item].by }}</span></span>
+                ><LineIcon name="bookmark" /></span>
                 <span v-if="!readOnly && manualSet.has(row.item)" class="manual-actions" @click.stop>
                   <button class="manual-btn-edit" @click="emit('edit-item', row.item)">編集</button>
                   <button class="manual-btn-delete" @click="requestDelete(row.item)">削除</button>
                 </span>
               </div>
+              <div v-if="itemNotes?.[row.item]?.text" class="item-note" :title="itemNotes[row.item].text"><LineIcon name="note" /> {{ itemNotes[row.item].text }}</div>
               <div v-if="pendingDelete === row.item" class="delete-confirm" @click.stop>
                 <span class="delete-confirm-msg">「{{ row.item }}」を削除しますか？</span>
                 <button class="delete-confirm-yes" @click="confirmDelete(row.item)">削除</button>
                 <button class="delete-confirm-no"  @click="cancelDelete">キャンセル</button>
               </div>
               <div v-else-if="conflictLocked?.has(row.item)" class="conflict-indicator">
-                ⚡ 競合中 — ホストが解決中
+                <LineIcon name="zap" /> 競合中 — まとめ役が解決中
               </div>
               <div v-else-if="typingMap?.[row.item]" class="typing-indicator">
-                ✏️ {{ typingMap[row.item].name }}が入力中…
+                <LineIcon name="pencil" /> {{ typingMap[row.item].name }}が入力中…
               </div>
-              <div v-else-if="row.lotSize || row.prevMonth" class="hints-row">
-                <span v-if="row.lotSize"   class="prev-hint lot-hint">入数: {{ row.lotSize }}</span>
+              <div v-else-if="(preview && $slots.qty) || row.lotSize || row.prevMonth || noteMap?.[row.item]" class="hints-row">
+                <template v-if="preview && $slots.qty">
+                  <span v-for="g in previewGroups(row)" :key="g" class="prev-hint group-hint">{{ g }}</span>
+                  <span v-if="previewGroups(row).length === 0" class="prev-hint">まだ</span>
+                </template>
+                <span v-if="noteMap?.[row.item]" class="prev-hint note-hint">{{ noteMap[row.item] }}</span>
+                <span v-if="row.lotSize"   class="prev-hint lot-hint">ケース入数: {{ row.lotSize }}</span>
                 <span v-if="row.prevMonth" class="prev-hint">前月: {{ row.prevMonth }}</span>
               </div>
             </td>
-            <td class="td-qty">
-              <div v-if="preview" class="preview-groups">
+            <td class="td-qty" :class="{ 'td-qty-order': orderMode }">
+              <!-- 発注セッション: 発注数と在庫を1つの枠に、それぞれ名前を付けて並べる。
+                   数字だけを2か所に置くと、どちらが発注でどちらが在庫か一瞬読めなかった（User報告 2026-09-29）。 -->
+              <div
+                v-if="orderMode && !preview"
+                :class="['oq-box', { filled: orderMap?.[row.item]?.orderQty > 0, zero: _orderedZero(row.item) }]"
+                :title="orderMap?.[row.item]?.by ? `${orderMap[row.item].by} が発注` : undefined"
+              >
+                <span :class="['oq-cell', 'oq-order', { on: orderMap?.[row.item]?.orderQty > 0, zero: _orderedZero(row.item) }]">
+                  <span class="oq-label">発注</span>
+                  <span class="oq-val">
+                    <template v-if="orderMap?.[row.item]?.orderQty > 0">{{ orderMap[row.item].orderQty }}<span class="qty-unit">{{ _orderUnit(row) }}</span></template>
+                    <template v-else-if="_orderedZero(row.item)">0<span class="qty-unit">{{ _orderUnit(row) }}</span></template>
+                    <template v-else>—</template>
+                  </span>
+                  <span v-if="showOrderBy && orderMap?.[row.item]?.by" class="order-qty-by">{{ orderMap[row.item].by }}</span>
+                </span>
+                <span class="oq-sep" aria-hidden="true"></span>
+                <span :class="['oq-cell', 'oq-stock', { on: row.entry !== null }]">
+                  <span class="oq-label">在庫</span>
+                  <span class="oq-val">
+                    <template v-if="row.entry !== null">{{ row.entry.qty }}<span v-if="row.entry.unit" class="qty-unit">{{ row.entry.unit }}</span></template>
+                    <span v-else-if="carriedStock?.[row.item]" class="oq-carried" title="前回の棚卸の数（この発注ではまだ数えていない）">前回 {{ carriedStock[row.item].qty }}<span v-if="carriedStock[row.item].unit" class="qty-unit">{{ carriedStock[row.item].unit }}</span></span>
+                    <template v-else>—</template>
+                  </span>
+                </span>
+              </div>
+              <div v-else-if="preview && !$slots.qty && _isHiddenMode" class="preview-groups">
+                <span class="preview-hidden-at">{{ hiddenAtOf(row.item) ? `${hiddenAtOf(row.item)} に非表示` : '非表示' }}</span>
+              </div>
+              <div v-else-if="preview && !$slots.qty" class="preview-groups">
                 <span v-for="g in previewGroups(row)" :key="g" class="preview-group-chip">{{ g }}</span>
-                <span v-if="previewGroups(row).length === 0" class="preview-group-none">未振り分け</span>
+                <span v-if="previewGroups(row).length === 0" class="preview-group-none">まだ</span>
               </div>
-              <div v-else :class="['qty-display', { filled: row.entry !== null }]">
-                <template v-if="row.entry !== null">
-                  {{ row.entry.qty }}<span v-if="row.entry.unit" class="qty-unit">{{ row.entry.unit }}</span>
-                </template>
-                <template v-else>—</template>
-              </div>
+              <!-- 数量セル。画面ごとに出す値が違う（棚卸=入力値、在庫=理論在庫）ので親が差し替える -->
+              <slot v-else name="qty" :row="row">
+                <div :class="['qty-display', { filled: row.entry !== null }]">
+                  <template v-if="row.entry !== null">
+                    {{ row.entry.qty }}<span v-if="row.entry.unit" class="qty-unit">{{ row.entry.unit }}</span>
+                  </template>
+                  <template v-else>—</template>
+                </div>
+              </slot>
             </td>
             <td v-if="showAmount" class="td-amount">
               <span v-if="subtotal(row) != null" class="amount-value">
@@ -838,8 +1203,8 @@ function fmtYen(n) {
         <tr v-if="visibleItemCount === 0" class="empty-row">
           <td :colspan="totalCols" class="empty-cell">
             <template v-if="config.order.length === 0">上のフォームから品目を追加してください</template>
-            <template v-else-if="filterMode === 'filled'">入力済みの品目がありません</template>
-            <template v-else-if="filterMode === 'empty'">すべての品目が入力済みです 🎉</template>
+            <template v-else-if="filterMode === 'filled'">{{ orderMode ? '確認済みの品目がありません' : '入力済みの品目がありません' }}</template>
+            <template v-else-if="filterMode === 'empty'">{{ orderMode ? 'すべての品目を確認しました' : 'すべての品目が入力済みです' }}</template>
             <template v-else>品目がありません</template>
           </td>
         </tr>
@@ -853,42 +1218,77 @@ function fmtYen(n) {
         </tr>
       </tfoot>
     </table>
-
-    <!-- 非表示の確認ダイアログ（小さめ・中央） -->
-    <div v-if="hideDialogItem" class="hide-dialog-overlay" @click.self="cancelHideDialog">
-      <div class="hide-dialog">
-        <div class="hide-dialog-title">この品目を非表示にしますか？</div>
-        <div class="hide-dialog-name">{{ hideDialogItem }}</div>
-        <div class="hide-dialog-actions">
-          <button class="hide-dialog-cancel" @click="cancelHideDialog">キャンセル</button>
-          <button class="hide-dialog-ok" @click="confirmHideDialog">非表示にする</button>
-        </div>
-      </div>
     </div>
 
-    <!-- 手動非表示の管理シート -->
-    <div v-if="manageHiddenOpen" class="hidden-overlay" @click.self="manageHiddenOpen = false">
-      <div class="hidden-sheet">
-        <div class="hidden-sheet-head">
-          <span class="hidden-sheet-title">手動非表示の品目（{{ hiddenSet.size }}）</span>
-          <button class="hidden-sheet-close" @click="manageHiddenOpen = false">閉じる</button>
-        </div>
-        <p class="hidden-sheet-sub">戻すと一覧・進捗に再び含まれます。</p>
-        <div class="hidden-list">
-          <div v-for="name in hiddenItems" :key="name" class="hidden-row">
-            <span class="hidden-row-name">{{ name }}</span>
-            <button class="hidden-row-restore" @click="emit('unhide-item', name)">戻す</button>
-          </div>
-          <div v-if="hiddenSet.size === 0" class="hidden-empty">非表示の品目はありません</div>
+    <!-- 長押しでまとめて: 先に何をするか選ぶ → 品目を押して選ぶ → 下の帯で決める -->
+    <Teleport to="body">
+      <div v-if="bulkMenu" class="modal-overlay pt-fade" @click.self="bulkMenu = null">
+        <div class="modal-sheet bk-sheet" role="dialog" aria-modal="true" aria-label="まとめて">
+          <div class="sheet-handle"></div>
+          <div class="bk-h"><b>まとめて</b><small>「{{ bulkMenu }}」と、このあと選ぶ品目に</small></div>
+          <button v-for="a in BULK" :key="a.k" type="button" class="bk-b" @click="pickBulk(a.k)">{{ a.label }}</button>
+          <button type="button" class="bk-cancel" @click="bulkMenu = null">やめる</button>
         </div>
       </div>
-    </div>
+      <div v-if="bulk" class="bk-bar" role="region" aria-label="まとめて選ぶ">
+        <span class="bk-tip">品目を押して選ぶ</span>
+        <div class="bk-acts">
+          <button type="button" class="bk-x" @click="bulk = null">やめる</button>
+          <button type="button" class="bk-go" :disabled="!bulk.picked.size" @click="runBulk">{{ bulk.picked.size }}品目{{ bulkVerb }}</button>
+        </div>
+      </div>
+    </Teleport>
+
+    <!-- 払う操作のお手本（端末ごとに1回・見せるだけ・User 2026-12-07） -->
+    <SwipeDemo v-if="swipeEnabled() && rows.length" :key="orderMode ? 'o' : 'c'" :order="orderMode" />
+
+    <!-- 写真を大きく見る -->
+    <ItemImageViewer v-if="viewImage && config.images?.[viewImage]" :item="viewImage" :image-ref="config.images[viewImage]" @close="viewImage = null" />
   </section>
 </template>
 
 <style scoped>
-.inventory-section { padding: 0 16px; overflow-x: clip; }
+.item-note { font-size: 11.5px; font-weight: 600; color: #92400e; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.oq-carried { color: var(--text-muted); font-weight: 500; font-size: 0.85em; white-space: nowrap; }
+/* 表は横いっぱいに（棚卸・発注・ホームで同じ・User 2026-10-01）。左右の余白は 6px だけ */
+.inventory-section { padding: 0 6px; overflow-x: clip; }
+.progress-tap { border: none; background: none; font: inherit; color: inherit; cursor: pointer; padding: 4px 2px; }
+.progress-more { margin-left: 4px; color: var(--primary); font-weight: 800; }
+/* 親の高さいっぱい：表の見出し行だけを上に残し、行は枠の中でスクロール */
+.inventory-section.fill { flex: 1; min-height: 240px; display: flex; flex-direction: column; }
+.inventory-section.fill .inv-scroll {
+  flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
+  /* 横には動かさない。払った行がはみ出すと横にスクロールできてしまい、ブラウザが指を取って払いが取り消され、表ごと横にずれた（User 2026-12-08 動画） */
+  overflow-x: hidden; touch-action: pan-y;
+  border-radius: 14px; background: var(--surface); box-shadow: var(--shadow); margin-bottom: 8px;
+}
+.inventory-section.fill .inv-table { overflow: visible; overflow-x: clip; box-shadow: none; border-radius: 0; }
+.inventory-section.fill .inv-table thead th { position: sticky; top: 0; z-index: 2; background: var(--primary-deep); }
 .inventory-section.inv-preview { padding: 0; }
+/* 開いているジャンルの帯を見出しの下に固定（高さ0の箱を貼り付け、帯はその上に重ねる＝行を押し下げない） */
+/* 帯の高さぶんの窓を貼り付け、行の上に重ねる（下の負の余白で行を押し下げない）。
+   押し上げられた帯は窓の上端＝表の見出しの下端で切る（表の見出しの上へは出さない） */
+.stuck-wrap { position: sticky; z-index: 3; height: 38px; margin-bottom: -38px; overflow: hidden; pointer-events: none; }
+.stuck-wrap .stuck-band { pointer-events: auto; }
+.stuck-band {
+  position: absolute; left: 0; right: 0; top: 0;
+  background: #f6fafb; border-left: 3px solid var(--primary); padding: 8px 14px 0;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.12); cursor: pointer; user-select: none;
+}
+/* 最大化：表だけを画面いっぱいに（モーダル z-index:100 より下・ヘッダーやナビより上） */
+.inventory-section.maxed {
+  position: fixed; inset: 0; z-index: 90; background: var(--bg); min-height: 0;
+  padding: calc(6px + env(safe-area-inset-top, 0px)) 6px calc(6px + env(safe-area-inset-bottom, 0px));
+}
+.inventory-section.maxed .inv-scroll { margin-bottom: 0; }
+.th-name-in { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.th-max {
+  flex: none; display: inline-flex; align-items: center; justify-content: center;
+  width: 28px; height: 24px; margin: -4px -2px -4px 0; border: none; border-radius: 6px;
+  background: rgba(255, 255, 255, .16); color: inherit; cursor: pointer;
+}
+.th-max:active { background: rgba(255, 255, 255, .3); }
+.th-max:focus-visible { outline: 2px solid #fff; outline-offset: 1px; }
 
 /* ── セクションヘッダー ── */
 .section-header {
@@ -897,42 +1297,6 @@ function fmtYen(n) {
   align-items: center;
   padding: 14px 4px 10px;
 }
-
-.tap-continuous-toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  border: none;
-  background: transparent;
-  padding: 4px 2px;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--text-muted);
-  cursor: pointer;
-}
-.tap-continuous-toggle.active { color: var(--primary); }
-.tc-track {
-  width: 34px;
-  height: 20px;
-  border-radius: 10px;
-  background: #cbd5e1;
-  position: relative;
-  transition: background 0.18s;
-  flex-shrink: 0;
-}
-.tap-continuous-toggle.active .tc-track { background: var(--primary); }
-.tc-knob {
-  position: absolute;
-  top: 2px;
-  left: 2px;
-  width: 16px;
-  height: 16px;
-  border-radius: 50%;
-  background: #fff;
-  box-shadow: 0 1px 2px rgba(0,0,0,0.25);
-  transition: transform 0.18s;
-}
-.tap-continuous-toggle.active .tc-knob { transform: translateX(14px); }
 
 .header-right {
   display: flex;
@@ -958,14 +1322,10 @@ function fmtYen(n) {
   flex-wrap: wrap;
 }
 
-.seg-full {
-  flex: 1;
-}
-
 .seg-group {
   display: flex;
   flex: 1;
-  background: #f1f5f9;
+  background: #edf5f7;
   border-radius: 10px;
   padding: 3px;
   gap: 2px;
@@ -992,6 +1352,47 @@ function fmtYen(n) {
   box-shadow: 0 1px 3px rgba(0,0,0,0.12);
 }
 
+.sort-chips {
+  flex: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.sort-chip {
+  min-height: 36px;
+  padding: 4px 12px;
+  border: 1.5px solid #bfd6dc;
+  border-radius: 16px;
+  background: #fff;
+  color: var(--text-muted);
+  font-size: 12.5px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.sort-chip.active {
+  border-color: var(--primary);
+  background: #ecfeff;
+  color: var(--primary);
+}
+.sort-chip-box {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px 4px 10px;
+  border: 1px dashed #bfd6dc;
+  border-radius: 12px;
+  background: #f6fafb;
+}
+.sort-chip-box-label {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #587076;
+}
+
 .seg-add {
   flex: 0 0 auto;
   color: var(--primary);
@@ -1004,139 +1405,8 @@ function fmtYen(n) {
   padding: 0 4px;
   font-size: 12px;
   border-radius: 5px;
-  background: rgba(37, 99, 235, 0.12);
+  background: rgba(14, 116, 144, 0.12);
 }
-
-/* ── よく使う品目トグル ── */
-.used-toggle {
-  flex: 1 0 100%;
-  padding: 8px;
-  font-size: 12px;
-  font-weight: 700;
-  border: 1.5px solid var(--border);
-  background: #fff;
-  border-radius: 10px;
-  color: var(--text-muted);
-  cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
-}
-.used-toggle.active {
-  border-color: var(--primary);
-  background: var(--primary-weak);
-  color: var(--primary);
-}
-.used-notice {
-  font-size: 12px;
-  color: #92400e;
-  background: #fffbeb;
-  border: 1.5px solid #fde68a;
-  border-radius: 8px;
-  padding: 7px 12px;
-  margin-bottom: 8px;
-  cursor: pointer;
-  line-height: 1.5;
-}
-.used-notice strong { color: #b45309; }
-
-.hidden-notice {
-  font-size: 12px;
-  color: #475569;
-  background: #f1f5f9;
-  border: 1.5px solid #cbd5e1;
-  border-radius: 8px;
-  padding: 7px 12px;
-  margin-bottom: 8px;
-  cursor: pointer;
-  line-height: 1.5;
-}
-.hidden-notice strong { color: #334155; }
-
-/* 非表示の確認ダイアログ（小さめ・中央） */
-.hide-dialog-overlay {
-  position: fixed;
-  inset: 0;
-  background: rgba(0,0,0,0.4);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  z-index: 70;
-  padding: 24px;
-}
-.hide-dialog {
-  width: 100%;
-  max-width: 320px;
-  background: #fff;
-  border-radius: 16px;
-  padding: 20px 18px 16px;
-  box-shadow: 0 12px 40px rgba(0,0,0,0.25);
-  text-align: center;
-}
-.hide-dialog-title { font-size: 15px; font-weight: 800; color: #1e293b; }
-.hide-dialog-name {
-  font-size: 14px; font-weight: 700; color: #475569;
-  background: #f1f5f9; border-radius: 8px; padding: 8px 12px; margin: 12px 0 16px;
-  word-break: break-all;
-}
-.hide-dialog-actions { display: flex; gap: 10px; }
-.hide-dialog-cancel, .hide-dialog-ok {
-  flex: 1; border-radius: 10px; font-size: 14px; font-weight: 700; padding: 11px; cursor: pointer;
-}
-.hide-dialog-cancel { border: 1px solid #e2e8f0; background: #fff; color: #64748b; }
-.hide-dialog-ok { border: none; background: #64748b; color: #fff; }
-.hide-dialog-ok:active { background: #475569; }
-
-/* 管理シート */
-.hidden-overlay {
-  position: fixed;
-  inset: 0;
-  background: rgba(0,0,0,0.4);
-  display: flex;
-  align-items: flex-end;
-  justify-content: center;
-  z-index: 60;
-}
-.hidden-sheet {
-  width: 100%;
-  max-width: 520px;
-  max-height: 70vh;
-  background: #fff;
-  border-radius: 18px 18px 0 0;
-  padding: 16px 18px 24px;
-  display: flex;
-  flex-direction: column;
-}
-.hidden-sheet-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 4px;
-}
-.hidden-sheet-title { font-size: 15px; font-weight: 800; color: #1e293b; }
-.hidden-sheet-close {
-  border: none; background: none; color: #64748b;
-  font-size: 13px; font-weight: 700; cursor: pointer; padding: 4px 6px;
-}
-.hidden-sheet-sub { font-size: 12px; color: #94a3b8; margin: 0 0 10px; }
-.hidden-list { overflow-y: auto; }
-.hidden-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 10px 4px;
-  border-bottom: 1px solid #f1f5f9;
-}
-.hidden-row-name { font-size: 14px; color: #334155; }
-.hidden-row-restore {
-  border: 1px solid var(--primary-border, #bfdbfe);
-  background: #fff;
-  color: var(--primary, #2563eb);
-  border-radius: 8px;
-  font-size: 12px;
-  font-weight: 700;
-  padding: 5px 14px;
-  cursor: pointer;
-}
-.hidden-empty { font-size: 13px; color: #94a3b8; text-align: center; padding: 20px 0; }
 
 /* ── テーブル ── */
 .inv-table {
@@ -1161,6 +1431,13 @@ function fmtYen(n) {
   letter-spacing: 0.04em;
 }
 
+/* グループ表示のヘッダーは全開閉ボタンを兼ねる。行そのものが操作対象と分かるようにする */
+.inv-table thead tr.thead-toggle { cursor: pointer; user-select: none; }
+.inv-table thead tr.thead-toggle:hover { background: var(--primary); }
+.th-toggle { background: none; border: 0; padding: 0; margin: 0; color: inherit; font: inherit; cursor: pointer; }
+.th-toggle:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.th-arrow { display: inline-block; width: 14px; font-size: 10px; }
+
 .th-code   { width: 76px; white-space: nowrap; }
 .th-qty    { text-align: center; width: 86px; }
 .th-amount { text-align: right;  width: 76px; padding-right: 12px; }
@@ -1175,7 +1452,7 @@ function fmtYen(n) {
 
 /* ── ジャンルヘッダー行 ── */
 .group-header-row {
-  background: #f8fafc !important;
+  background: #f6fafb !important;
   cursor: pointer;
   user-select: none;
 }
@@ -1253,25 +1530,41 @@ function fmtYen(n) {
   transition: transform 0.28s cubic-bezier(0.22, 0.61, 0.36, 1);
 }
 .item-row.swipe-dragging { transition: none; }   /* ドラッグ中は指に即追従 */
+/* 位置は CSS 変数で（指が動くたびに表を描き直さない・User 2026-12-07「カクつく」） */
+.item-row.swipe-on { transform: translateX(var(--sdx, 0px)); will-change: transform; }
+/* 払える行では、ブラウザに横の動きを渡さない（表ごと横に動かない・User 2026-12-07） */
+.inv-table.swipe-rows .item-row { touch-action: pan-y; }
 
-/* 左スワイプで現れる非表示アクション（行の右端に固定） */
+/* 長押しでまとめて */
+.item-row { -webkit-touch-callout: none; }
+.item-row.bulk-on { cursor: pointer; }
+.item-row.picked { background: #e3f2f6 !important; }
+/* 選ぶ丸は ::before（名前の文字ノードを先頭に保つ） */
+.item-row.bulk-on .name-main::before { content: '✓'; display: inline-grid; place-items: center; box-sizing: border-box; width: 20px; height: 20px; margin-right: 6px; border-radius: 50%; border: 2px solid #9fb6bc; color: transparent; font-size: 12px; font-weight: 900; vertical-align: -3px; }
+.item-row.bulk-on.picked .name-main::before { background: var(--primary, #0e7490); border-color: var(--primary, #0e7490); color: #fff; }
+.bk-sheet { display: grid; gap: 8px; }
+.bk-h { display: grid; gap: 2px; margin: 2px 0 6px; }
+.bk-h b { font-size: 16px; color: #12303a; }
+.bk-h small { font-size: 12px; color: #4c6a72; }
+.bk-b { min-height: 50px; border: 1.5px solid #d6e6ea; border-radius: 12px; background: #fff; font: inherit; font-size: 15px; font-weight: 800; color: #12303a; cursor: pointer; }
+.bk-b:active { background: #e3f2f6; }
+.bk-cancel { min-height: 44px; border: none; background: none; font: inherit; font-size: 14px; font-weight: 700; color: #4c6a72; cursor: pointer; }
+.bk-bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 90; display: grid; gap: 6px; padding: 10px 14px calc(10px + env(safe-area-inset-bottom, 0px)); background: #fff; border-top: 1px solid #d6e6ea; box-shadow: 0 -6px 18px rgba(0,0,0,.08); animation: pt-up var(--pt-dur, .26s) var(--pt-ease, ease); }
+.bk-tip { font-size: 12px; font-weight: 700; color: #4c6a72; text-align: center; }
+.bk-acts { display: flex; gap: 8px; }
+.bk-x { flex: none; min-height: 50px; padding: 0 16px; border: none; border-radius: 12px; background: #eef4f6; color: #3d545d; font: inherit; font-size: 15px; font-weight: 800; cursor: pointer; }
+.bk-go { flex: 1; min-height: 50px; border: none; border-radius: 12px; background: var(--primary, #0e7490); color: #fff; font: inherit; font-size: 15px; font-weight: 800; cursor: pointer; }
+.bk-go:disabled { opacity: .45; cursor: default; }
+
+/* 払った側の後ろから出る帯。幅＝払った量。色は灰から操作の色へ（決まる位置で濃くなる） */
 .row-action {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  right: 0;
-  width: 96px;
-  border: none;
-  background: #64748b;
-  color: #fff;
-  font-size: 13px;
-  font-weight: 800;
-  letter-spacing: 0.04em;
-  cursor: pointer;
-  z-index: 3;
-  -webkit-tap-highlight-color: transparent;
+  position: absolute; top: 0; bottom: 0; z-index: 3; display: flex; align-items: center; overflow: hidden; white-space: nowrap;
+  color: #fff; font-size: 13px; font-weight: 800; letter-spacing: 0.02em; pointer-events: none;
 }
-.row-action:active { background: #475569; }
+.row-action.left  { right: 0; justify-content: flex-start; padding-left: 14px; }
+.row-action.right { left: 0; justify-content: flex-end; padding-right: 14px; }
+.row-action { transform: translateX(calc(var(--sdx, 0px) * -1)); width: var(--sw, 0px); background: var(--sc, rgb(148, 163, 168)); }
+.row-action.ready { box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.4); }
 .item-row:active             { background: var(--primary-weak) !important; }
 .item-row:focus              { outline: 2px solid var(--primary); outline-offset: -2px; background: var(--primary-weak) !important; }
 .item-row:focus:not(:focus-visible) { outline: none; }
@@ -1279,6 +1572,9 @@ function fmtYen(n) {
 .item-row.read-only:active   { background: inherit !important; }
 .item-row.typing             { background: #fefce8 !important; }
 .item-row.typing .td-name    { border-left: 2px solid #f59e0b; }
+/* 複数人が変更した品目（履歴の調査用）。入力の可否には関係しないので色だけ変える */
+.item-row.highlight          { background: #fff7ed; }
+.item-row.highlight .td-name { border-left: 2px solid #fb923c; }
 .item-row.conflict           { background: #fef2f2 !important; cursor: default; }
 .item-row.conflict .td-name  { border-left: 2px solid #ef4444; }
 
@@ -1328,6 +1624,12 @@ function fmtYen(n) {
   color: #7c3aed;  /* 紫: 入数は前月と区別 */
 }
 
+/* 呼び出し元が渡す補足（入出庫の理論在庫など）。入数・前月より先に出す */
+.note-hint {
+  color: #0f766e;
+  font-weight: 700;
+}
+
 .badge {
   font-size: 10px;
   background: var(--primary-soft);
@@ -1337,8 +1639,23 @@ function fmtYen(n) {
   vertical-align: middle;
 }
 .badge-hidden { background: #fef2f2; color: #dc2626; }
+.tab-in-fwd  { animation: tab-in-fwd  0.18s ease-out; }
+.tab-in-back { animation: tab-in-back 0.18s ease-out; }
+@keyframes tab-in-fwd  { from { transform: translateX(24px);  opacity: 0.4; } to { transform: none; opacity: 1; } }
+@keyframes tab-in-back { from { transform: translateX(-24px); opacity: 0.4; } to { transform: none; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .tab-in-fwd, .tab-in-back { animation: none; } }
+.hidden-tab-empty { padding: 18px 12px; text-align: center; font-size: 12px; color: #587076; }
 
 /* ── 商品コードセル ── */
+.th-avatar { width: 44px; padding: 0; }
+.td-avatar { width: 44px; padding: 6px 0 6px 8px; vertical-align: middle; }
+.row-avatar {
+  width: 36px; height: 36px; border-radius: 50%; overflow: hidden; display: flex;
+  align-items: center; justify-content: center; border: 1px solid #d6e6ea; background: #edf5f7; padding: 0;
+}
+button.row-avatar { cursor: zoom-in; }
+.row-avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.row-noimg { font-size: 7.5px; line-height: 1.05; font-weight: 700; color: #587076; text-align: center; }
 .td-code {
   padding: 11px 8px 11px 14px;
   font-size: 11px;
@@ -1347,7 +1664,6 @@ function fmtYen(n) {
   white-space: nowrap;
   vertical-align: middle;
 }
-
 
 /* ── 数量セル ── */
 .td-qty {
@@ -1367,14 +1683,15 @@ function fmtYen(n) {
   font-size: 16px;
   font-weight: 700;
   color: var(--text-muted);
-  background: #f8fafc;
+  background: #f6fafb;
   justify-content: center;
 }
 
+/* 入力済みの欄は、行の淡い緑より一段濃くして、欄そのものが色で分かるように（User 2026-10-17） */
 .qty-display.filled {
-  color: var(--success);
-  border-color: #86efac;
-  background: #f0fdf4;
+  color: #047857;
+  border-color: #22c55e;
+  background: #dcfce7;
 }
 
 .qty-unit {
@@ -1385,7 +1702,7 @@ function fmtYen(n) {
 }
 
 /* ── preview: 数量欄に振り分け先グループを表示 ── */
-.inv-preview .th-qty { width: 132px; text-align: left; padding-left: 10px; }
+.inv-preview .th-qty { width: 168px; text-align: left; padding-left: 10px; }
 .inv-preview .td-qty { text-align: left; padding: 7px 8px; }
 .preview-groups { display: flex; flex-wrap: wrap; gap: 4px; }
 .preview-group-chip {
@@ -1394,6 +1711,8 @@ function fmtYen(n) {
   border-radius: 6px; padding: 2px 7px; white-space: nowrap;
 }
 .preview-group-none { font-size: 11px; color: var(--text-muted); }
+/* 数量欄を親へ明け渡したときの振り分け先（品目名の下のヒント欄に出る） */
+.group-hint { color: var(--primary, #0e7490); background: var(--primary-weak, #ecfeff); }
 
 /* ── 金額セル ── */
 .td-amount {
@@ -1448,22 +1767,49 @@ function fmtYen(n) {
   flex-shrink: 0;
 }
 
-/* 発注セッション: 品目ごとの発注数チップ（誰が発注したかを一覧で可視化） */
-.order-chip {
+/* 発注セッション: 発注数を在庫の欄の左に、数字として置く。
+   上から下へ「いくつ発注したか」を1列として読めるようにする。 */
+.td-qty-order { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+.th-qty-order { width: 130px; }
+.order-qty {
   display: inline-flex;
-  align-items: center;
-  font-size: 11px;
-  font-weight: 700;
-  color: #047857;
-  background: #ecfdf5;
-  border: 1px solid #a7f3d0;
-  border-radius: 10px;
-  padding: 1px 8px;
-  margin-left: 4px;
+  flex-direction: column;
+  align-items: flex-end;
+  line-height: 1.2;
+  min-width: 34px;
   flex-shrink: 0;
+}
+
+.order-qty-by {
+  font-size: 9.5px;
+  font-weight: 700;
+  color: #059669;
+  opacity: 0.8;
+  max-width: 54px;
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
-.order-chip-by { font-weight: 600; color: #059669; opacity: 0.85; }
+/* 発注と在庫を1つの枠に。発注が主（大きく・緑）、在庫は参考（小さく・灰） */
+.oq-box {
+  display: inline-flex; align-items: stretch;
+  border: 1.5px solid var(--border); border-radius: 8px; background: #fff;
+  padding: 3px 0; min-width: 112px;
+}
+.oq-box.filled { border-color: #22c55e; }
+/* 入れた欄だけ色を付ける（発注＝緑・在庫＝水色・発注なし＝灰）。行の淡い緑と見分けられる濃さに（User 2026-10-17） */
+.oq-cell.on, .oq-cell.zero { border-radius: 6px; margin: 0 3px; }
+.oq-order.on { background: #dcfce7; }
+.oq-order.zero { background: #e2e8f0; }
+.oq-order.zero .oq-val { color: #475569; }
+.oq-stock.on { background: #e0f2fe; }
+.oq-stock.on .oq-val { color: #0369a1; }
+.oq-cell { flex: 1; display: flex; flex-direction: column; align-items: center; padding: 0 8px; min-width: 48px; }
+.oq-label { font-size: 9.5px; font-weight: 700; color: var(--text-muted); line-height: 1.2; }
+.oq-val { font-size: 16px; font-weight: 800; color: var(--text-muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.oq-box.filled .oq-order .oq-val { color: #047857; }
+.oq-stock .oq-val { font-size: 14px; font-weight: 700; }
+.oq-sep { width: 1px; background: var(--border); margin: 2px 0; }
 
 /* ── 手動品目 編集・削除ボタン ── */
 .manual-actions {
@@ -1530,8 +1876,8 @@ function fmtYen(n) {
 
 .delete-confirm-no {
   padding: 4px 10px;
-  background: #f1f5f9;
-  color: #475569;
+  background: #edf5f7;
+  color: #3d5a62;
   border: none;
   border-radius: 5px;
   font-size: 12px;

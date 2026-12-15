@@ -1,7 +1,11 @@
 <script setup>
+import LineIcon from './LineIcon.vue'
+import { useEscapeKey } from '../composables/useEscapeKey.js'
 import { ref, onMounted, onUnmounted } from 'vue'
 
 const emit = defineEmits(['scanned', 'close'])
+// 戻る・Escape で閉じる（モーダルの層）
+useEscapeKey(() => emit('close'))
 
 // recentCode: 直前に読み取ったコード。連続スキャンで同じ商品を即再検出しないよう、
 // カメラ再起動から一定時間このコードだけ無視する（別コードは即読み取り可能）。
@@ -57,7 +61,7 @@ onUnmounted(stop)
 </script>
 
 <template>
-  <div class="barcode-overlay" @click.self="$emit('close')">
+  <div class="barcode-overlay pt-sheet" @click.self="$emit('close')">
     <div class="barcode-sheet">
       <div class="barcode-header">
         <span class="barcode-title">バーコードをスキャン</span>
@@ -89,7 +93,7 @@ onUnmounted(stop)
 
         <!-- エラー -->
         <div v-if="status === 'error'" class="scan-error">
-          <div class="scan-error-icon">📷</div>
+          <div class="scan-error-icon"><LineIcon name="camera" /></div>
           <p class="scan-error-msg">{{ errorMsg }}</p>
           <button class="btn btn-primary scan-retry-btn" @click="stop(); start()">再試行</button>
         </div>
@@ -139,7 +143,7 @@ onUnmounted(stop)
   width: 32px;
   height: 32px;
   border: none;
-  background: #f1f5f9;
+  background: #edf5f7;
   border-radius: 50%;
   font-size: 14px;
   cursor: pointer;

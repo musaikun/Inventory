@@ -5,7 +5,7 @@ import { useConfig } from '../composables/useConfig.js'
 const props = defineProps({
   searchTerm: { type: String, default: '' },
   matched:    { type: Array,  default: () => [] },
-  qty:        { type: Number, default: null },
+  qty:        { type: [Number, null], default: null },
   unit:       { type: String, default: '' },
   canCreate:  { type: Boolean, default: true },  // 新規登録を許可（ゲスト申請中は false）
 })
@@ -26,9 +26,18 @@ const otherItems = computed(() =>
   config.order.filter(item => !props.matched.includes(item))
 )
 
+// 非表示中の品目も検索には出す（数えたいときに探せないと困る）。ただし表には居ないので、
+// 選ぶ前に「非表示中」だと分かるよう印を付ける
+const hiddenSet = computed(() => new Set(config.hiddenItems ?? []))
+
 const hasQty        = computed(() => props.qty !== null)
 const qtyLabel      = computed(() => hasQty.value ? `${props.qty}${props.unit}` : '')
 const hasMatch      = computed(() => props.matched.length > 0)
+// 同じ名前の品目がもうあるとき（空白・大文字小文字は見ない）。新しく登録の主ボタンは出さず、その品目を先頭に
+// （新しく登録しても既存の品目が開くだけで、押す意味がない・2026-11-09 触診）
+const _k = x => String(x ?? '').replace(/\s+/g, '').toLowerCase()
+const exactMatch    = computed(() => props.matched.find(it => _k(it) === _k(props.searchTerm)) ?? null)
+const matchedSorted = computed(() => exactMatch.value ? [exactMatch.value, ...props.matched.filter(it => it !== exactMatch.value)] : props.matched)
 const noMatchNotice = computed(() => props.searchTerm && !hasMatch.value)
 </script>
 
@@ -55,7 +64,7 @@ const noMatchNotice = computed(() => props.searchTerm && !hasMatch.value)
 
       <!-- 新規登録（この名前で品目を作る） -->
       <button
-        v-if="searchTerm && canCreate"
+        v-if="searchTerm && canCreate && !exactMatch"
         class="create-btn"
         :class="{ primary: !hasMatch }"
         @click="$emit('create')"
@@ -68,14 +77,14 @@ const noMatchNotice = computed(() => props.searchTerm && !hasMatch.value)
 
         <!-- 一致した候補（ハイライト） -->
         <template v-if="hasMatch">
-          <div class="section-label match-label">一致</div>
+          <div class="section-label match-label">{{ exactMatch ? '同じ名前の品目があります' : '一致' }}</div>
           <button
-            v-for="item in matched"
+            v-for="item in matchedSorted"
             :key="item"
-            class="item item-matched"
+            :class="['item', 'item-matched', { exact: item === exactMatch }]"
             @click="$emit('select', item)"
           >
-            <span class="item-name">{{ item }}</span>
+            <span class="item-name">{{ item }}<span v-if="hiddenSet.has(item)" class="hidden-mark">非表示</span></span>
             <span v-if="hasQty" class="item-qty-badge">{{ qtyLabel }}</span>
           </button>
 
@@ -89,7 +98,7 @@ const noMatchNotice = computed(() => props.searchTerm && !hasMatch.value)
           class="item"
           @click="$emit('select', item)"
         >
-          {{ item }}
+          <span class="item-name">{{ item }}<span v-if="hiddenSet.has(item)" class="hidden-mark">非表示</span></span>
         </button>
 
       </div>
@@ -219,8 +228,8 @@ const noMatchNotice = computed(() => props.searchTerm && !hasMatch.value)
 }
 
 .item:active {
-  background: #f8fafc;
-  border-color: #94a3b8;
+  background: #f6fafb;
+  border-color: #587076;
 }
 
 /* 一致品目：青ハイライト */
@@ -235,6 +244,11 @@ const noMatchNotice = computed(() => props.searchTerm && !hasMatch.value)
 }
 
 .item-name { flex: 1; }
+.hidden-mark {
+  margin-left: 6px; padding: 1px 6px; border-radius: 6px;
+  font-size: 10px; font-weight: 700; vertical-align: 1px;
+  background: #fef2f2; color: #dc2626;
+}
 
 .item-qty-badge {
   font-size: 13px;

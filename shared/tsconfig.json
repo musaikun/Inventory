@@ -1,0 +1,22 @@
+{
+  // shared だけの型の検査（TS-001 段階0b）。画面（DOM）と Worker の両方で動くので、どちらの実行環境の型も入れない。
+  // 両方にある名前（crypto・TextEncoder など。eslint.config.mjs の both）を使うときは、runtime.d.ts に型の宣言を足す（app・worker の検査は exclude する）。
+  // shared には package.json が無いので、worker の `npm run typecheck` が worker の typescript で回す
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "lib": ["ES2023"],
+    "types": [],
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "allowJs": true,
+    "checkJs": false,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "isolatedModules": true,
+    "verbatimModuleSyntax": true
+  },
+  "include": ["**/*.ts"],
+  "exclude": ["**/*.test.*"]
+}

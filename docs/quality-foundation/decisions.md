@@ -1,154 +1,93 @@
+---
+summary: 判断の索引（ID・題・状態）。本文は decisions/D-0xx.md に1件1ファイル
+status: 記録
+---
+
 # 判断記録
 
-最終更新: 2026-07-25
 
-状態は `提案 / 採用 / 却下 / 保留 / 廃止` を使用します。採用済み判断を変える場合は
-既存項目を消さず、新しい項目から置き換え先を参照します。
+状態は `提案 / 採用 / 却下 / 保留 / 廃止` を使用します。採用済み判断を変える場合は、新しい項目から置き換え先を参照し、
+置き換えた・役目を終えた項目は**見出しと ID を残して本文を1行に縮める**（全文は git の履歴。ID はコードや文書から参照されている）。
 
-## D-001 — `docs/quality-foundation/` を共有作業の入口にする
+**1件1ファイル**（`decisions/D-0xx.md`・DOC-006）。読むのは要る1件だけ。この表は ID・題・状態の索引。
 
-- 日付: 2026-07-25
-- 状態: 採用
-- 判断: Codex、Claude Code、ユーザー間の現状・タスク・引き継ぎは
-  `docs/quality-foundation/` に集約する。
-- 理由: 会話履歴や各ツール固有の context に依存せず、Git 管理可能な再開地点を持つため。
-- 境界: 製品仕様の正本を複製しない。既存仕様書への反映は `DOC-001` で行う。
-- 名称: 特定agentではなく、共同で品質基盤を向上させる目的を示す名称とする。
+- 新しい判断: 次の番号で `decisions/D-0xx.md` を作り（先頭プロパティ `summary`・`status: 記録`・`decision`・`date`）、この表の末尾に1行足す。
+  本文は `日付`・`状態`・`決定者`・`背景`（なぜ決める必要があったか）・`判断`・**`結果`（良い面と、悪い面＝何を諦めたか）**・`置き換え`（あれば）。
+  書き方の例は [D-069](decisions/D-069.md)。D-072 から `結果` が無いと `status.mjs` の警告に出る
+- 置き換え・廃止: その判断のファイルの `decision` と本文の状態を直し、この表の状態も直す。ファイルは消さない（ID はコードや文書から参照されている）
 
-## D-002 — 日付付き監査と export は履歴として保持する
-
-- 日付: 2026-07-25
-- 状態: 採用
-- 判断: `docs/*-2026-07.md` と `docs/export/` を現在仕様へ上書きしない。
-- 理由: 過去に何を前提として判断したかを追跡できるようにするため。
-
-## D-003 — 初回監査ではアプリ本体を変更しない
-
-- 日付: 2026-07-25
-- 状態: 採用
-- 判断: 共有基盤、監査、最小限の agent 導線と ignore 設定だけを作る。
-- 理由: P0 を含む複数論点を、所有者・完了条件なしに同時修正しないため。
-
-## D-004 — P0 認可・店舗境界を最優先にする
-
-- 日付: 2026-07-25
-- 状態: 採用
-- 判断: `SEC-001` と `SEC-002` を、新機能・大型 refactoring より先に扱う。
-
-## D-005 — 仕入先の正しい並び順
-
-- 日付: 2026-07-25
-- 状態: 保留
-- 選択肢: 入力順を保持 / 日本語 locale 順 / 正規化済み表示名の安定順。
-- 影響: `deliveryImportCommit` の実装、既存テスト、画面上の予測可能性。
-- 決定者: User
-
-## D-006 — `develop` の CI と preview
-
-- 日付: 2026-07-25
-- 状態: 採用
-- 判断: `develop` のpush / PRではtestとbuildを実行し、自動deployは行わない。
-  previewは明示的な対象branchまたは手動実行に限定する。
-- 理由: 品質feedbackを早くしつつ、外部変更とCloudflare実行costを無断で増やさないため。
-
-## D-007 — Skill / hook の追加時期
-
-- 日付: 2026-07-25
-- 状態: 採用
-- 判断: 初回は新しい repo 固有 Skill を作らず、既存の Cloudflare / Durable Objects /
-  Workers best-practices Skill と文書化した手順を使う。hook の全面改修も保留する。
-- 理由: 現在の `.claude` hook は Linux 固定 path で Windows では可搬でなく、各編集後 build は
-  高コストで失敗も隠している。まず一巡の修正 flow を確立し、繰り返し部分だけを
-  cross-platform script として自動化する。
-
-## D-008 — 2週間の機能凍結と品質集中
-
-- 日付: 2026-07-25
-- 状態: 採用
-- 期間: 2026-07-27〜2026-08-08
-- 判断: Google Play要件と品質基盤以外の新機能を停止する。
-- 対象: P0、公開対象P1、account deletion、Data Safety、CI、test、dependency、必要なlegal/UX。
-- 対象外: 管理分析、多店舗、課金、需要予測、大型refactoring、非必須performance改善。
-- 計画: `sprint-plan-2026-07-27.md`
-
-## D-009 — Codex / Claude Codeの主担当を分離する
-
-- 日付: 2026-07-25
-- 状態: 採用
-- Codex: Worker、D1、DO、認証・認可、削除backend、tenant境界、CI、security/data test。
-- Claude Code: 登録・削除UI/UX、再認証画面、privacy/terms表示、外部削除page、store画像。
-- 共同: API contract、Data Safety、integration、相互review。
-- 規則: 同じfileを同時編集せず、`task-list.md` のownerを先に更新する。
-
-## D-010 — 品質評価は独立採点の低い方を採用する
-
-- 日付: 2026-07-25
-- 状態: 採用
-- 判断: 10項目をCodexとClaude Codeが独立採点し、項目ごとの低い方を正式点とする。
-- 合格: 全項目9.0以上、8項目以上A+、mandatory release gates全通過。
-- 根拠: agent間の楽観差を平均で隠さず、test・CI・URL・code evidenceで評価するため。
-- 評価表: `quality-scorecard.md`
-
-## D-011 — Google Play account deletionを公開P0とする
-
-- 日付: 2026-07-25
-- 状態: 採用
-- 判断: account作成が既に存在するため、in-app削除、公開Web申請、関連data削除を
-  Google Play公開前のP0 gateとする。
-- 注意: `stores.deleted_at` だけの凍結では完了としない。保持dataは理由と期間をpolicyへ記載する。
-- Checklist: `google-play-readiness.md`
-
-## D-012 — Account deletion backend contract
-
-- 日付: 2026-07-25
-- 状態: 採用
-- 判断:
-  - `DELETE /auth/account` に有効Bearer、現在PIN、店舗code再入力、UUID requestIdを要求する。
-  - D1業務data、Push購読、棚卸/発注DOを削除し、全auth tokenを失効する。
-  - 復元不能なstore tombstoneとaccount識別子を持たない再送receiptだけを7日保持する。
-  - DOまたはD1失敗時は成功扱いにせず、同じrequestIdで再試行できる。
-- 理由: 誤操作・盗難token・越境削除を防ぎながら、応答喪失や部分失敗を冪等に回復するため。
-- Contract: [`account-deletion-contract.md`](account-deletion-contract.md)
-
-## D-013 — Account deletion contract のレビュー結果と解決
-
-- 日付: 2026-07-25
-- 状態: 採用
-- 決定者: Codex（backend owner）
-- 参照: D-012、[`account-deletion-contract.md`](account-deletion-contract.md)
-- 経緯: Claude Code の contract レビューで、実装 `accountDeletion.js` と契約表の差分・未配線を検出。
-  スキーマ・data map・PIN照合(verifyPinHash 再利用)・test 10件は整合を確認済み。
-- レビュー時点の未決:
-  1. 409 `deletion_in_progress` の意味と retryable。実装は「別 requestId が進行中」の時のみ 409 かつ
-     `retryable: true`（[accountDeletion.js:146](../../worker/src/accountDeletion.js#L146)）。契約表の
-     「同一 requestId で再試行」という UI 指示と矛盾するため、正しい UI 挙動を確定する。
-  2. 429・409 の回帰テスト要否。契約 HTTP 表に載るが `accountDeletion.test.js` に無い（現状 400/401/
-     正常/replay/DO失敗/D1失敗/cleanup のみ）。追加するか契約表から外すかを決める。
-  3. DO purge の内部認可方式。`ACCOUNT_DELETION_INTERNAL_HEADER`（`account-delete-v1`）による RoomDO
-     内部 purge endpoint と、shopCode からの棚卸/発注 2 DO id 導出が未仕様・未実装（constants にのみ存在）。
-  4. `deletion_pending_at` 設定時の通常 API / room の read・update 遮断範囲。INSERT は 0011 のトリガ、
-     login は authHandler で遮断済だが、その他の読み書き経路の遮断可否を確定する。
-- 反映先: 確定後、`account-deletion-contract.md` の鮮度修正（confirmation 文言 / 429 閾値 / 409 UI /
-  処理順 / 7日後 replay）と併せて Codex が更新する。
-- 解決: 2026-07-25 / Codex
-  1. 409は別requestId競合だけに返し、`retryable: false` とする。UIは保存済みの元IDを復元する。
-  2. 429と409を自動testへ追加した。
-  3. Workerが棚卸/発注の2 DOへ内部header付きDELETEを送り、DOは接続・alarm・storageを破棄する。
-  4. pending中はlogin/token/store API/store参照/room gateを遮断し、0011 triggerで再INSERTも拒否する。
-  5. confirmation、rate limit、処理順、7日後replayをcontractへ反映した。
-
-## D-014 — Codexの自律作業と確認境界
-
-- 日付: 2026-07-25
-- 状態: 採用
-- 決定者: User
-- 確認なしで進める範囲:
-  - 担当タスク内のローカルcode・test・文書編集。
-  - test、build、lint、auditと、`git status` / `git diff`などのread-only確認。
-  - CCと重ならないファイルでの局所refactoringと回帰test追加。
-- 必ず停止してUserへ確認する範囲:
-  - production deploy、実環境migration、commit、push、PR作成。
-  - materialなファイル/data削除、secret・権限・外部service変更、major依存更新。
-  - product仕様判断、担当scope拡張、CCと同一ファイルで競合する場合。
-- 補足: 実行環境が表示するpermission確認はこの方針とは別に必要。許可は用途を限定し、shell/runtime全体の
-  無制限許可は避ける。
+| ID | 題 | 状態 | 日付 |
+|---|---|---|---|
+| [D-001](decisions/D-001.md) | `docs/quality-foundation/` を共有作業の入口にする | 採用 | 2026-07-25 |
+| [D-002](decisions/D-002.md) | 日付付き監査と export は履歴として保持する | 廃止 | 2026-07-25 |
+| [D-003](decisions/D-003.md) | 初回監査ではアプリ本体を変更しない | 役目を終えた | 2026-07-25 |
+| [D-004](decisions/D-004.md) | P0 認可・店舗境界を最優先にする | 採用 | 2026-07-25 |
+| [D-005](decisions/D-005.md) | 仕入先の正しい並び順 | 採用 | 2026-07-25（2026-07-26決定） |
+| [D-006](decisions/D-006.md) | `develop` の CI と preview | D-069 で置き換え | 2026-07-25（2026-07-26更新） |
+| [D-007](decisions/D-007.md) | Skill / hook の追加時期 | 役目を終えた | 2026-07-25 |
+| [D-008](decisions/D-008.md) | 2週間の機能凍結と品質集中 | 期間終了 | 2026-07-25 |
+| [D-009](decisions/D-009.md) | Codex / Claude Codeの主担当を分離する | 採用 | 2026-07-25 |
+| [D-010](decisions/D-010.md) | 品質評価は独立採点の低い方を採用する | 採用 | 2026-07-25 |
+| [D-011](decisions/D-011.md) | Google Play account deletionを公開P0とする | 採用 | 2026-07-25 |
+| [D-012](decisions/D-012.md) | Account deletion backend contract | 採用 | 2026-07-25 |
+| [D-013](decisions/D-013.md) | Account deletion contract のレビュー結果と解決 | 解決済み | 2026-07-25 |
+| [D-014](decisions/D-014.md) | Codexの自律作業と確認境界 | 採用 | 2026-07-25 |
+| [D-015](decisions/D-015.md) | 認可に必要なD1照会はfail-closedとする | 採用 | 2026-07-26 |
+| [D-016](decisions/D-016.md) | 初回Google Play版は恒久無料枠、PROは将来のWeb契約とする | 一部を D-021・D-034 で置き換え（公開順・アプリ名） | 2026-07-28 |
+| [D-017](decisions/D-017.md) | PostHogはFree・最小event・1年保持とする | 採用 | 2026-07-28 |
+| [D-018](decisions/D-018.md) | Pro ReviewはPages・Worker・D1/DOをproductionから分離する | 採用 | 2026-07-28 |
+| [D-019](decisions/D-019.md) | Account削除時に端末固有設定も自動削除する | 採用 | 2026-08-01 |
+| [D-020](decisions/D-020.md) | 初期Cloudflare運用はFree planとしWorkers Logsを有効にする | 採用 | 2026-08-01 |
+| [D-021](decisions/D-021.md) | Web先行とPlay向け将来フローの分離 | 採用 | 2026-08-04 |
+| [D-022](decisions/D-022.md) | Claude Code は develop への push をユーザーの都度確認なしで行う | 採用 | 2026-08-22 |
+| [D-023](decisions/D-023.md) | アプリのバージョンは変更ごとに更新する | D-026・D-065 で置き換え | 2026-08-22 |
+| [D-025](decisions/D-025.md) | セッションはバージョンを触らない。ビルドの識別は commit SHA で行う | D-026・D-065 で置き換え | 2026-08-27 |
+| [D-024](decisions/D-024.md) | 仕入れ・発注管理の統合カードを公開gateより優先する | 役目を終えた | 2026-08-22 |
+| [D-026](decisions/D-026.md) | 変更を push するたびにバージョンを上げる。origin の値を起点にする | 採用 | 2026-09-20 |
+| [D-027](decisions/D-027.md) | 機能の不足と実使用の不具合を、品質集中（公開gate）より優先する | 採用 | 2026-09-30 |
+| [D-028](decisions/D-028.md) | 実装と文書の差は現行アプリを正とし、文書を再同期する | 採用 | 2026-10-01 |
+| [D-029](decisions/D-029.md) | agentへの指示はAGENTS.mdを正本にし、読む量を段階に分ける | 採用 | 2026-11-02 |
+| [D-030](decisions/D-030.md) | 採否はUserが承認する（PMセッションを廃止） | 採用 | 2026-11-02 |
+| [D-031](decisions/D-031.md) | アカウント（店ごと）の削除はオーナーだけ | 採用 | 2026-11-02 |
+| [D-032](decisions/D-032.md) | 店舗データの経路にもスタッフの権限をかける | 採用 | 2026-11-02 |
+| [D-033](decisions/D-033.md) | セッションの記録は1件1ファイルにする | 採用 | 2026-11-07 |
+| [D-034](decisions/D-034.md) | アプリの名前を「pantops」にする | 採用 | 2026-11-08 |
+| [D-035](decisions/D-035.md) | アプリの定義: 在庫管理とタスク管理（飲食に縛らない）・理論在庫を正にする | 採用 | 2026-11-09 |
+| [D-036](decisions/D-036.md) | オーナーの暗証番号を6桁にそろえる | 採用 | 2026-11-10 |
+| [D-037](decisions/D-037.md) | 業務の言葉を短く（本日・定期・全員）・定期は＋と同じ画面で直す | 採用 | 2026-11-11 |
+| [D-038](decisions/D-038.md) | その日のメモは新しく書かない（消せる）・子タスクは消せる、チェック表から足すはやめる | 採用（一部を D-041 で置き換え） | 2026-11-11 |
+| [D-039](decisions/D-039.md) | イベント（やることではない出来事）を足せる・過去の日にも | 採用（一部を D-041 で置き換え） | 2026-11-11 |
+| [D-040](decisions/D-040.md) | 登録したやることは＋と同じ画面で直す（期限も） | 採用 | 2026-11-11 |
+| [D-041](decisions/D-041.md) | イベントに期間・月のカレンダーは細い線・「発注の見込みから外す」は廃止 | 採用 | 2026-11-11 |
+| [D-042](decisions/D-042.md) | ホームは「本日の状況」1枚（今日のやること・定期・進行中を同じ棒で） | 採用 | 2026-11-12 |
+| [D-043](decisions/D-043.md) | アプリの本質: みんなで同時に進めて、記録が残る | 採用 | 2026-11-25 |
+| [D-044](decisions/D-044.md) | テナントは「組織 → 店舗」。個人店も店が1つの組織 | 採用 | 2026-11-28 |
+| [D-045](decisions/D-045.md) | default branch は `develop`。`main` は使わない | 採用 | 2026-11-28 |
+| [D-046](decisions/D-046.md) | ホームは「本日の状況」と「ショートカット」の2画面を上下で切り替える | 採用（一部を D-066 で置き換え） | 2026-11-28 |
+| [D-047](decisions/D-047.md) | 下のタブをやめ、ホームのメニューから入る | 採用（一部を D-064 で置き換え） | 2026-11-28 |
+| [D-048](decisions/D-048.md) | 完了した棚卸は「続きから再開」で直す（修正をまとめる） | 採用 | 2026-11-30 |
+| [D-049](decisions/D-049.md) | 操作と見た目をそろえる（在庫のスワイプ・招待の権限・履歴の一覧と色のタグ） | 採用 | 2026-12-02 |
+| [D-050](decisions/D-050.md) | 在庫の画面でそのまま入出庫する（包装はケース・間の単位・1個） | 採用（一部を D-052 で置き換え） | 2026-12-03 |
+| [D-051](decisions/D-051.md) | 画面の言葉をそろえる（UI-006） | 採用 | 2026-12-03 |
+| [D-052](decisions/D-052.md) | 「品目・在庫」を 在庫・入出庫・発注点 の3つのモードで切り替える | 採用 | 2026-12-03 |
+| [D-053](decisions/D-053.md) | 店で同時に触るものは「変えたところだけ送り、サーバーで重ねる」。リアルタイムは現場の動きだけ | 採用 | 2026-12-03 |
+| [D-054](decisions/D-054.md) | 変更は「誰が・いつ・何を・前→後」で、追記だけの表に残す（AUDIT-001） | 採用 | 2026-12-03 |
+| [D-055](decisions/D-055.md) | 時計はサーバーに合わせる（CLOCK-001） | 採用 | 2026-12-03 |
+| [D-056](decisions/D-056.md) | 新規登録は User が許可するまで止める | 採用 | 2026-12-04 |
+| [D-057](decisions/D-057.md) | エラーは外部のサービスに送らず、自前の Worker に集める（OBS-001） | 採用 | 2026-12-03 |
+| [D-058](decisions/D-058.md) | トークンは1日ごとに入れ替え、古いものの再利用で一式を失効させる（SEC-006） | 採用 | 2026-12-03 |
+| [D-059](decisions/D-059.md) | 品目の設定を品目ごとの行へ分ける（CAP-001 段2） | 採用 | 2026-12-03 |
+| [D-060](decisions/D-060.md) | データごとの保存期間（RET-001） | D-061 で置き換え | 2026-12-03 |
+| [D-061](decisions/D-061.md) | 業務データは使っている限り残す。消すのは使われていない店だけ（RET-001・D-060 を置き換え） | 採用 | 2026-12-03 |
+| [D-062](decisions/D-062.md) | 帳票は月ごと・棚卸したときの単価・CSV は英字の見出し | 採用 | 2026-12-04 |
+| [D-063](decisions/D-063.md) | 記録の封（ハッシュの鎖）と端末の控え（REC-001） | 採用 | 2026-12-03 |
+| [D-064](decisions/D-064.md) | 右へ引いて戻るをやめ、端末の戻るはホームに行き着く | 採用（一部を D-068 で置き換え） | 2026-12-04 |
+| [D-065](decisions/D-065.md) | 役割の分担と、version を上げるのは Claude Code だけ | 採用 | 2026-12-04 |
+| [D-066](decisions/D-066.md) | 動きの統一: モーダルは下から、画面の移り変わりは右から | 採用 | 2026-12-04 |
+| [D-067](decisions/D-067.md) | 非表示は品目整理だけで扱う（候補に挙げて、まとめて隠す）・棚卸の行は左右に払って決める | 採用（一部を D-068 で置き換え） | 2026-12-05 |
+| [D-068](decisions/D-068.md) | 画面の行き来は開いた順の履歴1つ（戻るは直前の画面へ・再読み込みはその画面のまま） | 採用 | 2026-12-05 |
+| [D-069](decisions/D-069.md) | develop を本番として扱い、本番の関門は芯のテストと画面の最小確認にする | 採用 | 2026-12-06 |
+| [D-070](decisions/D-070.md) | 業務は作った人とオーナーだけが直す・ほかの人は追記・ホームの本日の状況は全件カード | 採用 | 2026-12-06 |
+| [D-071](decisions/D-071.md) | 店のセッションはいつもルームに載る・破棄は始めた人と管理者以上・🏠 は中断だけ | 採用 | 2026-12-08 |
+| [D-072](decisions/D-072.md) | 品質を続けて測る（日次の確定点と四半期の5軸の2層・13領域・品質ゲート）。本番に出す道は速さを落とさずに守る | 採用 | 2026-12-10 |
+| [D-073](decisions/D-073.md) | TypeScript の段階導入・App.vue の責務分割（分割の間だけ App のテストを関門へ）・コードの形の決まり | 採用 | 2026-12-12 |

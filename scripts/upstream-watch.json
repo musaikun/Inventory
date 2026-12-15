@@ -1,0 +1,13 @@
+{
+  "$comment": "提供元の変化を見張る対象（OPS-002・scripts/upstream-watch.mjs）。足す・外すときはここだけを直す",
+  "npmDirs": ["app", "worker", "e2e"],
+  "npmExtra": ["cf"],
+  "extraNodeCycles": ["22"],
+  "cloudflareFeeds": ["workers", "d1", "durable-objects", "pages", "r2", "cf"],
+  "changelogDays": 14,
+  "keywords": ["deprecat", "breaking", "end of life", "end-of-life", "removed", "no longer", "wrangler", "compatibility", "pages", "node.js", "migrat", "pricing", "limit"],
+  "compatDateMaxAgeDays": 365,
+  "nodeEolWarnDays": 180,
+  "deadlineWarnDays": 120,
+  "deadlines": []
+}

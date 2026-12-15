@@ -1,0 +1,24 @@
+{
+  // 画面（DOM）の型の検査（TS-001 段階0b・docs/ts-migration-plan.md §5）。vue-tsc --noEmit で回す。
+  // 移行中は allowJs・checkJs: false（JS は読むだけで検査しない）。.ts と <script lang="ts"> は strict。
+  // Web Worker（src/workers/）は動く場所が違うので tsconfig.worker.json で別に回す。shared は両方から読む
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "types": ["vite/client"],
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "allowJs": true,
+    "checkJs": false,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "isolatedModules": true,
+    "verbatimModuleSyntax": true,
+    "resolveJsonModule": true,
+    "jsx": "preserve"
+  },
+  "include": ["env.d.ts", "src/**/*.ts", "src/**/*.vue", "../shared/**/*.ts"],
+  "exclude": ["../shared/runtime.d.ts", "src/workers/**", "src/**/*.test.*", "src/test-stubs/**", "dist", "node_modules"]
+}

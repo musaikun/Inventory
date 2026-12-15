@@ -1,5 +1,5 @@
 // 学習ロジック（責務: 発注後在庫を求め、曜日別に集計し、適正在庫を算出する）。
-// 発注ロジック(orderSuggestion.js)とは分離。すべて純関数・副作用なし。
+// すべて純関数・副作用なし。
 //
 // 学習対象は「利用者が最終確定した発注後在庫」。発注量そのものではなく、
 // 発注後に店舗が維持しようとした在庫量を学習する。
@@ -8,6 +8,7 @@
 //   date から曜日を導出して曜日別に束ねる。excluded=true は学習から除外
 //   （臨時大量発注・誤入力・オープン/閉店・イベント等、将来の除外フラグ用）。
 
+import { sameItem } from '../utils/lineIndex.js'
 import { effectiveLot } from './lot.js'
 import { medianEstimator } from './estimators/median.js'
 
@@ -35,7 +36,7 @@ export function weekdayOf(dateStr) {
 // window 件に絞り、excluded は除外する。
 export function samplesFor(events, item, weekday, { window = DEFAULT_WINDOW } = {}) {
   return (events || [])
-    .filter(e => e && e.item === item && !e.excluded &&
+    .filter(e => e && sameItem(e, item) && !e.excluded &&
                  Number.isFinite(Number(e.postStock)) &&
                  weekdayOf(e.date) === weekday)
     .sort((a, b) => (a.date || '').localeCompare(b.date || ''))

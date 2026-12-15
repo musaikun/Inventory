@@ -1,11 +1,44 @@
 <script setup>
-import { ref } from 'vue'
-import { register, login } from '../composables/useAuth.js'
+import AppWordmark from './AppWordmark.vue'
+import RingsBackground from './RingsBackground.vue'
+import LineIcon from './LineIcon.vue'
+import { ref, onMounted } from 'vue'
+import { register, login, staffLogin, pinProblem, registrationOpen } from '../composables/useAuth.js'
+import { deviceId } from '../composables/useDeviceId.js'
+import PasswordReveal from './PasswordReveal.vue'
+import { STORAGE_KEYS } from '../utils/storageKeys.js'
 
-const emit = defineEmits(['done', 'skip'])
+const emit = defineEmits(['done'])
 
-// 'login' | 'register'
+// 'login' | 'staff' | 'register'
 const tab = ref('login')
+// 新規登録はサーバーが受け付けているときだけ出す（止めている間・確かめられないときは出さない・User 2026-12-04）
+const regOpen = ref(false)
+onMounted(async () => { regOpen.value = await registrationOpen() })
+
+// ── スタッフとしてログイン（段 2-1・店舗コード＋名前＋6桁の暗証番号）──────────
+const stCode    = ref(localStorage.getItem(STORAGE_KEYS.lastStaffCode) ?? '')
+const stName    = ref(localStorage.getItem(STORAGE_KEYS.lastStaffName) ?? '')
+const stPin     = ref('')
+const stError   = ref('')
+const stLoading = ref(false)
+async function onStaffLogin() {
+  stError.value = ''
+  const code = stCode.value.trim().toUpperCase()
+  if (!code || !stName.value.trim()) { stError.value = '店舗コードと名前を入れてください'; return }
+  if (!/^\d{6}$/.test(stPin.value)) { stError.value = '暗証番号は6桁の数字です'; return }
+  stLoading.value = true
+  try {
+    await staffLogin(code, stName.value.trim(), stPin.value, deviceId)
+    try { localStorage.setItem(STORAGE_KEYS.lastStaffCode, code); localStorage.setItem(STORAGE_KEYS.lastStaffName, stName.value.trim()) } catch (_) {}
+    emit('done')
+  } catch (e) {
+    stError.value = e.message
+    stPin.value = ''
+  } finally {
+    stLoading.value = false
+  }
+}
 
 // ── 新規登録 ────────────────────────────────────────────────────────────────
 const regStoreName   = ref('')
@@ -17,12 +50,14 @@ const regResult      = ref(null) // { shopCode }
 
 async function onRegister() {
   regError.value = ''
-  if (!/^\d{4}$/.test(regPin.value)) {
-    regError.value = 'PINは4桁の数字で入力してください'
+  // 暗証番号は6桁（スタッフと同じ決まり・D-036）
+  const bad = pinProblem(regPin.value)
+  if (bad) {
+    regError.value = bad
     return
   }
   if (regPin.value !== regPinConfirm.value) {
-    regError.value = 'PINの確認が一致しません'
+    regError.value = '暗証番号の確認が一致しません'
     return
   }
   regLoading.value = true
@@ -37,7 +72,7 @@ async function onRegister() {
 }
 
 function onPinInput(e, target) {
-  const val = e.target.value.replace(/\D/g, '').slice(0, 4)
+  const val = e.target.value.replace(/\D/g, '').slice(0, 6)
   e.target.value = val
   if (target === 'pin')    regPin.value        = val
   if (target === 'confirm') regPinConfirm.value = val
@@ -56,8 +91,9 @@ async function onLogin() {
     loginError.value = '店舗コードを入力してください'
     return
   }
-  if (!/^\d{4}$/.test(loginPin.value)) {
-    loginError.value = 'PINは4桁の数字で入力してください'
+  // 6桁。6桁に変える前の店は4桁でも入れる（D-036）
+  if (!/^(\d{4}|\d{6})$/.test(loginPin.value)) {
+    loginError.value = '暗証番号は6桁の数字で入力してください'
     return
   }
   loginLoading.value = true
@@ -78,7 +114,7 @@ function onLoginCodeInput(e) {
 }
 
 function onLoginPinInput(e) {
-  const val = e.target.value.replace(/\D/g, '').slice(0, 4)
+  const val = e.target.value.replace(/\D/g, '').slice(0, 6)
   e.target.value = val
   loginPin.value = val
 }
@@ -86,10 +122,11 @@ function onLoginPinInput(e) {
 
 <template>
   <div class="auth-page">
+    <!-- 背景にアプリの輪（ホームと同じ・User 2026-11-29） -->
+    <RingsBackground />
     <div class="auth-card">
-      <div class="auth-logo">🏪</div>
-      <h1 class="auth-title">棚卸管理</h1>
-      <p class="auth-subtitle">店舗アカウントでログインして<br>セッション履歴を管理できます</p>
+      <h1 class="auth-title"><AppWordmark :size="34" /></h1>
+      <p class="auth-subtitle">店舗アカウントでログインすると<br>在庫と業務をみんなで共有できます</p>
 
       <!-- タブ切り替え -->
       <div class="auth-tabs">
@@ -99,6 +136,12 @@ function onLoginPinInput(e) {
           @click="tab = 'login'"
         >ログイン</button>
         <button
+          class="auth-tab"
+          :class="{ active: tab === 'staff' }"
+          @click="tab = 'staff'"
+        >スタッフ</button>
+        <button
+          v-if="regOpen"
           class="auth-tab"
           :class="{ active: tab === 'register' }"
           @click="tab = 'register'"
@@ -119,16 +162,19 @@ function onLoginPinInput(e) {
             autocomplete="off"
           />
 
-          <label class="form-label">PIN（4桁）</label>
-          <input
-            type="password"
-            inputmode="numeric"
-            class="form-input"
-            placeholder="●●●●"
-            :value="loginPin"
-            @input="onLoginPinInput"
-            maxlength="4"
-          />
+          <label class="form-label">暗証番号（6桁）</label>
+          <PasswordReveal v-slot="{ type }">
+            <input
+              :type="type"
+              inputmode="numeric"
+              class="form-input"
+              placeholder="●●●●●●"
+              aria-label="オーナーの暗証番号"
+              :value="loginPin"
+              @input="onLoginPinInput"
+              maxlength="6"
+            />
+          </PasswordReveal>
 
           <div v-if="loginError" class="form-error">{{ loginError }}</div>
 
@@ -142,12 +188,33 @@ function onLoginPinInput(e) {
         </div>
       </template>
 
+      <!-- スタッフとしてログイン -->
+      <template v-else-if="tab === 'staff'">
+        <div class="auth-form">
+          <label class="form-label" for="st-code">店舗コード</label>
+          <input id="st-code" v-model="stCode" type="text" class="form-input" placeholder="例：ABCDEF" maxlength="8" autocomplete="off"
+            @input="stCode = stCode.toUpperCase().replace(/[^A-Z]/g, '')" />
+          <label class="form-label" for="st-name">名前（参加したときの名前）</label>
+          <input id="st-name" v-model="stName" type="text" class="form-input" placeholder="例：山田" maxlength="30" autocomplete="username" />
+          <label class="form-label" for="st-pin">暗証番号（6桁）</label>
+          <PasswordReveal v-slot="{ type }">
+            <input id="st-pin" v-model="stPin" :type="type" inputmode="numeric" class="form-input" placeholder="●●●●●●" maxlength="6"
+              autocomplete="current-password" @input="stPin = stPin.replace(/\D/g, '').slice(0, 6)" @keydown.enter="onStaffLogin" />
+          </PasswordReveal>
+          <div v-if="stError" class="form-error">{{ stError }}</div>
+          <button class="btn btn-primary auth-submit" :disabled="stLoading" @click="onStaffLogin">
+            {{ stLoading ? 'ログイン中...' : 'スタッフとしてログイン' }}
+          </button>
+          <p class="auth-staff-note">はじめての人は、管理者から招待（QRコードかリンク）を受け取ってください。</p>
+        </div>
+      </template>
+
       <!-- 新規登録フォーム -->
       <template v-else>
         <!-- 登録完了画面 -->
         <template v-if="regResult">
           <div class="reg-success">
-            <div class="reg-success-icon">✅</div>
+            <div class="reg-success-icon"><LineIcon name="check-circle" /></div>
             <p class="reg-success-msg">登録が完了しました！</p>
             <div class="shop-code-box">
               <div class="shop-code-label">あなたの店舗コード</div>
@@ -155,7 +222,7 @@ function onLoginPinInput(e) {
               <div class="shop-code-hint">このコードを控えておいてください。スタッフに共有すると参加できます。</div>
             </div>
             <button class="btn btn-primary auth-submit" @click="emit('done')">
-              セッション一覧へ
+              ホームへ進む
             </button>
           </div>
         </template>
@@ -172,27 +239,34 @@ function onLoginPinInput(e) {
               maxlength="50"
             />
 
-            <label class="form-label">PIN（4桁の数字）</label>
-            <input
-              type="password"
-              inputmode="numeric"
-              class="form-input"
-              placeholder="●●●●"
-              :value="regPin"
-              @input="onPinInput($event, 'pin')"
-              maxlength="4"
-            />
+            <label class="form-label">暗証番号（6桁の数字）</label>
+            <PasswordReveal v-slot="{ type }">
+              <input
+                :type="type"
+                inputmode="numeric"
+                class="form-input"
+                placeholder="●●●●●●"
+                aria-label="暗証番号"
+                :value="regPin"
+                @input="onPinInput($event, 'pin')"
+                maxlength="6"
+              />
+            </PasswordReveal>
 
-            <label class="form-label">PIN（確認）</label>
-            <input
-              type="password"
-              inputmode="numeric"
-              class="form-input"
-              placeholder="●●●●"
-              :value="regPinConfirm"
-              @input="onPinInput($event, 'confirm')"
-              maxlength="4"
-            />
+            <label class="form-label">暗証番号（確認）</label>
+            <PasswordReveal v-slot="{ type }">
+              <input
+                :type="type"
+                inputmode="numeric"
+                class="form-input"
+                placeholder="●●●●●●"
+                aria-label="暗証番号（確認）"
+                :value="regPinConfirm"
+                @input="onPinInput($event, 'confirm')"
+                maxlength="6"
+              />
+            </PasswordReveal>
+            <p class="form-hint">123456 や 000000 のような番号は使えません</p>
 
             <div v-if="regError" class="form-error">{{ regError }}</div>
 
@@ -207,25 +281,26 @@ function onLoginPinInput(e) {
         </template>
       </template>
 
-      <!-- ゲストとして続行 -->
-      <button class="auth-skip" @click="emit('skip')">
-        ゲストとして参加する（認証不要）
-      </button>
     </div>
   </div>
 </template>
 
 <style scoped>
+.auth-staff-note { margin: 10px 0 0; font-size: 12px; color: #4c6a72; line-height: 1.6; text-align: center; }
 .auth-page {
+  position: relative;
+  overflow: hidden;
   min-height: 100dvh;
   display: flex;
   align-items: center;
   justify-content: center;
-  background: var(--bg-secondary, #f8fafc);
+  background: var(--bg-secondary, #f6fafb);
   padding: 24px 16px;
 }
 
 .auth-card {
+  position: relative;
+  z-index: 1;
   width: 100%;
   max-width: 400px;
   background: white;
@@ -237,21 +312,16 @@ function onLoginPinInput(e) {
   align-items: center;
 }
 
-.auth-logo {
-  font-size: 48px;
-  margin-bottom: 8px;
-}
-
 .auth-title {
   font-size: 22px;
   font-weight: 700;
-  color: var(--text-primary, #1e293b);
+  color: var(--text-primary, #12303a);
   margin: 0 0 6px;
 }
 
 .auth-subtitle {
   font-size: 13px;
-  color: var(--text-muted, #64748b);
+  color: var(--text-muted, #4c6a72);
   text-align: center;
   line-height: 1.6;
   margin: 0 0 24px;
@@ -261,7 +331,7 @@ function onLoginPinInput(e) {
   display: flex;
   gap: 0;
   width: 100%;
-  background: #f1f5f9;
+  background: #edf5f7;
   border-radius: 10px;
   padding: 3px;
   margin-bottom: 20px;
@@ -275,14 +345,14 @@ function onLoginPinInput(e) {
   border-radius: 8px;
   font-size: 14px;
   font-weight: 500;
-  color: var(--text-muted, #64748b);
+  color: var(--text-muted, #4c6a72);
   cursor: pointer;
   transition: all 0.15s;
 }
 
 .auth-tab.active {
   background: white;
-  color: var(--text-primary, #1e293b);
+  color: var(--text-primary, #12303a);
   box-shadow: 0 1px 3px rgba(0,0,0,0.12);
 }
 
@@ -296,7 +366,7 @@ function onLoginPinInput(e) {
 .form-label {
   font-size: 12px;
   font-weight: 600;
-  color: var(--text-muted, #64748b);
+  color: var(--text-muted, #4c6a72);
   margin-top: 10px;
   margin-bottom: 2px;
 }
@@ -304,7 +374,7 @@ function onLoginPinInput(e) {
 .form-input {
   width: 100%;
   padding: 12px 14px;
-  border: 1.5px solid #e2e8f0;
+  border: 1.5px solid #d6e6ea;
   border-radius: 10px;
   font-size: 16px;
   outline: none;
@@ -332,17 +402,6 @@ function onLoginPinInput(e) {
   font-size: 15px;
 }
 
-.auth-skip {
-  margin-top: 20px;
-  background: none;
-  border: none;
-  color: var(--text-muted, #64748b);
-  font-size: 13px;
-  cursor: pointer;
-  text-decoration: underline;
-  padding: 4px;
-}
-
 /* 登録完了 */
 .reg-success {
   width: 100%;
@@ -358,7 +417,7 @@ function onLoginPinInput(e) {
 .reg-success-msg {
   font-size: 16px;
   font-weight: 600;
-  color: var(--text-primary, #1e293b);
+  color: var(--text-primary, #12303a);
   margin: 0 0 16px;
 }
 
@@ -393,4 +452,32 @@ function onLoginPinInput(e) {
   margin-top: 8px;
   line-height: 1.5;
 }
+
+/* ── デスクトップ（>= 1024px）──
+   カード自体はモバイルで既に成立しているので、幅と余白を少し足し、
+   マウス/キーボード操作の手応え（hover・フォーカスリング）だけ補う。 */
+@media (min-width: 1024px) {
+  .auth-page {
+    background:
+      radial-gradient(1100px 520px at 50% -10%, var(--primary-weak) 0%, transparent 62%),
+      var(--bg-secondary, #f6fafb);
+    padding: 40px;
+  }
+
+  .auth-card {
+    max-width: 448px;
+    padding: 38px 34px;
+    border: 1px solid var(--border);
+    box-shadow: 0 18px 48px rgba(15, 23, 42, 0.09);
+  }
+
+  .auth-tab:hover:not(.active) { color: var(--text); }
+
+  .auth-page button:focus-visible,
+  .auth-page input:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+  }
+}
+.form-hint { margin: 4px 0 0; font-size: 11.5px; color: var(--text-muted); line-height: 1.5; }
 </style>

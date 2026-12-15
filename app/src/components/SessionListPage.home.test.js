@@ -1,0 +1,525 @@
+// ホーム（画面の再設計「表がホーム」・proposals.md 2026-09-30）。
+// 起動したら品目・在庫の表。上の段は 中断中の帯 → 今日の帯 → 操作ボタン（棚卸・発注・入出庫）。
+// 下部ナビは 在庫／履歴／管理。確認はブラウザの confirm ではなく下から出るシートで訊く。
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { createApp, nextTick } from 'vue'
+
+vi.mock('../utils/api.js', () => ({
+  HTTP_BASE: 'https://worker.test',
+  apiFetch: vi.fn(async () => ({})),
+  setAuthInvalidatedHandler: vi.fn(),
+}))
+let sessionList = []
+let discardedList = []
+let restoreImpl = async () => ({ ok: false })
+const createSession = vi.fn(async (type) => ({ id: type === 'order' ? 'ord-new' : 'stk-new', type: type ?? 'stock', status: 'active', startedAt: new Date().toISOString() }))
+const deleteSession = vi.fn(async () => ({}))
+vi.mock('../composables/useAuth.js', () => ({
+  pinUpgrade: { value: null }, pinUpgradeOverdue: { value: false }, pinProblem: () => '', changeOwnerPin: vi.fn(),
+  can: () => true, canSeeMoney: { value: true }, canSeeReport: { value: true }, denyMessage: p => p, staffNames: { value: [] }, loadStaffNames: async () => [],
+  getSessions:     vi.fn(async () => sessionList),
+  createSession:   (...a) => createSession(...a),
+  deleteSession:   (...a) => deleteSession(...a),
+  updateSession:   vi.fn(),
+  getDiscardedSessions: vi.fn(async () => discardedList),
+  restoreSession:  (...a) => restoreImpl(...a),
+  logout:          vi.fn(),
+  isAuthenticated: { value: true },
+  isAdmin:         { value: true },
+  currentStaff:    { value: null }, ownerName: { value: '無才' }, storeName: { value: '本店' }, updateStoreName: vi.fn(), updateOwnerName: vi.fn(),
+  ROLE_LABELS:     { owner: 'オーナー', admin: '管理者', shain: '社員', arbeit: 'アルバイト' },
+  listStaff: vi.fn(async () => ({ staff: [], invites: [] })), createStaffInvite: vi.fn(), revokeStaffInvite: vi.fn(), staffAction: vi.fn(),
+  storeName:       { value: 'テスト店' },
+}))
+vi.mock('../composables/useSync.js', () => ({ fetchRoomStatus: vi.fn(async () => null) }))
+
+const now = new Date()
+const iso = d => d.toISOString()
+const DONE_TODAY = { id: 'today', type: 'stock', status: 'completed', startedAt: iso(new Date(now - 3600_000)), endedAt: iso(now) }
+const ACTIVE_STOCK = { id: 's1', type: 'stock', status: 'active', startedAt: iso(new Date(now - 600_000)), itemCount: 12 }
+const ACTIVE_ORDER = { id: 'o1', type: 'order', status: 'active', startedAt: iso(new Date(now - 600_000)), itemCount: 3 }
+
+let app = null, host = null, events
+async function mountPage({ items = true, props = {} } = {}) {
+  const { useConfig } = await import('../composables/useConfig.js')
+  const cfg = useConfig()
+  cfg.setEmptyList()
+  if (items) { cfg.addItem('トマト', 100, '野菜', '個'); cfg.addItem('豚バラ', 800, '肉', 'kg') }
+  const { default: Page } = await import('./SessionListPage.vue')
+  host = document.createElement('div')
+  document.body.appendChild(host)
+  events = []
+  const on = name => (...a) => events.push([name, ...a])
+  app = createApp(Page, {
+    onStartSession: on('startSession'), onResumeSession: on('resumeSession'), onCalendarShown: on('calendarShown'),
+    onDeleteSession: on('deleteSession'), onNoOpenStock: on('noOpenStock'), onOpenMaster: on('openMaster'), onOpenMovement: on('openMovement'),
+    onStartPractice: on('startPractice'), onOpenFeedback: on('openFeedback'), onViewSession: on('viewSession'),
+    ...props,
+  })
+  app.mount(host)
+  for (let i = 0; i < 6; i++) await nextTick()
+  return host
+}
+// レポート・スタッフは開いたときに読む（defineAsyncComponent・PERF-01）。読み込みが済むまで待つ
+const tick = async (n = 4) => { for (let i = 0; i < n; i++) { await vi.dynamicImportSettled(); await nextTick() } }
+async function click(el) { el.dispatchEvent(new MouseEvent('click', { bubbles: true })); await tick() }
+const btn = (root, label) => [...root.querySelectorAll('button')].find(b => b.textContent.includes(label))
+const sheet = () => host.querySelector('.sh')
+// 棚卸・発注の開始はホームのショートカットだけ（在庫タブには置かない・User決定 2026-10-10）
+const shortcut = label => [...host.querySelectorAll('.ht-grid .ht-sc')].find(b => b.querySelector('b')?.textContent === label)
+// 下のタブはやめた（User決定 2026-11-28）。業務・在庫はメニューから重ねて開き、「‹ ホーム」で戻る
+const sub = name => [...host.querySelectorAll('section.sub')].find(x => x.getAttribute('aria-label') === name && x.style.display !== 'none') ?? null
+const openSub = name => click(name === '業務' ? host.querySelector('.ht-fab.cal[aria-label="カレンダーを開く"]') : shortcut(name))
+const backHome = () => click([...host.querySelectorAll('section.sub')].find(x => x.style.display !== 'none').querySelector('.sub-back'))
+async function backHomeDone() { await backHome(); await new Promise(r => setTimeout(r, 260)); for (let i = 0; i < 4; i++) await nextTick() }
+
+beforeEach(() => {
+  localStorage.clear(); localStorage.setItem('_journal_view_v1', 'list'); sessionStorage.clear()
+  vi.resetModules()
+  sessionList = []
+  createSession.mockClear(); deleteSession.mockClear()
+})
+afterEach(() => { app?.unmount(); host?.remove(); app = null; host = null; vi.restoreAllMocks() })
+
+describe('ホームの骨組み', () => {
+  it('ルーティンがあるときだけ、実施の表（1マス＝1回分）を出す（User 2026-12-07）', async () => {
+    const { localDateKey } = await import('../utils/localDate.js')
+    const today = localDateKey()
+    const y = new Date(); y.setDate(y.getDate() - 1)
+    const yd = localDateKey(y)
+    localStorage.setItem('inventory_checklists_v1', JSON.stringify({
+      lists: [
+        { id: 'c1', name: '開店チェック', items: [], repeat: 'daily', startDate: '2026-01-01', dueTimes: [] },
+        { id: 'c2', name: '一度だけ', items: [], repeat: 'none', startDate: today, dueTimes: [] },
+      ],
+      runs: { [`c1|${yd}|`]: { checklistId: 'c1', date: yd, slot: '', marks: { _: { s: 'done' } } } },
+    }))
+    await mountPage()
+    const box = host.querySelector('.ht-box.rt')
+    expect(box).not.toBeNull()
+    expect(box.textContent).toContain('開店チェック')
+    expect(box.textContent, '繰り返さない表は入れない').not.toContain('一度だけ')
+    const cells = box.querySelectorAll('.ht-hm i')
+    expect(cells.length).toBe(14)
+    expect(cells[13].className).toBe('open')
+    expect(cells[12].className).toBe('done')
+    expect(box.textContent).toContain('1/13')
+  }, 15000)
+
+  it('在庫は表だけ（並び替えはホームの「品目整理」・棚卸・発注の開始はホームだけ）・下のタブは無い', async () => {
+    await mountPage()
+    expect(host.querySelector('.sp .inventory-table, .sp table')).not.toBeNull()
+    expect(host.querySelector('.sp .act')).toBeNull()
+    expect(host.querySelector('.home-top .sc')).toBeNull()
+    expect(shortcut('品目整理')).toBeTruthy()
+    expect(shortcut('棚卸')).toBeTruthy()
+    expect(shortcut('発注')).toBeTruthy()
+    expect(host.querySelector('.bnav')).toBeNull()   // 下のタブはやめた。業務・在庫はメニューから（User決定 2026-11-28）
+    expect(host.querySelector('.ht-box.rt'), 'ルーティンが無ければ実施の表は出さない（2026-12-07）').toBeNull()
+    expect(shortcut('業務'), '業務はメニューに置かない（ホームのカレンダーのボタンから・2026-12-06）').toBeUndefined()
+    expect(host.querySelector('.ht-fab.cal[aria-label="カレンダーを開く"]')).toBeTruthy()
+    expect(shortcut('品目・在庫')).toBeTruthy()
+  }, 20_000)   // ファイルの最初のテストで、全件を並べて走らせると読み込みに5秒を超えることがある
+
+  it('品目が無ければ（サンプルのままでも）表と操作ボタンの代わりに登録の入口', async () => {
+    const { useConfig } = await import('../composables/useConfig.js')
+    useConfig().resetToDefault?.()
+    await mountPage({ items: false })
+    expect(host.textContent).toContain('最初の品目を追加')
+    expect(host.querySelector('.home-top .sc')).toBeNull()
+  })
+
+  it('アプリに戻ってきたときの一覧の読み直しでは、タブを作り直さない（入力途中のシートが消えない・User報告 2026-11-28）', async () => {
+    await mountPage()
+    await openSub('業務')
+    const jp = host.querySelector('.jp')
+    expect(jp).not.toBeNull()
+    const A = await import('../composables/useAuth.js')
+    let resolve
+    A.getSessions.mockImplementationOnce(() => new Promise(r => { resolve = r }))
+    Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true })
+    document.dispatchEvent(new Event('visibilitychange'))
+    for (let i = 0; i < 4; i++) await nextTick()
+    expect(host.querySelector('.jp')).toBe(jp)          // 読んでいる間も同じ画面のまま（読み込み中にしない）
+    resolve([]); for (let i = 0; i < 4; i++) await nextTick()
+    expect(host.querySelector('.jp')).toBe(jp)
+  })
+
+  it('業務はホームのタブ（お店のカレンダー）。レポート・設定はショートカットから重ねて開く（User決定 2026-11-27）', async () => {
+    await mountPage()
+    // 日誌＝お店のカレンダー（2026-10-25）。開いたら記録を取り込み直す
+    await openSub('業務')
+    expect(host.querySelector('.jp')).not.toBeNull()
+    expect(host.querySelector('.jp .jm')).not.toBeNull()
+    expect(events).toContainEqual(['calendarShown'])
+    // レポート＝在庫分析。ホームのショートカットから重ねて開き、戻るで閉じる。履歴カレンダーの入口はもう無い
+    await backHomeDone()
+    await click(shortcut('レポート'))
+    expect(host.querySelector('.rt-hist')).toBeNull()
+    expect(host.querySelector('.dash-overlay')).not.toBeNull()
+    expect(host.querySelector('.dash-title').textContent).toContain('レポート')
+    expect(host.querySelector('.dash-overlay').textContent).not.toContain('直近の棚卸')   // 詳細で見られる情報は出さない
+    await click(btn(host.querySelector('.dash-header'), '戻る'))
+    expect(host.querySelector('.dash-overlay')).toBeNull()
+    // 設定＝データ管理を統合（発注の設定・各種設定など）。ホームのショートカットから重ねて開く
+    await click(shortcut('設定'))
+    expect(host.querySelector('.stp .mp.embedded')).not.toBeNull()
+    expect(host.querySelector('.stp-t').textContent).toBe('設定')
+    expect(host.querySelector('.mp-header')).toBeNull()
+    // 「各種設定」の中身を直接並べる（2026-10-16）
+    for (const label of ['発注日・締切', '発注点', '通知', 'カレンダーの天気', '表示の不具合をリセット', 'フィードバック', 'アプリ情報']) {
+      expect(host.querySelector('.mp').textContent).toContain(label)
+    }
+    expect(host.querySelector('.mp').textContent).not.toContain('各種設定')
+    // 業務: ルーティンの一覧とチェック表は設定に（業務管理の見出しから移した・User決定 2026-11-07）
+    await click([...host.querySelectorAll('.mp .sl-it')].find(b => b.textContent.includes('定期')))
+    expect(document.body.querySelector('.cp')).not.toBeNull()
+    await click(btn(document.body.querySelector('.cp'), '戻る'))
+    await click([...host.querySelectorAll('.mp .sl-it')].find(b => b.textContent.includes('チェック表')))
+    expect(document.body.querySelector('.ct')).not.toBeNull()
+    await click(document.body.querySelector('.ct [aria-label="もどる"]'))
+    // 入出庫の記録・記録の確認は置かない（User 2026-10-04。入出庫は品目シートでその場で）。練習モードも置かない
+    expect(host.querySelector('.manage').textContent).not.toContain('入出庫の記録')
+    expect(host.querySelector('.manage').textContent).not.toContain('記録の確認')
+    expect(host.querySelector('.manage').textContent).not.toContain('仕入れ')
+    expect(host.querySelector('.manage').textContent).not.toContain('練習')
+  })
+
+  it('設定から発注基準・発注日の設定を開ける', async () => {
+    await mountPage()
+    await click(shortcut('設定'))
+    await click(btn(host.querySelector('.manage'), '発注点'))
+    expect(document.body.querySelector('.ob-sheet')).not.toBeNull()
+  })
+})
+
+describe('棚卸を始める', () => {
+  it('開始シートで「ひとりで／みんなで」を選ぶ。みんなでは招待する印を付けて開始する', async () => {
+    await mountPage()
+    await click(shortcut('棚卸'))
+    expect(sheet().textContent).toContain('棚卸を始める')
+    await click(btn(sheet(), '招待して始める'))
+    expect(events).toContainEqual(['startSession', expect.objectContaining({ id: 'stk-new' }), 'stock', { room: true }])
+  })
+
+  it('同じ日の2回目は、ブラウザの確認ではなくシートで「続きから／新しく」を訊く', async () => {
+    sessionList = [DONE_TODAY]
+    await mountPage()
+    const spy = vi.spyOn(window, 'confirm')
+    await click(shortcut('棚卸'))
+    await click(btn(sheet(), 'ひとりで始める'))
+    expect(spy).not.toHaveBeenCalled()
+    expect(createSession).not.toHaveBeenCalled()
+    expect(sheet().textContent).toContain('今日はもう棚卸をしています')
+    await click(btn(sheet(), '続きから開く'))
+    expect(events).toContainEqual(['resumeSession', DONE_TODAY])
+  })
+
+  it('同じ日でも「別の棚卸として新しく始める」を選べば新しく作る', async () => {
+    sessionList = [DONE_TODAY]
+    await mountPage()
+    await click(shortcut('棚卸'))
+    await click(btn(sheet(), 'ひとりで始める'))
+    await click(btn(sheet(), '別の棚卸として新しく始める'))
+    expect(events).toContainEqual(['startSession', expect.objectContaining({ id: 'stk-new' }), 'stock', { room: false }])
+  })
+
+  it('開始シートに「練習してみる」は出さない', async () => {
+    await mountPage()
+    await click(shortcut('棚卸'))
+    expect(btn(sheet(), '練習')).toBeUndefined()
+  })
+})
+
+describe('発注を始める', () => {
+  it('開始シートで「記録のみ（仕入先へ送信しない）」を一度はっきり言う', async () => {
+    await mountPage()
+    await click(shortcut('発注'))
+    expect(sheet().textContent).toContain('仕入先へは送信されません')
+    await click(btn(sheet(), 'ひとりで始める'))
+    expect(createSession).toHaveBeenCalledWith('order')
+    expect(events).toContainEqual(['startSession', expect.objectContaining({ id: 'ord-new' }), 'order', { room: false }])
+  })
+})
+
+describe('中断中のセッションと破棄', () => {
+  it('中断中は帯を出さず、ホームの棚卸・発注が「中断中」になり、押すと再開する', async () => {
+    sessionList = [ACTIVE_STOCK, ACTIVE_ORDER]
+    await mountPage()
+    expect(host.querySelector('.strip')).toBeNull()
+    const stock = shortcut('棚卸')
+    expect(stock.querySelector('.ht-bd').textContent).toBe('中断中')   // だれもルームにいない
+    expect(stock.querySelector('.ht-spin')).toBeNull()
+    expect(shortcut('発注').textContent).toContain('中断中')
+    expect(host.querySelector('.lc')).toBeNull()   // 進行中の大きなカードは出さない（User決定 2026-10-27）
+    await click(stock)
+    expect(events).toContainEqual(['resumeSession', ACTIVE_STOCK])
+  })
+
+  it('棚卸の画面の ☰ から破棄してホームへ戻ると、件数を見せて確認する（ブラウザの確認は出さない）', async () => {
+    sessionList = [ACTIVE_STOCK]
+    const { pendingDiscardId } = await import('../composables/appMenuState.js')
+    pendingDiscardId.value = 's1'
+    const spy = vi.spyOn(window, 'confirm')
+    await mountPage()
+    expect(sheet().textContent).toContain('この棚卸を破棄しますか？')
+    expect(sheet().textContent).toContain('12品目')
+    expect(sheet().textContent).toContain('「棚卸」のボタンから元に戻して始められます')
+    await click(btn(sheet(), '破棄する'))
+    expect(spy).not.toHaveBeenCalled()
+    expect(deleteSession).toHaveBeenCalledWith('s1', expect.anything())
+    expect(events).toContainEqual(['deleteSession', 's1'])
+  })
+
+  it('破棄すると、その棚卸の最中に手で足した品目も消える。元に戻すと戻る（User決定 2026-10-27）', async () => {
+    const { useConfig, setItemAddSession } = await import('../composables/useConfig.js')
+    const { config, addItem } = useConfig()
+    sessionList = [ACTIVE_STOCK]
+    const { pendingDiscardId } = await import('../composables/appMenuState.js')
+    pendingDiscardId.value = 's1'
+    await mountPage()
+    setItemAddSession('s1'); addItem('破棄テストの品目'); setItemAddSession(null)
+    addItem('前からの品目')
+    await click(btn(sheet(), '破棄する'))
+    expect(config.order).toContain('前からの品目')
+    expect(config.order).not.toContain('破棄テストの品目')
+    app.unmount(); host.remove(); app = null
+    sessionList = []
+    discardedList = [{ id: 's1', type: 'stock', itemCount: 3, startedAt: new Date().toISOString(), restorableUntil: new Date(Date.now() + 3600_000).toISOString() }]
+    restoreImpl = async (id) => ({ ok: true, session: { id, type: 'stock', status: 'active', startedAt: new Date().toISOString() }, payload: {} })
+    await mountPage(); for (let i = 0; i < 8; i++) await nextTick()
+    await click(shortcut('棚卸'))
+    discardedList = []
+    await click(btn(sheet(), '↩︎')); for (let i = 0; i < 8; i++) await nextTick()
+    expect(config.order).toContain('破棄テストの品目')
+    restoreImpl = async () => ({ ok: false })
+  })
+
+  it('破棄の確認で「やめる」なら何もしない', async () => {
+    sessionList = [ACTIVE_ORDER]
+    const { pendingDiscardId } = await import('../composables/appMenuState.js')
+    pendingDiscardId.value = 'o1'
+    await mountPage()
+    expect(sheet().textContent).toContain('この発注を破棄しますか？')
+    await click(btn(sheet(), 'やめる'))
+    expect(deleteSession).not.toHaveBeenCalled()
+    expect(sheet()).toBeNull()
+  })
+})
+
+describe('破棄したセッション（24時間は元に戻せる）', () => {
+  const later = new Date(Date.now() + 3600_000 * 16 + 60_000).toISOString()
+  const d = (id, type = 'stock') => ({ id, type, itemCount: 3, startedAt: new Date().toISOString(), restorableUntil: later })
+  const flushAll = async () => { for (let i = 0; i < 8; i++) await nextTick() }
+
+  it('ホームの上には出さず、棚卸のボタンの開始シートから元に戻して始める（残り時間つき）', async () => {
+    discardedList = [d('a'), d('b', 'order')]
+    restoreImpl = async (id) => ({ ok: true, session: { id, type: 'stock', status: 'active', startedAt: new Date().toISOString() }, payload: {} })
+    await mountPage(); await flushAll()
+    expect(host.querySelector('.strip')).toBeNull()
+    await click(shortcut('棚卸'))
+    const b = btn(sheet(), '↩︎')
+    expect(b.textContent).toContain('破棄した棚卸を元に戻して始める（あと16時間）')
+    expect(sheet().textContent).not.toContain('破棄した発注')
+    discardedList = []
+    await click(b); await flushAll()
+    expect(events).toContainEqual(['resumeSession', expect.objectContaining({ id: 'a' })])
+    restoreImpl = async () => ({ ok: false })
+  })
+
+  it('続きのある棚卸がサーバーに無ければ、手元に残った途中の数を捨てさせる（User報告 2026-10-27）', async () => {
+    sessionList = []
+    await mountPage(); await flushAll()
+    expect(events).toContainEqual(['noOpenStock'])
+    app.unmount(); host.remove(); app = null
+    sessionList = [ACTIVE_STOCK]
+    await mountPage(); await flushAll()
+    expect(events).not.toContainEqual(['noOpenStock'])
+  })
+
+  it('破棄した発注は発注の開始シートに出る', async () => {
+    discardedList = [d('b', 'order')]
+    await mountPage(); await flushAll()
+    await click(shortcut('発注'))
+    expect(sheet().textContent).toContain('破棄した発注を元に戻して始める')
+    discardedList = []
+  })
+})
+
+describe('レポート（整理後）', () => {
+  it('金額なしの黄色い注意は出さず、分析の月の棚卸から詳細へ行ける', async () => {
+    const { STORAGE_KEYS } = await import('../utils/storageKeys.js')
+    localStorage.setItem(STORAGE_KEYS.history, JSON.stringify({
+      s1: { sessionId: 's1', date: '2026-09-30', savedAt: '2026-09-30T10:00:00Z', items: [{ item: 'トマト', qty: 3, unit: '個' }] },
+    }))
+    sessionList = [{ id: 's1', type: 'stock', status: 'completed', startedAt: '2026-09-30T05:00:00Z', endedAt: '2026-09-30T10:00:00Z' }]
+    await mountPage()
+    await click(shortcut('レポート'))
+    expect(host.querySelector('.dash-warn')).toBeNull()
+    await click(host.querySelector('.dash-open'))
+    expect(events.find(e => e[0] === 'viewSession')?.[1]?.id).toBe('s1')
+    sessionList = []
+  })
+})
+
+describe('トップ（ホーム）とやること（User決定 2026-10-07）', () => {
+  it('本日の状況: カードを押すとホームの上に詳細の画面。一覧へのリンクは無く、＋とカレンダーのボタン（User 2026-12-06）', async () => {
+    const T = await import('../composables/useTasks.js')
+    const { localDateKey } = await import('../utils/localDate.js')
+    const t = T.addTask(localDateKey(), '揚げ油の交換', null, '23:58')
+    await mountPage()
+    expect(host.querySelector('.hn'), '店の今のカードは無い').toBeNull()
+    expect(host.querySelector('.ht-bh-go, .ht-bh-all'), '一覧・カレンダーのリンクは無い').toBeNull()
+    expect(host.querySelector('.ht-fab.add[aria-label="業務を追加"]')).not.toBeNull()
+    await click(host.querySelector(`.ht-card[data-key="${t.id}"] .ht-nm`))
+    expect(sub('業務'), '業務の一覧は通らない').toBeNull()
+    const td = document.body.querySelector('.td.pt-page')
+    expect(td, 'その業務の詳細').not.toBeNull()
+    expect(td.textContent).toContain('揚げ油の交換')
+    await click(td.querySelector('.td-back'))
+    expect(document.body.querySelector('.td.pt-page')).toBeNull()
+    await click(host.querySelector('.ht-fab.add'))
+    expect(document.body.querySelector('.ta'), '＋で追加の画面').not.toBeNull()
+  })
+  it('1件1行: ○でその場で済み・元に戻せる。上の「残り n件」の見出しは無い（User 2026-12-06）', async () => {
+    const T = await import('../composables/useTasks.js')
+    const { localDateKey } = await import('../utils/localDate.js')
+    const a = T.addTask(localDateKey(), '野菜の検品', null, '23:50')
+    T.addTask(localDateKey(), 'ランチの仕込み', null, '23:55')
+    await mountPage()
+    const today = host.querySelector('.ht-today')
+    expect(today.querySelector('.ht-sw'), '見せ方の切り替えは無い').toBeNull()
+    expect(today.querySelector('.ht-bh, .ht-pr'), '残りの数・輪の見出しは無い').toBeNull()
+    expect(today.querySelector('.ht-now')).not.toBeNull()                                // 今の時刻の線
+    await click(today.querySelector(`.ht-card[data-key="${a.id}"] .ht-ck`))
+    expect(T.aliveTasks.value.find(x => x.id === a.id).doneAt).toBeTruthy()
+    expect(host.querySelector(`.ht-card[data-key="${a.id}"]`)).toBeNull()
+    await click(btn(host.querySelector('.ht-undo'), '元に戻す'))
+    expect(T.aliveTasks.value.find(x => x.id === a.id).doneAt).toBeNull()
+  })
+  it('サーバーの一覧を取り込めたら、はじめにやること（導線を決める）を管理者向けに自動で登録する（User決定 2026-11-29）', async () => {
+    const api = await import('../utils/api.js')
+    api.apiFetch.mockImplementation(async path => (String(path).endsWith('/tasks') ? [] : {}))
+    const { shopCode } = await import('../composables/useStore.js')
+    shopCode.value = 'T1'
+    const T = await import('../composables/useTasks.js')
+    await mountPage()
+    await tick(6)
+    const t = T.aliveTasks.value.find(x => x.id === 'auto_T1_route')
+    expect(t?.text).toBe('棚卸の導線を決める')
+    expect(t.visibility).toBe('admins')
+    expect(T.aliveTasks.value.some(x => x.id === 'auto_T1_items'), '品目はあるので出さない').toBe(false)
+    expect(host.querySelector('.ht-box.ap').textContent, '「アプリから」の欄に出す（User 2026-12-07）').toContain('棚卸の導線を決める')
+    expect(host.querySelector('.ht-box.td').textContent, '今日のやることには混ぜない').not.toContain('棚卸の導線を決める')
+    expect(api.apiFetch.mock.calls.some(([path, o]) => /\/tasks/.test(path) && o?.method && String(o.body).includes('auto_T1_route'))).toBe(true)
+    shopCode.value = ''
+    api.apiFetch.mockImplementation(async () => ({}))
+  })
+  it('メニューの「履歴」: カレンダーをやめて一覧。棚卸・発注／入出庫／済んだ業務／削除した業務を切り替え、色のタグ。削除した業務は戻せる（User 2026-12-02）', async () => {
+    const M = await import('../composables/useMovements.js')
+    const T = await import('../composables/useTasks.js')
+    const { localDateKey } = await import('../utils/localDate.js')
+    M.useMovements().saveMovement({ type: 'in', date: localDateKey(), lines: [{ item: 'トマト', qty: 5, unit: '個' }] })
+    const t = T.addTask(localDateKey(), 'ゴミ出し')
+    T.removeTask(t.id)
+    await mountPage()
+    await click(shortcut('履歴'))
+    const hh = host.querySelector('.hh')
+    expect(hh).not.toBeNull()
+    expect([...hh.querySelectorAll('.hh-seg button')].map(b => b.textContent)).toEqual(['棚卸', '入出庫', '済んだ', '削除', '変更'])   // 5つでも見切れない短い名前
+    expect([...hh.querySelectorAll('.hh-seg button')].map(b => b.getAttribute('aria-label') || b.textContent)).toEqual(['棚卸・発注', '入出庫', '済んだ業務', '削除した業務', '変更'])
+    expect(hh.querySelector('.hcp')).toBeNull()                        // カレンダーはやめた
+    expect(events).toContainEqual(['calendarShown'])                  // 開いたら記録を取り込み直す
+    await click(btn(hh.querySelector('.hh-seg'), '入出庫'))
+    const moves = hh.querySelector('.hh-pane[data-k="moves"]')
+    expect(moves.hasAttribute('inert')).toBe(false)
+    expect(moves.querySelector('.hh-day h3').textContent).toContain('今日')
+    expect(moves.querySelector('.hh-list').textContent).toContain('トマト')
+    expect(moves.querySelector('.hh-list .ktag.in').textContent).toBe('入庫')   // 種類の色のタグ
+    await click(btn(hh.querySelector('.hh-seg'), '済んだ'))
+    expect(hh.querySelector('.dh.embedded')).not.toBeNull()
+    await click(btn(hh.querySelector('.hh-seg'), '削除'))
+    const row = hh.querySelector(`.hh-gone[data-id="${t.id}"]`)
+    expect(row.textContent).toContain('ゴミ出し')
+    expect(row.querySelector('.ktag.task')).not.toBeNull()
+    await click(btn(row, '元に戻す'))
+    expect(T.aliveTasks.value.some(x => x.id === t.id)).toBe(true)
+    await click(btn(hh.querySelector('.hh-h'), '戻る'))
+    expect(host.querySelector('.hh')).toBeNull()
+  })
+  it('履歴は横に払っても種類が変わる（5つの面が横につながる・D-066）', async () => {
+    await mountPage()
+    await click(shortcut('履歴'))
+    const hh = host.querySelector('.hh')
+    const track = hh.querySelector('.hh-body')
+    expect([...track.querySelectorAll('.hh-pane')].map(p => p.dataset.k)).toEqual(['stock', 'moves', 'done', 'deleted', 'changes'])
+    Object.defineProperty(track, 'clientWidth', { configurable: true, value: 360 })
+    track.scrollLeft = 360 * 2
+    track.dispatchEvent(new Event('scroll'))
+    await new Promise(r => setTimeout(r, 120))
+    await nextTick()
+    expect(hh.querySelector('.hh-seg button.on').textContent).toBe('済んだ')
+    expect(hh.querySelector('.hh-pane[data-k="done"]').hasAttribute('inert')).toBe(false)
+    expect(hh.querySelector('.hh-pane[data-k="stock"]').hasAttribute('inert')).toBe(true)
+    expect(hh.querySelector('.dh.embedded')).not.toBeNull()
+  })
+  it('欄はイベント・今日のやること・進行中に分ける（User 2026-11-29）', async () => {
+    const T = await import('../composables/useTasks.js')
+    const { localDateKey } = await import('../utils/localDate.js')
+    const a = T.addTask(localDateKey(), '野菜の検品', null, '23:50')
+    T.addTask(localDateKey(), '製氷機の修理', null, null, { progress: 'doing' })
+    await mountPage()
+    const today = host.querySelector('.ht-today')
+    expect([...today.querySelectorAll('.ht-bxh b')].map(x => x.textContent)).toEqual(['今日のやること', '進行中'])
+    expect(today.querySelector(`.ht-card[data-key="${a.id}"] .ht-nm`).textContent).toContain('野菜の検品')
+  })
+  it('進行中も ○ で済みにできる。子タスクが残っていれば確かめる（User 2026-12-07）', async () => {
+    const T = await import('../composables/useTasks.js')
+    const C = await import('../composables/askConfirm.js')
+    const { localDateKey } = await import('../utils/localDate.js')
+    const p = T.addTask(localDateKey(), '製氷機の修理', null, null, { progress: 'doing', steps: [{ id: 's1', text: '業者に電話', done: false }] })
+    await mountPage()
+    const ck = () => host.querySelector(`.ht-box.pg .ht-card[data-key="${p.id}"] .ht-ck`)
+    expect(ck().getAttribute('aria-label')).toBe('製氷機の修理を済みにする')
+    await click(ck())
+    expect(C.confirmState.value?.title).toBe('子タスクが終わっていません')
+    C.answerConfirm(false); await tick()
+    expect(T.taskById(p.id).doneAt).toBeFalsy()
+    await click(ck())
+    C.answerConfirm(true); await tick(6)
+    expect(T.taskById(p.id).doneAt).toBeTruthy()
+    expect(host.querySelector('.ht-box.pg')).toBeNull()
+    await click(btn(host, '元に戻す'))
+    expect(T.taskById(p.id).doneAt, '元に戻すで進行中へ').toBeFalsy()
+  })
+  it('開くとトップ。期限切れは過ぎたタスクに。カレンダーのボタンで業務へ。ショートカットで各タブへ', async () => {
+    const T = await import('../composables/useTasks.js')
+    const { localDateKey } = await import('../utils/localDate.js')
+    T.addTask('2000-01-02', '製氷機のフィルター交換')
+    T.addTask(localDateKey(), '野菜の検品', null, '11:00')
+    await mountPage()
+    expect(host.querySelector('.ht')).not.toBeNull()
+    expect(host.querySelector('.home-head')).toBeNull()          // トップは自前の見出し
+    const today = host.querySelector('.ht-today')
+    expect(today.textContent).toContain('日遅れ')        // 期限切れは「◯日遅れ」の札（2026-11-12）
+    expect(today.textContent).toContain('野菜の検品')
+    // 期限切れは「過ぎたタスク」の欄に（User 2026-12-06）。カレンダーのボタンで業務のカレンダー
+    expect(today.querySelector('.ht-box.ps').textContent).toContain('製氷機のフィルター交換')
+    expect(today.querySelector('.ht-box.td').textContent).not.toContain('製氷機のフィルター交換')
+    await click(host.querySelector('.ht-fab.cal'))
+    expect(sub('業務')).not.toBeNull()
+    await backHomeDone()
+    // メニュー: 業務・在庫（以前の下のタブ）を先頭に。レポート・設定もここから（User決定 2026-11-27・11-28）
+    const sc = [...host.querySelectorAll('.ht-sc')]
+    // 管理者（ここではオーナー）には「スタッフ」も（管理から移した・2026-10-14）
+    expect(sc.map(b => b.querySelector('b').textContent)).toEqual(['品目・在庫', '棚卸', '発注', '品目整理', 'スタッフ', '帳票', '取り込み', 'レポート', '履歴', '設定', 'LINE bot', 'HACCP'])   // 履歴（2026-11-29）。LINE bot・HACCP は仮（グレー・押せない・2026-11-30）
+    expect(sc.slice(-2).every(b => b.disabled && b.classList.contains('soon'))).toBe(true)
+    // 見出しは出さない。2画面は上のタブ（本日の状況｜メニュー）と横に払うで切り替える（D-066）
+    expect(host.querySelector('.ht-sec')).toBeNull()
+    expect([...host.querySelectorAll('.ht-modes [role="tab"]')].map(b => b.textContent)).toEqual(['本日の状況', 'メニュー'])
+    expect(host.querySelector('.ht-sc small')).toBeNull()   // 説明文は出さない（User決定 2026-10-26）
+    await openSub('品目・在庫')
+    expect(sub('品目・在庫')).not.toBeNull()
+    expect(host.querySelector('.manage')?.textContent ?? '').not.toContain('招待・承認')   // 管理には置かない
+  })
+})

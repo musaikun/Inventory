@@ -4,10 +4,25 @@
 //   消費 = 前回在庫 ＋ 期間中の入庫 − 記録済み出庫 − 今回在庫
 //
 // 飲食店は出庫をほぼ記録しないが、発注のたびに在庫を入力すれば消費が1点ずつ取れる。
-// マイナス消費（入庫の記録漏れ・計数ミス）は flagged=true にして統計から除外できる。
+// 記録の抜けは flagged=true にして統計から除外する。2種類ある:
+//   negative       … マイナス消費（入庫の記録漏れ・計数ミス）
+//   missing_inflow … 発注したはず/発注日をまたいだのに入庫が1件も無い区間。
+//                    アプリ外で発注・納品された分が「消費」に化けるのを塞ぐ。
+//                    在庫が減ってさえいればマイナスにならないため、negative だけでは
+//                    通ってしまう（前回10・未記録入庫20・今回5 → 消費5と誤認）。
+//                    過小評価は適正在庫を低くし、欠品につながる。
 // あくまで推定値。棚卸で定期的に基準点をリセットして精度を保つ前提。
 
+import { findLine } from '../utils/lineIndex.js'
+import { utcDateKey } from '../../../shared/dateKey.js'
+
 function _ymd(s) { return (s || '').slice(0, 10) }
+function _countedDay(it) {
+  const ms = Number(it?.at)
+  if (it?.at == null || !Number.isFinite(ms) || ms <= 0) return ''
+  const t = new Date(ms)
+  return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`
+}
 
 /**
  * 品目の在庫観測点を日付昇順で返す。
@@ -18,11 +33,12 @@ function _ymd(s) { return (s || '').slice(0, 10) }
 export function stockObservations(item, snapshots = [], orders = []) {
   const obs = []
   for (const s of snapshots) {
-    const it = (s?.items || []).find(i => i.item === item && i.qty != null)
-    if (it) obs.push({ date: _ymd(s.date), qty: Number(it.qty), src: 'stocktake' })
+    const it = findLine(s?.items, item, i => i.qty != null)
+    // 日をまたいだ棚卸は、品目ごとに数えた日で区切る（行の at・ms。無ければ棚卸日・User決定 2026-11-05）
+    if (it) obs.push({ date: _countedDay(it) || _ymd(s.date), qty: Number(it.qty), src: 'stocktake' })
   }
   for (const o of orders) {
-    const line = (o?.lines || []).find(l => l.item === item && l.stock != null && l.stock !== '')
+    const line = findLine(o?.lines, item, l => l.stock != null && l.stock !== '')
     if (line) obs.push({ date: _ymd(o.date), qty: Number(line.stock), src: 'order' })
   }
   return obs
@@ -35,7 +51,7 @@ function _flowByDate(item, movements, type) {
   const map = {}
   for (const mv of movements || []) {
     if (mv?.type !== type) continue
-    const line = (mv.lines || []).find(l => l.item === item)
+    const line = findLine(mv.lines, item)
     if (!line) continue
     const k = _ymd(mv.date)
     const q = Number(line.qty)
@@ -51,6 +67,31 @@ function _sumBetween(map, afterDate, throughDate) {
   return t
 }
 
+// (afterDate, throughDate] に「発注が起きたはずの日」が含まれるか。
+// 判定材料は2つ。どちらか一方でも当てはまれば「発注があったはず」とみなす。
+//   ・発注レコードがその区間にある（スケジュール未設定の店舗でも効く）
+//   ・発注スケジュールの曜日がその区間に含まれる（アプリ外で発注していても効く）
+function _orderExpectedBetween(afterDate, throughDate, { orders = [], orderDays = [] } = {}) {
+  // 両端は含めない。開始日の発注は前の区間のもの、終端日の発注は納品が次の区間に来るため、
+  // どちらもこの区間の在庫差には効かない（含めると誤検出になる）。
+  for (const o of orders) {
+    const d = _ymd(o?.date)
+    if (d && d > afterDate && d < throughDate) return true
+  }
+  const days = [...new Set((orderDays || []).map(Number))].filter(n => n >= 0 && n <= 6)
+  if (!days.length) return false
+  // 区間の内側が7日ぶんあれば、どの曜日も必ず1回は含まれる
+  if (_daysBetween(afterDate, throughDate) >= 8) return true
+  const cur = new Date(afterDate + 'T00:00:00Z')
+  const end = new Date(throughDate + 'T00:00:00Z')
+  cur.setUTCDate(cur.getUTCDate() + 1)
+  while (cur < end) {
+    if (days.includes(cur.getUTCDay())) return true
+    cur.setUTCDate(cur.getUTCDate() + 1)
+  }
+  return false
+}
+
 function _daysBetween(d1, d2) {
   const a = new Date(d1 + 'T00:00:00Z').getTime()
   const b = new Date(d2 + 'T00:00:00Z').getTime()
@@ -64,7 +105,7 @@ function _round(v) { return Math.round(v * 1000) / 1000 }
  * 連続する在庫観測の間で消費を逆算した区間の配列を返す（古い順）。
  * @returns {Array} [{ fromDate, toDate, days, fromQty, toQty, inflow, outflow, consumed, perDay, flagged }]
  */
-export function consumptionIntervals(item, { snapshots = [], orders = [], movements = [] } = {}) {
+export function consumptionIntervals(item, { snapshots = [], orders = [], movements = [], orderDays = [] } = {}) {
   const obs = stockObservations(item, snapshots, orders)
   if (obs.length < 2) return []
   const inMap  = _flowByDate(item, movements, 'in')
@@ -77,12 +118,18 @@ export function consumptionIntervals(item, { snapshots = [], orders = [], moveme
     const outflow = _round(_sumBetween(outMap, p.date, c.date))
     const consumed = _round(p.qty + inflow - outflow - c.qty)
     const days = _daysBetween(p.date, c.date)
+    // 発注があったはずなのに入庫が1件も無い区間は、記録外の納品ぶんが消費に化けている。
+    // 在庫が減っていればマイナスにならず素通りするので、ここで明示的に落とす。
+    const missingInflow = inflow === 0 &&
+      _orderExpectedBetween(p.date, c.date, { orders, orderDays })
+    const flagReason = consumed < 0 ? 'negative' : (missingInflow ? 'missing_inflow' : null)
     out.push({
       fromDate: p.date, toDate: c.date, days,
       fromQty: p.qty, toQty: c.qty, inflow, outflow,
       consumed,
       perDay: days > 0 ? _round(consumed / days) : null,
-      flagged: consumed < 0,            // マイナス消費＝入庫漏れ・計数ミスの疑い
+      flagged: flagReason != null,
+      flagReason,
     })
   }
   return out
@@ -92,10 +139,10 @@ export function consumptionIntervals(item, { snapshots = [], orders = [], moveme
  * 直近 windowDays 日の平均日消費（マイナス消費区間は除外）。データ不足は null。
  * 出庫の記録が無くても、在庫観測＋入庫から消費を出せるのが肝。
  */
-export function avgDailyConsumption(item, { windowDays = 30, snapshots = [], orders = [], movements = [] } = {}) {
-  const intervals = consumptionIntervals(item, { snapshots, orders, movements })
+export function avgDailyConsumption(item, { windowDays = 30, snapshots = [], orders = [], movements = [], orderDays = [] } = {}) {
+  const intervals = consumptionIntervals(item, { snapshots, orders, movements, orderDays })
   if (!intervals.length) return null
-  const since = new Date(Date.now() - windowDays * 86400000).toISOString().slice(0, 10)
+  const since = utcDateKey(Date.now() - windowDays * 86400000)
   let consumed = 0, days = 0
   for (const iv of intervals) {
     if (iv.flagged) continue
