@@ -33,7 +33,7 @@ const BODY = {
 const FILL = {
   store: A, room: A, history: '2026-08-09', orders: 'o1', movements: 'm1', staff: 'st_0123456789abcdef', invites: 'inv_0123456789abcdef',
   images: '0123456789abcdef0123456789abcdef', ledger: '1', tasks: 't1', checklists: 'c1', runs: '2026-08-09', sessions: UUID, imports: 'b1',
-  'ai-keys': 'aik_0123456789abcdef',
+  'ai-keys': 'aik_0000000000000001',
   'ai-connect': 'oar_0123456789abcdef0123456789abcdef',
 }
 export function samplePath(shape) {
@@ -49,7 +49,7 @@ async function probe(method, path, withToken, shape) {
   // MCP の入口（/mcp）はログインのトークンを通さず、AI 用の鍵（pak_…・migration 0054）で入る
   const tok = shape === '/mcp' ? 'pak_0123456789abcdef' : h.seedToken(A)
   if (shape === '/mcp') {
-    h.sqlite.prepare("INSERT INTO ai_keys (id, shop_code, name, key_hash, scopes_json, created_at) VALUES ('aik_0123456789abcdef', ?, 'AI', ?, '[\"read\"]', ?)")
+    h.sqlite.prepare("INSERT INTO ai_keys (id, shop_code, name, key_hash, scopes_json, created_at) VALUES ('aik_0000000000000001', ?, 'AI', ?, '[\"read\"]', ?)")
       .run(A, await tokenHash(tok), new Date().toISOString())
   }
   const ns = { idFromName: (n) => n, get: () => ({ fetch: async () => new Response('{}') }) }
