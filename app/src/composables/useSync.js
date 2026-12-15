@@ -398,7 +398,7 @@ function _updateParticipants(list, notify = false) {
     }
   }
   // 入室検出 & 名前更新
-  for (const p of list) {
+  for (const p of list.filter(p => typeof p.deviceId === 'string' && !['__proto__', 'constructor', 'prototype'].includes(p.deviceId))) {
     if (notify && !participants[p.deviceId] && p.deviceId !== deviceId) {
       _addSysMsg(`${p.deviceName} が参加しました`)
       _onParticipantJoin?.(p.deviceName)
@@ -638,7 +638,7 @@ function _handleMessage(msg) {
         ? `${msg.deviceName} が棚卸を締めました ✓`
         : `${msg.deviceName} が棚卸完了を報告しました ✓`
       _addSysMsg(sysLabel)
-      if (!msg.isFinal && msg.fromDeviceId && participants[msg.fromDeviceId]) {
+      if (!msg.isFinal && msg.fromDeviceId && Object.hasOwn(participants, msg.fromDeviceId)) {  // __proto__ などで Object.prototype を書き換えない
         participants[msg.fromDeviceId].isDone = true
       }
       if (msg.fromDeviceId !== deviceId) {

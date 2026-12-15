@@ -7,12 +7,16 @@ import { join } from 'node:path'
 const ENT = { '&amp;': '&', '&lt;': '<', '&gt;': '>', '&quot;': '"', '&#39;': "'", '&nbsp;': ' ' }
 const lines = (t) => t.split('\n').map((l) => l.replace(/^\s*\d+\.\s*/, ''))
 export function mdText(t) {
-  const body = t.replace(/^---\n[\s\S]*?\n---\n/, '').replace(/<!--[\s\S]*?-->/g, '').replace(/^>\s?/gm, '')
+  // 外したあとの残りが組み合わさって新しいコメントになることがあるので、変わらなくなるまで繰り返す
+  let body = t.replace(/^---\n[\s\S]*?\n---\n/, '')
+  for (let prev = ''; prev !== body;) { prev = body; body = body.replace(/<!--[\s\S]*?-->/g, '') }
+  body = body.replace(/^>\s?/gm, '')
   const plain = body.replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/^\s*\|?\s*:?-{3,}.*$/gm, '').replace(/[*`#|]/g, ' ').replace(/^\s*[-*]\s+/gm, '')
   return lines(plain).join('').replace(/\s+/g, '')
 }
 export function htmlText(t) {
-  const body = t.replace(/<head>[\s\S]*?<\/head>/, '').replace(/<!--[\s\S]*?-->/g, '').replace(/<(script|style|nav|footer)\b[\s\S]*?<\/\1>/g, '')
+  let body = t.replace(/<head>[\s\S]*?<\/head>/, '')
+  for (let prev = ''; prev !== body;) { prev = body; body = body.replace(/<!--[\s\S]*?-->/g, '').replace(/<(script|style|nav|footer)\b[\s\S]*?<\/\1>/g, '') }
   const plain = body.replace(/<\/(p|li|h\d|tr|td|th|div|section|ul|ol|table)>/g, '\n').replace(/<[^>]+>/g, ' ').replace(/&[a-z#0-9]+;/g, (e) => ENT[e] ?? e)
   return lines(plain).join('').replace(/\s+/g, '')
 }

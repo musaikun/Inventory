@@ -62,7 +62,7 @@ export function renderMarkdown(r, evidence = [], { changes, file } = {}) {
   const ev = new Map(evidence.map((e) => [e.part + (e.artifact ? '@' + e.artifact : ''), e]))
   const valueOf = (i) => {
     const vs = [...ev.entries()].filter(([k]) => k.startsWith(i.id + '.')).map(([k, e]) => `${k.slice(i.id.length + 1)}: ${JSON.stringify(e.value)}`)
-    return vs.join('<br>').replace(/\|/g, '\\|').slice(0, 600)
+    return vs.join('<br>').replace(/\\/g, '\\\\').replace(/\|/g, '\\|').slice(0, 600)
   }
   for (const st of ['fail', 'partial', 'unknown', 'pass', 'info', 'n_a']) {
     const list = counts(r.items, st)

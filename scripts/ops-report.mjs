@@ -21,7 +21,7 @@ const TITLE = '運用の報告（本番のエラー・掃除）'
 const STATE_RE = /<!-- ops-report-state: (\[.*?\]) -->/
 const DAYS = 7
 const now = new Date().toISOString().slice(0, 16).replace('T', ' ')
-const cell = (s) => String(s ?? '').replace(/\|/g, '\\|').replace(/\s+/g, ' ').slice(0, 140)
+const cell = (s) => String(s ?? '').replace(/\\/g, '\\\\').replace(/\|/g, '\\|').replace(/\s+/g, ' ').slice(0, 140)
 
 const ISSUE = process.argv.includes('--issue')
 async function errors() {
