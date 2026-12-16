@@ -11,7 +11,7 @@ covers:
   - app/src/components/AiConnectPage.vue
   - app/src/components/AiMenuPage.vue
   - worker/src/aiKeyScopes.ts
-reviewed: 2026-12-15
+reviewed: 2026-12-16
 ---
 
 # MCP かんたん接続チェックリスト
@@ -144,6 +144,7 @@ User の決めたことと食い違う1項目: チェックリストは「設定
 - 済: `initialize`・`tools/list`・`get_store`・`list_tasks`
 - 済＋今回: `read` だけでは `add_task` を実行できない（403 で足りない許可を伝える）
 - 済: `tasks.add` を許可したあとだけ `add_task` を実行できる
+- 済（2026-12-16）: `tasks.add` だけでは `update_task` などの直す道具を実行できない（`tasks.edit`・業務を直す。前からつないでいる AI はメニューの「許可」で足す）
 - 済: 取り消したら同じトークンで読めない
 - 済: リフレッシュで取り直せる・切れたら 401 からつなぎ直せる
 - 済: 別の店のトークンで他の店を読めない（店は鍵に固定）
