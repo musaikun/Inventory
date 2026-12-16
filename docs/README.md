@@ -94,7 +94,7 @@ Play専用資料は削除せず、A1着手時に公式要件を再確認して�
 長期・将来設計は [strategy-10yr.md](strategy-10yr.md)、
 [roadmap.md](roadmap.md)、[enterprise-design.md](enterprise-design.md)、
 [pricing-strategy.md](pricing-strategy.md)、機能の設計は [ordering-analytics-design.md](ordering-analytics-design.md)（発注アシスト・分析）と
-[order-history-import-design.md](order-history-import-design.md)（過去の納品履歴の取込）、AI の入口は [mcp-server.md](mcp-server.md)（接続の確かめの一覧は [mcp-connect-checklist.md](mcp-connect-checklist.md)）を参照します。提案は
+[order-history-import-design.md](order-history-import-design.md)（過去の納品履歴の取込）、AI の入口は [mcp-server.md](mcp-server.md)（接続の確かめの一覧は [mcp-connect-checklist.md](mcp-connect-checklist.md)、業務管理の画面と道具の対応は [task-mcp-map.md](task-mcp-map.md)）を参照します。提案は
 [proposals.md](proposals.md)に記録し、採用前の仕様として扱いません。
 
 ## 履歴

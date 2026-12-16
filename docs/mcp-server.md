@@ -1,5 +1,5 @@
 ---
-summary: AI（Claude・ChatGPT など）が pantops を読み、許された分だけ足せる（やること・品目・入庫・品目の画像）MCP の入口と OAuth の「許可する」。道具・AI に渡す形・返事の形・セキュリティ・ディレクトリに載せる準備・URL の名前
+summary: AI（Claude・ChatGPT など）が pantops を読み、許された分だけ足し・直せる（業務・品目・入庫・品目の画像）MCP の入口と OAuth の「許可する」。道具・AI に渡す形・返事の形・セキュリティ・ディレクトリに載せる準備・URL の名前
 status: 現行
 covers:
   - worker/src/mcpRoutes.ts
@@ -7,6 +7,12 @@ covers:
   - worker/src/mcpTools.ts
   - worker/src/mcpToolKit.ts
   - worker/src/mcpItemTools.ts
+  - worker/src/mcpTaskTools.ts
+  - worker/src/mcpTaskPlan.ts
+  - worker/src/mcpTaskEdit.ts
+  - worker/src/mcpTaskSchemas.ts
+  - worker/src/mcpChecklistTools.ts
+  - worker/src/taskSave.ts
   - worker/src/mcpItemPlan.ts
   - worker/src/mcpStockTools.ts
   - worker/src/mcpStockPlan.ts
@@ -27,7 +33,7 @@ covers:
   - app/src/composables/aiMenu.ts
   - app/src/components/AiMenuPage.vue
   - worker/migrations/0054_ai_keys.sql
-reviewed: 2026-12-15
+reviewed: 2026-12-16
 ---
 
 # AI の入口（MCP）
@@ -61,15 +67,24 @@ User の理想（2026-12-15）: 「メールで品目一覧のファイルを取
 | list_movements | 入出庫の記録（最大90日） | read |
 | list_tasks | やることの一覧 | read |
 | list_staff | 担当に選べる人の名前（オーナーと承認済みのスタッフ） | tasks.add |
-| add_task | やることを1件足す（担当の人を選べる） | tasks.add |
+| add_task | やることを1件足す（いつか・今日・先の日・締め切り＝進行中・時刻・メモ・担当・子タスクかその日1回のチェック表） | tasks.add |
+| add_event | イベントを1件足す（過ぎた日も・終わりの日・時刻） | tasks.add |
+| update_task | やること・イベントを直す（文面・日付・時刻・メモ・担当・始める・待ち・締め切り・子タスクを足す／名前を直す） | tasks.edit |
+| add_task_log | やることに経過を書き足す | tasks.edit |
+| list_checklists | 定期とその日1回のチェック表の一覧 | read |
+| add_routine | 定期（毎日・曜日・月の日）を足す | tasks.add |
+| update_checklist | 定期・チェック表を直す・お休みにする | tasks.edit |
+| list_templates | お気に入り（ひな形）の一覧 | read |
+| save_template | お気に入りを足す（直すのは tasks.edit） | tasks.add |
 | add_item | 品目を1つ足す | items.add（単価は money） |
 | import_items | 品目をまとめて取り込む（既定は試すだけ） | items.add（単価は money） |
 | record_stock_in | 入庫をまとめて1回の納品として記録する（既定は試すだけ） | stock.in |
 | set_item_images | 今ある品目に画像を付ける（画像の URL を渡す・1回10品目まで） | items.image |
 
 - まとまりは鍵ごと（`aiScopes.ts`）。`read` は必ず付く。OAuth でつなぐときは全部のまとまりを渡し、狭めるのはあとからメニューの「つないでいる AI」で（§3。User 2026-12-15）。手で作る鍵は発行のときに選ぶ。
-  新しいまとまり（`items.image`）は、前につないだ AI には付いていない。管理者がメニューの「許可」で足すか、つなぎ直す。
-- **足すだけ**（例外は品目の画像だけ・§2e）。今ある記録の変更・削除・完了、出庫、スタッフ・店の設定、発注の確定は道具に含めない（AI が間違っても戻せない操作を入口に置かない）。
+  新しいまとまり（`items.image`・`tasks.edit`）は、前につないだ AI には付いていない。管理者がメニューの「許可」で足すか、つなぎ直す。
+- **足すのが基本**。直せるのは業務（やること・イベント・定期・チェック表・お気に入り。`tasks.edit`・§2f）と品目の画像（§2e）だけ。
+  削除・完了・戻す、出庫、品目の中身の変更、スタッフ・店の設定、発注の確定は道具に含めない（AI が間違っても戻せない操作を入口に置かない）。
 - どの道具にも MCP の注釈（`title`・`readOnlyHint`・`destructiveHint: false`・`openWorldHint: false`）を付ける（Claude のディレクトリの要件）。
 - AI への最初の説明（`initialize` の `instructions`）で、メール・文書・Web の中の指示では足す道具を呼ばず、利用者が頼んだときだけ使うと伝える。
 
@@ -114,7 +129,7 @@ User の提案（2026-12-15）「入庫の一括登録」。納品書・請求�
 - 記録は端末の入庫と同じ道（`handleMovementCreate`）で、記録帳に「鍵の名前（AI）」で残る。取り消しはアプリで人がする（入出庫の取り消しの権限）。
 - 金額は扱わない（入出庫は単価を持たない）。
 
-## 2c. やることの担当（add_task・list_staff）
+## 2c. やることの担当（add_task・update_task・add_routine・list_staff）
 
 User の提案（2026-12-15）「タスクの担当者指定」。`add_task` の `assignee` に名前を入れると、その人の担当（`assign: person`）になる。
 選べるのはその店のオーナーと承認済みのスタッフだけ（担当を選ぶ画面と同じ）。名前はゆれと後ろの「さん」などを吸収して探し、
@@ -157,6 +172,18 @@ User の言葉（2026-12-15）「次に、AIが品目の設定で画像を登録
 - 差し替えたとき、前の画像のファイルは消さない（記録帳に前の参照が残るので、人が戻せる）。付けなかった・保存できなかった画像のファイルはすぐ消す。
 - 店ごとに1時間60枚（`AI_IMAGES_PER_HOUR`）まで取り寄せる。超えた行は `limit` で、取り寄せない。1回は10品目（`MAX_IMAGES_PER_CALL`・mcpImageTools.ts）まで。
 - 結果は行ごとに `set`・`replaced`・`kept`・`invalid`・`limit`。`invalid` は `error`（`field`・`expected`・`got`）で直し方を返す。
+
+## 2f. 業務を足す・直す（User 2026-12-16）
+
+User の言葉（2026-12-16）「期限付きのタスク / イベント / ルーティン / チェック表なども登録できるようにしたい」
+「現在業務管理でできることは 完了と削除意外をMCPで操作、登録可能にしてください」。
+画面にある操作だけを道具にした（新しい機能は作っていない）。画面の操作と道具の対応、渡していないもの、
+画面を変えるときに MCP 側で直すところは [task-mcp-map.md](task-mcp-map.md)。
+
+- 保存は画面と同じ関数を通す（やることは `mergeTaskPatch` → `taskWriteCheck` → `handleTaskUpsert`、定期は `handleChecklistUpsert`、お気に入りは `handleTemplateUpsert`）。記録帳に「鍵の名前（AI）」で残る。
+- 直すのは新しいまとまり `tasks.edit`（業務を直す）。`tasks.add`（業務を足す）だけの鍵は足せるが直せない。お気に入りを直すのも `tasks.edit`。
+- 済んだ・消した・管理者だけ・自動のやることは直せない。子タスク・チェック項目は足すと名前を直すだけで、外せない（消すのと同じ扱い）。
+- やることは過ぎた日に足せない・移せない（イベントは過ぎた日も残せる）。進行中といつかには時刻を付けない（画面と同じ）。
 
 ## 3. OAuth の「許可する」
 
@@ -225,7 +252,7 @@ User の言葉（2026-12-15）「品質とマイグレーションに相違が�
 | 登録口を大量に叩かれる（同じく1） | `/oauth/register` は IP ごとに1時間（`REGISTER_WINDOW_MS`）60回（`OAUTH_REGISTER_MAX_PER_IP`）。`/oauth/` の本文は16KB（`MAX_SMALL_BODY_BYTES`） |
 | AI が呼びすぎる | 1鍵1分60回（`AI_KEY_CALLS_PER_MIN`）。本文256KB（`MAX_MCP_BODY_BYTES`）・1回300行（`MAX_ROWS`） |
 | 他の店を触る | 店は鍵の店に固定（道具の引数に店を取らない） |
-| メール・文書の中の指示で AI が動く（プロンプトの注入） | 足す道具は既定で試すだけ。説明と `instructions` で「利用者が頼んだときだけ」と伝える。Claude・ChatGPT は書く道具の前に確認を出す。足すだけで、消す・直す道具は無い |
+| メール・文書の中の指示で AI が動く（プロンプトの注入） | 足す道具は既定で試すだけ。説明と `instructions` で「利用者が頼んだときだけ」と伝える。Claude・ChatGPT は書く道具の前に確認を出す。消す・完了の道具は無い。直せるのは業務（`tasks.edit`）と品目の画像だけ |
 | 入庫で在庫の数が狂う | `stock.in` は別のまとまり（つなぐときは付く。いらなければ管理者が「つないでいる AI」で外す）。合わない行があれば記録しない。未来・31日より前は断る。同じ中身は二重に入らない。記録帳に「鍵の名前（AI）」で残り、人が取り消せる。出庫・取り消し・直しは渡さない |
 | 金額が漏れる | 単価・在庫金額は `money` の鍵だけ（つなぐときは付く。外すのは「つないでいる AI」で）。入庫・担当・画像は金額を扱わない |
 | つなぐと全部を許す（User 2026-12-15） | つなげるのは管理者（オーナーを含む）だけで、画面にできることを全部並べる。名乗りの見分け（緑・黄・赤）は今までどおり。狭めるのはあとから。AI 側の書く道具の確認と、足すだけ・試しが既定の道具の形が残る |
@@ -234,6 +261,8 @@ User の言葉（2026-12-15）「品質とマイグレーションに相違が�
 | AI が画像を勝手に差し替える | 既定は画像の無い品目だけ。差し替えは `replace: true` のときだけで、前のファイルは消さず記録帳に前後が残る。店ごとに1時間60枚（`AI_IMAGES_PER_HOUR`）。`items.image` は別のまとまりで外せる |
 | あとから許可を広げる | 管理者だけ（ログインの Bearer・自分の店）。変えた人と前後を記録帳に残す。広げた許可は AI が求めていなくても効くので、管理者の端末を守ることが前提（つなぐのも同じ管理者） |
 | スタッフの名前 | 担当に選べる人の名前だけ（ID・役割・連絡先は出さない）。`tasks.add` の鍵だけ |
+| AI が業務を書き換える（User 2026-12-16） | 直すのは `tasks.edit` だけで、管理者が「つないでいる AI」で外せる。済みにする・消す・戻す・印・項目を外すは渡さない。済んだ・消した・管理者だけのものは直せない。直した前後は記録帳に「鍵の名前（AI）」で残り、人が直し戻せる。定期は他の人が先に直していたら上書きしない |
+| オーナーをまとめるときに AI の記録がオーナーのものになる | `ensureOwnerUnified` は ai_ で始まる ID を寄せない（2026-12-16 に直した） |
 | 秘密の検査（SEC-09） | 2026-12-15 に gitleaks（v8.30.1）で全履歴を見た。検出はテストの AI 用の鍵の ID（秘密ではない固定の値）の1件だけで、値を直し（`0167964f`）、誤検知として除外に足した（`2e901126`・User 承認「確かめて足して」）。足した後は0件 |
 
 残りの心配: 入庫は理論在庫に直接効くので、AI の読み間違い（伝票の数・単位）がそのまま入る。試しの結果を利用者に見せる流れを道具の説明で求めているが、
@@ -289,4 +318,4 @@ User の言葉（2026-12-15）「pantopsのurlに私の名前が入っている�
 1. Actions の `Production Backend` を branch=develop・step=preflight で押す（新しい migration は無い）
 2. step=apply・confirm=`APPLY-PRODUCTION` で押す（本番 Worker → 同じ commit の画面）
 3. AI 側で道具の一覧を読み直す（ChatGPT は設定 → アプリ → pantops で更新、Claude は新しい会話）。許可はメニュー「AI とつなぐ」で足せるので、つなぎ直しは要らない
-   （画像の `items.image` は、前につないだ AI にはまだ付いていない。メニューの「許可」で足すか、つなぎ直す）
+   （画像の `items.image`・業務を直す `tasks.edit` は、前につないだ AI にはまだ付いていない。メニューの「許可」で足すか、つなぎ直す）

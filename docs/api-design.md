@@ -14,7 +14,7 @@ covers:
   - worker/src/staffHandler.ts
   - worker/src/mcpRoutes.ts
   - worker/src/storeAiKeyRoutes.ts
-reviewed: 2026-12-15
+reviewed: 2026-12-16
 ---
 
 # API設計書 — 飲食店棚卸システム
@@ -290,10 +290,10 @@ production D1の適用状態は固定値として断定せず、release前のrea
 
 ### AI の入口（MCP・migration 0054・試作）
 
-AI（Claude など）から店を読み、やることと品目を足す入口。設計は [MCP サーバー](mcp-server.md)。
+AI（Claude など）から店を読み、業務・品目・入庫を足す（業務は直すことも）入口。設計は [MCP サーバー](mcp-server.md)。
 ログインのトークンは通さず、店の管理者が発行した **AI 用の鍵**（`pak_…`）か、AI の「つなぐ」で管理者が「許可する」を押して渡した
 **アクセストークン**（`pat_…`・OAuth 2.1）で入る。D1 にはどれもハッシュだけ。
-鍵ごとに道具のまとまり（`read` は常に・`money`・`tasks.add`・`items.add`・`stock.in`・`items.image`）を選び（OAuth でつなぐときは全部）、1分あたりの回数に上限（`aiKeys.ts` の `AI_KEY_CALLS_PER_MIN`）がある。
+鍵ごとに道具のまとまり（`read` は常に・`money`・`tasks.add`・`tasks.edit`・`items.add`・`stock.in`・`items.image`）を選び（OAuth でつなぐときは全部）、1分あたりの回数に上限（`aiKeys.ts` の `AI_KEY_CALLS_PER_MIN`）がある。
 
 | Method / path | 現行contract | Auth |
 |---|---|---|

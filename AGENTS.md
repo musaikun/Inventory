@@ -48,6 +48,7 @@
 | テストを書く・直す・CI | [`docs/standards/testing.md`](docs/standards/testing.md)（関門は芯のテストと画面の最小確認だけ → D-069） |
 | 品質の測定・採点・評価項目 | [`docs/health-assessment.md`](docs/health-assessment.md)（項目と配点の正本は `quality/rubric.json`） |
 | Worker・DO・D1 を書く・直す | [`docs/standards/cloudflare.md`](docs/standards/cloudflare.md)（Cloudflare 公式のベストプラクティスから選んだ決まり） |
+| 業務管理（やること・定期・チェック表）の画面を変える | [`docs/task-mcp-map.md`](docs/task-mcp-map.md)（画面の操作と MCP の道具の対応・MCP 側で直すところ） |
 | 機能を足す置き場所・リファクタリング | [`docs/standards/code-structure.md`](docs/standards/code-structure.md)（ルートと入口は組み立てだけ・関数の大きさ・移す／直す／型を付けるは別の commit → D-073） |
 
 ### 段階3 — 必要なときだけ探す（通読しない）
