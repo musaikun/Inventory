@@ -2,11 +2,10 @@
 // index.js の STORE_ROUTES から移した。並びは今のまま（index.js が記録の経路の後に並べる）
 import { handleTasksGet, handleTaskUpsert, handleTaskMark, handleTaskNoteAdd, handleTaskNotesGet } from './storeHandler.js'
 import { authContext, ctxCan } from './staffHandler.js'
-import { notifyTaskAdded, notifyTaskAssigned } from './pushHandler.js'
+import { loadTaskForWrite, notifyTaskSaved } from './taskSave.js'
 import { taskWriteCheck } from './taskWrite.js'
 import { mergeTaskPatch, taskRowToBody } from './taskPatch.js'
-import type { TaskBodyRow } from './taskPatch.js'
-import type { TaskWriteRow, TaskWriteResult } from './taskWrite.js'
+import type { TaskWriteResult } from './taskWrite.js'
 import { taskChange, withUndoReason, logStatements } from './changeLog.js'
 import { handleChecklistsGet, handleChecklistUpsert, handleChecklistMark } from './checklistHandler.js'
 import { handleTemplatesGet, handleTemplateUpsert } from './templateHandler.js'
@@ -15,7 +14,6 @@ import { storeRoute } from './routeTable.js'
 import type { Route, StoreCtx } from './routeTable.js'
 import { _requireAuth, _requirePerm, _actor } from './routeGuards.js'
 import { getField, dotField, setField, spreadOf, objectOrThrow } from './unknownField.js'
-import type { TaskRow } from './d1Rows.js'
 
 export const STORE_TASK_ROUTES: Route<StoreCtx>[] = [
   // GET/POST /store/:code/tasks … カレンダーのやること（要認証）
@@ -33,12 +31,7 @@ export const STORE_TASK_ROUTES: Route<StoreCtx>[] = [
     const rawUndo = getField(body, 'undoReason')
     const undoReason = typeof rawUndo === 'string' ? rawUndo.trim().slice(0, 200) : ''
     const rawTaskId = getField(body, 'id')
-    const prevTask = typeof rawTaskId === 'string'
-      ? await env.DB.prepare(`SELECT id, deleted_at, assign_mode, assignee_id, assignee_name, body, task_date, due_time, created_by, created_by_id, created_at,
-          done_at, done_by, done_by_id, updated_at,
-          prev_done_at, prev_done_by_id, kind, visibility, progress, wait_note, deadline, steps_json, note, end_time, category FROM tasks WHERE id = ? AND shop_code = ?`).bind(rawTaskId, code)
-        .first<TaskBodyRow & TaskWriteRow & Pick<TaskRow, 'updated_at'>>()
-      : null
+    const prevTask = typeof rawTaskId === 'string' ? await loadTaskForWrite(env.DB, code, rawTaskId) : null
     // 変えたところだけ（SYNC-1）: 今の行に changed の項目だけを重ね、順番はサーバーの時刻で決める
     let conflicts: string[] = []
     const patched = !!prevTask && Array.isArray(getField(body, 'changed'))
@@ -78,20 +71,7 @@ export const STORE_TASK_ROUTES: Route<StoreCtx>[] = [
     const except = typeof rawPush === 'string' ? rawPush : ''
     const task = 'task' in result ? result.task : undefined
     const created = 'created' in result ? result.created : undefined
-    // イベント（やることではない出来事）は「やることを追加した」の通知を出さない（2026-11-11）
-    if (created && task && task.category !== 'event') {
-      const job = notifyTaskAdded(env, code, task, except)
-        .catch(e => console.warn('[push] task notify failed:', getField(e, 'message') ?? e))
-      if (ctx?.waitUntil) ctx.waitUntil(job)
-    }
-    // 担当の人になった（新しく作った・担当を変えた）ときは、その人の端末にだけ知らせる
-    const newlyAssigned = task?.assign === 'person' && !('stale' in result && result.stale) && !task.deletedAt
-      && (created || (prevTask && (prevTask.assign_mode !== 'person' || prevTask.assignee_id !== task.assigneeId)))
-    if (newlyAssigned) {
-      const job = notifyTaskAssigned(env, code, task, except)
-        .catch(e => console.warn('[push] task assign notify failed:', getField(e, 'message') ?? e))
-      if (ctx?.waitUntil) ctx.waitUntil(job)
-    }
+    notifyTaskSaved({ env, ctx, code }, { task, created, stale: 'stale' in result && result.stale }, prevTask, except)
     const { task: _t, ...rest } = spreadOf(result)
     // 重ねた結果を返す（端末は他の人の変更も含めた今の1件にそろえる）。同じところを先に直されていたら conflicts
     if (patched && _t) return resultResponse({ ...rest, task: _t, ...(conflicts.length ? { conflicts } : {}) }, origin, allowedOrigin)
