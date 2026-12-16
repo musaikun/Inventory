@@ -7,7 +7,8 @@ import { handleConfigGet, handleHistoryGet, handleMovementsGet, handleTasksGet }
 import { stripConfigMoney, stripSnapshotMoney } from './moneyGuard.js'
 import { ToolInputError, MAX_ROWS, _obj, _str, _list, foldName, _money, _today, _int, _date } from './mcpToolKit.js'
 import type { ToolCtx, ToolDef } from './mcpToolKit.js'
-import { TASK_TOOLS } from './mcpTaskTools.js'
+import { TASK_TOOLS, taskView } from './mcpTaskTools.js'
+import { CHECKLIST_TOOLS } from './mcpChecklistTools.js'
 import { ITEM_TOOLS } from './mcpItemTools.js'
 import { IMAGE_TOOLS } from './mcpImageTools.js'
 import { STOCK_TOOLS } from './mcpStockTools.js'
@@ -156,20 +157,18 @@ const TOOLS: ToolDef[] = [
       const rows = (await handleTasksGet(c.env.DB, c.key.shopCode, 60, { admin: false }))
         .filter(t => !t.deletedAt && !t.kind && (a.includeDone === true || !t.doneAt))
         .filter(t => (from ? t.date >= from || t.date === '' : true) && (to ? t.date <= to : true))
-        .map(t => ({
-          id: t.id, date: t.date || null, text: t.text, dueTime: t.dueTime, done: !!t.doneAt, doneBy: t.doneBy,
-          assign: t.assign, assigneeName: t.assigneeName, category: t.category, createdBy: t.createdBy,
-        }))
+        .map(t => ({ ...taskView(t), doneBy: t.doneBy, lastLog: t.lastNote }))
       return { today, count: rows.length, truncated: rows.length > MAX_ROWS, tasks: rows.slice(0, MAX_ROWS) }
     },
   },
   ...TASK_TOOLS,
+  ...CHECKLIST_TOOLS,
   ...ITEM_TOOLS,
   ...STOCK_TOOLS,
   ...IMAGE_TOOLS,
 ]
 
-const SCOPE_WORD: Record<AiScope, string> = { read: '読む', money: '金額も読む', 'tasks.add': 'やることを足す', 'items.add': '品目を足す', 'stock.in': '入庫を記録する', 'items.image': '品目の画像を付ける' }
+const SCOPE_WORD: Record<AiScope, string> = { read: '読む', money: '金額も読む', 'tasks.add': '業務を足す', 'tasks.edit': '業務を直す', 'items.add': '品目を足す', 'stock.in': '入庫を記録する', 'items.image': '品目の画像を付ける' }
 
 /**
  * 道具の一覧（tools/list）。許可に関わらず全部を出す（User 2026-12-15: 許可を広げたらつなぎ直さずに使える）。

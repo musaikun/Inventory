@@ -62,9 +62,10 @@ const toApp = () => window.location.replace(window.location.pathname)
         </div>
         <p class="acp-text">許可すると、この AI は次のことができます。</p>
         <ul class="acp-list">
-          <li>品目・前回の棚卸・入出庫・やることを読む</li>
+          <li>品目・前回の棚卸・入出庫・やること・定期を読む</li>
           <li>単価と金額も読む</li>
-          <li>やることを足す</li>
+          <li>業務（やること・イベント・定期・チェック表）を足す</li>
+          <li>業務を直す</li>
           <li>品目を足す・取り込む</li>
           <li>入庫を記録する（在庫の数が増えます）</li>
           <li>品目に画像を付ける</li>

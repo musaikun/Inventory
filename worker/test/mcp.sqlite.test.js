@@ -6,6 +6,7 @@ import { createD1 } from './d1Harness.js'
 import worker from '../src/index.js'
 import { checkAiKey, AI_KEY_CALLS_PER_MIN } from '../src/aiKeys.js'
 import { foldName } from '../src/mcpTools.js'
+import { jstDateKey } from '../../shared/dateKey.js'
 
 const A = 'SHOPAA'
 const ns = { idFromName: (n) => n, get: () => ({ fetch: async () => new Response('{}') }) }
@@ -94,7 +95,8 @@ describe('POST /mcp の入口', () => {
     const ro = await t.issue()
     const rw = await t.issue(['tasks.add'], 'Claude2')
     const names = async (key) => (await t.rpc(key, 'tools/list')).body.result.tools.map((x) => x.name)
-    const all = ['get_store', 'search_items', 'get_last_count', 'list_movements', 'list_tasks', 'list_staff', 'add_task', 'add_item', 'import_items', 'record_stock_in', 'set_item_images']
+    const all = ['get_store', 'search_items', 'get_last_count', 'list_movements', 'list_tasks', 'list_staff', 'add_task', 'add_event', 'update_task', 'add_task_log',
+      'list_checklists', 'add_routine', 'update_checklist', 'list_templates', 'save_template', 'add_item', 'import_items', 'record_stock_in', 'set_item_images']
     expect(await names(ro.key)).toEqual(all)
     expect(await names(rw.key)).toEqual(all)   // 一覧は許可で変わらない（クライアントが覚えた一覧が古くならない）
     const roTools = (await t.rpc(ro.key, 'tools/list')).body.result.tools
@@ -133,13 +135,14 @@ describe('道具の中身', () => {
   it('add_task は作った人を「鍵の名前（AI）」で残し、変更の記録にも載せる', async () => {
     const t = setup()
     const k = await t.issue(['tasks.add'])
-    const r = (await t.tool(k.key, 'add_task', { text: '来週から卵が欠品と連絡あり', date: '2026-12-20', dueTime: '09:30' })).result
+    const day = jstDateKey(Date.now() + 4 * 86400_000)   // 過ぎた日には足せないので、いつ回しても先の日
+    const r = (await t.tool(k.key, 'add_task', { text: '来週から卵が欠品と連絡あり', date: day, dueTime: '09:30' })).result
     expect(r.isError).toBe(false)
-    expect(r.structuredContent.task).toMatchObject({ date: '2026-12-20', text: '来週から卵が欠品と連絡あり', dueTime: '09:30', createdBy: 'Claude（AI）' })
+    expect(r.structuredContent.task).toMatchObject({ date: day, text: '来週から卵が欠品と連絡あり', dueTime: '09:30', createdBy: 'Claude（AI）' })
     const row = t.h.rows('SELECT created_by, created_by_id FROM tasks')[0]
     expect(row).toEqual({ created_by: 'Claude（AI）', created_by_id: `ai_${k.id}` })
     expect(t.h.rows("SELECT action, actor_name FROM change_log WHERE target = 'task'")).toEqual([{ action: 'create', actor_name: 'Claude（AI）' }])
-    const listed = (await t.tool(k.key, 'list_tasks', { from: '2026-12-20', to: '2026-12-20' })).result.structuredContent
+    const listed = (await t.tool(k.key, 'list_tasks', { from: day, to: day })).result.structuredContent
     expect(listed.tasks.map((x) => x.text)).toEqual(['来週から卵が欠品と連絡あり'])
     expect((await t.tool(k.key, 'add_task', { text: 'x', dueTime: '9時' })).result.isError).toBe(true)
     expect((await t.tool(k.key, 'add_task', { text: '' })).result.isError).toBe(true)

@@ -22,7 +22,7 @@ describe('変更の記録の言葉', () => {
   })
   it('AI の許可の変更は、許可の名前で前 → 後', () => {
     const r = { action: 'scopes', target: 'ai_key', id: 'aik_1', changes: { _name: 'Claude', scopes: [['read', 'tasks.add'], ['read']] } }
-    expect(changeLines(r)).toEqual(['許可 読む、やることを足す → 読む'])
+    expect(changeLines(r)).toEqual(['許可 読む、業務を足す → 読む'])
     expect(changeName(r)).toBe('Claude')
     expect(actionWord('scopes')).toBe('許可を変えた')
     expect(targetWord('ai_key')).toBe('AI とつなぐ')
