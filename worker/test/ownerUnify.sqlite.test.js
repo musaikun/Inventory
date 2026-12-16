@@ -34,3 +34,15 @@ describe('オーナーの印をまとめる', () => {
     expect(h.sqlite.prepare("SELECT done_list_json FROM tasks WHERE id = 't1'").get().done_list_json).toBe('{oops')
   })
 })
+
+describe('AI（MCP）の記録は寄せない', () => {
+  it('作った人が ai_ の ID のやることは、オーナーをまとめても AI のまま（版も変えない）', async () => {
+    const h = setup('[]')
+    h.sqlite.prepare(`INSERT INTO tasks (id, shop_code, task_date, body, created_by, created_by_id, created_at, updated_at, assign_mode)
+      VALUES ('t2', ?, '2026-12-01', 'AIのやること', 'Claude（AI）', 'ai_aik_0123', '2026-12-01', '2026-12-01', 'anyone')`).run(SHOP)
+    await ensureOwnerUnified(h.db, SHOP, '店長')
+    const rows = h.sqlite.prepare("SELECT id, created_by_id, updated_at FROM tasks ORDER BY id").all()
+    expect(rows.map((r) => [r.id, r.created_by_id])).toEqual([['t1', 'owner'], ['t2', 'ai_aik_0123']])
+    expect(rows[1].updated_at).toBe('2026-12-01')
+  })
+})

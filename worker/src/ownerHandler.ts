@@ -74,7 +74,9 @@ export async function ensureOwnerUnified(db: D1Database, code: string, fallbackN
   if (!st) return ''
   if (st.owner_unified_at) return st.owner_name ?? ''
   const now = _now()
-  const notStaff = (col: string): string => `${col} IS NOT NULL AND ${col} != '' AND ${col} != '${OWNER_ID}' AND ${col} NOT IN (SELECT id FROM staff WHERE shop_code = ?)`
+  // AI（MCP の鍵・ID は ai_ で始まる）の記録はオーナーの端末ではないので寄せない（User 2026-12-16）
+  const notStaff = (col: string): string => `${col} IS NOT NULL AND ${col} != '' AND ${col} != '${OWNER_ID}' AND substr(${col}, 1, 3) != 'ai_'`
+    + ` AND ${col} NOT IN (SELECT id FROM staff WHERE shop_code = ?)`
   await db.batch([
     db.prepare(`UPDATE tasks SET created_by_id = '${OWNER_ID}', updated_at = ? WHERE shop_code = ? AND ${notStaff('created_by_id')}`).bind(now, code, code),
     db.prepare(`UPDATE tasks SET done_by_id = '${OWNER_ID}', updated_at = ? WHERE shop_code = ? AND ${notStaff('done_by_id')}`).bind(now, code, code),
