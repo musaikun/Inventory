@@ -23,6 +23,18 @@ export class ToolInputError extends Error {
   }
 }
 
+/**
+ * 道具は使えるが、この呼び方には別の許可が要る（save_template で直すときの tasks.edit など）。
+ * 入口が、道具そのものの許可が無いときと同じ追加の許可の求め（-32003・403）にする
+ */
+export class ToolScopeError extends Error {
+  scope: AiScope
+  constructor(scope: AiScope) {
+    super(`この接続には「${scope}」の許可がありません`)
+    this.scope = scope
+  }
+}
+
 export interface ToolDef {
   name: string
   title: string

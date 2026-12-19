@@ -5,7 +5,7 @@
 // 中身は今の経路と同じ処理（handle…）を呼び、店の境界（shop_code）は鍵の店に固定する。
 import { handleConfigGet, handleHistoryGet, handleMovementsGet, handleTasksGet } from './storeHandler.js'
 import { stripConfigMoney, stripSnapshotMoney } from './moneyGuard.js'
-import { ToolInputError, MAX_ROWS, _obj, _str, _list, foldName, _money, _today, _int, _date } from './mcpToolKit.js'
+import { ToolInputError, ToolScopeError, MAX_ROWS, _obj, _str, _list, foldName, _money, _today, _int, _date } from './mcpToolKit.js'
 import type { ToolCtx, ToolDef } from './mcpToolKit.js'
 import { TASK_TOOLS, taskView } from './mcpTaskTools.js'
 import { CHECKLIST_TOOLS } from './mcpChecklistTools.js'
@@ -16,7 +16,7 @@ import type { AiKeyCtx } from './aiKeys.js'
 import type { AiScope } from './aiScopes.js'
 import type { StoreRow } from './d1Rows.js'
 
-export { ToolInputError, foldName }
+export { ToolInputError, ToolScopeError, foldName }
 export type { ToolCtx }
 
 /** 品目の一覧（並び順・非表示・単位・分類・単価）を設定から組む */

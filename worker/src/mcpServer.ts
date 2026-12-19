@@ -2,7 +2,8 @@
 // POST /mcp に JSON-RPC を1つ受け、JSON で1つ返す（SSE・セッション ID は使わない。GET は 405）。
 // 依存を足さず、使う方法（initialize・ping・tools/list・tools/call）だけを書く。
 // 鍵の確かめは mcpRoutes.ts、道具の中身は mcpTools.ts
-import { listTools, findTool, missingScope, ToolInputError } from './mcpTools.js'
+import { listTools, findTool, missingScope, ToolInputError, ToolScopeError } from './mcpTools.js'
+import type { AiScope } from './aiScopes.js'
 import type { ToolCtx } from './mcpTools.js'
 import { getField } from './unknownField.js'
 
@@ -36,18 +37,21 @@ function _toolError(e: ToolInputError) {
   return { content: [{ type: 'text', text: e.detail ? `${text}\n${JSON.stringify(e.detail)}` : text }], structuredContent: out, isError: true }
 }
 
+/** 許可が足りない（-32003。入口が 403 と WWW-Authenticate の insufficient_scope にする） */
+function _scopeError(id: Id, need: AiScope): RpcOut {
+  return { jsonrpc: '2.0', id, error: { code: RPC_INSUFFICIENT_SCOPE, message: `この接続には「${need}」の許可がありません`, data: {
+    requiredScope: need,
+    next: `利用者に、pantops のメニュー「AI とつなぐ」→「つないでいる AI」でこの AI の「${need}」に印を付けて保存してもらう（管理者以上。つなぎ直しは要らない）。保存したら同じ呼び出しをもう一度する`,
+  } } }
+}
+
 /** tools/call: 鍵に無い道具は、道具があれば許可が足りない（-32003）、無ければ不明な道具 */
 async function _callTool(id: Id, params: unknown, c: ToolCtx): Promise<RpcOut> {
   const name = getField(params, 'name')
   const tool = findTool(c.key, name)
   if (!tool) {
     const need = missingScope(c.key, name)
-    if (need) {
-      return { jsonrpc: '2.0', id, error: { code: RPC_INSUFFICIENT_SCOPE, message: `この接続には「${need}」の許可がありません`, data: {
-        requiredScope: need,
-        next: `利用者に、pantops のメニュー「AI とつなぐ」→「つないでいる AI」でこの AI の「${need}」に印を付けて保存してもらう（管理者以上。つなぎ直しは要らない）。保存したら同じ呼び出しをもう一度する`,
-      } } }
-    }
+    if (need) return _scopeError(id, need)
     return _err(id, -32602, `Unknown tool: ${String(name)}。道具の名前は tools/list で確かめる`)
   }
   const rawArgs = getField(params, 'arguments')
@@ -57,6 +61,7 @@ async function _callTool(id: Id, params: unknown, c: ToolCtx): Promise<RpcOut> {
     return _ok(id, { content: [{ type: 'text', text: JSON.stringify(out) }], structuredContent: out, isError: false })
   } catch (e) {
     if (e instanceof ToolInputError) return _ok(id, _toolError(e))
+    if (e instanceof ToolScopeError) return _scopeError(id, e.scope)
     throw e
   }
 }

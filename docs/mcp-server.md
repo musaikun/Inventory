@@ -210,7 +210,7 @@ User の言葉（2026-12-15）「Muse　チャットgpt dot / Claude duet がひ
   AI が求めた範囲（`scope`）と、画面が送る `scopes` は見ない。User 2026-12-15「MCP接続する時点で、すべての権限はONにして選択させない、これは管理者かオーナーがやる想定だから」。
   これは以前の「求めた以上を渡さない・最初は読むだけ」（接続チェックリスト P0）を、持ち主の判断で改めたもの。つなげるのは管理者（オーナーを含む）だけで、
   狭めるのはあとから「つないでいる AI」で（下の「あとから許可を変える」）。
-  道具はあるが許可に無いときは 403 と `WWW-Authenticate: Bearer error="insufficient_scope", scope="…"`。本文の `next` は「管理者がメニューで印を付ける（つなぎ直し不要）」。
+  道具はあるが許可に無いとき（`save_template` で `id` を入れて直すのに `tasks.edit` が無いときも）は 403 と `WWW-Authenticate: Bearer error="insufficient_scope", scope="…"`。本文の `next` は「管理者がメニューで印を付ける（つなぎ直し不要）」。
 - 取り消し: AI のアプリが `POST /oauth/revoke` でトークンを返せる（リフレッシュトークンなら接続ごと）。
   使い終えたリフレッシュトークンが60秒（`OAUTH_REFRESH_REUSE_GRACE_MS`）より後にまた来たら、盗まれた見込みとして接続を止める。
 - 版: 2025-11-25・2025-06-18・2025-03-26。`MCP-Protocol-Version` が知らない版なら 400。
