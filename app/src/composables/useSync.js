@@ -1,4 +1,4 @@
-import { reactive, computed, ref, watch } from 'vue'
+import { reactive, computed, watch } from 'vue'
 import { deviceId, deviceName, actorId } from './useDeviceId.js'
 import { STORAGE_KEYS } from '../utils/storageKeys.js'
 import { WS_BASE as WORKER_URL } from '../utils/api.js'
@@ -10,12 +10,14 @@ import { loadHostToken, saveHostToken, clearHostTokenOf, typeQuery, dissolveRoom
 import { auditLog, MAX_AUDIT_ENTRIES, capAuditLog, addLocalAuditEntry, clearAuditLog, mergeAuditLog } from './syncAudit.js'
 import { CONFLICT_WINDOW_MS, classifyIncomingUpdate, resolveOfflineItem } from './syncMerge.js'
 import { hooks } from './syncHooks.js'
+import { participants, messages, unreadCount, typingMap, setTyping, clearTyping, addSysMsg, updateParticipants, clearPresence } from './syncPresence.js'
 import { lockedIngredients, conflictCount, putConflict, addConflictIfAbsent, dropConflict, publishConflicts, lockConflicts, clearConflicts } from './syncConflicts.js'
 
 // 移した先から今までどおり出す（REF-001）
 export { dissolveRoomRemote, fetchRoomStatus, fetchRoomResult, MAX_AUDIT_ENTRIES, addLocalAuditEntry, clearAuditLog, mergeAuditLog }
 export { CONFLICT_WINDOW_MS, classifyIncomingUpdate, resolveOfflineItem }
 export { lockedIngredients } from './syncConflicts.js'
+export { typingMap, markMessagesRead } from './syncPresence.js'
 export {
   setInventoryCallbacks, setItemAddRequestCallback, setItemAddResponseCallback, setRecountFlagCallback, registerInventoryGetter, registerRecountFlagsGetter, registerNotesGetter, setNoteCallbacks, registerConfigGetter, setConfigCallback, setResetConfigCallback, setDoneCallback, setMessageCallback, setDissolvedCallback, setConflictCallback, setConflictQueueCallback, setConflictNotifyCallback, setNameTakenCallback, setParticipantJoinCallback, setParticipantLeaveCallback, setGuestLeaveCallback, setRemoteUpdateCallback, setClearInventoryCallback, setSessionEndedCallback, setNewSessionStartedCallback, setOrderCallbacks, setOrdersSnapshotCallback, registerOrdersGetter, setAuditEntryCallback,
 } from './syncHooks.js'
@@ -69,11 +71,7 @@ const state = reactive({
 /** 自分の変更履歴に付く ID（ルーム参加中は DO が返した ID、それ以外は actorId()） */
 export function myRecordId() { return state.actorId || actorId() }
 
-const participants  = reactive({})
-const messages      = reactive([])
-const unreadCount   = ref(0)
-// { [ingredient]: { name: string, deviceId: string, _timer: number } }
-export const typingMap            = reactive({})
+// 参加者・チャット・入力中は composables/syncPresence.ts（REF-001）
 export const pendingItemRequests  = reactive([])  // ホスト側: ゲストからの品目追加申請キュー
 // ホスト側: ゲストからの**非表示**申請キュー。追加申請と別に持つ（承認したときの動作が逆で、
 // 1つのキューに混ぜると承認ボタンがどちらの意味か画面から読めなくなる）。
@@ -132,7 +130,6 @@ watch(deviceName, (newName, oldName) => {
 // ── コールバック（登録の口は composables/syncHooks.ts・REF-001） ──────────────────────
 let _expectedSessionId   = null  // _reconnectToRoom が設定する期待セッションID
 export function setExpectedSessionId(id)         { _expectedSessionId   = id }
-export function markMessagesRead()           { unreadCount.value = 0 }
 
 // ── 送信 API ──────────────────────────────────────────────────────────────────
 export function broadcastConfig(cfg) {
@@ -214,24 +211,6 @@ export function broadcastMessageDelete(id) {
 
 export function broadcastTyping(ingredient, active) {
   _sendIfOpen({ type: 'typing', ingredient, active })
-}
-
-function _setTyping(ingredient, did, name) {
-  if (typingMap[ingredient]?._timer) clearTimeout(typingMap[ingredient]._timer)
-  // 10秒無通知で自動クリア（WS切断でtyping_stopが来なかった場合の保険）
-  const _timer = setTimeout(() => { if (typingMap[ingredient]?.deviceId === did) delete typingMap[ingredient] }, 10000)
-  typingMap[ingredient] = { name, deviceId: did, _timer }
-}
-
-function _clearTyping(ingredient, did) {
-  if (typingMap[ingredient]?.deviceId === did) {
-    clearTimeout(typingMap[ingredient]._timer)
-    delete typingMap[ingredient]
-  }
-}
-
-function _clearAllTypingByDevice(did) {
-  for (const ing of Object.keys(typingMap)) _clearTyping(ing, did)
 }
 
 export function broadcastConflictNotify(ingredient, fromName, guestQty, guestUnit, hostQty, hostUnit) {
@@ -317,46 +296,7 @@ function _clearReconnectTimer() {
 }
 
 function _updateParticipants(list, notify = false) {
-  const incoming = new Set(list.map(p => p.deviceId))
-  // 退出検出
-  for (const id of Object.keys(participants)) {
-    if (!incoming.has(id)) {
-      const info = participants[id]
-      if (notify && info && !info.isMe) {
-        _addSysMsg(`${info.name} が退出しました`)
-        hooks.onParticipantLeave?.(info.name)
-      }
-      delete participants[id]
-      _clearAllTypingByDevice(id)  // 退出時に入力中インジケータを消す
-    }
-  }
-  // 入室検出 & 名前更新
-  for (const p of list.filter(p => typeof p.deviceId === 'string' && !['__proto__', 'constructor', 'prototype'].includes(p.deviceId))) {
-    if (notify && !participants[p.deviceId] && p.deviceId !== deviceId) {
-      _addSysMsg(`${p.deviceName} が参加しました`)
-      hooks.onParticipantJoin?.(p.deviceName)
-      if (state.mode === 'hosting' && conflictCount() > 0) _syncConflictLock()
-    }
-    const oldName = participants[p.deviceId]?.name
-    const newName = p.deviceName
-    if (oldName && oldName !== newName) {
-      for (const entry of auditLog) {
-        if (entry.enteredById === p.deviceId || (p.actorId && entry.enteredById === p.actorId)) entry.enteredBy = newName
-      }
-    }
-    participants[p.deviceId] = { name: p.deviceName, actorId: p.actorId || p.deviceId, isMe: p.deviceId === deviceId, isDone: !!p.isDone, isHost: !!p.isHost }
-  }
-}
-
-function _addSysMsg(text) {
-  messages.push({
-    id:        `sys-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
-    text,
-    isSystem:  true,
-    timestamp: Date.now(),
-    senderId:  'system',
-    senderName: 'system',
-  })
+  updateParticipants(list, notify, () => { if (state.mode === 'hosting' && conflictCount() > 0) _syncConflictLock() })
 }
 
 function _resetClientState() {
@@ -374,15 +314,12 @@ function _resetClientState() {
   state.actorId         = null
   state.isSessionActive = false
   state.guestsClosed    = false
-  Object.keys(participants).forEach(k => delete participants[k])
-  Object.keys(typingMap).forEach(k => { clearTimeout(typingMap[k]?._timer); delete typingMap[k] })
-  messages.splice(0, messages.length)
+  clearPresence()
   auditLog.splice(0, auditLog.length)
   pendingItemRequests.splice(0, pendingItemRequests.length)
   clearConflicts()
   _joinSessionId = null
   _expectedSessionId = null
-  unreadCount.value = 0
 }
 
 // アカウント削除・切替時の強制切断。再接続timerと旧店舗の同期データを残さない。
@@ -566,7 +503,7 @@ function _handleMessage(msg) {
       const sysLabel = msg.isFinal
         ? `${msg.deviceName} が棚卸を締めました ✓`
         : `${msg.deviceName} が棚卸完了を報告しました ✓`
-      _addSysMsg(sysLabel)
+      addSysMsg(sysLabel)
       if (!msg.isFinal && msg.fromDeviceId && Object.hasOwn(participants, msg.fromDeviceId)) {  // __proto__ などで Object.prototype を書き換えない
         participants[msg.fromDeviceId].isDone = true
       }
@@ -637,7 +574,7 @@ function _handleMessage(msg) {
         hooks.onNewSessionStarted?.()
         break
       }
-      _addSysMsg(isNewSession
+      addSysMsg(isNewSession
         ? 'セッションが開始されました。参加者を招待してください。'
         : 'まとめ役が再接続しました。')
       break
@@ -645,7 +582,7 @@ function _handleMessage(msg) {
 
     case 'session_ended':
       state.isSessionActive = false
-      _addSysMsg(msg.status === 'completed' ? '棚卸セッションが完了しました ✓' : 'セッションが中断されました')
+      addSysMsg(msg.status === 'completed' ? '棚卸セッションが完了しました ✓' : 'セッションが中断されました')
       hooks.onSessionEnded?.(msg.status, msg.sessionId, msg.itemCount)
       break
 
@@ -665,7 +602,7 @@ function _handleMessage(msg) {
     }
 
     case 'dissolved':
-      _addSysMsg('招待が終わりました')
+      addSysMsg('招待が終わりました')
       _ws = null
       _resetClientState()
       hooks.onDissolved?.()
@@ -684,8 +621,8 @@ function _handleMessage(msg) {
 
     case 'typing':
       if (msg.deviceId && msg.deviceId !== deviceId) {
-        if (msg.active) _setTyping(msg.ingredient, msg.deviceId, msg.deviceName ?? '')
-        else            _clearTyping(msg.ingredient, msg.deviceId)
+        if (msg.active) setTyping(msg.ingredient, msg.deviceId, msg.deviceName ?? '')
+        else            clearTyping(msg.ingredient, msg.deviceId)
       }
       break
 
