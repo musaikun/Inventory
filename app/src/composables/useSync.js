@@ -11,14 +11,16 @@ import { auditLog, MAX_AUDIT_ENTRIES, capAuditLog, addLocalAuditEntry, clearAudi
 import { CONFLICT_WINDOW_MS, classifyIncomingUpdate, resolveOfflineItem } from './syncMerge.js'
 import { hooks } from './syncHooks.js'
 import { sendIfOpen, syncConflictLock, pendingItemRequests, broadcastConfig, broadcastUpdate, broadcastRemove, broadcastOrderUpdate, broadcastOrderRemove, broadcastRecountFlag, broadcastNote, broadcastDone, broadcastUndone, broadcastSessionStart, setGuestsClosed, broadcastSessionEnd, broadcastMessage, broadcastMessageDelete, broadcastTyping, broadcastConflictNotify, broadcastItemAddRequest, broadcastItemAddResponse, dismissItemAddRequest, dismissConflict } from './syncSend.js'
-import { participants, messages, unreadCount, typingMap, setTyping, clearTyping, addSysMsg, updateParticipants, clearPresence } from './syncPresence.js'
-import { lockedIngredients, conflictCount, putConflict, addConflictIfAbsent, publishConflicts, clearConflicts } from './syncConflicts.js'
+import { participants, messages, unreadCount, typingMap, setTyping, clearTyping, addSysMsg, updateParticipants } from './syncPresence.js'
+import { lockedIngredients, conflictCount, putConflict, addConflictIfAbsent, publishConflicts } from './syncConflicts.js'
+import { saveSession, clearSession, startHeartbeat, stopHeartbeat, clearReconnectTimer, resetClientState, resetAccountData } from './syncLifecycle.js'
 
 // 移した先から今までどおり出す（REF-001）
 export { dissolveRoomRemote, fetchRoomStatus, fetchRoomResult, MAX_AUDIT_ENTRIES, addLocalAuditEntry, clearAuditLog, mergeAuditLog }
 export { CONFLICT_WINDOW_MS, classifyIncomingUpdate, resolveOfflineItem }
 export { lockedIngredients } from './syncConflicts.js'
 export { typingMap, markMessagesRead } from './syncPresence.js'
+export { resetAccountData } from './syncLifecycle.js'
 export {
   pendingItemRequests, broadcastConfig, broadcastUpdate, broadcastRemove, broadcastOrderUpdate, broadcastOrderRemove, broadcastRecountFlag, broadcastNote, broadcastDone, broadcastUndone, broadcastSessionStart, setGuestsClosed, broadcastSessionEnd, broadcastMessage, broadcastMessageDelete, broadcastTyping, broadcastConflictNotify, broadcastItemAddRequest, broadcastItemAddResponse, dismissItemAddRequest, dismissConflict,
 } from './syncSend.js'
@@ -26,14 +28,7 @@ export {
   setInventoryCallbacks, setItemAddRequestCallback, setItemAddResponseCallback, setRecountFlagCallback, registerInventoryGetter, registerRecountFlagsGetter, registerNotesGetter, setNoteCallbacks, registerConfigGetter, setConfigCallback, setResetConfigCallback, setDoneCallback, setMessageCallback, setDissolvedCallback, setConflictCallback, setConflictQueueCallback, setConflictNotifyCallback, setNameTakenCallback, setParticipantJoinCallback, setParticipantLeaveCallback, setGuestLeaveCallback, setRemoteUpdateCallback, setClearInventoryCallback, setSessionEndedCallback, setNewSessionStartedCallback, setOrderCallbacks, setOrdersSnapshotCallback, registerOrdersGetter, setAuditEntryCallback,
 } from './syncHooks.js'
 
-function _saveSession() {
-  if (!state.roomCode || state.mode === 'idle') return
-  try { localStorage.setItem(STORAGE_KEYS.syncSession, JSON.stringify({ roomCode: state.roomCode, roomType: state.roomType, mode: state.mode, sessionId: state.sessionId })) } catch (_) {}
-}
-
-function _clearSession() {
-  try { localStorage.removeItem(STORAGE_KEYS.syncSession) } catch (_) {}
-}
+// 接続の片付け（保存したセッション・タイマー・離れたときの片付け）は composables/syncLifecycle.ts（REF-001）
 
 // ── ホストトークン管理とルームの REST は composables/syncRoomApi.ts（REF-001）。種類を省くと今のルームの種類
 const _rt = type => (type === undefined ? state.roomType : type)
@@ -122,62 +117,8 @@ function _mergeOnReconnect(serverInv, disc, discRev = null) {
   }
 }
 
-// ── 内部ヘルパー ──────────────────────────────────────────────────────────────
-function _startHeartbeat() {
-  _stopHeartbeat()
-  conn.heartbeatTimer = setInterval(() => sendIfOpen({ type: 'ping' }), 25000)
-}
-
-function _stopHeartbeat() {
-  if (conn.heartbeatTimer) { clearInterval(conn.heartbeatTimer); conn.heartbeatTimer = null }
-}
-
-function _clearReconnectTimer() {
-  if (conn.reconnectTimer) { clearTimeout(conn.reconnectTimer); conn.reconnectTimer = null }
-}
-
 function _updateParticipants(list, notify = false) {
   updateParticipants(list, notify, () => { if (state.mode === 'hosting' && conflictCount() > 0) syncConflictLock() })
-}
-
-function _resetClientState() {
-  _clearReconnectTimer()
-  _stopHeartbeat()
-  _clearSession()
-  conn.disconnectedAt       = 0
-  conn.discAt = 0; conn.discRev = null; conn.lastRev = 0
-  state.mode            = 'idle'
-  state.roomCode        = null
-  state.roomType        = 'stock'
-  state.isConnected     = false
-  state.error           = null
-  state.sessionId       = null
-  state.actorId         = null
-  state.isSessionActive = false
-  state.guestsClosed    = false
-  clearPresence()
-  auditLog.splice(0, auditLog.length)
-  pendingItemRequests.splice(0, pendingItemRequests.length)
-  clearConflicts()
-  conn.joinSessionId = null
-  conn.expectedSessionId = null
-}
-
-// アカウント削除・切替時の強制切断。再接続timerと旧店舗の同期データを残さない。
-// 通常の退室通知やguest callbackは不要なため、leaveRoomとは分ける。
-export function resetAccountData() {
-  state.mode = 'idle'
-  state.roomCode = null
-  if (conn.connectingWs) {
-    const pending = conn.connectingWs
-    try { pending.close(1000, 'Account reset') } catch (_) {}
-    if (conn.connectingWs === pending) conn.connectingWs = null
-  }
-  if (conn.ws) {
-    try { conn.ws.close(1000, 'Account reset') } catch (_) {}
-    conn.ws = null
-  }
-  _resetClientState()
 }
 
 function _handleMessage(msg) {
@@ -437,7 +378,7 @@ function _handleMessage(msg) {
       state.mode     = 'idle'
       state.roomCode = null
       if (conn.ws) { try { conn.ws.close(1000, 'Guests closed') } catch (_) {} ; conn.ws = null }
-      _resetClientState()
+      resetClientState()
       hooks.onGuestLeave?.('guests_closed')
       break
     }
@@ -445,7 +386,7 @@ function _handleMessage(msg) {
     case 'dissolved':
       addSysMsg('招待が終わりました')
       conn.ws = null
-      _resetClientState()
+      resetClientState()
       hooks.onDissolved?.()
       break
 
@@ -526,7 +467,7 @@ function _connect(code) {
   // 既存WSが残っていたら先に閉じる（古いoncloseが_ws=nullにしてループを起こすのを防ぐ）
   // ハンドラを外してから閉じる: 意図的なクローズが onclose を発火させ、
   // conn.ws===null を素通りして再接続タイマーを無限にスケジュールする増殖ループを防ぐ。
-  _clearReconnectTimer()
+  clearReconnectTimer()
   // 前の接続試行がまだopenしていなくても失効させる。各handlerは接続世代を
   // 確認するため、close後に旧Promiseがrejectしても現在のstateを変更しない。
   if (conn.connectingWs) {
@@ -574,7 +515,7 @@ function _connect(code) {
       conn.reconnectCount = 0
       state.isConnected = true
       state.error       = null
-      _saveSession()
+      saveSession()
 
       sendRoomClientMsg(ws, {
         type:       'join',
@@ -592,7 +533,7 @@ function _connect(code) {
       if (isHostMode) {
         // 新規接続は session_start が一括同期。オフライン切断からの再接続時は
         // 'joined' 受信時に _mergeOnReconnect が品目ごとに解決・再送する（レース排除）。
-        _startHeartbeat()
+        startHeartbeat()
         hostFallbackTimer = setTimeout(() => {
           if (!settled) { settled = true; resolve() }
         }, 3000)
@@ -608,7 +549,7 @@ function _connect(code) {
           if (data.type === 'joined') {
             settled = true
             if (hostFallbackTimer) { clearTimeout(hostFallbackTimer); hostFallbackTimer = null }
-            if (!isHostMode) _startHeartbeat()
+            if (!isHostMode) startHeartbeat()
             _handleMessage(data)
             resolve()
             return
@@ -659,7 +600,7 @@ function _connect(code) {
       }
       forgetConnecting()
       if (conn.ws === ws) conn.ws = null
-      _stopHeartbeat()
+      stopHeartbeat()
       state.isConnected = false
 
       if (!settled) {
@@ -694,7 +635,7 @@ if (typeof document !== 'undefined') {
     if (document.visibilityState !== 'visible') return
     if (state.mode === 'idle' || !state.roomCode) return
     if (conn.ws?.readyState === WebSocket.OPEN) return
-    _clearReconnectTimer()
+    clearReconnectTimer()
     conn.reconnectCount = 0
     markDisconnected()  // 再接続扱いにして onerror で idle 落ちしないよう
     _connect(state.roomCode).catch(() => {})
@@ -713,7 +654,7 @@ export function getSavedGuestSession() {
 
 /** 保存済みセッション情報を破棄する（再参加スキップ時など） */
 export function discardSavedSession() {
-  _clearSession()
+  clearSession()
 }
 
 export function restoreSession() {
@@ -818,7 +759,7 @@ export function useSync() {
       try { sendRoomClientMsg(conn.ws, { type: 'leave' }) } catch (_) {}
     }
     if (conn.ws) { try { conn.ws.close(1000, 'User left') } catch (_) {} ; conn.ws = null }
-    _resetClientState()
+    resetClientState()
     if (wasGuest) hooks.onGuestLeave?.()
   }
 
