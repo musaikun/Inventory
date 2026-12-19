@@ -132,3 +132,29 @@ describe('ルームを離れたとき', () => {
     expect(s.unreadCount.value).toBe(0)
   })
 })
+
+describe('切れている間に誰かが変えたかは版で見る（SYNC-005）', () => {
+  it('切れる前に rev で知らせを受けた版までは、時計が先でも相手の変更にしない（自分の入力を送り直す）', async () => {
+    const local = {}
+    sync.registerInventoryGetter(() => local)
+    const s = sync.useSync()
+    const p = s.joinRoom('ROOMAA')
+    const ws1 = MockWebSocket.instances.at(-1)
+    ws1._open()
+    ws1._recv({ ...joined, rev: 3 })
+    await p
+    // 版 5 まで進んだと知る（自分の品目ではない変更）
+    ws1._recv({ type: 'rev', rev: 5 })
+    ws1.close()
+    vi.advanceTimersByTime(500)
+    local['なす'] = { qty: 4, unit: '', enteredBy: '鈴木', updatedAt: Date.now(), localEntry: true }
+    vi.advanceTimersByTime(1100)
+    const ws2 = MockWebSocket.instances.at(-1)
+    ws2._open()
+    // ルームのなすは版 4（切れる前に知っていた版 5 より古い）。時刻だけは先に進んでいる
+    ws2._recv({ ...joined, rev: 5, inventory: { なす: { qty: 2, unit: '', enteredBy: 'オーナー', rev: 4, updatedAt: Date.now() + 60_000 } } })
+    const sent = ws2.sent.map(x => JSON.parse(x))
+    expect(sent.filter(m => m.type === 'conflict_notify')).toEqual([])
+    expect(sent.filter(m => m.type === 'update').map(m => [m.ingredient, m.qty])).toEqual([['なす', 4]])
+  })
+})
