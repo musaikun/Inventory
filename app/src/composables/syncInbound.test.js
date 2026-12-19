@@ -1,5 +1,5 @@
 // 同期の受け口（composables/syncInbound.ts）: 知っている種類のメッセージだけ通す。
-// useSync の _handleMessage が扱う種類は、どれも通ること（通さないとその知らせが黙って消える）
+// handleMessage（syncConnect.ts）が扱う種類は、どれも通ること（通さないとその知らせが黙って消える）
 import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
@@ -19,9 +19,9 @@ describe('isRoomServerMsg', () => {
       expect(isRoomServerMsg(d)).toBe(false)
     }
   })
-  it('useSync の _handleMessage が扱う種類と、接続のときに見る joined・error はどれも通る', () => {
-    const src = readFileSync(join(here, 'useSync.js'), 'utf8')
-    const body = src.slice(src.indexOf('function _handleMessage('), src.indexOf('function _connect('))
+  it('handleMessage（syncConnect.ts）が扱う種類と、接続のときに見る joined・error はどれも通る', () => {
+    const src = readFileSync(join(here, 'syncConnect.ts'), 'utf8')
+    const body = src.slice(src.indexOf('export function handleMessage('), src.indexOf('export function connect('))
     const cases = [...body.matchAll(/^\s+case '([a-z_]+)':/gm)].map(m => m[1])
     expect(cases.length).toBeGreaterThan(20)
     for (const t of [...cases, 'joined', 'error']) expect(isRoomServerMsg({ type: t }), t).toBe(true)

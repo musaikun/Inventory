@@ -55,7 +55,7 @@ describe('再接続の増殖防止', () => {
     expect(MockWebSocket.instances).toHaveLength(1)
 
     // 接続が生きている状態で再接続を発火（visibilitychange 相当の経路）
-    // → _connect が ws1 を意図的に閉じる。ws1.onclose は無効化済みで再接続を撒かないはず。
+    // → connect（syncConnect.ts）が ws1 を意図的に閉じる。ws1.onclose は無効化済みで再接続を撒かないはず。
     const p2 = joinRoom('ROOMBB')
     const ws2 = MockWebSocket.instances[1]
     ws2._open()
