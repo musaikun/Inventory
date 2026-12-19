@@ -2,14 +2,14 @@
 summary: アカウント削除の App・Worker・D1・DO 境界の契約
 status: 現行
 covers:
-  - worker/src/accountDeletion.js
-reviewed: 2026-12-12
+  - worker/src/accountDeletion.ts
+reviewed: 2026-12-15
 ---
 
 # Account deletion contract
 
 役割: W1 Webと将来A1で共用する削除境界の正本
-最新照合: 2026-12-10 / `develop@82085e81`（`worker/src/accountDeletion.js`・`index.js` の削除の流れと Data map を照合。migration 0053 まで）
+最新照合: 2026-12-10 / `develop@82085e81`（`worker/src/accountDeletion.ts`・`index.js` の削除の流れと Data map を照合。migration 0053 まで）
 状態: 実装済み。本番の D1・Worker も 0053 まで（2026-12-08）。canonical URL・実機確認は公開前に再確認
 
 ## 目的
@@ -80,7 +80,7 @@ Success / replay:
 4. Worker内部から `X-Inventory-Internal-Action: account-delete-v1` を付け、棚卸用・発注用の
    2つのDurable Objectをcloseする。互換日を考慮してalarmを消し、storageを `deleteAll()` する。
    同時に非公開R2の`<shopCode>/` prefixを列挙し、品目写真をすべて削除する。店の常時接続（StoreFeedDO）も閉じる
-   （`index.js` の `purgeAccountRooms`・`purgeShopImages`・`closeStoreFeed`）。
+   （`index.ts` の `purgeAccountRooms`・`purgeShopImages`・`closeStoreFeed`）。
 5. D1 `batch()` で関連data削除、全token失効、store匿名化、receipt作成を原子的に行う。
 6. 日次cronで7日後に匿名tombstoneとreceiptを削除する。
 
@@ -89,7 +89,7 @@ DO/R2削除またはD1 batchが失敗した場合は `503 retryable` とし、�
 
 ## Data map
 
-表を足したら、ここに名前を書き、`worker/src/accountDeletion.js` で消すか、`worker/test/accountDeletionCoverage.test.js` の `KEEP` に理由を書く（書かないと Worker のテストが落ちる）。
+表を足したら、ここに名前を書き、`worker/src/accountDeletion.ts` で消すか、`worker/test/accountDeletionCoverage.test.js` の `KEEP` に理由を書く（書かないと Worker のテストが落ちる）。
 
 | Data | 処理 |
 |---|---|
@@ -111,6 +111,9 @@ DO/R2削除またはD1 batchが失敗した場合は `503 retryable` とし、�
 | `movements`, `movement_lines` | 物理削除 |
 | `push_subscriptions`, `push_sent`（通知設定・送った通知の印・migration 0021/0026） | 物理削除し、以後のPush送信を停止 |
 | `auth_tokens`, `login_attempts` | 物理削除、全token失効 |
+| `ai_keys`（AI 用の鍵・migration 0054・[MCP の入口](../mcp-server.md)） | 物理削除。鍵の名前・ハッシュ・選んだ道具を持つ。削除中の店の鍵は通さない |
+| `oauth_tokens`・`oauth_requests`（AI の「許可する」・migration 0054） | 物理削除。渡したトークンのハッシュと、許可を待つ要求・code のハッシュ。店に結び付く前の要求は10分で切れる |
+| `oauth_clients`（AI のアプリの登録・migration 0054） | 残す。アプリの名前と戻り先だけで店のデータを持たない。最後に使ってから30日で日次に消す |
 | `stores` | 店名・PIN hash・plan・active roomを消去したtombstoneを7日保持後に物理削除 |
 | `account_deletion_receipts`（削除の受付の控え・migration 0011） | account識別子を持たないrequestIdと完了時刻だけを7日保持（`cleanupExpiredAccountDeletionRecords`） |
 | stock/order Durable Objects | 接続を閉じ、全storageを削除 |

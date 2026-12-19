@@ -2,6 +2,7 @@ import { ref } from 'vue'
 
 // ハンバーガーメニューから開く「設定」の対象セクション。
 // null = 閉じている / 'all' | 'import' | 'device' | 'push' | 'general'
+/** @type {import('vue').Ref<string | null>} */
 export const settingsSection = ref(null)
 /**
  * 品目リストの取込で、先に選んでおいたファイル（User決定 2026-10-14）。

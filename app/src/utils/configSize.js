@@ -1,5 +1,5 @@
 // 品目の設定の大きさ（CAP-001 段1・段2）。
-// サーバーの上限（worker/src/constants.js）と同じ値。片方を変えたらもう片方も。
+// サーバーの上限（worker/src/constants.ts）と同じ値。片方を変えたらもう片方も。
 //   CONFIG_LIMIT_BYTES       … 塊（店に1つの JSON）。D1 の1行は 2MB まで。変更履歴の分と余裕を残す
 //   CONFIG_TOTAL_LIMIT_BYTES … 組み立てた設定全体。端末が丸ごと持つ（localStorage は約5MB・他の保存と合計）
 // 品目ごとの表を行へ分けた店（サーバーの GET が _split: true）では、塊に残るのは表を除いた分だけ。

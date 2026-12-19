@@ -6,7 +6,7 @@
 import { ref, watch } from 'vue'
 
 // 深さが増える（奥へ進む）ときだけ。戻る（浅くなる）ときは動かさない
-const _VIEW_DEPTH = { landing: 0, auth: 1, 'staff-join': 1, 'delete-account': 1, sessions: 1, history: 2, session: 2, 'guest-result': 2, 'session-detail': 3 }
+const _VIEW_DEPTH = { landing: 0, auth: 1, 'staff-join': 1, 'delete-account': 1, 'ai-connect': 1, sessions: 1, history: 2, session: 2, 'guest-result': 2, 'session-detail': 3 }
 
 /** @param {import('vue').Ref<string>} currentView App の今の画面 */
 export function useViewIn(currentView) {

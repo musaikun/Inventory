@@ -2,7 +2,7 @@
 summary: 過去の納品履歴の一括取込の設計（実装済み部分を含む）
 status: 将来設計
 covers:
-  - worker/src/pastImport.js
+  - worker/src/pastImport.ts
 ---
 
 # 過去発注（納品）履歴 取込 設計 v2
@@ -35,8 +35,8 @@ covers:
 | 概念 | 実体（ファイル） | 状態 |
 |---|---|---|
 | PDFレシピ（複数保存・指紋で自動判定） | `composables/pdfProfiles.js`（`matchProfile`/`saveProfile`）＋ `components/PdfColumnMapper.vue` | ✅ |
-| PDF表パーサ（汎用・座標） | `utils/pdfTableParser.js`（旧 `usePdfImporter` の単一レイアウトを一般化） | ✅ |
-| CSV列マッピング取込 | `composables/useConfig.js`（`loadFromCSVMapped`）＋ `components/ImportMapper.vue` | ✅ |
+| PDF表パーサ（汎用・座標） | `utils/pdfTableParser.ts`（旧 `usePdfImporter` の単一レイアウトを一般化） | ✅ |
+| CSV列マッピング取込 | `composables/configImport.ts`（`loadFromCSVMapped`）＋ `components/ImportMapper.vue` | ✅ |
 | 名寄せ（入力→品目候補） | `utils/itemMatcher.js`（`findCandidates`）＋辞書3層（`dictionary`/`learnedAliases`/`masterDict`） | ✅ |
 | 入庫＝納品（フロー記録） | `composables/useMovements.js`（`type:'in'`）＋ migration `0010_movements` | ✅ |
 | 発注→入庫ワンタップ取込 | `useMovements.deliveryLinesFromOrder` / `unreflectedOrders` | ✅ |

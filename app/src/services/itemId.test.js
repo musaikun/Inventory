@@ -39,3 +39,29 @@ describe('itemId', () => {
     expect(map['トマト']).toBe(itemIdFor('S', 'トマト'))
   })
 })
+
+describe('Object の項目と同じ名前の品目（BUG-003）', () => {
+  const names = ['constructor', 'toString', 'valueOf', '__proto__', 'hasOwnProperty']
+  it('ensureItemIds: どの名前にも自分の ID を付ける', () => {
+    const { map, added } = ensureItemIds({}, names, 'S1')
+    expect(added).toBe(names.length)
+    for (const n of names) {
+      expect(Object.hasOwn(map, n), n).toBe(true)
+      expect(map[n], n).toBe(itemIdFor('S1', n))
+    }
+    expect(Object.getPrototypeOf(map)).toBe(Object.prototype)
+  })
+  it('ensureItemIds: 保存して読み直した表の ID を引き継ぐ', () => {
+    const { map } = ensureItemIds({}, names, 'S1')
+    const again = ensureItemIds(JSON.parse(JSON.stringify(map)), names, 'S1')
+    expect(again.added).toBe(0)
+    for (const n of names) expect(again.map[n], n).toBe(map[n])
+  })
+  it('renameItemId: Object の項目の名前は ID が無いものとして扱い、付いていれば引き継ぐ', () => {
+    expect(renameItemId({}, 'constructor', 'x')).toEqual({})
+    const { map } = ensureItemIds({}, ['__proto__'], 'S1')
+    const out = renameItemId(map, '__proto__', 'ぷろと')
+    expect(out['ぷろと']).toBe(map['__proto__'])
+    expect(Object.hasOwn(out, '__proto__')).toBe(false)
+  })
+})

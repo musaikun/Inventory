@@ -1,7 +1,7 @@
 ---
 summary: 新機能・仕様変更の共通 DoD（10分野・事故から育てる）
 status: 規範
-reviewed: 2026-12-12
+reviewed: 2026-12-14
 ---
 
 # 新機能 共通チェックリスト（Definition of Done）
@@ -32,10 +32,10 @@ reviewed: 2026-12-12
 - [ ] **[必須]** localStorage キーは `utils/storageKeys.js` に登録（直書き禁止）
 - [ ] **[必須]** 新しい業務データは **アカウント切替時の消去対象**に追加（`composables/accountData.js` の `clearLocalAccountData` / 各 composable の `resetLocalData`）→ 事故 S-10（クロスアカウント漏洩）
 - [ ] **[必須]** D1 永続化の要否を明示的に判断（localStorage 専用は「消えてよいデータ」のみ。→ 入出庫が localStorage 専用のまま残った反省）
-- [ ] **[該当時]** 🤖 新しい D1 の表は、アカウント削除で消す（`accountDeletion.js`）か残す理由を書き（`worker/test/accountDeletionCoverage.test.js` の `KEEP`）、`account-deletion-contract.md` の Data map と、利用者のデータならプライバシーポリシーにも載せる（テストが表の抜けで落ちる）
+- [ ] **[該当時]** 🤖 新しい D1 の表は、アカウント削除で消す（`accountDeletion.ts`）か残す理由を書き（`worker/test/accountDeletionCoverage.test.js` の `KEEP`）、`account-deletion-contract.md` の Data map と、利用者のデータならプライバシーポリシーにも載せる（テストが表の抜けで落ちる）
 - [ ] **[該当時]** スキーマ変更は `worker/migrations/` に追加（`scripts/migrate.sh` が未適用のみ適用）＋既存データの移行/後方互換
   - DROP・DELETE・RENAME を含むなら `quality/migration-ledger.json` に1件（sha256・意図・前提・判断 ID・`worker/test/` の検証テスト）。無いと本番 Worker の反映が止まる（G-DATA-1）
-- [ ] **[該当時]** config にフィールドを足す場合は **`useConfig.js` のシリアライズと `RoomDO.js normalizeConfig` の両方**に追加 → 事故 B-01（軸データ消失）
+- [ ] **[該当時]** config にフィールドを足す場合は **`useConfig.ts` のシリアライズと `roomConfig.ts` の `normalizeConfig` の両方**に追加 → 事故 B-01（軸データ消失）
 - [ ] **[該当時]** CSV/Excel/PDF 再インポート時に新フィールドの割り当てが維持されるか（軸割り当て維持の既存仕様に揃える）
 
 ## 3. エラー処理・通信
@@ -59,7 +59,7 @@ reviewed: 2026-12-12
 
 - [ ] **[必須]** 権限（この操作はホスト専用か・ゲスト可か・未ログイン可か、を仕様に明記して実装と一致させる）
 - [ ] **[必須]** 多店舗分離（D1 クエリは必ず `WHERE shop_code = ?`。別店舗コードでアクセスして 404/403 になるか）
-- [ ] **[該当時]** 新エンドポイントは **`index.js` の認証ゲート（ソフト認証の正規表現）の内側**に入れ、`api-design.md` の一覧に認証区分つきで登録（載っていないと `check-docs-links.mjs` が落ちる） → 事故 S-F（push/subscribe がゲート外）
+- [ ] **[該当時]** 新エンドポイントは **`index.ts` の認証ゲート（ソフト認証の正規表現）の内側**（店の経路は `store*Routes.ts` の表）に入れ、`api-design.md` の一覧に認証区分つきで登録（載っていないと `check-docs-links.mjs` が落ちる） → 事故 S-F（push/subscribe がゲート外）
 - [ ] **[該当時]** ペイロードサイズ上限（約1MB・S-03）とレート制限の要否（無認証エンドポイントは必ず → S-D の反省）
 - [ ] **[該当時]** プラン境界（無料/PRO/トライアルのどれで使えるか決めて `isPro()`/entitlements で囲う。→ `pricing-strategy.md`）
 - [ ] **[該当時]** 配布artifactごとの購入面を確認する。URL queryやlocalStorageのclient判定を
@@ -95,7 +95,7 @@ reviewed: 2026-12-12
 
 ## 10. コードの形（D-073）
 
-- [ ] **[必須]** 置き場所: 新しい機能は新しい composable・component・handler に書き、App.vue・Worker の `index.js` にはつなぐ行だけを足す（[コードの形の決まり](standards/code-structure.md)）
+- [ ] **[必須]** 置き場所: 新しい機能は新しい composable・component・handler に書き、App.vue・Worker の `index.ts`（と店の経路の表 `store*Routes.ts`）にはつなぐ行だけを足す（[コードの形の決まり](standards/code-structure.md)）
 - [ ] **[必須]** 役目: 足した・直したファイルの役目を一言で言える。状態の持ち主は1つ
 
 ---

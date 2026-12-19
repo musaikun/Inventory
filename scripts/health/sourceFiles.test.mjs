@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { isSourceFile, isTestFile, findOne, workerEntry, roomDoFile } from '../sourceFiles.mjs'
+import { isSourceFile, isTestFile, findOne, workerEntry, roomDoFile, workerRouteSource } from '../sourceFiles.mjs'
 import { extractAppCalls, extractWorkerRoutes } from '../check-api-contract.mjs'
 import { findCycles } from './cycles.mjs'
 
@@ -60,4 +60,15 @@ test('循環: ./b.js と書いた import が b.ts を指しても辿る。import
     'app/src/d.ts': "import { c } from './c.js'\nexport type D = typeof c\n",
   })
   assert.deepEqual(findCycles(root).cycles, [['app/src/a.ts', 'app/src/b.ts']])
+})
+
+test('経路を数える文字は、入口と入口が読む経路の表（./xxxRoutes.js が .ts でも）。分けた先が無いのは例外', () => {
+  const files = {
+    'worker/wrangler.toml': 'main = "src/index.js"\n',
+    'worker/src/index.js': "import { STORE_DATA_ROUTES } from './storeDataRoutes.js'\nimport { x } from './routeTable.js'\nroute('GET', '/health', h)\n",
+    'worker/src/storeDataRoutes.ts': "export const STORE_DATA_ROUTES = [storeRoute('GET', '/tasks', h)]\n",
+  }
+  assert.deepEqual(extractWorkerRoutes(workerRouteSource(repo(files))).sort(), ['/health', '/store/*/tasks'])
+  const { 'worker/src/storeDataRoutes.ts': _, ...missing } = files
+  assert.throws(() => workerRouteSource(repo(missing)), /見つからない/)
 })

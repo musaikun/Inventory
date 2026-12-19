@@ -17,6 +17,7 @@ import ModeTabs from './ModeTabs.vue'
 import { edgeTouchStart, edgeTouchEnd } from '../utils/edgeSwipe.js'
 import { useLayerWhile } from '../composables/useEscapeKey.js'
 import LineIcon from './LineIcon.vue'
+import HomeRowSub from './HomeRowSub.vue'
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import AppWordmark from './AppWordmark.vue'
 import { tasksOn, eventsOn, overdueTasks, carriedTasks, isMarkedByMe, pullTasks, progressTasks, isNewTask, toggleTask, canToggleTask, canProgress, finishProgress, reopenProgress } from '../composables/useTasks.js'
@@ -24,7 +25,7 @@ import { askConfirm } from '../composables/askConfirm.js'
 import { checklistsForDay, pullChecklists, checklists, checklistRuns } from '../composables/useChecklists.js'
 import { routineCells, repeatLabel } from '../services/checklistSchedule.js'
 import { homeStatus } from '../services/homeStatus.js'
-import { storeName, isAuthenticated, isAdmin, can, canSeeReport } from '../composables/useAuth.js'
+import { storeName, isAuthenticated, isAdmin, can, canSeeReport, loadStaffNames } from '../composables/useAuth.js'
 import { aliveTasks, isAutoTask } from '../composables/useTasks.js'
 import { useHistory } from '../composables/useHistory.js'
 import { useWeather } from '../composables/useWeather.js'
@@ -35,6 +36,7 @@ import { useSortSetup } from '../composables/useSortSetup.js'
 import { useConfig } from '../composables/useConfig.js'
 import { syncAutoTasks } from '../composables/useAutoTasks.js'
 import { STORAGE_KEYS } from '../utils/storageKeys.js'
+import { aiTiles, SOON_TILES, openMenuExtra } from '../composables/aiMenu.js'
 
 const props = defineProps({
   activeSession:      { type: Object, default: null },
@@ -52,9 +54,9 @@ const props = defineProps({
 })
 const emit = defineEmits(['go', 'stock', 'order', 'resume', 'add', 'openCalendar', 'openItem', 'firstImport', 'firstCount'])
 
-// サーバーの一覧を取り込めたら、はじめにやること・導線に入っていない品目を自動で登録する（User決定 2026-11-29・useAutoTasks）
+// 一覧を取り込めたら、はじめにやること等を自動で登録（User決定 2026-11-29・useAutoTasks）。担当の名前も読む（業務を開かずに足しても担当を選べる・User 2026-12-15）
 const _tasksPulled = ref(false)
-onMounted(() => { pullTasks().then(ok => { if (ok) _tasksPulled.value = true }); pullChecklists() })
+onMounted(() => { pullTasks().then(ok => { if (ok) _tasksPulled.value = true }); pullChecklists(); loadStaffNames() })
 
 // ── 日付（あいさつは出さない・User決定 2026-10-30）──
 const now = new Date()
@@ -183,9 +185,8 @@ onUnmounted(() => { _ro?.disconnect(); clearTimeout(_ppT); bodyEl.value?.removeE
 const BAR_PCT = x => `${Math.round(x * 100)}%`
 
 const hmLabel = t => String(t || '').replace(/^0/, '')
-// 行の2行目: 担当・子タスクなど → 備考（進行中は待っているもの・最後の経過）。今日のやることは日付（本日・時刻）は右に出すので省く
+// 行の2行目: 子タスクなど → 進行中の待ち・最後の経過（担当とメモの印は HomeRowSub）。今日の日付は右に出すので省く。イベントは期間・備考
 const rowSub = r => [r.tag && r.time ? hmLabel(r.time) : '', r.left, r.kind !== '進行中' && !r.right.startsWith('本日') ? r.right : '', r.note].filter(Boolean).join(' ・ ')
-// イベントの2行目: 何日かにわたるときはその期間、備考
 const evSub = e => [e.right.startsWith('本日') ? '' : e.right, e.note].filter(Boolean).join(' ・ ')
 // 今の時刻の線を入れる位置（その行の前）。時刻つきの行が今より後に無ければ出さない
 const nowIdx = computed(() => status.value.rows.findIndex(r => !r.tag && r.time && r.time >= nowHm.value))
@@ -307,6 +308,7 @@ const shortcuts = computed(() => [
   { key: 'order', label: '発注', ord: true, run: !!props.activeOrderSession, live: orderLive.value,
     badge: props.activeOrderSession ? _runBadge(orderLive.value, 'or') : (props.orderDeadline ? { text: props.orderDeadline, kind: 'or' } : null),
     d: ['M6 3h12v18l-3-2-3 2-3-2-3 2z', 'M9 8h6M9 12h6'] },
+  ...aiTiles.value,   // AI とつなぐ（目立つよう発注の次・User 2026-12-15）
   // 品目リスト整理（並び替え）。名前は「数える順」から変えた（ぱっと見て意味が分からない・User決定 2026-10-28）。在庫タブから移した。振り分けが終わるまで残りの数を出す（光らせると棚卸の中断中と紛れるので印だけ・User決定 2026-10-27）
   // 印は導線のこと: まだ無ければ「順番 未設定」（「まだ」だけでは何がまだか読めない・User 2026-11-14）、あって入っていない品目があればその数（品目を足したら気づける・User決定 2026-10-30）
   // 「並べ方」→「品目整理」（D-067・User 2026-12-05）。並べ方に加えて非表示もここだけで扱う。非表示の候補があれば数を出す
@@ -329,16 +331,14 @@ const shortcuts = computed(() => [
   // 設定（以前は下部ナビのタブ。ここから重ねて開く画面にした・User決定 2026-11-27）
   { key: 'settings', label: '設定',
     d: ['M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z', 'M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z'] },
-  // 仮のメニュー（User 2026-11-30）。まだ押せない。グレーで「準備中」
-  { key: 'linebot', label: 'LINE bot', soon: true, d: ['M21 11.5c0 4.1-4 7.5-9 7.5-1 0-2-.1-2.9-.4L4 20l1.3-3.5C3.9 15.2 3 13.4 3 11.5 3 7.4 7 4 12 4s9 3.4 9 7.5z'] },
-  { key: 'haccp', label: 'HACCP', soon: true, d: ['M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z', 'M8.5 12l2.5 2.5 4.5-5'] },
+  ...SOON_TILES,   // 仮のメニュー（LINE bot・HACCP。準備中）
 ])
 function onShortcut(k) {
   // 分類がまだ1つも無ければ、並び方の説明と名前の入力を出す（User決定 2026-10-28）
   if (k === 'sort') { newAxis.value = ''; sheet.value = can('sort') && migrateFrom.value && !_asked() ? 'migrate' : 'sort'; return }
   if (k === 'stock') { props.activeSession ? emit('resume', props.activeSession) : emit('stock'); return }
   if (k === 'order') { props.activeOrderSession ? emit('resume', props.activeOrderSession) : emit('order'); return }
-  emit('go', k)
+  if (!openMenuExtra(k)) emit('go', k)
 }
 const gid = `ht-${Math.random().toString(36).slice(2, 8)}`
 </script>
@@ -414,7 +414,7 @@ const gid = `ht-${Math.random().toString(36).slice(2, 8)}`
               </button>
               <button type="button" class="ht-nm" :aria-label="`${r.title}を開く`" @click="emit('openItem', r.ref)">
                 <span class="ht-t1"><b>{{ r.title }}</b><em v-if="r.kind" class="ht-kd">{{ r.kind }}</em><i v-if="isNew(r)" class="ht-nw">新</i></span>
-                <span v-if="rowSub(r)" class="ht-t2">{{ rowSub(r) }}</span>
+                <HomeRowSub :who="r.who" :memo="r.memo" :sub="rowSub(r)" />
               </button>
               <span :class="['ht-rt', r.tag?.k]">{{ r.tag ? r.tag.label : r.time ? hmLabel(r.time) : '' }}</span>
             </div>
@@ -432,7 +432,7 @@ const gid = `ht-${Math.random().toString(36).slice(2, 8)}`
             <button type="button" class="ht-nm" :aria-label="`${r.title}を開く`" @click="emit('openItem', r.ref)">
               <span class="ht-t1"><b>{{ r.title }}</b><i v-if="isNew(r)" class="ht-nw">新</i></span>
               <span class="ht-bar"><i :style="{ width: BAR_PCT(r.pct) }"></i><s v-if="r.plan != null" :style="{ left: BAR_PCT(r.plan) }"></s></span>
-              <span v-if="rowSub(r)" class="ht-t2">{{ rowSub(r) }}</span>
+              <HomeRowSub :who="r.who" :memo="r.memo" :sub="rowSub(r)" />
             </button>
             <span :class="['ht-rt', r.tag?.k || 'prog']">{{ r.tag ? r.tag.label : r.right.replace(' 締め切り未定', '') }}</span>
           </div>
@@ -475,7 +475,7 @@ const gid = `ht-${Math.random().toString(36).slice(2, 8)}`
             </button>
             <button type="button" class="ht-nm" :aria-label="`${r.title}を開く`" @click="emit('openItem', r.ref)">
               <span class="ht-t1"><b>{{ r.title }}</b><i v-if="isNew(r)" class="ht-nw">新</i></span>
-              <span v-if="rowSub(r)" class="ht-t2">{{ rowSub(r) }}</span>
+              <HomeRowSub :who="r.who" :memo="r.memo" :sub="rowSub(r)" />
             </button>
             <span class="ht-rt late">{{ r.tag?.label }}</span>
           </div>

@@ -39,7 +39,7 @@ export function createD1() {
   let beforeBatch = null
   // D1 の「Queries per Worker invocation」に相当する本数。
   // batch の外の SELECT/UPDATE は1本、batch は含まれる statement 数ぶんを数える
-  // （公式資料に batch の数え方の明記が無いため、厳しい側を採る・constants.js 参照）。
+  // （公式資料に batch の数え方の明記が無いため、厳しい側を採る・constants.ts 参照）。
   let queries = 0
   let lastBatchSize  = 0
   let maxBatchSize   = 0

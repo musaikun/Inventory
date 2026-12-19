@@ -1,5 +1,5 @@
 // 画面とサーバーの約束（D-069）: 画面（app/src）が呼ぶ API の経路が、Worker の入口（worker/wrangler.toml の main。
-// 今は worker/src/index.js）にあるかを機械で突き合わせる。
+// 今は worker/src/index.ts と、そこが読む経路の表 *Routes.ts）にあるかを機械で突き合わせる。
 //
 // なぜ要るか:
 //   2026-12-05、画面の deploy だけが不安定な test で止まっているあいだに、Worker から申し送りの
@@ -19,15 +19,16 @@
 //     始まるもの。変数に入れてから渡す呼び方は拾えない（見落とす側に倒れる。誤って止めはしない）
 //   - 画面側は .js・.vue・.ts（テスト・test-stubs・型の宣言 .d.ts は除く）。入口は ref ごとにその版の
 //     wrangler.toml から探す（.js から .ts へ改名した前後の版どうしでも突き合わせられる。TS-001 段階0a）
-//   - Worker 側は入口の `path === '…'`・`subpath === '…'`・`path.match(/…/)`・`subpath.match(/…/)`。
-//     経路は index.js に置く約束（docs/feature-checklist.md §5）
+//   - Worker 側は入口の経路の表 `route('GET', '…' | /…/, …)`・`storeRoute(…)`（§16-9）。表にする前の版は
+//     `path === '…'`・`subpath === '…'`・`path.match(/…/)`・`subpath.match(/…/)`。
+//     経路は入口か、入口が読む経路の表（`from './xxxRoutes.js'`）に置く約束（docs/feature-checklist.md §5・REF-001）
 //
 // 落とし方: 画面が呼ぶのに Worker に無い経路が1つでもあれば非ゼロで終わる。
 import { execFileSync } from 'node:child_process'
 import { readFileSync, readdirSync, statSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { isSourceFile, workerEntry } from './sourceFiles.mjs'
+import { isSourceFile, workerEntry, workerRouteSource } from './sourceFiles.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const APP_DIR = 'app/src'
@@ -155,7 +156,7 @@ export function extractAppCalls(file, src) {
   return calls
 }
 
-// ── Worker 側: index.js の経路 ───────────────────────────────────────────────
+// ── Worker 側: 入口と経路の表の経路 ───────────────────────────────────────────────
 // 経路の正規表現（/^\/store\/([A-Z]{4,8})$/ の中身）を形にする。すべてを受ける形（.*）は経路でないので null
 export function regexToShape(source) {
   if (source.includes('.*')) return null
@@ -191,7 +192,7 @@ export function regexToShape(source) {
   return '/' + out.slice(1).split('/').map((seg) => (seg.includes(MARK) ? '*' : seg)).join('/')
 }
 
-// `.match(/` の直後から正規表現の本文を読む（[...] の中の / は区切りでない）
+// `.match(/`・`route('GET', /` の直後から正規表現の本文を読む（[...] の中の / は区切りでない）
 function readRegexLiteral(src, i) {
   let body = ''
   let inClass = false
@@ -209,7 +210,19 @@ function readRegexLiteral(src, i) {
 
 export function extractWorkerRoutes(src) {
   const routes = new Set()
-  const prefix = (v) => (v === 'subpath' ? '/store/*' : '')
+  const prefix = (v) => (v === 'subpath' || v === 'storeRoute' ? '/store/*' : '')
+  // 経路の表（§16-9）: route('GET', '/health', …)・storeRoute('POST', /^\/tasks\/…$/, …)。storeRoute は /store/:code より後ろ
+  for (const m of src.matchAll(/\b(route|storeRoute)\(\s*'[^']*'\s*,\s*'([^']*)'/g)) {
+    const shape = prefix(m[1]) + m[2]
+    if (shape) routes.add(shape)
+  }
+  for (const m of src.matchAll(/\b(route|storeRoute)\(\s*'[^']*'\s*,\s*\//g)) {
+    const body = readRegexLiteral(src, m.index + m[0].length)
+    if (body == null) continue
+    const shape = regexToShape(body)
+    if (shape) routes.add(prefix(m[1]) + shape)
+  }
+  // 表にする前の書き方（古い版の Worker と突き合わせるとき）
   for (const m of src.matchAll(/\b(path|subpath)\s*===\s*'([^']*)'/g)) {
     const shape = prefix(m[1]) + m[2]
     if (shape) routes.add(shape)
@@ -266,7 +279,7 @@ export function collect({ appRef, workerRef } = {}) {
     .filter((f) => isSourceFile(f) &&!f.includes('/test-stubs/'))
   const calls = files.flatMap((f) => extractAppCalls(f, readFile(f, appRef)))
   const router = workerEntry(ROOT, workerRef)
-  const routes = extractWorkerRoutes(readFile(router, workerRef))
+  const routes = extractWorkerRoutes(workerRouteSource(ROOT, workerRef))
   return { calls, routes, router, missing: findMissing(calls, routes) }
 }
 

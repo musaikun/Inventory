@@ -59,7 +59,6 @@ Google Play、14日無料体験、Stripe契約は後続マイルストーンで�
 | [standards/code-structure.md](standards/code-structure.md) | コードの形の決まり（ルートと入口は組み立てだけ・関数の大きさ・通ったところのリファクタリング。D-073） |
 | [standards/testing.md](standards/testing.md) | テストの基準。本番の関門は芯のテストと画面の最小確認だけ（D-069） |
 | [standards/cloudflare.md](standards/cloudflare.md) | Cloudflare の基準（Workers・Durable Objects・D1）。公式のベストプラクティスから選んだ決まりと、今の照合結果 |
-| [ts-migration-plan.md](ts-migration-plan.md) | TypeScript 移行と App.vue 分割の計画（D-073 で採用・TS-001）。未決は §16 |
 | [test-cases.md](test-cases.md) | 実機・複数端末の手動回帰（同期・競合・オフライン・破棄復元・共有・写真） |
 
 ## 現在の運用・公開資料
@@ -95,13 +94,14 @@ Play専用資料は削除せず、A1着手時に公式要件を再確認して�
 長期・将来設計は [strategy-10yr.md](strategy-10yr.md)、
 [roadmap.md](roadmap.md)、[enterprise-design.md](enterprise-design.md)、
 [pricing-strategy.md](pricing-strategy.md)、機能の設計は [ordering-analytics-design.md](ordering-analytics-design.md)（発注アシスト・分析）と
-[order-history-import-design.md](order-history-import-design.md)（過去の納品履歴の取込）を参照します。提案は
+[order-history-import-design.md](order-history-import-design.md)（過去の納品履歴の取込）、AI の入口は [mcp-server.md](mcp-server.md)（接続の確かめの一覧は [mcp-connect-checklist.md](mcp-connect-checklist.md)、業務管理の画面と道具の対応は [task-mcp-map.md](task-mcp-map.md)）を参照します。提案は
 [proposals.md](proposals.md)に記録し、採用前の仕様として扱いません。
 
 ## 履歴
 
 古い監査・snapshot・作業記録・`docs/export/`・月別archive は 2026-12-06 に消した。読むときは git の履歴で
 （例: `git log --diff-filter=D --name-only -- docs/`）。作業の記録は`quality-foundation/sessions/`に1件1ファイル（D-033）。
+TypeScript 移行（TS-001・2026-12-14 完了）の計画と提案は記録として残す: [ts-migration-plan.md](ts-migration-plan.md)・[ts-migration-plan-review.md](ts-migration-plan-review.md)・[作業記録](quality-foundation/tasks/TS-001.md)。
 
 ## 整理ルール
 

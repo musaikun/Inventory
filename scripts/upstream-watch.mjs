@@ -67,7 +67,7 @@ async function checkNpm() {
   const latestCache = new Map()
   const latest = async name => {
     if (!latestCache.has(name)) {
-      latestCache.set(name, getJson(`https://registry.npmjs.org/${name.replace('/', '%2f')}/latest`).catch(e => { errors.push(`npm ${name}: ${e.message}`); return null }))
+      latestCache.set(name, getJson(`https://registry.npmjs.org/${name.replace(/\//g, '%2f')}/latest`).catch(e => { errors.push(`npm ${name}: ${e.message}`); return null }))
     }
     return latestCache.get(name)
   }

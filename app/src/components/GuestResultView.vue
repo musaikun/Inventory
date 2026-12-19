@@ -10,7 +10,7 @@ import ItemSearchBar from './ItemSearchBar.vue'
 import SnapshotAuditLog from './SnapshotAuditLog.vue'
 
 const props = defineProps({
-  result:       { type: Object, default: null },   // null = エラー（期間切れ・未完了・未発見）
+  result:       { type: [Object, null], default: null },   // null = エラー（期間切れ・未完了・未発見）
   errorMessage: { type: String, default: '' },
 })
 const emit = defineEmits(['home'])

@@ -1,10 +1,18 @@
 import { reactive, computed, ref, watch } from 'vue'
 import { deviceId, deviceName, actorId } from './useDeviceId.js'
 import { STORAGE_KEYS } from '../utils/storageKeys.js'
-import { HTTP_BASE, WS_BASE as WORKER_URL } from '../utils/api.js'
+import { WS_BASE as WORKER_URL } from '../utils/api.js'
 import { shopCode } from './useStore.js'
 import { serverNow } from '../utils/clock.js'
-import { sendMsg, parseMsg } from '../../../shared/wsMessage.js'
+import { sendRoomClientMsg, parseMsg } from '../../../shared/wsMessage.js'
+import { isRoomServerMsg } from './syncInbound.js'
+import { loadHostToken, saveHostToken, clearHostTokenOf, typeQuery, dissolveRoomRemote, fetchRoomStatus, fetchRoomResult } from './syncRoomApi.js'
+import { auditLog, MAX_AUDIT_ENTRIES, capAuditLog, addLocalAuditEntry, clearAuditLog, mergeAuditLog } from './syncAudit.js'
+import { CONFLICT_WINDOW_MS, classifyIncomingUpdate, resolveOfflineItem } from './syncMerge.js'
+
+// 移した先から今までどおり出す（REF-001）
+export { dissolveRoomRemote, fetchRoomStatus, fetchRoomResult, MAX_AUDIT_ENTRIES, addLocalAuditEntry, clearAuditLog, mergeAuditLog }
+export { CONFLICT_WINDOW_MS, classifyIncomingUpdate, resolveOfflineItem }
 
 function _saveSession() {
   if (!state.roomCode || state.mode === 'idle') return
@@ -15,37 +23,12 @@ function _clearSession() {
   try { localStorage.removeItem(STORAGE_KEYS.syncSession) } catch (_) {}
 }
 
-// ── ホストトークン管理（店舗コード×種類ごとに保持）────────────────────────────
-function _hostTokenKey(type = state.roomType) {
-  if (!shopCode.value) return null
-  const suffix = type === 'order' ? ':order' : ''
-  return `${STORAGE_KEYS.hostTokenPrefix}${shopCode.value}${suffix}`
-}
-function _loadHostToken(type) {
-  const key = _hostTokenKey(type)
-  return key ? (localStorage.getItem(key) ?? '') : ''
-}
-function _saveHostToken(token, type) {
-  const key = _hostTokenKey(type)
-  if (key && token) try { localStorage.setItem(key, token) } catch (_) {}
-}
-export function clearHostToken(type) {
-  const key = _hostTokenKey(type)
-  if (key) try { localStorage.removeItem(key) } catch (_) {}
-}
-
-/**
- * 指定 key が指定 token のままなら消す（await をまたぐ解散用）。
- * key も token も**待機前に捕まえた値**を渡すこと。
- */
-function _clearHostTokenIf(key, token) {
-  if (!key || !token) return false
-  try {
-    if (localStorage.getItem(key) !== token) return false
-    localStorage.removeItem(key)
-    return true
-  } catch (_) { return false }
-}
+// ── ホストトークン管理とルームの REST は composables/syncRoomApi.ts（REF-001）。種類を省くと今のルームの種類
+const _rt = type => (type === undefined ? state.roomType : type)
+function _loadHostToken(type) { return loadHostToken(_rt(type)) }
+function _saveHostToken(token, type) { saveHostToken(token, _rt(type)) }
+export function clearHostToken(type) { clearHostTokenOf(_rt(type)) }
+function _typeQuery(type) { return typeQuery(_rt(type)) }
 
 /**
  * 接続世代。**新しい接続を張るたび**に進む（解散・退出では進まない）。
@@ -64,56 +47,6 @@ export function hasHostToken(type) {
   return !!_loadHostToken(type)
 }
 
-// 接続有無に関わらず、保存済みホストトークンで残存ルームを解散する（退室済みルームの掃除）
-export async function dissolveRoomRemote(type = 'stock') {
-  const code  = shopCode.value
-  const token = _loadHostToken(type)
-  // 削除対象の key も**待機前に**確定させる。`clearHostToken()` は現在の shopCode から
-  // key を作り直すため、fetch を待つ間に店舗が変わると別店舗の token を消してしまう。
-  const key   = _hostTokenKey(type)
-  if (code && token && HTTP_BASE) {
-    try {
-      await fetch(`${HTTP_BASE}/room/${code}/dissolve${_typeQuery(type)}`, {
-        method:  'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body:    JSON.stringify({ hostToken: token }),
-      })
-    } catch (_) {}
-  }
-  // 捕まえた key が、捕まえた token のままの場合だけ消す。
-  // 同じ店舗でも新しいルームを作っていれば token は差し替わっているので消さない。
-  _clearHostTokenIf(key, token)
-}
-
-// ルームの現在状態を取得（退室中ホストがゲストのライブ品目数を一覧表示するため）
-// sessionId を渡すと、未ログインの端末でもそのIDが今のセッションと一致するときだけ status.sessionId が返る。
-export async function fetchRoomStatus(code, type = 'stock', sessionId = null) {
-  if (!code || !HTTP_BASE) return null
-  try {
-    // ログインしている端末は鍵を付ける（recent と sessionId はログインしている店の端末にだけ返る）
-    let token = null
-    try { token = localStorage.getItem(STORAGE_KEYS.authToken) } catch (_) {}
-    const params = new URLSearchParams()
-    if (type === 'order') params.set('type', 'order')
-    if (sessionId) params.set('s', sessionId)
-    const qs = params.toString()
-    const r = await fetch(`${HTTP_BASE}/room/${code}/status${qs ? `?${qs}` : ''}`, token ? { headers: { Authorization: `Bearer ${token}` } } : undefined)
-    if (!r.ok) return null
-    return await r.json()
-  } catch (_) { return null }
-}
-
-// 完了後ゲスト閲覧: 金額抜きの結果スナップショットを取得（閲覧期間外・未完了なら null）
-export async function fetchRoomResult(code, sessionId) {
-  if (!code || !sessionId || !HTTP_BASE) return null
-  try {
-    const r = await fetch(`${HTTP_BASE}/room/${code}/result?s=${encodeURIComponent(sessionId)}`)
-    if (!r.ok) return null
-    const body = await r.json().catch(() => null)
-    return body?.result ?? null
-  } catch (_) { return null }
-}
-
 // ── モジュールスコープ シングルトン ───────────────────────────────────────────
 const state = reactive({
   mode:            'idle',
@@ -127,17 +60,11 @@ const state = reactive({
   guestsClosed:    false,  // まとめ役がゲストの受付を止めている（店のスタッフは入れる・2026-12-08）
 })
 
-// 種類ごとにDOを分けるためのURLクエリ（棚卸は無し・発注は ?type=order）
-function _typeQuery(type = state.roomType) {
-  return type === 'order' ? '?type=order' : ''
-}
-
 /** 自分の変更履歴に付く ID（ルーム参加中は DO が返した ID、それ以外は actorId()） */
 export function myRecordId() { return state.actorId || actorId() }
 
 const participants  = reactive({})
 const messages      = reactive([])
-const auditLog      = reactive([])
 const unreadCount   = ref(0)
 // { [ingredient]: { name: string, deviceId: string, _timer: number } }
 export const typingMap            = reactive({})
@@ -266,93 +193,14 @@ export function markMessagesRead()           { unreadCount.value = 0 }
 let _onAuditEntry = null
 export function setAuditEntryCallback(fn) { _onAuditEntry = fn }
 
-// 変更履歴の保持上限。参加者別の重複カウントと品目ごとの履歴の正本なので、
-// 品目数を大きく上回る件数（1品目を複数人が直す）を持てる必要がある。
-// メモリ上の配列なので実用上は上限に当たらないが、暴走時の歯止めとして残す。
-// worker 側の MAX_AUDIT_LOG と揃えること。
-export const MAX_AUDIT_ENTRIES = 5000
-
-function _capAuditLog() {
-  if (auditLog.length > MAX_AUDIT_ENTRIES) auditLog.splice(0, auditLog.length - MAX_AUDIT_ENTRIES)
-}
-
-export function addLocalAuditEntry(entry) {
-  if (!entry?.id || auditLog.some(e => e.id === entry.id)) return
-  auditLog.push(entry)
-  _capAuditLog()
-}
-
-export function clearAuditLog() {
-  auditLog.splice(0, auditLog.length)
-}
-
-/**
- * 監査ログ（変更履歴）を取り込む。**置き換えではなく統合する。**
- *
- * ルームに入る前にソロで記録した分は `local-` id で端末にしかなく、DO 側の
- * auditLog には入っていない。init を splice で丸ごと置き換えると、
- * 途中でルームを作る／入り直すたびに、そこまでの変更履歴が消える。
- * 下書きから復元した分も同じ理由でここを通す。
- *
- * id で重複を除き、時刻順に並べ直してから上限で切る。
- */
-export function mergeAuditLog(incoming = []) {
-  if (!Array.isArray(incoming) || incoming.length === 0) return
-  const seen = new Set(auditLog.map(e => e.id))
-  for (const entry of incoming) {
-    if (!entry?.id || seen.has(entry.id)) continue
-    seen.add(entry.id)
-    auditLog.push(entry)
-  }
-  auditLog.sort((a, b) => (a?.timestamp ?? 0) - (b?.timestamp ?? 0))
-  _capAuditLog()
-}
-
 // ── 送信 API ──────────────────────────────────────────────────────────────────
 export function broadcastConfig(cfg) {
   _sendIfOpen({ type: 'config', ...cfg })
 }
 
-// 同時入力とみなす時間窓（WS往復遅延を考慮）
-export const CONFLICT_WINDOW_MS = 3000
-
-// 受信した update をどう扱うかの純粋判定（テスト容易化のため抽出）
-//   'remote-new' = 自分は未入力          → 通常適用
-//   'conflict'   = 自分の入力(localEntry)から3秒以内 → 競合キューへ
-//   'overwrite'  = 時間差更新            → トースト＋リモート値適用
-export function classifyIncomingUpdate(local, now = Date.now()) {
-  if (!local) return 'remote-new'
-  const msSinceLocalEdit = now - (local.updatedAt ?? 0)
-  if (local.localEntry && msSinceLocalEdit < CONFLICT_WINDOW_MS) return 'conflict'
-  return 'overwrite'
-}
-
-function _entryDiffers(a, b) {
-  return (a.qty !== b.qty) || ((a.unit ?? '') !== (b.unit ?? ''))
-}
-
-// 再接続時、オフライン中に分岐した1品目をどう解決するか（純粋・テスト容易化）。
-// disc = 切断時刻（serverNow の時計）。自分の updatedAt がそれより後なら「オフライン中に変更した」。
-// discRev = 切れたときに見ていた版（SYNC-005）。サーバーの品目の版がそれより大きければ「相手が変更した」。
-//   版が無い（古い Worker・再読み込みで版を覚えていない）ときだけ、従来どおり updatedAt と disc で比べる。
-//   'conflict' = 自分・相手の両方が変更し値が異なる → 人が選ぶ（競合キュー）
-//   'local'    = 自分の変更が正（相手は未変更/同値、または自分がオフラインで追加）→ 再送信
-//   'server'   = 自分は未変更 → サーバー値を採用
-//   null       = 双方に無し等、何もしない
-export function resolveOfflineItem(local, server, disc, discRev = null) {
-  const localChanged  = !!local  && (local.updatedAt  ?? 0) > disc
-  const serverChanged = !!server && (Number.isFinite(server.rev) && Number.isFinite(discRev)
-    ? server.rev > discRev
-    : (server.updatedAt ?? 0) > disc)
-  if (localChanged && serverChanged && _entryDiffers(local, server)) return 'conflict'
-  if (localChanged) return 'local'
-  if (server) return 'server'
-  return null
-}
-
-// 開いていれば送る。閉じていれば何もしない（送る形は shared/wsMessage.js を通す）
+// 開いていれば送る。閉じていれば何もしない（送る形は shared/wsMessage.ts の RoomClientMsg）
 function _sendIfOpen(msg) {
-  if (_ws?.readyState === WebSocket.OPEN) sendMsg(_ws, msg)
+  if (_ws?.readyState === WebSocket.OPEN) sendRoomClientMsg(_ws, msg)
 }
 
 export function broadcastUpdate(ingredient, qty, unit, enteredBy = '', isAdd = false) {
@@ -400,13 +248,13 @@ export function broadcastSessionStart(sessionId) {
   const flags  = _getRecountFlags?.() ?? {}
   const orders = _getOrders?.() ?? {}
   const notes  = _getNotes?.() ?? {}
-  sendMsg(_ws, { type: 'session_start', sessionId, inventory: inv, config: cfg, recountFlags: flags, orders, notes })
+  sendRoomClientMsg(_ws, { type: 'session_start', sessionId, inventory: inv, config: cfg, recountFlags: flags, orders, notes })
 }
 
 /** ゲストの受付を止める（true）／再開する（false）。ホストだけが送れる（DO も確かめる） */
 export function setGuestsClosed(closed) {
   if (_ws?.readyState !== WebSocket.OPEN) return false
-  sendMsg(_ws, { type: 'guests_closed', closed: !!closed })
+  sendRoomClientMsg(_ws, { type: 'guests_closed', closed: !!closed })
   return true
 }
 
@@ -550,7 +398,7 @@ function _updateParticipants(list, notify = false) {
     }
   }
   // 入室検出 & 名前更新
-  for (const p of list) {
+  for (const p of list.filter(p => typeof p.deviceId === 'string' && !['__proto__', 'constructor', 'prototype'].includes(p.deviceId))) {
     if (notify && !participants[p.deviceId] && p.deviceId !== deviceId) {
       _addSysMsg(`${p.deviceName} が参加しました`)
       _onParticipantJoin?.(p.deviceName)
@@ -790,7 +638,7 @@ function _handleMessage(msg) {
         ? `${msg.deviceName} が棚卸を締めました ✓`
         : `${msg.deviceName} が棚卸完了を報告しました ✓`
       _addSysMsg(sysLabel)
-      if (!msg.isFinal && msg.fromDeviceId && participants[msg.fromDeviceId]) {
+      if (!msg.isFinal && msg.fromDeviceId && Object.hasOwn(participants, msg.fromDeviceId)) {  // __proto__ などで Object.prototype を書き換えない
         participants[msg.fromDeviceId].isDone = true
       }
       if (msg.fromDeviceId !== deviceId) {
@@ -818,7 +666,7 @@ function _handleMessage(msg) {
       const entry = msg.entry
       if (entry?.id && !auditLog.some(e => e.id === entry.id)) {
         auditLog.push(entry)
-        _capAuditLog()
+        capAuditLog()
         // ルームで発生した記録も D1 へ残す（DO はルームの生存期間しか持たない）。
         _onAuditEntry?.(entry)
       }
@@ -1022,7 +870,7 @@ function _connect(code) {
       state.error       = null
       _saveSession()
 
-      sendMsg(ws, {
+      sendRoomClientMsg(ws, {
         type:       'join',
         deviceId,
         deviceName: deviceName.value || '名前未設定',
@@ -1049,8 +897,7 @@ function _connect(code) {
     ws.onmessage = (e) => {
       if (connection !== _connectGeneration || _ws !== ws || state.mode === 'idle') return
       try {
-        const data = parseMsg(e.data)
-        if (data === undefined) return
+        const data = parseMsg(e.data); if (!isRoomServerMsg(data)) return   // 知っている種類だけ（syncInbound.ts。知らないものは今も何もしない）
         if (!settled) {
           if (data.type === 'joined') {
             settled = true
@@ -1262,7 +1109,7 @@ export function useSync() {
       if (_connectingWs === pending) _connectingWs = null
     }
     if (_ws?.readyState === WebSocket.OPEN) {
-      try { sendMsg(_ws, { type: 'leave' }) } catch (_) {}
+      try { sendRoomClientMsg(_ws, { type: 'leave' }) } catch (_) {}
     }
     if (_ws) { try { _ws.close(1000, 'User left') } catch (_) {} ; _ws = null }
     _resetClientState()
@@ -1289,7 +1136,7 @@ export function useSync() {
     const connection = _connectGeneration
 
     if (socket?.readyState === WebSocket.OPEN) {
-      try { sendMsg(socket, { type: 'dissolve' }) } catch (_) {}
+      try { sendRoomClientMsg(socket, { type: 'dissolve' }) } catch (_) {}
       await new Promise(r => setTimeout(r, 150))
       // **「socket が変わった」だけでは中止しない。**
       // Worker（RoomDO の dissolve）はホスト自身へ dissolved を送らず、直後に socket を

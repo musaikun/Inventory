@@ -68,3 +68,10 @@ describe('品目ごとのまとまり（ITEM-001 I-4b）', () => {
     expect(cfg.config.itemIds['ナス']).toBe('it_00000000000000aa')
   })
 })
+
+describe('itemIdOf: Object の項目と同じ名前（BUG-003）', () => {
+  it('表に無い名前は Object の項目を返さず、店舗コードから決まる ID を返す', () => {
+    localStorage.setItem(STORAGE_KEYS.shopCode, 'S1')
+    for (const n of ['toString', 'constructor', 'valueOf']) expect(itemIdOf(n), n).toBe(itemIdFor('S1', n))
+  })
+})

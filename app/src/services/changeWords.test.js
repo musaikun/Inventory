@@ -20,6 +20,13 @@ describe('変更の記録の言葉', () => {
     const r = { action: 'stop', target: 'staff', changes: { name: ['田中', '田中'], status: ['active', 'stopped'] } }
     expect(changeLines(r)).toEqual(['状態 使える → 停止中'])
   })
+  it('AI の許可の変更は、許可の名前で前 → 後', () => {
+    const r = { action: 'scopes', target: 'ai_key', id: 'aik_1', changes: { _name: 'Claude', scopes: [['read', 'tasks.add'], ['read']] } }
+    expect(changeLines(r)).toEqual(['許可 読む、業務を足す → 読む'])
+    expect(changeName(r)).toBe('Claude')
+    expect(actionWord('scopes')).toBe('許可を変えた')
+    expect(targetWord('ai_key')).toBe('AI とつなぐ')
+  })
   it('まとめて変えたときは数', () => {
     const r = { action: 'bulk', target: 'config', id: '*', changes: { items: [null, 250], created: [null, 250], removed: [null, 0] } }
     expect(changeLines(r)).toEqual(['項目 250', '足した品目 250', '消した品目 0'])

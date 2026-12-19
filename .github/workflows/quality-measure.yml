@@ -122,11 +122,19 @@ jobs:
           RCLONE_CONFIG_R2_NO_CHECK_BUCKET: 'true'
         run: rclone cat "r2:${BUCKET}/STATUS.md" --count 400 > "$RUNNER_TEMP/obsidian-status.md" || echo "STATUS.md を読めない"
 
+      # OBS-02: 本番の重大なエラーの要約（指紋と数だけ）。鍵はこの step にだけ渡す（Measure は依存の多い検査を走らせるので渡さない）
+      - name: Read production errors
+        if: steps.once.outputs.go == 'true'
+        env:
+          OPS_READ_KEY: ${{ secrets.OPS_READ_KEY }}
+        run: node scripts/health/prodErrors.mjs > "$RUNNER_TEMP/prod-errors.json"
+
       - name: Measure
         if: steps.once.outputs.go == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           OBSIDIAN_STATUS_FILE: ${{ runner.temp }}/obsidian-status.md
+          PROD_ERRORS_FILE: ${{ runner.temp }}/prod-errors.json
         run: node scripts/health/run.mjs --out .health --issue
 
       # copy なので過去の runs/ は消えない。docs-to-obsidian.yml の sync は health/ を除外している

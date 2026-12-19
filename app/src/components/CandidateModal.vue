@@ -5,7 +5,7 @@ import { useConfig } from '../composables/useConfig.js'
 const props = defineProps({
   searchTerm: { type: String, default: '' },
   matched:    { type: Array,  default: () => [] },
-  qty:        { type: Number, default: null },
+  qty:        { type: [Number, null], default: null },
   unit:       { type: String, default: '' },
   canCreate:  { type: Boolean, default: true },  // 新規登録を許可（ゲスト申請中は false）
 })

@@ -51,6 +51,19 @@ export function workerEntry(root, ref) {
   return file
 }
 
+/**
+ * Worker の経路の表を読む文字: 入口と、入口が読む経路の表のファイル（`from './xxxRoutes.js'`。REF-001 で入口から役目ごとに分けた）。
+ * 経路を数える検査（check-api-contract・check-docs-links・台帳・テスト）はここを読む。分けた先が読めないのは例外（読み落としを通さない）
+ */
+export function workerRouteSource(root, ref) {
+  const entry = workerEntry(root, ref)
+  const src = readAt(root, entry, ref)
+  const dir = entry.slice(0, entry.lastIndexOf('/') + 1)
+  const parts = [src]
+  for (const m of src.matchAll(/\bfrom\s+'\.\/(\w+Routes)\.js'/g)) parts.push(readAt(root, findOne(root, dir + m[1], ref), ref))
+  return parts.join('\n')
+}
+
 /** 部屋の DO（受けるメッセージの種類を数える所） */
 export const roomDoFile = (root, ref) => findOne(root, 'worker/src/RoomDO', ref)
 /** Worker の定数 */

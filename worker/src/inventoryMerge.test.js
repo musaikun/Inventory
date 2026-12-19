@@ -46,3 +46,34 @@ describe('mergeInventoryPayload の備考', () => {
     expect(m.notes.c.text).toBe('新しい')
   })
 })
+
+// 品目名は人が決めるので、constructor・__proto__ のような Object の項目の名前も来うる（BUG-006）
+describe('mergeInventoryPayload — 品目名が Object の名前', () => {
+  // 端末からは JSON で届く（__proto__ も自分の項目として持つ）
+  const wire = v => JSON.parse(JSON.stringify(v).replaceAll('"PROTO"', '"__proto__"'))
+  const names = ['constructor', 'PROTO', 'toString']
+
+  it('ほかのブラウザの品目として足され、JSON に残る', () => {
+    const prev = wire({ sessionId: 's1', inventory: { トマト: item(1, 100) } })
+    const next = wire({ sessionId: 's1', inventory: Object.fromEntries(names.map((n, i) => [n, item(i + 2, 200)])) })
+    const m = JSON.parse(JSON.stringify(mergeInventoryPayload(prev, next)))
+    expect(Object.keys(m.inventory).sort()).toEqual(['__proto__', 'constructor', 'toString', 'トマト'].sort())
+    expect(m.inventory.constructor.qty).toBe(2)
+  })
+
+  it('別のブラウザで未入力に戻したら消える', () => {
+    const prev = wire({ sessionId: 's1', inventory: Object.fromEntries(names.map(n => [n, item(5, 100)])) })
+    const next = wire({ sessionId: 's1', inventory: {}, removedAt: Object.fromEntries(names.map(n => [n, 300])) })
+    const m = JSON.parse(JSON.stringify(mergeInventoryPayload(prev, next)))
+    expect(Object.keys(m.inventory)).toEqual([])
+    expect(Object.keys(m.removedAt).sort()).toEqual(['__proto__', 'constructor', 'toString'].sort())
+  })
+
+  it('備考も残る', () => {
+    const prev = wire({ sessionId: 's1', inventory: {}, notes: {} })
+    const next = wire({ sessionId: 's1', inventory: {}, notes: Object.fromEntries(names.map(n => [n, { text: 'メモ', at: 100 }])) })
+    const m = JSON.parse(JSON.stringify(mergeInventoryPayload(prev, next)))
+    expect(Object.keys(m.notes).sort()).toEqual(['__proto__', 'constructor', 'toString'].sort())
+  })
+})
+

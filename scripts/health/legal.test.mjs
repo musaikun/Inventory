@@ -26,3 +26,9 @@ test('リポジトリの公開版は原文と一致している', () => {
   assert.equal(r.pairs.length, 2)
   assert.ok(r.pass, JSON.stringify(r.pairs))
 })
+
+test('外したあとに組み合わさってできるコメント・script も残さない（CodeQL の指摘）', () => {
+  assert.equal(mdText('a<!<!-- x -->-- y -->b'), 'ab')
+  assert.equal(htmlText('<p>a</p><scr<script>x</script>ipt>alert(1)</script><p>b</p>'), 'ab')
+  assert.equal(htmlText('<p>a<!<!-- x -->-- y -->b</p>'), 'ab')
+})

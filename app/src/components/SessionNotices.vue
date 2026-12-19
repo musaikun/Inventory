@@ -7,7 +7,7 @@ import { useInventory } from '../composables/useInventory.js'
 import { conflictQueue, pendingGuestRequest } from '../composables/sessionScreenState.js'
 
 defineProps({ inputLocked: { type: Boolean, default: false } })
-const approvedAddItem = defineModel('approvedAddItem', { default: null })
+const approvedAddItem = defineModel('approvedAddItem', { type: String, default: null })
 // 開閉は App が持つ（戻るの層を App の並びで積むため）
 const recountOpen = defineModel('recountOpen', { type: Boolean, default: false })
 const conflictOpen = defineModel('conflictOpen', { type: Boolean, default: false })

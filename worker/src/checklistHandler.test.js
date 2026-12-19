@@ -188,3 +188,40 @@ describe('チェック表の順番はサーバーの時計（CLOCK-001）', () =
     expect(r2.checklist.name).toBe('x')
   })
 })
+
+// TS へ移す前に、外からの入力の読み方を留める（TS-001 段階2。書き換えても同じ答え）
+describe('外からの入力の読み方（TS-001 の留め）', () => {
+  it('項目の配列に null・文字・数が混じっても、正しい項目だけ残す', () => {
+    expect(cleanItems([null, undefined, 'x', 5, { id: 7, text: 'n' }, { id: 'a', text: 'ok' }])).toEqual([{ id: 'a', text: 'ok' }])
+    expect(cleanItems('a')).toEqual([])
+    expect(cleanDays('weekly', '3,1,x')).toBe('1,3')
+    expect(cleanTimes('21:00, 09:00')).toBe('09:00,21:00')
+  })
+  it('知らない繰り返しは none、知らない担当の形は anyone', async () => {
+    const db = fakeDb()
+    const r = await handleChecklistUpsert(db, 'S1', { ...base, repeat: ['daily'], assign: 1, paused: 'yes' })
+    expect(r.checklist).toMatchObject({ repeat: 'none', assign: 'anyone', paused: true })
+  })
+  it('記録の印が文字のときは、付けた人の印として扱わない', async () => {
+    const db = fakeDb()
+    await handleChecklistUpsert(db, 'S1', base)
+    db.state.runs.push({ shop_code: 'S1', checklist_id: 'cl_close', run_date: '2026-10-20', run_slot: '', items_json: JSON.stringify(base.items), marks_json: '{"i1":"done"}', updated_at: NOW })
+    const sato = { id: 'st1', name: '佐藤' }
+    expect((await handleChecklistMark(db, 'S1', 'cl_close', '2026-10-20', { itemId: 'i1', state: null }, sato, { nowIso: NOW }))._status).toBe(403)
+    const r = await handleChecklistMark(db, 'S1', 'cl_close', '2026-10-20', { itemId: 'i1', state: 'done' }, sato, { nowIso: NOW })
+    expect(r.run.marks.i1).toMatchObject({ s: 'done', byId: 'st1' })
+  })
+})
+
+describe('記録の印が壊れていても✓を付けられる', () => {
+  for (const bad of ['[]', '5', '"x"']) {
+    it(`marks_json が ${bad} のときは印が無いものとして読む`, async () => {
+      const db = fakeDb()
+      await handleChecklistUpsert(db, 'S1', base)
+      db.state.runs.push({ shop_code: 'S1', checklist_id: 'cl_close', run_date: '2026-10-20', run_slot: '', items_json: JSON.stringify(base.items), marks_json: bad, updated_at: NOW })
+      const r = await handleChecklistMark(db, 'S1', 'cl_close', '2026-10-20', { itemId: 'i1', state: 'done' }, { id: 'st1', name: '佐藤' }, { nowIso: NOW })
+      expect(r.run.marks.i1).toMatchObject({ s: 'done', byId: 'st1' })
+      expect(JSON.parse(db.state.runs[0].marks_json).i1).toMatchObject({ s: 'done' })
+    })
+  }
+})

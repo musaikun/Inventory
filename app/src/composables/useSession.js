@@ -19,7 +19,7 @@ import { STORAGE_KEYS } from '../utils/storageKeys.js'
 // 汎用 PUT で completed にすると `inventory_lines` も `store_history` も持たない
 // 完了セッションを作れるため、server は `409 use_complete_endpoint` で塞いでいる
 // （DATA-002 §状態遷移）。ここから updateSession(id,'completed') を呼ぶ経路は無い。
-
+/** @type {import('vue').Ref<{ id: string, [k: string]: unknown } | null>} 型は JSDoc だけ（TS の部品が読む。id のほかはまだ確かめない・TS-001 段階3） */
 const pendingSession = ref(null)
 let _touchTimer = null
 let _finalized  = false   // 確定状態(completed/incomplete)を書いたら true → touch を無視

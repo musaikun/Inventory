@@ -11,7 +11,7 @@
  * 一方で複数行 VALUES は 1000 行でも通る（SQLite は VALUES を項数制限から外す）。
  * 6品目の棚卸すら完了できなかったのはこれが原因。
  *
- * まとめ行数（constants.js）は **bound parameter 上限 100/query** から決まる値で、
+ * まとめ行数（constants.ts）は **bound parameter 上限 100/query** から決まる値で、
  * compound の項数とは別物。ここで固定するのは「どの経路も UNION ALL を組み立てない」
  * ことだけ。1経路でも取りこぼすと、その機能だけが実D1で落ちる。
  */

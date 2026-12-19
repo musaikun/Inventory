@@ -34,9 +34,10 @@ covers:
   - scripts/health/extLinks.mjs
   - scripts/health/delivery.mjs
   - scripts/health/notices.mjs
+  - scripts/health/prodErrors.mjs
   - scripts/health/tsRatio.mjs
   - .github/workflows/quality-measure.yml
-reviewed: 2026-12-13
+reviewed: 2026-12-14
 ---
 
 # 品質の測定（Continuous Engineering Assessment）
@@ -110,6 +111,7 @@ reviewed: 2026-12-13
 
 ## 4. 四半期の層（5軸）
 
+- 記録は `docs/quality-foundation/assessments/<YYYY>-Q<n>.md`（先頭に `status: 記録`・`assessed_at`・`assessor`）。docs に置くので Docs to Obsidian が R2（Obsidian）にも写す。AGENT-03 が前回からの日数と次の期限（四半期の終わり）を出す
 - 各軸は目安の5段階（0・25・50・75・100%）だけで付ける。段階の条件は `rubric.json` の `maturity.anchors`。
 - 軸ごとに根拠（パス・run ID・日次の結果）を付ける。根拠の無い軸は確認率に入れない。
 - 「自動化」の軸 = その領域の重要な制御（high 以上の機械の項目）のうち、自動化が**定着**している配点の割合。
@@ -219,14 +221,15 @@ reviewed: 2026-12-13
 | `scripts/health/legal.mjs` | DOCS-07: 公開の規約・ポリシー（`app/public`）と原文（`docs/legal`）を、`quality/legal-compare.json` の start の文から終わりまで比べる。原文は Markdown の記号・引用の `>`・コメントを、公開版はタグ・nav・footer を外し、節番号と空白を除く。違えば最初の違いの前後を出す（公開している文面なので証拠に残してよい） |
 | SEC-05（`ledgers.mjs` の `bodySections`・`bodyParts`） | 台帳を持たず、Worker の全経路をケースにする（入口の `guardBody` が全経路に効くので、全経路で確かめる）。`worker/test/bodyLimit.sqlite.test.js` の経路ごとのテストを、DATA・SEC-04 の台帳と同じ vitest の回で走らせ、413 を確かめた経路 / 全経路 |
 | SDD-02（`worker/test/apiDoc.sqlite.test.js`） | 実の Worker に聞く: 全経路（部屋は action ごと）を店のオーナーのトークン（と運用の鍵）で GET・POST・PUT・DELETE と叩き、404 `no_route` でないメソッドを受けるメソッドとする。トークン無しで 401・403 になり、あればならないものを「認可あり」。`api-design.md` の表の行（`parseApiDocTable`）と、メソッドと認可の2分類（`docAuthClass`: 不要・無認証・任意・store存在・切符は「なし」）を照らす。役割ごとの権限は SEC-04 が見る |
-| `scripts/health/lintWarnings.mjs` | CODE-02: 関門の lint とは別に、ESLint の推奨（本体の組み込みの規則のうち recommended・`@eslint/js` は入れない）と vue の recommended を警告として app・worker の `src` と `shared/` で数える（`.ts` も。shared は worker の ESLint で読む。テストは数えない）。vue の見た目だけの規則（`meta.type` が layout）は数えない（新しい画面で数百増えて不具合の兆しが埋もれる。入れると初回 9,768件のうち約9,000件がこれ）。基準値は `quality/lint-baseline.json`（初回 751件。関数の大きさの規則で 1029。shared を足して 1030 にし、同日 `diffConfig` を分けて 1029 に戻した）。減ったら下げてよい |
+| `scripts/health/lintWarnings.mjs` | CODE-02: 関門の lint とは別に、ESLint の推奨（本体の組み込みの規則のうち recommended・`@eslint/js` は入れない）と vue の recommended を警告として app・worker の `src` と `shared/` で数える（`.ts` も。`.ts` の未使用の変数は本体の規則の代わりに typescript-eslint の同じ規則で数える＝型の中の引数名を数える誤検知を避ける・User 承認 2026-12-13。Worker の `.ts` には関門の lint と同じく `worker-configuration.d.ts` の宣言の名前を渡す＝`D1Database` などを no-undef と数えない・User 承認 2026-12-13。shared は worker の ESLint で読む。テストは数えない）。vue の見た目だけの規則（`meta.type` が layout）は数えない（新しい画面で数百増えて不具合の兆しが埋もれる。入れると初回 9,768件のうち約9,000件がこれ）。基準値は `quality/lint-baseline.json`（初回 751件。関数の大きさの規則で 1029。shared を足して 1030 にし、同日 `diffConfig` を分けて 1029 に戻した）。減ったら下げてよい |
 | `scripts/health/licenses.mjs` | SUPP-09: app・worker の lockfile の本番の依存（dev でないもの）の `license` を `quality/license-allow.json`（User 承認 2026-12-12: MIT・ISC・Apache-2.0・BSD-2/3-Clause・OFL-1.1・Unlicense・0BSD）と照らす。SPDX の OR は1つ、AND は全部が一覧にあれば可。`license` が無いものは不明として数える |
 | `scripts/health/eol.mjs` | SUPP-08: CI の node-version と `extraNodeCycles` の保守終了（endoflife.date）と、`scripts/upstream-watch.json` の deadlines のうち過ぎたもの。近いものの知らせは upstream-watch（同じ `nodeCycles` で読む） |
 | `scripts/health/mustRules.mjs` | HARN-02: `quality/must-rules.json`（User 承認 2026-12-12）の機械で確かめられる MUST のうち、書いた検査が関門で走るもの。script は ci.yml か develop-preview.yml が `node <ref>` で回す、lint は規則が設定にあり app の test:gate・worker の test が eslint を回す、test は関門で走るテストのファイル。初回 22/27（検査の無い5件は理由つき） |
 | `scripts/health/sessions.mjs` | HARN-04: 直近30日の作業記録のうち、対象 commit（本文の SHA か、記録を足した commit が git で引ける）・command（`node …` などか、test:gate・check-*.mjs・vitest などの名前）・結果（検証の行の件数・passed・OK など）がそろうもの。初回 135/179 |
-| `scripts/health/obsidian.mjs` | KM-06: Docs to Obsidian の最後の実行が成功し、同期の対象（workflow の paths）を最後に変えた develop の commit を含み、バケットの `STATUS.md` の1行目の sha がその実行の commit と同じ。24時間の決まりは使わない（docs を変えない日は同期が走らず、届いていても落ちるため）。バケットは quality-measure.yml が読む |
+| `scripts/health/obsidian.mjs` | KM-06: Docs to Obsidian の最後の実行が成功し、同期の対象（workflow の paths）を最後に変えた develop の commit（1時間より前のもの。測定と同期は同じ push で同時に走るため）を含み、バケットの `STATUS.md` の1行目の sha がその実行の commit と同じ。24時間の決まりは使わない（docs を変えない日は同期が走らず、届いていても落ちるため）。バケットは quality-measure.yml が読む |
 | `scripts/health/extLinks.mjs` | DOCS-05: docs・AGENTS.md・CLAUDE.md の外部 URL を node の fetch で1回ずつ（lychee は入れない）。切れ = 404・410・名前が引けない。401・403・429・5xx・時間切れは「確かでない」として数えない。パスの無い URL はホストが応えれば ok。例（`<host>`・example・localhost）とログインの要る claude.ai は見ない |
 | `scripts/health/delivery.mjs` | QA-02・DX-04・CICD-02〜05（どれも参考で点にしない）: 関門（develop-preview）の直近の実行と git の履歴だけで測る。QA-02 = 直近50回の初回のうち再実行で緑になった失敗（再実行しなかった失敗は未判定、依存の手順で落ちたのは基盤、取り消しは母数の外）。DX-04 = push から deploy の job の終わりまで（直近30回の中央値）。CICD-03 = commit から本番の画面まで。CICD-02 = 24時間以内に revert か、その deploy の commit の SHA を書いた commit が続いた deploy の割合（数字だけの語は SHA と見なさない。本番エラーの増加との結び付けは OBS-02 の後）。CICD-04 = 失敗から直した commit の deploy まで。CICD-05 = 直し目的（件名が fix・revert・直す）の commit を含む deploy の割合 |
+| `scripts/health/prodErrors.mjs` | OBS-02: 本番の Worker の `GET /ops/errors?days=7` の要約のうち**重大**なものの種類（指紋）の数。重大 = 記録の封が合わない（kind ledger）・サーバーの処理が投げた（source worker）・画面の例外（error・rejection・vue）で2店以上か7日で20回以上。通信の失敗（api）は数えない（User が判断を任せた 2026-12-14）。鍵 `OPS_READ_KEY` は quality-measure の別の step にだけ渡し、指紋と数だけを file に書く（文面・場所は残さない）。Ops report の収集が2日以内に成功していない・読めないときは unknown |
 | `scripts/health/notices.mjs` | 通知だけ（点にしない）: KM-02 進行中なのに作業記録が30日動いていない、REQ-04 レビュー待ちの件数と最長の日数、SEC-15 security-review.md の P0・P1 の行の数と最長の日数（行を最後に変えた日から）、ARCH-03 大きいファイルの総行数と30日前の差、OBS-04 運用の報告の「新しいエラー」にリアクションも人のコメントも無い日数 |
 | `scripts/health/tsRatio.mjs` | 参考（点にしない）: ARCH-05 App・Worker・shared ごとの TS の割合（TS のファイル ÷ 製品のソースのファイル。`.vue` は `<script lang="ts">` のもの。TS-001 §11） |
 | `scripts/health/cycles.mjs` | 循環依存（ARCH-04）: app/src・worker/src・shared の相対の静的 import の強連結成分。動的 import とテストは数えない |

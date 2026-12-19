@@ -1,7 +1,7 @@
-// 品質の測定: 点にしない通知の項目（KM-02・REQ-04・SEC-15・ARCH-03・OBS-04）。HEALTH-001。
+// 品質の測定: 点にしない通知の項目（KM-02・REQ-04・SEC-15・ARCH-03・OBS-04・AGENT-03）。HEALTH-001。
 // 止まっているもの・待たせているものを件数と日数で出すだけ。触れば消えるので点にしない（rubric の info）。
 import { spawnSync } from 'node:child_process'
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 
 const DAY = 86400000
@@ -88,4 +88,19 @@ export function opsBacklog({ repo, api, now }) {
     }
   }
   return { v: Math.max(0, ...open), unanswered: open.length, issues: issues.length }
+}
+
+// AGENT-03: 四半期の評価（5軸）の記録 docs/quality-foundation/assessments/<YYYY>-Q<n>.md の先頭の assessed_at・assessor。
+// docs に置くので、Docs to Obsidian が R2（Obsidian）へも写す。前回からの日数と、次の期限（今の四半期の終わり）を出す
+export const ASSESSMENTS = 'docs/quality-foundation/assessments'
+export function quarterlyDue(root, now) {
+  const d = new Date(now), q = Math.floor(d.getUTCMonth() / 3)
+  const due = new Date(Date.UTC(d.getUTCFullYear(), q * 3 + 3, 0)).toISOString().slice(0, 10)
+  const dir = join(root, ASSESSMENTS)
+  const recs = existsSync(dir) ? readdirSync(dir).filter((n) => /^\d{4}-Q[1-4]\.md$/.test(n)).map((n) => {
+    const head = readFileSync(join(dir, n), 'utf8').slice(0, 600)
+    return { file: n, at: head.match(/^assessed_at:\s*(\d{4}-\d{2}-\d{2})/m)?.[1], by: head.match(/^assessor:\s*(.+)$/m)?.[1]?.trim() }
+  }).filter((r) => r.at).sort((a, b) => b.at.localeCompare(a.at)) : []
+  if (!recs.length) return { v: null, none: true, due }
+  return { v: days(now, Date.parse(recs[0].at)), last: recs[0].file, assessor: recs[0].by ?? null, due }
 }

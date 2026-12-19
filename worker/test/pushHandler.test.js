@@ -158,6 +158,28 @@ describe('handleCron', () => {
   })
 })
 
+describe('発注の締切の設定が崩れていても毎時の通知は止まらない（TS-001 の留め）', () => {
+  let sqlite
+  afterEach(() => { sqlite?.close(); vi.useRealTimers(); sendWebPush.mockClear() })
+
+  for (const cfg of ['null', '{"orderSchedules":{"v":1}}', '{"orderSchedules":null}', '[1]', '{']) {
+    it(`config_json が ${cfg} なら発注の通知は送らず、ほかは送る`, async () => {
+      vi.useFakeTimers({ toFake: ['Date'] })
+      vi.setSystemTime(new Date('2026-10-05T00:00:00.000Z'))   // JST 9:00
+      const current = createD1FromCurrentSchema()
+      sqlite = current.sqlite
+      sqlite.prepare(`INSERT INTO stores (shop_code, created_at, updated_at) VALUES ('ABCDEF', 'x', 'x')`).run()
+      sqlite.prepare(`INSERT INTO push_subscriptions (shop_code, endpoint, p256dh, auth, actor_id) VALUES ('ABCDEF', 'https://push.example/b', 'p', 'a', 'owner')`).run()
+      sqlite.prepare(`INSERT INTO tasks (id, shop_code, task_date, body, created_at, updated_at) VALUES ('t1', 'ABCDEF', '2026-10-05', '霜取り', 'x', 'x')`).run()
+      sqlite.prepare(`INSERT INTO store_configs (shop_code, config_json, updated_at) VALUES ('ABCDEF', ?, 'x')`).run(cfg)
+      await handleCron({ DB: current.db, VAPID_PUBLIC_KEY: 'k', VAPID_PRIVATE_KEY: 'k' })
+      const sent = sendWebPush.mock.calls.map(c => c[1].body)
+      expect(sent.some(b => b.includes('霜取り'))).toBe(true)
+      expect(sent.some(b => b.includes('発注'))).toBe(false)
+    })
+  }
+})
+
 describe('push subscription persistence', () => {
   let sqlite
 
@@ -174,6 +196,19 @@ describe('push subscription persistence', () => {
 
     expect(result._status).toBe(400)
     expect(sqlite.prepare('SELECT COUNT(*) AS n FROM push_subscriptions').get().n).toBe(0)
+  })
+
+  // TS へ移す前の留め（TS-001 段階2）: 物でない購読・文字でない鍵は保存しない
+  it('物でない購読・文字でない鍵は 400', async () => {
+    const current = createD1FromCurrentSchema()
+    sqlite = current.sqlite
+    sqlite.exec(`INSERT INTO stores (shop_code) VALUES ('AAAAAA')`)
+    const good = validSubscription()
+    for (const sub of [null, 'x', [good], { ...good, keys: [good.keys] }, { ...good, keys: { ...good.keys, p256dh: 5 } }, { ...good, keys: { ...good.keys, auth: {} } }, { ...good, endpoint: 7 }]) {
+      expect((await savePushSubscription(current.db, 'AAAAAA', sub))._status).toBe(400)
+    }
+    expect(sqlite.prepare('SELECT COUNT(*) AS n FROM push_subscriptions').get().n).toBe(0)
+    expect(await savePushSubscription(current.db, 'AAAAAA', good)).toEqual({ ok: true })
   })
 
   it('別店舗は既存endpointを奪取・削除できない', async () => {

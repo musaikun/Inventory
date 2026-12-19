@@ -7,13 +7,33 @@ import { join } from 'node:path'
 const ENT = { '&amp;': '&', '&lt;': '<', '&gt;': '>', '&quot;': '"', '&#39;': "'", '&nbsp;': ' ' }
 const lines = (t) => t.split('\n').map((l) => l.replace(/^\s*\d+\.\s*/, ''))
 export function mdText(t) {
-  const body = t.replace(/^---\n[\s\S]*?\n---\n/, '').replace(/<!--[\s\S]*?-->/g, '').replace(/^>\s?/gm, '')
+  // 外したあとの残りが組み合わさって新しいコメントになることがあるので、変わらなくなるまで繰り返す
+  let body = t.replace(/^---\n[\s\S]*?\n---\n/, '')
+  for (let prev = ''; prev !== body;) { prev = body; body = body.replace(/<!--[\s\S]*?-->/g, '') }
+  body = body.replace(/^>\s?/gm, '')
   const plain = body.replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/^\s*\|?\s*:?-{3,}.*$/gm, '').replace(/[*`#|]/g, ' ').replace(/^\s*[-*]\s+/gm, '')
   return lines(plain).join('').replace(/\s+/g, '')
 }
+const BLOCK = /^<(script|style|nav|footer)\b/
+/** コメントと script・style・nav・footer の塊を外す（正規表現の置き換えではなく前から読む。閉じが無ければ最後まで外す） */
+function dropBlocks(t) {
+  let out = '', i = 0
+  while (i < t.length) {
+    const lt = t.indexOf('<', i)
+    if (lt < 0) return out + t.slice(i)
+    out += t.slice(i, lt)
+    const tag = BLOCK.exec(t.slice(lt, lt + 8))?.[1]
+    const end = t.startsWith('<!--', lt) ? '-->' : tag ? `</${tag}>` : null
+    if (!end) { out += '<'; i = lt + 1; continue }
+    const at = t.indexOf(end, lt + 4)
+    i = at < 0 ? t.length : at + end.length
+  }
+  return out
+}
 export function htmlText(t) {
-  const body = t.replace(/<head>[\s\S]*?<\/head>/, '').replace(/<!--[\s\S]*?-->/g, '').replace(/<(script|style|nav|footer)\b[\s\S]*?<\/\1>/g, '')
-  const plain = body.replace(/<\/(p|li|h\d|tr|td|th|div|section|ul|ol|table)>/g, '\n').replace(/<[^>]+>/g, ' ').replace(/&[a-z#0-9]+;/g, (e) => ENT[e] ?? e)
+  let body = t.replace(/<head>[\s\S]*?<\/head>/, '')
+  for (let prev = ''; prev !== body;) { prev = body; body = dropBlocks(body) }
+  const plain = body.replace(/<\/(p|li|h\d|tr|td|th|div|section|ul|ol|table)>/g, '\n').replace(/<[^>]+>/g, ' ').replace(/[<>]/g, ' ').replace(/&[a-z#0-9]+;/g, (e) => ENT[e] ?? e)
   return lines(plain).join('').replace(/\s+/g, '')
 }
 

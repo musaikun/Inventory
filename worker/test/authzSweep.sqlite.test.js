@@ -97,6 +97,12 @@ const DENY = [
   ['POST', '/store/*/sessions/*/reopen', `${S}/sessions/${UUID}/reopen`],
   ['POST', '/store/*/sessions/*/audit', `${S}/sessions/${UUID}/audit`],
   ['GET', '/store/*/sessions/*/audit', `${S}/sessions/${UUID}/audit`],
+  ['GET', '/store/*/ai-keys', `${S}/ai-keys`],
+  ['POST', '/store/*/ai-keys', `${S}/ai-keys`],
+  ['POST', '/store/*/ai-keys/*/revoke', `${S}/ai-keys/aik_0000000000000001/revoke`],
+  ['POST', '/store/*/ai-keys/*/scopes', `${S}/ai-keys/aik_0000000000000001/scopes`],
+  ['GET', '/store/*/ai-connect/*', `${S}/ai-connect/oar_0123456789abcdef0123456789abcdef`],
+  ['POST', '/store/*/ai-connect/*', `${S}/ai-connect/oar_0123456789abcdef0123456789abcdef`],
 ]
 // 自分のアカウントの経路（店の ID を受けない）: トークン無しで断る。運用の経路は鍵 X-Ops-Key
 const SELF = [
@@ -104,6 +110,7 @@ const SELF = [
   ['POST', '/auth/pin', '/auth/pin', { currentPin: '0000', newPin: '1234' }],
   ['DELETE', '/auth/account', '/auth/account', { requestId: UUID, pin: '0000', confirmation: A }],
   ['GET', '/ops/errors', '/ops/errors'],
+  ['POST', '/mcp', '/mcp', { jsonrpc: '2.0', id: 1, method: 'tools/list' }],   // AI 用の鍵（pak_）だけで入る。ログインのトークンでも断る
 ]
 
 describe('店のデータ・ログインの経路は、トークン無し・別の店のトークンを断る', () => {
@@ -139,6 +146,14 @@ const OPEN = [
   ['GET', '/health', '死活', '/health', (r) => r.status === 200],
   ['GET', '/img/*/*/*', '画像は推測できない ID が鍵（無い ID は 404）', `/img/${A}/${IMG}/t`, (r) => r.status === 404],
   ['GET', '/room/*/result', '完了の結果は棚卸の ID が鍵（無ければ断る）', `/room/${A}/result`, (r) => r.status >= 400 && r.status < 500],
+  ['GET', '/.well-known/oauth-protected-resource', 'AI の「つなぐ」の設定（店のデータを持たない）', '/.well-known/oauth-protected-resource', async (r) => Object.keys(await r.json()).every((k) => ['resource', 'authorization_servers', 'scopes_supported', 'bearer_methods_supported', 'resource_name'].includes(k))],
+  ['GET', '/.well-known/oauth-protected-resource/mcp', 'AI の「つなぐ」の設定（同じもの）', '/.well-known/oauth-protected-resource/mcp', (r) => r.status === 200],
+  ['GET', '/.well-known/oauth-authorization-server', '認可サーバーの設定（店のデータを持たない）', '/.well-known/oauth-authorization-server', (r) => r.status === 200],
+  ['GET', '/.well-known/openai-apps-challenge', 'ChatGPT のドメインの確かめ（秘密を入れるまで 404。店のデータを持たない）', '/.well-known/openai-apps-challenge', (r) => r.status === 404],
+  ['POST', '/oauth/register', 'AI のアプリの登録（戻り先が無ければ断る）', '/oauth/register', (r) => r.status === 400],
+  ['GET', '/oauth/authorize', '許可の入口（登録したアプリと戻り先が無ければ断る。許可はアプリで管理者が押す）', '/oauth/authorize', (r) => r.status === 400],
+  ['POST', '/oauth/token', 'トークン（code か refresh_token が無ければ断る）', '/oauth/token', (r) => r.status === 400],
+  ['POST', '/oauth/revoke', 'トークンを返す（token が無ければ断る）', '/oauth/revoke', (r) => r.status === 400],
 ]
 
 describe('鍵を持たずに呼べる経路は、その経路の鍵で守る', () => {

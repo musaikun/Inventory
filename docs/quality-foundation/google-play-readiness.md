@@ -132,7 +132,7 @@ reviewer向け手順書: [`play-reviewer-guide.md`](play-reviewer-guide.md)（Pl
   - TWA でメールのリンクを開くと、App ではなくブラウザで開くことがある。リンクを App で開く設定（verified links）を確認する。
 - 実機確認が要る機能: 音声入力（Web Speech API の TWA での動作）、Push（Android 13以降の通知の許可と TWA の通知の委任）、
   位置情報（天気・TWA の位置情報の委任）、カメラ（バーコード）、ファイル選択。
-- A1 の14日 Pro 無料体験は、サーバーの契約状態（`entitlements.js`）とアカウントが前提。
+- A1 の14日 Pro 無料体験は、サーバーの契約状態（`entitlements.ts`）とアカウントが前提。
 - `web-release-readiness.md` の WEB-01〜10 は 2026-10-02 時点の記述。migration は 0036 まで増えており、本番の適用状況は preflight で確かめ直す。
 
 ## 公開判定

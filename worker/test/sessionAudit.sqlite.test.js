@@ -17,6 +17,7 @@ import { describe, it, expect } from 'vitest'
 import { createD1 } from './d1Harness.js'
 import { handleAuditAppend, handleAuditGet, handleSessionDelete, handleHistoryDelete, purgeExpiredDiscarded } from '../src/storeHandler.js'
 import { MAX_AUDIT_PER_REQUEST } from '../src/constants.js'
+import { itemIdFor, itemIdMapJson } from '../src/itemId.js'
 
 const CODE  = 'SHOPAA'
 const OTHER = 'SHOPBB'
@@ -122,6 +123,17 @@ describe('操作ログの追記', () => {
     expect(row.at).toBeGreaterThan(0)
   })
 
+  it('品目名が Object の名前（constructor など）でも保存でき、品目の ID を持つ（BUG-002）', async () => {
+    const h = setup()
+    const names = ['constructor', 'toString', '__proto__', 'hasOwnProperty']
+    const res = await handleAuditAppend(h.db, CODE, SID, {
+      entries: [...names.map((n, i) => entry(`e${i}`, n, '端末A', 'dev-a', 1000 + i)), entry('e9', 'トマト', '端末A', 'dev-a', 2000)],
+    })
+    expect(res).toEqual({ ok: true, saved: 5 })
+    const rows = h.rows('SELECT item_name, item_id FROM session_audit WHERE shop_code = ? ORDER BY at', CODE)
+    expect(rows.map(r => [r.item_name, r.item_id])).toEqual([...names, 'トマト'].map(n => [n, itemIdFor(CODE, n)]))
+  })
+
   it('entries が無ければ 400', async () => {
     const h = setup()
     expect((await handleAuditAppend(h.db, CODE, SID, {}))._status).toBe(400)
@@ -194,5 +206,13 @@ describe('0017 未適用でも画面を壊さない', () => {
     })
     expect(res._status).toBe(503)
     expect(res.retryable).toBe(true)
+  })
+})
+
+describe('品目名 → ID の表（BUG-002）', () => {
+  it('Object の名前の品目も表に入る', () => {
+    const names = ['constructor', 'toString', '__proto__', 'valueOf', 'トマト']
+    const map = JSON.parse(itemIdMapJson(names.map(item => ({ item })), CODE))
+    for (const n of names) expect(Object.hasOwn(map, n) && map[n]).toBe(itemIdFor(CODE, n))
   })
 })

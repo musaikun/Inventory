@@ -6,16 +6,17 @@ const FIELD = {
   reorderPoints: '発注点', replenishTargets: '補充の目安', tagsA: '並べ方1', tagsB: '並べ方2', tagsR: '導線', images: '写真', hidden: '非表示',
   items: '項目', repeat: '繰り返し', repeatDays: '曜日・日', startDate: '始める日', dueTimes: '時刻', paused: 'お休み',
   status: '状態', role: '役割', groups: 'できること', created: '足した品目', removed: '消した品目',
-  type: '種別', count: '品目数', lines: '明細', reason: '理由',
+  type: '種別', count: '品目数', lines: '明細', reason: '理由', scopes: '許可',
 }
 const ACTION = {
   create: '作った', edit: '直した', done: '済みにした', undo: '済みを取り消した', delete: '消した', restore: '戻した', mark: '印',
-  bulk: 'まとめて変えた', complete: '完了した', replace: '取込で上書きした', cancel: '取り消した', reopen: '再開した', purge: '消した', approve: '承認した', reject: '断った', stop: '止めた', resume: '再開した', role: '役割を変えた', grants: 'できることを変えた',
+  bulk: 'まとめて変えた', complete: '完了した', replace: '取込で上書きした', cancel: '取り消した', reopen: '再開した', purge: '消した', approve: '承認した', reject: '断った', stop: '止めた', resume: '再開した', role: '役割を変えた', grants: 'できることを変えた', scopes: '許可を変えた',
 }
-const TARGET = { task: '業務', config: '品目・設定', checklist: 'チェック表', staff: 'スタッフ', session: '棚卸・発注', movement: '入出庫', order: '発注', import: '取込' }
+const TARGET = { task: '業務', config: '品目・設定', checklist: 'チェック表', staff: 'スタッフ', session: '棚卸・発注', movement: '入出庫', order: '発注', import: '取込', ai_key: 'AI とつなぐ' }
 const STATUS = { active: '使える', stopped: '停止中', pending: '承認待ち', rejected: '断った', deleted: '削除' }
 const MARK = { done: '済み', skip: '飛ばした' }
 const KIND = { stock: '棚卸', order: '発注', in: '入庫', out: '出庫' }
+const SCOPE = { read: '読む', money: '金額も読む', 'tasks.add': '業務を足す', 'tasks.edit': '業務を直す', 'items.add': '品目を足す', 'stock.in': '入庫を記録する', 'items.image': '品目の画像を付ける' }
 const ROLE = { admin: '管理者', employee: '社員', arbeit: 'アルバイト', owner: 'オーナー' }
 
 export const actionWord = a => ACTION[a] ?? a
@@ -28,6 +29,7 @@ function _val(k, v) {
   if (k === 'role') return ROLE[v] ?? v
   if (k === 'mark') return MARK[v] ?? v
   if (k === 'type') return KIND[v] ?? v
+  if (k === 'scopes' && Array.isArray(v)) return v.map(x => SCOPE[x] ?? x).join('、') || 'なし'
   if (k === 'prices') return `¥${Number(v).toLocaleString('ja-JP')}`
   if (Array.isArray(v)) return v.join('、') || 'なし'
   if (typeof v === 'object') return '…'

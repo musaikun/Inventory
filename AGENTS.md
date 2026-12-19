@@ -48,6 +48,7 @@
 | テストを書く・直す・CI | [`docs/standards/testing.md`](docs/standards/testing.md)（関門は芯のテストと画面の最小確認だけ → D-069） |
 | 品質の測定・採点・評価項目 | [`docs/health-assessment.md`](docs/health-assessment.md)（項目と配点の正本は `quality/rubric.json`） |
 | Worker・DO・D1 を書く・直す | [`docs/standards/cloudflare.md`](docs/standards/cloudflare.md)（Cloudflare 公式のベストプラクティスから選んだ決まり） |
+| 業務管理（やること・定期・チェック表）の画面を変える | [`docs/task-mcp-map.md`](docs/task-mcp-map.md)（画面の操作と MCP の道具の対応・MCP 側で直すところ） |
 | 機能を足す置き場所・リファクタリング | [`docs/standards/code-structure.md`](docs/standards/code-structure.md)（ルートと入口は組み立てだけ・関数の大きさ・移す／直す／型を付けるは別の commit → D-073） |
 
 ### 段階3 — 必要なときだけ探す（通読しない）
@@ -66,10 +67,11 @@
 | 認証 | Bearer トークン（D1 管理） |
 | ストレージ | localStorage（高速cache）＋ D1（認証・店舗・在庫・履歴を永続化。正は D1）＋ R2（品目の写真） |
 
-- 型は TypeScript へ段階的に移している（→ D-073・[`docs/ts-migration-plan.md`](docs/ts-migration-plan.md)）。新しい製品コードは `.ts`／`<script setup lang="ts">` で、`strict`。
+- 型は TypeScript へ段階的に移した（→ D-073・TS-001 は 2026-12-14 に閉じた。残る JS の一覧は [`TS-001.md`](docs/quality-foundation/tasks/TS-001.md) の段階4）。新しい製品コードは `.ts`／`<script setup lang="ts">` で、`strict`。
   新しい `.js`・`lang="ts"` の無い新しい SFC は `check-structure.mjs` が止める（今ある分は `scripts/js-baseline.json` → `docs/standards/code-structure.md`）。
   既存の JS は決めた順にだけ移し、ついでには移さない。テスト・E2E・`scripts/` は JS のまま。
   移行中は `allowJs: true`・`checkJs: false`。外からの入力（HTTP・WebSocket・D1・localStorage）は `unknown` で受け、今ある検証で絞る。
+  例外: 自分たちの migration で作った D1 の表の行は、列の型（`worker/src/d1Rows.ts`）を宣言して `.first<Row>()`・`.all<Row>()` で受ける（JSON の列の中身は `unknown`。User 2026-12-13）。
   明示の `any` は使わない（例外の扱いは D-073）。型の検査（`npm run typecheck`）は関門。build は型を見ない。Vue 3 `<script setup>` 記法で統一
 - 構成: フロント = Cloudflare Pages ／ バックエンド = Cloudflare Worker + D1（すべて Cloudflare）
 - Cloudflare Workers / Durable Objects / D1 の変更では、[`docs/standards/cloudflare.md`](docs/standards/cloudflare.md) と、実装時点の公式ドキュメント・利用可能な
@@ -85,9 +87,9 @@ app/src/
   composables/
     useSync.js              # WebSocket同期・全クライアント状態
     useInventory.js         # 在庫CRUD・localStorage永続化
-    useConfig.js            # 品目リスト・辞書・CSV取込
+    useConfig.ts            # 品目リスト・辞書・CSV取込
     useAuth.js              # 認証・セッションAPI
-    useStore.js             # 店舗コード・D1連携
+    useStore.ts             # 店舗コード・D1連携
     useStoreFeed.js         # 店の常時接続を受けて読み直す（SYNC-2）
     nav.js                  # 画面の行き来（戻るは直前の画面へ・再読み込みはその画面のまま → D-068）
     importRecipes.js        # 取込レシピ（読み方の保存・自動適用／CSV・Excel・PDF共通）
@@ -101,23 +103,24 @@ app/src/
     PdfPageViewer.vue       # PDFの描画・ページ送り・拡大（元の紙を見せる共通部品）
   utils/
     storageKeys.js          # localStorageキー一元管理
-    importText.js           # 取込の文字の読み方（見出しの正規化・品目でない行の判定）
-    pdfGrid.js              # PDFのトークンを行×列の表へ（段組み・行の高さ・列の境界。以降はCSVと同じ経路）
+    importText.ts           # 取込の文字の読み方（見出しの正規化・品目でない行の判定）
+    pdfGrid.ts              # PDFのトークンを行×列の表へ（段組み・行の高さ・列の境界。以降はCSVと同じ経路）
 worker/src/
-  index.js                  # Cloudflare Worker ルーター
-  RoomDO.js                 # Durable Object（WS・在庫・auditLog）
-  StoreFeedDO.js            # 店に1本の常時接続（「変わった」の知らせだけ・SYNC-2）
-  storeHandler.js           # 店舗データ・D1 クエリ
-  authHandler.js            # 店舗認証
+  index.ts                  # Cloudflare Worker の入口（経路の表。店の経路は store*Routes.ts へ役目ごとに）
+  routeTable.ts             # 経路の振り分けと型（上から順に最初に当たった経路・§16-9）
+  RoomDO.ts                 # Durable Object（WS の受け口・HTTP・寿命。メッセージの処理は room*Msgs.ts・roomJoin.ts、操作ログは roomAudit.ts）
+  StoreFeedDO.ts            # 店に1本の常時接続（「変わった」の知らせだけ・SYNC-2）
+  storeHandler.ts           # 店舗データ・D1 クエリ（経路の入口。役目ごとのファイルを読み直して出す）
+  authHandler.ts            # 店舗認証
 shared/                     # App と Worker が同じく読む決まり（写しを2つ持たない）
-  permissions.js            # 権限の名前とまとまり
-  taskRights.js             # やることの完了・取り消し・直す権限
-  configPatch.js            # 設定の「変えたところだけ」を作る・重ねる
-  ledgerHash.js             # 記録の封の決まった形
-  auditDigest.js            # 完了した棚卸の操作ログの指紋（記録の封の鎖に入れる）
+  permissions.ts            # 権限の名前とまとまり
+  taskRights.ts             # やることの完了・取り消し・直す権限
+  configPatch.ts            # 設定の「変えたところだけ」を作る・重ねる
+  ledgerHash.ts             # 記録の封の決まった形
+  auditDigest.ts            # 完了した棚卸の操作ログの指紋（記録の封の鎖に入れる）
   itemId.ts                 # 品目の変わらない ID の決め方
-  dateKey.js                # 日付の文字（UTC・日本時間）を名前で選ぶ（生の toISOString().slice は lint で止める）
-  wsMessage.js              # WebSocket のメッセージの出入口（DO と useSync の送る・受けるはここを通す。TS-001 段階3 で型を付ける）
+  dateKey.ts                # 日付の文字（UTC・日本時間）を名前で選ぶ（生の toISOString().slice は lint で止める）
+  wsMessage.ts              # WebSocket のメッセージの出入口（DO と useSync の送る・受けるはここを通す。ルーム→端末 RoomServerMsg・端末→ルーム RoomClientMsg・店の常時接続→端末 FeedServerMsg）
 ```
 
 ここに載せたファイルの実在は `node scripts/check-docs-links.mjs` で検査する。
@@ -137,8 +140,10 @@ rename・削除したら同じcommitでこの一覧も直す。
   エラーの中身は `node scripts/ops-report.mjs` で読む（鍵が要る。公開リポジトリなので issue に文面は書かない → `docs/ci-cd.md`）
 - **提供元の変化**: 週1の `Upstream watch` が label `upstream-watch` の issue に知らせる（OPS-002・`docs/ci-cd.md`）。
   対応が要るものは task-list へ積む
-- **コードの形**: ルートと入口（App.vue・Worker の `index.js`）は組み立てだけ。新しい機能は新しいファイルに書く。
+- **コードの形**: ルートと入口（App.vue・Worker の `index.ts`）は組み立てだけ。新しい機能は新しいファイルに書く。
   移す・直す・型を付けるは別の commit。直すのは通ったところだけ（→ `docs/standards/code-structure.md`・D-073）
+- **直す commit には元の SHA を書く（推奨）**: 前の commit の不具合を直すときは、本文に元の commit の SHA（7文字以上）を書く。
+  本番の変更失敗率（CICD-02）はこれで直しを元の反映に結び付ける
 - **品質の測定の基準を緩めない**: `quality/`（基準・受容・許可の一覧）と `scripts/health/`（採点）は、点を上げるために緩めない。
   緩める変更（項目・配点・閾値・受容・許可の追加）は User の承認を得て、commit に書く（→ D-072・`docs/health-assessment.md`）
 - **新機能・仕様変更**: [`docs/feature-checklist.md`](docs/feature-checklist.md)（共通DoD）でセルフチェックしてから完了とする。
@@ -148,7 +153,7 @@ rename・削除したら同じcommitでこの一覧も直す。
   同じタスクで恒久docs（仕様書・設計書）へ反映する。User が明示していない設計判断だけを提案箱で承認待ちにする。
   `docs/quality-foundation/` の共有作業記録と、実装に合わせる鮮度修正（D-028）は直接更新してよい
 - **文書の同期**: API、DB、認可、動作、運用を変えたら、関連する現行文書も同じタスクで更新する（→ D-028）。
-  `worker/src/constants.js` にある値を文書に書くときは、数のすぐ後に定数の名前を添える（例: 5,000件（`MAX_AUDIT_LOG`）。
+  `worker/src/constants.ts` にある値を文書に書くときは、数のすぐ後に定数の名前を添える（例: 5,000件（`MAX_AUDIT_LOG`）。
   公開する規約やポリシーは `<!-- MAX_AUDIT_LOG -->`）。`check-docs-links.mjs` が値と照らし、合わないと CI が落ちる
 - **文書の先頭プロパティ**（DOC-006）: `docs/` の文書（sessions・tasks・research を除く）は先頭に
   `summary`（1行）・`status`（現行／規範／索引／将来設計／記録／保留／下書き）を持つ。

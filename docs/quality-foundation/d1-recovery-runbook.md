@@ -2,8 +2,8 @@
 summary: D1 Time Travel の復元と削除の再適用の手順（draft・本番実行不可）
 status: 下書き
 covers:
-  - worker/src/accountDeletion.js
-reviewed: 2026-12-12
+  - worker/src/accountDeletion.ts
+reviewed: 2026-12-14
 ---
 
 # D1 Time Travel 復元・削除再適用runbook
@@ -88,7 +88,7 @@ command出力、開始/終了時刻、restore前へ戻すために返されたbo
 write trafficを再開する前に実施する。
 
 1. 復元後schemaが現在codeに必要なmigration levelか確認する。migration適用が必要なら別途User承認を得る。
-2. §3で退避した全店舗codeについて、現行`accountDeletion.js`と同じ範囲を再削除する。
+2. §3で退避した全店舗codeについて、現行`accountDeletion.ts`と同じ範囲を再削除する。
 
    - `inventory_lines` / `sessions`
    - `order_lines` / `orders`

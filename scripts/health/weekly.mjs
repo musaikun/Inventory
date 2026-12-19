@@ -16,7 +16,9 @@ const SEVERE = ['critical', 'serious']
 export const readers = {
   'UX-01.weekly': (axe) => {
     const hits = axe.screens.flatMap((s) => s.violations.filter((v) => SEVERE.includes(v.impact)).map((v) => `${s.screen}:${v.id}`))
-    return { n: hits.length, screens: axe.screens.length, rules: [...new Set(hits.map((h) => h.split(':')[1]))].sort() }
+    // どの画面のどの要素か（CSS の selector だけ。文言は残さない）。CI でだけ出る違反を手元で追えるように
+    const where = axe.screens.flatMap((s) => s.violations.filter((v) => SEVERE.includes(v.impact)).map((v) => ({ screen: s.screen, rule: v.id, targets: (v.targets ?? []).slice(0, 4) })))
+    return { n: hits.length, screens: axe.screens.length, rules: [...new Set(hits.map((h) => h.split(':')[1]))].sort(), where }
   },
   'UX-06.weekly': (pw) => {
     const s = pw.stats ?? {}
@@ -50,6 +52,9 @@ export function assemble({ inputs, sha, now, run_id }) {
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '../..')
 const core = () => JSON.parse(readFileSync(join(root, 'quality/core-files.json'), 'utf8')).files
+// vitest の coverage.include は worker/（vitest の root）からの相対パスで照らす。vitest 5 から `**/worker/src/…` は worker の中のファイルに当たらない
+// （DEP-002 で 29 件中 6 件しか測れなかった）。worker/ を外して `**/` を付ける（shared は ../shared/… なので `**/shared/…` で当たる）
+export const coverageInclude = (files) => files.map((f) => `--coverage.include=**/${f.replace(/^worker\//, '')}`)
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const [cmd, outFile] = process.argv.slice(2)
@@ -57,7 +62,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     const dir = join(root, 'worker', COVERAGE_DIR)
     rmSync(dir, { recursive: true, force: true })
     const args = ['vitest', 'run', '--coverage.enabled', '--coverage.provider=v8', '--coverage.allowExternal',
-      '--coverage.reporter=json-summary', `--coverage.reportsDirectory=${COVERAGE_DIR}`, ...core().map((f) => `--coverage.include=**/${f}`)]
+      '--coverage.reporter=json-summary', `--coverage.reportsDirectory=${COVERAGE_DIR}`, ...coverageInclude(core())]
     const r = run('npx', args, join(root, 'worker'))
     console.log(r.out.trim().split('\n').slice(-6).join('\n'))
     process.exit(r.code ?? 1)

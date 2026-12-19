@@ -125,3 +125,36 @@ describe('在席（段2）', () => {
     expect(beats).toEqual([])
   })
 })
+
+// TS へ移す前の留め（TS-001 段階2）: 外から来た本文の読み方
+describe('外からの本文の読み方（TS-001 の留め）', () => {
+  const upgrade = t => new Request(`https://feed/connect?t=${t}`, { headers: { Upgrade: 'websocket' } })
+  it('知らせの種類は文字だけ。配列・数・崩れた本文は送らない', async () => {
+    const st = fakeState()
+    const d = new StoreFeedDO(st, {})
+    const { ticket } = await (await d.fetch(post('/ticket'))).json()
+    await d.fetch(upgrade(ticket)).catch(() => {})
+    const notify = async body => (await (await d.fetch(new Request('https://feed/notify', { method: 'POST', body }))).json()).sent
+    expect(await notify(JSON.stringify({ kinds: [['tasks'], 1, null, { k: 'tasks' }] }))).toBe(0)
+    expect(await notify(JSON.stringify({ kinds: 'tasks' }))).toBe(0)
+    expect(await notify('null')).toBe(0)
+    expect(await notify('{')).toBe(0)
+    expect(await notify(JSON.stringify({ kinds: ['stock', 'stock'] }))).toBe(1)
+    expect(st.sockets[0].sent.at(-1)).toBe(JSON.stringify({ type: 'changed', kinds: ['stock', 'stock'] }))
+  })
+  it('切符の人: id は文字にして 64字まで、名前は 40字まで。id が無ければ在席にしない', async () => {
+    beats.length = 0
+    const st = fakeState()
+    const d = new StoreFeedDO(st, { DB: {} })
+    await d.fetch(post('/ticket?code=ABCD'))
+    const ticketFor = async actor => (await (await d.fetch(new Request('https://feed/ticket', { method: 'POST', body: JSON.stringify({ actor }) }))).json()).ticket
+    await d.fetch(upgrade(await ticketFor({ id: 12345, name: 'あ'.repeat(50), staff: 1 }))).catch(() => {})
+    expect(st.sockets[0].att.actor).toEqual({ id: '12345', name: 'あ'.repeat(40), staff: true })
+    expect(beats.at(-1)).toEqual(['ABCD', { id: '12345', name: 'あ'.repeat(40), staff: true }, 'on'])
+    for (const actor of ['x', 5, null, { name: '名前だけ' }, { id: '' }]) {
+      await d.fetch(upgrade(await ticketFor(actor))).catch(() => {})
+      expect(st.sockets.at(-1).att.actor).toBeNull()
+    }
+    expect(beats.length).toBe(1)
+  })
+})

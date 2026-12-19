@@ -1,10 +1,11 @@
-<script setup>
+<script setup lang="ts">
 import LineIcon from './components/LineIcon.vue'
 import FeedbackPrompts from './components/FeedbackPrompts.vue'
 import ChatNotifBanner from './components/ChatNotifBanner.vue'
 import OnboardingGuide from './components/OnboardingGuide.vue'
 import CsvExportConfirm from './components/CsvExportConfirm.vue'
 import { ref, computed, defineAsyncComponent } from 'vue'
+import type { Ref } from 'vue'
 import { useRegisterSW } from 'virtual:pwa-register/vue'
 import { useInventory } from './composables/useInventory.js'
 import { useActiveTimer } from './composables/useActiveTimer.js'
@@ -15,11 +16,14 @@ import {
   pendingCount, rejectedSaves,
 } from './composables/useStore.js'
 import { setTaskNoticeCallback } from './composables/useTasks.js'
-import { isAuthenticated, can } from './composables/useAuth.js'
+import { isAuthenticated } from './composables/useAuth.js'
 import { useSession } from './composables/useSession.js'
 const SettingsModal = defineAsyncComponent(() => import('./components/SettingsModal.vue'))   // 開いたときに読む（PERF-01。下の2つも）
 import DeleteAccountModal from './components/DeleteAccountModal.vue'
 import DeleteAccountPage from './components/DeleteAccountPage.vue'
+import AiConnectPage from './components/AiConnectPage.vue'
+const AiMenuPage = defineAsyncComponent(() => import('./components/AiMenuPage.vue'))   // メニューの「AI とつなぐ」。開いたときに読む
+import { aiMenuOpen } from './composables/aiMenu.js'
 import StartupSplash from './components/StartupSplash.vue'
 const SyncModal = defineAsyncComponent(() => import('./components/SyncModal.vue'))
 import ChatModal from './components/ChatModal.vue'
@@ -83,7 +87,7 @@ const proReviewBuild = isProReviewEnvironment()
 
 // ── Inventory ──────────────────────────────────────────────────────────────────
 const {
-  inventory, filledCount,
+  filledCount,
   isCompleted,
 } = useInventory()
 
@@ -91,7 +95,7 @@ const {
 const {
   _ORDER_NONE_PREFIX, carriedStock, _offerCarryStock, _orderUndecided, _setOrderNone, _orderId, _todayStr, _replenishFor,
   _restoreOrderDraft,
-} = useOrderSupport({ _ask: (...a) => _ask(...a) })
+} = useOrderSupport({ _ask: (...a: Parameters<typeof _ask>) => _ask(...a) })
 
 
 // ── 稼働時間タイマー（アイドル5分で一時停止し、棚卸の実働時間のみ計測）──────────
@@ -101,11 +105,11 @@ function markActivity() { if (currentView.value === 'session') activeTimer.mark(
 // ── 画面管理 ───────────────────────────────────────────────────────────────────
 // 'landing' | 'auth' | 'sessions' | 'session' | 'session-detail' | 'guest-result'
 const currentView   = ref('landing')
-const detailSnapshot = ref(null)
+const detailSnapshot: Ref<Record<string, unknown> | null> = ref(null)
 // 詳細を開いたセッション行（D1）。開始・終了時刻はここにしか無く、レポートの
 // 所要時間（ルームを開いてから終了するまで）に要る。スナップショットへは混ぜない
 // ＝ 端末の記録の正本を、表示のために書き換えない。
-const detailSession    = ref(null)
+const detailSession: Ref<{ importBatchId?: unknown, startedAt?: string | null, endedAt?: string | null } | null> = ref(null)
 // 履歴詳細を開いた画面（一覧 or 履歴カレンダー）。戻るで元の画面へ返す。
 const detailReturnView = ref('sessions')
 // 取込で作った過去棚卸はルームを開いていない（startedAt は実施日の0時、endedAt は
@@ -116,15 +120,15 @@ const detailSessionSpan = computed(() => {
   return { startedAt: s.startedAt ?? '', endedAt: s.endedAt ?? '' }
 })
 // 完了後ゲスト閲覧（読み取り専用結果ビュー）
-const guestResult      = ref(null)   // 結果スナップショット（null = エラー表示）
+const guestResult: Ref<Record<string, unknown> | null> = ref(null)   // 結果スナップショット（null = エラー表示）
 const guestResultError = ref('')
 // セッションライフサイクル（D1 状態遷移はすべて useSession 経由）
 const { pendingSession, restore: restorePendingSession } = useSession()
 
 // ── 完了セッションの NEW バッジ ───────────────────────────────────────────────
-const newSessionId = ref(null)
-let _newSessionTimer = null
-function _setNewSession(id) {
+const newSessionId: Ref<string | null> = ref(null)
+let _newSessionTimer: ReturnType<typeof setTimeout> | undefined
+function _setNewSession(id: string) {
   newSessionId.value = id
   clearTimeout(_newSessionTimer)
   _newSessionTimer = setTimeout(() => { newSessionId.value = null }, 60000)
@@ -139,7 +143,7 @@ const {
 
 // ── 店のデータを D1 から読む（composables/useStoreData.js）──────────────────────────
 const { _syncHistoryFromD1, _pushSnapshot, _startSessionView, _pullAccountConfig, _loadOrderData, _pullMovements } = useStoreData({
-  currentView, pendingSession, homeTab, _adoptConfigFromD1: (...a) => _adoptConfigFromD1(...a),
+  currentView, pendingSession, homeTab, _adoptConfigFromD1: (...a: Parameters<typeof _adoptConfigFromD1>) => _adoptConfigFromD1(...a),
 })
 
 // ── 入口・ログインの後・スタッフの参加・アカウント削除の後（composables/useEntryFlow.js）──────────
@@ -154,8 +158,8 @@ const _bootKeys = (() => { try { const st = history.state; return st?.pt === 2 &
 // ── 画面の行き来: 独立ページ・戻る・下のナビ・サイドナビ（composables/useAppNavigate.js）──────────
 const { openPage, onPageBack, onHistoryPickDay, onDesktopNavigate } = useAppNavigate({
   currentView, homeTab, settingsOpen, _loadOrderData, _pullMovements, openJournalDay,
-  _blockedByCompletion: (...a) => _blockedByCompletion(...a), onGoHome: (...a) => onGoHome(...a),
-  onSessionResume: (...a) => onSessionResume(...a),
+  _blockedByCompletion: (...a: Parameters<typeof _blockedByCompletion>) => _blockedByCompletion(...a),
+  onGoHome: (...a: Parameters<typeof onGoHome>) => onGoHome(...a), onSessionResume: (...a: Parameters<typeof onSessionResume>) => onSessionResume(...a),
 })
 
 
@@ -210,7 +214,7 @@ const { _localAudit, onToggleRecountFlag, onItemNote } = useInventorySync({
 // ── 品目リストの保存と受け取り（composables/useConfigSave.js）──────────────────────
 const { _configPayload, _adoptConfigFromD1, _persistConfigToD1, queueConfigSave } = useConfigSave({ syncActive, syncIsHost, showToast })
 // やることの保存で、他の人の変更とぶつかった・消されていたときに下の帯で知らせる（SYNC-1）
-setTaskNoticeCallback(m => showToast(m, 3500, 'warning'))
+setTaskNoticeCallback((m: string) => showToast(m, 3500, 'warning'))
 
 // URL パラメータ ?room=CODE / ?store=CODE があれば自動参加（ホーム画面をスキップ）
 // ConnectionBanner の表示条件と対で保つ（本文をバナー分だけ下げるため）。
@@ -224,10 +228,11 @@ const actNoun = computed(() => sessionMode.value === 'order' ? '発注' : '棚�
 
 // ── 起動（composables/useBoot.js）──────────────────────────────────────────────
 const { showSplash, bootReady, bootProgress } = useBoot({
-  currentView, pendingSession, restorePendingSession, _bootKeys, setStaffJoinToken: (v) => { staffJoinToken.value = v }, showToast,
+  currentView, pendingSession, restorePendingSession, _bootKeys, setStaffJoinToken: (v: typeof staffJoinToken.value) => { staffJoinToken.value = v }, showToast,
   _askNameAndJoin, _enterStoreLink, _adoptConfigFromD1, _syncHistoryFromD1, _pullMovements, _loadOrderData,
-  _restoreDraftAudit: (...a) => _restoreDraftAudit(...a), _restoreAuditFromD1: (...a) => _restoreAuditFromD1(...a),
-  _restoreInventoryFromD1: (...a) => _restoreInventoryFromD1(...a), _restoreOrderDraft,
+  _restoreDraftAudit: (...a: Parameters<typeof _restoreDraftAudit>) => _restoreDraftAudit(...a),
+  _restoreAuditFromD1: (...a: Parameters<typeof _restoreAuditFromD1>) => _restoreAuditFromD1(...a),
+  _restoreInventoryFromD1: (...a: Parameters<typeof _restoreInventoryFromD1>) => _restoreInventoryFromD1(...a), _restoreOrderDraft,
 })
 
 
@@ -237,7 +242,7 @@ const viewIn = useViewIn(currentView)
 // ── 端末・ブラウザの戻ると終了の確認（composables/useBackButton.js）─────────────────
 const { showExitConfirm, onCancelExit, onConfirmExit } = useBackButton({ showToast })
 
-// ── 棚卸・発注の流れの組み立て（数量の確認・完了・離れる・始める・表と品目の操作・棚卸の画面へ渡す。composables/useSessionFlow.js）──
+// ── 棚卸・発注の流れの組み立て（数量の確認・完了・離れる・始める・表と品目の操作・棚卸の画面へ渡す。composables/useSessionFlow.ts）──
 const {
   _ask, _blockedByCompletion, _isMyEntry, _restoreAuditFromD1, _restoreDraftAudit, _restoreInventoryFromD1,
   chatNotifBanner, conflictOpen, csvExport, detailCanReopen, feedbackPrompts, guestDone, inputLocked,
@@ -270,7 +275,7 @@ useLayerWhile(() => conflictOpen.value, () => { conflictOpen.value = false })
 useLayerWhile(() => confirmState.value, () => onCancelConfirm())
 useLayerWhile(() => candidateState.value, () => onCancelCandidate())
 useLayerWhile(() => showNameModal.value, () => { showNameModal.value = false })
-registerRestorer('view', v => { if (v === 'history' && isAuthenticated.value) openPage('history') })
+registerRestorer('view', (v: string) => { if (v === 'history' && isAuthenticated.value) openPage('history') })
 
 </script>
 
@@ -373,6 +378,9 @@ registerRestorer('view', v => { if (v === 'history' && isAuthenticated.value) op
     <!-- ── 公開Web アカウント削除申請（?delete-account） ── -->
     <DeleteAccountPage v-else-if="currentView === 'delete-account'" />
 
+    <!-- ── AI とつなぐ（?ai-connect・OAuth の「許可する」） ── -->
+    <AiConnectPage v-else-if="currentView === 'ai-connect'" />
+
     <!-- ── ランディング ── -->
     <LandingPage v-else-if="currentView === 'landing'" @started="onLandingStarted" />
 
@@ -398,6 +406,7 @@ registerRestorer('view', v => { if (v === 'history' && isAuthenticated.value) op
     <!-- ── グローバルモーダル（どの画面からでも開ける） ── -->
     <SettingsModal  v-if="settingsSection" :section="settingsSection" :is-guest="syncActive && !syncIsHost" :can-restore="currentView === 'session'" @close="settingsSection = null" @open-upgrade="reason => openUpgrade(reason)" @restore-inventory="onRestoreInventory" />
     <OrderExportSheet v-if="orderExport" :order="orderExport" title="発注を業者へ送る" @close="orderExport = null" />
+    <AiMenuPage v-if="aiMenuOpen" @close="aiMenuOpen = false" />
     <ConfirmSheet v-if="askState" />
     <GuestDoneView v-if="guestDone" :noun="guestDone.noun" :name="guestDone.name" :count="guestDone.count" @close="guestDone = null" />
     <OrderUndecidedSheet v-if="undecidedAsk" :items="undecidedAsk.items" :stock-only="undecidedAsk.stockOnly" :closes-room="undecidedAsk.closesRoom" @ok="undecidedAsk.resolve(true)" @cancel="undecidedAsk.resolve(false)" />

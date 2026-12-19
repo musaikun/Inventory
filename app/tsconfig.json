@@ -20,5 +20,5 @@
     "jsx": "preserve"
   },
   "include": ["env.d.ts", "src/**/*.ts", "src/**/*.vue", "../shared/**/*.ts"],
-  "exclude": ["src/workers/**", "src/**/*.test.*", "src/test-stubs/**", "dist", "node_modules"]
+  "exclude": ["../shared/runtime.d.ts", "src/workers/**", "src/**/*.test.*", "src/test-stubs/**", "dist", "node_modules"]
 }

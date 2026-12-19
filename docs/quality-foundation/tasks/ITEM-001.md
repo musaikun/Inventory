@@ -36,7 +36,7 @@ User（2026-11-28・D-044・`enterprise-design.md` §0.7）: 品目の ID と商
 | `import_batch_requests`・`session_completions` | 品目名は持たないが、二重送信の照合値（`fingerprint`）を明細（品目名を含む）から作る。ID へ切り替えると照合値が変わるので、照合値の作り方は名前のまま固定するか版を付ける |
 | `task_templates.data_json`・`checklists` | 品目ではなくチェック項目（**対象外**） |
 
-### 3. 同期（Durable Object `RoomDO.js`）
+### 3. 同期（Durable Object `RoomDO.ts`）
 
 - 棚卸中の在庫 `inventory[ingredient]` が品目名キー（`ingredient` の出現 **43 か所**）。変更履歴（auditLog）の `item`、品目追加・非表示の申請も名前。
 - 古いアプリ（更新前の端末）が名前だけで送ってくる期間がある → サーバーは**名前と ID の両方を受ける**必要がある。
@@ -52,7 +52,7 @@ User（2026-11-28・D-044・`enterprise-design.md` §0.7）: 品目の ID と商
 
 ### 5. Worker
 
-- 品目名を扱う: `RoomDO.js`・`storeHandler.js`・`inventoryLines.js`・`pastImport.js`・`activityHandler.js`・`moneyGuard.js`。
+- 品目名を扱う: `RoomDO.ts`・`storeHandler.js`・`inventoryLines.ts`・`pastImport.js`・`activityHandler.ts`・`moneyGuard.ts`。
 
 ## 方針（案・User 確認待ち）
 
@@ -111,7 +111,7 @@ User（2026-11-28・D-044・`enterprise-design.md` §0.7）: 品目の ID と商
 
 ## 2026-11-28 I-3 実装（Claude Code）
 
-- `worker/src/itemIdBackfill.js`（新）: `item_id` が NULL の行だけを、その店の設定の `itemIds`（無い名前は店舗コード＋名前から計算）で埋める。
+- `worker/src/itemIdBackfill.ts`（新）: `item_id` が NULL の行だけを、その店の設定の `itemIds`（無い名前は店舗コード＋名前から計算）で埋める。
   I-2 以降の行（端末が ID を添えた行）は上書きしない。1文で 200 名ずつ（`json_each`）。
 - 毎時の cron（`pushHandler.handleCron`）で、1回あたり最大 2 店・D1 呼び出し 20 本までで少しずつ進める（尽きたら次の回に続き）。
 - migration 0038 に部分 index（`… WHERE item_id IS NULL`）を4つ追加（0038 はまだ本番に当てていないので同じファイルに足した）。

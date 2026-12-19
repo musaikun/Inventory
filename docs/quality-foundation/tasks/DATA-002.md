@@ -611,7 +611,7 @@ call site（config/inventory/history GET、room PUT、orders/movements GET、sto
 
 ### 付随修正
 
-- `accountDeletion.js` の削除対象へ `import_batch_requests` を追加（店舗の業務データのため・PLAY-001の削除範囲）。
+- `accountDeletion.ts` の削除対象へ `import_batch_requests` を追加（店舗の業務データのため・PLAY-001の削除範囲）。
 - `test/d1Harness.js`: batch内のSELECTが `results` を返すようにした（D1のbatch戻り値の再現）。
   `seedSession()` / `seedToken()` を追加。
 

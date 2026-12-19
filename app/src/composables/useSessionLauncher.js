@@ -18,6 +18,7 @@ import { feedLive, onFeed } from './useStoreFeed.js'
 // 常時接続がつながっている間は取りに行かない。残り時間の表示のため、時計だけ端末の中で進める
 const CLOCK_MS = 60_000
 import { isSessionLocked, deleteConfirmMessage } from '../services/sessionLock.js'
+import { draftKey, encodeDraft } from '../utils/draftShape.js'
 
 const _localDateKey = (d) => new Date(d).toLocaleDateString('sv-SE')   // YYYY-MM-DD（ローカル日）
 
@@ -71,7 +72,7 @@ export function useSessionLauncher() {
   }
 
   // 端末に残っている下書き（数量・変更履歴・稼働時間）。破棄のとき一緒に送り、取り戻すときに戻す
-  const _DRAFT = id => `inv_draft_${id}`
+  const _DRAFT = id => draftKey(id)
   const _ORDER_DRAFT = id => `order_draft_ord_${id}`
   function _readJson(key) { try { const raw = localStorage.getItem(key); return raw ? JSON.parse(raw) : null } catch (_) { return null } }
   function _localDraft(id) {
@@ -96,7 +97,7 @@ export function useSessionLauncher() {
       try {
         if (!localStorage.getItem(_DRAFT(item.id))) {
           const d = p.draft ?? (p.storeInventory?.inventory ? { inv: p.storeInventory.inventory } : null)
-          if (d?.inv) localStorage.setItem(_DRAFT(item.id), JSON.stringify({ inv: d.inv, activeMs: d.activeMs ?? 0, audit: d.audit ?? [] }))
+          if (d?.inv) localStorage.setItem(_DRAFT(item.id), encodeDraft({ inv: d.inv, activeMs: d.activeMs ?? 0, audit: d.audit ?? [] }))
         }
         if (p.draft?.orderDraft && !localStorage.getItem(_ORDER_DRAFT(item.id))) {
           localStorage.setItem(_ORDER_DRAFT(item.id), JSON.stringify(p.draft.orderDraft))

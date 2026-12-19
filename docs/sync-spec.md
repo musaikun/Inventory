@@ -3,9 +3,9 @@ summary: 同期（App・DO・D1）の責務・認可・既知の穴
 status: 現行
 covers:
   - app/src/composables/useSync.js
-  - worker/src/RoomDO.js
-  - worker/src/StoreFeedDO.js
-reviewed: 2026-12-12
+  - worker/src/RoomDO.ts
+  - worker/src/StoreFeedDO.ts
+reviewed: 2026-12-14
 ---
 
 # 同期アーキテクチャ仕様
@@ -14,7 +14,7 @@ reviewed: 2026-12-12
 |---|---|
 | Status | **Current baseline**。W1 Web Free版の同期・認可境界。公開可否は[Web release gate](quality-foundation/web-release-readiness.md)を正とする |
 | Role | App / Worker / Durable Objects / D1の責務と、実装済み境界・既知gapを結ぶ現行仕様 |
-| Source of truth | [`useSync.js`](../app/src/composables/useSync.js)、[`RoomDO.js`](../worker/src/RoomDO.js)、[`index.js`](../worker/src/index.js)、[`authHandler.js`](../worker/src/authHandler.js)、migration、関連test |
+| Source of truth | [`useSync.js`](../app/src/composables/useSync.js)（ルームから届いたメッセージは [`syncInbound.ts`](../app/src/composables/syncInbound.ts) が知っている種類だけ通す）、[`RoomDO.ts`](../worker/src/RoomDO.ts)（メッセージの処理は `room*Msgs.ts`・`roomJoin.ts`）、[`index.ts`](../worker/src/index.ts)、[`authHandler.ts`](../worker/src/authHandler.ts)、migration、関連test |
 | Last verified | **2026-12-10 / `develop@c30fc0ec`**（App 0.284.17。repository baseline。production反映済みを意味しない） |
 
 ## 現行baseline
@@ -33,7 +33,7 @@ reviewed: 2026-12-12
 - 品目写真のbinaryはR2、品目名から画像参照への対応は`config.images`に持つ。`config.images`は
   host/guestのconfig同期対象だが、単価と異なりguest向けsanitizeで除去しない。
 - DOは一律20 device ID（`MAX_PARTICIPANTS`）、24時間inactivity TTL（`ROOM_TTL_MS`）、chat 200件（`MAX_CHAT_MESSAGES`）・
-  audit 5,000件（`MAX_AUDIT_LOG`）を上限とする（値の正は `worker/src/constants.js`）。
+  audit 5,000件（`MAX_AUDIT_LOG`）を上限とする（値の正は `worker/src/constants.ts`）。
   この20台上限はroomの技術的上限で、plan-awareではない。固定Free上限は現在無効。
 
 ### 接続・join認可
@@ -105,7 +105,7 @@ reviewed: 2026-12-12
 
 ### 店に1本の常時接続（SYNC-2・D-053）
 
-- 1店＝1つの Durable Object `StoreFeedDO`（名前 `feed:<店舗コード>`・`worker/src/StoreFeedDO.js`）。端末は `app/src/composables/useStoreFeed.js`。
+- 1店＝1つの Durable Object `StoreFeedDO`（名前 `feed:<店舗コード>`・`worker/src/StoreFeedDO.ts`）。端末は `app/src/composables/useStoreFeed.js`。
 - 流すのは「変わった」の知らせだけ。端末は受けたら今の読み込み（`pullTasks`・`pullChecklists`）で最新を取る。重ね方は SYNC-1 のまま。
   中身を流さないので、止めたスタッフがつながったままでも読めるものは増えない。
 - 知らせを出すのは Worker の入口（`feedKindsFor`）: `/store/:code/(tasks|templates)…` → `tasks`、`/checklists…` → `checklists`。GET と 2xx 以外は知らせない。
@@ -171,7 +171,7 @@ DO → クライアント:   joined / update / remove / order_update / order_rem
 ```
 （2026-12-10 に `RoomDO.js` の `case` と送信 type から列挙。正は `_handleMessage`）
 
-- 端末が接続を閉じたら、DO も閉じ返す（`worker/src/wsClose.js` の `replyClose`。返さないと互換日が古い間は 1006 になりうる・CF-001）
+- 端末が接続を閉じたら、DO も閉じ返す（`worker/src/wsClose.ts` の `replyClose`。返さないと互換日が古い間は 1006 になりうる・CF-001）
 
 - 在庫の版（SYNC-005）: `joined`・`session_started`・`update`・`remove` に `rev`、送った本人には `{ type: 'rev', rev }`。下の「在庫マージ」で使う
 - 操作ログ（REC-002）: RoomDO は `audit_entry` を配るのと別に、同じ記録を D1 の `session_audit` へ書く。控え（DO storage に1件1キー `d1o:<id>`。D1 が長く落ちても値の大きさの上限に当たらない）に積み、

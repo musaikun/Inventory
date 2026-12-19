@@ -1,7 +1,7 @@
 ---
 summary: Play 審査担当者向けの確認手順の原稿（A1 まで保留）
 status: 保留
-reviewed: 2026-07-26
+reviewed: 2026-12-14
 ---
 
 # Google Play 審査担当者向け 確認手順（PLAY-004）
@@ -100,7 +100,7 @@ Google Play はアプリ内の削除導線と、**アプリをインストール
 
 | 経路 | 場所 | 到達条件 |
 |---|---|---|
-| アプリ内 | 「ダッシュボード」タブ →「各種設定」（[SettingsList.vue](../../app/src/components/SettingsList.vue)）→ 最下部「アカウントの削除」 | ログイン済みのみ表示（[SettingsModal.vue:360](../../app/src/components/SettingsModal.vue#L360) の `isAuthenticated && !isGuest`）。ゲスト参加中は非表示 |
+| アプリ内 | 「ダッシュボード」タブ →「各種設定」（[SettingsList.vue](../../app/src/components/SettingsList.vue)）→ 最下部「アカウントの削除」 | ログイン済みのみ表示（[SettingsModal.vue](../../app/src/components/SettingsModal.vue) の「アカウント削除」の区画の `isAuthenticated && !props.isGuest`）。ゲスト参加中は非表示 |
 | 公開Web | `<canonical>/?delete-account` | **未ログイン・未インストールでも到達可**。ページ内で店舗コード＋PIN ログイン後、アプリ内と同じ削除手続き |
 
 アプリ内導線は未ログインでは見えないため、**審査にはテスト店舗の認証情報が必須**です。

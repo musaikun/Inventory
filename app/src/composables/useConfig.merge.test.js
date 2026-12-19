@@ -44,6 +44,24 @@ describe('品目の統合', () => {
     expect(cfg.config.order).toEqual(['トマト', 'とまと'])
   })
 
+  it('古いデータで単位が文字でなくても落ちない（文字として比べる）', () => {
+    cfg.config.units['トマト'] = 1
+    cfg.config.units['とまと'] = 1
+    expect(cfg.mergeItems({ keep: 'トマト', drop: 'とまと' }).ok).toBe(true)
+    cfg.addItem('なす', null, '', '個')
+    cfg.config.units['なす'] = 2
+    expect(cfg.mergeItems({ keep: 'トマト', drop: 'なす' })).toEqual({ ok: false, reason: 'unit' })
+  })
+
+  it('古いデータで分類が数でも、名前を変える統合で落ちない', () => {
+    cfg.config.categories['トマト'] = 5
+    cfg.config.prices['トマト'] = '120'
+    const r = cfg.mergeItems({ keep: 'トマト', drop: 'とまと', name: 'ミニトマト' })
+    expect(r.ok).toBe(true)
+    expect(cfg.config.categories['ミニトマト']).toBe('5')
+    expect(cfg.config.prices['ミニトマト']).toBe(120)
+  })
+
   it('元に戻すと2つに分かれる', () => {
     const r = cfg.mergeItems({ keep: 'トマト', drop: 'とまと' })
     expect(cfg.undoMerge(r.undo)).toBe(true)

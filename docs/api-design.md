@@ -2,11 +2,19 @@
 summary: Worker の HTTP・WebSocket の経路と認可の一覧
 status: 現行
 covers:
-  - worker/src/index.js
-  - worker/src/authHandler.js
-  - worker/src/storeHandler.js
-  - worker/src/staffHandler.js
-reviewed: 2026-12-12
+  - worker/src/index.ts
+  - worker/src/storeDataRoutes.ts
+  - worker/src/storeStaffRoutes.ts
+  - worker/src/storeSessionRoutes.ts
+  - worker/src/storeTaskRoutes.ts
+  - worker/src/routeTable.ts
+  - worker/src/routeGuards.ts
+  - worker/src/authHandler.ts
+  - worker/src/storeHandler.ts
+  - worker/src/staffHandler.ts
+  - worker/src/mcpRoutes.ts
+  - worker/src/storeAiKeyRoutes.ts
+reviewed: 2026-12-16
 ---
 
 # API設計書 — 飲食店棚卸システム
@@ -15,7 +23,7 @@ reviewed: 2026-12-12
 |---|---|
 | **Status** | 現行W1 API baseline（known gapを併記） |
 | **Role** | Web Free版で実装済みのHTTP/WebSocket境界を一覧化する派生仕様 |
-| **Source of truth** | [`worker/src/index.js`](../worker/src/index.js)、[`authHandler.js`](../worker/src/authHandler.js)、[`storeHandler.js`](../worker/src/storeHandler.js)、[`imageHandler.js`](../worker/src/imageHandler.js)、[`accountDeletion.js`](../worker/src/accountDeletion.js)、[migrations](../worker/migrations/) |
+| **Source of truth** | [`worker/src/index.ts`](../worker/src/index.ts)（経路の表。店の経路は [`storeDataRoutes.ts`](../worker/src/storeDataRoutes.ts)・[`storeStaffRoutes.ts`](../worker/src/storeStaffRoutes.ts)・[`storeSessionRoutes.ts`](../worker/src/storeSessionRoutes.ts)・[`storeTaskRoutes.ts`](../worker/src/storeTaskRoutes.ts)）・[`routeTable.ts`](../worker/src/routeTable.ts)（振り分け）・[`routeGuards.ts`](../worker/src/routeGuards.ts)（操作者・権限）、[`authHandler.ts`](../worker/src/authHandler.ts)、[`storeHandler.ts`](../worker/src/storeHandler.ts)、[`imageHandler.ts`](../worker/src/imageHandler.ts)、[`accountDeletion.ts`](../worker/src/accountDeletion.ts)、[migrations](../worker/migrations/) |
 | **Last verified** | 2026-12-10 / `develop@6e05815d`（経路は `worker/src/index.js` から機械で突き合わせた。下の旧記述は2026-11-02 / `develop@be58194`）。以前の記述:（migration 0034まで。「スタッフ・権限」「日誌・申し送り・通知」の節を追加。既存の表は2026-10-02 / migration 0018時点の記述のまま → DOC-004。production適用状態はrelease前preflightが正） |
 
 実装と矛盾する場合は上記code/migrationを優先します。account削除の詳細は
@@ -32,10 +40,10 @@ reviewed: 2026-12-12
 - Bearerは`Authorization: Bearer <token>`。token有効期間は30日（`TOKEN_EXPIRY_MS`）で、削除中/削除済みstoreは無効。
 - トークンの入れ替え（SEC-006・D-058）: 要求に`X-Token-Rotate: 1`を付けると、発行から24時間（`TOKEN_ROTATE_MS`）を過ぎたトークンは2xxの応答で`X-Auth-Token`（新しいトークン・30日）に替わる（CORSで見せる。WebSocketは対象外）。古いトークンは5分だけ通る。5分を過ぎて古いトークンが来たら盗まれた疑いとして、そのトークンから続く一式（`family`）を消して401。ログアウトも一式を消す。期限切れはCronで毎日消す。
 - 経路が無いときは404 `{ code: 'no_route' }`。この表の経路・メソッド・認可（Bearer・鍵を見るか）は `apiDoc.sqlite.test.js` が実の Worker と照らす（SDD-02）。行を足すときは最初の欄に `` `METHOD /path` ``、最後の欄に Auth を書く
-- 本文の大きさ（SEC-05・`bodyLimit.js`）: 認証・D1・DO より前の入口で、経路の形で決めた上限を超える本文を413 `payload_too_large`で断る（Content-Length が超えれば読まない。無い・偽る本文は読んだ量で断る）。ログイン・スタッフ・`/errors`・通知・在席・名前の経路は16KB（`MAX_SMALL_BODY_BYTES`）、設定は3MB（`MAX_CONFIG_TOTAL_BYTES`）に64KB（`BODY_SLACK_BYTES`）を足した大きさ、写真は1MB、ほかは1MB（`MAX_PAYLOAD_BYTES`）に64KB（`BODY_SLACK_BYTES`）を足した大きさ。経路の側の上限（各ハンドラの413）はこれまでどおり
+- 本文の大きさ（SEC-05・`bodyLimit.ts`）: 認証・D1・DO より前の入口で、経路の形で決めた上限を超える本文を413 `payload_too_large`で断る（Content-Length が超えれば読まない。無い・偽る本文は読んだ量で断る）。ログイン・スタッフ・`/errors`・通知・在席・名前の経路は16KB（`MAX_SMALL_BODY_BYTES`）、設定は3MB（`MAX_CONFIG_TOTAL_BYTES`）に64KB（`BODY_SLACK_BYTES`）を足した大きさ、写真は1MB、ほかは1MB（`MAX_PAYLOAD_BYTES`）に64KB（`BODY_SLACK_BYTES`）を足した大きさ。経路の側の上限（各ハンドラの413）はこれまでどおり
 - 「soft auth」はPIN設定storeで同店舗Bearer必須、PIN未設定legacy storeだけcodeで許可する。
 - `POST /errors`（認証なし・あれば店を残す）: `{ errors: [{ kind, message, stack?, path?, version? }] }`（10件・16KBまで）→ `{ ok, recorded }`。IPごとに15分30回（429）。伏せて`client_errors`に1日1行でまとめる（OBS-001・D-057）。
-- `GET /ops/errors?days=7`（運用だけ・鍵 `X-Ops-Key` = Worker の secret `OPS_READ_KEY`）: `{ days, rows: [{ fingerprint, source, kind, n, shops, first, last, version, message, path, stack }] }`（回数の多い順に50件・1〜30日）。店舗コード・端末の情報は返さない。鍵が無い環境は404、違えば401、IPごとに15分10回間違えると429（HARN-001・`opsErrors.js`）。
+- `GET /ops/errors?days=7`（運用だけ・鍵 `X-Ops-Key` = Worker の secret `OPS_READ_KEY`）: `{ days, rows: [{ fingerprint, source, kind, n, shops, first, last, version, message, path, stack }] }`（回数の多い順に50件・1〜30日）。店舗コード・端末の情報は返さない。鍵が無い環境は404、違えば401、IPごとに15分10回間違えると429（HARN-001・`opsErrors.ts`）。
 - すべての応答に`X-Server-Time`（サーバーの時刻・ミリ秒。CORSで見せる）。端末はこれで時計のずれを直す。端末から来た時刻は1分より先の未来なら今に丸める（CLOCK-001・D-055）。
 
 ### 認証・account
@@ -68,8 +76,8 @@ requestIdだけのreceiptは7日（`ACCOUNT_DELETION_RETENTION_MS`）保持し�
 | Method / path | 主なbody / response | Auth |
 |---|---|---|
 | `GET/PUT /store/:code/config` | 品目・辞書・価格等の設定JSON。保存後の塊（品目ごとの行へ分けた店では表を除いた残り）は1.5 MB（`MAX_CONFIG_BYTES`）、本文と組み立てた設定全体は3 MB（`MAX_CONFIG_TOTAL_BYTES`）まで。超えると413 `config_too_large`（`bytes`・`limit`。CAP-001）。品目ごとの表と`items`は`store_config_items`に品目ごとの行で置くことがある（`CONFIG_SPLIT`・D-059）。GETは今と同じ形に組み立てて返し、行へ分けた店では`_split: true`を付ける。品目の ID の表 `itemIds`（名前 → ID）は前の値に重ねて保存し、送らない古い端末の保存でも消さない（ITEM-001）。品目ごとのまとまり `items`（ID → 名前・単位・単価…）も持つ（移行中は表が正で、端末が保存のたびに作り直す・ITEM-001 I-4b）。金額を見られない人への応答と、その人の保存では `items` ごと落とす。GETは版`_version`を付ける（migration 0041）。PUT（丸ごと・古い端末）も版を進める | soft |
-| `GET /store/:code/changes` | 変更の記録（`change_log`・追記だけ）。業務・品目と設定・チェック表・スタッフの「誰が・いつ・何を・前→後」。保存の道（tasks・mark・config・config/patch・checklists・staff の操作、棚卸・発注の完了と再開・入出庫・チェック表の✓＝REC-001 段2）がサーバーの時刻で書く。書けなくても保存は止めない（AUDIT-001・D-054） | soft |
-| `POST /store/:code/config/patch` | 変えたところだけ（`{ _patch: { keys, maps, lists }, _base }`・`shared/configPatch.js`）。今の設定に重ね、版を進める（読んだ版のままのときだけ書く）。`_base`が前の版でなければ重ねた`config`を返す。権限・金額の規則はPUTと同じ（SYNC-1b・D-053）。上限はPUTと同じ（413 `config_too_large`） | soft |
+| `GET /store/:code/changes` | 変更の記録（`change_log`・追記だけ）。業務・品目と設定・チェック表・スタッフの「誰が・いつ・何を・前→後」。保存の道（tasks・mark・config・config/patch・checklists・staff の操作、棚卸・発注の完了と再開・入出庫・チェック表の✓＝REC-001 段2、AI の許可の変更）がサーバーの時刻で書く。スタッフと AI の許可（`ai_key`）の記録は管理者だけに返す。書けなくても保存は止めない（AUDIT-001・D-054） | soft |
+| `POST /store/:code/config/patch` | 変えたところだけ（`{ _patch: { keys, maps, lists }, _base }`・`shared/configPatch.ts`）。今の設定に重ね、版を進める（読んだ版のままのときだけ書く）。`_base`が前の版でなければ重ねた`config`を返す。権限・金額の規則はPUTと同じ（SYNC-1b・D-053）。上限はPUTと同じ（413 `config_too_large`） | soft |
 | `GET/PUT /store/:code/inventory` | 進行中在庫JSON。PUTは1 MB（UTF-8 byte）guard。読んだ版のままのときだけ書き、重なれば重ね直す（4回でだめなら409 `inventory_busy`・CLOCK-001） | soft |
 | `POST /store/:code/images` | `multipart/form-data`の`thumb`（64 KiB以下）と`full`（700 KiB以下）をJPEG/WebPとして検証し、非公開R2へ保存して128-bit乱数の`id`を返す | strict同store Bearer |
 | `DELETE /store/:code/images/:id` | 同店舗prefixのthumb/fullをR2から削除。`id`は32桁hexのみ | strict同store Bearer |
@@ -238,7 +246,7 @@ POST /store/:code/sessions/:id/complete        （要認証・type=order）
 
 ### スタッフ・権限（migration 0022〜0025・0027）
 
-権限の名前とまとまりは `shared/permissions.js`（AppとWorkerが同じファイルを読む）。
+権限の名前とまとまりは `shared/permissions.ts`（AppとWorkerが同じファイルを読む）。
 オーナー・管理者は全権限。スタッフは在庫管理・タスク管理・データの更新・レポートの4まとまりのオン・オフ。
 PINのない古い店舗（tokenなし）はオーナーと同じに扱う。
 
@@ -265,7 +273,7 @@ PINのない古い店舗（tokenなし）はオーナーと同じに扱う。
 | Method / path | 現行contract | Auth |
 |---|---|---|
 | `GET /store/:code/tasks?sinceDays=` | やること一覧。「管理者だけ」（`visibility='admins'`）は管理者にだけ返す | 同store Bearer |
-| `POST /store/:code/tasks` | やることの作成・更新（idで判定）。作った人・完了した人はserverが刻む。新規は`task.create`、「管理者だけ」は管理者だけ。更新は`taskWrite.js`の規則で、古い更新は`stale:true`で捨てる。名前・日付・メモなどを直す・消すのは作った人とオーナーだけ（`auto_` は直す・消す不可。管理者の端末の自動更新だけ通す・D-070）。**`changed`（変えた項目）付きの送信は今の行に重ね（`taskPatch.js`）、順番はサーバーの時刻。返事に重ねた`task`、同じ項目を先に直されていれば`conflicts`、消されていれば`deleted:true`**（SYNC-1・D-053）。`changed`の無い古い端末は丸ごと（従来どおり）。済みを外す送信に`undoReason`（任意・200字まで）があれば、変更の記録の「取り消し」の行に`reason`として残す（業務の行には持たない・2026-12-07）。追加・担当の変更で該当端末へPush | 同store Bearer（+ 新規は`task.create`） |
+| `POST /store/:code/tasks` | やることの作成・更新（idで判定）。作った人・完了した人はserverが刻む。新規は`task.create`、「管理者だけ」は管理者だけ。更新は`taskWrite.ts`の規則で、古い更新は`stale:true`で捨てる。名前・日付・メモなどを直す・消すのは作った人とオーナーだけ（`auto_` は直す・消す不可。管理者の端末の自動更新だけ通す・D-070）。**`changed`（変えた項目）付きの送信は今の行に重ね（`taskPatch.ts`）、順番はサーバーの時刻。返事に重ねた`task`、同じ項目を先に直されていれば`conflicts`、消されていれば`deleted:true`**（SYNC-1・D-053）。`changed`の無い古い端末は丸ごと（従来どおり）。済みを外す送信に`undoReason`（任意・200字まで）があれば、変更の記録の「取り消し」の行に`reason`として残す（業務の行には持たない・2026-12-07）。追加・担当の変更で該当端末へPush | 同store Bearer（+ 新規は`task.create`） |
 | `GET/POST /store/:code/tasks/:id/notes` | 進行中のやることの経過（足していくだけ） | 同store Bearer。見える人なら誰でも |
 | `GET/POST /store/:code/templates` | やることのお気に入り（ひな形・migration 0035）。読むのは店の誰でも、足すのは `task.create`、直す・外すのは作った人と管理者（403 `template_forbidden`） | 同store Bearer |
 | `POST /store/:code/tasks/:id/mark` | 「全員」のやることに自分の済み印 | 同store Bearer |
@@ -280,6 +288,32 @@ migration 0013 で `sessions.import_batch_id` として保存されます**。�
 production D1の適用状態は固定値として断定せず、release前のread-only preflightで確認します。
 適用順・rollback可否・切替境界は[Web公開準備](quality-foundation/web-release-readiness.md)の「公開手順」を正とします。
 
+### AI の入口（MCP・migration 0054・試作）
+
+AI（Claude など）から店を読み、業務・品目・入庫を足す（業務は直すことも）入口。設計は [MCP サーバー](mcp-server.md)。
+ログインのトークンは通さず、店の管理者が発行した **AI 用の鍵**（`pak_…`）か、AI の「つなぐ」で管理者が「許可する」を押して渡した
+**アクセストークン**（`pat_…`・OAuth 2.1）で入る。D1 にはどれもハッシュだけ。
+鍵ごとに道具のまとまり（`read` は常に・`money`・`tasks.add`・`tasks.edit`・`items.add`・`stock.in`・`items.image`）を選び（OAuth でつなぐときは全部）、1分あたりの回数に上限（`aiKeys.ts` の `AI_KEY_CALLS_PER_MIN`）がある。
+
+| Method / path | 現行contract | Auth |
+|---|---|---|
+| `GET /store/:code/ai-keys` | 鍵の一覧（`{ keys: [{ id, name, scopes, createdAt, createdBy, lastUsedAt, revokedAt }] }`。鍵そのもの・ハッシュは返さない） | 管理者（オーナーを含む） |
+| `POST /store/:code/ai-keys` | 発行（16 KiB以下・`{ name, scopes[] }`）。応答の `key` はこのときだけ。生きている鍵は店に5つまで（`MAX_AI_KEYS_PER_STORE`）で、超えると409 | 管理者（オーナーを含む） |
+| `POST /store/:code/ai-keys/:aik_id/revoke` | 取り消し（すぐ通らなくなる。行は記録の「誰が」のために残す） | 管理者（オーナーを含む） |
+| `POST /store/:code/ai-keys/:aik_id/scopes` | 許可を変える（`{ scopes[] }`・read は常に入る）。手で作った鍵も OAuth でつないだ AI も同じ。入口は呼ばれるたびに許可を読むので、狭めると今のトークンにもすぐ効き、広げるのもつなぎ直しなしで効く。`{ ok, scopes, changed }`。並びでなければ400、外した接続は409。変えたときだけ記録帳に `ai_key`・`scopes`（変えた人と前後）を足す（管理者だけが読める） | 管理者（オーナーを含む） |
+| `POST /mcp` | MCP（Streamable HTTP・状態なし）。JSON-RPC を1つ受けて JSON で1つ返す（通知は202）。方法は `initialize`・`ping`・`tools/list`・`tools/call`。鍵が無い・違う・取り消し済み・切れたトークンは401（`WWW-Authenticate: Bearer resource_metadata="…/.well-known/oauth-protected-resource"`）、回数の上限は429（`Retry-After`）、本文は256KB（`MAX_MCP_BODY_BYTES`）まで（超えたら413）。知らない `MCP-Protocol-Version` は400（受ける版は 2025-11-25・2025-06-18・2025-03-26）。`tools/list` は許可に関わらず全部の道具を返す（許可を広げたらつなぎ直さずに使える）。道具はあるが鍵の許可に無いときは呼んだときに403（`WWW-Authenticate: Bearer error="insufficient_scope", scope="…"`。管理者がメニューで許可を足せる）。誤りの `error.data.next` に AI が次にすることを入れる | AI 用の鍵 `Authorization: Bearer pak_…` か `pat_…`（ログインのトークンは401） |
+| `GET /mcp` | 405（サーバーからの SSE は出さない） | 不要 |
+| `GET /store/:code/ai-connect/:oar_id` | 「許可する」画面に出すもの（`{ clientName, redirectHost, scopes, trust, knownAs }`。`scopes` は許すことになる全部のまとまり。`clientName` は相手の名乗り、`trust` は戻り先で見分けた `known`（Claude・ChatGPT の公式）・`local`（手元のアプリ）・`unknown`）。切れた・使った依頼は404 | 管理者（オーナーを含む） |
+| `POST /store/:code/ai-connect/:oar_id` | 許可する・断る（`{ allow }`）。許すのは全部のまとまり（`scopes` を送っても見ない・User 2026-12-15）。`{ redirect }`（AI の戻り先と code か `error=access_denied`）。同じアプリの前の許可は取り消す。つながりと鍵は合わせて店に5つまで | 管理者（オーナーを含む） |
+| `GET /.well-known/oauth-protected-resource` | RFC 9728。`{ resource: <origin>/mcp, authorization_servers: [<origin>] }` | 不要 |
+| `GET /.well-known/oauth-protected-resource/mcp` | 上と同じ（MCP の URL の後ろに付けて探す AI 向け） | 不要 |
+| `GET /.well-known/oauth-authorization-server` | RFC 8414。登録・許可・トークン・取り消しの場所、PKCE は S256 だけ、`token_endpoint_auth_methods_supported: ["none"]`、`client_id_metadata_document_supported: true`（CIMD） | 不要 |
+| `GET /.well-known/openai-apps-challenge` | ChatGPT のアプリの一覧に載せるときのドメインの確かめ。秘密 `OPENAI_APPS_CHALLENGE`（User が入れる）の文字だけを text/plain で返す。入れるまでは404 | 不要 |
+| `POST /oauth/register` | RFC 7591。AI のアプリが自分を登録する（`redirect_uris` は https か http の localhost・127.0.0.1、5つまで）。`client_id`（`pcl_…`）を返す（201）。IP ごとに1時間（`REGISTER_WINDOW_MS`）60回（`OAUTH_REGISTER_MAX_PER_IP`）まで（超えたら429）。30日使われずつながっていない登録は日次で消す | 不要 |
+| `GET /oauth/authorize` | 利用者のブラウザが来る。`client_id` が https の URL（CIMD）なら、その説明の JSON（5KB まで・5秒・転送はたどらない）を取り寄せ、中の `client_id` が URL と同じで戻り先が決まりに合えば控える（読めなければ400。IP ごとの数は登録口と同じ）。アプリと戻り先が合わなければ400（戻り先へ送らない）。PKCE（S256）が無い・`resource` が違うなどは戻り先へエラー。正しければ控え（10分・`OAUTH_REQUEST_TTL_MS`）、アプリの `?ai-connect=<oar_id>`（`ALLOWED_ORIGIN` の最後）へ302 | 不要（許可はアプリで管理者が押す） |
+| `POST /oauth/token` | フォームで受ける。`resource` が来たらこの MCP の入口だけ（違えば `invalid_target`）。`authorization_code`（code・PKCE・戻り先・client_id を照らす。code は1回だけで、2回目はその許可のトークンを止める）と `refresh_token`（使うたびに替える。使い終えたものが60秒（`OAUTH_REFRESH_REUSE_GRACE_MS`）より後にまた来たら、その接続を取り消す）。アクセストークンは1時間（`OAUTH_ACCESS_TTL_S`）、リフレッシュは30日 | 不要（code か refresh_token が鍵） |
+| `POST /oauth/revoke` | RFC 7009。フォームで `token`・`client_id`。渡したアプリからのリフレッシュトークンなら接続ごと、アクセストークンならその1つを止める。知らないトークンでも200（`token` が無ければ400） | 不要（トークンが鍵） |
+
 ### Room / utility
 
 | Method / path | 現行contract | Auth / guard |
@@ -290,7 +324,7 @@ production D1の適用状態は固定値として断定せず、release前のrea
 | `GET /room/:code/status` | item/order件数、participants、room状態 | store存在 + IP probe制限 |
 | `POST /room/:code/dissolve` | `{hostToken}`一致でroom破棄 | store存在 + DO hostToken |
 | `GET /room/:code/result?s=:sessionId` | 指定した完了結果を3日間返す。数量、単価、小計、合計金額、参加者別金額、前回比較に必要な直前候補を含む。共有URLを受け取った人は店舗の在庫金額を閲覧できる | 無認証。店舗code + session UUIDのURLが鍵 + IP probe制限 |
-| `GET /img/:code/:id/:t\|f` | R2の一覧用thumbまたは拡大用fullを返す。1年immutable cache。共有結果には現在画像参照を含めない | 無認証。店舗code + 推測困難な128-bit image idがURLの鍵 |
+| `GET /img/:code/:id/:t\|f` | R2の一覧用thumbまたは拡大用fullを返す。一覧用が無ければ（AI が付けた画像は full だけ）full を返す。1年immutable cache。共有結果には現在画像参照を含めない | 無認証。店舗code + 推測困難な128-bit image idがURLの鍵 |
 | `GET /api/push/vapid-key` | `{key}` | 不要 |
 | `GET /health` | text `OK` | 不要 |
 

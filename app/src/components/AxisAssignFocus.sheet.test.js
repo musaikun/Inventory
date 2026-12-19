@@ -109,6 +109,17 @@ afterEach(() => {
 })
 
 describe('振り分け済みシート — 開き方', () => {
+  it('ホイールを押すと指を捕まえ、離すと放す（回している指がカードから外れても回り続ける）', async () => {
+    await mount()
+    const stage = host.querySelector('.af-stage')
+    stage.setPointerCapture = vi.fn()
+    stage.releasePointerCapture = vi.fn()
+    pointer(centreCount(), 'pointerdown', 220, 98, 7)
+    expect(stage.setPointerCapture).toHaveBeenCalledWith(7)
+    pointer(centreCount(), 'pointerup', 220, 98, 7)
+    expect(stage.releasePointerCapture).toHaveBeenCalledWith(7)
+  })
+
   it('中央カードの件数はタップで開く（長押しさせない）', async () => {
     await mount()
     expect(sheet()).toBeNull()

@@ -11,11 +11,10 @@ import { effectiveLot } from '../services/lot.js'
 import { askConfirm, askText } from './askConfirm.js'
 import { sessionMode, confirmState, orderDraft, orderNone, conflictQueue } from './sessionScreenState.js'
 
-export function useTableActions({
-  syncActive, inputLocked, showToast, markActivity, _localAudit, _applyOrderConfirm,
-}) {
-  const { config, updateConfigItem, setItemTag, markHideCandidate } = useConfig()
-  const { inventory, recountFlags, isCompleted, setItem, updateQty, removeItem, setRecountFlag } = useInventory()
+// 品目の編集の保存（品目の名前・数・単位・ジャンル・単価・汎用軸）
+function _useEditSave({ syncActive, showToast, markActivity }) {
+  const { updateConfigItem, setItemTag } = useConfig()
+  const { inventory, updateQty, removeItem } = useInventory()
 
   // 品目編集モーダルの保存（品目名・数量・単位・ジャンル・単価をまとめて更新）
   function onEditSave({ originalName, name, qty, unit, category, price, tagA, tagB }) {
@@ -53,6 +52,22 @@ export function useTableActions({
     markActivity()
     showToast(`「${n}」を更新しました`, 2500, 'success')
   }
+  return onEditSave
+}
+
+// まとめて書き換える前に1回だけ訊く文
+const _overwriteQuestion = (filled, q) => ({
+  title: `${filled.length}品目はもう数が入っています`,
+  body: `${filled.slice(0, 5).join('、')}${filled.length > 5 ? ` ほか${filled.length - 5}品目` : ''}\n${q} に書き換えますか？`,
+  ok: '書き換える',
+})
+
+export function useTableActions({
+  syncActive, inputLocked, showToast, markActivity, _localAudit, _applyOrderConfirm,
+}) {
+  const { config, markHideCandidate } = useConfig()
+  const { inventory, recountFlags, isCompleted, setItem, updateQty, setRecountFlag } = useInventory()
+  const onEditSave = _useEditSave({ syncActive, showToast, markActivity })
 
   // ── Table handlers ─────────────────────────────────────────────────────────────
   function onTableUpdate({ item, qty, unit }) {
@@ -129,11 +144,7 @@ export function useTableActions({
     const targets = items.filter(it => !_conflicted(it))
     // もう数が入っている品目があれば、まとめて1回だけ確かめる
     const filled = targets.filter(it => inventory[it] && Number(inventory[it].qty) !== q)
-    if (filled.length && !await askConfirm({
-      title: `${filled.length}品目はもう数が入っています`,
-      body: `${filled.slice(0, 5).join('、')}${filled.length > 5 ? ` ほか${filled.length - 5}品目` : ''}\n${q} に書き換えますか？`,
-      ok: '書き換える',
-    })) return
+    if (filled.length && !await askConfirm(_overwriteQuestion(filled, q))) return
     if (inputLocked.value || isCompleted.value) return
     for (const it of targets) _setQtyDirect(it, q)
     const skipped = items.length - targets.length

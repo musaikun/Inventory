@@ -57,7 +57,7 @@ const keep = computed(() => merging.value && (keepSide.value === 'a' ? merging.v
 const drop = computed(() => merging.value && (keepSide.value === 'a' ? merging.value.b : merging.value.a))
 const unitClash = computed(() => {
   if (!merging.value) return false
-  const ua = (config.units[merging.value.a] ?? '').trim(), ub = (config.units[merging.value.b] ?? '').trim()
+  const ua = String(config.units[merging.value.a] ?? '').trim(), ub = String(config.units[merging.value.b] ?? '').trim()
   return !!(ua && ub && ua !== ub)
 })
 const preview = computed(() => {

@@ -2,18 +2,20 @@
 summary: 非機能要件（信頼性・可用性・復旧・性能・保持・監視・互換）。目標は User 判断待ちの案
 status: 現行
 covers:
-  - worker/src/constants.js
+  - worker/src/constants.ts
   - worker/wrangler.toml
+  - app/index.html
+  - app/src/utils/iosInputZoom.ts
   - app/public/_headers
   - app/vite.config.mjs
-reviewed: 2026-12-12
+reviewed: 2026-12-14
 ---
 
 # 非機能要件
 
 - **Status:** 現行（2026-12-09 作成）。「現状」は実装の事実、「目標」の多くは **案（User 判断待ち）**
 - **Role:** 機能の外側の約束（止まらない・消えない・速い・守る・直せる）を1か所にまとめる。詳細は各正本へリンクする
-- **Source of truth:** 数値は `worker/src/constants.js`・`worker/wrangler.toml`・`app/public/_headers`・workflow。
+- **Source of truth:** 数値は `worker/src/constants.ts`・`worker/wrangler.toml`・`app/public/_headers`・workflow。
   矛盾したらコードが正（D-028）。判断の根拠は `quality-foundation/decisions.md`
 - **照合基準:** `develop@d2dd58e`（App 0.284.12）
 
@@ -24,10 +26,10 @@ reviewed: 2026-12-12
 | 項目 | 現状（事実） | 根拠 |
 |---|---|---|
 | 変更の記録 | 「誰が・いつ・何を・前→後」を追記だけの表に残す | D-054 |
-| 改ざんの検出 | 記録の封（ハッシュの鎖）と端末の控え。完了した棚卸の操作ログの指紋も鎖に入れる | D-063・`shared/ledgerHash.js`・`shared/auditDigest.js` |
+| 改ざんの検出 | 記録の封（ハッシュの鎖）と端末の控え。完了した棚卸の操作ログの指紋も鎖に入れる | D-063・`shared/ledgerHash.ts`・`shared/auditDigest.ts` |
 | 時刻 | 記録の時刻はサーバーが刻む（`serverNow`） | `docs/sync-spec.md` |
 | オフライン中の操作 | 端末に残し、戻ったら品目ごとにマージ（相手は `rev`、自分は `updatedAt`） | SYNC-005 |
-| 訂正できる期間 | 棚卸結果の訂正 3日（`RESULT_WINDOW_DAYS`）、取り消した入出庫の復元 24時間（`MOVEMENT_RESTORE_WINDOW_MS`） | `constants.js` |
+| 訂正できる期間 | 棚卸結果の訂正 3日（`RESULT_WINDOW_DAYS`）、取り消した入出庫の復元 24時間（`MOVEMENT_RESTORE_WINDOW_MS`） | `constants.ts` |
 
 **目標（案）:** 確定した記録を失う・黙って書き換わる事故 0 件。封の検証を定期的に回す（今は仕組みだけで定期検証なし）。
 
@@ -60,9 +62,9 @@ reviewed: 2026-12-12
 
 | 項目 | 現状（事実） | 根拠 |
 |---|---|---|
-| 1回の本文 | 入口で経路ごとに上限（`bodyLimit.js`・小さい経路は16KB（`MAX_SMALL_BODY_BYTES`））。JSON 1MB（`MAX_PAYLOAD_BYTES`）、設定 1.5MB（`MAX_CONFIG_BYTES`・全体 3MB（`MAX_CONFIG_TOTAL_BYTES`））、Push 購読 8KB（`MAX_PUSH_SUBSCRIPTION_BYTES`） | `constants.js` |
-| 画像 | 一覧用 64KB・詳細 700KB、アップロード 1MB まで | `worker/src/imageHandler.js` |
-| WebSocket | 1接続 2秒（`WS_RATE_WINDOW_MS`）に20通（`WS_RATE_MAX_MSG`）まで | `constants.js` |
+| 1回の本文 | 入口で経路ごとに上限（`bodyLimit.ts`・小さい経路は16KB（`MAX_SMALL_BODY_BYTES`））。JSON 1MB（`MAX_PAYLOAD_BYTES`）、設定 1.5MB（`MAX_CONFIG_BYTES`・全体 3MB（`MAX_CONFIG_TOTAL_BYTES`））、Push 購読 8KB（`MAX_PUSH_SUBSCRIPTION_BYTES`） | `constants.ts` |
+| 画像 | 一覧用 64KB・詳細 700KB、アップロード 1MB まで | `worker/src/imageHandler.ts` |
+| WebSocket | 1接続 2秒（`WS_RATE_WINDOW_MS`）に20通（`WS_RATE_MAX_MSG`）まで | `constants.ts` |
 | データの増え方 | よく使う店で1年に約 11MB | `data-model-design.md` |
 | D1 の上限 | 設計書は 1つ 10GB（**Paid plan の値**）で計算している | `data-model-design.md` |
 
@@ -89,11 +91,11 @@ reviewed: 2026-12-12
 
 | データ | 保持 | 根拠 |
 |---|---|---|
-| 認証トークン | 30日（`TOKEN_EXPIRY_MS`・入れ替えのたびに延長） | `constants.js` |
+| 認証トークン | 30日（`TOKEN_EXPIRY_MS`・入れ替えのたびに延長） | `constants.ts` |
 | アカウント削除 | 申請したらすぐ消す。匿名の受付の控えと店の墓標だけ 7日（`ACCOUNT_DELETION_RETENTION_MS`）残す | `quality-foundation/account-deletion-contract.md` |
 | エラーの記録 | 30日。入力の中身・トークン・メールは送らない・伏せる | D-057 |
 | ログイン試行の記録 | 判定に要る期間だけ（最長の窓） | `SECURITY_ATTEMPT_RETENTION_MS` |
-| Workers Logs | 有効（`head_sampling_rate = 1`）。保持は Free plan で3日（プライバシーポリシーに記載）。セキュリティイベントは IP を伏せて出す（`securityLog.js`）。閲覧担当は未決 | D-020・OPS-001 |
+| Workers Logs | 有効（`head_sampling_rate = 1`）。保持は Free plan で3日（プライバシーポリシーに記載）。セキュリティイベントは IP を伏せて出す（`securityLog.ts`）。閲覧担当は未決 | D-020・OPS-001 |
 
 利用者への約束の正本は [`legal/privacy-policy.md`](legal/privacy-policy.md)。保持を変えたら同じタスクで直す。
 
@@ -124,8 +126,11 @@ reviewed: 2026-12-12
 
 ## 9. アクセシビリティ
 
-- 現状: 基準・自動検査なし。`index.html` が拡大を禁止（`user-scalable=no`）。DoD は最小フォント 13px だけ
-- 目標（案）: WCAG 2.2 AA を目安に、まず拡大の禁止を外すかを決める（standards-gap の C・STD-001）
+- 現状: 指で広げる拡大を許す（User 2026-12-14・UX-02・WCAG 1.4.4）。`index.html` の viewport は `width=device-width, initial-scale=1.0` だけ。
+  ダブルタップの拡大は `style.css` の `touch-action: manipulation` で止める。iPhone が16px未満の入力欄に触れたときの自動の拡大は、
+  iOS のときだけ起動時に `maximum-scale=1` を足して止める（`app/src/utils/iosInputZoom.ts`。iOS の Safari は指の拡大にはこれを使わない。Android の Chrome は触れても拡大しない）。
+  axe（WCAG 2.1 A・AA）は週1の撮影で主要な11画面に回す（UX-01）。DoD は最小フォント 13px
+- 目標（案）: WCAG 2.2 AA を目安にする（standards-gap の C・STD-001）
 
 ## 10. 保守性
 

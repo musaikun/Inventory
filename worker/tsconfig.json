@@ -17,5 +17,5 @@
     "verbatimModuleSyntax": true
   },
   "include": ["worker-configuration.d.ts", "src/**/*.ts", "../shared/**/*.ts"],
-  "exclude": ["src/**/*.test.*", "test/**", "node_modules"]
+  "exclude": ["../shared/runtime.d.ts", "src/**/*.test.*", "test/**", "node_modules"]
 }

@@ -1,7 +1,7 @@
 // 同期の往復時間（PERF-03・週1・関門ではない）。回帰を見つけるための数で、本番の速さではない。
 // 条件を固定する: ローカルの Worker（Miniflare）・ホスト1台とゲスト1台・品目2つ・入力30回。
 // 1回 = ゲストが数を送ってから、ホストにその数が届くまで。p50・p95 を .weekly/sync.json へ。
-// 1つの接続は2秒に20通まで（worker/src/constants.js の WS_RATE_MAX_MSG）なので、150ms あけて送る（往復の時間には入れない）
+// 1つの接続は2秒に20通まで（worker/src/constants.ts の WS_RATE_MAX_MSG）なので、150ms あけて送る（往復の時間には入れない）
 import { test, expect } from '@playwright/test'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'

@@ -7,7 +7,8 @@
 // .ts と shared/ も数える（TS-001 段階0a。shared を足して基準値 1029 → 1030 は User 承認 2026-12-12）。
 // shared は package.json を持たないので worker の ESLint で読む。
 // .ts と <script lang="ts"> は、その package に typescript-eslint があればその parser で読む（段階0b）。
-// 無い package の .ts は構文エラー（parse）として数え、黙って外さない
+// 無い package の .ts は構文エラー（parse）として数え、黙って外さない。
+// .ts の未使用の変数だけは本体の規則の代わりに typescript-eslint の同じ規則で数える（型の中の名前を数える誤検知を避ける）
 import { createRequire } from 'node:module'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -26,6 +27,15 @@ export const SIZE_RULES = {
   complexity: ['warn', 20],
   'max-depth': ['warn', 4],
   'max-params': ['warn', 5],
+}
+
+/** worker-configuration.d.ts（wrangler types が作る）の一番外で宣言された名前。worker/eslint.config.mjs と同じ読み方 */
+function workerTypeNames(root) {
+  const file = join(root, 'worker', 'worker-configuration.d.ts')
+  if (!existsSync(file)) return {}
+  return Object.fromEntries([...readFileSync(file, 'utf8')
+    .matchAll(/^(?:export )?(?:declare )?(?:abstract )?(?:interface|class|type|const|let|var|function|namespace|enum) +([A-Za-z_$][\w$]*)/gm)]
+    .map((m) => [m[1], 'readonly']))
 }
 
 async function load(root, pkg, name) {
@@ -56,6 +66,12 @@ async function countPkg(root, pkg) {
     if (pkg === 'app') config.push({ files: ['**/*.vue'], languageOptions: { parserOptions: { parser: { ts: ts.parser, js: 'espree' }, lib } } })
   }
   config.push({ files: ['**/*.{js,vue,ts}'], rules: { ...rules, ...SIZE_RULES } })
+  // .ts の未使用の変数は typescript-eslint の同じ規則で数える。本体の規則は型の中の名前（関数の型の引数名・
+  // interface のメソッドの引数名）を使っていない変数と数える誤検知になるため（TS-001 段階1。User 承認 2026-12-13）
+  // Worker の .ts には、関門の lint（worker/eslint.config.mjs）と同じく worker-configuration.d.ts の一番外の宣言の名前を渡す。
+  // 渡さないと D1Database などの型の名前を no-undef と数える誤検知になる（TS-001 段階2。User 承認 2026-12-13）
+  if (ts && pkg === 'worker') config.push({ files: ['**/*.ts'], languageOptions: { globals: workerTypeNames(root) } })
+  if (ts) config.push({ files: ['**/*.ts'], plugins: { '@typescript-eslint': ts.plugin }, rules: { 'no-unused-vars': 'off', '@typescript-eslint/no-unused-vars': 'warn' } })
   const eslint = new ESLint({ cwd: join(root, dir), overrideConfigFile: true, overrideConfig: config })
   const results = await eslint.lintFiles(patterns)
   const byRule = {}

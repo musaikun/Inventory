@@ -14,6 +14,20 @@ describe('手で足した品目の記録', () => {
     cfg.config.deletedItems = []
   })
 
+  it('古いデータで分類・単位・コードが数でも、外した品目を戻せる', () => {
+    setItemAddSession('s2')
+    cfg.addItem('きゅうり', null, '', '')
+    setItemAddSession(null)
+    cfg.config.categories['きゅうり'] = 3
+    cfg.config.units['きゅうり'] = 1
+    cfg.config.codes['きゅうり'] = 101
+    const out = cfg.removeItemsAddedIn('s2')
+    expect(cfg.restoreAddedItems(out)).toBe(1)
+    expect(cfg.config.categories['きゅうり']).toBe('3')
+    expect(cfg.config.units['きゅうり']).toBe('1')
+    expect(cfg.config.codes['きゅうり']).toBe('101')
+  })
+
   it('セッションの最中に足した品目だけ、破棄で外す。削除した品目には入れず、戻せる', () => {
     cfg.addItem('レタス', 120, '野菜', '玉')
     setItemAddSession('s1')

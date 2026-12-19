@@ -1952,7 +1952,7 @@
       "method": "同上",
       "scoring": {
         "type": "B",
-        "pass_when": "文書の定数値がすべて constants.js と一致"
+        "pass_when": "文書の定数値がすべて constants.ts と一致"
       },
       "points": 3,
       "severity": "medium",

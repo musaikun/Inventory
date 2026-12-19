@@ -8,18 +8,17 @@ import { watch } from 'vue'
 import { useInventory, applyRemoteUpdate, mergeNotes } from './useInventory.js'
 import { mergeAuditLog } from './useSync.js'
 import { useHistory } from './useHistory.js'
+import { draftKey, encodeDraft, readDraft } from '../utils/draftShape.js'
 
 export function useDraft({ currentView, pendingSession, activeTimer, auditLog, touchSession }) {
   const { inventory, itemNotes, filledCount, isCompleted } = useInventory()
   const { getSnapshotBySessionId } = useHistory()
 
-  const _DRAFT_PREFIX = 'inv_draft_'
-
   function _saveDraft(sessionId) {
     if (!sessionId) return
     if (Object.keys(inventory).length === 0 && auditLog.length === 0) return
     try {
-      localStorage.setItem(_DRAFT_PREFIX + sessionId, JSON.stringify({
+      localStorage.setItem(draftKey(sessionId), encodeDraft({
         inv:      { ...inventory },
         notes:    { ...itemNotes },
         activeMs: activeTimer.activeMs.value,
@@ -62,19 +61,18 @@ export function useDraft({ currentView, pendingSession, activeTimer, auditLog, t
   function _restoreDraft(sessionId) {
     if (!sessionId) return
     try {
-      const raw = localStorage.getItem(_DRAFT_PREFIX + sessionId)
+      const raw = localStorage.getItem(draftKey(sessionId))
       // 下書きが無い＝完了済みを開き直した。完了したときの姿へ戻す
       if (!raw) { _restoreFromSnapshot(sessionId); return }
-      const saved = JSON.parse(raw)
-      // 新形式 { inv, activeMs } と旧形式（フラットな inventory）の両対応
-      const inv = saved.inv ?? saved
-      if (typeof saved.activeMs === 'number') activeTimer.resume(saved.activeMs)
+      // 新形式 { inv, activeMs } と旧形式（フラットな inventory）の両対応（utils/draftShape.ts）
+      const saved = readDraft(raw)
+      if (!saved) return
+      if (saved.activeMs !== null) activeTimer.resume(saved.activeMs)
       // 変更履歴を先に戻す。applyRemoteUpdate は auditLog を触らないので二重にはならない。
       mergeAuditLog(saved.audit)
       mergeNotes(saved.notes)
-      for (const [ingredient, entry] of Object.entries(inv)) {
-        if (!entry || typeof entry.qty === 'undefined') continue
-        applyRemoteUpdate(ingredient, entry.qty, entry.unit ?? '', entry.enteredBy ?? '', entry.updatedAt)
+      for (const it of saved.items) {
+        applyRemoteUpdate(it.name, it.qty, it.unit ?? '', it.enteredBy ?? '', it.updatedAt)
       }
     } catch (_) {}
   }
@@ -85,15 +83,16 @@ export function useDraft({ currentView, pendingSession, activeTimer, auditLog, t
   function _restoreDraftAudit(sessionId) {
     if (!sessionId) return
     try {
-      const raw = localStorage.getItem(_DRAFT_PREFIX + sessionId)
+      const raw = localStorage.getItem(draftKey(sessionId))
       if (!raw) return
-      mergeAuditLog(JSON.parse(raw)?.audit)
+      const saved = readDraft(raw)
+      if (saved) mergeAuditLog(saved.audit)
     } catch (_) {}
   }
 
   function _clearDraft(sessionId) {
     if (!sessionId) return
-    try { localStorage.removeItem(_DRAFT_PREFIX + sessionId) } catch (_) {}
+    try { localStorage.removeItem(draftKey(sessionId)) } catch (_) {}
   }
 
   // 入力中の品目数を D1 に保存（active）。直列化・確定後の無視は useSession が担当
