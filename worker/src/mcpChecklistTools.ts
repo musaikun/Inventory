@@ -162,6 +162,7 @@ export const CHECKLIST_TOOLS: ToolDef[] = [
       + '定期の繰り返しを変えると、予定は今日から数え直す。paused: true でお休み。id は list_checklists で確かめる。',
     inputSchema: UPDATE_CHECKLIST_SCHEMA,
     readOnly: false,
+    destructive: true,
     scope: 'tasks.edit',
     async run(c, a) {
       const cur = (await _checklists(c)).find(x => x.id === a.id)
@@ -191,6 +192,7 @@ export const CHECKLIST_TOOLS: ToolDef[] = [
       + '1店100件まで。外すのはアプリで人がする。',
     inputSchema: TEMPLATE_SCHEMA,
     readOnly: false,
+    destructive: true,   // id を入れると今のお気に入りを直す
     scope: 'tasks.add',
     async run(c, a) {
       const t = await _saveTemplate(c, a)

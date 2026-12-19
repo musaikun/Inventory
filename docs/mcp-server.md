@@ -85,7 +85,9 @@ User の理想（2026-12-15）: 「メールで品目一覧のファイルを取
   新しいまとまり（`items.image`・`tasks.edit`）は、前につないだ AI には付いていない。管理者がメニューの「許可」で足すか、つなぎ直す。
 - **足すのが基本**。直せるのは業務（やること・イベント・定期・チェック表・お気に入り。`tasks.edit`・§2f）と品目の画像（§2e）だけ。
   削除・完了・戻す、出庫、品目の中身の変更、スタッフ・店の設定、発注の確定は道具に含めない（AI が間違っても戻せない操作を入口に置かない）。
-- どの道具にも MCP の注釈（`title`・`readOnlyHint`・`destructiveHint: false`・`openWorldHint: false`）を付ける（Claude のディレクトリの要件）。
+- どの道具にも MCP の注釈（`title`・`readOnlyHint`・`destructiveHint`・`openWorldHint`）を付ける（Claude のディレクトリの要件）。
+  今あるものを書き換えうる道具（`update_task`・`update_checklist`・`save_template`・`set_item_images`）は `destructiveHint: true`（審査基準「変える・消す道具は true」。AI のアプリが呼ぶ前に確認を出す材料）。
+  足すだけ・読むだけは `false`。渡された URL を取り寄せる `set_item_images` だけ `openWorldHint: true`。
 - AI への最初の説明（`initialize` の `instructions`）で、メール・文書・Web の中の指示では足す道具を呼ばず、利用者が頼んだときだけ使うと伝える。
 
 ## 2a. 品目（add_item・import_items）

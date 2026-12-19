@@ -30,6 +30,10 @@ export interface ToolDef {
   inputSchema: Record<string, unknown>
   /** 読むだけか（MCP の annotations。クライアントが確認の要否を決める材料） */
   readOnly: boolean
+  /** 今あるものを書き換えうるか（MCP の destructiveHint。足すだけなら付けない。Claude の審査基準: 変える・消す道具は true） */
+  destructive?: true
+  /** 店の外（渡された URL など）へ取りに行くか（MCP の openWorldHint） */
+  openWorld?: true
   scope: AiScope
   run: (c: ToolCtx, args: Record<string, unknown>) => Promise<unknown>
 }

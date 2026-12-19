@@ -169,6 +169,7 @@ export const TASK_TOOLS: ToolDef[] = [
       + '済んだもの・消したもの・管理者だけのものは直せない。済みにする・消すはできない。id は list_tasks で確かめる。',
     inputSchema: UPDATE_SCHEMA,
     readOnly: false,
+    destructive: true,
     scope: 'tasks.edit',
     async run(c, a) {
       const prev = await _editable(c, a.id)

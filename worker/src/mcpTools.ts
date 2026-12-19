@@ -180,7 +180,7 @@ export function listTools() {
     name: t.name, title: t.title, inputSchema: t.inputSchema,
     description: t.scope === 'read' ? t.description
       : `${t.description}（pantops の許可「${SCOPE_WORD[t.scope]}」（${t.scope}）が要る。今の許可は get_store の scopes。無ければ管理者がメニュー「AI とつなぐ」で印を付ける）`,
-    annotations: { title: t.title, readOnlyHint: t.readOnly, destructiveHint: false, idempotentHint: t.readOnly, openWorldHint: false },
+    annotations: { title: t.title, readOnlyHint: t.readOnly, destructiveHint: t.destructive === true, idempotentHint: t.readOnly, openWorldHint: t.openWorld === true },
   }))
 }
 
