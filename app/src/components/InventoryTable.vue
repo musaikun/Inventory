@@ -9,10 +9,12 @@ import { useInventoryRows } from '../composables/useInventoryRows.js'
 import { useGroupOpen } from '../composables/useGroupOpen.js'
 import { useStuckBand } from '../composables/useStuckBand.js'
 import { useTableKeyNav } from '../composables/useTableKeyNav.js'
-import { useBulkPick, BULK } from '../composables/useBulkPick.js'
+import { useBulkPick } from '../composables/useBulkPick.js'
+import { useTableMoney, fmtYen } from '../composables/useTableMoney.js'
+import OrderQtyBox from './OrderQtyBox.vue'
+import BulkPickSheet from './BulkPickSheet.vue'
 import { showAxisAssign, axisAssignInitial } from '../composables/appMenuState.js'
 import { itemImageUrl } from '../services/itemImages.js'
-import { canSeeMoney } from '../composables/useAuth.js'
 import ItemImageViewer from './ItemImageViewer.vue'
 import SwipeDemo from './SwipeDemo.vue'
 
@@ -171,29 +173,13 @@ const { scrollRef, theadH, stuck, onScrollStick, closeStuck } = useStuckBand({
   rows, isGroupExpanded, toggleGroup,
 })
 
-// ── 価格・金額 ────────────────────────────────────────────────────────────────
-const hasPrices = computed(() =>
-  config.value.prices && Object.keys(config.value.prices).length > 0
-)
+// ── 価格・金額（composables/useTableMoney.ts）──────────────────────────────────
+const { showAmount, showOrderBy, grandTotal, subtotal, orderUnit: _orderUnit } =
+  useTableMoney(props, computed(() => config.value.prices), item => _isSupply(item))
 
 // 商品コードは棚卸・発注どちらでも一覧に表示しない（視覚ノイズ）。
 // データ自体は保持（バーコード照合／将来の発注送信で商品コードが必要になるため）。
 const hasCodes = computed(() => false)
-
-// preview では金額列は出さない（数値なしの確認用途）
-const showAmount = computed(() => hasPrices.value && !props.preview && !props.hideAmount && canSeeMoney.value)   // アルバイトには金額を出さない（段 2-3）
-
-// 「誰が発注したか」は、2人以上が発注しているときだけ出す。
-// 1台で回している店ではどの行も同じ名前になり、狭い列で名前を削るだけの表示になる。
-const showOrderBy = computed(() => {
-  if (!props.orderMode || !props.orderMap) return false
-  const who = new Set()
-  for (const v of Object.values(props.orderMap)) {
-    if (v?.orderQty > 0 && v.by) who.add(v.by)
-    if (who.size > 1) return true
-  }
-  return false
-})
 
 // 品目の画像（LINE のアイコンのような丸）。写真が1枚も無くても最初から「no image」の丸を出す
 // （User 2026-10-03：写真を付けられることが一覧から分かるように）。画像はタップで大きく見る。
@@ -213,22 +199,6 @@ const totalCols = computed(() => {
   if (hasCodes.value)   n++
   if (showAmount.value) n++
   return n
-})
-
-// 合計はスコープ対応（食材/資材・備品選択時はその範囲のみ集計）
-const grandTotal = computed(() => {
-  if (!hasPrices.value) return null
-  let total = 0
-  let has   = false
-  for (const [item, entry] of Object.entries(props.inventory)) {
-    if (props.categoryScope === 'food'   && _isSupply(item)) continue
-    if (props.categoryScope === 'supply' && !_isSupply(item)) continue
-    const price = config.value.prices?.[item]
-    if (price == null) continue
-    total += entry.qty * price
-    has = true
-  }
-  return has ? Math.round(total) : null
 })
 
 // preview: 現在の並び替え軸で、その品目が振り分けられているグループ名（多ロケーションは複数）
@@ -267,6 +237,7 @@ function confirmDelete(item) {
   emit('delete-item', item)
 }
 
+// ── 長押しでまとめて（棚卸だけ・User 2026-12-05・composables/useBulkPick.ts）──
 const {
   bulkMenu, bulk, bulkVerb, lpStart: _lpStart, lpMove: _lpMove, lpEnd: _lpEnd, consumeLongPressClick,
   onRowContext, pickBulk, toggleBulk, runBulk,
@@ -284,7 +255,7 @@ const {
   onLeft:  item => emit('swipe-zero', item),
   onRight: item => emit('swipe-later', item),
 })
-// ── 長押しでまとめて（棚卸だけ・User 2026-12-05・composables/useBulkPick.ts）──
+// 払う・長押しが使えるか
 function swipeEnabled() { return props.swipeActions && !props.readOnly && !props.preview }   // 発注でも払える（左＝発注数 0・User 2026-12-07）
 
 const swipeLabel = computed(() => {
@@ -294,21 +265,6 @@ const swipeLabel = computed(() => {
   return swipeReady.value ? `離すと${t}` : t
 })
 
-// 発注数の単位。入数が2以上なら「口」（まとめて頼む単位）、1なら棚卸の単位
-function _orderUnit(row) {
-  const d = props.orderMap?.[row.item]
-  const lot = Number(d?.lot) || 1
-  return lot > 1 ? '口' : (d?.unit || row.entry?.unit || '')
-}
-
-function subtotal(row) {
-  if (!row.entry || row.unitPrice == null) return null
-  return Math.round(row.entry.qty * row.unitPrice)
-}
-
-function fmtYen(n) {
-  return '¥' + Math.round(n).toLocaleString('ja-JP')
-}
 
 </script>
 
@@ -515,32 +471,12 @@ function fmtYen(n) {
               </div>
             </td>
             <td class="td-qty" :class="{ 'td-qty-order': orderMode }">
-              <!-- 発注セッション: 発注数と在庫を1つの枠に、それぞれ名前を付けて並べる。
-                   数字だけを2か所に置くと、どちらが発注でどちらが在庫か一瞬読めなかった（User報告 2026-09-29）。 -->
-              <div
+              <!-- 発注セッション: 発注数と在庫を1つの枠に（OrderQtyBox.vue） -->
+              <OrderQtyBox
                 v-if="orderMode && !preview"
-                :class="['oq-box', { filled: orderMap?.[row.item]?.orderQty > 0, zero: _orderedZero(row.item) }]"
-                :title="orderMap?.[row.item]?.by ? `${orderMap[row.item].by} が発注` : undefined"
-              >
-                <span :class="['oq-cell', 'oq-order', { on: orderMap?.[row.item]?.orderQty > 0, zero: _orderedZero(row.item) }]">
-                  <span class="oq-label">発注</span>
-                  <span class="oq-val">
-                    <template v-if="orderMap?.[row.item]?.orderQty > 0">{{ orderMap[row.item].orderQty }}<span class="qty-unit">{{ _orderUnit(row) }}</span></template>
-                    <template v-else-if="_orderedZero(row.item)">0<span class="qty-unit">{{ _orderUnit(row) }}</span></template>
-                    <template v-else>—</template>
-                  </span>
-                  <span v-if="showOrderBy && orderMap?.[row.item]?.by" class="order-qty-by">{{ orderMap[row.item].by }}</span>
-                </span>
-                <span class="oq-sep" aria-hidden="true"></span>
-                <span :class="['oq-cell', 'oq-stock', { on: row.entry !== null }]">
-                  <span class="oq-label">在庫</span>
-                  <span class="oq-val">
-                    <template v-if="row.entry !== null">{{ row.entry.qty }}<span v-if="row.entry.unit" class="qty-unit">{{ row.entry.unit }}</span></template>
-                    <span v-else-if="carriedStock?.[row.item]" class="oq-carried" title="前回の棚卸の数（この発注ではまだ数えていない）">前回 {{ carriedStock[row.item].qty }}<span v-if="carriedStock[row.item].unit" class="qty-unit">{{ carriedStock[row.item].unit }}</span></span>
-                    <template v-else>—</template>
-                  </span>
-                </span>
-              </div>
+                :order="orderMap?.[row.item]" :entry="row.entry" :carried="carriedStock?.[row.item]"
+                :zero="_orderedZero(row.item)" :unit="_orderUnit(row)" :show-by="showOrderBy"
+              />
               <div v-else-if="preview && !$slots.qty" class="preview-groups">
                 <span v-for="g in previewGroups(row)" :key="g" class="preview-group-chip">{{ g }}</span>
                 <span v-if="previewGroups(row).length === 0" class="preview-group-none">まだ</span>
@@ -587,23 +523,10 @@ function fmtYen(n) {
     </div>
 
     <!-- 長押しでまとめて: 先に何をするか選ぶ → 品目を押して選ぶ → 下の帯で決める -->
-    <Teleport to="body">
-      <div v-if="bulkMenu" class="modal-overlay pt-fade" @click.self="bulkMenu = null">
-        <div class="modal-sheet bk-sheet" role="dialog" aria-modal="true" aria-label="まとめて">
-          <div class="sheet-handle"></div>
-          <div class="bk-h"><b>まとめて</b><small>「{{ bulkMenu }}」と、このあと選ぶ品目に</small></div>
-          <button v-for="a in BULK" :key="a.k" type="button" class="bk-b" @click="pickBulk(a.k)">{{ a.label }}</button>
-          <button type="button" class="bk-cancel" @click="bulkMenu = null">やめる</button>
-        </div>
-      </div>
-      <div v-if="bulk" class="bk-bar" role="region" aria-label="まとめて選ぶ">
-        <span class="bk-tip">品目を押して選ぶ</span>
-        <div class="bk-acts">
-          <button type="button" class="bk-x" @click="bulk = null">やめる</button>
-          <button type="button" class="bk-go" :disabled="!bulk.picked.size" @click="runBulk">{{ bulk.picked.size }}品目{{ bulkVerb }}</button>
-        </div>
-      </div>
-    </Teleport>
+    <BulkPickSheet
+      :menu-item="bulkMenu" :picking="bulk" :verb="bulkVerb"
+      @pick="pickBulk" @close-menu="bulkMenu = null" @cancel="bulk = null" @run="runBulk"
+    />
 
     <!-- 払う操作のお手本（端末ごとに1回・見せるだけ・User 2026-12-07） -->
     <SwipeDemo v-if="swipeEnabled() && rows.length" :key="orderMode ? 'o' : 'c'" :order="orderMode" />
@@ -615,7 +538,6 @@ function fmtYen(n) {
 
 <style scoped>
 .item-note { font-size: 11.5px; font-weight: 600; color: #92400e; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.oq-carried { color: var(--text-muted); font-weight: 500; font-size: 0.85em; white-space: nowrap; }
 /* 表は横いっぱいに（棚卸・発注・ホームで同じ・User 2026-10-01）。左右の余白は 6px だけ */
 .inventory-section { padding: 0 6px; overflow-x: clip; }
 .progress-tap { border: none; background: none; font: inherit; color: inherit; cursor: pointer; padding: 4px 2px; }
@@ -867,19 +789,6 @@ function fmtYen(n) {
 /* 選ぶ丸は ::before（名前の文字ノードを先頭に保つ） */
 .item-row.bulk-on .name-main::before { content: '✓'; display: inline-grid; place-items: center; box-sizing: border-box; width: 20px; height: 20px; margin-right: 6px; border-radius: 50%; border: 2px solid #9fb6bc; color: transparent; font-size: 12px; font-weight: 900; vertical-align: -3px; }
 .item-row.bulk-on.picked .name-main::before { background: var(--primary, #0e7490); border-color: var(--primary, #0e7490); color: #fff; }
-.bk-sheet { display: grid; gap: 8px; }
-.bk-h { display: grid; gap: 2px; margin: 2px 0 6px; }
-.bk-h b { font-size: 16px; color: #12303a; }
-.bk-h small { font-size: 12px; color: #4c6a72; }
-.bk-b { min-height: 50px; border: 1.5px solid #d6e6ea; border-radius: 12px; background: #fff; font: inherit; font-size: 15px; font-weight: 800; color: #12303a; cursor: pointer; }
-.bk-b:active { background: #e3f2f6; }
-.bk-cancel { min-height: 44px; border: none; background: none; font: inherit; font-size: 14px; font-weight: 700; color: #4c6a72; cursor: pointer; }
-.bk-bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 90; display: grid; gap: 6px; padding: 10px 14px calc(10px + env(safe-area-inset-bottom, 0px)); background: #fff; border-top: 1px solid #d6e6ea; box-shadow: 0 -6px 18px rgba(0,0,0,.08); animation: pt-up var(--pt-dur, .26s) var(--pt-ease, ease); }
-.bk-tip { font-size: 12px; font-weight: 700; color: #4c6a72; text-align: center; }
-.bk-acts { display: flex; gap: 8px; }
-.bk-x { flex: none; min-height: 50px; padding: 0 16px; border: none; border-radius: 12px; background: #eef4f6; color: #3d545d; font: inherit; font-size: 15px; font-weight: 800; cursor: pointer; }
-.bk-go { flex: 1; min-height: 50px; border: none; border-radius: 12px; background: var(--primary, #0e7490); color: #fff; font: inherit; font-size: 15px; font-weight: 800; cursor: pointer; }
-.bk-go:disabled { opacity: .45; cursor: default; }
 
 /* 払った側の後ろから出る帯。幅＝払った量。色は灰から操作の色へ（決まる位置で濃くなる） */
 .row-action {
@@ -1099,36 +1008,6 @@ button.row-avatar { cursor: zoom-in; }
   flex-shrink: 0;
 }
 
-.order-qty-by {
-  font-size: 9.5px;
-  font-weight: 700;
-  color: #059669;
-  opacity: 0.8;
-  max-width: 54px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-/* 発注と在庫を1つの枠に。発注が主（大きく・緑）、在庫は参考（小さく・灰） */
-.oq-box {
-  display: inline-flex; align-items: stretch;
-  border: 1.5px solid var(--border); border-radius: 8px; background: #fff;
-  padding: 3px 0; min-width: 112px;
-}
-.oq-box.filled { border-color: #22c55e; }
-/* 入れた欄だけ色を付ける（発注＝緑・在庫＝水色・発注なし＝灰）。行の淡い緑と見分けられる濃さに（User 2026-10-17） */
-.oq-cell.on, .oq-cell.zero { border-radius: 6px; margin: 0 3px; }
-.oq-order.on { background: #dcfce7; }
-.oq-order.zero { background: #e2e8f0; }
-.oq-order.zero .oq-val { color: #475569; }
-.oq-stock.on { background: #e0f2fe; }
-.oq-stock.on .oq-val { color: #0369a1; }
-.oq-cell { flex: 1; display: flex; flex-direction: column; align-items: center; padding: 0 8px; min-width: 48px; }
-.oq-label { font-size: 9.5px; font-weight: 700; color: var(--text-muted); line-height: 1.2; }
-.oq-val { font-size: 16px; font-weight: 800; color: var(--text-muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.oq-box.filled .oq-order .oq-val { color: #047857; }
-.oq-stock .oq-val { font-size: 14px; font-weight: 700; }
-.oq-sep { width: 1px; background: var(--border); margin: 2px 0; }
 
 /* ── 手動品目 編集・削除ボタン ── */
 .manual-actions {
