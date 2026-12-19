@@ -10,10 +10,12 @@ import { loadHostToken, saveHostToken, clearHostTokenOf, typeQuery, dissolveRoom
 import { auditLog, MAX_AUDIT_ENTRIES, capAuditLog, addLocalAuditEntry, clearAuditLog, mergeAuditLog } from './syncAudit.js'
 import { CONFLICT_WINDOW_MS, classifyIncomingUpdate, resolveOfflineItem } from './syncMerge.js'
 import { hooks } from './syncHooks.js'
+import { lockedIngredients, conflictCount, putConflict, addConflictIfAbsent, dropConflict, publishConflicts, lockConflicts, clearConflicts } from './syncConflicts.js'
 
 // 移した先から今までどおり出す（REF-001）
 export { dissolveRoomRemote, fetchRoomStatus, fetchRoomResult, MAX_AUDIT_ENTRIES, addLocalAuditEntry, clearAuditLog, mergeAuditLog }
 export { CONFLICT_WINDOW_MS, classifyIncomingUpdate, resolveOfflineItem }
+export { lockedIngredients } from './syncConflicts.js'
 export {
   setInventoryCallbacks, setItemAddRequestCallback, setItemAddResponseCallback, setRecountFlagCallback, registerInventoryGetter, registerRecountFlagsGetter, registerNotesGetter, setNoteCallbacks, registerConfigGetter, setConfigCallback, setResetConfigCallback, setDoneCallback, setMessageCallback, setDissolvedCallback, setConflictCallback, setConflictQueueCallback, setConflictNotifyCallback, setNameTakenCallback, setParticipantJoinCallback, setParticipantLeaveCallback, setGuestLeaveCallback, setRemoteUpdateCallback, setClearInventoryCallback, setSessionEndedCallback, setNewSessionStartedCallback, setOrderCallbacks, setOrdersSnapshotCallback, registerOrdersGetter, setAuditEntryCallback,
 } from './syncHooks.js'
@@ -72,7 +74,6 @@ const messages      = reactive([])
 const unreadCount   = ref(0)
 // { [ingredient]: { name: string, deviceId: string, _timer: number } }
 export const typingMap            = reactive({})
-export const lockedIngredients    = reactive(new Set())
 export const pendingItemRequests  = reactive([])  // ホスト側: ゲストからの品目追加申請キュー
 // ホスト側: ゲストからの**非表示**申請キュー。追加申請と別に持つ（承認したときの動作が逆で、
 // 1つのキューに混ぜると承認ボタンがどちらの意味か画面から読めなくなる）。
@@ -250,18 +251,13 @@ export function dismissItemAddRequest(requestId) {
   if (idx !== -1) pendingItemRequests.splice(idx, 1)
 }
 
+// 競合の待ち行列は composables/syncConflicts.ts（REF-001）
+function _syncConflictLock() { lockConflicts(ingredients => _sendIfOpen({ type: 'conflict_lock', ingredients })) }
+
 // 解決済み競合をキューから除去
-let _conflictQueue = []
-
-function _syncConflictLock() {
-  lockedIngredients.clear()
-  for (const c of _conflictQueue) lockedIngredients.add(c.ingredient)
-  _sendIfOpen({ type: 'conflict_lock', ingredients: [...lockedIngredients] })
-}
-
 export function dismissConflict(ingredient) {
-  _conflictQueue = _conflictQueue.filter(c => c.ingredient !== ingredient)
-  hooks.onConflictQueue?.([..._conflictQueue])
+  dropConflict(ingredient)
+  publishConflicts()
   _syncConflictLock()
 }
 
@@ -282,10 +278,7 @@ function _mergeOnReconnect(serverInv, disc, discRev = null) {
     switch (resolveOfflineItem(local, server, disc, discRev)) {
       case 'conflict':
         if (isHost) {
-          const entry = { ingredient: name, remoteQty: server.qty, remoteUnit: server.unit ?? '', remoteBy: server.enteredBy ?? '', local }
-          const idx = _conflictQueue.findIndex(c => c.ingredient === name)
-          if (idx === -1) _conflictQueue.push(entry)
-          else            _conflictQueue[idx] = entry
+          putConflict({ ingredient: name, remoteQty: server.qty, remoteUnit: server.unit ?? '', remoteBy: server.enteredBy ?? '', local })
           hostConflicts++
           hooks.onConflictNotify?.(name, server.enteredBy ?? '')
         } else {
@@ -304,7 +297,7 @@ function _mergeOnReconnect(serverInv, disc, discRev = null) {
     }
   }
   if (hostConflicts > 0) {
-    hooks.onConflictQueue?.([..._conflictQueue])
+    publishConflicts()
     _syncConflictLock()
   }
 }
@@ -342,7 +335,7 @@ function _updateParticipants(list, notify = false) {
     if (notify && !participants[p.deviceId] && p.deviceId !== deviceId) {
       _addSysMsg(`${p.deviceName} が参加しました`)
       hooks.onParticipantJoin?.(p.deviceName)
-      if (state.mode === 'hosting' && _conflictQueue.length > 0) _syncConflictLock()
+      if (state.mode === 'hosting' && conflictCount() > 0) _syncConflictLock()
     }
     const oldName = participants[p.deviceId]?.name
     const newName = p.deviceName
@@ -386,8 +379,7 @@ function _resetClientState() {
   messages.splice(0, messages.length)
   auditLog.splice(0, auditLog.length)
   pendingItemRequests.splice(0, pendingItemRequests.length)
-  lockedIngredients.clear()
-  _conflictQueue = []
+  clearConflicts()
   _joinSessionId = null
   _expectedSessionId = null
   unreadCount.value = 0
@@ -513,11 +505,8 @@ function _handleMessage(msg) {
           if (classifyIncomingUpdate(local) === 'conflict') {
             if (state.mode === 'hosting') {
               // ホスト: 自分が競合を検知 → キューに積む（既存エントリは上書き）
-              const idx = _conflictQueue.findIndex(c => c.ingredient === msg.ingredient)
-              const entry = { ingredient: msg.ingredient, remoteQty: msg.qty, remoteUnit: msg.unit ?? '', remoteBy: msg.enteredBy ?? '', local }
-              if (idx === -1) _conflictQueue.push(entry)
-              else            _conflictQueue[idx] = entry
-              hooks.onConflictQueue?.([..._conflictQueue])
+              putConflict({ ingredient: msg.ingredient, remoteQty: msg.qty, remoteUnit: msg.unit ?? '', remoteBy: msg.enteredBy ?? '', local })
+              publishConflicts()
               _syncConflictLock()
               hooks.onConflictNotify?.(msg.ingredient, msg.enteredBy ?? '')
             } else {
@@ -703,16 +692,15 @@ function _handleMessage(msg) {
     case 'conflict_notify':
       if (state.mode === 'hosting') {
         // ゲストから届いた競合通知 — ホストのキューにまだ無ければ追加
-        const existingIdx = _conflictQueue.findIndex(c => c.ingredient === msg.ingredient)
-        if (existingIdx === -1) {
-          _conflictQueue.push({
-            ingredient: msg.ingredient,
-            remoteQty:  msg.guestQty ?? 0,
-            remoteUnit: msg.guestUnit ?? '',
-            remoteBy:   msg.fromName ?? '',
-            local: { qty: msg.hostQty ?? 0, unit: msg.hostUnit ?? '' },
-          })
-          hooks.onConflictQueue?.([..._conflictQueue])
+        const added = addConflictIfAbsent({
+          ingredient: msg.ingredient,
+          remoteQty:  msg.guestQty ?? 0,
+          remoteUnit: msg.guestUnit ?? '',
+          remoteBy:   msg.fromName ?? '',
+          local: { qty: msg.hostQty ?? 0, unit: msg.hostUnit ?? '' },
+        })
+        if (added) {
+          publishConflicts()
           _syncConflictLock()
         }
       }
