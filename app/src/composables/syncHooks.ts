@@ -8,10 +8,10 @@ export interface SyncHooks {
   onItemAddRequest?: (req: ItemAddRequest) => void
   onItemAddResponse?: (requestId: unknown, approved: boolean, name: unknown, reason: unknown) => void
   onRecountFlag?: (item: unknown, on: unknown, by?: unknown, at?: unknown) => void
-  getInventory?: () => unknown
-  getRecountFlags?: () => unknown
+  getInventory?: () => Record<string, unknown>
+  getRecountFlags?: () => Record<string, unknown>
   /** 品目の備考 { [item]: { text, by, at } } */
-  getNotes?: () => unknown
+  getNotes?: () => Record<string, unknown>
   /** ほかの端末で書いた備考 */
   onNote?: (item: unknown, text: unknown, by: unknown, at: unknown) => void
   /** 参加・再接続時の備考のまとめ */
@@ -43,7 +43,7 @@ export interface SyncHooks {
   /** 参加/新セッション時の発注数一括同期 */
   onOrdersSnapshot?: (orders: object) => void
   /** session_start 時に現在の発注下書きを送るための getter */
-  getOrders?: () => unknown
+  getOrders?: () => Record<string, unknown>
   /** ルームで発生した記録を D1 へ残す */
   onAuditEntry?: (entry: unknown) => void
 }

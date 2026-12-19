@@ -1,12 +1,12 @@
 // 同時入力の競合（REF-001 で useSync.js から移した）。
 // ホストは競合を待ち行列に積み、画面で解決を選ぶ。解決待ちの品目は全員の画面で止める（conflict_lock）。
-// ゲストは自分では積まず、止める品目だけを持つ。品目名・数はルームから届いた値なので unknown のまま持つ。
+// ゲストは自分では積まず、止める品目だけを持つ。数・単位・入れた人はルームから届いた値なので unknown のまま持つ。
 import { reactive } from 'vue'
 import { hooks } from './syncHooks.js'
 
 /** 解決待ちの競合（ホストだけが持つ） */
 export interface ConflictEntry {
-  ingredient: unknown
+  ingredient: string
   remoteQty: unknown
   remoteUnit: unknown
   remoteBy: unknown
@@ -14,10 +14,10 @@ export interface ConflictEntry {
 }
 
 /** 止めた品目をルームへ送る口（送る形は useSync が書く） */
-export type ConflictLockSender = (ingredients: unknown[]) => void
+export type ConflictLockSender = (ingredients: string[]) => void
 
 /** 入力を止めている品目（ホストが解決するまで） */
-export const lockedIngredients = reactive(new Set<unknown>())
+export const lockedIngredients = reactive(new Set<string>())
 
 let _queue: ConflictEntry[] = []
 
