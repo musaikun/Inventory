@@ -121,8 +121,12 @@ function _updateParticipants(list, notify = false) {
   updateParticipants(list, notify, () => { if (state.mode === 'hosting' && conflictCount() > 0) syncConflictLock() })
 }
 
+// 品目名を持つメッセージ。品目名が文字でないものは受けない（品目の表を文字で引く。ルームは空でなければそのまま中継する）
+const _ITEM_MSG_TYPES = new Set(['update', 'remove', 'order_update', 'order_remove', 'note', 'recount_flag', 'typing', 'conflict_notify'])
+
 function _handleMessage(msg) {
   if (state.mode === 'idle') return
+  if (_ITEM_MSG_TYPES.has(msg.type) && typeof msg.ingredient !== 'string') return
   switch (msg.type) {
     case 'joined': {
       const serverInv = msg.inventory ?? {}
@@ -428,7 +432,9 @@ function _handleMessage(msg) {
 
     case 'conflict_lock':
       lockedIngredients.clear()
-      for (const ing of (msg.ingredients ?? [])) lockedIngredients.add(ing)
+      for (const ing of (Array.isArray(msg.ingredients) ? msg.ingredients : [])) {
+        if (typeof ing === 'string') lockedIngredients.add(ing)
+      }
       break
 
     case 'item_add_request': {
