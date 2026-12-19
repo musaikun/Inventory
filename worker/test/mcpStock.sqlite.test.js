@@ -95,6 +95,28 @@ describe('record_stock_in（MCP の入口）', () => {
     expect(t.h.rows('SELECT id FROM movement_lines')).toHaveLength(2)
   })
 
+  it('人が取り消した入庫と同じ中身を送ると、取り消しは戻さずに新しく記録する（24時間を過ぎても記録できる）', async () => {
+    const t = setup()
+    await t.seed()
+    const k = await t.issue(['stock.in'])
+    const args = { lines: [{ item: 'キャベツ', qty: 8 }], note: '伝票 B-1', dryRun: false }
+    const first = (await t.tool(k.key, 'record_stock_in', args)).result.structuredContent
+    const voidAt = async (id, ms) => t.h.db.prepare('UPDATE movements SET deleted_at = ? WHERE id = ?').bind(new Date(Date.now() - ms).toISOString(), id).run()
+    await voidAt(first.id, 60_000)   // 人がアプリで取り消した
+    const again = (await t.tool(k.key, 'record_stock_in', args)).result.structuredContent
+    expect(again).toMatchObject({ recorded: true, alreadyRecorded: false })
+    expect(again.id).not.toBe(first.id)
+    expect(t.h.rows('SELECT id, deleted_at IS NOT NULL AS voided FROM movements ORDER BY saved_at, id').map((r) => [r.id === first.id, r.voided])).toEqual(expect.arrayContaining([[true, 1], [false, 0]]))
+    // 同じ中身をもう一度送っても二重にはならない
+    expect((await t.tool(k.key, 'record_stock_in', args)).result.structuredContent).toMatchObject({ recorded: false, alreadyRecorded: true, id: again.id })
+    // 取り消しから24時間を過ぎていても記録できる（「元に戻せません」で止まらない）
+    await voidAt(again.id, 25 * 3_600_000)
+    const late = (await t.tool(k.key, 'record_stock_in', args)).result
+    expect(late.isError).toBe(false)
+    expect(late.structuredContent).toMatchObject({ recorded: true })
+    expect(t.h.rows('SELECT id FROM movements WHERE deleted_at IS NULL')).toEqual([{ id: late.structuredContent.id }])
+  })
+
   it('未来の日付・古すぎる日付は、次にすることを付けて断る', async () => {
     const t = setup()
     await t.seed()
