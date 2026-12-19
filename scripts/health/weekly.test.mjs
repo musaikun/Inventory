@@ -1,7 +1,7 @@
 // 週1の測定の組み立て（weekly.mjs）・その artifact の読み取り（collect-github.mjs）・PERF-01 の入口のたどり方（bundle.mjs）
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { assemble, WEEKLY_PARTS } from './weekly.mjs'
+import { assemble, WEEKLY_PARTS, coverageInclude } from './weekly.mjs'
 import { weeklyEvidence } from './collect-github.mjs'
 import { initialChunks, externalHosts, cspHosts, egressFindings } from './bundle.mjs'
 
@@ -67,4 +67,9 @@ test('SEC-13: build の外部の宛先は一覧の中だけ。CSP の通信先�
   const allow = { connect: { 'api.test': '', 'img.test': '' }, not_contacted: { 'cdn.test': '' } }
   assert.deepEqual(egressFindings({ hosts, csp, allow }), { pass: false, unknown: ['new.example.com'], csp_outside: ['cdn.test'], hosts: 2 })
   assert.equal(egressFindings({ hosts: ['api.test'], csp: ['api.test'], allow }).pass, true)
+})
+
+test('芯のカバレッジの範囲: worker のファイルは vitest の root（worker/）からの形にする（vitest 5・DEP-002）', () => {
+  assert.deepEqual(coverageInclude(['worker/src/RoomDO.ts', 'shared/itemId.ts']),
+    ['--coverage.include=**/src/RoomDO.ts', '--coverage.include=**/shared/itemId.ts'])
 })
