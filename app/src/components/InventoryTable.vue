@@ -1,7 +1,6 @@
 <script setup>
 import { useEscapeKey, useLayerWhile } from '../composables/useEscapeKey.js'
 import { notify, askText } from '../composables/askConfirm.js'
-import LineIcon from './LineIcon.vue'
 import { ref, computed } from 'vue'
 import { useConfig, ROUTE } from '../composables/useConfig.js'
 import { useRowSwipeActions } from '../composables/useRowSwipeActions.js'
@@ -11,8 +10,10 @@ import { useStuckBand } from '../composables/useStuckBand.js'
 import { useTableKeyNav } from '../composables/useTableKeyNav.js'
 import { useBulkPick } from '../composables/useBulkPick.js'
 import { useTableMoney, fmtYen } from '../composables/useTableMoney.js'
-import OrderQtyBox from './OrderQtyBox.vue'
 import BulkPickSheet from './BulkPickSheet.vue'
+import TableItemRow from './TableItemRow.vue'
+import GroupBand from './GroupBand.vue'
+import TableToolbar from './TableToolbar.vue'
 import { showAxisAssign, axisAssignInitial } from '../composables/appMenuState.js'
 import { itemImageUrl } from '../services/itemImages.js'
 import ItemImageViewer from './ItemImageViewer.vue'
@@ -291,41 +292,15 @@ const swipeLabel = computed(() => {
       </div>
     </div>
 
-    <!-- 並べ替え / フィルター ツールバー -->
-    <div class="toolbar">
-      <!-- 並べ替え（軸の切替はゲストも可。作成・編集＝✎/＋ はホストのみ） -->
-      <div class="seg-group">
-        <button
-          v-for="opt in sortOpts"
-          :key="opt.value"
-          :class="['seg-btn', { active: sortMode === opt.value }]"
-          @click="selectSort(opt.value)"
-        >{{ opt.label }}<span
-            v-if="sortMode === opt.value && (opt.value === 'route' || opt.value === 'axisA' || opt.value === 'axisB') && canManage"
-            class="seg-edit"
-            title="この並び替えのグループを編集"
-            @click.stop="openAxisEdit(opt.value)"
-          >✎</span></button>
-        <button
-          v-if="canAddAxis && canManage"
-          class="seg-btn seg-add"
-          title="場所・仕入先など、並び替えを追加"
-          @click="onAddAxis"
-        >＋</button>
-      </div>
-      <!-- 絞り込み。画面ごとに意味が違う（棚卸=入力済み/未入力、在庫=在庫あり/要補充）ので
-           親が差し替えられるようにする。差し替えたときは itemFilter で行も絞る。 -->
-      <slot name="filters">
-        <div v-if="!preview" class="seg-group">
-          <button
-            v-for="opt in filterOpts"
-            :key="opt.value"
-            :class="['seg-btn', { active: filterMode === opt.value }]"
-            @click="filterMode = opt.value"
-          >{{ opt.label }}</button>
-        </div>
-      </slot>
-    </div>
+    <!-- 並べ替え / フィルター ツールバー（TableToolbar.vue） -->
+    <TableToolbar
+      v-model:filter-mode="filterMode"
+      :sort-opts="sortOpts" :sort-mode="sortMode" :can-edit="canManage" :can-add="canAddAxis && canManage"
+      :filter-opts="filterOpts" :show-filters="!preview"
+      @select-sort="selectSort" @edit-axis="openAxisEdit" @add-axis="onAddAxis"
+    >
+      <template v-if="$slots.filters" #filters><slot name="filters" /></template>
+    </TableToolbar>
 
     <!-- テーブル（fillHeight のときはこの枠の中だけでスクロール） -->
     <div ref="scrollRef" class="inv-scroll" @scroll.passive="onScrollStick">
@@ -335,15 +310,10 @@ const swipeLabel = computed(() => {
     <div v-if="stuck" class="stuck-wrap" :style="{ top: theadH + 'px' }">
       <div class="stuck-band" :style="{ transform: `translateY(${stuck.push}px)` }" role="button" tabindex="0"
         :aria-label="`${stuck.row.label}を閉じる`" @click="closeStuck" @keydown.enter.prevent="closeStuck">
-        <div class="cat-info-row">
-          <span class="cat-arrow">▼</span>
-          <span class="cat-label">{{ stuck.row.label }}</span>
-          <span class="cat-badge"><template v-if="hideProgress">{{ stuck.row.count }}</template><template v-else>{{ stuck.row.filled }}<span class="cat-badge-sep">/</span>{{ stuck.row.count }}</template></span>
-        </div>
-        <div v-if="!hideProgress" class="cat-progress-track">
-          <div class="cat-progress-fill" :class="{ complete: stuck.row.filled === stuck.row.count && stuck.row.count > 0 }"
-            :style="{ width: (stuck.row.count > 0 ? stuck.row.filled / stuck.row.count * 100 : 0) + '%' }"></div>
-        </div>
+        <GroupBand
+          :label="stuck.row.label" :count="stuck.row.count" :filled="stuck.row.filled" expanded
+          :count-only="hideProgress" :show-track="!hideProgress"
+        />
       </div>
     </div>
     <table :class="['inv-table', { 'swipe-rows': swipeEnabled() }]">
@@ -388,26 +358,15 @@ const swipeLabel = computed(() => {
           <!-- グループヘッダー行（クリックでアコーディオン開閉・ジャンル/五十音共通） -->
           <tr v-if="row.type === 'group-header'" class="group-header-row" :data-glabel="row.label" @click="toggleGroup(row)">
             <td :colspan="totalCols" class="group-header-cell">
-              <div class="cat-info-row">
-                <span class="cat-arrow">{{ isGroupExpanded(row) ? '▼' : '▶' }}</span>
-                <span class="cat-label">{{ row.label }}</span>
-                <span class="cat-badge">
-                  <template v-if="preview || hideProgress">{{ row.count }}</template>
-                  <template v-else>{{ row.filled }}<span class="cat-badge-sep">/</span>{{ row.count }}</template>
-                </span>
-              </div>
-              <div v-if="!preview && !hideProgress" class="cat-progress-track">
-                <div
-                  class="cat-progress-fill"
-                  :style="{ width: (row.count > 0 ? row.filled / row.count * 100 : 0) + '%' }"
-                  :class="{ complete: row.filled === row.count && row.count > 0 }"
-                ></div>
-              </div>
+              <GroupBand
+                :label="row.label" :count="row.count" :filled="row.filled" :expanded="isGroupExpanded(row)"
+                :count-only="preview || hideProgress" :show-track="!preview && !hideProgress"
+              />
             </td>
           </tr>
 
-          <!-- 品目行（展開中のみ表示） -->
-          <tr v-else
+          <!-- 品目行（展開中のみ表示・TableItemRow.vue。行の印と操作はここで付ける） -->
+          <TableItemRow v-else
               v-show="_isRowVisible(row)"
               :class="{ filled: orderMode ? _isFilled(row.item) : row.entry !== null, 'read-only': readOnly, typing: typingMap?.[row.item], conflict: conflictLocked?.has(row.item), highlight: highlightItems?.[row.item], 'swipe-dragging': swipeDragging && swipeItem === row.item, 'swipe-on': swipeItem === row.item, 'bulk-on': !!bulk, picked: bulk?.picked.has(row.item) }"
               :tabindex="0"
@@ -419,85 +378,22 @@ const swipeLabel = computed(() => {
               @touchmove.passive="onRowTouchMove($event); _lpMove($event)"
               @touchend="onRowTouchEnd($event); _lpEnd()"
               @touchcancel="onRowTouchCancel(); _lpEnd()"
-              @contextmenu="onRowContext($event, row.item)">
-            <td v-if="hasImages" class="td-avatar">
-              <button v-if="imageUrlOf(row.item)" type="button" class="row-avatar" :aria-label="`${row.item}の写真を見る`" @click.stop="viewImage = row.item">
-                <img :src="imageUrlOf(row.item)" alt="" loading="lazy" decoding="async" />
-              </button>
-              <span v-else class="row-avatar row-noimg" aria-hidden="true">no<br>image</span>
-            </td>
-            <td v-if="hasCodes" class="td-code">{{ row.code ?? '' }}</td>
-            <td class="td-name">
-              <!-- 払った側の後ろから出る帯（右へ＝左端に「あとで」、左へ＝右端に「0」） -->
-              <span
-                v-if="swipeItem === row.item && swipeShown"
-                :class="['row-action', swipeSide, { ready: swipeReady }]"
-                aria-hidden="true"
-              >{{ swipeLabel }}</span>
-              <div class="name-main">
-                {{ row.item }}
-                <span v-if="row.custom" class="badge">追加</span>
-                <span v-if="preview && hiddenSet.has(row.item)" class="badge badge-hidden">非表示</span>
-                <span
-                  v-if="recountFlags?.[row.item]"
-                  class="recount-flag-badge"
-                  title="あとで数えるフラグが立っています"
-                ><LineIcon name="bookmark" /></span>
-                <span v-if="!readOnly && manualSet.has(row.item)" class="manual-actions" @click.stop>
-                  <button class="manual-btn-edit" @click="emit('edit-item', row.item)">編集</button>
-                  <button class="manual-btn-delete" @click="requestDelete(row.item)">削除</button>
-                </span>
-              </div>
-              <div v-if="itemNotes?.[row.item]?.text" class="item-note" :title="itemNotes[row.item].text"><LineIcon name="note" /> {{ itemNotes[row.item].text }}</div>
-              <div v-if="pendingDelete === row.item" class="delete-confirm" @click.stop>
-                <span class="delete-confirm-msg">「{{ row.item }}」を削除しますか？</span>
-                <button class="delete-confirm-yes" @click="confirmDelete(row.item)">削除</button>
-                <button class="delete-confirm-no"  @click="cancelDelete">キャンセル</button>
-              </div>
-              <div v-else-if="conflictLocked?.has(row.item)" class="conflict-indicator">
-                <LineIcon name="zap" /> 競合中 — まとめ役が解決中
-              </div>
-              <div v-else-if="typingMap?.[row.item]" class="typing-indicator">
-                <LineIcon name="pencil" /> {{ typingMap[row.item].name }}が入力中…
-              </div>
-              <div v-else-if="(preview && $slots.qty) || row.lotSize || row.prevMonth || noteMap?.[row.item]" class="hints-row">
-                <template v-if="preview && $slots.qty">
-                  <span v-for="g in previewGroups(row)" :key="g" class="prev-hint group-hint">{{ g }}</span>
-                  <span v-if="previewGroups(row).length === 0" class="prev-hint">まだ</span>
-                </template>
-                <span v-if="noteMap?.[row.item]" class="prev-hint note-hint">{{ noteMap[row.item] }}</span>
-                <span v-if="row.lotSize"   class="prev-hint lot-hint">ケース入数: {{ row.lotSize }}</span>
-                <span v-if="row.prevMonth" class="prev-hint">前月: {{ row.prevMonth }}</span>
-              </div>
-            </td>
-            <td class="td-qty" :class="{ 'td-qty-order': orderMode }">
-              <!-- 発注セッション: 発注数と在庫を1つの枠に（OrderQtyBox.vue） -->
-              <OrderQtyBox
-                v-if="orderMode && !preview"
-                :order="orderMap?.[row.item]" :entry="row.entry" :carried="carriedStock?.[row.item]"
-                :zero="_orderedZero(row.item)" :unit="_orderUnit(row)" :show-by="showOrderBy"
-              />
-              <div v-else-if="preview && !$slots.qty" class="preview-groups">
-                <span v-for="g in previewGroups(row)" :key="g" class="preview-group-chip">{{ g }}</span>
-                <span v-if="previewGroups(row).length === 0" class="preview-group-none">まだ</span>
-              </div>
-              <!-- 数量セル。画面ごとに出す値が違う（棚卸=入力値、在庫=理論在庫）ので親が差し替える -->
-              <slot v-else name="qty" :row="row">
-                <div :class="['qty-display', { filled: row.entry !== null }]">
-                  <template v-if="row.entry !== null">
-                    {{ row.entry.qty }}<span v-if="row.entry.unit" class="qty-unit">{{ row.entry.unit }}</span>
-                  </template>
-                  <template v-else>—</template>
-                </div>
-              </slot>
-            </td>
-            <td v-if="showAmount" class="td-amount">
-              <span v-if="subtotal(row) != null" class="amount-value">
-                {{ fmtYen(subtotal(row)) }}
-              </span>
-              <span v-else class="amount-na">—</span>
-            </td>
-          </tr>
+              @contextmenu="onRowContext($event, row.item)"
+              :row="row" :preview="preview" :read-only="readOnly" :order-mode="orderMode"
+              :has-images="hasImages" :image-url="hasImages ? imageUrlOf(row.item) : null" :has-codes="hasCodes"
+              :show-amount="showAmount" :subtotal="showAmount ? subtotal(row) : null"
+              :swiping="swipeItem === row.item && swipeShown" :swipe-side="swipeSide" :swipe-ready="swipeReady" :swipe-label="swipeLabel"
+              :hidden="hiddenSet.has(row.item)" :recount="!!recountFlags?.[row.item]" :manual="manualSet.has(row.item)"
+              :note="itemNotes?.[row.item]?.text || null" :confirming-delete="pendingDelete === row.item"
+              :conflict="!!conflictLocked?.has(row.item)" :typing="typingMap?.[row.item] ?? null" :hint="noteMap?.[row.item]"
+              :groups="preview ? previewGroups(row) : []"
+              :order="orderMap?.[row.item]" :carried="carriedStock?.[row.item]"
+              :ordered-zero="orderMode && !preview && _orderedZero(row.item)" :order-unit="orderMode && !preview ? _orderUnit(row) : ''" :show-order-by="showOrderBy"
+              @view-image="viewImage = row.item" @edit-item="emit('edit-item', row.item)"
+              @request-delete="requestDelete(row.item)" @confirm-delete="confirmDelete(row.item)" @cancel-delete="cancelDelete"
+            >
+              <template v-if="$slots.qty" #qty="{ row: r }"><slot name="qty" :row="r" /></template>
+            </TableItemRow>
 
         </template>
 
@@ -537,7 +433,6 @@ const swipeLabel = computed(() => {
 </template>
 
 <style scoped>
-.item-note { font-size: 11.5px; font-weight: 600; color: #92400e; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* 表は横いっぱいに（棚卸・発注・ホームで同じ・User 2026-10-01）。左右の余白は 6px だけ */
 .inventory-section { padding: 0 6px; overflow-x: clip; }
 .progress-tap { border: none; background: none; font: inherit; color: inherit; cursor: pointer; padding: 4px 2px; }
@@ -602,59 +497,6 @@ const swipeLabel = computed(() => {
   font-weight: 700;
 }
 
-/* ── ツールバー ── */
-.toolbar {
-  display: flex;
-  gap: 8px;
-  margin-bottom: 6px;
-  flex-wrap: wrap;
-}
-
-.seg-group {
-  display: flex;
-  flex: 1;
-  background: #edf5f7;
-  border-radius: 10px;
-  padding: 3px;
-  gap: 2px;
-}
-
-.seg-btn {
-  flex: 1;
-  padding: 6px 2px;
-  font-size: 11px;
-  font-weight: 600;
-  border: none;
-  background: transparent;
-  border-radius: 8px;
-  cursor: pointer;
-  color: var(--text-muted);
-  transition: background 0.15s, color 0.15s;
-  white-space: nowrap;
-  line-height: 1.3;
-}
-
-.seg-btn.active {
-  background: white;
-  color: var(--primary);
-  box-shadow: 0 1px 3px rgba(0,0,0,0.12);
-}
-
-.seg-add {
-  flex: 0 0 auto;
-  color: var(--primary);
-  font-weight: 800;
-}
-
-.seg-edit {
-  display: inline-block;
-  margin-left: 5px;
-  padding: 0 4px;
-  font-size: 12px;
-  border-radius: 5px;
-  background: rgba(14, 116, 144, 0.12);
-}
-
 /* ── テーブル ── */
 .inv-table {
   width: 100%;
@@ -710,65 +552,6 @@ const swipeLabel = computed(() => {
   border-left: 3px solid var(--primary);
 }
 
-.cat-info-row {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 12px;
-  font-weight: 700;
-  color: var(--primary);
-  letter-spacing: 0.04em;
-  white-space: nowrap;
-  overflow: hidden;
-  padding-bottom: 6px;
-}
-
-.cat-arrow {
-  font-size: 10px;
-  width: 12px;
-  flex-shrink: 0;
-}
-
-.cat-label {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  flex: 1;
-  min-width: 0;
-}
-
-.cat-badge {
-  margin-left: auto;
-  font-size: 11px;
-  font-weight: 600;
-  background: var(--primary-soft);
-  color: var(--primary);
-  border-radius: 20px;
-  padding: 1px 8px;
-  white-space: nowrap;
-}
-.cat-badge-sep { opacity: 0.5; margin: 0 1px; }
-
-/* プログレスバー */
-.cat-progress-track {
-  height: 5px;
-  background: #dcfce7;
-  border-radius: 0 0 2px 2px;
-  overflow: hidden;
-  margin: 0 -14px;
-}
-
-.cat-progress-fill {
-  height: 100%;
-  background: var(--success);
-  border-radius: 2px;
-  transition: width 0.4s ease;
-}
-
-.cat-progress-fill.complete {
-  background: #16a34a;
-  box-shadow: 0 0 4px rgba(22,163,74,0.5);
-}
-
 /* ── 品目行タップ ── */
 .item-row {
   cursor: pointer;
@@ -786,179 +569,21 @@ const swipeLabel = computed(() => {
 .item-row { -webkit-touch-callout: none; }
 .item-row.bulk-on { cursor: pointer; }
 .item-row.picked { background: #e3f2f6 !important; }
-/* 選ぶ丸は ::before（名前の文字ノードを先頭に保つ） */
-.item-row.bulk-on .name-main::before { content: '✓'; display: inline-grid; place-items: center; box-sizing: border-box; width: 20px; height: 20px; margin-right: 6px; border-radius: 50%; border: 2px solid #9fb6bc; color: transparent; font-size: 12px; font-weight: 900; vertical-align: -3px; }
-.item-row.bulk-on.picked .name-main::before { background: var(--primary, #0e7490); border-color: var(--primary, #0e7490); color: #fff; }
-
-/* 払った側の後ろから出る帯。幅＝払った量。色は灰から操作の色へ（決まる位置で濃くなる） */
-.row-action {
-  position: absolute; top: 0; bottom: 0; z-index: 3; display: flex; align-items: center; overflow: hidden; white-space: nowrap;
-  color: #fff; font-size: 13px; font-weight: 800; letter-spacing: 0.02em; pointer-events: none;
-}
-.row-action.left  { right: 0; justify-content: flex-start; padding-left: 14px; }
-.row-action.right { left: 0; justify-content: flex-end; padding-right: 14px; }
-.row-action { transform: translateX(calc(var(--sdx, 0px) * -1)); width: var(--sw, 0px); background: var(--sc, rgb(148, 163, 168)); }
-.row-action.ready { box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.4); }
 .item-row:active             { background: var(--primary-weak) !important; }
 .item-row:focus              { outline: 2px solid var(--primary); outline-offset: -2px; background: var(--primary-weak) !important; }
 .item-row:focus:not(:focus-visible) { outline: none; }
 .item-row.read-only          { cursor: default; }
 .item-row.read-only:active   { background: inherit !important; }
 .item-row.typing             { background: #fefce8 !important; }
-.item-row.typing .td-name    { border-left: 2px solid #f59e0b; }
 /* 複数人が変更した品目（履歴の調査用）。入力の可否には関係しないので色だけ変える */
 .item-row.highlight          { background: #fff7ed; }
-.item-row.highlight .td-name { border-left: 2px solid #fb923c; }
 .item-row.conflict           { background: #fef2f2 !important; cursor: default; }
-.item-row.conflict .td-name  { border-left: 2px solid #ef4444; }
-
-.typing-indicator {
-  font-size: 10px;
-  color: #92400e;
-  margin-top: 2px;
-  font-style: italic;
-}
-
-.conflict-indicator {
-  font-size: 10px;
-  color: #dc2626;
-  margin-top: 2px;
-  font-style: italic;
-}
-
-/* ── 品目セル ── */
-.td-name {
-  padding: 9px 14px;
-  font-size: 13px;
-  line-height: 1.4;
-  word-break: keep-all;
-  overflow-wrap: break-word;
-}
-
-.name-main {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 4px;
-}
-
-.hints-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-top: 2px;
-}
-
-.prev-hint {
-  font-size: 11px;
-  color: var(--text-muted);
-}
-
-.lot-hint {
-  color: #7c3aed;  /* 紫: 入数は前月と区別 */
-}
-
-/* 呼び出し元が渡す補足（入出庫の理論在庫など）。入数・前月より先に出す */
-.note-hint {
-  color: #0f766e;
-  font-weight: 700;
-}
-
-.badge {
-  font-size: 10px;
-  background: var(--primary-soft);
-  color: var(--primary);
-  border-radius: 4px;
-  padding: 1px 5px;
-  vertical-align: middle;
-}
-.badge-hidden { background: #fef2f2; color: #dc2626; }
 
 /* ── 商品コードセル ── */
 .th-avatar { width: 44px; padding: 0; }
-.td-avatar { width: 44px; padding: 6px 0 6px 8px; vertical-align: middle; }
-.row-avatar {
-  width: 36px; height: 36px; border-radius: 50%; overflow: hidden; display: flex;
-  align-items: center; justify-content: center; border: 1px solid #d6e6ea; background: #edf5f7; padding: 0;
-}
-button.row-avatar { cursor: zoom-in; }
-.row-avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.row-noimg { font-size: 7.5px; line-height: 1.05; font-weight: 700; color: #587076; text-align: center; }
-.td-code {
-  padding: 11px 8px 11px 14px;
-  font-size: 11px;
-  font-family: monospace;
-  color: var(--text-muted);
-  white-space: nowrap;
-  vertical-align: middle;
-}
-
-/* ── 数量セル ── */
-.td-qty {
-  padding: 7px 10px;
-  text-align: center;
-  white-space: nowrap;
-}
-
-.qty-display {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 2px;
-  min-width: 54px;
-  border: 1.5px solid var(--border);
-  border-radius: 8px;
-  padding: 6px 8px;
-  font-size: 16px;
-  font-weight: 700;
-  color: var(--text-muted);
-  background: #f6fafb;
-  justify-content: center;
-}
-
-/* 入力済みの欄は、行の淡い緑より一段濃くして、欄そのものが色で分かるように（User 2026-10-17） */
-.qty-display.filled {
-  color: #047857;
-  border-color: #22c55e;
-  background: #dcfce7;
-}
-
-.qty-unit {
-  font-size: 11px;
-  font-weight: 500;
-  color: var(--text-muted);
-  margin-left: 1px;
-}
 
 /* ── preview: 数量欄に振り分け先グループを表示 ── */
 .inv-preview .th-qty { width: 168px; text-align: left; padding-left: 10px; }
-.inv-preview .td-qty { text-align: left; padding: 7px 8px; }
-.preview-groups { display: flex; flex-wrap: wrap; gap: 4px; }
-.preview-group-chip {
-  font-size: 10px; font-weight: 700; color: var(--primary);
-  background: var(--primary-weak); border: 1px solid var(--primary-border);
-  border-radius: 6px; padding: 2px 7px; white-space: nowrap;
-}
-.preview-group-none { font-size: 11px; color: var(--text-muted); }
-/* 数量欄を親へ明け渡したときの振り分け先（品目名の下のヒント欄に出る） */
-.group-hint { color: var(--primary, #0e7490); background: var(--primary-weak, #ecfeff); }
-
-/* ── 金額セル ── */
-.td-amount {
-  padding: 7px 12px 7px 4px;
-  text-align: right;
-  white-space: nowrap;
-}
-
-.amount-value {
-  font-size: 12px;
-  font-weight: 700;
-  color: var(--text);
-}
-
-.amount-na {
-  font-size: 12px;
-  color: var(--text-muted);
-}
 
 .empty-row { background: white !important; }
 
@@ -989,15 +614,6 @@ button.row-avatar { cursor: zoom-in; }
   color: var(--success);
   text-align: right;
 }
-
-.recount-flag-badge {
-  font-size: 12px;
-  flex-shrink: 0;
-}
-
-/* 発注セッション: 発注数を在庫の欄の左に、数字として置く。
-   上から下へ「いくつ発注したか」を1列として読めるようにする。 */
-.td-qty-order { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
 .th-qty-order { width: 130px; }
 .order-qty {
   display: inline-flex;
@@ -1005,82 +621,6 @@ button.row-avatar { cursor: zoom-in; }
   align-items: flex-end;
   line-height: 1.2;
   min-width: 34px;
-  flex-shrink: 0;
-}
-
-
-/* ── 手動品目 編集・削除ボタン ── */
-.manual-actions {
-  margin-left: auto;
-  display: flex;
-  gap: 2px;
-  flex-shrink: 0;
-}
-
-.manual-btn-edit,
-.manual-btn-delete {
-  padding: 2px 7px;
-  border: 1px solid;
-  cursor: pointer;
-  font-size: 11px;
-  font-weight: 600;
-  border-radius: 4px;
-  line-height: 1.6;
-  white-space: nowrap;
-}
-
-.manual-btn-edit {
-  background: var(--primary-weak);
-  color: var(--primary);
-  border-color: var(--primary-border);
-}
-
-.manual-btn-delete {
-  background: #fef2f2;
-  color: #dc2626;
-  border-color: #fecaca;
-}
-
-.manual-btn-edit:active   { background: var(--primary-soft); }
-.manual-btn-delete:active { background: #fee2e2; }
-
-/* ── 削除インライン確認 ── */
-.delete-confirm {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-top: 6px;
-  padding: 6px 8px;
-  background: #fff7ed;
-  border: 1px solid #fed7aa;
-  border-radius: 6px;
-  font-size: 12px;
-}
-
-.delete-confirm-msg { flex: 1; color: #92400e; font-weight: 500; min-width: 0; }
-
-.delete-confirm-yes {
-  padding: 4px 10px;
-  background: #dc2626;
-  color: white;
-  border: none;
-  border-radius: 5px;
-  font-size: 12px;
-  font-weight: 700;
-  cursor: pointer;
-  flex-shrink: 0;
-}
-
-.delete-confirm-no {
-  padding: 4px 10px;
-  background: #edf5f7;
-  color: #3d5a62;
-  border: none;
-  border-radius: 5px;
-  font-size: 12px;
-  font-weight: 600;
-  cursor: pointer;
   flex-shrink: 0;
 }
 </style>
