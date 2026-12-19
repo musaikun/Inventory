@@ -3,6 +3,7 @@
 // 1か所に置くのは、メッセージの処理と接続を別のファイルに分けても同じ値を見るため。
 import { reactive } from 'vue'
 import { serverNow } from '../utils/clock.js'
+import { actorId } from './useDeviceId.js'
 
 export type SyncMode = 'idle' | 'hosting' | 'joining'
 
@@ -35,6 +36,9 @@ export const state: SyncState = reactive<SyncState>({
   isSessionActive: false,
   guestsClosed:    false,
 })
+
+/** 自分の変更履歴に付く ID（ルーム参加中は DO が返した ID、それ以外は actorId()） */
+export function myRecordId(): unknown { return state.actorId || actorId() }
 
 export interface SyncConn {
   ws: WebSocket | null

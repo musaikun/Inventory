@@ -1,5 +1,5 @@
 import { computed, watch } from 'vue'
-import { state, conn, noteRev, markDisconnected, RECONNECT_DELAYS, WS_ERROR_MESSAGES } from './syncState.js'
+import { state, conn, noteRev, markDisconnected, myRecordId, RECONNECT_DELAYS, WS_ERROR_MESSAGES } from './syncState.js'
 import { deviceId, deviceName, actorId } from './useDeviceId.js'
 import { STORAGE_KEYS } from '../utils/storageKeys.js'
 import { WS_BASE as WORKER_URL } from '../utils/api.js'
@@ -14,6 +14,7 @@ import { sendIfOpen, syncConflictLock, pendingItemRequests, broadcastConfig, bro
 import { participants, messages, unreadCount, typingMap, setTyping, clearTyping, addSysMsg, updateParticipants } from './syncPresence.js'
 import { lockedIngredients, conflictCount, putConflict, addConflictIfAbsent, publishConflicts } from './syncConflicts.js'
 import { onUpdate, onRemove, onOrderUpdate, onOrderRemove, onNote, onRecountFlag, onConflictNotify, onConflictLock, onItemAddRequest, onItemAddResponse, textOf } from './syncItemMsgs.js'
+import { refreshParticipants, onParticipants, onDone, onChatMessage, onChatDeleted, onAuditEntry, onConfigUpdate, onSessionStarted, onSessionEnded, onGuestsState, onGuestsClosed, onDissolved, onError, onTyping } from './syncRoomMsgs.js'
 import { saveSession, clearSession, startHeartbeat, stopHeartbeat, clearReconnectTimer, resetClientState, resetAccountData } from './syncLifecycle.js'
 
 // 移した先から今までどおり出す（REF-001）
@@ -22,6 +23,7 @@ export { CONFLICT_WINDOW_MS, classifyIncomingUpdate, resolveOfflineItem }
 export { lockedIngredients } from './syncConflicts.js'
 export { typingMap, markMessagesRead } from './syncPresence.js'
 export { resetAccountData } from './syncLifecycle.js'
+export { myRecordId } from './syncState.js'
 export {
   pendingItemRequests, broadcastConfig, broadcastUpdate, broadcastRemove, broadcastOrderUpdate, broadcastOrderRemove, broadcastRecountFlag, broadcastNote, broadcastDone, broadcastUndone, broadcastSessionStart, setGuestsClosed, broadcastSessionEnd, broadcastMessage, broadcastMessageDelete, broadcastTyping, broadcastConflictNotify, broadcastItemAddRequest, broadcastItemAddResponse, dismissItemAddRequest, dismissConflict,
 } from './syncSend.js'
@@ -54,8 +56,6 @@ export function hasHostToken(type) {
   return !!_loadHostToken(type)
 }
 
-/** 自分の変更履歴に付く ID（ルーム参加中は DO が返した ID、それ以外は actorId()） */
-export function myRecordId() { return state.actorId || actorId() }
 
 // 参加者・チャット・入力中は composables/syncPresence.ts（REF-001）
 
@@ -116,10 +116,6 @@ function _mergeOnReconnect(serverInv, disc, discRev = null) {
     publishConflicts()
     syncConflictLock()
   }
-}
-
-function _updateParticipants(list, notify = false) {
-  updateParticipants(list, notify, () => { if (state.mode === 'hosting' && conflictCount() > 0) syncConflictLock() })
 }
 
 // 品目名を持つメッセージ。品目名が文字でないものは受けない（品目の表を文字で引く。ルームは空でなければそのまま中継する）
@@ -183,8 +179,7 @@ function _handleMessage(msg) {
 
       state.guestsClosed = !!msg.guestsClosed
       state.actorId = msg.actorId || null
-      _updateParticipants(msg.participants ?? [])
-      participants[deviceId] = { name: deviceName.value || '名前未設定', actorId: myRecordId(), isMe: true }
+      refreshParticipants(msg.participants ?? [])
 
       if (state.mode === 'joining') {
         if (msg.config?.order?.length) {
@@ -233,52 +228,27 @@ function _handleMessage(msg) {
       break
 
     case 'participants':
-      _updateParticipants(msg.list ?? [], true)  // 通知あり
-      participants[deviceId] = { name: deviceName.value || '名前未設定', actorId: myRecordId(), isMe: true }
+      onParticipants(msg)
       break
 
-    case 'done': {
-      const sysLabel = msg.isFinal
-        ? `${msg.deviceName} が棚卸を締めました ✓`
-        : `${msg.deviceName} が棚卸完了を報告しました ✓`
-      addSysMsg(sysLabel)
-      if (!msg.isFinal && msg.fromDeviceId && Object.hasOwn(participants, msg.fromDeviceId)) {  // __proto__ などで Object.prototype を書き換えない
-        participants[msg.fromDeviceId].isDone = true
-      }
-      if (msg.fromDeviceId !== deviceId) {
-        hooks.onDone?.(msg.deviceName, msg.isFinal ?? false)
-      }
+    case 'done':
+      onDone(msg)
       break
-    }
 
-    case 'message': {
-      if (!messages.some(m => m.id === msg.id)) {
-        messages.push(msg)
-        if (msg.senderId !== deviceId) unreadCount.value++
-      }
-      hooks.onMessage?.(msg)
+    case 'message':
+      onChatMessage(msg)
       break
-    }
 
-    case 'message_deleted': {
-      const i = messages.findIndex(m => m.id === msg.id)
-      if (i >= 0) messages.splice(i, 1)
+    case 'message_deleted':
+      onChatDeleted(msg)
       break
-    }
 
-    case 'audit_entry': {
-      const entry = msg.entry
-      if (entry?.id && !auditLog.some(e => e.id === entry.id)) {
-        auditLog.push(entry)
-        capAuditLog()
-        // ルームで発生した記録も D1 へ残す（DO はルームの生存期間しか持たない）。
-        hooks.onAuditEntry?.(entry)
-      }
+    case 'audit_entry':
+      onAuditEntry(msg)
       break
-    }
 
     case 'config_update':
-      hooks.onConfigReceived?.(msg)
+      onConfigUpdate(msg)
       break
 
     case 'note':
@@ -289,77 +259,32 @@ function _handleMessage(msg) {
       onRecountFlag(msg)
       break
 
-    case 'session_started': {
-      const prevSessionId   = state.sessionId
-      const isNewSession    = !!(msg.sessionId && msg.sessionId !== prevSessionId)
-      noteRev(msg.rev)
-      state.sessionId       = msg.sessionId ?? null
-      state.isSessionActive = true
-      if (isNewSession) {
-        for (const id of Object.keys(participants)) {
-          if (participants[id]) participants[id].isDone = false
-        }
-      }
-      // 発注数のスナップショットを反映（新規・再開いずれも）。
-      if (msg.orders && typeof msg.orders === 'object') {
-        hooks.onOrdersSnapshot?.(msg.orders)
-      }
-      // セッションIDが変わった（新規セッション）かつゲスト接続中: 完全な状態同期を行う
-      // 在庫・フラグ・品目リストをすべて session_started スナップショットで上書き
-      if (isNewSession && state.mode === 'joining') {
-        hooks.onNewSessionStarted?.()
-        break
-      }
-      addSysMsg(isNewSession
-        ? 'セッションが開始されました。参加者を招待してください。'
-        : 'まとめ役が再接続しました。')
+    case 'session_started':
+      onSessionStarted(msg)
       break
-    }
 
     case 'session_ended':
-      state.isSessionActive = false
-      addSysMsg(msg.status === 'completed' ? '棚卸セッションが完了しました ✓' : 'セッションが中断されました')
-      hooks.onSessionEnded?.(msg.status, msg.sessionId, msg.itemCount)
+      onSessionEnded(msg)
       break
 
     case 'guests_state':
-      state.guestsClosed = !!msg.closed
+      onGuestsState(msg)
       break
 
-    // ゲスト: まとめ役が受付を止めた。ルームから外れる（再接続しない）
-    case 'guests_closed': {
-      if (state.mode !== 'joining') break
-      state.mode     = 'idle'
-      state.roomCode = null
-      if (conn.ws) { try { conn.ws.close(1000, 'Guests closed') } catch (_) {} ; conn.ws = null }
-      resetClientState()
-      hooks.onGuestLeave?.('guests_closed')
+    case 'guests_closed':
+      onGuestsClosed()
       break
-    }
 
     case 'dissolved':
-      addSysMsg('招待が終わりました')
-      conn.ws = null
-      resetClientState()
-      hooks.onDissolved?.()
+      onDissolved()
       break
 
     case 'error':
-      if (msg.code === 'name_taken' && msg.context === 'rename') {
-        conn.skipRename = true
-        hooks.onNameTaken?.(conn.prevDeviceName)
-      } else if (msg.code === 'session_not_active') {
-        state.error    = WS_ERROR_MESSAGES.session_not_active
-        state.mode     = 'idle'
-        state.roomCode = null
-      }
+      onError(msg)
       break
 
     case 'typing':
-      if (msg.deviceId && msg.deviceId !== deviceId) {
-        if (msg.active) setTyping(msg.ingredient, msg.deviceId, msg.deviceName ?? '')
-        else            clearTyping(msg.ingredient, msg.deviceId)
-      }
+      onTyping(msg)
       break
 
     case 'conflict_notify':
