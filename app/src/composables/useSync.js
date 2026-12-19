@@ -13,6 +13,7 @@ import { hooks } from './syncHooks.js'
 import { sendIfOpen, syncConflictLock, pendingItemRequests, broadcastConfig, broadcastUpdate, broadcastRemove, broadcastOrderUpdate, broadcastOrderRemove, broadcastRecountFlag, broadcastNote, broadcastDone, broadcastUndone, broadcastSessionStart, setGuestsClosed, broadcastSessionEnd, broadcastMessage, broadcastMessageDelete, broadcastTyping, broadcastConflictNotify, broadcastItemAddRequest, broadcastItemAddResponse, dismissItemAddRequest, dismissConflict } from './syncSend.js'
 import { participants, messages, unreadCount, typingMap, setTyping, clearTyping, addSysMsg, updateParticipants } from './syncPresence.js'
 import { lockedIngredients, conflictCount, putConflict, addConflictIfAbsent, publishConflicts } from './syncConflicts.js'
+import { onUpdate, onRemove, onOrderUpdate, onOrderRemove, onNote, onRecountFlag, onConflictNotify, onConflictLock, onItemAddRequest, onItemAddResponse, textOf } from './syncItemMsgs.js'
 import { saveSession, clearSession, startHeartbeat, stopHeartbeat, clearReconnectTimer, resetClientState, resetAccountData } from './syncLifecycle.js'
 
 // 移した先から今までどおり出す（REF-001）
@@ -76,9 +77,6 @@ export function setExpectedSessionId(id)         { conn.expectedSessionId   = id
 
 // ── 送信 API は composables/syncSend.ts（REF-001） ─────────────────────────────
 
-// ルームへ送り返す名前・単位は文字だけ（RoomClientMsg の conflict_notify。文字でなければ空）
-const _text = v => (typeof v === 'string' ? v : '')
-
 // 再接続時のオフライン分岐マージ（ホスト・ゲスト共通）。品目ごとに updatedAt で解決し、
 // 「自分だけ変更」は再送信、「相手だけ変更」はサーバー値を適用、
 // 「両方が変更して値が違う」は競合として扱う。
@@ -103,7 +101,7 @@ function _mergeOnReconnect(serverInv, disc, discRev = null) {
           lockedIngredients.add(name)
           // fromName は**この端末（ゲスト自身）**の名前。ホストは「相手: fromName が入れた guestQty」と出す。
           // 以前は server.enteredBy（相手側の値を入れた人）を送り、ホストのカードが「オーナー: 4」と取り違えていた（2026-11-27）
-          broadcastConflictNotify(name, _text(local.enteredBy) || deviceName.value || '', local.qty, _text(local.unit), server.qty, _text(server.unit))
+          broadcastConflictNotify(name, textOf(local.enteredBy) || deviceName.value || '', local.qty, textOf(local.unit), server.qty, textOf(server.unit))
         }
         break
       case 'local':
@@ -215,48 +213,7 @@ function _handleMessage(msg) {
     }
 
     case 'update':
-      noteRev(msg.rev)
-      if (msg.fromDeviceId !== deviceId) {
-        const currentInv = hooks.getInventory?.()
-        const local = currentInv?.[msg.ingredient]
-        if (local && state.mode !== 'hosting' && lockedIngredients.has(msg.ingredient)) {
-          // ゲスト: 競合中（ホストの解決待ち）の品目に届いた値は、ホストが選んだ解決。新しい競合にせず当てる。
-          // 競合中の品目は他の端末からは変えられない（App で止めている）ので、届くのはホストの解決だけ。
-          // 以前は自分の入力から3秒以内（CONFLICT_WINDOW_MS）に解決が届くと、もう一度競合として通知し、
-          // ゲストは古い値のまま・ホストには同じカードが出直していた（2026-11-27 E2E で発見）。
-          hooks.onRemoteUpdate?.(msg.ingredient, msg.qty, msg.unit ?? '', msg.enteredBy ?? '')
-          hooks.onItemUpdate?.(msg.ingredient, msg.qty, msg.unit ?? '', msg.enteredBy ?? '')
-        } else if (local) {
-          // localEntry フラグが無い値（リモート同期で入った値）は競合対象にしない
-          if (classifyIncomingUpdate(local) === 'conflict') {
-            if (state.mode === 'hosting') {
-              // ホスト: 自分が競合を検知 → キューに積む（既存エントリは上書き）
-              putConflict({ ingredient: msg.ingredient, remoteQty: msg.qty, remoteUnit: msg.unit ?? '', remoteBy: msg.enteredBy ?? '', local })
-              publishConflicts()
-              syncConflictLock()
-              hooks.onConflictNotify?.(msg.ingredient, msg.enteredBy ?? '')
-            } else {
-              // ゲスト: ローカルキューには積まずホストへ通知（qty付き）
-              // ホストからの conflict_lock を待たず即座にロックして変更を阻止
-              lockedIngredients.add(msg.ingredient)
-              broadcastConflictNotify(msg.ingredient, _text(local.enteredBy) || deviceName.value || '', local.qty, _text(local.unit), msg.qty, _text(msg.unit))
-            }
-          } else if (local.localEntry) {
-            // 時間差あり: 自分が入れた値を相手が後から上書き → 「あなた: …」のトースト、リモート値を適用
-            hooks.onConflict?.(msg.ingredient, msg.qty, msg.unit ?? '', msg.enteredBy ?? '', local)
-            hooks.onItemUpdate?.(msg.ingredient, msg.qty, msg.unit ?? '', msg.enteredBy ?? '')
-          } else {
-            // 他の人が入れた値（同期で届いた値）が直っただけ。自分は入れていないので「あなた: …」とは出さない
-            //（2026-11-30 実機: 見ていただけのホストに「（あなた: 4ﾎﾝ）」と出た）
-            hooks.onRemoteUpdate?.(msg.ingredient, msg.qty, msg.unit ?? '', msg.enteredBy ?? '')
-            hooks.onItemUpdate?.(msg.ingredient, msg.qty, msg.unit ?? '', msg.enteredBy ?? '')
-          }
-        } else {
-          // 自分が未入力の品目: 通常更新
-          hooks.onRemoteUpdate?.(msg.ingredient, msg.qty, msg.unit ?? '', msg.enteredBy ?? '')
-          hooks.onItemUpdate?.(msg.ingredient, msg.qty, msg.unit ?? '', msg.enteredBy ?? '')
-        }
-      }
+      onUpdate(msg)
       break
 
     case 'rev':
@@ -264,23 +221,15 @@ function _handleMessage(msg) {
       break
 
     case 'remove':
-      noteRev(msg.rev)
-      if (msg.fromDeviceId !== deviceId) {
-        hooks.onRemoteUpdate?.(msg.ingredient, null, '', msg.enteredBy ?? '')
-        hooks.onItemRemove?.(msg.ingredient)
-      }
+      onRemove(msg)
       break
 
     case 'order_update':
-      if (msg.fromDeviceId !== deviceId) {
-        hooks.onOrderUpdate?.(msg.ingredient, msg.orderQty, msg.unit ?? '', msg.lot ?? 1, msg.enteredBy ?? '')
-      }
+      onOrderUpdate(msg)
       break
 
     case 'order_remove':
-      if (msg.fromDeviceId !== deviceId) {
-        hooks.onOrderRemove?.(msg.ingredient)
-      }
+      onOrderRemove(msg)
       break
 
     case 'participants':
@@ -333,13 +282,11 @@ function _handleMessage(msg) {
       break
 
     case 'note':
-      if (msg.fromDeviceId !== deviceId) hooks.onNote?.(msg.ingredient, msg.text ?? '', msg.by ?? '', msg.at)
+      onNote(msg)
       break
 
     case 'recount_flag':
-      if (msg.fromDeviceId !== deviceId) {
-        hooks.onRecountFlag?.(msg.ingredient, msg.on, msg.enteredBy ?? '', msg.at)
-      }
+      onRecountFlag(msg)
       break
 
     case 'session_started': {
@@ -416,48 +363,19 @@ function _handleMessage(msg) {
       break
 
     case 'conflict_notify':
-      if (state.mode === 'hosting') {
-        // ゲストから届いた競合通知 — ホストのキューにまだ無ければ追加
-        const added = addConflictIfAbsent({
-          ingredient: msg.ingredient,
-          remoteQty:  msg.guestQty ?? 0,
-          remoteUnit: msg.guestUnit ?? '',
-          remoteBy:   msg.fromName ?? '',
-          local: { qty: msg.hostQty ?? 0, unit: msg.hostUnit ?? '' },
-        })
-        if (added) {
-          publishConflicts()
-          syncConflictLock()
-        }
-      }
-      hooks.onConflictNotify?.(msg.ingredient, msg.fromName ?? '')
+      onConflictNotify(msg)
       break
 
     case 'conflict_lock':
-      lockedIngredients.clear()
-      for (const ing of (Array.isArray(msg.ingredients) ? msg.ingredients : [])) {
-        if (typeof ing === 'string') lockedIngredients.add(ing)
-      }
+      onConflictLock(msg)
       break
 
-    case 'item_add_request': {
-      // Host receives approval request from a guest (routed by DO)
-      const req = {
-        requestId:      msg.requestId ?? '',
-        name:           msg.name ?? '',
-        unit:           msg.unit ?? '',
-        code:           msg.code ?? '',
-        fromDeviceName: msg.fromDeviceName ?? '',
-        fromDeviceId:   msg.fromDeviceId ?? '',
-      }
-      pendingItemRequests.push(req)
-      hooks.onItemAddRequest?.(req)
+    case 'item_add_request':
+      onItemAddRequest(msg)
       break
-    }
 
     case 'item_add_response':
-      // Guest receives approval/rejection from host
-      hooks.onItemAddResponse?.(msg.requestId ?? '', !!msg.approved, msg.name ?? '', msg.reason ?? '')
+      onItemAddResponse(msg)
       break
 
     case 'pong':
