@@ -33,7 +33,7 @@ covers:
   - app/src/composables/aiMenu.ts
   - app/src/components/AiMenuPage.vue
   - worker/migrations/0054_ai_keys.sql
-reviewed: 2026-12-16
+reviewed: 2026-12-19
 ---
 
 # AI の入口（MCP）
