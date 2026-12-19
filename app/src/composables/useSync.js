@@ -1,9 +1,9 @@
 import { reactive, computed, watch } from 'vue'
+import { state, conn, noteRev, markDisconnected, RECONNECT_DELAYS, WS_ERROR_MESSAGES } from './syncState.js'
 import { deviceId, deviceName, actorId } from './useDeviceId.js'
 import { STORAGE_KEYS } from '../utils/storageKeys.js'
 import { WS_BASE as WORKER_URL } from '../utils/api.js'
 import { shopCode } from './useStore.js'
-import { serverNow } from '../utils/clock.js'
 import { sendRoomClientMsg, parseMsg } from '../../../shared/wsMessage.js'
 import { isRoomServerMsg } from './syncInbound.js'
 import { loadHostToken, saveHostToken, clearHostTokenOf, typeQuery, dissolveRoomRemote, fetchRoomStatus, fetchRoomResult } from './syncRoomApi.js'
@@ -46,27 +46,13 @@ function _typeQuery(type) { return typeQuery(_rt(type)) }
  * 作る**場合を検出できない（`SyncModal` は `begin()` を呼ばないので世代が変わらない）。
  * 旧ルームのタイマーが、新ルームで使用中のセッション・在庫を消せてしまう。
  */
-let _connectGeneration = 0
-export function captureSyncConnection() { return { gen: _connectGeneration } }
+export function captureSyncConnection() { return { gen: conn.connectGeneration } }
 export function isSyncConnectionStale(token) {
-  return !token || token.gen !== _connectGeneration
+  return !token || token.gen !== conn.connectGeneration
 }
 export function hasHostToken(type) {
   return !!_loadHostToken(type)
 }
-
-// ── モジュールスコープ シングルトン ───────────────────────────────────────────
-const state = reactive({
-  mode:            'idle',
-  roomCode:        null,
-  roomType:        'stock', // 'stock'=棚卸 / 'order'=発注（同一shopCodeでも別DO）
-  isConnected:     false,
-  error:           null,
-  sessionId:       null,   // 現在のセッションID（D1）
-  actorId:         null,   // このルームで自分の履歴に付く ID（DO が決める。ログインしていないゲストは名前で寄せた ID）
-  isSessionActive: false,  // DO側のセッションアクティブフラグ
-  guestsClosed:    false,  // まとめ役がゲストの受付を止めている（店のスタッフは入れる・2026-12-08）
-})
 
 /** 自分の変更履歴に付く ID（ルーム参加中は DO が返した ID、それ以外は actorId()） */
 export function myRecordId() { return state.actorId || actorId() }
@@ -76,50 +62,12 @@ export const pendingItemRequests  = reactive([])  // ホスト側: ゲストか�
 // ホスト側: ゲストからの**非表示**申請キュー。追加申請と別に持つ（承認したときの動作が逆で、
 // 1つのキューに混ぜると承認ボタンがどちらの意味か画面から読めなくなる）。
 
-let _ws              = null
-// WebSocket は onopen まで `_ws` に入らない。CONNECTING中のsocketも追跡しないと、
-// 解散・退出・account resetがそれを閉じられず、後から旧ルームへjoinできてしまう。
-let _connectingWs    = null
-let _reconnectTimer  = null
-let _heartbeatTimer  = null
-let _reconnectCount  = 0
-let _disconnectedAt  = 0   // 切断時刻（再接続の判定・タイマー用。端末の時計）
-// 再接続時のマージ（SYNC-005）。在庫の updatedAt はずれを直した時刻（serverNow）なので、切れた時刻も同じ時計で持つ。
-// 以前は端末の Date.now() と比べていて、端末の時計が進んでいるとオフラインの入力が「変えていない」扱いで消えた
-let _discAt   = 0
-// ルームの在庫の版。最後に見た版（joined・update・remove・rev で進む）と、切れたときの版。
-// 切れている間に誰かが変えたかは、時計ではなくこの版で判断する。null = 分からない（再読み込み直後・古い Worker）
-let _lastRev  = 0
-let _discRev  = null
-function _noteRev(rev) { if (Number.isFinite(rev) && rev > _lastRev) _lastRev = rev }
-/** 切れた。最初に切れた時点を、つながり直すまで保つ。knowRev=false は版を覚えていない（再読み込み） */
-function _markDisconnected(knowRev = true) {
-  if (_disconnectedAt !== 0) return
-  _disconnectedAt = Date.now()
-  _discAt  = serverNow()
-  _discRev = knowRev ? _lastRev : null
-}
-let _joinSessionId   = null  // ゲスト参加時に提示する招待リンクのセッションID（鍵）
-const RECONNECT_DELAYS = [1500, 3000, 6000, 12000, 30000]
-
-// DO から届くエラーコード → ユーザー向けメッセージ（接続時・接続中で共用）
-const WS_ERROR_MESSAGES = {
-  room_not_found:     'この招待は終わっています',
-  session_not_active: 'まとめ役がまだセッションを開始していません。まとめ役が招待するまでお待ちください。',
-  room_full:          '満員です（上限20名）',
-  name_taken:         'この端末名はこの招待の中で使用されています。設定から別の名前に変更してください。',
-  auth_failed:        'まとめ役の確認に失敗しました。この端末はまとめ役の権限がありません。',
-  invalid_link:       'この招待リンクは無効です。最新の招待リンク／QRをまとめ役から受け取ってください。',
-  guests_closed:      'まとめ役が招待の受付を止めています。まとめ役に再開してもらってください。',
-}
-
 // ── deviceName 変更を即時反映 ─────────────────────────────────────────────────
-let _prevDeviceName = deviceName.value
-let _skipRename = false
+conn.prevDeviceName = deviceName.value
 
 watch(deviceName, (newName, oldName) => {
-  if (_skipRename) { _skipRename = false; return }
-  _prevDeviceName = oldName ?? ''
+  if (conn.skipRename) { conn.skipRename = false; return }
+  conn.prevDeviceName = oldName ?? ''
   const name = newName || '名前未設定'
   if (participants[deviceId]) {
     participants[deviceId].name = name
@@ -128,8 +76,7 @@ watch(deviceName, (newName, oldName) => {
 })
 
 // ── コールバック（登録の口は composables/syncHooks.ts・REF-001） ──────────────────────
-let _expectedSessionId   = null  // _reconnectToRoom が設定する期待セッションID
-export function setExpectedSessionId(id)         { _expectedSessionId   = id }
+export function setExpectedSessionId(id)         { conn.expectedSessionId   = id }
 
 // ── 送信 API ──────────────────────────────────────────────────────────────────
 export function broadcastConfig(cfg) {
@@ -138,7 +85,7 @@ export function broadcastConfig(cfg) {
 
 // 開いていれば送る。閉じていれば何もしない（送る形は shared/wsMessage.ts の RoomClientMsg）
 function _sendIfOpen(msg) {
-  if (_ws?.readyState === WebSocket.OPEN) sendRoomClientMsg(_ws, msg)
+  if (conn.ws?.readyState === WebSocket.OPEN) sendRoomClientMsg(conn.ws, msg)
 }
 
 export function broadcastUpdate(ingredient, qty, unit, enteredBy = '', isAdd = false) {
@@ -176,7 +123,7 @@ export function broadcastUndone() {
 }
 
 export function broadcastSessionStart(sessionId) {
-  if (_ws?.readyState !== WebSocket.OPEN) return
+  if (conn.ws?.readyState !== WebSocket.OPEN) return
   state.sessionId       = sessionId
   state.isSessionActive = true
   // 現在のローカル在庫＋品目リストをまとめて送り、DO側で原子的に保存させる
@@ -186,13 +133,13 @@ export function broadcastSessionStart(sessionId) {
   const flags  = hooks.getRecountFlags?.() ?? {}
   const orders = hooks.getOrders?.() ?? {}
   const notes  = hooks.getNotes?.() ?? {}
-  sendRoomClientMsg(_ws, { type: 'session_start', sessionId, inventory: inv, config: cfg, recountFlags: flags, orders, notes })
+  sendRoomClientMsg(conn.ws, { type: 'session_start', sessionId, inventory: inv, config: cfg, recountFlags: flags, orders, notes })
 }
 
 /** ゲストの受付を止める（true）／再開する（false）。ホストだけが送れる（DO も確かめる） */
 export function setGuestsClosed(closed) {
-  if (_ws?.readyState !== WebSocket.OPEN) return false
-  sendRoomClientMsg(_ws, { type: 'guests_closed', closed: !!closed })
+  if (conn.ws?.readyState !== WebSocket.OPEN) return false
+  sendRoomClientMsg(conn.ws, { type: 'guests_closed', closed: !!closed })
   return true
 }
 
@@ -284,15 +231,15 @@ function _mergeOnReconnect(serverInv, disc, discRev = null) {
 // ── 内部ヘルパー ──────────────────────────────────────────────────────────────
 function _startHeartbeat() {
   _stopHeartbeat()
-  _heartbeatTimer = setInterval(() => _sendIfOpen({ type: 'ping' }), 25000)
+  conn.heartbeatTimer = setInterval(() => _sendIfOpen({ type: 'ping' }), 25000)
 }
 
 function _stopHeartbeat() {
-  if (_heartbeatTimer) { clearInterval(_heartbeatTimer); _heartbeatTimer = null }
+  if (conn.heartbeatTimer) { clearInterval(conn.heartbeatTimer); conn.heartbeatTimer = null }
 }
 
 function _clearReconnectTimer() {
-  if (_reconnectTimer) { clearTimeout(_reconnectTimer); _reconnectTimer = null }
+  if (conn.reconnectTimer) { clearTimeout(conn.reconnectTimer); conn.reconnectTimer = null }
 }
 
 function _updateParticipants(list, notify = false) {
@@ -303,8 +250,8 @@ function _resetClientState() {
   _clearReconnectTimer()
   _stopHeartbeat()
   _clearSession()
-  _disconnectedAt       = 0
-  _discAt = 0; _discRev = null; _lastRev = 0
+  conn.disconnectedAt       = 0
+  conn.discAt = 0; conn.discRev = null; conn.lastRev = 0
   state.mode            = 'idle'
   state.roomCode        = null
   state.roomType        = 'stock'
@@ -318,8 +265,8 @@ function _resetClientState() {
   auditLog.splice(0, auditLog.length)
   pendingItemRequests.splice(0, pendingItemRequests.length)
   clearConflicts()
-  _joinSessionId = null
-  _expectedSessionId = null
+  conn.joinSessionId = null
+  conn.expectedSessionId = null
 }
 
 // アカウント削除・切替時の強制切断。再接続timerと旧店舗の同期データを残さない。
@@ -327,14 +274,14 @@ function _resetClientState() {
 export function resetAccountData() {
   state.mode = 'idle'
   state.roomCode = null
-  if (_connectingWs) {
-    const pending = _connectingWs
+  if (conn.connectingWs) {
+    const pending = conn.connectingWs
     try { pending.close(1000, 'Account reset') } catch (_) {}
-    if (_connectingWs === pending) _connectingWs = null
+    if (conn.connectingWs === pending) conn.connectingWs = null
   }
-  if (_ws) {
-    try { _ws.close(1000, 'Account reset') } catch (_) {}
-    _ws = null
+  if (conn.ws) {
+    try { conn.ws.close(1000, 'Account reset') } catch (_) {}
+    conn.ws = null
   }
   _resetClientState()
 }
@@ -345,8 +292,8 @@ function _handleMessage(msg) {
     case 'joined': {
       const serverInv = msg.inventory ?? {}
 
-      // 切断からの復帰（ホスト・ゲスト共通）。初回接続は _disconnectedAt === 0。
-      const reconnecting = _disconnectedAt > 0
+      // 切断からの復帰（ホスト・ゲスト共通）。初回接続は conn.disconnectedAt === 0。
+      const reconnecting = conn.disconnectedAt > 0
 
       // 初回参加のゲストのみローカルを破棄してホスト状態を採用する。
       // 再接続ではオフライン中の入力を _mergeOnReconnect で保全するため破棄しない。
@@ -354,18 +301,18 @@ function _handleMessage(msg) {
         hooks.onClearInventory?.()
       }
 
-      // ホスト新規接続（_disconnectedAt=0）の場合、DO在庫を適用するのは
+      // ホスト新規接続（conn.disconnectedAt=0）の場合、DO在庫を適用するのは
       // _reconnectToRoom が「同一セッション」と判断して設定した期待IDと一致する時のみ。
       // 新規セッション作成・別セッション復帰では DO の旧在庫をスキップし、
       // ローカル在庫（ホストが入力済みのデータ）を正とする。
       const skipInventory = state.mode === 'hosting'
-        && _disconnectedAt === 0
-        && (!_expectedSessionId || msg.sessionId !== _expectedSessionId)
-      _expectedSessionId = null
+        && conn.disconnectedAt === 0
+        && (!conn.expectedSessionId || msg.sessionId !== conn.expectedSessionId)
+      conn.expectedSessionId = null
 
       if (reconnecting) {
         // オフライン中の分岐を品目ごとに解決（消失・分岐・再送レースを防ぐ）。相手の変更は版、自分の変更は時刻で見る
-        _mergeOnReconnect(serverInv, _discAt, _discRev)
+        _mergeOnReconnect(serverInv, conn.discAt, conn.discRev)
       } else if (!skipInventory) {
         for (const [ingredient, entry] of Object.entries(serverInv)) {
           hooks.onItemUpdate?.(ingredient, entry.qty, entry.unit ?? '', entry.enteredBy ?? '', entry.updatedAt)
@@ -390,9 +337,9 @@ function _handleMessage(msg) {
         }
       }
 
-      _disconnectedAt = 0
-      _discAt = 0; _discRev = null
-      _lastRev = Number.isFinite(msg.rev) ? msg.rev : 0   // joined は全体を渡すので、ここからの版
+      conn.disconnectedAt = 0
+      conn.discAt = 0; conn.discRev = null
+      conn.lastRev = Number.isFinite(msg.rev) ? msg.rev : 0   // joined は全体を渡すので、ここからの版
 
       state.guestsClosed = !!msg.guestsClosed
       state.actorId = msg.actorId || null
@@ -426,7 +373,7 @@ function _handleMessage(msg) {
     }
 
     case 'update':
-      _noteRev(msg.rev)
+      noteRev(msg.rev)
       if (msg.fromDeviceId !== deviceId) {
         const currentInv = hooks.getInventory?.()
         const local = currentInv?.[msg.ingredient]
@@ -471,11 +418,11 @@ function _handleMessage(msg) {
       break
 
     case 'rev':
-      _noteRev(msg.rev)
+      noteRev(msg.rev)
       break
 
     case 'remove':
-      _noteRev(msg.rev)
+      noteRev(msg.rev)
       if (msg.fromDeviceId !== deviceId) {
         hooks.onRemoteUpdate?.(msg.ingredient, null, '', msg.enteredBy ?? '')
         hooks.onItemRemove?.(msg.ingredient)
@@ -556,7 +503,7 @@ function _handleMessage(msg) {
     case 'session_started': {
       const prevSessionId   = state.sessionId
       const isNewSession    = !!(msg.sessionId && msg.sessionId !== prevSessionId)
-      _noteRev(msg.rev)
+      noteRev(msg.rev)
       state.sessionId       = msg.sessionId ?? null
       state.isSessionActive = true
       if (isNewSession) {
@@ -595,7 +542,7 @@ function _handleMessage(msg) {
       if (state.mode !== 'joining') break
       state.mode     = 'idle'
       state.roomCode = null
-      if (_ws) { try { _ws.close(1000, 'Guests closed') } catch (_) {} ; _ws = null }
+      if (conn.ws) { try { conn.ws.close(1000, 'Guests closed') } catch (_) {} ; conn.ws = null }
       _resetClientState()
       hooks.onGuestLeave?.('guests_closed')
       break
@@ -603,15 +550,15 @@ function _handleMessage(msg) {
 
     case 'dissolved':
       addSysMsg('招待が終わりました')
-      _ws = null
+      conn.ws = null
       _resetClientState()
       hooks.onDissolved?.()
       break
 
     case 'error':
       if (msg.code === 'name_taken' && msg.context === 'rename') {
-        _skipRename = true
-        hooks.onNameTaken?.(_prevDeviceName)
+        conn.skipRename = true
+        hooks.onNameTaken?.(conn.prevDeviceName)
       } else if (msg.code === 'session_not_active') {
         state.error    = WS_ERROR_MESSAGES.session_not_active
         state.mode     = 'idle'
@@ -675,7 +622,7 @@ function _handleMessage(msg) {
 }
 
 function _connect(code) {
-  const connection = ++_connectGeneration   // 新しい接続。解散通知の遅延処理を失効させる
+  const connection = ++conn.connectGeneration   // 新しい接続。解散通知の遅延処理を失効させる
   if (!WORKER_URL) {
     state.error = 'サーバーURLが未設定です（.env の VITE_SYNC_WORKER_URL を確認）'
     state.mode  = 'idle'
@@ -684,18 +631,18 @@ function _connect(code) {
 
   // 既存WSが残っていたら先に閉じる（古いoncloseが_ws=nullにしてループを起こすのを防ぐ）
   // ハンドラを外してから閉じる: 意図的なクローズが onclose を発火させ、
-  // _ws===null を素通りして再接続タイマーを無限にスケジュールする増殖ループを防ぐ。
+  // conn.ws===null を素通りして再接続タイマーを無限にスケジュールする増殖ループを防ぐ。
   _clearReconnectTimer()
   // 前の接続試行がまだopenしていなくても失効させる。各handlerは接続世代を
   // 確認するため、close後に旧Promiseがrejectしても現在のstateを変更しない。
-  if (_connectingWs) {
-    const stale = _connectingWs
-    _connectingWs = null
+  if (conn.connectingWs) {
+    const stale = conn.connectingWs
+    conn.connectingWs = null
     try { stale.close(1000, 'reconnect') } catch (_) {}
   }
-  if (_ws) {
-    const stale = _ws
-    _ws = null
+  if (conn.ws) {
+    const stale = conn.ws
+    conn.ws = null
     stale.onopen = stale.onmessage = stale.onerror = stale.onclose = null
     try { stale.close(1000, 'reconnect') } catch (_) {}
   }
@@ -706,9 +653,9 @@ function _connect(code) {
     let hostFallbackTimer = null
 
     const ws    = new WebSocket(`${WORKER_URL}/room/${code}/ws${_typeQuery()}`)
-    _connectingWs = ws
+    conn.connectingWs = ws
     const forgetConnecting = () => {
-      if (_connectingWs === ws) _connectingWs = null
+      if (conn.connectingWs === ws) conn.connectingWs = null
     }
     const timer = setTimeout(() => {
       if (!settled) {
@@ -723,14 +670,14 @@ function _connect(code) {
       clearTimeout(timer)
       // closeとopenが同じevent loopで競合しても、退出済み・置換済みのsocketを
       // 現役へ昇格させない。CONNECTING socketを閉じた後の遅延onopen対策。
-      if (connection !== _connectGeneration || _connectingWs !== ws || state.mode === 'idle') {
+      if (connection !== conn.connectGeneration || conn.connectingWs !== ws || state.mode === 'idle') {
         if (!settled) { settled = true; reject(new Error('接続が切り替わりました')) }
         try { ws.close(1000, 'stale connection') } catch (_) {}
         return
       }
       forgetConnecting()
-      _ws             = ws
-      _reconnectCount = 0
+      conn.ws             = ws
+      conn.reconnectCount = 0
       state.isConnected = true
       state.error       = null
       _saveSession()
@@ -745,7 +692,7 @@ function _connect(code) {
         // DO 側で照合し、店舗コードを知るだけの第三者による乗っ取りを防ぐ。
         ...(isHostMode
           ? { hostToken: _loadHostToken(), authToken: localStorage.getItem(STORAGE_KEYS.authToken) || '' }
-          : { joinSessionId: _joinSessionId || '' }),
+          : { joinSessionId: conn.joinSessionId || '' }),
       })
 
       if (isHostMode) {
@@ -760,7 +707,7 @@ function _connect(code) {
     }
 
     ws.onmessage = (e) => {
-      if (connection !== _connectGeneration || _ws !== ws || state.mode === 'idle') return
+      if (connection !== conn.connectGeneration || conn.ws !== ws || state.mode === 'idle') return
       try {
         const data = parseMsg(e.data); if (!isRoomServerMsg(data)) return   // 知っている種類だけ（syncInbound.ts。知らないものは今も何もしない）
         if (!settled) {
@@ -787,16 +734,16 @@ function _connect(code) {
     }
 
     ws.onerror = () => {
-      const isCurrent = connection === _connectGeneration
-        && (_connectingWs === ws || _ws === ws)
+      const isCurrent = connection === conn.connectGeneration
+        && (conn.connectingWs === ws || conn.ws === ws)
       if (!isCurrent) return  // 旧WSのエラーは無視
       clearTimeout(timer)
       if (hostFallbackTimer) { clearTimeout(hostFallbackTimer); hostFallbackTimer = null }
       if (!settled && !state.isConnected) {
         settled = true
-        // 自動再接続サイクル中（_disconnectedAt > 0）は mode を idle にしない。
+        // 自動再接続サイクル中（conn.disconnectedAt > 0）は mode を idle にしない。
         // onclose が続けて発火して次の再接続タイマーをスケジュールできるよう mode を維持する。
-        if (_disconnectedAt === 0) {
+        if (conn.disconnectedAt === 0) {
           state.error = 'サーバーへの接続に失敗しました'
           state.mode  = 'idle'
           state.roomCode = null
@@ -806,8 +753,8 @@ function _connect(code) {
     }
 
     ws.onclose = () => {
-      const isCurrent = connection === _connectGeneration
-        && (_connectingWs === ws || _ws === ws)
+      const isCurrent = connection === conn.connectGeneration
+        && (conn.connectingWs === ws || conn.ws === ws)
       // 自分が現役の接続試行でない場合は、旧Promiseだけを決着させて
       // 現在のroom/state/reconnect timerへは触れない。
       if (!isCurrent) {
@@ -817,7 +764,7 @@ function _connect(code) {
         return
       }
       forgetConnecting()
-      if (_ws === ws) _ws = null
+      if (conn.ws === ws) conn.ws = null
       _stopHeartbeat()
       state.isConnected = false
 
@@ -833,11 +780,11 @@ function _connect(code) {
       // **最初に切れた時刻を、つながり直すまで保つ**（joined で 0 に戻る）。再接続の失敗のたびに「今」へ
       // 上書きすると、それより前にオフラインで入れた数が「手元で変えていない」と判定され、サーバーの古い値で
       // 上書きされて黙って消えていた（2026-11-25 E2E reconnect.spec.js で発見）。
-      _markDisconnected()
+      markDisconnected()
 
-      if (_reconnectCount < RECONNECT_DELAYS.length) {
-        const delay = RECONNECT_DELAYS[_reconnectCount++]
-        _reconnectTimer = setTimeout(() => {
+      if (conn.reconnectCount < RECONNECT_DELAYS.length) {
+        const delay = RECONNECT_DELAYS[conn.reconnectCount++]
+        conn.reconnectTimer = setTimeout(() => {
           if (state.mode !== 'idle') _connect(code).catch(() => {})
         }, delay)
       } else {
@@ -852,10 +799,10 @@ if (typeof document !== 'undefined') {
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState !== 'visible') return
     if (state.mode === 'idle' || !state.roomCode) return
-    if (_ws?.readyState === WebSocket.OPEN) return
+    if (conn.ws?.readyState === WebSocket.OPEN) return
     _clearReconnectTimer()
-    _reconnectCount = 0
-    _markDisconnected()  // 再接続扱いにして onerror で idle 落ちしないよう
+    conn.reconnectCount = 0
+    markDisconnected()  // 再接続扱いにして onerror で idle 落ちしないよう
     _connect(state.roomCode).catch(() => {})
   })
 }
@@ -885,7 +832,7 @@ export function restoreSession() {
     state.roomCode  = saved.roomCode
     state.roomType  = saved.roomType === 'order' ? 'order' : 'stock'
     state.mode      = saved.mode
-    _markDisconnected(false)  // 再接続扱い: onerror で即 idle にせず onclose の再接続チェーンに委ねる
+    markDisconnected(false)  // 再接続扱い: onerror で即 idle にせず onclose の再接続チェーンに委ねる
     _connect(saved.roomCode).catch(() => {})
   } catch (_) {}
 }
@@ -909,7 +856,7 @@ export function useSync() {
 
   async function createRoom(type = 'stock') {
     state.error     = null
-    _disconnectedAt = 0  // ユーザー操作による新規接続: 再接続サイクルをリセット
+    conn.disconnectedAt = 0  // ユーザー操作による新規接続: 再接続サイクルをリセット
     const code  = shopCode.value
     if (!code) throw new Error('店舗コードが未登録です。先に店舗を登録してください。')
     // 既に同じ種類のルームにホストとして接続済みなら再接続しない
@@ -918,12 +865,12 @@ export function useSync() {
     state.roomCode = code
     state.mode     = 'hosting'
     const connecting = _connect(code)
-    const connection = _connectGeneration
+    const connection = conn.connectGeneration
     try {
       await connecting
     } catch (e) {
       // 別の接続試行に置換された旧Promiseは、現在のroom stateを巻き戻さない。
-      if (connection === _connectGeneration) {
+      if (connection === conn.connectGeneration) {
         state.mode     = 'idle'
         state.roomCode = null
       }
@@ -934,7 +881,7 @@ export function useSync() {
 
   async function joinRoom(code, joinSessionId = null, type = 'stock') {
     state.error     = null
-    _disconnectedAt = 0  // ユーザー操作による新規接続: 再接続サイクルをリセット
+    conn.disconnectedAt = 0  // ユーザー操作による新規接続: 再接続サイクルをリセット
     const normalized = code.trim().toUpperCase().replace(/[^A-Z0-9]/g, '')
     if (normalized.length < 4 || normalized.length > 8) {
       state.error = '正しいコード形式ではありません（4〜8文字）'
@@ -943,16 +890,16 @@ export function useSync() {
     // 自分の店舗コードが入力された場合はホストとして再接続する
     const isOwnCode = !!(shopCode.value && normalized === shopCode.value.toUpperCase())
     // ゲスト参加時は招待リンクのセッションIDを鍵として保持（再接続時も使う）
-    if (!isOwnCode) _joinSessionId = joinSessionId || null
+    if (!isOwnCode) conn.joinSessionId = joinSessionId || null
     state.roomType = type === 'order' ? 'order' : 'stock'
     state.roomCode = normalized
     state.mode     = isOwnCode ? 'hosting' : 'joining'
     const connecting = _connect(normalized)
-    const connection = _connectGeneration
+    const connection = conn.connectGeneration
     try {
       await connecting
     } catch (e) {
-      if (connection === _connectGeneration) {
+      if (connection === conn.connectGeneration) {
         state.mode     = 'idle'
         state.roomCode = null
       }
@@ -968,15 +915,15 @@ export function useSync() {
     state.roomCode = null
     // onopen前のsocketも閉じる。これを残すと、leaveRoom完了後に旧ルームへ
     // joinしてhost/guest接続だけが復活する。
-    if (_connectingWs) {
-      const pending = _connectingWs
+    if (conn.connectingWs) {
+      const pending = conn.connectingWs
       try { pending.close(1000, 'User left') } catch (_) {}
-      if (_connectingWs === pending) _connectingWs = null
+      if (conn.connectingWs === pending) conn.connectingWs = null
     }
-    if (_ws?.readyState === WebSocket.OPEN) {
-      try { sendRoomClientMsg(_ws, { type: 'leave' }) } catch (_) {}
+    if (conn.ws?.readyState === WebSocket.OPEN) {
+      try { sendRoomClientMsg(conn.ws, { type: 'leave' }) } catch (_) {}
     }
-    if (_ws) { try { _ws.close(1000, 'User left') } catch (_) {} ; _ws = null }
+    if (conn.ws) { try { conn.ws.close(1000, 'User left') } catch (_) {} ; conn.ws = null }
     _resetClientState()
     if (wasGuest) hooks.onGuestLeave?.()
   }
@@ -985,7 +932,7 @@ export function useSync() {
    * ルームを解散する（ホスト）。
    *
    * **150ms 待つ間に接続先が変わりうる。** `clearHostToken()` / `leaveRoom()` は
-   * グローバルな `_ws` / `state` / `shopCode` に対して働くため、待機中に別ルーム・
+   * グローバルな `conn.ws` / `state` / `shopCode` に対して働くため、待機中に別ルーム・
    * 別店舗へつなぎ替えられていると
    *   - 新しいアカウントの host token を消す
    *   - 新しい WebSocket を close する
@@ -994,27 +941,27 @@ export function useSync() {
    * 待機前の socket・店舗・ルーム・種別を捕まえ、待機後に一致を確かめる。
    */
   async function dissolveRoom() {
-    const socket     = _ws
+    const socket     = conn.ws
     const code       = shopCode.value
     const room       = state.roomCode
     const type       = state.roomType
-    const connection = _connectGeneration
+    const connection = conn.connectGeneration
 
     if (socket?.readyState === WebSocket.OPEN) {
       try { sendRoomClientMsg(socket, { type: 'dissolve' }) } catch (_) {}
       await new Promise(r => setTimeout(r, 150))
       // **「socket が変わった」だけでは中止しない。**
       // Worker（RoomDO の dissolve）はホスト自身へ dissolved を送らず、直後に socket を
-      // 閉じる。正常な解散でも onclose が `_ws = null` にするため、`_ws !== socket` を
+      // 閉じる。正常な解散でも onclose が `conn.ws = null` にするため、`conn.ws !== socket` を
       // 中止条件にすると hosting 状態・host token・再接続タイマーが残り、
       // 解散したはずのルームを作り直してしまう。
       //
-      // 中止するのは「**新しい接続が始まった**」場合。`_ws` への代入は onopen 後なので、
-      // 同じ shop/room/type へ張り直した socket が CONNECTING の間は `_ws` が null のまま。
+      // 中止するのは「**新しい接続が始まった**」場合。`conn.ws` への代入は onopen 後なので、
+      // 同じ shop/room/type へ張り直した socket が CONNECTING の間は `conn.ws` が null のまま。
       // socket の比較だけでは検出できないため、接続世代も見る（見落とすと token を消して
       // leaveRoom した後に、接続中の socket が onopen して接続が復活する）。
-      const switched = _connectGeneration !== connection
-        || (_ws && _ws !== socket)
+      const switched = conn.connectGeneration !== connection
+        || (conn.ws && conn.ws !== socket)
         || shopCode.value !== code || state.roomCode !== room || state.roomType !== type
       if (switched) {
         console.warn('[sync] dissolveRoom: connection changed while waiting; leaving the new one intact')

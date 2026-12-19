@@ -20,7 +20,7 @@ describe('useSync の送る所', () => {
   })
   it('送る種類はどれも RoomClientMsg の種類で、RoomClientMsg の種類はどれも送る', () => {
     const calls = [...src.matchAll(/\b(?:_sendIfOpen|sendRoomClientMsg)\(/g)].length
-    const sent = [...src.matchAll(/\b(?:_sendIfOpen|sendRoomClientMsg)\((?:\s*\w+,)?\s*\{\s*type:\s*'([a-z_]+)'/g)].map(m => m[1])
+    const sent = [...src.matchAll(/\b(?:_sendIfOpen|sendRoomClientMsg)\((?:\s*[\w.]+,)?\s*\{\s*type:\s*'([a-z_]+)'/g)].map(m => m[1])
     // _sendIfOpen の定義と、その中で送り口を呼ぶ1か所は種類を書かない
     expect(sent.length).toBe(calls - 2)
     for (const t of sent) expect(isRoomClientMsgType(t), t).toBe(true)
