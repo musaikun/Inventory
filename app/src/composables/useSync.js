@@ -9,10 +9,14 @@ import { isRoomServerMsg } from './syncInbound.js'
 import { loadHostToken, saveHostToken, clearHostTokenOf, typeQuery, dissolveRoomRemote, fetchRoomStatus, fetchRoomResult } from './syncRoomApi.js'
 import { auditLog, MAX_AUDIT_ENTRIES, capAuditLog, addLocalAuditEntry, clearAuditLog, mergeAuditLog } from './syncAudit.js'
 import { CONFLICT_WINDOW_MS, classifyIncomingUpdate, resolveOfflineItem } from './syncMerge.js'
+import { hooks } from './syncHooks.js'
 
 // 移した先から今までどおり出す（REF-001）
 export { dissolveRoomRemote, fetchRoomStatus, fetchRoomResult, MAX_AUDIT_ENTRIES, addLocalAuditEntry, clearAuditLog, mergeAuditLog }
 export { CONFLICT_WINDOW_MS, classifyIncomingUpdate, resolveOfflineItem }
+export {
+  setInventoryCallbacks, setItemAddRequestCallback, setItemAddResponseCallback, setRecountFlagCallback, registerInventoryGetter, registerRecountFlagsGetter, registerNotesGetter, setNoteCallbacks, registerConfigGetter, setConfigCallback, setResetConfigCallback, setDoneCallback, setMessageCallback, setDissolvedCallback, setConflictCallback, setConflictQueueCallback, setConflictNotifyCallback, setNameTakenCallback, setParticipantJoinCallback, setParticipantLeaveCallback, setGuestLeaveCallback, setRemoteUpdateCallback, setClearInventoryCallback, setSessionEndedCallback, setNewSessionStartedCallback, setOrderCallbacks, setOrdersSnapshotCallback, registerOrdersGetter, setAuditEntryCallback,
+} from './syncHooks.js'
 
 function _saveSession() {
   if (!state.roomCode || state.mode === 'idle') return
@@ -124,74 +128,10 @@ watch(deviceName, (newName, oldName) => {
   _sendIfOpen({ type: 'rename', deviceName: name })
 })
 
-// ── コールバック ──────────────────────────────────────────────────────────────
-let _onItemUpdate     = null
-let _onItemRemove     = null
-let _onItemAddRequest  = null
-let _onItemAddResponse = null
-let _onRecountFlag    = null
-let _getInventory     = null
-let _getRecountFlags  = null
-let _getNotes         = null   // 品目の備考 { [item]: { text, by, at } }
-let _onNote           = null   // (item, text, by, at) ほかの端末で書いた備考
-let _onNotesSnapshot  = null   // (notes) 参加・再接続時のまとめ
-let _getConfig        = null
-let _onConfigReceived = null
-let _onResetConfig    = null
-let _onDone           = null
-let _onMessage        = null
-let _onDissolved      = null
-let _onConflict       = null
-let _onConflictQueue  = null   // 同時入力（3s以内）キュー: ユーザーが解決を選択
-let _onConflictNotify = null   // ホスト向け競合発生通知
-let _onNameTaken      = null
-let _onParticipantJoin  = null
-let _onParticipantLeave = null
-let _onGuestLeave       = null
-let _onRemoteUpdate     = null
-let _onClearInventory   = null
-let _onSessionEnded     = null
-let _onNewSessionStarted = null  // ゲスト参加中に新規セッションが開始された
+// ── コールバック（登録の口は composables/syncHooks.ts・REF-001） ──────────────────────
 let _expectedSessionId   = null  // _reconnectToRoom が設定する期待セッションID
-let _onOrderUpdate       = null  // 発注数のリモート更新
-let _onOrderRemove       = null  // 発注数のリモート取り消し
-let _onOrdersSnapshot    = null  // 参加/新セッション時の発注数一括同期
-let _getOrders           = null  // session_start 時に現在の発注下書きを送るための getter
-
-export function setInventoryCallbacks(onUpdate, onRemove) { _onItemUpdate = onUpdate; _onItemRemove = onRemove }
-export function setItemAddRequestCallback(fn)  { _onItemAddRequest  = fn }
-export function setItemAddResponseCallback(fn) { _onItemAddResponse = fn }
-export function setRecountFlagCallback(fn)   { _onRecountFlag = fn }
-export function registerInventoryGetter(fn)  { _getInventory = fn }
-export function registerRecountFlagsGetter(fn) { _getRecountFlags = fn }
-export function registerNotesGetter(fn)       { _getNotes = fn }
-export function setNoteCallbacks(onNote, onSnapshot) { _onNote = onNote; _onNotesSnapshot = onSnapshot }
-export function registerConfigGetter(fn)     { _getConfig = fn }
-export function setConfigCallback(fn)        { _onConfigReceived = fn }
-export function setResetConfigCallback(fn)   { _onResetConfig = fn }
-export function setDoneCallback(fn)          { _onDone = fn }
-export function setMessageCallback(fn)       { _onMessage = fn }
-export function setDissolvedCallback(fn)     { _onDissolved = fn }
-export function setConflictCallback(fn)        { _onConflict       = fn }
-export function setConflictQueueCallback(fn)   { _onConflictQueue  = fn }
-export function setConflictNotifyCallback(fn)  { _onConflictNotify = fn }
-export function setNameTakenCallback(fn)     { _onNameTaken = fn }
-export function setParticipantJoinCallback(fn)  { _onParticipantJoin  = fn }
-export function setParticipantLeaveCallback(fn) { _onParticipantLeave = fn }
-export function setGuestLeaveCallback(fn)       { _onGuestLeave       = fn }
-export function setRemoteUpdateCallback(fn)     { _onRemoteUpdate     = fn }
-export function setClearInventoryCallback(fn)   { _onClearInventory   = fn }
-export function setSessionEndedCallback(fn)     { _onSessionEnded     = fn }
-export function setNewSessionStartedCallback(fn) { _onNewSessionStarted = fn }
 export function setExpectedSessionId(id)         { _expectedSessionId   = id }
-export function setOrderCallbacks(onUpdate, onRemove) { _onOrderUpdate = onUpdate; _onOrderRemove = onRemove }
-export function setOrdersSnapshotCallback(fn)    { _onOrdersSnapshot = fn }
-export function registerOrdersGetter(fn)         { _getOrders = fn }
 export function markMessagesRead()           { unreadCount.value = 0 }
-
-// ルーム経由で新しい監査エントリが確定したときの通知（D1 への保存に使う）
-let _onAuditEntry = null
-export function setAuditEntryCallback(fn) { _onAuditEntry = fn }
 
 // ── 送信 API ──────────────────────────────────────────────────────────────────
 export function broadcastConfig(cfg) {
@@ -243,11 +183,11 @@ export function broadcastSessionStart(sessionId) {
   state.isSessionActive = true
   // 現在のローカル在庫＋品目リストをまとめて送り、DO側で原子的に保存させる
   // → ゲストはどのタイミングで参加しても完全なスナップショット（在庫＋品目）を受け取れる
-  const inv    = _getInventory?.() ?? {}
-  const cfg    = _getConfig?.() ?? null
-  const flags  = _getRecountFlags?.() ?? {}
-  const orders = _getOrders?.() ?? {}
-  const notes  = _getNotes?.() ?? {}
+  const inv    = hooks.getInventory?.() ?? {}
+  const cfg    = hooks.getConfig?.() ?? null
+  const flags  = hooks.getRecountFlags?.() ?? {}
+  const orders = hooks.getOrders?.() ?? {}
+  const notes  = hooks.getNotes?.() ?? {}
   sendRoomClientMsg(_ws, { type: 'session_start', sessionId, inventory: inv, config: cfg, recountFlags: flags, orders, notes })
 }
 
@@ -321,7 +261,7 @@ function _syncConflictLock() {
 
 export function dismissConflict(ingredient) {
   _conflictQueue = _conflictQueue.filter(c => c.ingredient !== ingredient)
-  _onConflictQueue?.([..._conflictQueue])
+  hooks.onConflictQueue?.([..._conflictQueue])
   _syncConflictLock()
 }
 
@@ -332,7 +272,7 @@ export function dismissConflict(ingredient) {
 //   ゲスト: 解決権はホスト側にあるため、自分の値をロックしてホストへ競合を通知する
 //           （ライブ競合と同じ経路。ホストが確定 → update をブロードキャスト → 反映）。
 function _mergeOnReconnect(serverInv, disc, discRev = null) {
-  const localInv = { ...(_getInventory?.() ?? {}) }
+  const localInv = { ...(hooks.getInventory?.() ?? {}) }
   const names = new Set([...Object.keys(localInv), ...Object.keys(serverInv)])
   const isHost = state.mode === 'hosting'
   let hostConflicts = 0
@@ -347,7 +287,7 @@ function _mergeOnReconnect(serverInv, disc, discRev = null) {
           if (idx === -1) _conflictQueue.push(entry)
           else            _conflictQueue[idx] = entry
           hostConflicts++
-          _onConflictNotify?.(name, server.enteredBy ?? '')
+          hooks.onConflictNotify?.(name, server.enteredBy ?? '')
         } else {
           lockedIngredients.add(name)
           // fromName は**この端末（ゲスト自身）**の名前。ホストは「相手: fromName が入れた guestQty」と出す。
@@ -359,12 +299,12 @@ function _mergeOnReconnect(serverInv, disc, discRev = null) {
         broadcastUpdate(name, local.qty, local.unit ?? '', local.enteredBy ?? '')
         break
       case 'server':
-        _onItemUpdate?.(name, server.qty, server.unit ?? '', server.enteredBy ?? '', server.updatedAt)
+        hooks.onItemUpdate?.(name, server.qty, server.unit ?? '', server.enteredBy ?? '', server.updatedAt)
         break
     }
   }
   if (hostConflicts > 0) {
-    _onConflictQueue?.([..._conflictQueue])
+    hooks.onConflictQueue?.([..._conflictQueue])
     _syncConflictLock()
   }
 }
@@ -391,7 +331,7 @@ function _updateParticipants(list, notify = false) {
       const info = participants[id]
       if (notify && info && !info.isMe) {
         _addSysMsg(`${info.name} が退出しました`)
-        _onParticipantLeave?.(info.name)
+        hooks.onParticipantLeave?.(info.name)
       }
       delete participants[id]
       _clearAllTypingByDevice(id)  // 退出時に入力中インジケータを消す
@@ -401,7 +341,7 @@ function _updateParticipants(list, notify = false) {
   for (const p of list.filter(p => typeof p.deviceId === 'string' && !['__proto__', 'constructor', 'prototype'].includes(p.deviceId))) {
     if (notify && !participants[p.deviceId] && p.deviceId !== deviceId) {
       _addSysMsg(`${p.deviceName} が参加しました`)
-      _onParticipantJoin?.(p.deviceName)
+      hooks.onParticipantJoin?.(p.deviceName)
       if (state.mode === 'hosting' && _conflictQueue.length > 0) _syncConflictLock()
     }
     const oldName = participants[p.deviceId]?.name
@@ -482,7 +422,7 @@ function _handleMessage(msg) {
       // 初回参加のゲストのみローカルを破棄してホスト状態を採用する。
       // 再接続ではオフライン中の入力を _mergeOnReconnect で保全するため破棄しない。
       if (state.mode === 'joining' && !reconnecting) {
-        _onClearInventory?.()
+        hooks.onClearInventory?.()
       }
 
       // ホスト新規接続（_disconnectedAt=0）の場合、DO在庫を適用するのは
@@ -499,7 +439,7 @@ function _handleMessage(msg) {
         _mergeOnReconnect(serverInv, _discAt, _discRev)
       } else if (!skipInventory) {
         for (const [ingredient, entry] of Object.entries(serverInv)) {
-          _onItemUpdate?.(ingredient, entry.qty, entry.unit ?? '', entry.enteredBy ?? '', entry.updatedAt)
+          hooks.onItemUpdate?.(ingredient, entry.qty, entry.unit ?? '', entry.enteredBy ?? '', entry.updatedAt)
         }
       }
 
@@ -507,15 +447,15 @@ function _handleMessage(msg) {
       // 新規接続（skipInventory）のときは適用しない。それ以外（ゲスト参加・再接続）は
       // DO の共有状態へ揃える。
       if (!skipInventory && msg.orders && typeof msg.orders === 'object') {
-        _onOrdersSnapshot?.(msg.orders)
+        hooks.onOrdersSnapshot?.(msg.orders)
       }
 
       // 備考。ルームの分を取り込み、手元にしか無い（オフライン中に書いた等）ものは送り直す
       if (!skipInventory) {
         const serverNotes = (msg.notes && typeof msg.notes === 'object') ? msg.notes : {}
-        _onNotesSnapshot?.(serverNotes)
+        hooks.onNotesSnapshot?.(serverNotes)
         if (reconnecting) {
-          for (const [item, n] of Object.entries(_getNotes?.() ?? {})) {
+          for (const [item, n] of Object.entries(hooks.getNotes?.() ?? {})) {
             if ((n?.at ?? 0) > (serverNotes[item]?.at ?? 0) && (n.text || serverNotes[item]?.text)) broadcastNote(item, n.text)
           }
         }
@@ -532,17 +472,17 @@ function _handleMessage(msg) {
 
       if (state.mode === 'joining') {
         if (msg.config?.order?.length) {
-          _onConfigReceived?.(msg.config)
+          hooks.onConfigReceived?.(msg.config)
         } else {
-          _onResetConfig?.()
+          hooks.onResetConfig?.()
         }
         const serverFlags = msg.recountFlags ?? {}
-        const localFlags  = _getRecountFlags?.() ?? {}
+        const localFlags  = hooks.getRecountFlags?.() ?? {}
         for (const item of Object.keys(localFlags)) {
-          if (!serverFlags[item]) _onRecountFlag?.(item, false)
+          if (!serverFlags[item]) hooks.onRecountFlag?.(item, false)
         }
         for (const [item, info] of Object.entries(serverFlags)) {
-          _onRecountFlag?.(item, true, info?.by ?? '', info?.at)
+          hooks.onRecountFlag?.(item, true, info?.by ?? '', info?.at)
         }
       }
       if (Array.isArray(msg.messages)) {
@@ -559,15 +499,15 @@ function _handleMessage(msg) {
     case 'update':
       _noteRev(msg.rev)
       if (msg.fromDeviceId !== deviceId) {
-        const currentInv = _getInventory?.()
+        const currentInv = hooks.getInventory?.()
         const local = currentInv?.[msg.ingredient]
         if (local && state.mode !== 'hosting' && lockedIngredients.has(msg.ingredient)) {
           // ゲスト: 競合中（ホストの解決待ち）の品目に届いた値は、ホストが選んだ解決。新しい競合にせず当てる。
           // 競合中の品目は他の端末からは変えられない（App で止めている）ので、届くのはホストの解決だけ。
           // 以前は自分の入力から3秒以内（CONFLICT_WINDOW_MS）に解決が届くと、もう一度競合として通知し、
           // ゲストは古い値のまま・ホストには同じカードが出直していた（2026-11-27 E2E で発見）。
-          _onRemoteUpdate?.(msg.ingredient, msg.qty, msg.unit ?? '', msg.enteredBy ?? '')
-          _onItemUpdate?.(msg.ingredient, msg.qty, msg.unit ?? '', msg.enteredBy ?? '')
+          hooks.onRemoteUpdate?.(msg.ingredient, msg.qty, msg.unit ?? '', msg.enteredBy ?? '')
+          hooks.onItemUpdate?.(msg.ingredient, msg.qty, msg.unit ?? '', msg.enteredBy ?? '')
         } else if (local) {
           // localEntry フラグが無い値（リモート同期で入った値）は競合対象にしない
           if (classifyIncomingUpdate(local) === 'conflict') {
@@ -577,9 +517,9 @@ function _handleMessage(msg) {
               const entry = { ingredient: msg.ingredient, remoteQty: msg.qty, remoteUnit: msg.unit ?? '', remoteBy: msg.enteredBy ?? '', local }
               if (idx === -1) _conflictQueue.push(entry)
               else            _conflictQueue[idx] = entry
-              _onConflictQueue?.([..._conflictQueue])
+              hooks.onConflictQueue?.([..._conflictQueue])
               _syncConflictLock()
-              _onConflictNotify?.(msg.ingredient, msg.enteredBy ?? '')
+              hooks.onConflictNotify?.(msg.ingredient, msg.enteredBy ?? '')
             } else {
               // ゲスト: ローカルキューには積まずホストへ通知（qty付き）
               // ホストからの conflict_lock を待たず即座にロックして変更を阻止
@@ -588,18 +528,18 @@ function _handleMessage(msg) {
             }
           } else if (local.localEntry) {
             // 時間差あり: 自分が入れた値を相手が後から上書き → 「あなた: …」のトースト、リモート値を適用
-            _onConflict?.(msg.ingredient, msg.qty, msg.unit ?? '', msg.enteredBy ?? '', local)
-            _onItemUpdate?.(msg.ingredient, msg.qty, msg.unit ?? '', msg.enteredBy ?? '')
+            hooks.onConflict?.(msg.ingredient, msg.qty, msg.unit ?? '', msg.enteredBy ?? '', local)
+            hooks.onItemUpdate?.(msg.ingredient, msg.qty, msg.unit ?? '', msg.enteredBy ?? '')
           } else {
             // 他の人が入れた値（同期で届いた値）が直っただけ。自分は入れていないので「あなた: …」とは出さない
             //（2026-11-30 実機: 見ていただけのホストに「（あなた: 4ﾎﾝ）」と出た）
-            _onRemoteUpdate?.(msg.ingredient, msg.qty, msg.unit ?? '', msg.enteredBy ?? '')
-            _onItemUpdate?.(msg.ingredient, msg.qty, msg.unit ?? '', msg.enteredBy ?? '')
+            hooks.onRemoteUpdate?.(msg.ingredient, msg.qty, msg.unit ?? '', msg.enteredBy ?? '')
+            hooks.onItemUpdate?.(msg.ingredient, msg.qty, msg.unit ?? '', msg.enteredBy ?? '')
           }
         } else {
           // 自分が未入力の品目: 通常更新
-          _onRemoteUpdate?.(msg.ingredient, msg.qty, msg.unit ?? '', msg.enteredBy ?? '')
-          _onItemUpdate?.(msg.ingredient, msg.qty, msg.unit ?? '', msg.enteredBy ?? '')
+          hooks.onRemoteUpdate?.(msg.ingredient, msg.qty, msg.unit ?? '', msg.enteredBy ?? '')
+          hooks.onItemUpdate?.(msg.ingredient, msg.qty, msg.unit ?? '', msg.enteredBy ?? '')
         }
       }
       break
@@ -611,20 +551,20 @@ function _handleMessage(msg) {
     case 'remove':
       _noteRev(msg.rev)
       if (msg.fromDeviceId !== deviceId) {
-        _onRemoteUpdate?.(msg.ingredient, null, '', msg.enteredBy ?? '')
-        _onItemRemove?.(msg.ingredient)
+        hooks.onRemoteUpdate?.(msg.ingredient, null, '', msg.enteredBy ?? '')
+        hooks.onItemRemove?.(msg.ingredient)
       }
       break
 
     case 'order_update':
       if (msg.fromDeviceId !== deviceId) {
-        _onOrderUpdate?.(msg.ingredient, msg.orderQty, msg.unit ?? '', msg.lot ?? 1, msg.enteredBy ?? '')
+        hooks.onOrderUpdate?.(msg.ingredient, msg.orderQty, msg.unit ?? '', msg.lot ?? 1, msg.enteredBy ?? '')
       }
       break
 
     case 'order_remove':
       if (msg.fromDeviceId !== deviceId) {
-        _onOrderRemove?.(msg.ingredient)
+        hooks.onOrderRemove?.(msg.ingredient)
       }
       break
 
@@ -642,7 +582,7 @@ function _handleMessage(msg) {
         participants[msg.fromDeviceId].isDone = true
       }
       if (msg.fromDeviceId !== deviceId) {
-        _onDone?.(msg.deviceName, msg.isFinal ?? false)
+        hooks.onDone?.(msg.deviceName, msg.isFinal ?? false)
       }
       break
     }
@@ -652,7 +592,7 @@ function _handleMessage(msg) {
         messages.push(msg)
         if (msg.senderId !== deviceId) unreadCount.value++
       }
-      _onMessage?.(msg)
+      hooks.onMessage?.(msg)
       break
     }
 
@@ -668,22 +608,22 @@ function _handleMessage(msg) {
         auditLog.push(entry)
         capAuditLog()
         // ルームで発生した記録も D1 へ残す（DO はルームの生存期間しか持たない）。
-        _onAuditEntry?.(entry)
+        hooks.onAuditEntry?.(entry)
       }
       break
     }
 
     case 'config_update':
-      _onConfigReceived?.(msg)
+      hooks.onConfigReceived?.(msg)
       break
 
     case 'note':
-      if (msg.fromDeviceId !== deviceId) _onNote?.(msg.ingredient, msg.text ?? '', msg.by ?? '', msg.at)
+      if (msg.fromDeviceId !== deviceId) hooks.onNote?.(msg.ingredient, msg.text ?? '', msg.by ?? '', msg.at)
       break
 
     case 'recount_flag':
       if (msg.fromDeviceId !== deviceId) {
-        _onRecountFlag?.(msg.ingredient, msg.on, msg.enteredBy ?? '', msg.at)
+        hooks.onRecountFlag?.(msg.ingredient, msg.on, msg.enteredBy ?? '', msg.at)
       }
       break
 
@@ -700,12 +640,12 @@ function _handleMessage(msg) {
       }
       // 発注数のスナップショットを反映（新規・再開いずれも）。
       if (msg.orders && typeof msg.orders === 'object') {
-        _onOrdersSnapshot?.(msg.orders)
+        hooks.onOrdersSnapshot?.(msg.orders)
       }
       // セッションIDが変わった（新規セッション）かつゲスト接続中: 完全な状態同期を行う
       // 在庫・フラグ・品目リストをすべて session_started スナップショットで上書き
       if (isNewSession && state.mode === 'joining') {
-        _onNewSessionStarted?.()
+        hooks.onNewSessionStarted?.()
         break
       }
       _addSysMsg(isNewSession
@@ -717,7 +657,7 @@ function _handleMessage(msg) {
     case 'session_ended':
       state.isSessionActive = false
       _addSysMsg(msg.status === 'completed' ? '棚卸セッションが完了しました ✓' : 'セッションが中断されました')
-      _onSessionEnded?.(msg.status, msg.sessionId, msg.itemCount)
+      hooks.onSessionEnded?.(msg.status, msg.sessionId, msg.itemCount)
       break
 
     case 'guests_state':
@@ -731,7 +671,7 @@ function _handleMessage(msg) {
       state.roomCode = null
       if (_ws) { try { _ws.close(1000, 'Guests closed') } catch (_) {} ; _ws = null }
       _resetClientState()
-      _onGuestLeave?.('guests_closed')
+      hooks.onGuestLeave?.('guests_closed')
       break
     }
 
@@ -739,13 +679,13 @@ function _handleMessage(msg) {
       _addSysMsg('招待が終わりました')
       _ws = null
       _resetClientState()
-      _onDissolved?.()
+      hooks.onDissolved?.()
       break
 
     case 'error':
       if (msg.code === 'name_taken' && msg.context === 'rename') {
         _skipRename = true
-        _onNameTaken?.(_prevDeviceName)
+        hooks.onNameTaken?.(_prevDeviceName)
       } else if (msg.code === 'session_not_active') {
         state.error    = WS_ERROR_MESSAGES.session_not_active
         state.mode     = 'idle'
@@ -772,11 +712,11 @@ function _handleMessage(msg) {
             remoteBy:   msg.fromName ?? '',
             local: { qty: msg.hostQty ?? 0, unit: msg.hostUnit ?? '' },
           })
-          _onConflictQueue?.([..._conflictQueue])
+          hooks.onConflictQueue?.([..._conflictQueue])
           _syncConflictLock()
         }
       }
-      _onConflictNotify?.(msg.ingredient, msg.fromName ?? '')
+      hooks.onConflictNotify?.(msg.ingredient, msg.fromName ?? '')
       break
 
     case 'conflict_lock':
@@ -795,13 +735,13 @@ function _handleMessage(msg) {
         fromDeviceId:   msg.fromDeviceId ?? '',
       }
       pendingItemRequests.push(req)
-      _onItemAddRequest?.(req)
+      hooks.onItemAddRequest?.(req)
       break
     }
 
     case 'item_add_response':
       // Guest receives approval/rejection from host
-      _onItemAddResponse?.(msg.requestId ?? '', !!msg.approved, msg.name ?? '', msg.reason ?? '')
+      hooks.onItemAddResponse?.(msg.requestId ?? '', !!msg.approved, msg.name ?? '', msg.reason ?? '')
       break
 
     case 'pong':
@@ -1113,7 +1053,7 @@ export function useSync() {
     }
     if (_ws) { try { _ws.close(1000, 'User left') } catch (_) {} ; _ws = null }
     _resetClientState()
-    if (wasGuest) _onGuestLeave?.()
+    if (wasGuest) hooks.onGuestLeave?.()
   }
 
   /**
