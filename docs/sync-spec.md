@@ -2,7 +2,7 @@
 summary: 同期（App・DO・D1）の責務・認可・既知の穴
 status: 現行
 covers:
-  - app/src/composables/useSync.js
+  - app/src/composables/useSync.ts
   - app/src/composables/syncJoined.ts
   - app/src/composables/syncConnect.ts
   - worker/src/RoomDO.ts
@@ -16,7 +16,7 @@ reviewed: 2026-12-19
 |---|---|
 | Status | **Current baseline**。W1 Web Free版の同期・認可境界。公開可否は[Web release gate](quality-foundation/web-release-readiness.md)を正とする |
 | Role | App / Worker / Durable Objects / D1の責務と、実装済み境界・既知gapを結ぶ現行仕様 |
-| Source of truth | [`useSync.js`](../app/src/composables/useSync.js)（接続と振り分けは `syncConnect.ts`、メッセージの処理は `sync*Msgs.ts`・`syncJoined.ts`。ルームから届いたメッセージは [`syncInbound.ts`](../app/src/composables/syncInbound.ts) が知っている種類だけ通す）、[`RoomDO.ts`](../worker/src/RoomDO.ts)（メッセージの処理は `room*Msgs.ts`・`roomJoin.ts`）、[`index.ts`](../worker/src/index.ts)、[`authHandler.ts`](../worker/src/authHandler.ts)、migration、関連test |
+| Source of truth | [`useSync.ts`](../app/src/composables/useSync.ts)（接続と振り分けは `syncConnect.ts`、メッセージの処理は `sync*Msgs.ts`・`syncJoined.ts`。ルームから届いたメッセージは [`syncInbound.ts`](../app/src/composables/syncInbound.ts) が知っている種類だけ通す）、[`RoomDO.ts`](../worker/src/RoomDO.ts)（メッセージの処理は `room*Msgs.ts`・`roomJoin.ts`）、[`index.ts`](../worker/src/index.ts)、[`authHandler.ts`](../worker/src/authHandler.ts)、migration、関連test |
 | Last verified | **2026-12-10 / `develop@c30fc0ec`**（App 0.284.17。repository baseline。production反映済みを意味しない） |
 
 ## 現行baseline

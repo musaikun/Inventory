@@ -11,6 +11,7 @@ import { hooks } from './syncHooks.js'
 import { sendIfOpen, pendingItemRequests, broadcastConfig, broadcastUpdate, broadcastRemove, broadcastOrderUpdate, broadcastOrderRemove, broadcastRecountFlag, broadcastNote, broadcastDone, broadcastUndone, broadcastSessionStart, setGuestsClosed, broadcastSessionEnd, broadcastMessage, broadcastMessageDelete, broadcastTyping, broadcastConflictNotify, broadcastItemAddRequest, broadcastItemAddResponse, dismissItemAddRequest, dismissConflict } from './syncSend.js'
 import { participants, messages, unreadCount, typingMap } from './syncPresence.js'
 import { lockedIngredients } from './syncConflicts.js'
+import { isRecord } from './configShape.js'
 import { connect } from './syncConnect.js'
 import { clearSession, clearReconnectTimer, resetClientState, resetAccountData } from './syncLifecycle.js'
 
@@ -31,9 +32,9 @@ export {
 // 接続の片付け（保存したセッション・タイマー・離れたときの片付け）は composables/syncLifecycle.ts（REF-001）
 
 // ── ホストトークン管理とルームの REST は composables/syncRoomApi.ts（REF-001）。種類を省くと今のルームの種類
-const _rt = type => (type === undefined ? state.roomType : type)
-function _loadHostToken(type) { return loadHostToken(_rt(type)) }
-export function clearHostToken(type) { clearHostTokenOf(_rt(type)) }
+const _rt = (type: unknown): unknown => (type === undefined ? state.roomType : type)
+function _loadHostToken(type?: unknown): string { return loadHostToken(_rt(type)) }
+export function clearHostToken(type?: unknown): void { clearHostTokenOf(_rt(type)) }
 
 /**
  * 接続世代。**新しい接続を張るたび**に進む（解散・退出では進まない）。
@@ -43,11 +44,12 @@ export function clearHostToken(type) { clearHostTokenOf(_rt(type)) }
  * 作る**場合を検出できない（`SyncModal` は `begin()` を呼ばないので世代が変わらない）。
  * 旧ルームのタイマーが、新ルームで使用中のセッション・在庫を消せてしまう。
  */
-export function captureSyncConnection() { return { gen: conn.connectGeneration } }
-export function isSyncConnectionStale(token) {
-  return !token || token.gen !== conn.connectGeneration
+export interface SyncConnectionToken { gen: number }
+export function captureSyncConnection(): SyncConnectionToken { return { gen: conn.connectGeneration } }
+export function isSyncConnectionStale(token: unknown): boolean {
+  return !isRecord(token) || token.gen !== conn.connectGeneration
 }
-export function hasHostToken(type) {
+export function hasHostToken(type?: unknown): boolean {
   return !!_loadHostToken(type)
 }
 
@@ -61,14 +63,13 @@ watch(deviceName, (newName, oldName) => {
   if (conn.skipRename) { conn.skipRename = false; return }
   conn.prevDeviceName = oldName ?? ''
   const name = newName || '名前未設定'
-  if (participants[deviceId]) {
-    participants[deviceId].name = name
-  }
+  const me = participants[deviceId]
+  if (me) me.name = name
   sendIfOpen({ type: 'rename', deviceName: name })
 })
 
 // ── コールバック（登録の口は composables/syncHooks.ts・REF-001） ──────────────────────
-export function setExpectedSessionId(id)         { conn.expectedSessionId   = id }
+export function setExpectedSessionId(id: unknown): void { conn.expectedSessionId   = id }
 
 // ── 送信 API は composables/syncSend.ts（REF-001） ─────────────────────────────
 
@@ -89,26 +90,34 @@ if (typeof document !== 'undefined') {
 
 // ── ページ再読み込み後のセッション復元 ───────────────────────────────────────
 
+/** 保存したセッション（localStorage。saveSession が書く）。読めなければ null */
+function _savedSession(): Record<string, unknown> | null {
+  const saved: unknown = JSON.parse(localStorage.getItem(STORAGE_KEYS.syncSession) ?? 'null')
+  return isRecord(saved) ? saved : null
+}
+
 /** 保存されているゲストセッション情報を返す（自動復元はしない） */
-export function getSavedGuestSession() {
+export function getSavedGuestSession(): Record<string, unknown> | null {
   try {
-    const saved = JSON.parse(localStorage.getItem(STORAGE_KEYS.syncSession) ?? 'null')
+    const saved = _savedSession()
     return (saved?.mode === 'joining' && saved?.roomCode) ? saved : null
   } catch (_) { return null }
 }
 
 /** 保存済みセッション情報を破棄する（再参加スキップ時など） */
-export function discardSavedSession() {
+export function discardSavedSession(): void {
   clearSession()
 }
 
-export function restoreSession() {
+export function restoreSession(): void {
   if (state.mode !== 'idle') return
   try {
-    const saved = JSON.parse(localStorage.getItem(STORAGE_KEYS.syncSession) ?? 'null')
+    const saved = _savedSession()
     if (!saved?.roomCode || !saved?.mode) return
     // ゲストセッションは自動復元しない（getSavedGuestSession で確認・再参加を促す）
     if (saved.mode === 'joining') return
+    // 戻せるのはホストのセッションだけ（saveSession は hosting か joining だけを書く）。ルームのコードは文字
+    if (saved.mode !== 'hosting' || typeof saved.roomCode !== 'string') return
     state.roomCode  = saved.roomCode
     state.roomType  = saved.roomType === 'order' ? 'order' : 'stock'
     state.mode      = saved.mode
@@ -134,7 +143,7 @@ export function useSync() {
     }))
   )
 
-  async function createRoom(type = 'stock') {
+  async function createRoom(type = 'stock'): Promise<string> {
     state.error     = null
     conn.disconnectedAt = 0  // ユーザー操作による新規接続: 再接続サイクルをリセット
     const code  = shopCode.value
@@ -159,7 +168,7 @@ export function useSync() {
     return code
   }
 
-  async function joinRoom(code, joinSessionId = null, type = 'stock') {
+  async function joinRoom(code: string, joinSessionId: unknown = null, type: unknown = 'stock'): Promise<string> {
     state.error     = null
     conn.disconnectedAt = 0  // ユーザー操作による新規接続: 再接続サイクルをリセット
     const normalized = code.trim().toUpperCase().replace(/[^A-Z0-9]/g, '')
@@ -188,7 +197,7 @@ export function useSync() {
     return normalized
   }
 
-  function leaveRoom() {
+  function leaveRoom(): void {
     const wasGuest = state.mode === 'joining'
     // mode を先に idle にして handleMessage（syncConnect.ts）が以後のメッセージを無視するようにする
     state.mode     = 'idle'
@@ -220,7 +229,7 @@ export function useSync() {
    * が起きる。呼び出し側（App）の世代確認は await の後なので間に合わない。
    * 待機前の socket・店舗・ルーム・種別を捕まえ、待機後に一致を確かめる。
    */
-  async function dissolveRoom() {
+  async function dissolveRoom(): Promise<{ ok: boolean, reason?: string }> {
     const socket     = conn.ws
     const code       = shopCode.value
     const room       = state.roomCode
@@ -229,7 +238,7 @@ export function useSync() {
 
     if (socket?.readyState === WebSocket.OPEN) {
       try { sendRoomClientMsg(socket, { type: 'dissolve' }) } catch (_) {}
-      await new Promise(r => setTimeout(r, 150))
+      await new Promise<void>(r => setTimeout(r, 150))
       // **「socket が変わった」だけでは中止しない。**
       // Worker（RoomDO の dissolve）はホスト自身へ dissolved を送らず、直後に socket を
       // 閉じる。正常な解散でも onclose が `conn.ws = null` にするため、`conn.ws !== socket` を
@@ -253,14 +262,14 @@ export function useSync() {
     return { ok: true }
   }
 
-  function getShareUrl() {
+  function getShareUrl(): string {
     if (!shopCode.value) return ''
     const base = window.location.origin + window.location.pathname.replace(/\/$/, '')
     const sid  = state.sessionId
     const t    = state.roomType === 'order' ? '&type=order' : ''
     // セッションIDを鍵として付与（そのルーム限りのURL）。未開始時は store のみ。
     return sid
-      ? `${base}?store=${shopCode.value}&s=${encodeURIComponent(sid)}${t}`
+      ? `${base}?store=${shopCode.value}&s=${encodeURIComponent(String(sid))}${t}`
       : `${base}?store=${shopCode.value}${t}`
   }
 

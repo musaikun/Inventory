@@ -9,7 +9,7 @@ import { isRoomClientMsgType } from '../../../shared/wsMessage.js'
 
 const here = dirname(fileURLToPath(import.meta.url))
 // 送る所は useSync.js と、そこから移した sync*.ts（REF-001）
-const files = ['useSync.js', ...readdirSync(here).filter(f => /^sync\w*\.ts$/.test(f))]
+const files = ['useSync.ts', ...readdirSync(here).filter(f => /^sync\w*\.ts$/.test(f))]
 const src = files.map(f => readFileSync(join(here, f), 'utf8')).join('\n')
 // RoomClientMsg の種類の一覧（wsMessage.ts の _ROOM_CLIENT_MSG_TYPES。型の検査が型と一致させている）
 const shared = readFileSync(join(here, '../../../shared/wsMessage.ts'), 'utf8')
