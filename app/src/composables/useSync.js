@@ -1,4 +1,4 @@
-import { reactive, computed, watch } from 'vue'
+import { computed, watch } from 'vue'
 import { state, conn, noteRev, markDisconnected, RECONNECT_DELAYS, WS_ERROR_MESSAGES } from './syncState.js'
 import { deviceId, deviceName, actorId } from './useDeviceId.js'
 import { STORAGE_KEYS } from '../utils/storageKeys.js'
@@ -10,14 +10,18 @@ import { loadHostToken, saveHostToken, clearHostTokenOf, typeQuery, dissolveRoom
 import { auditLog, MAX_AUDIT_ENTRIES, capAuditLog, addLocalAuditEntry, clearAuditLog, mergeAuditLog } from './syncAudit.js'
 import { CONFLICT_WINDOW_MS, classifyIncomingUpdate, resolveOfflineItem } from './syncMerge.js'
 import { hooks } from './syncHooks.js'
+import { sendIfOpen, syncConflictLock, pendingItemRequests, broadcastConfig, broadcastUpdate, broadcastRemove, broadcastOrderUpdate, broadcastOrderRemove, broadcastRecountFlag, broadcastNote, broadcastDone, broadcastUndone, broadcastSessionStart, setGuestsClosed, broadcastSessionEnd, broadcastMessage, broadcastMessageDelete, broadcastTyping, broadcastConflictNotify, broadcastItemAddRequest, broadcastItemAddResponse, dismissItemAddRequest, dismissConflict } from './syncSend.js'
 import { participants, messages, unreadCount, typingMap, setTyping, clearTyping, addSysMsg, updateParticipants, clearPresence } from './syncPresence.js'
-import { lockedIngredients, conflictCount, putConflict, addConflictIfAbsent, dropConflict, publishConflicts, lockConflicts, clearConflicts } from './syncConflicts.js'
+import { lockedIngredients, conflictCount, putConflict, addConflictIfAbsent, publishConflicts, clearConflicts } from './syncConflicts.js'
 
 // 移した先から今までどおり出す（REF-001）
 export { dissolveRoomRemote, fetchRoomStatus, fetchRoomResult, MAX_AUDIT_ENTRIES, addLocalAuditEntry, clearAuditLog, mergeAuditLog }
 export { CONFLICT_WINDOW_MS, classifyIncomingUpdate, resolveOfflineItem }
 export { lockedIngredients } from './syncConflicts.js'
 export { typingMap, markMessagesRead } from './syncPresence.js'
+export {
+  pendingItemRequests, broadcastConfig, broadcastUpdate, broadcastRemove, broadcastOrderUpdate, broadcastOrderRemove, broadcastRecountFlag, broadcastNote, broadcastDone, broadcastUndone, broadcastSessionStart, setGuestsClosed, broadcastSessionEnd, broadcastMessage, broadcastMessageDelete, broadcastTyping, broadcastConflictNotify, broadcastItemAddRequest, broadcastItemAddResponse, dismissItemAddRequest, dismissConflict,
+} from './syncSend.js'
 export {
   setInventoryCallbacks, setItemAddRequestCallback, setItemAddResponseCallback, setRecountFlagCallback, registerInventoryGetter, registerRecountFlagsGetter, registerNotesGetter, setNoteCallbacks, registerConfigGetter, setConfigCallback, setResetConfigCallback, setDoneCallback, setMessageCallback, setDissolvedCallback, setConflictCallback, setConflictQueueCallback, setConflictNotifyCallback, setNameTakenCallback, setParticipantJoinCallback, setParticipantLeaveCallback, setGuestLeaveCallback, setRemoteUpdateCallback, setClearInventoryCallback, setSessionEndedCallback, setNewSessionStartedCallback, setOrderCallbacks, setOrdersSnapshotCallback, registerOrdersGetter, setAuditEntryCallback,
 } from './syncHooks.js'
@@ -58,9 +62,6 @@ export function hasHostToken(type) {
 export function myRecordId() { return state.actorId || actorId() }
 
 // 参加者・チャット・入力中は composables/syncPresence.ts（REF-001）
-export const pendingItemRequests  = reactive([])  // ホスト側: ゲストからの品目追加申請キュー
-// ホスト側: ゲストからの**非表示**申請キュー。追加申請と別に持つ（承認したときの動作が逆で、
-// 1つのキューに混ぜると承認ボタンがどちらの意味か画面から読めなくなる）。
 
 // ── deviceName 変更を即時反映 ─────────────────────────────────────────────────
 conn.prevDeviceName = deviceName.value
@@ -72,120 +73,13 @@ watch(deviceName, (newName, oldName) => {
   if (participants[deviceId]) {
     participants[deviceId].name = name
   }
-  _sendIfOpen({ type: 'rename', deviceName: name })
+  sendIfOpen({ type: 'rename', deviceName: name })
 })
 
 // ── コールバック（登録の口は composables/syncHooks.ts・REF-001） ──────────────────────
 export function setExpectedSessionId(id)         { conn.expectedSessionId   = id }
 
-// ── 送信 API ──────────────────────────────────────────────────────────────────
-export function broadcastConfig(cfg) {
-  _sendIfOpen({ type: 'config', ...cfg })
-}
-
-// 開いていれば送る。閉じていれば何もしない（送る形は shared/wsMessage.ts の RoomClientMsg）
-function _sendIfOpen(msg) {
-  if (conn.ws?.readyState === WebSocket.OPEN) sendRoomClientMsg(conn.ws, msg)
-}
-
-export function broadcastUpdate(ingredient, qty, unit, enteredBy = '', isAdd = false) {
-  _sendIfOpen({ type: 'update', ingredient, qty, unit: unit ?? '', enteredBy, isAdd })
-}
-
-export function broadcastRemove(ingredient) {
-  _sendIfOpen({ type: 'remove', ingredient })
-}
-
-// 発注数の同期（発注ルーム専用・在庫とは別チャネル）。
-export function broadcastOrderUpdate(ingredient, orderQty, unit = '', lot = 1, enteredBy = '') {
-  _sendIfOpen({ type: 'order_update', ingredient, orderQty, unit: unit ?? '', lot: lot ?? 1, enteredBy })
-}
-
-export function broadcastOrderRemove(ingredient) {
-  _sendIfOpen({ type: 'order_remove', ingredient })
-}
-
-
-export function broadcastRecountFlag(ingredient, on) {
-  _sendIfOpen({ type: 'recount_flag', ingredient, on: !!on })
-}
-
-export function broadcastNote(ingredient, text) {
-  _sendIfOpen({ type: 'note', ingredient, text: text ?? '' })
-}
-
-export function broadcastDone(isFinal = false) {
-  _sendIfOpen({ type: 'done', isFinal })
-}
-
-export function broadcastUndone() {
-  _sendIfOpen({ type: 'undone' })
-}
-
-export function broadcastSessionStart(sessionId) {
-  if (conn.ws?.readyState !== WebSocket.OPEN) return
-  state.sessionId       = sessionId
-  state.isSessionActive = true
-  // 現在のローカル在庫＋品目リストをまとめて送り、DO側で原子的に保存させる
-  // → ゲストはどのタイミングで参加しても完全なスナップショット（在庫＋品目）を受け取れる
-  const inv    = hooks.getInventory?.() ?? {}
-  const cfg    = hooks.getConfig?.() ?? null
-  const flags  = hooks.getRecountFlags?.() ?? {}
-  const orders = hooks.getOrders?.() ?? {}
-  const notes  = hooks.getNotes?.() ?? {}
-  sendRoomClientMsg(conn.ws, { type: 'session_start', sessionId, inventory: inv, config: cfg, recountFlags: flags, orders, notes })
-}
-
-/** ゲストの受付を止める（true）／再開する（false）。ホストだけが送れる（DO も確かめる） */
-export function setGuestsClosed(closed) {
-  if (conn.ws?.readyState !== WebSocket.OPEN) return false
-  sendRoomClientMsg(conn.ws, { type: 'guests_closed', closed: !!closed })
-  return true
-}
-
-export function broadcastSessionEnd(status = 'completed') {
-  _sendIfOpen({ type: 'session_end', status })
-}
-
-export function broadcastMessage(text, replyTo = null) {
-  _sendIfOpen({ type: 'message', text, replyTo })
-}
-
-// メッセージの送信取り消し（自分のメッセージのみ・サーバー側で所有者検証）
-export function broadcastMessageDelete(id) {
-  _sendIfOpen({ type: 'message_delete', id })
-}
-
-export function broadcastTyping(ingredient, active) {
-  _sendIfOpen({ type: 'typing', ingredient, active })
-}
-
-export function broadcastConflictNotify(ingredient, fromName, guestQty, guestUnit, hostQty, hostUnit) {
-  _sendIfOpen({ type: 'conflict_notify', ingredient, fromName, guestQty, guestUnit, hostQty, hostUnit })
-}
-
-export function broadcastItemAddRequest(name, unit, code, requestId) {
-  _sendIfOpen({ type: 'item_add_request', name, unit: unit ?? '', code: code ?? '', requestId })
-}
-
-export function broadcastItemAddResponse(requestId, approved, name) {
-  _sendIfOpen({ type: 'item_add_response', requestId, approved, name })
-}
-
-export function dismissItemAddRequest(requestId) {
-  const idx = pendingItemRequests.findIndex(r => r.requestId === requestId)
-  if (idx !== -1) pendingItemRequests.splice(idx, 1)
-}
-
-// 競合の待ち行列は composables/syncConflicts.ts（REF-001）
-function _syncConflictLock() { lockConflicts(ingredients => _sendIfOpen({ type: 'conflict_lock', ingredients })) }
-
-// 解決済み競合をキューから除去
-export function dismissConflict(ingredient) {
-  dropConflict(ingredient)
-  publishConflicts()
-  _syncConflictLock()
-}
+// ── 送信 API は composables/syncSend.ts（REF-001） ─────────────────────────────
 
 // 再接続時のオフライン分岐マージ（ホスト・ゲスト共通）。品目ごとに updatedAt で解決し、
 // 「自分だけ変更」は再送信、「相手だけ変更」はサーバー値を適用、
@@ -224,14 +118,14 @@ function _mergeOnReconnect(serverInv, disc, discRev = null) {
   }
   if (hostConflicts > 0) {
     publishConflicts()
-    _syncConflictLock()
+    syncConflictLock()
   }
 }
 
 // ── 内部ヘルパー ──────────────────────────────────────────────────────────────
 function _startHeartbeat() {
   _stopHeartbeat()
-  conn.heartbeatTimer = setInterval(() => _sendIfOpen({ type: 'ping' }), 25000)
+  conn.heartbeatTimer = setInterval(() => sendIfOpen({ type: 'ping' }), 25000)
 }
 
 function _stopHeartbeat() {
@@ -243,7 +137,7 @@ function _clearReconnectTimer() {
 }
 
 function _updateParticipants(list, notify = false) {
-  updateParticipants(list, notify, () => { if (state.mode === 'hosting' && conflictCount() > 0) _syncConflictLock() })
+  updateParticipants(list, notify, () => { if (state.mode === 'hosting' && conflictCount() > 0) syncConflictLock() })
 }
 
 function _resetClientState() {
@@ -391,7 +285,7 @@ function _handleMessage(msg) {
               // ホスト: 自分が競合を検知 → キューに積む（既存エントリは上書き）
               putConflict({ ingredient: msg.ingredient, remoteQty: msg.qty, remoteUnit: msg.unit ?? '', remoteBy: msg.enteredBy ?? '', local })
               publishConflicts()
-              _syncConflictLock()
+              syncConflictLock()
               hooks.onConflictNotify?.(msg.ingredient, msg.enteredBy ?? '')
             } else {
               // ゲスト: ローカルキューには積まずホストへ通知（qty付き）
@@ -585,7 +479,7 @@ function _handleMessage(msg) {
         })
         if (added) {
           publishConflicts()
-          _syncConflictLock()
+          syncConflictLock()
         }
       }
       hooks.onConflictNotify?.(msg.ingredient, msg.fromName ?? '')

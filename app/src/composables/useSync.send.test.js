@@ -8,7 +8,8 @@ import { dirname, join } from 'node:path'
 import { isRoomClientMsgType } from '../../../shared/wsMessage.js'
 
 const here = dirname(fileURLToPath(import.meta.url))
-const src = readFileSync(join(here, 'useSync.js'), 'utf8')
+// 送る所は useSync.js と、送る口を移した syncSend.ts（REF-001）
+const src = ['useSync.js', 'syncSend.ts'].map(f => readFileSync(join(here, f), 'utf8')).join('\n')
 // RoomClientMsg の種類の一覧（wsMessage.ts の _ROOM_CLIENT_MSG_TYPES。型の検査が型と一致させている）
 const shared = readFileSync(join(here, '../../../shared/wsMessage.ts'), 'utf8')
 const listSrc = shared.slice(shared.indexOf('const _ROOM_CLIENT_MSG_TYPES'), shared.indexOf('export function isRoomClientMsgType'))
@@ -19,9 +20,9 @@ describe('useSync の送る所', () => {
     expect(src).not.toMatch(/\bsendMsg\(|\.send\(/)
   })
   it('送る種類はどれも RoomClientMsg の種類で、RoomClientMsg の種類はどれも送る', () => {
-    const calls = [...src.matchAll(/\b(?:_sendIfOpen|sendRoomClientMsg)\(/g)].length
-    const sent = [...src.matchAll(/\b(?:_sendIfOpen|sendRoomClientMsg)\((?:\s*[\w.]+,)?\s*\{\s*type:\s*'([a-z_]+)'/g)].map(m => m[1])
-    // _sendIfOpen の定義と、その中で送り口を呼ぶ1か所は種類を書かない
+    const calls = [...src.matchAll(/\b(?:sendIfOpen|sendRoomClientMsg)\(/g)].length
+    const sent = [...src.matchAll(/\b(?:sendIfOpen|sendRoomClientMsg)\((?:\s*[\w.]+,)?\s*\{\s*type:\s*'([a-z_]+)'/g)].map(m => m[1])
+    // sendIfOpen の定義と、その中で送り口を呼ぶ1か所は種類を書かない
     expect(sent.length).toBe(calls - 2)
     for (const t of sent) expect(isRoomClientMsgType(t), t).toBe(true)
     expect(all.length).toBeGreaterThan(20)
