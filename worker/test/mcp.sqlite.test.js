@@ -105,6 +105,12 @@ describe('POST /mcp の入口', () => {
     const tools = (await t.rpc(rw.key, 'tools/list')).body.result.tools
     expect(tools.find((x) => x.name === 'add_task').annotations).toMatchObject({ readOnlyHint: false, destructiveHint: false })
     expect(tools.find((x) => x.name === 'search_items').annotations.readOnlyHint).toBe(true)
+    // 今あるものを書き換えうる道具は destructiveHint: true（Claude の審査基準・確認を出す材料）。足すだけ・読むだけは false
+    const destructive = tools.filter((x) => x.annotations.destructiveHint).map((x) => x.name)
+    expect(destructive).toEqual(['update_task', 'update_checklist', 'save_template', 'set_item_images'])
+    expect(tools.filter((x) => x.annotations.readOnlyHint && x.annotations.destructiveHint)).toEqual([])
+    // 外の世界（利用者が渡した URL）へ取りに行くのは画像の道具だけ（openWorldHint）
+    expect(tools.filter((x) => x.annotations.openWorldHint).map((x) => x.name)).toEqual(['set_item_images'])
     const denied = await t.tool(ro.key, 'add_task', { text: 'x' })
     expect(denied.error.code).toBe(-32003)
     expect(denied.error.data.next).toContain('AI とつなぐ')
