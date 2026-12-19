@@ -86,6 +86,7 @@ app/src/
   App.vue                   # ルートコンポーネント・コールバック登録
   composables/
     useSync.js              # WebSocket同期・全クライアント状態
+    syncConnect.ts          # ルームへの接続・届いたメッセージの振り分け・つなぎ直し（処理は sync*Msgs.ts・syncJoined.ts）
     useInventory.js         # 在庫CRUD・localStorage永続化
     useConfig.ts            # 品目リスト・辞書・CSV取込
     useAuth.js              # 認証・セッションAPI
