@@ -1,6 +1,6 @@
 // ホスト側の切断・再接続と、双方が同じ品目を変えたときの競合。
 // 守るもの: ホストの再接続（hostToken で同じルームのホストに戻る）と再送、
-// 再接続時の _mergeOnReconnect が「双方が変更し値が違う」品目を競合として人に選ばせること（sync-spec）。
+// 再接続時の mergeOnReconnect（syncJoined.ts）が「双方が変更し値が違う」品目を競合として人に選ばせること（sync-spec）。
 import { test, expect } from '@playwright/test'
 import { acceptDialogs, registerStore, startFirstStocktake, addItemWithQty, openRoom, joinAsGuest, qtyCell, overwriteQty, controllableRoomSocket } from './helpers.js'
 

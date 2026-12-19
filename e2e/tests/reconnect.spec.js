@@ -1,5 +1,5 @@
 // 再接続: ゲストの接続が切れている間に入れた数は、つながり直すとホストに届く（再送）。
-// 守るもの: useSync の再接続（1.5 / 3 / 6 / 12 / 30 秒の backoff）と、joined 受信時の _mergeOnReconnect が
+// 守るもの: useSync の再接続（1.5 / 3 / 6 / 12 / 30 秒の backoff）と、joined 受信時の mergeOnReconnect（syncJoined.ts）が
 // 「手元だけ新しい」品目を再送すること（sync-spec「lifecycle・再接続」）。
 // 2026-11-25: useSync の再送（case 'local' の broadcastUpdate）を外すと、このテストが落ちることを確認済み。
 // 接続は routeWebSocket の中継で本当に切る（setOffline だけでは WebSocket が切れず、再接続を通らない）。

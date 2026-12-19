@@ -7,14 +7,15 @@ import { shopCode } from './useStore.js'
 import { sendRoomClientMsg, parseMsg } from '../../../shared/wsMessage.js'
 import { isRoomServerMsg } from './syncInbound.js'
 import { loadHostToken, saveHostToken, clearHostTokenOf, typeQuery, dissolveRoomRemote, fetchRoomStatus, fetchRoomResult } from './syncRoomApi.js'
-import { auditLog, MAX_AUDIT_ENTRIES, capAuditLog, addLocalAuditEntry, clearAuditLog, mergeAuditLog } from './syncAudit.js'
+import { auditLog, MAX_AUDIT_ENTRIES, addLocalAuditEntry, clearAuditLog, mergeAuditLog } from './syncAudit.js'
 import { CONFLICT_WINDOW_MS, classifyIncomingUpdate, resolveOfflineItem } from './syncMerge.js'
 import { hooks } from './syncHooks.js'
-import { sendIfOpen, syncConflictLock, pendingItemRequests, broadcastConfig, broadcastUpdate, broadcastRemove, broadcastOrderUpdate, broadcastOrderRemove, broadcastRecountFlag, broadcastNote, broadcastDone, broadcastUndone, broadcastSessionStart, setGuestsClosed, broadcastSessionEnd, broadcastMessage, broadcastMessageDelete, broadcastTyping, broadcastConflictNotify, broadcastItemAddRequest, broadcastItemAddResponse, dismissItemAddRequest, dismissConflict } from './syncSend.js'
-import { participants, messages, unreadCount, typingMap, setTyping, clearTyping, addSysMsg, updateParticipants } from './syncPresence.js'
-import { lockedIngredients, conflictCount, putConflict, addConflictIfAbsent, publishConflicts } from './syncConflicts.js'
-import { onUpdate, onRemove, onOrderUpdate, onOrderRemove, onNote, onRecountFlag, onConflictNotify, onConflictLock, onItemAddRequest, onItemAddResponse, textOf } from './syncItemMsgs.js'
-import { refreshParticipants, onParticipants, onDone, onChatMessage, onChatDeleted, onAuditEntry, onConfigUpdate, onSessionStarted, onSessionEnded, onGuestsState, onGuestsClosed, onDissolved, onError, onTyping } from './syncRoomMsgs.js'
+import { sendIfOpen, pendingItemRequests, broadcastConfig, broadcastUpdate, broadcastRemove, broadcastOrderUpdate, broadcastOrderRemove, broadcastRecountFlag, broadcastNote, broadcastDone, broadcastUndone, broadcastSessionStart, setGuestsClosed, broadcastSessionEnd, broadcastMessage, broadcastMessageDelete, broadcastTyping, broadcastConflictNotify, broadcastItemAddRequest, broadcastItemAddResponse, dismissItemAddRequest, dismissConflict } from './syncSend.js'
+import { participants, messages, unreadCount, typingMap } from './syncPresence.js'
+import { lockedIngredients } from './syncConflicts.js'
+import { onUpdate, onRemove, onOrderUpdate, onOrderRemove, onNote, onRecountFlag, onConflictNotify, onConflictLock, onItemAddRequest, onItemAddResponse } from './syncItemMsgs.js'
+import { onJoined } from './syncJoined.js'
+import { onParticipants, onDone, onChatMessage, onChatDeleted, onAuditEntry, onConfigUpdate, onSessionStarted, onSessionEnded, onGuestsState, onGuestsClosed, onDissolved, onError, onTyping } from './syncRoomMsgs.js'
 import { saveSession, clearSession, startHeartbeat, stopHeartbeat, clearReconnectTimer, resetClientState, resetAccountData } from './syncLifecycle.js'
 
 // 移した先から今までどおり出す（REF-001）
@@ -77,48 +78,6 @@ export function setExpectedSessionId(id)         { conn.expectedSessionId   = id
 
 // ── 送信 API は composables/syncSend.ts（REF-001） ─────────────────────────────
 
-// 再接続時のオフライン分岐マージ（ホスト・ゲスト共通）。品目ごとに updatedAt で解決し、
-// 「自分だけ変更」は再送信、「相手だけ変更」はサーバー値を適用、
-// 「両方が変更して値が違う」は競合として扱う。
-//   ホスト: 自分の競合キューへ積み、UI（sum/mine/theirs）で確定する。
-//   ゲスト: 解決権はホスト側にあるため、自分の値をロックしてホストへ競合を通知する
-//           （ライブ競合と同じ経路。ホストが確定 → update をブロードキャスト → 反映）。
-function _mergeOnReconnect(serverInv, disc, discRev = null) {
-  const localInv = { ...(hooks.getInventory?.() ?? {}) }
-  const names = new Set([...Object.keys(localInv), ...Object.keys(serverInv)])
-  const isHost = state.mode === 'hosting'
-  let hostConflicts = 0
-  for (const name of names) {
-    const local  = localInv[name]
-    const server = serverInv[name]
-    switch (resolveOfflineItem(local, server, disc, discRev)) {
-      case 'conflict':
-        if (isHost) {
-          putConflict({ ingredient: name, remoteQty: server.qty, remoteUnit: server.unit ?? '', remoteBy: server.enteredBy ?? '', local })
-          hostConflicts++
-          hooks.onConflictNotify?.(name, server.enteredBy ?? '')
-        } else {
-          lockedIngredients.add(name)
-          // fromName は**この端末（ゲスト自身）**の名前。ホストは「相手: fromName が入れた guestQty」と出す。
-          // 以前は server.enteredBy（相手側の値を入れた人）を送り、ホストのカードが「オーナー: 4」と取り違えていた（2026-11-27）
-          broadcastConflictNotify(name, textOf(local.enteredBy) || deviceName.value || '', local.qty, textOf(local.unit), server.qty, textOf(server.unit))
-        }
-        break
-      case 'local':
-        // 数でない数量はルームが捨てるので送らない
-        if (typeof local.qty === 'number') broadcastUpdate(name, local.qty, local.unit ?? '', local.enteredBy ?? '')
-        break
-      case 'server':
-        hooks.onItemUpdate?.(name, server.qty, server.unit ?? '', server.enteredBy ?? '', server.updatedAt)
-        break
-    }
-  }
-  if (hostConflicts > 0) {
-    publishConflicts()
-    syncConflictLock()
-  }
-}
-
 // 品目名を持つメッセージ。品目名が文字でないものは受けない（品目の表を文字で引く。ルームは空でなければそのまま中継する）
 const _ITEM_MSG_TYPES = new Set(['update', 'remove', 'order_update', 'order_remove', 'note', 'recount_flag', 'typing', 'conflict_notify'])
 
@@ -126,89 +85,7 @@ function _handleMessage(msg) {
   if (state.mode === 'idle') return
   if (_ITEM_MSG_TYPES.has(msg.type) && typeof msg.ingredient !== 'string') return
   switch (msg.type) {
-    case 'joined': {
-      // 在庫は品目名→値の表。表でなければ空、値が表でない品目は飛ばす（1つの崩れで参加の処理全体を止めない）
-      const serverInv = (msg.inventory && typeof msg.inventory === 'object') ? msg.inventory : {}
-
-      // 切断からの復帰（ホスト・ゲスト共通）。初回接続は conn.disconnectedAt === 0。
-      const reconnecting = conn.disconnectedAt > 0
-
-      // 初回参加のゲストのみローカルを破棄してホスト状態を採用する。
-      // 再接続ではオフライン中の入力を _mergeOnReconnect で保全するため破棄しない。
-      if (state.mode === 'joining' && !reconnecting) {
-        hooks.onClearInventory?.()
-      }
-
-      // ホスト新規接続（conn.disconnectedAt=0）の場合、DO在庫を適用するのは
-      // _reconnectToRoom が「同一セッション」と判断して設定した期待IDと一致する時のみ。
-      // 新規セッション作成・別セッション復帰では DO の旧在庫をスキップし、
-      // ローカル在庫（ホストが入力済みのデータ）を正とする。
-      const skipInventory = state.mode === 'hosting'
-        && conn.disconnectedAt === 0
-        && (!conn.expectedSessionId || msg.sessionId !== conn.expectedSessionId)
-      conn.expectedSessionId = null
-
-      if (reconnecting) {
-        // オフライン中の分岐を品目ごとに解決（消失・分岐・再送レースを防ぐ）。相手の変更は版、自分の変更は時刻で見る
-        _mergeOnReconnect(serverInv, conn.discAt, conn.discRev)
-      } else if (!skipInventory) {
-        for (const [ingredient, entry] of Object.entries(serverInv)) {
-          if (!entry || typeof entry !== 'object') continue
-          hooks.onItemUpdate?.(ingredient, entry.qty, entry.unit ?? '', entry.enteredBy ?? '', entry.updatedAt)
-        }
-      }
-
-      // 発注数のスナップショット同期。在庫と同じく、ホストが自分の下書きを正とする
-      // 新規接続（skipInventory）のときは適用しない。それ以外（ゲスト参加・再接続）は
-      // DO の共有状態へ揃える。
-      if (!skipInventory && msg.orders && typeof msg.orders === 'object') {
-        hooks.onOrdersSnapshot?.(msg.orders)
-      }
-
-      // 備考。ルームの分を取り込み、手元にしか無い（オフライン中に書いた等）ものは送り直す
-      if (!skipInventory) {
-        const serverNotes = (msg.notes && typeof msg.notes === 'object') ? msg.notes : {}
-        hooks.onNotesSnapshot?.(serverNotes)
-        if (reconnecting) {
-          for (const [item, n] of Object.entries(hooks.getNotes?.() ?? {})) {
-            if ((n?.at ?? 0) > (serverNotes[item]?.at ?? 0) && (n.text || serverNotes[item]?.text)) broadcastNote(item, typeof n.text === 'string' ? n.text : '')
-          }
-        }
-      }
-
-      conn.disconnectedAt = 0
-      conn.discAt = 0; conn.discRev = null
-      conn.lastRev = Number.isFinite(msg.rev) ? msg.rev : 0   // joined は全体を渡すので、ここからの版
-
-      state.guestsClosed = !!msg.guestsClosed
-      state.actorId = msg.actorId || null
-      refreshParticipants(msg.participants ?? [])
-
-      if (state.mode === 'joining') {
-        if (Array.isArray(msg.config?.order) && msg.config.order.length) {
-          hooks.onConfigReceived?.(msg.config)
-        } else {
-          hooks.onResetConfig?.()
-        }
-        const serverFlags = msg.recountFlags ?? {}
-        const localFlags  = hooks.getRecountFlags?.() ?? {}
-        for (const item of Object.keys(localFlags)) {
-          if (!serverFlags[item]) hooks.onRecountFlag?.(item, false)
-        }
-        for (const [item, info] of Object.entries(serverFlags)) {
-          hooks.onRecountFlag?.(item, true, info?.by ?? '', info?.at)
-        }
-      }
-      if (Array.isArray(msg.messages)) {
-        messages.splice(0, messages.length, ...msg.messages)
-      }
-      // 在庫をスキップした場合は監査ログもスキップ（ホスト自身のログを保持）
-      if (!skipInventory) mergeAuditLog(msg.auditLog)
-      state.isSessionActive = msg.isSessionActive ?? false
-      state.sessionId       = msg.sessionId ?? null
-      if (msg.hostToken) _saveHostToken(msg.hostToken)
-      break
-    }
+    case 'joined': onJoined(msg); break
 
     case 'update':
       onUpdate(msg)
@@ -387,7 +264,7 @@ function _connect(code) {
 
       if (isHostMode) {
         // 新規接続は session_start が一括同期。オフライン切断からの再接続時は
-        // 'joined' 受信時に _mergeOnReconnect が品目ごとに解決・再送する（レース排除）。
+        // 'joined' 受信時に mergeOnReconnect（syncJoined.ts）が品目ごとに解決・再送する（レース排除）。
         startHeartbeat()
         hostFallbackTimer = setTimeout(() => {
           if (!settled) { settled = true; resolve() }
