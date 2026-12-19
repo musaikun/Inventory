@@ -78,3 +78,16 @@ describe('品目名が文字でないメッセージ', () => {
     expect([...sync.lockedIngredients]).toEqual([])
   })
 })
+
+describe('ゲストがホストへ送る競合の知らせ', () => {
+  it('名前・単位は文字だけを送る（文字でなければ空。名前が空なら端末名）', async () => {
+    const local = { なす: { qty: 1, unit: 3, enteredBy: 7, localEntry: true, updatedAt: Date.now() } }
+    sync.registerInventoryGetter(() => local)
+    const ws = await join()
+    ws._recv({ type: 'update', ingredient: 'なす', qty: 2, unit: { x: 1 }, enteredBy: '佐藤', fromDeviceId: 'g1' })
+    const sent = ws.sent.map(x => JSON.parse(x)).filter(m => m.type === 'conflict_notify')
+    expect(sent).toHaveLength(1)
+    expect(sent[0]).toMatchObject({ ingredient: 'なす', guestQty: 1, guestUnit: '', hostQty: 2, hostUnit: '' })
+    expect(typeof sent[0].fromName).toBe('string')
+  })
+})

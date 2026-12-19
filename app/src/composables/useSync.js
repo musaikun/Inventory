@@ -76,6 +76,9 @@ export function setExpectedSessionId(id)         { conn.expectedSessionId   = id
 
 // ── 送信 API は composables/syncSend.ts（REF-001） ─────────────────────────────
 
+// ルームへ送り返す名前・単位は文字だけ（RoomClientMsg の conflict_notify。文字でなければ空）
+const _text = v => (typeof v === 'string' ? v : '')
+
 // 再接続時のオフライン分岐マージ（ホスト・ゲスト共通）。品目ごとに updatedAt で解決し、
 // 「自分だけ変更」は再送信、「相手だけ変更」はサーバー値を適用、
 // 「両方が変更して値が違う」は競合として扱う。
@@ -100,7 +103,7 @@ function _mergeOnReconnect(serverInv, disc, discRev = null) {
           lockedIngredients.add(name)
           // fromName は**この端末（ゲスト自身）**の名前。ホストは「相手: fromName が入れた guestQty」と出す。
           // 以前は server.enteredBy（相手側の値を入れた人）を送り、ホストのカードが「オーナー: 4」と取り違えていた（2026-11-27）
-          broadcastConflictNotify(name, local.enteredBy || deviceName.value || '', local.qty, local.unit ?? '', server.qty, server.unit ?? '')
+          broadcastConflictNotify(name, _text(local.enteredBy) || deviceName.value || '', local.qty, _text(local.unit), server.qty, _text(server.unit))
         }
         break
       case 'local':
@@ -236,7 +239,7 @@ function _handleMessage(msg) {
               // ゲスト: ローカルキューには積まずホストへ通知（qty付き）
               // ホストからの conflict_lock を待たず即座にロックして変更を阻止
               lockedIngredients.add(msg.ingredient)
-              broadcastConflictNotify(msg.ingredient, local.enteredBy || deviceName.value || '', local.qty, local.unit ?? '', msg.qty, msg.unit ?? '')
+              broadcastConflictNotify(msg.ingredient, _text(local.enteredBy) || deviceName.value || '', local.qty, _text(local.unit), msg.qty, _text(msg.unit))
             }
           } else if (local.localEntry) {
             // 時間差あり: 自分が入れた値を相手が後から上書き → 「あなた: …」のトースト、リモート値を適用
