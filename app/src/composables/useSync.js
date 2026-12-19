@@ -105,7 +105,8 @@ function _mergeOnReconnect(serverInv, disc, discRev = null) {
         }
         break
       case 'local':
-        broadcastUpdate(name, local.qty, local.unit ?? '', local.enteredBy ?? '')
+        // 数でない数量はルームが捨てるので送らない
+        if (typeof local.qty === 'number') broadcastUpdate(name, local.qty, local.unit ?? '', local.enteredBy ?? '')
         break
       case 'server':
         hooks.onItemUpdate?.(name, server.qty, server.unit ?? '', server.enteredBy ?? '', server.updatedAt)
@@ -126,7 +127,8 @@ function _handleMessage(msg) {
   if (_ITEM_MSG_TYPES.has(msg.type) && typeof msg.ingredient !== 'string') return
   switch (msg.type) {
     case 'joined': {
-      const serverInv = msg.inventory ?? {}
+      // 在庫は品目名→値の表。表でなければ空、値が表でない品目は飛ばす（1つの崩れで参加の処理全体を止めない）
+      const serverInv = (msg.inventory && typeof msg.inventory === 'object') ? msg.inventory : {}
 
       // 切断からの復帰（ホスト・ゲスト共通）。初回接続は conn.disconnectedAt === 0。
       const reconnecting = conn.disconnectedAt > 0
@@ -151,6 +153,7 @@ function _handleMessage(msg) {
         _mergeOnReconnect(serverInv, conn.discAt, conn.discRev)
       } else if (!skipInventory) {
         for (const [ingredient, entry] of Object.entries(serverInv)) {
+          if (!entry || typeof entry !== 'object') continue
           hooks.onItemUpdate?.(ingredient, entry.qty, entry.unit ?? '', entry.enteredBy ?? '', entry.updatedAt)
         }
       }
@@ -168,7 +171,7 @@ function _handleMessage(msg) {
         hooks.onNotesSnapshot?.(serverNotes)
         if (reconnecting) {
           for (const [item, n] of Object.entries(hooks.getNotes?.() ?? {})) {
-            if ((n?.at ?? 0) > (serverNotes[item]?.at ?? 0) && (n.text || serverNotes[item]?.text)) broadcastNote(item, n.text)
+            if ((n?.at ?? 0) > (serverNotes[item]?.at ?? 0) && (n.text || serverNotes[item]?.text)) broadcastNote(item, typeof n.text === 'string' ? n.text : '')
           }
         }
       }
@@ -182,7 +185,7 @@ function _handleMessage(msg) {
       refreshParticipants(msg.participants ?? [])
 
       if (state.mode === 'joining') {
-        if (msg.config?.order?.length) {
+        if (Array.isArray(msg.config?.order) && msg.config.order.length) {
           hooks.onConfigReceived?.(msg.config)
         } else {
           hooks.onResetConfig?.()

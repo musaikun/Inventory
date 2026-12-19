@@ -224,3 +224,36 @@ describe('つながり直し', () => {
     expect(sentOf(ws2, 'conflict_notify')).toEqual([])
   })
 })
+
+describe('形の崩れた joined', () => {
+  it('値が表でない品目だけ飛ばし、残りの参加の処理（状態・チャット）は続ける', async () => {
+    const h = hooks()
+    const { s } = await connect(false, { inventory: { なす: null, きゅうり: { qty: 1 } }, messages: [{ id: 'm1' }] })
+    expect(h.items).toEqual([['きゅうり', 1, '', '', undefined]])
+    expect(s.messages.map(m => m.id)).toEqual(['m1'])
+    expect(s.state.sessionId).toBe('s1')
+  })
+
+  it('品目リストの並びが配列でなければ、ルームに品目リストが無い扱い', async () => {
+    const h = hooks()
+    await connect(false, { config: { order: 'なす' } })
+    expect(h.config).toEqual([])
+    expect(h.reset).toBe(1)
+  })
+
+  it('つながり直しで、数でない手元の数量は送り直さない', async () => {
+    hooks()
+    const local = {}
+    sync.registerInventoryGetter(() => local)
+    const { ws } = await connect(false, {})
+    ws.close()
+    vi.advanceTimersByTime(500)
+    local['なす'] = { qty: '4', unit: '', updatedAt: Date.now(), localEntry: true }
+    local['きゅうり'] = { qty: 4, unit: '', updatedAt: Date.now(), localEntry: true }
+    vi.advanceTimersByTime(1100)
+    const ws2 = MockWebSocket.instances.at(-1)
+    ws2._open()
+    ws2._recv(base)
+    expect(sentOf(ws2, 'update').map(m => m.ingredient)).toEqual(['きゅうり'])
+  })
+})
