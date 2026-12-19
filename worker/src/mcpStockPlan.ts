@@ -133,9 +133,21 @@ export function planStock(cfg: Obj, input: unknown[]): StockPlan {
   return { rows, lines }
 }
 
-/** 入庫の中身から決まる ID（同じ入庫を2回送っても1回の記録になる） */
-export async function stockMoveId(keyId: string, date: string, note: string, lines: StockLine[]): Promise<string> {
-  const src = JSON.stringify([keyId, date, note, lines.map(l => [l.item, l.qty, l.unit, l.lotDate, l.lotKind])])
+async function _hashId(src: string): Promise<string> {
   const buf = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(src)))
   return 'ai-' + [...buf.slice(0, 16)].map(b => b.toString(16).padStart(2, '0')).join('')
+}
+
+/** 入庫の中身から決まる ID（同じ入庫を2回送っても1回の記録になる） */
+export async function stockMoveId(keyId: string, date: string, note: string, lines: StockLine[]): Promise<string> {
+  return _hashId(JSON.stringify([keyId, date, note, lines.map(l => [l.item, l.qty, l.unit, l.lotDate, l.lotKind])]))
+}
+
+/**
+ * その ID の入庫を人が取り消していたときの、次の ID（取り消した時刻から決まる）。
+ * 同じ ID のまま書くと取り消しが外れる（24時間を過ぎると「元に戻せません」で書けない）ので、別の記録にする。
+ * 取り消した時刻は変わらないので、同じ中身をまた送っても同じ ID になり、二重にはならない
+ */
+export async function nextStockMoveId(id: string, deletedAt: string): Promise<string> {
+  return _hashId(JSON.stringify([id, deletedAt]))
 }
