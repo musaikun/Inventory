@@ -1,7 +1,7 @@
 // MCP の道具（docs/mcp-server.md）。AI 用の鍵で入った AI が使える操作の一覧と、その中身。
-// 方針（User 2026-12-11・proposals）: 何でもできる入口にしない。読む5つと「やることを足す」、品目を足す2つ（mcpItemTools.ts）、
-// 入庫を記録する1つ（mcpStockTools.ts）、担当を選ぶための名前（list_staff）（User 2026-12-15）。
-// 消す・直す・完了にする・スタッフ・店の削除は渡さない。単価・在庫金額は money の鍵だけに見せる。
+// 方針（User 2026-12-11・proposals）: 何でもできる入口にしない。読む道具と、業務を足す・直す（mcpTaskTools.ts・mcpChecklistTools.ts。User 2026-12-16）、
+// 品目を足す2つ（mcpItemTools.ts）、入庫を記録する1つ（mcpStockTools.ts）、品目の画像（mcpImageTools.ts）、担当を選ぶための名前（list_staff）。
+// 消す・完了にする・出庫・品目の中身の変更・スタッフ・店の削除は渡さない。単価・在庫金額は money の鍵だけに見せる。
 // 中身は今の経路と同じ処理（handle…）を呼び、店の境界（shop_code）は鍵の店に固定する。
 import { handleConfigGet, handleHistoryGet, handleMovementsGet, handleTasksGet } from './storeHandler.js'
 import { stripConfigMoney, stripSnapshotMoney } from './moneyGuard.js'
