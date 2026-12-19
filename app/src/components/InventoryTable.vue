@@ -6,8 +6,6 @@ import { ref, computed, reactive, watch, nextTick, onUnmounted } from 'vue'
 import { useConfig, ROUTE } from '../composables/useConfig.js'
 import { STORAGE_KEYS } from '../utils/storageKeys.js'
 import { useRowSwipeActions } from '../composables/useRowSwipeActions.js'
-import { sortHiddenByRecent, hiddenAtLabel } from '../utils/hiddenItems.js'
-import { useHorizontalSwipe } from '../composables/useSwipe.js'
 import { isSupplyItem, normalize } from '../utils/itemMatcher.js'
 import { showAxisAssign, axisAssignInitial } from '../composables/appMenuState.js'
 import { itemImageUrl } from '../services/itemImages.js'
@@ -44,14 +42,6 @@ const props = defineProps({
   searchTerm:       { type: String,  default: '' },    // 品目名の絞り込み（空=絞り込みなし）
   // 親が持つ絞り込み条件（filters スロットと対で使う）。null = 内蔵フィルターを使う
   itemFilter:       { type: Function, default: null },
-  // 「非表示設定品目」「非表示にした順」を足し、並び替えをタブではなくチップで出す
-  // （データ管理の設定済み品目一覧）。作ったグループは「設定済みグループ」の枠の中で切り替える。
-  // どちらも非表示の品目だけを出す。前者は取込由来のジャンル別、後者は直前に隠したものが先頭で、
-  // 誤って隠したものを遡って探せる。
-  hiddenTabs:       { type: Boolean, default: false },
-  // 表の上を左右にスワイプして並び替えのタブを切り替える（データ管理の設定済み品目一覧）。
-  // 行の左スワイプ（非表示）と取り合うので、行を操作できない確認用の表でだけ使う
-  swipeTabs:        { type: Boolean, default: false },
   // 棚卸の行を左右に払う（D-067）: 右＝あとで数える（swipe-later）・左＝0 を入れる（swipe-zero）。
   // 長押しでまとめて（先に操作を選び、品目を選んで bulk を出す・User 2026-12-05）も同じ条件。
   // 非表示は行の操作から外した（品目整理の「非表示」でまとめて扱う）
@@ -94,7 +84,7 @@ function _isSupply(item) {
 }
 
 // ── 並べ替え / フィルター ─────────────────────────────────────────────────────
-// 'route'（棚卸の導線・User決定 2026-10-30）| 'category' | 'alpha' | 'axisA' | 'axisB' | 'hidden' | 'hiddenAt'
+// 'route'（棚卸の導線・User決定 2026-10-30）| 'category' | 'axisA' | 'axisB'（名前の無い軸は 'order' に倒す）
 // 導線があれば最初は導線の順（作った導線を使う側。無ければ今までどおりジャンル）
 const hasRoute     = computed(() => (config.value.axisGroupsR ?? []).length > 0)
 const ROUTE_NONE   = '導線に入っていない'   // 導線の並びで、どの場所にも入っていない品目の見出し（最後に出す）
@@ -110,10 +100,6 @@ const sortOpts = computed(() => {
   const names = config.value.axisNames ?? ['', '']
   if (names[0]) opts.push({ value: 'axisA', label: names[0] })
   if (names[1]) opts.push({ value: 'axisB', label: names[1] })
-  if (props.hiddenTabs) {
-    opts.push({ value: 'hidden',   label: '非表示設定品目' })
-    opts.push({ value: 'hiddenAt', label: '非表示にした順' })
-  }
   return opts
 })
 
@@ -145,26 +131,7 @@ function openAxisEdit(value) {
   showAxisAssign.value = true
 }
 
-// ── スワイプでタブを切り替える（swipeTabs のときだけ）──────────────
-// 左へ払う＝右隣のタブ、右へ払う＝左隣のタブ。端では止まる（ループさせると今どこか見失う）
-const tabSlide = ref('')   // 'fwd' | 'back' | ''（スワイプで切り替えた向き。表の入り方に使う）
-function stepTab(d) {
-  const opts = sortOpts.value
-  const i = opts.findIndex(o => o.value === sortMode.value)
-  const next = opts[i + d]
-  if (!next) return
-  tabSlide.value = d > 0 ? 'fwd' : 'back'
-  sortMode.value = next.value
-}
-const _tabSwipe = useHorizontalSwipe({ onLeft: () => stepTab(1), onRight: () => stepTab(-1) })
-const tabSwipe = {
-  onTouchStart:  e => { if (props.swipeTabs) _tabSwipe.onTouchStart(e) },
-  onTouchMove:   e => { if (props.swipeTabs) _tabSwipe.onTouchMove(e) },
-  onTouchEnd:    e => { if (props.swipeTabs) _tabSwipe.onTouchEnd(e) },
-  onTouchCancel: e => { if (props.swipeTabs) _tabSwipe.onTouchCancel(e) },
-}
-// タブを押して切り替えたときは向きの演出を付けない
-function selectSort(v) { tabSlide.value = ''; sortMode.value = v }
+function selectSort(v) { sortMode.value = v }
 
 // 未設定の軸を選んだ状態でも壊れないよう、実効モードにフォールバック
 const _effectiveSort = computed(() => {
@@ -175,12 +142,7 @@ const _effectiveSort = computed(() => {
   if (m === 'route' && !hasRoute.value) return 'category'
   return m
 })
-// 非表示の品目だけを見るタブ（hiddenTabs のときだけ選べる）
-const _isHiddenMode = computed(() => _effectiveSort.value === 'hidden' || _effectiveSort.value === 'hiddenAt')
-const _isGroupedMode = computed(() => ['route', 'category', 'alpha', 'axisA', 'axisB', 'hidden'].includes(_effectiveSort.value))
-// チップ表示（hiddenTabs）用: 作ったグループだけを枠に入れ、それ以外は並べて出す
-const axisChipOpts  = computed(() => sortOpts.value.filter(o => o.value === 'axisA' || o.value === 'axisB'))
-const plainChipOpts = computed(() => sortOpts.value.filter(o => o.value !== 'axisA' && o.value !== 'axisB'))
+const _isGroupedMode = computed(() => ['route', 'category', 'axisA', 'axisB'].includes(_effectiveSort.value))
 
 // アコーディオン展開状態は「モード + ラベル」でキー化し、軸切替時の同名グループ混線を防ぐ
 const expandedGroups = reactive({})
@@ -403,10 +365,6 @@ const rows = computed(() => {
     const nTerm = normalize(_term)
     if (nTerm) all = all.filter(r => _normName(r.item).includes(nTerm))
   }
-  // 3.25 非表示タブは非表示の品目だけ
-  if (_isHiddenMode.value) {
-    all = all.filter(r => hiddenSet.value.has(r.item))
-  }
   // 3.3 親が持つ絞り込み（filters スロットを差した画面。既定は null＝素通り）
   if (props.itemFilter) {
     all = all.filter(r => props.itemFilter(r.item, r))
@@ -430,43 +388,16 @@ const rows = computed(() => {
   // 5. 並べ替え適用
   const mode = _effectiveSort.value
 
-  if (mode === 'alpha') {
-    // 五十音アコーディオン
-    const groupMap = new Map()
-    for (const row of items) {
-      const grp = _kanaGroup(row.item)
-      if (!groupMap.has(grp)) groupMap.set(grp, [])
-      groupMap.get(grp).push({ ...row, _grp: grp })
-    }
-    // グループ内は五十音順にソート
-    for (const arr of groupMap.values()) {
-      arr.sort((a, b) => a.item.localeCompare(b.item, 'ja'))
-    }
-    // 行順序でソート
-    const sorted = [...groupMap.entries()].sort(([a], [b]) =>
-      KANA_ORDER.indexOf(a) - KANA_ORDER.indexOf(b)
-    )
-    const result = []
-    for (const [grp, groupRows] of sorted) {
-      const real = kanaRealStats.value[grp] ?? { total: groupRows.length, filled: 0 }
-      result.push({ type: 'group-header', label: grp, count: real.total, filled: real.filled, isKana: true })
-      result.push(...groupRows)
-    }
-    return result
-  }
-
-  if (mode === 'route' || mode === 'category' || mode === 'axisA' || mode === 'axisB' || mode === 'hidden') {
-    // ジャンル / 汎用軸 / 導線によるグループ化（共通ロジック）。非表示設定品目は取込由来のジャンル別
+  if (mode === 'route' || mode === 'category' || mode === 'axisA' || mode === 'axisB') {
+    // ジャンル / 汎用軸 / 導線によるグループ化（共通ロジック）
     // 軸・導線は多ロケーション対応: 1品目が複数グループに属する場合、各グループに複製して出す
     const emptyLabel = mode === 'route' ? ROUTE_NONE : 'その他'
     const groupsOf = (row) => {
-      if (mode === 'category' || mode === 'hidden') return [row.category ?? 'その他']
+      if (mode === 'category') return [row.category ?? 'その他']
       const arr = mode === 'route' ? row.tagR : mode === 'axisA' ? row.tagA : row.tagB
       return (Array.isArray(arr) && arr.length) ? arr : [emptyLabel]
     }
-    // 非表示設定品目は見えている行（非表示の品目だけ）が件数そのもの
-    const statsMap = mode === 'hidden' ? {}
-      : mode === 'category' ? catRealStats.value
+    const statsMap = mode === 'category' ? catRealStats.value
       : mode === 'route' ? routeStats.value
       : mode === 'axisA' ? axisAStats.value
       :                    axisBStats.value
@@ -511,7 +442,7 @@ const rows = computed(() => {
     const sorted = [...groupMap.entries()].sort(([a], [b]) => {
       if (a === emptyLabel) return 1
       if (b === emptyLabel) return -1
-      if (mode === 'category' || mode === 'hidden') {
+      if (mode === 'category') {
         const codeA = config.value.categoryCodes?.[a]
         const codeB = config.value.categoryCodes?.[b]
         if (codeA != null && codeB != null) return codeA - codeB
@@ -530,16 +461,10 @@ const rows = computed(() => {
     const result = []
     for (const [key, groupRows] of sorted) {
       const real = statsMap[key] ?? { total: groupRows.length, filled: 0 }
-      result.push({ type: 'group-header', label: key, count: real.total, filled: real.filled, isKana: false })
+      result.push({ type: 'group-header', label: key, count: real.total, filled: real.filled })
       result.push(...groupRows)
     }
     return result
-  }
-
-  // 非表示にした順（新しい順・グループなし）。時刻の無い品目は元の順のまま後ろへ。
-  if (mode === 'hiddenAt') {
-    const byName = new Map(items.map(r => [r.item, r]))
-    return sortHiddenByRecent([...byName.keys()], config.value.hiddenAt ?? {}).map(n => byName.get(n))
   }
 
   // その他（フォールバック）: config.value.order 順のまま
@@ -620,8 +545,6 @@ function previewGroups(row) {
   if (m === 'category') return row.category ? [row.category] : []
   return []
 }
-
-function hiddenAtOf(item) { return hiddenAtLabel(config.value.hiddenAt?.[item]) }
 
 function rowClick(item) {
   if (props.preview) return
@@ -796,57 +719,6 @@ const swipeLabel = computed(() => {
   return swipeReady.value ? `離すと${t}` : t
 })
 
-// ── 五十音グループ ─────────────────────────────────────────────────────────────
-const KANA_ROWS = [
-  { label: 'あ行', chars: 'あいうえお' },
-  { label: 'か行', chars: 'かきくけこがぎぐげご' },
-  { label: 'さ行', chars: 'さしすせそざじずぜぞ' },
-  { label: 'た行', chars: 'たちつてとだぢづでど' },
-  { label: 'な行', chars: 'なにぬねの' },
-  { label: 'は行', chars: 'はひふへほばびぶべぼぱぴぷぺぽ' },
-  { label: 'ま行', chars: 'まみむめも' },
-  { label: 'や行', chars: 'やゆよ' },
-  { label: 'ら行', chars: 'らりるれろ' },
-  { label: 'わ行', chars: 'わをん' },
-]
-const KANA_ORDER = [...KANA_ROWS.map(r => r.label), '漢字', '英字', '数字', '記号']
-
-function _toHira(str) {
-  return str
-    .normalize('NFKC')
-    .replace(/[\u30A1-\u30F6]/g, c => String.fromCharCode(c.charCodeAt(0) - 0x60))
-}
-
-function _kanaGroup(item) {
-  const first = _toHira(item.trim())[0] ?? ''
-  for (const row of KANA_ROWS) {
-    if (row.chars.includes(first)) return row.label
-  }
-  if (/[一-鿿㐀-䶿]/.test(first)) return '漢字'
-  if (/[A-Za-z]/.test(first)) return '英字'
-  if (/[0-9]/.test(first)) return '数字'
-  return '記号'
-}
-
-// 五十音ごとの進捗（フィルターに依存しない実数値・スコープ反映）
-const kanaRealStats = computed(() => {
-  const map = {}
-  const all = [
-    ...config.value.order,
-    ...Object.keys(props.inventory).filter(k => !config.value.order.includes(k)),
-  ]
-  for (const item of all) {
-    if (!props.readOnly && hiddenSet.value.has(item)) continue
-    if (props.categoryScope === 'food'   && _isSupply(item)) continue
-    if (props.categoryScope === 'supply' && !_isSupply(item)) continue
-    const grp = _kanaGroup(item)
-    if (!map[grp]) map[grp] = { total: 0, filled: 0 }
-    map[grp].total++
-    if (_isFilled(item)) map[grp].filled++
-  }
-  return map
-})
-
 // 汎用軸ごとの進捗（catRealStats と同じくフィルター非依存・スコープ反映）
 function _axisStats(tagMap, emptyLabel = 'その他') {
   const map = {}
@@ -913,10 +785,6 @@ function fmtYen(n) {
     class="inventory-section" :class="{ 'inv-preview': preview, fill: fillHeight || maxed, maxed }"
     :role="maxed ? 'dialog' : undefined" :aria-label="maxed ? '品目の表（最大化）' : undefined"
     @keydown="onMaxKey"
-    @touchstart.passive="tabSwipe.onTouchStart"
-    @touchmove.passive="tabSwipe.onTouchMove"
-    @touchend.passive="tabSwipe.onTouchEnd"
-    @touchcancel.passive="tabSwipe.onTouchCancel"
   >
     <!-- ヘッダー行（連続入力も進捗も出さない画面＝ホームの在庫では行ごと出さない） -->
     <div v-if="!hideHeader" class="section-header">
@@ -938,32 +806,7 @@ function fmtYen(n) {
     <!-- 並べ替え / フィルター ツールバー -->
     <div class="toolbar">
       <!-- 並べ替え（軸の切替はゲストも可。作成・編集＝✎/＋ はホストのみ） -->
-      <div v-if="hiddenTabs" class="sort-chips">
-        <button
-          v-for="opt in plainChipOpts.slice(0, 1)" :key="opt.value" type="button"
-          :class="['sort-chip', { active: sortMode === opt.value }]" :aria-pressed="sortMode === opt.value"
-          @click="selectSort(opt.value)"
-        >{{ opt.label }}</button>
-        <div v-if="axisChipOpts.length" class="sort-chip-box" role="group" aria-label="設定済みグループ">
-          <span class="sort-chip-box-label">設定済みグループ</span>
-          <button
-            v-for="opt in axisChipOpts" :key="opt.value" type="button"
-            :class="['sort-chip', { active: sortMode === opt.value }]" :aria-pressed="sortMode === opt.value"
-            @click="selectSort(opt.value)"
-          >{{ opt.label }}<span
-              v-if="sortMode === opt.value && canManage"
-              class="seg-edit"
-              title="この並び替えのグループを編集"
-              @click.stop="openAxisEdit(opt.value)"
-            >✎</span></button>
-        </div>
-        <button
-          v-for="opt in plainChipOpts.slice(1)" :key="opt.value" type="button"
-          :class="['sort-chip', { active: sortMode === opt.value }]" :aria-pressed="sortMode === opt.value"
-          @click="selectSort(opt.value)"
-        >{{ opt.label }}</button>
-      </div>
-      <div v-else class="seg-group">
+      <div class="seg-group">
         <button
           v-for="opt in sortOpts"
           :key="opt.value"
@@ -1015,10 +858,7 @@ function fmtYen(n) {
         </div>
       </div>
     </div>
-    <table
-      :key="swipeTabs ? sortMode : undefined"
-      :class="['inv-table', swipeTabs && tabSlide ? `tab-in-${tabSlide}` : '', { 'swipe-rows': swipeEnabled() }]"
-    >
+    <table :class="['inv-table', { 'swipe-rows': swipeEnabled() }]">
       <thead>
         <!-- グループ表示のときは、この行をタップで全グループを開閉する。
              記号はグループ行と同じ ▶/▼ で、開いているかどうかも兼ねて示す。
@@ -1050,14 +890,11 @@ function fmtYen(n) {
             </span>
           </th>
           <th class="th-qty" :class="{ 'th-qty-order': orderMode }">{{
-            preview ? ($slots.qty ? '設定' : _isHiddenMode ? '非表示日時' : '分け先') : '数量' }}</th>
+            preview ? ($slots.qty ? '設定' : '分け先') : '数量' }}</th>
           <th v-if="showAmount" class="th-amount">金額</th>
         </tr>
       </thead>
       <tbody>
-        <tr v-if="_isHiddenMode && visibleItemCount === 0" class="hidden-tab-empty-row">
-          <td :colspan="totalCols" class="hidden-tab-empty">非表示の品目はありません。</td>
-        </tr>
         <template v-for="(row, rowIdx) in rows" :key="row.type === 'group-header' ? `__g__${row.label}` : `${rowIdx}_${row.item}`">
 
           <!-- グループヘッダー行（クリックでアコーディオン開閉・ジャンル/五十音共通） -->
@@ -1171,9 +1008,6 @@ function fmtYen(n) {
                     <template v-else>—</template>
                   </span>
                 </span>
-              </div>
-              <div v-else-if="preview && !$slots.qty && _isHiddenMode" class="preview-groups">
-                <span class="preview-hidden-at">{{ hiddenAtOf(row.item) ? `${hiddenAtOf(row.item)} に非表示` : '非表示' }}</span>
               </div>
               <div v-else-if="preview && !$slots.qty" class="preview-groups">
                 <span v-for="g in previewGroups(row)" :key="g" class="preview-group-chip">{{ g }}</span>
@@ -1350,47 +1184,6 @@ function fmtYen(n) {
   background: white;
   color: var(--primary);
   box-shadow: 0 1px 3px rgba(0,0,0,0.12);
-}
-
-.sort-chips {
-  flex: 1;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-}
-.sort-chip {
-  min-height: 36px;
-  padding: 4px 12px;
-  border: 1.5px solid #bfd6dc;
-  border-radius: 16px;
-  background: #fff;
-  color: var(--text-muted);
-  font-size: 12.5px;
-  font-weight: 700;
-  white-space: nowrap;
-  cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
-}
-.sort-chip.active {
-  border-color: var(--primary);
-  background: #ecfeff;
-  color: var(--primary);
-}
-.sort-chip-box {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-  padding: 4px 6px 4px 10px;
-  border: 1px dashed #bfd6dc;
-  border-radius: 12px;
-  background: #f6fafb;
-}
-.sort-chip-box-label {
-  font-size: 10.5px;
-  font-weight: 700;
-  color: #587076;
 }
 
 .seg-add {
@@ -1639,12 +1432,6 @@ function fmtYen(n) {
   vertical-align: middle;
 }
 .badge-hidden { background: #fef2f2; color: #dc2626; }
-.tab-in-fwd  { animation: tab-in-fwd  0.18s ease-out; }
-.tab-in-back { animation: tab-in-back 0.18s ease-out; }
-@keyframes tab-in-fwd  { from { transform: translateX(24px);  opacity: 0.4; } to { transform: none; opacity: 1; } }
-@keyframes tab-in-back { from { transform: translateX(-24px); opacity: 0.4; } to { transform: none; opacity: 1; } }
-@media (prefers-reduced-motion: reduce) { .tab-in-fwd, .tab-in-back { animation: none; } }
-.hidden-tab-empty { padding: 18px 12px; text-align: center; font-size: 12px; color: #587076; }
 
 /* ── 商品コードセル ── */
 .th-avatar { width: 44px; padding: 0; }
