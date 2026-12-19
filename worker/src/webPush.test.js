@@ -4,7 +4,7 @@ import { describe, it, expect, vi } from 'vitest'
 import { createECDH, createPublicKey } from 'node:crypto'
 import ece from 'http_ece'
 import jws from 'jws'
-import webpushLib from 'web-push'
+import { generateVAPIDKeys } from 'web-push'
 import { encryptPayload, vapidJwt, sendWebPush, b64urlToBytes } from './webPush.js'
 
 function deviceKeys() {
@@ -22,7 +22,7 @@ describe('webPush', () => {
   })
 
   it('VAPID の JWT は公開鍵で検証でき、aud は送り先のオリジン', async () => {
-    const vapid = webpushLib.generateVAPIDKeys()
+    const vapid = generateVAPIDKeys()
     const jwt = await vapidJwt('https://fcm.googleapis.com/fcm/send/abc', { ...vapid, subject: 'mailto:a@b.c' }, 1000)
     const pub = b64urlToBytes(vapid.publicKey)
     const pem = createPublicKey({ key: { kty: 'EC', crv: 'P-256', x: Buffer.from(pub.slice(1, 33)).toString('base64url'), y: Buffer.from(pub.slice(33)).toString('base64url') }, format: 'jwk' })
@@ -34,7 +34,7 @@ describe('webPush', () => {
 
   it('送り先へ暗号化した本文と VAPID の見出しで POST し、状態コードを返す', async () => {
     const { ecdh, sub, auth } = deviceKeys()
-    const vapid = webpushLib.generateVAPIDKeys()
+    const vapid = generateVAPIDKeys()
     const fetchImpl = vi.fn(async () => ({ status: 201 }))
     const st = await sendWebPush({ endpoint: 'https://web.push.apple.com/x', ...sub }, { body: 'やあ' }, vapid, { fetchImpl })
     expect(st).toBe(201)
