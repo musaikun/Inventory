@@ -6,7 +6,7 @@ import { ref, computed, reactive, watch, nextTick, onUnmounted } from 'vue'
 import { useConfig, ROUTE } from '../composables/useConfig.js'
 import { STORAGE_KEYS } from '../utils/storageKeys.js'
 import { useRowSwipeActions } from '../composables/useRowSwipeActions.js'
-import { isSupplyItem, normalize } from '../utils/itemMatcher.js'
+import { useInventoryRows } from '../composables/useInventoryRows.js'
 import { showAxisAssign, axisAssignInitial } from '../composables/appMenuState.js'
 import { itemImageUrl } from '../services/itemImages.js'
 import { canSeeMoney } from '../composables/useAuth.js'
@@ -62,32 +62,18 @@ const props = defineProps({
 
 const emit = defineEmits(['update', 'remove', 'tap', 'edit-item', 'delete-item', 'swipe-zero', 'swipe-later', 'bulk', 'progress-tap'])
 
-// 品目名の正規化はキャッシュする。1000品目の一覧では1打鍵ごとに全件を
-// normalize することになり、端末によっては入力が引っかかる。品目名は不変なので使い回せる。
-const _normCache = new Map()
-function _normName(name) {
-  let v = _normCache.get(name)
-  if (v === undefined) { v = normalize(name); _normCache.set(name, v) }
-  return v
-}
-
 const manualSet = computed(() => new Set(props.manualItems))
-const hiddenSet = computed(() => new Set(props.hiddenItems))
 // リスト操作（並び替え・非表示・絞り込み）ができるか。ゲスト/読み取り専用は不可。
 const canManage = computed(() => props.canManageList && !props.readOnly)
 
 // 完了済み詳細では凍結スナップショットの config を使い、通常はライブ config を使う
 const config = computed(() => props.configSource ?? liveConfig)
 
-function _isSupply(item) {
-  return isSupplyItem(item, config.value.categories)
-}
 
 // ── 並べ替え / フィルター ─────────────────────────────────────────────────────
 // 'route'（棚卸の導線・User決定 2026-10-30）| 'category' | 'axisA' | 'axisB'（名前の無い軸は 'order' に倒す）
 // 導線があれば最初は導線の順（作った導線を使う側。無ければ今までどおりジャンル）
 const hasRoute     = computed(() => (config.value.axisGroupsR ?? []).length > 0)
-const ROUTE_NONE   = '導線に入っていない'   // 導線の並びで、どの場所にも入っていない品目の見出し（最後に出す）
 const sortMode     = ref(hasRoute.value ? 'route' : 'category')
 const filterMode   = ref('all')       // 'all' | 'filled' | 'empty'
 
@@ -143,6 +129,12 @@ const _effectiveSort = computed(() => {
   return m
 })
 const _isGroupedMode = computed(() => ['route', 'category', 'axisA', 'axisB'].includes(_effectiveSort.value))
+
+// 行の組み立てと件数（composables/useInventoryRows.ts）
+const {
+  rows, visibleItemCount, scopedTotal, scopedFilled, hiddenSet,
+  isSupply: _isSupply, isFilled: _isFilled, orderedZero: _orderedZero,
+} = useInventoryRows(props, config, _effectiveSort, filterMode)
 
 // アコーディオン展開状態は「モード + ラベル」でキー化し、軸切替時の同名グループ混線を防ぐ
 const expandedGroups = reactive({})
@@ -255,38 +247,6 @@ const hasAllExpanded = computed(() => {
   return groups.every(r => isGroupExpanded(r))
 })
 
-// 「入力済み」の意味。棚卸＝在庫を入れた／発注＝発注数を入れた（在庫は任意の参考値）。
-// 発注で在庫を数えても「入力済み」に数えると、発注していない品目が済みに見える（User報告 2026-09-29）。
-const _noneSet = computed(() => new Set(props.orderNone ?? []))
-const _orderedZero = item => _noneSet.value.has(item) && !(Number(props.orderMap?.[item]?.orderQty) > 0)
-function _isFilled(item) {
-  // 発注は「発注数か在庫のどちらかが入っていれば確認済み」（User決定 2026-10-17。2026-09-29 の「発注数だけ」を置き換え）。
-  // 発注なしで確定（0）も確認済み
-  if (props.orderMode) return Number(props.orderMap?.[item]?.orderQty) > 0 || _orderedZero(item) || props.inventory[item] != null
-  return props.inventory[item] != null
-}
-
-// ── カテゴリごとの実際の進捗（フィルターに依存しない・スコープ反映）──────────
-// 導線の場所ごとの件数（rows より前に置く。rows は下の watch で作るときにすぐ読まれる）
-const routeStats = computed(() => _axisStats(config.value.tagsR, ROUTE_NONE))
-const catRealStats = computed(() => {
-  const map = {}
-  const all = [
-    ...config.value.order,
-    ...Object.keys(props.inventory).filter(k => !config.value.order.includes(k)),
-  ]
-  for (const item of all) {
-    if (!props.readOnly && hiddenSet.value.has(item)) continue
-    if (props.categoryScope === 'food'   && _isSupply(item)) continue
-    if (props.categoryScope === 'supply' && !_isSupply(item)) continue
-    const cat = config.value.categories?.[item] ?? 'その他'
-    if (!map[cat]) map[cat] = { total: 0, filled: 0 }
-    map[cat].total++
-    if (_isFilled(item)) map[cat].filled++
-  }
-  return map
-})
-
 const filterOpts = computed(() => props.orderMode
   ? [
       { value: 'all',    label: 'すべて' },
@@ -304,177 +264,6 @@ const filterOpts = computed(() => props.orderMode
 const maxed = ref(false)
 useLayerWhile(() => maxed.value, () => { maxed.value = false })
 function onMaxKey(e) { if (e.key === 'Escape' && maxed.value) { e.stopPropagation(); maxed.value = false } }
-
-// ── 行データ生成 ──────────────────────────────────────────────────────────────
-const rows = computed(() => {
-  // 1. config.value.order 順の行（すべて、entry=null もあり）
-  const ordered = config.value.order.map((item, i) => ({
-    type:      'item',
-    item,
-    index:     i + 1,
-    entry:     props.inventory[item] ?? null,
-    custom:    false,
-    unitPrice: config.value.prices?.[item]      ?? null,
-    category:  config.value.categories?.[item]  ?? null,
-    code:      config.value.codes?.[item]       ?? null,
-    prevMonth: config.value.prevMonths?.[item]  ?? null,
-    lotSize:   config.value.lotSizes?.[item]    ?? null,
-    tagA:      config.value.tagsA?.[item]       ?? [],
-    tagB:      config.value.tagsB?.[item]       ?? [],
-    tagR:      config.value.tagsR?.[item]       ?? [],
-  }))
-
-  // 2. config.value.order に含まれないカスタム品目
-  const customs = Object.keys(props.inventory)
-    .filter(k => !config.value.order.includes(k))
-    .map(item => ({
-      type:      'item',
-      item,
-      index:     '*',
-      entry:     props.inventory[item],
-      custom:    true,
-      unitPrice: config.value.prices?.[item]      ?? null,
-      category:  config.value.categories?.[item]  ?? null,
-      code:      config.value.codes?.[item]       ?? null,
-      prevMonth: config.value.prevMonths?.[item]  ?? null,
-      lotSize:   config.value.lotSizes?.[item]    ?? null,
-      tagA:      config.value.tagsA?.[item]       ?? [],
-      tagB:      config.value.tagsB?.[item]       ?? [],
-      tagR:      config.value.tagsR?.[item]       ?? [],
-    }))
-
-  // 3. カテゴリスコープフィルター（食材 / 資材・備品）
-  let all = [...ordered, ...customs]
-  // 3.0 手動非表示（読み取り専用＝完了済み詳細では隠さない）
-  if (!props.readOnly && hiddenSet.value.size) {
-    all = all.filter(r => !hiddenSet.value.has(r.item))
-  }
-  if (props.categoryScope === 'food') {
-    all = all.filter(r => !_isSupply(r.item))
-  } else if (props.categoryScope === 'supply') {
-    all = all.filter(r => _isSupply(r.item))
-  }
-  // 3.2 品目名の絞り込み（呼び出し元が検索欄を持つ画面のみ。既定は空＝素通り）
-  //
-  // 素の includes だと **ﾄﾏﾄ と トマト が別物**になる。品目名は取込元によって
-  // 半角カナ・全角カナが混在する（実データで「ｽﾓｰｸｻｰﾓﾝ500g」と「サラダ油」が同居）。
-  // 探す側はどちらで打つか分からないので、辞書マッチと同じ normalize を通して比べる。
-  // NFKC（半角カナ→全角カナ / 全角英数→半角英数）+ 小文字化 + 空白除去 + カナ→ひらがな。
-  const _term = props.searchTerm.trim()
-  if (_term) {
-    const nTerm = normalize(_term)
-    if (nTerm) all = all.filter(r => _normName(r.item).includes(nTerm))
-  }
-  // 3.3 親が持つ絞り込み（filters スロットを差した画面。既定は null＝素通り）
-  if (props.itemFilter) {
-    all = all.filter(r => props.itemFilter(r.item, r))
-  }
-
-  // 4. 入力済み/未入力フィルター適用
-  let items
-  if (props.orderMode && filterMode.value === 'filled') {
-    items = all.filter(r => _isFilled(r.item))
-  } else if (props.orderMode && filterMode.value === 'empty') {
-    items = all.filter(r => !_isFilled(r.item))
-  } else if (filterMode.value === 'filled') {
-    items = all.filter(r => r.entry !== null)
-  } else if (filterMode.value === 'empty') {
-    // 未入力は config.value.order 内のみ（カスタム品目は常に入力済みなので対象外）
-    items = all.filter(r => !r.custom && r.entry === null)
-  } else {
-    items = all
-  }
-
-  // 5. 並べ替え適用
-  const mode = _effectiveSort.value
-
-  if (mode === 'route' || mode === 'category' || mode === 'axisA' || mode === 'axisB') {
-    // ジャンル / 汎用軸 / 導線によるグループ化（共通ロジック）
-    // 軸・導線は多ロケーション対応: 1品目が複数グループに属する場合、各グループに複製して出す
-    const emptyLabel = mode === 'route' ? ROUTE_NONE : 'その他'
-    const groupsOf = (row) => {
-      if (mode === 'category') return [row.category ?? 'その他']
-      const arr = mode === 'route' ? row.tagR : mode === 'axisA' ? row.tagA : row.tagB
-      return (Array.isArray(arr) && arr.length) ? arr : [emptyLabel]
-    }
-    const statsMap = mode === 'category' ? catRealStats.value
-      : mode === 'route' ? routeStats.value
-      : mode === 'axisA' ? axisAStats.value
-      :                    axisBStats.value
-
-    const groupMap = new Map()
-    for (const row of items) {
-      for (const k of groupsOf(row)) {
-        if (!groupMap.has(k)) groupMap.set(k, [])
-        groupMap.get(k).push({ ...row, _grp: k })
-      }
-    }
-    // グループの中の並び（User 2026-10-04）
-    // - 並び替え（軸）: その並び替えで決めた順（振り分けの画面・数えた順）。無い品目は品目リストの順で後ろ
-    // - ジャンル: 商品コードがあればコード順、無い品目は品目リスト（取込ファイル）の順で後ろ
-    if (mode === 'route' || mode === 'axisA' || mode === 'axisB') {
-      const own = (mode === 'route' ? config.value.axisItemOrderR : mode === 'axisA' ? config.value.axisItemOrderA : config.value.axisItemOrderB) ?? []
-      const rank = new Map()
-      own.forEach((n, i) => { if (!rank.has(n)) rank.set(n, i) })
-      const base = own.length
-      for (const arr of groupMap.values()) {
-        arr.sort((a, b) => (rank.get(a.item) ?? base + (a.index === '*' ? 1e9 : a.index)) - (rank.get(b.item) ?? base + (b.index === '*' ? 1e9 : b.index)))
-      }
-    } else {
-      const code = r => { const c = r.code; return c == null || String(c).trim() === '' ? null : String(c) }
-      for (const arr of groupMap.values()) {
-        const pos = new Map(arr.map((r, i) => [r, i]))
-        arr.sort((a, b) => {
-          const ca = code(a), cb = code(b)
-          if (ca && cb) return ca.localeCompare(cb, 'ja', { numeric: true }) || pos.get(a) - pos.get(b)
-          if (ca) return -1
-          if (cb) return 1
-          return pos.get(a) - pos.get(b)
-        })
-      }
-    }
-    // ジャンルは分類コード順（未設定は末尾）、軸は五十音順（未設定は末尾）
-    // 軸は「振り分けページで定義したグループ順」を優先（未定義グループは末尾）
-    const axisOrder = mode === 'route' ? (config.value.axisGroupsR ?? [])
-      : mode === 'axisA' ? (config.value.axisGroupsA ?? [])
-      : mode === 'axisB' ? (config.value.axisGroupsB ?? [])
-      : []
-    const sorted = [...groupMap.entries()].sort(([a], [b]) => {
-      if (a === emptyLabel) return 1
-      if (b === emptyLabel) return -1
-      if (mode === 'category') {
-        const codeA = config.value.categoryCodes?.[a]
-        const codeB = config.value.categoryCodes?.[b]
-        if (codeA != null && codeB != null) return codeA - codeB
-        if (codeA != null) return -1
-        if (codeB != null) return  1
-      } else {
-        const ia = axisOrder.indexOf(a), ib = axisOrder.indexOf(b)
-        if (ia !== -1 || ib !== -1) {
-          if (ia === -1) return 1
-          if (ib === -1) return -1
-          return ia - ib
-        }
-      }
-      return a.localeCompare(b, 'ja')
-    })
-    const result = []
-    for (const [key, groupRows] of sorted) {
-      const real = statsMap[key] ?? { total: groupRows.length, filled: 0 }
-      result.push({ type: 'group-header', label: key, count: real.total, filled: real.filled })
-      result.push(...groupRows)
-    }
-    return result
-  }
-
-  // その他（フォールバック）: config.value.order 順のまま
-  return items
-})
-
-// フィルター後の実際の品目数（グループヘッダーを除く）
-const visibleItemCount = computed(() =>
-  rows.value.filter(r => r.type === 'item').length
-)
 
 // ── 価格・金額 ────────────────────────────────────────────────────────────────
 const hasPrices = computed(() =>
@@ -717,49 +506,6 @@ const swipeLabel = computed(() => {
   const on = !!props.recountFlags?.[swipeItem.value]
   const t = on ? 'あとで を外す' : props.orderMode ? 'あとで' : 'あとで数える'
   return swipeReady.value ? `離すと${t}` : t
-})
-
-// 汎用軸ごとの進捗（catRealStats と同じくフィルター非依存・スコープ反映）
-function _axisStats(tagMap, emptyLabel = 'その他') {
-  const map = {}
-  const all = [
-    ...config.value.order,
-    ...Object.keys(props.inventory).filter(k => !config.value.order.includes(k)),
-  ]
-  for (const item of all) {
-    if (!props.readOnly && hiddenSet.value.has(item)) continue
-    if (props.categoryScope === 'food'   && _isSupply(item)) continue
-    if (props.categoryScope === 'supply' && !_isSupply(item)) continue
-    const arr = tagMap?.[item]
-    const groups = (Array.isArray(arr) && arr.length) ? arr : [emptyLabel]
-    for (const grp of groups) {
-      if (!map[grp]) map[grp] = { total: 0, filled: 0 }
-      map[grp].total++
-      if (_isFilled(item)) map[grp].filled++
-    }
-  }
-  return map
-}
-const axisAStats = computed(() => _axisStats(config.value.tagsA))
-const axisBStats = computed(() => _axisStats(config.value.tagsB))
-
-// スコープ対応の品目数（ヘッダー表示用）
-const scopedTotal = computed(() => {
-  const inScope = props.categoryScope === 'all'
-    ? config.value.order
-    : config.value.order.filter(item => props.categoryScope === 'food' ? !_isSupply(item) : _isSupply(item))
-  return inScope.length
-})
-
-const scopedFilled = computed(() => {
-  const src = props.orderMode
-    ? config.value.order.filter(_isFilled).map(n => [n])
-    : Object.entries(props.inventory)
-  return src.filter(([item]) => {
-    if (props.categoryScope === 'food')   return !_isSupply(item)
-    if (props.categoryScope === 'supply') return _isSupply(item)
-    return true
-  }).length
 })
 
 // 発注数の単位。入数が2以上なら「口」（まとめて頼む単位）、1なら棚卸の単位
