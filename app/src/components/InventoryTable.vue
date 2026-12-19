@@ -2,11 +2,14 @@
 import { useEscapeKey, useLayerWhile } from '../composables/useEscapeKey.js'
 import { notify, askText } from '../composables/askConfirm.js'
 import LineIcon from './LineIcon.vue'
-import { ref, computed, reactive, watch, nextTick, onUnmounted } from 'vue'
+import { ref, computed } from 'vue'
 import { useConfig, ROUTE } from '../composables/useConfig.js'
-import { STORAGE_KEYS } from '../utils/storageKeys.js'
 import { useRowSwipeActions } from '../composables/useRowSwipeActions.js'
 import { useInventoryRows } from '../composables/useInventoryRows.js'
+import { useGroupOpen } from '../composables/useGroupOpen.js'
+import { useStuckBand } from '../composables/useStuckBand.js'
+import { useTableKeyNav } from '../composables/useTableKeyNav.js'
+import { useBulkPick, BULK } from '../composables/useBulkPick.js'
 import { showAxisAssign, axisAssignInitial } from '../composables/appMenuState.js'
 import { itemImageUrl } from '../services/itemImages.js'
 import { canSeeMoney } from '../composables/useAuth.js'
@@ -136,115 +139,12 @@ const {
   isSupply: _isSupply, isFilled: _isFilled, orderedZero: _orderedZero,
 } = useInventoryRows(props, config, _effectiveSort, filterMode)
 
-// アコーディオン展開状態は「モード + ラベル」でキー化し、軸切替時の同名グループ混線を防ぐ
-const expandedGroups = reactive({})
-const SEP = '\u0000'
-function _gkey(label) { return _effectiveSort.value + SEP + label }
-
-// 開閉を人が触った／自動で開いた並び。グループが少ないときに一度だけ自動で開くための印
-const _touchedModes = new Set()
-const AUTO_OPEN_MAX = 3
-// 開閉の保存（sessionStorage・直近の1セッションぶんだけ）。下の自動オープンより先に読む
-function _loadOpenState() {
-  if (!props.openStateKey) return
-  try {
-    const v = JSON.parse(sessionStorage.getItem(STORAGE_KEYS.tableOpen) || 'null')
-    if (v?.key !== props.openStateKey) return
-    for (const k of v.open ?? []) expandedGroups[k] = true
-    for (const m of v.touched ?? []) _touchedModes.add(m)
-  } catch (_) { /* 読めなければ畳んだ状態から */ }
-}
-function _saveOpenState() {
-  if (!props.openStateKey) return
-  try {
-    sessionStorage.setItem(STORAGE_KEYS.tableOpen, JSON.stringify({ key: props.openStateKey, open: Object.keys(expandedGroups), touched: [..._touchedModes] }))
-  } catch (_) { /* 保存できなくても操作は続ける */ }
-}
-_loadOpenState()
-watch(() => props.openStateKey, _loadOpenState)
-watch(expandedGroups, _saveOpenState, { deep: true })
-function toggleGroup(row) {
-  _touchedModes.add(_effectiveSort.value)
-  const k = _gkey(row.label)
-  if (expandedGroups[k]) delete expandedGroups[k]
-  else expandedGroups[k] = true
-}
-function isGroupExpanded(row) { return !!expandedGroups[_gkey(row.label)] }
-
-// ── 開いているジャンルの帯を上に固定（User決定 2026-10-17）────────────────
-// 見出しの下へ隠れた「開いている」グループの帯を、表の見出しのすぐ下に重ねて出す。
-// 次のグループの帯が下から来たら、その分だけ押し上げる（連絡先アプリの「あ・か・さ」と同じ）。
-const scrollRef = ref(null)
-const theadH = ref(0)
-const stuck = ref(null)   // { row, push }
-const STUCK_H = 38        // 帯の高さ（押し上げの目安）
-let _stickRaf = 0
-function _computeStuck() {
-  _stickRaf = 0
-  const el = scrollRef.value
-  if (!el || !(props.fillHeight || maxed.value) || props.preview || !_isGroupedMode.value) { stuck.value = null; return }
-  const top = el.getBoundingClientRect().top
-  theadH.value = el.querySelector('thead')?.getBoundingClientRect().height ?? 0
-  const line = top + theadH.value
-  const heads = [...el.querySelectorAll('tr.group-header-row')]
-  let cur = -1
-  for (let i = 0; i < heads.length; i++) {
-    if (heads[i].getBoundingClientRect().top < line - 1) cur = i
-    else break
-  }
-  const row = cur >= 0 ? rows.value.find(r => r.type === 'group-header' && r.label === heads[cur].dataset.glabel) : null
-  if (!row || !isGroupExpanded(row)) { stuck.value = null; return }
-  const next = heads[cur + 1]
-  const gap = next ? next.getBoundingClientRect().top - line : Infinity
-  stuck.value = { row, push: Math.min(0, gap - STUCK_H) }
-}
-function onScrollStick() { if (!_stickRaf) _stickRaf = requestAnimationFrame(_computeStuck) }
-async function closeStuck() {
-  const row = stuck.value?.row
-  if (!row) return
-  toggleGroup(row)
-  await nextTick()
-  const el = scrollRef.value
-  const head = el?.querySelector(`tr.group-header-row[data-glabel="${CSS.escape(row.label)}"]`)
-  if (el && head) el.scrollTop += head.getBoundingClientRect().top - el.getBoundingClientRect().top - theadH.value
-  _computeStuck()
-}
-
-function collapseAll() {
-  _touchedModes.add(_effectiveSort.value)
-  const prefix = _effectiveSort.value + SEP
-  Object.keys(expandedGroups).forEach(k => { if (k.startsWith(prefix)) delete expandedGroups[k] })
-}
-
-function expandAll() {
-  for (const row of rows.value.filter(r => r.type === 'group-header')) {
-    expandedGroups[_gkey(row.label)] = true
-  }
-}
-
-// 親の絞り込み（在庫タブの要補充・要確認など）に切り替えたら、当てはまる品目をすぐ見せる。
-// 閉じたグループの中に隠れていると、絞ったのに何も無いように見える
-watch(() => props.itemFilter, f => { if (f) nextTick(expandAll) })
-
-// 数を入れた・登録した品目のグループを開く（入れた直後に、その行が見えるように）
-function revealItem(item) {
-  if (!_isGroupedMode.value) return
-  const row = rows.value.find(r => r.type !== 'group-header' && r.item === item && r._grp != null)
-  if (row) expandedGroups[_gkey(row._grp)] = true
-}
-
-
-// 表ヘッダーの ▶/▼ から全開閉する。グループ行と同じ操作・同じ記号で揃える
-// （文字ボタンを2つ並べるより、開いているかどうかが一目で分かる）。
-function toggleAllGroups() {
-  if (hasAllExpanded.value) collapseAll()
-  else expandAll()
-}
-
-const hasAllExpanded = computed(() => {
-  const groups = rows.value.filter(r => r.type === 'group-header')
-  if (groups.length === 0) return true
-  return groups.every(r => isGroupExpanded(r))
+// グループの開閉（composables/useGroupOpen.ts）
+const {
+  toggleGroup, isGroupExpanded, revealItem, toggleAllGroups, hasAllExpanded, isRowVisible: _isRowVisible,
+} = useGroupOpen({
+  openStateKey: () => props.openStateKey, itemFilter: () => props.itemFilter,
+  sortMode: _effectiveSort, grouped: _isGroupedMode, rows,
 })
 
 const filterOpts = computed(() => props.orderMode
@@ -264,6 +164,12 @@ const filterOpts = computed(() => props.orderMode
 const maxed = ref(false)
 useLayerWhile(() => maxed.value, () => { maxed.value = false })
 function onMaxKey(e) { if (e.key === 'Escape' && maxed.value) { e.stopPropagation(); maxed.value = false } }
+
+// 開いているグループの帯を上に固定（composables/useStuckBand.ts）
+const { scrollRef, theadH, stuck, onScrollStick, closeStuck } = useStuckBand({
+  active: () => (props.fillHeight || maxed.value) && !props.preview && _isGroupedMode.value,
+  rows, isGroupExpanded, toggleGroup,
+})
 
 // ── 価格・金額 ────────────────────────────────────────────────────────────────
 const hasPrices = computed(() =>
@@ -337,98 +243,19 @@ function previewGroups(row) {
 
 function rowClick(item) {
   if (props.preview) return
-  if (_lpFired) { _lpFired = false; return }                                     // 長押しの指を離したときの click
+  if (consumeLongPressClick()) return                                     // 長押しの指を離したときの click
   if (consumeClick()) return                                                    // 直前がスワイプ操作
   if (bulk.value) { toggleBulk(item); return }                                   // まとめて選んでいる間は選ぶ・外す
   if (props.conflictLocked?.has(item)) return
   emit('tap', item)
 }
 
-// ── キーボードナビゲーション ──────────────────────────────────────────────────
-function _isRowVisible(row) {
-  if (!_isGroupedMode.value) return true   // 非グループ表示は常に可視
-  if (row._grp == null) return true
-  return !!expandedGroups[_gkey(row._grp)]
-}
+// ── キーボードナビゲーション（composables/useTableKeyNav.ts）──
+const { getVisibleItems, getNextVisibleItem, getPrevVisibleItem, onRowKeydown } = useTableKeyNav({
+  rows, isRowVisible: _isRowVisible, activate: item => rowClick(item),
+})
 
-function _getVisibleItems() {
-  // 多ロケーションで同一品目が複数回出るため、品目名で重複排除
-  const seen = new Set()
-  const out = []
-  for (const r of rows.value) {
-    if (r.type !== 'item' || !_isRowVisible(r)) continue
-    if (seen.has(r.item)) continue
-    seen.add(r.item)
-    out.push(r.item)
-  }
-  return out
-}
-
-function getNextVisibleItem(currentItem) {
-  const list = _getVisibleItems()
-  const idx  = list.indexOf(currentItem)
-  return (idx >= 0 && idx < list.length - 1) ? list[idx + 1] : null
-}
-
-function getPrevVisibleItem(currentItem) {
-  const list = _getVisibleItems()
-  const idx  = list.indexOf(currentItem)
-  return (idx > 0) ? list[idx - 1] : null
-}
-
-function _focusRow(item) {
-  const els = document.querySelectorAll('.item-row[tabindex="0"]')
-  for (const el of els) {
-    if (el.dataset.item === item) {
-      el.focus()
-      el.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
-      return
-    }
-  }
-}
-
-// 読み取り専用でも行はタップできる（履歴の品目一覧から変更履歴を開く）。
-// 移動と tap しか行わないので readOnly でも塞がない。
-function onRowKeydown(e, item) {
-  switch (e.key) {
-    case 'Enter':
-    case ' ':
-      e.preventDefault()
-      rowClick(item)
-      break
-    case 'ArrowDown':
-      e.preventDefault()
-      { const next = getNextVisibleItem(item); if (next) _focusRow(next) }
-      break
-    case 'ArrowUp':
-      e.preventDefault()
-      { const prev = getPrevVisibleItem(item); if (prev) _focusRow(prev) }
-      break
-    case 'Tab':
-      e.preventDefault()
-      if (e.shiftKey) {
-        const prev = getPrevVisibleItem(item); if (prev) _focusRow(prev)
-      } else {
-        const next = getNextVisibleItem(item); if (next) _focusRow(next)
-      }
-      break
-  }
-}
-
-// 開閉・並べ方・中身が変わったら、固定する帯を選び直す
-watch([rows, maxed, () => props.fillHeight], () => nextTick(_computeStuck), { deep: false })
-onUnmounted(() => { if (_stickRaf) cancelAnimationFrame(_stickRaf) })
-
-defineExpose({ getNextVisibleItem, getPrevVisibleItem, revealItem, getVisibleItems: () => _getVisibleItems() })
-
-// グループが3つまでなら最初から開いておく。畳んだままだと、数えた数も品目も1つも見えない
-// 画面から始まる（User 2026-11-13）。人が一度でも開閉した並びには手を出さない。
-const _groupLabels = computed(() => (_isGroupedMode.value ? rows.value.filter(r => r.type === 'group-header').map(r => r.label) : []))
-watch(() => [_effectiveSort.value, _groupLabels.value.length], ([mode, n]) => {
-  if (!n || n > AUTO_OPEN_MAX || _touchedModes.has(mode)) return
-  _touchedModes.add(mode)
-  expandAll()
-}, { immediate: true })
+defineExpose({ getNextVisibleItem, getPrevVisibleItem, revealItem, getVisibleItems })
 
 
 const pendingDelete = ref(null)  // 削除確認中の品目名
@@ -440,6 +267,14 @@ function confirmDelete(item) {
   emit('delete-item', item)
 }
 
+const {
+  bulkMenu, bulk, bulkVerb, lpStart: _lpStart, lpMove: _lpMove, lpEnd: _lpEnd, consumeLongPressClick,
+  onRowContext, pickBulk, toggleBulk, runBulk,
+} = useBulkPick({
+  enabled: swipeEnabled,
+  resetSwipe: () => resetSwipe(),
+  run: payload => emit('bulk', payload),
+})
 // ── 行を左右に払う（棚卸だけ・D-067）──────────────────────────────────────────
 const {
   swipeItem, swipeDragging, swipeSide, swipeShown, swipeReady,
@@ -449,57 +284,8 @@ const {
   onLeft:  item => emit('swipe-zero', item),
   onRight: item => emit('swipe-later', item),
 })
-// ── 長押しでまとめて（棚卸だけ・User 2026-12-05）──
-// 長押し → 何をまとめてするか選ぶ → 品目を押して選ぶ → 下の帯で決める。長押しした品目は最初から選んである。
-// 指が少しでも動いたら長押しにしない（縦のスクロール・左右に払うと取り違えない）
+// ── 長押しでまとめて（棚卸だけ・User 2026-12-05・composables/useBulkPick.ts）──
 function swipeEnabled() { return props.swipeActions && !props.readOnly && !props.preview }   // 発注でも払える（左＝発注数 0・User 2026-12-07）
-const BULK = [
-  { k: 'zero', label: '0 にする', verb: 'を 0 にする' },
-  { k: 'qty', label: '数を入れる', verb: 'に数を入れる' },
-  { k: 'later', label: 'あとで数える', verb: 'をあとで数える' },
-  { k: 'candidate', label: '非表示の候補にする', verb: 'を非表示の候補にする' },
-]
-const bulkMenu = ref(null)   // 長押しした品目（操作を選ぶシートを出している）
-const bulk = ref(null)       // { action, picked: Set }
-const bulkVerb = computed(() => BULK.find(b => b.k === bulk.value?.action)?.verb ?? '')
-let _lpT = null, _lpX = 0, _lpY = 0, _lpFired = false
-const LONG_MS = 500
-function _lpStart(e, item) {
-  if (!swipeEnabled() || bulk.value || bulkMenu.value) return
-  const t = e.changedTouches?.[0]
-  if (!t) return
-  _lpX = t.clientX; _lpY = t.clientY; _lpFired = false
-  clearTimeout(_lpT)
-  _lpT = setTimeout(() => { _lpT = null; _lpFired = true; resetSwipe(); navigator.vibrate?.(12); bulkMenu.value = item }, LONG_MS)
-}
-function _lpMove(e) {
-  if (!_lpT) return
-  const t = e.changedTouches?.[0]
-  if (t && (Math.abs(t.clientX - _lpX) > 8 || Math.abs(t.clientY - _lpY) > 8)) { clearTimeout(_lpT); _lpT = null }
-}
-function _lpEnd() { clearTimeout(_lpT); _lpT = null; if (_lpFired) setTimeout(() => { _lpFired = false }, 350) }   // 離した直後の click だけ捨てる
-// PC の右クリック・Android の長押しで来る contextmenu（タッチの長押しで開いていれば重ねない）
-function onRowContext(e, item) {
-  if (!swipeEnabled() || bulk.value) return
-  e.preventDefault()
-  if (!bulkMenu.value) bulkMenu.value = item
-}
-function pickBulk(k) { const it = bulkMenu.value; bulkMenu.value = null; if (it) bulk.value = { action: k, picked: new Set([it]) } }
-function toggleBulk(item) {
-  const s = new Set(bulk.value.picked)
-  s.has(item) ? s.delete(item) : s.add(item)
-  bulk.value = { ...bulk.value, picked: s }
-}
-function runBulk() {
-  const b = bulk.value
-  if (!b?.picked.size) return
-  bulk.value = null
-  emit('bulk', { action: b.action, items: [...b.picked] })
-}
-useLayerWhile(() => bulkMenu.value, () => { bulkMenu.value = null })
-useLayerWhile(() => bulk.value, () => { bulk.value = null })
-watch(swipeEnabled, on => { if (!on) { bulk.value = null; bulkMenu.value = null } })
-onUnmounted(() => clearTimeout(_lpT))
 
 const swipeLabel = computed(() => {
   if (swipeSide.value === 'left') { const z = props.orderMode ? '発注 0' : '0'; return swipeReady.value ? `離すと ${z}` : z }
