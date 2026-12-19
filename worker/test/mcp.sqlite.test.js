@@ -84,6 +84,11 @@ describe('POST /mcp の入口', () => {
     const init = await t.rpc(k.key, 'initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 't', version: '1' } })
     expect(init.body.result).toMatchObject({ protocolVersion: '2025-06-18', capabilities: { tools: {} }, serverInfo: { name: 'pantops' } })
     expect((await t.rpc(k.key, 'initialize', { protocolVersion: '1999-01-01' })).body.result.protocolVersion).toBe('2025-11-25')
+    // 最初の説明は今の道具に合っている: 直せるもの（業務・品目の画像）とできないもの（消す・済み）を伝え、「変更はできない」とは言わない
+    const { instructions, serverInfo } = init.body.result
+    for (const w of ['update_task', 'update_checklist', 'save_template', 'set_item_images', '消す', '済み']) expect(instructions).toContain(w)
+    expect(instructions).not.toContain('変更・削除はできない')
+    expect(serverInfo.description).toContain('直す')
     const n = await t.call('POST', '/mcp', { token: k.key, body: { jsonrpc: '2.0', method: 'notifications/initialized' } })
     expect(n.status).toBe(202)
     expect((await t.call('GET', '/mcp', { token: k.key })).status).toBe(405)
