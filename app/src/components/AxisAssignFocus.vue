@@ -165,7 +165,7 @@ const allDone = computed(() => total.value > 0 && assignedCount.value === total.
 // ── 分類先ホイール（縦回転）────────────────────────────────────
 // 位置・慣性・帯と開いた形・指の操作は composables/useGroupWheel.ts（REF-001）
 const {
-  PANEL_MS, pos, slotCount, target, wheelAriaLabel, wheelCards, banded, wheelH, setWheelState,
+  PANEL_MS, RADIUS, pos, slotCount, target, wheelAriaLabel, wheelCards, banded, wheelH, setWheelState,
   clampPos, clampIndex, onWheelDown, onWheelMove, onWheelUp, onWheelCancel, onWheelClick, onWheelKeydown,
   freezeWheel, stopWheelAtNearest, onListPointerDown, onListCommit, noteCountOpened, isDragging, stopGlide, dispose: disposeWheel,
 } = useGroupWheel({ groups, groupCount, reduceMotion, openAssigned, openAdd: opts => openAdd(opts) })

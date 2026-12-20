@@ -567,6 +567,17 @@ describe('分類先の名前・削除', () => {
   })
 })
 
+describe('分類先ホイール', () => {
+  // 円筒ごと半径ぶん奥へ下げる。下げないと中央のカードが手前に出て、遠近法で拡大され左右が見切れる
+  it('円筒を半径ぶん奥へ下げる', async () => {
+    baseList()
+    await mount()
+    const z = /translateZ\((-?[\d.]+)px\)/.exec(host.querySelector('.af-stage-inner').style.transform)
+    expect(z, '奥へ下げる transform が無い').toBeTruthy()
+    expect(Number(z[1])).toBeLessThan(0)
+  })
+})
+
 describe('ジャンルの並びと開閉', () => {
   it('コードのあるジャンルが先（コード順）、無いものは名前順、「その他」は最後', async () => {
     // 後から並びへ差し込まれる側（コードの大きい野菜・「その他」）が、比べる式の左に来るように置く
