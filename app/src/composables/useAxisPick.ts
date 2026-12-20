@@ -9,7 +9,7 @@
 // 落とし先が生まれる。20件近い分類先はどのみち1画面に並ばないので、
 // ドラッグ中のスクロールまで要る。長押し＋タップならどれも要らない。
 // 選択肢・ジャンルの推測・出す位置の計算は services/axisPick.ts（REF-001）
-import { ref, computed, nextTick } from 'vue'
+import { ref, computed } from 'vue'
 import type { Ref, ComputedRef } from 'vue'
 import { pickOptionsFor, pickAnchorStyle } from '../services/axisPick.js'
 import { useLongPressPick } from './useLongPressPick.js'
@@ -38,7 +38,6 @@ const PICK_KEEP_OPEN = false
 export function useAxisPick(d: AxisPickDeps) {
   const pickItem = ref('')
   const pickStyle = ref<ReturnType<typeof pickAnchorStyle>>(null)
-  const pickEl = ref<HTMLElement | null>(null)
 
   // 直近に使った分類先。この画面を開いている間だけ覚える。永続させると config →
   // 同期・D1 まで巻き込むが、速さに効くのは「いまの作業での直近」なので持ち出さない。
@@ -63,8 +62,7 @@ export function useAxisPick(d: AxisPickDeps) {
     d.stopWheelAtNearest()
     pickStyle.value = pickAnchorStyle(row instanceof Element ? row : null)
     try { window.getSelection?.()?.removeAllRanges() } catch (_) { /* 選択が無い環境 */ }   // 長押しで始まりかけた文字選択を消す
-    pickItem.value = item
-    nextTick(() => pickEl.value?.querySelector<HTMLElement>('.af-pick-opt')?.focus())
+    pickItem.value = item   // 開いたら最初の選択肢へ焦点を移すのは AxisPickMenu
   }
   function closePick(): void { pickItem.value = ''; pickStyle.value = null }
 
@@ -92,18 +90,10 @@ export function useAxisPick(d: AxisPickDeps) {
     if (pickGuarded()) return
     closePick()
   }
-  function trapPickFocus(e: KeyboardEvent): void {
-    if (!pickItem.value || e.key !== 'Tab') return
-    const focusable = [...(pickEl.value?.querySelectorAll<HTMLElement>('button:not(:disabled)') ?? [])]
-    const first = focusable[0], last = focusable[focusable.length - 1]
-    if (!first || !last) return
-    if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus() }
-    else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus() }
-  }
 
   return {
-    pickItem, pickStyle, pickEl, recentGroups, rememberGroup, pickOptions, pickHinted,
-    openPick, closePick, choosePick, onPickBackdrop, trapPickFocus,
+    pickItem, pickStyle, recentGroups, rememberGroup, pickOptions, pickHinted,
+    openPick, closePick, choosePick, onPickBackdrop,
     pressing, onRowPressStart, onRowPressMove, onRowPressEnd, cancelLongPress, consumeLongPress, pickGuarded,
   }
 }

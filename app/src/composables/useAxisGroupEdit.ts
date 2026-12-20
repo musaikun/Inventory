@@ -35,7 +35,6 @@ export function useAxisGroupEdit(d: GroupEditDeps) {
   const addOpen = ref(false)
   const newName = ref('')
   const addError = ref('')
-  const addInputEl = ref<HTMLInputElement | null>(null)
   // fromPointer: ホイールの「＋」を指で押したとき（pointerup で開く）。その指の click が
   // 開いたばかりの背景に落ちて即閉じるので、件数と同じく1回だけ食べる（User報告 2026-09-27）。
   function openAdd({ fromPointer = false } = {}): void {
@@ -43,8 +42,7 @@ export function useAxisGroupEdit(d: GroupEditDeps) {
     d.stopWheelAtNearest()
     newName.value = ''
     addError.value = ''
-    addOpen.value = true
-    nextTick(() => addInputEl.value?.focus())
+    addOpen.value = true   // 開いたら打つ欄へ焦点を移すのは AxisAssignDialog（autofocus）
   }
   function closeAdd(): void { d.disarmGhostSwallow(); addOpen.value = false; newName.value = ''; addError.value = '' }
   function submitNew(): void {
@@ -139,12 +137,10 @@ export function useAxisGroupEdit(d: GroupEditDeps) {
   const renameTarget = ref('')
   const renameText = ref('')
   const renameError = ref('')
-  const renameInputEl = ref<HTMLInputElement | null>(null)
   function openRename(g: string): void {
     renameTarget.value = g
     renameText.value = g
-    renameError.value = ''
-    nextTick(() => renameInputEl.value?.focus())
+    renameError.value = ''   // 焦点は AxisAssignDialog（autofocus）
   }
   function closeRename(): void { renameTarget.value = ''; renameText.value = ''; renameError.value = '' }
   function submitRename(): void {
@@ -172,10 +168,10 @@ export function useAxisGroupEdit(d: GroupEditDeps) {
   })
 
   return {
-    addOpen, newName, addError, addInputEl, openAdd, closeAdd, submitNew,
+    addOpen, newName, addError, openAdd, closeAdd, submitNew,
     delTarget, askDelete, cancelDelete, confirmDelete,
     editOpen, editEl, editDoneEl, editTriggerEl, openEdit, closeEdit, trapEditFocus,
-    renameTarget, renameText, renameError, renameInputEl, openRename, closeRename, submitRename,
+    renameTarget, renameText, renameError, openRename, closeRename, submitRename,
     editListEl, groupDrag,
   }
 }

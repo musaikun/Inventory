@@ -19,6 +19,9 @@ export interface PoolFilterDeps extends Pick<ConfigApi, 'config'> {
   onOnlyChange: () => void
 }
 
+/** 品目一覧の1行。ジャンルの見出し（head あり・item は空）か品目（head は undefined） */
+export interface PoolListRow { head: string | undefined, count: number, item: string }
+
 export const USAGE = 3
 const OTHER = 'その他'
 
@@ -127,6 +130,13 @@ export function useAxisPoolFilter(d: PoolFilterDeps) {
   })
   const openCat = reactive<Record<string, boolean>>({})   // 既定は閉じた状態（未キー=閉）
   function toggleCat(c: string): void { openCat[c] = !openCat[c] }
+  /** 一覧に並べる順: ジャンルがあれば見出しと開いたジャンルの品目、無ければ品目だけ（見出しの行は item が空） */
+  const listRows = computed<PoolListRow[]>(() => hasGenres.value
+    ? groupedPool.value.flatMap(g => [
+        { head: g.cat, count: g.items.length, item: '' },
+        ...(openCat[g.cat] ? g.items.map(item => ({ head: undefined, count: 0, item })) : []),
+      ])
+    : poolItems.value.map(item => ({ head: undefined, count: 0, item })))
 
   /** 一覧のどこにあるか見せるため、絞り込みを外して品目のジャンルを開く */
   function revealItem(item: string): void {
@@ -144,6 +154,6 @@ export function useAxisPoolFilter(d: PoolFilterDeps) {
     unassignedOnly, usedOnly, neverUsedOnly, newOnly, hiddenOnly,
     toggleUsedOnly, toggleNeverUsedOnly, toggleNewOnly, toggleHiddenOnly,
     usage, hasUsage, lastSnapItems, isNew, isUnmeasured, filterNote, poolItems,
-    hasGenres, groupedPool, openCat, toggleCat, revealItem,
+    hasGenres, groupedPool, openCat, toggleCat, listRows, revealItem,
   }
 }
