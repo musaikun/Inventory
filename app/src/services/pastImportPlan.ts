@@ -305,7 +305,10 @@ export async function commitPastImport(
  * 失敗・結果不明のまま残った日だけを failed に残す。saved を作り直さないので、
  * 1回目に成功した日を二重にカウントしない。
  */
-export function mergeCommitResults(prev: CommitResult | null | undefined, next: CommitResult): CommitResult {
+export function mergeCommitResults(
+  prev: Pick<CommitResult, 'importBatchId' | 'saved' | 'failed'> | null | undefined,
+  next: CommitResult,
+): CommitResult {
   if (!prev) return next
   const retriedDates = new Set([
     ...next.saved.map(s => s.date),
