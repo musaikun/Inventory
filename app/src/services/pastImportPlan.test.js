@@ -490,3 +490,120 @@ describe('409 legacy_import_unverified 等の「先に取消」系（DATA-002 �
     }
   })
 })
+
+describe('計画と確定の細部（型を付ける前の振る舞いの固定）', () => {
+  it('日付の無い既存は衝突にしない・名前の無い行は品目に数えない', () => {
+    const plan = buildPastImportPlan(
+      [{ date: '2026-05-01', items: [{ item: '米', qty: 1 }, { item: '  ', qty: 2 }, { name: '塩', qty: 3 }, null] }],
+      { existing: [{ sessionId: 'x', items: [{}] }, { date: '', sessionId: 'y' }] },
+    )
+    expect(plan.days[0].items.map(it => it.item ?? it.name)).toEqual(['米', '塩'])
+    expect(plan.days[0].collisions).toEqual([])
+    expect(plan.totals).toMatchObject({ items: 2, conflicts: 0 })
+  })
+
+  it('金額は price も読み、空・数でない単価は数えず、1行ずつ丸める', () => {
+    const plan = buildPastImportPlan([
+      { date: '2026-05-01', items: [{ item: 'a', qty: 3, price: 0.5 }, { item: 'b', qty: 3, price: 0.5 }] },
+      { date: '2026-05-02', items: [{ item: 'a', qty: 1, unitPrice: '' }, { item: 'b', qty: 1, unitPrice: 'x' }] },
+      { date: '2026-05-03', items: [{ item: 'a', qty: 2, unitPrice: 10, price: 99 }] },
+    ])
+    expect(plan.days.map(d => d.totalValue)).toEqual([4, null, 20])
+  })
+
+  it('既存の取込は source と importBatchId を保ち、sessionId の無い行は null', () => {
+    const plan = buildPastImportPlan([{ date: '2026-05-01', items: [] }], {
+      existing: [
+        { date: '2026-05-01', source: 'import', importBatchId: 'imp_old', sessionId: 'a' },
+        { date: '2026-05-01', source: 'other' },
+      ],
+    })
+    expect(plan.days[0].collisions).toEqual([
+      { sessionId: 'a', source: 'import', itemCount: 0, importBatchId: 'imp_old' },
+      { sessionId: null, source: 'stocktake', itemCount: 0, importBatchId: null },
+    ])
+  })
+
+  it('渡した importBatchId をそのまま使う', () => {
+    expect(buildPastImportPlan([{ date: '2026-05-01', items: [] }], { importBatchId: 'imp_x' }).importBatchId).toBe('imp_x')
+  })
+
+  const plan1 = () => buildPastImportPlan([{ date: '2026-05-01', items: [{ item: '米', qty: 1 }] }])
+  const commitWith = (impl) => commitPastImport(plan1(), { saveToServer: impl, applyLocal: () => {} })
+
+  it('通信例外の文面は err.message、無ければ既定の文面', async () => {
+    expect((await commitWith(async () => { throw new Error('切断') })).failed[0].error).toBe('切断')
+    expect((await commitWith(async () => { throw {} })).failed[0].error).toBe('保存の結果を確認できませんでした')
+    expect((await commitWith(async () => { throw {} })).failed[0].mustCancel).toBe(false)
+  })
+
+  it('HTTP失敗の文面は body.error → message → status の順', async () => {
+    const err = (status, extra) => Object.assign(new Error('msg'), { status }, extra)
+    expect((await commitWith(async () => { throw err(500, { body: { error: '本文' } }) })).failed[0].error).toBe('本文')
+    expect((await commitWith(async () => { throw err(500, { body: {} }) })).failed[0].error).toBe('msg')
+    expect((await commitWith(async () => { throw { status: 500 } })).failed[0].error).toBe('保存できませんでした（HTTP 500）')
+  })
+
+  it('code が body にだけあっても「先に取消」と読む', async () => {
+    const r = await commitWith(async () => { throw { status: 409, body: { code: 'import_record_missing' } } })
+    expect(r.failed[0]).toMatchObject({ mustCancel: true, retryable: false })
+    expect(canCancelBatch(r)).toBe(true)
+  })
+
+  it('body.retryable:false は 5xx でも再試行しない', async () => {
+    const r = await commitWith(async () => { throw { status: 503, body: { retryable: false } } })
+    expect(r.failed[0].retryable).toBe(false)
+  })
+
+  it('ok:false でも理由が無ければ結果不明・文面は既定', async () => {
+    const r = await commitWith(async () => ({ ok: false }))
+    expect(r.failed[0]).toMatchObject({ outcome: OUTCOME_UNKNOWN, retryable: true, error: 'サーバーが保存を確認できませんでした' })
+  })
+
+  it('保存した件数はサーバーの itemCount、無ければ計画の件数', async () => {
+    expect((await commitWith(async () => ({ ok: true, sessionId: 's', itemCount: 7 }))).saved[0]).toEqual({ date: '2026-05-01', sessionId: 's', itemCount: 7 })
+    expect((await commitWith(async () => ({ ok: true, sessionId: 's' }))).saved[0].itemCount).toBe(1)
+  })
+
+  it('applyLocal へ日付・品目・sessionId・batchId を渡す', async () => {
+    const plan = plan1()
+    const applyLocal = vi.fn()
+    await commitPastImport(plan, { saveToServer: async () => ({ ok: true, sessionId: 's' }), applyLocal })
+    expect(applyLocal).toHaveBeenCalledWith({ date: '2026-05-01', items: plan.days[0].items, sessionId: 's', importBatchId: plan.importBatchId })
+  })
+
+  it('対象の日が無ければ ok にしない・空の onlyDates は全日', async () => {
+    const plan = plan1()
+    const save = vi.fn().mockResolvedValue({ ok: true, sessionId: 's' })
+    expect((await commitPastImport(plan, { saveToServer: save, onlyDates: ['2099-01-01'] })).ok).toBe(false)
+    expect((await commitPastImport(plan, { saveToServer: save, onlyDates: [] })).saved).toHaveLength(1)
+  })
+
+  it('mergeCommitResults: 前回が無ければ次をそのまま、batchId は前回を優先、日付順に並べる', () => {
+    const next = { importBatchId: 'imp_n', saved: [{ date: '2026-05-01' }], failed: [], ok: true }
+    expect(mergeCommitResults(null, next)).toBe(next)
+    const merged = mergeCommitResults(
+      { importBatchId: 'imp_p', saved: [{ date: '2026-05-09' }], failed: [{ date: '2026-05-03' }, { date: '2026-05-02' }] },
+      { importBatchId: 'imp_n', saved: [{ date: '2026-05-01' }], failed: [] },
+    )
+    expect(merged.importBatchId).toBe('imp_p')
+    expect(merged.saved.map(s => s.date)).toEqual(['2026-05-01', '2026-05-09'])
+    expect(merged.failed.map(f => f.date)).toEqual(['2026-05-02', '2026-05-03'])
+    expect(mergeCommitResults({ importBatchId: undefined, saved: [], failed: [] }, next).importBatchId).toBe('imp_n')
+    expect(mergeCommitResults({ importBatchId: 'p', saved: [], failed: [] }, { saved: [], failed: [] }).ok).toBe(false)
+  })
+
+  it('retryableDates は日付の無い行と「—」を送らない', () => {
+    expect(retryableDates({ failed: [{ date: '—' }, { date: '' }, {}, { date: '2026-05-01' }] })).toEqual(['2026-05-01'])
+    expect(retryableDates(null)).toEqual([])
+  })
+
+  it('取消の失敗はサーバーの文面、無ければ既定。件数は既定0', async () => {
+    await expect(cancelPastImport('imp', { cancelOnServer: async () => ({ ok: false, error: '権限なし' }) })).rejects.toThrow('権限なし')
+    await expect(cancelPastImport('imp', { cancelOnServer: async () => null })).rejects.toThrow('取込を取り消せませんでした')
+    expect(await cancelPastImport('imp', { cancelOnServer: async () => ({ ok: true }) }))
+      .toEqual({ ok: true, removedOnServer: 0, removedLocally: 0 })
+    expect(await cancelPastImport('imp', { cancelOnServer: async () => ({ ok: true, removed: 3 }), deleteLocal: () => 2 }))
+      .toEqual({ ok: true, removedOnServer: 3, removedLocally: 2 })
+  })
+})
