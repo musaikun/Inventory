@@ -301,6 +301,22 @@ describe('レシピ', () => {
     expect(qRows()[0].classList.contains('picked')).toBe(true)
   })
 
+  it('納品・過去の棚卸のために保存したレシピは、品目リストには当てない', async () => {
+    for (const kind of ['delivery', 'stocktake']) {
+      localStorage.clear()
+      saveRecipe({ name: kind, for: kind, kind: 'table', fp: fingerprintTable(rows(HEADED), 0), headerRow: 0,
+        headerNamed: true, columns: [{ field: 'name', col: 0, head: '商品コード' }] })
+      await mount(HEADED)
+      expect(host.querySelector('.imp-recipe-t')).toBeNull()
+      expect(qRows().length).toBe(4)          // いつもの問い（見出しの行）から
+      app.unmount(); host.remove()
+    }
+    saveRecipe({ name: '品目', for: 'items', kind: 'table', fp: fingerprintTable(rows(HEADED), 0), headerRow: 0,
+      headerNamed: true, columns: [{ field: 'name', col: 1, head: '品名' }] })
+    await mount(HEADED)
+    expect(text('.imp-recipe-t')).toBe('レシピ「品目」で読みました')
+  })
+
   it('レシピの入口から来て当たらなければ、覚えていないと言う', async () => {
     await mount(HEADED, { expectRecipe: true })
     expect(text('.imp-unknown')).toBe('この形はまだ覚えていません。読み方を決めると、取り込んだ後に保存できます。')

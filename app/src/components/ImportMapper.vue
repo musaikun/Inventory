@@ -105,14 +105,19 @@ function autoDetect() {
 // ── レシピ（保存した読み方）─────────────────────────────────
 // 同じ帳票は毎月同じ形で来る。2回目以降に答えることは本来1つも無い。
 const fpNoHead = computed(() => fingerprintTable(records, -1))
+// 納品・過去の棚卸のために保存した読み方は、同じ形の表でも品目リストには当てない
+const itemsRecipe = (fp) => {
+  const hit = matchRecipe(fp)
+  return hit && (hit.for ?? 'items') === 'items' ? hit : null
+}
 function tryRecipe() {
   if (parseError || !records.length) return
   // 見出しのある形／無い形の両方で照合する（どちらで保存したかは人が覚えていない）
   for (let r = 0; r < Math.min(records.length, 12); r++) {
-    const hit = matchRecipe(fingerprintTable(records, r))
+    const hit = itemsRecipe(fingerprintTable(records, r))
     if (hit) { applyRecipe(hit, r); return }
   }
-  const hit = matchRecipe(fpNoHead.value)
+  const hit = itemsRecipe(fpNoHead.value)
   if (hit) applyRecipe(hit, -1)
 }
 function applyRecipe(rec, row) {
