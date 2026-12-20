@@ -43,4 +43,18 @@ describe('表の最大化', () => {
     section().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await tick()
     expect(section().classList.contains('maxed')).toBe(false)
   })
+
+  it('表の中の Esc は、最大化を戻すだけで外へ伝えない（外の画面まで閉じない）', async () => {
+    const seen = []
+    const outer = e => seen.push(e.key)
+    document.addEventListener('keydown', outer)
+    try {
+      maxBtn().dispatchEvent(new MouseEvent('click', { bubbles: true })); await tick()
+      section().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await tick()
+      expect(section().classList.contains('maxed')).toBe(false)
+      expect(seen).toEqual([])
+      section().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await tick()
+      expect(seen).toEqual(['Escape'])                         // 最大化していなければ外へ伝える
+    } finally { document.removeEventListener('keydown', outer) }
+  })
 })

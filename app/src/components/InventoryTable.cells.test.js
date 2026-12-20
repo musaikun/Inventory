@@ -122,6 +122,15 @@ describe('品目の行', () => {
     app.unmount(); host.remove()
     await mount()
     expect(host.querySelector('.td-avatar')).toBeNull()
+    app.unmount(); host.remove()
+    await mount({ configSource: cfg({ images: ['abc'] }) })            // 形の違う割り当ては無いのと同じ
+    expect(host.querySelector('.td-avatar')).toBeNull()
+  })
+
+  it('写真の列があれば、帯と0件の行はその列まで広げる', async () => {
+    await mount({ configSource: cfg({ images: {}, categories: { トマト: '野菜' } }) })
+    expect(host.querySelectorAll('thead th').length).toBe(3)
+    expect(host.querySelector('tr.group-header-row td').getAttribute('colspan')).toBe('3')
   })
 
   it('数の欄は親が差し替えられる（行を渡す）', async () => {
@@ -140,6 +149,14 @@ describe('プレビュー（品目の確認）', () => {
     expect(text(row('ラップ').querySelector('.preview-group-none'))).toBe('まだ')
     expect(text(row('塩').querySelector('.badge-hidden'))).toBe('非表示')
     expect(row('トマト').querySelector('.badge-hidden')).toBeNull()
+  })
+
+  it('分け先は今の並べ方のグループ（導線・並び替え）', async () => {
+    await mount({ configSource: cfg({ axisNames: ['場所', ''], tagsA: { 塩: ['棚', '冷蔵'] }, axisGroupsA: ['冷蔵', '棚'], axisGroupsR: ['入口'], tagsR: { トマト: ['入口'] } }), preview: true })
+    expect([...row('トマト').querySelectorAll('.preview-group-chip')].map(text)).toEqual(['入口'])
+    await click([...host.querySelectorAll('.seg-btn')].find(b => b.textContent.includes('場所')))
+    const t = host.querySelector('.th-toggle'); if (t.getAttribute('aria-expanded') !== 'true') await click(host.querySelector('thead tr'))
+    expect([...row('塩').querySelectorAll('.preview-group-chip')].map(text)).toEqual(['棚', '冷蔵'])
   })
 
   it('数の欄を親が差し替えたら、分け先は名前の下に出す', async () => {
@@ -205,6 +222,8 @@ describe('並べ替えと絞り込みのボタン', () => {
     app.unmount(); host.remove()
     await mount({ configSource: cfg({ axisNames: ['場所', ''] }), readOnly: true })
     expect(host.querySelector('.seg-add')).toBeNull()
+    await click([...host.querySelectorAll('.seg-btn')].find(b => b.textContent.includes('場所')))
+    expect(host.querySelector('.seg-edit')).toBeNull()                 // 読み取り専用では直せない
     app.unmount(); host.remove()
     await mount({ configSource: cfg({ axisNames: ['場所', '仕入先'] }) })
     expect(host.querySelector('.seg-add')).toBeNull()
