@@ -2,7 +2,7 @@
 // 表の上の並べ替えと絞り込みのボタン（InventoryTable から分けた → REF-001）。
 // 並べ替えの切替はゲストもできる。作る・直す（✎・＋）は並び替えを直せる人だけ。
 // 絞り込みは画面ごとに意味が違う（棚卸=入力済み/未入力、在庫=在庫あり/要補充）ので、親が filters で差し替えられる。
-export interface SegOpt { value: string, label: string }
+import type { SegOpt } from '../composables/useTableSort.js'
 
 defineProps<{
   sortOpts: SegOpt[]

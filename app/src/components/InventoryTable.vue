@@ -1,8 +1,7 @@
 <script setup>
-import { useEscapeKey, useLayerWhile } from '../composables/useEscapeKey.js'
-import { notify, askText } from '../composables/askConfirm.js'
+import { useLayerWhile } from '../composables/useEscapeKey.js'
 import { ref, computed } from 'vue'
-import { useConfig, ROUTE } from '../composables/useConfig.js'
+import { useConfig } from '../composables/useConfig.js'
 import { useRowSwipeActions } from '../composables/useRowSwipeActions.js'
 import { useInventoryRows } from '../composables/useInventoryRows.js'
 import { useGroupOpen } from '../composables/useGroupOpen.js'
@@ -10,11 +9,11 @@ import { useStuckBand } from '../composables/useStuckBand.js'
 import { useTableKeyNav } from '../composables/useTableKeyNav.js'
 import { useBulkPick } from '../composables/useBulkPick.js'
 import { useTableMoney, fmtYen } from '../composables/useTableMoney.js'
+import { useTableSort } from '../composables/useTableSort.js'
 import BulkPickSheet from './BulkPickSheet.vue'
 import TableItemRow from './TableItemRow.vue'
 import GroupBand from './GroupBand.vue'
 import TableToolbar from './TableToolbar.vue'
-import { showAxisAssign, axisAssignInitial } from '../composables/appMenuState.js'
 import { itemImageUrl } from '../services/itemImages.js'
 import ItemImageViewer from './ItemImageViewer.vue'
 import SwipeDemo from './SwipeDemo.vue'
@@ -76,65 +75,13 @@ const canManage = computed(() => props.canManageList && !props.readOnly)
 const config = computed(() => props.configSource ?? liveConfig)
 
 
-// ── 並べ替え / フィルター ─────────────────────────────────────────────────────
-// 'route'（棚卸の導線・User決定 2026-10-30）| 'category' | 'axisA' | 'axisB'（名前の無い軸は 'order' に倒す）
-// 導線があれば最初は導線の順（作った導線を使う側。無ければ今までどおりジャンル）
-const hasRoute     = computed(() => (config.value.axisGroupsR ?? []).length > 0)
-const sortMode     = ref(hasRoute.value ? 'route' : 'category')
-const filterMode   = ref('all')       // 'all' | 'filled' | 'empty'
-
-// 並べ替え軸の選択肢（軸名が設定されている汎用軸のみ追加）
-const sortOpts = computed(() => {
-  const opts = [
-    ...(hasRoute.value ? [{ value: 'route', label: '導線' }] : []),
-    { value: 'category', label: '分類' },
-  ]
-  const names = config.value.axisNames ?? ['', '']
-  if (names[0]) opts.push({ value: 'axisA', label: names[0] })
-  if (names[1]) opts.push({ value: 'axisB', label: names[1] })
-  return opts
+// ── 並べ替え / フィルター（composables/useTableSort.ts）───────────────────────────
+const {
+  sortMode, filterMode, sortOpts, filterOpts, canAddAxis, onAddAxis, openAxisEdit, selectSort,
+  effectiveSort: _effectiveSort, isGroupedMode: _isGroupedMode, previewGroups,
+} = useTableSort({
+  config, readOnly: () => props.readOnly, orderMode: () => props.orderMode, setAxisName,
 })
-
-// 「並び替えを追加」ボタン（空きスロットがあり、編集可能なときだけ）
-const canAddAxis = computed(() => {
-  if (props.readOnly) return false
-  const names = config.value.axisNames ?? ['', '']
-  return !names[0] || !names[1]
-})
-async function onAddAxis() {
-  const names = config.value.axisNames ?? ['', '']
-  const idx = !names[0] ? 0 : (!names[1] ? 1 : -1)
-  if (idx < 0) return
-  const other = (names[idx === 0 ? 1 : 0] || '').trim()
-  const name = await askText({
-    title: '並び替えの名前', placeholder: '例：場所・仕入先', ok: '追加する',
-    validate: v => (v === other ? 'その名前は既に使われています' : ''),
-  })
-  if (!name) return
-  // もう一方の並び替えと同じ名前は付けられない（タブが見分けられなくなる）
-  if (!setAxisName(idx, name)) { notify('その名前は既に使われています'); return }
-  sortMode.value = idx === 0 ? 'axisA' : 'axisB'  // 追加した並び替えに切替
-  axisAssignInitial.value = idx
-  showAxisAssign.value = true                      // 振り分けページへ
-}
-// アクティブな自作並び替えタブの ✎ から振り分けページへ
-function openAxisEdit(value) {
-  axisAssignInitial.value = value === 'route' ? ROUTE : value === 'axisA' ? 0 : 1
-  showAxisAssign.value = true
-}
-
-function selectSort(v) { sortMode.value = v }
-
-// 未設定の軸を選んだ状態でも壊れないよう、実効モードにフォールバック
-const _effectiveSort = computed(() => {
-  const m = sortMode.value
-  const names = config.value.axisNames ?? ['', '']
-  if (m === 'axisA' && !names[0]) return 'order'
-  if (m === 'axisB' && !names[1]) return 'order'
-  if (m === 'route' && !hasRoute.value) return 'category'
-  return m
-})
-const _isGroupedMode = computed(() => ['route', 'category', 'axisA', 'axisB'].includes(_effectiveSort.value))
 
 // 行の組み立てと件数（composables/useInventoryRows.ts）
 const {
@@ -150,17 +97,6 @@ const {
   sortMode: _effectiveSort, grouped: _isGroupedMode, rows,
 })
 
-const filterOpts = computed(() => props.orderMode
-  ? [
-      { value: 'all',    label: 'すべて' },
-      { value: 'filled', label: '確認済み' },
-      { value: 'empty',  label: '未確認' },
-    ]
-  : [
-      { value: 'all',    label: 'すべて' },
-      { value: 'filled', label: '入力済み' },
-      { value: 'empty',  label: '未入力' },
-    ])
 
 // ── 表の最大化（PCのブラウザのタブのように・User 2026-10-06）────────────────
 // 見出し行の右端のボタンで、表だけを画面いっぱいに広げる／元に戻す。戻る操作・Esc でも戻る
@@ -202,15 +138,6 @@ const totalCols = computed(() => {
   return n
 })
 
-// preview: 現在の並び替え軸で、その品目が振り分けられているグループ名（多ロケーションは複数）
-function previewGroups(row) {
-  const m = _effectiveSort.value
-  if (m === 'route') return Array.isArray(row.tagR) ? row.tagR : []
-  if (m === 'axisA') return Array.isArray(row.tagA) ? row.tagA : []
-  if (m === 'axisB') return Array.isArray(row.tagB) ? row.tagB : []
-  if (m === 'category') return row.category ? [row.category] : []
-  return []
-}
 
 function rowClick(item) {
   if (props.preview) return
