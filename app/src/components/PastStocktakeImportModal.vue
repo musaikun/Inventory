@@ -1,4 +1,4 @@
-<script setup>
+<script setup lang="ts">
 /**
  * 過去棚卸取込の確認画面（IMPORT-001）。
  *
@@ -26,16 +26,29 @@ import {
   OUTCOME_UNKNOWN, classifyCommitError,
   mergeCommitResults, retryableDates, canCancelBatch,
 } from '../services/pastImportPlan.js'
+import type { CommitResult, ConflictResolution, PastImportPlan } from '../services/pastImportPlan.js'
+import type { NumericCellError } from '../utils/csvParse.js'
 
-const props = defineProps({
-  plan:     { type: Object, required: true },
-  filename: { type: String, default: '' },
+/** 読めなかった値（行番号・列名・元の値・理由） */
+type RowError = NumericCellError & { name?: string }
+/** 画面に出す結果。取り消したら undone が付く */
+export type ShownResult = Pick<CommitResult, 'importBatchId' | 'saved' | 'failed'> & { ok?: boolean, undone?: boolean }
+
+const props = withDefaults(defineProps<{
+  plan: PastImportPlan & { rowErrors?: readonly RowError[] }
+  filename?: string
   // 確定・取消は結果を見て表示を決めるため、イベントではなく関数で受ける
   // （「サーバーが確認した件数」を表示に使うので戻り値が要る）
-  confirmImport: { type: Function, required: true },
-  undoImport:    { type: Function, required: true },
+  confirmImport: (onlyDates?: string[]) => CommitResult | Promise<CommitResult>
+  undoImport: (importBatchId: string) => { removedOnServer: number } | Promise<{ removedOnServer: number }>
+}>(), {
+  filename: '',
 })
-const emit = defineEmits(['resolve', 'imported', 'close'])
+const emit = defineEmits<{
+  resolve: [choice: { date: string, resolution: ConflictResolution }]
+  imported: [result: ShownResult]
+  close: []
+}>()
 
 const importing = ref(false)
 const undoing   = ref(false)
@@ -68,7 +81,7 @@ function requestClose() {
 }
 useEscapeKey(requestClose)
 
-const result    = ref(null)   // { saved, failed, ok, importBatchId }
+const result    = ref<ShownResult | null>(null)
 const undoMsg   = ref('')
 const undoFailed = ref(false)
 
@@ -113,7 +126,7 @@ const canConfirm = computed(() =>
   !importing.value && totals.value.days > 0
   && (rowErrors.value.length === 0 || errorsAcknowledged.value))
 
-function setResolution(date, resolution) {
+function setResolution(date: string, resolution: ConflictResolution): void {
   emit('resolve', { date, resolution })
 }
 
@@ -121,7 +134,7 @@ function setResolution(date, resolution) {
  * 確定・再試行の共通処理。`dates` を渡すとその日だけを送る。
  * 二重押しは importing で塞ぐ。再試行でも batchId は計画のものを使い回す。
  */
-async function _commit(dates) {
+async function _commit(dates?: string[]): Promise<void> {
   if (importing.value || undoing.value) return
   importing.value = true
   closeBlockedNote.value = ''
@@ -169,7 +182,8 @@ async function onUndo() {
     emit('imported', result.value)
   } catch (err) {
     undoFailed.value = true
-    undoMsg.value = `${err?.message ?? '取り消せませんでした。'}（取込ID ${batchId.value}）`
+    const message = typeof err === 'object' && err !== null && 'message' in err ? err.message : undefined
+    undoMsg.value = `${message ?? '取り消せませんでした。'}（取込ID ${batchId.value}）`
   } finally {
     undoing.value = false
   }

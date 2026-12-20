@@ -25,7 +25,7 @@ export function safeDelta(curItem, prevItem) {
 /**
  * 前回→今回の異常検知（データ掃除＋盗難/廃棄/誤カウント発見）。
  * @param {Object} cur  今回スナップショット { items:[{item,qty,unit,...}] }
- * @param {Object} prev 前回スナップショット
+ * @param {Object|null} prev 前回スナップショット（無ければ null）
  * @param {Object} opts { ratioThreshold=10, deliveryExpected=false }
  * @returns {Array} [{ item, type, prev, cur, ... }]
  */
