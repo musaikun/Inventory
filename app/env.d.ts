@@ -23,3 +23,14 @@ declare module '*.vue' {
   const component: DefineComponent<object, object, unknown>
   export default component
 }
+
+// qrcode は型を持たない。使うところ（招待の QR）だけを書く
+declare module 'qrcode' {
+  interface QRCodeToDataURLOptions {
+    width?: number
+    margin?: number
+    color?: { dark?: string; light?: string }
+  }
+  const QRCode: { toDataURL(text: string, options?: QRCodeToDataURLOptions): Promise<string> }
+  export default QRCode
+}
