@@ -242,6 +242,7 @@ export const getStaffActivity  = (id, days = 30) => _api(`/store/${shopCode.valu
 export const staffAction       = (id, action, body = {}) => _api(`/store/${shopCode.value}/staff/${id}/${action}`, { method: 'POST', body: JSON.stringify(body) })
 
 // 担当を選ぶための名前（承認済みのスタッフ。ログインしていれば誰でも・段 2-4）
+/** @type {import('vue').Ref<{ id: string, name?: string, owner?: boolean }[]>} */
 export const staffNames = ref([])
 let _namesAt = 0
 export async function loadStaffNames(force = false) {

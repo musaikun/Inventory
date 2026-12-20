@@ -16,6 +16,8 @@ export const TEMPLATE_NAME_MAX = 60
 export const KIND_ICON = { task: 'date', checklist: 'clipboard', routine: 'repeat', progress: 'hourglass', someday: 'inbox' }   // 線のアイコンの名前（LineIcon）
 export const KIND_LABEL = { task: 'やること', checklist: 'チェック表', routine: '定期', progress: '進行中', someday: '日付なし' }
 
+/** @typedef {{ id: string, kind: string, name: string, data?: { items?: { id?: string, text: string }[], [k: string]: unknown }, sort?: number, createdAt?: string, deletedAt?: string | null }} TaskTemplate */
+/** @type {{ list: TaskTemplate[] }} */
 const _data = reactive({ list: [] })
 function _load() {
   try {

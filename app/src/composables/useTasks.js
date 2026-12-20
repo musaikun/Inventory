@@ -138,15 +138,15 @@ function _assignFields(a) {
   return { assign: mode, assigneeId: mode === 'person' ? a.id : null, assigneeName: mode === 'person' ? (a.name || '') : null }
 }
 
-/** @param {{ mode: string, id?: string, name?: string }} [assign] 担当（省略は「誰でも」） */
-/** @param {{ visibility?: 'admins'|null }} [opts] 'admins' ＝ 管理者だけに見せる（管理者だけが付けられる・2026-10-15） */
 export const TASK_CATEGORIES = ['prep', 'clean', 'order', ...EVENT_CATEGORIES]   // 予定ボードの色（null＝やること・migration 0036）とイベント
-/** 同じ日に同じ文面の、まだ済んでいないもの（2人が同じものを足すのを防ぐ・SYNC-1） */
+/** 同じ日に同じ文面の、まだ済んでいないもの（2人が同じものを足すのを防ぐ・SYNC-1） @param {string} date @param {string} text @returns {{ id: string, text: string, createdBy?: string } | null} */
 export function findSameTask(date, text) {
   const n = String(text ?? '').trim()
   if (!n) return null
   return _data.list.find(t => _todo(t) && !t.doneAt && t.date === date && String(t.text).trim() === n) || null
 }
+/** @param {string} date @param {string} text @param {{ mode: string, id?: string, name?: string } | null} [assign] 担当（省略は「誰でも」） @param {string | null} [dueTime]
+ * @param {{ visibility?: string | null, progress?: string | null, deadline?: string | null, note?: string | null, endTime?: string | null, category?: string | null, steps?: { text: string }[] | null }} [opts] visibility の 'admins' ＝ 管理者だけに見せる（管理者だけが付けられる・2026-10-15） */
 export function addTask(date, text, assign = null, dueTime = null, opts = {}) {
   const t = _build(date, text, assign, dueTime, opts)
   if (!t) return null
