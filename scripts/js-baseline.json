@@ -93,7 +93,6 @@
   "app/src/components/SessionReportPanel.vue",
   "app/src/components/SessionSearchBar.vue",
   "app/src/components/SettingsList.vue",
-  "app/src/components/SettingsModal.vue",
   "app/src/components/SettingsPage.vue",
   "app/src/components/SnapshotAuditLog.vue",
   "app/src/components/StaffJoinPage.vue",

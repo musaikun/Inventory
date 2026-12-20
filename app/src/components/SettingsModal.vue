@@ -1,4 +1,4 @@
-<script setup>
+<script setup lang="ts">
 import LineIcon from './LineIcon.vue'
 import { ref, computed, onMounted } from 'vue'
 import { useConfig } from '../composables/useConfig.js'
@@ -13,16 +13,20 @@ import { useSettingsImport } from '../composables/useSettingsImport'
 import { pendingImportFile } from '../composables/appMenuState.js'
 import { showsSection, settingsTitle } from '../utils/settingsSections'
 
-const props = defineProps({
-  isGuest: Boolean,
+const props = withDefaults(defineProps<{
+  isGuest?: boolean
   // 'all'|'import'|'axis'|'general'（以前のまとめ）| 設定タブの1項目ずつ: 'device'|'push'|'weather'|'hints'|'cache'|'info'|'analytics'|'legal'|'account'
-  section: { type: String, default: 'all' },
-  canRestore: { type: Boolean, default: false }, // 進行中セッション中のみ「結果CSVから復元」を出す
-})
-const emit = defineEmits(['close', 'openUpgrade', 'restoreInventory'])
+  section?: string
+  canRestore?: boolean // 進行中セッション中のみ「結果CSVから復元」を出す
+}>(), { isGuest: false, section: 'all', canRestore: false })
+const emit = defineEmits<{
+  close: []
+  openUpgrade: [msg: string]
+  restoreInventory: [rows: unknown]
+}>()
 useEscapeKey(() => emit('close'))
 
-const _show = (s) => showsSection(props.section, s)
+const _show = (s: string) => showsSection(props.section, s)
 const sheetTitle = computed(() => settingsTitle(props.section))
 
 const { config, itemCount } = useConfig()
@@ -35,27 +39,35 @@ const {
   previewSource, onPreviewImported, onPreviewMapColumns,
   askRecipe, recipeName, savedRecipe, recipes, recipeNames, confirmSaveRecipe, removeRecipe,
 } = useSettingsImport({
-  onUpgrade: (msg) => emit('openUpgrade', msg),
-  onRestore: (rows) => emit('restoreInventory', rows),
+  onUpgrade: (msg: string) => emit('openUpgrade', msg),
+  onRestore: (rows: unknown) => emit('restoreInventory', rows),
   onClose: () => emit('close'),
 })
 
-const restoreInput   = ref(null)
+const restoreInput   = ref<HTMLInputElement | null>(null)
 const dragging       = ref(false)
 const recipeDragging = ref(false)
-const fileInput      = ref(null)
-const recipeInput    = ref(null)
+const fileInput      = ref<HTMLInputElement | null>(null)
+const recipeInput    = ref<HTMLInputElement | null>(null)
 
-function onFileChange(e) { handleFile(e.target.files[0]) }
+// 選んだ・落としたファイル（1つめ）。input でない・ファイルが無ければ undefined
+const chosenFile  = (e: Event) => (e.target instanceof HTMLInputElement ? e.target.files?.[0] : undefined)
+const droppedFile = (e: DragEvent) => e.dataTransfer?.files[0]
+
+function onFileChange(e: Event) { handleFile(chosenFile(e)) }
+function onRestoreChange(e: Event) {
+  const f = chosenFile(e)
+  if (f) onRestoreFile(f)
+}
 // 品目が0件の画面で先に選んだファイル（その場でファイル選択を開く・2026-10-14）。開いたらそのまま読み込む
 onMounted(() => {
   const f = pendingImportFile.value
   if (f && props.section === 'import') { pendingImportFile.value = null; handleFile(f) }
 })
-function onDrop(e)       { dragging.value = false; handleFile(e.dataTransfer.files[0]) }
+function onDrop(e: DragEvent) { dragging.value = false; handleFile(droppedFile(e)) }
 // 保存した読み方の入口。通る道は同じで、当たらなかったときに理由を出せるようにするだけ。
-function onRecipeFileChange(e) { handleFile(e.target.files[0], { fromRecipe: true }) }
-function onRecipeDrop(e)       { recipeDragging.value = false; handleFile(e.dataTransfer.files[0], { fromRecipe: true }) }
+function onRecipeFileChange(e: Event) { handleFile(chosenFile(e), { fromRecipe: true }) }
+function onRecipeDrop(e: DragEvent)    { recipeDragging.value = false; handleFile(droppedFile(e), { fromRecipe: true }) }
 </script>
 
 <template>
@@ -88,7 +100,7 @@ function onRecipeDrop(e)       { recipeDragging.value = false; handleFile(e.data
           @dragover.prevent="dragging = true"
           @dragleave="dragging = false"
           @drop.prevent="onDrop"
-          @click="fileInput.click()"
+          @click="fileInput?.click()"
         >
           <div class="drop-icon"><LineIcon name="folder" /></div>
           <div class="drop-label">はじめて取り込む形</div>
@@ -113,7 +125,7 @@ function onRecipeDrop(e)       { recipeDragging.value = false; handleFile(e.data
           @dragover.prevent="recipeDragging = true"
           @dragleave="recipeDragging = false"
           @drop.prevent="onRecipeDrop"
-          @click="recipeInput.click()"
+          @click="recipeInput?.click()"
         >
           <div class="drop-icon"><LineIcon name="book" /></div>
           <div class="drop-label">保存した読み方で取り込む</div>
@@ -168,10 +180,10 @@ function onRecipeDrop(e)       { recipeDragging.value = false; handleFile(e.data
 
       <!-- 棚卸結果CSVから入力を復元（進行中セッション中のみ・ゲスト非表示）-->
       <div v-if="!props.isGuest && canRestore" class="mapper-row">
-        <button class="mapper-trigger" @click="restoreInput.click()">
+        <button class="mapper-trigger" @click="restoreInput?.click()">
           <LineIcon name="wrench" /> 棚卸結果CSV/Excelから入力を復元
         </button>
-        <input ref="restoreInput" type="file" accept=".csv,.txt,.xlsx,.xls,text/csv,text/comma-separated-values,application/vnd.ms-excel,text/plain,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" class="hidden-input restore-file" @change="e => { if (e.target.files[0]) onRestoreFile(e.target.files[0]) }" />
+        <input ref="restoreInput" type="file" accept=".csv,.txt,.xlsx,.xls,text/csv,text/comma-separated-values,application/vnd.ms-excel,text/plain,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" class="hidden-input restore-file" @change="onRestoreChange" />
         <p class="mapper-hint">ダウンロードした棚卸結果CSVを読み込み、同名の品目に数量を復元します（棚卸中に実行してください）。</p>
       </div>
 
@@ -187,7 +199,7 @@ function onRecipeDrop(e)       { recipeDragging.value = false; handleFile(e.data
   <!-- 棚卸記入表 変換モーダル（PDF/Excel時に自動表示） -->
   <PdfImporterModal
     v-if="showImporter"
-    :initial-file="importerFile"
+    :initial-file="importerFile ?? undefined"
     @close="onImporterClose"
     @imported="onImporterImported"
     @map-columns="onImporterMapColumns"
@@ -198,7 +210,7 @@ function onRecipeDrop(e)       { recipeDragging.value = false; handleFile(e.data
     v-if="showMapper"
     :csv-text="mapperCsvText"
     :filename="mapperFilename"
-    :pdf-file="mapperPdfFile"
+    :pdf-file="mapperPdfFile ?? undefined"
     :axis-names="config.axisNames"
     :expect-recipe="mapperExpectRecipe"
     :can-back="!!mapperPdfFile && mapperPdfPages.length > 0"
@@ -210,9 +222,9 @@ function onRecipeDrop(e)       { recipeDragging.value = false; handleFile(e.data
   <!-- 列指定から戻ってきた「PDFを表にする画面」。作り方はそのまま引き継ぐ -->
   <PdfGridSetup
     v-if="showGridBack"
-    :file="mapperPdfFile"
+    :file="mapperPdfFile ?? undefined"
     :pages="mapperPdfPages"
-    :initial="mapperPdf?.grid ?? null"
+    :initial="mapperPdf?.grid ?? undefined"
     @ready="onGridBackReady"
     @close="showGridBack = false; showMapper = true"
   />

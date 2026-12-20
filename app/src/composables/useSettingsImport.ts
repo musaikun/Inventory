@@ -11,6 +11,7 @@ import { runBusy } from './useBusy'
 import { FREE_ITEM_LIMIT } from '../utils/planLimits.js'
 import { parseResultCSV } from '../utils/resultCsvParser.js'
 import { useConfig } from './useConfig'
+import type { ItemMapping } from '../utils/itemImportParse'
 
 export interface ImportStatus { type: 'success' | 'error' | 'warning'; msg: string }
 
@@ -32,15 +33,17 @@ export interface ImportResult {
 }
 
 /** PDFを表にした作り方。列の対応づけと1枚のレシピにする */
-export interface PdfShape { fp?: unknown; grid?: unknown }
+export interface PdfShape { fp?: unknown; grid?: PdfGrid }
 
 type RecipeShape = Record<string, unknown>
+/** PDFを表に均した作り方（段・行の高さ・列の境界）。中身は PdfGridSetup が決める */
+type PdfGrid = Record<string, unknown>
 
 /** 確認画面へ渡す中身 */
 export interface PreviewSource {
   origin: 'mapped' | 'pdf'
   csvText: string
-  mapping?: unknown
+  mapping?: Record<string, unknown> | ItemMapping
   hasHeader?: boolean
   headerRow?: number
   headerNamed?: boolean
@@ -48,16 +51,16 @@ export interface PreviewSource {
   pdfFile?: File | null
   pdf?: PdfShape | null
   recipeShape?: RecipeShape
-  matchedRecipe?: unknown
+  matchedRecipe?: Record<string, unknown>
 }
 
 interface MapperResult {
-  mapping: unknown
+  mapping: Record<string, unknown>
   csvText: string
   headerRow: unknown
   headerNamed?: boolean
   recipeShape?: RecipeShape
-  matchedRecipe?: unknown
+  matchedRecipe?: Record<string, unknown>
 }
 
 interface ImporterMapPayload {
@@ -260,7 +263,7 @@ export function useSettingsImport(hooks: SettingsImportHooks) {
     showMapper.value   = false
     showGridBack.value = true
   }
-  function onGridBackReady({ csvText, grid }: { csvText: string; grid: unknown }) {
+  function onGridBackReady({ csvText, grid }: { csvText: string; grid: PdfGrid }) {
     showGridBack.value  = false
     mapperCsvText.value = csvText
     mapperPdf.value     = { ...(mapperPdf.value ?? {}), grid }
