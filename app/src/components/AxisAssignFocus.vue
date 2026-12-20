@@ -1,18 +1,20 @@
 <script setup>
-import { useEscapeKey, useLayerWhile } from '../composables/useEscapeKey.js'
+import { useLayerWhile } from '../composables/useEscapeKey.js'
 import { askConfirm } from '../composables/askConfirm.js'
 import LineIcon from './LineIcon.vue'
-import { ref, reactive, computed, watch, nextTick, onUnmounted } from 'vue'
+import { ref, computed, watch, nextTick, onUnmounted } from 'vue'
 import HelpTip from './HelpTip.vue'
 import CountOrderSheet from './CountOrderSheet.vue'
-import { latestCountOrder, orderByCount } from '../services/countOrder.js'
 import { useConfig, AXIS_NAME_MAX, ROUTE } from '../composables/useConfig.js'
 import { useHistory } from '../composables/useHistory.js'
 import { useRowHideSwipe, REVEAL_AT } from '../composables/useRowHideSwipe.js'
-import { useListDragReorder } from '../composables/useListDragReorder.js'
-import { useLongPressPick } from '../composables/useLongPressPick.js'
 import { useGroupWheel } from '../composables/useGroupWheel.js'
-import { pickOptionsFor, pickAnchorStyle } from '../services/axisPick.js'
+import { useAxisAssignFeedback } from '../composables/useAxisAssignFeedback.js'
+import { useAxisPoolFilter } from '../composables/useAxisPoolFilter.js'
+import { useAxisPick } from '../composables/useAxisPick.js'
+import { useAxisSheetOrder } from '../composables/useAxisSheetOrder.js'
+import { useAxisCountOrder, REST_GROUP } from '../composables/useAxisCountOrder.js'
+import { useAxisGroupEdit } from '../composables/useAxisGroupEdit.js'
 
 const props = defineProps({
   initialAxis: { type: Number, default: 0 },
@@ -119,6 +121,14 @@ const groupCount = computed(() => {
   return m
 })
 
+// 画面下の一言（お知らせ・取り消し・導線の問い）と待ちのぐるぐる（composables/useAxisAssignFeedback.ts）
+const {
+  flash, flashItem, showFlash: _showFlash,
+  undoState, offerUndo: _offerUndo, dismissUndo, runUndo,
+  routeAsk, askRoute: _askRoute, clearRouteAsk,
+  busy, withBusy, dispose: disposeFeedback,
+} = useAxisAssignFeedback()
+
 // ── 導線の「まだ他の場所にもある」（User決定 2026-10-30）───────────────
 // 1か所目に入れたら済み。「まだ」の品目は場所があっても未振り分けに残し、進み具合にも数えない
 const routeMoreSet = computed(() => new Set(isRoute.value ? (config.routeMore ?? []) : []))
@@ -130,19 +140,11 @@ function toggleMore(item) {
   routeAsk.value = null
   _showFlash(more ? `「${item}」は、まだ他の場所にもある品目にしました` : `「${item}」は、これで全部の場所に入りました`, '')
 }
-// 入れた直後の一言。1か所目なら［他の場所にもある］、「まだ」の品目なら［これで全部］［まだある］
-const routeAsk = ref(null)   // null | { item, kind: 'first' | 'more', msg }
-let _askT = null
-function _askRoute(v) {
-  routeAsk.value = v
-  clearTimeout(_askT)
-  _askT = setTimeout(() => { routeAsk.value = null }, 4500)
-}
+// 入れた直後の一言（［他の場所にもある］・［これで全部］［まだある］）への答え
 function answerRoute(more) {
   const a = routeAsk.value
   if (!a) return
-  routeAsk.value = null
-  clearTimeout(_askT)
+  clearRouteAsk()
   setRouteMore(a.item, more)
   if (more) _showFlash(`「${a.item}」は、全部の場所に入れるまで「まだ」に残ります`, '')
 }
@@ -159,7 +161,7 @@ const {
   PANEL_MS, pos, slotCount, target, wheelAriaLabel, wheelCards, banded, wheelH, setWheelState,
   clampPos, clampIndex, onWheelDown, onWheelMove, onWheelUp, onWheelCancel, onWheelClick, onWheelKeydown,
   freezeWheel, stopWheelAtNearest, onListPointerDown, onListCommit, noteCountOpened, isDragging, stopGlide, dispose: disposeWheel,
-} = useGroupWheel({ groups, groupCount, reduceMotion, openAssigned, openAdd })
+} = useGroupWheel({ groups, groupCount, reduceMotion, openAssigned, openAdd: opts => openAdd(opts) })
 // 一覧がスクロールし始めたら長押しは成立させない（browser 側のスクロールに譲る）
 function onListScroll() {
   cancelLongPress()
@@ -230,92 +232,19 @@ watch(activeAxis, () => {
   closePick(); recentGroups.value = []
 })
 
-// ── 品目プール ──────────────────────────────────────────────
-const search = ref('')
-const unassignedOnly = ref(props.startUnassigned)
-const usedOnly = ref(false)        // 直近の棚卸で入力があった品目だけ
-const neverUsedOnly = ref(false)   // 逆に、一度も数えていない品目だけ（非表示にする候補を探す用）
-const newOnly = ref(false)         // 前回の棚卸の時点でリストに無かった品目だけ
-// 非表示にした品目だけ。ここでは左スワイプが「表示に戻す」（青）になる
-const hiddenOnly = ref(false)
-// この4つは互いに素。1つ押したら他は降ろす
-function _onlyFilter(which) {
-  usedOnly.value      = which === 'used'
-  neverUsedOnly.value = which === 'never'
-  newOnly.value       = which === 'new'
-  hiddenOnly.value    = which === 'hidden'
-  resetSwipe()
-}
-function toggleUsedOnly()      { _onlyFilter(usedOnly.value ? '' : 'used') }
-function toggleNeverUsedOnly() { _onlyFilter(neverUsedOnly.value ? '' : 'never') }
-function toggleNewOnly()       { _onlyFilter(newOnly.value ? '' : 'new') }
-function toggleHiddenOnly()    { _onlyFilter(hiddenOnly.value ? '' : 'hidden') }
-function clearSearch() { search.value = ''; nextTick(() => searchEl.value?.focus()) }
-const searchEl = ref(null)
-const USAGE = 3
-const usage = computed(() => {
-  const m = {}
-  for (const s of getSnapshots().slice(0, USAGE)) for (const it of (s.items || [])) {
-    if (it.qty !== null && it.qty !== undefined) m[it.item] = (m[it.item] || 0) + 1
-  }
-  return m
-})
-const hasUsage = computed(() => Object.keys(usage.value).length > 0)
-
-/**
- * 「新規」と「未計測」の見分け。
- *
- * 以前は `未使用` の1種類しか無く、**何が未使用なのか読めなかった**。実際に見ているのは
- * 消費ではなく**計測の有無**なので、名前を `未計測` にし、窓（直近3回）も画面に出す。
- *
- * そのうえで、数えていない理由は2つに分かれる:
- *   新規   … 前回の棚卸の時点で**リストに無かった**（だから数えようが無い）
- *   未計測 … リストには居たのに、直近3回とも数量が入っていない
- * 両方とも `usage` は0なので、分けないと新しく入れた品目まで「ずっと数えていない」に
- * 見える。**前回のスナップショットに居たかどうか**で先に切り分ける。
- *
- * 棚卸が1度も無ければ、どちらも比べる相手が無いので出さない。
- */
-const lastSnapItems = computed(() => {
-  const s = getSnapshots()[0]
-  return s ? new Set((s.items || []).map(it => it.item)) : null
-})
-const isNew = (item) => (lastSnapItems.value ? !lastSnapItems.value.has(item) : false)
-const isUnmeasured = (item) => hasUsage.value && !usage.value[item] && !isNew(item)
-/** いま掛けている絞り込みの意味。短いチップだけでは読めないので、押したときに1行出す */
-const filterNote = computed(() => {
-  if (hiddenOnly.value)    return '非表示にした品目です。左にスワイプすると一覧に戻せます。'
-  if (neverUsedOnly.value) return '直近3回の棚卸で、一度も数量が入っていない品目です。'
-  if (newOnly.value)       return '前回の棚卸の時点では、リストに無かった品目です。'
-  if (usedOnly.value)      return '直近3回の棚卸で、1回でも数量が入った品目です。'
-  if (unassignedOnly.value) return isRoute.value ? 'まだどの場所にも入れていない品目と、「まだ」（他の場所にもある）の品目です。' : 'まだどの分類先にも入れていない品目です。'
-  return ''
-})
-
-const _norm = s => (s || '').normalize('NFKC').toLowerCase()
-
-const poolItems = computed(() => {
-  const q = _norm(search.value.trim())
-  let arr = config.order.filter(i =>
-    (hiddenOnly.value ? hiddenSet.value.has(i) : !hiddenSet.value.has(i)) &&
-    (!q || _norm(i).includes(q)) &&
-    (!usedOnly.value || usage.value[i] > 0) &&
-    (!neverUsedOnly.value || isUnmeasured(i)) &&
-    (!newOnly.value || isNew(i)) &&
-    (!unassignedOnly.value || itemGroups(i).length === 0 || isMore(i))
-  )
-  // 振り分け状態では並べ替えない（タップした品目がその場から動かないように）。
-  // 使用頻度のみで安定ソート（頻度は棚卸履歴由来でセッション中は不変＝並びが動かない）。
-  arr = [...arr].sort((a, b) => (usage.value[b] ?? 0) - (usage.value[a] ?? 0))
-  // 導線の未振り分け: 入れ忘れの「まだ」を先に片付けるので上へ寄せる
-  if (unassignedOnly.value && isRoute.value) arr = [...arr.filter(isMore), ...arr.filter(i => !isMore(i))]
-  return arr
+// ── 品目プール（検索・絞り込み・使う順・ジャンルの畳み。composables/useAxisPoolFilter.ts）──
+const {
+  search, searchEl, clearSearch,
+  unassignedOnly, usedOnly, neverUsedOnly, newOnly, hiddenOnly,
+  toggleUsedOnly, toggleNeverUsedOnly, toggleNewOnly, toggleHiddenOnly,
+  hasUsage, lastSnapItems, isNew, isUnmeasured, filterNote, poolItems,
+  hasGenres, groupedPool, openCat, toggleCat, revealItem,
+} = useAxisPoolFilter({
+  config, hiddenSet, itemGroups, isMore, isRoute, snapshots: getSnapshots,
+  startUnassigned: props.startUnassigned, onOnlyChange: () => resetSwipe(),
 })
 
 // タップで所属トグル＋フィードバック
-const flash = ref('')
-const flashItem = ref('')
-let _flashT = null
 function toggle(item) {
   if (consumeClick()) return                                     // 直前がスワイプ操作
   if (consumeLongPress()) return                                 // 直前が長押し（分類先を選ぶを開いた）
@@ -340,12 +269,6 @@ function toggle(item) {
       else if (routeMoreSet.value.has(item)) _askRoute({ item, kind: 'more', msg: `「${item}」を${destination}にも入れました`, sub: `${itemGroups(item).join('・')}。ほかの場所にもありますか？` })
     }
   }
-}
-function _showFlash(msg, item) {
-  flash.value = msg
-  flashItem.value = item
-  clearTimeout(_flashT)
-  _flashT = setTimeout(() => { flash.value = ''; flashItem.value = '' }, 1100)
 }
 
 // ── 一覧から非表示にする（行の左スワイプ）──────────────────────
@@ -379,85 +302,16 @@ const {
   openHideDialog, confirmHideDialog, cancelHideDialog, consumeClick, resetSwipe,
 } = useRowHideSwipe({ onHide: hideFromPool, accent: () => (hiddenOnly.value ? SWIPE_BLUE : null) })
 
-// ── 品目から分類先を選ぶ（行を長押し）────────────────────────────
-// ここまでの振り分けは「分類先を決めて品目を連打する」向き。同じ分類先が続く限りは
-// それが最速なので置き換えない。長押しは、分類先がばらばらな品目が続くときに
-// ホイールを回し直す往復だけを消すための逆向きの入口。
-//
-// 掴んで運ぶ形（ドラッグ）にしなかったのは速さのため。接触時間が長いうえ、
-// 運んでいる最中に分類先を作り直す（ホイール→カード）ことになり、指の下で
-// 落とし先が生まれる。20件近い分類先はどのみち1画面に並ばないので、
-// ドラッグ中のスクロールまで要る。長押し＋タップならどれも要らない。
-// 選択肢・ジャンルの推測・出す位置の計算は services/axisPick.ts（REF-001）
-const PICK_RECENT_MAX = 5    // 直近に使った分類先を何件覚えるか
-// 複数所属が日常になったら true にする（1タップで閉じる → 開いたまま連続で入れる）
-const PICK_KEEP_OPEN = false
-
-const pickItem = ref('')
-const pickStyle = ref(null)
-const pickEl = ref(null)
-
-// 直近に使った分類先。この画面を開いている間だけ覚える。永続させると config →
-// 同期・D1 まで巻き込むが、速さに効くのは「いまの作業での直近」なので持ち出さない。
-const recentGroups = ref([])
-function rememberGroup(g) {
-  if (!g) return
-  recentGroups.value = [g, ...recentGroups.value.filter(x => x !== g)].slice(0, PICK_RECENT_MAX)
-}
-
-const pickOptions = computed(() => pickOptionsFor(pickItem.value, {
-  categories: config.categories, order: config.order, hidden: hiddenSet.value, groupsOf: itemGroups,
-  groups: groups.value, groupCount: groupCount.value, recent: recentGroups.value,
-}))
-
-// 長押しは見えない操作なので、一度使うまでは一覧の上に一行だけ出す
-const pickHinted = ref(false)
+// ── 品目から分類先を選ぶ（行を長押し。composables/useAxisPick.ts）────────────
 const swipeHinted = ref(false)   // 左スワイプで一度でも非表示にしたら案内を消す
-function openPick(item, row) {
-  if (hiddenOnly.value) return   // 非表示の品目は振り分けない（長押しでも開かない）
-  if (!groups.value.length) { _showFlash(`先に${G.value}を作ってください`, ''); return }
-  pickHinted.value = true
-  resetSwipe()
-  stopWheelAtNearest()
-  pickStyle.value = pickAnchorStyle(row)
-  try { window.getSelection?.()?.removeAllRanges() } catch (_) {}   // 長押しで始まりかけた文字選択を消す
-  pickItem.value = item
-  nextTick(() => pickEl.value?.querySelector('.af-pick-opt')?.focus())
-}
-function closePick() { pickItem.value = ''; pickStyle.value = null }
-
-function choosePick(g) {
-  // 長押しで開いた直後に降ってくる click を、選択として拾わない
-  if (pickGuarded()) return
-  const item = pickItem.value
-  if (!item || !g) return
-  if (itemGroups(item).includes(g)) {
-    removeItemFromGroup(activeAxis.value, item, g)
-    _showFlash(`「${item}」を ${g} から外しました`, '')
-  } else {
-    addItemToGroup(activeAxis.value, item, g)
-    rememberGroup(g)
-    _showFlash(`「${item}」を ${g} に追加`, item)
-  }
-  if (!PICK_KEEP_OPEN) closePick()
-}
-function onPickBackdrop() {
-  if (pickGuarded()) return
-  closePick()
-}
-function trapPickFocus(e) {
-  if (!pickItem.value || e.key !== 'Tab') return
-  const focusable = [...(pickEl.value?.querySelectorAll('button:not(:disabled)') ?? [])]
-  if (!focusable.length) return
-  const first = focusable[0], last = focusable[focusable.length - 1]
-  if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus() }
-  else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus() }
-}
-
 const {
-  pressing, onRowPressStart, onRowPressMove, onRowPressEnd,
-  cancelLongPress, consumeLongPress, pickGuarded,
-} = useLongPressPick({ onPick: openPick })
+  pickItem, pickStyle, pickEl, recentGroups, rememberGroup, pickOptions, pickHinted,
+  openPick, closePick, choosePick, onPickBackdrop, trapPickFocus,
+  pressing, onRowPressStart, onRowPressMove, onRowPressEnd, cancelLongPress, consumeLongPress,
+} = useAxisPick({
+  config, addItemToGroup, removeItemFromGroup, activeAxis, groups, groupCount, hiddenSet, hiddenOnly,
+  itemGroups, G, showFlash: _showFlash, resetSwipe, stopWheelAtNearest,
+})
 
 // 行のジェスチャは1本にまとめる。左スワイプ（非表示）と長押しは同じ pointer から
 // 分かれるので、片方だけ template に生えていると取り合いが見えなくなる。
@@ -487,104 +341,26 @@ function onRowKeydown(e, item) {
 // 件数を持っている場所が、そのまま中身を開く入口になる。
 const listEl = ref(null)
 const showAssigned = ref(false)
-// 件数は畳んだ帯でも押せる。ここで面積を広げると、シートを閉じた後に品目一覧の
-// 位置が変わり、次に押す行を探し直すことになるので、回転だけ止めて開く。
-const assignedItems = computed(() =>
-  target.value ? axisItemSequence(activeAxis.value).filter(i => !hiddenSet.value.has(i) && itemGroups(i).includes(target.value)) : []
-)
-// ── 振り分け済みシートの並び替え ─────────────────────────────
-// 棚卸・発注カードの「分類先の中の並び」は、並び替えごとの品目の並び（axisItemOrderA/B）で出る。
-// ここで並べ替えると、その分類先の品目が今いる位置の集合へ新しい順で置き直される
-// （他の分類先の並びも、品目全体の並び＝ジャンル順の元も動かない）。
-const sheetListEl = ref(null)
-const sheetSorting = ref(false)     // 並び替えモードか
-const tapOrderOn = ref(false)       // その中の「タップ順で並べる」
-const tapSeq = ref([])              // タップした順の品目名
 
-function _applyItemOrder(next) {
-  const before = [...assignedItems.value]
-  if (next.join('|') === before.join('|')) return
-  const axis = activeAxis.value
-  if (!reorderAxisItems(axis, next)) return
-  _offerUndo('並び順を変えました', `${target.value} の中の ${next.length} 件`, () => {
-    reorderAxisItems(axis, before)
-    _showFlash('並び順を戻しました', '')
-  })
-}
-
-const sheetDrag = useListDragReorder({
-  listEl: sheetListEl,
-  rowSelector: '.af-sheet-item',
-  // 「外す」「確認」は押せるままにする（押し続けても掴みにしない）
-  ignoreSelector: '.af-sheet-off, .af-sheet-item-go',
-  keyAttr: 'item',
-  currentOrder: () => assignedItems.value,
-  commitOrder: _applyItemOrder,
-  focusAfterKeyboard: row => nextTick(() => row.querySelector('.af-sheet-handle')?.focus()),
+// ── 分類先の中の品目の並び（シートの並び替え・タップ順・導線の順番・外す。composables/useAxisSheetOrder.ts）──
+const {
+  assignedItems,
+  sheetListEl, sheetSorting, tapOrderOn, tapSeq, sheetDrag,
+  enterSheetSorting, exitSheetSorting, enterTapOrder, exitTapOrder, tapOrderNo, tapOrderPick, applyTapOrder,
+  routeMode, placeNo, ordListEl, ordDrag, onOrdDown, setRouteMode,
+  unassign, dispose: disposeSheetOrder,
+} = useAxisSheetOrder({
+  reorderAxisItems, axisItemSequence, addItemToGroup, removeItemFromGroup,
+  activeAxis, target, hiddenSet, itemGroups, showFlash: _showFlash, offerUndo: _offerUndo,
+  onRouteModeChange: () => { routeAsk.value = null; flash.value = '' },
 })
 
-function enterSheetSorting() { sheetSorting.value = true }
-function exitSheetSorting()  { sheetSorting.value = false; exitTapOrder() }
-// 品目は分類先より数が多く、1件ずつ運ぶと時間がかかる。
-// 上から順にタップしていくだけで並ぶ道を別に用意する。
-function enterTapOrder() {
-  sheetDrag.cleanup()
-  tapSeq.value = []
-  tapOrderOn.value = true
-}
-function exitTapOrder() { tapOrderOn.value = false; tapSeq.value = [] }
-function tapOrderNo(item) {
-  const i = tapSeq.value.indexOf(item)
-  return i < 0 ? 0 : i + 1
-}
-function tapOrderPick(item) {
-  const i = tapSeq.value.indexOf(item)
-  // もう一度タップしたら列から外す。後ろの番号は自動で繰り上がる
-  if (i >= 0) tapSeq.value.splice(i, 1)
-  else tapSeq.value.push(item)
-}
-function applyTapOrder() {
-  if (!tapSeq.value.length) { exitTapOrder(); return }
-  // タップした順が上。触らなかったものは今の順のまま後ろへ回す
-  const picked = tapSeq.value.filter(n => assignedItems.value.includes(n))
-  const rest = assignedItems.value.filter(n => !picked.includes(n))
-  _applyItemOrder([...picked, ...rest])
-  _showFlash(`${picked.length}件をタップした順に並べました`, '')
-  exitTapOrder()
-}
-
-// ── 導線の「入れる｜順番」（User決定 2026-10-30）──────────────────────
-// 順番は奥のシート（件数 → ⇅ 並び替え → タップ順）に隠れていて気づけなかったので、画面の上で切り替える。
-// 順番: 今の場所の品目だけを並べ、棚の上から押すと 1, 2, 3…（タップ順の仕組みをそのまま使う）。
-// ⋮⋮ を長押しで運ぶ（押した行が番号になるのと取り合わないよう、掴めるのはつまみだけ）
-const routeMode = ref('put')   // 'put' 入れる | 'order' 順番
-const placeNo = computed(() => new Map(assignedItems.value.map((n, i) => [n, i + 1])))
-const ordListEl = ref(null)
-const ordDrag = useListDragReorder({
-  listEl: ordListEl,
-  rowSelector: '.af-ord-row',
-  keyAttr: 'item',
-  currentOrder: () => assignedItems.value,
-  commitOrder: _applyItemOrder,
-})
-function onOrdDown(e) {
-  if (tapSeq.value.length || !e.target.closest?.('.af-ord-handle')) return
-  ordDrag.onDown(e)
-}
-function setRouteMode(m) { routeMode.value = m; routeAsk.value = null; flash.value = ''; exitTapOrder(); ordDrag.cleanup() }
-watch(target, () => { if (routeMode.value === 'order') { exitTapOrder(); ordDrag.cleanup() } })
-
+// 一覧のどこにあるかを見せる（シートの「確認」）
 const locateName = ref('')
 let _locateT = null
 function locate(item) {
   showAssigned.value = false
-  search.value = ''
-  unassignedOnly.value = false
-  usedOnly.value = false
-  neverUsedOnly.value = false
-  newOnly.value = false
-  hiddenOnly.value = false
-  if (hasGenres.value) openCat[config.categories?.[item] || 'その他'] = true
+  revealItem(item)
   locateName.value = item
   clearTimeout(_locateT)
   _locateT = setTimeout(() => { locateName.value = '' }, 1600)
@@ -596,104 +372,23 @@ function locate(item) {
     }
   })
 }
-// シートから振り分けを外す。外すと一覧のどこにあるか分からなくなるので戻り道を出す。
-function unassign(item) {
-  const g = target.value
-  if (!g) return
-  removeItemFromGroup(activeAxis.value, item, g)
-  _offerUndo(`「${item}」を ${g} から外しました`, '', () => {
-    addItemToGroup(activeAxis.value, item, g)
-  })
-}
-
-// ── 取り消し（Undo）──────────────────────────────────────────────
-// グループ削除も品目の非表示も、確認だけでは戻せない操作。
-// 押し間違えたときの戻り道を、その場（画面下）に置く。
-const undoState = ref(null)     // { msg, sub, undo }
-const UNDO_MS = 9000
-let _undoT = null
-// sticky: 数秒で消さず、ページを出る（か次の操作で置き換わる）まで残す。
-// 気づかないうちに並びが変わっていた、を防ぐ（数えた順の並べ直し・残りをまとめる）
-function _offerUndo(msg, sub, undo, { sticky = false } = {}) {
-  undoState.value = { msg, sub, undo, sticky }
-  clearTimeout(_undoT)
-  if (!sticky) _undoT = setTimeout(() => { undoState.value = null }, UNDO_MS)
-}
-function dismissUndo() { clearTimeout(_undoT); undoState.value = null }
-function runUndo() {
-  const s = undoState.value
-  if (!s) return
-  dismissUndo()
-  s.undo()
-}
 watch(activeAxis, dismissUndo)
 
-// ── 前回の棚卸の数えた順で並べる（User決定 2026-10-04）────────────────
-// まだ振り分けていなければ場所を作る、振り分け済みなら各場所の中だけを並べ直す
-const countSource = computed(() => latestCountOrder(getSnapshots(), new Set(config.order)))
-const countMode = ref('')        // '' = 閉じている / 'create' / 'reorder'
-const axisHasAssignments = computed(() => {
-  const map = (activeAxis.value === ROUTE ? config.tagsR : activeAxis.value === 0 ? config.tagsA : config.tagsB) ?? {}
-  return Object.values(map).some(v => v?.length)
+// ── 前回の棚卸の数えた順で並べる・まだ分けていない品目をまとめる（composables/useAxisCountOrder.ts）──
+const moreOpen = ref(false)   // 見出しの ⋯（振り分け済みの店では、数えた順の並べ直しをここへ下げる）
+const {
+  countSource, countMode, axisHasAssignments, openCountOrder, countPreview,
+  movedMarks, applyCountOrder,
+  restOpen, restItems, restUnused, restToOther,
+} = useAxisCountOrder({
+  config, axisItemSequence, setAxisItemOrder, axisLayoutSnapshot, restoreAxisLayout, applyCountPlaces,
+  addAxisGroup, addItemsToGroup, snapshots: getSnapshots,
+  activeAxis, groups, hiddenSet, visibleOrder, itemGroups, isUnmeasured, withBusy, offerUndo: _offerUndo,
+  closeMore: () => { moreOpen.value = false },
+  emitHideItems: list => emit('hide-items', list),
+  emitUnhideItems: list => emit('unhide-items', list),
 })
-function openCountOrder() { moreOpen.value = false; countMode.value = axisHasAssignments.value ? 'reorder' : 'create' }
-
-/**
- * 振り分け済みで並べ直すときの「今 → 後」。場所ごとに、順番の変わる場所だけを出す
- * （User要望 2026-10-10: 何が変わったか分からない・押し間違えても気づかない を防ぐ）。
- * まだどこにも入っていない品目は、一覧での見え方と同じく「その他」として扱う。
- */
-const countPreview = computed(() => {
-  if (countMode.value !== 'reorder' || !countSource.value) return null
-  const before = axisItemSequence(activeAxis.value)
-  const after = orderByCount(before, countSource.value.seqs)
-  const groupsOf = i => (itemGroups(i).length ? itemGroups(i) : [REST_GROUP])
-  const names = [...groups.value]
-  if (!names.includes(REST_GROUP)) names.push(REST_GROUP)
-  const changed = [], same = []
-  for (const g of names) {
-    const inG = i => !hiddenSet.value.has(i) && groupsOf(i).includes(g)
-    const b = before.filter(inG), a = after.filter(inG)
-    if (!b.length) continue
-    const moved = a.filter((x, k) => b[k] !== x).length
-    if (moved) changed.push({ group: g, before: b, after: a, moved }); else same.push(g)
-  }
-  return { changed, same }
-})
-
-// 並べ直した品目の印（↑前へ・↓後へ）。ページを出るか、元に戻すまで残す
-const movedMarks = ref({})
-watch(activeAxis, () => { movedMarks.value = {} })
-
-function applyCountOrder(places) {
-  return withBusy('並べ直しています…', () => _applyCountOrder(places))
-}
-function _applyCountOrder(places) {
-  const src = countSource.value
-  if (!src) { countMode.value = ''; return }
-  const preview = places ? null : countPreview.value
-  const before = axisLayoutSnapshot(activeAxis.value)
-  if (places) applyCountPlaces(activeAxis.value, places)
-  setAxisItemOrder(activeAxis.value, orderByCount(axisItemSequence(activeAxis.value), src.seqs))
-  countMode.value = ''
-  if (places) {
-    _offerUndo(`${places.length}つの場所に分けて、数えた順に並べました`, '', () => withBusy('元に戻しています…', () => restoreAxisLayout(before)), { sticky: true })
-    return
-  }
-  const marks = {}
-  for (const c of preview?.changed ?? []) {
-    c.after.forEach((x, k) => {
-      const was = c.before.indexOf(x)
-      if (was !== k && !marks[x]) marks[x] = k < was ? 'up' : 'down'
-    })
-  }
-  movedMarks.value = marks
-  const where = (preview?.changed ?? []).map(c => c.group).join('・')
-  _offerUndo(`数えた順に並べ直しました（${Object.keys(marks).length}品目）`, where, () => withBusy('元に戻しています…', () => {
-    restoreAxisLayout(before)
-    movedMarks.value = {}
-  }), { sticky: true })
-}
+useLayerWhile(() => restOpen.value, () => { restOpen.value = false })
 
 // この画面では文字を選ばせない（長押しで分類先を選ぶと、文字選択が始まってしまう・User報告 2026-10-10）。
 // CSS の user-select だけでは Android Chrome が近くの文字を選びに行くので、選択の開始そのものを止める。
@@ -705,193 +400,18 @@ function onSelectStart(e) {
   e.preventDefault()
 }
 
-// ── 見出しの ⋯（振り分け済みの店では、数えた順の並べ直しをここへ下げる）──
-const moreOpen = ref(false)
-
-// ── まだ分けていない品目をまとめる（User要望 2026-10-10）─────────────
-// 大きな店では、今は扱っていない品目もリストに残っている。振り分ける必要は無いのに、
-// 残っていると振り分けが完了にならない。残りを「その他」へまとめて完了にできるようにする。
-// 数えもしない品目は非表示も選べる（非表示は進捗の数に入らない）。
-const REST_GROUP = 'その他'
-const restOpen = ref(false)
-useLayerWhile(() => restOpen.value, () => { restOpen.value = false })
-const restItems = computed(() => visibleOrder.value.filter(i => itemGroups(i).length === 0))
-const restUnused = computed(() => restItems.value.filter(i => isUnmeasured(i)))
-// 何百品目もあると数秒かかる。押した直後に「まとめています…」を出して描かせてから
-// 処理し、その間はボタンを押せなくする（連打での誤操作を防ぐ・User報告 2026-10-10）
-const busy = ref('')
-const _paint = () => new Promise(r => (typeof requestAnimationFrame === 'function'
-  ? requestAnimationFrame(() => setTimeout(r, 0)) : setTimeout(r, 0)))
-async function withBusy(label, fn) {
-  if (busy.value) return
-  busy.value = label
-  try { await nextTick(); await _paint(); fn() } finally { busy.value = '' }
-}
-
-function restToOther({ hideUnused = false } = {}) {
-  return withBusy('まとめています…', () => _restToOther(hideUnused))
-}
-function _restToOther(hideUnused) {
-  const axis = activeAxis.value
-  const before = axisLayoutSnapshot(axis)
-  const hide = hideUnused ? [...restUnused.value] : []
-  const hideSet = new Set(hide)
-  const toOther = restItems.value.filter(i => !hideSet.has(i))
-  if (toOther.length) {
-    addAxisGroup(axis, REST_GROUP)
-    addItemsToGroup(axis, toOther, REST_GROUP)
-  }
-  if (hide.length) emit('hide-items', hide)
-  restOpen.value = false
-  const msg = [toOther.length && `${toOther.length}品目を「${REST_GROUP}」にまとめました`, hide.length && `${hide.length}品目を非表示にしました`]
-    .filter(Boolean).join('・')
-  _offerUndo(msg, 'あとから1つずつ別の場所へ移せます', () => {
-    withBusy('元に戻しています…', () => {
-      restoreAxisLayout(before)
-      if (hide.length) emit('unhide-items', hide)
-    })
-  }, { sticky: true })
-}
-
-// ── 分類先の1枚だけの操作（ホイール隣のレール）────────────────────
-// ⚙ の一括編集は「まとめて直す」場所。振り分けの途中で気づいた1枚は、ここで足す・消す。
-const addOpen = ref(false)
-const newName = ref('')
-const addError = ref('')
-const addInputEl = ref(null)
-// fromPointer: ホイールの「＋」を指で押したとき（pointerup で開く）。その指の click が
-// 開いたばかりの背景に落ちて即閉じるので、件数と同じく1回だけ食べる（User報告 2026-09-27）。
-function openAdd({ fromPointer = false } = {}) {
-  if (fromPointer === true) armGhostSwallow(); else disarmGhostSwallow()
-  stopWheelAtNearest()
-  newName.value = ''
-  addError.value = ''
-  addOpen.value = true
-  nextTick(() => addInputEl.value?.focus())
-}
-function closeAdd() { disarmGhostSwallow(); addOpen.value = false; newName.value = ''; addError.value = '' }
-function submitNew() {
-  const n = newName.value.trim()
-  if (!n) return
-  // addAxisGroup は同名を黙って捨てるため、ここで気づけるようにする
-  if (groups.value.includes(n)) { addError.value = 'その名前は既に使われています'; return }
-  addAxisGroup(activeAxis.value, n)
-  closeAdd()
-  nextTick(() => {                       // 足した1枚を中央へ持ってくる
-    const at = groups.value.indexOf(n)
-    if (at >= 0) pos.value = at
-    setWheelState('open')
-  })
-  _showFlash(`${G.value}「${n}」を追加しました`, '')
-}
-
-const delTarget = ref('')
-function askDelete(g) {
-  stopWheelAtNearest()
-  if (g) delTarget.value = g
-}
-function cancelDelete() { delTarget.value = '' }
-function confirmDelete() {
-  const g = delTarget.value
-  delTarget.value = ''
-  if (!g) return
-  // 消す前に「戻すのに要るもの」を控える。振り分け済みの品目も、一覧での位置も
-  // 削除で失われるため、ここで取らないと元に戻せない。
-  const snapshot = {
-    axis: activeAxis.value,
-    name: g,
-    index: defined.value.indexOf(g),
-    wheelIndex: groups.value.indexOf(g),
-    items: config.order.filter(i => itemGroups(i).includes(g)),
-  }
-  const previousTarget = target.value
-  stopGlide()
-  removeAxisGroup(activeAxis.value, g)
-  // 件数が1つ減るので、位置は必ず範囲へ入れ直す。見ていた分類先が
-  // 残っていれば維持し、中央を消した場合は同じ位置に詰まった次の分類先を選ぶ。
-  const kept = groups.value.indexOf(previousTarget)
-  pos.value = kept >= 0 ? kept : clampIndex(snapshot.wheelIndex)
-  setWheelState('open')
-  const n = snapshot.items.length
-  _offerUndo(`「${g}」を削除しました`, n ? `品目 ${n} 件の分け先も外しました` : '', () => {
-    restoreAxisGroup(snapshot.axis, snapshot.name, snapshot.index, snapshot.items)
-    _showFlash(n ? `「${snapshot.name}」を戻しました（品目 ${n} 件の分け先も戻しました）`
-                 : `「${snapshot.name}」を戻しました`, '')
-  })
-}
-
-// ── 分類先の一括編集（⚙）──────────────────────────────────────
-// 20件近い順番の入れ替えは、回しながらより一覧のほうが確実。追加・名前変更・削除・
-// 並べ替えをここ1枚にまとめ、ホイールは「回して選ぶ」だけにする。
-const editOpen = ref(false)
-const editEl = ref(null)
-const editDoneEl = ref(null)
-const editTriggerEl = ref(null)
-const editReturn = ref('')      // 開いた時に中央だった分類先。閉じるときそこへ戻す
-function openEdit() {
-  stopWheelAtNearest()
-  // 割り当てだけで現れているグループ（定義リストに無い分）を先に取り込む。
-  // setAxisGroupOrder は定義済みの並べ替えしか受け付けないため、
-  // これをやらないと一部のカードだけ動かせない一覧になる。
-  for (const g of groups.value) if (!defined.value.includes(g)) addAxisGroup(activeAxis.value, g)
-  editReturn.value = target.value
-  editOpen.value = true
-  nextTick(() => editDoneEl.value?.focus())
-}
-function closeEdit() {
-  groupDrag.cleanup()
-  editOpen.value = false
-  const i = groups.value.indexOf(editReturn.value)      // 順番が変わっていても見ていた1枚へ戻す
-  pos.value = i >= 0 ? i : 0
-  nextTick(() => editTriggerEl.value?.focus())
-}
-function trapEditFocus(e) {
-  if (!editOpen.value || e.key !== 'Tab') return
-  const focusable = [...(editEl.value?.querySelectorAll(
-    'button:not(:disabled), input:not(:disabled), [tabindex]:not([tabindex="-1"])'
-  ) ?? [])].filter(el => !el.closest('[inert]'))
-  if (!focusable.length) return
-  const first = focusable[0], last = focusable[focusable.length - 1]
-  if (e.shiftKey && document.activeElement === first) {
-    e.preventDefault(); last.focus()
-  } else if (!e.shiftKey && document.activeElement === last) {
-    e.preventDefault(); first.focus()
-  }
-}
-
-const renameTarget = ref('')
-const renameText = ref('')
-const renameError = ref('')
-const renameInputEl = ref(null)
-function openRename(g) {
-  renameTarget.value = g
-  renameText.value = g
-  renameError.value = ''
-  nextTick(() => renameInputEl.value?.focus())
-}
-function closeRename() { renameTarget.value = ''; renameText.value = ''; renameError.value = '' }
-function submitRename() {
-  const n = renameText.value.trim()
-  const old = renameTarget.value
-  if (!n || n === old) { closeRename(); return }
-  if (!renameAxisGroup(activeAxis.value, old, n)) { renameError.value = 'その名前は既に使われています'; return }
-  if (editReturn.value === old) editReturn.value = n
-  closeRename()
-}
-
-// 分類先の並べ替え（カードを長押し → 上下へ運ぶ）。操作そのものは useListDragReorder が持つ。
-// 分類先の中の品目を並べ替えるシートでも同じ操作を使うため、片方だけ手を入れて
-// 操作感がずれないように1つにまとめてある。
-const editListEl = ref(null)
-const groupDrag = useListDragReorder({
-  listEl: editListEl,
-  rowSelector: '.af-erow',
-  // カードの上のボタン（件数・名前の変更・削除）は、押し続けても掴みにはしない
-  ignoreSelector: '.af-ebtn, .af-ecount',
-  keyAttr: 'group',
-  currentOrder: () => groups.value,
-  commitOrder: order => setAxisGroupOrder(activeAxis.value, order),
-  focusAfterKeyboard: row => nextTick(() => row.querySelector('.af-ehandle')?.focus()),
+// ── 分類先そのものの操作（足す・消す・⚙ でまとめて編集・名前の変更。composables/useAxisGroupEdit.ts）──
+const {
+  addOpen, newName, addError, addInputEl, openAdd, closeAdd, submitNew,
+  delTarget, askDelete, cancelDelete, confirmDelete,
+  editOpen, editEl, editDoneEl, editTriggerEl, openEdit, closeEdit, trapEditFocus,
+  renameTarget, renameText, renameError, renameInputEl, openRename, closeRename, submitRename,
+  editListEl, groupDrag,
+} = useAxisGroupEdit({
+  config, addAxisGroup, removeAxisGroup, restoreAxisGroup, renameAxisGroup, setAxisGroupOrder,
+  activeAxis, groups, defined, target, itemGroups, G, pos, clampIndex,
+  stopWheelAtNearest, stopGlide, setWheelState, armGhostSwallow, disarmGhostSwallow,
+  showFlash: _showFlash, offerUndo: _offerUndo,
 })
 
 // 戻るは常に「ひとつ前」へ返す。この画面の中にも段があるので、上から順に1段だけ畳む。
@@ -908,36 +428,12 @@ useLayerWhile(() => delTarget.value, () => cancelDelete())
 useLayerWhile(() => countMode.value, () => { countMode.value = '' })
 onUnmounted(() => {
   groupDrag.cleanup()
-  sheetDrag.cleanup()
-  ordDrag.cleanup()
-  clearTimeout(_askT)
+  disposeSheetOrder()
   cancelLongPress()
   disposeWheel()
-  clearTimeout(_flashT); clearTimeout(_undoT); clearTimeout(_locateT); clearTimeout(_swallowT)
+  disposeFeedback()
+  clearTimeout(_locateT); clearTimeout(_swallowT)
 })
-
-// ── ジャンル別アコーディオン（取込元にジャンルがある場合）───────
-const hasGenres = computed(() => Object.keys(config.categories || {}).length > 0)
-const groupedPool = computed(() => {
-  const map = new Map()
-  for (const it of poolItems.value) {
-    const cat = config.categories?.[it] || 'その他'
-    if (!map.has(cat)) map.set(cat, [])
-    map.get(cat).push(it)
-  }
-  const entries = [...map.entries()].sort(([a], [b]) => {
-    if (a === 'その他') return 1
-    if (b === 'その他') return -1
-    const ca = config.categoryCodes?.[a], cb = config.categoryCodes?.[b]
-    if (ca != null && cb != null) return ca - cb
-    if (ca != null) return -1
-    if (cb != null) return 1
-    return a.localeCompare(b, 'ja')
-  })
-  return entries.map(([cat, items]) => ({ cat, items }))
-})
-const openCat = reactive({})   // 既定は閉じた状態（未キー=閉）
-function toggleCat(c) { openCat[c] = !openCat[c] }
 </script>
 
 <template>
