@@ -93,7 +93,7 @@ app/src/
     useStore.ts             # 店舗コード・D1連携
     useStoreFeed.js         # 店の常時接続を受けて読み直す（SYNC-2）
     nav.js                  # 画面の行き来（戻るは直前の画面へ・再読み込みはその画面のまま → D-068）
-    importRecipes.js        # 取込レシピ（読み方の保存・自動適用／CSV・Excel・PDF共通）
+    importRecipes.ts        # 取込レシピ（読み方の保存・自動適用／CSV・Excel・PDF共通）
   components/
     SyncModal.vue           # ルーム（招待・参加者。参加者を押すとその人の変更履歴）
     ConfirmModal.vue        # 数量入力確認

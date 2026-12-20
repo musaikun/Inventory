@@ -171,7 +171,7 @@ AGENTS.md の「型なし（TypeScript は不使用）」を変える判断に�
 古い JS の Worker × 新しい App、改名した Worker（作業ツリーと commit の ref の両方）× 古い App で経路の突き合わせが合う。`apiDoc`・`bodyLimit` のテストは改名後も通る。
 改名すると、文書のリンク・AGENTS.md の主要ファイル・structure-baseline が落ちる（気づける。§4-6 のとおり同じ commit で直す）。単体テストは `scripts/health/sourceFiles.test.mjs`。
 CODE-02 は `shared/` も数える（足したときの警告1件 = `configPatch.js` の `diffConfig` の複雑さ 22。基準値を 1030 に上げ（User 承認）、同日 `diffConfig` を分けて 1029 に戻した）。
-**残り**: `spreadsheetWorkerClient.js` の Web Worker の名前は §4-3b（0b）で試す。`quality/*.json` などパスを名前で持つ所は改名の commit で直す。
+**残り**: ~~`spreadsheetWorkerClient.js` の Web Worker の名前は §4-3b（0b）で試す~~ 2026-12-20 に `spreadsheetImport.worker.ts` へ改名し、build した Worker を Chromium で動かして確かめた（REF-001 取込）。`quality/*.json` などパスを名前で持つ所は改名の commit で直す。
 
 | 場所 | 今の作り | 直さないと |
 |---|---|---|
