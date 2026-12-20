@@ -72,7 +72,12 @@ const _hex = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16))
 const _toHex = a => '#' + a.map(v => Math.round(v).toString(16).padStart(2, '0')).join('')
 export const mixColor = (a, b, t) => _toHex(_hex(a).map((v, i) => v + (_hex(b)[i] - v) * t))
 
-/** 輪の色（3色）。月の終わりの3日は次の月の色へ少しずつ寄せる */
+/**
+ * 輪の色（3色）。月の終わりの3日は次の月の色へ少しずつ寄せる
+ * @param {string} dateKey
+ * @param {number|null} [lat] 天気の位置の緯度（南半球・季節の無い地域）
+ * @returns {string[]}
+ */
 export function ringColors(dateKey, lat = null) {
   const m = seasonMonth(dateKey, lat)
   if (!m) return DEFAULT_RING
@@ -91,7 +96,9 @@ const seq = (i, a, b, m = 7) => a + ((i * 37 + 11) % m) / (m - 1) * (b - a)
 /**
  * 描くモチーフの一覧。位置は親（ホームの背景）に対する %、動きの名前はクラス（k-fall など）で、
  * 速さ・遅れ・揺れ幅は style（CSS 変数・animation-duration・animation-delay）で渡す。
- * @returns {{ cls: string, style: object, svg?: string, w?: number, h?: number, vb?: string, col?: string }[]}
+ * @param {string} dateKey
+ * @param {number|null} [lat] 天気の位置の緯度
+ * @returns {{ cls: string, style: Record<string, string>, svg?: string, w?: number, h?: number, vb?: string, col?: string }[]}
  */
 export function seasonMotifs(dateKey, lat = null) {
   const m = seasonMonth(dateKey, lat)

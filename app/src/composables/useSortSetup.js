@@ -81,7 +81,10 @@ export function useSortSetup() {
     })
   }
 
-  /** 並び替えを1つ足して、その振り分けの画面を開く。name を渡さなければ名前を訊く */
+  /**
+   * 並び替えを1つ足して、その振り分けの画面を開く。name を渡さなければ名前を訊く
+   * @param {string|null} [name]
+   */
   async function addSortAxis(name = null) {
     if (!can('sort')) { notify(denyMessage('sort')); return false }
     const idx = freeSlot.value
