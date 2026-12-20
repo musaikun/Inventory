@@ -25,7 +25,7 @@ vi.mock('pdfjs-dist', () => ({
   Util: { transform: (a, b) => [b[0], b[1], b[2], b[3], b[4], 800 - b[5]] },
 }))
 
-let app = null, host = null
+let app = null, host = null, closed = 0
 
 async function mount(pdfFile) {
   const { default: Mapper } = await import('./ImportMapper.vue')
@@ -37,7 +37,7 @@ async function mount(pdfFile) {
       filename: 'tanaoroshi.pdf',
       axisNames: ['', ''],
       pdfFile,
-      onImported: () => {}, onClose: () => {},
+      onImported: () => {}, onClose: () => { closed++ },
     }),
   })
   app.mount(host)
@@ -46,7 +46,7 @@ async function mount(pdfFile) {
 
 const btn = (t) => [...host.querySelectorAll('button')].find(b => b.textContent.includes(t))
 
-beforeEach(() => localStorage.clear())
+beforeEach(() => { localStorage.clear(); closed = 0 })
 afterEach(() => { app?.unmount(); host?.remove(); app = null; host = null; vi.resetModules() })
 
 describe('ImportMapper — 元のPDF', () => {
@@ -67,5 +67,19 @@ describe('ImportMapper — 元のPDF', () => {
     expect(host.querySelector('.pdfview')).not.toBeNull()
     expect(host.textContent).toContain('1 / 2')       // 複数ページを送れる
     expect(host.querySelector('canvas')).not.toBeNull()
+  })
+
+  it('元のPDFを見ている間の Esc は、PDFだけ閉じる', async () => {
+    const file = new File(['x'], 'tanaoroshi.pdf', { type: 'application/pdf' })
+    file.arrayBuffer = async () => new ArrayBuffer(8)
+    await mount(file)
+    btn('元のPDF').click()
+    for (let i = 0; i < 8; i++) { await new Promise(r => setTimeout(r, 0)); await nextTick() }
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+    await nextTick()
+    expect(host.querySelector('.pdfview')).toBeNull()
+    expect(closed).toBe(0)
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+    expect(closed).toBe(1)
   })
 })
