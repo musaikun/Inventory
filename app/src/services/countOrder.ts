@@ -13,44 +13,55 @@ import { toEpochMs } from './participantStats.js'
 // 「ここで数えた」とみなす入れ方。overwrite（直す）・remove は数えた位置ではない
 const COUNT_ACTIONS = new Set(['new', 'add', 'set'])
 
-const _key = e => e?.enteredById || `name:${e?.enteredBy || ''}`
+/** 担当者ごとの数えた順 */
+export interface CountSeq { who: string, items: string[] }
+/** 場所を作る画面の1行 */
+export interface CountRow { item: string, who: string, multi?: boolean }
+
+type Rec = Record<string, unknown>
+const isRec = (v: unknown): v is Rec => typeof v === 'object' && v !== null
+const str = (v: unknown): string => (typeof v === 'string' ? v : '')
+
+const _key = (e: Rec): string => (e.enteredById ? String(e.enteredById) : `name:${e.enteredBy ? String(e.enteredBy) : ''}`)
 
 /**
  * 1回の棚卸から、担当者ごとの数えた順を作る。
- * @param {object} snap      履歴のスナップショット（auditLog / entryLog）
- * @param {Set<string>|null} known  今ある品目（無い品目は落とす）。null なら落とさない
- * @returns {{ who: string, items: string[] }[]} 数え始めの早い人から
+ * snap   履歴のスナップショット（auditLog / entryLog。localStorage・D1 由来なので中身は確かめる）
+ * known  今ある品目（無い品目は落とす）。null なら落とさない
+ * 戻り値は数え始めの早い人から
  */
-export function countSequences(snap, known = null) {
-  const keep = n => typeof n === 'string' && n && (!known || known.has(n))
-  const log = Array.isArray(snap?.auditLog) ? snap.auditLog : []
+export function countSequences(snap: unknown, known: Set<string> | null = null): CountSeq[] {
+  const keep = (n: unknown): n is string => typeof n === 'string' && n !== '' && (!known || known.has(n))
+  const s = isRec(snap) ? snap : {}
+  const log: unknown[] = Array.isArray(s.auditLog) ? s.auditLog : []
   const ops = log
-    .map((e, i) => ({ e, i, t: toEpochMs(e?.timestamp) }))
-    .filter(({ e }) => COUNT_ACTIONS.has(e?.action) && keep(e?.ingredient))
+    .map((e, i) => ({ e: isRec(e) ? e : {}, i }))
+    .map(({ e, i }) => ({ e, i, t: toEpochMs(e.timestamp) }))
+    .filter(({ e }) => COUNT_ACTIONS.has(str(e.action)) && keep(e.ingredient))
     .sort((a, b) => ((a.t ?? 0) - (b.t ?? 0)) || (a.i - b.i))
   if (ops.length) {
-    const people = new Map()
+    const people = new Map<string, CountSeq>()
     for (const { e } of ops) {
+      const name = str(e.ingredient)
       const k = _key(e)
-      if (!people.has(k)) people.set(k, { who: e.enteredBy || '名前未設定', items: [] })
-      const list = people.get(k).items
-      if (list[list.length - 1] !== e.ingredient) list.push(e.ingredient)
+      let p = people.get(k)
+      if (!p) { p = { who: e.enteredBy ? String(e.enteredBy) : '名前未設定', items: [] }; people.set(k, p) }
+      if (p.items[p.items.length - 1] !== name) p.items.push(name)
     }
     return [...people.values()]
   }
   // 変更履歴の無い古い記録は、初めて入れた順（1人ぶん）
-  const entry = (Array.isArray(snap?.entryLog) ? snap.entryLog : []).filter(keep)
+  const entry = (Array.isArray(s.entryLog) ? s.entryLog : []).filter(keep)
   return entry.length ? [{ who: '', items: [...new Set(entry)] }] : []
 }
 
 /**
  * 直近の棚卸（数えた順が取れるもの）を探す。
- * @param {object[]} snapshots 新しい順
- * @returns {{ snap: object, seqs: object[] } | null}
+ * snapshots は新しい順
  */
-export function latestCountOrder(snapshots, known = null) {
+export function latestCountOrder(snapshots: readonly unknown[] | null | undefined, known: Set<string> | null = null): { snap: unknown, seqs: CountSeq[] } | null {
   for (const snap of snapshots ?? []) {
-    if (snap?.importBatchId) continue           // 過去データの取込は数えた順を持たない
+    if (isRec(snap) && snap.importBatchId) continue           // 過去データの取込は数えた順を持たない
     const seqs = countSequences(snap, known)
     if (seqs.some(s => s.items.length >= 2)) return { snap, seqs }
   }
@@ -62,9 +73,9 @@ export function latestCountOrder(snapshots, known = null) {
  * 数えた品目を先に（初めて出てきた順）、数えていない品目は今の順のまま後ろへ。
  * 割り当ては触らないので「各場所の中が数えた順・数えていない品目は各場所の末尾」になる。
  */
-export function orderByCount(order, seqs) {
-  const counted = []
-  const seen = new Set()
+export function orderByCount(order: string[], seqs: CountSeq[]): string[] {
+  const counted: string[] = []
+  const seen = new Set<string>()
   for (const s of seqs) for (const it of s.items) {
     if (!seen.has(it) && order.includes(it)) { seen.add(it); counted.push(it) }
   }
@@ -72,24 +83,25 @@ export function orderByCount(order, seqs) {
 }
 
 /** 数えた順の行（場所を作る画面用）。人の切れ目の位置も返す */
-export function countRows(seqs) {
-  const rows = []
-  const personCuts = []
-  const times = new Map()
+export function countRows(seqs: CountSeq[]): { rows: CountRow[], personCuts: number[] } {
+  const rows: CountRow[] = []
+  const personCuts: number[] = []
+  const times = new Map<string, number>()
   for (const s of seqs) {
     if (rows.length) personCuts.push(rows.length)
     for (const it of s.items) { rows.push({ item: it, who: s.who }); times.set(it, (times.get(it) || 0) + 1) }
   }
-  for (const r of rows) r.multi = times.get(r.item) > 1
+  for (const r of rows) r.multi = (times.get(r.item) ?? 0) > 1
   return { rows, personCuts }
 }
 
 /** 区切り位置（行の番号）で行を場所に分ける */
-export function splitRows(rows, cuts) {
-  const places = []
+export function splitRows(rows: CountRow[], cuts: Set<number>): { at: number, rows: (CountRow & { i: number })[] }[] {
+  const places: { at: number, rows: (CountRow & { i: number })[] }[] = []
   rows.forEach((r, i) => {
-    if (!places.length || cuts.has(i)) places.push({ at: i, rows: [] })
-    places[places.length - 1].rows.push({ ...r, i })
+    let last = places[places.length - 1]
+    if (!last || cuts.has(i)) { last = { at: i, rows: [] }; places.push(last) }
+    last.rows.push({ ...r, i })
   })
   return places
 }
