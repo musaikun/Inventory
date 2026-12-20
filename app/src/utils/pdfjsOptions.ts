@@ -8,7 +8,15 @@
  * pdfjs-dist 5.6 系の既知の脆弱性（GHSA-hq66-cqwq-w95j）はスクリプトを有効にした使い方と、
  * スクリプトを許す CSP が前提で、この App はどちらにも当たらない（テストで固定している）。
  */
-export function pdfDocumentOptions(data, cMapUrl) {
+export interface PdfDocumentOptions {
+  data: Uint8Array
+  cMapUrl: string | undefined
+  cMapPacked: true
+  isEvalSupported: false
+  enableXfa: false
+}
+
+export function pdfDocumentOptions(data: Uint8Array, cMapUrl: string | undefined): PdfDocumentOptions {
   return {
     data,
     cMapUrl,

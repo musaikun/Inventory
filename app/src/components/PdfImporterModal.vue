@@ -1,181 +1,34 @@
-<script setup>
+<script setup lang="ts">
 import LineIcon from './LineIcon.vue'
-import { ref, onMounted } from 'vue'
-import { assertSpreadsheetFile, parseExcelFile, parsePdfFile, itemsToConfigCSV } from '../composables/usePdfImporter.js'
-import { extractRows } from '../utils/pdfTableParser.js'
-import { matchRecipe, matchPdfGridRecipe, fingerprintPdf } from '../composables/importRecipes.js'
-import { pdfPagesToTable, rowsToCsv } from '../utils/pdfGrid.js'
+import { ref } from 'vue'
 import { useEscapeKey } from '../composables/useEscapeKey.js'
+import { usePdfImporterModal, type ImportedPayload, type MapColumnsPayload } from '../composables/usePdfImporterModal.js'
 import LoadingSpinner from './LoadingSpinner.vue'
 import PdfGridSetup from './PdfGridSetup.vue'
 
-const props = defineProps({
-  initialFile: { type: Object, default: null },  // File|null: 起動時に自動で処理するファイル
-})
+const props = withDefaults(defineProps<{
+  initialFile?: File | null   // 起動時に自動で処理するファイル
+}>(), { initialFile: null })
 
-const emit = defineEmits(['close', 'imported', 'mapColumns'])
+const emit = defineEmits<{
+  close: []
+  imported: [payload: ImportedPayload]
+  mapColumns: [payload: MapColumnsPayload]
+}>()
 useEscapeKey(() => emit('close'))
 
-const dragging    = ref(false)
-const fileInput   = ref(null)
-const status      = ref(null)   // { type, msg }
-const loading     = ref(false)
-const pdfProgress = ref(null)   // null | { current: number, total: number }
-const abortCtrl   = ref(null)
-const preview     = ref([])     // [{ name, unit, category, code, packQty, prevMonth }]
-const groupMap    = ref({})     // { カテゴリ: count }
-const debugLines  = ref([])     // PDF解析失敗時のraw行
-const showDetail  = ref(false)  // true=詳細一覧, false=カテゴリ集計
-const pdfPages    = ref([])     // [{ tokens, rotate }] レシピ自動照合用のrawトークン
-const pdfFile     = ref(null)   // 手動マッピングでPDF実物を描画するための File
-const excelFile   = ref(null)   // 列指定インポートへ引き渡すための Excel File
-const gridOpen    = ref(false)   // PDF → 表 → いつもの列指定（既定の道）
-const gridInitial = ref(null)    // 当たったレシピの「表の作り方」（問いを飛ばす）
-const pdfFp       = ref(null)    // この紙の指紋。取込後にレシピへ一緒に残す
+const fileInput = ref<HTMLInputElement | null>(null)
 
-// Excel は自動解析だけに頼らない。業者フォーマットにも自作テンプレートにも当たらない
-// ファイルは「読めません」で行き止まりになるため、列指定インポート（ImportMapper）へ
-// そのまま渡せるようにする。変換は呼び出し側（SettingsModal）が行う。
-function useColumnMapper() {
-  if (!excelFile.value) return
-  emit('mapColumns', { file: excelFile.value })
-}
-
-// PDFは「表」に均してから、CSV・Excel と同じ列指定画面へ渡す。
-// 元のPDFも一緒に渡す（表になったものと紙を見比べられないと、列の当て方に確信が持てない）。
-function onGridReady({ csvText, grid }) {
-  gridOpen.value = false
-  emit('mapColumns', {
-    csvText, filename: pdfFile.value?.name ?? '', pdfFile: pdfFile.value,
-    // 「この表の作り方」と紙の指紋。取込後、列の対応づけと**1枚のレシピ**にまとまる
-    pdf: { fp: pdfFp.value, grid },
-    // 表に均したあとのトークン。列指定から**表の画面へ戻れる**ようにするために渡す
-    // （ここで渡さないと、戻るたびにPDFを開き直すことになる）
-    pdfPages: pdfPages.value,
-  })
-}
-
-function cancelPdf() {
-  abortCtrl.value?.abort()
-}
-
-// 保存済みレシピをページ全体に適用（同一フォーマットの再取込を自動化）
-function applyProfile(profile, pages) {
-  const all = []
-  for (const pg of pages) all.push(...extractRows(pg.tokens, profile.columns, { fromY: profile.fromY }))
-  return all
-}
-
-function openGrid() { gridOpen.value = true }
-
-function applyItems(items) {
-  if (items.length === 0) return false
-  preview.value = items
-  const gm = {}
-  for (const { category } of items) {
-    const key = category || '（分類なし）'
-    gm[key] = (gm[key] ?? 0) + 1
-  }
-  groupMap.value = gm
-  status.value = { type: 'success', msg: `${items.length}件の品目を検出（${Object.keys(gm).length}分類）` }
-  return true
-}
-
-async function handleFile(file) {
-  if (!file) return
-  const isPdf   = file.name.match(/\.pdf$/i)
-  const isExcel = file.name.match(/\.(xlsx|xls)$/i)
-  if (!isPdf && !isExcel) {
-    status.value = { type: 'error', msg: 'PDFまたはExcelファイル（.pdf / .xlsx）を選択してください' }
-    return
-  }
-  status.value     = null
-  preview.value    = []
-  debugLines.value = []
-  showDetail.value = false
-  pdfProgress.value = null
-  pdfPages.value   = []
-  pdfFile.value    = isPdf ? file : null
-  excelFile.value  = isExcel ? file : null
-  loading.value    = true
-
-  const ctrl = new AbortController()
-  abortCtrl.value = ctrl
-
-  try {
-    if (isExcel) assertSpreadsheetFile(file)
-    const buf = await file.arrayBuffer()
-    if (isPdf) {
-      const { items, debugLines: dl, pages } = await parsePdfFile(buf, {
-        signal: ctrl.signal,
-        onProgress: (p) => { pdfProgress.value = p },
-      })
-      pdfPages.value = pages || []
-      pdfFp.value = pdfPages.value.length ? fingerprintPdf(pdfPages.value[0].tokens) : null
-
-      // 表の作り方まで覚えているレシピが当たったら、問いを出さずにそのまま列指定へ渡す
-      const gridRec = pdfFp.value ? matchPdfGridRecipe(pdfFp.value) : null
-      if (gridRec) {
-        const built = pdfPagesToTable(pdfPages.value, gridRec.grid)
-        if (built.rows.length >= 2) {
-          gridInitial.value = gridRec.grid
-          onGridReady({ csvText: rowsToCsv(built.rows), grid: gridRec.grid })
-          return
-        }
-        gridInitial.value = gridRec.grid   // 作り直せなかったら、その作り方を初期値にして訊く
-      }
-
-      // 保存済みレシピがあれば優先適用（同一フォーマットの再取込を自動化）
-      const profile = pdfPages.value.length ? matchRecipe(pdfFp.value) : null
-      const byProfile = profile ? applyProfile(profile, pdfPages.value) : []
-      if (byProfile.length && applyItems(byProfile)) {
-        status.value = { type: 'success', msg: `レシピ「${profile.name}」で${byProfile.length}件を検出` }
-      } else if (!applyItems(items)) {
-        debugLines.value = dl
-        if (pdfPages.value.length) {
-          status.value = { type: 'error', msg: '自動では読み取れませんでした。「列を指定して取り込む」でお試しください' }
-          gridOpen.value = true
-        } else {
-          status.value = { type: 'error', msg: '品目が見つかりませんでした。下記の解析結果を確認してください' }
-        }
-      }
-    } else {
-      const items = await parseExcelFile(buf)
-      if (!applyItems(items)) {
-        status.value = { type: 'error', msg: '自動では読み取れませんでした。「列を指定して取り込む」でお試しください' }
-      }
-    }
-  } catch (err) {
-    if (err.name === 'AbortError') {
-      status.value = { type: 'error', msg: 'キャンセルしました' }
-    } else {
-      status.value = { type: 'error', msg: `読み込みエラー: ${err.message}` }
-    }
-  } finally {
-    loading.value     = false
-    pdfProgress.value = null
-    abortCtrl.value   = null
-  }
-}
-
-function onDrop(e)       { dragging.value = false; handleFile(e.dataTransfer.files[0]) }
-function onFileChange(e) { handleFile(e.target.files[0]) }
-
-// 起動時に事前ファイルが渡されていれば自動で処理開始
-onMounted(() => {
-  if (props.initialFile) handleFile(props.initialFile)
+// 読み方の順番・状態・操作は composables/usePdfImporterModal.ts（ここは見せ方だけ）
+const {
+  dragging, status, loading, pdfProgress, preview, groupMap, debugLines, showDetail,
+  pdfPages, pdfFile, excelFile, gridOpen, gridInitial,
+  useColumnMapper, onGridReady, cancelPdf, openGrid, onDrop, onFileChange, onImport,
+} = usePdfImporterModal(props, {
+  close: () => emit('close'),
+  imported: (p) => emit('imported', p),
+  mapColumns: (p) => emit('mapColumns', p),
 })
-
-// 読み取り結果は品目マスタへ直接は書かない。CSVへ変換して取込確認画面へ渡し、
-// 追加・更新の件数と差分を見せてから確定させる（S6）。
-function onImport() {
-  try {
-    emit('imported', { csvText: itemsToConfigCSV(preview.value), count: preview.value.length })
-    emit('close')
-  } catch (err) {
-    status.value = { type: 'error', msg: err.message }
-  }
-}
 </script>
 
 <template>
@@ -195,7 +48,7 @@ function onImport() {
         @dragover.prevent="dragging = true"
         @dragleave="dragging = false"
         @drop.prevent="onDrop"
-        @click="!loading && fileInput.click()"
+        @click="!loading && fileInput?.click()"
       >
         <template v-if="loading">
           <div class="drop-icon"><LineIcon name="hourglass" /></div>

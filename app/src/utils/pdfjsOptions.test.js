@@ -15,7 +15,7 @@ function sourceFiles(dir) {
   for (const name of readdirSync(dir)) {
     const p = join(dir, name)
     if (statSync(p).isDirectory()) out.push(...sourceFiles(p))
-    else if (/\.(js|vue)$/.test(name) && !/\.test\.js$/.test(name)) out.push(p)
+    else if (/\.(js|ts|vue)$/.test(name) && !/\.(test\.[jt]s|d\.ts)$/.test(name)) out.push(p)
   }
   return out
 }
@@ -43,7 +43,7 @@ describe('pdfjs の使い方（脆弱性の前提に当たらない）', () => {
   })
 
   it('注釈レイヤー・PDF 内のスクリプト・ビューア部品を使わない', () => {
-    for (const f of files.filter(f => !f.endsWith('pdfjsOptions.js'))) {   // 設定の説明文は除く
+    for (const f of files.filter(f => !f.endsWith('pdfjsOptions.ts'))) {   // 設定の説明文は除く
       const src = readFileSync(f, 'utf8')
       expect(src, f).not.toMatch(/AnnotationLayer|enableScripting|pdfjs-dist\/web|pdf_viewer|PDFScriptingManager/)
     }

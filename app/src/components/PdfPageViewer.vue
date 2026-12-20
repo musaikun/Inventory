@@ -1,4 +1,4 @@
-<script setup>
+<script setup lang="ts">
 /**
  * PDFの実物を出す（描画・ページ送り・拡大）だけの部品。
  *
@@ -33,15 +33,26 @@
  *    ピンチの直後にそのままclickが飛ぶと、触っていない列が選ばれてしまう。
  */
 import { ref, computed, watch, onMounted, onBeforeUnmount, nextTick } from 'vue'
+import type { PDFDocumentProxy } from 'pdfjs-dist'
 import { toReadingCoords } from '../utils/pdfTableParser.js'
 import { pdfDocumentOptions } from '../utils/pdfjsOptions.js'
+import type { GridToken } from '../utils/pdfGridTokens.js'
 import LoadingSpinner from './LoadingSpinner.vue'
 
-const props = defineProps({
-  file: { type: Object, default: null },   // File（PDF本体）
-  dim:  { type: Boolean, default: false }, // 操作を伏せる（先に答えてほしい問いがあるとき）
-})
-const emit = defineEmits(['loaded', 'error', 'boxes'])
+/** 1ページ分のトークン（読み方向へそろえた座標） */
+export interface ReadingPage { tokens: GridToken[], rotate: number }
+/** 文字の当たり判定。x/y は列を判定するための論理座標、left/top は画面上の位置 */
+export interface PdfBox { text: string, x: number, y: number, left: number, top: number, w: number, h: number }
+
+const props = withDefaults(defineProps<{
+  file?: File | null   // PDF本体
+  dim?: boolean        // 操作を伏せる（先に答えてほしい問いがあるとき）
+}>(), { file: null, dim: false })
+const emit = defineEmits<{
+  loaded: [payload: { pageCount: number, readingPages: ReadingPage[] }]
+  error: [message: string]
+  boxes: [boxes: PdfBox[]]
+}>()
 
 // 拡大の範囲。ボタンも指も同じ範囲にする（片方だけ広いと、行き先が違って混乱する）
 const ZOOM_MIN = 0.6
@@ -53,10 +64,12 @@ const SWIPE_SLOP   = 10   // これを超えてから、縦スクロールか横
 const SWIPE_THRESH = 60   // 離した時点でこれ以上動いていればページを送る
 const GHOST_CLICK_MS = 500
 
-const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v))
+const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, v))
 
-let _pdfjs = null
-async function getPdfjs() {
+type Pdfjs = typeof import('pdfjs-dist')
+
+let _pdfjs: Pdfjs | null = null
+async function getPdfjs(): Promise<Pdfjs> {
   if (_pdfjs) return _pdfjs
   const lib = await import('pdfjs-dist')
   lib.GlobalWorkerOptions.workerSrc = new URL('pdfjs-dist/build/pdf.worker.min.mjs', import.meta.url).href
@@ -64,17 +77,17 @@ async function getPdfjs() {
   return lib
 }
 // CJKフォントのPDFは cMap が無いとテキストが1文字も取れない
-function cMapUrl() { try { return new URL('cmaps/', document.baseURI).href } catch (_) { return undefined } }
+function cMapUrl(): string | undefined { try { return new URL('cmaps/', document.baseURI).href } catch (_) { return undefined } }
 
 const busy      = ref(true)
 const errorMsg  = ref('')
 const pageCount = ref(0)
 const pageIndex = ref(0)
 const zoom      = ref(1)
-const boxes     = ref([])     // 現在ページの文字の位置 [{ text, x, y, left, top, w, h }]
-const canvasEl  = ref(null)
-const wrapEl    = ref(null)
-const stageEl   = ref(null)
+const boxes     = ref<PdfBox[]>([])     // 現在ページの文字の位置
+const canvasEl  = ref<HTMLCanvasElement | null>(null)
+const wrapEl    = ref<HTMLElement | null>(null)
+const stageEl   = ref<HTMLElement | null>(null)
 
 // 指に即座に追従させるための見かけの変形（描き直しが終わったら 1 / 0 に戻す）
 const liveScale  = ref(1)
@@ -82,8 +95,8 @@ const liveOrigin = ref('0 0')
 const dragX      = ref(0)
 const snapping   = ref(false)
 
-let _pdf = null
-let _pdfjsLib = null
+let _pdf: PDFDocumentProxy | null = null
+let _pdfjsLib: Pdfjs | null = null
 
 // 等倍以下なら横にはみ出さないので、横スワイプをページ送りに使える。
 // 拡大中は紙を指で動かしたいので、横はブラウザに渡す。
@@ -100,29 +113,32 @@ const stageTransform = computed(() => {
 onMounted(async () => {
   try {
     _pdfjsLib = await getPdfjs()
+    if (!props.file) throw new Error('ファイルがありません')
     const data = new Uint8Array(await props.file.arrayBuffer())
-    _pdf = await _pdfjsLib.getDocument(pdfDocumentOptions(data, cMapUrl())).promise
-    pageCount.value = _pdf.numPages
+    const pdf = await _pdfjsLib.getDocument(pdfDocumentOptions(data, cMapUrl())).promise
+    _pdf = pdf
+    pageCount.value = pdf.numPages
 
     // 全ページのテキスト。**読み方向へそろえた座標**で渡す（回転した帳票をここで吸収する）。
     // `parsePdfFile` が返す生座標のページとは別物なので、受け取る側は取り違えないこと。
-    const pages = []
-    for (let p = 1; p <= _pdf.numPages; p++) {
-      const page = await _pdf.getPage(p)
+    const pages: ReadingPage[] = []
+    for (let p = 1; p <= pdf.numPages; p++) {
+      const page = await pdf.getPage(p)
       const tc = await page.getTextContent()
-      const tokens = []
+      const tokens: GridToken[] = []
       for (const i of tc.items) {
+        if (!('transform' in i)) continue  // 印の区切り（TextMarkedContent）は字を持たない
         const text = (i.str ?? '').trim()
         if (!text) continue
-        const c = toReadingCoords(i.transform[4], i.transform[5], page.rotate)
+        const c = toReadingCoords(Number(i.transform[4]), Number(i.transform[5]), page.rotate)
         tokens.push({ text, x: c.x, y: c.y, w: i.width ?? 0, h: i.height ?? 0 })
       }
       pages.push({ tokens, rotate: page.rotate })
     }
-    emit('loaded', { pageCount: _pdf.numPages, readingPages: pages })
+    emit('loaded', { pageCount: pdf.numPages, readingPages: pages })
     await renderPage()
   } catch (e) {
-    errorMsg.value = 'PDFの表示に失敗しました。' + (e?.message || '')
+    errorMsg.value = 'PDFの表示に失敗しました。' + errorText(e)
     emit('error', errorMsg.value)
   } finally {
     busy.value = false
@@ -133,14 +149,22 @@ onBeforeUnmount(() => {
   try { _pdf?.destroy() } catch (_) {}
 })
 
-// ピンチのあと、同じ点が同じ位置に来るよう合わせるための控え
-let _pendingFocus = null
+function errorText(e: unknown): string {
+  return e instanceof Error ? e.message : ''
+}
 
-async function renderPage() {
-  if (!_pdf) return
+// ピンチのあと、同じ点が同じ位置に来るよう合わせるための控え
+// u/v = 紙の上の割合、ox/oy = 枠の中で指があった位置
+interface Focus { u: number, v: number, ox: number, oy: number }
+let _pendingFocus: Focus | null = null
+
+async function renderPage(): Promise<void> {
+  const pdf = _pdf
+  const lib = _pdfjsLib
+  if (!pdf || !lib) return
   busy.value = true
   try {
-    const page = await _pdf.getPage(pageIndex.value + 1)
+    const page = await pdf.getPage(pageIndex.value + 1)
     const baseW = page.getViewport({ scale: 1 }).width
     const wrapW = (wrapEl.value?.clientWidth || 340) - 2
     const scale = (wrapW / baseW) * zoom.value
@@ -155,27 +179,29 @@ async function renderPage() {
     canvas.style.height = viewport.height + 'px'
     const ctx = canvas.getContext('2d')
     await page.render({
-      canvasContext: ctx,
+      canvas,
+      canvasContext: ctx ?? undefined,
       viewport,
       transform: dpr !== 1 ? [dpr, 0, 0, dpr, 0, 0] : undefined,
     }).promise
 
     // 文字の当たり判定。x/y は列を判定するための論理座標、left/top は画面上の位置
     const tc = await page.getTextContent()
-    const bs = []
+    const bs: PdfBox[] = []
     for (const it of tc.items) {
+      if (!('transform' in it)) continue
       const s = (it.str ?? '').trim()
       if (!s) continue
-      const tm = _pdfjsLib.Util.transform(viewport.transform, it.transform)
+      const tm: unknown[] = lib.Util.transform(viewport.transform, it.transform)
       const h = (it.height || 10) * scale
       const w = Math.max((it.width || 0) * scale, 8)
-      const c = toReadingCoords(it.transform[4], it.transform[5], page.rotate)
-      bs.push({ text: s, x: c.x, y: c.y, left: tm[4], top: tm[5] - h, w, h: Math.max(h, 11) })
+      const c = toReadingCoords(Number(it.transform[4]), Number(it.transform[5]), page.rotate)
+      bs.push({ text: s, x: c.x, y: c.y, left: Number(tm[4]), top: Number(tm[5]) - h, w, h: Math.max(h, 11) })
     }
     boxes.value = bs
     emit('boxes', bs)   // 上に何かを重ねる画面（列指定）は、これを見て位置を合わせる
   } catch (e) {
-    errorMsg.value = 'ページの描画に失敗しました。' + (e?.message || '')
+    errorMsg.value = 'ページの描画に失敗しました。' + errorText(e)
     emit('error', errorMsg.value)
   } finally {
     busy.value = false
@@ -187,7 +213,7 @@ async function renderPage() {
 }
 
 // ピンチで指が留めていた点を、描き直した後の実寸でも同じ位置へ戻す
-function applyPendingFocus() {
+function applyPendingFocus(): void {
   const f = _pendingFocus
   _pendingFocus = null
   if (!f || !wrapEl.value || !stageEl.value) return
@@ -206,7 +232,7 @@ watch([pageIndex, zoom], async () => {
   if (pageChanged && wrapEl.value) { wrapEl.value.scrollLeft = 0; wrapEl.value.scrollTop = 0 }
 })
 
-function zoomBy(d) {
+function zoomBy(d: number): void {
   zoom.value = +clamp(zoom.value + d, ZOOM_MIN, ZOOM_MAX).toFixed(2)
 }
 
@@ -215,13 +241,13 @@ function zoomBy(d) {
 // ジェスチャの直後のclickを1回だけ捨てる。時間の窓にしないのは、端末差で
 // 本物のタップまで飲み込んでしまうため（振り分けのチップで一度それを踏んでいる）。
 let _swallowNextClick = false
-let _swallowT = null
-function armGhostSwallow() {
+let _swallowT: ReturnType<typeof setTimeout> | undefined
+function armGhostSwallow(): void {
   _swallowNextClick = true
   clearTimeout(_swallowT)
   _swallowT = setTimeout(() => { _swallowNextClick = false }, GHOST_CLICK_MS)
 }
-function swallowGhostClick(e) {
+function swallowGhostClick(e: Event): void {
   if (!_swallowNextClick) return
   _swallowNextClick = false
   clearTimeout(_swallowT)
@@ -230,13 +256,18 @@ function swallowGhostClick(e) {
   e.preventDefault()
 }
 
-let _mode = null    // null=未確定 / 'pinch' / 'swipe' / 'scroll'（ブラウザに任せた）
-let _pinch = null
-let _sw = null
+type Mode = 'pinch' | 'swipe' | 'scroll'
+interface Pinch { dist0: number, z0: number, fx: number, fy: number, stageW: number, stageH: number, cx: number, cy: number }
+interface Swipe { x: number, y: number, dx: number }
+
+let _mode: Mode | null = null    // null=未確定 / 'scroll' はブラウザに任せた
+let _pinch: Pinch | null = null
+let _sw: Swipe | null = null
 let _moved = false
 
-function twoFinger(e) {
+function twoFinger(e: TouchEvent): { dist: number, cx: number, cy: number } | null {
   const a = e.touches[0], b = e.touches[1]
+  if (!a || !b) return null
   return {
     dist: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY),
     cx: (a.clientX + b.clientX) / 2,
@@ -244,9 +275,9 @@ function twoFinger(e) {
   }
 }
 
-function beginPinch(e) {
+function beginPinch(e: TouchEvent): void {
   const p = twoFinger(e)
-  if (!(p.dist > 1) || !stageEl.value) return
+  if (!p || !(p.dist > 1) || !stageEl.value) return
   // 前の描き直しがまだ終わっていないときは、見かけの拡大を畳んでから測る
   // （変形の入った矩形から中心を逆算すると、ずれが積み上がる）
   if (liveScale.value !== 1) { liveScale.value = 1; liveOrigin.value = '0 0' }
@@ -263,7 +294,7 @@ function beginPinch(e) {
   _mode = 'pinch'
 }
 
-function endPinch() {
+function endPinch(): void {
   const p = _pinch
   _pinch = null
   _mode = null
@@ -283,30 +314,30 @@ function endPinch() {
 }
 
 // はみ出す側へは強く抵抗させる（次のページが無いのに動くと、送れると誤解する）
-function dampDx(dx) {
+function dampDx(dx: number): number {
   const atEdge = (dx > 0 && pageIndex.value === 0) ||
                  (dx < 0 && pageIndex.value >= pageCount.value - 1)
   return dx * (atEdge ? 0.18 : 0.5)
 }
 
-function onTouchStart(e) {
+function onTouchStart(e: TouchEvent): void {
   snapping.value = false
   if (e.touches.length >= 2) { beginPinch(e); return }
-  if (e.touches.length === 1) {
-    const t = e.touches[0]
+  const t = e.touches[0]
+  if (e.touches.length === 1 && t) {
     _sw = { x: t.clientX, y: t.clientY, dx: 0 }
     _mode = null
     _moved = false
   }
 }
 
-function onTouchMove(e) {
+function onTouchMove(e: TouchEvent): void {
   if (e.touches.length >= 2) {
     if (_mode !== 'pinch') beginPinch(e)
     if (!_pinch) return
     if (e.cancelable) e.preventDefault()
     const p = twoFinger(e)
-    if (!(p.dist > 1)) return
+    if (!p || !(p.dist > 1)) return
     // 倍率の範囲へ先に丸める（範囲外まで指で開けると、離した瞬間に戻って見える）
     const z = clamp((p.dist / _pinch.dist0) * _pinch.z0, ZOOM_MIN, ZOOM_MAX)
     liveScale.value = z / _pinch.z0
@@ -315,6 +346,7 @@ function onTouchMove(e) {
   }
   if (_mode === 'pinch' || _mode === 'scroll' || !_sw) return
   const t = e.touches[0]
+  if (!t) return
   const dx = t.clientX - _sw.x
   const dy = t.clientY - _sw.y
   if (_mode === null) {
@@ -329,7 +361,7 @@ function onTouchMove(e) {
   dragX.value = dampDx(dx)
 }
 
-function onTouchEnd(e) {
+function onTouchEnd(e: TouchEvent): void {
   if (_mode === 'pinch') {
     // 指が1本になった時点で確定する（残った1本でそのまま引きずらせない）
     if (e.touches.length < 2) { endPinch(); _sw = null }
@@ -351,7 +383,7 @@ function onTouchEnd(e) {
 }
 
 // システムにジェスチャを取られた（画面端スワイプ・着信・通知）。touchend は来ない。
-function onTouchCancel() {
+function onTouchCancel(): void {
   if (_mode === 'pinch') { endPinch(); return }
   snapping.value = true
   dragX.value = 0
