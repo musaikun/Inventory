@@ -1,15 +1,17 @@
-<script setup>
+<script setup lang="ts">
 import { useLayerWhile } from '../composables/useEscapeKey.js'
 import { ref, computed } from 'vue'
 import { useConfig } from '../composables/useConfig.js'
 import { useRowSwipeActions } from '../composables/useRowSwipeActions.js'
-import { useInventoryRows } from '../composables/useInventoryRows.js'
+import { useInventoryRows, type ItemRow, type RowsConfig } from '../composables/useInventoryRows.js'
+import type { ItemConfig } from '../composables/configTypes.js'
+import { isRecord } from '../composables/configShape.js'
 import { useGroupOpen } from '../composables/useGroupOpen.js'
 import { useStuckBand } from '../composables/useStuckBand.js'
 import { useTableKeyNav } from '../composables/useTableKeyNav.js'
-import { useBulkPick } from '../composables/useBulkPick.js'
+import { useBulkPick, type BulkAction } from '../composables/useBulkPick.js'
 import { useTableMoney, fmtYen } from '../composables/useTableMoney.js'
-import { useTableSort } from '../composables/useTableSort.js'
+import { useTableSort, type SortConfig } from '../composables/useTableSort.js'
 import BulkPickSheet from './BulkPickSheet.vue'
 import TableItemRow from './TableItemRow.vue'
 import GroupBand from './GroupBand.vue'
@@ -20,59 +22,76 @@ import SwipeDemo from './SwipeDemo.vue'
 
 const { config: liveConfig, setAxisName } = useConfig()
 
-const props = defineProps({
-  inventory:        { type: Object,  required: true },
-  filledCount:      { type: Number,  required: true },
-  readOnly:         { type: Boolean, default: false },
-  recountFlags:     { type: Object,  default: null },
+/** 表が読む品目の設定（ライブの設定か、完了したセッションの凍結した設定） */
+type TableConfig = RowsConfig & SortConfig & Partial<Pick<ItemConfig, 'images' | 'prices'>>
+
+const props = withDefaults(defineProps<{
+  inventory: Record<string, unknown>
+  filledCount: number
+  readOnly?: boolean
+  recountFlags?: Record<string, unknown> | null
   // 目立たせたい品目 { 品目名: true }。履歴で「複数人が変更した品目」を示すのに使う。
   // 入力の可否には影響しない（表示だけ）。
-  highlightItems:   { type: Object,  default: null },
-  categoryScope:    { type: String,  default: 'all' },
-  typingMap:        { type: [Object, null], default: null },
-  conflictLocked:   { type: [Set, null], default: null },   // 同時入力でロック中の品目（useSync の lockedIngredients）
-  configSource:     { type: Object,  default: null },
-  manualItems:      { type: Array,   default: () => [] },
-  hiddenItems:      { type: Array,   default: () => [] }, // 手動で非表示にした品目名
-  canManageList:    { type: Boolean, default: true },  // 並び替え/非表示/絞り込みの操作可否（ゲストは false）
-  preview:          { type: Boolean, default: false }, // 品目マスタ確認用: 数量欄に振り分け先を表示・入力/進捗なし
-  orderMap:         { type: [Object, null], default: null },  // 発注セッション: { 品目: { orderQty, by } } を行に表示
-  orderNone:        { type: [Array, null], default: null },  // 発注セッション: 「発注なしで確定」した品目（0 と出す・入力済みに数える）
-  orderMode:        { type: Boolean, default: false }, // 発注セッションか（発注チップ表示の切替）
-  itemNotes:        { type: Object,  default: null },  // 品目の備考 { [item]: { text } }。品目名の下に1行出す
-  carriedStock:     { type: [Object, null], default: null },  // 発注: 参考に持ち込んだ前回の棚卸 { [item]: { qty, unit } }（確認済みには数えない）
+  highlightItems?: Record<string, unknown> | null
+  categoryScope?: string
+  typingMap?: Record<string, unknown> | null
+  conflictLocked?: ReadonlySet<string> | null   // 同時入力でロック中の品目（useSync の lockedIngredients）
+  configSource?: TableConfig | null
+  manualItems?: readonly string[]
+  hiddenItems?: readonly string[]   // 手動で非表示にした品目名
+  canManageList?: boolean   // 並び替え/非表示/絞り込みの操作可否（ゲストは false）
+  preview?: boolean   // 品目マスタ確認用: 数量欄に振り分け先を表示・入力/進捗なし
+  orderMap?: Record<string, { orderQty?: unknown } | undefined> | null   // 発注セッション: { 品目: { orderQty, by } } を行に表示
+  orderNone?: readonly string[] | null   // 発注セッション: 「発注なしで確定」した品目（0 と出す・入力済みに数える）
+  orderMode?: boolean   // 発注セッションか（発注チップ表示の切替）
+  itemNotes?: object | null   // 品目の備考 { [item]: { text } }。品目名の下に1行出す
+  carriedStock?: object | null   // 発注: 参考に持ち込んだ前回の棚卸 { [item]: { qty, unit } }（確認済みには数えない）
   // ── 入出庫（棚卸・発注と同じ一覧を使うための調整。既定はすべて従来動作 ──
-  noteMap:          { type: Object,  default: null },  // { 品目: 補足文字列 } を行のヒント欄へ出す（理論在庫など）
-  hideAmount:       { type: Boolean, default: false }, // 金額列を出さない（在庫金額ではない画面用）
-  searchTerm:       { type: String,  default: '' },    // 品目名の絞り込み（空=絞り込みなし）
+  noteMap?: Record<string, unknown> | null   // { 品目: 補足文字列 } を行のヒント欄へ出す（理論在庫など）
+  hideAmount?: boolean   // 金額列を出さない（在庫金額ではない画面用）
+  searchTerm?: string   // 品目名の絞り込み（空=絞り込みなし）
   // 親が持つ絞り込み条件（filters スロットと対で使う）。null = 内蔵フィルターを使う
-  itemFilter:       { type: Function, default: null },
+  itemFilter?: ((item: string, row: ItemRow) => unknown) | null
   // 棚卸の行を左右に払う（D-067）: 右＝あとで数える（swipe-later）・左＝0 を入れる（swipe-zero）。
   // 長押しでまとめて（先に操作を選び、品目を選んで bulk を出す・User 2026-12-05）も同じ条件。
   // 非表示は行の操作から外した（品目整理の「非表示」でまとめて扱う）
-  swipeActions:     { type: Boolean, default: false },
+  swipeActions?: boolean
   // 連続入力・進捗のヘッダー行を出さない（ホームの在庫。件数はチップで出す・User決定 2026-10-04）
-  hideHeader:       { type: Boolean, default: false },
+  hideHeader?: boolean
   // 表を親の高さいっぱいに広げ、枠の中だけでスクロールする（ホームの在庫。見出し行は上に残る・User 2026-10-04）
-  fillHeight:       { type: Boolean, default: false },
+  fillHeight?: boolean
   // 「N / M 件入力済み」を押せるようにする（ひとりの棚卸で自分の変更履歴を開く。☰ から移した）
-  progressTappable: { type: Boolean, default: false },
+  progressTappable?: boolean
   // グループの帯に「入力済み/件数」と進捗バーを出さず、件数だけにする（在庫タブ。
   // 数える画面ではないので、0/3 と出ると「数えていない」と読める・User 2026-11-13）
-  hideProgress:     { type: Boolean, default: false },
+  hideProgress?: boolean
   // グループの開閉を、同じタブの再読み込みをまたいで覚える鍵（棚卸・発注のセッションID）。
   // 数えている途中で読み込み直すと全部畳まれ、どこまで見ていたかを失っていた（User 2026-11-14）
-  openStateKey:     { type: String,  default: '' },
+  openStateKey?: string
+}>(), {
+  recountFlags: null, highlightItems: null, categoryScope: 'all', typingMap: null, conflictLocked: null,
+  configSource: null, manualItems: () => [], hiddenItems: () => [], canManageList: true, orderMap: null,
+  orderNone: null, itemNotes: null, carriedStock: null, noteMap: null, searchTerm: '', itemFilter: null, openStateKey: '',
 })
 
-const emit = defineEmits(['update', 'remove', 'tap', 'edit-item', 'delete-item', 'swipe-zero', 'swipe-later', 'bulk', 'progress-tap'])
+const emit = defineEmits<{
+  update: [payload: { item: string, qty: unknown, unit: unknown }]
+  remove: [item: string]
+  tap: [item: string]
+  'edit-item': [item: string]
+  'delete-item': [item: string]
+  'swipe-zero': [item: string]
+  'swipe-later': [item: string]
+  bulk: [payload: { action: BulkAction, items: string[] }]
+  'progress-tap': []
+}>()
 
 const manualSet = computed(() => new Set(props.manualItems))
 // リスト操作（並び替え・非表示・絞り込み）ができるか。ゲスト/読み取り専用は不可。
 const canManage = computed(() => props.canManageList && !props.readOnly)
 
 // 完了済み詳細では凍結スナップショットの config を使い、通常はライブ config を使う
-const config = computed(() => props.configSource ?? liveConfig)
+const config = computed<TableConfig>(() => props.configSource ?? liveConfig)
 
 
 // ── 並べ替え / フィルター（composables/useTableSort.ts）───────────────────────────
@@ -102,7 +121,7 @@ const {
 // 見出し行の右端のボタンで、表だけを画面いっぱいに広げる／元に戻す。戻る操作・Esc でも戻る
 const maxed = ref(false)
 useLayerWhile(() => maxed.value, () => { maxed.value = false })
-function onMaxKey(e) { if (e.key === 'Escape' && maxed.value) { e.stopPropagation(); maxed.value = false } }
+function onMaxKey(e: KeyboardEvent): void { if (e.key === 'Escape' && maxed.value) { e.stopPropagation(); maxed.value = false } }
 
 // 開いているグループの帯を上に固定（composables/useStuckBand.ts）
 const { scrollRef, theadH, stuck, onScrollStick, closeStuck } = useStuckBand({
@@ -126,8 +145,11 @@ const hasImages = computed(() => {
   const m = config.value.images
   return !!m && typeof m === 'object' && !Array.isArray(m)
 })
-const imageUrlOf = (item, v = 't') => itemImageUrl(config.value.images?.[item], v)
-const viewImage = ref(null)   // 大きく見ている品目
+const imageUrlOf = (item: string, v = 't'): string | null => itemImageUrl(config.value.images?.[item], v)
+// 備考（1行）。文字でなければ出さない
+const noteOf = (item: string): string | null => { const t = isRecord(props.itemNotes) ? props.itemNotes[item] : undefined; const v = isRecord(t) ? t.text : undefined; return typeof v === 'string' && v ? v : null }
+const viewImage = ref<string | null>(null)   // 大きく見ている品目
+const viewImageRef = computed(() => { const r = viewImage.value ? config.value.images?.[viewImage.value] : undefined; return typeof r === 'string' && r ? r : null })
 
 // 列数（[画像列 +] 商品コード列 + 品目列 + 数量列 [+ 金額列]）
 const totalCols = computed(() => {
@@ -139,7 +161,7 @@ const totalCols = computed(() => {
 })
 
 
-function rowClick(item) {
+function rowClick(item: string): void {
   if (props.preview) return
   if (consumeLongPressClick()) return                                     // 長押しの指を離したときの click
   if (consumeClick()) return                                                    // 直前がスワイプ操作
@@ -156,11 +178,11 @@ const { getVisibleItems, getNextVisibleItem, getPrevVisibleItem, onRowKeydown } 
 defineExpose({ getNextVisibleItem, getPrevVisibleItem, revealItem, getVisibleItems })
 
 
-const pendingDelete = ref(null)  // 削除確認中の品目名
+const pendingDelete = ref<string | null>(null)  // 削除確認中の品目名
 
-function requestDelete(item) { pendingDelete.value = item }
-function cancelDelete()      { pendingDelete.value = null }
-function confirmDelete(item) {
+function requestDelete(item: string): void { pendingDelete.value = item }
+function cancelDelete(): void { pendingDelete.value = null }
+function confirmDelete(item: string): void {
   pendingDelete.value = null
   emit('delete-item', item)
 }
@@ -184,11 +206,11 @@ const {
   onRight: item => emit('swipe-later', item),
 })
 // 払う・長押しが使えるか
-function swipeEnabled() { return props.swipeActions && !props.readOnly && !props.preview }   // 発注でも払える（左＝発注数 0・User 2026-12-07）
+function swipeEnabled(): boolean { return props.swipeActions && !props.readOnly && !props.preview }   // 発注でも払える（左＝発注数 0・User 2026-12-07）
 
 const swipeLabel = computed(() => {
   if (swipeSide.value === 'left') { const z = props.orderMode ? '発注 0' : '0'; return swipeReady.value ? `離すと ${z}` : z }
-  const on = !!props.recountFlags?.[swipeItem.value]
+  const on = swipeItem.value != null && !!props.recountFlags?.[swipeItem.value]
   const t = on ? 'あとで を外す' : props.orderMode ? 'あとで' : 'あとで数える'
   return swipeReady.value ? `離すと${t}` : t
 })
@@ -259,7 +281,7 @@ const swipeLabel = computed(() => {
             <span class="th-name-in">
               <button
                 v-if="_isGroupedMode" type="button" class="th-toggle"
-                :aria-expanded="String(hasAllExpanded)"
+                :aria-expanded="hasAllExpanded"
                 :aria-label="`品目をすべて${hasAllExpanded ? '閉じる' : '開く'}`"
               ><span class="th-arrow" aria-hidden="true">{{ hasAllExpanded ? '▼' : '▶' }}</span>品目</button>
               <span v-else>品目</span>
@@ -311,10 +333,10 @@ const swipeLabel = computed(() => {
               :show-amount="showAmount" :subtotal="showAmount ? subtotal(row) : null"
               :swiping="swipeItem === row.item && swipeShown" :swipe-side="swipeSide" :swipe-ready="swipeReady" :swipe-label="swipeLabel"
               :hidden="hiddenSet.has(row.item)" :recount="!!recountFlags?.[row.item]" :manual="manualSet.has(row.item)"
-              :note="itemNotes?.[row.item]?.text || null" :confirming-delete="pendingDelete === row.item"
+              :note="noteOf(row.item)" :confirming-delete="pendingDelete === row.item"
               :conflict="!!conflictLocked?.has(row.item)" :typing="typingMap?.[row.item] ?? null" :hint="noteMap?.[row.item]"
               :groups="preview ? previewGroups(row) : []"
-              :order="orderMap?.[row.item]" :carried="carriedStock?.[row.item]"
+              :order="orderMap?.[row.item]" :carried="isRecord(carriedStock) ? carriedStock[row.item] : undefined"
               :ordered-zero="orderMode && !preview && _orderedZero(row.item)" :order-unit="orderMode && !preview ? _orderUnit(row) : ''" :show-order-by="showOrderBy"
               @view-image="viewImage = row.item" @edit-item="emit('edit-item', row.item)"
               @request-delete="requestDelete(row.item)" @confirm-delete="confirmDelete(row.item)" @cancel-delete="cancelDelete"
@@ -355,7 +377,7 @@ const swipeLabel = computed(() => {
     <SwipeDemo v-if="swipeEnabled() && rows.length" :key="orderMode ? 'o' : 'c'" :order="orderMode" />
 
     <!-- 写真を大きく見る -->
-    <ItemImageViewer v-if="viewImage && config.images?.[viewImage]" :item="viewImage" :image-ref="config.images[viewImage]" @close="viewImage = null" />
+    <ItemImageViewer v-if="viewImage && viewImageRef" :item="viewImage" :image-ref="viewImageRef" @close="viewImage = null" />
   </section>
 </template>
 
