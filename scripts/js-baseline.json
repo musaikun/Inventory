@@ -235,7 +235,6 @@
   "app/src/services/sessionLock.js",
   "app/src/services/sessionReport.js",
   "app/src/services/snapshotFromLines.js",
-  "app/src/services/snapshotView.js",
   "app/src/services/stockAdjust.js",
   "app/src/services/stockDates.js",
   "app/src/services/stockGap.js",

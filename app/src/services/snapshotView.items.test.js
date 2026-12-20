@@ -1,7 +1,7 @@
 // @vitest-environment node
 // ↑ ブラウザの機能を使わないテスト。jsdom の用意を省いて速く回す（関門の時間）
 import { describe, it, expect } from 'vitest'
-import { snapshotInventory, snapshotFlags, snapshotFilledCount, snapshotAuditLog } from './snapshotView.js'
+import { snapshotInventory, snapshotFlags, snapshotFilledCount, snapshotAuditLog } from './snapshotView'
 
 const items = [
   { item: 'A', qty: 3, unit: '個' },

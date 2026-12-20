@@ -12,7 +12,7 @@ import ItemHistoryModal from './ItemHistoryModal.vue'
 import { buildResultUrl } from '../services/resultShare.js'
 import { SNAPSHOT_SOURCE_LINES } from '../services/snapshotFromLines.js'
 import { buildSessionReport, findPrevSnapshot } from '../services/sessionReport.js'
-import { snapshotViewConfig, categoryOrderOf, snapshotInventory, snapshotFlags, snapshotFilledCount, snapshotAuditLog, fmtSnapshotDate } from '../services/snapshotView.js'
+import { snapshotViewConfig, categoryOrderOf, snapshotInventory, snapshotFlags, snapshotFilledCount, snapshotAuditLog, fmtSnapshotDate } from '../services/snapshotView'
 import ItemSearchBar from './ItemSearchBar.vue'
 import SnapshotAuditLog from './SnapshotAuditLog.vue'
 import SessionReportPanel from './SessionReportPanel.vue'
@@ -48,7 +48,7 @@ const snapItems = computed(() => props.snapshot.items ?? [])
 
 const snapInventory = computed(() => snapshotInventory(snapItems.value))
 
-// 並び・振り分けはホームに揃える（ホストはこの店舗の設定を正とする）。services/snapshotView.js
+// 並び・振り分けはホームに揃える（ホストはこの店舗の設定を正とする）。services/snapshotView.ts
 const { config: liveConfig } = useConfig()
 const snapConfig = computed(() => snapshotViewConfig(props.snapshot, { live: props.isHost ? liveConfig : null, withPrices: true }))
 

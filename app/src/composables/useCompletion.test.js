@@ -42,7 +42,7 @@ vi.mock('../services/sessionCompletion.js', () => ({
   completionErrorMessage: (r) => `組めません: ${r}`,
   COMPLETION_STOCK: 'stock',
 }))
-vi.mock('../services/snapshotView.js', () => ({ categoryOrderOf: () => [] }))
+vi.mock('../services/snapshotView', () => ({ categoryOrderOf: () => [] }))
 vi.mock('../services/stockReopen.js', () => ({ clampItemsAt: (s) => s }))
 vi.mock('../services/sessionReport.js', () => ({ findPrevSnapshot: () => null }))
 const st = await import('./sessionScreenState.js')

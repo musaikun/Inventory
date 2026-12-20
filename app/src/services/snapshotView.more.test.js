@@ -1,6 +1,6 @@
 // snapshotView の、まだ留めていなかった動き（単価・タグ・振り分けの優先・日付・「その他」の位置）
 import { describe, it, expect } from 'vitest'
-import { snapshotViewConfig, sortByCategoryAndCode, fmtSnapshotDate } from './snapshotView.js'
+import { snapshotViewConfig, sortByCategoryAndCode, fmtSnapshotDate } from './snapshotView'
 
 const snap = {
   items: [

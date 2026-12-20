@@ -11,7 +11,7 @@
  * 金額は money=false なら列ごと出さない（金額を見る権限が無い人は、呼び出し側でいつも false）
  */
 
-import { sortByCategoryAndCode, categoryOrderOf } from './snapshotView.js'
+import { sortByCategoryAndCode, categoryOrderOf } from './snapshotView'
 
 export const HIDDEN_MARK = '○'
 

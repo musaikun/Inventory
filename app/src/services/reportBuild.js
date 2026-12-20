@@ -9,7 +9,7 @@
  *
  * 期間は月（1日〜末日）。単価は棚卸したときの単価（棚卸の明細の unitPrice。無ければ今の品目の単価）
  */
-import { sortByCategoryAndCode, categoryOrderOf } from './snapshotView.js'
+import { sortByCategoryAndCode, categoryOrderOf } from './snapshotView'
 import { theoreticalStock, countMoment } from './theoreticalStock.js'
 
 const _pad = n => String(n).padStart(2, '0')
