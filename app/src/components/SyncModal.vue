@@ -1,25 +1,29 @@
-<script setup>
+<script setup lang="ts">
 import { askConfirm } from '../composables/askConfirm.js'
 import LineIcon from './LineIcon.vue'
 import SyncInviteShare from './SyncInviteShare.vue'
-import SyncParticipants from './SyncParticipants.vue'
+import SyncParticipants, { type SyncPerson } from './SyncParticipants.vue'
 import SyncAcceptingCard from './SyncAcceptingCard.vue'
 import { ref, computed, onMounted, nextTick } from 'vue'
 import { useSync, setGuestsClosed } from '../composables/useSync.js'
 import { deviceName, setDeviceName } from '../composables/useDeviceId.js'
 import { useEscapeKey } from '../composables/useEscapeKey.js'
-import { useRoomInvite } from '../composables/useRoomInvite'
+import { useRoomInvite, type NewSessionEvent } from '../composables/useRoomInvite'
 import { useInviteQr } from '../composables/useInviteQr'
 
-const emit = defineEmits(['close', 'newSession', 'viewMember'])
+const emit = defineEmits<{
+  close: []
+  newSession: [e: NewSessionEvent]
+  viewMember: [person: SyncPerson]
+}>()
 
-const props = defineProps({
-  isInventoryCompleted: { type: Boolean, default: false },
+const props = withDefaults(defineProps<{
+  isInventoryCompleted?: boolean
   // メイン画面のCTAから開いたとき、マウント時に自動でルーム作成フローを起動する
-  autoCreate:           { type: Boolean, default: false },
+  autoCreate?: boolean
   // 'stock'=棚卸ルーム / 'order'=発注ルーム（同一shopCodeでも別DO）
-  roomType:             { type: String, default: 'stock' },
-})
+  roomType?: string
+}>(), { isInventoryCompleted: false, autoCreate: false, roomType: 'stock' })
 
 // 文言の主語（棚卸/発注）をルーム種別で切り替える
 const actLabel = computed(() => props.roomType === 'order' ? '発注' : '棚卸')
@@ -55,7 +59,7 @@ async function onToggleGuests() {
 const view = ref('home')
 
 // ── 端末名未設定時のプロンプト ─────────────────────────────────────────────────
-const pendingAction = ref(null) // 'create'
+const pendingAction = ref<'create' | null>(null)
 const nameInput     = ref('')
 const nameError     = ref('')
 
@@ -110,7 +114,7 @@ function onLeave() {
 }
 
 // 参加者を押すと、その人の変更履歴へ（招待は閉じる）
-function onViewMember(p) {
+function onViewMember(p: SyncPerson) {
   emit('viewMember', p)
   emit('close')
 }

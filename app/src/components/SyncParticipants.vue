@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // ルームの参加者。押すとその人の変更履歴へ（親が開いて招待を閉じる）。
-export interface SyncPerson { id: string; name: string; isMe: boolean; isDone: boolean }
+// 名前は参加者の情報から来るので unknown のまま出す。押したら同じもの（actorId なども付いたまま）を返す
+export interface SyncPerson { id: string; name: unknown; isMe: boolean; isDone: boolean }
 
 defineProps<{ people: readonly SyncPerson[] }>()
 const emit = defineEmits<{ view: [person: SyncPerson] }>()

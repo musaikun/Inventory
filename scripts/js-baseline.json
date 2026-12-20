@@ -91,7 +91,6 @@
   "app/src/components/StockQtySheet.vue",
   "app/src/components/StocktakeDoneSheet.vue",
   "app/src/components/SwipeDemo.vue",
-  "app/src/components/SyncModal.vue",
   "app/src/components/TaskAddSheet.vue",
   "app/src/components/TaskDetailPage.vue",
   "app/src/components/TaskMemo.vue",

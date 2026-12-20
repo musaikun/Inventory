@@ -391,6 +391,21 @@ describe('招待する画面', () => {
     expect(ev).toEqual([['viewMember', 'g1'], 'close'])
   })
 
+  it('押した参加者は actorId などを付けたまま渡す（変更履歴は actorId で探す）', async () => {
+    const person = { id: 'g1', actorId: 'staff-9', name: 'A', isMe: false, isDone: false }
+    G().__syncM.participantList.value = [person]
+    G().__syncM.mode.value = 'host'
+    const got = []
+    const { default: Sync } = await import('./SyncModal.vue')
+    host = document.createElement('div')
+    document.body.appendChild(host)
+    app = createApp({ render: () => h(Sync, { onViewMember: q => got.push(q) }) })
+    app.mount(host)
+    await flush()
+    await click($('.participant-item'))
+    expect(got).toEqual([person])
+  })
+
   it('「棚卸に戻る」で閉じる', async () => {
     await openHost()
     await click(btn('棚卸に戻る'))
