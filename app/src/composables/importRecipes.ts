@@ -16,16 +16,91 @@
 import { STORAGE_KEYS } from '../utils/storageKeys.js'
 import { normHeader } from '../utils/importText.js'
 
+/** 指紋。PDF は x の集合、表は列の数・見出し・列の形 */
+export interface RecipeFingerprint {
+  kind: string
+  x?: number[]
+  cols?: number
+  headerRow?: number
+  head?: string[]
+  shape?: string[]
+}
+/** 列の対応。表は列番号と見出しの名前、PDF は x */
+export interface RecipeColumn { field: string, col?: number, head?: string, x?: number }
+
+/** 保存する前の読み方（id と作った日は保存するときに付ける）。知らない項目も消さずに持ち回る */
+export interface NewRecipe {
+  id?: string
+  name: string
+  kind?: string
+  createdAt?: string
+  fp?: RecipeFingerprint
+  columns?: RecipeColumn[]
+  fromY?: number
+  grid?: unknown      // 表の作り方（PdfGridSetup が決める。ここでは運ぶだけ）
+  pdfFp?: unknown     // 表の作り方と組になる紙の指紋（読むのは matchPdfGridRecipe だけ）
+  [key: string]: unknown
+}
+
+/** 保存した読み方（保存先は端末の中で、版が混ざる） */
+export interface ImportRecipe extends NewRecipe { id: string }
+
+const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
+const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v)
+const strOr = (v: unknown): string | undefined => (typeof v === 'string' ? v : undefined)
+const nums = (v: unknown): number[] | undefined => (Array.isArray(v) ? v.filter(isNum) : undefined)
+const strs = (v: unknown): string[] | undefined => (Array.isArray(v) ? v.map(x => String(x ?? '')) : undefined)
+
+function toFingerprint(v: unknown): RecipeFingerprint | undefined {
+  if (!isObj(v)) return undefined
+  return {
+    kind: strOr(v.kind) ?? '',   // 種類の無い指紋はどれにも当たらない（列の数などは見せるので残す）
+    ...(v.x !== undefined ? { x: nums(v.x) ?? [] } : {}),
+    ...(isNum(v.cols) ? { cols: v.cols } : {}),
+    ...(isNum(v.headerRow) ? { headerRow: v.headerRow } : {}),
+    ...(v.head !== undefined ? { head: strs(v.head) ?? [] } : {}),
+    ...(v.shape !== undefined ? { shape: strs(v.shape) ?? [] } : {}),
+  }
+}
+
+function toColumns(v: unknown): RecipeColumn[] | undefined {
+  if (!Array.isArray(v)) return undefined
+  return v.flatMap((c: unknown): RecipeColumn[] => {
+    if (!isObj(c) || typeof c.field !== 'string') return []
+    return [{
+      ...c,
+      field: c.field,
+      col: isNum(c.col) ? c.col : undefined,
+      head: strOr(c.head),
+      x: isNum(c.x) ? c.x : undefined,
+    }]
+  })
+}
+
+/** 保存先の1件を、読める形にする（読めない値の項目だけ外す） */
+function toRecipe(o: Record<string, unknown>): ImportRecipe {
+  return {
+    ...o,
+    id: strOr(o.id) ?? '',
+    name: strOr(o.name) ?? '',
+    kind: strOr(o.kind),
+    createdAt: strOr(o.createdAt),
+    fp: toFingerprint(o.fp),
+    columns: toColumns(o.columns),
+    fromY: isNum(o.fromY) ? o.fromY : undefined,
+  }
+}
+
 const MATCH_MIN = 0.6   // 一致とみなす Jaccard しきい値（pdfProfiles と同じ値）
 const FP_TOP    = 60    // PDF の指紋に使う上部トークン数
 const FP_ROUND  = 4     // PDF の指紋で x を丸める粒度(px)
 
-function _load() {
+function _load(): ImportRecipe[] {
   try {
     const raw = localStorage.getItem(STORAGE_KEYS.importRecipes)
     if (raw === null) return _migrateFromPdfProfiles()
-    const arr = JSON.parse(raw)
-    return Array.isArray(arr) ? arr : []
+    const arr: unknown = JSON.parse(raw)
+    return Array.isArray(arr) ? arr.filter(isObj).map(toRecipe) : []
   } catch (_) { return [] }
 }
 
@@ -34,28 +109,28 @@ function _load() {
  * ここを飛ばすと、いま毎月のPDFをレシピで読んでいる人が、更新した瞬間に
  * 「レシピが消えた」状態になる。移行は1回だけで、旧キーは消さない（戻せるように）。
  */
-function _migrateFromPdfProfiles() {
-  let old = []
+function _migrateFromPdfProfiles(): ImportRecipe[] {
+  let old: unknown = []
   try {
     const raw = localStorage.getItem(STORAGE_KEYS.pdfProfiles)
     old = raw ? JSON.parse(raw) : []
     if (!Array.isArray(old)) old = []
   } catch (_) { return [] }
-  const moved = old.map(p => ({
+  const moved: ImportRecipe[] = (Array.isArray(old) ? old : []).filter(isObj).map(p => toRecipe({
     id: p.id, name: p.name, createdAt: p.createdAt, kind: 'pdf',
     fp: { kind: 'pdf', x: p.fingerprint ?? [] },
-    columns: (p.columns ?? []).map(c => ({ field: c.field, x: c.x })),
+    columns: (Array.isArray(p.columns) ? p.columns : []).filter(isObj).map(c => ({ field: c.field, x: c.x })),
     fromY: p.fromY,
   }))
   _save(moved)
   return moved
 }
-function _save(list) {
+function _save(list: readonly ImportRecipe[]): void {
   try { localStorage.setItem(STORAGE_KEYS.importRecipes, JSON.stringify(list)) } catch (_) {}
 }
-function _uid() { return 'rc_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5) }
+function _uid(): string { return 'rc_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5) }
 
-function _jaccard(a, b) {
+function _jaccard<T>(a: readonly T[], b: readonly T[]): number {
   const sa = new Set(a), sb = new Set(b)
   if (!sa.size || !sb.size) return 0
   let inter = 0
@@ -64,10 +139,10 @@ function _jaccard(a, b) {
 }
 
 /** PDFトークン（{text,x,y}）から列位置の指紋を作る（pdfProfiles と同じ作り方） */
-export function fingerprintTokens(items) {
+export function fingerprintTokens(items: readonly { x: number, y: number }[] | null | undefined): number[] {
   if (!Array.isArray(items) || items.length === 0) return []
   const top = [...items].sort((a, b) => b.y - a.y).slice(0, FP_TOP)
-  const set = new Set()
+  const set = new Set<number>()
   for (const it of top) set.add(Math.round(it.x / FP_ROUND) * FP_ROUND)
   return [...set].sort((a, b) => a - b)
 }
@@ -75,10 +150,13 @@ export function fingerprintTokens(items) {
 /**
  * 表（records = tokenizeCSV の rows）の指紋。
  *
- * @param {Array}  records 行の配列（{ cols }）
- * @param {number} headerRow 見出しの行（-1 = 見出し無し）
+ * @param records 行の配列（{ cols }）
+ * @param headerRow 見出しの行（-1 = 見出し無し）
  */
-export function fingerprintTable(records, headerRow) {
+export function fingerprintTable(
+  records: readonly { cols?: readonly unknown[] | null }[],
+  headerRow: number,
+): Required<Omit<RecipeFingerprint, 'x'>> {
   const cols = records.reduce((n, r) => Math.max(n, r.cols?.length ?? 0), 0)
   const head = headerRow >= 0
     ? (records[headerRow]?.cols ?? []).map(normHeader).filter(Boolean)
@@ -93,33 +171,34 @@ export function fingerprintTable(records, headerRow) {
 }
 
 /** PDF用の指紋 */
-export function fingerprintPdf(items) {
+export function fingerprintPdf(items: readonly { x: number, y: number }[] | null | undefined): { kind: 'pdf', x: number[] } {
   return { kind: 'pdf', x: fingerprintTokens(items) }
 }
 
-function _score(recipe, fp) {
+function _score(recipe: ImportRecipe | null | undefined, fp: RecipeFingerprint | null | undefined): number {
   const a = recipe?.fp
   if (!a || !fp || a.kind !== fp.kind) return 0
   if (fp.kind === 'pdf') return _jaccard(a.x ?? [], fp.x ?? [])
   if (a.cols !== fp.cols) return 0                       // 列数が違えば別の帳票
-  if (a.head.length) return _jaccard(a.head, fp.head)
-  if (!a.shape.length || !fp.shape.length) return 0
-  const n = Math.max(a.shape.length, fp.shape.length)
+  const aHead = a.head ?? [], aShape = a.shape ?? [], bShape = fp.shape ?? []
+  if (aHead.length) return _jaccard(aHead, fp.head ?? [])
+  if (!aShape.length || !bShape.length) return 0
+  const n = Math.max(aShape.length, bShape.length)
   let same = 0
-  for (let i = 0; i < n; i++) if (a.shape[i] === fp.shape[i]) same++
+  for (let i = 0; i < n; i++) if (aShape[i] === bShape[i]) same++
   return (same / n) * 0.9
 }
 
-export function listRecipes() { return _load() }
+export function listRecipes(): ImportRecipe[] { return _load() }
 
 /**
  * いまの読み方を1枚にして保存する。
  * `columns` は列番号だけでなく見出しの名前も控える ── 来月そのファイルの列が
  * 1本増えても、名前が同じならそこへ付け直せる。
  */
-export function saveRecipe(rec) {
+export function saveRecipe(rec: NewRecipe): ImportRecipe {
   const list = _load()
-  const saved = { ...rec, id: rec.id || _uid(), createdAt: new Date().toISOString() }
+  const saved: ImportRecipe = { ...rec, id: rec.id || _uid(), createdAt: new Date().toISOString() }
   // 同じ紙のレシピは置き換える。2枚あると、どちらが当たったのかを人が確かめられない。
   const i = list.findIndex(p => _score(p, saved.fp) >= 0.95)
   if (i >= 0) list.splice(i, 1, saved)
@@ -128,7 +207,7 @@ export function saveRecipe(rec) {
   return saved
 }
 
-export function deleteRecipe(id) { _save(_load().filter(p => p.id !== id)) }
+export function deleteRecipe(id: string): void { _save(_load().filter(p => p.id !== id)) }
 
 /**
  * PDFの指紋で、**表の作り方（段の数・行の高さ・列の境界）まで覚えている**レシピを探す。
@@ -137,19 +216,19 @@ export function deleteRecipe(id) { _save(_load().filter(p => p.id !== id)) }
  * ここに残しておけば、翌月の同じ紙では問いが1つも出ない ── 直しと列の対応づけが
  * 1枚のレシピに入っているため。
  */
-export function matchPdfGridRecipe(fp) {
-  let best = null, bestScore = 0
+export function matchPdfGridRecipe(fp: RecipeFingerprint | null | undefined): ImportRecipe | null {
+  let best: ImportRecipe | null = null, bestScore = 0
   for (const r of _load()) {
     if (!r?.grid || !r?.pdfFp) continue
-    const s = _jaccard(r.pdfFp.x ?? [], fp?.x ?? [])
+    const s = _jaccard(isObj(r.pdfFp) ? nums(r.pdfFp.x) ?? [] : [], fp?.x ?? [])
     if (s > bestScore) { best = r; bestScore = s }
   }
   return bestScore >= MATCH_MIN ? best : null
 }
 
 /** 指紋に最も近い保存済みレシピ（しきい値未満は null） */
-export function matchRecipe(fp) {
-  let best = null, bestScore = 0
+export function matchRecipe(fp: RecipeFingerprint | null | undefined): ImportRecipe | null {
+  let best: ImportRecipe | null = null, bestScore = 0
   for (const p of _load()) {
     const s = _score(p, fp)
     if (s > bestScore) { best = p; bestScore = s }
@@ -161,12 +240,15 @@ export function matchRecipe(fp) {
  * 保存されたレシピを、いまのファイルの列へ当てはめる。
  * 見出しの名前で探し、無ければ列番号にする。
  */
-export function applyRecipeColumns(recipe, headerCols) {
+export function applyRecipeColumns(
+  recipe: ImportRecipe | null | undefined,
+  headerCols: readonly unknown[] | null | undefined,
+): Record<string, number> {
   const head = (headerCols ?? []).map(normHeader)
-  const mapping = {}
+  const mapping: Record<string, number> = {}
   const n = head.length
   for (const c of (recipe?.columns ?? [])) {
-    let i = c.head ? head.indexOf(c.head) : -1
+    let i: number | undefined = c.head ? head.indexOf(c.head) : -1
     if (i < 0) i = c.col
     if (typeof i !== 'number' || i < 0 || (n > 0 && i >= n)) continue
     mapping[c.field] = i
@@ -175,7 +257,7 @@ export function applyRecipeColumns(recipe, headerCols) {
 }
 
 /** ファイル名から名前の見当を作る（拡張子と、月ごとに変わる数字を落とす） */
-export function suggestRecipeName(filename) {
+export function suggestRecipeName(filename: unknown): string {
   let n = String(filename ?? '').replace(/\.[a-z0-9]+$/i, '')
   n = n.replace(/(19|20)[0-9]{2}[-_/年]?[0-9]{1,2}([-_/月]?[0-9]{1,2})?[日]?/g, '')
   n = n.replace(/(19|20)[0-9]{2}/g, '')

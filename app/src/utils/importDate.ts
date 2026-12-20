@@ -18,10 +18,9 @@
  * 紙の帳票は日付も字送りで組まれていて、PDFから取り出すと `2003 年 12 月 21 日` になる。
  * ここで弾くと、紙から取り込んだ納品・棚卸がすべて「日付が読めない」で止まる。
  *
- * @param {*} s
- * @returns {string} 'YYYY-MM-DD' または ''
+ * @returns 'YYYY-MM-DD' または ''
  */
-export function normalizeImportDate(s) {
+export function normalizeImportDate(s: unknown): string {
   let t = String(s ?? '').trim()
   if (!t) return ''
 
@@ -33,12 +32,13 @@ export function normalizeImportDate(s) {
   const m = t.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/)
   if (!m) return ''
 
-  const y = Number(m[1]), mo = Number(m[2]), d = Number(m[3])
+  const [, ys = '', ms = '', ds = ''] = m
+  const y = Number(ys), mo = Number(ms), d = Number(ds)
   if (mo < 1 || mo > 12 || d < 1 || d > 31) return ''
 
   // 実在確認: 組み立てた日付が同じ年月日へ戻るか（2月30日 → 3月2日 などを弾く）
   const dt = new Date(Date.UTC(y, mo - 1, d))
   if (dt.getUTCFullYear() !== y || dt.getUTCMonth() !== mo - 1 || dt.getUTCDate() !== d) return ''
 
-  return `${m[1]}-${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}`
+  return `${ys}-${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}`
 }

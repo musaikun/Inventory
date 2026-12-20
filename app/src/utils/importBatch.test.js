@@ -13,6 +13,20 @@ describe('lineKey', () => {
   it('種別未指定は in 扱い', () => {
     expect(lineKey({ date: '2026-06-01', item: 'A', qty: 1 })).toBe('2026-06-01|in|A|1')
   })
+  it('out 以外の種別は in に寄せる（表記の違いで別の明細にしない）', () => {
+    expect(lineKey({ date: 'd', type: 'IN', item: 'A', qty: 1 })).toBe('d|in|A|1')
+    expect(lineKey({ date: 'd', type: 'out', item: 'A', qty: 1 })).toBe('d|out|A|1')
+  })
+  it('品目名の前後の空白は落とす', () => {
+    expect(lineKey({ date: 'd', item: ' 玉ねぎ ', qty: 1 })).toBe('d|in|玉ねぎ|1')
+  })
+  it('数として読めない数量は空にする（NaN を鍵に入れない）', () => {
+    expect(lineKey({ date: 'd', item: 'A', qty: 'abc' })).toBe('d|in|A|')
+    expect(lineKey({ date: 'd', item: 'A', qty: undefined })).toBe('d|in|A|')
+  })
+  it('日付・品目が無くても組める', () => {
+    expect(lineKey({ qty: 2 })).toBe('|in||2')
+  })
 })
 
 describe('existingLineKeys', () => {
@@ -25,6 +39,11 @@ describe('existingLineKeys', () => {
     expect(keys.has('2026-06-01|in|玉ねぎ|3')).toBe(true)
     expect(keys.has('2026-06-02|out|玉ねぎ|1')).toBe(true)
     expect(keys.size).toBe(3)
+  })
+  it('明細の無いレコード・空のレコードは飛ばす', () => {
+    expect(existingLineKeys([null, { date: 'd' }, { date: 'd', lines: [{ item: 'A', qty: 1 }] }]))
+      .toEqual(new Set(['d|in|A|1']))
+    expect(existingLineKeys()).toEqual(new Set())
   })
 })
 

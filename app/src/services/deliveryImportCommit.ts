@@ -10,8 +10,35 @@
 
 // excluded / duplicate / 未対応づけ は呼び出し側で除外する前提だが、
 // 念のため item と qty>0 を満たす行だけ通す。
-export function buildImportMovements(rows = [], { batchId = null } = {}) {
-  const groups = new Map()  // key: date \u0000 type \u0000 supplier → { date, type, supplier, firstSeen, lines[] }
+/** 確定する取込行 */
+export interface ImportRow {
+  date?: string | null
+  type?: unknown
+  supplier?: string | null
+  qty?: unknown
+  unit?: string | null
+  item?: string | null
+}
+
+export interface ImportLine { item: string, qty: number, unit: string }
+
+/** useMovements.saveMovement へ渡すペイロード */
+export interface ImportMovement {
+  type: 'in' | 'out'
+  date: string
+  note: string
+  source: 'import'
+  importBatchId: string | null
+  lines: ImportLine[]
+}
+
+interface Group { date: string, type: 'in' | 'out', supplier: string, firstSeen: number, lines: ImportLine[] }
+
+export function buildImportMovements(
+  rows: readonly ImportRow[] = [],
+  { batchId = null }: { batchId?: string | null } = {},
+): ImportMovement[] {
+  const groups = new Map<string, Group>()  // key: date \u0000 type \u0000 supplier → { date, type, supplier, firstSeen, lines[] }
 
   // Mapの各groupには、取込ファイル内でその組が最初に登場した位置も保持する。
   let firstSeen = 0
@@ -22,11 +49,12 @@ export function buildImportMovements(rows = [], { batchId = null } = {}) {
 
     const date = r.date
     if (!date) continue
-    const type     = r.type === 'out' ? 'out' : 'in'
+    const type     = r.type === 'out' ? 'out' as const : 'in' as const
     const supplier = (r.supplier ?? '').trim()
     const key = `${date}\u0000${type}\u0000${supplier}`
-    if (!groups.has(key)) groups.set(key, { date, type, supplier, firstSeen: firstSeen++, lines: [] })
-    groups.get(key).lines.push({ item, qty, unit: (r.unit ?? '').trim() })
+    let g = groups.get(key)
+    if (!g) { g = { date, type, supplier, firstSeen: firstSeen++, lines: [] }; groups.set(key, g) }
+    g.lines.push({ item, qty, unit: (r.unit ?? '').trim() })
   }
 
   return [...groups.values()]
@@ -37,7 +65,7 @@ export function buildImportMovements(rows = [], { batchId = null } = {}) {
       type:          g.type,
       date:          g.date,
       note:          g.supplier,           // 仕入先をメモに残す（movements に supplier 列は無いため）
-      source:        'import',
+      source:        'import' as const,
       importBatchId: batchId,
       lines:         g.lines,
     }))

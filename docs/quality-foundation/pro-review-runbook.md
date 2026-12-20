@@ -3,17 +3,18 @@ summary: Pro 機能確認用の分離環境（Pro Review）の手順
 status: 現行
 covers:
   - .github/workflows/pro-review.yml
-reviewed: 2026-12-13
+reviewed: 2026-12-20
 ---
 
 # Pro Review分離環境
 
-照合: 2026-12-10（`.github/workflows/pro-review.yml`・`worker/wrangler.toml` の `env.pro_review`）
+照合: 2026-12-20（`.github/workflows/pro-review.yml`・`worker/wrangler.toml` の `env.pro_review`）
 対象: `CI-001` / `PLAY-004`
 
 ## 現在の稼働状態
 
-- **`develop` へ push するたびに自動で追随する**（D1 の未適用 migration → 専用 Worker → Pages を1つの run で）。
+- **`develop` の関門（`Develop Pages Preview`）が通るたびに自動で追随する**（D1 の未適用 migration → 専用 Worker → Pages を1つの run で）。
+  テストは関門が同じ commit で済ませているので、この run では回さない（D-077）
   どの commit が出ているかは Actions の `Pro Review Pages` の最後の成功 run で見る
 - 固定URL: `https://pro-review.inventory-app-pro-review.pages.dev`（Cloudflare Access で保護。未認証は login へ `302`）
 - 専用 Worker の死活と CORS は `Worker Health Check` が6時間ごとに確かめる
@@ -31,7 +32,7 @@ reviewed: 2026-12-13
   その日の昼の deploy 直後は成功している。日中の deploy のあと、夜までのどこかで消えている（毎日同じ頃の可能性）。
 - リポジトリと Claude の Routines には、Worker を消す処理は無い（2026-10-02 確認）。Cloudflare 側（ダッシュボードの操作・
   別の自動化・アカウントの設定）を User が確認する必要がある。
-- 戻し方: `develop` へ push（`Pro Review Pages` が同じ run で Worker を deploy し直す）か、Actions から手動実行。
+- 戻し方: `develop` へ push（関門が通ったあと `Pro Review Pages` が同じ run で Worker を deploy し直す）か、Actions から手動実行。
 
 ## 目的
 
@@ -64,8 +65,13 @@ PagesのPreview Accessはproject内の全Previewを保護するが、production 
 
 ## 更新（通常はこちら）
 
-`develop` へ push すると **`Pro Review Pages`** が自動で走り、Pro Reviewもdevelopに追随する。
-通常はこれだけでよく、Actionsを開く必要はない。
+`develop` へ push し、関門（`Develop Pages Preview`）が通ると **`Pro Review Pages`** が自動で走り、Pro Reviewもdevelopに追随する。
+通常はこれだけでよく、Actionsを開く必要はない（D-077）。
+
+- 出すのは関門を通った commit（`workflow_run` の `head_sha`）。関門のテストと同じものはここで繰り返さない
+- 関門が落ちた commit は Pro Review にも出ない。本番 Worker に経路が無くて関門が止まった回は、
+  Production Backend の apply が `Pro Review Pages` も起動する（apply から起こした関門の run では `workflow_run` が起きないため）
+- apply を待たずに出したいときは手動実行する（手動の回はテストも回す）
 
 `develop`以外の内容を入れたいときだけ`workflow_dispatch`を使う。
 **実行時に選んだブランチをbuildする**ので、入れたいブランチを選ぶ。

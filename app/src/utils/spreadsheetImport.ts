@@ -7,8 +7,8 @@ export const MAX_SPREADSHEET_COLUMNS = 100
 export const MAX_SPREADSHEET_CELLS = 100000
 export const SPREADSHEET_PARSE_TIMEOUT_MS = 8000
 
-export function assertSpreadsheetByteLength(byteLength) {
-  if (!Number.isFinite(byteLength) || byteLength < 0) {
+export function assertSpreadsheetByteLength(byteLength: unknown): asserts byteLength is number {
+  if (typeof byteLength !== 'number' || !Number.isFinite(byteLength) || byteLength < 0) {
     throw new Error('Excelファイルのサイズを確認できません')
   }
   if (byteLength > MAX_SPREADSHEET_BYTES) {
@@ -16,14 +16,14 @@ export function assertSpreadsheetByteLength(byteLength) {
   }
 }
 
-export function assertSpreadsheetFile(file) {
+export function assertSpreadsheetFile(file: { size?: unknown } | null | undefined): void {
   if (!file || typeof file.size !== 'number') {
     throw new Error('Excelファイルのサイズを確認できません')
   }
   assertSpreadsheetByteLength(file.size)
 }
 
-function sheetDimensions(sheet) {
+function sheetDimensions(sheet: XLSX.WorkSheet | undefined): { rows: number, columns: number } {
   const ref = sheet?.['!fullref'] || sheet?.['!ref']
   if (!ref) return { rows: 0, columns: 0 }
   const range = XLSX.utils.decode_range(ref)
@@ -35,7 +35,10 @@ function sheetDimensions(sheet) {
 
 // Web Workerと実ファイル回帰テストで共有する同期コア。
 // 公開UIからは必ずspreadsheetWorkerClient経由で呼び、時間上限を強制する。
-export function parseSpreadsheetBuffer(arrayBuffer, mode) {
+/** 'csv' = 1枚目のシートを CSV の文字に / 'rows' = 全シートを行の配列に */
+export type SpreadsheetMode = 'csv' | 'rows'
+
+export function parseSpreadsheetBuffer(arrayBuffer: ArrayBuffer | null | undefined, mode: unknown): string | unknown[][][] {
   assertSpreadsheetByteLength(arrayBuffer?.byteLength)
   if (mode !== 'csv' && mode !== 'rows') throw new Error('Excel解析モードが不正です')
 
@@ -67,11 +70,13 @@ export function parseSpreadsheetBuffer(arrayBuffer, mode) {
   }
 
   if (mode === 'csv') {
-    const firstSheet = workbook.Sheets[workbook.SheetNames[0]]
+    const firstName = workbook.SheetNames[0]
+    const firstSheet = firstName === undefined ? undefined : workbook.Sheets[firstName]
     return firstSheet ? XLSX.utils.sheet_to_csv(firstSheet) : ''
   }
 
-  return workbook.SheetNames.map(name =>
-    XLSX.utils.sheet_to_json(workbook.Sheets[name], { header: 1, defval: '' })
-  )
+  return workbook.SheetNames.flatMap(name => {
+    const sheet = workbook.Sheets[name]
+    return sheet ? [XLSX.utils.sheet_to_json<unknown[]>(sheet, { header: 1, defval: '' })] : []
+  })
 }
