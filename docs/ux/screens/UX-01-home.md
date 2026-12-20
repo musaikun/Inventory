@@ -9,7 +9,7 @@ status: 将来設計
 
 ## 現行との差分
 
-照合先は develop の 91ef598（v0.295.14）。[現行仕様](../../spec.md)・[HomeTop.vue](../../../app/src/components/HomeTop.vue) の status、quickCheck、ホームの表示と [SessionListPage.vue](../../../app/src/components/SessionListPage.vue) の onHomeGo を参照。
+照合先は develop の 91ef598（v0.295.14）。[現行仕様](../../spec.md)・[HomeTop.vue](../../../app/src/components/HomeTop.vue) の status、quickCheck（[useQuickCheck.ts](../../../app/src/composables/useQuickCheck.ts)）、ホームの表示と [SessionListPage.vue](../../../app/src/components/SessionListPage.vue) の onHomeGo を参照。
 現行は「本日の状況」と「メニュー」。今日のやることが空ならその旨を表示し、ルーティンは直近の実施状況を示す。進行中はすでに別欄。以下は採用した目標で、アプリ本体への反映は別作業。
 
 ## 会話で決めたこと
