@@ -1,4 +1,4 @@
-<script setup>
+<script setup lang="ts">
 /**
  * 過去データ取込（納品・棚卸）の列指定画面。
  *
@@ -14,19 +14,38 @@ import { ref, reactive, computed, watch } from 'vue'
 import { tokenizeCSV } from '../utils/csvParse.js'
 import { buildMappedCSV, detectColumn } from '../utils/rowMapping.js'
 import { fingerprintTable, matchRecipe, applyRecipeColumns } from '../composables/importRecipes.js'
+import type { ImportRecipe, NewRecipe } from '../composables/importRecipes.js'
 import { useEscapeKey } from '../composables/useEscapeKey.js'
 
-const props = defineProps({
-  csvText:  { type: String, required: true },
-  filename: { type: String, default: '' },
-  title:    { type: String, default: '列を指定して取り込む' },
+/** 取込の項目（rowMapping の STOCKTAKE_FIELDS・DELIVERY_FIELDS の1つ） */
+interface MappingField { key: string, header: string, label: string, required?: boolean, hints?: string[] }
+
+/** 列指定の結果。読み方（recipeShape）は取り込めたあと名前を付けて保存できる */
+export interface RowMappingResult {
+  csvText: string
+  filename: string
+  recipeShape: Omit<NewRecipe, 'name'> & { askDate: boolean }
+}
+
+const props = withDefaults(defineProps<{
+  csvText: string
+  filename?: string
+  title?: string
   // なぜこの画面に来たのか（自動で読めなかった理由）
-  message:  { type: String, default: '' },
-  fields:   { type: Array, required: true },
+  message?: string
+  fields: MappingField[]
   // どの取込の列指定か（'delivery' | 'stocktake'）。レシピを取り違えないために要る
-  kind:     { type: String, default: '' },
+  kind?: string
+}>(), {
+  filename: '',
+  title: '列を指定して取り込む',
+  message: '',
+  kind: '',
 })
-const emit = defineEmits(['apply', 'close'])
+const emit = defineEmits<{
+  apply: [result: RowMappingResult]
+  close: []
+}>()
 useEscapeKey(() => emit('close'))
 
 const { rows: records, error: parseError } = tokenizeCSV(props.csvText)
@@ -35,7 +54,7 @@ const firstCols = records[0]?.cols.map(c => c.trim()) ?? []
 const colCount  = records.reduce((n, r) => Math.max(n, r.cols.length), 0)
 
 // null = 未選択。選ばれるまで取り込ませない（片方の解釈で黙って1行失わせない）。
-const hasHeader    = ref(null)
+const hasHeader    = ref<boolean | null>(null)
 const headerChosen = computed(() => hasHeader.value !== null)
 
 const headers = computed(() =>
@@ -46,7 +65,7 @@ const dataRecords = computed(() => (hasHeader.value === true ? records.slice(1) 
 const previewRows = computed(() => dataRecords.value.slice(0, 5).map(r => r.cols))
 const totalRows   = computed(() => dataRecords.value.length)
 
-const mapping = reactive({})
+const mapping = reactive<Record<string, number | null>>({})
 for (const f of props.fields) mapping[f.key] = null
 
 /**
@@ -57,7 +76,7 @@ for (const f of props.fields) mapping[f.key] = null
  * その場で日付を入れて全行に配れば、以降は普通の日付列として扱える。
  */
 const fixedDate = ref('')
-const constants = computed(() => (fixedDate.value ? { date: fixedDate.value } : {}))
+const constants = computed((): Partial<Record<string, string>> => (fixedDate.value ? { date: fixedDate.value } : {}))
 
 // 見出し／データの選択を切り替えたら自動検出もやり直す
 // （「1行目はデータ」に変えた瞬間、見出し語で当てた対応が残ると誤対応になる）。
@@ -68,13 +87,14 @@ function autoDetect() {
 }
 autoDetect()
 watch(hasHeader, () => { if (!recipe.value) autoDetect() })
-tryRecipe()
 
 // ── レシピ（保存した読み方）─────────────────────────────────
 // 品目リストの列指定（`ImportMapper`）と同じ扱いにする。仕入先の帳票は毎月同じ形で
 // 来るので、2回目以降に答えることは本来1つも無い。当たったことはその場に書く ──
 // 黙って埋まっていると、自分が選んだのかレシピが選んだのか分からない。
-const recipe = ref(null)
+const recipe = ref<ImportRecipe | null>(null)
+// recipe を宣言してから当てる（先に当てると、当たったときに画面が出ない）
+tryRecipe()
 function tryRecipe() {
   if (parseError || !records.length) return
   for (const r of [0, -1]) {
@@ -103,12 +123,12 @@ const missingRequired = computed(() =>
 const canApply = computed(() =>
   !parseError && headerChosen.value && missingRequired.value.length === 0 && totalRows.value > 0)
 
-function preview(colIdx, rowIdx) {
+function preview(colIdx: number | null | undefined, rowIdx: number): string {
   if (colIdx === null || colIdx === undefined) return ''
   return previewRows.value[rowIdx]?.[colIdx]?.trim() ?? ''
 }
 
-function onApply() {
+function onApply(): void {
   if (!canApply.value) return
   const named = hasHeader.value === true
   emit('apply', {
@@ -122,12 +142,11 @@ function onApply() {
       fp: fingerprintTable(records, named ? 0 : -1),
       headerRow: named ? 0 : -1,
       headerNamed: named,
-      columns: props.fields
-        .filter(f => mapping[f.key] !== null && mapping[f.key] !== undefined)
-        .map(f => ({
-          field: f.key, col: mapping[f.key],
-          head: named ? (firstCols[mapping[f.key]] ?? '') : '',
-        })),
+      columns: props.fields.flatMap(f => {
+        const col = mapping[f.key]
+        if (col === null || col === undefined) return []
+        return [{ field: f.key, col, head: named ? (firstCols[col] ?? '') : '' }]
+      }),
       // 日付を手で入れたことは覚えておく。**日付そのものは覚えない** ── 翌月は
       // 別の日なので、値を焼き付けると去年の日付で取り込んでしまう
       askDate: !!constants.value.date && mapping.date === null,
