@@ -7,7 +7,6 @@
   "app/src/components/BarcodeScanner.vue",
   "app/src/components/CandidateModal.vue",
   "app/src/components/ChangeLog.vue",
-  "app/src/components/ChatModal.vue",
   "app/src/components/ChatNotifBanner.vue",
   "app/src/components/ChecklistRunSheet.vue",
   "app/src/components/ChecklistTemplatesPage.vue",

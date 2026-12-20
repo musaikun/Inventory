@@ -1,4 +1,5 @@
-// チャットの文字の扱い: 本文の安全な表示・時刻・日付の区切り。
+// チャットの文字の扱い: 届いたメッセージの形・本文の安全な表示・時刻・日付の区切り。
+import { isRecord } from '../composables/configShape'
 
 export interface ChatReply { id: string; text: string; senderName: string }
 export interface ChatMsg {
@@ -9,6 +10,30 @@ export interface ChatMsg {
   timestamp: number
   isSystem?: boolean
   replyTo?: ChatReply | null
+}
+
+const str = (v: unknown): string => (typeof v === 'string' ? v : '')
+
+function replyOf(v: unknown): ChatReply | null {
+  return isRecord(v) && typeof v.id === 'string' ? { id: v.id, text: str(v.text), senderName: str(v.senderName) } : null
+}
+
+/** 届いたメッセージ（unknown）を、一覧に出せる形にそろえる。id の無いものは出さない */
+export function chatMsgsOf(list: readonly unknown[]): ChatMsg[] {
+  const out: ChatMsg[] = []
+  for (const m of list) {
+    if (!isRecord(m) || typeof m.id !== 'string') continue
+    out.push({
+      id: m.id,
+      text: str(m.text),
+      senderId: str(m.senderId),
+      senderName: str(m.senderName),
+      timestamp: typeof m.timestamp === 'number' ? m.timestamp : 0,
+      isSystem: m.isSystem === true,
+      replyTo: replyOf(m.replyTo),
+    })
+  }
+  return out
 }
 
 function escHtml(str: string): string {

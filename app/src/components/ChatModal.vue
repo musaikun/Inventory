@@ -1,45 +1,49 @@
-<script setup>
+<script setup lang="ts">
 import { askConfirm } from '../composables/askConfirm.js'
 import LineIcon from './LineIcon.vue'
 import ChatMessageList from './ChatMessageList.vue'
 import ChatActionSheet from './ChatActionSheet.vue'
 import ChatComposer from './ChatComposer.vue'
-import { ref } from 'vue'
+import { ref, computed } from 'vue'
 import { useSync, broadcastMessage, broadcastMessageDelete } from '../composables/useSync.js'
 import { deviceId } from '../composables/useDeviceId.js'
 import { useEscapeKey } from '../composables/useEscapeKey.js'
+import { chatMsgsOf, type ChatMsg, type ChatReply } from '../utils/chatText'
 
-const emit = defineEmits(['close'])
+const emit = defineEmits<{ close: [] }>()
 useEscapeKey(() => emit('close'))
 
 const { state, participantList, messages } = useSync()
+const list = computed(() => chatMsgsOf(messages))
+// 名前は参加者の情報（unknown）から来るので文字にそろえる
+const people = computed(() => participantList.value.map(p => ({ id: p.id, name: String(p.name), isMe: p.isMe })))
 
-const replyTo     = ref(null)  // { id, text, senderName }
-const composerRef = ref(null)
+const replyTo     = ref<ChatReply | null>(null)
+const composerRef = ref<InstanceType<typeof ChatComposer> | null>(null)
 
 // ── 送信 ──────────────────────────────────────────────────────────────────────
-function onSend(text) {
+function onSend(text: string) {
   broadcastMessage(text, replyTo.value)
   replyTo.value = null
 }
 
 // ── 返信 ──────────────────────────────────────────────────────────────────────
-function setReply(msg) {
+function setReply(msg: ChatMsg) {
   replyTo.value = { id: msg.id, text: msg.text, senderName: msg.senderName }
   composerRef.value?.focus()
 }
 
 // ── 長押しメニュー（LINE風: 返信 / 送信取り消し）───────────────────────────────
-const actionMsg = ref(null)   // 操作対象メッセージ
-let _pressTimer = null
+const actionMsg = ref<ChatMsg | null>(null)   // 操作対象メッセージ
+let _pressTimer: ReturnType<typeof setTimeout> | undefined
 
-function onPressStart(msg) {
+function onPressStart(msg: ChatMsg) {
   clearTimeout(_pressTimer)
   _pressTimer = setTimeout(() => { actionMsg.value = msg }, 450)
 }
 function onPressEnd() {
   clearTimeout(_pressTimer)
-  _pressTimer = null
+  _pressTimer = undefined
 }
 function closeActions() {
   actionMsg.value = null
@@ -69,7 +73,7 @@ async function actionUnsend() {
 
       <!-- メッセージリスト -->
       <ChatMessageList
-        :messages="messages" :my-id="deviceId"
+        :messages="list" :my-id="deviceId"
         @press-start="onPressStart" @press-end="onPressEnd" @act="actionMsg = $event"
       />
 
@@ -83,7 +87,7 @@ async function actionUnsend() {
       <!-- 返信の印・@メンション候補・入力 -->
       <ChatComposer
         ref="composerRef"
-        :reply-to="replyTo" :people="participantList"
+        :reply-to="replyTo" :people="people"
         @send="onSend" @cancel-reply="replyTo = null"
       />
     </div>
