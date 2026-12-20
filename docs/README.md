@@ -43,6 +43,10 @@ Google Play、14日無料体験、Stripe契約は後続マイルストーンで�
 コード・migrationと現行仕様書が矛盾する場合は、D-028により現在のApp / Worker / migrationを正として
 文書を合わせます。選択によって製品の挙動が変わる不明点だけUserへ確認します。
 
+## 使いやすさの監査
+
+[UX-001 の入口](ux/README.md)・[評価基準](ux/criteria.md)・[監査表](ux/audit-matrix.md)・[ホームの次期設計](ux/screens/UX-01-home.md)
+
 ## 現行仕様・設計
 
 | 文書 | 現在の扱い |

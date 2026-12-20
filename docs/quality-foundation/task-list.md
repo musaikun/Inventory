@@ -51,6 +51,7 @@ ownerと回避策を付けてWeb公開後へ送れる候補です。正式なrel
 | PLAY-004 | P1 | 保留 | Claude Code | TWA、reviewer、store listing、screenshots | [PLAY-004.md](tasks/PLAY-004.md) |
 | DO-001 | P1 | 未着手 | Codex | 公開後の同期UX改善候補 | [DO-001.md](tasks/DO-001.md) |
 | ITEM-001 | P1 | 保留 | Claude Code | 品目に変わらない ID を持たせる（名前の変更・統合・テナントの配布の前提）。I-1〜I-3 実装済み（v0.222.0・migration 0038）。E2E 追加済み。I-1〜I-5 済み（v0.226.0・名前の変更と統合）。残り I-6（主キーを ID へ・公開の移行と合わせる） | [ITEM-001.md](tasks/ITEM-001.md) |
+| UX-001 | P1 | 進行中 | Codex | 画面ごとに使いやすさを確認する。ホームの明瞭性から | [UX-001.md](tasks/UX-001.md) |
 | UI-001 | P2 | レビュー待ち | User | デスクトップ表示（>=1024px サイドナビ + 本文カラム）。実装済み。gate に入れるかの判断と実ブラウザの目視待ち | [UI-001.md](tasks/UI-001.md) |
 | UI-003 | P2 | レビュー待ち | User | 実装・自動test・build済み。375px実機でU-1〜U-13（循環・慣性・複数段ドラッグ・畳んだ状態の件数押下・面積2段・0件の案内）を目視待ち | [UI-003.md](tasks/UI-003.md) |
 | DM-001 | P2 | レビュー待ち | User | データ管理・振り分け・発注基準の改良（v0.105.0〜v0.113.0）。自動test・build済み、画面は一時ページのみ確認。実機・複数端末の確認待ち | [DM-001.md](tasks/DM-001.md) |
