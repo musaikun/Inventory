@@ -52,8 +52,9 @@ const price    = ref(props.initialPrice !== '' && props.initialPrice != null ? S
 const tagA = ref(props.initialTagA ?? '')
 const tagB = ref(props.initialTagB ?? '')
 
-const { qty, hasError, numpadDigit, numpadDot, numpadBack, numpadClear, addPreset } =
-  useQtyPad(props.initialQty, { onEnter: () => onPrimary(), onEscape: () => emit('cancel') })
+// 編集の Enter は保存（確定を出すと、編集のつもりで棚卸の数が入る）
+const { qty, hasError, numpadDigit, numpadDot, numpadBack, numpadClear, addPreset } = useQtyPad(props.initialQty,
+  { onEnter: () => (props.isEdit ? saveEdit() : onPrimary()), onEscape: () => emit('cancel') })
 const { UNIT_OPTIONS, unit, unitCustom, unitCustomRef, unitSelectValue, onUnitChange, unitWarning } =
   useUnitPick(props.initialUnit, qty)
 

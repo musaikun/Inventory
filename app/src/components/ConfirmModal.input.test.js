@@ -138,12 +138,20 @@ describe('キーボード', () => {
     const name = $('.edit-name-input')
     await key('7', name)
     expect(display()).toBe('2')
-    // いまの動き: 編集でも Enter は「保存」ではなく数の確定（confirm）を出す。直すかは別に決める
+    // 編集の Enter は保存。数の確定（confirm）を出すと、編集のつもりで棚卸の数が入る（User 2026-12-20）
     await key('Enter', name)
-    expect(ev.confirm).toHaveLength(1)
-    expect(ev.edit).toEqual([])
+    expect(ev.edit).toHaveLength(1)
+    expect(ev.edit[0]).toMatchObject({ originalName: 'トマト', name: 'トマト', qty: 2 })
+    expect(ev.confirm).toEqual([])
     await key('Escape', name)
     expect(ev.cancel).toBe(1)
+  })
+
+  it('編集では欄の外で押した Enter も保存', async () => {
+    await mount({ isEdit: true })
+    await key('Enter')
+    expect(ev.edit).toHaveLength(1)
+    expect(ev.confirm).toEqual([])
   })
 
   it('閉じたらキーの受け口を外す', async () => {
