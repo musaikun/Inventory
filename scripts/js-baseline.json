@@ -83,7 +83,6 @@
   "app/src/components/RingsBackground.vue",
   "app/src/components/RoutineRecords.vue",
   "app/src/components/RowMapperModal.vue",
-  "app/src/components/SessionDetailPage.vue",
   "app/src/components/SessionFooter.vue",
   "app/src/components/SessionHeader.vue",
   "app/src/components/SessionListPage.vue",
