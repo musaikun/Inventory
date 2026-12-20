@@ -1,4 +1,4 @@
-<script setup>
+<script setup lang="ts">
 import { useEscapeKey } from '../composables/useEscapeKey.js'
 /**
  * 取り込んだ後の棚卸カードが「組み上がる」ところを見せる全画面プレビュー。
@@ -14,28 +14,39 @@ import { useEscapeKey } from '../composables/useEscapeKey.js'
  */
 import { ref, computed, onMounted, onBeforeUnmount, watch } from 'vue'
 
-const props = defineProps({
+/** 取り込んだ後に入る品目（name・code・unit・price・category・lotSize・prevMonth・axisA・axisB） */
+export type PreviewRow = { name: string } & Record<string, unknown>
+
+const props = withDefaults(defineProps<{
   // 取り込んだ後に入る品目そのもの。
   // 元がCSVかPDFかをここへ持ち込まない ── 経路ごとに読み方が枝分かれすると、
   // 「取り込んだ後どう見えるか」の答えが経路ごとに変わってしまう。
-  rows:   { type: Array,  required: true },   // [{ name, code, unit, price, category, lotSize, prevMonth, axisA, axisB }]
-  total:  { type: Number, default: null },    // 全件数（rows は先頭だけでよい）
-  fields: { type: Array,  required: true },   // [{ key, label }] 画面に出る項目
-  mode:   { type: String, default: 'build' }, // 'build' | 'stay'
-  filled: { type: String, default: null },    // 直前に決めた項目
-  title:  { type: String, default: '' },
+  rows: readonly PreviewRow[]
+  total?: number | null                          // 全件数（rows は先頭だけでよい）
+  fields: readonly { key: string, label: string }[]   // 画面に出る項目
+  mode?: 'build' | 'stay'
+  filled?: string | null                         // 直前に決めた項目
+  title?: string
+}>(), {
+  total: null,
+  mode: 'build',
+  filled: null,
+  title: '',
 })
-const emit = defineEmits(['close', 'stay'])
+const emit = defineEmits<{
+  close: []
+  stay: []
+}>()
 // 戻る・Escape で閉じる（モーダルの層）
 useEscapeKey(() => emit('close'))
 
 const reduced = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
-const has = (k) => props.fields.some(f => f.key === k) && props.rows.some(r => r[k] !== undefined && r[k] !== '')
+const has = (k: string): boolean => props.fields.some(f => f.key === k) && props.rows.some(r => r[k] !== undefined && r[k] !== '')
 const totalCount = computed(() => props.total ?? props.rows.length)
 
 // 並び替え。既定は「取込順」＝ファイルの並びのまま。直前まで見ていたファイルと
 // 1行目が違うと、合っているかを確かめようがない。並べ替えは確かめ終わってから選ぶもの。
-const sortMode = ref('file')
+const sortMode = ref<string>('file')
 const sortTabs = computed(() => {
   const t = [{ k: 'file', label: '取込順' }]
   if (has('category')) t.push({ k: 'category', label: '分類' })
@@ -55,17 +66,17 @@ const shown = computed(() => {
 
 // ── 組み上がり ──────────────────────────────────────────────
 // 伏せてある部品を、上から順に嵌めていく。ここに出ている項目だけを見せる。
-const revealed = ref(null)      // Set | null（null = 全部出す）
+const revealed = ref<Set<string> | null>(null)   // null = 全部出す
 const sticky   = ref(props.mode === 'stay')
-const timers   = []
+const timers: ReturnType<typeof setTimeout>[] = []
 const clearAll = () => { for (const t of timers) clearTimeout(t); timers.length = 0 }
 
-const visible = (key) => revealed.value === null || revealed.value.has(key)
-const asmClass = (key) => (revealed.value !== null && revealed.value.has(key) && !reduced() ? 'asm' : '')
+const visible = (key: string): boolean => revealed.value === null || revealed.value.has(key)
+const asmClass = (key: string): string => (revealed.value !== null && revealed.value.has(key) && !reduced() ? 'asm' : '')
 
 const cols = computed(() => props.fields.filter(f => has(f.key) && f.key !== 'name').map(f => f.key))
 
-function run() {
+function run(): void {
   clearAll()
   if (sticky.value) { revealed.value = null; return }
   if (reduced()) {
@@ -90,7 +101,7 @@ function run() {
 }
 
 /** 触ったら止めて居座る */
-function onTouch() {
+function onTouch(): void {
   if (sticky.value) return
   clearAll()
   sticky.value = true
