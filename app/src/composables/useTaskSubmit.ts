@@ -1,0 +1,133 @@
+// 業務を追加の「追加・保存」と、直すときの消す・お休み。画面は TaskAddSheet.vue（REF-001 で分けた）
+import { ref, computed, type ComputedRef } from 'vue'
+import { askConfirm } from './askConfirm.js'
+import { addTask, findSameTask, editTask, setTaskNote, setTaskAssign, updateProgress, removeTask, canEditTask } from './useTasks.js'
+import { saveChecklist, setChecklistPaused, removeChecklist, CL_NAME_MAX } from './useChecklists.js'
+import { isAdmin } from './useAuth.js'
+import { isRecord } from './configShape'
+import type { TaskForm, ChecklistLike, TaskLike } from './taskFormState'
+
+export interface Added { kind: string; name: string; edited?: boolean; removed?: boolean }
+
+interface Options {
+  f: TaskForm
+  today: string
+  kind: ComputedRef<{ k: string; label: string }>
+  whoName: ComputedRef<string>
+  hasStaff: ComputedRef<boolean>
+  repeatOk: ComputedRef<boolean>
+  repeatDays: ComputedRef<string | null>
+  editOf: ChecklistLike | null
+  editEvent: TaskLike | null
+  editTaskOf: TaskLike | null
+  evEditable: boolean
+  added: (a: Added) => void
+  close: () => void
+}
+
+const msgOf = (e: unknown, fallback: string): string => (isRecord(e) && typeof e.message === 'string' && e.message) || fallback
+
+export function useTaskSubmit(o: Options) {
+  const { f } = o
+  const err = ref(''), busy = ref(false)
+  const canSubmit = computed(() => !!f.name.value.trim() && !busy.value && o.evEditable && (!o.editTaskOf || canEditTask(o.editTaskOf))
+    && (f.isEventMode.value || f.repeat.value === 'none' || o.repeatOk.value))
+  function assignTask() {
+    const v = f.who.value
+    return v.startsWith('p:') ? { mode: 'person', id: v.slice(2), name: o.whoName.value } : { mode: o.hasStaff.value ? 'all' : 'anyone' }
+  }
+  function assignChecklist() {
+    const v = f.who.value
+    return v.startsWith('p:') ? { assign: 'person', assigneeId: v.slice(2), assigneeName: o.whoName.value } : { assign: 'anyone', assigneeId: null, assigneeName: null }
+  }
+  const endOf = () => (f.time.value && f.endTime.value > f.time.value ? f.endTime.value : null)
+
+  async function submit(): Promise<void> {
+    if (!canSubmit.value) { if (!f.name.value.trim()) err.value = '名前を入れてください'; return }
+    err.value = ''
+    const text = f.name.value.trim()
+    const k = o.kind.value.k
+    const visibility = f.adminsOnly.value ? 'admins' : null
+    busy.value = true
+    try {
+      if (o.editTaskOf) { saveTaskEdit(o.editTaskOf, text); o.added({ kind: k, name: text, edited: true }); o.close(); return }
+      if (k === 'event') {
+        const fields = { text, date: f.day.value || o.today, dueTime: f.time.value || null, endTime: endOf(), category: 'event' }
+        const until = f.deadline.value && f.deadline.value > fields.date ? f.deadline.value : null   // 終わりの日（期間）
+        const ev = o.editEvent
+        if (ev) {
+          if (!editTask(ev.id, fields)) throw new Error('直せませんでした')
+          if ((ev.note || '') !== f.note.value.trim()) setTaskNote(ev.id, f.note.value)
+          if ((ev.deadline || null) !== until) updateProgress(ev.id, { deadline: until })
+        } else if (!addTask(fields.date, text, null, fields.dueTime, { note: f.note.value, endTime: fields.endTime, category: fields.category, deadline: until })) throw new Error('足せませんでした')
+        o.added({ kind: k, name: text, edited: !!ev })
+        o.close()
+        return
+      }
+      if (o.editOf || k === 'repeat' || ((k === 'today' || k === 'plan') && f.items.value.length)) {
+        await saveChecklist({
+          ...(o.editOf ? { id: o.editOf.id } : {}),
+          name: text.slice(0, CL_NAME_MAX), items: f.items.value,
+          repeat: k === 'repeat' ? f.repeat.value : 'none',
+          repeatDays: k === 'repeat' ? o.repeatDays.value : null,
+          startDate: f.day.value || undefined,   // 繰り返しも選んだ日付から（今日以前なら今日から）
+          dueTimes: k === 'repeat' ? f.times.value : f.time.value ? [f.time.value] : [],
+          ...assignChecklist(),
+        })
+      } else {
+        // 同じ日に同じものがすでにあれば訊く（2人が同時に同じものを足すのを防ぐ・SYNC-1）
+        const same = findSameTask(k === 'someday' ? '' : k === 'progress' ? (f.day.value || o.today) : f.day.value, text)
+        if (same && !await askConfirm({ title: `「${text}」はもうあります`, body: same.createdBy ? `${same.createdBy}さんが足しています。` : '', ok: 'それでも足す', cancel: 'やめる' })) return
+        const steps = f.items.value.map(x => ({ text: x.text }))
+        const ok = k === 'someday'
+          ? addTask('', text, assignTask(), null, { visibility, note: f.note.value, steps })
+          : k === 'progress'
+            ? addTask(f.day.value || o.today, text, assignTask(), null, { visibility, progress: 'doing', deadline: f.deadline.value || null, note: f.note.value, steps })
+            : addTask(f.day.value, text, assignTask(), f.time.value || null, { visibility, note: f.note.value, endTime: endOf() })
+        if (!ok) throw new Error('足せませんでした')
+      }
+      o.added({ kind: k, name: text, edited: !!o.editOf })
+      o.close()
+    } catch (e) {
+      err.value = msgOf(e, '保存できませんでした')
+    } finally {
+      busy.value = false
+    }
+  }
+
+  // 登録したやることを直す: 文・日付・時刻・担当・見せる人・メモ・期限（期限を付けると進行中・＋で足すときと同じ）
+  function saveTaskEdit(x: TaskLike, text: string): void {
+    const d = f.isProg.value && !f.day.value ? o.today : f.day.value   // 期限（未定を含む）だけなら今日から（＋と同じ）
+    const ok = editTask(x.id, {
+      text, date: d, dueTime: d ? (f.time.value || null) : null, endTime: d ? endOf() : null,
+      ...(isAdmin.value ? { visibility: f.adminsOnly.value ? 'admins' : null } : {}),
+    })
+    if (!ok) throw new Error('直せませんでした')
+    const was = x.assign === 'person' ? `p:${x.assigneeId}` : 'all'
+    if (f.who.value !== was) setTaskAssign(x.id, assignTask())
+    if ((x.note || '') !== f.note.value.trim()) setTaskNote(x.id, f.note.value)
+    if ((x.deadline || '') !== f.deadline.value || (f.isProg.value && !x.progress)) {
+      updateProgress(x.id, { deadline: f.deadline.value || null, ...(f.isProg.value && !x.progress ? { progress: 'doing' } : {}) })
+    }
+  }
+  // イベントを消す
+  async function removeEvent(): Promise<void> {
+    const ev = o.editEvent
+    if (!ev || !await askConfirm({ title: `「${ev.text}」を消しますか？`, ok: '消す', danger: true })) return
+    if (removeTask(ev.id)) { o.added({ kind: 'event', name: ev.text, removed: true }); o.close() }
+  }
+  // 定期を直すときだけ: お休み・消す（直す画面にあったもの）
+  async function togglePause(): Promise<void> {
+    const cl = o.editOf
+    if (!cl) return
+    busy.value = true; err.value = ''
+    try { await setChecklistPaused(cl.id, !cl.paused); o.close() } catch (e) { err.value = msgOf(e, '保存できませんでした') } finally { busy.value = false }
+  }
+  async function removeEdit(): Promise<void> {
+    const cl = o.editOf
+    if (!cl || !await askConfirm({ title: `「${cl.name}」を消しますか？`, body: '今までの記録も見られなくなります。使わない時期だけなら「お休み」にしてください。', ok: '消す', danger: true })) return
+    busy.value = true; err.value = ''
+    try { await removeChecklist(cl.id); o.close() } catch (e) { err.value = msgOf(e, '消せませんでした') } finally { busy.value = false }
+  }
+  return { err, busy, canSubmit, submit, removeEvent, togglePause, removeEdit }
+}
