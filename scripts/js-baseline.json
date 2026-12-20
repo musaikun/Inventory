@@ -41,7 +41,6 @@
   "app/src/components/ItemFormModal.vue",
   "app/src/components/ItemHistoryModal.vue",
   "app/src/components/ItemImageViewer.vue",
-  "app/src/components/ItemImportPreviewModal.vue",
   "app/src/components/ItemSearchBar.vue",
   "app/src/components/ItemStockSheet.vue",
   "app/src/components/JournalMonth.vue",

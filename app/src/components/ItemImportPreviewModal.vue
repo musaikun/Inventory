@@ -1,4 +1,4 @@
-<script setup>
+<script setup lang="ts">
 /**
  * 品目マスタ取込の確認画面（IMPORT-001）。
  *
@@ -13,31 +13,44 @@ import {
 } from '../composables/useConfig.js'
 import { useEscapeKey } from '../composables/useEscapeKey.js'
 import { FREE_ITEM_LIMIT, limitsEnforced } from '../utils/planLimits.js'
-import { useItemImportPreview } from '../composables/useItemImportPreview.js'
+import { useItemImportPreview, type ItemImportResult } from '../composables/useItemImportPreview.js'
 import LoadingSpinner from './LoadingSpinner.vue'
 import ItemImportFileWarnings from './ItemImportFileWarnings.vue'
 import ItemImportPackHints from './ItemImportPackHints.vue'
 
-const props = defineProps({
+const props = withDefaults(defineProps<{
   // origin: 'csv'（推奨フォーマット）| 'mapped'（列指定）| 'pdf'（PDF/Excelから変換済み）
-  origin:   { type: String, default: 'csv' },
-  csvText:  { type: String, required: true },
-  mapping:  { type: Object, default: null },
-  filename: { type: String, default: '' },
+  origin?: string
+  csvText: string
+  mapping?: object | null
+  filename?: string
   // 列指定取込で「1行目は見出し／データ」のどちらを選んだか。
   // マッピング画面 → 確認画面 → 確定処理まで同じ値を運ぶ（画面の説明と結果を一致させる）。
-  hasHeader: { type: Boolean, default: true },
+  hasHeader?: boolean
   // 表がファイルの途中から始まるファイル用。hasHeader より優先する。
-  headerRow:   { type: Number, default: null },
-  headerNamed: { type: Boolean, default: null },
+  headerRow?: number | null
+  headerNamed?: boolean | null
   // 取込のあと「この読み方を保存」でレシピにする材料（列指定経路から渡る）
-  recipeShape:   { type: Object, default: null },
-  matchedRecipe: { type: Object, default: null },
+  recipeShape?: object | null
+  matchedRecipe?: object | null
+}>(), {
+  origin: 'csv',
+  mapping: null,
+  filename: '',
+  hasHeader: true,
+  headerRow: null,
+  headerNamed: null,
+  recipeShape: null,
+  matchedRecipe: null,
 })
-const emit = defineEmits(['imported', 'close', 'mapColumns'])
+const emit = defineEmits<{
+  imported: [res: ItemImportResult]
+  close: []
+  mapColumns: [payload: { csvText: string, filename: string }]
+}>()
 
 // 衝突の種類ごとに文言を変える（「既存を守る」と「先頭行を守る」は別の話なので混ぜない）
-const CONFLICT_KIND_LABEL = {
+const CONFLICT_KIND_LABEL: Record<string, string> = {
   existing: '既存の別名',
   item:     '既存の品目名',
   file:     'ファイル内で重複',
@@ -198,7 +211,7 @@ useEscapeKey(requestClose)
 
         <!-- 分類コード（カテゴリ単位なので品目の差分には出ない） -->
         <div v-if="categoryCodeChanges.length" class="detail-block">
-          <div class="detail-head">分類コードの変更（{{ summary.categoryCodeChanges.length }}件）</div>
+          <div class="detail-head">分類コードの変更（{{ summary?.categoryCodeChanges.length }}件）</div>
           <div class="diff-list">
             <div v-for="(c, i) in categoryCodeChanges" :key="i" class="diff-row">
               <span class="diff-field">{{ c.category }}</span>
@@ -223,13 +236,13 @@ useEscapeKey(requestClose)
         </div>
 
         <!-- このアプリの品目リスト（非表示の列あり）から: 非表示を置き直す（2026-10-17） -->
-        <p v-if="summary.hiddenChanges && (summary.hiddenChanges.hide || summary.hiddenChanges.unhide)" class="policy-note">
-          「非表示」の列のとおりに、<template v-if="summary.hiddenChanges.hide"><b>{{ summary.hiddenChanges.hide }}品目を非表示</b></template><template v-if="summary.hiddenChanges.hide && summary.hiddenChanges.unhide">・</template><template v-if="summary.hiddenChanges.unhide"><b>{{ summary.hiddenChanges.unhide }}品目を表示</b></template>にします。
+        <p v-if="summary?.hiddenChanges && (summary?.hiddenChanges.hide || summary?.hiddenChanges.unhide)" class="policy-note">
+          「非表示」の列のとおりに、<template v-if="summary?.hiddenChanges.hide"><b>{{ summary?.hiddenChanges.hide }}品目を非表示</b></template><template v-if="summary?.hiddenChanges.hide && summary?.hiddenChanges.unhide">・</template><template v-if="summary?.hiddenChanges.unhide"><b>{{ summary?.hiddenChanges.unhide }}品目を表示</b></template>にします。
         </p>
 
         <!-- 発注点をどう扱うか。実装（列の有無で決まる）と同じ文言にする -->
         <p class="policy-note">
-          <template v-if="summary.reorderPointsFromFile">
+          <template v-if="summary?.reorderPointsFromFile">
             このファイルには<b>発注点の列</b>があります。値のある行は更新し、
             <b>空欄の行は発注点を解除します</b>（{{ reorderCleared.length }}件が解除対象）。
           </template>

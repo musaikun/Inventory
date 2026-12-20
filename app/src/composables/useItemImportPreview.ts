@@ -32,11 +32,18 @@ export interface FailRow { line: number, what: string, reason: string }
 /** 取り込めなかった欄 */
 export interface ErrorRow { line: number, columnLabel: string, name: string, reason: string }
 
+/** 取り込んだ結果（件数と取込の方法） */
+export type ItemImportResult = ReturnType<ReturnType<typeof useConfig>['applyImportPlan']>
+
 export interface ItemImportPreviewHooks {
-  onImported: (res: ReturnType<ReturnType<typeof useConfig>['applyImportPlan']>) => void
+  onImported: (res: ItemImportResult) => void
   onClose: () => void
   onMapColumns: (p: { csvText: string, filename: string }) => void
 }
+
+/** 画面に出す件数 */
+export type ImportCounts = Record<
+  'added' | 'updated' | 'unchanged' | 'removed' | 'truncated' | 'skipped' | 'errors' | 'unreadable' | 'total', number>
 
 export const LIST_CAP = 20   // 長いリストは先頭だけ出し、残りは件数で示す
 export const cap = <T>(list: readonly T[] | null | undefined): T[] => (list ?? []).slice(0, LIST_CAP)
@@ -161,7 +168,16 @@ export function useItemImportPreview(props: ItemImportPreviewProps, hooks: ItemI
     hooks.onMapColumns({ csvText: props.csvText, filename: props.filename })
   }
 
-  const counts = computed(() => (summary.value ? summaryCounts(summary.value) : null))
+  const counts = computed((): ImportCounts | null => {
+    if (!summary.value) return null
+    const c = summaryCounts(summary.value)
+    const n = (k: keyof ImportCounts): number => c[k] ?? 0
+    return {
+      added: n('added'), updated: n('updated'), unchanged: n('unchanged'), removed: n('removed'),
+      truncated: n('truncated'), skipped: n('skipped'), errors: n('errors'), unreadable: n('unreadable'),
+      total: n('total'),
+    }
+  })
 
   const updatedSample   = computed(() => cap(summary.value?.updated))
   const removedSample   = computed(() => cap(summary.value?.removed))
