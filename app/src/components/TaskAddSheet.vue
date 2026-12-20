@@ -12,15 +12,18 @@ import { useEscapeKey, useLayerWhile } from '../composables/useEscapeKey.js'
 import { askConfirm } from '../composables/askConfirm.js'
 import LineIcon from './LineIcon.vue'
 import TimeGrid from './TimeGrid.vue'
-import { useHorizontalSwipe } from '../composables/useSwipe.js'
-import { ref, computed, onUnmounted } from 'vue'
-import { addTask, findSameTask, editTask, setTaskNote, setTaskAssign, updateProgress, removeTask, canEditTask, canRemoveTask, TASK_TEXT_MAX, TASK_NOTE_MAX } from '../composables/useTasks.js'
-import { saveChecklist, setChecklistPaused, removeChecklist, newItemId, CL_NAME_MAX, CL_ITEM_MAX, CL_ITEMS_MAX, CL_TIMES_MAX } from '../composables/useChecklists.js'
+import { computed, ref, onUnmounted } from 'vue'
+import { canEditTask, canRemoveTask, TASK_TEXT_MAX, TASK_NOTE_MAX } from '../composables/useTasks.js'
+import { newItemId, CL_ITEM_MAX, CL_ITEMS_MAX, CL_TIMES_MAX } from '../composables/useChecklists.js'
 import { checklistTemplates } from '../composables/useTemplates.js'
 import { staffNames, isAdmin } from '../composables/useAuth.js'
 import { isMeId } from '../composables/useDeviceId.js'
 import { localDateKey } from '../utils/localDate.js'
 import { useListDragReorder } from '../composables/useListDragReorder.js'
+import { createTaskForm, setItems, formKey, draftOf } from '../composables/taskFormState'
+import { useTaskCalendar } from '../composables/useTaskCalendar'
+import { useTaskRepeat, WEEK } from '../composables/useTaskRepeat'
+import { useTaskSubmit } from '../composables/useTaskSubmit'
 
 const props = defineProps({
   date: { type: String, default: '' },        // 既定の日（空なら今日）
@@ -37,126 +40,24 @@ const props = defineProps({
 const emit = defineEmits(['close', 'added', 'templates'])
 const editing = !!props.editOf
 // イベント（やることではない出来事。過去の日にも入れられる・済みの印なし・User決定 2026-11-11）
-const isEventMode = ref(props.startKind === 'event' || !!props.editEvent)
 const evEditable = !props.editEvent || canEditTask(props.editEvent)
 const taskEdit = !!props.editTaskOf
 
-const WEEK = ['日', '月', '火', '水', '木', '金', '土']
 const today = localDateKey()
 const _md = k => { const d = new Date(k + 'T00:00:00'); return `${d.getMonth() + 1}/${d.getDate()}（${WEEK[d.getDay()]}）` }
 const _dayLabel = k => (k === today ? '今日' : k === localDateKey(new Date(Date.now() + 86400_000)) ? '明日' : _md(k))
 
-const name = ref(''), note = ref('')
-const day = ref(props.date && (props.date >= today || isEventMode.value) ? props.date : today)
-const time = ref(''), endTime = ref('')
-const times = ref([])                        // 定期の時刻（いくつでも＝1日に何回も）
-const deadline = ref('')
-const tbd = ref(false)                       // 締め切り未定（いつ終わるか分からない進行中）
-const isProg = computed(() => !!deadline.value || tbd.value)
-const repeat = ref('none'), weekdays = ref([]), monthDays = ref([])
-const who = ref('all')
-const items = ref([]), itemsName = ref('')   // 付けたチェック表の項目と名前
-const adminsOnly = ref(false)
-const open = ref('')                         // 開いている行
-const err = ref(''), busy = ref(false)
-
 const people = computed(() => staffNames.value)
 const hasStaff = computed(() => people.value.some(p => !p.owner))
-function _defaultWho() {
-  if (!hasStaff.value) return 'all'
-  const me = people.value.find(p => isMeId(p.id))
-  return me ? `p:${me.id}` : 'all'
-}
-who.value = _defaultWho()
-if (props.presetTime) {
-  time.value = props.presetTime
-  const [h, m] = props.presetTime.split(':').map(Number)
-  const e = h * 60 + m + 30
-  if (e < 24 * 60) endTime.value = `${String(Math.floor(e / 60)).padStart(2, '0')}:${String(e % 60).padStart(2, '0')}`
-}
-if (props.presetWho && (props.presetWho === 'all' || people.value.some(p => `p:${p.id}` === props.presetWho))) who.value = props.presetWho
-if (props.startKind === 'someday') day.value = ''
-if (props.startKind === 'progress') open.value = 'deadline'
-
-function _setItems(src, label) {
-  items.value = (src ?? []).map(x => ({ id: newItemId(), text: x.text }))
-  itemsName.value = items.value.length ? label : ''
-}
-if (props.checklist) _setItems(props.checklist.data?.items, props.checklist.name)
-// ★ お気に入りから: 中身を入れる（日付は今の既定のまま）
-if (props.template) {
-  const t = props.template, d = t.data ?? {}
-  name.value = t.name
-  note.value = d.note ?? ''
-  time.value = d.dueTime ?? d.dueTimes?.[0] ?? ''
-  if (d.items?.length) _setItems(d.items, t.name)
-  if (d.repeat && d.repeat !== 'none') {
-    repeat.value = d.repeat
-    if (d.repeat === 'weekly') weekdays.value = String(d.repeatDays ?? '').split(',').filter(Boolean).map(Number)
-    if (d.repeat === 'monthly') monthDays.value = String(d.repeatDays ?? '').split(',').filter(Boolean)
-  } else if (t.kind === 'routine') repeat.value = 'daily'
-  if (t.kind === 'someday') day.value = ''
-  if (t.kind === 'progress') open.value = 'deadline'
-  if (d.assign?.mode === 'person' && people.value.some(p => p.id === d.assign.id)) who.value = `p:${d.assign.id}`
-  else if (d.assign) who.value = 'all'
-}
-
-// 定期を直す: 今の中身を入れる
-if (props.editOf) {
-  const cl = props.editOf
-  name.value = cl.name
-  items.value = (cl.items ?? []).map(x => ({ id: x.id || newItemId(), text: x.text }))
-  itemsName.value = ''
-  repeat.value = cl.repeat || 'none'
-  if (cl.repeat === 'weekly') weekdays.value = String(cl.repeatDays ?? '').split(',').filter(Boolean).map(Number)
-  if (cl.repeat === 'monthly') monthDays.value = String(cl.repeatDays ?? '').split(',').filter(Boolean)
-  day.value = cl.repeat === 'none' ? (cl.startDate || today) : (cl.startDate > today ? cl.startDate : today)
-  const ts = (cl.dueTimes ?? []).filter(Boolean)
-  if (repeat.value === 'none') time.value = ts[0] || ''; else times.value = [...ts]
-  who.value = cl.assign === 'person' && people.value.some(p => p.id === cl.assigneeId) ? `p:${cl.assigneeId}` : 'all'
-}
-if (props.editEvent) {
-  const e = props.editEvent
-  name.value = e.text; note.value = e.note || ''; day.value = e.date || today
-  time.value = e.dueTime || ''; endTime.value = e.endTime || ''; deadline.value = e.deadline && e.deadline > e.date ? e.deadline : ''
-}
-if (props.editTaskOf) {
-  const x = props.editTaskOf
-  name.value = x.text; note.value = x.note || ''; day.value = x.date ?? ''
-  time.value = x.dueTime || ''; endTime.value = x.endTime || ''; deadline.value = x.deadline || ''
-  tbd.value = !!x.progress && !x.deadline
-  who.value = x.assign === 'person' && people.value.some(p => p.id === x.assigneeId) ? `p:${x.assigneeId}` : 'all'
-  adminsOnly.value = x.visibility === 'admins'
-}
-if (repeat.value !== 'none' && !times.value.length) {
-  const ts = props.template?.data?.dueTimes
-  times.value = ts?.length ? [...ts] : time.value ? [time.value] : []
-}
+// 中身と、開いたときに入れる値（お気に入り・直す・預けた中身）は taskFormState.ts
+const { f, snap: _snap } = createTaskForm(props, people, hasStaff, isMeId, today)
+const { isEventMode, name, note, day, time, endTime, times, deadline, tbd, isProg, repeat, weekdays, monthDays, who, items, itemsName, adminsOnly, open } = f
 
 // ── 閉じる前の確認（入力中なら。外を触っただけで消えないように・User 2026-11-08）──
-// 開いたときの中身を控えて、変わっていれば確かめる。担当は後から既定が入ることがあるので見ない
-const _form = () => JSON.stringify([isEventMode.value, name.value.trim(), note.value.trim(), day.value, time.value, endTime.value, times.value, deadline.value, tbd.value,
-  repeat.value, weekdays.value, monthDays.value, items.value.map(x => x.text), adminsOnly.value])
-const _snap = _form()
-// チェック表を作りに行って戻ってきたとき: 打っていた中身を入れ直す（付けたチェック表は新しく選んだもの・User 2026-11-10）
-if (props.draft) {
-  const d = props.draft
-  name.value = d.name ?? ''; note.value = d.note ?? ''
-  day.value = d.day ?? day.value; time.value = d.time ?? ''; endTime.value = d.endTime ?? ''; deadline.value = d.deadline ?? ''; tbd.value = !!d.tbd
-  repeat.value = d.repeat ?? 'none'; weekdays.value = [...(d.weekdays ?? [])]; monthDays.value = [...(d.monthDays ?? [])]; times.value = [...(d.times ?? [])]
-  if (d.who && (d.who === 'all' || people.value.some(p => `p:${p.id}` === d.who))) who.value = d.who
-  adminsOnly.value = !!d.adminsOnly
-  // 新しく選ばずに戻ったら、前に付けていたチェック表のまま
-  if (!props.checklist && d.items?.length) { items.value = d.items.map(x => ({ ...x })); itemsName.value = d.itemsName ?? '' }
-}
 /** チェック表の編集へ（打った中身を親に預ける） */
-function toTemplates() {
-  emit('templates', { name: name.value, note: note.value, day: day.value, time: time.value, endTime: endTime.value, deadline: deadline.value, tbd: tbd.value,
-    repeat: repeat.value, weekdays: [...weekdays.value], monthDays: [...monthDays.value], times: [...times.value], who: who.value, adminsOnly: adminsOnly.value,
-    items: items.value.map(x => ({ ...x })), itemsName: itemsName.value })
-}
+function toTemplates() { emit('templates', draftOf(f)) }
 async function tryClose() {
-  if (_form() !== _snap && !await askConfirm({ title: '入力中の業務を捨てて閉じますか？', ok: '捨てて閉じる', cancel: '続ける', danger: true })) return
+  if (formKey(f) !== _snap && !await askConfirm({ title: '入力中の業務を捨てて閉じますか？', ok: '捨てて閉じる', cancel: '続ける', danger: true })) return
   emit('close')
 }
 
@@ -187,41 +88,10 @@ function setMode(ev) {
 }
 
 // ── 月のカレンダー（日付・締め切り）──
-const calYm = ref({ y: 0, m: 0 })
-function openCal(id) {
-  const base = (id === 'deadline' ? deadline.value || day.value : day.value) || today
-  const d = new Date(base + 'T00:00:00')
-  calYm.value = { y: d.getFullYear(), m: d.getMonth() }
-}
-// カレンダーは左右に払っても月が変わる（User決定 2026-11-07）
-const calSwipe = useHorizontalSwipe({ onLeft: () => stepCal(1), onRight: () => stepCal(-1), threshold: 40 })
+const { calYm, openCal, stepCal, calSwipe, calCells, pickDay } = useTaskCalendar(f, today)
 // 時刻は端末の時計を重ねず、このモーダルの中で 始まり／終わり を押して選ぶ（User決定 2026-11-07）
 const timeEnd = ref('start')   // 'start' | 'end'
 function onStartPicked() { if (endTime.value && endTime.value <= time.value) endTime.value = ''; timeEnd.value = 'end' }
-function stepCal(n) { const d = new Date(calYm.value.y, calYm.value.m + n, 1); calYm.value = { y: d.getFullYear(), m: d.getMonth() } }
-const calCells = computed(() => {
-  const { y, m } = calYm.value
-  const first = new Date(y, m, 1).getDay(), last = new Date(y, m + 1, 0).getDate()
-  const sel = open.value === 'deadline' ? deadline.value : day.value
-  const min = open.value === 'deadline' ? (day.value || today) : isEventMode.value ? '' : today
-  const out = []
-  for (let i = 0; i < first; i++) out.push({ key: `b${i}` })
-  for (let d = 1; d <= last; d++) {
-    const k = localDateKey(new Date(y, m, d))
-    out.push({ key: k, d, on: k === sel, today: k === today, off: k < min || (open.value === 'deadline' && k === min) })
-  }
-  return out
-})
-function pickDay(c) {
-  if (c.off) return
-  if (open.value === 'deadline') { deadline.value = c.key; tbd.value = false }
-  else {
-    day.value = c.key
-    if (deadline.value && deadline.value <= c.key) deadline.value = ''
-    if (repeat.value === 'weekly' && !weekdays.value.length) weekdays.value = [new Date(c.key + 'T00:00:00').getDay()]
-  }
-  open.value = ''
-}
 function toggleRow(id) {
   open.value = open.value === id ? '' : id
   if (id === 'day' || id === 'deadline') openCal(id)
@@ -233,35 +103,8 @@ function setTbd() { deadline.value = ''; tbd.value = true; open.value = '' }
 // 進行中のものを直すときは「外す」を出さない（進行中のやめ方は、経過の画面の「済み」）
 const canClearDeadline = computed(() => isProg.value && !(taskEdit && props.editTaskOf?.progress))
 
-// ── 繰り返し ──
-function setRepeat(r) {
-  const was = repeat.value
-  if (was === 'none' && r !== 'none') { times.value = time.value ? [time.value] : []; endTime.value = '' }
-  if (was !== 'none' && r === 'none') { time.value = times.value[0] || ''; endTime.value = '' }
-  repeat.value = r
-  if (r !== 'none') { deadline.value = ''; tbd.value = false }
-  const d = new Date((day.value || today) + 'T00:00:00')
-  if (r === 'weekly' && !weekdays.value.length) weekdays.value = [d.getDay()]
-  if (r === 'monthly' && !monthDays.value.length) monthDays.value = [String(d.getDate())]
-}
-function toggleWeekday(w) { weekdays.value = weekdays.value.includes(w) ? weekdays.value.filter(x => x !== w) : [...weekdays.value, w].sort() }
-const _mdSort = a => [...new Set(a)].sort((x, y) => (x === 'L' ? 99 : Number(x)) - (y === 'L' ? 99 : Number(y)))
-function toggleMonthDay(v) { monthDays.value = monthDays.value.includes(v) ? monthDays.value.filter(x => x !== v) : _mdSort([...monthDays.value, v]) }
-const repeatDays = computed(() => (repeat.value === 'weekly' ? weekdays.value.join(',') : repeat.value === 'monthly' ? monthDays.value.join(',') : null))
-const repeatOk = computed(() => repeat.value === 'daily' || (repeat.value === 'weekly' && weekdays.value.length) || (repeat.value === 'monthly' && monthDays.value.length))
-const repeatLabel = computed(() => {
-  if (repeat.value === 'daily') return '毎日'
-  if (repeat.value === 'weekly') return weekdays.value.length ? `毎週 ${weekdays.value.map(d => WEEK[d]).join('・')}` : '毎週'
-  if (repeat.value === 'monthly') return monthDays.value.length ? `毎月 ${monthDays.value.map(d => (d === 'L' ? '月末' : `${d}日`)).join('・')}` : '毎月'
-  return 'しない'
-})
-
-// 定期の時刻: 選ぶたびに足す（✕で外す）
-function addTime(v) {
-  if (!/^\d{2}:\d{2}$/.test(v) || times.value.includes(v) || times.value.length >= CL_TIMES_MAX) { time.value = ''; return }
-  times.value = [...times.value, v].sort(); time.value = ''
-}
-function removeTime(v) { times.value = times.value.filter(x => x !== v) }
+// ── 繰り返し・定期の時刻 ──
+const { setRepeat, toggleWeekday, toggleMonthDay, repeatDays, repeatOk, repeatLabel, addTime, removeTime } = useTaskRepeat(f, today)
 // 項目: その場で書き直す・消す・足す（空にすると消える）
 const itemDraft = ref('')
 function addItemText() {
@@ -308,102 +151,14 @@ const itemDrag = useListDragReorder({
 })
 function onItemDown(e) { if (e.target.closest?.('.ta-handle')) itemDrag.onDown(e) }
 onUnmounted(() => itemDrag.cleanup())
-function pickList(t) { if (t) _setItems(t.data?.items, t.name); else _setItems([], ''); open.value = '' }
+function pickList(t) { if (t) setItems(f, t.data?.items, t.name); else setItems(f, [], ''); open.value = '' }
 
-// ── 足す ──
-const canSubmit = computed(() => !!name.value.trim() && !busy.value && evEditable && (!taskEdit || canEditTask(props.editTaskOf)) && (isEventMode.value || repeat.value === 'none' || repeatOk.value))
-function _assignTask() {
-  const v = who.value
-  return v.startsWith('p:') ? { mode: 'person', id: v.slice(2), name: whoName.value } : { mode: hasStaff.value ? 'all' : 'anyone' }
-}
-function _assignChecklist() {
-  const v = who.value
-  return v.startsWith('p:') ? { assign: 'person', assigneeId: v.slice(2), assigneeName: whoName.value } : { assign: 'anyone', assigneeId: null, assigneeName: null }
-}
-async function submit() {
-  if (!canSubmit.value) { if (!name.value.trim()) err.value = '名前を入れてください'; return }
-  err.value = ''
-  const text = name.value.trim()
-  const k = kind.value.k
-  const visibility = adminsOnly.value ? 'admins' : null
-  busy.value = true
-  try {
-    if (taskEdit) { _saveTaskEdit(text); emit('added', { kind: k, name: text, edited: true }); emit('close'); return }
-    if (k === 'event') {
-      const fields = { text, date: day.value || today, dueTime: time.value || null, endTime: time.value && endTime.value > time.value ? endTime.value : null, category: 'event' }
-      const until = deadline.value && deadline.value > fields.date ? deadline.value : null   // 終わりの日（期間）
-      if (props.editEvent) {
-        if (!editTask(props.editEvent.id, fields)) throw new Error('直せませんでした')
-        if ((props.editEvent.note || '') !== note.value.trim()) setTaskNote(props.editEvent.id, note.value)
-        if ((props.editEvent.deadline || null) !== until) updateProgress(props.editEvent.id, { deadline: until })
-      } else if (!addTask(fields.date, text, null, fields.dueTime, { note: note.value, endTime: fields.endTime, category: fields.category, deadline: until })) throw new Error('足せませんでした')
-      emit('added', { kind: k, name: text, edited: !!props.editEvent })
-      emit('close')
-      return
-    }
-    if (editing || k === 'repeat' || ((k === 'today' || k === 'plan') && items.value.length)) {
-      await saveChecklist({
-        ...(editing ? { id: props.editOf.id } : {}),
-        name: text.slice(0, CL_NAME_MAX), items: items.value,
-        repeat: k === 'repeat' ? repeat.value : 'none',
-        repeatDays: k === 'repeat' ? repeatDays.value : null,
-        startDate: day.value || undefined,   // 繰り返しも選んだ日付から（今日以前なら今日から）
-        dueTimes: k === 'repeat' ? times.value : time.value ? [time.value] : [],
-        ..._assignChecklist(),
-      })
-    } else {
-      // 同じ日に同じものがすでにあれば訊く（2人が同時に同じものを足すのを防ぐ・SYNC-1）
-      const same = findSameTask(k === 'someday' ? '' : k === 'progress' ? (day.value || today) : day.value, text)
-      if (same && !await askConfirm({ title: `「${text}」はもうあります`, body: same.createdBy ? `${same.createdBy}さんが足しています。` : '', ok: 'それでも足す', cancel: 'やめる' })) return
-      const steps = items.value.map(x => ({ text: x.text }))
-      const ok = k === 'someday'
-        ? addTask('', text, _assignTask(), null, { visibility, note: note.value, steps })
-        : k === 'progress'
-          ? addTask(day.value || today, text, _assignTask(), null, { visibility, progress: 'doing', deadline: deadline.value || null, note: note.value, steps })
-          : addTask(day.value, text, _assignTask(), time.value || null, { visibility, note: note.value, endTime: time.value && endTime.value > time.value ? endTime.value : null })
-      if (!ok) throw new Error('足せませんでした')
-    }
-    emit('added', { kind: k, name: text, edited: editing })
-    emit('close')
-  } catch (e) {
-    err.value = e?.message || '保存できませんでした'
-  } finally {
-    busy.value = false
-  }
-}
-
-// 登録したやることを直す: 文・日付・時刻・担当・見せる人・メモ・期限（期限を付けると進行中・＋で足すときと同じ）
-function _saveTaskEdit(text) {
-  const x = props.editTaskOf
-  const d = isProg.value && !day.value ? today : day.value   // 期限（未定を含む）だけなら今日から（＋と同じ）
-  const ok = editTask(x.id, {
-    text, date: d, dueTime: d ? (time.value || null) : null, endTime: d && time.value && endTime.value > time.value ? endTime.value : null,
-    ...(isAdmin.value ? { visibility: adminsOnly.value ? 'admins' : null } : {}),
-  })
-  if (!ok) throw new Error('直せませんでした')
-  const a = _assignTask()
-  const was = x.assign === 'person' ? `p:${x.assigneeId}` : 'all'
-  if (who.value !== was) setTaskAssign(x.id, a)
-  if ((x.note || '') !== note.value.trim()) setTaskNote(x.id, note.value)
-  if ((x.deadline || '') !== deadline.value || (isProg.value && !x.progress)) {
-    updateProgress(x.id, { deadline: deadline.value || null, ...(isProg.value && !x.progress ? { progress: 'doing' } : {}) })
-  }
-}
-// イベントを消す
-async function removeEvent() {
-  if (!await askConfirm({ title: `「${props.editEvent.text}」を消しますか？`, ok: '消す', danger: true })) return
-  if (removeTask(props.editEvent.id)) { emit('added', { kind: 'event', name: props.editEvent.text, removed: true }); emit('close') }
-}
-// 定期を直すときだけ: お休み・消す（直す画面にあったもの）
-async function togglePause() {
-  busy.value = true; err.value = ''
-  try { await setChecklistPaused(props.editOf.id, !props.editOf.paused); emit('close') } catch (e) { err.value = e?.message || '保存できませんでした' } finally { busy.value = false }
-}
-async function removeEdit() {
-  if (!await askConfirm({ title: `「${props.editOf.name}」を消しますか？`, body: '今までの記録も見られなくなります。使わない時期だけなら「お休み」にしてください。', ok: '消す', danger: true })) return
-  busy.value = true; err.value = ''
-  try { await removeChecklist(props.editOf.id); emit('close') } catch (e) { err.value = e?.message || '消せませんでした' } finally { busy.value = false }
-}
+// ── 足す・直す・消す・お休み ──
+const { err, busy, canSubmit, submit, removeEvent, togglePause, removeEdit } = useTaskSubmit({
+  f, today, kind, whoName, hasStaff, repeatOk, repeatDays,
+  editOf: props.editOf, editEvent: props.editEvent, editTaskOf: props.editTaskOf, evEditable,
+  added: a => emit('added', a), close: () => emit('close'),
+})
 
 useEscapeKey(() => tryClose())
 useLayerWhile(() => open.value, () => { open.value = '' })
