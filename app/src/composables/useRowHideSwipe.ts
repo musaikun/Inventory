@@ -1,5 +1,23 @@
 import { ref, computed } from 'vue'
 
+export type Rgb = readonly [number, number, number]
+
+export interface RowHideSwipeOptions {
+  /** 操作を受け付けるか（ゲスト・読み取り専用は false） */
+  enabled?: () => boolean
+  /** 非表示が確定したとき呼ぶ（品目名） */
+  onHide?: (item: string) => void
+  /** 確定色 [r,g,b] を返す（既定は赤。表示に戻す操作では青を渡す）。null なら既定 */
+  accent?: () => Rgb | null
+}
+
+/** 行の touch イベントのうち、ここで読むところ */
+interface RowTouchEvent {
+  changedTouches: ArrayLike<{ clientX: number, clientY: number }>
+  currentTarget: EventTarget | null
+  stopPropagation?: () => void
+}
+
 /**
  * 一覧の行を左スワイプして「非表示」にする操作。
  *
@@ -12,10 +30,6 @@ import { ref, computed } from 'vue'
  * 棚卸の表（InventoryTable）と振り分けの品目一覧（AxisAssignFocus）で同じ操作にするため、
  * ここに1つだけ持つ。片方だけ手を入れて操作感がずれるのを防ぐ。
  *
- * @param {object}   opts
- * @param {Function} opts.enabled 操作を受け付けるか（ゲスト・読み取り専用は false）
- * @param {Function} opts.onHide  非表示が確定したとき呼ぶ（品目名）
- * @param {Function} opts.accent  確定色 [r,g,b] を返す（既定は赤。表示に戻す操作では青を渡す）
  */
 export const REVEAL_AT = 40   // これ以上引いたらアクションを表示
 
@@ -26,16 +40,17 @@ const FULL_RATIO = 0.5   // 行幅に対する割合（広い画面ほど深く�
 
 // アクションの色。出てきた時点（灰）から閾値（赤）へ、引いた量に比例して寄せる。
 // 「あとどれだけ引けば確定するか」を、離す前に色の濃さで読めるようにするため。
-const SWIPE_C0 = [76, 106, 114]   // #4c6a72 出た直後
-const SWIPE_C1 = [220,  38,  38]   // #dc2626 引き切って確定する状態
+const SWIPE_C0: Rgb = [76, 106, 114]   // #4c6a72 出た直後
+const SWIPE_C1: Rgb = [220,  38,  38]   // #dc2626 引き切って確定する状態
 
-export function useRowHideSwipe({ enabled = () => true, onHide, accent = () => SWIPE_C1 } = {}) {
-  const swipeItem     = ref(null)   // ドラッグ/オープン中の品目名
+export function useRowHideSwipe({ enabled = () => true, onHide, accent = () => SWIPE_C1 }: RowHideSwipeOptions = {}) {
+  const swipeItem     = ref<string | null>(null)   // ドラッグ/オープン中の品目名
   const swipeDx       = ref(0)      // 現在の移動量（<=0）
   const swipeDragging = ref(false)  // 指が触れている間（transition を切る）
   const swipeW        = ref(0)      // 触れている行の幅（全スワイプの判定に使う）
-  const hideDialogItem = ref(null)  // 確認ダイアログ対象
-  let _sx = 0, _sy = 0, _dir = null, _baseDx = 0, _suppressClick = false
+  const hideDialogItem = ref<string | null>(null)  // 確認ダイアログ対象
+  let _sx = 0, _sy = 0, _baseDx = 0, _suppressClick = false
+  let _dir: 'h' | 'v' | null = null
 
   // 全スワイプの閾値。行幅が測れない環境でも FULL_MIN で成立させる。
   const fullAt = computed(() => Math.max(FULL_MIN, Math.round(swipeW.value * FULL_RATIO)))
@@ -54,20 +69,20 @@ export function useRowHideSwipe({ enabled = () => true, onHide, accent = () => S
   const swipeActionColor = computed(() => {
     const p = swipeProgress.value
     const to = accent() || SWIPE_C1
-    const [r, g, b] = SWIPE_C0.map((v, i) => Math.round(v + (to[i] - v) * p))
+    const [r, g, b] = SWIPE_C0.map((v, i) => Math.round(v + ((to[i] ?? v) - v) * p))
     return `rgb(${r}, ${g}, ${b})`
   })
 
-  function resetSwipe() { swipeItem.value = null; swipeDx.value = 0; swipeDragging.value = false }
+  function resetSwipe(): void { swipeItem.value = null; swipeDx.value = 0; swipeDragging.value = false }
 
   /** 直前がスワイプ操作だったか。行の click ハンドラの先頭で見る */
-  function consumeClick() {
+  function consumeClick(): boolean {
     if (!_suppressClick) return false
     _suppressClick = false
     return true
   }
 
-  function onRowTouchStart(e, item) {
+  function onRowTouchStart(e: RowTouchEvent, item: string): void {
     if (!enabled()) return
     // 前の操作で立てた抑止を持ち越さない。全スワイプでは行が消えるため、touchend 後の click が
     // どこにも届かず（あるいは繰り上がってきた別の行に届いて）抑止が消費されないことがある。
@@ -75,16 +90,18 @@ export function useRowHideSwipe({ enabled = () => true, onHide, accent = () => S
     _suppressClick = false
     if (swipeItem.value && swipeItem.value !== item) resetSwipe()  // 別行に触れたら閉じる
     const t = e.changedTouches[0]
+    if (!t) return
     _sx = t.clientX; _sy = t.clientY; _dir = null
     _baseDx = (swipeItem.value === item) ? swipeDx.value : 0
-    swipeW.value = e.currentTarget?.getBoundingClientRect?.().width || 0
+    swipeW.value = e.currentTarget instanceof Element ? e.currentTarget.getBoundingClientRect().width : 0
     swipeItem.value = item
     swipeDragging.value = true
   }
 
-  function onRowTouchMove(e) {
+  function onRowTouchMove(e: RowTouchEvent): void {
     if (!swipeDragging.value) return
     const t  = e.changedTouches[0]
+    if (!t) return
     const dx = t.clientX - _sx
     const dy = t.clientY - _sy
     if (_dir === null) {
@@ -101,7 +118,7 @@ export function useRowHideSwipe({ enabled = () => true, onHide, accent = () => S
     swipeDx.value = nx
   }
 
-  function onRowTouchEnd(e) {
+  function onRowTouchEnd(e?: Pick<RowTouchEvent, 'stopPropagation'>): void {
     if (!swipeDragging.value) return
     swipeDragging.value = false
     if (_dir !== 'h') return
@@ -121,7 +138,7 @@ export function useRowHideSwipe({ enabled = () => true, onHide, accent = () => S
    * 離すだけで「全スワイプ」と判定されて確認なしに非表示になる**。
    * 取り消されたジェスチャは何も確定させず、閉じた状態へ戻す。
    */
-  function onRowTouchCancel() {
+  function onRowTouchCancel(): void {
     if (!swipeDragging.value) return
     _dir = null
     resetSwipe()
@@ -134,20 +151,20 @@ export function useRowHideSwipe({ enabled = () => true, onHide, accent = () => S
    * （持たせると「消えたはずの行」の残骸を掴んだままになりうる）。受け取られなかった場合は
    * resetSwipe() で元の位置に戻り、何も起きなかったのと同じになる。
    */
-  function _commitFullSwipeHide() {
+  function _commitFullSwipeHide(): void {
     const it = swipeItem.value
     resetSwipe()
     if (it) onHide?.(it)
   }
 
-  function openHideDialog(item) { hideDialogItem.value = item }
-  function confirmHideDialog() {
+  function openHideDialog(item: string): void { hideDialogItem.value = item }
+  function confirmHideDialog(): void {
     const it = hideDialogItem.value
     hideDialogItem.value = null
     resetSwipe()
     if (it) onHide?.(it)
   }
-  function cancelHideDialog() { hideDialogItem.value = null; resetSwipe() }  // 行は滑らかに戻る
+  function cancelHideDialog(): void { hideDialogItem.value = null; resetSwipe() }  // 行は滑らかに戻る
 
   return {
     swipeItem, swipeDx, swipeDragging, swipeFull, swipeActionW, swipeActionColor,

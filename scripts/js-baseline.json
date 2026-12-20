@@ -150,7 +150,6 @@
   "app/src/composables/useQuantityConfirm.js",
   "app/src/composables/useRoomLifecycle.js",
   "app/src/composables/useRoomNotices.js",
-  "app/src/composables/useRowHideSwipe.js",
   "app/src/composables/useSeasonBg.js",
   "app/src/composables/useSession.js",
   "app/src/composables/useSessionClock.js",
