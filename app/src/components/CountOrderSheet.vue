@@ -1,4 +1,4 @@
-<script setup>
+<script setup lang="ts">
 /**
  * 前回の棚卸の「数えた順」で並べる（User決定 2026-10-04）。振り分けの画面から開く。
  *
@@ -13,15 +13,21 @@
 import LineIcon from './LineIcon.vue'
 import { ref, reactive, computed } from 'vue'
 import { countRows, splitRows } from '../services/countOrder.js'
+import type { CountSeq } from '../services/countOrder.js'
+import type { CountPlace } from '../composables/configAxis.js'
+import type { CountPreview } from '../composables/useAxisCountOrder.js'
 
-const props = defineProps({
-  mode:     { type: String, required: true },     // 'create' | 'reorder'
-  seqs:     { type: Array,  required: true },     // countSequences の戻り値
-  date:     { type: String, default: '' },        // YYYY-MM-DD
-  axisName: { type: String, default: '' },
-  preview:  { type: Object, default: null },        // reorder: { changed: [{ group, before, after, moved }], same: [] }
-})
-const emit = defineEmits(['close', 'apply', 'switch-create'])
+const props = withDefaults(defineProps<{
+  mode: 'create' | 'reorder'
+  /** countSequences の戻り値 */
+  seqs: CountSeq[]
+  /** YYYY-MM-DD */
+  date?: string
+  axisName?: string
+  /** reorder: 変わる場所ごとの今 → 後と、変わらない場所 */
+  preview?: CountPreview | null
+}>(), { date: '', axisName: '', preview: null })
+const emit = defineEmits<{ close: [], apply: [places: CountPlace[] | null], 'switch-create': [] }>()
 
 const dateLabel = computed(() => {
   const m = /^\d{4}-(\d{2})-(\d{2})$/.exec(props.date || '')
@@ -33,19 +39,19 @@ const countedTotal = computed(() => new Set(props.seqs.flatMap(s => s.items)).si
 const built = computed(() => countRows(props.seqs))
 const fixedCuts = computed(() => new Set(built.value.personCuts))
 const cuts = ref(new Set(built.value.personCuts))
-const names = reactive({})           // 区切りの位置 → 場所の名前
-const sel = ref(null)
+const names = reactive<Record<number, string>>({})           // 区切りの位置 → 場所の名前
+const sel = ref<number | null>(null)
 
 const places = computed(() => splitRows(built.value.rows, cuts.value))
 
-function tapRow(i) { sel.value = sel.value === i ? null : i }
-function cutAt(i) { cuts.value = new Set([...cuts.value, i]); sel.value = null }
-function join(at) {
+function tapRow(i: number): void { sel.value = sel.value === i ? null : i }
+function cutAt(i: number): void { cuts.value = new Set([...cuts.value, i]); sel.value = null }
+function join(at: number): void {
   const next = new Set(cuts.value); next.delete(at); cuts.value = next
   delete names[at]
 }
 
-function apply() {
+function apply(): void {
   if (props.mode === 'reorder') { emit('apply', null); return }
   const out = places.value.map((p, n) => ({
     name: (names[p.at] || '').trim() || `場所${n + 1}`,
@@ -93,7 +99,7 @@ function apply() {
                 v-model="names[p.at]" class="co-name" type="text" maxlength="30"
                 :placeholder="`場所${n + 1}の名前（例：冷蔵庫）`" :aria-label="`場所${n + 1}の名前`"
               />
-              <span v-if="team" class="co-who">{{ p.rows[0].who }}</span>
+              <span v-if="team" class="co-who">{{ p.rows[0]?.who }}</span>
               <small>{{ p.rows.length }}品目</small>
             </div>
             <template v-for="(r, k) in p.rows" :key="r.i">

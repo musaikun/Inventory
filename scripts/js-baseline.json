@@ -15,7 +15,6 @@
   "app/src/components/ConfirmSheet.vue",
   "app/src/components/ConnectionBanner.vue",
   "app/src/components/CopyDatesSheet.vue",
-  "app/src/components/CountOrderSheet.vue",
   "app/src/components/CsvExportConfirm.vue",
   "app/src/components/DataPort.vue",
   "app/src/components/DayTimeline.vue",

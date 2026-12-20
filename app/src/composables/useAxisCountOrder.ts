@@ -9,6 +9,12 @@ import type { useConfig } from './useConfig.js'
 
 export const REST_GROUP = 'その他'
 
+/** 数えた順に並べ直す前に見せる、変わる場所ごとの今 → 後と、変わらない場所 */
+export interface CountPreview {
+  changed: { group: string, before: string[], after: string[], moved: number }[]
+  same: string[]
+}
+
 type ConfigApi = ReturnType<typeof useConfig>
 type CountPlace = Parameters<ConfigApi['applyCountPlaces']>[1][number]
 
@@ -50,14 +56,14 @@ export function useAxisCountOrder(d: CountOrderDeps) {
    * （User要望 2026-10-10: 何が変わったか分からない・押し間違えても気づかない を防ぐ）。
    * まだどこにも入っていない品目は、一覧での見え方と同じく「その他」として扱う。
    */
-  const countPreview = computed(() => {
+  const countPreview = computed((): CountPreview | null => {
     if (countMode.value !== 'reorder' || !countSource.value) return null
     const before = d.axisItemSequence(activeAxis.value)
     const after: string[] = orderByCount(before, countSource.value.seqs)
     const groupsOf = (i: string) => (d.itemGroups(i).length ? d.itemGroups(i) : [REST_GROUP])
     const names = [...groups.value]
     if (!names.includes(REST_GROUP)) names.push(REST_GROUP)
-    const changed: { group: string, before: string[], after: string[], moved: number }[] = [], same: string[] = []
+    const changed: CountPreview['changed'] = [], same: string[] = []
     for (const g of names) {
       const inG = (i: string) => !hiddenSet.value.has(i) && groupsOf(i).includes(g)
       const b = before.filter(inG), a = after.filter(inG)
