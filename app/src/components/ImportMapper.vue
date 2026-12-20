@@ -1,4 +1,4 @@
-<script setup>
+<script setup lang="ts">
 /**
  * 取込の列指定。**取込元のファイルを見せたまま**、どの列が何かを決める画面。
  *
@@ -13,27 +13,37 @@
  * 始めさせないため。ファイルの形で問いの形が変わると、学習が積み上がらない。
  */
 import LineIcon from './LineIcon.vue'
-import { ref } from 'vue'
+import { ref, computed } from 'vue'
 import { useEscapeKey } from '../composables/useEscapeKey.js'
-import { useImportMapper } from '../composables/useImportMapper.js'
+import { useImportMapper, type ImportMapperResult } from '../composables/useImportMapper.js'
 import ImportBuildPreview from './ImportBuildPreview.vue'
 import PdfPageViewer from './PdfPageViewer.vue'
 
-const props = defineProps({
-  csvText:   { type: String, required: true },
-  filename:  { type: String, default: '' },
-  axisNames: { type: Array,  default: () => ['', ''] },
+const props = withDefaults(defineProps<{
+  csvText: string
+  filename?: string
+  axisNames?: readonly string[]
   // PDFから来た表のときだけ渡る元ファイル。表に均したあとでも
   // 「紙ではどう書いてあったか」を確かめられないと、列の当て方に確信が持てない。
-  pdfFile:   { type: Object, default: null },
+  pdfFile?: File | null
   // 「保存した読み方で取り込む」入口から来たか。当たらなかったときに、
   // なぜ問いが出るのかをその場で言うためだけに使う。
-  expectRecipe: { type: Boolean, default: false },
+  expectRecipe?: boolean
   // ひとつ前（PDFを表にする画面）へ戻れるか。PDFから来たときだけ立つ。
   // ここは人から見ると一続きの流れの3つめなので、行き止まりにしない。
-  canBack:   { type: Boolean, default: false },
+  canBack?: boolean
+}>(), {
+  filename: '',
+  axisNames: () => ['', ''],
+  pdfFile: null,
+  expectRecipe: false,
+  canBack: false,
 })
-const emit = defineEmits(['imported', 'close', 'back'])
+const emit = defineEmits<{
+  imported: [result: ImportMapperResult]
+  close: []
+  back: []
+}>()
 
 // 元のPDFを見ている最中の Esc は、そちらだけ閉じる（画面ごと消えると見失う）
 const pdfOpen = ref(false)
@@ -47,6 +57,22 @@ const {
   dropRecipe, tapHeaderRow, goHeaderRow, onPeekCell, backToHeaderRow,
   tapColumn, assign, unassign, pickForField, openStay, onImport,
 } = useImportMapper(props, (r) => emit('imported', r))
+
+// 何行目をどう読んでいるか（答える前は出さない）
+const readingAs = computed(() => headerNamed.value
+  ? `${(headerRow.value ?? 0) + 1}行目を見出し`
+  : `${(headerRow.value ?? 0) + 2}行目からデータ`)
+/** 項目が入った列は、その項目の色で塗る */
+function colStyle(i: number): Record<string, string> | null {
+  const f = byCol.value[i]
+  return f ? { '--fc': f.color, '--fw': f.weak } : null
+}
+/** 項目を選ばせている列の「使わない」。入っていた項目を外す（何も無ければ閉じるだけ） */
+function onNoneChip(): void {
+  const f = pickCol.value === null ? undefined : byCol.value[pickCol.value]
+  if (f) unassign(f.key)
+  else pickCol.value = null
+}
 </script>
 
 <template>
@@ -124,18 +150,18 @@ const {
           </button>
         </div>
         <button v-else class="imp-back" @click="backToHeaderRow">
-          {{ headerNamed ? `${headerRow + 1}行目を見出し` : `${headerRow + 2}行目からデータ` }}として読んでいます ・ 変える
+          {{ readingAs }}として読んでいます ・ 変える
         </button>
       </template>
 
       <!-- ② マッピング面。見ていた元データをそのまま出し続け、その上に色で対応を書く -->
       <template v-else>
         <button class="imp-back small" @click="backToHeaderRow">
-          {{ headerNamed ? `${headerRow + 1}行目を見出し` : `${headerRow + 2}行目からデータ` }}として読んでいます ・ 変える
+          {{ readingAs }}として読んでいます ・ 変える
         </button>
 
         <div class="imp-cap">
-          <span>{{ replacing ? `「${fieldOf(replacing).label}」に入れる列をタップ`
+          <span>{{ replacing ? `「${fieldOf(replacing)?.label}」に入れる列をタップ`
                              : pickCol !== null ? '項目を選んでください' : 'どの列が何かを決めます' }}</span>
           <span class="imp-unused">{{ unusedCount ? `使わない列 ${unusedCount}` : '全部の列を使用中' }}</span>
         </div>
@@ -147,11 +173,11 @@ const {
               <span class="peek-cells">
                 <span v-for="ci in colCount" :key="ci" class="peek-c mc"
                       :class="{ mapped: byCol[ci - 1], picking: pickCol === ci - 1 }"
-                      :style="byCol[ci - 1] ? { '--fc': byCol[ci - 1].color, '--fw': byCol[ci - 1].weak } : null"
+                      :style="colStyle(ci - 1)"
                       @click="tapColumn(ci - 1)">
                   <span class="mc-no">{{ ci }}</span>
                   <span class="mc-src">{{ headerName(ci - 1) }}</span>
-                  <span class="mc-f">{{ byCol[ci - 1] ? byCol[ci - 1].label : '使わない' }}</span>
+                  <span class="mc-f">{{ byCol[ci - 1]?.label ?? '使わない' }}</span>
                 </span>
               </span>
             </div>
@@ -160,7 +186,7 @@ const {
               <span class="peek-cells">
                 <span v-for="ci in colCount" :key="ci" class="peek-c mc"
                       :class="{ mapped: byCol[ci - 1], picking: pickCol === ci - 1 }"
-                      :style="byCol[ci - 1] ? { '--fc': byCol[ci - 1].color, '--fw': byCol[ci - 1].weak } : null"
+                      :style="colStyle(ci - 1)"
                       @click="tapColumn(ci - 1)">{{ cellText(r.cols, ci - 1) || '　' }}</span>
               </span>
             </div>
@@ -176,7 +202,7 @@ const {
                     :style="{ '--fc': f.color }" @click="assign(f.key, pickCol)">
               {{ f.label }}<span v-if="f.required" class="req">*</span>
             </button>
-            <button class="fchip none" @click="byCol[pickCol] ? unassign(byCol[pickCol].key) : (pickCol = null)">
+            <button class="fchip none" @click="onNoneChip">
               使わない
             </button>
           </div>
