@@ -71,7 +71,7 @@ export function usePdfImporterModal(
   const excelFile   = ref<File | null>(null)   // 列指定インポートへ引き渡すための Excel File
   const gridOpen    = ref(false)   // PDF → 表 → いつもの列指定（既定の道）
   const gridInitial = ref<unknown>(null)    // 当たったレシピの「表の作り方」（問いを飛ばす）
-  const pdfFp       = ref<unknown>(null)    // この紙の指紋。取込後にレシピへ一緒に残す
+  const pdfFp       = ref<ReturnType<typeof fingerprintPdf> | null>(null)    // この紙の指紋。取込後にレシピへ一緒に残す
 
   // Excel は自動解析だけに頼らない。業者フォーマットにも自作テンプレートにも当たらない
   // ファイルは「読めません」で行き止まりになるため、列指定インポート（ImportMapper）へ

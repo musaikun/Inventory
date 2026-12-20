@@ -303,3 +303,7 @@ jobs:
         run: |
           gh workflow run develop-preview.yml --repo "${{ github.repository }}" --ref develop
           echo "画面（develop-preview）を起動しました。結果は Actions の Develop Pages Preview で確かめてください。" >> $GITHUB_STEP_SUMMARY
+          # ここから起動した関門の run では workflow_run が起きず、Pro Review が追随しない（GITHUB_TOKEN の制約）。
+          # Pro Review も起こす（手動起動の形なので、Pro Review 側でテストも回す → D-077）
+          gh workflow run pro-review.yml --repo "${{ github.repository }}" --ref develop
+          echo "Pro Review も起動しました。" >> $GITHUB_STEP_SUMMARY

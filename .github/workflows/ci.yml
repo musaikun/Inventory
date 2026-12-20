@@ -51,7 +51,7 @@ jobs:
           node-version: 24
           cache: npm
           cache-dependency-path: app/package-lock.json
-      # 画面に基づく unit（components / App.*）は下の ui-tests で回す（D-069）
+      # 画面に基づく unit（components / App.*）は push では回さず、ui-nightly.yml が毎晩 develop で回す（D-069・D-077）
       - name: Install and test (gate)
         working-directory: app
         run: |
@@ -143,58 +143,3 @@ jobs:
             e2e/playwright-report
             e2e/test-results
           retention-days: 7
-
-  # 画面に基づくテスト（App の components / App.* と画面の E2E）。落ちても run は失敗にしない（D-069）。
-  # 結果は job summary と warning に出る。落ちていたら、直すか・画面が変わったなら消すかを決める
-  ui-tests:
-    name: UI tests (not a gate)
-    runs-on: ubuntu-latest
-    timeout-minutes: 25
-    continue-on-error: true
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
-        with:
-          node-version: 24
-          cache: npm
-          cache-dependency-path: |
-            app/package-lock.json
-            worker/package-lock.json
-            e2e/package-lock.json
-      # ブラウザは Playwright の版（e2e の lockfile）が同じ間は使い回す。OS の依存（apt）は毎回入れる
-      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
-        with:
-          path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ hashFiles('e2e/package-lock.json') }}
-      - name: Install
-        run: |
-          npm ci --prefix worker
-          npm ci --prefix app
-          npm ci --prefix e2e
-      # OS の部品（apt）は取得元が遅いと止まる（2026-12-08 に 23kB/s で job の上限20分まで止まった）。8分で打ち切り、re-run で流し直す
-      - name: Install browser
-        timeout-minutes: 8
-        run: npx --prefix e2e playwright install --with-deps --only-shell chromium
-      - name: App UI unit tests
-        id: unit
-        continue-on-error: true
-        working-directory: app
-        run: npm run test:ui
-      - name: UI E2E
-        id: e2e
-        continue-on-error: true
-        working-directory: e2e
-        env:
-          E2E_UI_ONLY: '1'
-        run: npx playwright test
-      - name: Summary
-        if: always()
-        run: |
-          {
-            echo '## 画面のテスト（関門の外・D-069）'
-            echo "- App の画面 unit: ${{ steps.unit.outcome }}"
-            echo "- 画面の E2E: ${{ steps.e2e.outcome }}"
-          } >> $GITHUB_STEP_SUMMARY
-          if [ "${{ steps.unit.outcome }}" != success ] || [ "${{ steps.e2e.outcome }}" != success ]; then
-            echo "::warning::画面のテストが落ちています（関門ではありません）。直すか消すかを決めてください"
-          fi

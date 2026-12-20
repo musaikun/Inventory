@@ -1,7 +1,7 @@
 import { serverIso } from '../utils/clock.js'
 import { reactive, ref, toRaw } from 'vue'
 import { STORAGE_KEYS } from '../utils/storageKeys.js'
-import { sortByCategoryAndCode } from '../services/snapshotView.js'
+import { sortByCategoryAndCode } from '../services/snapshotView'
 import { localDateKey } from '../utils/localDate.js'
 import {
   clientSavedMs, serverSavedMs, serverRevision, isSnapshotDirty,
@@ -205,7 +205,7 @@ export function useHistory() {
       auditLog:     auditLog ? [...auditLog] : [],
       activeMs:     typeof activeMs === 'number' ? activeMs : null,
       axisNames:    Array.isArray(axisNames) ? [...axisNames] : ['', ''],
-      // ホームと同じ並びで見せるための順（ジャンル・振り分けのグループ）。services/snapshotView.js
+      // ホームと同じ並びで見せるための順（ジャンル・振り分けのグループ）。services/snapshotView.ts
       categoryOrder: Array.isArray(layout?.categoryOrder) ? [...layout.categoryOrder] : [],
       axisGroupsA:   Array.isArray(layout?.axisGroupsA) ? [...layout.axisGroupsA] : [],
       axisGroupsB:   Array.isArray(layout?.axisGroupsB) ? [...layout.axisGroupsB] : [],

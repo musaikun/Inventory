@@ -70,6 +70,16 @@ describe('buildImportMovements', () => {
     ])
   })
 
+  it('仕入先・単位の前後の空白は落とし、同じ仕入先として1件にまとめる', () => {
+    const out = buildImportMovements([
+      { date: '2026-06-01', supplier: ' 八百屋 ', item: '玉ねぎ', qty: 1, unit: ' kg ' },
+      { date: '2026-06-01', supplier: '八百屋', item: 'レタス', qty: 2, unit: '玉' },
+    ])
+    expect(out).toHaveLength(1)
+    expect(out[0].note).toBe('八百屋')
+    expect(out[0].lines[0].unit).toBe('kg')
+  })
+
   it('空入力は空配列', () => {
     expect(buildImportMovements([], {})).toEqual([])
   })

@@ -14,8 +14,8 @@
 import { askConfirm, splitMessage } from '../composables/askConfirm.js'
 
 /** 全置換であることを説明する確認文を組み立てる */
-export function buildMasterImportWarning(currentCount) {
-  const n = Number.isFinite(currentCount) && currentCount > 0 ? currentCount : 0
+export function buildMasterImportWarning(currentCount: unknown): string {
+  const n = typeof currentCount === 'number' && Number.isFinite(currentCount) && currentCount > 0 ? currentCount : 0
   return [
     `現在の品目${n}件は、このファイルの内容にすべて置き換わります（追加ではありません）。`,
     '',
@@ -31,13 +31,18 @@ export function buildMasterImportWarning(currentCount) {
  * 取込実行前の確認。続行してよければ true。
  * 登録済み品目が0件のときは失うものが無いため確認しない。
  *
- * @param {number} currentCount 現在登録されている品目数
- * @param {object} [opts]
- * @param {(msg: string) => boolean | Promise<boolean>} [opts.confirmFn] 差し替え用（テスト）
+ * @param currentCount 現在登録されている品目数
+ * @param opts.confirmFn 差し替え用（テスト）
  */
-export async function confirmMasterImport(currentCount, { confirmFn } = {}) {
+export async function confirmMasterImport(
+  currentCount: number,
+  { confirmFn }: { confirmFn?: (msg: string) => boolean | Promise<boolean> } = {},
+): Promise<boolean> {
   if (!(currentCount > 0)) return true
   // 既定はアプリの中の確認（composables/askConfirm.js）。標準の confirm() は使わない
-  const ask = confirmFn ?? (msg => askConfirm({ ...splitMessage(msg), ok: 'すべて入れ替える', danger: true }))
+  const ask = confirmFn ?? ((msg: string): Promise<unknown> => {
+    const { title, body } = splitMessage(msg)
+    return askConfirm({ title: title ?? '', body, ok: 'すべて入れ替える', danger: true })
+  })
   return (await ask(buildMasterImportWarning(currentCount))) === true
 }

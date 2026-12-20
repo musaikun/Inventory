@@ -4,7 +4,8 @@ status: 規範
 covers:
   - .github/workflows/ci.yml
   - .github/workflows/develop-preview.yml
-reviewed: 2026-12-13
+  - .github/workflows/ui-nightly.yml
+reviewed: 2026-12-20
 ---
 
 # テストの基準
@@ -60,7 +61,8 @@ develop の画面は本番として使っている。CI は本番へ出す前の
 ## 関門の外に置くもの（MUST）
 
 - **画面に基づくテスト**（`app` の `src/components/**`・`src/App.*.test.js`、`e2e/tests/` の core と smoke 以外）は、
-  `ui-tests` job で回し、落ちても deploy を止めない（独自）
+  push では回さず、`ui-nightly.yml` が毎晩 develop で回す。何も止めない（独自・D-077）。
+  画面を変えた session は push の前に手元で `cd app && npm run test:ui` を回す
 - 落ちたら放置しない。その画面が変わったならテストを消す、変わっていないなら直す、のどちらかを決めて task に書く
 - 機能が確定した画面は、User の判断で smoke（関門）へ移してよい
 

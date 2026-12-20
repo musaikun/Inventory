@@ -48,6 +48,40 @@ describe('spreadsheetWorkerClient', () => {
     expect(HungWorker.instance.terminate).toHaveBeenCalledOnce()
   })
 
+  // 返事を1つ返すだけの Worker
+  const replying = (data, how = 'message') => () => ({
+    terminate: vi.fn(),
+    postMessage() {
+      queueMicrotask(() => (how === 'error' ? this.onerror({}) : this.onmessage({ data })))
+    },
+  })
+
+  it('解析できなかったら Worker が伝えた理由で失敗する', async () => {
+    await expect(parseSpreadsheetInWorker(new ArrayBuffer(16), 'rows', {
+      workerFactory: replying({ ok: false, error: 'Excelファイルは5MB以下にしてください' }),
+    })).rejects.toThrow('Excelファイルは5MB以下にしてください')
+  })
+
+  it('理由の無い失敗・形の崩れた返事は、決まった文で失敗する', async () => {
+    for (const data of [{ ok: false }, null, 'x', { result: 1 }]) {
+      await expect(parseSpreadsheetInWorker(new ArrayBuffer(16), 'rows', { workerFactory: replying(data) }))
+        .rejects.toThrow('Excelファイルを解析できませんでした')
+    }
+  })
+
+  it('Worker が落ちたら失敗する', async () => {
+    await expect(parseSpreadsheetInWorker(new ArrayBuffer(16), 'rows', {
+      workerFactory: replying(null, 'error'),
+    })).rejects.toThrow('Excelファイルを解析できませんでした')
+  })
+
+  it('大きすぎるファイルは Worker を起こさずに断る', async () => {
+    const factory = vi.fn()
+    expect(() => parseSpreadsheetInWorker(new ArrayBuffer(5 * 1024 * 1024 + 1), 'rows', { workerFactory: factory }))
+      .toThrow('Excelファイルは5MB以下にしてください')
+    expect(factory).not.toHaveBeenCalled()
+  })
+
   it('Web Worker非対応環境ではfail-closedにする', async () => {
     await expect(parseSpreadsheetInWorker(new ArrayBuffer(16), 'rows', {
       workerFactory: () => { throw new Error('unsupported') },

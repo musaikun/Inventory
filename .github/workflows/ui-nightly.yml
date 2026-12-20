@@ -1,0 +1,110 @@
+name: UI tests (nightly, not a gate)
+
+# 画面に基づくテスト（App の components / App.* と画面の E2E）。関門ではない（D-069）。
+# 前は ci.yml と develop-preview.yml の ui-tests job で push のたびに回し、Actions の使用時間の4割を占めていた。
+# 落ちても何も止めないテストなので、push では回さず毎晩 develop を1回だけ回す（D-077）。
+# 前の晩から develop が変わっていなければ回さない。落ちたら run を赤くする（定時の run の失敗が知らせになる）。
+# 落ちていたら、直すか・その画面が変わったなら消すかを決める（放置しない → docs/standards/testing.md）。
+on:
+  schedule:
+    - cron: '17 20 * * *'   # 毎日 05:17 JST
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ui-nightly
+  cancel-in-progress: false
+
+jobs:
+  ui-tests:
+    name: UI tests (not a gate)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      actions: read   # 前の晩に同じ commit を測ったかを、この workflow の実行履歴から読む
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          ref: develop
+
+      # 定時の回は、前に成功した回と同じ commit なら何もしない（手動の回は必ず回す）
+      - name: Changed since the last run
+        id: changed
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          head=$(git rev-parse HEAD)
+          last=$(gh api "repos/${{ github.repository }}/actions/workflows/ui-nightly.yml/runs?branch=develop&status=success&per_page=1" --jq '.workflow_runs[0].head_sha // ""')
+          if [ "${{ github.event_name }}" = schedule ] && [ "$last" = "$head" ]; then
+            echo "前の回（${last:0:8}）から develop が変わっていないので回しません" >> "$GITHUB_STEP_SUMMARY"
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        if: steps.changed.outputs.run == 'true'
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            app/package-lock.json
+            worker/package-lock.json
+            e2e/package-lock.json
+      # ブラウザは Playwright の版（e2e の lockfile）が同じ間は使い回す。OS の依存（apt）は毎回入れる
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        if: steps.changed.outputs.run == 'true'
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('e2e/package-lock.json') }}
+      - name: Install
+        if: steps.changed.outputs.run == 'true'
+        run: |
+          npm ci --prefix worker
+          npm ci --prefix app
+          npm ci --prefix e2e
+      # OS の部品（apt）は取得元が遅いと止まる（2026-12-08 に 23kB/s で job の上限20分まで止まった）。8分で打ち切り、re-run で流し直す
+      - name: Install browser
+        if: steps.changed.outputs.run == 'true'
+        timeout-minutes: 8
+        run: npx --prefix e2e playwright install --with-deps --only-shell chromium
+      - name: App UI unit tests
+        id: unit
+        if: steps.changed.outputs.run == 'true'
+        continue-on-error: true
+        working-directory: app
+        run: npm run test:ui
+      - name: UI E2E
+        id: e2e
+        if: steps.changed.outputs.run == 'true'
+        continue-on-error: true
+        working-directory: e2e
+        env:
+          E2E_UI_ONLY: '1'
+        run: npx playwright test
+      - name: Summary
+        if: always() && steps.changed.outputs.run == 'true'
+        run: |
+          {
+            echo '## 画面のテスト（関門の外・D-069・D-077）'
+            echo "- commit: $(git rev-parse --short HEAD)"
+            echo "- App の画面 unit: ${{ steps.unit.outcome }}"
+            echo "- 画面の E2E: ${{ steps.e2e.outcome }}"
+            echo '落ちていたら、直すか・その画面が変わったなら消すかを決める（放置しない）。'
+          } >> $GITHUB_STEP_SUMMARY
+          if [ "${{ steps.unit.outcome }}" != success ] || [ "${{ steps.e2e.outcome }}" != success ]; then
+            echo "::error::画面のテストが落ちています（関門ではありません）。直すか消すかを決めてください"
+            exit 1
+          fi
+      - name: Upload UI report on failure
+        if: always() && steps.e2e.outcome == 'failure'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: playwright-ui-report
+          path: |
+            e2e/playwright-report
+            e2e/test-results
+          retention-days: 7
