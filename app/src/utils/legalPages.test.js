@@ -218,7 +218,7 @@ describe('アプリからの導線', () => {
   })
 
   it('設定画面から3ページと端末内データの説明へ到達できる', () => {
-    const src = read('app/src/components/SettingsModal.vue')
+    const src = read('app/src/components/SettingsGeneral.vue')
     expect(src).toContain('href="./privacy.html"')
     expect(src).toContain('href="./terms.html"')
     expect(src).toContain('href="./support.html"')
