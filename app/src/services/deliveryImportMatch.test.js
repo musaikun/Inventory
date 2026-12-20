@@ -39,6 +39,24 @@ describe('matchRow', () => {
     expect(matchRow('', ctx)).toEqual({ status: 'unmatched', item: null, candidates: [] })
   })
 
+  it('表記ゆれ（カタカナ・ひらがな・空白）をそろえて正式名と比べる', () => {
+    expect(matchRow('こーひー豆ぶらじる', ctx)).toMatchObject({ status: 'matched', item: 'コーヒー豆 ブラジル' })
+  })
+
+  it('別名の指す品目が order に無ければ matched にしない', () => {
+    const r = matchRow('オニオン', { order: ['鶏もも'], dictionary: { 'オニオン': '玉ねぎ' } })
+    expect(r.status).not.toBe('matched')
+  })
+
+  it('マスター辞書の語も表記ゆれをそろえて比べる', () => {
+    expect(matchRow('まめ', { order: ['コーヒー豆 ブラジル'], masterDict: { 'マメ': ['コーヒー豆 ブラジル'] } }))
+      .toMatchObject({ status: 'matched', item: 'コーヒー豆 ブラジル' })
+  })
+
+  it('空白だけの名前は unmatched（全品目を候補にしない）', () => {
+    expect(matchRow('   ', ctx)).toEqual({ status: 'unmatched', item: null, candidates: [] })
+  })
+
   it('マスター辞書の指す品目が order に無ければ matched にしない', () => {
     const r = matchRow('豆', { order: ['玉ねぎ'], masterDict: { '豆': ['存在しない品目'] } })
     expect(r.status).toBe('unmatched')
