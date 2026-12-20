@@ -13,7 +13,6 @@
   "app/src/composables/useHistory.js": 579,
   "app/src/components/HistoryCalendar.vue": 571,
   "app/src/composables/useSession.js": 558,
-  "app/src/composables/usePdfImporter.js": 543,
   "app/src/components/StaffPage.vue": 539,
   "app/src/components/JournalPage.vue": 515,
   "app/src/composables/useTasks.js": 514,

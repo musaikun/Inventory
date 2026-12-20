@@ -161,7 +161,6 @@
   "app/src/composables/useOrderSupport.js",
   "app/src/composables/useOrderSync.js",
   "app/src/composables/useOrders.js",
-  "app/src/composables/usePdfImporter.js",
   "app/src/composables/usePresence.js",
   "app/src/composables/usePush.js",
   "app/src/composables/useQuantityConfirm.js",
