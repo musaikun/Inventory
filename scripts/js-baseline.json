@@ -139,7 +139,6 @@
   "app/src/composables/useLeaveSession.js",
   "app/src/composables/useLedgerCheck.js",
   "app/src/composables/useListDragReorder.js",
-  "app/src/composables/useLongPressPick.js",
   "app/src/composables/useMediaQuery.js",
   "app/src/composables/useMemberHistory.js",
   "app/src/composables/useMovements.js",
