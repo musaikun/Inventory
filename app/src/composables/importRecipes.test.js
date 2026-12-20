@@ -189,3 +189,13 @@ describe('当て方の細部', () => {
     expect(suggestRecipeName('')).toBe('無題のレシピ')
   })
 })
+
+describe('保存して読み戻す', () => {
+  it('列の対応（番号・見出しの名前）は保存先を通っても使える', () => {
+    const fp = fingerprintTable(FILE, 0)
+    saveRecipe({ name: 'A', kind: 'table', fp, columns: [{ field: 'name', col: 1, head: '商品名' }, { field: 'unit', col: 3 }] })
+    const rec = matchRecipe(fp)
+    // 列が1本ずれた来月のファイルでも、見出しの名前で追える。名前の無い列は番号で
+    expect(applyRecipeColumns(rec, ['追加', '商品ｺｰﾄﾞ', '商品名', '分類', '単位', '仕入単価'])).toEqual({ name: 2, unit: 3 })
+  })
+})
