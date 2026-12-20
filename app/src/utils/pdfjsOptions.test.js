@@ -15,7 +15,7 @@ function sourceFiles(dir) {
   for (const name of readdirSync(dir)) {
     const p = join(dir, name)
     if (statSync(p).isDirectory()) out.push(...sourceFiles(p))
-    else if (/\.(js|vue)$/.test(name) && !/\.test\.js$/.test(name)) out.push(p)
+    else if (/\.(js|ts|vue)$/.test(name) && !/\.(test\.[jt]s|d\.ts)$/.test(name)) out.push(p)
   }
   return out
 }
