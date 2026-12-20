@@ -451,7 +451,7 @@ export function useGroupWheel({ groups, groupCount, reduceMotion, openAssigned, 
   }
 
   return {
-    PANEL_MS, pos, slotCount, addSlot, onAddSlot, targetIdx, target, wheelAriaLabel, fan, wheelCards,
+    PANEL_MS, RADIUS, pos, slotCount, addSlot, onAddSlot, targetIdx, target, wheelAriaLabel, fan, wheelCards,
     wheelState, banded, wheelH, setWheelState, clampPos, clampIndex,
     onWheelDown, onWheelMove, onWheelUp, onWheelCancel, onWheelClick, onWheelKeydown,
     freezeWheel, stopWheelAtNearest, onListPointerDown, onListCommit, spinTo, selectWheelSlot,

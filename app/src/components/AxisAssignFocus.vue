@@ -1,18 +1,27 @@
 <script setup>
-import { useEscapeKey, useLayerWhile } from '../composables/useEscapeKey.js'
+import { useLayerWhile } from '../composables/useEscapeKey.js'
 import { askConfirm } from '../composables/askConfirm.js'
 import LineIcon from './LineIcon.vue'
-import { ref, reactive, computed, watch, nextTick, onUnmounted } from 'vue'
+import { ref, computed, watch, nextTick, onUnmounted } from 'vue'
 import HelpTip from './HelpTip.vue'
 import CountOrderSheet from './CountOrderSheet.vue'
-import { latestCountOrder, orderByCount } from '../services/countOrder.js'
 import { useConfig, AXIS_NAME_MAX, ROUTE } from '../composables/useConfig.js'
 import { useHistory } from '../composables/useHistory.js'
 import { useRowHideSwipe, REVEAL_AT } from '../composables/useRowHideSwipe.js'
-import { useListDragReorder } from '../composables/useListDragReorder.js'
-import { useLongPressPick } from '../composables/useLongPressPick.js'
 import { useGroupWheel } from '../composables/useGroupWheel.js'
-import { pickOptionsFor, pickAnchorStyle } from '../services/axisPick.js'
+import { useAxisAssignFeedback } from '../composables/useAxisAssignFeedback.js'
+import { useAxisPoolFilter } from '../composables/useAxisPoolFilter.js'
+import { useAxisPick } from '../composables/useAxisPick.js'
+import { useAxisSheetOrder } from '../composables/useAxisSheetOrder.js'
+import { useAxisCountOrder, REST_GROUP } from '../composables/useAxisCountOrder.js'
+import { useAxisGroupEdit } from '../composables/useAxisGroupEdit.js'
+import AxisAssignBars from './AxisAssignBars.vue'
+import AxisAssignDialog from './AxisAssignDialog.vue'
+import AxisAssignedSheet from './AxisAssignedSheet.vue'
+import AxisGroupEditSheet from './AxisGroupEditSheet.vue'
+import AxisPickMenu from './AxisPickMenu.vue'
+import AxisRestSheet from './AxisRestSheet.vue'
+import AxisRouteOrder from './AxisRouteOrder.vue'
 
 const props = defineProps({
   initialAxis: { type: Number, default: 0 },
@@ -119,6 +128,14 @@ const groupCount = computed(() => {
   return m
 })
 
+// 画面下の一言（お知らせ・取り消し・導線の問い）と待ちのぐるぐる（composables/useAxisAssignFeedback.ts）
+const {
+  flash, flashItem, showFlash: _showFlash,
+  undoState, offerUndo: _offerUndo, dismissUndo, runUndo,
+  routeAsk, askRoute: _askRoute, clearRouteAsk,
+  busy, withBusy, dispose: disposeFeedback,
+} = useAxisAssignFeedback()
+
 // ── 導線の「まだ他の場所にもある」（User決定 2026-10-30）───────────────
 // 1か所目に入れたら済み。「まだ」の品目は場所があっても未振り分けに残し、進み具合にも数えない
 const routeMoreSet = computed(() => new Set(isRoute.value ? (config.routeMore ?? []) : []))
@@ -130,19 +147,11 @@ function toggleMore(item) {
   routeAsk.value = null
   _showFlash(more ? `「${item}」は、まだ他の場所にもある品目にしました` : `「${item}」は、これで全部の場所に入りました`, '')
 }
-// 入れた直後の一言。1か所目なら［他の場所にもある］、「まだ」の品目なら［これで全部］［まだある］
-const routeAsk = ref(null)   // null | { item, kind: 'first' | 'more', msg }
-let _askT = null
-function _askRoute(v) {
-  routeAsk.value = v
-  clearTimeout(_askT)
-  _askT = setTimeout(() => { routeAsk.value = null }, 4500)
-}
+// 入れた直後の一言（［他の場所にもある］・［これで全部］［まだある］）への答え
 function answerRoute(more) {
   const a = routeAsk.value
   if (!a) return
-  routeAsk.value = null
-  clearTimeout(_askT)
+  clearRouteAsk()
   setRouteMore(a.item, more)
   if (more) _showFlash(`「${a.item}」は、全部の場所に入れるまで「まだ」に残ります`, '')
 }
@@ -156,10 +165,10 @@ const allDone = computed(() => total.value > 0 && assignedCount.value === total.
 // ── 分類先ホイール（縦回転）────────────────────────────────────
 // 位置・慣性・帯と開いた形・指の操作は composables/useGroupWheel.ts（REF-001）
 const {
-  PANEL_MS, pos, slotCount, target, wheelAriaLabel, wheelCards, banded, wheelH, setWheelState,
+  PANEL_MS, RADIUS, pos, slotCount, target, wheelAriaLabel, wheelCards, banded, wheelH, setWheelState,
   clampPos, clampIndex, onWheelDown, onWheelMove, onWheelUp, onWheelCancel, onWheelClick, onWheelKeydown,
   freezeWheel, stopWheelAtNearest, onListPointerDown, onListCommit, noteCountOpened, isDragging, stopGlide, dispose: disposeWheel,
-} = useGroupWheel({ groups, groupCount, reduceMotion, openAssigned, openAdd })
+} = useGroupWheel({ groups, groupCount, reduceMotion, openAssigned, openAdd: opts => openAdd(opts) })
 // 一覧がスクロールし始めたら長押しは成立させない（browser 側のスクロールに譲る）
 function onListScroll() {
   cancelLongPress()
@@ -230,92 +239,19 @@ watch(activeAxis, () => {
   closePick(); recentGroups.value = []
 })
 
-// ── 品目プール ──────────────────────────────────────────────
-const search = ref('')
-const unassignedOnly = ref(props.startUnassigned)
-const usedOnly = ref(false)        // 直近の棚卸で入力があった品目だけ
-const neverUsedOnly = ref(false)   // 逆に、一度も数えていない品目だけ（非表示にする候補を探す用）
-const newOnly = ref(false)         // 前回の棚卸の時点でリストに無かった品目だけ
-// 非表示にした品目だけ。ここでは左スワイプが「表示に戻す」（青）になる
-const hiddenOnly = ref(false)
-// この4つは互いに素。1つ押したら他は降ろす
-function _onlyFilter(which) {
-  usedOnly.value      = which === 'used'
-  neverUsedOnly.value = which === 'never'
-  newOnly.value       = which === 'new'
-  hiddenOnly.value    = which === 'hidden'
-  resetSwipe()
-}
-function toggleUsedOnly()      { _onlyFilter(usedOnly.value ? '' : 'used') }
-function toggleNeverUsedOnly() { _onlyFilter(neverUsedOnly.value ? '' : 'never') }
-function toggleNewOnly()       { _onlyFilter(newOnly.value ? '' : 'new') }
-function toggleHiddenOnly()    { _onlyFilter(hiddenOnly.value ? '' : 'hidden') }
-function clearSearch() { search.value = ''; nextTick(() => searchEl.value?.focus()) }
-const searchEl = ref(null)
-const USAGE = 3
-const usage = computed(() => {
-  const m = {}
-  for (const s of getSnapshots().slice(0, USAGE)) for (const it of (s.items || [])) {
-    if (it.qty !== null && it.qty !== undefined) m[it.item] = (m[it.item] || 0) + 1
-  }
-  return m
-})
-const hasUsage = computed(() => Object.keys(usage.value).length > 0)
-
-/**
- * 「新規」と「未計測」の見分け。
- *
- * 以前は `未使用` の1種類しか無く、**何が未使用なのか読めなかった**。実際に見ているのは
- * 消費ではなく**計測の有無**なので、名前を `未計測` にし、窓（直近3回）も画面に出す。
- *
- * そのうえで、数えていない理由は2つに分かれる:
- *   新規   … 前回の棚卸の時点で**リストに無かった**（だから数えようが無い）
- *   未計測 … リストには居たのに、直近3回とも数量が入っていない
- * 両方とも `usage` は0なので、分けないと新しく入れた品目まで「ずっと数えていない」に
- * 見える。**前回のスナップショットに居たかどうか**で先に切り分ける。
- *
- * 棚卸が1度も無ければ、どちらも比べる相手が無いので出さない。
- */
-const lastSnapItems = computed(() => {
-  const s = getSnapshots()[0]
-  return s ? new Set((s.items || []).map(it => it.item)) : null
-})
-const isNew = (item) => (lastSnapItems.value ? !lastSnapItems.value.has(item) : false)
-const isUnmeasured = (item) => hasUsage.value && !usage.value[item] && !isNew(item)
-/** いま掛けている絞り込みの意味。短いチップだけでは読めないので、押したときに1行出す */
-const filterNote = computed(() => {
-  if (hiddenOnly.value)    return '非表示にした品目です。左にスワイプすると一覧に戻せます。'
-  if (neverUsedOnly.value) return '直近3回の棚卸で、一度も数量が入っていない品目です。'
-  if (newOnly.value)       return '前回の棚卸の時点では、リストに無かった品目です。'
-  if (usedOnly.value)      return '直近3回の棚卸で、1回でも数量が入った品目です。'
-  if (unassignedOnly.value) return isRoute.value ? 'まだどの場所にも入れていない品目と、「まだ」（他の場所にもある）の品目です。' : 'まだどの分類先にも入れていない品目です。'
-  return ''
-})
-
-const _norm = s => (s || '').normalize('NFKC').toLowerCase()
-
-const poolItems = computed(() => {
-  const q = _norm(search.value.trim())
-  let arr = config.order.filter(i =>
-    (hiddenOnly.value ? hiddenSet.value.has(i) : !hiddenSet.value.has(i)) &&
-    (!q || _norm(i).includes(q)) &&
-    (!usedOnly.value || usage.value[i] > 0) &&
-    (!neverUsedOnly.value || isUnmeasured(i)) &&
-    (!newOnly.value || isNew(i)) &&
-    (!unassignedOnly.value || itemGroups(i).length === 0 || isMore(i))
-  )
-  // 振り分け状態では並べ替えない（タップした品目がその場から動かないように）。
-  // 使用頻度のみで安定ソート（頻度は棚卸履歴由来でセッション中は不変＝並びが動かない）。
-  arr = [...arr].sort((a, b) => (usage.value[b] ?? 0) - (usage.value[a] ?? 0))
-  // 導線の未振り分け: 入れ忘れの「まだ」を先に片付けるので上へ寄せる
-  if (unassignedOnly.value && isRoute.value) arr = [...arr.filter(isMore), ...arr.filter(i => !isMore(i))]
-  return arr
+// ── 品目プール（検索・絞り込み・使う順・ジャンルの畳み。composables/useAxisPoolFilter.ts）──
+const {
+  search, searchEl, clearSearch,
+  unassignedOnly, usedOnly, neverUsedOnly, newOnly, hiddenOnly,
+  toggleUsedOnly, toggleNeverUsedOnly, toggleNewOnly, toggleHiddenOnly,
+  hasUsage, lastSnapItems, isNew, isUnmeasured, filterNote, poolItems,
+  openCat, toggleCat, listRows, revealItem,
+} = useAxisPoolFilter({
+  config, hiddenSet, itemGroups, isMore, isRoute, snapshots: getSnapshots,
+  startUnassigned: props.startUnassigned, onOnlyChange: () => resetSwipe(),
 })
 
 // タップで所属トグル＋フィードバック
-const flash = ref('')
-const flashItem = ref('')
-let _flashT = null
 function toggle(item) {
   if (consumeClick()) return                                     // 直前がスワイプ操作
   if (consumeLongPress()) return                                 // 直前が長押し（分類先を選ぶを開いた）
@@ -340,12 +276,6 @@ function toggle(item) {
       else if (routeMoreSet.value.has(item)) _askRoute({ item, kind: 'more', msg: `「${item}」を${destination}にも入れました`, sub: `${itemGroups(item).join('・')}。ほかの場所にもありますか？` })
     }
   }
-}
-function _showFlash(msg, item) {
-  flash.value = msg
-  flashItem.value = item
-  clearTimeout(_flashT)
-  _flashT = setTimeout(() => { flash.value = ''; flashItem.value = '' }, 1100)
 }
 
 // ── 一覧から非表示にする（行の左スワイプ）──────────────────────
@@ -379,85 +309,16 @@ const {
   openHideDialog, confirmHideDialog, cancelHideDialog, consumeClick, resetSwipe,
 } = useRowHideSwipe({ onHide: hideFromPool, accent: () => (hiddenOnly.value ? SWIPE_BLUE : null) })
 
-// ── 品目から分類先を選ぶ（行を長押し）────────────────────────────
-// ここまでの振り分けは「分類先を決めて品目を連打する」向き。同じ分類先が続く限りは
-// それが最速なので置き換えない。長押しは、分類先がばらばらな品目が続くときに
-// ホイールを回し直す往復だけを消すための逆向きの入口。
-//
-// 掴んで運ぶ形（ドラッグ）にしなかったのは速さのため。接触時間が長いうえ、
-// 運んでいる最中に分類先を作り直す（ホイール→カード）ことになり、指の下で
-// 落とし先が生まれる。20件近い分類先はどのみち1画面に並ばないので、
-// ドラッグ中のスクロールまで要る。長押し＋タップならどれも要らない。
-// 選択肢・ジャンルの推測・出す位置の計算は services/axisPick.ts（REF-001）
-const PICK_RECENT_MAX = 5    // 直近に使った分類先を何件覚えるか
-// 複数所属が日常になったら true にする（1タップで閉じる → 開いたまま連続で入れる）
-const PICK_KEEP_OPEN = false
-
-const pickItem = ref('')
-const pickStyle = ref(null)
-const pickEl = ref(null)
-
-// 直近に使った分類先。この画面を開いている間だけ覚える。永続させると config →
-// 同期・D1 まで巻き込むが、速さに効くのは「いまの作業での直近」なので持ち出さない。
-const recentGroups = ref([])
-function rememberGroup(g) {
-  if (!g) return
-  recentGroups.value = [g, ...recentGroups.value.filter(x => x !== g)].slice(0, PICK_RECENT_MAX)
-}
-
-const pickOptions = computed(() => pickOptionsFor(pickItem.value, {
-  categories: config.categories, order: config.order, hidden: hiddenSet.value, groupsOf: itemGroups,
-  groups: groups.value, groupCount: groupCount.value, recent: recentGroups.value,
-}))
-
-// 長押しは見えない操作なので、一度使うまでは一覧の上に一行だけ出す
-const pickHinted = ref(false)
+// ── 品目から分類先を選ぶ（行を長押し。composables/useAxisPick.ts）────────────
 const swipeHinted = ref(false)   // 左スワイプで一度でも非表示にしたら案内を消す
-function openPick(item, row) {
-  if (hiddenOnly.value) return   // 非表示の品目は振り分けない（長押しでも開かない）
-  if (!groups.value.length) { _showFlash(`先に${G.value}を作ってください`, ''); return }
-  pickHinted.value = true
-  resetSwipe()
-  stopWheelAtNearest()
-  pickStyle.value = pickAnchorStyle(row)
-  try { window.getSelection?.()?.removeAllRanges() } catch (_) {}   // 長押しで始まりかけた文字選択を消す
-  pickItem.value = item
-  nextTick(() => pickEl.value?.querySelector('.af-pick-opt')?.focus())
-}
-function closePick() { pickItem.value = ''; pickStyle.value = null }
-
-function choosePick(g) {
-  // 長押しで開いた直後に降ってくる click を、選択として拾わない
-  if (pickGuarded()) return
-  const item = pickItem.value
-  if (!item || !g) return
-  if (itemGroups(item).includes(g)) {
-    removeItemFromGroup(activeAxis.value, item, g)
-    _showFlash(`「${item}」を ${g} から外しました`, '')
-  } else {
-    addItemToGroup(activeAxis.value, item, g)
-    rememberGroup(g)
-    _showFlash(`「${item}」を ${g} に追加`, item)
-  }
-  if (!PICK_KEEP_OPEN) closePick()
-}
-function onPickBackdrop() {
-  if (pickGuarded()) return
-  closePick()
-}
-function trapPickFocus(e) {
-  if (!pickItem.value || e.key !== 'Tab') return
-  const focusable = [...(pickEl.value?.querySelectorAll('button:not(:disabled)') ?? [])]
-  if (!focusable.length) return
-  const first = focusable[0], last = focusable[focusable.length - 1]
-  if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus() }
-  else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus() }
-}
-
 const {
-  pressing, onRowPressStart, onRowPressMove, onRowPressEnd,
-  cancelLongPress, consumeLongPress, pickGuarded,
-} = useLongPressPick({ onPick: openPick })
+  pickItem, pickStyle, recentGroups, rememberGroup, pickOptions, pickHinted,
+  openPick, closePick, choosePick, onPickBackdrop,
+  pressing, onRowPressStart, onRowPressMove, onRowPressEnd, cancelLongPress, consumeLongPress,
+} = useAxisPick({
+  config, addItemToGroup, removeItemFromGroup, activeAxis, groups, groupCount, hiddenSet, hiddenOnly,
+  itemGroups, G, showFlash: _showFlash, resetSwipe, stopWheelAtNearest,
+})
 
 // 行のジェスチャは1本にまとめる。左スワイプ（非表示）と長押しは同じ pointer から
 // 分かれるので、片方だけ template に生えていると取り合いが見えなくなる。
@@ -487,104 +348,24 @@ function onRowKeydown(e, item) {
 // 件数を持っている場所が、そのまま中身を開く入口になる。
 const listEl = ref(null)
 const showAssigned = ref(false)
-// 件数は畳んだ帯でも押せる。ここで面積を広げると、シートを閉じた後に品目一覧の
-// 位置が変わり、次に押す行を探し直すことになるので、回転だけ止めて開く。
-const assignedItems = computed(() =>
-  target.value ? axisItemSequence(activeAxis.value).filter(i => !hiddenSet.value.has(i) && itemGroups(i).includes(target.value)) : []
-)
-// ── 振り分け済みシートの並び替え ─────────────────────────────
-// 棚卸・発注カードの「分類先の中の並び」は、並び替えごとの品目の並び（axisItemOrderA/B）で出る。
-// ここで並べ替えると、その分類先の品目が今いる位置の集合へ新しい順で置き直される
-// （他の分類先の並びも、品目全体の並び＝ジャンル順の元も動かない）。
-const sheetListEl = ref(null)
-const sheetSorting = ref(false)     // 並び替えモードか
-const tapOrderOn = ref(false)       // その中の「タップ順で並べる」
-const tapSeq = ref([])              // タップした順の品目名
 
-function _applyItemOrder(next) {
-  const before = [...assignedItems.value]
-  if (next.join('|') === before.join('|')) return
-  const axis = activeAxis.value
-  if (!reorderAxisItems(axis, next)) return
-  _offerUndo('並び順を変えました', `${target.value} の中の ${next.length} 件`, () => {
-    reorderAxisItems(axis, before)
-    _showFlash('並び順を戻しました', '')
-  })
-}
-
-const sheetDrag = useListDragReorder({
-  listEl: sheetListEl,
-  rowSelector: '.af-sheet-item',
-  // 「外す」「確認」は押せるままにする（押し続けても掴みにしない）
-  ignoreSelector: '.af-sheet-off, .af-sheet-item-go',
-  keyAttr: 'item',
-  currentOrder: () => assignedItems.value,
-  commitOrder: _applyItemOrder,
-  focusAfterKeyboard: row => nextTick(() => row.querySelector('.af-sheet-handle')?.focus()),
+// ── 分類先の中の品目の並び（シートの並び替え・タップ順・導線の順番・外す。composables/useAxisSheetOrder.ts）──
+// シート（AxisAssignedSheet）と導線の順番（AxisRouteOrder）には、まとめて渡す
+const sheetOrder = useAxisSheetOrder({
+  reorderAxisItems, axisItemSequence, addItemToGroup, removeItemFromGroup,
+  activeAxis, target, hiddenSet, itemGroups, showFlash: _showFlash, offerUndo: _offerUndo,
+  onRouteModeChange: () => { routeAsk.value = null; flash.value = '' },
 })
+const {
+  sheetSorting, tapOrderOn, tapSeq, sheetDrag, exitTapOrder, routeMode, placeNo, setRouteMode, dispose: disposeSheetOrder,
+} = sheetOrder
 
-function enterSheetSorting() { sheetSorting.value = true }
-function exitSheetSorting()  { sheetSorting.value = false; exitTapOrder() }
-// 品目は分類先より数が多く、1件ずつ運ぶと時間がかかる。
-// 上から順にタップしていくだけで並ぶ道を別に用意する。
-function enterTapOrder() {
-  sheetDrag.cleanup()
-  tapSeq.value = []
-  tapOrderOn.value = true
-}
-function exitTapOrder() { tapOrderOn.value = false; tapSeq.value = [] }
-function tapOrderNo(item) {
-  const i = tapSeq.value.indexOf(item)
-  return i < 0 ? 0 : i + 1
-}
-function tapOrderPick(item) {
-  const i = tapSeq.value.indexOf(item)
-  // もう一度タップしたら列から外す。後ろの番号は自動で繰り上がる
-  if (i >= 0) tapSeq.value.splice(i, 1)
-  else tapSeq.value.push(item)
-}
-function applyTapOrder() {
-  if (!tapSeq.value.length) { exitTapOrder(); return }
-  // タップした順が上。触らなかったものは今の順のまま後ろへ回す
-  const picked = tapSeq.value.filter(n => assignedItems.value.includes(n))
-  const rest = assignedItems.value.filter(n => !picked.includes(n))
-  _applyItemOrder([...picked, ...rest])
-  _showFlash(`${picked.length}件をタップした順に並べました`, '')
-  exitTapOrder()
-}
-
-// ── 導線の「入れる｜順番」（User決定 2026-10-30）──────────────────────
-// 順番は奥のシート（件数 → ⇅ 並び替え → タップ順）に隠れていて気づけなかったので、画面の上で切り替える。
-// 順番: 今の場所の品目だけを並べ、棚の上から押すと 1, 2, 3…（タップ順の仕組みをそのまま使う）。
-// ⋮⋮ を長押しで運ぶ（押した行が番号になるのと取り合わないよう、掴めるのはつまみだけ）
-const routeMode = ref('put')   // 'put' 入れる | 'order' 順番
-const placeNo = computed(() => new Map(assignedItems.value.map((n, i) => [n, i + 1])))
-const ordListEl = ref(null)
-const ordDrag = useListDragReorder({
-  listEl: ordListEl,
-  rowSelector: '.af-ord-row',
-  keyAttr: 'item',
-  currentOrder: () => assignedItems.value,
-  commitOrder: _applyItemOrder,
-})
-function onOrdDown(e) {
-  if (tapSeq.value.length || !e.target.closest?.('.af-ord-handle')) return
-  ordDrag.onDown(e)
-}
-function setRouteMode(m) { routeMode.value = m; routeAsk.value = null; flash.value = ''; exitTapOrder(); ordDrag.cleanup() }
-watch(target, () => { if (routeMode.value === 'order') { exitTapOrder(); ordDrag.cleanup() } })
-
+// 一覧のどこにあるかを見せる（シートの「確認」）
 const locateName = ref('')
 let _locateT = null
 function locate(item) {
   showAssigned.value = false
-  search.value = ''
-  unassignedOnly.value = false
-  usedOnly.value = false
-  neverUsedOnly.value = false
-  newOnly.value = false
-  hiddenOnly.value = false
-  if (hasGenres.value) openCat[config.categories?.[item] || 'その他'] = true
+  revealItem(item)
   locateName.value = item
   clearTimeout(_locateT)
   _locateT = setTimeout(() => { locateName.value = '' }, 1600)
@@ -596,104 +377,23 @@ function locate(item) {
     }
   })
 }
-// シートから振り分けを外す。外すと一覧のどこにあるか分からなくなるので戻り道を出す。
-function unassign(item) {
-  const g = target.value
-  if (!g) return
-  removeItemFromGroup(activeAxis.value, item, g)
-  _offerUndo(`「${item}」を ${g} から外しました`, '', () => {
-    addItemToGroup(activeAxis.value, item, g)
-  })
-}
-
-// ── 取り消し（Undo）──────────────────────────────────────────────
-// グループ削除も品目の非表示も、確認だけでは戻せない操作。
-// 押し間違えたときの戻り道を、その場（画面下）に置く。
-const undoState = ref(null)     // { msg, sub, undo }
-const UNDO_MS = 9000
-let _undoT = null
-// sticky: 数秒で消さず、ページを出る（か次の操作で置き換わる）まで残す。
-// 気づかないうちに並びが変わっていた、を防ぐ（数えた順の並べ直し・残りをまとめる）
-function _offerUndo(msg, sub, undo, { sticky = false } = {}) {
-  undoState.value = { msg, sub, undo, sticky }
-  clearTimeout(_undoT)
-  if (!sticky) _undoT = setTimeout(() => { undoState.value = null }, UNDO_MS)
-}
-function dismissUndo() { clearTimeout(_undoT); undoState.value = null }
-function runUndo() {
-  const s = undoState.value
-  if (!s) return
-  dismissUndo()
-  s.undo()
-}
 watch(activeAxis, dismissUndo)
 
-// ── 前回の棚卸の数えた順で並べる（User決定 2026-10-04）────────────────
-// まだ振り分けていなければ場所を作る、振り分け済みなら各場所の中だけを並べ直す
-const countSource = computed(() => latestCountOrder(getSnapshots(), new Set(config.order)))
-const countMode = ref('')        // '' = 閉じている / 'create' / 'reorder'
-const axisHasAssignments = computed(() => {
-  const map = (activeAxis.value === ROUTE ? config.tagsR : activeAxis.value === 0 ? config.tagsA : config.tagsB) ?? {}
-  return Object.values(map).some(v => v?.length)
+// ── 前回の棚卸の数えた順で並べる・まだ分けていない品目をまとめる（composables/useAxisCountOrder.ts）──
+const moreOpen = ref(false)   // 見出しの ⋯（振り分け済みの店では、数えた順の並べ直しをここへ下げる）
+const {
+  countSource, countMode, axisHasAssignments, openCountOrder, countPreview,
+  movedMarks, applyCountOrder,
+  restOpen, restItems, restUnused, restToOther,
+} = useAxisCountOrder({
+  config, axisItemSequence, setAxisItemOrder, axisLayoutSnapshot, restoreAxisLayout, applyCountPlaces,
+  addAxisGroup, addItemsToGroup, snapshots: getSnapshots,
+  activeAxis, groups, hiddenSet, visibleOrder, itemGroups, isUnmeasured, withBusy, offerUndo: _offerUndo,
+  closeMore: () => { moreOpen.value = false },
+  emitHideItems: list => emit('hide-items', list),
+  emitUnhideItems: list => emit('unhide-items', list),
 })
-function openCountOrder() { moreOpen.value = false; countMode.value = axisHasAssignments.value ? 'reorder' : 'create' }
-
-/**
- * 振り分け済みで並べ直すときの「今 → 後」。場所ごとに、順番の変わる場所だけを出す
- * （User要望 2026-10-10: 何が変わったか分からない・押し間違えても気づかない を防ぐ）。
- * まだどこにも入っていない品目は、一覧での見え方と同じく「その他」として扱う。
- */
-const countPreview = computed(() => {
-  if (countMode.value !== 'reorder' || !countSource.value) return null
-  const before = axisItemSequence(activeAxis.value)
-  const after = orderByCount(before, countSource.value.seqs)
-  const groupsOf = i => (itemGroups(i).length ? itemGroups(i) : [REST_GROUP])
-  const names = [...groups.value]
-  if (!names.includes(REST_GROUP)) names.push(REST_GROUP)
-  const changed = [], same = []
-  for (const g of names) {
-    const inG = i => !hiddenSet.value.has(i) && groupsOf(i).includes(g)
-    const b = before.filter(inG), a = after.filter(inG)
-    if (!b.length) continue
-    const moved = a.filter((x, k) => b[k] !== x).length
-    if (moved) changed.push({ group: g, before: b, after: a, moved }); else same.push(g)
-  }
-  return { changed, same }
-})
-
-// 並べ直した品目の印（↑前へ・↓後へ）。ページを出るか、元に戻すまで残す
-const movedMarks = ref({})
-watch(activeAxis, () => { movedMarks.value = {} })
-
-function applyCountOrder(places) {
-  return withBusy('並べ直しています…', () => _applyCountOrder(places))
-}
-function _applyCountOrder(places) {
-  const src = countSource.value
-  if (!src) { countMode.value = ''; return }
-  const preview = places ? null : countPreview.value
-  const before = axisLayoutSnapshot(activeAxis.value)
-  if (places) applyCountPlaces(activeAxis.value, places)
-  setAxisItemOrder(activeAxis.value, orderByCount(axisItemSequence(activeAxis.value), src.seqs))
-  countMode.value = ''
-  if (places) {
-    _offerUndo(`${places.length}つの場所に分けて、数えた順に並べました`, '', () => withBusy('元に戻しています…', () => restoreAxisLayout(before)), { sticky: true })
-    return
-  }
-  const marks = {}
-  for (const c of preview?.changed ?? []) {
-    c.after.forEach((x, k) => {
-      const was = c.before.indexOf(x)
-      if (was !== k && !marks[x]) marks[x] = k < was ? 'up' : 'down'
-    })
-  }
-  movedMarks.value = marks
-  const where = (preview?.changed ?? []).map(c => c.group).join('・')
-  _offerUndo(`数えた順に並べ直しました（${Object.keys(marks).length}品目）`, where, () => withBusy('元に戻しています…', () => {
-    restoreAxisLayout(before)
-    movedMarks.value = {}
-  }), { sticky: true })
-}
+useLayerWhile(() => restOpen.value, () => { restOpen.value = false })
 
 // この画面では文字を選ばせない（長押しで分類先を選ぶと、文字選択が始まってしまう・User報告 2026-10-10）。
 // CSS の user-select だけでは Android Chrome が近くの文字を選びに行くので、選択の開始そのものを止める。
@@ -705,194 +405,20 @@ function onSelectStart(e) {
   e.preventDefault()
 }
 
-// ── 見出しの ⋯（振り分け済みの店では、数えた順の並べ直しをここへ下げる）──
-const moreOpen = ref(false)
-
-// ── まだ分けていない品目をまとめる（User要望 2026-10-10）─────────────
-// 大きな店では、今は扱っていない品目もリストに残っている。振り分ける必要は無いのに、
-// 残っていると振り分けが完了にならない。残りを「その他」へまとめて完了にできるようにする。
-// 数えもしない品目は非表示も選べる（非表示は進捗の数に入らない）。
-const REST_GROUP = 'その他'
-const restOpen = ref(false)
-useLayerWhile(() => restOpen.value, () => { restOpen.value = false })
-const restItems = computed(() => visibleOrder.value.filter(i => itemGroups(i).length === 0))
-const restUnused = computed(() => restItems.value.filter(i => isUnmeasured(i)))
-// 何百品目もあると数秒かかる。押した直後に「まとめています…」を出して描かせてから
-// 処理し、その間はボタンを押せなくする（連打での誤操作を防ぐ・User報告 2026-10-10）
-const busy = ref('')
-const _paint = () => new Promise(r => (typeof requestAnimationFrame === 'function'
-  ? requestAnimationFrame(() => setTimeout(r, 0)) : setTimeout(r, 0)))
-async function withBusy(label, fn) {
-  if (busy.value) return
-  busy.value = label
-  try { await nextTick(); await _paint(); fn() } finally { busy.value = '' }
-}
-
-function restToOther({ hideUnused = false } = {}) {
-  return withBusy('まとめています…', () => _restToOther(hideUnused))
-}
-function _restToOther(hideUnused) {
-  const axis = activeAxis.value
-  const before = axisLayoutSnapshot(axis)
-  const hide = hideUnused ? [...restUnused.value] : []
-  const hideSet = new Set(hide)
-  const toOther = restItems.value.filter(i => !hideSet.has(i))
-  if (toOther.length) {
-    addAxisGroup(axis, REST_GROUP)
-    addItemsToGroup(axis, toOther, REST_GROUP)
-  }
-  if (hide.length) emit('hide-items', hide)
-  restOpen.value = false
-  const msg = [toOther.length && `${toOther.length}品目を「${REST_GROUP}」にまとめました`, hide.length && `${hide.length}品目を非表示にしました`]
-    .filter(Boolean).join('・')
-  _offerUndo(msg, 'あとから1つずつ別の場所へ移せます', () => {
-    withBusy('元に戻しています…', () => {
-      restoreAxisLayout(before)
-      if (hide.length) emit('unhide-items', hide)
-    })
-  }, { sticky: true })
-}
-
-// ── 分類先の1枚だけの操作（ホイール隣のレール）────────────────────
-// ⚙ の一括編集は「まとめて直す」場所。振り分けの途中で気づいた1枚は、ここで足す・消す。
-const addOpen = ref(false)
-const newName = ref('')
-const addError = ref('')
-const addInputEl = ref(null)
-// fromPointer: ホイールの「＋」を指で押したとき（pointerup で開く）。その指の click が
-// 開いたばかりの背景に落ちて即閉じるので、件数と同じく1回だけ食べる（User報告 2026-09-27）。
-function openAdd({ fromPointer = false } = {}) {
-  if (fromPointer === true) armGhostSwallow(); else disarmGhostSwallow()
-  stopWheelAtNearest()
-  newName.value = ''
-  addError.value = ''
-  addOpen.value = true
-  nextTick(() => addInputEl.value?.focus())
-}
-function closeAdd() { disarmGhostSwallow(); addOpen.value = false; newName.value = ''; addError.value = '' }
-function submitNew() {
-  const n = newName.value.trim()
-  if (!n) return
-  // addAxisGroup は同名を黙って捨てるため、ここで気づけるようにする
-  if (groups.value.includes(n)) { addError.value = 'その名前は既に使われています'; return }
-  addAxisGroup(activeAxis.value, n)
-  closeAdd()
-  nextTick(() => {                       // 足した1枚を中央へ持ってくる
-    const at = groups.value.indexOf(n)
-    if (at >= 0) pos.value = at
-    setWheelState('open')
-  })
-  _showFlash(`${G.value}「${n}」を追加しました`, '')
-}
-
-const delTarget = ref('')
-function askDelete(g) {
-  stopWheelAtNearest()
-  if (g) delTarget.value = g
-}
-function cancelDelete() { delTarget.value = '' }
-function confirmDelete() {
-  const g = delTarget.value
-  delTarget.value = ''
-  if (!g) return
-  // 消す前に「戻すのに要るもの」を控える。振り分け済みの品目も、一覧での位置も
-  // 削除で失われるため、ここで取らないと元に戻せない。
-  const snapshot = {
-    axis: activeAxis.value,
-    name: g,
-    index: defined.value.indexOf(g),
-    wheelIndex: groups.value.indexOf(g),
-    items: config.order.filter(i => itemGroups(i).includes(g)),
-  }
-  const previousTarget = target.value
-  stopGlide()
-  removeAxisGroup(activeAxis.value, g)
-  // 件数が1つ減るので、位置は必ず範囲へ入れ直す。見ていた分類先が
-  // 残っていれば維持し、中央を消した場合は同じ位置に詰まった次の分類先を選ぶ。
-  const kept = groups.value.indexOf(previousTarget)
-  pos.value = kept >= 0 ? kept : clampIndex(snapshot.wheelIndex)
-  setWheelState('open')
-  const n = snapshot.items.length
-  _offerUndo(`「${g}」を削除しました`, n ? `品目 ${n} 件の分け先も外しました` : '', () => {
-    restoreAxisGroup(snapshot.axis, snapshot.name, snapshot.index, snapshot.items)
-    _showFlash(n ? `「${snapshot.name}」を戻しました（品目 ${n} 件の分け先も戻しました）`
-                 : `「${snapshot.name}」を戻しました`, '')
-  })
-}
-
-// ── 分類先の一括編集（⚙）──────────────────────────────────────
-// 20件近い順番の入れ替えは、回しながらより一覧のほうが確実。追加・名前変更・削除・
-// 並べ替えをここ1枚にまとめ、ホイールは「回して選ぶ」だけにする。
-const editOpen = ref(false)
-const editEl = ref(null)
-const editDoneEl = ref(null)
-const editTriggerEl = ref(null)
-const editReturn = ref('')      // 開いた時に中央だった分類先。閉じるときそこへ戻す
-function openEdit() {
-  stopWheelAtNearest()
-  // 割り当てだけで現れているグループ（定義リストに無い分）を先に取り込む。
-  // setAxisGroupOrder は定義済みの並べ替えしか受け付けないため、
-  // これをやらないと一部のカードだけ動かせない一覧になる。
-  for (const g of groups.value) if (!defined.value.includes(g)) addAxisGroup(activeAxis.value, g)
-  editReturn.value = target.value
-  editOpen.value = true
-  nextTick(() => editDoneEl.value?.focus())
-}
-function closeEdit() {
-  groupDrag.cleanup()
-  editOpen.value = false
-  const i = groups.value.indexOf(editReturn.value)      // 順番が変わっていても見ていた1枚へ戻す
-  pos.value = i >= 0 ? i : 0
-  nextTick(() => editTriggerEl.value?.focus())
-}
-function trapEditFocus(e) {
-  if (!editOpen.value || e.key !== 'Tab') return
-  const focusable = [...(editEl.value?.querySelectorAll(
-    'button:not(:disabled), input:not(:disabled), [tabindex]:not([tabindex="-1"])'
-  ) ?? [])].filter(el => !el.closest('[inert]'))
-  if (!focusable.length) return
-  const first = focusable[0], last = focusable[focusable.length - 1]
-  if (e.shiftKey && document.activeElement === first) {
-    e.preventDefault(); last.focus()
-  } else if (!e.shiftKey && document.activeElement === last) {
-    e.preventDefault(); first.focus()
-  }
-}
-
-const renameTarget = ref('')
-const renameText = ref('')
-const renameError = ref('')
-const renameInputEl = ref(null)
-function openRename(g) {
-  renameTarget.value = g
-  renameText.value = g
-  renameError.value = ''
-  nextTick(() => renameInputEl.value?.focus())
-}
-function closeRename() { renameTarget.value = ''; renameText.value = ''; renameError.value = '' }
-function submitRename() {
-  const n = renameText.value.trim()
-  const old = renameTarget.value
-  if (!n || n === old) { closeRename(); return }
-  if (!renameAxisGroup(activeAxis.value, old, n)) { renameError.value = 'その名前は既に使われています'; return }
-  if (editReturn.value === old) editReturn.value = n
-  closeRename()
-}
-
-// 分類先の並べ替え（カードを長押し → 上下へ運ぶ）。操作そのものは useListDragReorder が持つ。
-// 分類先の中の品目を並べ替えるシートでも同じ操作を使うため、片方だけ手を入れて
-// 操作感がずれないように1つにまとめてある。
-const editListEl = ref(null)
-const groupDrag = useListDragReorder({
-  listEl: editListEl,
-  rowSelector: '.af-erow',
-  // カードの上のボタン（件数・名前の変更・削除）は、押し続けても掴みにはしない
-  ignoreSelector: '.af-ebtn, .af-ecount',
-  keyAttr: 'group',
-  currentOrder: () => groups.value,
-  commitOrder: order => setAxisGroupOrder(activeAxis.value, order),
-  focusAfterKeyboard: row => nextTick(() => row.querySelector('.af-ehandle')?.focus()),
+// ── 分類先そのものの操作（足す・消す・⚙ でまとめて編集・名前の変更。composables/useAxisGroupEdit.ts）──
+// 一括編集のシート（AxisGroupEditSheet）には、まとめて渡す
+const groupEdit = useAxisGroupEdit({
+  config, addAxisGroup, removeAxisGroup, restoreAxisGroup, renameAxisGroup, setAxisGroupOrder,
+  activeAxis, groups, defined, target, itemGroups, G, pos, clampIndex,
+  stopWheelAtNearest, stopGlide, setWheelState, armGhostSwallow, disarmGhostSwallow,
+  showFlash: _showFlash, offerUndo: _offerUndo,
 })
+const {
+  addOpen, newName, addError, openAdd, closeAdd, submitNew,
+  delTarget, askDelete, cancelDelete, confirmDelete,
+  editOpen, editTriggerEl, openEdit, closeEdit,
+  renameTarget, renameText, renameError, closeRename, submitRename, groupDrag,
+} = groupEdit
 
 // 戻るは常に「ひとつ前」へ返す。この画面の中にも段があるので、上から順に1段だけ畳む。
 //   開いているモーダル → 分類先を選ぶ → 振り分け済み → 一括編集 → 画面を閉じて元の画面（データ管理）へ
@@ -908,36 +434,12 @@ useLayerWhile(() => delTarget.value, () => cancelDelete())
 useLayerWhile(() => countMode.value, () => { countMode.value = '' })
 onUnmounted(() => {
   groupDrag.cleanup()
-  sheetDrag.cleanup()
-  ordDrag.cleanup()
-  clearTimeout(_askT)
+  disposeSheetOrder()
   cancelLongPress()
   disposeWheel()
-  clearTimeout(_flashT); clearTimeout(_undoT); clearTimeout(_locateT); clearTimeout(_swallowT)
+  disposeFeedback()
+  clearTimeout(_locateT); clearTimeout(_swallowT)
 })
-
-// ── ジャンル別アコーディオン（取込元にジャンルがある場合）───────
-const hasGenres = computed(() => Object.keys(config.categories || {}).length > 0)
-const groupedPool = computed(() => {
-  const map = new Map()
-  for (const it of poolItems.value) {
-    const cat = config.categories?.[it] || 'その他'
-    if (!map.has(cat)) map.set(cat, [])
-    map.get(cat).push(it)
-  }
-  const entries = [...map.entries()].sort(([a], [b]) => {
-    if (a === 'その他') return 1
-    if (b === 'その他') return -1
-    const ca = config.categoryCodes?.[a], cb = config.categoryCodes?.[b]
-    if (ca != null && cb != null) return ca - cb
-    if (ca != null) return -1
-    if (cb != null) return 1
-    return a.localeCompare(b, 'ja')
-  })
-  return entries.map(([cat, items]) => ({ cat, items }))
-})
-const openCat = reactive({})   // 既定は閉じた状態（未キー=閉）
-function toggleCat(c) { openCat[c] = !openCat[c] }
 </script>
 
 <template>
@@ -1076,29 +578,7 @@ function toggleCat(c) { openCat[c] = !openCat[c] }
       </div>
 
       <!-- 導線の順番: 今の場所の品目だけ。押した順に番号・⋮⋮ を長押しで運ぶ -->
-      <div v-if="isRoute && routeMode === 'order'" class="af-ord">
-        <p class="af-ord-hint">{{ target ? `${target}の中を、棚の上から数える順に押してください。もう一度押すと外れます。⋮⋮ を長押しすると運べます。` : '先に場所を作ってください' }}</p>
-        <div
-          ref="ordListEl" class="af-ord-list"
-          @pointerdown="onOrdDown" @pointermove="ordDrag.onMove" @pointerup="ordDrag.onUp"
-          @pointercancel="ordDrag.onUp" @lostpointercapture="ordDrag.onUp" @touchmove="ordDrag.onTouchMove"
-          @contextmenu.prevent
-        >
-          <div v-for="(item, i) in assignedItems" :key="item" :data-item="item" :class="['af-ord-row', { picked: tapOrderNo(item) > 0 }]">
-            <button type="button" class="af-ord-pick" @click="tapOrderPick(item)">
-              <span :class="['af-ord-no', { wait: tapSeq.length && !tapOrderNo(item) }]">{{ tapSeq.length ? (tapOrderNo(item) || '–') : i + 1 }}</span>
-              <span class="af-ord-name">{{ item }}</span>
-            </button>
-            <button type="button" class="af-ord-handle" :aria-label="`${item} を運ぶ。現在 ${i + 1} 番目。上下矢印キーで移動`" @keydown="ordDrag.onKeydown($event, item)">⋮⋮</button>
-          </div>
-          <div v-if="target && !assignedItems.length" class="af-empty">{{ target }}にはまだ品目がありません。「入れる」で入れてください。</div>
-        </div>
-        <div v-if="tapSeq.length" class="af-ord-bar">
-          <span>この順にする<small>{{ tapSeq.length }}品目に番号{{ assignedItems.length > tapSeq.length ? `・残り${assignedItems.length - tapSeq.length}は後ろへ` : '' }}</small></span>
-          <button type="button" class="af-ord-cancel" @click="exitTapOrder">やめる</button>
-          <button type="button" class="af-ord-ok" @click="applyTapOrder">確定</button>
-        </div>
-      </div>
+      <AxisRouteOrder v-if="isRoute && routeMode === 'order'" :order="sheetOrder" :target="target" />
 
       <template v-else>
       <!-- 品目プール -->
@@ -1129,53 +609,15 @@ function toggleCat(c) { openCat[c] = !openCat[c] }
         @selectstart.prevent
         @dragstart.prevent
       >
-        <!-- ジャンルがあればアコーディオン、無ければフラット -->
-        <template v-if="hasGenres">
-          <template v-for="grp in groupedPool" :key="grp.cat">
-            <button class="af-cat-head" @click="toggleCat(grp.cat)">
-              <span class="af-cat-arrow">{{ openCat[grp.cat] ? '▼' : '▶' }}</span>
-              <span class="af-cat-name">{{ grp.cat }}</span>
-              <span class="af-cat-count">{{ grp.items.length }}</span>
-            </button>
-            <template v-if="openCat[grp.cat]">
-              <div
-                v-for="item in grp.items" :key="item" :data-item="item"
-                :class="['af-item', { in: itemGroups(item).includes(target), pop: flashItem === item, locate: locateName === item, 'swipe-dragging': swipeDragging && swipeItem === item, pressing: pressing === item }]"
-                :style="swipeItem === item ? { transform: `translateX(${swipeDx}px)` } : null"
-                role="button" tabindex="0"
-                @click="toggle(item)" @keydown="onRowKeydown($event, item)"
-                @contextmenu="onRowContextMenu($event, item)"
-                @touchstart.passive="onRowDown($event, item)"
-                @touchmove.passive="onRowMove"
-                @touchend="onRowUp($event)"
-                @touchcancel="onRowCancel($event)"
-              >
-                <span :class="['af-check', { no: isRoute && itemGroups(item).includes(target) }]">{{ itemGroups(item).includes(target) ? (isRoute ? placeNo.get(item) : '✓') : '＋' }}</span>
-                <span class="af-item-name">{{ item }}</span>
-                <span v-if="movedMarks[item]" :class="['af-item-moved', movedMarks[item]]">{{ movedMarks[item] === 'up' ? '↑ 前へ' : '↓ 後へ' }}</span>
-                <span v-if="isNew(item)" class="af-item-new">新規</span>
-                <span v-else-if="isUnmeasured(item)" class="af-item-unused"><i>直近3回</i>未計測</span>
-                <span v-if="itemGroups(item).length" class="af-item-tags">
-                  <span v-for="g in itemGroups(item)" :key="g" class="af-item-tag" :class="{ cur: g === target }">{{ g }}</span>
-                </span>
-                <button
-                  v-if="isRoute && itemGroups(item).length" type="button" :class="['af-more-pill', { more: isMore(item) }]"
-                  :aria-pressed="isMore(item)" :aria-label="isMore(item) ? `${item}：まだ他の場所にもある。押すと済み` : `${item}：済み。押すと、まだ他の場所にもある`"
-                  @click.stop="toggleMore(item)" @pointerdown.stop @touchstart.stop
-                >{{ isMore(item) ? 'まだ' : '✓ 済み' }}</button>
-                <button
-                  v-if="swipeItem === item && -swipeDx >= REVEAL_AT"
-                  :class="['af-row-action', { full: swipeFull }]"
-                  :style="{ transform: `translateX(${-swipeDx}px)`, width: swipeActionW + 'px', background: swipeActionColor }"
-                  @click.stop="openHideDialog(item)"
-                >{{ hiddenOnly ? (swipeFull ? '離すと表示' : '表示に戻す') : (swipeFull ? '離すと非表示' : '非表示') }}</button>
-              </div>
-            </template>
-          </template>
-        </template>
-        <template v-else>
+        <!-- ジャンルがあればアコーディオン（見出しと開いたジャンルの行を1列に）、無ければフラット -->
+        <template v-for="{ head, count, item } in listRows" :key="head !== undefined ? `h:${head}` : `i:${item}`">
+          <button v-if="head !== undefined" class="af-cat-head" @click="toggleCat(head)">
+            <span class="af-cat-arrow">{{ openCat[head] ? '▼' : '▶' }}</span>
+            <span class="af-cat-name">{{ head }}</span>
+            <span class="af-cat-count">{{ count }}</span>
+          </button>
           <div
-            v-for="item in poolItems" :key="item" :data-item="item"
+            v-else :data-item="item"
             :class="['af-item', { in: itemGroups(item).includes(target), pop: flashItem === item, locate: locateName === item, 'swipe-dragging': swipeDragging && swipeItem === item, pressing: pressing === item }]"
             :style="swipeItem === item ? { transform: `translateX(${swipeDx}px)` } : null"
             role="button" tabindex="0"
@@ -1219,219 +661,64 @@ function toggleCat(c) { openCat[c] = !openCat[c] }
     </template>
 
     <!-- グループ（まとめ方）そのものの設定 -->
-    <div v-if="axisPanel" class="af-dialog-bg pt-fade" @click.self="closeAxisPanel">
-      <div class="af-dialog pt-dialog af-axis-dialog" role="dialog" aria-modal="true" aria-label="グループの設定">
-        <div class="af-dialog-title">{{ editingAxis >= 0 ? 'グループの名前' : 'グループを作る' }}</div>
-        <div class="af-dialog-sub">品目を何でまとめるかの名前です（例：保管場所・仕入先）。</div>
-        <input
-          v-model="axisDraft" class="af-dialog-input" type="text" :maxlength="AXIS_NAME_MAX"
-          placeholder="保管場所" @input="axisErr = ''" @keyup.enter="saveAxis"
-        />
-        <div v-if="axisErr" class="af-dialog-err" role="alert">{{ axisErr }}</div>
-        <div class="af-dialog-acts">
-          <button class="af-dialog-cancel" @click="closeAxisPanel">やめる</button>
-          <button class="af-dialog-ok" :disabled="!axisDraft.trim()" @click="saveAxis">
-            {{ editingAxis >= 0 ? '変える' : '作る' }}
-          </button>
-        </div>
-        <button v-if="editingAxis >= 0" class="af-dialog-sub-act" @click="dropAxis(editingAxis)">
-          このグループを削除
-        </button>
-      </div>
-    </div>
+    <AxisAssignDialog
+      v-if="axisPanel" v-model:text="axisDraft" dialog-class="af-axis-dialog" label="グループの設定"
+      :title="editingAxis >= 0 ? 'グループの名前' : 'グループを作る'" sub="品目を何でまとめるかの名前です（例：保管場所・仕入先）。"
+      input :maxlength="AXIS_NAME_MAX" placeholder="保管場所" :err="axisErr" err-alert
+      cancel-label="やめる" :ok-label="editingAxis >= 0 ? '変える' : '作る'" :ok-disabled="!axisDraft.trim()"
+      @input="axisErr = ''" @ok="saveAxis" @cancel="closeAxisPanel"
+    >
+      <button v-if="editingAxis >= 0" class="af-dialog-sub-act" @click="dropAxis(editingAxis)">
+        このグループを削除
+      </button>
+    </AxisAssignDialog>
 
     <!-- 分類先の一括編集（追加・名前変更・削除・並べ替え）-->
-    <div
-      ref="editEl" class="af-edit" :class="{ on: editOpen }"
-      role="dialog" aria-modal="true" aria-label="分類先の管理"
-      :aria-hidden="editOpen ? 'false' : 'true'" :inert="editOpen ? null : ''"
-      @keydown="trapEditFocus"
-    >
-      <header class="af-edit-head">
-        <div>
-          <div class="af-edit-title">{{ G }}の管理</div>
-          <div class="af-edit-sub">{{ groups.length }}件 ・ カードを長押しして並べ替え</div>
-        </div>
-        <button ref="editDoneEl" class="af-edit-done" @click="closeEdit">完了</button>
-      </header>
-      <div class="af-edit-list" ref="editListEl"
-           @pointerdown="groupDrag.onDown" @pointermove="groupDrag.onMove"
-           @pointerup="groupDrag.onUp" @pointercancel="groupDrag.onUp"
-           @lostpointercapture="groupDrag.onUp"
-           @touchmove="groupDrag.onTouchMove"
-           @contextmenu.prevent>
-        <div v-for="g in groups" :key="g" :data-group="g" class="af-erow" @dragstart.prevent>
-          <button
-            type="button" class="af-ehandle" draggable="false"
-            :aria-label="`${g} を並べ替え。現在 ${groups.indexOf(g) + 1} 番目。上下矢印キーで移動`"
-            @keydown="groupDrag.onKeydown($event, g)"
-          >⋮⋮</button>
-          <span class="af-ename">{{ g }}</span>
-          <button
-            type="button" class="af-ecount"
-            :aria-label="`${g} の分けた品目 ${groupCount[g] || 0}件を見る`"
-            @click="openAssignedFor(g)"
-          >{{ groupCount[g] || 0 }}</button>
-          <button class="af-ebtn" :aria-label="`${g} の名前を変える`" @click="openRename(g)">✎</button>
-          <button class="af-ebtn del" :aria-label="`${g} を削除`" @click="askDelete(g)"><LineIcon name="trash" /></button>
-        </div>
-      </div>
-      <div class="af-edit-foot">
-        <button class="af-edit-add" @click="openAdd">＋ {{ G }}を追加</button>
-      </div>
-    </div>
+    <AxisGroupEditSheet :edit="groupEdit" :groups="groups" :group-count="groupCount" :word="G" @open-assigned="openAssignedFor" />
 
     <!-- 浅いスワイプで出したアクションを押したときの確認（棚卸の表と同じ） -->
-    <div v-if="hideDialogItem" class="af-dialog-bg pt-fade" @click.self="cancelHideDialog">
-      <div class="af-dialog pt-dialog af-hide-dialog" role="dialog" aria-modal="true">
-        <div class="af-dialog-title">{{ hiddenOnly ? 'この品目を一覧に戻しますか？' : 'この品目を非表示にしますか？' }}</div>
-        <div class="af-dialog-name">{{ hideDialogItem }}</div>
-        <div class="af-dialog-acts">
-          <button class="af-dialog-cancel" @click="cancelHideDialog">キャンセル</button>
-          <button :class="['af-dialog-ok', { danger: !hiddenOnly }]" @click="confirmHideDialog">{{ hiddenOnly ? '一覧に戻す' : '非表示にする' }}</button>
-        </div>
-      </div>
-    </div>
+    <AxisAssignDialog
+      v-if="hideDialogItem" dialog-class="af-hide-dialog"
+      :title="hiddenOnly ? 'この品目を一覧に戻しますか？' : 'この品目を非表示にしますか？'" :name="hideDialogItem"
+      cancel-label="キャンセル" :ok-label="hiddenOnly ? '一覧に戻す' : '非表示にする'" :danger="!hiddenOnly"
+      @ok="confirmHideDialog" @cancel="cancelHideDialog"
+    />
 
     <!-- 分類先を足す -->
-    <div v-if="addOpen" class="af-dialog-bg pt-fade" @click.capture="swallowAssignedGhost" @click.self="closeAdd">
-      <div class="af-dialog pt-dialog" role="dialog" aria-modal="true" aria-label="分類先を追加">
-        <div class="af-dialog-title">{{ G }}を追加</div>
-        <input ref="addInputEl" v-model="newName" class="af-dialog-input" maxlength="20"
-               :placeholder="`${G}の名前（例：冷蔵庫）`"
-               @input="addError = ''" @keyup.enter="submitNew" />
-        <div v-if="addError" class="af-dialog-err">{{ addError }}</div>
-        <div class="af-dialog-acts">
-          <button class="af-dialog-cancel" @click="closeAdd">キャンセル</button>
-          <button class="af-dialog-ok" :disabled="!newName.trim()" @click="submitNew">追加</button>
-        </div>
-      </div>
-    </div>
+    <AxisAssignDialog
+      v-if="addOpen" v-model:text="newName" label="分類先を追加" :title="`${G}を追加`"
+      input autofocus :maxlength="20" :placeholder="`${G}の名前（例：冷蔵庫）`" :err="addError"
+      cancel-label="キャンセル" ok-label="追加" :ok-disabled="!newName.trim()"
+      @click.capture="swallowAssignedGhost" @input="addError = ''" @ok="submitNew" @cancel="closeAdd"
+    />
 
     <!-- 名前を変える -->
-    <div v-if="renameTarget" class="af-dialog-bg pt-fade" @click.self="closeRename">
-      <div class="af-dialog pt-dialog" role="dialog" aria-modal="true" aria-label="分類先の名前を変える">
-        <div class="af-dialog-title">{{ G }}の名前を変える</div>
-        <input ref="renameInputEl" v-model="renameText" class="af-dialog-input" maxlength="20"
-               @input="renameError = ''" @keyup.enter="submitRename" />
-        <div v-if="renameError" class="af-dialog-err">{{ renameError }}</div>
-        <div class="af-dialog-acts">
-          <button class="af-dialog-cancel" @click="closeRename">キャンセル</button>
-          <button class="af-dialog-ok" :disabled="!renameText.trim()" @click="submitRename">変える</button>
-        </div>
-      </div>
-    </div>
+    <AxisAssignDialog
+      v-if="renameTarget" v-model:text="renameText" label="分類先の名前を変える" :title="`${G}の名前を変える`"
+      input autofocus :maxlength="20" :err="renameError"
+      cancel-label="キャンセル" ok-label="変える" :ok-disabled="!renameText.trim()"
+      @input="renameError = ''" @ok="submitRename" @cancel="closeRename"
+    />
 
     <!-- 分類先を消す -->
-    <div v-if="delTarget" class="af-dialog-bg pt-fade" @click.self="cancelDelete">
-      <div class="af-dialog pt-dialog" role="dialog" aria-modal="true">
-        <div class="af-dialog-title">「{{ delTarget }}」を消しますか？</div>
-        <div class="af-dialog-sub">
-          {{ groupCount[delTarget] ? `${groupCount[delTarget]}件の割り当ても外れます` : '割り当てはありません' }}
-        </div>
-        <div class="af-dialog-acts">
-          <button class="af-dialog-cancel" @click="cancelDelete">キャンセル</button>
-          <button class="af-dialog-ok danger" @click="confirmDelete">削除する</button>
-        </div>
-      </div>
-    </div>
+    <AxisAssignDialog
+      v-if="delTarget" :title="`「${delTarget}」を消しますか？`"
+      :sub="groupCount[delTarget] ? `${groupCount[delTarget]}件の割り当ても外れます` : '割り当てはありません'"
+      cancel-label="キャンセル" ok-label="削除する" danger
+      @ok="confirmDelete" @cancel="cancelDelete"
+    />
 
     <!-- 振り分け済みの確認（中央カードのカウントから開く）-->
-    <div
-      v-if="showAssigned" class="af-modal"
-      @click.capture="swallowAssignedGhost"
-      @click.self="closeAssigned"
-    >
-      <div class="af-sheet">
-        <div class="af-sheet-head">
-          <span class="af-sheet-title">{{ target }} の分けた品目 <b>{{ assignedItems.length }}</b></span>
-          <template v-if="assignedItems.length > 1">
-            <button v-if="sheetSorting" class="af-sheet-sort on" aria-pressed="true" @click="exitSheetSorting">並び替えを終える</button>
-            <button v-else class="af-sheet-sort" aria-pressed="false" @click="enterSheetSorting">⇅ 並び替え</button>
-          </template>
-          <button class="af-sheet-close" aria-label="閉じる" @click="closeAssigned">✕</button>
-        </div>
-
-        <!-- 並び替えの道は2つ。1件ずつ運ぶドラッグと、上から順にタップしていくだけの簡易。
-             品目は分類先より数が多く、全部運ぶと時間がかかるので後者を用意している。 -->
-        <div v-if="sheetSorting" class="af-sheet-sortbar">
-          <button v-if="tapOrderOn" class="af-sheet-tap on" aria-pressed="true" @click="exitTapOrder">タップ順をやめる</button>
-          <button v-else class="af-sheet-tap" aria-pressed="false" @click="enterTapOrder">① タップ順で並べる</button>
-          <button v-if="tapOrderOn" class="af-sheet-apply" :disabled="!tapSeq.length" @click="applyTapOrder">
-            この順で確定{{ tapSeq.length ? `（${tapSeq.length}）` : '' }}
-          </button>
-        </div>
-
-        <div class="af-sheet-hint">
-          <template v-if="tapOrderOn">上にしたい順にタップしてください。もう一度タップで外せます。</template>
-          <template v-else-if="sheetSorting">カードを長押しして上下へ運ぶと、棚卸カードの並びが変わります。</template>
-          <template v-else>タップすると一覧の該当品目へ移動します。</template>
-        </div>
-
-        <div
-          class="af-sheet-list" ref="sheetListEl"
-          :class="{ sorting: sheetSorting, tapping: tapOrderOn }"
-          @pointerdown="sheetSorting && !tapOrderOn ? sheetDrag.onDown($event) : null"
-          @pointermove="sheetDrag.onMove"
-          @pointerup="sheetDrag.onUp"
-          @pointercancel="sheetDrag.onUp"
-          @lostpointercapture="sheetDrag.onUp"
-          @touchmove="sheetDrag.onTouchMove"
-          @contextmenu="sheetSorting ? $event.preventDefault() : null"
-        >
-          <div
-            v-for="item in assignedItems" :key="item" :data-item="item"
-            :class="['af-sheet-item', { picked: tapOrderNo(item) > 0 }]"
-          >
-            <span v-if="tapOrderOn" class="af-sheet-no">{{ tapOrderNo(item) || '–' }}</span>
-            <button
-              v-else-if="sheetSorting"
-              type="button" class="af-sheet-handle" draggable="false"
-              :aria-label="`${item} を並べ替え。現在 ${assignedItems.indexOf(item) + 1} 番目。上下矢印キーで移動`"
-              @keydown="sheetDrag.onKeydown($event, item)"
-            >⋮⋮</button>
-            <button
-              v-if="tapOrderOn"
-              class="af-sheet-item-name" @click="tapOrderPick(item)"
-            >{{ item }}</button>
-            <button v-else-if="sheetSorting" class="af-sheet-item-name as-text">{{ item }}</button>
-            <button v-else class="af-sheet-item-name" @click="locate(item)">{{ item }}<span v-if="movedMarks[item]" :class="['af-item-moved', movedMarks[item]]">{{ movedMarks[item] === 'up' ? '↑' : '↓' }}</span></button>
-            <template v-if="!sheetSorting">
-              <button class="af-sheet-off" @click="unassign(item)">外す</button>
-              <button class="af-sheet-item-go" @click="locate(item)">確認 ›</button>
-            </template>
-          </div>
-          <div v-if="assignedItems.length === 0" class="af-empty">まだ分けた品目はありません。</div>
-        </div>
-      </div>
-    </div>
+    <AxisAssignedSheet
+      v-if="showAssigned" :order="sheetOrder" :target="target" :moved-marks="movedMarks"
+      @click.capture="swallowAssignedGhost" @close="closeAssigned" @locate="locate"
+    />
 
     <!-- 品目から分類先を選ぶ（行の長押し）。押した行の近くへ出す -->
-    <div v-if="pickItem" class="af-pick-back" @click.self="onPickBackdrop">
-      <div
-        ref="pickEl" class="af-pick" :class="{ float: !pickStyle }" :style="pickStyle"
-        role="dialog" aria-modal="true" :aria-label="`${pickItem} の分類先`"
-        @keydown.esc.prevent="closePick" @keydown="trapPickFocus"
-      >
-        <div class="af-pick-head">
-          <span class="af-pick-name">{{ pickItem }}</span>
-          <button class="af-pick-close" aria-label="閉じる" @click="closePick">✕</button>
-        </div>
-        <div class="af-pick-list">
-          <button
-            v-for="o in pickOptions" :key="o.name"
-            :class="['af-pick-opt', { on: o.on }]"
-            :aria-pressed="o.on ? 'true' : 'false'"
-            @click="choosePick(o.name)"
-          >
-            <span class="af-pick-mark">{{ o.on ? '✓' : '＋' }}</span>
-            <span class="af-pick-gname">{{ o.name }}</span>
-            <span v-if="o.why" class="af-pick-why">{{ o.why }}</span>
-            <span class="af-pick-count">{{ o.count }}</span>
-          </button>
-        </div>
-      </div>
-    </div>
+    <AxisPickMenu
+      v-if="pickItem" :item="pickItem" :anchor="pickStyle" :options="pickOptions"
+      @choose="choosePick" @backdrop="onPickBackdrop" @close="closePick"
+    />
 
     <CountOrderSheet
       v-if="countMode && countSource"
@@ -1441,56 +728,21 @@ function toggleCat(c) { openCat[c] = !openCat[c] }
     />
 
     <!-- まだ分けていない品目をまとめる -->
-    <div v-if="restOpen" class="af-dialog-bg af-rest-bg pt-fade" @click.self="restOpen = false">
-      <div class="af-rest" role="dialog" aria-modal="true" aria-label="まだ分けていない品目をまとめる">
-        <div class="af-dialog-title">まだ分けていない {{ restItems.length }}品目</div>
-        <p class="af-rest-p">今は扱っていない品目が混ざっていても、ここでまとめれば分け終えられます。あとから1つずつ別の場所へ移せます。</p>
-        <button type="button" class="af-rest-opt pri" :disabled="!!busy" @click="restToOther()">
-          <b><LineIcon name="box" /> 「{{ REST_GROUP }}」にまとめる（{{ restItems.length }}品目）</b>
-          <small>数える品目のまま、棚卸の一覧の最後にまとまります<template v-if="!groups.includes(REST_GROUP)">。「{{ REST_GROUP }}」の場所を作ります</template></small>
-        </button>
-        <button v-if="restUnused.length" type="button" class="af-rest-opt" :disabled="!!busy" @click="restToOther({ hideUnused: true })">
-          <b><LineIcon name="eye-off" /> 直近3回数えていない {{ restUnused.length }}品目は非表示にする</b>
-          <small>棚卸にも出なくなります<template v-if="restItems.length > restUnused.length">。残り{{ restItems.length - restUnused.length }}品目は「{{ REST_GROUP }}」へ</template></small>
-        </button>
-        <button type="button" class="af-rest-cancel" :disabled="!!busy" @click="restOpen = false">やめる</button>
-      </div>
-    </div>
+    <AxisRestSheet
+      v-if="restOpen" :count="restItems.length" :unused="restUnused.length" :busy="busy"
+      :has-rest-group="groups.includes(REST_GROUP)"
+      @apply="hideUnused => restToOther({ hideUnused })" @close="restOpen = false"
+    />
 
     <!-- 待ち時間のぐるぐる。何百品目の一括操作の間は画面ごと押せなくする -->
     <div v-if="busy" class="af-busy" role="status" aria-live="polite">
       <div class="af-busy-box"><span class="af-spin" aria-hidden="true"></span>{{ busy }}</div>
     </div>
 
-    <!-- 取り消し（削除・非表示は戻せることをその場に出す）-->
-    <transition name="af-flash">
-      <div v-if="undoState" class="af-undobar">
-        <span class="af-undo-msg">
-          {{ undoState.msg }}<span v-if="undoState.sub" class="af-undo-sub">{{ undoState.sub }}</span>
-        </span>
-        <button class="af-undo-btn" @click="runUndo">元に戻す</button>
-        <button class="af-undo-x" aria-label="閉じる" @click="dismissUndo">✕</button>
-      </div>
-    </transition>
-
-    <!-- 追加フィードバック -->
-    <transition name="af-flash">
-      <div v-if="flash && !routeAsk" class="af-flashbar" :class="{ lifted: undoState || tapSeq.length }">{{ flash }}</div>
-    </transition>
-
-    <!-- 導線: 入れた直後の一言（他の場所にもあるか） -->
-    <transition name="af-flash">
-      <div v-if="routeAsk" class="af-askbar" :class="{ lifted: undoState }" role="status">
-        <span class="af-undo-msg">{{ routeAsk.msg }}<span v-if="routeAsk.sub" class="af-undo-sub">{{ routeAsk.sub }}</span></span>
-        <template v-if="routeAsk.kind === 'first'">
-          <button type="button" class="af-undo-btn" @click="answerRoute(true)">他の場所にもある</button>
-        </template>
-        <template v-else>
-          <button type="button" class="af-undo-btn" @click="answerRoute(false)">これで全部</button>
-          <button type="button" class="af-ask-sub" @click="answerRoute(true)">まだある</button>
-        </template>
-      </div>
-    </transition>
+    <AxisAssignBars
+      :undo-state="undoState" :flash="flash" :route-ask="routeAsk" :lifted="tapSeq.length > 0"
+      @undo="runUndo" @dismiss="dismissUndo" @answer="answerRoute"
+    />
   </div>
 </template>
 
@@ -1529,19 +781,12 @@ function toggleCat(c) { openCat[c] = !openCat[c] }
 .af-prog-acts:empty { display: none; }
 .af-switch-btn { margin-left: auto; flex-shrink: 0; min-height: 36px; border: 1px solid #bfd6dc; background: #fff; color: var(--primary, #0e7490); border-radius: 999px; padding: 0 12px; font-size: 12.5px; font-weight: 800; cursor: pointer; }
 .af-rest-btn { flex: 1; min-width: 0; min-height: 36px; border: 1.5px dashed var(--primary, #0e7490); background: #ecfeff; color: var(--primary, #0e7490); border-radius: 10px; font-size: 12.5px; font-weight: 800; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 8px; }
-.af-dialog-bg.af-rest-bg { align-items: flex-end; padding: 0; }
-.af-rest-cancel { min-height: 42px; border: 1px solid #d6e6ea; background: #fff; color: #4c6a72; border-radius: 11px; font-size: 13.5px; font-weight: 700; cursor: pointer; }
-.af-rest { width: 100%; max-width: 520px; background: #fff; border-radius: 18px 18px 0 0; padding: 16px 16px calc(16px + env(safe-area-inset-bottom)); display: grid; gap: 10px; }
-.af-rest-p { margin: 0; font-size: 12.5px; color: #4c6a72; line-height: 1.6; }
-.af-rest-opt { display: grid; gap: 3px; text-align: left; border: 1.5px solid #d6e6ea; background: #fff; border-radius: 12px; padding: 10px 12px; font: inherit; color: #12303a; cursor: pointer; }
-.af-rest-opt b { font-size: 14px; }
-.af-rest-opt small { font-size: 11.5px; color: #4c6a72; line-height: 1.5; }
-.af-rest-opt.pri { border-color: #22d3ee; background: #ecfeff; }
+
 .af-busy { position: fixed; inset: 0; z-index: 90; background: rgba(15, 23, 42, .25); display: grid; place-items: center; }
 .af-busy-box { display: flex; align-items: center; gap: 10px; background: #fff; color: #12303a; border-radius: 14px; padding: 14px 18px; font-size: 14px; font-weight: 800; box-shadow: 0 10px 30px rgba(0, 0, 0, .2); }
 .af-spin { width: 22px; height: 22px; border-radius: 50%; border: 3px solid #cde3e8; border-top-color: var(--primary, #0e7490); animation: af-spin .8s linear infinite; }
 @keyframes af-spin { to { transform: rotate(360deg); } }
-.af-rest-opt:disabled, .af-rest-cancel:disabled { opacity: .5; cursor: default; }
+
 .af-item-moved { flex-shrink: 0; margin-left: 6px; font-size: 10.5px; font-weight: 900; padding: 1px 6px; border-radius: 999px; background: #fef3c7; color: #b45309; }
 
 /* ── 分類先ホイール ─────────────────────────────────────────────
@@ -1712,165 +957,11 @@ function toggleCat(c) { openCat[c] = !openCat[c] }
   padding: 12px 20px; font-size: 14px; font-weight: 800; cursor: pointer; }
 .af-empty-g { font-size: 11px; line-height: 1.6; color: #587076; margin: 14px 0 0; }
 
-.af-edit {
-  position: fixed; inset: 0; z-index: 65; background: #f6fafb;
-  display: flex; flex-direction: column;
-  transform: translateY(100%); transition: transform 0.3s cubic-bezier(0.22,0.61,0.36,1);
-  /* つまみを長押しすると、ブラウザは文字選択のジェスチャを始める。選択が始まると
-     そのジェスチャがポインタを奪い、pointercancel / lostpointercapture が飛んで
-     掴んだ瞬間にドラッグが外れる。選択ハンドルやコールアウトも出る。
-     並べ替えの面に読ませたい文字はあっても、選ばせたい文字は無いので面ごと止める。 */
-  user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
-}
-/* 名前の変更だけは打てる必要がある */
-.af-edit input { user-select: text; -webkit-user-select: text; }
-.af-edit.on { transform: translateY(0); }
-.af-edit-head { flex-shrink: 0; display: flex; align-items: center; gap: 10px; padding: 14px 14px 12px; background: #fff; border-bottom: 1px solid #d6e6ea; }
-.af-edit-title { font-size: 16px; font-weight: 800; color: #12303a; }
-.af-edit-sub { font-size: 11px; color: #587076; font-weight: 700; }
-.af-edit-done { margin-left: auto; border: none; background: var(--primary, #0e7490); color: #fff; border-radius: 10px; font-size: 14px; font-weight: 800; padding: 9px 18px; cursor: pointer; }
-.af-edit-list { flex: 1; overflow-y: auto; overscroll-behavior: contain; padding: 10px 14px 8px; }
-.af-erow {
-  display: flex; align-items: center; gap: 8px;
-  background: #fff; border: 1.5px solid #d6e6ea; border-radius: 12px;
-  padding: 8px 10px 8px 4px; margin-bottom: 8px;
-  transition: box-shadow 0.16s, opacity 0.16s, background 0.16s, border-color 0.16s;
-  cursor: grab;
-}
-.af-erow.drag { cursor: grabbing; }
-.af-erow.drag { box-shadow: 0 12px 28px rgba(15,23,42,0.22); border-color: var(--primary, #0e7490); position: relative; z-index: 5; }
-.af-edit-list.dragging .af-erow:not(.drag) { opacity: 0.55; }
-/* つまみは「掴める場所」の目印とキーボード操作の受け口。指の掴みはカード全体が受けるので、
-   ここで touch-action を奪わない（待っている間はブラウザに普通にスクロールさせる）。 */
-.af-ehandle { flex-shrink: 0; width: 44px; height: 44px; padding: 0; border: 0; background: transparent; display: flex; align-items: center; justify-content: center; color: #587076; font-size: 17px; letter-spacing: -2px; cursor: grab; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-user-drag: none; }
-.af-ehandle:focus-visible { outline: 3px solid var(--primary-border, #a5f3fc); outline-offset: -3px; border-radius: 9px; }
-.af-erow.drag .af-ehandle { cursor: grabbing; color: var(--primary, #0e7490); }
-/* 掴むまでの間。まだ動かないことと、待てば掴めることを同時に見せる */
-.af-erow.holding { border-color: var(--primary-border, #a5f3fc); background: #f8fbff; }
-.af-erow.holding .af-ehandle { color: var(--primary, #0e7490); }
-.af-ename { flex: 1; min-width: 0; font-size: 15px; font-weight: 700; color: #12303a; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.af-ecount { flex-shrink: 0; min-width: 44px; min-height: 34px; text-align: center; font-size: 13px; font-weight: 800; color: var(--primary, #0e7490); background: var(--primary-weak, #ecfeff); border: 1px solid var(--primary-border, #a5f3fc); border-radius: 12px; padding: 5px 8px; cursor: pointer; -webkit-tap-highlight-color: transparent; }
-.af-ecount:active { background: #cffafe; }
-.af-ebtn { flex-shrink: 0; width: 44px; height: 44px; border-radius: 9px; border: 1px solid #d6e6ea; background: #fff; color: #4c6a72; font-size: 14px; cursor: pointer; -webkit-tap-highlight-color: transparent; }
-.af-ebtn.del { border-color: #fecaca; color: #dc2626; }
-.af-edit-foot { flex-shrink: 0; padding: 10px 14px calc(14px + env(safe-area-inset-bottom)); background: #fff; border-top: 1px solid #d6e6ea; }
-.af-edit-add { width: 100%; border: 1.5px dashed var(--primary-border, #a5f3fc); background: #fff; color: var(--primary, #0e7490); border-radius: 12px; font-size: 14px; font-weight: 800; padding: 13px; cursor: pointer; }
-
 /* ── 確認・入力のダイアログ ──────────────────────────────────── */
 .af-count-btn {
   flex: none; margin: 8px 12px 6px; min-height: 40px; border: 1px solid var(--primary-border, #a5f3fc); border-radius: 10px;
   background: var(--primary-weak, #ecfeff); color: var(--primary, #0e7490); font-size: 13px; font-weight: 800; cursor: pointer;
 }
-.af-dialog-bg { position: fixed; inset: 0; z-index: 70; background: rgba(15,23,42,0.45); display: flex; align-items: center; justify-content: center; padding: 22px; }
-.af-dialog { width: 100%; max-width: 340px; background: #fff; border-radius: 16px; padding: 20px 18px 16px; box-shadow: 0 14px 40px rgba(0,0,0,0.28); text-align: center; }
-.af-dialog-title { font-size: 15px; font-weight: 800; color: #12303a; }
-.af-dialog-sub { margin-top: 8px; font-size: 12px; color: #4c6a72; }
-.af-dialog-name { font-size: 14px; font-weight: 700; color: #3d5a62; background: #edf5f7; border-radius: 8px; padding: 8px 12px; margin: 12px 0 0; word-break: break-all; }
-.af-dialog-input { width: 100%; box-sizing: border-box; margin-top: 14px; border: 1.5px solid var(--primary-border, #a5f3fc); border-radius: 12px; padding: 13px 14px; font-size: 15px; }
-.af-dialog-err { margin-top: 8px; font-size: 12px; font-weight: 700; color: #dc2626; }
-.af-dialog-acts { display: flex; gap: 10px; margin-top: 16px; }
-.af-dialog-acts button { flex: 1; border-radius: 10px; font-size: 14px; font-weight: 800; padding: 12px; cursor: pointer; }
-.af-dialog-cancel { border: 1px solid #d6e6ea; background: #fff; color: #4c6a72; }
-.af-dialog-ok { border: none; background: var(--primary, #0e7490); color: #fff; }
-.af-dialog-ok.danger { background: #dc2626; }
-.af-dialog-ok:disabled { background: #bfd6dc; cursor: not-allowed; }
-.af-dialog-ok:active:not(:disabled), .af-dialog-cancel:active { transform: scale(.98); }
-/* 主な2つの下に置く脇役（削除など）。同じ並びに入れると重さが同じに見えてしまう */
-.af-dialog-sub-act { display: block; width: 100%; margin-top: 4px; border: none; background: none;
-  color: #dc2626; font-size: 12.5px; font-weight: 700; padding: 11px 4px 2px; cursor: pointer; }
-
-/* ── 振り分け済みシート ──────────────────────────────────────── */
-.af-modal { position: fixed; inset: 0; z-index: 70; background: rgba(15, 23, 42, 0.45); display: flex; align-items: flex-end; justify-content: center; }
-.af-sheet { width: 100%; max-width: 560px; max-height: 78vh; background: #fff; border-radius: 18px 18px 0 0; display: flex; flex-direction: column; box-shadow: 0 -8px 30px rgba(0,0,0,0.25); animation: af-sheet-up 0.24s cubic-bezier(0.22,0.8,0.28,1); }
-@keyframes af-sheet-up { from { transform: translateY(100%); } to { transform: translateY(0); } }
-.af-sheet-head { display: flex; align-items: center; gap: 10px; padding: 14px 16px 8px; }
-.af-sheet-title { font-size: 15px; font-weight: 800; color: #12303a; }
-.af-sheet-title b { color: var(--primary, #0e7490); }
-.af-sheet-close { margin-left: auto; border: none; background: none; font-size: 18px; color: #587076; cursor: pointer; padding: 2px 6px; }
-.af-sheet-hint { padding: 0 16px 8px; font-size: 12px; color: #587076; }
-.af-sheet-list { flex: 1; overflow-y: auto; padding: 4px 12px 20px; -webkit-overflow-scrolling: touch; }
-.af-sheet-item { display: flex; align-items: center; gap: 10px; background: #f6fafb; border: 1px solid #edf5f7; border-radius: 12px; padding: 8px 10px 8px 14px; margin-bottom: 8px; }
-.af-sheet-item-name { flex: 1; min-width: 0; border: none; background: none; font-size: 15px; font-weight: 700; color: #12303a; text-align: left; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.af-sheet-off { flex-shrink: 0; border: 1px solid #fecaca; background: #fff; color: #dc2626; border-radius: 9px; font-size: 12px; font-weight: 800; padding: 8px 12px; cursor: pointer; }
-.af-sheet-off:active { background: #fef2f2; }
-.af-sheet-item-go { flex-shrink: 0; border: none; background: none; font-size: 12px; font-weight: 800; color: var(--primary, #0e7490); cursor: pointer; }
-
-/* 振り分け済みシートの並び替え */
-.af-sheet-sort { margin-left: auto; flex-shrink: 0; border: 1px solid var(--primary-border, #a5f3fc); background: #fff; color: var(--primary, #0e7490); border-radius: 9px; font-size: 12px; font-weight: 800; padding: 7px 11px; cursor: pointer; white-space: nowrap; }
-.af-sheet-sort.on { background: var(--primary, #0e7490); color: #fff; border-color: var(--primary, #0e7490); }
-.af-sheet-head .af-sheet-close { margin-left: 0; }
-.af-sheet-sortbar { display: flex; gap: 8px; padding: 0 16px 8px; }
-.af-sheet-tap { flex: 1; min-width: 0; border: 1px dashed var(--primary-border, #a5f3fc); background: #fff; color: var(--primary, #0e7490); border-radius: 9px; font-size: 12px; font-weight: 800; padding: 9px; cursor: pointer; }
-.af-sheet-tap.on { border-style: solid; background: var(--primary-weak, #ecfeff); }
-.af-sheet-apply { flex-shrink: 0; border: none; background: var(--primary, #0e7490); color: #fff; border-radius: 9px; font-size: 12px; font-weight: 800; padding: 9px 14px; cursor: pointer; }
-.af-sheet-apply:disabled { background: #bfd6dc; cursor: not-allowed; }
-/* 並び替え中は、行を掴むまでの間もブラウザにスクロールさせる（touch-action を置かない） */
-.af-sheet-list.sorting { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
-.af-sheet-list.sorting .af-sheet-item { cursor: grab; }
-.af-sheet-item.drag { cursor: grabbing; box-shadow: 0 12px 28px rgba(15,23,42,0.22); border-color: var(--primary, #0e7490); position: relative; z-index: 5; }
-.af-sheet-item.holding { border-color: var(--primary-border, #a5f3fc); background: #f8fbff; }
-.af-sheet-list.dragging .af-sheet-item:not(.drag) { opacity: 0.55; }
-.af-sheet-handle { flex-shrink: 0; width: 34px; height: 38px; padding: 0; border: 0; background: transparent; display: flex; align-items: center; justify-content: center; color: #587076; font-size: 16px; letter-spacing: -2px; cursor: grab; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
-.af-sheet-handle:focus-visible { outline: 3px solid var(--primary-border, #a5f3fc); outline-offset: -3px; border-radius: 9px; }
-.af-sheet-item-name.as-text { cursor: inherit; }
-/* タップ順。押した順の番号がそのまま上からの並びになる */
-.af-sheet-no { flex-shrink: 0; width: 30px; height: 30px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 800; color: #bfd6dc; border: 1.5px solid #d6e6ea; background: #fff; }
-.af-sheet-item.picked .af-sheet-no { background: var(--primary, #0e7490); color: #fff; border-color: var(--primary, #0e7490); }
-.af-sheet-item.picked { background: var(--primary-weak, #ecfeff); border-color: var(--primary-border, #a5f3fc); }
-
-/* 品目から分類先を選ぶ（行の長押し）。画面下端に固定せず押した行の近くへ出す。
-   下端固定だと親指の移動距離が毎回そのまま乗り、速さを狙った機能の意味が薄れる。 */
-
-.af-pick-back { position: fixed; inset: 0; z-index: 68; background: rgba(15, 23, 42, 0.18); }
-.af-pick {
-  position: fixed; left: 14px; right: 14px; max-width: 560px; margin-inline: auto;
-  display: flex; flex-direction: column; overflow: hidden;
-  background: #fff; border: 1px solid #d6e6ea; border-radius: 14px;
-  box-shadow: 0 12px 34px rgba(15, 23, 42, 0.28);
-  animation: af-pick-in 0.14s ease-out;
-}
-/* 行の位置が取れない環境（測れない WebView）では画面下から出す */
-.af-pick.float { bottom: 16px; max-height: 60vh; }
-@keyframes af-pick-in { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: translateY(0); } }
-.af-pick-head { display: flex; align-items: center; gap: 8px; padding: 10px 8px 8px 14px; border-bottom: 1px solid #edf5f7; flex-shrink: 0; }
-.af-pick-name { flex: 1; min-width: 0; font-size: 14px; font-weight: 800; color: #12303a; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.af-pick-close { flex-shrink: 0; border: none; background: none; font-size: 16px; color: #587076; cursor: pointer; padding: 4px 8px; }
-.af-pick-list { flex: 1; min-height: 0; overflow-y: auto; padding: 6px; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
-.af-pick-opt {
-  width: 100%; box-sizing: border-box; display: flex; align-items: center; gap: 9px;
-  background: #fff; border: 1px solid #edf5f7; border-radius: 10px;
-  padding: 10px 12px; margin-bottom: 5px; cursor: pointer; text-align: left;
-  -webkit-tap-highlight-color: transparent;
-}
-.af-pick-opt:active { background: #edf5f7; }
-.af-pick-opt:focus-visible { outline: 2px solid var(--primary, #0e7490); outline-offset: 2px; }
-.af-pick-opt.on { background: #ecfeff; border-color: var(--primary-border, #a5f3fc); }
-.af-pick-mark { width: 22px; height: 22px; flex-shrink: 0; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 800; color: #bfd6dc; border: 1.5px solid #d6e6ea; }
-.af-pick-opt.on .af-pick-mark { background: var(--primary, #0e7490); color: #fff; border-color: var(--primary, #0e7490); }
-.af-pick-gname { flex: 1; min-width: 0; font-size: 15px; font-weight: 700; color: #12303a; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.af-pick-why { flex-shrink: 0; font-size: 10px; font-weight: 800; color: #4338ca; background: #ecfeff; border-radius: 6px; padding: 2px 7px; }
-.af-pick-count { flex-shrink: 0; min-width: 20px; text-align: right; font-size: 12px; font-weight: 700; color: #587076; }
-
-/* ── 取り消しバーとトースト ──────────────────────────────────── */
-.af-undobar {
-  position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%);
-  display: flex; align-items: center; gap: 10px;
-  width: calc(100% - 28px); max-width: 520px; box-sizing: border-box;
-  background: #12303a; color: #fff; border-radius: 14px;
-  padding: 10px 10px 10px 16px; z-index: 62; box-shadow: 0 6px 20px rgba(0,0,0,0.32);
-}
-.af-undo-msg { flex: 1; min-width: 0; font-size: 13px; font-weight: 700; line-height: 1.4; }
-.af-undo-sub { display: block; font-size: 11px; font-weight: 600; color: #bfd6dc; }
-.af-undo-btn { flex-shrink: 0; min-height: 40px; border: none; border-radius: 10px; background: #fff; color: #12303a; font-size: 13px; font-weight: 800; padding: 0 14px; cursor: pointer; }
-.af-undo-btn:active { background: #d6e6ea; }
-.af-undo-x { flex-shrink: 0; min-width: 32px; min-height: 40px; border: none; background: none; color: #587076; font-size: 14px; cursor: pointer; }
-
-.af-flashbar {
-  position: fixed; left: 50%; bottom: 26px; transform: translateX(-50%);
-  background: #12303a; color: #fff; font-size: 13px; font-weight: 700;
-  padding: 10px 18px; border-radius: 22px; z-index: 61; box-shadow: 0 6px 20px rgba(0,0,0,0.28);
-}
-.af-flashbar.lifted { bottom: 88px; }
 
 /* ── 導線（User決定 2026-10-30）──────────────────────────────── */
 .af-prog-more { margin-top: 4px; font-size: 11.5px; font-weight: 800; color: #b45309; }
@@ -1881,35 +972,11 @@ function toggleCat(c) { openCat[c] = !openCat[c] }
 .af-check.no { font-size: 12px; font-weight: 900; }
 .af-more-pill { flex-shrink: 0; margin-left: 6px; min-width: 64px; min-height: 34px; border-radius: 999px; border: 1.5px solid #86efac; background: #f0fdf4; color: #15803d; font-size: 12px; font-weight: 900; cursor: pointer; padding: 0 10px; }
 .af-more-pill.more { border-color: #fcd34d; background: #fffbeb; color: #b45309; }
-.af-ord { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-.af-ord-hint { flex: none; margin: 6px 12px 4px; font-size: 12px; color: #5b21b6; background: #f5f3ff; border-radius: 10px; padding: 7px 10px; line-height: 1.6; }
-.af-ord-list { flex: 1; min-height: 0; overflow-y: auto; padding: 4px 12px 96px; display: flex; flex-direction: column; gap: 6px; }
-.af-ord-row { display: flex; align-items: center; gap: 6px; background: #f5f3ff; border: 1.5px solid #ddd6fe; border-radius: 12px; }
-.af-ord-row.holding { border-color: #7c3aed; }
-.af-ord-pick { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; min-height: 46px; border: none; background: none; padding: 0 10px; font-size: 14.5px; font-weight: 800; color: #12303a; text-align: left; cursor: pointer; }
-.af-ord-no { flex: none; width: 28px; height: 28px; border-radius: 50%; background: #7c3aed; color: #fff; display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 900; }
-.af-ord-no.wait { background: #fff; border: 1.5px dashed #c4b5fd; color: #a78bfa; }
-.af-ord-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.af-ord-handle { flex: none; width: 44px; min-height: 46px; border: none; background: none; color: #a78bfa; font-size: 16px; letter-spacing: -3px; cursor: grab; touch-action: none; }
-.af-ord-bar { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); width: calc(100% - 28px); max-width: 520px; box-sizing: border-box; display: flex; align-items: center; gap: 8px; background: #7c3aed; color: #fff; border-radius: 14px; padding: 10px 12px; z-index: 61; box-shadow: 0 8px 22px rgba(76,29,149,.35); font-size: 14px; font-weight: 900; }
-.af-ord-bar > span { flex: 1; min-width: 0; }
-.af-ord-bar small { display: block; font-size: 11.5px; font-weight: 600; opacity: .9; }
-.af-ord-ok { min-height: 40px; border: none; border-radius: 10px; background: #fff; color: #7c3aed; font-size: 14px; font-weight: 900; padding: 0 16px; cursor: pointer; }
-.af-ord-cancel { min-height: 40px; border: none; background: none; color: #ede9fe; font-size: 13px; font-weight: 800; cursor: pointer; }
-.af-askbar {
-  position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%);
-  display: flex; align-items: center; gap: 8px;
-  width: calc(100% - 28px); max-width: 520px; box-sizing: border-box;
-  background: #1e1b4b; color: #fff; border-radius: 14px; padding: 10px 12px; z-index: 62; box-shadow: 0 8px 22px rgba(0,0,0,.3);
-}
-.af-askbar.lifted { bottom: 88px; }
-.af-ask-sub { flex-shrink: 0; min-height: 40px; border: none; border-radius: 10px; background: rgba(255,255,255,.14); color: #fff; font-size: 13px; font-weight: 800; padding: 0 12px; cursor: pointer; }
-.af-flash-enter-active, .af-flash-leave-active { transition: opacity 0.2s, transform 0.2s; }
-.af-flash-enter-from, .af-flash-leave-to { opacity: 0; transform: translateX(-50%) translateY(8px); }
+
 
 @media (prefers-reduced-motion: reduce) {
-  .af-wheel, .af-edit, .af-item { transition: none; }
+  .af-wheel, .af-item { transition: none; }
   .af-stage, .af-rail, .af-marker, .af-fade { transition: none; }
-  .af-item.pop, .af-item.locate, .af-sheet, .af-pick { animation: none; }
+  .af-item.pop, .af-item.locate { animation: none; }
 }
 </style>
