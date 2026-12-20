@@ -7,7 +7,13 @@
 
 const _r = n => Math.round(n * 1000) / 1000
 
-/** 下書きの品目の数を delta だけ動かした新しい下書き（元は変えない）。lot は入庫の期限・仕入れ日 */
+/**
+ * 下書きの品目の数を delta だけ動かした新しい下書き（元は変えない）。lot は入庫の期限・仕入れ日
+ * @param {Record<string, { qty: number, lotDate?: string, lotKind?: string }>} draft
+ * @param {string} item
+ * @param {number} delta
+ * @param {{ lotDate?: string, lotKind?: string } | null} [lot]
+ */
 export function bump(draft, item, delta, lot = null) {
   const cur = draft[item] ?? { qty: 0 }
   const qty = _r((cur.qty || 0) + delta)
@@ -35,6 +41,8 @@ export function draftCounts(draft) {
 
 /**
  * 記録する入出庫（saveMovement に渡す形）。入庫→出庫の順。品目は order の並び、無ければ名前順
+ * @param {Record<string, { qty: number, lotDate?: string, lotKind?: string }>} draft
+ * @param {{ unitOf?: (item: string) => string, order?: string[] }} [opts]
  * @returns {Array<{ type: 'in'|'out', lines: Array<{ item, qty, unit, lotDate?, lotKind? }> }>}
  */
 export function draftRecords(draft, { unitOf = () => '', order = [] } = {}) {
