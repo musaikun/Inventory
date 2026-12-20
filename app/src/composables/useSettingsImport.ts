@@ -51,7 +51,7 @@ export interface PreviewSource {
   pdfFile?: File | null
   pdf?: PdfShape | null
   recipeShape?: RecipeShape
-  matchedRecipe?: Record<string, unknown>
+  matchedRecipe?: Record<string, unknown> | null   // 当たらなかったときは null が来る
 }
 
 interface MapperResult {
@@ -60,7 +60,7 @@ interface MapperResult {
   headerRow: unknown
   headerNamed?: boolean
   recipeShape?: RecipeShape
-  matchedRecipe?: Record<string, unknown>
+  matchedRecipe?: Record<string, unknown> | null   // 当たらなかったときは null が来る
 }
 
 interface ImporterMapPayload {
