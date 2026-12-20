@@ -249,6 +249,19 @@ describe('PdfImporterModal — PDF', () => {
     expect(host.querySelector('.grid-stub')).toBeTruthy()
   })
 
+  it('表の作り方を覚えたレシピが当たったら、その作り方で表にして列指定へ渡す', async () => {
+    const tokens = [
+      { text: '品名', x: 30, y: 750, w: 18 }, { text: '単位', x: 150, y: 750, w: 18 }, { text: '単価', x: 220, y: 750, w: 18 },
+      { text: '豚バラ', x: 30, y: 720, w: 27 }, { text: 'kg', x: 150, y: 720, w: 12 }, { text: '1200', x: 220, y: 720, w: 24 },
+    ]
+    m.pdf = { items: [], debugLines: [], pages: [{ tokens, rotate: 0 }] }
+    m.gridRecipe = { grid: { layout: { cols: 1, rows: 1 }, rowFactor: 0.5, edges: [100] } }
+    await mount(fileOf('a.pdf'))
+    expect(events.mapColumns).toHaveLength(1)
+    expect(events.mapColumns[0].csvText).toBe('品名,単位 単価\r\n豚バラ,kg 1200')
+    expect(events.mapColumns[0].pdf.grid).toBe(m.gridRecipe.grid)
+  })
+
   it('表の作り方を覚えていても組めなかったら、その作り方を初期値にして訊く', async () => {
     m.pdf = { items: [], debugLines: [], pages: PAGES }
     m.gridRecipe = { grid: { layout: { cols: 1, rows: 1 }, rowFactor: 0.5, edges: [] } }
