@@ -1,21 +1,62 @@
-<script setup>
+<script setup lang="ts">
 import LineIcon from './LineIcon.vue'
 import { useEscapeKey } from '../composables/useEscapeKey.js'
 import { ref, computed } from 'vue'
 import { parseDeliveryImportCSV } from '../utils/deliveryImportParser.js'
 import { matchRow } from '../services/deliveryImportMatch.js'
+import type { MatchContext, MatchResult } from '../services/deliveryImportMatch.js'
 import { existingLineKeys, lineKey, newImportBatchId } from '../utils/importBatch.js'
+import type { MovementLike } from '../utils/importBatch.js'
 import { buildImportMovements } from '../services/deliveryImportCommit.js'
+import type { ImportMovement } from '../services/deliveryImportCommit.js'
 
-const props = defineProps({
-  csvText:  { type: String, required: true },
-  filename: { type: String, default: '' },
+/** deliveryImportParser が読んだ1行 */
+interface DeliveryRow {
+  date: string
+  type: 'in' | 'out'
+  supplier: string
+  category: string
+  name: string
+  qty: number
+  unit: string
+  price: number | null
+}
+/** 画面の1行（対応づけ・取込の有無を持つ） */
+interface ReviewRow extends DeliveryRow {
+  status: MatchResult['status']
+  candidates: string[]
+  choice: string | null
+  excluded: boolean
+  duplicate: boolean
+}
+/** 読めなかった値（行番号・列名・元の値・理由） */
+interface RowError { line: number, columnLabel: string, value: string, reason: string, name?: string }
+
+/** 確定で渡すもの（useDataImport.onDeliveryImported が受ける） */
+export interface DeliveryImported {
+  movements: ImportMovement[]
+  aliasPairs: { term: string, canonical: string }[]
+  newItems: { name: string, unit: string, category: string, price: number | null }[]
+  batchId: string
+}
+
+const props = withDefaults(defineProps<{
+  csvText: string
+  filename?: string
   // 名寄せ用コンテキスト（App.vue から）: { order, dictionary, masterDict, categories }
-  ctx: { type: Object, default: () => ({ order: [], dictionary: {}, masterDict: {}, categories: {} }) },
+  ctx?: MatchContext
   // 重複判定用の既存入出庫レコード
-  existingMovements: { type: Array, default: () => [] },
+  existingMovements?: readonly MovementLike[]
+}>(), {
+  filename: '',
+  ctx: () => ({ order: [], dictionary: {}, masterDict: {}, categories: {} }),
+  existingMovements: () => [],
 })
-const emit = defineEmits(['imported', 'close', 'mapColumns'])
+const emit = defineEmits<{
+  imported: [payload: DeliveryImported]
+  close: []
+  mapColumns: []
+}>()
 // 戻る・Escape で閉じる（モーダルの層）
 useEscapeKey(() => emit('close'))
 
@@ -23,20 +64,21 @@ const NEW = '__new__'   // 「この名前で新規追加」を表す choice 値
 
 const parseError = ref('')
 const skipped    = ref(0)
-const rows       = ref([])
+const rows       = ref<ReviewRow[]>([])
 // 数値・日付として読めなかった行（行番号・列名・元の値・理由）。
 // 件数だけを出すと「気づかないまま確定」になるので、明細を出して確認を必須にする。
-const rowErrors  = ref([])
+const rowErrors  = ref<RowError[]>([])
 const errorsAcknowledged = ref(false)
 
 try {
-  const { rows: parsed, skipped: sk, errors } = parseDeliveryImportCSV(props.csvText)
+  const { rows: parsed, skipped: sk, errors }: { rows: DeliveryRow[], skipped: number, errors?: RowError[] } =
+    parseDeliveryImportCSV(props.csvText)
   skipped.value   = sk
   rowErrors.value = errors ?? []
   const existKeys = existingLineKeys(props.existingMovements)
-  const seen = new Set()
+  const seen = new Set<string>()
 
-  rows.value = parsed.map(r => {
+  rows.value = parsed.map((r): ReviewRow => {
     const m = matchRow(r.name, props.ctx)
     // 既存 or バッチ内の内容重複を判定（対応づけ前の生名で暫定判定）
     const k = lineKey({ date: r.date, type: r.type, item: r.name, qty: r.qty })
@@ -53,7 +95,7 @@ try {
     }
   })
 } catch (e) {
-  parseError.value = e?.message || '取り込みに失敗しました'
+  parseError.value = (e instanceof Error && e.message) || '取り込みに失敗しました'
 }
 
 const orderOptions = computed(() => props.ctx.order ?? [])
@@ -62,7 +104,7 @@ const orderOptions = computed(() => props.ctx.order ?? [])
 // 何がどちらとして入るのかを明細で見せる（列は必要なときだけ増やす）。
 const hasOut = computed(() => rows.value.some(r => r.type === 'out'))
 
-function resolvedItem(r) {
+function resolvedItem(r: ReviewRow): string | null {
   return r.choice === NEW ? r.name.trim() : r.choice
 }
 
@@ -83,29 +125,35 @@ const summary = computed(() => {
 const canImport = computed(() =>
   summary.value.willImport > 0 && (rowErrors.value.length === 0 || errorsAcknowledged.value))
 
-function statusLabel(r) {
+function statusLabel(r: ReviewRow): string {
   if (r.duplicate) return '重複'
   if (r.choice === NEW) return '新規'
   return { matched: 'マッチ', candidate: '要確認', unmatched: '未マッチ' }[r.status] ?? ''
 }
-function statusClass(r) {
+function statusClass(r: ReviewRow): string {
   if (r.duplicate) return 'st-dup'
   if (r.choice === NEW) return 'st-new'
   return { matched: 'st-ok', candidate: 'st-maybe', unmatched: 'st-no' }[r.status] ?? ''
 }
 
-function onImport() {
+/** 取込の✓を外すと、その行は取り込まない */
+function onCheck(r: ReviewRow, e: Event): void {
+  r.excluded = !(e.target instanceof HTMLInputElement && e.target.checked)
+}
+
+function onImport(): void {
   if (!canImport.value) return
   const batchId = newImportBatchId()
-  const accepted = rows.value
-    .filter(r => !r.excluded && resolvedItem(r))
-    .map(r => ({ ...r, item: resolvedItem(r) }))
+  const accepted = rows.value.flatMap(r => {
+    const item = resolvedItem(r)
+    return !r.excluded && item ? [{ ...r, item }] : []
+  })
 
   const movements = buildImportMovements(accepted, { batchId })
 
   // 名寄せ学習: 業者名 ≠ 対応づけた既存品目 のペア（新規追加は名前=品目なので対象外）
-  const aliasPairs = []
-  const newItems   = new Map()
+  const aliasPairs: DeliveryImported['aliasPairs'] = []
+  const newItems   = new Map<string, DeliveryImported['newItems'][number]>()
   for (const r of accepted) {
     if (r.choice === NEW) {
       if (!newItems.has(r.item)) newItems.set(r.item, { name: r.item, unit: r.unit, category: r.category, price: r.price })
@@ -177,7 +225,7 @@ function onImport() {
             <tbody>
               <tr v-for="(r, i) in rows" :key="i" :class="{ 'row-off': r.excluded }">
                 <td class="c-chk">
-                  <input type="checkbox" :checked="!r.excluded" @change="r.excluded = !$event.target.checked" />
+                  <input type="checkbox" :checked="!r.excluded" @change="onCheck(r, $event)" />
                 </td>
                 <td class="c-date">{{ r.date }}</td>
                 <td v-if="hasOut" class="c-type">
