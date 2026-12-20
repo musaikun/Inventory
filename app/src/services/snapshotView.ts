@@ -13,23 +13,10 @@
  */
 import { isRecord, names as nameList, slotNames } from '../composables/configShape'
 
-/** スナップショットの品目1行（完了時に書いた形。古い記録では欠ける項目がある） */
-export interface SnapshotItem {
-  item: string
-  category?: string | null
-  unitPrice?: number | null
-  code?: string | null
-  tagA?: string | string[] | null
-  tagB?: string | string[] | null
-  qty?: number | null
-  unit?: string
-  flagged?: boolean
-}
-
 /** 並びを読む店舗設定（useConfig の config のうち、ここで読むところ） */
 export interface OrderConfig {
-  categories?: Record<string, string | null | undefined>
-  categoryCodes?: Record<string, number | null | undefined>
+  categories?: Record<string, unknown>
+  categoryCodes?: Record<string, unknown>
   axisGroupsA?: unknown
   axisGroupsB?: unknown
 }
@@ -45,17 +32,17 @@ export interface SnapshotViewConfig {
   lotSizes: Record<string, never>
   units: Record<string, never>
   axisNames: [string, string]
-  tagsA: Record<string, unknown[]>
-  tagsB: Record<string, unknown[]>
-  axisGroupsA: unknown[]
-  axisGroupsB: unknown[]
+  tagsA: Record<string, string[]>
+  tagsB: Record<string, string[]>
+  axisGroupsA: string[]
+  axisGroupsB: string[]
 }
 
 // ホームの InventoryTable と同じ比べ方（分類コード順 → 五十音順）
-function _byHomeCategoryOrder(codes: Record<string, number | null | undefined>) {
+function _byHomeCategoryOrder(codes: Record<string, unknown>) {
   return (a: string, b: string): number => {
     const ca = codes?.[a], cb = codes?.[b]
-    if (ca != null && cb != null && ca !== cb) return ca - cb
+    if (ca != null && cb != null && ca !== cb) return Number(ca) - Number(cb)
     if (ca != null && cb == null) return -1
     if (cb != null && ca == null) return  1
     return a.localeCompare(b, 'ja')
@@ -68,12 +55,12 @@ function _byHomeCategoryOrder(codes: Record<string, number | null | undefined>) 
  */
 export function categoryOrderOf(config: OrderConfig | null | undefined): string[] {
   const cats = new Set<string>()
-  for (const c of Object.values(config?.categories ?? {})) if (c) cats.add(c)
+  for (const c of Object.values(config?.categories ?? {})) if (typeof c === 'string' && c) cats.add(c)
   return [...cats].sort(_byHomeCategoryOrder(config?.categoryCodes ?? {}))
 }
 
-function _splitTags(v: unknown): unknown[] {
-  if (Array.isArray(v)) return v.filter(Boolean)
+function _splitTags(v: unknown): string[] {
+  if (Array.isArray(v)) return nameList(v).filter(Boolean)
   return String(v ?? '').split('|').map(s => s.trim()).filter(Boolean)
 }
 
@@ -90,7 +77,7 @@ export function snapshotViewConfig(
   const items: unknown[] = Array.isArray(rec?.items) ? rec.items : []
   const order: string[] = []
   const categories: Record<string, string> = {}, prices: Record<string, unknown> = {}, codes: Record<string, unknown> = {}
-  const tagsA: Record<string, unknown[]> = {}, tagsB: Record<string, unknown[]> = {}
+  const tagsA: Record<string, string[]> = {}, tagsB: Record<string, string[]> = {}
   const firstSeen: string[] = []
   for (const raw of items) {
     if (!isRecord(raw)) continue
@@ -119,11 +106,9 @@ export function snapshotViewConfig(
   let next = catOrder.length + 1
   for (const c of firstSeen) if (categoryCodes[c] == null) categoryCodes[c] = next++
 
-  const pickGroups = (key: 'axisGroupsA' | 'axisGroupsB'): unknown[] => {
-    const l = live?.[key]
-    if (Array.isArray(l) && l.length) return [...l]
-    const s = rec?.[key]
-    return Array.isArray(s) ? [...s] : []
+  const pickGroups = (key: 'axisGroupsA' | 'axisGroupsB'): string[] => {
+    const l = nameList(live?.[key])
+    return l.length ? l : nameList(rec?.[key])
   }
   const names = slotNames(rec?.axisNames, ['', ''])
   return {
@@ -154,7 +139,7 @@ function _cmpCode(a: unknown, b: unknown): number {
 export function sortByCategoryAndCode(
   names: string[],
   { categories = {}, codes = {}, categoryOrder = [] }: {
-    categories?: Record<string, string | null | undefined>
+    categories?: Record<string, unknown>
     codes?: Record<string, unknown>
     categoryOrder?: string[]
   } = {},
@@ -163,11 +148,11 @@ export function sortByCategoryAndCode(
   for (const c of categoryOrder) if (c && !rank.has(c)) rank.set(c, rank.size)
   for (const n of names) {
     const c = categories?.[n]
-    if (c && !rank.has(c)) rank.set(c, rank.size)
+    if (typeof c === 'string' && c && !rank.has(c)) rank.set(c, rank.size)
   }
   const catRank = (n: string): number => {
     const c = categories?.[n]
-    return c && c !== 'その他' ? (rank.get(c) ?? Number.MAX_SAFE_INTEGER) : Number.MAX_SAFE_INTEGER
+    return typeof c === 'string' && c && c !== 'その他' ? (rank.get(c) ?? Number.MAX_SAFE_INTEGER) : Number.MAX_SAFE_INTEGER
   }
   const idx = new Map(names.map((n, i) => [n, i]))
   return [...names].sort((a, b) => {
@@ -185,24 +170,29 @@ export function sortByCategoryAndCode(
 /**
  * スナップショットの品目を InventoryTable の inventory（{ 品目: { qty, unit } }）へ。数量の無い品目は入れない。
  */
-export function snapshotInventory(items: SnapshotItem[] | null | undefined): Record<string, { qty: number, unit: string }> {
-  const inv: Record<string, { qty: number, unit: string }> = {}
+export function snapshotInventory(items: readonly unknown[] | null | undefined): Record<string, { qty: unknown, unit: unknown }> {
+  const inv: Record<string, { qty: unknown, unit: unknown }> = {}
   for (const it of items ?? []) {
-    if (it.qty != null) inv[it.item] = { qty: it.qty, unit: it.unit ?? '' }
+    if (!isRecord(it) || it.qty == null) continue
+    const item = nameOf(it.item)
+    if (item != null) inv[item] = { qty: it.qty, unit: it.unit ?? '' }
   }
   return inv
 }
 
 /** 「あとで数える」が付いた品目（InventoryTable の recountFlags）。無ければ null */
-export function snapshotFlags(items: SnapshotItem[] | null | undefined): Record<string, true> | null {
+export function snapshotFlags(items: readonly unknown[] | null | undefined): Record<string, true> | null {
   const f: Record<string, true> = {}
-  for (const it of items ?? []) if (it.flagged) f[it.item] = true
+  for (const it of items ?? []) {
+    const item = isRecord(it) && it.flagged ? nameOf(it.item) : null
+    if (item != null) f[item] = true
+  }
   return Object.keys(f).length ? f : null
 }
 
 /** 数量が入った品目の数 */
-export function snapshotFilledCount(items: SnapshotItem[] | null | undefined): number {
-  return (items ?? []).filter(it => it.qty != null).length
+export function snapshotFilledCount(items: readonly unknown[] | null | undefined): number {
+  return (items ?? []).filter(it => isRecord(it) && it.qty != null).length
 }
 
 /** 変更履歴を新しい順に（元の配列は変えない） */
