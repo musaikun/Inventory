@@ -17,36 +17,34 @@
  *   入出庫の権限が無い人・棚卸の最中・要確認/非表示の絞り込みでは出さない
  */
 import { registerRestorer } from '../composables/nav.js'
-import { useEscapeKey, useLayerWhile } from '../composables/useEscapeKey.js'
+import { useLayerWhile } from '../composables/useEscapeKey.js'
 import ModeTabs from './ModeTabs.vue'
-import { notify, askText } from '../composables/askConfirm.js'
+import { notify } from '../composables/askConfirm.js'
 import LineIcon from './LineIcon.vue'
-import { ref, computed, watch, onUnmounted } from 'vue'
+import { ref, computed, onUnmounted } from 'vue'
 import { can, denyMessage } from '../composables/useAuth.js'
 import HelpTip from './HelpTip.vue'
-import { useConfig, itemIdOf } from '../composables/useConfig.js'
+import { useConfig } from '../composables/useConfig.js'
 import { useStockView } from '../composables/useStockView.js'
 import { completionBusy } from '../composables/useSession.js'
 import InventoryTable from './InventoryTable.vue'
 import ItemStockSheet from './ItemStockSheet.vue'
-import { useMovements, deliveryLinesFromOrder, unreflectedOrders } from '../composables/useMovements.js'
-import { useOrders } from '../composables/useOrders.js'
+import { useMovements } from '../composables/useMovements.js'
 import { saveMovementToD1 } from '../composables/useStore.js'
-import { deviceName, actorId } from '../composables/useDeviceId.js'
 import ItemFormModal from './ItemFormModal.vue'
 import DuplicateItemsSheet from './DuplicateItemsSheet.vue'
-import { findDuplicatePairs } from '../services/duplicateItems.js'
-import { itemCheckRows, ITEM_CHECKS } from '../utils/itemCheck.js'
-import { stockDatesOf, expiryOf, expiryLabel, lastDateKind } from '../services/stockDates.js'
+import { stockDatesOf, lastDateKind } from '../services/stockDates.js'
 import StockQtySheet from './StockQtySheet.vue'
-import { bump, setQty, draftRecords, draftLabel } from '../services/stockAdjust.js'
+import { setQty, draftLabel } from '../services/stockAdjust.js'
 import { packOf, breakdown } from '../services/packUnits.js'
 import { reorderChoices } from '../services/reorderBulk.js'
 import ReorderSheet from './ReorderSheet.vue'
 import ReorderBulkSheet from './ReorderBulkSheet.vue'
-import { shopCode } from '../composables/useStore.js'
-import { localDateKey } from '../utils/localDate.js'
-import { STORAGE_KEYS } from '../utils/storageKeys.js'
+import { useStockDraft } from '../composables/useStockDraft'
+import { useStockFilter } from '../composables/useStockFilter'
+import { useReorderMode } from '../composables/useReorderMode'
+import { useItemFieldEdit } from '../composables/useItemFieldEdit'
+import { useDuplicateMerge } from '../composables/useDuplicateMerge'
 
 // embedded: ホーム（SessionListPage）の中に置くとき。見出しと戻るを出さず、上の段は #top スロットで差し込む
 const props = defineProps({
@@ -70,7 +68,10 @@ async function _send(rec) {
 function onVoid(id) { if (!locked.value && !props.stocktakeOpen) _send(voidMovement(id)) }
 function onRestore(id) { if (!locked.value && !props.stocktakeOpen) _send(restoreMovement(id)) }
 
-// ── そのまま入出庫（User決定 2026-12-03）──────────────────────────────
+// 完了の結果がサーバーで確定するまでは、品目・在庫の設定を変えない（User指示 2026-09-30）。
+// 完了要求と端末の品目がずれた状態で確定させない＝完了は「確定するまで何も動かさない」
+const locked = computed(() => completionBusy.value)
+
 // ── 3つのモード（品目・在庫・User決定 2026-12-03・モック https://claude.ai/artifact/ERVVWA7oyY5iDQEtbYrzrT）──
 // 在庫: 今の数（行を押すと品目の情報）／入出庫: ＋−・テンキー・下の帯で記録／発注点: 発注点のテンキー・まとめて。
 // 表（分類の開け閉め・検索・絞り込み）はどのモードでも同じ。行の右に出すのはモードごとに1つ（横にはみ出さない）
@@ -86,43 +87,27 @@ const MODE_COLOR = { stock: '', move: '#15803d', reorder: '#b45309' }
 const _mode = ref('stock')   // 開くといつも「在庫」（記録していない入出庫があれば「入出庫」）
 const mode = computed({ get: () => (modes.value.some(m => m.k === _mode.value) ? _mode.value : 'stock'), set: v => { _mode.value = v } })
 const canAdjust = computed(() => mode.value === 'move' && canMoveMode.value && activeFilter.value !== 'check')
-// 入出庫の＋−の単位（個で・ケースで）。前に使った方を覚える（端末ごと）
-const MOVE_UNIT_KEY = STORAGE_KEYS.moveUnit
-const moveUnit = ref((() => { try { return localStorage.getItem(MOVE_UNIT_KEY) === 'case' ? 'case' : 'unit' } catch (_) { return 'unit' } })())
-function setMoveUnit(u) { moveUnit.value = u; try { localStorage.setItem(MOVE_UNIT_KEY, u) } catch (_) {} }
-const hasCaseItems = computed(() => allItems.value.some(i => packOf(i, config).caseSize > 1))
-// ＋−1回で動く数（在庫の単位）。ケースで: ケースのある品目は1ケース、無い品目は1
-function stepOfItem(item) { const c = packOf(item, config).caseSize; return moveUnit.value === 'case' && c > 1 ? c : 1 }
-function _loadDraft() {
-  try {
-    const d = JSON.parse(localStorage.getItem(STORAGE_KEYS.stockAdjust) || 'null')
-    if (d && typeof d.lines === 'object' && d.shop === (shopCode.value || '')) return d
-  } catch (_) { /* 読めなければ空から */ }
-  return null
-}
-const _d0 = _loadDraft()
-const draft = ref(_d0?.lines ?? {})
-const draftDate = ref(_d0?.date || localDateKey())
-const draftNote = ref(_d0?.note || '')
-const draftOrder = ref(_d0?.order ?? null)   // 発注から入れた: { id, label }（入庫の記録に発注 ID を付け、反映済みにする）
-// 別のアプリへ行って戻っても消えないように、記録するまで端末に残す
-watch([draft, draftDate, draftNote, draftOrder], () => {
-  try {
-    if (Object.keys(draft.value).length) localStorage.setItem(STORAGE_KEYS.stockAdjust, JSON.stringify({ shop: shopCode.value || '', date: draftDate.value, note: draftNote.value, order: draftOrder.value, lines: draft.value }))
-    else localStorage.removeItem(STORAGE_KEYS.stockAdjust)
-  } catch (_) { /* 残せなくても今は動く */ }
-}, { deep: true })
-const hasDraft = computed(() => Object.keys(draft.value).length > 0)
-if (Object.keys(draft.value).length) _mode.value = 'move'
-// ＋で入れた品目には、前にその品目で仕入れ日を使っていれば今日（記録の日付）を付ける。期限はテンキーで
-function _autoLot(item) {
-  if (draft.value[item]?.lotDate) return null
-  return lastDateKind(item, _moves.value) === 'buy' ? { lotDate: draftDate.value, lotKind: 'buy' } : null
-}
-function onStep(item, dir) {
-  if (!canAdjust.value) return
-  draft.value = bump(draft.value, item, dir * stepOfItem(item), dir > 0 ? _autoLot(item) : null)
-}
+
+const search = ref('')
+
+// ── 絞り込み（要補充・期限・情報不足・重複かも）
+// 重複の候補・統合（ITEM-001 I-5）。'' | 'list' | 品目名（その品目とまとめる相手を選ぶ）
+const dupOpen = ref('')
+const { filter, expiryMap, expiryText, chips, activeFilter, filterSel, itemFilter, checkLabel } = useStockFilter({
+  config, allItems, moves: _moves, snaps: _snaps, remainForDatesOf, needsReorder, reorderCount, reorderSetCount,
+  mode: () => mode.value, openDuplicates: () => { dupOpen.value = 'list' },
+})
+
+// ── そのまま入出庫（User決定 2026-12-03）
+const {
+  moveUnit, setMoveUnit, hasCaseItems, stepOfItem,
+  draft, draftDate, draftNote, draftOrder, hasDraft, onStep, draftAfter, fmtDelta, deltaLabel, clearDraft,
+  pendingOrder, importOrder, mdOf: _mdOf, flash, recMsg, recordDraft, undoRecord,
+} = useStockDraft({
+  config, allItems, moves: _moves, stockOf, unitOf, canMoveMode, canAdjust: () => canAdjust.value,
+  toMoveMode: () => { mode.value = 'move' }, saveMovement, voidMovement, send: _send,
+})
+if (hasDraft.value) _mode.value = 'move'
 const qtyOpen = ref(null)   // テンキーを開いている品目
 const qtyDir = ref('')      // 品目の情報の「入れる・減らす」から開いたときの向き
 // 品目の情報の「入れる・減らす」: 情報を閉じて、その向きでテンキーを開く
@@ -130,115 +115,11 @@ function onAdjustFromSheet(dir) { const it = detailTarget.value; if (!it || !can
 // ケース入数をその場で一度だけ決めた（D-050）
 function onSetPack(p) { if (qtyOpen.value && can('item.edit')) setItemPack(qtyOpen.value, p) }
 function onQtyConfirm(p) { const item = qtyOpen.value; qtyOpen.value = null; qtyDir.value = ''; if (item) draft.value = setQty(draft.value, item, p.qty, p) }
-function draftAfter(item) {
-  const d = draft.value[item]?.qty ?? 0, st = stockOf(item)
-  return st == null ? null : Math.round((st + d) * 1000) / 1000
-}
-const fmtDelta = q => `${q > 0 ? '+' : '−'}${Math.abs(q)}`
-// ケースで入れているときは、ケースで割り切れる分を「+2ケース」と出す
-function deltaLabel(item, q) {
-  const c = packOf(item, config).caseSize, a = Math.abs(q)
-  if (moveUnit.value === 'case' && c > 1 && a % c === 0) return `${q > 0 ? '+' : '−'}${a / c}${packOf(item, config).caseName}（${a}${unitOf(item)}）`
-  return `${fmtDelta(q)}${unitOf(item)}`
-}
-function clearDraft() { draft.value = {}; draftNote.value = ''; draftOrder.value = null }
-// 発注から入庫（以前は入出庫の画面の「入庫へ」・D-050）: 直近30日でまだ入庫していない発注を、下書きに入れる
-const { getOrders } = useOrders()
-const _mdOf = d => (d ? `${Number(d.slice(5, 7))}/${Number(d.slice(8, 10))}` : '')
-const pendingOrder = computed(() => (canMoveMode.value && !hasDraft.value ? unreflectedOrders(getOrders(), _moves.value, 30)[0] ?? null : null))
-function importOrder(o) {
-  const lines = deliveryLinesFromOrder(o)
-  if (!lines.length) return
-  mode.value = 'move'
-  let d = draft.value
-  for (const l of lines) d = bump(d, l.item, l.qty, _autoLot(l.item))
-  draft.value = d
-  const label = `${_mdOf(o.date)} ${o.supplier || ''}`.trim()
-  draftOrder.value = { id: o.id, label }
-  if (!draftNote.value) draftNote.value = `${_mdOf(o.date)}発注分の納品`
-}
-// 記録したあと: 変えた品目を少しの間だけ色で示す・数秒「元に戻す」
-const flash = ref({})
-const recMsg = ref(null)   // { text, ids }
-let _flashT = null, _recT = null
-function recordDraft() {
-  if (!hasDraft.value || !canMoveMode.value) return
-  const label = draftLabel(draft.value)
-  const marks = Object.fromEntries(Object.entries(draft.value).map(([k, v]) => [k, v.qty > 0 ? 'in' : 'out']))
-  const ids = []
-  for (const r of draftRecords(draft.value, { unitOf, order: config.order })) {
-    const rec = saveMovement({ type: r.type, date: draftDate.value, note: draftNote.value, orderId: r.type === 'in' ? draftOrder.value?.id ?? null : null, by: deviceName.value || '', byId: actorId(), lines: r.lines })
-    if (rec) { ids.push(rec.id); _send(rec) }
-  }
-  draft.value = {}; draftNote.value = ''; draftOrder.value = null; draftDate.value = localDateKey()
-  flash.value = marks
-  clearTimeout(_flashT); _flashT = setTimeout(() => { flash.value = {} }, 3000)
-  recMsg.value = { text: `${label}を記録しました`, ids }
-  clearTimeout(_recT); _recT = setTimeout(() => { recMsg.value = null }, 6000)
-}
-function undoRecord() {
-  for (const id of recMsg.value?.ids ?? []) _send(voidMovement(id))
-  recMsg.value = null; flash.value = {}
-  clearTimeout(_recT)
-}
-onUnmounted(() => { clearTimeout(_flashT); clearTimeout(_recT) })
 
-const search = ref('')
-
-// ── 絞り込み（User決定 2026-10-03：管理の「整える・確認」を在庫タブへ）──────────
-// すべて / 要補充（発注点を手で入れた品目だけ。1つも無ければチップごと出さない）/
-// 要確認（空欄・しばらく数えていない）/ 非表示（戻せる・取込で除外した行も）
-// 「すべて」のチップは置かない。何も選んでいない状態が「すべて」で、選んだチップをもう一度押すと外れる（User決定 2026-10-04）
-const filter = ref('')   // '' | 'low' | 'exp' | 'check'
-// 期限: 残っている束のいちばん近い期限が3日以内・切れた品目（期限を入れた入庫が無ければチップごと出さない）
-const expiryMap = computed(() => {
-  const out = new Map()
-  for (const item of allItems.value) {
-    const e = expiryOf(stockDatesOf(item, _moves.value, remainForDatesOf(item)))
-    if (e && e.level !== 'ok') out.set(item, e)
-  }
-  return out
+// ── 重複をまとめたあと: 数秒「元に戻す」
+const { mergeMsg, onMerged, undoMergeNow } = useDuplicateMerge({
+  unhideItem, undoMerge, close: () => { dupOpen.value = ''; detailTarget.value = null },
 })
-function expiryText(item) { return expiryLabel(expiryMap.value.get(item)) }
-const checkMap = computed(() => new Map(itemCheckRows(config, { snapshots: _snaps.value }).map(r => [r.item, r])))
-const chips = computed(() => {
-  const out = []
-  if (mode.value === 'reorder') {
-    const unset = allItems.value.filter(i => config.reorderPoints?.[i] == null).length
-    out.push({ key: 'unset', label: '未設定だけ', n: unset, warn: false })
-  }
-  if (reorderSetCount.value) out.push({ key: 'low', label: '要補充', n: reorderCount.value, warn: reorderCount.value > 0 })
-  if (expiryMap.value.size) out.push({ key: 'exp', label: '期限', n: expiryMap.value.size, warn: true })
-  out.push({ key: 'check', label: '情報不足', n: checkMap.value.size, warn: checkMap.value.size > 0 })
-  // 同じ品目らしい組があるときだけ（ITEM-001 I-5）。押すと候補の一覧（絞り込みではない）
-  if (dupCount.value) out.push({ key: 'dup', label: '重複かも', n: dupCount.value, warn: false })
-  return out
-})
-const dupCount = computed(() => findDuplicatePairs({
-  order: config.order, units: config.units, codes: config.codes, hidden: config.hiddenItems,
-  notDuplicates: config.notDuplicates, idOf: itemIdOf,
-}).length)
-// 重複の候補・統合（ITEM-001 I-5）。'' | 'list' | 品目名（その品目とまとめる相手を選ぶ）
-const dupOpen = ref('')
-// 絞り込みのプルダウン（チップから替えた・User 2026-12-04）。「重複かも」は絞り込みではなく候補の一覧を開く
-const filterSel = computed({
-  get: () => activeFilter.value,
-  set: v => { if (v === 'dup') { dupOpen.value = 'list'; return } filter.value = v || '' },
-})
-const mergeMsg = ref(null)   // { text, undo }
-let _mergeT = null
-function onMerged({ keep, drop, undo }) {
-  dupOpen.value = ''
-  detailTarget.value = null
-  mergeMsg.value = { text: `「${drop}」を「${keep}」にまとめました`, undo }
-  clearTimeout(_mergeT); _mergeT = setTimeout(() => { mergeMsg.value = null }, 8000)
-}
-function undoMergeNow() {
-  if (mergeMsg.value?.unhide) unhideItem(mergeMsg.value.unhide)
-  if (mergeMsg.value?.undo) undoMerge(mergeMsg.value.undo)
-  mergeMsg.value = null
-  clearTimeout(_mergeT)
-}
 function onMergeFrom(item) { form.value = null; dupOpen.value = item }
 // 品目の詳細の前後（一覧に今見えている並び・InventoryTable が持つ）。User 2026-12-02
 const tableRef = ref(null)
@@ -251,51 +132,11 @@ function positionOf(item) {
   const list = _visible(), i = list.indexOf(item)
   return i < 0 ? '' : `${i + 1} / ${list.length}`
 }
-// チップが消えた（発注点を全部外した等）ら絞り込みを外す
-const activeFilter = computed(() => (chips.value.some(c => c.key === filter.value) ? filter.value : ''))
-const itemFilter = computed(() => {
-  if (activeFilter.value === 'unset') return item => config.reorderPoints?.[item] == null
-  if (activeFilter.value === 'low') return item => needsReorder(item)
-  if (activeFilter.value === 'exp') return item => expiryMap.value.has(item)
-  if (activeFilter.value === 'check') return item => checkMap.value.has(item)
-  return null
+
+// ── 発注点のモード
+const { reorderOpen, reorderFromSheet, bulkOpen, reorderMsg, rpOf, onReorderSet, bulkGroups, onBulkApply } = useReorderMode({
+  config, allItems, search, itemFilter, canReorder: canReorderMode, setReorderPoint, neighbor,
 })
-// ── 発注点のモード ──
-const reorderOpen = ref(null)   // テンキーを開いている品目
-const reorderFromSheet = ref(false)   // 品目の情報の「直す」から（次へは進まない）
-const bulkOpen = ref(false)
-const reorderMsg = ref('')
-let _rpT = null
-function _say(t) { reorderMsg.value = t; clearTimeout(_rpT); _rpT = setTimeout(() => { reorderMsg.value = '' }, 3000) }
-const rpOf = item => { const v = Number(config.reorderPoints?.[item]); return config.reorderPoints?.[item] != null && Number.isFinite(v) ? v : null }
-function onReorderSet(v, { next } = {}) {
-  const item = reorderOpen.value
-  if (!item || !canReorderMode.value) return
-  setReorderPoint(item, v)
-  const nx = next ? neighbor(item, 1) : null
-  reorderOpen.value = nx || null
-  if (!reorderOpen.value) reorderFromSheet.value = false
-}
-// まとめて: 今の検索・絞り込みで見えている品目（閉じた分類も含む）を、分類ごとに
-const bulkGroups = computed(() => {
-  const q = search.value.trim().toLowerCase(), f = itemFilter.value
-  const items = allItems.value.filter(i => (!q || i.toLowerCase().includes(q)) && (!f || f(i)))
-  const byCat = new Map()
-  for (const i of items) { const c = config.categories?.[i] || '分類なし'; if (!byCat.has(c)) byCat.set(c, []); byCat.get(c).push(i) }
-  return [...[...byCat].map(([c, list]) => ({ key: `c:${c}`, label: c, items: list })), ...(byCat.size > 1 ? [{ key: '*', label: '見えている品目すべて', items }] : [])]
-})
-function onBulkApply(list) {
-  if (!canReorderMode.value) return
-  for (const r of list) setReorderPoint(r.item, r.value)
-  bulkOpen.value = false
-  _say(`${list.length}品目の発注点を入れました`)
-}
-onUnmounted(() => clearTimeout(_rpT))
-const CHECK_CHIP = Object.fromEntries(ITEM_CHECKS.map(c => [c.key, c.chip]))
-function checkLabel(item) {
-  const r = checkMap.value.get(item)
-  return r ? r.missing.map(k => CHECK_CHIP[k]).filter(Boolean).join('・') : ''
-}
 
 // サンプルの品目リスト（まだ自分のリストを持っていない）も「0件」として扱う。
 // サンプルを在庫として並べると、自分の店の品目と区別がつかない
@@ -307,9 +148,6 @@ defineExpose({ reorderCount, importOrder, openAdd: () => openAdd(), showCheck: (
 // ── シート ───────────────────────────────
 const detailTarget = ref(null)   // 品目シート
 const form = ref(null)           // null | { mode: 'add' } | { mode: 'edit', item }
-// 完了の結果がサーバーで確定するまでは、品目・在庫の設定を変えない（User指示 2026-09-30）。
-// 完了要求と端末の品目がずれた状態で確定させない＝完了は「確定するまで何も動かさない」
-const locked = computed(() => completionBusy.value)
 function openAdd()  { if (!locked.value) form.value = { mode: 'add' } }
 function openEdit() {
   if (locked.value) return
@@ -317,42 +155,7 @@ function openEdit() {
   form.value = { mode: 'edit', item: detailTarget.value }
 }
 function closeForm() { form.value = null }
-// 登録の由来。手で足したものはいつ足したか（棚卸・発注の最中なら添える）、ほかは取り込み
-function originOf(name) {
-  const a = config.itemAdded?.[name]
-  if (a?.at) {
-    const d = new Date(a.at)
-    return `手入力 ${d.getMonth() + 1}/${d.getDate()}${a.session ? '（棚卸・発注中）' : ''}`
-  }
-  return (config.manualItems ?? []).includes(name) ? '手入力' : '取り込み'
-}
-// 品目の情報の1項目をその場で直す（「編集する」ボタンはやめた・User 2026-12-05）。空にすれば消える（名前を除く）
-const FIELD = {
-  name: { title: '名前', max: 60 },
-  unit: { title: '単位', max: 10, hint: '例：個・本・袋', key: 'unit', cur: n => config.units?.[n] },
-  lot: { title: 'ケース入数', max: 20, hint: '例：12', key: 'lotSize', cur: n => config.lotSizes?.[n] },
-  category: { title: '分類', max: 30, hint: '例：野菜', key: 'category', cur: n => config.categories?.[n] },
-  price: { title: '単価（円）', max: 10, hint: '例：120', key: 'price', cur: n => config.prices?.[n], num: true },
-  code: { title: '商品コード', max: 40, hint: '', key: 'code', cur: n => config.codes?.[n] },
-}
-async function onField(k) {
-  const name = detailTarget.value
-  const f = FIELD[k]
-  if (!name || !f || locked.value) return
-  if (!can('item.edit')) { notify(denyMessage('item.edit')); return }
-  if (k === 'name') {
-    const v = await askText({ title: '名前を直す', body: '名前を変えても、前の棚卸・入出庫・期限はこの品目の記録として続きます。', initial: name, maxLength: f.max,
-      validate: x => (x !== name && config.order.includes(x) ? '同じ名前の品目があります' : '') })
-    if (v == null || v === name) return
-    const to = updateConfigItem(name, v, config.prices?.[name] ?? null, config.categories?.[name] ?? '', undefined)
-    if (to) { detailTarget.value = to; _flash(`名前を「${to}」にしました`) }
-    return
-  }
-  const v = await askText({ title: f.title, initial: String(f.cur(name) ?? ''), placeholder: f.hint, maxLength: f.max, allowEmpty: true,
-    validate: x => (f.num && !(Number(x) >= 0) ? '数字で入れてください' : '') })
-  if (v == null) return
-  patchItem(name, { [f.key]: v })
-}
+const { onField, originOf } = useItemFieldEdit({ config, detailTarget, locked, updateConfigItem, patchItem, say: msg => _flash(msg) })
 function _flash(msg) {
   deletedMsg.value = msg
   clearTimeout(_delT); _delT = setTimeout(() => { deletedMsg.value = '' }, 2400)
@@ -365,7 +168,7 @@ function onItemDeleted(name) {
   deletedMsg.value = `「${name}」を削除しました`
   clearTimeout(_delT); _delT = setTimeout(() => { deletedMsg.value = '' }, 2600)
 }
-onUnmounted(() => { clearTimeout(_delT); clearTimeout(_mergeT) })
+onUnmounted(() => clearTimeout(_delT))
 // 端末の戻る操作は、ページを閉じる前に上のシートから閉じる（既存の段に乗せる）
 useLayerWhile(() => detailTarget.value, () => { detailTarget.value = null }, { key: () => `item:${detailTarget.value}` })
 onUnmounted(registerRestorer('item', name => { if (name && allItems.value.includes(name)) detailTarget.value = name }))
