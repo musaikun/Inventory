@@ -68,13 +68,14 @@ function autoDetect() {
 }
 autoDetect()
 watch(hasHeader, () => { if (!recipe.value) autoDetect() })
-tryRecipe()
 
 // ── レシピ（保存した読み方）─────────────────────────────────
 // 品目リストの列指定（`ImportMapper`）と同じ扱いにする。仕入先の帳票は毎月同じ形で
 // 来るので、2回目以降に答えることは本来1つも無い。当たったことはその場に書く ──
 // 黙って埋まっていると、自分が選んだのかレシピが選んだのか分からない。
 const recipe = ref(null)
+// recipe を宣言してから当てる（先に当てると、当たったときに画面が出ない）
+tryRecipe()
 function tryRecipe() {
   if (parseError || !records.length) return
   for (const r of [0, -1]) {
