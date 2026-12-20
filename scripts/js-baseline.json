@@ -233,7 +233,6 @@
   "app/src/utils/businessDate.js",
   "app/src/utils/clock.js",
   "app/src/utils/configSize.js",
-  "app/src/utils/deliveryImportParser.js",
   "app/src/utils/doneSound.js",
   "app/src/utils/edgeSwipe.js",
   "app/src/utils/errorReport.js",

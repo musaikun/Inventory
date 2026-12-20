@@ -7,22 +7,46 @@
 // 出力行: { date, type, supplier, category, name, qty, unit, price, code, lotSize }
 //   date は 'YYYY-MM-DD' に正規化。type は 'in'（既定）| 'out'。
 
-import { tokenizeCSV, readNumericCell, toCSVRow, parseCSVLine as _line } from './csvParse.js'
+import { tokenizeCSV, readNumericCell, toCSVRow, parseCSVLine as _line, type NumericCellError } from './csvParse.js'
 import { normalizeImportDate } from './importDate.js'
 import { IMPORT_MAX_MOVEMENT_QTY, IMPORT_MAX_UNIT_PRICE } from './importLimits.js'
 
+/** 読めた1行（date は 'YYYY-MM-DD'・type は 'in' | 'out'） */
+export interface DeliveryImportRow {
+  date: string
+  type: 'in' | 'out'
+  supplier: string
+  category: string
+  name: string
+  qty: number
+  unit: string
+  price: number | null
+  code: string
+  lotSize: string
+}
+/** 書いてあるのに読めない行（どの列の何を・なぜ。分かれば品目名） */
+export type DeliveryImportError = Omit<NumericCellError, 'line'> & { line: number, name?: string }
+/** 解析の結果 */
+export interface DeliveryImportResult {
+  rows: DeliveryImportRow[]
+  skipped: number
+  total: number
+  errors: DeliveryImportError[]
+}
+type ColKey = 'date' | 'type' | 'supplier' | 'category' | 'name' | 'qty' | 'unit' | 'price' | 'code' | 'lotSize'
+
 // 字句解析は utils/csvParse.js と共用する（3つの取込経路で1つの解釈にそろえる）。
-const parseCSVLine = (line) => _line(line).map(s => s.trim())
+const parseCSVLine = (line: unknown): string[] => _line(line).map(s => s.trim())
 
 // ファイル全体をレコードへ分解する。未閉じ引用符は黙って受理せず throw する。
-function _records(csvText) {
+function _records(csvText: unknown): { line: number, cols: string[] }[] {
   const { rows, error } = tokenizeCSV(csvText)
   if (error) throw Object.assign(new Error(error.message), { code: error.code, line: error.line })
   return rows.map(r => ({ line: r.line, cols: r.cols.map(c => c.trim()) }))
 }
 
 // ヘッダ候補（表記ゆれを許容）。種別(type)とカテゴリ(category)は語を分けて誤検出を防ぐ。
-const COLS = {
+const COLS: Record<ColKey, readonly string[]> = {
   date:     ['日付', '納品日', '入荷日', '伝票日付', '取引日', 'date'],
   type:     ['種別', '区分', '入出庫', 'type'],
   supplier: ['仕入先', '業者', '取引先', 'メーカー', 'ベンダー', 'supplier'],
@@ -39,7 +63,7 @@ const COLS = {
  * ヘッダと列数が違う行のエラー。列がずれると隣の列を別項目として読んでしまい、
  * 納品取込では品目名まで別列へずれる。形は他の取込入口と同じ。
  */
-function _colCountError(line, cols, header) {
+function _colCountError(line: number, cols: readonly string[], header: readonly string[]): DeliveryImportError {
   return {
     line, column: null, columnLabel: '列数',
     value: `${cols.length}列`,
@@ -47,7 +71,7 @@ function _colCountError(line, cols, header) {
   }
 }
 
-function _findCol(header, names) {
+function _findCol(header: readonly string[], names: readonly string[]): number {
   const lower = header.map(h => h.toLowerCase())
   for (const n of names) {
     const i = lower.indexOf(n.toLowerCase())
@@ -57,7 +81,7 @@ function _findCol(header, names) {
 }
 
 // 種別を 'in' | 'out' に正規化。出庫系のみ out、それ以外（入庫/入荷/納品/仕入/空）は in。
-export function normalizeType(s) {
+export function normalizeType(s: string | null | undefined): 'in' | 'out' {
   const t = (s ?? '').trim()
   if (/出庫|出荷|廃棄|ロス|返品|out/i.test(t)) return 'out'
   return 'in'
@@ -69,13 +93,13 @@ export function normalizeType(s) {
 // 実装は utils/importDate.js（棚卸結果取込と共用）。月日の範囲だけを見ていた頃は
 // `2026-02-30` や平年の `2025-02-29` がそのまま通っていた。
 // 既存の呼び出し元のために export 名はそのまま残す。
-export function normalizeDate(s) {
+export function normalizeDate(s: unknown): string {
   return normalizeImportDate(s)
 }
 
 /**
  * 中間フォーマットCSVを解析して正規化行を返す。
- * @returns {{ rows: Array, skipped: number, total: number, errors: Array }}
+ * 戻り値:
  *   rows    = 有効行 [{ date, type, supplier, category, name, qty, unit, price, code, lotSize }]
  *   skipped = 日付・品目名・数量が**空**で捨てた行数（未入力）
  *   total   = データ行数（ヘッダを除く非空行）
@@ -86,12 +110,12 @@ export function normalizeDate(s) {
  * `parseFloat` の前方一致受理をやめたので、`12abc` `1,20` `-100` `abc100` は
  * 黙って正常値へ寄らず、行番号・列名・元の値・理由つきで画面へ出る。
  */
-export function parseDeliveryImportCSV(csvText) {
+export function parseDeliveryImportCSV(csvText: unknown): DeliveryImportResult {
   const records = _records(csvText)
   if (records.length < 2) throw new Error('データ行がありません')
 
-  const header = records[0].cols
-  const ci = {
+  const header = records[0]?.cols ?? []
+  const ci: Record<ColKey, number> = {
     date:     _findCol(header, COLS.date),
     type:     _findCol(header, COLS.type),
     supplier: _findCol(header, COLS.supplier),
@@ -107,10 +131,10 @@ export function parseDeliveryImportCSV(csvText) {
     throw new Error('納品取込CSVの形式ではありません（「日付」「品目名」「数量」列が必要です）')
   }
 
-  const _cell = (cols, i) => i >= 0 ? (cols[i] ?? '').trim() : ''
-  const label = (i, fallback) => (header[i] ?? '').trim() || fallback
-  const rows   = []
-  const errors = []
+  const _cell = (cols: readonly string[], i: number): string => i >= 0 ? (cols[i] ?? '').trim() : ''
+  const label = (i: number, fallback: string): string => (header[i] ?? '').trim() || fallback
+  const rows: DeliveryImportRow[]     = []
+  const errors: DeliveryImportError[] = []
   let skipped = 0
   let total = 0
 
@@ -147,16 +171,17 @@ export function parseDeliveryImportCSV(csvText) {
       line, column: ci.qty, columnLabel: label(ci.qty, '数量'),
       positive: true, max: IMPORT_MAX_MOVEMENT_QTY,
     })
-    if (qty.error) { errors.push({ ...qty.error, name }); continue }
+    if ('error' in qty) { errors.push({ ...qty.error, line, name }); continue }
+    if (!('value' in qty)) continue   // 空の数量は上で飛ばしているので来ない
 
-    let priceVal = null
+    let priceVal: number | null = null
     if (ci.price >= 0) {
       const p = readNumericCell(cols[ci.price], {
         line, column: ci.price, columnLabel: label(ci.price, '単価'),
         positive: true, max: IMPORT_MAX_UNIT_PRICE,
       })
-      if (p.error) { errors.push({ ...p.error, name }); continue }
-      priceVal = p.value ?? null
+      if ('error' in p) { errors.push({ ...p.error, line, name }); continue }
+      priceVal = 'value' in p ? p.value : null
     }
 
     rows.push({
@@ -178,7 +203,7 @@ export function parseDeliveryImportCSV(csvText) {
 }
 
 // 中間フォーマットのテンプレCSV文字列（ダウンロード用・見本行つき）。
-export function deliveryImportTemplateCSV() {
+export function deliveryImportTemplateCSV(): string {
   // 見本の値も共通エスケープを通す（カンマ・引用符を含む品目名でも壊れないテンプレにする）
   const header = ['日付', '種別', '仕入先', 'カテゴリ', '品目名', '数量', '単位', '単価', '商品コード', '入数']
   const examples = [
