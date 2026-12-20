@@ -5,8 +5,8 @@ import { newItemId } from './useChecklists.js'
 
 export interface Person { id: string; name?: string; owner?: boolean }
 export interface FormItem { id: string; text: string }
-interface TextItem { id?: string; text: string }
-interface TemplateLike {
+export interface TextItem { id?: string; text: string }
+export interface TemplateLike {
   kind?: string; name: string
   data?: { note?: string; dueTime?: string; dueTimes?: string[]; items?: TextItem[]; repeat?: string; repeatDays?: unknown; assign?: { mode?: string; id?: string } }
 }

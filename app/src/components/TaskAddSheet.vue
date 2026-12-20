@@ -1,4 +1,4 @@
-<script setup>
+<script setup lang="ts">
 /**
  * 業務を追加する、ただ1つの入口（User決定 2026-11-07・キャンバス「業務の追加」①。2026-11-05 の「まず種類を選ぶ」を置き換えた）。
  * 種類は選ばない。入れた中身で決まり、上に出す:
@@ -20,37 +20,44 @@ import { staffNames, isAdmin } from '../composables/useAuth.js'
 import { isMeId } from '../composables/useDeviceId.js'
 import { localDateKey } from '../utils/localDate.js'
 import { useListDragReorder } from '../composables/useListDragReorder.js'
-import { createTaskForm, setItems, formKey, draftOf } from '../composables/taskFormState'
+import { createTaskForm, setItems, formKey, draftOf, type TextItem, type FormItem } from '../composables/taskFormState'
+import { asTemplate, asChecklistRef, asChecklist, asTask, asDraft } from '../composables/taskFormInput'
 import { useTaskCalendar } from '../composables/useTaskCalendar'
 import { useTaskRepeat, WEEK } from '../composables/useTaskRepeat'
 import { useTaskSubmit } from '../composables/useTaskSubmit'
 
-const props = defineProps({
-  date: { type: String, default: '' },        // 既定の日（空なら今日）
-  startKind: { type: String, default: '' },   // 'someday' | 'progress' | 'task'（開いたときの形）
-  template: { type: Object, default: null },  // ★ お気に入りから開く
-  checklist: { type: Object, default: null }, // チェック表（ひな形）を付けて開く
-  presetTime: { type: String, default: '' },  // 予定ボードのマスから（始まりの時刻）
-  presetWho: { type: String, default: '' },   // 予定ボードのマスから（'all' | 'p:<id>'）
-  draft: { type: Object, default: null },     // チェック表を作りに行く前に打っていた中身（戻ってきたら入れ直す）
-  editOf: { type: Object, default: null },    // 定期（チェック表）を直す。作るのと同じ画面で直す（User決定 2026-11-11）
-  editEvent: { type: Object, default: null }, // イベントを直す
-  editTaskOf: { type: Object, default: null }, // 登録したやることを直す（期限・日付・時刻・担当など・User決定 2026-11-11）
-})
+const props = withDefaults(defineProps<{
+  date?: string                       // 既定の日（空なら今日）
+  startKind?: string                  // 'someday' | 'progress' | 'task'（開いたときの形）
+  template?: Record<string, unknown> | null    // ★ お気に入りから開く
+  checklist?: Record<string, unknown> | null   // チェック表（ひな形）を付けて開く
+  presetTime?: string                 // 予定ボードのマスから（始まりの時刻）
+  presetWho?: string                  // 予定ボードのマスから（'all' | 'p:<id>'）
+  draft?: Record<string, unknown> | null       // チェック表を作りに行く前に打っていた中身（戻ってきたら入れ直す）
+  editOf?: Record<string, unknown> | null      // 定期（チェック表）を直す。作るのと同じ画面で直す（User決定 2026-11-11）
+  editEvent?: Record<string, unknown> | null   // イベントを直す
+  editTaskOf?: Record<string, unknown> | null  // 登録したやることを直す（期限・日付・時刻・担当など・User決定 2026-11-11）
+}>(), { date: '', startKind: '', template: null, checklist: null, presetTime: '', presetWho: '', draft: null, editOf: null, editEvent: null, editTaskOf: null })
 const emit = defineEmits(['close', 'added', 'templates'])
-const editing = !!props.editOf
+// 受け取った中身を型に絞る（形の合わないものは無いものとして扱う）
+const editOfIn = asChecklist(props.editOf), editEventIn = asTask(props.editEvent), editTaskIn = asTask(props.editTaskOf)
+const editing = !!editOfIn
 // イベント（やることではない出来事。過去の日にも入れられる・済みの印なし・User決定 2026-11-11）
-const evEditable = !props.editEvent || canEditTask(props.editEvent)
-const taskEdit = !!props.editTaskOf
+const evEditable = !editEventIn || canEditTask(editEventIn)
+const taskEdit = !!editTaskIn
 
 const today = localDateKey()
-const _md = k => { const d = new Date(k + 'T00:00:00'); return `${d.getMonth() + 1}/${d.getDate()}（${WEEK[d.getDay()]}）` }
-const _dayLabel = k => (k === today ? '今日' : k === localDateKey(new Date(Date.now() + 86400_000)) ? '明日' : _md(k))
+const _md = (k: string) => { const d = new Date(k + 'T00:00:00'); return `${d.getMonth() + 1}/${d.getDate()}（${WEEK[d.getDay()]}）` }
+const _dayLabel = (k: string) => (k === today ? '今日' : k === localDateKey(new Date(Date.now() + 86400_000)) ? '明日' : _md(k))
 
 const people = computed(() => staffNames.value)
 const hasStaff = computed(() => people.value.some(p => !p.owner))
 // 中身と、開いたときに入れる値（お気に入り・直す・預けた中身）は taskFormState.ts
-const { f, snap: _snap } = createTaskForm(props, people, hasStaff, isMeId, today)
+const { f, snap: _snap } = createTaskForm({
+  date: props.date, startKind: props.startKind, presetTime: props.presetTime, presetWho: props.presetWho,
+  template: asTemplate(props.template), checklist: asChecklistRef(props.checklist), draft: asDraft(props.draft),
+  editOf: editOfIn, editEvent: editEventIn, editTaskOf: editTaskIn,
+}, people, hasStaff, isMeId, today)
 const { isEventMode, name, note, day, time, endTime, times, deadline, tbd, isProg, repeat, weekdays, monthDays, who, items, itemsName, adminsOnly, open } = f
 
 // ── 閉じる前の確認（入力中なら。外を触っただけで消えないように・User 2026-11-08）──
@@ -73,13 +80,13 @@ const kind = computed(() => {
 })
 
 /** やること／イベントの切り替え */
-function growMemo(e) {
-  const el = e?.target
-  if (!el) return
+function growMemo(e: Event) {
+  const el = e.target
+  if (!(el instanceof HTMLElement)) return
   el.style.height = 'auto'
   el.style.height = `${el.scrollHeight}px`
 }
-function setMode(ev) {
+function setMode(ev: boolean) {
   isEventMode.value = ev
   tbd.value = false
   if (ev) { deadline.value = ''; repeat.value = 'none'; adminsOnly.value = false; if (!day.value) day.value = today }
@@ -92,7 +99,7 @@ const { calYm, openCal, stepCal, calSwipe, calCells, pickDay } = useTaskCalendar
 // 時刻は端末の時計を重ねず、このモーダルの中で 始まり／終わり を押して選ぶ（User決定 2026-11-07）
 const timeEnd = ref('start')   // 'start' | 'end'
 function onStartPicked() { if (endTime.value && endTime.value <= time.value) endTime.value = ''; timeEnd.value = 'end' }
-function toggleRow(id) {
+function toggleRow(id: string) {
   open.value = open.value === id ? '' : id
   if (id === 'day' || id === 'deadline') openCal(id)
   if (id === 'time') timeEnd.value = 'start'
@@ -101,7 +108,7 @@ function clearDay() { day.value = ''; repeat.value = 'none'; time.value = ''; en
 function clearDeadline() { deadline.value = ''; tbd.value = false; open.value = '' }
 function setTbd() { deadline.value = ''; tbd.value = true; open.value = '' }
 // 進行中のものを直すときは「外す」を出さない（進行中のやめ方は、経過の画面の「済み」）
-const canClearDeadline = computed(() => isProg.value && !(taskEdit && props.editTaskOf?.progress))
+const canClearDeadline = computed(() => isProg.value && !(taskEdit && editTaskIn?.progress))
 
 // ── 繰り返し・定期の時刻 ──
 const { setRepeat, toggleWeekday, toggleMonthDay, repeatDays, repeatOk, repeatLabel, addTime, removeTime } = useTaskRepeat(f, today)
@@ -112,8 +119,8 @@ function addItemText() {
   if (!t || items.value.length >= CL_ITEMS_MAX) return
   items.value = [...items.value, { id: newItemId(), text: t.slice(0, CL_ITEM_MAX) }]; itemDraft.value = ''
 }
-function fixItem(i) { if (!items.value[i]?.text.trim()) items.value.splice(i, 1) }
-function removeItem(i) { items.value.splice(i, 1); if (!items.value.length) itemsName.value = '' }
+function fixItem(i: number) { if (!items.value[i]?.text.trim()) items.value.splice(i, 1) }
+function removeItem(i: number) { items.value.splice(i, 1); if (!items.value.length) itemsName.value = '' }
 // メモはやることだけ（定期・チェック表のついた日のものには残らないので出さない）
 const showNote = computed(() => isEventMode.value || taskEdit || !editing && repeat.value === 'none' && !(items.value.length && day.value && !isProg.value))
 
@@ -136,9 +143,10 @@ const rows = computed(() => isEventMode.value ? [
   ...(!editing && isAdmin.value && repeat.value === 'none' && !(items.value.length && day.value && !isProg.value) ? [{ id: 'vis', icon: 'eye', label: '見せる人', value: adminsOnly.value ? '管理者だけ' : '全員', set: adminsOnly.value }] : []),
 ])
 const modalTitle = computed(() => rows.value.find(r => r.id === open.value)?.label || '')
-function pickWho(v) { who.value = v; open.value = '' }
+function pickWho(v: string) { who.value = v; open.value = '' }
 // 付けたチェック表の項目を、この業務の中だけで並べ替える（⋮⋮ を長押し・上下キー。ひな形は変えない・User 2026-11-08）
-const itemsEl = ref(null)
+const itemsEl = ref<HTMLElement | null>(null)
+function setItemsEl(el: unknown) { itemsEl.value = el instanceof HTMLElement ? el : null }
 const itemDrag = useListDragReorder({
   listEl: itemsEl,
   rowSelector: '.ta-it',
@@ -146,17 +154,18 @@ const itemDrag = useListDragReorder({
   currentOrder: () => items.value.map(x => x.id),
   commitOrder: ids => {
     const by = new Map(items.value.map(x => [x.id, x]))
-    items.value = ids.map(id => by.get(id)).filter(Boolean)
+    items.value = ids.map(id => by.get(id)).filter((x): x is FormItem => !!x)
   },
 })
-function onItemDown(e) { if (e.target.closest?.('.ta-handle')) itemDrag.onDown(e) }
+function onItemDown(e: PointerEvent) { if (e.target instanceof Element && e.target.closest('.ta-handle')) itemDrag.onDown(e) }
+function blurTarget(e: Event) { if (e.target instanceof HTMLElement) e.target.blur() }
 onUnmounted(() => itemDrag.cleanup())
-function pickList(t) { if (t) setItems(f, t.data?.items, t.name); else setItems(f, [], ''); open.value = '' }
+function pickList(t: { name: string; data?: { items?: TextItem[] } } | null) { if (t) setItems(f, t.data?.items, t.name); else setItems(f, [], ''); open.value = '' }
 
 // ── 足す・直す・消す・お休み ──
 const { err, busy, canSubmit, submit, removeEvent, togglePause, removeEdit } = useTaskSubmit({
   f, today, kind, whoName, hasStaff, repeatOk, repeatDays,
-  editOf: props.editOf, editEvent: props.editEvent, editTaskOf: props.editTaskOf, evEditable,
+  editOf: editOfIn, editEvent: editEventIn, editTaskOf: editTaskIn, evEditable,
   added: a => emit('added', a), close: () => emit('close'),
 })
 
@@ -195,12 +204,12 @@ useLayerWhile(() => open.value, () => { open.value = '' })
               <span :class="['ta-v', { set: r.set }]">{{ r.value }}</span>
             </button>
 
-            <ul v-if="r.id === 'list' && items.length" :ref="el => { itemsEl = el }" class="ta-items"
+            <ul v-if="r.id === 'list' && items.length" :ref="setItemsEl" class="ta-items"
               @pointerdown="onItemDown" @pointermove="itemDrag.onMove" @pointerup="itemDrag.onUp"
               @pointercancel="itemDrag.onUp" @lostpointercapture="itemDrag.onUp" @touchmove="itemDrag.onTouchMove">
               <li v-for="(it, i) in items" :key="it.id" :data-id="it.id" :class="['ta-it', { many: items.length > 1 }]">
                 <button v-if="items.length > 1" type="button" class="ta-handle" :aria-label="`${it.text} を運ぶ。現在 ${i + 1} 番目。上下矢印キーで移動`" @keydown="itemDrag.onKeydown($event, it.id)">⋮⋮</button>
-                <input v-model="it.text" type="text" class="ta-it-in" :maxlength="CL_ITEM_MAX" :aria-label="`項目${i + 1}`" @blur="fixItem(i)" @keydown.enter.prevent="$event.target.blur()" />
+                <input v-model="it.text" type="text" class="ta-it-in" :maxlength="CL_ITEM_MAX" :aria-label="`項目${i + 1}`" @blur="fixItem(i)" @keydown.enter.prevent="blurTarget" />
                 <button type="button" class="ta-it-x" :aria-label="`${it.text}を消す`" @click="removeItem(i)">✕</button>
               </li>
             </ul>
@@ -270,7 +279,7 @@ useLayerWhile(() => open.value, () => { open.value = '' })
               <div v-if="open === 'list'" class="ta-list">
                 <button type="button" @click="pickList(null)"><span>なし</span><b v-if="!itemsName">✓</b></button>
                 <button v-for="t in checklistTemplates" :key="t.id" type="button" @click="pickList(t)">
-                  <span class="tl"><span>{{ t.name }}</span><small>{{ t.data.items.map(x => x.text).join('・') }}</small></span><b v-if="itemsName === t.name">✓</b>
+                  <span class="tl"><span>{{ t.name }}</span><small>{{ (t.data?.items ?? []).map(x => x.text).join('・') }}</small></span><b v-if="itemsName === t.name">✓</b>
                 </button>
                 <button v-if="!editing" type="button" class="ta-manage" @click="toTemplates"><LineIcon name="pencil" size="17" /><span>チェック表の編集</span></button>
               </div>
@@ -288,7 +297,7 @@ useLayerWhile(() => open.value, () => { open.value = '' })
         <template v-if="editing">
           <p class="ta-edit-note">直した中身は、まだ✓を付けていない日から使います</p>
           <div class="ta-edit-row">
-            <button type="button" class="ta-edit-b" :disabled="busy" @click="togglePause">{{ editOf.paused ? 'お休みをやめる' : 'お休みにする' }}</button>
+            <button type="button" class="ta-edit-b" :disabled="busy" @click="togglePause">{{ editOfIn?.paused ? 'お休みをやめる' : 'お休みにする' }}</button>
             <button type="button" class="ta-edit-b danger" :disabled="busy" @click="removeEdit">消す</button>
           </div>
         </template>
