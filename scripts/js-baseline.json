@@ -128,7 +128,6 @@
   "app/src/composables/useCompletion.js",
   "app/src/composables/useConfigSave.js",
   "app/src/composables/useConnectivity.js",
-  "app/src/composables/useDataImport.js",
   "app/src/composables/useDayNotes.js",
   "app/src/composables/useDesktopShell.js",
   "app/src/composables/useDeviceId.js",

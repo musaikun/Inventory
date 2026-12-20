@@ -119,7 +119,7 @@ export function buildPastImportPlan(
 }
 
 /** 日付ごとの上書き／追加の選択を差し替えた計画を返す（計画は書き換えない） */
-export function withResolution(plan: PastImportPlan, date: string, resolution: ConflictResolution): PastImportPlan {
+export function withResolution<P extends PastImportPlan>(plan: P, date: string, resolution: ConflictResolution): P {
   return {
     ...plan,
     days: plan.days.map(d => (d.date === date ? { ...d, resolution } : d)),
