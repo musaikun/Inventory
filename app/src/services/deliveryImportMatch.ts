@@ -9,9 +9,24 @@
 
 import { normalize, findCandidates } from '../utils/itemMatcher.js'
 
+/** 名寄せに使う品目マスタ（正式名の並び・別名の辞書・マスター辞書） */
+export interface MatchContext {
+  order?: readonly string[]
+  dictionary?: Readonly<Record<string, string>>
+  masterDict?: Readonly<Record<string, readonly string[] | null | undefined>>
+  categories?: Readonly<Record<string, unknown>>
+  scope?: string
+}
+
+export interface MatchResult {
+  status: 'matched' | 'candidate' | 'unmatched'
+  item: string | null
+  candidates: string[]
+}
+
 // 完全一致で確信できる既存品目を返す（無ければ null）。
 //   ① 正式品目名そのものと一致  ② 完全なエイリアス一致  ③ マスター辞書キーワードと一致
-function _confidentItem(name, { order = [], dictionary = {}, masterDict = {} }) {
+function _confidentItem(name: string, { order = [], dictionary = {}, masterDict = {} }: MatchContext): string | null {
   const n = normalize(name)
   if (!n) return null
 
@@ -32,19 +47,18 @@ function _confidentItem(name, { order = [], dictionary = {}, masterDict = {} }) 
 
 /**
  * 1行の名寄せ結果を返す。
- * @returns {{ status:'matched'|'candidate'|'unmatched', item:string|null, candidates:string[] }}
  */
-export function matchRow(name, ctx = {}) {
+export function matchRow(name: string | null | undefined, ctx: MatchContext = {}): MatchResult {
   const nm = (name ?? '').trim()
   if (!nm) return { status: 'unmatched', item: null, candidates: [] }
 
   const confident = _confidentItem(nm, ctx)
   if (confident) return { status: 'matched', item: confident, candidates: [confident] }
 
-  const candidates = findCandidates(nm, ctx)
+  const candidates: string[] = findCandidates(nm, ctx).map(String)
   if (candidates.length > 0) {
     // 先頭を既定サジェストにするが、確定はユーザーに委ねる
-    return { status: 'candidate', item: candidates[0], candidates }
+    return { status: 'candidate', item: candidates[0] ?? null, candidates }
   }
 
   return { status: 'unmatched', item: null, candidates: [] }

@@ -194,8 +194,6 @@
   "app/src/services/configItems.js",
   "app/src/services/countOrder.js",
   "app/src/services/dayTimeline.js",
-  "app/src/services/deliveryImportCommit.js",
-  "app/src/services/deliveryImportMatch.js",
   "app/src/services/demandFactors.js",
   "app/src/services/doneHistory.js",
   "app/src/services/duplicateItems.js",
