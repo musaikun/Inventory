@@ -15,13 +15,11 @@
  */
 import ModeTabs from './ModeTabs.vue'
 import { edgeTouchStart, edgeTouchEnd } from '../utils/edgeSwipe.js'
-import { useLayerWhile } from '../composables/useEscapeKey.js'
 import LineIcon from './LineIcon.vue'
 import HomeRowSub from './HomeRowSub.vue'
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import AppWordmark from './AppWordmark.vue'
-import { tasksOn, eventsOn, overdueTasks, carriedTasks, isMarkedByMe, pullTasks, progressTasks, isNewTask, toggleTask, canToggleTask, canProgress, finishProgress, reopenProgress } from '../composables/useTasks.js'
-import { askConfirm } from '../composables/askConfirm.js'
+import { tasksOn, eventsOn, overdueTasks, carriedTasks, isMarkedByMe, pullTasks, progressTasks, isNewTask } from '../composables/useTasks.js'
 import { checklistsForDay, pullChecklists, checklists, checklistRuns } from '../composables/useChecklists.js'
 import { routineCells, repeatLabel } from '../services/checklistSchedule.js'
 import { homeStatus } from '../services/homeStatus.js'
@@ -29,14 +27,17 @@ import { storeName, isAuthenticated, isAdmin, can, canSeeReport, loadStaffNames 
 import { aliveTasks, isAutoTask } from '../composables/useTasks.js'
 import { useHistory } from '../composables/useHistory.js'
 import { useWeather } from '../composables/useWeather.js'
-import { ringColors, seasonMotifs, DEFAULT_RING } from '../services/seasonBg.js'
-import { seasonBgOn } from '../composables/useSeasonBg.js'
 import { localDateKey } from '../utils/localDate.js'
 import { useSortSetup } from '../composables/useSortSetup.js'
 import { useConfig } from '../composables/useConfig.js'
 import { syncAutoTasks } from '../composables/useAutoTasks.js'
-import { STORAGE_KEYS } from '../utils/storageKeys.js'
 import { aiTiles, SOON_TILES, openMenuExtra } from '../composables/aiMenu.js'
+import HomeBackground from './HomeBackground.vue'
+import HomeMenuGrid from './HomeMenuGrid.vue'
+import HomeSortSheet from './HomeSortSheet.vue'
+import { useRouteMigrate, migrateAsked } from '../composables/useRouteMigrate'
+import { useHomePages } from '../composables/useHomePages'
+import { useQuickCheck } from '../composables/useQuickCheck'
 
 const props = defineProps({
   activeSession:      { type: Object, default: null },
@@ -86,31 +87,7 @@ let _nowTimer = null
 onMounted(() => { _nowTimer = setInterval(_tickNow, 60_000) })
 onUnmounted(() => clearInterval(_nowTimer))
 
-// ── 背景の月ごとの色とモチーフ（User決定 2026-11-28）。南半球・季節の無い地域は天気の位置（緯度）で決める ──
-const _lat = computed(() => (typeof weatherState.loc?.lat === 'number' ? weatherState.loc.lat : null))
-const bgRing = computed(() => (seasonBgOn.value ? ringColors(today, _lat.value) : DEFAULT_RING))
-const _reduceMotion = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
-const motifs = computed(() => (seasonBgOn.value && !_reduceMotion ? seasonMotifs(today, _lat.value) : []))
-
-// ── 背景の動きを止めるとき: 上に画面が重なっている・アプリが裏にある・1分さわらない（電池のため・User決定 2026-11-28）──
-const IDLE_MS = 60_000
-const idle = ref(false)
-const hidden = ref(typeof document !== 'undefined' && document.visibilityState === 'hidden')
-const bgPaused = computed(() => props.covered || idle.value || hidden.value)
-let _idleT = null
-function _wake() { idle.value = false; clearTimeout(_idleT); _idleT = setTimeout(() => { idle.value = true }, IDLE_MS) }
-function _onVis() { hidden.value = document.visibilityState === 'hidden'; if (!hidden.value) _wake() }
-const _WAKE_EVENTS = ['pointerdown', 'keydown', 'wheel', 'touchstart']
-onMounted(() => {
-  _wake()
-  for (const ev of _WAKE_EVENTS) document.addEventListener(ev, _wake, { passive: true })
-  document.addEventListener('visibilitychange', _onVis)
-})
-onUnmounted(() => {
-  clearTimeout(_idleT)
-  for (const ev of _WAKE_EVENTS) document.removeEventListener(ev, _wake)
-  document.removeEventListener('visibilitychange', _onVis)
-})
+// ── 背景（月ごとの色とモチーフ・動きを止めるとき）→ HomeBackground.vue
 
 // ── 背景はスクロールや画面の切り替えでは動かさない（操作とは関係なく、ゆっくり動くだけ・User 2026-11-28）
 const bodyEl = ref(null)
@@ -150,37 +127,8 @@ function openRoutine(r) {
 // 「新」: 他の人が足して、この端末でまだ開いていないもの（開くと消える・User 2026-12-06）
 const isNew = r => (r.ref?.type === 'task' || r.ref?.type === 'event' || r.ref?.type === 'progress') && isNewTask(aliveTasks.value.find(t => t.id === r.ref.id))
 
-// ── 2画面（本日の状況 / メニュー）。横に1画面ずつ止まる（D-066・2026-12-05。以前は上下 2026-11-28）──
-const page = ref(0)
-function _savedPage() { try { return localStorage.getItem(STORAGE_KEYS.homePage) === '1' ? 1 : 0 } catch (_) { return 0 } }
-function goPage(i, smooth = true) {
-  const el = bodyEl.value
-  if (!el) return
-  const still = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
-  if (typeof el.scrollTo === 'function') el.scrollTo({ left: i * el.clientWidth, behavior: smooth && !still ? 'smooth' : 'auto' })
-  else el.scrollLeft = i * el.clientWidth
-}
-// 払っている途中の位置（タブの線が指についてくる）。止まったら null
-const pageProgress = ref(null)
-let _ppT = null
-function _onPage() {
-  const el = bodyEl.value
-  if (!el || !el.clientWidth) return
-  pageProgress.value = el.scrollLeft / el.clientWidth
-  clearTimeout(_ppT); _ppT = setTimeout(() => { pageProgress.value = null }, 90)
-  const i = Math.round(el.scrollLeft / el.clientWidth) ? 1 : 0
-  if (i !== page.value) { page.value = i; try { localStorage.setItem(STORAGE_KEYS.homePage, String(i)) } catch (_) { /* 覚えられなくても動く */ } }
-}
-let _ro = null
-onMounted(() => {
-  const el = bodyEl.value
-  if (!el) return
-  if (typeof ResizeObserver === 'function') { _ro = new ResizeObserver(() => { goPage(page.value, false) }); _ro.observe(el) }
-  el.addEventListener('scroll', _onPage, { passive: true })
-  const p = _savedPage()
-  if (p) { page.value = p; requestAnimationFrame?.(() => goPage(p, false)) }
-})
-onUnmounted(() => { _ro?.disconnect(); clearTimeout(_ppT); bodyEl.value?.removeEventListener('scroll', _onPage) })
+// ── 2画面（本日の状況 / メニュー）。横に1画面ずつ止まる（D-066・2026-12-05。以前は上下 2026-11-28）→ useHomePages
+const { page, pageProgress, goPage } = useHomePages(bodyEl)
 
 const BAR_PCT = x => `${Math.round(x * 100)}%`
 
@@ -190,53 +138,15 @@ const rowSub = r => [r.tag && r.time ? hmLabel(r.time) : '', r.left, r.kind !== 
 const evSub = e => [e.right.startsWith('本日') ? '' : e.right, e.note].filter(Boolean).join(' ・ ')
 // 今の時刻の線を入れる位置（その行の前）。時刻つきの行が今より後に無ければ出さない
 const nowIdx = computed(() => status.value.rows.findIndex(r => !r.tag && r.time && r.time >= nowHm.value))
-// ○ でその場で済みにできるのは、ふつうのやること（自分が付けられるもの）だけ。定期・進行中は開いて付ける
-const _taskOf = r => (r.ref?.type === 'task' || r.ref?.type === 'progress' ? aliveTasks.value.find(t => t.id === r.ref.id) : null)
-const _isProg = r => r.ref?.type === 'progress'
-// 進行中も ○ で済みにできる（子タスク＝手順が残っていれば確かめる・User 2026-12-07）
-const quickable = r => { const t = _taskOf(r); return !!t && (_isProg(r) ? canProgress(t) : canToggleTask(t)) }
-const undoOf = ref(null)   // { id, title, prog }
-let _undoT = null
-// ○を押したら、その場で✓が弾み、カードが緑に光ってから消える（済んだ感・User 2026-12-06）。音は toggleTask・finishProgress が鳴らす
-const doneKey = ref('')
-let _doneT = null
-async function quickCheck(r) {
-  const t = _taskOf(r)
-  if (!t || !quickable(r)) { emit('openItem', r.ref); return }
-  if (doneKey.value) return
-  const prog = _isProg(r)
-  if (prog) {
-    const left = (t.steps ?? []).filter(x => !x.done).length
-    if (left && !await askConfirm({ title: '子タスクが終わっていません', body: `「${t.text}」の子タスクが ${left}件 残っています。このまま済みにしますか？`, ok: '済みにする' })) return
-  }
-  doneKey.value = r.key
-  const reduce = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
-  const go = () => {
-    doneKey.value = ''
-    if (!(prog ? finishProgress(t.id) : toggleTask(t.id))) return
-    undoOf.value = { id: t.id, title: r.title, prog }
-    clearTimeout(_undoT); _undoT = setTimeout(() => { undoOf.value = null }, 4000)
-  }
-  if (reduce || import.meta.env.MODE === 'test') go()
-  else _doneT = setTimeout(go, 520)
-}
-onUnmounted(() => clearTimeout(_doneT))
-function undoCheck() {
-  const u = undoOf.value
-  undoOf.value = null; clearTimeout(_undoT)
-  const t = u && aliveTasks.value.find(x => x.id === u.id)
-  if (!t) return
-  if (u.prog) reopenProgress(t.id)
-  else if (canToggleTask(t)) toggleTask(t.id)
-}
-onUnmounted(() => clearTimeout(_undoT))
+// ○ でその場で済み・元に戻す（定期は開いて付ける。進行中は子タスクが残っていれば確かめる）→ useQuickCheck
+const { quickable, quickCheck, undoOf, undoCheck, doneKey } = useQuickCheck(r => emit('openItem', r))
 
 // 承認待ち（参加申請のやることのうち、まだ決まっていないもの）
 const joinWaiting = computed(() => aliveTasks.value.filter(t => t.kind === 'staff_join' && !t.doneAt).length)
 
 // ── ショートカット ──
-const { axesProgress, freeSlot, openSortAxis, addSortAxis, routeStats, openRoute } = useSortSetup()
-const { moveAxisToRoute, config: _cfg, itemCount: _itemCount } = useConfig()
+const { routeStats } = useSortSetup()
+const { config: _cfg, itemCount: _itemCount, hideCandidateCount } = useConfig()
 // 前の日に始めて終えていない棚卸・発注（開きっぱなし）も自動のやることに（User 2026-12-06）
 const _stale = sess => {
   if (!sess?.id || !sess.startedAt) return null
@@ -251,24 +161,8 @@ const _autoState = computed(() => ({
   staleStock: _stale(props.activeSession), staleOrder: _stale(props.activeOrderSession), day: _nowDay.value, lastStock: _lastStock.value,
 }))
 watch([_tasksPulled, () => JSON.stringify(_autoState.value)], () => { if (_tasksPulled.value) syncAutoTasks(_autoState.value) })
-// 品目リスト整理 = 棚卸の導線（店に1つ）と、品目並び替え（仕入先など2つまで）の2つに分ける（User決定 2026-10-30）
-const hasRoute = computed(() => routeStats.value.places.length > 0)
-const routeLabel = computed(() => {
-  const p = routeStats.value.places
-  return p.length > 3 ? `${p.slice(0, 3).join(' → ')} → …（${p.length}か所）` : p.join(' → ')
-})
-// 今の並び替えに「保管場所」のような分け方があれば、導線へ移すか1回だけ訊く（この端末で）
-const PLACE_RE = /保管|場所|棚|ロケーション|置き場|location/i
-const migrateFrom = computed(() => (hasRoute.value ? null : axesProgress.value.find(a => PLACE_RE.test(a.name)) || null))
-const _asked = () => { try { return localStorage.getItem(STORAGE_KEYS.routeMigrateAsked) === '1' } catch (_) { return true } }
-const _markAsked = () => { try { localStorage.setItem(STORAGE_KEYS.routeMigrateAsked, '1') } catch (_) {} }
-function answerMigrate(move) {
-  if (move && migrateFrom.value) moveAxisToRoute(migrateFrom.value.idx)
-  _markAsked()
-  sheet.value = 'sort'
-}
-const { hideCandidateCount } = useConfig()
-const hiddenCount = computed(() => (_cfg.hiddenItems ?? []).length)
+// 品目リスト整理 = 棚卸の導線（店に1つ）と、品目並び替え（仕入先など2つまで）の2つに分ける（User決定 2026-10-30）。シートは HomeSortSheet
+const { hasRoute, migrateFrom } = useRouteMigrate()
 const sortBadge = computed(() => {
   const miss = can('sort') && hasRoute.value ? routeStats.value.missing : 0
   const cand = hideCandidateCount.value
@@ -280,15 +174,6 @@ const sortBadge = computed(() => {
   return out
 })
 const sheet = ref('')   // '' | 'sort'（導線か並び替えか）| 'cls'（品目並び替え）| 'migrate'
-function pickSheet(fn) { sheet.value = ''; fn() }
-const sheetTitle = computed(() => ({ sort: '品目整理', cls: '並びを作成', migrate: '導線にしますか？' })[sheet.value] || '')
-// 端末の戻るで閉じる（積み忘れると終了の確認が出た・User報告 2026-12-05）
-useLayerWhile(() => sheet.value, () => { sheet.value = '' })
-const newAxis = ref('')   // 分類がまだ無いときの名前の入力
-function addFirstAxis() {
-  const n = newAxis.value.trim()
-  if (n) pickSheet(() => addSortAxis(n))
-}
 // 始まっている棚卸・発注: だれかがルームに入っていれば進行中、いなければ中断中
 const _inRoom = room => (room?.participants?.length ?? 0) > 0
 const stockLive = computed(() => !!props.activeSession && _inRoom(props.live))
@@ -335,41 +220,16 @@ const shortcuts = computed(() => [
 ])
 function onShortcut(k) {
   // 分類がまだ1つも無ければ、並び方の説明と名前の入力を出す（User決定 2026-10-28）
-  if (k === 'sort') { newAxis.value = ''; sheet.value = can('sort') && migrateFrom.value && !_asked() ? 'migrate' : 'sort'; return }
+  if (k === 'sort') { sheet.value = can('sort') && migrateFrom.value && !migrateAsked() ? 'migrate' : 'sort'; return }
   if (k === 'stock') { props.activeSession ? emit('resume', props.activeSession) : emit('stock'); return }
   if (k === 'order') { props.activeOrderSession ? emit('resume', props.activeOrderSession) : emit('order'); return }
   if (!openMenuExtra(k)) emit('go', k)
 }
-const gid = `ht-${Math.random().toString(36).slice(2, 8)}`
 </script>
 
 <template>
   <div class="ht">
-    <!-- ホーム全体の背景: アプリの輪が2本、別々の速さ（23秒・31秒）でほんの少し傾きを変える。
-         全部を一緒に動かすとチープに見えたので、動くのは2本の輪の傾きだけ（User決定 2026-11-28・モック https://claude.ai/artifact/CddkWTeBkdbVjFoVm1y6td の「2 重なる輪」を全体に）。
-         動かすのは HTML 要素の transform だけ（GPU で動く）。業務・在庫などが上に重なっている間・裏にあるとき・1分さわらないときは止める（bgPaused） -->
-    <div :class="['ht-bg', { paused: bgPaused }]" aria-hidden="true">
-      <svg width="0" height="0" class="ht-defs"><defs>
-        <!-- 背景の輪の色は月ごと -->
-        <linearGradient :id="`${gid}-bg`" x1="0" y1="0" x2="1" y2="0"><stop offset="0" :stop-color="bgRing[0]" /><stop offset=".55" :stop-color="bgRing[1]" /><stop offset="1" :stop-color="bgRing[2]" /></linearGradient>
-      </defs></svg>
-      <div class="ht-artw">
-        <div class="ht-stage">
-          <div class="ht-lay l1">
-            <svg viewBox="0 0 380 291"><ellipse class="ht-rl soft" cx="190" cy="152" rx="152" ry="73.5" transform="rotate(-18 190 152)" :stroke="`url(#${gid}-bg)`" /><ellipse class="ht-rl" cx="190" cy="152" rx="152" ry="73.5" transform="rotate(-18 190 152)" :stroke="`url(#${gid}-bg)`" /></svg>
-          </div>
-          <div class="ht-lay l2">
-            <svg viewBox="0 0 380 291"><ellipse class="ht-rl" cx="190" cy="152" rx="152" ry="73.5" transform="rotate(-18 190 152)" :stroke="`url(#${gid}-bg)`" /></svg>
-          </div>
-        </div>
-      </div>
-      <!-- 月のモチーフ（雪・梅・桜・雨・花火・紅葉など）。1つずつ別の速さ・向きで動く（services/seasonBg.js） -->
-      <div v-if="motifs.length" class="ht-mot">
-        <i v-for="(p, i) in motifs" :key="i" :class="['ht-p', p.cls]" :style="p.style">
-          <svg v-if="p.svg" :width="p.w" :height="p.h" :viewBox="p.vb" :style="{ stroke: p.col }" v-html="p.svg"></svg>
-        </i>
-      </div>
-    </div>
+    <HomeBackground :covered="covered" />
     <!-- 上部は1行だけ（名前・店名・日付・天気・User決定 2026-11-28） -->
     <header class="ht-hd">
       <AppWordmark :size="20" />
@@ -504,81 +364,11 @@ const gid = `ht-${Math.random().toString(36).slice(2, 8)}`
 
     <!-- 2枚目: メニュー（最近の記録はやめた・User 2026-12-04）。業務・在庫もここから開く（下のタブはやめた・User決定 2026-11-28） -->
     <div class="ht-page p2" aria-label="メニュー">
-    <div class="ht-grid">
-      <button
-        v-for="s in shortcuts" :key="s.key" type="button" :class="['ht-sc', { hot: s.hot, ord: s.ord, run: s.run, live: s.live, soon: s.soon }]"
-        :aria-label="s.run ? `${s.label}（${s.badge.text}）を続ける` : s.lock ? `${s.label}（棚卸の最中は在庫を直せません）` : undefined"
-        :disabled="s.soon || (s.key === 'stock' && startingKind === 'stock') || (s.key === 'order' && startingKind === 'order')"
-        @click="onShortcut(s.key)"
-      >
-        <span v-if="s.badge" :class="['ht-bd', s.badge.kind]">{{ s.badge.text }}</span>
-        <span v-else-if="s.badges?.length" class="ht-bds"><span v-for="b in s.badges" :key="b.text" :class="['ht-bd', b.kind]">{{ b.text }}</span></span>
-        <span class="ht-ic" aria-hidden="true">
-          <template v-if="s.live"><i class="ht-halo"></i><i class="ht-spin"></i></template>
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path v-for="d in s.d" :key="d" :d="d" /></svg>
-          <i v-if="s.lock" class="ht-lock"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" /></svg></i>
-        </span>
-        <b>{{ s.label }}</b>
-        <span v-if="s.soon" class="ht-soon">準備中</span>
-      </button>
-    </div>
+    <HomeMenuGrid :tiles="shortcuts" :starting-kind="startingKind" @pick="onShortcut" />
     </div><!-- /.p2 -->
     </div><!-- /.ht-body -->
 
-    <Teleport to="body">
-      <div v-if="sheet" class="ht-sh-bg pt-fade" @click.self="sheet = ''">
-        <section class="ht-sh pt-sheet" :aria-label="sheetTitle">
-          <div class="ht-sh-h">
-            <button v-if="sheet === 'cls'" type="button" class="ht-sh-back" aria-label="戻る" @click="sheet = 'sort'">‹</button>
-            <b>{{ sheetTitle }}</b><button type="button" aria-label="閉じる" @click="sheet = ''">✕</button>
-          </div>
-          <template v-if="sheet === 'migrate'">
-            <p class="ht-sh-ex">
-              これからは、棚卸で歩く順番は<b>導線</b>、仕入先などのまとまりは<b>分ける</b>で作ります。<br>
-              今の並び替え「{{ migrateFrom?.name }}」は、棚卸で歩く順番ですか？
-            </p>
-            <button type="button" class="ht-sh-b route" @click="answerMigrate(true)"><b>導線にする</b><small>場所・分け方・並び順はそのまま移ります</small></button>
-            <button type="button" class="ht-sh-b" @click="answerMigrate(false)"><b>並び替えのまま</b><small>導線は別に作ります</small></button>
-          </template>
-          <template v-else-if="sheet === 'sort'">
-            <template v-if="can('sort')">
-            <button type="button" class="ht-sh-b route" @click="pickSheet(() => openRoute())">
-              <b><LineIcon name="route" /> 導線作成</b>
-              <small v-if="hasRoute">{{ routeLabel }}</small>
-              <small v-else>棚卸で歩く順番。場所ごとに品目を入れ、その順で数えます</small>
-              <span v-if="hasRoute" class="ht-sh-bar" aria-hidden="true"><span :style="{ width: (routeStats.total ? routeStats.done / routeStats.total * 100 : 0) + '%' }"></span></span>
-              <small v-if="hasRoute && routeStats.more" class="more">2か所以上の途中 {{ routeStats.more }}品目</small>
-            </button>
-            <button v-if="hasRoute && routeStats.missing" type="button" class="ht-sh-alert" @click="pickSheet(() => openRoute({ unassigned: true }))">
-              導線に入っていない品目 {{ routeStats.missing }}<span>入れる ›</span>
-            </button>
-            <button type="button" class="ht-sh-b" @click="sheet = 'cls'">
-              <b>⇅ 並びを作成</b>
-              <small v-if="axesProgress.length">{{ axesProgress.map(a => `${a.name} ${a.assigned} / ${a.total}`).join(' ・ ') }}</small>
-              <small v-else>仕入先・用途などでまとめて並べます</small>
-            </button>
-            </template>
-            <button type="button" class="ht-sh-b" @click="pickSheet(() => emit('go', 'hidden'))">
-              <b>非表示</b>
-              <small>候補 {{ hideCandidateCount }} ・ 非表示中 {{ hiddenCount }}</small>
-            </button>
-          </template>
-          <form v-else-if="sheet === 'cls' && !axesProgress.length" class="ht-sh-new" @submit.prevent="addFirstAxis">
-            <p class="ht-sh-ex">品目を仕入先や用途などでまとめて並べます。2つまで作れます。</p>
-            <label class="ht-sh-lb">分類の名前<input v-model="newAxis" type="text" maxlength="20" placeholder="例：仕入先" class="ht-sh-in" /></label>
-            <button type="submit" class="ht-sh-b add" :disabled="!newAxis.trim()"><b>作成する</b></button>
-          </form>
-          <template v-else-if="sheet === 'cls'">
-            <button v-for="a in axesProgress" :key="a.idx" type="button" class="ht-sh-b" @click="pickSheet(() => openSortAxis(a.idx))">
-              <b>{{ a.name }}</b>
-              <span class="ht-sh-bar" aria-hidden="true"><span :style="{ width: (a.total ? a.assigned / a.total * 100 : 0) + '%' }"></span></span>
-              <small :class="{ ok: a.assigned >= a.total }">{{ a.assigned >= a.total ? 'そろっています' : `${a.assigned} / ${a.total} 品目` }}</small>
-            </button>
-            <button v-if="freeSlot >= 0" type="button" class="ht-sh-b add" @click="pickSheet(() => addSortAxis())"><b>＋ 並びを作成</b></button>
-          </template>
-        </section>
-      </div>
-    </Teleport>
+    <HomeSortSheet v-model="sheet" @go="k => emit('go', k)" />
   </div>
 </template>
 
@@ -587,48 +377,6 @@ const gid = `ht-${Math.random().toString(36).slice(2, 8)}`
    背景（.ht-bg）はホーム全体の後ろで、アプリの輪が2本、別々の速さで傾きを変える（User決定 2026-11-28）。
    動かすのは HTML の要素の transform だけ（GPU で動く。SVG の中は動かさない＝描き直さない） */
 .ht { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
-.ht-bg { position: absolute; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; }
-.ht-defs { position: absolute; }
-.ht-artw { position: absolute; inset: 0; }
-.ht-stage { position: absolute; left: 50%; top: 56%; width: max(150%, 560px); aspect-ratio: 380 / 291; transform: translate(-50%, -50%); }
-.ht-lay { position: absolute; inset: 0; transform-origin: 50% 52%; will-change: transform; }
-.ht-lay svg { display: block; width: 100%; height: 100%; overflow: visible; }
-.ht-rl { fill: none; stroke-width: 1.6; opacity: .5; vector-effect: non-scaling-stroke; }
-.ht-rl.soft { stroke-width: 10; opacity: .09; }   /* にじみ（ぼかしは使わず太い線を薄く） */
-.ht-lay.l1 { animation: ht-tilt-a 23s ease-in-out infinite alternate; }
-.ht-lay.l2 { animation: ht-tilt-b 31s ease-in-out infinite alternate; }
-.ht-lay.l2 .ht-rl { opacity: .3; }
-@keyframes ht-tilt-a { from { transform: rotate(-3deg); } to { transform: rotate(4deg); } }
-@keyframes ht-tilt-b { from { transform: rotate(14deg) scale(.86); } to { transform: rotate(6deg) scale(.9); } }
-.ht-bg.paused .ht-lay { animation-play-state: paused; }
-@media (prefers-reduced-motion: reduce) { .ht-lay { animation: none; } }
-/* 月のモチーフ。動きの名前はクラス（k-fall など）、速さ・遅れ・揺れ幅は style（services/seasonBg.js） */
-.ht-mot { position: absolute; inset: 0; overflow: hidden; }
-.ht-p { position: absolute; top: 0; left: 0; will-change: transform, opacity; animation-iteration-count: infinite; }
-.ht-p svg { display: block; overflow: visible; }
-.ht-bg.paused .ht-p { animation-play-state: paused; }
-.k-fall { animation-name: ht-fall; animation-timing-function: linear; }
-.k-rise { animation-name: ht-rise; animation-timing-function: ease-out; }
-.k-rain { animation-name: ht-rain; animation-timing-function: linear; }
-.k-twinkle { animation-name: ht-twinkle; animation-timing-function: ease-in-out; }
-.k-burst { animation-name: ht-burst; animation-timing-function: cubic-bezier(.2, .7, .3, 1); }
-.k-sway { opacity: .7; transform-origin: 50% 100%; animation-name: ht-sway; animation-timing-function: ease-in-out; animation-direction: alternate; }
-.k-glow { animation-name: ht-glow; animation-timing-function: ease-in-out; animation-direction: alternate; }
-.k-drift { left: 0; opacity: var(--op); animation-name: ht-drift; animation-timing-function: linear; }
-.k-halo { width: 260px; height: 260px; margin: -130px 0 0 -130px; border-radius: 50%;
-  background: radial-gradient(closest-side, rgba(251,146,60,.32), rgba(251,191,36,.12) 55%, transparent);
-  animation-name: ht-halo; animation-timing-function: ease-in-out; animation-direction: alternate; animation-duration: 12s !important; }
-@keyframes ht-fall { 0% { transform: translate(0, -6vh) rotate(0deg); opacity: 0; } 8% { opacity: var(--op); }
-  50% { transform: translate(var(--sw), 50vh) rotate(var(--r1)); } 92% { opacity: var(--op); } 100% { transform: translate(var(--sw2), 106vh) rotate(var(--r2)); opacity: 0; } }
-@keyframes ht-rise { 0% { transform: translate(0, 100vh) scale(.6); opacity: 0; } 15% { opacity: var(--op); } 100% { transform: translate(var(--sw), 25vh) scale(1.15); opacity: 0; } }
-@keyframes ht-rain { 0% { transform: translate(30px, -6vh); opacity: 0; } 10% { opacity: var(--op); } 90% { opacity: var(--op); } 100% { transform: translate(-40px, 106vh); opacity: 0; } }
-@keyframes ht-twinkle { 0%, 100% { transform: scale(.5); opacity: 0; } 50% { transform: scale(1.05); opacity: var(--op); } }
-@keyframes ht-burst { 0% { transform: scale(.15); opacity: 0; } 4% { opacity: var(--op); } 18% { transform: scale(1); opacity: calc(var(--op) * .7); } 26%, 100% { transform: scale(1.08); opacity: 0; } }
-@keyframes ht-sway { from { transform: rotate(-5deg); } to { transform: rotate(7deg); } }
-@keyframes ht-glow { from { opacity: .45; } to { opacity: .95; } }
-@keyframes ht-drift { from { transform: translateX(-40vw); } to { transform: translateX(110vw); } }
-@keyframes ht-halo { from { transform: scale(.9); opacity: .55; } to { transform: scale(1.06); opacity: 1; } }
-@media (prefers-reduced-motion: reduce) { .ht-mot { display: none; } }
 .ht-hd { position: relative; z-index: 1; flex: none; display: flex; align-items: center; gap: 8px; color: var(--text, #12303a);
   padding: calc(12px + env(safe-area-inset-top, 0px)) 16px 6px; }
 .ht-store { font-size: 11px; font-weight: 700; padding: 2px 9px; border-radius: 999px; background: rgba(14,116,144,.08); border: 1px solid rgba(14,116,144,.2); color: var(--text-muted); max-width: 34%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -737,64 +485,4 @@ button.ht-card:active, .ht-card .ht-nm:active { background: #f4fafb; }
 .ht-first-acts button { min-height: 56px; border-radius: 14px; border: 1px solid var(--border, #d6e6ea); background: var(--surface, #fff); color: var(--text); font-size: 14px; font-weight: 800; cursor: pointer; display: grid; gap: 2px; align-content: center; padding: 6px 8px; }
 .ht-first-acts button.pri { border: none; background: var(--grad-btn); color: var(--on-grad); }
 .ht-first-acts button small { font-size: 11px; font-weight: 700; opacity: .8; }
-.ht-grid { margin: 16px 14px 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
-.ht-sc { position: relative; border: none; font: inherit; color: var(--text); background: var(--surface); border-radius: 18px; padding: 14px 4px 11px; text-align: center; box-shadow: 0 1px 4px rgba(0,0,0,.05); cursor: pointer; min-width: 0; }
-.ht-sc:disabled { opacity: .6; }
-/* 仮のメニュー（まだ押せない） */
-.ht-sc.soon { opacity: 1; background: #eef2f3; box-shadow: none; cursor: default; }
-.ht-sc.soon .ht-ic { color: #9aabb0; background: #e2e8ea; }
-.ht-sc.soon b { color: #9aabb0; }
-.ht-soon { display: block; margin-top: 1px; font-size: 9.5px; font-weight: 800; color: #9aabb0; }
-.ht-lock { position: absolute; right: 3px; bottom: 3px; width: 17px; height: 17px; border-radius: 6px; display: grid; place-items: center; font-style: normal; color: #fff; background: #4c6a72; box-shadow: 0 0 0 1.5px #fff; }
-.ht-ic { position: relative; width: 44px; height: 44px; margin: 0 auto 7px; border-radius: 14px; display: grid; place-items: center; color: var(--primary); background: linear-gradient(145deg, #ecfeff, #e0f2fe); }
-.ht-sc.hot .ht-ic { color: #fff; background: linear-gradient(145deg, #0e7490, #0b3b48); box-shadow: 0 0 0 2px rgba(34,211,238,.35), 0 6px 14px rgba(14,116,144,.35); }
-.ht-sc.ord .ht-ic { color: #c2410c; background: linear-gradient(145deg, #fff7ed, #ffedd5); }
-/* 始まっている棚卸・発注: 光る（中断中は止まったまま、進行中は外の輪が回って後ろが脈打つ） */
-.ht-ic { position: relative; }
-.ht-ic svg { position: relative; }
-.ht-sc.run .ht-ic { color: #fff; background: linear-gradient(145deg, #0e7490, #0b3b48); box-shadow: 0 0 0 2px rgba(34,211,238,.35), 0 6px 14px rgba(14,116,144,.35); }
-.ht-sc.ord.run .ht-ic { background: linear-gradient(145deg, #ea580c, #9a3412); box-shadow: 0 0 0 2px rgba(251,146,60,.35), 0 6px 14px rgba(234,88,12,.35); }
-.ht-halo { position: absolute; inset: -9px; border-radius: 20px; background: radial-gradient(closest-side, rgba(34,211,238,.55), rgba(52,211,153,.2) 65%, transparent); animation: ht-pulse 1.8s ease-in-out infinite; }
-.ht-spin { position: absolute; inset: -5px; border-radius: 18px; padding: 2px; background: conic-gradient(from 0deg, transparent 0 55%, #22d3ee 75%, #34d399 90%, transparent);
-  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; animation: ht-spin 2.4s linear infinite; }
-.ht-sc.ord .ht-halo { background: radial-gradient(closest-side, rgba(251,146,60,.55), rgba(251,191,36,.2) 65%, transparent); }
-.ht-sc.ord .ht-spin { background: conic-gradient(from 0deg, transparent 0 55%, #fb923c 75%, #fbbf24 90%, transparent); }
-@keyframes ht-pulse { 0%, 100% { opacity: .55; transform: scale(1); } 50% { opacity: 1; transform: scale(1.12); } }
-@keyframes ht-spin { to { transform: rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) { .ht-halo, .ht-spin { animation: none; } }
-.ht-sc b { font-size: 12.5px; display: block; }
-/* 狭い画面（320px）で「品目リスト整理」が「整／理」と折れないよう、小さくして1行に（2026-11-09 触診） */
-@media (max-width: 359px) { .ht-sc b { font-size: 11px; letter-spacing: -.02em; white-space: nowrap; } }
-.ht-sh-bg { position: fixed; inset: 0; z-index: 60; background: rgba(6,34,43,.42); display: flex; align-items: flex-end; }
-.ht-sh { width: 100%; box-sizing: border-box; background: var(--surface, #fff); border-radius: 22px 22px 0 0; padding: 14px 16px calc(22px + env(safe-area-inset-bottom)); display: grid; gap: 10px; }
-.ht-sh-h { display: flex; align-items: center; }
-.ht-sh-h b { flex: 1; font-size: 16px; }
-.ht-sh-h button { border: none; background: none; font-size: 16px; color: var(--text-muted); cursor: pointer; min-width: 40px; min-height: 40px; }
-.ht-sh-b { display: grid; gap: 4px; text-align: left; border: none; border-radius: 14px; background: #f2fafc; padding: 14px; font: inherit; color: var(--text); cursor: pointer; }
-.ht-sh-b b { font-size: 15px; }
-.ht-sh-b small { font-size: 11.5px; font-weight: 700; color: var(--text-muted); }
-.ht-sh-b small.ok { color: #17663a; }
-.ht-sh-b.add { background: none; border: 1.5px dashed #9ccfdb; color: #0b5f73; }
-.ht-sh-b.route { background: #f5f3ff; box-shadow: inset 0 0 0 2px #7c3aed; }
-.ht-sh-b.route b { color: #6d28d9; }
-.ht-sh-b.route .ht-sh-bar span { background: #7c3aed; }
-.ht-sh-b small.more { color: #b45309; }
-.ht-sh-alert { display: flex; justify-content: space-between; align-items: center; border: none; border-radius: 12px; background: #fef2f2; color: #b91c1c; font: inherit; font-size: 13px; font-weight: 800; padding: 11px 14px; cursor: pointer; margin-top: -4px; }
-.ht-sh-h .ht-sh-back { font-size: 24px; line-height: 1; min-width: 32px; text-align: left; padding: 0; }
-.ht-sh-new { display: grid; gap: 10px; }
-.ht-sh-ex { margin: 0; font-size: 13px; line-height: 1.7; color: var(--text); background: #f2fafc; border-radius: 12px; padding: 12px; }
-.ht-sh-lb { display: grid; gap: 4px; font-size: 12px; font-weight: 800; color: var(--text-muted); }
-.ht-sh-in { font-size: 16px; padding: 10px 12px; border: 1.5px solid #c9dde3; border-radius: 10px; }
-.ht-sh-new .ht-sh-b.add { text-align: center; }
-.ht-sh-new .ht-sh-b.add:disabled { opacity: .45; cursor: default; }
-.ht-sh-bar { height: 6px; border-radius: 3px; background: #dbeef2; overflow: hidden; }
-.ht-sh-bar span { display: block; height: 100%; background: #0e7490; }
-.ht-bd { position: absolute; z-index: 2; top: 8px; right: 8px; font-size: 9.5px; font-weight: 800; border-radius: 999px; padding: 1px 6px; }
-.ht-bds { position: absolute; z-index: 2; top: 8px; right: 8px; display: grid; justify-items: end; gap: 3px; }
-.ht-bds .ht-bd { position: static; }
-.ht-bd.red { background: #fee2e2; color: #b91c1c; }
-.ht-bd.cy { background: #cffafe; color: var(--primary-deep); }
-.ht-bd.or { background: #ffedd5; color: #c2410c; }
-.ht-bd.cy.live { background: #0e7490; color: #fff; }
-.ht-bd.or.live { background: #ea580c; color: #fff; }
 </style>

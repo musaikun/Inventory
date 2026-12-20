@@ -1,0 +1,64 @@
+// ホームの本日の状況で、○ を押してその場で済みにする・直後に元に戻す（HomeTop から分けた）。
+// ○ でその場で済みにできるのは、ふつうのやること（自分が付けられるもの）と進行中だけ。定期は開いて付ける。
+// 進行中も ○ で済みにできる（子タスク＝手順が残っていれば確かめる・User 2026-12-07）
+import { ref, onUnmounted } from 'vue'
+import { aliveTasks, toggleTask, canToggleTask, canProgress, finishProgress, reopenProgress } from './useTasks.js'
+import { askConfirm } from './askConfirm.js'
+import { isRecord } from './configShape'
+
+/** 本日の状況の1行（services/homeStatus.js の行のうち、ここで読むところ） */
+export interface QuickRow {
+  key: string
+  title: string
+  ref?: { type?: string, id?: string } | null
+}
+interface Undo { id: unknown, title: string, prog: boolean }
+
+// 生きているやることから ID で探す（useTasks は JS なので、中身は unknown で受けて絞る）
+function _findTask(id: unknown): Record<string, unknown> | null {
+  const list: readonly unknown[] = aliveTasks.value
+  const t = list.find(x => isRecord(x) && x.id === id)
+  return isRecord(t) ? t : null
+}
+
+export function useQuickCheck(openItem: (ref: QuickRow['ref']) => void) {
+  const _taskOf = (r: QuickRow) => (r.ref?.type === 'task' || r.ref?.type === 'progress' ? _findTask(r.ref.id) : null)
+  const _isProg = (r: QuickRow) => r.ref?.type === 'progress'
+  const quickable = (r: QuickRow) => { const t = _taskOf(r); return !!t && (_isProg(r) ? canProgress(t) : canToggleTask(t)) }
+  const undoOf = ref<Undo | null>(null)
+  let _undoT: ReturnType<typeof setTimeout> | undefined
+  // ○を押したら、その場で✓が弾み、カードが緑に光ってから消える（済んだ感・User 2026-12-06）。音は toggleTask・finishProgress が鳴らす
+  const doneKey = ref('')
+  let _doneT: ReturnType<typeof setTimeout> | undefined
+  async function quickCheck(r: QuickRow) {
+    const t = _taskOf(r)
+    if (!t || !quickable(r)) { openItem(r.ref); return }
+    if (doneKey.value) return
+    const prog = _isProg(r)
+    if (prog) {
+      const steps: unknown = t.steps ?? []
+      const left = Array.isArray(steps) ? steps.filter(x => !(isRecord(x) && x.done)).length : 0
+      if (left && !await askConfirm({ title: '子タスクが終わっていません', body: `「${t.text}」の子タスクが ${left}件 残っています。このまま済みにしますか？`, ok: '済みにする' })) return
+    }
+    doneKey.value = r.key
+    const reduce = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
+    const go = () => {
+      doneKey.value = ''
+      if (!(prog ? finishProgress(t.id) : toggleTask(t.id))) return
+      undoOf.value = { id: t.id, title: r.title, prog }
+      clearTimeout(_undoT); _undoT = setTimeout(() => { undoOf.value = null }, 4000)
+    }
+    if (reduce || import.meta.env.MODE === 'test') go()
+    else _doneT = setTimeout(go, 520)
+  }
+  function undoCheck() {
+    const u = undoOf.value
+    undoOf.value = null; clearTimeout(_undoT)
+    const t = u && _findTask(u.id)
+    if (!u || !t) return
+    if (u.prog) reopenProgress(t.id)
+    else if (canToggleTask(t)) toggleTask(t.id)
+  }
+  onUnmounted(() => { clearTimeout(_doneT); clearTimeout(_undoT) })
+  return { quickable, quickCheck, undoOf, undoCheck, doneKey }
+}
