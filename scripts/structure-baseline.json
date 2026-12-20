@@ -16,6 +16,5 @@
   "app/src/composables/useSession.js": 558,
   "app/src/components/StaffPage.vue": 539,
   "app/src/components/JournalPage.vue": 515,
-  "app/src/composables/useTasks.js": 514,
-  "app/src/components/PdfImporterModal.vue": 512
+  "app/src/composables/useTasks.js": 514
 }
