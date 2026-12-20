@@ -97,7 +97,7 @@ Claude Codeが修正した。Codexの独立再reviewでは、削除時のみ`_da
 | 緯度・経度・地名（Precise location） | 「現在地で天気」を利用 | localStorage、Open-Meteo、BigDataCloud | 天気・地名表示 | 任意・permission | account削除成功時に位置・cacheとmemory stateを消去。logout/account切替では保持。天気cache TTLは再取得判定1時間 | collected。第三者共有は例外条件確認。`useWeather.js`、`accountData.js` |
 | camera映像・barcode | barcode scan | 端末内のZXing/browser処理 | barcode入力 | 任意・permission | upload/server保存なし | 端末内処理だけならnot collected。`BarcodeScanner.vue` |
 | microphone音声・認識結果 | 音声入力 | Web Speech API実装依存、認識結果はApp入力へ | 音声入力 | 任意・permission | App側は録音保存なし。browser/OSによるremote speech processing有無はTWA実機で確定が必要 | Audio候補。`useVoice.js` |
-| PDF/Excel/CSV内容 | 利用者がfile選択 | 現行App importは端末内parse。正規化された業務dataはD1保存 | 一括入力 | 任意 | 原fileのserver保存なし。正規化dataはaccount削除まで | file自体は現行UIではnot collected、入力結果は業務data。`usePdfImporter.js`、`PdfImporterModal.vue` |
+| PDF/Excel/CSV内容 | 利用者がfile選択 | 現行App importは端末内parse。正規化された業務dataはD1保存 | 一括入力 | 任意 | 原fileのserver保存なし。正規化dataはaccount削除まで | file自体は現行UIではnot collected、入力結果は業務data。`usePdfImporter.ts`（読み方は `utils/excelItems.ts`・`utils/pdfRotatedSheet.ts`）、`PdfImporterModal.vue` |
 | ~~`/pdf`へ送ったPDF~~（2026-10-08 endpoint削除） | App外から認証済みWorker APIを直接利用した場合 | Workerで一時parse | PDF解析 | dormant endpoint | 永続保存なし、5MB制限 | endpointを残すならFiles/Documentsの収集候補。現行App未使用。`worker/src/index.js`、`pdfParser.js` |
 | IP・失敗種別・時刻 | login/room/PDF失敗時 | D1 `ip_attempts` / `login_attempts` | abuse防止 | 自動 | 判定窓15分。期限切れrowを日次cronで全体cleanupし、実保持は最長約24時間15分 | collected / security。`rateLimiter.ts`、`pushHandler.ts` |
 | platform access/error log | Worker実行、error | Cloudflare platform | security/運用 | 自動 | `console.error`はあるが、現行`wrangler.toml`にobservabilityの明示設定なし | collected候補。OPS-001でdashboardの有効/無効・plan・payloadを確認 |
