@@ -3,7 +3,6 @@
   "app/src/components/AppMark.vue",
   "app/src/components/AppWordmark.vue",
   "app/src/components/AuthPage.vue",
-  "app/src/components/AxisAssignFocus.vue",
   "app/src/components/BarcodeScanner.vue",
   "app/src/components/CandidateModal.vue",
   "app/src/components/ChangeLog.vue",

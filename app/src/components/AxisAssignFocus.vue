@@ -1,4 +1,4 @@
-<script setup>
+<script setup lang="ts">
 import { useLayerWhile } from '../composables/useEscapeKey.js'
 import LineIcon from './LineIcon.vue'
 import { ref, watch, nextTick, onUnmounted } from 'vue'
@@ -27,11 +27,18 @@ import AxisPickMenu from './AxisPickMenu.vue'
 import AxisRestSheet from './AxisRestSheet.vue'
 import AxisRouteOrder from './AxisRouteOrder.vue'
 
-const props = defineProps({
-  initialAxis: { type: Number, default: 0 },
-  startUnassigned: { type: Boolean, default: false },   // 「未振り分けのみ」で開く（導線に入っていない品目の知らせから）
-})
-const emit = defineEmits(['close', 'hide-item', 'unhide-item', 'hide-items', 'unhide-items'])
+const props = withDefaults(defineProps<{
+  initialAxis?: number
+  /** 「未振り分けのみ」で開く（導線に入っていない品目の知らせから） */
+  startUnassigned?: boolean
+}>(), { initialAxis: 0, startUnassigned: false })
+const emit = defineEmits<{
+  close: []
+  'hide-item': [item: string]
+  'unhide-item': [item: string]
+  'hide-items': [items: string[]]
+  'unhide-items': [items: string[]]
+}>()
 
 const {
   config, addAxisGroup, renameAxisGroup, removeAxisGroup, restoreAxisGroup,
@@ -81,12 +88,12 @@ const { armGhostSwallow, disarmGhostSwallow, swallowGhostClick: swallowAssignedG
 // 分類先管理（⚙）の件数チップから開く。件数を持っている場所が中身を開く入口、
 // という約束をホイールと揃える。開いたシートの対象は中央のカードなので、
 // 押した分類先をホイールの中央へ据えてから開く。
-function openAssignedFor(name) {
+function openAssignedFor(name: string): void {
   const at = groups.value.indexOf(name)
   if (at < 0) return
   openAssigned(at)
 }
-function closeAssigned() {
+function closeAssigned(): void {
   disarmGhostSwallow()
   sheetDrag.cleanup()
   sheetSorting.value = false
@@ -94,13 +101,13 @@ function closeAssigned() {
   showAssigned.value = false
 }
 // fromPointer: 指のタップ（pointerup）で開いたとき。その指の click が後から降ってくる
-function openAssigned(slot, { fromPointer = false } = {}) {
+function openAssigned(slot: number | null, { fromPointer = false }: { fromPointer?: boolean } = {}): void {
   noteCountOpened()
   if (fromPointer) armGhostSwallow(); else disarmGhostSwallow()
   freezeWheel()
   // 押した数字の分類先を中央に据える。回さずに合わせるのは、開いた一覧と
   // 中央のカードが食い違わないようにするため。
-  if (Number.isFinite(slot) && slotCount.value > 1) pos.value = clampPos(slot)
+  if (typeof slot === 'number' && Number.isFinite(slot) && slotCount.value > 1) pos.value = clampPos(slot)
   // 面積は変えない。帯に畳んで品目を入れている最中に開いても、
   // 閉じたときに一覧の位置がずれない（畳んだままでも開ける、の一部）。
   showAssigned.value = true
@@ -146,10 +153,10 @@ const {
 } = sheetOrder
 
 // 一覧のどこにあるかを見せる（シートの「確認」）
-const poolEl = ref(null)
+const poolEl = ref<InstanceType<typeof AxisItemPool> | null>(null)
 const locateName = ref('')
-let _locateT = null
-function locate(item) {
+let _locateT: ReturnType<typeof setTimeout> | undefined
+function locate(item: string): void {
   showAssigned.value = false
   revealItem(item)
   locateName.value = item
@@ -162,7 +169,7 @@ watch(activeAxis, dismissUndo)
 // ── 前回の棚卸の数えた順で並べる・まだ分けていない品目をまとめる（composables/useAxisCountOrder.ts）──
 const moreOpen = ref(false)   // 見出しの ⋯（振り分け済みの店では、数えた順の並べ直しをここへ下げる）
 const {
-  countSource, countMode, axisHasAssignments, openCountOrder, countPreview,
+  countSource, countDate, countMode, axisHasAssignments, openCountOrder, countPreview,
   movedMarks, applyCountOrder,
   restOpen, restItems, restUnused, restToOther,
 } = useAxisCountOrder({
@@ -178,10 +185,10 @@ useLayerWhile(() => restOpen.value, () => { restOpen.value = false })
 // この画面では文字を選ばせない（長押しで分類先を選ぶと、文字選択が始まってしまう・User報告 2026-10-10）。
 // CSS の user-select だけでは Android Chrome が近くの文字を選びに行くので、選択の開始そのものを止める。
 // 名前を打つ欄（検索・分類先の名前など）だけは選べるまま
-function onSelectStart(e) {
+function onSelectStart(e: Event): void {
   const t = e.target
-  const el = t?.nodeType === 1 ? t : t?.parentElement
-  if (el?.closest?.('input, textarea, [contenteditable="true"]')) return
+  const el = t instanceof Element ? t : t instanceof Node ? t.parentElement : null
+  if (el?.closest('input, textarea, [contenteditable="true"]')) return
   e.preventDefault()
 }
 
@@ -343,7 +350,7 @@ onUnmounted(() => {
 
     <CountOrderSheet
       v-if="countMode && countSource"
-      :mode="countMode" :seqs="countSource.seqs" :date="countSource.snap.date"
+      :mode="countMode" :seqs="countSource.seqs" :date="countDate"
       :axis-name="axisName" :preview="countPreview"
       @close="countMode = ''" @apply="applyCountOrder" @switch-create="countMode = 'create'"
     />

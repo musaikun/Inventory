@@ -56,6 +56,11 @@ export function useAxisCountOrder(d: CountOrderDeps) {
    * （User要望 2026-10-10: 何が変わったか分からない・押し間違えても気づかない を防ぐ）。
    * まだどこにも入っていない品目は、一覧での見え方と同じく「その他」として扱う。
    */
+  // 数えた日（棚卸の記録の date）。読めなければ空
+  const countDate = computed(() => {
+    const snap = countSource.value?.snap
+    return typeof snap === 'object' && snap !== null && 'date' in snap && typeof snap.date === 'string' ? snap.date : ''
+  })
   const countPreview = computed((): CountPreview | null => {
     if (countMode.value !== 'reorder' || !countSource.value) return null
     const before = d.axisItemSequence(activeAxis.value)
@@ -142,7 +147,7 @@ export function useAxisCountOrder(d: CountOrderDeps) {
   }
 
   return {
-    countSource, countMode, axisHasAssignments, openCountOrder, countPreview,
+    countSource, countDate, countMode, axisHasAssignments, openCountOrder, countPreview,
     movedMarks, applyCountOrder,
     restOpen, restItems, restUnused, restToOther,
   }
