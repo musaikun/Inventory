@@ -8,17 +8,15 @@
  * 全入れ替えは既定から外し、明示的な確認を通した時だけ実行する。
  */
 import LineIcon from './LineIcon.vue'
-import { ref, computed, watch } from 'vue'
 import {
-  useConfig, IMPORT_MODE_MERGE, IMPORT_MODE_REPLACE,
-  ALIAS_KEEP_EXISTING, ALIAS_TAKEOVER,
+  IMPORT_MODE_MERGE, IMPORT_MODE_REPLACE, ALIAS_KEEP_EXISTING, ALIAS_TAKEOVER,
 } from '../composables/useConfig.js'
 import { useEscapeKey } from '../composables/useEscapeKey.js'
 import { FREE_ITEM_LIMIT, limitsEnforced } from '../utils/planLimits.js'
-import { confirmMasterImport } from '../utils/masterImportWarning.js'
-import { summaryCounts, IMPORT_ERROR_NO_HEADER } from '../utils/itemImport.js'
-import { runBusy, HEAVY_ROWS } from '../composables/useBusy.js'
+import { useItemImportPreview } from '../composables/useItemImportPreview.js'
 import LoadingSpinner from './LoadingSpinner.vue'
+import ItemImportFileWarnings from './ItemImportFileWarnings.vue'
+import ItemImportPackHints from './ItemImportPackHints.vue'
 
 const props = defineProps({
   // origin: 'csv'（推奨フォーマット）| 'mapped'（列指定）| 'pdf'（PDF/Excelから変換済み）
@@ -38,179 +36,29 @@ const props = defineProps({
 })
 const emit = defineEmits(['imported', 'close', 'mapColumns'])
 
-// キャンセル・Escape・オーバーレイクリックが重なっても、閉じる処理は1回だけ。
-// このモーダルは閉じる経路で config を一切変更しない（取込は onConfirm だけ）。
-const closed = ref(false)
-function requestClose() {
-  if (closed.value) return
-  closed.value = true
-  emit('close')
-}
-useEscapeKey(requestClose)
-
-const { itemCount, planCSVImport, planMappedImport, applyImportPlan, setItemPack, config } = useConfig()
-// 規格から読んだ入数の候補（D-050④）。人が確かめる: 使う／使わない・数は直せる。取り込んだあとで品目へ入れる
-const packOff = ref({})       // 品目 → true（使わない）
-const packEdit = ref({})      // 品目 → { caseSize, innerSize }（直した値）
-const packHints = computed(() => (plan.value?.packHints ?? []).map(h => {
-  const e = packEdit.value[h.name] ?? {}
-  if (!h.inner) { const caseSize = e.caseSize ?? h.caseSize; return { ...h, caseSize } }
-  const count = e.count ?? Math.round(h.caseSize / h.inner.size), innerSize = e.innerSize ?? h.inner.size
-  return { ...h, count, innerSize, caseSize: count * innerSize }
-}))
-function editPack(name, key, v) { packEdit.value = { ...packEdit.value, [name]: { ...(packEdit.value[name] ?? {}), [key]: Number(v) || 0 } } }
-const packUnit = name => plan.value?.units?.[name] || config.units?.[name] || ''
-function _applyPacks() {
-  for (const h of packHints.value) {
-    if (packOff.value[h.name] || !(h.caseSize > 1)) continue
-    setItemPack(h.name, { lotSize: h.caseSize, ...(h.inner && h.innerSize > 0 ? { inner: { name: h.inner.name, size: h.innerSize } } : {}) })
-  }
-}
-
-const mode             = ref(IMPORT_MODE_MERGE)
-const aliasPolicy      = ref(null)          // null = 未選択（衝突があるうちは取込不可）
-const replaceConfirmed = ref(false)
-const importing        = ref(false)
-const importError      = ref('')   // 取込実行時のエラー（解析エラーは preview 側）
-const showDiff         = ref(false)
-const showSkipped      = ref(false)
-const showErrors       = ref(true)  // エラーは既定で開く（黙って除外しない）
-// 小計・区分見出しらしい行を品目として取り込むか。既定は外す（黙って足さない）。
-// 本当に「小計」という名前の品目がある店のために、ここから戻せる（黙って捨てもしない）。
-const keepMeta         = ref(false)
-// 同名・別コードの行を、名前にコードを付けて別々に登録するか。
-// 帳票が品目名を印字幅で切り詰めるせいで、サイズ違いの別商品が同じ名前になる。
-const splitByCode      = ref(false)
-// 前に削除した品目を入れ直すか。既定は入れない（削除は取込元と別に決めたことなので黙って戻さない）
-const restoreDeleted   = ref(false)
-
-const isMapped  = computed(() => props.origin === 'mapped')
-const isReplace = computed(() => mode.value === IMPORT_MODE_REPLACE)
-
-// 取込方法を選び直したら、確認チェックとエイリアスの解決もやり直す
-watch(mode, () => { replaceConfirmed.value = false; aliasPolicy.value = null })
-
-// 解析できないファイルはここでエラーになる。計画と一緒に1つの computed で持つ。
-const preview = computed(() => {
-  try {
-    const opts = {
-      mode: mode.value,
-      aliasPolicy: aliasPolicy.value ?? ALIAS_KEEP_EXISTING,
-      keepMeta: keepMeta.value,
-      splitByCode: splitByCode.value,
-      restoreDeleted: restoreDeleted.value,
-    }
-    const plan = isMapped.value
-      ? planMappedImport(props.csvText, props.mapping, {
-          ...opts,
-          hasHeader: props.hasHeader,
-          ...(props.headerRow   !== null ? { headerRow: props.headerRow } : {}),
-          ...(props.headerNamed !== null ? { headerNamed: props.headerNamed } : {}),
-        })
-      : planCSVImport(props.csvText, opts)
-    return {
-      plan, error: '', errorCode: '', rowErrors: [], skippedRows: [],
-      unreadable: [], metaRows: [], codeCollisions: [],
-    }
-  } catch (err) {
-    // 1行も取り込めない場合も、行番号・列・理由は出す（何が悪かったのか消さない）
-    return {
-      plan: null, error: err.message, errorCode: err.code ?? '',
-      rowErrors: err.errors ?? [], skippedRows: err.skipped ?? [], unreadable: err.unreadable ?? [],
-      metaRows: err.metaRows ?? [], codeCollisions: err.codeCollisions ?? [],
-    }
-  }
-})
-
-const plan      = computed(() => preview.value.plan)
-const summary   = computed(() => plan.value?.summary ?? null)
-const error     = computed(() => importError.value || preview.value.error)
-const needsMapping = computed(() => preview.value.errorCode === IMPORT_ERROR_NO_HEADER)
-
-// 解析に失敗したファイルは、この画面から列指定インポートへ渡せるようにする。
-// 「形式を確認してください」で行き止まりにすると、推奨フォーマットに合わない
-// 仕入先のCSVを取り込む手段が画面から消える（別画面のボタンを自力で探させない）。
-const canMapColumns = computed(() => !!error.value && !!props.csvText)
-const mapColumnsLabel = computed(() => (isMapped.value ? '列の指定をやり直す' : '列を指定して取り込む'))
-function onMapColumns() {
-  if (closed.value) return
-  closed.value = true
-  emit('mapColumns', { csvText: props.csvText, filename: props.filename })
-}
-
-const counts = computed(() => (summary.value ? summaryCounts(summary.value) : null))
-
-const LIST_CAP = 20   // 長いリストは先頭だけ出し、残りは件数で示す
-const cap = (list) => (list ?? []).slice(0, LIST_CAP)
-const updatedSample   = computed(() => cap(summary.value?.updated))
-const removedSample   = computed(() => cap(summary.value?.removed))
-const skippedSample   = computed(() => cap(summary.value?.skipped))
-const errorSample     = computed(() => cap(summary.value?.errors))
-// 1件も取り込めなかったときの明細。読めない値では行を捨てなくなったので、
-// ここへ来る理由は「品目名が空」などの除外が主になる。理由を出さないと直しようがない。
-const failRows = computed(() => [
-  ...(preview.value.rowErrors ?? []).map(e => ({ line: e.line, what: e.columnLabel, reason: e.reason })),
-  ...(preview.value.skippedRows ?? []).map(sk => ({ line: sk.line, what: sk.name || '—', reason: sk.reason })),
-].sort((a, b) => a.line - b.line))
-const failSample = computed(() => cap(failRows.value))
-const conflicts       = computed(() => summary.value?.aliasConflicts ?? [])
-const conflictSample  = computed(() => cap(conflicts.value))
 // 衝突の種類ごとに文言を変える（「既存を守る」と「先頭行を守る」は別の話なので混ぜない）
 const CONFLICT_KIND_LABEL = {
   existing: '既存の別名',
   item:     '既存の品目名',
   file:     'ファイル内で重複',
 }
-const conflictKinds = computed(() => {
-  const kinds = { existing: false, item: false, file: false }
-  for (const c of conflicts.value) if (c.kind in kinds) kinds[c.kind] = true
-  return kinds
+
+const {
+  requestClose, itemCount,
+  packOff, packHints, editPack, togglePack, packUnit,
+  mode, aliasPolicy, replaceConfirmed, importing, showDiff, showSkipped, showErrors,
+  keepMeta, splitByCode, restoreDeleted, isMapped, isReplace,
+  summary, error, needsMapping, canMapColumns, mapColumnsLabel, onMapColumns, counts,
+  updatedSample, removedSample, skippedSample, errorSample, failRows, failSample,
+  conflicts, conflictSample, conflictKinds,
+  unreadable, columnMismatch, metaRows, codeCollisions, deletedSkipped, truncatedNames,
+  categoryCodeChanges, axisNameChanges, reorderCleared, aliasUnresolved, canImport, onConfirm,
+} = useItemImportPreview(props, {
+  onImported: (res) => emit('imported', res),
+  onClose: () => emit('close'),
+  onMapColumns: (p) => emit('mapColumns', p),
 })
-// 読めなかった欄。行は入っているが、その欄だけ触っていない。
-// 件数と元の値を出さないと「黙って壊さない」が守れない（捨てるのをやめた代わりに、言う）。
-const unreadable      = computed(() => summary.value?.unreadable ?? preview.value.unreadable ?? [])
-const unreadableSample = computed(() => cap(unreadable.value))
-const columnMismatch  = computed(() => summary.value?.columnMismatch ?? [])
-const metaRows        = computed(() => summary.value?.metaRows ?? preview.value.metaRows ?? [])
-const metaSample      = computed(() => cap(metaRows.value))
-const codeCollisions  = computed(() => summary.value?.codeCollisions ?? preview.value.codeCollisions ?? [])
-const collisionSample = computed(() => cap(codeCollisions.value))
-const deletedSkipped  = computed(() => summary.value?.deletedSkipped ?? [])
-const truncatedNames  = computed(() => summary.value?.truncatedNames ?? [])
-const categoryCodeChanges = computed(() => cap(summary.value?.categoryCodeChanges))
-const axisNameChanges = computed(() => summary.value?.axisNameChanges ?? [])
-const reorderCleared  = computed(() => summary.value?.reorderPointsCleared ?? [])
-
-// エイリアス衝突が残っているうちは取り込ませない（どちらを優先するか明示させる）
-const aliasUnresolved = computed(() => conflicts.value.length > 0 && aliasPolicy.value === null)
-
-const canImport = computed(() =>
-  !!plan.value && !importing.value && !aliasUnresolved.value
-  && (!isReplace.value || replaceConfirmed.value)
-)
-
-async function onConfirm() {
-  if (!canImport.value) return
-  // 全置換だけは最後にもう一段の同意を取る（S2 の確認をこの操作にだけ残した）。
-  // 追加・更新は既存品目を消さないため確認を挟まない。
-  if (isReplace.value && !await confirmMasterImport(itemCount.value)) return
-  importing.value   = true
-  importError.value = ''
-  try {
-    // 適用は同期で、品目が多いと数百ms止まる。止まっている間は旗を立てても描画されない
-    // ので、多いときだけ先に描いてから始める（少ないときに待たせないため）。
-    // プレビューで見せたものと同じ計画をそのまま適用する
-    await runBusy('取り込み中…', () => {
-      const res = applyImportPlan(plan.value)
-      _applyPacks()
-      emit('imported', res)
-    }, { paintFirst: itemCount.value >= HEAVY_ROWS })
-  } catch (err) {
-    importError.value = err.message
-  } finally {
-    importing.value = false
-  }
-}
+useEscapeKey(requestClose)
 </script>
 
 <template>
@@ -335,101 +183,18 @@ async function onConfirm() {
           </label>
         </div>
 
-        <!-- 前に削除した品目。既定で入れず、ここで選び直せる（User決定 2026-10-07） -->
-        <div v-if="deletedSkipped.length || restoreDeleted" class="warn unread-warn deleted-warn">
-          <p class="warn-title">
-            {{ restoreDeleted ? '前に削除した品目も入れます' : `前に削除した品目が${deletedSkipped.length}件あるので、入れません` }}
-          </p>
-          <ul v-if="!restoreDeleted" class="name-list">
-            <li v-for="n in deletedSkipped.slice(0, 8)" :key="n">{{ n }}</li>
-            <li v-if="deletedSkipped.length > 8" class="more">ほか{{ deletedSkipped.length - 8 }}件</li>
-          </ul>
-          <label class="meta-opt">
-            <input type="checkbox" v-model="restoreDeleted" />
-            前に削除した品目も入れる
-          </label>
-        </div>
-
-        <!-- 同名・別コード。「重複」に混ぜると、別商品が消えたことに気づけない -->
-        <div v-if="codeCollisions.length || splitByCode" class="warn unread-warn">
-          <p class="warn-title">
-            {{ splitByCode
-               ? '同じ名前・違うコードの品目に、コードを付けて別々に登録します'
-               : `${codeCollisions.length}行が同じ名前・違う商品コードでした` }}
-          </p>
-          <p class="warn-body">
-            帳票が品目名を途中で切って印字していると、サイズ違いの別商品が同じ名前になります。
-            コードが違うので別の商品の可能性が高く、1件にまとめると棚卸の数が合わなくなります。
-          </p>
-          <ul v-if="!splitByCode" class="name-list">
-            <li v-for="(c, i) in collisionSample" :key="i">
-              {{ c.line }}行目: {{ c.name }}（コード {{ c.code }}）
-            </li>
-            <li v-if="codeCollisions.length > collisionSample.length" class="more">
-              ほか{{ codeCollisions.length - collisionSample.length }}行
-            </li>
-          </ul>
-          <label class="meta-opt">
-            <input type="checkbox" v-model="splitByCode" />
-            コードを名前に付けて、別々の品目として登録する
-          </label>
-        </div>
-
-        <!-- 品目に見えない行。既定で外し、理由を出して1タップで戻せるようにする -->
-        <div v-if="metaRows.length || keepMeta" class="warn unread-warn">
-          <p class="warn-title">
-            {{ keepMeta ? '小計・見出しらしい行も取り込みます' : `${metaRows.length}行を品目ではないと判断して外しました` }}
-          </p>
-          <p class="warn-body">
-            小計・合計・【野菜】のような区分の見出しは、そのまま入れると単価つきの品目として
-            品目に残ります。本当に品目ならここで戻せます。
-          </p>
-          <ul v-if="!keepMeta" class="name-list">
-            <li v-for="(m, i) in metaSample" :key="i">{{ m.line }}行目: {{ m.name }}（{{ m.reason }}）</li>
-            <li v-if="metaRows.length > metaSample.length" class="more">
-              ほか{{ metaRows.length - metaSample.length }}行
-            </li>
-          </ul>
-          <label class="meta-opt">
-            <input type="checkbox" v-model="keepMeta" />
-            これらも品目として取り込む
-          </label>
-        </div>
-
-        <!-- 読めなかった欄。行は取り込むが、その欄は変えていない -->
-        <div v-if="unreadable.length" class="warn unread-warn">
-          <p class="warn-title">{{ unreadable.length }}件の値が読めませんでした</p>
-          <p class="warn-body">
-            その行は取り込みます。<b>読めなかった欄だけ</b>を変更せずに残します
-            （新しい品目なら、その欄は空のままになります）。
-          </p>
-          <ul class="name-list">
-            <li v-for="(u, i) in unreadableSample" :key="i">
-              {{ u.line }}行目<span v-if="u.name">・{{ u.name }}</span>：{{ u.reason }}
-            </li>
-            <li v-if="unreadable.length > unreadableSample.length" class="more">
-              ほか{{ unreadable.length - unreadableSample.length }}件
-            </li>
-          </ul>
-        </div>
-
-        <!-- 列数がヘッダと違う行。読めた列だけ使っている -->
-        <div v-if="columnMismatch.length" class="warn unread-warn">
-          <p class="warn-title">{{ columnMismatch.length }}行は列数がヘッダと違います</p>
-          <p class="warn-body">読めた列だけを使って取り込みます（前置きや区切りの行はここに出ます）。</p>
-          <ul class="name-list">
-            <li v-for="(c, i) in columnMismatch.slice(0, 5)" :key="i">{{ c.line }}行目: {{ c.value }}</li>
-            <li v-if="columnMismatch.length > 5" class="more">ほか{{ columnMismatch.length - 5 }}行</li>
-          </ul>
-        </div>
-
-        <!-- 品目名の切り詰め -->
-        <div v-if="truncatedNames.length" class="warn limit-warn">
-          <p class="warn-title">{{ truncatedNames.length }}件の品目名を{{ truncatedNames[0].after.length }}文字に切り詰めます</p>
-          <ul class="name-list">
-            <li v-for="(t, i) in truncatedNames.slice(0, 5)" :key="i">{{ t.line }}行目: {{ t.after }}…</li>
-          </ul>
-        </div>
+        <!-- ファイルの行についての警告（削除した品目・同名別コード・品目でない行・読めない欄・列数・切り詰め） -->
+        <ItemImportFileWarnings
+          v-model:restore-deleted="restoreDeleted"
+          v-model:split-by-code="splitByCode"
+          v-model:keep-meta="keepMeta"
+          :deleted-skipped="deletedSkipped"
+          :code-collisions="codeCollisions"
+          :meta-rows="metaRows"
+          :unreadable="unreadable"
+          :column-mismatch="columnMismatch"
+          :truncated-names="truncatedNames"
+        />
 
         <!-- 分類コード（カテゴリ単位なので品目の差分には出ない） -->
         <div v-if="categoryCodeChanges.length" class="detail-block">
@@ -560,23 +325,11 @@ async function onConfirm() {
       </template>
 
       <!-- 規格から読んだ入数（D-050④）: 候補として出し、人が確かめる -->
-      <section v-if="packHints.length" class="pk-sec" aria-label="規格から読んだ入数">
-        <h3>規格から入数を読み取りました（{{ packHints.length }}品目）</h3>
-        <p class="pk-note">合っていれば、そのまま取り込みます。違うものは数を直すか、「使わない」にしてください。読めなかった品目は、在庫の画面でケースで入れるときに訊きます。</p>
-        <div v-for="h in packHints" :key="h.name" :class="['pk-row', { off: packOff[h.name] }]">
-          <div class="pk-h"><b>{{ h.name }}</b><small>規格「{{ h.text }}」</small></div>
-          <div class="pk-v">
-            1ケース ＝
-            <template v-if="h.inner">
-              <input type="number" min="1" :value="h.count" :aria-label="`${h.name}の1ケースの${h.inner.name}の数`" @input="e => editPack(h.name, 'count', e.target.value)" />{{ h.inner.name }} ×
-              <input type="number" min="1" :value="h.innerSize" :aria-label="`${h.name}の1${h.inner.name}の数`" @input="e => editPack(h.name, 'innerSize', e.target.value)" /> ＝
-              <b>{{ h.caseSize }}</b>{{ packUnit(h.name) }}
-            </template>
-            <template v-else><input type="number" min="2" :value="h.caseSize" :aria-label="`${h.name}のケース入数`" @input="e => editPack(h.name, 'caseSize', e.target.value)" />{{ packUnit(h.name) }}</template>
-            <button type="button" class="pk-off" :aria-pressed="!!packOff[h.name]" @click="packOff = { ...packOff, [h.name]: !packOff[h.name] }">{{ packOff[h.name] ? '使う' : '使わない' }}</button>
-          </div>
-        </div>
-      </section>
+      <ItemImportPackHints
+        v-if="packHints.length"
+        :hints="packHints" :off="packOff" :unit="packUnit"
+        @edit="editPack" @toggle="togglePack"
+      />
 
       <p v-if="aliasUnresolved" class="blocked-note" role="status">
         エイリアスの扱いを選ぶと取り込めます。
@@ -640,14 +393,6 @@ async function onConfirm() {
 .danger-warn { background: #fef2f2; border: 1px solid #fecaca; }
 .danger-warn .warn-title { color: #dc2626; }
 .danger-warn .warn-body  { color: #7f1d1d; }
-/* 読めなかった欄・列数違い。行は入っているので危険色ではなく注意色にする */
-.unread-warn { background: #fffbeb; border: 1px solid #fde68a; }
-.unread-warn .warn-title { color: #b45309; }
-.unread-warn .warn-body  { color: #78350f; }
-.unread-warn .name-list  { color: #78350f; }
-.meta-opt { display: flex; align-items: center; gap: 7px; margin-top: 9px; font-size: 12px;
-  font-weight: 700; color: #78350f; cursor: pointer; }
-.meta-opt input { width: 16px; height: 16px; }
 .limit-warn { background: #fffbeb; border: 1px solid #fde68a; }
 .limit-warn .warn-title { color: #b45309; }
 .limit-warn .warn-body  { color: #78350f; }
@@ -727,13 +472,4 @@ async function onConfirm() {
 .btn-primary   { background: var(--btn-bg); color: var(--btn-fg); }
 .btn-primary.danger { background: #dc2626; }
 .btn-primary:disabled { background: #bfd6dc; cursor: not-allowed; }
-.pk-sec { display: grid; gap: 8px; margin: 12px 0; padding: 12px; border-radius: 14px; background: #f1f8fa; border: 1px solid #cde3e9; }
-.pk-sec h3 { margin: 0; font-size: 14px; font-weight: 900; color: #12303a; }
-.pk-note { margin: 0; font-size: 12px; color: #4c6a72; line-height: 1.6; }
-.pk-row { display: grid; gap: 4px; padding: 8px 10px; border-radius: 10px; background: #fff; border: 1px solid #d6e6ea; }
-.pk-row.off { opacity: .5; }
-.pk-h { display: flex; align-items: baseline; gap: 8px; } .pk-h b { font-size: 13.5px; } .pk-h small { font-size: 11px; color: #94a3b8; }
-.pk-v { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; font-size: 13px; font-weight: 800; color: #0e7490; }
-.pk-v input { width: 56px; min-height: 32px; border: 1.5px solid #cbd5e1; border-radius: 8px; padding: 0 6px; font: inherit; text-align: right; }
-.pk-off { margin-left: auto; border: 1.5px solid #d6e6ea; border-radius: 8px; background: #fff; padding: 4px 10px; font: inherit; font-size: 12px; font-weight: 800; color: #4c6a72; cursor: pointer; }
 </style>
