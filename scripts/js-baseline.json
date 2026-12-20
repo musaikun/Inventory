@@ -179,7 +179,6 @@
   "app/src/services/changeWords.js",
   "app/src/services/checklistSchedule.js",
   "app/src/services/configItems.js",
-  "app/src/services/countOrder.js",
   "app/src/services/dayTimeline.js",
   "app/src/services/demandFactors.js",
   "app/src/services/doneHistory.js",
