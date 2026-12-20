@@ -50,6 +50,8 @@ export function missingFields(item, config) {
 }
 
 /**
+ * @param {object} config
+ * @param {{ snapshots?: unknown[] }} [opts]
  * @returns {Array<{ item:string, missing:string[], last?:string|null }>}
  *   空欄のある品目・しばらく数えていない品目（リストの順）。missing に 'stale' が入ったものは last を持つ
  */

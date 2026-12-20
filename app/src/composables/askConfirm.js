@@ -26,7 +26,7 @@ export function askConfirm(opts) {
  * 短い文字を1つ訊く（標準の prompt() の置き換え）。名前を付ける場面など。
  * `validate` が文を返す間は閉じずに、その文を入力欄の下に出す（標準の prompt は、だめな名前を
  * 入れると閉じてから別のお知らせが出て、入れ直しに最初から開き直す必要があった）。
- * @param {{ title: string, body?: string, placeholder?: string, initial?: string, ok?: string, cancel?: string, maxLength?: number, validate?: (v: string) => string }} opts
+ * @param {{ title: string, body?: string, placeholder?: string, initial?: string, ok?: string, cancel?: string, maxLength?: number, allowEmpty?: boolean, validate?: (v: string) => string }} opts
  * @returns {Promise<string|null>} 入れた文字（前後の空白は除く）。取りやめ・重ねて訊いた場合は null
  */
 export function askText(opts) {
