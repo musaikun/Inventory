@@ -1,22 +1,23 @@
 <script setup>
 import LineIcon from './LineIcon.vue'
-import { ref, computed, reactive } from 'vue'
+import { ref, computed } from 'vue'
 import { useHistory } from '../composables/useHistory.js'
 import { useMovements } from '../composables/useMovements.js'
 import { stockGap } from '../services/stockGap.js'
-import { useHorizontalSwipe } from '../composables/useSwipe.js'
+import { useDetailTabs } from '../composables/useDetailTabs'
+import { useCorrectionWindow } from '../composables/useCorrectionWindow'
 import InventoryTable from './InventoryTable.vue'
-import { participantStats as buildParticipantStats, sharedItemCounts, toEpochMs } from '../services/participantStats.js'
+import { participantStats as buildParticipantStats, sharedItemCounts } from '../services/participantStats.js'
 import ItemHistoryModal from './ItemHistoryModal.vue'
-import { buildResultUrl, resultShareText, viewDaysRemaining } from '../services/resultShare.js'
+import { buildResultUrl } from '../services/resultShare.js'
 import { SNAPSHOT_SOURCE_LINES } from '../services/snapshotFromLines.js'
-import { isSnapshotDirty } from '../utils/snapshotSync.js'
 import { buildSessionReport, findPrevSnapshot } from '../services/sessionReport.js'
 import { snapshotViewConfig, categoryOrderOf, snapshotInventory, snapshotFlags, snapshotFilledCount, snapshotAuditLog, fmtSnapshotDate } from '../services/snapshotView.js'
-import { auditActionLabel as actionLabel, auditActionClass as actionClass } from '../utils/auditAction.js'
 import ItemSearchBar from './ItemSearchBar.vue'
 import SnapshotAuditLog from './SnapshotAuditLog.vue'
 import SessionReportPanel from './SessionReportPanel.vue'
+import ResultSharePanel from './ResultSharePanel.vue'
+import ParticipantList from './ParticipantList.vue'
 import { useConfig } from '../composables/useConfig.js'
 
 const props = defineProps({
@@ -36,8 +37,6 @@ const emit = defineEmits(['back', 'reopen'])
 
 const { exportSnapshotCSV, getSnapshots } = useHistory()
 
-const activeTab     = ref('items')
-const dragOffset    = ref(0)
 
 // 閲覧用の品目検索。**絞り込むだけ**で、無い品目を足す導線は持たない
 // （入力画面の検索は「無ければ追加」へ繋がるが、完了済みの記録に足す意味は無い）。
@@ -72,37 +71,15 @@ const importedAtLabel = computed(() => {
   return Number.isNaN(d.getTime()) ? '' : `${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()}`
 })
 
-// ── 訂正ウィンドウ（3日間 または 次のセッション完了まで）─────────────────────
-const CORRECTION_DAYS = 3
-
-const isLocked = computed(() => {
-  if (props.snapshot.locked) return true   // 恒久ロック（新しい棚卸の完了で確定済み）
-  const savedAt = new Date(props.snapshot.savedAt ?? props.snapshot.date)
-  if (Date.now() - savedAt.getTime() > CORRECTION_DAYS * 86400_000) return true
-  return getSnapshots().some(s =>
-    s.sessionId !== props.snapshot.sessionId &&
-    new Date(s.savedAt ?? s.date) > savedAt
-  )
-})
-
-const correctionDaysRemaining = computed(() => {
-  if (isLocked.value) return 0
-  const savedAt   = new Date(props.snapshot.savedAt ?? props.snapshot.date)
-  const remaining = CORRECTION_DAYS * 86400_000 - (Date.now() - savedAt.getTime())
-  return Math.max(0, Math.ceil(remaining / 86400_000))
-})
+// ── 続きから再開できる期間（3日間 または 次のセッション完了まで）→ useCorrectionWindow
+const { isLocked, correctionDaysRemaining } = useCorrectionWindow(() => props.snapshot, getSnapshots)
 
 // ── 結果の共有（完了済みのみ・ホストのみ）─────────────────────────────────────
 // CSVではなく**アプリの画面のまま**見せるためのリンク。渡した相手には金額が出ない
 // （Worker の _sanitizeForGuest が単価・小計・在庫金額を落とす）→ services/resultShare.js
 const showShare  = ref(false)
-const urlCopied  = ref(false)
-const canNativeShare = typeof navigator !== 'undefined' && typeof navigator.share === 'function'
 
 const shareUrl      = computed(() => buildResultUrl(props.shopCode, props.snapshot?.sessionId))
-const shareDaysLeft = computed(() => viewDaysRemaining(props.snapshot))
-const shareExpired  = computed(() => shareDaysLeft.value === 0)
-
 // **この端末に記録が無く、サーバーの明細から復元して表示している詳細**（DATA-002 / R-001）。
 // 共有リンクが読むのは `store_history` のスナップショットで、そこに無いからこの復元経路に
 // 来ている。リンクを作っても相手には「この棚卸は閲覧できません」しか出ないので、
@@ -110,116 +87,22 @@ const shareExpired  = computed(() => shareDaysLeft.value === 0)
 const restoredFromLines = computed(() => props.snapshot?.source === SNAPSHOT_SOURCE_LINES)
 const canShare = computed(() => !!shareUrl.value && !restoredFromLines.value)
 
-// 端末で訂正したが、まだサーバーへ送れていない。リンク自体は開けるが、相手に見えるのは
-// **訂正前の内容**。送信できた時点で解消するので、共有は止めずに事実だけ書く。
-const shareStale = computed(() => isSnapshotDirty(props.snapshot))
-
-async function onCopyShareUrl() {
-  if (!shareUrl.value) return
-  try {
-    await navigator.clipboard.writeText(shareUrl.value)
-    urlCopied.value = true
-    setTimeout(() => urlCopied.value = false, 1500)
-  } catch (_) { /* 権限が無い環境では黙って何もしない（URLは画面に出ている） */ }
-}
-
-async function onNativeShareResult() {
-  if (!shareUrl.value) return
-  try {
-    await navigator.share({ title: '棚卸結果', text: resultShareText(props.snapshot), url: shareUrl.value })
-  } catch (_) { /* ユーザーがキャンセル */ }
-}
-
-function onShareResultLine() {
-  if (!shareUrl.value) return
-  const text = `${resultShareText(props.snapshot)}\n${shareUrl.value}`
-  window.open(`https://line.me/R/msg/text/?${encodeURIComponent(text)}`, '_blank', 'noopener')
-}
-
-function onShareResultMail() {
-  if (!shareUrl.value) return
-  const subject = encodeURIComponent('棚卸結果の共有')
-  const body    = encodeURIComponent(`${resultShareText(props.snapshot)}\n\n${shareUrl.value}`)
-  window.location.href = `mailto:?subject=${subject}&body=${body}`
-}
-
-
-// ── タブ制御（3パネル固定: items / participants / history）──────────────────
-// パネルは常に3枚DOMに存在し、スムーズなスライドを実現する
-const TAB_ORDER  = ['items', 'participants', 'history']
-// 'report' はスライド対象外（下の3枚パネルとは別に描画する）。-1 のまま使わない。
-const activeIdx  = computed(() => Math.max(0, TAB_ORDER.indexOf(activeTab.value)))
-
-const swipe = useHorizontalSwipe({
-  onLeft: () => {
-    const idx = activeIdx.value
-    if (idx === 0) {
-      if (hasParticipants.value) activeTab.value = 'participants'
-      else if (hasAuditLog.value) activeTab.value = 'history'
-    } else if (idx === 1 && hasAuditLog.value) {
-      activeTab.value = 'history'
-    }
-  },
-  onRight: () => {
-    const idx = activeIdx.value
-    // 品目一覧から右へ払うとレポート（タブの並びで左隣）。レポートはホストにだけある
-    if (activeTab.value === 'items' && props.isHost) { activeTab.value = 'report'; return }
-    if (idx === 2) {
-      activeTab.value = hasParticipants.value ? 'participants' : 'items'
-    } else if (idx === 1) {
-      activeTab.value = 'items'
-    }
-  },
-  onDrag: (dx) => {
-    if (dx === 0) { dragOffset.value = 0; return }
-    const idx = activeIdx.value
-    if (dx > 0 && idx === 0) return   // レポートへは払い切ったときだけ移る（パネルの外なので引きずらない）
-    if (dx < 0 && idx === 2) return
-    if (dx < 0 && idx === 1 && !hasAuditLog.value) return
-    if (dx > 0 && idx === 2 && !hasParticipants.value) return
-    dragOffset.value = dx
-  },
-})
-
-// レポートで左へ払うと品目一覧へ（右隣）。レポートはスライドの3枚とは別に描いているので、ここだけ別に持つ
-const reportSwipe = useHorizontalSwipe({ onLeft: () => { activeTab.value = 'items' } })
-
-const trackStyle = computed(() => {
-  const base = -activeIdx.value * (100 / 3)
-  if (dragOffset.value === 0) {
-    return { transform: `translateX(${base}%)`, transition: 'transform 0.32s cubic-bezier(0.4, 0, 0.2, 1)' }
-  }
-  return { transform: `translateX(calc(${base}% + ${dragOffset.value}px))`, transition: 'none' }
+// ── タブ（品目一覧・参加者別・変更履歴の3枚を払って移る。レポートは別）→ useDetailTabs
+const { activeTab, swipe, reportSwipe, trackStyle } = useDetailTabs({
+  hasParticipants: () => hasParticipants.value,
+  hasAuditLog:     () => hasAuditLog.value,
+  isHost:          () => props.isHost,
 })
 
 // ── 参加者別 ──────────────────────────────────────────────────────────────────
 // 集計は services/participantStats に置く（数え方の定義が要るため）。
 // 件数は**操作単位（重複あり）**。同じ品目を別の担当者が直したら、それぞれ1件と数える。
-function _durationLabel(ms) {
-  const min = Math.max(1, Math.round(ms / 60000))
-  if (min < 60) return `${min}分`
-  const h = Math.floor(min / 60), m = min % 60
-  return `${h}時間${m > 0 ? `${m}分` : ''}`
-}
-
 const participantStats = computed(() => buildParticipantStats(props.snapshot))
 
 // 品目ごとの変更履歴。タイムスタンプのベタ書き（変更履歴タブ）では
 // 「この品目に何が起きたか」を追えないので、品目から引ける導線を用意する。
 const historyItem = ref(null)
 function openItemHistory(item) { historyItem.value = item }
-
-// 参加者ごとの開閉。件数は重複ありで数えるので、人によっては数百行になる。
-// **既定は閉じた状態**にする。全員ぶんを開いて並べると、見出し（誰が何件やったか）が
-// 縦に散って一覧できず、見たい人の品目に辿り着くまで他人の品目をスクロールすることになる。
-// まず「誰が何件」を並べ、開いた人の品目だけを読む。
-// 開いた人だけ id を持つ ＝ 未知の参加者は閉じて出る。
-const openParticipants = reactive({})
-const isParticipantOpen = (id) => !!openParticipants[id]
-function toggleParticipant(id) {
-  if (openParticipants[id]) delete openParticipants[id]
-  else openParticipants[id] = true
-}
 
 // 複数人が変更した品目。一覧で色を変えて、重複変更があったことを分かるようにする。
 const sharedItems = computed(() => {
@@ -230,14 +113,6 @@ const sharedItems = computed(() => {
 
 // ── フォーマット ──────────────────────────────────────────────────────────────
 const fmtDate = fmtSnapshotDate
-
-// server を経由すると数値の時刻が文字列で返ることがあり、そのまま Date に渡すと
-// Invalid Date になる。toEpochMs で数値へ揃えてから整形する。
-function fmtTime(ts) {
-  const ms = toEpochMs(ts)
-  if (ms == null) return ''
-  return new Date(ms).toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' })
-}
 
 function fmtYen(n) {
   return '¥' + Math.round(n).toLocaleString('ja-JP')
@@ -302,29 +177,7 @@ function onDownload() {
     </div>
 
     <!-- 結果の共有（アプリの見た目のまま渡す。CSVの代わり）。開く導線と同じくホスト限定 -->
-    <div v-if="isHost && showShare && canShare" class="share-panel">
-      <div class="share-label">結果を共有</div>
-      <p class="share-note">
-        リンクを開いた人は、この画面と同じ品目一覧とレポートを見られます。
-        <strong>レポートの在庫金額・前回比の金額も見えます。</strong>
-      </p>
-      <button class="share-url-row" @click="onCopyShareUrl">
-        <span class="share-url-text">{{ shareUrl }}</span>
-        <span class="share-url-copy"><LineIcon :name="urlCopied ? 'check' : 'copy'" /></span>
-      </button>
-      <div class="share-btns">
-        <button v-if="canNativeShare" class="share-btn" @click="onNativeShareResult"><LineIcon name="upload" /> 共有</button>
-        <button class="share-btn" @click="onShareResultLine"><LineIcon name="chat" /> LINE</button>
-        <button class="share-btn" @click="onShareResultMail"><LineIcon name="mail" /> メール</button>
-      </div>
-      <div v-if="shareStale" class="share-expiry expired">
-        <LineIcon name="alert" /> この端末の訂正がまだ送信されていません。いまリンクを開くと訂正前の内容が表示されます
-      </div>
-      <div :class="['share-expiry', { expired: shareExpired }]">
-        <template v-if="shareExpired"><LineIcon name="alert" /> 閲覧期間が終了しています。リンクを開いても表示されません</template>
-        <template v-else-if="shareDaysLeft">閲覧できるのはあと{{ shareDaysLeft }}日です</template>
-      </div>
-    </div>
+    <ResultSharePanel v-if="isHost && showShare && canShare" :snapshot="snapshot" :url="shareUrl" />
 
     <!-- タブバー -->
     <div class="tab-bar">
@@ -391,42 +244,7 @@ function onDownload() {
 
         <!-- 参加者別 -->
         <div class="tab-panel tab-panel-scroll">
-          <div v-if="!hasParticipants" class="empty-msg">参加者情報がありません</div>
-          <div v-for="p in participantStats" :key="p.id" class="participant-section">
-            <button
-              class="participant-header"
-              type="button"
-              :aria-expanded="String(isParticipantOpen(p.id))"
-              @click="toggleParticipant(p.id)"
-            >
-              <span class="participant-arrow">{{ isParticipantOpen(p.id) ? '▼' : '▶' }}</span>
-              <span class="participant-name">{{ p.name }}</span>
-              <div class="participant-meta">
-                <span class="pmeta-chip">{{ p.count }}件</span>
-                <span v-if="p.sharedCount" class="pmeta-chip pmeta-shared" title="他の担当者も変更した品目">
-                  重複 {{ p.sharedCount }}品目
-                </span>
-                <span v-if="p.activeMs" class="pmeta-chip"><LineIcon name="timer" /> {{ _durationLabel(p.activeMs) }}</span>
-                <span v-if="p.totalValue != null" class="pmeta-chip pmeta-value">{{ fmtYen(p.totalValue) }}</span>
-              </div>
-            </button>
-            <p v-if="p.approximate" v-show="isParticipantOpen(p.id)" class="participant-note">
-              この棚卸には変更履歴が残っていないため、品目ごとの最終入力者だけを数えています
-            </p>
-            <div v-show="isParticipantOpen(p.id)" class="participant-items">
-              <button
-                v-for="(it, i) in p.entries" :key="`${it.item}-${i}`"
-                class="pi-row" :class="{ shared: it.shared }"
-                type="button"
-                @click="openItemHistory(it.item)"
-              >
-                <span v-if="it.at" class="pi-at">{{ fmtTime(it.at) }}</span>
-                <span class="pi-name">{{ it.item }}</span>
-                <span v-if="it.action" class="pi-act" :class="actionClass(it.action)">{{ actionLabel(it.action) }}</span>
-                <span class="pi-qty">{{ it.qty }}{{ it.unit }}</span>
-              </button>
-            </div>
-          </div>
+          <ParticipantList :stats="participantStats" @open-item="openItemHistory" />
         </div>
 
         <!-- 変更履歴 -->
@@ -459,32 +277,6 @@ function onDownload() {
 
 /* ── 完了後レポート（中身は SessionReportPanel）── */
 .report-panel { padding: 12px; display: flex; flex-direction: column; gap: 10px; overflow-y: auto; }
-
-/* ── 結果の共有 ── */
-.share-panel {
-  padding: 12px 14px 14px;
-  border-bottom: 1px solid var(--border, #e3e3e3);
-  background: var(--surface-2, #fafafa);
-}
-.share-label { font-size: 13px; font-weight: 700; margin-bottom: 6px; }
-.share-note  { font-size: 12px; line-height: 1.5; margin: 0 0 8px; opacity: .85; }
-.share-url-row {
-  display: flex; align-items: center; gap: 8px; width: 100%;
-  padding: 8px 10px; border: 1px solid var(--border, #ddd); border-radius: 8px;
-  background: var(--surface, #fff); text-align: left; cursor: pointer;
-}
-.share-url-text {
-  flex: 1; min-width: 0; font-size: 12px;
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-}
-.share-url-copy { flex: none; font-size: 14px; }
-.share-btns { display: flex; gap: 8px; margin-top: 8px; }
-.share-btn {
-  flex: 1; padding: 9px 6px; font-size: 13px; border-radius: 8px;
-  border: 1px solid var(--border, #ddd); background: var(--surface, #fff); cursor: pointer;
-}
-.share-expiry { margin-top: 8px; font-size: 12px; opacity: .8; }
-.share-expiry.expired { color: var(--danger, #c0392b); opacity: 1; font-weight: 600; }
 
 .detail-header {
   display: flex;
@@ -667,156 +459,5 @@ button.correction-badge { font: inherit; font-size: 11.5px; font-weight: 800; di
 .tab-panel-items {
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
-}
-
-/* ── 参加者別 ── */
-.participant-section {
-  background: white;
-  border-radius: 14px;
-  overflow: hidden;
-  box-shadow: 0 1px 4px rgba(0,0,0,0.06);
-  /* 親は縦フレックス。既定の flex-shrink のままだと、角丸のための overflow:hidden と
-     あわさって**中身が縮められて切れる**（品目が最後まで出ない）。縮めない。 */
-  flex-shrink: 0;
-}
-
-.participant-header {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  width: 100%;
-  padding: 12px 14px;
-  background: #f6fafb;
-  border: none;
-  border-bottom: 1px solid #d6e6ea;
-  flex-wrap: wrap;
-  text-align: left;
-  cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
-}
-
-.participant-arrow {
-  font-size: 10px;
-  width: 12px;
-  flex-shrink: 0;
-  color: var(--text-muted, #587076);
-}
-
-.participant-name {
-  font-size: 14px;
-  font-weight: 700;
-  color: var(--text-primary, #12303a);
-  flex-shrink: 0;
-}
-
-.participant-meta {
-  display: flex;
-  gap: 6px;
-  flex-wrap: wrap;
-}
-
-.pmeta-chip {
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--text-muted, #4c6a72);
-  background: #d6e6ea;
-  padding: 2px 8px;
-  border-radius: 10px;
-}
-
-.pmeta-value {
-  color: var(--primary, var(--primary-bright));
-  background: var(--primary-weak);
-}
-
-/* 開いた担当者の品目。担当者の見出し（名前・件数・金額）を画面に残したまま、
-   ここだけをスクロールして全品目を見られるようにする。
-   面の高さを超えるぶんは切らずに、この入れ物の中で送る。 */
-.participant-items {
-  padding: 4px 0;
-  max-height: 55dvh;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  -webkit-overflow-scrolling: touch;
-}
-
-.pi-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  width: 100%;
-  padding: 8px 14px;
-  font-size: 13px;
-  border: none;
-  border-bottom: 1px solid #edf5f7;
-  background: none;
-  text-align: left;
-  cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
-}
-/* 他の担当者も変更した品目 */
-.pi-row.shared { background: #fff7ed; }
-.pi-row.shared .pi-name { font-weight: 700; color: #9a3412; }
-.pi-row:last-child { border-bottom: none; }
-
-.participant-note {
-  margin: 0 0 6px;
-  font-size: 11.5px;
-  color: var(--text-muted, #587076);
-  line-height: 1.6;
-}
-
-.pmeta-shared { background: #fff7ed !important; color: #c2410c !important; }
-
-.pi-act {
-  font-size: 11px;
-  font-weight: 800;
-  color: #4c6a72;
-  flex-shrink: 0;
-  margin-right: 8px;
-}
-.act-new     { background: #dcfce7; color: #15803d; }
-.act-add     { background: var(--primary-soft); color: var(--primary-deep); }
-.act-over    { background: #fef9c3; color: #854d0e; }
-.act-remove  { background: #fee2e2; color: #b91c1c; }
-.act-flag    { background: #fff7ed; color: #9a3412; }
-.pi-act.act-new { color: #059669; }
-.pi-act.act-add { color: #0e7490; }
-.pi-act.act-over { color: #b45309; }
-.pi-act.act-remove { color: #b91c1c; }
-
-.pi-at {
-  font-size: 11.5px;
-  color: var(--text-muted, #587076);
-  font-variant-numeric: tabular-nums;
-  flex-shrink: 0;
-  margin-right: 8px;
-}
-
-.pi-name {
-  color: var(--text-primary, #12303a);
-  font-weight: 500;
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  margin-right: 8px;
-}
-
-.pi-qty {
-  font-size: 13px;
-  font-weight: 700;
-  color: var(--primary, var(--primary-bright));
-  white-space: nowrap;
-  flex-shrink: 0;
-}
-
-/* ── 空の面 ── */
-.empty-msg {
-  text-align: center;
-  color: var(--text-muted, #4c6a72);
-  font-size: 13px;
-  padding: 32px 16px;
 }
 </style>
