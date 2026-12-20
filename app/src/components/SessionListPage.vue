@@ -30,16 +30,9 @@ import LineIcon from './LineIcon.vue'
 import { computed, onMounted, onUnmounted, nextTick, defineAsyncComponent } from 'vue'   // ref・watch は上の <script> で読んでいる
 import { useLayerWhile } from '../composables/useEscapeKey.js'
 import { registerRestorer, restoreLayers } from '../composables/nav.js'
-import { STORAGE_KEYS } from '../utils/storageKeys.js'
-import { isAuthenticated, isAdmin, logout, currentStaff, ROLE_LABELS, can, denyMessage, canSeeReport, ownerName, pinUpgrade, pinUpgradeOverdue } from '../composables/useAuth.js'
+import { isAuthenticated, isAdmin, logout, canSeeReport } from '../composables/useAuth.js'
 import PinChangeSheet from './PinChangeSheet.vue'
 import SettingsList from './SettingsList.vue'
-import ChecklistsPage from './ChecklistsPage.vue'
-import ChecklistRunSheet from './ChecklistRunSheet.vue'
-import ChecklistTemplatesPage from './ChecklistTemplatesPage.vue'
-import TaskAddSheet from './TaskAddSheet.vue'
-import TaskDetailPage from './TaskDetailPage.vue'
-import ProgressSheet from './ProgressSheet.vue'
 const StaffPage = defineAsyncComponent(() => import('./StaffPage.vue'))   // 開いたときに読む（PERF-01。レポートも）
 import { staffPageOpen } from '../composables/staffNav.js'
 import DataPort from './DataPort.vue'
@@ -48,19 +41,23 @@ import { deleteSnapshotFromD1 } from '../composables/useStore.js'
 import { useConfig } from '../composables/useConfig.js'
 import { useHistory } from '../composables/useHistory.js'
 import { settingsSection, showOrderSchedule, orderScheduleFocusId, pendingDiscardId, pendingDiscardConfirmed, pendingImportFile } from '../composables/appMenuState.js'
-import { canDiscardSession } from '../composables/sessionRights.js'
+import SessionStartSheets from './SessionStartSheets.vue'
+import HomeWorkSheets from './HomeWorkSheets.vue'
+import SettingsAccountBlock from './SettingsAccountBlock.vue'
+import { useDiscardedItems } from '../composables/useDiscardedItems'
+import { usePinPrompt } from '../composables/usePinPrompt'
+import { useDenyNote } from '../composables/useDenyNote'
+import { useSessionSheets } from '../composables/useSessionSheets'
+import { dayLabel, todayOrderOf, todaySchedulesOf } from '../utils/sessionDay'
 import OrderScheduleModal from './OrderScheduleModal.vue'
 import OrderBaseModal from './OrderBaseModal.vue'
 import { useStockView } from '../composables/useStockView.js'
-import { hasSchedule, scheduleName } from '../services/orderScheduleUtil.js'
 import StockPage from './StockPage.vue'
 const ManagerDashboard = defineAsyncComponent(() => import('./ManagerDashboard.vue'))
 import LoadingSpinner from './LoadingSpinner.vue'
 import HomeTop from './HomeTop.vue'
 import JournalPage, { openJournalDay, openJournalMonth, journalDayReq } from './JournalPage.vue'
-import { localDateKey } from '../utils/localDate.js'
 import { taskById } from '../composables/useTasks.js'
-import { checklists } from '../composables/useChecklists.js'
 import MasterManagePage from './MasterManagePage.vue'
 import SettingsPage from './SettingsPage.vue'
 import HistoryHub from './HistoryHub.vue'
@@ -73,7 +70,7 @@ const props = defineProps({
 })
 const emit = defineEmits(['startSession', 'resumeSession', 'calendarShown', 'viewSession', 'back', 'deleteSession', 'noOpenStock', 'openSettings', 'openMaster', 'openUpgrade', 'startPractice', 'openFeedback', 'clearMaster'])
 
-const { config, itemCount, setEmptyList, removeItemsAddedIn, restoreAddedItems } = useConfig()
+const { config, itemCount, setEmptyList } = useConfig()
 const { getSnapshots, deleteSnapshotLocal } = useHistory()
 
 const tab = _persistedTab
@@ -92,31 +89,12 @@ const tabsNow = () => ['home', 'calendar', 'sessions']
 // トップの「今日のやること」→ 日誌のリスト
 // ホームの2枚は行き先を分ける（User 2026-11-08）: 今日のやること → 今日の一覧 ／ 店の今 → 今日の予定ボード・押した業務の中身
 // オーナーの暗証番号を6桁へ（D-036・案A）。4桁の店はホームで知らせる。「あとで」はその日だけ。期限を過ぎたら閉じられない
-const pinPrompt = ref(false)
-function _pinSnoozed() { try { return localStorage.getItem(STORAGE_KEYS.pinPromptSnooze) === localDateKey() } catch (_) { return false } }
-watch([pinUpgrade, pinUpgradeOverdue, isAuthenticated], ([v, late, auth]) => {
-  if (auth && v && (late || !_pinSnoozed())) pinPrompt.value = true
-  if (!auth) pinPrompt.value = false   // 変えたあとは「変えました」を見せてから閉じる（v が null になっても閉じない）
-}, { immediate: true })
-function laterPin() {
-  try { localStorage.setItem(STORAGE_KEYS.pinPromptSnooze, localDateKey()) } catch (_) {}
-  pinPrompt.value = false
-}
+const { pinPrompt, laterPin } = usePinPrompt()
 function openJournalCalendar() { openJournalMonth(); goTab('calendar') }
 // ホームのカードを押したら、ホームの上にその詳細を開く（一覧を通さない・User 2026-12-06）
-const homeTask = ref(null)       // やること・イベント・進行中の詳細の画面（task id）
-const homeProg = ref(null)       // 進行中は専用のシート
-function openHomeItem(r) {
-  if (!r) return
-  if (r.type === 'task' || r.type === 'event') homeTask.value = r.id
-  else if (r.type === 'progress') {
-    const t = taskById(r.id)
-    if (t) homeProg.value = t
-  } else if (r.type === 'list') {
-    const cl = checklists.value.find(c => c.id === r.clId)
-    if (cl) routineRun.value = { cl, date: r.date || localDateKey(), slot: r.slot || '' }
-  }
-}
+// （やること・進行中・ルーティン・追加・チェック表の画面は HomeWorkSheets.vue）
+const workRef = ref(null)
+const openHomeItem = r => workRef.value?.openItem(r)
 // 業務の「まだ入庫していない発注」→ 品目・在庫の入出庫に、その発注を入れて開く
 function receiveOrder(o) { goTab('sessions'); stockRef.value?.importOrder?.(o) }
 function goTab(next) {
@@ -187,13 +165,6 @@ function _itemCount(session) {
 function liveFor(room, session) {
   return room?.isActive && session && room.sessionId === session.id ? room : null
 }
-const _WEEK = ['日', '月', '火', '水', '木', '金', '土']
-function _hm(iso) {
-  const d = new Date(iso)
-  return Number.isNaN(d.getTime()) ? '' : `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
-}
-function _mdw(d) { return `${d.getMonth() + 1}/${d.getDate()}（${_WEEK[d.getDay()]}）` }
-
 // （今日のやることは出さない・User決定 2026-10-01）
 
 // ── 前回の棚卸（開始シート）─────────────────────────────────
@@ -203,126 +174,28 @@ const lastStock = computed(() => {
     const t = new Date(launcher.stockAt(s))
     if (!Number.isNaN(t.getTime()) && (!best || t > best)) best = t
   }
-  return best ? _mdw(best) : null
+  return best ? dayLabel(best) : null
 })
 // トップのショートカット: 今日が発注日か・いちばん早い締切
-const todayOrder = computed(() => {
-  const dow = new Date().getDay()
-  const list = (config.orderSchedules ?? []).filter(s => hasSchedule(s) && s.days.includes(dow))
-  const deadlines = list.map(s => s.deadline).filter(Boolean).sort()
-  return { isDay: list.length > 0, deadline: deadlines[0] || '' }
-})
-const todaySchedules = computed(() => {
-  const dow = new Date().getDay()
-  return (config.orderSchedules ?? []).map((s, i) => ({ s, i }))
-    .filter(({ s }) => hasSchedule(s) && s.days.includes(dow))
-    .map(({ s, i }) => `${scheduleName(s, i)}${s.deadline ? `（${s.deadline}締切）` : ''}`)
-})
+const todayOrder = computed(() => todayOrderOf(config.orderSchedules ?? [], new Date().getDay()))
+const todaySchedules = computed(() => todaySchedulesOf(config.orderSchedules ?? [], new Date().getDay()))
 
-// ── シート ───────────────────────────────────────────────
-// null | 'stock' | 'order' | { discard: session }
-const sheet = ref(null)
-const sameDay = ref(null)     // 同じ日の2回目のとき、今日の棚卸
-function closeSheet() { sheet.value = null; sameDay.value = null }
-
+// ── シート（棚卸・発注の開始・破棄の確認）→ useSessionSheets・SessionStartSheets.vue ──
 const hasOwnList = computed(() => config.isCustom && itemCount.value > 0)
-
-// できない操作は押した時点で止めて理由を出す（段 2-3。サーバーでも同じ表で止める）
-const denyNote = ref('')
-let _denyT = null
-function _allowed(perm) {
-  if (can(perm)) return true
-  denyNote.value = denyMessage(perm)
-  clearTimeout(_denyT); _denyT = setTimeout(() => { denyNote.value = '' }, 3200)
-  return false
-}
-function openStockSheet()  { if (!_allowed('stock.start')) return; sameDay.value = null; sheet.value = 'stock' }
-function openOrderSheet()  { if (!_allowed('order.start')) return; sheet.value = 'order' }
-
-async function startStock({ room = false, force = false } = {}) {
-  const r = await launcher.startStock({ force })
-  if (r?.sameDay) { sameDay.value = r.sameDay; return }
-  if (r?.session) { closeSheet(); emit('startSession', r.session, 'stock', { room }) }
-}
-async function startStockEmpty() {
-  // 品目が無い（またはサンプル）→ 空のリストで始めて、数えながら登録する
-  setEmptyList()
-  await startStock({ force: true })
-}
-function resumeSameDay() { const s = sameDay.value; closeSheet(); emit('resumeSession', s) }
-
-async function startOrder({ room = false } = {}) {
-  const s = await launcher.startOrder()
-  if (s) { closeSheet(); emit('startSession', s, 'order', { room }) }
-}
-
-function resume(session) {
-  if (!_allowed(session?.type === 'order' ? 'order.start' : 'stock.start')) return
-  closeSheet(); emit('resumeSession', session)
-}
-function askDiscard(session) {
-  if (!_allowed('stock.discard')) return
-  // 破棄できるのは、始めた人と管理者以上だけ（サーバーも断る・User決定 2026-12-08）
-  if (!canDiscardSession(session)) { notify({ title: '破棄できません', body: '破棄できるのは、始めた人と管理者だけです。' }); return }
-  // 再開した棚卸（完了を取り消して続けている）は破棄しない。元の完了の記録ごと消えてしまう（サーバーも断る・2026-11-30）
-  if (session?.reopenedAt) { notify({ title: '再開中の棚卸は破棄できません', body: '直し終えたら、もう一度「完了」してください。' }); return }
-  sheet.value = { discard: session }
-}
-async function confirmDiscard() {
-  const s = sheet.value?.discard
-  if (!s) return
-  await _discardNow(s)
-  closeSheet()
-}
-// 中断中の破棄。消す直前にサーバーを読み直し、完了済みなら消さない（launcher.remove）
-async function _discardNow(s) {
-  if (await launcher.remove(s, { confirmed: true })) {
-    _dropItemsOf(s.id)
-    emit('deleteSession', s.id)
-  }
-}
-// 破棄して24時間以内のもの（元に戻せる）。残り時間は在庫の帯と同じ間隔で更新される launcher.now で数える
-function discardRemain(d) {
-  const ms = Date.parse(d.restorableUntil) - launcher.now.value
-  if (!(ms > 0)) return 'まもなく'
-  const h = Math.floor(ms / 3600_000), m = Math.floor((ms % 3600_000) / 60_000)
-  return h > 0 ? `あと${h}時間` : `あと${Math.max(1, m)}分`
-}
-// 破棄したものを元に戻して、そのまま続きから始める（開始シートから）
-const discardedStock = computed(() => discarded.value.filter(d => (d.type ?? 'stock') !== 'order'))
-const discardedOrder = computed(() => discarded.value.filter(d => d.type === 'order'))
-async function restoreAndResume(d) {
-  if (!_allowed('stock.discard')) return
-  const s = await launcher.restore(d)
-  if (s) { _bringItemsBack(d.id); resume(s) }
-}
-// 破棄したセッションの最中に手で足した品目は残さない（破棄だから・User決定 2026-10-27）。
-// 24時間は元に戻せるので、外した品目はこの端末に取っておき、戻したときに入れ直す
-const _DROP_KEY = id => `${STORAGE_KEYS.discardedItemsPrefix}${id}`
-function _dropItemsOf(id) {
-  const out = removeItemsAddedIn(id)
-  if (!out.length) return
-  try { localStorage.setItem(_DROP_KEY(id), JSON.stringify({ at: Date.now(), items: out })) } catch (_) {}
-}
-// 元に戻せる期間（24時間）を過ぎた取り置きは捨てる
-onMounted(() => {
-  try {
-    for (let i = localStorage.length - 1; i >= 0; i--) {
-      const k = localStorage.key(i)
-      if (!k?.startsWith(STORAGE_KEYS.discardedItemsPrefix)) continue
-      const at = JSON.parse(localStorage.getItem(k) || '{}').at ?? 0
-      if (Date.now() - at > 26 * 3600_000) localStorage.removeItem(k)
-    }
-  } catch (_) {}
+// できない操作は押した時点で止めて理由を出す → useDenyNote
+const { denyNote, allowed: _allowed } = useDenyNote()
+// 破棄したセッションの最中に手で足した品目は残さない。24時間は元に戻せるので端末に取っておく → useDiscardedItems
+const { dropItemsOf, bringItemsBack } = useDiscardedItems()
+const {
+  sheet, sameDay, closeSheet, openStockSheet, openOrderSheet, startStock, startStockEmpty, resumeSameDay, startOrder,
+  resume, askDiscard, confirmDiscard, discardNow: _discardNow, discardRemain, discardedStock, discardedOrder, restoreAndResume,
+  discardTarget, discardKind,
+} = useSessionSheets(launcher, {
+  allowed: _allowed, setEmptyList, dropItemsOf, bringItemsBack,
+  onStart: (s, kind, opts) => emit('startSession', s, kind, opts),
+  onResume: s => emit('resumeSession', s),
+  onDeleted: id => emit('deleteSession', id),
 })
-function _bringItemsBack(id) {
-  try {
-    const raw = localStorage.getItem(_DROP_KEY(id))
-    if (!raw) return
-    localStorage.removeItem(_DROP_KEY(id))
-    restoreAddedItems(JSON.parse(raw).items)
-  } catch (_) {}
-}
 // 品目マスタの一括削除。先に完了していない棚卸・発注をサーバーで消し、消せたときだけ品目を消す
 // （品目だけ消えて、古い数量のまま再開・取り戻しができる状態を作らない）
 async function onClearMaster(p) {
@@ -334,24 +207,12 @@ async function onClearMaster(p) {
   }
   emit('clearMaster', { ...p, purgedIds: ids })
 }
-const discardTarget = computed(() => (sheet.value && typeof sheet.value === 'object' ? sheet.value.discard : null))
-const discardKind   = computed(() => (discardTarget.value?.type === 'order' ? '発注' : '棚卸'))
 
 // ── 管理タブ ─────────────────────────────────────────────
 // 発注の設定（以前は「仕入れ」ページの中。入出庫の画面を記録だけにしたため管理タブへ）
 const { allItems, baseOf, unitOf, reorderHorizon } = useStockView()
 const { setReorderPoint, setOrderAssumptions } = useConfig()
 const showOrderBase = ref(false)
-const routinesOpen = ref(false), routineRun = ref(null), templatesOpen = ref(false), taskAdd = ref(null)
-// 追加の途中でチェック表を作りに行ったら、戻るときに打った中身ごと追加へ戻す（User 2026-11-10）
-let _ctBack = null
-function toTemplates(draft) { _ctBack = draft ? { ...taskAdd.value, draft } : null; taskAdd.value = null; templatesOpen.value = true }
-function fromTemplates(extra = null) {
-  templatesOpen.value = false
-  const back = _ctBack; _ctBack = null
-  if (extra?.template) { taskAdd.value = { template: extra.template }; return }
-  if (back || extra) taskAdd.value = { ...(back || {}), ...(extra || {}) }
-}
 // スタッフの管理（段 2-1・管理者だけ）。ホームのカードと参加申請のやることから開く（2026-10-14・管理から移した）
 const showStaff = staffPageOpen
 
@@ -441,7 +302,7 @@ const _restorers = [
     if (['sessions', 'calendar'].includes(t)) goTab(t)
   }),
   registerRestorer('day', d => { if (tab.value === 'calendar' && /^\d{4}-\d{2}-\d{2}$/.test(d || '')) journalDayReq.value = d }),
-  registerRestorer('task', id => { if (id && taskById(id)) homeTask.value = id }),
+  registerRestorer('task', id => { if (id && taskById(id)) workRef.value?.openTask(id) }),
   registerRestorer('staff', () => { if (isAuthenticated.value && isAdmin.value) showStaff.value = true }),
   registerRestorer('hidden', () => { showHidden.value = true }),
   registerRestorer('report', () => { if (canSeeReport.value) showReport.value = true }),
@@ -479,7 +340,7 @@ watch(loading, v => { if (!v) nextTick(() => restoreLayers()) }, { immediate: tr
         @stock="openStockSheet"
         @order="openOrderSheet"
         @resume="resume"
-        @add="taskAdd = {}"
+        @add="workRef?.openAdd({})"
         @open-calendar="openJournalCalendar"
         @open-item="openHomeItem"
       />
@@ -560,23 +421,13 @@ watch(loading, v => { if (!v) nextTick(() => restoreLayers()) }, { immediate: tr
     >
       <template #extra>
         <div class="manage">
-          <SettingsList part="top" @schedule="openSchedule" @order-base="_allowed('orderSettings') && (showOrderBase = true)" @routines="routinesOpen = true" @templates="templatesOpen = true" />
+          <SettingsList part="top" @schedule="openSchedule" @order-base="_allowed('orderSettings') && (showOrderBase = true)" @routines="workRef?.openRoutines()" @templates="workRef?.openTemplates()" />
         </div>
       </template>
       <template #bottom>
         <div class="manage">
           <SettingsList part="bottom" @feedback="emit('openFeedback')" />
-          <template v-if="otherActiveSessions.length">
-            <div class="m-h">その他の未完了（古い）</div>
-            <div v-for="s in otherActiveSessions" :key="s.id" class="m-old">
-              <span>{{ _hm(s.startedAt) }} 開始 ・ {{ _itemCount(s) }}品目</span>
-              <button type="button" class="m-old-btn" @click="resume(s)">再開</button>
-              <button v-if="canDiscardSession(s)" type="button" class="m-old-btn ng" :disabled="deletingId === s.id" @click="askDiscard(s)">破棄</button>
-            </div>
-          </template>
-          <p v-if="isAuthenticated" class="m-who">ログイン中：{{ currentStaff ? `${currentStaff.name}（${ROLE_LABELS[currentStaff.role]}）` : `${ownerName || 'オーナー'}（オーナー）` }}</p>
-          <p v-if="isAuthenticated && currentStaff" class="m-who-note">アプリを開いている時間は、管理者から見えます</p>
-          <button v-if="isAuthenticated" class="m-logout" type="button" @click="onLogout">ログアウト</button>
+          <SettingsAccountBlock :other-sessions="otherActiveSessions" :deleting-id="deletingId" :count-of="_itemCount" @resume="resume" @discard="askDiscard" @logout="onLogout" />
         </div>
       </template>
     </MasterManagePage>
@@ -602,12 +453,7 @@ watch(loading, v => { if (!v) nextTick(() => restoreLayers()) }, { immediate: tr
 
     <OrderScheduleModal v-if="showOrderSchedule" @close="showOrderSchedule = false" />
     <!-- 業務: ルーティンの一覧とチェック表（設定から・User決定 2026-11-07） -->
-    <ChecklistsPage v-if="routinesOpen" @close="routinesOpen = false" @edit="cl => taskAdd = { editOf: cl }" @open-run="x => routineRun = x" @add="routinesOpen = false; taskAdd = {}" />
-    <ChecklistRunSheet v-if="routineRun" :cl="routineRun.cl" :date="routineRun.date" :slot="routineRun.slot || ''" @close="routineRun = null" />
-    <ChecklistTemplatesPage v-if="templatesOpen" @close="fromTemplates()" @use-checklist="t => fromTemplates({ checklist: t })" @use-template="t => fromTemplates({ template: t })" />
-    <TaskDetailPage v-if="homeTask" :key="homeTask" :task-id="homeTask" @close="homeTask = null" />
-    <ProgressSheet v-if="homeProg" :task="homeProg" @close="homeProg = null" @edit="x => { homeProg = null; taskAdd = { editTaskOf: x } }" />
-    <TaskAddSheet v-if="taskAdd" :checklist="taskAdd.checklist || null" :template="taskAdd.template || null" :draft="taskAdd.draft || null" :edit-of="taskAdd.editOf || null" :edit-task-of="taskAdd.editTaskOf || null" @close="taskAdd = null" @templates="toTemplates" />
+    <HomeWorkSheets ref="workRef" />
     <OrderBaseModal
       v-if="showOrderBase"
       :rows="orderBaseRows"
@@ -620,93 +466,16 @@ watch(loading, v => { if (!v) nextTick(() => restoreLayers()) }, { immediate: tr
     />
 
 
-    <!-- ── 棚卸の開始シート ── -->
-    <div v-if="sheet === 'stock'" class="sh-bg pt-fade" @click.self="closeSheet">
-      <div class="sh pt-sheet" role="dialog" aria-modal="true" aria-label="棚卸を始める">
-        <div class="sh-handle"></div>
-        <!-- 中断中の棚卸がある：新しく始めずに再開を勧める（同時に1つ） -->
-        <template v-if="activeSession">
-          <div class="sh-t">中断中の棚卸があります</div>
-          <div class="sh-s">{{ _hm(activeSession.startedAt) }} 開始 ・ {{ _itemCount(activeSession) }}品目入力済み</div>
-          <button class="bb stock" type="button" @click="resume(activeSession)">▶︎<span>続きから再開</span></button>
-          <div class="note">やめる場合は、棚卸の画面のごみ箱から破棄できます（始めた人と管理者だけ）。</div>
-        </template>
-        <!-- 同じ日の2回目 -->
-        <template v-else-if="sameDay">
-          <div class="sh-t">今日はもう棚卸をしています</div>
-          <div class="sh-s">{{ _hm(sameDay.startedAt) }} 開始 ・ 完了済み</div>
-          <div class="note blue">たいていは続きか数え直しです。続きから開くと、数量・変更履歴・時間がそのまま残ります。</div>
-          <button class="bb stock" type="button" @click="resumeSameDay">↩︎<span>続きから開く<small>今日の棚卸を直す</small></span></button>
-          <button class="bb" type="button" :disabled="startingKind === 'stock'" @click="startStock({ force: true })">＋<span>別の棚卸として新しく始める<small>本当に2回数える日だけ</small></span></button>
-        </template>
-        <!-- 品目がまだ無い（サンプルのまま） -->
-        <template v-else-if="!hasOwnList">
-          <div class="sh-t">品目がまだありません</div>
-          <div class="sh-s">数えながら、その場で品目を登録できます。</div>
-          <button class="bb stock" type="button" :disabled="startingKind === 'stock'" @click="startStockEmpty"><LineIcon name="users" /><span>数えながら登録して始める</span></button>
-          <button class="bb" type="button" @click="closeSheet(); pickItemFile()"><LineIcon name="file" /><span>ファイルから品目を取り込む</span></button>
-        </template>
-        <template v-else>
-          <div class="sh-t">棚卸を始める</div>
-          <div class="sh-s">数えた数が、今の在庫として確定します。</div>
-          <div class="info"><div>前回<b>{{ lastStock || 'まだありません' }}</b></div><div>数える品目<b>{{ itemCount }}</b></div></div>
-          <button class="bb stock" type="button" :disabled="startingKind === 'stock'" @click="startStock()"><LineIcon name="user" /><span>ひとりで始める<small>この端末だけで数える</small></span></button>
-          <button class="bb stock-soft" type="button" :disabled="startingKind === 'stock'" @click="startStock({ room: true })"><LineIcon name="users" /><span>招待して始める<small>QRを出して、スタッフのスマホをつなぐ</small></span></button>
-          <!-- 破棄して24時間以内の棚卸は、ここから元に戻して続きから始める（ホームの上に帯を出さない・User決定 2026-10-04） -->
-          <button
-            v-for="d in discardedStock" :key="d.id" class="bb restore" type="button"
-            :disabled="restoringId === d.id" @click="restoreAndResume(d)"
-          >↩︎<span>{{ restoringId === d.id ? '戻しています…' : `破棄した棚卸を元に戻して始める（${discardRemain(d)}）` }}<small>{{ d.itemCount }}品目 ・ {{ _hm(d.startedAt) }} 開始</small></span></button>
-        </template>
-        <div v-if="error" class="home-err">{{ error }}</div>
-      </div>
-    </div>
-
-    <!-- ── 発注の開始シート ── -->
-    <div v-if="sheet === 'order'" class="sh-bg pt-fade" @click.self="closeSheet">
-      <div class="sh pt-sheet" role="dialog" aria-modal="true" aria-label="発注を始める">
-        <div class="sh-handle"></div>
-        <template v-if="activeOrderSession">
-          <div class="sh-t">中断中の発注があります</div>
-          <div class="sh-s">{{ _hm(activeOrderSession.startedAt) }} 開始 ・ {{ _itemCount(activeOrderSession) }}品目</div>
-          <button class="bb order" type="button" @click="resume(activeOrderSession)">▶︎<span>続きから再開</span></button>
-          <div class="note">やめる場合は、発注の画面のごみ箱から破棄できます（始めた人と管理者だけ）。</div>
-        </template>
-        <template v-else>
-          <div class="sh-t">発注を始める</div>
-          <!-- 発注は確認・記録まで（仕入先へ送らない）。誤解すると実害が出るので、ここで1回はっきり言う -->
-          <div class="note orange"><LineIcon name="note" /> <b>このアプリは発注内容の確認と記録までです。</b>仕入先へは送信されません。完了後に CSV やコピーで共有できます。</div>
-          <div class="info">
-            <div>要補充<b class="warn">{{ stockRef?.reorderCount ?? 0 }}品目</b></div>
-            <div>今日の発注日<b>{{ todaySchedules.length ? todaySchedules.join('・') : 'なし' }}</b></div>
-          </div>
-          <button class="bb order" type="button" :disabled="startingKind === 'order'" @click="startOrder()"><LineIcon name="receipt" /><span>ひとりで始める</span></button>
-          <button class="bb order-soft" type="button" :disabled="startingKind === 'order'" @click="startOrder({ room: true })"><LineIcon name="users" /><span>招待して発注する<small>QRを出して、スタッフのスマホをつなぐ</small></span></button>
-          <button
-            v-for="d in discardedOrder" :key="d.id" class="bb restore" type="button"
-            :disabled="restoringId === d.id" @click="restoreAndResume(d)"
-          >↩︎<span>{{ restoringId === d.id ? '戻しています…' : `破棄した発注を元に戻して始める（${discardRemain(d)}）` }}<small>{{ d.itemCount }}品目 ・ {{ _hm(d.startedAt) }} 開始</small></span></button>
-        </template>
-        <div v-if="error" class="home-err">{{ error }}</div>
-      </div>
-    </div>
-
-    <!-- ── 破棄の確認 ── -->
-    <div v-if="discardTarget" class="sh-bg pt-fade" @click.self="closeSheet">
-      <div class="sh pt-sheet" role="alertdialog" aria-modal="true" :aria-label="`${discardKind}を破棄`">
-        <div class="sh-handle"></div>
-        <div class="sh-t ng">この{{ discardKind }}を破棄しますか？</div>
-        <div class="note red">
-          <b>入力済みの {{ _itemCount(discardTarget) }}品目</b>と変更履歴を破棄します。履歴カレンダーには残りません。<br>
-          <b>24時間以内なら、ホームの「{{ discardKind }}」のボタンから元に戻して始められます。</b>過ぎると完全に消えます。
-        </div>
-        <div class="note blue">あとで続けるだけなら、破棄せずにそのまま置いておけます（「再開」で続きから）。</div>
-        <div class="two">
-          <button class="btn" type="button" @click="closeSheet">やめる</button>
-          <button class="btn ng" type="button" :disabled="deletingId === discardTarget.id" @click="confirmDiscard">破棄する</button>
-        </div>
-      </div>
-    </div>
+    <SessionStartSheets
+      :sheet="sheet" :same-day="sameDay" :active-session="activeSession" :active-order-session="activeOrderSession"
+      :discard-target="discardTarget" :discard-kind="discardKind" :has-own-list="hasOwnList" :last-stock="lastStock"
+      :item-count="itemCount" :reorder-count="stockRef?.reorderCount ?? 0" :today-schedules="todaySchedules"
+      :starting-kind="startingKind" :restoring-id="restoringId" :deleting-id="deletingId"
+      :discarded-stock="discardedStock" :discarded-order="discardedOrder" :error="error"
+      :count-of="_itemCount" :discard-remain="discardRemain"
+      @close="closeSheet" @resume="resume" @resume-same-day="resumeSameDay" @start-stock="startStock" @start-stock-empty="startStockEmpty"
+      @pick-item-file="pickItemFile" @start-order="startOrder" @restore="restoreAndResume" @confirm-discard="confirmDiscard"
+    />
   </div>
 </template>
 
@@ -736,7 +505,6 @@ watch(loading, v => { if (!v) nextTick(() => restoreLayers()) }, { immediate: tr
 .home-err { font-size: 12.5px; color: #b91c1c; background: #fef2f2; border: 1px solid #fecaca; border-radius: 10px; padding: 8px 10px; }
 
 .manage { padding: 0 0 12px; }
-.m-h { font-size: 12px; font-weight: 800; color: #4c6a72; margin: 14px 2px 6px; }
 .m-card {
   display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; font-family: inherit;
   background: #fff; border: 1px solid #d6e6ea; border-radius: 12px; padding: 12px 14px; margin-bottom: 8px;
@@ -745,44 +513,4 @@ watch(loading, v => { if (!v) nextTick(() => restoreLayers()) }, { immediate: tr
 .m-card span { flex: 1; font-size: 14.5px; font-weight: 800; color: #12303a; display: flex; flex-direction: column; gap: 2px; }
 .m-card small { font-size: 11.5px; font-weight: 600; color: #4c6a72; }
 .m-card i { font-style: normal; color: #587076; font-size: 18px; }
-.m-old { display: flex; align-items: center; gap: 8px; background: #fff; border: 1px solid #d6e6ea; border-radius: 12px; padding: 10px 12px; margin-bottom: 8px; font-size: 12.5px; color: #1f3d45; }
-.m-old span { flex: 1; }
-.m-old-btn { border: 1.5px solid #bfd6dc; background: #fff; border-radius: 8px; padding: 5px 10px; font-weight: 800; font-size: 12px; cursor: pointer; }
-.m-old-btn.ng { border-color: #fca5a5; color: #b91c1c; }
-.m-who-note { margin: 4px 0 0; text-align: center; font-size: 11.5px; color: #587076; }
-.m-who { margin: 20px 0 0; text-align: center; font-size: 12.5px; color: #4c6a72; }
-.m-logout { display: block; margin: 24px auto 0; border: none; background: none; color: #dc2626; font-weight: 700; font-size: 14px; cursor: pointer; }
-
-.sh-bg { position: fixed; inset: 0; z-index: 50; background: rgba(15, 23, 42, .45); display: flex; align-items: flex-end; justify-content: center; }
-.sh { width: 100%; max-width: 600px; background: #fff; border-radius: 18px 18px 0 0; padding: 12px 16px calc(18px + env(safe-area-inset-bottom)); max-height: 90vh; overflow-y: auto; }
-.sh-handle { width: 40px; height: 4px; border-radius: 2px; background: #bfd6dc; margin: 0 auto 12px; }
-.sh-t { font-size: 18px; font-weight: 800; color: #12303a; }
-.sh-t.ng { color: #b91c1c; }
-.sh-s { font-size: 12.5px; color: #4c6a72; margin: 4px 0 12px; line-height: 1.5; }
-.info { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 12px; }
-.info div { background: #f6fafb; border: 1px solid #d6e6ea; border-radius: 10px; padding: 8px 10px; font-size: 11.5px; color: #4c6a72; font-weight: 700; }
-.info b { display: block; font-size: 15px; color: #0b2229; margin-top: 2px; }
-.info b.warn { color: #c2410c; }
-.bb {
-  display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; font-family: inherit;
-  border-radius: 13px; padding: 13px 14px; margin-bottom: 9px; font-size: 22px; cursor: pointer;
-  background: #fff; color: #1f3d45; border: 1.5px solid #bfd6dc;
-}
-.bb span { flex: 1; font-size: 15px; font-weight: 800; display: flex; flex-direction: column; gap: 2px; }
-.bb small { font-size: 11.5px; font-weight: 600; opacity: .85; }
-.bb:disabled { opacity: .6; cursor: default; }
-.bb.stock { background: #0e7490; color: #fff; border-color: #0e7490; }
-.bb.restore { border: 1.5px dashed #587076; background: #fff; color: #1f3d45; }
-.bb.stock-soft { background: #ecfeff; color: #155e75; border-color: #67e8f9; }
-.bb.order { background: #ea580c; color: #fff; border-color: #ea580c; }
-.bb.order-soft { background: #fff7ed; color: #c2410c; border-color: #fdba74; }
-.bb.ng { color: #b91c1c; border-color: #fca5a5; }
-
-.note { border-radius: 10px; padding: 9px 11px; font-size: 12.5px; line-height: 1.6; margin-bottom: 12px; }
-.note.orange { background: #fff7ed; border: 1px solid #fdba74; color: #9a3412; }
-.note.blue { background: #ecfeff; border: 1px solid #67e8f9; color: #164e63; }
-.note.red { background: #fef2f2; border: 1px solid #fca5a5; color: #7f1d1d; }
-.two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-.btn { border: 1.5px solid #bfd6dc; background: #edf5f7; color: #1f3d45; border-radius: 11px; padding: 13px 0; font-weight: 800; font-size: 15px; cursor: pointer; font-family: inherit; }
-.btn.ng { background: #b91c1c; color: #fff; border-color: #b91c1c; }
 </style>
