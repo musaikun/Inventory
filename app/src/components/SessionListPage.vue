@@ -505,12 +505,4 @@ watch(loading, v => { if (!v) nextTick(() => restoreLayers()) }, { immediate: tr
 .home-err { font-size: 12.5px; color: #b91c1c; background: #fef2f2; border: 1px solid #fecaca; border-radius: 10px; padding: 8px 10px; }
 
 .manage { padding: 0 0 12px; }
-.m-card {
-  display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; font-family: inherit;
-  background: #fff; border: 1px solid #d6e6ea; border-radius: 12px; padding: 12px 14px; margin-bottom: 8px;
-  font-size: 20px; cursor: pointer;
-}
-.m-card span { flex: 1; font-size: 14.5px; font-weight: 800; color: #12303a; display: flex; flex-direction: column; gap: 2px; }
-.m-card small { font-size: 11.5px; font-weight: 600; color: #4c6a72; }
-.m-card i { font-style: normal; color: #587076; font-size: 18px; }
 </style>
