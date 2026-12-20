@@ -1,6 +1,6 @@
 # 2026-12-20 — REF-001 App 23回目: snapshotView と SessionDetailPage を TS に
 
-- version: 0.295.20 → **0.295.21**
+- version: 0.295.21 → **0.295.22**
 - task: REF-001
 
 User: 取込は別セッションが進めているので、そこと被らないところを進めて
