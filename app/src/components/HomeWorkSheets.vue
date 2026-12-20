@@ -1,0 +1,70 @@
+<script setup lang="ts">
+/**
+ * ホームの上に開く業務の画面（SessionListPage から分けた）: やること・イベントの詳細、進行中のシート、ルーティンの一覧と実施、
+ * 業務の追加、チェック表の編集。開くのは親（defineExpose の openItem・openAdd など）
+ */
+import { ref } from 'vue'
+import ChecklistsPage from './ChecklistsPage.vue'
+import ChecklistRunSheet from './ChecklistRunSheet.vue'
+import ChecklistTemplatesPage from './ChecklistTemplatesPage.vue'
+import TaskAddSheet from './TaskAddSheet.vue'
+import TaskDetailPage from './TaskDetailPage.vue'
+import ProgressSheet from './ProgressSheet.vue'
+import { taskById } from '../composables/useTasks.js'
+import { checklists } from '../composables/useChecklists.js'
+import { isRecord } from '../composables/configShape'
+import { localDateKey } from '../utils/localDate.js'
+
+/** 業務の追加に渡すもの（付けるチェック表・テンプレート・戻ってきたときの中身・直す元） */
+type AddReq = Record<string, unknown>
+interface RoutineRun { cl: Record<string, unknown>, date: string, slot?: string }
+
+const homeTask = ref<string | null>(null)   // やること・イベント・進行中の詳細の画面（task id）
+const homeProg = ref<Record<string, unknown> | null>(null)          // 進行中は専用のシート
+const routinesOpen = ref(false), routineRun = ref<RoutineRun | null>(null), templatesOpen = ref(false), taskAdd = ref<AddReq | null>(null)
+
+// ホームのカードを押したら、ホームの上にその詳細を開く（一覧を通さない・User 2026-12-06）
+function openItem(r: unknown) {
+  if (!isRecord(r)) return
+  if (r.type === 'task' || r.type === 'event') homeTask.value = typeof r.id === 'string' ? r.id : null
+  else if (r.type === 'progress') {
+    const t: unknown = taskById(r.id)
+    if (isRecord(t)) homeProg.value = t
+  } else if (r.type === 'list') {
+    const list: readonly unknown[] = checklists.value
+    const cl = list.find(c => isRecord(c) && c.id === r.clId)
+    if (isRecord(cl)) routineRun.value = { cl, date: typeof r.date === 'string' && r.date ? r.date : localDateKey(), slot: typeof r.slot === 'string' ? r.slot : '' }
+  }
+}
+// 追加の途中でチェック表を作りに行ったら、戻るときに打った中身ごと追加へ戻す（User 2026-11-10）
+let _ctBack: AddReq | null = null
+function toTemplates(draft: unknown) { _ctBack = draft ? { ...taskAdd.value, draft } : null; taskAdd.value = null; templatesOpen.value = true }
+function fromTemplates(extra: AddReq | null = null) {
+  templatesOpen.value = false
+  const back = _ctBack; _ctBack = null
+  if (extra?.template) { taskAdd.value = { template: extra.template }; return }
+  if (back || extra) taskAdd.value = { ...(back || {}), ...(extra || {}) }
+}
+const opt = (v: unknown) => (isRecord(v) ? v : undefined)
+
+defineExpose({
+  openItem,
+  openAdd: (req: AddReq) => { taskAdd.value = req },
+  openRoutines: () => { routinesOpen.value = true },
+  openTemplates: () => { templatesOpen.value = true },
+  openTask: (id: string) => { homeTask.value = id },
+})
+</script>
+
+<template>
+  <!-- 業務: ルーティンの一覧とチェック表（設定から・User決定 2026-11-07） -->
+  <ChecklistsPage v-if="routinesOpen" @close="routinesOpen = false" @edit="cl => taskAdd = { editOf: cl }" @open-run="x => routineRun = x" @add="routinesOpen = false; taskAdd = {}" />
+  <ChecklistRunSheet v-if="routineRun" :cl="routineRun.cl" :date="routineRun.date" :slot="routineRun.slot || ''" @close="routineRun = null" />
+  <ChecklistTemplatesPage v-if="templatesOpen" @close="fromTemplates()" @use-checklist="t => fromTemplates({ checklist: t })" @use-template="t => fromTemplates({ template: t })" />
+  <TaskDetailPage v-if="homeTask" :key="homeTask" :task-id="homeTask" @close="homeTask = null" />
+  <ProgressSheet v-if="homeProg" :task="homeProg" @close="homeProg = null" @edit="x => { homeProg = null; taskAdd = { editTaskOf: x } }" />
+  <TaskAddSheet
+    v-if="taskAdd" :checklist="opt(taskAdd.checklist)" :template="opt(taskAdd.template)" :draft="opt(taskAdd.draft)"
+    :edit-of="opt(taskAdd.editOf)" :edit-task-of="opt(taskAdd.editTaskOf)" @close="taskAdd = null" @templates="toTemplates"
+  />
+</template>
