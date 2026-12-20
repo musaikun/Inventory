@@ -217,7 +217,6 @@
   "app/src/services/packSpec.js",
   "app/src/services/packUnits.js",
   "app/src/services/participantStats.js",
-  "app/src/services/pastImportPlan.js",
   "app/src/services/reorderBulk.js",
   "app/src/services/reorderSuggestion.js",
   "app/src/services/replenishTarget.js",
