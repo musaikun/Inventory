@@ -202,6 +202,7 @@ describe('PdfImporterModal — Excel', () => {
 
 describe('PdfImporterModal — PDF', () => {
   const PAGES = [{ tokens: [{ text: 'A', x: 1, y: 2 }], rotate: 0 }, { tokens: [{ text: 'B', x: 3, y: 4 }], rotate: 0 }]
+  const COLS = [{ field: 'name', x: 30 }, { field: 'unit', x: 150 }]
 
   it('自動で読めた品目を出し、列指定にも切り替えられる', async () => {
     m.pdf = { items: ITEMS, debugLines: [], pages: PAGES }
@@ -217,17 +218,17 @@ describe('PdfImporterModal — PDF', () => {
 
   it('列の位置を覚えたレシピが当たれば、全ページをそれで読む', async () => {
     m.pdf = { items: ITEMS, debugLines: [], pages: PAGES }
-    m.profile = { name: '業者A', columns: { name: 1 }, fromY: 700 }
+    m.profile = { name: '業者A', columns: COLS, fromY: 700 }
     m.extractRows.mockImplementation((tokens) => [{ name: tokens[0].text, category: '' }])
     await mount(fileOf('a.pdf'))
     expect(m.extractRows).toHaveBeenCalledTimes(2)
-    expect(m.extractRows).toHaveBeenCalledWith(PAGES[1].tokens, { name: 1 }, { fromY: 700 })
+    expect(m.extractRows).toHaveBeenCalledWith(PAGES[1].tokens, COLS, { fromY: 700 })
     expect(msg()).toBe('✓ レシピ「業者A」で2件を検出')
   })
 
   it('レシピで1件も読めなければ、自動の読み取りを使う', async () => {
     m.pdf = { items: ITEMS, debugLines: [], pages: PAGES }
-    m.profile = { name: '業者A', columns: {}, fromY: 0 }
+    m.profile = { name: '業者A', columns: COLS, fromY: 0 }
     await mount(fileOf('a.pdf'))
     expect(msg()).toBe('✓ 3件の品目を検出（2分類）')
   })
