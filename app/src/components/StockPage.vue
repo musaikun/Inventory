@@ -44,6 +44,7 @@ import { useStockDraft } from '../composables/useStockDraft'
 import { useStockFilter } from '../composables/useStockFilter'
 import { useReorderMode } from '../composables/useReorderMode'
 import { useItemFieldEdit } from '../composables/useItemFieldEdit'
+import { useDuplicateMerge } from '../composables/useDuplicateMerge'
 
 // embedded: ホーム（SessionListPage）の中に置くとき。見出しと戻るを出さず、上の段は #top スロットで差し込む
 const props = defineProps({
@@ -116,20 +117,9 @@ function onSetPack(p) { if (qtyOpen.value && can('item.edit')) setItemPack(qtyOp
 function onQtyConfirm(p) { const item = qtyOpen.value; qtyOpen.value = null; qtyDir.value = ''; if (item) draft.value = setQty(draft.value, item, p.qty, p) }
 
 // ── 重複をまとめたあと: 数秒「元に戻す」
-const mergeMsg = ref(null)   // { text, undo }
-let _mergeT = null
-function onMerged({ keep, drop, undo }) {
-  dupOpen.value = ''
-  detailTarget.value = null
-  mergeMsg.value = { text: `「${drop}」を「${keep}」にまとめました`, undo }
-  clearTimeout(_mergeT); _mergeT = setTimeout(() => { mergeMsg.value = null }, 8000)
-}
-function undoMergeNow() {
-  if (mergeMsg.value?.unhide) unhideItem(mergeMsg.value.unhide)
-  if (mergeMsg.value?.undo) undoMerge(mergeMsg.value.undo)
-  mergeMsg.value = null
-  clearTimeout(_mergeT)
-}
+const { mergeMsg, onMerged, undoMergeNow } = useDuplicateMerge({
+  unhideItem, undoMerge, close: () => { dupOpen.value = ''; detailTarget.value = null },
+})
 function onMergeFrom(item) { form.value = null; dupOpen.value = item }
 // 品目の詳細の前後（一覧に今見えている並び・InventoryTable が持つ）。User 2026-12-02
 const tableRef = ref(null)
@@ -178,7 +168,7 @@ function onItemDeleted(name) {
   deletedMsg.value = `「${name}」を削除しました`
   clearTimeout(_delT); _delT = setTimeout(() => { deletedMsg.value = '' }, 2600)
 }
-onUnmounted(() => { clearTimeout(_delT); clearTimeout(_mergeT) })
+onUnmounted(() => clearTimeout(_delT))
 // 端末の戻る操作は、ページを閉じる前に上のシートから閉じる（既存の段に乗せる）
 useLayerWhile(() => detailTarget.value, () => { detailTarget.value = null }, { key: () => `item:${detailTarget.value}` })
 onUnmounted(registerRestorer('item', name => { if (name && allItems.value.includes(name)) detailTarget.value = name }))
