@@ -268,10 +268,7 @@
   "app/src/utils/rowMapping.js",
   "app/src/utils/scrollAnim.js",
   "app/src/utils/snapshotSync.js",
-  "app/src/utils/spreadsheetImport.js",
-  "app/src/utils/spreadsheetWorkerClient.js",
   "app/src/utils/startupRoute.js",
   "app/src/utils/storageKeys.js",
-  "app/src/workers/spreadsheetImport.worker.js",
   "shared/bugPatterns.mjs"
 ]
