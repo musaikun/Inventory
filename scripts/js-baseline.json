@@ -53,7 +53,6 @@
   "app/src/components/LandingPage.vue",
   "app/src/components/LineIcon.vue",
   "app/src/components/LoadingSpinner.vue",
-  "app/src/components/ManagerDashboard.vue",
   "app/src/components/MasterManagePage.vue",
   "app/src/components/MemberHistoryModal.vue",
   "app/src/components/ModeTabs.vue",

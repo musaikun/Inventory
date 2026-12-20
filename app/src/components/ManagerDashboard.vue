@@ -1,4 +1,4 @@
-<script setup>
+<script setup lang="ts">
 import { registerRestorer } from '../composables/nav.js'
 import { useEscapeKey, useLayerWhile } from '../composables/useEscapeKey.js'
 import { askConfirm } from '../composables/askConfirm.js'
@@ -10,24 +10,34 @@ import ReportDiffView from './ReportDiffView.vue'
 import ReportAbcView from './ReportAbcView.vue'
 import { ref, computed, onUnmounted } from 'vue'
 import { orphanSnapshots } from '../services/historyOrphans.js'
-import { useReportData } from '../composables/useReportData'
+import { useReportData, type ReportSnap } from '../composables/useReportData'
 import { useDiffAlert } from '../composables/useDiffAlert'
 import { reportCards } from '../utils/reportCards'
 import { yen as _yen, weekdayOf as _weekday, fmtDate as _fmtDate } from '../utils/reportFormat'
 
-const props = defineProps({
-  snapshots: { type: Array, default: () => [] },
+const props = withDefaults(defineProps<{
+  snapshots?: ReportSnap[]
   // D1 の sessions（カレンダーが見ている一覧）。null = 取得できていない → 食い違いを判定しない
-  sessions:  { type: Array, default: null },
+  sessions?: unknown[] | null
   // embedded: ホームの「レポート」タブに置くとき。重ねて開かず、一覧では戻るを出さない
-  embedded:  { type: Boolean, default: false },
-})
-const emit = defineEmits(['close', 'delete-orphan', 'view-snapshot', 'fix-prices'])
+  embedded?: boolean
+}>(), { snapshots: () => [], sessions: null, embedded: false })
+const emit = defineEmits<{
+  close: []
+  'delete-orphan': [snap: ReportSnap]
+  'view-snapshot': [snap: ReportSnap | null]
+  'fix-prices': []
+}>()
 
 // カレンダーに無い棚卸（記録だけ残っている）。分析には入ってしまうので、ここで見せて消せるようにする
-const orphans = computed(() => orphanSnapshots(props.snapshots, props.sessions))
-function orphanItems(s) { return (s.items || []).filter(i => i.qty != null).length }
-async function onDeleteOrphan(s) {
+// orphanSnapshots は渡した記録をそのまま（新しい順で）返す。型の付いた元の記録に戻して持つ
+const orphans = computed((): ReportSnap[] => {
+  const found: unknown = orphanSnapshots(props.snapshots, props.sessions)
+  if (!Array.isArray(found)) return []
+  return found.flatMap((f: unknown) => props.snapshots.filter(s => s === f))
+})
+function orphanItems(s: ReportSnap) { return (s.items || []).filter(i => i.qty != null).length }
+async function onDeleteOrphan(s: ReportSnap) {
   if (!await askConfirm({ title: `${s.date} の棚卸の記録を削除しますか？`, body: 'カレンダーには無い記録です。この操作は取り消せません。', ok: '削除する', danger: true })) return
   emit('delete-orphan', s)
 }
@@ -41,27 +51,28 @@ const { alertMode, effectiveMode, threshold, floorValue, floorQty, diffRows } = 
 // ── 画面の切り替え ─────────────────────────────────
 // トップは要約と項目カードだけ。全部を1画面に並べると、見たい分析まで長くスクロールすることになる。
 // カードを押すとその分析だけの画面へ。戻る（端末の戻るも）でトップへ戻る。
-const view = ref('hub')   // 'hub' | 'trend' | 'genre' | 'diff' | 'abc' | 'anomaly'
-function openView(v) { view.value = v; window.scrollTo?.(0, 0) }
+const view = ref('hub')   // 'hub' | 'trend' | 'genre' | 'diff' | 'abc' | 'anomaly' | 'orphan'
+function openView(v: string) { view.value = v; window.scrollTo?.(0, 0) }
 function back() { if (view.value !== 'hub') view.value = 'hub'; else emit('close') }
 // 戻る・Escape: 分析の中の画面なら一覧へ、一覧なら閉じる（それぞれ層。開いた順に戻る・nav.js）
 if (!props.embedded) useEscapeKey(() => emit('close'), { key: 'report' })
 useLayerWhile(() => view.value !== 'hub', () => { view.value = 'hub' }, { key: () => `rview:${view.value}` })
-onUnmounted(registerRestorer('rview', v => { if (v) view.value = v }))
+onUnmounted(registerRestorer('rview', (v: unknown) => { if (typeof v === 'string' && v) view.value = v }))
 
-const ANOMALY_TEXT = {
-  unit_changed:        a => `単位が変わりました（${a.prevUnit || '—'} → ${a.curUnit || '—'}）`,
-  unexpected_increase: a => `思わぬ増加（${a.prev} → ${a.cur}）`,
-  extreme_ratio:       a => `桁違いの可能性（${a.prev} → ${a.cur}、×${a.ratio}）`,
+type Anomaly = Record<string, unknown>
+const ANOMALY_TEXT: Record<string, (a: Anomaly) => string> = {
+  unit_changed:        a => `単位が変わりました（${String(a.prevUnit || '—')} → ${String(a.curUnit || '—')}）`,
+  unexpected_increase: a => `思わぬ増加（${String(a.prev)} → ${String(a.cur)}）`,
+  extreme_ratio:       a => `桁違いの可能性（${String(a.prev)} → ${String(a.cur)}、×${String(a.ratio)}）`,
 }
-function anomalyText(a) { return ANOMALY_TEXT[a.type]?.(a) ?? '要確認' }
+function anomalyText(a: Anomaly) { return (typeof a.type === 'string' ? ANOMALY_TEXT[a.type]?.(a) : undefined) ?? '要確認' }
 
 // 項目カード。使えないものも隠さず、理由を添えて灰色で出す（何を揃えれば見られるか分かるように）
 const cards = computed(() => reportCards({
   trend: trend.value, genres: genreBreakdown.value, diff: diffRows.value, hasPrev: !!prevSnap.value,
   abc: abc.value, orphanCount: orphans.value.length, anomalyCount: anomalies.value.length,
 }))
-const VIEW_TITLE = { orphan: 'カレンダーに無い棚卸', trend: '在庫金額の推移', genre: '分類別在庫金額', diff: '前回差アラート', abc: 'ABC分析', anomaly: '要確認' }
+const VIEW_TITLE: Record<string, string> = { orphan: 'カレンダーに無い棚卸', trend: '在庫金額の推移', genre: '分類別在庫金額', diff: '前回差アラート', abc: 'ABC分析', anomaly: '要確認' }
 </script>
 
 <template>
@@ -82,7 +93,7 @@ const VIEW_TITLE = { orphan: 'カレンダーに無い棚卸', trend: '在庫金
       <template v-else>
         <!-- 詳細画面では、どの月を見ているかだけを1行で出す -->
         <div v-if="view !== 'hub'" class="dash-context">
-          {{ selectedMonth?.slice(0, 4) }}年{{ +(selectedMonth?.slice(5) || 0) }}月の月末在庫（{{ _fmtDate(summary.date) }}）
+          {{ selectedMonth?.slice(0, 4) }}年{{ +(selectedMonth?.slice(5) || 0) }}月の月末在庫（{{ _fmtDate(summary?.date) }}）
         </div>
 
         <template v-if="view === 'hub'">
@@ -134,7 +145,7 @@ const VIEW_TITLE = { orphan: 'カレンダーに無い棚卸', trend: '在庫金
         <!-- 要確認（異常値）-->
         <div class="dash-section" v-if="view === 'anomaly'">
           <div class="dash-abc-desc">前回の棚卸と比べて、単位が変わった・桁が違う可能性がある品目です。入力ミスでないか確かめてください。</div>
-          <div v-for="a in anomalies" :key="a.item + a.type" class="dash-alert-row">
+          <div v-for="a in anomalies" :key="String(a.item) + String(a.type)" class="dash-alert-row">
             <span class="dash-alert-item">{{ a.item }}</span>
             <span class="dash-alert-change gone">{{ anomalyText(a) }}</span>
           </div>
