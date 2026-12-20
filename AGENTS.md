@@ -196,7 +196,7 @@ rename・削除したら同じcommitでこの一覧も直す。
     API・D1・RoomDO の約束を変えたら、`e2e/tests/core/` も同じタスクで直す
   - 手元（Windows）で E2E が起動しないときは CI を正とする
 - CI: develop以外のbranchとPRで `.github/workflows/ci.yml` が関門（芯のunit・build・E2E core＋smoke・docs検査）を回し、
-  画面のテストは `ui-tests` job で止めずに回す。`develop` へのpushでは `develop-preview.yml` が関門を先に回し、通らなければ画面を出さない
+  画面のテストは push では回さず、`ui-nightly.yml` が毎晩 develop で回す（D-077）。`develop` へのpushでは `develop-preview.yml` が関門を先に回し、通らなければ画面を出さない
 - **push したら CI の結果を確かめてから session を終える。関門が赤なら、新しい作業より先に直す**
 
 ## バージョン（D-026・D-065）

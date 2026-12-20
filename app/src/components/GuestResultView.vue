@@ -3,7 +3,7 @@ import LineIcon from './LineIcon.vue'
 import { ref, reactive, computed, watch } from 'vue'
 import InventoryTable from './InventoryTable.vue'
 import { useHorizontalSwipe } from '../composables/useSwipe.js'
-import { snapshotViewConfig, snapshotInventory, snapshotFlags, snapshotFilledCount, snapshotAuditLog, fmtSnapshotDate } from '../services/snapshotView.js'
+import { snapshotViewConfig, snapshotInventory, snapshotFlags, snapshotFilledCount, snapshotAuditLog, fmtSnapshotDate } from '../services/snapshotView'
 import { buildSessionReport, findPrevSnapshot } from '../services/sessionReport.js'
 import SessionReportPanel from './SessionReportPanel.vue'
 import ItemSearchBar from './ItemSearchBar.vue'
@@ -25,7 +25,7 @@ const snapItems = computed(() => props.result?.items ?? [])
 // InventoryTable 用に変換（金額は持たない＝prices 空 → 金額列は出ない）
 const snapInventory = computed(() => snapshotInventory(snapItems.value))
 
-// 金額は持たない（prices 空 → 金額列は出ない）。並び・振り分けはホームと同じ（services/snapshotView.js）
+// 金額は持たない（prices 空 → 金額列は出ない）。並び・振り分けはホームと同じ（services/snapshotView.ts）
 // 並びは「店舗のいまのホームの並び」（サーバーが homeLayout で渡す）を最優先。無ければ完了時に残した並び
 const snapConfig = computed(() => {
   const r = props.result ?? {}

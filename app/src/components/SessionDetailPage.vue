@@ -1,4 +1,4 @@
-<script setup>
+<script setup lang="ts">
 import LineIcon from './LineIcon.vue'
 import { ref, computed } from 'vue'
 import { useHistory } from '../composables/useHistory.js'
@@ -12,7 +12,7 @@ import ItemHistoryModal from './ItemHistoryModal.vue'
 import { buildResultUrl } from '../services/resultShare.js'
 import { SNAPSHOT_SOURCE_LINES } from '../services/snapshotFromLines.js'
 import { buildSessionReport, findPrevSnapshot } from '../services/sessionReport.js'
-import { snapshotViewConfig, categoryOrderOf, snapshotInventory, snapshotFlags, snapshotFilledCount, snapshotAuditLog, fmtSnapshotDate } from '../services/snapshotView.js'
+import { snapshotViewConfig, categoryOrderOf, snapshotInventory, snapshotFlags, snapshotFilledCount, snapshotAuditLog, fmtSnapshotDate } from '../services/snapshotView'
 import ItemSearchBar from './ItemSearchBar.vue'
 import SnapshotAuditLog from './SnapshotAuditLog.vue'
 import SessionReportPanel from './SessionReportPanel.vue'
@@ -20,18 +20,19 @@ import ResultSharePanel from './ResultSharePanel.vue'
 import ParticipantList from './ParticipantList.vue'
 import { useConfig } from '../composables/useConfig.js'
 
-const props = defineProps({
-  snapshot: { type: Object, required: true },
-  isHost:   { type: Boolean, default: true },
+const props = withDefaults(defineProps<{
+  /** 完了した棚卸の記録（端末の記録・サーバーの明細から復元したもの） */
+  snapshot: Record<string, unknown>
+  isHost?: boolean
   // 共有リンクの組み立てに要る。未ログイン・未設定なら空で、共有UI自体を出さない。
-  shopCode: { type: String, default: '' },
+  shopCode?: string
   // ルームの開始・終了時刻（D1 の sessions 行）。所要時間はこの差で出す。
   // スナップショットは savedAt（端末が保存した時刻）しか持たないため、外から渡す。
-  startedAt: { type: String, default: '' },
-  endedAt:   { type: String, default: '' },
+  startedAt?: string
+  endedAt?: string
   // 続きから再開できる人か（オーナー・管理者・棚卸を完了できる人。最後はサーバーが決める・User決定 2026-11-30）
-  canReopen: { type: Boolean, default: false },
-})
+  canReopen?: boolean
+}>(), { isHost: true, shopCode: '', startedAt: '', endedAt: '', canReopen: false })
 // 修正は「続きから再開」にまとめた（ひとりで直す訂正の画面はやめた・User決定 2026-11-30）
 const emit = defineEmits(['back', 'reopen'])
 
@@ -44,11 +45,15 @@ const { exportSnapshotCSV, getSnapshots } = useHistory()
 const itemSearch = ref('')
 
 // ── スナップショット → InventoryTable 用データへ変換 ───────────────────────────
-const snapItems = computed(() => props.snapshot.items ?? [])
+const snapItems = computed<unknown[]>(() => (Array.isArray(props.snapshot.items) ? props.snapshot.items : []))
+// 見出しに出す値（記録の形は確かめないので、使う型のときだけ出す）
+const snapDate       = computed(() => (typeof props.snapshot.date === 'string' ? props.snapshot.date : ''))
+const snapTotalValue = computed(() => (typeof props.snapshot.totalValue === 'number' ? props.snapshot.totalValue : null))
+const snapSessionId  = computed(() => (typeof props.snapshot.sessionId === 'string' ? props.snapshot.sessionId : ''))
 
 const snapInventory = computed(() => snapshotInventory(snapItems.value))
 
-// 並び・振り分けはホームに揃える（ホストはこの店舗の設定を正とする）。services/snapshotView.js
+// 並び・振り分けはホームに揃える（ホストはこの店舗の設定を正とする）。services/snapshotView.ts
 const { config: liveConfig } = useConfig()
 const snapConfig = computed(() => snapshotViewConfig(props.snapshot, { live: props.isHost ? liveConfig : null, withPrices: true }))
 
@@ -67,6 +72,7 @@ const hasParticipants = computed(() => participantStats.value.length > 0)
 const importedAtLabel = computed(() => {
   const s = props.snapshot
   if (!(s?.source === 'import' || s?.importBatchId) || !s.savedAt) return ''
+  if (typeof s.savedAt !== 'string' && typeof s.savedAt !== 'number') return ''
   const d = new Date(s.savedAt)
   return Number.isNaN(d.getTime()) ? '' : `${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()}`
 })
@@ -79,7 +85,7 @@ const { isLocked, correctionDaysRemaining } = useCorrectionWindow(() => props.sn
 // （Worker の _sanitizeForGuest が単価・小計・在庫金額を落とす）→ services/resultShare.js
 const showShare  = ref(false)
 
-const shareUrl      = computed(() => buildResultUrl(props.shopCode, props.snapshot?.sessionId))
+const shareUrl      = computed(() => buildResultUrl(props.shopCode, snapSessionId.value))
 // **この端末に記録が無く、サーバーの明細から復元して表示している詳細**（DATA-002 / R-001）。
 // 共有リンクが読むのは `store_history` のスナップショットで、そこに無いからこの復元経路に
 // 来ている。リンクを作っても相手には「この棚卸は閲覧できません」しか出ないので、
@@ -101,12 +107,12 @@ const participantStats = computed(() => buildParticipantStats(props.snapshot))
 
 // 品目ごとの変更履歴。タイムスタンプのベタ書き（変更履歴タブ）では
 // 「この品目に何が起きたか」を追えないので、品目から引ける導線を用意する。
-const historyItem = ref(null)
-function openItemHistory(item) { historyItem.value = item }
+const historyItem = ref<string | null>(null)
+function openItemHistory(item: string) { historyItem.value = item }
 
 // 複数人が変更した品目。一覧で色を変えて、重複変更があったことを分かるようにする。
 const sharedItems = computed(() => {
-  const out = {}
+  const out: Record<string, true> = {}
   for (const [item, n] of Object.entries(sharedItemCounts(props.snapshot))) if (n > 1) out[item] = true
   return Object.keys(out).length ? out : null
 })
@@ -114,7 +120,7 @@ const sharedItems = computed(() => {
 // ── フォーマット ──────────────────────────────────────────────────────────────
 const fmtDate = fmtSnapshotDate
 
-function fmtYen(n) {
+function fmtYen(n: number) {
   return '¥' + Math.round(n).toLocaleString('ja-JP')
 }
 
@@ -159,11 +165,11 @@ function onDownload() {
     <div class="detail-header">
       <button class="btn-back" @click="emit('back')">‹ 戻る</button>
       <div class="header-center">
-        <div class="header-date">{{ fmtDate(snapshot.date) }}</div>
+        <div class="header-date">{{ fmtDate(snapDate) }}</div>
         <div v-if="importedAtLabel" class="header-imported">{{ importedAtLabel }} に取込</div>
         <div class="header-meta">
           {{ filledCount }}/{{ totalCount }}品目入力済み
-          <span v-if="snapshot.totalValue != null" class="header-total">{{ fmtYen(snapshot.totalValue) }}</span>
+          <span v-if="snapTotalValue != null" class="header-total">{{ fmtYen(snapTotalValue) }}</span>
         </div>
       </div>
       <div class="header-right">

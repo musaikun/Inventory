@@ -1,5 +1,5 @@
 ---
-summary: workflow 11本の役目・関門の中身・画面とWorkerの版合わせ・docs の Obsidian 同期・提供元の見張り・運用の報告
+summary: workflow 12本の役目・関門の中身・画面とWorkerの版合わせ・docs の Obsidian 同期・提供元の見張り・運用の報告
 status: 現行
 covers:
   - .github/workflows/ci.yml
@@ -13,7 +13,8 @@ covers:
   - .github/workflows/quality-measure.yml
   - .github/workflows/gate-watch.yml
   - .github/workflows/quality-weekly.yml
-reviewed: 2026-12-14
+  - .github/workflows/ui-nightly.yml
+reviewed: 2026-12-20
 ---
 
 # CI/CD
@@ -25,20 +26,23 @@ reviewed: 2026-12-14
 
 | workflow | いつ | すること | 反映先 |
 |---|---|---|---|
-| `CI`（`ci.yml`） | develop 以外の push・PR・手動 | 関門（worker・app・e2e・docs）＋画面のテスト（`ui-tests`、止めない）。deploy・secrets なし | — |
+| `CI`（`ci.yml`） | develop 以外の push・PR・手動 | 関門（worker・app・e2e・docs）。deploy・secrets なし | — |
 | `Develop Pages Preview`（`develop-preview.yml`） | develop へ push・手動 | 関門 → 本番 Worker との経路の突き合わせ → build 済みの `app/dist` を Pages へ。**利用者が使う本番の画面**（D-069） | `develop.inventory-app-c40.pages.dev` |
 | `Production Backend`（`production-backend.yml`） | 手動だけ（User が押す。セッションからは起動不可） | `step=preflight`（読むだけ）→ `step=apply`・`confirm=APPLY-PRODUCTION`・branch=develop のときだけ D1 migration（`scripts/migrate.sh`）→ 本番 Worker deploy → 同じ commit の画面を出す | Worker `inventory-sync`・D1 `inventory-store` |
-| `Pro Review Pages`（`pro-review.yml`） | develop へ push・手動 | test → 検証用 D1 migration → 検証用 Worker → Pro build → Access で守った Pages | `pro-review.inventory-app-pro-review.pages.dev`（本番と分離 → D-018） |
+| `Pro Review Pages`（`pro-review.yml`） | develop の関門（`Develop Pages Preview`）が成功した後・Production Backend の apply の後・手動 | 関門を通った commit を検証用 D1 migration → 検証用 Worker → Pro build → Access で守った Pages。テストは関門で済んでいるので回さない（手動の回だけ回す → D-077） | `pro-review.inventory-app-pro-review.pages.dev`（本番と分離 → D-018） |
 | `Worker Health Check`（`health-check.yml`） | 6時間ごと・手動 | 公開中の Worker を外から確かめる。落ちたら run が失敗し、それが知らせになる | 読むだけ |
 | `Docs to Obsidian`（`docs-to-obsidian.yml`） | develop で docs が変わったとき・本番 Worker の更新（`Production Backend` の成功）の後・手動 | docs を R2 の docs 専用バケットへ写す（下） | R2 `pantops-docs` |
 | `Upstream watch`（`upstream-watch.yml`） | 毎週月曜・手動 | 提供元の変化を issue へ（下） | issue |
 | `Ops report`（`ops-report.yml`） | 毎日・手動 | 本番のエラーの件数と掃除（鮮度の警告・大きなファイル）を issue へ（下） | issue |
 | `Gate watch`（`gate-watch.yml`） | develop へ push・8時間ごと・手動（trial） | 関門を決めるファイルを変えた commit を issue へ（事後検知・CICD-01。下） | issue |
 | `Quality measure`（`quality-measure.yml`） | 毎日・手動・関門が通った後（その日にまだ測っていなければ） | 品質の測定（HEALTH-001）。develop の HEAD を採点し、結果を R2 の `health/` へ、点と件数を issue へ（下）。採点の前にバケットの `STATUS.md` の1行目を読む（KM-06: Obsidian への同期が最後の docs の変更まで届いたか）。本番の重大なエラーの要約（OBS-02）は鍵 `OPS_READ_KEY` を渡した別の step で読み、指紋と数だけを採点に渡す | R2 `pantops-docs/health/`・issue |
+| `UI tests (nightly, not a gate)`（`ui-nightly.yml`） | 毎日 05:17 JST・手動 | 画面のテスト（下の表の最後の行）を develop で1回。前の回から develop が変わっていなければ回さない。落ちたら run が赤（関門ではない → D-069・D-077） | — |
 | `Quality weekly`（`quality-weekly.yml`） | 毎週月曜・手動・その仕組みを変えた push | 重い測定（カバレッジ・axe・WebKit・Lighthouse・同期の時間）をローカルの Worker とアプリで回し、artifact に置く。日次の測定が読む（下） | artifact |
 
 - `main` への push でも `CI`（`ci.yml`。develop 以外の push で回る）の検査は動くが、deploy はしない。`main` は 2026-09-19 で止めた古い版で、使わない（D-045）
 - 連続 push は古い実行を取り消す（`concurrency`）。取り消し（cancelled）は失敗ではない
+- Actions の使用時間を見て回し方を決める（D-077）。公開のうちは無料だが、private にすると月の枠（Free 2,000分）を job ごとに分の切り上げで数える。
+  push ごとに回すのは関門だけにし、何も止めないもの（画面のテスト）は毎晩、関門と同じテストは繰り返さない
 - **develop の画面は本番 Worker・本番 D1 を見る**。試しの操作は本番に書かれるので、実機の試しはテスト用の店舗コードで行う。
   backend まで分けた確認は Pro Review（[`pro-review-runbook.md`](quality-foundation/pro-review-runbook.md)）
 
@@ -58,7 +62,7 @@ develop-preview は `e2e`・`worker-unit`・`app-unit`・`app-build` を同時�
 | コードの形 | `node scripts/check-structure.mjs`（docs job と Worker の job） | ○ | 新しいファイルは500行まで。記録済みの大きなファイル（`scripts/structure-baseline.json`）は増やさない・減ったら記録も下げる。依存の向き（shared は app・worker を読まない、app と worker は互いを読まない。test は除く）（HARN-001） |
 | 決まり | `node scripts/check-rules.mjs`（ci の docs job・develop-preview の関門） | ○ | lint・テストで見ていない決まり: version と lockfile・docs の先頭プロパティと本文の「最終更新:」・最後の commit に model の ID が無い・wrangler.toml（nodejs_compat・observability・DO は SQLite）・Worker で CREATE しない・関門の E2E で waitForTimeout を使わない（HARN-02） |
 | 品質の測定 | `scripts/health/check-rubric.mjs`・`check-skips.mjs`・`node --test scripts/health/*.test.mjs`（develop-preview の Worker の job・ci の docs job だけ） | ○ | 基準そのものの検査・採点のテスト・関門のテストを黙って止めていないか（`.skip`・`.only`・`fixme`・`test.fail`・`xit`。許すものは `quality/test-skips.json` に理由と期限）。数秒（HEALTH-001・QA-09） |
-| 画面のテスト | `ui-tests`: `npm run test:ui`・`E2E_UI_ONLY=1 npx playwright test` | × | 落ちても止めない。job summary と warning に出る。落ちたら直すか消すかを決める |
+| 画面のテスト | `ui-nightly.yml`: `npm run test:ui`・`E2E_UI_ONLY=1 npx playwright test` | × | push では回さない（毎晩 develop で1回 → D-077）。何も止めない。落ちたら定時の run が赤になり、直すか消すかを決める。画面を変えた session は手元で `cd app && npm run test:ui` を回す |
 
 - E2E はローカル Worker で回す。本番・Pro Review の Worker/D1/DO は通さない。公開 URL への自動 smoke・自動 rollback は無い
 - ブラウザを入れる step は `timeout-minutes: 8`（apt の取得元が遅いと止まる。打ち切られたら re-run）
@@ -196,7 +200,7 @@ Worker が消えても（2026-09-18 Pro Review）、許可 origin がずれて�
 ## 仕組みのファイル
 
 ```
-.github/workflows/*.yml        # 上の11本
+.github/workflows/*.yml        # 上の12本
 scripts/check-api-contract.mjs # 画面が呼ぶ経路が Worker に全部あるか
 scripts/check-docs-links.mjs   # docs 検査
 scripts/check-structure.mjs    # ファイルの行数の上限・依存の向き（HARN-001）

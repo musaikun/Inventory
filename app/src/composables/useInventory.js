@@ -3,7 +3,7 @@ import { reactive, computed, ref } from 'vue'
 import { useConfig } from './useConfig.js'
 import { STORAGE_KEYS } from '../utils/storageKeys.js'
 import { localDateKey } from '../utils/localDate.js'
-import { sortByCategoryAndCode, categoryOrderOf } from '../services/snapshotView.js'
+import { sortByCategoryAndCode, categoryOrderOf } from '../services/snapshotView'
 import { utcDateKey } from '../../../shared/dateKey.js'
 
 // ── モジュールスコープ シングルトン ────────────────────────────────────────────
