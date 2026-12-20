@@ -1,12 +1,16 @@
 <script setup>
-import { noteUnit, orderUnits } from '../utils/recentUnits.js'
 import LineIcon from './LineIcon.vue'
-import { ref, computed, onMounted, onUnmounted, nextTick } from 'vue'
+import { ref, computed } from 'vue'
 import NumPad from './NumPad.vue'
 import NoteField from './NoteField.vue'
+import ConfirmNameBox from './ConfirmNameBox.vue'
+import ItemHistoryList from './ItemHistoryList.vue'
+import ConfirmActions from './ConfirmActions.vue'
+import UnitSelect from './UnitSelect.vue'
+import ItemEditFields from './ItemEditFields.vue'
 import { useHorizontalSwipe } from '../composables/useSwipe.js'
-import { useConfig } from '../composables/useConfig.js'
-import { deviceName } from '../composables/useDeviceId.js'
+import { useQtyPad, PRESETS, presetLabel } from '../composables/useQtyPad'
+import { useUnitPick } from '../composables/useUnitPick'
 
 const props = defineProps({
   ingredient:      { type: String,  required: true },
@@ -36,17 +40,6 @@ const props = defineProps({
   slide:           { type: String,  default: '' },    // 前後の品目から来た（'next'|'prev'）。下から出さず横に入れ替える
 })
 
-// 検索で開いた品目が非表示中なら、名前に印を付ける（表には居ない品目を数えている、と分かるように）
-const { config: _config, markHideCandidate, unmarkHideCandidates } = useConfig()
-const isHiddenItem = computed(() => (_config.hiddenItems ?? []).includes(props.ingredient))
-// 要らない品目を見つけたら、非表示の候補に残す（D-067）。隠すのは品目整理でまとめて。数えている最中は流れを止めない
-const isKnownItem = computed(() => (_config.order ?? []).includes(props.ingredient))
-const isCandidate = computed(() => !!_config.hideCandidates?.[props.ingredient])
-function toggleCandidate() {
-  if (isCandidate.value) unmarkHideCandidates([props.ingredient])
-  else markHideCandidate(props.ingredient, deviceName.value || '')
-}
-
 const emit = defineEmits(['confirm', 'cancel', 'revert', 'toggle-flag', 'edit-save', 'navigate', 'note'])
 
 // 編集モードでは単位のロックを解除して編集できる（編集が唯一の変更手段）。
@@ -70,96 +63,13 @@ const price    = ref(props.initialPrice !== '' && props.initialPrice != null ? S
 const tagA = ref(props.initialTagA ?? '')
 const tagB = ref(props.initialTagB ?? '')
 
-// 単位ドロップダウンの選択肢（p・ヶ を追加）
-// 並びは「最近選んだ単位 → 残り」。開いている間は並びを動かさない（選んだ瞬間に順番が変わると押し間違える）
-const UNIT_OPTIONS = orderUnits(['袋', '本', '個', 'パック', '缶', 'ケース', '枚', '玉', 'kg', 'L', 'p', 'ヶ'])
-const CUSTOM = '__custom__'
-
-const qty      = ref(props.initialQty != null ? String(props.initialQty) : '')
-const unit     = ref(props.initialUnit ?? '')
-const hasError = ref(false)
-
-// ── 単位ドロップダウン ─────────────────────────────────────────────────────────
-const unitCustom    = ref(!!props.initialUnit && !UNIT_OPTIONS.includes(props.initialUnit))
-const unitCustomRef = ref(null)
-const unitSelectValue = computed(() => unitCustom.value ? CUSTOM : unit.value)
-function onUnitChange(v) {
-  if (v === CUSTOM) {
-    unitCustom.value = true; unit.value = ''
-    nextTick(() => unitCustomRef.value?.focus())   // その他選択で即キーボードを開く
-  } else {
-    unitCustom.value = false; unit.value = v
-    noteUnit(v)
-  }
-}
+const { qty, hasError, numpadDigit, numpadDot, numpadBack, numpadClear, addPreset } =
+  useQtyPad(props.initialQty, { onEnter: () => onPrimary(), onEscape: () => emit('cancel') })
+const { UNIT_OPTIONS, unit, unitCustom, unitCustomRef, unitSelectValue, onUnitChange, unitWarning } =
+  useUnitPick(props.initialUnit, qty)
 
 // ── ジャンル（取込元由来・表示のみ）─────────────────────────────────────────
 const category = ref(props.initialCategory ?? '')
-
-// ── テンキー入力 ───────────────────────────────────────────────────────────────
-function numpadDigit(d) {
-  const s = String(qty.value)
-  if (s === '0') qty.value = d
-  else           qty.value = s + d
-  hasError.value = false
-}
-
-function numpadDot() {
-  const s = String(qty.value)
-  if (!s.includes('.')) qty.value = (s || '0') + '.'
-}
-
-function numpadBack() {
-  const s = String(qty.value)
-  qty.value = s.length <= 1 ? '' : s.slice(0, -1)
-}
-
-function numpadClear() {
-  qty.value      = ''
-  hasError.value = false
-}
-
-// ── PCキーボード対応 ───────────────────────────────────────────────────────────
-function handleKeydown(e) {
-  // 単位入力欄にフォーカス中は Enter / Escape のみ処理して他は通常通り
-  if (e.target.tagName === 'INPUT') {
-    if (e.key === 'Enter')  { e.preventDefault(); onPrimary() }
-    if (e.key === 'Escape') { e.preventDefault(); emit('cancel') }
-    return
-  }
-  if (e.key === 'Enter')     { e.preventDefault(); onPrimary() }
-  else if (e.key === 'Escape')    { e.preventDefault(); emit('cancel') }
-  else if (e.key === 'Backspace') { e.preventDefault(); numpadBack() }
-  else if (e.key === 'Delete')    { e.preventDefault(); numpadClear() }
-  else if (/^[0-9]$/.test(e.key)) numpadDigit(e.key)
-  else if (e.key === '.')         numpadDot()
-}
-
-onMounted(()   => document.addEventListener('keydown', handleKeydown))
-onUnmounted(() => document.removeEventListener('keydown', handleKeydown))
-
-// ── プリセット数量ボタン ───────────────────────────────────────────────────────
-const PRESETS = [0.1, 0.5, 1, 5, 10]  // 小数を含む加算
-function presetLabel(n) { return n < 0 ? `−${Math.abs(n)}` : `+${n}` }
-
-function addPreset(n) {
-  const current  = parseFloat(qty.value) || 0
-  const result   = Math.round((current + n) * 10000) / 10000
-  qty.value      = String(result)
-  hasError.value = false
-}
-
-// ── 単位警告 ───────────────────────────────────────────────────────────────────
-const unitWarning = computed(() => {
-  const u = unit.value.trim().toLowerCase()
-  const q = parseFloat(qty.value)
-  if (isNaN(q) || q <= 0) return null
-  if (u === 'ml' && q < 10)  return `${q}ml は少なすぎませんか？`
-  if (u === 'g'  && q < 10)  return `${q}g は少なすぎませんか？`
-  if (u === 'l'  && q > 50)  return `${q}L は多すぎませんか？`
-  if (u === 'kg' && q > 300) return `${q}kg は多すぎませんか？`
-  return null
-})
 
 // ── 変更履歴 ───────────────────────────────────────────────────────────────────
 const historyOpen = ref(false)
@@ -167,21 +77,6 @@ const historyOpen = ref(false)
 const itemHistory = computed(() =>
   props.auditLog.filter(e => e.ingredient === props.ingredient)
 )
-
-function formatHistoryTime(ts) {
-  const d = new Date(ts)
-  return d.toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' })
-}
-
-function formatAction(action) {
-  if (action === 'new')       return '登録'
-  if (action === 'add')       return '追加'
-  if (action === 'overwrite') return '上書'
-  if (action === 'remove')    return '削除'
-  if (action === 'flag_recount')   return '印 付'
-  if (action === 'unflag_recount') return '印 解'
-  return action
-}
 
 // 入力済みを未入力に戻す（1個前の値に戻す機能は廃止し「未入力に戻す」に統一）
 const undoLabel = computed(() => hasDuplicate.value ? '↩ 未入力に戻す' : '')
@@ -334,56 +229,21 @@ function saveEdit() {
         placeholder="品目名"
         class="edit-name-input"
       />
-      <div v-else class="name-box">
-        <div class="name-row" :style="dragX ? { transform: `translateX(${dragX}px)` } : null">
-          <button
-            class="name-nav prev"
-            :disabled="!canPrev"
-            @click="navigate('prev')"
-            type="button"
-            aria-label="前の品目"
-          >◀</button>
-          <span class="name-text">{{ ingredient }}<span v-if="isHiddenItem" class="hidden-mark">非表示</span></span>
-          <!-- あとで数える：印だけ。入っているときにだけ出し、押しても何も起きない
-               （入れるのは下の「後で」、外すのは数えて確定したとき・User 2026-10-01） -->
-          <span
-            v-if="!isEdit && isFlagged"
-            class="name-flag on"
-            role="img"
-            aria-label="あとで数えるに入っています"
-            title="あとで数えるに入っています"
-          ><LineIcon name="bookmark" /></span>
-          <button
-            class="name-nav next"
-            :disabled="!canNext"
-            @click="navigate('next')"
-            type="button"
-            aria-label="次の品目"
-          >▶</button>
-        </div>
-        <!-- 参考情報はすべてこの1行に集める。1つずつ行を持つと、見る回数の少ない
-             ものほど画面の上を占める。 -->
-        <div class="name-hints">
-          <span v-if="isFlagged && !isEdit" class="hint-chip hint-flag"><LineIcon name="bookmark" /> あとで数える</span>
-          <span v-if="lotSize"   class="hint-chip hint-lot">入数: {{ lotSize }}</span>
-          <span v-if="prevMonth" class="hint-chip hint-prev">前月: {{ prevMonth }}</span>
-          <span v-if="category" class="hint-chip hint-genre">{{ category }} <LineIcon name="lock" /></span>
-          <button
-            v-if="itemHistory.length > 0 && !isEdit"
-            class="hint-chip hint-history"
-            type="button"
-            :aria-expanded="historyOpen ? 'true' : 'false'"
-            @click="historyOpen = !historyOpen"
-          >履歴 {{ itemHistory.length }}件 {{ historyOpen ? '▲' : '▼' }}</button>
-          <button
-            v-if="!isEdit && isKnownItem && !isHiddenItem"
-            :class="['hint-chip', 'hint-cand', { on: isCandidate }]"
-            type="button"
-            :aria-pressed="isCandidate ? 'true' : 'false'"
-            @click="toggleCandidate"
-          >{{ isCandidate ? '非表示の候補 ✓' : '非表示の候補にする' }}</button>
-        </div>
-      </div>
+      <ConfirmNameBox
+        v-else
+        v-model:history-open="historyOpen"
+        :ingredient="ingredient"
+        :is-edit="isEdit"
+        :is-flagged="isFlagged"
+        :can-prev="canPrev"
+        :can-next="canNext"
+        :lot-size="lotSize"
+        :prev-month="prevMonth"
+        :category="category"
+        :history-count="itemHistory.length"
+        :drag-x="dragX"
+        @navigate="navigate"
+      />
 
       <!-- 重複警告 -->
       <div v-if="hasDuplicate && !isEdit" class="dup-warn">
@@ -393,21 +253,7 @@ function saveEdit() {
       </div>
 
       <!-- 変更履歴。開く操作はヒント行のチップが持つ -->
-      <div v-if="itemHistory.length > 0 && !isEdit" class="history-accordion">
-        <div v-if="historyOpen" class="history-list">
-          <div
-            v-for="entry in [...itemHistory].reverse()"
-            :key="entry.id"
-            class="history-row"
-          >
-            <span class="h-name">{{ entry.enteredBy || '—' }}</span>
-            <span class="h-time">{{ formatHistoryTime(entry.timestamp) }}</span>
-            <span class="h-qty">{{ entry.action === 'remove' ? '—' : `${entry.delta}${entry.unit}` }}</span>
-            <span class="h-action" :class="`action-${entry.action}`">{{ formatAction(entry.action) }}</span>
-            <span class="h-total">計{{ entry.totalQty }}{{ entry.unit }}</span>
-          </div>
-        </div>
-      </div>
+      <ItemHistoryList v-if="itemHistory.length > 0 && !isEdit" :entries="itemHistory" :open="historyOpen" />
 
       <NoteField v-if="!isEdit && !isNew" :note="note" @save="t => emit('note', t)" />
 
@@ -419,17 +265,13 @@ function saveEdit() {
           <template v-else>—</template>
         </div>
         <!-- 単位：インポートでロック済みはバッジ、編集モードや未ロックはドロップダウン -->
-        <div v-if="!unitEditable" class="unit-locked-badge">
-          {{ unit }}<span class="unit-lock-icon"><LineIcon name="lock" /></span>
-        </div>
-        <div v-else class="select-wrap unit-select-wrap">
-          <select class="field-select" :value="unitSelectValue" @change="onUnitChange($event.target.value)">
-            <option value="">未設定</option>
-            <option v-for="u in UNIT_OPTIONS" :key="u" :value="u">{{ u }}</option>
-            <option :value="CUSTOM">その他（手入力）…</option>
-          </select>
-          <span class="select-arrow">▾</span>
-        </div>
+        <UnitSelect
+          :editable="unitEditable"
+          :unit="unit"
+          :select-value="unitSelectValue"
+          :options="UNIT_OPTIONS"
+          @change="onUnitChange"
+        />
       </div>
 
       <!-- 単位：その他（手入力）-->
@@ -446,38 +288,16 @@ function saveEdit() {
       <!-- 単位警告 -->
       <div v-if="unitWarning" class="unit-warning"><LineIcon name="alert" /> {{ unitWarning }}</div>
 
-      <!-- 単価（編集モードのみ） -->
-      <div v-if="isEdit" class="price-row">
-        <span class="price-label">単価</span>
-        <input
-          type="number"
-          v-model="price"
-          min="0"
-          step="1"
-          inputmode="numeric"
-          placeholder="金額（任意）"
-          class="price-input"
-        />
-        <span class="price-yen">円</span>
-      </div>
-
-      <!-- 汎用軸（編集モード・名前が設定されている軸のみ） -->
-      <div v-if="isEdit && axisNames?.[0]" class="genre-row">
-        <span class="genre-label">{{ axisNames[0] }}</span>
-        <input type="text" v-model="tagA" maxlength="20" list="axisA-list"
-               :placeholder="axisNames[0] + 'を入力'" class="price-input" />
-        <datalist id="axisA-list">
-          <option v-for="v in existingTagsA" :key="v" :value="v" />
-        </datalist>
-      </div>
-      <div v-if="isEdit && axisNames?.[1]" class="genre-row">
-        <span class="genre-label">{{ axisNames[1] }}</span>
-        <input type="text" v-model="tagB" maxlength="20" list="axisB-list"
-               :placeholder="axisNames[1] + 'を入力'" class="price-input" />
-        <datalist id="axisB-list">
-          <option v-for="v in existingTagsB" :key="v" :value="v" />
-        </datalist>
-      </div>
+      <!-- 単価・汎用軸（編集モードのみ） -->
+      <ItemEditFields
+        v-if="isEdit"
+        v-model:price="price"
+        v-model:tag-a="tagA"
+        v-model:tag-b="tagB"
+        :axis-names="axisNames"
+        :existing-tags-a="existingTagsA"
+        :existing-tags-b="existingTagsB"
+      />
 
       <!-- プリセットボタン -->
       <div class="preset-row">
@@ -497,50 +317,23 @@ function saveEdit() {
       <NumPad @digit="numpadDigit" @dot="numpadDot" @backspace="numpadBack" @clear="numpadClear" />
 
       <!-- アクションボタン -->
-      <div v-if="isEdit" class="actions">
-        <button class="btn btn-secondary" @click="$emit('cancel')">キャンセル</button>
-        <button class="btn btn-success" @click="saveEdit">保存</button>
-      </div>
-      <!-- 「後で」を確定の隣に、同じ大きさで置く。
-           数えられない／決められない品目から抜ける道は、ここにしか無い。 -->
-      <template v-else>
-        <!-- 既に誰かが入れている時の「足す」。確定の仲間なので確定の側へ寄せ、
-             キャンセル・後で・確定の3つ並びは崩さない。 -->
-        <div v-if="choosing" class="choose-row">
-          <button class="choose-btn choose-over" @click="submit(false)" type="button">
-            <span class="choose-kind">上書き</span>
-            <span class="choose-result">{{ typedQty }}<small>{{ unit }}</small></span>
-            <span class="choose-sub">{{ existing.qty }} → {{ typedQty }}</span>
-          </button>
-          <button class="choose-btn choose-add" @click="submit(true)" type="button">
-            <span class="choose-kind">足す</span>
-            <span class="choose-result">{{ addedQty }}<small>{{ unit }}</small></span>
-            <span class="choose-sub">{{ existing.qty }} ＋ {{ typedQty }}</span>
-          </button>
-        </div>
-        <div v-if="choosing" class="actions">
-          <button class="btn btn-secondary" @click="$emit('cancel')" type="button">キャンセル</button>
-          <button class="btn btn-later" @click="deferItem" type="button" title="いま数えられない。あとで数える一覧に入れる">後で</button>
-        </div>
-        <div v-else class="actions three-col">
-          <button class="btn btn-secondary" @click="$emit('cancel')" type="button">キャンセル</button>
-          <button
-            class="btn btn-later"
-            @click="deferItem"
-            type="button"
-            title="いま数えられない。あとで数える一覧に入れる"
-          >後で</button>
-          <button class="btn btn-success" @click="onPrimary" type="button">{{ primaryLabel }}</button>
-        </div>
-      </template>
-
-      <!-- ひとつ前の状態に戻す（入力済みの場合のみ） -->
-      <button
-        v-if="hasDuplicate && !isEdit"
-        class="btn-undo-entry"
-        @click="handleRevert"
-        type="button"
-      >{{ undoLabel }}</button>
+      <ConfirmActions
+        :is-edit="isEdit"
+        :choosing="choosing"
+        :typed-qty="typedQty"
+        :added-qty="addedQty"
+        :unit="unit"
+        :existing-qty="existing?.qty ?? null"
+        :primary-label="primaryLabel"
+        :show-undo="hasDuplicate && !isEdit"
+        :undo-label="undoLabel"
+        @cancel="$emit('cancel')"
+        @save="saveEdit"
+        @submit="submit"
+        @defer="deferItem"
+        @primary="onPrimary"
+        @revert="handleRevert"
+      />
       </div>
     </div>
   </div>
@@ -586,85 +379,8 @@ function saveEdit() {
   color: #a16207;
 }
 
-.name-box {
-  font-size: 15px;
-  font-weight: 700;
-  text-align: center;
-  padding: 12px 16px;
-  background: var(--primary-weak);
-  border-radius: 10px;
-  color: var(--primary);
-  margin-bottom: 12px;
-  line-height: 1.5;
-  position: sticky;
-  top: 0;
-  z-index: 2;
-}
-
-.name-row {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  transition: transform 0.12s ease-out;
-}
-
-.name-text {
-  flex: 1;
-  min-width: 0;
-}
-.hidden-mark {
-  margin-left: 6px; padding: 1px 6px; border-radius: 6px;
-  font-size: 10px; font-weight: 700; vertical-align: 2px;
-  background: #fef2f2; color: #dc2626;
-}
-
-.name-nav {
-  flex: 0 0 auto;
-  width: 34px;
-  height: 34px;
-  border: none;
-  border-radius: 9px;
-  background: var(--primary-soft);
-  color: var(--primary);
-  font-size: 15px;
-  line-height: 1;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  transition: background 0.12s, opacity 0.12s;
-}
-
-.name-nav:active {
-  background: var(--primary-border);
-}
-
-.name-nav:disabled {
-  opacity: 0.28;
-  cursor: default;
-}
-
-.name-hints {
-  display: flex;
-  justify-content: center;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-top: 6px;
-}
-
 /* NumPad が編集中の欄を示すバッジ・枠 */
 .qty-display { transition: box-shadow 0.12s; }
-
-.hint-chip {
-  font-size: 11px;
-  font-weight: 600;
-  border-radius: 20px;
-  padding: 2px 10px;
-}
-
-.hint-lot  { background: #ede9fe; color: #6d28d9; }  /* 紫: 入数 */
-.hint-prev { background: #edf5f7; color: #4c6a72; }  /* グレー: 前月 */
 
 .dup-warn {
   background: #fefce8;
@@ -717,37 +433,6 @@ function saveEdit() {
   border-color: var(--danger);
   background: #fef2f2;
 }
-
-/* 単位・ジャンルのドロップダウン（選択できると分かる見た目） */
-.select-wrap {
-  position: relative;
-  flex-shrink: 0;
-}
-.field-select {
-  -webkit-appearance: none;
-  appearance: none;
-  border: 2px solid var(--primary);
-  border-radius: 10px;
-  padding: 10px 26px 10px 12px;
-  font-size: 15px;
-  font-weight: 700;
-  color: var(--primary);
-  background: var(--primary-weak);
-  outline: none;
-  cursor: pointer;
-  width: 100%;
-}
-.unit-select-wrap { width: 84px; }
-.unit-select-wrap .field-select { text-align: center; text-align-last: center; }
-.select-arrow {
-  position: absolute;
-  right: 9px;
-  top: 50%;
-  transform: translateY(-50%);
-  font-size: 12px;
-  color: var(--primary);
-  pointer-events: none;
-}
 .custom-input {
   width: 100%;
   box-sizing: border-box;
@@ -774,52 +459,6 @@ function saveEdit() {
   outline: none;
   margin-bottom: 12px;
 }
-.price-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 8px;
-}
-.price-label {
-  font-size: 13px;
-  font-weight: 700;
-  color: var(--text-muted);
-  flex-shrink: 0;
-}
-.price-input {
-  flex: 1;
-  border: 2px solid var(--border);
-  border-radius: 10px;
-  padding: 9px 12px;
-  font-size: 14px;
-  font-weight: 600;
-  outline: none;
-}
-.price-input:focus { border-color: var(--primary); }
-.price-yen { font-size: 13px; color: var(--text-muted); flex-shrink: 0; }
-
-/* インポート済みロック表示（単位・ジャンル共通） */
-.unit-locked-badge {
-  min-width: 64px;
-  border: 2px solid #d1fae5;
-  border-radius: 10px;
-  padding: 10px 8px;
-  font-size: 14px;
-  font-weight: 700;
-  text-align: center;
-  background: #f0fdf4;
-  color: var(--success);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 3px;
-  flex-shrink: 0;
-}
-
-.unit-lock-icon {
-  font-size: 10px;
-  opacity: 0.7;
-}
 
 .unit-warning {
   font-size: 12px;
@@ -830,21 +469,6 @@ function saveEdit() {
   padding: 6px 12px;
   margin-bottom: 8px;
   line-height: 1.5;
-}
-
-/* ジャンル行 */
-.genre-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 8px;
-}
-
-.genre-label {
-  font-size: 13px;
-  font-weight: 700;
-  color: var(--text-muted);
-  flex-shrink: 0;
 }
 
 /* プリセットボタン */
@@ -872,128 +496,9 @@ function saveEdit() {
   background: var(--primary-soft);
   transform: scale(0.96);
 }
-
-/* アクション */
-.actions {
-  display: flex;
-  gap: 10px;
-  margin-top: 10px;
-}
-
-.actions.three-col {
-  display: grid;
-  grid-template-columns: 1fr 1fr 1fr;
-}
-/* 「後で」。キャンセル（灰）とも確定（緑）とも違う三つ目の道だと分かる色にする。
-   あとで数える印の色（#f97316 系）と揃え、一覧に出る🔖と結び付ける。 */
-.btn-later {
-  background: #fff7ed;
-  color: #9a3412;
-  border: 1.5px solid #fdba74;
-}
-.btn-later:active { background: #ffedd5; }
-/* 入力済みの品目で数を打ったとき: 上書き・足すの結果を並べて選ぶ */
-.choose-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
-.choose-btn {
-  display: flex; flex-direction: column; align-items: center; gap: 2px;
-  padding: 10px 8px; border-radius: 12px; border: 2px solid; cursor: pointer;
-  font-family: inherit; line-height: 1.2;
-}
-.choose-over { background: #ecfdf5; border-color: #10b981; color: #065f46; }
-.choose-add  { background: #eff6ff; border-color: #3b82f6; color: #1e3a8a; }
-.choose-over:active { background: #d1fae5; }
-.choose-add:active  { background: #dbeafe; }
-.choose-kind   { font-size: 13px; font-weight: 700; }
-.choose-result { font-size: 28px; font-weight: 800; }
-.choose-result small { font-size: 14px; margin-left: 2px; }
-.choose-sub    { font-size: 12px; opacity: 0.8; }
 /* 入力済みの品目を開いた直後: いまの数を薄く出す（打ち始めると置き換わる） */
 .qty-display.current { color: var(--text-muted); flex-direction: column; gap: 0; }
 .qty-current-tag { font-size: 11px; font-weight: 600; letter-spacing: 0; }
-
-.btn-undo-entry {
-  display: block;
-  width: 100%;
-  margin-top: 8px;
-  padding: 9px;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--danger);
-  background: transparent;
-  border: none;
-  cursor: pointer;
-  opacity: 0.75;
-  -webkit-tap-highlight-color: transparent;
-}
-.btn-undo-entry:active { opacity: 1; }
-
-/* 変更履歴アコーディオン */
-.history-accordion {
-  margin-bottom: 10px;
-  border: 1.5px solid var(--border);
-  border-radius: 10px;
-  overflow: hidden;
-}
-
-.history-list {
-  background: #fff;
-  max-height: 160px;
-  overflow-y: auto;
-  -webkit-overflow-scrolling: touch;
-}
-
-.history-row {
-  display: grid;
-  grid-template-columns: 4em 3em 4em 2em 4em;
-  align-items: center;
-  gap: 4px;
-  padding: 5px 10px;
-  font-size: 12px;
-  border-top: 1px solid #edf5f7;
-}
-
-.history-row:first-child { border-top: none; }
-
-.h-name  { font-weight: 700; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.h-time  { color: var(--text-muted); }
-.h-qty   { text-align: right; font-weight: 600; color: var(--text); }
-.h-action { text-align: center; font-size: 11px; font-weight: 700; border-radius: 4px; padding: 1px 4px; }
-.h-total { color: var(--text-muted); font-size: 11px; }
-
-.action-new       { background: #d1fae5; color: #065f46; }
-.action-add       { background: var(--primary-soft); color: var(--primary-deep); }
-.action-overwrite { background: #fef9c3; color: #854d0e; }
-.action-remove    { background: #fee2e2; color: #991b1b; }
-.action-flag_recount   { background: #ffedd5; color: #9a3412; }
-.action-unflag_recount { background: #edf5f7; color: #3d5a62; }
-
-/* あとで数える。全幅の行をやめ、品目名の隣の印にした */
-/* 前後送り（.name-nav）と同じ 34px。並びの中で1つだけ大きさが違うと、
-   同じ行の同じ役割の押し物に見えなくなる */
-.name-flag {
-  flex: 0 0 auto;
-  width: 34px; height: 34px;
-  display: flex; align-items: center; justify-content: center;
-  font-size: 15px; line-height: 1;
-  background: #fff7ed;
-  border: 1.5px solid #fdba74;
-  border-radius: 9px;
-  user-select: none;
-}
-.name-flag.on { background: #f97316; border-color: #f97316; }
-
-/* ヒント行のチップ。ジャンル・履歴・フラグはここに集める */
-.hint-flag  { background: #fff7ed; color: #9a3412; }
-.hint-genre { background: #f0fdf4; color: var(--success); }
-
-.hint-history {
-  font-family: inherit;
-  padding: 6px 12px;
-  background: #f6fafb; color: var(--text-muted);
-  border: 1px solid var(--border); cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
-}
-.hint-history:active { background: #edf5f7; }
 /* 前後の品目への送り: 幕とシートは出し直さず、中身だけ横に入れ替える（品目・在庫のシートと同じ動き） */
 .modal-overlay.cf-swap, .cf-swap .modal-sheet { animation: none; }
 .cf-from-next > :not(.sheet-handle) { animation: cfFromNext .24s cubic-bezier(.2,.8,.2,1); }
@@ -1001,6 +506,4 @@ function saveEdit() {
 @keyframes cfFromNext { from { transform: translateX(28%); opacity: 0; } to { transform: none; opacity: 1; } }
 @keyframes cfFromPrev { from { transform: translateX(-28%); opacity: 0; } to { transform: none; opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .cf-from-next > *, .cf-from-prev > * { animation: none; } }
-.hint-cand { font-family: inherit; padding: 6px 12px; background: #fff; color: var(--text-muted); border: 1px dashed var(--border); cursor: pointer; -webkit-tap-highlight-color: transparent; }
-.hint-cand.on { background: #fffbeb; color: #b45309; border: 1px solid #fcd34d; }
 </style>
