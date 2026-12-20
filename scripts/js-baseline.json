@@ -69,7 +69,6 @@
   "app/src/components/OrderUndecidedSheet.vue",
   "app/src/components/PasswordReveal.vue",
   "app/src/components/PastStocktakeImportModal.vue",
-  "app/src/components/PdfGridSetup.vue",
   "app/src/components/PdfImporterModal.vue",
   "app/src/components/PinChangeSheet.vue",
   "app/src/components/ProgressSheet.vue",

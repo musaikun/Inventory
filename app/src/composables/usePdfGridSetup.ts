@@ -9,7 +9,7 @@ import { ref, computed, watch, nextTick, type Ref } from 'vue'
 import { pdfPagesToTable, rowsToCsv, suggestEdge, planLayout, pageHeads,
          oddRowIndexes, detectLayout, type GridHead } from '../utils/pdfGrid.js'
 import type { GridLayout } from '../utils/pdfGridLayout.js'
-import type { GridToken, PdfPage } from '../utils/pdfGridTokens.js'
+import type { GridToken, PdfPage, PdfRawToken } from '../utils/pdfGridTokens.js'
 
 /** 覚えている表の作り方（レシピ）。古いレシピは横の段の数（sections）だけを持つ */
 export interface GridRecipe {
@@ -32,9 +32,50 @@ export interface GridReady {
   }
 }
 
+/**
+ * 画面が受け取るもの。呼ぶ側の型はまちまち（レシピは保存先から読んだもの）なので unknown で受け、
+ * 下の toPdfPages・toGridRecipe で絞ってから使う。
+ */
 export interface PdfGridSetupProps {
-  pages: readonly PdfPage[]
-  initial: GridRecipe | null
+  pages: readonly unknown[]
+  initial: unknown
+}
+
+const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
+const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null)
+
+function toRawToken(v: unknown): PdfRawToken[] {
+  if (!isObj(v)) return []
+  const x = num(v.x), y = num(v.y)
+  if (x === null || y === null) return []
+  return [{ text: v.text, x, y, w: num(v.w) ?? undefined, h: num(v.h) ?? undefined }]
+}
+
+/** parsePdfFile が返したページ（生座標＋rotate）として読めるものだけにする */
+export function toPdfPages(pages: readonly unknown[]): PdfPage[] {
+  return pages.filter(isObj).map(p => ({
+    tokens: Array.isArray(p.tokens) ? p.tokens.flatMap(toRawToken) : null,
+    rotate: num(p.rotate),
+  }))
+}
+
+/** 覚えている作り方として読めるものだけにする（読めなければ null = 覚えていない） */
+export function toGridRecipe(v: unknown): GridRecipe | null {
+  if (!isObj(v)) return null
+  const lay = v.layout
+  return {
+    layout: isObj(lay) ? { cols: num(lay.cols), rows: num(lay.rows) } : null,
+    sections: num(v.sections),
+    rowFactor: num(v.rowFactor),
+    edges: Array.isArray(v.edges) ? v.edges.flatMap(e => { const n = num(e); return n === null ? [] : [n] }) : null,
+    heads: Array.isArray(v.heads)
+      ? v.heads.flatMap(h => {
+          if (!isObj(h)) return []
+          const x = num(h.x), y = num(h.y)
+          return x === null || y === null ? [] : [{ x, y }]
+        })
+      : null,
+  }
 }
 
 /** 選んでいるセル */
@@ -59,24 +100,28 @@ export function usePdfGridSetup(
   props: PdfGridSetupProps,
   { close, ready, countEl }: { close: () => void, ready: (p: GridReady) => void, countEl: Ref<HTMLElement | null> },
 ) {
-  // 段階。1 = 枚数と割り方 / 2 = 組み上がった表の直し
-  const step = ref(props.initial ? 2 : 1)
+  const pages   = computed(() => toPdfPages(props.pages))
+  const initial = computed(() => toGridRecipe(props.initial))
+  const first   = initial.value
 
-  const count   = ref(sizeOf(layoutOf(props.initial)))
+  // 段階。1 = 枚数と割り方 / 2 = 組み上がった表の直し
+  const step = ref(first ? 2 : 1)
+
+  const count   = ref(sizeOf(layoutOf(first)))
   const pickIdx = ref(0)        // 候補のどれを使っているか（図をタップで次へ）
-  const rowStep = ref(Math.max(0, ROW_STEPS.indexOf(props.initial?.rowFactor ?? 0.5)))
-  const edges   = ref<number[] | null>(props.initial?.edges ? [...props.initial.edges] : null)   // null = 自動のまま
-  const heads   = ref<GridHead[]>((props.initial?.heads ?? []).map(h => ({ x: h.x, y: h.y })))
+  const rowStep = ref(Math.max(0, ROW_STEPS.indexOf(first?.rowFactor ?? 0.5)))
+  const edges   = ref<number[] | null>(first?.edges ? [...first.edges] : null)   // null = 自動のまま
+  const heads   = ref<GridHead[]>((first?.heads ?? []).map(h => ({ x: h.x, y: h.y })))
   const oddOnly = ref(false)   // そろっていない行だけを見る
   const detected = ref<{ cols: number, rows: number, count: number } | null>(null)    // 紙から見当てた割り方（当たれば人は数えなくていい）
   const pdfOpen  = ref(false)
 
   // 枚数に対する割り方の候補。並びは「紙に合っていそうな順」
-  const plan = computed(() => planLayout(props.pages, count.value))
+  const plan = computed(() => planLayout(pages.value, count.value))
   const cands = computed(() => plan.value.candidates)
   const layout = computed<GridLayout>(() => {
     // レシピの割り方は、候補の順番より優先する（覚えた読み方をこちらで上書きしない）
-    const fromRecipe = props.initial && pickIdx.value === 0 ? layoutOf(props.initial) : null
+    const fromRecipe = initial.value && pickIdx.value === 0 ? layoutOf(initial.value) : null
     if (fromRecipe && sizeOf(fromRecipe) === count.value) return fromRecipe
     const c = cands.value[pickIdx.value % Math.max(1, cands.value.length)]
     return c ? { cols: c.cols, rows: c.rows } : { cols: 1, rows: 1 }
@@ -84,7 +129,7 @@ export function usePdfGridSetup(
 
   /** PDFが開けたら、枚数と割り方を見当てて選択済みにしておく */
   function onLoaded({ readingPages }: { readingPages?: readonly { tokens: GridToken[] }[] | null }): void {
-    if (props.initial) return
+    if (initial.value) return
     const d = detectLayout((readingPages ?? []).map(p => ({ tokens: p.tokens, rotate: 0 })))
     detected.value = d
     if (d) { count.value = d.count; pickIdx.value = 0 }
@@ -122,7 +167,7 @@ export function usePdfGridSetup(
    * 書かれていることがある。品目の行には無いので、表にするだけでは落ちる。
    * ここをタップして列に変えてしまえば、以降はCSVとまったく同じに扱える。
    */
-  const headCands = computed(() => (pageHeads(props.pages, { rowFactor: rowFactor.value })[0] ?? []))
+  const headCands = computed(() => (pageHeads(pages.value, { rowFactor: rowFactor.value })[0] ?? []))
   const headOn = (t: GridHead): boolean => heads.value.some(h => h.x === t.x && h.y === t.y)
   function toggleHead(t: GridHead): void {
     heads.value = headOn(t)
@@ -133,7 +178,7 @@ export function usePdfGridSetup(
 
   const build = computed(() => (step.value < 2
     ? { rows: [] as string[][], edges: [] as readonly number[] }
-    : pdfPagesToTable(props.pages, {
+    : pdfPagesToTable(pages.value, {
         layout: layout.value, rowFactor: rowFactor.value, edges: edges.value, heads: heads.value,
       })))
 
@@ -171,13 +216,13 @@ export function usePdfGridSetup(
   /** この列を分ける（紙の上でいちばん広く空いているところに境界を足す） */
   function splitCol(i: number): void {
     const cur = currentEdges()
-    const at = suggestEdge(props.pages, { layout: layout.value, rowFactor: rowFactor.value, edges: cur }, i)
+    const at = suggestEdge(pages.value, { layout: layout.value, rowFactor: rowFactor.value, edges: cur }, i)
     if (at === null) return
     edges.value = [...cur, at].sort((a, b) => a - b)
     picked.value = null
   }
   const canSplit = (i: number): boolean => step.value >= 2 &&
-    suggestEdge(props.pages, { layout: layout.value, rowFactor: rowFactor.value, edges: currentEdges() }, i) !== null
+    suggestEdge(pages.value, { layout: layout.value, rowFactor: rowFactor.value, edges: currentEdges() }, i) !== null
 
   function resetEdges(): void { edges.value = null; picked.value = null }
 
@@ -246,7 +291,7 @@ export function usePdfGridSetup(
   /** Escape・端末の戻る。開いている物を1枚ずつ閉じる */
   function onEscape(): void {
     if (pdfOpen.value) pdfOpen.value = false
-    else if (step.value > 1 && !props.initial) back()
+    else if (step.value > 1 && !initial.value) back()
     else close()
   }
 

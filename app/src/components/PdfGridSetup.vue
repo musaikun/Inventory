@@ -1,4 +1,4 @@
-<script setup>
+<script setup lang="ts">
 /**
  * PDFを「表」に均してから、CSV・Excel と同じ列指定画面（`ImportMapper`）へ渡す。
  *
@@ -21,17 +21,20 @@ import LineIcon from './LineIcon.vue'
 import { ref } from 'vue'
 import { GRID_MAX } from '../utils/pdfGrid.js'
 import { useEscapeKey } from '../composables/useEscapeKey.js'
-import { usePdfGridSetup, TOTAL_STEPS, ROW_STEPS } from '../composables/usePdfGridSetup.js'
+import { usePdfGridSetup, TOTAL_STEPS, ROW_STEPS, type GridReady } from '../composables/usePdfGridSetup.js'
 import PdfPageViewer from './PdfPageViewer.vue'
 
-const props = defineProps({
-  file:    { type: Object, default: null },      // File（PDF本体・実物の表示用）
-  pages:   { type: Array,  default: () => [] },  // parsePdfFile が返すページ（生座標＋rotate）
-  initial: { type: Object, default: null },      // 当たったレシピの作り方（あれば問いを飛ばす）
-})
-const emit = defineEmits(['close', 'ready'])
+const props = withDefaults(defineProps<{
+  file?: File | null                 // PDF本体・実物の表示用
+  pages?: readonly unknown[]         // parsePdfFile が返すページ（生座標＋rotate）。読めるものだけ使う
+  initial?: unknown                  // 当たったレシピの作り方（あれば問いを飛ばす）。読めるものだけ使う
+}>(), { file: null, pages: () => [] })
+const emit = defineEmits<{
+  close: []
+  ready: [payload: GridReady]
+}>()
 
-const countEl = ref(null)
+const countEl = ref<HTMLElement | null>(null)
 
 // 状態と操作は composables/usePdfGridSetup.ts（ここは見せ方だけ）
 const {
