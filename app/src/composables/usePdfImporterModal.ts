@@ -18,7 +18,10 @@ export interface ImporterStatus { type: 'success' | 'error', msg: string }
 /** 列指定の画面へ渡すもの。Excel はファイルのまま、PDF は表に均した CSV と作り方 */
 export type MapColumnsPayload =
   | { file: File }
-  | { csvText: string, filename: string, pdfFile: File | null, pdf: { fp: unknown, grid: unknown }, pdfPages: PdfPageTokens[] }
+  | { csvText: string, filename: string, pdfFile: File | null, pdf: { fp: unknown, grid?: GridShape }, pdfPages: PdfPageTokens[] }
+
+/** 表の作り方（中身は PdfGridSetup が決める。ここでは運ぶだけ） */
+export type GridShape = Record<string, unknown>
 
 export interface ImportedPayload { csvText: string, count: number }
 
@@ -80,7 +83,7 @@ export function usePdfImporterModal(
 
   // PDFは「表」に均してから、CSV・Excel と同じ列指定画面へ渡す。
   // 元のPDFも一緒に渡す（表になったものと紙を見比べられないと、列の当て方に確信が持てない）。
-  function onGridReady({ csvText, grid }: { csvText: string, grid: unknown }): void {
+  function onGridReady({ csvText, grid }: { csvText: string, grid?: GridShape }): void {
     gridOpen.value = false
     mapColumns({
       csvText, filename: pdfFile.value?.name ?? '', pdfFile: pdfFile.value,
@@ -153,7 +156,7 @@ export function usePdfImporterModal(
 
         // 表の作り方まで覚えているレシピが当たったら、問いを出さずにそのまま列指定へ渡す
         const gridRec: unknown = pdfFp.value ? matchPdfGridRecipe(pdfFp.value) : null
-        const grid = isObj(gridRec) ? gridRec.grid : undefined
+        const grid = isObj(gridRec) && isObj(gridRec.grid) ? gridRec.grid : undefined
         if (isObj(gridRec)) {
           const opts = toGridRecipe(grid)
           const built = pdfPagesToTable(pdfPages.value, { ...opts, rowFactor: opts?.rowFactor ?? undefined })

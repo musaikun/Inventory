@@ -1,19 +1,23 @@
-<script setup>
+<script setup lang="ts">
 import LineIcon from './LineIcon.vue'
 import { ref } from 'vue'
 import { useEscapeKey } from '../composables/useEscapeKey.js'
-import { usePdfImporterModal } from '../composables/usePdfImporterModal.js'
+import { usePdfImporterModal, type ImportedPayload, type MapColumnsPayload } from '../composables/usePdfImporterModal.js'
 import LoadingSpinner from './LoadingSpinner.vue'
 import PdfGridSetup from './PdfGridSetup.vue'
 
-const props = defineProps({
-  initialFile: { type: Object, default: null },  // File|null: 起動時に自動で処理するファイル
-})
+const props = withDefaults(defineProps<{
+  initialFile?: File | null   // 起動時に自動で処理するファイル
+}>(), { initialFile: null })
 
-const emit = defineEmits(['close', 'imported', 'mapColumns'])
+const emit = defineEmits<{
+  close: []
+  imported: [payload: ImportedPayload]
+  mapColumns: [payload: MapColumnsPayload]
+}>()
 useEscapeKey(() => emit('close'))
 
-const fileInput = ref(null)
+const fileInput = ref<HTMLInputElement | null>(null)
 
 // 読み方の順番・状態・操作は composables/usePdfImporterModal.ts（ここは見せ方だけ）
 const {
@@ -44,7 +48,7 @@ const {
         @dragover.prevent="dragging = true"
         @dragleave="dragging = false"
         @drop.prevent="onDrop"
-        @click="!loading && fileInput.click()"
+        @click="!loading && fileInput?.click()"
       >
         <template v-if="loading">
           <div class="drop-icon"><LineIcon name="hourglass" /></div>
