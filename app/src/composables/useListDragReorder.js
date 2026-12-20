@@ -18,15 +18,6 @@
  * ## 保存の時機
  * DOM の並びを先に完成させ、保存は指を離した時に1回だけ行う。ドラッグ中に Vue の
  * keyed patch を走らせると、周囲の FLIP animation と競合して片方向が飛ぶ。
- *
- * @param {object}   opts
- * @param {import('vue').Ref<HTMLElement|null>} opts.listEl 行の親（スクロールする要素）
- * @param {string}   opts.rowSelector    行に付けている class セレクタ
- * @param {string}   [opts.ignoreSelector] この中を押したときは掴まない（行の上のボタン類）
- * @param {string}   [opts.keyAttr]      行のキーを持つ dataset のキー名（既定 'key' = data-key）
- * @param {Function} opts.currentOrder   () => string[] 現在の並び（保存済みの値）
- * @param {Function} opts.commitOrder    (string[]) => void 指を離したときに1回だけ呼ぶ
- * @param {Function} [opts.focusAfterKeyboard] (rowEl) => void 上下キーで動かした後の焦点
  */
 export const HOLD_MS = 220
 // 指の震えで持ち損なわないよう、判定はやや緩くする（8pxだと押し続けているつもりでも外れる）
@@ -44,6 +35,12 @@ const EDGE = 64, EDGE_SPEED = 10
 const SEP = String.fromCharCode(1)   // 並びの比較用。品目名に現れない区切り
 const pointerMatches = (e, id) => id == null || e.pointerId == null || e.pointerId === id
 
+/**
+ * @param {{ listEl: import('vue').Ref<HTMLElement|null>, rowSelector: string, ignoreSelector?: string, keyAttr?: string, currentOrder: () => string[], commitOrder: (ids: string[]) => void, focusAfterKeyboard?: (rowEl: HTMLElement) => void }} opts
+ *   listEl 行の親（スクロールする要素）／rowSelector 行に付けている class セレクタ／ignoreSelector この中を押したときは掴まない（行の上のボタン類）／
+ *   keyAttr 行のキーを持つ dataset のキー名（既定 'key' = data-key）／currentOrder 現在の並び（保存済みの値）／commitOrder 指を離したときに1回だけ呼ぶ／
+ *   focusAfterKeyboard 上下キーで動かした後の焦点
+ */
 export function useListDragReorder({
   listEl, rowSelector, ignoreSelector = '', keyAttr = 'key',
   currentOrder, commitOrder, focusAfterKeyboard,
