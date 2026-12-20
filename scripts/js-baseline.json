@@ -180,7 +180,6 @@
   "app/src/composables/useStockView.js",
   "app/src/composables/useStoreData.js",
   "app/src/composables/useStoreFeed.js",
-  "app/src/composables/useSwipe.js",
   "app/src/composables/useTableActions.js",
   "app/src/composables/useTasks.js",
   "app/src/composables/useTemplates.js",
