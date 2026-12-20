@@ -1,4 +1,4 @@
-<script setup>
+<script setup lang="ts">
 import LineIcon from './LineIcon.vue'
 import { ref, computed } from 'vue'
 import NumPad from './NumPad.vue'
@@ -11,36 +11,25 @@ import ItemEditFields from './ItemEditFields.vue'
 import { useHorizontalSwipe } from '../composables/useSwipe.js'
 import { useQtyPad, PRESETS, presetLabel } from '../composables/useQtyPad'
 import { useUnitPick } from '../composables/useUnitPick'
+import type { ConfirmModalProps, QtyPayload, NavigatePayload, EditSavePayload } from '../utils/qtySheetTypes'
 
-const props = defineProps({
-  ingredient:      { type: String,  required: true },
-  initialQty:      { type: Number,  default: null },
-  initialUnit:     { type: String,  default: '' },
-  initialCategory: { type: String,  default: '' },  // 現在のジャンル
-  existing:        { type: Object,  default: null }, // { qty, unit } | null
-  prevMonth:       { type: String,  default: '' },   // 前月実績ヒント
-  lotSize:         { type: String,  default: '' },   // 入数ヒント e.g. "24本"
-  unitLocked:      { type: Boolean, default: false }, // インポート登録済み単位は変更不可
-  categoryLocked:  { type: Boolean, default: false }, // 登録済みジャンルは変更不可
-  existingCategories: { type: Array, default: () => [] }, // 既に使われているジャンル
-  auditLog:        { type: Array,   default: () => [] },
-  isFlagged:       { type: Boolean, default: false }, // 「あとで数える」フラグ状態
-  typingUser:      { type: String,  default: null },  // 同一品目を入力中の他ユーザー名
-  isNew:           { type: Boolean, default: false }, // リスト未登録＝「新規登録」ボタンで初めて登録
-  isEdit:          { type: Boolean, default: false }, // 登録済み品目の編集モード
-  initialPrice:    { type: [Number, String], default: '' }, // 編集時の単価
-  axisNames:       { type: Array,  default: () => ['', ''] }, // 汎用2軸の名前
-  initialTagA:     { type: String, default: '' },   // 軸1の現在値
-  initialTagB:     { type: String, default: '' },   // 軸2の現在値
-  existingTagsA:   { type: Array,  default: () => [] }, // 軸1の既存値（候補）
-  existingTagsB:   { type: Array,  default: () => [] }, // 軸2の既存値（候補）
-  canPrev:         { type: Boolean, default: false }, // 前の品目へ移動可能
-  canNext:         { type: Boolean, default: false }, // 次の品目へ移動可能
-  note:            { type: String,  default: '' },    // 品目の備考（このセッションの中だけ）
-  slide:           { type: String,  default: '' },    // 前後の品目から来た（'next'|'prev'）。下から出さず横に入れ替える
+const props = withDefaults(defineProps<ConfirmModalProps>(), {
+  initialQty: null, initialUnit: '', initialCategory: '', existing: null, prevMonth: '', lotSize: '',
+  unitLocked: false, categoryLocked: false, existingCategories: () => [], auditLog: () => [],
+  isFlagged: false, typingUser: null, isNew: false, isEdit: false, initialPrice: '',
+  axisNames: () => ['', ''], initialTagA: '', initialTagB: '', existingTagsA: () => [], existingTagsB: () => [],
+  canPrev: false, canNext: false, note: '', slide: '',
 })
 
-const emit = defineEmits(['confirm', 'cancel', 'revert', 'toggle-flag', 'edit-save', 'navigate', 'note'])
+const emit = defineEmits<{
+  confirm: [payload: QtyPayload]
+  cancel: []
+  revert: [value: null]
+  'toggle-flag': [on: boolean]
+  'edit-save': [payload: EditSavePayload]
+  navigate: [payload: NavigatePayload]
+  note: [text: string]
+}>()
 
 // 編集モードでは単位のロックを解除して編集できる（編集が唯一の変更手段）。
 // ジャンルは取込元由来のみ＝常に読み取り専用（ユーザー分類はユーザー軸で行う）。
@@ -96,14 +85,14 @@ const typedQty = computed(() => {
   return qty.value === '' || isNaN(q) ? null : q
 })
 const addedQty = computed(() => {
-  if (!hasDuplicate.value || typedQty.value === null) return null
+  if (!props.existing || typedQty.value === null) return null
   return Math.round((props.existing.qty + typedQty.value) * 10000) / 10000
 })
 // 入力済みの品目で数を打った＝上書きか足すかを選ぶ段
 const choosing = computed(() => hasDuplicate.value && !props.isEdit && typedQty.value !== null)
 
 // ── 送信 ───────────────────────────────────────────────────────────────────────
-function submit(isAdd) {
+function submit(isAdd: boolean) {
   const empty = qty.value === '' || qty.value == null
   // 既存品目で空 → 変更せず閉じる。新規は「新規登録」で名前だけ登録できる（数量は任意）
   if (empty && !props.isNew) {
@@ -150,7 +139,7 @@ function deferItem() {
 }
 
 // 前後の品目へ移動（現在の入力を保存してから移動先を開く。空欄=変更なしで移動）
-function navigate(dir) {
+function navigate(dir: 'prev' | 'next') {
   const empty = qty.value === '' || qty.value == null
   const q = empty ? null : parseFloat(qty.value)
   if (q !== null && (isNaN(q) || q < 0)) { hasError.value = true; return }
@@ -246,7 +235,7 @@ function saveEdit() {
       />
 
       <!-- 重複警告 -->
-      <div v-if="hasDuplicate && !isEdit" class="dup-warn">
+      <div v-if="existing && !isEdit" class="dup-warn">
         いまの数：<b>{{ existing.qty }}{{ existing.unit }}</b>
         <span v-if="existing.enteredBy" class="dup-entered-by">（{{ existing.enteredBy }}）</span>
         <small class="dup-hint">数を打つと「上書き」と「足す」の結果が出ます</small>
@@ -261,7 +250,7 @@ function saveEdit() {
       <div class="qty-row">
         <div :class="['qty-display', { error: hasError, filled: qty !== '', current: qty === '' && hasDuplicate && !isEdit }]">
           <template v-if="qty !== ''">{{ qty }}</template>
-          <template v-else-if="hasDuplicate && !isEdit">{{ existing.qty }}<small class="qty-current-tag">いまの数</small></template>
+          <template v-else-if="existing && !isEdit">{{ existing.qty }}<small class="qty-current-tag">いまの数</small></template>
           <template v-else>—</template>
         </div>
         <!-- 単位：インポートでロック済みはバッジ、編集モードや未ロックはドロップダウン -->

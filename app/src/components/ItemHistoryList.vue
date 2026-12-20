@@ -1,17 +1,8 @@
 <script setup lang="ts">
 // 数量シートの、この品目の変更履歴（新しい順）。開け閉めは品目名の下のチップが持つ
-defineProps<{ entries: readonly HistoryEntry[]; open: boolean }>()
+import type { HistoryEntry } from '../utils/qtySheetTypes'
 
-export interface HistoryEntry {
-  id: string | number
-  ingredient?: string
-  action: string
-  enteredBy?: string
-  timestamp: number | string
-  delta?: number | string
-  unit?: string
-  totalQty?: number | string
-}
+defineProps<{ entries: readonly HistoryEntry[]; open: boolean }>()
 
 function formatHistoryTime(ts: number | string) {
   const d = new Date(ts)

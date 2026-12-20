@@ -13,7 +13,6 @@
   "app/src/components/ChecklistTemplatesPage.vue",
   "app/src/components/ChecklistsPage.vue",
   "app/src/components/CoachDemo.vue",
-  "app/src/components/ConfirmModal.vue",
   "app/src/components/ConfirmSheet.vue",
   "app/src/components/ConnectionBanner.vue",
   "app/src/components/CopyDatesSheet.vue",
