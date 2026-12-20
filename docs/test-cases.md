@@ -2,9 +2,9 @@
 summary: 同期・競合・オフライン・破棄復元・共有・写真の手動回帰ケース（実機・複数端末）と自動テストとの対応
 status: 現行
 covers:
-  - app/src/composables/useSync.js
+  - app/src/composables/useSync.ts
   - worker/src/RoomDO.ts
-reviewed: 2026-12-14
+reviewed: 2026-12-19
 ---
 
 # テストケース（手動回帰）

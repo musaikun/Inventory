@@ -32,7 +32,7 @@ import { isSourceFile, workerEntry, workerRouteSource } from './sourceFiles.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const APP_DIR = 'app/src'
-// 画面が Worker を呼ぶときに付ける基点（api.js の HTTP_BASE / WS_BASE、useSync.js の WORKER_URL）
+// 画面が Worker を呼ぶときに付ける基点（api.js の HTTP_BASE / WS_BASE、syncConnect.ts の WORKER_URL）
 const BASES = new Set(['HTTP_BASE', 'WS_BASE', 'WORKER_URL'])
 // Worker の経路の最初の段。これ以外で始まる文字列（画面内の表示・外部 URL など）は API 呼び出しと見なさない
 const PREFIXES = new Set(['store', 'auth', 'staff', 'api', 'room', 'errors', 'img', 'health'])

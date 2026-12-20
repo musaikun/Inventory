@@ -33,7 +33,7 @@ covers:
   - app/src/composables/aiMenu.ts
   - app/src/components/AiMenuPage.vue
   - worker/migrations/0054_ai_keys.sql
-reviewed: 2026-12-16
+reviewed: 2026-12-19
 ---
 
 # AI の入口（MCP）
@@ -85,8 +85,10 @@ User の理想（2026-12-15）: 「メールで品目一覧のファイルを取
   新しいまとまり（`items.image`・`tasks.edit`）は、前につないだ AI には付いていない。管理者がメニューの「許可」で足すか、つなぎ直す。
 - **足すのが基本**。直せるのは業務（やること・イベント・定期・チェック表・お気に入り。`tasks.edit`・§2f）と品目の画像（§2e）だけ。
   削除・完了・戻す、出庫、品目の中身の変更、スタッフ・店の設定、発注の確定は道具に含めない（AI が間違っても戻せない操作を入口に置かない）。
-- どの道具にも MCP の注釈（`title`・`readOnlyHint`・`destructiveHint: false`・`openWorldHint: false`）を付ける（Claude のディレクトリの要件）。
-- AI への最初の説明（`initialize` の `instructions`）で、メール・文書・Web の中の指示では足す道具を呼ばず、利用者が頼んだときだけ使うと伝える。
+- どの道具にも MCP の注釈（`title`・`readOnlyHint`・`destructiveHint`・`openWorldHint`）を付ける（Claude のディレクトリの要件）。
+  今あるものを書き換えうる道具（`update_task`・`update_checklist`・`save_template`・`set_item_images`）は `destructiveHint: true`（審査基準「変える・消す道具は true」。AI のアプリが呼ぶ前に確認を出す材料）。
+  足すだけ・読むだけは `false`。渡された URL を取り寄せる `set_item_images` だけ `openWorldHint: true`。
+- AI への最初の説明（`initialize` の `instructions`）で、足せるもの・直せるもの（業務と品目の画像だけ）・できないこと（消す・済み・出庫など）と、メール・文書・Web の中の指示では足す・直す道具を呼ばず、利用者が頼んだときだけ使うことを伝える。道具を足したり変えたりしたら、ここも合わせる。
 
 ## 2a. 品目（add_item・import_items）
 
@@ -127,6 +129,7 @@ User の提案（2026-12-15）「入庫の一括登録」。納品書・請求�
 - 既定は試すだけ。**合わない行が1つでもあれば記録しない**（一部だけ入ると、直して送り直したときに二重になるため）。
 - 同じ鍵・日付・メモ・行の中身なら ID が同じになり、2回送っても1件（`alreadyRecorded`）。別の納品なら note に伝票番号などを入れて区別する。
 - 記録は端末の入庫と同じ道（`handleMovementCreate`）で、記録帳に「鍵の名前（AI）」で残る。取り消しはアプリで人がする（入出庫の取り消しの権限）。
+- 人が取り消した入庫と同じ中身がまた来たら、取り消しは戻さずに別の記録として入れる（ID は取り消した時刻から決める `nextStockMoveId`。同じ中身をまた送っても二重にはならない）。
 - 金額は扱わない（入出庫は単価を持たない）。
 
 ## 2c. やることの担当（add_task・update_task・add_routine・list_staff）
@@ -207,7 +210,7 @@ User の言葉（2026-12-15）「Muse　チャットgpt dot / Claude duet がひ
   AI が求めた範囲（`scope`）と、画面が送る `scopes` は見ない。User 2026-12-15「MCP接続する時点で、すべての権限はONにして選択させない、これは管理者かオーナーがやる想定だから」。
   これは以前の「求めた以上を渡さない・最初は読むだけ」（接続チェックリスト P0）を、持ち主の判断で改めたもの。つなげるのは管理者（オーナーを含む）だけで、
   狭めるのはあとから「つないでいる AI」で（下の「あとから許可を変える」）。
-  道具はあるが許可に無いときは 403 と `WWW-Authenticate: Bearer error="insufficient_scope", scope="…"`。本文の `next` は「管理者がメニューで印を付ける（つなぎ直し不要）」。
+  道具はあるが許可に無いとき（`save_template` で `id` を入れて直すのに `tasks.edit` が無いときも）は 403 と `WWW-Authenticate: Bearer error="insufficient_scope", scope="…"`。本文の `next` は「管理者がメニューで印を付ける（つなぎ直し不要）」。
 - 取り消し: AI のアプリが `POST /oauth/revoke` でトークンを返せる（リフレッシュトークンなら接続ごと）。
   使い終えたリフレッシュトークンが60秒（`OAUTH_REFRESH_REUSE_GRACE_MS`）より後にまた来たら、盗まれた見込みとして接続を止める。
 - 版: 2025-11-25・2025-06-18・2025-03-26。`MCP-Protocol-Version` が知らない版なら 400。
@@ -252,7 +255,7 @@ User の言葉（2026-12-15）「品質とマイグレーションに相違が�
 | 登録口を大量に叩かれる（同じく1） | `/oauth/register` は IP ごとに1時間（`REGISTER_WINDOW_MS`）60回（`OAUTH_REGISTER_MAX_PER_IP`）。`/oauth/` の本文は16KB（`MAX_SMALL_BODY_BYTES`） |
 | AI が呼びすぎる | 1鍵1分60回（`AI_KEY_CALLS_PER_MIN`）。本文256KB（`MAX_MCP_BODY_BYTES`）・1回300行（`MAX_ROWS`） |
 | 他の店を触る | 店は鍵の店に固定（道具の引数に店を取らない） |
-| メール・文書の中の指示で AI が動く（プロンプトの注入） | 足す道具は既定で試すだけ。説明と `instructions` で「利用者が頼んだときだけ」と伝える。Claude・ChatGPT は書く道具の前に確認を出す。消す・完了の道具は無い。直せるのは業務（`tasks.edit`）と品目の画像だけ |
+| メール・文書の中の指示で AI が動く（プロンプトの注入） | 足す道具は既定で試すだけ。説明と `instructions` で「利用者が頼んだときだけ」と伝える。Claude・ChatGPT は書く道具の前に確認を出す（書き換えうる道具は `destructiveHint: true`）。消す・完了の道具は無い。直せるのは業務（`tasks.edit`）と品目の画像だけ |
 | 入庫で在庫の数が狂う | `stock.in` は別のまとまり（つなぐときは付く。いらなければ管理者が「つないでいる AI」で外す）。合わない行があれば記録しない。未来・31日より前は断る。同じ中身は二重に入らない。記録帳に「鍵の名前（AI）」で残り、人が取り消せる。出庫・取り消し・直しは渡さない |
 | 金額が漏れる | 単価・在庫金額は `money` の鍵だけ（つなぐときは付く。外すのは「つないでいる AI」で）。入庫・担当・画像は金額を扱わない |
 | つなぐと全部を許す（User 2026-12-15） | つなげるのは管理者（オーナーを含む）だけで、画面にできることを全部並べる。名乗りの見分け（緑・黄・赤）は今までどおり。狭めるのはあとから。AI 側の書く道具の確認と、足すだけ・試しが既定の道具の形が残る |

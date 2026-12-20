@@ -2,10 +2,12 @@
 summary: 同期（App・DO・D1）の責務・認可・既知の穴
 status: 現行
 covers:
-  - app/src/composables/useSync.js
+  - app/src/composables/useSync.ts
+  - app/src/composables/syncJoined.ts
+  - app/src/composables/syncConnect.ts
   - worker/src/RoomDO.ts
   - worker/src/StoreFeedDO.ts
-reviewed: 2026-12-14
+reviewed: 2026-12-19
 ---
 
 # 同期アーキテクチャ仕様
@@ -14,7 +16,7 @@ reviewed: 2026-12-14
 |---|---|
 | Status | **Current baseline**。W1 Web Free版の同期・認可境界。公開可否は[Web release gate](quality-foundation/web-release-readiness.md)を正とする |
 | Role | App / Worker / Durable Objects / D1の責務と、実装済み境界・既知gapを結ぶ現行仕様 |
-| Source of truth | [`useSync.js`](../app/src/composables/useSync.js)（ルームから届いたメッセージは [`syncInbound.ts`](../app/src/composables/syncInbound.ts) が知っている種類だけ通す）、[`RoomDO.ts`](../worker/src/RoomDO.ts)（メッセージの処理は `room*Msgs.ts`・`roomJoin.ts`）、[`index.ts`](../worker/src/index.ts)、[`authHandler.ts`](../worker/src/authHandler.ts)、migration、関連test |
+| Source of truth | [`useSync.ts`](../app/src/composables/useSync.ts)（接続と振り分けは `syncConnect.ts`、メッセージの処理は `sync*Msgs.ts`・`syncJoined.ts`。ルームから届いたメッセージは [`syncInbound.ts`](../app/src/composables/syncInbound.ts) が知っている種類だけ通す）、[`RoomDO.ts`](../worker/src/RoomDO.ts)（メッセージの処理は `room*Msgs.ts`・`roomJoin.ts`）、[`index.ts`](../worker/src/index.ts)、[`authHandler.ts`](../worker/src/authHandler.ts)、migration、関連test |
 | Last verified | **2026-12-10 / `develop@c30fc0ec`**（App 0.284.17。repository baseline。production反映済みを意味しない） |
 
 ## 現行baseline
@@ -237,7 +239,7 @@ DO → クライアント:   joined / update / remove / order_update / order_rem
 | 自分は変えていない・サーバーにある | サーバーを適用 |
 | 自分は変えていない・サーバーに無い | 何もしない（手元に残る）。相手が切断中に消した品目は消えない（tombstone なし・下の既知gap） |
 
-判定は `resolveOfflineItem`（`app/src/composables/useSync.js`）。以前の版のこの表は「切断前からある手元だけの品目は削除」と書いていたが、実装は消さない。
+判定は `resolveOfflineItem`（`app/src/composables/syncMerge.ts`。つながり直しの重ね合わせは `syncJoined.ts`）。以前の版のこの表は「切断前からある手元だけの品目は削除」と書いていたが、実装は消さない。
 
 ## ゲスト参加時の品目リスト同期
 

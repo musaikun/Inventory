@@ -1,10 +1,10 @@
 // MCP の入庫の道具（docs/mcp-server.md）: 納品書・メール・写真の読み取りなどから、入庫をまとめて記録する（User 2026-12-15）。
 // 足すだけ: 入庫を1件（1回の納品）として記録する。今ある入出庫の直し・取り消し・出庫はしない（取り消しはアプリで人がする）。
 // 既定は試し（dryRun）。合わない行が1つでもあれば記録しない（一部だけ入ると、直して送り直したときに二重になるため）。
-// 同じ中身を2回送っても1件の記録になる（中身から ID を決める）。記録は端末の入庫と同じ道（handleMovementCreate）で、記録帳に鍵の名前で残る。
+// 同じ中身を2回送っても1件の記録になる（中身から ID を決める）。人が取り消した入庫と同じ中身なら、取り消しは戻さずに別の記録にする。記録は端末の入庫と同じ道（handleMovementCreate）で、記録帳に鍵の名前で残る。
 import { handleConfigGet, handleMovementCreate } from './storeHandler.js'
 import { notifyFeed } from './StoreFeedDO.js'
-import { planStock, stockMoveId } from './mcpStockPlan.js'
+import { planStock, stockMoveId, nextStockMoveId } from './mcpStockPlan.js'
 import type { StockPlan } from './mcpStockPlan.js'
 import { ToolInputError, MAX_ROWS, hasControl, _obj, _str, _list, _today } from './mcpToolKit.js'
 import type { ToolCtx, ToolDef } from './mcpToolKit.js'
@@ -56,10 +56,27 @@ function _next(p: StockPlan, dryRun: boolean, already: boolean): string {
   return '記録した。店の在庫の数（理論在庫）に入った。間違えたときはアプリの入出庫から人が取り消せる（AI からは取り消せない）。'
 }
 
-async function _record(c: ToolCtx, id: string, date: string, note: string, p: StockPlan): Promise<boolean> {
+/** 人が取り消した同じ中身の入庫をたどる回数の上限（それより多ければアプリで人が入れる） */
+const MAX_VOIDED_HOPS = 10
+
+/**
+ * 書く ID を決める。同じ中身の記録が生きていれば already。人が取り消していれば、取り消しは戻さずに次の ID へ進む
+ */
+async function _freeId(c: ToolCtx, first: string): Promise<{ id: string, already: boolean }> {
+  let id = first
+  for (let hop = 0; hop <= MAX_VOIDED_HOPS; hop++) {
+    const had = await c.env.DB.prepare('SELECT deleted_at FROM movements WHERE id = ? AND shop_code = ?').bind(id, c.key.shopCode).first<{ deleted_at: string | null }>()
+    if (!had) return { id, already: false }
+    if (!had.deleted_at) return { id, already: true }
+    id = await nextStockMoveId(id, had.deleted_at)
+  }
+  throw new ToolInputError('同じ中身の入庫が何度も取り消されています', '利用者に、pantops のアプリの入出庫で確かめて入れてもらうよう伝える')
+}
+
+async function _record(c: ToolCtx, first: string, date: string, note: string, p: StockPlan): Promise<{ id: string, already: boolean }> {
   const db = c.env.DB, code = c.key.shopCode
-  const had = await db.prepare('SELECT deleted_at FROM movements WHERE id = ? AND shop_code = ?').bind(id, code).first<{ deleted_at: string | null }>()
-  if (had && !had.deleted_at) return true
+  const { id, already } = await _freeId(c, first)
+  if (already) return { id, already }
   const actor = { id: `ai_${c.key.id}`, name: `${c.key.name}（AI）` }
   const r = await handleMovementCreate(db, code, {
     id, date, type: 'in', note, lines: p.lines, by: actor.name.slice(0, 40), byId: actor.id, savedAt: new Date(c.nowMs).toISOString(),
@@ -70,7 +87,7 @@ async function _record(c: ToolCtx, id: string, date: string, note: string, p: St
   }
   const job = notifyFeed(c.env, code, ['stock'])
   if (c.ctx?.waitUntil) c.ctx.waitUntil(job)
-  return false
+  return { id, already: false }
 }
 
 export const STOCK_TOOLS: ToolDef[] = [
@@ -106,8 +123,7 @@ export const STOCK_TOOLS: ToolDef[] = [
       const invalid = p.rows.filter(r => r.result === 'invalid').length
       let id: string | null = null, already = false
       if (!dryRun && !invalid) {
-        id = await stockMoveId(c.key.id, date, note, p.lines)
-        already = await _record(c, id, date, note, p)
+        ({ id, already } = await _record(c, await stockMoveId(c.key.id, date, note, p.lines), date, note, p))
       }
       return {
         dryRun, recorded: !!id && !already, alreadyRecorded: already, ...(id ? { id } : {}),

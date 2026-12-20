@@ -1,0 +1,146 @@
+// ルームから届いた、品目ごとのメッセージの処理（REF-001 で useSync.js の _handleMessage から移した）。
+// 在庫・発注・備考・再数の印・競合・品目の追加申請。数・単位・入れた人はルームから届いた値なので unknown のまま画面へ渡す。
+// 品目名が文字でないメッセージは useSync が先に捨てている（ここでも文字に絞る）。
+import type { ReceivedRoomServerMsg } from '../../../shared/wsMessage.js'
+import { deviceId, deviceName } from './useDeviceId.js'
+import { state, noteRev } from './syncState.js'
+import { hooks } from './syncHooks.js'
+import { isRecord } from './configShape.js'
+import { classifyIncomingUpdate } from './syncMerge.js'
+import type { MergeEntry } from './syncMerge.js'
+import { lockedIngredients, putConflict, addConflictIfAbsent, publishConflicts } from './syncConflicts.js'
+import { syncConflictLock, broadcastConflictNotify, pendingItemRequests } from './syncSend.js'
+import type { ItemAddRequest } from './syncHooks.js'
+
+type Msg<T extends ReceivedRoomServerMsg['type']> = Extract<ReceivedRoomServerMsg, { type: T }>
+
+/** ルームへ送り返す名前・単位は文字だけ（RoomClientMsg の conflict_notify。文字でなければ空） */
+export const textOf = (v: unknown): string => (typeof v === 'string' ? v : '')
+
+/** 端末の在庫の1品目（画面が持つ値。比べるのと競合の知らせに使う項目） */
+type LocalEntry = MergeEntry & { enteredBy?: unknown }
+const _entry = (v: unknown): LocalEntry => (isRecord(v) ? v : {})
+
+export function onUpdate(msg: Msg<'update'>): void {
+  noteRev(msg.rev)
+  const ingredient = msg.ingredient
+  if (typeof ingredient !== 'string') return
+  if (msg.fromDeviceId === deviceId) return
+  const local = hooks.getInventory?.()?.[ingredient]
+  if (local && state.mode !== 'hosting' && lockedIngredients.has(ingredient)) {
+    // ゲスト: 競合中（ホストの解決待ち）の品目に届いた値は、ホストが選んだ解決。新しい競合にせず当てる。
+    // 競合中の品目は他の端末からは変えられない（App で止めている）ので、届くのはホストの解決だけ。
+    // 以前は自分の入力から3秒以内（CONFLICT_WINDOW_MS）に解決が届くと、もう一度競合として通知し、
+    // ゲストは古い値のまま・ホストには同じカードが出直していた（2026-11-27 E2E で発見）。
+    hooks.onRemoteUpdate?.(ingredient, msg.qty, msg.unit ?? '', msg.enteredBy ?? '')
+    hooks.onItemUpdate?.(ingredient, msg.qty, msg.unit ?? '', msg.enteredBy ?? '')
+  } else if (local) {
+    const entry = _entry(local)
+    // localEntry フラグが無い値（リモート同期で入った値）は競合対象にしない
+    if (classifyIncomingUpdate(entry) === 'conflict') {
+      if (state.mode === 'hosting') {
+        // ホスト: 自分が競合を検知 → キューに積む（既存エントリは上書き）
+        putConflict({ ingredient, remoteQty: msg.qty, remoteUnit: msg.unit ?? '', remoteBy: msg.enteredBy ?? '', local })
+        publishConflicts()
+        syncConflictLock()
+        hooks.onConflictNotify?.(ingredient, msg.enteredBy ?? '')
+      } else {
+        // ゲスト: ローカルキューには積まずホストへ通知（qty付き）
+        // ホストからの conflict_lock を待たず即座にロックして変更を阻止
+        lockedIngredients.add(ingredient)
+        broadcastConflictNotify(ingredient, textOf(entry.enteredBy) || deviceName.value || '', entry.qty, textOf(entry.unit), msg.qty, textOf(msg.unit))
+      }
+    } else if (entry.localEntry) {
+      // 時間差あり: 自分が入れた値を相手が後から上書き → 「あなた: …」のトースト、リモート値を適用
+      hooks.onConflict?.(ingredient, msg.qty, msg.unit ?? '', msg.enteredBy ?? '', local)
+      hooks.onItemUpdate?.(ingredient, msg.qty, msg.unit ?? '', msg.enteredBy ?? '')
+    } else {
+      // 他の人が入れた値（同期で届いた値）が直っただけ。自分は入れていないので「あなた: …」とは出さない
+      //（2026-11-30 実機: 見ていただけのホストに「（あなた: 4ﾎﾝ）」と出た）
+      hooks.onRemoteUpdate?.(ingredient, msg.qty, msg.unit ?? '', msg.enteredBy ?? '')
+      hooks.onItemUpdate?.(ingredient, msg.qty, msg.unit ?? '', msg.enteredBy ?? '')
+    }
+  } else {
+    // 自分が未入力の品目: 通常更新
+    hooks.onRemoteUpdate?.(ingredient, msg.qty, msg.unit ?? '', msg.enteredBy ?? '')
+    hooks.onItemUpdate?.(ingredient, msg.qty, msg.unit ?? '', msg.enteredBy ?? '')
+  }
+}
+
+export function onRemove(msg: Msg<'remove'>): void {
+  noteRev(msg.rev)
+  if (msg.fromDeviceId !== deviceId) {
+    // ルームの remove は入れた人を付けない（型にも無い）。付いていればそれを渡す（今までどおり）
+    const by = 'enteredBy' in msg ? msg.enteredBy : undefined
+    hooks.onRemoteUpdate?.(msg.ingredient, null, '', by ?? '')
+    hooks.onItemRemove?.(msg.ingredient)
+  }
+}
+
+export function onOrderUpdate(msg: Msg<'order_update'>): void {
+  if (msg.fromDeviceId !== deviceId) {
+    hooks.onOrderUpdate?.(msg.ingredient, msg.orderQty, msg.unit ?? '', msg.lot ?? 1, msg.enteredBy ?? '')
+  }
+}
+
+export function onOrderRemove(msg: Msg<'order_remove'>): void {
+  if (msg.fromDeviceId !== deviceId) {
+    hooks.onOrderRemove?.(msg.ingredient)
+  }
+}
+
+export function onNote(msg: Msg<'note'>): void {
+  if (msg.fromDeviceId !== deviceId) hooks.onNote?.(msg.ingredient, msg.text ?? '', msg.by ?? '', msg.at)
+}
+
+export function onRecountFlag(msg: Msg<'recount_flag'>): void {
+  if (msg.fromDeviceId !== deviceId) {
+    hooks.onRecountFlag?.(msg.ingredient, msg.on, msg.enteredBy ?? '', msg.at)
+  }
+}
+
+export function onConflictNotify(msg: Msg<'conflict_notify'>): void {
+  const ingredient = msg.ingredient
+  if (typeof ingredient !== 'string') return
+  if (state.mode === 'hosting') {
+    // ゲストから届いた競合通知 — ホストのキューにまだ無ければ追加
+    const added = addConflictIfAbsent({
+      ingredient,
+      remoteQty:  msg.guestQty ?? 0,
+      remoteUnit: msg.guestUnit ?? '',
+      remoteBy:   msg.fromName ?? '',
+      local: { qty: msg.hostQty ?? 0, unit: msg.hostUnit ?? '' },
+    })
+    if (added) {
+      publishConflicts()
+      syncConflictLock()
+    }
+  }
+  hooks.onConflictNotify?.(ingredient, msg.fromName ?? '')
+}
+
+export function onConflictLock(msg: Msg<'conflict_lock'>): void {
+  lockedIngredients.clear()
+  for (const ing of (Array.isArray(msg.ingredients) ? msg.ingredients : [])) {
+    if (typeof ing === 'string') lockedIngredients.add(ing)
+  }
+}
+
+export function onItemAddRequest(msg: Msg<'item_add_request'>): void {
+  // Host receives approval request from a guest (routed by DO)
+  const req: ItemAddRequest = {
+    requestId:      msg.requestId ?? '',
+    name:           msg.name ?? '',
+    unit:           msg.unit ?? '',
+    code:           msg.code ?? '',
+    fromDeviceName: msg.fromDeviceName ?? '',
+    fromDeviceId:   msg.fromDeviceId ?? '',
+  }
+  pendingItemRequests.push(req)
+  hooks.onItemAddRequest?.(req)
+}
+
+export function onItemAddResponse(msg: Msg<'item_add_response'>): void {
+  // Guest receives approval/rejection from host
+  hooks.onItemAddResponse?.(msg.requestId ?? '', !!msg.approved, msg.name ?? '', msg.reason ?? '')
+}

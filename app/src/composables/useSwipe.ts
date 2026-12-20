@@ -1,20 +1,44 @@
-export function useHorizontalSwipe({ onLeft, onRight, threshold = 55, onDrag } = {}) {
+export interface HorizontalSwipeOptions {
+  /** 左へ払った（次へ） */
+  onLeft?: () => void
+  /** 右へ払った（前へ） */
+  onRight?: () => void
+  /** 確定とみなす横の距離（px） */
+  threshold?: number
+  /** 指に追従させる（dx。終わり・取り消しでは 0） */
+  onDrag?: (dx: number) => void
+}
+
+export interface VerticalSwipeOptions {
+  /** 上へ払った（次へ） */
+  onUp?: () => void
+  /** 下へ払った（前へ） */
+  onDown?: () => void
+  /** 確定とみなす縦の距離（px） */
+  threshold?: number
+  /** 指に追従させる（dy。終わり・取り消しでは 0） */
+  onDrag?: (dy: number) => void
+}
+
+export function useHorizontalSwipe({ onLeft, onRight, threshold = 55, onDrag }: HorizontalSwipeOptions = {}) {
   let startX = 0
   let startY = 0
   let tracking = false
   let dragging = false
 
-  function onTouchStart(e) {
+  function onTouchStart(e: TouchEvent) {
     const t = e.changedTouches[0]
+    if (!t) return  // 触った位置の無いタッチは何もしない
     startX = t.clientX
     startY = t.clientY
     tracking = true
     dragging = false
   }
 
-  function onTouchMove(e) {
+  function onTouchMove(e: TouchEvent) {
     if (!tracking) return
     const t = e.changedTouches[0]
+    if (!t) return
     const dx = t.clientX - startX
     const dy = t.clientY - startY
     if (!dragging) {
@@ -39,12 +63,13 @@ export function useHorizontalSwipe({ onLeft, onRight, threshold = 55, onDrag } =
     onDrag?.(0)
   }
 
-  function onTouchEnd(e) {
+  function onTouchEnd(e: TouchEvent) {
     if (!tracking) return
     tracking = false
     dragging = false
     onDrag?.(0)
     const t = e.changedTouches[0]
+    if (!t) return
     const dx = t.clientX - startX
     const dy = t.clientY - startY
     if (Math.abs(dx) < threshold) return
@@ -61,22 +86,24 @@ export function useHorizontalSwipe({ onLeft, onRight, threshold = 55, onDrag } =
  * 縦の動きだけを拾い、横の動きには何もしない（親へそのまま伝わる）。
  * 上へ払う = onUp（次へ）、下へ払う = onDown（前へ）。onDrag(dy) で指に追従させる。
  */
-export function useVerticalSwipe({ onUp, onDown, threshold = 50, onDrag } = {}) {
+export function useVerticalSwipe({ onUp, onDown, threshold = 50, onDrag }: VerticalSwipeOptions = {}) {
   let startX = 0
   let startY = 0
   let tracking = false
   let dragging = false
 
-  function onTouchStart(e) {
+  function onTouchStart(e: TouchEvent) {
     const t = e.changedTouches[0]
+    if (!t) return  // 触った位置の無いタッチは何もしない
     startX = t.clientX
     startY = t.clientY
     tracking = true
     dragging = false
   }
-  function onTouchMove(e) {
+  function onTouchMove(e: TouchEvent) {
     if (!tracking) return
     const t = e.changedTouches[0]
+    if (!t) return
     const dx = t.clientX - startX
     const dy = t.clientY - startY
     if (!dragging) {
@@ -92,7 +119,7 @@ export function useVerticalSwipe({ onUp, onDown, threshold = 50, onDrag } = {}) 
     dragging = false
     onDrag?.(0)
   }
-  function onTouchEnd(e) {
+  function onTouchEnd(e: TouchEvent) {
     if (!tracking) return
     tracking = false
     const wasDragging = dragging
@@ -100,6 +127,7 @@ export function useVerticalSwipe({ onUp, onDown, threshold = 50, onDrag } = {}) 
     onDrag?.(0)
     if (!wasDragging) return
     const t = e.changedTouches[0]
+    if (!t) return
     const dx = t.clientX - startX
     const dy = t.clientY - startY
     if (Math.abs(dy) < threshold) return

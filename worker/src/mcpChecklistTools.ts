@@ -9,7 +9,7 @@ import { CL_NAME_MAX, CL_ITEMS_MAX } from './checklistHandler.js'
 import { serverUpdatedAt } from './taskPatch.js'
 import { notifyFeed } from './StoreFeedDO.js'
 import { getField } from './unknownField.js'
-import { ToolInputError, _str, _today, _obj } from './mcpToolKit.js'
+import { ToolInputError, ToolScopeError, _str, _today, _obj } from './mcpToolKit.js'
 import type { ToolCtx, ToolDef } from './mcpToolKit.js'
 import { planRoutine, planText, planNote, planTime, planTimes, planItems, planRepeatDays, partId, ROUTINE_REPEATS } from './mcpTaskPlan.js'
 import type { TaskAssign } from './mcpTaskPlan.js'
@@ -98,7 +98,7 @@ function _templatePrev(c: ToolCtx, all: TemplateView[], a: Record<string, unknow
   if (a.id === undefined) return null
   const prev = all.find(t => t.id === a.id)
   if (!prev) throw new ToolInputError('そのお気に入りは見つかりません', 'list_templates で id を確かめて呼び直す')
-  if (!c.key.scopes.includes('tasks.edit')) throw new ToolInputError('お気に入りを直すには、pantops の許可「業務を直す」（tasks.edit）が要る', '管理者にメニュー「AI とつなぐ」の「許可」で印を付けてもらう')
+  if (!c.key.scopes.includes('tasks.edit')) throw new ToolScopeError('tasks.edit')   // ほかの道具と同じく追加の許可を求める（-32003・403）
   if ('kind' in a && a.kind !== prev.kind) throw new ToolInputError('お気に入りの種類は変えられません', '別の種類なら id を外して新しく足す')
   return prev
 }
@@ -162,6 +162,7 @@ export const CHECKLIST_TOOLS: ToolDef[] = [
       + '定期の繰り返しを変えると、予定は今日から数え直す。paused: true でお休み。id は list_checklists で確かめる。',
     inputSchema: UPDATE_CHECKLIST_SCHEMA,
     readOnly: false,
+    destructive: true,
     scope: 'tasks.edit',
     async run(c, a) {
       const cur = (await _checklists(c)).find(x => x.id === a.id)
@@ -191,6 +192,7 @@ export const CHECKLIST_TOOLS: ToolDef[] = [
       + '1店100件まで。外すのはアプリで人がする。',
     inputSchema: TEMPLATE_SCHEMA,
     readOnly: false,
+    destructive: true,   // id を入れると今のお気に入りを直す
     scope: 'tasks.add',
     async run(c, a) {
       const t = await _saveTemplate(c, a)

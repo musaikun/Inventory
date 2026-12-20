@@ -231,7 +231,12 @@ describe('お気に入り（list_templates・save_template）', () => {
     const add = await t.issue(['tasks.add'], 'Add')
     const s = await t.ok(add.key, 'save_template', { kind: 'checklist', name: '開店チェック', items: ['照明', 'レジ'] })
     expect(s.template).toMatchObject({ kind: 'checklist', name: '開店チェック' })
-    await t.err(add.key, 'save_template', { id: s.template.id, name: '開店前チェック' })
+    // 直す許可が無いときは、ほかの道具と同じく追加の許可を求める（-32003・403・WWW-Authenticate の insufficient_scope）
+    const denied = await t.call('POST', '/mcp', { token: add.key, body: { jsonrpc: '2.0', id: 900, method: 'tools/call', params: { name: 'save_template', arguments: { id: s.template.id, name: '開店前チェック' } } } })
+    expect(denied.status).toBe(403)
+    expect(denied.headers.get('WWW-Authenticate')).toContain('insufficient_scope')
+    expect(denied.headers.get('WWW-Authenticate')).toContain('tasks.edit')
+    expect((await denied.json()).error).toMatchObject({ code: -32003, data: { requiredScope: 'tasks.edit', next: expect.stringContaining('AI とつなぐ') } })
     const both = await t.issue()
     await t.ok(both.key, 'save_template', { id: s.template.id, name: '開店前チェック', addItems: ['看板'] })
     const listed = (await t.ok(both.key, 'list_templates', {})).templates

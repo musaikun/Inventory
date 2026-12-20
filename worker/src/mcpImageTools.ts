@@ -134,6 +134,8 @@ export const IMAGE_TOOLS: ToolDef[] = [
       additionalProperties: false,
     },
     readOnly: false,
+    destructive: true,   // replace: true で今の画像を差し替える
+    openWorld: true,     // 渡された URL の画像を取り寄せる
     scope: 'items.image',
     async run(c, a) {
       const input = _list(a.images)
