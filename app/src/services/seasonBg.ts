@@ -8,12 +8,23 @@
  * - 純粋な関数だけ。描くのは HomeTop.vue
  */
 
-export const DEFAULT_RING = ['#2563eb', '#22d3ee', '#34d399']
+/** 動きの名前（描くときのクラス k-<kind>） */
+export type MotifKind = 'fall' | 'rise' | 'rain' | 'twinkle' | 'burst' | 'sway' | 'glow' | 'drift' | 'halo'
+type Pair = readonly [number, number]
+export interface MotifLayer {
+  s?: string; kind: MotifKind; n?: number; size?: Pair; col?: string | readonly string[]
+  dur?: Pair; at?: readonly Pair[]; tall?: boolean
+}
+export interface SeasonMonth { name: string; ring: readonly string[]; layers: readonly MotifLayer[] }
+/** 描くモチーフの1つ。位置・速さは style（CSS 変数・animation-*） */
+export interface Motif { cls: string; style: Record<string, string>; svg?: string; w?: number; h?: number; vb?: string; col?: string }
+
+export const DEFAULT_RING: readonly string[] = ['#2563eb', '#22d3ee', '#34d399']
 
 // 線画（20×20。線の属性は描くときに足す）
 // 線の太さは絵の大きさによらず一定（大きな花火や雲が太く濃くならないように）
 const LN = 'fill="none" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"'
-const SHAPES = {
+const SHAPES: Record<string, string> = {
   snowdot: `<circle ${LN} cx="10" cy="10" r="3.2"/>`,
   ume: `<path ${LN} d="M10 3 C15.5 3 17.5 8.5 14.5 13 C12.5 16 7.5 16 5.5 13 C2.5 8.5 4.5 3 10 3 Z"/><circle ${LN} cx="10" cy="10" r="1.2" opacity=".6"/>`,
   bud: `<g ${LN}><circle cx="10" cy="6.5" r="2.6"/><circle cx="13.5" cy="10" r="2.6"/><circle cx="10" cy="13.5" r="2.6"/><circle cx="6.5" cy="10" r="2.6"/></g>`,
@@ -37,7 +48,7 @@ const SHAPES = {
 
 // 月ごと（1〜12月）。layers: { s: 線画, kind, n, size:[最小,最大], col, dur:[最小,最大], at?: [[x%, y%], ...], tall? }
 // kind: fall（落ちる）・rise（上がる）・rain（斜めに落ちる）・twinkle（瞬く）・burst（開いて消える）・sway（揺れる）・glow（光る）・drift（横へ流れる）・halo（後ろの光）
-export const MONTHS = [
+export const MONTHS: readonly SeasonMonth[] = [
   { name: '初日の出', ring: ['#f59e0b', '#fb923c', '#fda4af'], layers: [
     { kind: 'halo', at: [[72, 70]] },
     { s: 'sun', kind: 'glow', size: [52, 52], col: '#f59e0b', at: [[65, 66]] },
@@ -60,7 +71,7 @@ export const MONTHS = [
 ]
 
 /** 'YYYY-MM-DD' と緯度から、使う月（1〜12）。季節の無い地域は null */
-export function seasonMonth(dateKey, lat = null) {
+export function seasonMonth(dateKey: unknown, lat: number | null = null): number | null {
   const m = Number(String(dateKey).slice(5, 7))
   if (!(m >= 1 && m <= 12)) return null
   if (typeof lat === 'number' && Math.abs(lat) < 15) return null
@@ -68,43 +79,41 @@ export function seasonMonth(dateKey, lat = null) {
   return m
 }
 
-const _hex = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16))
-const _toHex = a => '#' + a.map(v => Math.round(v).toString(16).padStart(2, '0')).join('')
-export const mixColor = (a, b, t) => _toHex(_hex(a).map((v, i) => v + (_hex(b)[i] - v) * t))
+const _hex = (h: string): number[] => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16))
+const _toHex = (a: readonly number[]): string => '#' + a.map(v => Math.round(v).toString(16).padStart(2, '0')).join('')
+export const mixColor = (a: string, b: string, t: number): string => _toHex(_hex(a).map((v, i) => v + ((_hex(b)[i] ?? v) - v) * t))
 
 /**
  * 輪の色（3色）。月の終わりの3日は次の月の色へ少しずつ寄せる
- * @param {string} dateKey
- * @param {number|null} [lat] 天気の位置の緯度（南半球・季節の無い地域）
- * @returns {string[]}
+ * lat は天気の位置の緯度（南半球・季節の無い地域）
  */
-export function ringColors(dateKey, lat = null) {
+export function ringColors(dateKey: string, lat: number | null = null): readonly string[] {
   const m = seasonMonth(dateKey, lat)
-  if (!m) return DEFAULT_RING
+  const cur = m ? MONTHS[m - 1]?.ring : undefined
+  if (!m || !cur) return DEFAULT_RING
   const y = Number(dateKey.slice(0, 4)), d = Number(dateKey.slice(8, 10))
   const dim = new Date(y, Number(dateKey.slice(5, 7)), 0).getDate()
-  const cur = MONTHS[m - 1].ring, next = MONTHS[m % 12].ring
+  const next = MONTHS[m % 12]?.ring ?? cur
   const left = dim - d   // 月末まであと何日
   if (left >= 3) return cur
   const t = (3 - left) / 4   // 3日前 0.25 → 末日 0.75
-  return cur.map((c, i) => mixColor(c, next[i], t))
+  return cur.map((c, i) => mixColor(c, next[i] ?? c, t))
 }
 
 // 少しずつずらした値（同じ月は毎回同じ見た目にするため、乱数は使わない）
-const seq = (i, a, b, m = 7) => a + ((i * 37 + 11) % m) / (m - 1) * (b - a)
+const seq = (i: number, a: number, b: number, m: number = 7): number => a + ((i * 37 + 11) % m) / (m - 1) * (b - a)
 
 /**
  * 描くモチーフの一覧。位置は親（ホームの背景）に対する %、動きの名前はクラス（k-fall など）で、
  * 速さ・遅れ・揺れ幅は style（CSS 変数・animation-duration・animation-delay）で渡す。
- * @param {string} dateKey
- * @param {number|null} [lat] 天気の位置の緯度
- * @returns {{ cls: string, style: Record<string, string>, svg?: string, w?: number, h?: number, vb?: string, col?: string }[]}
+ * lat は天気の位置の緯度
  */
-export function seasonMotifs(dateKey, lat = null) {
+export function seasonMotifs(dateKey: string, lat: number | null = null): Motif[] {
   const m = seasonMonth(dateKey, lat)
-  if (!m) return []
-  const out = []
-  MONTHS[m - 1].layers.forEach((ly, li) => {
+  const month = m ? MONTHS[m - 1] : undefined
+  if (!month) return []
+  const out: Motif[] = []
+  month.layers.forEach((ly, li) => {
     const n = ly.n ?? 1
     for (let i = 0; i < n; i++) {
       const k = i + li * 5
@@ -116,7 +125,7 @@ export function seasonMotifs(dateKey, lat = null) {
       const col = Array.isArray(ly.col) ? ly.col[i % ly.col.length] : ly.col
       const x = seq(k * 5 + 2, 3, 90, 11).toFixed(1)
       const at = ly.at?.[i] ?? ly.at?.[0]
-      let style = { '--op': op, animationDuration: dur, animationDelay: delay }
+      let style: Record<string, string> = { '--op': op, animationDuration: dur, animationDelay: delay }
       if (ly.kind === 'fall') {
         const sw = Math.round(seq(k * 7 + 3, 16, 42, 5)) * (i % 2 ? 1 : -1)
         const r = Math.round(seq(k * 11 + 4, 90, 300, 7)) * (i % 3 ? 1 : -1)
@@ -124,17 +133,17 @@ export function seasonMotifs(dateKey, lat = null) {
       } else if (ly.kind === 'rise') {
         style = { ...style, left: `${x}%`, '--sw': `${i % 2 ? 22 : -22}px` }
       } else if (ly.kind === 'rain') {
-        style = { ...style, left: `${x}%`, '--op': (op * 0.8).toFixed(2) }
+        style = { ...style, left: `${x}%`, '--op': (Number(op) * 0.8).toFixed(2) }
       } else if (ly.kind === 'twinkle' || ly.kind === 'burst') {
         style = { ...style, left: `${x}%`, top: `${seq(k * 9 + 7, 30, 86, 13).toFixed(1)}%` }
       } else if (ly.kind === 'drift') {
-        style = { ...style, top: `${at ? (ly.at[i]?.[1] ?? at[1]) : 60}%` }
+        style = { ...style, top: `${at ? (ly.at?.[i]?.[1] ?? at[1]) : 60}%` }
       } else {
         // sway・glow・halo は決まった場所
-        style = { ...style, left: `${at[0]}%`, top: `${at[1]}%` }
+        style = { ...style, left: `${at?.[0]}%`, top: `${at?.[1]}%` }
         if (ly.kind === 'glow' || ly.kind === 'halo') { delete style.animationDelay }
       }
-      const item = { cls: `k-${ly.kind}`, style }
+      const item: Motif = { cls: `k-${ly.kind}`, style }
       if (ly.s) {
         item.svg = SHAPES[ly.s]
         item.w = size
