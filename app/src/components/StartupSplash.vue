@@ -1,4 +1,4 @@
-<script setup>
+<script setup lang="ts">
 /**
  * 起動時の読み込み画面（User決定 2026-10-03・モック https://claude.ai/artifact/FUmXS6Grgs54siZREaqw7f）。
  * 2026-11-24 User: 中央の箱に収まって見えるので、画面全体を舞台にする（モック https://claude.ai/artifact/HxojCHULoV2qhuuzJRmuvk）。
@@ -38,8 +38,8 @@ const shownProgress = computed(() => (!started.value ? 0 : closing.value ? 1 : M
 
 let minPassed = false
 let closed = false
-const timers = []
-const later = (fn, ms) => timers.push(setTimeout(fn, ms))
+const timers: ReturnType<typeof setTimeout>[] = []
+const later = (fn: () => void, ms: number) => timers.push(setTimeout(fn, ms))
 
 function close() {
   if (closed) return

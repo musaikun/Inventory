@@ -43,7 +43,6 @@
   "app/src/components/SnapshotAuditLog.vue",
   "app/src/components/StaffJoinPage.vue",
   "app/src/components/StaffPage.vue",
-  "app/src/components/StartupSplash.vue",
   "app/src/components/StockPage.vue",
   "app/src/components/StockQtySheet.vue",
   "app/src/components/TaskDetailPage.vue",
