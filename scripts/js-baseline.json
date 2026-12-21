@@ -173,7 +173,6 @@
   "app/src/services/demandFactors.js",
   "app/src/services/exportBuild.js",
   "app/src/services/journalRecords.js",
-  "app/src/utils/analytics.js",
   "app/src/utils/clock.js",
   "app/src/utils/itemMatcher.js",
   "app/src/utils/localDate.js",
