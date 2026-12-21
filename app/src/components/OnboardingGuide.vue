@@ -1,4 +1,4 @@
-<script setup>
+<script setup lang="ts">
 // 初回の使い方（棚卸の画面に初めて入ったときに1度だけ）。App.vue から移した（TS-001 段階A）。
 // 「はじめる」か外側を押すと読んだことにする。画面を離れたら畳むが、読んだことにはしない。
 import { ref, watch } from 'vue'
