@@ -1,5 +1,4 @@
 [
-  "app/src/components/ChangeLog.vue",
   "app/src/components/ChecklistTemplatesPage.vue",
   "app/src/components/ChecklistsPage.vue",
   "app/src/components/DataPort.vue",

@@ -1,9 +1,12 @@
-<script>
+<script lang="ts">
+import type { ChangeRow } from '../services/changeWords.js'
+/** 変更の記録の1件（seq はサーバーの通し番号） */
+export type ChangeLogRow = ChangeRow & { seq: number, by?: unknown, [k: string]: unknown }
 // 前に読んだ変更の記録（店ごと・端末には保存しない）
-const _cache = new Map()
+const _cache = new Map<string, { rows: ChangeLogRow[], more: boolean }>()
 </script>
 
-<script setup>
+<script setup lang="ts">
 /**
  * 変更の記録（AUDIT-001・User決定 2026-12-03「変更履歴は確り残す」）。
  * 誰が・いつ・何を・前→後。サーバーの追記だけの表（change_log）から新しい順に読む。
@@ -17,16 +20,19 @@ import { undoPlan } from '../services/changeUndo.js'
 import { useConfig } from '../composables/useConfig.js'
 import { can } from '../composables/useAuth.js'
 import { askConfirm } from '../composables/askConfirm.js'
+import { isRecord } from '../composables/configShape.js'
 import { taskById, editTask, setTaskNote, restoreTask, canEditTask, canNoteTask, canRestoreTask } from '../composables/useTasks.js'
 
-const props = defineProps({
-  target:   { type: String, default: '' },
-  ids:      { type: Array, default: () => [] },
-  folded:   { type: Boolean, default: true },     // 見出しを押して開く
-  showName: { type: Boolean, default: false },
-})
+const props = withDefaults(defineProps<{
+  target?: string
+  ids?: unknown[]
+  folded?: boolean     // 見出しを押して開く
+  showName?: boolean
+}>(), { target: '', ids: () => [], folded: true, showName: false })
 const open = ref(!props.folded)
-const rows = ref([])
+const rows = ref<ChangeLogRow[]>([])
+/** 届いた1件。記録の形でないものは出さない */
+const _row = (x: unknown): ChangeLogRow | null => (isRecord(x) ? { ...x, seq: typeof x.seq === 'number' ? x.seq : 0 } : null)
 const loading = ref(false)
 const failed = ref(false)
 const more = ref(false)
@@ -35,20 +41,22 @@ const PAGE = 30
 // 前に読んだ分（画面を開き直したときにすぐ出し、裏で読み直す・User 2026-12-07「ワンテンポ遅い」）
 const _key = () => `${shopCode.value}|${props.target}|${props.ids.join(',')}`
 async function load(append = false) {
-  if (!append && !rows.value.length && _cache.has(_key())) { const c = _cache.get(_key()); rows.value = c.rows; more.value = c.more }
+  const c = _cache.get(_key())
+  if (!append && !rows.value.length && c) { rows.value = c.rows; more.value = c.more }
   loading.value = true; failed.value = false
-  const before = append && rows.value.length ? rows.value[rows.value.length - 1].seq : 0
+  const before = append ? rows.value[rows.value.length - 1]?.seq ?? 0 : 0
   const r = await loadChangesFromD1({ target: props.target, ids: props.ids, before, limit: PAGE })
   loading.value = false
-  if (!r || !Array.isArray(r.changes)) { failed.value = true; return }
-  rows.value = append ? [...rows.value, ...r.changes] : r.changes
+  if (!isRecord(r) || !Array.isArray(r.changes)) { failed.value = true; return }
+  const got = r.changes.map(_row).filter((x): x is ChangeLogRow => !!x)
+  rows.value = append ? [...rows.value, ...got] : got
   more.value = r.changes.length === PAGE
   if (!append) _cache.set(_key(), { rows: rows.value, more: more.value })
 }
 // 「この変更を戻す」（復元）。今の値が記録の「後」と同じ項目だけ前へ戻す（services/changeUndo.js）
 const { config, revertItemFields } = useConfig()
-const undoMsg = ref({})   // seq → 結果の一言
-function planOf(r) {
+const undoMsg = ref<Record<number, string>>({})   // seq → 結果の一言
+function planOf(r: ChangeLogRow) {
   const plan = undoPlan(r, { config, task: r.target === 'task' ? taskById(r.id) : null })
   if (!plan) return null
   if (plan.kind === 'config') return can('item.edit') ? plan : null
@@ -59,10 +67,10 @@ function planOf(r) {
   if (note !== undefined && !canNoteTask(t)) return null
   return plan
 }
-async function undo(r) {
+async function undo(r: ChangeLogRow) {
   const plan = planOf(r)
   if (!plan) return
-  const skip = plan.skipped?.length ? '\nあとで変わった項目はそのままにします。' : ''
+  const skip = plan.kind !== 'taskRestore' && plan.skipped.length ? '\nあとで変わった項目はそのままにします。' : ''
   if (!await askConfirm({ title: 'この変更を戻しますか？', body: `${changeLines(r).join('\n')}${skip}`, ok: '戻す' })) return
   let ok = false
   if (plan.kind === 'config') ok = revertItemFields(plan.name, plan.fields, plan.hidden)
@@ -84,7 +92,7 @@ watch(() => [props.target, props.ids.join(',')], () => { rows.value = []; if (op
 
 <template>
   <section class="cl">
-    <button v-if="folded" type="button" class="cl-h" :aria-expanded="open" @click="toggle">
+    <button v-if="folded" type="button" class="cl-h" :aria-expanded="open ? 'true' : 'false'" @click="toggle">
       変更の記録 <span aria-hidden="true">{{ open ? '▲' : '▼' }}</span>
     </button>
     <div v-if="open" class="cl-body">
