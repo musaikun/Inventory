@@ -15,7 +15,6 @@
   "app/src/components/GuestResultView.vue",
   "app/src/components/HiddenItemsList.vue",
   "app/src/components/HideManagePage.vue",
-  "app/src/components/HistoryCalendar.vue",
   "app/src/components/HistoryCalendarPage.vue",
   "app/src/components/HistoryHub.vue",
   "app/src/components/HomeTop.vue",
