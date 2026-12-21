@@ -73,6 +73,7 @@ Web登録へのtrial適用とStripe/backendの単独公開順はUser判断待ち
 
 | ID | P | 状態 | 担当 | 概要 |
 |---|---:|---|---|---|
+| AI-001 | P2 | 未着手 | 未割当 | 棚卸・入庫でAIの推定を安全に扱えるか調査する。実装は含めない | [AI-001.md](tasks/AI-001.md) |
 | REF-001 | P2 | 進行中 | Claude Code | 大きいファイル（32件）の分割と残る JS（301件）の TS 化（TS-001 の後・User 2026-12-14）。App 側と Worker 側の2つのセッションで分ける（分担は作業記録）。挙動を変えない小さい差分で | [REF-001.md](tasks/REF-001.md) |
 | PERF-001 | P2 | 保留 | 未割当 | フロント bundle を分割（1 MB 超の chunk 警告。PDF・Excel・分析を遅延 load） |
 
