@@ -1,6 +1,5 @@
 [
   "app/src/appInfo.js",
-  "app/src/components/AppWordmark.vue",
   "app/src/components/AuthPage.vue",
   "app/src/components/BarcodeScanner.vue",
   "app/src/components/CandidateModal.vue",

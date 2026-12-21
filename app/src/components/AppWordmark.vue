@@ -1,4 +1,4 @@
-<script setup>
+<script setup lang="ts">
 /**
  * pantops の文字ロゴ（User決定 2026-11-29・モック https://claude.ai/artifact/XeriUExTsJyFsrNMGi5Rv2 の案1）。
  * 丸みのある字（Quicksand・同梱）で、2つめの「o」をアプリの輪（AppMark と同じ傾いた楕円・青→水色→緑）にする。
