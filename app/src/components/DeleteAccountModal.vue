@@ -1,4 +1,4 @@
-<script setup>
+<script setup lang="ts">
 // アカウント削除モーダル（PLAY-002 / account-deletion-contract 準拠）
 // - 再認証: 現在PIN + 店舗コード再入力 → 最終確認
 // - requestId は店舗スコープで保持（別店舗の残存IDは破棄）。再試行では変えない
@@ -55,8 +55,8 @@ const retryable  = ref(false)
 // close 時に requestId を保持するか（削除が進行中/保留になり得るケースは保持して再開可能に）
 let keepId = false
 
-const pinRef   = ref(null)
-const sheetRef = ref(null)
+const pinRef   = ref<HTMLInputElement | null>(null)
+const sheetRef = ref<HTMLElement | null>(null)
 
 const busy = computed(() => phase.value === 'deleting')
 const canSubmit = computed(() => /^(\d{4}|\d{6})$/.test(pin.value) && confirmVal.value === targetShop)
@@ -78,12 +78,14 @@ watch(phase, (p) => {
   })
 })
 
-function onPinInput(e) {
+function onPinInput(e: Event) {
+  if (!(e.target instanceof HTMLInputElement)) return
   const v = e.target.value.replace(/\D/g, '').slice(0, 6)
   e.target.value = v
   pin.value = v
 }
-function onConfirmInput(e) {
+function onConfirmInput(e: Event) {
+  if (!(e.target instanceof HTMLInputElement)) return
   const v = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12)
   e.target.value = v
   confirmVal.value = v
@@ -107,7 +109,7 @@ async function doDelete() {
   }
 }
 
-function applyError(e) {
+function applyError(e: unknown) {
   const r = mapDeletionError(e)
   if (r.resetPin) pin.value = ''
   if (r.resetConfirm) confirmVal.value = ''

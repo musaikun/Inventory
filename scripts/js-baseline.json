@@ -9,7 +9,6 @@
   "app/src/components/CopyDatesSheet.vue",
   "app/src/components/DataPort.vue",
   "app/src/components/DayTimeline.vue",
-  "app/src/components/DeleteAccountModal.vue",
   "app/src/components/DeleteAccountPage.vue",
   "app/src/components/DesktopNav.vue",
   "app/src/components/DoneHistory.vue",
