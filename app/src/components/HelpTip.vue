@@ -1,4 +1,4 @@
-<script setup>
+<script setup lang="ts">
 /**
  * 「?」を押したときだけ出す説明（UI-006・User 2026-12-03）。
  * 以前は ✕ で消せる説明（DismissibleHint）を最初から全部出していて文字が多かった。
@@ -12,7 +12,7 @@ defineProps({
 })
 
 const open = ref(false)
-const btn = ref(null)
+const btn = ref<HTMLElement | null>(null)
 const pos = ref({ top: 0, left: 0, width: 280 })
 
 function place() {
@@ -23,8 +23,8 @@ function place() {
   const left = Math.max(12, Math.min(r.left + r.width / 2 - width / 2, vw - width - 12))
   pos.value = { top: r.bottom + 6, left, width }
 }
-function onOutside(e) {
-  if (btn.value?.contains(e.target)) return
+function onOutside(e: PointerEvent) {
+  if (e.target instanceof Node && btn.value?.contains(e.target)) return
   close()
 }
 function close() {
