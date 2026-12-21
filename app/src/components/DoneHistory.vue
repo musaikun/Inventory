@@ -1,4 +1,4 @@
-<script setup>
+<script setup lang="ts">
 /**
  * 済んだ業務の履歴（全画面・User 2026-11-18）。期間・種類・ジャンル・人・遅れ・文字で絞る。
  * 1か月までは端末にある分で出し、3か月・1年はサーバーから取り寄せる（端末の一覧には足さない）。
@@ -8,15 +8,20 @@ import { useEscapeKey } from '../composables/useEscapeKey.js'
 import KindTag from './KindTag.vue'
 import { ref, computed, watch } from 'vue'
 import LineIcon from './LineIcon.vue'
-import { aliveTasks, canUndoDone, undoDone } from '../composables/useTasks.js'
+import { aliveTasks, canUndoDone, undoDone, type Task } from '../composables/useTasks.js'
+import { isTask } from '../composables/taskShape.js'
 import { askText, notify } from '../composables/askConfirm.js'
 import { loadTasksFromD1 } from '../composables/useStore.js'
 import { localDateKey } from '../utils/localDate.js'
 import { PERIODS, KIND_LABEL, CATEGORY_LABEL, doneItems, filterDone, groupByDay, summarize, kindOf, lateness, whoDid, mergeById } from '../services/doneHistory.js'
 
 // embedded: メニューの「履歴」の中に置くとき（User決定 2026-11-29）。見出しと戻るは履歴の画面が持つので出さない
-const props = defineProps({ embedded: { type: Boolean, default: false } })
-const emit = defineEmits(['close', 'open-progress', 'routine'])
+const props = withDefaults(defineProps<{ embedded?: boolean }>(), { embedded: false })
+const emit = defineEmits<{
+  close: []
+  'open-progress': [task: Task]
+  routine: []
+}>()
 if (!props.embedded) {
   useEscapeKey(() => emit('close'))
 }
@@ -26,14 +31,14 @@ const kind = ref(''), category = ref(''), who = ref(''), late = ref(''), q = ref
 
 // 端末にあるのは直近120日ほど。それより前を見るときだけ取り寄せる
 const LOCAL_DAYS = 120
-const fetched = ref([])
+const fetched = ref<Task[]>([])
 const loading = ref(false), loadErr = ref('')
 watch(days, async d => {
   if (d <= LOCAL_DAYS || fetched.value.length) return
   loading.value = true; loadErr.value = ''
   const r = await loadTasksFromD1(d).catch(() => null)
   loading.value = false
-  if (Array.isArray(r)) fetched.value = r
+  if (Array.isArray(r)) fetched.value = r.filter(isTask)
   else loadErr.value = '前の記録を取り寄せられませんでした。端末にある分だけ出しています'
 })
 
@@ -41,7 +46,7 @@ const all = computed(() => doneItems(mergeById(aliveTasks.value, fetched.value))
 const inPeriod = computed(() => filterDone(all.value, { days: days.value }))
 // 絞り込みの選択肢は、その期間に実際にあるものだけ
 const categories = computed(() => {
-  const has = new Set(inPeriod.value.map(t => t.category || 'none'))
+  const has = new Set<unknown>(inPeriod.value.map(t => t.category || 'none'))
   return [...Object.keys(CATEGORY_LABEL), 'none'].filter(k => has.has(k))
 })
 const people = computed(() => [...new Set(inPeriod.value.map(whoDid).filter(Boolean).flatMap(n => n.split('・')))].sort())
@@ -54,26 +59,26 @@ function clearFilters() { kind.value = ''; category.value = ''; who.value = ''; 
 
 const WEEK = ['日', '月', '火', '水', '木', '金', '土']
 const today = localDateKey()
-function dayLabel(k) {
+function dayLabel(k: string) {
   const d = new Date(k + 'T00:00:00')
   const base = `${d.getMonth() + 1}/${d.getDate()}（${WEEK[d.getDay()]}）`
   return k === today ? `今日 ${base}` : base
 }
-const hm = iso => { const d = new Date(iso); return `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}` }
-const md = k => `${Number(k.slice(5, 7))}/${Number(k.slice(8, 10))}`
-function sub(t) {
+const hm = (iso: string | null | undefined) => { if (!iso) return ''; const d = new Date(iso); return `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}` }
+const md = (k: string) => `${Number(k.slice(5, 7))}/${Number(k.slice(8, 10))}`
+function sub(t: Task) {
   const k = kindOf(t)
   const span = k === 'progress' ? `${md(t.date)}〜${t.deadline ? ` 締め切り${md(t.deadline)}` : ' 締め切り未定'}` : ''
   return [whoDid(t) || 'だれか', hm(t.doneAt), span].filter(Boolean).join(' ・ ')
 }
-function tagOf(t) {
+function tagOf(t: Task) {
   const l = lateness(t)
   if (!l) return null
   return l.late ? { cls: 'late', text: l.days > 0 ? `${l.days}日遅れ` : '時刻より遅れ' } : { cls: 'ok', text: '期限内' }
 }
-function open(t) { if (kindOf(t) === 'progress') emit('open-progress', t) }
+function open(t: Task) { if (kindOf(t) === 'progress') emit('open-progress', t) }
 // 済みを取り消す（理由は任意・済みの記録は消さず「取り消した」を足す・User 2026-12-07）
-async function undo(t) {
+async function undo(t: Task) {
   const v = await askText({
     title: '済みを取り消す', body: `「${t.text}」を${t.progress ? '進行中' : 'まだの業務'}に戻します。済みにした記録と取り消した記録は、変更の履歴に残ります。`,
     placeholder: '理由（書かなくてもかまいません）', maxLength: 100, allowEmpty: true, ok: '取り消す',
@@ -143,7 +148,7 @@ async function undo(t) {
               <span class="dh-tags">
                 <KindTag :kind="kindOf(t) === 'task' ? 'task' : kindOf(t)" :label="KIND_LABEL[kindOf(t)]" />
                 <em v-if="t.category" class="c">{{ CATEGORY_LABEL[t.category] }}</em>
-                <em v-if="tagOf(t)" :class="tagOf(t).cls">{{ tagOf(t).text }}</em>
+                <em v-if="tagOf(t)" :class="tagOf(t)?.cls">{{ tagOf(t)?.text }}</em>
               </span>
               <span v-if="kindOf(t) === 'progress'" class="dh-go" aria-hidden="true">›</span>
             </component>
