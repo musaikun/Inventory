@@ -1,4 +1,4 @@
-<script setup>
+<script setup lang="ts">
 /**
  * 発注基準（発注点・補充目標）の設定。
  *
@@ -9,15 +9,16 @@
 import HelpTip from './HelpTip.vue'
 import { ref, computed } from 'vue'
 import { useEscapeKey } from '../composables/useEscapeKey.js'
-import { defaultStockDays, DEFAULT_LEAD_DAYS, DEFAULT_SAFETY_DAYS } from '../services/assumedOrderBase.js'
+import { defaultStockDays, DEFAULT_LEAD_DAYS, DEFAULT_SAFETY_DAYS, type OrderAssumptions } from '../services/assumedOrderBase.js'
 
-const props = defineProps({
-  // [{ item, category, reorder:{value,source,basis}|null, target:{value,source,basis}|null }]
-  rows:         { type: Array, default: () => [] },
-  unitOf:       { type: Function, default: () => '' },
-  assumptions:  { type: Object, default: null },
-  intervalDays: { type: Number, default: 7 },
-})
+interface BaseValue { value: number, source: string, basis: string }
+interface OrderBaseRow { item: string, category?: string, reorder: BaseValue | null, target: BaseValue | null }
+const props = withDefaults(defineProps<{
+  rows?:         OrderBaseRow[]
+  unitOf?:       (item: string) => string
+  assumptions?:  OrderAssumptions | null
+  intervalDays?: number
+}>(), { rows: () => [], unitOf: () => '', assumptions: null, intervalDays: 7 })
 const emit = defineEmits(['saveAssumptions', 'setReorder', 'close'])
 useEscapeKey(() => emit('close'))
 
@@ -29,18 +30,19 @@ const editing = ref(!props.assumptions)
 const lead    = ref(props.assumptions?.leadDays ?? DEFAULT_LEAD_DAYS)
 const safety  = ref(props.assumptions?.safetyDays ?? DEFAULT_SAFETY_DAYS)
 const stock   = ref(props.assumptions?.stockDays ?? null)   // null = 発注間隔から出す
-const byCat   = ref({ ...(props.assumptions?.stockDaysByCategory ?? {}) })
+const byCat   = ref<Record<string, number>>({ ...(props.assumptions?.stockDaysByCategory ?? {}) })
 const showCats = ref(Object.keys(byCat.value).length > 0)
 
 const autoStock = computed(() => defaultStockDays(props.intervalDays, safety.value))
 const stockShown = computed(() => stock.value ?? autoStock.value)
-function stepStock(d) { stock.value = Math.min(60, Math.max(1, stockShown.value + d)) }
+function stepStock(d: number) { stock.value = Math.min(60, Math.max(1, stockShown.value + d)) }
 
 const categories = computed(() => {
-  const set = new Set(props.rows.map(r => r.category).filter(Boolean))
+  const set = new Set(props.rows.map(r => r.category).filter((c): c is string => !!c))
   return [...set]
 })
-function onCatInput(cat, e) {
+function onCatInput(cat: string, e: Event) {
+  if (!(e.target instanceof HTMLInputElement)) return
   const v = Number(e.target.value)
   if (e.target.value === '' || !(v >= 1)) delete byCat.value[cat]
   else byCat.value[cat] = Math.min(60, v)
@@ -64,9 +66,9 @@ const summary = computed(() => {
 })
 
 // ── 一覧 ──
-const KIND = { manual: 'manual', assumed: 'assumed', consumption: 'actual', stocktakeMin: 'actual' }
-const KIND_LABEL = { manual: '手動', assumed: '仮', actual: '実績', none: '未設定' }
-const kindOf = (r) => KIND[r.reorder?.source] ?? 'none'
+const KIND: Readonly<Record<string, string | undefined>> = { manual: 'manual', assumed: 'assumed', consumption: 'actual', stocktakeMin: 'actual' }
+const KIND_LABEL: Readonly<Record<string, string | undefined>> = { manual: '手動', assumed: '仮', actual: '実績', none: '未設定' }
+const kindOf = (r: OrderBaseRow) => KIND[r.reorder?.source ?? ''] ?? 'none'
 
 const filter = ref('all')
 // 品目名で絞り込む（品目が多い店でも目的の品目へすぐ行けるように。品目シートから発注点を外したため、
@@ -82,20 +84,21 @@ const counts = computed(() => {
   return c
 })
 const groups = computed(() => {
-  const out = new Map()
+  const out = new Map<string, OrderBaseRow[]>()
   const q = query.value.trim()
   for (const r of props.rows) {
     if (filter.value !== 'all' && kindOf(r) !== filter.value) continue
     if (q && !r.item.includes(q)) continue
     const g = r.category || '（分類なし）'
-    if (!out.has(g)) out.set(g, [])
-    out.get(g).push(r)
+    const list = out.get(g) ?? []
+    list.push(r)
+    out.set(g, list)
   }
   return [...out.entries()]
 })
 
-function onReorderInput(item, e) { emit('setReorder', item, e.target.value) }
-function resetReorder(item) { emit('setReorder', item, '') }
+function onReorderInput(item: string, e: Event) { if (e.target instanceof HTMLInputElement) emit('setReorder', item, e.target.value) }
+function resetReorder(item: string) { emit('setReorder', item, '') }
 </script>
 
 <template>
@@ -192,7 +195,7 @@ function resetReorder(item) { emit('setReorder', item, '') }
             :class="['ob-input', { manual: kindOf(r) === 'manual' }]"
             type="number" inputmode="numeric" min="0"
             :placeholder="r.reorder?.value != null ? String(r.reorder.value) : '—'"
-            :value="kindOf(r) === 'manual' ? r.reorder.value : ''"
+            :value="kindOf(r) === 'manual' ? r.reorder?.value : ''"
             :aria-label="`${r.item} の発注点`"
             @change="e => onReorderInput(r.item, e)"
           />
