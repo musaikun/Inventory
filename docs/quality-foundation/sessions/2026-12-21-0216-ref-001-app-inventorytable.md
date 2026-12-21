@@ -1,6 +1,6 @@
 # 2026-12-21 — REF-001 App 32回目: InventoryTable を分ける
 
-- version: 0.295.43 → **0.295.44**
+- version: 0.295.44 → **0.295.45**
 - task: REF-001
 
 User: 「InventoryTable を分けよう」
