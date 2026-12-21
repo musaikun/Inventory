@@ -1,4 +1,4 @@
-<script setup>
+<script setup lang="ts">
 /**
  * 完了した棚卸のレポート（中身）。履歴から開く詳細画面と、共有URLの閲覧画面で同じものを出す
  * （User指示 2026-09-30：閲覧用のレポートを履歴のレポートと同等に）。
@@ -19,10 +19,10 @@ const props = defineProps({
   // 帳簿（前の棚卸＋入庫−出庫）との差。services/stockGap の戻り値。渡されなければ出さない（PROD-001）
   gap:       { type: Object,  default: null },
 })
-const fmtGap = n => `${n > 0 ? '+' : '−'}${Math.abs(n)}`
-const openLists = reactive({})
-const isOpen = key => !props.foldLists || !!openLists[key]
-function toggleList(key) { if (props.foldLists) openLists[key] = !openLists[key] }
+const fmtGap = (n: number) => `${n > 0 ? '+' : '−'}${Math.abs(n)}`
+const openLists = reactive<Record<string, boolean>>({})
+const isOpen = (key: string) => !props.foldLists || !!openLists[key]
+function toggleList(key: string) { if (props.foldLists) openLists[key] = !openLists[key] }
 
 // 前回と数量で比べた3つの一覧。該当の無いものは出さない
 const qtyGroups = computed(() => {
@@ -35,29 +35,29 @@ const qtyGroups = computed(() => {
   ].filter(g => g.data.count > 0)
 })
 
-function fmtDuration(ms) {
+function fmtDuration(ms: number | null | undefined) {
   if (!ms || ms < 0) return '—'
   const min = Math.round(ms / 60_000)
   if (min < 60) return `${min}分`
   return `${Math.floor(min / 60)}時間${String(min % 60).padStart(2, '0')}分`
 }
 
-function fmtSignedYen(n) {
+function fmtSignedYen(n: number | null | undefined) {
   if (n == null) return '—'
   return (n > 0 ? '+' : '') + fmtYen(n)
 }
 
-function fmtSignedPct(n) {
+function fmtSignedPct(n: number | null | undefined) {
   if (n == null) return ''
   return `${n > 0 ? '+' : ''}${n}%`
 }
 
-function diffClass(n) {
+function diffClass(n: number | null | undefined) {
   if (n == null || n === 0) return ''
   return n > 0 ? 'diff-up' : 'diff-down'
 }
 
-function fmtYen(n) {
+function fmtYen(n: number) {
   return '¥' + Math.round(n).toLocaleString('ja-JP')
 }
 </script>
