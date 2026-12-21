@@ -171,7 +171,6 @@
   "app/src/services/checklistSchedule.js",
   "app/src/services/dayTimeline.js",
   "app/src/services/demandFactors.js",
-  "app/src/services/exportBuild.js",
   "app/src/services/journalRecords.js",
   "app/src/utils/clock.js",
   "app/src/utils/itemMatcher.js",
