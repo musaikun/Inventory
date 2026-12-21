@@ -9,6 +9,8 @@
  * 端末のスナップショットとして正になるものではない（D1への書き戻しも行わない）。
  */
 
+import { isRecord } from '../composables/configShape.js'
+
 /** 復元したスナップショットの出所を示す印。訂正可否・保存有無の判断に使う */
 export const SNAPSHOT_SOURCE_LINES = 'd1-lines'
 
@@ -16,16 +18,18 @@ export const SNAPSHOT_SOURCE_LINES = 'd1-lines'
  * @param {object} res `GET /store/:code/sessions/:id/lines` の応答
  * @returns {object|null} 詳細画面へ渡せるスナップショット。明細が無ければ null
  */
-export function buildSnapshotFromLines(res) {
-  const lines = Array.isArray(res?.lines) ? res.lines : null
-  if (!lines || lines.length === 0) return null
+export function buildSnapshotFromLines(resIn: unknown): Record<string, unknown> | null {
+  const res = isRecord(resIn) ? resIn : null
+  const lines: unknown[] | null = Array.isArray(res?.lines) ? res.lines : null
+  if (!res || !lines || lines.length === 0) return null
 
   let totalValue = 0
   let hasPrices  = false
-  const items = []
+  const items: Record<string, unknown>[] = []
 
-  for (const l of lines) {
-    const name = String(l?.item ?? '').trim()
+  for (const raw of lines) {
+    const l = isRecord(raw) ? raw : {}
+    const name = String(l.item ?? '').trim()
     if (!name) continue
 
     const qtyRaw    = l.qty
@@ -35,8 +39,8 @@ export function buildSnapshotFromLines(res) {
     const unitPrice = l.unitPrice ?? null
     // subtotal はサーバーの line_value を優先する。完了時に確定した金額であり、
     // ここで qty×unitPrice を再計算すると当時と違う値を出しかねない。
-    const subtotal  = l.subtotal ?? ((qty != null && unitPrice != null) ? Math.round(qty * unitPrice) : null)
-    if (subtotal != null) { totalValue += subtotal; hasPrices = true }
+    const subtotal  = l.subtotal ?? ((qty != null && unitPrice != null) ? Math.round(qty * Number(unitPrice)) : null)
+    if (subtotal != null) { totalValue += Number(subtotal); hasPrices = true }
 
     items.push({
       item:      name,
@@ -55,13 +59,13 @@ export function buildSnapshotFromLines(res) {
   }
   if (items.length === 0) return null
 
-  const date = res.date || (res.endedAt ?? res.startedAt ?? '').slice(0, 10)
+  const date = res.date || String(res.endedAt ?? res.startedAt ?? '').slice(0, 10)
 
   return {
     date,
     // 完了時刻を savedAt にする。端末に保存した時刻ではないので、
     // 訂正ウィンドウの判定が「復元した瞬間から3日」にならないようにする。
-    savedAt:      res.endedAt ?? res.startedAt ?? (date ? `${date}T00:00:00.000Z` : new Date().toISOString()),
+    savedAt:      res.endedAt ?? res.startedAt ?? (date ? `${String(date)}T00:00:00.000Z` : new Date().toISOString()),
     items,
     // 合計はサーバーの total_value を優先。明細が上限で打ち切られている場合、
     // 明細の積み上げだと実際より小さい額を出してしまう。

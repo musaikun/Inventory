@@ -1,15 +1,13 @@
 <script setup>
 import LineIcon from './LineIcon.vue'
-import { canSeeMoney } from '../composables/useAuth.js'
+import HistoryList from './HistoryList.vue'
 import { taskDayStats } from '../composables/useTasks.js'
 import { ref, computed, onMounted } from 'vue'
-import { useHistory } from '../composables/useHistory.js'
-import { useOrders } from '../composables/useOrders.js'
-import { useMovements } from '../composables/useMovements.js'
-import { useConfig } from '../composables/useConfig.js'
 import { useDayNotes } from '../composables/useDayNotes.js'
+import { useHistoryRecords } from '../composables/useHistoryRecords'
 import { useVerticalSwipe } from '../composables/useSwipe.js'
-import { dayFactors, isOffDay, consecutiveOffLength } from '../services/demandFactors.js'
+import { dayFactors } from '../services/demandFactors.js'
+import { WEEK, dayKey, cellBand, runInfo, dotCount } from '../services/historyDays'
 
 // 日付ベースの履歴カレンダー。棚卸（青）と発注（橙）を同じ月グリッドに並べ、
 // **実際に起きたことだけを出す**（発注スケジュールの「予定」は出さない ── 予定は
@@ -28,117 +26,17 @@ const props = defineProps({
 })
 const emit = defineEmits(['view-session', 'pick-day'])
 
-const { getSnapshotBySessionId } = useHistory()
-const { getOrders } = useOrders()
-const { getMovements } = useMovements()
-const { config } = useConfig()
-
-const WEEK = ['日', '月', '火', '水', '木', '金', '土']
-
-function _key(y, m, d) {
-  return `${y}-${String(m + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`
-}
-// endedAt / startedAt はUTCのISO文字列。先頭10文字はUTCの日付なので、そのまま束ねると
-// JSTの00:00〜09:00に終えた棚卸が前日のマスへ入る（閉店後・開店前の作業がまさにこの時間）。
-// このカレンダーは今日・表示月・選択日をすべてローカル日付で数えているので、ここも
-// ローカルへそろえる。時刻を持たない日付だけの値は、解釈し直さずそのまま使う。
-function _keyOf(iso) {
-  const s = String(iso || '')
-  if (!s) return ''
-  if (!s.includes('T')) return s.slice(0, 10)
-  const t = new Date(s)
-  return Number.isNaN(t.getTime()) ? s.slice(0, 10) : _key(t.getFullYear(), t.getMonth(), t.getDate())
-}
+const { stockByDate, orderByDate, moveByDate } = useHistoryRecords(() => props.sessions)
+// 日別メモ（書くのは日誌の1日）。マスの印に使う
+const { hasNote } = useDayNotes()
 
 const _now = new Date()
-const todayKey = _key(_now.getFullYear(), _now.getMonth(), _now.getDate())
+const todayKey = dayKey(_now.getFullYear(), _now.getMonth(), _now.getDate())
 
 const viewYear  = ref(_now.getFullYear())
 const viewMonth = ref(_now.getMonth())
 
-// セル背景の帯（優先: スパン＞祝日＞長期休暇＞連休）
-function cellBand(cell) {
-  if (!cell) return ''
-  const f = cell.factors
-  if (f.span) return 'span'            // お盆・年末年始（短期・強い）
-  if (f.holiday) return 'holiday'      // 祝日・振替・国民の休日
-  if (f.seasonBreak) return 'season'   // 夏/冬/春休み（広い）
-  if (f.longWeekend) return 'long'     // 3連休以上
-  return ''
-}
-
-// 取込で作った棚卸か。サーバーは importBatchId を返し、端末のスナップショットは
-// source='import' を持つ。片方しか無い端末（取込直後・別端末での取込）でも判るよう両方見る。
-function _isImported(s) {
-  if (!s) return false
-  if (s.importBatchId) return true
-  const snap = getSnapshotBySessionId(s.id)
-  return snap?.source === 'import' || !!snap?.importBatchId
-}
-
-// 棚卸セッションが載る日。通常は endedAt（深夜に終えた棚卸を作業日のマスへ寄せるため）。
-// ただし取込は endedAt が「取り込んだ日時」なので、そのまま束ねると星が取込日に出て、
-// 入れたはずの実施日のマスは空のまま見える。取込は startedAt に実施日を持つのでそれを使う。
-// _keyOf を通さないのは、実施日が `YYYY-MM-DDT00:00:00.000Z` で入っており、
-// UTCより西の端末ではローカルへ読み替えると前日へずれるため（日付だけを取る）。
-function _stockKey(s) {
-  if (_isImported(s)) {
-    const d = String(s.startedAt || '').slice(0, 10) || getSnapshotBySessionId(s.id)?.date || ''
-    if (d) return d
-  }
-  return _keyOf(s.endedAt ?? s.startedAt)
-}
-
-// 日付キー → 棚卸セッション配列
-const stockByDate = computed(() => {
-  const map = {}
-  for (const s of props.sessions) {
-    const k = _stockKey(s)
-    if (!k) continue
-    ;(map[k] ||= []).push(s)
-  }
-  return map
-})
-
-// 日付キー → 発注レコード配列
-const orderByDate = computed(() => {
-  const map = {}
-  for (const o of getOrders()) {
-    const k = o.date
-    if (!k) continue
-    ;(map[k] ||= []).push(o)
-  }
-  return map
-})
-
-// 日付キー → 入出庫レコード配列
-const moveByDate = computed(() => {
-  const map = {}
-  for (const m of getMovements()) {
-    const k = m.date
-    if (!k) continue
-    ;(map[k] ||= []).push(m)
-  }
-  return map
-})
-
 const monthLabel = computed(() => `${viewYear.value}年${viewMonth.value + 1}月`)
-
-// 連休（週末＋祝日が3日以上連続）の連結情報。連休でなければ null。
-// capL/capR = 連休の端（または週の行端）で、アンダーラインの丸め位置に使う。
-function _runInfo(y, m, d) {
-  const dt = new Date(y, m, d)
-  if (!isOffDay(dt) || consecutiveOffLength(dt) < 3) return null
-  const dow = dt.getDay()
-  const prevOff = isOffDay(new Date(y, m, d - 1))
-  const nextOff = isOffDay(new Date(y, m, d + 1))
-  return {
-    len:    consecutiveOffLength(dt),
-    capL:   !prevOff || dow === 0,   // 連休の開始 or 日曜（行頭）
-    capR:   !nextOff || dow === 6,   // 連休の終了 or 土曜（行末）
-    start:  !prevOff,                // 連休の初日（件数ラベル表示用）
-  }
-}
 
 const weeks = computed(() => {
   const y = viewYear.value, m = viewMonth.value
@@ -147,7 +45,7 @@ const weeks = computed(() => {
   const cells = []
   for (let i = 0; i < firstDow; i++) cells.push(null)
   for (let d = 1; d <= days; d++) {
-    const key = _key(y, m, d)
+    const key = dayKey(y, m, d)
     cells.push({
       d,
       key,
@@ -158,7 +56,7 @@ const weeks = computed(() => {
       moves: moveByDate.value[key] || [],
       wx: props.weather[key] || null,
       factors: dayFactors(key),   // 暦の需要要因（祝日・祝前日・給料日・連休・スパン…）
-      run: _runInfo(y, m, d),     // 連休（3連休以上）の連結情報
+      run: runInfo(y, m, d),     // 連休（3連休以上）の連結情報
     })
   }
   while (cells.length % 7 !== 0) cells.push(null)
@@ -166,17 +64,6 @@ const weeks = computed(() => {
   for (let i = 0; i < cells.length; i += 7) out.push(cells.slice(i, i + 7))
   return out
 })
-
-// マスに出るドットの数（棚卸/発注/入庫/出庫）。4つのとき 2×2 に折り返す。
-function dotCount(cell) {
-  if (!cell) return 0
-  let n = 0
-  if (cell.stock.length) n++
-  if (cell.orders.length) n++
-  if (cell.moves.some(m => m.type === 'in')) n++
-  if (cell.moves.some(m => m.type === 'out')) n++
-  return n
-}
 
 const slideDir = ref('next')  // 月移動のスライド方向（コミット後のアニメ用）
 function prevMonth() {
@@ -244,96 +131,8 @@ function onCellTap(cell) {
 
 // 今日のやること（自動）は出さない（User決定 2026-10-01。ホームも履歴も）
 
-// ── 一覧（業務ごとに日付を探す）────────────────
+// ── 一覧（業務ごとに日付を探す。中身は HistoryList）────────────────
 const viewMode = ref('cal')              // 'cal' | 'list'
-const KINDS = [
-  { key: 'all',   label: 'すべて' },
-  { key: 'stock', label: '棚卸', dot: 'dot-stock' },
-  { key: 'order', label: '発注', dot: 'dot-order' },
-  { key: 'in',    label: '入庫', dot: 'dot-in' },
-  { key: 'out',   label: '出庫', dot: 'dot-out' },
-  { key: 'memo',  label: 'メモ' },
-]
-const listKind = ref('all')
-const listRows = computed(() => {
-  const rows = []
-  const want = k => listKind.value === 'all' || listKind.value === k
-  if (want('stock')) for (const [k, arr] of Object.entries(stockByDate.value)) for (const x of arr) {
-    const v = _stockValue(x)
-    rows.push({ id: 's:' + x.id, key: k, kind: 'stock', s: x, info: `${_stockItemCount(x)}品目${_isImported(x) ? `・${_importedMd(x)}に取込` : ''}`, amount: v.amount })
-  }
-  if (want('order')) for (const [k, arr] of Object.entries(orderByDate.value)) for (const o of arr) {
-    rows.push({ id: 'o:' + o.id, key: k, kind: 'order', recId: o.id, info: `${o.supplier ? o.supplier + '・' : ''}${o.lines.length}品目`, amount: _orderValue(o).amount })
-  }
-  for (const [k, arr] of Object.entries(moveByDate.value)) for (const m of arr) {
-    if (!want(m.type)) continue
-    rows.push({ id: 'm:' + m.id, key: k, kind: m.type, recId: m.id, info: `${m.lines.length}品目${m.note ? '・' + m.note : ''}`, amount: _orderValue(m).amount })
-  }
-  if (want('memo')) for (const k of noteDates()) {
-    const n = getNote(k)
-    rows.push({ id: 'n:' + k, key: k, kind: 'memo', info: n?.text || 'メモ', amount: null })
-  }
-  const ORDER = { stock: 0, order: 1, in: 2, out: 3, memo: 4 }
-  rows.sort((a, b) => b.key.localeCompare(a.key) || ORDER[a.kind] - ORDER[b.kind])
-  // 月ごとの見出し
-  const out = []
-  let month = ''
-  for (const r of rows) {
-    const m = r.key.slice(0, 7)
-    if (m !== month) { month = m; out.push({ id: 'h:' + m, head: `${Number(m.slice(0, 4))}年${Number(m.slice(5, 7))}月` }) }
-    out.push(r)
-  }
-  return out
-})
-const KIND_META = Object.fromEntries(KINDS.map(k => [k.key, k]))
-function listDateLabel(k) {
-  const dt = new Date(k + 'T00:00:00')
-  return `${dt.getMonth() + 1}/${dt.getDate()}（${WEEK[dt.getDay()]}）`
-}
-function onListTap(r) {
-  if (r.kind === 'stock') { emit('view-session', r.s); return }
-  emit('pick-day', r.key)
-}
-
-// 日別メモ（書くのは日誌の1日）。マスの印と一覧に使う
-const { getNote, hasNote, noteDates } = useDayNotes()
-function _stockItemCount(s) {
-  const snap = getSnapshotBySessionId(s.id)
-  if (snap) return snap.items.filter(i => i.qty != null).length
-  return s.itemCount ?? 0
-}
-
-// ── 金額 ─────────────────────────────────
-// 棚卸 = スナップショットの totalValue（保存時単価）。
-// 発注 = レコードに単価が無いため、品目マスタの現在単価 × 数量で概算。
-function _stockValue(s) {
-  const snap = getSnapshotBySessionId(s.id)
-  if (!snap) return { amount: null, noData: true, unpriced: [] }
-  const unpriced = snap.items.filter(i => i.qty != null && i.unitPrice == null).map(i => i.item)
-  return { amount: snap.totalValue ?? null, noData: false, unpriced }
-}
-
-function _orderValue(o) {
-  let total = 0
-  let has = false
-  const unpriced = []
-  for (const l of o.lines) {
-    const p = Number(config.prices?.[l.item])
-    if (Number.isFinite(p) && p > 0) { total += Math.round(l.qty * p); has = true }
-    else unpriced.push(l.item)
-  }
-  return { amount: has ? total : null, noData: false, unpriced }
-}
-
-// 取り込んだ日（M/D）。取込の endedAt は「取り込んだ時刻」
-function _importedMd(s) {
-  const t = new Date(s?.endedAt || getSnapshotBySessionId(s?.id)?.savedAt || '')
-  return Number.isNaN(t.getTime()) ? '' : `${t.getMonth() + 1}/${t.getDate()}`
-}
-
-function fmtYen(v) {
-  return v == null ? '' : `¥${v.toLocaleString()}`
-}
 
 onMounted(() => {
   selectedKey.value = todayKey
@@ -349,27 +148,7 @@ onMounted(() => {
     </div>
 
     <!-- 一覧: 業務ごとに日付を探し、詳細へ飛ぶ -->
-    <template v-if="viewMode === 'list'">
-      <div class="hc-kinds">
-        <button
-          v-for="k in KINDS" :key="k.key" type="button"
-          :class="['hc-kind', { on: listKind === k.key }]" @click="listKind = k.key"
-        ><span v-if="k.dot" :class="['dot', k.dot]"></span>{{ k.label }}</button>
-      </div>
-      <div class="hc-list">
-        <div v-if="!listRows.length" class="hc-empty">記録はありません</div>
-        <template v-for="r in listRows" :key="r.id">
-          <div v-if="r.head" class="hc-list-month">{{ r.head }}</div>
-          <button v-else type="button" class="hc-list-row" @click="onListTap(r)">
-            <span class="hc-list-date">{{ listDateLabel(r.key) }}</span>
-            <span class="hc-list-kind"><span v-if="KIND_META[r.kind].dot" :class="['dot', KIND_META[r.kind].dot]"></span><LineIcon v-if="r.kind === 'memo'" name="note" />{{ r.kind === 'memo' ? ' メモ' : KIND_META[r.kind].label }}</span>
-            <span class="hc-list-info">{{ r.info }}</span>
-            <span v-if="canSeeMoney && r.amount != null" class="hc-list-amt">{{ fmtYen(r.amount) }}</span>
-            <span class="hc-list-arrow">›</span>
-          </button>
-        </template>
-      </div>
-    </template>
+    <HistoryList v-if="viewMode === 'list'" :sessions="sessions" @view-session="s => emit('view-session', s)" @pick-day="k => emit('pick-day', k)" />
 
     <template v-else>
     <div class="hc-nav">
@@ -450,26 +229,6 @@ onMounted(() => {
 .hc-mode-btn { flex: 1; min-height: 36px; border: none; background: transparent; border-radius: 8px; font-size: 12.5px; font-weight: 700; color: #4c6a72; cursor: pointer; }
 .hc-mode-btn.on { background: #fff; color: var(--primary, #0e7490); box-shadow: 0 1px 3px rgba(0,0,0,0.12); }
 
-.hc-kinds { flex-shrink: 0; display: flex; gap: 5px; }
-.hc-kind {
-  flex: 1 1 0; min-width: 0; justify-content: center; white-space: nowrap;
-  display: inline-flex; align-items: center; gap: 2px; min-height: 36px; padding: 4px 2px;
-  border: 1.5px solid #bfd6dc; border-radius: 16px; background: #fff; color: #3d5a62;
-  font-size: 12px; font-weight: 700; cursor: pointer; -webkit-tap-highlight-color: transparent;
-}
-.hc-kind.on { border-color: var(--primary, #0e7490); background: #ecfeff; color: var(--primary, #0e7490); }
-.hc-list { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; }
-.hc-list-month { font-size: 11.5px; font-weight: 800; color: #4c6a72; padding: 10px 2px 4px; }
-.hc-list-row {
-  display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 6px 10px; margin-bottom: 6px;
-  border: 1px solid #d6e6ea; border-radius: 10px; background: #fff; text-align: left; cursor: pointer; font: inherit;
-  -webkit-tap-highlight-color: transparent;
-}
-.hc-list-date { flex-shrink: 0; width: 76px; white-space: nowrap; font-size: 13px; font-weight: 800; color: #12303a; }
-.hc-list-kind { flex-shrink: 0; display: inline-flex; align-items: center; gap: 3px; font-size: 12px; font-weight: 700; color: #3d5a62; }
-.hc-list-info { flex: 1; min-width: 0; font-size: 12px; color: #4c6a72; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.hc-list-amt { flex-shrink: 0; font-size: 12px; font-weight: 700; color: #1f3d45; }
-.hc-list-arrow { flex-shrink: 0; color: #bfd6dc; font-size: 16px; }
 
 .hc-nav { flex-shrink: 0; display: flex; align-items: center; gap: 8px; }
 .hc-nav-btn { border: 1.5px solid #d1d5db; background: #fff; border-radius: 8px; width: 34px; height: 34px; font-size: 18px; color: #4b5563; cursor: pointer; flex-shrink: 0; display: grid; place-items: center; padding: 0; }
@@ -567,5 +326,4 @@ onMounted(() => {
 .hc-run.capR { right: 3px; border-top-right-radius: 3px; border-bottom-right-radius: 3px; }
 .hc-day.hol { color: #dc2626; font-weight: 700; }
 .hc-note-mark { position: absolute; bottom: 2px; right: 3px; font-size: 9px; line-height: 1; }
-.hc-empty { padding: 20px; text-align: center; color: #9ca3af; font-size: 13px; }
 </style>

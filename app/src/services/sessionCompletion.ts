@@ -32,6 +32,7 @@
  */
 
 import { isSnapshotComplete } from '../utils/snapshotSync.js'
+import { isRecord } from '../composables/configShape.js'
 import { itemIdOf } from '../composables/useConfig.js'
 import { utcDateKey } from '../../../shared/dateKey.js'
 
@@ -46,12 +47,32 @@ const MAX_INGREDIENT_LEN    = 200
 const MAX_LINES_PER_REQUEST = 500    // 明細行（inventory）・発注件数の上限
 const MAX_SNAPSHOT_ITEMS    = 2000   // 未入力ぶんを含む表示用 items の上限
 
-/** server の `text(v, MAX_INGREDIENT_LEN)` と同じ正規化 */
-function _withItemIds(inv) {
-  if (!inv || typeof inv !== 'object') return inv
-  return Object.fromEntries(Object.entries(inv).map(([n, e]) => [n, e && typeof e === 'object' ? { ...e, itemId: e.itemId || itemIdOf(n) } : e]))
+/** 発注の記録の1行（呼ぶ側が組み立てた形） */
+export interface OrderLineIn { item?: unknown; qty?: unknown; unit?: unknown; stock?: unknown; lot?: unknown; postStock?: unknown }
+/** 発注の記録（order のみ・完了と同じトランザクションで保存） */
+export interface OrderRecordIn { id?: unknown; date?: unknown; sessionId?: unknown; lines?: unknown }
+
+export interface CompletionArgs {
+  sessionType?: string
+  snapshot?: unknown
+  inventory?: Record<string, unknown> | null
+  prices?: unknown
+  orderCount?: unknown
+  order?: OrderRecordIn | null
 }
-function _normName(v) {
+
+/** 組み立てられた完了要求。組み立てられなければ ok: false と理由 */
+export type CompletionRequest =
+  | { ok: true, type: typeof COMPLETION_STOCK | typeof COMPLETION_ORDER, body: Record<string, unknown>, snapshot: unknown, droppedAuditEntries?: number }
+  | { ok: false, reason: string, limit?: number, item?: string }
+
+/** 明細に品目の変わらない ID を添える（無ければ名前から作る） */
+function _withItemIds(inv: unknown): unknown {
+  if (!isRecord(inv)) return inv
+  return Object.fromEntries(Object.entries(inv).map(([n, e]) => [n, isRecord(e) ? { ...e, itemId: e.itemId || itemIdOf(n) } : e]))
+}
+/** server の `text(v, MAX_INGREDIENT_LEN)` と同じ正規化 */
+function _normName(v: unknown): string {
   if (v == null) return ''
   return String(v).trim().slice(0, MAX_INGREDIENT_LEN)
 }
@@ -73,7 +94,7 @@ function _normName(v) {
  */
 export const MAX_COMPLETION_BYTES = 900_000
 
-function _byteLength(value) {
+function _byteLength(value: unknown): number {
   try { return new TextEncoder().encode(JSON.stringify(value)).length } catch (_) { return 0 }
 }
 
@@ -85,8 +106,9 @@ function _byteLength(value) {
  * 古い方から失われても結果は残る。
  * 1件ずつ測り直すと大きなログで測定回数が跳ねるので、8分の1ずつ落として測り直す。
  */
-export function fitCompletionBody(body, limit = MAX_COMPLETION_BYTES) {
-  const log = body?.snapshot?.auditLog
+export function fitCompletionBody(body: unknown, limit = MAX_COMPLETION_BYTES): number {
+  const snap = isRecord(body) ? body.snapshot : undefined
+  const log = isRecord(snap) ? snap.auditLog : undefined
   if (!Array.isArray(log) || log.length === 0) return 0
   let dropped = 0
   while (log.length > 0 && _byteLength(body) > limit) {
@@ -97,7 +119,7 @@ export function fitCompletionBody(body, limit = MAX_COMPLETION_BYTES) {
   return dropped
 }
 
-function _freeze(value) {
+function _freeze(value: unknown): unknown {
   if (value == null) return value
   try {
     return JSON.parse(JSON.stringify(value))
@@ -106,7 +128,7 @@ function _freeze(value) {
   }
 }
 
-function _isValidDate(v) {
+function _isValidDate(v: unknown): v is string {
   if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return false
   const d = new Date(`${v}T00:00:00Z`)
   return Number.isFinite(d.getTime()) && utcDateKey(d) === v
@@ -116,10 +138,10 @@ function _isValidDate(v) {
  * `inventory` の品目名を server と同じ規則で正規化する。
  * 切り詰め後に衝突すると server 側の明細行が1件減り、snapshot と食い違う。
  */
-function _normalizedInventoryNames(inventory) {
-  const names = new Set()
-  const collided = []
-  for (const raw of Object.keys(inventory ?? {})) {
+function _normalizedInventoryNames(inventory: Record<string, unknown>) {
+  const names = new Set<string>()
+  const collided: string[] = []
+  for (const raw of Object.keys(inventory)) {
     const name = _normName(raw)
     if (!name) continue
     if (names.has(name)) { collided.push(name); continue }
@@ -143,7 +165,7 @@ function _normalizedInventoryNames(inventory) {
  */
 export function buildCompletionRequest({
   sessionType = 'stock', snapshot = null, inventory = {}, prices = {}, orderCount = 0, order = null,
-} = {}) {
+}: CompletionArgs = {}): CompletionRequest {
   if (sessionType === 'order') return _orderRequest(orderCount, order)
   return _stockRequest({ snapshot, inventory, prices })
 }
@@ -151,25 +173,26 @@ export function buildCompletionRequest({
 // ── order ────────────────────────────────────────────────────────────────────
 // 件数と**発注の記録そのもの**を送る。server は完了と同じトランザクションで orders / order_lines を書く
 // （User報告 2026-09-30：入力ごとの保存が届かないまま完了し、完了した発注に記録が無かった）。
-function _orderRequest(orderCount, order) {
+function _orderRequest(orderCount: unknown, order: OrderRecordIn | null): CompletionRequest {
   const n = Number(orderCount)
   if (!Number.isFinite(n) || n < 0 || n > MAX_LINES_PER_REQUEST || !Number.isInteger(n)) {
     return { ok: false, reason: 'invalid_order_count' }
   }
-  const body = { itemCount: n }
+  const body: Record<string, unknown> = { itemCount: n }
   if (order?.id && Array.isArray(order.lines) && order.lines.length > 0) {
     if (order.lines.length > MAX_LINES_PER_REQUEST) return { ok: false, reason: 'too_many_items', limit: MAX_LINES_PER_REQUEST }
     body.order = _freeze({
       id: order.id, date: order.date ?? null, sessionId: order.sessionId ?? null,
-      lines: order.lines.map(l => ({ item: l.item, qty: l.qty, unit: l.unit ?? '', stock: l.stock ?? null, lot: l.lot ?? null, postStock: l.postStock ?? null })),
+      lines: order.lines.map((l: OrderLineIn) => ({ item: l.item, qty: l.qty, unit: l.unit ?? '', stock: l.stock ?? null, lot: l.lot ?? null, postStock: l.postStock ?? null })),
     })
   }
   return { ok: true, type: COMPLETION_ORDER, snapshot: null, body }
 }
 
 // ── stock ────────────────────────────────────────────────────────────────────
-function _stockRequest({ snapshot, inventory, prices }) {
-  const hasInventory = Object.keys(inventory ?? {}).length > 0
+function _stockRequest({ snapshot, inventory, prices }: { snapshot: unknown, inventory: Record<string, unknown> | null, prices: unknown }): CompletionRequest {
+  const inv = inventory ?? {}
+  const hasInventory = Object.keys(inv).length > 0
 
   if (!isSnapshotComplete(snapshot)) {
     // 明細が無い完了は server が `400 empty_inventory` で拒否する。
@@ -188,30 +211,31 @@ function _stockRequest({ snapshot, inventory, prices }) {
 
   // server と同じ上限で手前に落とす。超過分を送っても 413/400 になるだけで、
   // ユーザーには「保存できなかった」しか残らない。
-  if (Object.keys(inventory).length > MAX_LINES_PER_REQUEST) {
+  if (Object.keys(inv).length > MAX_LINES_PER_REQUEST) {
     return { ok: false, reason: 'too_many_items', limit: MAX_LINES_PER_REQUEST }
   }
   if (snapshot.items.length > MAX_SNAPSHOT_ITEMS) {
     return { ok: false, reason: 'snapshot_too_large', limit: MAX_SNAPSHOT_ITEMS }
   }
 
-  const { names, collided } = _normalizedInventoryNames(inventory)
-  if (collided.length > 0) return { ok: false, reason: 'duplicate_item_name', item: collided[0] }
+  const { names, collided } = _normalizedInventoryNames(inv)
+  if (collided[0] !== undefined) return { ok: false, reason: 'duplicate_item_name', item: collided[0] }
 
   // qty を持つ items の集合 == 明細行の集合（server の snapshot_mismatch と同じ判定）
-  const claimed = new Set()
+  const claimed = new Set<string>()
   for (const it of snapshot.items) {
-    const name = _normName(it?.item)
-    if (!name || it?.qty == null) continue      // 未入力は表示用にそのまま残る
+    const row = isRecord(it) ? it : null
+    const name = _normName(row?.item)
+    if (!name || row?.qty == null) continue      // 未入力は表示用にそのまま残る
     if (!names.has(name)) return { ok: false, reason: 'snapshot_mismatch', item: name }
     claimed.add(name)
   }
   if (claimed.size !== names.size) return { ok: false, reason: 'snapshot_mismatch' }
 
   // ここで内容を固定する。以降の入力・訂正はこの要求へ影響しない。
-  const body = {
+  const body: Record<string, unknown> = {
     // 品目の変わらない ID（ITEM-001 I-2）を明細に添える。完了の照合値は名前・数・単位・単価・金額だけで作るので変わらない
-    inventory: _freeze(_withItemIds(inventory)) ?? {},
+    inventory: _freeze(_withItemIds(inv)) ?? {},
     prices:    _freeze(prices ?? {}) ?? {},
     takenAt,
     snapshot:  _freeze(snapshot),
@@ -227,7 +251,7 @@ function _stockRequest({ snapshot, inventory, prices }) {
   return { ok: true, type: COMPLETION_STOCK, snapshot: body.snapshot, body, droppedAuditEntries }
 }
 
-const _MESSAGES = {
+const _MESSAGES: Record<string, string> = {
   no_inventory:             '入力された明細がないため完了できません。1件以上入力してから完了してください',
   snapshot_build_failed:    '棚卸の明細を組み立てられませんでした。入力内容を確認してもう一度お試しください',
   snapshot_without_session: 'セッション情報が見つからないため完了できません。一覧へ戻ってからやり直してください',
@@ -240,6 +264,6 @@ const _MESSAGES = {
 }
 
 /** 組み立てに失敗した理由をユーザーへ説明する文言 */
-export function completionErrorMessage(reason) {
+export function completionErrorMessage(reason: string): string {
   return _MESSAGES[reason] ?? '完了要求を作成できませんでした。入力内容を確認してもう一度お試しください'
 }
