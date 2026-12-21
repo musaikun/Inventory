@@ -55,7 +55,6 @@
   "app/src/components/OrderScheduleModal.vue",
   "app/src/components/OrderSheet.vue",
   "app/src/components/OrderUndecidedSheet.vue",
-  "app/src/components/PasswordReveal.vue",
   "app/src/components/PinChangeSheet.vue",
   "app/src/components/ProgressSheet.vue",
   "app/src/components/RecordRow.vue",
