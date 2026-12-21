@@ -30,7 +30,6 @@
   "app/src/components/StaffPage.vue",
   "app/src/components/StockPage.vue",
   "app/src/components/TaskDetailPage.vue",
-  "app/src/components/TaskMemo.vue",
   "app/src/components/TaskNews.vue",
   "app/src/composables/askConfirm.js",
   "app/src/composables/useEscapeKey.js",

@@ -1,4 +1,4 @@
-<script setup>
+<script setup lang="ts">
 /**
  * やること・イベント1件のメモ（備考）。詳細の画面で見る（User 2026-11-30・2026-12-06）。
  * - 本文は改行どおりに出す。長ければ数行で畳み、押すと全部（アコーディオン・画面を崩さない）
@@ -9,6 +9,7 @@
 import { ref, computed, nextTick, onMounted, watch } from 'vue'
 import { canNoteTask, setTaskNote, TASK_NOTE_MAX, loadNotes, addNote } from '../composables/useTasks.js'
 import LineIcon from './LineIcon.vue'
+import { errorText } from '../utils/errorText.js'
 
 const props = defineProps({
   task: { type: Object, required: true },
@@ -19,14 +20,14 @@ const canWrite = computed(() => canNoteTask(props.task))
 const canAppend = computed(() => props.appends && !props.task.deletedAt && !props.task.kind)
 const editing = ref(false)
 const draft = ref('')
-const ta = ref(null)
+const ta = ref<HTMLTextAreaElement | null>(null)
 const err = ref('')
 // 長いメモは畳む（4行か120文字を超えたら）
 const long = computed(() => note.value.length > 120 || note.value.split('\n').length > 4)
 const openBody = ref(false)
 
-function grow(el) {
-  if (!el) return
+function grow(el: unknown) {
+  if (!(el instanceof HTMLElement)) return
   el.style.height = 'auto'
   el.style.height = `${Math.min(el.scrollHeight + 2, Math.round(window.innerHeight * 0.45))}px`
 }
@@ -45,10 +46,10 @@ function save() {
 }
 
 // ── 追記 ──
-const adds = ref([])
+const adds = ref<{ id?: string, at: string, by?: string, body: string }[]>([])
 const addDraft = ref('')
 const adding = ref(false)
-const addEl = ref(null)
+const addEl = ref<HTMLTextAreaElement | null>(null)
 async function _loadAdds() {
   if (!props.appends) return
   try { adds.value = (await loadNotes(props.task.id)).slice().reverse() } catch (_) { adds.value = [] }
@@ -64,10 +65,10 @@ async function append() {
     if (n) adds.value = [...adds.value, n]
     addDraft.value = ''
     if (addEl.value) addEl.value.style.height = ''
-  } catch (e) { err.value = e?.message || '追記できませんでした' }
+  } catch (e) { err.value = errorText(e, '追記できませんでした') }
   adding.value = false
 }
-const _when = iso => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? '' : `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}` }
+const _when = (iso: string) => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? '' : `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}` }
 </script>
 
 <template>
