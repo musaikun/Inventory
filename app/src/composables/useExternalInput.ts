@@ -4,14 +4,27 @@ import { useInventory } from './useInventory.js'
 import { useSync, broadcastUpdate } from './useSync.js'
 import { deviceName } from './useDeviceId.js'
 import { showBarcode, lastBarcode } from './sessionScreenState.js'
+import { isRecord } from './configShape.js'
+import type { Ref } from 'vue'
 
-export function useExternalInput({ currentView, inputLocked, showToast, markActivity, openConfirm }) {
+type Toast = (msg: string, duration?: number, type?: string) => void
+const _str = (v: unknown): string | null => (typeof v === 'string' && v ? v : null)
+// 入数・前月実績は「無い」（undefined）と「空」（''＝消す）を分けて渡す（setItemExtras が見分ける）
+const _opt = (v: unknown): string | undefined => (typeof v === 'string' ? v : undefined)
+
+export function useExternalInput({ currentView, inputLocked, showToast, markActivity, openConfirm }: {
+  currentView: Ref<string>,
+  inputLocked: Readonly<Ref<boolean>>,
+  showToast: Toast,
+  markActivity: () => void,
+  openConfirm: (ingredient: string, qty: null, unit: unknown, source: string) => void,
+}) {
   const { config, addItem, setItemExtras } = useConfig()
   const { updateQty } = useInventory()
   const { isActive: syncActive } = useSync()
 
   // バーコードスキャン: 品目コードと照合して確認モーダルを開く
-  function onBarcodeScanned(text) {
+  function onBarcodeScanned(text: string): void {
     showBarcode.value = false
     lastBarcode.value = text            // 連続スキャンでカメラに戻った直後の同一商品を無視するため記録
     const item = Object.entries(config.codes ?? {}).find(([, code]) => code === text)?.[0]
@@ -26,7 +39,8 @@ export function useExternalInput({ currentView, inputLocked, showToast, markActi
 
   // 棚卸結果CSVから入力（数量）を復元する。
   // 同名品目があればその数量を復元、無ければ新規追加して数量を入れる（数量のみ・単価は現リスト優先）。
-  function onRestoreInventory(rows) {
+  // 行は SettingsModal から unknown で届く（作るのは utils/resultCsvParser の ResultRow）。名前・単位などは文字だけを使う
+  function onRestoreInventory(rows: unknown): void {
     if (!Array.isArray(rows) || rows.length === 0) return
     if (currentView.value !== 'session') {
       showToast('棚卸セッションを開始してから復元してください', 4000, 'warning')
@@ -36,20 +50,25 @@ export function useExternalInput({ currentView, inputLocked, showToast, markActi
 
     let restored = 0, added = 0
     for (const r of rows) {
-      if (!r?.name || typeof r.qty !== 'number') continue
+      if (!isRecord(r)) continue
+      const name = _str(r['name']), qty = r['qty']
+      if (!name || typeof qty !== 'number') continue
       // 単価は parser（共通の数値契約）が数値か null にして渡す。ここで parseFloat し直すと
       // 前方一致で `12abc` → 12 を作り直してしまうので、値をそのまま使う。
-      const price = typeof r.price === 'number' && r.price > 0 ? r.price : null
-      if (!config.order.includes(r.name)) {
+      const p = r['price']
+      const price = typeof p === 'number' && p > 0 ? p : null
+      if (!config.order.includes(name)) {
         // CSVの情報（単価・ジャンル・単位・コード）をまとめて復元
-        addItem(r.name, price, r.category || null, r.unit || null, r.code || null)
+        addItem(name, price, _str(r['category']), _str(r['unit']), _str(r['code']))
         added++
       }
       // 入数・前月実績も復元
-      if (r.lotSize || r.prevMonth) setItemExtras(r.name, { lotSize: r.lotSize, prevMonth: r.prevMonth })
-      const unit = r.unit || config.units?.[r.name] || ''
-      updateQty(r.name, r.qty, unit, deviceName.value || '名前未設定')
-      if (syncActive.value) broadcastUpdate(r.name, r.qty, unit, deviceName.value || '名前未設定')
+      const lotSize = _opt(r['lotSize']), prevMonth = _opt(r['prevMonth'])
+      if (lotSize || prevMonth) setItemExtras(name, { lotSize, prevMonth })
+      const known = config.units?.[name]
+      const unit = _str(r['unit']) || (typeof known === 'string' ? known : '')
+      updateQty(name, qty, unit, deviceName.value || '名前未設定')
+      if (syncActive.value) broadcastUpdate(name, qty, unit, deviceName.value || '名前未設定')
       restored++
     }
     if (restored) markActivity()
