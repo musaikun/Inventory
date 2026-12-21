@@ -3,15 +3,15 @@
  * ホーム・ランディングへ戻るときは動かさない（下にあったものが見えるだけ）。
  * 返す ref が true の 0.4 秒のあいだ、App は #app に pt-view-in を付ける。
  */
-import { ref, watch } from 'vue'
+import { ref, watch, type Ref } from 'vue'
 
 // 深さが増える（奥へ進む）ときだけ。戻る（浅くなる）ときは動かさない
-const _VIEW_DEPTH = { landing: 0, auth: 1, 'staff-join': 1, 'delete-account': 1, 'ai-connect': 1, sessions: 1, history: 2, session: 2, 'guest-result': 2, 'session-detail': 3 }
+const _VIEW_DEPTH: Readonly<Record<string, number>> = { landing: 0, auth: 1, 'staff-join': 1, 'delete-account': 1, 'ai-connect': 1, sessions: 1, history: 2, session: 2, 'guest-result': 2, 'session-detail': 3 }
 
-/** @param {import('vue').Ref<string>} currentView App の今の画面 */
-export function useViewIn(currentView) {
+/** @param currentView App の今の画面 */
+export function useViewIn(currentView: Ref<string>): Ref<boolean> {
   const viewIn = ref(false)
-  let _viewInT = null
+  let _viewInT: ReturnType<typeof setTimeout> | undefined
   watch(currentView, (to, from) => {
     if (!from || (_VIEW_DEPTH[to] ?? 2) <= (_VIEW_DEPTH[from] ?? 2)) return
     viewIn.value = true

@@ -19,7 +19,7 @@ const read = rel => readFileSync(fileURLToPath(new URL(rel, import.meta.url)), '
 // touch-action はヒットした要素と祖先の指定を合わせて効くので、
 // スワイプを受け取る要素そのものでも、その内側のパネルでもよい。
 const SURFACES = [
-  ['./AxisAssignFocus.vue',   '.af-list'],        // 品目行の左スワイプ（非表示）
+  ['./AxisItemPool.vue',      '.af-list'],        // 品目行の左スワイプ（非表示）。振り分けの画面の品目の一覧
   ['./HistoryCalendar.vue',   '.hc-cal'],         // カレンダーの月送り
   ['./SessionDetailPage.vue', '.tab-panel'],      // セッション詳細のタブ送り
   ['./GuestResultView.vue',   '.guest-body'],     // 共有結果（閲覧用）のタブ送り

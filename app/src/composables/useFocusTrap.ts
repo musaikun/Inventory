@@ -1,4 +1,4 @@
-import { onMounted, onUnmounted } from 'vue'
+import { onMounted, onUnmounted, type Ref } from 'vue'
 
 /**
  * モーダル内へキーボードフォーカスを閉じ込め、閉じたときに開く前の要素へ戻す。
@@ -11,8 +11,7 @@ import { onMounted, onUnmounted } from 'vue'
  * 要素そのものを差し替えるため、DOM にある＝操作できる要素、として扱ってよい。
  * （jsdom では offsetParent が常に null になるため、可視性で絞るとテストで破綻する。）
  *
- * @param {import('vue').Ref<HTMLElement|null>} containerRef トラップ対象のコンテナ
- * @returns {{ focusFirst: () => void }} 局面切り替え時にフォーカスを先頭へ移すための関数
+ * containerRef はトラップ対象のコンテナ。返す focusFirst は局面切り替え時にフォーカスを先頭へ移すための関数
  */
 const FOCUSABLE_SELECTOR = [
   'a[href]',
@@ -23,25 +22,25 @@ const FOCUSABLE_SELECTOR = [
   '[tabindex]:not([tabindex="-1"])',
 ].join(',')
 
-export function useFocusTrap(containerRef) {
-  let restoreTo = null
+export function useFocusTrap(containerRef: Readonly<Ref<HTMLElement | null>>): { focusFirst: () => void } {
+  let restoreTo: Element | null = null
 
-  const items = () => {
+  const items = (): HTMLElement[] => {
     const root = containerRef.value
-    return root ? Array.from(root.querySelectorAll(FOCUSABLE_SELECTOR)) : []
+    return root ? Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)) : []
   }
 
   /**
    * 局面が変わったときに呼ぶ。操作対象が無い局面（処理中など）では
    * コンテナ自身へフォーカスを移し、トラップの外へ出さない。
    */
-  function focusFirst() {
+  function focusFirst(): void {
     const list = items()
-    if (list.length) list[0].focus()
+    if (list[0]) list[0].focus()
     else containerRef.value?.focus()
   }
 
-  function onKeydown(e) {
+  function onKeydown(e: KeyboardEvent): void {
     if (e.key !== 'Tab') return
     const root = containerRef.value
     if (!root) return
@@ -51,6 +50,7 @@ export function useFocusTrap(containerRef) {
 
     const first  = list[0]
     const last   = list[list.length - 1]
+    if (!first || !last) return
     const active = document.activeElement
 
     // 何らかの理由で外へ出ていたら引き戻す
@@ -69,7 +69,7 @@ export function useFocusTrap(containerRef) {
   onUnmounted(() => {
     document.removeEventListener('keydown', onKeydown, true)
     // 閉じた後は開く前の要素へ戻す。削除完了などで元の要素が DOM から消えている場合は何もしない
-    if (restoreTo && document.contains(restoreTo) && typeof restoreTo.focus === 'function') {
+    if (restoreTo instanceof HTMLElement && document.contains(restoreTo)) {
       restoreTo.focus()
     }
   })

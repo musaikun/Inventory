@@ -44,12 +44,12 @@ describe('useExternalInput', () => {
     m.active = true
     api.onRestoreInventory([
       { name: 'トマト', qty: 3 },
-      { name: 'なす', qty: 2, price: 50, unit: '本', lotSize: 5 },
+      { name: 'なす', qty: 2, price: 50, unit: '本', lotSize: '5' },
       { name: '', qty: 1 }, { name: 'x', qty: '1' },
     ])
     expect(m.calls).toEqual([
       ['qty', 'トマト', 3, '個', '自分'], ['broadcast', 'トマト', 3, '個', '自分'],
-      ['add', 'なす', 50, null, '本', null], ['extras', 'なす', { lotSize: 5, prevMonth: undefined }],
+      ['add', 'なす', 50, null, '本', null], ['extras', 'なす', { lotSize: '5', prevMonth: undefined }],
       ['qty', 'なす', 2, '本', '自分'], ['broadcast', 'なす', 2, '本', '自分'],
     ])
     expect(d.markActivity).toHaveBeenCalled()

@@ -9,9 +9,9 @@ export function useToast() {
   const toastMsg  = ref('')
   const toastType = ref('default')
   const toastShow = ref(false)
-  let   toastTimer = null
+  let   toastTimer: ReturnType<typeof setTimeout> | undefined
 
-  function showToast(msg, duration = 2600, type = 'default') {
+  function showToast(msg: string, duration = 2600, type = 'default'): void {
     clearTimeout(toastTimer)
     toastMsg.value  = msg
     toastType.value = type

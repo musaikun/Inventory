@@ -7,14 +7,16 @@
  * 入出庫の画面はやめた（在庫の画面でそのまま入出庫・D-050）
  */
 
-export const PAGE_VIEWS = ['history']
+import type { Ref } from 'vue'
 
-/** @param {import('vue').Ref<string>} currentView App の今の画面 */
-export function usePageReturn(currentView) {
-  const pageReturn = { master: 'sessions', history: 'sessions' }   // 描画には使わないので素のオブジェクト
+export const PAGE_VIEWS: readonly string[] = ['history']
+
+/** @param currentView App の今の画面 */
+export function usePageReturn(currentView: Ref<string>) {
+  const pageReturn: Record<string, string> = { master: 'sessions', history: 'sessions' }   // 描画には使わないので素のオブジェクト
 
   /** 開く前に、今の画面を戻り先として覚える */
-  function rememberFrom(view) {
+  function rememberFrom(view: string): void {
     const from = currentView.value
     if (from === view) return
     pageReturn[view] = (from === 'sessions' || PAGE_VIEWS.includes(from)) ? from : 'sessions'
@@ -22,10 +24,10 @@ export function usePageReturn(currentView) {
 
   // 戻り先を1つ取り出す。取り出したら既定（ホーム）へ戻し、
   // 独立ページ同士を行き来したあとの戻るが2画面を往復し続けないようにする。
-  function take() {
+  function take(): string {
     const view = currentView.value
     if (!PAGE_VIEWS.includes(view)) return 'sessions'
-    const to = pageReturn[view]
+    const to = pageReturn[view] ?? 'sessions'
     pageReturn[view] = 'sessions'
     return to
   }

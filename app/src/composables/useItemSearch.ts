@@ -4,14 +4,19 @@
  * 無ければその場で登録（openItemForm）へ進む。声の入力（タップ・トゥ・トーク）と文字の検索欄の出入りも持つ。
  * 状態の持ち主は App（検索欄の文字・候補・品目の登録の画面）。ここは受け取って動かすだけ。
  */
-import { ref, watch } from 'vue'
+import { ref, watch, type Ref } from 'vue'
+import type { useConfig } from './useConfig.js'
+import type { CandidateState, ItemFormState, GuestItemRequest } from './sessionScreenState.js'
+import { isRecord } from './configShape.js'
 import { useVoice, parseText } from './useVoice.js'
 import { findCandidates as matcherFind } from '../utils/itemMatcher.js'
 import { track } from '../utils/analytics.js'
 import { canAddItem, FREE_ITEM_LIMIT } from '../utils/planLimits.js'
 
 // ── Dictionary matching（実体は utils/itemMatcher.js・テスト付き）──────────────
-function _findCandidates(name, config, dictionary, masterDict) {
+type Config = ReturnType<typeof useConfig>['config']
+
+function _findCandidates(name: string, config: Config, dictionary: Readonly<Ref<unknown>>, masterDict: unknown): string[] {
   return matcherFind(name, {
     dictionary: dictionary.value,
     order:      config.order,
@@ -21,23 +26,38 @@ function _findCandidates(name, config, dictionary, masterDict) {
 }
 
 // 商品コードの完全一致（無ければ null）
-function _itemByCode(codes, raw) {
+function _itemByCode(codes: unknown, raw: string): string | null {
   const rawTrimmed = raw.trim()
-  if (!rawTrimmed || !codes) return null
+  if (!rawTrimmed || !isRecord(codes)) return null
   for (const [item, code] of Object.entries(codes)) {
-    if (code && code.trim() === rawTrimmed) return item
+    if (typeof code === 'string' && code.trim() === rawTrimmed) return item
   }
   return null
 }
 
-const _key = x => String(x ?? '').replace(/[０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0)).replace(/\s+/g, '').toLowerCase()
+const _key = (x: unknown): string => String(x ?? '').replace(/[０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0)).replace(/\s+/g, '').toLowerCase()
 
 export function useItemSearch({
   config, dictionary, masterDict, candidateState, searchText, searchStatus, searchInputRef,
   syncActive, syncIsHost, pendingGuestRequest, openConfirm, openUpgrade, showToast, openItemForm,
+}: {
+  config: Config,
+  dictionary: Readonly<Ref<unknown>>,
+  masterDict: unknown,
+  candidateState: Ref<CandidateState | null>,
+  searchText: Ref<string>,
+  searchStatus: Ref<string>,
+  searchInputRef: Ref<unknown>,
+  syncActive: Readonly<Ref<boolean>>,
+  syncIsHost: Readonly<Ref<boolean>>,
+  pendingGuestRequest: Ref<GuestItemRequest | null>,
+  openConfirm: (ingredient: string, qty: unknown, unit: unknown, source: string) => void,
+  openUpgrade: (reason: string) => void,
+  showToast: (msg: string, duration?: number, type?: string) => void,
+  openItemForm: (form: ItemFormState) => void,
 }) {
   // ── 検索共通処理（音声・テキスト兼用）────────────────────────────────────────
-  function runSearch(raw, { typed = false } = {}) {
+  function runSearch(raw: string, { typed = false }: { typed?: boolean } = {}): void {
     const { name, qty, unit } = parseText(raw, { typed })
 
     // 商品コード完全一致: parseText は数字を qty に抜き取るため
@@ -60,7 +80,7 @@ export function useItemSearch({
 
   // 積み上げ登録: 新しい品目名を登録し、そのまま数量・単位モーダルへ。
   // 既存ならそのまま数量モーダル。ゲストはホスト承認、Free 上限も考慮。
-  function _walkRegister(name, qty = null, unit = '') {
+  function _walkRegister(name: string | null | undefined, qty: number | null = null, unit = ''): void {
     const n = (name ?? '').trim()
     if (!n) return
 
@@ -86,7 +106,7 @@ export function useItemSearch({
   // ── Voice（連続入力がデフォルト動作）─────────────────────────────────────────
   const continuousMode = ref(false)
 
-  function onVoiceResult(raw) {
+  function onVoiceResult(raw: string): void {
     searchText.value   = raw
     searchStatus.value = ''
     track('voice_used')
@@ -106,19 +126,19 @@ export function useItemSearch({
    *  - 認識中  → 即停止
    *  - 停止中  → 1回だけ認識開始（約2秒で自動終了。常時オンにはしない）
    */
-  function onVoiceButtonTap() {
+  function onVoiceButtonTap(): void {
     if (isListening.value) stopVoice()
     else startVoice()
   }
 
   /** バナーの停止ボタン用（どの状態でも即停止） */
-  function onForceStop() {
+  function onForceStop(): void {
     continuousMode.value = false
     stopVoice()
   }
 
   /** 確定 or キャンセル後に自動で次の音声認識を開始 */
-  function _restartIfContinuous() {
+  function _restartIfContinuous(): void {
     if (!continuousMode.value) return
     setTimeout(() => {
       if (continuousMode.value && !isListening.value) startVoice()
@@ -126,7 +146,7 @@ export function useItemSearch({
   }
 
   // ── テキスト検索 ───────────────────────────────────────────────────────────────
-  function onSearchFocus() {
+  function onSearchFocus(): void {
     searchStatus.value = ''
     // 「話してください…」が残っている場合はフォーカス時に消す
     if (searchText.value === '話してください…') searchText.value = ''
@@ -134,9 +154,11 @@ export function useItemSearch({
     if (isListening.value) stopVoice()
   }
 
-  function onTextSearch() {
+  function onTextSearch(): void {
     // 検索キーを押したらスマホのキーボードを畳む（見つからなければ登録の画面が出る・User 2026-12-06）
-    searchInputRef.value?.blur?.()
+    const el = searchInputRef.value
+    const blur = isRecord(el) ? el['blur'] : undefined
+    if (typeof blur === 'function') blur.call(el)
     const raw = searchText.value.trim()
     if (!raw) return
     searchStatus.value = ''
