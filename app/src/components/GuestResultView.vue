@@ -1,4 +1,4 @@
-<script setup>
+<script setup lang="ts">
 import LineIcon from './LineIcon.vue'
 import { ref, reactive, computed, watch } from 'vue'
 import InventoryTable from './InventoryTable.vue'
@@ -63,9 +63,9 @@ const participants = computed(() => props.result?.participants ?? [])
 const hasParticipants = computed(() => participants.value.length > 0)
 // 参加者ごとの開閉。**既定は閉じた状態**（まず「誰が何品目」を並べ、開いた人の品目だけを読む）。
 // 以前は全員ぶんを開いたまま並べ、枠が縦に縮められて品目が途中で切れ、送って見られなかった（User報告 2026-09-30）。
-const openParticipants = reactive({})
-const isParticipantOpen = (name) => !!openParticipants[name]
-function toggleParticipant(name) {
+const openParticipants = reactive<Record<string, boolean>>({})
+const isParticipantOpen = (name: string) => !!openParticipants[name]
+function toggleParticipant(name: string) {
   if (openParticipants[name]) delete openParticipants[name]
   else openParticipants[name] = true
 }
@@ -80,7 +80,7 @@ const tabs = computed(() => [
   ...(hasAuditLog.value ? ['history'] : []),
 ])
 const slideDir = ref('')   // 'l' = 右のタブへ ／ 'r' = 左のタブへ（移った面の入り方）
-function goTab(step) {
+function goTab(step: number) {
   const list = tabs.value
   const next = list[list.indexOf(activeTab.value) + step]
   if (!next) return
@@ -89,7 +89,7 @@ function goTab(step) {
   activeTab.value = next
 }
 // 移った面にだけ付ける（v-show で出た瞬間にアニメーションが走る）
-const slideClass = name => (activeTab.value === name && slideDir.value ? `slide-${slideDir.value}` : '')
+const slideClass = (name: string) => (activeTab.value === name && slideDir.value ? `slide-${slideDir.value}` : '')
 // タブを押して移ったときは滑らせない
 let _swiping = false
 watch(activeTab, () => { if (!_swiping) slideDir.value = ''; _swiping = false })
@@ -181,7 +181,7 @@ const fmtDate = fmtSnapshotDate
             <button
               class="participant-header"
               type="button"
-              :aria-expanded="String(isParticipantOpen(p.name))"
+              :aria-expanded="isParticipantOpen(p.name) ? 'true' : 'false'"
               @click="toggleParticipant(p.name)"
             >
               <span class="participant-arrow">{{ isParticipantOpen(p.name) ? '▼' : '▶' }}</span>
