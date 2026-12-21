@@ -7,8 +7,10 @@ import { localDateKey } from '../utils/localDate.js'
 import { planAutoTasks, autoPrefix } from '../services/autoTasks.js'
 import { autoTasksOf, addAutoTask, patchAutoTask, completeAutoTask } from './useTasks.js'
 
-/** @param {{ hasItems: boolean, places: number, missing: number, staleStock?: object|null, staleOrder?: object|null }} st */
-export function syncAutoTasks(st) {
+/** 決め方（planAutoTasks）へ渡す今の様子。店・日付・印はここで足す */
+export type AutoTaskState = Omit<Parameters<typeof planAutoTasks>[0], 'code' | 'today' | 'stamp'>
+
+export function syncAutoTasks(st: AutoTaskState) {
   const code = shopCode.value
   if (!code || !isAuthenticated.value || !isAdmin.value) return []
   const today = localDateKey()
