@@ -1,4 +1,4 @@
-<script setup>
+<script setup lang="ts">
 /**
  * やること・チェック表を別の日にコピーする（User決定 2026-11-05・モック docs/mocks/task-create.html 2-2）。
  * 日は何日でも選べる（押すたびに選ぶ・外す）。今日より前は選べない。元の日は枠。中身（項目・時刻・担当）はそのまま、担当だけ替えられる。
@@ -21,15 +21,15 @@ const props = defineProps({
 const emit = defineEmits(['close', 'copy'])
 const WEEK = ['日', '月', '火', '水', '木', '金', '土']
 const today = localDateKey()
-const _m = d => { const [y, m] = d.split('-').map(Number); return { y, m } }
+const _m = (d: string) => { const [y = 0, m = 1] = d.split('-').map(Number); return { y, m } }
 const month = ref(_m(props.source && props.source > today ? props.source : today))
 // 左右に払っても月が変わる（User決定 2026-11-07）
 const swipe = useHorizontalSwipe({ onLeft: () => step(1), onRight: () => step(-1), threshold: 40 })
-function step(d) { let { y, m } = month.value; m += d; if (m < 1) { m = 12; y-- } else if (m > 12) { m = 1; y++ } month.value = { y, m } }
+function step(d: number) { let { y, m } = month.value; m += d; if (m < 1) { m = 12; y-- } else if (m > 12) { m = 1; y++ } month.value = { y, m } }
 const cells = computed(() => {
   const { y, m } = month.value
   const first = new Date(y, m - 1, 1).getDay(), days = new Date(y, m, 0).getDate()
-  const out = []
+  const out: { key: string, blank?: boolean, d?: number, past?: boolean, src?: boolean }[] = []
   for (let i = 0; i < first; i++) out.push({ blank: true, key: `b${i}` })
   for (let d = 1; d <= days; d++) {
     const key = `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`
@@ -37,15 +37,15 @@ const cells = computed(() => {
   }
   return out
 })
-const picked = ref([])
-function toggle(c) {
+const picked = ref<string[]>([])
+function toggle(c: { key: string, blank?: boolean, past?: boolean }) {
   if (c.blank || c.past) return
   picked.value = picked.value.includes(c.key) ? picked.value.filter(x => x !== c.key) : [...picked.value, c.key].sort()
 }
 const people = computed(() => staffNames.value)
 const hasStaff = computed(() => people.value.some(p => !p.owner))
 const whoSel = ref(props.who)
-const md = k => { const [, m, d] = k.split('-').map(Number); return `${m}/${d}` }
+const md = (k: string) => { const [, m, d] = k.split('-').map(Number); return `${m}/${d}` }
 const label = computed(() => (picked.value.length ? `${picked.value.length}日にコピー（${picked.value.slice(0, 4).map(md).join('・')}${picked.value.length > 4 ? '…' : ''}）` : '日を選んでください'))
 function copy() {
   if (!picked.value.length) return

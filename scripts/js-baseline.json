@@ -4,7 +4,6 @@
   "app/src/components/ChecklistTemplatesPage.vue",
   "app/src/components/ChecklistsPage.vue",
   "app/src/components/ConfirmSheet.vue",
-  "app/src/components/CopyDatesSheet.vue",
   "app/src/components/DataPort.vue",
   "app/src/components/DayTimeline.vue",
   "app/src/components/DoneHistory.vue",
