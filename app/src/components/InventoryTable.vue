@@ -16,6 +16,8 @@ import BulkPickSheet from './BulkPickSheet.vue'
 import TableItemRow from './TableItemRow.vue'
 import GroupBand from './GroupBand.vue'
 import TableToolbar from './TableToolbar.vue'
+import TableHead from './TableHead.vue'
+import TableProgress from './TableProgress.vue'
 import { itemImageUrl } from '../services/itemImages.js'
 import ItemImageViewer from './ItemImageViewer.vue'
 import SwipeDemo from './SwipeDemo.vue'
@@ -224,22 +226,14 @@ const swipeLabel = computed(() => {
     :role="maxed ? 'dialog' : undefined" :aria-label="maxed ? '品目の表（最大化）' : undefined"
     @keydown="onMaxKey"
   >
-    <!-- ヘッダー行（連続入力も進捗も出さない画面＝ホームの在庫では行ごと出さない） -->
-    <div v-if="!hideHeader" class="section-header">
-      <!-- 連続入力は常にON（User決定 2026-10-17・トグルは外した） -->
-      <div></div>
-      <div class="header-right">
-        <!-- 進捗。入力画面以外（在庫の閲覧など）は親が差し替える -->
-        <slot name="progress" :filled="scopedFilled" :total="scopedTotal">
-          <button v-if="!preview && progressTappable" type="button" class="progress progress-tap" title="自分の変更履歴を見る" @click="emit('progress-tap')">
-            <strong>{{ scopedFilled }}</strong> / {{ scopedTotal }} 件{{ orderMode ? '確認済み' : '入力済み' }}<span class="progress-more" aria-hidden="true">›</span>
-          </button>
-          <span v-else-if="!preview" class="progress">
-            <strong>{{ scopedFilled }}</strong> / {{ scopedTotal }} 件{{ orderMode ? '確認済み' : '入力済み' }}
-          </span>
-        </slot>
-      </div>
-    </div>
+    <!-- ヘッダー行（連続入力も進捗も出さない画面＝ホームの在庫では行ごと出さない・TableProgress.vue）。
+         進捗は、入力画面以外（在庫の閲覧など）は親が progress のスロットで差し替える -->
+    <TableProgress
+      v-if="!hideHeader" :filled="scopedFilled" :total="scopedTotal" :preview="preview" :tappable="progressTappable" :order-mode="orderMode"
+      @tap="emit('progress-tap')"
+    >
+      <template v-if="$slots.progress" #default><slot name="progress" :filled="scopedFilled" :total="scopedTotal" /></template>
+    </TableProgress>
 
     <!-- 並べ替え / フィルター ツールバー（TableToolbar.vue） -->
     <TableToolbar
@@ -266,41 +260,13 @@ const swipeLabel = computed(() => {
       </div>
     </div>
     <table :class="['inv-table', { 'swipe-rows': swipeEnabled() }]">
-      <thead>
-        <!-- グループ表示のときは、この行をタップで全グループを開閉する。
-             記号はグループ行と同じ ▶/▼ で、開いているかどうかも兼ねて示す。
-             列は分けたまま（数量・金額の見出しを元の位置に残す）。
-             キーボード・読み上げは「品目」のボタンが受ける（行を button にすると中の拡大ボタンと入れ子になる → axe） -->
-        <tr
-          :class="{ 'thead-toggle': _isGroupedMode }"
-          @click="_isGroupedMode && toggleAllGroups()"
-        >
-          <th v-if="hasImages" class="th-avatar" aria-label="写真"></th>
-          <th v-if="hasCodes" class="th-code">商品コード</th>
-          <th class="th-name">
-            <span class="th-name-in">
-              <button
-                v-if="_isGroupedMode" type="button" class="th-toggle"
-                :aria-expanded="hasAllExpanded"
-                :aria-label="`品目をすべて${hasAllExpanded ? '閉じる' : '開く'}`"
-              ><span class="th-arrow" aria-hidden="true">{{ hasAllExpanded ? '▼' : '▶' }}</span>品目</button>
-              <span v-else>品目</span>
-              <button
-                v-if="!preview" type="button" class="th-max"
-                :aria-label="maxed ? '表を元の大きさに戻す' : '表を画面いっぱいに広げる'"
-                :title="maxed ? '元の大きさに戻す' : '画面いっぱいに広げる'"
-                @click.stop="maxed = !maxed" @keydown.enter.stop @keydown.space.stop
-              >
-                <svg v-if="!maxed" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg>
-                <svg v-else width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7"/></svg>
-              </button>
-            </span>
-          </th>
-          <th class="th-qty" :class="{ 'th-qty-order': orderMode }">{{
-            preview ? ($slots.qty ? '設定' : '分け先') : '数量' }}</th>
-          <th v-if="showAmount" class="th-amount">金額</th>
-        </tr>
-      </thead>
+      <!-- 見出し行（TableHead.vue）。グループ表示のときは行を押すと全グループを開閉する -->
+      <TableHead
+        :grouped="_isGroupedMode" :all-expanded="hasAllExpanded" :maxed="maxed"
+        :has-images="hasImages" :has-codes="hasCodes" :preview="preview" :order-mode="orderMode" :show-amount="showAmount"
+        :qty-label="preview ? ($slots.qty ? '設定' : '分け先') : '数量'"
+        @toggle-all="toggleAllGroups()" @toggle-max="maxed = !maxed"
+      />
       <tbody>
         <template v-for="(row, rowIdx) in rows" :key="row.type === 'group-header' ? `__g__${row.label}` : `${rowIdx}_${row.item}`">
 
@@ -384,8 +350,6 @@ const swipeLabel = computed(() => {
 <style scoped>
 /* 表は横いっぱいに（棚卸・発注・ホームで同じ・User 2026-10-01）。左右の余白は 6px だけ */
 .inventory-section { padding: 0 6px; overflow-x: clip; }
-.progress-tap { border: none; background: none; font: inherit; color: inherit; cursor: pointer; padding: 4px 2px; }
-.progress-more { margin-left: 4px; color: var(--primary); font-weight: 800; }
 /* 親の高さいっぱい：表の見出し行だけを上に残し、行は枠の中でスクロール */
 .inventory-section.fill { flex: 1; min-height: 240px; display: flex; flex-direction: column; }
 .inventory-section.fill .inv-scroll {
@@ -395,7 +359,7 @@ const swipeLabel = computed(() => {
   border-radius: 14px; background: var(--surface); box-shadow: var(--shadow); margin-bottom: 8px;
 }
 .inventory-section.fill .inv-table { overflow: visible; overflow-x: clip; box-shadow: none; border-radius: 0; }
-.inventory-section.fill .inv-table thead th { position: sticky; top: 0; z-index: 2; background: var(--primary-deep); }
+.inventory-section.fill .inv-table :deep(thead th) { position: sticky; top: 0; z-index: 2; background: var(--primary-deep); }
 .inventory-section.inv-preview { padding: 0; }
 /* 開いているジャンルの帯を見出しの下に固定（高さ0の箱を貼り付け、帯はその上に重ねる＝行を押し下げない） */
 /* 帯の高さぶんの窓を貼り付け、行の上に重ねる（下の負の余白で行を押し下げない）。
@@ -413,38 +377,6 @@ const swipeLabel = computed(() => {
   padding: calc(6px + env(safe-area-inset-top, 0px)) 6px calc(6px + env(safe-area-inset-bottom, 0px));
 }
 .inventory-section.maxed .inv-scroll { margin-bottom: 0; }
-.th-name-in { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
-.th-max {
-  flex: none; display: inline-flex; align-items: center; justify-content: center;
-  width: 28px; height: 24px; margin: -4px -2px -4px 0; border: none; border-radius: 6px;
-  background: rgba(255, 255, 255, .16); color: inherit; cursor: pointer;
-}
-.th-max:active { background: rgba(255, 255, 255, .3); }
-.th-max:focus-visible { outline: 2px solid #fff; outline-offset: 1px; }
-
-/* ── セクションヘッダー ── */
-.section-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 14px 4px 10px;
-}
-
-.header-right {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
-.progress {
-  font-size: 12px;
-  color: var(--text-muted);
-}
-
-.progress strong {
-  color: var(--primary);
-  font-weight: 700;
-}
 
 /* ── テーブル ── */
 .inv-table {
@@ -455,30 +387,6 @@ const swipeLabel = computed(() => {
   overflow: hidden;
   box-shadow: var(--shadow);
 }
-
-.inv-table thead tr {
-  background: var(--primary-deep);
-  color: white;
-}
-
-.inv-table th {
-  padding: 11px 14px;
-  text-align: left;
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-}
-
-/* グループ表示のヘッダーは全開閉ボタンを兼ねる。行そのものが操作対象と分かるようにする */
-.inv-table thead tr.thead-toggle { cursor: pointer; user-select: none; }
-.inv-table thead tr.thead-toggle:hover { background: var(--primary); }
-.th-toggle { background: none; border: 0; padding: 0; margin: 0; color: inherit; font: inherit; cursor: pointer; }
-.th-toggle:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
-.th-arrow { display: inline-block; width: 14px; font-size: 10px; }
-
-.th-code   { width: 76px; white-space: nowrap; }
-.th-qty    { text-align: center; width: 86px; }
-.th-amount { text-align: right;  width: 76px; padding-right: 12px; }
 
 .inv-table tbody tr {
   border-bottom: 1px solid var(--border);
@@ -528,11 +436,8 @@ const swipeLabel = computed(() => {
 .item-row.highlight          { background: #fff7ed; }
 .item-row.conflict           { background: #fef2f2 !important; cursor: default; }
 
-/* ── 商品コードセル ── */
-.th-avatar { width: 44px; padding: 0; }
-
 /* ── preview: 数量欄に振り分け先グループを表示 ── */
-.inv-preview .th-qty { width: 168px; text-align: left; padding-left: 10px; }
+.inv-preview :deep(.th-qty) { width: 168px; text-align: left; padding-left: 10px; }
 
 .empty-row { background: white !important; }
 
@@ -563,5 +468,4 @@ const swipeLabel = computed(() => {
   color: var(--success);
   text-align: right;
 }
-.th-qty-order { width: 130px; }
 </style>
