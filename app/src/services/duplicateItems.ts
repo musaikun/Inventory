@@ -5,6 +5,12 @@
 import { normalize } from '../utils/itemMatcher.js'
 
 const RANK = { code: 0, name: 1, like: 2 }
+export type DuplicateWhy = keyof typeof RANK
+export interface DuplicatePair { a: string, b: string, why: DuplicateWhy, code?: string }
+export interface DuplicateInput {
+  order?: readonly unknown[], units?: Record<string, unknown>, codes?: Record<string, unknown>,
+  hidden?: readonly string[], notDuplicates?: readonly string[], idOf: (name: string) => string,
+}
 
 /**
  * @param {object} p
@@ -16,17 +22,18 @@ const RANK = { code: 0, name: 1, like: 2 }
  * @param {(name:string) => string} p.idOf 品目名 → ID
  * @returns {{ a: string, b: string, why: 'code'|'name'|'like', code?: string }[]}
  */
-export function findDuplicatePairs({ order = [], units = {}, codes = {}, hidden = [], notDuplicates = [], idOf }) {
+export function findDuplicatePairs({ order = [], units = {}, codes = {}, hidden = [], notDuplicates = [], idOf }: DuplicateInput): DuplicatePair[] {
   const skip = new Set(notDuplicates)
   const hide = new Set(hidden)
-  const items = order.filter(n => typeof n === 'string' && n && !hide.has(n))
+  const items = order.filter((n): n is string => typeof n === 'string' && n !== '' && !hide.has(n))
     .map(n => ({ n, k: normalize(n), u: String(units[n] ?? '').trim(), c: String(codes[n] ?? '').trim() }))
-  const out = []
+  const out: DuplicatePair[] = []
   for (let i = 0; i < items.length; i++) {
     for (let j = i + 1; j < items.length; j++) {
       const x = items[i], y = items[j]
+      if (!x || !y) continue   // 範囲の中なので無いことはない（型のため）
       const unitOk = !x.u || !y.u || x.u === y.u
-      let why = null
+      let why: DuplicateWhy | null = null
       if (x.c && x.c === y.c) why = 'code'
       else if (x.k === y.k && unitOk) why = 'name'
       else if (unitOk && Math.min(x.k.length, y.k.length) >= 2 && (x.k.includes(y.k) || y.k.includes(x.k))) why = 'like'
