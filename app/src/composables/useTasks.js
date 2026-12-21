@@ -25,9 +25,12 @@ import { playDone } from './useDoneFx.js'
 import { loadTasksFromD1, saveTaskToD1, markTaskInD1, loadTaskNotesFromD1, addTaskNoteToD1, setTaskResultHook } from './useStore.js'
 import { ownPushEndpoint } from './usePush.js'
 import { AUTO_BY } from '../services/autoTasks.js'
+import { TASK_TEXT_MAX, TASK_NOTE_MAX, EVENT_CATEGORIES, isEvent, TASK_CATEGORIES, TASK_ASSIGNS, PROGRESS, DATE_RE as _DATE_RE, dateOk as _dateOk,
+  TIME_RE, timeOrNull as _time, byTime as _byTime, assignFields as _assignFields, cleanSteps as _cleanSteps, newStepId, idleDays,
+  buildTask, SERVER_KEYS as _SERVER_KEYS, takeRemote } from '../services/taskFields'
 
-export const TASK_TEXT_MAX = 200
-export const TASK_NOTE_MAX = 500
+// 1件の形と整え方（文面・担当・時刻・手順・進行中など）は services/taskFields.ts
+export { TASK_TEXT_MAX, TASK_NOTE_MAX, EVENT_CATEGORIES, isEvent, TASK_CATEGORIES, TASK_ASSIGNS, PROGRESS, TIME_RE, newStepId, idleDays }
 
 const _data = reactive({ list: [] })
 const _seenAt = ref('')
@@ -59,20 +62,11 @@ export function resetLocalData() {
 function _uid() { return 't_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8) }
 const _now = () => serverIso()
 const _alive = t => !t.deletedAt
-/** イベント（やることではない出来事。済みの印は付けず、数にも入れない・過去の日にも入れられる・User決定 2026-11-11） */
-export const EVENT_CATEGORIES = ['event']
-export const isEvent = t => EVENT_CATEGORIES.includes(t?.category)
 const _todo = t => _alive(t) && !isEvent(t)
-const _DATE_RE = /^\d{4}-\d{2}-\d{2}$/
-const _dateOk = d => d === '' || _DATE_RE.test(d)
-
 async function _send(task) {
   const pushEndpoint = await ownPushEndpoint()
   return saveTaskToD1(pushEndpoint ? { ...task, pushEndpoint } : task)
 }
-
-const _byTime = (a, b) =>
-  (a.dueTime ? 0 : 1) - (b.dueTime ? 0 : 1) || (a.dueTime || '').localeCompare(b.dueTime || '') || (a.createdAt || '').localeCompare(b.createdAt || '')
 
 /** その日のやること（時刻の順、時刻なしは追加した順で後ろ） */
 export function tasksOn(date) {
@@ -110,9 +104,6 @@ export const somedayTasks = computed(() => _data.list
   .filter(t => _todo(t) && t.date === '' && !t.doneAt)
   .sort((a, b) => (a.createdAt || '').localeCompare(b.createdAt || '')))
 
-export const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/
-const _time = v => (typeof v === 'string' && TIME_RE.test(v) ? v : null)
-
 /** 日付 → まだ終わっていないやることの数。カレンダーの印に使う */
 export const openTaskCounts = computed(() => {
   const m = new Map()
@@ -131,14 +122,6 @@ export const taskDayStats = computed(() => {
   return m
 })
 
-export const TASK_ASSIGNS = ['anyone', 'all', 'person', 'none']
-function _assignFields(a) {
-  const mode = TASK_ASSIGNS.includes(a?.mode) ? a.mode : 'anyone'
-  if (mode === 'person' && !a?.id) return { assign: 'anyone', assigneeId: null, assigneeName: null }
-  return { assign: mode, assigneeId: mode === 'person' ? a.id : null, assigneeName: mode === 'person' ? (a.name || '') : null }
-}
-
-export const TASK_CATEGORIES = ['prep', 'clean', 'order', ...EVENT_CATEGORIES]   // 予定ボードの色（null＝やること・migration 0036）とイベント
 /** 同じ日に同じ文面の、まだ済んでいないもの（2人が同じものを足すのを防ぐ・SYNC-1） @param {string} date @param {string} text @returns {{ id: string, text: string, createdBy?: string } | null} */
 export function findSameTask(date, text) {
   const n = String(text ?? '').trim()
@@ -156,29 +139,8 @@ export function addTask(date, text, assign = null, dueTime = null, opts = {}) {
   _send(t)
   return t
 }
-function _build(date, text, assign, dueTime, { visibility = null, progress = null, deadline = null, note = null, endTime = null, category = null, steps = null } = {}) {
-  const body = String(text ?? '').trim().slice(0, TASK_TEXT_MAX)
-  if (!body || !_dateOk(date)) return null
-  const now = _now()
-  const t = {
-    id: _uid(), date, text: body,
-    createdBy: deviceName.value || '', createdById: actorId(), createdAt: now,
-    doneAt: null, doneBy: null, deletedAt: null, updatedAt: now,
-    ..._assignFields(assign), doneList: [], dueTime: date ? _time(dueTime) : null,
-    // 予定ボード（2026-11-05）: 終わりの時刻（始まりより後のときだけ）と中身の種類
-    endTime: null, category: TASK_CATEGORIES.includes(category) ? category : null,
-    visibility: visibility === 'admins' && isAdmin.value ? 'admins' : null,
-    ...(PROGRESS.includes(progress) ? { progress, waitNote: null, steps: [], lastNote: null } : {}),
-    // 子タスク（チェック表から・2026-11-07）。進行中でなくても持てる
-    ...(Array.isArray(steps) && steps.length ? { steps: _cleanSteps(steps) } : {}),
-    // 期限（進行中の本当の期限・期限つきのやること）
-    ...(_DATE_RE.test(deadline || '') ? { deadline } : {}),
-    // 備考（2026-10-26）
-    ...(String(note ?? '').trim() ? { note: String(note).trim().slice(0, TASK_NOTE_MAX) } : {}),
-  }
-  const end = _time(endTime)
-  if (t.dueTime && end && end > t.dueTime) t.endTime = end
-  return t
+function _build(date, text, assign, dueTime, opts = {}) {
+  return buildTask(date, text, assign, dueTime, opts, { by: deviceName.value || '', byId: actorId(), admin: isAdmin.value, at: _now(), id: _uid() })
 }
 
 // ── アプリが自動で作るやること（はじめにやること・導線に入っていない品目・User決定 2026-11-29）──
@@ -216,8 +178,6 @@ let _onNotice = null
 /** 他の人の変更とぶつかった・消されていたときの知らせ（App が下の帯に出す） */
 export function setTaskNoticeCallback(fn) { _onNotice = typeof fn === 'function' ? fn : null }
 const _say = m => { try { _onNotice?.(m) } catch (_) {} }
-const _SERVER_KEYS = ['date', 'text', 'createdBy', 'createdById', 'createdAt', 'doneAt', 'doneBy', 'doneById', 'deletedAt', 'assign', 'assigneeId',
-  'assigneeName', 'dueTime', 'endTime', 'category', 'visibility', 'progress', 'waitNote', 'deadline', 'steps', 'note', 'updatedAt']
 
 function _patch(id, fields, extra = null) {
   const t = _data.list.find(x => x.id === id)
@@ -386,10 +346,8 @@ export function applyRemoteTasks(remote) {
     if (!r?.id || typeof r.date !== 'string') continue
     const cur = byId.get(r.id)
     if (!cur) { _data.list.push({ ...r }); changed = true; continue }
-    // サーバーが正（順番はサーバーの時刻）。手元に送り途中の変更がある1件だけ、時刻の新しい方を残す
-    // （端末の時計が進んでいると、以前は他の人の変更をずっと取り込めなかった）
-    const newer = (r.updatedAt || '') > (cur.updatedAt || '')
-    if (newer || (!_dirty.has(r.id) && (r.updatedAt || '') !== (cur.updatedAt || ''))) { Object.assign(cur, r); changed = true }
+    // サーバーが正。手元に送り途中の変更がある1件だけ、時刻の新しい方を残す → takeRemote
+    if (takeRemote(r.updatedAt, cur.updatedAt, _dirty.has(r.id))) { Object.assign(cur, r); changed = true }
   }
   // 初めて読んだ端末では、すでにあるものを「新着」にしない
   if (!_seenAt.value) markTasksSeen()
@@ -438,17 +396,11 @@ export function isMyTask(t) { return !!t && isMeId(t.createdById) }
 export function isAssignedToMe(t) { return t?.assign === 'person' && isMeId(t.assigneeId) }
 
 // ── 進行中（2026-10-23）──
-export const PROGRESS = ['doing', 'waiting']
 export const STALE_DAYS = 5
 /** 進行中・待ちのもの（まだ済んでいない） */
 export const progressTasks = computed(() => _data.list.filter(t => _alive(t) && !t.doneAt && t.progress))
 /** 今日見るもの: 始める日（date）から済むまで毎日（「次に見る日」はやめた・User決定 2026-10-28／日付＋締め切りで先の日から始める・2026-11-07） */
 export function dueProgress(today = localDateKey()) { return progressTasks.value.filter(t => !t.date || t.date <= today) }
-/** 最後に動いた日からの日数（経過・状態の変更・作った日のうち新しいもの） */
-export function idleDays(t, now = serverNow()) {
-  const last = [t?.lastNote?.at, t?.updatedAt, t?.createdAt].filter(Boolean).sort().pop()
-  return last ? Math.floor((now - Date.parse(last)) / 86400_000) : 0
-}
 export const isStale = t => !!t?.progress && !t.doneAt && idleDays(t) >= STALE_DAYS
 /** 進み具合を変えられるか（担当の人・作った人・管理者。サーバーも同じ規則） */
 export function canProgress(t) { return !!t && !t.doneAt && !t.deletedAt && (R.canEdit(t, _me()) || R.canComplete(t, _me())) }
@@ -491,10 +443,6 @@ export function reopenProgress(id) {
   if (!t || !canReopenProgress(t)) return null
   return _patch(id, { doneAt: null, doneBy: null, doneById: null, ...R.undoKeep(t, _me()) })
 }
-function _cleanSteps(a) {
-  return (a ?? []).map(x => ({ id: x?.id || newStepId(), text: String(x?.text ?? '').trim().slice(0, 100), done: !!x?.done })).filter(x => x.text).slice(0, 20)
-}
-export const newStepId = () => 's_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6)
 /** 経過を読む（新しい順） */
 export async function loadNotes(id) {
   const r = await loadTaskNotesFromD1(id)
