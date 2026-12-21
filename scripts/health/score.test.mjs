@@ -7,7 +7,42 @@ import { score, typeScore, selectEvidence } from './score.mjs'
 import { checkRubric } from './check-rubric.mjs'
 
 const rubric = JSON.parse(readFileSync(new URL('../../quality/rubric.json', import.meta.url), 'utf8'))
-const accepted = JSON.parse(readFileSync(new URL('../../quality/accepted-risks.json', import.meta.url), 'utf8'))
+const realAccepted = JSON.parse(readFileSync(new URL('../../quality/accepted-risks.json', import.meta.url), 'utf8'))
+// 受容の見本。2026-12-10〜12-21 に実際に受容していた pdfjs-dist 5.6.205 の1件（6.5.438 へ上げて外した）を、採点の試験のために残す
+const accepted = {
+  "risks": [
+    {
+      "type": "dependency",
+      "gate": "G-SEC-2",
+      "item": "SUPP-01",
+      "match": {
+        "advisory": "GHSA-hq66-cqwq-w95j",
+        "artifact": "app-pages",
+        "package": "pdfjs-dist",
+        "versions": [
+          "5.6.205"
+        ]
+      },
+      "fixed_in": "6.2.108",
+      "reason": "前提（PDF 内のスクリプトを有効にした注釈レイヤーと、スクリプトを許す CSP）に App は当たらない。6 系は対応ブラウザが狭まるため、上げる時期は User 判断",
+      "mitigation": {
+        "tests": [
+          {
+            "id": "app:src/utils/pdfjsOptions.test.js",
+            "runner": "vitest",
+            "package": "app"
+          }
+        ],
+        "must_pass_on": "candidate_sha"
+      },
+      "ref": "docs/security-review.md（P2 の行）",
+      "approved_by": "User",
+      "decision": "D-072",
+      "accepted_utc": "2026-12-10T00:00:00Z",
+      "expires_utc": "2027-03-10T00:00:00Z"
+    }
+  ]
+}
 const SHA = 'a'.repeat(40)
 const AS_OF = '2026-12-11T00:00:00Z'
 const T0 = '2026-12-10T23:00:00Z'
@@ -20,6 +55,7 @@ const MIT = { 'app:src/utils/pdfjsOptions.test.js': true }
 
 test('基準そのものの検査が通る', () => {
   assert.deepEqual(checkRubric(rubric, { acceptedRisks: accepted }).errors, [])
+  assert.deepEqual(checkRubric(rubric, { acceptedRisks: realAccepted }).errors, [])
 })
 
 test('同じ入力なら同じ結果（証拠の並び順によらない）', () => {

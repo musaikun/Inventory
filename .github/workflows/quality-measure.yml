@@ -49,14 +49,14 @@ jobs:
           n=$(gh api "repos/${{ github.repository }}/actions/workflows/quality-measure.yml/runs?status=success&created=>=${today}&per_page=5" --jq '.workflow_runs | length')
           if [ "$n" -gt 0 ]; then echo "今日はもう測った（${n}回）"; echo "go=false" >> "$GITHUB_OUTPUT"; else echo "go=true" >> "$GITHUB_OUTPUT"; fi
 
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: steps.once.outputs.go == 'true'
         with:
           # 関門が通った commit を測る（定時・手動は develop の HEAD）
           ref: ${{ github.event.workflow_run.head_sha || 'develop' }}
           fetch-depth: 0   # status.mjs の文書の鮮度は git の日付で見る
 
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         if: steps.once.outputs.go == 'true'
         with:
           node-version: 24
