@@ -1,4 +1,4 @@
-<script setup>
+<script setup lang="ts">
 // 品目の備考（User決定 2026-11-02）。棚卸・発注の入力画面で共通。
 // 閉じた状態では1行で出し、押すと文字を打てる。書き終わって離れたとき（change）に save を出す。
 // 入力画面はテンキーのために document の keydown を拾っているので、ここで打った文字は外へ漏らさない。
@@ -14,7 +14,7 @@ const emit = defineEmits(['save'])
 
 const editing = ref(false)
 const draft   = ref('')
-const input   = ref(null)
+const input   = ref<HTMLInputElement | null>(null)
 
 function open() {
   if (props.disabled) return
@@ -22,6 +22,7 @@ function open() {
   editing.value = true
   nextTick(() => input.value?.focus())
 }
+function blurTarget(e: KeyboardEvent) { if (e.target instanceof HTMLElement) e.target.blur() }
 function commit() {
   editing.value = false
   if (draft.value.trim() !== props.note.trim()) emit('save', draft.value.trim())
@@ -40,7 +41,7 @@ function commit() {
       placeholder="例：期限が近いので多めに／奥にもう1箱"
       enterkeyhint="done"
       @keydown.stop
-      @keydown.enter.prevent="$event.target.blur()"
+      @keydown.enter.prevent="blurTarget"
       @blur="commit"
     />
     <button v-else type="button" :class="['nf-btn', { has: !!note }]" :disabled="disabled" @click="open">

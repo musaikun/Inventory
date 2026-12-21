@@ -1,4 +1,4 @@
-<script setup>
+<script setup lang="ts">
 /**
  * 行スワイプのお手本（User決定 2026-12-07）。見せるだけで、操作はさせない。
  * - 作りものの行の上で指のアイコンが右・左へ払う動きを2周流して、自分で消える
@@ -15,7 +15,7 @@ const props = defineProps({
 const id = props.order ? 'swipe-demo-order' : 'swipe-demo-count'
 const LOOP_MS = 4000
 const shown = ref(false)
-let timer = null
+let timer: ReturnType<typeof setTimeout> | undefined
 function close() { shown.value = false; clearTimeout(timer) }
 onMounted(() => {
   if (!isHintShown(id)) return

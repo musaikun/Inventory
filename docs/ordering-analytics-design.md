@@ -4,7 +4,7 @@ status: 将来設計
 covers:
   - app/src/composables/useOrders.ts
   - app/src/composables/useMovements.js
-reviewed: 2026-12-11
+reviewed: 2026-12-21
 ---
 
 # 発注アシスト＆分析基盤 設計（たたき台 v1）
@@ -61,7 +61,8 @@ reviewed: 2026-12-11
 ### 2.2 発注レコード（在庫スナップショットとは別倉庫）
 - 在庫（残高）= 既存 `store_history`（`type` 概念を導入し `stock` 既定）
 - 発注（フロー）= 新規 `orders`（D1 テーブル＋ローカル）:
-  `{ date, supplier(axis), lines:[{ item, qty, unit }], savedAt }`
+  `{ id, date, supplier, axis, sessionId, savedAt, lines:[{ item, itemId, qty, unit, stock, lot, postStock, excluded }] }`
+  （`useOrders` の `saveOrder`・`upsertOrder`。発注数が 0 より大きい行だけ残す。発注セッションは `upsertOrder` で1件にまとめる）
 - 発注量 ≈ 納品量 ≈ 仕入。営業日・信頼度の土台をそのまま再利用。
 - **在庫数と発注数は独立入力**（別モード。§3）。
 

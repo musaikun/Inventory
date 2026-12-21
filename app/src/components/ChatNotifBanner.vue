@@ -1,11 +1,11 @@
-<script setup>
+<script setup lang="ts">
 // チャットの知らせ（画面の上から下りてくる帯）。App.vue から移した（TS-001 段階A）。
 // 親が show(text, senderName) で出す。3.5 秒で消え、押しても消える。
 import { ref } from 'vue'
 
-const chatNotif = ref(null)  // { text, senderName }
-let chatNotifTimer = null
-function show(text, senderName = '') {
+const chatNotif = ref<{ text: string, senderName: string } | null>(null)
+let chatNotifTimer: ReturnType<typeof setTimeout> | undefined
+function show(text: string, senderName = '') {
   clearTimeout(chatNotifTimer)
   chatNotif.value = { text, senderName }
   chatNotifTimer  = setTimeout(() => { chatNotif.value = null }, 3500)
