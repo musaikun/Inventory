@@ -27,53 +27,56 @@ import { ownPushEndpoint } from './usePush.js'
 import { AUTO_BY } from '../services/autoTasks.js'
 import { TASK_TEXT_MAX, TASK_NOTE_MAX, EVENT_CATEGORIES, isEvent, TASK_CATEGORIES, TASK_ASSIGNS, PROGRESS, DATE_RE as _DATE_RE, dateOk as _dateOk,
   TIME_RE, timeOrNull as _time, byTime as _byTime, assignFields as _assignFields, cleanSteps as _cleanSteps, newStepId, idleDays,
-  buildTask, SERVER_KEYS as _SERVER_KEYS, takeRemote } from '../services/taskFields'
+  buildTask, SERVER_KEYS as _SERVER_KEYS, takeRemote, type TaskStep, type BuildOpts } from '../services/taskFields'
+import { isRecord } from './configShape.js'
+import { type Task, type TaskNote, isTask as _isTask, isNote as _isNote, taskLike as _like } from './taskShape'
 
 // 1件の形と整え方（文面・担当・時刻・手順・進行中など）は services/taskFields.ts
+export type { Task, TaskNote }
 export { TASK_TEXT_MAX, TASK_NOTE_MAX, EVENT_CATEGORIES, isEvent, TASK_CATEGORIES, TASK_ASSIGNS, PROGRESS, TIME_RE, newStepId, idleDays }
 
-const _data = reactive({ list: [] })
+const _data = reactive<{ list: Task[] }>({ list: [] })
 const _seenAt = ref('')
 // 開いて確かめた業務（「新」の既読・端末ごと・User 2026-12-06）
-const _seenIds = ref(new Set())
+const _seenIds = ref(new Set<unknown>())
 
-function _load() {
+function _load(): void {
   try {
-    const parsed = JSON.parse(localStorage.getItem(STORAGE_KEYS.tasks) || '[]')
-    if (Array.isArray(parsed)) _data.list = parsed.filter(t => t && t.id && typeof t.date === 'string')
+    const parsed: unknown = JSON.parse(localStorage.getItem(STORAGE_KEYS.tasks) || '[]')
+    if (Array.isArray(parsed)) _data.list = parsed.filter(_isTask)
   } catch (_) { /* 壊れていたら空から */ }
   try { _seenAt.value = localStorage.getItem(STORAGE_KEYS.tasksSeen) || '' } catch (_) { _seenAt.value = '' }
   // はじめて開いた端末は、今までのものを「新」にしない（ここから後に足されたものだけ）
   if (!_seenAt.value) { _seenAt.value = new Date().toISOString(); try { localStorage.setItem(STORAGE_KEYS.tasksSeen, _seenAt.value) } catch (_) {} }
-  try { const a = JSON.parse(localStorage.getItem(STORAGE_KEYS.tasksSeenIds) || '[]'); _seenIds.value = new Set(Array.isArray(a) ? a : []) } catch (_) { _seenIds.value = new Set() }
+  try { const a: unknown = JSON.parse(localStorage.getItem(STORAGE_KEYS.tasksSeenIds) || '[]'); _seenIds.value = new Set<unknown>(Array.isArray(a) ? a : []) } catch (_) { _seenIds.value = new Set() }
 }
-function _persist() {
+function _persist(): void {
   try { localStorage.setItem(STORAGE_KEYS.tasks, JSON.stringify(_data.list)) } catch (_) { /* 保存できなくても今の画面には出る */ }
 }
 _load()
 
 /** アカウント切替時のローカル全消去 */
-export function resetLocalData() {
+export function resetLocalData(): void {
   _data.list = []
   _seenAt.value = ''
   try { localStorage.removeItem(STORAGE_KEYS.tasks); localStorage.removeItem(STORAGE_KEYS.tasksSeen) } catch (_) {}
 }
 
-function _uid() { return 't_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8) }
+function _uid(): string { return 't_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8) }
 const _now = () => serverIso()
-const _alive = t => !t.deletedAt
-const _todo = t => _alive(t) && !isEvent(t)
-async function _send(task) {
+const _alive = (t: Task) => !t.deletedAt
+const _todo = (t: Task) => _alive(t) && !isEvent(t)
+async function _send(task: Task | Record<string, unknown>): Promise<boolean> {
   const pushEndpoint = await ownPushEndpoint()
   return saveTaskToD1(pushEndpoint ? { ...task, pushEndpoint } : task)
 }
 
 /** その日のやること（時刻の順、時刻なしは追加した順で後ろ） */
-export function tasksOn(date) {
+export function tasksOn(date: string): Task[] {
   return _data.list.filter(t => t.date === date && _todo(t)).sort(_byTime)
 }
 /** その日にかかるイベント（期間のあるものは 始まりの日〜終わりの日（deadline）のどの日にも。時刻の順） */
-export function eventsOn(date) {
+export function eventsOn(date: string): Task[] {
   return _data.list.filter(t => _alive(t) && isEvent(t) && t.date && t.date <= date && date <= (t.deadline && t.deadline > t.date ? t.deadline : t.date)).sort(_byTime)
 }
 /** イベントすべて（月のカレンダーの線） */
@@ -83,22 +86,22 @@ export const aliveEvents = computed(() => _data.list.filter(t => _alive(t) && is
  * 期限切れ: today より前の日付で、まだ終わっていないもの（古い日から）。進行中は済むまで毎日出すので入れない。
  * 期限つき（deadline・連絡のタスク化 2026-10-26）は期限を過ぎてから
  */
-export function overdueTasks(today = localDateKey()) {
+export function overdueTasks(today: string = localDateKey()): Task[] {
   return _data.list
     .filter(t => _todo(t) && !t.doneAt && t.date && t.date < today && !t.progress && (!t.deadline || t.deadline < today))
     .sort((a, b) => a.date.localeCompare(b.date) || _byTime(a, b))
 }
 /** 期限つきで、前の日に作ってまだ期限の来ていないもの（今日の「終日」に「期限 m/d」で出す） */
-export function carriedTasks(today = localDateKey()) {
+export function carriedTasks(today: string = localDateKey()): Task[] {
   return _data.list
     .filter(t => _todo(t) && !t.doneAt && t.date && t.date < today && !t.progress && t.deadline && t.deadline >= today)
-    .sort((a, b) => a.deadline.localeCompare(b.deadline) || _byTime(a, b))
+    .sort((a, b) => (a.deadline || '').localeCompare(b.deadline || '') || _byTime(a, b))
 }
 
 /** 消していないやることすべて（やること画面の「これから」「完了」で日ごとにまとめる） */
 export const aliveTasks = computed(() => _data.list.filter(_alive))
 /** 1件（消したものも）。変更の記録から戻すときに使う */
-export function taskById(id) { return _data.list.find(t => t.id === id) ?? null }
+export function taskById(id: unknown): Task | null { return _data.list.find(t => t.id === id) ?? null }
 /** いつか（日付なし）の、まだ終わっていないもの（追加した順） */
 export const somedayTasks = computed(() => _data.list
   .filter(t => _todo(t) && t.date === '' && !t.doneAt)
@@ -106,16 +109,17 @@ export const somedayTasks = computed(() => _data.list
 
 /** 日付 → まだ終わっていないやることの数。カレンダーの印に使う */
 export const openTaskCounts = computed(() => {
-  const m = new Map()
+  const m = new Map<string, number>()
   for (const t of _data.list) if (_todo(t) && !t.doneAt && t.date) m.set(t.date, (m.get(t.date) || 0) + 1)
   return m
 })
 /** 日付 → { total: その日のやることの数, open: まだ終わっていない数 }。月のマスの件数と状態に使う（2026-10-14） */
 export const taskDayStats = computed(() => {
-  const m = new Map()
+  const m = new Map<string, { total: number, open: number }>()
   for (const t of _data.list) {
     if (!_todo(t) || !t.date) continue
-    const s = m.get(t.date) ?? m.set(t.date, { total: 0, open: 0 }).get(t.date)
+    const s = m.get(t.date) ?? { total: 0, open: 0 }
+    m.set(t.date, s)
     s.total++
     if (!t.doneAt) s.open++
   }
@@ -123,14 +127,14 @@ export const taskDayStats = computed(() => {
 })
 
 /** 同じ日に同じ文面の、まだ済んでいないもの（2人が同じものを足すのを防ぐ・SYNC-1） @param {string} date @param {string} text @returns {{ id: string, text: string, createdBy?: string } | null} */
-export function findSameTask(date, text) {
+export function findSameTask(date: string, text: unknown): Task | null {
   const n = String(text ?? '').trim()
   if (!n) return null
   return _data.list.find(t => _todo(t) && !t.doneAt && t.date === date && String(t.text).trim() === n) || null
 }
 /** @param {string} date @param {string} text @param {{ mode: string, id?: string, name?: string } | null} [assign] 担当（省略は「誰でも」） @param {string | null} [dueTime]
  * @param {{ visibility?: string | null, progress?: string | null, deadline?: string | null, note?: string | null, endTime?: string | null, category?: string | null, steps?: { text: string }[] | null }} [opts] visibility の 'admins' ＝ 管理者だけに見せる（管理者だけが付けられる・2026-10-15） */
-export function addTask(date, text, assign = null, dueTime = null, opts = {}) {
+export function addTask(date: unknown, text: unknown, assign: unknown = null, dueTime: unknown = null, opts: BuildOpts = {}): Task | null {
   const t = _build(date, text, assign, dueTime, opts)
   if (!t) return null
   _data.list.push(t)
@@ -139,17 +143,18 @@ export function addTask(date, text, assign = null, dueTime = null, opts = {}) {
   _send(t)
   return t
 }
-function _build(date, text, assign, dueTime, opts = {}) {
-  return buildTask(date, text, assign, dueTime, opts, { by: deviceName.value || '', byId: actorId(), admin: isAdmin.value, at: _now(), id: _uid() })
+function _build(date: unknown, text: unknown, assign: unknown, dueTime: unknown, opts: BuildOpts = {}): Task | null {
+  const t = buildTask(date, text, assign, dueTime, opts, { by: deviceName.value || '', byId: actorId(), admin: isAdmin.value, at: _now(), id: _uid() })
+  return _isTask(t) ? t : null
 }
 
 // ── アプリが自動で作るやること（はじめにやること・導線に入っていない品目・User決定 2026-11-29）──
 // 中身は人のやることと同じ（管理者だけに見せる）。人は済みにするだけ（直す・消すは不可・D-070）。id が 'auto_' で始まり、作った人は AUTO_BY。
 // 決め方は services/autoTasks.ts（前に消した行は無いものとして、別の id で出し直す）
 export { AUTO_BY }
-export const isAutoTask = t => typeof t?.id === 'string' && t.id.startsWith('auto_')
-export function autoTasksOf(prefix) { return _data.list.filter(t => t.id.startsWith(prefix)) }
-export function addAutoTask(id, date, text, note = '') {
+export const isAutoTask = (t: unknown): boolean => isRecord(t) && typeof t.id === 'string' && t.id.startsWith('auto_')
+export function autoTasksOf(prefix: string): Task[] { return _data.list.filter(t => t.id.startsWith(prefix)) }
+export function addAutoTask(id: string, date: string, text: string, note = ''): Task | null {
   if (!id.startsWith('auto_') || _data.list.some(x => x.id === id) || !isAdmin.value) return null
   const t = _build(date, text, null, null, { visibility: 'admins', note })
   if (!t) return null
@@ -160,12 +165,12 @@ export function addAutoTask(id, date, text, note = '') {
   return t
 }
 /** 自動のやることを、アプリが直す（文面・日付）・済みにする。管理者の端末だけ */
-export function patchAutoTask(id, fields) {
+export function patchAutoTask(id: unknown, fields: Partial<Task>): Task | null {
   const t = _data.list.find(x => x.id === id)
   if (!t || !isAutoTask(t) || t.deletedAt || !isAdmin.value) return null
   return _patch(id, fields)
 }
-export function completeAutoTask(id, fields = {}) {
+export function completeAutoTask(id: unknown, fields: Partial<Task> = {}): Task | null {
   return patchAutoTask(id, { ...fields, doneAt: _now(), doneBy: AUTO_BY, doneById: actorId() })
 }
 
@@ -174,16 +179,16 @@ export function completeAutoTask(id, fields = {}) {
 // 取り消されることがあった。変えた項目（changed）と、変える前に見ていた値（base）を付けて送り、
 // サーバーが今の1件に重ねる。順番はサーバーの時刻。
 const _dirty = new Set()   // 送った変更の返事をまだ受けていない1件（取り込みで手元の変更を戻さない）
-let _onNotice = null
+let _onNotice: ((m: string) => void) | null = null
 /** 他の人の変更とぶつかった・消されていたときの知らせ（App が下の帯に出す） */
-export function setTaskNoticeCallback(fn) { _onNotice = typeof fn === 'function' ? fn : null }
-const _say = m => { try { _onNotice?.(m) } catch (_) {} }
+export function setTaskNoticeCallback(fn: ((m: string) => void) | null): void { _onNotice = typeof fn === 'function' ? fn : null }
+const _say = (m: string) => { try { _onNotice?.(m) } catch (_) {} }
 
-function _patch(id, fields, extra = null) {
+function _patch(id: unknown, fields: Partial<Task>, extra: Record<string, unknown> | null = null): Task | null {
   const t = _data.list.find(x => x.id === id)
   if (!t) return null
   const changed = Object.keys(fields)
-  const base = {}
+  const base: Record<string, unknown> = {}
   for (const k of changed) base[k] = t[k] ?? null
   Object.assign(t, fields, { updatedAt: _now() })
   _persist()
@@ -194,43 +199,48 @@ function _patch(id, fields, extra = null) {
 
 // 保存の返事: サーバーが重ねた今の1件にそろえる。消されていたら消し、同じところを先に直されていたら知らせる
 setTaskResultHook((sent, res) => {
-  const t = _data.list.find(x => x.id === sent?.id)
+  if (!isRecord(sent)) return
+  const t = _data.list.find(x => x.id === sent.id)
   if (!t) return
   if (t.updatedAt === sent.updatedAt) _dirty.delete(t.id)   // 送った後にさらに変えていなければ、手元の変更は届いた
-  if (!Array.isArray(sent?.changed)) return
-  if (res?.deleted) {
+  if (!Array.isArray(sent.changed)) return
+  if (!isRecord(res)) return
+  if (res.deleted) {
     if (!t.deletedAt) { t.deletedAt = _now(); _persist() }
     _say(`「${t.text}」は他の人が消していました`)
     return
   }
-  if (res?.task && t.updatedAt === sent.updatedAt) {
-    for (const k of _SERVER_KEYS) if (res.task[k] !== undefined) t[k] = res.task[k]
+  const task = res.task
+  if (isRecord(task) && t.updatedAt === sent.updatedAt) {
+    for (const k of _SERVER_KEYS) if (task[k] !== undefined) t[k] = task[k]
     _persist()
   }
-  if (Array.isArray(res?.conflicts) && res.conflicts.length) _say(`「${t.text}」は他の人も直していました。こちらの内容にしました`)
+  if (Array.isArray(res.conflicts) && res.conflicts.length) _say(`「${t.text}」は他の人も直していました。こちらの内容にしました`)
 })
 // ── 権限（User決定 2026-10-14・規則は shared/taskRights.js。サーバーも同じファイルで確かめる）──
-const _dayLocal = iso => (iso ? localDateKey(new Date(iso)) : '')
-function _me() { return { id: actorId(), admin: isAdmin.value, owner: !currentStaff.value, canCreate: can('task.create') } }
+const _dayLocal = (iso: string) => (iso ? localDateKey(new Date(iso)) : '')
+function _me(): R.Me { return { id: actorId(), admin: isAdmin.value, owner: !currentStaff.value, canCreate: can('task.create') } }
 /** 完了の印を押せるか（未完了なら付ける、完了なら取り消す。「全員」は自分の印） */
-export function canToggleTask(t) {
-  if (!t || t.deletedAt || isEvent(t)) return false   // イベントは済みにしない
-  if (t.assign === 'all') return isMarkedByMe(t) ? R.canUnmark({ doneList: (t.doneList || []).map(x => (isMeId(x.id) ? { ...x, id: actorId() } : x)) }, _me(), localDateKey(), _dayLocal) : true
-  return t.doneAt ? R.canUndo(t, _me(), localDateKey(), _dayLocal) : R.canComplete(t, _me())
+export function canToggleTask(t: unknown): boolean {
+  const x = _like(t)
+  if (!x || x.deletedAt || isEvent(t)) return false   // イベントは済みにしない
+  if (x.assign === 'all') return isMarkedByMe(t) ? R.canUnmark({ doneList: (x.doneList || []).map(d => (isMeId(d.id) ? { ...d, id: actorId() } : d)) }, _me(), localDateKey(), _dayLocal) : true
+  return x.doneAt ? R.canUndo(x, _me(), localDateKey(), _dayLocal) : R.canComplete(x, _me())
 }
 /** 文面・日付・時刻・担当・メモを直せるか（未完了の間だけ、作った人とオーナー・D-070） */
-export function canEditTask(t) { return R.canEdit(t, _me()) }
+export function canEditTask(t: unknown): boolean { return R.canEdit(_like(t), _me()) }
 /** 消せるか（直せる人と同じ。完了したものは誰も消せない） */
-export function canRemoveTask(t) { return R.canRemove(t, _me()) }
+export function canRemoveTask(t: unknown): boolean { return R.canRemove(_like(t), _me()) }
 /** 押せないときの一言 */
-export function toggleDenyReason(t) {
-  if (!t || canToggleTask(t)) return ''
-  if (t.kind === 'staff_join') return 'スタッフの画面で承認・お断りすると自動で完了します'
-  if (t.assign === 'all' || t.doneAt) return '完了を取り消せるのは、完了した人がその日のうちだけです（それ以降は管理者）'
+export function toggleDenyReason(t: unknown): string {
+  const x = _like(t)
+  if (!x || canToggleTask(t)) return ''
+  if (x.kind === 'staff_join') return 'スタッフの画面で承認・お断りすると自動で完了します'
+  if (x.assign === 'all' || x.doneAt) return '完了を取り消せるのは、完了した人がその日のうちだけです（それ以降は管理者）'
   return '担当の人だけが完了にできます'
 }
 
-export function toggleTask(id) {
+export function toggleTask(id: unknown): Task | null {
   const t = _data.list.find(x => x.id === id)
   if (!t || !canToggleTask(t)) return null
   if (t.assign === 'all') { if (!isMarkedByMe(t)) playDone(); markTask(t); return t }
@@ -245,21 +255,22 @@ export function toggleTask(id) {
  * 履歴から済みを取り消す（User 2026-12-07）。済みの記録は消さず、サーバーの変更の記録に「取り消した」と理由（任意）を足す。
  * 「全員」のやること・申請・取り寄せただけの古い記録は対象にしない。できる人は ○ の取り消しと同じ（完了した人がその日のうち・管理者）
  */
-export function canUndoDone(t) {
-  return !!t?.doneAt && !t.deletedAt && t.assign !== 'all' && !t.kind && _data.list.some(x => x.id === t.id) && canToggleTask(t)
+export function canUndoDone(t: unknown): boolean {
+  const x = _like(t)
+  return !!x?.doneAt && !x.deletedAt && x.assign !== 'all' && !x.kind && _data.list.some(y => y.id === x.id) && canToggleTask(t)
 }
-export function undoDone(id, reason = '') {
+export function undoDone(id: unknown, reason: unknown = ''): Task | null {
   const t = _data.list.find(x => x.id === id)
-  if (!canUndoDone(t)) return null
+  if (!t || !canUndoDone(t)) return null
   const r = String(reason ?? '').trim().slice(0, 200)
   return _patch(id, { doneAt: null, doneBy: null, doneById: null, ...R.undoKeep(t, _me()) }, r ? { undoReason: r } : null)
 }
 
 /** 「全員」のやることで、自分が印を付けたか */
-export function isMarkedByMe(t) { return !!t?.doneList?.some(x => isMeId(x.id)) }
+export function isMarkedByMe(t: unknown): boolean { return !!_like(t)?.doneList?.some(x => isMeId(x.id)) }
 
 /** 「全員」の印を付ける・外す。まず画面に出し、サーバーの結果（完了したか）で揃える。届かなければ戻す */
-async function markTask(t) {
+async function markTask(t: Task): Promise<void> {
   const before = [...(t.doneList || [])]
   const done = !isMarkedByMe(t)
   const me = actorId()
@@ -267,8 +278,8 @@ async function markTask(t) {
   _persist()
   try {
     const r = await markTaskInD1(t.id, done, deviceName.value || '', me)
-    if (!r?.ok) throw new Error(r?.error || 'mark failed')
-    if (!r.skipped) { t.doneList = r.doneList ?? t.doneList; t.doneAt = r.doneAt ?? null }
+    if (!isRecord(r) || !r.ok) throw new Error(String((isRecord(r) && r.error) || 'mark failed'))
+    if (!r.skipped) { t.doneList = Array.isArray(r.doneList) ? r.doneList : t.doneList; t.doneAt = typeof r.doneAt === 'string' ? r.doneAt : null }
   } catch (_) {
     t.doneList = before
   }
@@ -276,23 +287,23 @@ async function markTask(t) {
 }
 
 /** 文面・日付・時刻を直す（作る権限のある人。TODO 本格化 A）。日付を変えると別の日へ移る */
-export function editTask(id, { text, date, dueTime, visibility, endTime, category } = {}) {
+export function editTask(id: unknown, { text, date, dueTime, visibility, endTime, category }: { text?: unknown, date?: unknown, dueTime?: unknown, visibility?: unknown, endTime?: unknown, category?: unknown } = {}): Task | null {
   const t = _data.list.find(x => x.id === id)
   if (!t || !canEditTask(t)) return null
-  const fields = {}
+  const fields: Partial<Task> = {}
   if (text !== undefined) {
     const body = String(text ?? '').trim().slice(0, TASK_TEXT_MAX)
     if (!body) return null
     fields.text = body
   }
   if (date !== undefined) {
-    if (!_dateOk(date)) return null
+    if (!_dateOk(date) || typeof date !== 'string') return null
     fields.date = date
     if (date === '') fields.dueTime = null   // いつかに時刻は持たせない
   }
   if (dueTime !== undefined && fields.date !== '') fields.dueTime = _time(dueTime)
   if (visibility !== undefined && isAdmin.value) fields.visibility = visibility === 'admins' ? 'admins' : null
-  if (category !== undefined) fields.category = TASK_CATEGORIES.includes(category) ? category : null
+  if (category !== undefined) fields.category = typeof category === 'string' && TASK_CATEGORIES.includes(category) ? category : null
   // 終わりの時刻は始まりより後のときだけ。時刻を外したら終わりも外す
   const start = 'dueTime' in fields ? fields.dueTime : t.dueTime
   const end = endTime !== undefined ? _time(endTime) : (t.endTime ?? null)
@@ -301,33 +312,33 @@ export function editTask(id, { text, date, dueTime, visibility, endTime, categor
 }
 
 /** メモの本文を直せるか（作った人とオーナー・User 2026-12-06）。ほかの人は追記（addNote）*/
-export function canNoteTask(t) { return !!t && !t.deletedAt && !t.kind && R.canEdit(t, _me()) }
-export function setTaskNote(id, note) {
+export function canNoteTask(t: unknown): boolean { const x = _like(t); return !!x && !x.deletedAt && !x.kind && R.canEdit(x, _me()) }
+export function setTaskNote(id: unknown, note: unknown): Task | null {
   const t = _data.list.find(x => x.id === id)
   if (!t || !canNoteTask(t)) return null
   return _patch(id, { note: String(note ?? '').trim().slice(0, TASK_NOTE_MAX) || null })
 }
 
 /** 担当を変える（作る権限のある人。段 2-4） */
-export function setTaskAssign(id, assign) {
+export function setTaskAssign(id: unknown, assign: unknown): Task | null {
   const t = _data.list.find(x => x.id === id)
-  return t && canEditTask(t) ? _patch(id, _assignFields(assign)) : null
+  return t && canEditTask(t) ? _patch(id, { ..._assignFields(assign) }) : null
 }
-export function removeTask(id) {
+export function removeTask(id: unknown): Task | null {
   const t = _data.list.find(x => x.id === id)
   return t && canRemoveTask(t) ? _patch(id, { deletedAt: _now() }) : null
 }
 
 // ── 削除した業務（履歴の「削除した業務」・User 2026-12-02）。30日まで出し、消せる人（作った人・オーナー）が戻せる ──
 export const RESTORE_DAYS = 30
-const _restorable = t => !!t?.deletedAt && serverNow() - Date.parse(t.deletedAt) <= RESTORE_DAYS * 86400_000
+const _restorable = (t: unknown): boolean => { const d = _like(t)?.deletedAt; return !!d && serverNow() - Date.parse(d) <= RESTORE_DAYS * 86400_000 }
 export const deletedTasks = computed(() => _data.list.filter(t => _restorable(t) && !t.kind)
   .sort((a, b) => String(b.deletedAt).localeCompare(String(a.deletedAt))))
-export function canRestoreTask(t) { return _restorable(t) && R.canRemove({ ...t, deletedAt: null }, _me()) }
+export function canRestoreTask(t: unknown): boolean { const x = _like(t); return !!x && _restorable(t) && R.canRemove({ ...x, deletedAt: null }, _me()) }
 /** 元に戻す。サーバーには restore を明示して送る（消したものへの書き込みは、明示が無ければ捨てられる） */
-export function restoreTask(id) {
+export function restoreTask(id: unknown): Task | null {
   const t = _data.list.find(x => x.id === id)
-  if (!canRestoreTask(t)) return null
+  if (!t || !canRestoreTask(t)) return null
   const base = { deletedAt: t.deletedAt }
   t.deletedAt = null
   t.updatedAt = _now()
@@ -338,12 +349,12 @@ export function restoreTask(id) {
 }
 
 /** サーバーの一覧を取り込む（同じ1件は updatedAt の新しい方） */
-export function applyRemoteTasks(remote) {
+export function applyRemoteTasks(remote: unknown): void {
   if (!Array.isArray(remote)) return
   const byId = new Map(_data.list.map(t => [t.id, t]))
   let changed = false
   for (const r of remote) {
-    if (!r?.id || typeof r.date !== 'string') continue
+    if (!_isTask(r)) continue
     const cur = byId.get(r.id)
     if (!cur) { _data.list.push({ ...r }); changed = true; continue }
     // サーバーが正。手元に送り途中の変更がある1件だけ、時刻の新しい方を残す → takeRemote
@@ -354,13 +365,13 @@ export function applyRemoteTasks(remote) {
   if (changed) _persist()
 }
 
-export async function pullTasks() {
+export async function pullTasks(): Promise<boolean> {
   const list = await loadTasksFromD1()
   if (Array.isArray(list)) {
     applyRemoteTasks(list)
     // サーバーに無い「いつか」は送り直す。いつかに対応する前の Worker は日付なしを 400 で断り、
     // 断られた保存は捨てられるので、端末にだけ残ったままになる（2026-10-13）
-    const onServer = new Set(list.map(r => r?.id))
+    const onServer = new Set(list.map(r => (isRecord(r) ? r.id : undefined)))
     for (const t of _data.list) if (t.date === '' && !onServer.has(t.id)) _send({ ...t })
   }
   return Array.isArray(list)
@@ -377,56 +388,56 @@ export const newTasks = computed(() => {
     .filter(t => _alive(t) && !isMeId(t.createdById) && t.createdBy !== AUTO_BY && (t.createdAt || '') > seen && (t.createdAt || '') > since && !ids.has(t.id))
     .sort((a, b) => (a.createdAt || '').localeCompare(b.createdAt || ''))
 })
-export function isNewTask(t) { return !!t && newTasks.value.some(x => x.id === t.id) }
+export function isNewTask(t: unknown): boolean { return isRecord(t) && newTasks.value.some(x => x.id === t.id) }
 /** 1件を開いて確かめた（「新」を消す） */
-export function markTaskSeen(id) {
+export function markTaskSeen(id: unknown): void {
   if (!id || _seenIds.value.has(id)) return
   const next = new Set(_seenIds.value); next.add(id)
   _seenIds.value = next
   try { localStorage.setItem(STORAGE_KEYS.tasksSeenIds, JSON.stringify([...next].slice(-500))) } catch (_) {}
 }
 
-export function markTasksSeen() {
+export function markTasksSeen(): void {
   _seenAt.value = _now()
   try { localStorage.setItem(STORAGE_KEYS.tasksSeen, _seenAt.value) } catch (_) {}
 }
 
-export function isMyTask(t) { return !!t && isMeId(t.createdById) }
+export function isMyTask(t: unknown): boolean { return isRecord(t) && isMeId(t.createdById) }
 /** 自分が担当のやること（特定の人で自分） */
-export function isAssignedToMe(t) { return t?.assign === 'person' && isMeId(t.assigneeId) }
+export function isAssignedToMe(t: unknown): boolean { return isRecord(t) && t.assign === 'person' && isMeId(t.assigneeId) }
 
 // ── 進行中（2026-10-23）──
 export const STALE_DAYS = 5
 /** 進行中・待ちのもの（まだ済んでいない） */
 export const progressTasks = computed(() => _data.list.filter(t => _alive(t) && !t.doneAt && t.progress))
 /** 今日見るもの: 始める日（date）から済むまで毎日（「次に見る日」はやめた・User決定 2026-10-28／日付＋締め切りで先の日から始める・2026-11-07） */
-export function dueProgress(today = localDateKey()) { return progressTasks.value.filter(t => !t.date || t.date <= today) }
-export const isStale = t => !!t?.progress && !t.doneAt && idleDays(t) >= STALE_DAYS
+export function dueProgress(today: string = localDateKey()): Task[] { return progressTasks.value.filter(t => !t.date || t.date <= today) }
+export const isStale = (t: unknown): boolean => isRecord(t) && !!t.progress && !t.doneAt && idleDays(t) >= STALE_DAYS
 /** 進み具合を変えられるか（担当の人・作った人・管理者。サーバーも同じ規則） */
-export function canProgress(t) { return !!t && !t.doneAt && !t.deletedAt && (R.canEdit(t, _me()) || R.canComplete(t, _me())) }
+export function canProgress(t: unknown): boolean { const x = _like(t); return !!x && !x.doneAt && !x.deletedAt && (R.canEdit(x, _me()) || R.canComplete(x, _me())) }
 /**
  * 状態・待っているもの・期限・手順を変える
  * @param {{ progress?: 'doing'|'waiting', waitNote?: string|null, date?: string, deadline?: string|null, steps?: object[] }} f
  */
-export function updateProgress(id, f = {}) {
+export function updateProgress(id: unknown, f: { progress?: unknown, waitNote?: unknown, date?: unknown, deadline?: unknown, steps?: unknown } = {}): Task | null {
   const t = _data.list.find(x => x.id === id)
   if (!t || !canProgress(t)) return null
-  const fields = {}
-  if (f.progress !== undefined && PROGRESS.includes(f.progress)) fields.progress = f.progress
+  const fields: Partial<Task> = {}
+  if (typeof f.progress === 'string' && PROGRESS.includes(f.progress)) fields.progress = f.progress
   if (f.waitNote !== undefined) fields.waitNote = String(f.waitNote ?? '').trim().slice(0, 60) || null
-  if (f.date !== undefined && _DATE_RE.test(f.date)) fields.date = f.date
-  if (f.deadline !== undefined) fields.deadline = _DATE_RE.test(f.deadline || '') ? f.deadline : null
+  if (typeof f.date === 'string' && _DATE_RE.test(f.date)) fields.date = f.date
+  if (f.deadline !== undefined) fields.deadline = typeof f.deadline === 'string' && _DATE_RE.test(f.deadline) ? f.deadline : null
   if (f.steps !== undefined) fields.steps = _cleanSteps(f.steps)
   return _patch(id, fields)
 }
 /** いつかのものを始める: 今日から進行中（済むまで毎日出る・User決定 2026-11-07） */
-export function startTask(id) {
+export function startTask(id: unknown): Task | null {
   const t = _data.list.find(x => x.id === id)
   if (!t || t.progress || !canProgress(t)) return null
   return _patch(id, { progress: 'doing', waitNote: null, date: localDateKey(), lastNote: t.lastNote ?? null, steps: t.steps ?? [] })
 }
 /** 済みにする（進行中から） */
-export function finishProgress(id) {
+export function finishProgress(id: unknown): Task | null {
   const t = _data.list.find(x => x.id === id)
   if (!t || !canProgress(t)) return null
   playDone()
@@ -437,26 +448,27 @@ export function finishProgress(id) {
  * （済みにした本人はその日のうち、管理者はいつでも・shared/taskRights.js。サーバーも同じファイルで確かめる）。
  * 状態（進行中／待ち）・手順・経過はそのまま残る
  */
-export function canReopenProgress(t) { return !!t?.progress && !!t.doneAt && _data.list.some(x => x.id === t.id) && canToggleTask(t) }   // 取り寄せただけの古い記録は戻さない
-export function reopenProgress(id) {
+export function canReopenProgress(t: unknown): boolean { return isRecord(t) && !!t.progress && !!t.doneAt && _data.list.some(x => x.id === t.id) && canToggleTask(t) }   // 取り寄せただけの古い記録は戻さない
+export function reopenProgress(id: unknown): Task | null {
   const t = _data.list.find(x => x.id === id)
   if (!t || !canReopenProgress(t)) return null
   return _patch(id, { doneAt: null, doneBy: null, doneById: null, ...R.undoKeep(t, _me()) })
 }
 /** 経過を読む（新しい順） */
-export async function loadNotes(id) {
+export async function loadNotes(id: string): Promise<TaskNote[]> {
   const r = await loadTaskNotesFromD1(id)
-  return Array.isArray(r?.notes) ? r.notes : []
+  return isRecord(r) && Array.isArray(r.notes) ? r.notes.filter(_isNote) : []
 }
 /** 経過を書く（時刻と人はサーバーが刻む）。最後の経過をすぐカードに出す */
-export async function addNote(id, body) {
+export async function addNote(id: string, body: unknown): Promise<TaskNote | null> {
   const text = String(body ?? '').trim().slice(0, 300)
   if (!text) throw new Error('経過を入れてください')
   const r = await addTaskNoteToD1(id, { body: text, by: deviceName.value || '', byId: actorId() })
   const t = _data.list.find(x => x.id === id)
-  if (t && r?.note) { t.lastNote = { body: r.note.body, by: r.note.by, at: r.note.at }; _persist() }
-  return r?.note ?? null
+  const note = isRecord(r) && _isNote(r.note) ? r.note : null
+  if (t && note) { t.lastNote = { body: note.body, by: note.by, at: note.at }; _persist() }
+  return note
 }
 
 // テスト用：保存先から読み直す
-export function _reloadTasks() { _load() }
+export function _reloadTasks(): void { _load() }

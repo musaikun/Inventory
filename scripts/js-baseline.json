@@ -27,6 +27,5 @@
   "app/src/components/TaskDetailPage.vue",
   "app/src/components/TaskNews.vue",
   "app/src/composables/useSession.js",
-  "app/src/composables/useTasks.js",
   "shared/bugPatterns.mjs"
 ]

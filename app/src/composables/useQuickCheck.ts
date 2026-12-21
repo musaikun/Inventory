@@ -14,7 +14,7 @@ export interface QuickRow {
 }
 interface Undo { id: unknown, title: string, prog: boolean }
 
-// 生きているやることから ID で探す（useTasks は JS なので、中身は unknown で受けて絞る）
+// 生きているやることから ID で探す
 function _findTask(id: unknown): Record<string, unknown> | null {
   const list: readonly unknown[] = aliveTasks.value
   const t = list.find(x => isRecord(x) && x.id === id)

@@ -12,7 +12,7 @@ covers:
   - app/src/components/ProgressSheet.vue
   - app/src/components/JournalPage.vue
   - app/src/components/ChecklistTemplatesPage.vue
-  - app/src/composables/useTasks.js
+  - app/src/composables/useTasks.ts
   - app/src/composables/useChecklists.ts
   - app/src/composables/useTemplates.ts
   - shared/taskRights.ts
