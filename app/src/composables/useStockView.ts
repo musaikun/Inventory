@@ -11,9 +11,15 @@ import { allOrderDays, orderIntervalDays } from '../services/orderScheduleUtil.j
 import { theoreticalStock } from '../services/theoreticalStock.js'
 import { suggestReorderPoint } from '../services/reorderSuggestion.js'
 import { avgDailyConsumption } from '../services/impliedConsumption.js'
-import { orderBaseFor } from '../services/orderBase.js'
+import { orderBaseFor, type OrderBase } from '../services/orderBase.js'
 import { itemConsumptionAvailability, storeConsumptionReadiness } from '../services/analysisCapability.js'
 import { parseLot } from '../services/lot.js'
+import { normalizeAssumptions } from '../services/assumedOrderBase.js'
+import type { TheoreticalStock } from '../services/theoreticalStock.js'
+import { isRecord } from './configShape.js'
+
+/** 品目シートに出す直近の入出庫1件（記録の値をそのまま渡す） */
+export interface ItemMovement { id: unknown, date: unknown, type: unknown, qty: unknown, unit: unknown, note: unknown }
 
 export function useStockView() {
   const { config } = useConfig()
@@ -25,13 +31,13 @@ export function useStockView() {
   const allItems = computed(() => (config.order || []).filter(n => !hiddenSet.value.has(n)))
 
   // 発注点（手動設定）。未設定は null。
-  function reorderOf(item) {
+  function reorderOf(item: string): number | null {
     const v = Number(config.reorderPoints?.[item])
     return Number.isFinite(v) && v >= 0 ? v : null
   }
   // 要補充判定: 発注点を手で入れた品目だけ「在庫（理論在庫） ≤ 発注点」（User決定 2026-10-03・PROD-001 2026-11-25）。
   // 発注点の無い品目は、見込みが0でも要補充にしない（自動の仮・実績は発注点の画面の目安で、ここでは数えない）
-  function needsReorder(item) {
+  function needsReorder(item: string): boolean {
     const rp = reorderOf(item)
     if (rp == null) return false
     const t = stockOf(item)
@@ -44,10 +50,12 @@ export function useStockView() {
   const reorderSetCount = computed(() => allItems.value.reduce((n, item) => n + (reorderOf(item) != null ? 1 : 0), 0))
 
   // その品目に関わる直近の入出庫（新しい順・最大6件）
-  function itemMovements(item) {
-    const out = []
-    for (const mv of getMovements()) {   // 既に date 降順
-      const line = findLine(mv.lines || [], item)
+  function itemMovements(item: string): ItemMovement[] {
+    const out: ItemMovement[] = []
+    const moves: unknown[] = getMovements()
+    for (const mv of moves.filter(isRecord)) {   // 既に date 降順
+      const lines: unknown[] = Array.isArray(mv.lines) ? mv.lines : []
+      const line = findLine(lines.filter(isRecord), item)
       if (line) out.push({ id: mv.id, date: mv.date, type: mv.type, qty: line.qty, unit: line.unit, note: mv.note })
       if (out.length >= 6) break
     }
@@ -55,7 +63,7 @@ export function useStockView() {
   }
 
   // ゲート表示: 算出に必要なデータが揃わない場合のヒント（過去棚卸の取込を促す）
-  function consumptionHintOf(item) {
+  function consumptionHintOf(item: string): string {
     return itemConsumptionAvailability(item, {
       snapshots: _snaps.value, orders: getOrders(), movements: _moves.value,
       orderDays: schedOrderDays.value,
@@ -68,35 +76,38 @@ export function useStockView() {
   const reorderHorizon = computed(() => orderIntervalDays(config.orderSchedules))
   // 発注基準（発注点・補充目標）。手動 → 学習/消費 → 仮 の順は services/orderBase に集約。
   // 仮定（config.orderAssumptions）が無い店は従来どおり手動の発注点だけで決まる。
+  // 仮定は読み込みのときに normalizeAssumptions を通してある（同じ形に戻るだけ）
+  const _assumptions = computed(() => normalizeAssumptions(config.orderAssumptions))
+  const _categoryOf = (item: string): string => { const c = config.categories?.[item]; return c ? String(c) : '' }
   const baseMap = computed(() => {
     const ctx = {
       reorderPoints: config.reorderPoints ?? {}, replenishTargets: config.replenishTargets ?? {},
-      assumptions: config.orderAssumptions ?? null,
+      assumptions: _assumptions.value,
       snapshots: _snaps.value, orders: getOrders(), movements: _moves.value,
       orderDays: schedOrderDays.value, horizonDays: reorderHorizon.value,
     }
-    const m = {}
-    for (const item of allItems.value) m[item] = orderBaseFor(item, { ...ctx, category: config.categories?.[item] ?? '' })
+    const m: Record<string, OrderBase> = {}
+    for (const item of allItems.value) m[item] = orderBaseFor(item, { ...ctx, category: _categoryOf(item) })
     return m
   })
-  function baseOf(item) {
+  function baseOf(item: string): OrderBase | { reorder: null, target: null } {
     return baseMap.value[item] ?? { reorder: null, target: null }
   }
   // 補充目標（発注してここまで戻す）。発注点はトリガーなので目標は別に決める。
-  function replenishOf(item) { return baseOf(item).target }
+  function replenishOf(item: string): OrderBase['target'] { return baseOf(item).target }
 
   // 発注点の目安（詳細シートの「目安」）。仮定がある店では仮も出す。
-  function reorderSuggestionOf(item) {
+  function reorderSuggestionOf(item: string) {
     return suggestReorderPoint(item, {
       snapshots: _snaps.value, orders: getOrders(), movements: _moves.value,
       orderDays: schedOrderDays.value, horizonDays: reorderHorizon.value,
-      assumptions: config.orderAssumptions ?? null, category: config.categories?.[item] ?? '',
+      assumptions: _assumptions.value, category: _categoryOf(item),
     })
   }
-  function suggestedReorder(item) { return reorderSuggestionOf(item)?.value ?? null }
-  function suggestBasisLabel(item) { return reorderSuggestionOf(item)?.basis ?? '' }
+  function suggestedReorder(item: string): number | null { return reorderSuggestionOf(item)?.value ?? null }
+  function suggestBasisLabel(item: string): string { return reorderSuggestionOf(item)?.basis ?? '' }
   // 1日あたりの使う量（推定・直近30日）。発注点のモードの候補（3日分・1週分）に使う。出せなければ null
-  function dailyUseOf(item) {
+  function dailyUseOf(item: string): number | null {
     const v = avgDailyConsumption(item, { windowDays: 30, snapshots: _snaps.value, orders: getOrders(), movements: _moves.value, orderDays: schedOrderDays.value })
     return v != null && v > 0 ? v : null
   }
@@ -104,25 +115,25 @@ export function useStockView() {
   // ── 在庫＝理論在庫（全品目を一括）─────────────────────────────
   // 直近の棚卸を基準に、その後の入庫を足し出庫を引く。在庫タブはこの数を正にする（User 2026-11-09・D-035・PROD-001）。
   // 使った分は出庫で記録したときだけ減る。棚卸で数えた数との差は棚卸の結果に出す（services/stockGap.js）
-  const _snaps = computed(() => getSnapshots())
-  const _moves = computed(() => getMovements())
+  const _snaps = computed((): unknown[] => getSnapshots())
+  const _moves = computed((): unknown[] => getMovements())
   const stockMap = computed(() => {
     const snaps = _snaps.value, moves = _moves.value
-    const m = {}
+    const m: Record<string, TheoreticalStock | null> = {}
     for (const item of allItems.value) m[item] = theoreticalStock(item, snaps, moves)
     return m
   })
-  function stockOf(item) { return stockMap.value[item]?.qty ?? null }
+  function stockOf(item: string): number | null { return stockMap.value[item]?.qty ?? null }
   // 期限の束（どの入庫が残っているか）の割り当てにも同じ数を使う
-  function remainForDatesOf(item) { return stockOf(item) }
-  function unitOf(item) { return config.units?.[item] ?? '' }
-  function _md(d) {
+  function remainForDatesOf(item: string): number | null { return stockOf(item) }
+  function unitOf(item: string): string { const u = config.units?.[item]; return u == null ? '' : String(u) }
+  function _md(d: unknown): string {
     const [, mo, dd] = String(d || '').split('-').map(Number)
     return mo && dd ? `${mo}/${dd}` : ''
   }
-  const _n = v => String(Math.round(v * 1000) / 1000)
+  const _n = (v: number | null): string => String(Math.round((v ?? 0) * 1000) / 1000)
   // 数の内訳。例: 「11/20 棚卸 10 ＋入庫 5 −出庫 3」
-  function basisLabel(item) {
+  function basisLabel(item: string): string {
     const t = stockMap.value[item]
     if (!t) return '棚卸・入出庫の記録なし'
     const parts = [t.baseDate ? `${_md(t.baseDate)} 棚卸 ${_n(t.baseQty)}` : '棚卸なし']
@@ -132,10 +143,10 @@ export function useStockView() {
   }
 
   // ── 入数（ケース）─────────────────────────────
-  function lotOf(item) { return parseLot(config.lotSizes?.[item]) }
+  function lotOf(item: string): number | null { return parseLot(config.lotSizes?.[item]) }
 
   // 一覧の数字に添える根拠（短く）。例: 「9/20 棚卸」「9/20 棚卸から」（その後に入出庫あり）「入出庫のみ」。記録が無ければ null
-  function baseShort(item) {
+  function baseShort(item: string): string | null {
     const t = stockMap.value[item]
     if (!t) return null
     if (!t.baseDate) return '入出庫のみ'
