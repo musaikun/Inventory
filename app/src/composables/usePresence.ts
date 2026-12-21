@@ -13,10 +13,10 @@ import { deviceName, actorId } from './useDeviceId.js'
 import { feedPresence } from './useStoreFeed.js'
 
 const BEAT_MS = 90_000
-let _timer = null
+let _timer: ReturnType<typeof setInterval> | undefined
 let _started = false
 
-function _send(state) {
+function _send(state: 'on' | 'off'): void {
   if (!isAuthenticated.value || !shopCode.value) return
   const body = JSON.stringify({ state, by: deviceName.value || '', byId: actorId() })
   Promise.resolve()
@@ -24,31 +24,31 @@ function _send(state) {
     .catch(() => {})
 }
 
-function _visible() { return typeof document === 'undefined' || document.visibilityState !== 'hidden' }
+function _visible(): boolean { return typeof document === 'undefined' || document.visibilityState !== 'hidden' }
 
-function _run() {
+function _run(): void {
   clearInterval(_timer)
-  _timer = null
+  _timer = undefined
   // 店の常時接続（SYNC-2 段2）がつながっている間は、接続そのものが「開いている」の知らせになる
   if (!isAuthenticated.value || !_visible() || feedPresence.value) return
   _send('on')
   _timer = setInterval(() => _send('on'), BEAT_MS)
 }
 
-export function startPresence() {
+export function startPresence(): void {
   if (_started || typeof document === 'undefined') return
   _started = true
   document.addEventListener('visibilitychange', () => {
     if (_visible()) _run()
-    else { clearInterval(_timer); _timer = null; _send('off') }
+    else { clearInterval(_timer); _timer = undefined; _send('off') }
   })
   window.addEventListener('pagehide', () => _send('off'))
   // ログイン・ログアウトに合わせて始める・止める
-  watch(isAuthenticated, on => { if (on) _run(); else { clearInterval(_timer); _timer = null } })
+  watch(isAuthenticated, on => { if (on) _run(); else { clearInterval(_timer); _timer = undefined } })
   // 常時接続が在席を持てば送るのをやめ、切れたらまた送る
   watch(feedPresence, () => _run())
   _run()
 }
 
 // テスト用
-export function _stopPresence() { clearInterval(_timer); _timer = null; _started = false }
+export function _stopPresence(): void { clearInterval(_timer); _timer = undefined; _started = false }
