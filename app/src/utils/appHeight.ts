@@ -4,13 +4,13 @@
  * そのまま直らないことがある。開いた直後・少し後・大きさが変わったとき・前に戻ったときに測り直す。
  * innerHeight を使う（キーボードでは縮まない。visualViewport はキーボードで縮むので使わない）
  */
-export function measureAppHeight(win = window) {
+export function measureAppHeight(win: Window = window): number {
   const h = Math.round(win.innerHeight || 0)
   if (h > 0) win.document.documentElement.style.setProperty('--app-h', `${h}px`)
   return h
 }
 
-export function installAppHeight(win = window) {
+export function installAppHeight(win: Window = window): void {
   const m = () => measureAppHeight(win)
   m()
   win.addEventListener('resize', m)
