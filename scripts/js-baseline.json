@@ -207,7 +207,6 @@
   "app/src/services/reportBuild.js",
   "app/src/services/resultShare.js",
   "app/src/services/seasonBg.js",
-  "app/src/services/sessionCompletion.js",
   "app/src/services/sessionLock.js",
   "app/src/services/sessionReport.js",
   "app/src/services/snapshotFromLines.js",
