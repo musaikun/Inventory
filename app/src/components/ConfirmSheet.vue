@@ -1,6 +1,6 @@
-<script setup>
+<script setup lang="ts">
 /**
- * アプリの中で訊く確認の画面（`composables/askConfirm.js`）。App に1つだけ置き、
+ * アプリの中で訊く確認の画面（`composables/askConfirm.ts`）。App に1つだけ置き、
  * **訊いている間だけ mount する**（v-if）。useEscapeKey は mount 中ずっと「戻る」で閉じる層を
  * 積むので、出しっぱなしにすると何も出ていないのに戻るを1回食う。
  */
@@ -10,8 +10,8 @@ import { confirmState, answerConfirm } from '../composables/askConfirm.js'
 
 useEscapeKey(() => answerConfirm(false))
 // 文字を訊くときは、開いたらすぐ打てるように
-const inputRef = ref(null)
-onMounted(() => { inputRef.value?.focus(); inputRef.value?.select?.() })
+const inputRef = ref<HTMLInputElement | null>(null)
+onMounted(() => { inputRef.value?.focus(); inputRef.value?.select() })
 </script>
 
 <template>
