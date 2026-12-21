@@ -418,16 +418,7 @@ async function favChecklist(cl) {
 </template>
 
 <style scoped>
-.jp-rep { display: grid; gap: 6px; background: #f5f7ff; border: 1px solid #c7d2fe; border-radius: 12px; padding: 8px; }
-.jp-seg { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
-.jp-seg button { border: 1px solid var(--border); background: var(--surface); border-radius: 9px; padding: 7px 10px; font: inherit; font-size: 12.5px; font-weight: 800; color: var(--text-muted); cursor: pointer; }
-.jp-seg button.on { background: #4f46e5; border-color: #4f46e5; color: #fff; }
-.jp-sm { width: auto !important; min-height: 36px !important; font-size: 13px !important; }
-
 .jp-err { margin: 0; font-size: 12.5px; color: #b91c1c; font-weight: 700; }
-.jp-add2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.jp-add2 .jp-save { width: 100%; min-height: 46px; }
-.jp-save.admins { background: #475569; color: #fff; }
 /* 月の下の凡例は＋の分だけ左へ寄せる（重ならないように） */
 .jp :deep(.jm-leg) { padding-right: 76px; justify-content: flex-start; padding-left: 12px; }
 .jp-ord { flex: none; display: flex; align-items: center; gap: 8px; margin: 8px 12px 0; padding: 9px 12px; border: 1.5px dashed #86efac; border-radius: 12px; background: #f0fdf4; color: #166534; font: inherit; font-size: 13px; font-weight: 800; text-align: left; cursor: pointer; }
@@ -445,65 +436,15 @@ async function favChecklist(cl) {
 @media (prefers-reduced-motion: reduce) { .jp-next-enter-active, .jp-next-leave-active, .jp-prev-enter-active, .jp-prev-leave-active { transition: none; } }
 .jp-toast { position: absolute; left: 12px; right: 12px; bottom: 12px; z-index: 9; background: #fef2f2; border-radius: 10px; padding: 8px 10px; }
 .jp-memo { min-height: 84px; padding: 8px 10px; resize: none; }
-.jp-top { position: sticky; top: 0; z-index: 3; background: var(--surface); padding: 10px 12px 2px; border-bottom: 1px solid var(--border); display: grid; gap: 6px; }
-.jp-title { display: flex; align-items: center; gap: 8px; }
-.jp-title b { font-size: 19px; letter-spacing: .04em; }
-.jp-title small { margin-left: auto; font-size: 12px; color: var(--text-muted); font-weight: 700; }
-.jp-list { padding: 4px 12px 150px; display: grid; gap: 8px; align-content: start; }
-.jp-tb { border: none; background: #f1f5f9; border-radius: 999px; min-width: 36px; height: 32px; padding: 0 12px; font: inherit; font-size: 13px; font-weight: 800; color: var(--primary, #0e7490); cursor: pointer; }
-.jp-title b { margin-right: auto; }
-.jp-tb.on { background: #0f2a33; color: #fff; }
-.jp-ppl { display: flex; gap: 6px; overflow-x: auto; padding: 6px 0 2px; scrollbar-width: none; }
-.jp-ppl button { flex: none; display: flex; align-items: center; gap: 5px; border: 1px solid var(--border); background: var(--surface); border-radius: 999px; padding: 4px 11px 4px 5px; font: inherit; font-size: 12.5px; font-weight: 800; color: #475569; cursor: pointer; min-height: 32px; }
-.jp-ppl button:not(:has(.jp-av)) { padding-left: 11px; }
-.jp-ppl button em { font-style: normal; font-size: 11px; color: var(--text-muted); }
-.jp-ppl button.on { background: #0f2a33; color: #fff; border-color: #0f2a33; } .jp-ppl button.on em { color: #a5d8e3; }
-.jp-av { width: 22px; height: 22px; border-radius: 50%; background: #0e7490; color: #fff; font-style: normal; font-size: 10.5px; font-weight: 900; display: grid; place-items: center; }
-.jp-sumr { display: flex; align-items: center; gap: 8px; border: none; background: none; font: inherit; padding: 6px 2px 0; cursor: pointer; color: var(--text-muted); font-weight: 800; font-size: 13px; }
-.jp-sumr em { margin-left: auto; font-style: normal; color: var(--primary, #0e7490); font-size: 12.5px; }
-.jp-ring { flex: none; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; }
-.jp-ring i { width: 26px; height: 26px; border-radius: 50%; background: var(--bg); display: grid; place-items: center; font-style: normal; font-size: 9px; font-weight: 900; color: var(--text); }
-.jp-quiet { border: none; background: var(--surface); border-radius: 16px; padding: 16px; font: inherit; font-size: 15px; font-weight: 800; color: var(--text); cursor: pointer; margin-top: 8px; }
-.jp-ahead { display: grid; padding: 4px 10px; }
-.jp-ahead button { display: flex; align-items: center; gap: 10px; border: none; background: none; font: inherit; font-size: 13.5px; font-weight: 700; color: var(--text); text-align: left; padding: 8px 0; cursor: pointer; border-top: 1px solid #eef4f6; }
-.jp-ahead button:first-child { border-top: none; }
-.jp-ahead em { font-style: normal; font-size: 11px; font-weight: 900; color: #c2410c; border: 1px dashed #fdba74; border-radius: 6px; padding: 1px 6px; min-width: 46px; text-align: center; }
-.jp-new { background: var(--surface); border-radius: 18px; padding: 22px 16px; display: grid; gap: 12px; justify-items: center; margin-top: 12px; }
- .jp-new b { font-size: 16px; }
-
-.jp-progall { max-height: 86vh; overflow-y: auto; }
-.jp-ph { display: flex; align-items: center; justify-content: space-between; }
-.jp-someday { width: 100%; border: none; background: none; font: inherit; font-size: 11px; font-weight: 800; letter-spacing: .06em; color: var(--text-muted); cursor: pointer; }
-.jp-chk { display: flex !important; grid-template-columns: none; align-items: center; gap: 6px; font-size: 13px !important; color: var(--text) !important; }
-.jp-all { border: none; background: none; color: #4f46e5; font: inherit; font-size: 12px; font-weight: 800; cursor: pointer; padding: 2px 0; }
-.jp-cards { display: flex; gap: 10px; overflow-x: auto; padding: 2px 2px 12px; scroll-snap-type: x mandatory; scrollbar-width: none; }
-.jp-cards > * { scroll-snap-align: start; }
-.jp-vcards { display: grid; gap: 10px; padding-top: 10px; }
-.jp-addp { width: 100%; margin-top: 12px; min-height: 44px; border: 1.5px dashed #c7d2fe; border-radius: 14px; background: #f5f7ff; color: #3730a3; font: inherit; font-weight: 800; cursor: pointer; }
-.jp-kind button { flex: 1; }
-.jp-prog { display: grid; gap: 6px; background: #fffbeb; border: 1px solid #fde68a; border-radius: 12px; padding: 8px; }
-
-.jp-lh { font-size: 11px; font-weight: 800; letter-spacing: .06em; color: var(--text-muted); padding: 12px 4px 6px; display: flex; justify-content: space-between; }
-.jp-lh.late { color: #b91c1c; }
-.jp-box { background: var(--surface); border-radius: 16px; padding: 0 10px; box-shadow: 0 1px 4px rgba(0,0,0,.05); overflow: hidden; }
-.jp-box > :first-child { border-top: none; }
-.jp-empty { margin: 0; padding: 12px 4px; font-size: 13px; color: var(--text-muted); }
-.jp-empty.solo { padding: 28px 8px; text-align: center; line-height: 1.6; }
 .jp-sheet-bg { position: fixed; inset: 0; z-index: 120; background: rgba(6,34,43,.4); display: flex; align-items: flex-end; justify-content: center; }
 .jp-sheet { width: 100%; max-width: 600px; max-height: 90vh; overflow-y: auto; box-sizing: border-box; background: var(--surface); border-radius: 20px 20px 0 0; padding: 18px 16px calc(18px + env(safe-area-inset-bottom)); display: grid; gap: 10px; }
 .jp-sheet-t { font-size: 16px; }
-.jp-sheet label { display: grid; gap: 3px; font-size: 11.5px; font-weight: 800; color: var(--text-muted); }
 .jp-in { width: 100%; min-height: 42px; border: 1px solid var(--border); border-radius: 10px; padding: 0 10px; font: inherit; font-size: 15px; background: var(--surface); color: var(--text); box-sizing: border-box; }
-.jp-edit { min-height: 46px; border: none; border-radius: 12px; background: var(--grad-btn); color: #08323c; font: inherit; font-size: 14.5px; font-weight: 900; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
 .jp-del { min-height: 44px; border: none; background: none; color: #b91c1c; font: inherit; font-size: 14px; font-weight: 800; cursor: pointer; }
-.jp-start { min-height: 50px; border: none; border-radius: 14px; background: linear-gradient(135deg, #ca8a04, #a16207); color: #fff; font: inherit; font-size: 15px; font-weight: 900; cursor: pointer; }
-.jp-more { display: flex; flex-wrap: wrap; gap: 6px; border-top: 1px solid var(--border); padding-top: 10px; }
-.jp-more button { min-height: 40px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--text); font: inherit; font-size: 13px; font-weight: 800; padding: 0 12px; cursor: pointer; }
 .jp-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .jp-row.end { display: flex; justify-content: flex-end; }
 .jp-mini { min-height: 42px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--text); font-weight: 700; padding: 0 14px; cursor: pointer; }
 .jp-save { min-height: 42px; border: none; border-radius: 10px; background: var(--grad-btn); color: #08323c; font-weight: 800; padding: 0 22px; cursor: pointer; }
-.jp-save:disabled { opacity: .5; }
 .jp-undo {
   position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(74px + env(safe-area-inset-bottom)); z-index: 9000;
   display: flex; align-items: center; gap: 12px; max-width: calc(100vw - 24px); box-sizing: border-box;

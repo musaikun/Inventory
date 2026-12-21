@@ -2,6 +2,8 @@ import { ref, computed, watch } from 'vue'
 import { isAuthenticated, updateSession, completeSession as completeSessionApi, getSessions } from './useAuth.js'
 import { shopCode } from './useStore.js'
 import { STORAGE_KEYS } from '../utils/storageKeys.js'
+import { INTENT_VERSION, PHASE_SENDING, PHASE_CONFIRMED, currentIntent, adoptIntent, readSavedIntent, writeIntent, clearIntent } from './completionIntent'
+import { isDefiniteFailure, failureDetail } from '../services/completionFailure'
 
 // ── セッションライフサイクル集約（モジュールスコープ シングルトン）─────────────
 // D1 sessions テーブルの状態（active / incomplete / completed）への書き込みを
@@ -53,24 +55,8 @@ export const completionUnknown = ref(false)
 /** 完了処理中、または結果が不明。競合する操作（ホーム・戻る・切替・破棄）を止める */
 export const completionBusy = computed(() => isCompleting.value || completionUnknown.value)
 
-/**
- * 結果が確認できていない完了要求。**端末へ永続化する。**
- *
- * メモリだけに置くと、応答喪失のあとに再読込した端末は「ただの進行中セッション」として
- * 復帰する。そこから完了し直すと body が組み立て直され（`auditLog` が1件増えているだけでも）、
- * server の fingerprint と一致せず `409 completion_intent_conflict` で
- * **二度と確定できない**。結果不明と送信済み body をセットで残し、復帰後は同じ body を送る。
- *
- * 形: `{ sessionId, shopCode, type, body }`
- */
-let _intent = null
-
-/** durable intent の schema version。形を変えたら上げる（読めない版は捨てる） */
-const INTENT_VERSION = 1
-
-/** intent の段階。'sending' = 送信したが結果不明 / 'confirmed' = server は受理済み */
-const PHASE_SENDING   = 'sending'
-const PHASE_CONFIRMED = 'confirmed'
+// 結果が確認できていない完了要求（intent）は completionIntent.ts が端末へ残す。
+// 送った body をそのまま再送するためのもの（組み立て直すと 409 completion_intent_conflict）
 
 /**
  * セッションライフサイクルの世代。**アカウント切替でもセッション開始/再開でも増やす。**
@@ -86,30 +72,6 @@ const PHASE_CONFIRMED = 'confirmed'
  * `begin()` / `resume()` / `clear()` でも進める。
  */
 let _lifecycleGeneration = 0
-
-/**
- * intent を端末へ書く。**書けたかどうかを返す。**
- *
- * `body` を落とした marker へ切り下げない。marker だけを残して送信すると、
- * 送った内容が端末のどこにも無い状態で「結果不明」だけが残り、再送は
- * 組み立て直しになって `409 completion_intent_conflict` へ落ちる。
- * 書けないなら**そもそも送らない**（呼び出し側が完了APIを呼ばない）。
- */
-function _writeIntent(intent) {
-  try {
-    localStorage.setItem(STORAGE_KEYS.completionIntent, JSON.stringify(intent))
-    _intent = intent
-    return true
-  } catch (e) {
-    console.error('[useSession] completion intent not persisted:', e?.name ?? e)
-    return false
-  }
-}
-
-function _clearIntent() {
-  _intent = null
-  try { localStorage.removeItem(STORAGE_KEYS.completionIntent) } catch (_) {}
-}
 
 // リロード復帰用に localStorage へ永続化（ID の変化＝再代入時のみ）
 watch(pendingSession, (s) => {
@@ -130,7 +92,7 @@ export function resetLocalData() {
   _completing = null
   isCompleting.value = false
   completionUnknown.value = false
-  _clearIntent()
+  clearIntent()
   pendingSession.value = null
 }
 
@@ -215,16 +177,17 @@ export function useSession() {
     _completing = null
     isCompleting.value = false
 
-    const keep = !!_intent?.body
+    const intent = currentIntent()
+    const keep = !!intent?.body
       && !!next?.id
-      && _intent.sessionId === next.id
-      && (!_intent.shopCode || !shopCode.value || _intent.shopCode === shopCode.value)
+      && intent.sessionId === next.id
+      && (!intent.shopCode || !shopCode.value || intent.shopCode === shopCode.value)
     if (keep) {
       completionUnknown.value = true
       return
     }
     completionUnknown.value = false
-    _clearIntent()
+    clearIntent()
   }
 
   /**
@@ -242,15 +205,14 @@ export function useSession() {
     } catch (_) {}
 
     try {
-      const raw = localStorage.getItem(STORAGE_KEYS.completionIntent)
-      const saved = raw ? JSON.parse(raw) : null
+      const saved = readSavedIntent()
       const sameShop    = !saved?.shopCode || !shopCode.value || saved.shopCode === shopCode.value
       const sameSession = !!saved?.sessionId && saved.sessionId === pendingSession.value?.id
       if (saved && sameShop && sameSession) {
-        _intent = saved
+        adoptIntent(saved)
         completionUnknown.value = true
       } else if (saved) {
-        _clearIntent()
+        clearIntent()
       }
     } catch (_) {}
 
@@ -262,13 +224,14 @@ export function useSession() {
    * `services/sessionCompletion.js` の戻り値と同じ形へ戻す。
    */
   function pendingCompletionIntent() {
-    if (!_intent?.body) return null
-    if (_intent.sessionId !== pendingSession.value?.id) return null
+    const intent = currentIntent()
+    if (!intent?.body) return null
+    if (intent.sessionId !== pendingSession.value?.id) return null
     return {
       ok: true,
-      type: _intent.type,
-      body: _intent.body,
-      snapshot: _intent.body.snapshot ?? null,
+      type: intent.type,
+      body: intent.body,
+      snapshot: intent.body.snapshot ?? null,
     }
   }
 
@@ -376,9 +339,10 @@ export function useSession() {
    * @returns {boolean} 消したか
    */
   function ackCompletionFinalized(sessionId) {
-    if (!_intent) { completionUnknown.value = false; return false }
-    if (sessionId && _intent.sessionId !== sessionId) return false
-    _clearIntent()
+    const intent = currentIntent()
+    if (!intent) { completionUnknown.value = false; return false }
+    if (sessionId && intent.sessionId !== sessionId) return false
+    clearIntent()
     completionUnknown.value = false
     return true
   }
@@ -418,40 +382,15 @@ export function useSession() {
     return promise
   }
 
-  /**
-   * サーバーが完了を受け付けていないと**断定できる**失敗か。
-   *
-   * 4xx（429を除く）は「サーバーが内容を見て拒否した」なので、サーバーの状態が分かる。
-   * 通信断・5xx・応答なしは分からない＝結果不明として扱う。
-   */
-  function _isDefiniteFailure(err) {
-    const s = err?.status
-    return typeof s === 'number' && s >= 400 && s < 500 && s !== 429
-  }
+  // 失敗の読み分け（断定できる失敗か・画面へ出す内訳）は services/completionFailure.ts
 
-  /**
-   * @param detail 失敗の技術的な内訳。**画面へ短く出す**ためのもの。
-   *   スマホ（とくにPWA）では DevTools を開けず、原因が「通信」なのか
-   *   「サーバーが 503 を返した」なのか利用者からは区別できない。
-   *   同じ文言のまま押し直すしかない状況を作らないよう、判断材料を持って返す。
-   */
+  /** @param detail 失敗の技術的な内訳。**画面へ短く出す**（failureDetail）。 */
   function _fail(reason, { unknown, retryable = true, conflict = false, detail = null } = {}) {
     _finalized = false
     completionUnknown.value = !!unknown
     return { ok: false, reason, retryable, unknown: !!unknown, conflict, detail }
   }
 
-  /** 画面へ出す失敗の内訳（HTTPステータス / サーバーのコード / 通信断） */
-  function _failureDetail(err) {
-    const status = err?.status
-    if (typeof status === 'number') {
-      const head = err?.code ? `HTTP ${status} / ${err.code}` : `HTTP ${status}`
-      // 検証環境の Worker は原因の要約を `detail` に載せて返す（本番は載せない）
-      return err?.body?.detail ? `${head} — ${err.body.detail}` : head
-    }
-    // status を持たない = fetch 自体が失敗（通信断・CORS・中断）
-    return `通信エラー: ${err?.message ?? 'unknown'}`
-  }
 
   async function _complete(request) {
     _cancelTouch()
@@ -483,7 +422,7 @@ export function useSession() {
       phase:     PHASE_SENDING,
       at:        new Date().toISOString(),
     }
-    if (!_writeIntent(intent)) {
+    if (!writeIntent(intent)) {
       // 保存できないなら送らない。送った内容を復元できない状態で結果不明を作らない。
       return _fail('intent_not_persisted', { unknown: false, retryable: true })
     }
@@ -499,7 +438,7 @@ export function useSession() {
       // 「一覧には出るが詳細が開けない」（R-001）そのもの。order は契約上 false を返す。
       if (request.type === 'stock' && res?.snapshotSaved !== true) {
         console.error('[useSession] complete without snapshot:', id)
-        _clearIntent()
+        clearIntent()
         // 応答は 200 なのに明細が保存されていない。**サーバーが古い**ときにここへ来る
         // （`snapshotSaved` を返すのは 2026-08-10 以降の Worker）。
         return _fail('snapshot_missing', { unknown: false, detail: 'サーバー応答に snapshotSaved が無い（Workerが古い可能性）' })
@@ -507,7 +446,7 @@ export function useSession() {
       // **成功しても intent は消さない。** 端末側の確定（履歴 commit・後片付け）が
       // 終わってから `ackCompletionFinalized()` で消す。成功直後に端末が落ちても、
       // 保存済み body から同じ要求を replay して収束できる。
-      _writeIntent({ ...intent, phase: PHASE_CONFIRMED, result: res ?? null })
+      writeIntent({ ...intent, phase: PHASE_CONFIRMED, result: res ?? null })
       if (pendingSession.value) pendingSession.value.status = 'completed'
       return { ok: true, result: res ?? null }
     } catch (err) {
@@ -518,13 +457,13 @@ export function useSession() {
       // 未送信キューへも戻さない。サーバーの確定内容を正として扱う。
       if (err?.status === 409 && err?.code === 'completion_intent_conflict') {
         completionUnknown.value = false
-        _clearIntent()
+        clearIntent()
         if (pendingSession.value) pendingSession.value.status = 'completed'
         return { ok: false, reason: 'intent_conflict', retryable: false, unknown: false, conflict: true }
       }
       // claim はあるのに履歴が消えている。同じ session では復旧できない（fail-closed）。
       if (err?.status === 409 && err?.code === 'completion_record_missing') {
-        _clearIntent()
+        clearIntent()
         return _fail('record_missing', { unknown: false, retryable: false })
       }
 
@@ -532,13 +471,13 @@ export function useSession() {
       // 応答が返らなかった＝サーバー側の状態が分からない。active は書かない。
       // intent は送信前に書いてあるので、結果不明ならそのまま残す。
       // サーバーが受け付けていないと断定できた失敗では捨て、最新の入力で作り直させる。
-      const unknown = !_isDefiniteFailure(err)
-      if (!unknown) _clearIntent()
+      const unknown = !isDefiniteFailure(err)
+      if (!unknown) clearIntent()
 
       return _fail('save_failed', {
         unknown,
-        retryable: err?.body?.retryable !== false && !_isDefiniteFailure(err),
-        detail: _failureDetail(err),
+        retryable: err?.body?.retryable !== false && !isDefiniteFailure(err),
+        detail: failureDetail(err),
       })
     }
   }
