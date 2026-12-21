@@ -5,14 +5,14 @@ import { useHistory } from './useHistory.js'
 import { clearAuditLog } from './useSync.js'
 import { deleteSnapshotFromD1 } from './useStore.js'
 
-export function useSessionDelete({ _clearDraft, _blockedByCompletion }) {
+export function useSessionDelete({ _clearDraft, _blockedByCompletion }: { _clearDraft: (sessionId: string | null | undefined) => void, _blockedByCompletion: () => boolean }) {
   const { pendingSession, clear: clearSession } = useSession()
   const { inventory, isCompleted, reset } = useInventory()
   const { getSnapshotBySessionId, deleteSnapshotLocal } = useHistory()
 
   // セッション削除時は対応するスナップショット（分析データ）も削除する。
   // 残しておくと在庫分析の対象として選べてしまうため、履歴からも消す。
-  function onDeleteSession(sessionId) {
+  function onDeleteSession(sessionId: string | null | undefined): void {
     // 完了要求の対象を、結果が出る前に破棄させない
     if (sessionId && sessionId === pendingSession.value?.id && _blockedByCompletion()) return
     _clearDraft(sessionId)
@@ -31,7 +31,7 @@ export function useSessionDelete({ _clearDraft, _blockedByCompletion }) {
     }
   }
   // ホームで、続きのある棚卸がサーバーに1つも無いのに手元に途中の数が残っていたら捨てる（前の版で破棄した端末を直す）
-  function onNoOpenStock() {
+  function onNoOpenStock(): void {
     if (pendingSession.value?.id || isCompleted.value || !Object.keys(inventory).length) return
     reset(); clearAuditLog()
   }

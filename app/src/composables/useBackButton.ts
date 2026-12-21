@@ -4,21 +4,20 @@
  * 戻るはブラウザが1つ前の履歴へ戻るのを受け、その時より上に開いているものを閉じる（どの画面でも直前へ）。
  * 層の登録は各部品（useEscapeKey・useLayerWhile）と、App.vue の「App の層」。
  * ホームで何も開いていないところで戻ると、終了の確認を出す（showExitConfirm。シートは App.vue が描く）。
- * @param {{ showToast: (msg: string, duration?: number, type?: string) => void }} deps
  */
 import { ref, onMounted, onUnmounted } from 'vue'
 import { handleBack, initNavHistory, armRootGuard, allowExit, isAtRoot } from './nav.js'
 import { isBackBlocked } from './appMenuState.js'
 
-export function useBackButton({ showToast }) {
+export function useBackButton({ showToast }: { showToast: (msg: string, duration?: number, type?: string) => void }) {
   // 終了確認。閉じるものが無いところまで戻ったら、いきなり離れずにここで一度止める。
   const showExitConfirm = ref(false)
   // true のあいだ戻るを横取りせず、そのままブラウザに通す（＝アプリを離れる）。
-  let _exitHintTimer = null
+  let _exitHintTimer: ReturnType<typeof setTimeout> | undefined
 
-  function onCancelExit() { showExitConfirm.value = false }
+  function onCancelExit(): void { showExitConfirm.value = false }
 
-  function onConfirmExit() {
+  function onConfirmExit(): void {
     showExitConfirm.value = false
     allowExit()
     // 受け皿とその手前を戻ってアプリを離れる。webアプリは自分でウィンドウを閉じられないので、
@@ -32,7 +31,7 @@ export function useBackButton({ showToast }) {
     _exitHintTimer = setTimeout(() => showToast('端末の戻るをもう一度押すと終了します', 4000, 'default'), 500)
   }
 
-  function _onBrowserBack() {
+  function _onBrowserBack(): void {
     handleBack({
       // 閉じると復旧できなくなるモーダル（取込の結果不明・取消必須）が開いているあいだは何も閉じない
       blocked: isBackBlocked,

@@ -3,12 +3,11 @@
  * 1024px 以上かつログイン済みの「アプリ内」画面でのみサイドナビを出す。
  * ランディング・認証・削除申請・ゲスト結果はナビを持たない単独画面のまま残す。
  * matchMedia 非対応環境（jsdom）では isDesktop が常に false になり、モバイル表示になる。
- * @param {{ currentView: import('vue').Ref<string>, isAuthenticated: import('vue').Ref<boolean> }} deps
- */
-import { computed, watchEffect, onUnmounted } from 'vue'
+*/
+import { computed, watchEffect, onUnmounted, type Ref } from 'vue'
 import { useMediaQuery, DESKTOP_QUERY } from './useMediaQuery.js'
 
-export function useDesktopShell({ currentView, isAuthenticated }) {
+export function useDesktopShell({ currentView, isAuthenticated }: { currentView: Ref<string>, isAuthenticated: Ref<boolean> }) {
   const isDesktop = useMediaQuery(DESKTOP_QUERY)
   const DESKTOP_NAV_VIEWS = ['sessions', 'session', 'master', 'history', 'session-detail']
   const showDesktopNav = computed(() =>

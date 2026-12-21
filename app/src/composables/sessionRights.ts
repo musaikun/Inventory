@@ -2,8 +2,10 @@
 // サーバー（DELETE /sessions/:id）も同じ規則で断る。始めた人が分からない古い行は管理者以上だけ
 import { isAdmin, can } from './useAuth.js'
 import { isMeId } from './useDeviceId.js'
+import { isRecord } from './configShape.js'
 
-export function canDiscardSession(s) {
-  if (!s || !can('stock.discard')) return false
-  return !!isAdmin.value || (!!s.startedById && isMeId(s.startedById))
+export function canDiscardSession(s: unknown): boolean {
+  if (!isRecord(s) || !can('stock.discard')) return false
+  const by = s['startedById']
+  return !!isAdmin.value || (!!by && isMeId(by))
 }

@@ -2,15 +2,18 @@
  * 棚卸の経過の時計（実働時間・5分動かないと一時停止）。App.vue から移した（TS-001 段階A）。
  * 棚卸の画面にいる間だけ 15 秒ごとに時計を進める。
  */
-import { ref, computed, watch, onUnmounted } from 'vue'
-import { computeActive } from './useActiveTimer.js'
+import { ref, computed, watch, onUnmounted, type Ref } from 'vue'
+import { computeActive, type useActiveTimer } from './useActiveTimer.js'
 import { useInventory } from './useInventory.js'
 
-export function useSessionClock({ currentView, activeTimer }) {
+/** 経過の時計が読む作業の時間（useActiveTimer が返すもの） */
+export type SessionClockTimer = Pick<ReturnType<typeof useActiveTimer>, 'activeMs' | 'lastActivityAt'>
+
+export function useSessionClock({ currentView, activeTimer }: { currentView: Ref<string>, activeTimer: SessionClockTimer }) {
   const { isCompleted } = useInventory()
 
   const sessionNow = ref(Date.now())
-  let _sessionTimer = null
+  let _sessionTimer: ReturnType<typeof setInterval> | undefined
   watch(() => currentView.value, (v) => {
     clearInterval(_sessionTimer)
     if (v === 'session') _sessionTimer = setInterval(() => { sessionNow.value = Date.now() }, 15_000)
