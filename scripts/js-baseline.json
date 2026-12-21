@@ -9,7 +9,6 @@
   "app/src/components/DoneHistory.vue",
   "app/src/components/DuplicateItemsSheet.vue",
   "app/src/components/ExportSheet.vue",
-  "app/src/components/HiddenItemsList.vue",
   "app/src/components/HideManagePage.vue",
   "app/src/components/HistoryCalendarPage.vue",
   "app/src/components/HistoryHub.vue",

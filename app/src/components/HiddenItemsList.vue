@@ -1,4 +1,4 @@
-<script setup>
+<script setup lang="ts">
 /**
  * 在庫タブの「非表示」の絞り込み（User決定 2026-10-03：管理の「非表示・除外した品目」を在庫タブへ）。
  * - 非表示の品目を「最後に隠した順」で並べ、その場で戻せる（誤って隠したものを遡って探す）
@@ -7,6 +7,7 @@
 import { ref, computed } from 'vue'
 import { useConfig } from '../composables/useConfig.js'
 import { sortHiddenByRecent, hiddenAtLabel } from '../utils/hiddenItems.js'
+import { isRecord } from '../composables/configShape.js'
 
 const props = defineProps({
   editable: { type: Boolean, default: true },
@@ -15,21 +16,28 @@ const props = defineProps({
 
 const { config, unhideItem, addItem, dropImportExcluded } = useConfig()
 
+const _iso = (v: unknown) => (typeof v === 'string' ? v : undefined)   // 時刻は ISO の文字で持つ
+const _str = (r: unknown, k: string) => (isRecord(r) && typeof r[k] === 'string' ? r[k] : '')
 const rows = computed(() => {
   const at = config.hiddenAt ?? {}
   const auto = new Set(config.hiddenAuto ?? [])
   return sortHiddenByRecent(config.hiddenItems ?? [], at).map(name => ({
-    name, at: hiddenAtLabel(at[name]), auto: auto.has(name),
+    name, at: hiddenAtLabel(_iso(at[name])), auto: auto.has(name),
   }))
 })
 
-const excluded = computed(() => config.importExcluded ?? null)
-const excludedAt = computed(() => hiddenAtLabel(excluded.value?.at))
+// 除外した行（行の並びはそのまま。品目にするとき同じ位置を消す）
+const excluded = computed(() => {
+  const x = config.importExcluded
+  if (!x) return null
+  return { at: x.at, total: typeof x.total === 'number' ? x.total : 0, rows: x.rows.map(r => ({ name: _str(r, 'name'), reason: _str(r, 'reason') })) }
+})
+const excludedAt = computed(() => hiddenAtLabel(_iso(excluded.value?.at)))
 const excludedOpen = ref(false)
 const orderSet = computed(() => new Set(config.order ?? []))
 const msg = ref('')
 // 除外した行を品目にする。上限や同名で入らなければ理由を出す（黙って何も起きないのを避ける）
-function adopt(i) {
+function adopt(i: number) {
   const r = excluded.value?.rows?.[i]
   if (!r || !props.editable) return
   if (!addItem(r.name)) { msg.value = `「${r.name}」は追加できませんでした（品目数の上限か、同じ名前があります）`; return }
