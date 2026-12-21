@@ -2,18 +2,30 @@
 // 純粋な関数（端末へは書かない）。保管は composables/useHistory.js（REF-001 で分けた）
 import { serverIso } from '../utils/clock.js'
 import { localDateKey } from '../utils/localDate.js'
+import { isRecord } from '../composables/configShape.js'
 
-export interface InvEntry { qty: number; unit?: string; updatedAt?: number | null; enteredBy?: string }
-export interface AuditEntry { action?: string; ingredient: string; enteredBy?: string }
+/** 変更履歴の1件（action・ingredient・enteredBy だけ読む。値は確かめない） */
+export type AuditEntry = Record<string, unknown>
 export interface SnapItem {
   item: string; qty: number | null; at?: number | null; unit: string; unitPrice: number | null; subtotal: number | null; code: string
   flagged: boolean; category: string | null; lotSize: string; prevMonth: string; tagA: string; tagB: string
 }
-export interface Participant { name: string; items: SnapItem[]; totalValue: number | null }
+/**
+ * 完了時に組み立てる明細の行。在庫と設定の値は**確かめずにそのまま写す**（記録の中身を組み立てで変えない）。
+ * 在庫・設定は端末・D1・ルームから来るので、形は読む側で確かめる
+ */
+export interface CountItem {
+  item: string; qty: unknown; at?: unknown; unit: unknown; unitPrice: unknown; subtotal: number | null; code: unknown
+  flagged: boolean; category: unknown; lotSize: unknown; prevMonth: unknown; tagA: unknown; tagB: unknown
+}
+export interface Participant { name: unknown; items: CountItem[]; totalValue: number | null }
 export interface SnapLayout { categoryOrder?: unknown; axisGroupsA?: unknown; axisGroupsB?: unknown }
-type Map_<T> = Record<string, T | undefined> | null | undefined
+/** config の品目ごとの表（値は確かめない） */
+type Map_ = Record<string, unknown> | null | undefined
+/** 在庫の1件（数・単位・数えた時刻・入れた人だけ読む）。形の崩れた値は空として読む */
+const entryOf = (v: unknown): Record<string, unknown> => (isRecord(v) ? v : {})
 
-const tagOf = (v: string | string[] | undefined) => (Array.isArray(v) ? v.join('|') : (v ?? ''))
+const tagOf = (v: unknown): unknown => (Array.isArray(v) ? v.join('|') : (v ?? ''))
 const copyList = (v: unknown): unknown[] => (Array.isArray(v) ? [...v] : [])
 
 /**
@@ -30,10 +42,10 @@ const copyList = (v: unknown): unknown[] => (Array.isArray(v) ? [...v] : [])
  * entryLog = 入力順ログ（学習ソート用）／auditLog = 変更履歴（参加者別集計の予備）
  */
 export function buildSnapshot(
-  inventory: Record<string, InvEntry | undefined>, prices: Map_<number | null>, order: string[], codes: Map_<string>,
-  entryLog: string[] | null | undefined, auditLog: AuditEntry[] | null | undefined, recountFlags: Map_<unknown> = null, categories: Map_<string | null> = null,
-  sessionId: string | number | null = null, activeMs: unknown = null, lotSizes: Map_<string> = null, prevMonths: Map_<string> = null,
-  tagsA: Map_<string | string[]> = null, tagsB: Map_<string | string[]> = null, axisNames: unknown = null, layout: SnapLayout | null = null, takenDate: string | null = null,
+  inventory: Record<string, unknown>, prices: Map_, order: string[], codes: Map_,
+  entryLog: string[] | null | undefined, auditLog: readonly AuditEntry[] | null | undefined, recountFlags: Map_ = null, categories: Map_ = null,
+  sessionId: string | number | null = null, activeMs: unknown = null, lotSizes: Map_ = null, prevMonths: Map_ = null,
+  tagsA: Map_ = null, tagsB: Map_ = null, axisNames: unknown = null, layout: SnapLayout | null = null, takenDate: string | null = null,
 ) {
   if (Object.keys(inventory).length === 0) return null
 
@@ -47,14 +59,16 @@ export function buildSnapshot(
     ...Object.keys(inventory).filter(k => !order.includes(k)),
   ]
 
-  const items: SnapItem[] = []
+  const items: CountItem[] = []
   let totalValue = 0
   let hasPrices  = false
 
   for (const item of allKeys) {
-    const entry     = inventory[item] ?? null   // null = 未入力
+    const raw       = inventory[item] ?? null   // null = 未入力
+    const entry     = raw == null ? null : entryOf(raw)
     const unitPrice = prices?.[item] ?? null
-    const subtotal  = (entry && unitPrice != null) ? Math.round(entry.qty * unitPrice) : null
+    // 掛け算は値を数として読む（JS の * と同じ）
+    const subtotal  = (raw && entry && unitPrice != null) ? Math.round(Number(entry.qty) * Number(unitPrice)) : null
     const code      = codes?.[item] ?? ''
     if (subtotal != null) { totalValue += subtotal; hasPrices = true }
     items.push({
@@ -105,20 +119,21 @@ export function buildSnapshot(
  *
  * auditLog は enteredBy を持たない古い下書き（0.78.1 以前）のための予備に残す。
  */
-function participantsOf(items: SnapItem[], inventory: Record<string, InvEntry | undefined>, auditLog: AuditEntry[] | null | undefined): Participant[] | null {
-  const lastAuthor = new Map<string, string>() // ingredient -> name
+function participantsOf(items: CountItem[], inventory: Record<string, unknown>, auditLog: readonly AuditEntry[] | null | undefined): Participant[] | null {
+  const lastAuthor = new Map<unknown, unknown>() // ingredient -> name
   if (auditLog && auditLog.length > 0) {
-    const qtyAction = (a: string | undefined) => a && a !== 'remove' && a !== 'flag_recount' && a !== 'unflag_recount'
+    const qtyAction = (a: unknown) => a && a !== 'remove' && a !== 'flag_recount' && a !== 'unflag_recount'
     for (const entry of auditLog) {
       if (qtyAction(entry.action)) lastAuthor.set(entry.ingredient, entry.enteredBy || '')
     }
   }
 
   // 同名の端末は1人として束ねる（保存する参加者は name だけを持つため）
-  const authorMap = new Map<string, SnapItem[]>() // name -> items
+  const authorMap = new Map<unknown, CountItem[]>() // name -> items
   for (const it of items) {
     if (it.qty === null) continue  // 未入力は除外
-    const entry = inventory[it.item]
+    const raw   = inventory[it.item]
+    const entry = raw == null ? null : entryOf(raw)
     const name  = entry?.enteredBy || lastAuthor.get(it.item) || ''
     if (!name) continue            // 誰が入れたか分からないものは割り当てない
     const list = authorMap.get(name) ?? []
