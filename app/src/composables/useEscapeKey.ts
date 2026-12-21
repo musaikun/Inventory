@@ -1,5 +1,7 @@
 import { onMounted, onUnmounted, watch } from 'vue'
-import { pushModalLayer, isTopModalLayer, setLayerKey } from './nav.js'
+import { pushModalLayer, isTopModalLayer, setLayerKey, type NavLayer } from './nav.js'
+
+export interface LayerOpts { key?: string | (() => string) }
 
 /**
  * モーダルを閉じる共通の仕組み。Escape キーと、端末・ブラウザの「戻る」の両方に効く。
@@ -13,10 +15,10 @@ import { pushModalLayer, isTopModalLayer, setLayerKey } from './nav.js'
  * @param {() => void} callback 閉じる操作（確認が要るモーダルは確認を出すだけでよい）
  * @param {{ key?: string | (() => string) }} [opts] 再読み込みで開き直す画面の名前（nav.js）
  */
-export function useEscapeKey(callback, opts = {}) {
-  let layer = null
-  let release = null
-  const handler = (e) => {
+export function useEscapeKey(callback: () => void, opts: LayerOpts = {}): void {
+  let layer: NavLayer | null = null
+  let release: (() => void) | null = null
+  const handler = (e: KeyboardEvent) => {
     if (e.key !== 'Escape') return
     if (layer && !isTopModalLayer(layer)) return
     e.preventDefault()
@@ -42,9 +44,9 @@ export function useEscapeKey(callback, opts = {}) {
  * @param {() => void} close 閉じる操作
  * @param {{ key?: string | (() => string) }} [opts] 再読み込みで開き直す画面の名前（nav.js）
  */
-export function useLayerWhile(isOpen, close, opts = {}) {
-  let layer = null, release = null
-  const handler = (e) => {
+export function useLayerWhile(isOpen: () => unknown, close: () => void, opts: LayerOpts = {}): void {
+  let layer: NavLayer | null = null, release: (() => void) | null = null
+  const handler = (e: KeyboardEvent) => {
     if (e.key !== 'Escape' || !layer || !isTopModalLayer(layer)) return
     e.preventDefault(); close()
   }

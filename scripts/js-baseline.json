@@ -28,7 +28,6 @@
   "app/src/components/TaskDetailPage.vue",
   "app/src/components/TaskNews.vue",
   "app/src/composables/askConfirm.js",
-  "app/src/composables/useEscapeKey.js",
   "app/src/composables/useHistory.js",
   "app/src/composables/useMovements.js",
   "app/src/composables/useSession.js",
