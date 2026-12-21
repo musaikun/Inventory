@@ -26,7 +26,8 @@ const _norm = (v: unknown): unknown => (v === undefined || v === null || v === '
 const _same = (a: unknown, b: unknown): boolean => JSON.stringify(_norm(a)) === JSON.stringify(_norm(b))
 
 /** 記録の品目（ID か名前）→ 今の品目名。無ければ '' */
-export function itemNameOf(targetId: unknown, config: Record<string, unknown> | null | undefined): string {
+export function itemNameOf(targetId: unknown, cfg: object | null | undefined): string {
+  const config = isRecord(cfg) ? cfg : null
   const id = String(targetId ?? '')
   if (!id || id === '*') return ''
   const order: readonly unknown[] = Array.isArray(config?.order) ? config.order : []
@@ -44,11 +45,11 @@ export function itemNameOf(targetId: unknown, config: Record<string, unknown> | 
  */
 export function undoPlan(
   row: ChangeRow | null | undefined,
-  cur: { config?: Record<string, unknown> | null; task?: Record<string, unknown> | null } = {},
+  cur: { config?: object | null; task?: Record<string, unknown> | null } = {},
 ): UndoPlan | null {
   const ch = isRecord(row?.changes) ? row.changes : {}
   if (row?.target === 'config' && row.action === 'edit') {
-    const config = cur.config ?? {}
+    const config: Record<string, unknown> = isRecord(cur.config) ? cur.config : {}
     const name = itemNameOf(row.id, config)
     if (!name) return null
     const fields: Record<string, unknown> = {}, skipped: string[] = []
