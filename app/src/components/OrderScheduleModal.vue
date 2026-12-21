@@ -1,4 +1,4 @@
-<script setup>
+<script setup lang="ts">
 import LineIcon from './LineIcon.vue'
 import { ref, computed, onMounted, onUnmounted, nextTick } from 'vue'
 import HelpTip from './HelpTip.vue'
@@ -6,7 +6,7 @@ import { useConfig } from '../composables/useConfig.js'
 import { useEscapeKey } from '../composables/useEscapeKey.js'
 import { orderScheduleFocusId } from '../composables/appMenuState.js'
 import {
-  weekdayLabel, scheduleSummary, scheduleName, MAX_ORDER_SCHEDULES,
+  weekdayLabel, scheduleSummary, scheduleName, MAX_ORDER_SCHEDULES, normalizeSchedules, type OrderSchedule,
 } from '../services/orderScheduleUtil.js'
 
 const emit = defineEmits(['close', 'saved'])
@@ -19,13 +19,12 @@ useEscapeKey(() => emit('close'))
 const DOW_ORDER = [1, 2, 3, 4, 5, 6, 0]
 
 let _seq = 0
-const newRow = () => ({ id: `new_${_seq++}`, name: '', days: [], deadline: '' })
+const newRow = (): OrderSchedule => ({ id: `new_${_seq++}`, name: '', days: [], deadline: '' })
 
 // 既存値を編集用にコピー（保存するまで config へは書かない）
-const rows = ref(
-  (config.orderSchedules ?? []).map(s => ({
-    id: s.id, name: s.name ?? '', days: [...(s.days ?? [])], deadline: s.deadline ?? '',
-  }))
+// config には正規化した形で入っている（useConfig）。型を付けるため同じ正規化を通す（結果は同じ）
+const rows = ref<OrderSchedule[]>(
+  normalizeSchedules(config.orderSchedules).map(s => ({ ...s, days: [...s.days] }))
 )
 // 1件も無いときは空の1行から始める（「追加」を押させない）
 if (rows.value.length === 0) rows.value.push(newRow())
@@ -35,7 +34,7 @@ const canAdd = computed(() => rows.value.length < MAX_ORDER_SCHEDULES)
 // 発注タブのカードから開いたときは、その1件へスクロールして目立たせる。
 // どのカードを押したのか分からなくなるのを防ぐだけで、編集自体はどの行にもできる。
 const focusId = ref(orderScheduleFocusId.value)
-const sheet = ref(null)
+const sheet = ref<HTMLElement | null>(null)
 onMounted(async () => {
   if (!focusId.value) return
   await nextTick()
@@ -48,19 +47,19 @@ function addRow() {
   if (!canAdd.value) return
   rows.value.push(newRow())
 }
-function removeRow(i) {
+function removeRow(i: number) {
   rows.value.splice(i, 1)
   if (rows.value.length === 0) rows.value.push(newRow())
 }
-function toggle(row, d) {
+function toggle(row: OrderSchedule, d: number) {
   const i = row.days.indexOf(d)
   if (i >= 0) row.days.splice(i, 1)
   else row.days.push(d)
 }
-function summaryOf(row) {
+function summaryOf(row: OrderSchedule) {
   return scheduleSummary({ days: row.days, deadline: row.deadline }) || '曜日が未選択'
 }
-function placeholderOf(i) {
+function placeholderOf(i: number) {
   return scheduleName(null, i)   // 発注1・発注2…
 }
 
@@ -101,7 +100,7 @@ function onSave() {
             v-for="d in DOW_ORDER" :key="d"
             :class="['os-dow', { on: row.days.includes(d), sun: d === 0, sat: d === 6 }]"
             type="button"
-            :aria-pressed="String(row.days.includes(d))"
+            :aria-pressed="row.days.includes(d) ? 'true' : 'false'"
             @click="toggle(row, d)"
           >{{ weekdayLabel(d) }}</button>
         </div>
