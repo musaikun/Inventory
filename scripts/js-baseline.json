@@ -174,7 +174,6 @@
   "app/src/services/doneHistory.js",
   "app/src/services/exportBuild.js",
   "app/src/services/homeStatus.js",
-  "app/src/services/itemImages.js",
   "app/src/services/journalRecords.js",
   "app/src/services/orderScheduleUtil.js",
   "app/src/services/reportBuild.js",
@@ -184,7 +183,6 @@
   "app/src/utils/itemMatcher.js",
   "app/src/utils/localDate.js",
   "app/src/utils/resultCsvParser.js",
-  "app/src/utils/rowMapping.js",
   "app/src/utils/scrollAnim.js",
   "app/src/utils/storageKeys.js",
   "shared/bugPatterns.mjs"
