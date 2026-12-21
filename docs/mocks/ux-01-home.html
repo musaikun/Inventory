@@ -15,9 +15,154 @@
 </section>
 <h3>今日のイベント</h3>
 <div class="paper"><div><b>14:00</b>　厨房機器の点検</div></div>
-<h3>今日のやること <span>全3件</span></h3>
-<div class="paper"><div><b>自分の担当　1件</b><div>牛乳を発注する <span>15:00まで</span></div></div>
-<details><summary>その他のやること <span>2件</span></summary>予約の確認　佐藤<br>備品の補充　鈴木</details></div>
+<div id="jobs">
+<h3>今日のやること <span id="total"></span></h3>
+<div class="paper" id="groups"></div>
+<div class="line"><button id="addJob">＋ 業務を登録</button><button id="policy">店舗設定</button></div>
+<details id="demo"><summary>通知テスト · <output id="clock"></output></summary>
+<label>時刻を変更 <input id="hour" type="range" min="12" max="20" value="15"></label>
+<small>未引受のまま期限の2時間前に注意表示、1時間前に管理責任者へ通知。時刻は仮設定です。</small>
+<div id="alerts"></div></details>
+<div id="feedback" role="status"></div>
+<dialog id="editJob"><form id="jobForm">
+<strong id="heading"></strong>
+<fieldset id="fields">
+<label>業務名<input name="titleText" required maxlength="60" pattern=".*\S.*"></label>
+<label>今日の期限<input type="time" name="due" required></label>
+<label>担当<select name="person"><option>自分</option><option>誰でもOK</option><option>あとで決める</option><optgroup label="担当者を指定"><option>佐藤</option><option>鈴木</option></optgroup></select></label>
+</fieldset>
+<label id="ownerLabel">管理責任者<select name="owner"></select></label>
+<small id="hint"></small>
+<div class="line"><button type="button" id="cancelJob">取消</button><button class="take">保存</button></div>
+</form></dialog>
+</div>
+<style>
+#jobs .line{display:flex;align-items:center;justify-content:space-between;gap:6px}
+#jobs button{color:var(--mint);font-weight:600}
+#jobs button.take{background:#006e62;color:white;padding:0 12px;border-radius:10px;white-space:nowrap;font-size:13px}
+#jobs button.job{text-align:left;color:inherit;font-weight:500;min-width:0;overflow-wrap:anywhere;flex:1;padding:6px 0}
+#jobs .warn,#jobs #alerts{color:light-dark(#a44308,#ffbd87);font-weight:600}
+#jobs #demo{padding:9px 12px;border:1px dashed var(--mut);border-radius:12px;color:var(--mut);font-size:13px;overflow-wrap:anywhere}
+#jobs dialog{width:min(82vw,340px);border:0;border-radius:18px;background:var(--bg);color:inherit;padding:20px}
+#jobs dialog::backdrop{background:#091f2f88}
+#jobs strong{font-size:18px}
+#jobs fieldset{border:none;padding:0;margin:0}
+#jobs label:not([hidden]){display:block;margin:12px 0}
+#jobs input,#jobs select{display:block;width:100%;box-sizing:border-box;min-height:44px;font:16px system-ui;border-radius:9px;border:1px solid var(--mut);padding:6px;accent-color:#006e62}
+#jobs .line:last-child{margin-top:8px}
+#jobs #feedback{color:var(--mint);overflow-wrap:anywhere}
+</style>
+<script>
+(()=>{
+ const el=id=>document.getElementById(id), dialog=el('editJob'), form=el('jobForm'), f=form.elements
+ const free='誰でもOK', later='あとで決める', me='自分'
+ let defaultOwner='佐藤（店長）', editing, timer
+ const jobs=[
+ ['牛乳を発注する','16:00',me],['紙ナプキンの補充','17:00',free],['新商品のPOP作成','19:00',free,'登録者'],['棚卸の準備','18:00',later],['予約の確認','17:30','佐藤'],['備品の補充','19:30','鈴木']
+ ].map(([name,due,person,owner=''])=>({name,due,person,owner,creator:'鈴木'}))
+ function notice(message){
+  el('feedback').textContent=message
+  clearTimeout(timer)
+  timer=setTimeout(()=>el('feedback').textContent='',3500)
+ }
+ function draw(){
+  const now=Number(el('hour').value), box=el('groups'), open=box.querySelector('details')?.open
+  el('clock').value=now+':00'
+  el('total').textContent='全'+jobs.length+'件'
+  box.replaceChildren()
+  el('alerts').replaceChildren()
+  for(const [key,title] of [[me,'自分の担当'],[free,free],[later,'担当決め待ち'],['other','他の人の担当']]){
+   const rows=jobs.filter(j=>key==='other'?![me,free,later].includes(j.person):j.person===key)
+   if(!rows.length)continue
+   const other=key==='other', group=document.createElement(other?'details':'div')
+   if(other)group.open=!!open
+   const head=document.createElement(other?'summary':'b')
+   head.textContent=title+'　'+rows.length+'件'
+   group.append(head)
+   for(const j of rows){
+    const row=document.createElement('div')
+    row.className='line'
+    const btn=document.createElement('button'), sub=document.createElement('small')
+    btn.className='job'
+    btn.textContent=j.name
+    btn.onclick=()=>edit(j)
+    const [h,m]=j.due.split(':').map(Number), left=h*60+m-now*60
+    const owner=(j.owner||defaultOwner)==='登録者'?j.creator:j.owner||defaultOwner
+    let note=left<0?'期限超過':left===0?'期限です':''
+    if(key===free && left<=120){
+     if(!note)note='未引受'
+     if(left<=60){
+      const msg=document.createElement('div')
+      msg.textContent=owner+'へ通知（デモ）「'+j.name+'」の担当が決まっていません。'
+      el('alerts').append(msg)
+      note+=' · 通知済み'
+     }
+    }
+    sub.textContent=[j.due+'まで',other?j.person:key===later?'管理 '+owner:j.taken,note].filter(Boolean).join(' · ')
+    if(note)sub.className='warn'
+    btn.append(sub)
+    row.append(btn)
+    if(key===free||key===later){
+     const action=document.createElement('button')
+     action.textContent=key===free?'引き受ける':'担当を決める'
+     if(key===free)action.className='take'
+     action.onclick=()=>{
+      if(key===later)return edit(j)
+      j.person=me
+      j.taken=now+':00 田中が引受'
+      draw()
+      notice('「'+j.name+'」を自分の担当に移しました')
+     }
+     row.append(action)
+    }
+    group.append(row)
+   }
+   box.append(group)
+  }
+  if(!el('alerts').children.length)el('alerts').textContent='現在、通知はありません'
+ }
+ function sync(){
+  const policy=editing===null
+  el('ownerLabel').hidden=!policy&&![free,later].includes(f.person.value)
+  el('hint').textContent=policy?'店舗設定を使う業務に適用します。個別指定は維持されます。':f.person.value===free?'未引受のまま期限が近づくと管理責任者に通知します。':f.person.value===later?'管理責任者があとで担当を決めます。':''
+ }
+ function edit(j){
+  editing=j
+  const policy=j===null
+  el('heading').textContent=policy?'店舗設定':j?'業務の編集':'業務を登録'
+  el('fields').disabled=el('fields').hidden=policy
+  f.titleText.value=j?.name||''
+  f.due.value=j?.due||'17:00'
+  f.person.value=j?.person||free
+  f.owner.replaceChildren()
+  if(!policy)f.owner.add(new Option('店舗設定（'+defaultOwner+'）',''))
+  for(const name of ['佐藤（店長）','登録者','田中','鈴木'])f.owner.add(new Option(name,name))
+  f.owner.value=policy?defaultOwner:j?.owner||''
+  sync()
+  dialog.showModal()
+ }
+ f.person.onchange=sync
+ form.onsubmit=e=>{
+  e.preventDefault()
+  if(editing===null)defaultOwner=f.owner.value
+  else{
+   const j=editing||{creator:'田中'}
+   if(j.person!==f.person.value)delete j.taken
+   Object.assign(j,{name:f.titleText.value.trim(),due:f.due.value,person:f.person.value,owner:f.owner.value})
+   if(!editing)jobs.push(j)
+  }
+  dialog.close()
+  draw()
+  notice('保存しました（デモ）')
+ }
+ el('cancelJob').onclick=()=>dialog.close()
+ el('policy').onclick=()=>edit(null)
+ el('addJob').onclick=()=>edit()
+ el('hour').oninput=draw
+ for(const node of [dialog,el('hour')])for(const type of ['pointerdown','pointerup','touchstart','touchend'])node.addEventListener(type,e=>e.stopPropagation())
+ draw()
+})()
+</script>
 <h3>進行中 <span>2件</span></h3>
 <div class="paper"><div>冬メニューの試作 <span>60%</span><i style="--done:60%"></i><small>田中　今日 16:00 試食</small></div>
 <div>厨房設備の修理 <span>30%</span><i style="--done:30%"></i><small>田中　12/22 業者から返答予定</small></div></div>
