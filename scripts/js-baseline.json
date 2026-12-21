@@ -196,7 +196,6 @@
   "app/src/services/orderLearning.js",
   "app/src/services/orderRefs.js",
   "app/src/services/orderScheduleUtil.js",
-  "app/src/services/orderSync.js",
   "app/src/services/packSpec.js",
   "app/src/services/packUnits.js",
   "app/src/services/participantStats.js",
