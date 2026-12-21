@@ -154,7 +154,7 @@ export function useTableActions({
     }
     let q = 0
     if (action === 'qty') {
-      // inputmode は確認の画面（ConfirmSheet）が読む。askText の JSDoc には無い（askConfirm は App 側の担当）ので、変数に入れて渡す
+      // inputmode は確認の画面（ConfirmSheet）が読む（askText の TextOpts）
       const opts = { title: `${items.length}品目に入れる数`, placeholder: '例：1', inputmode: 'decimal', maxLength: 10,
         validate: (x: string) => (Number.isFinite(Number(x)) && Number(x) >= 0 ? '' : '0 以上の数字で入れてください') }
       const v = await askText(opts)

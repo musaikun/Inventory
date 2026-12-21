@@ -8,17 +8,33 @@
  */
 import { ref } from 'vue'
 
-// { title, body, ok, cancel, danger, resolve } | null
-export const confirmState = ref(null)
+const INPUT_MODES = ['text', 'numeric', 'decimal'] as const
+type InputMode = typeof INPUT_MODES[number]
+const _mode = (m: unknown): InputMode | undefined => INPUT_MODES.find(x => x === m)
+
+export interface ConfirmOpts { title: string, body?: string, ok?: string, cancel?: string, danger?: boolean }
+export interface TextOpts extends ConfirmOpts {
+  placeholder?: string, initial?: string, maxLength?: number, allowEmpty?: boolean, validate?: ((v: string) => string) | null
+  inputmode?: string   // 文字の欄の鍵盤（text・numeric・decimal）
+}
+/** 出している確認・お知らせ・文字の問い（シートが読む・書く）。resolve は答えを返す */
+export interface ConfirmState {
+  title: string, body: string, ok: string, cancel: string, danger: boolean
+  input?: boolean, value?: string, error?: string, placeholder?: string, maxLength?: number, allowEmpty?: boolean
+  validate?: ((v: string) => string) | null
+  inputmode?: InputMode
+  resolve: (answer: boolean | string | null) => void
+}
+
+export const confirmState = ref<ConfirmState | null>(null)
 
 /**
- * @param {{ title: string, body?: string, ok?: string, cancel?: string, danger?: boolean }} opts
- * @returns {Promise<boolean>} OK なら true。既に別の確認を出している間は false（重ねて訊かない）
+ * @returns OK なら true。既に別の確認を出している間は false（重ねて訊かない）
  */
-export function askConfirm(opts) {
+export function askConfirm(opts: ConfirmOpts): Promise<boolean> {
   if (confirmState.value) return Promise.resolve(false)
   return new Promise(resolve => {
-    confirmState.value = { ok: 'OK', cancel: 'キャンセル', body: '', danger: false, ...opts, resolve }
+    confirmState.value = { ok: 'OK', cancel: 'キャンセル', body: '', danger: false, ...opts, resolve: a => resolve(a === true) }
   })
 }
 
@@ -29,23 +45,23 @@ export function askConfirm(opts) {
  * @param {{ title: string, body?: string, placeholder?: string, initial?: string, ok?: string, cancel?: string, maxLength?: number, allowEmpty?: boolean, validate?: (v: string) => string }} opts
  * @returns {Promise<string|null>} 入れた文字（前後の空白は除く）。取りやめ・重ねて訊いた場合は null
  */
-export function askText(opts) {
+export function askText(opts: TextOpts): Promise<string | null> {
   if (confirmState.value) return Promise.resolve(null)
   return new Promise(resolve => {
     confirmState.value = {
       ok: 'OK', cancel: 'キャンセル', body: '', danger: false, placeholder: '', maxLength: 40, validate: null,
-      ...opts, input: true, value: opts.initial ?? '', error: '', resolve,
+      ...opts, inputmode: _mode(opts.inputmode), input: true, value: opts.initial ?? '', error: '', resolve: a => resolve(typeof a === 'string' ? a : null),
     }
   })
 }
 
 /** 答えを返して閉じる（シートのボタン・戻る操作・画面の切り替わり） */
-export function answerConfirm(ok) {
+export function answerConfirm(ok: unknown): void {
   const s = confirmState.value
   if (!s) return
   if (s.input) {
     // 文字を訊いている: OK は中身を確かめてから。空・だめな名前では閉じない
-    let v = null
+    let v: string | null = null
     if (ok) {
       v = String(s.value ?? '').trim()
       const err = !v ? (s.allowEmpty ? '' : '入力してください') : (s.validate?.(v) || '')   // allowEmpty: 空で消せる欄（品目の単位など）
@@ -67,19 +83,19 @@ export function answerConfirm(ok) {
  * 確認を出している最中なら、それが閉じてから出す（知らせを落とさない）。
  * @param {string | { title: string, body?: string, ok?: string }} msg 文字列なら1行目を題、残りを本文にする
  */
-export function notify(msg) {
+export function notify(msg: string | { title: string, body?: string, ok?: string }): Promise<void> {
   const o = typeof msg === 'string' ? splitMessage(msg) : msg
   return new Promise(resolve => {
-    const n = { ok: 'OK', body: '', ...o, cancel: '', danger: false, resolve }
+    const n: ConfirmState = { ok: 'OK', body: '', ...o, cancel: '', danger: false, resolve: () => resolve() }
     if (confirmState.value) _notices.push(n)
     else _showNotice(n)
   })
 }
-const _notices = []
-function _showNotice(n) { confirmState.value = n }
+const _notices: ConfirmState[] = []
+function _showNotice(n: ConfirmState) { confirmState.value = n }
 
 /** 「題\n本文…」の形の文を { title, body } に分ける */
-export function splitMessage(msg) {
-  const [title, ...rest] = String(msg ?? '').split('\n')
+export function splitMessage(msg: unknown): { title: string, body: string } {
+  const [title = '', ...rest] = String(msg ?? '').split('\n')
   return { title, body: rest.join('\n').replace(/^\n+/, '') }
 }
