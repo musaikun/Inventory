@@ -23,9 +23,9 @@ vi.mock('pdfjs-dist', () => ({
           }),
         }
       },
-      destroy: () => { pdf.destroyed++ },
     }),
-    destroy: () => {},
+    // pdfjs 6 は文書に destroy を持たない。片付けは読み込みの task から
+    destroy: async () => { pdf.destroyed++ },
   }),
 }))
 

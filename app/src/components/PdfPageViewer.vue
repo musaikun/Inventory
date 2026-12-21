@@ -33,7 +33,7 @@
  *    ピンチの直後にそのままclickが飛ぶと、触っていない列が選ばれてしまう。
  */
 import { ref, computed, watch, onMounted, onBeforeUnmount, nextTick } from 'vue'
-import type { PDFDocumentProxy } from 'pdfjs-dist'
+import type { PDFDocumentProxy, PDFDocumentLoadingTask } from 'pdfjs-dist'
 import { toReadingCoords } from '../utils/pdfTableParser.js'
 import { pdfDocumentOptions } from '../utils/pdfjsOptions.js'
 import type { GridToken } from '../utils/pdfGridTokens.js'
@@ -96,6 +96,8 @@ const dragX      = ref(0)
 const snapping   = ref(false)
 
 let _pdf: PDFDocumentProxy | null = null
+// 読み込みの task。閉じたら読み込み中でも片付ける（pdfjs 6 で文書の destroy は無くなった）
+let _task: PDFDocumentLoadingTask | null = null
 let _pdfjsLib: Pdfjs | null = null
 
 // 等倍以下なら横にはみ出さないので、横スワイプをページ送りに使える。
@@ -115,7 +117,8 @@ onMounted(async () => {
     _pdfjsLib = await getPdfjs()
     if (!props.file) throw new Error('ファイルがありません')
     const data = new Uint8Array(await props.file.arrayBuffer())
-    const pdf = await _pdfjsLib.getDocument(pdfDocumentOptions(data, cMapUrl())).promise
+    _task = _pdfjsLib.getDocument(pdfDocumentOptions(data, cMapUrl()))
+    const pdf = await _task.promise
     _pdf = pdf
     pageCount.value = pdf.numPages
 
@@ -146,7 +149,7 @@ onMounted(async () => {
 })
 onBeforeUnmount(() => {
   clearTimeout(_swallowT)
-  try { _pdf?.destroy() } catch (_) {}
+  _task?.destroy().catch(() => {})
 })
 
 function errorText(e: unknown): string {

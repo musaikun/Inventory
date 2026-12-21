@@ -83,7 +83,7 @@ export async function parsePdfFile(
 
   for (let p = 1; p <= pdf.numPages; p++) {
     if (signal?.aborted) {
-      pdf.destroy()
+      void loadingTask.destroy()
       throw aborted()
     }
 
@@ -111,6 +111,7 @@ export async function parsePdfFile(
     }
   }
 
-  pdf.destroy()
+  // 片付けは読み込みの task から（pdfjs 6 で文書の destroy は無くなった）
+  void loadingTask.destroy()
   return { items, debugLines, pages }
 }
