@@ -117,6 +117,5 @@
   "app/src/composables/useTemplates.js",
   "app/src/config.js",
   "app/src/main.js",
-  "app/src/services/dayTimeline.js",
   "shared/bugPatterns.mjs"
 ]
