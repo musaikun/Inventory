@@ -242,6 +242,7 @@ function _useBlocked({ actNoun, showToast }) {
   const { pendingSession, isCompleting: completing, completionUnknown } = useSession()
   /**
    * 完了処理が競合する操作（ホーム・戻る・セッション切替・破棄）を止める。
+   * @param {{ resumingSessionId?: string | null }} [opts] 再開しようとしているセッション（型は JSDoc だけ。TS の部品が渡す）
    * @returns {boolean} true = 進行中なので呼び出し側は処理を中断する
    */
   function _blockedByCompletion({ resumingSessionId = null } = {}) {
