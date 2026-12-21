@@ -16,11 +16,21 @@
 
 import { avgDailyConsumption, stockObservations } from './impliedConsumption.js'
 import { assumedBase } from './assumedOrderBase.js'
+import type { FlowSources } from './impliedConsumption.js'
+import type { OrderAssumptions } from './assumedOrderBase.js'
 
-export function suggestReorderPoint(item, {
+export type ReorderSource = 'consumption' | 'stocktakeMin' | 'assumed'
+export interface ReorderSuggestion { value: number; source: ReorderSource; basis: string }
+export interface ReorderInputs extends FlowSources {
+  horizonDays?: number
+  assumptions?: OrderAssumptions | null
+  category?: string
+}
+
+export function suggestReorderPoint(item: unknown, {
   snapshots = [], orders = [], movements = [], orderDays = [], horizonDays = 7,
   assumptions = null, category = '',
-} = {}) {
+}: ReorderInputs = {}): ReorderSuggestion | null {
   const avg = avgDailyConsumption(item, { windowDays: 30, snapshots, orders, movements, orderDays })
   if (avg != null && avg > 0) {
     return {
