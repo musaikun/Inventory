@@ -4,11 +4,10 @@
 import { ref, computed, type Ref } from 'vue'
 import { findDuplicatePairs } from '../services/duplicateItems.js'
 import { itemCheckRows, ITEM_CHECKS } from '../utils/itemCheck.js'
-import { stockDatesOf, expiryOf, expiryLabel } from '../services/stockDates.js'
+import { stockDatesOf, expiryOf, expiryLabel, type Expiry } from '../services/stockDates.js'
 import { itemIdOf } from './useConfig'
 
 export interface StockChip { key: string; label: string; n: number; warn: boolean }
-interface Expiry { level: string; [k: string]: unknown }
 interface CheckRow { item: string; missing: string[] }
 
 interface Options {
