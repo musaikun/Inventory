@@ -87,12 +87,12 @@ app/src/
   composables/
     useSync.ts              # WebSocket同期・全クライアント状態（ルームへ入る・出る・解散。中身は sync*.ts）
     syncConnect.ts          # ルームへの接続・届いたメッセージの振り分け・つなぎ直し（処理は sync*Msgs.ts・syncJoined.ts）
-    useInventory.js         # 在庫CRUD・localStorage永続化
+    useInventory.ts         # 在庫CRUD・localStorage永続化
     useConfig.ts            # 品目リスト・辞書・CSV取込
     useAuth.js              # 認証・セッションAPI
     useStore.ts             # 店舗コード・D1連携
-    useStoreFeed.js         # 店の常時接続を受けて読み直す（SYNC-2）
-    nav.js                  # 画面の行き来（戻るは直前の画面へ・再読み込みはその画面のまま → D-068）
+    useStoreFeed.ts         # 店の常時接続を受けて読み直す（SYNC-2）
+    nav.ts                  # 画面の行き来（戻るは直前の画面へ・再読み込みはその画面のまま → D-068）
     importRecipes.ts        # 取込レシピ（読み方の保存・自動適用／CSV・Excel・PDF共通）
   components/
     SyncModal.vue           # ルーム（招待・参加者。参加者を押すとその人の変更履歴）

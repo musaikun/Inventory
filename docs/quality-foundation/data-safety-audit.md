@@ -88,15 +88,15 @@ Claude Codeが修正した。Codexの独立再reviewでは、削除時のみ`_da
 |---|---|---|---|---|---|---|
 | 店舗code・店舗名（User ID候補） | 登録/login | Cloudflare Worker / D1 / localStorage | account識別、同期 | 必須 | D1はaccount削除時に店舗を匿名tombstone化し7日後削除。local authは削除成功時に消去 | collected / app functionality。`useAuth.js`、`stores` migration、`accountDeletion.ts` |
 | PIN hash・auth token | 登録/login | D1、tokenはlocalStorageにも保存 | 認証・security | 必須 | token は最後に使ってから30日（1日ごとに入れ替え）。account削除で全token削除 | collected / account management, security。`authHandler.ts`、`constants.ts` |
-| 棚卸・品目・価格・注文・移動・設定・履歴・session操作履歴・破棄下書き | 利用者入力/import | D1、localStorage、同期中はDurable Objects | 主機能、同期、24時間の破棄復元 | 必須 | D1はaccount削除まで。破棄下書きは通常24時間。DOは明示終了/削除または最終activityから24時間。local業務dataはaccount境界/削除時に消去 | collected / app functionality。migrations 0001〜0018、`RoomDO.ts`、`accountData.js` |
-| 端末名（Personal info候補） | 利用者が任意入力 | localStorage、DO接続attachment、audit/chat、他参加者 | 複数端末の識別 | 任意 | account削除成功時にlocalStorageとmemoryを消去。logout/account切替では保持。DOはaccount削除時にpurgeし、通常時も最大200件/24時間TTL | collected / app functionality。`useDeviceId.js`、`accountData.js`、`RoomDO.ts` |
-| 端末ID（Device or other IDs） | browserで生成 | localStorage、DO、他参加者への同期event | 再接続・参加者識別・監査 | 自動 | account削除成功時に保存値を消去しmemory上は別IDへ交換。次回起動で新IDを保存。logout/account切替では保持。DOはaccount削除時にpurge | collected / app functionality, fraud/security候補。`useDeviceId.js`、`accountData.js`、`useSync.ts`、`RoomDO.ts` |
+| 棚卸・品目・価格・注文・移動・設定・履歴・session操作履歴・破棄下書き | 利用者入力/import | D1、localStorage、同期中はDurable Objects | 主機能、同期、24時間の破棄復元 | 必須 | D1はaccount削除まで。破棄下書きは通常24時間。DOは明示終了/削除または最終activityから24時間。local業務dataはaccount境界/削除時に消去 | collected / app functionality。migrations 0001〜0018、`RoomDO.ts`、`accountData.ts` |
+| 端末名（Personal info候補） | 利用者が任意入力 | localStorage、DO接続attachment、audit/chat、他参加者 | 複数端末の識別 | 任意 | account削除成功時にlocalStorageとmemoryを消去。logout/account切替では保持。DOはaccount削除時にpurgeし、通常時も最大200件/24時間TTL | collected / app functionality。`useDeviceId.ts`、`accountData.ts`、`RoomDO.ts` |
+| 端末ID（Device or other IDs） | browserで生成 | localStorage、DO、他参加者への同期event | 再接続・参加者識別・監査 | 自動 | account削除成功時に保存値を消去しmemory上は別IDへ交換。次回起動で新IDを保存。logout/account切替では保持。DOはaccount削除時にpurge | collected / app functionality, fraud/security候補。`useDeviceId.ts`、`accountData.ts`、`useSync.ts`、`RoomDO.ts` |
 | chat自由記述（Other user-generated content） | 同期roomで利用者入力 | Durable Objects、同室参加者 | collaboration | 任意 | 最大200件。room dissolve/account削除/24時間inactivityで削除 | collected / app functionality。`ChatModal.vue`、`RoomDO.ts` |
 | 操作audit | 同期room操作 | Durable Objects、同室参加者。完了時は D1 `session_audit` | 変更者表示・監査 | 主機能利用時 | DO は最大5,000件、room dissolve/account削除/24時間inactivityで削除。D1 は account 削除まで | app interactions / user content候補。`RoomDO.ts` |
-| Push endpoint・P-256 key・auth secret（Device or other IDs） | 通知を許可・購読 | browser push service、Worker、D1 | 通知 | 任意 | unsubscribe/account削除/失効検知までD1保持。message TTLは24時間 | collected / app functionality, developer communications。`usePush.js`、`pushHandler.ts` |
-| 緯度・経度・地名（Precise location） | 「現在地で天気」を利用 | localStorage、Open-Meteo、BigDataCloud | 天気・地名表示 | 任意・permission | account削除成功時に位置・cacheとmemory stateを消去。logout/account切替では保持。天気cache TTLは再取得判定1時間 | collected。第三者共有は例外条件確認。`useWeather.js`、`accountData.js` |
+| Push endpoint・P-256 key・auth secret（Device or other IDs） | 通知を許可・購読 | browser push service、Worker、D1 | 通知 | 任意 | unsubscribe/account削除/失効検知までD1保持。message TTLは24時間 | collected / app functionality, developer communications。`usePush.ts`、`pushHandler.ts` |
+| 緯度・経度・地名（Precise location） | 「現在地で天気」を利用 | localStorage、Open-Meteo、BigDataCloud | 天気・地名表示 | 任意・permission | account削除成功時に位置・cacheとmemory stateを消去。logout/account切替では保持。天気cache TTLは再取得判定1時間 | collected。第三者共有は例外条件確認。`useWeather.ts`、`accountData.ts` |
 | camera映像・barcode | barcode scan | 端末内のZXing/browser処理 | barcode入力 | 任意・permission | upload/server保存なし | 端末内処理だけならnot collected。`BarcodeScanner.vue` |
-| microphone音声・認識結果 | 音声入力 | Web Speech API実装依存、認識結果はApp入力へ | 音声入力 | 任意・permission | App側は録音保存なし。browser/OSによるremote speech processing有無はTWA実機で確定が必要 | Audio候補。`useVoice.js` |
+| microphone音声・認識結果 | 音声入力 | Web Speech API実装依存、認識結果はApp入力へ | 音声入力 | 任意・permission | App側は録音保存なし。browser/OSによるremote speech processing有無はTWA実機で確定が必要 | Audio候補。`useVoice.ts` |
 | PDF/Excel/CSV内容 | 利用者がfile選択 | 現行App importは端末内parse。正規化された業務dataはD1保存 | 一括入力 | 任意 | 原fileのserver保存なし。正規化dataはaccount削除まで | file自体は現行UIではnot collected、入力結果は業務data。`usePdfImporter.ts`（読み方は `utils/excelItems.ts`・`utils/pdfRotatedSheet.ts`）、`PdfImporterModal.vue` |
 | ~~`/pdf`へ送ったPDF~~（2026-10-08 endpoint削除） | App外から認証済みWorker APIを直接利用した場合 | Workerで一時parse | PDF解析 | dormant endpoint | 永続保存なし、5MB制限 | endpointを残すならFiles/Documentsの収集候補。現行App未使用。`worker/src/index.js`、`pdfParser.js` |
 | IP・失敗種別・時刻 | login/room/PDF失敗時 | D1 `ip_attempts` / `login_attempts` | abuse防止 | 自動 | 判定窓15分。期限切れrowを日次cronで全体cleanupし、実保持は最長約24時間15分 | collected / security。`rateLimiter.ts`、`pushHandler.ts` |
@@ -182,7 +182,7 @@ Workers Paidで30日。D-020で現行accountをFree planと確定した。復元
 Claude Codeからの証拠補足（2026-07-26 / PLAY-004前半・コード確認）:
 
 - 位置情報は**自動取得しない**。セッション一覧の「📍 現在地で天気を表示」押下時のみ
-  `requestGeolocation()` → `getCurrentPosition`（`WeatherAsk.vue`・`SettingsGeneral.vue` の `requestGeolocation()` 呼び出し、`useWeather.js`）。
+  `requestGeolocation()` → `getCurrentPosition`（`WeatherAsk.vue`・`SettingsGeneral.vue` の `requestGeolocation()` 呼び出し、`useWeather.ts`）。
   拒否しても棚卸の主機能は完結する。→ `DS-02` の申告文はこの前提で作成できる。
 - cameraは`BarcodeScanner.vue`が直接`getUserMedia`を呼ばず、`@zxing/browser`の
   `decodeFromConstraints`が内部で取得する（第三者libraryの権限利用として申告の際に留意）。

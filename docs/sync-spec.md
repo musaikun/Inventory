@@ -107,7 +107,7 @@ reviewed: 2026-12-19
 
 ### 店に1本の常時接続（SYNC-2・D-053）
 
-- 1店＝1つの Durable Object `StoreFeedDO`（名前 `feed:<店舗コード>`・`worker/src/StoreFeedDO.ts`）。端末は `app/src/composables/useStoreFeed.js`。
+- 1店＝1つの Durable Object `StoreFeedDO`（名前 `feed:<店舗コード>`・`worker/src/StoreFeedDO.ts`）。端末は `app/src/composables/useStoreFeed.ts`。
 - 流すのは「変わった」の知らせだけ。端末は受けたら今の読み込み（`pullTasks`・`pullChecklists`）で最新を取る。重ね方は SYNC-1 のまま。
   中身を流さないので、止めたスタッフがつながったままでも読めるものは増えない。
 - 知らせを出すのは Worker の入口（`feedKindsFor`）: `/store/:code/(tasks|templates)…` → `tasks`、`/checklists…` → `checklists`。GET と 2xx 以外は知らせない。
@@ -120,7 +120,7 @@ reviewed: 2026-12-19
   - ルーム: `RoomDO` が何かを流すたびに `rooms` を知らせる（3秒に1回までにまとめる）。棚卸・発注の回の作成・完了・再開・戻す・破棄（`/sessions…`。数えている途中の `/lines` は除く）も `rooms`。
     一覧の画面（`useSessionLauncher.startRoomPolling`）は、つながっている間は `rooms` と再接続（hello）のときだけ読み直し、毎分の見回りはしない（残り時間の時計だけ端末の中で進める）。つながらないときは今までどおり5秒。画面が見えない間はどちらも止め、戻ったら1回読む。
   - 在席: 切符をもらうときに誰か（スタッフはトークン、オーナーは端末名）を渡し、つないだら `work_sessions` へ「開いている」。DO の alarm が90秒ごとに延ばし（つないでいる人がいる間だけ）、
-    その人の最後の接続が切れたら「閉じた」。ping（自動応答の時刻）が2分半ない接続は切れたものとして閉じる。`hello.presence` が true の間、端末は `POST /presence` を送らない（`usePresence.js`）。
+    その人の最後の接続が切れたら「閉じた」。ping（自動応答の時刻）が2分半ない接続は切れたものとして閉じる。`hello.presence` が true の間、端末は `POST /presence` を送らない（`usePresence.ts`）。
     ログインしていない接続（PIN のない古い店）は在席を持たず、今までどおり端末が送る。
 - 段3（2026-12-04）: `stock`（入出庫・完了した棚卸の訂正 `/history`・過去の取込 `/imports`・回の完了と再開）、`orders`（発注の記録）。申し送り（`handoffs`）は2026-12-05にやめた。
   端末は `stock` で履歴（最後の棚卸）と入出庫を読み直し（App.vue）、`orders` で発注を読み直す。数えている途中の在庫（`PUT /inventory`）とルームの中は流さない（ルームが即時）。

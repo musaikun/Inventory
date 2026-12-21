@@ -3,6 +3,13 @@ import { shopCode } from './useStore.js'
 import { HTTP_BASE, apiFetch } from '../utils/api.js'
 import { actorId } from './useDeviceId.js'
 import { STORAGE_KEYS } from '../utils/storageKeys.js'
+import { isRecord } from './configShape.js'
+
+declare global {
+  // iOS の Safari だけが持つ（ホーム画面から開いたか）
+  interface Navigator { standalone?: boolean }
+}
+const _field = (e: unknown, k: string): unknown => (isRecord(e) ? e[k] : undefined)
 
 const _KEY = STORAGE_KEYS.pushSubscribed
 
@@ -16,7 +23,7 @@ export const pushError      = ref('')
 try { localStorage.removeItem(STORAGE_KEYS.pushPrefsLegacy) } catch (_) {}
 
 /** iPhone・iPad で、ホーム画面に追加せずブラウザで開いている（このときは通知を受け取れない） */
-export function isIosBrowserTab() {
+export function isIosBrowserTab(): boolean {
   const ua = navigator.userAgent || ''
   const ios = /iPhone|iPad|iPod/.test(ua) || (ua.includes('Macintosh') && navigator.maxTouchPoints > 1)
   const standalone = window.matchMedia?.('(display-mode: standalone)').matches || navigator.standalone === true
@@ -24,11 +31,11 @@ export function isIosBrowserTab() {
 }
 
 /** 通知の許可が端末側で拒否されている（もう一度ONを押しても許可を求められない） */
-export function isPushBlocked() {
+export function isPushBlocked(): boolean {
   return pushSupported && Notification.permission === 'denied'
 }
 
-function _urlBase64ToUint8Array(base64) {
+function _urlBase64ToUint8Array(base64: string): Uint8Array<ArrayBuffer> {
   const pad = '='.repeat((4 - base64.length % 4) % 4)
   const b64 = (base64 + pad).replace(/-/g, '+').replace(/_/g, '/')
   const raw = atob(b64)
@@ -38,11 +45,12 @@ function _urlBase64ToUint8Array(base64) {
 // どこかで返ってこないと「設定しています…」のまま止まる（User報告 2026-10-05）。
 // 各段に時間の上限を付け、止まった段を理由として出す。
 class _StepTimeout extends Error {
-  constructor(step) { super(`timeout:${step}`); this.step = step }
+  step: string
+  constructor(step: string) { super(`timeout:${step}`); this.step = step }
 }
-function _within(promise, ms, step) {
-  let t
-  return Promise.race([promise, new Promise((_, rej) => { t = setTimeout(() => rej(new _StepTimeout(step)), ms) })])
+function _within<T>(promise: Promise<T>, ms: number, step: string): Promise<T> {
+  let t: ReturnType<typeof setTimeout> | undefined
+  return Promise.race([promise, new Promise<never>((_, rej) => { t = setTimeout(() => rej(new _StepTimeout(step)), ms) })])
     .finally(() => clearTimeout(t))
 }
 
@@ -50,7 +58,7 @@ function _within(promise, ms, step) {
  * 通知に使う Service Worker の登録。`serviceWorker.ready` は登録が無いと永久に返らない
  * （キャッシュの削除で登録を外した直後など）。無ければ登録し直してから待つ。
  */
-async function _swRegistration() {
+async function _swRegistration(): Promise<ServiceWorkerRegistration> {
   const sw = navigator.serviceWorker
   let reg = await sw.getRegistration()
   if (!reg) reg = await sw.register(`${import.meta.env.BASE_URL || '/'}sw.js`, { scope: import.meta.env.BASE_URL || '/' })
@@ -58,7 +66,7 @@ async function _swRegistration() {
   return _within(sw.ready, 15000, 'sw')
 }
 
-export async function subscribePush() {
+export async function subscribePush(): Promise<boolean> {
   if (!pushSupported) return false
   pushLoading.value = true
   pushError.value = ''
@@ -67,8 +75,8 @@ export async function subscribePush() {
     const permission = await _within(Notification.requestPermission(), 60000, 'permission')
     if (permission !== 'granted') { pushError.value = 'blocked'; return false }
 
-    const { key } = await _within(apiFetch('/api/push/vapid-key'), 15000, 'network')
-    if (!key) { pushError.value = 'server'; return false }
+    const key = _field(await _within(apiFetch('/api/push/vapid-key'), 15000, 'network'), 'key')
+    if (!key || typeof key !== 'string') { pushError.value = 'server'; return false }
 
     const reg = await _swRegistration()
     const sub = await _within(reg.pushManager.subscribe({
@@ -100,7 +108,7 @@ export async function subscribePush() {
 // 削除成功時点でサーバー側の購読は既に削除済み・token も失効しているため、
 // remote DELETE を呼ぶと 401 になり、その throw で browser の unsubscribe に到達せず、
 // さらに失効ハンドラを誤発火させる。ここでは local の PushSubscription 解除だけを行う。
-export async function unsubscribePushLocal() {
+export async function unsubscribePushLocal(): Promise<boolean> {
   // 表示用の購読フラグは環境に関わらず必ず落とす（削除後に「通知ON」表示が残らないように）。
   // Push 非対応環境でもここで消してから抜ける。
   pushSubscribed.value = false
@@ -116,7 +124,7 @@ export async function unsubscribePushLocal() {
   return true
 }
 
-export async function unsubscribePush() {
+export async function unsubscribePush(): Promise<boolean> {
   if (!pushSupported) return false
   pushLoading.value = true
   try {
@@ -143,7 +151,7 @@ export async function unsubscribePush() {
 }
 
 /** この端末の通知の購読先（無ければ空）。やることを追加したとき、自分の端末へは通知しないために使う */
-export async function ownPushEndpoint() {
+export async function ownPushEndpoint(): Promise<string> {
   if (!pushSupported) return ''
   try {
     const reg = await navigator.serviceWorker.getRegistration()
@@ -153,10 +161,10 @@ export async function ownPushEndpoint() {
 }
 
 /** 起動時・ログインしている人が変わったとき: この端末が誰のものかをサーバーへ揃える（通知を受けている端末だけ） */
-export function syncPushOwner() {
+export function syncPushOwner(): void {
   if (pushSubscribed.value) _sendOwner()
 }
-async function _sendOwner() {
+async function _sendOwner(): Promise<void> {
   const code = shopCode.value
   const endpoint = await ownPushEndpoint()
   if (!code || !endpoint) return
@@ -164,7 +172,7 @@ async function _sendOwner() {
     await apiFetch(`/store/${code}/push/prefs`, { method: 'PUT', body: JSON.stringify({ endpoint, byId: actorId() }) })
   } catch (e) {
     // サーバーがこの購読を知らない（消えた・別の端末から解除した）ときは、もう一度購読し直す
-    if (e?.status === 404) await subscribePush()
+    if (_field(e, 'status') === 404) await subscribePush()
   }
 }
 
@@ -172,7 +180,7 @@ async function _sendOwner() {
  * この端末へ試しの通知を送る。'' = 送った / それ以外は画面に出す理由。
  * サーバーが理由を返したら（送り先の応答など）それをそのまま出す。原因の切り分けに使う
  */
-export async function sendTestPush() {
+export async function sendTestPush(): Promise<string> {
   const code = shopCode.value
   const endpoint = await ownPushEndpoint()
   if (!code || !endpoint) return 'この端末の通知の受け付けが見つかりません。一度OFFにして、もう一度ONにしてください'
@@ -180,12 +188,13 @@ export async function sendTestPush() {
     await apiFetch(`/store/${code}/push/test`, { method: 'POST', body: JSON.stringify({ endpoint }) })
     return ''
   } catch (e) {
-    if (e?.status === 404 || e?.status === 410) {
+    const status = _field(e, 'status'), message = _field(e, 'message')
+    if (status === 404 || status === 410) {
       // サーバーにこの端末の受け付けが無い（消えた）。ONの表示を下ろして、ONにし直してもらう
       pushSubscribed.value = false
       try { localStorage.removeItem(_KEY) } catch (_) {}
     }
-    if (e?.status && e?.message && !/^HTTP \d+$/.test(e.message)) return e.message
+    if (status && message && typeof message === 'string' && !/^HTTP \d+$/.test(message)) return message
     return '送れませんでした。通信を確かめてください'
   }
 }

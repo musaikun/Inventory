@@ -8,8 +8,13 @@ import { useConfig } from './useConfig.js'
 import { useInventory } from './useInventory.js'
 import { broadcastUpdate, broadcastRemove, broadcastConfig } from './useSync.js'
 import { can, denyMessage } from './useAuth.js'
+import { isRecord } from './configShape.js'
+import type { Ref } from 'vue'
 
-export function useItemEdit({ syncActive, showToast }) {
+export function useItemEdit({ syncActive, showToast }: {
+  syncActive: Readonly<Ref<boolean>>,
+  showToast: (msg: string, duration?: number, type?: string) => void,
+}) {
   const { config, removeConfigItem, hideItem, unhideItem, hideItems, unhideItems, serializeConfigData } = useConfig()
   const { inventory, updateQty, removeItem } = useInventory()
 
@@ -26,30 +31,32 @@ export function useItemEdit({ syncActive, showToast }) {
   // 棚卸の表の「編集」: 登録した内容（名前・単位・ジャンル・入数・単価など）を直す画面。
   // 数を打つ画面（ConfirmModal）ではない（User 2026-12-06）
   const itemEdit = ref('')
-  function startEditItem(name) {
+  function startEditItem(name: string): void {
     if (!config.order.includes(name)) return
     itemEdit.value = name
   }
-  function onItemEditSaved(target) {
+  function onItemEditSaved(target: string | null | undefined): void {
     const oldName = itemEdit.value
     itemEdit.value = ''
     if (!oldName || !target || target === oldName) return
     // 名前を変えたら、この棚卸で打った数も新しい名前へ移す
-    const entry = inventory[oldName]
-    if (entry) {
-      updateQty(target, entry.qty, entry.unit || '', entry.enteredBy || '')
-      if (syncActive.value) broadcastUpdate(target, entry.qty, entry.unit || '', entry.enteredBy || '')
+    const entry: unknown = inventory[oldName]
+    if (isRecord(entry)) {
+      const qty = entry['qty'], unit = entry['unit'], by = entry['enteredBy']
+      const u = typeof unit === 'string' ? unit : '', b = typeof by === 'string' ? by : ''
+      updateQty(target, qty, u, b)
+      if (syncActive.value && typeof qty === 'number') broadcastUpdate(target, qty, u, b)
     }
     removeItem(oldName)
     if (syncActive.value) broadcastRemove(oldName)
   }
-  function onItemEditDeleted(name) {
+  function onItemEditDeleted(name: string): void {
     itemEdit.value = ''
     removeItem(name)
     if (syncActive.value) broadcastRemove(name)
   }
 
-  function onDeleteConfigItem(name) {
+  function onDeleteConfigItem(name: string): void {
     removeConfigItem(name)
     removeItem(name)
     if (syncActive.value) broadcastRemove(name)
@@ -57,20 +64,20 @@ export function useItemEdit({ syncActive, showToast }) {
 
   // 手動非表示（一覧から隠す・進捗の分母から除外）。config 変更で D1 保存＋同期は自動。
   // 戻す道は呼び出し元（振り分け画面の取り消しバー）が出す
-  function onHideItem(name) {
+  function onHideItem(name: string): void {
     if (!can('item.edit')) { showToast(denyMessage('item.edit'), 3200, 'warning'); return }
     hideItem(name)
     if (syncActive.value) broadcastConfig(serializeConfigData())
   }
   // 何品目もまとめて（振り分けの「残りをまとめる」）。保存と同期は1回
-  function onHideItems(names) {
+  function onHideItems(names: string[]): void {
     if (!can('item.edit')) { showToast(denyMessage('item.edit'), 3200, 'warning'); return }
     if (hideItems(names) && syncActive.value) broadcastConfig(serializeConfigData())
   }
-  function onUnhideItems(names) {
+  function onUnhideItems(names: string[]): void {
     if (unhideItems(names) && syncActive.value) broadcastConfig(serializeConfigData())
   }
-  function onUnhideItem(name) {
+  function onUnhideItem(name: string): void {
     unhideItem(name)
     if (syncActive.value) broadcastConfig(serializeConfigData())
   }

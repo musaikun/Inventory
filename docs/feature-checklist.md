@@ -30,7 +30,7 @@ reviewed: 2026-12-14
 
 - [ ] **[必須]** 🤖 バリデーション（型・範囲・空・重複。品目名は完全一致重複を入口で拒否する既存仕様に揃える）
 - [ ] **[必須]** localStorage キーは `utils/storageKeys.js` に登録（直書き禁止）
-- [ ] **[必須]** 新しい業務データは **アカウント切替時の消去対象**に追加（`composables/accountData.js` の `clearLocalAccountData` / 各 composable の `resetLocalData`）→ 事故 S-10（クロスアカウント漏洩）
+- [ ] **[必須]** 新しい業務データは **アカウント切替時の消去対象**に追加（`composables/accountData.ts` の `clearLocalAccountData` / 各 composable の `resetLocalData`）→ 事故 S-10（クロスアカウント漏洩）
 - [ ] **[必須]** D1 永続化の要否を明示的に判断（localStorage 専用は「消えてよいデータ」のみ。→ 入出庫が localStorage 専用のまま残った反省）
 - [ ] **[該当時]** 🤖 新しい D1 の表は、アカウント削除で消す（`accountDeletion.ts`）か残す理由を書き（`worker/test/accountDeletionCoverage.test.js` の `KEEP`）、`account-deletion-contract.md` の Data map と、利用者のデータならプライバシーポリシーにも載せる（テストが表の抜けで落ちる）
 - [ ] **[該当時]** スキーマ変更は `worker/migrations/` に追加（`scripts/migrate.sh` が未適用のみ適用）＋既存データの移行/後方互換
@@ -73,7 +73,7 @@ reviewed: 2026-12-14
 
 ## 7. ナビゲーション・端末挙動
 
-- [ ] **[必須]** 🖐 戻る操作（スマホの戻るボタンで直前の画面へ戻るか。`useEscapeKey` / `useLayerWhile` で層に積む。再読み込みで開き直す画面は `key` と `registerRestorer`（`composables/nav.js`・D-068）。独自実装しない）
+- [ ] **[必須]** 🖐 戻る操作（スマホの戻るボタンで直前の画面へ戻るか。`useEscapeKey` / `useLayerWhile` で層に積む。再読み込みで開き直す画面は `key` と `registerRestorer`（`composables/nav.ts`・D-068）。独自実装しない）
 - [ ] **[該当時]** 🖐 スワイプ操作の競合（既存: 入出庫タブのスワイプ切替。横スクロール要素と干渉しないか）
 - [ ] **[該当時]** 🖐 画面ロック・バックグラウンド復帰（WS 再接続が走るか）
 

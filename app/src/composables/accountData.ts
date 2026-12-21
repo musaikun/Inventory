@@ -27,7 +27,7 @@ import { DRAFT_PREFIX } from '../utils/draftShape.js'
 
 const _DRAFT_PREFIXES = [DRAFT_PREFIX, 'order_draft_', STORAGE_KEYS.discardedItemsPrefix]
 
-export function clearLocalAccountData() {
+export function clearLocalAccountData(): void {
   // 1つのcomposableが壊れても、他のaccount dataの消去は継続する。
   for (const reset of [
     resetSync,
@@ -76,7 +76,7 @@ export function clearLocalAccountData() {
 // dataOwner は「この端末の localStorage が誰のものか」を認証状態と独立に追う値で、
 // ログアウトで消すと再ログイン時に切替を検出できず、前アカウントのデータが残る。
 // 一方、削除後は所有者ごと消えるべきで、残すと削除済みアカウントの店舗コードが端末に残留する。
-export function clearDeletedAccountLocalData() {
+export function clearDeletedAccountLocalData(): void {
   try {
     clearLocalAccountData()
   } finally {
@@ -92,7 +92,7 @@ export function clearDeletedAccountLocalData() {
 // 端末ID・端末名・天気の位置情報とキャッシュは業務データではないため
 // clearLocalAccountData（ログアウト・アカウント切替）の対象には含めない。
 // 片方が例外になっても、もう片方の消去は必ず試みる。
-export function clearDeviceLocalData() {
+export function clearDeviceLocalData(): void {
   try { resetDeviceId() } catch (_) {}
   try { resetWeather() }  catch (_) {}
 }
