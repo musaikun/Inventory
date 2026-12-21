@@ -4,9 +4,13 @@
 // これにより月末判定・日次差分が実態（営業日）に一致する。
 // ローカル時刻ベース（当面は端末＝店舗のタイムゾーン＝JSTを前提）。
 
+import { isRecord } from '../composables/configShape.js'
+
 export const DEFAULT_CUTOVER_HOUR = 5
 
-function _ymd(d) {
+export interface MonthEnd { date: unknown; bizDate: string; sessionId: unknown; manual: boolean; ts?: number }
+
+function _ymd(d: Date): string {
   const y  = d.getFullYear()
   const m  = String(d.getMonth() + 1).padStart(2, '0')
   const dd = String(d.getDate()).padStart(2, '0')
@@ -15,19 +19,17 @@ function _ymd(d) {
 
 /**
  * 記録時刻から営業日（YYYY-MM-DD）を求める。
- * @param {Date|string|number} ts        記録時刻（savedAt 等）
- * @param {number}             cutoverHour 営業日切替時刻（0-23、既定5）
- * @returns {string|null}
+ * ts は記録時刻（savedAt 等。Date・文字・ms）、cutoverHour は営業日切替時刻（0-23、既定5）
  */
-export function businessDate(ts, cutoverHour = DEFAULT_CUTOVER_HOUR) {
-  const d = ts instanceof Date ? new Date(ts.getTime()) : new Date(ts)
+export function businessDate(ts: unknown, cutoverHour: number = DEFAULT_CUTOVER_HOUR): string | null {
+  const d = ts instanceof Date ? new Date(ts.getTime()) : new Date(typeof ts === 'number' ? ts : String(ts))
   if (isNaN(d.getTime())) return null
   if (d.getHours() < cutoverHour) d.setDate(d.getDate() - 1)
   return _ymd(d)
 }
 
 /** 'YYYY-MM-DD' → 'YYYY-MM' */
-export function monthKeyOf(dateStr) {
+export function monthKeyOf(dateStr: unknown): string | null {
   return typeof dateStr === 'string' ? dateStr.slice(0, 7) : null
 }
 
@@ -37,23 +39,29 @@ export function monthKeyOf(dateStr) {
  *         （3日猶予などは設けない。深夜またぎは営業日で吸収される）。
  * overrides で個別月を手動上書きできる。
  *
- * @param {Array}  snapshots  { date, savedAt, sessionId } を持つ配列
- * @param {Object} overrides  { 'YYYY-MM': snapshotDate } 手動指定
- * @param {number} cutoverHour
- * @returns {Object} { 'YYYY-MM': { date, bizDate, sessionId, manual } }
+ * snapshots は { date, savedAt, sessionId } を持つ配列、overrides は { 'YYYY-MM': snapshotDate } の手動指定。
+ * 戻り値は { 'YYYY-MM': { date, bizDate, sessionId, manual } }
  */
 // 過去の棚卸の取込。savedAt は「取り込んだ時刻」なので、営業日は実施日（date）から取る。
 // savedAt で数えると、6月の棚卸を9月に取り込んだとき「9月の月末在庫＝6/30」になる。
-function _isImported(s) { return s?.source === 'import' || !!s?.importBatchId }
+function _isImported(s: Record<string, unknown>): boolean { return s.source === 'import' || !!s.importBatchId }
+const _bizText = (v: unknown): string | null => (typeof v === 'string' && v ? v : null)
+const _ms = (v: unknown): number => new Date(typeof v === 'number' || v instanceof Date ? v : String(v)).getTime() || 0
 
-export function designateMonthEnds(snapshots, overrides = {}, cutoverHour = DEFAULT_CUTOVER_HOUR) {
-  const byMonth = new Map()
-  for (const s of snapshots || []) {
+export function designateMonthEnds(
+  snapshots: readonly unknown[] | null | undefined,
+  overrides: Record<string, unknown> | null = {},
+  cutoverHour: number = DEFAULT_CUTOVER_HOUR,
+): Record<string, MonthEnd> {
+  const byMonth = new Map<string | null, MonthEnd & { ts: number }>()
+  for (const snap of snapshots || []) {
+    if (!isRecord(snap)) continue
+    const s = snap
     const imported = _isImported(s)
-    const biz = (imported ? s.date : businessDate(s.savedAt ?? s.date, cutoverHour)) || s.date || null
+    const biz = _bizText(imported ? s.date : businessDate(s.savedAt ?? s.date, cutoverHour)) || _bizText(s.date)
     if (!biz) continue
     const mk = monthKeyOf(biz)
-    const ts = imported ? (new Date(`${s.date}T12:00:00`).getTime() || 0) : (new Date(s.savedAt ?? s.date).getTime() || 0)
+    const ts = imported ? _ms(`${s.date}T12:00:00`) : _ms(s.savedAt ?? s.date)
     const cur = byMonth.get(mk)
     // 営業日が新しい方を採用。同一営業日なら実登録時刻が後のものを優先。
     if (!cur || biz > cur.bizDate || (biz === cur.bizDate && ts > cur.ts)) {
@@ -61,16 +69,15 @@ export function designateMonthEnds(snapshots, overrides = {}, cutoverHour = DEFA
     }
   }
 
-  const result = {}
-  for (const [mk, v] of byMonth) result[mk] = v
+  const result: Record<string, MonthEnd> = {}
+  for (const [mk, v] of byMonth) result[String(mk)] = v
 
-  for (const mk of Object.keys(overrides || {})) {
-    const wantedDate = overrides[mk]
+  for (const [mk, wantedDate] of Object.entries(overrides || {})) {
     if (!wantedDate) continue
-    const snap = (snapshots || []).find(s => s.date === wantedDate)
+    const snap = (snapshots || []).filter(isRecord).find(s => s.date === wantedDate)
     result[mk] = {
       date:      wantedDate,
-      bizDate:   snap ? ((_isImported(snap) ? snap.date : businessDate(snap.savedAt ?? snap.date, cutoverHour)) || snap.date) : wantedDate,
+      bizDate:   String(snap ? ((_isImported(snap) ? snap.date : businessDate(snap.savedAt ?? snap.date, cutoverHour)) || snap.date) : wantedDate),
       sessionId: snap?.sessionId ?? null,
       manual:    true,
     }
