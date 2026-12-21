@@ -258,7 +258,7 @@ Cloudflare Worker（worker/src/index.ts）… 経路・認証・権限・D1・DO
 ## 6. セッションライフサイクル
 
 - 開始・中断・再開・完了・破棄（24時間は復元できる）・完了後の再開（3日以内・D-048）。経路は [`api-design.md`](api-design.md) の sessions の行
-- `useSession.js` の不変条件: `_finalized` が立った後は `touch()` / `markActive()` が D1 へ書かない。`complete()` は保留中の `touch()` を止めてから立てる。`begin()` / `resume()` / `clear()` で下ろす
+- `useSession.ts` の不変条件: `_finalized` が立った後は `touch()` / `markActive()` が D1 へ書かない。`complete()` は保留中の `touch()` を止めてから立てる。`begin()` / `resume()` / `clear()` で下ろす
 - 店のセッションはいつもルームに載る（2026-12-08）。詳細は [`sync-spec.md`](sync-spec.md)
 
 ## 7. リアルタイム同期

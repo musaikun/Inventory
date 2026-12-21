@@ -2,7 +2,9 @@ import { ref, computed, watch } from 'vue'
 import { isAuthenticated, updateSession, completeSession as completeSessionApi, getSessions } from './useAuth.js'
 import { shopCode } from './useStore.js'
 import { STORAGE_KEYS } from '../utils/storageKeys.js'
-import { INTENT_VERSION, PHASE_SENDING, PHASE_CONFIRMED, currentIntent, adoptIntent, readSavedIntent, writeIntent, clearIntent } from './completionIntent'
+import { isRecord } from './configShape'
+import { type PendingSession, type LifecycleToken, type SessionResult, type CompletionRequest, errInfo as _errInfo, is409 as _is409, asSession as _asSession, asIntent as _asIntent } from './sessionShape'
+import { INTENT_VERSION, PHASE_SENDING, PHASE_CONFIRMED, currentIntent, adoptIntent, readSavedIntent, writeIntent, clearIntent, type CompletionIntent } from './completionIntent'
 import { isDefiniteFailure, failureDetail } from '../services/completionFailure'
 
 // ── セッションライフサイクル集約（モジュールスコープ シングルトン）─────────────
@@ -21,9 +23,8 @@ import { isDefiniteFailure, failureDetail } from '../services/completionFailure'
 // 汎用 PUT で completed にすると `inventory_lines` も `store_history` も持たない
 // 完了セッションを作れるため、server は `409 use_complete_endpoint` で塞いでいる
 // （DATA-002 §状態遷移）。ここから updateSession(id,'completed') を呼ぶ経路は無い。
-/** @type {import('vue').Ref<{ id: string, [k: string]: unknown } | null>} 型は JSDoc だけ（TS の部品が読む。id のほかはまだ確かめない・TS-001 段階3） */
-const pendingSession = ref(null)
-let _touchTimer = null
+const pendingSession = ref<PendingSession | null>(null)
+let _touchTimer: ReturnType<typeof setTimeout> | null = null
 let _finalized  = false   // 確定状態(completed/incomplete)を書いたら true → touch を無視
 
 /**
@@ -34,7 +35,7 @@ let _finalized  = false   // 確定状態(completed/incomplete)を書いたら t
  * 複数本走り、片方の失敗でもう片方の成功が上書きされたり、後片付けが二重に走る。
  * 同じセッションへの2つ目以降は**実行中の1本に合流させる**。
  */
-let _completing = null    // { id, promise }
+let _completing: { id: string | undefined; promise: Promise<SessionResult> } | null = null
 export const isCompleting = ref(false)
 
 /**
@@ -97,7 +98,7 @@ export function resetLocalData() {
 }
 
 function _cancelTouch() {
-  clearTimeout(_touchTimer)
+  if (_touchTimer) clearTimeout(_touchTimer)
   _touchTimer = null
 }
 
@@ -109,7 +110,7 @@ function _cancelTouch() {
  * 現在の `pendingSession` へ適用され、App 側の後片付け（履歴確定・draft削除・遷移）まで
  * 現在のアカウントに対して走ってしまう。
  */
-function _captureOrigin() {
+function _captureOrigin(): LifecycleToken {
   return {
     generation: _lifecycleGeneration,
     shop:       shopCode.value,
@@ -118,7 +119,7 @@ function _captureOrigin() {
 }
 
 /** await 後に状態を変える直前へ必ず置く。true なら**一切変更しない** */
-function _isStale(origin) {
+function _isStale(origin: LifecycleToken): boolean {
   return origin.generation !== _lifecycleGeneration
       || origin.shop       !== shopCode.value
       || origin.sessionId  !== (pendingSession.value?.id ?? null)
@@ -130,28 +131,30 @@ function _isStale(origin) {
  * 完了APIの応答だけでなく、**ルーム解散や退出処理の await のあと**にも
  * 「いまも同じアカウント・同じセッションか」を確かめる必要がある。
  */
-export function captureLifecycle() { return _captureOrigin() }
+export function captureLifecycle(): LifecycleToken { return _captureOrigin() }
 
 /** `captureLifecycle()` で取った token が失効しているか */
-export function isLifecycleStale(token) { return !token || _isStale(token) }
+export function isLifecycleStale(token: LifecycleToken | null | undefined): boolean { return !token || _isStale(token) }
 
 /** stale で返す統一の結果 */
-function _staleResult(origin, where) {
+function _staleResult(origin: LifecycleToken, where: string): SessionResult {
   console.warn(`[useSession] ${where}: discarding a stale account/session result:`, origin.sessionId)
   return { ok: false, stale: true, reason: 'stale', retryable: false, unknown: false }
 }
 
 export function useSession() {
   // 新規セッション開始（SessionListPage で createSession 済みのオブジェクトを受け取る）
-  function begin(session) {
-    _startFresh(session)
-    pendingSession.value = session
+  function begin(session: unknown) {
+    const next = _asSession(session)
+    _startFresh(next)
+    pendingSession.value = next
   }
 
   // 中断セッションの再開
-  function resume(session) {
-    _startFresh(session)
-    pendingSession.value = session
+  function resume(session: unknown) {
+    const next = _asSession(session)
+    _startFresh(next)
+    pendingSession.value = next
   }
 
   /**
@@ -167,9 +170,9 @@ export function useSession() {
    * 残している間は `completionUnknown` を立て、確認・同一 body の再送が済むまで
    * active を書かせない。
    *
-   * @param {object|null} next これから開くセッション（未指定なら intent を捨てる）
+   * @param next これから開くセッション（未指定なら intent を捨てる）
    */
-  function _startFresh(next = null) {
+  function _startFresh(next: PendingSession | null = null) {
     // 前のライフサイクルの実行中要求を失効させる（同じ sessionId で開き直しても）
     _lifecycleGeneration++
     _cancelTouch()
@@ -201,11 +204,14 @@ export function useSession() {
   function restore() {
     try {
       const raw = localStorage.getItem(STORAGE_KEYS.pendingSession)
-      if (raw) pendingSession.value = JSON.parse(raw)
+      if (raw) {
+        const saved = _asSession(JSON.parse(raw))
+        if (saved) pendingSession.value = saved
+      }
     } catch (_) {}
 
     try {
-      const saved = readSavedIntent()
+      const saved = _asIntent(readSavedIntent())
       const sameShop    = !saved?.shopCode || !shopCode.value || saved.shopCode === shopCode.value
       const sameSession = !!saved?.sessionId && saved.sessionId === pendingSession.value?.id
       if (saved && sameShop && sameSession) {
@@ -221,7 +227,7 @@ export function useSession() {
 
   /**
    * 結果不明のまま残っている完了要求（再送用）。
-   * `services/sessionCompletion.js` の戻り値と同じ形へ戻す。
+   * `services/sessionCompletion.ts` の戻り値と同じ形へ戻す。
    */
   function pendingCompletionIntent() {
     const intent = currentIntent()
@@ -231,12 +237,12 @@ export function useSession() {
       ok: true,
       type: intent.type,
       body: intent.body,
-      snapshot: intent.body.snapshot ?? null,
+      snapshot: isRecord(intent.body) ? intent.body.snapshot ?? null : null,
     }
   }
 
   // 入力中の品目数を active として保存（デバウンス・確定後は無視）
-  function touch(count) {
+  function touch(count: number) {
     if (!_canWrite() || _finalized || completionBusy.value) return
     _cancelTouch()
     // 発火は2秒後。その間にアカウント・セッションが変わっていたら送らない
@@ -256,9 +262,8 @@ export function useSession() {
    * 確定した completed が active へ巻き戻る（明細と履歴はあるのに進行中に見える）。
    * 応答が返らなかった場合も同じで、サーバーの状態が分からない以上 active は書けない。
    *
-   * @returns {Promise<{ ok: boolean, reason?: string }>}
    */
-  async function markActive(count) {
+  async function markActive(count: number): Promise<SessionResult> {
     if (isCompleting.value)      return { ok: false, reason: 'completing' }
     if (completionUnknown.value) return { ok: false, reason: 'completion_unknown' }
     // 完了済みセッションを端末から active へ戻す経路は残さない
@@ -276,9 +281,9 @@ export function useSession() {
     } catch (err) {
       // 応答が返るまでにアカウント・セッションが変わっていたら、いまの状態へ適用しない
       if (_isStale(origin)) return _staleResult(origin, 'markActive')
-      console.error('[useSession] markActive failed:', origin.sessionId, err?.code ?? err?.message ?? err)
+      console.error('[useSession] markActive failed:', origin.sessionId, _errInfo(err))
       // server 側は既に完了している。端末の表示をそれへ合わせる
-      if (err?.status === 409 && err?.code === 'session_completed') {
+      if (_is409(err, 'session_completed')) {
         _finalized = true
         if (pendingSession.value) pendingSession.value.status = 'completed'
         return { ok: false, reason: 'session_completed' }
@@ -296,25 +301,24 @@ export function useSession() {
    * 応答を取りこぼしただけでサーバーは完了しているかもしれない。読めた場合だけ
    * 不明状態を解除する（読めなければ不明のまま＝ active も書かない）。
    *
-   * @returns {Promise<{ ok: boolean, completed?: boolean, reason?: string }>}
    */
-  async function verifyCompletion() {
+  async function verifyCompletion(): Promise<SessionResult> {
     const origin = _captureOrigin()
     if (!origin.sessionId) return { ok: false, reason: 'no_session' }
     if (!isAuthenticated.value) return { ok: false, reason: 'offline' }
-    let list = null
+    let list: unknown = null
     try {
       list = await getSessions()
     } catch (err) {
       if (_isStale(origin)) return _staleResult(origin, 'verifyCompletion')
-      console.error('[useSession] verifyCompletion failed:', origin.sessionId, err?.message ?? err)
+      console.error('[useSession] verifyCompletion failed:', origin.sessionId, isRecord(err) ? err.message ?? err : err)
       // 状態を読めていない。**intent も結果不明も保持する**（消すと再送用の body を失う）
       return { ok: false, reason: 'unreachable' }
     }
     // 応答が返るまでにアカウント・セッションが変わっていたら、いまの状態へ適用しない
     if (_isStale(origin)) return _staleResult(origin, 'verifyCompletion')
 
-    const found = Array.isArray(list) ? list.find(s => s?.id === origin.sessionId) : null
+    const found = Array.isArray(list) ? list.find((s: unknown): s is Record<string, unknown> => isRecord(s) && s.id === origin.sessionId) : null
     if (!found) return { ok: false, reason: 'not_found' }
     const completed = found.status === 'completed'
     _finalized = completed
@@ -335,10 +339,10 @@ export function useSession() {
    * 「API 成功」と「端末側の確定完了」を同一に扱わないための境界。API 成功直後に
    * 端末が落ちても、intent が残っているので再開できる。
    *
-   * @param {string} sessionId 確定した session（別 session の ack では消さない）
-   * @returns {boolean} 消したか
+   * @param sessionId 確定した session（別 session の ack では消さない）
+   * @returns 消したか
    */
-  function ackCompletionFinalized(sessionId) {
+  function ackCompletionFinalized(sessionId?: string | null): boolean {
     const intent = currentIntent()
     if (!intent) { completionUnknown.value = false; return false }
     if (sessionId && intent.sessionId !== sessionId) return false
@@ -352,7 +356,7 @@ export function useSession() {
    * 完了確定。明細・完了状態・スナップショットはサーバー側で1トランザクションとして
    * 書かれる（DATA-001）。
    *
-   * **`request` は services/sessionCompletion.js が組み立てたものをそのまま送る。**
+   * **`request` は services/sessionCompletion.ts が組み立てたものをそのまま送る。**
    * 失敗しても `updateSession(id, 'completed')` へフォールバックしない。かつては
    * そうしていたが、それは「明細の保存に失敗したのに、セッションだけ完了として残す」
    * という DATA-001 そのものの状態をクライアント側から作る動きだった。現在は server も
@@ -366,10 +370,9 @@ export function useSession() {
    * 完了ボタン・ホームへ戻る・session_ended が重なっても、同じセッションへの
    * 完了要求は1本に束ねる（実行中のものへ合流する）。
    *
-   * @param {object} request `{ type, body, snapshot }`（sessionCompletion.js の戻り値）
-   * @returns {Promise<{ ok: boolean, reason?, retryable?, unknown?, conflict?, result? }>}
+   * @param request `{ type, body, snapshot }`（sessionCompletion.ts の戻り値）
    */
-  function complete(request = null) {
+  function complete(request: CompletionRequest | null = null): Promise<SessionResult> {
     const id = pendingSession.value?.id
     // 実行中の1本へ合流する。二重押し・二重経路でも完了要求は増やさない。
     if (_completing && _completing.id === id) return _completing.promise
@@ -385,19 +388,19 @@ export function useSession() {
   // 失敗の読み分け（断定できる失敗か・画面へ出す内訳）は services/completionFailure.ts
 
   /** @param detail 失敗の技術的な内訳。**画面へ短く出す**（failureDetail）。 */
-  function _fail(reason, { unknown, retryable = true, conflict = false, detail = null } = {}) {
+  function _fail(reason: string, { unknown = false, retryable = true, conflict = false, detail = null }: { unknown?: boolean; retryable?: boolean; conflict?: boolean; detail?: string | null } = {}): SessionResult {
     _finalized = false
     completionUnknown.value = !!unknown
     return { ok: false, reason, retryable, unknown: !!unknown, conflict, detail }
   }
 
 
-  async function _complete(request) {
+  async function _complete(request: CompletionRequest | null): Promise<SessionResult> {
     _cancelTouch()
     _finalized = true
     // 未ログイン・セッション未確立。サーバーに書くものが無いので、ローカルの完了は成立する
     if (!_canWrite()) { completionUnknown.value = false; return { ok: true, reason: 'offline' } }
-    const id = pendingSession.value.id
+    const id = pendingSession.value?.id ?? ''
 
     // 組み立てに失敗した要求で API を呼ばない（呼び出し側が事前に弾く前提の防御）。
     if (!request?.body) {
@@ -413,7 +416,7 @@ export function useSession() {
     // 以前は catch の中で初めて保存していたため、送信中に PC・タブが落ちると
     // catch が走らず、サーバーでは完了済みなのに端末には送った body が残らなかった。
     // `beforeunload` 等の unload 処理は実行の保証が無いので当てにしない。
-    const intent = {
+    const intent: CompletionIntent = {
       v:         INTENT_VERSION,
       sessionId: id,
       shopCode:  origin.shop,
@@ -436,7 +439,7 @@ export function useSession() {
       if (_isStale(origin)) return _staleResult(origin, 'complete')
       // stock はスナップショットが保存された場合だけ完了。送ったのに保存されていない状態は
       // 「一覧には出るが詳細が開けない」（R-001）そのもの。order は契約上 false を返す。
-      if (request.type === 'stock' && res?.snapshotSaved !== true) {
+      if (request.type === 'stock' && !(isRecord(res) && res.snapshotSaved === true)) {
         console.error('[useSession] complete without snapshot:', id)
         clearIntent()
         // 応答は 200 なのに明細が保存されていない。**サーバーが古い**ときにここへ来る
@@ -451,18 +454,18 @@ export function useSession() {
       return { ok: true, result: res ?? null }
     } catch (err) {
       if (_isStale(origin)) return _staleResult(origin, 'complete')
-      console.error('[useSession] complete failed:', id, err?.code ?? err?.message ?? err)
+      console.error('[useSession] complete failed:', id, _errInfo(err))
 
       // 別内容で既に確定済み。再試行しても解消せず、server 側の記録は無傷のまま。
       // 未送信キューへも戻さない。サーバーの確定内容を正として扱う。
-      if (err?.status === 409 && err?.code === 'completion_intent_conflict') {
+      if (_is409(err, 'completion_intent_conflict')) {
         completionUnknown.value = false
         clearIntent()
         if (pendingSession.value) pendingSession.value.status = 'completed'
         return { ok: false, reason: 'intent_conflict', retryable: false, unknown: false, conflict: true }
       }
       // claim はあるのに履歴が消えている。同じ session では復旧できない（fail-closed）。
-      if (err?.status === 409 && err?.code === 'completion_record_missing') {
+      if (_is409(err, 'completion_record_missing')) {
         clearIntent()
         return _fail('record_missing', { unknown: false, retryable: false })
       }
@@ -476,7 +479,7 @@ export function useSession() {
 
       return _fail('save_failed', {
         unknown,
-        retryable: err?.body?.retryable !== false && !isDefiniteFailure(err),
+        retryable: !(isRecord(err) && isRecord(err.body) && err.body.retryable === false) && !isDefiniteFailure(err),
         detail: failureDetail(err),
       })
     }
