@@ -38,7 +38,7 @@ covers:
 | PDF表パーサ（汎用・座標） | `utils/pdfTableParser.ts`（旧 `usePdfImporter` の単一レイアウトを一般化） | ✅ |
 | CSV列マッピング取込 | `composables/configImport.ts`（`loadFromCSVMapped`）＋ `components/ImportMapper.vue` | ✅ |
 | 名寄せ（入力→品目候補） | `utils/itemMatcher.ts`（`findCandidates`）＋辞書3層（`dictionary`/`learnedAliases`/`masterDict`） | ✅ |
-| 入庫＝納品（フロー記録） | `composables/useMovements.js`（`type:'in'`）＋ migration `0010_movements` | ✅ |
+| 入庫＝納品（フロー記録） | `composables/useMovements.ts`（`type:'in'`）＋ migration `0010_movements` | ✅ |
 | 発注→入庫ワンタップ取込 | `useMovements.deliveryLinesFromOrder` / `unreflectedOrders` | ✅ |
 | 発注レコード | `composables/useOrders.ts`（`saveOrder`・`getLastOrderQty`） | ✅ |
 | 消費の逆算（論理出庫） | `services/impliedConsumption.ts`（観測点方式・`avgDailyConsumption`） | ✅ |
