@@ -4,7 +4,7 @@ status: 現行
 covers:
   - worker/migrations
   - .github/workflows/production-backend.yml
-reviewed: 2026-12-13
+reviewed: 2026-12-21
 ---
 
 # Web Free版 公開準備チェックリスト
@@ -49,7 +49,7 @@ reviewed: 2026-12-13
 | WEB-01 | canonical URL・contact | 実際に200で配信するhostと正式問い合わせ先を決定し、legal・削除URL・supportを同期 | User |
 | WEB-02 | production origin / CORS | 許可Originは `inventory-app.pages.dev`・`inventory-app-c40.pages.dev`・`develop.inventory-app-c40.pages.dev`（`worker/wrangler.toml`）。許可/拒否は `Worker Health Check` が6時間ごとに実probeする。canonical確定後、その最終Originで再確認して完了 | Codex / User |
 | WEB-03 | Pages production / routing | 今の本番の画面は Pages の `develop` branch（D-069）。Pages の production branch は旧build のまま。legal 3 route の308 loopは repository で解消（2026-10-05・`app/public/_redirects`）、公開URLでの再probeは未。Wrangler 4 に固定（CF-002）。canonical を決めたら production branch・resource名を固定 | Codex / User |
-| WEB-04 | D1 migration | **経路はできた**: `Production Backend` の preflight（読むだけ）→ apply（migration を番号順 → 同じ run で Worker deploy → 同じ commit の画面）。2026-12-08 に 0053 まで適用。残りは release 時点の preflight 記録だけ | User |
+| WEB-04 | D1 migration | **経路はできた**: `Production Backend` の preflight（読むだけ）→ apply（migration を番号順 → 同じ run で Worker deploy → 同じ commit の画面）。2026-12-08 に 0053 まで、2026-12-15 以降の apply で 0054 まで適用（最後は 2026-12-19 の `a0617247`）。残りは release 時点の preflight 記録だけ | User |
 | WEB-05 | 登録濫用 | `/store/create` は廃止。`/auth/register` は IP ごとの失敗で止める。今は登録そのものを閉じている（`REGISTRATION_CLOSED="1"`・D-056）。開くときに bot 対策を決める | Codex / User |
 | WEB-06 | plan境界 | 現行Appどおり2台・150品目・履歴3回の固定上限を無効とし、規約・公開画面・通常App・Workerが同じ説明になることを確認。将来再導入するときはserver enforcementを別タスクで実装 | User / Codex |
 | WEB-07 | 取込・履歴・data integrity | DATA-001/002・IMPORT-001の実装とCodex独立reviewは完了。release candidateで実D1・別browser・取込主経路を確認して通過判定する | Codex |
@@ -69,7 +69,7 @@ WEB-01〜03で対象resourceとSHAを固定して再probeします。
 - [ ] Cloudflare Pages上で`/privacy`、`/terms`、`/support`がredirect loopせず、最終200本文とCSPを返す
 - [x] account削除のWorker/D1/DO/client処理とBack/a11y回帰testがある
 - [x] 品目写真の認証付き登録・削除、画像形式/size検証、private R2 binding、account削除時purgeの回帰testがある
-- [x] `migrate.sh`は0001〜0053を列挙し、列挙testがある（production適用状態はrelease前preflightで確定する）
+- [x] `migrate.sh`は0001〜0054を列挙し、列挙testがある（production適用状態はrelease前preflightで確定する）
 - [x] production dependency auditは直近記録で0件。spreadsheet parserに隔離・上限・timeout testがある
 - [x] develop の関門（E2E core＋smoke・Worker/App の芯のtest・経路の突き合わせ）が通ったときだけ画面を出す（[CI/CD](../ci-cd.md)）
 - [x] 2026-10-02にWorker Version `29f6cb30-9dd2-49b7-8eab-34b4c6892ee9`をproductionへdeployし、health 200、許可OriginのCORS header、未知Origin 403、存在しない画像ID 404を実probeした

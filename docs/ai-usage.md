@@ -5,7 +5,7 @@ covers:
   - AGENTS.md
   - CLAUDE.md
   - scripts/status.mjs
-reviewed: 2026-12-14
+reviewed: 2026-12-21
 ---
 
 # AI の使い方
@@ -24,7 +24,7 @@ agent への指示の正本は [`AGENTS.md`](../AGENTS.md)。ここは User が�
 | 判断の残し方 | 会話で決めたことは AI が `decisions/D-0xx.md` へ（71件）。迷う設計判断は [`proposals.md`](proposals.md) で User の承認待ち（D-030） |
 | 記憶の仕組み | AI は会話をまたいで覚えていない。次のセッションは文書から再開する:<br>`AGENTS.md`（決まり）→ `node scripts/status.mjs`（状況の1枚）→ task-list・tasks・sessions・decisions・[lessons](lessons.md) |
 | 見る場所 | Obsidian（PC・スマホ）。`develop` の docs が数分で届く。`STATUS.md` が状況の1枚 |
-| 自動で回るもの | CI の関門（毎 push）、Worker の死活（6時間ごと）、提供元の変化（週1・issue）、docs の Obsidian 同期、文書の鮮度の警告 |
+| 自動で回るもの | CI の関門（毎 push）、画面のテスト（毎晩 → D-077）、品質の測定（毎日・週1）、本番のエラーと掃除の報告（毎日・issue）、Worker の死活（6時間ごと）、提供元の変化（週1・issue）、docs の Obsidian 同期、文書の鮮度の警告（2026-12-21 時点） |
 
 ## 2. うまくいっていること
 

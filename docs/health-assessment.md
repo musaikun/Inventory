@@ -37,7 +37,7 @@ covers:
   - scripts/health/prodErrors.mjs
   - scripts/health/tsRatio.mjs
   - .github/workflows/quality-measure.yml
-reviewed: 2026-12-14
+reviewed: 2026-12-21
 ---
 
 # 品質の測定（Continuous Engineering Assessment）
@@ -48,7 +48,7 @@ reviewed: 2026-12-14
 |---|---|
 | [`quality/rubric.json`](../quality/rubric.json) | 13領域・114項目（点が付くもの88）・証拠の部分・配点・式・ゲート・5軸の目安・ランク・止める場所・成果物。**項目の一覧はここだけに置く**（文書に写さない） |
 | [`quality/sources.json`](../quality/sources.json) | 参照する公式の基準の版・URL・確かめた日 |
-| [`quality/accepted-risks.json`](../quality/accepted-risks.json) | 受容したリスク（依存だけ。1つのアドバイザリ × 1つの成果物・期限と緩和のテストつき） |
+| [`quality/accepted-risks.json`](../quality/accepted-risks.json) | 受容したリスク（依存だけ。1つのアドバイザリ × 1つの成果物・期限と緩和のテストつき）。いまは0件（pdfjs-dist の1件は 2026-12-21 に 6 へ上げて外した。採点の試験は見本として中に持つ） |
 | [`quality/attestations.json`](../quality/attestations.json) | 人の確認の記録（期限つき） |
 | [`quality/rubric-changelog.md`](../quality/rubric-changelog.md) | 基準を変えた理由 |
 | R2 `pantops-docs` の `health/`（Phase 1 から） | 結果（毎回の JSON・Markdown・課題の台帳）。Obsidian が直接読む。**git には commit しない** |

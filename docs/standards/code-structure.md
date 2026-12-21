@@ -5,7 +5,7 @@ covers:
   - scripts/health/lintWarnings.mjs
   - scripts/check-structure.mjs
   - scripts/js-baseline.json
-reviewed: 2026-12-14
+reviewed: 2026-12-21
 ---
 
 # コードの形の決まり
