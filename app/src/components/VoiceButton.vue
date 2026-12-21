@@ -1,4 +1,4 @@
-<script setup>
+<script setup lang="ts">
 import LineIcon from './LineIcon.vue'
 // 検索欄の隣に置く小さいマイク。以前は画面中央に130pxの円で置いていたが、
 // 音声も文字も「品目を探して数量を打つ」ための同じ入口なので、検索欄と同じ行へ寄せた。
