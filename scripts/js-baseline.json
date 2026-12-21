@@ -119,7 +119,6 @@
   "app/src/main.js",
   "app/src/services/checklistSchedule.js",
   "app/src/services/dayTimeline.js",
-  "app/src/services/demandFactors.js",
   "app/src/services/journalRecords.js",
   "shared/bugPatterns.mjs"
 ]

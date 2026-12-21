@@ -45,7 +45,7 @@ covers:
 | 理論在庫（帳簿在庫） | `services/theoreticalStock.ts` | ✅ |
 | 発注学習・推奨 | `services/orderLearning.ts` / `orderSuggestion.js` / `orderItemHistory.js` | ✅ |
 | 発注スケジュール（曜日＋締切） | `services/orderScheduleUtil.ts` ＋ `components/OrderScheduleModal.vue` | ✅（要拡張 §8） |
-| 需要カレンダー（暦要因） | `services/demandFactors.js` / `jpHolidays.js` | ✅ |
+| 需要カレンダー（暦要因） | `services/demandFactors.ts` / `jpHolidays.js` | ✅ |
 | 過去**棚卸**結果の復元 | `utils/resultCsvParser.ts`（日付・品目・数量・単価） | ✅（フローではなく残高） |
 
 **結論**：予測・分析・レシピ・名寄せの前向きエンジンは揃っている。**欠けているのは「過去のフロー（納品）を過去日付で一括投入する経路」だけ**。

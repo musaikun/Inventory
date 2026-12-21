@@ -5,25 +5,27 @@
 
 import { isHoliday, holidayName } from './jpHolidays.js'
 
-const pad = (n) => String(n).padStart(2, '0')
+const pad = (n: number): string => String(n).padStart(2, '0')
 
 // Date | 'YYYY-MM-DD' → Date（ローカル正午でTZずれを回避）
-function toDate(date) {
+/** 日付（Date か 'YYYY-MM-DD'） */
+export type DayInput = Date | string
+function toDate(date: DayInput): Date {
   if (date instanceof Date) return date
-  const [y, m, d] = String(date).slice(0, 10).split('-').map(Number)
+  const [y = NaN, m = NaN, d = NaN] = String(date).slice(0, 10).split('-').map(Number)
   return new Date(y, m - 1, d, 12)
 }
-function keyOf(d) { return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}` }
+function keyOf(d: Date): string { return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}` }
 
 // 週末または祝日（＝休業日になりやすい日）
-export function isOffDay(date) {
+export function isOffDay(date: DayInput): boolean {
   const d = toDate(date)
   const w = d.getDay()
   return w === 0 || w === 6 || isHoliday(d)
 }
 
 // その日が属する連続休業日（週末＋祝日）の連長。休業日でなければ 0。
-export function consecutiveOffLength(date) {
+export function consecutiveOffLength(date: DayInput): number {
   const d = toDate(date)
   if (!isOffDay(d)) return 0
   let len = 1
@@ -37,12 +39,12 @@ export function consecutiveOffLength(date) {
 }
 
 // 3連休以上か（大型連休・連休の判定）
-export function isLongWeekend(date) {
+export function isLongWeekend(date: DayInput): boolean {
   return consecutiveOffLength(date) >= 3
 }
 
 // 銀行休業日か（週末・祝日・年末年始12/31〜1/3）。給料日の繰り上げ判定に使う。
-export function isBankHoliday(date) {
+export function isBankHoliday(date: DayInput): boolean {
   const d = toDate(date)
   const w = d.getDay()
   if (w === 0 || w === 6) return true
@@ -55,19 +57,19 @@ export function isBankHoliday(date) {
 
 // nominalDay(1..) が銀行休業日なら前営業日へ繰り上げた「実際の支給日」Date を返す。
 // 例: 25日が日曜 → 前の金曜（土・祝はさらに遡る）。
-export function precedingBankDay(year, month0, nominalDay) {
+export function precedingBankDay(year: number, month0: number, nominalDay: number): Date {
   const dim = new Date(year, month0 + 1, 0).getDate()
   const d = new Date(year, month0, Math.min(nominalDay, dim))
   let guard = 0
   while (isBankHoliday(d) && guard++ < 20) d.setDate(d.getDate() - 1)
   return d
 }
-function _isSameDay(d, y, m0, day) {
+function _isSameDay(d: Date, y: number, m0: number, day: number): boolean {
   return d.getFullYear() === y && d.getMonth() === m0 && d.getDate() === day
 }
 
 // 慣習的な繁忙/休業スパン（法定祝日ではないが全国的に共通・短期で強い）。無ければ null。
-export function customarySpan(date) {
+export function customarySpan(date: DayInput): 'お盆' | '年末年始' | null {
   const d = toDate(date)
   const m = d.getMonth() + 1
   const day = d.getDate()
@@ -78,7 +80,7 @@ export function customarySpan(date) {
 
 // 学校の長期休暇（全国一般デフォルト・地域差は考慮しない広いスパン）。無ければ null。
 // 夏 7/20–8/31 / 冬 12/25–1/7 / 春 3/25–4/5。お盆・年末年始は customarySpan が優先。
-export function seasonBreak(date) {
+export function seasonBreak(date: DayInput): '夏休み' | '冬休み' | '春休み' | null {
   const d = toDate(date)
   const m = d.getMonth() + 1
   const day = d.getDate()
@@ -90,14 +92,14 @@ export function seasonBreak(date) {
 
 // 日ごとの要因フラグ一式。
 //   opts.paydays: 給料日とみなす日（既定 [25]＝最も一般的）。monthEndPayday: 月末も給料日扱い。
-export function dayFactors(date, opts = {}) {
+export function dayFactors(date: DayInput, opts: { paydays?: unknown, monthEndPayday?: unknown } = {}) {
   const d = toDate(date)
   const y = d.getFullYear()
   const m = d.getMonth() + 1
   const day = d.getDate()
   const daysInMonth = new Date(y, m, 0).getDate()
   // 給料日の一般デフォルト（最も多い25日）。opts.paydays で上書き可。
-  const paydays = Array.isArray(opts.paydays) ? opts.paydays : [25]
+  const paydays = Array.isArray(opts.paydays) ? opts.paydays.map(Number) : [25]
 
   const next = new Date(d)
   next.setDate(next.getDate() + 1)
