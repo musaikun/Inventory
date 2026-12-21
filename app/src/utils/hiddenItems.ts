@@ -13,8 +13,8 @@
  * @param {string[]} names    非表示の品目名
  * @param {object}   hiddenAt 品目名 → ISO文字列
  */
-export function sortHiddenByRecent(names = [], hiddenAt = {}) {
-  const at = (n) => String(hiddenAt?.[n] ?? '')
+export function sortHiddenByRecent(names: readonly string[] = [], hiddenAt: Record<string, unknown> | null = {}): string[] {
+  const at = (n: string) => String(hiddenAt?.[n] ?? '')
   // ISO文字列は辞書順＝時系列順。Array#sort は安定なので、同着（時刻なし同士）は元の順に残る。
   return [...names].sort((a, b) => at(b).localeCompare(at(a)))
 }
@@ -25,13 +25,13 @@ export function sortHiddenByRecent(names = [], hiddenAt = {}) {
  * @param {string} iso ISO文字列（空・不正は空文字）
  * @param {Date}   now 基準時刻（テスト用）
  */
-export function hiddenAtLabel(iso, now = new Date()) {
+export function hiddenAtLabel(iso: string | null | undefined, now: Date = new Date()): string {
   if (!iso) return ''
   const d = new Date(iso)
   if (Number.isNaN(d.getTime())) return ''
 
   const hm = `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`
-  const sameDate = (a, b) =>
+  const sameDate = (a: Date, b: Date) =>
     a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate()
 
   if (sameDate(d, now)) return `今日 ${hm}`

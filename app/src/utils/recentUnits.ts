@@ -8,22 +8,22 @@ import { STORAGE_KEYS } from './storageKeys.js'
 
 const MAX = 4
 
-function _read() {
+function _read(): string[] {
   try {
     const v = JSON.parse(localStorage.getItem(STORAGE_KEYS.recentUnits) || '[]')
-    return Array.isArray(v) ? v.filter(u => typeof u === 'string' && u) : []
+    return Array.isArray(v) ? v.filter((u): u is string => typeof u === 'string' && u !== '') : []
   } catch (_) { return [] }
 }
 
 /** 選んだ単位を覚える（先頭へ） */
-export function noteUnit(unit) {
+export function noteUnit(unit: unknown): void {
   const u = String(unit ?? '').trim()
   if (!u) return
   try { localStorage.setItem(STORAGE_KEYS.recentUnits, JSON.stringify([u, ..._read().filter(x => x !== u)].slice(0, MAX))) } catch (_) {}
 }
 
 /** 選択肢を「最近選んだ順 → 残りは元の順」に並べる。選択肢に無い単位（手入力）は足さない */
-export function orderUnits(options) {
+export function orderUnits(options: readonly string[]): string[] {
   const recent = _read().filter(u => options.includes(u))
   return [...recent, ...options.filter(u => !recent.includes(u))]
 }

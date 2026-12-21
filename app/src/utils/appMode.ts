@@ -13,7 +13,7 @@ import { STORAGE_KEYS } from './storageKeys.js'
 
 const TWA_KEY = STORAGE_KEYS.isTwa
 
-function _detect() {
+function _detect(): boolean {
   if (typeof window === 'undefined') return false
 
   try {
@@ -37,9 +37,9 @@ function _detect() {
   return isTwa
 }
 
-let _cached = null
+let _cached: boolean | null = null
 
-export function isTwaApp() {
+export function isTwaApp(): boolean {
   if (_cached === null) _cached = _detect()
   return _cached
 }

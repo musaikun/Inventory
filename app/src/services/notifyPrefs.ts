@@ -2,7 +2,7 @@
 // 何をいつ送るかはサーバーが決める（worker/src/pushPlan.js）。日付で知らせる通知の時刻は、その人の「いつも最初にアプリを開く時刻」（記録が無ければ9時）。
 
 /** ONにすると届くもの（画面に並べる） */
-export const NOTIFY_LIST = [
+export const NOTIFY_LIST: readonly { group: string, items: readonly string[] }[] = [
   { group: '棚卸', items: ['月末の棚卸（前日・当日）', 'しばらく棚卸していないとき（前回から35日）', '中断中のままの棚卸（始めて1日たっても終わっていない）'] },
   { group: 'やること', items: ['やることの日（前日・当日）', 'だれかがやることを追加したとき（自分が追加したものは除く）', '自分が担当になったとき'] },
   { group: '発注', items: ['発注の締切（1時間前）'] },

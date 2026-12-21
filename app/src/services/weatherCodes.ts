@@ -1,7 +1,11 @@
 // WMO weather code → アイコン/ラベル（Open-Meteo の weather_code 用・純関数）。
+import { isRecord } from '../composables/configShape.js'
 // https://open-meteo.com/en/docs（WMO Weather interpretation codes）
 
-export function weatherCodeInfo(code) {
+export interface WeatherInfo { icon: string, label: string }
+export interface DayWeather extends WeatherInfo { tempHi: number | null, tempLo: number | null, pop: number | null }
+
+export function weatherCodeInfo(code: unknown): WeatherInfo {
   const c = Number(code)
   if (c === 0) return { icon: 'sun', label: '快晴' }
   if (c === 1) return { icon: 'cloud-sun', label: '晴れ' }
@@ -18,18 +22,20 @@ export function weatherCodeInfo(code) {
 }
 
 // Open-Meteo daily レスポンス → { 'YYYY-MM-DD': { icon, label, tempHi, tempLo, pop } }
-export function mapDailyToWeather(daily) {
-  const out = {}
-  if (!daily || !Array.isArray(daily.time)) return out
-  const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null)
+export function mapDailyToWeather(daily: unknown): Record<string, DayWeather> {
+  const out: Record<string, DayWeather> = {}
+  if (!isRecord(daily) || !Array.isArray(daily.time)) return out
+  const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null)
+  // 応答の列（配列）の i 番目。列が無ければ無いものとする
+  const at = (col: unknown, i: number): unknown => (Array.isArray(col) ? col[i] : undefined)
   for (let i = 0; i < daily.time.length; i++) {
-    const wc = weatherCodeInfo(daily.weather_code?.[i])
-    out[daily.time[i]] = {
+    const wc = weatherCodeInfo(at(daily.weather_code, i))
+    out[String(daily.time[i])] = {
       icon:   wc.icon,
       label:  wc.label,
-      tempHi: num(daily.temperature_2m_max?.[i]),
-      tempLo: num(daily.temperature_2m_min?.[i]),
-      pop:    num(daily.precipitation_probability_max?.[i]),
+      tempHi: num(at(daily.temperature_2m_max, i)),
+      tempLo: num(at(daily.temperature_2m_min, i)),
+      pop:    num(at(daily.precipitation_probability_max, i)),
     }
   }
   return out

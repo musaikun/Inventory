@@ -3,7 +3,7 @@
 // 到達できる必要があるため、room / store / セッション復元より先に判定する。
 
 // 公開削除ページを開くべき URL か。`?delete-account`（値なし）を受け付ける。
-export function isDeleteAccountRoute(search) {
+export function isDeleteAccountRoute(search: string | null | undefined): boolean {
   try {
     return new URLSearchParams(search ?? '').has('delete-account')
   } catch (_) {

@@ -25,42 +25,42 @@ let _enforced = DEFAULT_LIMITS_ENFORCED
  * 検証できなくなるため、判定ロジックは残したまま効かせた状態を作れるようにする。
  * 引数なしで既定へ戻る。
  */
-export function setFreeLimitsEnforced(on = DEFAULT_LIMITS_ENFORCED) { _enforced = !!on }
+export function setFreeLimitsEnforced(on: unknown = DEFAULT_LIMITS_ENFORCED): void { _enforced = !!on }
 
 /** 上限を効かせるか。Pro は常に無制限。 */
-export function limitsEnforced() { return _enforced && !isPro() }
+export function limitsEnforced(): boolean { return _enforced && !isPro() }
 
 // Pro Reviewは専用Pages buildだけで有効にする。2変数の完全一致を要求し、
 // URL parameterやlocalStorageからは切り替えられない。
-export function isProReviewEnvironment(env = import.meta.env) {
+export function isProReviewEnvironment(env: Record<string, unknown> | null | undefined = import.meta.env): boolean {
   return env?.VITE_DEPLOYMENT_CHANNEL === 'pro-review'
     && env?.VITE_REVIEW_PLAN === 'pro'
 }
 
 // 初回公開では恒久無料枠だけを提供する。通常buildは常にfalse。
 // 将来のStripe導入時は、サーバーのentitlementへ置き換える。
-export function isPro() {
+export function isPro(): boolean {
   return isProReviewEnvironment()
 }
 
 // 接続デバイス数チェック（Freeは2台まで）
-export function canJoinRoom(currentParticipantCount) {
+export function canJoinRoom(currentParticipantCount: number): boolean {
   if (!limitsEnforced()) return true
   return currentParticipantCount < FREE_DEVICE_LIMIT
 }
 
 // 品目を追加できるか（Freeは150品目まで）
-export function canAddItem(currentItemCount) {
+export function canAddItem(currentItemCount: number): boolean {
   if (!limitsEnforced()) return true
   return currentItemCount < FREE_ITEM_LIMIT
 }
 
 /** 登録できる品目数の上限（取込の切り詰めに使う）。上限が無ければ Infinity。 */
-export function itemLimit() {
+export function itemLimit(): number {
   return limitsEnforced() ? FREE_ITEM_LIMIT : Infinity
 }
 
 /** 一覧に出す過去セッション数の上限。上限が無ければ Infinity。 */
-export function historyLimit() {
+export function historyLimit(): number {
   return limitsEnforced() ? FREE_HISTORY_COUNT : Infinity
 }
