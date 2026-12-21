@@ -4,28 +4,28 @@
 // ※2020・2021 の五輪特例移動（海の日/スポーツの日/山の日）は対象外（先読み用途のため）。
 // 対象年は概ね 2022 以降を想定（近似式の有効域は 1980..2099）。
 
-const pad = (n) => String(n).padStart(2, '0')
-const keyOf = (y, m, d) => `${y}-${pad(m)}-${pad(d)}`  // m は 1..12
+const pad = (n: number): string => String(n).padStart(2, '0')
+const keyOf = (y: number, m: number, d: number): string => `${y}-${pad(m)}-${pad(d)}`  // m は 1..12
 
 // 春分/秋分の日（近似式・1980..2099 で有効）
-function vernalEquinoxDay(year) {
+function vernalEquinoxDay(year: number): number {
   return Math.floor(20.8431 + 0.242194 * (year - 1980) - Math.floor((year - 1980) / 4))
 }
-function autumnalEquinoxDay(year) {
+function autumnalEquinoxDay(year: number): number {
   return Math.floor(23.2488 + 0.242194 * (year - 1980) - Math.floor((year - 1980) / 4))
 }
 
 // month(1..12) の n 番目の weekday(0=日..6=土) の日付(1..)を返す
-function nthWeekday(year, month, weekday, n) {
+function nthWeekday(year: number, month: number, weekday: number, n: number): number {
   const first = new Date(year, month - 1, 1).getDay()
   const offset = (weekday - first + 7) % 7
   return 1 + offset + (n - 1) * 7
 }
 
 // その年の「国民の祝日」本体（振替・国民の休日を除く）を Map(key -> 名称) で返す
-function baseHolidays(year) {
-  const h = new Map()
-  const add = (m, d, name) => h.set(keyOf(year, m, d), name)
+function baseHolidays(year: number): Map<string, string> {
+  const h = new Map<string, string>()
+  const add = (m: number, d: number, name: string) => h.set(keyOf(year, m, d), name)
   add(1, 1, '元日')
   add(1, nthWeekday(year, 1, 1, 2), '成人の日')       // 1月第2月曜
   add(2, 11, '建国記念の日')
@@ -46,7 +46,7 @@ function baseHolidays(year) {
 }
 
 // 振替休日・国民の休日を加えた、その年の全祝日 Map(key -> 名称)
-function holidaysForYear(year) {
+function holidaysForYear(year: number): Map<string, string> {
   const base = baseHolidays(year)
   const result = new Map(base)
 
@@ -68,7 +68,7 @@ function holidaysForYear(year) {
 
   // 振替休日: 本体祝日が日曜 → 直後の「祝日でない日」を振替休日にする（連続祝日は繰り越す）
   for (const [k] of base) {
-    const [y, mm, dd] = k.split('-').map(Number)
+    const [y = NaN, mm = NaN, dd = NaN] = k.split('-').map(Number)
     const dt = new Date(y, mm - 1, dd)
     if (dt.getDay() !== 0) continue
     let cur = new Date(y, mm - 1, dd + 1)
@@ -82,27 +82,28 @@ function holidaysForYear(year) {
   return result
 }
 
-const _cache = new Map()
-function _yearMap(year) {
-  if (!_cache.has(year)) _cache.set(year, holidaysForYear(year))
-  return _cache.get(year)
+const _cache = new Map<number, Map<string, string>>()
+function _yearMap(year: number): Map<string, string> {
+  let m = _cache.get(year)
+  if (!m) { m = holidaysForYear(year); _cache.set(year, m) }
+  return m
 }
 
 // date は Date | 'YYYY-MM-DD'
-function _key(date) {
+function _key(date: Date | string): string {
   if (typeof date === 'string') return date.slice(0, 10)
   return keyOf(date.getFullYear(), date.getMonth() + 1, date.getDate())
 }
-function _year(date) {
+function _year(date: Date | string): number {
   return typeof date === 'string' ? Number(date.slice(0, 4)) : date.getFullYear()
 }
 
 // 祝日名（祝日でなければ null）
-export function holidayName(date) {
+export function holidayName(date: Date | string): string | null {
   return _yearMap(_year(date)).get(_key(date)) ?? null
 }
 
 // 祝日か
-export function isHoliday(date) {
+export function isHoliday(date: Date | string): boolean {
   return holidayName(date) != null
 }
