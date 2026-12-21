@@ -1,4 +1,4 @@
-<script setup>
+<script setup lang="ts">
 /**
  * やること・イベント1件の詳細の画面（User 2026-12-06）。ホームのカード・業務のカレンダーから開く全面の画面。
  * 以前は業務の一覧に移ったうえでシートを重ねていて、画面がごちゃついていた。
@@ -22,9 +22,10 @@ import {
 } from '../composables/useTasks.js'
 import { addTemplate, canAddTemplate } from '../composables/useTemplates.js'
 import { can, staffNames } from '../composables/useAuth.js'
+import { errorText } from '../utils/errorText.js'
 
-const props = defineProps({ taskId: { type: String, required: true } })
-const emit = defineEmits(['close'])
+const props = defineProps<{ taskId: string }>()
+const emit = defineEmits<{ close: [] }>()
 
 const t = computed(() => aliveTasks.value.find(x => x.id === props.taskId) ?? null)
 const ev = computed(() => !!t.value && isEvent(t.value))
@@ -34,16 +35,16 @@ onMounted(() => markTaskSeen(props.taskId))
 watch(t, v => { if (!v && !editOpen.value) emit('close') })
 
 const WEEK = ['日', '月', '火', '水', '木', '金', '土']
-const md = d => { if (!d) return ''; const [y, m, dd] = d.split('-').map(Number); return `${m}/${dd}（${WEEK[new Date(y, m - 1, dd).getDay()]}）` }
-const hm = s => (s ? s.replace(/^0/, '') : '')
-const when = iso => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? '' : `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}` }
+const md = (d: string | null | undefined) => { if (!d) return ''; const [y = 0, m = 1, dd = 1] = d.split('-').map(Number); return `${m}/${dd}（${WEEK[new Date(y, m - 1, dd).getDay()]}）` }
+const hm = (s: string | null | undefined) => (s ? s.replace(/^0/, '') : '')
+const when = (iso: string) => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? '' : `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}` }
 const kindLabel = computed(() => (!t.value ? '' : ev.value ? 'イベント' : t.value.progress ? '進行中' : !t.value.date ? 'いつか' : 'やること'))
 const people = computed(() => staffNames.value)
 
 const rows = computed(() => {
   const x = t.value
   if (!x) return []
-  const out = []
+  const out: { k: string, v: string }[] = []
   if (x.date) out.push({ k: '日付', v: md(x.date) + (x.deadline && x.deadline > x.date ? ` 〜 ${md(x.deadline)}` : '') })
   else out.push({ k: '日付', v: 'いつか（日付なし）' })
   if (x.dueTime) out.push({ k: '時刻', v: hm(x.dueTime) + (x.endTime ? ` 〜 ${hm(x.endTime)}` : '') })
@@ -70,7 +71,7 @@ const rows = computed(() => {
 const checked = computed(() => !!t.value && (t.value.assign === 'all' ? isMarkedByMe(t.value) || !!t.value.doneAt : !!t.value.doneAt))
 const canToggle = computed(() => !!t.value && !ev.value && canToggleTask(t.value))
 const denyMsg = computed(() => (t.value && !ev.value && !canToggle.value ? toggleDenyReason(t.value) : ''))
-function toggle() { if (canToggle.value) toggleTask(t.value.id) }
+function toggle() { if (canToggle.value && t.value) toggleTask(t.value.id) }
 
 // 直す（作った人とオーナーだけ）
 const editOpen = ref(false)
@@ -80,12 +81,12 @@ const canCreate = computed(() => can('task.create'))
 // 別の日にコピー・お気に入り
 const copyOpen = ref(false)
 const msg = ref('')
-let _msgT = null
-function say(m) { msg.value = m; clearTimeout(_msgT); _msgT = setTimeout(() => { msg.value = '' }, 2600) }
-const _personName = id => people.value.find(p => p.id === id)?.name || ''
+let _msgT: ReturnType<typeof setTimeout> | undefined
+function say(m: string) { msg.value = m; clearTimeout(_msgT); _msgT = setTimeout(() => { msg.value = '' }, 2600) }
+const _personName = (id: string) => people.value.find(p => p.id === id)?.name || ''
 const copyWho = computed(() => (t.value?.assign === 'person' && t.value.assigneeId ? `p:${t.value.assigneeId}` : 'all'))
 const copySub = computed(() => [t.value?.dueTime, t.value?.assign === 'person' ? t.value.assigneeName : ''].filter(Boolean).join(' ・ '))
-function doCopy({ dates, who }) {
+function doCopy({ dates, who }: { dates: string[], who: string }) {
   copyOpen.value = false
   const x = t.value
   if (!x) return
@@ -100,7 +101,7 @@ async function fav() {
   const kind = x.progress ? 'progress' : x.date === '' ? 'someday' : 'task'
   const assign = x.assign === 'person' ? { mode: 'person', id: x.assigneeId, name: x.assigneeName || '' } : { mode: 'all' }
   try { await addTemplate(kind, x.text, { dueTime: x.dueTime || undefined, note: x.note || undefined, assign }); say(`「${x.text}」をお気に入りに入れました`) }
-  catch (e) { say(e?.message || 'お気に入りに入れられませんでした') }
+  catch (e) { say(errorText(e, 'お気に入りに入れられませんでした')) }
 }
 function start() { const x = t.value; if (x && startTask(x.id)) say(`「${x.text}」を始めました`) }
 async function remove() {
