@@ -42,7 +42,7 @@ ownerと回避策を付けてWeb公開後へ送れる候補です。正式なrel
 | HEALTH-001 | P1 | 進行中 | Claude Code | 品質を続けて測る仕組み（日次の確定点・四半期の5軸・品質ゲート。D-072）。Phase 0（仕様・基準 3.3.1・13領域）済み。Phase 1（日次の採点 `scripts/health/`・`quality-measure.yml`・R2 `health/`）を実装中。手元の1回目 24.1点。各 Phase で User の承認 | [HEALTH-001.md](tasks/HEALTH-001.md) |
 | CF-002 | P1 | レビュー待ち | User | Wrangler 3 → 4（v3 の保守は 2027年Q1 まで）・wrangler-action v4・Pages の Wrangler の版を固定。E2E の補助を新しい Miniflare に合わせた。関門・E2E 全部・dry-run 済み。本番 Worker を Wrangler 4 で出すのは User のボタン | [CF-002.md](tasks/CF-002.md) |
 | CF-004 | P2 | 保留 | 未割当 | cf への設定の移行（`cf migrate`）。条件がそろったら作業 branch で `--dry-run` から再評価: Wrangler の最後のメジャー版・cf が Pages に対応（または Pages をやめる判断）・DO の更新の issue #903 | [cf 1.0 の調査 §8](../research/cloudflare-cli-1.0.md) |
-| DEP-001 | P2 | 未着手 | 未割当 | 見張りの初回で見つかった依存の更新。`lucide-vue-next` の非推奨（→ `@lucide/vue`）、vite 5→8 など app のメジャー6件（web-push 3→4 は DEP-002 で 2026-12-19 に、pdfjs-dist 5→6 は 2026-12-21 に legacy build で済み）、手元の Node 22（2027-04-30 で保守終了）、GitHub Actions のメジャー5件（checkout 6→7・setup-node 6→7・cache 4→6・upload-artifact 4→7・download-artifact 4→8）。内容は issue #10 | [OPS-002.md](tasks/OPS-002.md#初回で見つかったこと2026-12-09) |
+| DEP-001 | P2 | 未着手 | 未割当 | 見張りの初回で見つかった依存の更新。残りは `lucide-vue-next` の非推奨（→ `@lucide/vue`）、app の vitest 4→5・jsdom 29→31・typescript 6→7、手元の Node 22（2027-04-30 で保守終了）。済み: vite 8・@vitejs/plugin-vue 6・vite-plugin-pwa 2、web-push 3→4（DEP-002・2026-12-19）、pdfjs-dist 5→6（legacy build・2026-12-21）、GitHub Actions のメジャー5件（2026-12-21）。内容は issue #10 | [OPS-002.md](tasks/OPS-002.md#初回で見つかったこと2026-12-09) |
 
 ## 次のマイルストーン
 
