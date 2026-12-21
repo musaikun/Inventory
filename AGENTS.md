@@ -103,7 +103,7 @@ app/src/
     PdfGridSetup.vue        # PDFを表に均す画面（枚数を訊き、組んだ表を人がその場で直す）
     PdfPageViewer.vue       # PDFの描画・ページ送り・拡大（元の紙を見せる共通部品）
   utils/
-    storageKeys.js          # localStorageキー一元管理
+    storageKeys.ts          # localStorageキー一元管理
     importText.ts           # 取込の文字の読み方（見出しの正規化・品目でない行の判定）
     pdfGrid.ts              # PDFのトークンを行×列の表へ（段組み・行の高さ・列の境界。以降はCSVと同じ経路）
 worker/src/

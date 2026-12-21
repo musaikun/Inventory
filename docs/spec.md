@@ -121,7 +121,7 @@ Android app内登録を起点とする14日Pro trial、終了後Free、Webで明
 ```
 ブラウザ（PWA・Vue 3）
   App.vue ＋ composables（useSync・useStoreFeed・useInventory・useConfig・useAuth・useSession ほか）
-  localStorage: 業務データの写し・認証・未送信の控え（キーは utils/storageKeys.js）
+  localStorage: 業務データの写し・認証・未送信の控え（キーは utils/storageKeys.ts）
       │ HTTPS（Bearer・X-Server-Time）／ WebSocket ×2
       ▼
 Cloudflare Worker（worker/src/index.ts）… 経路・認証・権限・D1・DO への転送・毎時の cron（通知）
@@ -190,9 +190,9 @@ Cloudflare Worker（worker/src/index.ts）… 経路・認証・権限・D1・DO
 | ~~`item_par_levels`~~ | 使っていなかった表。0049 で消した | 0049 |
 | （列の追加） | `movements.deleted_at` / `created_by(_id)`（0019・0023）、`sessions.started_by(_id)`等（0023）、`stores.owner_name` / `owner_unified_at`（0027）、`movement_lines.lot_date` / `lot_kind`（0034） | |
 
-### 4.2 localStorage キー（`utils/storageKeys.js` で一元管理）
+### 4.2 localStorage キー（`utils/storageKeys.ts` で一元管理）
 
-キーの正（名前・一覧）は `app/src/utils/storageKeys.js` の `STORAGE_KEYS`。ここでは分類のみ:
+キーの正（名前・一覧）は `app/src/utils/storageKeys.ts` の `STORAGE_KEYS`。ここでは分類のみ:
 
 | 分類 | キー例 | 備考 |
 |-----|----|------|
