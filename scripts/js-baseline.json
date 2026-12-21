@@ -41,7 +41,6 @@
   "app/src/components/ItemStockSheet.vue",
   "app/src/components/JournalMonth.vue",
   "app/src/components/JournalPage.vue",
-  "app/src/components/KindTag.vue",
   "app/src/components/LandingPage.vue",
   "app/src/components/LoadingSpinner.vue",
   "app/src/components/MasterManagePage.vue",
