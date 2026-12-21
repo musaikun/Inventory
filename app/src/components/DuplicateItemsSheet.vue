@@ -1,4 +1,4 @@
-<script setup>
+<script setup lang="ts">
 /**
  * 重複の候補と品目の統合（ITEM-001 I-5・User 決定 2026-11-28・モック https://claude.ai/artifact/TARkmMdMB8v7Ucxut732oq）。
  * - 候補の一覧: 同じと見た理由の札（コードが同じ／名前と単位が同じ／名前が似ている）。「別の品目」で次から出さない
@@ -8,29 +8,34 @@
  */
 import { ref, computed } from 'vue'
 import { useConfig, itemIdOf } from '../composables/useConfig.js'
-import { findDuplicatePairs } from '../services/duplicateItems.js'
+import { findDuplicatePairs, type DuplicatePair, type DuplicateWhy } from '../services/duplicateItems.js'
 import { theoreticalStock } from '../services/theoreticalStock.js'
 
-const props = defineProps({
-  start:     { type: String, default: '' },
-  stockOf:   { type: Function, required: true },
-  baseShort: { type: Function, required: true },
-  unitOf:    { type: Function, required: true },
-  snaps:     { type: Array, default: () => [] },
-  moves:     { type: Array, default: () => [] },
-})
-const emit = defineEmits(['close', 'merged'])
+const props = withDefaults(defineProps<{
+  start?:    string
+  stockOf:   (item: string) => unknown
+  baseShort: (item: string) => string | null | undefined
+  unitOf:    (item: string) => string | null | undefined
+  snaps?:    readonly unknown[]
+  moves?:    readonly unknown[]
+}>(), { start: '', snaps: () => [], moves: () => [] })
+const emit = defineEmits<{
+  close: []
+  merged: [result: { keep: string, drop: string, undo: unknown }]
+}>()
 const { config, mergeItems, markNotDuplicate } = useConfig()
 
 const pairs = computed(() => findDuplicatePairs({
   order: config.order, units: config.units, codes: config.codes, hidden: config.hiddenItems,
   notDuplicates: config.notDuplicates, idOf: itemIdOf,
 }))
-const WHY = { code: p => `コード ${p.code} が同じ`, name: () => '名前と単位が同じ', like: () => '名前が似ている' }
+const WHY: Record<DuplicateWhy, (p: DuplicatePair) => string> = { code: p => `コード ${p.code} が同じ`, name: () => '名前と単位が同じ', like: () => '名前が似ている' }
+type Side = 'a' | 'b'
+const SIDES: readonly Side[] = ['a', 'b']
 
 // まとめる画面: { a, b }。keep は 'a' | 'b'
-const merging = ref(null)
-const keepSide = ref('a')
+const merging = ref<{ a: string, b: string } | null>(null)
+const keepSide = ref<Side>('a')
 const newName = ref('')
 const error = ref('')
 // 相手を選ぶ画面（start から）
@@ -40,21 +45,22 @@ const pickList = computed(() => {
   return config.order.filter(n => n !== props.start && !(config.hiddenItems ?? []).includes(n) && (!q || n.includes(q))).slice(0, 50)
 })
 
-function openMerge(a, b) {
+function openMerge(a: string, b: string) {
   merging.value = { a, b }
   // 残す方の既定: 棚卸の記録がある方・単価がある方
-  const score = n => (props.baseShort(n)?.includes('棚卸') ? 2 : 0) + (config.prices?.[n] != null ? 1 : 0)
+  const score = (n: string) => (props.baseShort(n)?.includes('棚卸') ? 2 : 0) + (config.prices?.[n] != null ? 1 : 0)
   keepSide.value = score(b) > score(a) ? 'b' : 'a'
   newName.value = keepSide.value === 'a' ? a : b
   error.value = ''
 }
-function setKeep(side) {
+function setKeep(side: Side) {
+  if (!merging.value) return
   const { a, b } = merging.value
   if (newName.value === (keepSide.value === 'a' ? a : b)) newName.value = side === 'a' ? a : b
   keepSide.value = side
 }
-const keep = computed(() => merging.value && (keepSide.value === 'a' ? merging.value.a : merging.value.b))
-const drop = computed(() => merging.value && (keepSide.value === 'a' ? merging.value.b : merging.value.a))
+const keep = computed(() => (merging.value ? (keepSide.value === 'a' ? merging.value.a : merging.value.b) : ''))
+const drop = computed(() => (merging.value ? (keepSide.value === 'a' ? merging.value.b : merging.value.a) : ''))
 const unitClash = computed(() => {
   if (!merging.value) return false
   const ua = String(config.units[merging.value.a] ?? '').trim(), ub = String(config.units[merging.value.b] ?? '').trim()
@@ -65,7 +71,7 @@ const preview = computed(() => {
   return theoreticalStock([keep.value, drop.value], props.snaps, props.moves)
 })
 const unit = computed(() => (merging.value ? (props.unitOf(keep.value) || props.unitOf(drop.value)) : ''))
-const fmt = v => String(Math.round(v * 1000) / 1000)
+const fmt = (v: number | null) => String(Math.round((v ?? 0) * 1000) / 1000)
 const previewText = computed(() => {
   const t = preview.value
   if (!t) return ''
@@ -75,7 +81,7 @@ const previewText = computed(() => {
   return parts.join(' ')
 })
 
-function notSame(p) { markNotDuplicate(p.a, p.b) }
+function notSame(p: DuplicatePair) { markNotDuplicate(p.a, p.b) }
 function doMerge() {
   const r = mergeItems({ keep: keep.value, drop: drop.value, name: newName.value })
   if (!r.ok) {
@@ -105,7 +111,7 @@ function back() {
       <!-- まとめる -->
       <template v-if="merging">
         <div class="dup-pick" role="radiogroup" aria-label="残す方">
-          <label v-for="side in ['a', 'b']" :key="side" :class="['dup-opt', { on: keepSide === side }]">
+          <label v-for="side in SIDES" :key="side" :class="['dup-opt', { on: keepSide === side }]">
             <input type="radio" name="dup-keep" :value="side" :checked="keepSide === side" @change="setKeep(side)" />
             <span class="n">{{ merging[side] }}<small>{{ baseShort(merging[side]) || '記録なし' }}{{ config.prices?.[merging[side]] != null ? ` ・ 単価 ${config.prices[merging[side]]}円` : '' }}{{ config.images?.[merging[side]] ? ' ・ 写真あり' : '' }}</small></span>
           </label>
