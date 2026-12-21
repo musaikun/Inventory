@@ -1,4 +1,4 @@
-<script setup>
+<script setup lang="ts">
 import { computed } from 'vue'
 import { useEscapeKey } from '../composables/useEscapeKey.js'
 import { itemHistory } from '../services/participantStats.js'
@@ -17,19 +17,19 @@ const rows = computed(() => itemHistory(props.snapshot, props.item))
 // 何人が触ったか（1人なら重複なし）
 const people = computed(() => new Set(rows.value.map(r => r.byId)).size)
 
-function fmtWhen(ms) {
+function fmtWhen(ms: number | null) {
   if (ms == null) return ''
   const d = new Date(ms)
   return `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
 }
 
-const LABEL = {
+const LABEL: Readonly<Record<string, string | undefined>> = {
   new: '新規', add: '追加', overwrite: '上書き', remove: '削除',
   set: '入力', flag_recount: 'あとで数える', unflag_recount: 'フラグ解除',
   order_set: '発注', order_clear: '発注取消',
 }
-const actionLabel = (a) => LABEL[a] ?? a ?? ''
-function actionClass(a) {
+const actionLabel = (a: unknown) => (typeof a === 'string' ? LABEL[a] : undefined) ?? a ?? ''
+function actionClass(a: unknown) {
   if (a === 'remove') return 'act-remove'
   if (a === 'new')    return 'act-new'
   if (a === 'add')    return 'act-add'
@@ -51,7 +51,7 @@ function actionClass(a) {
       </div>
 
       <div v-if="rows.length" class="ih-list">
-        <div v-for="r in rows" :key="r.id" class="ih-row">
+        <div v-for="r in rows" :key="String(r.id)" class="ih-row">
           <span class="ih-when">{{ fmtWhen(r.at) }}</span>
           <span class="ih-by">{{ r.by }}</span>
           <span class="ih-act" :class="actionClass(r.action)">{{ actionLabel(r.action) }}</span>
