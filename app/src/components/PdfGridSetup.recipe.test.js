@@ -31,7 +31,7 @@ const SHIFT = [
 
 const paper = vi.hoisted(() => ({ tokens: [] }))
 
-vi.mock('pdfjs-dist', () => ({
+vi.mock('pdfjs-dist/legacy/build/pdf.mjs', () => ({
   GlobalWorkerOptions: {},
   getDocument: () => ({
     promise: Promise.resolve({

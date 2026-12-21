@@ -24,7 +24,7 @@ vi.mock('../composables/usePdfImporter.js', () => ({
 }))
 
 // PdfPageViewer が開くPDF（描画はしない。表示できることだけ）
-vi.mock('pdfjs-dist', () => ({
+vi.mock('pdfjs-dist/legacy/build/pdf.mjs', () => ({
   GlobalWorkerOptions: {},
   getDocument: () => ({
     promise: Promise.resolve({

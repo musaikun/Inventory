@@ -33,7 +33,7 @@ const SPLIT = { rotate: 0, tokens: [
   t('白菜', 30, 650), t('玉', 150, 650), t('200', 230, 650),
 ]}
 
-vi.mock('pdfjs-dist', () => ({
+vi.mock('pdfjs-dist/legacy/build/pdf.mjs', () => ({
   GlobalWorkerOptions: {},
   getDocument: () => ({
     promise: Promise.resolve({

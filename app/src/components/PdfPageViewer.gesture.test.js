@@ -13,7 +13,7 @@ import { createApp, h, nextTick } from 'vue'
 
 const TOKENS = [{ text: '品名', x: 30, y: 750, w: 18 }]
 
-vi.mock('pdfjs-dist', () => ({
+vi.mock('pdfjs-dist/legacy/build/pdf.mjs', () => ({
   GlobalWorkerOptions: {},
   getDocument: () => ({
     promise: Promise.resolve({

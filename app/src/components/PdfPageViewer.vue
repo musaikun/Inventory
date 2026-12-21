@@ -66,13 +66,14 @@ const GHOST_CLICK_MS = 500
 
 const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, v))
 
-type Pdfjs = typeof import('pdfjs-dist')
+// legacy build（6 の通常の build は Safari 18・Chrome 125 以上。usePdfImporter と同じ）
+type Pdfjs = typeof import('pdfjs-dist/legacy/build/pdf.mjs')
 
 let _pdfjs: Pdfjs | null = null
 async function getPdfjs(): Promise<Pdfjs> {
   if (_pdfjs) return _pdfjs
-  const lib = await import('pdfjs-dist')
-  lib.GlobalWorkerOptions.workerSrc = new URL('pdfjs-dist/build/pdf.worker.min.mjs', import.meta.url).href
+  const lib = await import('pdfjs-dist/legacy/build/pdf.mjs')
+  lib.GlobalWorkerOptions.workerSrc = new URL('pdfjs-dist/legacy/build/pdf.worker.min.mjs', import.meta.url).href
   _pdfjs = lib
   return lib
 }

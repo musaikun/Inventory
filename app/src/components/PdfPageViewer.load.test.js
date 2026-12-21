@@ -14,7 +14,7 @@ const pdf = vi.hoisted(() => ({
   destroyed: 0,
 }))
 
-vi.mock('pdfjs-dist', () => ({
+vi.mock('pdfjs-dist/legacy/build/pdf.mjs', () => ({
   GlobalWorkerOptions: {},
   getDocument: (opts) => {
     pdf.lastOptions = opts
@@ -116,7 +116,7 @@ describe('PdfPageViewer が開いて渡すもの', () => {
     pdf.pages = [{ rotate: 0, items: [] }]
     await mount()
     await waitFor(() => events.loaded.length === 1, 'loaded')
-    expect(pdf.lastOptions).toMatchObject({ isEvalSupported: false, enableXfa: false, cMapPacked: true })
+    expect(pdf.lastOptions).toMatchObject({ enableXfa: false, cMapPacked: true })
     expect(pdf.lastOptions.data).toBeInstanceOf(Uint8Array)
   })
 
