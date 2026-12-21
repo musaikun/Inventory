@@ -17,7 +17,6 @@
   "app/src/components/DesktopNav.vue",
   "app/src/components/DoneHistory.vue",
   "app/src/components/DuplicateItemsSheet.vue",
-  "app/src/components/ExitConfirmSheet.vue",
   "app/src/components/ExportSheet.vue",
   "app/src/components/FeedbackPrompts.vue",
   "app/src/components/GuestResultView.vue",

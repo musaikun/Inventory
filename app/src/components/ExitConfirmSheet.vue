@@ -1,4 +1,4 @@
-<script setup>
+<script setup lang="ts">
 // アプリの終了の確認。戻るで最後の1枚まで来たときだけ出る（App.vue から移した・TS-001 段階A）
 const emit = defineEmits(['cancel', 'confirm'])
 </script>
