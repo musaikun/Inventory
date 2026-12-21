@@ -1,4 +1,4 @@
-<script setup>
+<script setup lang="ts">
 /**
  * チェック表（項目の並びのひな形）。業務の追加とは別の入口（User決定 2026-11-07・キャンバス「業務の追加」②）。
  * - ひな形を作る・直す（名前と項目）。作るのは「やることを作る」人、直す・消すのは作った人と管理者
@@ -9,84 +9,97 @@ import { useEscapeKey, useLayerWhile } from '../composables/useEscapeKey.js'
 import { askConfirm } from '../composables/askConfirm.js'
 import LineIcon from './LineIcon.vue'
 import { ref, computed, onMounted, onUnmounted } from 'vue'
-import { templates, checklistTemplates, saveChecklistTemplate, removeTemplate, canAddTemplate, canEditTemplate, templateSummary, pullTemplates, KIND_ICON } from '../composables/useTemplates.js'
+import { templates, checklistTemplates, saveChecklistTemplate, removeTemplate, canAddTemplate, canEditTemplate, templateSummary, pullTemplates, KIND_ICON, type TaskTemplate } from '../composables/useTemplates.js'
+import { errorText } from '../utils/errorText.js'
 import { useListDragReorder } from '../composables/useListDragReorder.js'
 
-const emit = defineEmits(['close', 'use-checklist', 'use-template'])
+const emit = defineEmits<{
+  close: []
+  'use-checklist': [template: TaskTemplate]
+  'use-template': [template: TaskTemplate]
+}>()
 onMounted(() => { pullTemplates() })
 
 const favorites = computed(() => templates.value.filter(t => !(t.kind === 'checklist' && t.data?.items?.length)))
 
 // 直す（null = 閉じている。id が空なら新しく作る）
-const edit = ref(null)   // { id, name, items: [{ id, text }] }
+interface EditItem { id: string, text: string }
+interface Edit { id: string, name: string, items: EditItem[] }
+const edit = ref<Edit | null>(null)
 const draft = ref('')
 const err = ref(''), busy = ref(false)
 const _iid = () => 'i_' + Math.random().toString(36).slice(2, 10)
 // 開いたときの中身（閉じるときに、変えたかどうかを見る）
 let _snap = ''
-const _key = e => JSON.stringify({ n: e.name, i: e.items.map(x => x.text) })
-function _open(e) { edit.value = e; _snap = _key(e); draft.value = ''; err.value = '' }
+const _key = (e: Edit) => JSON.stringify({ n: e.name, i: e.items.map(x => x.text) })
+function _open(e: Edit) { edit.value = e; _snap = _key(e); draft.value = ''; err.value = '' }
 function openNew() { _open({ id: '', name: '', items: [] }) }
-function openEdit(t) { _open({ id: t.id, name: t.name, items: (t.data?.items ?? []).map(x => ({ id: x.id || _iid(), text: x.text })) }) }
+function openEdit(t: TaskTemplate) { _open({ id: t.id, name: t.name, items: (t.data?.items ?? []).map(x => ({ id: x.id || _iid(), text: x.text })) }) }
 const dirty = () => !!edit.value && (_key(edit.value) !== _snap || !!draft.value.trim())
 /** 閉じる。作りかけ・直しかけなら確かめる（外を触っただけで消えないように・User 2026-11-08） */
 async function closeEdit() {
   itemDrag.cleanup()
-  if (dirty() && !await askConfirm({ title: edit.value.id ? '直した内容を保存せずに閉じますか？' : '作りかけのチェック表を捨てて閉じますか？', ok: '閉じる', cancel: '続ける', danger: true })) return false
+  if (dirty() && !await askConfirm({ title: edit.value?.id ? '直した内容を保存せずに閉じますか？' : '作りかけのチェック表を捨てて閉じますか？', ok: '閉じる', cancel: '続ける', danger: true })) return false
   edit.value = null
   return true
 }
 // 項目の書き直し: 空にしたら消す（User 2026-11-08）
-function fixItem(i) {
-  const it = edit.value.items[i]
+function fixItem(i: number) {
+  const it = edit.value?.items[i]
+  if (!it || !edit.value) return
   it.text = it.text.trim().slice(0, 100)
   if (!it.text) edit.value.items.splice(i, 1)
 }
-const editable = computed(() => !edit.value?.id || canEditTemplate(templates.value.find(t => t.id === edit.value.id)))
+const editable = computed(() => !edit.value?.id || canEditTemplate(templates.value.find(t => t.id === edit.value?.id)))
 function addItem() {
   const t = draft.value.trim()
-  if (!t || edit.value.items.length >= 50) return
+  if (!t || !edit.value || edit.value.items.length >= 50) return
   edit.value.items.push({ id: _iid(), text: t.slice(0, 100) })
   draft.value = ''
 }
 // 並べ替え: ⋮⋮ を長押しして運ぶ（導線の順番と同じ操作。User 2026-11-08）。上下キーでも動く
-const itemsEl = ref(null)
+const itemsEl = ref<HTMLElement | null>(null)
 const itemDrag = useListDragReorder({
   listEl: itemsEl,
   rowSelector: '.ct-row',
   keyAttr: 'id',
   currentOrder: () => edit.value?.items.map(x => x.id) ?? [],
   commitOrder: ids => {
+    if (!edit.value) return
     const by = new Map(edit.value.items.map(x => [x.id, x]))
-    edit.value.items = ids.map(id => by.get(id)).filter(Boolean)
+    edit.value.items = ids.map(id => by.get(id)).filter((x): x is EditItem => !!x)
   },
 })
 // 書き直し中の入力欄を押しても掴まない（つまみだけ）
-function onItemDown(e) { if (e.target.closest?.('.ct-handle')) itemDrag.onDown(e) }
+function onItemDown(e: PointerEvent) { if (e.target instanceof Element && e.target.closest('.ct-handle')) itemDrag.onDown(e) }
 async function save() {
   if (busy.value) return
   if (draft.value.trim()) addItem()
+  const e0 = edit.value
+  if (!e0) return
   busy.value = true; err.value = ''
   try {
-    const items = edit.value.items.map(x => ({ ...x, text: x.text.trim() })).filter(x => x.text)
-    const t = await saveChecklistTemplate(edit.value.id || null, edit.value.name, items)
+    const items = e0.items.map(x => ({ ...x, text: x.text.trim() })).filter(x => x.text)
+    const t = await saveChecklistTemplate(e0.id || null, e0.name, items)
     edit.value = null
     return t
-  } catch (e) { err.value = e?.message || '保存できませんでした' } finally { busy.value = false }
+  } catch (e) { err.value = errorText(e, '保存できませんでした') } finally { busy.value = false }
 }
 async function saveAndUse() {
-  const t = editable.value ? await save() : templates.value.find(x => x.id === edit.value.id)
+  const t = editable.value ? await save() : templates.value.find(x => x.id === edit.value?.id)
   if (t) emit('use-checklist', t)
 }
 async function remove() {
   const id = edit.value?.id
   if (!id || !await askConfirm({ title: 'このチェック表を消しますか？', ok: '消す', danger: true })) return
-  try { await removeTemplate(id); edit.value = null } catch (e) { err.value = e?.message || '消せませんでした' }
+  try { await removeTemplate(id); edit.value = null } catch (e) { err.value = errorText(e, '消せませんでした') }
 }
+
+function blurTarget(e: Event) { if (e.target instanceof HTMLElement) e.target.blur() }
 
 onUnmounted(() => itemDrag.cleanup())
 useEscapeKey(() => emit('close'))
-useLayerWhile(() => edit.value, () => closeEdit())
+useLayerWhile(() => !!edit.value, () => closeEdit())
 </script>
 
 <template>
@@ -99,13 +112,13 @@ useLayerWhile(() => edit.value, () => closeEdit())
       <div class="ct-list">
         <p v-if="!checklistTemplates.length && !favorites.length" class="ct-empty">まだありません</p>
         <button v-for="t in checklistTemplates" :key="t.id" type="button" class="ct-card" @click="openEdit(t)">
-          <span class="ct-t"><b>{{ t.name }}</b><small>{{ t.data.items.length }}項目</small></span>
-          <span class="ct-p">{{ t.data.items.map(x => x.text).join('・') }}</span>
+          <span class="ct-t"><b>{{ t.name }}</b><small>{{ t.data?.items?.length ?? 0 }}項目</small></span>
+          <span class="ct-p">{{ (t.data?.items ?? []).map(x => x.text).join('・') }}</span>
         </button>
         <template v-if="favorites.length">
           <span class="ct-sec"><LineIcon name="star" /> お気に入り</span>
           <button v-for="t in favorites" :key="t.id" type="button" class="ct-card fav" @click="emit('use-template', t)">
-            <span class="ct-t"><b><LineIcon :name="KIND_ICON[t.kind]" size="1em" /> {{ t.name }}</b></span>
+            <span class="ct-t"><b><LineIcon :name="KIND_ICON[t.kind] ?? ''" size="1em" /> {{ t.name }}</b></span>
             <span class="ct-p">{{ templateSummary(t) }}</span>
           </button>
         </template>
@@ -129,7 +142,7 @@ useLayerWhile(() => edit.value, () => closeEdit())
           <li v-for="(it, i) in edit.items" :key="it.id" :data-id="it.id" class="ct-row">
             <button v-if="editable && edit.items.length > 1" type="button" class="ct-handle" :aria-label="`${it.text} を運ぶ。現在 ${i + 1} 番目。上下矢印キーで移動`" @keydown="itemDrag.onKeydown($event, it.id)">⋮⋮</button>
             <!-- 押して書き直せる（空にすると消える） -->
-            <input v-if="editable" v-model="it.text" type="text" maxlength="100" class="ct-it" :aria-label="`項目${i + 1}`" @blur="fixItem(i)" @keydown.enter.prevent="$event.target.blur()" />
+            <input v-if="editable" v-model="it.text" type="text" maxlength="100" class="ct-it" :aria-label="`項目${i + 1}`" @blur="fixItem(i)" @keydown.enter.prevent="blurTarget" />
             <span v-else>{{ it.text }}</span>
             <template v-if="editable">
               <button type="button" :aria-label="`${it.text}を消す`" @click="edit.items.splice(i, 1)">✕</button>
