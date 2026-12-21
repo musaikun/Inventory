@@ -1,4 +1,5 @@
-<script setup>
+<script setup lang="ts">
+import { errorText } from '../utils/errorText.js'
 /**
  * 設定タブの中身（User決定 2026-10-16・モック docs/mocks/settings-tab.html）。
  * 以前「各種設定」の中に隠れていたものを、まとまりごとに直接並べる。押すとその項目だけのシートが開く。
@@ -33,9 +34,9 @@ const emit = defineEmits(['schedule', 'orderBase', 'feedback', 'routines', 'temp
 const isOwner = computed(() => isAuthenticated.value && !currentStaff.value)
 const { state: weatherState } = useWeather()
 const version = pkg.version
-const open = s => { settingsSection.value = s }
+const open = (s: string) => { settingsSection.value = s }
 const pinOpen = ref(false)
-const pinDue = computed(() => { const d = pinUpgrade.value?.due; if (!d) return ''; const t = new Date(d); return `${t.getMonth() + 1}/${t.getDate()}` })
+const pinDue = computed(() => { const d = pinUpgrade.value?.due; if (!d || (typeof d !== 'string' && typeof d !== 'number')) return ''; const t = new Date(d); return `${t.getMonth() + 1}/${t.getDate()}` })
 const openStaff = () => { staffPageOpen.value = true }
 
 // 店名・オーナーの名前はその場で直す
@@ -45,7 +46,7 @@ useLayerWhile(() => editing.value, () => { editing.value = '' })
 const input = ref('')
 const error = ref('')
 const saving = ref(false)
-function startEdit(k) {
+function startEdit(k: string) {
   editing.value = k; error.value = ''
   input.value = k === 'store' ? (storeName.value || '') : (ownerName.value || '')
 }
@@ -57,7 +58,7 @@ async function save() {
     if (editing.value === 'store') await updateStoreName(n)
     else await updateOwnerName(n)
     editing.value = ''
-  } catch (e) { error.value = e?.message || '変えられませんでした' }
+  } catch (e) { error.value = errorText(e, '変えられませんでした') }
   finally { saving.value = false }
 }
 </script>
