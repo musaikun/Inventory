@@ -1,4 +1,6 @@
-<script setup>
+<script setup lang="ts">
+import { isRecord } from '../composables/configShape.js'
+import { errorText } from '../utils/errorText.js'
 import AppWordmark from './AppWordmark.vue'
 import RingsBackground from './RingsBackground.vue'
 import LineIcon from './LineIcon.vue'
@@ -33,7 +35,7 @@ async function onStaffLogin() {
     try { localStorage.setItem(STORAGE_KEYS.lastStaffCode, code); localStorage.setItem(STORAGE_KEYS.lastStaffName, stName.value.trim()) } catch (_) {}
     emit('done')
   } catch (e) {
-    stError.value = e.message
+    stError.value = errorText(e, '')
     stPin.value = ''
   } finally {
     stLoading.value = false
@@ -46,7 +48,7 @@ const regPin         = ref('')
 const regPinConfirm  = ref('')
 const regError       = ref('')
 const regLoading     = ref(false)
-const regResult      = ref(null) // { shopCode }
+const regResult      = ref<Record<string, unknown> | null>(null) // { shopCode }
 
 async function onRegister() {
   regError.value = ''
@@ -63,15 +65,16 @@ async function onRegister() {
   regLoading.value = true
   try {
     const result   = await register(regStoreName.value, regPin.value)
-    regResult.value = result
+    regResult.value = isRecord(result) ? result : null
   } catch (e) {
-    regError.value = e.message
+    regError.value = errorText(e, '')
   } finally {
     regLoading.value = false
   }
 }
 
-function onPinInput(e, target) {
+function onPinInput(e: Event, target: string) {
+  if (!(e.target instanceof HTMLInputElement)) return
   const val = e.target.value.replace(/\D/g, '').slice(0, 6)
   e.target.value = val
   if (target === 'pin')    regPin.value        = val
@@ -101,19 +104,21 @@ async function onLogin() {
     await login(code, loginPin.value)
     emit('done')
   } catch (e) {
-    loginError.value = e.message
+    loginError.value = errorText(e, '')
   } finally {
     loginLoading.value = false
   }
 }
 
-function onLoginCodeInput(e) {
+function onLoginCodeInput(e: Event) {
+  if (!(e.target instanceof HTMLInputElement)) return
   const val = e.target.value.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 8)
   e.target.value = val
   loginCode.value = val
 }
 
-function onLoginPinInput(e) {
+function onLoginPinInput(e: Event) {
+  if (!(e.target instanceof HTMLInputElement)) return
   const val = e.target.value.replace(/\D/g, '').slice(0, 6)
   e.target.value = val
   loginPin.value = val
