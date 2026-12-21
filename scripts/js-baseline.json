@@ -1,7 +1,6 @@
 [
   "app/src/appInfo.js",
   "app/src/components/AuthPage.vue",
-  "app/src/components/BarcodeScanner.vue",
   "app/src/components/CandidateModal.vue",
   "app/src/components/ChangeLog.vue",
   "app/src/components/ChecklistRunSheet.vue",

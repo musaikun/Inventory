@@ -1,4 +1,7 @@
-<script setup>
+<script setup lang="ts">
+import type { IScannerControls } from '@zxing/browser'
+import { isRecord } from '../composables/configShape.js'
+import { errorText } from '../utils/errorText.js'
 import LineIcon from './LineIcon.vue'
 import { useEscapeKey } from '../composables/useEscapeKey.js'
 import { ref, onMounted, onUnmounted } from 'vue'
@@ -13,11 +16,11 @@ const props = defineProps({
   recentCode: { type: String, default: '' },
 })
 
-const videoRef = ref(null)
+const videoRef = ref<HTMLVideoElement | null>(null)
 const status   = ref('loading') // 'loading' | 'scanning' | 'error'
 const errorMsg = ref('')
 
-let _controls = null   // decodeFromConstraints が返す止め口
+let _controls: IScannerControls | null = null   // decodeFromConstraints が返す止め口
 let _stopped  = false
 let _startAt = 0
 const RECENT_IGNORE_MS = 2000
@@ -31,7 +34,7 @@ async function start() {
 
     const controls = await reader.decodeFromConstraints(
       { video: { facingMode: 'environment', width: { ideal: 1280 }, height: { ideal: 720 } } },
-      videoRef.value,
+      videoRef.value ?? undefined,
       (result, err) => {
         if (result) {
           const text = result.getText()
@@ -48,10 +51,10 @@ async function start() {
     else _controls = controls
   } catch (e) {
     status.value = 'error'
-    if (e?.name === 'NotAllowedError') {
+    if (isRecord(e) && e.name === 'NotAllowedError') {
       errorMsg.value = 'カメラへのアクセスが拒否されました。\nブラウザ設定でカメラを許可してください。'
     } else {
-      errorMsg.value = 'カメラを起動できませんでした。\n' + (e?.message ?? '')
+      errorMsg.value = 'カメラを起動できませんでした。\n' + errorText(e, '')
     }
   }
 }
