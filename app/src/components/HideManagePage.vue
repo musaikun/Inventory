@@ -1,4 +1,4 @@
-<script setup>
+<script setup lang="ts">
 /**
  * 品目整理の「非表示」（D-067・User 2026-12-05）。非表示はここだけで扱う。
  * - 候補: 数えている人・品目・在庫を見ている人が「要らないかも」と挙げた品目（だれが・いつ）。選んで「非表示にする」か「候補から外す」
@@ -14,50 +14,57 @@ import { useStockView } from '../composables/useStockView.js'
 import { can } from '../composables/useAuth.js'
 import { askConfirm } from '../composables/askConfirm.js'
 import { sortHiddenByRecent, hiddenAtLabel } from '../utils/hiddenItems.js'
+import { isRecord } from '../composables/configShape.js'
 import ModeTabs from './ModeTabs.vue'
 import HiddenItemsList from './HiddenItemsList.vue'
 
-const props = defineProps({
-  locked: { type: Boolean, default: false },   // 完了の確定待ちなど、品目を変えられない間
-})
-const emit = defineEmits(['close'])
+const props = withDefaults(defineProps<{
+  locked?: boolean   // 完了の確定待ちなど、品目を変えられない間
+}>(), { locked: false })
+const emit = defineEmits<{ close: [] }>()
 useEscapeKey(() => emit('close'), { key: () => `hidden:${tab.value}` })
 
 const { config, hideItems, unhideItems, unmarkHideCandidates } = useConfig()
 const { stockOf, unitOf } = useStockView()
 const editable = computed(() => !props.locked && can('item.edit'))
 const okMsg = ref('')
-let _okT = null
-function notify(m) { okMsg.value = m; clearTimeout(_okT); _okT = setTimeout(() => { okMsg.value = '' }, 2400) }
+let _okT: ReturnType<typeof setTimeout> | undefined
+function notify(m: string) { okMsg.value = m; clearTimeout(_okT); _okT = setTimeout(() => { okMsg.value = '' }, 2400) }
 
 const hiddenSet = computed(() => new Set(config.hiddenItems ?? []))
 const candidates = computed(() => {
   const c = config.hideCandidates ?? {}
+  // 候補の1件（だれが・いつ）。記録の形でなければ空
+  const of = (n: string): Record<string, unknown> => { const v = c[n]; return isRecord(v) ? v : {} }
+  const at = (n: string) => { const v = of(n).at; return typeof v === 'string' ? v : null }
   return (config.order ?? []).filter(n => c[n] && !hiddenSet.value.has(n))
-    .sort((a, b) => String(c[b].at ?? '').localeCompare(String(c[a].at ?? '')))
-    .map(name => ({ name, sub: [c[name].by, hiddenAtLabel(c[name].at)].filter(Boolean).join(' ・ ') }))
+    .sort((a, b) => String(of(b).at ?? '').localeCompare(String(of(a).at ?? '')))
+    .map(name => ({ name, sub: [of(name).by, hiddenAtLabel(at(name))].filter(Boolean).join(' ・ ') }))
 })
 const hidden = computed(() => {
   const at = config.hiddenAt ?? {}
-  return sortHiddenByRecent(config.hiddenItems ?? [], at).map(name => ({ name, sub: hiddenAtLabel(at[name]) }))
+  return sortHiddenByRecent(config.hiddenItems ?? [], at).map(name => { const v = at[name]; return { name, sub: hiddenAtLabel(typeof v === 'string' ? v : null) } })
 })
-const stockLabel = n => { const v = stockOf(n); return v != null && v > 0 ? `今 ${v}${unitOf(n) || ''}` : '' }
+const stockLabel = (n: string) => { const v = stockOf(n); return v != null && v > 0 ? `今 ${v}${unitOf(n) || ''}` : '' }
 
 const TABS = computed(() => [
   { k: 'cand', label: `候補 ${candidates.value.length}`, aria: `候補 ${candidates.value.length}件` },
   { k: 'hidden', label: `非表示中 ${hidden.value.length}`, aria: `非表示中 ${hidden.value.length}件` },
 ])
-const tab = ref(candidates.value.length || !hidden.value.length ? 'cand' : 'hidden')
+const tab = ref<string>(candidates.value.length || !hidden.value.length ? 'cand' : 'hidden')
+// 横につながった2つの面の順
+const KEYS: Pane[] = ['cand', 'hidden']
 
 // 選んでいる品目（面ごと）
-const picked = reactive({ cand: new Set(), hidden: new Set() })
-const rowsOf = k => (k === 'cand' ? candidates.value : hidden.value)
-function toggle(k, name) { const s = picked[k]; s.has(name) ? s.delete(name) : s.add(name); picked[k] = new Set(s) }
-const allOn = k => rowsOf(k).length > 0 && rowsOf(k).every(r => picked[k].has(r.name))
-function toggleAll(k) { picked[k] = allOn(k) ? new Set() : new Set(rowsOf(k).map(r => r.name)) }
+type Pane = 'cand' | 'hidden'
+const picked = reactive({ cand: new Set<string>(), hidden: new Set<string>() })
+const rowsOf = (k: Pane) => (k === 'cand' ? candidates.value : hidden.value)
+function toggle(k: Pane, name: string) { const s = picked[k]; s.has(name) ? s.delete(name) : s.add(name); picked[k] = new Set(s) }
+const allOn = (k: Pane) => rowsOf(k).length > 0 && rowsOf(k).every(r => picked[k].has(r.name))
+function toggleAll(k: Pane) { picked[k] = allOn(k) ? new Set() : new Set(rowsOf(k).map(r => r.name)) }
 // 一覧から消えた品目（他の端末で隠した・戻した）は選びから外す
 watch([candidates, hidden], () => {
-  for (const k of ['cand', 'hidden']) {
+  for (const k of KEYS) {
     const names = new Set(rowsOf(k).map(r => r.name))
     if ([...picked[k]].some(n => !names.has(n))) picked[k] = new Set([...picked[k]].filter(n => names.has(n)))
   }
@@ -92,18 +99,17 @@ function restorePicked() {
 }
 
 // 横につながった2つの面（履歴・業務と同じ形）
-const KEYS = ['cand', 'hidden']
-const trackEl = ref(null)
-const tabProgress = ref(null)
-function _goPane(k, smooth = true) {
+const trackEl = ref<HTMLElement | null>(null)
+const tabProgress = ref<number | null>(null)
+function _goPane(k: string, smooth = true) {
   const el = trackEl.value
   if (!el || !el.clientWidth) return
-  const left = KEYS.indexOf(k) * el.clientWidth
+  const left = KEYS.findIndex(x => x === k) * el.clientWidth
   if (Math.abs(el.scrollLeft - left) < 2) return
   if (typeof el.scrollTo === 'function') el.scrollTo({ left, behavior: smooth ? 'smooth' : 'auto' })
   else el.scrollLeft = left
 }
-let _settleT = null
+let _settleT: ReturnType<typeof setTimeout> | undefined
 function onTrackScroll() {
   const el = trackEl.value
   if (!el || !el.clientWidth) return
@@ -112,7 +118,7 @@ function onTrackScroll() {
   _settleT = setTimeout(() => {
     tabProgress.value = null
     const k = KEYS[Math.max(0, Math.min(1, Math.round(el.scrollLeft / el.clientWidth)))]
-    if (k !== tab.value) tab.value = k
+    if (k && k !== tab.value) tab.value = k
   }, 90)
 }
 watch(tab, k => nextTick(() => _goPane(k)))
