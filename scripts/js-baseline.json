@@ -181,7 +181,6 @@
   "app/src/services/duplicateItems.js",
   "app/src/services/estimators/median.js",
   "app/src/services/exportBuild.js",
-  "app/src/services/historyBackfill.js",
   "app/src/services/historyOrphans.js",
   "app/src/services/homeStatus.js",
   "app/src/services/impliedConsumption.js",
