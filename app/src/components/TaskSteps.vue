@@ -1,4 +1,4 @@
-<script setup>
+<script setup lang="ts">
 /**
  * 子タスク（やることの中の項目・User決定 2026-11-07・キャンバス「業務の追加」③）。
  * ✓ を付ける・足す・消す。直せるのは、そのやることを直せる人か済みにできる人
@@ -10,20 +10,21 @@ import { updateProgress, canProgress, newStepId } from '../composables/useTasks.
 import { useStepsToChecklist, saveStepsAsChecklist } from '../composables/stepsToChecklist.js'
 
 const props = defineProps({ task: { type: Object, required: true } })
-const steps = computed(() => props.task.steps ?? [])
+interface Step { id: string, text: string, done: boolean }
+const steps = computed<Step[]>(() => props.task.steps ?? [])
 const can = computed(() => canProgress(props.task))
 const done = computed(() => steps.value.filter(s => s.done).length)
 const draft = ref('')
 
-function _save(list) { updateProgress(props.task.id, { steps: list }) }
-function toggle(s) { if (can.value) _save(steps.value.map(x => (x.id === s.id ? { ...x, done: !x.done } : x))) }
+function _save(list: Step[]) { updateProgress(props.task.id, { steps: list }) }
+function toggle(s: Step) { if (can.value) _save(steps.value.map(x => (x.id === s.id ? { ...x, done: !x.done } : x))) }
 function add() {
   const text = draft.value.trim()
   if (!text || !can.value) return
   _save([...steps.value, { id: newStepId(), text, done: false }])
   draft.value = ''
 }
-function remove(s) { if (can.value) _save(steps.value.filter(x => x.id !== s.id)) }
+function remove(s: Step) { if (can.value) _save(steps.value.filter(x => x.id !== s.id)) }
 // 手で入れた子タスクをチェック表として残す（チェック表から付けたものには出さない・User 2026-11-19）
 const canKeep = useStepsToChecklist(steps)
 const kept = ref('')
