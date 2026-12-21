@@ -1,4 +1,4 @@
-<script setup>
+<script setup lang="ts">
 import { computed } from 'vue'
 const props = defineProps({
   integer: { type: Boolean, default: false }, // true=小数点キーを無効化（発注数など整数入力）
@@ -13,7 +13,7 @@ const rows = computed(() => [
   ['C', props.integer ? '' : '.', '0', '⌫'],
 ])
 
-function press(key) {
+function press(key: string) {
   if      (key === '')  return                // 整数モードの小数点跡地（無効）
   else if (key === '⌫') emit('backspace')
   else if (key === 'C') emit('clear')
