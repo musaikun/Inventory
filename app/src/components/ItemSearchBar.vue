@@ -1,8 +1,10 @@
-<script setup>
+<script setup lang="ts">
 // 完了した記録の品目検索。**絞り込むだけ**で、無い品目を足す導線は持たない
 // （入力画面の検索は「無ければ追加」へ繋がるが、完了済みの記録に足す意味は無い）。
 // 絞り込み自体は InventoryTable の searchTerm がやる。詳細画面と共有の閲覧画面で使う。
 const term = defineModel({ type: String, default: '' })
+// Enter で入力を終える（キーボードを閉じる）
+function blurTarget(e: KeyboardEvent) { if (e.target instanceof HTMLElement) e.target.blur() }
 </script>
 
 <template>
@@ -13,7 +15,7 @@ const term = defineModel({ type: String, default: '' })
       class="item-search"
       placeholder="品目名で絞り込み"
       enterkeyhint="search"
-      @keydown.enter="$event.target.blur()"
+      @keydown.enter="blurTarget"
     />
     <button v-if="term" class="item-search-clear" title="クリア" @click="term = ''">✕</button>
   </div>

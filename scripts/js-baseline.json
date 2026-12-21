@@ -35,7 +35,6 @@
   "app/src/components/InlinePick.vue",
   "app/src/components/ItemFormModal.vue",
   "app/src/components/ItemHistoryModal.vue",
-  "app/src/components/ItemSearchBar.vue",
   "app/src/components/ItemStockSheet.vue",
   "app/src/components/JournalMonth.vue",
   "app/src/components/JournalPage.vue",
