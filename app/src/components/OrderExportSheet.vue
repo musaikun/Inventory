@@ -1,4 +1,4 @@
-<script setup>
+<script setup lang="ts">
 /**
  * 発注の書き出し（User決定 2026-10-07）。発注を終えたとき・カレンダーの発注から開く。
  * 文面は送る人に任せ、品目名と数量だけを仕入先ごとに出す。端末の共有（LINE・メールなど）かコピーで送る。
@@ -6,7 +6,8 @@
 import { useEscapeKey } from '../composables/useEscapeKey.js'
 import { ref, computed } from 'vue'
 import { useConfig } from '../composables/useConfig.js'
-import { buildOrderExport, defaultExportAxis } from '../services/orderExport.js'
+import { buildOrderExport, defaultExportAxis, type ExportGroup } from '../services/orderExport.js'
+import { isRecord } from '../composables/configShape.js'
 
 const props = defineProps({
   order: { type: Object, required: true },   // 発注の記録
@@ -18,7 +19,7 @@ useEscapeKey(() => emit('close'))
 const { config } = useConfig()
 const axes = computed(() => [0, 1].filter(i => (config.axisNames?.[i] || '').trim()).map(i => ({ i, name: config.axisNames[i] })))
 const axis = ref(defaultExportAxis(config.axisNames ?? ['', '']))
-const hasCodes = computed(() => (props.order?.lines ?? []).some(l => config.codes?.[l.item]))
+const hasCodes = computed(() => (props.order?.lines ?? []).some((l: { item: string }) => config.codes?.[l.item]))
 const withCode = ref(false)
 const groups = computed(() => buildOrderExport(props.order, config, { axis: axis.value, withCode: withCode.value }))
 const canShare = typeof navigator !== 'undefined' && typeof navigator.share === 'function'
@@ -28,8 +29,8 @@ const dateLabel = computed(() => {
   return m ? `${Number(m[1])}/${Number(m[2])}` : ''
 })
 
-const done = ref({})   // グループ名 → 'copied' | 'shared'
-async function copy(g) {
+const done = ref<Record<string, string | undefined>>({})   // グループ名 → 'copied' | 'shared'
+async function copy(g: ExportGroup) {
   try {
     await navigator.clipboard.writeText(g.text)
     done.value = { ...done.value, [g.name]: 'コピーしました' }
@@ -37,12 +38,12 @@ async function copy(g) {
     done.value = { ...done.value, [g.name]: 'コピーできませんでした。文字を長押しして選んでください' }
   }
 }
-async function share(g) {
+async function share(g: ExportGroup) {
   try {
     await navigator.share({ text: g.text })
     done.value = { ...done.value, [g.name]: '共有しました' }
   } catch (e) {
-    if (e?.name !== 'AbortError') copy(g)   // 共有できない端末ではコピーへ
+    if (!(isRecord(e) && e.name === 'AbortError')) copy(g)   // 共有できない端末ではコピーへ
   }
 }
 </script>
