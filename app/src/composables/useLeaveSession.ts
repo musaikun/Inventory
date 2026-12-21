@@ -3,7 +3,7 @@
  * App.vue から移した（TS-001 段階A）。離れる前にサーバーへ状態を書き（完了は completed・途中は active）、
  * 書けなければ画面を離れない。完了の処理中・結果不明のあいだは止める。
  */
-import { computed } from 'vue'
+import { computed, type Ref } from 'vue'
 import { useSession } from './useSession.js'
 import { useInventory } from './useInventory.js'
 import { useHistory } from './useHistory.js'
@@ -12,10 +12,44 @@ import { isAuthenticated } from './useAuth.js'
 import { canDiscardSession } from './sessionRights.js'
 import { pendingDiscardId, pendingDiscardConfirmed } from './appMenuState.js'
 import { completionErrorMessage, COMPLETION_STOCK } from '../services/sessionCompletion.js'
+import type { CompletionRequestLike } from './useRoomLifecycle.js'
 import { sessionMode, orderDraft } from './sessionScreenState.js'
+import { isRecord } from './configShape.js'
+import type { askConfirm } from './askConfirm.js'
+
+/** 棚卸の画面を離れるのに App・useSessionFlow から受けるもの */
+export interface LeaveSessionDeps {
+  currentView: Ref<string>
+  homeTab: Ref<string>
+  dashboardOpen: Ref<boolean>
+  settingsOpen: Ref<boolean>
+  historyOpen: Ref<boolean>
+  ordersOpen: Ref<boolean>
+  practiceMode: Readonly<Ref<boolean>>
+  continuousMode: Readonly<Ref<boolean>>
+  onForceStop: () => void
+  _exitPractice: () => void
+  _ask: (opts: Parameters<typeof askConfirm>[0]) => Promise<boolean>
+  actNoun: Readonly<Ref<string>>
+  showSync: Ref<boolean>
+  showChat: Ref<boolean>
+  soloRoom: Readonly<Ref<boolean>>
+  _resolveUnknownCompletion: () => Promise<boolean>
+  /** 完了要求（useCompletion が作る。TS になったら CompletionRequest にする） */
+  _buildCompletionRequest: () => CompletionRequestLike
+  _warnCompleteUnsaved: (result: unknown) => void
+  _showStockDone: (sessionId: unknown, fallback?: unknown) => void
+  _blockedByCompletion: () => boolean
+  _saveDraft: (sessionId: unknown) => void
+  _markSelfDissolve: () => void
+  _clearSelfDissolve: () => void
+  showToast: (msg: string, duration?: number, type?: string) => void
+}
+// サーバーの答え（完了・進行中の書き込み）は確かめてから読む
+const _res = (v: unknown): Record<string, unknown> => (isRecord(v) ? v : {})
 
 // 棚卸を離れてホームへ返す（_goHomeMain）
-function _useGoHomeMain({ currentView, homeTab, dashboardOpen, settingsOpen, historyOpen, ordersOpen }) {
+function _useGoHomeMain({ currentView, homeTab, dashboardOpen, settingsOpen, historyOpen, ordersOpen }: LeaveSessionDeps): () => void {
   /**
    * 棚卸セッションを離れてホームへ返す。**ホームタブ**で開く（開始もホームのショートカットから・User決定 2026-10-10）。
    *
@@ -23,7 +57,7 @@ function _useGoHomeMain({ currentView, homeTab, dashboardOpen, settingsOpen, his
    * ダッシュボードタブを見てから棚卸へ入ると、戻ったときもそこへ出てしまい、
    * 「品目を準備する → 棚卸をする → 仕入れ」の主導線が見えない。棚卸から戻る先は常に主導線にする。
    */
-  function _goHomeMain() {
+  function _goHomeMain(): void {
     // **ルームに参加しただけのゲストは、この店舗のセッション一覧を持たない。**
     // 一覧はホスト側の面（過去の棚卸・履歴・削除・データ管理への入口）で、
     // 招待リンクで入っただけの端末を通してよい場所ではない。
@@ -47,10 +81,10 @@ function _useGoHomeMain({ currentView, homeTab, dashboardOpen, settingsOpen, his
 }
 
 // 完了済みの棚卸を離れる前に、完了をサーバーへ書く。書けなければ false（画面を離れない）
-function _useLeaveCompleted({ _buildCompletionRequest, _warnCompleteUnsaved, _showStockDone, showToast }) {
+function _useLeaveCompleted({ _buildCompletionRequest, _warnCompleteUnsaved, _showStockDone, showToast }: LeaveSessionDeps): () => Promise<boolean> {
   const { pendingSession, complete: completeSessionD1, ackCompletionFinalized } = useSession()
   const { commitSnapshot } = useHistory()
-  return async function leaveCompleted() {
+  return async function leaveCompleted(): Promise<boolean> {
     const completedId = pendingSession.value?.id
     // 完了済みセッションを離れる経路でも、サーバーへ書けなければ画面を離れない。
     // ここで抜けると draft と session 参照が消え、完了を記録し直す手段が無くなる。
@@ -61,26 +95,26 @@ function _useLeaveCompleted({ _buildCompletionRequest, _warnCompleteUnsaved, _sh
     const req = _buildCompletionRequest()
     if (!req.ok) {
       console.error('[App] completion payload unavailable (go home):', req.reason)
-      showToast(completionErrorMessage(req.reason), 6000, 'error')
+      showToast(completionErrorMessage(String(req.reason ?? '')), 6000, 'error')
       return false
     }
-    const completed = await completeSessionD1(req)
-    if (completed?.stale) return false
-    if (!completed?.ok) {
+    const completed = _res(await completeSessionD1(req))
+    if (completed.stale) return false
+    if (!completed.ok) {
       // reopenSession() は呼ばない。完了済みを端末側で「進行中」へ戻すと、
       // 次のホームで active がサーバーへ飛び、確定済みの completed を巻き戻す。
       _warnCompleteUnsaved(completed)
       // 別内容で確定済み（409）なら、この画面から確定し直す手段は無い。
       // サーバーの記録を正として離脱させる（次の履歴取得で正しい内容が入る）。
-      if (!completed?.conflict) return false
+      if (!completed.conflict) return false
       // 409 のときは useSession が保持していた要求を捨てている（再送しても解消しない）
     } else {
       if (req.type === COMPLETION_STOCK) {
-        commitSnapshot(req.snapshot, completed.result)
+        if (isRecord(req.snapshot)) commitSnapshot(req.snapshot, isRecord(completed.result) ? completed.result : undefined)
         // 送り直しで確定した棚卸にも、まとめを出す（ホームへ戻ったところで見える）
         _showStockDone(completedId, req.snapshot)
       }
-      ackCompletionFinalized(completedId)
+      ackCompletionFinalized(completedId ?? '')
     }
     return true
   }
@@ -88,7 +122,7 @@ function _useLeaveCompleted({ _buildCompletionRequest, _warnCompleteUnsaved, _sh
 
 // 破棄と、完了後の新しい棚卸
 function _useDiscardAndNew({ currentView, practiceMode, continuousMode, onForceStop, _ask, actNoun, soloRoom,
-  _blockedByCompletion, _markSelfDissolve, _clearSelfDissolve }, onGoHome) {
+  _blockedByCompletion, _markSelfDissolve, _clearSelfDissolve }: LeaveSessionDeps, onGoHome: () => Promise<void>) {
   const { pendingSession, completionBusy, captureLifecycle, isLifecycleStale } = useSession()
   const { filledCount, isCompleted, reset } = useInventory()
   const { isActive: syncActive, isHost: syncIsHost, dissolveRoom } = useSync()
@@ -98,8 +132,8 @@ function _useDiscardAndNew({ currentView, practiceMode, continuousMode, onForceS
   const canDiscardFromMenu = computed(() =>
     isAuthenticated.value && !practiceMode.value && !isCompleted.value && !!pendingSession.value?.id
     && !completionBusy.value && canDiscardSession(pendingSession.value) && !pendingSession.value?.reopenedAt)
-  function onHomeBtn() { onGoHome() }
-  async function onDiscardBtn() {
+  function onHomeBtn(): void { onGoHome() }
+  async function onDiscardBtn(): Promise<void> {
     if (_blockedByCompletion() || !canDiscardFromMenu.value) return
     const n = sessionMode.value === 'order' ? Object.keys(orderDraft.value).length : filledCount.value
     const ok = await _ask({
@@ -118,7 +152,7 @@ function _useDiscardAndNew({ currentView, practiceMode, continuousMode, onForceS
   }
 
   // 完了後に新規棚卸を開始
-  async function onStartNew() {
+  async function onStartNew(): Promise<void> {
     if (_blockedByCompletion()) return
     // ホスト中はルームを解散してから開始（ゲストと在庫が乖離するのを防ぐ）
     if (syncIsHost.value && syncActive.value) {
@@ -141,7 +175,7 @@ function _useDiscardAndNew({ currentView, practiceMode, continuousMode, onForceS
   return { canDiscardFromMenu, onHomeBtn, onDiscardBtn, onStartNew }
 }
 
-export function useLeaveSession(d) {
+export function useLeaveSession(d: LeaveSessionDeps) {
   const {
     currentView, practiceMode, continuousMode, onForceStop, _exitPractice, _ask, actNoun, showSync, showChat,
     _resolveUnknownCompletion, _saveDraft, showToast,
@@ -155,7 +189,7 @@ export function useLeaveSession(d) {
   const leaveCompleted = _useLeaveCompleted(d)
 
   // メイン画面のホームアイコン／端末の戻る → ホーム（発注セッションだけ「仕入れ」の発注タブ）
-  async function onGoHome() {
+  async function onGoHome(): Promise<void> {
     // 練習モード: 保存せず破棄して戻る
     if (practiceMode.value) {
       if (filledCount.value > 0 && !await _ask({ title: '練習を終了して一覧に戻りますか？', body: '結果は保存されません。', ok: '終了する' })) return
@@ -198,10 +232,10 @@ export function useLeaveSession(d) {
       if (!await leaveCompleted()) return
     } else {
       _saveDraft(pendingSession.value?.id)
-      const marked = await markSessionActive(filledCount.value)
+      const marked = _res(await markSessionActive(filledCount.value))
       // 応答を待つ間にアカウント・セッションが切り替わった。いまの画面を閉じない
       // （旧店舗の結果で現在のセッションを clear すると入力が行き場を失う）。
-      if (marked?.stale) return
+      if (marked.stale) return
     }
 
     if (continuousMode.value) onForceStop()
@@ -223,7 +257,7 @@ export function useLeaveSession(d) {
    * `completionUnknown` は下ろさない。別セッションの開始・削除は引き続き止まり、
    * このセッションへの再開だけが通る（`_blockedByCompletion`）。
    */
-  function _leaveUnresolvedSession() {
+  function _leaveUnresolvedSession(): void {
     _saveDraft(pendingSession.value?.id)
     if (continuousMode.value) onForceStop()
     if (syncActive.value) leaveRoom()
@@ -235,7 +269,7 @@ export function useLeaveSession(d) {
 
   // SyncModal からの新規セッション開始（在庫をDOへ送信）
   // ホストがルーム作成前に入力した在庫はそのまま引き継ぐ（joined ハンドラでスキップ済み）
-  function onSyncNewSession({ sessionId }) {
+  function onSyncNewSession({ sessionId }: { sessionId: string }): void {
     broadcastSessionStart(sessionId)
   }
 
