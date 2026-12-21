@@ -1,4 +1,4 @@
-<script setup>
+<script setup lang="ts">
 // 意見を集めるシート: 設定などから開く「フィードバック」。App.vue から移した（TS-001 段階A）。開くのは親から openFeedback() で。
 // 3回目の完了の後に出していた「レビューのお願い」は消した（店の棚卸はいつもルームに載り、出る道が無かった・User 2026-12-13）。
 import { ref } from 'vue'
