@@ -15,7 +15,6 @@
   "app/src/components/JournalPage.vue",
   "app/src/components/MemberHistoryModal.vue",
   "app/src/components/ProgressSheet.vue",
-  "app/src/components/RoutineRecords.vue",
   "app/src/components/SessionListPage.vue",
   "app/src/components/SessionNotices.vue",
   "app/src/components/SessionQtySheet.vue",

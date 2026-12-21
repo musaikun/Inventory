@@ -1,4 +1,4 @@
-<script setup>
+<script setup lang="ts">
 /**
  * ルーティンの記録（全画面・User決定 2026-10-23・モック docs/mocks/routine-records.html）。
  * 文字の行だと抜けた日を探すのが大変なので、色で見る。
@@ -8,12 +8,16 @@
  */
 import { useEscapeKey, useLayerWhile } from '../composables/useEscapeKey.js'
 import { ref, computed } from 'vue'
-import { checklists, checklistRuns } from '../composables/useChecklists.js'
-import { dayStatus, statusStats, lastDays, monthDays, dayChecklist, whenLabel, isSimple } from '../services/checklistSchedule.js'
+import { checklists, checklistRuns, type Checklist } from '../composables/useChecklists.js'
+import { isRecord } from '../composables/configShape.js'
+import { dayStatus, statusStats, lastDays, monthDays, dayChecklist, whenLabel, isSimple, type DayChecklist } from '../services/checklistSchedule.js'
 import { localDateKey } from '../utils/localDate.js'
 
-const props = defineProps({ focus: { type: Object, default: null } })
-const emit = defineEmits(['close', 'open-run'])
+const props = withDefaults(defineProps<{ focus?: Checklist | null }>(), { focus: null })
+const emit = defineEmits<{
+  close: []
+  'open-run': [run: { cl: Checklist, date: string, slot: string }]
+}>()
 const RED_BELOW = 85
 const today = localDateKey()
 const WEEK = ['日', '月', '火', '水', '木', '金', '土']
@@ -28,28 +32,35 @@ const total = computed(() => {
   const t = s.y + s.p + s.n
   return { ...s, rate: t ? Math.round(s.y / t * 100) : null }
 })
-const md = k => { const d = new Date(k + 'T00:00:00'); return `${d.getMonth() + 1}/${d.getDate()}` }
+const md = (k: string | null | undefined) => { if (!k) return ''; const d = new Date(k + 'T00:00:00'); return `${d.getMonth() + 1}/${d.getDate()}` }
 
 // ── 1つのカレンダー ──
-const target = ref(props.focus)
+const target = ref<Checklist | null>(props.focus)
 const ym = ref((() => { const d = new Date(); return { y: d.getFullYear(), m: d.getMonth() } })())
 const month = computed(() => monthDays(ym.value.y, ym.value.m))
 const cells = computed(() => month.value.days.map(k => ({ k, d: Number(k.slice(8)), s: dayStatus(target.value, checklistRuns.value, k, today) })))
 const mStats = computed(() => statusStats(target.value, checklistRuns.value, month.value.days, today))
-function shift(n) { const d = new Date(ym.value.y, ym.value.m + n, 1); ym.value = { y: d.getFullYear(), m: d.getMonth() }; picked.value = null }
-const picked = ref(null)
+function shift(n: number) { const d = new Date(ym.value.y, ym.value.m + n, 1); ym.value = { y: d.getFullYear(), m: d.getMonth() }; picked.value = null }
+const picked = ref<string | null>(null)
 const pickedDay = computed(() => (picked.value ? dayChecklist(target.value, checklistRuns.value, picked.value) : null))
-const hm = iso => { const d = new Date(iso); return `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}` }
-const missing = r => r.slots.flatMap(s => s.items.filter(it => !s.marks[it.id]).map(it => (r.totalSlots > 1 ? `${s.slot}の回：${it.text}` : it.text)))
-const names = r => [...new Set(r.slots.flatMap(s => Object.values(s.marks).map(m => m?.by)).filter(Boolean))].join('・')
-const span = r => { const a = r.slots.flatMap(s => Object.values(s.marks).map(m => m?.at)).filter(Boolean).sort(); return a.length ? `${hm(a[0])}${a.length > 1 ? `〜${hm(a[a.length - 1])}` : ''}` : '' }
-const STATUS_TEXT = { y: 'やった', p: '途中で終わり', n: '抜け', t: '今日（まだ）', f: '先の日' }
+const hm = (iso: string | undefined) => { if (!iso) return ''; const d = new Date(iso); return `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}` }
+// 印（記録の形のものだけ）
+const _marks = (s: DayChecklist['slots'][number]) => Object.values(s.marks).filter(isRecord)
+const missing = (r: DayChecklist) => r.slots.flatMap(s => s.items.filter(it => !s.marks[it.id]).map(it => (r.totalSlots > 1 ? `${s.slot}の回：${it.text}` : it.text)))
+const names = (r: DayChecklist) => [...new Set(r.slots.flatMap(s => _marks(s).map(m => m.by)).filter(Boolean))].join('・')
+const span = (r: DayChecklist) => { const a = r.slots.flatMap(s => _marks(s).map(m => m.at)).filter((x): x is string => typeof x === 'string' && !!x).sort(); return a.length ? `${hm(a[0])}${a.length > 1 ? `〜${hm(a[a.length - 1])}` : ''}` : '' }
+const STATUS_TEXT: Record<string, string> = { y: 'やった', p: '途中で終わり', n: '抜け', t: '今日（まだ）', f: '先の日' }
 
-function open(cl) { target.value = cl; picked.value = null }
+function open(cl: Checklist) { target.value = cl; picked.value = null }
 function back() { if (target.value && !props.focus) { target.value = null; return } emit('close') }
 useEscapeKey(() => emit('close'))
-useLayerWhile(() => target.value && !props.focus, () => { target.value = null })
-const rateCls = r => (r == null ? '' : r < RED_BELOW ? 'bad' : 'good')
+useLayerWhile(() => !!target.value && !props.focus, () => { target.value = null })
+function openRun() {
+  const d = pickedDay.value
+  if (!target.value || !picked.value || !d) return
+  emit('open-run', { cl: target.value, date: picked.value, slot: (d.slots.find(s => !s.complete) ?? d.slots[0])?.slot ?? '' })
+}
+const rateCls = (r: number | null) => (r == null ? '' : r < RED_BELOW ? 'bad' : 'good')
 </script>
 
 <template>
@@ -98,10 +109,10 @@ const rateCls = r => (r == null ? '' : r < RED_BELOW ? 'bad' : 'good')
         </div>
         <div class="rtr-leg"><span><i class="y"></i>やった</span><span><i class="n"></i>抜け</span><span><i class="p"></i>途中</span></div>
         <div v-if="pickedDay" class="rtr-day">
-          <b>{{ md(picked) }}（{{ WEEK[new Date(picked + 'T00:00:00').getDay()] }}） {{ STATUS_TEXT[dayStatus(target, checklistRuns, picked, today)] }}<template v-if="!isSimple(target) || pickedDay.totalSlots > 1"> {{ pickedDay.totalSlots > 1 ? `${pickedDay.doneSlots}/${pickedDay.totalSlots}回` : `${pickedDay.filled}/${pickedDay.total}` }}</template></b>
+          <b>{{ md(picked) }}（{{ WEEK[new Date(picked + 'T00:00:00').getDay()] }}） {{ STATUS_TEXT[dayStatus(target, checklistRuns, picked ?? '', today)] }}<template v-if="!isSimple(target) || pickedDay.totalSlots > 1"> {{ pickedDay.totalSlots > 1 ? `${pickedDay.doneSlots}/${pickedDay.totalSlots}回` : `${pickedDay.filled}/${pickedDay.total}` }}</template></b>
           <span v-if="names(pickedDay)" class="rtr-who">{{ names(pickedDay) }} {{ span(pickedDay) }}</span>
           <span v-if="missing(pickedDay).length && !pickedDay.complete" class="rtr-miss">抜け：{{ missing(pickedDay).join('・') }}</span>
-          <button type="button" class="rtr-open" @click="emit('open-run', { cl: target, date: picked, slot: (pickedDay.slots.find(s => !s.complete) ?? pickedDay.slots[0]).slot })">この日の✓を見る ›</button>
+          <button type="button" class="rtr-open" @click="openRun">この日の✓を見る ›</button>
         </div>
       </div>
     </div>
