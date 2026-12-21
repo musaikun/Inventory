@@ -5,7 +5,7 @@ covers:
   - .github/workflows/ci.yml
   - .github/workflows/develop-preview.yml
   - .github/workflows/ui-nightly.yml
-reviewed: 2026-12-20
+reviewed: 2026-12-21
 ---
 
 # テストの基準

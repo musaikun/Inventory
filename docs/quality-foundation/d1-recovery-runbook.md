@@ -3,7 +3,7 @@ summary: D1 Time Travel の復元と削除の再適用の手順（draft・本番
 status: 下書き
 covers:
   - worker/src/accountDeletion.ts
-reviewed: 2026-12-14
+reviewed: 2026-12-21
 ---
 
 # D1 Time Travel 復元・削除再適用runbook
@@ -90,16 +90,10 @@ write trafficを再開する前に実施する。
 1. 復元後schemaが現在codeに必要なmigration levelか確認する。migration適用が必要なら別途User承認を得る。
 2. §3で退避した全店舗codeについて、現行`accountDeletion.ts`と同じ範囲を再削除する。
 
-   - `inventory_lines` / `sessions`
-   - `order_lines` / `orders`
-   - `movement_lines` / `movements`
+   - 消す表と順は `accountDeletion.ts` の `deletionStatements()` が正。ここに写しを持たない
+     （2026-12-21 時点で36表: 在庫・発注・入出庫・記録・変更履歴・記録の封・やること・チェック表・スタッフ・出勤・
+     Push・ログイン・AI 用の鍵と OAuth・削除の受付）
    - `handoffs` / `item_par_levels`（migration 0049 より前の時点へ戻したときだけ残っている。あれば消す）
-   - `store_history` / `store_inventory` / `store_configs`
-   - `import_batch_requests` / `session_completions`
-   - `session_audit` / `discarded_sessions`
-   - `push_subscriptions`
-   - `login_attempts`
-   - `auth_tokens`
    - `stores`の匿名tombstone化、または保持期間経過済みなら物理削除
 
 3. 対象店舗のstock/order Durable Objectsをpurge/dissolveする。D1 restore自体はDurable Objectsを復元しないが、

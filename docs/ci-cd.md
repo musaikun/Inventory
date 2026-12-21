@@ -14,7 +14,7 @@ covers:
   - .github/workflows/gate-watch.yml
   - .github/workflows/quality-weekly.yml
   - .github/workflows/ui-nightly.yml
-reviewed: 2026-12-20
+reviewed: 2026-12-21
 ---
 
 # CI/CD

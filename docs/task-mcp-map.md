@@ -3,6 +3,8 @@ summary: 業務管理（やること・イベント・進行中・定期・チ�
 status: 現行
 covers:
   - app/src/components/TaskAddSheet.vue
+  - app/src/composables/useTaskSubmit.ts
+  - app/src/composables/taskFormState.ts
   - app/src/components/TaskDetailPage.vue
   - app/src/components/TaskRow.vue
   - app/src/components/TaskSteps.vue
@@ -26,7 +28,7 @@ covers:
   - worker/src/mcpTaskPlan.ts
   - worker/src/mcpTaskEdit.ts
   - worker/src/mcpTaskSchemas.ts
-reviewed: 2026-12-16
+reviewed: 2026-12-21
 ---
 
 # 業務管理の画面と MCP の対応表
@@ -47,13 +49,13 @@ MCP の入口の全体（鍵・許可・セキュリティ）は [mcp-server.md]
 
 | 画面でできること | アプリの関数 | 保存（API・欄） | MCP の道具と引数 | 許可 |
 |---|---|---|---|---|
-| やることを足す（日付なし＝いつか・今日・先の日） | `useTasks.addTask` ← TaskAddSheet・JournalPage | `POST /store/:code/tasks` 新規・`date`（'' はいつか）・`text`・`dueTime`・`endTime`・`note`・`visibility` | `add_task`（`text`・`date`・`dueTime`・`endTime`・`note`・`adminsOnly`） | tasks.add |
+| やることを足す（日付なし＝いつか・今日・先の日） | `useTasks.addTask` ← TaskAddSheet（`useTaskSubmit.ts`）・JournalPage | `POST /store/:code/tasks` 新規・`date`（'' はいつか）・`text`・`dueTime`・`endTime`・`note`・`visibility` | `add_task`（`text`・`date`・`dueTime`・`endTime`・`note`・`adminsOnly`） | tasks.add |
 | 締め切りのあるやること（進行中） | `addTask`（`progress: 'doing'`・`deadline`） | 同上・`progress`・`deadline`（未定は null）・`date` は始める日 | `add_task`（`deadline`: 日付か `undecided`） | tasks.add |
 | 子タスク（小さな手順）付きで足す | `addTask`（`steps`） | `steps`（`[{ id, text, done }]`） | `add_task`（`checklist`・いつか／進行中のとき） | tasks.add |
-| その日1回のチェック表を足す | `useChecklists.saveChecklist` ← TaskAddSheet | `POST /store/:code/checklists`・`repeat: 'none'`・`startDate`・`items`・`dueTimes` | `add_task`（`checklist`・今日／先の日のとき） | tasks.add |
+| その日1回のチェック表を足す | `useChecklists.saveChecklist` ← TaskAddSheet（`useTaskSubmit.ts`） | `POST /store/:code/checklists`・`repeat: 'none'`・`startDate`・`items`・`dueTimes` | `add_task`（`checklist`・今日／先の日のとき） | tasks.add |
 | イベントを足す（過ぎた日も・数日にわたる） | `addTask`（`category: 'event'`） | `category: 'event'`・`deadline` に終わりの日 | `add_event`（`text`・`date`・`endDate`・`startTime`・`endTime`・`note`） | tasks.add |
-| 担当を選ぶ（人・誰でも・全員・未定） | `setTaskAssign` ← TaskAddSheet・TaskRow・JournalPage | `assign`・`assigneeId`・`assigneeName` | `add_task`・`add_event`・`update_task`（`assignee`・`assign`）／名前の一覧は `list_staff` | tasks.add（直すは tasks.edit） |
-| 文面・日付・時刻・種類・管理者だけを直す | `editTask` ← TaskRow・TaskAddSheet・JournalPage | `changed` 付きの差分（`taskPatch.ts`）→ `taskWrite.ts` の規則 | `update_task`（`text`・`date`・`dueTime`／`startTime`・`endTime`・`category`・`adminsOnly`・イベントは `endDate`） | tasks.edit |
+| 担当を選ぶ（人・誰でも・全員・未定） | `setTaskAssign` ← TaskAddSheet（`useTaskSubmit.ts`）・TaskRow・JournalPage | `assign`・`assigneeId`・`assigneeName` | `add_task`・`add_event`・`update_task`（`assignee`・`assign`）／名前の一覧は `list_staff` | tasks.add（直すは tasks.edit） |
+| 文面・日付・時刻・種類・管理者だけを直す | `editTask` ← TaskRow・TaskAddSheet（`useTaskSubmit.ts`）・JournalPage | `changed` 付きの差分（`taskPatch.ts`）→ `taskWrite.ts` の規則 | `update_task`（`text`・`date`・`dueTime`／`startTime`・`endTime`・`category`・`adminsOnly`・イベントは `endDate`） | tasks.edit |
 | メモ（備考）を書く・直す | `setTaskNote` ← TaskMemo・TaskRow | `note` | `update_task`（`note`。null で外す） | tasks.edit |
 | 始める（進行中にする） | `startTask` ← TaskDetailPage | `progress: 'doing'`・`waitNote: null`・`date` は今日 | `update_task`（`progress: 'doing'`） | tasks.edit |
 | 進み具合（進行中・待ち）・待っているもの・次に見る日・締め切り | `updateProgress` ← ProgressSheet・TaskSteps | `progress`・`waitNote`（60字）・`date`・`deadline` | `update_task`（`progress`・`waitNote`・`date`・`deadline`） | tasks.edit |
@@ -65,9 +67,9 @@ MCP の入口の全体（鍵・許可・セキュリティ）は [mcp-server.md]
 
 | 画面でできること | アプリの関数 | 保存（API・欄） | MCP の道具と引数 | 許可 |
 |---|---|---|---|---|
-| 定期を足す（毎日・曜日・月の日、時刻・項目・担当） | `saveChecklist` ← TaskAddSheet・JournalPage | `POST /store/:code/checklists`・`repeat`・`repeatDays`（曜日 0〜6・日 1〜31 と L）・`dueTimes`・`items`・`assign` | `add_routine`（`name`・`repeat`・`weekdays`・`monthDays`・`times`・`items`・`startDate`・`assignee`） | tasks.add |
+| 定期を足す（毎日・曜日・月の日、時刻・項目・担当） | `saveChecklist` ← TaskAddSheet（`useTaskSubmit.ts`）・JournalPage | `POST /store/:code/checklists`・`repeat`・`repeatDays`（曜日 0〜6・日 1〜31 と L）・`dueTimes`・`items`・`assign` | `add_routine`（`name`・`repeat`・`weekdays`・`monthDays`・`times`・`items`・`startDate`・`assignee`） | tasks.add |
 | 定期・チェック表を直す（名前・繰り返し・時刻・項目を足す／名前を直す・始める日） | `saveChecklist`（`baseUpdatedAt` 付き） | 同上。繰り返しを変えたら `startDate` を今日に（先の日を渡せばその日） | `update_checklist`（`id`・`name`・`repeat`・`weekdays`・`monthDays`・`times`・`addItems`・`renameItems`・`startDate`・`assignee`） | tasks.edit |
-| お休みにする・再開する | `setChecklistPaused` ← TaskAddSheet | `paused` | `update_checklist`（`paused`。その日1回のものは不可） | tasks.edit |
+| お休みにする・再開する | `setChecklistPaused` ← TaskAddSheet（`useTaskSubmit.ts`） | `paused` | `update_checklist`（`paused`。その日1回のものは不可） | tasks.edit |
 | 一覧を見る | `useChecklists` の読み込み | `GET /store/:code/checklists` | `list_checklists`（`includePast`） | read |
 
 ### お気に入り（ひな形・templates）
@@ -97,7 +99,7 @@ MCP の入口の全体（鍵・許可・セキュリティ）は [mcp-server.md]
    - `worker/src/mcpTaskSchemas.ts` の引数の説明（AI が読む）を同じ言葉にする。
    - `worker/src/mcpTaskTools.ts` の `taskView`（AI に見せる形）・`worker/src/mcpChecklistTools.ts` の `_checklistView` に足す。
 2. **種類の決め方を変える**（例: 「締め切りがあれば進行中」をやめる、チェック表と子タスクの分け方）
-   - `mcpTaskPlan.ts` の `planTask`（`_when`・`_dayChecklist`）が画面の `TaskAddSheet.vue` と同じ決め方をしている。両方を同じ commit で直す。
+   - `mcpTaskPlan.ts` の `planTask`（`_when`・`_dayChecklist`）が画面の `TaskAddSheet.vue`（種類の決め方）と `useTaskSubmit.ts`（送り方）と同じ決め方をしている。どれも同じ commit で直す。
 3. **直せる人・直せないものを変える**（`shared/taskRights.ts`・`worker/src/taskWrite.ts`）
    - MCP は `taskWriteCheck` を `who = { id: ai_<鍵>, admin: true, ctx: null }` で通している。規則を変えると AI にも効く。
      AI だけ別にするなら `mcpTaskTools.ts` の `_editable` に足す。
