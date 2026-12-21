@@ -73,7 +73,7 @@ reviewed: 2026-12-21
 | 対応済み | soft auth経路のスタッフ権限（2026-11-02 D-032）: `GET /history`=`report`か`count`、`POST /history`=`stock.finish`、`PUT /inventory`=`count`、`POST /orders`=`order.draft`、`POST /movements`=`move`か`item.admin`。account削除はオーナーだけ（D-031）。本番 Worker へ反映済み | [`DOC-004`](quality-foundation/tasks/DOC-004.md) |
 | P1 | 本番の D1・Worker は `production-backend.yml` で migration 0053 まで適用済み（2026-12-08）。登録→同期/再接続→別browser履歴→削除を1本で通す E2E は未完（関門の E2E は部分ごと） | [`WEB-001`](quality-foundation/tasks/WEB-001.md) |
 | P2 | 依存の自動監視（Dependabot・`npm audit`）が無い。上流の変化は `upstream-watch.yml` が週1で issue にまとめる | DEP-001（[task-list](quality-foundation/task-list.md)）・[`non-functional.md`](non-functional.md) |
-| 対応済み | Appの`pdfjs-dist`の既知の脆弱性（GHSA-hq66-cqwq-w95j、5.6.83〜6.2.107）は、2026-12-21 に 6.5.438 へ上げて解消（User「pdfjs-dist を6に上げて」）。対応ブラウザを狭めないよう legacy build を読む。前提（PDF内スクリプトを有効にした注釈レイヤー、スクリプトを許すCSP）に当たらないことは引き続き`pdfjsOptions.test.js`で固定 | `proposals.md` |
+| 対応済み | Appの`pdfjs-dist`の既知の脆弱性（GHSA-hq66-cqwq-w95j、5.6.83〜6.2.107）は、2026-12-21 に 6.5.438 へ上げて解消（User「pdfjs-dist を6に上げて」）。対応ブラウザを狭めないよう legacy build を読む。前提（PDF内スクリプトを有効にした注釈レイヤー、スクリプトを許すCSP）に当たらないことは引き続き`pdfjsOptions.test.js`で固定。`quality/accepted-risks.json` の受容も同日外した（User「外して」） | `proposals.md` |
 | P1 | W1 release buildでPostHog用変数を無効のままbuildし、artifactから外部通信が無いことをnetwork確認していない | [`PRIV-001`](quality-foundation/tasks/PRIV-001.md) / WEB-09〜10 |
 
 2026-12-10 の照合は文書とコードの読み合わせだけ（test・remote probe は再実行していない）。

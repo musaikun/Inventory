@@ -267,7 +267,7 @@ User が会話で依頼・承認した仕様は、ここを経ずに採用済み
   `pdfjsOptions.test.js` が「getDocument は共通設定だけ」「AnnotationLayer / enableScripting / pdf_viewer を使わない」「CSP が inline・eval を許さない」を固定。
   Worker 側の pdfjs は `/pdf` 廃止で削除済み。ほかの依存の指摘（vue 3.5.43 / nanoid / source-map-js / dompurify）は互換範囲で更新した。
 - **User判断**: ✅ 2026-12-11 受容の期限（2027-03-10・`quality/accepted-risks.json`）まで 5 系のまま。期限の前に利用者の iOS の版を見て、6 系（Safari 18・Chrome 125 以上）へ上げるかを決める
-  → 2026-12-21 User「pdfjs-dist を6に上げて」。6.5.438 の **legacy build** へ上げた（新しい JS の機能を中で補うので、対応ブラウザはおおむね 5 系と同じ）
+  → 2026-12-21 User「pdfjs-dist を6に上げて」。6.5.438 の **legacy build** へ上げた（新しい JS の機能を中で補うので、対応ブラウザはおおむね 5 系と同じ）。同日 User「外して」で `quality/accepted-risks.json` の受容も外した
 
 ## 2026-09-25: 品目マスタのバックアップ（提案元: User相談 / Claude Code）— 🕓 User判断で保留
 
