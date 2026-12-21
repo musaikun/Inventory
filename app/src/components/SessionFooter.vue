@@ -1,4 +1,4 @@
-<script setup>
+<script setup lang="ts">
 // 棚卸・発注の画面の下の帯: 在庫の合計・完了／再開・CSV・新しい棚卸（App.vue から移した・TS-001 段階A）
 import LineIcon from './LineIcon.vue'
 import { useInventory } from '../composables/useInventory.js'
