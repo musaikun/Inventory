@@ -15,7 +15,9 @@
 const DUR = 200   // style.css の --pt-out-dur と同じ
 const SHEETS = '.modal-sheet, .pt-sheet, .name-modal-sheet, .feedback-sheet'
 
-function _kind(el) {
+type ExitKind = 'page' | 'backdrop' | 'sheet'
+
+function _kind(el: Element): ExitKind | null {
   const c = el.classList
   if (!c) return null
   if (c.contains('pt-out')) return null
@@ -25,20 +27,21 @@ function _kind(el) {
   return null
 }
 
-// 外されると中のスクロール位置が消えるので、スクロールのたびに覚えておく
-function _rememberScroll(e) {
+// 外されると中のスクロール位置が消えるので、スクロールのたびに覚えておく（要素が消えれば一緒に消える）
+const _scrolls = new WeakMap<Element, number>()
+function _rememberScroll(e: Event): void {
   const t = e.target
-  if (t && t.nodeType === 1) t.__ptScroll = t.scrollTop
+  if (t instanceof Element) _scrolls.set(t, t.scrollTop)
 }
-function _restoreScroll(root) {
+function _restoreScroll(root: Element): void {
   const all = [root, ...root.querySelectorAll('*')]
-  for (const el of all) if (el.__ptScroll) el.scrollTop = el.__ptScroll
+  for (const el of all) { const top = _scrolls.get(el); if (top) el.scrollTop = top }
 }
 
-export function _play(el, parent, next) {
+export function _play(el: Element, parent: Node, next: Node | null): boolean {
   const kind = _kind(el)
   if (!kind) return false
-  if (parent.querySelector?.(':scope > [data-pt-swap]')) return false   // 同じ場所へ入れ替わった（数の入力の前後送り）
+  if (parent instanceof Element && parent.querySelector(':scope > [data-pt-swap]')) return false   // 同じ場所へ入れ替わった（数の入力の前後送り）
   el.classList.add('pt-out', `pt-out-${kind}`)
   if (kind === 'backdrop') {
     const inner = el.querySelector(SHEETS)
@@ -54,7 +57,7 @@ export function _play(el, parent, next) {
   return true
 }
 
-export function installExitMotion() {
+export function installExitMotion(): void {
   if (typeof MutationObserver !== 'function' || typeof document === 'undefined') return
   if (typeof navigator !== 'undefined' && navigator.webdriver) return
   const reduce = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null
@@ -64,7 +67,7 @@ export function installExitMotion() {
     for (const r of records) {
       if (!r.target.isConnected) continue   // 親ごと外れた（画面ごと移った）
       for (const n of r.removedNodes) {
-        if (n.nodeType !== 1 || n.isConnected) continue   // 動かしただけ（並べ替え）
+        if (!(n instanceof Element) || n.isConnected) continue   // 動かしただけ（並べ替え）
         _play(n, r.target, r.nextSibling)
       }
     }

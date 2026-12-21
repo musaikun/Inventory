@@ -6,31 +6,45 @@
  */
 import { downloadSheets } from './exportFile.js'
 
-const _v = v => (v == null ? '' : v)
-export const viewCols = rep => rep.cols.filter(c => !c.csvOnly)
-export const csvCols = rep => rep.cols.filter(c => !c.viewOnly)
+/** 帳票の列。num は数・sign は差（＋を付ける）・money は金額。csvOnly / viewOnly で出す先を絞る */
+export interface ReportCol { key: string; label: string; num?: boolean; sign?: boolean; money?: boolean; csvOnly?: boolean; viewOnly?: boolean }
+/** 帳票（services/reportBuild の形） */
+export interface ReportDoc {
+  title: string
+  meta: readonly string[]
+  cols: readonly ReportCol[]
+  rows: readonly Record<string, unknown>[]
+  total?: Record<string, unknown> | null
+  note?: string
+}
 
-export function reportCsvRows(rep) {
+const _v = (v: unknown): unknown => (v == null ? '' : v)
+export const viewCols = (rep: ReportDoc): ReportCol[] => rep.cols.filter(c => !c.csvOnly)
+export const csvCols = (rep: ReportDoc): ReportCol[] => rep.cols.filter(c => !c.viewOnly)
+
+export function reportCsvRows(rep: ReportDoc): unknown[][] {
   const cols = csvCols(rep)
   return [cols.map(c => c.key), ...rep.rows.map(r => cols.map(c => _v(r[c.key])))]
 }
 
-export function reportXlsxRows(rep) {
+export function reportXlsxRows(rep: ReportDoc): unknown[][] {
   const cols = viewCols(rep)
-  const out = [[rep.title], [rep.meta.join('　')], [], cols.map(c => c.label), ...rep.rows.map(r => cols.map(c => _v(r[c.key])))]
-  if (rep.total) out.push(cols.map(c => _v(rep.total[c.key])))
+  const out: unknown[][] = [[rep.title], [rep.meta.join('　')], [], cols.map(c => c.label), ...rep.rows.map(r => cols.map(c => _v(r[c.key])))]
+  const total = rep.total
+  if (total) out.push(cols.map(c => _v(total[c.key])))
   return out
 }
 
-/** @param {'csv'|'xlsx'} format */
-export async function downloadReport(rep, format, base) {
+/** format は 'csv' か 'xlsx' */
+export async function downloadReport(rep: ReportDoc, format: string, base: string): Promise<void> {
   const rows = format === 'csv' ? reportCsvRows(rep) : reportXlsxRows(rep)
   await downloadSheets([{ name: rep.title, rows }], format, base)
 }
 
-const _esc = s => String(s ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch])
+const _ESC: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }
+const _esc = (s: unknown): string => String(s ?? '').replace(/[&<>"']/g, ch => _ESC[ch] ?? ch)
 /** 画面・PDF の数字（3桁区切り。差は＋を付ける） */
-export function fmtCell(c, v) {
+export function fmtCell(c: Pick<ReportCol, 'num' | 'sign'>, v: unknown): string {
   if (v == null || v === '') return ''
   if (!c.num) return String(v)
   const n = Number(v)
@@ -39,10 +53,12 @@ export function fmtCell(c, v) {
 }
 
 /** 印刷用の HTML（1枚の文書） */
-export function reportHtml(rep, { store = '', at = '' } = {}) {
+export interface ReportPrintOpts { store?: string; at?: string }
+
+export function reportHtml(rep: ReportDoc, { store = '', at = '' }: ReportPrintOpts = {}): string {
   const cols = viewCols(rep)
   const th = cols.map(c => `<th class="${c.num ? 'n' : ''}">${_esc(c.label)}</th>`).join('')
-  const td = r => cols.map(c => `<td class="${c.num ? 'n' : ''}${c.sign && Number(r[c.key]) < 0 ? ' neg' : ''}">${_esc(fmtCell(c, r[c.key]))}</td>`).join('')
+  const td = (r: Record<string, unknown>): string => cols.map(c => `<td class="${c.num ? 'n' : ''}${c.sign && Number(r[c.key]) < 0 ? ' neg' : ''}">${_esc(fmtCell(c, r[c.key]))}</td>`).join('')
   const body = rep.rows.map(r => `<tr>${td(r)}</tr>`).join('')
   const total = rep.total ? `<tr class="sum">${td(rep.total)}</tr>` : ''
   return `<!doctype html><html lang="ja"><head><meta charset="utf-8"><title>${_esc(rep.title)}</title><style>
@@ -67,15 +83,17 @@ ${rep.note ? `<p class="note">${_esc(rep.note)}</p>` : ''}
 }
 
 /** 印刷の画面を開く（端末の「PDFに保存」で PDF にする）。見えない枠に書いて、その枠を印刷する */
-export function printReport(rep, opts) {
+export function printReport(rep: ReportDoc, opts?: ReportPrintOpts): void {
   const f = document.createElement('iframe')
   f.setAttribute('aria-hidden', 'true')
   f.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden'
   document.body.appendChild(f)
-  const doc = f.contentWindow.document
+  const win = f.contentWindow
+  if (!win) { f.remove(); return }   // 枠に窓が無い（つながっていない）ときは印刷できない
+  const doc = win.document
   doc.open(); doc.write(reportHtml(rep, opts)); doc.close()
-  const go = () => {
-    try { f.contentWindow.focus(); f.contentWindow.print() } catch (_) {}
+  const go = (): void => {
+    try { win.focus(); win.print() } catch (_) {}
     setTimeout(() => f.remove(), 60000)
   }
   setTimeout(go, 200)

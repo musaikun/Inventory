@@ -4,6 +4,8 @@
 
 // backend と同じ UUID 形式（v1-8・variant 8-b）。保存値が壊れ/改変で非UUIDになった場合に
 // そのまま送ると backend が 400 を返し、ユーザーが直せないデッドロックになるため検証する。
+import { isRecord } from '../composables/configShape.js'
+
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 
 // 保存済みレコード（{ shop, id }）から、この店舗で使う requestId を決める。
@@ -14,10 +16,10 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-
 // requestId を再送してしまう。backend は認証前に receipt を冪等判定するため、B店を
 // 削除せず 200 alreadyDeleted を返し、UI が「B店削除成功」と誤認してローカルだけ消す。
 // 店舗スコープにすることで、別店舗では必ず新しい requestId を使い、この誤認を防ぐ。
-export function resolveRequestId(rawStored, shop, genId) {
+export function resolveRequestId(rawStored: string | null | undefined, shop: string, genId: () => string): { id: string; record: string } {
   try {
-    const saved = rawStored ? JSON.parse(rawStored) : null
-    if (saved && saved.shop === shop && typeof saved.id === 'string' && UUID_RE.test(saved.id)) {
+    const saved: unknown = rawStored ? JSON.parse(rawStored) : null
+    if (rawStored && isRecord(saved) && saved.shop === shop && typeof saved.id === 'string' && UUID_RE.test(saved.id)) {
       return { id: saved.id, record: rawStored }
     }
   } catch (_) { /* 壊れた値は破棄して再生成 */ }
@@ -28,9 +30,14 @@ export function resolveRequestId(rawStored, shop, genId) {
 // DELETE /auth/account のエラー（api.js が err.status / err.code を付与）を UI 状態へ写像する。
 // phase='form': 入力画面へ戻す軽微なエラー / phase='error': 再試行可能な失敗画面。
 // keepId=true: close 時も requestId を保持し、同じ ID で再開/再試行できるようにする。
-export function mapDeletionError(err) {
-  const status = err?.status
-  const code = err?.code
+export interface DeletionErrorState {
+  phase: 'form' | 'error'; message: string
+  resetConfirm?: boolean; resetPin?: boolean; retryable?: boolean; keepId?: boolean
+}
+
+export function mapDeletionError(err: unknown): DeletionErrorState {
+  const status = isRecord(err) ? err.status : undefined
+  const code = isRecord(err) ? err.code : undefined
   if (status === 400 && code === 'confirmation_mismatch') {
     return { phase: 'form', message: '店舗コードが一致しません', resetConfirm: true }
   }

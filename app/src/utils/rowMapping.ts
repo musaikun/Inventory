@@ -9,11 +9,14 @@
 import { toCSVRow } from './csvParse.js'
 import { headerMatches } from './importText.js'
 
+/** 取込の項目。header は既存パーサが認識する列名、hints は列名から推測するときの候補 */
+export interface MappingField { key: string; header: string; label: string; required?: boolean; hints?: readonly string[] }
+
 /**
  * 列名から対応する列を推測する。**見出し行があると宣言されたときだけ**使う。
  * 見出しが無いファイルで推測すると、1行目のデータを列名と誤読する。
  */
-export function detectColumn(headerCols, hints) {
+export function detectColumn(headerCols: unknown, hints: unknown): number | null {
   if (!Array.isArray(headerCols) || !Array.isArray(hints)) return null
   for (let i = 0; i < headerCols.length; i++) {
     // 実運用の帳票は半角カナで書かれる（`商品ｺｰﾄﾞ`）。字形をそろえてから比べないと、
@@ -26,12 +29,10 @@ export function detectColumn(headerCols, hints) {
 /**
  * 選んだ列だけを取り出して中間CSVを作る。
  *
- * @param {Array} records tokenizeCSV の rows（{ line, cols }）
- * @param {Object} mapping { fieldKey: columnIndex|null }
- * @param {Array}  fields  [{ key, header }] header = 既存パーサが認識する列名
- * @param {boolean} hasHeader 1行目を見出しとして捨てるか
- * @param {Object} [constants] { fieldKey: 値 } 列ではなく**全行に同じ値**を入れる項目
- * @returns {string} ヘッダ1行 + データ行のCSV。データが無ければヘッダのみ。
+ * records は tokenizeCSV の rows（{ line, cols }）、mapping は { fieldKey: columnIndex|null }、
+ * fields は [{ key, header }]（header = 既存パーサが認識する列名）、hasHeader は1行目を見出しとして捨てるか、
+ * constants は { fieldKey: 値 }（列ではなく**全行に同じ値**を入れる項目）。
+ * 戻り値はヘッダ1行 + データ行のCSV。データが無ければヘッダのみ。
  *
  * 値は加工しない（空白の trim までに留める）。数値・日付の解釈は既存パーサの仕事で、
  * ここで先に整形すると「画面で見た値」と「取り込まれた値」がずれる。
@@ -40,13 +41,23 @@ export function detectColumn(headerCols, hints) {
  * 表の中ではなく見出しに1回しか書かれていないので、列としては取れない。
  * 人がその場で入れた日付を全行に配って、以降は普通の日付列として扱う。
  */
-export function buildMappedCSV(records, mapping, fields, hasHeader, constants = {}) {
-  const fixed = (f) => {
+export function buildMappedCSV(
+  records: readonly ({ cols?: readonly unknown[] } | null | undefined)[],
+  mapping: Record<string, number | null | undefined>,
+  fields: readonly Pick<MappingField, 'key' | 'header'>[],
+  hasHeader: boolean,
+  constants: Record<string, unknown> | null = {},
+): string {
+  const fixed = (f: Pick<MappingField, 'key'>): string | null => {
     const v = constants?.[f.key]
     return v === null || v === undefined || v === '' ? null : String(v)
   }
   const used = fields.filter(f =>
     fixed(f) !== null || (mapping[f.key] !== null && mapping[f.key] !== undefined))
+  const cell = (cols: readonly unknown[], f: Pick<MappingField, 'key'>): string => {
+    const i = mapping[f.key]
+    return String((i == null ? undefined : cols[i]) ?? '').trim()
+  }
   const lines = [toCSVRow(used.map(f => f.header))]
   const dataRows = hasHeader ? records.slice(1) : records
 
@@ -55,10 +66,10 @@ export function buildMappedCSV(records, mapping, fields, hasHeader, constants = 
     // 全項目が空の行は出さない（元ファイルの空行・区切り行をデータ行に見せない）。
     // 全行に同じ値を入れる項目は「空でない」の判定に使わない ── それを数えると、
     // 元が空の行まで日付だけ入った行として取り込んでしまう
-    const cells = used.map(f => fixed(f) ?? String(cols[mapping[f.key]] ?? '').trim())
+    const cells = used.map(f => fixed(f) ?? cell(cols, f))
     const fromFile = used
       .filter(f => fixed(f) === null)
-      .map(f => String(cols[mapping[f.key]] ?? '').trim())
+      .map(f => cell(cols, f))
     if (fromFile.every(c => c === '')) continue
     lines.push(toCSVRow(cells))
   }
@@ -66,7 +77,7 @@ export function buildMappedCSV(records, mapping, fields, hasHeader, constants = 
 }
 
 /** 過去の棚卸取込（resultCsvParser.parseResultSnapshots）が読む列 */
-export const STOCKTAKE_FIELDS = [
+export const STOCKTAKE_FIELDS: readonly MappingField[] = [
   { key: 'date',      header: '日付',       label: '日付',       required: true,
     hints: ['日付', '棚卸日', '実施日', 'date'] },
   { key: 'name',      header: '品目名',     label: '品目名',     required: true,
@@ -82,7 +93,7 @@ export const STOCKTAKE_FIELDS = [
 ]
 
 /** 過去の納品取込（deliveryImportParser.parseDeliveryImportCSV）が読む列 */
-export const DELIVERY_FIELDS = [
+export const DELIVERY_FIELDS: readonly MappingField[] = [
   { key: 'date',     header: '日付',       label: '日付',       required: true,
     hints: ['日付', '納品日', '入荷日', '伝票日付', '取引日', 'date'] },
   { key: 'name',     header: '品目名',     label: '品目名',     required: true,

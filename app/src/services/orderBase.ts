@@ -9,22 +9,31 @@ import { avgDailyConsumption } from './impliedConsumption.js'
 import { suggestReorderPoint } from './reorderSuggestion.js'
 import { assumedBase } from './assumedOrderBase.js'
 import { replenishTarget, targetBasisLabel } from './replenishTarget.js'
+import type { ReorderInputs, ReorderSuggestion } from './reorderSuggestion.js'
+import type { ReplenishTarget } from './replenishTarget.js'
+import { isRecord } from '../composables/configShape.js'
 
-function _manual(v) {
+export interface ManualReorder { value: number; source: 'manual'; basis: string }
+export interface OrderBase {
+  reorder: ReorderSuggestion | ManualReorder | null
+  target: (ReplenishTarget & { basis: string }) | null
+}
+
+const _at = (table: unknown, key: string): unknown => (isRecord(table) ? table[key] : undefined)
+
+function _manual(v: unknown): number | null {
   if (v == null || v === '') return null
   const n = Number(v)
   return Number.isFinite(n) && n >= 0 ? n : null
 }
 
-/**
- * @returns {{ reorder: {value,source,basis}|null, target: {value,source,basis}|null }}
- */
-export function orderBaseFor(item, {
+/** 品目の発注点と補充目標（どちらも出せなければ null） */
+export function orderBaseFor(item: string, {
   reorderPoints = {}, replenishTargets = {}, assumptions = null, category = '',
   snapshots = [], orders = [], movements = [], orderDays = [], horizonDays = 7, parLevel = null,
-} = {}) {
-  const man = _manual(reorderPoints?.[item])
-  const reorder = man != null
+}: ReorderInputs & { reorderPoints?: unknown; replenishTargets?: unknown; parLevel?: unknown } = {}): OrderBase {
+  const man = _manual(_at(reorderPoints, item))
+  const reorder: OrderBase['reorder'] = man != null
     ? { value: man, source: 'manual', basis: '手動で設定した発注点' }
     : assumptions
       ? suggestReorderPoint(item, { snapshots, orders, movements, orderDays, horizonDays, assumptions, category })
@@ -36,7 +45,7 @@ export function orderBaseFor(item, {
     : null
   const reorderPoint = reorder?.value ?? null
   const t = replenishTarget({
-    manual: replenishTargets?.[item] ?? null,
+    manual: _at(replenishTargets, item) ?? null,
     parLevel, reorderPoint, dailyConsumption, horizonDays,
     assumedTarget: a?.target ?? null,
   })

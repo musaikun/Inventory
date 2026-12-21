@@ -4,14 +4,18 @@
 // 同じエラーはこの画面を開いている間1回だけ、1回の起動で20件まで。少しためてまとめて送る。届かなくても何もしない。
 import { HTTP_BASE, setApiErrorReporter } from './api.js'
 import { STORAGE_KEYS } from './storageKeys.js'
+import type { App } from 'vue'
+import { isRecord } from '../composables/configShape.js'
+
+interface ErrorEntry { kind: string; message: string; stack: string; path: string; version: string }
 
 const MAX_PER_LOAD = 20
 const FLUSH_MS = 2000
 const IGNORE = [/ResizeObserver loop/i, /^Script error\.?$/i]   // ブラウザの無害な知らせ・中身の読めない他所のスクリプト
 let _sent = 0
 const _seen = new Set()
-let _queue = []
-let _timer = null
+let _queue: ErrorEntry[] = []
+let _timer: ReturnType<typeof setTimeout> | undefined
 
 const _version = () => {
   const v = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : ''
@@ -19,7 +23,7 @@ const _version = () => {
   return sha ? `${v} (${sha})` : v
 }
 // 送る前にも伏せる（サーバーでも伏せる）: トークン・メール・長い数字・問い合わせ
-export function scrubText(s) {
+export function scrubText(s: unknown): string {
   return String(s ?? '')
     .replace(/[\w.+-]+@[\w-]+\.[\w.-]+/g, '<email>')
     .replace(/\b[A-Za-z0-9_-]{32,}\b/g, '<token>')
@@ -28,12 +32,15 @@ export function scrubText(s) {
 }
 
 /** エラーを1件ためる。kind: error | rejection | vue | api */
-export function reportError(kind, err, extra = '') {
+export function reportError(kind: string, err: unknown, extra: unknown = ''): void {
   try {
     if (!HTTP_BASE || _sent >= MAX_PER_LOAD) return
-    const message = scrubText(`${err?.name && err.name !== 'Error' ? err.name + ': ' : ''}${err?.message ?? err ?? ''}${extra ? ` [${extra}]` : ''}`).slice(0, 500).trim()
+    const e = isRecord(err) || err instanceof Error ? err : null
+    const name = e && 'name' in e ? e.name : undefined
+    const text = e && 'message' in e ? e.message : undefined
+    const message = scrubText(`${name && name !== 'Error' ? `${name}: ` : ''}${text ?? err ?? ''}${extra ? ` [${extra}]` : ''}`).slice(0, 500).trim()
     if (!message || IGNORE.some(r => r.test(message))) return
-    const stack = scrubText(err?.stack ?? '').slice(0, 2000)
+    const stack = scrubText((e && 'stack' in e ? e.stack : undefined) ?? '').slice(0, 2000)
     const key = `${kind}|${message}|${stack.split('\n')[1] ?? ''}`
     if (_seen.has(key)) return
     _seen.add(key)
@@ -44,13 +51,13 @@ export function reportError(kind, err, extra = '') {
 }
 
 /** ためたエラーを送る（画面を閉じるときも呼ぶ） */
-export function flushErrors() {
-  clearTimeout(_timer); _timer = null
+export function flushErrors(): void {
+  clearTimeout(_timer); _timer = undefined
   if (!_queue.length) return
   const errors = _queue.splice(0, 10)
   try {
-    const headers = { 'Content-Type': 'application/json' }
-    let token = null
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' }
+    let token: string | null = null
     try { token = localStorage.getItem(STORAGE_KEYS.authToken) } catch (_) {}
     if (token) headers.Authorization = `Bearer ${token}`   // どの店で起きたか（店の削除で消せるように）
     fetch(`${HTTP_BASE}/errors`, { method: 'POST', headers, body: JSON.stringify({ errors }), keepalive: true }).catch(() => {})
@@ -59,7 +66,7 @@ export function flushErrors() {
 }
 
 /** 画面全体のエラーを拾う（main.js で1回） */
-export function installErrorReporting(app) {
+export function installErrorReporting(app?: App | null): void {
   if (typeof window === 'undefined') return
   setApiErrorReporter(reportError)
   window.addEventListener('error', e => {
@@ -79,4 +86,4 @@ export function installErrorReporting(app) {
 }
 
 /** テスト用 */
-export function _resetErrorReport() { _sent = 0; _seen.clear(); _queue = []; clearTimeout(_timer); _timer = null }
+export function _resetErrorReport(): void { _sent = 0; _seen.clear(); _queue = []; clearTimeout(_timer); _timer = undefined }

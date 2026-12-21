@@ -11,12 +11,16 @@
 import { sameItem } from '../utils/lineIndex.js'
 import { effectiveLot } from './lot.js'
 import { medianEstimator } from './estimators/median.js'
+import { isRecord } from '../composables/configShape.js'
+
+/** 推定のしかた（サンプル → 値。出せなければ null） */
+export interface Estimator { estimate(samples: number[]): number | null }
 
 export const DEFAULT_WINDOW = 12
 
 // 発注後在庫 = 現在在庫 + 発注数量 × LOT
 // ※現在在庫 + 発注数量 ではない。必ず LOT を掛ける。
-export function postOrderStock(stock, orderQty, lot) {
+export function postOrderStock(stock: unknown, orderQty: unknown, lot: unknown): number | null {
   if (stock == null || stock === '' || orderQty == null || orderQty === '') return null
   const s = Number(stock)
   const q = Number(orderQty)
@@ -25,27 +29,34 @@ export function postOrderStock(stock, orderQty, lot) {
 }
 
 // 'YYYY-MM-DD' → 曜日番号（0=日 .. 6=土）。ローカルタイムのずれを避け UTC 正午で判定。
-export function weekdayOf(dateStr) {
+export function weekdayOf(dateStr: unknown): number | null {
   if (!dateStr) return null
-  const [y, m, d] = String(dateStr).split('-').map(Number)
+  const [y = 0, m = 0, d = 0] = String(dateStr).split('-').map(Number)
   if (!y || !m || !d) return null
   return new Date(Date.UTC(y, m - 1, d, 12)).getUTCDay()
 }
 
 // 発注後在庫の直近サンプル（同一品目・同一曜日）を古い順で返す。
 // window 件に絞り、excluded は除外する。
-export function samplesFor(events, item, weekday, { window = DEFAULT_WINDOW } = {}) {
+export function samplesFor(
+  events: readonly unknown[] | null | undefined, item: unknown, weekday: number | null,
+  { window = DEFAULT_WINDOW }: { window?: number } = {},
+): number[] {
   return (events || [])
-    .filter(e => e && sameItem(e, item) && !e.excluded &&
+    .filter(isRecord)
+    .filter(e => sameItem(e, item) && !e.excluded &&
                  Number.isFinite(Number(e.postStock)) &&
                  weekdayOf(e.date) === weekday)
-    .sort((a, b) => (a.date || '').localeCompare(b.date || ''))
+    .sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')))
     .slice(-window)
     .map(e => Number(e.postStock))
 }
 
 // 適正在庫。サンプルが無ければ null（コールドスタート）。
-export function parLevel(events, item, weekday, opts = {}) {
+export function parLevel(
+  events: readonly unknown[] | null | undefined, item: unknown, weekday: number | null,
+  opts: { window?: number; estimator?: Estimator } = {},
+): number | null {
   const { estimator = medianEstimator, ...rest } = opts
   const samples = samplesFor(events, item, weekday, rest)
   return estimator.estimate(samples)

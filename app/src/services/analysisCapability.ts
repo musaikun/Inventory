@@ -5,12 +5,22 @@
 // 揃っていなければ数字を出さず、「過去の棚卸を取り込むと算出できます」と案内する。
 
 import { stockObservations, consumptionIntervals } from './impliedConsumption.js'
+import type { FlowSources } from './impliedConsumption.js'
+import { isRecord } from '../composables/configShape.js'
+
+export interface ItemAvailability {
+  available: boolean; points: number; need: number; hint: string
+  reason?: 'missing_inflow' | 'negative'
+}
+export interface StoreReadiness { ready: boolean; stocktakes: number; hint: string }
 
 /**
  * 品目単位の算出可否。
- * @returns {{ available:boolean, points:number, need:number, hint:string }}
  */
-export function itemConsumptionAvailability(item, { snapshots = [], orders = [], movements = [], orderDays = [] } = {}) {
+export function itemConsumptionAvailability(
+  item: unknown,
+  { snapshots = [], orders = [], movements = [], orderDays = [] }: FlowSources = {},
+): ItemAvailability {
   const points = stockObservations(item, snapshots, orders).length
   if (points < 2) {
     const need = 2 - points
@@ -34,19 +44,19 @@ export function itemConsumptionAvailability(item, { snapshots = [], orders = [],
 }
 
 // 店舗全体の下地判定に使う「観測点のある棚卸日数」。qty のある品目を含む日をカウント。
-function _stocktakeDates(snapshots) {
+function _stocktakeDates(snapshots: readonly unknown[] | null | undefined): number {
   let n = 0
   for (const s of snapshots || []) {
-    if ((s?.items || []).some(i => i && i.qty != null)) n++
+    const items = isRecord(s) ? s.items : null
+    if (Array.isArray(items) && items.some(i => isRecord(i) && i.qty != null)) n++
   }
   return n
 }
 
 /**
  * 店舗全体で消費・発注理論値の算出下地があるか。
- * @returns {{ ready:boolean, stocktakes:number, hint:string }}
  */
-export function storeConsumptionReadiness({ snapshots = [] } = {}) {
+export function storeConsumptionReadiness({ snapshots = [] }: { snapshots?: readonly unknown[] } = {}): StoreReadiness {
   const stocktakes = _stocktakeDates(snapshots)
   const ready = stocktakes >= 2
   const hint = ready
