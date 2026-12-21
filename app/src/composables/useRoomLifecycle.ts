@@ -3,7 +3,7 @@
  * App.vue から移した（TS-001 段階A）。どれも画面と棚卸を片付けるので、通知が古いルーム・古いセッションのものでないかを
  * 世代（セッション・同期の接続）で確かめてから片付ける。失効では片付ける前に下書きと未送信を残す。
  */
-import { ref, onUnmounted } from 'vue'
+import { ref, onUnmounted, type Ref } from 'vue'
 import { useSession } from './useSession.js'
 import { useInventory } from './useInventory.js'
 import { useConfig } from './useConfig.js'
@@ -18,9 +18,34 @@ import { clearAuditQueue } from './useAuditSync.js'
 import { shopCode, noteAuthInvalidated } from './useStore.js'
 import { deviceName } from './useDeviceId.js'
 import { sessionMode } from './sessionScreenState.js'
+import { isRecord } from './configShape.js'
+
+/** 完了要求（useCompletion の _buildCompletionRequest が作る。ok のほかは useSession が読む） */
+export type CompletionRequestLike = { ok: boolean, [k: string]: unknown }
+/** ルームとアカウントの終わりの受け口に App・useSessionFlow から受けるもの */
+export interface RoomLifecycleDeps {
+  currentView: Ref<string>
+  showChat: Ref<boolean>
+  showSync: Ref<boolean>
+  guestReported: Ref<boolean>
+  practiceMode: Readonly<Ref<boolean>>
+  actNoun: Readonly<Ref<string>>
+  continuousMode: Readonly<Ref<boolean>>
+  onForceStop: () => void
+  _goHomeMain: () => void
+  _buildCompletionRequest: () => CompletionRequestLike
+  _flushDebouncedSavesToQueue: (code: string) => void
+  _saveDraft: (sessionId: unknown) => void
+  showToast: (msg: string, duration?: number, type?: string) => void
+}
+/** ゲスト: ホストが完了してルームが閉じた */
+export interface GuestDone { noun: string, name: string, count: number | null }
+type Flags = { hostCompletedLeave: boolean }
+// 進行中のセッションと完了の答えは確かめてから読む（useSession の値）
+const _rec = (v: unknown): Record<string, unknown> => (isRecord(v) ? v : {})
 
 // セッションの終わり（完了・中断）と、まとめ役の新しい棚卸。flags.hostCompletedLeave は退出のトーストを出し分ける印
-function _registerSessionEnded({ showToast, practiceMode, actNoun, _buildCompletionRequest }, flags, guestDone, _closeCompletedByOther) {
+function _registerSessionEnded({ showToast, practiceMode, actNoun, _buildCompletionRequest }: RoomLifecycleDeps, flags: Flags, guestDone: Ref<GuestDone | null>, _closeCompletedByOther: () => void): void {
   const {
     pendingSession, isCompleting: completing, completionBusy, complete: completeSessionD1, captureLifecycle, isLifecycleStale,
   } = useSession()
@@ -57,8 +82,8 @@ function _registerSessionEnded({ showToast, practiceMode, actNoun, _buildComplet
     if (status === 'completed' && sessionId && sessionId === pendingSession.value?.id) {
       const req = _buildCompletionRequest()
       if (req.ok) {
-        const completed = await completeSessionD1(req)
-        if (completed?.stale || isLifecycleStale(origin)) {
+        const completed = _rec(await completeSessionD1(req))
+        if (completed.stale || isLifecycleStale(origin)) {
           console.warn('[App] session_ended: account/session changed while completing; ignoring:', sessionId)
           return
         }
@@ -83,7 +108,7 @@ function _registerSessionEnded({ showToast, practiceMode, actNoun, _buildComplet
       guestDone.value = {
         noun: actNoun.value,
         name: deviceName.value || '',
-        count: sessionMode.value === 'order' ? null : Object.values(inventory).filter(e => e?.localEntry).length,
+        count: sessionMode.value === 'order' ? null : Object.values(inventory).filter(e => e.localEntry).length,
       }
       flags.hostCompletedLeave = true
       leaveRoom()
@@ -101,7 +126,7 @@ function _registerSessionEnded({ showToast, practiceMode, actNoun, _buildComplet
 }
 
 // アカウントの切り替え・失効
-function _registerAccountEnd({ currentView, _flushDebouncedSavesToQueue, _saveDraft, showToast }, flags) {
+function _registerAccountEnd({ currentView, _flushDebouncedSavesToQueue, _saveDraft, showToast }: RoomLifecycleDeps, flags: Flags): void {
   const { pendingSession, clear: clearSession } = useSession()
   const { reset } = useInventory()
   const { isActive: syncActive, leaveRoom } = useSync()
@@ -133,7 +158,7 @@ function _registerAccountEnd({ currentView, _flushDebouncedSavesToQueue, _saveDr
   setAuthInvalidatedHandler(() => {
     const lostShop = noteAuthInvalidated(shopCode.value)
     _flushDebouncedSavesToQueue(lostShop)
-    _saveDraft(pendingSession.value?.id)
+    _saveDraft(_rec(pendingSession.value).id)
     if (syncActive.value) { flags.hostCompletedLeave = true; leaveRoom() }
     clearAuthLocal()
     // pendingSession / 入力値は残す。同じ店舗へ戻れば同じセッションを完了し直せる。
@@ -152,16 +177,16 @@ function _registerAccountEnd({ currentView, _flushDebouncedSavesToQueue, _saveDr
 // （別店舗のゲストデータが画面とメモリに残る。再レビュー6 §1）。
 // 接続世代に紐づけて、新しい接続を張った時点で自動的に失効させる。
 function _selfDissolveMarker() {
-  let token = null
+  let token: ReturnType<typeof captureSyncConnection> | null = null
   return {
-    mark: () => { token = captureSyncConnection() },
-    clear: () => { token = null },
+    mark: (): void => { token = captureSyncConnection() },
+    clear: (): void => { token = null },
     // 消費は1回だけ。**同じ接続で**届いた通知だけを「自分の解散」として扱う。
-    consume: () => { const t = token; token = null; return !!t && !isSyncConnectionStale(t) },
+    consume: (): boolean => { const t = token; token = null; return !!t && !isSyncConnectionStale(t) },
   }
 }
 
-export function useRoomLifecycle(d) {
+export function useRoomLifecycle(d: RoomLifecycleDeps) {
   const {
     currentView, showChat, showSync, guestReported, actNoun, continuousMode, onForceStop, _goHomeMain, showToast,
   } = d
@@ -173,13 +198,12 @@ export function useRoomLifecycle(d) {
   const { mark: _markSelfDissolve, clear: _clearSelfDissolve, consume: _consumeSelfDissolve } = _selfDissolveMarker()
 
   // ゲスト: ホストが完了してルームが閉じた { noun, name, count }
-  /** @type {import('vue').Ref<{ noun: string, name: string, count: number | null } | null>} */
-  const guestDone = ref(null)
+  const guestDone: Ref<GuestDone | null> = ref(null)
 
   // 解散の片付けはトーストを読ませてから行うため 3.5 秒遅らせる。
   // **その間に別セッション開始・アカウント切替が起きうる。** 無条件に実行すると、
   // 旧ルームのタイマーが現在の作業（session・入力・画面）を消す（再レビュー2 §3）。
-  let _dissolvedTimer = null
+  let _dissolvedTimer: ReturnType<typeof setTimeout> | undefined
   setDissolvedCallback(() => {
     showChat.value = false
     showSync.value = false
@@ -193,7 +217,7 @@ export function useRoomLifecycle(d) {
       const connection = captureSyncConnection()
       clearTimeout(_dissolvedTimer)
       _dissolvedTimer = setTimeout(() => {
-        _dissolvedTimer = null
+        _dissolvedTimer = undefined
         if (isLifecycleStale(origin) || isSyncConnectionStale(connection)) {
           console.warn('[App] dissolved cleanup skipped; the session or connection changed while waiting')
           return
@@ -208,7 +232,7 @@ export function useRoomLifecycle(d) {
     }
   })
   // 退出のトーストを出し分ける印（まとめ役の完了・新しい棚卸・失効で退出したときは「退出しました」を出さない）
-  const flags = { hostCompletedLeave: false }
+  const flags: Flags = { hostCompletedLeave: false }
   _registerSessionEnded(d, flags, guestDone, _closeCompletedByOther)
   _registerAccountEnd(d, flags)
 
@@ -229,7 +253,7 @@ export function useRoomLifecycle(d) {
     currentView.value = 'landing'
   })
   // ほかの人が完了したセッションを、この端末で閉じる。完了の記録はサーバーにあり、ホームの履歴で見える
-  function _closeCompletedByOther() {
+  function _closeCompletedByOther(): void {
     const noun = actNoun.value
     flags.hostCompletedLeave = true
     if (syncActive.value) leaveRoom()
@@ -246,7 +270,7 @@ export function useRoomLifecycle(d) {
 
   onUnmounted(() => {
     clearTimeout(_dissolvedTimer)
-    _dissolvedTimer = null
+    _dissolvedTimer = undefined
   })
 
   return { guestDone, _markSelfDissolve, _clearSelfDissolve }
