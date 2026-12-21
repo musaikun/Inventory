@@ -11,7 +11,7 @@ covers:
   - app/src/components/AiConnectPage.vue
   - app/src/components/AiMenuPage.vue
   - worker/src/aiKeyScopes.ts
-reviewed: 2026-12-16
+reviewed: 2026-12-21
 ---
 
 # MCP かんたん接続チェックリスト
