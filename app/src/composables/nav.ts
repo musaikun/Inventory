@@ -19,16 +19,25 @@ import { ref, nextTick } from 'vue'
  * 開き直さないシート・確認は既定の 'layer'。
  */
 
-const _layers = []          // { close, key }
+/** 開いている層（画面・シート・確認）。close は閉じる操作、key は層の名前 */
+export interface NavLayer { close: () => void, key: string }
+/** 履歴に持たせる、その時に開いていた層の名前の並び（ブラウザが持つので中身は unknown） */
+interface NavState { pt: 2, keys: unknown[], root?: boolean }
+
+const _layers: NavLayer[] = []
 export const modalLayerCount = ref(0)
 
 const ROOT = { pt: 2, keys: [], root: true }
-function _cur() {
-  try { const s = history.state; return s?.pt === 2 && Array.isArray(s.keys) ? s : null } catch (_) { return null }
+function _cur(): NavState | null {
+  try {
+    const s: unknown = history.state
+    if (typeof s !== 'object' || s === null || !('pt' in s) || s.pt !== 2 || !('keys' in s) || !Array.isArray(s.keys)) return null
+    return { pt: 2, keys: s.keys, root: 'root' in s && !!s.root }
+  } catch (_) { return null }
 }
-const _keys = () => _layers.map(l => l.key)
-function _prefixOk(a, b, n) { for (let i = 0; i < n; i++) if (a[i] !== b[i]) return false; return true }
-function _write(keys, replace) {
+const _keys = (): string[] => _layers.map(l => l.key)
+function _prefixOk(a: readonly unknown[], b: readonly unknown[], n: number): boolean { for (let i = 0; i < n; i++) if (a[i] !== b[i]) return false; return true }
+function _write(keys: readonly unknown[], replace: boolean): void {
   try {
     const st = { pt: 2, keys }
     if (replace) history.replaceState(st, '')
@@ -38,14 +47,12 @@ function _write(keys, replace) {
 
 /**
  * 層を積む。開いたとき（mount・開くフラグが立ったとき）に呼ぶ。
- * @param {() => void} close 閉じる操作（確認を挟む層は確認を出すだけでよい）
- * @param {{ key?: string }} [opts]
- * @returns {{ layer: object, release: () => void }}
+ * close は閉じる操作（確認を挟む層は確認を出すだけでよい）
  */
-export function pushModalLayer(close, opts = {}) {
+export function pushModalLayer(close: () => void, opts: { key?: string } = {}): { layer: NavLayer, release: () => void } {
   const key = opts.key || 'layer'
   const pre = _keys()
-  const layer = { close, key }
+  const layer: NavLayer = { close, key }
   _layers.push(layer)
   modalLayerCount.value = _layers.length
   const cur = _cur()
@@ -68,7 +75,7 @@ export function pushModalLayer(close, opts = {}) {
 }
 
 /** 層の名前を変える（中で切り替える画面: 履歴のタブ・業務の一覧｜カレンダーなど）。今の履歴にも書く */
-export function setLayerKey(layer, key) {
+export function setLayerKey(layer: NavLayer, key: string): void {
   const i = _layers.indexOf(layer)
   if (i < 0 || layer.key === key) return
   layer.key = key
@@ -79,12 +86,12 @@ export function setLayerKey(layer, key) {
   }
 }
 
-export function isTopModalLayer(layer) {
+export function isTopModalLayer(layer: NavLayer): boolean {
   return _layers[_layers.length - 1] === layer
 }
 
 /** いちばん上の層を閉じたら true（Escape・テスト用） */
-export function consumeModalLayerBack() {
+export function consumeModalLayerBack(): boolean {
   const top = _layers[_layers.length - 1]
   if (!top) return false
   try { top.close() } catch (_) { /* 閉じる処理の失敗で戻るを壊さない */ }
@@ -92,19 +99,19 @@ export function consumeModalLayerBack() {
 }
 
 /** 開いている層の名前の並び（テスト・再読み込みの確かめ用） */
-export function openLayerKeys() { return _keys() }
+export function openLayerKeys(): string[] { return _keys() }
 
 // ── 戻る ────────────────────────────────────────────────────────────────
 let _allowExit = false
-export function allowExit() { _allowExit = true }
+export function allowExit(): void { _allowExit = true }
 
 /**
  * 端末・ブラウザの戻る（popstate）。App が受けて呼ぶ。
- * @param {{ blocked?: () => boolean, onRoot?: () => void }} hooks
+ * hooks:
  *   blocked: 閉じてはいけない画面（取込の途中など）が開いている → 何も閉じず、履歴を戻す
  *   onRoot:  何も開いていないところ（ホーム）でさらに戻った（終了の確認）
  */
-export function handleBack({ blocked, onRoot } = {}) {
+export function handleBack({ blocked, onRoot }: { blocked?: () => boolean, onRoot?: () => void } = {}): void {
   if (_allowExit) return
   const open = _keys()
   if (blocked?.()) { _write(open, false); return }
@@ -134,35 +141,37 @@ export function handleBack({ blocked, onRoot } = {}) {
  * 起動時: 今の履歴が無ければ root にする。タップがあれば root の上に受け皿を1つ足す
  * （ホームで戻ったときに終了の確認を出すため。操作の中で足すので読み飛ばされない）。
  */
-export function initNavHistory() {
+export function initNavHistory(): void {
   if (!_cur()) { try { history.replaceState(ROOT, '') } catch (_) {} }
 }
 /** 今いるのが root（いちばん下の履歴）なら、受け皿を1つ足す。タップ・キーの中で呼ぶ／ホームで戻ったあとに呼ぶ */
-export function armRootGuard() {
+export function armRootGuard(): void {
   const cur = _cur()
   if (_allowExit || (cur && !cur.root)) return
   _write(_keys(), false)
 }
-export function isAtRoot() { const c = _cur(); return !c || !!c.root }
+export function isAtRoot(): boolean { const c = _cur(); return !c || !!c.root }
 
 // ── 再読み込みで開き直す ─────────────────────────────────────────────────
-const _restorers = new Map()   // 名前 → (引数) => void
+type Restorer = (arg: string) => void
+const _restorers = new Map<string, Restorer>()   // 名前 → (引数) => void
 /** 名前の層を開く手段を登録する（画面を開く部品が setup で呼ぶ）。解除関数を返す */
-export function registerRestorer(name, fn) {
+export function registerRestorer(name: string, fn: Restorer): () => void {
   _restorers.set(name, fn)
   return () => { if (_restorers.get(name) === fn) _restorers.delete(name) }
 }
-let _restoring = null
+let _restoring: Promise<void> | null = null
 /**
  * 今の履歴の並びのとおりに層を開き直す。開けないもの（シート・確認）に来たらそこで止める。
  * 何度呼んでもよい（もう開いている層は飛ばす）。
  */
-export function restoreLayers() {
+export function restoreLayers(): Promise<void> {
   if (_restoring) return _restoring
   _restoring = (async () => {
     const want = _cur()?.keys ?? []
     for (let i = 0; i < want.length; i++) {
       const k = want[i]
+      if (typeof k !== 'string') break   // 名前でないものは開き直せない
       if (_layers[i]?.key === k) continue
       if (_layers.length !== i) break
       const at = k.indexOf(':')
@@ -179,4 +188,4 @@ export function restoreLayers() {
 }
 
 /** テスト用: 状態を初めに戻す */
-export function _resetNav() { _layers.length = 0; modalLayerCount.value = 0; _allowExit = false; _restorers.clear() }
+export function _resetNav(): void { _layers.length = 0; modalLayerCount.value = 0; _allowExit = false; _restorers.clear() }
