@@ -1,26 +1,33 @@
-<script setup>
+<script setup lang="ts">
 // 完了した棚卸の変更履歴（新しい順）。詳細画面と共有の閲覧画面で同じものを出す。
 import { toEpochMs } from '../services/participantStats.js'
 import { auditActionLabel, auditActionClass } from '../utils/auditAction.js'
+import { isRecord } from '../composables/configShape.js'
+import { computed } from 'vue'
 
-defineProps({
-  entries: { type: Array, default: () => [] },   // 新しい順に並べたもの（snapshotAuditLog）
-})
+const props = withDefaults(defineProps<{
+  entries?: unknown[]   // 新しい順に並べたもの（snapshotAuditLog）
+}>(), { entries: () => [] })
+// 記録の1行は端末から来た値。操作の名前だけ文字にそろえ、ほかはそのまま出す
+const rows = computed(() => props.entries.map((e): Record<string, unknown> & { action: string } => {
+  const r: Record<string, unknown> = isRecord(e) ? e : {}
+  return { ...r, action: typeof r.action === 'string' ? r.action : '' }
+}))
 
 // server を経由すると数値の時刻が文字列で返ることがあり、そのまま Date に渡すと
 // Invalid Date になる。toEpochMs で数値へ揃えてから整形する。
-function fmtTime(ts) {
+function fmtTime(ts: unknown) {
   const ms = toEpochMs(ts)
   if (ms == null) return ''
   return new Date(ms).toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' })
 }
 
-const isFlag = (action) => action === 'flag_recount' || action === 'unflag_recount'
+const isFlag = (action: string) => action === 'flag_recount' || action === 'unflag_recount'
 </script>
 
 <template>
-  <div v-if="!entries.length" class="empty-msg">変更履歴がありません</div>
-  <div v-for="entry in entries" :key="entry.id" class="log-entry">
+  <div v-if="!rows.length" class="empty-msg">変更履歴がありません</div>
+  <div v-for="entry in rows" :key="String(entry.id)" class="log-entry">
     <div class="log-left">
       <span class="log-time">{{ fmtTime(entry.timestamp) }}</span>
       <span class="log-person">{{ entry.enteredBy || '—' }}</span>
