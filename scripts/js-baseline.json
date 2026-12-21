@@ -82,7 +82,6 @@
   "app/src/components/TaskNews.vue",
   "app/src/components/TaskRow.vue",
   "app/src/components/TaskSteps.vue",
-  "app/src/components/TimeGrid.vue",
   "app/src/components/UpgradeModal.vue",
   "app/src/components/VoiceButton.vue",
   "app/src/components/WeatherAsk.vue",

@@ -1,4 +1,4 @@
-<script setup>
+<script setup lang="ts">
 /**
  * 時刻を押して選ぶ（User決定 2026-11-07: 端末の時計の画面を重ねない）。
  * 時（0〜23）と分（5分ごと）のボタン。時を押すと分はそのまま（無ければ 00）、分を押すと @done。
@@ -16,9 +16,9 @@ const HOURS = Array.from({ length: 24 }, (_, i) => String(i).padStart(2, '0'))
 const MINS = Array.from({ length: 12 }, (_, i) => String(i * 5).padStart(2, '0'))
 const hh = computed(() => props.modelValue.slice(0, 2))
 const mm = computed(() => props.modelValue.slice(3, 5))
-function pickHour(h) { emit('update:modelValue', `${h}:${mm.value || '00'}`) }
-function pickMin(m) { const v = `${hh.value || '09'}:${m}`; emit('update:modelValue', v); emit('done', v) }
-const dim = h => !!props.min && h < props.min.slice(0, 2)
+function pickHour(h: string) { emit('update:modelValue', `${h}:${mm.value || '00'}`) }
+function pickMin(m: string) { const v = `${hh.value || '09'}:${m}`; emit('update:modelValue', v); emit('done', v) }
+const dim = (h: string): boolean => !!props.min && h < props.min.slice(0, 2)
 </script>
 
 <template>
