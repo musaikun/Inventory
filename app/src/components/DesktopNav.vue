@@ -1,4 +1,4 @@
-<script setup>
+<script setup lang="ts">
 import AppWordmark from './AppWordmark.vue'
 import LineIcon from './LineIcon.vue'
 import { computed } from 'vue'
