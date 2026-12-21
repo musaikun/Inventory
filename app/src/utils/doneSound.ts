@@ -5,7 +5,9 @@
  *  - click: 高いところだけのノイズを一瞬（「カチッ」）
  *  - tick : click を少し低く柔らかく（「コツッ」）
  */
-function _noise(ctx, dur) {
+export type DoneSoundKind = 'pop' | 'click' | 'tick'
+
+function _noise(ctx: BaseAudioContext, dur: number): AudioBufferSourceNode {
   const n = Math.max(1, Math.floor(ctx.sampleRate * dur))
   const buf = ctx.createBuffer(1, n, ctx.sampleRate)
   const d = buf.getChannelData(0)
@@ -14,7 +16,7 @@ function _noise(ctx, dur) {
   return s
 }
 
-function _env(ctx, t, peak, decay) {
+function _env(ctx: BaseAudioContext, t: number, peak: number, decay: number): GainNode {
   const g = ctx.createGain()
   g.gain.setValueAtTime(0.0001, t)
   g.gain.exponentialRampToValueAtTime(peak, t + 0.002)
@@ -22,7 +24,7 @@ function _env(ctx, t, peak, decay) {
   return g
 }
 
-function _click(ctx, t, { freq = 3800, q = 1.2, peak = 0.9, decay = 0.022 } = {}) {
+function _click(ctx: BaseAudioContext, t: number, { freq = 3800, q = 1.2, peak = 0.9, decay = 0.022 }: { freq?: number; q?: number; peak?: number; decay?: number } = {}): void {
   const s = _noise(ctx, decay + 0.01)
   const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = freq; f.Q.value = q
   const g = _env(ctx, t, peak, decay)
@@ -30,7 +32,7 @@ function _click(ctx, t, { freq = 3800, q = 1.2, peak = 0.9, decay = 0.022 } = {}
   s.start(t); s.stop(t + decay + 0.01)
 }
 
-function _pop(ctx, t, { from = 1500, to = 260, peak = 0.55 } = {}) {
+function _pop(ctx: BaseAudioContext, t: number, { from = 1500, to = 260, peak = 0.55 }: { from?: number; to?: number; peak?: number } = {}): void {
   // 「しゅ」: 高めのノイズをごく短く
   const s = _noise(ctx, 0.04)
   const hf = ctx.createBiquadFilter(); hf.type = 'highpass'; hf.frequency.value = 2400
@@ -47,7 +49,7 @@ function _pop(ctx, t, { from = 1500, to = 260, peak = 0.55 } = {}) {
   o.start(tp); o.stop(tp + 0.08)
 }
 
-export function scheduleDoneSound(ctx, t, { kind = 'click' } = {}) {
+export function scheduleDoneSound(ctx: BaseAudioContext, t: number, { kind = 'click' }: { kind?: DoneSoundKind | string } = {}): void {
   if (kind === 'pop') _pop(ctx, t)
   else if (kind === 'tick') _click(ctx, t, { freq: 1900, q: 2.5, decay: 0.03, peak: 1.8 })
   else _click(ctx, t)
