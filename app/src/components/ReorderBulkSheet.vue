@@ -1,4 +1,4 @@
-<script setup>
+<script setup lang="ts">
 /**
  * 発注点をまとめて入れる（品目・在庫の発注点のモード・User決定 2026-12-03）。
  * 分類（または今の絞り込みで見えている品目すべて）を選び、「同じ数」か「使う量の◯日分」を入れる。
@@ -8,17 +8,17 @@ import { ref, computed } from 'vue'
 import { useEscapeKey } from '../composables/useEscapeKey.js'
 import { bulkReorderPlan } from '../services/reorderBulk.js'
 
-const props = defineProps({
-  groups:  { type: Array, required: true },   // [{ key, label, items: string[] }]（先頭が既定）
-  current: { type: Object, default: () => ({}) },
-  dailyOf: { type: Function, default: () => null },
-  unitOf:  { type: Function, default: () => '' },
-})
+const props = withDefaults(defineProps<{
+  groups:   { key: string, label: string, items: string[] }[]   // 先頭が既定
+  current?: Record<string, number | null | undefined>
+  dailyOf?: (item: string) => number | null
+  unitOf?:  (item: string) => string
+}>(), { current: () => ({}), dailyOf: () => null, unitOf: () => '' })
 const emit = defineEmits(['apply', 'close'])
 useEscapeKey(() => emit('close'))
 
 const groupKey = ref(props.groups[0]?.key ?? '')
-const how = ref('same')
+const how = ref<'same' | 'days'>('same')
 const value = ref('')
 const days = ref(3)
 const onlyUnset = ref(true)
@@ -29,7 +29,7 @@ const plan = computed(() => bulkReorderPlan(group.value?.items ?? [], {
 }))
 const changes = computed(() => plan.value.filter(r => r.to != null))
 const unsetCount = computed(() => (group.value?.items ?? []).filter(i => props.current[i] == null).length)
-const WHY = { set: 'のまま', same: 'のまま', noUse: '使う量が分からない', noValue: '' }
+const WHY: Readonly<Record<string, string | undefined>> = { set: 'のまま', same: 'のまま', noUse: '使う量が分からない', noValue: '' }
 function apply() { if (changes.value.length) emit('apply', changes.value.map(r => ({ item: r.item, value: r.to }))) }
 </script>
 
@@ -57,7 +57,7 @@ function apply() { if (changes.value.length) emit('apply', changes.value.map(r =
         <div v-for="r in plan" :key="r.item" :class="{ keep: r.to == null }">
           <span>{{ r.item }}</span>
           <span v-if="r.to != null">{{ r.from ?? '—' }} → {{ r.to }}{{ unitOf(r.item) }}</span>
-          <span v-else>{{ r.from ?? '—' }} {{ WHY[r.why] }}</span>
+          <span v-else>{{ r.from ?? '—' }} {{ WHY[r.why ?? ''] }}</span>
         </div>
       </div>
       <div class="rb-act">
