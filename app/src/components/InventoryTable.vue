@@ -564,12 +564,4 @@ const swipeLabel = computed(() => {
   text-align: right;
 }
 .th-qty-order { width: 130px; }
-.order-qty {
-  display: inline-flex;
-  flex-direction: column;
-  align-items: flex-end;
-  line-height: 1.2;
-  min-width: 34px;
-  flex-shrink: 0;
-}
 </style>
