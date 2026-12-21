@@ -10,31 +10,43 @@
  * - 済み＝全部の項目が ✓ か「今日はなし」（「今日はなし」も済みに数える・User決定 2026-10-19）
  */
 import { localDateKey } from '../utils/localDate.js'
+import { isRecord } from '../composables/configShape'
 
 /** 表の項目 */
 export interface ChecklistItem { id: string, text?: string }
-/** ルーティンの表（useChecklists が端末とサーバーから読んだもの。使う項目だけ） */
+/** ルーティンの表（useChecklists が端末とサーバーから読んだもの。使う項目だけ。ほかの項目はそのまま持つ） */
 export interface Checklist {
-  id: string, name: string, items?: ChecklistItem[] | null, deletedAt?: unknown, paused?: unknown,
+  id: string, name?: string, items?: unknown, deletedAt?: unknown, paused?: unknown,
   startDate?: string | null, repeat?: string | null, repeatDays?: string | number | null, dueTimes?: unknown,
 }
 /** 1項目の印（done ✓ / skip 今日はなし） */
 export interface Mark { s?: string, at?: string | null, by?: string | null }
-/** ある回の記録（その回の項目の写しと印） */
-export interface Run { items?: ChecklistItem[] | null, marks?: Record<string, Mark | null | undefined> | null }
-/** 記録（runKey → 回の記録） */
-export type Runs = Record<string, Run | null | undefined>
 export type RunStatus = 'done' | 'partial' | 'none' | 'open'
+
+const _optStr = (v: unknown): boolean => v == null || typeof v === 'string'
+/** 表の形か（id が文字で、使う項目が読める形）。元の表をそのまま使う（写さない） */
+export function isChecklist(v: unknown): v is Checklist {
+  return isRecord(v) && typeof v.id === 'string' && _optStr(v.name) && _optStr(v.startDate) && _optStr(v.repeat)
+    && (v.repeatDays == null || typeof v.repeatDays === 'string' || typeof v.repeatDays === 'number')
+}
+const _isItem = (x: unknown): x is ChecklistItem => isRecord(x) && typeof x.id === 'string' && (x.text === undefined || typeof x.text === 'string')
+const _items = (v: unknown): ChecklistItem[] => (Array.isArray(v) ? v.filter(_isItem) : [])
+const _mark = (v: unknown): Mark => (isRecord(v) ? { s: typeof v.s === 'string' ? v.s : undefined, at: typeof v.at === 'string' ? v.at : null, by: typeof v.by === 'string' ? v.by : null } : {})
+/** 記録（runKey → 回の記録）から1回分。無ければ null */
+function _run(runs: unknown, key: string): Record<string, unknown> | null {
+  const r = isRecord(runs) ? runs[key] : null
+  return isRecord(r) ? r : null
+}
 
 const _d = (date: string): Date => new Date(date + 'T00:00:00')
 /** 項目なしのルーティンの印に使う項目 id（サーバーと同じ） */
 export const WHOLE = '_'
 /** 項目なし（押せば済む1件）か */
-export const isSimple = (cl: Pick<Checklist, 'items'> | null | undefined): boolean => !(cl?.items?.length)
+export const isSimple = (cl: unknown): boolean => !(isRecord(cl) && Array.isArray(cl.items) && cl.items.length)
 
 /** 予定の上でその日に出すか（記録の有無は見ない） */
-export function scheduledOn(cl: Checklist | null | undefined, date: string): boolean {
-  if (!cl || cl.deletedAt || cl.paused || !cl.startDate || date < cl.startDate) return false
+export function scheduledOn(cl: unknown, date: string): boolean {
+  if (!isChecklist(cl) || cl.deletedAt || cl.paused || !cl.startDate || date < cl.startDate) return false
   if (cl.repeat === 'daily') return true
   if (cl.repeat === 'weekly') {
     const days = String(cl.repeatDays ?? '').split(',').filter(Boolean).map(Number)
@@ -50,26 +62,27 @@ export function scheduledOn(cl: Checklist | null | undefined, date: string): boo
 }
 
 /** 1日の回（時刻の順）。時刻なしは [''] */
-export function slotsOf(cl: Pick<Checklist, 'dueTimes'> | null | undefined): string[] {
-  const t = Array.isArray(cl?.dueTimes) ? cl.dueTimes.filter((x): x is string => typeof x === 'string' && !!x) : []
+export function slotsOf(cl: unknown): string[] {
+  const t = isRecord(cl) && Array.isArray(cl.dueTimes) ? cl.dueTimes.filter((x): x is string => typeof x === 'string' && !!x) : []
   return t.length ? [...t].sort() : ['']
 }
 
-export const runKey = (id: string, date: string, slot = ''): string => `${id}|${date}|${slot}`
+export const runKey = (id: unknown, date: unknown, slot: unknown = ''): string => `${String(id)}|${String(date)}|${String(slot)}`
 
-function _slotRun(cl: Checklist, run: Run | null, date: string, slot: string) {
-  const own = run?.items?.length ? run.items : (cl.items ?? [])
+function _slotRun<C extends Checklist>(cl: C, run: Record<string, unknown> | null, date: string, slot: string) {
+  const runItems = _items(run?.items)
+  const own = runItems.length ? runItems : _items(cl.items)
   const items: ChecklistItem[] = own.length ? own : [{ id: WHOLE, text: cl.name }]
-  const marks: Record<string, Mark | null | undefined> = run?.marks ?? {}
+  const marks: Record<string, unknown> = isRecord(run?.marks) ? run.marks : {}
   let done = 0, skip = 0
   for (const it of items) {
-    const m = marks[it.id]
-    if (m?.s === 'done') done++
-    else if (m?.s === 'skip') skip++
+    const m = _mark(marks[it.id])
+    if (m.s === 'done') done++
+    else if (m.s === 'skip') skip++
   }
   const total = items.length
   const filled = done + skip
-  const ats = Object.values(marks).map(m => m?.at).filter((x): x is string => !!x).sort()
+  const ats = Object.values(marks).map(m => _mark(m).at).filter((x): x is string => !!x).sort()
   return {
     cl, date, slot, items, marks, done, skip, total, filled,
     complete: total > 0 && filled >= total,
@@ -77,27 +90,24 @@ function _slotRun(cl: Checklist, run: Run | null, date: string, slot: string) {
     lastAt: ats[ats.length - 1] ?? null,
   }
 }
+/** ある回の進み具合 */
+export type SlotRun = ReturnType<typeof _slotRun<Checklist>>
 
 /** ある表のある日の、ある回。出さない日・回なら null */
-export function dayRun(cl: Checklist, runs: Runs | null | undefined, date: string, slot = '') {
-  const run = runs?.[runKey(cl.id, date, slot)] ?? null
+export function dayRun(cl: unknown, runs: unknown, date: string, slot = ''): SlotRun | null {
+  if (!isChecklist(cl)) return null
+  const run = _run(runs, runKey(cl.id, date, slot))
   if (!run && !(scheduledOn(cl, date) && slotsOf(cl).includes(slot))) return null
   return _slotRun(cl, run, date, slot)
 }
 
-/**
- * ある表のある日（全部の回）。出さない日なら null
- * 今の時刻の回に加えて、時刻を変える前に✓を付けた回も記録から出す
- */
-/** ある回の進み具合 */
-export type SlotRun = ReturnType<typeof _slotRun>
-export function dayChecklist(cl: Checklist, runs: Runs | null | undefined, date: string) {
+function _day<C extends Checklist>(cl: C, runs: unknown, date: string) {
   const prefix = `${cl.id}|${date}|`
-  const fromRuns = Object.keys(runs ?? {}).filter(k => k.startsWith(prefix)).map(k => k.slice(prefix.length))
+  const fromRuns = Object.keys(isRecord(runs) ? runs : {}).filter(k => k.startsWith(prefix)).map(k => k.slice(prefix.length))
   const planned = scheduledOn(cl, date) ? slotsOf(cl) : []
   const keys = [...new Set([...planned, ...fromRuns])].sort()
   if (!keys.length) return null
-  const slots = keys.map(s => _slotRun(cl, runs?.[runKey(cl.id, date, s)] ?? null, date, s))
+  const slots = keys.map(s => _slotRun(cl, _run(runs, runKey(cl.id, date, s)), date, s))
   const doneSlots = slots.filter(s => s.complete).length
   return {
     cl, date, slots,
@@ -109,20 +119,27 @@ export function dayChecklist(cl: Checklist, runs: Runs | null | undefined, date:
     total: slots.reduce((n, s) => n + s.total, 0),
   }
 }
+export type DayChecklist = NonNullable<ReturnType<typeof _day<Checklist>>>
+/**
+ * ある表のある日（全部の回）。出さない日なら null
+ * 今の時刻の回に加えて、時刻を変える前に✓を付けた回も記録から出す
+ */
+export function dayChecklist(cl: unknown, runs: unknown, date: string): DayChecklist | null {
+  return isChecklist(cl) ? _day(cl, runs, date) : null
+}
 
 /** その日に出す表（最初の回の時刻の順。時刻なしは後ろ） */
-export type DayChecklist = NonNullable<ReturnType<typeof dayChecklist>>
-export function checklistsOn(lists: readonly Checklist[] | null | undefined, runs: Runs | null | undefined, date: string): DayChecklist[] {
+export function checklistsOn(lists: readonly unknown[] | null | undefined, runs: unknown, date: string): DayChecklist[] {
   const first = (r: DayChecklist): string => r.slots[0]?.slot || '99'
   return (lists ?? []).map(cl => dayChecklist(cl, runs, date)).filter((r): r is DayChecklist => !!r)
-    .sort((a, b) => first(a).localeCompare(first(b)) || a.cl.name.localeCompare(b.cl.name))
+    .sort((a, b) => first(a).localeCompare(first(b)) || (a.cl.name ?? '').localeCompare(b.cl.name ?? ''))
 }
 
 /**
  * 記録（新しい日から）。今日から days 日さかのぼって、出す日ごとに1行
  * status: 'done'（済み）/ 'partial'（未完了）/ 'none'（手つかず）/ 'open'（今日でまだ途中）
  */
-export function checklistHistory(cl: Checklist, runs: Runs | null | undefined, { today = localDateKey(), days = 60 }: { today?: string, days?: number } = {}) {
+export function checklistHistory(cl: unknown, runs: unknown, { today = localDateKey(), days = 60 }: { today?: string, days?: number } = {}) {
   const out: (DayChecklist & { status: RunStatus, from: string | null, to: string | null, names: string[] })[] = []
   const d = _d(today)
   for (let i = 0; i < days; i++) {
@@ -131,8 +148,8 @@ export function checklistHistory(cl: Checklist, runs: Runs | null | undefined, {
     if (r) {
       const status: RunStatus = r.complete ? 'done' : date === today ? 'open' : r.started ? 'partial' : 'none'
       const marks = r.slots.flatMap(s => Object.values(s.marks))
-      const ats = marks.map(m => m?.at).filter((x): x is string => !!x).sort()
-      const names = [...new Set(marks.map(m => m?.by).filter((x): x is string => !!x))]
+      const ats = marks.map(m => _mark(m).at).filter((x): x is string => !!x).sort()
+      const names = [...new Set(marks.map(m => _mark(m).by).filter((x): x is string => !!x))]
       out.push({ ...r, status, from: ats[0] ?? null, to: ats[ats.length - 1] ?? null, names })
     }
     d.setDate(d.getDate() - 1)
@@ -145,7 +162,7 @@ export function checklistHistory(cl: Checklist, runs: Runs | null | undefined, {
  * 今日から maxDays 日さかのぼり、新しい回から n 回を古い順で返す。
  * status: 'done'（済み・「今日はなし」も含む）/ 'partial'（途中まで）/ 'none'（手つかず）/ 'open'（今日でまだ済んでいない）
  */
-export function routineCells(cl: Checklist, runs: Runs | null | undefined, { today = localDateKey(), n = 14, maxDays = 400 }: { today?: string, n?: number, maxDays?: number } = {}) {
+export function routineCells(cl: unknown, runs: unknown, { today = localDateKey(), n = 14, maxDays = 400 }: { today?: string, n?: number, maxDays?: number } = {}) {
   const out: { date: string, slot: string, status: RunStatus }[] = []
   const d = _d(today)
   for (let i = 0; i < maxDays && out.length < n; i++) {
@@ -165,7 +182,8 @@ export function routineCells(cl: Checklist, runs: Runs | null | undefined, { tod
 
 const WEEK = ['日', '月', '火', '水', '木', '金', '土']
 /** 繰り返しの一言（一覧に出す） */
-export function repeatLabel(cl: Checklist): string {
+export function repeatLabel(c: unknown): string {
+  const cl = isChecklist(c) ? c : { id: '' }
   if (cl.repeat === 'daily') return '毎日'
   if (cl.repeat === 'weekly') return String(cl.repeatDays ?? '').split(',').filter(Boolean).map(n => WEEK[Number(n)]).join('・')
   if (cl.repeat === 'monthly') return `毎月${monthDaysLabel(cl.repeatDays)}`
@@ -177,12 +195,12 @@ export function monthDaysLabel(v: unknown): string {
   return String(v ?? '').split(',').filter(Boolean).map(x => (x === 'L' ? '月末' : `${x}日`)).join('・')
 }
 /** 繰り返しの種類（一覧の分け方・札の色） */
-export const repeatKind = (cl: Pick<Checklist, 'repeat'> | null | undefined): string => (cl?.repeat && ['daily', 'weekly', 'monthly'].includes(cl.repeat) ? cl.repeat : 'none')
+export const repeatKind = (cl: unknown): string => (isRecord(cl) && typeof cl.repeat === 'string' && ['daily', 'weekly', 'monthly'].includes(cl.repeat) ? cl.repeat : 'none')
 
 /** 「毎日 10:00・15:00・21:00」 */
-export function whenLabel(cl: Checklist): string {
+export function whenLabel(cl: unknown): string {
   const t = slotsOf(cl).filter(Boolean)
-  return `${cl?.repeat === 'weekly' ? '毎週 ' : ''}${repeatLabel(cl)}${t.length ? ` ${t.join('・')}` : ''}`
+  return `${isRecord(cl) && cl.repeat === 'weekly' ? '毎週 ' : ''}${repeatLabel(cl)}${t.length ? ` ${t.join('・')}` : ''}`
 }
 
 /**
@@ -191,7 +209,7 @@ export function whenLabel(cl: Checklist): string {
  * 't' 今日でまだ / 'f' 先の日（予定あり）/ 'o' 予定なし
  */
 export type DayStatus = 'y' | 'p' | 'n' | 't' | 'f' | 'o'
-export function dayStatus(cl: Checklist, runs: Runs | null | undefined, date: string, today = localDateKey()): DayStatus {
+export function dayStatus(cl: unknown, runs: unknown, date: string, today = localDateKey()): DayStatus {
   const r = dayChecklist(cl, runs, date)
   if (!r) return 'o'
   if (r.complete) return 'y'
@@ -201,7 +219,7 @@ export function dayStatus(cl: Checklist, runs: Runs | null | undefined, date: st
 }
 
 /** 期間の数え（今日と先の日は数えない）: やった・途中・抜け・やった率（予定の日がなければ null） */
-export function statusStats(cl: Checklist, runs: Runs | null | undefined, dates: readonly string[], today = localDateKey()) {
+export function statusStats(cl: unknown, runs: unknown, dates: readonly string[], today = localDateKey()) {
   const c = { y: 0, p: 0, n: 0 }
   for (const d of dates) { const s = dayStatus(cl, runs, d, today); if ((s === 'y' || s === 'p' || s === 'n') && d < today) c[s]++ }
   const total = c.y + c.p + c.n

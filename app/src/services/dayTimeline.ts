@@ -8,6 +8,7 @@
 import { stockTimeLabel, fmtHm, fmtDuration } from './journalRecords.js'
 import { isSimple, type DayChecklist, type SlotRun } from './checklistSchedule.js'
 import { localDateKey } from '../utils/localDate.js'
+import { isRecord } from '../composables/configShape'
 
 /** やること・イベント（useTasks の1件。使う項目だけ） */
 export interface TlTask {
@@ -64,7 +65,7 @@ export function buildDayTimeline({ date, today, tasks = [], late = [], carry = [
   for (const r of lists) {
     const many = r.slots.length > 1
     r.slots.forEach((s, i) => {
-      const by = Object.values(s.marks).map(m => m?.by).filter(Boolean)[0] || ''
+      const by = Object.values(s.marks).map(m => (isRecord(m) && typeof m.by === 'string' ? m.by : '')).filter(Boolean)[0] || ''
       const count = isSimple(r.cl) ? '' : `${s.filled}/${s.total}`
       const sub = s.complete ? [by && `${by} ${s.lastAt ? _hm(s.lastAt) : ''}`.trim(), count].filter(Boolean).join(' ・ ') : count
       const state = s.complete ? 'done' : past ? 'missed' : future ? 'plan' : 'todo'
