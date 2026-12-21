@@ -15,31 +15,52 @@
 
 import { findLine } from '../utils/lineIndex.js'
 import { utcDateKey } from '../../../shared/dateKey.js'
+import { isRecord } from '../composables/configShape.js'
 
-function _ymd(s) { return (s || '').slice(0, 10) }
-function _countedDay(it) {
-  const ms = Number(it?.at)
-  if (it?.at == null || !Number.isFinite(ms) || ms <= 0) return ''
+/** 記録（棚卸・発注・入出庫）は外から来るので、配列の中身は unknown で受けて絞る */
+export interface FlowSources {
+  snapshots?: readonly unknown[]
+  orders?: readonly unknown[]
+  movements?: readonly unknown[]
+  orderDays?: readonly unknown[]
+}
+export interface StockObservation { date: string; qty: number; src: 'stocktake' | 'order' }
+export interface ConsumptionInterval {
+  fromDate: string; toDate: string; days: number
+  fromQty: number; toQty: number; inflow: number; outflow: number
+  consumed: number; perDay: number | null
+  flagged: boolean; flagReason: 'negative' | 'missing_inflow' | null
+}
+
+const _rec = (v: unknown): Record<string, unknown> => (isRecord(v) ? v : {})
+const _list = (v: unknown): unknown[] | null => (Array.isArray(v) ? v : null)
+
+function _ymd(s: unknown): string { return typeof s === 'string' ? s.slice(0, 10) : '' }
+function _countedDay(line: unknown): string {
+  const it = _rec(line)
+  const ms = Number(it.at)
+  if (it.at == null || !Number.isFinite(ms) || ms <= 0) return ''
   const t = new Date(ms)
   return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`
 }
 
 /**
  * 品目の在庫観測点を日付昇順で返す。
- * @param {Array} snapshots useHistory.getSnapshots() 形式 [{ date, items:[{item,qty}] }]
- * @param {Array} orders    useOrders.getOrders() 形式 [{ date, lines:[{item,stock}] }]
- * @returns {Array} [{ date:'YYYY-MM-DD', qty:number, src:'stocktake'|'order' }]
+ * snapshots は useHistory.getSnapshots() 形式 [{ date, items:[{item,qty}] }]、
+ * orders は useOrders.getOrders() 形式 [{ date, lines:[{item,stock}] }]
  */
-export function stockObservations(item, snapshots = [], orders = []) {
-  const obs = []
-  for (const s of snapshots) {
-    const it = findLine(s?.items, item, i => i.qty != null)
+export function stockObservations(item: unknown, snapshots: readonly unknown[] = [], orders: readonly unknown[] = []): StockObservation[] {
+  const obs: StockObservation[] = []
+  for (const snap of snapshots) {
+    const s = _rec(snap)
+    const it = findLine(_list(s.items), item, i => _rec(i).qty != null)
     // 日をまたいだ棚卸は、品目ごとに数えた日で区切る（行の at・ms。無ければ棚卸日・User決定 2026-11-05）
-    if (it) obs.push({ date: _countedDay(it) || _ymd(s.date), qty: Number(it.qty), src: 'stocktake' })
+    if (it) obs.push({ date: _countedDay(it) || _ymd(s.date), qty: Number(_rec(it).qty), src: 'stocktake' })
   }
-  for (const o of orders) {
-    const line = findLine(o?.lines, item, l => l.stock != null && l.stock !== '')
-    if (line) obs.push({ date: _ymd(o.date), qty: Number(line.stock), src: 'order' })
+  for (const ord of orders) {
+    const o = _rec(ord)
+    const line = findLine(_list(o.lines), item, l => _rec(l).stock != null && _rec(l).stock !== '')
+    if (line) obs.push({ date: _ymd(o.date), qty: Number(_rec(line).stock), src: 'order' })
   }
   return obs
     .filter(o => o.date && Number.isFinite(o.qty))
@@ -47,23 +68,24 @@ export function stockObservations(item, snapshots = [], orders = []) {
 }
 
 // 品目の入庫 or 出庫を日付キー→数量合計に集計
-function _flowByDate(item, movements, type) {
-  const map = {}
-  for (const mv of movements || []) {
-    if (mv?.type !== type) continue
-    const line = findLine(mv.lines, item)
+function _flowByDate(item: unknown, movements: readonly unknown[] | null | undefined, type: 'in' | 'out'): Record<string, number> {
+  const map: Record<string, number> = {}
+  for (const m of movements || []) {
+    const mv = _rec(m)
+    if (mv.type !== type) continue
+    const line = findLine(_list(mv.lines), item)
     if (!line) continue
     const k = _ymd(mv.date)
-    const q = Number(line.qty)
+    const q = Number(_rec(line).qty)
     if (k && Number.isFinite(q)) map[k] = (map[k] || 0) + q
   }
   return map
 }
 
 // (afterDate, throughDate] の合計（観測点をまたぐフローは後の観測日側の区間に含める）
-function _sumBetween(map, afterDate, throughDate) {
+function _sumBetween(map: Record<string, number>, afterDate: string, throughDate: string): number {
   let t = 0
-  for (const k in map) if (k > afterDate && k <= throughDate) t += map[k]
+  for (const [k, v] of Object.entries(map)) if (k > afterDate && k <= throughDate) t += v
   return t
 }
 
@@ -71,11 +93,14 @@ function _sumBetween(map, afterDate, throughDate) {
 // 判定材料は2つ。どちらか一方でも当てはまれば「発注があったはず」とみなす。
 //   ・発注レコードがその区間にある（スケジュール未設定の店舗でも効く）
 //   ・発注スケジュールの曜日がその区間に含まれる（アプリ外で発注していても効く）
-function _orderExpectedBetween(afterDate, throughDate, { orders = [], orderDays = [] } = {}) {
+function _orderExpectedBetween(
+  afterDate: string, throughDate: string,
+  { orders = [], orderDays = [] }: { orders?: readonly unknown[]; orderDays?: readonly unknown[] | null } = {},
+): boolean {
   // 両端は含めない。開始日の発注は前の区間のもの、終端日の発注は納品が次の区間に来るため、
   // どちらもこの区間の在庫差には効かない（含めると誤検出になる）。
   for (const o of orders) {
-    const d = _ymd(o?.date)
+    const d = _ymd(_rec(o).date)
     if (d && d > afterDate && d < throughDate) return true
   }
   const days = [...new Set((orderDays || []).map(Number))].filter(n => n >= 0 && n <= 6)
@@ -92,27 +117,30 @@ function _orderExpectedBetween(afterDate, throughDate, { orders = [], orderDays 
   return false
 }
 
-function _daysBetween(d1, d2) {
+function _daysBetween(d1: string, d2: string): number {
   const a = new Date(d1 + 'T00:00:00Z').getTime()
   const b = new Date(d2 + 'T00:00:00Z').getTime()
   const days = Math.round((b - a) / 86400000)
   return days > 0 ? days : 0
 }
 
-function _round(v) { return Math.round(v * 1000) / 1000 }
+function _round(v: number): number { return Math.round(v * 1000) / 1000 }
 
 /**
  * 連続する在庫観測の間で消費を逆算した区間の配列を返す（古い順）。
- * @returns {Array} [{ fromDate, toDate, days, fromQty, toQty, inflow, outflow, consumed, perDay, flagged }]
  */
-export function consumptionIntervals(item, { snapshots = [], orders = [], movements = [], orderDays = [] } = {}) {
+export function consumptionIntervals(
+  item: unknown,
+  { snapshots = [], orders = [], movements = [], orderDays = [] }: FlowSources = {},
+): ConsumptionInterval[] {
   const obs = stockObservations(item, snapshots, orders)
   if (obs.length < 2) return []
   const inMap  = _flowByDate(item, movements, 'in')
   const outMap = _flowByDate(item, movements, 'out')
-  const out = []
+  const out: ConsumptionInterval[] = []
   for (let i = 1; i < obs.length; i++) {
     const p = obs[i - 1], c = obs[i]
+    if (!p || !c) continue              // 範囲の中なので無いことはない（型のため）
     if (p.date === c.date) continue     // 同日観測は区間にならない
     const inflow  = _round(_sumBetween(inMap,  p.date, c.date))
     const outflow = _round(_sumBetween(outMap, p.date, c.date))
@@ -139,7 +167,10 @@ export function consumptionIntervals(item, { snapshots = [], orders = [], moveme
  * 直近 windowDays 日の平均日消費（マイナス消費区間は除外）。データ不足は null。
  * 出庫の記録が無くても、在庫観測＋入庫から消費を出せるのが肝。
  */
-export function avgDailyConsumption(item, { windowDays = 30, snapshots = [], orders = [], movements = [], orderDays = [] } = {}) {
+export function avgDailyConsumption(
+  item: unknown,
+  { windowDays = 30, snapshots = [], orders = [], movements = [], orderDays = [] }: FlowSources & { windowDays?: number } = {},
+): number | null {
   const intervals = consumptionIntervals(item, { snapshots, orders, movements, orderDays })
   if (!intervals.length) return null
   const since = utcDateKey(Date.now() - windowDays * 86400000)
