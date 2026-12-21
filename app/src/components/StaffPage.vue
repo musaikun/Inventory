@@ -10,26 +10,16 @@
  */
 import { registerRestorer } from '../composables/nav.js'
 import { useEscapeKey, useLayerWhile } from '../composables/useEscapeKey.js'
-import { askConfirm } from '../composables/askConfirm.js'
-import LineIcon from './LineIcon.vue'
+import StaffPerson from './StaffPerson.vue'
 import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
 import QRCode from 'qrcode'
 import {
   listStaff, createStaffInvite, revokeStaffInvite, staffAction, currentStaff, getPresence,
-  ownerName, updateOwnerName, getStaffActivity,
+  ownerName,
 } from '../composables/useAuth.js'
-import { groupsOf } from '../../../shared/permissions.js'
+import { GROUPS, roleLabel, summary, initial, ago as agoAt } from '../services/staffView'
 
 const emit = defineEmits(['close'])
-
-// 権限の4つのまとまり（User決定 2026-10-15）
-const GROUPS = [
-  { key: 'inventory', label: '在庫管理', note: '数える・入出庫・発注・棚卸の開始と完了・招待する・並び替え・金額を見る' },
-  { key: 'tasks',     label: 'タスク管理', note: 'やることを作る（完了の印は誰でも）' },
-  { key: 'data',      label: 'データの更新', note: '品目の取り込み・書き出し・品目の情報を直す・発注日と発注点' },
-  { key: 'report',    label: 'レポート・分析・証跡', note: 'レポート・過去の履歴・ほかのスタッフの使用履歴' },
-]
-const GROUP_SHORT = { inventory: '在庫管理', tasks: 'タスク', data: 'データ', report: 'レポート' }
 
 // ── 読み込み（10秒ごとに承認待ち・ログイン中を拾う）──
 const staff = ref([])
@@ -66,8 +56,6 @@ onUnmounted(() => clearInterval(clock))
 const pending = computed(() => staff.value.filter(s => s.status === 'pending'))
 const members = computed(() => staff.value.filter(s => s.status === 'active' || s.status === 'stopped'))
 const deleted = computed(() => staff.value.filter(s => s.status === 'deleted'))
-// 肩書き（アルバイト・社員）は出さない。管理者（スタッフの管理）だけ印を出す（User 2026-12-02）
-const roleLabel = r => (r === 'admin' ? '管理者' : '')
 const isMe = s => currentStaff.value?.id === s.id
 
 // 一覧の行: オーナー＋スタッフ。ログイン中・作業時間をくっつけ、いま開いている人を上に
@@ -79,25 +67,7 @@ const rows = computed(() => {
     return { ...s, online: !!p?.online, onlineSince: p?.onlineSince ?? null, lastSeenAt: p?.lastSeenAt ?? null }
   }).sort((a, b) => (b.online - a.online) || (a.owner ? -1 : b.owner ? 1 : 0) || (b.lastSeenAt || '').localeCompare(a.lastSeenAt || ''))
 })
-function summary(s) {
-  if (s.owner) return 'すべての権限'
-  if (s.role === 'admin') return 'すべての権限・スタッフの管理'
-  const g = s.groups ?? groupsOf(s.role, s.grants)
-  return g.length ? g.map(k => GROUP_SHORT[k]).join('・') : '権限なし（やることの完了だけ）'
-}
-const initial = n => String(n || '?').trim().slice(0, 1)
-const fmtMin = m => (m >= 60 ? `${Math.floor(m / 60)}時間${m % 60 ? `${m % 60}分` : ''}` : `${m}分`)
-const hm = iso => { const d = new Date(iso); return `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}` }
-const md = iso => { const d = new Date(iso); return `${d.getMonth() + 1}/${d.getDate()}` }
-function ago(iso) {
-  if (!iso) return 'まだ使っていません'
-  const m = Math.floor((now.value - new Date(iso).getTime()) / 60000)
-  if (m < 60) return m < 1 ? '1分以内' : `${m}分前`
-  const d = new Date(iso), t = new Date(now.value)
-  if (d.toDateString() === t.toDateString()) return `今日 ${hm(iso)}`
-  if (d.toDateString() === new Date(now.value - 86400_000).toDateString()) return `昨日 ${hm(iso)}`
-  return `${md(iso)} ${hm(iso)}`
-}
+const ago = iso => agoAt(iso, now.value)
 
 // ── 招待 ──
 const inviteOpen = ref(false)
@@ -152,92 +122,15 @@ async function act(s, action, body) {
   finally { busy.value = '' }
 }
 
-// ── 人の画面 ──
+// ── 人の画面（中身は StaffPerson。人ごとに作り直す）──
 const selId = ref('')
 const sel = computed(() => rows.value.find(r => r.id === selId.value) ?? null)
-const tab = ref('work')       // work（使った日） | actions
-const activity = ref(null)
-const actDays = ref(30)      // 直近30日。「もっと見る」で残している90日まで
-const openDay = ref('')
-const actError = ref('')
-const confirmDel = ref(false)
-const confirmStop = ref(false)
-// 暗証番号を5回まちがえて止まっている（残りの分。0 以下なら解けている）
-const lockLeft = computed(() => {
-  const u = sel.value?.lockedUntil
-  return u ? Math.ceil((Date.parse(u) - now.value) / 60000) : 0
-})
-async function openPerson(id) {
-  selId.value = id; tab.value = 'work'; activity.value = null; actError.value = ''; confirmDel.value = false; confirmStop.value = false; msg.value = ''
-  actDays.value = 30; openDay.value = ''
-  try { activity.value = await getStaffActivity(id, 30) } catch (e) { actError.value = e.message }
-}
-async function moreDays() {
-  const id = selId.value
-  try {
-    const r = await getStaffActivity(id, 90)
-    if (selId.value === id) { activity.value = r; actDays.value = 90 }
-  } catch (e) { actError.value = e.message }
-}
-const canEditPerms = computed(() => sel.value && !sel.value.owner && sel.value.role !== 'admin' && !isMe(sel.value))
-const groupsSel = computed(() => (sel.value && !sel.value.owner ? (sel.value.groups ?? groupsOf(sel.value.role, sel.value.grants)) : []))
-const hasGroup = k => !sel.value || sel.value.owner || sel.value.role === 'admin' || groupsSel.value.includes(k)
-function toggleGroup(k) {
-  if (!canEditPerms.value) return
-  const cur = groupsSel.value
-  act(sel.value, 'grants', { groups: cur.includes(k) ? cur.filter(x => x !== k) : [...cur, k] })
-}
-// 使った日（1日1行にまとめ、押すと開いた回ごと）・やったこと（日ごと）
-const WEEK = ['日', '月', '火', '水', '木', '金', '土']
-const dayHead = iso => {
-  const d = new Date(iso), t = new Date(now.value)
-  const same = (a, b) => a.toDateString() === b.toDateString()
-  const y = new Date(now.value - 86400_000)
-  return `${same(d, t) ? '今日 ・ ' : same(d, y) ? '昨日 ・ ' : ''}${d.getMonth() + 1}月${d.getDate()}日（${WEEK[d.getDay()]}）`
-}
-const actionGroups = computed(() => {
-  const out = []
-  for (const a of activity.value?.actions ?? []) {
-    const h = dayHead(a.at)
-    if (!out.length || out[out.length - 1].head !== h) out.push({ head: h, items: [] })
-    out[out.length - 1].items.push(a)
-  }
-  return out
-})
-const ACT_ICON = { stock: 'box', order: 'receipt', in: 'inbox', out: 'upload', task: 'plus', done: 'check' }   // 線のアイコンの名前
-const workDays = computed(() => {
-  const map = new Map()
-  for (const w of activity.value?.work ?? []) {
-    const key = new Date(w.startedAt).toDateString()
-    if (!map.has(key)) map.set(key, { key, head: dayHead(w.startedAt), first: w.startedAt, last: w.lastSeenAt, minutes: 0, runs: [] })
-    const d = map.get(key)
-    if (w.startedAt < d.first) d.first = w.startedAt
-    if (w.lastSeenAt > d.last) d.last = w.lastSeenAt
-    d.minutes += w.minutes
-    d.runs.push(w)
-  }
-  return [...map.values()]
-    .map(d => ({ ...d, runs: d.runs.sort((a, b) => a.startedAt.localeCompare(b.startedAt)) }))
-    .sort((a, b) => b.first.localeCompare(a.first))
-})
-const toggleDay = k => { openDay.value = openDay.value === k ? '' : k }
-
-// オーナーの名前（オーナー本人だけが変えられる）
-const ownerEditing = ref(false)
-const ownerInput = ref('')
-const ownerError = ref('')
-function editOwner() { ownerInput.value = ownerName.value; ownerError.value = ''; ownerEditing.value = true }
-async function saveOwner() {
-  const n = ownerInput.value.trim()
-  if (!n) { ownerError.value = '名前を入れてください'; return }
-  if (!await askConfirm({ title: `オーナーの名前を「${n}」にしますか？`, body: '過去の記録（作った人・完了した人など）の名前も変わります。', ok: '変える' })) return
-  try { await updateOwnerName(n); ownerEditing.value = false; loadPresence() } catch (e) { ownerError.value = e?.message || '変えられませんでした' }
-}
+function openPerson(id) { selId.value = id; msg.value = '' }
 
 // 戻る: 人の画面 → 一覧 → 閉じる
-function back() { if (selId.value) { selId.value = ''; ownerEditing.value = false } else emit('close') }
+function back() { if (selId.value) selId.value = ''; else emit('close') }
 useEscapeKey(() => emit('close'), { key: 'staff' })
-useLayerWhile(() => selId.value, () => { selId.value = ''; ownerEditing.value = false }, { key: () => `person:${selId.value}` })
+useLayerWhile(() => selId.value, () => { selId.value = '' }, { key: () => `person:${selId.value}` })
 onUnmounted(registerRestorer('person', id => { if (id) selId.value = id }))
 watch(selId, id => { if (id && !rows.value.some(r => r.id === id)) selId.value = '' })
 </script>
@@ -337,203 +230,42 @@ watch(selId, id => { if (id && !rows.value.some(r => r.id === id)) selId.value =
     </div>
 
     <!-- 人の画面: 権限・作業時間・やったこと -->
-    <div v-else class="sp2-body">
-      <div class="sp2-whocard">
-        <span class="sp2-av big">{{ initial(sel.name) }}<i :class="{ on: sel.online }"></i></span>
-        <span class="sp2-tx">
-          <b>{{ sel.name }}</b>
-          <small>{{ [sel.owner ? 'オーナー・店を登録した人' : roleLabel(sel.role), sel.approvedAt ? `${md(sel.approvedAt)} から` : ''].filter(Boolean).join(' ・ ') }}{{ sel.owner || roleLabel(sel.role) || sel.approvedAt ? ' ・ ' : '' }}{{ sel.online ? 'いま使用中' : `最後に使ったのは${ago(sel.lastSeenAt)}` }}</small>
-        </span>
-      </div>
-
-      <!-- 暗証番号の失敗で止まっているときだけ -->
-      <div v-if="lockLeft > 0" class="sp2-lockwarn">
-        <span><LineIcon name="alert" /> 暗証番号を5回まちがえて止まっています（あと{{ lockLeft }}分で自動で解けます）</span>
-        <button type="button" class="sp2-btn sec" :disabled="!!busy" @click="act(sel, 'unlock')">解除する</button>
-      </div>
-
-      <!-- オーナーの名前（オーナー本人だけ） -->
-      <template v-if="sel.owner && !currentStaff">
-        <div v-if="ownerEditing" class="sp2-card">
-          <input v-model="ownerInput" class="sp2-input" maxlength="40" aria-label="オーナーの名前" />
-          <p class="sp2-note">どの端末から開いても、この名前で記録されます。変えると過去の記録の名前も変わります。</p>
-          <p v-if="ownerError" class="sp2-err">{{ ownerError }}</p>
-          <div class="sp2-row">
-            <button type="button" class="sp2-btn sec" @click="ownerEditing = false">やめる</button>
-            <button type="button" class="sp2-btn pri" @click="saveOwner">名前を変える</button>
-          </div>
-        </div>
-        <button v-else type="button" class="sp2-btn sec wide" @click="editOwner">オーナーの名前を変える</button>
-      </template>
-
-      <!-- 権限 -->
-      <div class="sp2-sec">
-        <span>権限</span>
-
-      </div>
-      <div class="sp2-box">
-        <div v-for="g in GROUPS" :key="g.key" class="sp2-perm">
-          <span class="sp2-tx"><b>{{ g.label }}</b><small>{{ g.note }}</small></span>
-          <button
-            type="button" role="switch" :class="['sp2-sw', { on: hasGroup(g.key) }]" :aria-checked="hasGroup(g.key)"
-            :aria-label="`${g.label}`" :disabled="!canEditPerms || !!busy" @click="toggleGroup(g.key)"
-          ></button>
-        </div>
-        <!-- スタッフの管理＝管理者（店に1人）。肩書きの代わり（User 2026-12-02） -->
-        <div v-if="!sel.owner" class="sp2-perm">
-          <span class="sp2-tx"><b>スタッフの管理</b><small>{{ adminNow && adminNow.id !== sel.id ? `店に1人です（今は${adminNow.name}さん）` : '店に1人。スタッフの招待・権限の付与。すべての権限を持ちます' }}</small></span>
-          <button type="button" role="switch" :class="['sp2-sw', { on: sel.role === 'admin' }]" :aria-checked="sel.role === 'admin'" aria-label="スタッフの管理"
-            :disabled="isMe(sel) || !!busy || (!!adminNow && adminNow.id !== sel.id)"
-            @click="act(sel, 'role', { role: sel.role === 'admin' ? 'arbeit' : 'admin' })"></button>
-        </div>
-        <div class="sp2-lock"><LineIcon name="lock" /> スタッフの招待・権限の付与、全品目・アカウントの削除は管理者だけ（切り替えられません）<template v-if="sel.owner || sel.role === 'admin'">。オーナーと管理者はすべての権限を持っています</template><template v-else-if="isMe(sel)">。自分の権限は変えられません</template></div>
-      </div>
-      <p v-if="msg" class="sp2-err">{{ msg }}</p>
-
-      <!-- 作業時間 / やったこと -->
-      <div class="sp2-tabs" role="tablist">
-        <button type="button" role="tab" :aria-selected="tab === 'work'" :class="{ on: tab === 'work' }" @click="tab = 'work'">使った日</button>
-        <button type="button" role="tab" :aria-selected="tab === 'actions'" :class="{ on: tab === 'actions' }" @click="tab = 'actions'">やったこと</button>
-      </div>
-      <p v-if="actError" class="sp2-err">{{ actError }}</p>
-      <div v-else-if="!activity" class="sp2-note">読み込み中…</div>
-      <div v-else-if="tab === 'work'" class="sp2-box">
-        <template v-for="d in workDays" :key="d.key">
-          <button type="button" class="sp2-day" :aria-expanded="openDay === d.key" @click="toggleDay(d.key)">
-            <span class="sp2-tx"><b>{{ d.head }}</b><small>{{ hm(d.first) }}〜{{ hm(d.last) }} ・ 計{{ fmtMin(d.minutes) }} ・ {{ d.runs.length }}回</small></span>
-            <span class="sp2-ar" aria-hidden="true">{{ openDay === d.key ? '⌃' : '⌄' }}</span>
-          </button>
-          <div v-if="openDay === d.key" class="sp2-runs">
-            <div v-for="w in d.runs" :key="w.startedAt" class="sp2-run">{{ hm(w.startedAt) }}〜{{ hm(w.lastSeenAt) }}<span>{{ fmtMin(w.minutes) }}</span></div>
-          </div>
-        </template>
-        <p v-if="!workDays.length" class="sp2-note pad">この{{ actDays }}日は使っていません</p>
-        <p class="sp2-note pad">アプリを開いていた時間です（5分操作がないと区切ります）。勤務時間とは一致しません</p>
-        <button v-if="actDays < 90" type="button" class="sp2-more" @click="moreDays">もっと見る（90日まで）</button>
-      </div>
-      <div v-else class="sp2-box">
-        <template v-for="g in actionGroups" :key="g.head">
-          <div class="sp2-dh">{{ g.head }}</div>
-          <div v-for="(a, i) in g.items" :key="g.head + i" class="sp2-act">
-            <time>{{ hm(a.at) }}</time><span class="sp2-k" aria-hidden="true"><LineIcon v-if="ACT_ICON[a.kind]" :name="ACT_ICON[a.kind]" /><template v-else>・</template></span>
-            <span class="sp2-tx">{{ a.text }}<small v-if="a.sub">{{ a.sub }}</small></span>
-          </div>
-        </template>
-        <p v-if="!actionGroups.length" class="sp2-note pad">この{{ actDays }}日の記録はありません</p>
-        <button v-if="actDays < 90" type="button" class="sp2-more" @click="moreDays">もっと見る（90日まで）</button>
-      </div>
-
-      <!-- ログインを止める／戻す・削除 -->
-      <div v-if="!sel.owner && !isMe(sel)" class="sp2-foot">
-        <button v-if="sel.status === 'active'" type="button" class="sp2-btn sec" :disabled="!!busy" @click="confirmStop = true">ログインを止める</button>
-        <button v-else type="button" class="sp2-btn sec" :disabled="!!busy" @click="act(sel, 'resume')">ログインを戻す</button>
-        <button v-if="!confirmDel" type="button" class="sp2-btn danger-sec" :disabled="!!busy" @click="confirmDel = true">削除</button>
-      </div>
-      <p v-if="!sel.owner && sel.status === 'stopped'" class="sp2-note">ログインを止めています。記録と権限はそのままで、「ログインを戻す」でいつでも使えます</p>
-      <div v-if="confirmStop" class="sp2-card">
-        <p class="sp2-note">{{ sel.name }}さんのログインを止めます。いま開いている端末からも出されます。記録と権限は残り、いつでも戻せます（辞めた人は「削除」）。</p>
-        <div class="sp2-foot">
-          <button type="button" class="sp2-btn sec" @click="confirmStop = false">やめる</button>
-          <button type="button" class="sp2-btn" :disabled="!!busy" @click="confirmStop = false; act(sel, 'stop')">止める</button>
-        </div>
-      </div>
-      <div v-if="confirmDel" class="sp2-card danger">
-        <p class="sp2-note">{{ sel.name }}さんを削除します。ログインできなくなり、記録は「{{ sel.name }}（削除済み）」で残ります。</p>
-        <div class="sp2-row">
-          <button type="button" class="sp2-btn sec" @click="confirmDel = false">やめる</button>
-          <button type="button" class="sp2-btn danger-sec" @click="confirmDel = false; act(sel, 'delete').then(() => { selId = '' })">削除する</button>
-        </div>
-      </div>
-    </div>
+    <StaffPerson
+      v-else :key="sel.id" :sel="sel" :admin-now="adminNow" :busy="busy" :msg="msg" :now="now" :act="act"
+      @deleted="selId = ''" @owner-renamed="loadPresence"
+    />
   </div>
 </template>
 
+<style scoped src="./staffShared.css"></style>
 <style scoped>
 .sp2 { position: fixed; inset: 0; z-index: 70; background: var(--bg, #f6fafb); display: flex; flex-direction: column; }
 .sp2-head { flex: none; display: flex; align-items: center; gap: 8px; padding: 10px 12px; padding-top: calc(10px + env(safe-area-inset-top)); background: var(--surface, #fff); border-bottom: 1px solid var(--border, #d6e6ea); }
 .sp2-back { min-height: 40px; border: none; background: none; color: var(--primary); font-size: 14px; font-weight: 700; cursor: pointer; }
 .sp2-title { font-size: 16px; font-weight: 800; color: var(--text, #12303a); }
-.sp2-body { flex: 1; min-height: 0; overflow-y: auto; padding: 12px; padding-bottom: calc(24px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 12px; }
-.sp2-body > * { flex: none; }
-.sp2-card { background: var(--surface, #fff); border: 1px solid var(--border, #d6e6ea); border-radius: 14px; padding: 12px; display: grid; gap: 8px; }
 
-.sp2-lockwarn { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 12px; background: #fff7ed; border: 1px solid #fdba74; color: #9a3412; font-size: 13px; font-weight: 700; }
-.sp2-lockwarn span { flex: 1; }
 .sp2-stop { font-style: normal; margin-left: 6px; padding: 1px 6px; border-radius: 6px; background: #fee2e2; color: #b91c1c; font-weight: 800; }
 
 .sp2-mini { min-height: 34px; padding: 0 10px; border: 1px solid var(--border, #d6e6ea); border-radius: 8px; background: var(--surface, #fff); color: var(--text, #12303a); font-size: 12.5px; font-weight: 700; cursor: pointer; }
 .sp2-mini.danger { color: #b91c1c; border-color: #fecaca; }
 
-.sp2-label { font-size: 12.5px; font-weight: 700; color: #3d5a62; }
-.sp2-input { width: 100%; box-sizing: border-box; border: 1.5px solid #bfd6dc; border-radius: 10px; padding: 11px 12px; font-size: 16px; }
-
-.sp2-row { display: flex; gap: 8px; }
-.sp2-row .sp2-btn { flex: 1; }
-.sp2-btn { min-height: 44px; border-radius: 12px; font-size: 14px; font-weight: 800; cursor: pointer; padding: 0 12px; white-space: nowrap; }
-
 .sp2-notice { margin: 0 0 4px; padding: 8px 10px; border-radius: 10px; background: #fffbeb; color: #92400e; font-size: 13px; font-weight: 700; line-height: 1.5; }
-.sp2-btn.wide { width: 100%; }
-.sp2-btn.pri { border: none; background: var(--grad-btn); color: var(--on-grad); }
-.sp2-btn.sec { border: 1px solid var(--border, #d6e6ea); background: var(--surface, #fff); color: var(--text, #12303a); }
-.sp2-btn.danger-sec { border: 1px solid #fecaca; background: #fff; color: #b91c1c; }
 .sp2-issued { display: grid; gap: 8px; justify-items: center; text-align: center; }
 .sp2-qr { width: 200px; height: 200px; image-rendering: pixelated; }
 .sp2-left { font-size: 15px; font-weight: 800; color: var(--primary, #0e7490); font-variant-numeric: tabular-nums; }
 .sp2-left.over { color: #b91c1c; }
-.sp2-note { margin: 0; font-size: 12px; color: var(--text-muted, #4c6a72); line-height: 1.6; }
-.sp2-err { margin: 0; font-size: 13px; font-weight: 700; color: #b91c1c; }
 
 .sp2-on { color: #15803d; font-size: 12.5px; }
 
 /* ── 作り直し（2026-10-15）── */
-.sp2-sec { display: flex; justify-content: space-between; align-items: center; font-size: 11.5px; font-weight: 800; letter-spacing: .06em; color: var(--text-muted, #4c6a72); padding: 4px 4px 0; }
-.sp2-box { background: var(--surface, #fff); border: 1px solid var(--border, #d6e6ea); border-radius: 14px; overflow: hidden; }
 .sp2-p { width: 100%; display: flex; align-items: center; gap: 10px; padding: 11px 12px; border: none; border-top: 1px solid var(--border, #eef4f6); background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
 .sp2-p:first-child { border-top: none; }
 .sp2-p.static { cursor: default; }
-.sp2-av { position: relative; flex: none; width: 36px; height: 36px; border-radius: 50%; background: #e2eef1; color: var(--primary-deep, #155e75); display: grid; place-items: center; font-weight: 900; font-size: 15px; }
-.sp2-av.big { width: 48px; height: 48px; font-size: 19px; }
-.sp2-av i { position: absolute; right: -1px; bottom: -1px; width: 11px; height: 11px; border-radius: 50%; border: 2px solid #fff; background: #cbd5e1; }
-.sp2-av i.on { background: #22c55e; }
-.sp2-tx { flex: 1; min-width: 0; display: grid; }
-.sp2-tx b { font-size: 14.5px; color: var(--text, #12303a); }
-.sp2-tx small { font-size: 11.5px; color: var(--text-muted, #4c6a72); line-height: 1.45; margin-top: 1px; }
 .sp2-rl { font-size: 10.5px; font-weight: 800; padding: 1px 7px; border-radius: 6px; border: 1px solid var(--border, #d6e6ea); color: var(--text-muted, #4c6a72); margin-left: 6px; vertical-align: 1px; }
 .sp2-rl.adm { border-color: var(--primary, #0e7490); color: var(--primary, #0e7490); }
 .sp2-rt { flex: none; text-align: right; font-size: 11.5px; color: var(--text-muted, #4c6a72); line-height: 1.45; }
 .sp2-rt .sp2-on { display: block; font-size: 12px; }
-.sp2-ar { flex: none; color: #94a3b8; font-weight: 900; }
 .sp2-pend { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border: 1px solid #fde68a; border-radius: 12px; background: #fffbeb; }
 .sp2-pend b { flex: 1; font-size: 13.5px; display: grid; } .sp2-pend b small { font-size: 11px; color: #92400e; font-weight: 700; }
 .sp2-mini.pri { border: none; background: var(--primary, #0e7490); color: #fff; }
-.sp2-whocard { display: flex; align-items: center; gap: 12px; padding: 14px; background: var(--surface, #fff); border: 1px solid var(--border, #d6e6ea); border-radius: 14px; }
-.sp2-whocard .sp2-tx b { font-size: 17px; }
-
-.sp2-perm { display: flex; align-items: center; gap: 12px; padding: 12px; border-top: 1px solid var(--border, #eef4f6); }
-.sp2-perm:first-child { border-top: none; }
-.sp2-sw { position: relative; flex: none; width: 46px; height: 28px; border-radius: 999px; border: none; background: #cbd5e1; cursor: pointer; padding: 0; transition: background .15s; }
-.sp2-sw::after { content: ''; position: absolute; left: 3px; top: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.25); transition: left .15s; }
-.sp2-sw.on { background: var(--primary, #0e7490); }
-.sp2-sw.on::after { left: 21px; }
-.sp2-sw:disabled { cursor: default; opacity: .55; }
-.sp2-lock { font-size: 11.5px; color: var(--text-muted, #4c6a72); padding: 9px 12px 11px; border-top: 1px solid var(--border, #eef4f6); background: #f8fafc; line-height: 1.55; }
-.sp2-tabs { display: flex; background: #e2eef1; border-radius: 10px; padding: 3px; }
-.sp2-tabs button { flex: 1; min-height: 36px; border: none; background: none; border-radius: 8px; font: inherit; font-size: 13px; font-weight: 800; color: var(--text-muted, #4c6a72); cursor: pointer; }
-.sp2-tabs button.on { background: var(--surface, #fff); color: var(--primary-deep, #155e75); box-shadow: 0 1px 3px rgba(0,0,0,.1); }
-.sp2-dh { font-size: 11px; font-weight: 800; color: var(--text-muted, #4c6a72); padding: 8px 12px 4px; background: #f8fafc; border-top: 1px solid var(--border, #eef4f6); }
-.sp2-dh:first-child { border-top: none; }
-.sp2-act { display: flex; gap: 10px; align-items: flex-start; padding: 9px 12px; border-top: 1px solid var(--border, #eef4f6); font-size: 13px; }
-.sp2-dh + .sp2-act { border-top: none; }
-.sp2-act time { flex: none; width: 42px; font-size: 12px; font-weight: 800; color: var(--text-muted, #4c6a72); font-variant-numeric: tabular-nums; padding-top: 1px; }
-.sp2-k { flex: none; width: 20px; text-align: center; }
-.sp2-day { display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 12px; border: none; border-top: 1px solid var(--border, #eef4f6); background: none; text-align: left; font: inherit; color: inherit; cursor: pointer; }
-.sp2-day:first-child { border-top: none; }
-.sp2-day .sp2-tx b { font-size: 13.5px; }
-.sp2-runs { background: #f8fafc; padding: 4px 12px 8px 24px; }
-.sp2-run { display: flex; justify-content: space-between; font-size: 12.5px; padding: 3px 0; font-variant-numeric: tabular-nums; color: var(--text-muted, #4c6a72); }
-.sp2-more { display: block; width: 100%; min-height: 40px; border: none; border-top: 1px solid var(--border, #eef4f6); background: none; color: var(--primary, #0e7490); font-weight: 800; font-size: 13px; cursor: pointer; }
-.sp2-note.pad { padding: 12px; }
-.sp2-foot { display: flex; gap: 8px; }
-.sp2-foot .sp2-btn { flex: 1; }
-.sp2-card.danger { border-color: #fecaca; background: #fff7f7; }
 </style>

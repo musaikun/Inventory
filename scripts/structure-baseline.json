@@ -1,7 +1,6 @@
 {
   "app/src/components/SessionListPage.vue": 508,
   "app/src/composables/useSession.js": 558,
-  "app/src/components/StaffPage.vue": 539,
   "app/src/components/JournalPage.vue": 515,
   "app/src/composables/useTasks.js": 514
 }
