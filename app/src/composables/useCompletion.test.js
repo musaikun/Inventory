@@ -122,7 +122,7 @@ describe('useCompletion: 完了', () => {
   })
 
   it('結果不明のあいだは、保存してある同じ要求を送り直す', () => {
-    m.kept = { ok: true, type: 'stock', kept: true }
+    m.kept = { ok: true, type: 'stock', body: {}, kept: true }   // useSession の pendingCompletionIntent と同じ形（body を必ず持つ）
     expect(api._buildCompletionRequest()).toBe(m.kept)
   })
 })

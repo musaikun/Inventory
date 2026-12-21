@@ -66,7 +66,6 @@
   "app/src/components/TaskRow.vue",
   "app/src/components/UpgradeModal.vue",
   "app/src/composables/askConfirm.js",
-  "app/src/composables/useCompletion.js",
   "app/src/composables/useEscapeKey.js",
   "app/src/composables/useHistory.js",
   "app/src/composables/useMovements.js",
