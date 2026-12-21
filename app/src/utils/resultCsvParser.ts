@@ -2,16 +2,31 @@
 // 形式: 日付,商品コード,品目名,単位,数量[,単価,在庫金額]
 // ヘッダ名で列を特定するため、列順が多少違っても動く。
 
-import { tokenizeCSV, readNumericCell, parseCSVLine as _line } from './csvParse.js'
+import { tokenizeCSV, readNumericCell } from './csvParse.js'
+import type { CsvRecord, ReadNumericCell } from './csvParse.js'
 import { normalizeImportDate } from './importDate.js'
 import { IMPORT_MAX_INVENTORY_QTY, IMPORT_MAX_UNIT_PRICE } from './importLimits.js'
 
+/** 読めなかった行（行番号・列名・元の値・理由。品目取込と同じ形） */
+export interface ResultRowError {
+  line: number | undefined; column: number | null; columnLabel: string; value: string; reason: string
+  name?: string; date?: string
+}
+/** 復元用の1行 */
+export interface ResultRow {
+  name: string; qty: number; unit: string; code: string; price: number | null
+  category: string; lotSize: string; prevMonth: string
+}
+/** 過去棚卸の1品目 */
+export interface ResultSnapshotItem {
+  item: string; qty: number; unit: string; unitPrice: number | null; code: string
+  category: string | null; lotSize: string; prevMonth: string
+}
+
 // 字句解析は utils/csvParse.js と共用する（エスケープされた引用符・未閉じ引用符・
 // 引用符内の改行の扱いを、品目取込と棚卸結果取込で1つにするため）。
-const parseCSVLine = (line) => _line(line).map(s => s.trim())
-
 // ファイル全体をレコードへ分解する。未閉じ引用符は黙って受理せず throw する。
-function _records(csvText) {
+function _records(csvText: unknown): CsvRecord[] {
   const { rows, error } = tokenizeCSV(csvText)
   if (error) throw Object.assign(new Error(error.message), { code: error.code, line: error.line })
   return rows.map(r => ({ line: r.line, cols: r.cols.map(c => c.trim()) }))
@@ -25,7 +40,7 @@ function _records(csvText) {
 export const RESULT_ERROR_INVALID_ROWS = 'invalid_rows'
 
 /** 不正行を握り潰さずに例外へ載せる（画面が行番号・列名・元の値・理由を出せるようにする） */
-function _invalidRowsError(errors) {
+function _invalidRowsError(errors: ResultRowError[]): Error {
   const detail = errors.slice(0, 5).map(e => `${e.line}行目 ${e.reason}`).join(' / ')
   const rest   = errors.length > 5 ? ` ほか${errors.length - 5}件` : ''
   return Object.assign(
@@ -35,7 +50,7 @@ function _invalidRowsError(errors) {
 }
 
 // ヘッダ候補（表記ゆれを許容）
-const COLS = {
+const COLS: Record<string, readonly string[]> = {
   name:      ['品目名', '商品名', '品名', '名称'],
   qty:       ['数量', '在庫数', '棚卸数'],
   unit:      ['単位'],
@@ -57,7 +72,7 @@ const _normDate = normalizeImportDate
  * （`日付,品目名,単位,数量,単価` に4列の行を渡すと 単位=1 / 数量=100 になる）。
  * 形は品目取込（itemImport）と同じ `{ line, column, columnLabel, value, reason }`。
  */
-function _colCountError(line, cols, header) {
+function _colCountError(line: number, cols: readonly string[], header: readonly string[]): ResultRowError {
   return {
     line, column: null, columnLabel: '列数',
     value: `${cols.length}列`,
@@ -65,9 +80,9 @@ function _colCountError(line, cols, header) {
   }
 }
 
-function _findCol(header, names) {
+function _findCol(header: readonly string[], names: readonly string[] | undefined): number {
   const lower = header.map(h => h.toLowerCase())
-  for (const n of names) {
+  for (const n of names ?? []) {
     const i = lower.indexOf(n.toLowerCase())
     if (i >= 0) return i
   }
@@ -76,11 +91,15 @@ function _findCol(header, names) {
 
 // 復元用の行配列を返す: [{ name, qty, unit, code, price, category, lotSize, prevMonth }]
 // 数量が空・【合計】行・品目名が空の行はスキップする。
-export function parseResultCSV(csvText) {
+// 数として読めたか（空は呼び手が先に飛ばしている）
+const _value = (r: ReadNumericCell): number | null => ('value' in r ? r.value : null)
+const _text = (v: string | undefined): string => (v ?? '').trim()
+
+export function parseResultCSV(csvText: unknown): ResultRow[] {
   const records = _records(csvText)
   if (records.length < 2) throw new Error('データ行がありません')
 
-  const header = records[0].cols
+  const header = records[0]?.cols ?? []
   const ci = {
     name:      _findCol(header, COLS.name),
     qty:       _findCol(header, COLS.qty),
@@ -95,38 +114,40 @@ export function parseResultCSV(csvText) {
     throw new Error('棚卸結果CSVの形式ではありません（「品目名」「数量」列が必要です）')
   }
 
-  const _cell = (cols, i) => i >= 0 ? (cols[i] ?? '').trim() : ''
-  const label = (i, fallback) => (header[i] ?? '').trim() || fallback
-  const rows   = []
-  const errors = []
+  const _cell = (cols: readonly string[], i: number): string => i >= 0 ? _text(cols[i]) : ''
+  const label = (i: number, fallback: string): string => _text(header[i]) || fallback
+  const rows: ResultRow[] = []
+  const errors: ResultRowError[] = []
 
   for (const { line, cols } of records.slice(1)) {
     // 列数の照合は値を読む前に行う。ずれた行を読むと隣の列が別項目として通ってしまう。
     if (cols.length !== header.length) { errors.push(_colCountError(line, cols, header)); continue }
 
-    const name = (cols[ci.name] ?? '').trim()
+    const name = _text(cols[ci.name])
     if (!name || name === '【合計】' || name === '合計') continue
 
     // 数量が空欄の行は「未入力」であって不正ではない（棚卸で触っていない品目）
-    if ((cols[ci.qty] ?? '').trim() === '') continue
+    if (_text(cols[ci.qty]) === '') continue
 
     const qty = readNumericCell(cols[ci.qty], {
       line, column: ci.qty, columnLabel: label(ci.qty, '数量'), max: IMPORT_MAX_INVENTORY_QTY,
     })
-    if (qty.error) { errors.push({ ...qty.error, name }); continue }
+    if ('error' in qty) { errors.push({ ...qty.error, name }); continue }
+    const qtyValue = _value(qty)
+    if (qtyValue == null) continue   // 空欄は上で飛ばしてある（型のため）
 
-    let price = null
+    let price: number | null = null
     if (ci.price >= 0) {
       const p = readNumericCell(cols[ci.price], {
         line, column: ci.price, columnLabel: label(ci.price, '単価'), max: IMPORT_MAX_UNIT_PRICE,
       })
-      if (p.error) { errors.push({ ...p.error, name }); continue }
-      price = p.value ?? null
+      if ('error' in p) { errors.push({ ...p.error, name }); continue }
+      price = _value(p)
     }
 
     rows.push({
       name,
-      qty:       qty.value,
+      qty:       qtyValue,
       unit:      _cell(cols, ci.unit),
       code:      _cell(cols, ci.code),
       price,
@@ -147,11 +168,11 @@ export function parseResultCSV(csvText) {
 // 戻り値: { snapshots: [{ date:'YYYY-MM-DD', items:[{ item, qty, unit, unitPrice, ... }] }], errors: [...] }
 // 日付列が無い／有効な日付が1つも無い場合は throw（過去棚卸には日付が必須）。
 // 数値として読めない数量・単価は捨てずに errors へ入れ、確認画面が行番号つきで出す。
-export function parseResultSnapshots(csvText) {
+export function parseResultSnapshots(csvText: unknown): { snapshots: { date: string; items: ResultSnapshotItem[] }[]; errors: ResultRowError[] } {
   const records = _records(csvText)
   if (records.length < 2) throw new Error('データ行がありません')
 
-  const header = records[0].cols
+  const header = records[0]?.cols ?? []
   const ci = {
     date:      _findCol(header, COLS.date),
     name:      _findCol(header, COLS.name),
@@ -166,20 +187,20 @@ export function parseResultSnapshots(csvText) {
   if (ci.date < 0) throw new Error('過去棚卸の取込には「日付」列が必要です')
   if (ci.name < 0 || ci.qty < 0) throw new Error('棚卸結果CSVの形式ではありません（「品目名」「数量」列が必要です）')
 
-  const _cell = (cols, i) => i >= 0 ? (cols[i] ?? '').trim() : ''
-  const label  = (i, fallback) => (header[i] ?? '').trim() || fallback
-  const byDate = new Map()
-  const errors = []
+  const _cell = (cols: readonly string[], i: number): string => i >= 0 ? _text(cols[i]) : ''
+  const label  = (i: number, fallback: string): string => _text(header[i]) || fallback
+  const byDate = new Map<string, ResultSnapshotItem[]>()
+  const errors: ResultRowError[] = []
 
   for (const { line, cols } of records.slice(1)) {
     // 列数の照合は値を読む前に行う。ずれた行を読むと隣の列が別項目として通ってしまう。
     if (cols.length !== header.length) { errors.push(_colCountError(line, cols, header)); continue }
 
-    const name = (cols[ci.name] ?? '').trim()
+    const name = _text(cols[ci.name])
     if (!name || name === '【合計】' || name === '合計') continue
 
-    const qtyRaw  = (cols[ci.qty] ?? '').trim()
-    const dateRaw = (cols[ci.date] ?? '').trim()
+    const qtyRaw  = _text(cols[ci.qty])
+    const dateRaw = _text(cols[ci.date])
     const date    = _normDate(cols[ci.date])
     if (!date) {
       // 数量が入っている＝実データ行。日付が無いとその1日ぶんを丸ごと失うので、
@@ -201,21 +222,24 @@ export function parseResultSnapshots(csvText) {
     const qty = readNumericCell(cols[ci.qty], {
       line, column: ci.qty, columnLabel: label(ci.qty, '数量'), max: IMPORT_MAX_INVENTORY_QTY,
     })
-    if (qty.error) { errors.push({ ...qty.error, name, date }); continue }
+    if ('error' in qty) { errors.push({ ...qty.error, name, date }); continue }
+    const qtyValue = _value(qty)
+    if (qtyValue == null) continue   // 空欄は上で飛ばしてある（型のため）
 
-    let price = null
+    let price: number | null = null
     if (ci.price >= 0) {
       const p = readNumericCell(cols[ci.price], {
         line, column: ci.price, columnLabel: label(ci.price, '単価'), max: IMPORT_MAX_UNIT_PRICE,
       })
-      if (p.error) { errors.push({ ...p.error, name, date }); continue }
-      price = p.value ?? null
+      if ('error' in p) { errors.push({ ...p.error, name, date }); continue }
+      price = _value(p)
     }
 
-    if (!byDate.has(date)) byDate.set(date, [])
-    byDate.get(date).push({
+    let list = byDate.get(date)
+    if (!list) { list = []; byDate.set(date, list) }
+    list.push({
       item:      name,
-      qty:       qty.value,
+      qty:       qtyValue,
       unit:      _cell(cols, ci.unit),
       unitPrice: price,
       code:      _cell(cols, ci.code),
