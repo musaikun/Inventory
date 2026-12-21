@@ -7,7 +7,6 @@
   "app/src/components/ChecklistRunSheet.vue",
   "app/src/components/ChecklistTemplatesPage.vue",
   "app/src/components/ChecklistsPage.vue",
-  "app/src/components/CoachDemo.vue",
   "app/src/components/ConfirmSheet.vue",
   "app/src/components/ConnectionBanner.vue",
   "app/src/components/CopyDatesSheet.vue",

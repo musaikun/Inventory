@@ -1,4 +1,4 @@
-<script setup>
+<script setup lang="ts">
 /**
  * 操作のお手本（User決定 2026-10-17）。小さな「お手本の画面」を数秒で1周させて、操作の流れを見せる。
  * 実物の画面の上に指を重ねる方式は、画面の大きさや状態でずれやすいので使わない。
@@ -10,16 +10,16 @@ import { useLayerWhile } from '../composables/useEscapeKey.js'
 import { ref, onMounted, onUnmounted } from 'vue'
 import { isHintShown, dismissHint } from '../composables/useHints.js'
 
-const props = defineProps({
-  id:       { type: String, required: true },
-  title:    { type: String, required: true },
-  steps:    { type: Array,  required: true },   // [{ caption }]
-  interval: { type: Number, default: 2200 },
-  auto:     { type: Boolean, default: true },   // 初めてのとき自動で出す
-})
+const props = withDefaults(defineProps<{
+  id:       string
+  title:    string
+  steps:    { caption: string }[]
+  interval?: number
+  auto?:     boolean   // 初めてのとき自動で出す
+}>(), { interval: 2200, auto: true })
 const visible = ref(false)
 const step = ref(0)
-let timer = null
+let timer: ReturnType<typeof setInterval> | undefined
 function _tick() { step.value = (step.value + 1) % props.steps.length }
 function open() {
   step.value = 0
@@ -33,7 +33,7 @@ function close() {
   dismissHint(props.id)
 }
 useLayerWhile(() => visible.value, close)
-function go(i) { step.value = i; clearInterval(timer); timer = setInterval(_tick, props.interval) }
+function go(i: number) { step.value = i; clearInterval(timer); timer = setInterval(_tick, props.interval) }
 onMounted(() => { if (props.auto && isHintShown(props.id)) open() })
 onUnmounted(() => clearInterval(timer))
 defineExpose({ open })
