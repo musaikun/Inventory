@@ -1,5 +1,6 @@
 import { reactive } from 'vue'
-import { mapDailyToWeather } from '../services/weatherCodes.js'
+import { mapDailyToWeather, type DayWeather } from '../services/weatherCodes.js'
+import { isRecord } from './configShape.js'
 import { STORAGE_KEYS } from '../utils/storageKeys.js'
 
 // 天気（Open-Meteo・APIキー不要・CORS対応）。過去31日＋予報16日を日付マップで保持。
@@ -8,28 +9,62 @@ const LOC_KEY   = STORAGE_KEYS.weatherLoc    // { lat, lon, name }
 const CACHE_KEY = STORAGE_KEYS.weatherCache  // { updatedAt, weather }
 const TTL_MS    = 3600 * 1000
 
-const state = reactive({ weather: {}, loc: null, loading: false, error: null, updatedAt: null })
+export interface WeatherLoc { lat: number, lon: number, name: string }
+interface WeatherState {
+  weather: Record<string, DayWeather>
+  loc: WeatherLoc | null
+  loading: boolean
+  error: string | null
+  updatedAt: number | null
+}
+const state = reactive<WeatherState>({ weather: {}, loc: null, loading: false, error: null, updatedAt: null })
 let _generation = 0
 
-function _isCurrent(generation, loc) {
+// 端末に残った値を読む。形が崩れていたら（緯度・経度が数でない・1日の天気の項目が違う）読まない
+function _loc(v: unknown): WeatherLoc | null {
+  if (!isRecord(v) || typeof v['lat'] !== 'number' || typeof v['lon'] !== 'number') return null
+  const name = v['name']
+  return { lat: v['lat'], lon: v['lon'], name: typeof name === 'string' ? name : '' }
+}
+const _numOrNull = (v: unknown): v is number | null => v === null || typeof v === 'number'
+function _days(v: unknown): Record<string, DayWeather> {
+  const out: Record<string, DayWeather> = {}
+  if (!isRecord(v)) return out
+  for (const [day, w] of Object.entries(v)) {
+    if (!isRecord(w)) continue
+    const { icon, label, tempHi, tempLo, pop } = w
+    if (typeof icon !== 'string' || typeof label !== 'string' || !_numOrNull(tempHi) || !_numOrNull(tempLo) || !_numOrNull(pop)) continue
+    out[day] = { icon, label, tempHi, tempLo, pop }
+  }
+  return out
+}
+
+function _isCurrent(generation: number, loc: WeatherLoc): boolean {
   return generation === _generation
     && state.loc?.lat === loc.lat
     && state.loc?.lon === loc.lon
 }
 
-function _load() {
-  try { const r = localStorage.getItem(LOC_KEY);   if (r) state.loc = JSON.parse(r) } catch (_) {}
+function _load(): void {
+  try { const r = localStorage.getItem(LOC_KEY);   if (r) state.loc = _loc(JSON.parse(r)) } catch (_) {}
   try {
     const r = localStorage.getItem(CACHE_KEY)
-    if (r) { const c = JSON.parse(r); state.weather = c.weather || {}; state.updatedAt = c.updatedAt || null }
+    if (r) {
+      const c: unknown = JSON.parse(r)
+      if (isRecord(c)) {
+        state.weather = _days(c['weather'])
+        const at = c['updatedAt']
+        state.updatedAt = typeof at === 'number' && at ? at : null
+      }
+    }
   } catch (_) {}
 }
-function _saveLoc()   { try { localStorage.setItem(LOC_KEY, JSON.stringify(state.loc)) } catch (_) {} }
-function _saveCache() { try { localStorage.setItem(CACHE_KEY, JSON.stringify({ updatedAt: state.updatedAt, weather: state.weather })) } catch (_) {} }
+function _saveLoc(): void { try { localStorage.setItem(LOC_KEY, JSON.stringify(state.loc)) } catch (_) {} }
+function _saveCache(): void { try { localStorage.setItem(CACHE_KEY, JSON.stringify({ updatedAt: state.updatedAt, weather: state.weather })) } catch (_) {} }
 
 _load()
 
-export async function fetchWeather(force = false) {
+export async function fetchWeather(force = false): Promise<void> {
   if (!state.loc) return
   if (!force && state.updatedAt && Date.now() - state.updatedAt < TTL_MS && Object.keys(state.weather).length) return
   const generation = _generation
@@ -43,10 +78,10 @@ export async function fetchWeather(force = false) {
       + `&timezone=auto&past_days=31&forecast_days=16`
     const r = await fetch(url)
     if (!r.ok) throw new Error('weather http ' + r.status)
-    const j = await r.json()
+    const j: unknown = await r.json()
     // アカウント削除や位置変更より前に開始した応答で、消去済みデータを復活させない。
     if (!_isCurrent(generation, loc)) return
-    state.weather = mapDailyToWeather(j.daily)
+    state.weather = mapDailyToWeather(isRecord(j) ? j['daily'] : undefined)
     state.updatedAt = Date.now()
     _saveCache()
   } catch (_) {
@@ -57,17 +92,18 @@ export async function fetchWeather(force = false) {
 }
 
 // 逆ジオコーディング（BigDataCloud・APIキー不要・CORS対応）→ 「都道府県＋市区町村」
-async function _reverseGeocode(lat, lon) {
+async function _reverseGeocode(lat: number, lon: number): Promise<string> {
   try {
     const r = await fetch(`https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat}&longitude=${lon}&localityLanguage=ja`)
     if (!r.ok) return ''
-    const j = await r.json()
-    const parts = [j.principalSubdivision, j.locality].filter(Boolean)
-    return [...new Set(parts)].join('') || j.city || ''
+    const got: unknown = await r.json()
+    const j = isRecord(got) ? got : {}
+    const parts = [j['principalSubdivision'], j['locality']].filter(Boolean)
+    return [...new Set(parts)].join('') || String(j['city'] || '')
   } catch (_) { return '' }
 }
 
-export function setLocation(lat, lon, name = '') {
+export function setLocation(lat: number, lon: number, name = ''): Promise<void> {
   const generation = _generation
   const loc = { lat: Math.round(lat * 10000) / 10000, lon: Math.round(lon * 10000) / 10000, name }
   state.loc = loc
@@ -76,7 +112,7 @@ export function setLocation(lat, lon, name = '') {
   if (!name) {
     _reverseGeocode(loc.lat, loc.lon).then(n => {
       if (n && _isCurrent(generation, loc)) {
-        state.loc = { ...state.loc, name: n }
+        state.loc = { ...loc, ...state.loc, name: n }
         _saveLoc()
       }
     })
@@ -85,8 +121,8 @@ export function setLocation(lat, lon, name = '') {
 }
 
 // 端末の位置情報から取得（ユーザー操作起点で呼ぶ）
-export function requestGeolocation() {
-  return new Promise((resolve, reject) => {
+export function requestGeolocation(): Promise<void> {
+  return new Promise<void>((resolve, reject) => {
     if (typeof navigator === 'undefined' || !navigator.geolocation) { reject(new Error('no geolocation')); return }
     const generation = _generation
     navigator.geolocation.getCurrentPosition(
@@ -107,7 +143,7 @@ export function requestGeolocation() {
  * 位置情報と天気キャッシュを localStorage から消し、メモリ上の state も初期化する。
  * state を戻さないと、削除後もリロードするまで前の位置・天気が表示され続ける。
  */
-export function resetLocalData() {
+export function resetLocalData(): void {
   // 進行中のfetch / geolocation / reverse-geocodeを論理的に失効させる。
   _generation++
   state.weather   = {}
@@ -123,14 +159,14 @@ export function resetLocalData() {
 // カレンダーを初めて開いたときに訊き、許可してもしなくても以降は訊かない（変更は各種設定から）。
 // 端末ごと（位置と同じく、店舗を替えても端末の場所は同じ）
 const ASK_KEY = STORAGE_KEYS.weatherAsked
-function _readAsked() { try { return localStorage.getItem(ASK_KEY) === '1' } catch (_) { return true } }
+function _readAsked(): boolean { try { return localStorage.getItem(ASK_KEY) === '1' } catch (_) { return true } }
 export const weatherAsk = reactive({ asked: _readAsked() })
-export function markWeatherAsked() {
+export function markWeatherAsked(): void {
   weatherAsk.asked = true
   try { localStorage.setItem(ASK_KEY, '1') } catch (_) {}
 }
 /** 天気の表示をやめる（位置と天気を消す）。各種設定から */
-export function disableWeather() { resetLocalData() }
+export function disableWeather(): void { resetLocalData() }
 
 // 位置が既にあればアプリ起動時に更新（TTL内はスキップ）
 if (state.loc) fetchWeather()

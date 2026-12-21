@@ -4,7 +4,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 // 通常運用（ログアウト・アカウント切替）では保持することは accountData.test.js で担保する。
 
 const LOC   = { lat: 35.6812, lon: 139.7671, name: '東京都千代田区' }
-const CACHE = { updatedAt: Date.now(), weather: { '2026-08-01': { code: 0 } } }
+const CACHE = { updatedAt: Date.now(), weather: { '2026-08-01': { icon: 'sun', label: '快晴', tempHi: 30, tempLo: 22, pop: 10 } } }
 
 // モジュール初期化時の起動取得（位置が保存済みなら走る）を実ネットワークへ出さない
 function stubFetch() {
