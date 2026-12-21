@@ -5,7 +5,7 @@ import { createApp, h, nextTick } from 'vue'
 
 const seen = vi.hoisted(() => ({ props: null, emit: null }))
 const stub = (name) => ({
-  name, props: { ingredient: String, existingStock: null, decidedNone: Boolean, isFlagged: Boolean, slide: String },
+  name, props: { ingredient: String, existingStock: null, decidedNone: Boolean, isFlagged: Boolean, slide: String, existing: null, auditLog: null },
   emits: ['confirm', 'note', 'toggle-flag'],
   setup(props, { emit }) { seen.props = props; seen.emit = emit; seen.name = name; return () => h('div', { class: name }) },
 })
@@ -16,11 +16,11 @@ const { useInventory } = await import('../composables/useInventory.js')
 const { default: SessionQtySheet } = await import('./SessionQtySheet.vue')
 
 let app, host, ev
-async function mount() {
+async function mount(props = {}) {
   ev = []
   host = document.createElement('div')
   const on = (n) => (...a) => ev.push([n, ...a])
-  app = createApp({ render: () => h(SessionQtySheet, { slide: 'next', onConfirm: on('confirm'), onNote: on('note'), onToggleFlag: on('flag') }) })
+  app = createApp({ render: () => h(SessionQtySheet, { ...props, slide: 'next', onConfirm: on('confirm'), onNote: on('note'), onToggleFlag: on('flag') }) })
   app.mount(host)
   await nextTick()
 }
@@ -40,8 +40,8 @@ describe('SessionQtySheet', () => {
     expect(seen.name).toBe('confirm-modal')
     expect(seen.props.isFlagged).toBe(true)
     expect(seen.props.slide).toBe('next')
-    seen.emit('toggle-flag', false); seen.emit('note', 'メモ'); seen.emit('confirm', 3, '個')
-    expect(ev).toEqual([['flag', 'トマト', false], ['note', 'トマト', 'メモ'], ['confirm', 3, '個']])
+    seen.emit('toggle-flag', false); seen.emit('note', 'メモ'); seen.emit('confirm', { ingredient: 'トマト', qty: 3, unit: '個' })
+    expect(ev).toEqual([['flag', 'トマト', false], ['note', 'トマト', 'メモ'], ['confirm', { ingredient: 'トマト', qty: 3, unit: '個' }]])
     delete useInventory().recountFlags.トマト
   })
 
@@ -51,5 +51,16 @@ describe('SessionQtySheet', () => {
     await mount()
     expect(seen.name).toBe('order-sheet')
     expect(seen.props.decidedNone).toBe(true)
+  })
+
+  it('入力済みの数と、その品目の操作ログを渡す', async () => {
+    const { useSync } = await import('../composables/useSync.js')
+    const log = useSync().auditLog
+    log.push({ id: 'a1', ingredient: 'トマト', action: 'add', enteredBy: '田中', timestamp: 1, delta: 2, unit: '個', totalQty: 5 })
+    st.confirmState.value = { ingredient: 'トマト', qty: null, unit: '個' }
+    await mount({ existing: { qty: 5, unit: '個', enteredBy: '田中' } })
+    expect(seen.props.existing).toEqual({ qty: 5, unit: '個', enteredBy: '田中' })
+    expect(seen.props.auditLog.filter(e => e.ingredient === 'トマト')).toEqual([{ id: 'a1', ingredient: 'トマト', action: 'add', enteredBy: '田中', timestamp: 1, delta: 2, unit: '個', totalQty: 5 }])
+    log.splice(0)
   })
 })
