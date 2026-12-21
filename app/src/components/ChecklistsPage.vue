@@ -1,4 +1,4 @@
-<script setup>
+<script setup lang="ts">
 /**
  * 定期（以前のルーティン）の一覧・記録（全画面・User決定 2026-10-19 / 2026-10-22・モック docs/mocks/journal-routine.html ③④）。
  * - 一覧: 毎日・毎週・毎月・1回だけに分けて並べる。「1つだけ」か「◯項目」か。お休み中は薄く（見本はやめた・User決定 2026-11-07）
@@ -6,46 +6,58 @@
  * - 記録: 日ごとに1行。未完了・手つかずは赤で残す（持ち越さない）。「今日はなし」は理由つき
  * - スタッフも作れる（やることを作れる人・2026-11-05）。直すのは作った人と管理者
  */
+import { isRecord } from '../composables/configShape.js'
 import { useEscapeKey, useLayerWhile } from '../composables/useEscapeKey.js'
 import { ref, computed } from 'vue'
 import {
-  checklists, checklistRuns, canEditChecklists, canEditChecklist,
+  checklists, checklistRuns, canEditChecklists, canEditChecklist, type Checklist,
 } from '../composables/useChecklists.js'
 import { checklistHistory, whenLabel, slotsOf, repeatKind, isSimple } from '../services/checklistSchedule.js'
 
-const props = defineProps({
-  historyOf: { type: Object, default: null },   // 開いたらすぐこの表の記録
-})
+type HistoryDay = ReturnType<typeof checklistHistory>[number]
+
+const props = withDefaults(defineProps<{
+  historyOf?: Checklist | null   // 開いたらすぐこの表の記録
+}>(), { historyOf: null })
 // 作るのは日誌の「＋」と同じ追加の画面（入口を1つに・2026-11-05）。親が TaskAddSheet を開く
-const emit = defineEmits(['close', 'open-run', 'add', 'edit'])
+const emit = defineEmits<{
+  close: []
+  'open-run': [run: { cl: Checklist, date: string, slot: string }]
+  add: []
+  edit: [cl: Checklist]
+}>()
 
 const view = ref(props.historyOf ? 'history' : 'list')   // list | history
 const direct = !!props.historyOf   // 外から1つの画面を開いた（戻るで閉じる）
-const target = ref(props.historyOf)
+const target = ref<Checklist | null>(props.historyOf)
 const err = ref('')
 const lists = computed(() => [...checklists.value].sort((a, b) => (a.paused ? 1 : 0) - (b.paused ? 1 : 0) || (slotsOf(a)[0] || '99').localeCompare(slotsOf(b)[0] || '99')))
-const GROUPS = [['daily', '毎日'], ['weekly', '毎週'], ['monthly', '毎月'], ['none', '1回だけ']]
+const GROUPS: [string, string][] = [['daily', '毎日'], ['weekly', '毎週'], ['monthly', '毎月'], ['none', '1回だけ']]
 const groups = computed(() => GROUPS.map(([k, label]) => ({ k, label, items: lists.value.filter(cl => repeatKind(cl) === k) })).filter(g => g.items.length))
 const WEEK = ['日', '月', '火', '水', '木', '金', '土']
 
 // ── 直す: 作るのと同じ追加の画面（TaskAddSheet）で。親が開く（User決定 2026-11-11）──
 
 // ── 記録 ──
-function openHistory(cl) { target.value = cl; view.value = 'history' }
+function openHistory(cl: Checklist) { target.value = cl; view.value = 'history' }
 const history = computed(() => (target.value ? checklistHistory(target.value, checklistRuns.value, { days: 60 }) : []))
-const md = date => { const d = new Date(date + 'T00:00:00'); return `${d.getMonth() + 1}/${d.getDate()}（${WEEK[d.getDay()]}）` }
-const hm = iso => { const d = new Date(iso); return `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}` }
+const md = (date: string) => { const d = new Date(date + 'T00:00:00'); return `${d.getMonth() + 1}/${d.getDate()}（${WEEK[d.getDay()]}）` }
+const hm = (iso: string | null) => { if (!iso) return ''; const d = new Date(iso); return `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}` }
 // 1日に何回もの表は回の数（済み 2/3回）、1回の表は項目の数
-function badge(h) {
+function badge(h: HistoryDay) {
   if (isSimple(h.cl) && h.totalSlots === 1) return h.status === 'done' ? '済' : h.status === 'open' ? 'まだ' : 'やっていない'
   const n = h.totalSlots > 1 ? `${h.doneSlots}/${h.totalSlots}回` : `${h.filled}/${h.total}`
   if (h.status === 'done') { const skip = h.slots.reduce((k, s) => k + s.skip, 0); return h.totalSlots > 1 ? `済 ${n}` : skip ? `済（なし${skip}）` : `済 ${n}` }
   return `${h.status === 'open' ? '途中' : h.status === 'none' ? '手つかず' : '未完了'} ${n}`
 }
-const _slotName = s => (s.slot ? `${s.slot}の回` : '')
-const missing = h => h.slots.flatMap(s => s.items.filter(it => !s.marks[it.id]).map(it => (h.totalSlots > 1 ? `${_slotName(s)}：${it.text}` : it.text)))
-const skips = h => h.slots.flatMap(s => s.items.filter(it => s.marks[it.id]?.s === 'skip').map(it => `${it.text}${s.marks[it.id].reason ? `（${s.marks[it.id].reason}）` : ''}`))
-const openSlot = h => (h.slots.find(s => !s.complete) ?? h.slots[0]).slot
+const _slotName = (s: HistoryDay['slots'][number]) => (s.slot ? `${s.slot}の回` : '')
+// 1項目の印（記録の形でなければ空）
+const _mk = (s: HistoryDay['slots'][number], id: string): Record<string, unknown> => { const m = s.marks[id]; return isRecord(m) ? m : {} }
+const missing = (h: HistoryDay) => h.slots.flatMap(s => s.items.filter(it => !s.marks[it.id]).map(it => (h.totalSlots > 1 ? `${_slotName(s)}：${it.text}` : it.text)))
+const skips = (h: HistoryDay) => h.slots.flatMap(s => s.items.filter(it => _mk(s, it.id).s === 'skip').map(it => { const why = _mk(s, it.id).reason; return `${it.text}${why ? `（${String(why)}）` : ''}` }))
+const openSlot = (h: HistoryDay) => (h.slots.find(s => !s.complete) ?? h.slots[0])?.slot ?? ''
+const itemCount = (cl: Checklist) => (Array.isArray(cl.items) ? cl.items.length : 0)
+function openRun(h: HistoryDay) { if (target.value) emit('open-run', { cl: target.value, date: h.date, slot: openSlot(h) }) }
 
 function back() {
   if (view.value === 'list' || direct) emit('close')
@@ -79,7 +91,7 @@ const title = computed(() => (view.value === 'history' ? `${target.value?.name ?
             <span v-if="!cl.paused && slotsOf(cl).length > 1">1日{{ slotsOf(cl).length }}回</span>
             <span v-else-if="!cl.paused && !slotsOf(cl)[0]">時刻なし</span>
             <span>{{ cl.assign === 'person' ? cl.assigneeName : '全員' }}</span>
-            <span>{{ isSimple(cl) ? '1つだけ' : `${cl.items.length}項目` }}</span>
+            <span>{{ isSimple(cl) ? '1つだけ' : `${itemCount(cl)}項目` }}</span>
             <button type="button" class="cp-link" @click="openHistory(cl)">記録</button>
           </div>
         </div>
@@ -95,7 +107,7 @@ const title = computed(() => (view.value === 'history' ? `${target.value?.name ?
 
       <!-- ⑤ 記録 -->
       <div v-else-if="view === 'history'" class="cp-body">
-        <div v-for="h in history" :key="h.date" class="cp-rec" role="button" tabindex="0" @click="emit('open-run', { cl: target, date: h.date, slot: openSlot(h) })" @keydown.enter.prevent="emit('open-run', { cl: target, date: h.date, slot: openSlot(h) })">
+        <div v-for="h in history" :key="h.date" class="cp-rec" role="button" tabindex="0" @click="openRun(h)" @keydown.enter.prevent="openRun(h)">
           <div class="cp-rec-h">{{ md(h.date) }}<em :class="h.status">{{ badge(h) }}</em></div>
           <div v-if="h.totalSlots > 1" class="cp-rec-slots"><span v-for="s in h.slots" :key="s.slot" :class="{ ok: s.complete }">{{ s.slot }} {{ s.complete ? '✓' : s.started ? '途中' : '－' }}</span></div>
           <div class="cp-rec-s">
