@@ -2,14 +2,26 @@
 import { useSession } from './useSession.js'
 import { isBackBlocked } from './appMenuState.js'
 import { PAGE_VIEWS, usePageReturn } from './pageReturn.js'
+import type { Ref } from 'vue'
 
 export function useAppNavigate({
   currentView, homeTab, settingsOpen, _loadOrderData, _pullMovements, openJournalDay, _blockedByCompletion, onGoHome, onSessionResume,
+}: {
+  currentView: Ref<string>,
+  homeTab: Ref<string>,
+  settingsOpen: Ref<boolean>,
+  _loadOrderData: () => unknown,
+  _pullMovements: () => unknown,
+  openJournalDay: (date: string) => void,
+  _blockedByCompletion: () => boolean,
+  onGoHome: () => unknown,
+  onSessionResume: (session: NonNullable<ReturnType<typeof useSession>['pendingSession']['value']>) => unknown,
 }) {
   const { pendingSession } = useSession()
+  const _view = (): string => currentView.value
 
   const { rememberFrom: _rememberPageFrom, take: _takePageReturn } = usePageReturn(currentView)
-  function openPage(view) {
+  function openPage(view: string): void {
     // 履歴カレンダーは独立した画面（下部ナビから外した・User 2026-10-01。タブ送りと月送りのスワイプが重なる）。
     // レポートの一番上から開く。完了の結果が未確定でも見られる
     if (view === 'history') { _rememberPageFrom('history'); currentView.value = 'history'; _loadOrderData(); _pullMovements(); return }
@@ -33,26 +45,26 @@ export function useAppNavigate({
    */
   // 独立ページのヘッダーにある戻る。PWA Back と同じ行き先にする
   // （同じ「戻る」で結果が2通りになるのを避ける）。
-  function onPageBack() {
+  function onPageBack(): void {
     if (isBackBlocked()) return
     currentView.value = _takePageReturn()
   }
 
   // ほかの画面（履歴など）→ ホームの業務・在庫へ
-  function onFooterGo(tab) {
+  function onFooterGo(tab: string): void {
     if (isBackBlocked()) return
     homeTab.value = tab
     currentView.value = 'sessions'
   }
 
   // 履歴の画面の月で日付を押した → 日誌のその日へ（2026-10-25 から日誌はカレンダー。その日の中身を出す）
-  function onHistoryPickDay(date) {
+  function onHistoryPickDay(date: string): void {
     openJournalDay(date)
     onFooterGo('calendar')
   }
 
   // サイドナビからの画面遷移。棚卸画面からの離脱は保存・確認を伴うため onGoHome を通す。
-  async function onDesktopNavigate(view) {
+  async function onDesktopNavigate(view: string): Promise<void> {
     if (view === currentView.value) return
     // 閉じてはいけないモーダル（取込の結果不明・取消必須）が開いているあいだは遷移しない。
     // サイドナビは背景に居るので、overlay でポインタを遮っても Tab / スクリーンリーダーから
@@ -63,8 +75,8 @@ export function useAppNavigate({
 
     if (currentView.value === 'session') {
       await onGoHome()
-      // 確認ダイアログをキャンセルした場合は遷移しない
-      if (currentView.value !== 'sessions') return
+      // 確認ダイアログをキャンセルした場合は遷移しない（onGoHome が画面を変える。読み直す）
+      if (_view() !== 'sessions') return
       if (view === 'sessions') return
     }
 
