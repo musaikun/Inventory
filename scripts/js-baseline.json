@@ -54,7 +54,6 @@
   "app/src/components/PinChangeSheet.vue",
   "app/src/components/ProgressSheet.vue",
   "app/src/components/RecordRow.vue",
-  "app/src/components/ReopenMovesSheet.vue",
   "app/src/components/ReorderBulkSheet.vue",
   "app/src/components/ReorderSheet.vue",
   "app/src/components/ReportPreviewPage.vue",

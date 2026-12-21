@@ -1,4 +1,4 @@
-<script setup>
+<script setup lang="ts">
 /**
  * 再開した棚卸の「その後の入出庫」の一覧（User決定 2026-11-30）。
  * 直した数に、これらを足し引きして今の在庫を出す（services/theoreticalStock.js）。見るだけ
@@ -7,17 +7,22 @@ import { computed } from 'vue'
 import { mergeMovements, sortRecords } from '../services/journalRecords.js'
 import { useEscapeKey } from '../composables/useEscapeKey.js'
 import RecordRow from './RecordRow.vue'
+import { isRecord } from '../composables/configShape'
 
-const props = defineProps({ day: { type: String, default: '' }, moves: { type: Array, default: () => [] } })
+const props = withDefaults(defineProps<{ day?: string, moves?: unknown[] }>(), { day: '', moves: () => [] })
 const emit = defineEmits(['close'])
 useEscapeKey(() => emit('close'))
 const WEEK = ['日', '月', '火', '水', '木', '金', '土']
 const days = computed(() => {
-  const by = new Map()
-  for (const m of props.moves) { if (!by.has(m.date)) by.set(m.date, []); by.get(m.date).push(m) }
+  const by = new Map<string, unknown[]>()
+  for (const m of props.moves) {
+    const d = isRecord(m) ? String(m.date ?? '') : ''
+    const g = by.get(d)
+    if (g) g.push(m); else by.set(d, [m])
+  }
   return [...by.keys()].sort().map(d => {
     const x = new Date(`${d}T00:00:00`)
-    return { date: d, label: `${x.getMonth() + 1}/${x.getDate()}（${WEEK[x.getDay()]}）`, recs: sortRecords(mergeMovements(by.get(d))) }
+    return { date: d, label: `${x.getMonth() + 1}/${x.getDate()}（${WEEK[x.getDay()]}）`, recs: sortRecords(mergeMovements(by.get(d) ?? [])) }
   })
 })
 </script>
