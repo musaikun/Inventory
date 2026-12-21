@@ -1,4 +1,5 @@
-<script setup>
+<script setup lang="ts">
+import { errorText } from '../utils/errorText.js'
 // 公開Web削除申請ページ（PLAY-002 Deliverable B）。
 // Play Console の Data deletion URL（`https://<app>/?delete-account`）から到達し、
 // アプリ未インストールでもブラウザからログイン→承認済みの削除フローを実行できる。
@@ -29,12 +30,14 @@ const pin = ref('')
 const loginError = ref('')
 const loginLoading = ref(false)
 
-function onCodeInput(e) {
+function onCodeInput(e: Event) {
+  if (!(e.target instanceof HTMLInputElement)) return
   const v = e.target.value.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 8)
   e.target.value = v
   code.value = v
 }
-function onPinInput(e) {
+function onPinInput(e: Event) {
+  if (!(e.target instanceof HTMLInputElement)) return
   const v = e.target.value.replace(/\D/g, '').slice(0, 6)
   e.target.value = v
   pin.value = v
@@ -48,7 +51,7 @@ async function onLogin() {
   try {
     await login(code.value, pin.value)
   } catch (e) {
-    loginError.value = e.message || 'ログインに失敗しました'
+    loginError.value = errorText(e, 'ログインに失敗しました')
   } finally {
     loginLoading.value = false
   }
