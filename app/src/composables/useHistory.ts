@@ -1,16 +1,21 @@
 import { serverIso } from '../utils/clock.js'
 import { reactive, ref, toRaw } from 'vue'
 import { STORAGE_KEYS } from '../utils/storageKeys.js'
-import { buildSnapshot, importItems } from '../services/snapshotBuild'
+import { buildSnapshot, importItems, type ImportRow } from '../services/snapshotBuild'
 import { exportSnapshotCSV } from '../services/snapshotCsv'
 import { remoteWins } from '../services/snapshotMerge'
 import {
   clientSavedMs, serverRevision, isSnapshotDirty,
 } from '../utils/snapshotSync.js'
+import { isRecord } from './configShape.js'
+
+// 持っている棚卸の記録は端末・D1 から来た値もそのまま持つ（中身は unknown。読むところで絞る）
+export type SnapshotRecord = Record<string, unknown>
+const _str = (v: unknown): string => (typeof v === 'string' ? v : '')
 
 // reactive にすることで getSnapshots/getEntryLogs を参照する computed が
 // 保存・削除のたびに自動再計算される
-const _data = reactive({})
+const _data = reactive<Record<string, SnapshotRecord>>({})
 // 読み出しは素のデータ（toRaw）で返し、変更の検知は _rev（版数）で行う。
 // 分析・仕入れの計算は全品目×全記録を読むので、リアクティブの Proxy 越しだと約20倍遅い
 // （品目357×棚卸40回で 仕入れの発注基準 2〜5秒 → 0.1〜0.2秒）。
@@ -24,24 +29,25 @@ const _rev = ref(0)
  * 2回目が1回目を上書きして消していた。sessionId を持たない行（過去取込・旧データ）
  * だけが日付キーのまま残る。
  */
-export function snapshotKey(snap) {
-  return snap?.sessionId ? String(snap.sessionId) : (snap?.date ?? '')
+export function snapshotKey(snap: unknown): string {
+  if (!isRecord(snap)) return ''
+  return snap.sessionId ? String(snap.sessionId) : _str(snap.date ?? '')
 }
 
 /** 与えられたキーが legacy の日付キーか */
-function _isDateKey(key) {
+function _isDateKey(key: unknown): boolean {
   return typeof key === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(key)
 }
 
-function _load() {
+function _load(): void {
   try {
     const raw = localStorage.getItem(STORAGE_KEYS.history)
     if (!raw) return
-    const saved = JSON.parse(raw)
+    const saved: unknown = JSON.parse(raw)
     // 旧形式（日付キー）からの移行。sessionId を持つ行は sessionId キーへ移す。
     // 同日2件が既に潰れている過去分は復元できないが、以後は共存する。
-    for (const [oldKey, snap] of Object.entries(saved ?? {})) {
-      if (!snap || typeof snap !== 'object') continue
+    for (const [oldKey, snap] of Object.entries(isRecord(saved) ? saved : {})) {
+      if (!isRecord(snap)) continue
       // dirty/synced を持たない旧データの移行。訂正済み（updatedAt あり）で
       // サーバー確認の形跡が無いものは「未送信の訂正」として扱う（下の isSnapshotDirty と同じ判定）。
       if (snap.dirty === undefined && isSnapshotDirty(snap)) snap.dirty = true
@@ -50,7 +56,7 @@ function _load() {
   } catch (_) {}
 }
 
-function _persist() {
+function _persist(): void {
   _rev.value++
   try {
     localStorage.setItem(STORAGE_KEYS.history, JSON.stringify({ ..._data }))
@@ -72,12 +78,12 @@ const _serverRev = serverRevision
  * 端末時計ではなく単調増加のカウンタ。時計を戻した端末でも順序が壊れない。
  */
 let _localRev = 0
-function _nextLocalRev() { return ++_localRev }
+function _nextLocalRev(): number { return ++_localRev }
 
 // 復元した内容から採番の続きを決める（リロードしても版番号が巻き戻らない）
-function _seedLocalRev() {
+function _seedLocalRev(): void {
   for (const snap of Object.values(_data)) {
-    const v = Number(snap?.localRev)
+    const v = Number(snap.localRev)
     if (Number.isFinite(v) && v > _localRev) _localRev = v
   }
 }
@@ -86,7 +92,7 @@ _load()
 _seedLocalRev()
 
 // アカウント切替時のローカル全消去（棚卸スナップショット履歴）。
-export function resetLocalData() {
+export function resetLocalData(): void {
   for (const k of Object.keys(_data)) delete _data[k]
   _rev.value++
   try { localStorage.removeItem(STORAGE_KEYS.history) } catch (_) {}
@@ -103,21 +109,21 @@ export function useHistory() {
    * @param {object} meta    サーバーの応答（serverRevision / serverSavedAt）。
    *                         完了APIがまだ返さない場合は synced だけ立てる。
    */
-  function commitSnapshot(snap, meta = null) {
-    if (!snap) return null
+  function commitSnapshot(snap: unknown, meta: unknown = null): SnapshotRecord | null {
+    if (!isRecord(snap)) return null
     const key = snapshotKey(snap)
     if (!key) return null
     const rev = _serverRev(meta)
     _data[key] = {
       ...snap,
       ...(rev != null ? { serverRevision: rev } : {}),
-      ...(meta?.serverSavedAt ? { serverSavedAt: meta.serverSavedAt } : {}),
+      ...(isRecord(meta) && meta.serverSavedAt ? { serverSavedAt: meta.serverSavedAt } : {}),
       dirty:    false,
       synced:   true,   // サーバーが受け付けた内容そのもの＝再送不要
       localRev: _nextLocalRev(),
     }
     _persist()
-    return _data[key]
+    return _data[key] ?? null
   }
 
   /**
@@ -127,7 +133,7 @@ export function useHistory() {
    * @param {object} arg { date:'YYYY-MM-DD', items:[{ item, qty, unit, unitPrice|price, code, category, lotSize, prevMonth }] }
    * @returns 挿入したスナップショット（不正な入力は null）
    */
-  function importPastSnapshot({ date, items, sessionId = null, importBatchId = null } = {}) {
+  function importPastSnapshot({ date, items, sessionId = null, importBatchId = null }: { date?: string, items?: ImportRow[], sessionId?: unknown, importBatchId?: unknown } = {}): SnapshotRecord | null {
     if (!date || !Array.isArray(items) || items.length === 0) return null
 
     const { items: built, totalValue } = importItems(items)
@@ -137,7 +143,7 @@ export function useHistory() {
     // 以前は日付キーで書いていたため、同じ日に通常の棚卸があると取込が黙って上書きしていた。
     // サーバーが採番した sessionId でしまうことで、同日の別セッションと共存し、
     // カレンダー・詳細・取消がすべて同じ sessionId を参照する。
-    const snap = {
+    const snap: SnapshotRecord = {
       date,
       savedAt:      serverIso(),
       items:        built,
@@ -163,42 +169,41 @@ export function useHistory() {
    * importBatchId が一致するものだけを消すので、別バッチ・通常の棚卸は残る。
    * @returns 消した件数
    */
-  function deleteImportBatchLocal(importBatchId) {
+  function deleteImportBatchLocal(importBatchId: unknown): number {
     if (!importBatchId) return 0
     let n = 0
     for (const [k, snap] of Object.entries(_data)) {
-      if (snap?.importBatchId === importBatchId) { delete _data[k]; n++ }
+      if (snap.importBatchId === importBatchId) { delete _data[k]; n++ }
     }
     if (n) _persist()
     return n
   }
 
   /** 取込バッチに属するスナップショット（取消前の確認用） */
-  function getImportBatch(importBatchId) {
+  function getImportBatch(importBatchId: unknown): SnapshotRecord[] {
     if (!importBatchId) return []
-    return Object.values(_data).filter(s => s?.importBatchId === importBatchId)
+    return Object.values(_data).filter(s => s.importBatchId === importBatchId)
   }
 
   /**
    * 完了済み棚卸の入力順ログを返す（学習ソート用）
    * 新しい順に最大3件、各要素は { date, log: string[] }
    */
-  function getEntryLogs() {
+  function getEntryLogs(): { date: string, log: unknown[] }[] {
     return Object.values(_data)
-      .filter(s => s.entryLog && s.entryLog.length > 0)
+      .flatMap(s => (Array.isArray(s.entryLog) && s.entryLog.length > 0 ? [{ date: _str(s.date), log: s.entryLog }] : []))
       .sort((a, b) => b.date.localeCompare(a.date))
       .slice(0, 3)
-      .map(s => ({ date: s.date, log: s.entryLog }))
   }
 
   /**
    * 全スナップショットを新しい順で返す。
    * 同じ日に複数セッションがある場合は保存時刻の新しい方を先にする（一覧で潰さない）。
    */
-  function getSnapshots() {
+  function getSnapshots(): SnapshotRecord[] {
     void _rev.value
     return Object.values(toRaw(_data)).sort((a, b) =>
-      b.date.localeCompare(a.date) || (_savedAtMs(b) - _savedAtMs(a))
+      _str(b.date).localeCompare(_str(a.date)) || (_savedAtMs(b) - _savedAtMs(a))
     )
   }
 
@@ -207,7 +212,7 @@ export function useHistory() {
    * **日付へのfallbackはしない。** 同じ日の別セッションを取り違えて表示するくらいなら
    * 「端末に無い」として扱い、呼び出し側がサーバーから取り直す（fail-closed）。
    */
-  function getSnapshotBySessionId(sessionId) {
+  function getSnapshotBySessionId(sessionId: unknown): SnapshotRecord | null {
     if (!sessionId) return null
     const direct = _data[String(sessionId)]
     if (direct) return direct
@@ -219,17 +224,17 @@ export function useHistory() {
    * 日付を渡された場合、sessionId を持つ行は消さない。
    * 同日の別セッションを巻き添えで消さないため（F-001）。
    */
-  function deleteSnapshot(key) {
+  function deleteSnapshot(key: unknown): void {
     if (!key) return
     if (_isDateKey(key)) {
       for (const [k, snap] of Object.entries(_data)) {
-        if (!snap?.sessionId && snap?.date === key) delete _data[k]
+        if (!snap.sessionId && snap.date === key) delete _data[k]
       }
-      delete _data[key]
+      delete _data[String(key)]
     } else {
       delete _data[String(key)]
       for (const [k, snap] of Object.entries(_data)) {
-        if (snap?.sessionId === key) delete _data[k]
+        if (snap.sessionId === key) delete _data[k]
       }
     }
     _persist()
@@ -241,10 +246,10 @@ export function useHistory() {
    * D1 から取得したスナップショット配列をローカルに反映（リモートで上書き）。
    * どちらを取るかは services/snapshotMerge.ts の remoteWins（serverRevision → serverSavedAt → client時刻。未送信の訂正は潰さない）。
    */
-  function applyRemoteHistory(snapshots) {
+  function applyRemoteHistory(snapshots: unknown): void {
     if (!Array.isArray(snapshots)) return
     for (const snap of snapshots) {
-      if (!snap?.date) continue
+      if (!isRecord(snap) || !snap.date) continue
       const key = snapshotKey(snap)
       if (!key) continue
       if (!remoteWins(_data[key], snap)) continue
@@ -269,7 +274,7 @@ export function useHistory() {
    * @param {number} sentLocalRev  送信時に捕まえた localRev（省略時は版を確認しない）
    * @returns {object|null} 反映したスナップショット。版が進んでいれば null
    */
-  function markSnapshotSynced(key, meta = null, sentLocalRev = null) {
+  function markSnapshotSynced(key: unknown, meta: unknown = null, sentLocalRev: unknown = null): SnapshotRecord | null {
     if (!key) return null
     const snap = _data[String(key)] ?? getSnapshotBySessionId(key)
     if (!snap) return null
@@ -277,7 +282,7 @@ export function useHistory() {
     if (sentLocalRev != null && snap.localRev !== sentLocalRev) return null
     const rev = _serverRev(meta)
     if (rev != null) snap.serverRevision = rev
-    if (meta?.serverSavedAt) snap.serverSavedAt = meta.serverSavedAt
+    if (isRecord(meta) && meta.serverSavedAt) snap.serverSavedAt = meta.serverSavedAt
     snap.dirty  = false
     snap.synced = true
     _persist()
@@ -290,7 +295,7 @@ export function useHistory() {
    * dirty のままだと、リモートで潰されず、バックフィルが送っては拒否されるのを繰り返す。
    * サーバー値（revision / 保存時刻）を外し synced にすると、services/snapshotMerge.ts の remoteWins でリモートが勝つ。
    */
-  function dropLocalEdit(key) {
+  function dropLocalEdit(key: unknown): SnapshotRecord | null {
     if (!key) return null
     const snap = _data[String(key)] ?? getSnapshotBySessionId(key)
     if (!snap) return null
@@ -304,7 +309,7 @@ export function useHistory() {
   }
 
   /** ローカルストレージからスナップショットを削除（D1削除に対応）。key = sessionId または日付 */
-  function deleteSnapshotLocal(key) {
+  function deleteSnapshotLocal(key: unknown): void {
     deleteSnapshot(key)
   }
 
@@ -318,10 +323,9 @@ export function useHistory() {
    * 新しい方が後で削除されても前回分のロックが外れないよう、locked フラグを永続化する。
    * @returns {Array} 新たにロックしたスナップショット（呼び出し側が D1 へ再保存する用）
    */
-  function lockOtherSnapshots(currentSessionId) {
-    const changed = []
-    for (const key of Object.keys(_data)) {
-      const s = _data[key]
+  function lockOtherSnapshots(currentSessionId: unknown): SnapshotRecord[] {
+    const changed: SnapshotRecord[] = []
+    for (const s of Object.values(_data)) {
       if (s && !s.locked && s.sessionId !== currentSessionId) {
         s.locked = true
         // ロックも端末発の変更。サーバーが受け取るまで dirty として保護する
@@ -336,22 +340,26 @@ export function useHistory() {
     return changed
   }
 
-  function patchSnapshotItems(key, patches) {
+  function patchSnapshotItems(key: unknown, patches: Record<string, { qty: number | null }>): SnapshotRecord | null {
     const snap = _data[String(key)] ?? getSnapshotBySessionId(key)
     if (!snap || snap.locked) return null   // ロック済みは編集不可（防御）
+    const items: unknown[] = Array.isArray(snap.items) ? snap.items : []
 
-    for (const item of snap.items) {
-      if (!(item.item in patches)) continue
-      const newQty = patches[item.item].qty
+    for (const item of items) {
+      if (!isRecord(item)) continue
+      const name = String(item.item)
+      const p = patches[name]
+      if (!(name in patches) || !p) continue
+      const newQty = p.qty
       item.qty = newQty
       item.subtotal = (newQty !== null && item.unitPrice != null)
-        ? Math.round(newQty * item.unitPrice)
+        ? Math.round(newQty * Number(item.unitPrice))
         : null
     }
 
     let total = 0, hasPrices = false
-    for (const item of snap.items) {
-      if (item.qty !== null && item.subtotal != null) { total += item.subtotal; hasPrices = true }
+    for (const item of items) {
+      if (isRecord(item) && item.qty !== null && item.subtotal != null) { total += Number(item.subtotal); hasPrices = true }
     }
     snap.totalValue = hasPrices ? total : null
     snap.updatedAt  = serverIso()
@@ -362,7 +370,7 @@ export function useHistory() {
     snap.localRev = _nextLocalRev()
 
     _persist()
-    return { ...snap, items: snap.items.map(i => ({ ...i })) }
+    return { ...snap, items: items.map(i => (isRecord(i) ? { ...i } : i)) }
   }
 
   return { buildSnapshot, commitSnapshot, snapshotKey, importPastSnapshot, deleteImportBatchLocal, getImportBatch, applyRemoteHistory, markSnapshotSynced, dropLocalEdit, deleteSnapshotLocal, getSnapshots, getSnapshotBySessionId, getEntryLogs, deleteSnapshot, exportSnapshotCSV, patchSnapshotItems, lockOtherSnapshots }
