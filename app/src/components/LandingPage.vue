@@ -1,4 +1,4 @@
-<script setup>
+<script setup lang="ts">
 import AppWordmark from './AppWordmark.vue'
 import AppMark from './AppMark.vue'
 import RingsBackground from './RingsBackground.vue'

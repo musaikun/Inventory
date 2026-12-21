@@ -23,7 +23,6 @@
   "app/src/components/ItemStockSheet.vue",
   "app/src/components/JournalMonth.vue",
   "app/src/components/JournalPage.vue",
-  "app/src/components/LandingPage.vue",
   "app/src/components/MasterManagePage.vue",
   "app/src/components/MemberHistoryModal.vue",
   "app/src/components/NameModal.vue",
