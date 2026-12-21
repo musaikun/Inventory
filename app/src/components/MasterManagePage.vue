@@ -1,4 +1,4 @@
-<script setup>
+<script setup lang="ts">
 import { askConfirm, notify } from '../composables/askConfirm.js'
 import LineIcon from './LineIcon.vue'
 import { can, denyMessage } from '../composables/useAuth.js'
