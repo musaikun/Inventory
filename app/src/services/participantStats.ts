@@ -18,12 +18,35 @@
  * その場合は保存済みの `snapshot.participants`（品目ごとに最終入力者1人）へ落とす。
  */
 
+import { isRecord } from '../composables/configShape.js'
+
+type Rec = Record<string, unknown>
+const recOf = (v: unknown): Rec | null => isRecord(v) ? v : null
+const logOf = (snapshot: unknown): unknown[] => { const l = recOf(snapshot)?.auditLog; return Array.isArray(l) ? l : [] }
+const listOf = (v: unknown): unknown[] => Array.isArray(v) ? v : []
+/** 数量は数か文字（端末の記録・取込の記録）だけ読む。ほかは無いものとする */
+const qtyOf = (v: unknown): number | string | null => (typeof v === 'number' || typeof v === 'string') ? v : null
+const unitOf = (v: unknown): string => (v == null ? '' : String(v))
+
+/** 参加者の1件（時系列） */
+export interface ParticipantEntry { item: string; qty: number | string | null; unit: string; action: string | null; at: number | null; shared: boolean }
+/** 参加者1人分の集計 */
+export interface ParticipantStat {
+  id: string; name: string; count: number; itemCount: number; sharedCount: number
+  activeMs: number | null; totalValue: number | null; entries: ParticipantEntry[]; approximate?: boolean
+}
+/** 1品目の変更履歴の1件 */
+export interface ItemHistoryEntry { id: unknown; action: unknown; qty: number | string | null; delta: unknown; unit: string; by: string; byId: string; at: number | null }
+
+/** 数量を変える操作（品目名のある操作ログ） */
+interface QtyOp extends Rec { action: string; ingredient: string }
+
 // 数量を変える操作だけを「登録・変更」として数える。
 // フラグ（あとで数える）や発注は棚卸の登録件数ではない。
 const QTY_ACTIONS = new Set(['new', 'add', 'overwrite', 'remove', 'set'])
 
-export function isQtyAction(action) {
-  return QTY_ACTIONS.has(action)
+export function isQtyAction(action: unknown): action is string {
+  return typeof action === 'string' && QTY_ACTIONS.has(action)
 }
 
 /**
@@ -31,7 +54,7 @@ export function isQtyAction(action) {
  * server を経由すると数値が文字列（"1700000000000"）で返ることがあり、
  * `new Date(その文字列)` は Invalid Date になる。ISO 文字列も受ける。
  */
-export function toEpochMs(ts) {
+export function toEpochMs(ts: unknown): number | null {
   if (typeof ts === 'number') return Number.isFinite(ts) ? ts : null
   if (typeof ts !== 'string' || ts === '') return null
   if (/^\d+$/.test(ts)) return Number(ts)
@@ -39,16 +62,20 @@ export function toEpochMs(ts) {
   return Number.isNaN(t) ? null : t
 }
 
-const _key   = (e) => e?.enteredById || `name:${e?.enteredBy || ''}`
-const _name  = (e) => e?.enteredBy || '名前未設定'
+// 担当のキー・名前は文字にして読む（数の ID も同じ人として揃う）
+const _key   = (e: Rec | null): string => e?.enteredById ? String(e.enteredById) : `name:${String(e?.enteredBy || '')}`
+const _name  = (e: Rec | null): string => String(e?.enteredBy || '名前未設定')
+const _isOp  = (e: unknown): e is QtyOp => isRecord(e) && isQtyAction(e.action) && typeof e.ingredient === 'string' && e.ingredient !== ''
 
 /** 品目 → その品目を触った担当キーの集合 */
-function _touchedBy(log) {
-  const map = new Map()
-  for (const e of log) {
-    if (!isQtyAction(e?.action)) continue
-    if (!map.has(e.ingredient)) map.set(e.ingredient, new Set())
-    map.get(e.ingredient).add(_key(e))
+function _touchedBy(log: unknown[]): Map<unknown, Set<string>> {
+  const map = new Map<unknown, Set<string>>()
+  for (const raw of log) {
+    const e = recOf(raw)
+    if (!e || !isQtyAction(e.action)) continue
+    let set = map.get(e.ingredient)
+    if (!set) { set = new Set(); map.set(e.ingredient, set) }
+    set.add(_key(e))
   }
   return map
 }
@@ -62,29 +89,31 @@ function _touchedBy(log) {
  *   sharedCount … そのうち他の担当者も触った品目の数
  *   entries     … 時系列（古い順）。shared = 他の担当者も触った品目
  */
-export function participantStats(snapshot) {
-  const log = Array.isArray(snapshot?.auditLog) ? snapshot.auditLog : []
-  const ops = log.filter(e => isQtyAction(e?.action) && e?.ingredient)
+export function participantStats(snapshot: unknown): ParticipantStat[] {
+  const log = logOf(snapshot)
+  const ops = log.filter(_isOp)
   if (ops.length === 0) return _fromStoredParticipants(snapshot)
 
   const shared = _touchedBy(log)
   const priceOf = _priceMap(snapshot)
-  const lastOwner = new Map()   // 品目 → 最後に入力した担当キー
+  const lastOwner = new Map<string, string>()   // 品目 → 最後に入力した担当キー
   for (const e of ops) lastOwner.set(e.ingredient, _key(e))
 
-  const byPerson = new Map()
+  interface Person { id: string; name: string; entries: ParticipantEntry[]; items: Set<string>; sharedItems: Set<string> }
+  const byPerson = new Map<string, Person>()
   for (const e of ops) {
     const id = _key(e)
-    if (!byPerson.has(id)) {
-      byPerson.set(id, { id, name: _name(e), entries: [], items: new Set(), sharedItems: new Set() })
+    let p = byPerson.get(id)
+    if (!p) {
+      p = { id, name: _name(e), entries: [], items: new Set(), sharedItems: new Set() }
+      byPerson.set(id, p)
     }
-    const p = byPerson.get(id)
     p.name = _name(e)   // 名前が途中で変わった場合は新しい方を採る
     const isShared = (shared.get(e.ingredient)?.size ?? 0) > 1
     p.entries.push({
       item:   e.ingredient,
-      qty:    e.totalQty ?? null,
-      unit:   e.unit ?? '',
+      qty:    qtyOf(e.totalQty),
+      unit:   unitOf(e.unit),
       action: e.action,
       at:     toEpochMs(e.timestamp),
       shared: isShared,
@@ -93,11 +122,11 @@ export function participantStats(snapshot) {
     if (isShared) p.sharedItems.add(e.ingredient)
   }
 
-  const out = []
+  const out: ParticipantStat[] = []
   for (const p of byPerson.values()) {
     p.entries.sort((a, b) => (a.at ?? 0) - (b.at ?? 0))
-    const times = p.entries.map(e => e.at).filter(t => typeof t === 'number' && t > 0)
-    let totalValue = null
+    const times = p.entries.map(e => e.at).filter((t): t is number => typeof t === 'number' && t > 0)
+    let totalValue: number | null = null
     for (const item of p.items) {
       if (lastOwner.get(item) !== p.id) continue      // 金額は最終担当ぶんだけ
       const v = priceOf.get(item)
@@ -118,30 +147,35 @@ export function participantStats(snapshot) {
 }
 
 /** 品目 → 小計（金額の無い棚卸では空） */
-function _priceMap(snapshot) {
-  const m = new Map()
-  for (const it of (snapshot?.items ?? [])) {
-    if (it?.subtotal != null) m.set(it.item, it.subtotal)
+function _priceMap(snapshot: unknown): Map<unknown, number> {
+  const m = new Map<unknown, number>()
+  for (const raw of listOf(recOf(snapshot)?.items)) {
+    const it = recOf(raw)
+    if (it?.subtotal != null) m.set(it.item, Number(it.subtotal))
   }
   return m
 }
 
 /** auditLog が無い古い履歴・過去データ取込用の落としどころ */
-function _fromStoredParticipants(snapshot) {
-  return (snapshot?.participants ?? []).map((p, i) => {
-    const entries = (p.items ?? []).map(it => ({
-      item: it.item, qty: it.qty ?? null, unit: it.unit ?? '',
-      action: null, at: toEpochMs(it.at), shared: false,
-    }))
-    const times = entries.map(e => e.at).filter(t => typeof t === 'number' && t > 0)
+function _fromStoredParticipants(snapshot: unknown): ParticipantStat[] {
+  return listOf(recOf(snapshot)?.participants).map((raw, i) => {
+    const p = recOf(raw) ?? {}
+    const entries: ParticipantEntry[] = listOf(p.items).map((itRaw) => {
+      const it = recOf(itRaw) ?? {}
+      return {
+        item: String(it.item ?? ''), qty: qtyOf(it.qty), unit: unitOf(it.unit),
+        action: null, at: toEpochMs(it.at), shared: false,
+      }
+    })
+    const times = entries.map(e => e.at).filter((t): t is number => typeof t === 'number' && t > 0)
     return {
       id: `stored-${i}`,
-      name: p.name || '名前未設定',
+      name: String(p.name || '名前未設定'),
       count: entries.length,
       itemCount: entries.length,
       sharedCount: 0,
       activeMs: times.length >= 2 ? Math.max(...times) - Math.min(...times) : null,
-      totalValue: p.totalValue ?? null,
+      totalValue: p.totalValue == null ? null : Number(p.totalValue),
       entries,
       approximate: true,   // 操作単位ではなく品目単位（重複を数えられていない）
     }
@@ -152,16 +186,16 @@ function _fromStoredParticipants(snapshot) {
  * 1品目の変更履歴（新しい順）。品目一覧から選んだときに出す。
  * タイムスタンプでのベタ書きでは追いにくい「この品目に何が起きたか」を1画面にする。
  */
-export function itemHistory(snapshot, item) {
-  const log = Array.isArray(snapshot?.auditLog) ? snapshot.auditLog : []
-  return log
-    .filter(e => e?.ingredient === item)
+export function itemHistory(snapshot: unknown, item: unknown): ItemHistoryEntry[] {
+  return logOf(snapshot)
+    .map(recOf)
+    .filter((e): e is Rec => e !== null && e.ingredient === item)
     .map(e => ({
       id: e.id,
       action: e.action,
-      qty: e.totalQty ?? null,
+      qty: qtyOf(e.totalQty),
       delta: e.delta ?? null,
-      unit: e.unit ?? '',
+      unit: unitOf(e.unit),
       by: _name(e),
       byId: _key(e),
       at: toEpochMs(e.timestamp),
@@ -170,9 +204,8 @@ export function itemHistory(snapshot, item) {
 }
 
 /** 品目 → 触った担当者数。一覧で「複数人が触った品目」を色分けするのに使う */
-export function sharedItemCounts(snapshot) {
-  const log = Array.isArray(snapshot?.auditLog) ? snapshot.auditLog : []
-  const out = {}
-  for (const [item, people] of _touchedBy(log)) out[item] = people.size
+export function sharedItemCounts(snapshot: unknown): Record<string, number> {
+  const out: Record<string, number> = {}
+  for (const [item, people] of _touchedBy(logOf(snapshot))) out[String(item)] = people.size
   return out
 }
