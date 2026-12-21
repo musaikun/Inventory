@@ -44,7 +44,6 @@
   "app/src/components/JournalPage.vue",
   "app/src/components/KindTag.vue",
   "app/src/components/LandingPage.vue",
-  "app/src/components/LineIcon.vue",
   "app/src/components/LoadingSpinner.vue",
   "app/src/components/MasterManagePage.vue",
   "app/src/components/MemberHistoryModal.vue",
