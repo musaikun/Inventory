@@ -23,7 +23,6 @@
   "app/src/components/ExitConfirmSheet.vue",
   "app/src/components/ExportSheet.vue",
   "app/src/components/FeedbackPrompts.vue",
-  "app/src/components/GuestDoneView.vue",
   "app/src/components/GuestResultView.vue",
   "app/src/components/HelpTip.vue",
   "app/src/components/HiddenItemsList.vue",
