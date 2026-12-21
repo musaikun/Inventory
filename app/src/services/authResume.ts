@@ -27,8 +27,17 @@
  * @param {Function} [arg.onPendingLeft] 送り切れなかったときの通知（件数を受ける）
  * @returns {Promise<{ pulled: boolean, pending: number }>}
  */
-export async function resumeAfterLogin({ drain, pull, onPendingLeft } = {}) {
-  const result = (await drain?.()) ?? null
+import { isRecord } from '../composables/configShape.js'
+
+export interface ResumeArgs {
+  drain?: () => Promise<unknown> | unknown
+  pull?: () => Promise<unknown> | unknown
+  onPendingLeft?: (pending: number) => void
+}
+
+export async function resumeAfterLogin({ drain, pull, onPendingLeft }: ResumeArgs = {}): Promise<{ pulled: boolean, pending: number }> {
+  const got: unknown = (await drain?.()) ?? null
+  const result = isRecord(got) ? got : null
   // drained が明示的に false のときだけ止める。未対応の戻り値（旧実装・undefined）は
   // 従来どおり pull する（再ログインでリモートを一度も読まない方が壊れ方は大きい）。
   if (result && result.drained === false) {
