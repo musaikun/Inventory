@@ -65,7 +65,7 @@ export function flushErrors(): void {
   if (_queue.length) _timer = setTimeout(flushErrors, FLUSH_MS)
 }
 
-/** 画面全体のエラーを拾う（main.js で1回） */
+/** 画面全体のエラーを拾う（main.ts で1回） */
 export function installErrorReporting(app?: App | null): void {
   if (typeof window === 'undefined') return
   setApiErrorReporter(reportError)
