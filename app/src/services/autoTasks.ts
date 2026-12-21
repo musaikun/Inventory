@@ -14,11 +14,30 @@
  * - 人の手では直せず・消せない（済みにするだけ・D-070）。前に消した行は無いものとして、条件がそろえば別の id で出し直す
  * - 開いている間は日付を今日へ送る（「遅れ」にしない）
  *
- * ここは決めるだけ（純粋関数）。書き込みは composables/useAutoTasks.js
+ * ここは決めるだけ（純粋関数）。書き込みは composables/useAutoTasks.ts
  */
 export const AUTO_BY = 'pantops'
 
-const DEFS = [
+/** 途中の棚卸・発注（セッションの id と始めた日） */
+export interface OpenSession { id: string, day: string }
+/** 決めるときに見る店の様子 */
+export interface AutoState {
+  code: string, today: string, stamp: string, hasItems: boolean, places: number, missing: number,
+  lastStock?: string | null, staleStock?: OpenSession | null, staleOrder?: OpenSession | null,
+}
+/** この店の自動のやること（手元の一覧の1件。使うところだけ読む） */
+export interface AutoTaskRow { id: string, text?: unknown, date?: unknown, doneAt?: unknown, deletedAt?: unknown }
+export type AutoOp =
+  | { op: 'add', id: string, text: string, note: string }
+  | { op: 'patch', id: string, fields: { text?: string, date?: string } }
+  | { op: 'done', id: string, fields?: { text: string } }
+interface AutoDef {
+  k: string, note: string, text: (s: AutoState) => string,
+  want?: (s: AutoState) => boolean, keyed?: (s: AutoState) => string | null | undefined,
+  repeat?: boolean, count?: (s: AutoState) => number, doneText?: string,
+}
+
+const DEFS: AutoDef[] = [
   { k: 'items', want: s => !s.hasItems, text: () => '品目を用意する',
     note: 'ホームの「ファイルから取り込む」（CSV・Excel・PDF）か、棚卸をしながらその場で登録できます。品目が入ると自動で済みになります。' },
   { k: 'route', want: s => s.hasItems && !s.places, text: () => '棚卸の導線を決める',
@@ -26,52 +45,47 @@ const DEFS = [
   { k: 'unrouted', repeat: true, want: s => s.hasItems && s.places > 0 && s.missing > 0, text: s => `導線に入っていない品目 ${s.missing}件`, count: s => s.missing,
     doneText: '導線に入っていない品目（全部入りました）',
     note: 'メニューの「並べ方」の「導線に入っていない品目」から入れられます。全部入ると自動で済みになります。' },
-  { k: 'stock', keyed: s => s.staleStock?.id, text: s => `途中の棚卸を終える（${_md(s.staleStock.day)}から）`,
+  { k: 'stock', keyed: s => s.staleStock?.id, text: s => `途中の棚卸を終える（${_md(s.staleStock?.day)}から）`,
     note: '前の日に始めた棚卸が、まだ終わっていません。ホームの「棚卸」から続きを数えて完了するか、やめてください。終えると自動で済みになります。' },
   { k: 'stale', keyed: s => (s.lastStock && _days(s.lastStock, s.today) >= STALE_DAYS ? s.lastStock : null),
     text: s => `棚卸が1か月以上ありません（最後は ${_md(s.lastStock)}）`,
     note: '最後の棚卸から1か月以上たちました。在庫の数がずれていないか、棚卸をして確かめてください。棚卸を完了すると自動で済みになります。' },
-  { k: 'order', keyed: s => s.staleOrder?.id, text: s => `途中の発注を終える（${_md(s.staleOrder.day)}から）`,
+  { k: 'order', keyed: s => s.staleOrder?.id, text: s => `途中の発注を終える（${_md(s.staleOrder?.day)}から）`,
     note: '前の日に始めた発注が、まだ終わっていません。ホームの「発注」から続けて確定するか、やめてください。終えると自動で済みになります。' },
 ]
 const STALE_DAYS = 30   // 棚卸が無いと知らせるまでの日数（User 2026-12-07「1月以上実施されていない」）
-const _days = (from, to) => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86400000)
-const _md = d => { const m = /^\d{4}-(\d{2})-(\d{2})$/.exec(d || ''); return m ? `${+m[1]}/${+m[2]}` : '前の日' }
-const _safe = v => String(v || '').replace(/[^\w-]/g, '').slice(0, 24)
+const _days = (from: string, to: string): number => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86400000)
+const _md = (d: string | null | undefined): string => { const m = /^\d{4}-(\d{2})-(\d{2})$/.exec(d || ''); return m ? `${Number(m[1])}/${Number(m[2])}` : '前の日' }
+const _safe = (v: unknown): string => String(v || '').replace(/[^\w-]/g, '').slice(0, 24)
 
-const _count = text => Number((/(\d+)件/.exec(text || '') || [])[1] || 0)
+const _count = (text: unknown): number => Number((/(\d+)件/.exec(typeof text === 'string' ? text : '') || [])[1] || 0)
 /** shopCode を id に使える形へ（id は [\w-]{1,64}・表の中で全店舗に1つ） */
-export const autoPrefix = code => `auto_${String(code || '').replace(/[^\w-]/g, '').slice(0, 24)}_`
+export const autoPrefix = (code: unknown): string => `auto_${String(code || '').replace(/[^\w-]/g, '').slice(0, 24)}_`
 
-/**
- * @param {{ code: string, today: string, stamp: string, hasItems: boolean, places: number, missing: number, lastStock?: string|null,
- *   staleStock?: { id: string, day: string } | null, staleOrder?: { id: string, day: string } | null }} s
- * @param {object[]} tasks この店の自動のやること（消したものも含む）
- * @returns {Array<{ op: 'add', id: string, text: string, note: string } | { op: 'patch', id: string, fields: object } | { op: 'done', id: string, fields?: object }>}
- */
-export function planAutoTasks(s, tasks) {
-  const out = []
+/** tasks: この店の自動のやること（消したものも含む） */
+export function planAutoTasks(s: AutoState, tasks: readonly AutoTaskRow[]): AutoOp[] {
+  const out: AutoOp[] = []
   if (!s.code) return out
   for (const d of DEFS) {
-    if (d.keyed) { _planKeyed(d, s, tasks, out); continue }
+    if (d.keyed) { _planKeyed(d.keyed, d, s, tasks, out); continue }
+    const want = d.want
+    if (!want) continue
     const base = autoPrefix(s.code) + d.k
     const all = tasks.filter(t => t.id === base || t.id.startsWith(base + '_'))
     // 前は人が消せた（消した種類は出さなかった）。今は消せないので、消した行は無いものとして扱う（User 2026-12-06）
     const mine = all.filter(t => !t.deletedAt)
     const taken = all.some(t => t.id === base)          // 同じ id は使えない（消した行が残っている）
     const open = mine.find(t => !t.doneAt)
-    if (d.want(s)) {
+    if (want(s)) {
       const text = d.text(s)
       if (open) {
-        const fields = {}
-        if (open.text !== text) fields.text = text
-        if (open.date && open.date < s.today) fields.date = s.today
-        if (Object.keys(fields).length) out.push({ op: 'patch', id: open.id, fields })
+        const fields = _fix(open, text, s.today)
+        if (fields) out.push({ op: 'patch', id: open.id, fields })
       } else if (!mine.length) {
         out.push({ op: 'add', id: taken ? `${base}_${s.stamp}` : base, text, note: d.note })
       } else if (d.repeat) {
         const last = [...mine].sort((a, b) => String(b.doneAt).localeCompare(String(a.doneAt)))[0]
-        if (d.count(s) > _count(last.text)) out.push({ op: 'add', id: `${base}_${s.stamp}`, text, note: d.note })
+        if (last && (d.count?.(s) ?? 0) > _count(last.text)) out.push({ op: 'add', id: `${base}_${s.stamp}`, text, note: d.note })
       }
     } else if (open) {
       out.push(d.doneText ? { op: 'done', id: open.id, fields: { text: d.doneText } } : { op: 'done', id: open.id })
@@ -81,9 +95,9 @@ export function planAutoTasks(s, tasks) {
 }
 
 // セッションごとの自動のやること（開きっぱなしの棚卸・発注）。今のセッションの分だけ開いておき、ほかは済みにする
-function _planKeyed(d, s, tasks, out) {
+function _planKeyed(keyed: (s: AutoState) => string | null | undefined, d: AutoDef, s: AutoState, tasks: readonly AutoTaskRow[], out: AutoOp[]): void {
   const head = autoPrefix(s.code) + d.k + '_'
-  const key = _safe(d.keyed(s))
+  const key = _safe(keyed(s))
   const want = key ? head + key : ''
   for (const t of tasks) {
     if (!t.id.startsWith(head) || t.deletedAt || t.doneAt || t.id === want) continue
@@ -94,8 +108,13 @@ function _planKeyed(d, s, tasks, out) {
   if (mine?.deletedAt || mine?.doneAt) return           // 済んだ（同じセッションでは出し直さない）
   const text = d.text(s)
   if (!mine) { out.push({ op: 'add', id: want, text, note: d.note }); return }
-  const fields = {}
-  if (mine.text !== text) fields.text = text
-  if (mine.date && mine.date < s.today) fields.date = s.today
-  if (Object.keys(fields).length) out.push({ op: 'patch', id: mine.id, fields })
+  const fields = _fix(mine, text, s.today)
+  if (fields) out.push({ op: 'patch', id: mine.id, fields })
+}
+// 開いている1件の直し: 文面を今の様子に・日付を今日へ送る。直すところが無ければ null
+function _fix(t: AutoTaskRow, text: string, today: string): { text?: string, date?: string } | null {
+  const fields: { text?: string, date?: string } = {}
+  if (t.text !== text) fields.text = text
+  if (typeof t.date === 'string' && t.date && t.date < today) fields.date = today
+  return Object.keys(fields).length ? fields : null
 }

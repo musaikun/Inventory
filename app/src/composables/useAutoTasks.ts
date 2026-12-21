@@ -1,5 +1,5 @@
 // アプリが自動で登録するやること（はじめにやること・導線に入っていない品目・開きっぱなしの棚卸と発注）。
-// 決め方は services/autoTasks.js。ここはサーバーの一覧を取り込めたあとで、管理者の端末だけが書く
+// 決め方は services/autoTasks.ts。ここはサーバーの一覧を取り込めたあとで、管理者の端末だけが書く
 //（同じ id で二重に作らないため。サーバーの行を知ってから決める）
 import { shopCode } from './useStore.js'
 import { isAdmin, isAuthenticated } from './useAuth.js'
