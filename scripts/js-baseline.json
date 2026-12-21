@@ -26,7 +26,6 @@
   "app/src/components/PinChangeSheet.vue",
   "app/src/components/ProgressSheet.vue",
   "app/src/components/ReorderBulkSheet.vue",
-  "app/src/components/ReorderSheet.vue",
   "app/src/components/ReportPreviewPage.vue",
   "app/src/components/ReportsPage.vue",
   "app/src/components/RoutineRecords.vue",

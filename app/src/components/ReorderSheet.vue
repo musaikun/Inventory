@@ -1,4 +1,4 @@
-<script setup>
+<script setup lang="ts">
 /**
  * 発注点のテンキー（品目・在庫の発注点のモード・User決定 2026-12-03）。
  * 在庫のテンキー（StockQtySheet）と同じ形。候補（使う量の3日分・1週分・1ケース）を押すと入る。
@@ -8,15 +8,15 @@ import { ref, computed, watch } from 'vue'
 import NumPad from './NumPad.vue'
 import { useEscapeKey } from '../composables/useEscapeKey.js'
 
-const props = defineProps({
-  item:    { type: String, required: true },
-  unit:    { type: String, default: '' },
-  stock:   { type: Number, default: null },
-  current: { type: Number, default: null },     // 今の発注点（null は未設定）
-  choices: { type: Array, default: () => [] },  // [{ label, value }]
-  daily:   { type: Number, default: null },     // 1日あたりの使う量（推定）
-  next:    { type: String, default: '' },       // 次の品目（無ければ ''）
-})
+const props = withDefaults(defineProps<{
+  item:     string
+  unit?:    string
+  stock?:   number | null
+  current?: number | null     // 今の発注点（null は未設定）
+  choices?: { label: string, value: number }[]
+  daily?:   number | null     // 1日あたりの使う量（推定）
+  next?:    string            // 次の品目（無ければ ''）
+}>(), { unit: '', stock: null, current: null, choices: () => [], daily: null, next: '' })
 const emit = defineEmits(['set', 'close'])   // set(value|null, { next: boolean })
 useEscapeKey(() => emit('close'))
 
@@ -26,12 +26,12 @@ function reset() { buf.value = props.current != null ? String(props.current) : '
 reset()
 watch(() => props.item, reset)
 const value = computed(() => { const n = Number(buf.value); return buf.value !== '' && Number.isFinite(n) && n >= 0 ? n : null })
-function digit(d) { buf.value = (fresh || buf.value === '0' ? '' : buf.value) + d; fresh = false }
+function digit(d: string) { buf.value = (fresh || buf.value === '0' ? '' : buf.value) + d; fresh = false }
 function dot() { if (!buf.value.includes('.')) { buf.value = (fresh ? '' : buf.value || '0') + '.'; fresh = false } }
 function back() { fresh = false; buf.value = buf.value.slice(0, -1) }
 function clear() { buf.value = ''; fresh = false }
-function pick(v) { buf.value = String(v); fresh = true }
-const fmt = n => (Math.round(Number(n) * 10) / 10).toLocaleString('ja-JP')
+function pick(v: number) { buf.value = String(v); fresh = true }
+const fmt = (n: unknown) => (Math.round(Number(n) * 10) / 10).toLocaleString('ja-JP')
 </script>
 
 <template>
