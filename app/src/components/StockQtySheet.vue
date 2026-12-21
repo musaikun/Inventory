@@ -1,4 +1,4 @@
-<script setup>
+<script setup lang="ts">
 /**
  * 在庫の画面で、品目の「入れる・減らす数」を直接入れるシート（User決定 2026-12-03）。
  * 行の数を押すと開く。＋100 のような大きい数も一度で。入れるときは期限か仕入れ日（ロット）も付けられる。
@@ -10,27 +10,27 @@ import { ref, computed } from 'vue'
 import NumPad from './NumPad.vue'
 import { useEscapeKey } from '../composables/useEscapeKey.js'
 import { localDateKey } from '../utils/localDate.js'
-import { unitChoices, packLabel } from '../services/packUnits.js'
+import { unitChoices, packLabel, type Pack } from '../services/packUnits.js'
 
-const props = defineProps({
-  item:     { type: String, required: true },
-  unit:     { type: String, default: '' },
-  stock:    { type: Number, default: null },   // 今の在庫（null は棚卸なし）
-  current:  { type: Object, default: null },   // 下書きにある分 { qty(符号つき), lotDate?, lotKind? }
-  pack:     { type: Object, required: true },  // packOf(): { unit, caseSize, caseName, inner, step }
-  canSetPack: { type: Boolean, default: false },   // ケース入数をその場で決められる（品目を直せる人）
-  dateKind: { type: String, default: 'buy' },  // 前にこの品目で使った日付の種類
-  initialDir: { type: String, default: '' },   // 'in' | 'out'（品目の情報の「入れる・減らす」から）
-})
+const props = withDefaults(defineProps<{
+  item:        string
+  unit?:       string
+  stock?:      number | null   // 今の在庫（null は棚卸なし）
+  current?:    { qty: number, lotDate?: string, lotKind?: string } | null   // 下書きにある分（qty は符号つき）
+  pack:        Pack            // packOf()
+  canSetPack?: boolean         // ケース入数をその場で決められる（品目を直せる人）
+  dateKind?:   string          // 前にこの品目で使った日付の種類
+  initialDir?: string          // 'in' | 'out'（品目の情報の「入れる・減らす」から）
+}>(), { unit: '', stock: null, current: null, canSetPack: false, dateKind: 'buy', initialDir: '' })
 const emit = defineEmits(['confirm', 'cancel', 'setPack'])
 useEscapeKey(() => emit('cancel'))
 
 const choices = computed(() => unitChoices(props.pack))
-const dir = ref(props.initialDir || (props.current?.qty < 0 ? 'out' : 'in'))
+const dir = ref(props.initialDir || ((props.current?.qty ?? 0) < 0 ? 'out' : 'in'))
 const uKey = ref('unit')
 const uSize = computed(() => choices.value.find(c => c.key === uKey.value)?.size ?? 1)
 const uLabel = computed(() => choices.value.find(c => c.key === uKey.value)?.label ?? props.unit)
-function pickUnit(k) { uKey.value = k; if (k !== 'unit') buf.value = buf.value.split('.')[0] }
+function pickUnit(k: string) { uKey.value = k; if (k !== 'unit') buf.value = buf.value.split('.')[0] ?? '' }
 // ケース入数をその場で決める（一度だけ・次からこれを使う）
 const asking = ref(false)
 const askCase = ref(''), askHasInner = ref(false), askInnerName = ref('袋'), askInnerSize = ref('')
@@ -52,11 +52,11 @@ const after = computed(() => (props.stock == null ? null : Math.round((props.sto
 
 // 開いたときの数は、最初に打った数字で置き換える（足し打ちで 2→26 にならない）
 let fresh = true
-function digit(d) { buf.value = (fresh || buf.value === '0' ? '' : buf.value) + d; fresh = false }
+function digit(d: string) { buf.value = (fresh || buf.value === '0' ? '' : buf.value) + d; fresh = false }
 function dot() { if (uKey.value === 'unit' && !buf.value.includes('.')) buf.value = (buf.value || '0') + '.' }
 function back() { fresh = false; buf.value = buf.value.slice(0, -1) }
 function clear() { buf.value = '' }
-function setKind(k) { kind.value = k; if (k === 'buy' && !lotDate.value) lotDate.value = localDateKey() }
+function setKind(k: string) { kind.value = k; if (k === 'buy' && !lotDate.value) lotDate.value = localDateKey() }
 function confirm() {
   const qty = dir.value === 'out' ? -base.value : base.value
   emit('confirm', { qty, ...(qty > 0 && lotDate.value ? { lotDate: lotDate.value, lotKind: kind.value } : {}) })
