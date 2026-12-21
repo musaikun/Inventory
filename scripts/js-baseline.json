@@ -172,7 +172,6 @@
   "app/src/services/dayTimeline.js",
   "app/src/services/demandFactors.js",
   "app/src/services/exportBuild.js",
-  "app/src/services/homeStatus.js",
   "app/src/services/journalRecords.js",
   "app/src/services/reportBuild.js",
   "app/src/services/seasonBg.js",
