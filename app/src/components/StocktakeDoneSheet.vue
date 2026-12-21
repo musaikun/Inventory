@@ -1,4 +1,4 @@
-<script setup>
+<script setup lang="ts">
 /**
  * 棚卸を終えた直後のまとめ（User 2026-11-13）。発注は終えると書き出しが開くのに、
  * 棚卸はトーストだけでホームへ戻り、何を得たのかが画面に残らなかった。
@@ -25,7 +25,7 @@ const { getSnapshots } = useHistory()
 const { getMovements } = useMovements()
 const gap = computed(() => stockGap(props.snapshot, getSnapshots(), getMovements()))
 const showMoney = computed(() => canSeeMoney.value)
-const fmtYen = n => '¥' + Math.round(n).toLocaleString('ja-JP')
+const fmtYen = (n: number) => '¥' + Math.round(n).toLocaleString('ja-JP')
 const diffText = computed(() => {
   const d = report.value.prev?.valueDiff
   if (d == null || !showMoney.value) return ''
