@@ -170,7 +170,7 @@ remote事実は [WEB-001 read-only preflight](quality-foundation/tasks/WEB-001.m
   対象: config/inventory/orders/movements/history/aliases/master/進行中セッション/下書き/
   ホストトークン/同期セッション/PDFレシピ。端末固有設定（deviceId/deviceName/UI設定）は保持
 - **実装**: 各 composable の `resetLocalData()`、`composables/accountData.ts`
-  （`clearLocalAccountData`）、`useAuth.js`（`_ensureAccountData` / `setAccountResetHandler`）、
+  （`clearLocalAccountData`）、`useAuth.ts`（`_ensureAccountData` / `setAccountResetHandler`）、
   `App.vue`（ハンドラ登録）
 - **テスト**: `accountData.test.js` — 全消去・別アカウント切替で消去・同一アカウントは保持・
   旧インストール移行

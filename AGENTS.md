@@ -89,7 +89,7 @@ app/src/
     syncConnect.ts          # ルームへの接続・届いたメッセージの振り分け・つなぎ直し（処理は sync*Msgs.ts・syncJoined.ts）
     useInventory.ts         # 在庫CRUD・localStorage永続化
     useConfig.ts            # 品目リスト・辞書・CSV取込
-    useAuth.js              # 認証・セッションAPI
+    useAuth.ts              # 認証・セッションAPI
     useStore.ts             # 店舗コード・D1連携
     useStoreFeed.ts         # 店の常時接続を受けて読み直す（SYNC-2）
     nav.ts                  # 画面の行き来（戻るは直前の画面へ・再読み込みはその画面のまま → D-068）
