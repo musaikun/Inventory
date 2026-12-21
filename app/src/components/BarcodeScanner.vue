@@ -17,18 +17,19 @@ const videoRef = ref(null)
 const status   = ref('loading') // 'loading' | 'scanning' | 'error'
 const errorMsg = ref('')
 
-let _reader  = null
+let _controls = null   // decodeFromConstraints が返す止め口
+let _stopped  = false
 let _startAt = 0
 const RECENT_IGNORE_MS = 2000
 
 async function start() {
   try {
     const { BrowserMultiFormatReader } = await import('@zxing/browser')
-    _reader = new BrowserMultiFormatReader()
+    const reader = new BrowserMultiFormatReader()
     _startAt = Date.now()
     status.value = 'scanning'
 
-    await _reader.decodeFromConstraints(
+    const controls = await reader.decodeFromConstraints(
       { video: { facingMode: 'environment', width: { ideal: 1280 }, height: { ideal: 720 } } },
       videoRef.value,
       (result, err) => {
@@ -42,6 +43,9 @@ async function start() {
         }
       }
     )
+    // 立ち上がる前に閉じた・読めたときは、ここで止める
+    if (_stopped) controls.stop()
+    else _controls = controls
   } catch (e) {
     status.value = 'error'
     if (e?.name === 'NotAllowedError') {
@@ -53,7 +57,8 @@ async function start() {
 }
 
 function stop() {
-  if (_reader) { _reader.reset(); _reader = null }
+  _stopped = true
+  if (_controls) { _controls.stop(); _controls = null }
 }
 
 onMounted(start)
