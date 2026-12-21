@@ -9,19 +9,33 @@
 //   補充目標     = ceil(d × (発注間隔 + 届くまで + 余裕))
 
 import { stockObservations } from './impliedConsumption.js'
+import { isRecord } from '../composables/configShape.js'
+
+/** 店舗が保存した仮定（届くまで・余裕・何日分置くか）。normalizeAssumptions を通した形 */
+export interface OrderAssumptions {
+  leadDays: number
+  safetyDays: number
+  stockDays: number | null
+  stockDaysByCategory: Record<string, number>
+}
+export interface AssumedBase {
+  daily: number; qty: number; stockDays: number
+  reorderPoint: number; target: number
+  basis: string; targetBasis: string
+}
 
 export const DEFAULT_LEAD_DAYS = 1
 export const DEFAULT_SAFETY_DAYS = 1
 const MAX_DAYS = 60
 
-function _days(v, { min = 0 } = {}) {
+function _days(v: unknown, { min = 0 }: { min?: number } = {}): number | null {
   if (v == null || v === '') return null
   const n = Number(v)
   return Number.isFinite(n) && n >= min && n <= MAX_DAYS ? n : null
 }
 
 // 在庫日数の既定。定期発注の店で、任意の時点の在庫は平均「発注間隔の半分＋余裕」。
-export function defaultStockDays(intervalDays, safetyDays = DEFAULT_SAFETY_DAYS) {
+export function defaultStockDays(intervalDays: unknown, safetyDays: unknown = DEFAULT_SAFETY_DAYS): number {
   const i = _days(intervalDays, { min: 1 }) ?? 7
   const s = _days(safetyDays) ?? DEFAULT_SAFETY_DAYS
   return Math.max(1, Math.round(i / 2 + s))
@@ -29,11 +43,10 @@ export function defaultStockDays(intervalDays, safetyDays = DEFAULT_SAFETY_DAYS)
 
 /**
  * 保存形の正規化。未設定（保存したことが無い）は null ＝ 仮の基準を使わない。
- * @returns {{ leadDays:number, safetyDays:number, stockDays:number|null, stockDaysByCategory:Object }|null}
  */
-export function normalizeAssumptions(src) {
-  if (!src || typeof src !== 'object') return null
-  const byCat = {}
+export function normalizeAssumptions(src: unknown): OrderAssumptions | null {
+  if (!isRecord(src)) return null
+  const byCat: Record<string, number> = {}
   for (const [k, v] of Object.entries(src.stockDaysByCategory ?? {})) {
     const d = _days(v, { min: 1 })
     if (k && d != null) byCat[k] = d
@@ -47,7 +60,7 @@ export function normalizeAssumptions(src) {
 }
 
 // その品目に使う在庫日数（ジャンル別の上書き → 店舗の値 → 既定）
-export function stockDaysFor(assumptions, category, intervalDays) {
+export function stockDaysFor(assumptions: OrderAssumptions | null | undefined, category: string, intervalDays: unknown): number | null {
   const a = assumptions
   if (!a) return null
   return a.stockDaysByCategory?.[category] ?? a.stockDays ?? defaultStockDays(intervalDays, a.safetyDays)
@@ -55,17 +68,19 @@ export function stockDaysFor(assumptions, category, intervalDays) {
 
 /**
  * 仮の発注基準。仮定が未設定・在庫が無い/0 なら null（推定しない）。
- * @returns {{ daily, qty, stockDays, reorderPoint, target, basis, targetBasis }|null}
  */
-export function assumedBase(item, {
+export function assumedBase(item: unknown, {
   snapshots = [], orders = [], assumptions = null, category = '', intervalDays = 7,
-} = {}) {
+}: {
+  snapshots?: readonly unknown[]; orders?: readonly unknown[]
+  assumptions?: OrderAssumptions | null; category?: string; intervalDays?: unknown
+} = {}): AssumedBase | null {
   if (!assumptions) return null
   const obs = stockObservations(item, snapshots, orders)
-  const qty = obs.length ? obs[obs.length - 1].qty : null
-  if (!(qty > 0)) return null
+  const qty = obs[obs.length - 1]?.qty ?? null
+  if (qty == null || !(qty > 0)) return null
   const stockDays = stockDaysFor(assumptions, category, intervalDays)
-  if (!(stockDays > 0)) return null
+  if (stockDays == null || !(stockDays > 0)) return null
   const { leadDays: L, safetyDays: S } = assumptions
   const I = _days(intervalDays, { min: 1 }) ?? 7
   const daily = qty / stockDays
