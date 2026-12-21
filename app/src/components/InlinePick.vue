@@ -1,4 +1,4 @@
-<script setup>
+<script setup lang="ts">
 /**
  * 足す画面の中で日付・時刻を選ぶ（User決定 2026-11-07）。
  * 端末の日付・時刻の画面（時計のモーダル）を重ねず、押すとこのシートの中に開く。開くのは1つずつ。
@@ -26,7 +26,7 @@ const emit = defineEmits(['update:modelValue', 'picked'])   // picked: 決めて
 const id = nextPickId()
 const open = computed(() => openPick.value === id)
 function toggle() { openPick.value = open.value ? null : id }
-function set(v, close = true) {
+function set(v: string, close = true) {
   emit('update:modelValue', v)
   if (close) { openPick.value = null; emit('picked', v) }
 }
@@ -43,11 +43,11 @@ const shown = computed(() => {
 // ── 日付 ──
 const today = localDateKey()
 const tomorrow = localDateKey(new Date(Date.now() + 86400_000))
-const _ym = v => { const s = v || today; return { y: Number(s.slice(0, 4)), m: Number(s.slice(5, 7)) - 1 } }
+const _ym = (v: string) => { const s = v || today; return { y: Number(s.slice(0, 4)), m: Number(s.slice(5, 7)) - 1 } }
 const ym = ref(_ym(props.modelValue))
 watch(open, o => { if (o && props.mode === 'date') ym.value = _ym(props.modelValue) })
 const slide = ref('')
-function move(n) {
+function move(n: number) {
   const d = new Date(ym.value.y, ym.value.m + n, 1)
   ym.value = { y: d.getFullYear(), m: d.getMonth() }
   slide.value = n > 0 ? 'next' : 'prev'
@@ -57,11 +57,12 @@ const monthLabel = computed(() => `${ym.value.y}年${ym.value.m + 1}月`)
 const cells = computed(() => {
   const { y, m } = ym.value
   const first = new Date(y, m, 1).getDay()
-  const out = Array.from({ length: first }, (_, i) => ({ blank: true, k: `b${i}` }))
+  type Cell = { blank: true, k: string } | { blank: false, k: string, d: number, key: string, dow: number, off: boolean }
+  const out: Cell[] = Array.from({ length: first }, (_, i) => ({ blank: true, k: `b${i}` }))
   const days = new Date(y, m + 1, 0).getDate()
   for (let d = 1; d <= days; d++) {
     const key = localDateKey(new Date(y, m, d))
-    out.push({ k: key, d, key, dow: (first + d - 1) % 7, off: !!props.min && key < props.min })
+    out.push({ blank: false, k: key, d, key, dow: (first + d - 1) % 7, off: !!props.min && key < props.min })
   }
   return out
 })

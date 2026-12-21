@@ -13,7 +13,6 @@
   "app/src/components/HistoryCalendarPage.vue",
   "app/src/components/HistoryHub.vue",
   "app/src/components/HomeTop.vue",
-  "app/src/components/InlinePick.vue",
   "app/src/components/ItemFormModal.vue",
   "app/src/components/ItemStockSheet.vue",
   "app/src/components/JournalMonth.vue",
