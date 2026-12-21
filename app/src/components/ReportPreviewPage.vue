@@ -1,19 +1,19 @@
-<script setup>
+<script setup lang="ts">
 /**
  * 帳票の確認ページ（帳票で種類を押すと開く・User 2026-12-07「見本が横にはみ出す・縦に長くて確認が大変」）。
  * 画面いっぱいに表を出し、縦横にスクロールできる。見出しの行と1列目は止めておく。下で PDF・Excel・CSV に出す。
  * 戻る・Escape で帳票の一覧へ
  */
 import { useEscapeKey } from '../composables/useEscapeKey.js'
-import { fmtCell } from '../utils/reportFile.js'
+import { fmtCell, type ReportCol, type ReportDoc } from '../utils/reportFile.js'
 
-defineProps({
-  rep:   { type: Object, default: null },   // services/reportBuild.js の結果（無ければ「記録はありません」）
-  cols:  { type: Array, default: () => [] },
-  title: { type: String, default: '' },
-  empty: { type: String, default: '' },
-  money: { type: Boolean, default: true },
-})
+withDefaults(defineProps<{
+  rep?:   ReportDoc | null   // services/reportBuild.js の結果（無ければ「記録はありません」）
+  cols?:  ReportCol[]
+  title?: string
+  empty?: string
+  money?: boolean
+}>(), { rep: null, cols: () => [], title: '', empty: '', money: true })
 const emit = defineEmits(['close', 'out'])
 useEscapeKey(() => emit('close'))
 </script>
