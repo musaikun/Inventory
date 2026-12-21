@@ -2,6 +2,10 @@
 // build設定・同意・EU hostのいずれかが欠ける場合は通信もSDK初期化も行わない。
 import { ref } from 'vue'
 import { STORAGE_KEYS } from './storageKeys.js'
+import type { PostHog } from 'posthog-js/dist/module.slim.no-external.js'
+
+export type AnalyticsConsent = 'granted' | 'denied' | 'unset'
+export interface AnalyticsPayload { event: string; properties: Record<string, unknown> }
 
 const POSTHOG_EU_HOST = 'https://eu.i.posthog.com'
 const CONSENT_KEY = STORAGE_KEYS.analyticsConsent
@@ -30,20 +34,21 @@ const ALLOWED_POSTHOG_PROPERTIES = new Set([
   'method',
 ])
 
-export function isAnalyticsConfigured(env = import.meta.env) {
+export function isAnalyticsConfigured(env: Record<string, unknown> | null | undefined = import.meta.env): boolean {
+  const key = env?.VITE_POSTHOG_KEY
   return env?.VITE_POSTHOG_ENABLED === 'true'
-    && typeof env?.VITE_POSTHOG_KEY === 'string'
-    && env.VITE_POSTHOG_KEY.trim().length > 0
+    && typeof key === 'string'
+    && key.trim().length > 0
     && env?.VITE_POSTHOG_HOST === POSTHOG_EU_HOST
 }
 
 export const ANALYTICS_ENABLED = isAnalyticsConfigured()
 export const analyticsConsent = ref(readConsent())
 
-let posthogClient = null
-let posthogPromise = null
+let posthogClient: PostHog | null = null
+let posthogPromise: Promise<PostHog | null> | null = null
 
-function readConsent() {
+function readConsent(): AnalyticsConsent {
   try {
     const value = localStorage.getItem(CONSENT_KEY)
     return value === CONSENT_GRANTED || value === CONSENT_DENIED ? value : 'unset'
@@ -52,12 +57,12 @@ function readConsent() {
   }
 }
 
-function writeConsent(value) {
+function writeConsent(value: AnalyticsConsent): void {
   analyticsConsent.value = value
   try { localStorage.setItem(CONSENT_KEY, value) } catch (_) {}
 }
 
-function clearPostHogStorage() {
+function clearPostHogStorage(): void {
   try {
     for (let i = localStorage.length - 1; i >= 0; i--) {
       const key = localStorage.key(i)
@@ -72,7 +77,7 @@ function clearPostHogStorage() {
   } catch (_) {}
 }
 
-function createAnalyticsId() {
+function createAnalyticsId(): string | null {
   try {
     if (typeof crypto?.randomUUID !== 'function') return null
     const id = `a_${crypto.randomUUID()}`
@@ -83,16 +88,16 @@ function createAnalyticsId() {
   }
 }
 
-function getOrCreateAnalyticsId() {
+function getOrCreateAnalyticsId(): string | null {
   try {
     const current = localStorage.getItem(ANALYTICS_ID_KEY)
-    if (/^a_[0-9a-f-]{36}$/i.test(current || '')) return current
+    if (current && /^a_[0-9a-f-]{36}$/i.test(current)) return current
   } catch (_) {}
   return createAnalyticsId()
 }
 
-export function toCountBucket(value) {
-  if (!Number.isFinite(value) || value < 0) return null
+export function toCountBucket(value: unknown): string | null {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) return null
   if (value === 0) return '0'
   if (value <= 10) return '1-10'
   if (value <= 50) return '11-50'
@@ -100,7 +105,7 @@ export function toCountBucket(value) {
   return '101+'
 }
 
-export function normalizeAnalyticsEvent(event, rawProps = {}) {
+export function normalizeAnalyticsEvent(event: string, rawProps: Record<string, unknown> = {}): AnalyticsPayload | null {
   if (event === 'item_added_walk') return { event: 'item_added', properties: { method: 'walk' } }
   if (event === 'item_added_manual') return { event: 'item_added', properties: { method: 'manual' } }
 
@@ -125,25 +130,29 @@ export function normalizeAnalyticsEvent(event, rawProps = {}) {
 }
 
 // SDK側・call site側の二重防御。URL、自由記述、店舗・端末識別子などはここで落とす。
-export function sanitizePostHogEvent(event) {
+export function sanitizePostHogEvent<E extends { event: string; properties?: Record<string, unknown> | null }>(
+  event: E | null | undefined,
+): (E & { properties: Record<string, unknown> }) | null {
   if (!event || !EVENT_NAMES.has(event.event)) return null
 
-  const properties = {}
+  const properties: Record<string, unknown> = {}
   for (const [key, value] of Object.entries(event.properties || {})) {
     if (ALLOWED_POSTHOG_PROPERTIES.has(key)) properties[key] = value
   }
 
   if (event.event === 'session_completed') {
-    if (!['0', '1-10', '11-50', '51-100', '101+'].includes(properties.item_count_bucket)
+    const bucket = properties.item_count_bucket
+    if (typeof bucket !== 'string' || !['0', '1-10', '11-50', '51-100', '101+'].includes(bucket)
       || properties.mode !== 'solo') return null
   } else if (event.event === 'item_added') {
-    if (!['walk', 'manual'].includes(properties.method)) return null
+    const method = properties.method
+    if (typeof method !== 'string' || !['walk', 'manual'].includes(method)) return null
   }
 
   return { ...event, properties }
 }
 
-async function ensurePostHog() {
+async function ensurePostHog(): Promise<PostHog | null> {
   if (posthogClient) return posthogClient
   if (posthogPromise) return posthogPromise
   if (!ANALYTICS_ENABLED || analyticsConsent.value !== CONSENT_GRANTED) return null
@@ -153,7 +162,7 @@ async function ensurePostHog() {
 
   posthogPromise = import('posthog-js/dist/module.slim.no-external.js')
     .then(({ default: posthog }) => {
-      posthog.init(import.meta.env.VITE_POSTHOG_KEY.trim(), {
+      posthog.init(String(import.meta.env.VITE_POSTHOG_KEY).trim(), {
         api_host: POSTHOG_EU_HOST,
         defaults: '2026-05-30',
         autocapture: false,
@@ -188,7 +197,7 @@ async function ensurePostHog() {
   return posthogPromise
 }
 
-export async function initAnalytics() {
+export async function initAnalytics(): Promise<boolean> {
   // 未構成buildは旧buildのPostHog永続dataだけを消してno-opにする。
   if (!ANALYTICS_ENABLED) {
     clearPostHogStorage()
@@ -198,7 +207,7 @@ export async function initAnalytics() {
   return Boolean(await ensurePostHog())
 }
 
-export function track(event, props = {}) {
+export function track(event: string, props: Record<string, unknown> = {}): boolean {
   const payload = normalizeAnalyticsEvent(event, props)
   if (!payload || !ANALYTICS_ENABLED || analyticsConsent.value !== CONSENT_GRANTED) return false
 
@@ -208,7 +217,7 @@ export function track(event, props = {}) {
   return true
 }
 
-export async function setAnalyticsConsent(granted) {
+export async function setAnalyticsConsent(granted: boolean): Promise<boolean> {
   if (!granted) {
     writeConsent(CONSENT_DENIED)
     try { posthogClient?.reset() } catch (_) {}
@@ -224,7 +233,7 @@ export async function setAnalyticsConsent(granted) {
 }
 
 // account削除時は同意状態とanalytics専用IDも消去する。server側event削除は有効化前gate。
-export function resetAnalytics() {
+export function resetAnalytics(): boolean {
   try { posthogClient?.reset() } catch (_) {}
   try { posthogClient?.opt_out_capturing() } catch (_) {}
   try {
