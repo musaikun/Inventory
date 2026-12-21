@@ -12,48 +12,84 @@
  */
 
 import { utcDateKey } from '../../../shared/dateKey.js'
-const _min = hm => { const [h, m] = String(hm).split(':').map(Number); return h * 60 + (m || 0) }
-const _md = d => `${Number(d.slice(5, 7))}/${Number(d.slice(8, 10))}`
-const _hm = t => String(t).replace(/^0/, '')
-const _day = k => Date.UTC(Number(k.slice(0, 4)), Number(k.slice(5, 7)) - 1, Number(k.slice(8, 10)))
-const _diff = (a, b) => Math.round((_day(a) - _day(b)) / 86400_000)   // a - b（日）
-const _addDay = (k, n) => utcDateKey(_day(k) + n * 86400_000)   // 日付の文字の上の足し算（UTC の暦で数える）
-const _who = t => (t.assign === 'person' ? (t.assigneeName || '') : t.assign === 'all' ? '全員' : '')   // 「誰でも」（スタッフのいない店の既定）は出さない
-const _steps = t => { const s = Array.isArray(t.steps) ? t.steps : []; return { done: s.filter(x => x.done).length, total: s.length } }
+import { isRecord } from '../composables/configShape.js'
 
-const RANK = { late: 0, today: 1, tmr: 2 }
+/** やること・進行中・イベントの1件（useTasks の形のうち、ここで読むところ） */
+export interface HomeTask {
+  id: string; text: string; date: string
+  dueTime?: string | null; endTime?: string | null; deadline?: string | null
+  progress?: string | boolean | null; doneAt?: unknown; steps?: unknown
+  assign?: string | null; assigneeName?: string | null
+  note?: unknown; waitNote?: unknown; lastNote?: { body?: unknown } | null; createdAt?: string | null
+}
+/** 今日の定期（checklistsForDay の1件） */
+export interface HomeChecklistDay {
+  cl: { id: string; name: string; items?: readonly unknown[]; assign?: string | null; assigneeName?: string | null }
+  slots: readonly { slot?: string | null; complete?: boolean; total: number; filled: number }[]
+}
+export type HomeTagKind = 'late' | 'today' | 'tmr'
+export interface HomeTag { k: HomeTagKind; label: string }
+export type HomeRef =
+  | { type: 'task' | 'progress' | 'event'; id: string }
+  | { type: 'list'; clId: string; slot: string | null | undefined }
+export interface HomeRow {
+  key: string; ref: HomeRef; title: string; kind: string; time: string; past?: boolean
+  pct: number; plan: number | null; tag: HomeTag | null
+  who: string; memo: boolean; left: string; note: string; right: string
+}
+export interface HomeEvent {
+  key: string; ref: HomeRef; title: string; time: string; right: string; ends: boolean; endTime: string; note: string
+}
+export interface HomeStatusInput {
+  today: string; now?: string | null
+  tasks?: readonly HomeTask[]; overdue?: readonly HomeTask[]; carry?: readonly HomeTask[]
+  checklists?: readonly HomeChecklistDay[]; progress?: readonly HomeTask[]; events?: readonly HomeTask[]
+  isDone?: (t: HomeTask) => boolean
+}
+export interface HomeStatus {
+  rows: HomeRow[]; more: number; progressCount: number
+  events: HomeEvent[]; eventsMore: number; eventCount: number
+}
+
+const _min = (hm: unknown): number => { const [h = NaN, m] = String(hm).split(':').map(Number); return h * 60 + (m || 0) }
+const _md = (d: unknown): string => { const k = String(d); return `${Number(k.slice(5, 7))}/${Number(k.slice(8, 10))}` }
+const _hm = (t: unknown): string => String(t).replace(/^0/, '')
+const _day = (d: unknown): number => { const k = String(d); return Date.UTC(Number(k.slice(0, 4)), Number(k.slice(5, 7)) - 1, Number(k.slice(8, 10))) }
+const _diff = (a: unknown, b: unknown): number => Math.round((_day(a) - _day(b)) / 86400_000)   // a - b（日）
+const _addDay = (k: unknown, n: number): string => utcDateKey(_day(k) + n * 86400_000)   // 日付の文字の上の足し算（UTC の暦で数える）
+const _who = (t: { assign?: string | null; assigneeName?: string | null }): string => (t.assign === 'person' ? (t.assigneeName || '') : t.assign === 'all' ? '全員' : '')   // 「誰でも」（スタッフのいない店の既定）は出さない
+const _steps = (t: HomeTask): { done: number; total: number } => { const s: readonly unknown[] = Array.isArray(t.steps) ? t.steps : []; return { done: s.filter(x => isRecord(x) && x.done).length, total: s.length } }
+
+const RANK: Record<HomeTagKind, number> = { late: 0, today: 1, tmr: 2 }
 // ホームの行の2行目に出す一言（備考の1行目・User 2026-11-29「ある程度詳細を」）
-const _note = v => String(v ?? '').trim().split('\n')[0].slice(0, 60)
+const _note = (v: unknown): string => (String(v ?? '').trim().split('\n')[0] ?? '').slice(0, 60)
 // メモがあるか。ホームではメモの文は出さず、線のアイコンで知らせる（担当はメモではなく who で出す・User 2026-12-15）
-const _hasMemo = t => !!String(t.note ?? '').trim()
+const _hasMemo = (t: HomeTask): boolean => !!String(t.note ?? '').trim()
 
 /**
- * @param {object} p
- * @param {string} p.today 'YYYY-MM-DD'
- * @param {string} p.now   'HH:MM'
- * @param {Array} p.tasks      今日のやること（tasksOn。進行中を含んでいてもよい・外す）
- * @param {Array} p.overdue    期限切れ（overdueTasks）
- * @param {Array} p.carry      期限つきで前の日に作ったもの（carriedTasks）
- * @param {Array} p.checklists 今日の定期（checklistsForDay）
- * @param {Array} p.progress   進行中（progressTasks）
- * @param {Array} [p.events]   今日にかかるイベント（eventsOn）
- * @param {(t) => boolean} p.isDone 済んだか（「全員」は自分が印を付けたか）
- * @param {number} [max] 出す行の上限（残りは more）
- * @param {number} [maxEvents] 出すイベントの上限（残りは eventsMore）
+ * today は 'YYYY-MM-DD'、now は 'HH:MM'。
+ * tasks = 今日のやること（tasksOn。進行中を含んでいてもよい・外す）・overdue = 期限切れ（overdueTasks）・
+ * carry = 期限つきで前の日に作ったもの（carriedTasks）・checklists = 今日の定期（checklistsForDay）・
+ * progress = 進行中（progressTasks）・events = 今日にかかるイベント（eventsOn）・
+ * isDone = 済んだか（「全員」は自分が印を付けたか）。
+ * max は出す行の上限（残りは more）、maxEvents は出すイベントの上限（残りは eventsMore）
  */
-export function homeStatus({ today, now, tasks = [], overdue = [], carry = [], checklists = [], progress = [], events = [], isDone = t => !!t.doneAt }, max = 8, maxEvents = 3) {
+export function homeStatus(
+  { today, now, tasks = [], overdue = [], carry = [], checklists = [], progress = [], events = [], isDone = t => !!t.doneAt }: HomeStatusInput,
+  max: number = 8, maxEvents: number = 3,
+): HomeStatus {
   const nowMin = _min(now || '00:00')
   const tomorrow = _addDay(today, 1)
   // 締め切り（日付）から札
-  const dueTag = d => {
+  const dueTag = (d: string | null | undefined): HomeTag | null => {
     if (!d) return null
     if (d < today) { const n = _diff(today, d); return { k: 'late', label: `${n}日遅れ` } }
     if (d === today) return { k: 'today', label: '本日まで' }
     if (d === tomorrow) return { k: 'tmr', label: '明日まで' }
     return null
   }
-  const rows = []
-  const push = (r, group, key) => rows.push({ ...r, sort: [RANK[r.tag?.k] ?? 3, group, key] })
+  const rows: (HomeRow & { sort: [number, number, unknown] })[] = []
+  const push = (r: HomeRow, group: number, key: unknown): number => rows.push({ ...r, sort: [r.tag ? RANK[r.tag.k] : 3, group, key] })
 
   // 今日のやること
   for (const t of tasks) {
@@ -61,7 +97,7 @@ export function homeStatus({ today, now, tasks = [], overdue = [], carry = [], c
     const s = _steps(t)
     const lateAt = t.endTime && t.endTime > (t.dueTime || '') ? t.endTime : t.dueTime
     const late = t.dueTime && _min(lateAt) < nowMin
-    const tag = late ? { k: 'late', label: '遅れ' } : dueTag(t.deadline)
+    const tag: HomeTag | null = late ? { k: 'late', label: '遅れ' } : dueTag(t.deadline)
     push({
       key: t.id, ref: { type: 'task', id: t.id }, title: t.text, kind: '', time: t.dueTime || '',
       pct: s.total ? s.done / s.total : 0, plan: null, tag,
@@ -97,7 +133,7 @@ export function homeStatus({ today, now, tasks = [], overdue = [], carry = [], c
     const many = r.slots.length > 1
     r.slots.forEach((s, i) => {
       if (s.complete) return
-      const late = s.slot && _min(s.slot) < nowMin
+      const late = !!s.slot && _min(s.slot) < nowMin
       const simple = !s.total || (s.total === 1 && r.cl.items?.length === 0)
       push({
         key: `cl:${r.cl.id}:${s.slot}`, ref: { type: 'list', clId: r.cl.id, slot: s.slot }, title: many ? `${r.cl.name}（${i + 1}回目）` : r.cl.name, kind: '定期', time: s.slot || '',
@@ -112,7 +148,7 @@ export function homeStatus({ today, now, tasks = [], overdue = [], carry = [], c
     if (t.doneAt) continue
     const s = _steps(t)
     const start = t.date || (t.createdAt || '').slice(0, 10) || today
-    let plan = null
+    let plan: number | null = null
     if (t.deadline) {
       const S = _day(start), E = _day(t.deadline), T = _day(today)
       plan = E > S ? Math.min(1, Math.max(0, (T - S) / (E - S))) : 1
@@ -130,7 +166,7 @@ export function homeStatus({ today, now, tasks = [], overdue = [], carry = [], c
   }
 
   // イベント（今日にかかるもの）。やることとは別の欄
-  const evs = events.map(t => {
+  const evs = events.map((t): HomeEvent & { start: string; end: string } => {
     const end = t.deadline && t.deadline > t.date ? t.deadline : t.date
     const when = t.dueTime ? ` ${_hm(t.dueTime)}${t.endTime ? `〜${_hm(t.endTime)}` : ''}` : ''
     return {
