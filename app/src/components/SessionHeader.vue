@@ -1,4 +1,4 @@
-<script setup>
+<script setup lang="ts">
 // 棚卸・発注の画面の見出し（戻る・破棄・練習・時計・日付・招待）と同期の帯（参加者・チャット）（App.vue から移した・TS-001 段階A）
 import { computed } from 'vue'
 import LineIcon from './LineIcon.vue'
@@ -8,16 +8,17 @@ import { isAuthenticated } from '../composables/useAuth.js'
 import { shopCode } from '../composables/useStore.js'
 import { isCompleting as completing } from '../composables/useSession.js'
 
-const props = defineProps({
-  practiceMode: { type: Boolean, default: false },
-  canDiscard: { type: Boolean, default: false },
-  actNoun: { type: String, default: '棚卸' },
-  sessionPaused: { type: Boolean, default: false },
-  sessionElapsed: { type: [String, null], default: null },   // 1分未満は null
-  dateStr: { type: String, default: '' },
-  soloRoom: { type: Boolean, default: false },
-  historyMembers: { type: Array, default: () => [] },
-})
+interface HistoryMember { id: string, name: string, isDone?: boolean, isMe?: boolean, present?: boolean }
+const props = withDefaults(defineProps<{
+  practiceMode?: boolean
+  canDiscard?: boolean
+  actNoun?: string
+  sessionPaused?: boolean
+  sessionElapsed?: string | null   // 1分未満は null
+  dateStr?: string
+  soloRoom?: boolean
+  historyMembers?: HistoryMember[]
+}>(), { practiceMode: false, canDiscard: false, actNoun: '棚卸', sessionPaused: false, sessionElapsed: null, dateStr: '', soloRoom: false, historyMembers: () => [] })
 const emit = defineEmits(['home', 'discard', 'open-sync', 'open-chat', 'invite', 'member-history'])
 const { state: syncState, isActive: syncActive, isHost: syncIsHost, participantList, unreadCount } = useSync()
 const { isCompleted } = useInventory()
