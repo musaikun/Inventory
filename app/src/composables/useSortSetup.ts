@@ -15,17 +15,17 @@ export function useSortSetup() {
     const hidden = new Set(config.hiddenItems ?? [])
     const items = (config.order ?? []).filter(n => !hidden.has(n))
     const names = config.axisNames ?? ['', '']
-    const out = []
+    const out: { idx: number, name: string, assigned: number, total: number }[] = []
     for (const idx of [0, 1]) {
       if (!(names[idx] || '').trim()) continue
       const tags = (idx === 0 ? config.tagsA : config.tagsB) ?? {}
       const assigned = items.reduce((n, it) => n + (tags[it]?.length ? 1 : 0), 0)
-      out.push({ idx, name: names[idx], assigned, total: items.length })
+      out.push({ idx, name: names[idx] ?? '', assigned, total: items.length })
     }
     return out
   })
   const sortProgress = computed(() => {
-    let best = null
+    let best: (typeof axesProgress.value)[number] | null = null
     for (const a of axesProgress.value) if (!best || a.assigned > best.assigned) best = a
     const total = (config.order ?? []).filter(n => !new Set(config.hiddenItems ?? []).has(n)).length
     return { best, total }
@@ -46,7 +46,7 @@ export function useSortSetup() {
   })
 
   /** 振り分けの画面を開く。並び替えがまだ無ければ名前（既定は「保管場所」）を決めてから */
-  async function openSort() {
+  async function openSort(): Promise<boolean> {
     if (!can('sort')) { notify(denyMessage('sort')); return false }
     let idx = sortProgress.value.best?.idx
     if (idx == null) {
@@ -64,7 +64,7 @@ export function useSortSetup() {
   }
 
   /** 決まった並び替えの振り分けの画面を開く */
-  function openSortAxis(idx) {
+  function openSortAxis(idx: number): boolean {
     if (!can('sort')) { notify(denyMessage('sort')); return false }
     axisAssignInitial.value = idx
     axisAssignUnassigned.value = false
@@ -73,7 +73,7 @@ export function useSortSetup() {
   }
 
   // 並び替えの名前を訊く。もう一方と同じ名前は、閉じずにその場で伝える
-  function _askAxisName(idx, initial = '') {
+  function _askAxisName(idx: number, initial = ''): Promise<string | null> {
     const other = ((config.axisNames ?? [])[idx === 0 ? 1 : 0] || '').trim()
     return askText({
       title: '並び替えの名前', placeholder: '例：保管場所・仕入先', initial, ok: '追加する',
@@ -83,9 +83,8 @@ export function useSortSetup() {
 
   /**
    * 並び替えを1つ足して、その振り分けの画面を開く。name を渡さなければ名前を訊く
-   * @param {string|null} [name]
    */
-  async function addSortAxis(name = null) {
+  async function addSortAxis(name: string | null = null): Promise<boolean> {
     if (!can('sort')) { notify(denyMessage('sort')); return false }
     const idx = freeSlot.value
     if (idx < 0) return false
@@ -110,7 +109,7 @@ export function useSortSetup() {
     return { places: [...(config.axisGroupsR ?? [])], total: items.length, missing, more: moreN, done: items.length - missing - moreN }
   })
   /** 導線の振り分けを開く。unassigned = 入っていない品目だけを出して開く */
-  function openRoute({ unassigned = false } = {}) {
+  function openRoute({ unassigned = false }: { unassigned?: boolean } = {}): boolean {
     if (!can('sort')) { notify(denyMessage('sort')); return false }
     axisAssignInitial.value = ROUTE
     axisAssignUnassigned.value = unassigned

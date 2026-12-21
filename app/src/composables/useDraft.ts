@@ -4,21 +4,33 @@
  * 完了したセッションを開き直したときは完了したときの姿（スナップショット）へ戻す。
  * 古い形（フラットな在庫・audit の無い下書き）も読む。
  */
-import { watch } from 'vue'
+import { watch, type Ref } from 'vue'
+import { isRecord } from './configShape.js'
+import type { useActiveTimer } from './useActiveTimer.js'
 import { useInventory, applyRemoteUpdate, mergeNotes } from './useInventory.js'
 import { mergeAuditLog } from './useSync.js'
 import { useHistory } from './useHistory.js'
 import { draftKey, encodeDraft, readDraft } from '../utils/draftShape.js'
 
-export function useDraft({ currentView, pendingSession, activeTimer, auditLog, touchSession }) {
+const _list = (v: unknown): unknown[] => (Array.isArray(v) ? v : [])
+// セッションの ID は文字で持つが、受ける側は unknown（下書きの名前は文字にしてつなぐ。前と同じ）
+const _key = (sessionId: unknown): string => draftKey(String(sessionId))
+
+export function useDraft({ currentView, pendingSession, activeTimer, auditLog, touchSession }: {
+  currentView: Ref<string>,
+  pendingSession: Readonly<Ref<unknown>>,
+  activeTimer: Pick<ReturnType<typeof useActiveTimer>, 'activeMs' | 'resume'>,
+  auditLog: readonly unknown[],
+  touchSession: (count: number) => unknown,
+}) {
   const { inventory, itemNotes, filledCount, isCompleted } = useInventory()
   const { getSnapshotBySessionId } = useHistory()
 
-  function _saveDraft(sessionId) {
+  function _saveDraft(sessionId: unknown): void {
     if (!sessionId) return
     if (Object.keys(inventory).length === 0 && auditLog.length === 0) return
     try {
-      localStorage.setItem(draftKey(sessionId), encodeDraft({
+      localStorage.setItem(_key(sessionId), encodeDraft({
         inv:      { ...inventory },
         notes:    { ...itemNotes },
         activeMs: activeTimer.activeMs.value,
@@ -39,29 +51,33 @@ export function useDraft({ currentView, pendingSession, activeTimer, auditLog, t
    * 戻さないと、続きのはずが空の在庫と 0 分から始まり、完了したときに前の記録を
    * 上書きしてしまう（スナップショットは sessionId が正本キーなので、同じ枠に入る）。
    */
-  function _restoreFromSnapshot(sessionId) {
-    const snap = getSnapshotBySessionId(sessionId)
-    if (!snap) return false
-    if (typeof snap.activeMs === 'number') activeTimer.resume(snap.activeMs)
-    mergeAuditLog(snap.auditLog)
+  // スナップショットは端末の履歴（useHistory）から。中身は unknown で受けて読む（参加者・品目の行が記録でなければ読み飛ばす）
+  function _restoreFromSnapshot(sessionId: unknown): boolean {
+    const snap: unknown = getSnapshotBySessionId(sessionId)
+    if (!isRecord(snap)) return false
+    const activeMs = snap['activeMs']
+    if (typeof activeMs === 'number') activeTimer.resume(activeMs)
+    mergeAuditLog(snap['auditLog'])
     // 「誰が・いつ」は participants 側にしか無い。ここで品目へ引き直す
-    const by = new Map()
-    for (const p of snap.participants ?? []) {
-      for (const it of p.items ?? []) by.set(it.item, { name: p.name, at: it.at })
+    const by = new Map<unknown, { name: unknown, at: unknown }>()
+    for (const p of _list(snap['participants'])) {
+      if (!isRecord(p)) continue
+      for (const it of _list(p['items'])) if (isRecord(it)) by.set(it['item'], { name: p['name'], at: it['at'] })
     }
-    mergeNotes(Object.fromEntries((snap.items ?? []).filter(it => it?.note).map(it => [it.item, { text: it.note, by: '', at: 0 }])))
-    for (const it of snap.items ?? []) {
-      if (it?.qty === null || it?.qty === undefined) continue
-      const a = by.get(it.item)
-      applyRemoteUpdate(it.item, it.qty, it.unit ?? '', a?.name ?? '', a?.at ?? snap.savedAt)
+    const items = _list(snap['items']).filter(isRecord)
+    mergeNotes(Object.fromEntries(items.filter(it => it['note']).map(it => [String(it['item']), { text: it['note'], by: '', at: 0 }])))
+    for (const it of items) {
+      if (it['qty'] === null || it['qty'] === undefined) continue
+      const a = by.get(it['item'])
+      applyRemoteUpdate(String(it['item']), it['qty'], it['unit'] ?? '', a?.name ?? '', a?.at ?? snap['savedAt'])
     }
     return true
   }
 
-  function _restoreDraft(sessionId) {
+  function _restoreDraft(sessionId: unknown): void {
     if (!sessionId) return
     try {
-      const raw = localStorage.getItem(draftKey(sessionId))
+      const raw = localStorage.getItem(_key(sessionId))
       // 下書きが無い＝完了済みを開き直した。完了したときの姿へ戻す
       if (!raw) { _restoreFromSnapshot(sessionId); return }
       // 新形式 { inv, activeMs } と旧形式（フラットな inventory）の両対応（utils/draftShape.ts）
@@ -80,30 +96,32 @@ export function useDraft({ currentView, pendingSession, activeTimer, auditLog, t
   // 変更履歴だけを下書きから戻す。
   // 起動時（再読込）は在庫を useInventory 側の保存から戻すので _restoreDraft を通らない。
   // auditLog はメモリにしか無いため、ここで戻さないと再読込のたびに履歴が空になる。
-  function _restoreDraftAudit(sessionId) {
+  function _restoreDraftAudit(sessionId: unknown): void {
     if (!sessionId) return
     try {
-      const raw = localStorage.getItem(draftKey(sessionId))
+      const raw = localStorage.getItem(_key(sessionId))
       if (!raw) return
       const saved = readDraft(raw)
       if (saved) mergeAuditLog(saved.audit)
     } catch (_) {}
   }
 
-  function _clearDraft(sessionId) {
+  function _clearDraft(sessionId: unknown): void {
     if (!sessionId) return
-    try { localStorage.removeItem(draftKey(sessionId)) } catch (_) {}
+    try { localStorage.removeItem(_key(sessionId)) } catch (_) {}
   }
 
   // 入力中の品目数を D1 に保存（active）。直列化・確定後の無視は useSession が担当
-  let _draftSaveTimer = null
+  let _draftSaveTimer: ReturnType<typeof setTimeout> | undefined
   watch(filledCount, (count) => {
     if (currentView.value !== 'session' || isCompleted.value) return
     touchSession(count)
     // 在庫変更のたびに下書きをローカル保存（ブラウザクラッシュ時の保護）
     clearTimeout(_draftSaveTimer)
     _draftSaveTimer = setTimeout(() => {
-      if (pendingSession.value?.id) _saveDraft(pendingSession.value.id)
+      const s = pendingSession.value
+      const id = isRecord(s) ? s['id'] : undefined
+      if (id) _saveDraft(id)
     }, 2000)
   })
 

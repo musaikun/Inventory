@@ -2,7 +2,7 @@
 summary: 発注アシストと在庫の流れの分析の設計（実装済み部分を含む）
 status: 将来設計
 covers:
-  - app/src/composables/useOrders.js
+  - app/src/composables/useOrders.ts
   - app/src/composables/useMovements.js
 reviewed: 2026-12-11
 ---

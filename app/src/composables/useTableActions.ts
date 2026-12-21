@@ -10,14 +10,32 @@ import { deviceName } from './useDeviceId.js'
 import { effectiveLot } from '../services/lot.js'
 import { askConfirm, askText } from './askConfirm.js'
 import { sessionMode, confirmState, orderDraft, orderNone, conflictQueue } from './sessionScreenState.js'
+import { isRecord } from './configShape.js'
+import type { Ref } from 'vue'
+import type { EditSavePayload } from '../utils/qtySheetTypes.js'
+
+type ShowToast = (msg: string, duration?: number, type?: string) => void
+/** 品目の編集の保存。汎用軸の値は渡されたときだけ変える */
+type EditSave = Omit<EditSavePayload, 'tagA' | 'tagB' | 'qty'> & { qty?: number | null, tagA?: string, tagB?: string }
+/** 発注の確定（useQuantityConfirm の _applyOrderConfirm） */
+type ApplyOrderConfirm = (p: { ingredient: string, stock: null, orderQty: number, unit: unknown, lot: unknown }) => unknown
+interface TableActionDeps {
+  syncActive: Readonly<Ref<boolean>>
+  inputLocked: Readonly<Ref<boolean>>
+  showToast: ShowToast
+  markActivity: () => void
+  _localAudit: (ingredient: string, action: string, delta: unknown, totalQty: unknown, unit: unknown) => void
+  _applyOrderConfirm: ApplyOrderConfirm
+}
+const _text = (v: unknown): string => (v == null ? '' : String(v))
 
 // 品目の編集の保存（品目の名前・数・単位・ジャンル・単価・汎用軸）
-function _useEditSave({ syncActive, showToast, markActivity }) {
+function _useEditSave({ syncActive, showToast, markActivity }: Pick<TableActionDeps, 'syncActive' | 'showToast' | 'markActivity'>): (p: EditSave) => void {
   const { updateConfigItem, setItemTag } = useConfig()
   const { inventory, updateQty, removeItem } = useInventory()
 
   // 品目編集モーダルの保存（品目名・数量・単位・ジャンル・単価をまとめて更新）
-  function onEditSave({ originalName, name, qty, unit, category, price, tagA, tagB }) {
+  function onEditSave({ originalName, name, qty, unit, category, price, tagA, tagB }: EditSave): void {
     const n = (name || '').trim()
     if (!n) return
     const oldEntry = inventory[originalName] ? { ...inventory[originalName] } : null
@@ -42,10 +60,10 @@ function _useEditSave({ syncActive, showToast, markActivity }) {
 
     // 反映する数量: 入力があればそれ、無ければ元の数量。未入力品目はそのまま未入力
     const finalQty  = (qty !== null && qty !== undefined && !isNaN(qty)) ? qty : (oldEntry ? oldEntry.qty : null)
-    const finalUnit = unit || oldEntry?.unit || ''
+    const finalUnit = unit || _text(oldEntry?.unit)
     if (finalQty !== null && finalQty !== undefined) {
       updateQty(n, finalQty, finalUnit, deviceName.value || '名前未設定')
-      if (syncActive.value) broadcastUpdate(n, finalQty, finalUnit, deviceName.value || '名前未設定')
+      if (syncActive.value) broadcastUpdate(n, Number(finalQty), finalUnit, deviceName.value || '名前未設定')
     }
 
     confirmState.value = null
@@ -56,7 +74,7 @@ function _useEditSave({ syncActive, showToast, markActivity }) {
 }
 
 // まとめて書き換える前に1回だけ訊く文
-const _overwriteQuestion = (filled, q) => ({
+const _overwriteQuestion = (filled: string[], q: number): { title: string, body: string, ok: string } => ({
   title: `${filled.length}品目はもう数が入っています`,
   body: `${filled.slice(0, 5).join('、')}${filled.length > 5 ? ` ほか${filled.length - 5}品目` : ''}\n${q} に書き換えますか？`,
   ok: '書き換える',
@@ -64,46 +82,46 @@ const _overwriteQuestion = (filled, q) => ({
 
 export function useTableActions({
   syncActive, inputLocked, showToast, markActivity, _localAudit, _applyOrderConfirm,
-}) {
+}: TableActionDeps) {
   const { config, markHideCandidate } = useConfig()
   const { inventory, recountFlags, isCompleted, setItem, updateQty, setRecountFlag } = useInventory()
   const onEditSave = _useEditSave({ syncActive, showToast, markActivity })
 
   // ── Table handlers ─────────────────────────────────────────────────────────────
-  function onTableUpdate({ item, qty, unit }) {
+  function onTableUpdate({ item, qty, unit }: { item: string, qty: unknown, unit: unknown }): void {
     updateQty(item, qty, unit, deviceName.value || '名前未設定')
     markActivity()
-    if (syncActive.value) broadcastUpdate(item, qty, unit, deviceName.value || '名前未設定')
+    if (syncActive.value && typeof qty === 'number') broadcastUpdate(item, qty, _text(unit), deviceName.value || '名前未設定')
   }
 
   // 行を左へ払って 0 を入れる（D-067）。数え終わって「無い」と分かった品目を、入力の画面を開かずに決める
-  async function onSwipeZero(item) {
+  async function onSwipeZero(item: string): Promise<void> {
     if (inputLocked.value || isCompleted.value) return
     if (_conflicted(item)) { showToast(`「${item}」の競合を先に解決してください`, 2500, 'warning'); return }
     if (sessionMode.value === 'order') { await _swipeOrderZero(item); return }
     const cur = inventory[item] ?? null
     // もう数が入っている品目は確かめる（払い間違いで数を消さない・User 2026-12-05）
     if (cur && Number(cur.qty) === 0) return
-    if (cur && !await askConfirm({ title: `「${item}」を 0 にしますか？`, body: `いまの数 ${cur.qty}${cur.unit ?? ''}`, ok: '0 にする' })) return
+    if (cur && !await askConfirm({ title: `「${item}」を 0 にしますか？`, body: `いまの数 ${_text(cur.qty)}${_text(cur.unit)}`, ok: '0 にする' })) return
     if (inputLocked.value || isCompleted.value) return
     _setQtyDirect(item, 0)
     showToast(`${item} を 0 にしました`)
   }
   // 発注の行を左へ払う: 発注数を 0（発注しない）に決める（User 2026-12-07）。在庫の数には触れない
-  async function _swipeOrderZero(item) {
+  async function _swipeOrderZero(item: string): Promise<void> {
     const cur = orderDraft.value[item]
     if (!cur && orderNone.value.includes(item)) return
-    if (Number(cur?.orderQty) > 0 && !await askConfirm({ title: `「${item}」の発注を 0 にしますか？`, body: `いまの発注数 ${cur.orderQty}${cur.unit ?? ''}`, ok: '0 にする' })) return
+    if (cur && Number(cur.orderQty) > 0 && !await askConfirm({ title: `「${item}」の発注を 0 にしますか？`, body: `いまの発注数 ${_text(cur.orderQty)}${_text(cur.unit)}`, ok: '0 にする' })) return
     if (inputLocked.value || isCompleted.value) return
     _applyOrderConfirm({ ingredient: item, stock: null, orderQty: 0, unit: cur?.unit ?? config.units?.[item] ?? '', lot: cur?.lot ?? effectiveLot(config.lotSizes?.[item]) })
     markActivity()
     showToast(`${item} の発注を 0 にしました`)
   }
-  const _conflicted = item => syncActive.value && (lockedIngredients.has(item) || conflictQueue.value.some(c => c.ingredient === item))
+  const _conflicted = (item: string): boolean => syncActive.value && (lockedIngredients.has(item) || conflictQueue.value.some(c => isRecord(c) && c.ingredient === item))
   // 入力の画面を通さずに数を決める（払う・まとめて）。記録と配信は入力の画面と同じ
-  function _setQtyDirect(item, q) {
+  function _setQtyDirect(item: string, q: number): void {
     const cur = inventory[item] ?? null
-    const unit = cur?.unit ?? config.units?.[item] ?? ''
+    const unit = _text(cur?.unit ?? config.units?.[item])
     const name = deviceName.value || '名前未設定'
     setItem(item, q, unit, false, name)
     markActivity()
@@ -112,7 +130,7 @@ export function useTableActions({
   }
 
   // 長押しでまとめて（User 2026-12-05）。0・数・あとで数える・非表示の候補を、選んだ品目に一度に
-  async function onBulk({ action, items }) {
+  async function onBulk({ action, items }: { action: string, items: string[] }): Promise<void> {
     if (inputLocked.value || isCompleted.value || !items?.length) return
     const name = deviceName.value || '名前未設定'
     if (action === 'candidate') {
@@ -136,8 +154,10 @@ export function useTableActions({
     }
     let q = 0
     if (action === 'qty') {
-      const v = await askText({ title: `${items.length}品目に入れる数`, placeholder: '例：1', inputmode: 'decimal', maxLength: 10,
-        validate: x => (Number.isFinite(Number(x)) && Number(x) >= 0 ? '' : '0 以上の数字で入れてください') })
+      // inputmode は確認の画面（ConfirmSheet）が読む。askText の JSDoc には無い（askConfirm は App 側の担当）ので、変数に入れて渡す
+      const opts = { title: `${items.length}品目に入れる数`, placeholder: '例：1', inputmode: 'decimal', maxLength: 10,
+        validate: (x: string) => (Number.isFinite(Number(x)) && Number(x) >= 0 ? '' : '0 以上の数字で入れてください') }
+      const v = await askText(opts)
       if (v == null) return
       q = Math.round(Number(v) * 10000) / 10000
     }
