@@ -1,4 +1,4 @@
-<script setup>
+<script setup lang="ts">
 /**
  * ルーティンの1回分を✓する画面（全画面・User決定 2026-10-19・モック docs/mocks/journal-checklist-v2.html ③）。
  * - 上から順に✓。次に押す項目を枠で示し、下に「あと N つで済みます」。全部そろうと「済みました」
@@ -11,18 +11,24 @@ import LineIcon from './LineIcon.vue'
 import { ref, computed } from 'vue'
 import { runOf, markChecklistItem, canMarkChecklist, canUnmark, canEditChecklist, CL_ITEM_MAX } from '../composables/useChecklists.js'
 import { localDateKey } from '../utils/localDate.js'
+import { isRecord } from '../composables/configShape.js'
+import { errorText } from '../utils/errorText.js'
+import type { ChecklistItem } from '../services/checklistSchedule.js'
 
-const props = defineProps({
-  cl:   { type: Object, required: true },
-  date: { type: String, required: true },
-  slot: { type: String, default: '' },
-  canCopy: { type: Boolean, default: false },   // 別の日にコピー・お気に入りに入れる（やることを作れる人・2026-11-05）
-})
+const props = withDefaults(defineProps<{
+  cl:       Record<string, unknown>
+  date:     string
+  slot?:    string
+  canCopy?: boolean   // 別の日にコピー・お気に入りに入れる（やることを作れる人・2026-11-05）
+}>(), { slot: '', canCopy: false })
 const emit = defineEmits(['close', 'history', 'copy', 'fav', 'edit'])
 
 const run = computed(() => runOf(props.cl, props.date, props.slot))
-const items = computed(() => run.value?.items ?? props.cl.items ?? [])
-const marks = computed(() => run.value?.marks ?? {})
+const _isItem = (x: unknown): x is ChecklistItem => isRecord(x) && typeof x.id === 'string'
+const items = computed((): ChecklistItem[] => run.value?.items ?? (Array.isArray(props.cl.items) ? props.cl.items.filter(_isItem) : []))
+const marks = computed((): Record<string, unknown> => run.value?.marks ?? {})
+// 項目の印（端末から来た値）。無ければ null
+const mk = (id: string): Record<string, unknown> | null => { const m = marks.value[id]; return isRecord(m) ? m : null }
 const filled = computed(() => items.value.filter(it => marks.value[it.id]).length)
 const left = computed(() => items.value.length - filled.value)
 const nextId = computed(() => items.value.find(it => !marks.value[it.id])?.id ?? null)
@@ -35,23 +41,23 @@ const dateLabel = computed(() => {
   return `${d.getMonth() + 1}/${d.getDate()}（${WEEK[d.getDay()]}）${props.date === localDateKey() ? ' 今日' : ''}`
 })
 const who = computed(() => (props.cl.assign === 'person' ? `担当 ${props.cl.assigneeName || ''}` : '全員'))
-const hm = iso => { const d = new Date(iso); return `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}` }
+const hm = (iso: unknown) => { const d = new Date(typeof iso === 'string' || typeof iso === 'number' ? iso : NaN); return `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}` }
 
 const err = ref('')
 const skipping = ref('')
 const reason = ref('')
-async function _do(itemId, state, why = '') {
+async function _do(itemId: string, state: string | null, why = '') {
   err.value = ''
-  try { await markChecklistItem(props.cl, props.date, props.slot, itemId, state, why) } catch (e) { err.value = e?.message || '保存できませんでした。電波の届くところでもう一度押してください' }
+  try { await markChecklistItem(props.cl, props.date, props.slot, itemId, state, why) } catch (e) { err.value = errorText(e, '保存できませんでした。電波の届くところでもう一度押してください') }
 }
-function toggle(it) {
+function toggle(it: ChecklistItem) {
   if (!canMark.value) return
   const m = marks.value[it.id]
   if (!m) return _do(it.id, 'done')
   if (!canUnmark(m)) { err.value = '外せるのは、付けた人がその日のうちだけです（それ以降は管理者）'; return }
   _do(it.id, null)
 }
-function openSkip(it) { skipping.value = it.id; reason.value = '' }
+function openSkip(it: ChecklistItem) { skipping.value = it.id; reason.value = '' }
 function confirmSkip() { const id = skipping.value; skipping.value = ''; _do(id, 'skip', reason.value.trim()) }
 useEscapeKey(() => emit('close'))
 useLayerWhile(() => skipping.value, () => { skipping.value = '' })
@@ -59,7 +65,7 @@ useLayerWhile(() => skipping.value, () => { skipping.value = '' })
 
 <template>
   <Teleport to="body">
-    <div class="cr pt-page" role="dialog" :aria-label="cl.name">
+    <div class="cr pt-page" role="dialog" :aria-label="typeof cl.name === 'string' ? cl.name : undefined">
       <div :class="['cr-top', { ok: !left }]">
         <div class="cr-nav">
           <button type="button" class="cr-back" @click="emit('close')">‹ 戻る</button>
@@ -72,14 +78,14 @@ useLayerWhile(() => skipping.value, () => { skipping.value = '' })
       <p v-if="future" class="cr-note">その日になったら✓を付けられます</p>
       <p v-else-if="!canMark" class="cr-note">✓を付けられるのは、担当の人と管理者だけです</p>
       <ul class="cr-list">
-        <li v-for="it in items" :key="it.id" :class="['cr-li', marks[it.id]?.s, { next: canMark && it.id === nextId }]">
-          <button type="button" class="cr-box" :disabled="!canMark" :aria-pressed="!!marks[it.id]" :aria-label="`${it.text}に✓`" @click="toggle(it)">
-            <span class="cr-ck" aria-hidden="true">{{ marks[it.id]?.s === 'done' ? '✓' : marks[it.id]?.s === 'skip' ? '－' : '' }}</span>
+        <li v-for="it in items" :key="it.id" :class="['cr-li', mk(it.id)?.s, { next: canMark && it.id === nextId }]">
+          <button type="button" class="cr-box" :disabled="!canMark" :aria-pressed="!!mk(it.id)" :aria-label="`${it.text}に✓`" @click="toggle(it)">
+            <span class="cr-ck" aria-hidden="true">{{ mk(it.id)?.s === 'done' ? '✓' : mk(it.id)?.s === 'skip' ? '－' : '' }}</span>
             <span class="cr-t">{{ it.text }}</span>
           </button>
-          <small v-if="marks[it.id]" class="cr-who">
-            <template v-if="marks[it.id].s === 'skip'">今日はなし<template v-if="marks[it.id].reason">（{{ marks[it.id].reason }}）</template><br></template>
-            {{ marks[it.id].by }} {{ hm(marks[it.id].at) }}
+          <small v-if="mk(it.id)" class="cr-who">
+            <template v-if="mk(it.id)?.s === 'skip'">今日はなし<template v-if="mk(it.id)?.reason">（{{ mk(it.id)?.reason }}）</template><br></template>
+            {{ mk(it.id)?.by }} {{ hm(mk(it.id)?.at) }}
           </small>
           <button v-else-if="canMark" type="button" class="cr-skip" @click="openSkip(it)">今日はなし</button>
           <div v-if="skipping === it.id" class="cr-pop">
