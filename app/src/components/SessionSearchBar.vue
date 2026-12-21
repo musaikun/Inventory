@@ -1,4 +1,4 @@
-<script setup>
+<script setup lang="ts">
 // 棚卸・発注の画面の検索欄: 連続の声の帯・文字の検索・声のボタン・バーコード（App.vue から移した・TS-001 段階A）。
 // 外から触るのは入力欄の focus と blur だけ（App の searchInputRef がこの component を指す）
 import { ref, computed } from 'vue'
@@ -11,7 +11,7 @@ defineProps({ continuousMode: { type: Boolean, default: false }, isListening: { 
 const emit = defineEmits(['force-stop', 'text-search', 'search-focus', 'voice-toggle'])
 const { config } = useConfig()
 
-const inputEl = ref(null)
+const inputEl = ref<HTMLInputElement | null>(null)
 defineExpose({ focus: () => inputEl.value?.focus(), blur: () => inputEl.value?.blur() })
 
 const hasBarcodedItems = computed(() => Object.keys(config.codes ?? {}).length > 0)
