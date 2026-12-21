@@ -1,21 +1,22 @@
-<script setup>
+<script setup lang="ts">
 /**
  * カレンダータブの一番上の知らせ：「○○さんがやることをN件追加しました」（User決定 2026-10-04）。
  * 在庫タブには出さない（ナビのバッジだけ）。「確認しました」で消え、この端末で確認した時刻を覚える。
  */
 import { computed } from 'vue'
-import { newTasks, markTasksSeen } from '../composables/useTasks.js'
+import { newTasks, markTasksSeen, type Task } from '../composables/useTasks.js'
 
 const groups = computed(() => {
-  const by = new Map()
+  const by = new Map<string, Task[]>()
   for (const t of newTasks.value) {
     const k = t.createdBy || 'だれか'
-    if (!by.has(k)) by.set(k, [])
-    by.get(k).push(t)
+    const list = by.get(k) ?? []
+    list.push(t)
+    by.set(k, list)
   }
   return [...by.entries()].map(([who, items]) => ({ who, items }))
 })
-const md = d => { if (d === '') return '日付なし'; const [, m, dd] = String(d).split('-').map(Number); return m && dd ? `${m}/${dd}` : '' }
+const md = (d: unknown) => { if (d === '') return '日付なし'; const [, m, dd] = String(d).split('-').map(Number); return m && dd ? `${m}/${dd}` : '' }
 </script>
 
 <template>

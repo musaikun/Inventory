@@ -25,7 +25,6 @@
   "app/src/components/StaffPage.vue",
   "app/src/components/StockPage.vue",
   "app/src/components/TaskDetailPage.vue",
-  "app/src/components/TaskNews.vue",
   "app/src/composables/useSession.js",
   "shared/bugPatterns.mjs"
 ]
