@@ -1,4 +1,4 @@
-<script setup>
+<script setup lang="ts">
 import { useEscapeKey } from '../composables/useEscapeKey.js'
 defineProps({
   reason:  { type: String,  default: '' },
