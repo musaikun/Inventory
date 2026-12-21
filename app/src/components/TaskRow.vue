@@ -1,4 +1,5 @@
-<script setup>
+<script setup lang="ts">
+import type { StaffName } from '../composables/useAuth.js'
 /**
  * やること1件の行（カレンダーの日の詳細・今日の画面で共通。TODO 本格化 A）。
  * - チェックで完了（「全員」は自分の印）、✕ で消す
@@ -40,11 +41,11 @@ function onText() { if (isJoin.value) { if (isAdmin.value) openStaffPage() } els
 // 担当の候補（先頭はオーナー）。自分には「（自分）」を付ける
 const people = computed(() => staffNames.value)
 const hasStaff = computed(() => people.value.some(p => !p.owner))
-const personLabel = p => `${p.name}${isMeId(p.id) ? '（自分）' : ''}`
+const personLabel = (p: StaffName) => `${p.name}${isMeId(p.id) ? '（自分）' : ''}`
 
 // 「全員」は自分の印。全員そろって完了したものは、自分が付けていなくても済みに見せる
 const checked = computed(() => (t.value.assign === 'all' ? isMarkedByMe(t.value) || !!t.value.doneAt : !!t.value.doneAt))
-const md = d => { const [, m, dd] = d.split('-').map(Number); return `${m}/${dd}` }
+const md = (d: string) => { const [, m, dd] = d.split('-').map(Number); return `${m}/${dd}` }
 
 /** 担当の一言（行の下に出す） */
 const assignNote = computed(() => {
@@ -53,7 +54,7 @@ const assignNote = computed(() => {
   if (x.assign === 'person') return isAssignedToMe(x) ? 'あなたの担当' : `担当 ${x.assigneeName || '（名前なし）'}`
   if (x.assign === 'all') {
     const need = Math.max(people.value.filter(p => !p.owner).length, 1)   // 「全員」はスタッフ全員（オーナーは数えない）
-    const names = (x.doneList || []).map(y => y.name).filter(Boolean)
+    const names = (x.doneList || []).map((y: { name?: string }) => y.name).filter(Boolean)
     return `全員 ${Math.min(names.length, need)}/${need}${names.length ? `（${names.join('・')}）` : ''}`
   }
   return ''
@@ -62,7 +63,7 @@ const assignNote = computed(() => {
 // ── 直す ──
 const editing = ref(false)
 const fText = ref(''), fDate = ref(''), fTime = ref(''), fWho = ref('anyone'), fSomeday = ref(false), fAdmins = ref(false), fNote = ref('')
-const _fromTask = x => (x.assign === 'person' ? `p:${x.assigneeId}` : (x.assign || 'anyone'))
+const _fromTask = (x: { assign?: string, assigneeId?: unknown }) => (x.assign === 'person' ? `p:${x.assigneeId}` : (x.assign || 'anyone'))
 function openEdit() {
   if (!canEdit.value) return
   fText.value = t.value.text; fDate.value = t.value.date || localDateKey(); fTime.value = t.value.dueTime || ''; fWho.value = _fromTask(t.value)
