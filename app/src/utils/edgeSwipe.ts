@@ -5,14 +5,17 @@
  * 端から始まった指の間だけ帯の横スクロールを止める（タップ・縦のスクロールはそのまま）。
  */
 export const EDGE_PX = 24
-export function edgeTouchStart(e) {
+/** 帯（currentTarget）の要素。style を持つものだけ触る */
+const bandOf = (e: Event): HTMLElement | null => e.currentTarget instanceof HTMLElement ? e.currentTarget : null
+
+export function edgeTouchStart(e: TouchEvent): void {
   const t = e.touches?.[0] ?? e.changedTouches?.[0]
-  const el = e.currentTarget
+  const el = bandOf(e)
   if (!t || !el?.style) return
   const w = window.innerWidth || 0
   if (t.clientX <= EDGE_PX || (w && t.clientX >= w - EDGE_PX)) el.style.overflowX = 'hidden'
 }
-export function edgeTouchEnd(e) {
-  const el = e.currentTarget
+export function edgeTouchEnd(e: Event): void {
+  const el = bandOf(e)
   if (el?.style?.overflowX) el.style.overflowX = ''
 }
