@@ -1,4 +1,6 @@
-<script setup>
+<script setup lang="ts">
+import { isRecord } from '../composables/configShape.js'
+import { errorText } from '../utils/errorText.js'
 /**
  * オーナーの暗証番号を変える（D-036・User決定 2026-11-10）。
  * - mode='upgrade': 4桁の店がログインしたあとに出す。「6桁に変えてください」と期限。期限までは「あとで」で閉じられ、
@@ -16,16 +18,22 @@ const emit = defineEmits(['close', 'done'])
 
 const cur = ref(''), next = ref(''), again = ref('')
 const err = ref(''), busy = ref(false), doneMsg = ref('')
-const curEl = ref(null)
+const curEl = ref<HTMLInputElement | null>(null)
 const isUpgrade = computed(() => props.mode === 'upgrade')
 const locked = computed(() => isUpgrade.value && pinUpgradeOverdue.value)   // 期限を過ぎたら閉じられない
 const dueLabel = computed(() => {
   const d = pinUpgrade.value?.due
-  if (!d) return ''
+  if (!d || (typeof d !== 'string' && typeof d !== 'number')) return ''
   const t = new Date(d)
   return `${t.getMonth() + 1}月${t.getDate()}日`
 })
-const digits = v => String(v).replace(/\D/g, '').slice(0, 6)
+const digits = (v: unknown) => String(v).replace(/\D/g, '').slice(0, 6)
+// 打った欄の数字だけを残す（欄の表示も同じにそろえる）
+const FIELDS = { cur, next, again }
+function onDigits(e: Event, k: keyof typeof FIELDS) {
+  if (!(e.target instanceof HTMLInputElement)) return
+  FIELDS[k].value = digits(e.target.value); e.target.value = FIELDS[k].value
+}
 const canSubmit = computed(() => /^(\d{4}|\d{6})$/.test(cur.value) && next.value.length === 6 && again.value.length === 6 && !busy.value)
 
 async function submit() {
@@ -40,8 +48,8 @@ async function submit() {
     doneMsg.value = '暗証番号を変えました。次からは新しい6桁で入ってください'
     emit('done')
   } catch (e) {
-    err.value = e?.message || '変えられませんでした'
-    if (e?.code === 'wrong_pin') { cur.value = ''; nextTick(() => curEl.value?.focus()) }
+    err.value = errorText(e, '変えられませんでした')
+    if (isRecord(e) && e.code === 'wrong_pin') { cur.value = ''; nextTick(() => curEl.value?.focus()) }
   } finally { busy.value = false }
 }
 function close() { if (!locked.value) emit('close') }
@@ -68,19 +76,19 @@ useEscapeKey(() => close())
           <label class="pc-lb">今の暗証番号
             <PasswordReveal v-slot="{ type }">
               <input ref="curEl" :type="type" inputmode="numeric" class="pc-in" placeholder="●●●●" maxlength="6" autocomplete="current-password"
-                aria-label="今の暗証番号" :value="cur" @input="e => { cur = digits(e.target.value); e.target.value = cur }" />
+                aria-label="今の暗証番号" :value="cur" @input="e => onDigits(e, 'cur')" />
             </PasswordReveal>
           </label>
           <label class="pc-lb">新しい暗証番号（6桁）
             <PasswordReveal v-slot="{ type }">
               <input :type="type" inputmode="numeric" class="pc-in" placeholder="●●●●●●" maxlength="6" autocomplete="new-password"
-                aria-label="新しい暗証番号" :value="next" @input="e => { next = digits(e.target.value); e.target.value = next }" />
+                aria-label="新しい暗証番号" :value="next" @input="e => onDigits(e, 'next')" />
             </PasswordReveal>
           </label>
           <label class="pc-lb">新しい暗証番号（確認）
             <PasswordReveal v-slot="{ type }">
               <input :type="type" inputmode="numeric" class="pc-in" placeholder="●●●●●●" maxlength="6" autocomplete="new-password"
-                aria-label="新しい暗証番号（確認）" :value="again" @input="e => { again = digits(e.target.value); e.target.value = again }" />
+                aria-label="新しい暗証番号（確認）" :value="again" @input="e => onDigits(e, 'again')" />
             </PasswordReveal>
           </label>
           <p class="pc-hint">123456 や 000000、同じ並びのくり返しは使えません</p>
