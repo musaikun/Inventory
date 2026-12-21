@@ -1,4 +1,4 @@
-<script setup>
+<script setup lang="ts">
 /**
  * 発注を終えるとき、発注数を決めていない品目をまとめて「発注なし（0）」にしてよいか訊く
  * （訊くこと自体は User決定 2026-10-19）。ブラウザ標準の確認は3品目までしか名前を出せず、
@@ -6,11 +6,11 @@
  */
 import { useEscapeKey } from '../composables/useEscapeKey.js'
 
-defineProps({
-  items:      { type: Array,   required: true },   // 発注数が未入力の品目名
-  stockOnly:  { type: Array,   default: () => [] }, // そのうち在庫だけ入れた品目名
-  closesRoom: { type: Boolean, default: false },    // ホスト: 完了でルームを閉じる
-})
+withDefaults(defineProps<{
+  items: string[]           // 発注数が未入力の品目名
+  stockOnly?: string[]      // そのうち在庫だけ入れた品目名
+  closesRoom?: boolean      // ホスト: 完了でルームを閉じる
+}>(), { stockOnly: () => [], closesRoom: false })
 const emit = defineEmits(['ok', 'cancel'])
 useEscapeKey(() => emit('cancel'))
 </script>
