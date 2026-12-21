@@ -3,7 +3,8 @@
  * 履歴を読むたびに、端末にしか無いスナップショットを送り直す（DATA-002 Phase 2）。
  * 起動・ログイン・セッションの開始・在庫タブを開いたときに呼ばれる。
  */
-import { watch } from 'vue'
+import { watch, type Ref } from 'vue'
+import { isRecord } from './configShape.js'
 import { useConfig } from './useConfig.js'
 import { useInventory } from './useInventory.js'
 import { useHistory } from './useHistory.js'
@@ -12,12 +13,21 @@ import { useOrders } from './useOrders.js'
 import { shopCode, saveSnapshotToD1, loadHistoryFromD1, loadConfigFromD1, loadOrdersFromD1, loadMovementsFromD1 } from './useStore.js'
 import { missingSnapshots } from '../services/historyBackfill.js'
 
-export function useStoreData({ currentView, pendingSession, homeTab, _adoptConfigFromD1 }) {
+export function useStoreData({ currentView, pendingSession, homeTab, _adoptConfigFromD1 }: {
+  currentView: Ref<string>,
+  pendingSession: Readonly<Ref<unknown>>,
+  homeTab: Ref<string>,
+  _adoptConfigFromD1: (remote: unknown) => void,
+}) {
   const { config } = useConfig()
   const { isCompleted } = useInventory()
   const { applyRemoteHistory, markSnapshotSynced, dropLocalEdit, getSnapshots } = useHistory()
   const { applyRemoteMovements } = useMovements()
   const { applyRemoteOrders } = useOrders()
+  // 開いている棚卸の ID（無ければ undefined）
+  const _openId = (): unknown => { const s = pendingSession.value; return isRecord(s) ? s['id'] : undefined }
+  // D1 の設定に品目があるか
+  const _hasItems = (remote: unknown): boolean => isRecord(remote) && Array.isArray(remote['order']) && remote['order'].length > 0
 
   // D1 の履歴を端末へ反映し、端末にしか無いスナップショットを送り直す（DATA-002 Phase 2）。
   // 完了時の保存が片方だけ失敗すると「一覧には出るが詳細が開けない」状態が残るため、
@@ -26,12 +36,13 @@ export function useStoreData({ currentView, pendingSession, homeTab, _adoptConfi
   //
   // 進行中セッションは対象外。まだ完了していない棚卸のスナップショットを送ると、
   // サーバー側で「active なのに完了履歴だけある」状態が生まれ、一覧と詳細が食い違う。
-  async function _syncHistoryFromD1(remoteHistory) {
-    const activeSessionIds = pendingSession.value?.id && !isCompleted.value
-      ? [pendingSession.value.id]
+  async function _syncHistoryFromD1(remoteHistory: unknown): Promise<number> {
+    const openId = _openId()
+    const activeSessionIds = openId && !isCompleted.value
+      ? [openId]
       : []
     const toBackfill = missingSnapshots(getSnapshots(), remoteHistory, { activeSessionIds })
-    if (remoteHistory?.length) applyRemoteHistory(remoteHistory)
+    if (Array.isArray(remoteHistory) && remoteHistory.length) applyRemoteHistory(remoteHistory)
     for (const snap of toBackfill) await _pushSnapshot(snap)
     return toBackfill.length
   }
@@ -47,12 +58,16 @@ export function useStoreData({ currentView, pendingSession, homeTab, _adoptConfi
   // サーバーが「確定済み（ロック済み）のため訂正できない」（409 snapshot_locked）と返したら、
   // 端末の訂正を捨ててサーバーの版を読み直す。dirty のままだと、端末だけが違う数量を見せ続け、
   // 起動のたびにバックフィルが送っては拒否されるのを繰り返す。戻り値はこのときだけ 'locked'。
-  async function _pushSnapshot(snap) {
+  async function _pushSnapshot(snap: unknown): Promise<boolean | 'locked'> {
+    if (!isRecord(snap)) return false   // スナップショットでないものは送らない（前は分けるところで例外になった）
     const { dirty, synced, localRev, ...payload } = snap
     const { ok, result, rejected } = await saveSnapshotToD1(payload)
-    if (ok) markSnapshotSynced(snap.sessionId ?? snap.date, result, localRev ?? null)
+    // 履歴の鍵（セッションの ID か日付）。useHistory は文字で引く
+    const id = snap['sessionId'] ?? snap['date']
+    const key = id ? String(id) : ''
+    if (ok) markSnapshotSynced(key, isRecord(result) ? result : undefined, typeof localRev === 'number' ? localRev : undefined)
     if (!ok && rejected?.code === 'snapshot_locked') {
-      dropLocalEdit(snap.sessionId ?? snap.date)
+      dropLocalEdit(key)
       const remote = await loadHistoryFromD1().catch(() => null)
       if (Array.isArray(remote)) applyRemoteHistory(remote)
       return 'locked'
@@ -60,14 +75,14 @@ export function useStoreData({ currentView, pendingSession, homeTab, _adoptConfi
     return ok
   }
 
-  async function _startSessionView({ loadConfig = true } = {}) {
+  async function _startSessionView({ loadConfig = true }: { loadConfig?: boolean } = {}): Promise<void> {
     currentView.value = 'session'
     try {
       const [remoteConfig, remoteHistory] = await Promise.all([
         loadConfig ? loadConfigFromD1() : Promise.resolve(null),
         loadHistoryFromD1(),
       ])
-      if (loadConfig && remoteConfig?.order?.length && (!pendingSession.value?.id || config.isCustom)) {
+      if (loadConfig && _hasItems(remoteConfig) && (!_openId() || config.isCustom)) {
         _adoptConfigFromD1(remoteConfig)
       }
       await _syncHistoryFromD1(remoteHistory)
@@ -78,14 +93,14 @@ export function useStoreData({ currentView, pendingSession, homeTab, _adoptConfi
 
   // アカウント設定（品目・並び替え・履歴）を D1 から取得してこの端末へ反映する。
   // 別端末でログインした直後など、mount 時点で shopCode が無かった経路の取りこぼしを防ぐ。
-  async function _pullAccountConfig() {
+  async function _pullAccountConfig(): Promise<void> {
     if (!shopCode.value) return
     try {
       const [remoteConfig, remoteHistory] = await Promise.all([
         loadConfigFromD1(),
         loadHistoryFromD1(),
       ])
-      if (remoteConfig?.order?.length && (!pendingSession.value?.id || config.isCustom)) {
+      if (_hasItems(remoteConfig) && (!_openId() || config.isCustom)) {
         _adoptConfigFromD1(remoteConfig)
       }
       await _syncHistoryFromD1(remoteHistory)
@@ -99,7 +114,7 @@ export function useStoreData({ currentView, pendingSession, homeTab, _adoptConfi
   // D1 の発注を取り込む（学習データ・履歴カレンダー・未反映の入庫）。
   // 以前は発注セッションの開始時にしか読まなかったため、発注した端末以外（ホーム画面の
   // PWA とブラウザは保存領域が別）では、完了した発注が履歴カレンダーに出なかった。
-  async function _loadOrderData() {
+  async function _loadOrderData(): Promise<void> {
     try {
       const remote = await loadOrdersFromD1()
       if (Array.isArray(remote) && remote.length) applyRemoteOrders(remote)
@@ -107,7 +122,7 @@ export function useStoreData({ currentView, pendingSession, homeTab, _adoptConfi
   }
 
   // 入出庫を D1 から取り込む（端末間共有・キャッシュ削除からの復旧）。id重複排除で冪等。
-  async function _pullMovements() {
+  async function _pullMovements(): Promise<void> {
     if (!shopCode.value) return
     try {
       const remote = await loadMovementsFromD1()
