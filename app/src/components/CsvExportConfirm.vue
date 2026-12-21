@@ -1,4 +1,4 @@
-<script setup>
+<script setup lang="ts">
 // 棚卸の CSV の書き出し。App.vue から移した（TS-001 段階A）。
 // 親が start() を呼ぶ。未入力・在庫0の品目があれば確認を出し、無ければそのまま保存する。保存したら saved を出す。
 // 確認は棚卸の画面にいる間だけ見せる（active）。画面を離れても中身は持ち、戻るとまた出る（移す前と同じ）。
@@ -12,8 +12,8 @@ const emit = defineEmits(['saved'])
 const { inventory, exportCSV } = useInventory()
 const { config } = useConfig()
 
-const zeroItems     = ref([])  // 数量0品目
-const unfilledItems = ref([])  // 未入力品目
+const zeroItems     = ref<string[]>([])  // 数量0品目
+const unfilledItems = ref<string[]>([])  // 未入力品目
 
 function start() {
   const zeros    = Object.entries(inventory)
