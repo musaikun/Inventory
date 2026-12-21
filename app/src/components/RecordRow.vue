@@ -1,4 +1,4 @@
-<script setup>
+<script setup lang="ts">
 /**
  * 日誌の「記録」1件（棚卸・発注・入出庫。User決定 2026-10-09）。
  * - 棚卸: 始め〜終わり・実働（中断の回数）・人・金額（見られる人だけ）。押すと棚卸の詳細へ
@@ -17,7 +17,7 @@ const emit = defineEmits(['view-session'])
 const open = ref(false)
 const exportOrder = ref(null)
 
-const ICON = { stock: 'box', order: 'receipt', in: 'inbox', out: 'upload' }   // 線のアイコンの名前
+const ICON: Readonly<Record<string, string>> = { stock: 'box', order: 'receipt', in: 'inbox', out: 'upload' }   // 線のアイコンの名前
 const r = computed(() => props.rec)
 const sub = computed(() => {
   const x = r.value
@@ -29,7 +29,7 @@ const sub = computed(() => {
     if (x.by) parts.push(x.by)
     if (canSeeMoney.value && x.total != null) parts.push(`¥${Math.round(x.total).toLocaleString('ja-JP')}`)
   } else {
-    const names = x.lines.slice(0, 3).map(l => `${l.item} ${x.kind === 'out' ? '−' : x.kind === 'in' ? '+' : ''}${l.qty}${l.unit || ''}`)
+    const names = x.lines.slice(0, 3).map((l: { item: string, qty: number | string, unit?: string }) => `${l.item} ${x.kind === 'out' ? '−' : x.kind === 'in' ? '+' : ''}${l.qty}${l.unit || ''}`)
     parts.push(names.join('・') + (x.lines.length > 3 ? ` ほか${x.lines.length - 3}` : ''))
     if (x.note) parts.push(x.note)
     if (x.by) parts.push(x.by)
@@ -46,7 +46,7 @@ function onTap() {
   <div class="rr">
     <button type="button" class="rr-main" :aria-expanded="rec.kind === 'stock' ? undefined : open" @click="onTap">
       <KindTag v-if="tagged" :kind="rec.kind" />
-      <span v-else :class="['rr-ic', rec.kind]" aria-hidden="true"><LineIcon :name="ICON[rec.kind]" /></span>
+      <span v-else :class="['rr-ic', rec.kind]" aria-hidden="true"><LineIcon :name="ICON[rec.kind] ?? ''" /></span>
       <span class="rr-tm">{{ fmtHm(rec.at) }}</span>
       <span class="rr-tx"><b>{{ rec.title }}</b><small>{{ sub }}</small></span>
       <span class="rr-go" aria-hidden="true">{{ rec.kind === 'stock' ? '›' : (open ? '▲' : '▼') }}</span>
