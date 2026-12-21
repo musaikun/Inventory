@@ -1,6 +1,6 @@
 // @vitest-environment node
 // ↑ ブラウザの機能を使わないテスト。jsdom の用意を省いて速く回す（関門の時間）
-// PDF を開く設定と、pdfjs-dist 5.6 系の既知の脆弱性（GHSA-hq66-cqwq-w95j）の前提に当たらないことの固定。
+// PDF を開く設定と、pdfjs-dist の既知の脆弱性（GHSA-hq66-cqwq-w95j。6.2.108 で直った）の前提に当たらないことの固定。
 // その脆弱性は「PDF 内のスクリプトを有効にした使い方（enableScripting）」と「スクリプトを許す CSP」が前提。
 // この App は canvas への描画と文字の取り出ししか使わない。使い方を広げるときは、このテストを見直す。
 import { describe, it, expect } from 'vitest'
@@ -21,12 +21,19 @@ function sourceFiles(dir) {
 }
 
 describe('pdfDocumentOptions', () => {
-  it('文字列からコードを作らず、XFA を組み立てない', () => {
+  it('XFA を組み立てず、スクリプトの設定を持たない（渡すのはこの4つだけ）', () => {
     const o = pdfDocumentOptions(new Uint8Array(1), 'https://x/cmaps/')
-    expect(o.isEvalSupported).toBe(false)
+    expect(Object.keys(o).sort()).toEqual(['cMapPacked', 'cMapUrl', 'data', 'enableXfa'])
     expect(o.enableXfa).toBe(false)
     expect(o.cMapPacked).toBe(true)
-    expect('enableScripting' in o).toBe(false)
+  })
+
+  it('pdfjs は legacy build を読む（通常の build は Safari 18・Chrome 125 以上）', () => {
+    const files = sourceFiles(resolve(appRoot, 'src'))
+    const imports = files.flatMap(f => [...readFileSync(f, 'utf8').matchAll(/['"](pdfjs-dist[^'"]*)['"]/g)].map(m => m[1]))
+    const runtime = imports.filter(s => s !== 'pdfjs-dist')   // 'pdfjs-dist' は型だけ（import type）
+    expect(runtime.length).toBeGreaterThan(0)
+    for (const s of runtime) expect(s).toMatch(/^pdfjs-dist\/legacy\/build\//)
   })
 })
 

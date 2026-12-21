@@ -10,15 +10,16 @@ export { assertSpreadsheetFile } from '../utils/spreadsheetImport.js'
 export { excelToCsv, parseExcelFile } from '../utils/excelItems.js'
 export { itemsToConfigCSV } from '../utils/itemAliasCsv.js'
 
-type Pdfjs = typeof import('pdfjs-dist')
+type Pdfjs = typeof import('pdfjs-dist/legacy/build/pdf.mjs')
 
-// pdfjs-dist は PDF インポート時のみ動的ロード（初期バンドルから除外）
+// pdfjs-dist は PDF インポート時のみ動的ロード（初期バンドルから除外）。
+// legacy build を使う。6 の通常の build は Safari 18・Chrome 125 以上で、iOS 17 以前の端末では PDF を読めない
 let _pdfjs: Pdfjs | null = null
 async function _getPdfjs(): Promise<Pdfjs> {
   if (_pdfjs) return _pdfjs
-  const lib = await import('pdfjs-dist')
+  const lib = await import('pdfjs-dist/legacy/build/pdf.mjs')
   lib.GlobalWorkerOptions.workerSrc = new URL(
-    'pdfjs-dist/build/pdf.worker.min.mjs',
+    'pdfjs-dist/legacy/build/pdf.worker.min.mjs',
     import.meta.url,
   ).href
   _pdfjs = lib
@@ -83,7 +84,7 @@ export async function parsePdfFile(
 
   for (let p = 1; p <= pdf.numPages; p++) {
     if (signal?.aborted) {
-      pdf.destroy()
+      void loadingTask.destroy()
       throw aborted()
     }
 
@@ -111,6 +112,7 @@ export async function parsePdfFile(
     }
   }
 
-  pdf.destroy()
+  // 片付けは読み込みの task から（pdfjs 6 で文書の destroy は無くなった）
+  void loadingTask.destroy()
   return { items, debugLines, pages }
 }

@@ -8,12 +8,11 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { createApp, h, nextTick } from 'vue'
 
-vi.mock('pdfjs-dist', () => ({
+vi.mock('pdfjs-dist/legacy/build/pdf.mjs', () => ({
   GlobalWorkerOptions: {},
   getDocument: () => ({
     promise: Promise.resolve({
       numPages: 2,
-      destroy: () => {},
       getPage: async () => ({
         rotate: 0,
         getViewport: () => ({ width: 600, height: 800, transform: [1, 0, 0, -1, 0, 800] }),
@@ -21,6 +20,7 @@ vi.mock('pdfjs-dist', () => ({
         getTextContent: async () => ({ items: [{ str: '豚バラ', width: 27, height: 10, transform: [1, 0, 0, 1, 30, 720] }] }),
       }),
     }),
+    destroy: async () => {},
   }),
   Util: { transform: (a, b) => [b[0], b[1], b[2], b[3], b[4], 800 - b[5]] },
 }))

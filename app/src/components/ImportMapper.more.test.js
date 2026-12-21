@@ -27,16 +27,19 @@ async function mount(csvText, props = {}) {
   await settle()
 }
 const settle = async (n = 6) => { for (let i = 0; i < n; i++) await nextTick() }
+// Vue は「描いたのと同じミリ秒の click」を、泡立った先の handler（セル → 行）で無視する。
+// 描き直した直後に押すと、速い機械でだけ行のタップが届かない。押す前に時計を進める
+const fresh = () => new Promise(r => setTimeout(r, 2))
 const all = (sel) => [...host.querySelectorAll(sel)]
 const text = (sel) => host.querySelector(sel)?.textContent.replace(/\s+/g, ' ').trim()
 const btn = (t) => all('button').find(b => b.textContent.includes(t))
 const qRows = () => all('.peek.headerRow .peek-row, .peek.firstItem .peek-row, .peek.field .peek-row')
-const tapRow = async (ri) => { qRows()[ri].querySelector('.peek-c').click(); await settle(2) }
+const tapRow = async (ri) => { await fresh(); qRows()[ri].querySelector('.peek-c').click(); await settle(2) }
 const go = async () => { host.querySelector('.imp-next').click(); await settle() }
 const headCells = () => all('.peek.mapped .peek-head .peek-c')
 const labels = () => headCells().map(e => e.querySelector('.mc-f').textContent.trim())
 const srcNames = () => headCells().map(e => e.querySelector('.mc-src').textContent.trim())
-const tapCol = async (i) => { headCells()[i].click(); await settle(2) }
+const tapCol = async (i) => { await fresh(); headCells()[i].click(); await settle(2) }
 const chip = (label) => all('.fbar .fchip').find(b => b.textContent.trim().replace('*', '') === label)
 const closePreview = async () => { host.querySelector('.bpv')?.dispatchEvent(new Event('pointerdown')); await settle(); host.querySelector('.bpv-x')?.click(); await settle() }
 

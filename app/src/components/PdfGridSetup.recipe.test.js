@@ -31,12 +31,11 @@ const SHIFT = [
 
 const paper = vi.hoisted(() => ({ tokens: [] }))
 
-vi.mock('pdfjs-dist', () => ({
+vi.mock('pdfjs-dist/legacy/build/pdf.mjs', () => ({
   GlobalWorkerOptions: {},
   getDocument: () => ({
     promise: Promise.resolve({
       numPages: 1,
-      destroy: () => {},
       getPage: async () => ({
         rotate: 0,
         getViewport: () => ({ width: 600, height: 800, transform: [1, 0, 0, -1, 0, 800] }),
@@ -46,6 +45,7 @@ vi.mock('pdfjs-dist', () => ({
         }),
       }),
     }),
+    destroy: async () => {},
   }),
   Util: { transform: (a, b) => [b[0], b[1], b[2], b[3], b[4], 800 - b[5]] },
 }))

@@ -11,9 +11,10 @@ const pdf = vi.hoisted(() => ({
   pages: [],          // [{ rotate, items, renderError }]
   openError: null,
   lastOptions: null,
+  destroyed: 0,
 }))
 
-vi.mock('pdfjs-dist', () => ({
+vi.mock('pdfjs-dist/legacy/build/pdf.mjs', () => ({
   GlobalWorkerOptions: {},
   getDocument: (opts) => {
     pdf.lastOptions = opts
@@ -22,7 +23,6 @@ vi.mock('pdfjs-dist', () => ({
         ? Promise.reject(pdf.openError)
         : Promise.resolve({
             numPages: pdf.pages.length,
-            destroy: () => {},
             getPage: async (n) => {
               const pg = pdf.pages[n - 1]
               return {
@@ -33,6 +33,8 @@ vi.mock('pdfjs-dist', () => ({
               }
             },
           }),
+      // pdfjs 6 は文書に destroy を持たない。片付けは読み込みの task から
+      destroy: async () => { pdf.destroyed++ },
     }
   },
   // 画面上の位置は「viewport の変形を掛けた後」。ここでは見分けがつくよう決まった値にする
@@ -76,6 +78,7 @@ beforeEach(() => {
   pdf.pages = []
   pdf.openError = null
   pdf.lastOptions = null
+  pdf.destroyed = 0
 })
 afterEach(() => { app?.unmount(); host?.remove(); app = null; host = null })
 
@@ -100,11 +103,20 @@ describe('PdfPageViewer が開いて渡すもの', () => {
     })
   })
 
+  it('閉じたら読み込みの task を1回だけ片付ける', async () => {
+    pdf.pages = [{ rotate: 0, items: [] }]
+    await mount()
+    await waitFor(() => events.loaded.length === 1, 'loaded')
+    expect(pdf.destroyed).toBe(0)
+    app.unmount(); app = null
+    expect(pdf.destroyed).toBe(1)
+  })
+
   it('開くときは安全な設定を渡す（PDF の中のコードを動かさない）', async () => {
     pdf.pages = [{ rotate: 0, items: [] }]
     await mount()
     await waitFor(() => events.loaded.length === 1, 'loaded')
-    expect(pdf.lastOptions).toMatchObject({ isEvalSupported: false, enableXfa: false, cMapPacked: true })
+    expect(pdf.lastOptions).toMatchObject({ enableXfa: false, cMapPacked: true })
     expect(pdf.lastOptions.data).toBeInstanceOf(Uint8Array)
   })
 

@@ -8,7 +8,7 @@ const worker = vi.hoisted(() => ({ parseSpreadsheetInWorker: vi.fn() }))
 vi.mock('../utils/spreadsheetWorkerClient.js', () => worker)
 
 const pdf = vi.hoisted(() => ({ pages: [], fail: null, destroyed: 0 }))
-vi.mock('pdfjs-dist', () => ({
+vi.mock('pdfjs-dist/legacy/build/pdf.mjs', () => ({
   GlobalWorkerOptions: {},
   getDocument: () => ({
     promise: pdf.fail ? Promise.reject(pdf.fail) : Promise.resolve({
@@ -23,9 +23,9 @@ vi.mock('pdfjs-dist', () => ({
           }),
         }
       },
-      destroy: () => { pdf.destroyed++ },
     }),
-    destroy: () => {},
+    // pdfjs 6 は文書に destroy を持たない。片付けは読み込みの task から
+    destroy: async () => { pdf.destroyed++ },
   }),
 }))
 
