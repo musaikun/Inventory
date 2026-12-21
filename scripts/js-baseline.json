@@ -1,5 +1,4 @@
 [
-  "app/src/appInfo.js",
   "app/src/components/AuthPage.vue",
   "app/src/components/BarcodeScanner.vue",
   "app/src/components/CandidateModal.vue",
@@ -71,7 +70,5 @@
   "app/src/composables/useMovements.js",
   "app/src/composables/useSession.js",
   "app/src/composables/useTasks.js",
-  "app/src/config.js",
-  "app/src/main.js",
   "shared/bugPatterns.mjs"
 ]
