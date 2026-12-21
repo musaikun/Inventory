@@ -1,4 +1,4 @@
-<script setup>
+<script setup lang="ts">
 /**
  * 発注の1品目（User決定 2026-10-17・モック docs/mocks/order-type-first.html）。
  * トグルをやめ、「先に打って、何の数かは後で選ぶ」。
@@ -19,30 +19,33 @@ import { ref, computed, onMounted, onUnmounted } from 'vue'
 import NumPad from './NumPad.vue'
 import NoteField from './NoteField.vue'
 import CoachDemo from './CoachDemo.vue'
-import { orderRefs, unusualOrder } from '../services/orderRefs.js'
+import { orderRefs, unusualOrder, type OrderRef } from '../services/orderRefs.js'
 
-const props = defineProps({
-  ingredient:      { type: String, required: true },
-  unit:            { type: String, default: '' },
-  orderLot:        { type: Number, default: 1 },
-  orders:          { type: Array,  default: () => [] },   // 発注の記録（参考の数を出す）
-  today:           { type: String, required: true },     // 'YYYY-MM-DD'
-  target:          { type: Object, default: null },      // 補充目標 { value, source }
-  note:            { type: String, default: '' },        // 品目の備考（この発注の中だけ）
-  existingStock:   { type: Number, default: null },      // この発注で入れた在庫
-  carriedStock:    { type: Object, default: null },      // 参考に持ち込んだ前回の棚卸 { qty, unit, date }
-  initialOrderQty: { type: Number, default: null },      // この発注で入れた発注数
-  decidedNone:     { type: Boolean, default: false },    // この発注で「発注なし」にした
-  canPrev:         { type: Boolean, default: false },
-  canNext:         { type: Boolean, default: false },
-  typingUser:      { type: String, default: null },
-  initialTyped:    { type: Number, default: null },      // 音声・文字検索で言った数（何の数かは人が選ぶ）
+const props = withDefaults(defineProps<{
+  ingredient:       string
+  unit?:            string
+  orderLot?:        number
+  orders?:          unknown[]                                   // 発注の記録（参考の数を出す）
+  today:            string                                      // 'YYYY-MM-DD'
+  target?:          { value: unknown, source: string } | null   // 補充目標
+  note?:            string                                      // 品目の備考（この発注の中だけ）
+  existingStock?:   number | null                               // この発注で入れた在庫
+  carriedStock?:    { qty: number, unit?: string, date?: string } | null   // 参考に持ち込んだ前回の棚卸
+  initialOrderQty?: number | null                               // この発注で入れた発注数
+  decidedNone?:     boolean                                     // この発注で「発注なし」にした
+  canPrev?:         boolean
+  canNext?:         boolean
+  typingUser?:      string | null
+  initialTyped?:    number | null                               // 音声・文字検索で言った数（何の数かは人が選ぶ）
+}>(), {
+  unit: '', orderLot: 1, orders: () => [], target: null, note: '', existingStock: null, carriedStock: null,
+  initialOrderQty: null, decidedNone: false, canPrev: false, canNext: false, typingUser: null, initialTyped: null,
 })
 const emit = defineEmits(['confirm', 'cancel', 'navigate', 'note'])
 
 const lotLabel = computed(() => (props.orderLot > 1 ? '口' : (props.unit || '')))
 const typed = ref(props.initialTyped != null ? String(props.initialTyped) : '')   // いま打っている数
-const confirmUnusual = ref(null)   // { qty, usual } いつもと違う数の確認中
+const confirmUnusual = ref<{ qty: number | null, usual: number } | null>(null)   // いつもと違う数の確認中
 
 const typedNum = computed(() => {
   const n = parseFloat(typed.value)
@@ -56,7 +59,7 @@ const refs = computed(() => orderRefs(props.orders, props.ingredient, props.toda
 }))
 // 打つ前に欄へ薄く出す「いまの数」
 const current = computed(() => {
-  if (props.initialOrderQty > 0) return { qty: props.initialOrderQty, unit: lotLabel.value, label: 'いまの発注' }
+  if (props.initialOrderQty != null && props.initialOrderQty > 0) return { qty: props.initialOrderQty, unit: lotLabel.value, label: 'いまの発注' }
   if (props.existingStock != null) return { qty: props.existingStock, unit: props.unit, label: 'いまの在庫' }
   return null
 })
@@ -66,14 +69,14 @@ const carriedLabel = computed(() => {
 })
 
 // ── テンキー ──
-function digit(d) { confirmUnusual.value = null; typed.value = typed.value === '0' ? d : typed.value + d }
+function digit(d: string) { confirmUnusual.value = null; typed.value = typed.value === '0' ? d : typed.value + d }
 function dot() { if (!typed.value.includes('.')) typed.value = (typed.value || '0') + '.' }
 function back() { confirmUnusual.value = null; typed.value = typed.value.slice(0, -1) }
 function clear() { confirmUnusual.value = null; typed.value = '' }
-function useRef(r) { confirmUnusual.value = null; typed.value = String(r.qty) }
+function useRef(r: OrderRef) { confirmUnusual.value = null; typed.value = String(r.qty) }
 
 // ── 送る ──
-const _payload = (orderQty, { stock = null, stockOnly = false } = {}) => ({
+const _payload = (orderQty: number | null, { stock = null, stockOnly = false }: { stock?: number | null, stockOnly?: boolean } = {}) => ({
   ingredient: props.ingredient, orderMode: true,
   stock, orderQty, stockOnly, unit: props.unit, lot: props.orderLot,
 })
@@ -91,10 +94,10 @@ function chooseStock() {
 }
 function chooseNone() { emit('confirm', _payload(0)) }
 // 打ちかけの数は捨てて移る（何の数か決めていない）
-function navigate(dir) { emit('navigate', { dir, skip: true }) }
+function navigate(dir: 'prev' | 'next') { emit('navigate', { dir, skip: true }) }
 
 // ── PCキーボード ──
-function onKey(e) {
+function onKey(e: KeyboardEvent) {
   if (e.key === 'Escape') { e.preventDefault(); emit('cancel') }
   else if (e.key === 'Backspace') { e.preventDefault(); back() }
   else if (/^[0-9]$/.test(e.key)) digit(e.key)
@@ -103,7 +106,7 @@ function onKey(e) {
 onMounted(() => document.addEventListener('keydown', onKey))
 onUnmounted(() => document.removeEventListener('keydown', onKey))
 
-const coach = ref(null)
+const coach = ref<InstanceType<typeof CoachDemo> | null>(null)
 const COACH_STEPS = [
   { caption: 'まず数を打ちます（発注数でも、数えた在庫でも）' },
   { caption: '発注数が分かっていれば「発注」を押して、次の品目へ' },
@@ -127,7 +130,7 @@ const COACH_STEPS = [
         </div>
         <!-- 参考（押せない札）。在庫を打たずに決められる品目を増やす -->
         <div class="os-facts">
-          <span v-if="initialOrderQty > 0" class="os-fact now">いまの発注 {{ initialOrderQty }}{{ lotLabel }}</span>
+          <span v-if="(initialOrderQty ?? 0) > 0" class="os-fact now">いまの発注 {{ initialOrderQty }}{{ lotLabel }}</span>
           <span v-else-if="decidedNone" class="os-fact now">いまは発注なし</span>
           <span v-if="existingStock != null" class="os-fact stock">在庫 {{ existingStock }}{{ unit }} ✓</span>
           <span v-else-if="carriedStock" class="os-fact stock" title="発注を始めるときに入れた前回の棚卸">前回の棚卸 {{ carriedStock.qty }}{{ unit }}<template v-if="carriedLabel">（{{ carriedLabel }}）</template></span>

@@ -18,7 +18,6 @@
   "app/src/components/JournalMonth.vue",
   "app/src/components/JournalPage.vue",
   "app/src/components/MemberHistoryModal.vue",
-  "app/src/components/OrderSheet.vue",
   "app/src/components/PinChangeSheet.vue",
   "app/src/components/ProgressSheet.vue",
   "app/src/components/ReorderBulkSheet.vue",
