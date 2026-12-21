@@ -1,4 +1,4 @@
-<script setup>
+<script setup lang="ts">
 import LineIcon from './LineIcon.vue'
 import { can } from '../composables/useAuth.js'
 import { ref, computed, onMounted } from 'vue'
@@ -11,6 +11,11 @@ import TaskNews from './TaskNews.vue'
 import WeatherAsk from './WeatherAsk.vue'
 import { pullTasks, tasksOn } from '../composables/useTasks.js'
 import { localDateKey } from '../utils/localDate.js'
+import { isRecord } from '../composables/configShape.js'
+import { errorText } from '../utils/errorText.js'
+import type { StartSession } from '../composables/useSessionStart.js'
+
+type SessionRow = Record<string, unknown>
 
 // 履歴カレンダー専用ページ。
 // 以前はホームのダッシュボードタブに埋まっていたが、日付を選ぶ・月を送る操作が
@@ -19,14 +24,19 @@ import { localDateKey } from '../utils/localDate.js'
 // embedded: ホームの「履歴」タブに置くとき。見出しと戻るを出さず、高さはホームの見出しと下部ナビを除いた分
 // inJournal: 日誌の「月」として置くとき（2026-10-09）。今日の行・新着の知らせ・カレンダー／一覧の切り替えは日誌側にあるので出さない。
 // 日付を押すとモーダルではなく pickDay（日誌の「1日」へ。日誌の中も外も・2026-10-13）
-defineProps({ embedded: { type: Boolean, default: false }, inJournal: { type: Boolean, default: false } })
-const emit = defineEmits(['back', 'viewSession', 'openUpgrade', 'pickDay'])
+withDefaults(defineProps<{ embedded?: boolean, inJournal?: boolean }>(), { embedded: false, inJournal: false })
+const emit = defineEmits<{
+  back: []
+  viewSession: [session: StartSession]
+  openUpgrade: [message: string]
+  pickDay: [date: string]
+}>()
 
 // 天気（Open-Meteo・任意）。位置情報許可でカレンダーに気温・降水・天気を表示。
 // 表示するかは初めて開いたときに一度だけ訊き（WeatherAsk）、変更は各種設定から。ここには取得ボタンを出さない
 const { state: weatherState } = useWeather()
 
-const sessions   = ref([])
+const sessions   = ref<SessionRow[]>([])
 const loading    = ref(true)
 const error      = ref('')
 
@@ -41,14 +51,16 @@ async function _loadSessions() {
   loading.value = true
   error.value   = ''
   try {
-    sessions.value = await getSessions()
+    const list: unknown = await getSessions()
+    sessions.value = Array.isArray(list) ? list.filter(isRecord) : []
   } catch (e) {
-    if (e.message.includes('401') || e.message.toLowerCase().includes('unauthorized')) {
+    const msg = errorText(e, '')
+    if (msg.includes('401') || msg.toLowerCase().includes('unauthorized')) {
       await logout()
       emit('back')
       return
     }
-    error.value = e.message
+    error.value = msg
   } finally {
     loading.value = false
   }
@@ -58,12 +70,15 @@ const completedSessions = computed(() =>
   sessions.value.filter(s => s.status === 'completed' && (s.type ?? 'stock') !== 'order')
 )
 
+// 終わった時刻（無ければ始めた時刻）
+const _ms = (s: SessionRow) => new Date(String(s.endedAt ?? s.startedAt)).getTime()
+
 // Free プラン: 直近 historyLimit() 件のみ表示（新しい順）。上限が無ければ全件。
 const visibleCompletedSessions = computed(() => {
   const limit = historyLimit()
   if (!Number.isFinite(limit)) return completedSessions.value
   return [...completedSessions.value]
-    .sort((a, b) => new Date(b.endedAt ?? b.startedAt) - new Date(a.endedAt ?? a.startedAt))
+    .sort((a, b) => _ms(b) - _ms(a))
     .slice(0, limit)
 })
 

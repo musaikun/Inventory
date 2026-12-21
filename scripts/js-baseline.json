@@ -5,7 +5,6 @@
   "app/src/components/DoneHistory.vue",
   "app/src/components/DuplicateItemsSheet.vue",
   "app/src/components/ExportSheet.vue",
-  "app/src/components/HistoryCalendarPage.vue",
   "app/src/components/HistoryHub.vue",
   "app/src/components/HomeTop.vue",
   "app/src/components/ItemFormModal.vue",
