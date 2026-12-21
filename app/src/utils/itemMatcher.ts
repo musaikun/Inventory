@@ -1,14 +1,19 @@
 // ── 辞書マッチング（音声/テキスト入力 → 品目候補）────────────────────────────
+import { isRecord } from '../composables/configShape'
 
-export function normalize(str) {
+/** 品目の候補を探すときに読むもの（辞書・品目リストは設定から来るので、中は確かめて読む） */
+export interface MatcherContext { dictionary?: unknown, order?: unknown, categories?: unknown, masterDict?: unknown, scope?: string }
+const _strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [])
+
+export function normalize(str: string): string {
   return str
     .normalize('NFKC')  // 半角カタカナ→全角カタカナ、全角英数→半角英数
     .toLowerCase()
     .replace(/\s/g, '')
-    .replace(/[ァ-ヶ]/g, c => String.fromCharCode(c.charCodeAt(0) - 0x60))  // カタカナ→ひらがな
+    .replace(/[ァ-ヶ]/g, (c: string) => String.fromCharCode(c.charCodeAt(0) - 0x60))  // カタカナ→ひらがな
 }
 
-export function scoreMatch(nTarget, nInput) {
+export function scoreMatch(nTarget: string, nInput: string): number {
   if (nTarget === nInput)              return 1000
   if (nTarget.startsWith(nInput))     return 500 + nInput.length
   if (nInput.startsWith(nTarget))     return 400 + nTarget.length
@@ -19,7 +24,7 @@ export function scoreMatch(nTarget, nInput) {
 
 // 既存品目から「名前が似ているもの」を部分文字列一致で探す（新規追加時の重複警告用）。
 // 完全一致は除外（それは別経路で「登録済み」エラーになる）。
-export function findSimilarNames(name, order = []) {
+export function findSimilarNames(name: string | null | undefined, order: readonly string[] = []): string[] {
   const n = (name ?? '').trim().toLowerCase()
   if (!n) return []
   return order.filter(item => {
@@ -28,9 +33,9 @@ export function findSimilarNames(name, order = []) {
   })
 }
 
-export function isSupplyItem(canonical, categories) {
-  const cat = categories?.[canonical]
-  if (!cat) return false
+export function isSupplyItem(canonical: string, categories: unknown): boolean {
+  const cat = isRecord(categories) ? categories[canonical] : null
+  if (typeof cat !== 'string' || !cat) return false
   return cat.includes('資材') || cat.includes('備品') || cat.includes('その他')
 }
 
@@ -44,19 +49,21 @@ export function isSupplyItem(canonical, categories) {
  *   - masterDict: { keyword: canonical[] } マスター辞書（1キーワード→複数品目）
  *   - scope:      'all' | 'food' | 'supply'
  */
-export function findCandidates(name, { dictionary = {}, order = [], categories = {}, masterDict = {}, scope = 'all' } = {}) {
+export function findCandidates(name: string | null | undefined, { dictionary = {}, order = [], categories = {}, masterDict = {}, scope = 'all' }: MatcherContext = {}): string[] {
   if (!name) return []
   const nInput = normalize(name)
-  const seen   = new Map()
+  const seen   = new Map<string, number>()
+  const names = _strings(order)
 
   // ① 辞書エイリアスとのマッチ
-  for (const [alias, canonical] of Object.entries(dictionary)) {
+  for (const [alias, canonical] of Object.entries(isRecord(dictionary) ? dictionary : {})) {
+    if (typeof canonical !== 'string') continue
     const score = scoreMatch(normalize(alias), nInput)
     if (score > 0 && score > (seen.get(canonical) ?? 0)) seen.set(canonical, score)
   }
 
   // ② 正式品目名そのものともマッチ（"コーヒー豆" → "コーヒー豆 ブラジル..." を拾う）
-  for (const canonical of order) {
+  for (const canonical of names) {
     const score = scoreMatch(normalize(canonical), nInput)
     // エイリアス経由より若干低いスコアで登録（エイリアスを優先）
     const adjusted = score > 0 ? Math.max(score - 50, 1) : 0
@@ -64,11 +71,11 @@ export function findCandidates(name, { dictionary = {}, order = [], categories =
   }
 
   // ③ マスター辞書（1キーワード→複数品目）
-  for (const [keyword, canonicals] of Object.entries(masterDict)) {
+  for (const [keyword, canonicals] of Object.entries(isRecord(masterDict) ? masterDict : {})) {
     const score = scoreMatch(normalize(keyword), nInput)
     if (score > 0) {
-      for (const canonical of canonicals) {
-        if (!order.includes(canonical)) continue
+      for (const canonical of _strings(canonicals)) {
+        if (!names.includes(canonical)) continue
         if (score > (seen.get(canonical) ?? 0)) seen.set(canonical, score)
       }
     }

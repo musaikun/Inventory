@@ -13,7 +13,7 @@ try {
 let _samples = 0
 
 /** サーバーの時刻（ミリ秒）と、送った・受けた端末の時刻から、ずれを見積もる */
-export function noteServerTime(serverMs, sentMs, recvMs) {
+export function noteServerTime(serverMs: unknown, sentMs: number, recvMs: number): void {
   const s = Number(serverMs)
   const rtt = recvMs - sentMs
   if (!Number.isFinite(s) || s <= 0 || !(rtt >= 0) || rtt > MAX_RTT_MS) return
@@ -25,10 +25,10 @@ export function noteServerTime(serverMs, sentMs, recvMs) {
 }
 
 /** ずれを直した今（ミリ秒） */
-export const serverNow = () => Date.now() + _offset
+export const serverNow = (): number => Date.now() + _offset
 /** ずれを直した今（ISO） */
-export const serverIso = () => new Date(serverNow()).toISOString()
+export const serverIso = (): string => new Date(serverNow()).toISOString()
 /** ずれ（サーバー − 端末・ミリ秒）。画面で「端末の時計がずれています」に使う */
-export const clockOffset = () => _offset
+export const clockOffset = (): number => _offset
 /** テスト用 */
-export function _resetClock(offset = 0) { _offset = offset; _samples = 0 }
+export function _resetClock(offset = 0): void { _offset = offset; _samples = 0 }

@@ -4,7 +4,7 @@
 import { serverNow } from './clock.js'
 
 // 「今日」はずれを直した時刻で（CLOCK-001。端末の日付が狂っていても今日がずれない）
-export function localDateKey(d = new Date(serverNow())) {
+export function localDateKey(d: Date | string | number = new Date(serverNow())): string {
   const t = d instanceof Date ? d : new Date(d)
   return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`
 }

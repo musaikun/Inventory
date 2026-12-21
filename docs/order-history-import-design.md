@@ -37,7 +37,7 @@ covers:
 | PDFレシピ（複数保存・指紋で自動判定） | `composables/pdfProfiles.js`（`matchProfile`/`saveProfile`）＋ `components/PdfColumnMapper.vue` | ✅ |
 | PDF表パーサ（汎用・座標） | `utils/pdfTableParser.ts`（旧 `usePdfImporter` の単一レイアウトを一般化） | ✅ |
 | CSV列マッピング取込 | `composables/configImport.ts`（`loadFromCSVMapped`）＋ `components/ImportMapper.vue` | ✅ |
-| 名寄せ（入力→品目候補） | `utils/itemMatcher.js`（`findCandidates`）＋辞書3層（`dictionary`/`learnedAliases`/`masterDict`） | ✅ |
+| 名寄せ（入力→品目候補） | `utils/itemMatcher.ts`（`findCandidates`）＋辞書3層（`dictionary`/`learnedAliases`/`masterDict`） | ✅ |
 | 入庫＝納品（フロー記録） | `composables/useMovements.js`（`type:'in'`）＋ migration `0010_movements` | ✅ |
 | 発注→入庫ワンタップ取込 | `useMovements.deliveryLinesFromOrder` / `unreflectedOrders` | ✅ |
 | 発注レコード | `composables/useOrders.ts`（`saveOrder`・`getLastOrderQty`） | ✅ |
@@ -45,7 +45,7 @@ covers:
 | 理論在庫（帳簿在庫） | `services/theoreticalStock.ts` | ✅ |
 | 発注学習・推奨 | `services/orderLearning.ts` / `orderSuggestion.js` / `orderItemHistory.js` | ✅ |
 | 発注スケジュール（曜日＋締切） | `services/orderScheduleUtil.ts` ＋ `components/OrderScheduleModal.vue` | ✅（要拡張 §8） |
-| 需要カレンダー（暦要因） | `services/demandFactors.js` / `jpHolidays.js` | ✅ |
+| 需要カレンダー（暦要因） | `services/demandFactors.ts` / `jpHolidays.js` | ✅ |
 | 過去**棚卸**結果の復元 | `utils/resultCsvParser.ts`（日付・品目・数量・単価） | ✅（フローではなく残高） |
 
 **結論**：予測・分析・レシピ・名寄せの前向きエンジンは揃っている。**欠けているのは「過去のフロー（納品）を過去日付で一括投入する経路」だけ**。

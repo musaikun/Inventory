@@ -242,6 +242,7 @@ function _useBlocked({ actNoun, showToast }) {
   const { pendingSession, isCompleting: completing, completionUnknown } = useSession()
   /**
    * 完了処理が競合する操作（ホーム・戻る・セッション切替・破棄）を止める。
+   * @param {{ resumingSessionId?: string | null }} [opts] 再開しようとしているセッション（型は JSDoc だけ。TS の部品が渡す）
    * @returns {boolean} true = 進行中なので呼び出し側は処理を中断する
    */
   function _blockedByCompletion({ resumingSessionId = null } = {}) {
@@ -380,6 +381,7 @@ export function useCompletion(d) {
   const orderExport = ref(null)
 
   // 棚卸のまとめを出す（完了が成立したあと）
+  /** @param {unknown} sessionId @param {unknown} [fallback] 端末に記録が無いときに見せるスナップショット（型は JSDoc だけ。TS の部品が渡す） */
   function _showStockDone(sessionId, fallback = null) {
     const snap = getSnapshotBySessionId(sessionId) ?? fallback
     if (snap) stockDone.value = { snapshot: snap, prev: findPrevSnapshot(snap, getSnapshots()) }
@@ -401,6 +403,7 @@ export function useCompletion(d) {
     currentView.value = 'session-detail'
   }
 
+  /** @param {unknown} [result] 完了の答え（型は JSDoc だけ。TS の部品が渡す） */
   const _warnCompleteUnsaved = (result = null) => _warnUnsaved(d, result)
   const _buildCompletionRequest = _useBuildRequest(d)
   const _finishSession = _useFinishSession(d, { _buildCompletionRequest, _warnCompleteUnsaved, _showStockDone, orderExport })
