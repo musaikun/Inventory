@@ -13,7 +13,7 @@ import { isRecord } from './configShape.js'
 import type { Ref } from 'vue'
 
 // 下書きの行のうち記録の形のもの（applyOrderLine が返す行はどれも記録）
-function _draftOf(d: Record<string, unknown>): Record<string, OrderDraftLine> {
+export function draftOf(d: Record<string, unknown>): Record<string, OrderDraftLine> {
   const out: Record<string, OrderDraftLine> = {}
   for (const [k, v] of Object.entries(d)) if (isRecord(v)) out[k] = v
   return out
@@ -34,7 +34,7 @@ export function useOrderSync({ pendingSession, _orderId, _todayStr, _setOrderNon
   // 品目名はルームから unknown で届く。下書きの表を引くときと同じ文字にする
   function applyRemoteOrderUpdate(item: unknown, orderQty: unknown, unit: unknown, lot: unknown, by: unknown): void {
     const ingredient = String(item)
-    orderDraft.value = _draftOf(applyOrderLine(orderDraft.value, ingredient, { orderQty, unit, lot, by }))
+    orderDraft.value = draftOf(applyOrderLine(orderDraft.value, ingredient, { orderQty, unit, lot, by }))
     if (Number(orderQty) > 0) _setOrderNone(ingredient, false)
     _persistOrderDraftLocal()
     _upsertOrderRecord()
@@ -44,7 +44,7 @@ export function useOrderSync({ pendingSession, _orderId, _todayStr, _setOrderNon
     const ingredient = String(item)
     _setOrderNone(ingredient, true)   // ほかの端末で「発注なしで確定」した
     if (!orderDraft.value[ingredient]) return
-    orderDraft.value = _draftOf(applyOrderLine(orderDraft.value, ingredient, { orderQty: 0 }))
+    orderDraft.value = draftOf(applyOrderLine(orderDraft.value, ingredient, { orderQty: 0 }))
     _persistOrderDraftLocal()
     _upsertOrderRecord()
   }
@@ -52,7 +52,7 @@ export function useOrderSync({ pendingSession, _orderId, _todayStr, _setOrderNon
   // 参加/新セッション時の一括同期: DO の発注数を正として揃える（在庫は別ルートで保持）。
   function applyOrdersSnapshot(orders: unknown): void {
     if (!orders || typeof orders !== 'object') return
-    orderDraft.value = _draftOf(mergeOrderSnapshot(orderDraft.value, orders))
+    orderDraft.value = draftOf(mergeOrderSnapshot(orderDraft.value, orders))
     _persistOrderDraftLocal()
     _upsertOrderRecord()
   }
