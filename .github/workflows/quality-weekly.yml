@@ -48,6 +48,11 @@ jobs:
           npm ci --prefix worker
           npm ci --prefix app
           npm ci --prefix e2e
+      # 取得元の一つ packages.microsoft.com が 403 を返すと apt-get update ごと止まる（2026-12-21 に2回）。
+      # ブラウザの部品は Ubuntu の取得元から入るので、Microsoft の取得元は外してから入れる
+      - name: Drop Microsoft apt source
+        run: |
+          { sudo grep -rlE 'packages\.microsoft\.com' /etc/apt/sources.list.d/ || true; } | xargs -r sudo rm -f
       - name: Install browsers
         timeout-minutes: 10
         run: npx --prefix e2e playwright install --with-deps --only-shell chromium webkit

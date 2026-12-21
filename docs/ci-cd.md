@@ -66,6 +66,7 @@ develop-preview は `e2e`・`worker-unit`・`app-unit`・`app-build` を同時�
 
 - E2E はローカル Worker で回す。本番・Pro Review の Worker/D1/DO は通さない。公開 URL への自動 smoke・自動 rollback は無い
 - ブラウザを入れる step は `timeout-minutes: 8`（apt の取得元が遅いと止まる。打ち切られたら re-run）
+- その前に Microsoft の apt の取得元を外す（packages.microsoft.com が 403 を返すと `apt-get update` ごと落ちる。ブラウザの部品は Ubuntu の取得元から入る）
 - 速さのため: migration はつないで1回で当てる（`e2e/scripts/start-worker.sh`）、前提の SQL は `node:sqlite` で直接流す、
   ブラウザは `~/.cache/ms-playwright` をキャッシュする
 - **test に効く環境変数を job 全体の env に置かない**（build・deploy に要るものはその step だけ。→ [lessons](lessons.md)）

@@ -66,6 +66,12 @@ jobs:
           npm ci --prefix worker
           npm ci --prefix app
           npm ci --prefix e2e
+      # 取得元の一つ packages.microsoft.com が 403 を返すと apt-get update ごと止まる（2026-12-21 に2回）。
+      # ブラウザの部品は Ubuntu の取得元から入るので、Microsoft の取得元は外してから入れる
+      - name: Drop Microsoft apt source
+        if: steps.changed.outputs.run == 'true'
+        run: |
+          { sudo grep -rlE 'packages\.microsoft\.com' /etc/apt/sources.list.d/ || true; } | xargs -r sudo rm -f
       # OS の部品（apt）は取得元が遅いと止まる（2026-12-08 に 23kB/s で job の上限20分まで止まった）。8分で打ち切り、re-run で流し直す
       - name: Install browser
         if: steps.changed.outputs.run == 'true'

@@ -10,6 +10,7 @@ status: 記録
 
 | 日付 | 起きたこと | 原因 | 決まり・どこへ |
 |---|---|---|---|
+| 2026-12-21 | develop の画面を出す workflow がブラウザを入れる step で2回落ち、画面が出なかった | runner の apt の取得元 packages.microsoft.com が 403 を返し、`apt-get update` ごと失敗した | ブラウザを入れる前に Microsoft の取得元を外す step → `ci.yml`・`develop-preview.yml`・`ui-nightly.yml`・`quality-weekly.yml` |
 | 2026-12-21 | 手元の `npm update` が app で `Cannot read properties of null (reading 'edgesOut')` で落ち、worker では `npm ci` の通らない lockfile を作った | 手元の npm 10（Node 22）の arborist が peer の解決を誤る | lockfile を作り直すときは `npx -y npm@11`（CI の Node 24 と同じ）で行い、npm 10・11 の両方で `npm ci` が通るのを見る |
 | 2026-12-20 | SyncModal を分けたら、受け付け中の点の脈が止まった（撮り比べで見つけ、出す前に直した） | scoped の `@keyframes` は部品ごとに名前が変わる。`animation: pulse` を子へ移し、`@keyframes pulse` を親に残した | 部品を分けるときは、`animation` を移す部品に `@keyframes` も置く。全部品を調べ、ほかに起きている所は無かった |
 | 2026-12-20 | 過去データの列指定で、保存した読み方が当たると画面が白くなった（86c757c から） | `<script setup>` で `const recipe` を宣言する前に、それを使う `tryRecipe()` を呼んでいた（当たったときだけ通る道で、テストが無かった） | 宣言のあとで呼ぶ（155e16f）。`<script setup>` の中で関数を先に呼ぶときは、関数が触る `ref` が上で宣言済みか見る。lint は関数の中までは見ない |
