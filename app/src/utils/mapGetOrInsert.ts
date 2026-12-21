@@ -10,13 +10,14 @@
  * 仕様（tc39/proposal-upsert）どおりの、あるときは何もしない実装にしてある。
  * ブラウザが実装したら、この穴埋めは自動的に何もしなくなる。
  */
-export function installMapGetOrInsert(target = globalThis) {
+export function installMapGetOrInsert(target: { Map?: unknown } | null | undefined = globalThis): void {
   const M = target?.Map
   if (typeof M !== 'function') return
-  const proto = M.prototype
-  if (typeof proto.getOrInsert !== 'function') {
+  const proto: unknown = M.prototype
+  if (typeof proto !== 'object' || proto === null) return
+  if (typeof Reflect.get(proto, 'getOrInsert') !== 'function') {
     Object.defineProperty(proto, 'getOrInsert', {
-      value: function getOrInsert(key, value) {
+      value: function getOrInsert(this: Map<unknown, unknown>, key: unknown, value: unknown) {
         if (this.has(key)) return this.get(key)
         this.set(key, value)
         return value
@@ -24,9 +25,9 @@ export function installMapGetOrInsert(target = globalThis) {
       writable: true, configurable: true, enumerable: false,
     })
   }
-  if (typeof proto.getOrInsertComputed !== 'function') {
+  if (typeof Reflect.get(proto, 'getOrInsertComputed') !== 'function') {
     Object.defineProperty(proto, 'getOrInsertComputed', {
-      value: function getOrInsertComputed(key, callback) {
+      value: function getOrInsertComputed(this: Map<unknown, unknown>, key: unknown, callback: unknown) {
         if (typeof callback !== 'function') throw new TypeError('callback must be a function')
         if (this.has(key)) return this.get(key)
         const value = callback(key)
