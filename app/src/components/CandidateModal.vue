@@ -1,18 +1,18 @@
-<script setup>
+<script setup lang="ts">
 import { computed, onMounted, onUnmounted } from 'vue'
 import { useConfig } from '../composables/useConfig.js'
 
-const props = defineProps({
-  searchTerm: { type: String, default: '' },
-  matched:    { type: Array,  default: () => [] },
-  qty:        { type: [Number, null], default: null },
-  unit:       { type: String, default: '' },
-  canCreate:  { type: Boolean, default: true },  // 新規登録を許可（ゲスト申請中は false）
-})
+const props = withDefaults(defineProps<{
+  searchTerm?: string
+  matched?:    string[]
+  qty?:        number | null
+  unit?:       string
+  canCreate?:  boolean  // 新規登録を許可（ゲスト申請中は false）
+}>(), { searchTerm: '', matched: () => [], qty: null, unit: '', canCreate: true })
 
 const emit = defineEmits(['select', 'create', 'cancel'])
 
-function handleKeydown(e) {
+function handleKeydown(e: KeyboardEvent) {
   if (e.key === 'Escape') { e.preventDefault(); emit('cancel') }
 }
 
@@ -35,7 +35,7 @@ const qtyLabel      = computed(() => hasQty.value ? `${props.qty}${props.unit}` 
 const hasMatch      = computed(() => props.matched.length > 0)
 // 同じ名前の品目がもうあるとき（空白・大文字小文字は見ない）。新しく登録の主ボタンは出さず、その品目を先頭に
 // （新しく登録しても既存の品目が開くだけで、押す意味がない・2026-11-09 触診）
-const _k = x => String(x ?? '').replace(/\s+/g, '').toLowerCase()
+const _k = (x: unknown) => String(x ?? '').replace(/\s+/g, '').toLowerCase()
 const exactMatch    = computed(() => props.matched.find(it => _k(it) === _k(props.searchTerm)) ?? null)
 const matchedSorted = computed(() => exactMatch.value ? [exactMatch.value, ...props.matched.filter(it => it !== exactMatch.value)] : props.matched)
 const noMatchNotice = computed(() => props.searchTerm && !hasMatch.value)
