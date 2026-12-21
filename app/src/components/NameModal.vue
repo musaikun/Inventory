@@ -1,4 +1,4 @@
-<script setup>
+<script setup lang="ts">
 // ルームに入る前の名前の入力（App.vue から移した・TS-001 段階A）
 import { deviceName } from '../composables/useDeviceId.js'
 const pendingName = defineModel('name', { type: String, default: '' })
