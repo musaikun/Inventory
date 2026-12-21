@@ -40,7 +40,7 @@ covers:
 | 名寄せ（入力→品目候補） | `utils/itemMatcher.js`（`findCandidates`）＋辞書3層（`dictionary`/`learnedAliases`/`masterDict`） | ✅ |
 | 入庫＝納品（フロー記録） | `composables/useMovements.js`（`type:'in'`）＋ migration `0010_movements` | ✅ |
 | 発注→入庫ワンタップ取込 | `useMovements.deliveryLinesFromOrder` / `unreflectedOrders` | ✅ |
-| 発注レコード | `composables/useOrders.js`（`saveOrder`・`getLastOrderQty`） | ✅ |
+| 発注レコード | `composables/useOrders.ts`（`saveOrder`・`getLastOrderQty`） | ✅ |
 | 消費の逆算（論理出庫） | `services/impliedConsumption.ts`（観測点方式・`avgDailyConsumption`） | ✅ |
 | 理論在庫（帳簿在庫） | `services/theoreticalStock.ts` | ✅ |
 | 発注学習・推奨 | `services/orderLearning.ts` / `orderSuggestion.js` / `orderItemHistory.js` | ✅ |
