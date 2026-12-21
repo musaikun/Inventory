@@ -145,7 +145,7 @@ function _build(date, text, assign, dueTime, opts = {}) {
 
 // ── アプリが自動で作るやること（はじめにやること・導線に入っていない品目・User決定 2026-11-29）──
 // 中身は人のやることと同じ（管理者だけに見せる）。人は済みにするだけ（直す・消すは不可・D-070）。id が 'auto_' で始まり、作った人は AUTO_BY。
-// 決め方は services/autoTasks.js（前に消した行は無いものとして、別の id で出し直す）
+// 決め方は services/autoTasks.ts（前に消した行は無いものとして、別の id で出し直す）
 export { AUTO_BY }
 export const isAutoTask = t => typeof t?.id === 'string' && t.id.startsWith('auto_')
 export function autoTasksOf(prefix) { return _data.list.filter(t => t.id.startsWith(prefix)) }

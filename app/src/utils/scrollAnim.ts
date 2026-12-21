@@ -6,7 +6,7 @@
  */
 export const PANE_MS = 260
 
-export function animateScrollLeft(el, left, { smooth = true } = {}) {
+export function animateScrollLeft(el: HTMLElement | null | undefined, left: number, { smooth = true }: { smooth?: boolean } = {}): () => void {
   if (!el) return () => {}
   const still = !smooth || typeof requestAnimationFrame !== 'function'
     || (typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches)
@@ -16,7 +16,7 @@ export function animateScrollLeft(el, left, { smooth = true } = {}) {
   el.style.scrollSnapType = 'none'
   let raf = 0
   const done = () => { el.style.scrollSnapType = snap }
-  const step = now => {
+  const step = (now: number): void => {
     const k = Math.min(1, (now - t0) / PANE_MS)
     el.scrollLeft = from + (left - from) * (1 - Math.pow(1 - k, 3))
     if (k < 1) raf = requestAnimationFrame(step)

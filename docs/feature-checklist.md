@@ -29,7 +29,7 @@ reviewed: 2026-12-14
 ## 2. 入力・データ
 
 - [ ] **[必須]** 🤖 バリデーション（型・範囲・空・重複。品目名は完全一致重複を入口で拒否する既存仕様に揃える）
-- [ ] **[必須]** localStorage キーは `utils/storageKeys.js` に登録（直書き禁止）
+- [ ] **[必須]** localStorage キーは `utils/storageKeys.ts` に登録（直書き禁止）
 - [ ] **[必須]** 新しい業務データは **アカウント切替時の消去対象**に追加（`composables/accountData.ts` の `clearLocalAccountData` / 各 composable の `resetLocalData`）→ 事故 S-10（クロスアカウント漏洩）
 - [ ] **[必須]** D1 永続化の要否を明示的に判断（localStorage 専用は「消えてよいデータ」のみ。→ 入出庫が localStorage 専用のまま残った反省）
 - [ ] **[該当時]** 🤖 新しい D1 の表は、アカウント削除で消す（`accountDeletion.ts`）か残す理由を書き（`worker/test/accountDeletionCoverage.test.js` の `KEEP`）、`account-deletion-contract.md` の Data map と、利用者のデータならプライバシーポリシーにも載せる（テストが表の抜けで落ちる）
