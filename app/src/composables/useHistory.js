@@ -1,10 +1,11 @@
 import { serverIso } from '../utils/clock.js'
 import { reactive, ref, toRaw } from 'vue'
 import { STORAGE_KEYS } from '../utils/storageKeys.js'
-import { sortByCategoryAndCode } from '../services/snapshotView'
-import { localDateKey } from '../utils/localDate.js'
+import { buildSnapshot, importItems } from '../services/snapshotBuild'
+import { exportSnapshotCSV } from '../services/snapshotCsv'
+import { remoteWins } from '../services/snapshotMerge'
 import {
-  clientSavedMs, serverSavedMs, serverRevision, isSnapshotDirty,
+  clientSavedMs, serverRevision, isSnapshotDirty,
 } from '../utils/snapshotSync.js'
 
 // reactive にすることで getSnapshots/getEntryLogs を参照する computed が
@@ -58,7 +59,6 @@ function _persist() {
 
 // 同期状態の判定は historyBackfill と共有する（utils/snapshotSync.js に一本化）。
 const _savedAtMs = clientSavedMs
-const _serverMs  = serverSavedMs
 const _serverRev = serverRevision
 
 /**
@@ -93,128 +93,11 @@ export function resetLocalData() {
 }
 
 export function useHistory() {
-  /**
-   * 棚卸完了時のスナップショットを**メモリ上で組み立てる**（端末へは書かない）。
-   *
-   * かつては組み立てと保存が一体で、完了APIを呼ぶ前に localStorage へ書いていた。
-   * そのため完了が失敗した端末にも「完了済みの履歴」が残り、
-   *   - 一覧（サーバー）には active、履歴（端末）には完了、と食い違う
-   *   - まだ進行中のセッションのスナップショットをバックフィルが送ってしまう
-   * という状態を作れた。組み立てと確定を分け、**サーバーが完了を受け付けた後に
-   * だけ** commitSnapshot() で端末へ確定する。
-   *
-   * @param {object}   inventory  reactive inventory オブジェクト
-   * @param {object}   prices     config.prices
-   * @param {string[]} order      config.order
-   * @param {object}   codes      config.codes（商品コード）
-   * @param {string[]} entryLog   入力順ログ（学習ソート用）
-   * @param {Array}    auditLog   変更履歴（参加者別集計に使用）
-   * @param {object}   categories config.categories（カテゴリ名マップ）
-   */
-  function buildSnapshot(inventory, prices, order, codes, entryLog, auditLog, recountFlags = null, categories = null, sessionId = null, activeMs = null, lotSizes = null, prevMonths = null, tagsA = null, tagsB = null, axisNames = null, layout = null, takenDate = null) {
-    if (Object.keys(inventory).length === 0) return null
-
-    // 棚卸日。日をまたいだ棚卸は**始めた日**（月末に始めた棚卸をその月に入れる・User決定 2026-11-05）。
-    // 呼び出し側が始めた日を渡す。無ければ端末の地域の今日（UTC だと日本時間 0〜9時が前日になる）
-    const today = /^\d{4}-\d{2}-\d{2}$/.test(takenDate ?? '') && takenDate <= localDateKey() ? takenDate : localDateKey()
-
-    // config.order 順全件 → カスタム品目（config.orderに含まれないもの）
-    const allKeys = [
-      ...order,
-      ...Object.keys(inventory).filter(k => !order.includes(k)),
-    ]
-
-    const items = []
-    let totalValue = 0
-    let hasPrices  = false
-
-    for (const item of allKeys) {
-      const entry     = inventory[item] ?? null   // null = 未入力
-      const unitPrice = prices?.[item] ?? null
-      const subtotal  = (entry && unitPrice != null) ? Math.round(entry.qty * unitPrice) : null
-      const code      = codes?.[item] ?? ''
-      if (subtotal != null) { totalValue += subtotal; hasPrices = true }
-      items.push({
-        item,
-        qty:       entry != null ? entry.qty : null,  // null = 未入力
-        // 数えた時刻（ms）。日をまたいだ棚卸で、在庫の見込み・使用量をこの時刻から数える（services/theoreticalStock.js）
-        at:        entry?.updatedAt ?? null,
-        unit:      entry?.unit ?? '',
-        unitPrice,
-        subtotal,
-        code,
-        flagged:   !!recountFlags?.[item],            // 「あとで数える」フラグ
-        category:  categories?.[item] ?? null,
-        lotSize:   lotSizes?.[item] ?? '',            // 入数
-        prevMonth: prevMonths?.[item] ?? '',          // 前月実績
-        tagA:      Array.isArray(tagsA?.[item]) ? tagsA[item].join('|') : (tagsA?.[item] ?? ''),  // 軸1（複数は | 区切り）
-        tagB:      Array.isArray(tagsB?.[item]) ? tagsB[item].join('|') : (tagsB?.[item] ?? ''),  // 軸2
-      })
-    }
-
-    // 参加者別集計: 品目ごとの「最終入力者」で割り当てる。
-    //
-    // 担当は **在庫データが品目ごとに持つ enteredBy / updatedAt を正**とする。
-    // 以前は auditLog（操作の履歴）から逆算していたが、auditLog は 200件で古い方から
-    // 捨てられるため、品目数がそれを超えると古い品目の担当者が消え、参加者別から
-    // まるごと抜け落ちていた（530品目なら330品目ぶんが不明になる）。
-    // 在庫側は品目ごとに1件なので、品目数がいくつでも必ず全件に担当が付く。
-    //
-    // auditLog は enteredBy を持たない古い下書き（0.78.1 以前）のための予備に残す。
-    const lastAuthor = new Map() // ingredient -> name
-    if (auditLog && auditLog.length > 0) {
-      const _qtyAction = (a) => a && a !== 'remove' && a !== 'flag_recount' && a !== 'unflag_recount'
-      for (const entry of auditLog) {
-        if (_qtyAction(entry.action)) lastAuthor.set(entry.ingredient, entry.enteredBy || '')
-      }
-    }
-
-    // 同名の端末は1人として束ねる（保存する参加者は name だけを持つため）
-    const authorMap = new Map() // name -> { name, items[] }
-    for (const it of items) {
-      if (it.qty === null) continue  // 未入力は除外
-      const entry = inventory[it.item]
-      const name  = entry?.enteredBy || lastAuthor.get(it.item) || ''
-      if (!name) continue            // 誰が入れたか分からないものは割り当てない
-      if (!authorMap.has(name)) authorMap.set(name, { name, items: [] })
-      // at = その品目を最後に入力した時刻（「誰が何をいつ」の“いつ”）
-      authorMap.get(name).items.push({ ...it, at: entry?.updatedAt ?? null })
-    }
-
-    let participants = null
-    if (authorMap.size > 0) {
-      participants = [...authorMap.values()].map(({ name, items: pItems }) => {
-        let pTotal    = 0
-        let pHasPrice = false
-        for (const it of pItems) {
-          if (it.subtotal != null) { pTotal += it.subtotal; pHasPrice = true }
-        }
-        return { name, items: pItems, totalValue: pHasPrice ? pTotal : null }
-      })
-    }
-
-    return {
-      date:         today,
-      savedAt:      serverIso(),
-      items,
-      totalValue:   hasPrices ? totalValue : null,
-      entryLog:     entryLog ? [...entryLog] : [],
-      participants,
-      flaggedItems: recountFlags ? Object.keys(recountFlags) : [],
-      sessionId:    sessionId ? String(sessionId) : null,
-      auditLog:     auditLog ? [...auditLog] : [],
-      activeMs:     typeof activeMs === 'number' ? activeMs : null,
-      axisNames:    Array.isArray(axisNames) ? [...axisNames] : ['', ''],
-      // ホームと同じ並びで見せるための順（ジャンル・振り分けのグループ）。services/snapshotView.ts
-      categoryOrder: Array.isArray(layout?.categoryOrder) ? [...layout.categoryOrder] : [],
-      axisGroupsA:   Array.isArray(layout?.axisGroupsA) ? [...layout.axisGroupsA] : [],
-      axisGroupsB:   Array.isArray(layout?.axisGroupsB) ? [...layout.axisGroupsB] : [],
-    }
-  }
+  // 完了時の組み立て（buildSnapshot）は services/snapshotBuild.ts（純粋な関数・端末へは書かない）
 
   /**
    * 組み立て済みスナップショットを端末へ確定する。
-   * **サーバーが完了を受け付けた後にだけ**呼ぶ（buildSnapshot のコメント参照）。
+   * **サーバーが完了を受け付けた後にだけ**呼ぶ（services/snapshotBuild.ts の buildSnapshot のコメント参照）。
    *
    * @param {object} snap    buildSnapshot の戻り値
    * @param {object} meta    サーバーの応答（serverRevision / serverSavedAt）。
@@ -247,31 +130,7 @@ export function useHistory() {
   function importPastSnapshot({ date, items, sessionId = null, importBatchId = null } = {}) {
     if (!date || !Array.isArray(items) || items.length === 0) return null
 
-    let totalValue = 0
-    let hasPrices  = false
-    const built = []
-    for (const it of items) {
-      const name = (it.item ?? it.name ?? '').trim()
-      if (!name) continue
-      const qty       = (it.qty == null || it.qty === '') ? null : Number(it.qty)
-      const unitPrice = it.unitPrice ?? it.price ?? null
-      const subtotal  = (qty != null && unitPrice != null) ? Math.round(qty * unitPrice) : null
-      if (subtotal != null) { totalValue += subtotal; hasPrices = true }
-      built.push({
-        item:      name,
-        qty:       qty != null && Number.isFinite(qty) ? qty : null,
-        unit:      it.unit ?? '',
-        unitPrice,
-        subtotal,
-        code:      it.code ?? '',
-        flagged:   false,
-        category:  it.category ?? null,
-        lotSize:   it.lotSize ?? '',
-        prevMonth: it.prevMonth ?? '',
-        tagA:      '',
-        tagB:      '',
-      })
-    }
+    const { items: built, totalValue } = importItems(items)
     if (built.length === 0) return null
 
     // sessionId を正本キーにする（IMPORT-001）。
@@ -282,7 +141,7 @@ export function useHistory() {
       date,
       savedAt:      serverIso(),
       items:        built,
-      totalValue:   hasPrices ? totalValue : null,
+      totalValue,
       entryLog:     [],
       participants: null,
       flaggedItems: [],
@@ -376,88 +235,19 @@ export function useHistory() {
     _persist()
   }
 
-  /**
-   * スナップショットをCSV文字列に変換
-   * TOP画面のexportCSVと同一フォーマット:
-   * 日付,商品コード,品目名,単位,数量,単価,在庫金額
-   * 並びはジャンル順 → 商品コード順（sortByCategoryAndCode）。ジャンルの順は opts.categoryOrder
-   * （ホームの並び）→ 完了時に残した並び。
-   */
-  function exportSnapshotCSV(snapshot, { categoryOrder } = {}) {
-    // CSVフォーミュラインジェクション対策
-    function csvSafe(val) {
-      if (typeof val !== 'string' || val === '') return val
-      return /^[=+\-@|]/.test(val) ? `'${val}` : val
-    }
-
-    // 読み込んだ情報を全て出力（復元で往復できるフラット形式）
-    const header = '日付,商品コード,品目名,カテゴリ,単位,入数,前月実績,数量,単価,在庫金額'
-    const rows = [header]
-
-    const byName = new Map(), categories = {}, codes = {}
-    for (const it of snapshot.items) {
-      if (!it?.item || byName.has(it.item)) continue
-      byName.set(it.item, it)
-      if (it.category) categories[it.item] = it.category
-      if (it.code) codes[it.item] = it.code
-    }
-    const order = sortByCategoryAndCode([...byName.keys()], {
-      categories, codes,
-      categoryOrder: categoryOrder?.length ? categoryOrder : (snapshot.categoryOrder ?? []),
-    })
-    for (const name of order) {
-      const it = byName.get(name)
-      const code     = csvSafe(it.code ?? '')
-      const safeItem = csvSafe(it.item)
-      const category = csvSafe(it.category ?? '')
-      const unit     = csvSafe(it.unit ?? '')
-      const lot      = csvSafe(it.lotSize ?? '')
-      const prev     = csvSafe(it.prevMonth ?? '')
-      const qty      = it.qty !== null && it.qty !== undefined ? it.qty : ''
-      rows.push(`"${snapshot.date}","${code}","${safeItem}","${category}","${unit}","${lot}","${prev}",${qty},${it.unitPrice ?? ''},${it.subtotal ?? ''}`)
-    }
-
-    if (snapshot.totalValue != null) {
-      rows.push(`"${snapshot.date}","","【合計】","","","","",,,${snapshot.totalValue}`)
-    }
-    return rows.join('\r\n')
-  }
+  // CSV（exportSnapshotCSV）は services/snapshotCsv.ts
 
   /**
    * D1 から取得したスナップショット配列をローカルに反映（リモートで上書き）。
-   *
-   * 判定順は serverRevision → serverSavedAt → client時刻（旧データ同士のみ）。
-   * 端末でだけ訂正した版（dirty）は、サーバーが取り込むまでリモートで潰さない。
-   * 潰すとバックフィルが送るべき差分ごと消え、訂正が黙って無かったことになる。
+   * どちらを取るかは services/snapshotMerge.ts の remoteWins（serverRevision → serverSavedAt → client時刻。未送信の訂正は潰さない）。
    */
-  function _remoteWins(local, remote) {
-    if (!local) return true
-    // 未送信の訂正。保存キュー経由でサーバーへ送り直されるまで端末側を正とする。
-    if (isSnapshotDirty(local)) return false
-
-    const lr = _serverRev(local), rr = _serverRev(remote)
-    if (lr != null && rr != null) return rr >= lr          // 第一優先
-
-    const lm = _serverMs(local), rm = _serverMs(remote)
-    if (lm != null && rm != null) return rm >= lm          // legacy fallback
-
-    // 片方だけがサーバー値を持つ。
-    // リモートだけが持つ = 端末側は「サーバー確認済み」と分かっている場合のみ譲る。
-    if (rr != null || rm != null) return !!local.synced
-    // 端末側だけが持つ = リモートは revision を返さない旧サーバー。端末の値を保つ。
-    if (lr != null || lm != null) return false
-
-    // 双方サーバー値なし（旧データ同士）。従来どおり client 時刻で比較する。
-    return _savedAtMs(remote) >= _savedAtMs(local)
-  }
-
   function applyRemoteHistory(snapshots) {
     if (!Array.isArray(snapshots)) return
     for (const snap of snapshots) {
       if (!snap?.date) continue
       const key = snapshotKey(snap)
       if (!key) continue
-      if (!_remoteWins(_data[key], snap)) continue
+      if (!remoteWins(_data[key], snap)) continue
       // サーバーから来た内容そのもの。以後の比較で「未送信」と誤判定させない。
       // 版は進める。送信中だった旧版の ack が、この新しい内容へ効かないようにする。
       _data[key] = { ...snap, dirty: false, synced: true, localRev: _nextLocalRev() }
@@ -498,7 +288,7 @@ export function useHistory() {
    * 端末でだけ持っている訂正を捨て、次にサーバーの版を受け取ったら必ずそれで置き換える。
    * サーバーが「確定済み（ロック済み）のため訂正できない」と拒否したときに使う。
    * dirty のままだと、リモートで潰されず、バックフィルが送っては拒否されるのを繰り返す。
-   * サーバー値（revision / 保存時刻）を外し synced にすると、_remoteWins でリモートが勝つ。
+   * サーバー値（revision / 保存時刻）を外し synced にすると、services/snapshotMerge.ts の remoteWins でリモートが勝つ。
    */
   function dropLocalEdit(key) {
     if (!key) return null
