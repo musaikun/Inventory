@@ -24,7 +24,7 @@ covers:
 - **既存の器に流し込む。** 新テーブル・新概念を極力足さず、既存 `useMovements`（入庫＝納品）/ `useOrders`（発注）/ `useHistory`（棚卸）へ乗せる。
 - **全自動・任意フォーマットは狙わない。** 業界の勝ち筋は「レシピ学習＋人手レビュー」。既存の `pdfProfiles`（レシピ）・`itemMatcher`（名寄せ）を再利用する。
 - **仕入情報を外に出さない。** 現行のPDF/Excel解析は端末内完結。この原則を既定として維持（LLM抽出は §7 の opt-in に隔離）。
-- **甘い数字を出さない。** 逆算した理論値には常に信頼度を添える（`app/src/utils/analysisQuality.js`）。
+- **甘い数字を出さない。** 逆算した理論値には常に信頼度を添える（`app/src/utils/analysisQuality.ts`）。
 
 ---
 
@@ -41,12 +41,12 @@ covers:
 | 入庫＝納品（フロー記録） | `composables/useMovements.js`（`type:'in'`）＋ migration `0010_movements` | ✅ |
 | 発注→入庫ワンタップ取込 | `useMovements.deliveryLinesFromOrder` / `unreflectedOrders` | ✅ |
 | 発注レコード | `composables/useOrders.js`（`saveOrder`・`getLastOrderQty`） | ✅ |
-| 消費の逆算（論理出庫） | `services/impliedConsumption.js`（観測点方式・`avgDailyConsumption`） | ✅ |
-| 理論在庫（帳簿在庫） | `services/theoreticalStock.js` | ✅ |
-| 発注学習・推奨 | `services/orderLearning.js` / `orderSuggestion.js` / `orderItemHistory.js` | ✅ |
-| 発注スケジュール（曜日＋締切） | `services/orderScheduleUtil.js` ＋ `components/OrderScheduleModal.vue` | ✅（要拡張 §8） |
+| 消費の逆算（論理出庫） | `services/impliedConsumption.ts`（観測点方式・`avgDailyConsumption`） | ✅ |
+| 理論在庫（帳簿在庫） | `services/theoreticalStock.ts` | ✅ |
+| 発注学習・推奨 | `services/orderLearning.ts` / `orderSuggestion.js` / `orderItemHistory.js` | ✅ |
+| 発注スケジュール（曜日＋締切） | `services/orderScheduleUtil.ts` ＋ `components/OrderScheduleModal.vue` | ✅（要拡張 §8） |
 | 需要カレンダー（暦要因） | `services/demandFactors.js` / `jpHolidays.js` | ✅ |
-| 過去**棚卸**結果の復元 | `utils/resultCsvParser.js`（日付・品目・数量・単価） | ✅（フローではなく残高） |
+| 過去**棚卸**結果の復元 | `utils/resultCsvParser.ts`（日付・品目・数量・単価） | ✅（フローではなく残高） |
 
 **結論**：予測・分析・レシピ・名寄せの前向きエンジンは揃っている。**欠けているのは「過去のフロー（納品）を過去日付で一括投入する経路」だけ**。
 
@@ -149,7 +149,7 @@ covers:
 - マイナス消費（入庫漏れ・計数ミス）は既存の `flagged` で統計から除外。
 
 ### 逆算で外せない肝（既存資産で対応）
-- **入数(lot)変換**：`services/lot.js`（`effectiveLot`）。発注qtyはLOT数、納品は物理量（`deliveryLinesFromOrder` が換算済み）。
+- **入数(lot)変換**：`services/lot.ts`（`effectiveLot`）。発注qtyはLOT数、納品は物理量（`deliveryLinesFromOrder` が換算済み）。
 - **外れ値除外**：`estimators/median.js`（中央値）＋発注の `excluded` フラグ。
 - **信頼度**：`analysisQuality.js`。データが薄い間は「参考」表示。
 
