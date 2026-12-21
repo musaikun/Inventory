@@ -1,12 +1,13 @@
-'use strict'
-
 // デフォルト（空）— 実運用では設定画面から品目リストをインポートして使います
-export const DICTIONARY     = {}
-export const ITEM_UNITS     = {}
-export const INVENTORY_ORDER = []
+/** 呼び名 → 品目 */
+export const DICTIONARY: Readonly<Record<string, string>> = {}
+/** 品目 → 単位 */
+export const ITEM_UNITS: Readonly<Record<string, string>> = {}
+/** 品目の並び */
+export const INVENTORY_ORDER: readonly string[] = []
 
 // サンプルデータ（「サンプルで試す」ボタンから読み込み、動作確認用）
-export const SAMPLE_DICTIONARY = {
+export const SAMPLE_DICTIONARY: Readonly<Record<string, string>> = {
   'ブラジル':             '【テスト】コーヒー豆　ブラジルNo.2　中煎り　1kg袋',
   'ブラジルコーヒー':     '【テスト】コーヒー豆　ブラジルNo.2　中煎り　1kg袋',
   'ブラジルNo2':          '【テスト】コーヒー豆　ブラジルNo.2　中煎り　1kg袋',
@@ -72,7 +73,7 @@ export const SAMPLE_DICTIONARY = {
   '冷凍ブルーベリー': '【テスト】冷凍ブルーベリー　500g袋',
 }
 
-export const SAMPLE_UNITS = {
+export const SAMPLE_UNITS: Readonly<Record<string, string>> = {
   '【テスト】コーヒー豆　ブラジルNo.2　中煎り　1kg袋':               '袋',
   '【テスト】コーヒー豆　エチオピア　イルガチェフェ　浅煎り　1kg袋': '袋',
   '【テスト】エスプレッソブレンド　深煎り　1kg袋':                   '袋',
@@ -95,7 +96,7 @@ export const SAMPLE_UNITS = {
   '【テスト】冷凍ブルーベリー　500g袋':                               '袋',
 }
 
-export const SAMPLE_ORDER = [
+export const SAMPLE_ORDER: readonly string[] = [
   '【テスト】コーヒー豆　ブラジルNo.2　中煎り　1kg袋',
   '【テスト】コーヒー豆　エチオピア　イルガチェフェ　浅煎り　1kg袋',
   '【テスト】エスプレッソブレンド　深煎り　1kg袋',
