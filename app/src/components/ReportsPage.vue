@@ -1,4 +1,6 @@
-<script setup>
+<script setup lang="ts">
+import { errorText } from '../utils/errorText.js'
+import type { BuiltReport } from '../services/reportBuild.js'
 /**
  * 帳票（メニューの「帳票」・User決定 2026-12-04・モック https://claude.ai/artifact/3qCHeCwgRuQB8JVDCdPtwN）。
  * 月を選び、帳票を押すと確認のページ（ReportPreviewPage・2026-12-07。以前は同じシートの中の見本）。そこで PDF・Excel・CSV に出す。中身は services/reportBuild.js、ファイルは utils/reportFile.js。
@@ -26,17 +28,17 @@ const { getMovements, getAllMovements } = useMovements()
 
 const today = localDateKey()
 const months = (() => {
-  const out = []
-  const [y, m] = today.split('-').map(Number)
+  const out: string[] = []
+  const [y = 0, m = 1] = today.split('-').map(Number)
   for (let i = 0; i < 13; i++) {
     const d = new Date(y, m - 1 - i, 1)
     out.push(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`)
   }
   return out
 })()
-const _mLabel = ym => { const [y, m] = ym.split('-').map(Number); return `${y}年${m}月` }
+const _mLabel = (ym: string) => { const [y, m] = ym.split('-').map(Number); return `${y}年${m}月` }
 // 月の初め（10日まで）は、ふつう前の月の帳票を出すので前の月を選んでおく
-const month = ref(Number(today.slice(8, 10)) <= 10 ? months[1] : months[0])
+const month = ref((Number(today.slice(8, 10)) <= 10 ? months[1] : months[0]) ?? '')
 const range = computed(() => monthRange(month.value))
 
 const KINDS = [
@@ -49,7 +51,7 @@ const KINDS = [
 ]
 const kind = ref('stocktake')
 const viewing = ref(false)   // 確認のページを開いている
-function pick(k) { kind.value = k; viewing.value = true }
+function pick(k: string) { kind.value = k; viewing.value = true }
 const money = computed(() => can('money'))
 const rep = computed(() => {
   const opt = { ...range.value, money: money.value }
@@ -60,16 +62,17 @@ const rep = computed(() => {
 })
 const cols = computed(() => (rep.value ? viewCols(rep.value) : []))
 const store = computed(() => [storeName.value, shopCode.value ? `（${shopCode.value}）` : ''].join(''))
-const _base = () => `${rep.value.title}_${month.value}`
+const _base = (r: BuiltReport) => `${r.title}_${month.value}`
 
-async function out(fmt) {
-  if (!rep.value) return
+async function out(fmt: string) {
+  const r = rep.value
+  if (!r) return
   if (fmt === 'pdf') {
     const t = new Date()
-    printReport(rep.value, { store: store.value, at: `${today.replaceAll('-', '/')} ${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}` })
+    printReport(r, { store: store.value, at: `${today.replaceAll('-', '/')} ${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}` })
     return
   }
-  try { await runBusy('出力しています', () => downloadReport(rep.value, fmt, _base())) } catch (e) { notify(e?.message || '出力できませんでした') }
+  try { await runBusy('出力しています', () => downloadReport(r, fmt, _base(r))) } catch (e) { notify(errorText(e, '出力できませんでした')) }
 }
 </script>
 
@@ -101,7 +104,7 @@ async function out(fmt) {
       </div>
     </section>
     <ReportPreviewPage
-      v-if="viewing" :rep="rep" :cols="cols" :money="money" :title="KINDS.find(r => r.k === kind)?.t || ''"
+      v-if="viewing" :rep="rep ?? undefined" :cols="cols" :money="money" :title="KINDS.find(r => r.k === kind)?.t || ''"
       :empty="`${_mLabel(month)}の記録はありません${kind === 'stocktake' ? '（この月に完了した棚卸がありません）' : ''}`"
       @close="viewing = false" @out="out"
     />

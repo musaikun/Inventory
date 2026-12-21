@@ -27,7 +27,6 @@
   "app/src/components/ProgressSheet.vue",
   "app/src/components/ReorderBulkSheet.vue",
   "app/src/components/ReportPreviewPage.vue",
-  "app/src/components/ReportsPage.vue",
   "app/src/components/RoutineRecords.vue",
   "app/src/components/SessionHeader.vue",
   "app/src/components/SessionListPage.vue",
