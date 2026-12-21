@@ -35,7 +35,6 @@
   "app/src/components/MasterManagePage.vue",
   "app/src/components/MemberHistoryModal.vue",
   "app/src/components/NameModal.vue",
-  "app/src/components/NotifySettings.vue",
   "app/src/components/NumPad.vue",
   "app/src/components/OnboardingGuide.vue",
   "app/src/components/OrderBaseModal.vue",
