@@ -176,7 +176,6 @@
   "app/src/utils/clock.js",
   "app/src/utils/itemMatcher.js",
   "app/src/utils/localDate.js",
-  "app/src/utils/resultCsvParser.js",
   "app/src/utils/scrollAnim.js",
   "app/src/utils/storageKeys.js",
   "shared/bugPatterns.mjs"
