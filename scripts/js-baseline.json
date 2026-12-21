@@ -42,7 +42,6 @@
   "app/src/components/LoadingSpinner.vue",
   "app/src/components/MasterManagePage.vue",
   "app/src/components/MemberHistoryModal.vue",
-  "app/src/components/ModeTabs.vue",
   "app/src/components/NameModal.vue",
   "app/src/components/NoteField.vue",
   "app/src/components/NotifySettings.vue",

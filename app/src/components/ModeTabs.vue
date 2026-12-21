@@ -1,4 +1,4 @@
-<script setup>
+<script setup lang="ts">
 /**
  * 画面の中の切り替え（見せ方・モード）のタブ。共通の形（D-066）: 文字だけのタブと、下を滑る短い線。
  * 横に払って切り替える画面では、指の位置を progress（0〜タブ数-1 の小数）で渡すと線が指についてくる。
@@ -6,13 +6,15 @@
  */
 import { computed } from 'vue'
 
-const props = defineProps({
-  tabs: { type: Array, required: true },          // [{ k, label, aria? }]
-  modelValue: { type: String, required: true },
-  progress: { type: Number, default: null },      // 払っている途中の位置。null なら選んでいるタブ
-  color: { type: String, default: '' },           // 線と選んだ文字の色（モードの色）
-  label: { type: String, default: '切り替え' },
-})
+/** タブ1つ（k: 値・label: 字・aria: 読み上げ） */
+export interface ModeTab { k: string, label: string, aria?: string }
+const props = withDefaults(defineProps<{
+  tabs: ModeTab[]
+  modelValue: string
+  progress?: number | null      // 払っている途中の位置。null なら選んでいるタブ
+  color?: string                // 線と選んだ文字の色（モードの色）
+  label?: string
+}>(), { progress: null, color: '', label: '切り替え' })
 const emit = defineEmits(['update:modelValue'])
 const idx = computed(() => Math.max(0, props.tabs.findIndex(t => t.k === props.modelValue)))
 const pos = computed(() => (props.progress == null ? idx.value : Math.max(0, Math.min(props.tabs.length - 1, props.progress))))
