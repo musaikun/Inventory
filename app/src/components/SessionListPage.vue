@@ -26,6 +26,9 @@ export const _showOrders    = ref(false)
  * 下から出るシートで訊く（OK/キャンセルの意味が読みにくかった）。
  */
 import { askConfirm, notify } from '../composables/askConfirm.js'
+import { useHomeTabs } from '../composables/useHomeTabs'
+import { sessionItemCount, liveFor, latestDayLabel } from '../services/homeSessions'
+import HomeSub from './HomeSub.vue'
 import LineIcon from './LineIcon.vue'
 import { computed, onMounted, onUnmounted, nextTick, defineAsyncComponent } from 'vue'   // ref・watch は上の <script> で読んでいる
 import { useLayerWhile } from '../composables/useEscapeKey.js'
@@ -48,7 +51,7 @@ import { useDiscardedItems } from '../composables/useDiscardedItems'
 import { usePinPrompt } from '../composables/usePinPrompt'
 import { useDenyNote } from '../composables/useDenyNote'
 import { useSessionSheets } from '../composables/useSessionSheets'
-import { dayLabel, todayOrderOf, todaySchedulesOf } from '../utils/sessionDay'
+import { todayOrderOf, todaySchedulesOf } from '../utils/sessionDay'
 import OrderScheduleModal from './OrderScheduleModal.vue'
 import OrderBaseModal from './OrderBaseModal.vue'
 import { useStockView } from '../composables/useStockView.js'
@@ -75,17 +78,9 @@ const { getSnapshots, deleteSnapshotLocal } = useHistory()
 
 const tab = _persistedTab
 
-// ── 下部ナビのタブ（ホーム → 在庫 → 日誌 → レポート → 設定）。押して移る（左右のスワイプはやめた・2026-10-14） ──
-// 履歴は以前は別ページで、開くと下部ナビが消えた（User 2026-09-30）。ホームのタブにした。
-// レポート（在庫分析）と、データ管理を統合した管理を加えた（User決定 2026-10-01）。
-// 履歴カレンダーは下部ナビから外し、レポートの一番上から開く独立した画面にした。タブ送りのスワイプと
-// カレンダーの月送りのスワイプが重なって使いにくかった（User 2026-10-01）
-// カレンダー（履歴カレンダーをタブにした・User決定 2026-10-04）。日ごとに予定・やること・記録を並べる
-// アルバイトには金額を見せないので、レポートのタブは飛ばす（段 2-3）
-// トップ（ホーム）を先頭に（User決定 2026-10-07）
-// ホーム → 業務 → 在庫 の3つ（User決定 2026-11-27）。レポート・設定はホームのショートカットから開く画面へ。
-// HACCP を入れるときは 4つめのタブにする予定（HACCP を使う店だけ）
-const tabsNow = () => ['home', 'calendar', 'sessions']
+// 業務・品目・在庫の行き来・閉じる（右へ消える）→ useHomeTabs
+const stockRef = ref(null)   // StockPage（要補充の件数・＋の追加を借りる）
+const { leavingSub, goTab, closeSub } = useHomeTabs(tab, () => stockRef.value)
 // トップの「今日のやること」→ 日誌のリスト
 // ホームの2枚は行き先を分ける（User 2026-11-08）: 今日のやること → 今日の一覧 ／ 店の今 → 今日の予定ボード・押した業務の中身
 // オーナーの暗証番号を6桁へ（D-036・案A）。4桁の店はホームで知らせる。「あとで」はその日だけ。期限を過ぎたら閉じられない
@@ -97,28 +92,6 @@ const workRef = ref(null)
 const openHomeItem = r => workRef.value?.openItem(r)
 // 業務の「まだ入庫していない発注」→ 品目・在庫の入出庫に、その発注を入れて開く
 function receiveOrder(o) { goTab('sessions'); stockRef.value?.importOrder?.(o) }
-function goTab(next) {
-  const tabs = tabsNow()
-  if (!tabs.includes(next) || next === tab.value) return
-  leavingSub.value = ''
-  tab.value = next
-}
-// 業務・在庫を閉じてホームへ（右へ滑らせて消す）。右へ引いて戻る操作はやめた（User決定 2026-12-04）
-const leavingSub = ref('')
-let _leaveT = null
-async function closeSub() {
-  if (tab.value === 'home') return
-  // 在庫で入れた入出庫を記録していない（下書きは端末に残る・User決定 2026-12-03）
-  if (tab.value === 'sessions' && stockRef.value?.hasDraft?.()) {
-    const n = stockRef.value.draftSize()
-    if (!await askConfirm({ title: '記録していない入出庫があります', body: `${n}品目の数を入れたまま、まだ記録していません。入れた数は残るので、あとで続きから記録できます。`, ok: '残して戻る', cancel: '戻らない' })) return
-  }
-  const reduce = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
-  if (reduce || typeof requestAnimationFrame !== 'function') { goTab('home'); return }
-  leavingSub.value = tab.value
-  clearTimeout(_leaveT); _leaveT = setTimeout(() => { if (leavingSub.value) goTab('home') }, 200)
-}
-onUnmounted(() => clearTimeout(_leaveT))
 // カレンダーを開いたら、発注・入出庫の記録を取り込み直す（App が受ける）
 watch(tab, t => { if (t === 'calendar') emit('calendarShown') }, { immediate: true })
 
@@ -151,31 +124,13 @@ function _onVisible() { if (document.visibilityState === 'visible') launcher.loa
 onMounted(() => document.addEventListener('visibilitychange', _onVisible))
 onUnmounted(() => { launcher.stopRoomPolling(); document.removeEventListener('visibilitychange', _onVisible) })
 
-const stockRef = ref(null)   // StockPage（要補充の件数・＋の追加を借りる）
-
 // ── 中断中のセッション（帯）────────────────────────────────
-function _itemCount(session) {
-  if (!session) return 0
-  if (session.id === props.liveSessionId && props.liveItemCount > 0) return props.liveItemCount
-  const r = liveRoom.value
-  if (r?.isActive && session.id === r.sessionId && r.itemCount > 0) return r.itemCount
-  return session.itemCount ?? 0
-}
-// トップの進行中のカード: そのセッションのルームが開いているときだけ、ルームの状態（人・最近の変更）を渡す
-function liveFor(room, session) {
-  return room?.isActive && session && room.sessionId === session.id ? room : null
-}
+const _itemCount = session => sessionItemCount(session, { sessionId: props.liveSessionId, itemCount: props.liveItemCount }, liveRoom.value)
+// トップの進行中のカード: ルームの状態は同じセッションのときだけ → liveFor
 // （今日のやることは出さない・User決定 2026-10-01）
 
 // ── 前回の棚卸（開始シート）─────────────────────────────────
-const lastStock = computed(() => {
-  let best = null
-  for (const s of completedSessions.value) {
-    const t = new Date(launcher.stockAt(s))
-    if (!Number.isNaN(t.getTime()) && (!best || t > best)) best = t
-  }
-  return best ? dayLabel(best) : null
-})
+const lastStock = computed(() => latestDayLabel(completedSessions.value.map(s => launcher.stockAt(s))))
 // トップのショートカット: 今日が発注日か・いちばん早い締切
 const todayOrder = computed(() => todayOrderOf(config.orderSchedules ?? [], new Date().getDay()))
 const todaySchedules = computed(() => todaySchedulesOf(config.orderSchedules ?? [], new Date().getDay()))
@@ -347,43 +302,35 @@ watch(loading, v => { if (!v) nextTick(() => restoreLayers()) }, { immediate: tr
     </div>
 
     <!-- ── 在庫・業務: ホームの上に重なる画面。戻るは「‹ ホーム」・端末の戻る（右へ引いて戻るはやめた・User決定 2026-12-04）── -->
-    <section
-      v-show="!loading && tab === 'sessions'" :class="['sub', { leaving: leavingSub === 'sessions' }]" aria-label="品目・在庫">
-      <header class="sub-h"><button type="button" class="sub-back" @click="closeSub">‹ ホーム</button><b>品目・在庫</b><span class="sub-sp" aria-hidden="true"></span></header>
-      <div class="sub-body">
-        <StockPage
-          ref="stockRef"
-          embedded
-          :stocktake-open="!!activeSession"
-          @open-master="pickItemFile"
-          @start-session="startStockEmpty"
-        >
-          <template #top="{ empty }">
-            <div class="home-top">
-              <div v-if="error" class="home-err">{{ error }}</div>
-            </div>
-          </template>
-        </StockPage>
-      </div>
-    </section>
+    <HomeSub v-show="!loading && tab === 'sessions'" title="品目・在庫" :leaving="leavingSub === 'sessions'" @back="closeSub">
+      <StockPage
+        ref="stockRef"
+        embedded
+        :stocktake-open="!!activeSession"
+        @open-master="pickItemFile"
+        @start-session="startStockEmpty"
+      >
+        <template #top="{ empty }">
+          <div class="home-top">
+            <div v-if="error" class="home-err">{{ error }}</div>
+          </div>
+        </template>
+      </StockPage>
+    </HomeSub>
 
     <!-- 業務（やること・予定・記録。以前の日誌・カレンダー） -->
-    <section
-      v-if="!loading && tab === 'calendar'" :class="['sub', { leaving: leavingSub === 'calendar' }]" aria-label="業務">
-      <header class="sub-h"><button type="button" class="sub-back" @click="closeSub">‹ ホーム</button><b>業務</b><span class="sub-sp" aria-hidden="true"></span></header>
-      <div class="sub-body">
-        <JournalPage
-          :active-session="activeSession"
-          :active-order-session="activeOrderSession"
-          :stock-count="_itemCount(activeSession)"
-          :order-count="_itemCount(activeOrderSession)"
-          @view-session="s => emit('viewSession', s)"
-          @open-upgrade="r => emit('openUpgrade', r)"
-          @resume="resume"
-          @receive-order="receiveOrder"
-        />
-      </div>
-    </section>
+    <HomeSub v-if="!loading && tab === 'calendar'" title="業務" :leaving="leavingSub === 'calendar'" @back="closeSub">
+      <JournalPage
+        :active-session="activeSession"
+        :active-order-session="activeOrderSession"
+        :stock-count="_itemCount(activeSession)"
+        :order-count="_itemCount(activeOrderSession)"
+        @view-session="s => emit('viewSession', s)"
+        @open-upgrade="r => emit('openUpgrade', r)"
+        @resume="resume"
+        @receive-order="receiveOrder"
+      />
+    </HomeSub>
 
     <!-- ── レポート（在庫分析）。ホームのショートカットから重ねて開く（User決定 2026-11-27・以前はタブ）── -->
     <ManagerDashboard
@@ -488,19 +435,7 @@ watch(loading, v => { if (!v) nextTick(() => restoreLayers()) }, { immediate: tr
 }
 .home-panels { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
 .home-panels > .top-panel { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
-/* 業務・在庫。右から出て、右へ消える。transform は動いている間だけ（終われば付けない＝中の＋のボタンがずれない・2026-11-08）。
-   この面は画面と同じ大きさなので、動いている間も＋のボタンの位置は変わらない */
-.sub { position: absolute; inset: 0; z-index: 5; display: flex; flex-direction: column; background: var(--bg, #edf5f7);
-  animation: pt-right var(--pt-dur) var(--pt-ease); }   /* 開閉の基準（style.css の動きの決まり・D-066） */
-.sub.leaving { animation: pt-right-out var(--pt-out-dur) var(--pt-out-ease) forwards; }
-@media (prefers-reduced-motion: reduce) { .sub, .sub.leaving { animation: none; } }
-.sub-h { flex: none; display: flex; align-items: center; gap: 8px; padding: calc(10px + env(safe-area-inset-top, 0px)) 12px 10px;
-  background: #fff; border-bottom: 1px solid #d6e6ea; }
-.sub-back { width: 76px; text-align: left; border: none; background: none; font: inherit; font-size: 14px; font-weight: 800; color: var(--primary, #0e7490); cursor: pointer; padding: 4px 2px; }
-.sub-h b { flex: 1; text-align: center; font-size: 16px; font-weight: 900; color: #12303a; }
-.sub-sp { width: 76px; }
-.sub-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; }
-.sub-body > * { flex: 1 1 auto; min-height: 0; }
+/* 業務・在庫の画面の枠は HomeSub.vue */
 .home-top { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px 0; }
 .home-err { font-size: 12.5px; color: #b91c1c; background: #fef2f2; border: 1px solid #fecaca; border-radius: 10px; padding: 8px 10px; }
 
