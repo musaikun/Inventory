@@ -14,40 +14,43 @@ import { pullTasks } from './useTasks.js'
 import { pullChecklists } from './useChecklists.js'
 import { deviceName, actorId } from './useDeviceId.js'
 import { readFeedMsg } from './feedInbound.js'
+import { isRecord } from './configShape.js'
 
 const PING_MS = 50_000
 const PULL_WAIT_MS = 800
 const RETRY_MS = [2_000, 5_000, 15_000, 30_000, 60_000]
 
-let _ws = null
+type Listener = () => unknown
+let _ws: WebSocket | null = null
 let _started = false
-let _ping = null
-let _retry = null
+let _ping: ReturnType<typeof setInterval> | undefined
+let _retry: ReturnType<typeof setTimeout> | null = null
 let _tries = 0
 let _wanted = false
 let _gen = 0
-const _pending = new Set()
-let _pullTimer = null
-let _unwatch = null
+const _pending = new Set<string>()
+let _pullTimer: ReturnType<typeof setTimeout> | null = null
+let _unwatch: (() => void) | null = null
 
 /** つながっている（hello を受けた）。在席もこの接続で記録されているか（段2） */
 export const feedLive = ref(false)
 export const feedPresence = ref(false)
-const _listeners = new Map()   // 種類 → Set<fn>（ルームの一覧など、画面が開いている間だけ聞くもの）
+const _listeners = new Map<string, Set<Listener>>()   // 種類 → Set<fn>（ルームの一覧など、画面が開いている間だけ聞くもの）
 /** 「変わった」を聞く。戻り値で聞くのをやめる */
-export function onFeed(kind, fn) {
-  if (!_listeners.has(kind)) _listeners.set(kind, new Set())
-  _listeners.get(kind).add(fn)
+export function onFeed(kind: string, fn: Listener): () => boolean | undefined {
+  const set = _listeners.get(kind) ?? new Set<Listener>()
+  _listeners.set(kind, set)
+  set.add(fn)
   return () => _listeners.get(kind)?.delete(fn)
 }
 
 const _visible = () => typeof document === 'undefined' || document.visibilityState !== 'hidden'
 
 // 在庫の数・発注の記録・ルームの一覧は、読み直す処理を持つ画面（App.vue・一覧）が onFeed で聞く
-const PULL = { tasks: () => pullTasks(), checklists: () => pullChecklists() }
+const PULL: Readonly<Record<string, Listener>> = { tasks: () => pullTasks(), checklists: () => pullChecklists() }
 
 /** 知らせを少しまとめて（続けて来ても1回）読み直す */
-function _queue(kinds) {
+function _queue(kinds: readonly string[]): void {
   for (const k of kinds) if (PULL[k] || _listeners.get(k)?.size) _pending.add(k)
   if (_pullTimer) return
   _pullTimer = setTimeout(() => {
@@ -55,46 +58,49 @@ function _queue(kinds) {
     const ks = [..._pending]
     _pending.clear()
     for (const k of ks) {
-      if (PULL[k]) Promise.resolve().then(PULL[k]).catch(() => {})
+      const pull = PULL[k]
+      if (pull) Promise.resolve().then(pull).catch(() => {})
       for (const fn of _listeners.get(k) ?? []) Promise.resolve().then(fn).catch(() => {})
     }
   }, PULL_WAIT_MS)
 }
 
-function _close() {
+function _close(): void {
   feedLive.value = false; feedPresence.value = false
-  clearInterval(_ping); _ping = null
-  clearTimeout(_retry); _retry = null
+  clearInterval(_ping); _ping = undefined
+  if (_retry) clearTimeout(_retry)
+  _retry = null
   if (_ws) {
     const ws = _ws
     _ws = null
-    ws.onopen = ws.onmessage = ws.onerror = ws.onclose = null
+    ws.onopen = null; ws.onmessage = null; ws.onerror = null; ws.onclose = null
     try { ws.close(1000, 'bye') } catch (_) {}
   }
 }
 
-function _scheduleRetry() {
+function _scheduleRetry(): void {
   if (!_wanted || _retry) return
-  const ms = RETRY_MS[Math.min(_tries, RETRY_MS.length - 1)]
+  const ms = RETRY_MS[Math.min(_tries, RETRY_MS.length - 1)] ?? 60_000
   _tries++
   _retry = setTimeout(() => { _retry = null; _connect() }, ms)
 }
 
-async function _connect() {
+async function _connect(): Promise<void> {
   _close()
   if (!_wanted || !WS_BASE || typeof WebSocket === 'undefined') return
   const code = shopCode.value
   const gen = ++_gen
-  let ticket = null, gone = false
+  let ticket: unknown = null, gone = false
   try {
     const body = JSON.stringify({ by: deviceName.value || '', byId: actorId() })   // 在席の名前（オーナーは端末名）
-    ticket = (await apiFetch(`/store/${code}/feed/ticket`, { method: 'POST', body }))?.ticket
-  } catch (e) { gone = e?.status === 404 || e?.status === 401 }
+    const res = await apiFetch(`/store/${code}/feed/ticket`, { method: 'POST', body })
+    ticket = isRecord(res) ? res['ticket'] : undefined
+  } catch (e) { const st = isRecord(e) ? e['status'] : undefined; gone = st === 404 || st === 401 }
   if (gen !== _gen || !_wanted) return
   // 404 ＝ この接続をまだ持たない Worker、401 ＝ ログインが切れた: つなぎ直さない（次に画面へ戻ったときにもう一度）
   if (!ticket) { if (!gone) _scheduleRetry(); return }
-  let ws
-  try { ws = new WebSocket(`${WS_BASE}/store/${code}/feed?t=${encodeURIComponent(ticket)}`) } catch (_) { _scheduleRetry(); return }
+  let ws: WebSocket
+  try { ws = new WebSocket(`${WS_BASE}/store/${code}/feed?t=${encodeURIComponent(String(ticket))}`) } catch (_) { _scheduleRetry(); return }
   _ws = ws
   ws.onmessage = ev => {
     const m = readFeedMsg(ev.data)   // "pong"・知らない種類は null（shared/wsMessage.ts の FeedServerMsg）
@@ -116,13 +122,13 @@ async function _connect() {
     if (_ws !== ws) return
     _ws = null
     feedLive.value = false; feedPresence.value = false
-    clearInterval(_ping); _ping = null
+    clearInterval(_ping); _ping = undefined
     _scheduleRetry()
   }
   ws.onerror = () => {}
 }
 
-function _update() {
+function _update(): void {
   const want = !!(isAuthenticated.value && shopCode.value && _visible())
   if (want === _wanted && (want ? (_ws || _retry) : true)) return
   _wanted = want
@@ -131,7 +137,7 @@ function _update() {
   else { _gen++; _close() }
 }
 
-export function startStoreFeed() {
+export function startStoreFeed(): void {
   if (_started || typeof document === 'undefined') return
   _started = true
   document.addEventListener('visibilitychange', _update)
@@ -140,11 +146,12 @@ export function startStoreFeed() {
 }
 
 // テスト用
-export function _stopStoreFeed() {
+export function _stopStoreFeed(): void {
   _wanted = false; _gen++; _close()
   if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', _update)
   _unwatch?.(); _unwatch = null
-  clearTimeout(_pullTimer); _pullTimer = null; _pending.clear()
+  if (_pullTimer) clearTimeout(_pullTimer)
+  _pullTimer = null; _pending.clear()
   _started = false; _tries = 0
 }
 export const _feedState = () => ({ ws: _ws, wanted: _wanted, tries: _tries })
