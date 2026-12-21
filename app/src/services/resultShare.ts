@@ -28,8 +28,12 @@
 export const RESULT_WINDOW_DAYS = 3
 
 /** 完了時刻（ms）。savedAt 優先、無ければ棚卸日の0時。Worker の _snapTs と同じ規則。 */
-export function completedAtMs(snapshot) {
-  const raw = snapshot?.savedAt ? new Date(snapshot.savedAt).getTime()
+export interface ShareSnapshot { savedAt?: unknown; date?: unknown }
+
+const _dateOf = (v: unknown): Date => new Date(typeof v === 'number' || v instanceof Date ? v : String(v))
+
+export function completedAtMs(snapshot: ShareSnapshot | null | undefined): number | null {
+  const raw = snapshot?.savedAt ? _dateOf(snapshot.savedAt).getTime()
             : snapshot?.date    ? new Date(`${snapshot.date}T00:00:00`).getTime()
             : NaN
   return Number.isFinite(raw) ? raw : null
@@ -37,11 +41,12 @@ export function completedAtMs(snapshot) {
 
 /**
  * 共有リンクを組み立てる。店舗コードかセッションIDが無ければ空文字。
- * @param {string} shopCode
- * @param {string} sessionId
- * @param {{ origin?: string, pathname?: string }} [loc] テスト用の差し替え
+ * loc はテスト用の差し替え
  */
-export function buildResultUrl(shopCode, sessionId, loc = null) {
+export function buildResultUrl(
+  shopCode: string | null | undefined, sessionId: string | null | undefined,
+  loc: { origin?: string; pathname?: string } | null = null,
+): string {
   if (!shopCode || !sessionId) return ''
   const origin   = loc?.origin   ?? (typeof window !== 'undefined' ? window.location.origin   : '')
   const pathname = loc?.pathname ?? (typeof window !== 'undefined' ? window.location.pathname : '')
@@ -51,7 +56,7 @@ export function buildResultUrl(shopCode, sessionId, loc = null) {
 }
 
 /** 閲覧できる残り日数。期限切れなら 0、判定できなければ null。 */
-export function viewDaysRemaining(snapshot, now = Date.now()) {
+export function viewDaysRemaining(snapshot: ShareSnapshot | null | undefined, now: number = Date.now()): number | null {
   const ts = completedAtMs(snapshot)
   if (ts == null) return null
   const remaining = RESULT_WINDOW_DAYS * 86400_000 - (now - ts)
@@ -59,7 +64,7 @@ export function viewDaysRemaining(snapshot, now = Date.now()) {
 }
 
 /** リンクに添える案内文。何が見えて何が見えないかを、渡す相手にも分かる形で書く。 */
-export function resultShareText(snapshot) {
+export function resultShareText(snapshot: ShareSnapshot | null | undefined): string {
   const date = snapshot?.date ? String(snapshot.date).replace(/-/g, '/') : ''
   const days = viewDaysRemaining(snapshot)
   const head = date ? `${date} の棚卸結果です。` : '棚卸結果です。'
