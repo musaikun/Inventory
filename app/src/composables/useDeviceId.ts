@@ -1,11 +1,12 @@
 import { ref, computed } from 'vue'
 import { STORAGE_KEYS } from '../utils/storageKeys.js'
+import { isRecord } from './configShape.js'
 
 const DEVICE_ID_KEY   = STORAGE_KEYS.deviceId
 const DEVICE_NAME_KEY = STORAGE_KEYS.deviceName
 
 // ── デバイスID（UUID）永続生成 ────────────────────────────────────────────────
-function _generateId() {
+function _generateId(): string {
   if (typeof crypto !== 'undefined' && crypto.randomUUID) {
     return crypto.randomUUID()
   }
@@ -13,10 +14,12 @@ function _generateId() {
   return Date.now().toString(36) + '-' + Math.random().toString(36).slice(2)
 }
 
-let _id = localStorage.getItem(DEVICE_ID_KEY)
-if (!_id) {
-  _id = _generateId()
-  localStorage.setItem(DEVICE_ID_KEY, _id)
+function _initId(): string {
+  const saved = localStorage.getItem(DEVICE_ID_KEY)
+  if (saved) return saved
+  const id = _generateId()
+  localStorage.setItem(DEVICE_ID_KEY, id)
+  return id
 }
 
 /**
@@ -25,7 +28,7 @@ if (!_id) {
  * アカウント削除の完了時だけ `resetLocalData()` で作り直す（D-019）。
  * `let` なのは ES module の live binding で import 側へ再生成後の値を伝えるため。
  */
-export let deviceId = _id
+export let deviceId: string = _initId()
 
 /** ユーザーが設定した端末名（例: "Aさん", "厨房", "ホール"） */
 export const storedDeviceName = ref(localStorage.getItem(DEVICE_NAME_KEY) ?? '')
@@ -34,40 +37,51 @@ export const storedDeviceName = ref(localStorage.getItem(DEVICE_NAME_KEY) ?? '')
  * スタッフとしてログインしている本人 { id, name }（段 2-2。オーナーなら null）。
  * useAuth が入れる。起動直後から効くよう、保存済みのものをここでも読む。
  */
-function _readStaff() {
-  try { const s = JSON.parse(localStorage.getItem(STORAGE_KEYS.authStaff) || 'null'); return s?.id ? { id: s.id, name: s.name } : null } catch (_) { return null }
+export interface StaffIdentity { id: string, name: string }
+
+// ID は文字のときだけ（サーバーが渡すスタッフの ID は文字）。名前が無ければ空
+function _staffOf(s: unknown): StaffIdentity | null {
+  if (!isRecord(s) || typeof s['id'] !== 'string' || !s['id']) return null
+  const name = s['name']
+  return { id: s['id'], name: typeof name === 'string' ? name : '' }
 }
-export const staffIdentity = ref(_readStaff())
-export function setStaffIdentity(staff) { staffIdentity.value = staff?.id ? { id: staff.id, name: staff.name } : null }
+function _readStaff(): StaffIdentity | null {
+  try { return _staffOf(JSON.parse(localStorage.getItem(STORAGE_KEYS.authStaff) || 'null')) } catch (_) { return null }
+}
+export const staffIdentity = ref<StaffIdentity | null>(_readStaff())
+export function setStaffIdentity(staff: unknown): void { staffIdentity.value = _staffOf(staff) }
 
 /**
  * オーナーとしてログインしているとき { name }（User決定 2026-10-14）。useAuth が入れる。
  * オーナーはどの端末でも1人（ID 'owner'・名前は店に1つ）。以前は端末ごとに別の人になっていた。
  */
 export const OWNER_ID = 'owner'
-export const ownerIdentity = ref(null)
-export function setOwnerIdentity(owner) { ownerIdentity.value = owner ? { name: owner.name || '' } : null }
+export const ownerIdentity = ref<{ name: string } | null>(null)
+export function setOwnerIdentity(owner: unknown): void {
+  const name = isRecord(owner) ? owner['name'] : undefined
+  ownerIdentity.value = owner ? { name: typeof name === 'string' ? name : '' } : null
+}
 
 /**
  * 記録に出す「誰が」。スタッフなら本人の名前、オーナーならオーナーの名前（未定なら端末名）。
  * 書き込みは端末名の変更（setDeviceName と同じ）。
  */
-export const deviceName = computed({
+export const deviceName = computed<string>({
   get: () => staffIdentity.value?.name || ownerIdentity.value?.name || storedDeviceName.value,
-  set: v => { storedDeviceName.value = v },
+  set: (v: string) => { storedDeviceName.value = v },
 })
 
 /** 「誰が」の ID。スタッフならスタッフ ID、オーナーなら 'owner'（ログインしていない古い店舗は端末 ID） */
-export function actorId() { return staffIdentity.value?.id || (ownerIdentity.value ? OWNER_ID : deviceId) }
+export function actorId(): string { return staffIdentity.value?.id || (ownerIdentity.value ? OWNER_ID : deviceId) }
 
 /** その ID が自分か。オーナーは以前の端末 ID で記録したものも自分（サーバーが寄せる前の手元の記録） */
-export function isMeId(id) {
+export function isMeId(id: unknown): boolean {
   if (!id) return false
   return id === actorId() || (!!ownerIdentity.value && id === deviceId)
 }
 
 /** 端末名を更新して永続化 */
-export function setDeviceName(name) {
+export function setDeviceName(name: string): void {
   storedDeviceName.value = name.trim()
   localStorage.setItem(DEVICE_NAME_KEY, storedDeviceName.value)
 }
@@ -81,7 +95,7 @@ export function setDeviceName(name) {
  * 永続化はしないので、次回起動時に通常の初期化経路で新しいIDが採番・保存される
  * （＝新規インストールと同じ状態になる）。
  */
-export function resetLocalData() {
+export function resetLocalData(): void {
   try { localStorage.removeItem(DEVICE_ID_KEY) }   catch (_) {}
   try { localStorage.removeItem(DEVICE_NAME_KEY) } catch (_) {}
   deviceId = _generateId()
