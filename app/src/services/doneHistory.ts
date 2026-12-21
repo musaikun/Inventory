@@ -4,25 +4,40 @@
  * 定期のチェック表は別の記録（RoutineRecords）にある。
  */
 import { localDateKey } from '../utils/localDate.js'
+import { isRecord } from '../composables/configShape.js'
 
-export const KIND_LABEL = { task: 'やること', progress: '進行中', someday: '日付なし' }
-export const CATEGORY_LABEL = { prep: '仕込み', clean: '清掃', order: '発注・納品' }
+/** 業務の1件のうち、履歴で読むところ（中身は外から来るので確かめてから使う） */
+export interface DoneTask {
+  id?: unknown; text?: unknown; note?: unknown; date?: unknown; dueTime?: unknown; deadline?: unknown
+  progress?: unknown; category?: unknown; kind?: unknown; doneAt?: unknown; deletedAt?: unknown
+  assign?: unknown; doneBy?: unknown; doneList?: unknown; updatedAt?: unknown
+}
+export type DoneKind = 'task' | 'progress' | 'someday'
+export interface DoneFilter { days?: number; kind?: string; category?: string; who?: string; late?: string; q?: string; now?: number }
+
+const _date = (v: unknown): Date => new Date(typeof v === 'number' || v instanceof Date ? v : String(v))
+
+export const KIND_LABEL: Record<DoneKind, string> = { task: 'やること', progress: '進行中', someday: '日付なし' }
+export const CATEGORY_LABEL: Record<string, string> = { prep: '仕込み', clean: '清掃', order: '発注・納品' }
 export const PERIODS = [
   { days: 7, label: '1週間' }, { days: 30, label: '1か月' }, { days: 90, label: '3か月' }, { days: 365, label: '1年' },
 ]
 
-export const kindOf = t => (t.progress ? 'progress' : t.date === '' ? 'someday' : 'task')
+export const kindOf = (t: DoneTask): DoneKind => (t.progress ? 'progress' : t.date === '' ? 'someday' : 'task')
 
-const _utc = k => Date.UTC(...k.split('-').map((n, i) => Number(n) - (i === 1 ? 1 : 0)))
-const _diff = (a, b) => Math.round((_utc(b) - _utc(a)) / 86400_000)
+const _utc = (k: unknown): number => {
+  const [y = NaN, m = NaN, d = 1] = String(k).split('-').map(Number)   // 日が無ければ1日（Date.UTC と同じ）
+  return Date.UTC(y, m - 1, d)
+}
+const _diff = (a: unknown, b: unknown): number => Math.round((_utc(b) - _utc(a)) / 86400_000)
 
 /**
  * 期限に対してどうだったか。null = 期限の無いもの（いつか・締め切り未定の進行中）
  * 進行中は締め切り（deadline）、やることはその日（と時刻）が期限
  */
-export function lateness(t) {
+export function lateness(t: DoneTask | null | undefined): { late: boolean; days: number } | null {
   if (!t?.doneAt) return null
-  const doneDay = localDateKey(new Date(t.doneAt))
+  const doneDay = localDateKey(_date(t.doneAt))
   if (t.progress) {
     if (!t.deadline) return null
     const d = _diff(t.deadline, doneDay)
@@ -30,14 +45,14 @@ export function lateness(t) {
   }
   if (!t.date) return null
   const due = new Date(`${t.date}T${t.dueTime || '23:59'}:59`)
-  if (new Date(t.doneAt) <= due) return { late: false, days: 0 }
+  if (_date(t.doneAt) <= due) return { late: false, days: 0 }
   return { late: true, days: Math.max(0, _diff(t.date, doneDay)) }
 }
 
 /** 履歴に入れる済んだもの（済んだ時刻の新しい順） */
-export function doneItems(list) {
+export function doneItems<T extends DoneTask>(list: readonly (T | null | undefined)[] | null | undefined): T[] {
   return (list ?? [])
-    .filter(t => t && t.doneAt && !t.deletedAt && t.category !== 'event' && !t.kind)
+    .filter((t): t is T => !!t && !!t.doneAt && !t.deletedAt && t.category !== 'event' && !t.kind)
     .sort((a, b) => String(b.doneAt).localeCompare(String(a.doneAt)))
 }
 
@@ -46,12 +61,12 @@ export function doneItems(list) {
  *   kind: '' | 'task' | 'progress' | 'someday' ／ category: '' | 'prep' | 'clean' | 'order' | 'none'
  *   who: '' | 済ませた人の名前 ／ late: '' | 'ok' | 'late' ／ q: 名前・メモの文字
  */
-export function filterDone(items, f = {}) {
+export function filterDone<T extends DoneTask>(items: readonly T[], f: DoneFilter = {}): T[] {
   const now = f.now ?? Date.now()
   const from = f.days ? now - f.days * 86400_000 : -Infinity
   const q = (f.q || '').trim().toLowerCase()
   return items.filter(t => {
-    if (new Date(t.doneAt).getTime() < from) return false
+    if (_date(t.doneAt).getTime() < from) return false
     if (f.kind && kindOf(t) !== f.kind) return false
     if (f.category && (f.category === 'none' ? !!t.category : t.category !== f.category)) return false
     if (f.who && whoDid(t) !== f.who) return false
@@ -59,22 +74,22 @@ export function filterDone(items, f = {}) {
       const l = lateness(t)
       if (f.late === 'late' ? !l?.late : !!l?.late) return false
     }
-    if (q && !`${t.text} ${t.note || ''}`.toLowerCase().includes(q)) return false
+    if (q && !`${String(t.text)} ${String(t.note || '')}`.toLowerCase().includes(q)) return false
     return true
   })
 }
 
 /** 済ませた人（「全員」は印を付けた人を並べる） */
-export function whoDid(t) {
-  if (t.assign === 'all') return (t.doneList || []).map(x => x.name).filter(Boolean).join('・')
-  return t.doneBy || ''
+export function whoDid(t: DoneTask): string {
+  if (t.assign === 'all') return (Array.isArray(t.doneList) ? t.doneList : []).map(x => (isRecord(x) ? x.name : undefined)).filter(Boolean).join('・')
+  return t.doneBy ? String(t.doneBy) : ''
 }
 
 /** 済ませた日ごとにまとめる [{ day, items }]（新しい日から） */
-export function groupByDay(items) {
-  const out = []
+export function groupByDay<T extends DoneTask>(items: readonly T[]): { day: string; items: T[] }[] {
+  const out: { day: string; items: T[] }[] = []
   for (const t of items) {
-    const day = localDateKey(new Date(t.doneAt))
+    const day = localDateKey(_date(t.doneAt))
     const last = out[out.length - 1]
     if (last?.day === day) last.items.push(t); else out.push({ day, items: [t] })
   }
@@ -82,16 +97,16 @@ export function groupByDay(items) {
 }
 
 /** 数のまとめ { total, late, byKind } */
-export function summarize(items) {
-  const byKind = { task: 0, progress: 0, someday: 0 }
+export function summarize(items: readonly DoneTask[]): { total: number; late: number; byKind: Record<DoneKind, number> } {
+  const byKind: Record<DoneKind, number> = { task: 0, progress: 0, someday: 0 }
   let late = 0
   for (const t of items) { byKind[kindOf(t)]++; if (lateness(t)?.late) late++ }
   return { total: items.length, late, byKind }
 }
 
 /** 一覧と取り寄せた分をまとめる（同じ1件は updatedAt の新しい方） */
-export function mergeById(a, b) {
-  const m = new Map()
+export function mergeById<T extends DoneTask>(a: readonly T[] | null | undefined, b: readonly T[] | null | undefined): T[] {
+  const m = new Map<unknown, T>()
   for (const t of [...(a ?? []), ...(b ?? [])]) {
     if (!t?.id) continue
     const cur = m.get(t.id)
