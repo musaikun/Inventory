@@ -118,10 +118,10 @@ Google Play はアプリ内の削除導線と、**アプリをインストール
 
 | 権限 | 使う機能 | 発生する操作 | 実装 |
 |---|---|---|---|
-| マイク | 音声での数量入力 | 音声ボタンを押したとき | `useVoice.js`（Web Speech API） |
+| マイク | 音声での数量入力 | 音声ボタンを押したとき | `useVoice.ts`（Web Speech API） |
 | カメラ | バーコード読み取り | スキャナを開いたとき | `BarcodeScanner.vue` → `@zxing/browser` の `decodeFromConstraints`（内部で getUserMedia） |
-| 通知 | 棚卸の再開リマインド | 設定で通知を ON にしたとき | `usePush.js` |
-| 位置情報 | 履歴カレンダーの天気表示 | セッション一覧の「📍 現在地で天気を表示」を押したとき | `useWeather.js` → `requestGeolocation()`（[WeatherAsk.vue](../../app/src/components/WeatherAsk.vue)・[SettingsGeneral.vue](../../app/src/components/SettingsGeneral.vue) の天気の設定） |
+| 通知 | 棚卸の再開リマインド | 設定で通知を ON にしたとき | `usePush.ts` |
+| 位置情報 | 履歴カレンダーの天気表示 | セッション一覧の「📍 現在地で天気を表示」を押したとき | `useWeather.ts` → `requestGeolocation()`（[WeatherAsk.vue](../../app/src/components/WeatherAsk.vue)・[SettingsGeneral.vue](../../app/src/components/SettingsGeneral.vue) の天気の設定） |
 
 **位置情報は任意の補助機能**で、自動取得はしません（ボタン押下時のみ `getCurrentPosition`）。
 棚卸の主機能とは独立しているため、Data Safety の申告と store 説明で
