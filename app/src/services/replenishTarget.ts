@@ -18,7 +18,10 @@
 
 export const REORDER_MULTIPLIER = 2
 
-const _num = (v) => {
+export type TargetSource = 'manual' | 'par' | 'consumption' | 'assumed' | 'reorder'
+export interface ReplenishTarget { value: number; source: TargetSource }
+
+const _num = (v: unknown): number | null => {
   if (v == null || v === '') return null   // Number(null) は 0 になるため、未指定を先に弾く
   const n = Number(v)
   return Number.isFinite(n) ? n : null
@@ -26,19 +29,16 @@ const _num = (v) => {
 
 /**
  * 補充目標を決める。
- * @param {Object} m
- * @param {number|null} m.manual        品目ごとの手動設定
- * @param {number|null} m.parLevel      曜日別の学習値
- * @param {number|null} m.reorderPoint  発注点
- * @param {number|null} m.dailyConsumption 推定日消費
- * @param {number}      m.horizonDays   発注間隔（日）
- * @param {number|null} m.assumedTarget 仮の補充目標
- * @returns {{ value:number, source:'manual'|'par'|'consumption'|'assumed'|'reorder' }|null}
+ * manual = 品目ごとの手動設定・parLevel = 曜日別の学習値・reorderPoint = 発注点・
+ * dailyConsumption = 推定日消費・horizonDays = 発注間隔（日）・assumedTarget = 仮の補充目標
  */
 export function replenishTarget({
   manual = null, parLevel = null, reorderPoint = null,
   dailyConsumption = null, horizonDays = 7, assumedTarget = null,
-} = {}) {
+}: {
+  manual?: unknown; parLevel?: unknown; reorderPoint?: unknown
+  dailyConsumption?: unknown; horizonDays?: unknown; assumedTarget?: unknown
+} = {}): ReplenishTarget | null {
   const man = _num(manual)
   if (man != null && man >= 0) return { value: man, source: 'manual' }
 
@@ -59,7 +59,12 @@ export function replenishTarget({
 }
 
 // 根拠の文言。推奨の数字だけ出しても直しようがないので、必ず理由を添えられるようにする。
-export function targetBasisLabel(target, { reorderPoint = null, dailyConsumption = null, horizonDays = 7, assumedBasis = '' } = {}) {
+export function targetBasisLabel(
+  target: { source?: unknown } | null | undefined,
+  { reorderPoint = null, dailyConsumption = null, horizonDays = 7, assumedBasis = '' }: {
+    reorderPoint?: unknown; dailyConsumption?: unknown; horizonDays?: unknown; assumedBasis?: string | null
+  } = {},
+): string {
   if (!target) return ''
   switch (target.source) {
     case 'manual':      return '手動で設定した補充目標'
