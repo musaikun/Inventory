@@ -1,4 +1,4 @@
-<script setup>
+<script setup lang="ts">
 import LineIcon from './LineIcon.vue'
 import { computed, ref, watch } from 'vue'
 import { isOnline } from '../composables/useConnectivity.js'
@@ -38,7 +38,7 @@ const mode = computed(() => {
 // 帯をタップすると、まだ送れていない中身（品目）を出す
 const canOpen = computed(() => ['unpersisted', 'failed', 'pending'].includes(mode.value) && pendingDetails.value.length > 0)
 const open = ref(false)
-const bar = ref(null)
+const bar = ref<HTMLElement | null>(null)
 const panelTop = ref(44)
 watch(canOpen, v => { if (!v) open.value = false })
 function toggle() {
@@ -46,8 +46,8 @@ function toggle() {
   panelTop.value = (bar.value?.offsetHeight ?? 38) + 6   // 帯は文面で2行になることがある
   open.value = !open.value
 }
-function fmtTime(ms) {
-  if (!ms) return ''
+function fmtTime(ms: unknown) {
+  if (!ms || (typeof ms !== 'number' && typeof ms !== 'string')) return ''
   const d = new Date(ms)
   return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
 }
@@ -116,7 +116,7 @@ const rejectedLabel = computed(() => {
           <span v-if="d.note" class="cb-note">{{ d.note }}</span>
         </div>
         <ul v-if="d.items && d.items.length" class="cb-items">
-          <li v-for="it in d.items" :key="it.name">
+          <li v-for="it in d.items" :key="String(it.name)">
             <span class="cb-item-name">{{ it.name }}</span>
             <span class="cb-item-qty">{{ it.qty }}{{ it.unit }}</span>
             <span v-if="it.at" class="cb-item-at">{{ fmtTime(it.at) }}</span>
