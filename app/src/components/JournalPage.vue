@@ -1,21 +1,21 @@
-<script>
+<script lang="ts">
 import { ref } from 'vue'
 // 日誌で見ている日（外＝ホームや棚卸の詳細からもこの日を指定して開く）。'' は今日
 export const journalDate = ref('')
 // 日誌を開いたときは月のカレンダー（User決定 2026-11-05）。外から「この日を開いて」と頼まれたときだけ、その日を開いて始める
-let _openOnMount = false, _itemOnMount = null
+let _openOnMount = false, _itemOnMount: unknown = null
 /** その日を開く（一覧。予定ボードはやめた・User 2026-11-30） */
-export function openJournalDay(d) { journalDate.value = d; _openOnMount = true }
+export function openJournalDay(d: string) { journalDate.value = d; _openOnMount = true }
 /** カレンダー（月）を開く（ホームの「カレンダー ›」から・User 2026-11-30） */
 export function openJournalMonth() { journalDate.value = ''; _openOnMount = false }
 /** その日を開いて、さらに中身のシートも開く（ホームの「店の今」から・User 2026-11-08）
  *  item: { type: 'task'|'progress', id } | { type: 'list', clId, slot } */
-export function openJournalItem(d, item) { openJournalDay(d); _itemOnMount = item }
+export function openJournalItem(d: string, item: unknown) { openJournalDay(d); _itemOnMount = item }
 /** 開いている業務のカレンダーで、その日を開く（再読み込みで開き直す・nav.js の day 層） */
 export const journalDayReq = ref('')
 </script>
 
-<script setup>
+<script setup lang="ts">
 /**
  * 日誌（業務日誌）＝お店のカレンダー（User決定 2026-10-26・モック キャンバス「日誌カレンダー」①）。
  * 何をやったか・これから何をするかを見る（申し送り・連絡は日誌に出さない。ホームの「連絡」へ）。
@@ -49,17 +49,26 @@ import { useOrders } from '../composables/useOrders.js'
 import { useMovements, unreflectedOrders } from '../composables/useMovements.js'
 import { useDayNotes } from '../composables/useDayNotes.js'
 import { stockRecords, mergeOrders, mergeMovements, sortRecords, stockDateKey, stockWorkDays } from '../services/journalRecords.js'
-import { buildDayTimeline } from '../services/dayTimeline.js'
+import { buildDayTimeline, type TlRow, type TlLive } from '../services/dayTimeline.js'
+import { isRecord } from '../composables/configShape.js'
+import { errorText } from '../utils/errorText.js'
+import type { Task } from '../composables/useTasks.js'
+import type { Checklist } from '../composables/useChecklists.js'
+
+type Rec = Record<string, unknown>
+const _txt = (v: unknown) => (typeof v === 'string' ? v : ''), _opt = (v: unknown) => (isRecord(v) ? v : null)   // 追加の画面へ渡す中身
+/** ✓の画面で開いているチェック表の1回 */
+interface ClRun { cl: Rec, date: string, slot?: string }
 import { localDateKey } from '../utils/localDate.js'
 
-const props = defineProps({
+const props = withDefaults(defineProps<{
   // 棚卸・発注の途中（今日のタイムラインに「途中」で出す）
-  activeSession: { type: Object, default: null },
-  activeOrderSession: { type: Object, default: null },
-  stockCount: { type: Number, default: 0 },
-  orderCount: { type: Number, default: 0 },
-})
-const emit = defineEmits(['viewSession', 'openUpgrade', 'resume', 'receiveOrder'])
+  activeSession?: Rec | null
+  activeOrderSession?: Rec | null
+  stockCount?: number
+  orderCount?: number
+}>(), { activeSession: null, activeOrderSession: null, stockCount: 0, orderCount: 0 })
+const emit = defineEmits<{ viewSession: [s: unknown], openUpgrade: [], resume: [s: unknown], receiveOrder: [o: Rec | null] }>()
 
 const today = localDateKey()
 // 外（ホーム・履歴の画面）からこの日を指定して開く。'' は月だけ
@@ -68,16 +77,16 @@ const open = ref(_openOnMount && !!date.value)
 _openOnMount = false
 const _item0 = _itemOnMount
 _itemOnMount = null
-const origin = ref(null)
+const origin = ref<object | null>(null)
 watch(date, v => { if (v) open.value = true })
 watch(journalDayReq, d => { if (!d) return; journalDayReq.value = ''; date.value = d; open.value = true }, { immediate: true })
 // 一覧が左・カレンダーが右（D-066）。2枚は横につながった1本の帯（横のスクロールで1枚ずつ止まる）。
 // 払えばそのまま指についてくる。前後の日（送り）は縦に動く
 const dayAnim = ref('none')
 const dayKey = computed(() => date.value || today)
-const trackEl = ref(null)
+const trackEl = ref<HTMLElement | null>(null)
 let _stopPane = () => {}
-function _goPane(list, smooth = true) {
+function _goPane(list: boolean, smooth = true) {
   const el = trackEl.value
   if (!el || !el.clientWidth) return
   const left = list ? 0 : el.clientWidth
@@ -87,30 +96,31 @@ function _goPane(list, smooth = true) {
 onUnmounted(() => _stopPane())
 watch(open, v => nextTick(() => _goPane(v)))
 onMounted(() => nextTick(() => _goPane(open.value, false)))
-function pick(d, o) { dayAnim.value = 'none'; origin.value = o; date.value = d; open.value = true }
+function pick(d: string, o: object) { dayAnim.value = 'none'; origin.value = o; date.value = d; open.value = true }
 function closeDay() { open.value = false }
-function stepDay(n) {
+function stepDay(n: number) {
   const d = new Date((date.value || today) + 'T00:00:00'); d.setDate(d.getDate() + n)
   dayAnim.value = n > 0 ? 'next' : 'prev'
   origin.value = null; date.value = localDateKey(d)
 }
 
 // ── 材料 ──
-const sessions = ref([])
+const sessions = ref<Rec[]>([])
 onMounted(async () => {
   pullTasks(); pullChecklists(); pullTemplates(); loadStaffNames()
-  try { sessions.value = await getSessions() } catch (_) { sessions.value = [] }
+  try { const r = await getSessions(); sessions.value = Array.isArray(r) ? r.filter(isRecord) : [] } catch (_) { sessions.value = [] }
 })
 const { getSnapshotBySessionId } = useHistory()
 const { getOrders } = useOrders()
 const { getMovements } = useMovements()
 // まだ入庫していない発注（直近30日）。業務からも気づけるように出し、押すと品目・在庫の入出庫へ入れる（User 2026-12-03）
 const pendingOrders = computed(() => (can('move') && !props.activeSession ? unreflectedOrders(getOrders(), getMovements(), 30) : []))
-const _md = d => (d ? `${Number(d.slice(5, 7))}/${Number(d.slice(8, 10))}` : '')
+const firstOrder = computed(() => pendingOrders.value[0] ?? null)
+const _md = (d: unknown) => (typeof d === 'string' && d ? `${Number(d.slice(5, 7))}/${Number(d.slice(8, 10))}` : '')
 const { getNote, setNote } = useDayNotes()
 const completedStock = computed(() => sessions.value.filter(s => s.status === 'completed' && (s.type ?? 'stock') !== 'order'))
 /** その日の記録（棚卸・発注・入出庫）を時刻の順に */
-function recordsOn(d) {
+function recordsOn(d: string) {
   // 日をまたいだ棚卸は、始めた日にも終えた日にも出す（その日の分だけ・services/dayTimeline.js）
   const ss = completedStock.value.filter(s => { const w = stockWorkDays(s, getSnapshotBySessionId(s.id)); return w.from <= d && d <= w.to })
   return sortRecords([
@@ -121,13 +131,13 @@ function recordsOn(d) {
 }
 const stockDays = computed(() => new Set(completedStock.value.map(s => stockDateKey(s, getSnapshotBySessionId(s.id)))))
 const orderDays = computed(() => new Set(getOrders().map(o => o.date)))
-const _plain = d => tasksOn(d).filter(t => !t.progress)
-const _noteText = d => getNote(d)?.text || ''
+const _plain = (d: string) => tasksOn(d).filter(t => !t.progress)
+const _noteText = (d: string) => { const n = getNote(d); return isRecord(n) && typeof n.text === 'string' ? n.text : '' }
 
 /** 月のマス: 済み具合の帯と札（棚卸・発注・メモ。先の日は予定を点線） */
 // 帯: 過ぎた日は 全部済み／一部／やり残し。今日から先で登録した業務があれば青の「予定あり」（User決定 2026-11-07）。
 // 毎日・毎週のルーティンだけでは青にしない（どの日も青くなって見分けられない）。1回きりのやること・チェック表で数える
-function dayInfo(d) {
+function dayInfo(d: string) {
   const ts = _plain(d)
   const ls = checklistsForDay(d)
   const total = ts.length + ls.length
@@ -135,13 +145,13 @@ function dayInfo(d) {
   // 予定: まだのやること・チェック表。繰り返しも入れる（毎日のものは全部の日が青くなるので入れない・User 2026-11-08）
   const plans = d < today ? [] : [
     ...ts.filter(t => !t.doneAt).map(t => t.text),
-    ...ls.filter(r => !r.complete && r.cl.repeat !== 'daily').map(r => r.cl.name),
+    ...ls.filter(r => !r.complete && r.cl.repeat !== 'daily').map(r => r.cl.name ?? ''),
   ]
   const planned = plans.length
   const st = d < today ? (!total ? '' : done === total ? 'y' : done ? 'p' : 'x')
     : total && done === total ? 'y' : planned ? 'f' : ''
   const fut = d > today
-  const tags = []
+  const tags: { label: string, kind: string, future?: boolean }[] = []
   if (stockDays.value.has(d) || (d === today && props.activeSession)) tags.push({ label: '棚卸', kind: 'stock' })
   // 発注スケジュール（発注日の予定）はカレンダーに出さない（User決定 2026-10-26）。実際にした発注だけ
   if (orderDays.value.has(d) || (d === today && props.activeOrderSession)) tags.push({ label: '発注', kind: 'order' })
@@ -156,23 +166,21 @@ function dayInfo(d) {
 const timeline = computed(() => {
   const d = date.value || today
   const isToday = d === today
-  const live = isToday ? [
-    ...(props.activeSession ? [{ kind: 'stock', session: props.activeSession, count: props.stockCount }] : []),
-    ...(props.activeOrderSession ? [{ kind: 'order', session: props.activeOrderSession, count: props.orderCount }] : []),
-  ] : []
+  const _live = (kind: TlLive['kind'], session: Rec | null, count: number): TlLive[] => (session ? [{ kind, session, count }] : [])
+  const live = isToday ? [..._live('stock', props.activeSession, props.stockCount), ..._live('order', props.activeOrderSession, props.orderCount)] : []
   return buildDayTimeline({
     date: d, today, tasks: _plain(d), lists: checklistsForDay(d), records: recordsOn(d), live,
     late: isToday ? overdueTasks(today) : [], carry: isToday ? carriedTasks(today) : [], progress: isToday ? dueProgress(today) : progressOn(d),
     note: _noteText(d), someday: isToday ? somedayTasks.value : [], events: eventsOn(d),
   })
 })
-const picked = ref(null)     // 詳細の画面で開いているやること・イベント（TaskDetailPage）
+const picked = ref<{ id: string } | null>(null)     // 詳細の画面で開いているやること・イベント（TaskDetailPage）
 // 消す（作った人とオーナー・未完了の間。D-070）
-const progOpen = ref(null)
-const recOpen = ref(null)    // { focus } ルーティンの記録
+const progOpen = ref<Task | null>(null)
+const recOpen = ref<{ focus: Checklist | null } | null>(null)    // ルーティンの記録
 const memoOpen = ref(false), memoText = ref('')
-function openMemo() { const n = getNote(date.value) || {}; memoText.value = n.text || ''; memoOpen.value = true }
-function saveMemo() { setNote(date.value, { text: memoText.value, tags: getNote(date.value)?.tags || [] }); memoOpen.value = false }
+function openMemo() { memoText.value = _noteText(date.value); memoOpen.value = true }
+function saveMemo() { const n = getNote(date.value); setNote(date.value, { text: memoText.value, tags: (isRecord(n) && n.tags) || [] }); memoOpen.value = false }
 // その日のメモを消す（User決定 2026-11-11）
 async function deleteMemo() {
   if (!await askConfirm({ title: 'この日のメモを消しますか？', ok: '消す', danger: true })) return
@@ -180,7 +188,7 @@ async function deleteMemo() {
 }
 const err = ref('')
 /** 丸: その場で済む・取り消す（押せないものは中身を開いて理由を見せる） */
-async function check(x) {
+async function check(x: TlRow) {
   err.value = ''
   if (x.ref.type === 'task') { if (canToggleTask(x.ref.task)) toggleTask(x.ref.task.id); else picked.value = x.ref.task; return }
   if (x.ref.type === 'list') {
@@ -188,7 +196,7 @@ async function check(x) {
     if (!isSimple(s.cl)) { clRun.value = { cl: s.cl, date: s.date, slot: s.slot }; return }
     const m = s.marks[WHOLE]
     if (!canMarkChecklist(s.cl) || (m && !canUnmark(m)) || s.date > today) { clRun.value = { cl: s.cl, date: s.date, slot: s.slot }; return }
-    try { await markChecklistItem(s.cl, s.date, s.slot, WHOLE, m ? null : 'done') } catch (e) { err.value = e?.message || '保存できませんでした' }
+    try { await markChecklistItem(s.cl, s.date, s.slot, WHOLE, m ? null : 'done') } catch (e) { err.value = errorText(e, '保存できませんでした') }
   }
 }
 /** 行: 中身を開く */
@@ -200,7 +208,7 @@ const progSpans = computed(() => progressTasks.value.map(t => {
   return { id: t.id, text: t.text, start, end, state, future: start > today }
 }))
 // その日に帯がかかっている進行中（日を押したときにも出す・User 2026-11-08）
-function progressOn(d) {
+function progressOn(d: string) {
   const ids = new Set(progSpans.value.filter(s => s.start <= d && d <= s.end).map(s => s.id))
   return progressTasks.value.filter(t => ids.has(t.id))
 }
@@ -209,27 +217,27 @@ const monthSpans = computed(() => [
   ...aliveEvents.value.map(t => ({ id: t.id, text: t.text, start: t.date, end: t.deadline && t.deadline > t.date ? t.deadline : t.date, state: 'event' })),
   ...progSpans.value,
 ])
-function openSpan(id) {
+function openSpan(id: string) {
   const ev = aliveEvents.value.find(t => t.id === id)
   if (ev) { picked.value = ev; return }
   progOpen.value = progressTasks.value.find(t => t.id === id) ?? null
 }
 // 外から頼まれた中身を開く（無くなっていれば日だけ）
-function _openOutside(it) {
-  if (!it) return
+function _openOutside(it: unknown) {
+  if (!isRecord(it)) return
   if (it.type === 'event') { const ev = aliveEvents.value.find(t => t.id === it.id); if (ev) picked.value = ev; return }
   if (it.type === 'task') picked.value = aliveTasks.value.find(t => t.id === it.id) ?? null
   else if (it.type === 'progress') progOpen.value = progressTasks.value.find(t => t.id === it.id) ?? null
   else if (it.type === 'list') {
     const cl = checklists.value.find(c => c.id === it.clId)
-    if (cl) clRun.value = { cl, date: date.value || today, slot: it.slot || '' }
+    if (cl) clRun.value = { cl, date: date.value || today, slot: typeof it.slot === 'string' ? it.slot : '' }
   }
 }
 onMounted(() => _openOutside(_item0))
-function openItem(x) {
+function openItem(x: TlRow) {
   const r = x.ref
   if (r.type === 'task') picked.value = r.task   // やること・イベントとも詳細の画面（直すのは中の「直す」から・User 2026-12-06）
-  else if (r.type === 'progress') progOpen.value = r.task
+  else if (r.type === 'progress') progOpen.value = progressTasks.value.find(t => t.id === r.task.id) ?? null   // 行は進行中の一覧から組んでいる
   else if (r.type === 'list') clRun.value = { cl: r.run.cl, date: r.run.date, slot: r.run.slot }
   else if (r.type === 'record' && r.rec.kind === 'stock') emit('viewSession', r.rec.session)
   else if (r.type === 'live') emit('resume', r.session)
@@ -237,32 +245,32 @@ function openItem(x) {
 }
 
 // ── ルーティン ──
-const clPage = ref(null)     // { historyOf?, create? } で開いている
-const clRun = ref(null)      // { cl, date, slot } の✓の画面
-function openClHistory(cl) { clRun.value = null; recOpen.value = { focus: cl } }
+const clPage = ref<{ historyOf?: Checklist | null } | null>(null)     // 開いている
+const clRun = ref<ClRun | null>(null)      // ✓の画面
+function openClHistory(cl: Checklist) { clRun.value = null; recOpen.value = { focus: cl } }
 
 const people = computed(() => staffNames.value)
 useLayerWhile(() => memoOpen.value, () => { memoOpen.value = false })
 
 // ── 追加（＋）: ただ1つの入口（TaskAddSheet・種類は入れた中身で決まる・User決定 2026-11-07）──
 const canCreate = computed(() => can('task.create'))
-const addSheet = ref(null)   // null | { startKind?, template?, checklist? }
+const addSheet = ref<Rec | null>(null)   // null | { startKind?, template?, checklist? }
 // 過ぎた日はイベントだけ足せる（やることは過去に入れない・User決定 2026-11-11）
-function openAdd(progress = false) { if (canCreate.value) addSheet.value = { startKind: progress === true ? 'progress' : (date.value || today) < today ? 'event' : '' } }
+function openAdd(progress: unknown = false) { if (canCreate.value) addSheet.value = { startKind: progress === true ? 'progress' : (date.value || today) < today ? 'event' : '' } }
 const ctOpen = ref(false)    // チェック表（ひな形）の画面
 // 追加の途中でチェック表を作りに行ったら、戻るときに打った中身ごと追加へ戻す（User 2026-11-10）
-let _ctBack = null
-function toTemplates(draft) { _ctBack = draft ? { ...addSheet.value, draft } : null; addSheet.value = null; ctOpen.value = true }
-function fromTemplates(extra = null) {
+let _ctBack: Rec | null = null
+function toTemplates(draft: unknown) { _ctBack = draft ? { ...addSheet.value, draft } : null; addSheet.value = null; ctOpen.value = true }
+function fromTemplates(extra: Rec | null = null) {
   ctOpen.value = false
   const back = _ctBack; _ctBack = null
   if (extra?.template) { addSheet.value = { template: extra.template }; return }   // お気に入りは中身をまるごと使う
   if (back || extra) addSheet.value = { ...(back || {}), ...(extra || {}) }
 }
 // 進行中を済みにした直後の「元に戻す」（User 2026-11-28）。数秒で消える。戻せる人・期間は完了の取り消しと同じ
-const undoOf = ref(null)   // { id, text }
-let _undoT = null
-function onFinished(t) {
+const undoOf = ref<{ id: string, text: string } | null>(null)
+let _undoT: ReturnType<typeof setTimeout> | undefined
+function onFinished(t: Task) {
   undoOf.value = { id: t.id, text: t.text }
   clearTimeout(_undoT); _undoT = setTimeout(() => { undoOf.value = null }, 6000)
 }
@@ -273,23 +281,24 @@ function undoFinish() {
 }
 onUnmounted(() => clearTimeout(_undoT))
 const okMsg = ref('')
-let _okT = null
-function say(m) { okMsg.value = m; clearTimeout(_okT); _okT = setTimeout(() => { okMsg.value = '' }, 2600) }
+let _okT: ReturnType<typeof setTimeout> | undefined
+function say(m: string) { okMsg.value = m; clearTimeout(_okT); _okT = setTimeout(() => { okMsg.value = '' }, 2600) }
 onUnmounted(() => clearTimeout(_okT))
-function onAdded({ name, edited, removed }) { say(removed ? `「${name}」を消しました` : edited ? `「${name}」を直しました` : `「${name}」を足しました`) }
+function onAdded({ name, edited, removed }: { name: string, edited?: boolean, removed?: boolean }) { say(removed ? `「${name}」を消しました` : edited ? `「${name}」を直しました` : `「${name}」を足しました`) }
 
 // ── 予定ボード（予約台帳の形・2026-11-05）──
 // 空いているマス → その時間・その人で「やること」を足す
-function addAt({ row, start }) {
+function addAt({ row, start }: { row: string, start: string }) {
   if (!canCreate.value || (date.value || today) < today) return   // 過ぎた日には足さない（User決定 2026-11-07）
   addSheet.value = { startKind: 'task', date: date.value || today, time: start, who: row === 'all' ? 'all' : `p:${row}` }
 }
-const _assignOfRow = row => (row === 'all'
+const _assignOfRow = (row: string) => (row === 'all'
   ? { mode: people.value.some(p => !p.owner) ? 'all' : 'anyone' }
   : { mode: 'person', id: row, name: people.value.find(p => p.id === row)?.name || '' })
-const _rowOfTask = t => (t.assign === 'person' && people.value.some(p => p.id === t.assigneeId) ? t.assigneeId : 'all')
+const _rowOfTask = (t: Rec) => (t.assign === 'person' && people.value.some(p => p.id === t.assigneeId) ? t.assigneeId : 'all')
 // 掴んでずらした（時間・終わり・担当）
-function moveTask(t, { start, end, row }) {
+function moveTask(t: unknown, { start, end, row }: { start: string, end: string | null, row: string }) {
+  if (!isRecord(t)) return
   if (!canEditTask(t)) return
   editTask(t.id, { dueTime: start, endTime: end })
   if (row !== _rowOfTask(t)) setTaskAssign(t.id, _assignOfRow(row))
@@ -297,10 +306,10 @@ function moveTask(t, { start, end, row }) {
   say(`「${t.text}」を ${start.replace(/^0/, '')}${end ? `〜${end.replace(/^0/, '')}` : ''}${row !== _rowOfTask(t) ? `・${who}` : ''} にしました`)
 }
 // いつかの箱から、押したマスへ（その日・その時間から30分・その人）
-function placeSomeday(x, { row, start }) {
-  const t = x.ref?.task
+function placeSomeday(x: TlRow, { row, start }: { row: string, start: string }) {
+  const t = x.ref.type === 'task' || x.ref.type === 'progress' ? x.ref.task : null
   if (!t || !canEditTask(t)) { err.value = 'このやることを動かせるのは、作った人とオーナーだけです'; return }
-  const [h, m] = start.split(':').map(Number)
+  const [h = 0, m = 0] = start.split(':').map(Number)
   const e = h * 60 + m + 30
   const end = e < 24 * 60 ? `${String(Math.floor(e / 60)).padStart(2, '0')}:${String(e % 60).padStart(2, '0')}` : null
   editTask(t.id, { date: date.value || today, dueTime: start, endTime: end })
@@ -309,15 +318,17 @@ function placeSomeday(x, { row, start }) {
 }
 
 // ── 別の日にコピー・★ お気に入りに入れる（やること・チェック表）──
-const copyOf = ref(null)     // { kind: 'task'|'checklist', src, title, sub, source, who, slot? }
-const _whoOfTask = t => (t.assign === 'person' && t.assigneeId ? `p:${t.assigneeId}` : 'all')
-const _whoOfCl = cl => (cl.assign === 'person' && cl.assigneeId ? `p:${cl.assigneeId}` : 'all')
-const _personName = id => people.value.find(p => p.id === id)?.name || ''
-function copyChecklist(cl, d, slot) {
+const copyOf = ref<{ kind: string, src: Rec, title: string, sub: string, source: string, who: string, slot?: string } | null>(null)
+const _whoOfTask = (t: Rec) => (t.assign === 'person' && t.assigneeId ? `p:${t.assigneeId}` : 'all')
+const _whoOfCl = (cl: Rec) => (cl.assign === 'person' && cl.assigneeId ? `p:${cl.assigneeId}` : 'all')
+// 表の項目は外から来た値なので、記録の形のものだけ
+const _items = (cl: Rec): Rec[] => (Array.isArray(cl.items) ? cl.items.filter(isRecord) : [])
+const _personName = (id: unknown) => people.value.find(p => p.id === id)?.name || ''
+function copyChecklist(cl: Rec, d: string, slot: string) {
   clRun.value = null
-  copyOf.value = { kind: 'checklist', src: cl, slot, title: cl.name, sub: [cl.items?.length ? `${cl.items.length}項目` : '', slot, cl.assign === 'person' ? cl.assigneeName : ''].filter(Boolean).join(' ・ '), source: d, who: _whoOfCl(cl) }
+  copyOf.value = { kind: 'checklist', src: cl, slot, title: String(cl.name ?? ''), sub: [_items(cl).length ? `${_items(cl).length}項目` : '', slot, cl.assign === 'person' ? cl.assigneeName : ''].filter(Boolean).join(' ・ '), source: d, who: _whoOfCl(cl) }
 }
-async function doCopy({ dates, who }) {
+async function doCopy({ dates, who }: { dates: string[], who: string }) {
   const c = copyOf.value
   copyOf.value = null
   if (!c) return
@@ -331,21 +342,21 @@ async function doCopy({ dates, who }) {
       const cl = c.src
       for (const d of dates) {
         await saveChecklist({
-          name: cl.name, items: (cl.items ?? []).map(x => ({ id: newItemId(), text: x.text })), repeat: 'none', repeatDays: null, startDate: d,
-          dueTimes: c.slot ? [c.slot] : (cl.repeat === 'none' ? (cl.dueTimes ?? []) : []),
+          name: cl.name, items: _items(cl).map(x => ({ id: newItemId(), text: x.text })), repeat: 'none', repeatDays: null, startDate: d,
+          dueTimes: c.slot ? [c.slot] : (cl.repeat === 'none' && Array.isArray(cl.dueTimes) ? cl.dueTimes : []),
           assign: pid ? 'person' : 'anyone', assigneeId: pid, assigneeName: pid ? (_personName(pid) || cl.assigneeName || '') : null,
         })
       }
     }
     say(`${dates.length}日にコピーしました`)
-  } catch (e) { err.value = e?.message || 'コピーできませんでした' }
+  } catch (e) { err.value = errorText(e, 'コピーできませんでした') }
 }
-async function favChecklist(cl) {
+async function favChecklist(cl: Rec) {
   const assign = cl.assign === 'person' ? { mode: 'person', id: cl.assigneeId, name: cl.assigneeName || '' } : { mode: 'all' }
   try {
-    await addTemplate(cl.items?.length ? 'checklist' : 'routine', cl.name, { items: cl.items ?? [], repeat: cl.repeat, repeatDays: cl.repeatDays ?? null, dueTimes: cl.dueTimes ?? [], assign })
+    await addTemplate(_items(cl).length ? 'checklist' : 'routine', cl.name, { items: _items(cl).map(x => ({ ...x, text: String(x.text ?? '') })), repeat: cl.repeat, repeatDays: cl.repeatDays ?? null, dueTimes: cl.dueTimes ?? [], assign })
     say(`「${cl.name}」をお気に入りに入れました`)
-  } catch (e) { err.value = e?.message || 'お気に入りに入れられませんでした' }
+  } catch (e) { err.value = errorText(e, 'お気に入りに入れられませんでした') }
 }
 </script>
 
@@ -361,16 +372,16 @@ async function favChecklist(cl) {
       @add-at="addAt" @move="moveTask" @place="placeSomeday"
     >
       <template v-if="dayKey === today" #notice>
-        <button v-if="pendingOrders.length" type="button" class="jp-ord" @click="emit('receiveOrder', pendingOrders[0])">
-          <span>まだ入庫していない発注 {{ pendingOrders.length }}件<small>{{ _md(pendingOrders[0].date) }}{{ pendingOrders[0].supplier ? ` ${pendingOrders[0].supplier}` : '' }} の発注を入庫にする</small></span><b>入れる ›</b>
+        <button v-if="pendingOrders.length" type="button" class="jp-ord" @click="emit('receiveOrder', firstOrder)">
+          <span>まだ入庫していない発注 {{ pendingOrders.length }}件<small>{{ _md(firstOrder?.date) }}{{ firstOrder?.supplier ? ` ${firstOrder.supplier}` : '' }} の発注を入庫にする</small></span><b>入れる ›</b>
         </button>
       </template>
     </DayTimeline>
         </Transition>
       </div>
       <div class="jp-pane cal" :inert="open || undefined">
-    <button v-if="pendingOrders.length" type="button" class="jp-ord" @click="emit('receiveOrder', pendingOrders[0])">
-      <span>まだ入庫していない発注 {{ pendingOrders.length }}件<small>{{ _md(pendingOrders[0].date) }}{{ pendingOrders[0].supplier ? ` ${pendingOrders[0].supplier}` : '' }} の発注を入庫にする</small></span><b>入れる ›</b>
+    <button v-if="pendingOrders.length" type="button" class="jp-ord" @click="emit('receiveOrder', firstOrder)">
+      <span>まだ入庫していない発注 {{ pendingOrders.length }}件<small>{{ _md(firstOrder?.date) }}{{ firstOrder?.supplier ? ` ${firstOrder.supplier}` : '' }} の発注を入庫にする</small></span><b>入れる ›</b>
     </button>
     <JournalMonth :today="today" :focus="date" :selected="open ? date : ''" :info="dayInfo" :spans="monthSpans" @pick="pick" @span="openSpan" />
       </div>
@@ -398,8 +409,8 @@ async function favChecklist(cl) {
       @close="clRun = null" @history="openClHistory" @edit="cl => { clRun = null; addSheet = { editOf: cl } }" @copy="copyChecklist(clRun.cl, clRun.date, clRun.slot || '')" @fav="favChecklist(clRun.cl)"
     />
     <TaskAddSheet
-      v-if="addSheet" :date="addSheet.date || date || today" :start-kind="addSheet.startKind || ''" :template="addSheet.template || null"
-      :checklist="addSheet.checklist || null" :draft="addSheet.draft || null" :edit-of="addSheet.editOf || null" :edit-event="addSheet.editEvent || null" :edit-task-of="addSheet.editTaskOf || null" :preset-time="addSheet.time || ''" :preset-who="addSheet.who || ''"
+      v-if="addSheet" :date="_txt(addSheet.date) || date || today" :start-kind="_txt(addSheet.startKind)" :template="_opt(addSheet.template)"
+      :checklist="_opt(addSheet.checklist)" :draft="_opt(addSheet.draft)" :edit-of="_opt(addSheet.editOf)" :edit-event="_opt(addSheet.editEvent)" :edit-task-of="_opt(addSheet.editTaskOf)" :preset-time="_txt(addSheet.time)" :preset-who="_txt(addSheet.who)"
       @close="addSheet = null" @added="onAdded" @templates="toTemplates"
     />
     <ChecklistTemplatesPage v-if="ctOpen" @close="fromTemplates()" @use-checklist="t => fromTemplates({ checklist: t })" @use-template="t => fromTemplates({ template: t })" />
