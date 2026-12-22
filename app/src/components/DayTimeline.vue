@@ -1,4 +1,4 @@
-<script setup>
+<script setup lang="ts">
 /**
  * 押した日のマスが広がって、その日の中身をタイムラインで見せる（User決定 2026-10-26・モック キャンバス「日誌カレンダー」①）。
  * 上: 日付・曜日・ひとこと・済みのリング・前後の日。時刻のないものは「終日」、ほかは縦の線に時刻の順。今日は「いま」の線
@@ -12,17 +12,26 @@ import LineIcon from './LineIcon.vue'
 import { computed, ref, onMounted, onUnmounted } from 'vue'
 import { fmtDuration } from '../services/journalRecords.js'
 import { useVerticalSwipe } from '../composables/useSwipe.js'
+import type { TlRow, buildDayTimeline } from '../services/dayTimeline.js'
 
-const props = defineProps({
-  date: { type: String, required: true },
-  today: { type: String, required: true },
-  origin: { type: Object, default: null },   // 以前は広がり始めるマス（拡大はやめた・2026-11-05）。親が渡すので受けるだけ
-  timeline: { type: Object, required: true },
-  canAdd: { type: Boolean, default: false },
-  closed: { type: Boolean, default: false },
-  active: { type: Boolean, default: true },   // 一覧が見えているか（カレンダーと横につながっていて、隠れていても置いてある）
-})
-const emit = defineEmits(['close', 'step', 'add', 'open', 'check', 'add-at', 'move', 'place'])
+/** たたんだ棚卸の区間の「進み方」の1行（中身の行の代わりに出す） */
+type FoldRow = { key: string, time: string, fold: string, open: boolean, band: string, title: string }
+  & { [K in Exclude<keyof TlRow, 'key' | 'time' | 'band' | 'title'>]?: undefined }
+type Row = (TlRow & { fold?: undefined, open?: undefined }) | FoldRow
+
+const props = withDefaults(defineProps<{
+  date: string
+  today: string
+  origin?: object | null   // 以前は広がり始めるマス（拡大はやめた・2026-11-05）。親が渡すので受けるだけ
+  timeline: ReturnType<typeof buildDayTimeline>
+  canAdd?: boolean
+  closed?: boolean
+  active?: boolean   // 一覧が見えているか（カレンダーと横につながっていて、隠れていても置いてある）
+}>(), { origin: null, canAdd: false, closed: false, active: true })
+const emit = defineEmits<{
+  close: [], step: [n: number], add: [], open: [x: TlRow], check: [x: TlRow],
+  'add-at': [p: { row: string, start: string }], move: [t: unknown, p: { start: string, end: string | null, row: string }], place: [x: TlRow, p: { row: string, start: string }]
+}>()
 // 見せ方は一覧だけ（予定ボードはやめた・User 2026-11-30）
 const WEEK = ['日', '月', '火', '水', '木', '金', '土']
 const d = computed(() => new Date(props.date + 'T00:00:00'))
@@ -39,7 +48,7 @@ const sub = computed(() => {
 const pct = computed(() => (tl.value.count ? Math.round(tl.value.done / tl.value.count * 100) : 0))
 const ringColor = computed(() => (tl.value.done === tl.value.count ? '#22a55a' : future.value ? '#9fb3ba' : '#e89b0c'))
 const nowHm = ref('')
-let timer = null
+let timer: ReturnType<typeof setInterval> | undefined
 const _tick = () => { const n = new Date(); nowHm.value = `${String(n.getHours()).padStart(2, '0')}:${String(n.getMinutes()).padStart(2, '0')}` }
 onMounted(() => { _tick(); timer = setInterval(_tick, 60000) })
 onUnmounted(() => clearInterval(timer))
@@ -47,41 +56,44 @@ onUnmounted(() => clearInterval(timer))
 // 棚卸の区間には、時間の長さに関係なく「進み方」の1行を開始の下に出す（短い棚卸でも見られるように・User決定 2026-11-02）。
 // 中身は中断・再開と、人ごとの入力。中断が多い（4回を超える）か2人以上で数えた棚卸は、はじめは閉じておく
 const FOLD_OVER = 4
-const toggled = ref(new Set())   // はじめの開き方から押して変えた区間
-function toggleSpan(k) { const n = new Set(toggled.value); n.has(k) ? n.delete(k) : n.add(k); toggled.value = n }
+const toggled = ref(new Set<string>())   // はじめの開き方から押して変えた区間
+function toggleSpan(k: string) { const n = new Set(toggled.value); n.has(k) ? n.delete(k) : n.add(k); toggled.value = n }
 const rows = computed(() => {
   const ends = new Map(tl.value.timed.filter(x => x.ev === 'end').map(x => [x.span, x]))
-  const opened = k => {
+  const opened = (k: string) => {
     const e = ends.get(k)
     const startOpen = (e?.pauseCount || 0) <= FOLD_OVER && (e?.crewCount || 0) < 2
     return startOpen !== toggled.value.has(k)
   }
-  const out = []
+  const out: Row[] = []
   for (const x of tl.value.timed) {
     const e = x.span ? ends.get(x.span) : null
     const hasMore = e && ((e.pauseCount || 0) > 0 || (e.crewCount || 0) > 0)
-    if (hasMore && !opened(x.span) && (x.ev === 'pause' || x.ev === 'resume' || x.ev === 'join')) continue
+    if (hasMore && x.span && !opened(x.span) && (x.ev === 'pause' || x.ev === 'resume' || x.ev === 'join')) continue
     out.push(x)
-    if (x.ev === 'start' && hasMore) {
+    if (x.ev === 'start' && e && x.span && hasMore) {
       const n = e.pauseCount || 0
-      const title = ['進み方', e.crewCount > 1 ? `${e.crewCount}人` : '', n ? `中断 ${n}回（${fmtDuration(e.pauseMs ?? 0)}）` : '中断なし'].filter(Boolean).join(' ・ ')
+      const title = ['進み方', (e.crewCount ?? 0) > 1 ? `${e.crewCount}人` : '', n ? `中断 ${n}回（${fmtDuration(e.pauseMs ?? 0)}）` : '中断なし'].filter(Boolean).join(' ・ ')
       out.push({ key: `${x.span}-fold`, time: x.time, fold: x.span, open: opened(x.span), band: 'solid', title })
     }
   }
   return out
 })
 const nowAfter = computed(() => (isToday.value ? rows.value.reduce((n, x, i) => (x.time <= nowHm.value ? i : n), -1) : -2))
-const DOT = { done: '✓', missed: '!', todo: '', live: '', plan: '', info: '' }
-const canCheck = x => (x.ref.type === 'task' || x.ref.type === 'list') && x.state !== 'plan'
+const DOT: Record<string, string> = { done: '✓', missed: '!', todo: '', live: '', plan: '', info: '' }
+const canCheck = (x: Row) => (x.ref?.type === 'task' || x.ref?.type === 'list') && x.state !== 'plan'
+// 押せる丸・行は中身の行だけ（たたんだ行には出さない）
+function onCheck(x: Row) { if (x.ref) emit('check', x) }
+function onOpen(x: Row) { if (x.ref) emit('open', x) }
 // 戻るでカレンダーへ。隠れているとき（カレンダーを見ているとき）は何もしない
 // その日の画面は1つの層（戻る＝カレンダーへ・再読み込みでその日を開き直す・D-070）
 useLayerWhile(() => props.active, () => emit('close'), { key: () => `day:${props.date}` })
 // 前後の日も上下に払って送る（カレンダーの月と同じ・D-066）。中がスクロールする日は、端まで来てから払ったときだけ
-const bodyEl = ref(null)
+const bodyEl = ref<HTMLElement | null>(null)
 let _atTop = true, _atBottom = true
 const _vs = useVerticalSwipe({ onUp: () => { if (_atBottom) emit('step', 1) }, onDown: () => { if (_atTop) emit('step', -1) }, threshold: 60 })
 const daySwipe = {
-  onTouchStart(e) {
+  onTouchStart(e: TouchEvent) {
     const b = bodyEl.value
     _atTop = !b || b.scrollTop <= 1
     _atBottom = !b || b.scrollTop + b.clientHeight >= b.scrollHeight - 2
@@ -112,10 +124,10 @@ const daySwipe = {
         <span class="dt-lab">終日</span>
         <template v-for="x in tl.allDay" :key="x.key">
         <!-- イベントは細い線で: [名前]──────（User 2026-11-11） -->
-        <button v-if="x.event" type="button" class="dt-evt" @click="emit('open', x)"><span>{{ x.title }}</span><i aria-hidden="true"></i><small v-if="x.note">{{ x.note }}</small></button>
+        <button v-if="x.event" type="button" class="dt-evt" @click="onOpen(x)"><span>{{ x.title }}</span><i aria-hidden="true"></i><small v-if="x.note">{{ x.note }}</small></button>
         <div v-else :class="['dt-ad', x.state, x.ref.type]">
-          <button type="button" class="dt-dot" :class="x.state" :disabled="!canCheck(x)" :aria-label="`${x.title}${x.state === 'done' ? ' 済み' : ''}`" @click="emit('check', x)">{{ DOT[x.state] }}</button>
-          <button type="button" class="dt-ct" @click="emit('open', x)">
+          <button type="button" class="dt-dot" :class="x.state" :disabled="!canCheck(x)" :aria-label="`${x.title}${x.state === 'done' ? ' 済み' : ''}`" @click="onCheck(x)">{{ DOT[x.state ?? ''] }}</button>
+          <button type="button" class="dt-ct" @click="onOpen(x)">
             <b>{{ x.title }}</b><small v-if="x.sub">{{ x.sub }}</small><small v-if="x.note" class="dt-note"><LineIcon name="note" /> {{ x.note }}</small>
           </button>
           <span :class="['dt-k', x.kind]">{{ x.kind }}</span>
@@ -127,16 +139,16 @@ const daySwipe = {
       <div v-if="isToday && nowAfter === -1 && rows.length" class="dt-now first"><span>{{ nowHm.replace(/^0/, '') }}</span><i></i><em></em></div>
       <template v-for="(x, i) in rows" :key="x.key">
         <div :class="['dt-row', { ev: x.ev || x.fold }]" :style="{ animationDelay: `${0.1 + i * 0.03}s` }">
-          <span class="dt-tm">{{ i > 0 && rows[i - 1].time === x.time ? '' : x.time.replace(/^0/, '') }}</span>
+          <span class="dt-tm">{{ i > 0 && rows[i - 1]?.time === x.time ? '' : x.time.replace(/^0/, '') }}</span>
           <span :class="['dt-band', x.band]" aria-hidden="true"></span>
           <div class="dt-rail">
             <span v-if="x.ev || x.fold || x.event" :class="['dt-evdot', x.ev, { evt: x.event }]"></span>
-            <button v-else type="button" class="dt-dot" :class="x.state" :disabled="!canCheck(x)" :aria-label="`${x.title}${x.state === 'done' ? ' 済み' : ''}`" @click="emit('check', x)">{{ DOT[x.state] }}</button>
+            <button v-else type="button" class="dt-dot" :class="x.state" :disabled="!canCheck(x)" :aria-label="`${x.title}${x.state === 'done' ? ' 済み' : ''}`" @click="onCheck(x)">{{ DOT[x.state ?? ''] }}</button>
           </div>
           <button v-if="x.fold" type="button" class="dt-fold" :aria-expanded="x.open" @click="toggleSpan(x.fold)">{{ x.title }} {{ x.open ? '▲' : '▼' }}</button>
-          <button v-else-if="x.event" type="button" class="dt-evt" @click="emit('open', x)"><span>{{ x.title }}</span><i aria-hidden="true"></i><small>{{ x.sub }}</small></button>
-          <button v-else-if="x.ev" type="button" :class="['dt-ev', x.ev]" @click="emit('open', x)"><b>{{ x.title }}</b><small v-if="x.sub">{{ x.sub }}</small></button>
-          <button v-else type="button" :class="['dt-card', x.state]" @click="emit('open', x)">
+          <button v-else-if="x.event" type="button" class="dt-evt" @click="onOpen(x)"><span>{{ x.title }}</span><i aria-hidden="true"></i><small>{{ x.sub }}</small></button>
+          <button v-else-if="x.ev" type="button" :class="['dt-ev', x.ev]" @click="onOpen(x)"><b>{{ x.title }}</b><small v-if="x.sub">{{ x.sub }}</small></button>
+          <button v-else type="button" :class="['dt-card', x.state]" @click="onOpen(x)">
             <span class="dt-l1"><span :class="['dt-k', x.kind]">{{ x.kind }}</span><b>{{ x.title }}</b></span>
             <small v-if="x.sub">{{ x.sub }}</small>
             <small v-if="x.note" class="dt-note"><LineIcon name="note" /> {{ x.note }}</small>
