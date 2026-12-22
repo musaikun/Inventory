@@ -1,27 +1,45 @@
-<script setup>
+<script setup lang="ts">
 // 棚卸の画面の注意書き: 同時入力の競合の解決・品目の追加の申請と承認待ち・あとで数える・複数人が入力した品目（App.vue から移した・TS-001 段階A）
 import { computed } from 'vue'
 import LineIcon from './LineIcon.vue'
 import { useSync, pendingItemRequests } from '../composables/useSync.js'
 import { useInventory } from '../composables/useInventory.js'
 import { conflictQueue, pendingGuestRequest } from '../composables/sessionScreenState.js'
+import { isRecord } from '../composables/configShape.js'
+import type { ItemAddRequest } from '../composables/sessionScreenContext.js'
+import type { ItemAddRequest as ReceivedItemAddRequest } from '../composables/syncHooks.js'
 
-defineProps({ inputLocked: { type: Boolean, default: false } })
-const approvedAddItem = defineModel('approvedAddItem', { type: String, default: null })
+withDefaults(defineProps<{ inputLocked?: boolean }>(), { inputLocked: false })
+const approvedAddItem = defineModel<string | null>('approvedAddItem', { default: null })
 // 開閉は App が持つ（戻るの層を App の並びで積むため）
-const recountOpen = defineModel('recountOpen', { type: Boolean, default: false })
-const conflictOpen = defineModel('conflictOpen', { type: Boolean, default: false })
-const emit = defineEmits(['resolve-conflict', 'approve', 'reject', 'approved-qty', 'tap', 'toggle-recount'])
+const recountOpen = defineModel<boolean>('recountOpen', { default: false })
+const conflictOpen = defineModel<boolean>('conflictOpen', { default: false })
+const emit = defineEmits<{
+  'resolve-conflict': [c: Record<string, unknown>, how: string], approve: [req: ItemAddRequest], reject: [req: ItemAddRequest],
+  'approved-qty': [], tap: [item: string], 'toggle-recount': [item: string, on: boolean],
+}>()
 
 const { isActive: syncActive, isHost: syncIsHost, auditLog } = useSync()
 const { inventory, recountFlags } = useInventory()
 
-const onResolveConflict = (c, how) => emit('resolve-conflict', c, how)
-const approveItemAdd = (req) => emit('approve', req)
-const rejectItemAdd = (req) => emit('reject', req)
+const onResolveConflict = (c: Record<string, unknown>, how: string) => emit('resolve-conflict', c, how)
+// 申請はルームから届いた値。申請の ID と名前が文字のものだけを承認・拒否へ渡す
+function _req(r: ReceivedItemAddRequest): ItemAddRequest | null {
+  if (typeof r.requestId !== 'string' || typeof r.name !== 'string') return null
+  return { ...r, requestId: r.requestId, name: r.name, unit: typeof r.unit === 'string' ? r.unit : null, code: typeof r.code === 'string' ? r.code : null }
+}
+const approveItemAdd = (r: ReceivedItemAddRequest) => { const req = _req(r); if (req) emit('approve', req) }
+const rejectItemAdd = (r: ReceivedItemAddRequest) => { const req = _req(r); if (req) emit('reject', req) }
 const onApprovedAddQty = () => emit('approved-qty')
-const onTableTap = (item) => emit('tap', item)
-const onToggleRecountFlag = (item, on) => emit('toggle-recount', item, on)
+const onTableTap = (item: string) => emit('tap', item)
+const onToggleRecountFlag = (item: string, on: boolean) => emit('toggle-recount', item, on)
+
+// ── 同時入力の競合（ルームから届いた値なので、記録の形のものだけ出す）──
+const conflicts = computed(() => conflictQueue.value.filter(isRecord).map(c => {
+  const local = isRecord(c.local) ? c.local : {}
+  return { raw: c, ingredient: String(c.ingredient), localQty: local.qty, localUnit: local.unit, remoteBy: c.remoteBy, remoteQty: c.remoteQty, remoteUnit: c.remoteUnit,
+    sum: Math.round((Number(local.qty) + Number(c.remoteQty)) * 10000) / 10000 }
+}))
 
 // ── あとで数える ──
 const recountItems = computed(() => Object.keys(recountFlags))
@@ -29,7 +47,7 @@ const recountItems = computed(() => Object.keys(recountFlags))
 // ── 複数人編集品目（同期中のみ）──
 const conflictItems = computed(() => {
   if (!syncActive.value || auditLog.length === 0) return []
-  const byIngredient = new Map()
+  const byIngredient = new Map<unknown, { entries: Record<string, unknown>[], editors: Set<unknown> }>()
   for (const entry of auditLog) {
     // フラグ操作は数量編集ではないため複数人編集判定から除外
     if (entry.action === 'flag_recount' || entry.action === 'unflag_recount') continue
@@ -37,13 +55,14 @@ const conflictItems = computed(() => {
       byIngredient.set(entry.ingredient, { entries: [], editors: new Set() })
     }
     const g = byIngredient.get(entry.ingredient)
+    if (!g) continue
     g.entries.push(entry)
     if (entry.enteredBy) g.editors.add(entry.enteredBy)
   }
-  const result = []
+  const result: { ingredient: string, editors: unknown[], recentQty: unknown, recentUnit: unknown }[] = []
   for (const [ingredient, { entries, editors }] of byIngredient) {
     if (editors.size >= 2) {
-      result.push({ ingredient, editors: [...editors], recentQty: entries[entries.length - 1]?.totalQty, recentUnit: entries[entries.length - 1]?.unit })
+      result.push({ ingredient: String(ingredient), editors: [...editors], recentQty: entries[entries.length - 1]?.totalQty, recentUnit: entries[entries.length - 1]?.unit })
     }
   }
   return result
@@ -53,21 +72,21 @@ const conflictItems = computed(() => {
 <template>
   <!-- 同時入力 競合解決バナー（入力欄直下） -->
   <div v-if="conflictQueue.length > 0" class="conflict-resolve-wrap">
-    <div v-for="c in conflictQueue" :key="c.ingredient" class="conflict-resolve-card">
+    <div v-for="c in conflicts" :key="c.ingredient" class="conflict-resolve-card">
       <div class="conflict-resolve-title"><LineIcon name="zap" /> 「{{ c.ingredient }}」の同時入力</div>
       <div class="conflict-resolve-vals">
-        <span class="crv-mine">あなた: {{ c.local.qty }}{{ c.local.unit }}</span>
+        <span class="crv-mine">あなた: {{ c.localQty }}{{ c.localUnit }}</span>
         <span class="crv-sep">｜</span>
         <span class="crv-theirs">{{ c.remoteBy }}: {{ c.remoteQty }}{{ c.remoteUnit }}</span>
       </div>
       <div class="conflict-resolve-actions">
-        <button class="crv-btn crv-sum"    @click="onResolveConflict(c, 'sum')">
-          合計 {{ Math.round((c.local.qty + c.remoteQty) * 10000) / 10000 }}{{ c.local.unit }}
+        <button class="crv-btn crv-sum"    @click="onResolveConflict(c.raw, 'sum')">
+          合計 {{ c.sum }}{{ c.localUnit }}
         </button>
-        <button class="crv-btn crv-mine"   @click="onResolveConflict(c, 'mine')">
-          自分 ({{ c.local.qty }}{{ c.local.unit }})
+        <button class="crv-btn crv-mine"   @click="onResolveConflict(c.raw, 'mine')">
+          自分 ({{ c.localQty }}{{ c.localUnit }})
         </button>
-        <button class="crv-btn crv-theirs" @click="onResolveConflict(c, 'theirs')">
+        <button class="crv-btn crv-theirs" @click="onResolveConflict(c.raw, 'theirs')">
           相手 ({{ c.remoteQty }}{{ c.remoteUnit }})
         </button>
       </div>
@@ -76,7 +95,7 @@ const conflictItems = computed(() => {
 
   <!-- ホスト: ゲストからの品目追加申請 -->
   <div v-if="syncIsHost && pendingItemRequests.length > 0" class="item-req-wrap">
-    <div v-for="req in pendingItemRequests" :key="req.requestId" class="item-req-card">
+    <div v-for="req in pendingItemRequests" :key="String(req.requestId)" class="item-req-card">
       <div class="item-req-info">
         <span class="item-req-icon"><LineIcon name="clipboard" /></span>
         <span class="item-req-text">

@@ -4,7 +4,6 @@
   "app/src/components/HomeTop.vue",
   "app/src/components/JournalPage.vue",
   "app/src/components/SessionListPage.vue",
-  "app/src/components/SessionNotices.vue",
   "app/src/components/StaffPage.vue",
   "app/src/components/StockPage.vue",
   "shared/bugPatterns.mjs"
