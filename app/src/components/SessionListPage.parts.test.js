@@ -224,7 +224,7 @@ describe('設定の下', () => {
     expect(host.querySelector('.m-old')).toBeNull()
     expect(host.querySelector('.m-h')).toBeNull()
   })
-  it('ログイン中の人: オーナーは名前（無ければ「オーナー」）、スタッフは名前と役割と見えることの注意', async () => {
+  it('ログイン中の人: オーナーは名前（無ければ「オーナー」）、スタッフは名前と役割のみ', async () => {
     await mountPage()
     await openSettings()
     expect(host.querySelector('.m-who').textContent).toBe('ログイン中：無才（オーナー）')
@@ -233,7 +233,7 @@ describe('設定の下', () => {
     expect(host.querySelector('.m-who').textContent).toBe('ログイン中：オーナー（オーナー）')
     H.refs.currentStaff.value = { name: '佐藤', role: 'arbeit' }; await tick()
     expect(host.querySelector('.m-who').textContent).toBe('ログイン中：佐藤（アルバイト）')
-    expect(host.querySelector('.m-who-note').textContent).toBe('アプリを開いている時間は、管理者から見えます')
+    expect(host.textContent).not.toContain('アプリを開いている時間は、管理者から見えます')
   })
   it('ログアウトは確かめてから。やめれば何もしない', async () => {
     await mountPage()
