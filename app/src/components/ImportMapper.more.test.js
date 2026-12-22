@@ -40,7 +40,7 @@ const headCells = () => all('.peek.mapped .peek-head .peek-c')
 const labels = () => headCells().map(e => e.querySelector('.mc-f').textContent.trim())
 const srcNames = () => headCells().map(e => e.querySelector('.mc-src').textContent.trim())
 const tapCol = async (i) => { await fresh(); headCells()[i].click(); await settle(2) }
-const chip = (label) => all('.fbar .fchip').find(b => b.textContent.trim().replace('*', '') === label)
+const chip = (label) => all('.fbar .fchip').find(b => b.textContent.trim().replaceAll('*', '') === label)
 const closePreview = async () => { host.querySelector('.bpv')?.dispatchEvent(new Event('pointerdown')); await settle(); host.querySelector('.bpv-x')?.click(); await settle() }
 
 beforeEach(() => localStorage.clear())
