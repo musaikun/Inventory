@@ -18,7 +18,7 @@ import type { ImportRecipe, NewRecipe } from '../composables/importRecipes.js'
 import { useEscapeKey } from '../composables/useEscapeKey.js'
 
 /** 取込の項目（rowMapping の STOCKTAKE_FIELDS・DELIVERY_FIELDS の1つ） */
-interface MappingField { key: string, header: string, label: string, required?: boolean, hints?: string[] }
+interface MappingField { key: string, header: string, label: string, required?: boolean, hints?: readonly string[] }
 
 /** 列指定の結果。読み方（recipeShape）は取り込めたあと名前を付けて保存できる */
 export interface RowMappingResult {
@@ -33,7 +33,7 @@ const props = withDefaults(defineProps<{
   title?: string
   // なぜこの画面に来たのか（自動で読めなかった理由）
   message?: string
-  fields: MappingField[]
+  fields: readonly MappingField[]
   // どの取込の列指定か（'delivery' | 'stocktake'）。レシピを取り違えないために要る
   kind?: string
 }>(), {

@@ -7,7 +7,7 @@ import { useHistory } from './useHistory.js'
 import { saveMovementToD1, importPastSessionToD1, cancelPastImportOnD1 } from './useStore.js'
 import { assertSpreadsheetFile, excelToCsv, parsePdfFile } from './usePdfImporter.js'
 import { deliveryImportTemplateCSV } from '../utils/deliveryImportParser.js'
-import { parseResultSnapshots } from '../utils/resultCsvParser.js'
+import { parseResultSnapshots, type ResultRowError } from '../utils/resultCsvParser.js'
 import { STOCKTAKE_FIELDS, DELIVERY_FIELDS, buildMappedCSV } from '../utils/rowMapping.js'
 import { tokenizeCSV } from '../utils/csvParse.js'
 import { pdfPagesToTable, rowsToCsv } from '../utils/pdfGrid.js'
@@ -60,7 +60,7 @@ export interface RowMapperState {
 }
 
 /** 過去の棚卸の計画。読めなかった行も載せて確認画面へ出す */
-export type StocktakePlan = PastImportPlan & { rowErrors: unknown[] }
+export type StocktakePlan = PastImportPlan & { rowErrors: ResultRowError[] }
 
 /** DeliveryImportModal が @imported で渡すもの */
 export interface DeliveryImportedPayload {
@@ -91,7 +91,8 @@ export function useDataImport() {
 
   const importCtx = computed(() => ({
     order:      config.order || [],
-    dictionary: dictionary.value || {},
+    // 辞書は外から来た値なので、文字の対応だけ渡す
+    dictionary: Object.fromEntries(Object.entries(dictionary.value || {}).filter((e): e is [string, string] => typeof e[1] === 'string')),
     masterDict: masterDict || {},
     categories: config.categories || {},
   }))
