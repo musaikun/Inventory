@@ -4,7 +4,7 @@ import { ref, computed, watch, onUnmounted, type Ref } from 'vue'
 import { bump, draftRecords, draftLabel } from '../services/stockAdjust.js'
 import { packOf } from '../services/packUnits.js'
 import { lastDateKind } from '../services/stockDates.js'
-import { deliveryLinesFromOrder, unreflectedOrders } from './useMovements.js'
+import { deliveryLinesFromOrder, unreflectedOrders, type MovementInput } from './useMovements.js'
 import { useOrders } from './useOrders.js'
 import { deviceName, actorId } from './useDeviceId.js'
 import { shopCode } from './useStore'
@@ -15,8 +15,6 @@ import { isRecord } from './configShape'
 export interface DraftLine { qty: number; lotDate?: string; lotKind?: string; [k: string]: unknown }
 export type Draft = Record<string, DraftLine>
 export interface DraftOrder { id: string; label: string }
-interface SavedMovement { id: string }
-
 interface Options {
   config: Parameters<typeof packOf>[1] & { order: string[] }
   allItems: Ref<string[]>
@@ -26,7 +24,7 @@ interface Options {
   canMoveMode: Ref<boolean>
   canAdjust: () => boolean
   toMoveMode: () => void
-  saveMovement: (rec: Record<string, unknown>) => SavedMovement | null | undefined
+  saveMovement: (rec: MovementInput) => Record<string, unknown> | null | undefined
   voidMovement: (id: string) => unknown
   send: (rec: unknown) => void
 }
@@ -102,7 +100,12 @@ export function useStockDraft(o: Options) {
 
   // 発注から入庫（以前は入出庫の画面の「入庫へ」・D-050）: 直近30日でまだ入庫していない発注を、下書きに入れる
   const { getOrders } = useOrders()
-  const pendingOrder = computed(() => (o.canMoveMode.value && !hasDraft.value ? unreflectedOrders(getOrders(), o.moves.value, 30)[0] ?? null : null))
+  // 発注は記録のまま持ち、ID・日付・業者だけ文字のときに読む
+  const pendingOrder = computed(() => {
+    const r = o.canMoveMode.value && !hasDraft.value ? unreflectedOrders(getOrders(), o.moves.value, 30)[0] : undefined
+    const s = (v: unknown) => (typeof v === 'string' ? v : undefined)
+    return r && typeof r.id === 'string' ? { ...r, id: r.id, date: s(r.date), supplier: s(r.supplier) } : null
+  })
   function importOrder(ord: { id: string; date?: string; supplier?: string }): void {
     const lines: { item: string; qty: number }[] = deliveryLinesFromOrder(ord)
     if (!lines.length) return
@@ -126,7 +129,7 @@ export function useStockDraft(o: Options) {
     const ids: string[] = []
     for (const r of draftRecords(draft.value, { unitOf: o.unitOf, order: config.order })) {
       const rec = o.saveMovement({ type: r.type, date: draftDate.value, note: draftNote.value, orderId: r.type === 'in' ? draftOrder.value?.id ?? null : null, by: deviceName.value || '', byId: actorId(), lines: r.lines })
-      if (rec) { ids.push(rec.id); o.send(rec) }
+      if (rec) { if (typeof rec.id === 'string') ids.push(rec.id); o.send(rec) }
     }
     draft.value = {}; draftNote.value = ''; draftOrder.value = null; draftDate.value = localDateKey()
     flash.value = marks

@@ -16,7 +16,7 @@ interface Options {
   }
   detailTarget: Ref<string | null>
   locked: Ref<boolean>
-  updateConfigItem: (name: string, to: string, price: unknown, category: unknown, extra: undefined) => string | null | undefined | false
+  updateConfigItem: (name: string, to: string, price: number | null | undefined, category: string | null | undefined, unit: string | null | undefined) => string | false
   patchItem: (name: string, patch: Record<string, string>) => unknown
   say: (msg: string) => void
 }
@@ -41,7 +41,8 @@ export function useItemFieldEdit(o: Options) {
       const v: string | null = await askText({ title: '名前を直す', body: '名前を変えても、前の棚卸・入出庫・期限はこの品目の記録として続きます。', initial: name, maxLength: f.max,
         validate: (x: string) => (x !== name && config.order.includes(x) ? '同じ名前の品目があります' : '') })
       if (v == null || v === name) return
-      const to = o.updateConfigItem(name, v, config.prices?.[name] ?? null, config.categories?.[name] ?? '', undefined)
+      const p0 = config.prices?.[name], c0 = config.categories?.[name]   // 設定の値は外から来たので、数・文字にして渡す
+      const to = o.updateConfigItem(name, v, p0 == null ? null : Number(p0), typeof c0 === 'string' ? c0 : '', undefined)
       if (to) { o.detailTarget.value = to; o.say(`名前を「${to}」にしました`) }
       return
     }
