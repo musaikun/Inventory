@@ -31,6 +31,7 @@ import ModeTabs from './ModeTabs.vue'
 import { isRecord } from '../composables/configShape.js'
 import type { Task } from '../composables/useTasks.js'
 import type { Checklist } from '../composables/useChecklists.js'
+import type { SessionRow } from '../utils/sessionDay.js'
 
 type Rec = Record<string, unknown>
 // 記録の日付・時刻は外から来た値なので、文字・数のときだけ読む
@@ -38,11 +39,11 @@ const _str = (v: unknown): string => (typeof v === 'string' ? v : '')
 const _ms = (v: unknown): number => new Date(typeof v === 'string' || typeof v === 'number' ? v : NaN).getTime()
 
 const props = withDefaults(defineProps<{
-  discarded?: readonly Rec[]        // 破棄して24時間以内の棚卸・発注（親の launcher）
-  discardRemain?: (d: Rec) => string     // 残り時間の文字（例「あと18時間」）
+  discarded?: readonly SessionRow[]        // 破棄して24時間以内の棚卸・発注（親の launcher）
+  discardRemain?: (d: SessionRow) => string     // 残り時間の文字（例「あと18時間」）
   initialTab?: string             // 再読み込みで開き直したときのタブ
 }>(), { discarded: () => [], discardRemain: () => '', initialTab: '' })
-const emit = defineEmits<{ close: [], 'pick-day': [date: string], 'view-session': [s: unknown], 'open-upgrade': [], refresh: [], restore: [d: Rec] }>()
+const emit = defineEmits<{ close: [], 'pick-day': [date: string], 'view-session': [s: unknown], 'open-upgrade': [], refresh: [], restore: [d: SessionRow] }>()
 useEscapeKey(() => emit('close'), { key: () => `history:${tab.value}` })
 onMounted(() => { emit('refresh'); _loadSessions() })
 // 5つでも見切れないよう短い名前（読み上げは元の名前）。横に払っても切り替わる（D-066: 横＝切り替え）
@@ -129,8 +130,8 @@ const stockOrderDays = computed(() => {
 })
 const shownStockDays = ref(PAGE)
 const discardedRows = computed(() => props.discarded.filter(d => d?.id))
-const goneTitle = (d: Rec) => (d.type === 'order' ? '発注' : '棚卸')
-const goneSub = (d: Rec) => [d.itemCount != null ? `${d.itemCount}品目` : '', props.discardRemain(d) ? `${props.discardRemain(d)}で消えます` : ''].filter(Boolean).join(' ・ ')
+const goneTitle = (d: SessionRow) => (d.type === 'order' ? '発注' : '棚卸')
+const goneSub = (d: SessionRow) => [d.itemCount != null ? `${d.itemCount}品目` : '', props.discardRemain(d) ? `${props.discardRemain(d)}で消えます` : ''].filter(Boolean).join(' ・ ')
 
 // ── 入出庫 ──
 const { getMovements } = useMovements()
