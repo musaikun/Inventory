@@ -1,4 +1,4 @@
-<script setup>
+<script setup lang="ts">
 /**
  * ホームの品目シート（User決定 2026-10-03・モックで確認）。
  *
@@ -23,49 +23,58 @@ import { canRestoreMovement } from '../composables/useMovements.js'
 import { expiryOf, expiryLabel } from '../services/stockDates.js'
 import { itemIdOf } from '../composables/useConfig.js'
 import ChangeLog from './ChangeLog.vue'
+import type { StockDate } from '../services/stockDates.js'
+import type { DayEntry, DayTotals } from '../services/itemDayLog.js'
 
-const props = defineProps({
-  item:      { type: String, required: true },
-  unit:      { type: String, default: '' },
-  counted:   { type: Number, default: null },   // 在庫（理論在庫）
-  basis:     { type: String, default: '' },
-  lot:       { type: [Number, String], default: null },
-  price:     { type: [Number, String], default: null },
-  category:  { type: String, default: '' },
-  code:      { type: String, default: '' },
-  imageRef:  { type: String, default: '' },
-  movements: { type: Array, default: () => [] },
-  snapshots: { type: Array, default: () => [] },
-  editable:  { type: Boolean, default: true },    // 品目の情報を直せる（完了の確定待ちでは false）
-  stocktakeOpen: { type: Boolean, default: false }, // 棚卸の最中（入出庫を止める）
-  canMove: { type: Boolean, default: true },        // 入出庫の権限
-  reorder: { type: Number, default: null },         // 発注点（null は未設定）
-  canReorder: { type: Boolean, default: false },    // 発注点を直せる（発注の設定の権限）
-  origin:    { type: String, default: '' },        // 登録の由来（手入力 10/27・取り込み など）
-  dates:     { type: Array, default: () => [] },    // 残っている束（services/stockDates.js の stockDatesOf・古い順）
-  dateKind:  { type: String, default: 'buy' },      // 入庫の日付の既定（'exp' 期限 | 'buy' 買った日）
+const props = withDefaults(defineProps<{
+  item: string
+  unit?: string
+  counted?: number | null   // 在庫（理論在庫）
+  basis?: string
+  lot?: number | string | null
+  price?: number | string | null
+  category?: string
+  code?: string
+  imageRef?: string
+  movements?: readonly unknown[]
+  snapshots?: readonly unknown[]
+  editable?: boolean    // 品目の情報を直せる（完了の確定待ちでは false）
+  stocktakeOpen?: boolean // 棚卸の最中（入出庫を止める）
+  canMove?: boolean        // 入出庫の権限
+  reorder?: number | null         // 発注点（null は未設定）
+  canReorder?: boolean    // 発注点を直せる（発注の設定の権限）
+  origin?: string        // 登録の由来（手入力 10/27・取り込み など）
+  dates?: readonly StockDate[]    // 残っている束（services/stockDates.js の stockDatesOf・古い順）
+  dateKind?: string      // 入庫の日付の既定（'exp' 期限 | 'buy' 買った日）
   // 前後の品目へ（一覧の今の並び・User 2026-12-02）。左右スワイプか、上の ‹ › で
-  canPrev:   { type: Boolean, default: false },
-  canNext:   { type: Boolean, default: false },
-  position:  { type: String, default: '' },        // 例 '3 / 24'
+  canPrev?: boolean
+  canNext?: boolean
+  position?: string        // 例 '3 / 24'
+}>(), {
+  unit: '', counted: null, basis: '', lot: null, price: null, category: '', code: '', imageRef: '',
+  movements: () => [], snapshots: () => [], editable: true, stocktakeOpen: false, canMove: true, reorder: null, canReorder: false,
+  origin: '', dates: () => [], dateKind: 'buy', canPrev: false, canNext: false, position: '',
 })
 // adjust: 入れる・減らす（在庫の画面のテンキーで入れ、下の帯で記録する・D-050）
 // field: 品目の情報の1項目を押した（その場で直す・User 2026-12-05）。edit: 写真・削除などの残りの操作
-const emit = defineEmits(['reorder', 'adjust', 'void', 'restore', 'edit', 'field', 'close', 'prev', 'next'])
+const emit = defineEmits<{
+  reorder: [], adjust: [dir: 'in' | 'out'], void: [movementId: unknown], restore: [movementId: unknown],
+  edit: [], field: [k: string], close: [], prev: [], next: [],
+}>()
 useEscapeKey(() => emit('close'))
 
-const fmt = n => (Math.round(Number(n) * 1000) / 1000).toLocaleString('ja-JP')
+const fmt = (n: unknown) => (Math.round(Number(n) * 1000) / 1000).toLocaleString('ja-JP')
 
 // ── 前後の品目へ（左右スワイプ・‹ ›）──
 const slideDir = ref('')   // 'next' | 'prev'（次の品目の出し方）
-function go(dir) {
+function go(dir: 'next' | 'prev') {
   if (dir === 'next' ? !props.canNext : !props.canPrev) return
   slideDir.value = dir
-  emit(dir)
+  if (dir === 'next') emit('next'); else emit('prev')
 }
 const swipe = useHorizontalSwipe({ onLeft: () => go('next'), onRight: () => go('prev'), threshold: 60 })
 
-const _md = key => { const [, m, d] = key.split('-').map(Number); return `${m}/${d}` }
+const _md = (key: string) => { const [, m, d] = key.split('-').map(Number); return `${m}/${d}` }
 const dateRows = computed(() => props.dates.map((d, i) => {
   const e = d.kind === 'exp' ? expiryOf([d]) : null
   return {
@@ -79,10 +88,10 @@ const dateRows = computed(() => props.dates.map((d, i) => {
 
 // ── カレンダー ─────────────────────────────
 const log = computed(() => itemDayLog(props.item, props.movements, props.snapshots))
-function _monthOf(key) { const [y, m] = key.split('-').map(Number); return { y, m } }
+function _monthOf(key: string) { const [y = 0, m = 0] = key.split('-').map(Number); return { y, m } }
 const selDay = ref(localDateKey())
 const month = ref(_monthOf(selDay.value))
-function moveMonth(d) {
+function moveMonth(d: number) {
   let { y, m } = month.value
   m += d
   if (m < 1) { m = 12; y-- } else if (m > 12) { m = 1; y++ }
@@ -92,7 +101,7 @@ const cells = computed(() => {
   const { y, m } = month.value
   const first = new Date(y, m - 1, 1).getDay()
   const days = new Date(y, m, 0).getDate()
-  const out = []
+  const out: ({ blank: true, key: string } | { blank?: undefined, key: string, d: number, t: DayTotals | null })[] = []
   for (let i = 0; i < first; i++) out.push({ blank: true, key: `b${i}` })
   for (let d = 1; d <= days; d++) {
     const key = `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`
@@ -102,16 +111,16 @@ const cells = computed(() => {
 })
 const dayEntries = computed(() => log.value.entries[selDay.value] || [])
 const dayLabel = computed(() => { const [, m, d] = selDay.value.split('-').map(Number); return `${m}月${d}日` })
-const KIND = { in: '入庫', out: '出庫', st: '棚卸' }
+const KIND: Record<string, string> = { in: '入庫', out: '出庫', st: '棚卸' }
 // 取り消せるのは品目シートで登録した1品目の記録だけ（納品取込などは入出庫ページで扱う）
 const canInput = computed(() => props.editable && !props.stocktakeOpen)
-const canVoid = e => canInput.value && e.kind !== 'st' && !e.deleted && e.quick
-const canRestore = e => canInput.value && e.deleted && canRestoreMovement(e)
-function doVoid(e) {
+const canVoid = (e: DayEntry) => canInput.value && e.kind !== 'st' && !e.deleted && e.quick
+const canRestore = (e: DayEntry) => canInput.value && e.deleted && canRestoreMovement(e)
+function doVoid(e: DayEntry) {
   emit('void', e.movementId)
   note.value = `${KIND[e.kind]} ${fmt(e.qty)}${e.unit || props.unit} を取り消しました（24時間以内なら元に戻せます）`
 }
-function doRestore(e) {
+function doRestore(e: DayEntry) {
   emit('restore', e.movementId)
   note.value = `${KIND[e.kind]} ${fmt(e.qty)}${e.unit || props.unit} を元に戻しました`
 }
@@ -125,7 +134,7 @@ const infoFields = computed(() => [
   { k: 'code', label: '商品コード', value: props.code || '—' },
   { k: 'image', label: '写真', value: props.imageRef ? 'あり' : 'なし' },
 ].filter(f => !f.hide))
-function onField(k) { if (k === 'reorder') emit('reorder'); else if (k === 'image') emit('edit'); else emit('field', k) }
+function onField(k: string) { if (k === 'reorder') emit('reorder'); else if (k === 'image') emit('edit'); else emit('field', k) }
 const imgSrc = computed(() => itemImageUrl(props.imageRef, 't'))
 // 前後の品目へ移ったら、選んだ日を戻す
 watch(() => props.item, () => { note.value = ''; selDay.value = localDateKey() })
