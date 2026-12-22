@@ -1,4 +1,4 @@
-<script setup>
+<script setup lang="ts">
 /**
  * 招待から参加する画面（段 2-1・User決定 2026-10-07）。
  * 招待の URL（?join=…）を開くとここ。名前と6桁の暗証番号を入れて申請し、管理者の承認を待つ。
@@ -11,12 +11,14 @@ import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { getInvite, joinAsStaff, pendingJoin, checkPendingJoin, forgetPendingJoin, ROLE_LABELS } from '../composables/useAuth.js'
 import PasswordReveal from './PasswordReveal.vue'
 import { STORAGE_KEYS } from '../utils/storageKeys.js'
+import { isRecord } from '../composables/configShape.js'
+import { errorText } from '../utils/errorText.js'
 
-const props = defineProps({ token: { type: String, default: '' } })
-const emit = defineEmits(['done', 'cancel'])
+const props = withDefaults(defineProps<{ token?: string }>(), { token: '' })
+const emit = defineEmits<{ done: [], cancel: [] }>()
 
 const step = ref('loading')   // loading | form | waiting | approved | invalid | rejected
-const invite = ref(null)
+const invite = ref<Record<string, unknown> | null>(null)
 const name = ref('')
 const pin = ref('')
 const pin2 = ref('')
@@ -24,7 +26,7 @@ const error = ref('')
 const busy = ref(false)
 const waiting = ref(pendingJoin())
 
-let timer = null, goTimer = null
+let timer: ReturnType<typeof setInterval> | undefined, goTimer: ReturnType<typeof setTimeout> | undefined
 let _asking = false   // 聞いている途中は重ねて聞かない（承認の1回きりの返事を2本目が「もう無い」と受けないように）
 const POLL_MS = 3000
 async function poll() {
@@ -91,18 +93,19 @@ onMounted(async () => {
   if (!props.token && waiting.value) { startWaiting(); return }
   if (!props.token) { step.value = 'invalid'; return }
   try {
-    invite.value = await getInvite(props.token)
-    name.value = invite.value.name
+    const inv: unknown = await getInvite(props.token)
+    invite.value = isRecord(inv) ? inv : null
+    name.value = typeof invite.value?.name === 'string' ? invite.value.name : ''
     step.value = 'form'
   } catch (e) {
-    error.value = e.message
+    error.value = errorText(e, '')
     step.value = 'invalid'
   }
 })
 
 const minutesLeft = computed(() => {
   if (!invite.value?.expiresAt) return null
-  return Math.max(0, Math.ceil((new Date(invite.value.expiresAt).getTime() - Date.now()) / 60000))
+  return Math.max(0, Math.ceil((new Date(String(invite.value.expiresAt)).getTime() - Date.now()) / 60000))
 })
 
 async function submit() {
@@ -112,17 +115,25 @@ async function submit() {
   if (pin.value !== pin2.value) { error.value = '確認の暗証番号が合いません'; return }
   busy.value = true
   try {
-    waiting.value = await joinAsStaff(props.token, name.value.trim(), pin.value)
-    try { localStorage.setItem(STORAGE_KEYS.lastStaffCode, waiting.value.shopCode); localStorage.setItem(STORAGE_KEYS.lastStaffName, waiting.value.name) } catch (_) {}
+    const w = await joinAsStaff(props.token, name.value.trim(), pin.value)
+    waiting.value = w
+    try { localStorage.setItem(STORAGE_KEYS.lastStaffCode, String(w.shopCode)); localStorage.setItem(STORAGE_KEYS.lastStaffName, String(w.name)) } catch (_) {}
     startWaiting()
   } catch (e) {
-    error.value = e.message
+    error.value = errorText(e, '')
   } finally {
     busy.value = false
   }
 }
 function giveUp() { forgetPendingJoin(); stopWaiting(); emit('cancel') }
-const digits = v => v.replace(/\D/g, '').slice(0, 6)
+const digits = (v: string) => v.replace(/\D/g, '').slice(0, 6)
+// 打った暗証番号を数字6桁にそろえて欄へ書き戻す
+function pinInput(e: Event): string {
+  if (!(e.target instanceof HTMLInputElement)) return ''
+  const v = digits(e.target.value)
+  e.target.value = v
+  return v
+}
 </script>
 
 <template>
@@ -140,20 +151,20 @@ const digits = v => v.replace(/\D/g, '').slice(0, 6)
 
       <template v-else-if="step === 'form'">
         <div class="sj-store">
-          <b>{{ invite.storeName || invite.shopCode }}</b>
-          <span>{{ ROLE_LABELS[invite.role] }}として招待されています<template v-if="minutesLeft != null">（あと{{ minutesLeft }}分）</template></span>
+          <b>{{ invite?.storeName || invite?.shopCode }}</b>
+          <span>{{ ROLE_LABELS[String(invite?.role)] }}として招待されています<template v-if="minutesLeft != null">（あと{{ minutesLeft }}分）</template></span>
         </div>
         <label class="sj-label" for="sj-name">名前（店で呼ばれている名前）</label>
         <input id="sj-name" v-model="name" class="sj-input" maxlength="30" autocomplete="username" />
         <label class="sj-label" for="sj-pin">暗証番号（6桁の数字）</label>
         <PasswordReveal v-slot="{ type }">
           <input id="sj-pin" :value="pin" class="sj-input" :type="type" inputmode="numeric" maxlength="6" placeholder="●●●●●●"
-            autocomplete="new-password" @input="pin = digits($event.target.value); $event.target.value = pin" />
+            autocomplete="new-password" @input="pin = pinInput($event)" />
         </PasswordReveal>
         <label class="sj-label" for="sj-pin2">暗証番号（確認）</label>
         <PasswordReveal v-slot="{ type }">
           <input id="sj-pin2" :value="pin2" class="sj-input" :type="type" inputmode="numeric" maxlength="6" placeholder="●●●●●●"
-            autocomplete="new-password" @input="pin2 = digits($event.target.value); $event.target.value = pin2" @keydown.enter="submit" />
+            autocomplete="new-password" @input="pin2 = pinInput($event)" @keydown.enter="submit" />
         </PasswordReveal>
         <p class="sj-hint">123456 や 000000 のような番号は使えません。次からは「店舗コード・名前・暗証番号」でログインします。</p>
         <p class="sj-hint">記録には名前が残り、アプリを開いていた時間は管理者から見えます（<a href="./privacy.html" target="_blank" rel="noopener">プライバシーポリシー</a>）。</p>
