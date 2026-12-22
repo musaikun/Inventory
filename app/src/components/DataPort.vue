@@ -1,4 +1,4 @@
-<script setup>
+<script setup lang="ts">
 /**
  * 取り込む・書き出す（User決定 2026-10-14: 管理からホームへ移した）。
  * 入口は1つずつにして、押してから種類を選ぶ（品目リスト／過去の納品／過去の棚卸）。書き出しは ExportSheet.vue。
@@ -19,7 +19,7 @@ import ExportSheet from './ExportSheet.vue'
 import ReportsPage from './ReportsPage.vue'
 import PdfGridSetup from './PdfGridSetup.vue'
 
-function _mayPick(kind) {
+function _mayPick(_kind: string) {
   const perm = 'item.admin'   // 取り込み・書き出しは「データの更新」（User決定 2026-10-15）
   if (can(perm)) return true
   notify(denyMessage(perm))
@@ -39,27 +39,29 @@ const {
   confirmStocktakeImport, undoStocktakeImport,
 } = useDataImport()
 
-const deliveryFileInput  = ref(null)
-const stocktakeFileInput = ref(null)
+const deliveryFileInput  = ref<HTMLInputElement | null>(null)
+const stocktakeFileInput = ref<HTMLInputElement | null>(null)
 function pickDelivery()  { deliveryFileInput.value?.click() }
 function pickStocktake() { stocktakeFileInput.value?.click() }
-function onDeliveryFile(e)  { const f = e.target.files?.[0]; e.target.value = ''; openDeliveryFromFile(f) }
-function onStocktakeFile(e) { const f = e.target.files?.[0]; e.target.value = ''; openStocktakeFromFile(f) }
+// 選んだファイルを取り出して、欄は空に戻す（同じファイルを続けて選べるように）
+function _picked(e: Event) { const el = e.target instanceof HTMLInputElement ? e.target : null; const f = el?.files?.[0]; if (el) el.value = ''; return f }
+function onDeliveryFile(e: Event)  { openDeliveryFromFile(_picked(e)) }
+function onStocktakeFile(e: Event) { openStocktakeFromFile(_picked(e)) }
 
 // ── 各セクションのヘルプ（「?」で開閉） ─────────────────────────
-const HELP = {
+const HELP: Record<string, string> = {
   import: 'CSV・Excel・PDFファイルから品目を一括登録・更新します。品目名が一致するものは上書き、無いものは追加され、ファイルに載っていない品目はそのまま残ります。取り込む前に追加・更新・除外の件数と差分を確認できます。ファイルの内容だけにする「全入れ替え」も確認画面から選べます。',
   delivery: '過去の納品履歴（CSV・Excel）を入庫として一括取り込みます。「種別」列に出庫（出荷・廃棄・ロス・返品）とある行は出庫として記録します。取込前に品目への対応づけ・重複チェックを確認できます。同じファイルを二度入れても二重になりません。取り込んだ日は履歴カレンダーに星が出ます。',
   stocktake: '過去の棚卸結果（日付つきCSV）を実行済みの棚卸として取り込みます。納品と両方を入れると、消費量・適正在庫・発注の理論値が過去に遡って算出されます。',
 }
 const activeHelp = ref('')
-function toggleHelp(k) { activeHelp.value = activeHelp.value === k ? '' : k }
+function toggleHelp(k: string) { activeHelp.value = activeHelp.value === k ? '' : k }
 
 // ── 取り込む / 書き出す（押してから種類を選ぶ）──────────────
 // 入口を1つずつにしたので、種類の選択はここで受ける。
 // 入口に「何を覚えているか」を出す。名前が読めないと、どのファイルを入れる場所なのか
 // 分からず、結局はじめての入口へ戻ってしまう
-const _recipeNames = (kind) => {
+const _recipeNames = (kind: string) => {
   const names = (recipes.value ?? []).filter(r => (r.for ?? 'items') === kind).map(r => r.name)
   if (!names.length) return ''
   return names.length <= 2 ? names.join('・') : `${names.slice(0, 2).join('・')} ほか${names.length - 2}件`
@@ -68,20 +70,26 @@ const deliveryRecipes  = computed(() => _recipeNames('delivery'))
 const stocktakeRecipes = computed(() => _recipeNames('stocktake'))
 
 const picker = ref('')   // '' | 'import' | 'export'（帳票）| 'data'（データの書き出し）
-function openPicker(kind) {
+function openPicker(kind: string) {
   // 取り込みは品目の管理（管理者）。書き出しは見るだけなので金額が見られる人なら可（段 2-3）
   if (!_mayPick(kind)) return
   activeHelp.value = ''; picker.value = kind
 }
 function closePicker()    { picker.value = ''; activeHelp.value = '' }
 // 選んだらシートは閉じる。取込はこの後それぞれの確認画面が開く
-function runPick(fn) { closePicker(); fn() }
+function runPick(fn: () => void) { closePicker(); fn() }
 // 戻るは、この画面を閉じる前にシートを閉じる（独自実装せず既存の段に乗せる）
 useLayerWhile(() => picker.value, () => closePicker(), { key: () => `port:${picker.value === 'data' ? 'export' : picker.value}` })
 useLayerWhile(() => picker.value === 'data', () => { picker.value = 'export' }, { key: 'port-data' })
 onUnmounted(registerRestorer('port', k => { if (k === 'import' || k === 'export') openPicker(k) }))
 onUnmounted(registerRestorer('port-data', () => { if (picker.value === 'export') picker.value = 'data' }))
 
+// 確認画面は計画があるときだけ開く。計画が無いときの空の結果（取り込みの ID が無い）は、取り込めなかったとして返す
+async function confirmStocktake(dates?: string[]) {
+  const r = await confirmStocktakeImport(dates)
+  if (!('importBatchId' in r)) throw new Error('取り込む内容がありません')
+  return r
+}
 defineExpose({ open: openPicker })
 </script>
 
@@ -159,7 +167,7 @@ defineExpose({ open: openPicker })
       v-if="showStocktakeModal && stocktakePlan"
       :plan="stocktakePlan"
       :filename="stocktakeFilename"
-      :confirm-import="confirmStocktakeImport"
+      :confirm-import="confirmStocktake"
       :undo-import="undoStocktakeImport"
       @resolve="({ date, resolution }) => setStocktakeResolution(date, resolution)"
       @close="closeStocktake"
