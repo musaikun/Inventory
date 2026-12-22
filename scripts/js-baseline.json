@@ -2,6 +2,5 @@
   "app/src/components/DataPort.vue",
   "app/src/components/JournalPage.vue",
   "app/src/components/SessionListPage.vue",
-  "app/src/components/StockPage.vue",
   "shared/bugPatterns.mjs"
 ]

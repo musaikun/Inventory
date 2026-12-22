@@ -1,4 +1,4 @@
-<script setup>
+<script setup lang="ts">
 /**
  * 品目・在庫（ホームの主役の1枚）。
  *
@@ -45,13 +45,14 @@ import { useStockFilter } from '../composables/useStockFilter'
 import { useReorderMode } from '../composables/useReorderMode'
 import { useItemFieldEdit } from '../composables/useItemFieldEdit'
 import { useDuplicateMerge } from '../composables/useDuplicateMerge'
+import { isRecord } from '../composables/configShape.js'
 
 // embedded: ホーム（SessionListPage）の中に置くとき。見出しと戻るを出さず、上の段は #top スロットで差し込む
-const props = defineProps({
-  embedded: { type: Boolean, default: false },
-  stocktakeOpen: { type: Boolean, default: false },   // 棚卸の最中（中断中を含む）。品目シートの入出庫を止める
-})
-const emit = defineEmits(['back', 'openMaster', 'startSession'])
+const props = withDefaults(defineProps<{
+  embedded?: boolean
+  stocktakeOpen?: boolean   // 棚卸の最中（中断中を含む）。品目シートの入出庫を止める
+}>(), { embedded: false, stocktakeOpen: false })
+const emit = defineEmits<{ back: [], openMaster: [], startSession: [] }>()
 
 const { config, unhideItem, undoMerge, setItemPack, setReorderPoint, patchItem, updateConfigItem } = useConfig()
 const {
@@ -60,13 +61,13 @@ const {
 const { saveMovement, getAllMovements, voidMovement, restoreMovement, markMovementSynced } = useMovements()
 // 品目シートの明細は、取り消した記録も「取り消し済み」として見せる
 const allMoves = computed(() => getAllMovements())
-async function _send(rec) {
-  if (!rec) return
+async function _send(rec: unknown) {
+  if (!isRecord(rec)) return
   if (await saveMovementToD1(rec)) markMovementSynced(rec.id)
 }
 // 取り消し・元に戻す（記録は消さずに印を付け外す。サーバーは保存と同じ経路で受け取る）
-function onVoid(id) { if (!locked.value && !props.stocktakeOpen) _send(voidMovement(id)) }
-function onRestore(id) { if (!locked.value && !props.stocktakeOpen) _send(restoreMovement(id)) }
+function onVoid(id: unknown) { if (!locked.value && !props.stocktakeOpen) _send(voidMovement(id)) }
+function onRestore(id: unknown) { if (!locked.value && !props.stocktakeOpen) _send(restoreMovement(id)) }
 
 // 完了の結果がサーバーで確定するまでは、品目・在庫の設定を変えない（User指示 2026-09-30）。
 // 完了要求と端末の品目がずれた状態で確定させない＝完了は「確定するまで何も動かさない」
@@ -83,7 +84,7 @@ const modes = computed(() => [
   ...(canReorderMode.value ? [{ k: 'reorder', label: '発注点' }] : []),
 ])
 // モードの色（入出庫は緑・発注点は橙。タブの線と文字）
-const MODE_COLOR = { stock: '', move: '#15803d', reorder: '#b45309' }
+const MODE_COLOR: Record<string, string> = { stock: '', move: '#15803d', reorder: '#b45309' }
 const _mode = ref('stock')   // 開くといつも「在庫」（記録していない入出庫があれば「入出庫」）
 const mode = computed({ get: () => (modes.value.some(m => m.k === _mode.value) ? _mode.value : 'stock'), set: v => { _mode.value = v } })
 const canAdjust = computed(() => mode.value === 'move' && canMoveMode.value && activeFilter.value !== 'check')
@@ -108,27 +109,26 @@ const {
   toMoveMode: () => { mode.value = 'move' }, saveMovement, voidMovement, send: _send,
 })
 if (hasDraft.value) _mode.value = 'move'
-const qtyOpen = ref(null)   // テンキーを開いている品目
-const qtyDir = ref('')      // 品目の情報の「入れる・減らす」から開いたときの向き
+const qtyOpen = ref<string | null>(null), qtyDir = ref('')   // テンキーを開いている品目・品目の情報の「入れる・減らす」から開いたときの向き
 // 品目の情報の「入れる・減らす」: 情報を閉じて、その向きでテンキーを開く
-function onAdjustFromSheet(dir) { const it = detailTarget.value; if (!it || !canMoveMode.value) return; detailTarget.value = null; mode.value = 'move'; qtyDir.value = dir; qtyOpen.value = it }
+function onAdjustFromSheet(dir: string) { const it = detailTarget.value; if (!it || !canMoveMode.value) return; detailTarget.value = null; mode.value = 'move'; qtyDir.value = dir; qtyOpen.value = it }
 // ケース入数をその場で一度だけ決めた（D-050）
-function onSetPack(p) { if (qtyOpen.value && can('item.edit')) setItemPack(qtyOpen.value, p) }
-function onQtyConfirm(p) { const item = qtyOpen.value; qtyOpen.value = null; qtyDir.value = ''; if (item) draft.value = setQty(draft.value, item, p.qty, p) }
+function onSetPack(p: Parameters<typeof setItemPack>[1]) { if (qtyOpen.value && can('item.edit')) setItemPack(qtyOpen.value, p) }
+function onQtyConfirm(p: { qty: unknown, lotDate?: string, lotKind?: string }) { const item = qtyOpen.value; qtyOpen.value = null; qtyDir.value = ''; if (item) draft.value = setQty(draft.value, item, p.qty, p) }
 
 // ── 重複をまとめたあと: 数秒「元に戻す」
 const { mergeMsg, onMerged, undoMergeNow } = useDuplicateMerge({
   unhideItem, undoMerge, close: () => { dupOpen.value = ''; detailTarget.value = null },
 })
-function onMergeFrom(item) { form.value = null; dupOpen.value = item }
+function onMergeFrom(item: string) { form.value = null; dupOpen.value = item }
 // 品目の詳細の前後（一覧に今見えている並び・InventoryTable が持つ）。User 2026-12-02
-const tableRef = ref(null)
+const tableRef = ref<{ getVisibleItems?: () => string[] } | null>(null)
 const _visible = () => { void config.order.length; void search.value; void filter.value; return tableRef.value?.getVisibleItems?.() ?? [] }
-function neighbor(item, d) {
+function neighbor(item: string, d: number) {
   const list = _visible(), i = list.indexOf(item)
   return i < 0 ? null : (list[i + d] ?? null)
 }
-function positionOf(item) {
+function positionOf(item: string) {
   const list = _visible(), i = list.indexOf(item)
   return i < 0 ? '' : `${i + 1} / ${list.length}`
 }
@@ -146,8 +146,8 @@ defineExpose({ reorderCount, importOrder, openAdd: () => openAdd(), showCheck: (
   hasOverlay: () => !!(detailTarget.value || qtyOpen.value || form.value || reorderOpen.value || bulkOpen.value || dupOpen.value) })
 
 // ── シート ───────────────────────────────
-const detailTarget = ref(null)   // 品目シート
-const form = ref(null)           // null | { mode: 'add' } | { mode: 'edit', item }
+const detailTarget = ref<string | null>(null)   // 品目シート
+const form = ref<{ mode: string, item?: string | null } | null>(null)
 function openAdd()  { if (!locked.value) form.value = { mode: 'add' } }
 function openEdit() {
   if (locked.value) return
@@ -155,15 +155,16 @@ function openEdit() {
   form.value = { mode: 'edit', item: detailTarget.value }
 }
 function closeForm() { form.value = null }
+const _blur = (e: Event) => { if (e.target instanceof HTMLElement) e.target.blur() }
+const _numStr = (v: unknown) => (typeof v === 'number' || typeof v === 'string' ? v : null)   // 設定の値は外から来たので、数・文字だけ渡す
 const { onField, originOf } = useItemFieldEdit({ config, detailTarget, locked, updateConfigItem, patchItem, say: msg => _flash(msg) })
-function _flash(msg) {
+function _flash(msg: string) {
   deletedMsg.value = msg
   clearTimeout(_delT); _delT = setTimeout(() => { deletedMsg.value = '' }, 2400)
 }
 // 品目を削除したら、シートも閉じて一言だけ知らせる
-const deletedMsg = ref('')
-let _delT = null
-function onItemDeleted(name) {
+const deletedMsg = ref(''); let _delT: ReturnType<typeof setTimeout> | undefined
+function onItemDeleted(name: string) {
   form.value = null; detailTarget.value = null
   deletedMsg.value = `「${name}」を削除しました`
   clearTimeout(_delT); _delT = setTimeout(() => { deletedMsg.value = '' }, 2600)
@@ -171,7 +172,7 @@ function onItemDeleted(name) {
 onUnmounted(() => clearTimeout(_delT))
 // 端末の戻る操作は、ページを閉じる前に上のシートから閉じる（既存の段に乗せる）
 useLayerWhile(() => detailTarget.value, () => { detailTarget.value = null }, { key: () => `item:${detailTarget.value}` })
-onUnmounted(registerRestorer('item', name => { if (name && allItems.value.includes(name)) detailTarget.value = name }))
+onUnmounted(registerRestorer('item', name => { if (typeof name === 'string' && name && allItems.value.includes(name)) detailTarget.value = name }))
 useLayerWhile(() => form.value, () => closeForm())
 useLayerWhile(() => dupOpen.value, () => { dupOpen.value = '' })
 useLayerWhile(() => qtyOpen.value, () => { qtyOpen.value = null })
@@ -205,7 +206,7 @@ useLayerWhile(() => bulkOpen.value, () => { bulkOpen.value = false })
 
     <div v-else class="sp-body">
       <ModeTabs v-if="modes.length > 1" v-model="mode" :class="['sp-modes', mode]" label="モード" :tabs="modes" :color="MODE_COLOR[mode]" />
-      <input v-model="search" type="text" class="sp-search" placeholder="品目名で絞り込み" enterkeyhint="search" @keydown.enter="$event.target.blur()" />
+      <input v-model="search" type="text" class="sp-search" placeholder="品目名で絞り込み" enterkeyhint="search" @keydown.enter="_blur" />
       <!-- 絞り込みとモードごとの道具を1行に（高さ固定）。モードを替えても表の位置が動かない（User 2026-12-04） -->
       <div class="sp-tools">
         <select v-model="filterSel" :class="['sp-filter', { on: !!activeFilter }]" aria-label="絞り込み">
@@ -273,14 +274,14 @@ useLayerWhile(() => bulkOpen.value, () => { bulkOpen.value = false })
               :is="canAdjust ? 'button' : 'div'" :type="canAdjust ? 'button' : undefined"
               :aria-label="canAdjust ? `${row.item}の数を入れる` : undefined"
               :class="['sp-cell', { low: needsReorder(row.item), none: stockOf(row.item) == null && !draft[row.item], [`exp-${expiryMap.get(row.item)?.level}`]: expiryMap.has(row.item),
-                         'd-in': draft[row.item]?.qty > 0, 'd-out': draft[row.item]?.qty < 0, 'f-in': flash[row.item] === 'in', 'f-out': flash[row.item] === 'out' }]"
+                         'd-in': (draft[row.item]?.qty ?? 0) > 0, 'd-out': (draft[row.item]?.qty ?? 0) < 0, 'f-in': flash[row.item] === 'in', 'f-out': flash[row.item] === 'out' }]"
               @click.stop="canAdjust ? (qtyOpen = row.item) : (detailTarget = row.item)"
             >
-              <span v-if="draft[row.item]" class="sp-cell-basis d">{{ deltaLabel(row.item, draft[row.item].qty) }}<template v-if="draft[row.item].lotKind === 'exp'"> ・ 期限 {{ draft[row.item].lotDate.slice(5).replace('-', '/') }}</template></span>
+              <span v-if="draft[row.item]" class="sp-cell-basis d">{{ deltaLabel(row.item, draft[row.item]?.qty ?? 0) }}<template v-if="draft[row.item]?.lotKind === 'exp'"> ・ 期限 {{ draft[row.item]?.lotDate?.slice(5).replace('-', '/') }}</template></span>
               <span v-else class="sp-cell-basis">{{ expiryMap.has(row.item) ? expiryText(row.item) : needsReorder(row.item) ? `要補充 ・ 発注点 ${config.reorderPoints?.[row.item]}` : (breakdown(stockOf(row.item), packOf(row.item, config)) || baseShort(row.item) || '棚卸なし') }}</span>
               <span class="sp-cell-val">
                 <template v-if="draft[row.item] && draftAfter(row.item) != null">{{ draftAfter(row.item) }}<span class="qty-unit">{{ unitOf(row.item) }}</span></template>
-                <template v-else-if="draft[row.item]">{{ fmtDelta(draft[row.item].qty) }}<span class="qty-unit">{{ unitOf(row.item) }}</span></template>
+                <template v-else-if="draft[row.item]">{{ fmtDelta(draft[row.item]?.qty ?? 0) }}<span class="qty-unit">{{ unitOf(row.item) }}</span></template>
                 <template v-else-if="stockOf(row.item) != null">{{ stockOf(row.item) }}<span class="qty-unit">{{ unitOf(row.item) }}</span></template>
                 <template v-else>—</template>
               </span>
@@ -313,13 +314,13 @@ useLayerWhile(() => bulkOpen.value, () => { bulkOpen.value = false })
     <ReorderSheet
       v-if="reorderOpen"
       :item="reorderOpen" :unit="unitOf(reorderOpen)" :stock="stockOf(reorderOpen)" :current="rpOf(reorderOpen)"
-      :choices="reorderChoices(dailyUseOf(reorderOpen), packOf(reorderOpen, config).caseSize)" :daily="dailyUseOf(reorderOpen)"
+      :choices="reorderChoices(dailyUseOf(reorderOpen) ?? 0, packOf(reorderOpen, config).caseSize)" :daily="dailyUseOf(reorderOpen)"
       :next="reorderFromSheet ? '' : (neighbor(reorderOpen, 1) ?? '')"
       @set="onReorderSet" @close="reorderOpen = null; reorderFromSheet = false"
     />
     <ReorderBulkSheet
       v-if="bulkOpen && bulkGroups.length"
-      :groups="bulkGroups" :current="config.reorderPoints ?? {}" :daily-of="dailyUseOf" :unit-of="unitOf"
+      :groups="bulkGroups" :current="Object.fromEntries(Object.entries(config.reorderPoints ?? {}).map(([k, v]) => [k, typeof v === 'number' ? v : null]))" :daily-of="dailyUseOf" :unit-of="unitOf"
       @apply="onBulkApply" @close="bulkOpen = false"
     />
     <StockQtySheet
@@ -336,11 +337,11 @@ useLayerWhile(() => bulkOpen.value, () => { bulkOpen.value = false })
       :unit="unitOf(detailTarget)"
       :counted="stockOf(detailTarget)"
       :basis="basisLabel(detailTarget)"
-      :lot="config.lotSizes?.[detailTarget] ?? null"
-      :price="config.prices?.[detailTarget] ?? null"
-      :category="config.categories?.[detailTarget] ?? ''"
-      :code="config.codes?.[detailTarget] ?? ''"
-      :image-ref="config.images?.[detailTarget] ?? ''"
+      :lot="_numStr(config.lotSizes?.[detailTarget])"
+      :price="_numStr(config.prices?.[detailTarget])"
+      :category="String(config.categories?.[detailTarget] ?? '')"
+      :code="String(config.codes?.[detailTarget] ?? '')"
+      :image-ref="String(config.images?.[detailTarget] ?? '')"
       :movements="allMoves"
       :snapshots="_snaps"
       :editable="!locked"
