@@ -1,4 +1,4 @@
-<script setup>
+<script setup lang="ts">
 /**
  * トップ（ホーム）。アプリを開いて最初の画面（User決定 2026-10-07・モック docs/mocks/home-top.html）。
  * - 上部: アイコンと同じ「暗い地に光る輪」に、日付・天気（あいさつはやめて帯を低くした・User決定 2026-10-30）
@@ -22,7 +22,7 @@ import AppWordmark from './AppWordmark.vue'
 import { tasksOn, eventsOn, overdueTasks, carriedTasks, isMarkedByMe, pullTasks, progressTasks, isNewTask } from '../composables/useTasks.js'
 import { checklistsForDay, pullChecklists, checklists, checklistRuns } from '../composables/useChecklists.js'
 import { routineCells, repeatLabel } from '../services/checklistSchedule.js'
-import { homeStatus } from '../services/homeStatus.js'
+import { homeStatus, type HomeRow, type HomeEvent, type HomeRef } from '../services/homeStatus.js'
 import { storeName, isAuthenticated, isAdmin, can, canSeeReport, loadStaffNames } from '../composables/useAuth.js'
 import { aliveTasks, isAutoTask } from '../composables/useTasks.js'
 import { useHistory } from '../composables/useHistory.js'
@@ -39,21 +39,22 @@ import { useRouteMigrate, migrateAsked } from '../composables/useRouteMigrate'
 import { useHomePages } from '../composables/useHomePages'
 import { useQuickCheck } from '../composables/useQuickCheck'
 
-const props = defineProps({
-  activeSession:      { type: Object, default: null },
-  activeOrderSession: { type: Object, default: null },
-  orderDeadline:      { type: String, default: '' },   // 今日が発注日なら締切（'' は発注日でない）
-  isOrderDay:         { type: Boolean, default: false },
-  reorderCount:       { type: Number, default: 0 },
-  startingKind:       { type: String, default: null },
-  live:               { type: Object, default: null },   // 棚卸のルームの状態（このセッションのときだけ）。人がいれば「進行中」
-  liveOrder:          { type: Object, default: null },
+type Rec = Record<string, unknown>
+const props = withDefaults(defineProps<{
+  activeSession?: Rec | null
+  activeOrderSession?: Rec | null
+  orderDeadline?: string   // 今日が発注日なら締切（'' は発注日でない）
+  isOrderDay?: boolean
+  reorderCount?: number
+  startingKind?: string | null
+  live?: Rec | null   // 棚卸のルームの状態（このセッションのときだけ）。人がいれば「進行中」
+  liveOrder?: Rec | null
   // 品目がまだ1つも無い店（登録した直後）。最初の一歩をホームに出す（User 2026-11-13）
-  firstRun:           { type: Boolean, default: false },
+  firstRun?: boolean
   // 業務・在庫などがホームの上に重なっているとき（背景の動きを止める）
-  covered:            { type: Boolean, default: false },
-})
-const emit = defineEmits(['go', 'stock', 'order', 'resume', 'add', 'openCalendar', 'openItem', 'firstImport', 'firstCount'])
+  covered?: boolean
+}>(), { activeSession: null, activeOrderSession: null, orderDeadline: '', isOrderDay: false, reorderCount: 0, startingKind: null, live: null, liveOrder: null, firstRun: false, covered: false })
+const emit = defineEmits<{ go: [k: string], stock: [], order: [], resume: [s: Rec], add: [], openCalendar: [], openItem: [r: unknown], firstImport: [], firstCount: [] }>()
 
 // 一覧を取り込めたら、はじめにやること等を自動で登録（User決定 2026-11-29・useAutoTasks）。担当の名前も読む（業務を開かずに足しても担当を選べる・User 2026-12-15）
 const _tasksPulled = ref(false)
@@ -83,23 +84,25 @@ const nowHm = ref('')
 const _nowDay = ref(localDateKey())   // 日付が変わったら、開きっぱなしの判定をし直す
 const _tickNow = () => { const d = new Date(); _nowDay.value = localDateKey(d); nowHm.value = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}` }
 _tickNow()
-let _nowTimer = null
+let _nowTimer: ReturnType<typeof setInterval> | undefined
 onMounted(() => { _nowTimer = setInterval(_tickNow, 60_000) })
 onUnmounted(() => clearInterval(_nowTimer))
 
 // ── 背景（月ごとの色とモチーフ・動きを止めるとき）→ HomeBackground.vue
 
 // ── 背景はスクロールや画面の切り替えでは動かさない（操作とは関係なく、ゆっくり動くだけ・User 2026-11-28）
-const bodyEl = ref(null)
+const bodyEl = ref<HTMLElement | null>(null)
 // 本日の状況: 欄を4つに分け、1件ずつカードで全部並べる（下へスクロールして見る・「ほか n件」はやめた・User 2026-12-06）
 //   イベント／今日のやること（本日まで・定期を含む）／進行中／過ぎたタスク（期限を過ぎて済んでいないもの）
+// 定期の表の名前・項目は外から来た値（無ければ空として渡す）
+const _dayLists = () => checklistsForDay(today).map(d => ({ ...d, cl: { ...d.cl, name: d.cl.name ?? '', items: Array.isArray(d.cl.items) ? d.cl.items : undefined } }))
 const all = computed(() => homeStatus({
   today, now: nowHm.value,
   tasks: todays.value, overdue: late.value, carry: carriedTasks(today),
-  checklists: checklistsForDay(today), progress: progressTasks.value, events: eventsOn(today),
+  checklists: _dayLists(), progress: progressTasks.value, events: eventsOn(today),
   isDone: t => (t.assign === 'all' ? isMarkedByMe(t) || !!t.doneAt : !!t.doneAt),
 }, 9999, 9999))
-const _isAutoRow = r => r.ref?.type === 'task' && isAutoTask({ id: r.ref.id })
+const _isAutoRow = (r: HomeRow) => r.ref?.type === 'task' && isAutoTask({ id: r.ref.id })
 const status = computed(() => {
   const a = all.value
   // アプリが登録したやること（導線に入っていない品目・開きっぱなしなど）は、今日のやることに混ぜず「アプリから」の欄へ（User 2026-12-07）
@@ -111,31 +114,32 @@ const status = computed(() => {
 // ルーティン（毎日・毎週・毎月）の実施の表。1マス＝予定の1回分（毎日も毎月25日も同じ見え方）。ルーティンがあるときだけ出す（User 2026-12-07）
 const ROUTINE_CELLS = 14
 const routines = computed(() => checklists.value
-  .filter(cl => !cl.paused && ['daily', 'weekly', 'monthly'].includes(cl.repeat))
+  .filter(cl => !cl.paused && ['daily', 'weekly', 'monthly'].includes(String(cl.repeat)))
   .map(cl => {
     const cells = routineCells(cl, checklistRuns.value, { today, n: ROUTINE_CELLS })
     const past = cells.filter(c => c.status !== 'open')
     return { cl, cells, label: repeatLabel(cl), done: past.filter(c => c.status === 'done').length, total: past.length }
   })
   .filter(r => r.cells.length))
-const CELL_LABEL = { done: '済み', partial: '途中', none: '手つかず', open: 'まだ' }
-const routineAria = r => `${r.cl.name}（${r.label}）直近${r.total}回のうち${r.done}回済み`
-function openRoutine(r) {
+type Routine = (typeof routines.value)[number]
+const CELL_LABEL: Record<string, string> = { done: '済み', partial: '途中', none: '手つかず', open: 'まだ' }
+const routineAria = (r: Routine) => `${r.cl.name}（${r.label}）直近${r.total}回のうち${r.done}回済み`
+function openRoutine(r: Routine) {
   const last = r.cells[r.cells.length - 1]
   emit('openItem', { type: 'list', clId: r.cl.id, slot: last?.slot || '', date: last?.date })
 }
 // 「新」: 他の人が足して、この端末でまだ開いていないもの（開くと消える・User 2026-12-06）
-const isNew = r => (r.ref?.type === 'task' || r.ref?.type === 'event' || r.ref?.type === 'progress') && isNewTask(aliveTasks.value.find(t => t.id === r.ref.id))
+const isNew = (r: { ref: HomeRef }) => { const f = r.ref; return (f.type === 'task' || f.type === 'event' || f.type === 'progress') && isNewTask(aliveTasks.value.find(t => t.id === f.id)) }
 
 // ── 2画面（本日の状況 / メニュー）。横に1画面ずつ止まる（D-066・2026-12-05。以前は上下 2026-11-28）→ useHomePages
 const { page, pageProgress, goPage } = useHomePages(bodyEl)
 
-const BAR_PCT = x => `${Math.round(x * 100)}%`
+const BAR_PCT = (x: number) => `${Math.round(x * 100)}%`
 
-const hmLabel = t => String(t || '').replace(/^0/, '')
+const hmLabel = (t: unknown) => String(t || '').replace(/^0/, '')
 // 行の2行目: 子タスクなど → 進行中の待ち・最後の経過（担当とメモの印は HomeRowSub）。今日の日付は右に出すので省く。イベントは期間・備考
-const rowSub = r => [r.tag && r.time ? hmLabel(r.time) : '', r.left, r.kind !== '進行中' && !r.right.startsWith('本日') ? r.right : '', r.note].filter(Boolean).join(' ・ ')
-const evSub = e => [e.right.startsWith('本日') ? '' : e.right, e.note].filter(Boolean).join(' ・ ')
+const rowSub = (r: HomeRow) => [r.tag && r.time ? hmLabel(r.time) : '', r.left, r.kind !== '進行中' && !r.right.startsWith('本日') ? r.right : '', r.note].filter(Boolean).join(' ・ ')
+const evSub = (e: HomeEvent) => [e.right.startsWith('本日') ? '' : e.right, e.note].filter(Boolean).join(' ・ ')
 // 今の時刻の線を入れる位置（その行の前）。時刻つきの行が今より後に無ければ出さない
 const nowIdx = computed(() => status.value.rows.findIndex(r => !r.tag && r.time && r.time >= nowHm.value))
 // ○ でその場で済み・元に戻す（定期は開いて付ける。進行中は子タスクが残っていれば確かめる）→ useQuickCheck
@@ -148,14 +152,14 @@ const joinWaiting = computed(() => aliveTasks.value.filter(t => t.kind === 'staf
 const { routeStats } = useSortSetup()
 const { config: _cfg, itemCount: _itemCount, hideCandidateCount } = useConfig()
 // 前の日に始めて終えていない棚卸・発注（開きっぱなし）も自動のやることに（User 2026-12-06）
-const _stale = sess => {
+const _stale = (sess: Rec | null) => {
   if (!sess?.id || !sess.startedAt) return null
-  const day = localDateKey(new Date(sess.startedAt))
+  const day = localDateKey(new Date(String(sess.startedAt)))
   return day < _nowDay.value ? { id: String(sess.id), day } : null
 }
 // 最後に完了した棚卸の日（「棚卸が1か月以上ありません」に使う・User 2026-12-07）
 const { getSnapshots } = useHistory()
-const _lastStock = computed(() => getSnapshots()[0]?.date || null)
+const _lastStock = computed(() => { const d = getSnapshots()[0]?.date; return typeof d === 'string' && d ? d : null })
 const _autoState = computed(() => ({
   hasItems: !!_cfg.isCustom && _itemCount.value > 0, places: routeStats.value.places.length, missing: routeStats.value.missing,
   staleStock: _stale(props.activeSession), staleOrder: _stale(props.activeOrderSession), day: _nowDay.value, lastStock: _lastStock.value,
@@ -175,10 +179,10 @@ const sortBadge = computed(() => {
 })
 const sheet = ref('')   // '' | 'sort'（導線か並び替えか）| 'cls'（品目並び替え）| 'migrate'
 // 始まっている棚卸・発注: だれかがルームに入っていれば進行中、いなければ中断中
-const _inRoom = room => (room?.participants?.length ?? 0) > 0
+const _inRoom = (room: Rec | null) => { const p = room?.participants; return Array.isArray(p) && p.length > 0 }
 const stockLive = computed(() => !!props.activeSession && _inRoom(props.live))
 const orderLive = computed(() => !!props.activeOrderSession && _inRoom(props.liveOrder))
-const _runBadge = (live, kind) => ({ text: live ? '数えています' : '中断中', kind: live ? `${kind} live` : kind })
+const _runBadge = (live: boolean, kind: string) => ({ text: live ? '数えています' : '中断中', kind: live ? `${kind} live` : kind })
 // 業務・在庫は以前の下部ナビのタブ。タブをやめてメニューの先頭に置いた（User決定 2026-11-28）。
 // 業務の数は以前のナビのバッジと同じ: 他の端末が足したやることがあれば「新着」、無ければ今日のまだの数
 const shortcuts = computed(() => [
@@ -218,7 +222,7 @@ const shortcuts = computed(() => [
     d: ['M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z', 'M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z'] },
   ...SOON_TILES,   // 仮のメニュー（LINE bot・HACCP。準備中）
 ])
-function onShortcut(k) {
+function onShortcut(k: string) {
   // 分類がまだ1つも無ければ、並び方の説明と名前の入力を出す（User決定 2026-10-28）
   if (k === 'sort') { sheet.value = can('sort') && migrateFrom.value && !migrateAsked() ? 'migrate' : 'sort'; return }
   if (k === 'stock') { props.activeSession ? emit('resume', props.activeSession) : emit('stock'); return }
