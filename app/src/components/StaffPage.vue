@@ -1,4 +1,4 @@
-<script setup>
+<script setup lang="ts">
 /**
  * スタッフの管理（段 2-1・管理者だけ。User決定 2026-10-15 で作り直し・モック docs/mocks/staff-page-v2.html）。
  * - 一覧: スタッフと「ログイン中・作業時間」をひとつに。いま開いている人を上、名前の横に緑の点、作業時間（7日／30日）
@@ -18,56 +18,78 @@ import {
   ownerName,
 } from '../composables/useAuth.js'
 import { GROUPS, roleLabel, summary, initial, ago as agoAt } from '../services/staffView'
+import type { StaffRow } from './StaffPerson.vue'
+import { isRecord } from '../composables/configShape.js'
+import { errorText } from '../utils/errorText.js'
 
-const emit = defineEmits(['close'])
+const emit = defineEmits<{ close: [] }>()
+
+// ── サーバーから来た値の読み方（形の合わないものは持たない）──
+interface Invite { id: string, name?: string, role?: string, expiresAt?: string, token?: string }
+interface Person { id?: unknown, name?: unknown, online?: unknown, onlineSince?: unknown, lastSeenAt?: unknown }
+const _s = (v: unknown): string | undefined => (typeof v === 'string' ? v : undefined)
+function _staff(v: unknown): StaffRow | null {
+  if (!isRecord(v) || typeof v.id !== 'string') return null
+  return { id: v.id, name: _s(v.name), role: _s(v.role), status: _s(v.status), groups: Array.isArray(v.groups) ? v.groups.filter(g => typeof g === 'string') : undefined,
+    grants: v.grants, approvedAt: _s(v.approvedAt), lockedUntil: _s(v.lockedUntil) ?? null }
+}
+function _invite(v: unknown): Invite | null {
+  if (!isRecord(v) || typeof v.id !== 'string') return null
+  return { id: v.id, name: _s(v.name), role: _s(v.role), expiresAt: _s(v.expiresAt), token: _s(v.token) }
+}
+const _list = <T,>(v: unknown, f: (x: unknown) => T | null): T[] => (Array.isArray(v) ? v.map(f).filter(x => x !== null) : [])
 
 // ── 読み込み（10秒ごとに承認待ち・ログイン中を拾う）──
-const staff = ref([])
-const invites = ref([])
+const staff = ref<StaffRow[]>([])
+const invites = ref<Invite[]>([])
 const loadError = ref('')
-const presence = ref(null)
+const presence = ref<{ people: Person[] } | null>(null)
 async function load() {
   try {
     const r = await listStaff()
-    staff.value = r.staff ?? []
-    invites.value = r.invites ?? []
+    staff.value = _list(isRecord(r) ? r.staff : null, _staff)
+    invites.value = _list(isRecord(r) ? r.invites : null, _invite)
     loadError.value = ''
     // 出していた招待が使われたら（一覧から消えたら）QR を閉じ、承認待ちへ目を向けてもらう
-    if (issued.value && !invites.value.some(i => i.id === issued.value.id)) {
-      const used = staff.value.some(st => st.status === 'pending' && st.name === issued.value.name)
-      inviteNotice.value = used ? `${issued.value.name}さんが参加を申請しました。上の承認待ちで承認してください` : ''
+    const iss = issued.value
+    if (iss && !invites.value.some(i => i.id === iss.id)) {
+      const used = staff.value.some(st => st.status === 'pending' && st.name === iss.name)
+      inviteNotice.value = used ? `${iss.name}さんが参加を申請しました。上の承認待ちで承認してください` : ''
       issued.value = null
     }
-  } catch (e) { loadError.value = e.message }
+  } catch (e) { loadError.value = errorText(e, '') }
 }
 async function loadPresence() {
   // 一覧はいま開いているか・最後に使った日時だけ（合計時間は出さない。User決定 2026-10-15）
-  try { presence.value = await getPresence(1) } catch (_) { /* 次の読み直しで */ }
+  try {
+    const r = await getPresence(1)
+    presence.value = isRecord(r) ? { people: Array.isArray(r.people) ? r.people.filter(isRecord) : [] } : null
+  } catch (_) { /* 次の読み直しで */ }
 }
-let poll = null
+let poll: ReturnType<typeof setInterval> | undefined
 onMounted(() => { load(); loadPresence(); poll = setInterval(() => { load(); loadPresence() }, 10000) })
 onUnmounted(() => clearInterval(poll))
 
 const now = ref(Date.now())
-let clock = null
+let clock: ReturnType<typeof setInterval> | undefined
 onMounted(() => { clock = setInterval(() => { now.value = Date.now() }, 1000) })
 onUnmounted(() => clearInterval(clock))
 
 const pending = computed(() => staff.value.filter(s => s.status === 'pending'))
 const members = computed(() => staff.value.filter(s => s.status === 'active' || s.status === 'stopped'))
 const deleted = computed(() => staff.value.filter(s => s.status === 'deleted'))
-const isMe = s => currentStaff.value?.id === s.id
+const isMe = (s: StaffRow) => currentStaff.value?.id === s.id
 
 // 一覧の行: オーナー＋スタッフ。ログイン中・作業時間をくっつけ、いま開いている人を上に
-const presOf = id => (presence.value?.people ?? []).find(p => p.id === id) ?? null
+const presOf = (id: string) => (presence.value?.people ?? []).find(p => p.id === id) ?? null
 const rows = computed(() => {
-  const owner = { id: 'owner', name: ownerName.value || presOf('owner')?.name || 'オーナー', role: 'owner', status: 'active', owner: true }
+  const owner: StaffRow = { id: 'owner', name: ownerName.value || _s(presOf('owner')?.name) || 'オーナー', role: 'owner', status: 'active', owner: true }
   return [owner, ...members.value].map(s => {
     const p = presOf(s.id)
-    return { ...s, online: !!p?.online, onlineSince: p?.onlineSince ?? null, lastSeenAt: p?.lastSeenAt ?? null }
-  }).sort((a, b) => (b.online - a.online) || (a.owner ? -1 : b.owner ? 1 : 0) || (b.lastSeenAt || '').localeCompare(a.lastSeenAt || ''))
+    return { ...s, online: !!p?.online, onlineSince: p?.onlineSince ?? null, lastSeenAt: _s(p?.lastSeenAt) ?? null }
+  }).sort((a, b) => (Number(b.online) - Number(a.online)) || (a.owner ? -1 : b.owner ? 1 : 0) || (b.lastSeenAt || '').localeCompare(a.lastSeenAt || ''))
 })
-const ago = iso => agoAt(iso, now.value)
+const ago = (iso: string | null | undefined) => agoAt(iso, now.value)
 
 // ── 招待 ──
 const inviteOpen = ref(false)
@@ -75,11 +97,11 @@ const invName = ref('')
 const invGroups = ref(['inventory', 'tasks'])   // 招待で選ぶ権限（最初は在庫管理とタスク管理）
 const invAdmin = ref(false)                       // スタッフの管理（管理者・店に1人）
 const invError = ref('')
-const issued = ref(null)    // { id, name, role, expiresAt, url, qr }
+const issued = ref<Invite & { url: string, qr: string } | null>(null)
 const inviteNotice = ref('')
 const left = computed(() => {
   if (!issued.value) return ''
-  const ms = new Date(issued.value.expiresAt).getTime() - now.value
+  const ms = new Date(issued.value.expiresAt ?? NaN).getTime() - now.value
   if (ms <= 0) return '期限切れ'
   const m = Math.floor(ms / 60000), s = Math.floor((ms % 60000) / 1000)
   return `あと ${m}:${String(s).padStart(2, '0')}`
@@ -88,7 +110,9 @@ async function issue() {
   invError.value = ''
   if (!invName.value.trim()) { invError.value = '名前を入れてください'; return }
   try {
-    const { invite } = await createStaffInvite(invName.value.trim(), { groups: invGroups.value, admin: invAdmin.value })
+    const r = await createStaffInvite(invName.value.trim(), { groups: invGroups.value, admin: invAdmin.value })
+    const invite = _invite(isRecord(r) ? r.invite : null)
+    if (!invite) throw new Error('招待を出せませんでした')
     const url = `${location.origin}${location.pathname}?join=${invite.token}`
     const qr = await QRCode.toDataURL(url, { width: 240, margin: 1 })
     issued.value = { ...invite, url, qr }
@@ -96,42 +120,42 @@ async function issue() {
     invName.value = ''
     invGroups.value = ['inventory', 'tasks']; invAdmin.value = false
     load()
-  } catch (e) { invError.value = e.message }
+  } catch (e) { invError.value = errorText(e, '') }
 }
 const copied = ref('')
 async function copyUrl() {
-  try { await navigator.clipboard.writeText(issued.value.url); copied.value = 'コピーしました' }
+  try { await navigator.clipboard.writeText(issued.value?.url ?? ''); copied.value = 'コピーしました' }
   catch (_) { copied.value = 'コピーできませんでした。下のリンクを長押しして選んでください' }
 }
 async function shareUrl() {
-  try { await navigator.share({ text: `pantopsに参加してください（10分で使えなくなります）\n${issued.value.url}` }) } catch (_) {}
+  try { await navigator.share({ text: `pantopsに参加してください（10分で使えなくなります）\n${issued.value?.url ?? ''}` }) } catch (_) {}
 }
 const canShare = typeof navigator !== 'undefined' && typeof navigator.share === 'function'
-async function revoke(inv) { await revokeStaffInvite(inv.id).catch(() => {}); if (issued.value?.id === inv.id) issued.value = null; load() }
+async function revoke(inv: Invite) { await revokeStaffInvite(inv.id).catch(() => {}); if (issued.value?.id === inv.id) issued.value = null; load() }
 // 管理者（店長）は店に1人（User決定 2026-10-14）
-const adminNow = computed(() => staff.value.find(st => st.role === 'admin' && ['active', 'stopped', 'pending'].includes(st.status))
+const adminNow = computed(() => staff.value.find(st => st.role === 'admin' && ['active', 'stopped', 'pending'].includes(st.status ?? ''))
   || invites.value.find(i => i.role === 'admin'))
 
 // ── 操作 ──
 const busy = ref('')
 const msg = ref('')
-async function act(s, action, body) {
+async function act(s: StaffRow, action: string, body?: unknown) {
   busy.value = s.id + action
   try { await staffAction(s.id, action, body); msg.value = ''; await load() }
-  catch (e) { msg.value = e.message }
+  catch (e) { msg.value = errorText(e, '') }
   finally { busy.value = '' }
 }
 
 // ── 人の画面（中身は StaffPerson。人ごとに作り直す）──
 const selId = ref('')
 const sel = computed(() => rows.value.find(r => r.id === selId.value) ?? null)
-function openPerson(id) { selId.value = id; msg.value = '' }
+function openPerson(id: string) { selId.value = id; msg.value = '' }
 
 // 戻る: 人の画面 → 一覧 → 閉じる
 function back() { if (selId.value) selId.value = ''; else emit('close') }
 useEscapeKey(() => emit('close'), { key: 'staff' })
 useLayerWhile(() => selId.value, () => { selId.value = '' }, { key: () => `person:${selId.value}` })
-onUnmounted(registerRestorer('person', id => { if (id) selId.value = id }))
+onUnmounted(registerRestorer('person', id => { if (id) selId.value = String(id) }))
 watch(selId, id => { if (id && !rows.value.some(r => r.id === id)) selId.value = '' })
 </script>
 
