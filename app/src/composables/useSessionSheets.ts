@@ -21,7 +21,7 @@ export interface SessionSheetHooks {
 
 export function useSessionSheets(launcher: Launcher, h: SessionSheetHooks) {
   const sheet = ref<Sheet>(null)
-  const sameDay = ref<unknown>(null)     // 同じ日の2回目のとき、今日の棚卸
+  const sameDay = ref<SessionRow | null>(null)     // 同じ日の2回目のとき、今日の棚卸
   function closeSheet() { sheet.value = null; sameDay.value = null }
 
   function openStockSheet() { if (!h.allowed('stock.start')) return; sameDay.value = null; sheet.value = 'stock' }
