@@ -1,4 +1,4 @@
-<script setup>
+<script setup lang="ts">
 /**
  * 品目を1つずつ追加する／1品目の情報を直すシート（「品目・在庫」ページから開く）。
  *
@@ -23,17 +23,24 @@ import { can, canSeeMoney } from '../composables/useAuth.js'
 import { useEscapeKey } from '../composables/useEscapeKey.js'
 import { findSimilarNames } from '../utils/itemMatcher.js'
 import { compressItemImage, uploadItemImage, deleteItemImage, itemImageUrl, canUploadItemImage } from '../services/itemImages.js'
+import type { ItemPack } from '../composables/configTypes.js'
+import { errorText } from '../utils/errorText.js'
 
-const props = defineProps({
-  mode:            { type: String, default: 'add' },   // 'add' | 'edit'
-  item:            { type: String, default: '' },      // edit のときの品目名
-  initialCategory: { type: String, default: '' },
-  initialName:     { type: String, default: '' },
-  initialUnit:     { type: String, default: '' },
-  context:         { type: String, default: 'home' },  // 'home' | 'session' | 'request'
-})
+const props = withDefaults(defineProps<{
+  mode?: string            // 'add' | 'edit'
+  item?: string            // edit のときの品目名
+  initialCategory?: string
+  initialName?: string
+  initialUnit?: string
+  context?: string         // 'home' | 'session' | 'request'
+}>(), { mode: 'add', item: '', initialCategory: '', initialName: '', initialUnit: '', context: 'home' })
 // added(name) / saved(name) / request({ name, unit, category }) / unhide(name) / use-existing(name)
-const emit = defineEmits(['added', 'saved', 'close', 'request', 'unhide', 'use-existing', 'deleted', 'merge'])
+const emit = defineEmits<{
+  added: [name: string], saved: [name: string], close: [], request: [r: { name: string, unit: string, category: string }],
+  unhide: [name: string], 'use-existing': [name: string], deleted: [name: string], merge: [name: string],
+}>()
+// 品目の設定は外から来た値なので、欄には文字にして入れる
+const _text = (v: unknown): string => String(v ?? '')
 useEscapeKey(() => close())
 
 const { config, addItem, patchItem, setEmptyList, setItemImage, removeConfigItem, hideItem, updateConfigItem, setItemPack } = useConfig()
@@ -44,26 +51,27 @@ const name     = ref(props.initialName || '')
 const single   = computed(() => props.context !== 'home')     // 1品目だけ（続けて入れない）
 const isRequest = computed(() => props.context === 'request')
 const showDetails = ref(props.context === 'home')             // 名前以外の欄（棚卸中は畳む）
-const unit     = ref(isEdit.value ? (config.units?.[props.item] ?? '') : props.initialUnit)
-const lotSize  = ref(isEdit.value ? (config.lotSizes?.[props.item] ?? '') : '')
-const category = ref(isEdit.value ? (config.categories?.[props.item] ?? '') : props.initialCategory)
+const unit     = ref(isEdit.value ? _text(config.units?.[props.item]) : props.initialUnit)
+const lotSize  = ref(isEdit.value ? _text(config.lotSizes?.[props.item]) : '')
+const category = ref(isEdit.value ? _text(config.categories?.[props.item]) : props.initialCategory)
 // 包装（D-050）: ケースと1個の間の単位（任意）
-const _pk = isEdit.value ? (config.packs?.[props.item] ?? {}) : {}
+const _pk: ItemPack = isEdit.value ? (config.packs?.[props.item] ?? {}) : {}
 const innerName = ref(_pk.inner?.name ?? '袋')
-const innerSize = ref(_pk.inner?.size ?? '')
-function _savePack(target) {
+const innerSize = ref<number | string>(_pk.inner?.size ?? '')
+function _savePack(target: string) {
   const sz = Number(innerSize.value)
   setItemPack(target, { inner: sz > 0 ? { name: innerName.value, size: sz } : null })
 }
-const price    = ref(isEdit.value ? (config.prices?.[props.item] ?? '') : '')
+const price    = ref<unknown>(isEdit.value ? (config.prices?.[props.item] ?? '') : '')
 const error    = ref('')
 const editName = ref(props.item || '')   // 編集のときの名前（ITEM-001 I-5）
-const added    = ref([])          // このシートで追加した品目（直近が先頭）
+const added    = ref<string[]>([])          // このシートで追加した品目（直近が先頭）
 const confirmedSimilar = ref('')  // 似た名前の警告を見たうえで押し直した名前
-const nameEl = ref(null)
+const nameEl = ref<HTMLInputElement | null>(null)
 
-const categoryOptions = computed(() => [...new Set(Object.values(config.categories || {}).filter(Boolean))].sort())
-const unitOptions = computed(() => [...new Set(Object.values(config.units || {}).filter(Boolean))].sort())
+const _words = (o: Record<string, unknown>) => [...new Set(Object.values(o).filter((v): v is string => typeof v === 'string' && !!v))].sort()
+const categoryOptions = computed(() => _words(config.categories || {}))
+const unitOptions = computed(() => _words(config.units || {}))
 
 const trimmed = computed(() => name.value.trim())
 const exists  = computed(() => !isEdit.value && !!trimmed.value && (config.order || []).includes(trimmed.value))
@@ -78,13 +86,14 @@ onMounted(() => { if (!isEdit.value) nextTick(() => nameEl.value?.focus()) })
 // 付けずに閉じたら、保存した画像は消す（どの品目からも指されない画像を残さない）。
 // ゲストの申請では出さない（画像の保存は店舗のメンバーだけ）。
 const imageEnabled = computed(() => !isRequest.value && canUploadItemImage())
-const currentRef = isEdit.value ? (config.images?.[props.item] ?? null) : null
-const imgRef     = ref(currentRef)    // 保存したときに付く画像
-const pendingRef = ref(null)          // このシートで保存した、まだ品目に付けていない画像
+const _ref0 = isEdit.value ? config.images?.[props.item] : null
+const currentRef = typeof _ref0 === 'string' ? _ref0 : null
+const imgRef     = ref<string | null>(currentRef)    // 保存したときに付く画像
+const pendingRef = ref<string | null>(null)          // このシートで保存した、まだ品目に付けていない画像
 const imgLocal   = ref('')            // 選んだ画像の手元のプレビュー
 const imgBusy    = ref(false)
 const imgErr     = ref('')
-const imgInput   = ref(null)
+const imgInput   = ref<HTMLInputElement | null>(null)
 const imgSrc     = computed(() => imgLocal.value || (imgRef.value ? itemImageUrl(imgRef.value, 't') : ''))
 
 function _dropLocal() { if (imgLocal.value) URL.revokeObjectURL(imgLocal.value); imgLocal.value = '' }
@@ -93,9 +102,10 @@ function _discardPending() {
   pendingRef.value = null
 }
 
-async function onPickImage(e) {
-  const file = e.target.files?.[0]
-  e.target.value = ''
+async function onPickImage(e: Event) {
+  const input = e.target instanceof HTMLInputElement ? e.target : null
+  const file = input?.files?.[0]
+  if (input) input.value = ''
   if (!file) return
   imgErr.value = ''
   imgBusy.value = true
@@ -108,7 +118,8 @@ async function onPickImage(e) {
     pendingRef.value = ref_
     imgRef.value = ref_
   } catch (err) {
-    imgErr.value = err?.message ? `画像を保存できませんでした（${err.message}）` : '画像を保存できませんでした'
+    const m = errorText(err, '')
+    imgErr.value = m ? `画像を保存できませんでした（${m}）` : '画像を保存できませんでした'
   } finally {
     imgBusy.value = false
   }
@@ -119,7 +130,7 @@ function removeImage() {
   imgRef.value = null
 }
 // 品目へ付ける。前の画像は保存先から消す
-function _commitImage(itemName) {
+function _commitImage(itemName: string) {
   if (imgRef.value === (config.images?.[itemName] ?? null)) { pendingRef.value = null; return }
   const prev = setItemImage(itemName, imgRef.value)
   if (prev && prev !== imgRef.value) deleteItemImage(prev)
@@ -135,8 +146,8 @@ onBeforeUnmount(() => { _discardPending(); _dropLocal() })
 // 「追加して次へ」で名前の欄が空に戻るだけだと、登録できたのか体感で分からない（User 2026-10-03）。
 // 棚卸の品目登録と同じポップアップで知らせる
 const addedPop = ref('')
-let _popTimer = null
-function _popAdded(n) {
+let _popTimer: ReturnType<typeof setTimeout> | undefined
+function _popAdded(n: string) {
   clearTimeout(_popTimer)
   addedPop.value = ''
   nextTick(() => { addedPop.value = `「${n}」を登録しました` })
@@ -171,7 +182,8 @@ function submit() {
     const nn = editName.value.trim()
     if (nn && nn !== props.item) {
       if (config.order.includes(nn)) { error.value = 'その名前は既に登録されています'; return }
-      const r = updateConfigItem(props.item, nn, config.prices?.[props.item] ?? null, config.categories?.[props.item] ?? '', undefined)
+      const p0 = config.prices?.[props.item], c0 = config.categories?.[props.item]
+      const r = updateConfigItem(props.item, nn, p0 == null ? null : Number(p0), typeof c0 === 'string' ? c0 : '', undefined)   // 単価は続く patchItem が数で入れ直す
       if (!r) { error.value = 'その名前には変えられません'; return }
       target = r
     }
