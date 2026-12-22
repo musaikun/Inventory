@@ -20,6 +20,7 @@
     "bit.ly": "workbox の警告の文中のリンク",
     "vuejs.org": "Vue の警告の文中のリンク",
     "sheetjs.com": "SheetJS の文字",
-    "cdn.sheetjs.com": "SheetJS の文字"
+    "cdn.sheetjs.com": "SheetJS の文字",
+    "github.com": "pdfjs-dist 6.5.438 の legacy build（pdf.worker.min.mjs と pdf の chunk）に入っている core-js の名札（license と source の URL）。読みに行く処理は無い。User 承認 2026-12-22（「一覧に足して両方入れる」）"
   }
 }
