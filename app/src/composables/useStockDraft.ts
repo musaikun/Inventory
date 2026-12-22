@@ -106,8 +106,10 @@ export function useStockDraft(o: Options) {
     const s = (v: unknown) => (typeof v === 'string' ? v : undefined)
     return r && typeof r.id === 'string' ? { ...r, id: r.id, date: s(r.date), supplier: s(r.supplier) } : null
   })
-  function importOrder(ord: { id: string; date?: string; supplier?: string }): void {
-    const lines: { item: string; qty: number }[] = deliveryLinesFromOrder(ord)
+  function importOrder(rec: Record<string, unknown>): void {
+    if (typeof rec.id !== 'string') return   // 発注は記録のまま受ける（業務の画面からも渡る）
+    const ord = { id: rec.id, date: typeof rec.date === 'string' ? rec.date : undefined, supplier: typeof rec.supplier === 'string' ? rec.supplier : undefined }
+    const lines: { item: string; qty: number }[] = deliveryLinesFromOrder(rec)
     if (!lines.length) return
     o.toMoveMode()
     let d = draft.value
