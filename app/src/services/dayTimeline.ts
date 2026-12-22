@@ -14,12 +14,12 @@ import { isRecord } from '../composables/configShape'
 export interface TlTask {
   id: string, text: string, date?: string | null, dueTime?: string | null, endTime?: string | null, deadline?: string | null,
   doneAt?: string | null, doneBy?: string | null, assign?: string | null, assigneeName?: string | null, note?: string | null,
-  progress?: string | null, waitNote?: string | null, lastNote?: { body?: string | null } | null,
+  progress?: string | null, waitNote?: string | null, lastNote?: { body?: unknown } | null,
 }
 /** 棚卸・発注・入出庫の記録（journalRecords が組んだもの。使う項目だけ） */
 export interface TlRecord {
   key: string, kind: string, title?: string, by?: string, at?: number | null, end?: number | null, imported?: boolean,
-  pauses?: { from: number, to: number }[], crew?: { name: string, from: number, to: number, count: number }[], lines?: { item?: unknown }[],
+  pauses?: { from: number, to: number }[], crew?: { name: string, from: number, to: number, count: number }[], lines?: readonly { item?: unknown, supplier?: unknown }[], session?: unknown,
 }
 /** 今日だけ: 途中の棚卸・発注 */
 export interface TlLive { kind: 'stock' | 'order', session?: { startedAt?: unknown } | null, count: number }   // session は棚卸・発注の記録のまま（押すと親へそのまま返す）

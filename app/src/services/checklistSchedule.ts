@@ -15,7 +15,8 @@ import { isRecord } from '../composables/configShape'
 /** 表の項目 */
 export interface ChecklistItem { id: string, text?: string }
 /** ルーティンの表（useChecklists が端末とサーバーから読んだもの。使う項目だけ。ほかの項目はそのまま持つ） */
-export interface Checklist {
+// type にしておく（interface だと Record<string, unknown> を受ける関数・画面へ渡せない）
+export type Checklist = {
   id: string, name?: string, items?: unknown, deletedAt?: unknown, paused?: unknown,
   startDate?: string | null, repeat?: string | null, repeatDays?: string | number | null, dueTimes?: unknown,
 }
