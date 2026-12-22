@@ -1,4 +1,4 @@
-<script setup>
+<script setup lang="ts">
 /**
  * 書き出す（User決定 2026-10-17・モック docs/mocks/export-v2.html）。
  * 種類を選ぶ → その種類で最初に「いつ・何回分」と「形式（Excel / CSV）」、ほかは既定のままオン・オフ。
@@ -21,18 +21,23 @@ import {
 import { loadExportFromD1, loadLatestSealFromD1 } from '../composables/useStore.js'
 import { changeLines, changeName, actionWord, targetWord } from '../services/changeWords.js'
 import { downloadSheets } from '../utils/exportFile.js'
+import { isRecord } from '../composables/configShape.js'
+import { errorText } from '../utils/errorText.js'
+import type { SealInfo } from '../services/exportBuild.js'
+import type { SnapshotRecord } from '../composables/useHistory.js'
 
-const emit = defineEmits(['close'])
+const emit = defineEmits<{ close: [] }>()
 const { config } = useConfig()
 const { getSnapshots } = useHistory()
 const { getOrders } = useOrders()
 const { getMovements } = useMovements()
 
 const kind = ref('')   // '' | 'items' | 'stock' | 'orders' | 'moves' | 'tasks' | 'checklists' | 'changes'
-const TITLES = { items: '品目', stock: '棚卸結果', orders: '発注の記録', moves: '入出庫の記録',
+const TITLES: Record<string, string> = { items: '品目', stock: '棚卸結果', orders: '発注の記録', moves: '入出庫の記録',
   tasks: 'やること', checklists: 'チェック表の記録', changes: '変更の記録' }
 // サーバーから読む記録（RET-001・復元）。手元に無いので、書き出すときに読む。権限は「レポート・過去の履歴」
 const SERVER_KINDS = ['tasks', 'checklists', 'changes']
+const title = computed(() => TITLES[kind.value] ?? '')
 const isServer = computed(() => SERVER_KINDS.includes(kind.value))
 const mayRecords = computed(() => can('report'))
 const mayMoney = computed(() => can('money'))
@@ -51,19 +56,19 @@ const itemTotal = computed(() => (config.order ?? []).length - (includeHidden.va
 
 // 棚卸結果
 const snaps = computed(() => getSnapshots())
-const snapKey = s => s.sessionId || `${s.date}|${s.savedAt ?? ''}`
+const snapKey = (s: SnapshotRecord) => String(s.sessionId || `${String(s.date)}|${String(s.savedAt ?? '')}`)
 const quick = ref('latest1')   // latest1 | latest3 | year | pick
-const picked = ref(new Set())
+const picked = ref(new Set<string>())
 const showAll = ref(false)
-function setQuick(q) {
+function setQuick(q: string) {
   quick.value = q
   const list = snaps.value
   const year = String(new Date().getFullYear())
   const chosen = q === 'latest1' ? list.slice(0, 1) : q === 'latest3' ? list.slice(0, 3)
-    : q === 'year' ? list.filter(s => String(s.date).startsWith(year)) : [...picked.value].map(k => list.find(s => snapKey(s) === k)).filter(Boolean)
+    : q === 'year' ? list.filter(s => String(s.date).startsWith(year)) : [...picked.value].map(k => list.find(s => snapKey(s) === k)).filter(s => s !== undefined)
   picked.value = new Set(chosen.map(snapKey))
 }
-function toggleSnap(s) {
+function toggleSnap(s: SnapshotRecord) {
   const next = new Set(picked.value)
   const k = snapKey(s)
   if (next.has(k)) next.delete(k); else next.add(k)
@@ -74,17 +79,17 @@ const pickedSnaps = computed(() => snaps.value.filter(s => picked.value.has(snap
 const visibleSnaps = computed(() => (showAll.value ? snaps.value : snaps.value.slice(0, 6)))
 const layout = ref('wide')   // wide | each
 const WEEK = ['日', '月', '火', '水', '木', '金', '土']
-const dayLabel = date => {
+const dayLabel = (date: unknown) => {
   const [y, m, d] = String(date).split('-').map(Number)
   if (!y || !m || !d) return String(date)
   return `${y !== new Date().getFullYear() ? `${y}/` : ''}${m}/${d}（${WEEK[new Date(y, m - 1, d).getDay()]}）`
 }
-const snapSub = s => {
-  const items = s.items ?? []
-  const blank = items.filter(it => it.qty === null || it.qty === undefined || it.qty === '').length
+const snapSub = (s: SnapshotRecord) => {
+  const items: unknown[] = Array.isArray(s.items) ? s.items : []
+  const blank = items.filter(it => isRecord(it) && (it.qty === null || it.qty === undefined || it.qty === '')).length
   return `${items.length}品目${blank ? `・未入力 ${blank}` : ''}`
 }
-const yen = v => (v == null || v === '' ? '' : `¥${Math.round(Number(v)).toLocaleString('ja-JP')}`)
+const yen = (v: unknown) => (v == null || v === '' ? '' : `¥${Math.round(Number(v)).toLocaleString('ja-JP')}`)
 
 // 発注・入出庫の記録
 const period = ref('thisMonth')   // thisMonth | lastMonth | 3months | custom
@@ -93,11 +98,11 @@ const range = computed(() => (period.value === 'custom' ? custom.value : periodR
 const records = computed(() => {
   const { from, to } = range.value
   const list = kind.value === 'orders' ? getOrders() : kind.value === 'moves' ? getMovements() : []
-  return list.filter(r => !r.deletedAt && (!from || r.date >= from) && (!to || r.date <= to))
+  return list.filter(r => !r.deletedAt && (!from || String(r.date) >= from) && (!to || String(r.date) <= to))
 })
-const md = d => { const [, m, dd] = String(d).split('-').map(Number); return m && dd ? `${m}/${dd}` : '' }
+const md = (d: unknown) => { const [, m, dd] = String(d).split('-').map(Number); return m && dd ? `${m}/${dd}` : '' }
 
-function open(k) {
+function open(k: string) {
   kind.value = k
   money.value = true
   if (k === 'stock') { showAll.value = false; layout.value = 'wide'; setQuick('latest1') }
@@ -105,7 +110,7 @@ function open(k) {
 }
 function back() { kind.value = '' }
 
-const today = () => { const d = new Date(), p = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}` }
+const today = () => { const d = new Date(), p = (n: number) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}` }
 const goLabel = computed(() => {
   if (kind.value === 'items') return `${itemTotal.value}品目${!includeHidden.value && hiddenCount.value ? `（非表示の${hiddenCount.value}品目は入れない）` : ''}`
   if (kind.value === 'stock') {
@@ -125,9 +130,11 @@ const canGo = computed(() => {
 })
 const error = ref('')
 // 取り込み直せる書き出しは、Excel のときだけ最後の別シートに封（REC-001）。CSV は表を崩さないよう付けない
-async function _withSealSheet(sheets) {
+// 封は外から来た値なので、記録の形のときだけ使う
+const _seal = (v: unknown): SealInfo | null => (isRecord(v) ? v : null)
+async function _withSealSheet<S>(sheets: S[]) {
   if (format.value === 'csv') return sheets
-  const seal = sealSheet(await loadLatestSealFromD1().catch(() => null))
+  const seal = sealSheet(_seal(await loadLatestSealFromD1().catch(() => null)))
   return seal ? [...sheets, seal] : sheets
 }
 async function go() {
@@ -148,19 +155,19 @@ async function go() {
         if (!list.length) throw new Error('この期間の記録はありません')
         const rows = kind.value === 'tasks' ? buildTaskRows(list)
           : kind.value === 'checklists' ? buildChecklistRows(list)
-            : buildChangeRows(list, { lines: changeLines, name: changeName, action: actionWord, target: targetWord })
-        const seal = await loadLatestSealFromD1()
-        await downloadSheets([{ name: TITLES[kind.value], rows: withSealRows(rows, seal) }], format.value, `${TITLES[kind.value]}_${from ? `${from}〜${to}` : 'すべて'}`)
+            : buildChangeRows(list.filter(isRecord), { lines: changeLines, name: changeName, action: actionWord, target: targetWord })
+        const seal = _seal(await loadLatestSealFromD1())
+        await downloadSheets([{ name: title.value, rows: withSealRows(rows, seal) }], format.value, `${title.value}_${from ? `${from}〜${to}` : 'すべて'}`)
       } else {
         const { from, to } = range.value
         const rows = kind.value === 'orders'
           ? buildOrderRows(getOrders(), config, { money: m, from, to })
           : buildMovementRows(getMovements(), config, { money: m, from, to })
-        await downloadSheets(await _withSealSheet([{ name: TITLES[kind.value], rows }]), format.value, `${TITLES[kind.value]}_${from}〜${to}`)
+        await downloadSheets(await _withSealSheet([{ name: title.value, rows }]), format.value, `${title.value}_${from}〜${to}`)
       }
     })
     emit('close')
-  } catch (e) { error.value = e?.message || '書き出せませんでした' }
+  } catch (e) { error.value = errorText(e, '書き出せませんでした') }
 }
 defineExpose({ open })
 </script>
