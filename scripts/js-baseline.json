@@ -7,7 +7,6 @@
   "app/src/components/ItemStockSheet.vue",
   "app/src/components/JournalMonth.vue",
   "app/src/components/JournalPage.vue",
-  "app/src/components/MemberHistoryModal.vue",
   "app/src/components/SessionListPage.vue",
   "app/src/components/SessionNotices.vue",
   "app/src/components/StaffPage.vue",

@@ -1,21 +1,23 @@
-<script setup>
+<script setup lang="ts">
 import { computed } from 'vue'
 import { useEscapeKey } from '../composables/useEscapeKey.js'
-import { auditActionLabel as actionLabel, auditActionClass as actionClass } from '../utils/auditAction.js'
+import { auditActionLabel, auditActionClass } from '../utils/auditAction.js'
+import type { AuditEntry } from '../composables/syncAudit.js'
+import type { MemberHistoryTarget } from '../composables/useMemberHistory.js'
 
-const props = defineProps({
-  participant: { type: Object,  required: true },   // { id, name, isMe, match? }（match = 自分の記録を以前の端末 ID の分まで拾う判定）
-  auditLog:    { type: Array,   default: () => [] },
-  editable:    { type: Boolean, default: false },   // タップで品目編集を許可するか
-})
-const emit = defineEmits(['close', 'editItem'])
+const props = withDefaults(defineProps<{
+  participant: MemberHistoryTarget & { present?: unknown }   // { id, name, isMe, match? }（match = 自分の記録を以前の端末 ID の分まで拾う判定）
+  auditLog?: readonly AuditEntry[]
+  editable?: boolean   // タップで品目編集を許可するか
+}>(), { auditLog: () => [], editable: false })
+const emit = defineEmits<{ close: [], editItem: [ingredient: string | null] }>()
 useEscapeKey(() => emit('close'))
 
 // このメンバーの変更だけを新しい順で抽出（auditLog はリアクティブなのでリアルタイム更新）
 const entries = computed(() => {
   const { id, name, match } = props.participant
   return props.auditLog
-    .filter(match ?? (e => (e.enteredById ? e.enteredById === id : e.enteredBy === name)))
+    .filter(match ?? ((e: AuditEntry) => (e.enteredById ? e.enteredById === id : e.enteredBy === name)))
     .slice()
     .reverse()
 })
@@ -25,12 +27,16 @@ const qtyCount = computed(() =>
   entries.value.filter(e => e.action !== 'flag_recount' && e.action !== 'unflag_recount' && e.action !== 'remove').length
 )
 
-function fmtTime(ts) {
-  const d = new Date(ts)
-  if (isNaN(d)) return ''
+function fmtTime(ts: unknown) {
+  const d = new Date(typeof ts === 'number' || typeof ts === 'string' ? ts : NaN)
+  if (Number.isNaN(d.getTime())) return ''
   return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
 }
 
+// 記録の項目は外から来た値なので、文字のときだけ使う
+const str = (v: unknown): string | null => (typeof v === 'string' ? v : null)
+const actionLabel = (a: unknown) => auditActionLabel(str(a) ?? '')
+const actionClass = (a: unknown) => auditActionClass(str(a) ?? '')
 </script>
 
 <template>
@@ -39,7 +45,7 @@ function fmtTime(ts) {
       <div class="sheet-handle"></div>
 
       <div class="member-head">
-        <div class="member-avatar">{{ (participant.name || '?').slice(0, 1) }}</div>
+        <div class="member-avatar">{{ (str(participant.name) || '?').slice(0, 1) }}</div>
         <div class="member-head-body">
           <div class="member-name">
             {{ participant.name || '名前未設定' }}
@@ -58,7 +64,7 @@ function fmtTime(ts) {
         <div v-if="entries.length === 0" class="member-empty">
           まだこのメンバーの入力はありません
         </div>
-        <div v-for="entry in entries" :key="entry.id" class="log-entry">
+        <div v-for="entry in entries" :key="String(entry.id)" class="log-entry">
           <div class="log-left">
             <span class="log-time">{{ fmtTime(entry.timestamp) }}</span>
           </div>
@@ -66,7 +72,7 @@ function fmtTime(ts) {
             <button
               v-if="editable"
               class="log-item log-item-edit"
-              @click="$emit('editItem', entry.ingredient)"
+              @click="emit('editItem', str(entry.ingredient))"
               title="タップしてこの品目を編集"
             >{{ entry.ingredient }} <span class="log-item-pen">✎</span></button>
             <div v-else class="log-item">{{ entry.ingredient }}</div>
