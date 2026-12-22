@@ -14,7 +14,7 @@ covers:
   - .github/workflows/gate-watch.yml
   - .github/workflows/quality-weekly.yml
   - .github/workflows/ui-nightly.yml
-reviewed: 2026-12-21
+reviewed: 2026-12-22
 ---
 
 # CI/CD
@@ -174,6 +174,10 @@ Worker が消えても（2026-09-18 Pro Review）、許可 origin がずれて�
 - 読むだけ（`contents: read`・`actions: read`・`security-events: read`（CodeQL の alert）。`issues: write` は job だけ）。本番の D1・Worker・画面に書かず、commit もしない。
   本番は公開の URL を外から読むだけ（画面のヘッダ・Worker の CORS の preflight・規約の URL。`collect-prod.mjs`）
 - gitleaks（全履歴・`--redact`）と actionlint は、版を固定して `go install` で入れる（Go の checksum DB で中身を確かめる）。版を上げるのは workflow の1行
+- GitHub secret scanning の開いた alert（SEC-09.alerts）は、読み取りだけの鍵 `SECRET_SCAN_READ_TOKEN` を渡した別の step で読み、件数・番号・種類だけを採点に渡す（`secretAlerts.mjs`）。
+  鍵の置き場所（User が1回だけ）: GitHub の Settings → Developer settings → Fine-grained tokens で、Repository access をこのリポジトリだけ・
+  Permissions を Secret scanning alerts: Read-only だけにして作り、このリポジトリの Settings → Secrets and variables → Actions に `SECRET_SCAN_READ_TOKEN` として入れる。
+  期限が切れたら作り直す（切れた日から SEC-09 は unknown）
 - 点が低くても run は赤くしない。赤は「測れなかった」（基準の検査の失敗・採点の script の失敗）
 - GitHub の定時は遅れたり飛ばされたりする（2026-12-10 の初回は来なかった）。関門（Develop Pages Preview）が通った後にも起き、その日（UTC）にまだ測っていなければ、関門が通った commit を測る
 

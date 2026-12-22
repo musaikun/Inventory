@@ -9,6 +9,7 @@ import { obsidianEvidence } from './obsidian.mjs'
 import { deliveryEvidence, gitRunner } from './delivery.mjs'
 import { opsBacklog } from './notices.mjs'
 import { prodErrorsEvidence } from './prodErrors.mjs'
+import { secretAlertsEvidence } from './secretAlerts.mjs'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -217,6 +218,9 @@ export function collectGithub({ repo, sha, now, root, gate = 'develop-preview.ym
 
   // OBS-02: 重大な本番エラー（prodErrors.mjs）。要約は鍵のある前の step が file に書く。収集が古い・読めなければ unknown
   add('OBS-02.daily', () => prodErrorsEvidence({ repo, api, now }))
+
+  // SEC-09.alerts: GitHub secret scanning の開いた alert（secretAlerts.mjs）。鍵のある前の step が件数・番号・種類だけを file に書く。読めなければ unknown
+  add('SEC-09.alerts', () => secretAlertsEvidence())
 
   // OBS-04（通知）: 運用の報告の「新しいエラー」に反応が無い日数
   add('OBS-04.weekly', () => ({ value: opsBacklog({ repo, api, now }) }))

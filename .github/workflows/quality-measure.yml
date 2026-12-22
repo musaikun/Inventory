@@ -129,12 +129,21 @@ jobs:
           OPS_READ_KEY: ${{ secrets.OPS_READ_KEY }}
         run: node scripts/health/prodErrors.mjs > "$RUNNER_TEMP/prod-errors.json"
 
+      # SEC-09.alerts: GitHub secret scanning の開いた alert。Actions の token では読めないので、読み取りだけの鍵をこの step にだけ渡す。
+      # 鍵が無ければ「無い」と file に書き、採点では unknown になる（0件と読まない）。file には件数・番号・種類だけ
+      - name: Read secret scanning alerts
+        if: steps.once.outputs.go == 'true'
+        env:
+          SECRET_SCAN_READ_TOKEN: ${{ secrets.SECRET_SCAN_READ_TOKEN }}
+        run: node scripts/health/secretAlerts.mjs > "$RUNNER_TEMP/secret-alerts.json"
+
       - name: Measure
         if: steps.once.outputs.go == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           OBSIDIAN_STATUS_FILE: ${{ runner.temp }}/obsidian-status.md
           PROD_ERRORS_FILE: ${{ runner.temp }}/prod-errors.json
+          SECRET_ALERTS_FILE: ${{ runner.temp }}/secret-alerts.json
         run: node scripts/health/run.mjs --out .health --issue
 
       # copy なので過去の runs/ は消えない。docs-to-obsidian.yml の sync は health/ を除外している
