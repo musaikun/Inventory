@@ -1,4 +1,4 @@
-<script setup>
+<script setup lang="ts">
 /**
  * 進行中のやること1件（ほかのやること・イベントと同じく、重ねて開くページ・User 2026-12-06。以前は下のシート）。
  * - 状態（進行中／待ち／済み）・待っているもの・期限・担当（「次に見る日」はやめた・User決定 2026-10-28）
@@ -14,21 +14,24 @@ import { updateProgress, finishProgress, canProgress, canEditTask, canRemoveTask
 import TaskMemo from './TaskMemo.vue'
 import ChangeLog from './ChangeLog.vue'
 import { useStepsToChecklist, saveStepsAsChecklist } from '../composables/stepsToChecklist.js'
+import type { Task, TaskNote } from '../composables/useTasks.js'
+import type { TaskStep } from '../services/taskFields'
+import { errorText } from '../utils/errorText.js'
 
-const props = defineProps({ task: { type: Object, required: true } })
-const emit = defineEmits(['close', 'edit', 'finished'])
+const props = defineProps<{ task: Task }>()
+const emit = defineEmits<{ close: [], edit: [t: Task], finished: [t: Task] }>()
 const t = computed(() => props.task)
 // 済んだもの（済んだ業務の履歴から開く）は見るだけ。状態・手順・経過は変えない（User 2026-11-18）
 const done = computed(() => !!t.value.doneAt)
 const can = computed(() => !done.value && canProgress(t.value))
-const at = iso => { const d = new Date(iso); return `${d.getMonth() + 1}/${d.getDate()} ${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}` }
+const at = (iso: string | null | undefined) => { const d = new Date(iso ?? NaN); return `${d.getMonth() + 1}/${d.getDate()} ${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}` }
 
-const notes = ref([])
+const notes = ref<TaskNote[]>([])
 const loading = ref(true)
 onMounted(async () => { notes.value = await loadNotes(t.value.id); loading.value = false })
 
 const err = ref('')
-function setState(p) {
+function setState(p: string) {
   err.value = ''
   if (p === 'done') {
     // 子タスク（手順）が残っていれば確かめる（User 2026-12-07）
@@ -45,13 +48,14 @@ function _finish() {
   emit('close')
 }
 const waitDraft = ref(t.value.waitNote || '')
+function onDeadline(e: Event) { if (e.target instanceof HTMLInputElement) setDeadline(e.target.value) }
 function saveWait() { updateProgress(t.value.id, { waitNote: waitDraft.value }) }
-function setDeadline(k) { updateProgress(t.value.id, { deadline: k || null }) }
+function setDeadline(k: string) { updateProgress(t.value.id, { deadline: k || null }) }
 
 // 手順
 const steps = computed(() => t.value.steps ?? [])
 const stepDraft = ref('')
-function toggleStep(s) { updateProgress(t.value.id, { steps: steps.value.map(x => (x.id === s.id ? { ...x, done: !x.done } : x)) }) }
+function toggleStep(s: TaskStep) { updateProgress(t.value.id, { steps: steps.value.map(x => (x.id === s.id ? { ...x, done: !x.done } : x)) }) }
 function addStep() {
   const text = stepDraft.value.trim()
   if (!text) return
@@ -64,7 +68,7 @@ async function keepAsChecklist() {
   const name = await saveStepsAsChecklist(steps.value, t.value.text)
   if (name) kept.value = `チェック表「${name}」に入れました`
 }
-function removeStep(s) { updateProgress(t.value.id, { steps: steps.value.filter(x => x.id !== s.id) }) }
+function removeStep(s: TaskStep) { updateProgress(t.value.id, { steps: steps.value.filter(x => x.id !== s.id) }) }
 
 // 経過を書く（ついでに状態）
 const noteDraft = ref('')
@@ -80,12 +84,12 @@ async function send() {
     noteDraft.value = ''
     if (can.value) {
       if (after.value === 'done') { _finish(); return }
-      const f = {}
+      const f: { progress?: string, waitNote?: string | null } = {}
       if (after.value === 'waiting') { f.progress = 'waiting'; f.waitNote = afterWait.value || t.value.waitNote }
       if (Object.keys(f).length) updateProgress(t.value.id, f)
     }
     after.value = 'keep'; afterWait.value = ''
-  } catch (e) { err.value = e?.message || '書き込めませんでした。電波の届くところでもう一度' } finally { busy.value = false }
+  } catch (e) { err.value = errorText(e, '書き込めませんでした。電波の届くところでもう一度') } finally { busy.value = false }
 }
 // 消す（作った人とオーナー・D-070）
 async function del() {
@@ -117,7 +121,7 @@ useEscapeKey(() => emit('close'))
         <dl class="ps-kv">
           <dt>期限</dt>
           <dd v-if="done">{{ t.deadline ? t.deadline.slice(5).replace('-', '/') : '未定' }}</dd>
-          <dd v-else><input type="date" class="ps-date" :value="t.deadline || ''" :disabled="!can" aria-label="期限" @change="e => setDeadline(e.target.value)" /><span v-if="!t.deadline" class="ps-muted">未定</span></dd>
+          <dd v-else><input type="date" class="ps-date" :value="t.deadline || ''" :disabled="!can" aria-label="期限" @change="onDeadline" /><span v-if="!t.deadline" class="ps-muted">未定</span></dd>
           <dt>担当</dt><dd>{{ t.assign === 'person' ? t.assigneeName : '全員' }}</dd>
           <template v-if="!done"><dt>動き</dt><dd :class="{ stale: idleDays(t) >= 5 }">{{ idleDays(t) ? `${idleDays(t)}日前` : '今日' }}</dd></template>
         </dl>

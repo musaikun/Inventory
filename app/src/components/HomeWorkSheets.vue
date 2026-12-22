@@ -11,6 +11,7 @@ import TaskAddSheet from './TaskAddSheet.vue'
 import TaskDetailPage from './TaskDetailPage.vue'
 import ProgressSheet from './ProgressSheet.vue'
 import { taskById } from '../composables/useTasks.js'
+import type { Task } from '../composables/useTasks.js'
 import { checklists } from '../composables/useChecklists.js'
 import { isRecord } from '../composables/configShape'
 import { localDateKey } from '../utils/localDate.js'
@@ -20,7 +21,7 @@ type AddReq = Record<string, unknown>
 interface RoutineRun { cl: Record<string, unknown>, date: string, slot?: string }
 
 const homeTask = ref<string | null>(null)   // やること・イベント・進行中の詳細の画面（task id）
-const homeProg = ref<Record<string, unknown> | null>(null)          // 進行中は専用のシート
+const homeProg = ref<Task | null>(null)          // 進行中は専用のシート
 const routinesOpen = ref(false), routineRun = ref<RoutineRun | null>(null), templatesOpen = ref(false), taskAdd = ref<AddReq | null>(null)
 
 // ホームのカードを押したら、ホームの上にその詳細を開く（一覧を通さない・User 2026-12-06）
@@ -28,8 +29,8 @@ function openItem(r: unknown) {
   if (!isRecord(r)) return
   if (r.type === 'task' || r.type === 'event') homeTask.value = typeof r.id === 'string' ? r.id : null
   else if (r.type === 'progress') {
-    const t: unknown = taskById(r.id)
-    if (isRecord(t)) homeProg.value = t
+    const t = taskById(r.id)
+    if (t) homeProg.value = t
   } else if (r.type === 'list') {
     const list: readonly unknown[] = checklists.value
     const cl = list.find(c => isRecord(c) && c.id === r.clId)
