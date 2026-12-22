@@ -1,4 +1,4 @@
-<script>
+<script lang="ts">
 import { ref, watch } from 'vue'
 // App から参照する（戻る操作・ホームへ戻るときのリセット）。
 // _persistedTab: 'home' = トップ / 'calendar' = 業務 / 'sessions' = 在庫
@@ -13,7 +13,7 @@ export const _showHistory  = ref(false)   // 履歴（メニューから・User�
 export const _showOrders    = ref(false)
 </script>
 
-<script setup>
+<script setup lang="ts">
 /**
  * ホーム（画面の再設計「表がホーム」・proposals.md 2026-09-30）。
  *
@@ -65,13 +65,27 @@ import MasterManagePage from './MasterManagePage.vue'
 import SettingsPage from './SettingsPage.vue'
 import HistoryHub from './HistoryHub.vue'
 import HideManagePage from './HideManagePage.vue'
+import { isRecord } from '../composables/configShape.js'
+import type { StartSession } from '../composables/useSessionStart.js'
+import { toReportSnaps } from '../composables/reportSnap'
+import { normalizeAssumptions } from '../services/assumedOrderBase.js'
+import type { ReportSnap } from '../composables/useReportData'
 
-const props = defineProps({
-  liveItemCount:  { type: Number, default: null },
-  liveSessionId:  { type: [String, null], default: null },
-  newSessionId:   { type: [String, null], default: null },
-})
-const emit = defineEmits(['startSession', 'resumeSession', 'calendarShown', 'viewSession', 'back', 'deleteSession', 'noOpenStock', 'openSettings', 'openMaster', 'openUpgrade', 'startPractice', 'openFeedback', 'clearMaster'])
+type Rec = Record<string, unknown>
+const _rec = (v: unknown): Rec | null => (isRecord(v) ? v : null)   // ルームの状態は外から来た値
+
+const props = withDefaults(defineProps<{
+  liveItemCount?: number | null
+  liveSessionId?: string | null
+  newSessionId?: string | null
+}>(), { liveItemCount: null, liveSessionId: null, newSessionId: null })
+const emit = defineEmits<{
+  startSession: [s: StartSession, kind: 'stock' | 'order', opts: { room: boolean }], resumeSession: [s: StartSession], calendarShown: [], viewSession: [s: StartSession], back: [],
+  deleteSession: [id: string], noOpenStock: [], openSettings: [], openMaster: [], openUpgrade: [reason?: string], startPractice: [], openFeedback: [], clearMaster: [p: Rec],
+}>()
+// 棚卸・発注の記録は外から来た値。ID が文字のものだけを App へ渡す
+const _isSession = (s: unknown): s is StartSession => isRecord(s) && typeof s.id === 'string'
+const _view = (s: unknown) => { if (_isSession(s)) emit('viewSession', s) }
 
 const { config, itemCount, setEmptyList } = useConfig()
 const { getSnapshots, deleteSnapshotLocal } = useHistory()
@@ -79,7 +93,7 @@ const { getSnapshots, deleteSnapshotLocal } = useHistory()
 const tab = _persistedTab
 
 // 業務・品目・在庫の行き来・閉じる（右へ消える）→ useHomeTabs
-const stockRef = ref(null)   // StockPage（要補充の件数・＋の追加を借りる）
+const stockRef = ref<InstanceType<typeof StockPage> | null>(null)   // StockPage（要補充の件数・＋の追加を借りる）
 const { leavingSub, goTab, closeSub } = useHomeTabs(tab, () => stockRef.value)
 // トップの「今日のやること」→ 日誌のリスト
 // ホームの2枚は行き先を分ける（User 2026-11-08）: 今日のやること → 今日の一覧 ／ 店の今 → 今日の予定ボード・押した業務の中身
@@ -88,10 +102,10 @@ const { pinPrompt, laterPin } = usePinPrompt()
 function openJournalCalendar() { openJournalMonth(); goTab('calendar') }
 // ホームのカードを押したら、ホームの上にその詳細を開く（一覧を通さない・User 2026-12-06）
 // （やること・進行中・ルーティン・追加・チェック表の画面は HomeWorkSheets.vue）
-const workRef = ref(null)
-const openHomeItem = r => workRef.value?.openItem(r)
+const workRef = ref<InstanceType<typeof HomeWorkSheets> | null>(null)
+const openHomeItem = (r: unknown) => workRef.value?.openItem(r)
 // 業務の「まだ入庫していない発注」→ 品目・在庫の入出庫に、その発注を入れて開く
-function receiveOrder(o) { goTab('sessions'); stockRef.value?.importOrder?.(o) }
+function receiveOrder(o: Rec | null) { if (!o) return; goTab('sessions'); stockRef.value?.importOrder?.(o) }
 // カレンダーを開いたら、発注・入出庫の記録を取り込み直す（App が受ける）
 watch(tab, t => { if (t === 'calendar') emit('calendarShown') }, { immediate: true })
 
@@ -125,7 +139,7 @@ onMounted(() => document.addEventListener('visibilitychange', _onVisible))
 onUnmounted(() => { launcher.stopRoomPolling(); document.removeEventListener('visibilitychange', _onVisible) })
 
 // ── 中断中のセッション（帯）────────────────────────────────
-const _itemCount = session => sessionItemCount(session, { sessionId: props.liveSessionId, itemCount: props.liveItemCount }, liveRoom.value)
+const _itemCount = (session: Parameters<typeof sessionItemCount>[0]) => sessionItemCount(session, { sessionId: props.liveSessionId, itemCount: props.liveItemCount }, liveRoom.value)
 // トップの進行中のカード: ルームの状態は同じセッションのときだけ → liveFor
 // （今日のやることは出さない・User決定 2026-10-01）
 
@@ -147,13 +161,13 @@ const {
   discardTarget, discardKind,
 } = useSessionSheets(launcher, {
   allowed: _allowed, setEmptyList, dropItemsOf, bringItemsBack,
-  onStart: (s, kind, opts) => emit('startSession', s, kind, opts),
-  onResume: s => emit('resumeSession', s),
+  onStart: (s, kind, opts) => { if (_isSession(s)) emit('startSession', s, kind, opts) },
+  onResume: s => { if (_isSession(s)) emit('resumeSession', s) },
   onDeleted: id => emit('deleteSession', id),
 })
 // 品目マスタの一括削除。先に完了していない棚卸・発注をサーバーで消し、消せたときだけ品目を消す
 // （品目だけ消えて、古い数量のまま再開・取り戻しができる状態を作らない）
-async function onClearMaster(p) {
+async function onClearMaster(p: Rec) {
   if (!_allowed('item.admin')) return
   const ids = await launcher.purgeUnfinished()
   if (!ids) {
@@ -172,16 +186,17 @@ const showOrderBase = ref(false)
 const showStaff = staffPageOpen
 
 // ── 取り込む・書き出す・品目ファイル（User決定 2026-10-14）──
-const portRef = ref(null)
-const itemFileInput = ref(null)
+const portRef = ref<{ open: (k: string) => void } | null>(null)
+const itemFileInput = ref<HTMLInputElement | null>(null)
 /** 品目が0件の画面の「ファイルからまとめて取込」: 管理へ移さず、その場でファイル選択を開く（押した操作の中で開く） */
 function pickItemFile() {
   if (!_allowed('item.admin')) return
   itemFileInput.value?.click()
 }
-function onItemFile(e) {
-  const f = e.target.files?.[0]
-  e.target.value = ''
+function onItemFile(e: Event) {
+  const input = e.target instanceof HTMLInputElement ? e.target : null
+  const f = input?.files?.[0]
+  if (input) input.value = ''
   if (!f) return
   pendingImportFile.value = f
   settingsSection.value = 'import'
@@ -193,8 +208,8 @@ const showHidden = ref(false)
 // 履歴を開いたら、破棄して24時間以内の棚卸・発注を読み直す（「破棄」の行・User 2026-12-02）
 watch(showHistory, v => { if (v) launcher.loadDiscarded?.() })
 // 履歴の「棚卸・発注」で日を押した → 履歴を閉じて業務のその日へ
-function onHistoryDay(d) { showHistory.value = false; openJournalDay(d); goTab('calendar') }
-function onHomeGo(k) {
+function onHistoryDay(d: string) { showHistory.value = false; openJournalDay(d); goTab('calendar') }
+function onHomeGo(k: string) {
   if (k === 'staff') showStaff.value = true
   else if (k === 'import' || k === 'export') portRef.value?.open(k)
   else if (k === 'report') { if (canSeeReport.value) showReport.value = true }
@@ -206,21 +221,21 @@ function onHomeGo(k) {
   else goTab(k)
 }
 const orderBaseRows = computed(() => allItems.value.map(item => ({
-  item, category: config.categories?.[item] ?? '', ...baseOf(item),
+  item, category: String(config.categories?.[item] ?? ''), ...baseOf(item),
 })))
 function openSchedule() {
   if (!_allowed('orderSettings')) return
   orderScheduleFocusId.value = null; showOrderSchedule.value = true
 }
 const historyTick = ref(0)
-const dashboardSnapshots = computed(() => { void historyTick.value; return getSnapshots() })
+const dashboardSnapshots = computed(() => { void historyTick.value; return toReportSnaps(getSnapshots()) })
 
 // レポート：分析の月の棚卸から、その棚卸の詳細（品目一覧・参加者・変更履歴・レポート）へ
-function openSnapshot(snap) {
+function openSnapshot(snap: ReportSnap | null) {
   const id = snap?.sessionId
   if (!id) return
   const sess = launcher.sessions.value.find(x => x.id === id)
-  emit('viewSession', sess ?? { id, status: 'completed', type: 'stock', startedAt: snap.date, endedAt: snap.savedAt ?? null })
+  emit('viewSession', sess ?? { id, status: 'completed', type: 'stock', startedAt: snap.date, endedAt: (isRecord(snap) && snap.savedAt) ?? null })
 }
 // レポート：単価が無くて金額が出ないとき、在庫タブの「要確認」（単価なしが並ぶ）へ
 function openPriceCheck() {
@@ -228,7 +243,7 @@ function openPriceCheck() {
   goTab('sessions')
   stockRef.value?.showCheck?.()
 }
-function onDeleteOrphan(snap) {
+function onDeleteOrphan(snap: ReportSnap) {
   const key = snap?.sessionId
   if (!key) return
   deleteSnapshotLocal(key)
@@ -249,7 +264,7 @@ useLayerWhile(() => showOrderBase.value, () => { showOrderBase.value = false })
 const historyTab = ref('')
 const _restorers = [
   registerRestorer('sub', a => {
-    const [t, pane, d] = a.split('/')
+    const [t = '', pane = '', d = ''] = a.split('/')
     if (t === 'calendar') {
       if (pane === 'list' && /^\d{4}-\d{2}-\d{2}$/.test(d || '')) openJournalDay(d)
       else openJournalMonth()
@@ -286,8 +301,8 @@ watch(loading, v => { if (!v) nextTick(() => restoreLayers()) }, { immediate: tr
         :order-deadline="todayOrder.deadline"
         :reorder-count="stockRef?.reorderCount ?? 0"
         :starting-kind="startingKind"
-        :live="liveFor(liveRoom, activeSession)"
-        :live-order="liveFor(launcher.liveOrderRoom.value, activeOrderSession)"
+        :live="_rec(liveFor(liveRoom, activeSession))"
+        :live-order="_rec(liveFor(launcher.liveOrderRoom.value, activeOrderSession))"
         :first-run="!loading && !hasOwnList && !activeSession"
         @first-import="pickItemFile"
         @first-count="startStockEmpty"
@@ -325,8 +340,8 @@ watch(loading, v => { if (!v) nextTick(() => restoreLayers()) }, { immediate: tr
         :active-order-session="activeOrderSession"
         :stock-count="_itemCount(activeSession)"
         :order-count="_itemCount(activeOrderSession)"
-        @view-session="s => emit('viewSession', s)"
-        @open-upgrade="r => emit('openUpgrade', r)"
+        @view-session="_view"
+        @open-upgrade="emit('openUpgrade')"
         @resume="resume"
         @receive-order="receiveOrder"
       />
@@ -354,8 +369,8 @@ watch(loading, v => { if (!v) nextTick(() => restoreLayers()) }, { immediate: tr
       @restore="d => { showHistory = false; restoreAndResume(d) }"
       @close="showHistory = false"
       @pick-day="onHistoryDay"
-      @view-session="s => emit('viewSession', s)"
-      @open-upgrade="r => emit('openUpgrade', r)"
+      @view-session="_view"
+      @open-upgrade="emit('openUpgrade')"
       @refresh="emit('calendarShown')"
     />
 
@@ -405,7 +420,7 @@ watch(loading, v => { if (!v) nextTick(() => restoreLayers()) }, { immediate: tr
       v-if="showOrderBase"
       :rows="orderBaseRows"
       :unit-of="unitOf"
-      :assumptions="config.orderAssumptions ?? null"
+      :assumptions="normalizeAssumptions(config.orderAssumptions)"
       :interval-days="reorderHorizon"
       @save-assumptions="setOrderAssumptions"
       @set-reorder="(item, v) => setReorderPoint(item, v)"
