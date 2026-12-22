@@ -22,7 +22,7 @@ export interface TlRecord {
   pauses?: { from: number, to: number }[], crew?: { name: string, from: number, to: number, count: number }[], lines?: { item?: unknown }[],
 }
 /** 今日だけ: 途中の棚卸・発注 */
-export interface TlLive { kind: 'stock' | 'order', session?: { startedAt?: string | null } | null, count: number }
+export interface TlLive { kind: 'stock' | 'order', session?: { startedAt?: unknown } | null, count: number }   // session は棚卸・発注の記録のまま（押すと親へそのまま返す）
 export type TlRef =
   | { type: 'task' | 'progress', task: TlTask } | { type: 'list', run: SlotRun } | { type: 'record', rec: TlRecord }
   | { type: 'live', session: TlLive['session'] } | { type: 'note' }
@@ -103,7 +103,8 @@ export function buildDayTimeline({ date, today, tasks = [], late = [], carry = [
     out.push({ key: r.key, time: at != null ? _hhmm(at) : '', kind: REC[r.kind] || '記録', title: r.title, sub, state: 'done', ref: { type: 'record', rec: r } })
   }
   for (const l of live) {
-    out.push({ key: `live-${l.kind}`, time: l.session?.startedAt ? _hhmm(l.session.startedAt) : '', kind: l.kind === 'order' ? '発注' : '棚卸', title: `${l.kind === 'order' ? '発注' : '棚卸'} 中断中`, sub: `${l.count}品目`, state: 'live', ref: { type: 'live', session: l.session } })
+    const st = l.session?.startedAt
+    out.push({ key: `live-${l.kind}`, time: st && (typeof st === 'string' || typeof st === 'number') ? _hhmm(st) : '', kind: l.kind === 'order' ? '発注' : '棚卸', title: `${l.kind === 'order' ? '発注' : '棚卸'} 中断中`, sub: `${l.count}品目`, state: 'live', ref: { type: 'live', session: l.session } })
   }
   // 何日も続くイベントの時刻は始まりの日だけ（ほかの日は終日）
   for (const t of events) out.push({ key: t.id, time: t.dueTime && t.date === date ? t.dueTime : '', kind: 'イベント', title: t.text, sub: [t.deadline && t.date && t.deadline > t.date ? `${_md(t.date)}〜${_md(t.deadline)}` : '', t.dueTime ? `${t.dueTime.replace(/^0/, '')}${t.endTime ? `〜${t.endTime.replace(/^0/, '')}` : ''}` : ''].filter(Boolean).join(' ・ '), state: 'info', event: true, note: t.note || '', ref: { type: 'task', task: t } })
