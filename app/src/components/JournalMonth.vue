@@ -1,4 +1,4 @@
-<script setup>
+<script setup lang="ts">
 /**
  * 日誌を開いた最初の画面＝月のカレンダーを画面いっぱいに（User決定 2026-10-26・モック キャンバス「日誌カレンダー」①）。
  * 1マスに出すのは 日付・祝日の名前・大きな業務の札2つまで（棚卸・発注・予定の名前。先の日は点線。3つ以上は「ほかn」）・下の帯1本（緑＝全部済み・黄＝一部・赤＝やり残し）。
@@ -20,35 +20,40 @@ import { localDateKey } from '../utils/localDate.js'
 import { isHoliday, holidayName } from '../services/jpHolidays.js'
 import { useVerticalSwipe } from '../composables/useSwipe.js'
 
-const props = defineProps({
-  today: { type: String, required: true },
-  focus: { type: String, default: '' },     // この日を含む月を出す
-  selected: { type: String, default: '' },
-  info: { type: Function, required: true },
-  spans: { type: Array, default: () => [] },
-})
-const emit = defineEmits(['pick', 'span'])
+/** 1マスの中身（済みの帯と札） */
+interface DayInfo { st: string, tags: readonly { label: string, kind: string, future?: boolean }[] }
+/** 何日かかかる進行中・イベントの帯 */
+interface Span { id: string, text: string, start: string, end: string, state: string, future?: boolean }
+
+const props = withDefaults(defineProps<{
+  today: string
+  focus?: string     // この日を含む月を出す
+  selected?: string
+  info: (date: string) => DayInfo
+  spans?: readonly Span[]
+}>(), { focus: '', selected: '', spans: () => [] })
+const emit = defineEmits<{ pick: [date: string, at: { col: number, row: number, rows: number }], span: [id: string] }>()
 const EV_MAX = 4   // イベントの段
 const PG_MAX = 3   // 進行中のやることの段
 const LANE = 16
 const PG_GAP = 4   // イベントと進行中の間
 // 札は2つまで。入りきらなければ1つ目と「ほかn」（User 2026-11-08）
-const shownTags = tags => (tags.length <= 2 ? tags : [tags[0], { label: `ほか${tags.length - 1}`, kind: 'more' }])
+const shownTags = (tags: DayInfo['tags']) => (tags.length <= 2 ? tags : [...tags.slice(0, 1), { label: `ほか${tags.length - 1}`, kind: 'more' }])
 const WEEK = ['日', '月', '火', '水', '木', '金', '土']
-const _d = k => new Date(k + 'T00:00:00')
+const _d = (k: string) => new Date(k + 'T00:00:00')
 
 const ym = ref({ y: 0, m: 0 })
 function _sync() { const d = _d(props.focus || props.today); ym.value = { y: d.getFullYear(), m: d.getMonth() } }
 _sync()
 watch(() => props.focus, v => { if (v) { const d = _d(v); _go(d.getFullYear(), d.getMonth()) } })
 const slide = ref('')   // 'next' | 'prev'
-function _go(y, m) {
+function _go(y: number, m: number) {
   const n = (y - ym.value.y) * 12 + (m - ym.value.m)
   if (!n) return
   slide.value = n > 0 ? 'next' : 'prev'
   ym.value = { y, m }
 }
-function step(n) { const d = new Date(ym.value.y, ym.value.m + n, 1); _go(d.getFullYear(), d.getMonth()) }
+function step(n: number) { const d = new Date(ym.value.y, ym.value.m + n, 1); _go(d.getFullYear(), d.getMonth()) }
 function goToday() { const d = _d(props.today); _go(d.getFullYear(), d.getMonth()) }
 const isThisMonth = computed(() => { const d = _d(props.today); return d.getFullYear() === ym.value.y && d.getMonth() === ym.value.m })
 
@@ -63,21 +68,22 @@ const cells = computed(() => {
     const inMonth = dt.getMonth() === m
     const dow = dt.getDay()
     const hol = inMonth && isHoliday(dt) ? holidayName(dt) : ''
-    const info = inMonth ? props.info(key) : { st: '', tags: [] }
+    const info: DayInfo = inMonth ? props.info(key) : { st: '', tags: [] }
     return { key, day: dt.getDate(), inMonth, hol, sun: dow === 0 || !!hol, sat: dow === 6, info, col: i % 7, row: Math.floor(i / 7), rows }
   })
 })
 const rowsN = computed(() => cells.value[0]?.rows ?? 5)
 // 週ごとの線（行の中の列の範囲）。イベントを上、進行中を下に分けて段を決める
-const SPAN_RANK = { over: 0, stale: 1, doing: 2, wait: 3 }
+const SPAN_RANK: Record<string, number> = { over: 0, stale: 1, doing: 2, wait: 3 }
 // 空いている一番上の段へ。cap 段に入らなければ最後の段を「ほか〇件」にして、件数が変わる日で区切る
-function fitLanes(items, max) {
-  const fit = cap => {
-    const occ = Array.from({ length: cap }, () => Array(7).fill(false)), shown = [], hidden = []
+function fitLanes<T extends { id: string, a: number, b: number }>(items: readonly T[], max: number) {
+  const fit = (cap: number) => {
+    const occ = Array.from({ length: cap }, () => Array<boolean>(7).fill(false)), shown: (T & { lane: number })[] = [], hidden: T[] = []
     for (const x of items) {
       const lane = occ.findIndex(row => row.slice(x.a, x.b + 1).every(v => !v))
-      if (lane < 0) { hidden.push(x); continue }
-      for (let c = x.a; c <= x.b; c++) occ[lane][c] = true
+      const row = occ[lane]
+      if (!row) { hidden.push(x); continue }
+      for (let c = x.a; c <= x.b; c++) row[c] = true
       shown.push({ ...x, lane })
     }
     return { shown, hidden }
@@ -86,13 +92,14 @@ function fitLanes(items, max) {
   if (!hidden.length) return { shown, more: [], lanes: shown.length ? Math.max(...shown.map(x => x.lane)) + 1 : 0 }
   ;({ shown, hidden } = fit(max - 1))
   const on = Array.from({ length: 7 }, (_, c) => hidden.filter(x => x.a <= c && c <= x.b))
-  const more = []
+  const more: { a: number, b: number, lane: number, items: T[] }[] = []
   for (let c = 0; c < 7;) {
-    if (!on[c].length) { c++; continue }
-    const ids = on[c].map(x => x.id).join()
+    const here = on[c] ?? []
+    if (!here.length) { c++; continue }
+    const ids = here.map(x => x.id).join()
     let e = c
-    while (e + 1 < 7 && on[e + 1].map(x => x.id).join() === ids) e++
-    more.push({ a: c, b: e, lane: max - 1, items: on[c] })
+    while (e + 1 < 7 && on[e + 1]?.map(x => x.id).join() === ids) e++
+    more.push({ a: c, b: e, lane: max - 1, items: here })
     c = e + 1
   }
   return { shown, more, lanes: max }
@@ -101,52 +108,53 @@ const weekSpans = computed(() => {
   const out = []
   for (let r = 0; r < rowsN.value; r++) {
     const ks = cells.value.slice(r * 7, r * 7 + 7).map(c => c.key)
-    const hit = props.spans.filter(s => s.start <= ks[6] && s.end >= ks[0]).map(s => {
+    const k0 = ks[0] ?? '', k6 = ks[6] ?? ''   // 週は7日そろっている
+    const hit = props.spans.filter(s => s.start <= k6 && s.end >= k0).map(s => {
       const a = Math.max(0, ks.findIndex(k => k >= s.start)), bi = ks.findLastIndex(k => k <= s.end)
       const b = bi < 0 ? 6 : bi
       const oneDay = s.start === s.end
-      const endHere = s.end <= ks[6]
-      return { ...s, row: r, a, b, oneDay, contL: s.start < ks[0], contR: s.end > ks[6], endHere,
+      const endHere = s.end <= k6
+      return { ...s, row: r, a, b, oneDay, contL: s.start < k0, contR: s.end > k6, endHere,
         // 終わりの日付: 1日だけのもの・この週の線が1日ぶんしか無いものは付けない（止め線だけ）
         endMark: s.state === 'event' && endHere && !oneDay && b - a >= 1 }
     })
     // イベント: その週に始まる → その週に終わる → 続いているだけ（始まりを隠さない・User 2026-11-25）
-    const rank = s => (s.start >= ks[0] ? 0 : s.end <= ks[6] ? 1 : 2)
+    const rank = (s: Span) => (s.start >= k0 ? 0 : s.end <= k6 ? 1 : 2)
     const evs = hit.filter(s => s.state === 'event')
       .sort((x, y) => rank(x) - rank(y) || x.start.localeCompare(y.start) || y.end.localeCompare(x.end))
     const pgs = hit.filter(s => s.state !== 'event')
       .sort((x, y) => (SPAN_RANK[x.state] ?? 9) - (SPAN_RANK[y.state] ?? 9) || x.start.localeCompare(y.start))
     const ev = fitLanes(evs, EV_MAX), pg = fitLanes(pgs, PG_MAX)
     const pgTop = ev.lanes * LANE + (ev.lanes && pg.lanes ? PG_GAP : 0)
-    const top = (base, lane) => 30 + base + lane * LANE
+    const top = (base: number, lane: number) => 30 + base + lane * LANE
     out.push({
       row: r,
       shown: [...ev.shown.map(x => ({ ...x, top: top(0, x.lane) })), ...pg.shown.map(x => ({ ...x, top: top(pgTop, x.lane) }))],
       more: [...ev.more.map(m => ({ ...m, ev: true, top: top(0, m.lane) })), ...pg.more.map(m => ({ ...m, ev: false, top: top(pgTop, m.lane) }))]
-        .map(m => ({ ...m, key: `${r}-${m.ev ? 'e' : 'p'}${m.a}`, from: ks[m.a], to: ks[m.b] })),
+        .map(m => ({ ...m, key: `${r}-${m.ev ? 'e' : 'p'}${m.a}`, from: ks[m.a] ?? '', to: ks[m.b] ?? '' })),
       height: pgTop + pg.lanes * LANE,
     })
   }
   return out
 })
-const lanesH = r => weekSpans.value[r]?.height ?? 0
+const lanesH = (r: number) => weekSpans.value[r]?.height ?? 0
 // 「ほか〇件」を押したときの一覧
-const moreOpen = ref(null)   // { from, to, ev, items }
+const moreOpen = ref<{ from: string, to: string, ev: boolean, items: readonly Span[] } | null>(null)
 useLayerWhile(() => moreOpen.value, () => { moreOpen.value = null })
-const moreLabel = m => (m.ev ? (m.b > m.a ? `ほか${m.items.length}件のイベント` : `ほか${m.items.length}件`) : `ほか${m.items.length}件`)
-function pickMore(id) { moreOpen.value = null; emit('span', id) }
-const range = s => (s.start === s.end ? md(s.start) : `${md(s.start)}〜${md(s.end)}`)
-const SPAN_LABEL = { doing: '進行中', wait: '待ち', stale: '止まっている', over: '締め切り過ぎ', event: 'イベント' }
+const moreLabel = (m: { ev: boolean, a: number, b: number, items: readonly unknown[] }) => (m.ev ? (m.b > m.a ? `ほか${m.items.length}件のイベント` : `ほか${m.items.length}件`) : `ほか${m.items.length}件`)
+function pickMore(id: string) { moreOpen.value = null; emit('span', id) }
+const range = (s: Span) => (s.start === s.end ? md(s.start) : `${md(s.start)}〜${md(s.end)}`)
+const SPAN_LABEL: Record<string, string> = { doing: '進行中', wait: '待ち', stale: '止まっている', over: '締め切り過ぎ', event: 'イベント' }
 const hasEvent = computed(() => props.spans.some(s => s.state === 'event'))
 const hasProg = computed(() => props.spans.some(s => s.state !== 'event'))
-const md = k => `${Number(k.slice(5, 7))}/${Number(k.slice(8, 10))}`
+const md = (k: string) => `${Number(k.slice(5, 7))}/${Number(k.slice(8, 10))}`
 // 月は上下で送る（User決定 2026-11-28）。
 // 上へ払う＝次の月、下へ払う＝前の月。マスが多くて中がスクロールする月は、端まで来てから払ったときだけ送る
-const gridEl = ref(null)
+const gridEl = ref<HTMLElement | null>(null)
 let _atTop = true, _atBottom = true
 const _vs = useVerticalSwipe({ onUp: () => { if (_atBottom) step(1) }, onDown: () => { if (_atTop) step(-1) }, threshold: 60 })
 const swipe = {
-  onTouchStart(e) {
+  onTouchStart(e: TouchEvent) {
     const g = gridEl.value
     _atTop = !g || g.scrollTop <= 1
     _atBottom = !g || g.scrollTop + g.clientHeight >= g.scrollHeight - 2
@@ -154,7 +162,7 @@ const swipe = {
   },
   onTouchMove: _vs.onTouchMove, onTouchEnd: _vs.onTouchEnd, onTouchCancel: _vs.onTouchCancel,
 }
-const ST_LABEL = { y: '全部済み', p: '一部', x: 'やり残し', f: '予定あり' }
+const ST_LABEL: Record<string, string> = { y: '全部済み', p: '一部', x: 'やり残し', f: '予定あり' }
 </script>
 
 <template>

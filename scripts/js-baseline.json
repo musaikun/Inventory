@@ -5,7 +5,6 @@
   "app/src/components/HomeTop.vue",
   "app/src/components/ItemFormModal.vue",
   "app/src/components/ItemStockSheet.vue",
-  "app/src/components/JournalMonth.vue",
   "app/src/components/JournalPage.vue",
   "app/src/components/SessionListPage.vue",
   "app/src/components/SessionNotices.vue",
