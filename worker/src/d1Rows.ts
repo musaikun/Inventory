@@ -253,6 +253,7 @@ export interface ChecklistRow {
   assign_mode: string
   assignee_id: string | null
   assignee_name: string | null
+  breaks_json?: string|null
   paused: number
   created_by: string
   created_by_id: string
@@ -470,7 +471,7 @@ export interface PersonalTaskRow {
   id:string
   body:string
   start_day:string
-  frequency:'once'|'daily'|'weekly'
+  frequency:import('../../shared/monthRules.js').Frequency
   completed_json:string
   updated_at:string
 }

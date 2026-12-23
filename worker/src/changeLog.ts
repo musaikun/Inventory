@@ -261,7 +261,7 @@ export async function handleChangeLogGet(
 }
 
 // ── チェック表 ──
-const CL_FIELDS: Readonly<Record<string, keyof ChecklistRow>> = { name: 'name', items: 'items_json', repeat: 'repeat_mode', repeatDays: 'repeat_days', startDate: 'start_date', dueTimes: 'due_times', assigneeName: 'assignee_name', paused: 'paused' }
+const CL_FIELDS: Readonly<Record<string, keyof ChecklistRow>> = { name: 'name', items: 'items_json', repeat: 'repeat_mode', repeatDays: 'repeat_days', startDate: 'start_date', dueTimes: 'due_times', assigneeName: 'assignee_name', paused: 'paused', breaks: 'breaks_json' }
 // 配列でなければ、以前は .map が無くて投げ、空の文になっていた。同じく空の文（JSON.parse も文字にしてから読む）
 const _clItems = (v: unknown): string => {
   try {

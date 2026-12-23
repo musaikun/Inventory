@@ -79,7 +79,7 @@ Success / replay:
    store参照、room gateを遮断し、0011のtriggerでaccount子dataの新規INSERTも拒否する。
 4. Worker内部から `X-Inventory-Internal-Action: account-delete-v1` を付け、棚卸用・発注用の
    2つのDurable Objectをcloseする。互換日を考慮してalarmを消し、storageを `deleteAll()` する。
-   同時に非公開R2の`<shopCode>/` prefixを列挙し、品目写真をすべて削除する。店の常時接続（StoreFeedDO）も閉じる
+   同時に非公開R2の`<shopCode>/` prefixを列挙し、品目写真と業務の添付をすべて削除する。店の常時接続（StoreFeedDO）も閉じる
    （`index.ts` の `purgeAccountRooms`・`purgeShopImages`・`closeStoreFeed`）。
 5. D1 `batch()` で関連data削除、全token失効、store匿名化、receipt作成を原子的に行う。
 6. 日次cronで7日後に匿名tombstoneとreceiptを削除する。
@@ -120,7 +120,7 @@ DO/R2削除またはD1 batchが失敗した場合は `503 retryable` とし、�
 | `account_deletion_receipts`（削除の受付の控え・migration 0011） | account識別子を持たないrequestIdと完了時刻だけを7日保持（`cleanupExpiredAccountDeletionRecords`） |
 | stock/order Durable Objects | 接続を閉じ、全storageを削除 |
 | StoreFeedDO（店の常時接続） | 接続を閉じる（「変わった」の知らせだけで、業務dataを持たない） |
-| R2 `IMAGES` | 店舗prefixの品目写真（thumb/full）をすべて物理削除。R2削除失敗時はaccount削除を成功扱いにしない |
+| R2 `IMAGES` | 店舗prefixの品目写真（thumb/full）と task-files/ 配下の業務添付をすべて物理削除。R2削除失敗時はaccount削除を成功扱いにしない |
 | PostHog | shopCode/emailをidentifyしていない。端末identity resetと保持方針は `PLAY-003` / `PRIV-001` |
 | localStorage（業務data、端末ID・端末名、天気位置/cache）/ PushSubscription | 削除成功後にclientで消去 |
 | Cache API / Service Worker | app shell・font・PDF cMapの公開静的assetだけを保持し、account/API dataは保存しない。account削除時のcache削除・SW解除は不要 |

@@ -51,6 +51,22 @@ async function create({db,code,actor,ctx}:Scope,input:unknown,notify?:Notify) {
   notify?.(ids.filter(person=>person!==actor))
   return {ok:true,id}
 }
+// 退職・停止中の未実施者だけを入れ替える。ほかの対象者の実施日時を維持。
+async function replaceMember({db,code,ctx,actor}:Scope,input:unknown,notify?:Notify){
+  if(!ctx.isAdmin) return deny()
+  const id=getField(input,'id'),from=getField(input,'from'),to=getField(input,'to')
+  if(typeof id!=='string'||typeof from!=='string'||typeof to!=='string'||from==='owner'||from===to) return bad()
+  const result=await db.prepare(`UPDATE group_tasks SET actor_id=?,revision=revision+1,
+    marks=json_insert(marks,'$[#]',json_object('at',CURRENT_TIMESTAMP,'from',?,'to',?,'by',?))
+    WHERE shop_code=? AND id=? AND actor_id=? AND done_at IS NULL AND cancelled_at IS NULL
+    AND NOT EXISTS(SELECT 1 FROM staff WHERE shop_code=? AND id=? AND status='active')
+    AND (?='owner' OR EXISTS(SELECT 1 FROM staff WHERE shop_code=? AND id=? AND status='active'))
+    AND NOT EXISTS(SELECT 1 FROM group_tasks WHERE shop_code=? AND id=? AND actor_id=?)`)
+    .bind(to,from,to,actor,code,id,from,code,from,to,code,to,code,id,to).run()
+  if(!result.meta.changes) return stale()
+  if(to!==actor) notify?.([to])
+  return {ok:true}
+}
 async function update({db,code,actor,ctx}:Scope,input:unknown) {
   const id=getField(input,'id'),op=getField(input,'op')
   if (typeof id!=='string') return bad()
@@ -74,5 +90,6 @@ export async function groupTasks(db:D1Database,code:string,ctx:AuthCtx|null,inpu
   const scope={db,code,ctx,actor:ctx.staffId||'owner'}
   if (input===undefined) return list(scope)
   if (getField(input,'actor')!==scope.actor) return deny()
+  if(getField(input,'op')==='replace') return replaceMember(scope,input,notify)
   return getField(input,'op')==='add'?create(scope,input,notify):update(scope,input)
 }

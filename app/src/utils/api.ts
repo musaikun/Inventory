@@ -64,6 +64,7 @@ export function apiFetch(path: string, options: ApiOptions = {}): Promise<unknow
   return fetch(`${HTTP_BASE}${path}`, { ...options, headers }).then(async r => {
     noteServerTime(r.headers?.get?.('X-Server-Time'), sent, Date.now())   // 時計のずれ（CLOCK-001）
     if (token) adoptRotatedToken(token, r.headers?.get?.('X-Auth-Token'))
+    if (r.ok && r.headers?.get?.('Content-Type')==='application/octet-stream') return r.blob()
     const body: unknown = await r.json().catch(() => ({}))
     if (r.ok) { _invalidatedNotified = false; return body }
     // サーバーの不具合（5xx）は報告する（OBS-001。店舗コードは伏せる）

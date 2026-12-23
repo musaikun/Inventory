@@ -22,6 +22,15 @@ const SCREENS = [
     await p.getByPlaceholder('やることを入力').fill('明日の準備を確認')
     await p.locator('.private-sheet select').selectOption('daily')
   }],
+  ['01-home-monthly', [], async p => {
+    await p.getByRole('button',{name:'業務を追加'}).click()
+    await p.getByRole('button',{name:'自分だけ',exact:true}).click()
+    await p.getByPlaceholder('やることを入力').fill('月末の資料を確認')
+    await p.locator('.private-sheet select').first().selectOption('monthly')
+    await p.getByLabel('毎月の指定方法').selectOption('W')
+    await p.getByLabel('週',{exact:true}).selectOption('L')
+    await expect(p.locator('.month-picker')).toContainText('次回から')
+  }],
   ['01-home-private-list', [], async p => {
     await p.getByRole('button',{name:'業務を追加'}).click()
     await p.getByRole('button',{name:'自分だけ',exact:true}).click()

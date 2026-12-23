@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import {extendedTasks} from '../composables/taskFeatures.js'
+import MonthPicker from './MonthPicker.vue'
+import {monthLabel,frequency} from '../../../shared/monthRules.js'
 import { computed, ref } from 'vue'
 import { can, staffNames } from '../composables/useAuth.js'
 import { usePersonalTasks, type PersonalItem, type Repeat } from '../composables/usePersonalTasks.js'
@@ -9,8 +12,14 @@ import InlinePick from './InlinePick.vue'
 const emit=defineEmits<{copy:[draft:{name:string,day:string}]}>()
 const panel=ref<'list'|'form'|null>(null)
 const editing=ref<PersonalItem|null>(null)
-const text=ref(''),day=ref(''),repeat=ref<Repeat>('once')
-const labels={once:'繰り返さない',daily:'毎日',weekly:'毎週'}
+const text=ref(''),day=ref(''),repeat=ref<'once'|'daily'|'weekly'|'monthly'>('once')
+const labels=computed(()=>({once:'繰り返さない',daily:'毎日',weekly:'毎週',...(extendedTasks.value?{monthly:'毎月'}:{})}))
+const months=ref<string[]>([]),weeks=ref<number[]>([])
+const rule=computed<Repeat>(()=> {
+  if(repeat.value==='monthly') return `monthly:${months.value.join(',')}`
+  if(repeat.value==='weekly' && weeks.value.length) return `weekly:${[...weeks.value].sort().join(',')}`
+  return repeat.value
+})
 function close(){
   panel.value=null
   editing.value=null
@@ -24,6 +33,8 @@ const locked=computed(()=>!!editing.value?.completed.length)
 const finished=computed(()=>editing.value?.repeat==='once' && locked.value)
 function describe(t:PersonalItem){
   if(t.repeat==='once') return t.day.replaceAll('-','/')
+  if(t.repeat.startsWith('monthly:')) return '毎月 '+t.repeat.slice(8).split(',').map(monthLabel).join('・')
+  if(t.repeat.startsWith('weekly:')) return '毎週 '+t.repeat.slice(7).split(',').map(n=>'日月火水木金土'[Number(n)]).join('・')
   return t.repeat==='daily'?'毎日':'毎週'+'日月火水木金土'[new Date(t.day).getUTCDay()]+'曜'
 }
 function open(t?:PersonalItem){
@@ -31,15 +42,18 @@ function open(t?:PersonalItem){
   editing.value=t ?? null
   text.value=t?.text ?? ''
   day.value=t?.day ?? today.value
-  repeat.value=t?.repeat ?? 'once'
+  const r=t?.repeat??'once'
+  repeat.value=r==='once'||r==='daily'?r:r.startsWith('monthly:')?'monthly':'weekly'
+  months.value=r.startsWith('monthly:')?r.slice(8).split(','):[String(new Date(day.value).getUTCDate())]
+  weeks.value=r.startsWith('weekly:')?r.slice(7).split(',').map(Number):[]
   panel.value='form'
 }
 function manage(){ close(); panel.value='list'; void load() }
 function leave(){ if(!busy.value) close() }
 useLayerWhile(()=>!!panel.value,leave)
 async function submit(){
-  if(!text.value.trim() || !day.value || finished.value) return
-  if(await save({op:editing.value?'edit':'add',text:text.value.trim(),day:day.value,repeat:repeat.value},editing.value ?? undefined)) close()
+  if(!frequency(rule.value)||!text.value.trim() || !day.value || finished.value) return
+  if(await save({op:editing.value?'edit':'add',text:text.value.trim(),day:day.value,repeat:rule.value},editing.value ?? undefined)) close()
 }
 async function toggle(t:PersonalItem) {
   if(await save({op:'mark',on:on(t),done:!done(t)},t) && editing.value===t) close()
@@ -85,7 +99,13 @@ defineExpose({ready,open})
           </select></label>
           <InlinePick v-if="!locked" v-model="day" include-value mode="date" :label="repeat==='once'?'日付':'開始日'" />
           <p v-else>{{ day }} · 実施 {{ editing?.completed.length }}回</p>
-          <button v-if="!finished" type="submit" class="primary" :disabled="busy || !text.trim() || !day">{{ editing?'変更を保存':'自分だけに登録' }}</button>
+          <MonthPicker v-if="repeat==='monthly' && !locked" v-model="months" :start="day" />
+          <fieldset v-if="extendedTasks && repeat==='weekly' && !locked">
+            <legend>曜日（未選択なら開始日の曜日）</legend>
+            <label v-for="(w,i) in '日月火水木金土'" :key="i"><input v-model="weeks" type="checkbox" :value="i" />{{ w }}</label>
+          </fieldset>
+          <p v-if="locked && editing">{{ describe(editing) }}</p>
+          <button v-if="!finished" type="submit" class="primary" :disabled="busy || !frequency(rule) || !text.trim() || !day">{{ editing?'変更を保存':'自分だけに登録' }}</button>
           <template v-if="editing">
             <button v-if="done(editing)" type="button" :disabled="busy" @click="toggle(editing)">未完了に戻す</button>
             <button v-if="team && can('task.create')" type="button" :disabled="busy" @click="copy(editing)">共有タスクとして作成</button>
@@ -98,6 +118,9 @@ defineExpose({ready,open})
   </Teleport>
 </template>
 <style scoped>
+.private-sheet fieldset{display:flex;justify-content:space-between;border:0;padding:0;margin:0;min-width:0}
+.private-sheet fieldset label{display:grid;justify-items:center;padding:6px;gap:4px}
+.private-sheet .entry small,.personal .entry small,.private-sheet .line small{max-width:45%;white-space:normal;overflow-wrap:anywhere}
 .personal { padding:4px 12px 8px; background:#f2f1fb; border-radius:16px; color:#474669 }
 .personal button,.private-sheet button { border:0; background:none; color:inherit; min-height:44px; font:inherit; cursor:pointer }
 .heading,.line,.entry,.private-sheet header { display:flex; align-items:center; justify-content:space-between; gap:8px }

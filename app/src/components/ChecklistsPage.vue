@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import {extendedTasks} from '../composables/taskFeatures.js'
+import RoutineBreaks from './RoutineBreaks.vue'
 /**
  * 定期（以前のルーティン）の一覧・記録（全画面・User決定 2026-10-19 / 2026-10-22・モック docs/mocks/journal-routine.html ③④）。
  * - 一覧: 毎日・毎週・毎月・1回だけに分けて並べる。「1つだけ」か「◯項目」か。お休み中は薄く（見本はやめた・User決定 2026-11-07）
@@ -86,6 +88,7 @@ const title = computed(() => (view.value === 'history' ? `${target.value?.name ?
           <div class="cp-card-h"><b>{{ cl.name }}</b>
             <button v-if="canEditChecklist(cl)" type="button" class="cp-link" @click="emit('edit', cl)">直す ›</button>
           </div>
+          <RoutineBreaks v-if="extendedTasks && cl.repeat!=='none' && Array.isArray(cl.breaks)" :cl="cl" :editable="canEditChecklist(cl)" />
           <div class="cp-meta">
             <span :class="['cp-pill', { off: cl.paused }]">{{ cl.paused ? 'お休み中' : whenLabel(cl) }}</span>
             <span v-if="!cl.paused && slotsOf(cl).length > 1">1日{{ slotsOf(cl).length }}回</span>

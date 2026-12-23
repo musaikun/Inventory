@@ -1,7 +1,7 @@
 // 業務を追加の「追加・保存」と、直すときの消す・お休み。画面は TaskAddSheet.vue（REF-001 で分けた）
 import { ref, computed, type ComputedRef } from 'vue'
 import { askConfirm } from './askConfirm.js'
-import { addTask, findSameTask, editTask, setTaskNote, setTaskAssign, updateProgress, removeTask, canEditTask } from './useTasks.js'
+import { addTask, editTask, setTaskNote, setTaskAssign, updateProgress, removeTask, canEditTask } from './useTasks.js'
 import { saveChecklist, setChecklistPaused, removeChecklist, CL_NAME_MAX } from './useChecklists.js'
 import { isAdmin } from './useAuth.js'
 import { isRecord } from './configShape'
@@ -75,9 +75,6 @@ export function useTaskSubmit(o: Options) {
           ...assignChecklist(),
         })
       } else {
-        // 同じ日に同じものがすでにあれば訊く（2人が同時に同じものを足すのを防ぐ・SYNC-1）
-        const same = findSameTask(k === 'someday' ? '' : k === 'progress' ? (f.day.value || o.today) : f.day.value, text)
-        if (same && !await askConfirm({ title: `「${text}」はもうあります`, body: same.createdBy ? `${same.createdBy}さんが足しています。` : '', ok: 'それでも足す', cancel: 'やめる' })) return
         const steps = f.items.value.map(x => ({ text: x.text }))
         const ok = k === 'someday'
           ? addTask('', text, assignTask(), null, { visibility, note: f.note.value, steps })

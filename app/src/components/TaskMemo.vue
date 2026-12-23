@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import {extendedTasks} from '../composables/taskFeatures.js'
+import TaskFiles from './TaskFiles.vue'
 /**
  * やること・イベント1件のメモ（備考）。詳細の画面で見る（User 2026-11-30・2026-12-06）。
  * - 本文は改行どおりに出す。長ければ数行で畳み、押すと全部（アコーディオン・画面を崩さない）
@@ -101,6 +103,7 @@ const _when = (iso: string) => { const d = new Date(iso); return Number.isNaN(d.
     </div>
     <p v-if="err" class="tm-err" role="alert">{{ err }}</p>
   </section>
+  <TaskFiles v-if="extendedTasks && !task.kind && !task.deletedAt" :id="String(task.id)" :editable="canWrite" />
 </template>
 
 <style scoped>

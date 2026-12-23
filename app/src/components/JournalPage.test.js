@@ -175,7 +175,7 @@ describe('日誌（月のカレンダー → 日を押すとタイムライン�
     await click(btn('あとで続ける', document.body.querySelector('.cr')))
     // 前後の日・月にもどる
     await click(host.querySelector('[aria-label="次の日"]'))
-    expect(host.querySelector('.dt-t').textContent).toContain('予定')
+    await vi.waitFor(()=>expect(host.querySelector('.dt-t').textContent).toContain('予定'))
     await click(host.querySelector('.dt-back'))
     expect(listOpen()).toBe(false)
   })
@@ -477,7 +477,7 @@ describe('一覧・カレンダーの切り替え（タブと横に払う・D-06
     async function vswipe(dy) {
       const el = host.querySelector('.dt')
       touch(el, 'touchstart', 150, 300); touch(el, 'touchmove', 150, 300 + dy / 2); touch(el, 'touchend', 150, 300 + dy)
-      await tick(); await new Promise(r => setTimeout(r, 40)); await tick()
+      await tick(); await vi.waitFor(()=>expect(host.querySelectorAll('.dt')).toHaveLength(1))
     }
     await vswipe(-120)
     expect(host.querySelector('.dt-t').textContent).toContain(day(1))

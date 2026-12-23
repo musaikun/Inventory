@@ -1,0 +1,12 @@
+import {it,expect} from 'vitest'
+import {homeUpcoming} from './homeUpcoming.js'
+it('月をまたぐ7日間。予定・期間の開始終了・タスクの期限を区別',()=>{
+ const items=homeUpcoming([
+   {id:'e',date:'2026-01-31',category:'event',deadline:'2026-02-02',text:'キャンペーン'},
+   {id:'t',date:'2026-01-30',deadline:'2026-02-06',text:'申請',progress:'doing'},
+   {id:'p',date:'2026-01-31',dueTime:'10:00',category:'event',text:'業者訪問'},
+   {id:'x',date:'2026-02-07',text:'翌週'},
+   {id:'y',date:'2026-02-04',text:'済み',doneAt:'2026-01-30'},
+ ],'2026-01-30')
+ expect(items.map(x=>x.kind)).toEqual(['予定','開始','終了','期限'])
+})

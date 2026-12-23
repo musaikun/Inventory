@@ -132,3 +132,13 @@ details[open] .ht-bxh::after{transform:rotate(180deg)}
   details[open] .ht-card:not(.done){animation:ht-reveal .3s ease-out}
   @keyframes ht-reveal{from{opacity:0;transform:translateY(-4px)}}
 }
+.ht-box.ap.notices{order:-5}
+.ht-box.future{display:block;--c:#45658b}
+.ht-box.future b{overflow-wrap:anywhere}
+@supports selector(details::details-content){
+  @media(prefers-reduced-motion:no-preference){
+    .ht-list details{interpolate-size:allow-keywords}
+    .ht-list details::details-content{block-size:0;overflow:hidden;transition:block-size .3s ease,content-visibility .3s allow-discrete}
+    .ht-list details[open]::details-content{block-size:auto}
+  }
+}

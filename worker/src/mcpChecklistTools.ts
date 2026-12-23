@@ -20,7 +20,7 @@ import { ROUTINE_SCHEMA, UPDATE_CHECKLIST_SCHEMA, TEMPLATE_SCHEMA } from './mcpT
 const _days = (cl: { repeat?: string, repeatDays?: string | null }): Record<string, unknown> => {
   const d = (cl.repeatDays ?? '').split(',').filter(Boolean)
   if (cl.repeat === 'weekly') return { weekdays: d.map(Number) }
-  if (cl.repeat === 'monthly') return { monthDays: d.map(x => (x === 'L' ? 'L' : Number(x))) }
+  if (cl.repeat === 'monthly') return { monthDays: d.map(x => (/^\d+$/.test(x) ? Number(x) : x)) }
   return {}
 }
 

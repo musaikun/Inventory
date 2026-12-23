@@ -18,6 +18,7 @@ import { edgeTouchStart, edgeTouchEnd } from '../utils/edgeSwipe.js'
 import LineIcon from './LineIcon.vue'
 import TaskClaimButton from './TaskClaimButton.vue'
 import HomeRowSub from './HomeRowSub.vue'
+import {homeUpcoming} from '../services/homeUpcoming.js'
 import GroupTasks from './GroupTasks.vue'
 import PersonalTasks from './PersonalTasks.vue'
 import HomeOrder from './HomeOrder.vue'
@@ -153,6 +154,7 @@ function locateHandoff(id:string) {
   list.addEventListener('scroll',wait)
   wait()
 }
+const upcoming=computed(()=>homeUpcoming(aliveTasks.value,_nowDay.value))
 const handoffs = computed(() => aliveTasks.value.filter(t => t.rework === 'received' || t.reassignment || !t.doneAt && (t.handoff === 'received' || t.handoff === 'declined')))
 const tasksById = computed(() => new Map(aliveTasks.value.map(t => [t.id,t])))
 const mineIds = computed(()=>new Set(aliveTasks.value.filter(t=>isAssignedToMe(t)).map(t=>t.id)))
@@ -182,6 +184,10 @@ const routines = computed(() => checklists.value
   .filter(r => r.cells.length))
 type Routine = (typeof routines.value)[number]
 const CELL_LABEL: Record<string, string> = { done: '済み', partial: '途中', none: '手つかず', open: 'まだ' }
+const routineToday=computed(()=>{
+  const slots=_dayLists().filter(d=>d.cl.repeat!=='none').flatMap(d=>d.slots)
+  return slots.length?'今日 '+slots.filter(s=>s.complete).length+'/'+slots.length+'回':''
+})
 const routineAria = (r: Routine) => `${r.cl.name}（${r.label}）直近${r.total}回のうち${r.done}回済み`
 function openRoutine(r: Routine) {
   const last = r.cells[r.cells.length - 1]
@@ -375,7 +381,7 @@ function onShortcut(k: string) {
 
         <!-- ルーティンの実施の表（1マス＝1回分・左が古い・ルーティンがあるときだけ・User 2026-12-07） -->
         <section v-if="routines.length" class="ht-box rt" aria-label="ルーティン">
-          <header class="ht-bxh"><b>ルーティン</b><span>直近{{ ROUTINE_CELLS }}回</span></header>
+          <header class="ht-bxh"><b>ルーティン</b><span>{{ routineToday ? routineToday+' · ' : '' }}直近{{ ROUTINE_CELLS }}回</span></header>
           <button v-for="r in routines" :key="r.cl.id" type="button" class="ht-card ht-rtn" :aria-label="routineAria(r)" @click="openRoutine(r)">
             <span class="ht-nm">
               <span class="ht-t1"><b>{{ r.cl.name }}</b></span>
@@ -388,9 +394,15 @@ function onShortcut(k: string) {
           </button>
         </section>
 
+        <details v-if="upcoming.length" class="ht-box future">
+          <summary class="ht-bxh"><b>これからの7日間</b><span>{{ upcoming.length }}</span></summary>
+          <button v-for="x in upcoming" :key="x.id+x.date" type="button" class="ht-card" @click="emit('openItem',{type:x.type,id:x.id})">
+            <span class="ht-nm"><span class="ht-t2">{{ x.date.slice(5).replace('-','/') }} {{ x.time }} · {{ x.kind }}</span><b>{{ x.title }}</b></span>
+          </button>
+        </details>
         <!-- アプリから: アプリが自動で登録したやること（管理者だけ・済みにするだけ・User 2026-12-07） -->
-        <details v-if="status.app.length" class="ht-box ap" aria-label="アプリから">
-          <summary class="ht-bxh"><b>アプリから</b><span>{{ status.app.length }}</span></summary>
+        <details v-if="status.app.length" class="ht-box ap notices" aria-label="お知らせ">
+          <summary class="ht-bxh"><b>お知らせ</b><span>{{ status.app.length }}</span></summary>
           <div v-for="r in status.app" :key="r.key" :class="['ht-card', { done: doneKeys.has(r.key) }]" :data-key="r.key">
             <button type="button" :class="['ht-ck', { open: !quickable(r) }]" :aria-label="quickable(r) ? `${r.title}を済みにする` : `${r.title}を開く`" @click="quickCheck(r)">
               <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10" /></svg>

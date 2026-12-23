@@ -14,7 +14,7 @@ const ASSIGNEE = S('担当の人の名前（任意）。店のオーナーかス
 const NOTE = NULLABLE_S('メモ（500字まで・改行可）。直すとき null で外す', { maxLength: 500 })
 const TIME = (d: string): Schema => NULLABLE_S(`${d} HH:MM（24時間）。直すとき null で外す`)
 const WEEKDAYS: Schema = { type: 'array', items: { type: 'integer', minimum: 0, maximum: 6 }, description: 'repeat が weekly のとき: 曜日の番号（0=日・1=月…6=土）' }
-const MONTHDAYS: Schema = { type: 'array', items: { type: ['integer', 'string'] }, description: 'repeat が monthly のとき: 日（1〜31）と月末の "L"' }
+const MONTHDAYS: Schema = { type: 'array', items: { type: ['integer', 'string'] }, description: 'repeat が monthly のとき: 日（1〜31）と月末の "L"。単独で W[1〜5またはL][曜日0〜6]、E1〜27（月末の何日前）、B0〜15（最終営業日の何営業日前）も可' }
 const TIMES: Schema = { type: 'array', items: { type: 'string' }, maxItems: 8, description: '1日の時刻 HH:MM の並び（8つまで・朝と夜など）。時刻なしなら空' }
 
 export const TASK_SCHEMA: Schema = {

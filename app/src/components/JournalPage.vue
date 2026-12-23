@@ -16,6 +16,7 @@ export const journalDayReq = ref('')
 </script>
 
 <script setup lang="ts">
+import {useCalendarWork} from '../composables/useCalendarWork.js'
 /**
  * 日誌（業務日誌）＝お店のカレンダー（User決定 2026-10-26・モック キャンバス「日誌カレンダー」①）。
  * 何をやったか・これから何をするかを見る（申し送り・連絡は日誌に出さない。ホームの「連絡」へ）。
@@ -137,13 +138,16 @@ const _noteText = (d: string) => { const n = getNote(d); return isRecord(n) && t
 /** 月のマス: 済み具合の帯と札（棚卸・発注・メモ。先の日は予定を点線） */
 // 帯: 過ぎた日は 全部済み／一部／やり残し。今日から先で登録した業務があれば青の「予定あり」（User決定 2026-11-07）。
 // 毎日・毎週のルーティンだけでは青にしない（どの日も青くなって見分けられない）。1回きりのやること・チェック表で数える
+const {onDay,selectedWork}=useCalendarWork(dayKey)
 function dayInfo(d: string) {
+  const extras=onDay(d)
   const ts = _plain(d)
   const ls = checklistsForDay(d)
-  const total = ts.length + ls.length
-  const done = ts.filter(t => t.doneAt).length + ls.filter(r => r.complete).length
+  const total = ts.length + ls.length + extras.length
+  const done = extras.filter(x=>x.done).length + ts.filter(t => t.doneAt).length + ls.filter(r => r.complete).length
   // 予定: まだのやること・チェック表。繰り返しも入れる（毎日のものは全部の日が青くなるので入れない・User 2026-11-08）
   const plans = d < today ? [] : [
+    ...extras.filter(x=>!x.done&&!x.daily).map(x=>x.title),
     ...ts.filter(t => !t.doneAt).map(t => t.text),
     ...ls.filter(r => !r.complete && r.cl.repeat !== 'daily').map(r => r.cl.name ?? ''),
   ]
@@ -168,11 +172,13 @@ const timeline = computed(() => {
   const isToday = d === today
   const _live = (kind: TlLive['kind'], session: Rec | null, count: number): TlLive[] => (session ? [{ kind, session, count }] : [])
   const live = isToday ? [..._live('stock', props.activeSession, props.stockCount), ..._live('order', props.activeOrderSession, props.orderCount)] : []
-  return buildDayTimeline({
+  const base=buildDayTimeline({
     date: d, today, tasks: _plain(d), lists: checklistsForDay(d), records: recordsOn(d), live,
     late: isToday ? overdueTasks(today) : [], carry: isToday ? carriedTasks(today) : [], progress: isToday ? dueProgress(today) : progressOn(d),
     note: _noteText(d), someday: isToday ? somedayTasks.value : [], events: eventsOn(d),
   })
+  if(d>today) return base
+  return {...base,count:base.count+selectedWork.value.length,done:base.done+selectedWork.value.filter(x=>x.done).length}
 })
 const picked = ref<{ id: string } | null>(null)     // 詳細の画面で開いているやること・イベント（TaskDetailPage）
 // 消す（作った人とオーナー・未完了の間。D-070）
@@ -367,10 +373,13 @@ async function favChecklist(cl: Rec) {
       <div class="jp-pane" :inert="!open || undefined">
         <Transition :name="`jp-${dayAnim}`">
     <DayTimeline
-      :key="dayKey" :date="dayKey" :active="open" :today="today" :origin="origin" :timeline="timeline" :can-add="false"
+      :key="dayKey" :date="dayKey" :active="open" :today="today" :origin="origin" :timeline="timeline" :has-extra="!!selectedWork.length" :can-add="false"
       @close="closeDay" @step="stepDay" @add="openAdd()" @check="check" @open="openItem"
       @add-at="addAt" @move="moveTask" @place="placeSomeday"
     >
+      <template #extra>
+        <div v-for="x in selectedWork" :key="x.key" class="jp-extra"><small>{{ x.label }}{{ x.done?' · 完了':'' }}</small><b>{{ x.title }}</b></div>
+      </template>
       <template v-if="dayKey === today" #notice>
         <button v-if="pendingOrders.length" type="button" class="jp-ord" @click="emit('receiveOrder', firstOrder)">
           <span>まだ入庫していない発注 {{ pendingOrders.length }}件<small>{{ _md(firstOrder?.date) }}{{ firstOrder?.supplier ? ` ${firstOrder.supplier}` : '' }} の発注を入庫にする</small></span><b>入れる ›</b>
@@ -429,6 +438,7 @@ async function favChecklist(cl: Rec) {
 </template>
 
 <style scoped>
+.jp-extra{display:grid;gap:3px;padding:10px 14px;margin-bottom:6px;background:#eef6f6;color:#164d53;border-radius:12px;overflow-wrap:anywhere}
 .jp-err { margin: 0; font-size: 12.5px; color: #b91c1c; font-weight: 700; }
 /* 月の下の凡例は＋の分だけ左へ寄せる（重ならないように） */
 .jp :deep(.jm-leg) { padding-right: 76px; justify-content: flex-start; padding-left: 12px; }

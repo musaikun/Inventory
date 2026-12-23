@@ -29,6 +29,14 @@ async function submit(){
 function toggle(t:GroupItem){
   if(t.mine) void save({op:'mark',id:t.id,done:!t.mine.done,version:t.mine.version})
 }
+async function replaceMember(t:GroupItem,from:string,event:Event){
+  const el=event.target
+  if(!(el instanceof HTMLSelectElement)||!el.value) return
+  const to=el.value
+  el.value=''
+  if(await askConfirm({title:'対象者の引き継ぎ',body:t.text+' を'+name(to)+'さんに引き継ぎます。',ok:'引き継ぐ'})
+    && items.value.includes(t)) await save({op:'replace',id:t.id,from,to})
+}
 async function cancel(t:GroupItem){
   if(await askConfirm({title:'全員完了を取り下げる',body:t.text+' を全員の一覧から外します。',ok:'取り下げる',danger:true})
     && items.value.includes(t)) await save({op:'cancel',id:t.id})
@@ -49,7 +57,11 @@ async function cancel(t:GroupItem){
         <button type="button" :aria-expanded="expanded===t.id" @click="expanded=expanded===t.id?'':t.id">{{ expanded===t.id?'内訳を閉じる':'内訳を見る' }}</button>
         <div v-if="expanded===t.id">
           <div v-for="m in t.members" :key="m.id" class="member">
-            <span>{{ name(m.id) }}</span><span>{{ m.at?new Date(m.at).toLocaleString('ja-JP')+' 完了':'未完了' }}</span>
+            <select v-if="!m.at && staffNames.length && !staffNames.some(p=>p.id===m.id)" aria-label="在籍しない人の引き継ぎ先" :disabled="busy" @change="replaceMember(t,m.id,$event)">
+              <option value="">在籍なし · 引き継ぐ</option>
+              <option v-for="p in staffNames.filter(p=>!t.members?.some(x=>x.id===p.id))" :key="p.id" :value="p.id">{{ p.name }}</option>
+            </select>
+            <span v-else>{{ name(m.id) }}</span><span>{{ m.at?new Date(m.at).toLocaleString('ja-JP')+' 完了':'未完了' }}</span>
           </div>
           <button v-if="t.percent<100" type="button" :disabled="busy" @click="cancel(t)">取り下げる</button>
         </div>
@@ -83,6 +95,7 @@ progress{width:100%;height:7px;accent-color:#096778}
 button{font:inherit;color:#096778;border:none;background:none;min-height:44px;cursor:pointer}
 .primary{background:#096778;color:white;border-radius:12px;font-weight:bold;padding:0 18px}
 button:disabled{opacity:.5}
+.member select{min-height:44px;max-width:70%}
 .member{font-size:14px;padding:6px 0}
 .group-shade{position:fixed;inset:0;z-index:210;display:flex;align-items:flex-end;justify-content:center;background:#102c4055}
 .group-sheet{background:var(--surface,#fff);border-radius:22px 22px 0 0;width:min(100%,520px);max-height:86dvh;overflow:auto;box-sizing:border-box;padding:16px 20px calc(18px + env(safe-area-inset-bottom));display:grid;gap:12px}

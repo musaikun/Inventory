@@ -238,7 +238,16 @@ describe('チェック表を作りに行って戻ったとき', () => {
 })
 
 describe('同じやることがもうあるとき', () => {
-  it('訊いて、やめれば足さない。それでも足すなら足す', async () => {
+  it('ホーム一時保存は登録せずに入力を親へ返す',async()=>{
+    const onKeep=vi.fn()
+    await mount({allowDraft:true,onKeep})
+    await type(nameIn(),'引き継ぎの下書き')
+    await click([...sheet().querySelectorAll('button')].find(b=>b.textContent==='一時保存'))
+    expect(onKeep).toHaveBeenCalledWith(expect.objectContaining({draft:expect.objectContaining({name:'引き継ぎの下書き'})}))
+    expect((await tasks()).some(t=>t.text==='引き継ぎの下書き')).toBe(false)
+  })
+
+  it('同日同名でも確認を挟まず追加する', async () => {
     await mount()
     await type(nameIn(), '冷蔵庫の温度'); await click(go())
     expect(events.filter(e => e === 'close')).toHaveLength(1)
@@ -247,12 +256,7 @@ describe('同じやることがもうあるとき', () => {
     await type(nameIn(), '冷蔵庫の温度')
     const ask = vi.spyOn(window, 'confirm').mockReturnValue(false)
     await click(go())
-    expect(ask).toHaveBeenCalledWith(expect.stringContaining('「冷蔵庫の温度」はもうあります'))
-    expect((await tasks()).filter(x => x.text === '冷蔵庫の温度')).toHaveLength(1)
-    expect(events).toEqual([])
-    expect(go().disabled).toBe(false)                 // 押せる状態に戻る
-    ask.mockReturnValue(true)
-    await click(go())
+    expect(ask).not.toHaveBeenCalled()
     expect((await tasks()).filter(x => x.text === '冷蔵庫の温度')).toHaveLength(2)
     expect(events).toContain('close')
   })

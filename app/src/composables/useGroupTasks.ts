@@ -13,7 +13,7 @@ export interface GroupItem {
   mine:null|{done:boolean,version:number}
   members?:{id:string,at:string|null}[]
 }
-type Command = {op:'add',text:string,day:string,ids:string[]} |
+type Command = {op:'replace',id:string,from:string,to:string} | {op:'add',text:string,day:string,ids:string[]} |
   {op:'mark',id:string,version:number,done:boolean} | {op:'cancel',id:string}
 function valid(v:unknown):v is GroupItem {
   if (!isRecord(v) || typeof v.id!=='string'||typeof v.text!=='string'||typeof v.day!=='string'||

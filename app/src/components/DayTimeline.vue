@@ -24,6 +24,7 @@ const props = withDefaults(defineProps<{
   today: string
   origin?: object | null   // 以前は広がり始めるマス（拡大はやめた・2026-11-05）。親が渡すので受けるだけ
   timeline: ReturnType<typeof buildDayTimeline>
+  hasExtra?: boolean
   canAdd?: boolean
   closed?: boolean
   active?: boolean   // 一覧が見えているか（カレンダーと横につながっていて、隠れていても置いてある）
@@ -38,7 +39,7 @@ const d = computed(() => new Date(props.date + 'T00:00:00'))
 const isToday = computed(() => props.date === props.today)
 const future = computed(() => props.date > props.today)
 const tl = computed(() => props.timeline)
-const empty = computed(() => !tl.value.allDay.length && !tl.value.timed.length)
+const empty = computed(() => !props.hasExtra && !tl.value.allDay.length && !tl.value.timed.length)
 const sub = computed(() => {
   if (isToday.value) return '今日'
   if (future.value) return '予定'
@@ -120,6 +121,7 @@ const daySwipe = {
     <slot name="notice" />
 
     <div ref="bodyEl" class="dt-body">
+      <slot name="extra" />
       <div v-if="tl.allDay.length" class="dt-all">
         <span class="dt-lab">終日</span>
         <template v-for="x in tl.allDay" :key="x.key">

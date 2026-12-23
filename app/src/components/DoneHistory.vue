@@ -14,6 +14,8 @@ import { isTask } from '../composables/taskShape.js'
 import { askText, notify } from '../composables/askConfirm.js'
 import { loadTasksFromD1 } from '../composables/useStore.js'
 import { localDateKey } from '../utils/localDate.js'
+import {useGroupTasks} from '../composables/useGroupTasks.js'
+import {isAdmin,staffNames} from '../composables/useAuth.js'
 import { PERIODS, KIND_LABEL, CATEGORY_LABEL, doneItems, filterDone, groupByDay, summarize, kindOf, lateness, whoDid, mergeById } from '../services/doneHistory.js'
 
 // embedded: メニューの「履歴」の中に置くとき（User決定 2026-11-29）。見出しと戻るは履歴の画面が持つので出さない
@@ -59,6 +61,19 @@ const people = computed(() => [...new Set(inPeriod.value.map(whoDid).filter(Bool
 const shown = computed(() => filterDone(inPeriod.value, { kind: kind.value, category: category.value, late: late.value, q: q.value })
   .filter(t => !who.value || whoDid(t).split('・').includes(who.value)))
 const groups = computed(() => groupByDay(shown.value))
+const {items:team}=useGroupTasks(()=>{})
+const teamHistory=computed(()=>{
+  if(!isAdmin.value) return []
+  const rows=team.value.flatMap(t=>{
+    if(t.percent!==100||!t.members?.length) return []
+    const doneAt=t.members.map(m=>m.at||'').sort().pop()
+    if(!doneAt) return []
+    const names=t.members.map(m=>staffNames.value.find(p=>p.id===m.id)?.name||'在籍なし')
+    return [{id:t.id,text:t.text,date:t.day,doneAt,doneBy:names.join('・'),names}]
+  })
+  return filterDone(rows,{days:days.value,kind:kind.value,category:category.value,late:late.value,q:q.value})
+    .filter(t=>!who.value||t.names.includes(who.value)).sort((a,b)=>b.doneAt.localeCompare(a.doneAt))
+})
 const sum = computed(() => summarize(shown.value))
 const filtered = computed(() => !!(kind.value || category.value || who.value || late.value || q.value.trim()))
 function clearFilters() { kind.value = ''; category.value = ''; who.value = ''; late.value = ''; q.value = '' }
@@ -138,6 +153,12 @@ async function undo(t: Task) {
       </div>
 
       <div class="dh-list">
+        <details v-if="teamHistory.length" class="dh-day">
+          <summary>全員完了 {{ teamHistory.length }}件（通常業務の集計外）</summary>
+          <div v-for="t in teamHistory" :key="t.id" class="dh-it">
+            <span class="dh-tx"><b>{{ t.text }}</b><small>{{ new Date(t.doneAt).toLocaleString('ja-JP') }} · {{ t.doneBy }}</small></span>
+          </div>
+        </details>
         <section v-for="g in groups" :key="g.day" class="dh-day">
           <h3>{{ dayLabel(g.day) }}<small>{{ g.items.length }}件</small></h3>
           <div v-for="t in g.items" :key="t.id" class="dh-it" :data-id="t.id">
@@ -163,7 +184,7 @@ async function undo(t: Task) {
             <button v-else-if="canUndoDone(t)" type="button" class="dh-undo" :aria-label="`${t.text}の済みを取り消す`" @click="undo(t)">取り消す</button>
           </div>
         </section>
-        <p v-if="!groups.length && !loading" class="dh-empty">{{ filtered ? '当てはまる業務はありません' : 'この期間に済んだ業務はありません' }}</p>
+        <p v-if="!groups.length && !teamHistory.length && !loading" class="dh-empty">{{ filtered ? '当てはまる業務はありません' : 'この期間に済んだ業務はありません' }}</p>
       </div>
     </div>
   </Teleport>

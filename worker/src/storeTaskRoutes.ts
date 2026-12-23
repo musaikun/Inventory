@@ -1,3 +1,4 @@
+import { taskFiles } from './taskFiles.js'
 import { groupTasks } from './groupTasks.js'
 import { personalTasks, personalResponse } from './personalTasks.js'
 import { assignmentNotices } from './taskReassign.js'
@@ -128,6 +129,10 @@ export const STORE_TASK_ROUTES: Route<StoreCtx>[] = [
     return resultResponse(rest, origin, allowedOrigin)
   }),
 
+  storeRoute('GET|POST', /^\/tasks\/([\w-]{1,64})\/files$/, async (c,match) => {
+    const deny=await _requireAuth(c.env.DB,c.request,c.code,c.origin,c.allowedOrigin)
+    return deny??taskFiles(c,match[1]??'')
+  }),
   // GET/POST /store/:code/tasks/:id/notes … 進行中のやることの経過（migration 0031・足していくだけ。書けるのは見える人なら誰でも）
   storeRoute('GET|POST', /^\/tasks\/([\w-]{1,64})\/notes$/, async ({ request, env, origin, allowedOrigin, code }, taskNotes) => {
     const deny = await _requireAuth(env.DB, request, code, origin, allowedOrigin)

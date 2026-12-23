@@ -1,3 +1,4 @@
+import {frequency,personalOn} from '../../shared/monthRules.js'
 import { utcDateKey } from '../../shared/dateKey.js'
 import type { AuthCtx } from './staffHandler.js'
 import type { PersonalTaskRow } from './d1Rows.js'
@@ -12,7 +13,7 @@ const validDay = (s:unknown):s is string => typeof s==='string' && /^\d{4}-\d{2}
 function fields(input:unknown) {
   const text=getField(input,'text'), day=getField(input,'day'), repeat=getField(input,'repeat')
   if (typeof text!=='string' || !text.trim() || text.length>200 || !validDay(day)) return
-  if (repeat!=='once' && repeat!=='daily' && repeat!=='weekly') return
+  if (!frequency(repeat)) return
   return {text:text.trim(),day,repeat}
 }
 function completed(raw:string) {
@@ -39,8 +40,7 @@ async function insert({db,code,actor}:Scope,input:unknown) {
 function mark(row:PersonalTaskRow,input:unknown) {
   const day=getField(input,'on'), done=getField(input,'done')
   if (!validDay(day) || day<row.start_day || typeof done!=='boolean') return
-  if (row.frequency==='once' && day!==row.start_day) return
-  if (row.frequency==='weekly' && new Date(day).getUTCDay()!==new Date(row.start_day).getUTCDay()) return
+  if (!personalOn(row.start_day,row.frequency,day)) return
   const days=new Set(completed(row.completed_json))
   if (done) days.add(day)
   else days.delete(day)

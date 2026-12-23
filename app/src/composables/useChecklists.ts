@@ -1,3 +1,4 @@
+import {extendedTasks} from './taskFeatures.js'
 // ルーティン（毎日・毎週・毎月の決まった仕事。中の項目は任意＋1日に何回も・User決定 2026-10-19 / 2026-10-22・モック docs/mocks/journal-routine.html）。
 // 以前の名前は「毎日のチェック」（コードの名前は checklist のまま）。
 //
@@ -70,6 +71,7 @@ function _persist(): void {
 _load()
 
 export function resetLocalData(): void {
+  extendedTasks.value=false
   _data.lists = []; _data.runs = {}
   try { localStorage.removeItem(STORAGE_KEYS.checklists) } catch (_) {}
 }
@@ -88,6 +90,7 @@ export function dayOf(cl: unknown, date: string) { return dayChecklist(cl, _data
 export async function pullChecklists(): Promise<boolean> {
   const r = await loadChecklistsFromD1()
   if (!isRecord(r) || !r.ok) return false
+  extendedTasks.value=r.extendedTasks===true
   _data.lists = _lists(r.checklists)
   const runs = { ..._data.runs }
   const got: unknown[] = Array.isArray(r.runs) ? r.runs : []
@@ -149,6 +152,11 @@ async function _send(cl: Checklist, prev: Checklist | null | undefined): Promise
     throw new ChecklistConflictError('ほかの人が先に直していました。今の内容にしました。もう一度直してください')
   }
   return saved ?? cl
+}
+export async function saveBreaks(cl:Checklist,breaks:[string,string][]){
+  const prev=_data.lists.find(x=>x.id===cl.id)
+  if(!prev||!canEditChecklist(prev)||cl.updatedAt!==prev.updatedAt) throw new Error('最新の定期を確認してください')
+  return _send({...prev,breaks,updatedAt:_now()},prev)
 }
 export function setChecklistPaused(id: string, paused: unknown): Promise<Checklist> {
   const prev = _data.lists.find(x => x.id === id)

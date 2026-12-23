@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import MonthPicker from './MonthPicker.vue'
 /**
  * 業務を追加する、ただ1つの入口（User決定 2026-11-07・キャンバス「業務の追加」①。2026-11-05 の「まず種類を選ぶ」を置き換えた）。
  * 種類は選ばない。入れた中身で決まり、上に出す:
@@ -28,6 +29,7 @@ import { useTaskSubmit } from '../composables/useTaskSubmit'
 
 const props = withDefaults(defineProps<{
   date?: string                       // 既定の日（空なら今日）
+  allowDraft?: boolean
   startKind?: string                  // 'someday' | 'progress' | 'task'（開いたときの形）
   template?: Record<string, unknown> | null    // ★ お気に入りから開く
   checklist?: Record<string, unknown> | null   // チェック表（ひな形）を付けて開く
@@ -38,7 +40,7 @@ const props = withDefaults(defineProps<{
   editEvent?: Record<string, unknown> | null   // イベントを直す
   editTaskOf?: Record<string, unknown> | null  // 登録したやることを直す（期限・日付・時刻・担当など・User決定 2026-11-11）
 }>(), { date: '', startKind: '', template: null, checklist: null, presetTime: '', presetWho: '', draft: null, editOf: null, editEvent: null, editTaskOf: null })
-const emit = defineEmits(['close', 'added', 'templates'])
+const emit = defineEmits(['close', 'added', 'templates','keep'])
 // 受け取った中身を型に絞る（形の合わないものは無いものとして扱う）
 const editOfIn = asChecklist(props.editOf), editEventIn = asTask(props.editEvent), editTaskIn = asTask(props.editTaskOf)
 const editing = !!editOfIn
@@ -111,7 +113,7 @@ function setTbd() { deadline.value = ''; tbd.value = true; open.value = '' }
 const canClearDeadline = computed(() => isProg.value && !(taskEdit && editTaskIn?.progress))
 
 // ── 繰り返し・定期の時刻 ──
-const { setRepeat, toggleWeekday, toggleMonthDay, repeatDays, repeatOk, repeatLabel, addTime, removeTime } = useTaskRepeat(f, today)
+const { setRepeat, toggleWeekday, repeatDays, repeatOk, repeatLabel, addTime, removeTime } = useTaskRepeat(f, today)
 // 項目: その場で書き直す・消す・足す（空にすると消える）
 const itemDraft = ref('')
 function addItemText() {
@@ -180,6 +182,7 @@ useLayerWhile(() => open.value, () => { open.value = '' })
         <div class="ta-h">
           <button type="button" class="ta-x" @click="tryClose">やめる</button>
           <span :key="kind.label" :class="['ta-kind', kind.k]" data-test="kind">{{ kind.label }}</span>
+          <button v-if="allowDraft && !editing && !taskEdit && !editEvent && name.trim()" class="ta-x" type="button" @click="emit('keep',{draft:draftOf(f),event:isEventMode})">一時保存</button>
           <button type="submit" class="ta-go" :disabled="!canSubmit">{{ editing || editEvent || taskEdit ? '保存' : '追加' }}</button>
         </div>
         <div v-if="!editing && !editEvent && !taskEdit" class="ta-seg ta-mode" role="radiogroup" aria-label="やること・イベント">
@@ -265,10 +268,8 @@ useLayerWhile(() => open.value, () => { open.value = '' })
                 <div v-if="repeat === 'weekly'" class="ta-seg">
                   <button v-for="(w, i) in WEEK" :key="w" type="button" :aria-pressed="weekdays.includes(i)" :class="{ on: weekdays.includes(i) }" @click="toggleWeekday(i)">{{ w }}</button>
                 </div>
-                <div v-if="repeat === 'monthly'" class="ta-mdays">
-                  <button v-for="n in 31" :key="n" type="button" :aria-pressed="monthDays.includes(String(n))" :class="{ on: monthDays.includes(String(n)) }" @click="toggleMonthDay(String(n))">{{ n }}</button>
-                  <button type="button" class="end" :aria-pressed="monthDays.includes('L')" :class="{ on: monthDays.includes('L') }" @click="toggleMonthDay('L')">月末</button>
-                </div>
+                <MonthPicker v-if="repeat === 'monthly'" v-model="monthDays" :start="day || today" />
+                <button v-if="repeat === 'weekly'" type="button" @click="weekdays=weekdays.length===7?[]:[0,1,2,3,4,5,6]">{{ weekdays.length===7?'曜日をクリア':'全曜日を選択' }}</button>
               </div>
 
               <div v-if="open === 'who'" class="ta-list">
@@ -361,10 +362,6 @@ useLayerWhile(() => open.value, () => { open.value = '' })
 .ta-seg { display: flex; padding: 3px; border-radius: 11px; background: #eef2f4; }
 .ta-seg button { flex: 1; min-height: 34px; border: none; border-radius: 9px; background: transparent; font: inherit; font-size: 13.5px; font-weight: 800; color: #5b6f78; cursor: pointer; }
 .ta-seg button.on { background: #fff; color: var(--text); box-shadow: 0 1px 3px rgba(16,38,46,.15); }
-.ta-mdays { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; }
-.ta-mdays button { height: 34px; border: none; border-radius: 50%; background: none; font: inherit; font-size: 13px; font-weight: 700; color: var(--text); cursor: pointer; }
-.ta-mdays button.end { grid-column: span 2; border-radius: 999px; font-size: 12.5px; }
-.ta-mdays button.on { background: #12303a; color: #fff; }
 .ta-list { padding-left: 16px; }
 .ta-list button { width: 100%; display: flex; align-items: center; gap: 10px; min-height: 46px; padding: 6px 16px 6px 0; border: none; border-top: 1px solid #eef2f4; background: none; font: inherit; font-size: 14.5px; font-weight: 700; color: var(--text); cursor: pointer; text-align: left; }
 .ta-list button span { flex: 1; min-width: 0; }

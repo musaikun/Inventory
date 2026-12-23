@@ -3,7 +3,10 @@
  * ホームの上に開く業務の画面（SessionListPage から分けた）: やること・イベントの詳細、進行中のシート、ルーティンの一覧と実施、
  * 業務の追加、チェック表の編集。開くのは親（defineExpose の openItem・openAdd など）
  */
-import { ref } from 'vue'
+import { ref, watch } from 'vue'
+import {currentStaff,isAuthenticated,isAdmin} from '../composables/useAuth.js'
+import {shopCode} from '../composables/storeShopCode.js'
+import {askConfirm} from '../composables/askConfirm.js'
 import { useLayerWhile } from '../composables/useEscapeKey.js'
 const groupAdd=ref<(()=>void)|undefined>()
 const personalAdd=ref<(()=>void)|undefined>()
@@ -51,6 +54,19 @@ function fromTemplates(extra: AddReq | null = null) {
   if (extra?.template) { taskAdd.value = { template: extra.template }; return }
   if (back || extra) taskAdd.value = { ...(back || {}), ...(extra || {}) }
 }
+const saved=ref<AddReq|null>(null)
+watch(()=>[shopCode.value,currentStaff.value?.id,isAuthenticated.value,isAdmin.value],()=>{
+  saved.value=taskAdd.value=_ctBack=null
+  choosing.value=false
+},{flush:'sync'})
+async function keep(req:AddReq){
+  const source=taskAdd.value
+  if(saved.value && !await askConfirm({title:'一時保存を上書きしますか？',body:'この画面で保存できる下書きは1件です。',ok:'上書き'})) return
+  if(!source || source!==taskAdd.value) return
+  saved.value=req
+  taskAdd.value=null
+  choosing.value=true
+}
 const opt = (v: unknown) => (isRecord(v) ? v : undefined)
 
 defineExpose({
@@ -68,6 +84,10 @@ defineExpose({
     <div v-if="choosing" class="new-shade pt-fade" @click.self="choosing=false">
       <section role="dialog" aria-modal="true" aria-label="新規登録" class="pt-sheet">
         <strong>新規登録</strong>
+        <template v-if="saved">
+          <button type="button" @click="choosing=false;taskAdd=saved;saved=null">一時保存の続きから</button>
+          <small>ホームを離れると下書きは消えます。</small>
+        </template>
         <button type="button" @click="choosing=false; taskAdd={}">タスク</button>
         <button type="button" @click="choosing=false; templatesOpen=true">チェック表から作成</button>
         <button type="button" @click="choosing=false; taskAdd={ event:true }">予定</button>
@@ -84,8 +104,8 @@ defineExpose({
   <TaskDetailPage v-if="homeTask" :key="homeTask" :task-id="homeTask" @close="homeTask = null" />
   <ProgressSheet v-if="homeProg" :task="homeProg" @close="homeProg = null" @edit="x => { homeProg = null; taskAdd = { editTaskOf: x } }" />
   <TaskAddSheet
-    v-if="taskAdd" :start-kind="taskAdd.event ? 'event' : ''" :checklist="opt(taskAdd.checklist)" :template="opt(taskAdd.template)" :draft="opt(taskAdd.draft)"
-    :edit-of="opt(taskAdd.editOf)" :edit-task-of="opt(taskAdd.editTaskOf)" @close="taskAdd = null" @templates="toTemplates"
+    v-if="taskAdd" allow-draft :start-kind="taskAdd.event ? 'event' : ''" :checklist="opt(taskAdd.checklist)" :template="opt(taskAdd.template)" :draft="opt(taskAdd.draft)"
+    :edit-of="opt(taskAdd.editOf)" :edit-task-of="opt(taskAdd.editTaskOf)" @keep="keep" @close="taskAdd = null" @templates="toTemplates"
   />
 </template>
 

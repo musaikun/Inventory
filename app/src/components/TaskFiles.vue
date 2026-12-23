@@ -1,0 +1,92 @@
+<script setup lang="ts">
+import {computed,ref,watch,onUnmounted} from 'vue'
+import {shopCode} from '../composables/storeShopCode.js'
+import {apiFetch,ApiError} from '../utils/api.js'
+import {isRecord} from '../composables/configShape.js'
+import {askConfirm} from '../composables/askConfirm.js'
+
+const props=defineProps<{id:string,editable:boolean}>()
+type Entry={id:string,name:string,size:number}
+function valid(v:unknown):v is Entry {
+  return isRecord(v)&&typeof v.id==='string'&&typeof v.name==='string'&&typeof v.size==='number'
+}
+const path=computed(()=>'/store/'+shopCode.value+'/tasks/'+encodeURIComponent(props.id)+'/files')
+const files=ref<Entry[]>([]),ready=ref(false),busy=ref(false),error=ref('')
+let session=0
+async function load(n:number){
+  try{
+    const data=await apiFetch(path.value,{cache:'no-store'})
+    if(n!==session||!isRecord(data)||!Array.isArray(data.files)) return
+    files.value=data.files.filter(valid)
+    ready.value=true
+  }catch(e){
+    if(n===session&&e instanceof ApiError&&e.status!==404) error.value='添付一覧を取得できませんでした'
+  }
+}
+watch(path,()=>{
+  session++
+  files.value=[]
+  busy.value=ready.value=false
+  error.value=''
+  if(shopCode.value) void load(session)
+},{immediate:true})
+onUnmounted(()=>{session++})
+async function request(query:string,options:RequestInit,name?:string){
+  if(busy.value) return
+  const n=session
+  busy.value=true
+  error.value=''
+  try{
+    const data=await apiFetch(path.value+query,{method:options.method,body:options.body,cache:'no-store'})
+    if(n!==session) return
+    if(name){
+      if(!(data instanceof Blob)) throw new Error()
+      const a=document.createElement('a')
+      a.href=URL.createObjectURL(data)
+      a.download=name
+      a.click()
+      setTimeout(()=>URL.revokeObjectURL(a.href),60000)
+    }else await load(n)
+  }catch(e){
+    if(n===session) error.value=e instanceof ApiError?e.message:'通信を確認してください'
+  }finally{if(n===session) busy.value=false}
+}
+function attach(e:Event){
+  const input=e.target
+  if(!(input instanceof HTMLInputElement)) return
+  const file=input.files?.[0]
+  input.value=''
+  if(!file) return
+  if(!file.size||file.size>5*1024*1024){error.value='空ではない5MB以内のファイルを選んでください';return}
+  const body=new FormData()
+  body.append('file',file)
+  void request('',{method:'POST',body})
+}
+async function remove(f:Entry){
+  const n=session
+  if(await askConfirm({title:'添付を削除',body:f.name+' を削除します。',ok:'削除',danger:true})&&n===session&&props.editable)
+    await request('?file='+encodeURIComponent(f.id)+'&remove=1',{method:'POST'})
+}
+</script>
+<template>
+  <section v-if="(ready && (editable || files.length)) || error" class="task-files" aria-label="添付ファイル">
+    <b>添付ファイル</b>
+    <div v-for="f in files" :key="f.id">
+      <button type="button" :disabled="busy" @click="request('?file='+encodeURIComponent(f.id),{method:'GET'},f.name)">↓ {{ f.name }} · {{ Math.ceil(f.size/1024) }}KB</button>
+      <button v-if="editable" type="button" :disabled="busy" :aria-label="f.name+'を削除'" @click="remove(f)">削除</button>
+    </div>
+    <label v-if="ready && editable && files.length<10">画像・PDF・文書を追加（各5MBまで）
+      <input type="file" :disabled="busy" accept=".jpg,.jpeg,.png,.webp,.heic,.pdf,.txt,.csv,.docx,.xlsx,.pptx" @change="attach" />
+    </label>
+    <small v-if="busy" role="status">通信中…</small>
+    <p v-if="error" role="alert">{{ error }}</p>
+  </section>
+</template>
+<style scoped>
+.task-files{display:grid;gap:8px;padding:14px;background:var(--surface,#fff);border-radius:14px;font-size:14px}
+div{display:flex;justify-content:space-between;gap:8px}
+button{min-height:44px;background:none;border:0;color:#096778;font:inherit;overflow-wrap:anywhere;text-align:left}
+button+button{flex:none;color:#a43a35}
+input{display:block;max-width:100%;margin-top:8px}
+input::file-selector-button{background:#edf6f5;border:0;border-radius:10px;min-height:44px;color:#164d53}
+</style>

@@ -8,7 +8,7 @@ function setup(){
   const h=createD1()
   h.seedStore(code)
   for(const id of ['a','b','c']) h.sqlite.exec(`INSERT INTO staff (id,shop_code,name,role,status,created_at,updated_at) VALUES ('${id}','SHOPAA','${id}','staff','active','2026','2026')`)
-  return (ctx,input,notify)=>groupTasks(h.db,code,ctx,input,notify)
+  return Object.assign((ctx,input,notify)=>groupTasks(h.db,code,ctx,input,notify),{sqlite:h.sqlite})
 }
 it('全員が完了したときだけ100%。本人以外の時刻・IDは管理者だけ',async()=>{
   const run=setup(),sent=[]
@@ -40,4 +40,16 @@ it('重複・対象外・1人だけの登録では部分的にも作成しない
   const run=setup()
   for(const ids of [['a'],['a','a'],['a','b','unknown']]) expect((await run(owner,{...add,ids}))._status).toBe(400)
   expect((await run(owner)).groups).toEqual([])
+})
+it('管理者だけが停止中の対象者を交代でき、完了記録を保持する',async()=>{
+  const run=setup(),{id}=await run(owner,add)
+  await run(a,{actor:'a',op:'mark',id,version:0,done:true})
+  const req={actor:'owner',op:'replace',id,from:'b',to:'c'}
+  expect((await run(owner,req))._status).toBe(409)
+  run.sqlite.exec("UPDATE staff SET status='stopped' WHERE id='b'")
+  expect((await run(a,{...req,actor:'a'}))._status).toBe(403)
+  expect((await run(owner,{...req,to:'a'}))._status).toBe(409)
+  expect((await run(owner,req)).ok).toBe(true)
+  expect((await run({...a,staffId:'c'})).groups[0].percent).toBe(50)
+  expect((await run(b)).groups).toEqual([])
 })

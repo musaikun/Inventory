@@ -1,3 +1,5 @@
+import {onBreak} from '../../../shared/routineBreaks.js'
+import {monthLabel,monthlyOn} from '../../../shared/monthRules.js'
 /**
  * ルーティン（毎日・毎週・毎月の決まった仕事）の「どの日に出すか」と「その日の進み具合」
  * （User決定 2026-10-19 → 2026-10-22 に「毎日のチェック」から改名・モック docs/mocks/journal-routine.html）。
@@ -17,7 +19,7 @@ export interface ChecklistItem { id: string, text?: string }
 /** ルーティンの表（useChecklists が端末とサーバーから読んだもの。使う項目だけ。ほかの項目はそのまま持つ） */
 // type にしておく（interface だと Record<string, unknown> を受ける関数・画面へ渡せない）
 export type Checklist = {
-  id: string, name?: string, items?: unknown, deletedAt?: unknown, paused?: unknown,
+  id: string, name?: string, items?: unknown, deletedAt?: unknown, paused?: unknown, breaks?: unknown,
   startDate?: string | null, repeat?: string | null, repeatDays?: string | number | null, dueTimes?: unknown,
 }
 /** 1項目の印（done ✓ / skip 今日はなし） */
@@ -47,17 +49,14 @@ export const isSimple = (cl: unknown): boolean => !(isRecord(cl) && Array.isArra
 
 /** 予定の上でその日に出すか（記録の有無は見ない） */
 export function scheduledOn(cl: unknown, date: string): boolean {
-  if (!isChecklist(cl) || cl.deletedAt || cl.paused || !cl.startDate || date < cl.startDate) return false
+  if (!isChecklist(cl) || cl.deletedAt || cl.paused || onBreak(cl.breaks,date) || !cl.startDate || date < cl.startDate) return false
   if (cl.repeat === 'daily') return true
   if (cl.repeat === 'weekly') {
     const days = String(cl.repeatDays ?? '').split(',').filter(Boolean).map(Number)
     return days.includes(_d(date).getDay())
   }
   if (cl.repeat === 'monthly') {
-    const d = _d(date)
-    const last = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate()
-    return String(cl.repeatDays ?? '').split(',').filter(Boolean)
-      .some(x => (x === 'L' ? d.getDate() === last : d.getDate() === Math.min(Number(x), last)))
+    return String(cl.repeatDays ?? '').split(',').some(x=>monthlyOn(date,x))
   }
   return date === cl.startDate
 }
@@ -193,7 +192,7 @@ export function repeatLabel(c: unknown): string {
 }
 /** '1,15,L' → '1日・15日・月末' */
 export function monthDaysLabel(v: unknown): string {
-  return String(v ?? '').split(',').filter(Boolean).map(x => (x === 'L' ? '月末' : `${x}日`)).join('・')
+  return String(v ?? '').split(',').filter(Boolean).map(monthLabel).join('・')
 }
 /** 繰り返しの種類（一覧の分け方・札の色） */
 export const repeatKind = (cl: unknown): string => (isRecord(cl) && typeof cl.repeat === 'string' && ['daily', 'weekly', 'monthly'].includes(cl.repeat) ? cl.repeat : 'none')

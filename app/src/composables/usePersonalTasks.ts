@@ -1,3 +1,4 @@
+import {frequency,personalOn,type Frequency} from '../../../shared/monthRules.js'
 import { computed, onUnmounted, ref, watch } from 'vue'
 import { currentStaff, isAuthenticated } from './useAuth.js'
 import { isRecord } from './configShape.js'
@@ -6,7 +7,7 @@ import { apiFetch, ApiError } from '../utils/api.js'
 import { STORAGE_KEYS } from '../utils/storageKeys.js'
 import { localDateKey } from '../utils/localDate.js'
 
-export type Repeat = 'once' | 'daily' | 'weekly'
+export type Repeat = Frequency
 export interface PersonalItem {
   id:string
   text:string
@@ -22,12 +23,12 @@ type Command =
 function isItem(v:unknown):v is PersonalItem {
   return isRecord(v) && typeof v.id==='string' && typeof v.text==='string' &&
     typeof v.day==='string' && typeof v.version==='string' &&
-    (v.repeat==='once' || v.repeat==='daily' || v.repeat==='weekly') &&
+    frequency(v.repeat) &&
     Array.isArray(v.completed) && v.completed.every(d=>typeof d==='string')
 }
 export function scheduled(t:PersonalItem,day:string) {
   if (t.day>day) return false
-  return t.repeat!=='weekly' || new Date(t.day).getUTCDay()===new Date(day).getUTCDay()
+  return t.repeat==='once' || personalOn(t.day,t.repeat,day)
 }
 export function usePersonalTasks(clear:()=>void) {
   const items=ref<PersonalItem[]>([]), ready=ref(false), busy=ref(false), error=ref('')
