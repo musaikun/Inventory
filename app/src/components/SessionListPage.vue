@@ -310,7 +310,7 @@ watch(loading, v => { if (!v) nextTick(() => restoreLayers()) }, { immediate: tr
         @stock="openStockSheet"
         @order="openOrderSheet"
         @resume="resume"
-        @add="open=>workRef?.chooseAdd(open)"
+        @add="(open,group)=>workRef?.chooseAdd(open,group)"
         @copy-personal="draft=>workRef?.openAdd({draft})"
         @open-calendar="openJournalCalendar"
         @open-item="openHomeItem"

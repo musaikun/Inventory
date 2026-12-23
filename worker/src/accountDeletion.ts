@@ -104,6 +104,7 @@ export function deletionStatements(
     db.prepare('DELETE FROM discarded_sessions WHERE shop_code = ?').bind(shopCode),
     // カレンダーのやること（migration 0020）
     db.prepare('DELETE FROM personal_tasks WHERE shop_code = ?').bind(shopCode),
+    db.prepare('DELETE FROM group_tasks WHERE shop_code = ?').bind(shopCode),
     db.prepare('DELETE FROM task_reassign WHERE shop_code = ?').bind(shopCode),
     db.prepare('DELETE FROM tasks WHERE shop_code = ?').bind(shopCode),
     // チェック表と日ごとの✓（migration 0030）

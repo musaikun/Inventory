@@ -116,3 +116,4 @@ apply_if_missing 0057_task_handoff.sql clear_task_handoff
 apply_if_missing 0058_task_reassign.sql clear_task_reassign
 apply_if_missing 0059_task_rework.sql clear_task_rework
 apply_if_missing 0060_personal_tasks.sql personal_tasks
+apply_if_missing 0061_group_tasks.sql group_tasks

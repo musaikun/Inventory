@@ -103,6 +103,7 @@ DO/R2削除またはD1 batchが失敗した場合は `503 retryable` とし、�
 | `client_errors`（エラーの記録・migration 0043・D-057） | この店で起きた行を物理削除 |
 | `discarded_sessions`（24時間復元用下書き・migration 0018） | 物理削除。破棄した棚卸・発注の数量、変更履歴、稼働時間等を復元できるため業務dataとして扱う |
 | `personal_tasks`（自分だけの業務と実施日） | 店舗削除時に全件、スタッフ削除時は本人の分を物理削除 |
+| `group_tasks`（全員完了） | 店舗削除時に全件削除。氏名は保存せず、退職後も対象人数と実施記録を維持 |
 | `tasks`, `task_notes`, `task_templates`, `task_reassign`（やること・経過・ひな形・担当変更の確認待ち） | 物理削除。担当者名・作った人・完了した人・備考を持つ |
 | `checklists`, `checklist_runs`（ルーティン・migration 0030） | 物理削除。✓を付けた人を持つ |
 | ~~`handoffs`~~・~~`item_par_levels`~~ | 対象外。migration 0049（2026-12-05）で table ごと消した（申し送りはやめた機能、適正在庫は一度も使っていなかった） |

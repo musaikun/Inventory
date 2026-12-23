@@ -1,3 +1,4 @@
+import { groupTasks } from './groupTasks.js'
 import { personalTasks, personalResponse } from './personalTasks.js'
 import { assignmentNotices } from './taskReassign.js'
 import { notifyAssignment } from './pushHandler.js'
@@ -19,23 +20,38 @@ import type { Route, StoreCtx } from './routeTable.js'
 import { _requireAuth, _requirePerm, _actor } from './routeGuards.js'
 import { getField, dotField, setField, spreadOf, objectOrThrow } from './unknownField.js'
 
+async function scopedWrite({request,env,code,ctx,origin,allowedOrigin}:StoreCtx,body:unknown) {
+    if (getField(body,'groupTask')!==undefined) {
+      const identity=await authContext(env.DB,request)
+      const result=await groupTasks(env.DB,code,identity,getField(body,'groupTask'),ids=>{
+        ctx?.waitUntil?.(Promise.allSettled(ids.map(id=>notifyAssignment(env,code,id,'全員完了のタスクが届きました'))))
+      })
+      return personalResponse(result,origin,allowedOrigin)
+    }
+    if (getField(body,'personalTask')!==undefined) {
+      const identity=await authContext(env.DB,request)
+      return personalResponse(await personalTasks(env.DB,code,identity,getField(body,'personalTask')),origin,allowedOrigin)
+    }
+  return null
+}
+
 export const STORE_TASK_ROUTES: Route<StoreCtx>[] = [
   // GET/POST /store/:code/tasks … カレンダーのやること（要認証）
   storeRoute('GET', '/tasks', async ({ request, env, url, origin, allowedOrigin, code }) => {
     const deny = await _requireAuth(env.DB, request, code, origin, allowedOrigin)
     if (deny) return deny
     const ctxT = await authContext(env.DB, request)
+    if (url.searchParams.get('groups')==='1') return personalResponse(await groupTasks(env.DB,code,ctxT),origin,allowedOrigin)
     if (url.searchParams.get('personal')==='1') return personalResponse(await personalTasks(env.DB,code,ctxT),origin,allowedOrigin)
     return jsonResponse(await handleTasksGet(env.DB, code, url.searchParams.get('sinceDays'), { admin: !ctxT || !!ctxT.isAdmin, viewer: ctxT?.shopCode === code ? ctxT.staffId || 'owner' : '' }), 200, origin, allowedOrigin)
   }),
-  storeRoute('POST', '/tasks', async ({ request, env, ctx, origin, allowedOrigin, code }) => {
+  storeRoute('POST', '/tasks', async route => {
+    const { request, env, ctx, origin, allowedOrigin, code }=route
     const deny = await _requireAuth(env.DB, request, code, origin, allowedOrigin)
     if (deny) return deny
     let body: unknown = await request.json().catch(() => ({}))
-    if (getField(body,'personalTask')!==undefined) {
-      const identity=await authContext(env.DB,request)
-      return personalResponse(await personalTasks(env.DB,code,identity,getField(body,'personalTask')),origin,allowedOrigin)
-    }
+    const scoped=await scopedWrite(route,body)
+    if (scoped) return scoped
     if (getField(body, 'claimTaskId') !== undefined) {
       const actor = await _actor(env.DB, request, code, {})
       return resultResponse(await changeClaim(env.DB, code, actor, body, (person,message) => {

@@ -474,3 +474,12 @@ export interface PersonalTaskRow {
   completed_json:string
   updated_at:string
 }
+
+export interface GroupTaskRow {
+  id:string
+  actor_id:string
+  body:string
+  due_day:string
+  done_at:string|null
+  revision:number
+}

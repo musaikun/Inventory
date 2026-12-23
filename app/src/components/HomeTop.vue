@@ -18,6 +18,7 @@ import { edgeTouchStart, edgeTouchEnd } from '../utils/edgeSwipe.js'
 import LineIcon from './LineIcon.vue'
 import TaskClaimButton from './TaskClaimButton.vue'
 import HomeRowSub from './HomeRowSub.vue'
+import GroupTasks from './GroupTasks.vue'
 import PersonalTasks from './PersonalTasks.vue'
 import HomeOrder from './HomeOrder.vue'
 import { ref, nextTick, computed, watch, onMounted, onUnmounted } from 'vue'
@@ -57,7 +58,7 @@ const props = withDefaults(defineProps<{
   // 業務・在庫などがホームの上に重なっているとき（背景の動きを止める）
   covered?: boolean
 }>(), { activeSession: null, activeOrderSession: null, orderDeadline: '', isOrderDay: false, reorderCount: 0, startingKind: null, live: null, liveOrder: null, firstRun: false, covered: false })
-const emit = defineEmits<{ go: [k: string], stock: [], order: [], resume: [s: Rec], add: [personal?:()=>void], copyPersonal:[draft:{name:string,day:string}], openCalendar: [], openItem: [r: unknown], firstImport: [], firstCount: [] }>()
+const emit = defineEmits<{ go: [k: string], stock: [], order: [], resume: [s: Rec], add: [personal?:()=>void,group?:()=>void], copyPersonal:[draft:{name:string,day:string}], openCalendar: [], openItem: [r: unknown], firstImport: [], firstCount: [] }>()
 
 // 一覧を取り込めたら、はじめにやること等を自動で登録（User決定 2026-11-29・useAutoTasks）。担当の名前も読む（業務を開かずに足しても担当を選べる・User 2026-12-15）
 const _tasksPulled = ref(false)
@@ -69,11 +70,12 @@ const WEEK = ['日', '月', '火', '水', '木', '金', '土']
 const dateLabel = `${now.getMonth() + 1}/${now.getDate()}（${WEEK[now.getDay()]}）`
 
 const { state: weatherState } = useWeather()
+const groups=ref<InstanceType<typeof GroupTasks>|null>(null)
 const personal = ref<InstanceType<typeof PersonalTasks> | null>(null)
 const solo = computed(()=>staffNames.value.length===1 && staffNames.value[0]?.owner===true)
 function addFromHome() {
   const personalAdd=personal.value?.ready ? () => personal.value?.open() : undefined
-  if (can('task.create')) emit('add',personalAdd)
+  if (can('task.create')) emit('add',personalAdd,groups.value?.ready && staffNames.value.length>1 ? ()=>groups.value?.open() : undefined)
   else personalAdd?.()
 }
 const today = localDateKey()
@@ -333,6 +335,7 @@ function onShortcut(k: string) {
           </button>
         </section>
 
+        <GroupTasks ref="groups" />
         <PersonalTasks ref="personal" @copy="draft=>emit('copyPersonal',draft)" />
         <section class="ht-box td" aria-label="今日のやること">
           <header class="ht-bxh"><b>今日のタスク</b><span>{{ status.todayCount }}</span></header>

@@ -5,6 +5,7 @@
  */
 import { ref } from 'vue'
 import { useLayerWhile } from '../composables/useEscapeKey.js'
+const groupAdd=ref<(()=>void)|undefined>()
 const personalAdd=ref<(()=>void)|undefined>()
 const choosing = ref(false)
 useLayerWhile(() => choosing.value, () => { choosing.value = false })
@@ -54,7 +55,7 @@ const opt = (v: unknown) => (isRecord(v) ? v : undefined)
 
 defineExpose({
   openItem,
-  chooseAdd: (open?:()=>void) => { personalAdd.value=open; choosing.value=true },
+  chooseAdd: (open?:()=>void,group?:()=>void) => { groupAdd.value=group; personalAdd.value=open; choosing.value=true },
   openAdd: (req: AddReq) => { taskAdd.value = req },
   openRoutines: () => { routinesOpen.value = true },
   openTemplates: () => { templatesOpen.value = true },
@@ -70,6 +71,7 @@ defineExpose({
         <button type="button" @click="choosing=false; taskAdd={}">タスク</button>
         <button type="button" @click="choosing=false; templatesOpen=true">チェック表から作成</button>
         <button type="button" @click="choosing=false; taskAdd={ event:true }">予定</button>
+        <button v-if="groupAdd" type="button" @click="choosing=false; groupAdd()">複数人に（全員完了）</button>
         <button v-if="personalAdd" type="button" @click="choosing=false; personalAdd()">自分だけ</button>
         <button type="button" @click="choosing=false">閉じる</button>
       </section>
