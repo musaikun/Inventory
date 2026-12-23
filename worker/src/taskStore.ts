@@ -74,13 +74,13 @@ export async function handleTasksGet(db: D1Database, code: string, sinceDays: un
       rework_by, rework_reason, reopen_count, handoff_to, handoff_declined, claimed_by, assign_mode, assignee_id, assignee_name, done_list_json, due_time, prev_done_at, prev_done_by_id, kind, ref_id, visibility,
       progress, wait_note, deadline, steps_json, last_note, last_note_by, last_note_at, note, end_time, category
     FROM tasks WHERE shop_code = ? AND (task_date >= ? OR (done_at IS NULL AND deleted_at IS NULL)
-      OR (done_at IS NOT NULL AND updated_at >= ? AND (reopen_count > 0 OR done_by_id=?))
-      OR (rework_by IS NOT NULL AND (done_by_id=? OR rework_by=?))
+      OR (?=1 AND ((done_at IS NOT NULL AND updated_at >= ? AND (reopen_count > 0 OR done_by_id=?))
+        OR (rework_by IS NOT NULL AND (done_by_id=? OR rework_by=?))))
       OR (task_date = '' AND updated_at >= ?)
       OR (deleted_at IS NOT NULL AND id LIKE 'auto!_%' ESCAPE '!'))
       AND (visibility IS NULL OR ? = 1)
     ORDER BY task_date DESC LIMIT 2000
-  `).bind(viewer, code, since, since, viewer, viewer, viewer, since, admin ? 1 : 0).all<TaskGetRow>()).results ?? []   // 管理者だけのやることは管理者にだけ（2026-10-15）
+  `).bind(viewer, code, since, viewer && sinceDays == null ? 1 : 0, since, viewer, viewer, viewer, since, admin ? 1 : 0).all<TaskGetRow>()).results ?? []   // 管理者だけのやることは管理者にだけ（2026-10-15）
   return rows.map(r => ({
     id: r.id, date: r.task_date, text: r.body,
     createdBy: r.created_by ?? '', createdById: r.created_by_id ?? '', createdAt: r.created_at,

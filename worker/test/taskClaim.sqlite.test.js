@@ -180,3 +180,12 @@ it('再対応は完了者のみ。依頼理由の閲覧、撤回、競合と失�
   expect(h.rows('select * from change_log')).toHaveLength(2)
   expect(await read('a')).toMatchObject({rework:'mine',doneAt:input.expectedAt,reopenCount:0})
 })
+
+it('古い依頼は通常のホーム取得に含め、期間を指定した履歴では除外する',async()=>{
+  const h=await setup({date:'2000-01-01',doneAt:input.expectedAt,doneById:'a'})
+  const result=await changeClaim(h.db,code,actor('b'),{...input,assignmentAction:'requestRework',reason:'確認'})
+  expect(result.ok).toBe(true)
+  expect((await handleTasksGet(h.db,code,null,{viewer:'a'}))[0].rework).toBe('received')
+  expect(await handleTasksGet(h.db,code,'1',{viewer:'a'})).toHaveLength(0)
+  expect(await handleTasksGet(h.db,code,'1',{viewer:'b'})).toHaveLength(0)
+})
