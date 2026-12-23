@@ -4,6 +4,9 @@
  * 業務の追加、チェック表の編集。開くのは親（defineExpose の openItem・openAdd など）
  */
 import { ref } from 'vue'
+import { useLayerWhile } from '../composables/useEscapeKey.js'
+const choosing = ref(false)
+useLayerWhile(() => choosing.value, () => { choosing.value = false })
 import ChecklistsPage from './ChecklistsPage.vue'
 import ChecklistRunSheet from './ChecklistRunSheet.vue'
 import ChecklistTemplatesPage from './ChecklistTemplatesPage.vue'
@@ -50,6 +53,7 @@ const opt = (v: unknown) => (isRecord(v) ? v : undefined)
 
 defineExpose({
   openItem,
+  chooseAdd: () => { choosing.value=true },
   openAdd: (req: AddReq) => { taskAdd.value = req },
   openRoutines: () => { routinesOpen.value = true },
   openTemplates: () => { templatesOpen.value = true },
@@ -58,6 +62,17 @@ defineExpose({
 </script>
 
 <template>
+  <Teleport to="body">
+    <div v-if="choosing" class="new-shade pt-fade" @click.self="choosing=false">
+      <section role="dialog" aria-modal="true" aria-label="新規登録" class="pt-sheet">
+        <strong>新規登録</strong>
+        <button type="button" @click="choosing=false; taskAdd={}">タスク</button>
+        <button type="button" @click="choosing=false; templatesOpen=true">チェック表から作成</button>
+        <button type="button" @click="choosing=false; taskAdd={ event:true }">予定</button>
+        <button type="button" @click="choosing=false">閉じる</button>
+      </section>
+    </div>
+  </Teleport>
   <!-- 業務: ルーティンの一覧とチェック表（設定から・User決定 2026-11-07） -->
   <ChecklistsPage v-if="routinesOpen" @close="routinesOpen = false" @edit="cl => taskAdd = { editOf: cl }" @open-run="x => routineRun = x" @add="routinesOpen = false; taskAdd = {}" />
   <ChecklistRunSheet v-if="routineRun" :cl="routineRun.cl" :date="routineRun.date" :slot="routineRun.slot || ''" @close="routineRun = null" />
@@ -65,7 +80,13 @@ defineExpose({
   <TaskDetailPage v-if="homeTask" :key="homeTask" :task-id="homeTask" @close="homeTask = null" />
   <ProgressSheet v-if="homeProg" :task="homeProg" @close="homeProg = null" @edit="x => { homeProg = null; taskAdd = { editTaskOf: x } }" />
   <TaskAddSheet
-    v-if="taskAdd" :checklist="opt(taskAdd.checklist)" :template="opt(taskAdd.template)" :draft="opt(taskAdd.draft)"
+    v-if="taskAdd" :start-kind="taskAdd.event ? 'event' : ''" :checklist="opt(taskAdd.checklist)" :template="opt(taskAdd.template)" :draft="opt(taskAdd.draft)"
     :edit-of="opt(taskAdd.editOf)" :edit-task-of="opt(taskAdd.editTaskOf)" @close="taskAdd = null" @templates="toTemplates"
   />
 </template>
+
+<style scoped>
+.new-shade {position:fixed;inset:0;z-index:210;display:flex;align-items:flex-end;justify-content:center;background:#092c3e55}
+.new-shade section {display:grid;width:min(100%,520px);box-sizing:border-box;max-height:90dvh;overflow:auto;padding:20px 16px calc(16px + env(safe-area-inset-bottom));gap:8px;border-radius:22px 22px 0 0;background:var(--surface,#fff);color:var(--text)}
+.new-shade button {min-height:48px;border:0;border-radius:12px;color:var(--primary,#076779);background:color-mix(in srgb,var(--primary,#076779) 8%,var(--surface,#fff));font:inherit;font-weight:700}
+</style>

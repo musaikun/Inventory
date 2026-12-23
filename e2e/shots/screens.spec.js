@@ -15,6 +15,8 @@ const OUT = join(process.cwd(), '.shots')   // npm run shots は e2e/ で回る
 // [ファイル名, 層の名前の並び（空 = ホーム）, 開いた後に押すもの]
 const SCREENS = [
   ['01-home-today', [], async (p) => p.locator('.ht-modes').getByRole('tab', { name: '本日の状況' }).click()],
+  ['01-home-order', [], async (p) => p.getByRole('button', { name: '並び替え', exact: true }).click()],
+  ['01-home-add', [], async (p) => p.getByRole('button', { name: '業務を追加', exact: true }).click()],
   ['02-home-menu', [], async (p) => p.locator('.ht-modes').getByRole('tab', { name: 'メニュー' }).click()],
   ['03-items-stock', ['sub:sessions']],
   ['04-item-detail', ['sub:sessions', 'item:トマト']],
