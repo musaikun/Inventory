@@ -18,6 +18,7 @@ const props = defineProps({
   mode:       { type: String, default: 'date' },   // 'date' | 'time'
   label:      { type: String, required: true },
   min:        { type: String, default: '' },       // 日付: これより前は選べない。時刻: これ以前は薄く（終わりの時刻）
+  includeValue: { type: Boolean, default: false },
   clearable:  { type: Boolean, default: false },
   empty:      { type: String, default: 'なし' },
 })
@@ -71,7 +72,7 @@ const cells = computed(() => {
 
 <template>
   <div :class="['ip', { open }]">
-    <button type="button" class="ip-f" :aria-label="label" :aria-expanded="open" :data-value="modelValue" @click="toggle">
+    <button type="button" class="ip-f" :aria-label="includeValue ? undefined : label" :aria-expanded="open" :data-value="modelValue" @click="toggle">
       <span class="ip-l">{{ label }}</span>
       <b :class="{ none: !modelValue }">{{ shown }}</b>
       <i aria-hidden="true">{{ open ? '▴' : '▾' }}</i>

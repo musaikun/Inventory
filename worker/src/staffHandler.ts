@@ -276,6 +276,7 @@ export async function handleStaffAction(
       break
     case 'delete':
       set('status = ?, pin_hash = NULL, pending_key_hash = NULL, deleted_at = ?', 'deleted', now); dropTokens()
+      stmts.push(db.prepare('DELETE FROM personal_tasks WHERE shop_code=? AND actor_id=?').bind(code,id))
       after = { status: 'deleted' }
       break
     case 'role': {

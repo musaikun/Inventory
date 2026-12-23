@@ -1,3 +1,4 @@
+import { personalTasks, personalResponse } from './personalTasks.js'
 import { assignmentNotices } from './taskReassign.js'
 import { notifyAssignment } from './pushHandler.js'
 // 店の経路のうち、やること・経過・印・チェック表・お気に入り（REF-001）。
@@ -24,12 +25,17 @@ export const STORE_TASK_ROUTES: Route<StoreCtx>[] = [
     const deny = await _requireAuth(env.DB, request, code, origin, allowedOrigin)
     if (deny) return deny
     const ctxT = await authContext(env.DB, request)
+    if (url.searchParams.get('personal')==='1') return personalResponse(await personalTasks(env.DB,code,ctxT),origin,allowedOrigin)
     return jsonResponse(await handleTasksGet(env.DB, code, url.searchParams.get('sinceDays'), { admin: !ctxT || !!ctxT.isAdmin, viewer: ctxT?.shopCode === code ? ctxT.staffId || 'owner' : '' }), 200, origin, allowedOrigin)
   }),
   storeRoute('POST', '/tasks', async ({ request, env, ctx, origin, allowedOrigin, code }) => {
     const deny = await _requireAuth(env.DB, request, code, origin, allowedOrigin)
     if (deny) return deny
     let body: unknown = await request.json().catch(() => ({}))
+    if (getField(body,'personalTask')!==undefined) {
+      const identity=await authContext(env.DB,request)
+      return personalResponse(await personalTasks(env.DB,code,identity,getField(body,'personalTask')),origin,allowedOrigin)
+    }
     if (getField(body, 'claimTaskId') !== undefined) {
       const actor = await _actor(env.DB, request, code, {})
       return resultResponse(await changeClaim(env.DB, code, actor, body, (person,message) => {

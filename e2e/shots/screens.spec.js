@@ -16,6 +16,22 @@ const OUT = join(process.cwd(), '.shots')   // npm run shots は e2e/ で回る
 const SCREENS = [
   ['01-home-today', [], async (p) => p.locator('.ht-modes').getByRole('tab', { name: '本日の状況' }).click()],
   ['01-home-order', [], async (p) => p.getByRole('button', { name: '並び替え', exact: true }).click()],
+  ['01-home-personal', [], async p => {
+    await p.getByRole('button',{name:'業務を追加'}).click()
+    await p.getByRole('button',{name:'自分だけ',exact:true}).click()
+    await p.getByPlaceholder('やることを入力').fill('明日の準備を確認')
+    await p.locator('.private-sheet select').selectOption('daily')
+  }],
+  ['01-home-private-list', [], async p => {
+    await p.getByRole('button',{name:'業務を追加'}).click()
+    await p.getByRole('button',{name:'自分だけ',exact:true}).click()
+    await p.getByPlaceholder('やることを入力').fill('明日の準備を確認')
+    await p.locator('.private-sheet select').selectOption('daily')
+    await p.getByRole('button',{name:'自分だけに登録'}).click()
+    await expect(p.locator('.personal .title')).toHaveText('明日の準備を確認')
+    await p.reload()
+    await expect(p.locator('.personal .title')).toHaveText('明日の準備を確認')
+  }],
   ['01-home-add', [], async (p) => p.getByRole('button', { name: '業務を追加', exact: true }).click()],
   ['02-home-menu', [], async (p) => p.locator('.ht-modes').getByRole('tab', { name: 'メニュー' }).click()],
   ['03-items-stock', ['sub:sessions']],

@@ -1,0 +1,101 @@
+import { computed, onUnmounted, ref, watch } from 'vue'
+import { currentStaff, isAuthenticated } from './useAuth.js'
+import { isRecord } from './configShape.js'
+import { shopCode } from './storeShopCode.js'
+import { apiFetch, ApiError } from '../utils/api.js'
+import { STORAGE_KEYS } from '../utils/storageKeys.js'
+import { localDateKey } from '../utils/localDate.js'
+
+export type Repeat = 'once' | 'daily' | 'weekly'
+export interface PersonalItem {
+  id:string
+  text:string
+  day:string
+  repeat:Repeat
+  completed:string[]
+  version:string
+}
+type Command =
+  | {op:'add'|'edit',text:string,day:string,repeat:Repeat}
+  | {op:'mark',on:string,done:boolean}
+  | {op:'remove'}
+function isItem(v:unknown):v is PersonalItem {
+  return isRecord(v) && typeof v.id==='string' && typeof v.text==='string' &&
+    typeof v.day==='string' && typeof v.version==='string' &&
+    (v.repeat==='once' || v.repeat==='daily' || v.repeat==='weekly') &&
+    Array.isArray(v.completed) && v.completed.every(d=>typeof d==='string')
+}
+export function scheduled(t:PersonalItem,day:string) {
+  if (t.day>day) return false
+  return t.repeat!=='weekly' || new Date(t.day).getUTCDay()===new Date(day).getUTCDay()
+}
+export function usePersonalTasks(clear:()=>void) {
+  const items=ref<PersonalItem[]>([]), ready=ref(false), busy=ref(false), error=ref('')
+  const today=ref(localDateKey())
+  const actor=computed(()=>currentStaff.value ? currentStaff.value.id : 'owner')
+  const path=computed(()=>'/store/'+shopCode.value+'/tasks')
+  const on=(t:PersonalItem)=>t.repeat==='once'?t.day:today.value
+  const done=(t:PersonalItem)=>t.completed.includes(on(t))
+  const active=computed(()=>items.value.filter(t=>scheduled(t,today.value) && !done(t)))
+  let session=0, request=0
+  function reset(){
+    session++
+    request++
+    ready.value=false
+    busy.value=false
+    items.value=[]
+    error.value=''
+    clear()
+  }
+  async function load() {
+    if (!shopCode.value || !isAuthenticated.value || !actor.value) return
+    const n=++request
+    try {
+      const data=await apiFetch(path.value+'?personal=1&sinceDays=1',{cache:'no-store'})
+      if (n!==request) return
+      if (!isRecord(data) || data.actor!==actor.value || !Array.isArray(data.personal)) return reset()
+      items.value=data.personal.filter(isItem)
+      ready.value=true
+      error.value=''
+    } catch {
+      if (n===request) error.value='個人タスクを取得できませんでした'
+    }
+  }
+  async function save(op:Command, item?:PersonalItem) {
+    if (!ready.value || busy.value) return false
+    const start=session
+    busy.value=true
+    request++
+    try {
+      const personalTask={...op,actor:actor.value,id:item?.id,version:item?.version}
+      const data=await apiFetch(path.value,{method:'POST',body:JSON.stringify({personalTask})})
+      if (session!==start || !isRecord(data) || data.ok!==true) return false
+      await load()
+      return start===session
+    } catch(e) {
+      if (start!==session) return false
+      if (e instanceof ApiError && e.status===409) await load()
+      if (start===session) error.value=e instanceof ApiError && e.status===409 ? e.message : '保存できませんでした。通信を確認してください'
+      return false
+    } finally { if (start===session) busy.value=false }
+  }
+  function refresh(){
+    today.value=localDateKey()
+    if (!busy.value && !document.hidden) void load()
+  }
+  const storage=(e:StorageEvent)=>{
+    if (!e.key || e.key===STORAGE_KEYS.authStaff || e.key===STORAGE_KEYS.shopCode ||
+        (e.key===STORAGE_KEYS.authToken && !e.newValue)) reset()
+  }
+  watch([shopCode,isAuthenticated,actor],()=>{ reset(); void load() },{immediate:true,flush:'sync'})
+  window.addEventListener('storage',storage)
+  document.addEventListener('visibilitychange',refresh)
+  const timer=setInterval(()=>{ if (localDateKey()!==today.value) refresh() },60000)
+  onUnmounted(()=>{
+    reset()
+    clearInterval(timer)
+    document.removeEventListener('visibilitychange',refresh)
+    window.removeEventListener('storage',storage)
+  })
+  return {items,ready,busy,error,today,active,done,on,save,load}
+}

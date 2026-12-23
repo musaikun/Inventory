@@ -462,3 +462,15 @@ export interface OAuthTokenRow {
   expires_at: number
   revoked_at: string | null
 }
+
+/** 個人用業務（0060）。共有タスクや店舗の履歴には含めない。 */
+export interface PersonalTaskRow {
+  shop_code:string
+  actor_id:string
+  id:string
+  body:string
+  start_day:string
+  frequency:'once'|'daily'|'weekly'
+  completed_json:string
+  updated_at:string
+}

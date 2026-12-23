@@ -140,7 +140,7 @@ const rows = computed(() => isEventMode.value ? [
   ...(day.value && !isProg.value && !taskEdit ? [{ id: 'repeat', icon: 'repeat', label: '定期', value: repeatLabel.value, set: repeat.value !== 'none' }] : []),
   ...(hasStaff.value ? [{ id: 'who', icon: 'user', label: '担当', value: whoName.value, set: true }] : []),
   ...(taskEdit ? [] : [{ id: 'list', icon: 'clipboard', label: 'チェック表', value: itemsName.value || (items.value.length ? `${items.value.length}項目` : 'なし'), set: items.value.length > 0 }]),
-  ...(!editing && isAdmin.value && repeat.value === 'none' && !(items.value.length && day.value && !isProg.value) ? [{ id: 'vis', icon: 'eye', label: '見せる人', value: adminsOnly.value ? '管理者だけ' : '全員', set: adminsOnly.value }] : []),
+  ...(!editing && (hasStaff.value || adminsOnly.value || !people.value.length) && isAdmin.value && repeat.value === 'none' && !(items.value.length && day.value && !isProg.value) ? [{ id: 'vis', icon: 'eye', label: '見せる人', value: adminsOnly.value ? '管理者だけ' : '全員', set: adminsOnly.value }] : []),
 ])
 const modalTitle = computed(() => rows.value.find(r => r.id === open.value)?.label || '')
 function pickWho(v: string) { who.value = v; open.value = '' }
