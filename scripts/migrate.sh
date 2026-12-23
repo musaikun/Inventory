@@ -111,3 +111,4 @@ apply_if_missing 0052_session_audit_keep_completed.sql trg_session_audit_keep_co
 apply_if_missing 0053_session_completions_completed_at.sql idx_session_completions_completed
 apply_if_missing 0054_ai_keys.sql             idx_ai_keys_shop
 apply_if_missing 0055_staff_lookup_indexes.sql idx_auth_tokens_staff
+apply_if_missing 0056_task_claim.sql clear_task_claim

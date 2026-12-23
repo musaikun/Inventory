@@ -9,6 +9,7 @@
  */
 import { computed, ref, onMounted, watch } from 'vue'
 import LineIcon from './LineIcon.vue'
+import TaskClaimButton from './TaskClaimButton.vue'
 import TaskMemo from './TaskMemo.vue'
 import TaskSteps from './TaskSteps.vue'
 import ChangeLog from './ChangeLog.vue'
@@ -136,6 +137,7 @@ async function remove() {
         <button v-if="canEdit" type="button" class="td-edit" @click="editOpen = true"><LineIcon name="pencil" /> 直す</button>
       </section>
 
+      <TaskClaimButton :task="t" detail />
       <TaskMemo :task="t" />
       <TaskSteps v-if="!ev && (t.steps?.length || canProgress(t))" :task="t" />
       <button v-if="!ev && !t.date && !t.progress && !t.doneAt && canProgress(t)" type="button" class="td-start" @click="start">始める</button>

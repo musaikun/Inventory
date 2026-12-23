@@ -1,6 +1,7 @@
 // 店の経路のうち、やること・経過・印・チェック表・お気に入り（REF-001）。
 // index.js の STORE_ROUTES から移した。並びは今のまま（index.js が記録の経路の後に並べる）
 import { handleTasksGet, handleTaskUpsert, handleTaskMark, handleTaskNoteAdd, handleTaskNotesGet } from './storeHandler.js'
+import { changeClaim } from './taskClaim.js'
 import { authContext, ctxCan } from './staffHandler.js'
 import { loadTaskForWrite, notifyTaskSaved } from './taskSave.js'
 import { taskWriteCheck } from './taskWrite.js'
@@ -27,6 +28,10 @@ export const STORE_TASK_ROUTES: Route<StoreCtx>[] = [
     const deny = await _requireAuth(env.DB, request, code, origin, allowedOrigin)
     if (deny) return deny
     let body: unknown = await request.json().catch(() => ({}))
+    if (getField(body, 'claimTaskId') !== undefined) {
+      const actor = await _actor(env.DB, request, code, {})
+      return resultResponse(await changeClaim(env.DB, code, actor, body), origin, allowedOrigin)
+    }
     // 済みを取り消した理由（任意・記録にだけ残す。業務の行には持たない・User 2026-12-07）
     const rawUndo = getField(body, 'undoReason')
     const undoReason = typeof rawUndo === 'string' ? rawUndo.trim().slice(0, 200) : ''
@@ -61,6 +66,7 @@ export const STORE_TASK_ROUTES: Route<StoreCtx>[] = [
     // 変更の記録（AUDIT-001）は本体と同じ batch で書く（DATA-001）
     const prevBody = prevTask ? { ...taskRowToBody(prevTask) } : null
     const result = await handleTaskUpsert(env.DB, code, body, keepPrev, {
+      checked: prevTask,
       logFor: (t, guard) => {
         const ch = withUndoReason(taskChange(prevBody, { ...t }), undoReason)
         return ch ? logStatements(env.DB, code, who, [{ target: 'task', targetId: t.id, ...ch }], undefined, guard) : []

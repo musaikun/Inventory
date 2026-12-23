@@ -179,6 +179,7 @@ export function completeAutoTask(id: unknown, fields: Partial<Task> = {}): Task 
 // 取り消されることがあった。変えた項目（changed）と、変える前に見ていた値（base）を付けて送り、
 // サーバーが今の1件に重ねる。順番はサーバーの時刻。
 const _dirty = new Set()   // 送った変更の返事をまだ受けていない1件（取り込みで手元の変更を戻さない）
+export function isTaskSyncing(id: string): boolean { return _dirty.has(id) }
 let _onNotice: ((m: string) => void) | null = null
 /** 他の人の変更とぶつかった・消されていたときの知らせ（App が下の帯に出す） */
 export function setTaskNoticeCallback(fn: ((m: string) => void) | null): void { _onNotice = typeof fn === 'function' ? fn : null }

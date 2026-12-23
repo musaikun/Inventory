@@ -17,6 +17,7 @@ export interface TaskRow {
   done_by_id: string | null
   deleted_at: string | null
   updated_at: string
+  claimed_by: string | null
   assign_mode: string | null
   assignee_id: string | null
   assignee_name: string | null

@@ -273,6 +273,7 @@ PINのない古い店舗（tokenなし）はオーナーと同じに扱う。
 | Method / path | 現行contract | Auth |
 |---|---|---|
 | `GET /store/:code/tasks?sinceDays=` | やること一覧。「管理者だけ」（`visibility='admins'`）は管理者にだけ返す | 同store Bearer |
+| `POST /store/:code/tasks`（引き受け） | `claimTaskId`・`expectedAt`・`assignmentAction`（claim/release）。認証した本人の操作だけ。共有・未完了・誰でもを個人指定にし、本人の引き受けだけ解除可。競合は409、履歴と同時保存。GET の claimed で判定 | 同store Bearer |
 | `POST /store/:code/tasks` | やることの作成・更新（idで判定）。作った人・完了した人はserverが刻む。新規は`task.create`、「管理者だけ」は管理者だけ。更新は`taskWrite.ts`の規則で、古い更新は`stale:true`で捨てる。名前・日付・メモなどを直す・消すのは作った人とオーナーだけ（`auto_` は直す・消す不可。管理者の端末の自動更新だけ通す・D-070）。**`changed`（変えた項目）付きの送信は今の行に重ね（`taskPatch.ts`）、順番はサーバーの時刻。返事に重ねた`task`、同じ項目を先に直されていれば`conflicts`、消されていれば`deleted:true`**（SYNC-1・D-053）。`changed`の無い古い端末は丸ごと（従来どおり）。済みを外す送信に`undoReason`（任意・200字まで）があれば、変更の記録の「取り消し」の行に`reason`として残す（業務の行には持たない・2026-12-07）。追加・担当の変更で該当端末へPush | 同store Bearer（+ 新規は`task.create`） |
 | `GET/POST /store/:code/tasks/:id/notes` | 進行中のやることの経過（足していくだけ） | 同store Bearer。見える人なら誰でも |
 | `GET/POST /store/:code/templates` | やることのお気に入り（ひな形・migration 0035）。読むのは店の誰でも、足すのは `task.create`、直す・外すのは作った人と管理者（403 `template_forbidden`） | 同store Bearer |

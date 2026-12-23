@@ -16,6 +16,7 @@
 import ModeTabs from './ModeTabs.vue'
 import { edgeTouchStart, edgeTouchEnd } from '../utils/edgeSwipe.js'
 import LineIcon from './LineIcon.vue'
+import TaskClaimButton from './TaskClaimButton.vue'
 import HomeRowSub from './HomeRowSub.vue'
 import HomeOrder from './HomeOrder.vue'
 import { ref, nextTick, computed, watch, onMounted, onUnmounted } from 'vue'
@@ -120,6 +121,7 @@ async function changeOrder(group:number, value:number) {
     if (delta) el.animate?.([{transform:'translateY('+delta+'px)'},{transform:'none'}],{duration:300,easing:'ease-out'})
   })
 }
+const tasksById = computed(() => new Map(aliveTasks.value.map(t => [t.id,t])))
 const mineIds = computed(()=>new Set(aliveTasks.value.filter(t=>isAssignedToMe(t)).map(t=>t.id)))
 function displayWho(r:HomeRow) {
   return 'id' in r.ref && mineIds.value.has(r.ref.id) ? '' : r.who
@@ -304,6 +306,7 @@ function onShortcut(k: string) {
                 <span class="ht-t1"><b>{{ r.title }}</b><em v-if="r.kind" class="ht-kd">{{ r.kind }}</em><i v-if="isNew(r)" class="ht-nw">新</i></span>
                 <HomeRowSub :who="displayWho(r)" :memo="r.memo" :sub="rowSub(r)" />
               </button>
+              <TaskClaimButton v-if="r.ref.type === 'task' || r.ref.type === 'progress'" :task="tasksById.get(r.ref.id)" />
               <span :class="['ht-rt', r.tag?.k]">{{ r.tag ? r.tag.label : r.time ? hmLabel(r.time) : '' }}</span>
             </div>
           </template>
@@ -322,6 +325,7 @@ function onShortcut(k: string) {
               <span class="ht-bar"><i :style="{ width: BAR_PCT(r.pct) }"></i><s v-if="r.plan != null" :style="{ left: BAR_PCT(r.plan) }"></s></span>
               <HomeRowSub :who="displayWho(r)" :memo="r.memo" :sub="rowSub(r)" />
             </button>
+            <TaskClaimButton v-if="r.ref.type === 'task' || r.ref.type === 'progress'" :task="tasksById.get(r.ref.id)" />
             <span :class="['ht-rt', r.tag?.k || 'prog']">{{ r.tag ? r.tag.label : r.right.replace(' 締め切り未定', '') }}</span>
           </div>
         </section>
@@ -365,6 +369,7 @@ function onShortcut(k: string) {
               <span class="ht-t1"><b>{{ r.title }}</b><i v-if="isNew(r)" class="ht-nw">新</i></span>
               <HomeRowSub :who="displayWho(r)" :memo="r.memo" :sub="rowSub(r)" />
             </button>
+            <TaskClaimButton v-if="r.ref.type === 'task' || r.ref.type === 'progress'" :task="tasksById.get(r.ref.id)" />
             <span class="ht-rt late">{{ r.tag?.label }}</span>
           </div>
         </details>

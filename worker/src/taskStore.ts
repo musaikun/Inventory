@@ -58,7 +58,7 @@ interface LogGuard { sql: string, binds: readonly unknown[] }
 interface Who { id?: string | null, name?: unknown }
 type Fail = { _status: number, code?: string, error: string }
 
-type TaskGetRow = Pick<TaskRow, 'id' | 'task_date' | 'body' | 'created_by' | 'created_by_id' | 'created_at' | 'done_at' | 'done_by' | 'done_by_id'
+type TaskGetRow = Pick<TaskRow, 'claimed_by' | 'id' | 'task_date' | 'body' | 'created_by' | 'created_by_id' | 'created_at' | 'done_at' | 'done_by' | 'done_by_id'
   | 'deleted_at' | 'updated_at' | 'assign_mode' | 'assignee_id' | 'assignee_name' | 'done_list_json' | 'due_time' | 'prev_done_at' | 'prev_done_by_id'
   | 'kind' | 'ref_id' | 'visibility' | 'progress' | 'wait_note' | 'deadline' | 'steps_json' | 'last_note' | 'last_note_by' | 'last_note_at'
   | 'note' | 'end_time' | 'category'>
@@ -70,7 +70,7 @@ export async function handleTasksGet(db: D1Database, code: string, sinceDays: un
   const since = _sinceDate(sinceDays, 120)
   const rows = (await db.prepare(`
     SELECT id, task_date, body, created_by, created_by_id, created_at, done_at, done_by, done_by_id, deleted_at, updated_at,
-      assign_mode, assignee_id, assignee_name, done_list_json, due_time, prev_done_at, prev_done_by_id, kind, ref_id, visibility,
+      claimed_by, assign_mode, assignee_id, assignee_name, done_list_json, due_time, prev_done_at, prev_done_by_id, kind, ref_id, visibility,
       progress, wait_note, deadline, steps_json, last_note, last_note_by, last_note_at, note, end_time, category
     FROM tasks WHERE shop_code = ? AND (task_date >= ? OR (done_at IS NULL AND deleted_at IS NULL)
       OR (task_date = '' AND updated_at >= ?)
@@ -84,6 +84,7 @@ export async function handleTasksGet(db: D1Database, code: string, sinceDays: un
     doneAt: r.done_at ?? null, doneBy: r.done_by ?? null, doneById: r.done_by_id ?? null,
     deletedAt: r.deleted_at ?? null, updatedAt: r.updated_at,
     // 担当（段 2-4）。NULL は「誰でも」
+    claimed: !!r.claimed_by && r.claimed_by === r.assignee_id,
     assign: _oneOf(TASK_ASSIGN, r.assign_mode) ? r.assign_mode : 'anyone',
     assigneeId: r.assignee_id ?? null, assigneeName: r.assignee_name ?? null,
     doneList: _doneList(r.done_list_json),
@@ -120,7 +121,7 @@ type KeepPrev = NonNullable<TaskWriteResult['keepPrev']>
  */
 export async function handleTaskUpsert(
   db: D1Database, code: string, body: unknown = {}, keepPrev: KeepPrev | null = null,
-  { logFor = null }: { logFor?: ((t: TaskOut, guard: LogGuard) => D1PreparedStatement[]) | null } = {},
+  { checked = null, logFor = null }: { checked?: Pick<TaskRow, "assign_mode" | "assignee_id"> | null, logFor?: ((t: TaskOut, guard: LogGuard) => D1PreparedStatement[]) | null } = {},
 ): Promise<Fail | { ok: true, created: false, stale: true } | { ok: true, created: boolean, task: TaskOut }> {
   if (_tooLarge(body)) return { _status: 413, error: 'データサイズが大きすぎます' }
   // 今の動きのまま: 本文が null なら読めずに落ちる（JS の body.id と同じ）
@@ -187,15 +188,19 @@ export async function handleTaskUpsert(
       prev_done_at    = CASE WHEN ? = 1 THEN ? ELSE tasks.prev_done_at END,
       prev_done_by_id = CASE WHEN ? = 1 THEN ? ELSE tasks.prev_done_by_id END
     WHERE tasks.shop_code = excluded.shop_code AND tasks.updated_at <= excluded.updated_at
+      AND (? = 0 OR (tasks.assign_mode IS ? AND tasks.assignee_id IS ?))
   `).bind(t.id, code, t.date, t.text, t.createdBy, t.createdById, t.createdAt, t.doneAt, t.doneBy, t.doneById, t.deletedAt, t.updatedAt,
     t.assign, t.assigneeId, t.assigneeName, t.dueTime, t.visibility,
     t.progress, t.waitNote, t.deadline, t.steps.length ? JSON.stringify(t.steps) : null, t.note, t.endTime, t.category,
     // 終わりの時刻・種類を知らない古い端末（キーなし）は前の値を残す
     endTime !== undefined ? 1 : 0, category !== undefined ? 1 : 0,
-    keepPrev ? 1 : 0, keepPrev?.prevDoneAt ?? null, keepPrev ? 1 : 0, keepPrev?.prevDoneById ?? null)
+    keepPrev ? 1 : 0, keepPrev?.prevDoneAt ?? null, keepPrev ? 1 : 0, keepPrev?.prevDoneById ?? null,
+    checked ? 1 : 0, checked?.assign_mode ?? null, checked?.assignee_id ?? null)
   // 変更の記録は本体と同じ batch（片方だけにならない・DATA-001）。本体が書かれたとき（その版の行がある）だけ足す
   const logs = logFor ? logFor(t, { sql: 'SELECT 1 FROM tasks WHERE id = ? AND shop_code = ? AND updated_at = ?', binds: [id, code, updatedAt] }) : []
-  await batchWithLog(db, upsert, logs)
+  // 権限を確かめた直後に別の人が引き受けても、古い担当で上書きしない。
+  const [write] = await batchWithLog(db, upsert, logs)
+  if (write?.meta?.changes === 0) return { ok:true, created:false, stale:true }
   if (keepPrev) { t.prevDoneAt = keepPrev.prevDoneAt; t.prevDoneById = keepPrev.prevDoneById }
   return { ok: true, created: !prev && !t.deletedAt, task: t }
 }

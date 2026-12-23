@@ -8,6 +8,7 @@ import { isRecord } from './configShape.js'
  * 書いた項目のほかに、サーバーが足した項目もそのまま持つ
  */
 export interface Task {
+  claimed?: boolean
   id: string
   date: string
   text: string
