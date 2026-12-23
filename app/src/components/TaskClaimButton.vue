@@ -1,35 +1,50 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
-import { currentStaff, isAuthenticated, staffNames } from '../composables/useAuth.js'
+import { computed, ref, onMounted } from 'vue'
+import { isMeId } from '../composables/useDeviceId.js'
+import { loadStaffNames, currentStaff, isAuthenticated, staffNames } from '../composables/useAuth.js'
 import { shopCode } from '../composables/storeShopCode.js'
 import { isAssignedToMe, isAutoTask, isEvent, isTaskSyncing, pullTasks, type Task } from '../composables/useTasks.js'
 import { useToast } from '../composables/useToast.js'
 import { apiFetch, ApiError } from '../utils/api.js'
 
 const props = defineProps<{ task?: Task | null, detail?: boolean }>()
+const emit = defineEmits<{ attention:[id:string] }>()
+const target = ref('')
+const candidates = computed(() => staffNames.value.filter(p => !isMeId(p.id)))
+onMounted(() => { if (props.detail && props.task?.handoff) void loadStaffNames() })
+const messages = {
+  claim:'引き受けました', release:'担当を「誰でも」に戻しました', offer:'引き継ぎを依頼しました',
+  accept:'引き継ぎました', decline:'辞退しました', cancel:'依頼を取り消しました', dismiss:'確認しました',
+}
 const busy = ref(false)
 const { toastMsg, toastType, toastShow, showToast } = useToast()
 const action = computed(() => {
   const t = props.task
   if (typeof t?.claimed !== 'boolean' || !t.updatedAt || t.doneAt || t.deletedAt || t.visibility ||
       t.kind || isAutoTask(t) || isEvent(t) || !isAuthenticated.value || !shopCode.value) return
+  if (t.handoff === 'received') return 'received'
+  if (isAssignedToMe(t) && (t.handoff === 'sent' || t.handoff === 'declined')) return t.handoff
   if (t.claimed && isAssignedToMe(t)) return props.detail ? 'release' : 'mine'
   if (!t.claimed && t.assign === 'anyone' && !t.assigneeId &&
       (currentStaff.value || staffNames.value.some(s => !s.owner))) return 'claim'
 })
-async function change() {
+const canOffer = computed(() => props.detail && props.task?.handoff === 'none' &&
+  !props.task.doneAt && !props.task.deletedAt && !props.task.visibility && !props.task.kind &&
+  !isAutoTask(props.task) && !isEvent(props.task) && isAuthenticated.value &&
+  isAssignedToMe(props.task) && candidates.value.length > 0)
+async function change(assignmentAction:keyof typeof messages) {
   const t = props.task, code = shopCode.value, staff = currentStaff.value
-  const assignmentAction = action.value
-  if (!t || busy.value || !assignmentAction || assignmentAction === 'mine') return
+  if (!t || !code || busy.value || (assignmentAction === 'offer' && !target.value)) return
   if (isTaskSyncing(t.id)) return showToast('保存中です。少し待ってからお試しください')
   if (!navigator.onLine) return showToast('オンラインで操作してください')
   busy.value = true
   try {
     await apiFetch(`/store/${code}/tasks`, {
-      method: 'POST', body: JSON.stringify({ claimTaskId:t.id, expectedAt:t.updatedAt, assignmentAction }),
+      method: 'POST', body: JSON.stringify({ claimTaskId:t.id, expectedAt:t.updatedAt, assignmentAction, targetId:assignmentAction === 'offer' ? target.value : undefined }),
     })
     if (code !== shopCode.value || staff !== currentStaff.value) return
-    showToast(assignmentAction === 'claim' ? '引き受けました' : '担当を「誰でも」に戻しました', 2200, 'success')
+    target.value = ''
+    showToast(messages[assignmentAction], 2200, 'success')
   } catch (err) {
     showToast(err instanceof ApiError && err.status === 409 ? '担当や内容が更新されました' : '担当の変更を確認できませんでした', 3000, 'error')
   } finally {
@@ -40,13 +55,40 @@ async function change() {
 }
 </script>
 <template>
-  <span v-if="action === 'mine'" class="mine">引き受け済み</span>
-  <button v-else-if="action" type="button" class="claim" :disabled="busy" @click.stop="change">
+  <details v-if="canOffer" class="offer">
+    <summary>引き継ぎを依頼</summary>
+    <p>相手が引き受けるまで、あなたが担当です。</p>
+    <select v-model="target" aria-label="引き継ぎ先" :disabled="busy">
+      <option value="">スタッフを選択</option>
+      <option v-for="p in candidates" :key="p.id" :value="p.id">{{ p.name || (p.owner ? 'オーナー' : 'スタッフ') }}</option>
+    </select>
+    <button class="accept" type="button" :disabled="!target || busy" @click="change('offer')">依頼する</button>
+  </details>
+  <div v-if="detail && action === 'received'" class="offer">
+    <p>{{ task?.assigneeName || '担当者' }}さんからの引き継ぎ依頼</p>
+    <button class="accept" type="button" :disabled="busy" @click="change('accept')">引き受ける</button>
+    <button class="claim" type="button" :disabled="busy" @click="change('decline')">辞退する</button>
+  </div>
+  <div v-else-if="detail && (action === 'sent' || action === 'declined')" class="offer">
+    <p>{{ staffNames.find(p => p.id === task?.handoffTo)?.name || '相手' }}さん{{ action === 'sent' ? 'に依頼中です' : 'が辞退しました' }}。担当はあなたです。</p>
+    <button class="claim" type="button" :disabled="busy" @click="change(action === 'sent' ? 'cancel' : 'dismiss')">{{ action === 'sent' ? '依頼を取り消す' : '確認しました' }}</button>
+  </div>
+  <button v-else-if="task && (action === 'received' || action === 'declined')" type="button" class="attention"
+    :aria-label="task.text + 'の引き継ぎを確認'" @click.stop="emit('attention',task.id)">!</button>
+  <span v-else-if="action === 'sent'" class="mine">依頼中</span>
+  <span v-else-if="action === 'mine'" class="mine">引き受け済み</span>
+  <button v-else-if="action === 'claim' || action === 'release'" type="button" class="claim" :disabled="busy" @click.stop="change(action === 'claim' ? 'claim' : 'release')">
     {{ busy ? '更新中…' : action === 'claim' ? '引き受ける' : '引き受けを取り消す' }}
   </button>
   <Teleport v-if="toastShow" to="body"><div class="toast" :data-type="toastType" role="status">{{ toastMsg }}</div></Teleport>
 </template>
 <style scoped>
+.attention { flex:none; width:44px; height:44px; border:0; cursor:pointer; background:radial-gradient(circle,#ffedc8 13px,transparent 14px); color:#914200; font-size:18px; font-weight:800 }
+.offer { background:#f0f8f8; padding:10px 14px; border-radius:14px; font-size:14px; color:#174647 }
+.offer summary { cursor:pointer; line-height:44px; font-weight:700 }
+.offer select,.accept { min-height:44px; max-width:100%; border-radius:10px; padding:0 10px; font-size:16px }
+.accept { background:#11645c; color:white; border:0; margin:6px 12px 6px 0 }
+.accept:disabled { opacity:.5 }
 .claim,.mine { flex:none; font-size:12px; font-weight:700; color:#11645c }
 .claim { min-height:44px; border:none; background:transparent; padding:0 6px; cursor:pointer; text-decoration:underline; text-underline-offset:3px }
 .claim:disabled { opacity:.55 }

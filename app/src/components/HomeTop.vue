@@ -121,6 +121,29 @@ async function changeOrder(group:number, value:number) {
     if (delta) el.animate?.([{transform:'translateY('+delta+'px)'},{transform:'none'}],{duration:300,easing:'ease-out'})
   })
 }
+const pendingBox = ref<HTMLDetailsElement>()
+function locateHandoff(id:string) {
+  const box = pendingBox.value
+  if (!box) return
+  box.open = true
+  const row = Array.from(box.querySelectorAll('button')).find(b => b.dataset.handoff === id)
+  if (!row) return
+  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  row.focus({preventScroll:true})
+  row.scrollIntoView({block:'nearest',inline:'nearest',behavior:reduced ? 'instant' : 'smooth'})
+  const highlight = () => row.animate(reduced ? [{background:'#ffedc8'}, {background:'transparent'}] :
+    [0,-5,5,-3,3,0].map(x=>({transform:'translateX('+x+'px)',background:'#ffedc8'})), {duration:400})
+  const list = homeList.value
+  if (!list || reduced) { highlight(); return }
+  let timeout = 0
+  const wait = () => {
+    clearTimeout(timeout)
+    timeout = window.setTimeout(() => { list.removeEventListener('scroll',wait); highlight() },90)
+  }
+  list.addEventListener('scroll',wait)
+  wait()
+}
+const handoffs = computed(() => aliveTasks.value.filter(t => !t.doneAt && (t.handoff === 'received' || t.handoff === 'declined')))
 const tasksById = computed(() => new Map(aliveTasks.value.map(t => [t.id,t])))
 const mineIds = computed(()=>new Set(aliveTasks.value.filter(t=>isAssignedToMe(t)).map(t=>t.id)))
 function displayWho(r:HomeRow) {
@@ -281,6 +304,14 @@ function onShortcut(k: string) {
          欄ごとに1件ずつカードを並べ、全部をここで見る（下へスクロール・User 2026-12-06）。カードを押すと詳細の画面 -->
     <section class="ht-today" aria-label="本日の状況">
         <div ref="homeList" class="ht-list" :data-priority="sectionOrder">
+        <details ref="pendingBox" v-if="handoffs.length" class="ht-box ap" style="order:-4">
+          <summary class="ht-bxh"><b>要確認</b><span>{{ handoffs.length }}</span></summary>
+          <button v-for="t in handoffs" :data-handoff="t.id" :key="t.id" class="ht-card" type="button" @click="emit('openItem', {type:t.progress ? 'progress' : 'task', id:t.id})">
+            <span class="ht-nm"><span class="ht-t1"><b>{{ t.text }}</b></span>
+              <span class="ht-t2">{{ t.handoff === 'received' ? '引き継ぎ依頼' : '辞退されました・あなたが担当です' }}</span>
+            </span><span class="ht-go" aria-hidden="true">›</span>
+          </button>
+        </details>
         <section v-if="status.events.length" class="ht-box ev" aria-label="イベント">
           <header class="ht-bxh"><b>本日の予定</b><span>{{ status.eventCount }}</span></header>
           <button v-for="e in status.events" :key="e.key" type="button" class="ht-card ht-evr" :data-key="e.key" :aria-label="`${e.title}を開く`" @click="emit('openItem', e.ref)">
@@ -306,7 +337,7 @@ function onShortcut(k: string) {
                 <span class="ht-t1"><b>{{ r.title }}</b><em v-if="r.kind" class="ht-kd">{{ r.kind }}</em><i v-if="isNew(r)" class="ht-nw">新</i></span>
                 <HomeRowSub :who="displayWho(r)" :memo="r.memo" :sub="rowSub(r)" />
               </button>
-              <TaskClaimButton v-if="r.ref.type === 'task' || r.ref.type === 'progress'" :task="tasksById.get(r.ref.id)" />
+              <TaskClaimButton v-if="r.ref.type === 'task' || r.ref.type === 'progress'" :task="tasksById.get(r.ref.id)" @attention="locateHandoff" />
               <span :class="['ht-rt', r.tag?.k]">{{ r.tag ? r.tag.label : r.time ? hmLabel(r.time) : '' }}</span>
             </div>
           </template>
@@ -325,7 +356,7 @@ function onShortcut(k: string) {
               <span class="ht-bar"><i :style="{ width: BAR_PCT(r.pct) }"></i><s v-if="r.plan != null" :style="{ left: BAR_PCT(r.plan) }"></s></span>
               <HomeRowSub :who="displayWho(r)" :memo="r.memo" :sub="rowSub(r)" />
             </button>
-            <TaskClaimButton v-if="r.ref.type === 'task' || r.ref.type === 'progress'" :task="tasksById.get(r.ref.id)" />
+            <TaskClaimButton v-if="r.ref.type === 'task' || r.ref.type === 'progress'" :task="tasksById.get(r.ref.id)" @attention="locateHandoff" />
             <span :class="['ht-rt', r.tag?.k || 'prog']">{{ r.tag ? r.tag.label : r.right.replace(' 締め切り未定', '') }}</span>
           </div>
         </section>
@@ -369,7 +400,7 @@ function onShortcut(k: string) {
               <span class="ht-t1"><b>{{ r.title }}</b><i v-if="isNew(r)" class="ht-nw">新</i></span>
               <HomeRowSub :who="displayWho(r)" :memo="r.memo" :sub="rowSub(r)" />
             </button>
-            <TaskClaimButton v-if="r.ref.type === 'task' || r.ref.type === 'progress'" :task="tasksById.get(r.ref.id)" />
+            <TaskClaimButton v-if="r.ref.type === 'task' || r.ref.type === 'progress'" :task="tasksById.get(r.ref.id)" @attention="locateHandoff" />
             <span class="ht-rt late">{{ r.tag?.label }}</span>
           </div>
         </details>

@@ -219,3 +219,14 @@ describe('変えたところだけ送る（SYNC-1）', () => {
     expect(T.findSameTask('2026-12-04', '牛乳を買う')).toBeNull()
   })
 })
+
+it('同じ版の業務もログイン者の変更やWorker更新に合わせて担当操作を入れ替える',async()=>{
+  const task={id:'shared',date:'2026-10-01',text:'点検',updatedAt:'2026-10-01T00:00:00Z'}
+  T.applyRemoteTasks([task])
+  T.applyRemoteTasks([{...task,claimed:true,handoff:'sent',handoffTo:'b'}])
+  expect(T.taskById(task.id)).toMatchObject({claimed:true,handoff:'sent',handoffTo:'b'})
+  T.applyRemoteTasks([{...task,claimed:true,handoff:'received',handoffTo:null}])
+  expect(T.taskById(task.id)).toMatchObject({handoff:'received',handoffTo:null})
+  T.applyRemoteTasks([task])
+  expect(T.taskById(task.id).handoff).toBeUndefined()
+})

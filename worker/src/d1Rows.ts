@@ -18,6 +18,8 @@ export interface TaskRow {
   deleted_at: string | null
   updated_at: string
   claimed_by: string | null
+  handoff_to: string | null
+  handoff_declined: number
   assign_mode: string | null
   assignee_id: string | null
   assignee_name: string | null

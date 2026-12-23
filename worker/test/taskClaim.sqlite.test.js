@@ -54,3 +54,46 @@ it('通常編集の権限チェック直後に成立した引き受けを上書�
   expect(edit.stale).toBe(true)
   expect(h.rows('select body,claimed_by from tasks')).toEqual([{body:'清掃',claimed_by:'a'}])
 })
+
+async function team(){
+  const h=await setup({assign:'person',assigneeId:'a',assigneeName:'A'})
+  h.sqlite.exec("INSERT INTO staff (id,shop_code,name,role,status,created_at,updated_at) VALUES ('b','SHOPAA','B','staff','active','2026','2026')")
+  const run=(id,assignmentAction,expectedAt=input.expectedAt,targetId='b')=>
+    changeClaim(h.db,code,actor(id),{...input,assignmentAction,expectedAt,targetId})
+  const read=async viewer=>(await handleTasksGet(h.db,code,3650,{viewer}))[0]
+  return {h,run,read}
+}
+it('本人から有効な相手だけに依頼し、承諾時だけ担当を変更',async()=>{
+  const {h,run,read}=await team()
+  expect((await run('a','offer',undefined,'a'))._status).toBe(400)
+  expect((await run('a','offer',undefined,'other'))._status).toBe(409)
+  expect((await run('other','offer'))._status).toBe(409)
+  const {updatedAt}=await run('a','offer')
+  expect(await read('a')).toMatchObject({handoff:'sent',handoffTo:'b',assigneeId:'a'})
+  expect(await read('b')).toMatchObject({handoff:'received'})
+  expect(await read('other')).toMatchObject({handoff:'none',handoffTo:null})
+  expect((await run('other','accept',updatedAt))._status).toBe(409)
+  const results=await Promise.all([run('b','accept',updatedAt),run('b','decline',updatedAt)])
+  expect(results.filter(r=>r.ok)).toHaveLength(1)
+  expect(await read('b')).toMatchObject({handoff:'none',assigneeId:'b',claimed:false})
+  expect(h.rows('select * from change_log')).toHaveLength(2)
+})
+it('辞退後は元担当だけが確認する。撤回後の承諾も無効',async()=>{
+  const {run,read}=await team()
+  const sent=await run('a','offer')
+  const declined=await run('b','decline',sent.updatedAt)
+  expect(await read('a')).toMatchObject({handoff:'declined',assigneeId:'a'})
+  expect((await run('b','dismiss',declined.updatedAt))._status).toBe(409)
+  const seen=await run('a','dismiss',declined.updatedAt)
+  const next=await run('a','offer',seen.updatedAt)
+  expect((await run('a','cancel',next.updatedAt)).ok).toBe(true)
+  expect((await run('b','accept',next.updatedAt))._status).toBe(409)
+})
+it('完了、再割当、削除、非公開化で依頼を解除',async()=>{
+  for(const set of ["done_at='2026'","assignee_id='c'","deleted_at='2026'","visibility='admins'"]){
+    const {h,run}=await team()
+    expect((await run('a','offer')).ok).toBe(true)
+    h.sqlite.exec('UPDATE tasks SET '+set)
+    expect(h.rows('select handoff_to from tasks')[0].handoff_to).toBeNull()
+  }
+})

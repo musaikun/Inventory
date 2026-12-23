@@ -58,7 +58,7 @@ interface LogGuard { sql: string, binds: readonly unknown[] }
 interface Who { id?: string | null, name?: unknown }
 type Fail = { _status: number, code?: string, error: string }
 
-type TaskGetRow = Pick<TaskRow, 'claimed_by' | 'id' | 'task_date' | 'body' | 'created_by' | 'created_by_id' | 'created_at' | 'done_at' | 'done_by' | 'done_by_id'
+type TaskGetRow = Pick<TaskRow, 'handoff_to' | 'handoff_declined' | 'claimed_by' | 'id' | 'task_date' | 'body' | 'created_by' | 'created_by_id' | 'created_at' | 'done_at' | 'done_by' | 'done_by_id'
   | 'deleted_at' | 'updated_at' | 'assign_mode' | 'assignee_id' | 'assignee_name' | 'done_list_json' | 'due_time' | 'prev_done_at' | 'prev_done_by_id'
   | 'kind' | 'ref_id' | 'visibility' | 'progress' | 'wait_note' | 'deadline' | 'steps_json' | 'last_note' | 'last_note_by' | 'last_note_at'
   | 'note' | 'end_time' | 'category'>
@@ -66,11 +66,11 @@ type TaskGetRow = Pick<TaskRow, 'claimed_by' | 'id' | 'task_date' | 'body' | 'cr
 // GET /store/:code/tasks?sinceDays=N … N日前以降の日付のやること（消したものも含む）と、まだ終わっていない古いもの。
 // 「いつか」（日付なし＝task_date ''）は、終わっていないものと N日以内に終えた・消したもの（2026-10-13）
 // アプリが自動で作るやること（id 'auto_…'）を人が消した行は、いつまでも返す（消したら二度と作らない目印・2026-11-29）
-export async function handleTasksGet(db: D1Database, code: string, sinceDays: unknown, { admin = true }: { admin?: boolean } = {}) {
+export async function handleTasksGet(db: D1Database, code: string, sinceDays: unknown, { admin = true, viewer = '' }: { admin?: boolean, viewer?: string } = {}) {
   const since = _sinceDate(sinceDays, 120)
   const rows = (await db.prepare(`
     SELECT id, task_date, body, created_by, created_by_id, created_at, done_at, done_by, done_by_id, deleted_at, updated_at,
-      claimed_by, assign_mode, assignee_id, assignee_name, done_list_json, due_time, prev_done_at, prev_done_by_id, kind, ref_id, visibility,
+      handoff_to, handoff_declined, claimed_by, assign_mode, assignee_id, assignee_name, done_list_json, due_time, prev_done_at, prev_done_by_id, kind, ref_id, visibility,
       progress, wait_note, deadline, steps_json, last_note, last_note_by, last_note_at, note, end_time, category
     FROM tasks WHERE shop_code = ? AND (task_date >= ? OR (done_at IS NULL AND deleted_at IS NULL)
       OR (task_date = '' AND updated_at >= ?)
@@ -84,6 +84,9 @@ export async function handleTasksGet(db: D1Database, code: string, sinceDays: un
     doneAt: r.done_at ?? null, doneBy: r.done_by ?? null, doneById: r.done_by_id ?? null,
     deletedAt: r.deleted_at ?? null, updatedAt: r.updated_at,
     // 担当（段 2-4）。NULL は「誰でも」
+    handoff: viewer && r.handoff_to && r.assignee_id === viewer ? (r.handoff_declined ? 'declined' : 'sent')
+      : viewer && r.handoff_to === viewer && !r.handoff_declined ? 'received' : 'none',
+    handoffTo: viewer && viewer === r.assignee_id ? r.handoff_to : null,
     claimed: !!r.claimed_by && r.claimed_by === r.assignee_id,
     assign: _oneOf(TASK_ASSIGN, r.assign_mode) ? r.assign_mode : 'anyone',
     assigneeId: r.assignee_id ?? null, assigneeName: r.assignee_name ?? null,

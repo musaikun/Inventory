@@ -9,6 +9,8 @@ import { isRecord } from './configShape.js'
  */
 export interface Task {
   claimed?: boolean
+  handoff?: string
+  handoffTo?: string | null
   id: string
   date: string
   text: string

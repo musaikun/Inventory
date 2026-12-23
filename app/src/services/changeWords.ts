@@ -45,6 +45,12 @@ function _val(k: string, v: unknown): string {
 /** 1件の記録の中身の行（例「単価 ¥100 → ¥120」）。名前そのもの・内部の項目は出さない */
 export function changeLines(row: ChangeRow | null | undefined): string[] {
   const out: string[] = []
+  const assignment = _changes(row)._assignment
+  const words: Record<string,string> = {
+    claim:'業務を引き受けました', release:'引き受けを取り消しました', offer:'引き継ぎを依頼しました',
+    accept:'引き継ぎを承諾しました', decline:'引き継ぎを辞退しました', cancel:'依頼を取り消しました', dismiss:'辞退を確認しました',
+  }
+  if (typeof assignment === 'string' && Object.hasOwn(words,assignment)) out.push(words[assignment]!)
   for (const [k, pair] of Object.entries(_changes(row))) {
     if (k.startsWith('_') || k === 'digest' || !Array.isArray(pair)) continue   // 指紋（REC-001）は書き出しで見る
     const [a, b] = pair

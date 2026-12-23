@@ -1,3 +1,4 @@
+import { changeHandoff } from './taskHandoff.js'
 import type { Actor } from './routeGuards.js'
 import { logStatements } from './changeLog.js'
 import { serverUpdatedAt } from './taskPatch.js'
@@ -11,7 +12,8 @@ export async function changeClaim(db: D1Database, code: string, actor: Actor, in
   if (!actor.ctx || actor.ctx.shopCode !== code || !actor.id) return { _status: 403, error: 'ログインが必要です' }
   if (typeof id !== 'string' || !/^[\w-]{1,64}$/.test(id) || id.startsWith('auto_') ||
       typeof version !== 'string' || version.length > 40 || !Number.isFinite(Date.parse(version)) ||
-      (action !== 'claim' && action !== 'release')) return { _status: 400, error: '対象の業務を確認してください' }
+      typeof action !== 'string' || !['claim','release','offer','accept','decline','cancel','dismiss'].includes(action)) return { _status: 400, error: '対象の業務を確認してください' }
+  if (action !== 'claim' && action !== 'release') return changeHandoff(db,code,actor,id,version,action,getField(input,'targetId'))
   const claim = action === 'claim'
   const at = serverUpdatedAt(version)
   const name = (actor.name || (actor.staff ? 'スタッフ' : 'オーナー')).slice(0,40)
@@ -19,7 +21,7 @@ export async function changeClaim(db: D1Database, code: string, actor: Actor, in
     AND done_at IS NULL AND deleted_at IS NULL AND kind IS NULL
     AND visibility IS NULL AND category IS NOT 'event' AND created_by IS NOT 'pantops'
     AND ${claim ? "COALESCE(assign_mode, 'anyone') = 'anyone' AND assignee_id IS NULL"
-      : "assign_mode = 'person' AND assignee_id = ? AND claimed_by = ?"}`
+      : "assign_mode = 'person' AND assignee_id = ? AND claimed_by = ? AND handoff_to IS NULL"}`
   const params = [id, code, version, ...(claim ? [] : [actor.id,actor.id])]
   const modes = claim ? ['anyone','person'] : ['person','anyone']
   // D1 batch は直列・全体が1トランザクション。同じ条件で先に履歴を書き、競合時は両方とも0件。

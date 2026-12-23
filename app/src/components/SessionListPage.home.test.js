@@ -386,6 +386,26 @@ describe('トップ（ホーム）とやること（User決定 2026-10-07）', (
     await click(btn(document.body.querySelector('.new-shade'), 'タスク'))
     expect(document.body.querySelector('.ta'), 'タスクの追加画面').not.toBeNull()
   })
+  it('引き継ぎの！は要確認の該当行を開き、行が少なくても強調する',async()=>{
+    const T=await import('../composables/useTasks.js')
+    const { localDateKey }=await import('../utils/localDate.js')
+    const { shopCode }=await import('../composables/useStore.js')
+    shopCode.value='T1'
+    try {
+      await mountPage()
+      T.applyRemoteTasks([{id:'receive',date:localDateKey(),updatedAt:'2026-01-01T00:00:00Z',text:'検品',
+        assign:'person',assigneeId:'a',claimed:false,handoff:'received'}])
+      await nextTick()
+      const row=host.querySelector('[data-handoff="receive"]')
+      row.scrollIntoView=vi.fn()
+      row.animate=vi.fn()
+      vi.stubGlobal('matchMedia',()=>({matches:false}))
+      await click(host.querySelector('.attention'))
+      expect(row.closest('details').open).toBe(true)
+      expect(row.scrollIntoView).toHaveBeenCalledWith(expect.objectContaining({block:'nearest'}))
+      await vi.waitFor(()=>expect(row.animate).toHaveBeenCalledOnce())
+    } finally { shopCode.value='';vi.unstubAllGlobals() }
+  })
   it('1件1行: ○でその場で済み・元に戻せる。上の「残り n件」の見出しは無い（User 2026-12-06）', async () => {
     const T = await import('../composables/useTasks.js')
     const { localDateKey } = await import('../utils/localDate.js')

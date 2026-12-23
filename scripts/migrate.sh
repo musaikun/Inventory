@@ -112,3 +112,4 @@ apply_if_missing 0053_session_completions_completed_at.sql idx_session_completio
 apply_if_missing 0054_ai_keys.sql             idx_ai_keys_shop
 apply_if_missing 0055_staff_lookup_indexes.sql idx_auth_tokens_staff
 apply_if_missing 0056_task_claim.sql clear_task_claim
+apply_if_missing 0057_task_handoff.sql clear_task_handoff
