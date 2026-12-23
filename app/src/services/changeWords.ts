@@ -47,6 +47,7 @@ export function changeLines(row: ChangeRow | null | undefined): string[] {
   const out: string[] = []
   const assignment = _changes(row)._assignment
   const words: Record<string,string> = {
+    force:'管理者が担当を変更しました', ack:'担当変更を確認しました',
     claim:'業務を引き受けました', release:'引き受けを取り消しました', offer:'引き継ぎを依頼しました',
     accept:'引き継ぎを承諾しました', decline:'引き継ぎを辞退しました', cancel:'依頼を取り消しました', dismiss:'辞退を確認しました',
   }

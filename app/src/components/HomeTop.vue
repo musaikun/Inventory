@@ -143,7 +143,7 @@ function locateHandoff(id:string) {
   list.addEventListener('scroll',wait)
   wait()
 }
-const handoffs = computed(() => aliveTasks.value.filter(t => !t.doneAt && (t.handoff === 'received' || t.handoff === 'declined')))
+const handoffs = computed(() => aliveTasks.value.filter(t => t.reassignment || !t.doneAt && (t.handoff === 'received' || t.handoff === 'declined')))
 const tasksById = computed(() => new Map(aliveTasks.value.map(t => [t.id,t])))
 const mineIds = computed(()=>new Set(aliveTasks.value.filter(t=>isAssignedToMe(t)).map(t=>t.id)))
 function displayWho(r:HomeRow) {
@@ -308,7 +308,7 @@ function onShortcut(k: string) {
           <summary class="ht-bxh"><b>要確認</b><span>{{ handoffs.length }}</span></summary>
           <button v-for="t in handoffs" :data-handoff="t.id" :key="t.id" class="ht-card" type="button" @click="emit('openItem', {type:t.progress ? 'progress' : 'task', id:t.id})">
             <span class="ht-nm"><span class="ht-t1"><b>{{ t.text }}</b></span>
-              <span class="ht-t2">{{ t.handoff === 'received' ? '引き継ぎ依頼' : '辞退されました・あなたが担当です' }}</span>
+              <span class="ht-t2">{{ t.reassignment ? (isAssignedToMe(t) ? '担当変更・あなたが担当です' : '担当変更・担当から外れました') : t.handoff === 'received' ? '引き継ぎ依頼' : '辞退されました・あなたが担当です' }}</span>
             </span><span class="ht-go" aria-hidden="true">›</span>
           </button>
         </details>

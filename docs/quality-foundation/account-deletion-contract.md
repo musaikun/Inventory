@@ -102,7 +102,7 @@ DO/R2削除またはD1 batchが失敗した場合は `503 retryable` とし、�
 | `change_log`（変更の記録・migration 0042・D-054）、`ledger_seals`（記録の封・migration 0047・D-063） | 物理削除。追記だけの表だが、trigger は削除中の店だけ消すのを許す。全店共通の `ledger_cursor` は店の情報を持たないので残す |
 | `client_errors`（エラーの記録・migration 0043・D-057） | この店で起きた行を物理削除 |
 | `discarded_sessions`（24時間復元用下書き・migration 0018） | 物理削除。破棄した棚卸・発注の数量、変更履歴、稼働時間等を復元できるため業務dataとして扱う |
-| `tasks`, `task_notes`, `task_templates`（やること・経過・ひな形） | 物理削除。担当者名・作った人・完了した人・備考を持つ |
+| `tasks`, `task_notes`, `task_templates`, `task_reassign`（やること・経過・ひな形・担当変更の確認待ち） | 物理削除。担当者名・作った人・完了した人・備考を持つ |
 | `checklists`, `checklist_runs`（ルーティン・migration 0030） | 物理削除。✓を付けた人を持つ |
 | ~~`handoffs`~~・~~`item_par_levels`~~ | 対象外。migration 0049（2026-12-05）で table ごと消した（申し送りはやめた機能、適正在庫は一度も使っていなかった） |
 | `staff`, `staff_invites`, `staff_login_attempts`（スタッフ・migration 0022） | 物理削除。スタッフの名前・役割・PIN hash・招待tokenを持つ |

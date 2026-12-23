@@ -2,12 +2,12 @@ import { it,expect,vi } from 'vitest'
 import { createApp,reactive,nextTick } from 'vue'
 import TaskClaimButton from './TaskClaimButton.vue'
 import { apiFetch } from '../utils/api.js'
-import { staffNames } from '../composables/useAuth.js'
+import { isAdmin, staffNames } from '../composables/useAuth.js'
 import { pullTasks } from '../composables/useTasks.js'
 vi.mock('../composables/useDeviceId.js',()=>({isMeId:id=>id==='owner'}))
 vi.mock('../utils/api.js',()=>({apiFetch:vi.fn(async()=>({ok:true})),ApiError:Error}))
 vi.mock('../composables/storeShopCode.js',()=>({shopCode:{value:'SHOPAA'}}))
-vi.mock('../composables/useAuth.js',()=>({loadStaffNames:vi.fn(),isAuthenticated:{value:true},currentStaff:{value:null},staffNames:{value:[]}}))
+vi.mock('../composables/useAuth.js',()=>({isAdmin:{value:false},loadStaffNames:vi.fn(),isAuthenticated:{value:true},currentStaff:{value:null},staffNames:{value:[]}}))
 vi.mock('../composables/useTasks.js',()=>({
   isAssignedToMe:t=>t.assigneeId==='owner',isAutoTask:()=>false,isEvent:t=>t.category==='event',
   isTaskSyncing:()=>false,pullTasks:vi.fn(async()=>true),
@@ -65,4 +65,41 @@ it('本人以外を選んで依頼し、受け手には承諾と辞退を分け�
   await vi.waitFor(()=>expect(pullTasks).toHaveBeenCalledTimes(2))
   expect(JSON.parse(apiFetch.mock.calls[1][1].body).assignmentAction).toBe('decline')
   app.unmount()
+})
+
+it('管理者だけに即時変更を出し、当事者の確認は通知の版を送る',async()=>{
+  vi.clearAllMocks()
+  staffNames.value=[{id:'owner',name:'店長'},{id:'a',name:'佐藤'},{id:'b',name:'田中'}]
+  const task=reactive({id:'t',assign:'person',assigneeId:'a',updatedAt:'v1',claimed:false,handoff:'none',reassignment:null})
+  const el=document.createElement('div')
+  const app=createApp(TaskClaimButton,{task,detail:true})
+  app.mount(el)
+  try {
+    expect(el.querySelector('select')).toBeNull()
+    isAdmin.value=true
+    task.updatedAt='v2'
+    // テストの権限は固定のため管理者の画面を開き直す
+    app.unmount()
+    const admin=createApp(TaskClaimButton,{task,detail:true})
+    admin.mount(el)
+    const select=el.querySelector('select')
+    expect([...select.options].map(o=>o.value)).toEqual(['','owner','b'])
+    expect(el.textContent).not.toContain('担当変更を確認')
+    select.value='b'
+    select.dispatchEvent(new Event('change'))
+    await nextTick()
+    el.querySelector('button').click()
+    await vi.waitFor(()=>expect(pullTasks).toHaveBeenCalledOnce())
+    expect(JSON.parse(apiFetch.mock.calls[0][1].body)).toMatchObject({assignmentAction:'force',targetId:'b',expectedAt:'v2'})
+    admin.unmount()
+    isAdmin.value=false
+    Object.assign(task,{assigneeId:'owner',updatedAt:'v3',reassignment:'notice-1'})
+    const recipient=createApp(TaskClaimButton,{task,detail:true})
+    recipient.mount(el)
+    expect(el.textContent).toContain('あなたが新しい担当です')
+    el.querySelector('button').click()
+    await vi.waitFor(()=>expect(pullTasks).toHaveBeenCalledTimes(2))
+    expect(JSON.parse(apiFetch.mock.calls[1][1].body)).toMatchObject({assignmentAction:'ack',noticeAt:'notice-1'})
+    recipient.unmount()
+  } finally { isAdmin.value=false }
 })

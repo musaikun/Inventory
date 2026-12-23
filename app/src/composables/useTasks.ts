@@ -359,8 +359,8 @@ export function applyRemoteTasks(remote: unknown): void {
     const cur = byId.get(r.id)
     if (!cur) { _data.list.push({ ...r }); changed = true; continue }
     // 同じ版でも、ログインした人や Worker の対応状況で担当操作は変わる。
-    if (!_dirty.has(r.id) && (cur.claimed !== r.claimed || cur.handoff !== r.handoff || cur.handoffTo !== r.handoffTo)) {
-      Object.assign(cur, { claimed:r.claimed, handoff:r.handoff, handoffTo:r.handoffTo })
+    if (!_dirty.has(r.id) && (cur.reassignment !== r.reassignment || cur.claimed !== r.claimed || cur.handoff !== r.handoff || cur.handoffTo !== r.handoffTo)) {
+      Object.assign(cur, { reassignment:r.reassignment, claimed:r.claimed, handoff:r.handoff, handoffTo:r.handoffTo })
       changed = true
     }
     // サーバーが正。手元に送り途中の変更がある1件だけ、時刻の新しい方を残す → takeRemote

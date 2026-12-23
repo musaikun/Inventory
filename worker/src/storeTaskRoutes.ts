@@ -1,3 +1,5 @@
+import { assignmentNotices } from './taskReassign.js'
+import { notifyAssignment } from './pushHandler.js'
 // 店の経路のうち、やること・経過・印・チェック表・お気に入り（REF-001）。
 // index.js の STORE_ROUTES から移した。並びは今のまま（index.js が記録の経路の後に並べる）
 import { handleTasksGet, handleTaskUpsert, handleTaskMark, handleTaskNoteAdd, handleTaskNotesGet } from './storeHandler.js'
@@ -30,7 +32,10 @@ export const STORE_TASK_ROUTES: Route<StoreCtx>[] = [
     let body: unknown = await request.json().catch(() => ({}))
     if (getField(body, 'claimTaskId') !== undefined) {
       const actor = await _actor(env.DB, request, code, {})
-      return resultResponse(await changeClaim(env.DB, code, actor, body), origin, allowedOrigin)
+      return resultResponse(await changeClaim(env.DB, code, actor, body, (person,message) => {
+        const job = notifyAssignment(env,code,person,message).catch(() => console.warn('[push] assignment failed'))
+        ctx?.waitUntil?.(job)
+      }), origin, allowedOrigin)
     }
     // 済みを取り消した理由（任意・記録にだけ残す。業務の行には持たない・User 2026-12-07）
     const rawUndo = getField(body, 'undoReason')
@@ -65,11 +70,20 @@ export const STORE_TASK_ROUTES: Route<StoreCtx>[] = [
     }
     // 変更の記録（AUDIT-001）は本体と同じ batch で書く（DATA-001）
     const prevBody = prevTask ? { ...taskRowToBody(prevTask) } : null
+    const oldId = who.admin && prevTask?.assign_mode === 'person' && !prevTask.kind && !prevTask.visibility &&
+      !prevTask.done_at && !prevTask.deleted_at && prevTask.category !== 'event' && !prevTask.id.startsWith('auto_')
+      ? prevTask.assignee_id : null
     const result = await handleTaskUpsert(env.DB, code, body, keepPrev, {
       checked: prevTask,
       logFor: (t, guard) => {
         const ch = withUndoReason(taskChange(prevBody, { ...t }), undoReason)
-        return ch ? logStatements(env.DB, code, who, [{ target: 'task', targetId: t.id, ...ch }], undefined, guard) : []
+        const changed = oldId && t.assign === 'person' && t.assigneeId && t.assigneeId !== oldId &&
+          !t.deletedAt && !t.doneAt && !t.visibility && t.category !== 'event'
+        if (ch && changed) ch.changes._assignment = 'force'
+        const logs = ch ? logStatements(env.DB, code, who, [{ target: 'task', targetId: t.id, ...ch }], undefined, guard) : []
+        if (changed && oldId && t.assigneeId) logs.push(...assignmentNotices(env.DB,code,t.id,t.updatedAt,[oldId,t.assigneeId],
+          {sql:guard.sql+' AND assignee_id=?',binds:[...guard.binds,t.assigneeId]}))
+        return logs
       },
     })
     // 新しく追加されたときだけ、他の端末へ通知（応答は待たせない）
@@ -77,7 +91,14 @@ export const STORE_TASK_ROUTES: Route<StoreCtx>[] = [
     const except = typeof rawPush === 'string' ? rawPush : ''
     const task = 'task' in result ? result.task : undefined
     const created = 'created' in result ? result.created : undefined
-    notifyTaskSaved({ env, ctx, code }, { task, created, stale: 'stale' in result && result.stale }, prevTask, except)
+    if (oldId && task?.assign === 'person' && task.assigneeId && oldId !== task.assigneeId &&
+        !task.deletedAt && !task.doneAt && !task.visibility && task.category !== 'event') {
+      for (const person of [oldId,task.assigneeId]) {
+        const job = notifyAssignment(env,code,person,'管理者が担当を変更しました。要確認をご覧ください')
+          .catch(() => console.warn('[push] assignment failed'))
+        ctx?.waitUntil?.(job)
+      }
+    } else notifyTaskSaved({ env, ctx, code }, { task, created, stale: 'stale' in result && result.stale }, prevTask, except)
     const { task: _t, ...rest } = spreadOf(result)
     // 重ねた結果を返す（端末は他の人の変更も含めた今の1件にそろえる）。同じところを先に直されていたら conflicts
     if (patched && _t) return resultResponse({ ...rest, task: _t, ...(conflicts.length ? { conflicts } : {}) }, origin, allowedOrigin)

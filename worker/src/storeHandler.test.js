@@ -913,7 +913,7 @@ describe('カレンダーのやること（tasks・migration 0020）', () => {
         }
         return { meta: { changes: 1 } }
       }
-      st.all = async () => ({ results: [...table.values()].filter(r => r.shop_code === st.args[0]) })
+      st.all = async () => ({ results: [...table.values()].filter(r => r.shop_code === st.args[1]) })
       return st
     }
     return { prepare, table }

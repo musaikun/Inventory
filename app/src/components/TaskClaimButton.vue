@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, onMounted } from 'vue'
 import { isMeId } from '../composables/useDeviceId.js'
-import { loadStaffNames, currentStaff, isAuthenticated, staffNames } from '../composables/useAuth.js'
+import { isAdmin, loadStaffNames, currentStaff, isAuthenticated, staffNames } from '../composables/useAuth.js'
 import { shopCode } from '../composables/storeShopCode.js'
 import { isAssignedToMe, isAutoTask, isEvent, isTaskSyncing, pullTasks, type Task } from '../composables/useTasks.js'
 import { useToast } from '../composables/useToast.js'
@@ -10,9 +10,18 @@ import { apiFetch, ApiError } from '../utils/api.js'
 const props = defineProps<{ task?: Task | null, detail?: boolean }>()
 const emit = defineEmits<{ attention:[id:string] }>()
 const target = ref('')
+const replacement = ref('')
+const alternatives = computed(() => staffNames.value.filter(p => p.id !== props.task?.assigneeId))
+const canForce = computed(() => {
+  const t = props.task
+  return props.detail && t && t.reassignment !== undefined && isAdmin.value && isAuthenticated.value &&
+    t.assign === 'person' && t.assigneeId && !t.doneAt && !t.deletedAt && !t.visibility && !t.kind &&
+    !isAutoTask(t) && !isEvent(t) && alternatives.value.length > 0
+})
 const candidates = computed(() => staffNames.value.filter(p => !isMeId(p.id)))
 onMounted(() => { if (props.detail && props.task?.handoff) void loadStaffNames() })
 const messages = {
+  force:'担当を変更しました', ack:'担当変更を確認しました',
   claim:'引き受けました', release:'担当を「誰でも」に戻しました', offer:'引き継ぎを依頼しました',
   accept:'引き継ぎました', decline:'辞退しました', cancel:'依頼を取り消しました', dismiss:'確認しました',
 }
@@ -20,6 +29,7 @@ const busy = ref(false)
 const { toastMsg, toastType, toastShow, showToast } = useToast()
 const action = computed(() => {
   const t = props.task
+  if (t?.reassignment && !props.detail) return 'notice'
   if (typeof t?.claimed !== 'boolean' || !t.updatedAt || t.doneAt || t.deletedAt || t.visibility ||
       t.kind || isAutoTask(t) || isEvent(t) || !isAuthenticated.value || !shopCode.value) return
   if (t.handoff === 'received') return 'received'
@@ -34,15 +44,18 @@ const canOffer = computed(() => props.detail && props.task?.handoff === 'none' &
   isAssignedToMe(props.task) && candidates.value.length > 0)
 async function change(assignmentAction:keyof typeof messages) {
   const t = props.task, code = shopCode.value, staff = currentStaff.value
+  if (assignmentAction === 'force' && (!canForce.value || !alternatives.value.some(p => p.id === replacement.value))) return
   if (!t || !code || busy.value || (assignmentAction === 'offer' && !target.value)) return
   if (isTaskSyncing(t.id)) return showToast('保存中です。少し待ってからお試しください')
   if (!navigator.onLine) return showToast('オンラインで操作してください')
   busy.value = true
   try {
     await apiFetch(`/store/${code}/tasks`, {
-      method: 'POST', body: JSON.stringify({ claimTaskId:t.id, expectedAt:t.updatedAt, assignmentAction, targetId:assignmentAction === 'offer' ? target.value : undefined }),
+      method: 'POST', body: JSON.stringify({ claimTaskId:t.id, expectedAt:t.updatedAt, assignmentAction, targetId:assignmentAction === 'offer' ? target.value : assignmentAction === 'force' ? replacement.value : undefined,
+        noticeAt:assignmentAction === 'ack' ? t.reassignment : undefined }),
     })
     if (code !== shopCode.value || staff !== currentStaff.value) return
+    replacement.value = ''
     target.value = ''
     showToast(messages[assignmentAction], 2200, 'success')
   } catch (err) {
@@ -55,6 +68,21 @@ async function change(assignmentAction:keyof typeof messages) {
 }
 </script>
 <template>
+  <div v-if="detail && task?.reassignment" class="offer">
+    <strong>管理者による担当変更</strong>
+    <p>{{ isAssignedToMe(task) ? 'あなたが新しい担当です。' : 'あなたは担当から外れました。' }}</p>
+    <button type="button" class="accept" :disabled="busy" @click="change('ack')">担当変更を確認</button>
+  </div>
+  <details v-if="canForce && task" class="offer">
+    <summary>管理者として担当を変更</summary>
+    <p>{{ task.assigneeName || '現在の担当者' }}さんから、承諾を待たずに変更します。変更前後の担当者に通知します。</p>
+    <p v-if="task.handoff === 'sent' || task.handoff === 'received'">進行中の引き継ぎ依頼は取り消されます。</p>
+    <select v-model="replacement" aria-label="新しい担当者" :disabled="busy">
+      <option value="">担当者を選択</option>
+      <option v-for="p in alternatives" :key="p.id" :value="p.id">{{ p.name || 'スタッフ' }}</option>
+    </select>
+    <button class="accept" type="button" :disabled="!replacement || busy" @click="change('force')">今すぐ変更</button>
+  </details>
   <details v-if="canOffer" class="offer">
     <summary>引き継ぎを依頼</summary>
     <p>相手が引き受けるまで、あなたが担当です。</p>
@@ -73,8 +101,8 @@ async function change(assignmentAction:keyof typeof messages) {
     <p>{{ staffNames.find(p => p.id === task?.handoffTo)?.name || '相手' }}さん{{ action === 'sent' ? 'に依頼中です' : 'が辞退しました' }}。担当はあなたです。</p>
     <button class="claim" type="button" :disabled="busy" @click="change(action === 'sent' ? 'cancel' : 'dismiss')">{{ action === 'sent' ? '依頼を取り消す' : '確認しました' }}</button>
   </div>
-  <button v-else-if="task && (action === 'received' || action === 'declined')" type="button" class="attention"
-    :aria-label="task.text + 'の引き継ぎを確認'" @click.stop="emit('attention',task.id)">!</button>
+  <button v-else-if="task && (action === 'notice' || action === 'received' || action === 'declined')" type="button" class="attention"
+    :aria-label="task.text + (action === 'notice' ? 'の担当変更を確認' : 'の引き継ぎを確認')" @click.stop="emit('attention',task.id)">!</button>
   <span v-else-if="action === 'sent'" class="mine">依頼中</span>
   <span v-else-if="action === 'mine'" class="mine">引き受け済み</span>
   <button v-else-if="action === 'claim' || action === 'release'" type="button" class="claim" :disabled="busy" @click.stop="change(action === 'claim' ? 'claim' : 'release')">

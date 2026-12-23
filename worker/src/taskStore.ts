@@ -61,7 +61,7 @@ type Fail = { _status: number, code?: string, error: string }
 type TaskGetRow = Pick<TaskRow, 'handoff_to' | 'handoff_declined' | 'claimed_by' | 'id' | 'task_date' | 'body' | 'created_by' | 'created_by_id' | 'created_at' | 'done_at' | 'done_by' | 'done_by_id'
   | 'deleted_at' | 'updated_at' | 'assign_mode' | 'assignee_id' | 'assignee_name' | 'done_list_json' | 'due_time' | 'prev_done_at' | 'prev_done_by_id'
   | 'kind' | 'ref_id' | 'visibility' | 'progress' | 'wait_note' | 'deadline' | 'steps_json' | 'last_note' | 'last_note_by' | 'last_note_at'
-  | 'note' | 'end_time' | 'category'>
+  | 'note' | 'end_time' | 'category'> & { notice_at: string | null }
 
 // GET /store/:code/tasks?sinceDays=N … N日前以降の日付のやること（消したものも含む）と、まだ終わっていない古いもの。
 // 「いつか」（日付なし＝task_date ''）は、終わっていないものと N日以内に終えた・消したもの（2026-10-13）
@@ -69,7 +69,8 @@ type TaskGetRow = Pick<TaskRow, 'handoff_to' | 'handoff_declined' | 'claimed_by'
 export async function handleTasksGet(db: D1Database, code: string, sinceDays: unknown, { admin = true, viewer = '' }: { admin?: boolean, viewer?: string } = {}) {
   const since = _sinceDate(sinceDays, 120)
   const rows = (await db.prepare(`
-    SELECT id, task_date, body, created_by, created_by_id, created_at, done_at, done_by, done_by_id, deleted_at, updated_at,
+    SELECT (SELECT notice_at FROM task_reassign WHERE shop_code=tasks.shop_code AND task_id=tasks.id AND actor_id=?) AS notice_at,
+      id, task_date, body, created_by, created_by_id, created_at, done_at, done_by, done_by_id, deleted_at, updated_at,
       handoff_to, handoff_declined, claimed_by, assign_mode, assignee_id, assignee_name, done_list_json, due_time, prev_done_at, prev_done_by_id, kind, ref_id, visibility,
       progress, wait_note, deadline, steps_json, last_note, last_note_by, last_note_at, note, end_time, category
     FROM tasks WHERE shop_code = ? AND (task_date >= ? OR (done_at IS NULL AND deleted_at IS NULL)
@@ -77,13 +78,14 @@ export async function handleTasksGet(db: D1Database, code: string, sinceDays: un
       OR (deleted_at IS NOT NULL AND id LIKE 'auto!_%' ESCAPE '!'))
       AND (visibility IS NULL OR ? = 1)
     ORDER BY task_date DESC LIMIT 2000
-  `).bind(code, since, since, admin ? 1 : 0).all<TaskGetRow>()).results ?? []   // 管理者だけのやることは管理者にだけ（2026-10-15）
+  `).bind(viewer, code, since, since, admin ? 1 : 0).all<TaskGetRow>()).results ?? []   // 管理者だけのやることは管理者にだけ（2026-10-15）
   return rows.map(r => ({
     id: r.id, date: r.task_date, text: r.body,
     createdBy: r.created_by ?? '', createdById: r.created_by_id ?? '', createdAt: r.created_at,
     doneAt: r.done_at ?? null, doneBy: r.done_by ?? null, doneById: r.done_by_id ?? null,
     deletedAt: r.deleted_at ?? null, updatedAt: r.updated_at,
     // 担当（段 2-4）。NULL は「誰でも」
+    reassignment: r.notice_at ?? null,
     handoff: viewer && r.handoff_to && r.assignee_id === viewer ? (r.handoff_declined ? 'declined' : 'sent')
       : viewer && r.handoff_to === viewer && !r.handoff_declined ? 'received' : 'none',
     handoffTo: viewer && viewer === r.assignee_id ? r.handoff_to : null,

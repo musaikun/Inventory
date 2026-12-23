@@ -1,3 +1,4 @@
+import type { AssignmentPush } from './taskReassign.js'
 import type { Actor } from './routeGuards.js'
 import type { TaskRow } from './d1Rows.js'
 import { logStatements } from './changeLog.js'
@@ -5,7 +6,7 @@ import { serverUpdatedAt } from './taskPatch.js'
 
 // 認証・対象IDと版の形式は changeClaim で検査済み。
 export async function changeHandoff(db:D1Database, code:string, actor:Actor, id:string,
-  version:string, action:string, target:unknown) {
+  version:string, action:string, target:unknown, push?:AssignmentPush) {
   const offer = action === 'offer'
   const accept = action === 'accept'
   const recipient = accept || action === 'decline'
@@ -22,8 +23,8 @@ export async function changeHandoff(db:D1Database, code:string, actor:Actor, id:
     ${action === 'cancel' ? 'AND handoff_declined=0' : ''}
     ${(offer || accept) && to !== 'owner' ? "AND EXISTS (SELECT 1 FROM staff WHERE shop_code=tasks.shop_code AND id=? AND status='active')" : ''}`
   const binds = [code,id,version,actor.id,...((offer || accept) && to !== 'owner' ? [to] : [])]
-  const row = await db.prepare('SELECT assignee_name FROM tasks WHERE '+where).bind(...binds)
-    .first<Pick<TaskRow,'assignee_name'>>()
+  const row = await db.prepare('SELECT assignee_id,assignee_name FROM tasks WHERE '+where).bind(...binds)
+    .first<Pick<TaskRow,'assignee_name'|'assignee_id'>>()
   if (!row) return conflict
   const at = serverUpdatedAt(version)
   const name = actor.name || (actor.staff ? 'スタッフ' : 'オーナー')
@@ -35,5 +36,8 @@ export async function changeHandoff(db:D1Database, code:string, actor:Actor, id:
   const write = db.prepare('UPDATE tasks SET updated_at=?, '+set+' WHERE '+where)
     .bind(at,...(offer ? [to] : accept ? [actor.id,name] : []),...binds)
   const results = await db.batch([...logs,write])
-  return results.at(-1)?.meta.changes ? {ok:true,updatedAt:at} : conflict
+  if (!results.at(-1)?.meta.changes) return conflict
+  if (offer) push?.(to,'引き継ぎ依頼が届きました。要確認をご覧ください')
+  if (recipient && row.assignee_id) push?.(row.assignee_id,accept ? '引き継ぎが承諾されました' : '引き継ぎが辞退されました。要確認をご覧ください')
+  return {ok:true,updatedAt:at}
 }

@@ -97,3 +97,64 @@ it('完了、再割当、削除、非公開化で依頼を解除',async()=>{
     expect(h.rows('select handoff_to from tasks')[0].handoff_to).toBeNull()
   }
 })
+
+it('強制変更は管理者のみ。旧・新担当の通知を本人ごとに消す',async()=>{
+  const {h,read,run}=await team()
+  const pushed=[]
+  const change=(admin,targetId,expectedAt)=>changeClaim(h.db,code,{...actor('boss'),admin},
+    {...input,assignmentAction:'force',targetId,expectedAt},id=>pushed.push(id))
+  const sent=await run('a','offer')
+  expect((await change(false,'b',sent.updatedAt))._status).toBe(403)
+  expect((await change(true,'missing',sent.updatedAt))._status).toBe(400)
+  expect(pushed).toEqual([])
+  const forced=await change(true,'b',sent.updatedAt)
+  expect(forced.ok).toBe(true)
+  expect((await change(true,'owner',sent.updatedAt))._status).toBe(409)
+  expect(pushed).toEqual(['a','b'])
+  const at=forced.updatedAt
+  for(const id of pushed) expect(await read(id)).toMatchObject({handoff:'none',assigneeId:'b',reassignment:at})
+  expect((await read('boss')).reassignment).toBeNull()
+  const ack=(id,noticeAt)=>changeClaim(h.db,code,{...actor(id),admin:id==='boss'},
+    {...input,expectedAt:at,assignmentAction:'ack',noticeAt,byId:'b'})
+  expect((await ack('boss',at))._status).toBe(409)
+  expect((await ack('a',at)).ok).toBe(true)
+  expect((await read('a')).reassignment).toBeNull()
+  expect((await read('b')).reassignment).toBe(at)
+  const next=await change(true,'owner',at)
+  expect((await ack('b',at))._status).toBe(409)
+  expect((await read('b')).reassignment).toBe(next.updatedAt)
+  expect((await ack('b',next.updatedAt)).ok).toBe(true)
+  expect((await read('owner')).reassignment).toBe(next.updatedAt)
+})
+it('強制変更の失敗時は担当、履歴、要確認をまとめて戻す',async()=>{
+  const {h,read}=await team()
+  h.failBatchAt(3)
+  await expect(changeClaim(h.db,code,{...actor('owner'),admin:true},{...input,assignmentAction:'force',targetId:'b'})).rejects.toThrow()
+  expect(await read('b')).toMatchObject({assigneeId:'a',reassignment:null})
+  expect(h.rows('select * from change_log')).toHaveLength(0)
+})
+it('0058: 対象業務の通知だけを解除し、業務本体と履歴を保持',async()=>{
+  for(const set of ["deleted_at='2026'","visibility='admins'","category='event'"]){
+    const {h}=await team()
+    await handleTaskUpsert(h.db,code,{id:'t2',date:'2026-12-02',text:'検品',updatedAt:input.expectedAt})
+    h.sqlite.exec("insert into task_reassign values('SHOPAA','t2','a','2026')")
+    expect((await changeClaim(h.db,code,{...actor('owner'),admin:true},{...input,assignmentAction:'force',targetId:'b'})).ok).toBe(true)
+    h.sqlite.exec("UPDATE tasks SET "+set+" WHERE id='t1'")
+    expect(h.rows('select task_id from task_reassign')).toEqual([{task_id:'t2'}])
+    expect(h.rows('select * from tasks')).toHaveLength(2)
+    expect(h.rows('select * from change_log')).toHaveLength(1)
+  }
+})
+it('通常のタスク編集からも管理者の変更は両者に通知する',async()=>{
+  const {STORE_TASK_ROUTES}=await import('../src/storeTaskRoutes.js')
+  const {h,read}=await team()
+  const token=h.seedToken(code)
+  h.sqlite.exec("UPDATE stores SET owner_name='店長',owner_unified_at='2026'")
+  const body={id:'t1',assign:'person',assigneeId:'b',assigneeName:'B',text:'清掃',date:'2026-12-01',updatedAt:new Date().toISOString()}
+  const request=new Request('https://example.test/store/SHOPAA/tasks',{method:'POST',headers:{Authorization:'Bearer '+token},body:JSON.stringify(body)})
+  const route=STORE_TASK_ROUTES.find(r=>r.pattern==='/tasks' && r.methods.includes('POST'))
+  const response=await route.handler({code,request,env:{DB:h.db},origin:'',allowedOrigin:''})
+  expect(response.status).toBe(200)
+  expect((await read('a')).reassignment).toBeTruthy()
+  expect((await read('b')).reassignment).toBeTruthy()
+})

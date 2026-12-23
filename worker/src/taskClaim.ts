@@ -1,3 +1,4 @@
+import { forceReassignment, confirmReassignment, type AssignmentPush } from './taskReassign.js'
 import { changeHandoff } from './taskHandoff.js'
 import type { Actor } from './routeGuards.js'
 import { logStatements } from './changeLog.js'
@@ -5,15 +6,17 @@ import { serverUpdatedAt } from './taskPatch.js'
 import { getField } from './unknownField.js'
 
 // 画面が読んだ版・担当・公開範囲を同じ書き込みで検査する。担当IDは認証からだけ取得。
-export async function changeClaim(db: D1Database, code: string, actor: Actor, input: unknown) {
+export async function changeClaim(db: D1Database, code: string, actor: Actor, input: unknown, push?: AssignmentPush) {
   const id = getField(input, 'claimTaskId')
   const version = getField(input, 'expectedAt')
   const action = getField(input, 'assignmentAction')
   if (!actor.ctx || actor.ctx.shopCode !== code || !actor.id) return { _status: 403, error: 'ログインが必要です' }
   if (typeof id !== 'string' || !/^[\w-]{1,64}$/.test(id) || id.startsWith('auto_') ||
       typeof version !== 'string' || version.length > 40 || !Number.isFinite(Date.parse(version)) ||
-      typeof action !== 'string' || !['claim','release','offer','accept','decline','cancel','dismiss'].includes(action)) return { _status: 400, error: '対象の業務を確認してください' }
-  if (action !== 'claim' && action !== 'release') return changeHandoff(db,code,actor,id,version,action,getField(input,'targetId'))
+      typeof action !== 'string' || !['force','ack','claim','release','offer','accept','decline','cancel','dismiss'].includes(action)) return { _status: 400, error: '対象の業務を確認してください' }
+  if (action === 'force') return forceReassignment(db,code,actor,id,version,getField(input,'targetId'),push)
+  if (action === 'ack') return confirmReassignment(db,code,actor,id,getField(input,'noticeAt'))
+  if (action !== 'claim' && action !== 'release') return changeHandoff(db,code,actor,id,version,action,getField(input,'targetId'),push)
   const claim = action === 'claim'
   const at = serverUpdatedAt(version)
   const name = (actor.name || (actor.staff ? 'スタッフ' : 'オーナー')).slice(0,40)
