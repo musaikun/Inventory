@@ -8,6 +8,9 @@ import { isRecord } from './configShape.js'
  * 書いた項目のほかに、サーバーが足した項目もそのまま持つ
  */
 export interface Task {
+  rework?: string | null
+  reworkReason?: string | null
+  reopenCount?: number
   reassignment?: string | null
   claimed?: boolean
   handoff?: string

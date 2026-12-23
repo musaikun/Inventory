@@ -9,6 +9,8 @@ import type { StaffName } from '../composables/useAuth.js'
  * - 参加申請のやること（kind 'staff_join'）は、押すとスタッフの画面を開く。承認・お断りで自動で完了
  * - showDate: 期限切れの一覧では時刻の代わりに日付を赤で出す
  */
+import TaskRework from './TaskRework.vue'
+import { isTask } from '../composables/taskShape.js'
 import LineIcon from './LineIcon.vue'
 import InlinePick from './InlinePick.vue'
 import { ref, computed } from 'vue'
@@ -90,7 +92,8 @@ function save() {
 
 <template>
   <div v-if="!editing" :class="['tr', { done: t.doneAt, fresh: isNewTask(t), mine: isAssignedToMe(t) && !t.doneAt }]">
-    <button
+    <span v-if="t.doneAt && t.rework" class="tr-chk on" aria-label="完了済み">✓</span>
+    <button v-else
       type="button" :class="['tr-chk', { on: checked }]" :aria-pressed="checked ? 'true' : 'false'" :disabled="!canToggle"
       :title="toggleDenyReason(t) || undefined"
       :aria-label="`${t.text}を${checked ? '未完了に戻す' : '完了にする'}`" @click="toggleTask(t.id)"
@@ -106,9 +109,10 @@ function save() {
       <small v-if="isJoin && !t.doneAt">{{ isAdmin ? '押すとスタッフの画面を開きます。承認・お断りで自動で完了します' : '管理者が承認・お断りすると自動で完了します' }}</small>
       <small v-if="!isJoin && (!isMyTask(t) || (t.doneAt && t.assign !== 'all'))">
         <template v-if="!isMyTask(t)">{{ t.createdBy || 'だれか' }}さんが追加<template v-if="isNewTask(t)"> ・ 新着</template></template>
-        <template v-if="t.doneAt && t.assign !== 'all'"><template v-if="!isMyTask(t)"> ・ </template>{{ t.doneBy ? `${t.doneBy}さんが完了` : '完了' }}</template>
+        <template v-if="t.doneAt && t.assign !== 'all'"><template v-if="!isMyTask(t)"> ・ </template>{{ t.doneBy ? t.doneBy+'さんが' : '' }}{{ t.reopenCount ? '再完了' : '完了' }}</template>
       </small>
     </component>
+    <TaskRework v-if="t.doneAt && t.rework && isTask(t)" :task="t" class="tr-response" />
     <button v-if="canRemove" type="button" class="tr-del" :aria-label="`${t.text}を消す`" title="消す" @click="removeTask(t.id)">✕</button>
   </div>
 
@@ -157,6 +161,8 @@ function save() {
 button.tr-tx { cursor: pointer; }
 .tr-tx small { display: block; font-size: 11px; color: var(--text-muted); margin-top: 1px; }
 .tr-sub-tm { margin-left: 6px; font-size: 11px; font-weight: 800; color: var(--text-muted); }
+.tr:has(.tr-response) { flex-wrap: wrap }
+.tr-response { flex-basis:100%; padding-left:32px }
 .tr.done .tr-tx { color: var(--text-muted); text-decoration: line-through; }
 .tr.done .tr-tx small { text-decoration: none; }
 small.tr-assign { font-weight: 800; color: var(--primary, #0e7490); }

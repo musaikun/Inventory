@@ -45,6 +45,11 @@ function _val(k: string, v: unknown): string {
 /** 1件の記録の中身の行（例「単価 ¥100 → ¥120」）。名前そのもの・内部の項目は出さない */
 export function changeLines(row: ChangeRow | null | undefined): string[] {
   const out: string[] = []
+  const rework = _changes(row)._rework
+  if (rework === 'requestRework') out.push('再対応を依頼しました')
+  if (rework === 'withdrawRework') out.push('再対応の依頼を取り消しました')
+  if (rework === 'reopen') out.push('未完了に戻しました')
+  if (rework === 'redone') out.push('再完了しました')
   const assignment = _changes(row)._assignment
   const words: Record<string,string> = {
     force:'管理者が担当を変更しました', ack:'担当変更を確認しました',

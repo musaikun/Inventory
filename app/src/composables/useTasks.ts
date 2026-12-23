@@ -213,7 +213,14 @@ setTaskResultHook((sent, res) => {
   }
   const task = res.task
   if (isRecord(task) && t.updatedAt === sent.updatedAt) {
+    const wasDone = !!t.doneAt
     for (const k of _SERVER_KEYS) if (task[k] !== undefined) t[k] = task[k]
+    // 完了直後の履歴にも本人の操作を表示。依頼の状態は一覧の取得時に更新する。
+    if (typeof t.reopenCount === 'number' && (sent.changed.includes('doneAt') || wasDone !== !!t.doneAt)) {
+      t.rework = t.doneAt && isMeId(t.doneById) && t.assign !== 'all' && !t.kind && !t.visibility &&
+        !isAutoTask(t) && !isEvent(t) ? 'mine' : null
+      t.reworkReason = null
+    }
     _persist()
   }
   if (Array.isArray(res.conflicts) && res.conflicts.length) _say(`「${t.text}」は他の人も直していました。こちらの内容にしました`)
@@ -226,6 +233,7 @@ export function canToggleTask(t: unknown): boolean {
   const x = _like(t)
   if (!x || x.deletedAt || isEvent(t)) return false   // イベントは済みにしない
   if (x.assign === 'all') return isMarkedByMe(t) ? R.canUnmark({ doneList: (x.doneList || []).map(d => (isMeId(d.id) ? { ...d, id: actorId() } : d)) }, _me(), localDateKey(), _dayLocal) : true
+  if (x.doneAt && isRecord(t) && t.rework && t.rework !== 'mine') return false
   return x.doneAt ? R.canUndo(x, _me(), localDateKey(), _dayLocal) : R.canComplete(x, _me())
 }
 /** 文面・日付・時刻・担当・メモを直せるか（未完了の間だけ、作った人とオーナー・D-070） */
@@ -359,6 +367,10 @@ export function applyRemoteTasks(remote: unknown): void {
     const cur = byId.get(r.id)
     if (!cur) { _data.list.push({ ...r }); changed = true; continue }
     // 同じ版でも、ログインした人や Worker の対応状況で担当操作は変わる。
+    if (!_dirty.has(r.id) && (cur.rework !== r.rework || cur.reworkReason !== r.reworkReason || cur.reopenCount !== r.reopenCount)) {
+      Object.assign(cur, {rework:r.rework,reworkReason:r.reworkReason,reopenCount:r.reopenCount})
+      changed = true
+    }
     if (!_dirty.has(r.id) && (cur.reassignment !== r.reassignment || cur.claimed !== r.claimed || cur.handoff !== r.handoff || cur.handoffTo !== r.handoffTo)) {
       Object.assign(cur, { reassignment:r.reassignment, claimed:r.claimed, handoff:r.handoff, handoffTo:r.handoffTo })
       changed = true

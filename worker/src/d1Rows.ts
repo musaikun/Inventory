@@ -17,6 +17,9 @@ export interface TaskRow {
   done_by_id: string | null
   deleted_at: string | null
   updated_at: string
+  rework_by: string | null
+  rework_reason: string | null
+  reopen_count: number
   claimed_by: string | null
   handoff_to: string | null
   handoff_declined: number

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import TaskRework from './TaskRework.vue'
 /**
  * 進行中のやること1件（ほかのやること・イベントと同じく、重ねて開くページ・User 2026-12-06。以前は下のシート）。
  * - 状態（進行中／待ち／済み）・待っているもの・期限・担当（「次に見る日」はやめた・User決定 2026-10-28）
@@ -110,7 +111,7 @@ useEscapeKey(() => emit('close'))
       </header>
       <div class="ps">
         <h2 class="ps-h">{{ t.text }}</h2>
-        <p v-if="done" class="ps-done">✓ 済み ・ {{ at(t.doneAt) }} {{ t.doneBy || '' }}</p>
+        <p v-if="done" class="ps-done">✓ {{ t.reopenCount ? '再完了' : '済み' }} ・ {{ at(t.doneAt) }} {{ t.doneBy || '' }}</p>
         <!-- 済んだものを戻すのは履歴の「取り消す」だけ（理由も残せる・2つあったのを1つに・User 2026-12-07） -->
         <div v-if="!done" class="ps-seg" role="group" aria-label="状態">
           <button type="button" :class="['go', { on: t.progress === 'doing' }]" :disabled="!can" @click="setState('doing')">進行中</button>
@@ -126,7 +127,8 @@ useEscapeKey(() => emit('close'))
           <dt>担当</dt><dd>{{ t.assign === 'person' ? t.assigneeName : t.assign === 'all' ? '全員' : t.assign === 'none' ? '未定' : 'だれでも' }}</dd>
           <template v-if="!done"><dt>動き</dt><dd :class="{ stale: idleDays(t) >= 5 }">{{ idleDays(t) ? `${idleDays(t)}日前` : '今日' }}</dd></template>
         </dl>
-        <TaskClaimButton :task="t" detail />
+        <TaskRework v-if="t.doneAt && t.rework" :task="t" />
+      <TaskClaimButton :task="t" detail />
         <TaskMemo :task="t" :appends="false" />
         <ChangeLog target="task" :ids="[t.id]" />
 

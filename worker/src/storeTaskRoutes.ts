@@ -79,6 +79,7 @@ export const STORE_TASK_ROUTES: Route<StoreCtx>[] = [
         const ch = withUndoReason(taskChange(prevBody, { ...t }), undoReason)
         const changed = oldId && t.assign === 'person' && t.assigneeId && t.assigneeId !== oldId &&
           !t.deletedAt && !t.doneAt && !t.visibility && t.category !== 'event'
+        if (ch?.action === 'done' && prevTask?.reopen_count) ch.changes._rework = 'redone'
         if (ch && changed) ch.changes._assignment = 'force'
         const logs = ch ? logStatements(env.DB, code, who, [{ target: 'task', targetId: t.id, ...ch }], undefined, guard) : []
         if (changed && oldId && t.assigneeId) logs.push(...assignmentNotices(env.DB,code,t.id,t.updatedAt,[oldId,t.assigneeId],

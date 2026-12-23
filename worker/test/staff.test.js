@@ -453,7 +453,7 @@ describe('やることの権限（User決定 2026-10-14）', () => {
     expect((await get('t_r1')).deletedAt).toBeNull()
   })
 
-  it('完了は担当の人（管理者は代わりに）。取り消しは完了した本人がその日のうち、ほかは管理者。その日の付け直しは元の時刻', async () => {
+  it('完了は担当の人（管理者は代わりに）。当日の取り消しと後日の再対応を分ける。その日の付け直しは元の時刻', async () => {
     const { a, b, c, get, post } = await setup()
     const t = { id: 't_r2', date: '2026-10-14', text: '検品', assign: 'person', assigneeId: a.staffId, assigneeName: '山田' }
     expect((await post(t, b.token)).status).toBe(200)
@@ -466,11 +466,22 @@ describe('やることの権限（User決定 2026-10-14）', () => {
     await new Promise(r => setTimeout(r, 5))
     expect((await post({ ...t, doneAt: new Date().toISOString() }, a.token)).status).toBe(200)
     expect((await get('t_r2')).doneAt).toBe(first)                            // 付け直しは元の時刻
-    // 前の日の完了は本人でも取り消せない。管理者は差し戻せる（元の時刻は残さない）
+    // 通常の取り消しは当日だけ。後日は本人が再対応のため明示的に戻す。
     sqlite.prepare("UPDATE tasks SET done_at = '2026-10-01T03:00:00.000Z' WHERE id = 't_r2'").run()
     expect((await post({ ...t, doneAt: null }, a.token)).status).toBe(403)
-    expect((await post({ ...t, doneAt: null }, owner)).status).toBe(200)
-    expect((await get('t_r2')).prevDoneAt).toBeNull()
+    expect((await post({ ...t, doneAt: null }, owner)).status).toBe(403)
+    const change = async (assignmentAction, token) => post({claimTaskId:t.id,assignmentAction,reason:'数量の確認',expectedAt:(await get(t.id)).updatedAt},token)
+    expect((await change('requestRework',owner)).status).toBe(200)
+    expect((await get(t.id)).doneAt).toBe('2026-10-01T03:00:00.000Z')
+    expect((await change('reopen',owner)).status).toBe(409)
+    expect((await change('reopen',a.token)).status).toBe(200)
+    expect(await get(t.id)).toMatchObject({doneAt:null,prevDoneAt:null,reopenCount:1})
+    expect((await post({ ...t, doneAt: new Date().toISOString() }, a.token)).status).toBe(200)
+    const redone = await get(t.id)
+    expect(redone.doneAt).toBeTruthy()
+    expect(redone.doneAt).not.toBe(first)
+    expect(redone.reopenCount).toBe(1)
+    expect(redone.rework).toBe('other')
   })
 
   it('「全員」の自分の印は付けた日のうちだけ外せる', async () => {

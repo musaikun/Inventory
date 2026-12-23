@@ -158,3 +158,25 @@ it('通常のタスク編集からも管理者の変更は両者に通知する'
   expect((await read('a')).reassignment).toBeTruthy()
   expect((await read('b')).reassignment).toBeTruthy()
 })
+
+it('再対応は完了者のみ。依頼理由の閲覧、撤回、競合と失敗時の履歴を検証',async()=>{
+  const h=await setup({doneAt:input.expectedAt,doneById:'a',doneBy:'A'})
+  const run=(id,assignmentAction,expectedAt=input.expectedAt,reason='点検漏れ')=>
+    changeClaim(h.db,code,actor(id),{...input,assignmentAction,expectedAt,reason})
+  const read=async viewer=>(await handleTasksGet(h.db,code,3650,{viewer}))[0]
+  expect((await run('a','requestRework'))._status).toBe(409)
+  expect((await run('b','requestRework',undefined,' '))._status).toBe(400)
+  const [req,dup]=await Promise.all(['b','c'].map(id=>run(id,'requestRework')))
+  expect(req.ok).toBe(true)
+  expect(dup._status).toBe(409)
+  expect(await read('a')).toMatchObject({rework:'received',reworkReason:'点検漏れ',doneAt:input.expectedAt})
+  expect(await read('c')).toMatchObject({rework:'pending',reworkReason:null})
+  expect((await run('c','withdrawRework',req.updatedAt))._status).toBe(409)
+  const cancel=await run('b','withdrawRework',req.updatedAt)
+  expect(cancel.ok).toBe(true)
+  expect((await run('a','reopen',req.updatedAt))._status).toBe(409)
+  h.failBatchAt(1)
+  await expect(run('a','reopen',cancel.updatedAt)).rejects.toThrow()
+  expect(h.rows('select * from change_log')).toHaveLength(2)
+  expect(await read('a')).toMatchObject({rework:'mine',doneAt:input.expectedAt,reopenCount:0})
+})

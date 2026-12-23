@@ -114,3 +114,4 @@ apply_if_missing 0055_staff_lookup_indexes.sql idx_auth_tokens_staff
 apply_if_missing 0056_task_claim.sql clear_task_claim
 apply_if_missing 0057_task_handoff.sql clear_task_handoff
 apply_if_missing 0058_task_reassign.sql clear_task_reassign
+apply_if_missing 0059_task_rework.sql clear_task_rework

@@ -58,7 +58,7 @@ interface LogGuard { sql: string, binds: readonly unknown[] }
 interface Who { id?: string | null, name?: unknown }
 type Fail = { _status: number, code?: string, error: string }
 
-type TaskGetRow = Pick<TaskRow, 'handoff_to' | 'handoff_declined' | 'claimed_by' | 'id' | 'task_date' | 'body' | 'created_by' | 'created_by_id' | 'created_at' | 'done_at' | 'done_by' | 'done_by_id'
+type TaskGetRow = Pick<TaskRow, 'rework_by' | 'rework_reason' | 'reopen_count' | 'handoff_to' | 'handoff_declined' | 'claimed_by' | 'id' | 'task_date' | 'body' | 'created_by' | 'created_by_id' | 'created_at' | 'done_at' | 'done_by' | 'done_by_id'
   | 'deleted_at' | 'updated_at' | 'assign_mode' | 'assignee_id' | 'assignee_name' | 'done_list_json' | 'due_time' | 'prev_done_at' | 'prev_done_by_id'
   | 'kind' | 'ref_id' | 'visibility' | 'progress' | 'wait_note' | 'deadline' | 'steps_json' | 'last_note' | 'last_note_by' | 'last_note_at'
   | 'note' | 'end_time' | 'category'> & { notice_at: string | null }
@@ -71,20 +71,28 @@ export async function handleTasksGet(db: D1Database, code: string, sinceDays: un
   const rows = (await db.prepare(`
     SELECT (SELECT notice_at FROM task_reassign WHERE shop_code=tasks.shop_code AND task_id=tasks.id AND actor_id=?) AS notice_at,
       id, task_date, body, created_by, created_by_id, created_at, done_at, done_by, done_by_id, deleted_at, updated_at,
-      handoff_to, handoff_declined, claimed_by, assign_mode, assignee_id, assignee_name, done_list_json, due_time, prev_done_at, prev_done_by_id, kind, ref_id, visibility,
+      rework_by, rework_reason, reopen_count, handoff_to, handoff_declined, claimed_by, assign_mode, assignee_id, assignee_name, done_list_json, due_time, prev_done_at, prev_done_by_id, kind, ref_id, visibility,
       progress, wait_note, deadline, steps_json, last_note, last_note_by, last_note_at, note, end_time, category
     FROM tasks WHERE shop_code = ? AND (task_date >= ? OR (done_at IS NULL AND deleted_at IS NULL)
+      OR (done_at IS NOT NULL AND updated_at >= ? AND (reopen_count > 0 OR done_by_id=?))
+      OR (rework_by IS NOT NULL AND (done_by_id=? OR rework_by=?))
       OR (task_date = '' AND updated_at >= ?)
       OR (deleted_at IS NOT NULL AND id LIKE 'auto!_%' ESCAPE '!'))
       AND (visibility IS NULL OR ? = 1)
     ORDER BY task_date DESC LIMIT 2000
-  `).bind(viewer, code, since, since, admin ? 1 : 0).all<TaskGetRow>()).results ?? []   // 管理者だけのやることは管理者にだけ（2026-10-15）
+  `).bind(viewer, code, since, since, viewer, viewer, viewer, since, admin ? 1 : 0).all<TaskGetRow>()).results ?? []   // 管理者だけのやることは管理者にだけ（2026-10-15）
   return rows.map(r => ({
     id: r.id, date: r.task_date, text: r.body,
     createdBy: r.created_by ?? '', createdById: r.created_by_id ?? '', createdAt: r.created_at,
     doneAt: r.done_at ?? null, doneBy: r.done_by ?? null, doneById: r.done_by_id ?? null,
     deletedAt: r.deleted_at ?? null, updatedAt: r.updated_at,
     // 担当（段 2-4）。NULL は「誰でも」
+    reopenCount: r.reopen_count ?? 0,
+    rework: !viewer || !r.done_at || !r.done_by_id || r.assign_mode === 'all' || r.visibility || r.kind ||
+      r.deleted_at || r.category === 'event' || r.created_by === 'pantops' || r.id.startsWith('auto_') ? null :
+      r.done_by_id === viewer ? (r.rework_by ? 'received' : 'mine') :
+      r.rework_by === viewer ? 'sent' : r.rework_by ? 'pending' : 'other',
+    reworkReason: viewer && (viewer === r.done_by_id || viewer === r.rework_by) ? r.rework_reason : null,
     reassignment: r.notice_at ?? null,
     handoff: viewer && r.handoff_to && r.assignee_id === viewer ? (r.handoff_declined ? 'declined' : 'sent')
       : viewer && r.handoff_to === viewer && !r.handoff_declined ? 'received' : 'none',
@@ -126,7 +134,7 @@ type KeepPrev = NonNullable<TaskWriteResult['keepPrev']>
  */
 export async function handleTaskUpsert(
   db: D1Database, code: string, body: unknown = {}, keepPrev: KeepPrev | null = null,
-  { checked = null, logFor = null }: { checked?: Pick<TaskRow, "assign_mode" | "assignee_id"> | null, logFor?: ((t: TaskOut, guard: LogGuard) => D1PreparedStatement[]) | null } = {},
+  { checked = null, logFor = null }: { checked?: Pick<TaskRow, "assign_mode" | "assignee_id" | "done_at" | "rework_by"> | null, logFor?: ((t: TaskOut, guard: LogGuard) => D1PreparedStatement[]) | null } = {},
 ): Promise<Fail | { ok: true, created: false, stale: true } | { ok: true, created: boolean, task: TaskOut }> {
   if (_tooLarge(body)) return { _status: 413, error: 'データサイズが大きすぎます' }
   // 今の動きのまま: 本文が null なら読めずに落ちる（JS の body.id と同じ）
@@ -193,14 +201,14 @@ export async function handleTaskUpsert(
       prev_done_at    = CASE WHEN ? = 1 THEN ? ELSE tasks.prev_done_at END,
       prev_done_by_id = CASE WHEN ? = 1 THEN ? ELSE tasks.prev_done_by_id END
     WHERE tasks.shop_code = excluded.shop_code AND tasks.updated_at <= excluded.updated_at
-      AND (? = 0 OR (tasks.assign_mode IS ? AND tasks.assignee_id IS ?))
+      AND (? = 0 OR (tasks.assign_mode IS ? AND tasks.assignee_id IS ? AND tasks.done_at IS ? AND tasks.rework_by IS ?))
   `).bind(t.id, code, t.date, t.text, t.createdBy, t.createdById, t.createdAt, t.doneAt, t.doneBy, t.doneById, t.deletedAt, t.updatedAt,
     t.assign, t.assigneeId, t.assigneeName, t.dueTime, t.visibility,
     t.progress, t.waitNote, t.deadline, t.steps.length ? JSON.stringify(t.steps) : null, t.note, t.endTime, t.category,
     // 終わりの時刻・種類を知らない古い端末（キーなし）は前の値を残す
     endTime !== undefined ? 1 : 0, category !== undefined ? 1 : 0,
     keepPrev ? 1 : 0, keepPrev?.prevDoneAt ?? null, keepPrev ? 1 : 0, keepPrev?.prevDoneById ?? null,
-    checked ? 1 : 0, checked?.assign_mode ?? null, checked?.assignee_id ?? null)
+    checked ? 1 : 0, checked?.assign_mode ?? null, checked?.assignee_id ?? null, checked?.done_at ?? null, checked?.rework_by ?? null)
   // 変更の記録は本体と同じ batch（片方だけにならない・DATA-001）。本体が書かれたとき（その版の行がある）だけ足す
   const logs = logFor ? logFor(t, { sql: 'SELECT 1 FROM tasks WHERE id = ? AND shop_code = ? AND updated_at = ?', binds: [id, code, updatedAt] }) : []
   // 権限を確かめた直後に別の人が引き受けても、古い担当で上書きしない。

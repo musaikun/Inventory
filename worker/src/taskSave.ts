@@ -8,11 +8,11 @@ import type { TaskOut } from './taskStore.js'
 import type { TaskRow } from './d1Rows.js'
 
 /** 保存の前に読む今の1件（mergeTaskPatch・taskWriteCheck・記録の前の値に使う） */
-export type TaskPrevRow = TaskBodyRow & TaskWriteRow & Pick<TaskRow, 'updated_at'>
+export type TaskPrevRow = TaskBodyRow & TaskWriteRow & Pick<TaskRow, 'updated_at' | 'rework_by' | 'reopen_count'>
 
 export async function loadTaskForWrite(db: D1Database, code: string, id: string): Promise<TaskPrevRow | null> {
   return db.prepare(`SELECT id, deleted_at, assign_mode, assignee_id, assignee_name, body, task_date, due_time, created_by, created_by_id, created_at,
-      done_at, done_by, done_by_id, updated_at,
+      rework_by, reopen_count, done_at, done_by, done_by_id, updated_at,
       prev_done_at, prev_done_by_id, kind, visibility, progress, wait_note, deadline, steps_json, note, end_time, category FROM tasks WHERE id = ? AND shop_code = ?`).bind(id, code)
     .first<TaskPrevRow>()
 }

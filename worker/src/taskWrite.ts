@@ -6,7 +6,7 @@ import type { TaskRow } from './d1Rows.js'
 import { objField } from './unknownField.js'
 
 /** taskWriteCheck が見る tasks の列（index.js の SELECT に含まれる） */
-export type TaskWriteRow = Pick<TaskRow, 'id' | 'created_by' | 'created_by_id' | 'assign_mode' | 'assignee_id' | 'done_at' | 'done_by_id'
+export type TaskWriteRow = Pick<TaskRow, 'rework_by' | 'id' | 'created_by' | 'created_by_id' | 'assign_mode' | 'assignee_id' | 'done_at' | 'done_by_id'
   | 'deleted_at' | 'prev_done_at' | 'prev_done_by_id' | 'kind' | 'visibility' | 'progress' | 'task_date' | 'body' | 'due_time'
   | 'end_time' | 'category' | 'deadline' | 'wait_note' | 'steps_json' | 'note'>
 
@@ -135,6 +135,10 @@ export function taskWriteCheck<C>(
     return { keepPrev: { prevDoneAt: null, prevDoneById: null } }
   }
   if (!wantDone && wasDone) {
+    if (row.done_by_id && !row.visibility && !isAutoTask(t) &&
+        (row.rework_by || (who.id && row.done_by_id !== who.id))) {
+      return { deny:'完了した本人が詳細から未完了に戻してください' }
+    }
     if (!canUndo(t, me, today, dayJst)) return { deny: '完了を取り消せるのは、完了した人がその日のうちだけです（それ以降は管理者）' }
     return { keepPrev: undoKeep(t, me) }
   }

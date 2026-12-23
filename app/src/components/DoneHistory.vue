@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import TaskRework from './TaskRework.vue'
 /**
  * 済んだ業務の履歴（全画面・User 2026-11-18）。期間・種類・ジャンル・人・遅れ・文字で絞る。
  * 1か月までは端末にある分で出し、3か月・1年はサーバーから取り寄せる（端末の一覧には足さない）。
@@ -42,6 +43,11 @@ watch(days, async d => {
   else loadErr.value = '前の記録を取り寄せられませんでした。端末にある分だけ出しています'
 })
 
+async function refreshOlder() {
+  if (!fetched.value.length) return
+  const r = await loadTasksFromD1(Math.max(days.value,LOCAL_DAYS)).catch(() => null)
+  if (Array.isArray(r)) fetched.value = r.filter(isTask)
+}
 const all = computed(() => doneItems(mergeById(aliveTasks.value, fetched.value)))
 const inPeriod = computed(() => filterDone(all.value, { days: days.value }))
 // 絞り込みの選択肢は、その期間に実際にあるものだけ
@@ -141,7 +147,7 @@ async function undo(t: Task) {
             >
               <span class="dh-ck" aria-hidden="true">✓</span>
               <span class="dh-tx">
-                <b>{{ t.text }}</b>
+                <b>{{ t.text }}</b><small v-if="t.reopenCount">再完了</small>
                 <small>{{ sub(t) }}</small>
                 <small v-if="t.note" class="dh-memo">{{ t.note }}</small>
               </span>
@@ -153,7 +159,8 @@ async function undo(t: Task) {
               <span v-if="kindOf(t) === 'progress'" class="dh-go" aria-hidden="true">›</span>
             </component>
             <!-- 取り消しはここだけ（進行中も同じ。取り消すと進行中に戻る・User 2026-12-07） -->
-            <button v-if="canUndoDone(t)" type="button" class="dh-undo" :aria-label="`${t.text}の済みを取り消す`" @click="undo(t)">取り消す</button>
+            <TaskRework v-if="t.rework" class="dh-response" :task="t" @changed="refreshOlder" />
+            <button v-else-if="canUndoDone(t)" type="button" class="dh-undo" :aria-label="`${t.text}の済みを取り消す`" @click="undo(t)">取り消す</button>
           </div>
         </section>
         <p v-if="!groups.length && !loading" class="dh-empty">{{ filtered ? '当てはまる業務はありません' : 'この期間に済んだ業務はありません' }}</p>
@@ -188,6 +195,8 @@ async function undo(t: Task) {
 .dh-list { flex: 1; min-height: 0; overflow-y: auto; padding: 6px 12px 24px; }
 .dh-day h3 { display: flex; align-items: baseline; gap: 6px; margin: 12px 2px 6px; font-size: 13px; font-weight: 900; color: var(--text); }
 .dh-day h3 small { font-size: 11px; font-weight: 700; color: var(--text-muted); }
+.dh-it:has(.dh-response) { flex-wrap:wrap }
+.dh-response { flex-basis:100%; padding-left:28px }
 .dh-it { width: 100%; display: flex; align-items: flex-start; gap: 10px; padding: 10px; margin-bottom: 6px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); font: inherit; text-align: left; color: var(--text); }
 .dh-main { flex: 1; min-width: 0; display: flex; align-items: flex-start; gap: 10px; padding: 0; border: none; background: none; font: inherit; text-align: left; color: inherit; }
 .dh-main.tap { cursor: pointer; }

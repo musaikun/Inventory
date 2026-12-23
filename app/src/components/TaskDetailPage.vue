@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import TaskRework from './TaskRework.vue'
 /**
  * やること・イベント1件の詳細の画面（User 2026-12-06）。ホームのカード・業務のカレンダーから開く全面の画面。
  * 以前は業務の一覧に移ったうえでシートを重ねていて、画面がごちゃついていた。
@@ -63,7 +64,7 @@ const rows = computed(() => {
     out.push({ k: '担当', v: a })
   }
   out.push({ k: '登録', v: `${x.createdBy || 'だれか'}${x.createdAt ? ` ・ ${when(x.createdAt)}` : ''}` })
-  if (x.doneAt) out.push({ k: '済み', v: `${x.doneBy || ''}${x.doneBy ? ' ・ ' : ''}${when(x.doneAt)}` })
+  if (x.doneAt) out.push({ k: x.reopenCount ? '再完了' : '済み', v: `${x.doneBy || ''}${x.doneBy ? ' ・ ' : ''}${when(x.doneAt)}` })
   if (x.visibility === 'admins') out.push({ k: '見せる人', v: '管理者だけ' })
   return out
 })
@@ -123,7 +124,7 @@ async function remove() {
       <section class="td-card">
         <div class="td-tt">
           <button
-            v-if="!ev" type="button" :class="['td-ck', { on: checked }]" :disabled="!canToggle"
+            v-if="!ev && !(checked && t.rework)" type="button" :class="['td-ck', { on: checked }]" :disabled="!canToggle"
             :aria-label="checked ? '済みを取り消す' : '済みにする'" :aria-pressed="checked" @click="toggle"
           >
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10" /></svg>
@@ -137,6 +138,7 @@ async function remove() {
         <button v-if="canEdit" type="button" class="td-edit" @click="editOpen = true"><LineIcon name="pencil" /> 直す</button>
       </section>
 
+      <TaskRework v-if="t.doneAt && t.rework" :task="t" />
       <TaskClaimButton :task="t" detail />
       <TaskMemo :task="t" />
       <TaskSteps v-if="!ev && (t.steps?.length || canProgress(t))" :task="t" />
