@@ -1,12 +1,10 @@
-import type { Actor } from './routeGuards.js'
 import type { TaskRow } from './d1Rows.js'
-import type { AssignmentPush } from './taskReassign.js'
+import type { TaskAction } from './taskReassign.js'
 import { logStatements } from './changeLog.js'
 import { serverUpdatedAt } from './taskPatch.js'
 
 // changeClaim が認証・店舗・IDと版の形式を検査。依頼者は完了を解除できない。
-export async function changeRework(db:D1Database, code:string, actor:Actor, id:string,
-  version:string, action:string, raw:unknown, push?:AssignmentPush) {
+export async function changeRework({db,code,actor,id,version,action,push}:TaskAction, raw:unknown) {
   const request = action === 'requestRework'
   const reopen = action === 'reopen'
   const reason = typeof raw === 'string' ? raw.trim() : ''

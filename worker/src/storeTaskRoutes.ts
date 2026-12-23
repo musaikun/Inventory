@@ -82,7 +82,7 @@ export const STORE_TASK_ROUTES: Route<StoreCtx>[] = [
         if (ch?.action === 'done' && prevTask?.reopen_count) ch.changes._rework = 'redone'
         if (ch && changed) ch.changes._assignment = 'force'
         const logs = ch ? logStatements(env.DB, code, who, [{ target: 'task', targetId: t.id, ...ch }], undefined, guard) : []
-        if (changed && oldId && t.assigneeId) logs.push(...assignmentNotices(env.DB,code,t.id,t.updatedAt,[oldId,t.assigneeId],
+        if (changed && oldId && t.assigneeId) logs.push(...assignmentNotices(env.DB,{code,id:t.id,at:t.updatedAt},[oldId,t.assigneeId],
           {sql:guard.sql+' AND assignee_id=?',binds:[...guard.binds,t.assigneeId]}))
         return logs
       },

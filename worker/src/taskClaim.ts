@@ -15,11 +15,12 @@ export async function changeClaim(db: D1Database, code: string, actor: Actor, in
   if (typeof id !== 'string' || !/^[\w-]{1,64}$/.test(id) || id.startsWith('auto_') ||
       typeof version !== 'string' || version.length > 40 || !Number.isFinite(Date.parse(version)) ||
       typeof action !== 'string' || !['requestRework','reopen','withdrawRework','force','ack','claim','release','offer','accept','decline','cancel','dismiss'].includes(action)) return { _status: 400, error: '対象の業務を確認してください' }
+  const context = {db,code,actor,id,version,action,push}
   if (['reopen','requestRework','withdrawRework'].includes(action))
-    return changeRework(db,code,actor,id,version,action,getField(input,'reason'),push)
-  if (action === 'force') return forceReassignment(db,code,actor,id,version,getField(input,'targetId'),push)
+    return changeRework(context,getField(input,'reason'))
+  if (action === 'force') return forceReassignment(context,getField(input,'targetId'))
   if (action === 'ack') return confirmReassignment(db,code,actor,id,getField(input,'noticeAt'))
-  if (action !== 'claim' && action !== 'release') return changeHandoff(db,code,actor,id,version,action,getField(input,'targetId'),push)
+  if (action !== 'claim' && action !== 'release') return changeHandoff(context,getField(input,'targetId'))
   const claim = action === 'claim'
   const at = serverUpdatedAt(version)
   const name = (actor.name || (actor.staff ? 'スタッフ' : 'オーナー')).slice(0,40)

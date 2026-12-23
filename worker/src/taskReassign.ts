@@ -4,6 +4,15 @@ import { logStatements } from './changeLog.js'
 import { serverUpdatedAt } from './taskPatch.js'
 
 export type AssignmentPush = (id:string, message:string) => void
+export interface TaskAction {
+  db:D1Database
+  code:string
+  actor:Actor
+  id:string
+  version:string
+  action:string
+  push:AssignmentPush | undefined
+}
 const conflict = { _status:409, error:'担当や通知が変わりました。最新の業務を確認してください' }
 
 // changeClaim で本人・店舗・版の書式を確認済み。確認は業務の更新時刻を変えない。
@@ -17,8 +26,7 @@ export async function confirmReassignment(db:D1Database, code:string, actor:Acto
   return result.at(-1)?.meta.changes ? {ok:true} : conflict
 }
 
-export async function forceReassignment(db:D1Database, code:string, actor:Actor, id:string,
-  version:string, to:unknown, push?:AssignmentPush) {
+export async function forceReassignment({db,code,actor,id,version,push}:TaskAction, to:unknown) {
   if (!actor.admin) return { _status:403, error:'管理者のみ変更できます' }
   if (typeof to !== 'string' || !/^[\w-]{1,64}$/.test(to)) return { _status:400, error:'担当者を選んでください' }
   const name = to === 'owner'
@@ -38,7 +46,7 @@ export async function forceReassignment(db:D1Database, code:string, actor:Actor,
   const logs = logStatements(db,code,actor,[{target:'task',targetId:id,action:'edit',
     changes:{_assignment:'force',assigneeName:[prev.assignee_name,name],_from:prev.assignee_id,_to:to}}],at,guard)
   const recipients = [prev.assignee_id,to]
-  const notices = assignmentNotices(db,code,id,at,recipients,guard)
+  const notices = assignmentNotices(db,{code,id,at},recipients,guard)
   const write = db.prepare('UPDATE tasks SET assignee_id=?, assignee_name=?, updated_at=? WHERE '+where).bind(to,name,at,...binds)
   const result = await db.batch([...logs,...notices,write])
   if (!result.at(-1)?.meta.changes) return conflict
@@ -47,7 +55,7 @@ export async function forceReassignment(db:D1Database, code:string, actor:Actor,
   return {ok:true,updatedAt:at}
 }
 
-export function assignmentNotices(db:D1Database,code:string,id:string,at:string,recipients:string[],
+export function assignmentNotices(db:D1Database,{code,id,at}:{code:string,id:string,at:string},recipients:string[],
   guard:{sql:string,binds:readonly unknown[]}) {
   return recipients.map(person=>db.prepare(`INSERT INTO task_reassign(shop_code,task_id,actor_id,notice_at)
     SELECT ?,?,?,? WHERE EXISTS (${guard.sql})

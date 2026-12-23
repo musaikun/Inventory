@@ -1,12 +1,10 @@
-import type { AssignmentPush } from './taskReassign.js'
-import type { Actor } from './routeGuards.js'
+import type { TaskAction } from './taskReassign.js'
 import type { TaskRow } from './d1Rows.js'
 import { logStatements } from './changeLog.js'
 import { serverUpdatedAt } from './taskPatch.js'
 
 // 認証・対象IDと版の形式は changeClaim で検査済み。
-export async function changeHandoff(db:D1Database, code:string, actor:Actor, id:string,
-  version:string, action:string, target:unknown, push?:AssignmentPush) {
+export async function changeHandoff({db,code,actor,id,version,action,push}:TaskAction, target:unknown) {
   const offer = action === 'offer'
   const accept = action === 'accept'
   const recipient = accept || action === 'decline'

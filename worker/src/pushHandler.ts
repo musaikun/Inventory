@@ -390,10 +390,10 @@ async function _adminActorIds(db: D1Database, shopCode: string): Promise<Set<str
 /** 担当になった人の端末にだけ「あなたの担当」を送る（TODO 本格化 A）。端末が誰のものかは push_subscriptions.actor_id */
 export async function notifyTaskAssigned(env: Env, shopCode: string, task: TaskNotice | null | undefined, exceptEndpoint: string = ''): Promise<void> {
   if (!env.DB || !env.VAPID_PUBLIC_KEY || task?.assign !== 'person' || !task.assigneeId) return
-  return notifyAssignment(env,shopCode,task.assigneeId,`あなたの担当になりました：${_taskWhen(task)}${task.text ?? ''}`,exceptEndpoint,'task-assigned')
+  return notifyAssignment(env,shopCode,task.assigneeId,`あなたの担当になりました：${_taskWhen(task)}${task.text ?? ''}`,{exceptEndpoint,tag:'task-assigned'})
 }
 
-export async function notifyAssignment(env: Env, shopCode:string, actorId:unknown, body:string, exceptEndpoint='', tag='task-change'): Promise<void> {
+export async function notifyAssignment(env: Env, shopCode:string, actorId:unknown, body:string, {exceptEndpoint='',tag='task-change'}:{exceptEndpoint?:string,tag?:string}={}): Promise<void> {
   if (!env.DB || !env.VAPID_PUBLIC_KEY || !actorId) return
   const { results: subs } = await env.DB.prepare(
     'SELECT endpoint, p256dh, auth FROM push_subscriptions WHERE shop_code = ? AND actor_id = ?',
