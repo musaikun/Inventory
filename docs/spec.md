@@ -4,7 +4,7 @@ status: 現行
 covers:
   - worker/migrations
   - app/src/App.vue
-reviewed: 2026-12-20
+reviewed: 2026-12-24
 ---
 
 # 飲食店棚卸管理システム — 開発者向け仕様書
@@ -305,4 +305,4 @@ npx wrangler dev
 | PIN 忘れ時の復旧手段がない | 完全ロックアウト（連絡先を保持していない） | リカバリーコード or メールを検討（C-07） |
 | CSPあり・tokenはlocalStorage平文 | XSS成立時のtoken漏洩riskは残る | production responseでCSPをsmokeし、XSS対策を継続 |
 | Google OAuth 未対応 | PIN 管理が必要 | Phase 2 候補 |
-| App.vue 4,901行（2026-12-10） | 同期バグ混入率 | REF-001（保留） |
+| App.vue 4,901行（2026-12-10） | 同期バグ混入率 | 解消（REF-001・2026-12-24 に閉じた。500行を超えるファイルは0件、`check-structure` が止める） |
