@@ -84,6 +84,7 @@ const DENY = [
   ['POST', '/store/*/tasks/*/mark', `${S}/tasks/t1/mark`],
   ['GET', '/store/*/checklists', `${S}/checklists`],
   ['POST', '/store/*/checklists', `${S}/checklists`],
+  ['POST', '/store/*/checklists/closed', `${S}/checklists/closed`],
   ['POST', '/store/*/checklists/*/runs/*/mark', `${S}/checklists/c1/runs/2026-08-09/mark`],
   ['GET', '/store/*/templates', `${S}/templates`],
   ['POST', '/store/*/templates', `${S}/templates`],
