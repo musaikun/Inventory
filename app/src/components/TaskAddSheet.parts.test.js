@@ -324,3 +324,25 @@ describe('定期を直すときのお休み・消す', () => {
     expect(btn('消す', sheet().querySelector('.ta-edit-row')).disabled).toBe(false)
   })
 })
+
+describe('ホームのタスク登録', () => {
+  it('担当者を変えて明日を選んでも詳細設定を開閉できる', async () => {
+    await staff([{ id: 's', name: '佐藤' }, { id: 'o', name: '店主', owner: true }])
+    await mount({ quick: true })
+    const select = sheet().querySelector('select')
+    select.value = 'none'
+    select.dispatchEvent(new Event('change'))
+    await click(btn('明日'))
+    expect(row('repeat')).toBeNull()
+    await click(btn('詳細設定'))
+    expect(row('repeat')).toBeTruthy()
+    await click(btn('詳細設定'))
+    expect(select.value).toBe('none')
+    expect(btn('明日').getAttribute('aria-pressed')).toBe('true')
+  })
+  it('チェック表から名前と編集できる項目を引き継ぐ', async () => {
+    await mount({ quick: true, checklist: { name: '開店', data: { items: [{ text: '看板' }] } } })
+    expect(sheet().querySelector('[aria-label="業務名"]').value).toBe('開店')
+    expect(sheet().querySelector('[aria-label="項目1"]').value).toBe('看板')
+  })
+})

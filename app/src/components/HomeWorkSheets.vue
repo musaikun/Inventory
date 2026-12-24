@@ -8,8 +8,8 @@ import {currentStaff,isAuthenticated,isAdmin} from '../composables/useAuth.js'
 import {shopCode} from '../composables/storeShopCode.js'
 import {askConfirm} from '../composables/askConfirm.js'
 import { useLayerWhile } from '../composables/useEscapeKey.js'
-const groupAdd=ref<(()=>void)|undefined>()
-const personalAdd=ref<(()=>void)|undefined>()
+import type {RegistrationTargets} from '../composables/quickRegistration.js'
+const destinations=ref<RegistrationTargets>({})
 const choosing = ref(false)
 useLayerWhile(() => choosing.value, () => { choosing.value = false })
 import ChecklistsPage from './ChecklistsPage.vue'
@@ -57,6 +57,7 @@ function fromTemplates(extra: AddReq | null = null) {
 const saved=ref<AddReq|null>(null)
 watch(()=>[shopCode.value,currentStaff.value?.id,isAuthenticated.value,isAdmin.value],()=>{
   saved.value=taskAdd.value=_ctBack=null
+  destinations.value={}
   choosing.value=false
 },{flush:'sync'})
 async function keep(req:AddReq){
@@ -71,7 +72,7 @@ const opt = (v: unknown) => (isRecord(v) ? v : undefined)
 
 defineExpose({
   openItem,
-  chooseAdd: (open?:()=>void,group?:()=>void) => { groupAdd.value=group; personalAdd.value=open; choosing.value=true },
+  chooseAdd: (targets:RegistrationTargets) => { destinations.value=targets; choosing.value=true },
   openAdd: (req: AddReq) => { taskAdd.value = req },
   openRoutines: () => { routinesOpen.value = true },
   openTemplates: () => { templatesOpen.value = true },
@@ -91,8 +92,6 @@ defineExpose({
         <button type="button" @click="choosing=false; taskAdd={}">タスク</button>
         <button type="button" @click="choosing=false; templatesOpen=true">チェック表から作成</button>
         <button type="button" @click="choosing=false; taskAdd={ event:true }">予定</button>
-        <button v-if="groupAdd" type="button" @click="choosing=false; groupAdd()">複数人に（全員完了）</button>
-        <button v-if="personalAdd" type="button" @click="choosing=false; personalAdd()">自分だけ</button>
         <button type="button" @click="choosing=false">閉じる</button>
       </section>
     </div>
@@ -104,7 +103,7 @@ defineExpose({
   <TaskDetailPage v-if="homeTask" :key="homeTask" :task-id="homeTask" @close="homeTask = null" />
   <ProgressSheet v-if="homeProg" :task="homeProg" @close="homeProg = null" @edit="x => { homeProg = null; taskAdd = { editTaskOf: x } }" />
   <TaskAddSheet
-    v-if="taskAdd" allow-draft :start-kind="taskAdd.event ? 'event' : ''" :checklist="opt(taskAdd.checklist)" :template="opt(taskAdd.template)" :draft="opt(taskAdd.draft)"
+    v-if="taskAdd" allow-draft :quick="!taskAdd.event && !taskAdd.editOf && !taskAdd.editTaskOf" :destinations="destinations" :start-kind="taskAdd.event ? 'event' : ''" :checklist="opt(taskAdd.checklist)" :template="opt(taskAdd.template)" :draft="opt(taskAdd.draft)"
     :edit-of="opt(taskAdd.editOf)" :edit-task-of="opt(taskAdd.editTaskOf)" @keep="keep" @close="taskAdd = null" @templates="toTemplates"
   />
 </template>

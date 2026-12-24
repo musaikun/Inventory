@@ -27,11 +27,12 @@ interface Span { id: string, text: string, start: string, end: string, state: st
 
 const props = withDefaults(defineProps<{
   today: string
+  earliest?: string
   focus?: string     // この日を含む月を出す
   selected?: string
   info: (date: string) => DayInfo
   spans?: readonly Span[]
-}>(), { focus: '', selected: '', spans: () => [] })
+}>(), { earliest: '', focus: '', selected: '', spans: () => [] })
 const emit = defineEmits<{ pick: [date: string, at: { col: number, row: number, rows: number }], span: [id: string] }>()
 const EV_MAX = 4   // イベントの段
 const PG_MAX = 3   // 進行中のやることの段
@@ -179,7 +180,7 @@ const ST_LABEL: Record<string, string> = { y: '全部済み', p: '一部', x: '�
         v-for="c in cells" :key="c.key" type="button"
         :class="['jm-c', { out: !c.inMonth, sun: c.sun, sat: c.sat, today: c.key === today, sel: c.key === selected }]"
         :style="{ gridRow: c.row + 1, gridColumn: c.col + 1 }"
-        :data-date="c.key"
+        :data-date="c.key" :disabled="!!earliest && c.key<earliest"
         @click="emit('pick', c.key, { col: c.col, row: c.row, rows: c.rows })"
       >
         <!-- 読み上げの日付と状態は中の文字で渡す（aria-label にすると見える数字・札と名前が食い違う → axe） -->
@@ -220,6 +221,7 @@ const ST_LABEL: Record<string, string> = { y: '全部済み', p: '一部', x: '�
 </template>
 
 <style scoped>
+.jm-c:disabled{opacity:.38;cursor:default}
 .jm { position: relative; display: flex; flex-direction: column; height: 100%; min-height: 0; background: var(--surface); }   /* 横は親（一覧とつながった帯）の横スクロールに任せる */
 .jm-h { display: flex; align-items: center; gap: 8px; padding: 14px 12px 8px; }
 .jm-h h2 { margin: 0 auto 0 0; display: flex; align-items: baseline; gap: 6px; }

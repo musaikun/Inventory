@@ -17,7 +17,7 @@ function open(){
   error.value=''
   creating.value=true
 }
-defineExpose({open,ready})
+defineExpose({open,ready,save})
 useLayerWhile(()=>creating.value,()=>{if(!busy.value) close()})
 const active=computed(()=>items.value.filter(t=>t.percent<100))
 const finished=computed(()=>items.value.filter(t=>t.percent===100))

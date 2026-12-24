@@ -34,6 +34,7 @@ export function useTaskSubmit(o: Options) {
     && (f.isEventMode.value || f.repeat.value === 'none' || o.repeatOk.value))
   function assignTask() {
     const v = f.who.value
+    if(v==='none'||v==='anyone') return {mode:v}
     return v.startsWith('p:') ? { mode: 'person', id: v.slice(2), name: o.whoName.value } : { mode: o.hasStaff.value ? 'all' : 'anyone' }
   }
   function assignChecklist() {

@@ -1,0 +1,143 @@
+<script setup lang="ts">
+import {computed,ref,watch} from 'vue'
+import {staffNames} from '../composables/useAuth.js'
+import {isMeId} from '../composables/useDeviceId.js'
+import {draftOf,type TaskForm} from '../composables/taskFormState.js'
+import type {RegistrationTargets} from '../composables/quickRegistration.js'
+import {frequency} from '../../../shared/monthRules.js'
+import {localDateKey} from '../utils/localDate.js'
+import {TASK_TEXT_MAX,TASK_NOTE_MAX} from '../services/taskFields.js'
+
+type Row={id:string,label:string,value:string,set:boolean}
+const props=defineProps<{form:TaskForm,rows:Row[],today:string,targets?:RegistrationTargets,canSubmit:boolean,busy:boolean,showNote:boolean,kind:string}>()
+const emit=defineEmits<{cancel:[],open:[id:string],clear:[id:string],keep:[value:unknown],close:[],submit:[],date:[day:string]}>()
+const {name,day,who,items,note,repeat,weekdays,monthDays,time,times,deadline,tbd,adminsOnly}=props.form
+const tomorrow=localDateKey(new Date(new Date(props.today+'T12:00:00').getTime()+86400000))
+const expanded=ref(false),ids=ref<string[]>([]),sending=ref(false),message=ref('')
+const me=computed(()=>staffNames.value.find(p=>isMeId(p.id)))
+const team=computed(()=>staffNames.value.some(p=>!p.owner))
+const mine=computed(()=>me.value?'p:'+me.value.id:'')
+const mode=ref(who.value==='anyone'?'anyone':mine.value&&who.value===mine.value?'self':who.value.startsWith('p:')?'person':who.value==='none'?'none':team.value&&me.value?'self':'anyone')
+const initial=mode.value
+const initialWho=who.value
+const privateMode=computed(()=>mode.value==='private')
+const group=computed(()=>mode.value==='group')
+const target=computed(()=>privateMode.value||group.value)
+const restricted=computed(()=>!!(items.value.length||time.value||times.value.length||note.value||deadline.value||tbd.value||adminsOnly.value||!day.value))
+const conflict=computed(()=> (note.value&&!props.showNote)||(adminsOnly.value&&!props.rows.some(r=>r.id==='vis')))
+const invalid=computed(()=>conflict.value||sending.value||!props.canSubmit||
+  (group.value&&(ids.value.length<2||ids.value.length>100))||
+  (mode.value==='person'&&!staffNames.value.some(p=>'p:'+p.id===who.value))||
+  (mode.value==='self'&&!me.value)||(mode.value==='none'&&(repeat.value!=='none'||items.value.length>0)))
+function assign(){
+  if(mode.value==='person'){
+    if(!who.value.startsWith('p:')||who.value===mine.value) who.value=''
+  }else who.value=mode.value==='self'?mine.value:mode.value
+}
+watch(mode,()=>{message.value='';assign()},{flush:'sync'})
+if(initial==='self'||initial==='anyone') assign()
+const details=computed(()=>props.rows.filter(r=>!['day','who'].includes(r.id)&&(!target.value||privateMode.value&&r.id==='repeat')))
+const chips=computed(()=>{
+  const a=details.value.filter(r=>r.set).map(r=>({id:r.id,text:r.id==='deadline'?'締め切り '+r.value:r.value}))
+  if(adminsOnly.value&&!a.some(x=>x.id==='vis')) a.push({id:'vis',text:'管理者だけ'})
+  if(note.value) a.push({id:'note',text:'メモ'})
+  return a
+})
+function keep(){emit('keep',{draft:draftOf(props.form),event:false})}
+async function submit(){
+  if(invalid.value||props.busy||props.form.open.value) return
+  if(!target.value) return emit('submit')
+  const text=name.value.trim()
+  const rule=repeat.value==='weekly'?'weekly:'+weekdays.value.join(','):repeat.value==='monthly'?'monthly:'+monthDays.value.join(','):repeat.value==='daily'?'daily':'once'
+  if(!frequency(rule)||restricted.value||group.value&&rule!=='once') return
+  sending.value=true
+  try{
+    const ok=privateMode.value?await props.targets?.personal?.({text,day:day.value,repeat:rule}):
+      await props.targets?.group?.({text,day:day.value,ids:ids.value})
+    if(ok) emit('close')
+    else message.value='登録できませんでした。通信と登録内容を確認してください。'
+  }finally{sending.value=false}
+}
+defineExpose({submit,sending,dirty:computed(()=>mode.value!==initial||ids.value.length>0||(mode.value==='person'&&who.value!==initialWho))})
+</script>
+<template>
+  <header><strong>業務を追加&#x3000;{{ kind }}</strong>
+    <button v-if="name.trim() && !target" type="button" :disabled="busy" @click="keep">一時保存</button>
+  </header>
+  <div class="fields">
+    <label>業務名<input v-model="name" class="ta-name" aria-label="業務名" placeholder="例&#x3000;備品を発注する" enterkeyhint="done" :maxlength="TASK_TEXT_MAX" /></label>
+    <div>{{ repeat!=='none'?'開始日':group?'期限日':'日付' }}
+      <div class="dates">
+        <button v-for="(d,i) in [today,tomorrow]" :key="d" type="button" :aria-pressed="day===d" @click="emit('date',d)">{{ i?'明日':'今日' }}</button>
+        <button type="button" data-row="day" :aria-pressed="!!day && day!==today && day!==tomorrow" @click="emit('open','day')">{{ !day?'日付なし':day===today||day===tomorrow?'日付指定':day.replaceAll('-','/') }}</button>
+      </div>
+    </div>
+    <label v-if="team">担当者
+      <select v-model="mode">
+        <option v-if="me" value="self">自分</option>
+        <option v-if="targets?.personal" :disabled="restricted" value="private">自分のみ（非公開）</option>
+        <option value="anyone">誰でもOK</option>
+        <option v-if="targets?.group" value="group" :disabled="restricted||repeat!=='none'">複数人（全員完了）</option>
+        <option value="person">担当者を指定</option>
+        <option value="none" :disabled="repeat!=='none'||!!items.length">あとで決める</option>
+      </select>
+    </label>
+    <label v-else-if="targets?.personal" class="check"><input type="checkbox" :checked="privateMode" :disabled="restricted" @change="mode=privateMode?'anyone':'private'" />自分のみ（非公開）</label>
+    <label v-if="mode==='person'">担当する人<select v-model="who"><option disabled value="">選択してください</option>
+      <option v-for="p in staffNames" :key="p.id" :value="'p:'+p.id">{{ p.name }}</option></select></label>
+    <div v-if="group" class="members">
+      <label class="check"><input type="checkbox" :checked="ids.length===staffNames.length" @change="ids=ids.length===staffNames.length?[]:staffNames.map(p=>p.id)" />すべて選択（{{ ids.length }}人）</label>
+      <label v-for="p in staffNames" :key="p.id" class="check"><input v-model="ids" type="checkbox" :value="p.id" />{{ p.name }}</label>
+      <small>2〜100人を選択。全員が完了すると業務が完了します。</small>
+    </div>
+    <small v-if="privateMode">管理者やほかのスタッフには表示されません。</small>
+    <small v-if="mode==='none' && (repeat!=='none'||items.length)">定期・チェック表の担当者は「誰でもOK」または人を選んでください。</small>
+    <slot name="checklist" />
+    <small v-if="conflict" role="alert">この組み合わせではメモや公開範囲を保存できません。設定を外してください。</small>
+    <button v-if="!group" class="more" type="button" :aria-expanded="expanded" @click="expanded=!expanded">
+      <b>{{ expanded?'−':'＋' }} 詳細設定</b><small>{{ chips.length?chips.length+'件設定中':privateMode?'繰り返し':'時刻・繰り返し・メモなど' }}</small>
+    </button>
+    <div v-if="chips.length" class="chips">
+      <button v-for="c in chips" :key="c.id" type="button" :aria-label="c.text+'を外す'" @click="emit('clear',c.id)">{{ c.text }}&#x3000;×</button>
+    </div>
+    <div v-if="expanded && !group" class="settings">
+      <button v-for="r in details" :key="r.id" type="button" class="ta-row" :data-row="r.id" @click="emit('open',r.id)">
+        {{ r.id==='repeat'?'繰り返し':r.label }}<span class="ta-v">{{ r.value }} ›</span>
+      </button>
+      <label v-if="!target && showNote">メモ<textarea v-model="note" class="ta-memo" rows="3" :maxlength="TASK_NOTE_MAX"></textarea></label>
+    </div>
+    <slot />
+    <p v-if="message" role="alert">{{ message }}</p>
+  </div>
+  <footer>
+    <button type="button" :disabled="busy||sending" @click="emit('cancel')">キャンセル</button>
+    <button type="submit" class="ta-go" :disabled="invalid||busy">登録</button>
+  </footer>
+</template>
+<style scoped>
+header,footer,.dates,.more,.ta-row,.check,.chips{display:flex;align-items:center;gap:8px}
+header,.more,.ta-row{justify-content:space-between}
+header{padding:15px 19px 4px;font-size:18px;min-height:36px}
+.fields,.settings,label{display:grid;gap:6px;min-width:0}
+.fields{overflow:auto;min-height:0;display:flex;flex-direction:column;gap:13px;padding:12px 19px 16px;color:#496579;font-size:14px;overscroll-behavior:contain}
+.fields>*{flex:none}
+button,input,select,textarea{font:inherit;min-height:46px;box-sizing:border-box;border:1px solid #cadbe5;border-radius:12px;background:white;color:#182f3b;padding:9px 11px;font-weight:650;min-width:0}
+input,select,textarea{font-size:16px;width:100%}
+input[type=checkbox]{width:20px;min-height:20px;accent-color:#006879}
+input.ta-name{height:51px}
+.dates{margin-top:6px;display:grid;grid-template-columns:1fr 1fr 1.3fr;gap:6px}
+.dates button{padding:4px}
+button[aria-pressed=true]{border-color:#007c98;background:#e4f4f6;color:#006983}
+button[aria-pressed=true]::before{content:'✓ '}
+.more,header button{border:0;color:#00718a;padding:0;min-height:40px}
+header button{font-size:14px}
+small,.ta-v{color:#526d7e;font-size:13px;font-weight:500}
+.chips{flex-wrap:wrap;gap:5px}
+.chips button{background:#e7f5f7;border:0;color:#00657b;font-size:13px;overflow-wrap:anywhere}
+.check{min-height:44px}
+footer{border-top:1px solid #e2eaef;padding:12px 19px calc(16px + env(safe-area-inset-bottom));display:grid;grid-template-columns:2fr 3fr}
+footer button{color:#446073}
+footer .ta-go{background:#006878;color:white;text-align:center}
+footer .ta-go:disabled{background:#557780}
+[role=alert]{color:#a43a35}
+</style>

@@ -24,7 +24,7 @@ export interface FormDraft {
   items?: FormItem[]; itemsName?: string
 }
 export interface FormProps {
-  date: string; startKind: string; presetTime: string; presetWho: string
+  quick?: boolean; date: string; startKind: string; presetTime: string; presetWho: string
   template: TemplateLike | null; checklist: { name: string; data?: { items?: TextItem[] } } | null; draft: FormDraft | null
   editOf: ChecklistLike | null; editEvent: TaskLike | null; editTaskOf: TaskLike | null
 }
@@ -123,6 +123,7 @@ export function createTaskForm(props: FormProps, people: ComputedRef<Person[]>, 
     times.value = ts?.length ? [...ts] : time.value ? [time.value] : []
   }
 
+  if (props.quick && who.value === 'all') who.value = 'anyone'
   const snap = formKey(f)
   // チェック表を作りに行って戻ってきたとき: 打っていた中身を入れ直す（付けたチェック表は新しく選んだもの・User 2026-11-10）
   if (props.draft) {
@@ -130,7 +131,7 @@ export function createTaskForm(props: FormProps, people: ComputedRef<Person[]>, 
     name.value = d.name ?? ''; note.value = d.note ?? ''
     day.value = d.day ?? day.value; time.value = d.time ?? ''; endTime.value = d.endTime ?? ''; deadline.value = d.deadline ?? ''; tbd.value = !!d.tbd
     repeat.value = d.repeat ?? 'none'; weekdays.value = [...(d.weekdays ?? [])]; monthDays.value = [...(d.monthDays ?? [])]; times.value = [...(d.times ?? [])]
-    if (d.who && (d.who === 'all' || known(d.who))) who.value = d.who
+    if (d.who && (['all','anyone','none'].includes(d.who) || known(d.who))) who.value = d.who
     adminsOnly.value = !!d.adminsOnly
     // 新しく選ばずに戻ったら、前に付けていたチェック表のまま
     if (!props.checklist && d.items?.length) { items.value = d.items.map(x => ({ ...x })); itemsName.value = d.itemsName ?? '' }

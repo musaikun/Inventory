@@ -68,7 +68,7 @@ async function copy(t:PersonalItem) {
   close()
   emit('copy',{name:t.text,day:t.day>today.value?t.day:today.value})
 }
-defineExpose({ready,open})
+defineExpose({ready,open,save})
 </script>
 <template>
   <section v-if="ready && items.length" class="personal" aria-label="自分だけ">

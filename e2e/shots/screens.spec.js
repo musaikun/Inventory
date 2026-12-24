@@ -13,30 +13,44 @@ import { acceptDialogs, registerStore, startFirstStocktake, addItemWithQty, comp
 const OUT = join(process.cwd(), '.shots')   // npm run shots は e2e/ で回る
 
 // [ファイル名, 層の名前の並び（空 = ホーム）, 開いた後に押すもの]
+async function openRegistration(p){
+  await p.getByRole('button',{name:'業務を追加',exact:true}).click()
+  await p.getByRole('button',{name:'タスク',exact:true}).click()
+}
+async function privateRoutine(p,label){
+  await openRegistration(p)
+  await p.getByLabel('業務名',{exact:true}).fill('明日の準備を確認')
+  await p.getByLabel('自分のみ（非公開）',{exact:true}).check()
+  await p.locator('.quick .more').click()
+  await p.locator('.quick [data-row=repeat]').click()
+  await p.getByRole('radio',{name:label,exact:true}).click()
+}
 const SCREENS = [
   ['01-home-today', [], async (p) => p.locator('.ht-modes').getByRole('tab', { name: '本日の状況' }).click()],
   ['01-home-order', [], async (p) => p.getByRole('button', { name: '並び替え', exact: true }).click()],
+  ['01-home-register', [], async p => {
+    await openRegistration(p)
+    await expect(p.locator('.quick .settings')).toHaveCount(0)
+  }],
+  ['01-home-pick-day', [], async p => {
+    await openRegistration(p)
+    await p.locator('.quick [data-row=day]').click()
+    await expect(p.locator('.registration-month .jm')).toBeVisible()
+  }],
   ['01-home-personal', [], async p => {
-    await p.getByRole('button',{name:'業務を追加'}).click()
-    await p.getByRole('button',{name:'自分だけ',exact:true}).click()
-    await p.getByPlaceholder('やることを入力').fill('明日の準備を確認')
-    await p.locator('.private-sheet select').selectOption('daily')
+    await privateRoutine(p,'毎日')
+    await p.locator('.ta-done').click()
   }],
   ['01-home-monthly', [], async p => {
-    await p.getByRole('button',{name:'業務を追加'}).click()
-    await p.getByRole('button',{name:'自分だけ',exact:true}).click()
-    await p.getByPlaceholder('やることを入力').fill('月末の資料を確認')
-    await p.locator('.private-sheet select').first().selectOption('monthly')
+    await privateRoutine(p,'毎月')
     await p.getByLabel('毎月の指定方法').selectOption('W')
     await p.getByLabel('週',{exact:true}).selectOption('L')
     await expect(p.locator('.month-picker')).toContainText('次回から')
   }],
   ['01-home-private-list', [], async p => {
-    await p.getByRole('button',{name:'業務を追加'}).click()
-    await p.getByRole('button',{name:'自分だけ',exact:true}).click()
-    await p.getByPlaceholder('やることを入力').fill('明日の準備を確認')
-    await p.locator('.private-sheet select').selectOption('daily')
-    await p.getByRole('button',{name:'自分だけに登録'}).click()
+    await privateRoutine(p,'毎日')
+    await p.locator('.ta-done').click()
+    await p.locator('.quick .ta-go').click()
     await expect(p.locator('.personal .title')).toHaveText('明日の準備を確認')
     await p.reload()
     await expect(p.locator('.personal .title')).toHaveText('明日の準備を確認')

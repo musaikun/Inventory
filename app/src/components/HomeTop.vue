@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type {RegistrationTargets} from '../composables/quickRegistration.js'
 /**
  * トップ（ホーム）。アプリを開いて最初の画面（User決定 2026-10-07・モック docs/mocks/home-top.html）。
  * - 上部: アイコンと同じ「暗い地に光る輪」に、日付・天気（あいさつはやめて帯を低くした・User決定 2026-10-30）
@@ -59,7 +60,7 @@ const props = withDefaults(defineProps<{
   // 業務・在庫などがホームの上に重なっているとき（背景の動きを止める）
   covered?: boolean
 }>(), { activeSession: null, activeOrderSession: null, orderDeadline: '', isOrderDay: false, reorderCount: 0, startingKind: null, live: null, liveOrder: null, firstRun: false, covered: false })
-const emit = defineEmits<{ go: [k: string], stock: [], order: [], resume: [s: Rec], add: [personal?:()=>void,group?:()=>void], copyPersonal:[draft:{name:string,day:string}], openCalendar: [], openItem: [r: unknown], firstImport: [], firstCount: [] }>()
+const emit = defineEmits<{ go: [k: string], stock: [], order: [], resume: [s: Rec], add: [targets:RegistrationTargets], copyPersonal:[draft:{name:string,day:string}], openCalendar: [], openItem: [r: unknown], firstImport: [], firstCount: [] }>()
 
 // 一覧を取り込めたら、はじめにやること等を自動で登録（User決定 2026-11-29・useAutoTasks）。担当の名前も読む（業務を開かずに足しても担当を選べる・User 2026-12-15）
 const _tasksPulled = ref(false)
@@ -75,9 +76,11 @@ const groups=ref<InstanceType<typeof GroupTasks>|null>(null)
 const personal = ref<InstanceType<typeof PersonalTasks> | null>(null)
 const solo = computed(()=>staffNames.value.length===1 && staffNames.value[0]?.owner===true)
 function addFromHome() {
-  const personalAdd=personal.value?.ready ? () => personal.value?.open() : undefined
-  if (can('task.create')) emit('add',personalAdd,groups.value?.ready && staffNames.value.length>1 ? ()=>groups.value?.open() : undefined)
-  else personalAdd?.()
+  if (!can('task.create')) return personal.value?.open()
+  const targets:RegistrationTargets={}
+  if(personal.value?.ready) targets.personal=item=>personal.value?.save({op:'add',...item})??Promise.resolve(false)
+  if(groups.value?.ready) targets.group=item=>groups.value?.save({op:'add',...item})??Promise.resolve(false)
+  emit('add',targets)
 }
 const today = localDateKey()
 const wx = computed(() => {

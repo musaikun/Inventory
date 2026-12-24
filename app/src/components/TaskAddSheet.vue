@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import QuickTask from './QuickTask.vue'
+import TaskRegistrationMonth from './TaskRegistrationMonth.vue'
+import type {RegistrationTargets} from '../composables/quickRegistration.js'
 import MonthPicker from './MonthPicker.vue'
 /**
  * 業務を追加する、ただ1つの入口（User決定 2026-11-07・キャンバス「業務の追加」①。2026-11-05 の「まず種類を選ぶ」を置き換えた）。
@@ -30,6 +33,8 @@ import { useTaskSubmit } from '../composables/useTaskSubmit'
 const props = withDefaults(defineProps<{
   date?: string                       // 既定の日（空なら今日）
   allowDraft?: boolean
+  quick?:boolean
+  destinations?:RegistrationTargets
   startKind?: string                  // 'someday' | 'progress' | 'task'（開いたときの形）
   template?: Record<string, unknown> | null    // ★ お気に入りから開く
   checklist?: Record<string, unknown> | null   // チェック表（ひな形）を付けて開く
@@ -39,7 +44,7 @@ const props = withDefaults(defineProps<{
   editOf?: Record<string, unknown> | null      // 定期（チェック表）を直す。作るのと同じ画面で直す（User決定 2026-11-11）
   editEvent?: Record<string, unknown> | null   // イベントを直す
   editTaskOf?: Record<string, unknown> | null  // 登録したやることを直す（期限・日付・時刻・担当など・User決定 2026-11-11）
-}>(), { date: '', startKind: '', template: null, checklist: null, presetTime: '', presetWho: '', draft: null, editOf: null, editEvent: null, editTaskOf: null })
+}>(), { destinations: undefined, date: '', startKind: '', template: null, checklist: null, presetTime: '', presetWho: '', draft: null, editOf: null, editEvent: null, editTaskOf: null })
 const emit = defineEmits(['close', 'added', 'templates','keep'])
 // 受け取った中身を型に絞る（形の合わないものは無いものとして扱う）
 const editOfIn = asChecklist(props.editOf), editEventIn = asTask(props.editEvent), editTaskIn = asTask(props.editTaskOf)
@@ -56,7 +61,7 @@ const people = computed(() => staffNames.value)
 const hasStaff = computed(() => people.value.some(p => !p.owner))
 // 中身と、開いたときに入れる値（お気に入り・直す・預けた中身）は taskFormState.ts
 const { f, snap: _snap } = createTaskForm({
-  date: props.date, startKind: props.startKind, presetTime: props.presetTime, presetWho: props.presetWho,
+  quick: props.quick, date: props.date, startKind: props.startKind, presetTime: props.presetTime, presetWho: props.presetWho,
   template: asTemplate(props.template), checklist: asChecklistRef(props.checklist), draft: asDraft(props.draft),
   editOf: editOfIn, editEvent: editEventIn, editTaskOf: editTaskIn,
 }, people, hasStaff, isMeId, today)
@@ -65,8 +70,11 @@ const { isEventMode, name, note, day, time, endTime, times, deadline, tbd, isPro
 // ── 閉じる前の確認（入力中なら。外を触っただけで消えないように・User 2026-11-08）──
 /** チェック表の編集へ（打った中身を親に預ける） */
 function toTemplates() { emit('templates', draftOf(f)) }
+if(props.quick && !name.value.trim() && itemsName.value) name.value=itemsName.value
+const quickRef=ref<InstanceType<typeof QuickTask>|null>(null)
 async function tryClose() {
-  if (formKey(f) !== _snap && !await askConfirm({ title: '入力中の業務を捨てて閉じますか？', ok: '捨てて閉じる', cancel: '続ける', danger: true })) return
+  if(busy.value||quickRef.value?.sending) return
+  if ((formKey(f) !== _snap || quickRef.value?.dirty) && !await askConfirm({ title: '入力中の業務を捨てて閉じますか？', ok: '捨てて閉じる', cancel: '続ける', danger: true })) return
   emit('close')
 }
 
@@ -162,7 +170,7 @@ const itemDrag = useListDragReorder({
 function onItemDown(e: PointerEvent) { if (e.target instanceof Element && e.target.closest('.ta-handle')) itemDrag.onDown(e) }
 function blurTarget(e: Event) { if (e.target instanceof HTMLElement) e.target.blur() }
 onUnmounted(() => itemDrag.cleanup())
-function pickList(t: { name: string; data?: { items?: TextItem[] } } | null) { if (t) setItems(f, t.data?.items, t.name); else setItems(f, [], ''); open.value = '' }
+function pickList(t: { name: string; data?: { items?: TextItem[] } } | null) { if (t) setItems(f, t.data?.items, t.name); else setItems(f, [], ''); if(props.quick && t && !name.value.trim()) name.value=t.name; open.value = '' }
 
 // ── 足す・直す・消す・お休み ──
 const { err, busy, canSubmit, submit, removeEvent, togglePause, removeEdit } = useTaskSubmit({
@@ -171,6 +179,23 @@ const { err, busy, canSubmit, submit, removeEvent, togglePause, removeEdit } = u
   added: a => emit('added', a), close: () => emit('close'),
 })
 
+function clearSetting(id:string){
+  if(id==='time'){time.value=endTime.value='';times.value=[]}
+  if(id==='repeat') setRepeat('none')
+  if(id==='note') note.value=''
+  if(id==='vis') adminsOnly.value=false
+  if(id==='deadline') clearDeadline()
+  if(id==='list') pickList(null)
+}
+function chooseDate(key:string){
+  if(key<today||open.value==='deadline'&&key<=(day.value||today)) return
+  pickDay({key})
+}
+const nextDay=computed(()=>{
+  const d=new Date((day.value||today)+'T12:00:00')
+  d.setDate(d.getDate()+1)
+  return localDateKey(d)
+})
 useEscapeKey(() => tryClose())
 useLayerWhile(() => open.value, () => { open.value = '' })
 </script>
@@ -178,7 +203,31 @@ useLayerWhile(() => open.value, () => { open.value = '' })
 <template>
   <Teleport to="body">
     <div class="ta-bg pt-fade" @click.self="tryClose">
-      <form class="ta pt-sheet" role="dialog" :aria-label="editing ? '定期を直す' : editEvent ? 'イベントを直す' : taskEdit ? 'やることを直す' : '業務を追加'" @submit.prevent="submit">
+      <form class="ta pt-sheet" :class="{quick}" role="dialog" :aria-label="editing ? '定期を直す' : editEvent ? 'イベントを直す' : taskEdit ? 'やることを直す' : '業務を追加'" @submit.prevent="quick ? quickRef?.submit() : submit()">
+        <QuickTask v-if="quick" ref="quickRef" :form="f" :today="today" :kind="repeat==='none'?kind.label:'繰り返し'"
+          :targets="destinations" :rows="rows" :show-note="showNote" :busy="busy" :can-submit="canSubmit"
+          @date="chooseDate" @cancel="tryClose" @open="toggleRow" @clear="clearSetting" @keep="req=>emit('keep',req)" @submit="submit" @close="emit('close')">
+          <p v-if="err" class="ta-err" role="alert">{{ err }}</p>
+          <template #checklist>
+            <details v-if="items.length">
+              <summary>{{ itemsName || 'チェック表' }}（{{ items.length }}項目）</summary>
+            <ul v-if="items.length" :ref="setItemsEl" class="ta-items"
+              @pointerdown="onItemDown" @pointermove="itemDrag.onMove" @pointerup="itemDrag.onUp"
+              @pointercancel="itemDrag.onUp" @lostpointercapture="itemDrag.onUp" @touchmove="itemDrag.onTouchMove">
+              <li v-for="(it, i) in items" :key="it.id" :data-id="it.id" :class="['ta-it', { many: items.length > 1 }]">
+                <button v-if="items.length > 1" type="button" class="ta-handle" :aria-label="`${it.text} を運ぶ。現在 ${i + 1} 番目。上下矢印キーで移動`" @keydown="itemDrag.onKeydown($event, it.id)">⋮⋮</button>
+                <input v-model="it.text" type="text" class="ta-it-in" :maxlength="CL_ITEM_MAX" :aria-label="`項目${i + 1}`" @blur="fixItem(i)" @keydown.enter.prevent="blurTarget" />
+                <button type="button" class="ta-it-x" :aria-label="`${it.text}を消す`" @click="removeItem(i)">✕</button>
+              </li>
+            </ul>
+            <div v-if="(items.length || editing)" class="ta-it-add">
+              <input v-model="itemDraft" type="text" :maxlength="CL_ITEM_MAX" aria-label="項目を足す" placeholder="＋ 項目を足す" @keydown.enter.prevent="addItemText" />
+              <button v-if="itemDraft.trim()" type="button" class="ta-it-go" @click="addItemText">足す</button>
+            </div>
+            </details>
+          </template>
+        </QuickTask>
+        <template v-else>
         <div class="ta-h">
           <button type="button" class="ta-x" @click="tryClose">やめる</button>
           <span :key="kind.label" :class="['ta-kind', kind.k]" data-test="kind">{{ kind.label }}</span>
@@ -223,11 +272,18 @@ useLayerWhile(() => open.value, () => { open.value = '' })
           </template>
         </div>
 
+        </template>
         <!-- 行の中身はモーダルで選ぶ（一覧の中で開くと見づらい・User決定 2026-11-07） -->
         <div v-if="open" class="ta-mbg pt-fade" @click.self="open = ''">
           <section class="ta-modal pt-sheet" role="dialog" :aria-label="modalTitle">
             <div class="ta-mh"><b>{{ modalTitle }}</b><button type="button" class="ta-done" @click="open = ''">完了</button></div>
-              <div v-if="open === 'day' || open === 'deadline'" class="ta-cal">
+              <div v-if="quick && (open==='day'||open==='deadline')">
+                <TaskRegistrationMonth :today="today" :selected="open==='day'?day:deadline" :min="open==='day'?today:nextDay" @pick="chooseDate" />
+                <button v-if="open==='day' && day && who!=='private' && who!=='group'" type="button" class="ta-clear" @click="clearDay">日付なしにする</button>
+                <button v-if="open==='deadline'" type="button" class="ta-clear" @click="setTbd">締め切り未定</button>
+                <button v-if="open==='deadline' && isProg" type="button" class="ta-clear" @click="clearDeadline">締め切りを外す</button>
+              </div>
+              <div v-else-if="open === 'day' || open === 'deadline'" class="ta-cal">
                 <div class="ta-cal-h"><b>{{ calYm.y }}年{{ calYm.m + 1 }}月</b><button type="button" aria-label="前の月" @click="stepCal(-1)">‹</button><button type="button" aria-label="次の月" @click="stepCal(1)">›</button></div>
                 <div class="ta-cal-g" @touchstart.passive="calSwipe.onTouchStart" @touchmove.passive="calSwipe.onTouchMove" @touchend.passive="calSwipe.onTouchEnd" @touchcancel.passive="calSwipe.onTouchCancel">
                   <span v-for="w in WEEK" :key="w" class="wd">{{ w }}</span>
@@ -292,7 +348,7 @@ useLayerWhile(() => open.value, () => { open.value = '' })
               </div>
           </section>
         </div>
-        <p v-if="err" class="ta-err" role="alert">{{ err }}</p>
+        <p v-if="err && !quick" class="ta-err" role="alert">{{ err }}</p>
         <p v-if="editEvent && !evEditable" class="ta-edit-note">直す・消すのは、作った人とオーナーです</p>
         <button v-if="editEvent && canRemoveTask(editEvent)" type="button" class="ta-edit-b danger" @click="removeEvent">このイベントを消す</button>
         <template v-if="editing">
@@ -313,6 +369,8 @@ useLayerWhile(() => open.value, () => { open.value = '' })
 .ta { width: 100%; max-width: 600px; height: min(680px, 90dvh); overflow-y: auto; background: #f3f7f9; border-radius: 22px 22px 0 0;
   padding: 12px 14px calc(18px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 12px; box-sizing: border-box; }
 .ta > * { flex: none; }
+.ta.quick{display:grid;grid-template-rows:auto minmax(0,1fr) auto;height:auto;max-height:88dvh;padding:0;gap:0;background:var(--surface,#fff);overflow:hidden}
+.ta.quick .ta-modal{max-height:86dvh}
 .ta-h { display: flex; align-items: center; min-height: 44px; }
 .ta-x, .ta-go { flex: none; min-width: 64px; min-height: 44px; border: none; background: none; font: inherit; font-size: 15px; cursor: pointer; }
 .ta-x { color: var(--text-muted); font-weight: 700; text-align: left; }
