@@ -30,8 +30,9 @@ import { ownPushEndpoint } from './usePush.js'
 import { AUTO_BY } from '../services/autoTasks.js'
 import { TASK_TEXT_MAX, TASK_NOTE_MAX, EVENT_CATEGORIES, isEvent, TASK_CATEGORIES, TASK_ASSIGNS, PROGRESS, DATE_RE as _DATE_RE, dateOk as _dateOk,
   TIME_RE, timeOrNull as _time, byTime as _byTime, assignFields as _assignFields, cleanSteps as _cleanSteps, newStepId, idleDays,
-  buildTask, SERVER_KEYS as _SERVER_KEYS, takeRemote, type TaskStep, type BuildOpts } from '../services/taskFields'
+  buildTask, SERVER_KEYS as _SERVER_KEYS, type TaskStep, type BuildOpts } from '../services/taskFields'
 import { isRecord } from './configShape.js'
+import { markSent, markSettled, isPending, keepsLocal, changedSince, pullStart } from './taskPending'
 import { type Task, type TaskNote, isTask as _isTask, isNote as _isNote, taskLike as _like, LIVE_KEYS } from './taskShape'
 
 // 1件の形と整え方（文面・担当・時刻・手順・進行中など）は services/taskFields.ts
@@ -142,13 +143,13 @@ export function addTask(date: unknown, text: unknown, assign: unknown = null, du
   if (!t) return null
   _data.list.push(t)
   _persist()
-  _dirty.add(t.id)
+  markSent(t.id)
   _firstSave.set(t.id, _send(t).then(ok => { if (!ok) _firstSave.delete(t.id); return ok }))
   return t
 }
 /** 登録がサーバーに届くまで待つ（添付は届いてから送る）。届かなければ false */
 const _firstSave = new Map<string, Promise<boolean>>()
-export async function taskArrived(id: string): Promise<boolean> { return (await _firstSave.get(id)?.catch(() => false)) ?? !_dirty.has(id) }
+export async function taskArrived(id: string): Promise<boolean> { return (await _firstSave.get(id)?.catch(() => false)) ?? !isPending(id) }
 function _build(date: unknown, text: unknown, assign: unknown, dueTime: unknown, opts: BuildOpts = {}): Task | null {
   const t = buildTask(date, text, assign, dueTime, opts, { by: deviceName.value || '', byId: actorId(), admin: isAdmin.value, at: _now(), id: _uid() })
   return _isTask(t) ? t : null
@@ -184,8 +185,7 @@ export function completeAutoTask(id: unknown, fields: Partial<Task> = {}): Task 
 // 1件を丸ごと送ると、別の人が別のところを同時に直したときに先の変更が消え、古い画面からの保存で「済み」が
 // 取り消されることがあった。変えた項目（changed）と、変える前に見ていた値（base）を付けて送り、
 // サーバーが今の1件に重ねる。順番はサーバーの時刻。
-const _dirty = new Set()   // 送った変更の返事をまだ受けていない1件（取り込みで手元の変更を戻さない）
-export function isTaskSyncing(id: string): boolean { return _dirty.has(id) }
+export function isTaskSyncing(id: string): boolean { return isPending(id) }   // 送った変更の返事をまだ受けていない1件 → taskPending
 let _onNotice: ((m: string) => void) | null = null
 /** 他の人の変更とぶつかった・消されていたときの知らせ（App が下の帯に出す） */
 export function setTaskNoticeCallback(fn: ((m: string) => void) | null): void { _onNotice = typeof fn === 'function' ? fn : null }
@@ -199,7 +199,7 @@ function _patch(id: unknown, fields: Partial<Task>, extra: Record<string, unknow
   for (const k of changed) base[k] = t[k] ?? null
   Object.assign(t, fields, { updatedAt: _now() })
   _persist()
-  _dirty.add(t.id)
+  markSent(t.id)
   _send({ ...t, changed, base, ...(extra ?? {}) })   // extra: 記録にだけ渡すもの（取り消しの理由など）
   return t
 }
@@ -209,12 +209,17 @@ setTaskResultHook((sent, res) => {
   if (!isRecord(sent)) return
   const t = _data.list.find(x => x.id === sent.id)
   if (!t) return
-  if (t.updatedAt === sent.updatedAt) _dirty.delete(t.id)   // 送った後にさらに変えていなければ、手元の変更は届いた
-  if (!Array.isArray(sent.changed)) return
-  if (!isRecord(res)) return
+  const latest = t.updatedAt === sent.updatedAt
+  if (latest) markSettled(t.id)   // 送った後に、さらに変えていない
+  if (!Array.isArray(sent.changed) || !isRecord(res)) return
+  // 消せなかった（断られた・サーバーに書かれなかった）: 消えたままに見せず、すぐ戻して知らせる
+  if (latest && t.deletedAt && sent.changed.includes('deletedAt') && (res.rejected || (res.stale && !res.deleted))) {
+    t.deletedAt = null; _persist()
+    return _say(`「${t.text}」を消せませんでした`)
+  }
   if (res.deleted) {
     if (!t.deletedAt) { t.deletedAt = _now(); _persist() }
-    _say(`「${t.text}」は他の人が消していました`)
+    if (!sent.deletedAt) _say(`「${t.text}」は他の人が消していました`)
     return
   }
   const task = res.task
@@ -361,13 +366,13 @@ export function restoreTask(id: unknown): Task | null {
   t.deletedAt = null
   t.updatedAt = _now()
   _persist()
-  _dirty.add(t.id)
+  markSent(t.id)
   _send({ ...t, restore: true, changed: ['deletedAt'], base })
   return t
 }
 
-/** サーバーの一覧を取り込む（同じ1件は updatedAt の新しい方） */
-export function applyRemoteTasks(remote: unknown): void {
+/** サーバーの一覧を取り込む。since ＝ 取りに行く直前の pullStart()。その後に手元で変えたものは残す（→ taskPending） */
+export function applyRemoteTasks(remote: unknown, since = pullStart()): void {
   if (!Array.isArray(remote)) return
   const byId = new Map(_data.list.map(t => [t.id, t]))
   let changed = false
@@ -375,10 +380,10 @@ export function applyRemoteTasks(remote: unknown): void {
     if (!_isTask(r)) continue
     const cur = byId.get(r.id)
     if (!cur) { _data.list.push({ ...r }); changed = true; continue }
+    if (changedSince(cur.id, since)) continue
     // 同じ版でも、ログインした人や Worker の対応状況で担当操作は変わる。
-    if (!_dirty.has(r.id)) for (const k of LIVE_KEYS) if (cur[k] !== r[k]) { cur[k] = r[k]; changed = true }
-    // サーバーが正。手元に送り途中の変更がある1件だけ、時刻の新しい方を残す → takeRemote
-    if (takeRemote(r.updatedAt, cur.updatedAt, _dirty.has(r.id))) { Object.assign(cur, r); changed = true }
+    if (!isPending(r.id)) for (const k of LIVE_KEYS) if (cur[k] !== r[k]) { cur[k] = r[k]; changed = true }
+    if (!keepsLocal(cur, r)) { Object.assign(cur, r); changed = true }
   }
   // 初めて読んだ端末では、すでにあるものを「新着」にしない
   if (!_seenAt.value) markTasksSeen()
@@ -386,9 +391,10 @@ export function applyRemoteTasks(remote: unknown): void {
 }
 
 export async function pullTasks(): Promise<boolean> {
+  const since = pullStart()
   const list = await loadTasksFromD1()
   if (Array.isArray(list)) {
-    applyRemoteTasks(list)
+    applyRemoteTasks(list, since)
     // サーバーに無い「いつか」は送り直す。いつかに対応する前の Worker は日付なしを 400 で断り、
     // 断られた保存は捨てられるので、端末にだけ残ったままになる（2026-10-13）
     const onServer = new Set(list.map(r => (isRecord(r) ? r.id : undefined)))

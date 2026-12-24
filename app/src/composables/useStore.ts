@@ -134,10 +134,11 @@ async function _sendQueued(key: string, code: string, generation: number): Promi
   if (!cur) return 'done'
   const ep = _ENDPOINT[cur.kind]
   try {
-    await _api(ep.path(code, cur.payload), { method: ep.methodOf?.(cur.payload) ?? ep.method, body: JSON.stringify(cur.payload) })
+    const result = await _api(ep.path(code, cur.payload), { method: ep.methodOf?.(cur.payload) ?? ep.method, body: JSON.stringify(cur.payload) })
     if (generation !== _saveGeneration || code !== shopCode.value) return 'stale'
     _noteSent(cur.kind, cur.payload)
     _ack(cur.kind, code, cur.resourceId, cur.rev)
+    if (cur.kind === 'task') _taskResult(cur.payload, result)
     return 'ok'
   } catch (err) {
     const cls = _classify(err)
@@ -149,6 +150,7 @@ async function _sendQueued(key: string, code: string, generation: number): Promi
       _queue.delete(key)
       _syncSize()
       _reject(cur.kind, code, cur.resourceId, err)
+      if (cur.kind === 'task') _taskResult(cur.payload, { rejected: true })
       return 'permanent'
     }
     return 'retry'
@@ -404,9 +406,11 @@ export async function saveMovementToD1(movement: unknown): Promise<boolean> {
 type TaskResultHook = (task: unknown, result: unknown) => void
 let _taskResultHook: TaskResultHook | null = null
 export function setTaskResultHook(fn: TaskResultHook | null | undefined): void { _taskResultHook = typeof fn === 'function' ? fn : null }
+function _taskResult(task: unknown, result: unknown): void { try { _taskResultHook?.(task, result) } catch (_) { /* 返事の扱いで保存を失敗にしない */ } }
 export async function saveTaskToD1(task: unknown): Promise<boolean> {
   const r = await _save('task', _resourceId('task', task), task)
-  if (r.ok && r.result && _taskResultHook) { try { _taskResultHook(task, r.result) } catch (_) { /* 返事の扱いで保存を失敗にしない */ } }
+  if (r.rejected) _taskResult(task, { rejected: true })
+  else if (r.ok && r.result) _taskResult(task, r.result)
   return r.ok
 }
 
