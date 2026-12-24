@@ -19,7 +19,7 @@ export interface ChecklistItem { id: string, text?: string }
 /** ルーティンの表（useChecklists が端末とサーバーから読んだもの。使う項目だけ。ほかの項目はそのまま持つ） */
 // type にしておく（interface だと Record<string, unknown> を受ける関数・画面へ渡せない）
 export type Checklist = {
-  id: string, name?: string, items?: unknown, deletedAt?: unknown, paused?: unknown, breaks?: unknown,
+  id: string, name?: string, items?: unknown, deletedAt?: unknown, paused?: unknown, breaks?: unknown, carryFrom?: unknown,
   startDate?: string | null, repeat?: string | null, repeatDays?: string | number | null, dueTimes?: unknown,
 }
 /** 1項目の印（done ✓ / skip 今日はなし） */
@@ -218,12 +218,34 @@ export function dayStatus(cl: unknown, runs: unknown, date: string, today = loca
   return r.started || r.doneSlots > 0 ? 'p' : 'n'
 }
 
-/** 期間の数え（今日と先の日は数えない）: やった・途中・抜け・やった率（予定の日がなければ null） */
+/** 予定の日より後に済んだか（持ち越して済ませた分を分ける） */
+export function doneLate(r: DayChecklist | null): boolean {
+  return !!r?.complete && r.slots.some(s => !!s.lastAt && localDateKey(new Date(s.lastAt)) > r.date)
+}
+/** 持ち越している回: 持ち越しを入れた日から（長くて30日前まで）昨日まで、済んでいない回を古い順に */
+export function carriedSlots(lists: readonly unknown[], runs: unknown, today: string, days = 30): SlotRun[] {
+  return lists.filter(isChecklist).filter(cl => typeof cl.carryFrom === 'string' && !!cl.carryFrom && !cl.deletedAt && !cl.paused).flatMap(cl =>
+    lastDays(days + 1, today).filter(d => d < today && d >= String(cl.carryFrom))
+      .flatMap(d => dayChecklist(cl, runs, d)?.slots.filter(s => !s.complete) ?? []))
+    .sort((a, b) => a.date.localeCompare(b.date) || a.slot.localeCompare(b.slot))
+}
+/** 今日からの予定の日のうち、まだ印の無い日（1日だけ直すときに選ぶ） */
+export function nextFreeDays(cl: unknown, runs: unknown, today: string, n = 10, within = 92): string[] {
+  const out: string[] = [], d = _d(today)
+  for (let i = 0; i < within && out.length < n; i++, d.setDate(d.getDate() + 1)) {
+    const k = localDateKey(d)
+    if (scheduledOn(cl, k) && !dayChecklist(cl, runs, k)?.slots.some(s => isRecord(runs) && runKey(s.cl.id, k, s.slot) in runs)) out.push(k)
+  }
+  return out
+}
+
+/** 期間の数え（今日と先の日は数えない）: やった・途中・抜け・やった率（予定の日がなければ null）。late＝やったうち、後の日に済ませた数 */
 export function statusStats(cl: unknown, runs: unknown, dates: readonly string[], today = localDateKey()) {
   const c = { y: 0, p: 0, n: 0 }
-  for (const d of dates) { const s = dayStatus(cl, runs, d, today); if ((s === 'y' || s === 'p' || s === 'n') && d < today) c[s]++ }
+  let late = 0
+  for (const d of dates) { const s = dayStatus(cl, runs, d, today); if ((s === 'y' || s === 'p' || s === 'n') && d < today) { c[s]++; if (s === 'y' && doneLate(dayChecklist(cl, runs, d))) late++ } }
   const total = c.y + c.p + c.n
-  return { ...c, total, rate: total ? Math.round(c.y / total * 100) : null }
+  return { ...c, late, total, rate: total ? Math.round(c.y / total * 100) : null }
 }
 
 /** today までの n 日（古い順） */

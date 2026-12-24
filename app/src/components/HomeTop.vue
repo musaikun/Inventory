@@ -22,11 +22,12 @@ import HomeRowSub from './HomeRowSub.vue'
 import {homeUpcoming} from '../services/homeUpcoming.js'
 import GroupTasks from './GroupTasks.vue'
 import PersonalTasks from './PersonalTasks.vue'
+import HomeNotices from './HomeNotices.vue'
 import HomeOrder from './HomeOrder.vue'
 import { ref, nextTick, computed, watch, onMounted, onUnmounted } from 'vue'
 import AppWordmark from './AppWordmark.vue'
 import { isAssignedToMe, tasksOn, eventsOn, overdueTasks, carriedTasks, isMarkedByMe, pullTasks, progressTasks, isNewTask } from '../composables/useTasks.js'
-import { checklistsForDay, pullChecklists, checklists, checklistRuns } from '../composables/useChecklists.js'
+import { checklistsForDay, carriedRoutines, pullChecklists, checklists, checklistRuns } from '../composables/useChecklists.js'
 import { routineCells, repeatLabel } from '../services/checklistSchedule.js'
 import { homeStatus, type HomeRow, type HomeEvent, type HomeRef } from '../services/homeStatus.js'
 import { storeName, isAuthenticated, isAdmin, can, canSeeReport, staffNames, loadStaffNames } from '../composables/useAuth.js'
@@ -73,6 +74,7 @@ const dateLabel = `${now.getMonth() + 1}/${now.getDate()}（${WEEK[now.getDay()]
 
 const { state: weatherState } = useWeather()
 const groups=ref<InstanceType<typeof GroupTasks>|null>(null)
+const notices = ref<InstanceType<typeof HomeNotices> | null>(null)
 const personal = ref<InstanceType<typeof PersonalTasks> | null>(null)
 const solo = computed(()=>staffNames.value.length===1 && staffNames.value[0]?.owner===true)
 function addFromHome() {
@@ -80,6 +82,7 @@ function addFromHome() {
   const targets:RegistrationTargets={}
   if(personal.value?.ready) targets.personal=item=>personal.value?.save({op:'add',...item})??Promise.resolve(false)
   if(groups.value?.ready) targets.group=item=>groups.value?.save({op:'add',...item})??Promise.resolve(false)
+  if(notices.value?.ready) targets.notice=item=>notices.value?.save({op:'add',...item})??Promise.resolve(false)
   emit('add',targets)
 }
 const today = localDateKey()
@@ -115,7 +118,7 @@ const _dayLists = () => checklistsForDay(today).map(d => ({ ...d, cl: { ...d.cl,
 const all = computed(() => homeStatus({
   today, now: nowHm.value,
   tasks: todays.value, overdue: late.value, carry: carriedTasks(today),
-  checklists: _dayLists(), progress: progressTasks.value, events: eventsOn(today),
+  checklists: _dayLists(), carried: carriedRoutines(today), progress: progressTasks.value, events: eventsOn(today),
   isDone: t => (t.assign === 'all' ? isMarkedByMe(t) || !!t.doneAt : !!t.doneAt),
 }, 9999, 9999))
 const _isAutoRow = (r: HomeRow) => r.ref?.type === 'task' && isAutoTask({ id: r.ref.id })
@@ -403,9 +406,8 @@ function onShortcut(k: string) {
             <span class="ht-nm"><span class="ht-t2">{{ x.date.slice(5).replace('-','/') }} {{ x.words }} · {{ x.kind }}</span><b>{{ x.title }}</b></span>
           </button>
         </details>
-        <!-- アプリから: アプリが自動で登録したやること（管理者だけ・済みにするだけ・User 2026-12-07） -->
-        <details v-if="status.app.length" class="ht-box ap notices" aria-label="お知らせ">
-          <summary class="ht-bxh"><b>お知らせ</b><span>{{ status.app.length }}</span></summary>
+        <!-- お知らせ: 店のお知らせと、アプリから。アプリから＝ アプリが自動で登録したやること（管理者だけ・済みにするだけ・User 2026-12-07） -->
+        <HomeNotices ref="notices" :extra="status.app.length">
           <div v-for="r in status.app" :key="r.key" :class="['ht-card', { done: doneKeys.has(r.key) }]" :data-key="r.key">
             <button type="button" :class="['ht-ck', { open: !quickable(r) }]" :aria-label="quickable(r) ? `${r.title}を済みにする` : `${r.title}を開く`" @click="quickCheck(r)">
               <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10" /></svg>
@@ -414,7 +416,7 @@ function onShortcut(k: string) {
               <span class="ht-t1"><b>{{ r.title }}</b></span>
             </button>
           </div>
-        </details>
+        </HomeNotices>
 
         <!-- 過ぎたタスク: 期限を過ぎて、まだ済んでいないもの（User 2026-12-06） -->
         <details v-if="status.past.length" class="ht-box ps" aria-label="過ぎたタスク">

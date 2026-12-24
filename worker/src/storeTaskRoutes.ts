@@ -1,3 +1,5 @@
+import { handleNotices, pushNotice } from './notices.js'
+import { handleChecklistOnce } from './checklistOnce.js'
 import { taskFiles } from './taskFiles.js'
 import { groupTasks } from './groupTasks.js'
 import { personalTasks, personalResponse } from './personalTasks.js'
@@ -22,6 +24,13 @@ import { _requireAuth, _requirePerm, _actor } from './routeGuards.js'
 import { getField, dotField, setField, spreadOf, objectOrThrow } from './unknownField.js'
 
 async function scopedWrite({request,env,code,ctx,origin,allowedOrigin}:StoreCtx,body:unknown) {
+    const notice=getField(body,'notice')
+    if (notice!==undefined) {
+      const identity=await authContext(env.DB,request)
+      const who=await _actor(env.DB,request,code,{})
+      const result=await handleNotices(env.DB,code,identity,who.name||'',notice,title=>{ ctx?.waitUntil?.(pushNotice(env,code,identity?.staffId||'owner',title)) })
+      return personalResponse(result,origin,allowedOrigin)
+    }
     if (getField(body,'groupTask')!==undefined) {
       const identity=await authContext(env.DB,request)
       const result=await groupTasks(env.DB,code,identity,getField(body,'groupTask'),ids=>{
@@ -42,6 +51,7 @@ export const STORE_TASK_ROUTES: Route<StoreCtx>[] = [
     const deny = await _requireAuth(env.DB, request, code, origin, allowedOrigin)
     if (deny) return deny
     const ctxT = await authContext(env.DB, request)
+    if (url.searchParams.get('notices')==='1') return personalResponse(await handleNotices(env.DB,code,ctxT,''),origin,allowedOrigin)
     if (url.searchParams.get('groups')==='1') return personalResponse(await groupTasks(env.DB,code,ctxT),origin,allowedOrigin)
     if (url.searchParams.get('personal')==='1') return personalResponse(await personalTasks(env.DB,code,ctxT),origin,allowedOrigin)
     return jsonResponse(await handleTasksGet(env.DB, code, url.searchParams.get('sinceDays'), { admin: !ctxT || !!ctxT.isAdmin, viewer: ctxT?.shopCode === code ? ctxT.staffId || 'owner' : '' }), 200, origin, allowedOrigin)
@@ -179,6 +189,7 @@ export const STORE_TASK_ROUTES: Route<StoreCtx>[] = [
     if (who.ctx && !who.admin && !ctxCan(who.ctx, 'task.create')) {
       return jsonResponse({ code: 'checklist_forbidden', error: 'チェック表・ルーティンを作る権限がありません' }, 403, origin, allowedOrigin)
     }
+    if (getField(body, 'onlyDate') !== undefined) return resultResponse(await handleChecklistOnce(env.DB, code, body, who, { admin: !!who.admin || !who.ctx }), origin, allowedOrigin)
     return resultResponse(await handleChecklistUpsert(env.DB, code, objectOrThrow(body, 'id'), who, { admin: !!who.admin || !who.ctx }), origin, allowedOrigin)
   }),
   // やることのお気に入り（ひな形・migration 0035・2026-11-05）。読むのは店の誰でも、足すのは「やることを作る」を持つ人、直す・外すのは作った人と管理者

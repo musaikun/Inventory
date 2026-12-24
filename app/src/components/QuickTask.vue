@@ -14,7 +14,7 @@ import {TASK_TEXT_MAX,TASK_NOTE_MAX} from '../services/taskFields.js'
 type Row={id:string,label:string,value:string,set:boolean}
 const props=defineProps<{form:TaskForm,rows:Row[],today:string,targets?:RegistrationTargets,canSubmit:boolean,busy:boolean,showNote:boolean,single:boolean,notifyOk:boolean,saved:boolean,kind:string}>()
 const emit=defineEmits<{cancel:[],open:[id:string],clear:[id:string],keep:[value:unknown],close:[],submit:[],date:[day:string]}>()
-const {name,day,who,items,note,repeat,weekdays,monthDays,time,times,deadline,tbd,adminsOnly,isProg,timeMode,notifyDone,files}=props.form
+const {name,day,who,items,note,repeat,weekdays,monthDays,time,times,deadline,tbd,adminsOnly,isProg,timeMode,notifyDone,files,carryOver}=props.form
 const tomorrow=localDateKey(new Date(new Date(props.today+'T12:00:00').getTime()+86400000))
 const expanded=ref(false),ids=ref<string[]>([]),sending=ref(false),message=ref('')
 const me=computed(()=>staffNames.value.find(p=>isMeId(p.id)))
@@ -29,7 +29,7 @@ const target=computed(()=>privateMode.value||group.value)
 const restricted=computed(()=>!!(items.value.length||time.value||times.value.length||note.value||deadline.value||tbd.value||adminsOnly.value||notifyDone.value||files.value.length||!day.value))
 // この組み合わせでは保存できないものがあるまま登録させない（黙って捨てない）
 const conflict=computed(()=> (note.value&&!props.showNote)||(!props.single&&(notifyDone.value||files.value.length>0||(repeat.value==='none'&&!!time.value&&timeMode.value==='from')))||
-  (isProg.value&&!!time.value)||(adminsOnly.value&&!props.rows.some(r=>r.id==='vis')))
+  (isProg.value&&!!time.value)||(!!target.value&&repeat.value!=='none'&&carryOver.value)||(adminsOnly.value&&!props.rows.some(r=>r.id==='vis')))
 const invalid=computed(()=>conflict.value||sending.value||!props.canSubmit||
   (group.value&&(ids.value.length<2||ids.value.length>100))||
   (mode.value==='person'&&!staffNames.value.some(p=>'p:'+p.id===who.value))||

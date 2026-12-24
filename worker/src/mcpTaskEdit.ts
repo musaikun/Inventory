@@ -183,12 +183,12 @@ function _editRepeat(a: Record<string, unknown>, cur: ChecklistView, today: stri
   if (repeat !== cur.repeat || days !== cur.repeatDays) Object.assign(next, { repeat, repeatDays: days, startDate: cur.startDate > today ? cur.startDate : today })
 }
 
-const _ROUTINE_ONLY = ['repeat', 'weekdays', 'monthDays', 'paused']
+const _ROUTINE_ONLY = ['repeat', 'weekdays', 'monthDays', 'paused', 'carryOver']
 
 /** update_checklist の入力 → 保存する1件（今の表に重ねる・前に見ていた版を付ける） */
 export function planChecklistEdit(a: Record<string, unknown>, cur: ChecklistView, today: string, assign: TaskAssign | null): Record<string, unknown> {
   const routine = cur.repeat !== 'none'
-  if (!routine && _ROUTINE_ONLY.some(k => k in a)) throw new ToolInputError('その日1回のチェック表は繰り返し・お休みを持てません（画面と同じ）', '繰り返すなら add_routine で新しく作る')
+  if (!routine && _ROUTINE_ONLY.some(k => k in a)) throw new ToolInputError('その日1回のチェック表は繰り返し・お休み・持ち越しを持てません（画面と同じ）', '繰り返すなら add_routine で新しく作る')
   if (assign && assign.assign !== 'person' && assign.assign !== 'anyone') throw new ToolInputError('チェック表・定期の担当は、人（assignee）か誰でも（anyone）だけです')
   const next: Record<string, unknown> = { ...cur, baseUpdatedAt: cur.updatedAt }
   if ('name' in a) next.name = planText(a.name, 'name', CL_NAME_MAX)
@@ -202,6 +202,7 @@ export function planChecklistEdit(a: Record<string, unknown>, cur: ChecklistView
     next.startDate = d
   }
   if ('paused' in a) next.paused = a.paused === true
+  if ('carryOver' in a) next.carryOver = a.carryOver === true
   if (assign) Object.assign(next, { assign: assign.assign, assigneeId: assign.assigneeId ?? null, assigneeName: assign.assigneeName ?? null })
   return next
 }

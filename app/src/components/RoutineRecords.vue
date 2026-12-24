@@ -10,7 +10,7 @@ import { useEscapeKey, useLayerWhile } from '../composables/useEscapeKey.js'
 import { ref, computed } from 'vue'
 import { checklists, checklistRuns, type Checklist } from '../composables/useChecklists.js'
 import { isRecord } from '../composables/configShape.js'
-import { dayStatus, statusStats, lastDays, monthDays, dayChecklist, whenLabel, isSimple, type DayChecklist } from '../services/checklistSchedule.js'
+import { dayStatus, statusStats, lastDays, monthDays, dayChecklist, whenLabel, isSimple, doneLate, type DayChecklist } from '../services/checklistSchedule.js'
 import { localDateKey } from '../utils/localDate.js'
 
 const props = withDefaults(defineProps<{ focus?: Checklist | null }>(), { focus: null })
@@ -28,7 +28,7 @@ const rows = computed(() => lists.value.map(cl => ({
   cl, marks: days28.map(d => dayStatus(cl, checklistRuns.value, d, today)), stats: statusStats(cl, checklistRuns.value, days28, today),
 })))
 const total = computed(() => {
-  const s = rows.value.reduce((a, r) => ({ y: a.y + r.stats.y, p: a.p + r.stats.p, n: a.n + r.stats.n }), { y: 0, p: 0, n: 0 })
+  const s = rows.value.reduce((a, r) => ({ y: a.y + r.stats.y, p: a.p + r.stats.p, n: a.n + r.stats.n, late: a.late + r.stats.late }), { y: 0, p: 0, n: 0, late: 0 })
   const t = s.y + s.p + s.n
   return { ...s, rate: t ? Math.round(s.y / t * 100) : null }
 })
@@ -43,7 +43,7 @@ const mStats = computed(() => statusStats(target.value, checklistRuns.value, mon
 function shift(n: number) { const d = new Date(ym.value.y, ym.value.m + n, 1); ym.value = { y: d.getFullYear(), m: d.getMonth() }; picked.value = null }
 const picked = ref<string | null>(null)
 const pickedDay = computed(() => (picked.value ? dayChecklist(target.value, checklistRuns.value, picked.value) : null))
-const hm = (iso: string | undefined) => { if (!iso) return ''; const d = new Date(iso); return `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}` }
+const hm = (iso: string | undefined) => { if (!iso) return ''; const d = new Date(iso), k = localDateKey(d); return `${picked.value && k !== picked.value ? `${md(k)} ` : ''}${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}` }
 // 印（記録の形のものだけ）
 const _marks = (s: DayChecklist['slots'][number]) => Object.values(s.marks).filter(isRecord)
 const missing = (r: DayChecklist) => r.slots.flatMap(s => s.items.filter(it => !s.marks[it.id]).map(it => (r.totalSlots > 1 ? `${s.slot}の回：${it.text}` : it.text)))
@@ -74,7 +74,7 @@ const rateCls = (r: number | null) => (r == null ? '' : r < RED_BELOW ? 'bad' : 
       <!-- 一覧 -->
       <div v-if="!target" class="rtr-body">
         <div class="rtr-stats">
-          <div><b :class="rateCls(total.rate)">{{ total.rate == null ? '—' : `${total.rate}%` }}</b><small>やった率</small></div>
+          <div><b :class="rateCls(total.rate)">{{ total.rate == null ? '—' : `${total.rate}%` }}</b><small>やった率{{ total.late ? `・うち後日 ${total.late}` : '' }}</small></div>
           <div><b class="bad">{{ total.n }}</b><small>抜け</small></div>
           <div><b class="mid">{{ total.p }}</b><small>途中で終わり</small></div>
         </div>
@@ -92,7 +92,7 @@ const rateCls = (r: number | null) => (r == null ? '' : r < RED_BELOW ? 'bad' : 
       <!-- 1つのカレンダー -->
       <div v-else class="rtr-body">
         <div class="rtr-stats">
-          <div><b :class="rateCls(mStats.rate)">{{ mStats.rate == null ? '—' : `${mStats.rate}%` }}</b><small>{{ ym.m + 1 }}月 やった率</small></div>
+          <div><b :class="rateCls(mStats.rate)">{{ mStats.rate == null ? '—' : `${mStats.rate}%` }}</b><small>{{ ym.m + 1 }}月 やった率{{ mStats.late ? `・うち後日 ${mStats.late}` : '' }}</small></div>
           <div><b class="bad">{{ mStats.n }}</b><small>抜け</small></div>
           <div><b class="mid">{{ mStats.p }}</b><small>途中</small></div>
         </div>
@@ -109,7 +109,7 @@ const rateCls = (r: number | null) => (r == null ? '' : r < RED_BELOW ? 'bad' : 
         </div>
         <div class="rtr-leg"><span><i class="y"></i>やった</span><span><i class="n"></i>抜け</span><span><i class="p"></i>途中</span></div>
         <div v-if="pickedDay" class="rtr-day">
-          <b>{{ md(picked) }}（{{ WEEK[new Date(picked + 'T00:00:00').getDay()] }}） {{ STATUS_TEXT[dayStatus(target, checklistRuns, picked ?? '', today)] }}<template v-if="!isSimple(target) || pickedDay.totalSlots > 1"> {{ pickedDay.totalSlots > 1 ? `${pickedDay.doneSlots}/${pickedDay.totalSlots}回` : `${pickedDay.filled}/${pickedDay.total}` }}</template></b>
+          <b>{{ md(picked) }}（{{ WEEK[new Date(picked + 'T00:00:00').getDay()] }}） {{ STATUS_TEXT[dayStatus(target, checklistRuns, picked ?? '', today)] }}{{ doneLate(pickedDay) ? '（後の日に実施）' : '' }}<template v-if="!isSimple(target) || pickedDay.totalSlots > 1"> {{ pickedDay.totalSlots > 1 ? `${pickedDay.doneSlots}/${pickedDay.totalSlots}回` : `${pickedDay.filled}/${pickedDay.total}` }}</template></b>
           <span v-if="names(pickedDay)" class="rtr-who">{{ names(pickedDay) }} {{ span(pickedDay) }}</span>
           <span v-if="missing(pickedDay).length && !pickedDay.complete" class="rtr-miss">抜け：{{ missing(pickedDay).join('・') }}</span>
           <button type="button" class="rtr-open" @click="openRun">この日の✓を見る ›</button>

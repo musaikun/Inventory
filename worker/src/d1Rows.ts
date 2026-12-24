@@ -256,6 +256,7 @@ export interface ChecklistRow {
   assignee_id: string | null
   assignee_name: string | null
   breaks_json?: string|null
+  carry_from?: string | null
   paused: number
   created_by: string
   created_by_id: string
@@ -478,6 +479,15 @@ export interface PersonalTaskRow {
   updated_at:string
 }
 
+/** notices（0065）。店のお知らせ */
+export interface NoticeRow {
+  id: string
+  title: string
+  body: string
+  created_by: string
+  created_by_id: string
+  created_at: string
+}
 export interface GroupTaskRow {
   id:string
   actor_id:string

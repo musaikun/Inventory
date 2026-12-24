@@ -3,3 +3,5 @@ import {ref} from 'vue'
 export const extendedTasks=ref(false)
 // 時刻の意味（までに・から）と完了の通知（0063）
 export const taskOptions=ref(false)
+// 定期の持ち越しと、1日だけの変更（0064）
+export const routineOptions=ref(false)

@@ -2,8 +2,8 @@
 import { ref, computed, type ComputedRef } from 'vue'
 import { askConfirm } from './askConfirm.js'
 import { addTask, editTask, setTaskNote, setTaskAssign, updateProgress, removeTask, canEditTask, taskArrived, type Task } from './useTasks.js'
-import { saveChecklist, setChecklistPaused, removeChecklist, CL_NAME_MAX } from './useChecklists.js'
-import { taskOptions } from './taskFeatures.js'
+import { saveChecklist, saveChecklistOnce, setChecklistPaused, removeChecklist, CL_NAME_MAX } from './useChecklists.js'
+import { taskOptions, routineOptions } from './taskFeatures.js'
 import { uploadTaskFiles } from './taskUploads.js'
 import { isAdmin } from './useAuth.js'
 import { isRecord } from './configShape'
@@ -44,6 +44,7 @@ export function useTaskSubmit(o: Options) {
     const v = f.who.value
     return v.startsWith('p:') ? { assign: 'person', assigneeId: v.slice(2), assigneeName: o.whoName.value } : { assign: 'anyone', assigneeId: null, assigneeName: null }
   }
+  const rule0 = `${f.repeat.value}|${o.repeatDays.value}|${f.day.value}|${f.carryOver.value}`   // 開いたときの繰り返し
   const endOf = () => (f.time.value && f.endTime.value > f.time.value ? f.endTime.value : null)
 
   /** 時刻の意味・完了の通知（対応する Worker のときだけ送る） */
@@ -92,7 +93,14 @@ export function useTaskSubmit(o: Options) {
         return
       }
       if (o.editOf || k === 'repeat' || ((k === 'today' || k === 'plan') && f.items.value.length)) {
+        if (o.editOf && f.onlyDate.value) {
+          if (rule0 !== `${f.repeat.value}|${o.repeatDays.value}|${f.day.value}|${f.carryOver.value}`) throw new Error('1日だけの変更では、日付・繰り返し・持ち越しは変えられません')
+          await saveChecklistOnce(o.editOf.id, f.onlyDate.value, { name: text.slice(0, CL_NAME_MAX), items: f.items.value, dueTimes: f.times.value, ...assignChecklist() })
+          o.added({ kind: k, name: text, edited: true }); o.close()
+          return
+        }
         await saveChecklist({
+          ...(routineOptions.value && k === 'repeat' ? { carryOver: f.carryOver.value } : {}),
           ...(o.editOf ? { id: o.editOf.id } : {}),
           name: text.slice(0, CL_NAME_MAX), items: f.items.value,
           repeat: k === 'repeat' ? f.repeat.value : 'none',

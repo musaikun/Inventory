@@ -12,7 +12,7 @@ export interface TemplateLike {
 }
 export interface ChecklistLike {
   id: string; name: string; items?: TextItem[]; repeat?: string; repeatDays?: unknown; startDate?: string
-  dueTimes?: (string | null)[]; assign?: string; assigneeId?: string | null; paused?: boolean
+  dueTimes?: (string | null)[]; carryFrom?: string | null; assign?: string; assigneeId?: string | null; paused?: boolean
 }
 export interface TaskLike {
   id: string; text: string; note?: string; date?: string | null; dueTime?: string | null; endTime?: string | null; deadline?: string | null
@@ -23,7 +23,7 @@ export interface FormDraft {
   name?: string; note?: string; day?: string; time?: string; endTime?: string; deadline?: string; tbd?: boolean
   repeat?: string; weekdays?: number[]; monthDays?: string[]; times?: string[]; who?: string; adminsOnly?: boolean
   items?: FormItem[]; itemsName?: string
-  timeMode?: string; notifyDone?: boolean; files?: File[]
+  timeMode?: string; notifyDone?: boolean; files?: File[]; carryOver?: boolean
 }
 export interface FormProps {
   quick?: boolean; date: string; startKind: string; presetTime: string; presetWho: string
@@ -37,6 +37,7 @@ export interface TaskForm {
   repeat: Ref<string>; weekdays: Ref<number[]>; monthDays: Ref<string[]>; who: Ref<string>
   items: Ref<FormItem[]>; itemsName: Ref<string>; adminsOnly: Ref<boolean>; open: Ref<string>
   timeMode: Ref<string>; notifyDone: Ref<boolean>; files: Ref<File[]>   // 時刻の意味（'by'・'from'・''＝決めていない）・完了の通知・登録と同時に付ける添付
+  carryOver: Ref<boolean>; onlyDate: Ref<string>   // 定期の未実施を持ち越す・定期を直すとき1日だけにする日（''＝これから全部）
 }
 
 const daysOf = (v: unknown): string[] => String(v ?? '').split(',').filter(Boolean)
@@ -56,8 +57,9 @@ export function createTaskForm(props: FormProps, people: ComputedRef<Person[]>, 
   const items = ref<FormItem[]>([]), itemsName = ref('')   // 付けたチェック表の項目と名前
   const adminsOnly = ref(false)
   const timeMode = ref(props.quick ? 'by' : ''), notifyDone = ref(false), files = shallowRef<File[]>([])
+  const carryOver = ref(!!props.editOf?.carryFrom), onlyDate = ref('')
   const open = ref('')                         // 開いている行
-  const f: TaskForm = { isEventMode, name, note, day, time, endTime, times, deadline, tbd, isProg, repeat, weekdays, monthDays, who, items, itemsName, adminsOnly, open, timeMode, notifyDone, files }
+  const f: TaskForm = { isEventMode, name, note, day, time, endTime, times, deadline, tbd, isProg, repeat, weekdays, monthDays, who, items, itemsName, adminsOnly, open, timeMode, notifyDone, files, carryOver, onlyDate }
 
   const known = (v: string) => people.value.some(p => `p:${p.id}` === v)
   function defaultWho(): string {
@@ -138,7 +140,7 @@ export function createTaskForm(props: FormProps, people: ComputedRef<Person[]>, 
     repeat.value = d.repeat ?? 'none'; weekdays.value = [...(d.weekdays ?? [])]; monthDays.value = [...(d.monthDays ?? [])]; times.value = [...(d.times ?? [])]
     if (d.who && (['all','anyone','none'].includes(d.who) || known(d.who))) who.value = d.who
     adminsOnly.value = !!d.adminsOnly
-    timeMode.value = d.timeMode ?? timeMode.value; notifyDone.value = !!d.notifyDone; files.value = [...(d.files ?? [])]
+    timeMode.value = d.timeMode ?? timeMode.value; notifyDone.value = !!d.notifyDone; files.value = [...(d.files ?? [])]; carryOver.value = !!d.carryOver
     // 新しく選ばずに戻ったら、前に付けていたチェック表のまま
     if (!props.checklist && d.items?.length) { items.value = d.items.map(x => ({ ...x })); itemsName.value = d.itemsName ?? '' }
   }
@@ -154,7 +156,7 @@ export function setItems(f: TaskForm, src: TextItem[] | null | undefined, label:
 export function formKey(f: TaskForm): string {
   return JSON.stringify([f.isEventMode.value, f.name.value.trim(), f.note.value.trim(), f.day.value, f.time.value, f.endTime.value, f.times.value, f.deadline.value, f.tbd.value,
     f.repeat.value, f.weekdays.value, f.monthDays.value, f.items.value.map(x => x.text), f.adminsOnly.value,
-    f.time.value && f.timeMode.value, f.notifyDone.value, f.files.value.length])
+    f.time.value && f.timeMode.value, f.notifyDone.value, f.files.value.length, f.carryOver.value, f.onlyDate.value])
 }
 
 /** チェック表の編集へ行く前に、親に預ける中身 */
@@ -162,5 +164,5 @@ export function draftOf(f: TaskForm): Required<FormDraft> {
   return { name: f.name.value, note: f.note.value, day: f.day.value, time: f.time.value, endTime: f.endTime.value, deadline: f.deadline.value, tbd: f.tbd.value,
     repeat: f.repeat.value, weekdays: [...f.weekdays.value], monthDays: [...f.monthDays.value], times: [...f.times.value], who: f.who.value, adminsOnly: f.adminsOnly.value,
     items: f.items.value.map(x => ({ ...x })), itemsName: f.itemsName.value,
-    timeMode: f.timeMode.value, notifyDone: f.notifyDone.value, files: [...f.files.value] }
+    timeMode: f.timeMode.value, notifyDone: f.notifyDone.value, files: [...f.files.value], carryOver: f.carryOver.value }
 }

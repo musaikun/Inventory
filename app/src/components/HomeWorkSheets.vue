@@ -10,8 +10,10 @@ import {askConfirm} from '../composables/askConfirm.js'
 import { useLayerWhile } from '../composables/useEscapeKey.js'
 import type {RegistrationTargets} from '../composables/quickRegistration.js'
 const destinations=ref<RegistrationTargets>({})
-const choosing = ref(false)
+const choosing = ref(false), noticing = ref(false)
 useLayerWhile(() => choosing.value, () => { choosing.value = false })
+import RoutineRecords from './RoutineRecords.vue'
+import NoticeSheet from './NoticeSheet.vue'
 import ChecklistsPage from './ChecklistsPage.vue'
 import ChecklistRunSheet from './ChecklistRunSheet.vue'
 import ChecklistTemplatesPage from './ChecklistTemplatesPage.vue'
@@ -20,7 +22,7 @@ import TaskDetailPage from './TaskDetailPage.vue'
 import ProgressSheet from './ProgressSheet.vue'
 import { taskById } from '../composables/useTasks.js'
 import type { Task } from '../composables/useTasks.js'
-import { checklists } from '../composables/useChecklists.js'
+import { checklists, type Checklist } from '../composables/useChecklists.js'
 import { isRecord } from '../composables/configShape'
 import { localDateKey } from '../utils/localDate.js'
 
@@ -28,6 +30,7 @@ import { localDateKey } from '../utils/localDate.js'
 type AddReq = Record<string, unknown>
 interface RoutineRun { cl: Record<string, unknown>, date: string, slot?: string }
 
+const records = ref<Checklist | null>(null)   // 定期1つの記録
 const homeTask = ref<string | null>(null)   // やること・イベント・進行中の詳細の画面（task id）
 const homeProg = ref<Task | null>(null)          // 進行中は専用のシート
 const routinesOpen = ref(false), routineRun = ref<RoutineRun | null>(null), templatesOpen = ref(false), taskAdd = ref<AddReq | null>(null)
@@ -58,7 +61,7 @@ const saved=ref<AddReq|null>(null)
 watch(()=>[shopCode.value,currentStaff.value?.id,isAuthenticated.value,isAdmin.value],()=>{
   saved.value=taskAdd.value=_ctBack=null
   destinations.value={}
-  choosing.value=false
+  choosing.value=noticing.value=false
 },{flush:'sync'})
 async function keep(req:AddReq){
   const source=taskAdd.value
@@ -92,13 +95,16 @@ defineExpose({
         <button type="button" @click="choosing=false; taskAdd={}">タスク</button>
         <button type="button" @click="choosing=false; templatesOpen=true">チェック表から作成</button>
         <button type="button" @click="choosing=false; taskAdd={ event:true }">予定</button>
+        <button v-if="destinations.notice" type="button" @click="choosing=false; noticing=true">お知らせ</button>
         <button type="button" @click="choosing=false">閉じる</button>
       </section>
     </div>
   </Teleport>
+  <NoticeSheet v-if="noticing && destinations.notice" :send="destinations.notice" @close="noticing=false" />
   <!-- 業務: ルーティンの一覧とチェック表（設定から・User決定 2026-11-07） -->
   <ChecklistsPage v-if="routinesOpen" @close="routinesOpen = false" @edit="cl => taskAdd = { editOf: cl }" @open-run="x => routineRun = x" @add="routinesOpen = false; taskAdd = {}" />
-  <ChecklistRunSheet v-if="routineRun" :cl="routineRun.cl" :date="routineRun.date" :slot="routineRun.slot || ''" @close="routineRun = null" />
+  <ChecklistRunSheet v-if="routineRun" :cl="routineRun.cl" :date="routineRun.date" :slot="routineRun.slot || ''" @close="routineRun = null" @history="cl => { routineRun = null; records = cl }" @edit="cl => { routineRun = null; taskAdd = { editOf: cl } }" />
+  <RoutineRecords v-if="records" :focus="records" @close="records = null" @open-run="x => { records = null; routineRun = x }" />
   <ChecklistTemplatesPage v-if="templatesOpen" @close="fromTemplates()" @use-checklist="t => fromTemplates({ checklist: t })" @use-template="t => fromTemplates({ template: t })" />
   <TaskDetailPage v-if="homeTask" :key="homeTask" :task-id="homeTask" @close="homeTask = null" />
   <ProgressSheet v-if="homeProg" :task="homeProg" @close="homeProg = null" @edit="x => { homeProg = null; taskAdd = { editTaskOf: x } }" />

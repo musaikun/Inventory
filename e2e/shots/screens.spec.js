@@ -55,6 +55,44 @@ const SCREENS = [
     await p.reload()
     await expect(p.locator('.personal .title')).toHaveText('明日の準備を確認')
   }],
+  ['01-home-notice-add', [], async p => {
+    await p.locator('.ht-fab.add').click()
+    await p.getByRole('button',{name:'お知らせ',exact:true}).click()
+    await p.getByLabel('件名').fill('年末の営業時間について')
+    await p.getByLabel('内容').fill('12月30日は17時に閉店します。\n年始の営業は1月4日からです。')
+  }],
+  ['01-home-notice-open', [], async p => {
+    await p.locator('.ht-fab.add').click()
+    await p.getByRole('button',{name:'お知らせ',exact:true}).click()
+    await p.getByLabel('件名').fill('年末の営業時間について')
+    await p.getByLabel('内容').fill('12月30日は17時に閉店します。\n年始の営業は1月4日からです。')
+    await p.locator('form .go').click()
+    await p.locator('.ht-box.notices summary').click()
+    await expect(p.locator('.ht-box.notices article')).toContainText('1月4日')
+  }],
+  ['01-home-routine-repeat', [], async p => {
+    await openRegistration(p)
+    await p.getByLabel('業務名',{exact:true}).fill('冷蔵庫の温度')
+    await p.locator('.quick .more').click()
+    await p.locator('.quick [data-row=repeat]').click()
+    await p.getByRole('radio',{name:'毎日',exact:true}).click()
+    await p.locator('.ta-carry input').check()
+  }],
+  ['01-home-routine-once', [], async p => {
+    await openRegistration(p)
+    await p.getByLabel('業務名',{exact:true}).fill('冷蔵庫の温度')
+    await p.locator('.quick .more').click()
+    await p.locator('.quick [data-row=repeat]').click()
+    await p.getByRole('radio',{name:'毎日',exact:true}).click()
+    await p.locator('.ta-carry input').check()
+    await p.getByRole('button',{name:'完了',exact:true}).click()
+    await p.locator('.quick .ta-go').click()
+    await expect(p.locator('.quick')).toHaveCount(0)
+    await p.locator('.ht-box.td').getByRole('button',{name:'冷蔵庫の温度を開く',exact:true}).first().click()
+    await p.getByRole('button',{name:'直す・消す',exact:true}).click()
+    await p.getByRole('radio',{name:'1日だけ',exact:true}).click()
+    await expect(p.getByLabel('変える日')).toBeVisible()
+  }],
   ['01-home-task-time', [], async p => {
     await openRegistration(p)
     await p.getByLabel('業務名',{exact:true}).fill('備品を発注する')

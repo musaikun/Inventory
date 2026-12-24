@@ -9,7 +9,7 @@ const FIELD: Record<string, string> = {
   waitNote: '待ち', deadline: '期限', note: 'メモ', assign: '担当', assigneeName: '担当の人', steps: '手順', mark: '印', doneAt: '済み',
   name: '名前', units: '単位', prices: '単価', categories: '分類', codes: '商品コード', lotSizes: '発注の単位', packs: '包装',
   reorderPoints: '発注点', replenishTargets: '補充の目安', tagsA: '並べ方1', tagsB: '並べ方2', tagsR: '導線', images: '写真', hidden: '非表示',
-  items: '項目', repeat: '繰り返し', repeatDays: '曜日・日', startDate: '始める日', dueTimes: '時刻', paused: 'お休み',
+  items: '項目', repeat: '繰り返し', repeatDays: '曜日・日', startDate: '始める日', dueTimes: '時刻', paused: 'お休み', carryFrom: '持ち越し',
   status: '状態', role: '役割', groups: 'できること', created: '足した品目', removed: '消した品目',
   type: '種別', count: '品目数', lines: '明細', reason: '理由', scopes: '許可',
 }

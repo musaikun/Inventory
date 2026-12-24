@@ -29,7 +29,7 @@ function _checklistView(cl: ChecklistView): Record<string, unknown> {
   return {
     id: cl.id, kind: cl.repeat === 'none' ? 'day' : 'routine', name: cl.name, items: cl.items,
     repeat: cl.repeat, ..._days(cl), times: cl.dueTimes, startDate: cl.startDate,
-    ...(cl.repeat !== 'none' ? { paused: cl.paused } : {}),
+    ...(cl.repeat !== 'none' ? { paused: cl.paused, carryOver: !!cl.carryFrom } : {}),
     assign: cl.assign, assigneeName: cl.assigneeName, createdBy: cl.createdBy,
   }
 }

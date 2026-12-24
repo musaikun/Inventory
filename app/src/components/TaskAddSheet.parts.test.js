@@ -424,3 +424,45 @@ describe('ホームのタスク登録', () => {
     expect((await tasks()).filter(x => x.text === '検品')).toHaveLength(1)
   })
 })
+
+describe('定期の持ち越しと、1日だけの変更（0064）', () => {
+  async function open() {
+    localStorage.setItem('_actor_id', 'me')
+    const { STORAGE_KEYS } = await import('../utils/storageKeys.js')
+    const { isAdmin } = await import('../composables/useAuth.js')
+    const cl = { id: 'c1', name: '朝の点検', items: [{ id: 'i1', text: '温度' }], repeat: 'daily', repeatDays: null, dueTimes: [], startDate: '2026-01-01', assign: 'anyone', paused: false, carryFrom: '2026-01-05', updatedAt: 'v1' }
+    localStorage.setItem(STORAGE_KEYS.checklists, JSON.stringify({ lists: [cl], runs: {} }))
+    vi.resetModules()
+    ;(await import('../composables/taskFeatures.js')).routineOptions.value = true
+    await mount({ editOf: cl })
+    const { saveChecklistToD1 } = await import('../composables/useStore.js')
+    saveChecklistToD1.mockClear()
+    void isAdmin
+    return saveChecklistToD1
+  }
+  const admin = async () => (await import('../composables/useAuth.js')).isAdmin.value
+
+  it('直すとき、持ち越しは今の設定のまま送る', async () => {
+    const save = await open()
+    expect(await admin()).toBe(true)
+    expect(val('repeat')).toContain('持ち越す')
+    await type(nameIn(), '朝の点検2'); await click(go()); await tick()
+    expect(save.mock.calls[0][0]).toMatchObject({ id: 'c1', name: '朝の点検2', carryOver: true })
+    expect(save.mock.calls[0][0]).not.toHaveProperty('onlyDate')
+  })
+  it('1日だけなら、その日と元の版を送る。繰り返しも変えていたら止める', async () => {
+    const save = await open()
+    await click(btn('1日だけ', sheet()))
+    const day = sheet().querySelector('.rs select').value
+    expect(day).toMatch(/^\d{4}-/)
+    await type(nameIn(), '短縮'); await click(go()); await tick()
+    expect(save.mock.calls[0][0]).toMatchObject({ id: 'c1', onlyDate: day, name: '短縮', baseUpdatedAt: 'v1' })
+    app.unmount(); host.remove(); document.body.innerHTML = ''
+    const again = await open()
+    await click(btn('1日だけ', sheet()))
+    await click(row('repeat')); await click(btn('毎月', sheet())); await click(btn('完了', sheet()))
+    await click(go()); await tick()
+    expect(again).not.toHaveBeenCalled()
+    expect(sheet().querySelector('.ta-err').textContent).toContain('1日だけの変更では')
+  })
+})

@@ -187,7 +187,7 @@ export function planRoutine(a: Record<string, unknown>, today: string, assign: T
   const items = planItems(a.items, 'items', CL_ITEMS_MAX)
   const person = assign.assign === 'person'
   return {
-    name, items: items.map((t, i) => ({ id: partId('i_', i), text: t })), repeat, repeatDays, startDate, dueTimes: times,
+    name, items: items.map((t, i) => ({ id: partId('i_', i), text: t })), repeat, repeatDays, startDate, dueTimes: times, carryOver: a.carryOver === true,
     assign: person ? 'person' : 'anyone', assigneeId: person ? assign.assigneeId : null, assigneeName: person ? assign.assigneeName : null,
   }
 }

@@ -1,4 +1,4 @@
-import {extendedTasks,taskOptions} from './taskFeatures.js'
+import {extendedTasks,taskOptions,routineOptions} from './taskFeatures.js'
 // ルーティン（毎日・毎週・毎月の決まった仕事。中の項目は任意＋1日に何回も・User決定 2026-10-19 / 2026-10-22・モック docs/mocks/journal-routine.html）。
 // 以前の名前は「毎日のチェック」（コードの名前は checklist のまま）。
 //
@@ -14,7 +14,7 @@ import { localDateKey } from '../utils/localDate.js'
 import { deviceName, actorId, isMeId } from './useDeviceId.js'
 import { isAdmin, can } from './useAuth.js'
 import { loadChecklistsFromD1, saveChecklistToD1, markChecklistInD1 } from './useStore.js'
-import { runKey, checklistsOn, dayRun, dayChecklist } from '../services/checklistSchedule.js'
+import { runKey, checklistsOn, dayRun, dayChecklist, carriedSlots, nextFreeDays } from '../services/checklistSchedule.js'
 import { isRecord } from './configShape.js'
 
 /** 定期・チェック表の1件。サーバーの形をそのまま持ち、知らない列も送り返す（中の値は読むところで確かめる） */
@@ -73,6 +73,7 @@ _load()
 export function resetLocalData(): void {
   extendedTasks.value=false
   taskOptions.value=false
+  routineOptions.value=false
   _data.lists = []; _data.runs = {}
   try { localStorage.removeItem(STORAGE_KEYS.checklists) } catch (_) {}
 }
@@ -93,6 +94,7 @@ export async function pullChecklists(): Promise<boolean> {
   if (!isRecord(r) || !r.ok) return false
   extendedTasks.value=r.extendedTasks===true
   taskOptions.value=r.taskOptions===true
+  routineOptions.value=r.routineOptions===true
   _data.lists = _lists(r.checklists)
   const runs = { ..._data.runs }
   const got: unknown[] = Array.isArray(r.runs) ? r.runs : []
@@ -154,6 +156,24 @@ async function _send(cl: Checklist, prev: Checklist | null | undefined): Promise
     throw new ChecklistConflictError('ほかの人が先に直していました。今の内容にしました。もう一度直してください')
   }
   return saved ?? cl
+}
+/** 持ち越している回（前の日の分・まだ済んでいない） */
+export function carriedRoutines(today: string) { return carriedSlots(_data.lists, _data.runs, today) }
+/** 1日だけ直せる、これからの予定の日 */
+export function editableDays(id: string, today: string) { return nextFreeDays(_data.lists.find(x => x.id === id), _data.runs, today) }
+
+/** 定期を1日だけ直す。サーバーが元の定期のその日を休みにし、同じ日に1回だけの表を作る（両方か、どちらもしないか） */
+export async function saveChecklistOnce(id: string, onlyDate: string, fields: ChecklistFields): Promise<void> {
+  const prev = _data.lists.find(x => x.id === id)
+  if (!prev || !canEditChecklist(prev)) throw new Error('この定期を直すのは、作った人と管理者だけです')
+  const r = await saveChecklistToD1({ ...fields, id, onlyDate, onceId: _uid('cl_'), baseUpdatedAt: prev.updatedAt ?? null })
+  if (!isRecord(r)) throw new Error('保存できませんでした')
+  for (const cl of _lists([r.checklist, r.once])) {
+    const i = _data.lists.findIndex(x => x.id === cl.id)
+    if (i >= 0) _data.lists.splice(i, 1, cl); else _data.lists.push(cl)
+  }
+  _persist()
+  if (r.conflict) throw new ChecklistConflictError('ほかの人が先に直していました。今の内容にしました。もう一度直してください')
 }
 export async function saveBreaks(cl:Checklist,breaks:[string,string][]){
   const prev=_data.lists.find(x=>x.id===cl.id)

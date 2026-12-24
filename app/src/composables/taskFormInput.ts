@@ -38,7 +38,7 @@ export function asChecklist(v: unknown): ChecklistLike | null {
   return {
     id: v.id, name: v.name, items: textItems(v.items), repeat: str(v.repeat), repeatDays: v.repeatDays, startDate: str(v.startDate),
     dueTimes: Array.isArray(v.dueTimes) ? v.dueTimes.map(strOrNull).map(x => x ?? null) : undefined,
-    assign: str(v.assign), assigneeId: strOrNull(v.assigneeId), paused: v.paused === true,
+    assign: str(v.assign), assigneeId: strOrNull(v.assigneeId), paused: v.paused === true, carryFrom: strOrNull(v.carryFrom),
   }
 }
 
@@ -56,7 +56,7 @@ export function asDraft(v: unknown): FormDraft | null {
     name: str(v.name), note: str(v.note), day: str(v.day), time: str(v.time), endTime: str(v.endTime), deadline: str(v.deadline), tbd: v.tbd === true,
     repeat: str(v.repeat), weekdays: Array.isArray(v.weekdays) ? v.weekdays.filter((x): x is number => typeof x === 'number') : undefined,
     monthDays: strs(v.monthDays), times: strs(v.times), who: str(v.who), adminsOnly: v.adminsOnly === true,
-    timeMode: str(v.timeMode), notifyDone: v.notifyDone === true, files: Array.isArray(v.files) ? v.files.filter((x): x is File => x instanceof File) : undefined,
+    carryOver: v.carryOver === true, timeMode: str(v.timeMode), notifyDone: v.notifyDone === true, files: Array.isArray(v.files) ? v.files.filter((x): x is File => x instanceof File) : undefined,
     items: formItems(v.items), itemsName: str(v.itemsName),
   }
 }

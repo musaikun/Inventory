@@ -32,7 +32,7 @@ export type HomeTagKind = 'late' | 'today' | 'tmr'
 export interface HomeTag { k: HomeTagKind; label: string }
 export type HomeRef =
   | { type: 'task' | 'progress' | 'event'; id: string }
-  | { type: 'list'; clId: string; slot: string | null | undefined }
+  | { type: 'list'; clId: string; slot: string | null | undefined; date?: string }
 export interface HomeRow {
   key: string; ref: HomeRef; title: string; kind: string; time: string; words?: string; past?: boolean
   pct: number; plan: number | null; tag: HomeTag | null
@@ -41,10 +41,15 @@ export interface HomeRow {
 export interface HomeEvent {
   key: string; ref: HomeRef; title: string; time: string; right: string; ends: boolean; endTime: string; note: string
 }
+export interface HomeCarried {
+  cl: { id: string; name?: string; items?: unknown; assign?: unknown; assigneeName?: unknown }
+  date: string; slot: string; filled: number; total: number
+}
 export interface HomeStatusInput {
   today: string; now?: string | null
   tasks?: readonly HomeTask[]; overdue?: readonly HomeTask[]; carry?: readonly HomeTask[]
-  checklists?: readonly HomeChecklistDay[]; progress?: readonly HomeTask[]; events?: readonly HomeTask[]
+  checklists?: readonly HomeChecklistDay[]; carried?: readonly HomeCarried[]   // 持ち越している定期の回（carriedRoutines）
+  progress?: readonly HomeTask[]; events?: readonly HomeTask[]
   isDone?: (t: HomeTask) => boolean
 }
 export interface HomeStatus {
@@ -76,7 +81,7 @@ const _hasMemo = (t: HomeTask): boolean => !!String(t.note ?? '').trim()
  * max は出す行の上限（残りは more）、maxEvents は出すイベントの上限（残りは eventsMore）
  */
 export function homeStatus(
-  { today, now, tasks = [], overdue = [], carry = [], checklists = [], progress = [], events = [], isDone = t => !!t.doneAt }: HomeStatusInput,
+  { today, now, tasks = [], overdue = [], carry = [], checklists = [], carried = [], progress = [], events = [], isDone = t => !!t.doneAt }: HomeStatusInput,
   max: number = 8, maxEvents: number = 3,
 ): HomeStatus {
   const nowMin = _min(now || '00:00')
@@ -144,6 +149,15 @@ export function homeStatus(
         right: s.slot ? `本日 ${_hm(s.slot)}` : '本日',
       }, s.slot ? 0 : 1, s.slot || '')
     })
+  }
+  // 持ち越している定期（前の日の回・済むまで残す）
+  for (const s of carried) {
+    push({
+      key: `cl:${s.cl.id}:${s.date}:${s.slot}`, ref: { type: 'list', clId: s.cl.id, slot: s.slot, date: s.date }, title: s.cl.name ?? '', kind: '定期', time: '',
+      past: true, pct: s.total ? s.filled / s.total : 0, plan: null, tag: { k: 'late', label: `${_diff(today, s.date)}日遅れ` },
+      who: s.cl.assign === 'person' && typeof s.cl.assigneeName === 'string' ? s.cl.assigneeName : '', memo: false,
+      left: Array.isArray(s.cl.items) && s.cl.items.length ? `${s.filled}/${s.total}` : '', note: '', right: `${_md(s.date)}${s.slot ? ` ${_hm(s.slot)}` : ''}の分`,
+    }, -1, s.date)
   }
   // 進行中（予定ではここまでの印つき）
   for (const t of progress) {

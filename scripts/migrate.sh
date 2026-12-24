@@ -119,3 +119,5 @@ apply_if_missing 0060_personal_tasks.sql personal_tasks
 apply_if_missing 0061_group_tasks.sql group_tasks
 apply_if_missing 0062_routine_breaks.sql idx_checklist_breaks
 apply_if_missing 0063_task_options.sql idx_tasks_notify_done
+apply_if_missing 0064_routine_carry.sql idx_checklists_carry
+apply_if_missing 0065_notices.sql idx_notices_recent
