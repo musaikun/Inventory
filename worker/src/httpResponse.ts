@@ -59,6 +59,8 @@ export function jsonResponse(body: unknown, status: number, origin: string, allo
 // 答えの形はハンドラごとに違うので unknown で受ける（_status は HTTP の状態。無ければ 200。null なら JS と同じく投げる）
 export function resultResponse(result: unknown, origin: string, allowedOrigin: string): Response {
   const status = Number(dotField(result, '_status') ?? 200)
-  if (typeof result === 'object' && result !== null) Reflect.deleteProperty(result, '_status')
-  return jsonResponse(result, status, origin, allowedOrigin)
+  // 写してから外す。使い回す定数（409 の返事など）から消すと、2回目からが 200 になる
+  const body: unknown = typeof result === 'object' && result !== null && !Array.isArray(result) ? { ...result } : result
+  if (typeof body === 'object' && body !== null) Reflect.deleteProperty(body, '_status')
+  return jsonResponse(body, status, origin, allowedOrigin)
 }
