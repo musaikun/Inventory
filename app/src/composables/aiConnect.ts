@@ -10,7 +10,7 @@ export type AiConnectTrust = 'known' | 'local' | 'unknown'
 export interface AiConnectRequest { clientName: string, redirectHost: string, scopes: AiConnectScope[], trust: AiConnectTrust, knownAs: string }
 
 const SCOPES: readonly AiConnectScope[] = ['read', 'money', 'tasks.add', 'tasks.edit', 'items.add', 'stock.in', 'items.image']
-const _isScope = (v: unknown): v is AiConnectScope => typeof v === 'string' && (SCOPES as readonly string[]).includes(v)
+const _isScope = (v: unknown): v is AiConnectScope => typeof v === 'string' && SCOPES.some(s => s === v)
 const _trust = (v: string): AiConnectTrust => (v === 'known' || v === 'local' ? v : 'unknown')
 const _str = (o: object, k: string): string => { const v: unknown = Reflect.get(o, k); return typeof v === 'string' ? v : '' }
 
