@@ -3,7 +3,7 @@
 // ESLint 10 は設定をファイルの場所から探すため、worker/ の設定では shared/ を見られない（ここに置く）
 // .ts は typescript-eslint の parser で読む（TS-001 段階0b）。shared には node_modules が無いので、worker の依存から読む
 import { createRequire } from 'node:module'
-import { bugPatterns } from './bugPatterns.mjs'
+import { bugPatterns, typeRules } from './bugPatterns.mjs'
 
 const tseslint = createRequire(new URL('../worker/package.json', import.meta.url))('typescript-eslint')
 
@@ -19,4 +19,5 @@ export default [
   { files: ['**/*.ts'], languageOptions: { parser: tseslint.parser, parserOptions: { lib: ['es2023'] } } },
   // 日付の文字を作る関数だけは toISOString を切ってよい（ここが名前で選ばせる側）
   { files: ['**/*.{js,ts}'], ignores: ['**/*.test.{js,ts}', 'dateKey.{js,ts}'], rules: bugPatterns },
+  { files: ['**/*.ts'], ignores: ['**/*.test.{js,ts}'], plugins: { '@typescript-eslint': tseslint.plugin }, rules: typeRules },
 ]

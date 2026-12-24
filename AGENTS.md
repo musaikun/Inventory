@@ -71,7 +71,7 @@
   新しい `.js`・`lang="ts"` の無い新しい SFC は `check-structure.mjs` が止める（今ある分は `scripts/js-baseline.json` → `docs/standards/code-structure.md`）。
   テスト・E2E・`scripts/` は JS のまま。tsconfig は `allowJs` を持たない（`.ts` から JS を読むと型の検査で止まる・2026-12-24）。外からの入力（HTTP・WebSocket・D1・localStorage）は `unknown` で受け、今ある検証で絞る。
   例外: 自分たちの migration で作った D1 の表の行は、列の型（`worker/src/d1Rows.ts`）を宣言して `.first<Row>()`・`.all<Row>()` で受ける（JSON の列の中身は `unknown`。User 2026-12-13）。
-  明示の `any` は使わない（例外の扱いは D-073）。型の検査（`npm run typecheck`）は関門。build は型を見ない。Vue 3 `<script setup>` 記法で統一
+  明示の `any` と型の書き換え（`as`。`as const` は可）は使わない。lint で止まる（`shared/bugPatterns.mjs` の `typeRules`・2026-12-24。例外の扱いは D-073）。型の検査（`npm run typecheck`）は関門。build は型を見ない。Vue 3 `<script setup>` 記法で統一
 - 構成: フロント = Cloudflare Pages ／ バックエンド = Cloudflare Worker + D1（すべて Cloudflare）
 - Cloudflare Workers / Durable Objects / D1 の変更では、[`docs/standards/cloudflare.md`](docs/standards/cloudflare.md) と、実装時点の公式ドキュメント・利用可能な
   Cloudflare skills を確認する

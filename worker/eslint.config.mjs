@@ -6,7 +6,7 @@
 import { readFileSync } from 'node:fs'
 import globals from 'globals'
 import tseslint from 'typescript-eslint'
-import { bugPatterns } from '../shared/bugPatterns.mjs'
+import { bugPatterns, typeRules } from '../shared/bugPatterns.mjs'
 
 // worker-configuration.d.ts（wrangler types が作る）の一番外で宣言された名前。tsconfig.json と同じ型を no-undef にも見せる
 const workerTypes = Object.fromEntries([...readFileSync(new URL('./worker-configuration.d.ts', import.meta.url), 'utf8')
@@ -32,5 +32,6 @@ export default [
     { object: 'Math', property: 'random', message: 'Math.random は暗号として安全でない。crypto.randomUUID()・crypto.getRandomValues() を使う（W9）' },
     { property: 'passThroughOnException', message: '失敗を隠して開いたまま通す。try...catch と構造化した応答で扱う（W11）' },
   ] } },
+  { files: ['src/**/*.ts'], ignores: ['**/*.test.{js,ts}'], plugins: { '@typescript-eslint': tseslint.plugin }, rules: typeRules },
   { files: ['test/**', '**/*.test.js'], languageOptions: { globals: { ...globals.vitest } } },
 ]

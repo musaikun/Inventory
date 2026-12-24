@@ -14,3 +14,11 @@ export const bugPatterns = {
     },
   ],
 }
+
+// 型の書き換え（as・<T>x）と明示の any を止める（REF-001 の後・User 2026-12-24 → AGENTS.md の型の決まり・D-073）。
+// .ts と <script lang="ts"> の製品のコードに当てる。as const は止めない（typescript-eslint の決まり）。
+// 外からの値は unknown で受け、isRecord などの確かめる関数で絞る。plugin は各 eslint.config で '@typescript-eslint' の名前で登録する
+export const typeRules = {
+  '@typescript-eslint/consistent-type-assertions': ['error', { assertionStyle: 'never' }],
+  '@typescript-eslint/no-explicit-any': 'error',
+}

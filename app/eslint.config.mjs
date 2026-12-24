@@ -5,7 +5,7 @@
 import vue from 'eslint-plugin-vue'
 import globals from 'globals'
 import tseslint from 'typescript-eslint'
-import { bugPatterns } from '../shared/bugPatterns.mjs'
+import { bugPatterns, typeRules } from '../shared/bugPatterns.mjs'
 
 const TS_LIB = ['es2023', 'dom', 'dom.iterable', 'webworker']
 
@@ -26,5 +26,6 @@ export default [
   { files: ['**/*.ts'], languageOptions: { parser: tseslint.parser, parserOptions: { lib: TS_LIB } } },
   { files: ['**/*.vue'], languageOptions: { parserOptions: { parser: { ts: tseslint.parser, js: 'espree' }, lib: TS_LIB } } },
   { files: ['src/**/*.{js,vue,ts}'], ignores: ['**/*.test.{js,ts}', 'src/test-stubs/**'], rules: bugPatterns },
+  { files: ['src/**/*.{vue,ts}'], ignores: ['**/*.test.{js,ts}', 'src/test-stubs/**'], plugins: { '@typescript-eslint': tseslint.plugin }, rules: typeRules },
   { files: ['**/*.test.js', 'src/test-stubs/**', 'test/**'], languageOptions: { globals: { ...globals.vitest } } },
 ]
