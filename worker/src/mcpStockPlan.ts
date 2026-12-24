@@ -75,8 +75,10 @@ function _unitFix(k: Known, unit: string, qty: number): Bad {
   return _bad('unit', `「${k.name}」の単位は「${k.unit}」です（送られた単位: ${unit}）`, `「${k.unit}」か省略${tip}`, unit)
 }
 
-function _qtyBad(qty: unknown, k: Known): Bad | null {
-  if (typeof qty === 'number' && Number.isFinite(qty) && qty > 0 && qty <= MAX_MOVEMENT_QTY) return null
+/** 入庫の数として正しいか（0より大きく上限以下の有限の数） */
+const _isQty = (qty: unknown): qty is number => typeof qty === 'number' && Number.isFinite(qty) && qty > 0 && qty <= MAX_MOVEMENT_QTY
+/** 入庫の数が正しくないときの Bad（_isQty で外れたものだけを渡す） */
+function _qtyBad(qty: unknown, k: Known): Bad {
   const tip = typeof qty === 'string' ? '。文字ではなく数で（「12本」なら 12）' : ''
   return _bad('qty', `「${k.name}」の数が正しくありません`, `0より大きく${MAX_MOVEMENT_QTY}以下の数${tip}`, qty)
 }
@@ -108,9 +110,8 @@ export function checkStockLine(raw: unknown, known: Map<string, Known>): StockLi
   const r = _obj(raw)
   const k = _find(r.item, known)
   if (_isBad(k)) return k
-  const bad = _qtyBad(r.qty, k)
-  if (bad) return bad
-  const qty = r.qty as number
+  const qty = r.qty
+  if (!_isQty(qty)) return _qtyBad(qty, k)
   const unit = typeof r.unit === 'string' ? r.unit.trim() : ''
   if (unit && k.unit && foldName(unit) !== foldName(k.unit)) return _unitFix(k, unit, qty)
   const lot = _lot(r, k)
