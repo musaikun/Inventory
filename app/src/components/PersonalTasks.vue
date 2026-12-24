@@ -29,7 +29,7 @@ function close(){
   day.value=''
   repeat.value='once'
 }
-const {items,ready,busy,error,today,active,done,on,save,load}=usePersonalTasks(close)
+const {items,ready,tried,failed,busy,error,saveError,today,active,done,on,save,load}=usePersonalTasks(close)
 const team=computed(()=>staffNames.value.some(p=>!p.owner))
 const locked=computed(()=>!!editing.value?.completed.length)
 const finished=computed(()=>editing.value?.repeat==='once' && locked.value)
@@ -52,8 +52,11 @@ async function submit(){
   if(!frequency(rule.value)||!text.value.trim() || !day.value || finished.value) return
   if(await save({op:editing.value?'edit':'add',text:text.value.trim(),day:day.value,repeat:rule.value},editing.value ?? undefined)) close()
 }
+/** 付け外し。保存できたら true */
 async function toggle(t:PersonalItem) {
-  if(await save({op:'mark',on:on(t),done:!done(t)},t) && editing.value===t) close()
+  const ok=!!await save({op:'mark',on:on(t),done:!done(t)},t)
+  if(ok && editing.value===t) close()
+  return ok
 }
 async function remove(t:PersonalItem) {
   if(await askConfirm({title:'個人タスクを削除',body:'このタスクと実施記録・添付を削除します。',ok:'削除',danger:true}) &&
@@ -65,7 +68,7 @@ async function copy(t:PersonalItem) {
   close()
   emit('copy',{name:t.text,day:t.day>today.value?t.day:today.value})
 }
-defineExpose({ready,busy,error,items,active,today,scheduled:(t:PersonalItem)=>scheduled(t,today.value),done,describe,toggle,open,manage,save})
+defineExpose({ready,tried,failed,load,busy,error,saveError,items,active,today,scheduled:(t:PersonalItem)=>scheduled(t,today.value),done,describe,toggle,open,manage,save})
 </script>
 <template>
   <Teleport to="body">

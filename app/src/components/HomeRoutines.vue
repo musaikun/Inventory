@@ -11,7 +11,7 @@ import { isRecord } from '../composables/configShape.js'
 import { errorText } from '../utils/errorText.js'
 
 const props = defineProps<{ today: string, now: string }>()
-const emit = defineEmits<{ open: [r: { type: 'list', clId: string, slot: string, date: string }] }>()
+const emit = defineEmits<{ tick: [], open: [r: { type: 'list', clId: string, slot: string, date: string }] }>()
 const days = computed(() => checklistsForDay(props.today).filter(d => repeatKind(d.cl) !== 'none'))
 const rows = computed(() => days.value.flatMap(d => d.slots.map((s, i) => ({
   s, key: `${d.cl.id}|${s.slot}`, simple: isSimple(d.cl) && s.items.length === 1,
@@ -33,6 +33,7 @@ async function tick(s: SlotRun, it: ChecklistItem) {
   if (!canMarkChecklist(s.cl)) { err.value = '✓を付けられるのは、担当の人と管理者だけです'; return }
   if (m && !canUnmark(m)) { err.value = '外せるのは、付けた人がその日のうちだけです（それ以降は管理者）'; return }
   err.value = ''
+  emit('tick')
   busy.add(k)
   try { await markChecklistItem(s.cl, s.date, s.slot, it.id, m ? null : 'done') } catch (e) { err.value = errorText(e, '保存できませんでした。電波の届くところでもう一度押してください') } finally { busy.delete(k) }
 }

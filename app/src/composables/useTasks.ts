@@ -14,6 +14,7 @@
 // - 新着: 他の端末が追加した、まだ確認していないもの。確認した時刻は端末ごとに覚える
 // - 進行中（2026-10-23・migration 0031）: progress = 'doing' | 'waiting'。日付は作った日（済むまで毎日出す・期限切れにしない。「次に見る日」は 2026-10-28 にやめた）。
 //   waitNote（何を待つか）・deadline（本当の期限）・steps（小さな手順）・lastNote（最後の経過）。経過は別の表で足していくだけ
+import { notePull } from './pullState.js'
 import { serverNow, serverIso } from '../utils/clock.js'
 import { reactive, ref, computed } from 'vue'
 import { STORAGE_KEYS } from '../utils/storageKeys.js'
@@ -393,7 +394,7 @@ export async function pullTasks(): Promise<boolean> {
     const onServer = new Set(list.map(r => (isRecord(r) ? r.id : undefined)))
     for (const t of _data.list) if (t.date === '' && !onServer.has(t.id)) _send({ ...t })
   }
-  return Array.isArray(list)
+  return notePull('tasks', Array.isArray(list))
 }
 
 /** 他の人が追加して、この端末ではまだ開いていないもの（追加した順）。14日を過ぎたら新しくない */

@@ -21,8 +21,10 @@ const props = defineProps<{
   solo: boolean
   busy: boolean
   error: string
+  load?: 'loading' | 'failed' | 'ok'   // 読み込み中・取得できない・取得済み（0件と言えるのは取得済みだけ）
 }>()
 const emit = defineEmits<{
+  retry: []
   'open-shared': [id: string]
   'toggle-mine': [t: PersonalItem], 'open-mine': [t: PersonalItem]
   'toggle-team': [t: GroupItem], 'open-team': [t: GroupItem]
@@ -68,6 +70,7 @@ const markable = (r: TodayRow) => r.src === 'mine' || !!(teamOf(r.id)?.mine && !
   <section class="ht-box td" aria-label="今日のやること">
     <header class="ht-bxh"><b>今日のタスク</b><span v-if="rows.length">{{ done.length }} / {{ rows.length }} 完了</span></header>
     <p v-if="error" class="err" role="alert">{{ error }}</p>
+    <p v-if="load === 'failed'" class="miss" role="alert"><span>最新の業務を取得できませんでした</span><button type="button" @click="emit('retry')">再読み込み</button></p>
     <template v-for="b in blocks" :key="b.k">
       <button v-if="b.k === 'offer'" type="button" class="cap" :aria-expanded="offerOpen" @click="offerOpen = !offerOpen">＋ {{ b.title }}<span>{{ b.total }}件 {{ offerOpen ? '⌃' : '⌄' }}</span></button>
       <div v-else-if="b.title" class="cap">{{ b.title }}<span>{{ b.done }} / {{ b.total }}</span></div>
@@ -87,7 +90,8 @@ const markable = (r: TodayRow) => r.src === 'mine' || !!(teamOf(r.id)?.mine && !
         </template>
       </template>
     </template>
-    <span v-if="!blocks.length" class="ht-none">{{ rows.length ? '今日のタスクはすべて完了しました' : '今日のタスクはありません' }}</span>
+    <span v-if="!blocks.length && load === 'loading'" class="ht-none" role="status">読み込み中…</span>
+    <span v-else-if="!blocks.length && load !== 'failed'" class="ht-none">{{ rows.length ? '今日のタスクはすべて完了しました' : '今日のタスクはありません' }}</span>
     <template v-if="done.length">
       <button type="button" class="cap" :aria-expanded="doneOpen" @click="doneOpen = !doneOpen">完了済み<span>{{ done.length }}件 {{ doneOpen ? '⌃' : '⌄' }}</span></button>
       <template v-if="doneOpen">
@@ -107,5 +111,7 @@ button.cap { min-height: 44px; cursor: pointer; }
 .cap span { font-weight: 600; font-variant-numeric: tabular-nums; }
 .yes { flex: none; width: 26px; text-align: center; font-weight: 900; color: #15803d; }
 .fin b { color: #526570; }
+.miss { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0; padding: 0 5px; font-size: 13px; color: #a43a35; }
+.miss button { flex: none; min-height: 44px; padding: 0 12px; border: 0; background: none; font: inherit; font-weight: 700; color: #155b6c; cursor: pointer; }
 .err { margin: 0; padding: 4px 5px; font-size: 13px; color: #a43a35; }
 </style>

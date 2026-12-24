@@ -30,10 +30,12 @@ export function scheduled(t:PersonalItem,day:string) {
   if (t.day>day) return false
   return t.repeat==='once' || personalOn(t.day,t.repeat,day)
 }
+const LOAD_ERROR='個人タスクを取得できませんでした'
 // 同じ一覧を出している別の画面（ホームと業務管理）にも読み直させる
 const changed=ref(0)
 export function usePersonalTasks(clear:()=>void) {
   const items=ref<PersonalItem[]>([]), ready=ref(false), busy=ref(false), error=ref('')
+  const tried=ref(false), failed=ref(false)   // 一度は読み終えた・最後の読み込みに失敗した
   const today=ref(localDateKey())
   const actor=computed(()=>currentStaff.value ? currentStaff.value.id : 'owner')
   const path=computed(()=>'/store/'+shopCode.value+'/tasks')
@@ -45,23 +47,27 @@ export function usePersonalTasks(clear:()=>void) {
     session++
     request++
     ready.value=false
+    tried.value=failed.value=false
     busy.value=false
     items.value=[]
     error.value=''
     clear()
   }
   async function load() {
-    if (!shopCode.value || !isAuthenticated.value || !actor.value) return
+    if (!shopCode.value || !isAuthenticated.value || !actor.value) { tried.value=true; return }
     const n=++request
     try {
       const data=await apiFetch(path.value+'?personal=1&sinceDays=1',{cache:'no-store'})
       if (n!==request) return
-      if (!isRecord(data) || data.actor!==actor.value || !Array.isArray(data.personal)) return reset()
+      if (!isRecord(data) || data.actor!==actor.value || !Array.isArray(data.personal)) { reset(); tried.value=true; return }
       items.value=data.personal.filter(isItem)
-      ready.value=true
+      ready.value=tried.value=true
+      failed.value=false
       error.value=''
     } catch {
-      if (n===request) error.value='個人タスクを取得できませんでした'
+      if (n!==request) return
+      tried.value=failed.value=true
+      error.value=LOAD_ERROR
     }
   }
   /** 保存できたら true（登録で、新しい1件が分かれば その id） */
@@ -105,5 +111,6 @@ export function usePersonalTasks(clear:()=>void) {
     document.removeEventListener('visibilitychange',refresh)
     window.removeEventListener('storage',storage)
   })
-  return {items,ready,busy,error,today,active,done,on,save,load}
+  const saveError=computed(()=>error.value===LOAD_ERROR?'':error.value)
+  return {items,ready,tried,failed,busy,error,saveError,today,active,done,on,save,load}
 }

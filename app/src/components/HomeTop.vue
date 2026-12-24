@@ -28,8 +28,8 @@ import HomeNotices from './HomeNotices.vue'
 import HomeOrder from './HomeOrder.vue'
 import { ref, nextTick, computed, watch, onMounted, onUnmounted } from 'vue'
 import AppWordmark from './AppWordmark.vue'
-import { isAssignedToMe, tasksOn, eventsOn, overdueTasks, carriedTasks, isMarkedByMe, pullTasks, progressTasks, isNewTask, somedayTasks as _someday } from '../composables/useTasks.js'
-import { checklistsForDay, carriedRoutines, pullChecklists } from '../composables/useChecklists.js'
+import { isAssignedToMe, tasksOn, eventsOn, overdueTasks, carriedTasks, isMarkedByMe, progressTasks, isNewTask, somedayTasks as _someday } from '../composables/useTasks.js'
+import { checklistsForDay, carriedRoutines } from '../composables/useChecklists.js'
 import { repeatKind } from '../services/checklistSchedule.js'
 import { homeStatus, type HomeRow, type HomeEvent, type HomeRef } from '../services/homeStatus.js'
 import { storeName, isAuthenticated, isAdmin, can, canSeeReport, staffNames, loadStaffNames } from '../composables/useAuth.js'
@@ -49,6 +49,9 @@ import HomeSortSheet from './HomeSortSheet.vue'
 import { useRouteMigrate, migrateAsked } from '../composables/useRouteMigrate'
 import { useHomePages } from '../composables/useHomePages'
 import { useQuickCheck } from '../composables/useQuickCheck'
+import { useHomeLoad } from '../composables/useHomeLoad'
+import type { PersonalItem } from '../composables/usePersonalTasks.js'
+import type { GroupItem } from '../composables/useGroupTasks.js'
 
 type Rec = Record<string, unknown>
 const props = withDefaults(defineProps<{
@@ -69,7 +72,7 @@ const emit = defineEmits<{ go: [k: string], stock: [], order: [], resume: [s: Re
 
 // 一覧を取り込めたら、はじめにやること等を自動で登録（User決定 2026-11-29・useAutoTasks）。担当の名前も読む（業務を開かずに足しても担当を選べる・User 2026-12-15）
 const _tasksPulled = ref(false)
-onMounted(() => { pullTasks().then(ok => { if (ok) _tasksPulled.value = true }); pullChecklists(); loadStaffNames() })
+onMounted(() => { loadStaffNames() })
 
 // ── 日付（あいさつは出さない・User決定 2026-10-30）──
 const now = new Date()
@@ -80,6 +83,7 @@ const { state: weatherState } = useWeather()
 const groups=ref<InstanceType<typeof GroupTasks>|null>(null)
 const notices = ref<InstanceType<typeof HomeNotices> | null>(null)
 const personal = ref<InstanceType<typeof PersonalTasks> | null>(null)
+const { state: loadState, retry: reload } = useHomeLoad([personal, groups], () => { _tasksPulled.value = true })
 const solo = computed(()=>staffNames.value.length===1 && staffNames.value[0]?.owner===true)
 function addFromHome() {
   if (!can('task.create')) return personal.value?.open()
@@ -211,7 +215,12 @@ const hmLabel = (t: unknown) => String(t || '').replace(/^0/, '')
 const rowSub = (r: HomeRow) => [r.tag && r.time ? r.words || hmLabel(r.time) : '', r.left, r.kind !== '進行中' && !r.right.startsWith('本日') ? r.right : '', r.note].filter(Boolean).join(' ・ ')
 const evSub = (e: HomeEvent) => [e.right.startsWith('本日') ? '' : e.right, e.note].filter(Boolean).join(' ・ ')
 // ○ でその場で済み・元に戻す（定期は開いて付ける。進行中は子タスクが残っていれば確かめる）→ useQuickCheck
-const { quickable, quickCheck, undoOf, undoCheck, doneKeys } = useQuickCheck(r => emit('openItem', r))
+const { quickable, quickCheck, undoOf, undoCheck, clearUndo, checkOther, doneKeys } = useQuickCheck(r => emit('openItem', r))
+// 自分のみ・全員完了の✓。戻すときは、今の一覧から探し直す（版が変わっているため）
+const checkMine = (t: PersonalItem) => checkOther(t.text, async () => !!await personal.value?.toggle(t),
+  () => { const p = personal.value, x = p?.items.find(i => i.id === t.id); if (p && x && p.done(x)) void p.toggle(x) })
+const checkTeam = (t: GroupItem) => checkOther(t.text, async () => !!await groups.value?.toggle(t),
+  () => { const g = groups.value, x = g?.items.find(i => i.id === t.id); if (g && x?.mine?.done) void g.toggle(x) })
 const startedSub = (r: HomeRow) => ('id' in r.ref && tasksById.value.get(r.ref.id)?.startedAt ? '作業中' : '')
 // 業務の1行（HomeTaskCard）に渡すもの
 const card = (r: HomeRow) => ({ r, quick: quickable(r), done: doneKeys.value.has(r.key), fresh: isNew(r), who: displayWho(r), sub: [startedSub(r), rowSub(r)].filter(Boolean).join(' ・ '), task: 'id' in r.ref ? tasksById.value.get(r.ref.id) : undefined })
@@ -355,8 +364,8 @@ function onShortcut(k: string) {
         <PersonalTasks ref="personal" @copy="draft=>emit('copyPersonal',draft)" />
         <HomeToday
           :shared="todayRows" :row-of="rowOf" :mine="mineRows" :team="teamRows" :order="taskOrder" :now="nowHm" :today="_nowDay" :solo="solo"
-          :busy="!!(personal?.busy || groups?.busy)" :error="personal?.error || groups?.error || ''"
-          @open-shared="openId" @toggle-mine="t => personal?.toggle(t)" @open-mine="t => personal?.open(t)" @toggle-team="t => groups?.toggle(t)" @open-team="t => groups?.show(t)"
+          :busy="!!(personal?.busy || groups?.busy)" :error="personal?.saveError || groups?.saveError || ''" :load="loadState" @retry="reload"
+          @open-shared="openId" @toggle-mine="checkMine" @open-mine="t => personal?.open(t)" @toggle-team="checkTeam" @open-team="t => groups?.show(t)"
         >
           <template #default="{ row: r }">
             <HomeTaskCard v-if="r" v-bind="card(r)" :right="r.tag ? r.tag.label : r.time ? r.words || hmLabel(r.time) : ''" :tone="r.tag?.k" @check="quickCheck(r)" @open="emit('openItem', r.ref)" @attention="locateHandoff" />
@@ -369,7 +378,7 @@ function onShortcut(k: string) {
           <HomeTaskCard v-for="r in status.prog" :key="r.key" v-bind="card(r)" bar :right="r.tag ? r.tag.label : r.right.replace(' 締め切り未定', '')" :tone="r.tag?.k || 'prog'" @check="quickCheck(r)" @open="emit('openItem', r.ref)" @attention="locateHandoff" />
         </section>
 
-        <HomeRoutines :today="today" :now="nowHm" @open="r => emit('openItem', r)" />
+        <HomeRoutines @tick="clearUndo" :today="today" :now="nowHm" @open="r => emit('openItem', r)" />
 
         <details v-if="upcoming.length" class="ht-box future">
           <summary class="ht-bxh"><b>これから</b><span>{{ upcoming.length }}</span></summary>

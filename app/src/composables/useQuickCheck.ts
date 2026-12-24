@@ -12,7 +12,7 @@ export interface QuickRow {
   title: string
   ref?: { type?: string, id?: string } | null
 }
-interface Undo { id: unknown, title: string, prog: boolean }
+interface Undo { title: string, back: () => unknown }
 
 // 生きているやることから ID で探す
 function _findTask(id: unknown): Record<string, unknown> | null {
@@ -27,6 +27,19 @@ export function useQuickCheck(openItem: (ref: QuickRow['ref']) => void) {
   const quickable = (r: QuickRow) => { const t = _taskOf(r); return !!t && (_isProg(r) ? canProgress(t) : canToggleTask(t)) }
   const undoOf = ref<Undo | null>(null)
   let _undoT: ReturnType<typeof setTimeout> | undefined
+  /** 前の「元に戻す」を引っ込める。何かに✓を付け始めたら呼ぶ（違う業務を戻さない・UX-01 の回復） */
+  function clearUndo() { undoOf.value = null; clearTimeout(_undoT) }
+  function offerUndo(title: string, back: () => unknown) {
+    clearUndo()
+    undoOf.value = { title, back }
+    _undoT = setTimeout(clearUndo, 4000)
+  }
+  /** 共有のほか（自分のみ・全員完了）の✓。保存できたら「元に戻す」を出す */
+  async function checkOther(title: string, mark: () => Promise<boolean>, back: () => unknown) {
+    clearUndo()
+    if (await mark() && alive) offerUndo(title, back)
+  }
+  let alive = true
   // ○を押したら、その場で✓が弾み、カードが緑に光ってから消える（済んだ感・User 2026-12-06）。音は toggleTask・finishProgress が鳴らす
   const doneKeys = ref(new Set<string>())
   const pending = new Map<string, ReturnType<typeof setTimeout>>()
@@ -41,6 +54,7 @@ export function useQuickCheck(openItem: (ref: QuickRow['ref']) => void) {
       if (left && !await askConfirm({ title: '子タスクが終わっていません', body: `「${t.text}」の子タスクが ${left}件 残っています。このまま済みにしますか？`, ok: '済みにする' })) return
     }
     if (doneKeys.value.has(r.key)) return
+    clearUndo()
     doneKeys.value.add(r.key)
     const reduce = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
     const go = () => {
@@ -49,20 +63,22 @@ export function useQuickCheck(openItem: (ref: QuickRow['ref']) => void) {
       const latest = _findTask(t.id)
       if (!latest || latest.doneAt || (latest.assign === 'all' && isMarkedByMe(latest))) return
       if (!(prog ? finishProgress(t.id) : toggleTask(t.id))) return
-      undoOf.value = { id: t.id, title: r.title, prog }
-      clearTimeout(_undoT); _undoT = setTimeout(() => { undoOf.value = null }, 4000)
+      offerUndo(r.title, () => _reopen(t.id, prog))
     }
     if (reduce || import.meta.env.MODE === 'test') go()
     else pending.set(r.key, setTimeout(go, 300))
   }
-  function undoCheck() {
-    const u = undoOf.value
-    undoOf.value = null; clearTimeout(_undoT)
-    const t = u && _findTask(u.id)
-    if (!u || !t || !(t.assign === 'all' ? isMarkedByMe(t) : t.doneAt)) return
-    if (u.prog) reopenProgress(t.id)
+  function _reopen(id: unknown, prog: boolean) {
+    const t = _findTask(id)
+    if (!t || !(t.assign === 'all' ? isMarkedByMe(t) : t.doneAt)) return
+    if (prog) reopenProgress(t.id)
     else if (canToggleTask(t)) toggleTask(t.id)
   }
-  onUnmounted(() => { pending.forEach(timer => clearTimeout(timer)); clearTimeout(_undoT) })
-  return { quickable, quickCheck, undoOf, undoCheck, doneKeys }
+  function undoCheck() {
+    const u = undoOf.value
+    clearUndo()
+    u?.back()
+  }
+  onUnmounted(() => { alive = false; pending.forEach(timer => clearTimeout(timer)); clearTimeout(_undoT) })
+  return { quickable, quickCheck, undoOf, undoCheck, clearUndo, checkOther, doneKeys }
 }

@@ -71,7 +71,7 @@ function keyboard() {
 </template>
 <style scoped>
 button{font:inherit;font-size:14px;font-weight:700;color:#155b6c;background:#edf6f8;border:0;border-radius:12px;min-height:44px;cursor:pointer}
-.trigger{display:grid;place-content:center;height:50px;width:56px;font-size:11px;background:white;box-shadow:0 4px 14px #06222b26;touch-action:none;user-select:none;-webkit-touch-callout:none}
+.trigger{display:grid;place-content:center;height:50px;width:56px;font-size:12px;background:white;box-shadow:0 4px 14px #06222b26;touch-action:none;user-select:none;-webkit-touch-callout:none}
 .trigger span{font-size:18px}
 .shade{position:fixed;inset:0;background:#092c3e55;display:flex;align-items:flex-end;justify-content:center;padding:10px 10px calc(84px + env(safe-area-inset-bottom));z-index:4}
 section{background:#fff;color:#183644;padding:16px;border-radius:20px;width:min(100%,380px);max-height:100%;overflow:auto;font-size:14px}

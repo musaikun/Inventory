@@ -12,7 +12,7 @@ import {repeatWords} from '../services/repeatWords.js'
 const creating=ref(false),text=ref(''),day=ref(''),ids=ref<string[]>([])
 const shownId=ref('')
 function close(){creating.value=false; ids.value=[]; text.value=''}
-const {items,rules,repeats,ready,busy,error,save,load}=useGroupTasks(()=>{close();shownId.value=''})
+const {items,rules,repeats,ready,tried,failed,busy,error,saveError,save,load}=useGroupTasks(()=>{close();shownId.value=''})
 function open(){
   if(!ready.value||!can('task.create')||staffNames.value.length<2) return
   day.value=localDateKey()
@@ -20,7 +20,7 @@ function open(){
   creating.value=true
 }
 function show(t:GroupItem){ error.value=''; shownId.value=t.id }
-defineExpose({open,show,ready,busy,error,items,repeats,toggle,save})
+defineExpose({open,show,ready,tried,failed,load,busy,error,saveError,items,repeats,toggle,save})
 useLayerWhile(()=>creating.value,()=>{if(!busy.value) close()})
 useLayerWhile(()=>!!shownId.value,()=>{shownId.value=''})
 const shown=computed(()=>items.value.find(t=>t.id===shownId.value))
@@ -31,8 +31,9 @@ const name=(id:string)=>staffNames.value.find(p=>p.id===id)?.name||'在籍なし
 async function submit(){
   if(await save({op:'add',text:text.value.trim(),day:day.value,ids:ids.value})) close()
 }
-function toggle(t:GroupItem){
-  if(t.mine) void save({op:'mark',id:t.id,done:!t.mine.done,version:t.mine.version})
+/** 自分の分の付け外し。保存できたら true */
+async function toggle(t:GroupItem){
+  return !!t.mine && !!await save({op:'mark',id:t.id,done:!t.mine.done,version:t.mine.version})
 }
 async function replaceMember(t:GroupItem,from:string,event:Event){
   const el=event.target

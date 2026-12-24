@@ -1,3 +1,4 @@
+import { notePull } from './pullState.js'
 import {extendedTasks,taskOptions,routineOptions,routineEnd,routinePlan} from './taskFeatures.js'
 // ルーティン（毎日・毎週・毎月の決まった仕事。中の項目は任意＋1日に何回も・User決定 2026-10-19 / 2026-10-22・モック docs/mocks/journal-routine.html）。
 // 以前の名前は「毎日のチェック」（コードの名前は checklist のまま）。
@@ -106,7 +107,7 @@ export function dayOf(cl: unknown, date: string) { return dayChecklist(cl, _data
 
 export async function pullChecklists(): Promise<boolean> {
   const r = await loadChecklistsFromD1()
-  if (!isRecord(r) || !r.ok) return false
+  if (!notePull('checklists', isRecord(r) && !!r.ok) || !isRecord(r)) return false
   extendedTasks.value=r.extendedTasks===true
   taskOptions.value=r.taskOptions===true
   routineOptions.value=r.routineOptions===true

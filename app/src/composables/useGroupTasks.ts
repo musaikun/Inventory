@@ -28,11 +28,13 @@ function valid(v:unknown):v is GroupItem {
   return v.members===undefined || (isAdmin.value && Array.isArray(v.members) &&
     v.members.every((m:unknown)=>isRecord(m)&&typeof m.id==='string'&&(m.at===null||typeof m.at==='string')))
 }
+const LOAD_ERROR='進捗を更新できませんでした'
 // 同じ一覧を出している別の画面（ホームと業務管理）にも読み直させる
 const changed=ref(0)
 /** days: 繰り返しの過ぎた回をさかのぼる日数（1回だけのものは全部返る） */
 export function useGroupTasks(clear:()=>void,days:()=>number=()=>31){
   const items=ref<GroupItem[]>([]), ready=ref(false), busy=ref(false), error=ref('')
+  const tried=ref(false), failed=ref(false)   // 一度は読み終えた・最後の読み込みに失敗した
   const rules=ref<GroupRule[]>([]), repeats=ref(false), closed=ref<unknown>(null)
   const actor=computed(()=>currentStaff.value ? currentStaff.value.id : 'owner')
   const path=computed(()=>'/store/'+shopCode.value+'/tasks')
@@ -43,26 +45,29 @@ export function useGroupTasks(clear:()=>void,days:()=>number=()=>31){
     items.value=[]
     rules.value=[]
     repeats.value=false
-    ready.value=busy.value=false
+    ready.value=busy.value=tried.value=failed.value=false
     error.value=''
     clear()
   }
   async function load(){
-    if (!shopCode.value || !isAuthenticated.value || !actor.value) return
+    if (!shopCode.value || !isAuthenticated.value || !actor.value) { tried.value=true; return }
     const n=++request
     try {
       const data=await apiFetch(path.value+'?groups=1&sinceDays=1&days='+days(),{cache:'no-store'})
       if(n!==request) return
-      if(!isRecord(data)||data.actor!==actor.value||!Array.isArray(data.groups)||!data.groups.every(valid)) return reset()
+      if(!isRecord(data)||data.actor!==actor.value||!Array.isArray(data.groups)||!data.groups.every(valid)) { reset(); tried.value=true; return }
       items.value=data.groups
       rules.value=Array.isArray(data.rules)?data.rules.filter(isRule):[]
       ownFiles.value=repeats.value=data.repeats===true
       closed.value=data.closed
-      ready.value=true
+      ready.value=tried.value=true
+      failed.value=false
       error.value=''
     } catch(e) {
-      if(n===request && e instanceof ApiError && (e.status===401||e.status===403)) return reset()
-      if(n===request && ready.value) error.value='進捗を更新できませんでした'
+      if(n!==request) return
+      if(e instanceof ApiError && (e.status===401||e.status===403)) { reset(); tried.value=true; return }
+      tried.value=failed.value=true
+      if(ready.value) error.value=LOAD_ERROR
     }
   }
   /** 保存できたら true（登録なら新しい業務の id） */
@@ -100,5 +105,6 @@ export function useGroupTasks(clear:()=>void,days:()=>number=()=>31){
     window.removeEventListener('storage',storage)
     document.removeEventListener('visibilitychange',refresh)
   })
-  return {items,rules,repeats,closed,ready,busy,error,load,save}
+  const saveError=computed(()=>error.value===LOAD_ERROR?'':error.value)
+  return {items,rules,repeats,closed,ready,tried,failed,busy,error,saveError,load,save}
 }
