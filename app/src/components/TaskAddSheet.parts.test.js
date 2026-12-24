@@ -26,7 +26,8 @@ beforeEach(() => { localStorage.clear(); sessionStorage.clear(); vi.resetModules
 afterEach(() => { app?.unmount(); host?.remove(); app = null; host = null; document.body.innerHTML = ''; vi.restoreAllMocks() })
 const sheet = () => document.body.querySelector('.ta')
 const row = id => sheet().querySelector(`[data-row="${id}"]`)
-const val = id => row(id)?.querySelector('.ta-v').textContent
+const fields = () => [...row('time').querySelectorAll('input[type=time]')]
+const val = id => (id === 'time' ? fields().map(x => x.value).filter(Boolean).join('〜') || 'なし' : row(id)?.querySelector('.ta-v').textContent)
 const kindOf = () => sheet().querySelector('[data-test="kind"]').textContent
 const nameIn = () => sheet().querySelector('input[aria-label="名称"]')
 const go = () => sheet().querySelector('.ta-go')
@@ -36,7 +37,6 @@ async function pickCal(k) {
   if (!c) { await click(sheet().querySelector('[aria-label="次の月"]')); c = sheet().querySelector(`.ta-cal [data-day="${k}"]`) }
   await click(c)
 }
-async function pickTime(hh, mm) { await click(sheet().querySelector(`[data-hour="${hh}"]`)); await click(sheet().querySelector(`[data-min="${mm}"]`)) }
 async function staff(list) { (await import('../composables/useAuth.js')).staffNames.value = list }
 async function tasks() { return (await import('../composables/useTasks.js')).aliveTasks.value }
 
@@ -133,34 +133,46 @@ describe('繰り返しの日', () => {
     expect(val('repeat')).toBe('毎日')
   })
 
-  it('定期の時刻は同じ時刻を重ねず、✕で外せる。繰り返しをやめると最初の時刻が1回の時刻になる', async () => {
+  it('定期の時刻は、×で外せる。繰り返しをやめると最初の時刻が1回の時刻になる', async () => {
     await mount()
     await click(row('repeat')); await click(btn('毎日', sheet())); await click(btn('完了', sheet()))
-    await click(row('time'))
-    await pickTime('09', '00'); await pickTime('07', '30'); await pickTime('09', '00')
-    expect([...sheet().querySelectorAll('.ta-time')].map(b => b.textContent)).toEqual(['07:30 ✕', '09:00 ✕'])
+    await type(fields()[0], '09:00'); await click(btn('時刻を追加', row('time'))); await type(fields()[1], '07:30')
+    await click(btn('時刻を追加', row('time'))); await type(fields()[2], '09:00')
+    await click(row('time').querySelectorAll('.one button')[2])
     await click(sheet().querySelector('[aria-label="09:00を外す"]'))
     expect(val('time')).toBe('07:30')
-    await click(btn('完了', sheet()))
     await click(row('repeat')); await click(btn('しない', sheet())); await click(btn('完了', sheet()))
     expect(val('time')).toBe('07:30')
   })
 })
 
 describe('時刻（1回のもの）', () => {
-  it('始まりを終わりより後にすると終わりは外れる。「終わりを外す」「時刻を外す」', async () => {
+  it('始まりを終わりより後にすると、理由を出して登録を止める。空にすると時刻なしに戻る', async () => {
     await mount({ presetTime: '10:00' })
-    await click(row('time'))
-    await pickTime('11', '00')
-    expect(val('time')).toBe('11:00')                       // 10:30 の終わりは外れた
-    await pickTime('12', '00')
-    expect(val('time')).toBe('11:00〜12:00')
-    await click(row('time')); await click(sheet().querySelector('[data-time="end"]'))
-    await click(btn('終わりを外す', sheet()))
-    expect(val('time')).toBe('11:00')
-    await click(btn('時刻を外す', sheet()))
-    expect(sheet().querySelector('.ta-modal')).toBeNull()
-    expect(val('time')).toBe('なし')
+    await type(nameIn(), '打ち合わせ'); expect(go().disabled).toBe(false)
+    await type(fields()[0], '11:00')                        // 終わりは 10:30 のまま
+    expect(row('time').querySelector('[role=alert]').textContent).toContain('11:00より後'); expect(go().disabled).toBe(true)
+    await type(fields()[1], '12:00')
+    expect(val('time')).toBe('11:00〜12:00'); expect(go().disabled).toBe(false)
+    await type(fields()[0], '')
+    expect(val('time')).toBe('なし'); expect(fields()).toHaveLength(1)
+  })
+  it('時刻の無いタスクの編集は「までに」から始まり、開いただけでは変更にならない', async () => {
+    const { taskOptions } = await import('../composables/taskFeatures.js'); taskOptions.value = true
+    const T = await import('../composables/useTasks.js'); const { localDateKey } = await import('../utils/localDate.js')
+    await mount({ editTaskOf: { ...T.addTask(localDateKey(), '発注') } })
+    expect(row('time').querySelector('select').value).toBe('by')
+    await click(btn('閉じる', sheet())); expect(events).toEqual(['close'])
+  })
+  it('意味を決めていない記録を直しても、選ばなければ意味は付かず、終わりの時刻も残る', async () => {
+    const { taskOptions } = await import('../composables/taskFeatures.js'); taskOptions.value = true
+    const T = await import('../composables/useTasks.js'); const { localDateKey } = await import('../utils/localDate.js')
+    const t = T.addTask(localDateKey(), '面談', null, '15:00', { endTime: '16:00' })
+    await mount({ editTaskOf: { ...t } })
+    expect(val('time')).toBe('15:00〜16:00'); expect(row('time').querySelector('select').value).toBe('')
+    await type(nameIn(), '面談A'); await click(go()); await tick()
+    const x = (await tasks()).find(v => v.id === t.id)
+    expect(x).toMatchObject({ text: '面談A', dueTime: '15:00', endTime: '16:00' }); expect(x.timeMode ?? null).toBeNull()
   })
 })
 
@@ -374,7 +386,7 @@ describe('ホームのタスク登録', () => {
   it('時刻は「までに」が初め。「から」にすると終わりも選べ、「までに」へ戻すと終わりは外れる', async () => {
     await on(); await mount({ quick: true })
     await type(jobName(), '発注'); await click(btn('詳細設定'))
-    const field = n => row('time').querySelectorAll('input[type=time]')[n]
+    const field = n => fields()[n]
     const meaning = async v => { const x = sheet().querySelector('[aria-label="時刻の意味"]'); x.value = v; x.dispatchEvent(new Event('change')); await tick() }
     expect(sheet().querySelector('.ta-modal'), '別の画面を開かずその場で入れる').toBeNull()
     await type(field(0), '15:00')
@@ -393,9 +405,8 @@ describe('ホームのタスク登録', () => {
     await on(); await mount({ quick: true })
     await type(jobName(), '温度の確認'); await click(btn('詳細設定'))
     await click(row('repeat')); await click(btn('毎日', sheet().querySelector('.ta-modal'))); await click(btn('完了', sheet().querySelector('.ta-modal')))
-    const fields = () => row('time').querySelectorAll('input[type=time]')
     await type(fields()[0], '15:00'); await click(btn('時刻を追加', row('time'))); await type(fields()[1], '09:00')
-    expect([...fields()].map(x => x.value), '打っている間は並びを変えない').toEqual(['15:00', '09:00'])
+    expect(fields().map(x => x.value), '打っている間は並びを変えない').toEqual(['15:00', '09:00'])
     expect(chip('09:00・15:00')).toBeTruthy()
     await click(row('time').querySelector('[aria-label="15:00を外す"]')); expect(chip('09:00')).toBeTruthy()
   })

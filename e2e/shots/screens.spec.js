@@ -165,6 +165,7 @@ const SCREENS = [
     await p.getByRole('button',{name:'業務を追加',exact:true}).click()
     await p.getByRole('button',{name:'予定',exact:true}).click()
     await expect(p.getByRole('dialog',{name:'予定を登録',exact:true})).toBeVisible()
+    await p.locator('[data-row=time] input').first().fill('14:00')
   }],
   ['01-home-task-edit', [], async p => {
     await openRegistration(p)

@@ -15,14 +15,13 @@ import MonthPicker from './MonthPicker.vue'
 import { useEscapeKey, useLayerWhile } from '../composables/useEscapeKey.js'
 import { askConfirm } from '../composables/askConfirm.js'
 import LineIcon from './LineIcon.vue'
-import TimeGrid from './TimeGrid.vue'
 import RoutineScope from './RoutineScope.vue'
-import TaskTimePicker from './TaskTimePicker.vue'
+import QuickTime from './QuickTime.vue'
 import { taskOptions, routineOptions } from '../composables/taskFeatures.js'
 import { timeWords } from '../../../shared/taskTime.js'
 import { computed, ref, watch, onUnmounted } from 'vue'
 import { canEditTask, canRemoveTask, TASK_TEXT_MAX, TASK_NOTE_MAX } from '../composables/useTasks.js'
-import { newItemId, canEditChecklist, CL_ITEM_MAX, CL_ITEMS_MAX, CL_TIMES_MAX } from '../composables/useChecklists.js'
+import { newItemId, canEditChecklist, CL_ITEM_MAX, CL_ITEMS_MAX } from '../composables/useChecklists.js'
 import { checklistTemplates } from '../composables/useTemplates.js'
 import { staffNames, isAdmin } from '../composables/useAuth.js'
 import { isMeId } from '../composables/useDeviceId.js'
@@ -132,7 +131,7 @@ function setTbd() { deadline.value = ''; tbd.value = true; open.value = '' }
 const canClearDeadline = computed(() => isProg.value && !(taskEdit && editTaskIn?.progress))
 
 // ── 繰り返し・定期の時刻 ──
-const { setRepeat, toggleWeekday, repeatDays, repeatOk, repeatLabel, addTime, removeTime } = useTaskRepeat(f, today)
+const { setRepeat, toggleWeekday, repeatDays, repeatOk, repeatLabel } = useTaskRepeat(f, today)
 // 項目: その場で書き直す・消す・足す（空にすると消える）
 const itemDraft = ref('')
 function addItemText() {
@@ -280,7 +279,8 @@ useLayerWhile(() => open.value, () => { open.value = '' })
 
         <div class="ta-card">
           <template v-for="r in rows" :key="r.id">
-            <button type="button" class="ta-row" aria-haspopup="dialog" :data-row="r.id" @click="toggleRow(r.id)">
+            <QuickTime v-if="r.id === 'time'" class="ta-qt" :form="f" :meaning="optionsOk" />
+            <button v-else type="button" class="ta-row" aria-haspopup="dialog" :data-row="r.id" @click="toggleRow(r.id)">
               <span class="ta-ic"><LineIcon :name="r.icon" size="20" /></span>
               <span class="ta-lb">{{ r.label }}</span>
               <span :class="['ta-v', { set: r.set }]">{{ r.value }}</span>
@@ -327,15 +327,6 @@ useLayerWhile(() => open.value, () => { open.value = '' })
                 <button v-if="open === 'deadline' && !isEventMode && !tbd" type="button" class="ta-clear ta-tbd" @click="setTbd">未定にする<small>いつ終わるか分からない（修理など）</small></button>
                 <button v-if="open === 'deadline' && (isEventMode ? deadline : canClearDeadline)" type="button" class="ta-clear" @click="clearDeadline">{{ isEventMode ? '終了日を外す（1日だけ）' : '締め切りを外す' }}</button>
               </div>
-
-              <div v-if="open === 'time' && repeat !== 'none'" class="ta-tm">
-                <div class="ta-times">
-                  <button v-for="t in times" :key="t" type="button" class="ta-time" :aria-label="`${t}を外す`" @click="removeTime(t)">{{ t }} ✕</button>
-                  <span v-if="!times.length" class="ta-times-none">選ぶと足します（1日に何回も）</span>
-                </div>
-                <TimeGrid v-if="times.length < CL_TIMES_MAX" v-model="time" @done="addTime" />
-              </div>
-              <TaskTimePicker v-else-if="open === 'time'" v-model:time="time" v-model:end-time="endTime" v-model:mode="timeMode" :meaning="optionsOk" @done="open = ''" />
 
               <div v-if="open === 'repeat'" class="ta-sub">
                 <div class="ta-seg" role="radiogroup" aria-label="繰り返し">
@@ -436,7 +427,7 @@ useLayerWhile(() => open.value, () => { open.value = '' })
 .ta-clear { justify-self: end; border: none; background: none; font: inherit; font-size: 13.5px; font-weight: 800; color: #b91c1c; cursor: pointer; min-height: 36px; }
 .ta-clear.ta-tbd { justify-self: stretch; display: grid; gap: 2px; text-align: left; padding: 10px 14px; border: 1px solid var(--border, #d6e6ea); border-radius: 12px; background: var(--surface, #fff); color: var(--text, #12303a); font-size: 14.5px; }
 .ta-clear.ta-tbd small { font-size: 12px; font-weight: 700; color: var(--text-muted, #4c6a72); }
-.ta-tm { display: grid; gap: 10px; padding: 8px 16px 12px; }
+.ta-qt { padding: 10px 16px 12px; border-top: 1px solid #eef2f4; font-size: 14px; font-weight: 700; }
 .ta-cal-g { touch-action: pan-y; }
 .ta-sub { padding: 4px 14px 12px; display: grid; gap: 10px; }
 .ta-seg { display: flex; padding: 3px; border-radius: 11px; background: #eef2f4; }
@@ -468,9 +459,6 @@ useLayerWhile(() => open.value, () => { open.value = '' })
 .ta-it-add { display: flex; align-items: center; gap: 6px; padding: 0 16px 12px 56px; }
 .ta-it-add input { flex: 1; min-width: 0; min-height: 34px; border: 1px dashed #c8d8de; border-radius: 9px; background: none; font: inherit; font-size: 13px; padding: 0 10px; color: var(--text); }
 .ta-it-go { flex: none; min-height: 34px; border: none; border-radius: 9px; background: #12303a; color: #fff; font: inherit; font-size: 12.5px; font-weight: 800; padding: 0 12px; cursor: pointer; }
-.ta-times { display: flex; flex-wrap: wrap; gap: 6px; min-height: 34px; align-items: center; }
-.ta-time { min-height: 32px; border: none; border-radius: 999px; background: #12303a; color: #fff; font: inherit; font-size: 13px; font-weight: 800; padding: 0 12px; cursor: pointer; font-variant-numeric: tabular-nums; }
-.ta-times-none { font-size: 12.5px; font-weight: 700; color: #8aa0a8; }
 .ta-mode { margin: 0 2px; }
 .ta-edit-note { margin: 0; font-size: 12px; font-weight: 700; color: #5b6f78; text-align: center; }
 .ta-edit-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }

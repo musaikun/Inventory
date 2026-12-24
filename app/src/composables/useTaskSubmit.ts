@@ -35,7 +35,9 @@ export function useTaskSubmit(o: Options) {
   const { f } = o
   const err = ref(''), busy = ref(false)
   const saved = ref<Sent | null>(null)   // 登録は済み、添付だけ残っている業務
-  const canSubmit = computed(() => !!f.name.value.trim() && !busy.value && o.evEditable && (!o.editTaskOf || canEditTask(o.editTaskOf))
+  // 終わりの時刻が始まり以前なら、黙って捨てずに保存を止める（QuickTime が理由を出す）
+  const badEnd = computed(() => f.repeat.value === 'none' && !!f.time.value && !!f.endTime.value && f.endTime.value <= f.time.value)
+  const canSubmit = computed(() => !!f.name.value.trim() && !badEnd.value && !busy.value && o.evEditable && (!o.editTaskOf || canEditTask(o.editTaskOf))
     && (f.isEventMode.value || f.repeat.value === 'none' || o.repeatOk.value))
   function assignTask() {
     const v = f.who.value

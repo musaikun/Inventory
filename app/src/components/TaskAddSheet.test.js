@@ -24,6 +24,7 @@ beforeEach(() => { localStorage.clear(); sessionStorage.clear(); vi.resetModules
 afterEach(() => { app?.unmount(); host?.remove(); app = null; host = null; document.body.innerHTML = '' })
 const sheet = () => document.body.querySelector('.ta')
 
+const times = () => [...sheet().querySelectorAll('[data-row=time] input')]
 const row = id => sheet().querySelector(`[data-row="${id}"]`)
 const kindOf = () => sheet().querySelector('[data-test="kind"]').textContent
 async function pickCal(k) {
@@ -79,13 +80,9 @@ describe('業務を追加（種類は選ばない）', () => {
     touch(g, 'touchstart', 100); touch(g, 'touchend', 260); await tick()
     expect(title()).toBe(before)
     await click(btn('完了', sheet()))
-    await click(row('time'))
-    expect(sheet().querySelector('input[type=time]'), '端末の時計は使わない').toBeNull()
-    await click(sheet().querySelector('[data-hour="15"]')); await click(sheet().querySelector('[data-min="00"]'))
-    expect(sheet().querySelector('[data-time="end"]').getAttribute('aria-selected'), '始まりを決めると終わりへ').toBe('true')
-    await click(sheet().querySelector('[data-hour="16"]')); await click(sheet().querySelector('[data-min="30"]'))
-    expect(sheet().querySelector('.ta-modal')).toBeNull()
-    expect(row('time').textContent).toContain('15:00〜16:30')
+    await type(times()[0], '15:00'); await type(times()[1], '16:30')
+    expect(sheet().querySelector('.ta-modal'), '別の画面を開かない').toBeNull()
+    expect(times().map(x => x.value)).toEqual(['15:00', '16:30'])
   })
 
   it('入力中に外・やめるを触ると確かめる。何も入れていなければそのまま閉じる（2026-11-08）', async () => {
@@ -158,7 +155,7 @@ describe('業務を追加（種類は選ばない）', () => {
     expect(sheet().querySelector('input[aria-label="名称"]').value).toBe('ゴミ出し')
     expect(kindOf()).toBe('繰り返し')
     expect(row('repeat').textContent).toContain('毎週 月・木')
-    expect(row('time').textContent).toContain('22:00')
+    expect(times()[0].value).toBe('22:00')
   })
 })
 
@@ -254,15 +251,12 @@ describe('定期を直す（＋と同じ画面・User決定 2026-11-11）', () =
     expect(kindOf()).toBe('繰り返し')
     expect(sheet().querySelector('input[aria-label="名称"]').value).toBe('開店準備')
     expect(row('repeat').textContent).toContain('毎週 火・金')
-    expect(row('time').textContent).toContain('09:00')
+    expect(times()[0].value).toBe('09:00')
     expect(row('deadline')).toBeNull()                         // 締め切り・見せる人・メモは定期には無い
     expect(row('vis')).toBeNull()
     expect(sheet().querySelector('textarea[aria-label="メモ"]')).toBeNull()
     // 時刻はいくつでも（1日に何回も）
-    await click(row('time'))
-    await click(sheet().querySelector('.ta-modal [data-hour="14"]')); await click(sheet().querySelector('.ta-modal [data-min="00"]'))
-    await click(btn('完了', sheet()))
-    expect(row('time').textContent).toContain('09:00・14:00')
+    await click(btn('時刻を追加', sheet())); await type(times()[1], '14:00')
     // 項目: 消す・足す
     await click(sheet().querySelector('[aria-label="レジを消す"]'))
     const add = sheet().querySelector('input[aria-label="項目を足す"]')
@@ -301,11 +295,9 @@ describe('＋で定期を作るとき、時刻はいくつでも', () => {
     await type(sheet().querySelector('input[aria-label="名称"]'), '冷蔵庫の温度')
     await click(row('repeat')); await click(btn('毎日', sheet())); await click(btn('完了', sheet()))
     expect(sheet().querySelector('textarea[aria-label="メモ"]')).toBeNull()   // 定期にはメモが残らないので出さない
-    await click(row('time'))
-    for (const [hh, mm] of [['10', '00'], ['16', '30']]) { await click(sheet().querySelector(`.ta-modal [data-hour="${hh}"]`)); await click(sheet().querySelector(`.ta-modal [data-min="${mm}"]`)) }
+    await type(times()[0], '10:00'); await click(btn('時刻を追加', sheet())); await type(times()[1], '16:30')
     await click(sheet().querySelector('[aria-label="10:00を外す"]'))
-    await click(sheet().querySelector(`.ta-modal [data-hour="08"]`)); await click(sheet().querySelector(`.ta-modal [data-min="00"]`))
-    await click(btn('完了', sheet()))
+    await click(btn('時刻を追加', sheet())); await type(times()[1], '08:00')
     await click(sheet().querySelector('.ta-go'))
     const { saveChecklistToD1 } = await import('../composables/useStore.js')
     expect(saveChecklistToD1).toHaveBeenLastCalledWith(expect.objectContaining({ name: '冷蔵庫の温度', repeat: 'daily', dueTimes: ['08:00', '16:30'] }))
@@ -343,9 +335,7 @@ describe('イベント（やることではない出来事・User決定 2026-11-
     expect(kindOf()).toBe('予定')
     expect(row('deadline').textContent).toContain('終了日'); expect(row('repeat')).toBeNull(); expect(row('list')).toBeNull()
     await type(sheet().querySelector('input[aria-label="名称"]'), '貸切パーティー')
-    await click(row('time'))
-    await click(sheet().querySelector('.ta-modal [data-hour="18"]')); await click(sheet().querySelector('.ta-modal [data-min="00"]'))
-    await click(sheet().querySelector('.ta-modal [data-hour="21"]')); await click(sheet().querySelector('.ta-modal [data-min="00"]'))
+    await type(times()[0], '18:00'); await type(times()[1], '21:00')
     expect(sheet().querySelector('.ta-skip')).toBeNull()   // 「発注の見込みから外す」はやめた（D-041）
     await click(sheet().querySelector('.ta-go'))
     const ev = T.aliveTasks.value.find(t => t.text === '貸切パーティー')

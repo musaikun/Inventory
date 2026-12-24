@@ -16,7 +16,7 @@ import {TASK_TEXT_MAX,TASK_NOTE_MAX} from '../services/taskFields.js'
 type Row={id:string,label:string,value:string,set:boolean}
 const props=defineProps<{form:TaskForm,rows:Row[],today:string,targets?:RegistrationTargets,canSubmit:boolean,busy:boolean,showNote:boolean,single:boolean,notifyOk:boolean,saved:boolean,kind:string}>()
 const emit=defineEmits<{cancel:[],open:[id:string],clear:[id:string],keep:[value:unknown],close:[],submit:[],date:[day:string]}>()
-const {name,day,who,items,note,repeat,weekdays,monthDays,time,endTime,times,deadline,tbd,adminsOnly,isProg,timeMode,notifyDone,files,carryOver}=props.form
+const {name,day,who,items,note,repeat,weekdays,monthDays,time,times,deadline,tbd,adminsOnly,isProg,timeMode,notifyDone,files,carryOver}=props.form
 const tomorrow=localDateKey(new Date(new Date(props.today+'T12:00:00').getTime()+86400000))
 const expanded=ref(false),ids=ref<string[]>([]),sending=ref(false),message=ref('')
 // 自分のみ・全員完了: 登録は済み、添付だけ残っている業務（id が分からなければ ''）
@@ -35,9 +35,7 @@ const restricted=computed(()=>!!(items.value.length||time.value||times.value.len
 // この組み合わせでは保存できないものがあるまま登録させない（黙って捨てない）
 const conflict=computed(()=> (note.value&&!props.showNote)||(!props.single&&(notifyDone.value||(files.value.length>0&&!ownFiles.value)||(repeat.value==='none'&&!!time.value&&timeMode.value==='from')))||
   (isProg.value&&!!time.value)||(!!target.value&&repeat.value!=='none'&&carryOver.value)||(adminsOnly.value&&!props.rows.some(r=>r.id==='vis')))
-// 終わりの時刻が始まり以前なら、黙って捨てずに登録を止める（QuickTime が理由を出す）
-const badEnd=computed(()=>repeat.value==='none'&&!!time.value&&!!endTime.value&&endTime.value<=time.value)
-const invalid=computed(()=>conflict.value||badEnd.value||sending.value||!props.canSubmit||
+const invalid=computed(()=>conflict.value||sending.value||!props.canSubmit||
   (group.value&&(ids.value.length<2||ids.value.length>100))||
   (mode.value==='person'&&!staffNames.value.some(p=>'p:'+p.id===who.value))||
   (mode.value==='self'&&!me.value)||(mode.value==='none'&&(repeat.value!=='none'||items.value.length>0)))

@@ -1,7 +1,6 @@
 import {monthLabel} from '../../../shared/monthRules.js'
 // 業務を追加の繰り返し（毎日・毎週の曜日・毎月の日）と定期の時刻。画面は TaskAddSheet.vue（REF-001 で分けた）
 import { computed } from 'vue'
-import { CL_TIMES_MAX } from './useChecklists.js'
 import type { TaskForm } from './taskFormState'
 
 export const WEEK = ['日', '月', '火', '水', '木', '金', '土']
@@ -27,11 +26,5 @@ export function useTaskRepeat(f: TaskForm, today: string) {
     if (f.repeat.value === 'monthly') return f.monthDays.value.length ? `毎月 ${f.monthDays.value.map(monthLabel).join('・')}` : '毎月'
     return 'しない'
   })
-  // 定期の時刻: 選ぶたびに足す（✕で外す）
-  function addTime(v: string): void {
-    if (!/^\d{2}:\d{2}$/.test(v) || f.times.value.includes(v) || f.times.value.length >= CL_TIMES_MAX) { f.time.value = ''; return }
-    f.times.value = [...f.times.value, v].sort(); f.time.value = ''
-  }
-  function removeTime(v: string): void { f.times.value = f.times.value.filter(x => x !== v) }
-  return { setRepeat, toggleWeekday, repeatDays, repeatOk, repeatLabel, addTime, removeTime }
+  return { setRepeat, toggleWeekday, repeatDays, repeatOk, repeatLabel }
 }
