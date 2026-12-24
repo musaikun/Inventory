@@ -14,7 +14,9 @@ import type { ToolCtx, ToolDef } from './mcpToolKit.js'
 import { planRoutine, planText, planNote, planTime, planTimes, planItems, planRepeatDays, partId, ROUTINE_REPEATS } from './mcpTaskPlan.js'
 import type { TaskAssign } from './mcpTaskPlan.js'
 import { planChecklistEdit, editParts } from './mcpTaskEdit.js'
-import { aiActor, assignOf } from './mcpTaskTools.js'
+import { aiActor, assignOf, createChecklist } from './mcpTaskTools.js'
+import { onceOnly, ALREADY } from './mcpOnce.js'
+import type { TaskTemplateRow } from './d1Rows.js'
 import { ROUTINE_SCHEMA, UPDATE_CHECKLIST_SCHEMA, TEMPLATE_SCHEMA } from './mcpTaskSchemas.js'
 
 const _days = (cl: { repeat?: string, repeatDays?: string | null }): Record<string, unknown> => {
@@ -104,23 +106,27 @@ function _templatePrev(c: ToolCtx, all: TemplateView[], a: Record<string, unknow
 }
 
 /** save_template: id があれば直す（直すには「業務を直す」の許可）、無ければ足す */
-async function _saveTemplate(c: ToolCtx, a: Record<string, unknown>): Promise<TemplateView> {
+async function _saveTemplate(c: ToolCtx, a: Record<string, unknown>): Promise<{ item: TemplateView, already: boolean }> {
   const db = c.env.DB, code = c.key.shopCode
   const all = (await handleTemplatesGet(db, code)).templates.filter(t => !t.deletedAt)
   const prev = _templatePrev(c, all, a)
   const kind = prev?.kind ?? TEMPLATE_KINDS.find(k => k === a.kind)
   if (!kind) throw new ToolInputError('kind は task・someday・progress・checklist・routine のどれかです')
   const name = prev && !('name' in a) ? prev.name : planText(a.name, 'name', CL_NAME_MAX)
+  const data = await _templateData(c, kind, a, _obj(prev?.data))
+  // 足すとき: 同じ中身がまだあれば足さない（外した・名前を変えたものは別のもの）
+  const once = prev ? null : await onceOnly<TaskTemplateRow>(c, 'task_templates', 'tp_ai', { kind, name, data }, r => !r.deleted_at && r.name === name)
+  const had = once?.had ? all.find(t => t.id === once.id) : undefined
+  if (had) return { item: had, already: true }
   const actor = aiActor(c)
   const r = await handleTemplateUpsert(db, code, {
-    id: prev?.id ?? `tp_ai${crypto.randomUUID().replace(/-/g, '').slice(0, 20)}`, kind, name,
-    data: await _templateData(c, kind, a, _obj(prev?.data)), sort: prev?.sort ?? 0,
+    id: prev?.id ?? once?.id, kind, name, data, sort: prev?.sort ?? 0,
     updatedAt: serverUpdatedAt(prev?.updatedAt, new Date(c.nowMs).toISOString()),
   }, actor, { admin: true })
   if (!('template' in r)) throw new ToolInputError('stale' in r ? 'ほかの人が同時に直していました。読み直して呼び直してください' : (_str(getField(r, 'error')) || '保存できませんでした'))
   // お気に入りの読み直しは、やることの知らせで（経路の /templates も tasks で知らせる・StoreFeedDO の feedKindsFor）
   if (c.ctx?.waitUntil) c.ctx.waitUntil(notifyFeed(c.env, code, ['tasks']))
-  return r.template
+  return { item: r.template, already: false }
 }
 
 export const CHECKLIST_TOOLS: ToolDef[] = [
@@ -149,9 +155,8 @@ export const CHECKLIST_TOOLS: ToolDef[] = [
     scope: 'tasks.add',
     async run(c, a) {
       const assign = (await assignOf(c, a, { assign: 'anyone' })) ?? { assign: 'anyone' }
-      const body = { id: `cl_ai${crypto.randomUUID().replace(/-/g, '').slice(0, 20)}`, ...planRoutine(a, _today(c), assign) }
-      const cl = await _saveChecklist(c, body)
-      return { ok: true, routine: _checklistView(cl), next: '定期を足した。店の全員の予定に出る。直す・お休みは update_checklist。済みの印・消すはアプリで人がする。' }
+      const { item, already } = await createChecklist(c, planRoutine(a, _today(c), assign))
+      return { ok: true, already, routine: _checklistView(item), next: already ? ALREADY : '定期を足した。店の全員の予定に出る。直す・お休みは update_checklist。済みの印・消すはアプリで人がする。' }
     },
   },
   {
@@ -195,8 +200,8 @@ export const CHECKLIST_TOOLS: ToolDef[] = [
     destructive: true,   // id を入れると今のお気に入りを直す
     scope: 'tasks.add',
     async run(c, a) {
-      const t = await _saveTemplate(c, a)
-      return { ok: true, template: { id: t.id, kind: t.kind, name: t.name, data: t.data }, next: '保存した。アプリの「足す」のお気に入りに出る。' }
+      const { item: t, already } = await _saveTemplate(c, a)
+      return { ok: true, already, template: { id: t.id, kind: t.kind, name: t.name, data: t.data }, next: already ? ALREADY : '保存した。アプリの「足す」のお気に入りに出る。' }
     },
   },
 ]

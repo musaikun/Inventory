@@ -99,6 +99,9 @@ MCP の入口の全体（鍵・許可・セキュリティ）は [mcp-server.md]
 | 子タスク・チェック項目を外す | `updateProgress`（`steps`）・`saveChecklist`（`items`） | 消すのと同じ扱い。MCP は足す・名前を直すだけ |
 | 済んだ・消した・管理者だけ・自動（`auto_`・`kind`）のやることを直す | — | 済み・削除に触れる。管理者だけのものは AI には無いものとして扱う（`mcpTaskTools.ts` の `_editable`） |
 | その日のメモ（日報の欄） | 端末の localStorage だけ | サーバーに無い（店で共有していない） |
+| 複数人の「全員完了」（足す・自分の分を完了・引き継ぎ・取り下げ・繰り返し） | `useGroupTasks` ← GroupTasks・GroupRules | まだ渡していない（要るかは User が決める）。`list_tasks` にも出ない。担当の `assign: "all"`（全員がそれぞれ）とは別のもの |
+| 自分のみ（非公開）の業務 | `usePersonalTasks` ← PersonalTasks | 本人だけのもの。AI にも出さない |
+| お知らせを出す | NoticeSheet | まだ渡していない（要るかは User が決める） |
 | 発注の予定 | 発注の設定 | 業務管理ではない |
 
 ## 3. 画面を変えるときに MCP 側で直すところ（手順）

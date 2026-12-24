@@ -19,6 +19,10 @@ import type { TaskAssign } from './mcpTaskPlan.js'
 import { planTaskEdit } from './mcpTaskEdit.js'
 import { TASK_SCHEMA, EVENT_SCHEMA, UPDATE_SCHEMA, LOG_SCHEMA } from './mcpTaskSchemas.js'
 import type { TaskOut } from './taskStore.js'
+import { checklistView } from './checklistHandler.js'
+import type { ChecklistView } from './checklistHandler.js'
+import type { ChecklistRow, TaskRow } from './d1Rows.js'
+import { onceOnly, partsOf, ALREADY } from './mcpOnce.js'
 
 /** AI が書いた人（記録に残る名前・鍵ごとの id） */
 export const aiActor = (c: ToolCtx): { id: string, name: string } => ({ id: `ai_${c.key.id}`, name: `${c.key.name}（AI）` })
@@ -45,7 +49,7 @@ export async function assignOf(c: ToolCtx, a: Record<string, unknown>, dflt: Tas
 
 /** AI に返すやること（list_tasks と同じ形） */
 type TaskViewIn = Pick<TaskOut, 'id' | 'category' | 'progress' | 'date' | 'text' | 'dueTime' | 'endTime' | 'timeMode' | 'deadline' | 'waitNote'
-  | 'steps' | 'note' | 'doneAt' | 'assign' | 'assigneeName' | 'createdBy'> & { visibility: string | null, closedAt?: string | null }
+  | 'note' | 'doneAt' | 'assign' | 'assigneeName' | 'createdBy'> & { steps: readonly unknown[], visibility: string | null, closedAt?: string | null }
 export function taskView(t: TaskViewIn): Record<string, unknown> {
   return {
     id: t.id, kind: t.category === 'event' ? 'event' : t.progress ? 'progress' : t.date ? 'task' : 'someday',
@@ -56,10 +60,22 @@ export function taskView(t: TaskViewIn): Record<string, unknown> {
   }
 }
 
-/** 新しい1件を書く（記録は同じ batch）。知らせと画面の読み直しは待たせない */
-async function _create(c: ToolCtx, fields: Record<string, unknown>): Promise<TaskOut> {
+/** D1 の1行を taskView に渡す形にする */
+const _rowView = (r: TaskRow): TaskViewIn => { const { steps, ...b } = taskRowToBody(r); return { ...b, steps: r.steps_json ? steps : [], closedAt: r.closed_at } }
+
+/** 足した（足さずに今のものを返した）結果。already は二重に足さなかった印 */
+interface Added<T> { item: T, already: boolean }
+
+/** 同じ中身のやることがまだあるか（済んだ・消した・人が文面・日・時刻・見せる相手を変えたものは別のもの） */
+const _stillTask = (f: Record<string, unknown>) => (r: TaskRow): boolean => !r.deleted_at && !r.done_at
+  && r.body === f.text && r.task_date === f.date && (r.due_time ?? null) === (f.dueTime ?? null) && (r.visibility ?? null) === (f.visibility ?? null)
+
+/** 新しい1件を書く（記録は同じ batch）。同じ中身がまだあれば書かずに返す。知らせと画面の読み直しは待たせない */
+async function _create(c: ToolCtx, fields: Record<string, unknown>): Promise<Added<TaskViewIn>> {
+  const { id, had } = await onceOnly<TaskRow>(c, 'tasks', 'ai-', fields, _stillTask(fields))
+  if (had) return { item: _rowView(had), already: true }
   const actor = aiActor(c), now = new Date(c.nowMs).toISOString()
-  const body = { id: `ai-${crypto.randomUUID()}`, ...fields, createdBy: actor.name, createdById: actor.id, createdAt: now, updatedAt: now }
+  const body = { id, ...fields, ...(fields.steps ? { steps: partsOf('s_', id, fields.steps) } : {}), createdBy: actor.name, createdById: actor.id, createdAt: now, updatedAt: now }
   const db = c.env.DB, code = c.key.shopCode
   const r = await handleTaskUpsert(db, code, body, null, {
     logFor: (t, guard) => {
@@ -70,16 +86,23 @@ async function _create(c: ToolCtx, fields: Record<string, unknown>): Promise<Tas
   if (!('task' in r)) throw new ToolInputError(_str(getField(r, 'error')) || '足せませんでした')
   notifyTaskSaved({ env: c.env, ctx: c.ctx, code }, { task: r.task, created: true }, null, '')
   if (c.ctx?.waitUntil) c.ctx.waitUntil(notifyFeed(c.env, code, ['tasks']))
-  return r.task
+  return { item: r.task, already: false }
 }
 
-/** その日1回きりのチェック表を作る（本日・予定にチェック項目を付けた add_task） */
-async function _createDayChecklist(c: ToolCtx, checklist: Record<string, unknown>): Promise<unknown> {
-  const actor = aiActor(c)
-  const r = await handleChecklistUpsert(c.env.DB, c.key.shopCode, { id: `cl_ai${crypto.randomUUID().replace(/-/g, '').slice(0, 20)}`, ...checklist }, actor, { admin: true })
+/** 同じ中身の定期・チェック表がまだあるか（消した・終わった・人が名前・日・繰り返し・時刻を変えたものは別のもの） */
+const _stillChecklist = (f: Record<string, unknown>, today: string) => (r: ChecklistRow): boolean => {
+  const key = (x: Record<string, unknown>): string => JSON.stringify([x.name, x.repeat, x.repeatDays ?? null, x.startDate, x.dueTimes])
+  return !r.deleted_at && !(r.end_date && r.end_date < today) && key({ ...checklistView(r) }) === key(f)
+}
+
+/** 新しい定期・その日1回のチェック表を書く。同じ中身がまだあれば書かずに返す */
+export async function createChecklist(c: ToolCtx, checklist: Record<string, unknown>): Promise<Added<ChecklistView>> {
+  const { id, had } = await onceOnly<ChecklistRow>(c, 'checklists', 'cl_ai', checklist, _stillChecklist(checklist, _today(c)))
+  if (had) return { item: checklistView(had), already: true }
+  const r = await handleChecklistUpsert(c.env.DB, c.key.shopCode, { id, ...checklist, items: partsOf('i_', id, checklist.items) }, aiActor(c), { admin: true })
   if (!('checklist' in r) || !r.checklist) throw new ToolInputError(_str(getField(r, 'error')) || 'チェック表を作れませんでした')
   if (c.ctx?.waitUntil) c.ctx.waitUntil(notifyFeed(c.env, c.key.shopCode, ['checklists']))
-  return r.checklist
+  return { item: r.checklist, already: false }
 }
 
 /** 直せる1件（AI に見えるもの: 消していない・管理者だけでない・スタッフの承認や自動のものでない） */
@@ -109,6 +132,14 @@ async function _update(c: ToolCtx, prev: TaskPrevRow, changed: string[], fields:
   notifyTaskSaved({ env: c.env, ctx: c.ctx, code }, { task: res.task, created: false }, prev, '')
   if (c.ctx?.waitUntil) c.ctx.waitUntil(notifyFeed(c.env, code, ['tasks']))
   return res.task
+}
+
+/** 同じ鍵が同じ経過を書いてからこの時間のうちなら、送り直しとみなす（経過は同じ文を別の日にも書くので、時間で分ける） */
+const LOG_RETRY_MS = 10 * 60_000
+async function _sameLog(c: ToolCtx, taskId: string, body: string): Promise<Record<string, unknown> | null> {
+  return c.env.DB.prepare(`SELECT id, body, by_name AS "by", created_at AS "at" FROM task_notes
+    WHERE shop_code = ? AND task_id = ? AND by_id = ? AND body = ? AND created_at >= ? ORDER BY created_at DESC LIMIT 1`)
+    .bind(c.key.shopCode, taskId, aiActor(c).id, body, new Date(c.nowMs - LOG_RETRY_MS).toISOString()).first<Record<string, unknown>>()
 }
 
 const _NOTE_ADD = '店の全員の画面に出て、通知も届く。直すのは update_task。済みにする・消すのはアプリで人がする（AI からはできない）。'
@@ -141,10 +172,11 @@ export const TASK_TOOLS: ToolDef[] = [
       const today = _today(c)
       const plan = planTask(a, today, (await assignOf(c, a, { assign: 'anyone' })) ?? { assign: 'anyone' })
       if (plan.kind === 'checklist') {
-        return { ok: true, kind: 'checklist', checklist: await _createDayChecklist(c, plan.checklist), next: `その日1回のチェック表として足した。${_NOTE_ADD}直すのは update_checklist。` }
+        const { item, already } = await createChecklist(c, plan.checklist)
+        return { ok: true, already, kind: 'checklist', checklist: item, next: already ? ALREADY : `その日1回のチェック表として足した。${_NOTE_ADD}直すのは update_checklist。` }
       }
-      const t = await _create(c, plan.task)
-      return { ok: true, kind: plan.kind, task: taskView(t), next: `足した。${_NOTE_ADD}` }
+      const { item, already } = await _create(c, plan.task)
+      return { ok: true, already, kind: plan.kind, task: taskView(item), next: already ? ALREADY : `足した。${_NOTE_ADD}` }
     },
   },
   {
@@ -156,8 +188,8 @@ export const TASK_TOOLS: ToolDef[] = [
     readOnly: false,
     scope: 'tasks.add',
     async run(c, a) {
-      const t = await _create(c, { ...planEvent(a, _today(c)), assign: 'anyone' })
-      return { ok: true, event: taskView(t), next: 'イベントを足した。直すのは update_task。消すのはアプリで人がする。' }
+      const { item, already } = await _create(c, { ...planEvent(a, _today(c)), assign: 'anyone' })
+      return { ok: true, already, event: taskView(item), next: already ? ALREADY : 'イベントを足した。直すのは update_task。消すのはアプリで人がする。' }
     },
   },
   {
@@ -189,10 +221,12 @@ export const TASK_TOOLS: ToolDef[] = [
     scope: 'tasks.edit',
     async run(c, a) {
       const prev = await _editable(c, a.id)
+      const had = await _sameLog(c, prev.id, _str(a.body).trim())
+      if (had) return { ok: true, already: true, log: had, next: '同じ経過を少し前に書いたので、二重には書いていない（送り直しなら、これで済んでいる）。' }
       const r = await handleTaskNoteAdd(c.env.DB, c.key.shopCode, prev.id, { body: _str(a.body) }, aiActor(c), { admin: false })
       if (!('note' in r)) throw new ToolInputError(_str(getField(r, 'error')) || '経過を書けませんでした', 'body を300字までにして呼び直す')
       if (c.ctx?.waitUntil) c.ctx.waitUntil(notifyFeed(c.env, c.key.shopCode, ['tasks']))
-      return { ok: true, log: r.note, next: '経過を書いた。あとから直せない。' }
+      return { ok: true, already: false, log: r.note, next: '経過を書いた。あとから直せない。' }
     },
   },
 ]
