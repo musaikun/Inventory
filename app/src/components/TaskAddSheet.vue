@@ -85,15 +85,15 @@ async function tryClose() {
     if(await askConfirm({title:'添付を送らずに閉じますか？',body:'業務は登録されています。添付は業務の詳細から追加できます。',ok:'閉じる',cancel:'続ける'})) { forget(); emit('close') }
     return
   }
-  if ((formKey(f) !== _snap || quickRef.value?.dirty) && !await askConfirm({ title: '入力中の業務を捨てて閉じますか？', ok: '捨てて閉じる', cancel: '続ける', danger: true })) return
+  if ((formKey(f) !== _snap || quickRef.value?.dirty) && !await askConfirm({ title: isEdit ? '変更を保存せずに閉じますか？' : '入力中の業務を捨てて閉じますか？', ok: '捨てて閉じる', cancel: '続ける', danger: true })) return
   forget()
   emit('close')
 }
 
 // ── 種類（入れた中身で決まる）──
 const kind = computed(() => {
-  if (isEventMode.value) return { k: 'event', label: 'イベント' }
-  if (repeat.value !== 'none') return { k: 'repeat', label: '定期' }
+  if (isEventMode.value) return { k: 'event', label: '予定' }
+  if (repeat.value !== 'none') return { k: 'repeat', label: '繰り返し' }
   if (deadline.value) return { k: 'progress', label: `${_md(deadline.value).replace(/（.）/, '')}まで` }
   if (tbd.value) return { k: 'progress', label: '締め切り未定' }
   if (!day.value) return { k: 'someday', label: '日付なし' }
@@ -101,7 +101,10 @@ const kind = computed(() => {
   return { k: 'plan', label: '予定' }
 })
 
-/** やること／イベントの切り替え */
+// 見出し（モック docs/mocks/ux-01-home.html の言葉。登録は「キャンセル／登録」、編集は「閉じる／保存」）
+const isEdit = editing || !!props.editEvent || taskEdit
+const heading = computed(() => (props.editEvent ? '予定編集' : isEdit ? 'タスク編集' : isEventMode.value ? '予定を登録' : '業務を追加'))
+/** タスク／予定の切り替え */
 function growMemo(e: Event) {
   const el = e.target
   if (!(el instanceof HTMLElement)) return
@@ -151,9 +154,9 @@ const timeText = computed(() => timeWords(time.value, endTime.value, isEventMode
 // ── 行 ──
 const whoName = computed(() => (who.value.startsWith('p:') ? (people.value.find(p => p.id === who.value.slice(2))?.name || '') : '全員'))
 const rows = computed(() => isEventMode.value ? [
-  { id: 'day', icon: 'date', label: deadline.value ? '始まりの日' : '日付', value: _dayLabel(day.value || today), set: true },
+  { id: 'day', icon: 'date', label: '開始日', value: _dayLabel(day.value || today), set: true },
   // 期間: 終わりの日（締め切りの欄を使う。何日も続くイベント・User決定 2026-11-11）
-  { id: 'deadline', icon: 'date', label: '終わりの日', value: deadline.value ? _dayLabel(deadline.value) : 'なし（1日だけ）', set: !!deadline.value },
+  { id: 'deadline', icon: 'date', label: '終了日', value: deadline.value ? _dayLabel(deadline.value) : 'なし（1日だけ）', set: !!deadline.value },
   { id: 'time', icon: 'timer', label: '時刻', value: time.value ? `${time.value}${endTime.value ? `〜${endTime.value}` : ''}` : 'なし', set: !!time.value },
 ] : [
   { id: 'day', icon: 'date', label: '日付', value: day.value ? _dayLabel(day.value) : 'なし', set: !!day.value },
@@ -161,7 +164,7 @@ const rows = computed(() => isEventMode.value ? [
     ? { value: times.value.length ? times.value.join('・') : 'なし', set: times.value.length > 0 }
     : { value: timeText.value || 'なし', set: !!time.value }) }] : []),
   ...(repeat.value === 'none' && !editing ? [{ id: 'deadline', icon: 'hourglass', label: '締め切り', value: deadline.value ? _dayLabel(deadline.value) : tbd.value ? '未定' : 'なし', set: isProg.value }] : []),
-  ...(day.value && !isProg.value && !taskEdit && !props.planId ? [{ id: 'repeat', icon: 'repeat', label: '定期', value: repeatLabel.value + (repeat.value !== 'none' && carryOver.value ? '・持ち越す' : ''), set: repeat.value !== 'none' }] : []),
+  ...(day.value && !isProg.value && !taskEdit && !props.planId ? [{ id: 'repeat', icon: 'repeat', label: '繰り返し', value: repeatLabel.value + (repeat.value !== 'none' && carryOver.value ? '・持ち越す' : ''), set: repeat.value !== 'none' }] : []),
   ...(hasStaff.value ? [{ id: 'who', icon: 'user', label: '担当', value: whoName.value, set: true }] : []),
   ...(taskEdit || props.planId ? [] : [{ id: 'list', icon: 'clipboard', label: 'チェック表', value: itemsName.value || (items.value.length ? `${items.value.length}項目` : 'なし'), set: items.value.length > 0 }]),
   ...(!editing && (hasStaff.value || adminsOnly.value || !people.value.length) && isAdmin.value && repeat.value === 'none' && !(items.value.length && day.value && !isProg.value) ? [{ id: 'vis', icon: 'eye', label: '見せる人', value: adminsOnly.value ? '管理者だけ' : '全員', set: adminsOnly.value }] : []),
@@ -230,8 +233,8 @@ useLayerWhile(() => open.value, () => { open.value = '' })
 <template>
   <Teleport to="body">
     <div class="ta-bg pt-fade" @click.self="tryClose">
-      <form class="ta pt-sheet" :class="{quick}" role="dialog" :aria-label="editing ? '定期を直す' : editEvent ? 'イベントを直す' : taskEdit ? 'やることを直す' : '業務を追加'" @submit.prevent="quick ? quickRef?.submit() : submit()">
-        <QuickTask v-if="quick" ref="quickRef" :form="f" :today="today" :kind="repeat==='none'?kind.label:'繰り返し'"
+      <form class="ta pt-sheet" :class="{quick}" role="dialog" :aria-label="heading" @submit.prevent="quick ? quickRef?.submit() : submit()">
+        <QuickTask v-if="quick" ref="quickRef" :form="f" :today="today" :kind="kind.label"
           :targets="destinations" :rows="rows" :show-note="showNote" :single="single" :notify-ok="notifyOk" :saved="!!saved" :busy="busy" :can-submit="canSubmit"
           @date="chooseDate" @cancel="tryClose" @open="toggleRow" @clear="clearSetting" @keep="req=>emit('keep',req)" @submit="submit" @close="forget(); emit('close')">
           <p v-if="err" class="ta-err" role="alert">{{ err }}</p>
@@ -256,18 +259,18 @@ useLayerWhile(() => open.value, () => { open.value = '' })
         </QuickTask>
         <template v-else>
         <div class="ta-h">
-          <button type="button" class="ta-x" @click="tryClose">やめる</button>
-          <span :key="kind.label" :class="['ta-kind', kind.k]" data-test="kind">{{ kind.label }}</span>
+          <button type="button" class="ta-x" @click="tryClose">{{ isEdit ? '閉じる' : 'キャンセル' }}</button>
+          <span class="ta-mid"><b v-if="isEdit">{{ heading }}</b><span v-if="!editEvent" :key="kind.label" :class="['ta-kind', kind.k]" data-test="kind">{{ kind.label }}</span></span>
           <button v-if="allowDraft && !editing && !taskEdit && !editEvent && name.trim()" class="ta-x" type="button" @click="emit('keep',{draft:draftOf(f),event:isEventMode})">一時保存</button>
-          <button type="submit" class="ta-go" :disabled="!canSubmit">{{ editing || editEvent || taskEdit ? '保存' : '追加' }}</button>
+          <button type="submit" class="ta-go" :disabled="!canSubmit">{{ isEdit ? '保存' : '登録' }}</button>
         </div>
-        <div v-if="!editing && !editEvent && !taskEdit && !planId" class="ta-seg ta-mode" role="radiogroup" aria-label="やること・イベント">
-          <button type="button" role="radio" :aria-checked="!isEventMode" :class="{ on: !isEventMode }" @click="setMode(false)">やること</button>
-          <button type="button" role="radio" :aria-checked="isEventMode" :class="{ on: isEventMode }" @click="setMode(true)">イベント</button>
+        <div v-if="!editing && !editEvent && !taskEdit && !planId" class="ta-seg ta-mode" role="radiogroup" aria-label="タスク・予定">
+          <button type="button" role="radio" :aria-checked="!isEventMode" :class="{ on: !isEventMode }" @click="setMode(false)">タスク</button>
+          <button type="button" role="radio" :aria-checked="isEventMode" :class="{ on: isEventMode }" @click="setMode(true)">予定</button>
         </div>
 
         <div class="ta-card">
-          <input v-model="name" type="text" class="ta-name" :maxlength="TASK_TEXT_MAX" aria-label="名前" placeholder="名前" />
+          <input v-model="name" type="text" class="ta-name" :maxlength="TASK_TEXT_MAX" aria-label="名称" placeholder="名称" />
           <template v-if="showNote">
             <i class="ta-hr"></i>
             <!-- メモは改行できる。長くなったら欄の中で折り返して伸び、上限からは中でスクロール（User 2026-12-06） -->
@@ -322,7 +325,7 @@ useLayerWhile(() => open.value, () => { open.value = '' })
                 </div>
                 <button v-if="open === 'day' && day && !editing && !isEventMode" type="button" class="ta-clear" @click="clearDay">日付なしにする</button>
                 <button v-if="open === 'deadline' && !isEventMode && !tbd" type="button" class="ta-clear ta-tbd" @click="setTbd">未定にする<small>いつ終わるか分からない（修理など）</small></button>
-                <button v-if="open === 'deadline' && (isEventMode ? deadline : canClearDeadline)" type="button" class="ta-clear" @click="clearDeadline">{{ isEventMode ? '終わりの日を外す（1日だけ）' : '締め切りを外す' }}</button>
+                <button v-if="open === 'deadline' && (isEventMode ? deadline : canClearDeadline)" type="button" class="ta-clear" @click="clearDeadline">{{ isEventMode ? '終了日を外す（1日だけ）' : '締め切りを外す' }}</button>
               </div>
 
               <div v-if="open === 'time' && repeat !== 'none'" class="ta-tm">
@@ -367,14 +370,14 @@ useLayerWhile(() => open.value, () => { open.value = '' })
           </section>
         </div>
         <p v-if="err && !quick" class="ta-err" role="alert">{{ err }}</p>
-        <p v-if="editEvent && !evEditable" class="ta-edit-note">直す・消すのは、作った人とオーナーです</p>
-        <button v-if="editEvent && canRemoveTask(editEvent)" type="button" class="ta-edit-b danger" @click="removeEvent">このイベントを消す</button>
+        <p v-if="editEvent && !evEditable" class="ta-edit-note">編集・削除できるのは、作った人とオーナーです</p>
+        <button v-if="editEvent && canRemoveTask(editEvent)" type="button" class="ta-edit-b danger" @click="removeEvent">削除</button>
         <template v-if="editing">
           <RoutineScope v-if="routineOptions && editOfIn && editOfIn.repeat !== 'none' && !editOfIn.paused" :id="editOfIn.id" v-model="onlyDate" v-model:from="fromDate" :start="editOfIn.startDate" :end="editOfIn.endDate || ''" />
-          <p v-if="!onlyDate && !fromDate" class="ta-edit-note">直した中身は、まだ✓を付けていない日から使います</p>
+          <p v-if="!onlyDate && !fromDate" class="ta-edit-note">変更した内容は、まだ✓を付けていない日から使います</p>
           <div v-if="ownRoutine" class="ta-edit-row">
-            <button type="button" class="ta-edit-b" :disabled="busy" @click="togglePause">{{ editOfIn?.paused ? 'お休みをやめる' : 'お休みにする' }}</button>
-            <button type="button" class="ta-edit-b danger" :disabled="busy" @click="removeEdit">消す</button>
+            <button type="button" class="ta-edit-b" :disabled="busy" @click="togglePause">{{ editOfIn?.paused ? '再開する' : '一時停止' }}</button>
+            <button type="button" class="ta-edit-b danger" :disabled="busy" @click="removeEdit">削除</button>
           </div>
         </template>
       </form>
@@ -395,7 +398,8 @@ useLayerWhile(() => open.value, () => { open.value = '' })
 .ta-x { color: var(--text-muted); font-weight: 700; text-align: left; }
 .ta-go { color: var(--primary, #0e7490); font-weight: 900; text-align: right; }
 .ta-go:disabled { opacity: .4; cursor: default; }
-.ta-kind { margin: 0 auto; display: inline-flex; align-items: center; height: 30px; padding: 0 14px; border-radius: 999px; font-size: 13.5px; font-weight: 900; animation: ta-pop .2s ease-out; }
+.ta-mid { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 8px; font-size: 15px; }
+.ta-kind { display: inline-flex; align-items: center; height: 30px; padding: 0 14px; border-radius: 999px; font-size: 13.5px; font-weight: 900; animation: ta-pop .2s ease-out; }
 .ta-kind { background: #eef2f3; color: #12303a; }   /* 種類で色を変えない（User 2026-12-06） */
 @keyframes ta-pop { from { transform: scale(.85); opacity: 0; } to { transform: scale(1); opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .ta-kind { animation: none; } }

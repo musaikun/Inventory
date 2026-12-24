@@ -11,7 +11,7 @@ import LineIcon from './LineIcon.vue'
 import RoutineSkip from './RoutineSkip.vue'
 import TaskFiles from './TaskFiles.vue'
 import { ref, computed } from 'vue'
-import { runOf, markChecklistItem, canMarkChecklist, canUnmark, canEditChecklist, canReviseChecklist, CL_ITEM_MAX } from '../composables/useChecklists.js'
+import { runOf, markChecklistItem, canMarkChecklist, canUnmark, canReviseChecklist, CL_ITEM_MAX } from '../composables/useChecklists.js'
 import { localDateKey } from '../utils/localDate.js'
 import { isRecord } from '../composables/configShape.js'
 import { errorText } from '../utils/errorText.js'
@@ -94,7 +94,7 @@ useLayerWhile(() => skipping.value, () => { skipping.value = '' })
             <b>「{{ it.text }}」を今日はなしに</b>
             <input v-model="reason" type="text" :maxlength="CL_ITEM_MAX" class="cr-in" placeholder="理由（なくてもよい）例：漂白剤切れ" aria-label="理由" @keydown.enter.prevent="confirmSkip" />
             <div class="cr-row">
-              <button type="button" class="cr-mini" @click="skipping = ''">やめる</button>
+              <button type="button" class="cr-mini" @click="skipping = ''">キャンセル</button>
               <button type="button" class="cr-go" @click="confirmSkip">今日はなしにする</button>
             </div>
           </div>
@@ -108,7 +108,7 @@ useLayerWhile(() => skipping.value, () => { skipping.value = '' })
         <RoutineSkip v-if="run && !future && cl.repeat !== 'none'" :run="run" />
         <div class="cr-row">
           <button type="button" class="cr-mini" @click="emit('history', cl)">記録を見る</button>
-          <button v-if="canReviseChecklist(cl)" type="button" class="cr-mini" @click="emit('edit', cl)">{{ canEditChecklist(cl) ? '直す・消す' : '直す' }}</button>
+          <button v-if="canReviseChecklist(cl)" type="button" class="cr-mini" @click="emit('edit', cl)">タスク編集</button>
           <button type="button" class="cr-mini grow" @click="emit('close')">{{ left ? 'あとで続ける' : '閉じる' }}</button>
         </div>
         <div v-if="canCopy" class="cr-row">

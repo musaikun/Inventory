@@ -17,7 +17,7 @@ describe('本日の状況', () => {
     })
     expect(r.rows.map(x => x.title)).toEqual(['トイレ掃除', '開店準備', '見積もり'])
     expect(r.rows[0]).toMatchObject({ tag: null, pct: 0, who: '高木', memo: false, left: '', right: '本日 14:00', ref: { type: 'task', id: 't2' } })
-    expect(r.rows[1]).toMatchObject({ kind: '定期', left: '1/3', ref: { type: 'list', clId: 'c1', slot: '15:30' } })
+    expect(r.rows[1]).toMatchObject({ kind: 'ルーティン', left: '1/3', ref: { type: 'list', clId: 'c1', slot: '15:30' } })
     expect(r.rows[1].pct).toBeCloseTo(1 / 3)
     expect(r.rows[2]).toMatchObject({ kind: '進行中', pct: 0.5, right: '11/10〜11/30', ref: { type: 'progress', id: 'p1' } })
     expect(r.rows[2].plan).toBeCloseTo(2 / 20)                  // 予定ではここまで（始まり〜締め切りの今日の位置）

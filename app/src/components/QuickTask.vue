@@ -118,7 +118,7 @@ defineExpose({submit,sending,target,made,dirty:computed(()=>mode.value!==initial
       <small>2〜100人を選択。{{ repeat==='none'?'全員が完了すると業務が完了します。':'毎回、全員が完了するとその回が完了します。店の休業日には出しません。' }}</small>
     </div>
     <small v-if="privateMode">管理者やほかのスタッフには表示されません。</small>
-    <small v-if="mode==='none' && (repeat!=='none'||items.length)">定期・チェック表の担当者は「誰でもOK」または人を選んでください。</small>
+    <small v-if="mode==='none' && (repeat!=='none'||items.length)">繰り返し・チェック表の担当者は「誰でもOK」または人を選んでください。</small>
     <slot name="checklist" />
     <small v-if="conflict" role="alert">この組み合わせでは保存できない設定があります。下の「×」で外してください。</small>
     <button v-if="canRepeat" class="more" type="button" :aria-expanded="expanded" @click="expanded=!expanded">

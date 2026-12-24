@@ -86,7 +86,7 @@ const _when = (iso: string) => { const d = new Date(iso); return Number.isNaN(d.
       ></textarea>
       <div class="tm-row">
         <small class="tm-n">{{ draft.length }} / {{ TASK_NOTE_MAX }}</small>
-        <button type="button" class="tm-cancel" @click="editing = false">やめる</button>
+        <button type="button" class="tm-cancel" @click="editing = false">キャンセル</button>
         <button type="button" class="tm-save" @click="save">保存</button>
       </div>
     </template>

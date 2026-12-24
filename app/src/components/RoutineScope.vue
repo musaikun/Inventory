@@ -29,11 +29,11 @@ const label = (k: string) => { const d = new Date(`${k}T00:00:00`); return `${d.
       <label>変える日
         <select v-model="date"><option v-for="d in days" :key="d" :value="d">{{ label(d) }}</option></select>
       </label>
-      <small>その日だけ名前・時刻・担当・項目を変えます。次の回からは元のままです。</small>
+      <small>その日だけ名称・時刻・担当・項目を変えます。次の回からは元のままです。</small>
     </template>
     <template v-if="from">
       <label>変え始める日<input v-model="from" type="date" :min="min" :max="end || undefined" /></label>
-      <small>前の日までは今のまま出し、この日から新しい内容の定期に替わります。今までの記録は、元の定期に残ります。</small>
+      <small>前の日までは今のまま出し、この日から新しい内容に替わります。今までの記録は、元のルーティンに残ります。</small>
     </template>
   </fieldset>
 </template>

@@ -46,7 +46,7 @@ const WEEK = ['日', '月', '火', '水', '木', '金', '土']
 const md = (d: string | null | undefined) => { if (!d) return ''; const [y = 0, m = 1, dd = 1] = d.split('-').map(Number); return `${m}/${dd}（${WEEK[new Date(y, m - 1, dd).getDay()]}）` }
 const hm = (s: string | null | undefined) => (s ? s.replace(/^0/, '') : '')
 const when = (iso: string) => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? '' : `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}` }
-const kindLabel = computed(() => (!t.value ? '' : ev.value ? 'イベント' : t.value.progress ? '進行中' : !t.value.date ? 'いつか' : 'やること'))
+const kindLabel = computed(() => (!t.value ? '' : ev.value ? '予定' : t.value.progress ? '進行中' : !t.value.date ? 'いつか' : 'タスク'))
 const people = computed(() => staffNames.value)
 // 関係する予定（UX-001）
 const plan = computed(() => (t.value?.planId ? aliveTasks.value.find(x => x.id === t.value?.planId) ?? null : null))
@@ -121,7 +121,7 @@ async function fav() {
 function start() { const x = t.value; if (x && startTask(x.id)) say(`「${x.text}」を始めました`) }
 async function remove() {
   const x = t.value
-  if (!x || !await askConfirm({ title: `「${x.text}」を消しますか？`, ok: '消す', danger: true })) return
+  if (!x || !await askConfirm({ title: `「${x.text}」を削除しますか？`, ok: '削除', danger: true })) return
   if (removeTask(x.id)) emit('close')
 }
 </script>
@@ -148,7 +148,7 @@ async function remove() {
         <dl class="td-dl">
           <template v-for="r in rows" :key="r.k"><dt>{{ r.k }}</dt><dd>{{ r.v }}</dd></template>
         </dl>
-        <button v-if="canEdit" type="button" class="td-edit" @click="editOpen = true"><LineIcon name="pencil" /> 直す</button>
+        <button v-if="canEdit" type="button" class="td-edit" @click="editOpen = true"><LineIcon name="pencil" /> {{ ev ? '予定編集' : 'タスク編集' }}</button>
       </section>
 
       <TaskRework v-if="t.doneAt && t.rework" :task="t" />
@@ -164,14 +164,14 @@ async function remove() {
         <button v-if="!ev && canAddTemplate" type="button" @click="fav"><LineIcon name="star" /> お気に入りに入れる</button>
       </div>
       <ChangeLog target="task" :ids="[t.id]" />
-      <button v-if="canRemoveTask(t)" type="button" class="td-del" @click="remove">{{ ev ? 'このイベントを消す' : 'このやることを消す' }}</button>
+      <button v-if="canRemoveTask(t)" type="button" class="td-del" @click="remove">削除する</button>
     </div>
 
     <TaskAddSheet
       v-if="editOpen && t" :date="t.date || ''" :edit-event="ev ? t : null" :edit-task-of="ev ? null : t"
-      @close="editOpen = false" @added="x => { editOpen = false; say(x?.removed ? `「${x.name}」を消しました` : `「${x?.name || ''}」を直しました`) }"
+      @close="editOpen = false" @added="x => { editOpen = false; say(x?.removed ? `「${x.name}」を削除しました` : `「${x?.name || ''}」を保存しました`) }"
     />
-    <TaskAddSheet v-if="planAdd && t" :date="planDay" :plan-id="t.id" @close="planAdd = false" @added="x => { planAdd = false; say(`「${x?.name || ''}」を足しました`) }" />
+    <TaskAddSheet v-if="planAdd && t" :date="planDay" :plan-id="t.id" @close="planAdd = false" @added="x => { planAdd = false; say(`「${x?.name || ''}」を登録しました`) }" />
     <CopyDatesSheet v-if="copyOpen && t" :title="t.text" :sub="copySub" :source="t.date" :who="copyWho" @close="copyOpen = false" @copy="doCopy" />
     <Transition name="toast"><div v-if="msg" class="toast" data-type="success" role="status">{{ msg }}</div></Transition>
   </div>

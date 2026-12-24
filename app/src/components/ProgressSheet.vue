@@ -96,7 +96,7 @@ async function send() {
 }
 // 消す（作った人とオーナー・D-070）
 async function del() {
-  if (!await askConfirm({ title: `「${t.value.text}」を消しますか？`, ok: '消す', danger: true })) return
+  if (!await askConfirm({ title: `「${t.value.text}」を削除しますか？`, ok: '削除', danger: true })) return
   if (removeTask(t.value.id)) emit('close')
 }
 useEscapeKey(() => emit('close'))
@@ -168,8 +168,8 @@ useEscapeKey(() => emit('close'))
           <li v-for="n in notes" :key="n.id">{{ n.body }}<small>{{ at(n.at) }} {{ n.by }}</small></li>
           <li v-if="!loading && !notes.length" class="none">まだ経過はありません<small>{{ at(t.createdAt) }} {{ t.createdBy }}（作った人）</small></li>
         </ol>
-        <button v-if="!done && canEditTask(t)" type="button" class="ps-edit" @click="emit('edit', t)">直す（名前・期限・担当など）</button>
-        <button v-if="!done && canRemoveTask(t)" type="button" class="ps-del" @click="del">この進行中を消す</button>
+        <button v-if="!done && canEditTask(t)" type="button" class="ps-edit" @click="emit('edit', t)">タスク編集（名称・期限・担当など）</button>
+        <button v-if="!done && canRemoveTask(t)" type="button" class="ps-del" @click="del">削除する</button>
       </div>
     </div>
   </Teleport>

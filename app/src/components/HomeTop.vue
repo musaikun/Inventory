@@ -347,7 +347,7 @@ function onShortcut(k: string) {
             </span><span class="ht-go" aria-hidden="true">›</span>
           </button>
         </details>
-        <section v-if="status.events.length" class="ht-box ev" aria-label="イベント">
+        <section v-if="status.events.length" class="ht-box ev" aria-label="本日の予定">
           <header class="ht-bxh"><b>本日の予定</b><span>{{ status.eventCount }}</span></header>
           <button v-for="e in status.events" :key="e.key" type="button" class="ht-card ht-evr" :data-key="e.key" :aria-label="`${e.title}を開く`" @click="emit('openItem', e.ref)">
             <span class="ht-evt">{{ e.time ? hmLabel(e.time) : '終日' }}<small v-if="e.endTime">〜{{ hmLabel(e.endTime) }}</small></span>

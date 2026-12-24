@@ -78,7 +78,7 @@ async function cancel(t:GroupItem){
     <div v-if="creating" class="group-shade pt-fade" @click.self="!busy && close()">
       <form class="group-sheet pt-sheet" role="dialog" aria-modal="true" aria-label="複数人に（全員完了）" @submit.prevent="submit">
         <header><b>複数人に（全員完了）</b><button type="button" :disabled="busy" @click="close">閉じる</button></header>
-        <label>タスク名<input v-model="text" required maxlength="200" placeholder="例 新しい手順の確認" /></label>
+        <label>業務名<input v-model="text" required maxlength="200" placeholder="例 新しい手順の確認" /></label>
         <InlinePick v-model="day" include-value mode="date" label="期限" />
         <fieldset><legend>対象者を2人以上選択 · {{ ids.length }}人</legend>
           <label v-for="p in staffNames" :key="p.id"><input v-model="ids" type="checkbox" :value="p.id" />{{ p.name }}</label>

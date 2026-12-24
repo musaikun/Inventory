@@ -73,7 +73,7 @@ const when = (iso: string) => { const d = new Date(iso); return `${d.getMonth() 
       <label>理由<textarea v-model="reason" rows="2" maxlength="200" placeholder="再対応が必要な理由"></textarea></label>
       <label v-if="hasFlow(task)">期限（任意）<input v-model="due" type="datetime-local" /></label>
       <p v-if="err" class="err" role="alert">{{ err }}</p>
-      <button type="submit" :disabled="busy">依頼する</button><button type="button" :disabled="busy" @click="open = false">やめる</button>
+      <button type="submit" :disabled="busy">依頼する</button><button type="button" :disabled="busy" @click="open = false">キャンセル</button>
     </form>
   </div>
   <Teleport v-if="toastShow" to="body"><div class="toast" role="status" :data-type="toastType">{{ toastMsg }}</div></Teleport>

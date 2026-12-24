@@ -28,7 +28,7 @@ const sheet = () => document.body.querySelector('.ta')
 const row = id => sheet().querySelector(`[data-row="${id}"]`)
 const val = id => row(id)?.querySelector('.ta-v').textContent
 const kindOf = () => sheet().querySelector('[data-test="kind"]').textContent
-const nameIn = () => sheet().querySelector('input[aria-label="名前"]')
+const nameIn = () => sheet().querySelector('input[aria-label="名称"]')
 const go = () => sheet().querySelector('.ta-go')
 const plus = n => { const d = new Date(); d.setDate(d.getDate() + n); return d }
 async function pickCal(k) {
@@ -315,7 +315,7 @@ describe('日付と締め切り', () => {
     if (!cell()) await click(sheet().querySelector('[aria-label="前の月"]'))
     expect(cell().disabled).toBe(true)
     await click(btn('完了', sheet()))
-    await click(btn('イベント', sheet()))
+    await click(btn('予定', sheet()))
     await click(row('day'))
     if (!cell()) await click(sheet().querySelector('[aria-label="前の月"]'))
     expect(cell().disabled).toBe(false)
@@ -327,15 +327,15 @@ describe('定期を直すときのお休み・消す', () => {
 
   it('お休み・消すに失敗したら知らせて閉じない（無い定期）', async () => {
     await mount({ editOf: cl })
-    await click(btn('お休みにする', sheet())); await tick()
-    expect(sheet().querySelector('.ta-err').textContent).toBe('この定期を直すのは、作った人と管理者だけです')
+    await click(btn('一時停止', sheet())); await tick()
+    expect(sheet().querySelector('.ta-err').textContent).toBe('このルーティンを編集できるのは、作った人と管理者だけです')
     expect(events).toEqual([])
     const ask = vi.spyOn(window, 'confirm').mockReturnValue(true)
-    await click(btn('消す', sheet().querySelector('.ta-edit-row'))); await tick()
-    expect(ask).toHaveBeenCalledWith(expect.stringContaining('「朝の点検」を消しますか？'))
-    expect(sheet().querySelector('.ta-err').textContent).toBe('この定期を消すのは、作った人と管理者だけです')
+    await click(btn('削除', sheet().querySelector('.ta-edit-row'))); await tick()
+    expect(ask).toHaveBeenCalledWith(expect.stringContaining('「朝の点検」を削除しますか？'))
+    expect(sheet().querySelector('.ta-err').textContent).toBe('このルーティンを削除できるのは、作った人と管理者だけです')
     expect(events).toEqual([])
-    expect(btn('消す', sheet().querySelector('.ta-edit-row')).disabled).toBe(false)
+    expect(btn('削除', sheet().querySelector('.ta-edit-row')).disabled).toBe(false)
   })
 })
 

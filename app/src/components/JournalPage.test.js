@@ -28,7 +28,7 @@ afterEach(() => { app?.unmount(); host?.remove(); app = null; host = null; docum
 async function addForm(name = '') {
   await click(host.querySelector('.dt-fab'))
   const form = document.body.querySelector('.ta')
-  if (name) { const t = form.querySelector('input[aria-label="名前"]'); t.value = name; t.dispatchEvent(new Event('input')); await tick() }
+  if (name) { const t = form.querySelector('input[aria-label="名称"]'); t.value = name; t.dispatchEvent(new Event('input')); await tick() }
   return form
 }
 const row = (form, id) => form.querySelector(`[data-row="${id}"]`)
@@ -101,7 +101,7 @@ describe('日誌（月のカレンダー → 日を押すとタイムライン�
     await click(host.querySelector('.jp-fab'))
     const form = document.body.querySelector('.ta')
     expect(form.querySelector('[data-test="kind"]').textContent).toBe('本日')
-    const t = form.querySelector('input[aria-label="名前"]'); t.value = '備品の発注'; t.dispatchEvent(new Event('input')); await tick()
+    const t = form.querySelector('input[aria-label="名称"]'); t.value = '備品の発注'; t.dispatchEvent(new Event('input')); await tick()
     await click(form.querySelector('.ta-go'))
     expect(T.aliveTasks.value.find(x => x.text === '備品の発注')).toMatchObject({ date: localDateKey() })
     expect(document.body.querySelector('.ta')).toBeNull()
@@ -362,7 +362,7 @@ describe('日誌（月のカレンダー → 日を押すとタイムライン�
     await click(btn('毎月', form))
     await click(btn('月末', form))
     expect(row(form, 'repeat').textContent).toContain('月末')
-    expect(kindOf(form)).toBe('定期')
+    expect(kindOf(form)).toBe('繰り返し')
     await click(btn('毎日', form))
     await click(form.querySelector('.ta-go'))
     expect(saveChecklistToD1).toHaveBeenLastCalledWith(expect.objectContaining({ name: 'ゴミ出し', items: [], repeat: 'daily' }))
@@ -381,8 +381,8 @@ describe('日誌（月のカレンダー → 日を押すとタイムライン�
     if (host.querySelector(`.jm-c[data-date="${k(-1)}"]`)) {
       await openDay(k(-1))
       await click(host.querySelector('.dt-fab'))
-      expect(document.body.querySelector('.ta [data-test="kind"]').textContent).toBe('イベント')
-      await click(btn('やめる', document.body.querySelector('.ta')))
+      expect(document.body.querySelector('.ta [data-test="kind"]').textContent).toBe('予定')
+      await click(btn('キャンセル', document.body.querySelector('.ta')))
       await click(host.querySelector('.dt-back'))
     }
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true)
@@ -391,7 +391,7 @@ describe('日誌（月のカレンダー → 日を押すとタイムライン�
     const item = [...host.querySelectorAll('.dt-card, .dt-ct')].find(e => e.textContent.includes('揚げ油の交換'))
     await click(item)
     const sh = document.body.querySelector('.td')
-    await click(btn('このやることを消す', sh))
+    await click(btn('削除する', sh))
     expect(T.aliveTasks.value.some(t => t.text === '揚げ油の交換')).toBe(false)
     confirm.mockRestore()
   })

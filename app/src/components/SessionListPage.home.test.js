@@ -578,6 +578,6 @@ describe('UX-001 ホームの操作', () => {
     await mountPage()
     await click(host.querySelector('.ht-fab.add'))
     await click(btn(document.body.querySelector('.new-shade'), '予定'))
-    expect(document.body.querySelector('.ta-mode [aria-checked=true]').textContent).toBe('イベント')
+    expect(document.body.querySelector('.ta-mode [aria-checked=true]').textContent).toBe('予定')
   })
 })

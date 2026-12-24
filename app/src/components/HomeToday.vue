@@ -67,7 +67,7 @@ const markable = (r: TodayRow) => r.src === 'mine' || !!(teamOf(r.id)?.mine && !
 </script>
 
 <template>
-  <section class="ht-box td" aria-label="今日のやること">
+  <section class="ht-box td" aria-label="今日のタスク">
     <header class="ht-bxh"><b>今日のタスク</b><span v-if="rows.length">{{ done.length }} / {{ rows.length }} 完了</span></header>
     <p v-if="error" class="err" role="alert">{{ error }}</p>
     <p v-if="load === 'failed'" class="miss" role="alert"><span>最新の業務を取得できませんでした</span><button type="button" @click="emit('retry')">再読み込み</button></p>

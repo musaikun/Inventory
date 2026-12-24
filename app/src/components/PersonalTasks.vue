@@ -84,7 +84,7 @@ defineExpose({ready,tried,failed,load,busy,error,saveError,items,active,today,sc
           </button>
         </template>
         <form v-else @submit.prevent="submit">
-          <label>タスク名<input v-model="text" required maxlength="200" placeholder="やることを入力" :disabled="finished || busy" /></label>
+          <label>{{ editing?'名称':'業務名' }}<input v-model="text" required maxlength="200" placeholder="例&#x3000;備品を発注する" :disabled="finished || busy" /></label>
           <label>繰り返し<select v-model="repeat" :disabled="locked || busy">
             <option v-for="(label,key) in labels" :key="key" :value="key">{{ label }}</option>
           </select></label>

@@ -113,7 +113,7 @@ const SCREENS = [
     await p.locator('.quick .ta-go').click()
     await expect(p.locator('.quick')).toHaveCount(0)
     await p.locator('.ht-box.rt').getByRole('button',{name:'冷蔵庫の温度を開く',exact:true}).first().click()
-    await p.getByRole('button',{name:'直す・消す',exact:true}).click()
+    await p.getByRole('button',{name:'タスク編集',exact:true}).click()
     await p.getByRole('radio',{name:'1日だけ',exact:true}).click()
     await expect(p.getByLabel('変える日')).toBeVisible()
   }],
@@ -150,6 +150,20 @@ const SCREENS = [
     await expect(p.locator('.td-dl')).toContainText('23:55までに')
   }],
   ['01-home-add', [], async (p) => p.getByRole('button', { name: '業務を追加', exact: true }).click()],
+  ['01-home-plan-add', [], async p => {
+    await p.getByRole('button',{name:'業務を追加',exact:true}).click()
+    await p.getByRole('button',{name:'予定',exact:true}).click()
+    await expect(p.getByRole('dialog',{name:'予定を登録',exact:true})).toBeVisible()
+  }],
+  ['01-home-task-edit', [], async p => {
+    await openRegistration(p)
+    await p.getByLabel('業務名',{exact:true}).fill('備品を発注する')
+    await p.locator('.quick .ta-go').click()
+    await expect(p.locator('.quick')).toHaveCount(0)
+    await p.getByText('備品を発注する').first().click()
+    await p.getByRole('button',{name:'タスク編集',exact:true}).click()
+    await expect(p.getByRole('dialog',{name:'タスク編集',exact:true})).toBeVisible()
+  }],
   ['02-home-menu', [], async (p) => p.locator('.ht-modes').getByRole('tab', { name: 'メニュー' }).click()],
   ['02-work-list', ['work:list']],
   ['02-work-routine', ['work:list'], async p => { await p.getByRole('dialog', { name: '業務管理' }).getByRole('button', { name: /冷蔵庫の温度/ }).first().click() }],

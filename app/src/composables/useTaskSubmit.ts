@@ -157,7 +157,7 @@ export function useTaskSubmit(o: Options) {
   // イベントを消す
   async function removeEvent(): Promise<void> {
     const ev = o.editEvent
-    if (!ev || !await askConfirm({ title: `「${ev.text}」を消しますか？`, ok: '消す', danger: true })) return
+    if (!ev || !await askConfirm({ title: `「${ev.text}」を削除しますか？`, ok: '削除', danger: true })) return
     if (removeTask(ev.id)) { o.added({ kind: 'event', name: ev.text, removed: true }); o.close() }
   }
   // 定期を直すときだけ: お休み・消す（直す画面にあったもの）
@@ -169,9 +169,9 @@ export function useTaskSubmit(o: Options) {
   }
   async function removeEdit(): Promise<void> {
     const cl = o.editOf
-    if (!cl || !await askConfirm({ title: `「${cl.name}」を消しますか？`, body: '今までの記録も見られなくなります。使わない時期だけなら「お休み」にしてください。', ok: '消す', danger: true })) return
+    if (!cl || !await askConfirm({ title: `「${cl.name}」を削除しますか？`, body: '今までの記録も見られなくなります。使わない時期だけなら「一時停止」にしてください。', ok: '削除', danger: true })) return
     busy.value = true; err.value = ''
-    try { await removeChecklist(cl.id); o.close() } catch (e) { err.value = msgOf(e, '消せませんでした') } finally { busy.value = false }
+    try { await removeChecklist(cl.id); o.close() } catch (e) { err.value = msgOf(e, '削除できませんでした') } finally { busy.value = false }
   }
   return { err, busy, saved, canSubmit, submit, removeEvent, togglePause, removeEdit }
 }
