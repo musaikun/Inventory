@@ -12,6 +12,7 @@ import { matchRecipe, matchPdfGridRecipe, fingerprintPdf } from './importRecipes
 import { pdfPagesToTable, rowsToCsv } from '../utils/pdfGrid.js'
 import { toGridRecipe } from './usePdfGridSetup.js'
 import type { ConfigCsvItem } from '../utils/itemAliasCsv.js'
+import { isRecord } from './configShape.js'
 
 export interface ImporterStatus { type: 'success' | 'error', msg: string }
 
@@ -45,8 +46,8 @@ function asProfile(v: unknown): PdfProfile | null {
 
 /** 投げられたものの name・message（Error でないものも来る） */
 function errField(e: unknown, key: 'name' | 'message'): string {
-  if (typeof e !== 'object' || e === null || !(key in e)) return ''
-  return String((e as Record<string, unknown>)[key])
+  if (!isRecord(e) || !(key in e)) return ''
+  return String(e[key])
 }
 
 export function usePdfImporterModal(
