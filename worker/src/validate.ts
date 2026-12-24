@@ -120,11 +120,14 @@ export function text(v: unknown, maxLen: number): string {
  */
 export function valueRows<K extends string>(rowCount: number, columns: readonly K[]): { sql: string, col: Record<K, string> } {
   const row = `(${columns.map(() => '?').join(', ')})`
-  return {
-    sql: Array.from({ length: rowCount }, () => row).join(', '),
-    // 鍵はちょうど columns の名前（外から来た値ではない）。fromEntries は鍵の型を string に広げるので戻す
-    col: Object.fromEntries(columns.map((name, i) => [name, `v.column${i + 1}`])) as Record<K, string>,
-  }
+  const col: Record<string, string> = {}
+  columns.forEach((name, i) => { col[name] = `v.column${i + 1}` })
+  // 鍵はちょうど columns の名前（外から来た値ではない）。鍵の型を columns の名前へ絞る
+  if (!_hasColumns(col, columns)) throw new Error('valueRows: 列の名前が揃っていない')
+  return { sql: Array.from({ length: rowCount }, () => row).join(', '), col }
+}
+function _hasColumns<K extends string>(col: Record<string, string>, columns: readonly K[]): col is Record<K, string> {
+  return columns.every(name => typeof col[name] === 'string')
 }
 
 /** 配列を size ごとに分ける（明細INSERTのまとめ単位）。 */
