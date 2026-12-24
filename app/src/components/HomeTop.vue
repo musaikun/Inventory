@@ -85,7 +85,10 @@ function addFromHome() {
   if (!can('task.create')) return personal.value?.open()
   const targets:RegistrationTargets={}
   if(personal.value?.ready) targets.personal=item=>personal.value?.save({op:'add',...item})??Promise.resolve(false)
-  if(groups.value?.ready) targets.group=item=>groups.value?.save({op:'add',...item})??Promise.resolve(false)
+  if(groups.value?.ready){
+    targets.group=item=>groups.value?.save({op:'add',...item})??Promise.resolve(false)
+    targets.groupRepeat=groups.value.repeats
+  }
   if(notices.value?.ready) targets.notice=item=>notices.value?.save({op:'add',...item})??Promise.resolve(false)
   emit('add',targets)
 }
@@ -195,8 +198,8 @@ const todayRows = computed((): TodayRow[] => [
   ...todays.value.filter(t => !t.progress && isDone(t) && !t.closedAt && !isAutoTask(t)).map(t => _todayRow(t.id, t.text, t.dueTime || '', t, true)),
 ])
 const mineRows = computed(() => { const p = personal.value; return p?.ready ? p.items.filter(t => p.scheduled(t) && (!p.done(t) || t.repeat !== 'once' || t.day === p.today)).map(t => ({ t, done: p.done(t), sub: t.repeat !== 'once' || t.day !== p.today ? p.describe(t) : '' })) : [] })
-// 終わった全員完了は、期限の日のうちだけ完了済みに残す（それ以降は業務管理の履歴）
-const teamRows = computed(() => (groups.value?.ready ? groups.value.items.filter(t => t.percent < 100 || t.day >= _nowDay.value) : []))
+// 終わった全員完了は、期限の日のうちだけ完了済みに残す（それ以降は業務管理の履歴）。繰り返しの過ぎた回は、済んでいなくても今日には持ち越さない
+const teamRows = computed(() => (groups.value?.ready ? groups.value.items.filter(t => t.percent < 100 && !t.rule || t.day >= _nowDay.value) : []))
 // 「新」: 他の人が足して、この端末でまだ開いていないもの（開くと消える・User 2026-12-06）
 const isNew = (r: { ref: HomeRef }) => { const f = r.ref; return (f.type === 'task' || f.type === 'event' || f.type === 'progress') && isNewTask(aliveTasks.value.find(t => t.id === f.id)) }
 

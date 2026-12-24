@@ -5,6 +5,7 @@ import { savePushSubscription, deletePushSubscription, savePushOwner, sendTestPu
 import { handlePresenceBeat, handlePresenceGet } from './presenceHandler.js'
 import { OWNER_ID, ensureOwnerUnified, setOwnerName, setStoreName } from './ownerHandler.js'
 import { handleStaffActivity } from './activityHandler.js'
+import { personalPrefix, purgeFiles } from './fileOwner.js'
 import { handleImageUpload, handleImageDelete } from './imageHandler.js'
 import { readJsonBodyWithLimit } from './bodyLimit.js'
 import { MAX_PUSH_SUBSCRIPTION_BYTES } from './constants.js'
@@ -111,12 +112,13 @@ export const STORE_STAFF_ROUTES: Route<StoreCtx>[] = [
   storeRoute('DELETE', /^\/staff\/invites\/(inv_[0-9a-f]{16})$/, async ({ request, env, origin, allowedOrigin, code }, invDel) => {
     return resultResponse(await handleStaffInviteRevoke(env.DB, request, code, invDel[1] ?? ''), origin, allowedOrigin)
   }),
-  storeRoute('POST', /^\/staff\/(st_[0-9a-f]{16})\/(approve|reject|stop|resume|delete|role|grants|unlock)$/, async ({ request, env, origin, allowedOrigin, code }, stAct) => {
+  storeRoute('POST', /^\/staff\/(st_[0-9a-f]{16})\/(approve|reject|stop|resume|delete|role|grants|unlock)$/, async ({ request, env, ctx, origin, allowedOrigin, code }, stAct) => {
     const parsed = await readJsonBodyWithLimit(request, 4096)
     const body = parsed.error ? {} : (parsed.body ?? {})
     const result = stAct[2] === 'unlock'
       ? await handleStaffUnlock(env.DB, request, code, stAct[1] ?? '')
       : await handleStaffAction(env.DB, request, code, stAct[1] ?? '', stAct[2] ?? '', body)
+    if (stAct[2] === 'delete' && getField(result, 'staff')) ctx?.waitUntil?.(purgeFiles(env.IMAGES, personalPrefix(code, stAct[1] ?? '')))
     return resultResponse(result, origin, allowedOrigin)
   }),
 

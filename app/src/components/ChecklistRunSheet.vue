@@ -9,6 +9,7 @@
 import { useEscapeKey, useLayerWhile } from '../composables/useEscapeKey.js'
 import LineIcon from './LineIcon.vue'
 import RoutineSkip from './RoutineSkip.vue'
+import TaskFiles from './TaskFiles.vue'
 import { ref, computed } from 'vue'
 import { runOf, markChecklistItem, canMarkChecklist, canUnmark, canEditChecklist, canReviseChecklist, CL_ITEM_MAX } from '../composables/useChecklists.js'
 import { localDateKey } from '../utils/localDate.js'
@@ -99,6 +100,8 @@ useLayerWhile(() => skipping.value, () => { skipping.value = '' })
           </div>
         </li>
       </ul>
+      <!-- 繰り返すものへ足すのは業務管理の1件の画面から（ここは✓を付ける場所を広く取る） -->
+      <TaskFiles v-if="typeof cl.id === 'string'" :id="cl.id" class="cr-files" of="routine" :editable="cl.repeat === 'none' && canReviseChecklist(cl)" />
       <p v-if="err" class="cr-err" role="alert">{{ err }}</p>
       <div class="cr-foot">
         <div :class="['cr-msg', { ok: !left }]">{{ left ? `あと${left}つで${cl.name}が済みます` : run?.skipped ? 'この回はスキップしました' : `✓ ${cl.name}が済みました` }}</div>
@@ -118,6 +121,7 @@ useLayerWhile(() => skipping.value, () => { skipping.value = '' })
 </template>
 
 <style scoped>
+.cr-files { flex: none; margin: 0 12px 8px; max-height: 30dvh; overflow-y: auto; }
 .cr { position: fixed; inset: 0; z-index: 125; background: var(--bg); display: flex; flex-direction: column; }
 .cr-top { flex: none; background: #4f46e5; color: #fff; padding: calc(12px + env(safe-area-inset-top)) 16px 14px; display: grid; gap: 7px; }
 .cr-top.ok { background: #16a34a; }

@@ -496,4 +496,5 @@ export interface GroupTaskRow {
   due_day:string
   done_at:string|null
   revision:number
+  rule_id:string|null
 }

@@ -1,6 +1,7 @@
 import { handleNotices, pushNotice } from './notices.js'
 import { handleChecklistOnce } from './checklistOnce.js'
 import { taskFiles } from './taskFiles.js'
+import { copyRoutineFiles, personalPrefix, purgeFiles } from './fileOwner.js'
 import { groupTasks } from './groupTasks.js'
 import { personalTasks, personalResponse } from './personalTasks.js'
 import { assignmentNotices } from './taskReassign.js'
@@ -42,7 +43,11 @@ async function scopedWrite({request,env,code,ctx,origin,allowedOrigin}:StoreCtx,
     }
     if (getField(body,'personalTask')!==undefined) {
       const identity=await authContext(env.DB,request)
-      return personalResponse(await personalTasks(env.DB,code,identity,getField(body,'personalTask')),origin,allowedOrigin)
+      const input=getField(body,'personalTask'),id=getField(input,'id')
+      const result=await personalTasks(env.DB,code,identity,input)
+      if (getField(input,'op')==='remove'&&typeof id==='string'&&getField(result,'ok')===true)
+        ctx?.waitUntil?.(purgeFiles(env.IMAGES,personalPrefix(code,identity?.staffId||'owner',id)))
+      return personalResponse(result,origin,allowedOrigin)
     }
   return null
 }
@@ -54,7 +59,7 @@ export const STORE_TASK_ROUTES: Route<StoreCtx>[] = [
     if (deny) return deny
     const ctxT = await authContext(env.DB, request)
     if (url.searchParams.get('notices')==='1') return personalResponse(await handleNotices(env.DB,code,ctxT,''),origin,allowedOrigin)
-    if (url.searchParams.get('groups')==='1') return personalResponse(await groupTasks(env.DB,code,ctxT),origin,allowedOrigin)
+    if (url.searchParams.get('groups')==='1') return personalResponse(await groupTasks(env.DB,code,ctxT,undefined,undefined,Math.min(Math.max(Number(url.searchParams.get('days'))||31,1),400)),origin,allowedOrigin)
     if (url.searchParams.get('personal')==='1') return personalResponse(await personalTasks(env.DB,code,ctxT),origin,allowedOrigin)
     return jsonResponse(await handleTasksGet(env.DB, code, url.searchParams.get('sinceDays'), { admin: !ctxT || !!ctxT.isAdmin, viewer: ctxT?.shopCode === code ? ctxT.staffId || 'owner' : '' }), 200, origin, allowedOrigin)
   }),
@@ -182,7 +187,7 @@ export const STORE_TASK_ROUTES: Route<StoreCtx>[] = [
     if (deny) return deny
     return resultResponse(await handleChecklistsGet(env.DB, code, url.searchParams.get('sinceDays')), origin, allowedOrigin)
   }),
-  storeRoute('POST', '/checklists', async ({ request, env, origin, allowedOrigin, code }) => {
+  storeRoute('POST', '/checklists', async ({ request, env, ctx, origin, allowedOrigin, code }) => {
     const deny = await _requireAuth(env.DB, request, code, origin, allowedOrigin)
     if (deny) return deny
     const body: unknown = await request.json().catch(() => ({}))
@@ -192,7 +197,11 @@ export const STORE_TASK_ROUTES: Route<StoreCtx>[] = [
       return jsonResponse({ code: 'checklist_forbidden', error: 'チェック表・ルーティンを作る権限がありません' }, 403, origin, allowedOrigin)
     }
     const admin = !!who.admin || !who.ctx, editOthers = !who.ctx || ctxCan(who.ctx, 'task.editOthers')
-    if (getField(body, 'fromDate') !== undefined) return resultResponse(await handleChecklistFrom(env.DB, code, body, who, { admin: admin || editOthers }), origin, allowedOrigin)
+    if (getField(body, 'fromDate') !== undefined) {
+      const result = await handleChecklistFrom(env.DB, code, body, who, { admin: admin || editOthers })
+      if ('next' in result && result.next && result.checklist) ctx?.waitUntil?.(copyRoutineFiles(env.IMAGES, code, result.checklist.id, result.next.id))
+      return resultResponse(result, origin, allowedOrigin)
+    }
     if (getField(body, 'onlyDate') !== undefined) return resultResponse(await handleChecklistOnce(env.DB, code, body, who, { admin: admin || editOthers }), origin, allowedOrigin)
     return resultResponse(await handleChecklistUpsert(env.DB, code, objectOrThrow(body, 'id'), who, { admin, editOthers }), origin, allowedOrigin)
   }),

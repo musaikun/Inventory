@@ -26,6 +26,7 @@ const initialWho=who.value
 const privateMode=computed(()=>mode.value==='private')
 const group=computed(()=>mode.value==='group')
 const target=computed(()=>privateMode.value||group.value)
+const canRepeat=computed(()=>!group.value||!!props.targets?.groupRepeat)
 const restricted=computed(()=>!!(items.value.length||time.value||times.value.length||note.value||deadline.value||tbd.value||adminsOnly.value||notifyDone.value||files.value.length||!day.value))
 // この組み合わせでは保存できないものがあるまま登録させない（黙って捨てない）
 const conflict=computed(()=> (note.value&&!props.showNote)||(!props.single&&(notifyDone.value||files.value.length>0||(repeat.value==='none'&&!!time.value&&timeMode.value==='from')))||
@@ -41,7 +42,7 @@ function assign(){
 }
 watch(mode,()=>{message.value='';assign()},{flush:'sync'})
 if(initial==='self'||initial==='anyone') assign()
-const details=computed(()=>props.rows.filter(r=>!['day','who'].includes(r.id)&&(!target.value||privateMode.value&&r.id==='repeat')))
+const details=computed(()=>props.rows.filter(r=>!['day','who'].includes(r.id)&&(!target.value||canRepeat.value&&r.id==='repeat')))
 const chips=computed(()=>{
   const a=details.value.filter(r=>r.set).map(r=>({id:r.id,text:r.id==='deadline'?'締め切り '+r.value:r.value}))
   if(adminsOnly.value&&!a.some(x=>x.id==='vis')) a.push({id:'vis',text:'管理者だけ'})
@@ -57,11 +58,11 @@ async function submit(){
   if(!target.value) return emit('submit')
   const text=name.value.trim()
   const rule=repeat.value==='weekly'?'weekly:'+weekdays.value.join(','):repeat.value==='monthly'?'monthly:'+monthDays.value.join(','):repeat.value==='daily'?'daily':'once'
-  if(!frequency(rule)||restricted.value||group.value&&rule!=='once') return
+  if(!frequency(rule)||restricted.value||!canRepeat.value&&rule!=='once') return
   sending.value=true
   try{
     const ok=privateMode.value?await props.targets?.personal?.({text,day:day.value,repeat:rule}):
-      await props.targets?.group?.({text,day:day.value,ids:ids.value})
+      await props.targets?.group?.({text,day:day.value,ids:ids.value,repeat:rule})
     if(ok) emit('close')
     else message.value='登録できませんでした。通信と登録内容を確認してください。'
   }finally{sending.value=false}
@@ -85,7 +86,7 @@ defineExpose({submit,sending,target,dirty:computed(()=>mode.value!==initial||ids
         <option v-if="me" value="self">自分</option>
         <option v-if="targets?.personal" :disabled="restricted" value="private">自分のみ（非公開）</option>
         <option value="anyone">誰でもOK</option>
-        <option v-if="targets?.group" value="group" :disabled="restricted||repeat!=='none'">複数人（全員完了）</option>
+        <option v-if="targets?.group" value="group" :disabled="restricted||(repeat!=='none'&&!targets.groupRepeat)">複数人（全員完了）</option>
         <option value="person">担当者を指定</option>
         <option value="none" :disabled="repeat!=='none'||!!items.length">あとで決める</option>
       </select>
@@ -96,19 +97,19 @@ defineExpose({submit,sending,target,dirty:computed(()=>mode.value!==initial||ids
     <div v-if="group" class="members">
       <label class="check"><input type="checkbox" :checked="ids.length===staffNames.length" @change="ids=ids.length===staffNames.length?[]:staffNames.map(p=>p.id)" />すべて選択（{{ ids.length }}人）</label>
       <label v-for="p in staffNames" :key="p.id" class="check"><input v-model="ids" type="checkbox" :value="p.id" />{{ p.name }}</label>
-      <small>2〜100人を選択。全員が完了すると業務が完了します。</small>
+      <small>2〜100人を選択。{{ repeat==='none'?'全員が完了すると業務が完了します。':'毎回、全員が完了するとその回が完了します。店の休業日には出しません。' }}</small>
     </div>
     <small v-if="privateMode">管理者やほかのスタッフには表示されません。</small>
     <small v-if="mode==='none' && (repeat!=='none'||items.length)">定期・チェック表の担当者は「誰でもOK」または人を選んでください。</small>
     <slot name="checklist" />
     <small v-if="conflict" role="alert">この組み合わせでは保存できない設定があります。下の「×」で外してください。</small>
-    <button v-if="!group" class="more" type="button" :aria-expanded="expanded" @click="expanded=!expanded">
-      <b>{{ expanded?'−':'＋' }} 詳細設定</b><small>{{ chips.length?chips.length+'件設定中':privateMode?'繰り返し':'時刻・繰り返し・メモなど' }}</small>
+    <button v-if="canRepeat" class="more" type="button" :aria-expanded="expanded" @click="expanded=!expanded">
+      <b>{{ expanded?'−':'＋' }} 詳細設定</b><small>{{ chips.length?chips.length+'件設定中':target?'繰り返し':'時刻・繰り返し・メモなど' }}</small>
     </button>
     <div v-if="chips.length" class="chips">
       <button v-for="c in chips" :key="c.id" type="button" :aria-label="c.text+'を外す'" @click="emit('clear',c.id)">{{ c.text }}&#x3000;×</button>
     </div>
-    <div v-if="expanded && !group" class="settings">
+    <div v-if="expanded && canRepeat" class="settings">
       <button v-for="r in details" :key="r.id" type="button" class="ta-row" :data-row="r.id" @click="emit('open',r.id)">
         {{ r.id==='repeat'?'繰り返し':r.label }}<span class="ta-v">{{ r.value }} ›</span>
       </button>

@@ -6,11 +6,13 @@ import {useLayerWhile} from '../composables/useEscapeKey.js'
 import {askConfirm} from '../composables/askConfirm.js'
 import {localDateKey} from '../utils/localDate.js'
 import InlinePick from './InlinePick.vue'
+import TaskFiles from './TaskFiles.vue'
+import {repeatWords} from '../services/repeatWords.js'
 
 const creating=ref(false),text=ref(''),day=ref(''),ids=ref<string[]>([])
 const shownId=ref('')
 function close(){creating.value=false; ids.value=[]; text.value=''}
-const {items,ready,busy,error,save,load}=useGroupTasks(()=>{close();shownId.value=''})
+const {items,rules,repeats,ready,busy,error,save,load}=useGroupTasks(()=>{close();shownId.value=''})
 function open(){
   if(!ready.value||!can('task.create')||staffNames.value.length<2) return
   day.value=localDateKey()
@@ -18,10 +20,13 @@ function open(){
   creating.value=true
 }
 function show(t:GroupItem){ error.value=''; shownId.value=t.id }
-defineExpose({open,show,ready,busy,error,items,toggle,save})
+defineExpose({open,show,ready,busy,error,items,repeats,toggle,save})
 useLayerWhile(()=>creating.value,()=>{if(!busy.value) close()})
 useLayerWhile(()=>!!shownId.value,()=>{shownId.value=''})
 const shown=computed(()=>items.value.find(t=>t.id===shownId.value))
+const rule=computed(()=>rules.value.find(r=>r.id===shown.value?.rule))
+// 添付を変えられるのは、作った人と管理者（作った人かどうかは Worker が返す）
+const filesEditable=computed(()=>!!shown.value&&(shown.value.rule?!!rule.value?.editable&&!rule.value.end:shown.value.percent<100))
 const name=(id:string)=>staffNames.value.find(p=>p.id===id)?.name||'在籍なし'
 async function submit(){
   if(await save({op:'add',text:text.value.trim(),day:day.value,ids:ids.value})) close()
@@ -47,7 +52,7 @@ async function cancel(t:GroupItem){
     <div v-if="shown" class="group-shade pt-fade" @click.self="shownId=''">
       <section class="group-sheet pt-sheet" role="dialog" aria-modal="true" aria-label="全員完了">
         <header><b>{{ shown.text }}</b><button type="button" @click="shownId=''">閉じる</button></header>
-        <div><small>全員完了 · {{ shown.day }} まで · {{ shown.percent }}%</small>
+        <div><small>全員完了 · {{ rule ? repeatWords(rule.start, rule.repeat)+' · '+shown.day+' の回' : shown.day+' まで' }} · {{ shown.percent }}%</small>
           <progress :aria-label="shown.text+'の進捗'" :value="shown.percent" max="100" />
         </div>
         <p v-if="error" role="alert">{{ error }}</p>
@@ -60,8 +65,10 @@ async function cancel(t:GroupItem){
             </select>
             <span v-else>{{ name(m.id) }}</span><span>{{ m.at?new Date(m.at).toLocaleString('ja-JP')+' 完了':'未完了' }}</span>
           </div>
-          <button v-if="shown.percent<100" type="button" :disabled="busy" @click="cancel(shown)">取り下げる</button>
+          <button v-if="shown.percent<100" type="button" :disabled="busy" @click="cancel(shown)">{{ shown.rule?'この回だけ取り下げる':'取り下げる' }}</button>
         </template>
+        <TaskFiles :id="shown.rule ?? shown.id" of="group" :editable="filesEditable" />
+        <small v-if="rule?.editable">対象者の変更・繰り返しの終了は、メニューの「業務管理 → 繰り返し」から。</small>
         <button type="button" :disabled="busy" @click="load">進捗を更新</button>
       </section>
     </div>

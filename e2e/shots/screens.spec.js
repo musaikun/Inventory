@@ -36,6 +36,15 @@ async function withStaff(p){
     await api('POST',`/store/${code}/tasks`,{token,body:{id,text,date,assign:'person',assigneeId:staffId,assigneeName:'田中',updatedAt:new Date().toISOString()}})
   return staffId
 }
+// 全員完了の繰り返しを1つ（オーナーと田中）
+async function withGroupRule(p){
+  const staffId=await withStaff(p)
+  const [code,token]=await p.evaluate(()=>[localStorage.getItem('_shop_code'),localStorage.getItem('_auth_token')])
+  const url=`/store/${code}/tasks`, day=new Date(Date.now()+9*3600_000).toISOString().slice(0,10)
+  if(!(await api('GET',url+'?groups=1',{token})).body.rules.length)
+    await api('POST',url,{token,body:{groupTask:{actor:'owner',op:'add',text:'手洗いの確認',day,repeat:'daily',ids:['owner',staffId]}}})
+  await p.reload()
+}
 const SCREENS = [
   ['01-home-today', [], async (p) => p.locator('.ht-modes').getByRole('tab', { name: 'ホーム', exact: true }).click()],
   ['01-home-order', [], async (p) => p.getByRole('button', { name: '並び替え', exact: true }).click()],
@@ -181,6 +190,39 @@ const SCREENS = [
     await p.reload()
     await p.getByLabel('履歴の種類').selectOption('skip')
     await expect(p.locator('.ew button')).toHaveCount(1)
+  }],
+  ['01-home-group-repeat', [], async p => {
+    await withStaff(p)
+    await p.reload()
+    await openRegistration(p)
+    await p.getByLabel('業務名',{exact:true}).fill('手洗いの確認')
+    await p.locator('.quick select').first().selectOption('group')
+    await p.locator('.quick .members input').first().check()
+    await p.locator('.quick .more').click()
+    await p.locator('.quick [data-row=repeat]').click()
+    await p.getByRole('radio',{name:'毎日',exact:true}).click()
+    await p.locator('.ta-done').click()
+    await expect(p.locator('.quick .ta-go')).toBeEnabled()
+    await p.locator('.quick .members').scrollIntoViewIfNeeded()
+  }],
+  ['01-home-group-sheet', [], async p => {
+    await withGroupRule(p)
+    await p.getByRole('button',{name:'手洗いの確認を開く',exact:true}).click()
+    await expect(p.locator('.group-sheet .task-files')).toBeVisible()
+  }],
+  ['02-work-group-rule', ['work:list'], async p => {
+    await withGroupRule(p)
+    await p.locator('.gr-card button').first().click()
+    await expect(p.locator('.gr-sheet .task-files')).toBeVisible()
+  }],
+  ['02-run-files', ['work:list'], async p => {
+    await p.getByRole('dialog', { name: '業務管理' }).getByRole('button', { name: /冷蔵庫の温度/ }).first().click()
+    await p.locator('.wr input[type=file]').setInputFiles({ name:'測り方.pdf', mimeType:'application/pdf', buffer:Buffer.from('pdf') })
+    await expect(p.locator('.wr .task-files')).toContainText('測り方.pdf')
+    await p.evaluate(() => history.replaceState({ pt: 2, keys: [] }, ''))
+    await p.reload()
+    await p.locator('.ht-box.rt').getByRole('button',{name:'冷蔵庫の温度を開く',exact:true}).first().click()
+    await expect(p.locator('.cr .task-files')).toContainText('測り方.pdf')
   }],
   ['03-task-flow', [], async p => {
     await withStaff(p)

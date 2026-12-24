@@ -17,6 +17,7 @@ import { localDateKey } from '../utils/localDate.js'
 import ModeTabs from './ModeTabs.vue'
 import WorkRoutine from './WorkRoutine.vue'
 import PersonalTasks from './PersonalTasks.vue'
+import GroupRules from './GroupRules.vue'
 import DoneHistory from './DoneHistory.vue'
 import RoutineOverview from './RoutineOverview.vue'
 import ChangeLog from './ChangeLog.vue'
@@ -43,8 +44,9 @@ const today = localDateKey()
 const STATES = ['稼働中', '停止中', '終了済み']
 const state = ref(0), q = ref('')
 const hit = (name: unknown) => String(name ?? '').includes(q.value.trim())
-const count = (i: number) => checklists.value.filter(c => routineState(c, today) === i).length + (i ? 0 : mine.value.length)
+const count = (i: number) => checklists.value.filter(c => routineState(c, today) === i).length + (i === 0 ? mine.value.length + (group.value?.running ?? 0) : i === 2 ? group.value?.finished ?? 0 : 0)
 const shown = computed(() => checklists.value.filter(c => routineState(c, today) === state.value && hit(c.name)))
+const group = ref<InstanceType<typeof GroupRules> | null>(null)
 const personal = ref<InstanceType<typeof PersonalTasks> | null>(null)
 const mine = computed((): PersonalItem[] => (personal.value?.ready ? personal.value.items.filter(t => t.repeat !== 'once') : []))
 const mineShown = computed(() => (state.value ? [] : mine.value.filter(t => hit(t.text))))
@@ -84,7 +86,8 @@ const kind = ref('done')
           <button type="button" class="wh-main" @click="personal?.open(t)"><b>{{ t.text }}</b><small>{{ personal?.describe(t) }} ・ 自分のみ（非公開）</small></button>
           <span class="wh-go" aria-hidden="true">›</span>
         </div>
-        <p v-if="!shown.length && !mineShown.length" class="wh-none">{{ q.trim() ? '該当する業務はありません' : `${STATES[state]}の業務はありません` }}</p>
+        <GroupRules ref="group" :state="state" :q="q" />
+        <p v-if="!shown.length && !mineShown.length && !group?.shown.length" class="wh-none">{{ q.trim() ? '該当する業務はありません' : `${STATES[state]}の業務はありません` }}</p>
         <button v-if="personal?.ready" type="button" class="wh-link" @click="personal?.manage()">自分のみのタスクの一覧 ›</button>
       </div>
       <template v-else-if="tab === 'history'">

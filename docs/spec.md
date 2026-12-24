@@ -173,6 +173,7 @@ Cloudflare Worker（worker/src/index.ts）… 経路・認証・権限・D1・DO
 | `tasks` / `task_notes` | 日誌のやること（担当・時刻・期限・進行中・公開範囲・備考）と経過 | 0020・0024・0026〜0029・0031・0033 |
 | `checklists` / `checklist_runs` | 定期（チェック表）と日ごとの✓ | 0030 |
 | `store_closed` | 店の休業日（1店1行・曜日と臨時の休み） | 0068 |
+| `group_rules` | 全員完了の繰り返しの決まり | 0069 |
 | ~~`handoffs`~~ | 申し送り（伝える／頼む）。2026-12-05にやめ、0049 で table ごと消した | 0032・0049 |
 | `staff` / `staff_invites` / `staff_login_attempts` | スタッフ・招待・スタッフloginの失敗制限。`auth_tokens.staff_id`で本人のtoken | 0022 |
 | `work_sessions` | アプリを開いていた記録 | 0025 |

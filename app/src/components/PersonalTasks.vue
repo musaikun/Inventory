@@ -1,13 +1,15 @@
 <script setup lang="ts">
 import {extendedTasks} from '../composables/taskFeatures.js'
 import MonthPicker from './MonthPicker.vue'
-import {monthLabel,frequency} from '../../../shared/monthRules.js'
+import {frequency} from '../../../shared/monthRules.js'
 import { computed, ref } from 'vue'
 import { can, staffNames } from '../composables/useAuth.js'
 import { usePersonalTasks, scheduled, type PersonalItem, type Repeat } from '../composables/usePersonalTasks.js'
 import { useLayerWhile } from '../composables/useEscapeKey.js'
 import { askConfirm } from '../composables/askConfirm.js'
 import InlinePick from './InlinePick.vue'
+import TaskFiles from './TaskFiles.vue'
+import {repeatWords} from '../services/repeatWords.js'
 
 const emit=defineEmits<{copy:[draft:{name:string,day:string}]}>()
 const panel=ref<'list'|'form'|null>(null)
@@ -31,12 +33,7 @@ const {items,ready,busy,error,today,active,done,on,save,load}=usePersonalTasks(c
 const team=computed(()=>staffNames.value.some(p=>!p.owner))
 const locked=computed(()=>!!editing.value?.completed.length)
 const finished=computed(()=>editing.value?.repeat==='once' && locked.value)
-function describe(t:PersonalItem){
-  if(t.repeat==='once') return t.day.replaceAll('-','/')
-  if(t.repeat.startsWith('monthly:')) return '毎月 '+t.repeat.slice(8).split(',').map(monthLabel).join('・')
-  if(t.repeat.startsWith('weekly:')) return '毎週 '+t.repeat.slice(7).split(',').map(n=>'日月火水木金土'[Number(n)]).join('・')
-  return t.repeat==='daily'?'毎日':'毎週'+'日月火水木金土'[new Date(t.day).getUTCDay()]+'曜'
-}
+const describe=(t:PersonalItem)=>repeatWords(t.day,t.repeat)
 function open(t?:PersonalItem){
   if(!ready.value || busy.value) return
   editing.value=t ?? null
@@ -59,7 +56,7 @@ async function toggle(t:PersonalItem) {
   if(await save({op:'mark',on:on(t),done:!done(t)},t) && editing.value===t) close()
 }
 async function remove(t:PersonalItem) {
-  if(await askConfirm({title:'個人タスクを削除',body:'このタスクと実施記録を削除します。',ok:'削除',danger:true}) &&
+  if(await askConfirm({title:'個人タスクを削除',body:'このタスクと実施記録・添付を削除します。',ok:'削除',danger:true}) &&
     editing.value===t && await save({op:'remove'},t)) close()
 }
 async function copy(t:PersonalItem) {
@@ -96,6 +93,7 @@ defineExpose({ready,busy,error,items,active,today,scheduled:(t:PersonalItem)=>sc
             <label v-for="(w,i) in '日月火水木金土'" :key="i"><input v-model="weeks" type="checkbox" :value="i" />{{ w }}</label>
           </fieldset>
           <p v-if="locked && editing">{{ describe(editing) }}</p>
+          <TaskFiles v-if="editing" :id="editing.id" of="personal" :editable="!finished" />
           <button v-if="!finished" type="submit" class="primary" :disabled="busy || !frequency(rule) || !text.trim() || !day">{{ editing?'変更を保存':'自分だけに登録' }}</button>
           <template v-if="editing">
             <button v-if="done(editing)" type="button" :disabled="busy" @click="toggle(editing)">未完了に戻す</button>

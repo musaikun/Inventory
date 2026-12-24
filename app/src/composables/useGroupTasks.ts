@@ -3,6 +3,8 @@ import { currentStaff, isAuthenticated, isAdmin } from './useAuth.js'
 import { isRecord } from './configShape.js'
 import { shopCode } from './storeShopCode.js'
 import { apiFetch, ApiError } from '../utils/api.js'
+import { isRule, type GroupRule } from '../services/groupRepeat.js'
+import type { Frequency } from '../../../shared/monthRules.js'
 import { STORAGE_KEYS } from '../utils/storageKeys.js'
 
 export interface GroupItem {
@@ -12,18 +14,25 @@ export interface GroupItem {
   percent:number
   mine:null|{done:boolean,version:number}
   members?:{id:string,at:string|null}[]
+  rule?:string   // 繰り返しの回なら、その決まりの id
 }
-type Command = {op:'replace',id:string,from:string,to:string} | {op:'add',text:string,day:string,ids:string[]} |
-  {op:'mark',id:string,version:number,done:boolean} | {op:'cancel',id:string}
+type Command = {op:'replace',id:string,from:string,to:string} | {op:'add',text:string,day:string,ids:string[],repeat?:Frequency} |
+  {op:'mark',id:string,version:number,done:boolean} | {op:'cancel',id:string} |
+  {op:'end',id:string,version:number} | {op:'members',id:string,version:number,ids:string[]}
 function valid(v:unknown):v is GroupItem {
   if (!isRecord(v) || typeof v.id!=='string'||typeof v.text!=='string'||typeof v.day!=='string'||
       typeof v.percent!=='number'||v.percent<0||v.percent>100) return false
   if (v.mine!==null && !(isRecord(v.mine)&&typeof v.mine.done==='boolean'&&typeof v.mine.version==='number')) return false
+  if (v.rule!==undefined && typeof v.rule!=='string') return false
   return v.members===undefined || (isAdmin.value && Array.isArray(v.members) &&
     v.members.every((m:unknown)=>isRecord(m)&&typeof m.id==='string'&&(m.at===null||typeof m.at==='string')))
 }
-export function useGroupTasks(clear:()=>void){
+// 同じ一覧を出している別の画面（ホームと業務管理）にも読み直させる
+const changed=ref(0)
+/** days: 繰り返しの過ぎた回をさかのぼる日数（1回だけのものは全部返る） */
+export function useGroupTasks(clear:()=>void,days:()=>number=()=>31){
   const items=ref<GroupItem[]>([]), ready=ref(false), busy=ref(false), error=ref('')
+  const rules=ref<GroupRule[]>([]), repeats=ref(false), closed=ref<unknown>(null)
   const actor=computed(()=>currentStaff.value ? currentStaff.value.id : 'owner')
   const path=computed(()=>'/store/'+shopCode.value+'/tasks')
   let generation=0,request=0
@@ -31,6 +40,8 @@ export function useGroupTasks(clear:()=>void){
     generation++
     request++
     items.value=[]
+    rules.value=[]
+    repeats.value=false
     ready.value=busy.value=false
     error.value=''
     clear()
@@ -39,10 +50,13 @@ export function useGroupTasks(clear:()=>void){
     if (!shopCode.value || !isAuthenticated.value || !actor.value) return
     const n=++request
     try {
-      const data=await apiFetch(path.value+'?groups=1&sinceDays=1',{cache:'no-store'})
+      const data=await apiFetch(path.value+'?groups=1&sinceDays=1&days='+days(),{cache:'no-store'})
       if(n!==request) return
       if(!isRecord(data)||data.actor!==actor.value||!Array.isArray(data.groups)||!data.groups.every(valid)) return reset()
       items.value=data.groups
+      rules.value=Array.isArray(data.rules)?data.rules.filter(isRule):[]
+      repeats.value=data.repeats===true
+      closed.value=data.closed
       ready.value=true
       error.value=''
     } catch(e) {
@@ -59,6 +73,7 @@ export function useGroupTasks(clear:()=>void){
       const data=await apiFetch(path.value,{method:'POST',body:JSON.stringify({groupTask:{...command,actor:actor.value}})})
       if(n!==generation||!isRecord(data)||data.ok!==true) return false
       await load()
+      changed.value++
       return n===generation
     } catch(e){
       if(n===generation && e instanceof ApiError && e.status===409) await load()
@@ -72,6 +87,8 @@ export function useGroupTasks(clear:()=>void){
       (e.key===STORAGE_KEYS.authToken&&!e.newValue)) reset()
   }
   watch([shopCode,isAuthenticated,actor,isAdmin],()=>{reset();void load()},{immediate:true,flush:'sync'})
+  watch(changed,()=>{if(!busy.value) void load()},{flush:'sync'})
+  watch(days,()=>void load())
   window.addEventListener('storage',storage)
   document.addEventListener('visibilitychange',refresh)
   const timer=setInterval(refresh,60000)
@@ -81,5 +98,5 @@ export function useGroupTasks(clear:()=>void){
     window.removeEventListener('storage',storage)
     document.removeEventListener('visibilitychange',refresh)
   })
-  return {items,ready,busy,error,load,save}
+  return {items,rules,repeats,closed,ready,busy,error,load,save}
 }

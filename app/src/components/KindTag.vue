@@ -4,7 +4,7 @@
  * 履歴・入出庫・済んだ業務・削除した業務で同じ色を使う。イベントは月のカレンダーの線と同じ色。
  */
 defineProps({ kind: { type: String, required: true }, label: { type: String, default: '' } })
-const LABEL: Readonly<Record<string, string>> = { stock: '棚卸', order: '発注', in: '入庫', out: '出庫', gone: '破棄', task: 'やること', routine: '定期', event: 'イベント', progress: '進行中', someday: '日付なし' }
+const LABEL: Readonly<Record<string, string>> = { stock: '棚卸', order: '発注', in: '入庫', out: '出庫', gone: '破棄', task: 'やること', routine: '定期', event: 'イベント', progress: '進行中', someday: '日付なし', group: '全員完了' }
 </script>
 
 <template>
@@ -19,6 +19,7 @@ const LABEL: Readonly<Record<string, string>> = { stock: '棚卸', order: '発�
 .ktag.out { background: #fee2e2; color: #b91c1c; }
 .ktag.gone { background: #e2e8f0; color: #475569; }
 .ktag.task, .ktag.someday { background: #ede9fe; color: #6d28d9; }
+.ktag.group { background: #ccfbf1; color: #115e59; }
 .ktag.routine { background: #dbeafe; color: #1d4ed8; }
 .ktag.event { background: #fff7ed; color: #9a3412; box-shadow: inset 0 0 0 1px #fdba74; }
 .ktag.progress { background: #e0e7ff; color: #3730a3; }

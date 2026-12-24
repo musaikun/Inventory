@@ -56,7 +56,7 @@ describe('doneHistory', () => {
   it('済んだ日ごとにまとめる・数のまとめ', () => {
     const d = filterDone(doneItems(list), { now: NOW, days: 30 })
     expect(groupByDay(d).map(g => [g.day, g.items.map(t => t.id)])).toEqual([['2026-11-17', ['a']], ['2026-11-16', ['c']], ['2026-11-12', ['b']]])
-    expect(summarize(d)).toEqual({ total: 3, late: 1, byKind: { task: 2, progress: 1, someday: 0 } })
+    expect(summarize(d)).toEqual({ total: 3, late: 1, byKind: { task: 2, progress: 1, someday: 0, group: 0 } })
   })
 
   it('取り寄せた分とまとめるときは、同じ1件は新しい方', () => {

@@ -57,6 +57,21 @@ describe('DoneHistory', () => {
     expect(items()).toEqual(['製氷機の修理'])                // メモでも探せる
   })
 
+  it('全員が終えた全員完了も、同じ一覧と件数に入る（途中のものは入らない）', async () => {
+    localStorage.setItem('_shop_code', 'SHOPAA'); localStorage.setItem('_auth_token', 'k')
+    const { apiFetch } = await import('../utils/api.js')
+    const members = [{ id: 'x', at: iso(3, 9) }, { id: 'y', at: iso(3, 11) }]
+    apiFetch.mockImplementation(async path => (String(path).includes('groups=1') ? { actor: 'owner', groups: [
+      { id: 'g1', text: '手順の確認', day: key(4), percent: 100, mine: null, members },
+      { id: 'g2', text: '途中', day: key(4), percent: 50, mine: null, members: [members[0], { id: 'y', at: null }] }] } : {}))
+    await mount()
+    await vi.waitFor(() => expect(items()).toEqual(['仕込み表の確認', '製氷機の修理', '手順の確認', '換気扇の掃除']))
+    expect(root().querySelector('.dh-sum').textContent).toContain('4件')
+    expect(root().querySelector('.dh-sum').textContent).toContain('全員完了 1')
+    expect(root().querySelector('[data-id=g1] .dh-undo')).toBeNull()
+    await pickSel('種類', 'group'); expect(items()).toEqual(['手順の確認'])
+  })
+
   it('1週間に絞ると、それより前に済んだものは出ない', async () => {
     await mount()
     await tab('1週間')

@@ -6,25 +6,30 @@ import {isRecord} from '../composables/configShape.js'
 import {TASK_FILE_ACCEPT,taskFileError} from '../composables/taskUploads.js'
 import {askConfirm} from '../composables/askConfirm.js'
 
-const props=defineProps<{id:string,editable:boolean}>()
+// of: 添付の持ち主の種類（なし = 共有の業務）。対応しない Worker は 404 を返し、欄を出さない
+const props=withDefaults(defineProps<{id:string,editable:boolean,of?:''|'personal'|'group'|'routine'}>(),{of:''})
 type Entry={id:string,name:string,size:number}
 function valid(v:unknown):v is Entry {
   return isRecord(v)&&typeof v.id==='string'&&typeof v.name==='string'&&typeof v.size==='number'
 }
+// 画面の見込みに加えて、Worker の返す権限も見る
+const canChange=computed(()=>props.editable&&allowed.value)
 const path=computed(()=>'/store/'+shopCode.value+'/tasks/'+encodeURIComponent(props.id)+'/files')
-const files=ref<Entry[]>([]),ready=ref(false),busy=ref(false),error=ref('')
+const files=ref<Entry[]>([]),ready=ref(false),busy=ref(false),allowed=ref(true),error=ref('')
 let session=0
+const at=(query='')=>path.value+(props.of?'?of='+props.of+(query?'&'+query:''):query?'?'+query:'')
 async function load(n:number){
   try{
-    const data=await apiFetch(path.value,{cache:'no-store'})
+    const data=await apiFetch(at(),{cache:'no-store'})
     if(n!==session||!isRecord(data)||!Array.isArray(data.files)) return
     files.value=data.files.filter(valid)
+    allowed.value=data.editable!==false
     ready.value=true
   }catch(e){
     if(n===session&&e instanceof ApiError&&e.status!==404) error.value='添付一覧を取得できませんでした'
   }
 }
-watch(path,()=>{
+watch(()=>at(),()=>{
   session++
   files.value=[]
   busy.value=ready.value=false
@@ -38,7 +43,7 @@ async function request(query:string,options:RequestInit,name?:string){
   busy.value=true
   error.value=''
   try{
-    const data=await apiFetch(path.value+query,{method:options.method,body:options.body,cache:'no-store'})
+    const data=await apiFetch(at(query),{method:options.method,body:options.body,cache:'no-store'})
     if(n!==session) return
     if(name){
       if(!(data instanceof Blob)) throw new Error()
@@ -66,18 +71,18 @@ function attach(e:Event){
 }
 async function remove(f:Entry){
   const n=session
-  if(await askConfirm({title:'添付を削除',body:f.name+' を削除します。',ok:'削除',danger:true})&&n===session&&props.editable)
-    await request('?file='+encodeURIComponent(f.id)+'&remove=1',{method:'POST'})
+  if(await askConfirm({title:'添付を削除',body:f.name+' を削除します。',ok:'削除',danger:true})&&n===session&&canChange.value)
+    await request('file='+encodeURIComponent(f.id)+'&remove=1',{method:'POST'})
 }
 </script>
 <template>
-  <section v-if="(ready && (editable || files.length)) || error" class="task-files" aria-label="添付ファイル">
+  <section v-if="(ready && (canChange || files.length)) || error" class="task-files" aria-label="添付ファイル">
     <b>添付ファイル</b>
     <div v-for="f in files" :key="f.id">
-      <button type="button" :disabled="busy" @click="request('?file='+encodeURIComponent(f.id),{method:'GET'},f.name)">↓ {{ f.name }} · {{ Math.ceil(f.size/1024) }}KB</button>
-      <button v-if="editable" type="button" :disabled="busy" :aria-label="f.name+'を削除'" @click="remove(f)">削除</button>
+      <button type="button" :disabled="busy" @click="request('file='+encodeURIComponent(f.id),{method:'GET'},f.name)">↓ {{ f.name }} · {{ Math.ceil(f.size/1024) }}KB</button>
+      <button v-if="canChange" type="button" :disabled="busy" :aria-label="f.name+'を削除'" @click="remove(f)">削除</button>
     </div>
-    <label v-if="ready && editable && files.length<10">画像・PDF・文書を追加（各5MBまで）
+    <label v-if="ready && canChange && files.length<10">画像・PDF・文書を追加（各5MBまで）
       <input type="file" :disabled="busy" :accept="TASK_FILE_ACCEPT" @change="attach" />
     </label>
     <small v-if="busy" role="status">通信中…</small>

@@ -52,7 +52,7 @@ it('共有は本人が選んだ名前と日付のみを登録前の下書きに�
   expect(copy).not.toHaveBeenCalled()
   button('共有タスク').click()
   await vi.waitFor(()=>expect(copy).toHaveBeenCalledWith({name:item.text,day:item.day}))
-  expect(apiFetch).toHaveBeenCalledOnce()
+  expect(apiFetch.mock.calls.filter(c=>c[1]?.method==='POST')).toEqual([])
   expect(vm.items.map(t=>t.text)).toContain(item.text)
   expect(JSON.stringify(localStorage)).not.toContain(item.text)
 })

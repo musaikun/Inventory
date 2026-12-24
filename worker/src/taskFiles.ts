@@ -1,6 +1,5 @@
-import {canEdit} from '../../shared/taskRights.js'
-import {loadTaskForWrite} from './taskSave.js'
-import {authContext,ctxCan} from './staffHandler.js'
+import {fileOwner} from './fileOwner.js'
+import {authContext} from './staffHandler.js'
 import {corsHeaders,jsonResponse} from './httpResponse.js'
 import type {StoreCtx} from './routeTable.js'
 
@@ -40,16 +39,14 @@ export async function taskFiles(c:StoreCtx,id:string){
   const {env,code,request,url}=c
   const who=await authContext(env.DB,request)
   if(!who||who.shopCode!==code) return reply(c,403,{error:'ログインが必要です'})
-  const t=await loadTaskForWrite(env.DB,code,id)
-  if(!t||t.deleted_at||t.kind||(t.visibility&&!who.isAdmin)) return missing(c)
+  const at=await fileOwner(env.DB,code,who,url.searchParams.get('of')??'',id)
+  if(!at) return missing(c)
   const bucket=env.IMAGES
   if(!bucket) return reply(c,503,{error:'添付を利用できません'})
-  const prefix=code+'/task-files/'+id+'/'
+  const prefix=at.prefix
   const file=url.searchParams.get('file')
   if(request.method==='POST'){
-    const allowed=canEdit({id,doneAt:t.done_at,createdById:t.created_by_id,createdBy:t.created_by},
-      {id:who.staffId||'owner',admin:who.isAdmin,owner:!who.staffId,canCreate:ctxCan(who,'task.create'),editOthers:ctxCan(who,'task.editOthers')})
-    if(!allowed) return reply(c,403,{error:'添付を変更できません'})
+    if(!at.editable) return reply(c,403,{error:'添付を変更できません'})
     if(!file) return upload(c,prefix,bucket)
     if(url.searchParams.get('remove')!=='1') return missing(c)
   }
@@ -58,7 +55,7 @@ export async function taskFiles(c:StoreCtx,id:string){
     const [key,name]=o.key.slice(prefix.length).split('/')
     return {id:key,name:decodeURIComponent(name??''),size:o.size}
   })
-  if(!file) return reply(c,200,{files})
+  if(!file) return reply(c,200,{files,editable:at.editable})
   const obj=page.objects.find(o=>o.key.slice(prefix.length).split('/')[0]===file)
   if(!obj) return missing(c)
   if(request.method==='GET') return read(c,bucket,obj.key)

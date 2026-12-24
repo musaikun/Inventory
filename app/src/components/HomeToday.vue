@@ -45,7 +45,7 @@ const offerOpen = ref(true), doneOpen = ref(false)
 const nowKey = computed(() => (props.order ? '' : blocks.value.find(b => b.k === 'all')?.rows.find(r => { const x = props.rowOf.get(r.key); return x && !x.tag && r.time && r.time >= props.now })?.key ?? ''))
 const mineOf = (id: string) => props.mine.find(x => x.t.id === id)
 const teamOf = (id: string) => props.team.find(x => x.id === id)
-const teamSub = (t: GroupItem) => [`全員完了 ${t.percent}%`, t.day === props.today ? '' : `${md(t.day)}まで`, t.mine?.done && t.percent < 100 ? '自分は完了' : ''].filter(Boolean).join(' ・ ')
+const teamSub = (t: GroupItem) => [`全員完了 ${t.percent}%`, t.day === props.today ? (t.rule ? '繰り返し' : '') : `${md(t.day)}まで`, t.mine?.done && t.percent < 100 ? '自分は完了' : ''].filter(Boolean).join(' ・ ')
 const mineSub = (x: { sub: string }) => [props.solo || props.order === 1 ? '' : '非公開', x.sub].filter(Boolean).join(' ・ ')
 function check(r: TodayRow) {
   if (props.busy) return

@@ -1,7 +1,7 @@
 // 根幹: 業務の流れと記録（UX-001・0066・0067）。画面を通さず API だけで確かめる。
 // 守るもの: 他の人の完了は管理者でも通常の保存では消えず、専用の操作と理由が残る。スキップは印として残る。
 import { test, expect } from '@playwright/test'
-import { api, newStore, newStaff } from './client.js'
+import { api, newStore, newStaff, WORKER } from './client.js'
 
 test('開始・差し戻し・担当の付け直し・対応不要で終了が、版を確かめて進む', async () => {
   const { code, token } = await newStore()
@@ -55,4 +55,30 @@ test('店の休業日は管理者だけが変え、定期は先の日から変�
   const got = (await api('GET', url, { token: a.token })).body
   expect(got.closed.week).toEqual(closed.week)
   expect(got.checklists.map((c) => [c.id, c.startDate, c.endDate])).toEqual([['r1', day(-3), day(2)], ['r2', day(3), null]])
+})
+
+test('全員完了は繰り返せて、添付は対象者だけが見られる', async () => {
+  const { code, token } = await newStore()
+  const a = await newStaff(code, token, '田中'), b = await newStaff(code, token, '佐藤')
+  const url = `/store/${code}/tasks`
+  const today = new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10)
+  const made = await api('POST', url, { token, body: { groupTask: { actor: 'owner', op: 'add', text: '検温', day: today, repeat: 'daily', ids: ['owner', a.staffId] } } })
+  expect(made.status).toBe(200)
+  const list = async (t) => (await api('GET', `${url}?groups=1&days=31`, { token: t })).body
+  const [mine] = (await list(a.token)).groups
+  expect(mine).toMatchObject({ day: today, percent: 0, rule: made.body.id })
+  expect((await list(b.token)).groups).toEqual([])
+  const mark = (who, actor) => api('POST', url, { token: who, body: { groupTask: { actor, op: 'mark', id: mine.id, version: 0, done: true } } })
+  expect((await mark(b.token, b.staffId)).status).toBe(409)
+  expect((await mark(a.token, a.staffId)).status).toBe(200)
+  expect((await list(token)).groups[0].percent).toBe(50)
+  expect((await mark(token, 'owner')).status).toBe(200)
+  expect((await list(token)).groups[0].percent).toBe(100)
+
+  const files = `${url}/${made.body.id}/files?of=group`
+  const send = (t) => { const f = new FormData(); f.append('file', new Blob(['手順']), '手順.pdf'); return fetch(`${WORKER}${files}`, { method: 'POST', headers: { Authorization: `Bearer ${t}` }, body: f }) }
+  expect((await send(a.token)).status).toBe(403)
+  expect((await send(token)).status).toBe(200)
+  expect((await api('GET', files, { token: a.token })).body).toMatchObject({ files: [{ name: '手順.pdf' }], editable: false })
+  expect((await api('GET', files, { token: b.token })).status).toBe(404)
 })

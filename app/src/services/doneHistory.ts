@@ -12,18 +12,18 @@ export interface DoneTask {
   progress?: unknown; category?: unknown; kind?: unknown; doneAt?: unknown; closedAt?: unknown; deletedAt?: unknown
   assign?: unknown; doneBy?: unknown; doneList?: unknown; updatedAt?: unknown
 }
-export type DoneKind = 'task' | 'progress' | 'someday'
+export type DoneKind = 'task' | 'progress' | 'someday' | 'group'
 export interface DoneFilter { days?: number; kind?: string; category?: string; who?: string; late?: string; q?: string; now?: number }
 
 const _date = (v: unknown): Date => new Date(typeof v === 'number' || v instanceof Date ? v : String(v))
 
-export const KIND_LABEL: Record<DoneKind, string> = { task: 'やること', progress: '進行中', someday: '日付なし' }
+export const KIND_LABEL: Record<DoneKind, string> = { task: 'やること', progress: '進行中', someday: '日付なし', group: '全員完了' }
 export const CATEGORY_LABEL: Record<string, string> = { prep: '仕込み', clean: '清掃', order: '発注・納品' }
 export const PERIODS = [
   { days: 7, label: '1週間' }, { days: 30, label: '1か月' }, { days: 90, label: '3か月' }, { days: 365, label: '1年' },
 ]
 
-export const kindOf = (t: DoneTask): DoneKind => (t.progress ? 'progress' : t.date === '' ? 'someday' : 'task')
+export const kindOf = (t: DoneTask): DoneKind => (t.kind === 'group' ? 'group' : t.progress ? 'progress' : t.date === '' ? 'someday' : 'task')
 
 const _utc = (k: unknown): number => {
   const [y = NaN, m = NaN, d = 1] = String(k).split('-').map(Number)   // 日が無ければ1日（Date.UTC と同じ）
@@ -98,7 +98,7 @@ export function groupByDay<T extends DoneTask>(items: readonly T[]): { day: stri
 
 /** 数のまとめ { total, late, byKind } */
 export function summarize(items: readonly DoneTask[]): { total: number; late: number; byKind: Record<DoneKind, number> } {
-  const byKind: Record<DoneKind, number> = { task: 0, progress: 0, someday: 0 }
+  const byKind: Record<DoneKind, number> = { task: 0, progress: 0, someday: 0, group: 0 }
   let late = 0
   for (const t of items) { byKind[kindOf(t)]++; if (lateness(t)?.late) late++ }
   return { total: items.length, late, byKind }

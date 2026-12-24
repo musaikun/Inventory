@@ -1,5 +1,7 @@
 import {computed,type Ref} from 'vue'
 import {personalOn} from '../../../shared/monthRules.js'
+import {groupOn} from '../../../shared/groupRepeat.js'
+import {localDateKey} from '../utils/localDate.js'
 import {useGroupTasks} from './useGroupTasks.js'
 import {usePersonalTasks} from './usePersonalTasks.js'
 
@@ -11,9 +13,13 @@ export function useCalendarWork(selected:Ref<string>){
       key:'p'+t.id,title:t.text,label:'自分だけ',done:t.completed.includes(date),daily:t.repeat==='daily',
     }))
     const groups=group.items.value.filter(t=>t.day===date).map(t=>({
-      key:'g'+t.id,title:t.text,label:'全員完了 '+t.percent+'%',done:t.percent===100,daily:false,
+      key:'g'+t.id,title:t.text,label:'全員完了 '+t.percent+'%',done:t.percent===100,daily:group.rules.value.some(r=>r.id===t.rule&&r.repeat==='daily'),
     }))
-    return [...mine,...groups]
+    // 繰り返しの先の回（今日までの回は一覧に入っている）
+    const coming=date<=localDateKey()?[]:group.rules.value.filter(r=>groupOn(r,group.closed.value,date)).map(r=>({
+      key:'r'+r.id,title:r.text,label:'全員完了',done:false,daily:r.repeat==='daily',
+    }))
+    return [...mine,...groups,...coming]
   }
   return {onDay,selectedWork:computed(()=>onDay(selected.value))}
 }

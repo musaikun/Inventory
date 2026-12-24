@@ -50,30 +50,28 @@ async function refreshOlder() {
   const r = await loadTasksFromD1(Math.max(days.value,LOCAL_DAYS)).catch(() => null)
   if (Array.isArray(r)) fetched.value = r.filter(isTask)
 }
-const all = computed(() => doneItems(mergeById(aliveTasks.value, fetched.value)))
+// 全員が終えた全員完了も同じ一覧と件数に入れる。終えた時刻と人が分かるのは管理者だけ
+interface TeamRow { id: string, text: string, date: string, doneAt: string, doneBy: string, kind: 'group' }
+type Row = Task | TeamRow
+const isTeam = (t: Row): t is TeamRow => t.kind === 'group'
+const { items: team } = useGroupTasks(() => {}, () => (days.value > 31 ? 400 : 31))
+const teamRows = computed((): TeamRow[] => (isAdmin.value ? team.value : []).flatMap(t => {
+  const doneAt = t.percent === 100 ? (t.members ?? []).map(m => m.at || '').sort().at(-1) : ''
+  if (!doneAt) return []
+  const names = (t.members ?? []).map(m => staffNames.value.find(p => p.id === m.id)?.name || '在籍なし')
+  return [{ id: t.id, text: t.text, date: t.day, doneAt, doneBy: names.join('・'), kind: 'group' }]
+}))
+const all = computed((): Row[] => [...doneItems(mergeById(aliveTasks.value, fetched.value)), ...teamRows.value].sort((a, b) => String(b.doneAt).localeCompare(String(a.doneAt))))
 const inPeriod = computed(() => filterDone(all.value, { days: days.value }))
 // 絞り込みの選択肢は、その期間に実際にあるものだけ
 const categories = computed(() => {
-  const has = new Set<unknown>(inPeriod.value.map(t => t.category || 'none'))
+  const has = new Set<unknown>(inPeriod.value.map(t => 'category' in t && t.category || 'none'))
   return [...Object.keys(CATEGORY_LABEL), 'none'].filter(k => has.has(k))
 })
 const people = computed(() => [...new Set(inPeriod.value.map(whoDid).filter(Boolean).flatMap(n => n.split('・')))].sort())
 const shown = computed(() => filterDone(inPeriod.value, { kind: kind.value, category: category.value, late: late.value, q: q.value })
   .filter(t => !who.value || whoDid(t).split('・').includes(who.value)))
 const groups = computed(() => groupByDay(shown.value))
-const {items:team}=useGroupTasks(()=>{})
-const teamHistory=computed(()=>{
-  if(!isAdmin.value) return []
-  const rows=team.value.flatMap(t=>{
-    if(t.percent!==100||!t.members?.length) return []
-    const doneAt=t.members.map(m=>m.at||'').sort().pop()
-    if(!doneAt) return []
-    const names=t.members.map(m=>staffNames.value.find(p=>p.id===m.id)?.name||'在籍なし')
-    return [{id:t.id,text:t.text,date:t.day,doneAt,doneBy:names.join('・'),names}]
-  })
-  return filterDone(rows,{days:days.value,kind:kind.value,category:category.value,late:late.value,q:q.value})
-    .filter(t=>!who.value||t.names.includes(who.value)).sort((a,b)=>b.doneAt.localeCompare(a.doneAt))
-})
 const sum = computed(() => summarize(shown.value))
 const filtered = computed(() => !!(kind.value || category.value || who.value || late.value || q.value.trim()))
 function clearFilters() { kind.value = ''; category.value = ''; who.value = ''; late.value = ''; q.value = '' }
@@ -87,17 +85,17 @@ function dayLabel(k: string) {
 }
 const hm = (iso: string | null | undefined) => { if (!iso) return ''; const d = new Date(iso); return `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}` }
 const md = (k: string) => `${Number(k.slice(5, 7))}/${Number(k.slice(8, 10))}`
-function sub(t: Task) {
+function sub(t: Row) {
   const k = kindOf(t)
-  const span = k === 'progress' ? `${md(t.date)}〜${t.deadline ? ` 締め切り${md(t.deadline)}` : ' 締め切り未定'}` : ''
+  const span = k === 'progress' ? `${md(t.date)}〜${'deadline' in t && t.deadline ? ` 締め切り${md(t.deadline)}` : ' 締め切り未定'}` : ''
   return [whoDid(t) || 'だれか', hm(t.doneAt), span].filter(Boolean).join(' ・ ')
 }
-function tagOf(t: Task) {
+function tagOf(t: Row) {
   const l = lateness(t)
   if (!l) return null
   return l.late ? { cls: 'late', text: l.days > 0 ? `${l.days}日遅れ` : '時刻より遅れ' } : { cls: 'ok', text: '期限内' }
 }
-function open(t: Task) { if (kindOf(t) === 'progress') emit('open-progress', t) }
+function open(t: Row) { if (!isTeam(t) && kindOf(t) === 'progress') emit('open-progress', t) }
 // 済みを取り消す（理由は任意・済みの記録は消さず「取り消した」を足す・User 2026-12-07）
 async function undo(t: Task) {
   const v = await askText({
@@ -152,38 +150,39 @@ async function undo(t: Task) {
       </div>
 
       <div class="dh-list">
-        <details v-if="teamHistory.length" class="dh-day">
-          <summary>全員完了 {{ teamHistory.length }}件（通常業務の集計外）</summary>
-          <div v-for="t in teamHistory" :key="t.id" class="dh-it">
-            <span class="dh-tx"><b>{{ t.text }}</b><small>{{ new Date(t.doneAt).toLocaleString('ja-JP') }} · {{ t.doneBy }}</small></span>
-          </div>
-        </details>
         <section v-for="g in groups" :key="g.day" class="dh-day">
           <h3>{{ dayLabel(g.day) }}<small>{{ g.items.length }}件</small></h3>
           <div v-for="t in g.items" :key="t.id" class="dh-it" :data-id="t.id">
-            <component
-              :is="kindOf(t) === 'progress' ? 'button' : 'div'" :type="kindOf(t) === 'progress' ? 'button' : undefined"
-              :class="['dh-main', { tap: kindOf(t) === 'progress' }]" @click="open(t)"
-            >
+            <div v-if="isTeam(t)" class="dh-main">
               <span class="dh-ck" aria-hidden="true">✓</span>
-              <span class="dh-tx">
-                <b>{{ t.text }}</b><small v-if="t.reopenCount">再完了</small>
-                <small>{{ sub(t) }}</small>
-                <small v-if="t.note" class="dh-memo">{{ t.note }}</small>
-              </span>
-              <span class="dh-tags">
-                <KindTag :kind="kindOf(t) === 'task' ? 'task' : kindOf(t)" :label="KIND_LABEL[kindOf(t)]" />
-                <em v-if="t.category" class="c">{{ CATEGORY_LABEL[t.category] }}</em>
-                <em v-if="tagOf(t)" :class="tagOf(t)?.cls">{{ tagOf(t)?.text }}</em>
-              </span>
-              <span v-if="kindOf(t) === 'progress'" class="dh-go" aria-hidden="true">›</span>
-            </component>
-            <!-- 取り消しはここだけ（進行中も同じ。取り消すと進行中に戻る・User 2026-12-07） -->
-            <TaskRework v-if="t.rework" class="dh-response" :task="t" @changed="refreshOlder" />
-            <button v-else-if="canUndoDone(t)" type="button" class="dh-undo" :aria-label="`${t.text}の済みを取り消す`" @click="undo(t)">取り消す</button>
+              <span class="dh-tx"><b>{{ t.text }}</b><small>{{ sub(t) }}</small></span>
+              <span class="dh-tags"><KindTag kind="group" /><em v-if="tagOf(t)" :class="tagOf(t)?.cls">{{ tagOf(t)?.text }}</em></span>
+            </div>
+            <template v-else>
+              <component
+                :is="kindOf(t) === 'progress' ? 'button' : 'div'" :type="kindOf(t) === 'progress' ? 'button' : undefined"
+                :class="['dh-main', { tap: kindOf(t) === 'progress' }]" @click="open(t)"
+              >
+                <span class="dh-ck" aria-hidden="true">✓</span>
+                <span class="dh-tx">
+                  <b>{{ t.text }}</b><small v-if="t.reopenCount">再完了</small>
+                  <small>{{ sub(t) }}</small>
+                  <small v-if="t.note" class="dh-memo">{{ t.note }}</small>
+                </span>
+                <span class="dh-tags">
+                  <KindTag :kind="kindOf(t) === 'task' ? 'task' : kindOf(t)" :label="KIND_LABEL[kindOf(t)]" />
+                  <em v-if="t.category" class="c">{{ CATEGORY_LABEL[t.category] }}</em>
+                  <em v-if="tagOf(t)" :class="tagOf(t)?.cls">{{ tagOf(t)?.text }}</em>
+                </span>
+                <span v-if="kindOf(t) === 'progress'" class="dh-go" aria-hidden="true">›</span>
+              </component>
+              <!-- 取り消しはここだけ（進行中も同じ。取り消すと進行中に戻る・User 2026-12-07） -->
+              <TaskRework v-if="t.rework" class="dh-response" :task="t" @changed="refreshOlder" />
+              <button v-else-if="canUndoDone(t)" type="button" class="dh-undo" :aria-label="`${t.text}の済みを取り消す`" @click="undo(t)">取り消す</button>
+            </template>
           </div>
         </section>
-        <p v-if="!groups.length && !teamHistory.length && !loading" class="dh-empty">{{ filtered ? '当てはまる業務はありません' : 'この期間に済んだ業務はありません' }}</p>
+        <p v-if="!groups.length && !loading" class="dh-empty">{{ filtered ? '当てはまる業務はありません' : 'この期間に済んだ業務はありません' }}</p>
       </div>
     </div>
   </Teleport>

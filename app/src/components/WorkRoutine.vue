@@ -10,6 +10,7 @@ import { errorText } from '../utils/errorText.js'
 import RoutineBreaks from './RoutineBreaks.vue'
 import RoutineEnd from './RoutineEnd.vue'
 import ChangeLog from './ChangeLog.vue'
+import TaskFiles from './TaskFiles.vue'
 
 const props = defineProps<{ cl: Checklist }>()
 const emit = defineEmits<{ edit: [], records: [], days: [] }>()
@@ -33,6 +34,7 @@ async function pause() {
     <div v-if="routineEnd && editable && repeatKind(cl) !== 'none'" class="wr-box"><RoutineEnd :cl="cl" /></div>
     <button type="button" class="wr-row" @click="emit('records')"><span>実施の表<small>月のカレンダーと、やった率</small></span></button>
     <button type="button" class="wr-row" @click="emit('days')"><span>日ごとの記録<small>実施者・時刻・やらなかった理由（60日）</small></span></button>
+    <TaskFiles :id="cl.id" of="routine" :editable="canReviseChecklist(cl) && !ended" />
     <div class="wr-box"><ChangeLog target="checklist" :ids="[cl.id]" /></div>
     <p v-if="!canReviseChecklist(cl)" class="wr-lead">直せるのは、登録した人と管理者です</p>
   </div>
