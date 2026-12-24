@@ -206,7 +206,7 @@ const BAR_PCT = (x: number) => `${Math.round(x * 100)}%`
 
 const hmLabel = (t: unknown) => String(t || '').replace(/^0/, '')
 // 行の2行目: 子タスクなど → 進行中の待ち・最後の経過（担当とメモの印は HomeRowSub）。今日の日付は右に出すので省く。イベントは期間・備考
-const rowSub = (r: HomeRow) => [r.tag && r.time ? hmLabel(r.time) : '', r.left, r.kind !== '進行中' && !r.right.startsWith('本日') ? r.right : '', r.note].filter(Boolean).join(' ・ ')
+const rowSub = (r: HomeRow) => [r.tag && r.time ? r.words || hmLabel(r.time) : '', r.left, r.kind !== '進行中' && !r.right.startsWith('本日') ? r.right : '', r.note].filter(Boolean).join(' ・ ')
 const evSub = (e: HomeEvent) => [e.right.startsWith('本日') ? '' : e.right, e.note].filter(Boolean).join(' ・ ')
 // 今の時刻の線を入れる位置（その行の前）。時刻つきの行が今より後に無ければ出さない
 const nowIdx = computed(() => taskOrder.value > 1 ? -1 : status.value.rows.findIndex(r => !r.tag && r.time && r.time >= nowHm.value))
@@ -359,7 +359,7 @@ function onShortcut(k: string) {
                 <HomeRowSub :who="displayWho(r)" :memo="r.memo" :sub="rowSub(r)" />
               </button>
               <TaskClaimButton v-if="r.ref.type === 'task' || r.ref.type === 'progress'" :task="tasksById.get(r.ref.id)" @attention="locateHandoff" />
-              <span :class="['ht-rt', r.tag?.k]">{{ r.tag ? r.tag.label : r.time ? hmLabel(r.time) : '' }}</span>
+              <span :class="['ht-rt', r.tag?.k]">{{ r.tag ? r.tag.label : r.time ? r.words || hmLabel(r.time) : '' }}</span>
             </div>
           </template>
           <span v-if="!status.rows.length" class="ht-none">今日のタスクはありません</span>
@@ -400,7 +400,7 @@ function onShortcut(k: string) {
         <details v-if="upcoming.length" class="ht-box future">
           <summary class="ht-bxh"><b>これからの7日間</b><span>{{ upcoming.length }}</span></summary>
           <button v-for="x in upcoming" :key="x.id+x.date" type="button" class="ht-card" @click="emit('openItem',{type:x.type,id:x.id})">
-            <span class="ht-nm"><span class="ht-t2">{{ x.date.slice(5).replace('-','/') }} {{ x.time }} · {{ x.kind }}</span><b>{{ x.title }}</b></span>
+            <span class="ht-nm"><span class="ht-t2">{{ x.date.slice(5).replace('-','/') }} {{ x.words }} · {{ x.kind }}</span><b>{{ x.title }}</b></span>
           </button>
         </details>
         <!-- アプリから: アプリが自動で登録したやること（管理者だけ・済みにするだけ・User 2026-12-07） -->

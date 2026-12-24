@@ -24,6 +24,7 @@ export interface Task {
   assign?: string | null, assigneeId?: string | null, assigneeName?: string | null
   doneList?: { id: string, name?: string, at: string }[] | null
   dueTime?: string | null, endTime?: string | null
+  timeMode?: string | null, notifyDone?: boolean
   visibility?: string | null, category?: string | null, kind?: string | null
   progress?: string | null, waitNote?: string | null, deadline?: string | null
   steps?: TaskStep[] | null, lastNote?: { body: unknown, by: unknown, at: unknown } | null, note?: string | null

@@ -8,7 +8,7 @@ import { isRecord } from '../composables/configShape.js'
 
 /** 業務の1件のうち、履歴で読むところ（中身は外から来るので確かめてから使う） */
 export interface DoneTask {
-  id?: unknown; text?: unknown; note?: unknown; date?: unknown; dueTime?: unknown; deadline?: unknown
+  id?: unknown; text?: unknown; note?: unknown; date?: unknown; dueTime?: unknown; endTime?: unknown; timeMode?: unknown; deadline?: unknown
   progress?: unknown; category?: unknown; kind?: unknown; doneAt?: unknown; deletedAt?: unknown
   assign?: unknown; doneBy?: unknown; doneList?: unknown; updatedAt?: unknown
 }
@@ -44,7 +44,7 @@ export function lateness(t: DoneTask | null | undefined): { late: boolean; days:
     return { late: d > 0, days: Math.max(0, d) }
   }
   if (!t.date) return null
-  const due = new Date(`${t.date}T${t.dueTime || '23:59'}:59`)
+  const due = new Date(`${t.date}T${(t.timeMode === 'from' ? t.endTime : t.dueTime) || '23:59'}:59`)
   if (_date(t.doneAt) <= due) return { late: false, days: 0 }
   return { late: true, days: Math.max(0, _diff(t.date, doneDay)) }
 }

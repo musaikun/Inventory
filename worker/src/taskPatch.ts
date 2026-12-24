@@ -15,13 +15,13 @@ import { objField } from './unknownField.js'
 const GROUPS: Record<string, readonly string[]> = {
   text: ['text'], date: ['date'], dueTime: ['dueTime'], endTime: ['endTime'], category: ['category'],
   visibility: ['visibility'], progress: ['progress'], waitNote: ['waitNote'], deadline: ['deadline'],
-  steps: ['steps'], note: ['note'],
+  steps: ['steps'], note: ['note'], timeMode: ['timeMode'], notifyDone: ['notifyDone'],
   assign: ['assign', 'assigneeId', 'assigneeName'], assigneeId: ['assign', 'assigneeId', 'assigneeName'],
   assigneeName: ['assign', 'assigneeId', 'assigneeName'],
   doneAt: ['doneAt', 'doneBy', 'doneById'], deletedAt: ['deletedAt'],
 }
 /** 競合（同じところを別の人が先に直していた）を見る項目。担当・済みは誰がしたかが別に残るので見ない */
-const WATCH: readonly (keyof TaskBody)[] = ['text', 'date', 'dueTime', 'endTime', 'category', 'visibility', 'waitNote', 'deadline', 'steps', 'note']
+const WATCH: readonly (keyof TaskBody)[] = ['text', 'date', 'dueTime', 'endTime', 'category', 'visibility', 'waitNote', 'deadline', 'steps', 'note', 'timeMode']
 
 const _steps = (v: unknown): unknown[] => {
   let a: unknown = v
@@ -32,7 +32,7 @@ const _steps = (v: unknown): unknown[] => {
 /** taskRowToBody が読む tasks の列 */
 export type TaskBodyRow = Pick<TaskRow, 'id' | 'task_date' | 'body' | 'created_by' | 'created_by_id' | 'created_at'
   | 'done_at' | 'done_by' | 'done_by_id' | 'deleted_at' | 'assign_mode' | 'assignee_id' | 'assignee_name' | 'due_time'
-  | 'end_time' | 'category' | 'visibility' | 'progress' | 'wait_note' | 'deadline' | 'steps_json' | 'note'>
+  | 'end_time' | 'category' | 'visibility' | 'progress' | 'wait_note' | 'deadline' | 'steps_json' | 'note' | 'time_mode' | 'notify_done'>
 
 /** 端末が送る1件の形 */
 export interface TaskBody {
@@ -58,6 +58,8 @@ export interface TaskBody {
   deadline: string | null
   steps: unknown[]
   note: string | null
+  timeMode: string | null
+  notifyDone: boolean
 }
 
 /** tasks の行を、端末が送る1件の形にする */
@@ -71,6 +73,7 @@ export function taskRowToBody(row: TaskBodyRow): TaskBody {
     dueTime: row.due_time ?? null, endTime: row.end_time ?? null, category: row.category ?? null,
     visibility: row.visibility ?? null, progress: row.progress ?? null, waitNote: row.wait_note ?? null,
     deadline: row.deadline ?? null, steps: _steps(row.steps_json), note: row.note ?? null,
+    timeMode: row.time_mode ?? null, notifyDone: !!row.notify_done,
   }
 }
 

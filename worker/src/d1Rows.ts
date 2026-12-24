@@ -3,7 +3,7 @@
 // 列は CREATE と ALTER のとおり: NOT NULL の列は値の型、NULL になりうる列は `| null`。
 // *_json の列は文字のまま持つ（解いた中身は unknown で受けて絞る）。SELECT で一部の列だけ読むときは Pick<Row, …> にする
 
-/** tasks（0020・0023・0024・0026・0027・0028・0029・0031・0033・0036） */
+/** tasks（0020・0023・0024・0026・0027・0028・0029・0031・0033・0036・0063） */
 export interface TaskRow {
   id: string
   shop_code: string
@@ -44,6 +44,8 @@ export interface TaskRow {
   note: string | null
   end_time: string | null
   category: string | null
+  time_mode: string | null
+  notify_done: number
 }
 
 /** sessions（0002・0004・0007・0013・0023・0039、archive_key は 0050 で消した）。棚卸・発注の1回 */

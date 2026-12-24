@@ -11,13 +11,14 @@
  * 画面の状態に依らない純粋な関数（テストしやすいように）
  */
 
+import { lateTime, timeWords } from '../../../shared/taskTime.js'
 import { utcDateKey } from '../../../shared/dateKey.js'
 import { isRecord } from '../composables/configShape.js'
 
 /** やること・進行中・イベントの1件（useTasks の形のうち、ここで読むところ） */
 export interface HomeTask {
   id: string; text: string; date: string
-  dueTime?: string | null; endTime?: string | null; deadline?: string | null
+  timeMode?: string | null; dueTime?: string | null; endTime?: string | null; deadline?: string | null
   progress?: string | boolean | null; doneAt?: unknown; steps?: unknown
   assign?: string | null; assigneeName?: string | null
   note?: unknown; waitNote?: unknown; lastNote?: { body?: unknown } | null; createdAt?: string | null
@@ -33,7 +34,7 @@ export type HomeRef =
   | { type: 'task' | 'progress' | 'event'; id: string }
   | { type: 'list'; clId: string; slot: string | null | undefined }
 export interface HomeRow {
-  key: string; ref: HomeRef; title: string; kind: string; time: string; past?: boolean
+  key: string; ref: HomeRef; title: string; kind: string; time: string; words?: string; past?: boolean
   pct: number; plan: number | null; tag: HomeTag | null
   who: string; memo: boolean; left: string; note: string; right: string
 }
@@ -95,14 +96,15 @@ export function homeStatus(
   for (const t of tasks) {
     if (t.progress || isDone(t)) continue
     const s = _steps(t)
-    const lateAt = t.endTime && t.endTime > (t.dueTime || '') ? t.endTime : t.dueTime
-    const late = t.dueTime && _min(lateAt) < nowMin
+    const lateAt = lateTime(t.dueTime, t.endTime, t.timeMode)   // 「から」だけのものは、その日のうちは遅れにしない
+    const late = !!lateAt && _min(lateAt) < nowMin
     const tag: HomeTag | null = late ? { k: 'late', label: '遅れ' } : dueTag(t.deadline)
     push({
       key: t.id, ref: { type: 'task', id: t.id }, title: t.text, kind: '', time: t.dueTime || '',
       pct: s.total ? s.done / s.total : 0, plan: null, tag,
       who: _who(t), memo: _hasMemo(t), left: s.total ? `子タスク ${s.done}/${s.total}` : '', note: '',
-      right: t.dueTime ? `本日 ${_hm(t.dueTime)}${t.endTime ? `〜${_hm(t.endTime)}` : ''}` : '本日',
+      words: timeWords(t.dueTime, t.endTime, t.timeMode, _hm),
+      right: t.dueTime ? `本日 ${timeWords(t.dueTime, t.endTime, t.timeMode, _hm)}` : '本日',
     }, t.dueTime ? 0 : 1, t.dueTime || '')
   }
   // 期限切れ（前の日のやること）

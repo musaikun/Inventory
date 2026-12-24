@@ -6,6 +6,7 @@
 //   チェック項目を付けると: 本日・予定 → その日1回きりのチェック表（checklists・repeat none）／ いつか・進行中 → 子タスク（steps）
 //   イベント: やることではない出来事（過去の日にも入れられる・済みの印なし・終わりの日は deadline）
 //   ルーティン: 繰り返すチェック表（checklists・daily・weekly・monthly）。項目なしは押せば済む1件
+import type { TimeMode } from '../../shared/taskTime.js'
 import { CL_NAME_MAX, CL_ITEM_MAX, CL_ITEMS_MAX, CL_TIMES_MAX, cleanDays } from './checklistHandler.js'
 import { ToolInputError, _str, _list, _date, hasControl } from './mcpToolKit.js'
 
@@ -108,6 +109,12 @@ function _dayChecklist(w: TaskWhen, text: string, items: string[], a: Record<str
 
 /** いつするか（日付・締め切り・時刻）。種類もここで決まる */
 interface TaskWhen { kind: TaskKind, date: string, deadline: string | null, dueTime: string | null, endTime: string | null }
+/** 時刻の意味（by＝までに・from＝から）。外すなら null */
+export function planTimeMode(v: unknown): TimeMode | null {
+  if (isNone(v)) return null
+  if (v !== 'by' && v !== 'from') throw new ToolInputError('timeMode は by（までに）か from（から）です')
+  return v
+}
 function _when(a: Record<string, unknown>, today: string): TaskWhen {
   const date = a.date === '' ? '' : (_date(a.date, 'date') ?? today)
   if (date && date < today) throw new ToolInputError('やることは過ぎた日に足せません（済んだ出来事を残すなら add_event）', `date を ${today} 以降にするか、add_event を使う`)
@@ -133,7 +140,7 @@ export function planTask(a: Record<string, unknown>, today: string, assign: Task
   return {
     kind: w.kind,
     task: {
-      date: w.date, text, dueTime: w.dueTime, endTime: w.endTime, ...assign,
+      date: w.date, text, dueTime: w.dueTime, endTime: w.endTime, timeMode: planTimeMode(a.timeMode), ...assign,
       ...(w.kind === 'progress' ? { progress: 'doing', deadline: w.deadline } : {}),
       ...(items.length ? { steps: items.map((t, i) => ({ id: partId('s_', i), text: t, done: false })) } : {}),
       note: planNote(a.note), visibility: a.adminsOnly === true ? 'admins' : null,

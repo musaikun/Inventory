@@ -3,6 +3,7 @@ import {computed,ref,watch,onUnmounted} from 'vue'
 import {shopCode} from '../composables/storeShopCode.js'
 import {apiFetch,ApiError} from '../utils/api.js'
 import {isRecord} from '../composables/configShape.js'
+import {TASK_FILE_ACCEPT,taskFileError} from '../composables/taskUploads.js'
 import {askConfirm} from '../composables/askConfirm.js'
 
 const props=defineProps<{id:string,editable:boolean}>()
@@ -57,7 +58,8 @@ function attach(e:Event){
   const file=input.files?.[0]
   input.value=''
   if(!file) return
-  if(!file.size||file.size>5*1024*1024){error.value='空ではない5MB以内のファイルを選んでください';return}
+  const why=taskFileError(file)
+  if(why){error.value=why;return}
   const body=new FormData()
   body.append('file',file)
   void request('',{method:'POST',body})
@@ -76,7 +78,7 @@ async function remove(f:Entry){
       <button v-if="editable" type="button" :disabled="busy" :aria-label="f.name+'を削除'" @click="remove(f)">削除</button>
     </div>
     <label v-if="ready && editable && files.length<10">画像・PDF・文書を追加（各5MBまで）
-      <input type="file" :disabled="busy" accept=".jpg,.jpeg,.png,.webp,.heic,.pdf,.txt,.csv,.docx,.xlsx,.pptx" @change="attach" />
+      <input type="file" :disabled="busy" :accept="TASK_FILE_ACCEPT" @change="attach" />
     </label>
     <small v-if="busy" role="status">通信中…</small>
     <p v-if="error" role="alert">{{ error }}</p>

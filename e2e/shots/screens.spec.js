@@ -55,6 +55,38 @@ const SCREENS = [
     await p.reload()
     await expect(p.locator('.personal .title')).toHaveText('明日の準備を確認')
   }],
+  ['01-home-task-time', [], async p => {
+    await openRegistration(p)
+    await p.getByLabel('業務名',{exact:true}).fill('備品を発注する')
+    await p.locator('.quick .more').click()
+    await p.locator('.quick [data-row=time]').click()
+    await expect(p.getByRole('radio',{name:'までに',exact:true})).toBeVisible()
+  }],
+  ['01-home-task-options', [], async p => {
+    await openRegistration(p)
+    await p.getByLabel('業務名',{exact:true}).fill('備品を発注する')
+    await p.locator('.quick .more').click()
+    await p.locator('.quick [data-row=time]').click()
+    await p.locator('[data-hour="23"]').click()
+    await p.locator('[data-min="55"]').click()
+    await p.locator('.quick input[type=file]').setInputFiles({ name:'発注書.pdf', mimeType:'application/pdf', buffer:Buffer.from('pdf') })
+    await expect(p.locator('.quick .chips')).toContainText('添付 1件')
+  }],
+  ['01-home-task-saved', [], async p => {
+    await openRegistration(p)
+    await p.getByLabel('業務名',{exact:true}).fill('備品を発注する')
+    await p.locator('.quick .more').click()
+    await p.locator('.quick [data-row=time]').click()
+    await p.locator('[data-hour="23"]').click()
+    await p.locator('[data-min="55"]').click()
+    await p.locator('.quick input[type=file]').setInputFiles({ name:'発注書.pdf', mimeType:'application/pdf', buffer:Buffer.from('pdf') })
+    await p.locator('.quick .ta-go').click()
+    await expect(p.locator('.quick')).toHaveCount(0)
+    await p.screenshot({ path: join(OUT, '01-home-task-row.png') })
+    await p.getByText('備品を発注する').first().click()
+    await expect(p.locator('.task-files')).toContainText('発注書.pdf')
+    await expect(p.locator('.td-dl')).toContainText('23:55までに')
+  }],
   ['01-home-add', [], async (p) => p.getByRole('button', { name: '業務を追加', exact: true }).click()],
   ['02-home-menu', [], async (p) => p.locator('.ht-modes').getByRole('tab', { name: 'メニュー' }).click()],
   ['03-items-stock', ['sub:sessions']],

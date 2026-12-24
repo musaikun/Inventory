@@ -20,6 +20,7 @@ import { STORAGE_KEYS } from '../utils/storageKeys.js'
 import { localDateKey } from '../utils/localDate.js'
 import { deviceName, actorId, isMeId } from './useDeviceId.js'
 import { isAdmin, can, currentStaff } from './useAuth.js'
+import { timeModeOf } from '../../../shared/taskTime.js'
 import * as R from '../../../shared/taskRights.js'
 import { playDone } from './useDoneFx.js'
 import { loadTasksFromD1, saveTaskToD1, markTaskInD1, loadTaskNotesFromD1, addTaskNoteToD1, setTaskResultHook } from './useStore.js'
@@ -140,9 +141,12 @@ export function addTask(date: unknown, text: unknown, assign: unknown = null, du
   _data.list.push(t)
   _persist()
   _dirty.add(t.id)
-  _send(t)
+  _firstSave.set(t.id, _send(t).then(ok => { if (!ok) _firstSave.delete(t.id); return ok }))
   return t
 }
+/** 登録がサーバーに届くまで待つ（添付は届いてから送る）。届かなければ false */
+const _firstSave = new Map<string, Promise<boolean>>()
+export async function taskArrived(id: string): Promise<boolean> { return (await _firstSave.get(id)?.catch(() => false)) ?? !_dirty.has(id) }
 function _build(date: unknown, text: unknown, assign: unknown, dueTime: unknown, opts: BuildOpts = {}): Task | null {
   const t = buildTask(date, text, assign, dueTime, opts, { by: deviceName.value || '', byId: actorId(), admin: isAdmin.value, at: _now(), id: _uid() })
   return _isTask(t) ? t : null
@@ -296,7 +300,7 @@ async function markTask(t: Task): Promise<void> {
 }
 
 /** 文面・日付・時刻を直す（作る権限のある人。TODO 本格化 A）。日付を変えると別の日へ移る */
-export function editTask(id: unknown, { text, date, dueTime, visibility, endTime, category }: { text?: unknown, date?: unknown, dueTime?: unknown, visibility?: unknown, endTime?: unknown, category?: unknown } = {}): Task | null {
+export function editTask(id: unknown, { text, date, dueTime, visibility, endTime, category, timeMode, notifyDone }: { text?: unknown, date?: unknown, dueTime?: unknown, visibility?: unknown, endTime?: unknown, category?: unknown, timeMode?: unknown, notifyDone?: unknown } = {}): Task | null {
   const t = _data.list.find(x => x.id === id)
   if (!t || !canEditTask(t)) return null
   const fields: Partial<Task> = {}
@@ -317,6 +321,8 @@ export function editTask(id: unknown, { text, date, dueTime, visibility, endTime
   const start = 'dueTime' in fields ? fields.dueTime : t.dueTime
   const end = endTime !== undefined ? _time(endTime) : (t.endTime ?? null)
   fields.endTime = start && end && end > start ? end : null
+  if (timeMode !== undefined) fields.timeMode = timeModeOf(timeMode, start, fields.endTime)
+  if (notifyDone !== undefined) fields.notifyDone = notifyDone === true
   return _patch(id, fields)
 }
 

@@ -118,3 +118,4 @@ apply_if_missing 0059_task_rework.sql clear_task_rework
 apply_if_missing 0060_personal_tasks.sql personal_tasks
 apply_if_missing 0061_group_tasks.sql group_tasks
 apply_if_missing 0062_routine_breaks.sql idx_checklist_breaks
+apply_if_missing 0063_task_options.sql idx_tasks_notify_done

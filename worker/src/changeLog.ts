@@ -29,7 +29,7 @@ const _cut = (v: unknown): unknown => {
 const _same = (a: unknown, b: unknown): boolean => JSON.stringify(a ?? null) === JSON.stringify(b ?? null)
 
 // ── 業務 ──
-const TASK_FIELDS = ['text', 'date', 'dueTime', 'endTime', 'category', 'visibility', 'progress', 'waitNote', 'deadline', 'note', 'assign', 'assigneeName']
+const TASK_FIELDS = ['text', 'date', 'dueTime', 'endTime', 'timeMode', 'category', 'visibility', 'progress', 'waitNote', 'deadline', 'note', 'assign', 'assigneeName', 'notifyDone']
 const _steps = (v: unknown): string => (Array.isArray(v) ? v : []).map((s: unknown) => `${getField(s, 'done') ? '✓' : '・'}${String(getField(s, 'text') ?? '').trim()}`).join(' / ')
 
 /**
@@ -42,7 +42,7 @@ export function taskChange(prev: Readonly<Obj> | null | undefined, next: Readonl
   if (!prev.deletedAt && next.deletedAt) return { action: 'delete', changes: { text: [_cut(prev.text), null] } }
   if (prev.deletedAt && !next.deletedAt) return { action: 'restore', changes: { text: [null, _cut(next.text)] } }
   const changes: Changes = {}
-  for (const k of TASK_FIELDS) if (!_same(prev[k] || null, next[k] || null)) changes[k] = [_cut(prev[k]), _cut(next[k])]
+  for (const k of TASK_FIELDS) if (!(next[k] === undefined && (k === 'timeMode' || k === 'notifyDone')) && !_same(prev[k] || null, next[k] || null)) changes[k] = [_cut(prev[k]), _cut(next[k])]
   const sp = _steps(prev.steps), sn = _steps(next.steps)
   if (sp !== sn) changes.steps = [_cut(sp), _cut(sn)]
   const doneNow = !!next.doneAt, doneBefore = !!prev.doneAt

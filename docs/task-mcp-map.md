@@ -28,7 +28,7 @@ covers:
   - worker/src/mcpTaskPlan.ts
   - worker/src/mcpTaskEdit.ts
   - worker/src/mcpTaskSchemas.ts
-reviewed: 2026-12-21
+reviewed: 2026-12-24
 ---
 
 # 業務管理の画面と MCP の対応表
@@ -56,6 +56,9 @@ MCP の入口の全体（鍵・許可・セキュリティ）は [mcp-server.md]
 | イベントを足す（過ぎた日も・数日にわたる） | `addTask`（`category: 'event'`） | `category: 'event'`・`deadline` に終わりの日 | `add_event`（`text`・`date`・`endDate`・`startTime`・`endTime`・`note`） | tasks.add |
 | 担当を選ぶ（人・誰でも・全員・未定） | `setTaskAssign` ← TaskAddSheet（`useTaskSubmit.ts`）・TaskRow・JournalPage | `assign`・`assigneeId`・`assigneeName` | `add_task`・`add_event`・`update_task`（`assignee`・`assign`）／名前の一覧は `list_staff` | tasks.add（直すは tasks.edit） |
 | 文面・日付・時刻・種類・管理者だけを直す | `editTask` ← TaskRow・TaskAddSheet（`useTaskSubmit.ts`）・JournalPage | `changed` 付きの差分（`taskPatch.ts`）→ `taskWrite.ts` の規則 | `update_task`（`text`・`date`・`dueTime`／`startTime`・`endTime`・`category`・`adminsOnly`・イベントは `endDate`） | tasks.edit |
+| 時刻の意味（までに・から） | `addTask`・`editTask`（`timeMode`）← TaskTimePicker | `timeMode`（by・from・null。終わりがあれば from） | `add_task`・`update_task`（`timeMode`） | tasks.add／tasks.edit |
+| 完了時に通知を受け取る | `addTask`・`editTask`（`notifyDone`）← QuickTask・TaskAddSheet | `notifyDone` | なし（MCP で足した業務の登録者は鍵で、通知の届く端末が無い） | — |
+| 登録と同時に添付する | `uploadTaskFiles` ← TaskFilePick | `POST /store/:code/tasks/:id/files` | なし（登録後の添付と同じ） | — |
 | メモ（備考）を書く・直す | `setTaskNote` ← TaskMemo・TaskRow | `note` | `update_task`（`note`。null で外す） | tasks.edit |
 | 始める（進行中にする） | `startTask` ← TaskDetailPage | `progress: 'doing'`・`waitNote: null`・`date` は今日 | `update_task`（`progress: 'doing'`） | tasks.edit |
 | 進み具合（進行中・待ち）・待っているもの・次に見る日・締め切り | `updateProgress` ← ProgressSheet・TaskSteps | `progress`・`waitNote`（60字）・`date`・`deadline` | `update_task`（`progress`・`waitNote`・`date`・`deadline`） | tasks.edit |

@@ -1,4 +1,4 @@
-import {extendedTasks} from './taskFeatures.js'
+import {extendedTasks,taskOptions} from './taskFeatures.js'
 // ルーティン（毎日・毎週・毎月の決まった仕事。中の項目は任意＋1日に何回も・User決定 2026-10-19 / 2026-10-22・モック docs/mocks/journal-routine.html）。
 // 以前の名前は「毎日のチェック」（コードの名前は checklist のまま）。
 //
@@ -72,6 +72,7 @@ _load()
 
 export function resetLocalData(): void {
   extendedTasks.value=false
+  taskOptions.value=false
   _data.lists = []; _data.runs = {}
   try { localStorage.removeItem(STORAGE_KEYS.checklists) } catch (_) {}
 }
@@ -91,6 +92,7 @@ export async function pullChecklists(): Promise<boolean> {
   const r = await loadChecklistsFromD1()
   if (!isRecord(r) || !r.ok) return false
   extendedTasks.value=r.extendedTasks===true
+  taskOptions.value=r.taskOptions===true
   _data.lists = _lists(r.checklists)
   const runs = { ..._data.runs }
   const got: unknown[] = Array.isArray(r.runs) ? r.runs : []

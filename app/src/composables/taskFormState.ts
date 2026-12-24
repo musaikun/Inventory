@@ -1,6 +1,6 @@
 // 業務を追加の中身と、開いたときに入れる値（お気に入り・定期を直す・イベント／やることを直す・預けた中身）。
 // 画面は TaskAddSheet.vue（REF-001 で分けた）
-import { ref, computed, type Ref, type ComputedRef } from 'vue'
+import { ref, shallowRef, computed, type Ref, type ComputedRef } from 'vue'
 import { newItemId } from './useChecklists.js'
 
 export interface Person { id: string; name?: string; owner?: boolean }
@@ -16,12 +16,14 @@ export interface ChecklistLike {
 }
 export interface TaskLike {
   id: string; text: string; note?: string; date?: string | null; dueTime?: string | null; endTime?: string | null; deadline?: string | null
+  timeMode?: string | null; notifyDone?: boolean; createdById?: string | null
   progress?: string | null; assign?: string; assigneeId?: string | null; visibility?: string | null
 }
 export interface FormDraft {
   name?: string; note?: string; day?: string; time?: string; endTime?: string; deadline?: string; tbd?: boolean
   repeat?: string; weekdays?: number[]; monthDays?: string[]; times?: string[]; who?: string; adminsOnly?: boolean
   items?: FormItem[]; itemsName?: string
+  timeMode?: string; notifyDone?: boolean; files?: File[]
 }
 export interface FormProps {
   quick?: boolean; date: string; startKind: string; presetTime: string; presetWho: string
@@ -34,6 +36,7 @@ export interface TaskForm {
   times: Ref<string[]>; deadline: Ref<string>; tbd: Ref<boolean>; isProg: ComputedRef<boolean>
   repeat: Ref<string>; weekdays: Ref<number[]>; monthDays: Ref<string[]>; who: Ref<string>
   items: Ref<FormItem[]>; itemsName: Ref<string>; adminsOnly: Ref<boolean>; open: Ref<string>
+  timeMode: Ref<string>; notifyDone: Ref<boolean>; files: Ref<File[]>   // 時刻の意味（'by'・'from'・''＝決めていない）・完了の通知・登録と同時に付ける添付
 }
 
 const daysOf = (v: unknown): string[] => String(v ?? '').split(',').filter(Boolean)
@@ -52,8 +55,9 @@ export function createTaskForm(props: FormProps, people: ComputedRef<Person[]>, 
   const who = ref('all')
   const items = ref<FormItem[]>([]), itemsName = ref('')   // 付けたチェック表の項目と名前
   const adminsOnly = ref(false)
+  const timeMode = ref(props.quick ? 'by' : ''), notifyDone = ref(false), files = shallowRef<File[]>([])
   const open = ref('')                         // 開いている行
-  const f: TaskForm = { isEventMode, name, note, day, time, endTime, times, deadline, tbd, isProg, repeat, weekdays, monthDays, who, items, itemsName, adminsOnly, open }
+  const f: TaskForm = { isEventMode, name, note, day, time, endTime, times, deadline, tbd, isProg, repeat, weekdays, monthDays, who, items, itemsName, adminsOnly, open, timeMode, notifyDone, files }
 
   const known = (v: string) => people.value.some(p => `p:${p.id}` === v)
   function defaultWho(): string {
@@ -117,6 +121,7 @@ export function createTaskForm(props: FormProps, people: ComputedRef<Person[]>, 
     tbd.value = !!x.progress && !x.deadline
     who.value = x.assign === 'person' && people.value.some(p => p.id === x.assigneeId) ? `p:${x.assigneeId}` : 'all'
     adminsOnly.value = x.visibility === 'admins'
+    timeMode.value = x.timeMode ?? ''; notifyDone.value = !!x.notifyDone
   }
   if (repeat.value !== 'none' && !times.value.length) {
     const ts = props.template?.data?.dueTimes
@@ -133,6 +138,7 @@ export function createTaskForm(props: FormProps, people: ComputedRef<Person[]>, 
     repeat.value = d.repeat ?? 'none'; weekdays.value = [...(d.weekdays ?? [])]; monthDays.value = [...(d.monthDays ?? [])]; times.value = [...(d.times ?? [])]
     if (d.who && (['all','anyone','none'].includes(d.who) || known(d.who))) who.value = d.who
     adminsOnly.value = !!d.adminsOnly
+    timeMode.value = d.timeMode ?? timeMode.value; notifyDone.value = !!d.notifyDone; files.value = [...(d.files ?? [])]
     // 新しく選ばずに戻ったら、前に付けていたチェック表のまま
     if (!props.checklist && d.items?.length) { items.value = d.items.map(x => ({ ...x })); itemsName.value = d.itemsName ?? '' }
   }
@@ -147,12 +153,14 @@ export function setItems(f: TaskForm, src: TextItem[] | null | undefined, label:
 /** 閉じる前の確認に使う中身（担当は後から既定が入ることがあるので見ない） */
 export function formKey(f: TaskForm): string {
   return JSON.stringify([f.isEventMode.value, f.name.value.trim(), f.note.value.trim(), f.day.value, f.time.value, f.endTime.value, f.times.value, f.deadline.value, f.tbd.value,
-    f.repeat.value, f.weekdays.value, f.monthDays.value, f.items.value.map(x => x.text), f.adminsOnly.value])
+    f.repeat.value, f.weekdays.value, f.monthDays.value, f.items.value.map(x => x.text), f.adminsOnly.value,
+    f.time.value && f.timeMode.value, f.notifyDone.value, f.files.value.length])
 }
 
 /** チェック表の編集へ行く前に、親に預ける中身 */
 export function draftOf(f: TaskForm): Required<FormDraft> {
   return { name: f.name.value, note: f.note.value, day: f.day.value, time: f.time.value, endTime: f.endTime.value, deadline: f.deadline.value, tbd: f.tbd.value,
     repeat: f.repeat.value, weekdays: [...f.weekdays.value], monthDays: [...f.monthDays.value], times: [...f.times.value], who: f.who.value, adminsOnly: f.adminsOnly.value,
-    items: f.items.value.map(x => ({ ...x })), itemsName: f.itemsName.value }
+    items: f.items.value.map(x => ({ ...x })), itemsName: f.itemsName.value,
+    timeMode: f.timeMode.value, notifyDone: f.notifyDone.value, files: [...f.files.value] }
 }

@@ -14,7 +14,7 @@ covers:
   - worker/src/staffHandler.ts
   - worker/src/mcpRoutes.ts
   - worker/src/storeAiKeyRoutes.ts
-reviewed: 2026-12-16
+reviewed: 2026-12-24
 ---
 
 # API設計書 — 飲食店棚卸システム
@@ -281,12 +281,12 @@ PINのない古い店舗（tokenなし）はオーナーと同じに扱う。
 | `POST /store/:code/tasks`（全員完了） | groupTask 内の actor は認証IDと照合。add は task.create、text・day・ids（2〜100人）。mark は本人の id（タスクID）・version・done、競合409。cancel は管理者のみ未完了タスクを取り下げ。replace は管理者のみ停止・退職した未実施者 from を有効な未選択者 to に交代 | 同store Bearer必須 |
 | `POST /store/:code/tasks`（個人用） | personalTask 内の actor は認証IDとの一致確認専用。op は add/edit/mark/remove。追加以外は id・version 必須。text 200文字、day、repeat は once/daily/weekly。mark は on と done。競合409。共有の変更履歴には保存しない | 同store Bearer必須 |
 | `POST /store/:code/tasks`（引き継ぎ） | 同じID・版と assignmentAction。担当本人が offer（targetId は同店の有効なスタッフまたは owner）・cancel、受け手が accept・decline、元担当が辞退を dismiss。承諾で担当交代。GET は本人に応じ handoff（none/sent/received/declined）を返し、handoffTo は依頼者のみ | 同store Bearer |
-| `POST /store/:code/tasks` | やることの作成・更新（idで判定）。作った人・完了した人はserverが刻む。新規は`task.create`、「管理者だけ」は管理者だけ。更新は`taskWrite.ts`の規則で、古い更新は`stale:true`で捨てる。名前・日付・メモなどを直す・消すのは作った人とオーナーだけ（`auto_` は直す・消す不可。管理者の端末の自動更新だけ通す・D-070）。**`changed`（変えた項目）付きの送信は今の行に重ね（`taskPatch.ts`）、順番はサーバーの時刻。返事に重ねた`task`、同じ項目を先に直されていれば`conflicts`、消されていれば`deleted:true`**（SYNC-1・D-053）。`changed`の無い古い端末は丸ごと（従来どおり）。済みを外す送信に`undoReason`（任意・200字まで）があれば、変更の記録の「取り消し」の行に`reason`として残す（業務の行には持たない・2026-12-07）。追加・担当の変更で該当端末へPush | 同store Bearer（+ 新規は`task.create`） |
+| `POST /store/:code/tasks` | やることの作成・更新（idで判定）。作った人・完了した人はserverが刻む。新規は`task.create`、「管理者だけ」は管理者だけ。更新は`taskWrite.ts`の規則で、古い更新は`stale:true`で捨てる。名前・日付・メモなどを直す・消すのは作った人とオーナーだけ（`auto_` は直す・消す不可。管理者の端末の自動更新だけ通す・D-070）。**`changed`（変えた項目）付きの送信は今の行に重ね（`taskPatch.ts`）、順番はサーバーの時刻。返事に重ねた`task`、同じ項目を先に直されていれば`conflicts`、消されていれば`deleted:true`**（SYNC-1・D-053）。`changed`の無い古い端末は丸ごと（従来どおり）。済みを外す送信に`undoReason`（任意・200字まで）があれば、変更の記録の「取り消し」の行に`reason`として残す（業務の行には持たない・2026-12-07）。追加・担当の変更で該当端末へPush。`timeMode`（by＝までに・from＝から・null）と `notifyDone`（完了を登録した人へ通知・既定 false）。送らない古い端末の保存では前の値を残す（0063） | 同store Bearer（+ 新規は`task.create`） |
 | `GET/POST /store/:code/tasks/:id/files` | 添付一覧、file 指定でダウンロード。POST は multipart の file、削除は file と remove=1 をクエリに指定。5MB・10件まで | 同store Bearer。閲覧はタスクと同じ、追加・削除は編集権限がある場合のみ |
 | `GET/POST /store/:code/tasks/:id/notes` | 進行中のやることの経過（足していくだけ） | 同store Bearer。見える人なら誰でも |
 | `GET/POST /store/:code/templates` | やることのお気に入り（ひな形・migration 0035）。読むのは店の誰でも、足すのは `task.create`、直す・外すのは作った人と管理者（403 `template_forbidden`） | 同store Bearer |
 | `POST /store/:code/tasks/:id/mark` | 「全員」のやることに自分の済み印 | 同store Bearer |
-| `GET/POST /store/:code/checklists` | ルーティン（チェック表）。GET は extendedTasks、breaks は開始・終了日ペアの配列（100件まで）。monthly の repeatDays は従来値に加え単独の W[1〜5/L][曜日0〜6]・E1〜27・B0〜15。作るのは「やることを作る」を持つ人、直す・消すのは作った人と管理者（403 `checklist_forbidden`）。順番はサーバーの時刻。`baseUpdatedAt`（前に見ていた版）を送ると、その間に他の人が直していたら上書きせず`{ stale, conflict, checklist }`（CLOCK-001） | 同store Bearer |
+| `GET/POST /store/:code/checklists` | ルーティン（チェック表）。GET は extendedTasks・taskOptions（0063 の項目に対応した Worker の印）、breaks は開始・終了日ペアの配列（100件まで）。monthly の repeatDays は従来値に加え単独の W[1〜5/L][曜日0〜6]・E1〜27・B0〜15。作るのは「やることを作る」を持つ人、直す・消すのは作った人と管理者（403 `checklist_forbidden`）。順番はサーバーの時刻。`baseUpdatedAt`（前に見ていた版）を送ると、その間に他の人が直していたら上書きせず`{ stale, conflict, checklist }`（CLOCK-001） | 同store Bearer |
 | `POST /store/:code/checklists/:id/runs/:YYYY-MM-DD/mark` | その日の✓。担当の人がいれば担当と管理者 | 同store Bearer |
 | `PUT /store/:code/push/prefs` ／ `POST /store/:code/push/test` | この端末が誰のものかを揃える（`{ endpoint, byId }`。道の名前は通知の設定があったころのまま。以前の端末が送る `prefs` は読まない）／試しの通知 | 同store Bearer |
 

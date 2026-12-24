@@ -1,8 +1,10 @@
 // 業務を追加の「追加・保存」と、直すときの消す・お休み。画面は TaskAddSheet.vue（REF-001 で分けた）
 import { ref, computed, type ComputedRef } from 'vue'
 import { askConfirm } from './askConfirm.js'
-import { addTask, editTask, setTaskNote, setTaskAssign, updateProgress, removeTask, canEditTask } from './useTasks.js'
+import { addTask, editTask, setTaskNote, setTaskAssign, updateProgress, removeTask, canEditTask, taskArrived, type Task } from './useTasks.js'
 import { saveChecklist, setChecklistPaused, removeChecklist, CL_NAME_MAX } from './useChecklists.js'
+import { taskOptions } from './taskFeatures.js'
+import { uploadTaskFiles } from './taskUploads.js'
 import { isAdmin } from './useAuth.js'
 import { isRecord } from './configShape'
 import type { TaskForm, ChecklistLike, TaskLike } from './taskFormState'
@@ -30,6 +32,7 @@ const msgOf = (e: unknown, fallback: string): string => (isRecord(e) && typeof e
 export function useTaskSubmit(o: Options) {
   const { f } = o
   const err = ref(''), busy = ref(false)
+  const saved = ref<{ id: string, kind: string } | null>(null)   // 登録は済み、添付だけ残っている業務
   const canSubmit = computed(() => !!f.name.value.trim() && !busy.value && o.evEditable && (!o.editTaskOf || canEditTask(o.editTaskOf))
     && (f.isEventMode.value || f.repeat.value === 'none' || o.repeatOk.value))
   function assignTask() {
@@ -43,7 +46,30 @@ export function useTaskSubmit(o: Options) {
   }
   const endOf = () => (f.time.value && f.endTime.value > f.time.value ? f.endTime.value : null)
 
+  /** 時刻の意味・完了の通知（対応する Worker のときだけ送る） */
+  const options = () => (taskOptions.value ? { timeMode: f.timeMode.value || null, notifyDone: f.notifyDone.value } : {})
+
+  /** 登録した業務に添付を送る。残ったら画面を閉じず、送れなかった分だけ送り直せるようにする（業務は二重に作らない） */
+  async function sendFiles(at: { id: string, kind: string }): Promise<boolean> {
+    if (!f.files.value.length) return true
+    saved.value = at
+    if (await taskArrived(at.id)) f.files.value = await uploadTaskFiles(at.id, f.files.value)
+    if (!f.files.value.length) return true
+    err.value = `業務は登録しました。添付${f.files.value.length}件を送れませんでした。通信を確認して送り直してください`
+    return false
+  }
+  async function resend(at: { id: string, kind: string }): Promise<void> {
+    if (busy.value) return
+    busy.value = true; err.value = ''
+    try {
+      if (!await sendFiles(at)) return
+      o.added({ kind: at.kind, name: f.name.value.trim() })
+      o.close()
+    } finally { busy.value = false }
+  }
+
   async function submit(): Promise<void> {
+    if (saved.value) return resend(saved.value)
     if (!canSubmit.value) { if (!f.name.value.trim()) err.value = '名前を入れてください'; return }
     err.value = ''
     const text = f.name.value.trim()
@@ -77,12 +103,14 @@ export function useTaskSubmit(o: Options) {
         })
       } else {
         const steps = f.items.value.map(x => ({ text: x.text }))
-        const ok = k === 'someday'
-          ? addTask('', text, assignTask(), null, { visibility, note: f.note.value, steps })
+        const extra = options()
+        const made: Task | null = k === 'someday'
+          ? addTask('', text, assignTask(), null, { visibility, note: f.note.value, steps, ...extra })
           : k === 'progress'
-            ? addTask(f.day.value || o.today, text, assignTask(), null, { visibility, progress: 'doing', deadline: f.deadline.value || null, note: f.note.value, steps })
-            : addTask(f.day.value, text, assignTask(), f.time.value || null, { visibility, note: f.note.value, endTime: endOf() })
-        if (!ok) throw new Error('足せませんでした')
+            ? addTask(f.day.value || o.today, text, assignTask(), null, { visibility, progress: 'doing', deadline: f.deadline.value || null, note: f.note.value, steps, ...extra })
+            : addTask(f.day.value, text, assignTask(), f.time.value || null, { visibility, note: f.note.value, endTime: endOf(), ...extra })
+        if (!made) throw new Error('足せませんでした')
+        if (!await sendFiles({ id: made.id, kind: k })) return
       }
       o.added({ kind: k, name: text, edited: !!o.editOf })
       o.close()
@@ -98,6 +126,7 @@ export function useTaskSubmit(o: Options) {
     const d = f.isProg.value && !f.day.value ? o.today : f.day.value   // 期限（未定を含む）だけなら今日から（＋と同じ）
     const ok = editTask(x.id, {
       text, date: d, dueTime: d ? (f.time.value || null) : null, endTime: d ? endOf() : null,
+      ...options(),
       ...(isAdmin.value ? { visibility: f.adminsOnly.value ? 'admins' : null } : {}),
     })
     if (!ok) throw new Error('直せませんでした')
@@ -127,5 +156,5 @@ export function useTaskSubmit(o: Options) {
     busy.value = true; err.value = ''
     try { await removeChecklist(cl.id); o.close() } catch (e) { err.value = msgOf(e, '消せませんでした') } finally { busy.value = false }
   }
-  return { err, busy, canSubmit, submit, removeEvent, togglePause, removeEdit }
+  return { err, busy, saved, canSubmit, submit, removeEvent, togglePause, removeEdit }
 }

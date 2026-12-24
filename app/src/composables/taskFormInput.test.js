@@ -25,7 +25,7 @@ describe('taskFormInput', () => {
   it('やること・イベント: id と文が要る。日付は null も受ける', () => {
     expect(asTask({ id: 't1' })).toBeNull()
     expect(asTask({ id: 't1', text: '修理', date: null, deadline: '2026-12-28', progress: 'doing', visibility: 'admins', note: 3 }))
-      .toEqual({ id: 't1', text: '修理', note: undefined, date: null, dueTime: undefined, endTime: undefined, deadline: '2026-12-28', progress: 'doing', assign: undefined, assigneeId: undefined, visibility: 'admins' })
+      .toEqual({ id: 't1', text: '修理', note: undefined, date: null, dueTime: undefined, endTime: undefined, timeMode: undefined, notifyDone: false, createdById: undefined, deadline: '2026-12-28', progress: 'doing', assign: undefined, assigneeId: undefined, visibility: 'admins' })
   })
 
   it('預けた中身: 項目は id と文のあるものだけ。曜日は数だけ', () => {

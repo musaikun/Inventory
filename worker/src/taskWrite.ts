@@ -8,7 +8,7 @@ import { objField } from './unknownField.js'
 /** taskWriteCheck が見る tasks の列（index.js の SELECT に含まれる） */
 export type TaskWriteRow = Pick<TaskRow, 'rework_by' | 'id' | 'created_by' | 'created_by_id' | 'assign_mode' | 'assignee_id' | 'done_at' | 'done_by_id'
   | 'deleted_at' | 'prev_done_at' | 'prev_done_by_id' | 'kind' | 'visibility' | 'progress' | 'task_date' | 'body' | 'due_time'
-  | 'end_time' | 'category' | 'deadline' | 'wait_note' | 'steps_json' | 'note'>
+  | 'end_time' | 'category' | 'deadline' | 'wait_note' | 'steps_json' | 'note' | 'time_mode' | 'notify_done'>
 
 /**
  * 端末が送った1件。index.js が「id が文字の物」だけをここへ渡す（変えたところだけの送信は mergeTaskPatch で重ねた後）。
@@ -30,6 +30,8 @@ export interface TaskWriteBody {
   waitNote?: unknown
   steps?: unknown
   note?: unknown
+  timeMode?: unknown
+  notifyDone?: unknown
   doneAt?: unknown
 }
 
@@ -108,6 +110,8 @@ export function taskWriteCheck<C>(
     //（送ってこない古い端末は変えていない扱い。保存でも前の値を残す）
     || (body?.endTime !== undefined && (row.end_time ?? null) !== (body.endTime || null))
     || (body?.category !== undefined && (row.category ?? null) !== (body.category || null))
+    || (body?.timeMode !== undefined && (row.time_mode ?? null) !== (body.timeMode || null))
+    || (body?.notifyDone !== undefined && !!row.notify_done !== !!body.notifyDone)
     // 期限つきのやること（連絡のタスク化・2026-10-26）の期限は、文面と同じく作った人と管理者
     || (!progressTask && (row.deadline ?? null) !== (body?.deadline || null))
   // アプリが登録したはじめにやること（auto_）は、人の画面では直せない。文面・日付の送りは管理者の端末が自動で書く

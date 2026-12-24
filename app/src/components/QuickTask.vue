@@ -4,14 +4,17 @@ import {staffNames} from '../composables/useAuth.js'
 import {isMeId} from '../composables/useDeviceId.js'
 import {draftOf,type TaskForm} from '../composables/taskFormState.js'
 import type {RegistrationTargets} from '../composables/quickRegistration.js'
+import {extendedTasks} from '../composables/taskFeatures.js'
+import {pushSubscribed} from '../composables/usePush.js'
+import TaskFilePick from './TaskFilePick.vue'
 import {frequency} from '../../../shared/monthRules.js'
 import {localDateKey} from '../utils/localDate.js'
 import {TASK_TEXT_MAX,TASK_NOTE_MAX} from '../services/taskFields.js'
 
 type Row={id:string,label:string,value:string,set:boolean}
-const props=defineProps<{form:TaskForm,rows:Row[],today:string,targets?:RegistrationTargets,canSubmit:boolean,busy:boolean,showNote:boolean,kind:string}>()
+const props=defineProps<{form:TaskForm,rows:Row[],today:string,targets?:RegistrationTargets,canSubmit:boolean,busy:boolean,showNote:boolean,single:boolean,notifyOk:boolean,saved:boolean,kind:string}>()
 const emit=defineEmits<{cancel:[],open:[id:string],clear:[id:string],keep:[value:unknown],close:[],submit:[],date:[day:string]}>()
-const {name,day,who,items,note,repeat,weekdays,monthDays,time,times,deadline,tbd,adminsOnly}=props.form
+const {name,day,who,items,note,repeat,weekdays,monthDays,time,times,deadline,tbd,adminsOnly,isProg,timeMode,notifyDone,files}=props.form
 const tomorrow=localDateKey(new Date(new Date(props.today+'T12:00:00').getTime()+86400000))
 const expanded=ref(false),ids=ref<string[]>([]),sending=ref(false),message=ref('')
 const me=computed(()=>staffNames.value.find(p=>isMeId(p.id)))
@@ -23,8 +26,10 @@ const initialWho=who.value
 const privateMode=computed(()=>mode.value==='private')
 const group=computed(()=>mode.value==='group')
 const target=computed(()=>privateMode.value||group.value)
-const restricted=computed(()=>!!(items.value.length||time.value||times.value.length||note.value||deadline.value||tbd.value||adminsOnly.value||!day.value))
-const conflict=computed(()=> (note.value&&!props.showNote)||(adminsOnly.value&&!props.rows.some(r=>r.id==='vis')))
+const restricted=computed(()=>!!(items.value.length||time.value||times.value.length||note.value||deadline.value||tbd.value||adminsOnly.value||notifyDone.value||files.value.length||!day.value))
+// この組み合わせでは保存できないものがあるまま登録させない（黙って捨てない）
+const conflict=computed(()=> (note.value&&!props.showNote)||(!props.single&&(notifyDone.value||files.value.length>0||(repeat.value==='none'&&!!time.value&&timeMode.value==='from')))||
+  (isProg.value&&!!time.value)||(adminsOnly.value&&!props.rows.some(r=>r.id==='vis')))
 const invalid=computed(()=>conflict.value||sending.value||!props.canSubmit||
   (group.value&&(ids.value.length<2||ids.value.length>100))||
   (mode.value==='person'&&!staffNames.value.some(p=>'p:'+p.id===who.value))||
@@ -41,10 +46,13 @@ const chips=computed(()=>{
   const a=details.value.filter(r=>r.set).map(r=>({id:r.id,text:r.id==='deadline'?'締め切り '+r.value:r.value}))
   if(adminsOnly.value&&!a.some(x=>x.id==='vis')) a.push({id:'vis',text:'管理者だけ'})
   if(note.value) a.push({id:'note',text:'メモ'})
+  if(files.value.length) a.push({id:'files',text:'添付 '+files.value.length+'件'})
+  if(notifyDone.value) a.push({id:'notify',text:'完了通知'})
   return a
 })
 function keep(){emit('keep',{draft:draftOf(props.form),event:false})}
 async function submit(){
+  if(props.saved) return emit('submit')
   if(invalid.value||props.busy||props.form.open.value) return
   if(!target.value) return emit('submit')
   const text=name.value.trim()
@@ -62,9 +70,9 @@ defineExpose({submit,sending,dirty:computed(()=>mode.value!==initial||ids.value.
 </script>
 <template>
   <header><strong>業務を追加&#x3000;{{ kind }}</strong>
-    <button v-if="name.trim() && !target" type="button" :disabled="busy" @click="keep">一時保存</button>
+    <button v-if="name.trim() && !target && !saved" type="button" :disabled="busy" @click="keep">一時保存</button>
   </header>
-  <div class="fields">
+  <div class="fields" :inert="saved">
     <label>業務名<input v-model="name" class="ta-name" aria-label="業務名" placeholder="例&#x3000;備品を発注する" enterkeyhint="done" :maxlength="TASK_TEXT_MAX" /></label>
     <div>{{ repeat!=='none'?'開始日':group?'期限日':'日付' }}
       <div class="dates">
@@ -93,7 +101,7 @@ defineExpose({submit,sending,dirty:computed(()=>mode.value!==initial||ids.value.
     <small v-if="privateMode">管理者やほかのスタッフには表示されません。</small>
     <small v-if="mode==='none' && (repeat!=='none'||items.length)">定期・チェック表の担当者は「誰でもOK」または人を選んでください。</small>
     <slot name="checklist" />
-    <small v-if="conflict" role="alert">この組み合わせではメモや公開範囲を保存できません。設定を外してください。</small>
+    <small v-if="conflict" role="alert">この組み合わせでは保存できない設定があります。下の「×」で外してください。</small>
     <button v-if="!group" class="more" type="button" :aria-expanded="expanded" @click="expanded=!expanded">
       <b>{{ expanded?'−':'＋' }} 詳細設定</b><small>{{ chips.length?chips.length+'件設定中':privateMode?'繰り返し':'時刻・繰り返し・メモなど' }}</small>
     </button>
@@ -105,13 +113,16 @@ defineExpose({submit,sending,dirty:computed(()=>mode.value!==initial||ids.value.
         {{ r.id==='repeat'?'繰り返し':r.label }}<span class="ta-v">{{ r.value }} ›</span>
       </button>
       <label v-if="!target && showNote">メモ<textarea v-model="note" class="ta-memo" rows="3" :maxlength="TASK_NOTE_MAX"></textarea></label>
+      <TaskFilePick v-if="!target && single && extendedTasks" v-model="files" />
+      <label v-if="!target && notifyOk" class="check"><input v-model="notifyDone" type="checkbox" />完了時に通知を受け取る</label>
+      <small v-if="!target && notifyOk && notifyDone && !pushSubscribed">この端末の通知はオフです。受け取るには設定で通知をオンにしてください。</small>
     </div>
-    <slot />
     <p v-if="message" role="alert">{{ message }}</p>
   </div>
+  <div class="note"><slot /></div>
   <footer>
-    <button type="button" :disabled="busy||sending" @click="emit('cancel')">キャンセル</button>
-    <button type="submit" class="ta-go" :disabled="invalid||busy">登録</button>
+    <button type="button" :disabled="busy||sending" @click="emit('cancel')">{{ saved?'閉じる':'キャンセル' }}</button>
+    <button type="submit" class="ta-go" :disabled="busy||(!saved&&invalid)">{{ saved?'添付を送り直す':busy&&files.length?'添付を送信中…':'登録' }}</button>
   </footer>
 </template>
 <style scoped>
@@ -135,6 +146,7 @@ small,.ta-v{color:#526d7e;font-size:13px;font-weight:500}
 .chips{flex-wrap:wrap;gap:5px}
 .chips button{background:#e7f5f7;border:0;color:#00657b;font-size:13px;overflow-wrap:anywhere}
 .check{min-height:44px}
+.note{padding:0 19px}
 footer{border-top:1px solid #e2eaef;padding:12px 19px calc(16px + env(safe-area-inset-bottom));display:grid;grid-template-columns:2fr 3fr}
 footer button{color:#446073}
 footer .ta-go{background:#006878;color:white;text-align:center}

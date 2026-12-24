@@ -24,6 +24,9 @@ import {
 } from '../composables/useTasks.js'
 import { addTemplate, canAddTemplate } from '../composables/useTemplates.js'
 import { can, staffNames } from '../composables/useAuth.js'
+import { isMeId } from '../composables/useDeviceId.js'
+import { taskOptions } from '../composables/taskFeatures.js'
+import { timeWords } from '../../../shared/taskTime.js'
 import { errorText } from '../utils/errorText.js'
 
 const props = defineProps<{ taskId: string }>()
@@ -49,7 +52,7 @@ const rows = computed(() => {
   const out: { k: string, v: string }[] = []
   if (x.date) out.push({ k: '日付', v: md(x.date) + (x.deadline && x.deadline > x.date ? ` 〜 ${md(x.deadline)}` : '') })
   else out.push({ k: '日付', v: 'いつか（日付なし）' })
-  if (x.dueTime) out.push({ k: '時刻', v: hm(x.dueTime) + (x.endTime ? ` 〜 ${hm(x.endTime)}` : '') })
+  if (x.dueTime) out.push({ k: '時刻', v: timeWords(x.dueTime, x.endTime, x.timeMode, hm) })
   else if (ev.value) out.push({ k: '時刻', v: '終日' })
   if (!ev.value && x.deadline && !(x.date && x.deadline > x.date)) out.push({ k: '期限', v: md(x.deadline) })
   if (!ev.value) {
@@ -65,6 +68,7 @@ const rows = computed(() => {
   }
   out.push({ k: '登録', v: `${x.createdBy || 'だれか'}${x.createdAt ? ` ・ ${when(x.createdAt)}` : ''}` })
   if (x.doneAt) out.push({ k: x.reopenCount ? '再完了' : '済み', v: `${x.doneBy || ''}${x.doneBy ? ' ・ ' : ''}${when(x.doneAt)}` })
+  if (x.notifyDone && isMeId(x.createdById)) out.push({ k: '完了通知', v: '受け取る' })
   if (x.visibility === 'admins') out.push({ k: '見せる人', v: '管理者だけ' })
   return out
 })
@@ -94,7 +98,7 @@ function doCopy({ dates, who }: { dates: string[], who: string }) {
   if (!x) return
   const pid = who.startsWith('p:') ? who.slice(2) : null
   const assign = pid ? { mode: 'person', id: pid, name: _personName(pid) || x.assigneeName || '' } : { mode: people.value.some(p => !p.owner) ? 'all' : 'anyone' }
-  for (const d of dates) addTask(d, x.text, assign, x.dueTime || null, { visibility: x.visibility || null, note: x.note || '' })
+  for (const d of dates) addTask(d, x.text, assign, x.dueTime || null, { visibility: x.visibility || null, note: x.note || '', endTime: x.endTime, ...(taskOptions.value ? { timeMode: x.timeMode ?? null, notifyDone: !!x.notifyDone && isMeId(x.createdById) } : {}) })
   say(`${dates.length}日にコピーしました`)
 }
 async function fav() {
@@ -181,7 +185,7 @@ async function remove() {
 .td-ck:disabled { opacity: .45; cursor: default; }
 .td-deny { margin: 0; font-size: 12px; font-weight: 700; color: #5b6f78; }
 .td-dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; font-size: 14px; }
-.td-dl dt { color: #6b8088; font-weight: 800; }
+.td-dl dt { color: #526570; font-weight: 800; }
 .td-dl dd { margin: 0; color: var(--text); font-weight: 700; overflow-wrap: anywhere; }
 .td-edit { justify-self: start; display: inline-flex; align-items: center; gap: 6px; min-height: 38px; padding: 0 14px; border: 1px solid var(--border, #d6e6ea); border-radius: 10px; background: #fff; color: var(--primary, #0e7490); font: inherit; font-size: 14px; font-weight: 800; cursor: pointer; }
 .td-start { min-height: 46px; border: none; border-radius: 12px; background: var(--grad-btn); color: var(--on-grad); font: inherit; font-size: 15px; font-weight: 900; cursor: pointer; }

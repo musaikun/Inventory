@@ -18,7 +18,7 @@ export type UndoPlan =
 
 const MAX_VAL = 300   // worker/src/changeLog.js と同じ
 export const CONFIG_UNDO_FIELDS: readonly string[] = ['units', 'prices', 'categories', 'codes', 'lotSizes', 'reorderPoints', 'replenishTargets']
-export const TASK_UNDO_FIELDS: readonly string[] = ['text', 'date', 'dueTime', 'endTime', 'category', 'note']
+export const TASK_UNDO_FIELDS: readonly string[] = ['text', 'date', 'dueTime', 'endTime', 'timeMode', 'category', 'note']
 
 /** 記録で切られた値か（_cut は 300文字で切って … を付ける） */
 export const isCutValue = (v: unknown): boolean => typeof v === 'string' && v.length === MAX_VAL + 1 && v.endsWith('…')

@@ -8,7 +8,7 @@ import { notifyAssignment } from './pushHandler.js'
 import { handleTasksGet, handleTaskUpsert, handleTaskMark, handleTaskNoteAdd, handleTaskNotesGet } from './storeHandler.js'
 import { changeClaim } from './taskClaim.js'
 import { authContext, ctxCan } from './staffHandler.js'
-import { loadTaskForWrite, notifyTaskSaved } from './taskSave.js'
+import { loadTaskForWrite, notifyTaskSaved, notifyTaskDone } from './taskSave.js'
 import { taskWriteCheck } from './taskWrite.js'
 import { mergeTaskPatch, taskRowToBody } from './taskPatch.js'
 import type { TaskWriteResult } from './taskWrite.js'
@@ -147,16 +147,19 @@ export const STORE_TASK_ROUTES: Route<StoreCtx>[] = [
   }),
 
   // POST /store/:code/tasks/:id/mark … 「全員」のやることに自分の印（段 2-4。印は誰でも）
-  storeRoute('POST', /^\/tasks\/([\w-]{1,64})\/mark$/, async ({ request, env, origin, allowedOrigin, code }, taskMark) => {
+  storeRoute('POST', /^\/tasks\/([\w-]{1,64})\/mark$/, async ({ request, env, ctx, origin, allowedOrigin, code }, taskMark) => {
     const deny = await _requireAuth(env.DB, request, code, origin, allowedOrigin)
     if (deny) return deny
     const body: unknown = await request.json().catch(() => ({}))
     const who = await _actor(env.DB, request, code, body)
+    const before = getField(body, 'done') ? await loadTaskForWrite(env.DB, code, taskMark[1] ?? '') : null
     const rm = await handleTaskMark(env.DB, code, taskMark[1] ?? '', who, !!getField(body, 'done'), {
       admin: !!who.admin || !who.ctx,
       logFor: ({ doneAt }, guard) => logStatements(env.DB, code, who, [{ target: 'task', targetId: taskMark[1], action: 'mark',
         changes: { mark: [!getField(body, 'done'), !!getField(body, 'done')], ...(doneAt ? { doneAt: [null, doneAt] } : {}) } }], undefined, guard),
     })
+    // 最後の1人の印で完了したとき
+    if (before && !before.done_at && 'doneAt' in rm && rm.doneAt) notifyTaskDone({ env, ctx, code }, before, who)
     return resultResponse(rm, origin, allowedOrigin)
   }),
 

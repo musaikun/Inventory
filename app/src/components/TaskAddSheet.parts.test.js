@@ -345,4 +345,82 @@ describe('ホームのタスク登録', () => {
     expect(sheet().querySelector('[aria-label="業務名"]').value).toBe('開店')
     expect(sheet().querySelector('[aria-label="項目1"]').value).toBe('看板')
   })
+
+  // 0063: 時刻の意味・完了の通知・登録と同時の添付
+  const on = async (v = true) => { const m = await import('../composables/taskFeatures.js'); m.taskOptions.value = v; m.extendedTasks.value = v }
+  const chip = t => [...sheet().querySelectorAll('.chips button')].find(b => b.textContent.includes(t))
+  const jobName = () => sheet().querySelector('[aria-label="業務名"]')
+  async function attach(...names) {
+    const input = sheet().querySelector('input[type=file]')
+    Object.defineProperty(input, 'files', { configurable: true, value: names.map(n => new File(['x'], n)) })
+    input.dispatchEvent(new Event('change')); await tick()
+  }
+  const settle = async () => { for (let i = 0; i < 8; i++) { await new Promise(r => setTimeout(r)); await tick() } }
+
+  it('時刻は「までに」が初め。「から」にすると終わりも選べ、「までに」へ戻すと終わりは外れる', async () => {
+    await on(); await mount({ quick: true })
+    await type(jobName(), '発注'); await click(btn('詳細設定')); await click(row('time'))
+    expect(sheet().querySelector('[data-time="end"]')).toBeNull()
+    await pickTime('15', '00')
+    expect(sheet().querySelector('.ta-modal')).toBeNull()
+    expect(chip('15:00までに')).toBeTruthy()
+    await click(row('time')); await click(btn('から', sheet().querySelector('.ta-modal')))
+    await click(sheet().querySelector('[data-time="end"]')); await pickTime('16', '00')
+    expect(chip('15:00〜16:00')).toBeTruthy()
+    await click(row('time')); await click(btn('までに', sheet().querySelector('.ta-modal'))); await click(btn('完了', sheet().querySelector('.ta-modal')))
+    expect(chip('15:00までに')).toBeTruthy()
+    await click(go()); await settle()
+    expect((await tasks()).find(x => x.text === '発注')).toMatchObject({ dueTime: '15:00', endTime: null, timeMode: 'by', notifyDone: false })
+  })
+  it('対応していない Worker では意味・通知・添付を出さず、送りもしない', async () => {
+    await staff([{ id: 's', name: '佐藤' }]); await mount({ quick: true })
+    await type(jobName(), '発注'); await click(btn('詳細設定'))
+    expect(sheet().querySelector('input[type=file]')).toBeNull()
+    expect(sheet().textContent).not.toContain('完了時に通知')
+    await click(row('time')); expect(btn('までに', sheet())).toBeUndefined()
+    await click(btn('完了', sheet().querySelector('.ta-modal'))); await click(go()); await settle()
+    expect((await tasks()).find(x => x.text === '発注')).not.toHaveProperty('timeMode')
+  })
+  it('完了の通知は初めオフ。人がいる店だけに出し、個別に外せる', async () => {
+    await on(); await staff([{ id: 's', name: '佐藤' }]); await mount({ quick: true })
+    await type(jobName(), '清掃'); await click(btn('詳細設定'))
+    const box = [...sheet().querySelectorAll('.settings input[type=checkbox]')][0]
+    expect(box.checked).toBe(false)
+    box.checked = true; box.dispatchEvent(new Event('change')); await tick()
+    await click(chip('完了通知')); expect(chip('完了通知')).toBeFalsy()
+    box.checked = true; box.dispatchEvent(new Event('change')); await tick()
+    await click(go()); await settle()
+    expect((await tasks()).find(x => x.text === '清掃').notifyDone).toBe(true)
+  })
+  it('保存できない組み合わせ（通知と繰り返し）は、黙って捨てずに登録を止める', async () => {
+    await on(); await mount({ quick: true })
+    await type(jobName(), '点検'); await click(btn('詳細設定')); await attach('手順.pdf')
+    await click(row('repeat')); await click(btn('毎日', sheet())); await click(btn('完了', sheet().querySelector('.ta-modal')))
+    expect(go().disabled).toBe(true)
+    expect(sheet().textContent).toContain('保存できない設定があります')
+    await click(chip('添付 1件')); expect(go().disabled).toBe(false)
+  })
+  it('添付を送れなければ画面に残し、送り直しでは残りだけを送る（業務は1件のまま）', async () => {
+    await on(); await mount({ quick: true })
+    const { apiFetch } = await import('../utils/api.js')
+    const { shopCode } = await import('../composables/storeShopCode.js'); shopCode.value = 'SHOPAA'
+    const sent = []; let fail = true
+    apiFetch.mockImplementation(async (path, o) => {
+      if (!String(path).endsWith('/files')) return {}
+      const n = o.body.get('file').name; sent.push(n)
+      if (fail && n === 'b.pdf') throw new Error('offline')
+      return { ok: true }
+    })
+    await type(jobName(), '検品'); await click(btn('詳細設定'))
+    await attach('a.pdf', 'b.pdf', 'c.exe')
+    expect(sheet().textContent).toContain('c.exe：')
+    await click(go()); await settle()
+    expect(events).toEqual([])
+    expect(sheet().querySelector('.ta-err').textContent).toContain('業務は登録しました。添付1件')
+    fail = false
+    await click(btn('添付を送り直す')); await settle()
+    expect(sent).toEqual(['a.pdf', 'b.pdf', 'b.pdf'])
+    expect(events).toContain('close')
+    expect((await tasks()).filter(x => x.text === '検品')).toHaveLength(1)
+  })
 })

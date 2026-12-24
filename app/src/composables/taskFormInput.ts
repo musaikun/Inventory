@@ -45,7 +45,7 @@ export function asChecklist(v: unknown): ChecklistLike | null {
 export function asTask(v: unknown): TaskLike | null {
   if (!isRecord(v) || typeof v.id !== 'string' || typeof v.text !== 'string') return null
   return {
-    id: v.id, text: v.text, note: str(v.note), date: strOrNull(v.date), dueTime: strOrNull(v.dueTime), endTime: strOrNull(v.endTime),
+    id: v.id, text: v.text, note: str(v.note), date: strOrNull(v.date), dueTime: strOrNull(v.dueTime), endTime: strOrNull(v.endTime), timeMode: strOrNull(v.timeMode), notifyDone: v.notifyDone === true, createdById: strOrNull(v.createdById),
     deadline: strOrNull(v.deadline), progress: strOrNull(v.progress), assign: str(v.assign), assigneeId: strOrNull(v.assigneeId), visibility: strOrNull(v.visibility),
   }
 }
@@ -56,6 +56,7 @@ export function asDraft(v: unknown): FormDraft | null {
     name: str(v.name), note: str(v.note), day: str(v.day), time: str(v.time), endTime: str(v.endTime), deadline: str(v.deadline), tbd: v.tbd === true,
     repeat: str(v.repeat), weekdays: Array.isArray(v.weekdays) ? v.weekdays.filter((x): x is number => typeof x === 'number') : undefined,
     monthDays: strs(v.monthDays), times: strs(v.times), who: str(v.who), adminsOnly: v.adminsOnly === true,
+    timeMode: str(v.timeMode), notifyDone: v.notifyDone === true, files: Array.isArray(v.files) ? v.files.filter((x): x is File => x instanceof File) : undefined,
     items: formItems(v.items), itemsName: str(v.itemsName),
   }
 }

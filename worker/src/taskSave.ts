@@ -1,6 +1,6 @@
 // やることの保存の前後（POST /store/:code/tasks と MCP の道具で同じものを使う・storeTaskRoutes.ts から移した）:
 // 今の1件を読む・保存した後の知らせ（追加・担当）
-import { notifyTaskAdded, notifyTaskAssigned } from './pushHandler.js'
+import { notifyTaskAdded, notifyTaskAssigned, notifyAssignment } from './pushHandler.js'
 import { getField } from './unknownField.js'
 import type { TaskBodyRow } from './taskPatch.js'
 import type { TaskWriteRow } from './taskWrite.js'
@@ -13,7 +13,7 @@ export type TaskPrevRow = TaskBodyRow & TaskWriteRow & Pick<TaskRow, 'updated_at
 export async function loadTaskForWrite(db: D1Database, code: string, id: string): Promise<TaskPrevRow | null> {
   return db.prepare(`SELECT id, deleted_at, assign_mode, assignee_id, assignee_name, body, task_date, due_time, created_by, created_by_id, created_at,
       rework_by, reopen_count, done_at, done_by, done_by_id, updated_at,
-      prev_done_at, prev_done_by_id, kind, visibility, progress, wait_note, deadline, steps_json, note, end_time, category FROM tasks WHERE id = ? AND shop_code = ?`).bind(id, code)
+      prev_done_at, prev_done_by_id, kind, visibility, progress, wait_note, deadline, steps_json, note, end_time, category, time_mode, notify_done FROM tasks WHERE id = ? AND shop_code = ?`).bind(id, code)
     .first<TaskPrevRow>()
 }
 
@@ -38,4 +38,20 @@ export function notifyTaskSaved(
       .catch(e => console.warn('[push] task assign notify failed:', getField(e, 'message') ?? e))
     if (ctx?.waitUntil) ctx.waitUntil(job)
   }
+  // その日のうちの付け直し（元の完了時刻に戻る）は、もう知らせてある
+  if (task?.doneAt && !saved.stale && !task.deletedAt && prevTask && !prevTask.done_at && task.doneAt !== prevTask.prev_done_at) {
+    notifyTaskDone(at, prevTask, { id: task.doneById, name: task.doneBy }, except)
+  }
+}
+
+/** 完了を登録した人へ知らせる（登録した人が選んだときだけ・UX-001）。自分で完了したときは送らない */
+export function notifyTaskDone(
+  { env, ctx, code }: { env: Env, ctx: ExecutionContext | undefined, code: string },
+  t: Pick<TaskPrevRow, 'notify_done' | 'created_by_id' | 'body' | 'visibility'>, by: { id: string | null | undefined, name: string | null | undefined }, except = '',
+): void {
+  if (!t.notify_done || !t.created_by_id || t.created_by_id === by.id) return
+  const body = t.visibility ? '登録した業務が完了しました' : `${by.name ? `${by.name}さんが` : ''}完了しました：${t.body}`
+  const job = notifyAssignment(env, code, t.created_by_id, body, { exceptEndpoint: except, tag: 'task-done' })
+    .catch(e => console.warn('[push] task done notify failed:', getField(e, 'message') ?? e))
+  ctx?.waitUntil?.(job)
 }

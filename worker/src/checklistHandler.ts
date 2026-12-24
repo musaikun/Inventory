@@ -128,7 +128,7 @@ type ChecklistResult =
  */
 export async function handleChecklistsGet(
   db: D1Database, code: string, sinceDays: unknown,
-): Promise<{ ok: true, extendedTasks:true, checklists: ChecklistView[], runs: ChecklistRunView[] }> {
+): Promise<{ ok: true, extendedTasks:true, taskOptions:true, checklists: ChecklistView[], runs: ChecklistRunView[] }> {
   const n = Math.min(Math.max(Number(sinceDays) || 120, 1), 400)
   const since = utcDateKey(Date.now() - n * 86400_000)
   const lists = (await db.prepare(`
@@ -138,7 +138,7 @@ export async function handleChecklistsGet(
     SELECT checklist_id, run_date, run_slot, items_json, marks_json, updated_at FROM checklist_runs
     WHERE shop_code = ? AND run_date >= ? ORDER BY run_date DESC LIMIT 5000
   `).bind(code, since).all<Pick<ChecklistRunRow, 'checklist_id' | 'run_date' | 'run_slot' | 'items_json' | 'marks_json' | 'updated_at'>>()).results ?? []
-  return { ok: true, extendedTasks:true, checklists: lists.map(_list), runs: runs.map(_run) }
+  return { ok: true, extendedTasks:true, taskOptions:true, checklists: lists.map(_list), runs: runs.map(_run) }
 }
 
 /**

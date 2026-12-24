@@ -13,6 +13,7 @@ const RENAME = (description: string): Schema => ({
 const ASSIGNEE = S('担当の人の名前（任意）。店のオーナーかスタッフだけ（list_staff で確かめる）。入れると assign は person になる', { maxLength: 40 })
 const NOTE = NULLABLE_S('メモ（500字まで・改行可）。直すとき null で外す', { maxLength: 500 })
 const TIME = (d: string): Schema => NULLABLE_S(`${d} HH:MM（24時間）。直すとき null で外す`)
+const TIME_MODE = NULLABLE_S('時刻の意味: by＝その時刻までに・from＝その時刻から（endTime があるときは from）', { enum: ['by', 'from', null] })
 const WEEKDAYS: Schema = { type: 'array', items: { type: 'integer', minimum: 0, maximum: 6 }, description: 'repeat が weekly のとき: 曜日の番号（0=日・1=月…6=土）' }
 const MONTHDAYS: Schema = { type: 'array', items: { type: ['integer', 'string'] }, description: 'repeat が monthly のとき: 日（1〜31）と月末の "L"。単独で W[1〜5またはL][曜日0〜6]、E1〜27（月末の何日前）、B0〜15（最終営業日の何営業日前）も可' }
 const TIMES: Schema = { type: 'array', items: { type: 'string' }, maxItems: 8, description: '1日の時刻 HH:MM の並び（8つまで・朝と夜など）。時刻なしなら空' }
@@ -25,6 +26,7 @@ export const TASK_SCHEMA: Schema = {
     deadline: S('締め切り YYYY-MM-DD か "undecided"（いつ終わるか分からない）。入れると締め切りまで毎日出る進行中になる（時刻は付けられない）'),
     dueTime: TIME('時刻'),
     endTime: TIME('終わりの時刻（dueTime より後）'),
+    timeMode: TIME_MODE,
     note: NOTE,
     checklist: STRS('チェック項目の並び。本日・予定ならその日1回のチェック表（50まで）、日付なし・進行中なら子タスク（20まで）', 50),
     adminsOnly: { type: 'boolean', description: '管理者だけに見せる（既定 false）' },
@@ -58,6 +60,7 @@ export const UPDATE_SCHEMA: Schema = {
     dueTime: TIME('時刻（イベントは始まり）'),
     startTime: TIME('イベントの始まりの時刻（dueTime と同じ）'),
     endTime: TIME('終わりの時刻'),
+    timeMode: TIME_MODE,
     endDate: NULLABLE_S('イベントの終わりの日 YYYY-MM-DD（null で1日だけに）'),
     note: NOTE,
     adminsOnly: { type: 'boolean', description: '管理者だけに見せる' },

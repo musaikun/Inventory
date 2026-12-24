@@ -4,6 +4,7 @@
 // storeHandler.js から移した（REF-001）。経路から呼ぶ名前は storeHandler.js からも今のまま読める
 import { batchWithLog } from './changeLog.js'
 import { canUnmark } from '../../shared/taskRights.js'
+import { timeModeOf } from '../../shared/taskTime.js'
 import { dayJst } from './taskWrite.js'
 import type { TaskWriteResult } from './taskWrite.js'
 import { _now, clampClientIso, _sinceDate } from './workerUtils.js'
@@ -61,7 +62,7 @@ type Fail = { _status: number, code?: string, error: string }
 type TaskGetRow = Pick<TaskRow, 'rework_by' | 'rework_reason' | 'reopen_count' | 'handoff_to' | 'handoff_declined' | 'claimed_by' | 'id' | 'task_date' | 'body' | 'created_by' | 'created_by_id' | 'created_at' | 'done_at' | 'done_by' | 'done_by_id'
   | 'deleted_at' | 'updated_at' | 'assign_mode' | 'assignee_id' | 'assignee_name' | 'done_list_json' | 'due_time' | 'prev_done_at' | 'prev_done_by_id'
   | 'kind' | 'ref_id' | 'visibility' | 'progress' | 'wait_note' | 'deadline' | 'steps_json' | 'last_note' | 'last_note_by' | 'last_note_at'
-  | 'note' | 'end_time' | 'category'> & { notice_at: string | null }
+  | 'note' | 'end_time' | 'category' | 'time_mode' | 'notify_done'> & { notice_at: string | null }
 
 // GET /store/:code/tasks?sinceDays=N … N日前以降の日付のやること（消したものも含む）と、まだ終わっていない古いもの。
 // 「いつか」（日付なし＝task_date ''）は、終わっていないものと N日以内に終えた・消したもの（2026-10-13）
@@ -72,7 +73,7 @@ export async function handleTasksGet(db: D1Database, code: string, sinceDays: un
     SELECT (SELECT notice_at FROM task_reassign WHERE shop_code=tasks.shop_code AND task_id=tasks.id AND actor_id=?) AS notice_at,
       id, task_date, body, created_by, created_by_id, created_at, done_at, done_by, done_by_id, deleted_at, updated_at,
       rework_by, rework_reason, reopen_count, handoff_to, handoff_declined, claimed_by, assign_mode, assignee_id, assignee_name, done_list_json, due_time, prev_done_at, prev_done_by_id, kind, ref_id, visibility,
-      progress, wait_note, deadline, steps_json, last_note, last_note_by, last_note_at, note, end_time, category
+      progress, wait_note, deadline, steps_json, last_note, last_note_by, last_note_at, note, end_time, category, time_mode, notify_done
     FROM tasks WHERE shop_code = ? AND (task_date >= ? OR (done_at IS NULL AND deleted_at IS NULL)
       OR (?=1 AND ((done_at IS NOT NULL AND updated_at >= ? AND (reopen_count > 0 OR done_by_id=?))
         OR (rework_by IS NOT NULL AND (done_by_id=? OR rework_by=?))))
@@ -104,6 +105,7 @@ export async function handleTasksGet(db: D1Database, code: string, sinceDays: un
     dueTime: r.due_time ?? null,
     // 予定ボード（migration 0036）: 終わりの時刻と中身の種類
     endTime: r.end_time ?? null, category: _oneOf(TASK_CATEGORY, r.category) ? r.category : null,
+    timeMode: timeModeOf(r.time_mode, r.due_time, r.end_time), notifyDone: !!r.notify_done,
     // その日のうちに取り消した元の完了（同じ人が付け直したら元の時刻へ・2026-10-14）
     prevDoneAt: r.prev_done_at ?? null, prevDoneById: r.prev_done_by_id ?? null,
     // アプリが自動で作ったやること（'staff_join' ＝ 参加申請。人の手では完了・直す・消すができない）
@@ -123,6 +125,7 @@ export interface TaskOut {
   doneAt: string | null, doneBy: string | null, doneById: string | null, deletedAt: string | null
   assign: string, dueTime: string | null, visibility: 'admins' | null
   progress: string | null, waitNote: string | null, deadline: string | null, steps: Step[], note: string | null, category: string | null
+  timeMode?: string | null, notifyDone?: boolean
   endTime?: string | null, assigneeId?: string | null, assigneeName?: string | null
   prevDoneAt?: string | null | undefined, prevDoneById?: string | null
 }
@@ -178,6 +181,10 @@ export async function handleTaskUpsert(
   // 終わりの時刻（migration 0036）: 始まり（dueTime）より後のときだけ
   const endTime = f('endTime')
   t.endTime = t.dueTime && typeof endTime === 'string' && _HHMM.test(endTime) && endTime > t.dueTime ? endTime : null
+  const timeMode = f('timeMode'), notifyDone = f('notifyDone')
+  // 送ってこない古い端末は変えていない扱い（保存でも前の値を残し、記録にも出さない）
+  if (timeMode !== undefined) t.timeMode = timeModeOf(timeMode, t.dueTime, t.endTime)
+  if (notifyDone !== undefined) t.notifyDone = notifyDone === true
   t.assigneeId   = t.assign === 'person' ? (_short(f('assigneeId'), 64) || null) : null
   t.assigneeName = t.assign === 'person' ? (_short(f('assigneeName'), 40) || null) : null
   if (t.assign === 'person' && !t.assigneeId) return { _status: 400, code: 'invalid_task', error: '担当の人を選んでください' }
@@ -186,13 +193,15 @@ export async function handleTaskUpsert(
   // 完了済みのまま別の変更（日付など）が来たら、完了した人は前のまま（変えた人で上書きしない）
   const upsert = db.prepare(`
     INSERT INTO tasks (id, shop_code, task_date, body, created_by, created_by_id, created_at, done_at, done_by, done_by_id, deleted_at, updated_at,
-      assign_mode, assignee_id, assignee_name, due_time, visibility, progress, wait_note, deadline, steps_json, note, end_time, category)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      assign_mode, assignee_id, assignee_name, due_time, visibility, progress, wait_note, deadline, steps_json, note, end_time, category, time_mode, notify_done)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(id) DO UPDATE SET
       task_date = excluded.task_date, body = excluded.body, due_time = excluded.due_time, visibility = excluded.visibility,
       progress = excluded.progress, wait_note = excluded.wait_note, deadline = excluded.deadline, steps_json = excluded.steps_json, note = excluded.note,
       end_time = CASE WHEN ? = 1 THEN excluded.end_time ELSE tasks.end_time END,
       category = CASE WHEN ? = 1 THEN excluded.category ELSE tasks.category END,
+      time_mode = CASE WHEN ? = 1 THEN excluded.time_mode ELSE tasks.time_mode END,
+      notify_done = CASE WHEN ? = 1 THEN excluded.notify_done ELSE tasks.notify_done END,
       assign_mode = excluded.assign_mode, assignee_id = excluded.assignee_id, assignee_name = excluded.assignee_name,
       done_at = CASE WHEN excluded.assign_mode = 'all' THEN tasks.done_at ELSE excluded.done_at END,
       done_by    = CASE WHEN tasks.done_at IS NOT NULL AND excluded.done_at IS NOT NULL THEN tasks.done_by    ELSE excluded.done_by    END,
@@ -204,9 +213,9 @@ export async function handleTaskUpsert(
       AND (? = 0 OR (tasks.assign_mode IS ? AND tasks.assignee_id IS ? AND tasks.done_at IS ? AND tasks.rework_by IS ?))
   `).bind(t.id, code, t.date, t.text, t.createdBy, t.createdById, t.createdAt, t.doneAt, t.doneBy, t.doneById, t.deletedAt, t.updatedAt,
     t.assign, t.assigneeId, t.assigneeName, t.dueTime, t.visibility,
-    t.progress, t.waitNote, t.deadline, t.steps.length ? JSON.stringify(t.steps) : null, t.note, t.endTime, t.category,
+    t.progress, t.waitNote, t.deadline, t.steps.length ? JSON.stringify(t.steps) : null, t.note, t.endTime, t.category, t.timeMode ?? null, t.notifyDone ? 1 : 0,
     // 終わりの時刻・種類を知らない古い端末（キーなし）は前の値を残す
-    endTime !== undefined ? 1 : 0, category !== undefined ? 1 : 0,
+    endTime !== undefined ? 1 : 0, category !== undefined ? 1 : 0, timeMode !== undefined ? 1 : 0, notifyDone !== undefined ? 1 : 0,
     keepPrev ? 1 : 0, keepPrev?.prevDoneAt ?? null, keepPrev ? 1 : 0, keepPrev?.prevDoneById ?? null,
     checked ? 1 : 0, checked?.assign_mode ?? null, checked?.assignee_id ?? null, checked?.done_at ?? null, checked?.rework_by ?? null)
   // 変更の記録は本体と同じ batch（片方だけにならない・DATA-001）。本体が書かれたとき（その版の行がある）だけ足す

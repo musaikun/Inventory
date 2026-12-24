@@ -7,7 +7,7 @@ import { CL_ITEM_MAX, CL_ITEMS_MAX, CL_NAME_MAX } from './checklistHandler.js'
 import type { ChecklistView } from './checklistHandler.js'
 import type { TaskBody } from './taskPatch.js'
 import { ToolInputError, _date, _str, hasControl } from './mcpToolKit.js'
-import { TASK_TEXT_MAX, TASK_STEPS_MAX, ROUTINE_REPEATS, isNone, partId, planText, planNote, planTime, planTimes, planRepeatDays } from './mcpTaskPlan.js'
+import { TASK_TEXT_MAX, TASK_STEPS_MAX, ROUTINE_REPEATS, isNone, partId, planText, planNote, planTime, planTimes, planTimeMode, planRepeatDays } from './mcpTaskPlan.js'
 import type { TaskAssign } from './mcpTaskPlan.js'
 
 /** 進行中の「待っているもの」の字数（useTasks.js の updateProgress と同じ） */
@@ -132,12 +132,12 @@ function _editEndDate(e: Edit): void {
   e.f.deadline = d
 }
 
-const _EVENT_NO = ['progress', 'waitNote', 'deadline', 'addSteps', 'renameSteps', 'category']
+const _EVENT_NO = ['progress', 'waitNote', 'deadline', 'addSteps', 'renameSteps', 'category', 'timeMode']
 
 /** 種類で持てない項目を断る（イベントは状態・締め切り・子タスク・色を持たない。endDate はイベントだけ） */
 function _kindGuard(e: Edit, ev: boolean): void {
   if (e.cur.doneAt) throw new ToolInputError('済んだものは直せません（済みの取り消しはアプリで人がする）')
-  if (ev && _EVENT_NO.some(k => k in e.a)) throw new ToolInputError('イベントは progress・waitNote・deadline・子タスク・category を持てません', 'イベントの終わりの日は endDate')
+  if (ev && _EVENT_NO.some(k => k in e.a)) throw new ToolInputError('イベントは progress・waitNote・deadline・子タスク・category・timeMode を持てません', 'イベントの終わりの日は endDate')
   if (!ev && 'endDate' in e.a) throw new ToolInputError('endDate はイベントだけです', 'やることの締め切りは deadline（進行中）')
 }
 
@@ -147,6 +147,7 @@ function _editPlain(e: Edit): void {
   if ('text' in a) f.text = planText(a.text, 'text', TASK_TEXT_MAX)
   if ('note' in a) f.note = planNote(a.note)
   if ('adminsOnly' in a) f.visibility = a.adminsOnly === true ? 'admins' : null
+  if ('timeMode' in a) f.timeMode = planTimeMode(a.timeMode)
   if (!('category' in a)) return
   const k = TASK_CATEGORY.find(x => x === a.category) ?? null
   if (!isNone(a.category) && !k) throw new ToolInputError('category は prep（仕込み）・clean（掃除）・order（発注）か null です')

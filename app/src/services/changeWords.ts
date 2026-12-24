@@ -5,7 +5,7 @@ import { isRecord } from '../composables/configShape.js'
 export interface ChangeRow { target?: unknown; id?: unknown; action?: unknown; changes?: unknown; at?: unknown }
 
 const FIELD: Record<string, string> = {
-  text: '文面', date: '日付', dueTime: '時刻', endTime: '終わり', category: '種類', visibility: '見える人', progress: '進み',
+  text: '文面', date: '日付', dueTime: '時刻', endTime: '終わり', timeMode: '時刻の意味', notifyDone: '完了通知', category: '種類', visibility: '見える人', progress: '進み',
   waitNote: '待ち', deadline: '期限', note: 'メモ', assign: '担当', assigneeName: '担当の人', steps: '手順', mark: '印', doneAt: '済み',
   name: '名前', units: '単位', prices: '単価', categories: '分類', codes: '商品コード', lotSizes: '発注の単位', packs: '包装',
   reorderPoints: '発注点', replenishTargets: '補充の目安', tagsA: '並べ方1', tagsB: '並べ方2', tagsR: '導線', images: '写真', hidden: '非表示',
@@ -31,6 +31,7 @@ const _changes = (row: ChangeRow | null | undefined): Record<string, unknown> =>
 function _val(k: string, v: unknown): string {
   if (v === null || v === undefined || v === '') return 'なし'
   if (typeof v === 'boolean') return v ? 'あり' : 'なし'
+  if (k === 'timeMode') return v === 'by' ? 'までに' : v === 'from' ? 'から' : String(v)
   if (k === 'status') return STATUS[String(v)] ?? String(v)
   if (k === 'role') return ROLE[String(v)] ?? String(v)
   if (k === 'mark') return MARK[String(v)] ?? String(v)

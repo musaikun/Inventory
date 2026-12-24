@@ -16,6 +16,9 @@ import { useEscapeKey, useLayerWhile } from '../composables/useEscapeKey.js'
 import { askConfirm } from '../composables/askConfirm.js'
 import LineIcon from './LineIcon.vue'
 import TimeGrid from './TimeGrid.vue'
+import TaskTimePicker from './TaskTimePicker.vue'
+import { taskOptions } from '../composables/taskFeatures.js'
+import { timeWords } from '../../../shared/taskTime.js'
 import { computed, ref, onUnmounted } from 'vue'
 import { canEditTask, canRemoveTask, TASK_TEXT_MAX, TASK_NOTE_MAX } from '../composables/useTasks.js'
 import { newItemId, CL_ITEM_MAX, CL_ITEMS_MAX, CL_TIMES_MAX } from '../composables/useChecklists.js'
@@ -65,7 +68,7 @@ const { f, snap: _snap } = createTaskForm({
   template: asTemplate(props.template), checklist: asChecklistRef(props.checklist), draft: asDraft(props.draft),
   editOf: editOfIn, editEvent: editEventIn, editTaskOf: editTaskIn,
 }, people, hasStaff, isMeId, today)
-const { isEventMode, name, note, day, time, endTime, times, deadline, tbd, isProg, repeat, weekdays, monthDays, who, items, itemsName, adminsOnly, open } = f
+const { isEventMode, name, note, day, time, endTime, times, deadline, tbd, isProg, repeat, weekdays, monthDays, who, items, itemsName, adminsOnly, open, timeMode, notifyDone, files } = f
 
 // ── 閉じる前の確認（入力中なら。外を触っただけで消えないように・User 2026-11-08）──
 /** チェック表の編集へ（打った中身を親に預ける） */
@@ -74,6 +77,10 @@ if(props.quick && !name.value.trim() && itemsName.value) name.value=itemsName.va
 const quickRef=ref<InstanceType<typeof QuickTask>|null>(null)
 async function tryClose() {
   if(busy.value||quickRef.value?.sending) return
+  if(saved.value){
+    if(await askConfirm({title:'添付を送らずに閉じますか？',body:'業務は登録されています。添付は業務の詳細から追加できます。',ok:'閉じる',cancel:'続ける'})) emit('close')
+    return
+  }
   if ((formKey(f) !== _snap || quickRef.value?.dirty) && !await askConfirm({ title: '入力中の業務を捨てて閉じますか？', ok: '捨てて閉じる', cancel: '続ける', danger: true })) return
   emit('close')
 }
@@ -106,13 +113,9 @@ function setMode(ev: boolean) {
 
 // ── 月のカレンダー（日付・締め切り）──
 const { calYm, openCal, stepCal, calSwipe, calCells, pickDay } = useTaskCalendar(f, today)
-// 時刻は端末の時計を重ねず、このモーダルの中で 始まり／終わり を押して選ぶ（User決定 2026-11-07）
-const timeEnd = ref('start')   // 'start' | 'end'
-function onStartPicked() { if (endTime.value && endTime.value <= time.value) endTime.value = ''; timeEnd.value = 'end' }
 function toggleRow(id: string) {
   open.value = open.value === id ? '' : id
   if (id === 'day' || id === 'deadline') openCal(id)
-  if (id === 'time') timeEnd.value = 'start'
 }
 function clearDay() { day.value = ''; repeat.value = 'none'; time.value = ''; endTime.value = ''; open.value = '' }   // 締め切りは残す（締め切りだけの進行中）
 function clearDeadline() { deadline.value = ''; tbd.value = false; open.value = '' }
@@ -134,6 +137,12 @@ function removeItem(i: number) { items.value.splice(i, 1); if (!items.value.leng
 // メモはやることだけ（定期・チェック表のついた日のものには残らないので出さない）
 const showNote = computed(() => isEventMode.value || taskEdit || !editing && repeat.value === 'none' && !(items.value.length && day.value && !isProg.value))
 
+// 時刻の意味・完了の通知・添付を持てるのは、業務1件として保存するときだけ（イベント・定期・チェック表の日は持たない）
+const single = computed(() => !isEventMode.value && !editing && repeat.value === 'none' && !(items.value.length && day.value && !isProg.value))
+const optionsOk = computed(() => taskOptions.value && single.value)
+const notifyOk = computed(() => optionsOk.value && hasStaff.value && (!editTaskIn || isMeId(editTaskIn.createdById ?? '')))
+const timeText = computed(() => timeWords(time.value, endTime.value, isEventMode.value || !taskOptions.value ? null : optionsOk.value || timeMode.value === 'from' ? timeMode.value : null))
+
 // ── 行 ──
 const whoName = computed(() => (who.value.startsWith('p:') ? (people.value.find(p => p.id === who.value.slice(2))?.name || '') : '全員'))
 const rows = computed(() => isEventMode.value ? [
@@ -145,7 +154,7 @@ const rows = computed(() => isEventMode.value ? [
   { id: 'day', icon: 'date', label: '日付', value: day.value ? _dayLabel(day.value) : 'なし', set: !!day.value },
   ...(day.value ? [{ id: 'time', icon: 'timer', label: '時刻', ...(repeat.value !== 'none'
     ? { value: times.value.length ? times.value.join('・') : 'なし', set: times.value.length > 0 }
-    : { value: time.value ? `${time.value}${endTime.value ? `〜${endTime.value}` : ''}` : 'なし', set: !!time.value }) }] : []),
+    : { value: timeText.value || 'なし', set: !!time.value }) }] : []),
   ...(repeat.value === 'none' && !editing ? [{ id: 'deadline', icon: 'hourglass', label: '締め切り', value: deadline.value ? _dayLabel(deadline.value) : tbd.value ? '未定' : 'なし', set: isProg.value }] : []),
   ...(day.value && !isProg.value && !taskEdit ? [{ id: 'repeat', icon: 'repeat', label: '定期', value: repeatLabel.value, set: repeat.value !== 'none' }] : []),
   ...(hasStaff.value ? [{ id: 'who', icon: 'user', label: '担当', value: whoName.value, set: true }] : []),
@@ -173,7 +182,7 @@ onUnmounted(() => itemDrag.cleanup())
 function pickList(t: { name: string; data?: { items?: TextItem[] } } | null) { if (t) setItems(f, t.data?.items, t.name); else setItems(f, [], ''); if(props.quick && t && !name.value.trim()) name.value=t.name; open.value = '' }
 
 // ── 足す・直す・消す・お休み ──
-const { err, busy, canSubmit, submit, removeEvent, togglePause, removeEdit } = useTaskSubmit({
+const { err, busy, saved, canSubmit, submit, removeEvent, togglePause, removeEdit } = useTaskSubmit({
   f, today, kind, whoName, hasStaff, repeatOk, repeatDays,
   editOf: editOfIn, editEvent: editEventIn, editTaskOf: editTaskIn, evEditable,
   added: a => emit('added', a), close: () => emit('close'),
@@ -186,6 +195,8 @@ function clearSetting(id:string){
   if(id==='vis') adminsOnly.value=false
   if(id==='deadline') clearDeadline()
   if(id==='list') pickList(null)
+  if(id==='notify') notifyDone.value=false
+  if(id==='files') files.value=[]
 }
 function chooseDate(key:string){
   if(key<today||open.value==='deadline'&&key<=(day.value||today)) return
@@ -205,7 +216,7 @@ useLayerWhile(() => open.value, () => { open.value = '' })
     <div class="ta-bg pt-fade" @click.self="tryClose">
       <form class="ta pt-sheet" :class="{quick}" role="dialog" :aria-label="editing ? '定期を直す' : editEvent ? 'イベントを直す' : taskEdit ? 'やることを直す' : '業務を追加'" @submit.prevent="quick ? quickRef?.submit() : submit()">
         <QuickTask v-if="quick" ref="quickRef" :form="f" :today="today" :kind="repeat==='none'?kind.label:'繰り返し'"
-          :targets="destinations" :rows="rows" :show-note="showNote" :busy="busy" :can-submit="canSubmit"
+          :targets="destinations" :rows="rows" :show-note="showNote" :single="single" :notify-ok="notifyOk" :saved="!!saved" :busy="busy" :can-submit="canSubmit"
           @date="chooseDate" @cancel="tryClose" @open="toggleRow" @clear="clearSetting" @keep="req=>emit('keep',req)" @submit="submit" @close="emit('close')">
           <p v-if="err" class="ta-err" role="alert">{{ err }}</p>
           <template #checklist>
@@ -273,6 +284,7 @@ useLayerWhile(() => open.value, () => { open.value = '' })
         </div>
 
         </template>
+        <label v-if="!quick && notifyOk && taskEdit" class="ta-card ta-row"><span class="ta-lb">完了時に通知を受け取る</span><input v-model="notifyDone" type="checkbox" /></label>
         <!-- 行の中身はモーダルで選ぶ（一覧の中で開くと見づらい・User決定 2026-11-07） -->
         <div v-if="open" class="ta-mbg pt-fade" @click.self="open = ''">
           <section class="ta-modal pt-sheet" role="dialog" :aria-label="modalTitle">
@@ -304,18 +316,7 @@ useLayerWhile(() => open.value, () => { open.value = '' })
                 </div>
                 <TimeGrid v-if="times.length < CL_TIMES_MAX" v-model="time" @done="addTime" />
               </div>
-              <div v-else-if="open === 'time'" class="ta-tm">
-                <div class="ta-seg" role="tablist" aria-label="始まり・終わり">
-                  <button type="button" role="tab" :aria-selected="timeEnd === 'start'" :class="{ on: timeEnd === 'start' }" data-time="start" @click="timeEnd = 'start'">始まり <b>{{ time || '—' }}</b></button>
-                  <button type="button" role="tab" :aria-selected="timeEnd === 'end'" :class="{ on: timeEnd === 'end' }" :disabled="!time" data-time="end" @click="timeEnd = 'end'">終わり <b>{{ endTime || 'なし' }}</b></button>
-                </div>
-                <TimeGrid v-if="timeEnd === 'start'" v-model="time" @done="onStartPicked" />
-                <TimeGrid v-else v-model="endTime" :min="time" @done="open = ''" />
-                <div class="ta-tm-f">
-                  <button v-if="timeEnd === 'end' && endTime" type="button" class="ta-clear" @click="endTime = ''">終わりを外す</button>
-                  <button v-if="time" type="button" class="ta-clear" @click="time = ''; endTime = ''; open = ''">時刻を外す</button>
-                </div>
-              </div>
+              <TaskTimePicker v-else-if="open === 'time'" v-model:time="time" v-model:end-time="endTime" v-model:mode="timeMode" :meaning="optionsOk" @done="open = ''" />
 
               <div v-if="open === 'repeat'" class="ta-sub">
                 <div class="ta-seg" role="radiogroup" aria-label="繰り返し">
@@ -412,9 +413,6 @@ useLayerWhile(() => open.value, () => { open.value = '' })
 .ta-clear.ta-tbd { justify-self: stretch; display: grid; gap: 2px; text-align: left; padding: 10px 14px; border: 1px solid var(--border, #d6e6ea); border-radius: 12px; background: var(--surface, #fff); color: var(--text, #12303a); font-size: 14.5px; }
 .ta-clear.ta-tbd small { font-size: 12px; font-weight: 700; color: var(--text-muted, #4c6a72); }
 .ta-tm { display: grid; gap: 10px; padding: 8px 16px 12px; }
-.ta-tm .ta-seg button b { font-variant-numeric: tabular-nums; margin-left: 4px; }
-.ta-tm .ta-seg button:disabled { opacity: .45; }
-.ta-tm-f { display: flex; justify-content: flex-end; gap: 12px; }
 .ta-cal-g { touch-action: pan-y; }
 .ta-sub { padding: 4px 14px 12px; display: grid; gap: 10px; }
 .ta-seg { display: flex; padding: 3px; border-radius: 11px; background: #eef2f4; }
