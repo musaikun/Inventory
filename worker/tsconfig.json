@@ -1,6 +1,6 @@
 {
   // Cloudflare Worker の型の検査（TS-001 段階0b）。型は `wrangler types` が作る worker-configuration.d.ts（Env と実行環境）。
-  // DOM の型は入れない（Worker に無い名前を使う誤りを止める）。移行中は allowJs・checkJs: false。shared の .ts も含める
+  // DOM の型は入れない（Worker に無い名前を使う誤りを止める）。JS は読まない（allowJs なし）。shared の .ts も含める
   "compilerOptions": {
     "target": "ES2022",
     "module": "ESNext",
@@ -9,8 +9,6 @@
     "types": [],
     "strict": true,
     "noUncheckedIndexedAccess": true,
-    "allowJs": true,
-    "checkJs": false,
     "noEmit": true,
     "skipLibCheck": true,
     "isolatedModules": true,

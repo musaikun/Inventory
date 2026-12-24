@@ -10,8 +10,6 @@
     "types": [],
     "strict": true,
     "noUncheckedIndexedAccess": true,
-    "allowJs": true,
-    "checkJs": false,
     "noEmit": true,
     "skipLibCheck": true,
     "isolatedModules": true,

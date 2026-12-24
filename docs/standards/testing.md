@@ -37,7 +37,7 @@ develop の画面は本番として使っている。CI は本番へ出す前の
 | 画面の最小確認 | `e2e/tests/smoke.spec.js`（2本） | 起動する、登録→棚卸を数えて完了→別の端末でログインできる |
 | 名前の定義漏れ | ESLint の `no-undef` だけ（`app/eslint.config.mjs`・`worker/eslint.config.mjs`・`shared/eslint.config.mjs`。shared は worker の lint から回る）。`app` の `test:gate`・`worker` の `npm test` の先頭で回る（User 2026-12-06） | 掃除で消した import の名前がまだ使われていて、画面は開けても押すと止まる（TEST-003 の再読み込みの不具合） |
 | 過去の不具合の型（CODE-03） | ESLint の `no-restricted-syntax`（`shared/bugPatterns.mjs`。3つの設定が読む）。製品のコードだけ（テストは対象外）。上と同じ lint で回る（User 2026-12-11） | 日付を `toISOString().slice(0, 10)` で作ると UTC になり、日本時間 0:00〜9:00 の記録が前日になる。どの暦の日付かを `localDateKey`・`utcDateKey`・`jstDateKey`（`shared/dateKey.ts`）で選ぶ |
-| 型の誤り（TS-001 段階0c） | `npm run typecheck`（`app`: 画面と Web Worker、`worker`: 生成した型の古さ・Cloudflare Worker・shared）。`.ts` と `<script lang="ts">` だけを見る（JS は `checkJs: false`）。関門の別の手順で回る | 検証していない値・違う形のメッセージを渡す、Worker で DOM の名前を使う、binding を取り違える |
+| 型の誤り（TS-001 段階0c） | `npm run typecheck`（`app`: 画面と Web Worker、`worker`: 生成した型の古さ・Cloudflare Worker・shared）。`.ts` と `<script lang="ts">` だけを見る（tsconfig は `allowJs` を持たず、JS は読まない）。関門の別の手順で回る | 検証していない値・違う形のメッセージを渡す、Worker で DOM の名前を使う、binding を取り違える |
 | 画面とサーバーの約束 | `scripts/check-api-contract.mjs`（Worker のテストでも同じ作業ツリーを1回突き合わせる） | 本番に出ている画面が呼ぶ経路を、Worker から先に消さない。新しい画面が呼ぶ経路が本番 Worker に無いうちは画面を出さない |
 | 決まり | `scripts/check-rules.mjs`・Worker の lint（`no-restricted-properties`） | lint・テストで見ていない決まり（version・docs の先頭・commit・wrangler.toml・CREATE・関門の E2E の waitForTimeout）と、Worker の Math.random・passThroughOnException。一覧と強制の割合は `quality/must-rules.json`（HARN-02） |
 | コードの形 | `scripts/check-structure.mjs` | 新しいファイルは500行まで、記録済みの大きなファイルは増やさない、shared・app・worker の依存の向き（HARN-001） |

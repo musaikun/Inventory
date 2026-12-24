@@ -69,8 +69,7 @@
 
 - 型は TypeScript へ段階的に移した（→ D-073・TS-001 は 2026-12-14、残りの TS 化と大きいファイルの分割の REF-001 は 2026-12-24 に閉じた。残る JS は ESLint の設定が読む `shared/bugPatterns.mjs` だけ → [`REF-001.md`](docs/quality-foundation/tasks/REF-001.md)）。新しい製品コードは `.ts`／`<script setup lang="ts">` で、`strict`。
   新しい `.js`・`lang="ts"` の無い新しい SFC は `check-structure.mjs` が止める（今ある分は `scripts/js-baseline.json` → `docs/standards/code-structure.md`）。
-  既存の JS は決めた順にだけ移し、ついでには移さない。テスト・E2E・`scripts/` は JS のまま。
-  移行中は `allowJs: true`・`checkJs: false`。外からの入力（HTTP・WebSocket・D1・localStorage）は `unknown` で受け、今ある検証で絞る。
+  テスト・E2E・`scripts/` は JS のまま。tsconfig は `allowJs` を持たない（`.ts` から JS を読むと型の検査で止まる・2026-12-24）。外からの入力（HTTP・WebSocket・D1・localStorage）は `unknown` で受け、今ある検証で絞る。
   例外: 自分たちの migration で作った D1 の表の行は、列の型（`worker/src/d1Rows.ts`）を宣言して `.first<Row>()`・`.all<Row>()` で受ける（JSON の列の中身は `unknown`。User 2026-12-13）。
   明示の `any` は使わない（例外の扱いは D-073）。型の検査（`npm run typecheck`）は関門。build は型を見ない。Vue 3 `<script setup>` 記法で統一
 - 構成: フロント = Cloudflare Pages ／ バックエンド = Cloudflare Worker + D1（すべて Cloudflare）
