@@ -1,11 +1,11 @@
 <script setup lang="ts">
 /**
- * 履歴（メニューの「履歴」から重ねて開く・User決定 2026-11-29）。業務は「これから」、履歴は「これまで」。
+ * 在庫の履歴（メニューの「在庫の履歴」から重ねて開く・User決定 2026-11-29）。業務は「これから」、履歴は「これまで」。
  * 2026-12-02 User（モック https://claude.ai/artifact/BVynCT6tmqVzc3B5nyPdKG）: カレンダーをやめて新しい日からの一覧に。
  * 種類ごとの色のタグ（KindTag）。上のタブか横に払って切り替える（面が横につながる・2026-12-05）:
  * - 棚卸・発注: 完了した棚卸と発注。破棄した棚卸・発注は24時間だけ出し「元に戻す」（戻して続きから・親の restoreAndResume）
  * - 入出庫: 日ごとの入庫・出庫（RecordRow。押すと品目と数）
- * - 変更: 品目・設定・業務など、店のすべての変更の記録
+ * - 店の変更: 品目・設定・業務など、店のすべての変更の記録
  * 済んだ業務・削除した業務は「業務管理」（WorkHub）へ移した（User 2026-12-24）
  * 戻る・Escape で閉じる（モーダルの層）。開いたら入出庫・発注の記録を取り込み直す（App が受ける）
  */
@@ -43,7 +43,7 @@ onMounted(() => { emit('refresh'); _loadSessions() })
 // 短い名前（読み上げは元の名前）。横に払っても切り替わる（D-066: 横＝切り替え）
 const TABS = [
   { k: 'stock', label: '棚卸', aria: '棚卸・発注' }, { k: 'moves', label: '入出庫' },
-  { k: 'changes', label: '変更' },
+  { k: 'changes', label: '店の変更' },
 ]
 const tab = ref(TABS.some(t => t.k === props.initialTab) ? props.initialTab : 'stock')
 const _idx = (k: string) => TABS.findIndex(t => t.k === k)
@@ -137,10 +137,10 @@ const shownMoveDays = computed(() => moveDays.value.slice(0, shownDays.value))
 </script>
 
 <template>
-  <div class="hh pt-page" role="dialog" aria-label="履歴">
+  <div class="hh pt-page" role="dialog" aria-label="在庫の履歴">
     <header class="hh-h">
       <button type="button" class="hh-back" @click="emit('close')">‹ 戻る</button>
-      <b>履歴</b>
+      <b>在庫の履歴</b>
       <span class="hh-sp" aria-hidden="true"></span>
     </header>
     <ModeTabs v-model="tab" class="hh-seg" :tabs="TABS" :progress="tabProgress" label="履歴の種類" />

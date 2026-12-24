@@ -1,46 +1,55 @@
 <script setup lang="ts">
 /** ホームの2枚目、メニューの並び（HomeTop から分けた）。押すと pick で何を押したかを返す */
-import type { HomeTile } from '../utils/homeTile'
+import { computed } from 'vue'
+import { menuSections, type HomeTile } from '../utils/homeTile'
 
-defineProps<{
+const props = defineProps<{
   tiles: readonly HomeTile[]
   /** 棚卸・発注を始めている途中（同じボタンを2度押させない） */
   startingKind: string | null
 }>()
 const emit = defineEmits<{ pick: [key: string] }>()
+const sections = computed(() => menuSections(props.tiles))
 </script>
 
 <template>
-  <div class="ht-grid">
-    <button
-      v-for="s in tiles" :key="s.key" type="button" :class="['ht-sc', { hot: s.hot, ord: s.ord, run: s.run, live: s.live, soon: s.soon }]"
-      :aria-label="s.run ? `${s.label}（${s.badge?.text}）を続ける` : s.lock ? `${s.label}（棚卸の最中は在庫を直せません）` : undefined"
-      :disabled="s.soon || (s.key === 'stock' && startingKind === 'stock') || (s.key === 'order' && startingKind === 'order')"
-      @click="emit('pick', s.key)"
-    >
-      <span class="ht-ic" aria-hidden="true">
-        <template v-if="s.live"><i class="ht-halo"></i><i class="ht-spin"></i></template>
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path v-for="d in s.d" :key="d" :d="d" /></svg>
-        <i v-if="s.lock" class="ht-lock"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" /></svg></i>
-      </span>
-      <b>{{ s.label }}</b>
-      <!-- 数だけの印は右上、文字の印は名前の下（右上だとアイコンに重なる・UX-02） -->
-      <span v-if="s.badge" :class="['ht-bd', s.badge.kind, { num: /^\d+$/.test(s.badge.text) }]">{{ s.badge.text }}</span>
-      <span v-else-if="s.badges?.length" class="ht-bds"><span v-for="b in s.badges" :key="b.text" :class="['ht-bd', b.kind]">{{ b.text }}</span></span>
-      <span v-if="s.soon" class="ht-soon">準備中</span>
-    </button>
+  <div class="ht-menu">
+    <section v-for="g in sections" :key="g.key" :aria-label="g.label || undefined">
+      <h2 v-if="g.label">{{ g.label }}</h2>
+      <div :class="['ht-grid', { one: !g.label }]">
+        <button
+          v-for="s in g.tiles" :key="s.key" type="button" :class="['ht-sc', { hot: s.hot, ord: s.ord, run: s.run, live: s.live, soon: s.soon }]"
+          :aria-label="s.run ? `${s.label}（${s.badge?.text}）を続ける` : s.lock ? `${s.label}（棚卸の最中は在庫を直せません）` : undefined"
+          :disabled="s.soon || (s.key === 'stock' && startingKind === 'stock') || (s.key === 'order' && startingKind === 'order')"
+          @click="emit('pick', s.key)"
+        >
+          <span class="ht-ic" aria-hidden="true">
+            <template v-if="s.live"><i class="ht-halo"></i><i class="ht-spin"></i></template>
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path v-for="d in s.d" :key="d" :d="d" /></svg>
+            <i v-if="s.lock" class="ht-lock"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" /></svg></i>
+          </span>
+          <b>{{ s.label }}</b>
+          <!-- 数だけの印は右上、文字の印は名前の下（右上だとアイコンに重なる・UX-02） -->
+          <span v-if="s.badge" :class="['ht-bd', s.badge.kind, { num: /^\d+$/.test(s.badge.text) }]">{{ s.badge.text }}</span>
+          <span v-else-if="s.badges?.length" class="ht-bds"><span v-for="b in s.badges" :key="b.text" :class="['ht-bd', b.kind]">{{ b.text }}</span></span>
+        </button>
+      </div>
+    </section>
   </div>
 </template>
 
 <style scoped>
-.ht-grid { margin: 16px 14px 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+/* 見出しで分けた分だけ長くなるので、ここだけ縦に送る（PC は画面ごと送る） */
+.ht-menu { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior-y: contain; -webkit-overflow-scrolling: touch; display: grid; gap: 14px; align-content: start; padding: 4px 14px 24px; }
+@media (min-width: 1024px) { .ht-menu { overflow: visible; } }
+.ht-menu h2 { margin: 0 4px 6px; font-size: 13px; line-height: 1.4; font-weight: 800; color: #3f5a62; }
+.ht-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
 .ht-sc { position: relative; border: none; font: inherit; color: var(--text); background: var(--surface); border-radius: 18px; padding: 12px 4px 6px; min-height: 100px; display: flex; flex-direction: column; align-items: center; text-align: center; box-shadow: 0 1px 4px rgba(0,0,0,.05); cursor: pointer; min-width: 0; }
 .ht-sc:disabled { opacity: .6; }
 /* 仮のメニュー（まだ押せない） */
 .ht-sc.soon { opacity: 1; background: #eef2f3; box-shadow: none; cursor: default; }
 .ht-sc.soon .ht-ic { color: #9aabb0; background: #e2e8ea; }
 .ht-sc.soon b { color: #9aabb0; }
-.ht-soon { margin-top: 3px; font-size: 11px; font-weight: 800; color: #9aabb0; }
 .ht-lock { position: absolute; right: 3px; bottom: 3px; width: 17px; height: 17px; border-radius: 6px; display: grid; place-items: center; font-style: normal; color: #fff; background: #4c6a72; box-shadow: 0 0 0 1.5px #fff; }
 .ht-ic { position: relative; width: 44px; height: 44px; flex: none; margin: 0 0 5px; border-radius: 14px; display: grid; place-items: center; color: var(--primary); background: linear-gradient(145deg, #ecfeff, #e0f2fe); }
 .ht-sc.hot .ht-ic { color: #fff; background: linear-gradient(145deg, #0e7490, #0b3b48); box-shadow: 0 0 0 2px rgba(34,211,238,.35), 0 6px 14px rgba(14,116,144,.35); }
@@ -63,6 +72,12 @@ const emit = defineEmits<{ pick: [key: string] }>()
 @media (max-width: 359px) { .ht-sc b { font-size: 11px; letter-spacing: -.02em; white-space: nowrap; } }
 .ht-bd { margin-top: 3px; max-width: 100%; font-size: 11px; line-height: 1.4; font-weight: 800; border-radius: 999px; padding: 0 6px; white-space: nowrap; }
 .ht-bd.num { position: absolute; z-index: 2; top: 6px; right: 6px; margin: 0; }
+/* 見出しの無い1枚（AI とつなぐ）は横長に */
+.ht-grid.one { grid-template-columns: 1fr; }
+.one .ht-sc { flex-direction: row; gap: 12px; min-height: 0; padding: 8px 14px 8px 10px; }
+.one .ht-ic { margin: 0; }
+.one .ht-sc b { font-size: 14px; }
+.one .ht-bd { margin: 0 0 0 auto; }
 .ht-bds { max-width: 100%; display: grid; justify-items: center; }
 .ht-bd.red { background: #fee2e2; color: #b91c1c; }
 .ht-bd.cy { background: #cffafe; color: var(--primary-deep); }

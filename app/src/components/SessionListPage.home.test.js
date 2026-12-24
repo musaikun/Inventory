@@ -445,7 +445,7 @@ describe('トップ（ホーム）とやること（User決定 2026-10-07）', (
     shopCode.value = ''
     api.apiFetch.mockImplementation(async () => ({}))
   })
-  it('メニューの「履歴」は棚卸・発注／入出庫／変更。業務の履歴と削除済みは「業務管理」（User 2026-12-24）', async () => {
+  it('メニューの「在庫の履歴」は棚卸・発注／入出庫／店の変更。業務の履歴と削除済みは「業務管理」（User 2026-12-24）', async () => {
     const M = await import('../composables/useMovements.js')
     const T = await import('../composables/useTasks.js')
     const { localDateKey } = await import('../utils/localDate.js')
@@ -453,11 +453,11 @@ describe('トップ（ホーム）とやること（User決定 2026-10-07）', (
     const t = T.addTask(localDateKey(), 'ゴミ出し')
     T.removeTask(t.id)
     await mountPage()
-    await click(shortcut('履歴'))
+    await click(shortcut('在庫の履歴'))
     const hh = host.querySelector('.hh')
     expect(hh).not.toBeNull()
-    expect([...hh.querySelectorAll('.hh-seg button')].map(b => b.textContent)).toEqual(['棚卸', '入出庫', '変更'])
-    expect([...hh.querySelectorAll('.hh-seg button')].map(b => b.getAttribute('aria-label') || b.textContent)).toEqual(['棚卸・発注', '入出庫', '変更'])
+    expect([...hh.querySelectorAll('.hh-seg button')].map(b => b.textContent)).toEqual(['棚卸', '入出庫', '店の変更'])
+    expect([...hh.querySelectorAll('.hh-seg button')].map(b => b.getAttribute('aria-label') || b.textContent)).toEqual(['棚卸・発注', '入出庫', '店の変更'])
     expect(hh.querySelector('.hcp')).toBeNull()                        // カレンダーはやめた
     expect(events).toContainEqual(['calendarShown'])                  // 開いたら記録を取り込み直す
     await click(btn(hh.querySelector('.hh-seg'), '入出庫'))
@@ -483,7 +483,7 @@ describe('トップ（ホーム）とやること（User決定 2026-10-07）', (
   })
   it('履歴は横に払っても種類が変わる（面が横につながる・D-066）', async () => {
     await mountPage()
-    await click(shortcut('履歴'))
+    await click(shortcut('在庫の履歴'))
     const hh = host.querySelector('.hh')
     const track = hh.querySelector('.hh-body')
     expect([...track.querySelectorAll('.hh-pane')].map(p => p.dataset.k)).toEqual(['stock', 'moves', 'changes'])
@@ -492,7 +492,7 @@ describe('トップ（ホーム）とやること（User決定 2026-10-07）', (
     track.dispatchEvent(new Event('scroll'))
     await new Promise(r => setTimeout(r, 120))
     await nextTick()
-    expect(hh.querySelector('.hh-seg button.on').textContent).toBe('変更')
+    expect(hh.querySelector('.hh-seg button.on').textContent).toBe('店の変更')
     expect(hh.querySelector('.hh-pane[data-k="changes"]').hasAttribute('inert')).toBe(false)
     expect(hh.querySelector('.hh-pane[data-k="stock"]').hasAttribute('inert')).toBe(true)
   })
@@ -546,7 +546,8 @@ describe('トップ（ホーム）とやること（User決定 2026-10-07）', (
     // メニュー: 業務・在庫（以前の下のタブ）を先頭に。レポート・設定もここから（User決定 2026-11-27・11-28）
     const sc = [...host.querySelectorAll('.ht-sc')]
     // 管理者（ここではオーナー）には「スタッフ」も（管理から移した・2026-10-14）
-    expect(sc.map(b => b.querySelector('b').textContent)).toEqual(['品目・在庫', '棚卸', '発注', 'AI とつなぐ', '品目整理', 'スタッフ', '帳票', '取り込み', 'レポート', '業務管理', 'チェック表', '履歴', '設定', 'LINE bot', 'HACCP'])   // 履歴（2026-11-29）。AI とつなぐは発注の次（ログインした人だけ・User 2026-12-15）。LINE bot・HACCP は仮（グレー・押せない・2026-11-30）
+    expect(sc.map(b => b.querySelector('b').textContent)).toEqual(['AI とつなぐ', '品目・在庫', '棚卸', '発注', '品目整理', '帳票', '取り込み', '業務管理', 'チェック表', 'スタッフ', 'レポート', '在庫の履歴', '設定', 'LINE bot', 'HACCP'])
+    expect([...host.querySelectorAll('.ht-menu h2')].map(h => h.textContent)).toEqual(['在庫', '業務', '記録・設定', '準備中'])   // 見出しで分ける（User 2026-12-24）。AI とつなぐは先頭に1枚（ログインした人だけ・User 2026-12-15）。LINE bot・HACCP は仮（グレー・押せない・2026-11-30）
     expect(sc.slice(-2).every(b => b.disabled && b.classList.contains('soon'))).toBe(true)
     // 見出しは出さない。2画面は上のタブ（ホーム｜メニュー）と横に払うで切り替える（D-066）
     expect(host.querySelector('.ht-sec')).toBeNull()
