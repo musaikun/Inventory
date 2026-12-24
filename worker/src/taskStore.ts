@@ -67,6 +67,7 @@ type TaskGetRow = Pick<TaskRow, 'rework_by' | 'rework_reason' | 'reopen_count' |
 
 // GET /store/:code/tasks?sinceDays=N … N日前以降の日付のやること（消したものも含む）と、まだ終わっていない古いもの。
 // 「いつか」（日付なし＝task_date ''）は、終わっていないものと N日以内に終えた・消したもの（2026-10-13）
+// 端末の同期（sinceDays なし）には、日付が古くても、この間に消した・終えたものを返す。返さないと、長く進行中だったものがほかの端末に残る（2026-12-24）
 // アプリが自動で作るやること（id 'auto_…'）を人が消した行は、いつまでも返す（消したら二度と作らない目印・2026-11-29）
 export async function handleTasksGet(db: D1Database, code: string, sinceDays: unknown, { admin = true, viewer = '' }: { admin?: boolean, viewer?: string } = {}) {
   const since = _sinceDate(sinceDays, 120)
@@ -79,11 +80,12 @@ export async function handleTasksGet(db: D1Database, code: string, sinceDays: un
     FROM tasks WHERE shop_code = ? AND (task_date >= ? OR (done_at IS NULL AND deleted_at IS NULL)
       OR (?=1 AND ((done_at IS NOT NULL AND updated_at >= ? AND (reopen_count > 0 OR done_by_id=?))
         OR (rework_by IS NOT NULL AND (done_by_id=? OR rework_by=? OR ?=1))))
+      OR (?=1 AND (deleted_at >= ? OR done_at >= ?))
       OR (task_date = '' AND updated_at >= ?)
       OR (deleted_at IS NOT NULL AND id LIKE 'auto!_%' ESCAPE '!'))
       AND (visibility IS NULL OR ? = 1)
     ORDER BY task_date DESC LIMIT 2000
-  `).bind(viewer, code, since, viewer && sinceDays == null ? 1 : 0, since, viewer, viewer, viewer, admin ? 1 : 0, since, admin ? 1 : 0).all<TaskGetRow>()).results ?? []   // 管理者だけのやることは管理者にだけ（2026-10-15）
+  `).bind(viewer, code, since, viewer && sinceDays == null ? 1 : 0, since, viewer, viewer, viewer, admin ? 1 : 0, sinceDays == null ? 1 : 0, since, since, since, admin ? 1 : 0).all<TaskGetRow>()).results ?? []   // 管理者だけのやることは管理者にだけ（2026-10-15）
   return rows.map(r => ({
     id: r.id, date: r.task_date, text: r.body,
     createdBy: r.created_by ?? '', createdById: r.created_by_id ?? '', createdAt: r.created_at,

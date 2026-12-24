@@ -86,3 +86,14 @@ test('設定の差分も、権限の規則は同じ（並べ方の権限が無�
   expect(r.status).toBe(403)
   expect((await api('GET', `/store/${code}/config`, { token })).body.tagsA ?? {}).toEqual({})
 })
+
+test('半年前に始めた業務を1台で消す・終えると、ほかの端末の一覧にも届く', async () => {
+  const { code, token } = await newStore()
+  const date = new Date(Date.now() - 200 * 86400_000).toISOString().slice(0, 10), at = new Date().toISOString()
+  const gone = task({ date, progress: 'doing' }), done = task({ date, progress: 'doing' })
+  for (const body of [gone, done]) expect((await api('POST', `/store/${code}/tasks`, { token, body })).status).toBe(200)
+  await api('POST', `/store/${code}/tasks`, { token, body: { ...gone, deletedAt: at, changed: ['deletedAt'], base: { deletedAt: null } } })
+  await api('POST', `/store/${code}/tasks`, { token, body: { ...done, doneAt: at, changed: ['doneAt'], base: { doneAt: null } } })
+  expect((await read(code, token, gone.id))?.deletedAt).toBeTruthy()
+  expect((await read(code, token, done.id))?.doneAt).toBeTruthy()
+})

@@ -272,7 +272,7 @@ PINのない古い店舗（tokenなし）はオーナーと同じに扱う。
 
 | Method / path | 現行contract | Auth |
 |---|---|---|
-| `GET /store/:code/tasks?sinceDays=` | やること一覧。「管理者だけ」（`visibility='admins'`）は管理者にだけ返す | 同store Bearer |
+| `GET /store/:code/tasks?sinceDays=` | やること一覧。`sinceDays` を省くと（端末の同期）、日付が古くても直近120日に消した・終えたものを含む。「管理者だけ」（`visibility='admins'`）は管理者にだけ返す | 同store Bearer |
 | `POST /store/:code/tasks`（引き受け） | `claimTaskId`・`expectedAt`・`assignmentAction`（claim/release）。認証した本人の操作だけ。共有・未完了・誰でもを個人指定にし、本人の引き受けだけ解除可。競合は409、履歴と同時保存。GET の claimed で判定 | 同store Bearer |
 | `POST /store/:code/tasks`（管理者の再割り振り） | `claimTaskId`・`expectedAt`・`assignmentAction`。force は管理者のみ、targetId は同店の別の有効な人。ack は本人のみ、noticeAt に GET の reassignment を指定。権限不足403・競合409。targetId が none なら担当を未定に戻し管理者の要確認へ残す（0066）。担当が未定の業務にも使える | 同store Bearer |
 | `POST /store/:code/tasks`（再対応） | `claimTaskId`・`expectedAt`・`assignmentAction`。requestRework は他の人が完了した共有業務に理由 reason（必須・200字まで）を添える。withdrawRework は依頼者だけ、reopen は完了者だけ。GET は rework（mine/other/received/sent/pending または null）、当事者と管理者への reworkReason、reopenCount を返す。0066 で due（ISO・未来・任意。無ければ24時間）を追加し、GET は reworkDue・reworkLimit・reworkAnswer・reworkEscalated・reopenReason も返す。declineRework（完了者・reason 必須）、escalateRework（依頼者）、adminReopen（管理者・reason 必須）、settleRework（管理者・完了のまま終える）。期限を過ぎた依頼は cron が管理者へ1回知らせる | 同store Bearer |
