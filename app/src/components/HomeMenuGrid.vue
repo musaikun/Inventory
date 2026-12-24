@@ -16,9 +16,9 @@ const sections = computed(() => menuSections(props.tiles))
   <div class="ht-menu">
     <section v-for="g in sections" :key="g.key" :aria-label="g.label || undefined">
       <h2 v-if="g.label">{{ g.label }}</h2>
-      <div :class="['ht-grid', { one: !g.label }]">
+      <div class="ht-grid">
         <button
-          v-for="s in g.tiles" :key="s.key" type="button" :class="['ht-sc', { hot: s.hot, ord: s.ord, run: s.run, live: s.live, soon: s.soon }]"
+          v-for="s in g.tiles" :key="s.key" type="button" :class="['ht-sc', { two: (s.badges?.length ?? 0) > 1, hot: s.hot, ord: s.ord, run: s.run, live: s.live, soon: s.soon }]"
           :aria-label="s.run ? `${s.label}（${s.badge?.text}）を続ける` : s.lock ? `${s.label}（棚卸の最中は在庫を直せません）` : undefined"
           :disabled="s.soon || (s.key === 'stock' && startingKind === 'stock') || (s.key === 'order' && startingKind === 'order')"
           @click="emit('pick', s.key)"
@@ -43,8 +43,10 @@ const sections = computed(() => menuSections(props.tiles))
 .ht-menu { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior-y: contain; -webkit-overflow-scrolling: touch; display: grid; gap: 14px; align-content: start; padding: 4px 14px 24px; }
 @media (min-width: 1024px) { .ht-menu { overflow: visible; } }
 .ht-menu h2 { margin: 0 4px 6px; font-size: 13px; line-height: 1.4; font-weight: 800; color: #3f5a62; }
-.ht-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
-.ht-sc { position: relative; border: none; font: inherit; color: var(--text); background: var(--surface); border-radius: 18px; padding: 12px 4px 6px; min-height: 100px; display: flex; flex-direction: column; align-items: center; text-align: center; box-shadow: 0 1px 4px rgba(0,0,0,.05); cursor: pointer; min-width: 0; }
+/* どれも同じ大きさの正方形（User 2026-12-24）。印が付いても大きさは変えない。狭い画面だけ3つ並ぶ大きさに縮める */
+.ht-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 112px)); justify-content: space-between; gap: 10px; }
+@media (min-width: 440px) { .ht-grid { grid-template-columns: repeat(auto-fill, 112px); justify-content: start; } }
+.ht-sc { position: relative; border: none; font: inherit; color: var(--text); background: var(--surface); border-radius: 18px; padding: 4px; aspect-ratio: 1; min-height: 0; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; box-shadow: 0 1px 4px rgba(0,0,0,.05); cursor: pointer; min-width: 0; }
 .ht-sc:disabled { opacity: .6; }
 /* 仮のメニュー（まだ押せない） */
 .ht-sc.soon { opacity: 1; background: #eef2f3; box-shadow: none; cursor: default; }
@@ -68,16 +70,13 @@ const sections = computed(() => menuSections(props.tiles))
 @keyframes ht-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .ht-halo, .ht-spin { animation: none; } }
 .ht-sc b { font-size: 12.5px; display: block; }
+/* 印が2つのときは、正方形に収まるようアイコンを小さく */
+.ht-sc.two .ht-ic { width: 32px; height: 32px; margin-bottom: 2px; }
 /* 狭い画面（320px）で「品目リスト整理」が「整／理」と折れないよう、小さくして1行に（2026-11-09 触診） */
 @media (max-width: 359px) { .ht-sc b { font-size: 11px; letter-spacing: -.02em; white-space: nowrap; } }
 .ht-bd { margin-top: 3px; max-width: 100%; font-size: 11px; line-height: 1.4; font-weight: 800; border-radius: 999px; padding: 0 6px; white-space: nowrap; }
 .ht-bd.num { position: absolute; z-index: 2; top: 6px; right: 6px; margin: 0; }
-/* 見出しの無い1枚（AI とつなぐ）は横長に */
-.ht-grid.one { grid-template-columns: 1fr; }
-.one .ht-sc { flex-direction: row; gap: 12px; min-height: 0; padding: 8px 14px 8px 10px; }
-.one .ht-ic { margin: 0; }
-.one .ht-sc b { font-size: 14px; }
-.one .ht-bd { margin: 0 0 0 auto; }
+.ht-bds .ht-bd { margin-top: 1px; }
 .ht-bds { max-width: 100%; display: grid; justify-items: center; }
 .ht-bd.red { background: #fee2e2; color: #b91c1c; }
 .ht-bd.cy { background: #cffafe; color: var(--primary-deep); }

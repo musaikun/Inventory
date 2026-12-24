@@ -82,6 +82,20 @@ beforeEach(() => {
 afterEach(() => { app?.unmount(); host?.remove(); app = null; host = null; vi.restoreAllMocks() })
 
 describe('ホームの骨組み', () => {
+  it('今日✓を付けたあとで消したルーティンは、ホームに残さない（User 2026-12-24）', async () => {
+    const C = await import('../composables/useChecklists.js')
+    const { localDateKey } = await import('../utils/localDate.js')
+    const { shopCode } = await import('../composables/useStore.js')
+    shopCode.value = 'T1'
+    const cl = await C.saveChecklist({ name: '床の掃除', items: [], repeat: 'daily', repeatDays: null, dueTimes: [] })
+    await C.markChecklistItem(cl, localDateKey(), '', '_', 'done')
+    await mountPage()
+    expect(host.querySelector('.ht-box.rt').textContent).toContain('床の掃除')
+    await C.removeChecklist(cl.id)
+    await tick()
+    expect(host.querySelector('.ht-box.rt')?.textContent ?? '').not.toContain('床の掃除')
+    shopCode.value = ''
+  })
   it('ルーティンの欄は今日の回だけ。その場で開いて✓を付け、済んでも残す。1回だけの表は今日のタスクに（User 2026-12-24）', async () => {
     const { localDateKey } = await import('../utils/localDate.js')
     const today = localDateKey()

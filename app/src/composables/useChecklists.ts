@@ -101,7 +101,8 @@ const _now = (): string => serverIso()
 export const checklists = computed(() => _data.lists.filter(x => !x.deletedAt))
 export const closedDays = computed(() => _data.closed)
 export const checklistRuns = computed(() => _data.runs)
-export function checklistsForDay(date: string) { return checklistsOn(_data.lists, _data.runs, date) }
+/** その日に出す表。消した表は、✓の記録が残っていても出さない（直すことも✓もできない行がホームに残っていた・User 2026-12-24） */
+export function checklistsForDay(date: string) { return checklistsOn(checklists.value, _data.runs, date) }
 export function runOf(cl: unknown, date: string, slot = '') { return dayRun(cl, _data.runs, date, slot) }
 export function dayOf(cl: unknown, date: string) { return dayChecklist(cl, _data.runs, date) }
 
