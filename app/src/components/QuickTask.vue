@@ -66,7 +66,7 @@ async function submit(){
     else message.value='登録できませんでした。通信と登録内容を確認してください。'
   }finally{sending.value=false}
 }
-defineExpose({submit,sending,dirty:computed(()=>mode.value!==initial||ids.value.length>0||(mode.value==='person'&&who.value!==initialWho))})
+defineExpose({submit,sending,target,dirty:computed(()=>mode.value!==initial||ids.value.length>0||(mode.value==='person'&&who.value!==initialWho))})
 </script>
 <template>
   <header><strong>業務を追加&#x3000;{{ kind }}</strong>

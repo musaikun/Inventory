@@ -1,6 +1,7 @@
 <script setup lang="ts">
 /** 定期の終了（今回を最後に・今回から・日を指定）と、スキップを許すか（UX-001・モックの end・allowSkip）。過去の記録は残る */
 import { computed, ref } from 'vue'
+import { routinePlan } from '../composables/taskFeatures.js'
 import { setRoutineOption, type Checklist } from '../composables/useChecklists.js'
 import { askConfirm } from '../composables/askConfirm.js'
 import { localDateKey } from '../utils/localDate.js'
@@ -12,7 +13,7 @@ const day = (n: number) => { const d = new Date(`${today}T00:00:00`); d.setDate(
 const md = (k: string) => `${Number(k.slice(5, 7))}/${Number(k.slice(8, 10))}`
 const end = computed(() => (typeof props.cl.endDate === 'string' ? props.cl.endDate : ''))
 const last = ref(today), busy = ref(false), err = ref('')
-async function save(fields: { endDate?: string, allowSkip?: boolean }, title = '', body = '') {
+async function save(fields: { endDate?: string, allowSkip?: boolean, onClosed?: boolean }, title = '', body = '') {
   if (busy.value || (title && !await askConfirm({ title, body, ok: '終了する' }))) return
   busy.value = true; err.value = ''
   try { await setRoutineOption(props.cl.id, fields) } catch (e) { err.value = errorText(e, '保存できませんでした') } finally { busy.value = false }
@@ -26,6 +27,7 @@ function until() {
 <template>
   <div class="re">
     <label class="re-ck"><input type="checkbox" :checked="cl.allowSkip !== false" :disabled="busy" @change="save({ allowSkip: cl.allowSkip === false })" />担当者のスキップを許可</label>
+    <label v-if="routinePlan" class="re-ck"><input type="checkbox" :checked="cl.onClosed === true" :disabled="busy" @change="save({ onClosed: cl.onClosed !== true })" />店の休業日にも出す</label>
     <template v-if="end">
       <p>{{ md(end) }}{{ end < today ? 'で終了しました' : 'の分まで出します' }}</p>
       <button type="button" :disabled="busy" @click="save({ endDate: '' })">終了を取り消す</button>

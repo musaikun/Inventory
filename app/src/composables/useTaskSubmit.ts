@@ -2,7 +2,7 @@
 import { ref, computed, type ComputedRef } from 'vue'
 import { askConfirm } from './askConfirm.js'
 import { addTask, editTask, setTaskNote, setTaskAssign, updateProgress, removeTask, canEditTask, taskArrived, type Task } from './useTasks.js'
-import { saveChecklist, saveChecklistOnce, setChecklistPaused, removeChecklist, CL_NAME_MAX } from './useChecklists.js'
+import { saveChecklist, saveChecklistOnce, saveChecklistFrom, setChecklistPaused, removeChecklist, CL_NAME_MAX } from './useChecklists.js'
 import { taskOptions, routineOptions } from './taskFeatures.js'
 import { uploadTaskFiles } from './taskUploads.js'
 import { isAdmin } from './useAuth.js'
@@ -97,6 +97,12 @@ export function useTaskSubmit(o: Options) {
         if (o.editOf && f.onlyDate.value) {
           if (rule0 !== `${f.repeat.value}|${o.repeatDays.value}|${f.day.value}|${f.carryOver.value}`) throw new Error('1日だけの変更では、日付・繰り返し・持ち越しは変えられません')
           await saveChecklistOnce(o.editOf.id, f.onlyDate.value, { name: text.slice(0, CL_NAME_MAX), items: f.items.value, dueTimes: f.times.value, ...assignChecklist() })
+          o.added({ kind: k, name: text, edited: true }); o.close()
+          return
+        }
+        if (o.editOf && f.fromDate.value) {
+          await saveChecklistFrom(o.editOf.id, f.fromDate.value, { name: text.slice(0, CL_NAME_MAX), items: f.items.value, repeat: f.repeat.value, repeatDays: o.repeatDays.value,
+            dueTimes: f.times.value, carryOver: f.carryOver.value, ...assignChecklist() })
           o.added({ kind: k, name: text, edited: true }); o.close()
           return
         }

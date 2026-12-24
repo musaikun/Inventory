@@ -1,4 +1,5 @@
 import {onBreak} from '../../../shared/routineBreaks.js'
+import {closedOn} from '../../../shared/closedDays.js'
 import {monthLabel,monthlyOn} from '../../../shared/monthRules.js'
 /**
  * ルーティン（毎日・毎週・毎月の決まった仕事）の「どの日に出すか」と「その日の進み具合」
@@ -19,7 +20,7 @@ export interface ChecklistItem { id: string, text?: string }
 /** ルーティンの表（useChecklists が端末とサーバーから読んだもの。使う項目だけ。ほかの項目はそのまま持つ） */
 // type にしておく（interface だと Record<string, unknown> を受ける関数・画面へ渡せない）
 export type Checklist = {
-  id: string, name?: string, items?: unknown, deletedAt?: unknown, paused?: unknown, breaks?: unknown, carryFrom?: unknown,
+  id: string, name?: string, items?: unknown, deletedAt?: unknown, paused?: unknown, breaks?: unknown, closed?: unknown, onClosed?: unknown, carryFrom?: unknown,
   startDate?: string | null, endDate?: unknown, repeat?: string | null, repeatDays?: string | number | null, dueTimes?: unknown,
 }
 /** 1項目の印（done ✓ / skip 今日はなし） */
@@ -52,6 +53,8 @@ export const endedBefore = (cl: unknown, date: string): boolean => isRecord(cl) 
 /** 予定の上でその日に出すか（記録の有無は見ない） */
 export function scheduledOn(cl: unknown, date: string): boolean {
   if (!isChecklist(cl) || cl.deletedAt || cl.paused || onBreak(cl.breaks,date) || !cl.startDate || date < cl.startDate || endedBefore(cl, date)) return false
+  // 店の休業日（読み込みのとき useChecklists が付ける）。1回だけの表と「休業日にも出す」定期は休まない
+  if (repeatKind(cl) !== 'none' && cl.onClosed !== true && closedOn(cl.closed, date)) return false
   if (cl.repeat === 'daily') return true
   if (cl.repeat === 'weekly') {
     const days = String(cl.repeatDays ?? '').split(',').filter(Boolean).map(Number)

@@ -20,7 +20,7 @@ import RoutineScope from './RoutineScope.vue'
 import TaskTimePicker from './TaskTimePicker.vue'
 import { taskOptions, routineOptions } from '../composables/taskFeatures.js'
 import { timeWords } from '../../../shared/taskTime.js'
-import { computed, ref, onUnmounted } from 'vue'
+import { computed, ref, watch, onUnmounted } from 'vue'
 import { canEditTask, canRemoveTask, TASK_TEXT_MAX, TASK_NOTE_MAX } from '../composables/useTasks.js'
 import { newItemId, canEditChecklist, CL_ITEM_MAX, CL_ITEMS_MAX, CL_TIMES_MAX } from '../composables/useChecklists.js'
 import { checklistTemplates } from '../composables/useTemplates.js'
@@ -32,6 +32,7 @@ import { createTaskForm, setItems, formKey, draftOf, type TextItem, type FormIte
 import { asTemplate, asChecklistRef, asChecklist, asTask, asDraft } from '../composables/taskFormInput'
 import { useTaskCalendar } from '../composables/useTaskCalendar'
 import { useTaskRepeat, WEEK } from '../composables/useTaskRepeat'
+import { saveDraft, clearDraft } from '../composables/workDraft'
 import { useTaskSubmit } from '../composables/useTaskSubmit'
 
 const props = withDefaults(defineProps<{
@@ -70,7 +71,7 @@ const { f, snap: _snap } = createTaskForm({
   template: asTemplate(props.template), checklist: asChecklistRef(props.checklist), draft: asDraft(props.draft),
   editOf: editOfIn, editEvent: editEventIn, editTaskOf: editTaskIn,
 }, people, hasStaff, isMeId, today)
-const { isEventMode, name, note, day, time, endTime, times, deadline, tbd, isProg, repeat, weekdays, monthDays, who, items, itemsName, adminsOnly, open, timeMode, notifyDone, files, carryOver, onlyDate } = f
+const { isEventMode, name, note, day, time, endTime, times, deadline, tbd, isProg, repeat, weekdays, monthDays, who, items, itemsName, adminsOnly, open, timeMode, notifyDone, files, carryOver, onlyDate, fromDate } = f
 
 // ── 閉じる前の確認（入力中なら。外を触っただけで消えないように・User 2026-11-08）──
 /** チェック表の編集へ（打った中身を親に預ける） */
@@ -80,10 +81,11 @@ const quickRef=ref<InstanceType<typeof QuickTask>|null>(null)
 async function tryClose() {
   if(busy.value||quickRef.value?.sending) return
   if(saved.value){
-    if(await askConfirm({title:'添付を送らずに閉じますか？',body:'業務は登録されています。添付は業務の詳細から追加できます。',ok:'閉じる',cancel:'続ける'})) emit('close')
+    if(await askConfirm({title:'添付を送らずに閉じますか？',body:'業務は登録されています。添付は業務の詳細から追加できます。',ok:'閉じる',cancel:'続ける'})) { forget(); emit('close') }
     return
   }
   if ((formKey(f) !== _snap || quickRef.value?.dirty) && !await askConfirm({ title: '入力中の業務を捨てて閉じますか？', ok: '捨てて閉じる', cancel: '続ける', danger: true })) return
+  forget()
   emit('close')
 }
 
@@ -187,8 +189,19 @@ function pickList(t: { name: string; data?: { items?: TextItem[] } } | null) { i
 const { err, busy, saved, canSubmit, submit, removeEvent, togglePause, removeEdit } = useTaskSubmit({
   f, today, kind, whoName, hasStaff, repeatOk, repeatDays,
   editOf: editOfIn, editEvent: editEventIn, editTaskOf: editTaskIn, evEditable, planId: props.planId,
-  added: a => emit('added', a), close: () => emit('close'),
+  added: a => { forget(); emit('added', a) }, close: () => emit('close'),
 })
+
+// 新しく足すときは、打つたびに端末へ置く（落ちても続きから）。自分のみ・全員完了は置かない（戻したときに共有の業務になってしまうため）。
+// 白紙で開いただけでは、前の下書きに触らない
+const autosave = !editing && !editEventIn && !taskEdit && !props.planId
+let wrote = false
+function forget() { if (wrote) clearDraft('auto'); wrote = false }
+if (autosave) watch(() => [formKey(f), who.value, quickRef.value?.target], () => {
+  if (saved.value) return
+  if (name.value.trim() && formKey(f) !== _snap && !quickRef.value?.target) { saveDraft('auto', draftOf(f), isEventMode.value); wrote = true }
+  else forget()
+}, { immediate: true })
 
 function clearSetting(id:string){
   if(id==='time'){time.value=endTime.value='';times.value=[]}
@@ -219,7 +232,7 @@ useLayerWhile(() => open.value, () => { open.value = '' })
       <form class="ta pt-sheet" :class="{quick}" role="dialog" :aria-label="editing ? '定期を直す' : editEvent ? 'イベントを直す' : taskEdit ? 'やることを直す' : '業務を追加'" @submit.prevent="quick ? quickRef?.submit() : submit()">
         <QuickTask v-if="quick" ref="quickRef" :form="f" :today="today" :kind="repeat==='none'?kind.label:'繰り返し'"
           :targets="destinations" :rows="rows" :show-note="showNote" :single="single" :notify-ok="notifyOk" :saved="!!saved" :busy="busy" :can-submit="canSubmit"
-          @date="chooseDate" @cancel="tryClose" @open="toggleRow" @clear="clearSetting" @keep="req=>emit('keep',req)" @submit="submit" @close="emit('close')">
+          @date="chooseDate" @cancel="tryClose" @open="toggleRow" @clear="clearSetting" @keep="req=>emit('keep',req)" @submit="submit" @close="forget(); emit('close')">
           <p v-if="err" class="ta-err" role="alert">{{ err }}</p>
           <template #checklist>
             <details v-if="items.length">
@@ -356,8 +369,8 @@ useLayerWhile(() => open.value, () => { open.value = '' })
         <p v-if="editEvent && !evEditable" class="ta-edit-note">直す・消すのは、作った人とオーナーです</p>
         <button v-if="editEvent && canRemoveTask(editEvent)" type="button" class="ta-edit-b danger" @click="removeEvent">このイベントを消す</button>
         <template v-if="editing">
-          <RoutineScope v-if="routineOptions && editOfIn && editOfIn.repeat !== 'none' && !editOfIn.paused" :id="editOfIn.id" v-model="onlyDate" />
-          <p v-if="!onlyDate" class="ta-edit-note">直した中身は、まだ✓を付けていない日から使います</p>
+          <RoutineScope v-if="routineOptions && editOfIn && editOfIn.repeat !== 'none' && !editOfIn.paused" :id="editOfIn.id" v-model="onlyDate" v-model:from="fromDate" :start="editOfIn.startDate" :end="editOfIn.endDate || ''" />
+          <p v-if="!onlyDate && !fromDate" class="ta-edit-note">直した中身は、まだ✓を付けていない日から使います</p>
           <div v-if="ownRoutine" class="ta-edit-row">
             <button type="button" class="ta-edit-b" :disabled="busy" @click="togglePause">{{ editOfIn?.paused ? 'お休みをやめる' : 'お休みにする' }}</button>
             <button type="button" class="ta-edit-b danger" :disabled="busy" @click="removeEdit">消す</button>

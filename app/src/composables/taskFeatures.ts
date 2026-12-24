@@ -7,3 +7,5 @@ export const taskOptions=ref(false)
 export const routineOptions=ref(false)
 // 定期の終了日・回ごとのスキップ（0067）
 export const routineEnd=ref(false)
+// 先の日からの変更・店の休業日（0068）
+export const routinePlan=ref(false)

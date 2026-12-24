@@ -12,7 +12,7 @@ export interface TemplateLike {
 }
 export interface ChecklistLike {
   id: string; name: string; items?: TextItem[]; repeat?: string; repeatDays?: unknown; startDate?: string
-  dueTimes?: (string | null)[]; carryFrom?: string | null; assign?: string; assigneeId?: string | null; paused?: boolean
+  dueTimes?: (string | null)[]; carryFrom?: string | null; endDate?: string | null; assign?: string; assigneeId?: string | null; paused?: boolean
 }
 export interface TaskLike {
   id: string; text: string; note?: string; date?: string | null; dueTime?: string | null; endTime?: string | null; deadline?: string | null
@@ -37,7 +37,7 @@ export interface TaskForm {
   repeat: Ref<string>; weekdays: Ref<number[]>; monthDays: Ref<string[]>; who: Ref<string>
   items: Ref<FormItem[]>; itemsName: Ref<string>; adminsOnly: Ref<boolean>; open: Ref<string>
   timeMode: Ref<string>; notifyDone: Ref<boolean>; files: Ref<File[]>   // 時刻の意味（'by'・'from'・''＝決めていない）・完了の通知・登録と同時に付ける添付
-  carryOver: Ref<boolean>; onlyDate: Ref<string>   // 定期の未実施を持ち越す・定期を直すとき1日だけにする日（''＝これから全部）
+  carryOver: Ref<boolean>; onlyDate: Ref<string>; fromDate: Ref<string>   // 定期の未実施を持ち越す・定期を直すとき1日だけにする日・変え始める日（どちらも''＝これから全部）
 }
 
 const daysOf = (v: unknown): string[] => String(v ?? '').split(',').filter(Boolean)
@@ -57,9 +57,9 @@ export function createTaskForm(props: FormProps, people: ComputedRef<Person[]>, 
   const items = ref<FormItem[]>([]), itemsName = ref('')   // 付けたチェック表の項目と名前
   const adminsOnly = ref(false)
   const timeMode = ref(props.quick ? 'by' : ''), notifyDone = ref(false), files = shallowRef<File[]>([])
-  const carryOver = ref(!!props.editOf?.carryFrom), onlyDate = ref('')
+  const carryOver = ref(!!props.editOf?.carryFrom), onlyDate = ref(''), fromDate = ref('')
   const open = ref('')                         // 開いている行
-  const f: TaskForm = { isEventMode, name, note, day, time, endTime, times, deadline, tbd, isProg, repeat, weekdays, monthDays, who, items, itemsName, adminsOnly, open, timeMode, notifyDone, files, carryOver, onlyDate }
+  const f: TaskForm = { isEventMode, name, note, day, time, endTime, times, deadline, tbd, isProg, repeat, weekdays, monthDays, who, items, itemsName, adminsOnly, open, timeMode, notifyDone, files, carryOver, onlyDate, fromDate }
 
   const known = (v: string) => people.value.some(p => `p:${p.id}` === v)
   function defaultWho(): string {
@@ -156,7 +156,7 @@ export function setItems(f: TaskForm, src: TextItem[] | null | undefined, label:
 export function formKey(f: TaskForm): string {
   return JSON.stringify([f.isEventMode.value, f.name.value.trim(), f.note.value.trim(), f.day.value, f.time.value, f.endTime.value, f.times.value, f.deadline.value, f.tbd.value,
     f.repeat.value, f.weekdays.value, f.monthDays.value, f.items.value.map(x => x.text), f.adminsOnly.value,
-    f.time.value && f.timeMode.value, f.notifyDone.value, f.files.value.length, f.carryOver.value, f.onlyDate.value])
+    f.time.value && f.timeMode.value, f.notifyDone.value, f.files.value.length, f.carryOver.value, f.onlyDate.value, f.fromDate.value])
 }
 
 /** チェック表の編集へ行く前に、親に預ける中身 */

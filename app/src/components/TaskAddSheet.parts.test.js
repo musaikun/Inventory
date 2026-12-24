@@ -247,6 +247,20 @@ describe('同じやることがもうあるとき', () => {
     expect((await tasks()).some(t=>t.text==='引き継ぎの下書き')).toBe(false)
   })
 
+  it('打っている途中は端末に置き、登録か取り消しで消える。白紙で開いても前の下書きは残る',async()=>{
+    const { shopCode } = await import('../composables/storeShopCode.js')
+    const { readDraft } = await import('../composables/workDraft.js')
+    shopCode.value='SHOPAA'
+    await mount()
+    await type(nameIn(),'途中')
+    expect(readDraft('auto')?.draft.name).toBe('途中')
+    app.unmount(); host.remove()
+    await mount()
+    expect(readDraft('auto')?.draft.name).toBe('途中')
+    await type(nameIn(),'別の業務'); await click(go())
+    expect(readDraft('auto')).toBeNull()
+  })
+
   it('同日同名でも確認を挟まず追加する', async () => {
     await mount()
     await type(nameIn(), '冷蔵庫の温度'); await click(go())

@@ -76,6 +76,8 @@ MCP の入口の全体（鍵・許可・セキュリティ）は [mcp-server.md]
 | 定期・チェック表を直す（名前・繰り返し・時刻・項目を足す／名前を直す・始める日） | `saveChecklist`（`baseUpdatedAt` 付き） | 同上。繰り返しを変えたら `startDate` を今日に（先の日を渡せばその日） | `update_checklist`（`id`・`name`・`repeat`・`weekdays`・`monthDays`・`times`・`addItems`・`renameItems`・`startDate`・`assignee`） | tasks.edit |
 | 未実施を持ち越す | `saveChecklist`（`carryOver`）← TaskAddSheet | `carryOver`（返事は `carryFrom`） | `add_routine`・`update_checklist`（`carryOver`） | tasks.add／tasks.edit |
 | 定期を1日だけ直す | `saveChecklistOnce` ← RoutineScope・TaskAddSheet | `POST /store/:code/checklists`（`onlyDate`・`onceId`） | なし（`update_checklist` はこれから全部を直す） | — |
+| 定期を先の日から変える | `saveChecklistFrom` ← RoutineScope・TaskAddSheet | `POST /store/:code/checklists`（`fromDate`・`nextId`） | なし（`update_checklist` はこれから全部を直す） | — |
+| 店の休業日を変える（管理者） | `saveClosedDays` ← StoreClosed | `POST /store/:code/checklists/closed` | なし | — |
 | お休みにする・再開する | `setChecklistPaused` ← TaskAddSheet（`useTaskSubmit.ts`） | `paused` | `update_checklist`（`paused`。その日1回のものは不可） | tasks.edit |
 | 一覧を見る | `useChecklists` の読み込み | `GET /store/:code/checklists` | `list_checklists`（`includePast`） | read |
 

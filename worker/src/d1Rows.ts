@@ -257,7 +257,7 @@ export interface ChecklistRow {
   assignee_id: string | null
   assignee_name: string | null
   breaks_json?: string|null
-  carry_from?: string | null, end_date?: string | null, allow_skip?: number   // 0064・0067
+  carry_from?: string | null, end_date?: string | null, allow_skip?: number, on_closed?: number   // 0064・0067・0068
   paused: number
   created_by: string
   created_by_id: string

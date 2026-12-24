@@ -9,6 +9,8 @@ import { notifyAssignment } from './pushHandler.js'
 // index.js の STORE_ROUTES から移した。並びは今のまま（index.js が記録の経路の後に並べる）
 import { handleTasksGet, handleTaskUpsert, handleTaskMark, handleTaskNoteAdd, handleTaskNotesGet } from './storeHandler.js'
 import { changeClaim } from './taskClaim.js'
+import { handleChecklistFrom } from './checklistFrom.js'
+import { saveClosed } from './storeClosed.js'
 import { authContext, ctxCan } from './staffHandler.js'
 import { loadTaskForWrite, notifyTaskSaved, notifyTaskDone } from './taskSave.js'
 import { taskWriteCheck } from './taskWrite.js'
@@ -190,8 +192,18 @@ export const STORE_TASK_ROUTES: Route<StoreCtx>[] = [
       return jsonResponse({ code: 'checklist_forbidden', error: 'チェック表・ルーティンを作る権限がありません' }, 403, origin, allowedOrigin)
     }
     const admin = !!who.admin || !who.ctx, editOthers = !who.ctx || ctxCan(who.ctx, 'task.editOthers')
+    if (getField(body, 'fromDate') !== undefined) return resultResponse(await handleChecklistFrom(env.DB, code, body, who, { admin: admin || editOthers }), origin, allowedOrigin)
     if (getField(body, 'onlyDate') !== undefined) return resultResponse(await handleChecklistOnce(env.DB, code, body, who, { admin: admin || editOthers }), origin, allowedOrigin)
     return resultResponse(await handleChecklistUpsert(env.DB, code, objectOrThrow(body, 'id'), who, { admin, editOthers }), origin, allowedOrigin)
+  }),
+  // 店の休業日（migration 0068）。変えるのは管理者。読むのは GET /checklists と一緒
+  storeRoute('POST', '/checklists/closed', async ({ request, env, origin, allowedOrigin, code }) => {
+    const deny = await _requireAuth(env.DB, request, code, origin, allowedOrigin)
+    if (deny) return deny
+    const body: unknown = await request.json().catch(() => ({}))
+    const who = await _actor(env.DB, request, code, body)
+    if (who.ctx && !who.admin) return jsonResponse({ code: 'checklist_forbidden', error: '休業日を変えられるのは管理者だけです' }, 403, origin, allowedOrigin)
+    return resultResponse(await saveClosed(env.DB, code, body, who), origin, allowedOrigin)
   }),
   // やることのお気に入り（ひな形・migration 0035・2026-11-05）。読むのは店の誰でも、足すのは「やることを作る」を持つ人、直す・外すのは作った人と管理者
   storeRoute('GET', '/templates', async ({ request, env, origin, allowedOrigin, code }) => {

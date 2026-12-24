@@ -1,4 +1,4 @@
-import {extendedTasks,taskOptions,routineOptions,routineEnd} from './taskFeatures.js'
+import {extendedTasks,taskOptions,routineOptions,routineEnd,routinePlan} from './taskFeatures.js'
 // ルーティン（毎日・毎週・毎月の決まった仕事。中の項目は任意＋1日に何回も・User決定 2026-10-19 / 2026-10-22・モック docs/mocks/journal-routine.html）。
 // 以前の名前は「毎日のチェック」（コードの名前は checklist のまま）。
 //
@@ -13,9 +13,10 @@ import { STORAGE_KEYS } from '../utils/storageKeys.js'
 import { localDateKey } from '../utils/localDate.js'
 import { deviceName, actorId, isMeId } from './useDeviceId.js'
 import { isAdmin, can } from './useAuth.js'
-import { loadChecklistsFromD1, saveChecklistToD1, markChecklistInD1 } from './useStore.js'
+import { loadChecklistsFromD1, saveChecklistToD1, saveClosedToD1, markChecklistInD1 } from './useStore.js'
 import { runKey, checklistsOn, dayRun, dayChecklist, carriedSlots, nextFreeDays, WHOLE } from '../services/checklistSchedule.js'
 import { isRecord } from './configShape.js'
+import { validClosed, type ClosedDays } from '../../../shared/closedDays.js'
 
 /** 定期・チェック表の1件。サーバーの形をそのまま持ち、知らない列も送り返す（中の値は読むところで確かめる） */
 export interface Checklist { id: string, [k: string]: unknown }
@@ -39,10 +40,16 @@ class ChecklistConflictError extends Error {
   code = 'checklist_conflict'
 }
 
+/** 店の休業日（0068）。定期の「どの日に出すか」が読めるよう、読んだ表の全部に同じ物を付ける */
+export type Closed = ClosedDays & { updatedAt: string | null }
+const _noClosed = (): Closed => ({ week: [], dates: [], updatedAt: null })
+let _closed: Closed = _noClosed()
+const _toClosed = (v: unknown): Closed => (validClosed(v) ? { week: v.week, dates: v.dates, updatedAt: 'updatedAt' in v && typeof v.updatedAt === 'string' ? v.updatedAt : null } : _noClosed())
+
 // 端末の写し・サーバーの答えは unknown で受ける。id の無い表は落とす
 const _lists = (v: unknown): Checklist[] => {
   const list: unknown[] = Array.isArray(v) ? v : []
-  return list.filter(isRecord).filter(x => x.id).map(x => ({ ...x, id: String(x.id) }))
+  return list.filter(isRecord).filter(x => x.id).map(x => ({ ...x, id: String(x.id), closed: _closed }))
 }
 const _str = (v: unknown): string => (typeof v === 'string' ? v : '')
 
@@ -53,7 +60,8 @@ export const CL_ITEM_MAX = 100
 export const CL_ITEMS_MAX = 50
 export const CL_TIMES_MAX = 8
 
-const _data: { lists: Checklist[], runs: Record<string, ChecklistRun> } = reactive({ lists: [], runs: {} })
+const _data: { lists: Checklist[], runs: Record<string, ChecklistRun>, closed: Closed } = reactive({ lists: [], runs: {}, closed: _noClosed() })
+function _setClosed(v: unknown): void { _closed = _toClosed(v); _data.closed = _closed }
 
 function _runs(v: unknown): Record<string, ChecklistRun> {
   const out: Record<string, ChecklistRun> = {}
@@ -63,12 +71,13 @@ function _runs(v: unknown): Record<string, ChecklistRun> {
 function _load(): void {
   try {
     const v: unknown = JSON.parse(localStorage.getItem(STORAGE_KEYS.checklists) || 'null')
+    _setClosed(isRecord(v) ? v.closed : null)
     _data.lists = isRecord(v) ? _lists(v.lists) : []
     _data.runs = isRecord(v) ? _runs(v.runs) : {}
   } catch (_) { _data.lists = []; _data.runs = {} }
 }
 function _persist(): void {
-  try { localStorage.setItem(STORAGE_KEYS.checklists, JSON.stringify({ lists: _data.lists, runs: _data.runs })) } catch (_) {}
+  try { localStorage.setItem(STORAGE_KEYS.checklists, JSON.stringify({ lists: _data.lists.map(x => ({ ...x, closed: undefined })), runs: _data.runs, closed: _data.closed })) } catch (_) {}
 }
 _load()
 
@@ -77,6 +86,8 @@ export function resetLocalData(): void {
   taskOptions.value=false
   routineOptions.value=false
   routineEnd.value=false
+  routinePlan.value=false
+  _setClosed(null)
   _data.lists = []; _data.runs = {}
   try { localStorage.removeItem(STORAGE_KEYS.checklists) } catch (_) {}
 }
@@ -87,6 +98,7 @@ const _now = (): string => serverIso()
 
 /** 使っている表（消したものは除く） */
 export const checklists = computed(() => _data.lists.filter(x => !x.deletedAt))
+export const closedDays = computed(() => _data.closed)
 export const checklistRuns = computed(() => _data.runs)
 export function checklistsForDay(date: string) { return checklistsOn(_data.lists, _data.runs, date) }
 export function runOf(cl: unknown, date: string, slot = '') { return dayRun(cl, _data.runs, date, slot) }
@@ -99,6 +111,8 @@ export async function pullChecklists(): Promise<boolean> {
   taskOptions.value=r.taskOptions===true
   routineOptions.value=r.routineOptions===true
   routineEnd.value=r.routineEnd===true
+  routinePlan.value=r.routinePlan===true
+  _setClosed(r.closed)
   _data.lists = _lists(r.checklists)
   const runs = { ..._data.runs }
   const got: unknown[] = Array.isArray(r.runs) ? r.runs : []
@@ -174,13 +188,32 @@ export async function saveChecklistOnce(id: string, onlyDate: string, fields: Ch
   const prev = _data.lists.find(x => x.id === id)
   if (!prev || !canReviseChecklist(prev)) throw new Error('この定期を直すのは、作った人と管理者だけです')
   const r = await saveChecklistToD1({ ...fields, id, onlyDate, onceId: _uid('cl_'), baseUpdatedAt: prev.updatedAt ?? null })
+  _take(r, 'once')
+}
+/** サーバーが返した2つの表（元の定期と、新しく作った表）を手元に入れる */
+function _take(r: unknown, made: string): void {
   if (!isRecord(r)) throw new Error('保存できませんでした')
-  for (const cl of _lists([r.checklist, r.once])) {
+  for (const cl of _lists([r.checklist, r[made]])) {
     const i = _data.lists.findIndex(x => x.id === cl.id)
     if (i >= 0) _data.lists.splice(i, 1, cl); else _data.lists.push(cl)
   }
   _persist()
   if (r.conflict) throw new ChecklistConflictError('ほかの人が先に直していました。今の内容にしました。もう一度直してください')
+}
+/** 定期を「この日から」変える。サーバーが元の定期を前の日で終わりにし、その日から新しい定期を始める（両方か、どちらもしないか） */
+export async function saveChecklistFrom(id: string, fromDate: string, fields: ChecklistFields): Promise<void> {
+  const prev = _data.lists.find(x => x.id === id)
+  if (!prev || !canReviseChecklist(prev)) throw new Error('この定期を直すのは、作った人と管理者だけです')
+  _take(await saveChecklistToD1({ ...fields, id, fromDate, nextId: _uid('cl_'), baseUpdatedAt: prev.updatedAt ?? null }), 'next')
+}
+/** 店の休業日を変える（管理者） */
+export async function saveClosedDays(next: ClosedDays): Promise<void> {
+  const r = await saveClosedToD1({ ...next, baseUpdatedAt: _data.closed.updatedAt })
+  if (!isRecord(r) || !validClosed(r.closed)) throw new Error('保存できませんでした')
+  _setClosed(r.closed)
+  _data.lists = _lists(_data.lists)
+  _persist()
+  if (r.conflict) throw new ChecklistConflictError('ほかの人が先に変えていました。今の休業日にしました。もう一度変えてください')
 }
 export async function saveBreaks(cl:Checklist,breaks:[string,string][]){
   const prev=_data.lists.find(x=>x.id===cl.id)
@@ -193,7 +226,7 @@ export function setChecklistPaused(id: string, paused: unknown): Promise<Checkli
   return _send({ ...prev, paused: !!paused, updatedAt: _now() }, prev)
 }
 /** 終了日（'' で取り消し）・担当者のスキップの許可・担当の人だけを変える（UX-001） */
-export function setRoutineOption(id: string, fields: { endDate?: string, allowSkip?: boolean, assign?: string, assigneeId?: string | null, assigneeName?: string | null }): Promise<Checklist> {
+export function setRoutineOption(id: string, fields: { endDate?: string, allowSkip?: boolean, onClosed?: boolean, assign?: string, assigneeId?: string | null, assigneeName?: string | null }): Promise<Checklist> {
   const prev = _data.lists.find(x => x.id === id)
   if (!prev || !canEditChecklist(prev)) return Promise.reject(new Error('この定期を直すのは、作った人と管理者だけです'))
   return _send({ ...prev, ...fields, updatedAt: _now() }, prev)

@@ -123,3 +123,4 @@ apply_if_missing 0064_routine_carry.sql idx_checklists_carry
 apply_if_missing 0065_notices.sql idx_notices_recent
 apply_if_missing 0066_task_flow.sql idx_tasks_rework
 apply_if_missing 0067_routine_end.sql idx_checklists_end
+apply_if_missing 0068_store_closed.sql idx_checklists_closed

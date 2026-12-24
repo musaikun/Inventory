@@ -38,7 +38,7 @@ export function asChecklist(v: unknown): ChecklistLike | null {
   return {
     id: v.id, name: v.name, items: textItems(v.items), repeat: str(v.repeat), repeatDays: v.repeatDays, startDate: str(v.startDate),
     dueTimes: Array.isArray(v.dueTimes) ? v.dueTimes.map(strOrNull).map(x => x ?? null) : undefined,
-    assign: str(v.assign), assigneeId: strOrNull(v.assigneeId), paused: v.paused === true, carryFrom: strOrNull(v.carryFrom),
+    assign: str(v.assign), assigneeId: strOrNull(v.assigneeId), paused: v.paused === true, carryFrom: strOrNull(v.carryFrom), endDate: strOrNull(v.endDate),
   }
 }
 

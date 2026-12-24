@@ -1,35 +1,44 @@
 <script setup lang="ts">
 /**
  * ルーティンの実施の表（業務管理 → 履歴 →「ルーティンの実施」。以前は記録の画面の一覧とホームのヒートマップ・User 2026-12-24）。
- * 1行＝1つのルーティン、4週間をマスで。緑＝やった・赤＝抜け・黄＝途中で終わり・薄い＝予定なし。右にやった率（85%未満は赤）。押すと月のカレンダー
+ * 1行＝1つのルーティン、選んだ期間をマスで（90日は率だけ）。緑＝やった・赤＝抜け・黄＝途中で終わり・薄い＝予定なし。右にやった率（85%未満は赤）。押すと月のカレンダー
  */
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { checklists, checklistRuns, type Checklist } from '../composables/useChecklists.js'
-import { dayStatus, statusStats, lastDays, whenLabel } from '../services/checklistSchedule.js'
+import { staffNames } from '../composables/useAuth.js'
+import { dayStatus, statusStats, whenLabel } from '../services/checklistSchedule.js'
+import { PERIODS, byPerson, periodDays, personOf, sumStats } from '../services/routineStats.js'
 import { localDateKey } from '../utils/localDate.js'
 
 const emit = defineEmits<{ open: [cl: Checklist] }>()
 const today = localDateKey()
 const RED_BELOW = 85
-const lists = computed(() => checklists.value.filter(cl => !cl.paused))
-const days28 = lastDays(28, today)
-const rows = computed(() => lists.value.map(cl => ({
-  cl, marks: days28.map(d => dayStatus(cl, checklistRuns.value, d, today)), stats: statusStats(cl, checklistRuns.value, days28, today),
+const period = ref('28'), person = ref<string | null>(null)   // 押した人の分だけに絞る
+const range = computed(() => periodDays(period.value, today))
+const all = computed(() => checklists.value.filter(cl => !cl.paused).map(cl => ({
+  cl, marks: period.value === '90' ? [] : range.value.map(d => dayStatus(cl, checklistRuns.value, d, today)), stats: statusStats(cl, checklistRuns.value, range.value, today),
 })))
-const total = computed(() => {
-  const s = rows.value.reduce((a, r) => ({ y: a.y + r.stats.y, p: a.p + r.stats.p, n: a.n + r.stats.n, late: a.late + r.stats.late }), { y: 0, p: 0, n: 0, late: 0 })
-  const t = s.y + s.p + s.n
-  return { ...s, rate: t ? Math.round(s.y / t * 100) : null }
-})
+const people = computed(() => byPerson(all.value, new Map(staffNames.value.map(p => [p.id, p.name ?? '']))))
+const rows = computed(() => all.value.filter(r => person.value === null || personOf(r.cl) === person.value))
+const total = computed(() => sumStats(rows.value.map(r => r.stats)))
 const rateCls = (r: number | null) => (r == null ? '' : r < RED_BELOW ? 'bad' : 'good')
 </script>
 
 <template>
   <div class="ro">
+        <div class="ro-seg" role="group" aria-label="期間">
+          <button v-for="p in PERIODS" :key="p.k" type="button" :aria-pressed="period === p.k" @click="period = p.k">{{ p.label }}</button>
+        </div>
         <div class="rtr-stats">
           <div><b :class="rateCls(total.rate)">{{ total.rate == null ? '—' : `${total.rate}%` }}</b><small>やった率{{ total.late ? `・うち後日 ${total.late}` : '' }}</small></div>
           <div><b class="bad">{{ total.n }}</b><small>抜け</small></div>
           <div><b class="mid">{{ total.p }}</b><small>途中で終わり</small></div>
+        </div>
+        <div v-if="people.length > 1" class="rtr-list" role="group" aria-label="担当者ごと">
+          <button v-for="p in people" :key="p.id" type="button" class="ro-p" :aria-pressed="person === p.id" @click="person = person === p.id ? null : p.id">
+            <b>{{ p.name }}</b><span>抜け {{ p.stats.n }}・途中 {{ p.stats.p }}</span><span :class="['rtr-pc', rateCls(p.stats.rate)]">{{ p.stats.rate }}%</span>
+          </button>
+          <small class="ro-note">今の担当で数えています。押すとその人の分だけになります</small>
         </div>
         <div class="rtr-list">
           <button v-for="r in rows" :key="r.cl.id" type="button" class="rtr-row" :aria-label="`${r.cl.name}の記録`" @click="emit('open', r.cl)">
@@ -45,6 +54,15 @@ const rateCls = (r: number | null) => (r == null ? '' : r < RED_BELOW ? 'bad' : 
 
 <style scoped>
 .ro { display: grid; gap: 12px; }
+.ro-seg { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.ro-seg button { min-height: 44px; border: 0; border-radius: 12px; background: var(--surface, #fff); color: #155b6c; font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
+.ro-seg button[aria-pressed=true] { background: #076779; color: #fff; }
+.ro-p { width: 100%; min-height: 48px; display: flex; align-items: center; gap: 8px; border: 0; border-top: 1px solid #f1f5f9; background: none; font: inherit; font-size: 14px; color: var(--text); text-align: left; cursor: pointer; }
+.ro-p:first-child { border-top: 0; }
+.ro-p b { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.ro-p span { font-size: 13px; }
+.ro-p[aria-pressed=true] { background: #e3f1f4; border-radius: 10px; padding: 0 8px; }
+.ro-note { display: block; padding: 4px 0 8px; font-size: 12.5px; color: #526570; }
 .rtr-stats { display: flex; gap: 8px; }
 .rtr-stats div { flex: 1; background: var(--surface); border-radius: 14px; padding: 8px; text-align: center; box-shadow: 0 1px 3px rgba(0,0,0,.05); }
 .rtr-stats b { display: block; font-size: 20px; } .rtr-stats small { font-size: 10.5px; color: var(--text-muted); font-weight: 700; }

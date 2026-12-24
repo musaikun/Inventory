@@ -107,6 +107,7 @@ DO/R2削除またはD1 batchが失敗した場合は `503 retryable` とし、�
 | `notices`, `notice_reads`（店のお知らせと読んだ印・migration 0065） | 物理削除。出した人の名前と、読んだ人の ID を持つ |
 | `tasks`, `task_notes`, `task_templates`, `task_reassign`（やること・経過・ひな形・担当変更の確認待ち） | 物理削除。担当者名・作った人・完了した人・備考を持つ |
 | `checklists`, `checklist_runs`（ルーティン・migration 0030） | 物理削除。✓を付けた人を持つ |
+| `store_closed`（店の休業日・migration 0068） | 物理削除 |
 | ~~`handoffs`~~・~~`item_par_levels`~~ | 対象外。migration 0049（2026-12-05）で table ごと消した（申し送りはやめた機能、適正在庫は一度も使っていなかった） |
 | `staff`, `staff_invites`, `staff_login_attempts`（スタッフ・migration 0022） | 物理削除。スタッフの名前・役割・PIN hash・招待tokenを持つ |
 | `work_sessions`（アプリを開いていた記録・migration 0025） | 物理削除。誰がいつどれくらい開いていたかを持つ |

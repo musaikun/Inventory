@@ -38,3 +38,21 @@ test('他の人の業務は、許された人だけが直せて、消すこと�
   expect((await edit(b.token, { text: '清掃2' })).status).toBe(200)
   expect((await edit(b.token, { text: '清掃2', deletedAt: new Date().toISOString() })).status).toBe(403)
 })
+
+test('店の休業日は管理者だけが変え、定期は先の日から変えられる', async () => {
+  const { code, token } = await newStore()
+  const a = await newStaff(code, token, '田中')
+  const url = `/store/${code}/checklists`
+  const day = (n) => new Date(Date.now() + 9 * 3600_000 + n * 86400_000).toISOString().slice(0, 10)
+  const closed = { week: [[day(0), '0']], dates: [], baseUpdatedAt: null }
+  expect((await api('POST', `${url}/closed`, { token: a.token, body: closed })).status).toBe(403)
+  expect((await api('POST', `${url}/closed`, { body: closed })).status).toBe(401)
+  expect((await api('POST', `${url}/closed`, { token, body: closed })).status).toBe(200)
+  const made = await api('POST', url, { token, body: { id: 'r1', name: '掃除', repeat: 'daily', startDate: day(-3), items: [] } })
+  const body = { id: 'r1', nextId: 'r2', fromDate: day(3), name: '掃除', repeat: 'weekly', repeatDays: '1', items: [], baseUpdatedAt: made.body.checklist.updatedAt }
+  expect((await api('POST', url, { token: a.token, body })).status).toBe(403)
+  expect((await api('POST', url, { token, body })).status).toBe(200)
+  const got = (await api('GET', url, { token: a.token })).body
+  expect(got.closed.week).toEqual(closed.week)
+  expect(got.checklists.map((c) => [c.id, c.startDate, c.endDate])).toEqual([['r1', day(-3), day(2)], ['r2', day(3), null]])
+})

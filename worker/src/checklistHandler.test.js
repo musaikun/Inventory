@@ -17,6 +17,7 @@ function fakeDb() {
         if (s.startsWith('SELECT items_json, marks_json FROM checklist_runs')) {
           return state.runs.find(r => r.shop_code === args[0] && r.checklist_id === args[1] && r.run_date === args[2] && r.run_slot === args[3]) ?? null
         }
+        if (s.includes('FROM store_closed')) return null
         throw new Error('unknown first: ' + s)
       },
       async all() {
@@ -28,7 +29,7 @@ function fakeDb() {
         if (s.startsWith('INSERT INTO change_log')) { state.logs = (state.logs ?? 0) + 1; return { meta: { changes: 1 } } }
         if (s.startsWith('INSERT INTO checklists')) {
           const k = ['id', 'shop_code', 'name', 'items_json', 'repeat_mode', 'repeat_days', 'start_date', 'due_times', 'assign_mode',
-            'assignee_id', 'assignee_name', 'paused', 'created_by', 'created_by_id', 'created_at', 'updated_at', 'deleted_at', 'breaks_json', 'carry_from', 'end_date', 'allow_skip']
+            'assignee_id', 'assignee_name', 'paused', 'created_by', 'created_by_id', 'created_at', 'updated_at', 'deleted_at', 'breaks_json', 'carry_from', 'end_date', 'allow_skip', 'on_closed']
           const row = Object.fromEntries(k.map((x, i) => [x, args[i]]))
           const i = state.checklists.findIndex(r => r.id === row.id)
           if (i < 0) state.checklists.push(row)

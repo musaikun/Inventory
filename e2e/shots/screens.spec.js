@@ -151,6 +151,22 @@ const SCREENS = [
     await p.getByRole('dialog', { name: '業務管理' }).getByRole('button', { name: /冷蔵庫の温度/ }).first().click()
     await p.locator('.re summary').click()
   }],
+  ['02-work-closed', ['work:list'], async p => { await p.locator('.sc summary').click() }],
+  ['02-work-routine-from', ['work:list'], async p => {
+    await p.getByRole('dialog', { name: '業務管理' }).getByRole('button', { name: /冷蔵庫の温度/ }).first().click()
+    await p.getByRole('button', { name: /タスク編集/ }).click()
+    await p.getByRole('radio', { name: 'この日から' }).click()
+    await p.locator('.rs').scrollIntoViewIfNeeded()
+  }],
+  ['01-home-draft', [], async p => {
+    const add = p.getByRole('button', { name: '業務を追加', exact: true })
+    await add.click()
+    await p.getByRole('dialog', { name: '新規登録' }).getByRole('button', { name: 'タスク', exact: true }).click()
+    await p.getByLabel('業務名').fill('備品を発注する')
+    await p.reload()
+    await add.click()
+    await expect(p.getByRole('button', { name: /入力途中の続きから/ })).toBeVisible()
+  }],
   ['02-work-skip', [], async p => {
     await p.locator('.ht-box.rt').getByRole('button',{name:'冷蔵庫の温度を開く',exact:true}).first().click()
     await p.getByRole('button',{name:'この回をスキップ',exact:true}).click()

@@ -54,6 +54,7 @@ export function clearLocalAccountData(): void {
       STORAGE_KEYS.rejectedSaves, // 同上（前アカウントの拒否通知を跨がせない）
       STORAGE_KEYS.pdfProfiles,
       STORAGE_KEYS.importRecipes,   // 取込レシピも店舗の持ち物。別アカウントへ跨がせない
+      STORAGE_KEYS.workDraft,       // 業務の追加の入力途中（UX-001）
       STORAGE_KEYS.stockAdjust,     // 在庫の画面で入れた入出庫の下書き（D-050）
       STORAGE_KEYS.movementDraft,   // やめた入出庫の画面の下書き（古い端末に残っている分）
       STORAGE_KEYS.deleteRequestId, // 別アカウントへ跨る削除requestId残存を防ぐ

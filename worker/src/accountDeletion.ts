@@ -114,6 +114,7 @@ export function deletionStatements(
     // やることの経過（migration 0031）
     db.prepare('DELETE FROM task_notes WHERE shop_code = ?').bind(shopCode),
     db.prepare('DELETE FROM checklists WHERE shop_code = ?').bind(shopCode),
+    db.prepare('DELETE FROM store_closed WHERE shop_code = ?').bind(shopCode),
     db.prepare('DELETE FROM task_templates WHERE shop_code = ?').bind(shopCode),
     db.prepare('DELETE FROM store_inventory WHERE shop_code = ?').bind(shopCode),
     db.prepare('DELETE FROM store_configs WHERE shop_code = ?').bind(shopCode),

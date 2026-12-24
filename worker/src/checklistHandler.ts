@@ -13,6 +13,7 @@ import { clampClientIso } from './workerUtils.js'
 import { serverUpdatedAt } from './taskPatch.js'
 import { utcDateKey } from '../../shared/dateKey.js'
 import { getField } from './unknownField.js'
+import { loadClosed, type ClosedView } from './storeClosed.js'
 import type { ChecklistRow, ChecklistRunRow } from './d1Rows.js'
 
 export const CL_REPEAT = ['none', 'daily', 'weekly', 'monthly'] as const
@@ -91,7 +92,7 @@ type Repeat = typeof CL_REPEAT[number]
 export interface ChecklistView {
   id: string, name: string, items: ChecklistItem[], repeat: Repeat, repeatDays: string | null,
   startDate: string, dueTimes: string[], assign: 'person' | 'anyone', assigneeId: string | null, assigneeName: string | null,
-  breaks?: unknown, carryFrom: string | null, endDate: string | null, allowSkip: boolean, paused: boolean, createdBy: string, createdById: string, createdAt: string, updatedAt: string, deletedAt: string | null,
+  breaks?: unknown, carryFrom: string | null, endDate: string | null, allowSkip: boolean, onClosed: boolean, paused: boolean, createdBy: string, createdById: string, createdAt: string, updatedAt: string, deletedAt: string | null,
 }
 /** 端末へ返す1回の記録 */
 export interface ChecklistRunView {
@@ -102,7 +103,7 @@ const _list = (r: Omit<ChecklistRow, 'shop_code'>): ChecklistView => ({
   repeat: CL_REPEAT.find(k => k === r.repeat_mode) ?? 'none', repeatDays: r.repeat_days ?? null,
   startDate: r.start_date, dueTimes: r.due_times ? r.due_times.split(',') : [],
   assign: r.assign_mode === 'person' ? 'person' : 'anyone', assigneeId: r.assignee_id ?? null, assigneeName: r.assignee_name ?? null,
-  breaks:_json(r.breaks_json,[]), carryFrom: r.carry_from ?? null, endDate: r.end_date ?? null, allowSkip: r.allow_skip !== 0, paused: !!r.paused, createdBy: r.created_by ?? '', createdById: r.created_by_id ?? '',
+  breaks:_json(r.breaks_json,[]), carryFrom: r.carry_from ?? null, endDate: r.end_date ?? null, allowSkip: r.allow_skip !== 0, onClosed: !!r.on_closed, paused: !!r.paused, createdBy: r.created_by ?? '', createdById: r.created_by_id ?? '',
   createdAt: r.created_at, updatedAt: r.updated_at, deletedAt: r.deleted_at ?? null,
 })
 /** 端末へ返す形（1日だけの変更からも使う） */
@@ -117,7 +118,7 @@ interface Who { id?: string, name?: string | null }
 /** POST /store/:code/checklists の本文（端末から・中身は確かめてから使う） */
 interface ChecklistBody {
   id?: unknown, name?: unknown, items?: unknown, repeat?: unknown, repeatDays?: unknown, startDate?: unknown, deletedAt?: unknown,
-  assign?: unknown, assigneeId?: unknown, assigneeName?: unknown, dueTimes?: unknown, breaks?:unknown, paused?: unknown, carryOver?: unknown, endDate?: unknown, allowSkip?: unknown,
+  assign?: unknown, assigneeId?: unknown, assigneeName?: unknown, dueTimes?: unknown, breaks?:unknown, paused?: unknown, carryOver?: unknown, endDate?: unknown, allowSkip?: unknown, onClosed?: unknown,
   baseUpdatedAt?: unknown, updatedAt?: unknown,
 }
 /** POST …/runs/:date/mark の本文 */
@@ -132,7 +133,7 @@ type ChecklistResult =
  */
 export async function handleChecklistsGet(
   db: D1Database, code: string, sinceDays: unknown,
-): Promise<{ ok: true, extendedTasks:true, taskOptions:true, routineOptions:true, routineEnd:true, checklists: ChecklistView[], runs: ChecklistRunView[] }> {
+): Promise<{ ok: true, extendedTasks:true, taskOptions:true, routineOptions:true, routineEnd:true, routinePlan:true, closed: ClosedView, checklists: ChecklistView[], runs: ChecklistRunView[] }> {
   const n = Math.min(Math.max(Number(sinceDays) || 120, 1), 400)
   const since = utcDateKey(Date.now() - n * 86400_000)
   const lists = (await db.prepare(`
@@ -142,7 +143,7 @@ export async function handleChecklistsGet(
     SELECT checklist_id, run_date, run_slot, items_json, marks_json, updated_at FROM checklist_runs
     WHERE shop_code = ? AND run_date >= ? ORDER BY run_date DESC LIMIT 5000
   `).bind(code, since).all<Pick<ChecklistRunRow, 'checklist_id' | 'run_date' | 'run_slot' | 'items_json' | 'marks_json' | 'updated_at'>>()).results ?? []
-  return { ok: true, extendedTasks:true, taskOptions:true, routineOptions:true, routineEnd:true, checklists: lists.map(_list), runs: runs.map(_run) }
+  return { ok: true, extendedTasks:true, taskOptions:true, routineOptions:true, routineEnd:true, routinePlan:true, closed: await loadClosed(db, code), checklists: lists.map(_list), runs: runs.map(_run) }
 }
 
 /**
@@ -194,29 +195,30 @@ export async function handleChecklistUpsert(
   // 終了日・スキップの許可（UX-001）: 送らない端末は前のまま
   if (typeof body.endDate === 'string' && body.endDate && !_DATE.test(body.endDate)) return { _status: 400, code: 'invalid_checklist', error: '終了日を確認してください' }
   const endDate = repeat === 'none' ? null : body.endDate === undefined ? prev?.end_date ?? null : typeof body.endDate === 'string' && body.endDate ? body.endDate : null
+  const onClosed = body.onClosed === undefined ? prev?.on_closed ?? 0 : body.onClosed === true ? 1 : 0   // 店の休業日にも出す（0068）
   const allowSkip = body.allowSkip === undefined ? prev?.allow_skip ?? 1 : body.allowSkip === false ? 0 : 1
   const row = {
     id, name, items_json: JSON.stringify(items), repeat_mode: repeat, repeat_days: repeatDays, start_date: startDate,
     due_times: cleanTimes(body.dueTimes),
     assign_mode: assign, assignee_id: assigneeId, assignee_name: assign === 'person' ? (_short(body.assigneeName, 40) || null) : null,
-    breaks_json:pauses, carry_from: carry, end_date: endDate, allow_skip: allowSkip, paused: body.paused ? 1 : 0,
+    breaks_json:pauses, carry_from: carry, end_date: endDate, allow_skip: allowSkip, on_closed: onClosed, paused: body.paused ? 1 : 0,
     created_by: prev ? prev.created_by : _short(who.name, 40), created_by_id: prev ? prev.created_by_id : _short(who.id, 64),
     created_at: prev ? prev.created_at : updatedAt, updated_at: updatedAt, deleted_at: deletedAtS,
   }
   const write = db.prepare(`
     INSERT INTO checklists (id, shop_code, name, items_json, repeat_mode, repeat_days, start_date, due_times,
-      assign_mode, assignee_id, assignee_name, paused, created_by, created_by_id, created_at, updated_at, deleted_at, breaks_json, carry_from, end_date, allow_skip)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      assign_mode, assignee_id, assignee_name, paused, created_by, created_by_id, created_at, updated_at, deleted_at, breaks_json, carry_from, end_date, allow_skip, on_closed)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(id) DO UPDATE SET
       name = excluded.name, items_json = excluded.items_json, repeat_mode = excluded.repeat_mode, repeat_days = excluded.repeat_days,
       start_date = excluded.start_date, due_times = excluded.due_times, assign_mode = excluded.assign_mode,
       assignee_id = excluded.assignee_id, assignee_name = excluded.assignee_name, paused = excluded.paused, breaks_json = excluded.breaks_json, carry_from = excluded.carry_from,
-      end_date = excluded.end_date, allow_skip = excluded.allow_skip,
+      end_date = excluded.end_date, allow_skip = excluded.allow_skip, on_closed = excluded.on_closed,
       updated_at = excluded.updated_at, deleted_at = excluded.deleted_at
     WHERE checklists.shop_code = excluded.shop_code AND checklists.updated_at = ?
   `).bind(row.id, code, row.name, row.items_json, row.repeat_mode, row.repeat_days, row.start_date, row.due_times,
     row.assign_mode, row.assignee_id, row.assignee_name, row.paused, row.created_by, row.created_by_id,
-    row.created_at, row.updated_at, row.deleted_at, row.breaks_json, row.carry_from, row.end_date, row.allow_skip, prev?.updated_at ?? '')
+    row.created_at, row.updated_at, row.deleted_at, row.breaks_json, row.carry_from, row.end_date, row.allow_skip, row.on_closed, prev?.updated_at ?? '')
   // 変更の記録は同じ batch（DATA-001）。この版が書けたときだけ足す
   const ch = checklistChange(prev, row)
   const logs = ch ? logStatements(db, code, who, [{ target: 'checklist', targetId: id, ...ch }], undefined,

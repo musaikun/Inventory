@@ -18,7 +18,7 @@ export { isValidShopCode, shopCode, activeRoom } from './storeShopCode.js'
 export {
   loadStore, loadConfigFromD1, loadInventoryFromD1, loadHistoryFromD1, importPastSessionToD1, cancelPastImportOnD1,
   deleteSnapshotFromD1, loadOrdersFromD1, loadMovementsFromD1, loadTasksFromD1, markTaskInD1, loadChecklistsFromD1,
-  saveChecklistToD1, loadTemplatesFromD1, saveTemplateToD1, markChecklistInD1, loadChangesFromD1, loadExportFromD1,
+  saveChecklistToD1, saveClosedToD1, loadTemplatesFromD1, saveTemplateToD1, markChecklistInD1, loadChangesFromD1, loadExportFromD1,
   loadLatestSealFromD1, loadTaskNotesFromD1, addTaskNoteToD1, updateActiveRoomInD1,
 } from './storeRequests.js'
 // 未送信キューと保存の状態は composables/storeQueue.ts（REF-001）

@@ -99,6 +99,11 @@ export async function saveChecklistToD1(cl: unknown): Promise<unknown> {
   if (!shopCode.value) throw new Error('店舗にログインしていません')
   return _api(`/store/${shopCode.value}/checklists`, { method: 'POST', body: JSON.stringify(cl) })
 }
+/** 店の休業日（migration 0068・管理者） */
+export async function saveClosedToD1(closed: unknown): Promise<unknown> {
+  if (!shopCode.value) throw new Error('店舗にログインしていません')
+  return _api(`/store/${shopCode.value}/checklists/closed`, { method: 'POST', body: JSON.stringify(closed) })
+}
 /** やることのお気に入り（ひな形・migration 0035・2026-11-05） */
 export async function loadTemplatesFromD1(): Promise<unknown> {
   if (!shopCode.value) return null

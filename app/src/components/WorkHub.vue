@@ -20,6 +20,7 @@ import PersonalTasks from './PersonalTasks.vue'
 import DoneHistory from './DoneHistory.vue'
 import RoutineOverview from './RoutineOverview.vue'
 import ChangeLog from './ChangeLog.vue'
+import StoreClosed from './StoreClosed.vue'
 import EndedWork from './EndedWork.vue'
 import DeletedWork from './DeletedWork.vue'
 
@@ -74,6 +75,7 @@ const kind = ref('done')
           <button v-for="(s, i) in STATES" :key="s" type="button" :aria-pressed="state === i" @click="state = i">{{ s }} {{ count(i) }}</button>
         </div>
         <input v-model="q" type="search" class="wh-q" placeholder="業務名で検索" aria-label="業務名で検索" />
+        <StoreClosed v-if="state === 0 && !q.trim()" />
         <div v-for="c in shown" :key="c.id" class="wh-card" :data-id="c.id">
           <button type="button" class="wh-main" @click="openId = c.id"><b>{{ c.name }}</b><small>{{ routineLine(c, today) }}</small></button>
           <span class="wh-go" aria-hidden="true">›</span>
