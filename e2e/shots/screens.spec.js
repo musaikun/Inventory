@@ -48,6 +48,20 @@ async function withGroupRule(p){
 const SCREENS = [
   ['01-home-today', [], async (p) => p.locator('.ht-modes').getByRole('tab', { name: 'ホーム', exact: true }).click()],
   ['01-home-order', [], async (p) => p.getByRole('button', { name: '並び替え', exact: true }).click()],
+  // 欄の色と、上の1行（お知らせ・要確認・期限超過）
+  ['01-home-filled', [], async p => {
+    const [code,token]=await p.evaluate(()=>[localStorage.getItem('_shop_code'),localStorage.getItem('_auth_token')])
+    const day=n=>new Date(Date.now()+9*3600_000+n*86400_000).toISOString().slice(0,10), at=new Date().toISOString()
+    const add=x=>api('POST',`/store/${code}/tasks`,{token,body:{date:day(0),assign:'anyone',updatedAt:at,...x}})
+    await add({id:'shot_ev',text:'空調業者の訪問',category:'event',dueTime:'14:00'})
+    await add({id:'shot_td',text:'納品の立ち会い',dueTime:'23:00'})
+    await add({id:'shot_ps',text:'請求書の確認',date:day(-2)})
+    await add({id:'shot_pg',text:'冷蔵庫の修理',progress:'doing',deadline:day(4)})
+    await api('POST',`/store/${code}/tasks`,{token,body:{notice:{op:'add',id:'shot_n',title:'年末の営業時間について',body:'12月30日は17時に閉店します。',actor:'owner'}}})
+    await p.reload()
+    await p.locator('.hb-row .past').click()
+    await expect(p.locator('.hb-tray')).toContainText('請求書の確認')
+  }],
   ['01-home-register', [], async p => {
     await openRegistration(p)
     await expect(p.locator('.quick .settings')).toHaveCount(0)
@@ -91,8 +105,8 @@ const SCREENS = [
     await p.getByLabel('件名').fill('年末の営業時間について')
     await p.getByLabel('内容').fill('12月30日は17時に閉店します。\n年始の営業は1月4日からです。')
     await p.locator('form .go').click()
-    await p.locator('.ht-box.notices summary').click()
-    await expect(p.locator('.ht-box.notices article')).toContainText('1月4日')
+    await p.locator('.hb-row .news').click()
+    await expect(p.locator('.hb-tray article').first()).toContainText('1月4日')
   }],
   ['01-home-routine-repeat', [], async p => {
     await openRegistration(p)
@@ -121,16 +135,15 @@ const SCREENS = [
     await openRegistration(p)
     await p.getByLabel('業務名',{exact:true}).fill('備品を発注する')
     await p.locator('.quick .more').click()
-    await p.locator('.quick [data-row=time]').click()
-    await expect(p.getByRole('radio',{name:'までに',exact:true})).toBeVisible()
+    await p.locator('.quick [data-row=time] input').fill('15:00')
+    await p.getByLabel('時刻の意味').selectOption('from')
+    await expect(p.getByLabel('終わりの時刻（任意）')).toBeVisible()
   }],
   ['01-home-task-options', [], async p => {
     await openRegistration(p)
     await p.getByLabel('業務名',{exact:true}).fill('備品を発注する')
     await p.locator('.quick .more').click()
-    await p.locator('.quick [data-row=time]').click()
-    await p.locator('[data-hour="23"]').click()
-    await p.locator('[data-min="55"]').click()
+    await p.locator('.quick [data-row=time] input').fill('23:55')
     await p.locator('.quick input[type=file]').setInputFiles({ name:'発注書.pdf', mimeType:'application/pdf', buffer:Buffer.from('pdf') })
     await expect(p.locator('.quick .chips')).toContainText('添付 1件')
   }],
@@ -138,9 +151,7 @@ const SCREENS = [
     await openRegistration(p)
     await p.getByLabel('業務名',{exact:true}).fill('備品を発注する')
     await p.locator('.quick .more').click()
-    await p.locator('.quick [data-row=time]').click()
-    await p.locator('[data-hour="23"]').click()
-    await p.locator('[data-min="55"]').click()
+    await p.locator('.quick [data-row=time] input').fill('23:55')
     await p.locator('.quick input[type=file]').setInputFiles({ name:'発注書.pdf', mimeType:'application/pdf', buffer:Buffer.from('pdf') })
     await p.locator('.quick .ta-go').click()
     await expect(p.locator('.quick')).toHaveCount(0)

@@ -56,7 +56,7 @@ MCP の入口の全体（鍵・許可・セキュリティ）は [mcp-server.md]
 | イベントを足す（過ぎた日も・数日にわたる） | `addTask`（`category: 'event'`） | `category: 'event'`・`deadline` に終わりの日 | `add_event`（`text`・`date`・`endDate`・`startTime`・`endTime`・`note`） | tasks.add |
 | 担当を選ぶ（人・誰でも・全員・未定） | `setTaskAssign` ← TaskAddSheet（`useTaskSubmit.ts`）・TaskRow・JournalPage | `assign`・`assigneeId`・`assigneeName` | `add_task`・`add_event`・`update_task`（`assignee`・`assign`）／名前の一覧は `list_staff` | tasks.add（直すは tasks.edit） |
 | 文面・日付・時刻・種類・管理者だけを直す | `editTask` ← TaskRow・TaskAddSheet（`useTaskSubmit.ts`）・JournalPage | `changed` 付きの差分（`taskPatch.ts`）→ `taskWrite.ts` の規則 | `update_task`（`text`・`date`・`dueTime`／`startTime`・`endTime`・`category`・`adminsOnly`・イベントは `endDate`） | tasks.edit |
-| 時刻の意味（までに・から） | `addTask`・`editTask`（`timeMode`）← TaskTimePicker | `timeMode`（by・from・null。終わりがあれば from） | `add_task`・`update_task`（`timeMode`） | tasks.add／tasks.edit |
+| 時刻の意味（までに・から） | `addTask`・`editTask`（`timeMode`）← QuickTime（登録）・TaskTimePicker（編集） | `timeMode`（by・from・null。終わりがあれば from） | `add_task`・`update_task`（`timeMode`） | tasks.add／tasks.edit |
 | 作業の開始・差し戻し・対応不要で終了・再対応・関係する予定（0066） | `useTaskAction` ← TaskFlow・TaskRework、`addTask`（`planId`）← PlanTasks | `assignmentAction`・`planId` | なし（本人の端末だけの操作）。`list_tasks` は対応不要の業務に `notNeeded: true` を付ける | — |
 | ルーティンのスキップ・終了日・スキップの許可（0067） | `markChecklistItem`（`EVERY`）← RoutineSkip、`setRoutineOption` ← RoutineEnd | `itemId: '*'`、`endDate`・`allowSkip` | なし（MCP の保存では前の値を残す） | — |
 | 完了時に通知を受け取る | `addTask`・`editTask`（`notifyDone`）← QuickTask・TaskAddSheet | `notifyDone` | なし（MCP で足した業務の登録者は鍵で、通知の届く端末が無い） | — |

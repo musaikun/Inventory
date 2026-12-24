@@ -152,22 +152,29 @@ const md = (k: string) => `${Number(k.slice(5, 7))}/${Number(k.slice(8, 10))}`
 // 月は上下で送る（User決定 2026-11-28）。
 // 上へ払う＝次の月、下へ払う＝前の月。マスが多くて中がスクロールする月は、端まで来てから払ったときだけ送る
 const gridEl = ref<HTMLElement | null>(null)
-let _atTop = true, _atBottom = true
+let _atTop = true, _atBottom = true, _y = 0
 const _vs = useVerticalSwipe({ onUp: () => { if (_atBottom) step(1) }, onDown: () => { if (_atTop) step(-1) }, threshold: 60 })
 const swipe = {
   onTouchStart(e: TouchEvent) {
     const g = gridEl.value
+    _y = e.changedTouches[0]?.clientY ?? 0
     _atTop = !g || g.scrollTop <= 1
     _atBottom = !g || g.scrollTop + g.clientHeight >= g.scrollHeight - 2
     _vs.onTouchStart(e)
   },
-  onTouchMove: _vs.onTouchMove, onTouchEnd: _vs.onTouchEnd, onTouchCancel: _vs.onTouchCancel,
+  // 月の端から払うのは月送り。ブラウザの「引っ張って再読み込み」に渡さない（User 2026-12-24）
+  onTouchMove(e: TouchEvent) {
+    const dy = (e.changedTouches[0]?.clientY ?? _y) - _y
+    if (e.cancelable && (dy > 0 ? _atTop : _atBottom)) e.preventDefault()
+    _vs.onTouchMove(e)
+  },
+  onTouchEnd: _vs.onTouchEnd, onTouchCancel: _vs.onTouchCancel,
 }
 const ST_LABEL: Record<string, string> = { y: '全部済み', p: '一部', x: 'やり残し', f: '予定あり' }
 </script>
 
 <template>
-  <div class="jm" @touchstart.passive="swipe.onTouchStart" @touchmove.passive="swipe.onTouchMove" @touchend.passive="swipe.onTouchEnd" @touchcancel.passive="swipe.onTouchCancel">
+  <div class="jm" @touchstart.passive="swipe.onTouchStart" @touchmove="swipe.onTouchMove" @touchend.passive="swipe.onTouchEnd" @touchcancel.passive="swipe.onTouchCancel">
     <header class="jm-h">
       <h2><b>{{ ym.m + 1 }}月</b><small>{{ ym.y }}</small></h2>
       <button v-if="!isThisMonth" type="button" class="jm-today" @click="goToday">今日</button>

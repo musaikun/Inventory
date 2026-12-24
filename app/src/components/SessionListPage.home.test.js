@@ -398,15 +398,17 @@ describe('トップ（ホーム）とやること（User決定 2026-10-07）', (
       T.applyRemoteTasks([{id:'receive',date:localDateKey(),updatedAt:'2026-01-01T00:00:00Z',text:'検品',
         assign:'person',assigneeId:'a',claimed:false,handoff:'received'}])
       await nextTick()
-      const row=host.querySelector('[data-handoff="receive"]')
-      row.scrollIntoView=vi.fn()
-      row.animate=vi.fn()
+      expect(host.querySelector('[data-handoff]'),'開くまで出さない').toBeNull()
+      const scroll=vi.fn(),shake=vi.fn()
+      Object.assign(Element.prototype,{scrollIntoView:scroll,animate:shake})
       vi.stubGlobal('matchMedia',()=>({matches:false}))
       await click(host.querySelector('.attention'))
-      expect(row.closest('details').open).toBe(true)
-      expect(row.scrollIntoView).toHaveBeenCalledWith(expect.objectContaining({block:'nearest'}))
-      await vi.waitFor(()=>expect(row.animate).toHaveBeenCalledOnce())
-    } finally { shopCode.value='';vi.unstubAllGlobals() }
+      await vi.waitFor(()=>expect(scroll).toHaveBeenCalledOnce())
+      expect(host.querySelector('.hb-row .alerts').getAttribute('aria-expanded')).toBe('true')
+      expect(scroll.mock.contexts[0].dataset.handoff).toBe('receive')
+      expect(scroll).toHaveBeenCalledWith(expect.objectContaining({block:'nearest'}))
+      await vi.waitFor(()=>expect(shake).toHaveBeenCalledOnce())
+    } finally { delete Element.prototype.scrollIntoView; delete Element.prototype.animate; shopCode.value='';vi.unstubAllGlobals() }
   })
   it('1件1行: ○でその場で済み・元に戻せる。上の「残り n件」の見出しは無い（User 2026-12-06）', async () => {
     const T = await import('../composables/useTasks.js')
@@ -436,7 +438,8 @@ describe('トップ（ホーム）とやること（User決定 2026-10-07）', (
     expect(t?.text).toBe('棚卸の導線を決める')
     expect(t.visibility).toBe('admins')
     expect(T.aliveTasks.value.some(x => x.id === 'auto_T1_items'), '品目はあるので出さない').toBe(false)
-    expect(host.querySelector('.ht-box.ap').textContent, '「アプリから」の欄に出す（User 2026-12-07）').toContain('棚卸の導線を決める')
+    await click(host.querySelector('.hb-row .news'))
+    expect(host.querySelector('.hb-tray').textContent, '「アプリから」の欄に出す（User 2026-12-07）').toContain('棚卸の導線を決める')
     expect(host.querySelector('.ht-box.td').textContent, '今日のやることには混ぜない').not.toContain('棚卸の導線を決める')
     expect(api.apiFetch.mock.calls.some(([path, o]) => /\/tasks/.test(path) && o?.method && String(o.body).includes('auto_T1_route'))).toBe(true)
     shopCode.value = ''
@@ -531,10 +534,11 @@ describe('トップ（ホーム）とやること（User決定 2026-10-07）', (
     expect(host.querySelector('.ht')).not.toBeNull()
     expect(host.querySelector('.home-head')).toBeNull()          // トップは自前の見出し
     const today = host.querySelector('.ht-today')
+    await click(today.querySelector('.hb-row .past'))
     expect(today.textContent).toContain('日遅れ')        // 期限切れは「◯日遅れ」の札（2026-11-12）
     expect(today.textContent).toContain('野菜の検品')
     // 期限切れは「過ぎたタスク」の欄に（User 2026-12-06）。カレンダーのボタンで業務のカレンダー
-    expect(today.querySelector('.ht-box.ps').textContent).toContain('製氷機のフィルター交換')
+    expect(today.querySelector('.hb-tray').textContent).toContain('製氷機のフィルター交換')
     expect(today.querySelector('.ht-box.td').textContent).not.toContain('製氷機のフィルター交換')
     await click(host.querySelector('.ht-fab.cal'))
     expect(sub('業務')).not.toBeNull()

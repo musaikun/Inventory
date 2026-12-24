@@ -417,6 +417,8 @@ useLayerWhile(() => open.value, () => { open.value = '' })
 .ta-v { font-size: 14.5px; font-weight: 600; color: #526d7e; }
 .ta-v.set { font-weight: 800; color: var(--primary, #0e7490); }
 .ta-mbg { position: fixed; inset: 0; z-index: 140; background: rgba(6,34,43,.35); display: flex; align-items: flex-end; justify-content: center; }
+.ta-mh { touch-action: none; }
+.ta-bg, .ta-mbg, .ta-modal { overscroll-behavior: contain; }
 .ta-modal { width: 100%; max-width: 600px; max-height: 80dvh; overflow-y: auto; box-sizing: border-box; background: var(--surface, #fff); border-radius: 20px 20px 0 0; padding: 8px 0 calc(16px + env(safe-area-inset-bottom)); }
 .ta-mh { display: flex; align-items: center; min-height: 48px; padding: 0 8px 0 16px; border-bottom: 1px solid #eef2f4; margin-bottom: 6px; }
 .ta-mh b { flex: 1; font-size: 16px; }

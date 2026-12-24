@@ -5,9 +5,10 @@ import {isMeId} from '../composables/useDeviceId.js'
 import {draftOf,type TaskForm} from '../composables/taskFormState.js'
 import type {RegistrationTargets} from '../composables/quickRegistration.js'
 import {uploadTaskFiles} from '../composables/taskUploads.js'
-import {extendedTasks,ownFiles} from '../composables/taskFeatures.js'
+import {extendedTasks,ownFiles,taskOptions} from '../composables/taskFeatures.js'
 import {pushSubscribed} from '../composables/usePush.js'
 import TaskFilePick from './TaskFilePick.vue'
+import QuickTime from './QuickTime.vue'
 import {frequency} from '../../../shared/monthRules.js'
 import {localDateKey} from '../utils/localDate.js'
 import {TASK_TEXT_MAX,TASK_NOTE_MAX} from '../services/taskFields.js'
@@ -15,7 +16,7 @@ import {TASK_TEXT_MAX,TASK_NOTE_MAX} from '../services/taskFields.js'
 type Row={id:string,label:string,value:string,set:boolean}
 const props=defineProps<{form:TaskForm,rows:Row[],today:string,targets?:RegistrationTargets,canSubmit:boolean,busy:boolean,showNote:boolean,single:boolean,notifyOk:boolean,saved:boolean,kind:string}>()
 const emit=defineEmits<{cancel:[],open:[id:string],clear:[id:string],keep:[value:unknown],close:[],submit:[],date:[day:string]}>()
-const {name,day,who,items,note,repeat,weekdays,monthDays,time,times,deadline,tbd,adminsOnly,isProg,timeMode,notifyDone,files,carryOver}=props.form
+const {name,day,who,items,note,repeat,weekdays,monthDays,time,endTime,times,deadline,tbd,adminsOnly,isProg,timeMode,notifyDone,files,carryOver}=props.form
 const tomorrow=localDateKey(new Date(new Date(props.today+'T12:00:00').getTime()+86400000))
 const expanded=ref(false),ids=ref<string[]>([]),sending=ref(false),message=ref('')
 // 自分のみ・全員完了: 登録は済み、添付だけ残っている業務（id が分からなければ ''）
@@ -34,7 +35,9 @@ const restricted=computed(()=>!!(items.value.length||time.value||times.value.len
 // この組み合わせでは保存できないものがあるまま登録させない（黙って捨てない）
 const conflict=computed(()=> (note.value&&!props.showNote)||(!props.single&&(notifyDone.value||(files.value.length>0&&!ownFiles.value)||(repeat.value==='none'&&!!time.value&&timeMode.value==='from')))||
   (isProg.value&&!!time.value)||(!!target.value&&repeat.value!=='none'&&carryOver.value)||(adminsOnly.value&&!props.rows.some(r=>r.id==='vis')))
-const invalid=computed(()=>conflict.value||sending.value||!props.canSubmit||
+// 終わりの時刻が始まり以前なら、黙って捨てずに登録を止める（QuickTime が理由を出す）
+const badEnd=computed(()=>repeat.value==='none'&&!!time.value&&!!endTime.value&&endTime.value<=time.value)
+const invalid=computed(()=>conflict.value||badEnd.value||sending.value||!props.canSubmit||
   (group.value&&(ids.value.length<2||ids.value.length>100))||
   (mode.value==='person'&&!staffNames.value.some(p=>'p:'+p.id===who.value))||
   (mode.value==='self'&&!me.value)||(mode.value==='none'&&(repeat.value!=='none'||items.value.length>0)))
@@ -128,9 +131,12 @@ defineExpose({submit,sending,target,made,dirty:computed(()=>mode.value!==initial
       <button v-for="c in chips" :key="c.id" type="button" :aria-label="c.text+'を外す'" @click="emit('clear',c.id)">{{ c.text }}&#x3000;×</button>
     </div>
     <div v-if="expanded && canRepeat" class="settings">
-      <button v-for="r in details" :key="r.id" type="button" class="ta-row" :data-row="r.id" @click="emit('open',r.id)">
-        {{ r.id==='repeat'?'繰り返し':r.label }}<span class="ta-v">{{ r.value }} ›</span>
-      </button>
+      <template v-for="r in details" :key="r.id">
+        <QuickTime v-if="r.id==='time'" :form="form" :meaning="single && taskOptions" />
+        <button v-else type="button" class="ta-row" :data-row="r.id" @click="emit('open',r.id)">
+          {{ r.id==='repeat'?'繰り返し':r.label }}<span class="ta-v">{{ r.value }} ›</span>
+        </button>
+      </template>
       <label v-if="!target && showNote">メモ<textarea v-model="note" class="ta-memo" rows="3" :maxlength="TASK_NOTE_MAX"></textarea></label>
       <TaskFilePick v-if="ownFiles || !target && single && extendedTasks" v-model="files" />
       <label v-if="!target && notifyOk" class="check"><input v-model="notifyDone" type="checkbox" />完了時に通知を受け取る</label>

@@ -58,6 +58,9 @@ body {
   min-height: 100vh;
 }
 
+/* 登録の画面・月のカレンダーを出している間は、下へ払っても「引っ張って再読み込み」にしない（User 2026-12-24）。ほかの画面では使える */
+html:has(.ta-bg, .jm) { overscroll-behavior-y: none; }
+
 /* ── Layout ── */
 #app {
   max-width: 600px;

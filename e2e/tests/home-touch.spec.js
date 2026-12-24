@@ -1,0 +1,61 @@
+// ホームを指で操作する: 並び替えは押して離しても開いたまま・下の3つは同じ大きさ・日付のカレンダーを下へ払っても再読み込みに渡さない（UX-001）
+import { test, expect } from '@playwright/test'
+import { acceptDialogs, registerStore } from './helpers.js'
+
+test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } })
+
+test('並び替え・下の3つのボタン・日付のカレンダー', async ({ page }) => {
+  acceptDialogs(page)
+  await registerStore(page, '指の店')
+  await page.evaluate(() => history.replaceState({ pt: 2, keys: [] }, ''))
+  await page.reload()
+  await page.locator('.ht-modes').getByRole('tab', { name: 'ホーム', exact: true }).tap()
+  const sort = page.getByRole('button', { name: '並び替え', exact: true })
+  await expect(sort).toBeInViewport()
+
+  const boxes = await page.locator('.ht-fabs > button, .ht-fabs .trigger').evaluateAll(els => els.map(e => { const r = e.getBoundingClientRect(); return `${r.width}x${r.height} ${getComputedStyle(e).borderRadius}` }))
+  expect(boxes).toHaveLength(3)
+  expect(new Set(boxes).size, boxes.join(' / ')).toBe(1)
+
+  const cdp = await page.context().newCDPSession(page)
+  const touch = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] })
+  const mid = async l => { const b = await l.boundingBox(); return [b.x + b.width / 2, b.y + b.height / 2] }
+  const drag = async ([x, y], [x2, y2]) => {
+    await touch('touchStart', x, y)
+    for (let i = 1; i <= 6; i++) await touch('touchMove', x + (x2 - x) * i / 6, y + (y2 - y) * i / 6)
+    await touch('touchEnd')
+  }
+
+  // 押して離す → 開いたまま → 押して選ぶ
+  await sort.tap()
+  const menu = page.getByRole('region', { name: '並び替え' })
+  await page.waitForTimeout(700)
+  await expect(menu).toBeVisible()
+  await page.locator('[data-order="0-1"]').tap()
+  await expect(menu).toHaveCount(0)
+  await expect(page.locator('.ht-list')).toHaveAttribute('data-priority', '1')
+  // 押したまま滑らせて選ぶ
+  await sort.tap()
+  const to = await mid(page.locator('[data-order="0-0"]'))
+  await page.waitForTimeout(500)
+  await page.touchscreen.tap(195, 40)   // 外を押すと閉じる
+  await expect(menu).toHaveCount(0)
+  await drag(await mid(sort), to)
+  await expect(menu).toHaveCount(0)
+  await expect(page.locator('.ht-list')).toHaveAttribute('data-priority', '0')
+
+  // 日付のカレンダー: 下へ払うと前の月へ。ブラウザの動き（引っ張って再読み込み）には渡さない
+  await page.waitForTimeout(100)   // 勢いよく払った直後でも、次のタップが効く
+  await page.getByRole('button', { name: '業務を追加', exact: true }).tap()
+  await page.getByRole('button', { name: 'タスク', exact: true }).tap()
+  await page.locator('.quick [data-row=day]').tap()
+  const month = page.locator('.registration-month h2 b')
+  const before = await month.textContent()
+  await page.waitForTimeout(400)
+  await page.evaluate(() => { window.__left = 0; addEventListener('touchmove', e => { if (!e.defaultPrevented) window.__left++ }) })
+  const [x, y] = await mid(page.locator('.registration-month .jm-grid'))
+  await drag([x, y - 80], [x, y + 120])
+  await expect(month).not.toHaveText(before)
+  expect(await page.evaluate(() => window.__left)).toBe(0)
+  expect(await page.evaluate(() => getComputedStyle(document.documentElement).overscrollBehaviorY)).toBe('none')
+})

@@ -13,16 +13,18 @@ const N = { id: 'n1', title: '年末', body: '17時まで', by: '高木', at: '2
 
 it('古い Worker の返事（業務の一覧）では出さない', async () => {
   api.list = []
-  const r = await mount((await import('./HomeNotices.vue')).default, { extra: 0 })
-  expect(r.value.ready).toBe(false); expect(host.querySelector('details')).toBeNull()
+  const r = await mount((await import('./HomeBar.vue')).default, { extra: 0, alerts: 0, past: 0 })
+  expect(r.value.ready).toBe(false); expect(host.querySelector('.hb')).toBeNull()
 })
 it('読んでいない数を出し、開くと読んだ印を送る', async () => {
   api.list = { actor: 'owner', notices: [N, { ...N, id: 'n2', read: true, canRemove: true }] }
-  await mount((await import('./HomeNotices.vue')).default, { extra: 1 })
-  const d = host.querySelector('details')
-  expect(d.querySelector('summary span').textContent).toBe('2')
-  expect(d.querySelectorAll('footer button')).toHaveLength(1)
-  d.open = true; await settle()
+  await mount((await import('./HomeBar.vue')).default, { extra: 1, alerts: 0, past: 0 })
+  const b = host.querySelector('.hb-row button')
+  expect(b.querySelector('i').textContent).toBe('2')
+  expect(host.querySelector('.hb-tray')).toBeNull()
+  b.click(); await settle()
+  expect(host.querySelectorAll('footer button')).toHaveLength(1)
+  expect(host.querySelector('article i').textContent).toBe('新')
   expect(api.posts).toEqual([{ op: 'read', ids: ['n1'], actor: 'owner' }])
 })
 it('登録に失敗したら中身を残し、同じ id で送り直す', async () => {
@@ -35,4 +37,16 @@ it('登録に失敗したら中身を残し、同じ id で送り直す', async 
   expect(form.textContent).toContain('登録できませんでした'); expect(t.value).toBe('年末')
   form.dispatchEvent(new Event('submit')); await settle()
   expect(calls[1]).toEqual(calls[0])
+})
+it('お知らせ・要確認・期限超過は横1列。中身のあるものだけ出し、開くのは1つだけ', async () => {
+  api.list = { actor: 'owner', notices: [N] }
+  const r = await mount((await import('./HomeBar.vue')).default, { extra: 0, alerts: 2, past: 1 })
+  const bs = () => [...host.querySelectorAll('.hb-row > button')]
+  const opened = () => bs().map(b => b.getAttribute('aria-expanded'))
+  expect(bs().map(b => b.firstChild.textContent.trim())).toEqual(['お知らせ', '要確認', '期限超過'])
+  bs()[2].click(); await settle(); expect(opened()).toEqual(['false', 'false', 'true'])
+  bs()[1].click(); await settle(); expect(opened()).toEqual(['false', 'true', 'false'])
+  bs()[1].click(); await settle(); expect(host.querySelector('.hb-tray')).toBeNull()
+  await r.value.showAlerts(); expect(opened()).toEqual(['false', 'true', 'false'])
+  expect(api.posts).toEqual([])
 })

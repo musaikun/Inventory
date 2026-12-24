@@ -24,7 +24,7 @@ import {homeUpcoming} from '../services/homeUpcoming.js'
 import { methodOf, type TodayRow } from '../services/homeToday.js'
 import GroupTasks from './GroupTasks.vue'
 import PersonalTasks from './PersonalTasks.vue'
-import HomeNotices from './HomeNotices.vue'
+import HomeBar from './HomeBar.vue'
 import HomeOrder from './HomeOrder.vue'
 import { ref, nextTick, computed, watch, onMounted, onUnmounted } from 'vue'
 import AppWordmark from './AppWordmark.vue'
@@ -81,7 +81,7 @@ const dateLabel = `${now.getMonth() + 1}/${now.getDate()}（${WEEK[now.getDay()]
 
 const { state: weatherState } = useWeather()
 const groups=ref<InstanceType<typeof GroupTasks>|null>(null)
-const notices = ref<InstanceType<typeof HomeNotices> | null>(null)
+const notices = ref<InstanceType<typeof HomeBar> | null>(null)
 const personal = ref<InstanceType<typeof PersonalTasks> | null>(null)
 const { state: loadState, retry: reload } = useHomeLoad([personal, groups], () => { _tasksPulled.value = true })
 const solo = computed(()=>staffNames.value.length===1 && staffNames.value[0]?.owner===true)
@@ -150,12 +150,9 @@ async function changeOrder(group:number, value:number) {
     if (delta) el.animate?.([{transform:'translateY('+delta+'px)'},{transform:'none'}],{duration:300,easing:'ease-out'})
   })
 }
-const pendingBox = ref<HTMLDetailsElement>()
-function locateHandoff(id:string) {
-  const box = pendingBox.value
-  if (!box) return
-  box.open = true
-  const row = Array.from(box.querySelectorAll('button')).find(b => b.dataset.handoff === id)
+async function locateHandoff(id:string) {
+  await notices.value?.showAlerts()
+  const row = Array.from(homeList.value?.querySelectorAll<HTMLElement>('[data-handoff]') ?? []).find(b => b.dataset.handoff === id)
   if (!row) return
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
   row.focus({preventScroll:true})
@@ -339,14 +336,22 @@ function onShortcut(k: string) {
          欄ごとに1件ずつカードを並べ、全部をここで見る（下へスクロール・User 2026-12-06）。カードを押すと詳細の画面 -->
     <section class="ht-today" aria-label="本日の状況">
         <div ref="homeList" class="ht-list" :data-priority="sectionOrder">
-        <details ref="pendingBox" v-if="handoffs.length" class="ht-box ap" style="order:-4">
-          <summary class="ht-bxh"><b>要確認</b><span>{{ handoffs.length }}</span></summary>
-          <button v-for="{ t, why } in handoffs" :data-handoff="t.id" :key="t.id" class="ht-card" type="button" @click="emit('openItem', {type:t.progress ? 'progress' : 'task', id:t.id})">
-            <span class="ht-nm"><span class="ht-t1"><b>{{ t.text }}</b></span>
-              <span class="ht-t2">{{ why }}</span>
-            </span><span class="ht-go" aria-hidden="true">›</span>
-          </button>
-        </details>
+        <!-- お知らせ・要確認・期限超過を横1列に（モックの .barpair）。お知らせの slot はアプリが自動で登録したやること（管理者だけ・済みにするだけ・User 2026-12-07） -->
+        <HomeBar ref="notices" :extra="status.app.length" :alerts="handoffs.length" :past="status.past.length">
+          <template #news>
+            <HomeTaskCard v-for="r in status.app" :key="r.key" v-bind="card(r)" plain @check="quickCheck(r)" @open="emit('openItem', r.ref)" />
+          </template>
+          <template #alerts>
+            <button v-for="{ t, why } in handoffs" :data-handoff="t.id" :key="t.id" class="ht-card" type="button" @click="emit('openItem', {type:t.progress ? 'progress' : 'task', id:t.id})">
+              <span class="ht-nm"><span class="ht-t1"><b>{{ t.text }}</b></span>
+                <span class="ht-t2">{{ why }}</span>
+              </span><span class="ht-go" aria-hidden="true">›</span>
+            </button>
+          </template>
+          <template #past>
+            <HomeTaskCard v-for="r in status.past" :key="r.key" v-bind="card(r)" :right="r.tag?.label" tone="late" @check="quickCheck(r)" @open="emit('openItem', r.ref)" @attention="locateHandoff" />
+          </template>
+        </HomeBar>
         <section v-if="status.events.length" class="ht-box ev" aria-label="本日の予定">
           <header class="ht-bxh"><b>本日の予定</b><span>{{ status.eventCount }}</span></header>
           <button v-for="e in status.events" :key="e.key" type="button" class="ht-card ht-evr" :data-key="e.key" :aria-label="`${e.title}を開く`" @click="emit('openItem', e.ref)">
@@ -393,16 +398,6 @@ function onShortcut(k: string) {
         <details v-if="somedayTasks.length" class="ht-box future">
           <summary class="ht-bxh"><b>いつか</b><span>{{ somedayTasks.length }}</span></summary>
           <button v-for="t in somedayTasks" :key="t.id" type="button" class="ht-card" @click="emit('openItem',{type:t.progress ? 'progress' : 'task',id:t.id})"><span class="ht-nm"><b>{{ t.text }}</b></span><span class="ht-go" aria-hidden="true">›</span></button>
-        </details>
-        <!-- お知らせ: 店のお知らせと、アプリから。アプリから＝ アプリが自動で登録したやること（管理者だけ・済みにするだけ・User 2026-12-07） -->
-        <HomeNotices ref="notices" :extra="status.app.length">
-          <HomeTaskCard v-for="r in status.app" :key="r.key" v-bind="card(r)" plain @check="quickCheck(r)" @open="emit('openItem', r.ref)" />
-        </HomeNotices>
-
-        <!-- 過ぎたタスク: 期限を過ぎて、まだ済んでいないもの（User 2026-12-06） -->
-        <details v-if="status.past.length" class="ht-box ps" aria-label="過ぎたタスク">
-          <summary class="ht-bxh"><b>期限超過</b><span>{{ status.past.length }}</span></summary>
-          <HomeTaskCard v-for="r in status.past" :key="r.key" v-bind="card(r)" :right="r.tag?.label" tone="late" @check="quickCheck(r)" @open="emit('openItem', r.ref)" @attention="locateHandoff" />
         </details>
     <!-- 登録した直後: 品目が無いと何も始まらないので、最初の一歩だけを出す。品目が入れば消える -->
     <section v-if="firstRun" class="ht-first" aria-label="はじめに">
