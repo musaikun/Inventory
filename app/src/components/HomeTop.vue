@@ -34,6 +34,8 @@ import { repeatKind } from '../services/checklistSchedule.js'
 import { homeStatus, type HomeRow, type HomeEvent, type HomeRef } from '../services/homeStatus.js'
 import { storeName, isAuthenticated, isAdmin, can, canSeeReport, staffNames, loadStaffNames } from '../composables/useAuth.js'
 import { aliveTasks, isAutoTask, type Task } from '../composables/useTasks.js'
+import { isMeId } from '../composables/useDeviceId.js'
+import { attentionOf } from '../services/taskFlow.js'
 import { useHistory } from '../composables/useHistory.js'
 import { useWeather } from '../composables/useWeather.js'
 import { localDateKey } from '../utils/localDate.js'
@@ -166,7 +168,7 @@ function locateHandoff(id:string) {
 const dayHead = (d: string) => { const x = new Date(`${d}T00:00:00`); return `${d.slice(0, 4) === today.slice(0, 4) ? '' : `${x.getFullYear()}/`}${x.getMonth() + 1}/${x.getDate()}（${WEEK[x.getDay()]}）` }
 const somedayTasks = computed(() => _someday.value.filter(t => !t.progress && !isAutoTask(t)))
 const upcoming=computed(()=>homeUpcoming(aliveTasks.value,_nowDay.value))
-const handoffs = computed(() => aliveTasks.value.filter(t => t.rework === 'received' || t.reassignment || !t.doneAt && (t.handoff === 'received' || t.handoff === 'declined')))
+const handoffs = computed(() => { const now = nowHm.value ? Date.now() : 0; return aliveTasks.value.flatMap(t => { const why = attentionOf(t, { admin: isAdmin.value, creator: isMeId(t.createdById), assigned: isAssignedToMe(t) }, now); return why ? [{ t, why }] : [] }) })
 const tasksById = computed(() => new Map(aliveTasks.value.map(t => [t.id,t])))
 const mineIds = computed(()=>new Set(aliveTasks.value.filter(t=>isAssignedToMe(t)).map(t=>t.id)))
 function displayWho(r:HomeRow) {
@@ -190,7 +192,7 @@ const _todayRow = (key: string, title: string, time: string, t: Task | undefined
 const isDone = (t: { id: string, assign?: string | null, doneAt?: unknown }) => (t.assign === 'all' ? isMarkedByMe(t) || !!t.doneAt : !!t.doneAt)
 const todayRows = computed((): TodayRow[] => [
   ...status.value.rows.map(r => _todayRow(r.key, r.title, r.time, 'id' in r.ref ? tasksById.value.get(r.ref.id) : undefined, false)),
-  ...todays.value.filter(t => !t.progress && isDone(t) && !isAutoTask(t)).map(t => _todayRow(t.id, t.text, t.dueTime || '', t, true)),
+  ...todays.value.filter(t => !t.progress && isDone(t) && !t.closedAt && !isAutoTask(t)).map(t => _todayRow(t.id, t.text, t.dueTime || '', t, true)),
 ])
 const mineRows = computed(() => { const p = personal.value; return p?.ready ? p.items.filter(t => p.scheduled(t) && (!p.done(t) || t.repeat !== 'once' || t.day === p.today)).map(t => ({ t, done: p.done(t), sub: t.repeat !== 'once' || t.day !== p.today ? p.describe(t) : '' })) : [] })
 // 終わった全員完了は、期限の日のうちだけ完了済みに残す（それ以降は業務管理の履歴）
@@ -207,8 +209,9 @@ const rowSub = (r: HomeRow) => [r.tag && r.time ? r.words || hmLabel(r.time) : '
 const evSub = (e: HomeEvent) => [e.right.startsWith('本日') ? '' : e.right, e.note].filter(Boolean).join(' ・ ')
 // ○ でその場で済み・元に戻す（定期は開いて付ける。進行中は子タスクが残っていれば確かめる）→ useQuickCheck
 const { quickable, quickCheck, undoOf, undoCheck, doneKeys } = useQuickCheck(r => emit('openItem', r))
+const startedSub = (r: HomeRow) => ('id' in r.ref && tasksById.value.get(r.ref.id)?.startedAt ? '作業中' : '')
 // 業務の1行（HomeTaskCard）に渡すもの
-const card = (r: HomeRow) => ({ r, quick: quickable(r), done: doneKeys.value.has(r.key), fresh: isNew(r), who: displayWho(r), sub: rowSub(r), task: 'id' in r.ref ? tasksById.value.get(r.ref.id) : undefined })
+const card = (r: HomeRow) => ({ r, quick: quickable(r), done: doneKeys.value.has(r.key), fresh: isNew(r), who: displayWho(r), sub: [startedSub(r), rowSub(r)].filter(Boolean).join(' ・ '), task: 'id' in r.ref ? tasksById.value.get(r.ref.id) : undefined })
 const openId = (id: string) => { const t = tasksById.value.get(id); if (t) emit('openItem', { type: 'task', id }) }
 
 // 承認待ち（参加申請のやることのうち、まだ決まっていないもの）
@@ -326,9 +329,9 @@ function onShortcut(k: string) {
         <div ref="homeList" class="ht-list" :data-priority="sectionOrder">
         <details ref="pendingBox" v-if="handoffs.length" class="ht-box ap" style="order:-4">
           <summary class="ht-bxh"><b>要確認</b><span>{{ handoffs.length }}</span></summary>
-          <button v-for="t in handoffs" :data-handoff="t.id" :key="t.id" class="ht-card" type="button" @click="emit('openItem', {type:t.progress ? 'progress' : 'task', id:t.id})">
+          <button v-for="{ t, why } in handoffs" :data-handoff="t.id" :key="t.id" class="ht-card" type="button" @click="emit('openItem', {type:t.progress ? 'progress' : 'task', id:t.id})">
             <span class="ht-nm"><span class="ht-t1"><b>{{ t.text }}</b></span>
-              <span class="ht-t2">{{ t.rework === 'received' ? '再対応の依頼' : t.reassignment ? (isAssignedToMe(t) ? '担当変更・あなたが担当です' : '担当変更・担当から外れました') : t.handoff === 'received' ? '引き継ぎ依頼' : '辞退されました・あなたが担当です' }}</span>
+              <span class="ht-t2">{{ why }}</span>
             </span><span class="ht-go" aria-hidden="true">›</span>
           </button>
         </details>

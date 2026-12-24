@@ -20,6 +20,7 @@ const md = (date: string) => { const d = new Date(date + 'T00:00:00'); return `$
 const hm = (iso: string | null) => { if (!iso) return ''; const d = new Date(iso); return `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}` }
 // 1日に何回もの表は回の数（済み 2/3回）、1回の表は項目の数
 function badge(h: HistoryDay) {
+  if (h.status === 'skip') return 'スキップ'
   if (isSimple(h.cl) && h.totalSlots === 1) return h.status === 'done' ? '済' : h.status === 'open' ? 'まだ' : 'やっていない'
   const n = h.totalSlots > 1 ? `${h.doneSlots}/${h.totalSlots}回` : `${h.filled}/${h.total}`
   if (h.status === 'done') { const skip = h.slots.reduce((k, s) => k + s.skip, 0); return h.totalSlots > 1 ? `済 ${n}` : skip ? `済（なし${skip}）` : `済 ${n}` }
@@ -77,6 +78,7 @@ const title = computed(() => `${props.historyOf.name ?? ''}の記録`)
 .cp-rec { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; display: grid; gap: 4px; cursor: pointer; }
 .cp-rec-h { display: flex; align-items: center; gap: 8px; font-size: 13.5px; font-weight: 800; }
 .cp-rec-h em { margin-left: auto; font-style: normal; font-size: 11px; padding: 2px 8px; border-radius: 999px; background: #dcfce7; color: #166534; }
+.cp-rec-h em.skip { background: #e2e8f0; color: #475569; }
 .cp-rec-h em.partial, .cp-rec-h em.none { background: #fee2e2; color: #b91c1c; }
 .cp-rec-h em.open { background: #eef2ff; color: #3730a3; }
 .cp-rec-s { font-size: 11.5px; color: var(--text-muted); line-height: 1.5; }

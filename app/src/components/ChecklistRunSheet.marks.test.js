@@ -9,6 +9,9 @@ vi.mock('../composables/useChecklists.js', () => ({
   canMarkChecklist: () => true,
   canUnmark: () => H.unmark,
   canEditChecklist: () => false,
+  canReviseChecklist: () => false,
+  canSkipRun: () => false,
+  EVERY: '*',
   CL_ITEM_MAX: 30,
 }))
 vi.mock('../composables/useEscapeKey.js', () => ({ useEscapeKey: () => {}, useLayerWhile: () => {} }))

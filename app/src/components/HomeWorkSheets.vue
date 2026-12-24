@@ -108,13 +108,13 @@ defineExpose({
   <!-- 業務管理（メニューから・User 2026-12-24） -->
   <WorkHub
     v-if="hub" :initial-tab="hub.tab" @close="hub = null" @add="taskAdd = {}" @staff="openStaffPage" @edit="cl => taskAdd = { editOf: cl }"
-    @records="cl => records = cl" @days="cl => days = cl" @open-progress="t => homeProg = t" @copy-personal="draft => taskAdd = { draft }"
+    @records="cl => records = cl" @days="cl => days = cl" @open-progress="t => homeProg = t" @open-task="id => openItem({ type: taskById(id)?.progress ? 'progress' : 'task', id })" @open-run="r => routineRun = r" @copy-personal="draft => taskAdd = { draft }"
   />
   <RoutineDays v-if="days" :history-of="days" @close="days = null" @open-run="x => routineRun = x" />
   <ChecklistRunSheet v-if="routineRun" :cl="routineRun.cl" :date="routineRun.date" :slot="routineRun.slot || ''" @close="routineRun = null" @history="cl => { routineRun = null; records = cl }" @edit="cl => { routineRun = null; taskAdd = { editOf: cl } }" />
   <RoutineRecords v-if="records" :focus="records" @close="records = null" @open-run="x => { records = null; routineRun = x }" />
   <ChecklistTemplatesPage v-if="templatesOpen" @close="fromTemplates()" @use-checklist="t => fromTemplates({ checklist: t })" @use-template="t => fromTemplates({ template: t })" />
-  <TaskDetailPage v-if="homeTask" :key="homeTask" :task-id="homeTask" @close="homeTask = null" />
+  <TaskDetailPage v-if="homeTask" :key="homeTask" :task-id="homeTask" @close="homeTask = null" @open="id => homeTask = id" />
   <ProgressSheet v-if="homeProg" :task="homeProg" @close="homeProg = null" @edit="x => { homeProg = null; taskAdd = { editTaskOf: x } }" />
   <TaskAddSheet
     v-if="taskAdd" allow-draft :quick="!taskAdd.event && !taskAdd.editOf && !taskAdd.editTaskOf" :destinations="destinations" :start-kind="taskAdd.event ? 'event' : ''" :checklist="opt(taskAdd.checklist)" :template="opt(taskAdd.template)" :draft="opt(taskAdd.draft)"

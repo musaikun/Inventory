@@ -1,3 +1,4 @@
+import { remindRework } from './taskRework.js'
 import { cleanupExpiredTokens } from './tokenRotation.js'
 import { cleanupErrors } from './errorLog.js'
 import { JOIN_KIND, joinTaskText, responsibleAdmin } from './staffJoinTask.js'
@@ -251,6 +252,11 @@ export async function handleCron(env: Env): Promise<void> {
     await remindJoinTasks(env)
   } catch (error) {
     console.warn('[push] join reminder failed:', getField(error, 'message') ?? error)
+  }
+  try {
+    await remindRework(env.DB, (code, to, body) => notifyAssignment(env, code, to, body, { tag: 'task-rework' }))
+  } catch (error) {
+    console.warn('[push] rework reminder failed:', getField(error, 'message') ?? error)
   }
   try {
     await remindStaleProgress(env)

@@ -60,7 +60,7 @@ async function team(){
   h.sqlite.exec("INSERT INTO staff (id,shop_code,name,role,status,created_at,updated_at) VALUES ('b','SHOPAA','B','staff','active','2026','2026')")
   const run=(id,assignmentAction,expectedAt=input.expectedAt,targetId='b')=>
     changeClaim(h.db,code,actor(id),{...input,assignmentAction,expectedAt,targetId})
-  const read=async viewer=>(await handleTasksGet(h.db,code,3650,{viewer}))[0]
+  const read=async viewer=>(await handleTasksGet(h.db,code,3650,{viewer,admin:false}))[0]
   return {h,run,read}
 }
 it('本人から有効な相手だけに依頼し、承諾時だけ担当を変更',async()=>{
@@ -163,7 +163,7 @@ it('再対応は完了者のみ。依頼理由の閲覧、撤回、競合と失�
   const h=await setup({doneAt:input.expectedAt,doneById:'a',doneBy:'A'})
   const run=(id,assignmentAction,expectedAt=input.expectedAt,reason='点検漏れ')=>
     changeClaim(h.db,code,actor(id),{...input,assignmentAction,expectedAt,reason})
-  const read=async viewer=>(await handleTasksGet(h.db,code,3650,{viewer}))[0]
+  const read=async viewer=>(await handleTasksGet(h.db,code,3650,{viewer,admin:false}))[0]
   expect((await run('a','requestRework'))._status).toBe(409)
   expect((await run('b','requestRework',undefined,' '))._status).toBe(400)
   const [req,dup]=await Promise.all(['b','c'].map(id=>run(id,'requestRework')))

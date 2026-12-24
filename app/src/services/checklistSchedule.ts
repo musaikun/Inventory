@@ -20,11 +20,11 @@ export interface ChecklistItem { id: string, text?: string }
 // type にしておく（interface だと Record<string, unknown> を受ける関数・画面へ渡せない）
 export type Checklist = {
   id: string, name?: string, items?: unknown, deletedAt?: unknown, paused?: unknown, breaks?: unknown, carryFrom?: unknown,
-  startDate?: string | null, repeat?: string | null, repeatDays?: string | number | null, dueTimes?: unknown,
+  startDate?: string | null, endDate?: unknown, repeat?: string | null, repeatDays?: string | number | null, dueTimes?: unknown,
 }
 /** 1項目の印（done ✓ / skip 今日はなし） */
 export interface Mark { s?: string, at?: string | null, by?: string | null }
-export type RunStatus = 'done' | 'partial' | 'none' | 'open'
+export type RunStatus = 'done' | 'partial' | 'none' | 'open' | 'skip'
 
 const _optStr = (v: unknown): boolean => v == null || typeof v === 'string'
 /** 表の形か（id が文字で、使う項目が読める形）。元の表をそのまま使う（写さない） */
@@ -47,9 +47,11 @@ export const WHOLE = '_'
 /** 項目なし（押せば済む1件）か */
 export const isSimple = (cl: unknown): boolean => !(isRecord(cl) && Array.isArray(cl.items) && cl.items.length)
 
+/** 終了日（この日までは出す）を過ぎているか */
+export const endedBefore = (cl: unknown, date: string): boolean => isRecord(cl) && typeof cl.endDate === 'string' && !!cl.endDate && cl.endDate < date
 /** 予定の上でその日に出すか（記録の有無は見ない） */
 export function scheduledOn(cl: unknown, date: string): boolean {
-  if (!isChecklist(cl) || cl.deletedAt || cl.paused || onBreak(cl.breaks,date) || !cl.startDate || date < cl.startDate) return false
+  if (!isChecklist(cl) || cl.deletedAt || cl.paused || onBreak(cl.breaks,date) || !cl.startDate || date < cl.startDate || endedBefore(cl, date)) return false
   if (cl.repeat === 'daily') return true
   if (cl.repeat === 'weekly') {
     const days = String(cl.repeatDays ?? '').split(',').filter(Boolean).map(Number)
@@ -86,6 +88,7 @@ function _slotRun<C extends Checklist>(cl: C, run: Record<string, unknown> | nul
   return {
     cl, date, slot, items, marks, done, skip, total, filled,
     complete: total > 0 && filled >= total,
+    skipped: total > 0 && skip >= total,   // 回ごと見送った（率に数えない・UX-001）
     started: filled > 0,
     lastAt: ats[ats.length - 1] ?? null,
   }
@@ -114,6 +117,7 @@ function _day<C extends Checklist>(cl: C, runs: unknown, date: string) {
     timed: slots.some(s => s.slot),
     doneSlots, totalSlots: slots.length,
     complete: doneSlots === slots.length,
+    skipped: slots.every(s => s.skipped),
     started: slots.some(s => s.started),
     filled: slots.reduce((n, s) => n + s.filled, 0),
     total: slots.reduce((n, s) => n + s.total, 0),
@@ -137,7 +141,7 @@ export function checklistsOn(lists: readonly unknown[] | null | undefined, runs:
 
 /**
  * 記録（新しい日から）。今日から days 日さかのぼって、出す日ごとに1行
- * status: 'done'（済み）/ 'partial'（未完了）/ 'none'（手つかず）/ 'open'（今日でまだ途中）
+ * status: 'skip'（見送り）/ 'done'（済み）/ 'partial'（未完了）/ 'none'（手つかず）/ 'open'（今日でまだ途中）
  */
 export function checklistHistory(cl: unknown, runs: unknown, { today = localDateKey(), days = 60 }: { today?: string, days?: number } = {}) {
   const out: (DayChecklist & { status: RunStatus, from: string | null, to: string | null, names: string[] })[] = []
@@ -146,7 +150,7 @@ export function checklistHistory(cl: unknown, runs: unknown, { today = localDate
     const date = localDateKey(d)
     const r = dayChecklist(cl, runs, date)
     if (r) {
-      const status: RunStatus = r.complete ? 'done' : date === today ? 'open' : r.started ? 'partial' : 'none'
+      const status: RunStatus = r.skipped ? 'skip' : r.complete ? 'done' : date === today ? 'open' : r.started ? 'partial' : 'none'
       const marks = r.slots.flatMap(s => Object.values(s.marks))
       const ats = marks.map(m => _mark(m).at).filter((x): x is string => !!x).sort()
       const names = [...new Set(marks.map(m => _mark(m).by).filter((x): x is string => !!x))]
@@ -183,12 +187,13 @@ export function whenLabel(cl: unknown): string {
 /**
  * 記録の色（User決定 2026-10-23・モック docs/mocks/routine-records.html）
  * 'y' やった（全部の項目・全部の回）/ 'p' 途中で終わり（一部だけ・1日に何回もで抜けた回がある）/ 'n' 抜け（何もしていない）/
- * 't' 今日でまだ / 'f' 先の日（予定あり）/ 'o' 予定なし
+ * 's' 全部の回を見送った（率に数えない）/ 't' 今日でまだ / 'f' 先の日（予定あり）/ 'o' 予定なし
  */
-export type DayStatus = 'y' | 'p' | 'n' | 't' | 'f' | 'o'
+export type DayStatus = 's' | 'y' | 'p' | 'n' | 't' | 'f' | 'o'
 export function dayStatus(cl: unknown, runs: unknown, date: string, today = localDateKey()): DayStatus {
   const r = dayChecklist(cl, runs, date)
   if (!r) return 'o'
+  if (r.skipped) return 's'
   if (r.complete) return 'y'
   if (date > today) return 'f'
   if (date === today) return 't'

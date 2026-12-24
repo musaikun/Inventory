@@ -66,6 +66,8 @@ export function cleanTimes(v: unknown): string | null {
 
 /** 項目なしのルーティンの印に使う項目 id */
 export const WHOLE = '_'
+/** その回の全部（スキップと、その取り消し） */
+export const EVERY = '*'
 
 /** 繰り返しの日: weekly は曜日（0〜6）、monthly は日（1〜31・月末は 'L'）のカンマ区切り。合わなければ null */
 export function cleanDays(mode: unknown, v: unknown): string | null {
@@ -89,7 +91,7 @@ type Repeat = typeof CL_REPEAT[number]
 export interface ChecklistView {
   id: string, name: string, items: ChecklistItem[], repeat: Repeat, repeatDays: string | null,
   startDate: string, dueTimes: string[], assign: 'person' | 'anyone', assigneeId: string | null, assigneeName: string | null,
-  breaks?: unknown, carryFrom: string | null, paused: boolean, createdBy: string, createdById: string, createdAt: string, updatedAt: string, deletedAt: string | null,
+  breaks?: unknown, carryFrom: string | null, endDate: string | null, allowSkip: boolean, paused: boolean, createdBy: string, createdById: string, createdAt: string, updatedAt: string, deletedAt: string | null,
 }
 /** 端末へ返す1回の記録 */
 export interface ChecklistRunView {
@@ -100,7 +102,7 @@ const _list = (r: Omit<ChecklistRow, 'shop_code'>): ChecklistView => ({
   repeat: CL_REPEAT.find(k => k === r.repeat_mode) ?? 'none', repeatDays: r.repeat_days ?? null,
   startDate: r.start_date, dueTimes: r.due_times ? r.due_times.split(',') : [],
   assign: r.assign_mode === 'person' ? 'person' : 'anyone', assigneeId: r.assignee_id ?? null, assigneeName: r.assignee_name ?? null,
-  breaks:_json(r.breaks_json,[]), carryFrom: r.carry_from ?? null, paused: !!r.paused, createdBy: r.created_by ?? '', createdById: r.created_by_id ?? '',
+  breaks:_json(r.breaks_json,[]), carryFrom: r.carry_from ?? null, endDate: r.end_date ?? null, allowSkip: r.allow_skip !== 0, paused: !!r.paused, createdBy: r.created_by ?? '', createdById: r.created_by_id ?? '',
   createdAt: r.created_at, updatedAt: r.updated_at, deletedAt: r.deleted_at ?? null,
 })
 /** 端末へ返す形（1日だけの変更からも使う） */
@@ -115,7 +117,7 @@ interface Who { id?: string, name?: string | null }
 /** POST /store/:code/checklists の本文（端末から・中身は確かめてから使う） */
 interface ChecklistBody {
   id?: unknown, name?: unknown, items?: unknown, repeat?: unknown, repeatDays?: unknown, startDate?: unknown, deletedAt?: unknown,
-  assign?: unknown, assigneeId?: unknown, assigneeName?: unknown, dueTimes?: unknown, breaks?:unknown, paused?: unknown, carryOver?: unknown,
+  assign?: unknown, assigneeId?: unknown, assigneeName?: unknown, dueTimes?: unknown, breaks?:unknown, paused?: unknown, carryOver?: unknown, endDate?: unknown, allowSkip?: unknown,
   baseUpdatedAt?: unknown, updatedAt?: unknown,
 }
 /** POST …/runs/:date/mark の本文 */
@@ -130,7 +132,7 @@ type ChecklistResult =
  */
 export async function handleChecklistsGet(
   db: D1Database, code: string, sinceDays: unknown,
-): Promise<{ ok: true, extendedTasks:true, taskOptions:true, routineOptions:true, checklists: ChecklistView[], runs: ChecklistRunView[] }> {
+): Promise<{ ok: true, extendedTasks:true, taskOptions:true, routineOptions:true, routineEnd:true, checklists: ChecklistView[], runs: ChecklistRunView[] }> {
   const n = Math.min(Math.max(Number(sinceDays) || 120, 1), 400)
   const since = utcDateKey(Date.now() - n * 86400_000)
   const lists = (await db.prepare(`
@@ -140,7 +142,7 @@ export async function handleChecklistsGet(
     SELECT checklist_id, run_date, run_slot, items_json, marks_json, updated_at FROM checklist_runs
     WHERE shop_code = ? AND run_date >= ? ORDER BY run_date DESC LIMIT 5000
   `).bind(code, since).all<Pick<ChecklistRunRow, 'checklist_id' | 'run_date' | 'run_slot' | 'items_json' | 'marks_json' | 'updated_at'>>()).results ?? []
-  return { ok: true, extendedTasks:true, taskOptions:true, routineOptions:true, checklists: lists.map(_list), runs: runs.map(_run) }
+  return { ok: true, extendedTasks:true, taskOptions:true, routineOptions:true, routineEnd:true, checklists: lists.map(_list), runs: runs.map(_run) }
 }
 
 /**
@@ -148,7 +150,7 @@ export async function handleChecklistsGet(
  * @param {{ id: string, name: string }} who 作った人（新しく作るときだけ刻む）
  */
 export async function handleChecklistUpsert(
-  db: D1Database, code: string, body: ChecklistBody = {}, who: Who = {}, { admin = true }: { admin?: boolean } = {},
+  db: D1Database, code: string, body: ChecklistBody = {}, who: Who = {}, { admin = true, editOthers = false }: { admin?: boolean, editOthers?: boolean } = {},
 ): Promise<ChecklistResult> {
   const id = typeof body.id === 'string' ? body.id : ''
   const name = _short(body.name, CL_NAME_MAX)
@@ -169,7 +171,9 @@ export async function handleChecklistUpsert(
   const prev = await db.prepare('SELECT * FROM checklists WHERE id = ?').bind(id).first<ChecklistRow>()
   if (prev && prev.shop_code !== code) return { _status: 404, error: '見つかりません' }   // 他店舗のIDは存在を漏らさない
   // スタッフが直せる・消せるのは自分が作ったものだけ（作るのは誰でも・User決定 2026-11-05）
-  if (prev && !admin && prev.created_by_id !== who.id) {
+  // 他の人の業務の編集を許された人は、直すだけ（消す・止める・終えるはできない・UX-001）
+  const revise = editOthers && !!prev && !prev.deleted_at && !deletedAt && !!prev.paused === !!body.paused && (body.endDate === undefined || (body.endDate || null) === (prev.end_date ?? null))
+  if (prev && !admin && !revise && prev.created_by_id !== who.id) {
     return { _status: 403, code: 'checklist_forbidden', error: 'このチェック表を直す・消すのは、作った人と管理者だけです' }
   }
   // 順番はサーバーの時計（CLOCK-001）。前に見ていた版（baseUpdatedAt）を送ってくる端末は、その間に他の人が直していたら
@@ -187,27 +191,32 @@ export async function handleChecklistUpsert(
   const deletedAtS = deletedAt ? (prev?.deleted_at || nowIso) : null
   // 持ち越し（UX-001）: 入れた日からの回だけ。送らない端末は前のまま。1回だけの表は持たない
   const carry = repeat === 'none' ? null : body.carryOver === undefined ? prev?.carry_from ?? null : body.carryOver === true ? prev?.carry_from ?? dayJst(nowIso) : null
+  // 終了日・スキップの許可（UX-001）: 送らない端末は前のまま
+  if (typeof body.endDate === 'string' && body.endDate && !_DATE.test(body.endDate)) return { _status: 400, code: 'invalid_checklist', error: '終了日を確認してください' }
+  const endDate = repeat === 'none' ? null : body.endDate === undefined ? prev?.end_date ?? null : typeof body.endDate === 'string' && body.endDate ? body.endDate : null
+  const allowSkip = body.allowSkip === undefined ? prev?.allow_skip ?? 1 : body.allowSkip === false ? 0 : 1
   const row = {
     id, name, items_json: JSON.stringify(items), repeat_mode: repeat, repeat_days: repeatDays, start_date: startDate,
     due_times: cleanTimes(body.dueTimes),
     assign_mode: assign, assignee_id: assigneeId, assignee_name: assign === 'person' ? (_short(body.assigneeName, 40) || null) : null,
-    breaks_json:pauses, carry_from: carry, paused: body.paused ? 1 : 0,
+    breaks_json:pauses, carry_from: carry, end_date: endDate, allow_skip: allowSkip, paused: body.paused ? 1 : 0,
     created_by: prev ? prev.created_by : _short(who.name, 40), created_by_id: prev ? prev.created_by_id : _short(who.id, 64),
     created_at: prev ? prev.created_at : updatedAt, updated_at: updatedAt, deleted_at: deletedAtS,
   }
   const write = db.prepare(`
     INSERT INTO checklists (id, shop_code, name, items_json, repeat_mode, repeat_days, start_date, due_times,
-      assign_mode, assignee_id, assignee_name, paused, created_by, created_by_id, created_at, updated_at, deleted_at, breaks_json, carry_from)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      assign_mode, assignee_id, assignee_name, paused, created_by, created_by_id, created_at, updated_at, deleted_at, breaks_json, carry_from, end_date, allow_skip)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(id) DO UPDATE SET
       name = excluded.name, items_json = excluded.items_json, repeat_mode = excluded.repeat_mode, repeat_days = excluded.repeat_days,
       start_date = excluded.start_date, due_times = excluded.due_times, assign_mode = excluded.assign_mode,
       assignee_id = excluded.assignee_id, assignee_name = excluded.assignee_name, paused = excluded.paused, breaks_json = excluded.breaks_json, carry_from = excluded.carry_from,
+      end_date = excluded.end_date, allow_skip = excluded.allow_skip,
       updated_at = excluded.updated_at, deleted_at = excluded.deleted_at
     WHERE checklists.shop_code = excluded.shop_code AND checklists.updated_at = ?
   `).bind(row.id, code, row.name, row.items_json, row.repeat_mode, row.repeat_days, row.start_date, row.due_times,
     row.assign_mode, row.assignee_id, row.assignee_name, row.paused, row.created_by, row.created_by_id,
-    row.created_at, row.updated_at, row.deleted_at, row.breaks_json, row.carry_from, prev?.updated_at ?? '')
+    row.created_at, row.updated_at, row.deleted_at, row.breaks_json, row.carry_from, row.end_date, row.allow_skip, prev?.updated_at ?? '')
   // 変更の記録は同じ batch（DATA-001）。この版が書けたときだけ足す
   const ch = checklistChange(prev, row)
   const logs = ch ? logStatements(db, code, who, [{ target: 'checklist', targetId: id, ...ch }], undefined,
@@ -235,36 +244,42 @@ export async function handleChecklistMark(
   const slot = typeof body.slot === 'string' ? body.slot : ''
   if (slot && !_TIME.test(slot)) return { _status: 400, error: '回の時刻が正しくありません' }
   if (!who?.id) return { _status: 400, error: '誰の印か分かりません' }
-  if (!_ID.test(id) || !_DATE.test(date) || !_ID.test(itemId)) return { _status: 400, error: '内容が正しくありません' }
+  if (!_ID.test(id) || !_DATE.test(date) || !(itemId === EVERY || _ID.test(itemId))) return { _status: 400, error: '内容が正しくありません' }
   const today = dayJst(nowIso)
   if (date > today) return { _status: 403, code: 'checklist_forbidden', error: 'その日になってから✓を付けてください' }
-  const cl = await db.prepare('SELECT name, items_json, assign_mode, assignee_id, deleted_at, breaks_json FROM checklists WHERE id = ? AND shop_code = ?').bind(id, code)
-    .first<Pick<ChecklistRow, 'name' | 'items_json' | 'assign_mode' | 'assignee_id' | 'deleted_at' | 'breaks_json'>>()
+  const cl = await db.prepare('SELECT name, items_json, assign_mode, assignee_id, deleted_at, breaks_json, end_date, allow_skip FROM checklists WHERE id = ? AND shop_code = ?').bind(id, code)
+    .first<Pick<ChecklistRow, 'name' | 'items_json' | 'assign_mode' | 'assignee_id' | 'deleted_at' | 'breaks_json' | 'end_date' | 'allow_skip'>>()
   if (!cl || cl.deleted_at) return { _status: 404, error: '見つかりません' }
   if (cl.assign_mode === 'person' && cl.assignee_id !== who.id && !admin) {
     return { _status: 403, code: 'checklist_forbidden', error: 'このルーティンに✓を付けられるのは、担当の人と管理者だけです' }
   }
+  if (state === 'skip' && cl.allow_skip === 0 && !admin) return { _status: 403, code: 'checklist_forbidden', error: 'このルーティンをスキップできるのは管理者だけです' }
+  if (itemId === EVERY && (state === 'done' || (state === 'skip' && !_short(body.reason, CL_REASON_MAX)))) return { _status: 400, error: 'スキップの理由を入れてください' }
   for (let i = 0; i < 4; i++) {
     const run = await db.prepare('SELECT items_json, marks_json FROM checklist_runs WHERE shop_code = ? AND checklist_id = ? AND run_date = ? AND run_slot = ?')
       .bind(code, id, date, slot).first<Pick<ChecklistRunRow, 'items_json' | 'marks_json'>>()
     if(!run&&onBreak(_json(cl.breaks_json,[]),date)) return {_status:409,error:'この日はお休みです'}
+    if (!run && cl.end_date && date > cl.end_date) return { _status: 409, error: 'この定期は終了しています' }
     const items = run ? cleanItems(_json(run.items_json, [])) : cleanItems(_json(cl.items_json, []))
     // 項目なしのルーティンは、全体を1つの印（'_'）で済ませる
-    if (!(items.length ? items.some(x => x.id === itemId) : itemId === WHOLE)) return { _status: 404, error: '項目が見つかりません' }
+    if (itemId !== EVERY && !(items.length ? items.some(x => x.id === itemId) : itemId === WHOLE)) return { _status: 404, error: '項目が見つかりません' }
     const marks = run ? _marks(run.marks_json) : {}
-    const cur = _markOf(marks, itemId)
+    // この回をまとめて見送る（まだの項目だけ）・見送りを取り消す（見送った印だけ）
+    const every = itemId === EVERY ? (items.length ? items.map(x => x.id) : [WHOLE]).filter(k => (state ? !_markOf(marks, k) : getField(_markOf(marks, k), 's') === 'skip')) : null
+    if (every && !every.length) return { ok: true, run: { checklistId: id, date, slot, items, marks } }
+    const cur = _markOf(marks, every?.[0] ?? itemId)
     if (!state) {
       if (!cur) return { ok: true, run: { checklistId: id, date, slot, items, marks } }
       const at = getField(cur, 'at')
-      if (!admin && (getField(cur, 'byId') !== who.id || dayJst(at ? String(at) : '') !== today)) {
+      if (!admin && ((every ?? [itemId]).some(k => getField(_markOf(marks, k), 'byId') !== who.id) || dayJst(at ? String(at) : '') !== today)) {
         return { _status: 403, code: 'checklist_forbidden', error: '外せるのは、付けた人がその日のうちだけです（それ以降は管理者）' }
       }
-      delete marks[itemId]
-    } else if (getField(cur, 's') === state && getField(cur, 'byId') === who.id && (state === 'done' || (getField(cur, 'reason') ?? '') === _short(body.reason, CL_REASON_MAX))) {
+      for (const k of every ?? [itemId]) delete marks[k]
+    } else if (!every && getField(cur, 's') === state && getField(cur, 'byId') === who.id && (state === 'done' || (getField(cur, 'reason') ?? '') === _short(body.reason, CL_REASON_MAX))) {
       return { ok: true, run: { checklistId: id, date, slot, items, marks } }   // 同じ印の送り直し（時刻は前のまま）
     } else {
       const reason = state === 'skip' ? _short(body.reason, CL_REASON_MAX) : ''
-      _setMark(marks, itemId, { s: state, by: _short(who.name, 40), byId: who.id, at: nowIso, ...(reason ? { reason } : {}) })
+      for (const k of every ?? [itemId]) _setMark(marks, k, { s: state, by: _short(who.name, 40), byId: who.id, at: nowIso, ...(reason ? { reason } : {}) })
     }
     const next = JSON.stringify(marks)
     const write = run
@@ -275,8 +290,8 @@ export async function handleChecklistMark(
           VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING`)
         .bind(code, id, date, slot, JSON.stringify(items), next, nowIso)
     // 記録帳（REC-001 段2）: ✓・飛ばし（理由）・外した。この印が書けたときだけ
-    const now = _markOf(marks, itemId) ?? null
-    const itemText = items.find(x => x.id === itemId)?.text ?? ''
+    const now = _markOf(marks, every?.[0] ?? itemId) ?? null
+    const itemText = every ? '' : items.find(x => x.id === itemId)?.text ?? ''
     const ledger = logStatements(db, code, { id: who.id, name: who.name }, [{ target: 'checklist', targetId: id, action: 'mark',
       changes: {
         mark: [getField(cur, 's') ?? null, getField(now, 's') ?? null],

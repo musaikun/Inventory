@@ -20,6 +20,7 @@ import PersonalTasks from './PersonalTasks.vue'
 import DoneHistory from './DoneHistory.vue'
 import RoutineOverview from './RoutineOverview.vue'
 import ChangeLog from './ChangeLog.vue'
+import EndedWork from './EndedWork.vue'
 import DeletedWork from './DeletedWork.vue'
 
 const props = withDefaults(defineProps<{ initialTab?: string }>(), { initialTab: '' })
@@ -27,7 +28,7 @@ const emit = defineEmits<{
   close: [], add: [], staff: []
   edit: [cl: Checklist]
   records: [cl: Checklist], days: [cl: Checklist]
-  'open-progress': [t: Task]
+  'open-progress': [t: Task], 'open-task': [id: string], 'open-run': [run: { cl: Checklist, date: string, slot: string }]
   'copy-personal': [draft: { name: string, day: string }]
 }>()
 const tabs = computed(() => [{ k: 'list', label: '繰り返し' }, { k: 'history', label: '履歴' }, { k: 'deleted', label: '削除済み' },
@@ -53,7 +54,7 @@ useLayerWhile(() => !!target.value, () => { openId.value = '' })
 function back() { if (target.value) openId.value = ''; else emit('close') }
 
 // ── 履歴 ──
-const KINDS = [{ k: 'done', label: '完了' }, { k: 'table', label: 'ルーティンの実施' }, { k: 'task', label: '変更（タスク・予定）' }, { k: 'checklist', label: '変更（ルーティン・チェック表）' }]
+const KINDS = [{ k: 'done', label: '完了' }, { k: 'closed', label: '対応不要' }, { k: 'skip', label: 'スキップ' }, { k: 'table', label: 'ルーティンの実施' }, { k: 'task', label: '変更（タスク・予定）' }, { k: 'checklist', label: '変更（ルーティン・チェック表）' }]
 const kind = ref('done')
 </script>
 
@@ -89,6 +90,7 @@ const kind = ref('done')
         <DoneHistory v-if="kind === 'done'" embedded @open-progress="t => emit('open-progress', t)" />
         <div v-else class="wh-body">
           <RoutineOverview v-if="kind === 'table'" @open="cl => emit('records', cl)" />
+          <EndedWork v-else-if="kind === 'closed' || kind === 'skip'" :kind="kind" @task="id => emit('open-task', id)" @run="r => emit('open-run', r)" />
           <ChangeLog v-else :key="kind" :target="kind" :folded="false" show-name />
         </div>
       </template>

@@ -45,13 +45,13 @@ export async function assignOf(c: ToolCtx, a: Record<string, unknown>, dflt: Tas
 
 /** AI に返すやること（list_tasks と同じ形） */
 type TaskViewIn = Pick<TaskOut, 'id' | 'category' | 'progress' | 'date' | 'text' | 'dueTime' | 'endTime' | 'timeMode' | 'deadline' | 'waitNote'
-  | 'steps' | 'note' | 'doneAt' | 'assign' | 'assigneeName' | 'createdBy'> & { visibility: string | null }
+  | 'steps' | 'note' | 'doneAt' | 'assign' | 'assigneeName' | 'createdBy'> & { visibility: string | null, closedAt?: string | null }
 export function taskView(t: TaskViewIn): Record<string, unknown> {
   return {
     id: t.id, kind: t.category === 'event' ? 'event' : t.progress ? 'progress' : t.date ? 'task' : 'someday',
     date: t.date || null, text: t.text, dueTime: t.dueTime, endTime: t.endTime ?? null, timeMode: t.timeMode ?? null,
     ...(t.category === 'event' ? { endDate: t.deadline } : { deadline: t.deadline, progress: t.progress, waitNote: t.waitNote, category: t.category }),
-    steps: t.steps, note: t.note, adminsOnly: t.visibility === 'admins', done: !!t.doneAt,
+    steps: t.steps, note: t.note, adminsOnly: t.visibility === 'admins', done: !!t.doneAt, ...(t.closedAt ? { notNeeded: true } : {}),
     assign: t.assign, assigneeName: t.assigneeName ?? null, createdBy: t.createdBy,
   }
 }

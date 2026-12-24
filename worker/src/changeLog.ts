@@ -261,7 +261,7 @@ export async function handleChangeLogGet(
 }
 
 // ── チェック表 ──
-const CL_FIELDS: Readonly<Record<string, keyof ChecklistRow>> = { name: 'name', items: 'items_json', repeat: 'repeat_mode', repeatDays: 'repeat_days', startDate: 'start_date', dueTimes: 'due_times', assigneeName: 'assignee_name', paused: 'paused', breaks: 'breaks_json', carryFrom: 'carry_from' }
+const CL_FIELDS: Readonly<Record<string, keyof ChecklistRow>> = { name: 'name', items: 'items_json', repeat: 'repeat_mode', repeatDays: 'repeat_days', startDate: 'start_date', dueTimes: 'due_times', assigneeName: 'assignee_name', paused: 'paused', breaks: 'breaks_json', carryFrom: 'carry_from', endDate: 'end_date', allowSkip: 'allow_skip' }
 // 配列でなければ、以前は .map が無くて投げ、空の文になっていた。同じく空の文（JSON.parse も文字にしてから読む）
 const _clItems = (v: unknown): string => {
   try {
@@ -281,8 +281,8 @@ export function checklistChange(prev: ChecklistLike | null | undefined, row: Che
   if (prev.deleted_at && !row.deleted_at) return { action: 'restore', changes: { name: [null, _cut(row.name)] } }
   const changes: Changes = {}
   for (const [k, col] of Object.entries(CL_FIELDS)) {
-    const a = col === 'items_json' ? _clItems(prev[col]) : (col === 'paused' ? !!prev[col] : prev[col] ?? null)
-    const b = col === 'items_json' ? _clItems(row[col]) : (col === 'paused' ? !!row[col] : row[col] ?? null)
+    const a = col === 'allow_skip' ? prev[col] !== 0 : col === 'items_json' ? _clItems(prev[col]) : (col === 'paused' ? !!prev[col] : prev[col] ?? null)
+    const b = col === 'allow_skip' ? row[col] !== 0 : col === 'items_json' ? _clItems(row[col]) : (col === 'paused' ? !!row[col] : row[col] ?? null)
     if (!_same(a, b)) changes[k] = [_cut(a), _cut(b)]
   }
   return Object.keys(changes).length ? { action: 'edit', changes: { ...changes, _name: _cut(row.name) } } : null

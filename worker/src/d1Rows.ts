@@ -3,8 +3,9 @@
 // 列は CREATE と ALTER のとおり: NOT NULL の列は値の型、NULL になりうる列は `| null`。
 // *_json の列は文字のまま持つ（解いた中身は unknown で受けて絞る）。SELECT で一部の列だけ読むときは Pick<Row, …> にする
 
-/** tasks（0020・0023・0024・0026・0027・0028・0029・0031・0033・0036・0063） */
-export interface TaskRow {
+import type { TaskFlowCols } from './taskFlowRow.js'
+/** tasks（0020・0023・0024・0026・0027・0028・0029・0031・0033・0036・0063。0066 の列は TaskFlowCols） */
+export interface TaskRow extends TaskFlowCols {
   id: string
   shop_code: string
   task_date: string
@@ -256,7 +257,7 @@ export interface ChecklistRow {
   assignee_id: string | null
   assignee_name: string | null
   breaks_json?: string|null
-  carry_from?: string | null
+  carry_from?: string | null, end_date?: string | null, allow_skip?: number   // 0064・0067
   paused: number
   created_by: string
   created_by_id: string

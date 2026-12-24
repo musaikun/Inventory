@@ -189,8 +189,9 @@ export const STORE_TASK_ROUTES: Route<StoreCtx>[] = [
     if (who.ctx && !who.admin && !ctxCan(who.ctx, 'task.create')) {
       return jsonResponse({ code: 'checklist_forbidden', error: 'チェック表・ルーティンを作る権限がありません' }, 403, origin, allowedOrigin)
     }
-    if (getField(body, 'onlyDate') !== undefined) return resultResponse(await handleChecklistOnce(env.DB, code, body, who, { admin: !!who.admin || !who.ctx }), origin, allowedOrigin)
-    return resultResponse(await handleChecklistUpsert(env.DB, code, objectOrThrow(body, 'id'), who, { admin: !!who.admin || !who.ctx }), origin, allowedOrigin)
+    const admin = !!who.admin || !who.ctx, editOthers = !who.ctx || ctxCan(who.ctx, 'task.editOthers')
+    if (getField(body, 'onlyDate') !== undefined) return resultResponse(await handleChecklistOnce(env.DB, code, body, who, { admin: admin || editOthers }), origin, allowedOrigin)
+    return resultResponse(await handleChecklistUpsert(env.DB, code, objectOrThrow(body, 'id'), who, { admin, editOthers }), origin, allowedOrigin)
   }),
   // やることのお気に入り（ひな形・migration 0035・2026-11-05）。読むのは店の誰でも、足すのは「やることを作る」を持つ人、直す・外すのは作った人と管理者
   storeRoute('GET', '/templates', async ({ request, env, origin, allowedOrigin, code }) => {

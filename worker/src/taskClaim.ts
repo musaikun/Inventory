@@ -1,4 +1,5 @@
-import { changeRework } from './taskRework.js'
+import { changeRework, REWORK_ACTIONS } from './taskRework.js'
+import { changeFlow, FLOW_ACTIONS } from './taskFlow.js'
 import { forceReassignment, confirmReassignment, type AssignmentPush } from './taskReassign.js'
 import { changeHandoff } from './taskHandoff.js'
 import type { Actor } from './routeGuards.js'
@@ -14,10 +15,10 @@ export async function changeClaim(db: D1Database, code: string, actor: Actor, in
   if (!actor.ctx || actor.ctx.shopCode !== code || !actor.id) return { _status: 403, error: 'ログインが必要です' }
   if (typeof id !== 'string' || !/^[\w-]{1,64}$/.test(id) || id.startsWith('auto_') ||
       typeof version !== 'string' || version.length > 40 || !Number.isFinite(Date.parse(version)) ||
-      typeof action !== 'string' || !['requestRework','reopen','withdrawRework','force','ack','claim','release','offer','accept','decline','cancel','dismiss'].includes(action)) return { _status: 400, error: '対象の業務を確認してください' }
+      typeof action !== 'string' || ![...REWORK_ACTIONS,...FLOW_ACTIONS,'force','ack','claim','release','offer','accept','decline','cancel','dismiss'].includes(action)) return { _status: 400, error: '対象の業務を確認してください' }
   const context = {db,code,actor,id,version,action,push}
-  if (['reopen','requestRework','withdrawRework'].includes(action))
-    return changeRework(context,getField(input,'reason'))
+  if (REWORK_ACTIONS.includes(action)) return changeRework(context,getField(input,'reason'),getField(input,'due'))
+  if (FLOW_ACTIONS.includes(action)) return changeFlow(context,getField(input,'reason'))
   if (action === 'force') return forceReassignment(context,getField(input,'targetId'))
   if (action === 'ack') return confirmReassignment(db,code,actor,id,getField(input,'noticeAt'))
   if (action !== 'claim' && action !== 'release') return changeHandoff(context,getField(input,'targetId'))

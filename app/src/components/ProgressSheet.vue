@@ -13,6 +13,7 @@ import { askConfirm } from '../composables/askConfirm.js'
 import { ref, computed, onMounted } from 'vue'
 import { updateProgress, finishProgress, canProgress, canEditTask, canRemoveTask, removeTask, loadNotes, addNote, newStepId, idleDays } from '../composables/useTasks.js'
 import TaskClaimButton from './TaskClaimButton.vue'
+import TaskFlow from './TaskFlow.vue'
 import TaskMemo from './TaskMemo.vue'
 import ChangeLog from './ChangeLog.vue'
 import { useStepsToChecklist, saveStepsAsChecklist } from '../composables/stepsToChecklist.js'
@@ -111,7 +112,7 @@ useEscapeKey(() => emit('close'))
       </header>
       <div class="ps">
         <h2 class="ps-h">{{ t.text }}</h2>
-        <p v-if="done" class="ps-done">✓ {{ t.reopenCount ? '再完了' : '済み' }} ・ {{ at(t.doneAt) }} {{ t.doneBy || '' }}</p>
+        <p v-if="done" class="ps-done">✓ {{ t.closedAt ? '対応不要で終了' : t.reopenCount ? '再完了' : '済み' }} ・ {{ at(t.doneAt) }} {{ t.doneBy || '' }}</p>
         <!-- 済んだものを戻すのは履歴の「取り消す」だけ（理由も残せる・2つあったのを1つに・User 2026-12-07） -->
         <div v-if="!done" class="ps-seg" role="group" aria-label="状態">
           <button type="button" :class="['go', { on: t.progress === 'doing' }]" :disabled="!can" @click="setState('doing')">進行中</button>
@@ -128,7 +129,8 @@ useEscapeKey(() => emit('close'))
           <template v-if="!done"><dt>動き</dt><dd :class="{ stale: idleDays(t) >= 5 }">{{ idleDays(t) ? `${idleDays(t)}日前` : '今日' }}</dd></template>
         </dl>
         <TaskRework v-if="t.doneAt && t.rework" :task="t" />
-      <TaskClaimButton :task="t" detail />
+        <TaskFlow :task="t" />
+        <TaskClaimButton :task="t" detail />
         <TaskMemo :task="t" :appends="false" />
         <ChangeLog target="task" :ids="[t.id]" />
 

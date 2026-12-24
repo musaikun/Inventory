@@ -20,9 +20,11 @@ import {
 import { GROUPS, roleLabel, summary, initial, ago as agoAt } from '../services/staffView'
 import type { StaffRow } from './StaffPerson.vue'
 import { isRecord } from '../composables/configShape.js'
+import { routineEnd } from '../composables/taskFeatures.js'
 import { errorText } from '../utils/errorText.js'
 
 const emit = defineEmits<{ close: [] }>()
+const groups = computed(() => GROUPS.filter(g => g.key !== 'taskEdit' || routineEnd.value))   // 対応する Worker のときだけ
 
 // ── サーバーから来た値の読み方（形の合わないものは持たない）──
 interface Invite { id: string, name?: string, role?: string, expiresAt?: string, token?: string }
@@ -192,7 +194,7 @@ watch(selId, id => { if (id && !rows.value.some(r => r.id === id)) selId.value =
           <input id="inv-name" v-model="invName" class="sp2-input" maxlength="30" placeholder="例：山田" />
           <div class="sp2-label">できること</div>
           <div class="sp2-box">
-            <div v-for="g in GROUPS" :key="g.key" class="sp2-perm">
+            <div v-for="g in groups" :key="g.key" class="sp2-perm">
               <span class="sp2-tx"><b>{{ g.label }}</b><small>{{ g.note }}</small></span>
               <button type="button" role="switch" :class="['sp2-sw', { on: invAdmin || invGroups.includes(g.key) }]" :aria-checked="invAdmin || invGroups.includes(g.key)"
                 :aria-label="g.label" :disabled="invAdmin"
@@ -255,6 +257,7 @@ watch(selId, id => { if (id && !rows.value.some(r => r.id === id)) selId.value =
 
     <!-- 人の画面: 権限・作業時間・やったこと -->
     <StaffPerson
+      :people="rows.filter(r => r.status === 'active')"
       v-else :key="sel.id" :sel="sel" :admin-now="adminNow" :busy="busy" :msg="msg" :now="now" :act="act"
       @deleted="selId = ''" @owner-renamed="loadPresence"
     />

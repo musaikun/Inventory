@@ -5,9 +5,9 @@
  * - 完了の印: 担当が特定の人ならその人（管理者は代わりに付けられる）。「誰でも」「未定」は誰でも
  * - 取り消し: 付けた本人がその日のうちだけ。それ以降は管理者だけ（差し戻し）
  * - 付け直し: その日のうちに取り消した本人が付け直したら、元の完了時刻に戻す
- * - 文面・日付・時刻・担当・メモを直す: 未完了の間だけ、作った人（やることを作る権限があるとき）とオーナー
- *   （管理者でも、ほかの人が作ったものは直せない・User 2026-12-06。メモはだれでも下に足せる＝経過）
- * - 消す: 直すと同じ（作った人とオーナー）。完了したものは誰も消せない
+ * - 文面・日付・時刻・担当・メモを直す: 未完了の間だけ、作った人（やることを作る権限があるとき）・オーナー・
+ *   管理者・「他の人が登録した業務の編集」を許された人（モックに合わせた・User 2026-12-24。メモはだれでも下に足せる＝経過）
+ * - 消す: 作った人とオーナーだけ。完了したものは誰も消せない
  * - アプリが自動で作ったやること（kind あり・参加申請など）は、人の手では完了・取り消し・直す・消すができない
  * - アプリが登録する「はじめにやること」（作った人 pantops・id auto_）は直す・消すができない。済みにはできる（User 2026-12-06）
  * 管理者 = オーナーと管理者（役割 admin）
@@ -21,6 +21,7 @@ export interface Me {
   admin: boolean
   canCreate: boolean
   owner?: boolean
+  editOthers?: boolean   // 他の人が登録した業務の編集（管理者と、許された人）
 }
 
 /** やることのうち、権限の判定で見るところ（端末の記録とサーバーの1件の両方） */
@@ -69,15 +70,15 @@ export function canUnmark(t: MaybeTask, me: Me, today: string, dayOf: DayOf): bo
 /** アプリが登録したはじめにやること（品目を用意する・導線を決める など） */
 export function isAutoTask(t: MaybeTask): boolean { return t?.createdBy === 'pantops' || String(t?.id || '').startsWith('auto_') }
 
-/** 文面・日付・時刻・担当・メモを直せるか（作った人とオーナー） */
+/** 文面・日付・時刻・担当・メモを直せるか（作った人・オーナー・他の人の業務を直せる人） */
 export function canEdit(t: MaybeTask, me: Me): boolean {
   if (!t || t.deletedAt || t.kind || _done(t) || isAutoTask(t)) return false
-  return !!me.owner || (t.createdById === me.id && me.canCreate)
+  return !!me.owner || !!me.editOthers || (t.createdById === me.id && me.canCreate)
 }
 
-/** 消せるか（直せる人と同じ。完了したものは誰も消せない） */
+/** 消せるか（作った人とオーナー。完了したものは誰も消せない） */
 export function canRemove(t: MaybeTask, me: Me): boolean {
-  return canEdit(t, me)
+  return canEdit(t, { ...me, editOthers: false })
 }
 
 /**

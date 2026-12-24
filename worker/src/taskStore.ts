@@ -11,6 +11,7 @@ import { _now, clampClientIso, _sinceDate } from './workerUtils.js'
 import { _tooLarge } from './storeLimits.js'
 import { getField } from './unknownField.js'
 import type { TaskRow, TaskNoteRow, StaffRow } from './d1Rows.js'
+import { FLOW_COLS, taskFlowView, type TaskFlowCols } from './taskFlowRow.js'
 
 const TASK_BODY_MAX = 200
 const _TASK_ID = /^[\w-]{1,64}$/
@@ -62,7 +63,7 @@ type Fail = { _status: number, code?: string, error: string }
 type TaskGetRow = Pick<TaskRow, 'rework_by' | 'rework_reason' | 'reopen_count' | 'handoff_to' | 'handoff_declined' | 'claimed_by' | 'id' | 'task_date' | 'body' | 'created_by' | 'created_by_id' | 'created_at' | 'done_at' | 'done_by' | 'done_by_id'
   | 'deleted_at' | 'updated_at' | 'assign_mode' | 'assignee_id' | 'assignee_name' | 'done_list_json' | 'due_time' | 'prev_done_at' | 'prev_done_by_id'
   | 'kind' | 'ref_id' | 'visibility' | 'progress' | 'wait_note' | 'deadline' | 'steps_json' | 'last_note' | 'last_note_by' | 'last_note_at'
-  | 'note' | 'end_time' | 'category' | 'time_mode' | 'notify_done'> & { notice_at: string | null }
+  | 'note' | 'end_time' | 'category' | 'time_mode' | 'notify_done' | Exclude<keyof TaskFlowCols, 'rework_alerted_at'>> & { notice_at: string | null }
 
 // GET /store/:code/tasks?sinceDays=N … N日前以降の日付のやること（消したものも含む）と、まだ終わっていない古いもの。
 // 「いつか」（日付なし＝task_date ''）は、終わっていないものと N日以内に終えた・消したもの（2026-10-13）
@@ -73,15 +74,16 @@ export async function handleTasksGet(db: D1Database, code: string, sinceDays: un
     SELECT (SELECT notice_at FROM task_reassign WHERE shop_code=tasks.shop_code AND task_id=tasks.id AND actor_id=?) AS notice_at,
       id, task_date, body, created_by, created_by_id, created_at, done_at, done_by, done_by_id, deleted_at, updated_at,
       rework_by, rework_reason, reopen_count, handoff_to, handoff_declined, claimed_by, assign_mode, assignee_id, assignee_name, done_list_json, due_time, prev_done_at, prev_done_by_id, kind, ref_id, visibility,
-      progress, wait_note, deadline, steps_json, last_note, last_note_by, last_note_at, note, end_time, category, time_mode, notify_done
+      progress, wait_note, deadline, steps_json, last_note, last_note_by, last_note_at, note, end_time, category, time_mode, notify_done,
+      ${FLOW_COLS}
     FROM tasks WHERE shop_code = ? AND (task_date >= ? OR (done_at IS NULL AND deleted_at IS NULL)
       OR (?=1 AND ((done_at IS NOT NULL AND updated_at >= ? AND (reopen_count > 0 OR done_by_id=?))
-        OR (rework_by IS NOT NULL AND (done_by_id=? OR rework_by=?))))
+        OR (rework_by IS NOT NULL AND (done_by_id=? OR rework_by=? OR ?=1))))
       OR (task_date = '' AND updated_at >= ?)
       OR (deleted_at IS NOT NULL AND id LIKE 'auto!_%' ESCAPE '!'))
       AND (visibility IS NULL OR ? = 1)
     ORDER BY task_date DESC LIMIT 2000
-  `).bind(viewer, code, since, viewer && sinceDays == null ? 1 : 0, since, viewer, viewer, viewer, since, admin ? 1 : 0).all<TaskGetRow>()).results ?? []   // 管理者だけのやることは管理者にだけ（2026-10-15）
+  `).bind(viewer, code, since, viewer && sinceDays == null ? 1 : 0, since, viewer, viewer, viewer, admin ? 1 : 0, since, admin ? 1 : 0).all<TaskGetRow>()).results ?? []   // 管理者だけのやることは管理者にだけ（2026-10-15）
   return rows.map(r => ({
     id: r.id, date: r.task_date, text: r.body,
     createdBy: r.created_by ?? '', createdById: r.created_by_id ?? '', createdAt: r.created_at,
@@ -89,11 +91,12 @@ export async function handleTasksGet(db: D1Database, code: string, sinceDays: un
     deletedAt: r.deleted_at ?? null, updatedAt: r.updated_at,
     // 担当（段 2-4）。NULL は「誰でも」
     reopenCount: r.reopen_count ?? 0,
-    rework: !viewer || !r.done_at || !r.done_by_id || r.assign_mode === 'all' || r.visibility || r.kind ||
+    ...taskFlowView(r, viewer, admin),
+    rework: !viewer || !r.done_at || r.closed_at || !r.done_by_id || r.assign_mode === 'all' || r.visibility || r.kind ||
       r.deleted_at || r.category === 'event' || r.created_by === 'pantops' || r.id.startsWith('auto_') ? null :
-      r.done_by_id === viewer ? (r.rework_by ? 'received' : 'mine') :
+      r.done_by_id === viewer ? (r.rework_by && !r.rework_answer ? 'received' : 'mine') :
       r.rework_by === viewer ? 'sent' : r.rework_by ? 'pending' : 'other',
-    reworkReason: viewer && (viewer === r.done_by_id || viewer === r.rework_by) ? r.rework_reason : null,
+    reworkReason: viewer && (admin || viewer === r.done_by_id || viewer === r.rework_by) ? r.rework_reason : null,
     reassignment: r.notice_at ?? null,
     handoff: viewer && r.handoff_to && r.assignee_id === viewer ? (r.handoff_declined ? 'declined' : 'sent')
       : viewer && r.handoff_to === viewer && !r.handoff_declined ? 'received' : 'none',
@@ -193,8 +196,9 @@ export async function handleTaskUpsert(
   // 完了済みのまま別の変更（日付など）が来たら、完了した人は前のまま（変えた人で上書きしない）
   const upsert = db.prepare(`
     INSERT INTO tasks (id, shop_code, task_date, body, created_by, created_by_id, created_at, done_at, done_by, done_by_id, deleted_at, updated_at,
-      assign_mode, assignee_id, assignee_name, due_time, visibility, progress, wait_note, deadline, steps_json, note, end_time, category, time_mode, notify_done)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      assign_mode, assignee_id, assignee_name, due_time, visibility, progress, wait_note, deadline, steps_json, note, end_time, category, time_mode, notify_done, plan_id)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+      (SELECT e.id FROM tasks e WHERE e.id = ? AND e.shop_code = ? AND e.category = 'event' AND e.deleted_at IS NULL))
     ON CONFLICT(id) DO UPDATE SET
       task_date = excluded.task_date, body = excluded.body, due_time = excluded.due_time, visibility = excluded.visibility,
       progress = excluded.progress, wait_note = excluded.wait_note, deadline = excluded.deadline, steps_json = excluded.steps_json, note = excluded.note,
@@ -214,6 +218,8 @@ export async function handleTaskUpsert(
   `).bind(t.id, code, t.date, t.text, t.createdBy, t.createdById, t.createdAt, t.doneAt, t.doneBy, t.doneById, t.deletedAt, t.updatedAt,
     t.assign, t.assigneeId, t.assigneeName, t.dueTime, t.visibility,
     t.progress, t.waitNote, t.deadline, t.steps.length ? JSON.stringify(t.steps) : null, t.note, t.endTime, t.category, t.timeMode ?? null, t.notifyDone ? 1 : 0,
+    // 関係する予定は作るときだけ（同じ店のイベントのときだけ入る）
+    _short(f('planId'), 64) || null, code,
     // 終わりの時刻・種類を知らない古い端末（キーなし）は前の値を残す
     endTime !== undefined ? 1 : 0, category !== undefined ? 1 : 0, timeMode !== undefined ? 1 : 0, notifyDone !== undefined ? 1 : 0,
     keepPrev ? 1 : 0, keepPrev?.prevDoneAt ?? null, keepPrev ? 1 : 0, keepPrev?.prevDoneById ?? null,

@@ -72,10 +72,10 @@ async function _tasks(db: D1Database, code: string, from: string, to: string, cu
   if (!who.admin) where.push("COALESCE(visibility, '') <> 'admins'")
   if (cur) { where.push('(task_date > ? OR (task_date = ? AND id > ?))'); binds.push(cur[0], cur[0], cur[1]) }
   const r = await db.prepare(`SELECT id, task_date, due_time, end_time, body, note, category, kind, assign_mode, assignee_name,
-      created_by, created_at, done_at, done_by, deleted_at, progress, deadline, last_note
+      created_by, created_at, done_at, done_by, closed_at, deleted_at, progress, deadline, last_note
     FROM tasks WHERE ${where.join(' AND ')} ORDER BY task_date, id LIMIT ?`).bind(...binds, EXPORT_PAGE)
     .all<Pick<TaskRow, 'id' | 'task_date' | 'due_time' | 'end_time' | 'body' | 'note' | 'category' | 'kind' | 'assign_mode' | 'assignee_name'
-      | 'created_by' | 'created_at' | 'done_at' | 'done_by' | 'deleted_at' | 'progress' | 'deadline' | 'last_note'>>()
+      | 'created_by' | 'created_at' | 'done_at' | 'done_by' | 'closed_at' | 'deleted_at' | 'progress' | 'deadline' | 'last_note'>>()
   const list = r?.results ?? []
   // 経過（task_notes）は、このページのやることの分だけまとめて読む
   const notes = new Map<string, { body: string, by: string, at: string }[]>()
@@ -93,7 +93,7 @@ async function _tasks(db: D1Database, code: string, from: string, to: string, cu
   const rows = list.map(t => ({
     id: t.id, date: t.task_date, time: t.due_time ?? '', endTime: t.end_time ?? '', body: t.body, note: t.note ?? '',
     category: t.category ?? '', kind: t.kind ?? '', assignee: t.assign_mode === 'person' ? (t.assignee_name ?? '') : '',
-    createdBy: t.created_by ?? '', createdAt: t.created_at ?? '', doneAt: t.done_at ?? '', doneBy: t.done_by ?? '',
+    createdBy: t.created_by ?? '', createdAt: t.created_at ?? '', doneAt: t.done_at ?? '', doneBy: t.done_by ?? '', closedAt: t.closed_at ?? '',
     deletedAt: t.deleted_at ?? '', progress: t.progress ?? '', deadline: t.deadline ?? '', notes: notes.get(t.id) ?? [],
   }))
   const last = list[list.length - 1]

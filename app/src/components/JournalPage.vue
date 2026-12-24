@@ -312,7 +312,7 @@ function moveTask(t: unknown, { start, end, row }: { start: string, end: string 
 // いつかの箱から、押したマスへ（その日・その時間から30分・その人）
 function placeSomeday(x: TlRow, { row, start }: { row: string, start: string }) {
   const t = x.ref.type === 'task' || x.ref.type === 'progress' ? x.ref.task : null
-  if (!t || !canEditTask(t)) { err.value = 'このやることを動かせるのは、作った人とオーナーだけです'; return }
+  if (!t || !canEditTask(t)) { err.value = 'このやることを動かせるのは、作った人と許可された人だけです'; return }
   const [h = 0, m = 0] = start.split(':').map(Number)
   const e = h * 60 + m + 30
   const end = e < 24 * 60 ? `${String(Math.floor(e / 60)).padStart(2, '0')}:${String(e % 60).padStart(2, '0')}` : null
@@ -407,7 +407,7 @@ async function favChecklist(cl: Rec) {
       </div>
     </Teleport>
     <!-- やること・イベントの詳細（全面の画面・User 2026-12-06）。以前は一覧の上のシート -->
-    <TaskDetailPage v-if="picked" :key="picked.id" :task-id="picked.id" @close="picked = null" />
+    <TaskDetailPage v-if="picked" :key="picked.id" :task-id="picked.id" @close="picked = null" @open="id => picked = { id }" />
     <ProgressSheet v-if="progOpen" :task="progOpen" @close="progOpen = null" @finished="onFinished" @edit="x => { progOpen = null; addSheet = { editTaskOf: x } }" />
     <RoutineRecords v-if="recOpen" :focus="recOpen.focus" @close="recOpen = null" @open-run="x => clRun = x" />
     <ChecklistRunSheet

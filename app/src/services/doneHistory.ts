@@ -1,6 +1,6 @@
 /**
  * 済んだ業務の履歴（User 2026-11-18）。「済んだものをざっくり全体で見たい。期間・ジャンル・属性で絞れるとよい」。
- * 対象は日付のあるやること・いつか・進行中。イベント（済みが無い）・消したもの・アプリが作ったもの（参加申請など）は入れない。
+ * 対象は日付のあるやること・いつか・進行中。イベント（済みが無い）・消したもの・アプリが作ったもの（参加申請など）・対応不要で終えたものは入れない。
  * 定期のチェック表は別の記録（RoutineRecords）にある。
  */
 import { localDateKey } from '../utils/localDate.js'
@@ -9,7 +9,7 @@ import { isRecord } from '../composables/configShape.js'
 /** 業務の1件のうち、履歴で読むところ（中身は外から来るので確かめてから使う） */
 export interface DoneTask {
   id?: unknown; text?: unknown; note?: unknown; date?: unknown; dueTime?: unknown; endTime?: unknown; timeMode?: unknown; deadline?: unknown
-  progress?: unknown; category?: unknown; kind?: unknown; doneAt?: unknown; deletedAt?: unknown
+  progress?: unknown; category?: unknown; kind?: unknown; doneAt?: unknown; closedAt?: unknown; deletedAt?: unknown
   assign?: unknown; doneBy?: unknown; doneList?: unknown; updatedAt?: unknown
 }
 export type DoneKind = 'task' | 'progress' | 'someday'
@@ -52,7 +52,7 @@ export function lateness(t: DoneTask | null | undefined): { late: boolean; days:
 /** 履歴に入れる済んだもの（済んだ時刻の新しい順） */
 export function doneItems<T extends DoneTask>(list: readonly (T | null | undefined)[] | null | undefined): T[] {
   return (list ?? [])
-    .filter((t): t is T => !!t && !!t.doneAt && !t.deletedAt && t.category !== 'event' && !t.kind)
+    .filter((t): t is T => !!t && !!t.doneAt && !t.closedAt && !t.deletedAt && t.category !== 'event' && !t.kind)
     .sort((a, b) => String(b.doneAt).localeCompare(String(a.doneAt)))
 }
 

@@ -29,29 +29,34 @@ export async function confirmReassignment(db:D1Database, code:string, actor:Acto
 export async function forceReassignment({db,code,actor,id,version,push}:TaskAction, to:unknown) {
   if (!actor.admin) return { _status:403, error:'管理者のみ変更できます' }
   if (typeof to !== 'string' || !/^[\w-]{1,64}$/.test(to)) return { _status:400, error:'担当者を選んでください' }
-  const name = to === 'owner'
+  const later = to === 'none'   // あとで決める（スタッフを止めるときの引き継ぎ・UX-001）
+  const name = later ? '未定' : to === 'owner'
     ? (await db.prepare('SELECT owner_name FROM stores WHERE shop_code=?').bind(code).first<Pick<StoreRow,'owner_name'>>())?.owner_name || 'オーナー'
     : (await db.prepare("SELECT name FROM staff WHERE shop_code=? AND id=? AND status='active'").bind(code,to).first<Pick<StaffRow,'name'>>())?.name
   if (!name) return { _status:400, error:'有効な担当者を選んでください' }
-  const where = `shop_code=? AND id=? AND updated_at=? AND assign_mode='person'
-    AND assignee_id IS NOT NULL AND assignee_id<>? AND done_at IS NULL AND deleted_at IS NULL
+  const where = `shop_code=? AND id=? AND updated_at=?
+    AND ((assign_mode='person' AND assignee_id IS NOT NULL AND assignee_id<>?) OR (assign_mode='none' AND ?<>'none')) AND done_at IS NULL AND deleted_at IS NULL
     AND kind IS NULL AND visibility IS NULL AND category IS NOT 'event' AND created_by IS NOT 'pantops'
-    AND (?='owner' OR EXISTS (SELECT 1 FROM staff WHERE shop_code=tasks.shop_code AND id=? AND status='active' AND name=?))`
-  const binds = [code,id,version,to,to,to,name]
+    AND (? IN ('owner','none') OR EXISTS (SELECT 1 FROM staff WHERE shop_code=tasks.shop_code AND id=? AND status='active' AND name=?))`
+  const binds = [code,id,version,to,to,to,to,name]
   const prev = await db.prepare('SELECT assignee_id,assignee_name FROM tasks WHERE '+where).bind(...binds)
     .first<Pick<TaskRow,'assignee_id'|'assignee_name'>>()
-  if (!prev?.assignee_id) return conflict
+  if (!prev) return conflict
   const at = serverUpdatedAt(version)
   const guard = {sql:'SELECT 1 FROM tasks WHERE '+where,binds}
   const logs = logStatements(db,code,actor,[{target:'task',targetId:id,action:'edit',
-    changes:{_assignment:'force',assigneeName:[prev.assignee_name,name],_from:prev.assignee_id,_to:to}}],at,guard)
-  const recipients = [prev.assignee_id,to]
+    changes:{_assignment:'force',assigneeName:[prev.assignee_name,later ? null : name],_from:prev.assignee_id,_to:to}}],at,guard)
+  const recipients = [prev.assignee_id,later ? null : to].filter(x=>!!x).map(String)
   const notices = assignmentNotices(db,{code,id,at},recipients,guard)
-  const write = db.prepare('UPDATE tasks SET assignee_id=?, assignee_name=?, updated_at=? WHERE '+where).bind(to,name,at,...binds)
+  // 「あとで決める」は、作った人と管理者の要確認に残す
+  const write = later
+    ? db.prepare("UPDATE tasks SET assign_mode='none', assignee_id=NULL, assignee_name=NULL, returned_by=?, returned_name=?, return_reason='引き継ぎ先を決めてください', updated_at=? WHERE "+where)
+      .bind(actor.id,(actor.name || '管理者').slice(0,40),at,...binds)
+    : db.prepare("UPDATE tasks SET assign_mode='person', assignee_id=?, assignee_name=?, updated_at=? WHERE "+where).bind(to,name,at,...binds)
   const result = await db.batch([...logs,...notices,write])
   if (!result.at(-1)?.meta.changes) return conflict
-  push?.(prev.assignee_id,'管理者が担当を変更しました。担当から外れた業務を確認してください')
-  push?.(to,'管理者があなたに業務を割り振りました。要確認をご覧ください')
+  if (prev.assignee_id) push?.(prev.assignee_id,'管理者が担当を変更しました。担当から外れた業務を確認してください')
+  if (!later) push?.(to,'管理者があなたに業務を割り振りました。要確認をご覧ください')
   return {ok:true,updatedAt:at}
 }
 

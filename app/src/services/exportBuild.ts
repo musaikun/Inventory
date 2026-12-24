@@ -242,7 +242,7 @@ export function stamp(at: unknown): string {
 export function buildTaskRows(tasks: readonly unknown[] | null | undefined): Cell[][] {
   const rows: Cell[][] = [['日付', '時刻', '内容', 'メモ', '種類', '担当', '状態', '済んだ時刻', '済ませた人', '期限', '経過', '作った人', '作った時刻', '消した時刻']]
   for (const t of (tasks ?? []).filter(isRecord)) {
-    const state = t.deletedAt ? '消した' : t.doneAt ? '済み' : (TASK_PROGRESS[String(t.progress)] ?? '未完了')
+    const state = t.deletedAt ? '消した' : t.closedAt ? '対応不要' : t.doneAt ? '済み' : (TASK_PROGRESS[String(t.progress)] ?? '未完了')
     const notes = _rows(t.notes).map(n => `${stamp(n.at)} ${n.by ?? ''}: ${n.body ?? ''}`).join('\n')
     rows.push([t.date, [t.time, t.endTime].filter(Boolean).join('〜'), t.body ?? '', t.note ?? '', t.category ?? '', t.assignee ?? '',
       state, stamp(t.doneAt), t.doneBy ?? '', t.deadline ?? '', notes, t.createdBy ?? '', stamp(t.createdAt), stamp(t.deletedAt)])

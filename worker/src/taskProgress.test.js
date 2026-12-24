@@ -69,10 +69,13 @@ describe('備考（migration 0033・2026-10-26）', () => {
     expect(taskWriteCheck(r, body({ progress: null, note: 'x' }), staff('st9'), () => false).deny).toMatch('メモ')
     expect(taskWriteCheck(r, body({ progress: null, note: 'x' }), { id: 'owner', admin: true, ctx: { role: 'owner' } }, () => true).deny).toBeUndefined()
   })
-  it('管理者でも、ほかの人が作ったものは直せない。作った人は直せる', () => {
+  it('ほかの人が作ったものを直せるのは、管理者と許された人。消せるのは作った人とオーナー（D-078）', () => {
     const r = row({ progress: null, assign_mode: 'anyone', assignee_id: null, created_by_id: 'st5' })
     const b = body({ progress: null, assign: 'anyone', assigneeId: null, text: '別の文面' })
-    expect(taskWriteCheck(r, b, { id: 'st2', admin: true, staff: true, ctx: { role: 'admin' } }, () => true).deny).toBeTruthy()
+    const admin = { id: 'st2', admin: true, staff: true, ctx: { role: 'admin' } }
+    expect(taskWriteCheck(r, b, admin, () => true).deny).toBeUndefined()
+    expect(taskWriteCheck(r, { ...b, deletedAt: '2026-10-26T00:00:00Z' }, admin, () => true).deny).toBeTruthy()
+    expect(taskWriteCheck(r, b, staff('st2'), (_, p) => p !== 'task.editOthers').deny).toBeTruthy()
     expect(taskWriteCheck(r, b, staff('st5'), () => true).deny).toBeUndefined()
   })
   it('アプリが登録したはじめにやることは、管理者の端末が文面・日付を送れる。人の手では消せない', () => {

@@ -1,4 +1,4 @@
-import {extendedTasks,taskOptions,routineOptions} from './taskFeatures.js'
+import {extendedTasks,taskOptions,routineOptions,routineEnd} from './taskFeatures.js'
 // ルーティン（毎日・毎週・毎月の決まった仕事。中の項目は任意＋1日に何回も・User決定 2026-10-19 / 2026-10-22・モック docs/mocks/journal-routine.html）。
 // 以前の名前は「毎日のチェック」（コードの名前は checklist のまま）。
 //
@@ -14,7 +14,7 @@ import { localDateKey } from '../utils/localDate.js'
 import { deviceName, actorId, isMeId } from './useDeviceId.js'
 import { isAdmin, can } from './useAuth.js'
 import { loadChecklistsFromD1, saveChecklistToD1, markChecklistInD1 } from './useStore.js'
-import { runKey, checklistsOn, dayRun, dayChecklist, carriedSlots, nextFreeDays } from '../services/checklistSchedule.js'
+import { runKey, checklistsOn, dayRun, dayChecklist, carriedSlots, nextFreeDays, WHOLE } from '../services/checklistSchedule.js'
 import { isRecord } from './configShape.js'
 
 /** 定期・チェック表の1件。サーバーの形をそのまま持ち、知らない列も送り返す（中の値は読むところで確かめる） */
@@ -46,6 +46,8 @@ const _lists = (v: unknown): Checklist[] => {
 }
 const _str = (v: unknown): string => (typeof v === 'string' ? v : '')
 
+/** その回の全部（サーバーと同じ） */
+export const EVERY = '*'
 export const CL_NAME_MAX = 60
 export const CL_ITEM_MAX = 100
 export const CL_ITEMS_MAX = 50
@@ -74,6 +76,7 @@ export function resetLocalData(): void {
   extendedTasks.value=false
   taskOptions.value=false
   routineOptions.value=false
+  routineEnd.value=false
   _data.lists = []; _data.runs = {}
   try { localStorage.removeItem(STORAGE_KEYS.checklists) } catch (_) {}
 }
@@ -95,6 +98,7 @@ export async function pullChecklists(): Promise<boolean> {
   extendedTasks.value=r.extendedTasks===true
   taskOptions.value=r.taskOptions===true
   routineOptions.value=r.routineOptions===true
+  routineEnd.value=r.routineEnd===true
   _data.lists = _lists(r.checklists)
   const runs = { ..._data.runs }
   const got: unknown[] = Array.isArray(r.runs) ? r.runs : []
@@ -108,6 +112,9 @@ export async function pullChecklists(): Promise<boolean> {
 export const canEditChecklists = computed(() => can('task.create'))
 export function canEditChecklist(cl: ChecklistLike | null | undefined): boolean { return !!cl && (isAdmin.value || isMeId(cl.createdById)) }
 
+/** 中身を直せるか（作った人・管理者・他の人の業務の編集を許された人。止める・終える・消すは canEditChecklist） */
+export function canReviseChecklist(cl: ChecklistLike | null | undefined): boolean { return canEditChecklist(cl) || (!!cl && routineEnd.value && can('task.editOthers')) }
+
 /**
  * 保存。繰り返し（種類・曜日・日）を変えたら、予定を数え始める日を今日にする（過去の「手つかず」を作り直さない）。
  * 先の日（startDate > 今日）を渡したら、繰り返しもその日から
@@ -115,7 +122,7 @@ export function canEditChecklist(cl: ChecklistLike | null | undefined): boolean 
  */
 export async function saveChecklist(fields: ChecklistFields): Promise<Checklist> {
   const prev = fields.id ? _data.lists.find(x => x.id === fields.id) : null
-  if (prev ? !canEditChecklist(prev) : !canEditChecklists.value) throw new Error(prev ? 'このチェック表を直すのは、作った人と管理者だけです' : 'チェック表・定期を作る権限がありません')
+  if (prev ? !canReviseChecklist(prev) : !canEditChecklists.value) throw new Error(prev ? 'このチェック表を直すのは、作った人と管理者だけです' : 'チェック表・定期を作る権限がありません')
   const today = localDateKey()
   const schedChanged = !prev || prev.repeat !== fields.repeat || (prev.repeatDays ?? null) !== (fields.repeatDays ?? null)
     || (fields.repeat === 'none' && prev.startDate !== fields.startDate)
@@ -165,7 +172,7 @@ export function editableDays(id: string, today: string) { return nextFreeDays(_d
 /** 定期を1日だけ直す。サーバーが元の定期のその日を休みにし、同じ日に1回だけの表を作る（両方か、どちらもしないか） */
 export async function saveChecklistOnce(id: string, onlyDate: string, fields: ChecklistFields): Promise<void> {
   const prev = _data.lists.find(x => x.id === id)
-  if (!prev || !canEditChecklist(prev)) throw new Error('この定期を直すのは、作った人と管理者だけです')
+  if (!prev || !canReviseChecklist(prev)) throw new Error('この定期を直すのは、作った人と管理者だけです')
   const r = await saveChecklistToD1({ ...fields, id, onlyDate, onceId: _uid('cl_'), baseUpdatedAt: prev.updatedAt ?? null })
   if (!isRecord(r)) throw new Error('保存できませんでした')
   for (const cl of _lists([r.checklist, r.once])) {
@@ -185,6 +192,12 @@ export function setChecklistPaused(id: string, paused: unknown): Promise<Checkli
   if (!prev || !canEditChecklist(prev)) return Promise.reject(new Error('この定期を直すのは、作った人と管理者だけです'))
   return _send({ ...prev, paused: !!paused, updatedAt: _now() }, prev)
 }
+/** 終了日（'' で取り消し）・担当者のスキップの許可・担当の人だけを変える（UX-001） */
+export function setRoutineOption(id: string, fields: { endDate?: string, allowSkip?: boolean, assign?: string, assigneeId?: string | null, assigneeName?: string | null }): Promise<Checklist> {
+  const prev = _data.lists.find(x => x.id === id)
+  if (!prev || !canEditChecklist(prev)) return Promise.reject(new Error('この定期を直すのは、作った人と管理者だけです'))
+  return _send({ ...prev, ...fields, updatedAt: _now() }, prev)
+}
 export function removeChecklist(id: string): Promise<Checklist> {
   const prev = _data.lists.find(x => x.id === id)
   if (!prev || !canEditChecklist(prev)) return Promise.reject(new Error('この定期を消すのは、作った人と管理者だけです'))
@@ -198,6 +211,10 @@ export function canMarkChecklist(cl: ChecklistLike | null | undefined): boolean 
   if (!cl || cl.deletedAt) return false
   return cl.assign !== 'person' || isAdmin.value || isMeId(cl.assigneeId)
 }
+/** この回をスキップできるか（担当者のスキップを止めた表は管理者だけ） */
+export function canSkipRun(cl: ChecklistLike | null | undefined): boolean {
+  return routineEnd.value && canMarkChecklist(cl) && (cl?.allowSkip !== false || isAdmin.value)
+}
 /** 付いている印を外せるか（付けた人がその日のうち・管理者はいつでも） */
 export function canUnmark(mark: unknown): boolean {
   if (!isRecord(mark)) return true
@@ -206,6 +223,7 @@ export function canUnmark(mark: unknown): boolean {
 
 /**
  * 項目に✓（'done'）・今日はなし（'skip'）・外す（null）。slot は回（'HH:MM'。時刻なしは ''）
+ * 項目に EVERY（'*'）を渡すと、まだの項目をまとめて見送る・見送った印をまとめて外す（スキップ・UX-001）
  * 断られたら投げる（画面で知らせる）
  */
 export async function markChecklistItem(cl: ChecklistLike, date: string, slot: string, itemId: string, state: string | null, reason = ''): Promise<void> {
@@ -216,8 +234,13 @@ export async function markChecklistItem(cl: ChecklistLike, date: string, slot: s
   const before = _data.runs[key] ?? null
   const items = Array.isArray(before?.items) && before.items.length ? before.items : cl.items
   const marks: Record<string, unknown> = { ...(isRecord(before?.marks) ? before.marks : {}) }
-  if (state) marks[itemId] = { s: state, by: deviceName.value || '', byId: actorId(), at: _now(), ...(reason ? { reason } : {}) }
-  else delete marks[itemId]
+  const all = (Array.isArray(items) && items.length ? items : [{ id: WHOLE }]).filter(isRecord).map(x => String(x.id))
+  const skipped = (k: string) => { const m = marks[k]; return isRecord(m) && m.s === 'skip' }
+  const ids = itemId !== EVERY ? [itemId] : all.filter(k => (state ? !marks[k] : skipped(k)))
+  for (const k of ids) {
+    if (state) marks[k] = { s: state, by: deviceName.value || '', byId: actorId(), at: _now(), ...(reason ? { reason } : {}) }
+    else delete marks[k]
+  }
   _data.runs = { ..._data.runs, [key]: { checklistId: id, date, slot, items, marks, updatedAt: _now() } }
   try {
     const r = await markChecklistInD1(id, date, { slot, itemId, state, reason, by: deviceName.value || '', byId: actorId() })

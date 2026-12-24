@@ -23,6 +23,7 @@ interface Options {
   editEvent: TaskLike | null
   editTaskOf: TaskLike | null
   evEditable: boolean
+  planId?: string   // 関係する予定（UX-001）
   added: (a: Added) => void
   close: () => void
 }
@@ -48,7 +49,7 @@ export function useTaskSubmit(o: Options) {
   const endOf = () => (f.time.value && f.endTime.value > f.time.value ? f.endTime.value : null)
 
   /** 時刻の意味・完了の通知（対応する Worker のときだけ送る） */
-  const options = () => (taskOptions.value ? { timeMode: f.timeMode.value || null, notifyDone: f.notifyDone.value } : {})
+  const options = () => ({ ...(taskOptions.value ? { timeMode: f.timeMode.value || null, notifyDone: f.notifyDone.value } : {}), ...(o.planId ? { planId: o.planId } : {}) })
 
   /** 登録した業務に添付を送る。残ったら画面を閉じず、送れなかった分だけ送り直せるようにする（業務は二重に作らない） */
   async function sendFiles(at: { id: string, kind: string }): Promise<boolean> {

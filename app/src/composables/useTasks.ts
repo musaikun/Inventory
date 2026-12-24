@@ -21,6 +21,7 @@ import { localDateKey } from '../utils/localDate.js'
 import { deviceName, actorId, isMeId } from './useDeviceId.js'
 import { isAdmin, can, currentStaff } from './useAuth.js'
 import { timeModeOf } from '../../../shared/taskTime.js'
+import { routineEnd } from './taskFeatures.js'
 import * as R from '../../../shared/taskRights.js'
 import { playDone } from './useDoneFx.js'
 import { loadTasksFromD1, saveTaskToD1, markTaskInD1, loadTaskNotesFromD1, addTaskNoteToD1, setTaskResultHook } from './useStore.js'
@@ -30,7 +31,7 @@ import { TASK_TEXT_MAX, TASK_NOTE_MAX, EVENT_CATEGORIES, isEvent, TASK_CATEGORIE
   TIME_RE, timeOrNull as _time, byTime as _byTime, assignFields as _assignFields, cleanSteps as _cleanSteps, newStepId, idleDays,
   buildTask, SERVER_KEYS as _SERVER_KEYS, takeRemote, type TaskStep, type BuildOpts } from '../services/taskFields'
 import { isRecord } from './configShape.js'
-import { type Task, type TaskNote, isTask as _isTask, isNote as _isNote, taskLike as _like } from './taskShape'
+import { type Task, type TaskNote, isTask as _isTask, isNote as _isNote, taskLike as _like, LIVE_KEYS } from './taskShape'
 
 // 1件の形と整え方（文面・担当・時刻・手順・進行中など）は services/taskFields.ts
 export type { Task, TaskNote }
@@ -231,11 +232,11 @@ setTaskResultHook((sent, res) => {
 })
 // ── 権限（User決定 2026-10-14・規則は shared/taskRights.js。サーバーも同じファイルで確かめる）──
 const _dayLocal = (iso: string) => (iso ? localDateKey(new Date(iso)) : '')
-function _me(): R.Me { return { id: actorId(), admin: isAdmin.value, owner: !currentStaff.value, canCreate: can('task.create') } }
+function _me(): R.Me { return { id: actorId(), admin: isAdmin.value, owner: !currentStaff.value, canCreate: can('task.create'), editOthers: routineEnd.value && can('task.editOthers') } }
 /** 完了の印を押せるか（未完了なら付ける、完了なら取り消す。「全員」は自分の印） */
 export function canToggleTask(t: unknown): boolean {
   const x = _like(t)
-  if (!x || x.deletedAt || isEvent(t)) return false   // イベントは済みにしない
+  if (!x || x.deletedAt || isEvent(t) || (isRecord(t) && t.closedAt)) return false   // イベントは済みにしない。対応不要で終えたものは詳細の「元に戻す」
   if (x.assign === 'all') return isMarkedByMe(t) ? R.canUnmark({ doneList: (x.doneList || []).map(d => (isMeId(d.id) ? { ...d, id: actorId() } : d)) }, _me(), localDateKey(), _dayLocal) : true
   if (x.doneAt && isRecord(t) && t.rework && t.rework !== 'mine') return false
   return x.doneAt ? R.canUndo(x, _me(), localDateKey(), _dayLocal) : R.canComplete(x, _me())
@@ -248,6 +249,7 @@ export function canRemoveTask(t: unknown): boolean { return R.canRemove(_like(t)
 export function toggleDenyReason(t: unknown): string {
   const x = _like(t)
   if (!x || canToggleTask(t)) return ''
+  if (isRecord(t) && t.closedAt) return ''
   if (x.kind === 'staff_join') return 'スタッフの画面で承認・お断りすると自動で完了します'
   if (x.assign === 'all' || x.doneAt) return '完了を取り消せるのは、完了した人がその日のうちだけです（それ以降は管理者）'
   return '担当の人だけが完了にできます'
@@ -373,14 +375,7 @@ export function applyRemoteTasks(remote: unknown): void {
     const cur = byId.get(r.id)
     if (!cur) { _data.list.push({ ...r }); changed = true; continue }
     // 同じ版でも、ログインした人や Worker の対応状況で担当操作は変わる。
-    if (!_dirty.has(r.id) && (cur.rework !== r.rework || cur.reworkReason !== r.reworkReason || cur.reopenCount !== r.reopenCount)) {
-      Object.assign(cur, {rework:r.rework,reworkReason:r.reworkReason,reopenCount:r.reopenCount})
-      changed = true
-    }
-    if (!_dirty.has(r.id) && (cur.reassignment !== r.reassignment || cur.claimed !== r.claimed || cur.handoff !== r.handoff || cur.handoffTo !== r.handoffTo)) {
-      Object.assign(cur, { reassignment:r.reassignment, claimed:r.claimed, handoff:r.handoff, handoffTo:r.handoffTo })
-      changed = true
-    }
+    if (!_dirty.has(r.id)) for (const k of LIVE_KEYS) if (cur[k] !== r[k]) { cur[k] = r[k]; changed = true }
     // サーバーが正。手元に送り途中の変更がある1件だけ、時刻の新しい方を残す → takeRemote
     if (takeRemote(r.updatedAt, cur.updatedAt, _dirty.has(r.id))) { Object.assign(cur, r); changed = true }
   }

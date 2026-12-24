@@ -11,6 +11,13 @@ export interface Task {
   rework?: string | null
   reworkReason?: string | null
   reopenCount?: number
+  // 作業の流れ（migration 0066・UX-001）。対応する Worker のときだけ来る
+  startedAt?: string | null
+  returnedBy?: string | null, returnReason?: string | null
+  closedAt?: string | null, closeReason?: string | null
+  reworkDue?: string | null, reworkLimit?: string | null, reworkAnswer?: string | null, reworkEscalated?: boolean
+  reopenReason?: string | null
+  planId?: string | null
   reassignment?: string | null
   claimed?: boolean
   handoff?: string
@@ -31,6 +38,9 @@ export interface Task {
   prevDoneAt?: string | null, prevDoneById?: string | null
   [k: string]: unknown
 }
+/** 同じ版でも、見る人や Worker の対応で変わる項目（サーバーが見る人ごとに作る） */
+export const LIVE_KEYS = ['rework', 'reworkReason', 'reopenCount', 'reassignment', 'claimed', 'handoff', 'handoffTo', 'startedAt', 'returnedBy', 'returnReason',
+  'closedAt', 'closeReason', 'reworkDue', 'reworkLimit', 'reworkAnswer', 'reworkEscalated', 'reopenReason', 'planId']
 /** 経過の1件（サーバーが時刻と人を刻む） */
 export interface TaskNote { id?: string, body: string, by?: string, at: string }
 /** 記録として持てるか（今ある確かめ: id があり、date が文字） */

@@ -2,11 +2,12 @@
  * 役割と権限（段 2-3・User決定 2026-10-07 → 2026-10-15 に作り替え）。
  * 端末（app）とサーバー（worker）が同じこのファイルを読む。
  *
- * 権限は人ごとに4つのまとまりのオン・オフ（User決定 2026-10-15）。社員・アルバイトは肩書き（表示）だけで、
+ * 権限は人ごとに5つのまとまりのオン・オフ（User決定 2026-10-15）。社員・アルバイトは肩書き（表示）だけで、
  * できることは決めない。
  *   - inventory 在庫管理: 数える・入出庫・発注・棚卸の開始と完了・ルームを作る・並び替え・金額を見る
  *   - tasks     タスク管理: やることを作る
  *   - data      データの更新: 品目の取り込み・書き出し・品目の情報を直す・発注日と発注点
+ *   - taskEdit  他の人が登録した業務の編集（消すのは作った人とオーナーのまま・User 2026-12-24）。前からいる人は最初オフ
  *   - report    レポート・分析・証跡: レポート・過去の履歴・ほかのスタッフの使用履歴
  * 招待した人は在庫管理とタスク管理がオン（DEFAULT_GROUPS）。やることの完了の印は誰でも。
  * スタッフの管理（招待・権限の付与）と、全品目の削除は管理者（とオーナー）だけ（オン・オフにしない）。
@@ -16,7 +17,7 @@
  *   以前の形（足し引きの配列・または NULL）は役割から読み替える（できることは前と同じ）
  */
 export const ROLES: readonly string[] = ['arbeit', 'shain', 'admin']
-export const GROUP_KEYS = ['inventory', 'tasks', 'data', 'report'] as const
+export const GROUP_KEYS = ['inventory', 'tasks', 'data', 'report', 'taskEdit'] as const
 /** 権限のまとまり */
 export type GroupKey = typeof GROUP_KEYS[number]
 export const DEFAULT_GROUPS: readonly GroupKey[] = ['inventory', 'tasks']
@@ -38,6 +39,7 @@ export const PERMS = {
   sort:             '並べ方',
   orderSettings:    '発注日・締切・発注点',
   'task.create':    'やることを作る',
+  'task.editOthers': '他の人が登録したやること・定期を直す',
   'task.deleteOthers': '他の人のやることを消す（管理者だけ）',
   money:            '金額（単価・在庫金額）を見る',
   report:           'レポート・過去の履歴を見る',
@@ -54,6 +56,7 @@ export const GROUP_PERMS: Readonly<Record<GroupKey, readonly string[]>> = {
   tasks:     ['task.create'],
   data:      ['item.edit', 'item.admin', 'orderSettings'],
   report:    ['report', 'monitor'],
+  taskEdit:  ['task.editOthers'],
 } satisfies Record<GroupKey, readonly PermKey[]>
 /** スタッフなら誰でも */
 const ALWAYS = new Set<string>(['task.complete'] satisfies PermKey[])
@@ -73,7 +76,7 @@ export function groupsOf(role: string, grants: unknown): GroupKey[] {
     return GROUP_KEYS.filter(k => Array.isArray(grants.groups) && grants.groups.includes(k))
   }
   const old = Array.isArray(grants) ? grants : []
-  if (role === 'shain') return [...GROUP_KEYS]
+  if (role === 'shain') return GROUP_KEYS.filter(k => k !== 'taskEdit')   // 後から足したまとまりは、付けるまでオフ
   const out = new Set<GroupKey>(['inventory'])
   if (old.includes('task')) out.add('tasks')
   if (old.includes('itemEdit')) out.add('data')

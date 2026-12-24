@@ -28,7 +28,7 @@ function fakeDb() {
         if (s.startsWith('INSERT INTO change_log')) { state.logs = (state.logs ?? 0) + 1; return { meta: { changes: 1 } } }
         if (s.startsWith('INSERT INTO checklists')) {
           const k = ['id', 'shop_code', 'name', 'items_json', 'repeat_mode', 'repeat_days', 'start_date', 'due_times', 'assign_mode',
-            'assignee_id', 'assignee_name', 'paused', 'created_by', 'created_by_id', 'created_at', 'updated_at', 'deleted_at', 'breaks_json', 'carry_from']
+            'assignee_id', 'assignee_name', 'paused', 'created_by', 'created_by_id', 'created_at', 'updated_at', 'deleted_at', 'breaks_json', 'carry_from', 'end_date', 'allow_skip']
           const row = Object.fromEntries(k.map((x, i) => [x, args[i]]))
           const i = state.checklists.findIndex(r => r.id === row.id)
           if (i < 0) state.checklists.push(row)

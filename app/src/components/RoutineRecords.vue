@@ -39,7 +39,7 @@ const _marks = (s: DayChecklist['slots'][number]) => Object.values(s.marks).filt
 const missing = (r: DayChecklist) => r.slots.flatMap(s => s.items.filter(it => !s.marks[it.id]).map(it => (r.totalSlots > 1 ? `${s.slot}の回：${it.text}` : it.text)))
 const names = (r: DayChecklist) => [...new Set(r.slots.flatMap(s => _marks(s).map(m => m.by)).filter(Boolean))].join('・')
 const span = (r: DayChecklist) => { const a = r.slots.flatMap(s => _marks(s).map(m => m.at)).filter((x): x is string => typeof x === 'string' && !!x).sort(); return a.length ? `${hm(a[0])}${a.length > 1 ? `〜${hm(a[a.length - 1])}` : ''}` : '' }
-const STATUS_TEXT: Record<string, string> = { y: 'やった', p: '途中で終わり', n: '抜け', t: '今日（まだ）', f: '先の日' }
+const STATUS_TEXT: Record<string, string> = { y: 'やった', p: '途中で終わり', n: '抜け', s: 'スキップ', t: '今日（まだ）', f: '先の日' }
 
 useEscapeKey(() => emit('close'))
 function openRun() {
@@ -76,7 +76,7 @@ const rateCls = (r: number | null) => (r == null ? '' : r < RED_BELOW ? 'bad' : 
           <button v-for="c in cells" :key="c.k" type="button" :class="['d', c.s, { pick: picked === c.k }]" :disabled="c.s === 'o' || c.s === 'f'"
             :aria-label="`${c.d}日 ${STATUS_TEXT[c.s] || '予定なし'}`" @click="picked = c.k">{{ c.d }}</button>
         </div>
-        <div class="rtr-leg"><span><i class="y"></i>やった</span><span><i class="n"></i>抜け</span><span><i class="p"></i>途中</span></div>
+        <div class="rtr-leg"><span><i class="y"></i>やった</span><span><i class="n"></i>抜け</span><span><i class="p"></i>途中</span><span><i class="s"></i>スキップ</span></div>
         <div v-if="pickedDay" class="rtr-day">
           <b>{{ md(picked) }}（{{ WEEK[new Date(picked + 'T00:00:00').getDay()] }}） {{ STATUS_TEXT[dayStatus(target, checklistRuns, picked ?? '', today)] }}{{ doneLate(pickedDay) ? '（後の日に実施）' : '' }}<template v-if="!isSimple(target) || pickedDay.totalSlots > 1"> {{ pickedDay.totalSlots > 1 ? `${pickedDay.doneSlots}/${pickedDay.totalSlots}回` : `${pickedDay.filled}/${pickedDay.total}` }}</template></b>
           <span v-if="names(pickedDay)" class="rtr-who">{{ names(pickedDay) }} {{ span(pickedDay) }}</span>
@@ -99,7 +99,7 @@ const rateCls = (r: number | null) => (r == null ? '' : r < RED_BELOW ? 'bad' : 
 .rtr-stats b { display: block; font-size: 20px; } .rtr-stats small { font-size: 10.5px; color: var(--text-muted); font-weight: 700; }
 .good { color: #166534; } .bad { color: #b91c1c; } .mid { color: #92400e; }
 .rtr-leg i { border-radius: 3px; background: #eef2f6; }
-.rtr-leg i.y { background: #22c55e; } .rtr-leg i.n { background: #f87171; } .rtr-leg i.p { background: #fbbf24; }
+.rtr-leg i.s { background: #cbd5e1; } .rtr-leg i.y { background: #22c55e; } .rtr-leg i.n { background: #f87171; } .rtr-leg i.p { background: #fbbf24; }
 .rtr-leg { display: flex; gap: 12px; font-size: 11px; color: var(--text-muted); font-weight: 700; }
 .rtr-leg i { display: inline-block; width: 11px; height: 11px; margin-right: 4px; vertical-align: -1px; }
 .rtr-mh { display: flex; align-items: center; justify-content: center; gap: 16px; }
@@ -107,7 +107,7 @@ const rateCls = (r: number | null) => (r == null ? '' : r < RED_BELOW ? 'bad' : 
 .rtr-cal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
 .rtr-cal .w { font-size: 10.5px; font-weight: 800; color: var(--text-muted); text-align: center; }
 .rtr-cal .d { aspect-ratio: 1; border: none; border-radius: 10px; background: var(--surface); font: inherit; font-size: 12.5px; font-weight: 800; color: #334155; position: relative; cursor: pointer; padding: 0; }
-.rtr-cal .d.y { background: #dcfce7; color: #166534; } .rtr-cal .d.n { background: #fee2e2; color: #b91c1c; } .rtr-cal .d.p { background: #fef3c7; color: #92400e; }
+.rtr-cal .d.s { background: #e2e8f0; color: #475569; } .rtr-cal .d.y { background: #dcfce7; color: #166534; } .rtr-cal .d.n { background: #fee2e2; color: #b91c1c; } .rtr-cal .d.p { background: #fef3c7; color: #92400e; }
 .rtr-cal .d.t { outline: 2px solid #4f46e5; outline-offset: -2px; }
 .rtr-cal .d.o, .rtr-cal .d.f { background: transparent; color: #cbd5e1; cursor: default; }
 .rtr-cal .d.f { background: var(--surface); }

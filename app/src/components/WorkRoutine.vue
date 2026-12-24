@@ -1,13 +1,14 @@
 <script setup lang="ts">
 /** 業務管理で開いた定期1つ（WorkHub の中）: 編集・停止と再開・お休み・実施記録・変更の記録。直せない人には記録だけ */
 import { computed, ref } from 'vue'
-import { extendedTasks } from '../composables/taskFeatures.js'
-import { canEditChecklist, setChecklistPaused, type Checklist } from '../composables/useChecklists.js'
+import { extendedTasks, routineEnd } from '../composables/taskFeatures.js'
+import { canEditChecklist, canReviseChecklist, setChecklistPaused, type Checklist } from '../composables/useChecklists.js'
 import { repeatKind } from '../services/checklistSchedule.js'
 import { routineLine, routineState } from '../services/routineList.js'
 import { localDateKey } from '../utils/localDate.js'
 import { errorText } from '../utils/errorText.js'
 import RoutineBreaks from './RoutineBreaks.vue'
+import RoutineEnd from './RoutineEnd.vue'
 import ChangeLog from './ChangeLog.vue'
 
 const props = defineProps<{ cl: Checklist }>()
@@ -25,14 +26,15 @@ async function pause() {
 <template>
   <div class="wr">
     <p class="wr-lead">{{ routineLine(cl, today) }}{{ cl.paused ? ' ・ 停止中' : '' }}</p>
-    <button v-if="editable && !ended" type="button" class="wr-row" @click="emit('edit')"><span>タスク編集<small>名称・時刻・担当・項目・繰り返し・消す</small></span></button>
+    <button v-if="canReviseChecklist(cl) && !ended" type="button" class="wr-row" @click="emit('edit')"><span>タスク編集<small>名称・時刻・担当・項目・繰り返し・消す</small></span></button>
     <button v-if="editable && !ended" type="button" class="wr-row" :disabled="busy" @click="pause"><span>{{ cl.paused ? '再開する' : '一時停止' }}<small>{{ cl.paused ? '元の繰り返しに戻します' : '再開するまで予定に出しません。記録は残ります' }}</small></span></button>
     <p v-if="err" class="wr-err" role="alert">{{ err }}</p>
     <div v-if="extendedTasks && repeatKind(cl) !== 'none' && Array.isArray(cl.breaks)" class="wr-box"><RoutineBreaks :cl="cl" :editable="editable" /></div>
+    <div v-if="routineEnd && editable && repeatKind(cl) !== 'none'" class="wr-box"><RoutineEnd :cl="cl" /></div>
     <button type="button" class="wr-row" @click="emit('records')"><span>実施の表<small>月のカレンダーと、やった率</small></span></button>
     <button type="button" class="wr-row" @click="emit('days')"><span>日ごとの記録<small>実施者・時刻・やらなかった理由（60日）</small></span></button>
     <div class="wr-box"><ChangeLog target="checklist" :ids="[cl.id]" /></div>
-    <p v-if="!editable" class="wr-lead">直せるのは、登録した人と管理者です</p>
+    <p v-if="!canReviseChecklist(cl)" class="wr-lead">直せるのは、登録した人と管理者です</p>
   </div>
 </template>
 

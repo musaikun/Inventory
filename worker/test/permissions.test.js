@@ -16,7 +16,7 @@ describe('permissions の保存の形', () => {
     expect(groupsOf('shain', { v: 2, groups: ['report', 'x', 'data'] })).toEqual(['data', 'report'])
   })
   it('オーナーと管理者は形によらず全部・知らない役割は何もできない', () => {
-    expect(groupsOf('owner', null)).toEqual(['inventory', 'tasks', 'data', 'report'])
+    expect(groupsOf('owner', null)).toEqual(['inventory', 'tasks', 'data', 'report', 'taskEdit'])
     expect(can('admin', { v: 2, groups: [] }, 'staff')).toBe(true)
     expect(can('admin', null, 'nope')).toBe(false)
     expect(can('guest', { v: 2, groups: ['inventory'] }, 'count')).toBe(false)

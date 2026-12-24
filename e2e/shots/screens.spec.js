@@ -8,6 +8,7 @@ import { test, expect } from '@playwright/test'
 import AxeBuilder from '@axe-core/playwright'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { newStaff, api } from '../tests/core/client.js'
 import { acceptDialogs, registerStore, startFirstStocktake, addItemWithQty, completeStocktake } from '../tests/helpers.js'
 
 const OUT = join(process.cwd(), '.shots')   // npm run shots は e2e/ で回る
@@ -24,6 +25,16 @@ async function privateRoutine(p,label){
   await p.locator('.quick .more').click()
   await p.locator('.quick [data-row=repeat]').click()
   await p.getByRole('radio',{name:label,exact:true}).click()
+}
+// 担当の業務を持つスタッフを1人つくる（画面を通さない）
+async function withStaff(p){
+  const [code,token]=await p.evaluate(()=>[localStorage.getItem('_shop_code'),localStorage.getItem('_auth_token')])
+  const now=new Date(), date=[now.getFullYear(),String(now.getMonth()+1).padStart(2,'0'),String(now.getDate()).padStart(2,'0')].join('-')
+  const list=(await api('GET',`/store/${code}/staff`,{token})).body.staff
+  const staffId=list.find(s=>s.name==='田中')?.id??(await newStaff(code,token,'田中')).staffId
+  for(const [id,text] of [['shot_a','レジ締めの確認'],['shot_b','備品の発注']])
+    await api('POST',`/store/${code}/tasks`,{token,body:{id,text,date,assign:'person',assigneeId:staffId,assigneeName:'田中',updatedAt:new Date().toISOString()}})
+  return staffId
 }
 const SCREENS = [
   ['01-home-today', [], async (p) => p.locator('.ht-modes').getByRole('tab', { name: 'ホーム', exact: true }).click()],
@@ -136,6 +147,39 @@ const SCREENS = [
   ['02-work-history', ['work:history']],
   ['02-work-table', ['work:history'], async p => { await p.getByLabel('履歴の種類').selectOption('table') }],
   ['02-work-deleted', ['work:deleted']],
+  ['02-work-routine-end', ['work:list'], async p => {
+    await p.getByRole('dialog', { name: '業務管理' }).getByRole('button', { name: /冷蔵庫の温度/ }).first().click()
+    await p.locator('.re summary').click()
+  }],
+  ['02-work-skip', [], async p => {
+    await p.locator('.ht-box.rt').getByRole('button',{name:'冷蔵庫の温度を開く',exact:true}).first().click()
+    await p.getByRole('button',{name:'この回をスキップ',exact:true}).click()
+    await expect(p.getByRole('button',{name:'実施不要',exact:true})).toBeVisible()
+  }],
+  ['02-work-skipped', [], async p => {
+    await p.locator('.ht-box.rt').getByRole('button',{name:'冷蔵庫の温度を開く',exact:true}).first().click()
+    await p.getByRole('button',{name:'この回をスキップ',exact:true}).click()
+    await p.getByRole('button',{name:'実施不要',exact:true}).click()
+    await expect(p.getByRole('button',{name:'スキップを取り消す',exact:true})).toBeVisible()
+    await p.evaluate(() => history.replaceState({ pt: 2, keys: ['work:history'] }, ''))
+    await p.reload()
+    await p.getByLabel('履歴の種類').selectOption('skip')
+    await expect(p.locator('.ew button')).toHaveCount(1)
+  }],
+  ['03-task-flow', [], async p => {
+    await withStaff(p)
+    await p.reload()
+    await p.getByRole('button',{name:'レジ締めの確認を開く'}).or(p.locator('.ht-nm',{hasText:'レジ締めの確認'})).first().click()
+    await expect(p.getByRole('button',{name:'対応不要で終了',exact:true})).toBeVisible()
+  }],
+  ['06-staff-handoff', ['staff'], async p => {
+    await withStaff(p)
+    await p.reload()
+    await p.locator('.sp2-body').getByText('田中',{exact:true}).first().click()
+    await p.getByRole('button',{name:'ログインを止める',exact:true}).click()
+    await p.getByRole('button',{name:'1件ずつ選ぶ',exact:true}).click()
+    await p.locator('.sh').scrollIntoViewIfNeeded()
+  }],
   ['03-items-stock', ['sub:sessions']],
   ['04-item-detail', ['sub:sessions', 'item:トマト']],
   ['05-calendar', ['sub:calendar']],

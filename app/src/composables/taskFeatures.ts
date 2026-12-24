@@ -5,3 +5,5 @@ export const extendedTasks=ref(false)
 export const taskOptions=ref(false)
 // 定期の持ち越しと、1日だけの変更（0064）
 export const routineOptions=ref(false)
+// 定期の終了日・回ごとのスキップ（0067）
+export const routineEnd=ref(false)

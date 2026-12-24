@@ -8,8 +8,9 @@
  */
 import { useEscapeKey, useLayerWhile } from '../composables/useEscapeKey.js'
 import LineIcon from './LineIcon.vue'
+import RoutineSkip from './RoutineSkip.vue'
 import { ref, computed } from 'vue'
-import { runOf, markChecklistItem, canMarkChecklist, canUnmark, canEditChecklist, CL_ITEM_MAX } from '../composables/useChecklists.js'
+import { runOf, markChecklistItem, canMarkChecklist, canUnmark, canEditChecklist, canReviseChecklist, CL_ITEM_MAX } from '../composables/useChecklists.js'
 import { localDateKey } from '../utils/localDate.js'
 import { isRecord } from '../composables/configShape.js'
 import { errorText } from '../utils/errorText.js'
@@ -72,8 +73,8 @@ useLayerWhile(() => skipping.value, () => { skipping.value = '' })
           <span>{{ dateLabel }}{{ slot ? ` ・ ${slot}の回` : '' }} ・ {{ who }}</span>
         </div>
         <b>{{ cl.name }}</b>
-        <div class="cr-bar" role="progressbar" :aria-valuenow="pct" aria-valuemin="0" aria-valuemax="100"><i :style="{ width: pct + '%' }"></i></div>
-        <small>{{ filled }} / {{ items.length }}{{ left ? ` ・ あと${left}つ` : ' ・ 済み' }}</small>
+        <div class="cr-bar" role="progressbar" aria-label="済んだ割合" :aria-valuenow="pct" aria-valuemin="0" aria-valuemax="100"><i :style="{ width: pct + '%' }"></i></div>
+        <small>{{ filled }} / {{ items.length }}{{ left ? ` ・ あと${left}つ` : run?.skipped ? ' ・ スキップ' : ' ・ 済み' }}</small>
       </div>
       <p v-if="future" class="cr-note">その日になったら✓を付けられます</p>
       <p v-else-if="!canMark" class="cr-note">✓を付けられるのは、担当の人と管理者だけです</p>
@@ -100,10 +101,11 @@ useLayerWhile(() => skipping.value, () => { skipping.value = '' })
       </ul>
       <p v-if="err" class="cr-err" role="alert">{{ err }}</p>
       <div class="cr-foot">
-        <div :class="['cr-msg', { ok: !left }]">{{ left ? `あと${left}つで${cl.name}が済みます` : `✓ ${cl.name}が済みました` }}</div>
+        <div :class="['cr-msg', { ok: !left }]">{{ left ? `あと${left}つで${cl.name}が済みます` : run?.skipped ? 'この回はスキップしました' : `✓ ${cl.name}が済みました` }}</div>
+        <RoutineSkip v-if="run && !future && cl.repeat !== 'none'" :run="run" />
         <div class="cr-row">
           <button type="button" class="cr-mini" @click="emit('history', cl)">記録を見る</button>
-          <button v-if="canEditChecklist(cl)" type="button" class="cr-mini" @click="emit('edit', cl)">直す・消す</button>
+          <button v-if="canReviseChecklist(cl)" type="button" class="cr-mini" @click="emit('edit', cl)">{{ canEditChecklist(cl) ? '直す・消す' : '直す' }}</button>
           <button type="button" class="cr-mini grow" @click="emit('close')">{{ left ? 'あとで続ける' : '閉じる' }}</button>
         </div>
         <div v-if="canCopy" class="cr-row">

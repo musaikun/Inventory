@@ -29,6 +29,7 @@ export async function handleChecklistOnce(
   if (getField(body, 'baseUpdatedAt') !== prev.updated_at) return { ok: true, stale: true, conflict: true, checklist: checklistView(prev) }
   const old = _breaks(prev.breaks_json)
   const breaks = [...(validBreaks(old) ? old : []), [date, date]]
+  if (prev.end_date && date > prev.end_date) return { _status: 409, error: 'この定期は終了しています' }
   if (onBreak(old, date)) return { _status: 409, error: 'この日はお休みです' }
   if (!validBreaks(breaks)) return { _status: 400, error: 'お休みと1日だけの変更は、合わせて100件までです' }
   const person = getField(body, 'assign') === 'person'

@@ -4,13 +4,15 @@ import TaskRework from './TaskRework.vue'
  * やること・イベント1件の詳細の画面（User 2026-12-06）。ホームのカード・業務のカレンダーから開く全面の画面。
  * 以前は業務の一覧に移ったうえでシートを重ねていて、画面がごちゃついていた。
  * - 登録した人（だれが・いつ）を出す
- * - 直せるのは作った人とオーナーだけ（shared/taskRights.js の canEdit）。ほかの人には「直す」を出さない
+ * - 直せるのは作った人・オーナーと許された人（D-078・shared/taskRights.js の canEdit）。ほかの人には「直す」を出さない
  * - メモは畳んで出し、だれでも下に追記できる（TaskMemo）
  * - 開いたら「新」を消す（端末ごと）
  */
 import { computed, ref, onMounted, watch } from 'vue'
 import LineIcon from './LineIcon.vue'
 import TaskClaimButton from './TaskClaimButton.vue'
+import TaskFlow from './TaskFlow.vue'
+import PlanTasks from './PlanTasks.vue'
 import TaskMemo from './TaskMemo.vue'
 import TaskSteps from './TaskSteps.vue'
 import ChangeLog from './ChangeLog.vue'
@@ -27,10 +29,11 @@ import { can, staffNames } from '../composables/useAuth.js'
 import { isMeId } from '../composables/useDeviceId.js'
 import { taskOptions } from '../composables/taskFeatures.js'
 import { timeWords } from '../../../shared/taskTime.js'
+import { localDateKey } from '../utils/localDate.js'
 import { errorText } from '../utils/errorText.js'
 
 const props = defineProps<{ taskId: string }>()
-const emit = defineEmits<{ close: [] }>()
+const emit = defineEmits<{ close: [], open: [id: string] }>()
 
 const t = computed(() => aliveTasks.value.find(x => x.id === props.taskId) ?? null)
 const ev = computed(() => !!t.value && isEvent(t.value))
@@ -45,6 +48,10 @@ const hm = (s: string | null | undefined) => (s ? s.replace(/^0/, '') : '')
 const when = (iso: string) => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? '' : `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}` }
 const kindLabel = computed(() => (!t.value ? '' : ev.value ? 'イベント' : t.value.progress ? '進行中' : !t.value.date ? 'いつか' : 'やること'))
 const people = computed(() => staffNames.value)
+// 関係する予定（UX-001）
+const plan = computed(() => (t.value?.planId ? aliveTasks.value.find(x => x.id === t.value?.planId) ?? null : null))
+const planAdd = ref(false)
+const planDay = computed(() => (t.value && t.value.date > localDateKey() ? t.value.date : ''))
 
 const rows = computed(() => {
   const x = t.value
@@ -67,7 +74,9 @@ const rows = computed(() => {
     out.push({ k: '担当', v: a })
   }
   out.push({ k: '登録', v: `${x.createdBy || 'だれか'}${x.createdAt ? ` ・ ${when(x.createdAt)}` : ''}` })
-  if (x.doneAt) out.push({ k: x.reopenCount ? '再完了' : '済み', v: `${x.doneBy || ''}${x.doneBy ? ' ・ ' : ''}${when(x.doneAt)}` })
+  if (x.startedAt && !x.doneAt) out.push({ k: '作業', v: `作業中 ・ ${when(x.startedAt)}から` })
+  if (plan.value) out.push({ k: '予定', v: plan.value.text })
+  if (x.doneAt) out.push({ k: x.closedAt ? '終了' : x.reopenCount ? '再完了' : '済み', v: `${x.doneBy || ''}${x.doneBy ? ' ・ ' : ''}${when(x.doneAt)}` })
   if (x.notifyDone && isMeId(x.createdById)) out.push({ k: '完了通知', v: '受け取る' })
   if (x.visibility === 'admins') out.push({ k: '見せる人', v: '管理者だけ' })
   return out
@@ -79,7 +88,7 @@ const canToggle = computed(() => !!t.value && !ev.value && canToggleTask(t.value
 const denyMsg = computed(() => (t.value && !ev.value && !canToggle.value ? toggleDenyReason(t.value) : ''))
 function toggle() { if (canToggle.value && t.value) toggleTask(t.value.id) }
 
-// 直す（作った人とオーナーだけ）
+// 直す（作った人・オーナーと許された人・D-078）
 const editOpen = ref(false)
 const canEdit = computed(() => !!t.value && canEditTask(t.value))
 const canCreate = computed(() => can('task.create'))
@@ -128,7 +137,7 @@ async function remove() {
       <section class="td-card">
         <div class="td-tt">
           <button
-            v-if="!ev && !(checked && t.rework)" type="button" :class="['td-ck', { on: checked }]" :disabled="!canToggle"
+            v-if="!ev && !(checked && (t.rework || t.closedAt))" type="button" :class="['td-ck', { on: checked }]" :disabled="!canToggle"
             :aria-label="checked ? '済みを取り消す' : '済みにする'" :aria-pressed="checked" @click="toggle"
           >
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10" /></svg>
@@ -143,7 +152,9 @@ async function remove() {
       </section>
 
       <TaskRework v-if="t.doneAt && t.rework" :task="t" />
+      <TaskFlow v-if="!ev" :task="t" :can-edit="canEdit" @assign="editOpen = true" />
       <TaskClaimButton :task="t" detail />
+      <PlanTasks v-if="ev" :plan="t" :can-add="canCreate" @add="planAdd = true" @open="id => emit('open', id)" />
       <TaskMemo :task="t" />
       <TaskSteps v-if="!ev && (t.steps?.length || canProgress(t))" :task="t" />
       <button v-if="!ev && !t.date && !t.progress && !t.doneAt && canProgress(t)" type="button" class="td-start" @click="start">始める</button>
@@ -160,6 +171,7 @@ async function remove() {
       v-if="editOpen && t" :date="t.date || ''" :edit-event="ev ? t : null" :edit-task-of="ev ? null : t"
       @close="editOpen = false" @added="x => { editOpen = false; say(x?.removed ? `「${x.name}」を消しました` : `「${x?.name || ''}」を直しました`) }"
     />
+    <TaskAddSheet v-if="planAdd && t" :date="planDay" :plan-id="t.id" @close="planAdd = false" @added="x => { planAdd = false; say(`「${x?.name || ''}」を足しました`) }" />
     <CopyDatesSheet v-if="copyOpen && t" :title="t.text" :sub="copySub" :source="t.date" :who="copyWho" @close="copyOpen = false" @copy="doCopy" />
     <Transition name="toast"><div v-if="msg" class="toast" data-type="success" role="status">{{ msg }}</div></Transition>
   </div>

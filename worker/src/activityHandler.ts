@@ -53,13 +53,13 @@ export async function handleStaffActivity(
     const out = r.type === 'out'
     actions.push({ at: r.saved_at, kind: out ? 'out' : 'in', text: `${out ? '出庫' : '入庫'} ${r.n}品目`, sub: r.first ? `${r.first}${r.n > 1 ? ' ほか' : ''}` : '' })
   }
-  for (const r of await all<Pick<TaskRow, 'body' | 'created_at' | 'done_at' | 'created_by_id' | 'done_by_id'>>(`
-    SELECT body, created_at, done_at, created_by_id, done_by_id FROM tasks
+  for (const r of await all<Pick<TaskRow, 'body' | 'created_at' | 'done_at' | 'created_by_id' | 'done_by_id' | 'closed_at'>>(`
+    SELECT body, created_at, done_at, created_by_id, done_by_id, closed_at FROM tasks
     WHERE shop_code = ? AND deleted_at IS NULL AND kind IS NULL
       AND ((created_by_id = ? AND created_at >= ?) OR (done_by_id = ? AND done_at >= ?))
   `, code, actorId, since, actorId, since)) {
     if (r.created_by_id === actorId && r.created_at >= since) actions.push({ at: r.created_at, kind: 'task', text: `やること「${r.body}」を作成` })
-    if (r.done_by_id === actorId && r.done_at && r.done_at >= since) actions.push({ at: r.done_at, kind: 'done', text: `「${r.body}」を完了` })
+    if (r.done_by_id === actorId && r.done_at && r.done_at >= since) actions.push({ at: r.done_at, kind: 'done', text: `「${r.body}」を${r.closed_at ? '対応不要で終了' : '完了'}` })
   }
   actions.sort((a, b) => (b.at || '').localeCompare(a.at || ''))
   return { days: d, work, actions: actions.slice(0, 300) }

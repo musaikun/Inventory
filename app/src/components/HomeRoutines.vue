@@ -17,8 +17,8 @@ const rows = computed(() => days.value.flatMap(d => d.slots.map((s, i) => ({
   s, key: `${d.cl.id}|${s.slot}`, simple: isSimple(d.cl) && s.items.length === 1,
   name: `${d.cl.name ?? ''}${d.slots.length > 1 ? `（${i + 1}回目）` : ''}`, late: !!s.slot && !s.complete && s.slot < props.now,
 }))))
-const total = computed(() => rows.value.reduce((n, r) => n + r.s.total, 0))
-const filled = computed(() => rows.value.reduce((n, r) => n + r.s.filled, 0))
+const total = computed(() => rows.value.reduce((n, r) => n + (r.s.skipped ? 0 : r.s.total), 0))
+const filled = computed(() => rows.value.reduce((n, r) => n + (r.s.skipped ? 0 : r.s.filled), 0))
 const opened = reactive(new Set<string>())
 const toggle = (k: string) => { if (!opened.delete(k)) opened.add(k) }
 
@@ -55,7 +55,7 @@ const detail = (s: SlotRun) => emit('open', { type: 'list', clId: s.cl.id, slot:
         <button type="button" class="ht-card fold" :aria-expanded="opened.has(r.key)" @click="toggle(r.key)">
           <span class="ht-nm"><span class="ht-t1"><b>{{ r.name }}</b></span></span>
           <span :class="['ht-rt', { late: r.late }]">{{ r.late ? '遅れ' : r.s.slot.replace(/^0/, '') }}</span>
-          <span class="n">{{ r.s.filled }} / {{ r.s.total }}</span><span class="ht-go" aria-hidden="true">{{ opened.has(r.key) ? '⌃' : '⌄' }}</span>
+          <span class="n">{{ r.s.skipped ? 'スキップ' : `${r.s.filled} / ${r.s.total}` }}</span><span class="ht-go" aria-hidden="true">{{ opened.has(r.key) ? '⌃' : '⌄' }}</span>
         </button>
         <div v-if="opened.has(r.key)" class="in">
           <button v-for="it in r.s.items" :key="it.id" type="button" class="it" :aria-pressed="!!mark(r.s, it.id)" @click="tick(r.s, it)">

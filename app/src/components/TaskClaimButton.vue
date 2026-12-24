@@ -5,6 +5,7 @@ import { isAdmin, loadStaffNames, currentStaff, isAuthenticated, staffNames } fr
 import { shopCode } from '../composables/storeShopCode.js'
 import { isAssignedToMe, isAutoTask, isEvent, isTaskSyncing, pullTasks, type Task } from '../composables/useTasks.js'
 import { useToast } from '../composables/useToast.js'
+import { hasFlow } from '../services/taskFlow.js'
 import { apiFetch, ApiError } from '../utils/api.js'
 
 const props = defineProps<{ task?: Task | null, detail?: boolean }>()
@@ -15,7 +16,7 @@ const alternatives = computed(() => staffNames.value.filter(p => p.id !== props.
 const canForce = computed(() => {
   const t = props.task
   return props.detail && t && t.reassignment !== undefined && isAdmin.value && isAuthenticated.value &&
-    t.assign === 'person' && t.assigneeId && !t.doneAt && !t.deletedAt && !t.visibility && !t.kind &&
+    ((t.assign === 'person' && t.assigneeId) || (t.assign === 'none' && hasFlow(t))) && !t.doneAt && !t.deletedAt && !t.visibility && !t.kind &&
     !isAutoTask(t) && !isEvent(t) && alternatives.value.length > 0
 })
 const candidates = computed(() => staffNames.value.filter(p => !isMeId(p.id)))
@@ -75,7 +76,8 @@ async function change(assignmentAction:keyof typeof messages) {
   </div>
   <details v-if="canForce && task" class="offer">
     <summary>管理者として担当を変更</summary>
-    <p>{{ task.assigneeName || '現在の担当者' }}さんから、承諾を待たずに変更します。変更前後の担当者に通知します。</p>
+    <p v-if="task.assign === 'none'">担当を決めて、その人に通知します。</p>
+    <p v-else>{{ task.assigneeName || '現在の担当者' }}さんから、承諾を待たずに変更します。変更前後の担当者に通知します。</p>
     <p v-if="task.handoff === 'sent' || task.handoff === 'received'">進行中の引き継ぎ依頼は取り消されます。</p>
     <select v-model="replacement" aria-label="新しい担当者" :disabled="busy">
       <option value="">担当者を選択</option>

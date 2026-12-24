@@ -48,7 +48,7 @@ export async function taskFiles(c:StoreCtx,id:string){
   const file=url.searchParams.get('file')
   if(request.method==='POST'){
     const allowed=canEdit({id,doneAt:t.done_at,createdById:t.created_by_id,createdBy:t.created_by},
-      {id:who.staffId||'owner',admin:who.isAdmin,owner:!who.staffId,canCreate:ctxCan(who,'task.create')})
+      {id:who.staffId||'owner',admin:who.isAdmin,owner:!who.staffId,canCreate:ctxCan(who,'task.create'),editOthers:ctxCan(who,'task.editOthers')})
     if(!allowed) return reply(c,403,{error:'添付を変更できません'})
     if(!file) return upload(c,prefix,bucket)
     if(url.searchParams.get('remove')!=='1') return missing(c)

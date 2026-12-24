@@ -1,0 +1,64 @@
+<script setup lang="ts">
+/** 業務の詳細の「作業の流れ」: 開始・差し戻し・対応不要で終了と、その取り消し（UX-001・モックの more）。対応する Worker のときだけ出す */
+import { computed } from 'vue'
+import { askText } from '../composables/askConfirm.js'
+import { currentStaff, isAdmin, isAuthenticated } from '../composables/useAuth.js'
+import { isMeId } from '../composables/useDeviceId.js'
+import { isAssignedToMe, isAutoTask, isEvent, type Task } from '../composables/useTasks.js'
+import { useTaskAction } from '../composables/useTaskAction.js'
+import { hasFlow, isReturned } from '../services/taskFlow.js'
+
+const props = defineProps<{ task: Task, canEdit?: boolean }>()
+const emit = defineEmits<{ assign: [] }>()
+const { busy, act, toastMsg, toastShow, toastType } = useTaskAction()
+const usable = computed(() => { const t = props.task; return hasFlow(t) && isAuthenticated.value && !t.deletedAt && !t.kind && !t.visibility && t.assign !== 'all' && !isAutoTask(t) && !isEvent(t) })
+const creator = computed(() => isMeId(props.task.createdById) || !currentStaff.value)
+const manage = computed(() => usable.value && (creator.value || isAdmin.value))
+const mine = computed(() => usable.value && isAssignedToMe(props.task) && !props.task.doneAt)
+const canStart = computed(() => mine.value && !props.task.startedAt && !props.task.progress)
+const canReturn = computed(() => mine.value && (!props.task.handoff || props.task.handoff === 'none') && (props.task.claimed ? !!props.task.startedAt : !isMeId(props.task.createdById)))
+const returned = computed(() => usable.value && !props.task.doneAt && !!props.task.returnedBy)
+
+const run = (op: string, done: string, ask?: Parameters<typeof askText>[0]) => act(() => props.task, op, done, async () => {
+  if (!ask) return {}
+  const reason = await askText({ maxLength: 100, ...ask })
+  return reason === null ? null : { reason }
+})
+const start = () => run('start', '作業を開始しました')
+const giveBack = () => run('return', props.task.claimed ? '担当を返しました' : '登録した人に差し戻しました', props.task.claimed
+  ? { title: '担当を返す', body: '「誰でも」に戻します。理由と、作業の進み具合を残します。', placeholder: '理由・どこまで進んだか', ok: '返す' }
+  : { title: '登録した人に差し戻す', body: 'あなたは担当から外れ、担当は未定になります。', placeholder: '差し戻す理由', ok: '差し戻す' })
+const close = () => run('close', '対応不要で終了しました', { title: '対応不要で終了', body: `「${props.task.text}」を終わりにします。完了の数には入りません。`, placeholder: '理由（書かなくてもかまいません）', allowEmpty: true, ok: '終了する' })
+</script>
+<template>
+  <div v-if="returned" class="tf note">
+    <strong>{{ isReturned(task) ? '担当が決まっていません' : '担当が返されました' }}</strong>
+    <p>{{ task.returnedBy }}さん：{{ task.returnReason }}</p>
+    <button v-if="isReturned(task) && canEdit" type="button" class="pri" @click="emit('assign')">担当を決める</button>
+  </div>
+  <div v-if="usable && task.reopenReason != null" class="tf note">
+    <strong>管理者が未完了に戻しました</strong>
+    <p>{{ task.reopenReason }}</p>
+    <button type="button" class="pri" :disabled="busy" @click="run('ackReopen', '確認しました')">確認しました</button>
+  </div>
+  <div v-if="usable && task.closedAt" class="tf note">
+    <strong>対応不要で終了</strong>
+    <p v-if="task.closeReason">{{ task.closeReason }}</p>
+    <button v-if="manage" type="button" class="pri" :disabled="busy" @click="run('revive', '元に戻しました')">元に戻す</button>
+  </div>
+  <button v-if="canStart" type="button" class="tf-start" :disabled="busy" @click="start">作業を開始</button>
+  <div v-if="canReturn || (manage && !task.doneAt)" class="tf acts">
+    <button v-if="canReturn" type="button" :disabled="busy" @click="giveBack">{{ task.claimed ? '理由を添えて担当を返す' : '登録した人に差し戻す' }}</button>
+    <button v-if="manage && !task.doneAt" type="button" :disabled="busy" @click="close">対応不要で終了</button>
+  </div>
+  <Teleport v-if="toastShow" to="body"><div class="toast" role="status" :data-type="toastType">{{ toastMsg }}</div></Teleport>
+</template>
+<style scoped>
+.note { background: #fff6e6; color: #5f3700; padding: 10px 14px; border-radius: 14px; font-size: 14px; }
+.note p { margin: 4px 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.note .pri { min-height: 44px; border: 0; border-radius: 10px; padding: 0 14px; background: #11645c; color: #fff; font: inherit; font-weight: 700; cursor: pointer; }
+.tf-start { min-height: 46px; border: 0; border-radius: 12px; background: #11645c; color: #fff; font: inherit; font-size: 15px; font-weight: 800; cursor: pointer; }
+.acts { display: flex; flex-wrap: wrap; gap: 8px; }
+.acts button { min-height: 44px; padding: 0 12px; border: 1px solid var(--border, #d6e6ea); border-radius: 10px; background: var(--surface, #fff); color: #155b6c; font: inherit; font-size: 13.5px; font-weight: 700; cursor: pointer; }
+button:disabled { opacity: .5; }
+</style>

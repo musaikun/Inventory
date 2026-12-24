@@ -22,7 +22,7 @@ import { taskOptions, routineOptions } from '../composables/taskFeatures.js'
 import { timeWords } from '../../../shared/taskTime.js'
 import { computed, ref, onUnmounted } from 'vue'
 import { canEditTask, canRemoveTask, TASK_TEXT_MAX, TASK_NOTE_MAX } from '../composables/useTasks.js'
-import { newItemId, CL_ITEM_MAX, CL_ITEMS_MAX, CL_TIMES_MAX } from '../composables/useChecklists.js'
+import { newItemId, canEditChecklist, CL_ITEM_MAX, CL_ITEMS_MAX, CL_TIMES_MAX } from '../composables/useChecklists.js'
 import { checklistTemplates } from '../composables/useTemplates.js'
 import { staffNames, isAdmin } from '../composables/useAuth.js'
 import { isMeId } from '../composables/useDeviceId.js'
@@ -47,12 +47,13 @@ const props = withDefaults(defineProps<{
   draft?: Record<string, unknown> | null       // チェック表を作りに行く前に打っていた中身（戻ってきたら入れ直す）
   editOf?: Record<string, unknown> | null      // 定期（チェック表）を直す。作るのと同じ画面で直す（User決定 2026-11-11）
   editEvent?: Record<string, unknown> | null   // イベントを直す
+  planId?: string                              // この予定に関係する業務として足す（UX-001）
   editTaskOf?: Record<string, unknown> | null  // 登録したやることを直す（期限・日付・時刻・担当など・User決定 2026-11-11）
-}>(), { destinations: undefined, date: '', startKind: '', template: null, checklist: null, presetTime: '', presetWho: '', draft: null, editOf: null, editEvent: null, editTaskOf: null })
+}>(), { destinations: undefined, date: '', startKind: '', template: null, checklist: null, presetTime: '', presetWho: '', draft: null, editOf: null, editEvent: null, planId: '', editTaskOf: null })
 const emit = defineEmits(['close', 'added', 'templates','keep'])
 // 受け取った中身を型に絞る（形の合わないものは無いものとして扱う）
 const editOfIn = asChecklist(props.editOf), editEventIn = asTask(props.editEvent), editTaskIn = asTask(props.editTaskOf)
-const editing = !!editOfIn
+const editing = !!editOfIn, ownRoutine = editing && canEditChecklist({ ...editOfIn })   // 止める・消すは作った人と管理者
 // イベント（やることではない出来事。過去の日にも入れられる・済みの印なし・User決定 2026-11-11）
 const evEditable = !editEventIn || canEditTask(editEventIn)
 const taskEdit = !!editTaskIn
@@ -157,9 +158,9 @@ const rows = computed(() => isEventMode.value ? [
     ? { value: times.value.length ? times.value.join('・') : 'なし', set: times.value.length > 0 }
     : { value: timeText.value || 'なし', set: !!time.value }) }] : []),
   ...(repeat.value === 'none' && !editing ? [{ id: 'deadline', icon: 'hourglass', label: '締め切り', value: deadline.value ? _dayLabel(deadline.value) : tbd.value ? '未定' : 'なし', set: isProg.value }] : []),
-  ...(day.value && !isProg.value && !taskEdit ? [{ id: 'repeat', icon: 'repeat', label: '定期', value: repeatLabel.value + (repeat.value !== 'none' && carryOver.value ? '・持ち越す' : ''), set: repeat.value !== 'none' }] : []),
+  ...(day.value && !isProg.value && !taskEdit && !props.planId ? [{ id: 'repeat', icon: 'repeat', label: '定期', value: repeatLabel.value + (repeat.value !== 'none' && carryOver.value ? '・持ち越す' : ''), set: repeat.value !== 'none' }] : []),
   ...(hasStaff.value ? [{ id: 'who', icon: 'user', label: '担当', value: whoName.value, set: true }] : []),
-  ...(taskEdit ? [] : [{ id: 'list', icon: 'clipboard', label: 'チェック表', value: itemsName.value || (items.value.length ? `${items.value.length}項目` : 'なし'), set: items.value.length > 0 }]),
+  ...(taskEdit || props.planId ? [] : [{ id: 'list', icon: 'clipboard', label: 'チェック表', value: itemsName.value || (items.value.length ? `${items.value.length}項目` : 'なし'), set: items.value.length > 0 }]),
   ...(!editing && (hasStaff.value || adminsOnly.value || !people.value.length) && isAdmin.value && repeat.value === 'none' && !(items.value.length && day.value && !isProg.value) ? [{ id: 'vis', icon: 'eye', label: '見せる人', value: adminsOnly.value ? '管理者だけ' : '全員', set: adminsOnly.value }] : []),
 ])
 const modalTitle = computed(() => rows.value.find(r => r.id === open.value)?.label || '')
@@ -185,7 +186,7 @@ function pickList(t: { name: string; data?: { items?: TextItem[] } } | null) { i
 // ── 足す・直す・消す・お休み ──
 const { err, busy, saved, canSubmit, submit, removeEvent, togglePause, removeEdit } = useTaskSubmit({
   f, today, kind, whoName, hasStaff, repeatOk, repeatDays,
-  editOf: editOfIn, editEvent: editEventIn, editTaskOf: editTaskIn, evEditable,
+  editOf: editOfIn, editEvent: editEventIn, editTaskOf: editTaskIn, evEditable, planId: props.planId,
   added: a => emit('added', a), close: () => emit('close'),
 })
 
@@ -246,7 +247,7 @@ useLayerWhile(() => open.value, () => { open.value = '' })
           <button v-if="allowDraft && !editing && !taskEdit && !editEvent && name.trim()" class="ta-x" type="button" @click="emit('keep',{draft:draftOf(f),event:isEventMode})">一時保存</button>
           <button type="submit" class="ta-go" :disabled="!canSubmit">{{ editing || editEvent || taskEdit ? '保存' : '追加' }}</button>
         </div>
-        <div v-if="!editing && !editEvent && !taskEdit" class="ta-seg ta-mode" role="radiogroup" aria-label="やること・イベント">
+        <div v-if="!editing && !editEvent && !taskEdit && !planId" class="ta-seg ta-mode" role="radiogroup" aria-label="やること・イベント">
           <button type="button" role="radio" :aria-checked="!isEventMode" :class="{ on: !isEventMode }" @click="setMode(false)">やること</button>
           <button type="button" role="radio" :aria-checked="isEventMode" :class="{ on: isEventMode }" @click="setMode(true)">イベント</button>
         </div>
@@ -357,7 +358,7 @@ useLayerWhile(() => open.value, () => { open.value = '' })
         <template v-if="editing">
           <RoutineScope v-if="routineOptions && editOfIn && editOfIn.repeat !== 'none' && !editOfIn.paused" :id="editOfIn.id" v-model="onlyDate" />
           <p v-if="!onlyDate" class="ta-edit-note">直した中身は、まだ✓を付けていない日から使います</p>
-          <div class="ta-edit-row">
+          <div v-if="ownRoutine" class="ta-edit-row">
             <button type="button" class="ta-edit-b" :disabled="busy" @click="togglePause">{{ editOfIn?.paused ? 'お休みをやめる' : 'お休みにする' }}</button>
             <button type="button" class="ta-edit-b danger" :disabled="busy" @click="removeEdit">消す</button>
           </div>

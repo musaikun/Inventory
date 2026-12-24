@@ -1,11 +1,13 @@
 <script setup lang="ts">
-// スタッフの人の画面: 権限（4つのまとまり＋スタッフの管理）・使った日とやったこと・ログインを止める／戻す・削除・オーナーの名前。
+// スタッフの人の画面: 権限（まとまり＋スタッフの管理）・使った日とやったこと・ログインを止める／戻す・削除・オーナーの名前。
 // 開くたびに作り直す（親が人ごとに key を変える）ので、タブ・開いた日・確認はその人の分だけ持つ。
 import { ref, computed, onMounted } from 'vue'
 import LineIcon from './LineIcon.vue'
 import { askConfirm } from '../composables/askConfirm.js'
 import { currentStaff, ownerName, updateOwnerName, getStaffActivity } from '../composables/useAuth.js'
 import { isRecord } from '../composables/configShape'
+import { routineEnd } from '../composables/taskFeatures.js'
+import StaffHandoff from './StaffHandoff.vue'
 import { groupsOf } from '../../../shared/permissions.js'
 import { GROUPS, ACT_ICON, roleLabel, initial, fmtMin, hm, md, ago, groupActions, groupWorkDays, type Action, type WorkRun } from '../services/staffView'
 
@@ -15,6 +17,7 @@ export interface StaffRow {
 }
 const props = defineProps<{
   sel: StaffRow
+  people?: readonly StaffRow[]   // 引き継ぐ相手にできる人
   adminNow?: { id?: string; name?: string } | null
   busy: string
   msg: string
@@ -23,6 +26,20 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ deleted: []; 'owner-renamed': [] }>()
 
+const groups = computed(() => GROUPS.filter(g => g.key !== 'taskEdit' || routineEnd.value))
+const handoff = ref<InstanceType<typeof StaffHandoff> | null>(null)
+const handing = ref(false)
+// 担当の業務を先に引き継ぐ。1件でも残ったら止めない
+async function handed() {
+  if (handing.value) return false
+  handing.value = true
+  try { return handoff.value ? await handoff.value.run() : true } finally { handing.value = false }
+}
+async function stop() {
+  if (!await handed()) return
+  confirmStop.value = false
+  await props.act(props.sel, 'stop')
+}
 const isMe = (s: StaffRow) => currentStaff.value?.id === s.id
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
@@ -76,6 +93,7 @@ const subline = computed(() => {
 })
 const iconOf = (k: string | undefined) => (k ? ACT_ICON[k] : undefined)
 async function remove() {
+  if (!await handed()) return
   confirmDel.value = false
   await props.act(props.sel, 'delete')
   emit('deleted')
@@ -130,7 +148,7 @@ async function saveOwner() {
 
     </div>
     <div class="sp2-box">
-      <div v-for="g in GROUPS" :key="g.key" class="sp2-perm">
+      <div v-for="g in groups" :key="g.key" class="sp2-perm">
         <span class="sp2-tx"><b>{{ g.label }}</b><small>{{ g.note }}</small></span>
         <button
           type="button" role="switch" :class="['sp2-sw', { on: hasGroup(g.key) }]" :aria-checked="hasGroup(g.key)"
@@ -183,23 +201,25 @@ async function saveOwner() {
 
     <!-- ログインを止める／戻す・削除 -->
     <div v-if="!sel.owner && !isMe(sel)" class="sp2-foot">
-      <button v-if="sel.status === 'active'" type="button" class="sp2-btn sec" :disabled="!!busy" @click="confirmStop = true">ログインを止める</button>
+      <button v-if="sel.status === 'active'" type="button" class="sp2-btn sec" :disabled="!!busy" @click="confirmDel = false; confirmStop = true">ログインを止める</button>
       <button v-else type="button" class="sp2-btn sec" :disabled="!!busy" @click="act(sel, 'resume')">ログインを戻す</button>
-      <button v-if="!confirmDel" type="button" class="sp2-btn danger-sec" :disabled="!!busy" @click="confirmDel = true">削除</button>
+      <button v-if="!confirmDel" type="button" class="sp2-btn danger-sec" :disabled="!!busy" @click="confirmStop = false; confirmDel = true">削除</button>
     </div>
     <p v-if="!sel.owner && sel.status === 'stopped'" class="sp2-note">ログインを止めています。記録と権限はそのままで、「ログインを戻す」でいつでも使えます</p>
     <div v-if="confirmStop" class="sp2-card">
       <p class="sp2-note">{{ sel.name }}さんのログインを止めます。いま開いている端末からも出されます。記録と権限は残り、いつでも戻せます（辞めた人は「削除」）。</p>
+      <StaffHandoff v-if="routineEnd" ref="handoff" :from="sel" :people="people ?? []" />
       <div class="sp2-foot">
         <button type="button" class="sp2-btn sec" @click="confirmStop = false">やめる</button>
-        <button type="button" class="sp2-btn" :disabled="!!busy" @click="confirmStop = false; act(sel, 'stop')">止める</button>
+        <button type="button" class="sp2-btn" :disabled="!!busy || handing" @click="stop">止める</button>
       </div>
     </div>
     <div v-if="confirmDel" class="sp2-card danger">
       <p class="sp2-note">{{ sel.name }}さんを削除します。ログインできなくなり、記録は「{{ sel.name }}（削除済み）」で残ります。</p>
+      <StaffHandoff v-if="routineEnd" ref="handoff" :from="sel" :people="people ?? []" />
       <div class="sp2-row">
         <button type="button" class="sp2-btn sec" @click="confirmDel = false">やめる</button>
-        <button type="button" class="sp2-btn danger-sec" @click="remove">削除する</button>
+        <button type="button" class="sp2-btn danger-sec" :disabled="handing" @click="remove">削除する</button>
       </div>
     </div>
   </div>

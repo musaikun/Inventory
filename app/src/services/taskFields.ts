@@ -54,13 +54,13 @@ export function idleDays(t: unknown, now: number = serverNow()): number {
   return last ? Math.floor((now - Date.parse(last)) / 86400_000) : 0
 }
 
-export interface BuildOpts { visibility?: unknown, progress?: unknown, deadline?: unknown, note?: unknown, endTime?: unknown, category?: unknown, steps?: unknown, timeMode?: unknown, notifyDone?: unknown }
+export interface BuildOpts { visibility?: unknown, progress?: unknown, deadline?: unknown, note?: unknown, endTime?: unknown, category?: unknown, steps?: unknown, timeMode?: unknown, notifyDone?: unknown, planId?: unknown }
 /** 作る人（端末名・ID・管理者か）と、作った時刻・新しい ID */
 export interface TaskMaker { by: string, byId: string, admin: boolean, at: string, id: string }
 
 /** 新しい1件を組む。文面が空か日付の形が違えば null */
 export function buildTask(date: unknown, text: unknown, assign: unknown, dueTime: unknown, opts: BuildOpts, who: TaskMaker): Record<string, unknown> | null {
-  const { visibility = null, progress = null, deadline = null, note = null, endTime = null, category = null, steps = null, timeMode, notifyDone } = opts
+  const { visibility = null, progress = null, deadline = null, note = null, endTime = null, category = null, steps = null, timeMode, notifyDone, planId } = opts
   const body = String(text ?? '').trim().slice(0, TASK_TEXT_MAX)
   if (!body || typeof date !== 'string' || !dateOk(date)) return null
   const start = date ? timeOrNull(dueTime) : null
@@ -76,6 +76,7 @@ export function buildTask(date: unknown, text: unknown, assign: unknown, dueTime
     // 時刻の意味・完了の通知（対応する Worker のときだけ渡される・UX-001）
     ...(timeMode !== undefined ? { timeMode: timeModeOf(timeMode, start, end) } : {}),
     ...(notifyDone !== undefined ? { notifyDone: notifyDone === true } : {}),
+    ...(typeof planId === 'string' && planId ? { planId } : {}),
     category: typeof category === 'string' && TASK_CATEGORIES.includes(category) ? category : null,
     visibility: visibility === 'admins' && who.admin ? 'admins' : null,
     ...(typeof progress === 'string' && PROGRESS.includes(progress) ? { progress, waitNote: null, steps: [], lastNote: null } : {}),
