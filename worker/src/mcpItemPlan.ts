@@ -182,6 +182,8 @@ function _ids(prev: unknown, names: string[], shop: string): Obj {
 }
 
 const MAPS = { unit: 'units', category: 'categories', price: 'prices', code: 'codes', reorderPoint: 'reorderPoints' } as const
+/** MAPS の鍵（Object.entries は鍵の型を string に広げるので、並びを型付きで持つ。並びは MAPS と同じ） */
+const MAP_FIELDS = ['unit', 'category', 'price', 'code', 'reorderPoint'] as const satisfies ReadonlyArray<keyof typeof MAPS>
 
 /** 設定に品目を足した新しい設定（prev は変えない） */
 export function addItemsToConfig(prev: Obj, add: ItemIn[], { shop, nowIso }: { shop: string, nowIso: string }): Obj {
@@ -191,9 +193,9 @@ export function addItemsToConfig(prev: Obj, add: ItemIn[], { shop, nowIso }: { s
   for (const k of [...Object.values(MAPS), 'lotSizes', 'itemAdded']) maps[k] = { ..._obj(prev[k]) }
   const names = add.map(it => it.name)
   for (const it of add) {
-    for (const [field, key] of Object.entries(MAPS)) {
-      const v = it[field as keyof typeof MAPS]
-      if (v !== undefined) maps[key]![it.name] = v
+    for (const field of MAP_FIELDS) {
+      const v = it[field]
+      if (v !== undefined) maps[MAPS[field]]![it.name] = v
     }
     if (it.caseSize !== undefined) maps.lotSizes![it.name] = String(it.caseSize)
     maps.itemAdded![it.name] = { at: nowIso }
