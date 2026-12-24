@@ -9,3 +9,5 @@ export const routineOptions=ref(false)
 export const routineEnd=ref(false)
 // 先の日からの変更・店の休業日（0068）
 export const routinePlan=ref(false)
+// 定期・自分のみ・全員完了の添付（0069 の Worker から）。全員完了の一覧の repeats で分かる
+export const ownFiles=ref(false)

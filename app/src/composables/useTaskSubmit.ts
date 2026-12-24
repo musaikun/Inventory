@@ -28,12 +28,13 @@ interface Options {
   close: () => void
 }
 
+interface Sent { id: string, kind: string, routine?: boolean }   // routine: 定期・チェック表（届いてから返るので待たない）
 const msgOf = (e: unknown, fallback: string): string => (isRecord(e) && typeof e.message === 'string' && e.message) || fallback
 
 export function useTaskSubmit(o: Options) {
   const { f } = o
   const err = ref(''), busy = ref(false)
-  const saved = ref<{ id: string, kind: string } | null>(null)   // 登録は済み、添付だけ残っている業務
+  const saved = ref<Sent | null>(null)   // 登録は済み、添付だけ残っている業務
   const canSubmit = computed(() => !!f.name.value.trim() && !busy.value && o.evEditable && (!o.editTaskOf || canEditTask(o.editTaskOf))
     && (f.isEventMode.value || f.repeat.value === 'none' || o.repeatOk.value))
   function assignTask() {
@@ -52,15 +53,15 @@ export function useTaskSubmit(o: Options) {
   const options = () => ({ ...(taskOptions.value ? { timeMode: f.timeMode.value || null, notifyDone: f.notifyDone.value } : {}), ...(o.planId ? { planId: o.planId } : {}) })
 
   /** 登録した業務に添付を送る。残ったら画面を閉じず、送れなかった分だけ送り直せるようにする（業務は二重に作らない） */
-  async function sendFiles(at: { id: string, kind: string }): Promise<boolean> {
+  async function sendFiles(at: Sent): Promise<boolean> {
     if (!f.files.value.length) return true
     saved.value = at
-    if (await taskArrived(at.id)) f.files.value = await uploadTaskFiles(at.id, f.files.value)
+    if (at.routine || await taskArrived(at.id)) f.files.value = await uploadTaskFiles(at.id, f.files.value, at.routine ? 'routine' : '')
     if (!f.files.value.length) return true
     err.value = `業務は登録しました。添付${f.files.value.length}件を送れませんでした。通信を確認して送り直してください`
     return false
   }
-  async function resend(at: { id: string, kind: string }): Promise<void> {
+  async function resend(at: Sent): Promise<void> {
     if (busy.value) return
     busy.value = true; err.value = ''
     try {
@@ -106,7 +107,7 @@ export function useTaskSubmit(o: Options) {
           o.added({ kind: k, name: text, edited: true }); o.close()
           return
         }
-        await saveChecklist({
+        const cl = await saveChecklist({
           ...(routineOptions.value && k === 'repeat' ? { carryOver: f.carryOver.value } : {}),
           ...(o.editOf ? { id: o.editOf.id } : {}),
           name: text.slice(0, CL_NAME_MAX), items: f.items.value,
@@ -116,6 +117,7 @@ export function useTaskSubmit(o: Options) {
           dueTimes: k === 'repeat' ? f.times.value : f.time.value ? [f.time.value] : [],
           ...assignChecklist(),
         })
+        if (!o.editOf && !await sendFiles({ id: cl.id, kind: k, routine: true })) return
       } else {
         const steps = f.items.value.map(x => ({ text: x.text }))
         const extra = options()

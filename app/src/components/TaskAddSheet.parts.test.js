@@ -414,6 +414,20 @@ describe('ホームのタスク登録', () => {
     expect(sheet().textContent).toContain('保存できない設定があります')
     await click(chip('添付 1件')); expect(go().disabled).toBe(false)
   })
+  it('定期にも、対応する Worker なら登録と同時に添付を送る', async () => {
+    await on(); (await import('../composables/taskFeatures.js')).ownFiles.value = true
+    await mount({ quick: true })
+    const { apiFetch } = await import('../utils/api.js')
+    const { shopCode } = await import('../composables/storeShopCode.js'); shopCode.value = 'SHOPAA'
+    const sent = []
+    apiFetch.mockImplementation(async path => { if (String(path).includes('/files')) sent.push(path); return {} })
+    await type(jobName(), '点検'); await click(btn('詳細設定')); await attach('手順.pdf')
+    await click(row('repeat')); await click(btn('毎日', sheet())); await click(btn('完了', sheet().querySelector('.ta-modal')))
+    expect(go().disabled).toBe(false)
+    await click(go()); await settle()
+    expect(sent).toEqual([expect.stringMatching(/^\/store\/SHOPAA\/tasks\/cl_[\w-]+\/files\?of=routine$/)])
+    expect(events).toContain('close')
+  })
   it('添付を送れなければ画面に残し、送り直しでは残りだけを送る（業務は1件のまま）', async () => {
     await on(); await mount({ quick: true })
     const { apiFetch } = await import('../utils/api.js')

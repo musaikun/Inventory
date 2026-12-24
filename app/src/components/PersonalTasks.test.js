@@ -94,3 +94,14 @@ it('個人用だけに登録し1人利用では共有操作を隠す',async()=>{
   await nextTick()
   expect(button('共有タスク')).toBeUndefined()
 })
+it('登録すると、新しい1件の id を返す。決められなければ true',async()=>{
+  const list=ids=>({actor:'a',personal:ids.map(id=>({...item,id}))})
+  apiFetch.mockResolvedValueOnce(list(['p1']))
+  const {vm}=mount()
+  await vi.waitFor(()=>expect(vm.ready).toBe(true))
+  const add={op:'add',text:item.text,day:item.day,repeat:'daily'}
+  apiFetch.mockResolvedValueOnce({ok:true}).mockResolvedValueOnce(list(['p1','p2']))
+  expect(await vm.save(add)).toBe('p2')
+  apiFetch.mockResolvedValueOnce({ok:true}).mockResolvedValueOnce(list(['p1','p2','p3','p4']))
+  expect(await vm.save(add)).toBe(true)
+})

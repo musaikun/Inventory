@@ -205,6 +205,19 @@ const SCREENS = [
     await expect(p.locator('.quick .ta-go')).toBeEnabled()
     await p.locator('.quick .members').scrollIntoViewIfNeeded()
   }],
+  ['01-home-private-files', [], async p => {
+    await withStaff(p)
+    await p.reload()
+    await openRegistration(p)
+    await p.getByLabel('業務名',{exact:true}).fill('研修資料を読む')
+    await p.locator('.quick select').first().selectOption('private')
+    await p.locator('.quick .more').click()
+    await p.locator('.quick input[type=file]').setInputFiles({ name:'研修資料.pdf', mimeType:'application/pdf', buffer:Buffer.from('pdf') })
+    await p.locator('.quick .ta-go').click()
+    await expect(p.locator('.quick')).toHaveCount(0)
+    await p.getByRole('button',{name:'研修資料を読むを開く',exact:true}).click()
+    await expect(p.locator('.private-sheet .task-files')).toContainText('研修資料.pdf')
+  }],
   ['01-home-group-sheet', [], async p => {
     await withGroupRule(p)
     await p.getByRole('button',{name:'手洗いの確認を開く',exact:true}).click()

@@ -4,7 +4,8 @@ import {staffNames} from '../composables/useAuth.js'
 import {isMeId} from '../composables/useDeviceId.js'
 import {draftOf,type TaskForm} from '../composables/taskFormState.js'
 import type {RegistrationTargets} from '../composables/quickRegistration.js'
-import {extendedTasks} from '../composables/taskFeatures.js'
+import {uploadTaskFiles} from '../composables/taskUploads.js'
+import {extendedTasks,ownFiles} from '../composables/taskFeatures.js'
 import {pushSubscribed} from '../composables/usePush.js'
 import TaskFilePick from './TaskFilePick.vue'
 import {frequency} from '../../../shared/monthRules.js'
@@ -17,6 +18,8 @@ const emit=defineEmits<{cancel:[],open:[id:string],clear:[id:string],keep:[value
 const {name,day,who,items,note,repeat,weekdays,monthDays,time,times,deadline,tbd,adminsOnly,isProg,timeMode,notifyDone,files,carryOver}=props.form
 const tomorrow=localDateKey(new Date(new Date(props.today+'T12:00:00').getTime()+86400000))
 const expanded=ref(false),ids=ref<string[]>([]),sending=ref(false),message=ref('')
+// 自分のみ・全員完了: 登録は済み、添付だけ残っている業務（id が分からなければ ''）
+const made=ref<string|null>(null)
 const me=computed(()=>staffNames.value.find(p=>isMeId(p.id)))
 const team=computed(()=>staffNames.value.some(p=>!p.owner))
 const mine=computed(()=>me.value?'p:'+me.value.id:'')
@@ -27,9 +30,9 @@ const privateMode=computed(()=>mode.value==='private')
 const group=computed(()=>mode.value==='group')
 const target=computed(()=>privateMode.value||group.value)
 const canRepeat=computed(()=>!group.value||!!props.targets?.groupRepeat)
-const restricted=computed(()=>!!(items.value.length||time.value||times.value.length||note.value||deadline.value||tbd.value||adminsOnly.value||notifyDone.value||files.value.length||!day.value))
+const restricted=computed(()=>!!(items.value.length||time.value||times.value.length||note.value||deadline.value||tbd.value||adminsOnly.value||notifyDone.value||(files.value.length&&!ownFiles.value)||!day.value))
 // この組み合わせでは保存できないものがあるまま登録させない（黙って捨てない）
-const conflict=computed(()=> (note.value&&!props.showNote)||(!props.single&&(notifyDone.value||files.value.length>0||(repeat.value==='none'&&!!time.value&&timeMode.value==='from')))||
+const conflict=computed(()=> (note.value&&!props.showNote)||(!props.single&&(notifyDone.value||(files.value.length>0&&!ownFiles.value)||(repeat.value==='none'&&!!time.value&&timeMode.value==='from')))||
   (isProg.value&&!!time.value)||(!!target.value&&repeat.value!=='none'&&carryOver.value)||(adminsOnly.value&&!props.rows.some(r=>r.id==='vis')))
 const invalid=computed(()=>conflict.value||sending.value||!props.canSubmit||
   (group.value&&(ids.value.length<2||ids.value.length>100))||
@@ -52,7 +55,22 @@ const chips=computed(()=>{
   return a
 })
 function keep(){emit('keep',{draft:draftOf(props.form),event:false})}
+/** 残りの添付を送る。全部送れたら閉じる。残れば画面に置いて送り直せるようにする */
+async function sendFiles(id:string){
+  if(files.value.length&&id) files.value=await uploadTaskFiles(id,files.value,privateMode.value?'personal':'group')
+  if(!files.value.length) return emit('close')
+  made.value=id
+  message.value=id?`業務は登録しました。添付${files.value.length}件を送れませんでした。通信を確認して送り直してください`
+    :'業務は登録しました。添付は、登録した業務を開いて足してください'
+}
 async function submit(){
+  if(made.value!==null){
+    if(sending.value) return
+    if(!made.value) return emit('close')
+    sending.value=true
+    try{ await sendFiles(made.value) }finally{sending.value=false}
+    return
+  }
   if(props.saved) return emit('submit')
   if(invalid.value||props.busy||props.form.open.value) return
   if(!target.value) return emit('submit')
@@ -63,17 +81,17 @@ async function submit(){
   try{
     const ok=privateMode.value?await props.targets?.personal?.({text,day:day.value,repeat:rule}):
       await props.targets?.group?.({text,day:day.value,ids:ids.value,repeat:rule})
-    if(ok) emit('close')
+    if(ok) await sendFiles(typeof ok==='string'?ok:'')
     else message.value='登録できませんでした。通信と登録内容を確認してください。'
   }finally{sending.value=false}
 }
-defineExpose({submit,sending,target,dirty:computed(()=>mode.value!==initial||ids.value.length>0||(mode.value==='person'&&who.value!==initialWho))})
+defineExpose({submit,sending,target,made,dirty:computed(()=>mode.value!==initial||ids.value.length>0||(mode.value==='person'&&who.value!==initialWho))})
 </script>
 <template>
   <header><strong>業務を追加&#x3000;{{ kind }}</strong>
     <button v-if="name.trim() && !target && !saved" type="button" :disabled="busy" @click="keep">一時保存</button>
   </header>
-  <div class="fields" :inert="saved">
+  <div class="fields" :inert="saved||made!==null">
     <label>業務名<input v-model="name" class="ta-name" aria-label="業務名" placeholder="例&#x3000;備品を発注する" enterkeyhint="done" :maxlength="TASK_TEXT_MAX" /></label>
     <div>{{ repeat!=='none'?'開始日':group?'期限日':'日付' }}
       <div class="dates">
@@ -114,16 +132,16 @@ defineExpose({submit,sending,target,dirty:computed(()=>mode.value!==initial||ids
         {{ r.id==='repeat'?'繰り返し':r.label }}<span class="ta-v">{{ r.value }} ›</span>
       </button>
       <label v-if="!target && showNote">メモ<textarea v-model="note" class="ta-memo" rows="3" :maxlength="TASK_NOTE_MAX"></textarea></label>
-      <TaskFilePick v-if="!target && single && extendedTasks" v-model="files" />
+      <TaskFilePick v-if="ownFiles || !target && single && extendedTasks" v-model="files" />
       <label v-if="!target && notifyOk" class="check"><input v-model="notifyDone" type="checkbox" />完了時に通知を受け取る</label>
       <small v-if="!target && notifyOk && notifyDone && !pushSubscribed">この端末の通知はオフです。受け取るには設定で通知をオンにしてください。</small>
     </div>
-    <p v-if="message" role="alert">{{ message }}</p>
   </div>
+  <p v-if="message" class="msg" role="alert">{{ message }}</p>
   <div class="note"><slot /></div>
   <footer>
-    <button type="button" :disabled="busy||sending" @click="emit('cancel')">{{ saved?'閉じる':'キャンセル' }}</button>
-    <button type="submit" class="ta-go" :disabled="busy||(!saved&&invalid)">{{ saved?'添付を送り直す':busy&&files.length?'添付を送信中…':'登録' }}</button>
+    <button type="button" :disabled="busy||sending" @click="emit('cancel')">{{ saved||made!==null?'閉じる':'キャンセル' }}</button>
+    <button type="submit" class="ta-go" :disabled="busy||sending||(!saved&&made===null&&invalid)">{{ made===''?'閉じる':saved||made?'添付を送り直す':(busy||sending)&&files.length?'添付を送信中…':'登録' }}</button>
   </footer>
 </template>
 <style scoped>
@@ -147,6 +165,7 @@ small,.ta-v{color:#526d7e;font-size:13px;font-weight:500}
 .chips{flex-wrap:wrap;gap:5px}
 .chips button{background:#e7f5f7;border:0;color:#00657b;font-size:13px;overflow-wrap:anywhere}
 .check{min-height:44px}
+.msg{margin:0;padding:0 19px 8px;font-size:14px}
 .note{padding:0 19px}
 footer{border-top:1px solid #e2eaef;padding:12px 19px calc(16px + env(safe-area-inset-bottom));display:grid;grid-template-columns:2fr 3fr}
 footer button{color:#446073}

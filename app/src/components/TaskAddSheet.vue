@@ -80,7 +80,8 @@ if(props.quick && !name.value.trim() && itemsName.value) name.value=itemsName.va
 const quickRef=ref<InstanceType<typeof QuickTask>|null>(null)
 async function tryClose() {
   if(busy.value||quickRef.value?.sending) return
-  if(saved.value){
+  if(quickRef.value?.made==='') return emit('close')   // 送り先が分からず、画面で案内した
+  if(saved.value||quickRef.value?.made){
     if(await askConfirm({title:'添付を送らずに閉じますか？',body:'業務は登録されています。添付は業務の詳細から追加できます。',ok:'閉じる',cancel:'続ける'})) { forget(); emit('close') }
     return
   }

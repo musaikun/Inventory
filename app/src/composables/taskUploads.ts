@@ -14,15 +14,16 @@ export function taskFileError(file: File): string {
   return ''
 }
 
+export type FileOwner = '' | 'personal' | 'group' | 'routine'   // なし = 共有の業務
 /** 1件ずつ送り、送れなかったものを返す。途中で店が変わったら残りは送らない */
-export async function uploadTaskFiles(taskId: string, files: readonly File[]): Promise<File[]> {
+export async function uploadTaskFiles(taskId: string, files: readonly File[], of: FileOwner = ''): Promise<File[]> {
   const code = shopCode.value
   const left: File[] = []
   for (const file of files) {
     if (!code || shopCode.value !== code) { left.push(file); continue }
     const body = new FormData()
     body.append('file', file)
-    try { await apiFetch(`/store/${code}/tasks/${encodeURIComponent(taskId)}/files`, { method: 'POST', body, cache: 'no-store' }) }
+    try { await apiFetch(`/store/${code}/tasks/${encodeURIComponent(taskId)}/files${of ? `?of=${of}` : ''}`, { method: 'POST', body, cache: 'no-store' }) }
     catch (_) { left.push(file) }
   }
   return left

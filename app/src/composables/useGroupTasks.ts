@@ -5,6 +5,7 @@ import { shopCode } from './storeShopCode.js'
 import { apiFetch, ApiError } from '../utils/api.js'
 import { isRule, type GroupRule } from '../services/groupRepeat.js'
 import type { Frequency } from '../../../shared/monthRules.js'
+import { ownFiles } from './taskFeatures.js'
 import { STORAGE_KEYS } from '../utils/storageKeys.js'
 
 export interface GroupItem {
@@ -55,7 +56,7 @@ export function useGroupTasks(clear:()=>void,days:()=>number=()=>31){
       if(!isRecord(data)||data.actor!==actor.value||!Array.isArray(data.groups)||!data.groups.every(valid)) return reset()
       items.value=data.groups
       rules.value=Array.isArray(data.rules)?data.rules.filter(isRule):[]
-      repeats.value=data.repeats===true
+      ownFiles.value=repeats.value=data.repeats===true
       closed.value=data.closed
       ready.value=true
       error.value=''
@@ -64,7 +65,8 @@ export function useGroupTasks(clear:()=>void,days:()=>number=()=>31){
       if(n===request && ready.value) error.value='進捗を更新できませんでした'
     }
   }
-  async function save(command:Command){
+  /** 保存できたら true（登録なら新しい業務の id） */
+  async function save(command:Command):Promise<string|boolean>{
     if(!ready.value||busy.value) return false
     const n=generation
     busy.value=true
@@ -74,7 +76,7 @@ export function useGroupTasks(clear:()=>void,days:()=>number=()=>31){
       if(n!==generation||!isRecord(data)||data.ok!==true) return false
       await load()
       changed.value++
-      return n===generation
+      return n===generation&&(command.op==='add'&&typeof data.id==='string'?data.id:true)
     } catch(e){
       if(n===generation && e instanceof ApiError && e.status===409) await load()
       if(n===generation) error.value=e instanceof ApiError ? e.message : '保存できませんでした'

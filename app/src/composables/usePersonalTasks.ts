@@ -64,9 +64,10 @@ export function usePersonalTasks(clear:()=>void) {
       if (n===request) error.value='個人タスクを取得できませんでした'
     }
   }
-  async function save(op:Command, item?:PersonalItem) {
+  /** 保存できたら true（登録で、新しい1件が分かれば その id） */
+  async function save(op:Command, item?:PersonalItem):Promise<string|boolean> {
     if (!ready.value || busy.value) return false
-    const start=session
+    const start=session, before=new Set(items.value.map(t=>t.id))
     busy.value=true
     request++
     try {
@@ -75,7 +76,9 @@ export function usePersonalTasks(clear:()=>void) {
       if (session!==start || !isRecord(data) || data.ok!==true) return false
       await load()
       changed.value++
-      return start===session
+      if (start!==session) return false
+      const made=op.op==='add'?items.value.filter(t=>!before.has(t.id)&&t.text===op.text&&t.day===op.day&&t.repeat===op.repeat):[]
+      return (made.length===1&&made[0]?.id)||true
     } catch(e) {
       if (start!==session) return false
       if (e instanceof ApiError && e.status===409) await load()
