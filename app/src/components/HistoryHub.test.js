@@ -1,21 +1,15 @@
-// 履歴: 棚卸・発注（破棄は24時間だけ元に戻す）・入出庫を日ごとに新しい順で。削除した業務は元に戻せる。無料プランは棚卸の件数を絞る
+// 履歴: 棚卸・発注（破棄は24時間だけ元に戻す）・入出庫を日ごとに新しい順で。無料プランは棚卸の件数を絞る
 import { describe, it, expect, afterEach, vi } from 'vitest'
 import { createApp, h, nextTick } from 'vue'
 
-const H = vi.hoisted(() => ({ sessions: [], orders: [], moves: [], snaps: {}, lim: Infinity, deleted: null, restored: [], canRestore: () => true }))
+const H = vi.hoisted(() => ({ sessions: [], orders: [], moves: [], snaps: {}, lim: Infinity }))
 vi.mock('../utils/api.js', () => ({ HTTP_BASE: '', WS_BASE: '', apiFetch: vi.fn(async () => ({})), setAuthInvalidatedHandler: vi.fn() }))
 vi.mock('../composables/useAuth.js', async (orig) => ({ ...(await orig()), getSessions: vi.fn(async () => H.sessions) }))
 vi.mock('../composables/useOrders.js', async (orig) => ({ ...(await orig()), useOrders: () => ({ getOrders: () => H.orders }) }))
 vi.mock('../composables/useMovements.js', async (orig) => ({ ...(await orig()), useMovements: () => ({ getMovements: () => H.moves }) }))
 vi.mock('../composables/useHistory.js', async (orig) => ({ ...(await orig()), useHistory: () => ({ getSnapshotBySessionId: id => H.snaps[id] ?? null }) }))
 vi.mock('../utils/planLimits.js', async (orig) => ({ ...(await orig()), historyLimit: () => H.lim, isPro: () => false }))
-vi.mock('../composables/useTasks.js', async (orig) => {
-  const { ref: r } = await import('vue')
-  H.deleted = r([])
-  return { ...(await orig()), deletedTasks: H.deleted, canRestoreTask: t => H.canRestore(t), restoreTask: id => { H.restored.push(id); return {} } }
-})
 vi.mock('./ChangeLog.vue', () => ({ default: { render: () => null } }))
-vi.mock('./DoneHistory.vue', () => ({ default: { render: () => null } }))
 
 let app = null, host = null
 const tick = async () => { for (let i = 0; i < 6; i++) await nextTick(); await new Promise(r => setTimeout(r, 0)) }
@@ -31,7 +25,7 @@ async function mount(props = {}) {
 }
 afterEach(() => {
   app?.unmount(); host?.remove(); app = null; host = null; document.body.innerHTML = ''
-  Object.assign(H, { sessions: [], orders: [], moves: [], snaps: {}, lim: Infinity, restored: [], canRestore: () => true }); H.deleted.value = []
+  Object.assign(H, { sessions: [], orders: [], moves: [], snaps: {}, lim: Infinity })
 })
 const pane = k => document.querySelector(`.hh-pane[data-k="${k}"]`)
 const days = k => [...pane(k).querySelectorAll('.hh-day')].map(s => [s.getAttribute('aria-label'), s.querySelectorAll('.hh-recs > *').length])
@@ -78,22 +72,12 @@ describe('履歴', () => {
     expect(days('moves')).toEqual([[md('2026-12-07'), 1], [md('2026-12-03'), 2]])
   })
 
-  it('再読み込みで開き直したタブから。削除した業務は消した日ごとに、戻せるものは元に戻す', async () => {
-    H.deleted.value = [
-      { id: 't1', text: '発注書を出す', date: '2026-12-10', deletedAt: iso('2026-12-11', '09:05') },
-      { id: 't2', text: 'いつか片付け', date: '', deletedAt: iso('2026-12-11', '08:00') },
-      { id: 't3', text: '床を磨く', date: '2026-12-09', deletedAt: iso('2026-12-09', '18:00') },
-    ]
-    H.canRestore = t => t.id !== 't3'
+  it('再読み込みで開き直したタブから。業務管理へ移した前のタブなら棚卸から', async () => {
+    await mount({ initialTab: 'moves' })
+    expect(pane('moves').hasAttribute('inert')).toBe(false)
+    app.unmount(); host.remove()
     await mount({ initialTab: 'deleted' })
-    expect(days('deleted')).toEqual([[md('2026-12-11'), 2], [md('2026-12-09'), 1]])
-    const rows = [...pane('deleted').querySelectorAll('.hh-gone')].map(r => [r.dataset.id, r.querySelector('small').textContent, !!r.querySelector('.hh-undo')])
-    expect(rows).toEqual([
-      ['t1', '12/10の業務 ・ 削除 9:05', true], ['t2', '削除 8:00', true], ['t3', '12/9の業務 ・ 削除 18:00', false],
-    ])
-    pane('deleted').querySelector('[data-id="t1"] .hh-undo').click(); await tick()
-    expect(H.restored).toEqual(['t1'])
-    expect(document.querySelector('.toast').textContent).toBe('「発注書を出す」を元に戻しました')
+    expect(pane('stock').hasAttribute('inert')).toBe(false)
   })
 
   it('戻るで閉じる', async () => {

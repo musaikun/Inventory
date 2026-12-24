@@ -44,13 +44,6 @@
 .ht-box.ps { --c: #c0392b; }
 .ht-box.ap { --c: #5f7882; }
 .ht-box.rt { --c: #3f7d5c; }
-.ht-rtn .ht-nm { min-width: 0; flex: 1 1 auto; }
-.ht-hm { flex: none; display: grid; grid-template-columns: repeat(7, 9px); grid-auto-rows: 9px; gap: 3px; }
-.ht-hm i { border-radius: 2px; background: #e3ebee; }
-.ht-hm i.done { background: #3f9d6b; }
-.ht-hm i.partial { background: #a7d7bb; }
-.ht-hm i.none { background: #e3ebee; box-shadow: inset 0 0 0 1px #cfdadf; }
-.ht-hm i.open { background: #fff; box-shadow: inset 0 0 0 1.5px #3f9d6b; }
 .ht-card { position: relative; display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 12px 0 14px; border-radius: 12px; background: #fff;   /* 縦は詰めて多く見せる（User 2026-12-07） */
   border: none; box-shadow: 0 2px 10px rgba(6, 34, 43, .08); box-sizing: border-box; width: 100%; overflow: hidden; }
 button.ht-card { font: inherit; color: inherit; text-align: left; cursor: pointer; }
@@ -125,6 +118,7 @@ button.ht-card:active, .ht-card .ht-nm:active { background: #f4fafb; }
 .ht-ck { position:relative; }
 .ht-box.ps,.ht-box.ap{display:block;order:-2}
 .ht-box.ps{order:-3}
+.ht-dayh{padding:8px 5px 2px;font-size:13px;font-weight:700;color:#526570}
 summary.ht-bxh{cursor:pointer;list-style:none;min-height:44px;box-sizing:border-box}
 summary.ht-bxh::after{content:'⌄';color:var(--c)}
 details[open] .ht-bxh::after{transform:rotate(180deg)}

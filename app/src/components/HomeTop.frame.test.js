@@ -136,7 +136,7 @@ describe('2画面（本日の状況・メニュー）', () => {
     vi.useFakeTimers()
     const { STORAGE_KEYS } = await import('../utils/storageKeys.js')
     await mountTop()
-    expect(tab('本日の状況').getAttribute('aria-selected')).toBe('true')
+    expect(tab('ホーム').getAttribute('aria-selected')).toBe('true')
     const body = host.querySelector('.ht-body')
     Object.defineProperty(body, 'clientWidth', { configurable: true, value: 400 })
     body.scrollLeft = 300
@@ -157,7 +157,7 @@ describe('2画面（本日の状況・メニュー）', () => {
     const to = []
     body.scrollTo = o => to.push(o.left)
     await click(tab('メニュー'))
-    await click(tab('本日の状況'))
+    await click(tab('ホーム'))
     expect(to).toEqual([400, 0])
   })
 })

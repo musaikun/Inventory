@@ -2,11 +2,11 @@
 /**
  * 履歴（メニューの「履歴」から重ねて開く・User決定 2026-11-29）。業務は「これから」、履歴は「これまで」。
  * 2026-12-02 User（モック https://claude.ai/artifact/BVynCT6tmqVzc3B5nyPdKG）: カレンダーをやめて新しい日からの一覧に。
- * 種類ごとの色のタグ（KindTag）。上のタブか横に払って切り替える（5つの面が横につながる・2026-12-05）:
+ * 種類ごとの色のタグ（KindTag）。上のタブか横に払って切り替える（面が横につながる・2026-12-05）:
  * - 棚卸・発注: 完了した棚卸と発注。破棄した棚卸・発注は24時間だけ出し「元に戻す」（戻して続きから・親の restoreAndResume）
  * - 入出庫: 日ごとの入庫・出庫（RecordRow。押すと品目と数）
- * - 済んだ業務: DoneHistory を埋め込み
- * - 削除した業務: 消してから30日のやること・イベント・進行中。消せる人（作った人・オーナー）は元に戻せる
+ * - 変更: 品目・設定・業務など、店のすべての変更の記録
+ * 済んだ業務・削除した業務は「業務管理」（WorkHub）へ移した（User 2026-12-24）
  * 戻る・Escape で閉じる（モーダルの層）。開いたら入出庫・発注の記録を取り込み直す（App が受ける）
  */
 import { animateScrollLeft } from '../utils/scrollAnim.js'
@@ -17,20 +17,14 @@ import { useMovements } from '../composables/useMovements.js'
 import { useOrders } from '../composables/useOrders.js'
 import { useHistory } from '../composables/useHistory.js'
 import { getSessions } from '../composables/useAuth.js'
-import { deletedTasks, canRestoreTask, restoreTask, isEvent, RESTORE_DAYS } from '../composables/useTasks.js'
 import { mergeMovements, mergeOrders, stockRecords, sortRecords, stockDateKey } from '../services/journalRecords.js'
 import { historyLimit, isPro } from '../utils/planLimits.js'
 import { localDateKey } from '../utils/localDate.js'
-import DoneHistory from './DoneHistory.vue'
 import RecordRow from './RecordRow.vue'
 import KindTag from './KindTag.vue'
-import ProgressSheet from './ProgressSheet.vue'
-import RoutineRecords from './RoutineRecords.vue'
 import ChangeLog from './ChangeLog.vue'
 import ModeTabs from './ModeTabs.vue'
 import { isRecord } from '../composables/configShape.js'
-import type { Task } from '../composables/useTasks.js'
-import type { Checklist } from '../composables/useChecklists.js'
 import type { SessionRow } from '../utils/sessionDay.js'
 
 type Rec = Record<string, unknown>
@@ -46,10 +40,10 @@ const props = withDefaults(defineProps<{
 const emit = defineEmits<{ close: [], 'pick-day': [date: string], 'view-session': [s: unknown], 'open-upgrade': [], refresh: [], restore: [d: SessionRow] }>()
 useEscapeKey(() => emit('close'), { key: () => `history:${tab.value}` })
 onMounted(() => { emit('refresh'); _loadSessions() })
-// 5つでも見切れないよう短い名前（読み上げは元の名前）。横に払っても切り替わる（D-066: 横＝切り替え）
+// 短い名前（読み上げは元の名前）。横に払っても切り替わる（D-066: 横＝切り替え）
 const TABS = [
-  { k: 'stock', label: '棚卸', aria: '棚卸・発注' }, { k: 'moves', label: '入出庫' }, { k: 'done', label: '済んだ', aria: '済んだ業務' },
-  { k: 'deleted', label: '削除', aria: '削除した業務' }, { k: 'changes', label: '変更' },
+  { k: 'stock', label: '棚卸', aria: '棚卸・発注' }, { k: 'moves', label: '入出庫' },
+  { k: 'changes', label: '変更' },
 ]
 const tab = ref(TABS.some(t => t.k === props.initialTab) ? props.initialTab : 'stock')
 const _idx = (k: string) => TABS.findIndex(t => t.k === k)
@@ -140,18 +134,6 @@ const moveDays = computed(() => _byDay(getMovements().filter(m => !m.deletedAt &
   .map(d => ({ date: d.date, recs: sortRecords(mergeMovements(d.items)) })))
 const shownMoveDays = computed(() => moveDays.value.slice(0, shownDays.value))
 
-// ── 削除した業務 ──
-const kindOfTask = (t: Task) => (isEvent(t) ? 'event' : t.progress ? 'progress' : t.date === '' ? 'someday' : 'task')
-const deletedDays = computed(() => _byDay(deletedTasks.value, t => localDateKey(new Date(t.deletedAt ?? NaN))))
-const hm = (iso: string | null | undefined) => { const d = new Date(iso ?? NaN); return `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}` }
-const md = (k: string | null | undefined) => (k ? `${Number(k.slice(5, 7))}/${Number(k.slice(8, 10))}` : '')
-const restoredMsg = ref('')
-function onRestoreTask(t: Task) {
-  if (restoreTask(t.id)) { restoredMsg.value = `「${t.text}」を元に戻しました`; setTimeout(() => { restoredMsg.value = '' }, 2600) }
-}
-
-const progOpen = ref<Task | null>(null)
-const recOpen = ref<{ focus: Checklist | null } | null>(null)
 </script>
 
 <template>
@@ -201,30 +183,6 @@ const recOpen = ref<{ focus: Checklist | null } | null>(null)
           </div>
         </template>
       </div>
-      <div class="hh-pane" data-k="done" :inert="tab !== 'done' || undefined">
-        <template v-if="seen.done">
-          <DoneHistory embedded @open-progress="t => (progOpen = t)" @routine="recOpen = { focus: null }" />
-        </template>
-      </div>
-      <div class="hh-pane" data-k="deleted" :inert="tab !== 'deleted' || undefined">
-        <template v-if="seen.deleted">
-          <!-- 削除した業務 -->
-          <div class="hh-list">
-            <p class="hh-note">消してから{{ RESTORE_DAYS }}日で見えなくなります</p>
-            <p v-if="!deletedDays.length" class="hh-empty">削除した業務はありません</p>
-            <section v-for="d in deletedDays" :key="d.date" class="hh-day" :aria-label="dayLabel(d.date)">
-              <h3>{{ dayLabel(d.date) }}</h3>
-              <div class="hh-recs">
-                <div v-for="t in d.items" :key="t.id" class="hh-gone" :data-id="t.id">
-                  <KindTag :kind="kindOfTask(t)" />
-                  <span class="hh-tx"><b>{{ t.text }}</b><small>{{ [t.date ? `${md(t.date)}の業務` : '', `削除 ${hm(t.deletedAt)}`].filter(Boolean).join(' ・ ') }}</small></span>
-                  <button v-if="canRestoreTask(t)" type="button" class="hh-undo" @click="onRestoreTask(t)">元に戻す</button>
-                </div>
-              </div>
-            </section>
-          </div>
-        </template>
-      </div>
       <div class="hh-pane" data-k="changes" :inert="tab !== 'changes' || undefined">
         <template v-if="seen.changes">
           <!-- 変更（AUDIT-001）: 業務・品目と設定・チェック表・スタッフを、誰が・いつ・前→後で -->
@@ -235,9 +193,6 @@ const recOpen = ref<{ focus: Checklist | null } | null>(null)
       </div>
     </div>
 
-    <Transition name="toast"><div v-if="restoredMsg" class="toast" data-type="success" role="status">{{ restoredMsg }}</div></Transition>
-    <ProgressSheet v-if="progOpen" :task="progOpen" @close="progOpen = null" />
-    <RoutineRecords v-if="recOpen" :focus="recOpen.focus" @close="recOpen = null" />
   </div>
 </template>
 

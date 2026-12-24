@@ -215,6 +215,8 @@ function onHomeGo(k: string) {
   else if (k === 'report') { if (canSeeReport.value) showReport.value = true }
   else if (k === 'settings') showSettings.value = true
   else if (k === 'history') showHistory.value = true
+  else if (k === 'hub') workRef.value?.openHub()          // 業務管理・チェック表（User 2026-12-24）
+  else if (k === 'sheets') workRef.value?.openTemplates()
   else if (k === 'hidden') showHidden.value = true   // 品目整理の「非表示」（D-067）
   else if (k === 'work') goTab('calendar')        // 業務・在庫は以前のタブ。メニューから重ねて開く（User決定 2026-11-28）
   else if (k === 'inventory') goTab('sessions')
@@ -277,6 +279,7 @@ const _restorers = [
   registerRestorer('hidden', () => { showHidden.value = true }),
   registerRestorer('report', () => { if (canSeeReport.value) showReport.value = true }),
   registerRestorer('settings', () => { showSettings.value = true }),
+  registerRestorer('work', t => { workRef.value?.openHub(t) }),
   registerRestorer('history', t => { historyTab.value = t; showHistory.value = true }),
 ]
 onUnmounted(() => _restorers.forEach(off => off()))
@@ -384,7 +387,7 @@ watch(loading, v => { if (!v) nextTick(() => restoreLayers()) }, { immediate: tr
     >
       <template #extra>
         <div class="manage">
-          <SettingsList part="top" @schedule="openSchedule" @order-base="_allowed('orderSettings') && (showOrderBase = true)" @routines="workRef?.openRoutines()" @templates="workRef?.openTemplates()" />
+          <SettingsList part="top" @schedule="openSchedule" @order-base="_allowed('orderSettings') && (showOrderBase = true)" />
         </div>
       </template>
       <template #bottom>

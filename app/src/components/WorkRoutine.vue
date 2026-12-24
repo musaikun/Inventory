@@ -1,0 +1,50 @@
+<script setup lang="ts">
+/** 業務管理で開いた定期1つ（WorkHub の中）: 編集・停止と再開・お休み・実施記録・変更の記録。直せない人には記録だけ */
+import { computed, ref } from 'vue'
+import { extendedTasks } from '../composables/taskFeatures.js'
+import { canEditChecklist, setChecklistPaused, type Checklist } from '../composables/useChecklists.js'
+import { repeatKind } from '../services/checklistSchedule.js'
+import { routineLine, routineState } from '../services/routineList.js'
+import { localDateKey } from '../utils/localDate.js'
+import { errorText } from '../utils/errorText.js'
+import RoutineBreaks from './RoutineBreaks.vue'
+import ChangeLog from './ChangeLog.vue'
+
+const props = defineProps<{ cl: Checklist }>()
+const emit = defineEmits<{ edit: [], records: [], days: [] }>()
+const today = localDateKey()
+const editable = computed(() => canEditChecklist(props.cl))
+const ended = computed(() => routineState(props.cl, today) === 2)
+const busy = ref(false), err = ref('')
+async function pause() {
+  busy.value = true; err.value = ''
+  try { await setChecklistPaused(props.cl.id, !props.cl.paused) } catch (e) { err.value = errorText(e, '保存できませんでした') } finally { busy.value = false }
+}
+</script>
+
+<template>
+  <div class="wr">
+    <p class="wr-lead">{{ routineLine(cl, today) }}{{ cl.paused ? ' ・ 停止中' : '' }}</p>
+    <button v-if="editable && !ended" type="button" class="wr-row" @click="emit('edit')"><span>タスク編集<small>名称・時刻・担当・項目・繰り返し・消す</small></span></button>
+    <button v-if="editable && !ended" type="button" class="wr-row" :disabled="busy" @click="pause"><span>{{ cl.paused ? '再開する' : '一時停止' }}<small>{{ cl.paused ? '元の繰り返しに戻します' : '再開するまで予定に出しません。記録は残ります' }}</small></span></button>
+    <p v-if="err" class="wr-err" role="alert">{{ err }}</p>
+    <div v-if="extendedTasks && repeatKind(cl) !== 'none' && Array.isArray(cl.breaks)" class="wr-box"><RoutineBreaks :cl="cl" :editable="editable" /></div>
+    <button type="button" class="wr-row" @click="emit('records')"><span>実施の表<small>月のカレンダーと、やった率</small></span></button>
+    <button type="button" class="wr-row" @click="emit('days')"><span>日ごとの記録<small>実施者・時刻・やらなかった理由（60日）</small></span></button>
+    <div class="wr-box"><ChangeLog target="checklist" :ids="[cl.id]" /></div>
+    <p v-if="!editable" class="wr-lead">直せるのは、登録した人と管理者です</p>
+  </div>
+</template>
+
+<style scoped>
+.wr { flex: 1; min-height: 0; overflow-y: auto; padding: 10px 14px calc(24px + env(safe-area-inset-bottom, 0px)); display: grid; gap: 8px; align-content: start; }
+.wr-lead { margin: 0 2px; font-size: 14px; color: #526570; }
+.wr-row, .wr-box { border-radius: 14px; background: var(--surface, #fff); color: inherit; }
+.wr-row { min-height: 56px; padding: 9px 12px; border: 0; display: flex; align-items: center; justify-content: space-between; font: inherit; font-size: 15px; font-weight: 700; text-align: left; cursor: pointer; }
+.wr-row::after { content: '›'; font-size: 18px; color: #7d949c; }
+.wr-row small { display: block; margin-top: 2px; font-size: 13px; font-weight: 500; color: #526570; }
+.wr-row:disabled { opacity: .5; }
+.wr-box { padding: 6px 12px; }
+.wr-box :deep(.cl) { margin: 0; }
+.wr-err { margin: 0 2px; font-size: 13px; color: #a43a35; }
+</style>

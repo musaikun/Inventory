@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { useLayerWhile } from '../composables/useEscapeKey.js'
 import { nextTick, ref } from 'vue'
+import { TASK_ORDERS } from '../services/homeToday.js'
 const props = defineProps<{ section: number; task: number; solo?:boolean }>()
 const emit = defineEmits<{ choose: [group: number, value: number] }>()
 const groups = [
   { title: 'ホームの表示順', options: ['標準','タスク優先','ルーティン優先','進行中優先'] },
-  { title: '今日のタスク', options: ['標準','時刻順','担当者順','業務名順'] },
+  { title: '今日のタスク', options: TASK_ORDERS },
 ]
 const open = ref(false)
 const trigger = ref<HTMLButtonElement>()
@@ -59,7 +60,7 @@ function keyboard() {
         <div v-for="(group,g) in groups" :key="group.title">
           <b>{{ group.title }}</b>
           <div class="choices">
-            <button v-for="(label,i) in group.options" v-show="!(solo && g===1 && i===2)" :key="label" type="button"
+            <button v-for="(label,i) in group.options" v-show="!(solo && g===1 && (i===1 || i===4))" :key="label" type="button"
               :aria-pressed="(g ? props.task : props.section) === i" :data-order="g+'-'+i"
               :class="{hover:hover===g+'-'+i}" @click="choose(g,i)">{{ label }}</button>
           </div>

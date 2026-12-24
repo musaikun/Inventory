@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * ホームの上に開く業務の画面（SessionListPage から分けた）: やること・イベントの詳細、進行中のシート、ルーティンの一覧と実施、
+ * ホームの上に開く業務の画面（SessionListPage から分けた）: やること・イベントの詳細、進行中のシート、業務管理、ルーティンの実施、
  * 業務の追加、チェック表の編集。開くのは親（defineExpose の openItem・openAdd など）
  */
 import { ref, watch } from 'vue'
@@ -14,13 +14,15 @@ const choosing = ref(false), noticing = ref(false)
 useLayerWhile(() => choosing.value, () => { choosing.value = false })
 import RoutineRecords from './RoutineRecords.vue'
 import NoticeSheet from './NoticeSheet.vue'
-import ChecklistsPage from './ChecklistsPage.vue'
+import RoutineDays from './RoutineDays.vue'
+import WorkHub from './WorkHub.vue'
 import ChecklistRunSheet from './ChecklistRunSheet.vue'
 import ChecklistTemplatesPage from './ChecklistTemplatesPage.vue'
 import TaskAddSheet from './TaskAddSheet.vue'
 import TaskDetailPage from './TaskDetailPage.vue'
 import ProgressSheet from './ProgressSheet.vue'
 import { taskById } from '../composables/useTasks.js'
+import { openStaffPage } from '../composables/staffNav.js'
 import type { Task } from '../composables/useTasks.js'
 import { checklists, type Checklist } from '../composables/useChecklists.js'
 import { isRecord } from '../composables/configShape'
@@ -33,7 +35,9 @@ interface RoutineRun { cl: Record<string, unknown>, date: string, slot?: string 
 const records = ref<Checklist | null>(null)   // 定期1つの記録
 const homeTask = ref<string | null>(null)   // やること・イベント・進行中の詳細の画面（task id）
 const homeProg = ref<Task | null>(null)          // 進行中は専用のシート
-const routinesOpen = ref(false), routineRun = ref<RoutineRun | null>(null), templatesOpen = ref(false), taskAdd = ref<AddReq | null>(null)
+const hub = ref<{ tab: string } | null>(null)   // 業務管理
+const days = ref<Checklist | null>(null)   // 定期1つの日ごとの記録
+const routineRun = ref<RoutineRun | null>(null), templatesOpen = ref(false), taskAdd = ref<AddReq | null>(null)
 
 // ホームのカードを押したら、ホームの上にその詳細を開く（一覧を通さない・User 2026-12-06）
 function openItem(r: unknown) {
@@ -77,7 +81,7 @@ defineExpose({
   openItem,
   chooseAdd: (targets:RegistrationTargets) => { destinations.value=targets; choosing.value=true },
   openAdd: (req: AddReq) => { taskAdd.value = req },
-  openRoutines: () => { routinesOpen.value = true },
+  openHub: (tab = '') => { hub.value = { tab } },
   openTemplates: () => { templatesOpen.value = true },
   openTask: (id: string) => { homeTask.value = id },
 })
@@ -101,8 +105,12 @@ defineExpose({
     </div>
   </Teleport>
   <NoticeSheet v-if="noticing && destinations.notice" :send="destinations.notice" @close="noticing=false" />
-  <!-- 業務: ルーティンの一覧とチェック表（設定から・User決定 2026-11-07） -->
-  <ChecklistsPage v-if="routinesOpen" @close="routinesOpen = false" @edit="cl => taskAdd = { editOf: cl }" @open-run="x => routineRun = x" @add="routinesOpen = false; taskAdd = {}" />
+  <!-- 業務管理（メニューから・User 2026-12-24） -->
+  <WorkHub
+    v-if="hub" :initial-tab="hub.tab" @close="hub = null" @add="taskAdd = {}" @staff="openStaffPage" @edit="cl => taskAdd = { editOf: cl }"
+    @records="cl => records = cl" @days="cl => days = cl" @open-progress="t => homeProg = t" @copy-personal="draft => taskAdd = { draft }"
+  />
+  <RoutineDays v-if="days" :history-of="days" @close="days = null" @open-run="x => routineRun = x" />
   <ChecklistRunSheet v-if="routineRun" :cl="routineRun.cl" :date="routineRun.date" :slot="routineRun.slot || ''" @close="routineRun = null" @history="cl => { routineRun = null; records = cl }" @edit="cl => { routineRun = null; taskAdd = { editOf: cl } }" />
   <RoutineRecords v-if="records" :focus="records" @close="records = null" @open-run="x => { records = null; routineRun = x }" />
   <ChecklistTemplatesPage v-if="templatesOpen" @close="fromTemplates()" @use-checklist="t => fromTemplates({ checklist: t })" @use-template="t => fromTemplates({ template: t })" />

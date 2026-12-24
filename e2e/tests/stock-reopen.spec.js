@@ -15,7 +15,7 @@ test('完了した棚卸を続きから再開し、同じ招待リンクのま�
   const sid = first.body.find((s) => s.type === 'stock').id
 
   // ホームの「カレンダー ›」→ 今日 → 棚卸の記録 → 詳細の「続きから再開」
-  // ホームはメニューの面で開くことがある（前に見ていた面を覚える）。本日の状況の面へ戻してから
+  // ホームはメニューの面で開くことがある（前に見ていた面を覚える）。ホームの面へ戻してから
   const toToday = page.locator('.ht-peek.up')
   if (await toToday.isVisible().catch(() => false)) { await toToday.click(); await page.waitForTimeout(600) }
   await page.locator('.ht-fab.cal').click()

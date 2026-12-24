@@ -8,20 +8,20 @@ import {localDateKey} from '../utils/localDate.js'
 import InlinePick from './InlinePick.vue'
 
 const creating=ref(false),text=ref(''),day=ref(''),ids=ref<string[]>([])
-const expanded=ref(''),history=ref(false)
+const shownId=ref('')
 function close(){creating.value=false; ids.value=[]; text.value=''}
-const {items,ready,busy,error,save,load}=useGroupTasks(()=>{close();expanded.value='';history.value=false})
+const {items,ready,busy,error,save,load}=useGroupTasks(()=>{close();shownId.value=''})
 function open(){
   if(!ready.value||!can('task.create')||staffNames.value.length<2) return
   day.value=localDateKey()
   error.value=''
   creating.value=true
 }
-defineExpose({open,ready,save})
+function show(t:GroupItem){ error.value=''; shownId.value=t.id }
+defineExpose({open,show,ready,busy,error,items,toggle,save})
 useLayerWhile(()=>creating.value,()=>{if(!busy.value) close()})
-const active=computed(()=>items.value.filter(t=>t.percent<100))
-const finished=computed(()=>items.value.filter(t=>t.percent===100))
-const shown=computed(()=>history.value?[...active.value,...finished.value]:active.value)
+useLayerWhile(()=>!!shownId.value,()=>{shownId.value=''})
+const shown=computed(()=>items.value.find(t=>t.id===shownId.value))
 const name=(id:string)=>staffNames.value.find(p=>p.id===id)?.name||'在籍なし'
 async function submit(){
   if(await save({op:'add',text:text.value.trim(),day:day.value,ids:ids.value})) close()
@@ -43,32 +43,29 @@ async function cancel(t:GroupItem){
 }
 </script>
 <template>
-  <section v-if="ready && (items.length || error)" class="group" aria-label="全員完了">
-    <header><b>全員完了</b><button type="button" :disabled="busy" @click="load">進捗を更新</button></header>
-    <p v-if="error && !creating" role="alert">{{ error }}</p>
-    <article v-for="t in shown" :key="t.id">
-      <div class="row">
-        <div><b>{{ t.text }}</b><small>{{ t.day }} まで · {{ t.percent }}%</small>
-          <progress :aria-label="t.text+'の進捗'" :value="t.percent" max="100" />
+  <Teleport to="body">
+    <div v-if="shown" class="group-shade pt-fade" @click.self="shownId=''">
+      <section class="group-sheet pt-sheet" role="dialog" aria-modal="true" aria-label="全員完了">
+        <header><b>{{ shown.text }}</b><button type="button" @click="shownId=''">閉じる</button></header>
+        <div><small>全員完了 · {{ shown.day }} まで · {{ shown.percent }}%</small>
+          <progress :aria-label="shown.text+'の進捗'" :value="shown.percent" max="100" />
         </div>
-        <button v-if="t.mine" type="button" :class="{primary:!t.mine.done}" :disabled="busy" @click="toggle(t)">{{ t.mine.done?'✓ 完了を戻す':'完了' }}</button>
-      </div>
-      <template v-if="isAdmin && t.members">
-        <button type="button" :aria-expanded="expanded===t.id" @click="expanded=expanded===t.id?'':t.id">{{ expanded===t.id?'内訳を閉じる':'内訳を見る' }}</button>
-        <div v-if="expanded===t.id">
-          <div v-for="m in t.members" :key="m.id" class="member">
-            <select v-if="!m.at && staffNames.length && !staffNames.some(p=>p.id===m.id)" aria-label="在籍しない人の引き継ぎ先" :disabled="busy" @change="replaceMember(t,m.id,$event)">
+        <p v-if="error" role="alert">{{ error }}</p>
+        <button v-if="shown.mine" type="button" :class="{primary:!shown.mine.done}" :disabled="busy" @click="toggle(shown)">{{ shown.mine.done?'自分の完了を戻す':'自分の分を完了' }}</button>
+        <template v-if="isAdmin && shown.members">
+          <div v-for="m in shown.members" :key="m.id" class="member">
+            <select v-if="!m.at && staffNames.length && !staffNames.some(p=>p.id===m.id)" aria-label="在籍しない人の引き継ぎ先" :disabled="busy" @change="replaceMember(shown,m.id,$event)">
               <option value="">在籍なし · 引き継ぐ</option>
-              <option v-for="p in staffNames.filter(p=>!t.members?.some(x=>x.id===p.id))" :key="p.id" :value="p.id">{{ p.name }}</option>
+              <option v-for="p in staffNames.filter(p=>!shown?.members?.some(x=>x.id===p.id))" :key="p.id" :value="p.id">{{ p.name }}</option>
             </select>
             <span v-else>{{ name(m.id) }}</span><span>{{ m.at?new Date(m.at).toLocaleString('ja-JP')+' 完了':'未完了' }}</span>
           </div>
-          <button v-if="t.percent<100" type="button" :disabled="busy" @click="cancel(t)">取り下げる</button>
-        </div>
-      </template>
-    </article>
-    <button v-if="finished.length" type="button" :aria-expanded="history" @click="history=!history">完了済み {{ finished.length }}件 {{ history?'▴':'▾' }}</button>
-  </section>
+          <button v-if="shown.percent<100" type="button" :disabled="busy" @click="cancel(shown)">取り下げる</button>
+        </template>
+        <button type="button" :disabled="busy" @click="load">進捗を更新</button>
+      </section>
+    </div>
+  </Teleport>
   <Teleport to="body">
     <div v-if="creating" class="group-shade pt-fade" @click.self="!busy && close()">
       <form class="group-sheet pt-sheet" role="dialog" aria-modal="true" aria-label="複数人に（全員完了）" @submit.prevent="submit">
@@ -86,10 +83,7 @@ async function cancel(t:GroupItem){
   </Teleport>
 </template>
 <style scoped>
-.group{background:#edf6f5;border-radius:16px;padding:4px 14px;color:#174d51}
-header,.row,.member{display:flex;justify-content:space-between;align-items:center;gap:10px;overflow-wrap:anywhere}
-.row>div{flex:1;min-width:0}
-article{background:var(--surface,#fff);color:var(--text);border-radius:12px;padding:12px;margin-bottom:8px}
+header,.member{display:flex;justify-content:space-between;align-items:center;gap:10px;overflow-wrap:anywhere}
 small,progress{display:block;font-size:13px;margin-top:5px}
 progress{width:100%;height:7px;accent-color:#096778}
 button{font:inherit;color:#096778;border:none;background:none;min-height:44px;cursor:pointer}

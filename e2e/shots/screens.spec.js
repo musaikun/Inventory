@@ -26,7 +26,7 @@ async function privateRoutine(p,label){
   await p.getByRole('radio',{name:label,exact:true}).click()
 }
 const SCREENS = [
-  ['01-home-today', [], async (p) => p.locator('.ht-modes').getByRole('tab', { name: '本日の状況' }).click()],
+  ['01-home-today', [], async (p) => p.locator('.ht-modes').getByRole('tab', { name: 'ホーム', exact: true }).click()],
   ['01-home-order', [], async (p) => p.getByRole('button', { name: '並び替え', exact: true }).click()],
   ['01-home-register', [], async p => {
     await openRegistration(p)
@@ -51,9 +51,13 @@ const SCREENS = [
     await privateRoutine(p,'毎日')
     await p.locator('.ta-done').click()
     await p.locator('.quick .ta-go').click()
-    await expect(p.locator('.personal .title')).toHaveText('明日の準備を確認')
+    await expect(p.locator('.ht-box.td .mine b')).toHaveText('明日の準備を確認')
     await p.reload()
-    await expect(p.locator('.personal .title')).toHaveText('明日の準備を確認')
+    await expect(p.locator('.ht-box.td .mine b')).toHaveText('明日の準備を確認')
+  }],
+  ['01-home-by-name', [], async p => {
+    await p.getByRole('button', { name: '並び替え', exact: true }).click()
+    await p.locator('[data-order="1-5"]').click()
   }],
   ['01-home-notice-add', [], async p => {
     await p.locator('.ht-fab.add').click()
@@ -88,7 +92,7 @@ const SCREENS = [
     await p.getByRole('button',{name:'完了',exact:true}).click()
     await p.locator('.quick .ta-go').click()
     await expect(p.locator('.quick')).toHaveCount(0)
-    await p.locator('.ht-box.td').getByRole('button',{name:'冷蔵庫の温度を開く',exact:true}).first().click()
+    await p.locator('.ht-box.rt').getByRole('button',{name:'冷蔵庫の温度を開く',exact:true}).first().click()
     await p.getByRole('button',{name:'直す・消す',exact:true}).click()
     await p.getByRole('radio',{name:'1日だけ',exact:true}).click()
     await expect(p.getByLabel('変える日')).toBeVisible()
@@ -127,6 +131,11 @@ const SCREENS = [
   }],
   ['01-home-add', [], async (p) => p.getByRole('button', { name: '業務を追加', exact: true }).click()],
   ['02-home-menu', [], async (p) => p.locator('.ht-modes').getByRole('tab', { name: 'メニュー' }).click()],
+  ['02-work-list', ['work:list']],
+  ['02-work-routine', ['work:list'], async p => { await p.getByRole('dialog', { name: '業務管理' }).getByRole('button', { name: /冷蔵庫の温度/ }).first().click() }],
+  ['02-work-history', ['work:history']],
+  ['02-work-table', ['work:history'], async p => { await p.getByLabel('履歴の種類').selectOption('table') }],
+  ['02-work-deleted', ['work:deleted']],
   ['03-items-stock', ['sub:sessions']],
   ['04-item-detail', ['sub:sessions', 'item:トマト']],
   ['05-calendar', ['sub:calendar']],

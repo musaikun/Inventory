@@ -292,18 +292,6 @@ describe('定期を直す（＋と同じ画面・User決定 2026-11-11）', () =
     await click(btn('消す', sheet()))
     expect(C.checklists.value).toHaveLength(0)
   })
-  it('定期の一覧の「直す」は、この画面を開く（一覧は edit を出すだけ）', async () => {
-    const { cl } = await seed()
-    const { default: Page } = await import('./ChecklistsPage.vue')
-    const edits = []
-    host = document.createElement('div'); document.body.appendChild(host)
-    app = createApp({ render: () => h(Page, { onEdit: x => edits.push(x) }) }); app.mount(host); await tick()
-    const page = document.body.querySelector('.cp')
-    expect(page.getAttribute('aria-label')).toBe('定期')
-    expect(page.textContent).toContain('全員')
-    await click(btn('直す', page))
-    expect(edits.map(x => x.id)).toEqual([cl.id])
-  })
 })
 
 describe('＋で定期を作るとき、時刻はいくつでも', () => {

@@ -16,7 +16,7 @@ const tick = async () => { for (let i = 0; i < 4; i++) await nextTick(); await n
 const key = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 const day = n => { const d = new Date(); d.setDate(d.getDate() - n); return key(d) }
 async function mount(props) {
-  const { default: Page } = await import('./ChecklistsPage.vue')
+  const { default: Page } = await import('./RoutineDays.vue')
   host = document.createElement('div'); document.body.appendChild(host)
   app = createApp({ render: () => h(Page, props) }); app.mount(host); await tick()
 }

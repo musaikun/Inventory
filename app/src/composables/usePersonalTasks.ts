@@ -30,6 +30,8 @@ export function scheduled(t:PersonalItem,day:string) {
   if (t.day>day) return false
   return t.repeat==='once' || personalOn(t.day,t.repeat,day)
 }
+// 同じ一覧を出している別の画面（ホームと業務管理）にも読み直させる
+const changed=ref(0)
 export function usePersonalTasks(clear:()=>void) {
   const items=ref<PersonalItem[]>([]), ready=ref(false), busy=ref(false), error=ref('')
   const today=ref(localDateKey())
@@ -72,6 +74,7 @@ export function usePersonalTasks(clear:()=>void) {
       const data=await apiFetch(path.value,{method:'POST',body:JSON.stringify({personalTask})})
       if (session!==start || !isRecord(data) || data.ok!==true) return false
       await load()
+      changed.value++
       return start===session
     } catch(e) {
       if (start!==session) return false
@@ -89,6 +92,7 @@ export function usePersonalTasks(clear:()=>void) {
         (e.key===STORAGE_KEYS.authToken && !e.newValue)) reset()
   }
   watch([shopCode,isAuthenticated,actor],()=>{ reset(); void load() },{immediate:true,flush:'sync'})
+  watch(changed,()=>{ if (!busy.value) void load() },{flush:'sync'})
   window.addEventListener('storage',storage)
   document.addEventListener('visibilitychange',refresh)
   const timer=setInterval(()=>{ if (localDateKey()!==today.value) refresh() },60000)

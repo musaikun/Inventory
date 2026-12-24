@@ -82,28 +82,36 @@ beforeEach(() => {
 afterEach(() => { app?.unmount(); host?.remove(); app = null; host = null; vi.restoreAllMocks() })
 
 describe('ホームの骨組み', () => {
-  it('ルーティンがあるときだけ、実施の表（1マス＝1回分）を出す（User 2026-12-07）', async () => {
+  it('ルーティンの欄は今日の回だけ。その場で開いて✓を付け、済んでも残す。1回だけの表は今日のタスクに（User 2026-12-24）', async () => {
     const { localDateKey } = await import('../utils/localDate.js')
     const today = localDateKey()
-    const y = new Date(); y.setDate(y.getDate() - 1)
-    const yd = localDateKey(y)
     localStorage.setItem('inventory_checklists_v1', JSON.stringify({
       lists: [
-        { id: 'c1', name: '開店チェック', items: [], repeat: 'daily', startDate: '2026-01-01', dueTimes: [] },
+        { id: 'c1', name: '開店チェック', items: [{ id: 'a', text: '照明' }, { id: 'b', text: 'レジ' }], repeat: 'daily', startDate: '2026-01-01', dueTimes: [] },
         { id: 'c2', name: '一度だけ', items: [], repeat: 'none', startDate: today, dueTimes: [] },
+        { id: 'c3', name: '元栓', items: [], repeat: 'daily', startDate: '2026-01-01', dueTimes: [] },
       ],
-      runs: { [`c1|${yd}|`]: { checklistId: 'c1', date: yd, slot: '', marks: { _: { s: 'done' } } } },
+      runs: {},
     }))
+    const { shopCode } = await import('../composables/useStore.js')
+    shopCode.value = 'T1'
     await mountPage()
     const box = host.querySelector('.ht-box.rt')
-    expect(box).not.toBeNull()
-    expect(box.textContent).toContain('開店チェック')
-    expect(box.textContent, '繰り返さない表は入れない').not.toContain('一度だけ')
-    const cells = box.querySelectorAll('.ht-hm i')
-    expect(cells.length).toBe(14)
-    expect(cells[13].className).toBe('open')
-    expect(cells[12].className).toBe('done')
-    expect(box.textContent).toContain('1/13')
+    const head = () => box.querySelector('.ht-bxh span').textContent
+    expect(box.querySelector('.ht-hm'), '実施の表は業務管理の履歴へ').toBeNull()
+    expect(box.textContent).not.toContain('一度だけ')
+    expect(host.querySelector('.ht-box.td').textContent).toContain('一度だけ')
+    expect(host.querySelector('.ht-box.td').textContent).not.toContain('開店チェック')
+    expect(head()).toBe('0 / 3 完了')
+    expect(box.querySelector('.it')).toBeNull()
+    await click(box.querySelector('.fold'))
+    await click(btn(box, '照明'))
+    expect(head()).toBe('1 / 3 完了')
+    expect(btn(box, '照明').getAttribute('aria-pressed')).toBe('true')
+    await click(box.querySelector('[aria-label="元栓を済みにする"]'))
+    expect(head()).toBe('2 / 3 完了')
+    expect(box.textContent, '済んでも残す').toContain('元栓')
+    shopCode.value = ''
   }, 15000)
 
   it('在庫は表だけ（並び替えはホームの「品目整理」・棚卸・発注の開始はホームだけ）・下のタブは無い', async () => {
@@ -171,13 +179,7 @@ describe('ホームの骨組み', () => {
       expect(host.querySelector('.mp').textContent).toContain(label)
     }
     expect(host.querySelector('.mp').textContent).not.toContain('各種設定')
-    // 業務: ルーティンの一覧とチェック表は設定に（業務管理の見出しから移した・User決定 2026-11-07）
-    await click([...host.querySelectorAll('.mp .sl-it')].find(b => b.textContent.includes('定期')))
-    expect(document.body.querySelector('.cp')).not.toBeNull()
-    await click(btn(document.body.querySelector('.cp'), '戻る'))
-    await click([...host.querySelectorAll('.mp .sl-it')].find(b => b.textContent.includes('チェック表')))
-    expect(document.body.querySelector('.ct')).not.toBeNull()
-    await click(document.body.querySelector('.ct [aria-label="もどる"]'))
+    expect([...host.querySelectorAll('.mp .sl-it')].some(b => /定期|チェック表/.test(b.textContent)), '定期とチェック表はメニューへ移した').toBe(false)
     // 入出庫の記録・記録の確認は置かない（User 2026-10-04。入出庫は品目シートでその場で）。練習モードも置かない
     expect(host.querySelector('.manage').textContent).not.toContain('入出庫の記録')
     expect(host.querySelector('.manage').textContent).not.toContain('記録の確認')
@@ -440,7 +442,7 @@ describe('トップ（ホーム）とやること（User決定 2026-10-07）', (
     shopCode.value = ''
     api.apiFetch.mockImplementation(async () => ({}))
   })
-  it('メニューの「履歴」: カレンダーをやめて一覧。棚卸・発注／入出庫／済んだ業務／削除した業務を切り替え、色のタグ。削除した業務は戻せる（User 2026-12-02）', async () => {
+  it('メニューの「履歴」は棚卸・発注／入出庫／変更。業務の履歴と削除済みは「業務管理」（User 2026-12-24）', async () => {
     const M = await import('../composables/useMovements.js')
     const T = await import('../composables/useTasks.js')
     const { localDateKey } = await import('../utils/localDate.js')
@@ -451,8 +453,8 @@ describe('トップ（ホーム）とやること（User決定 2026-10-07）', (
     await click(shortcut('履歴'))
     const hh = host.querySelector('.hh')
     expect(hh).not.toBeNull()
-    expect([...hh.querySelectorAll('.hh-seg button')].map(b => b.textContent)).toEqual(['棚卸', '入出庫', '済んだ', '削除', '変更'])   // 5つでも見切れない短い名前
-    expect([...hh.querySelectorAll('.hh-seg button')].map(b => b.getAttribute('aria-label') || b.textContent)).toEqual(['棚卸・発注', '入出庫', '済んだ業務', '削除した業務', '変更'])
+    expect([...hh.querySelectorAll('.hh-seg button')].map(b => b.textContent)).toEqual(['棚卸', '入出庫', '変更'])
+    expect([...hh.querySelectorAll('.hh-seg button')].map(b => b.getAttribute('aria-label') || b.textContent)).toEqual(['棚卸・発注', '入出庫', '変更'])
     expect(hh.querySelector('.hcp')).toBeNull()                        // カレンダーはやめた
     expect(events).toContainEqual(['calendarShown'])                  // 開いたら記録を取り込み直す
     await click(btn(hh.querySelector('.hh-seg'), '入出庫'))
@@ -461,32 +463,35 @@ describe('トップ（ホーム）とやること（User決定 2026-10-07）', (
     expect(moves.querySelector('.hh-day h3').textContent).toContain('今日')
     expect(moves.querySelector('.hh-list').textContent).toContain('トマト')
     expect(moves.querySelector('.hh-list .ktag.in').textContent).toBe('入庫')   // 種類の色のタグ
-    await click(btn(hh.querySelector('.hh-seg'), '済んだ'))
-    expect(hh.querySelector('.dh.embedded')).not.toBeNull()
-    await click(btn(hh.querySelector('.hh-seg'), '削除'))
-    const row = hh.querySelector(`.hh-gone[data-id="${t.id}"]`)
+    await click(btn(hh.querySelector('.hh-h'), '戻る'))
+    expect(host.querySelector('.hh')).toBeNull()
+    await click(shortcut('業務管理'))
+    const wh = host.querySelector('.wh')
+    await click(btn(wh, '履歴'))
+    expect(wh.querySelector('.dh.embedded')).not.toBeNull()
+    await click(btn(wh, '削除済み'))
+    const row = wh.querySelector(`.hh-gone[data-id="${t.id}"]`)
     expect(row.textContent).toContain('ゴミ出し')
     expect(row.querySelector('.ktag.task')).not.toBeNull()
     await click(btn(row, '元に戻す'))
     expect(T.aliveTasks.value.some(x => x.id === t.id)).toBe(true)
-    await click(btn(hh.querySelector('.hh-h'), '戻る'))
-    expect(host.querySelector('.hh')).toBeNull()
+    await click(btn(wh.querySelector('.wh-h'), '戻る'))
+    expect(host.querySelector('.wh')).toBeNull()
   })
-  it('履歴は横に払っても種類が変わる（5つの面が横につながる・D-066）', async () => {
+  it('履歴は横に払っても種類が変わる（面が横につながる・D-066）', async () => {
     await mountPage()
     await click(shortcut('履歴'))
     const hh = host.querySelector('.hh')
     const track = hh.querySelector('.hh-body')
-    expect([...track.querySelectorAll('.hh-pane')].map(p => p.dataset.k)).toEqual(['stock', 'moves', 'done', 'deleted', 'changes'])
+    expect([...track.querySelectorAll('.hh-pane')].map(p => p.dataset.k)).toEqual(['stock', 'moves', 'changes'])
     Object.defineProperty(track, 'clientWidth', { configurable: true, value: 360 })
     track.scrollLeft = 360 * 2
     track.dispatchEvent(new Event('scroll'))
     await new Promise(r => setTimeout(r, 120))
     await nextTick()
-    expect(hh.querySelector('.hh-seg button.on').textContent).toBe('済んだ')
-    expect(hh.querySelector('.hh-pane[data-k="done"]').hasAttribute('inert')).toBe(false)
+    expect(hh.querySelector('.hh-seg button.on').textContent).toBe('変更')
+    expect(hh.querySelector('.hh-pane[data-k="changes"]').hasAttribute('inert')).toBe(false)
     expect(hh.querySelector('.hh-pane[data-k="stock"]').hasAttribute('inert')).toBe(true)
-    expect(hh.querySelector('.dh.embedded')).not.toBeNull()
   })
   it('欄はイベント・今日のやること・進行中に分ける（User 2026-11-29）', async () => {
     const T = await import('../composables/useTasks.js')
@@ -537,11 +542,11 @@ describe('トップ（ホーム）とやること（User決定 2026-10-07）', (
     // メニュー: 業務・在庫（以前の下のタブ）を先頭に。レポート・設定もここから（User決定 2026-11-27・11-28）
     const sc = [...host.querySelectorAll('.ht-sc')]
     // 管理者（ここではオーナー）には「スタッフ」も（管理から移した・2026-10-14）
-    expect(sc.map(b => b.querySelector('b').textContent)).toEqual(['品目・在庫', '棚卸', '発注', 'AI とつなぐ', '品目整理', 'スタッフ', '帳票', '取り込み', 'レポート', '履歴', '設定', 'LINE bot', 'HACCP'])   // 履歴（2026-11-29）。AI とつなぐは発注の次（ログインした人だけ・User 2026-12-15）。LINE bot・HACCP は仮（グレー・押せない・2026-11-30）
+    expect(sc.map(b => b.querySelector('b').textContent)).toEqual(['品目・在庫', '棚卸', '発注', 'AI とつなぐ', '品目整理', 'スタッフ', '帳票', '取り込み', 'レポート', '業務管理', 'チェック表', '履歴', '設定', 'LINE bot', 'HACCP'])   // 履歴（2026-11-29）。AI とつなぐは発注の次（ログインした人だけ・User 2026-12-15）。LINE bot・HACCP は仮（グレー・押せない・2026-11-30）
     expect(sc.slice(-2).every(b => b.disabled && b.classList.contains('soon'))).toBe(true)
-    // 見出しは出さない。2画面は上のタブ（本日の状況｜メニュー）と横に払うで切り替える（D-066）
+    // 見出しは出さない。2画面は上のタブ（ホーム｜メニュー）と横に払うで切り替える（D-066）
     expect(host.querySelector('.ht-sec')).toBeNull()
-    expect([...host.querySelectorAll('.ht-modes [role="tab"]')].map(b => b.textContent)).toEqual(['本日の状況', 'メニュー'])
+    expect([...host.querySelectorAll('.ht-modes [role="tab"]')].map(b => b.textContent)).toEqual(['ホーム', 'メニュー'])
     expect(host.querySelector('.ht-sc small')).toBeNull()   // 説明文は出さない（User決定 2026-10-26）
     await openSub('品目・在庫')
     expect(sub('品目・在庫')).not.toBeNull()
@@ -558,7 +563,7 @@ describe('UX-001 ホームの操作', () => {
     await mountPage()
     const sort = () => click(host.querySelector('[aria-label="並び替え"]'))
     await sort()
-    await click(host.querySelector('[data-order="1-3"]'))
+    await click(host.querySelector('[data-order="1-5"]'))
     const rows = [...host.querySelectorAll('.td .ht-card')].map(el => el.dataset.key)
     expect(rows.indexOf(b.id)).toBeLessThan(rows.indexOf(a.id))
     await sort()

@@ -33,7 +33,7 @@ test('品目・在庫 → 品目 を開いて続けて戻る: 品目 → 品目�
 test('業務を開いて戻るとホーム、続けて戻ると終了の確認', async ({ page }) => {
   acceptDialogs(page)
   await registerStore(page)
-  await page.locator('.ht-modes').getByRole('tab', { name: '本日の状況' }).click(); await page.waitForTimeout(600)
+  await page.locator('.ht-modes').getByRole('tab', { name: 'ホーム', exact: true }).click(); await page.waitForTimeout(600)
   await page.locator('.ht-fab.cal').click()
   await expect(page.locator('section.sub[aria-label="業務"]')).toBeVisible()
   await back(page)
@@ -76,7 +76,7 @@ test('再読み込みは開いていた画面のまま: スタッフ → 人 で
 test('再読み込みは開いていた画面のまま: 業務のカレンダー・その日', async ({ page }) => {
   acceptDialogs(page)
   await registerStore(page)
-  await page.locator('.ht-modes').getByRole('tab', { name: '本日の状況' }).click(); await page.waitForTimeout(600)
+  await page.locator('.ht-modes').getByRole('tab', { name: 'ホーム', exact: true }).click(); await page.waitForTimeout(600)
   await page.locator('.ht-fab.cal').click()
   await expect(page.locator('section.sub[aria-label="業務"]')).toBeVisible()
 

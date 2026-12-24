@@ -4,7 +4,7 @@ import MonthPicker from './MonthPicker.vue'
 import {monthLabel,frequency} from '../../../shared/monthRules.js'
 import { computed, ref } from 'vue'
 import { can, staffNames } from '../composables/useAuth.js'
-import { usePersonalTasks, type PersonalItem, type Repeat } from '../composables/usePersonalTasks.js'
+import { usePersonalTasks, scheduled, type PersonalItem, type Repeat } from '../composables/usePersonalTasks.js'
 import { useLayerWhile } from '../composables/useEscapeKey.js'
 import { askConfirm } from '../composables/askConfirm.js'
 import InlinePick from './InlinePick.vue'
@@ -68,18 +68,9 @@ async function copy(t:PersonalItem) {
   close()
   emit('copy',{name:t.text,day:t.day>today.value?t.day:today.value})
 }
-defineExpose({ready,open,save})
+defineExpose({ready,busy,error,items,active,today,scheduled:(t:PersonalItem)=>scheduled(t,today.value),done,describe,toggle,open,manage,save})
 </script>
 <template>
-  <section v-if="ready && items.length" class="personal" aria-label="自分だけ">
-    <button class="heading" type="button" @click="manage"><b>自分だけ</b><span>未完了 {{ active.length }} 一覧 ›</span></button>
-    <div v-for="t in active" :key="t.id" class="entry">
-      <button class="mark" type="button" :aria-label="t.text+'を完了'" :disabled="busy" @click="toggle(t)"><span /></button>
-      <button type="button" class="title" @click="open(t)">{{ t.text }}</button>
-      <small v-if="t.repeat!=='once' || t.day!==today">{{ describe(t) }}</small>
-    </div>
-    <p v-if="error" role="alert">{{ error }}</p>
-  </section>
   <Teleport to="body">
     <div v-if="ready && panel" class="private-shade pt-fade" @click.self="leave">
       <section role="dialog" aria-modal="true" aria-label="自分だけ" class="private-sheet pt-sheet">
@@ -120,15 +111,12 @@ defineExpose({ready,open,save})
 <style scoped>
 .private-sheet fieldset{display:flex;justify-content:space-between;border:0;padding:0;margin:0;min-width:0}
 .private-sheet fieldset label{display:grid;justify-items:center;padding:6px;gap:4px}
-.private-sheet .entry small,.personal .entry small,.private-sheet .line small{max-width:45%;white-space:normal;overflow-wrap:anywhere}
-.personal { padding:4px 12px 8px; background:#f2f1fb; border-radius:16px; color:#474669 }
-.personal button,.private-sheet button { border:0; background:none; color:inherit; min-height:44px; font:inherit; cursor:pointer }
-.heading,.line,.entry,.private-sheet header { display:flex; align-items:center; justify-content:space-between; gap:8px }
-.heading,.line { width:100%; text-align:left }
-.heading span,small { font-size:12px; white-space:nowrap }
-.mark { width:44px; flex:none; display:grid; place-items:center; margin-left:-8px }
-.mark span { width:23px; height:23px; border:2px solid #aaa8ca; border-radius:50% }
-.personal .title,.line span { flex:1; text-align:left; font-weight:650; overflow-wrap:anywhere }
+.private-sheet .line small{max-width:45%;white-space:normal;overflow-wrap:anywhere}
+.private-sheet button { border:0; background:none; color:inherit; min-height:44px; font:inherit; cursor:pointer }
+.line,.private-sheet header { display:flex; align-items:center; justify-content:space-between; gap:8px }
+.line { width:100%; text-align:left }
+small { font-size:12px; white-space:nowrap }
+.line span { flex:1; text-align:left; font-weight:650; overflow-wrap:anywhere }
 .private-shade { position:fixed; inset:0; z-index:210; display:flex; align-items:flex-end; justify-content:center; background:#102c4055 }
 .private-sheet { background:var(--surface,#fff); padding:16px 20px calc(18px + env(safe-area-inset-bottom)); width:min(100%,520px); box-sizing:border-box; border-radius:22px 22px 0 0; max-height:88dvh; overflow-y:auto }
 .private-sheet form,.private-sheet label { display:grid; gap:10px; font-size:15px }

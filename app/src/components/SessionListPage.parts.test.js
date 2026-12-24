@@ -276,10 +276,9 @@ describe('業務の追加からチェック表の編集へ行って戻る（User
     expect(ct()).toBeNull()
     expect(ta().querySelector('.ta-name').value).toBe('開店準備')
   })
-  it('設定から開いたチェック表は、閉じても追加を開かない', async () => {
+  it('メニューから開いたチェック表は、閉じても追加を開かない', async () => {
     await mountPage()
-    await click(shortcut('設定'))
-    await click([...host.querySelectorAll('.mp .sl-it')].find(b => b.textContent.includes('チェック表')))
+    await click(shortcut('チェック表'))
     expect(ct()).not.toBeNull()
     await click(ct().querySelector('[aria-label="もどる"]'))
     expect(ct()).toBeNull()

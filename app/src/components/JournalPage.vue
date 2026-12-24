@@ -33,7 +33,6 @@ import { animateScrollLeft } from '../utils/scrollAnim.js'   // ref は上の <s
 import TaskDetailPage from './TaskDetailPage.vue'
 import JournalMonth from './JournalMonth.vue'
 import DayTimeline from './DayTimeline.vue'
-import ChecklistsPage from './ChecklistsPage.vue'
 import ProgressSheet from './ProgressSheet.vue'
 import RoutineRecords from './RoutineRecords.vue'
 import ChecklistRunSheet from './ChecklistRunSheet.vue'
@@ -183,7 +182,7 @@ const timeline = computed(() => {
 const picked = ref<{ id: string } | null>(null)     // 詳細の画面で開いているやること・イベント（TaskDetailPage）
 // 消す（作った人とオーナー・未完了の間。D-070）
 const progOpen = ref<Task | null>(null)
-const recOpen = ref<{ focus: Checklist | null } | null>(null)    // ルーティンの記録
+const recOpen = ref<{ focus: Checklist } | null>(null)    // ルーティンの記録
 const memoOpen = ref(false), memoText = ref('')
 function openMemo() { memoText.value = _noteText(date.value); memoOpen.value = true }
 function saveMemo() { const n = getNote(date.value); setNote(date.value, { text: memoText.value, tags: (isRecord(n) && n.tags) || [] }); memoOpen.value = false }
@@ -251,7 +250,6 @@ function openItem(x: TlRow) {
 }
 
 // ── ルーティン ──
-const clPage = ref<{ historyOf?: Checklist | null } | null>(null)     // 開いている
 const clRun = ref<ClRun | null>(null)      // ✓の画面
 function openClHistory(cl: Checklist) { clRun.value = null; recOpen.value = { focus: cl } }
 
@@ -410,7 +408,6 @@ async function favChecklist(cl: Rec) {
     </Teleport>
     <!-- やること・イベントの詳細（全面の画面・User 2026-12-06）。以前は一覧の上のシート -->
     <TaskDetailPage v-if="picked" :key="picked.id" :task-id="picked.id" @close="picked = null" />
-    <ChecklistsPage v-if="clPage" :key="clPage.historyOf?.id || 'list'" :history-of="clPage.historyOf" @close="clPage = null" @edit="cl => addSheet = { editOf: cl }" @open-run="x => clRun = x" @add="clPage = null; addSheet = { startKind: '' }" />
     <ProgressSheet v-if="progOpen" :task="progOpen" @close="progOpen = null" @finished="onFinished" @edit="x => { progOpen = null; addSheet = { editTaskOf: x } }" />
     <RoutineRecords v-if="recOpen" :focus="recOpen.focus" @close="recOpen = null" @open-run="x => clRun = x" />
     <ChecklistRunSheet

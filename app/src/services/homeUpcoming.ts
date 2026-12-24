@@ -1,14 +1,11 @@
-import {localDateKey} from '../utils/localDate.js'
 import {timeWords} from '../../../shared/taskTime.js'
 import {isEvent} from './taskFields.js'
 import type {Task} from '../composables/useTasks.js'
 
+/** 「これから」: 明日より先の予定・タスク・期限を日ごとに（先はすべて。UX-001・モックに合わせて7日の区切りをやめた） */
 export function homeUpcoming(tasks:readonly Task[],today:string){
-  const end=new Date(today+'T12:00:00')
-  end.setDate(end.getDate()+7)
-  const last=localDateKey(end)
   const out:{id:string,date:string,time:string,words:string,title:string,kind:string,type:'task'|'event'|'progress'}[]=[]
-  const within=(day:unknown):day is string=>typeof day==='string'&&day>today&&day<=last
+  const within=(day:unknown):day is string=>typeof day==='string'&&day>today
   for(const t of tasks){
     if(t.deletedAt||t.doneAt||t.kind||t.id.startsWith('auto_')) continue
     const event=isEvent(t)
