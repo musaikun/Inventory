@@ -176,11 +176,15 @@ export function usePdfGridSetup(
     picked.value = null
   }
 
-  const build = computed(() => (step.value < 2
-    ? { rows: [] as string[][], edges: [] as readonly number[] }
-    : pdfPagesToTable(pages.value, {
+  const build = computed(() => {
+    if (step.value >= 2) {
+      return pdfPagesToTable(pages.value, {
         layout: layout.value, rowFactor: rowFactor.value, edges: edges.value, heads: heads.value,
-      })))
+      })
+    }
+    const rows: string[][] = [], none: readonly number[] = []
+    return { rows, edges: none }
+  })
 
   const rows     = computed(() => build.value.rows)
   const colCount = computed(() => rows.value.reduce((n, r) => Math.max(n, r.length), 0))
