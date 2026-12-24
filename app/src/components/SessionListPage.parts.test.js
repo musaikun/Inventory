@@ -262,9 +262,12 @@ describe('業務の追加からチェック表の編集へ行って戻る（User
   const ct = () => document.body.querySelector('.ct')
   it('打った中身ごと追加へ戻る', async () => {
     await mountPage()
+    const b = t => [...document.body.querySelectorAll('button')].find(x => x.textContent.trim().includes(t))
     await click(host.querySelector('.ht-fab.add'))
+    await click(b('タスク'))
     const name = ta().querySelector('.ta-name')
     name.value = '開店準備'; name.dispatchEvent(new Event('input')); await tick()
+    await click(b('詳細設定'))
     await click(ta().querySelector('[data-row="list"]'))
     await click(ta().querySelector('.ta-manage'))
     expect(ta()).toBeNull()
