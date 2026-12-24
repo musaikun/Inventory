@@ -7,6 +7,9 @@ import type { AiScope } from './aiScopes.js'
 import type { ToolCtx } from './mcpTools.js'
 import { getField } from './unknownField.js'
 
+/** 道具の引数の形（配列でない物） */
+const _isArgs = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
+
 /** 受ける MCP の版（新しい順）。クライアントの版が無ければ一番新しいものを返す */
 export const MCP_PROTOCOL_VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26'] as const
 export const MCP_SERVER_INFO = {
@@ -55,7 +58,7 @@ async function _callTool(id: Id, params: unknown, c: ToolCtx): Promise<RpcOut> {
     return _err(id, -32602, `Unknown tool: ${String(name)}。道具の名前は tools/list で確かめる`)
   }
   const rawArgs = getField(params, 'arguments')
-  const args = rawArgs && typeof rawArgs === 'object' && !Array.isArray(rawArgs) ? { ...rawArgs } as Record<string, unknown> : {}
+  const args = _isArgs(rawArgs) ? { ...rawArgs } : {}
   try {
     const out = await tool.run(c, args)
     return _ok(id, { content: [{ type: 'text', text: JSON.stringify(out) }], structuredContent: out, isError: false })
