@@ -5,7 +5,7 @@ covers:
   - .github/workflows/ci.yml
   - .github/workflows/develop-preview.yml
   - .github/workflows/ui-nightly.yml
-reviewed: 2026-12-21
+reviewed: 2026-12-24
 ---
 
 # テストの基準
@@ -74,6 +74,8 @@ develop の画面は本番として使っている。CI は本番へ出す前の
   App の既定は jsdom で、その用意がテストの時間の大半を占める（芯の unit で 60秒 → 29秒）。ブラウザの有無で分かれるコード（`typeof window` など）を確かめるテストには付けない
 - **上限・件数の確認で巨大なデータを作らない**。上限の値を差し替えて小さいデータで確かめる
   （例: `app/src/composables/useConfig.sizeGuard.test.js`）。1本 1 秒を目安にする
+- **画面のテストで押す前に、自分で時間を空けなくてよい**。Vue は描いたのと同じミリ秒の click を無視することがあり、
+  押す前に時計を1ミリ秒進める処理を全部のテストに当てている（`app/src/test-stubs/clickClock.js`。lessons 2026-12-24）
 - **E2E は画面の状態で待つ**。固定の `waitForTimeout` を使わない（Playwright Best Practices）
 - **ユーザーに見えるもので探す**。文言・role・label で探し、CSS の class や DOM の形に頼らない
   （Testing Library Guiding Principles）

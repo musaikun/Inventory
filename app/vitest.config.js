@@ -25,6 +25,7 @@ export default defineConfig({
     environment: 'jsdom',
     globals: true,
     include: ['src/**/*.test.js'],
-    setupFiles: ['./src/test-stubs/resetHistory.js'],
+    // clickClock: 押す前に時計を1ミリ秒進める（Vue が同じミリ秒の click を無視するのでテストが揺れた）
+    setupFiles: ['./src/test-stubs/resetHistory.js', './src/test-stubs/clickClock.js'],
   },
 })
