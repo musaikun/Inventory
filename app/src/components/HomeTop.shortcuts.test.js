@@ -154,4 +154,18 @@ describe('ホームのショートカット', () => {
     await mountTop()
     expect(host.querySelector('.ht-first')).toBeNull()
   })
+
+  it('最初の一歩は、その人ができるものだけ出す。どちらもできない人には出さない', async () => {
+    const acts = async groups => {
+      app?.unmount(); host?.remove(); vi.resetModules()
+      localStorage.setItem('_auth_token', 't')
+      localStorage.setItem('_auth_staff', JSON.stringify({ id: 'st1', name: '田中', role: 'arbeit', grants: { v: 2, groups } }))
+      await mountTop({ firstRun: true })
+      return [...host.querySelectorAll('.ht-first button')].map(b => b.firstChild.textContent)
+    }
+    expect(await acts(['inventory', 'tasks'])).toEqual(['数えながら登録する'])
+    expect(await acts(['data'])).toEqual(['ファイルから取り込む'])
+    expect(await acts(['tasks'])).toEqual([])
+    expect(host.querySelector('.ht-first')).toBeNull()
+  })
 })

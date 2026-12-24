@@ -63,7 +63,7 @@ async function remove(t:PersonalItem) {
     editing.value===t && await save({op:'remove'},t)) close()
 }
 async function copy(t:PersonalItem) {
-  if(!await askConfirm({title:'共有タスクとして作成',body:'名前と日付だけを登録画面にコピーします。元のタスクと実施記録は自分だけに残ります。',ok:'登録画面へ'})) return
+  if(!await askConfirm({title:'共有タスクとして作成',body:'名前と日付だけを登録画面にコピーします。元のタスクと実施記録は自分のみに残ります。',ok:'登録画面へ'})) return
   if(editing.value!==t || !can('task.create')) return
   close()
   emit('copy',{name:t.text,day:t.day>today.value?t.day:today.value})
@@ -73,8 +73,8 @@ defineExpose({ready,tried,failed,load,busy,error,saveError,items,active,today,sc
 <template>
   <Teleport to="body">
     <div v-if="ready && panel" class="private-shade pt-fade" @click.self="leave">
-      <section role="dialog" aria-modal="true" aria-label="自分だけ" class="private-sheet pt-sheet">
-        <header><b>自分だけ</b><button type="button" @click="leave">閉じる</button></header>
+      <section role="dialog" aria-modal="true" aria-label="自分のみ" class="private-sheet pt-sheet">
+        <header><b>自分のみ（非公開）</b><button type="button" @click="leave">{{ panel==='form' && !editing?'キャンセル':'閉じる' }}</button></header>
         <p>管理者や他のスタッフには表示されません。</p>
         <p v-if="error" role="alert">{{ error }}</p>
         <template v-if="panel==='list'">
@@ -97,7 +97,7 @@ defineExpose({ready,tried,failed,load,busy,error,saveError,items,active,today,sc
           </fieldset>
           <p v-if="locked && editing">{{ describe(editing) }}</p>
           <TaskFiles v-if="editing" :id="editing.id" of="personal" :editable="!finished" />
-          <button v-if="!finished" type="submit" class="primary" :disabled="busy || !frequency(rule) || !text.trim() || !day">{{ editing?'変更を保存':'自分だけに登録' }}</button>
+          <button v-if="!finished" type="submit" class="primary" :disabled="busy || !frequency(rule) || !text.trim() || !day">{{ editing?'保存':'登録' }}</button>
           <template v-if="editing">
             <button v-if="done(editing)" type="button" :disabled="busy" @click="toggle(editing)">未完了に戻す</button>
             <button v-if="team && can('task.create')" type="button" :disabled="busy" @click="copy(editing)">共有タスクとして作成</button>

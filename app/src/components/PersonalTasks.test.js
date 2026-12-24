@@ -87,7 +87,7 @@ it('個人用だけに登録し1人利用では共有操作を隠す',async()=>{
   input.value=item.text
   input.dispatchEvent(new Event('input'))
   await nextTick()
-  button('自分だけに登録').click()
+  button('登録').click()
   await vi.waitFor(()=>expect(vm.items.map(t=>t.text)).toContain(item.text))
   expect(JSON.parse(apiFetch.mock.calls[1][1].body)).toEqual({personalTask:{actor:'a',op:'add',text:item.text,day:item.day,repeat:'once'}})
   vm.open(vm.items[0])

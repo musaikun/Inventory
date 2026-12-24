@@ -96,6 +96,8 @@ function addFromHome() {
   if(notices.value?.ready) targets.notice=item=>notices.value?.save({op:'add',...item})??Promise.resolve(false)
   emit('add',targets)
 }
+// 最初の一歩は、その人ができるものだけ（取り込み＝データの更新・数える＝在庫管理）
+const canImport = computed(() => can('item.admin')), canCount = computed(() => can('stock.start'))
 const today = localDateKey()
 const wx = computed(() => {
   const w = weatherState.weather?.[today]
@@ -400,12 +402,12 @@ function onShortcut(k: string) {
           <button v-for="t in somedayTasks" :key="t.id" type="button" class="ht-card" @click="emit('openItem',{type:t.progress ? 'progress' : 'task',id:t.id})"><span class="ht-nm"><b>{{ t.text }}</b></span><span class="ht-go" aria-hidden="true">›</span></button>
         </details>
     <!-- 登録した直後: 品目が無いと何も始まらないので、最初の一歩だけを出す。品目が入れば消える -->
-    <section v-if="firstRun" class="ht-first" aria-label="はじめに">
+    <section v-if="firstRun && (canImport || canCount)" class="ht-first" aria-label="はじめに">
       <b>まず、品目を用意します</b>
-      <small>今ある表を取り込むか、数えながらその場で登録できます。</small>
+      <small>{{ canImport && canCount ? '今ある表を取り込むか、数えながらその場で登録できます。' : canImport ? '今ある表を取り込めます。' : '数えながらその場で登録できます。' }}</small>
       <div class="ht-first-acts">
-        <button type="button" class="pri" @click="emit('firstImport')">ファイルから取り込む<small>CSV・Excel・PDF</small></button>
-        <button type="button" @click="emit('firstCount')">数えながら登録する<small>棚卸を始める</small></button>
+        <button v-if="canImport" type="button" class="pri" @click="emit('firstImport')">ファイルから取り込む<small>CSV・Excel・PDF</small></button>
+        <button v-if="canCount" type="button" :class="{ pri: !canImport }" @click="emit('firstCount')">数えながら登録する<small>棚卸を始める</small></button>
       </div>
     </section>
         </div><!-- /.ht-list -->

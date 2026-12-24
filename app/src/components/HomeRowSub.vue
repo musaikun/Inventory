@@ -19,7 +19,7 @@ defineProps<{ who?: string, memo?: boolean, sub?: string }>()
 
 <style scoped>
 .hrs { display: flex; align-items: center; gap: 6px; min-width: 0; }
-.hrs-who { display: inline-flex; align-items: center; gap: 2px; flex: none; font-weight: 800; color: var(--primary, #0e7490); }
+.hrs-who { display: inline-flex; align-items: center; gap: 2px; flex: none; font-weight: 800; color: #0b5f75; }
 .hrs-memo { display: inline-flex; flex: none; color: #64748b; }
 .hrs-sub { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 </style>

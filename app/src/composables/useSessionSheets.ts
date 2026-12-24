@@ -33,6 +33,7 @@ export function useSessionSheets(launcher: Launcher, h: SessionSheetHooks) {
     if (r && 'session' in r && r.session) { closeSheet(); h.onStart(r.session, 'stock', { room }) }
   }
   async function startStockEmpty() {
+    if (!h.allowed('stock.start')) return   // 始められない人の端末で、品目だけ空にしない
     // 品目が無い（またはサンプル）→ 空のリストで始めて、数えながら登録する
     h.setEmptyList()
     await startStock({ force: true })
