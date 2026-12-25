@@ -108,12 +108,12 @@ const rateCls = (r: number | null) => (r == null ? '' : r < RED_BELOW ? 'bad' : 
 .rtr-cal .w { font-size: 10.5px; font-weight: 800; color: var(--text-muted); text-align: center; }
 .rtr-cal .d { aspect-ratio: 1; border: none; border-radius: 10px; background: var(--surface); font: inherit; font-size: 12.5px; font-weight: 800; color: #334155; position: relative; cursor: pointer; padding: 0; }
 .rtr-cal .d.s { background: #e2e8f0; color: #475569; } .rtr-cal .d.y { background: #dcfce7; color: #166534; } .rtr-cal .d.n { background: #fee2e2; color: #b91c1c; } .rtr-cal .d.p { background: #fef3c7; color: #92400e; }
-.rtr-cal .d.t { outline: 2px solid #4f46e5; outline-offset: -2px; }
+.rtr-cal .d.t { outline: 2px solid #076779; outline-offset: -2px; }
 .rtr-cal .d.o, .rtr-cal .d.f { background: transparent; color: #cbd5e1; cursor: default; }
 .rtr-cal .d.f { background: var(--surface); }
 .rtr-cal .d.n::after { content: '✕'; position: absolute; left: 0; right: 0; bottom: 2px; font-size: 8px; }
 .rtr-cal .d.y::after { content: '●'; position: absolute; left: 0; right: 0; bottom: 1px; font-size: 7px; color: #16a34a; }
-.rtr-cal .d.pick { box-shadow: 0 0 0 3px #4f46e5; }
+.rtr-cal .d.pick { box-shadow: 0 0 0 3px #076779; }
 .rtr-day { background: var(--surface); border-radius: 16px; padding: 12px; display: grid; gap: 4px; font-size: 13px; }
 .rtr-who { color: var(--text-muted); font-weight: 700; }
 .rtr-miss { color: #b91c1c; font-weight: 800; }

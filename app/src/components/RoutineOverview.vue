@@ -75,7 +75,7 @@ const rateCls = (r: number | null) => (r == null ? '' : r < RED_BELOW ? 'bad' : 
 .rtr-sq { flex: 1; display: grid; grid-template-columns: repeat(14, 1fr); grid-auto-rows: 14px; gap: 2px; }
 .rtr-sq i, .rtr-leg i { border-radius: 3px; background: #eef2f6; }
 .rtr-sq i.s, .rtr-leg i.s { background: #94a3b8; } .rtr-sq i.y, .rtr-leg i.y { background: #22c55e; } .rtr-sq i.n, .rtr-leg i.n { background: #f87171; } .rtr-sq i.p, .rtr-leg i.p { background: #fbbf24; }
-.rtr-sq i.t { background: #fff; outline: 2px solid #a5b4fc; outline-offset: -2px; }
+.rtr-sq i.t { background: #fff; outline: 2px solid #076779; outline-offset: -2px; }
 .rtr-pc { width: 40px; flex: none; text-align: right; font-size: 12px; font-weight: 900; }
 .rtr-leg { display: flex; gap: 12px; font-size: 11px; color: var(--text-muted); font-weight: 700; }
 .rtr-leg i { display: inline-block; width: 11px; height: 11px; margin-right: 4px; vertical-align: -1px; }

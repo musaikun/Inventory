@@ -80,7 +80,7 @@ const title = computed(() => `${props.historyOf.name ?? ''}の記録`)
 .cp-rec-h em { margin-left: auto; font-style: normal; font-size: 11px; padding: 2px 8px; border-radius: 999px; background: #dcfce7; color: #166534; }
 .cp-rec-h em.skip { background: #e2e8f0; color: #475569; }
 .cp-rec-h em.partial, .cp-rec-h em.none { background: #fee2e2; color: #b91c1c; }
-.cp-rec-h em.open { background: #eef2ff; color: #3730a3; }
+.cp-rec-h em.open { background: #dff0f4; color: #155b6c; }
 .cp-rec-s { font-size: 11.5px; color: var(--text-muted); line-height: 1.5; }
 .cp-rec-s s { color: #b91c1c; text-decoration: none; font-weight: 800; }
 </style>

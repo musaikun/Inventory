@@ -8,7 +8,7 @@ import { test, expect } from '@playwright/test'
 import AxeBuilder from '@axe-core/playwright'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { newStaff, api } from '../tests/core/client.js'
+import { newStaff, api, STAFF_PIN } from '../tests/core/client.js'
 import { acceptDialogs, registerStore, startFirstStocktake, addItemWithQty, completeStocktake } from '../tests/helpers.js'
 
 const OUT = join(process.cwd(), '.shots')   // npm run shots は e2e/ で回る
@@ -47,6 +47,26 @@ async function withGroupRule(p){
 }
 const SCREENS = [
   ['01-home-today', [], async (p) => p.locator('.ht-modes').getByRole('tab', { name: 'ホーム', exact: true }).click()],
+  // 参加申請はその場で承認・お断り。○で済みにできない行は →
+  ['01-home-join', [], async p => {
+    const [code,token]=await p.evaluate(()=>[localStorage.getItem('_shop_code'),localStorage.getItem('_auth_token')])
+    const inv=await api('POST',`/store/${code}/staff/invites`,{token,body:{name:'佐藤',role:'arbeit'}})
+    await api('POST','/staff/join',{body:{token:inv.body.invite.token,name:'佐藤',pin:STAFF_PIN}})
+    const day=new Date(Date.now()+9*3600_000).toISOString().slice(0,10)
+    await api('POST',`/store/${code}/checklists`,{token,body:{id:'shot_cl',name:'テストチェック表',repeat:'none',startDate:day,items:[{id:'i1',text:'床の掃除'},{id:'i2',text:'ゴミ出し'},{id:'i3',text:'施錠の確認'}]}})
+    await p.reload()
+    await p.locator('.ht-modes').getByRole('tab',{name:'ホーム',exact:true}).click()
+    await expect(p.locator('.ht-card.ask').getByRole('button',{name:'承認',exact:true})).toBeVisible()
+  }],
+  ['01-home-join-done', [], async p => {
+    await p.locator('.ht-card.ask').getByRole('button',{name:'承認',exact:true}).click()
+    await expect(p.locator('.ht-card.ask')).toHaveCount(0)
+  }],
+  ['02-run-items', [], async p => {
+    await p.locator('.ht-card',{hasText:'テストチェック表'}).locator('.ht-to').click()
+    await p.locator('.cr-box').first().click()
+    await expect(p.locator('.cr-li.done')).toHaveCount(1)
+  }],
   ['01-home-order', [], async (p) => p.getByRole('button', { name: '並び替え', exact: true }).click()],
   // 欄の色と、上の1行（お知らせ・要確認・期限超過）
   ['01-home-filled', [], async p => {

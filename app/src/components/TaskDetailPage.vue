@@ -11,6 +11,7 @@ import TaskRework from './TaskRework.vue'
 import { computed, ref, onMounted, watch } from 'vue'
 import LineIcon from './LineIcon.vue'
 import TaskClaimButton from './TaskClaimButton.vue'
+import JoinAsk from './JoinAsk.vue'
 import TaskFlow from './TaskFlow.vue'
 import PlanTasks from './PlanTasks.vue'
 import TaskMemo from './TaskMemo.vue'
@@ -25,7 +26,7 @@ import {
   canProgress, startTask, addTask, markTaskSeen,
 } from '../composables/useTasks.js'
 import { addTemplate, canAddTemplate } from '../composables/useTemplates.js'
-import { can, staffNames } from '../composables/useAuth.js'
+import { can, isAdmin, staffNames } from '../composables/useAuth.js'
 import { isMeId } from '../composables/useDeviceId.js'
 import { taskOptions } from '../composables/taskFeatures.js'
 import { timeWords } from '../../../shared/taskTime.js'
@@ -137,14 +138,15 @@ async function remove() {
       <section class="td-card">
         <div class="td-tt">
           <button
-            v-if="!ev && !(checked && (t.rework || t.closedAt))" type="button" :class="['td-ck', { on: checked }]" :disabled="!canToggle"
+            v-if="!ev && t.kind !== 'staff_join' && !(checked && (t.rework || t.closedAt))" type="button" :class="['td-ck', { on: checked }]" :disabled="!canToggle"
             :aria-label="checked ? '済みを取り消す' : '済みにする'" :aria-pressed="checked" @click="toggle"
           >
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10" /></svg>
           </button>
           <h2 :class="{ done: checked }">{{ t.text }}</h2>
         </div>
-        <p v-if="denyMsg && !checked" class="td-deny">{{ denyMsg }}</p>
+        <JoinAsk v-if="t.kind === 'staff_join' && !checked && isAdmin" :task="t" />
+        <p v-else-if="denyMsg && !checked" class="td-deny">{{ denyMsg }}</p>
         <dl class="td-dl">
           <template v-for="r in rows" :key="r.k"><dt>{{ r.k }}</dt><dd>{{ r.v }}</dd></template>
         </dl>
