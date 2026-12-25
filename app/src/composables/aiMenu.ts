@@ -10,11 +10,11 @@ export const aiMenuOpen = ref(false)
 /** AI に入れる MCP の URL（Worker の /mcp） */
 export const MCP_URL = `${HTTP_BASE}/mcp`
 
-interface MenuTile { key: string, label: string, d: string[], soon?: boolean, hot?: boolean, badge?: { text: string, kind: string } }
+interface MenuTile { key: string, label: string, d: string[], soon?: boolean, hot?: boolean }
 
-// AI とつなぐ（ログインしている人に出す。つなぐ・外すは管理者以上）。目立たせるため印を付ける
+// AI とつなぐ（ログインしている人に出す。つなぐ・外すは管理者以上）。目立たせるためアイコンを濃い色にする。「新しい」の印は外した・User 2026-12-25
 export const aiTiles = computed((): MenuTile[] => (isAuthenticated.value ? [{
-  key: 'ai', label: 'AI とつなぐ', hot: true, badge: { text: '新しい', kind: 'cy' },
+  key: 'ai', label: 'AI とつなぐ', hot: true,
   d: ['M12 3l1.8 4.6L18 9.4l-4.2 1.8L12 16l-1.8-4.8L6 9.4l4.2-1.8z', 'M19 15l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z', 'M5 16l.6 1.4 1.4.6-1.4.6L5 20l-.6-1.4L3 18l1.4-.6z'],
 }] : []))
 
