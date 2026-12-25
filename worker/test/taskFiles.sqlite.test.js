@@ -12,11 +12,11 @@ async function setup(){
     async list({prefix}){return {objects:[...objects.keys()].filter(key=>key.startsWith(prefix)).map(key=>({key,size:objects.get(key).byteLength}))}},
     async put(k,b){objects.set(k,b)},async get(k){return {body:objects.get(k)}},async delete(k){objects.delete(k)},
   }
-  function call(method='GET',query='',name=''){
+  function call(method='GET',query='',name='',data='内容'){
     const url=new URL('https://test.invalid/files'+query)
     const headers={Authorization:'Bearer '+token}
     const body=name?new FormData():undefined
-    if(body){body.append('file',new Blob(['内容']),name);headers['Content-Length']='320'}
+    if(body){body.append('file',new Blob([data]),name);headers['Content-Length']='320'}
     return taskFiles({request:new Request(url,{method,headers,body}),env:{DB:h.db,IMAGES},code,url,origin:'',allowedOrigin:''},'t1')
   }
   return {h,call,objects,token}
@@ -31,6 +31,16 @@ it('店舗・業務単位で添付し、ダウンロードと削除ができる'
   expect(await r.text()).toBe('内容')
   expect((await call('POST','?file='+f.id+'&remove=1')).status).toBe(200)
   expect(objects.size).toBe(0)
+})
+it('写真は位置情報を除いて保存し、写真として読めないものは断る',async()=>{
+  const {call,objects}=await setup()
+  // 1画素の PNG に、位置の文字（tEXt）を足したもの
+  const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==','base64')
+  const note=Buffer.concat([Buffer.from([0,0,0,6]),Buffer.from('tEXtGPS\x0035'),Buffer.alloc(4)])
+  expect((await call('POST','','写真.png',Buffer.concat([png.subarray(0,33),note,png.subarray(33)]))).status).toBe(200)
+  expect(Buffer.from([...objects.values()][0])).toEqual(png)
+  expect((await call('POST','','写真.jpg')).status).toBe(400)
+  expect(objects.size).toBe(1)
 })
 it('形式・完了・閲覧制限を検査する',async()=>{
   const {h,call,token}=await setup()

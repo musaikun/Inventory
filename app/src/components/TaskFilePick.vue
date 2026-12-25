@@ -1,22 +1,23 @@
 <script setup lang="ts">
 /** 登録と同時に付ける添付を選ぶ（送るのは登録の後・taskUploads.ts） */
-import { ref } from 'vue'
-import { TASK_FILE_ACCEPT, TASK_FILES_MAX, taskFileError } from '../composables/taskUploads.js'
+import { nextTick, ref } from 'vue'
+import { TASK_FILE_ACCEPT, TASK_FILES_MAX, readyTaskFile } from '../composables/taskUploads.js'
 
 const files = defineModel<File[]>({ required: true })
 const error = ref('')
-function pick(e: Event) {
+async function pick(e: Event) {
   const input = e.target
   if (!(input instanceof HTMLInputElement)) return
   error.value = ''
-  const next = [...files.value]
-  for (const f of input.files ?? []) {
-    const why = next.length >= TASK_FILES_MAX ? `添付は${TASK_FILES_MAX}件までです` : taskFileError(f)
-    if (why) { error.value = `${f.name}：${why}`; continue }
-    next.push(f)
-  }
+  const picked = [...input.files ?? []]
   input.value = ''
-  files.value = next
+  for (const f of picked) {
+    const ready = await readyTaskFile(f)
+    const r = files.value.length >= TASK_FILES_MAX ? `添付は${TASK_FILES_MAX}件までです` : ready
+    if (typeof r === 'string') { error.value = `${f.name}：${r}`; continue }
+    files.value = [...files.value, r]
+    await nextTick()   // 親が受け取ってから次を足す
+  }
 }
 </script>
 

@@ -2,6 +2,7 @@ import {fileOwner} from './fileOwner.js'
 import {authContext} from './staffHandler.js'
 import {corsHeaders,jsonResponse} from './httpResponse.js'
 import type {StoreCtx} from './routeTable.js'
+import {isPhotoName,stripPhotoMeta,PHOTO_UNREADABLE} from '../../shared/photoMeta.js'
 
 const limit=5*1024*1024
 const accepted=/\.(?:jpg|jpeg|png|webp|heic|pdf|txt|csv|docx|xlsx|pptx)$/i
@@ -25,7 +26,11 @@ async function upload(c:StoreCtx,prefix:string,bucket:R2Bucket){
   if(name.length>700) return reply(c,400,{error:'ファイル名を短くしてください'})
   const existing=await bucket.list({prefix,limit:10})
   if(existing.objects.length>=10) return reply(c,409,{error:'添付は10件までです'})
-  await bucket.put(prefix+crypto.randomUUID()+'/'+name,await file.arrayBuffer(),{httpMetadata:{contentType:'application/octet-stream'}})
+  // 写真の位置情報などは保存しない（端末でも送る前に取り除く。古い画面から来た分もここで）
+  const raw=new Uint8Array(await file.arrayBuffer())
+  const bytes=isPhotoName(file.name)?stripPhotoMeta(raw):raw
+  if(!bytes) return reply(c,400,{error:PHOTO_UNREADABLE})
+  await bucket.put(prefix+crypto.randomUUID()+'/'+name,bytes,{httpMetadata:{contentType:'application/octet-stream'}})
   return reply(c,200,{ok:true})
 }
 async function read(c:StoreCtx,bucket:R2Bucket,key:string){

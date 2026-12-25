@@ -3,6 +3,7 @@ import { handleRoomResult, setDebugErrors } from './storeHandler.js'
 import { handleRegister, handleLogin, handleLogout, verifyAuth, verifyStoreAccess, handlePinChange, extractBearerToken } from './authHandler.js'
 import { handleAccountDelete } from './accountDeletion.js'
 import { handleImageGet, purgeShopImages } from './imageHandler.js'
+import { cleanupTaskFiles } from './taskFileCleanup.js'
 import { guardBody, readJsonBodyWithLimit } from './bodyLimit.js'
 import { clientIp, isIpBlocked, recordIpFail } from './rateLimiter.js'
 import { securityEvent } from './securityLog.js'
@@ -72,6 +73,7 @@ export default {
   async scheduled(_event: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
     setConfigSplitMode(env.CONFIG_SPLIT)
     ctx.waitUntil(handleCron(env))
+    ctx.waitUntil(cleanupTaskFiles(env).catch(e => console.warn('[files] cleanup failed:', getField(e, 'message') ?? e)))   // 消して30日を過ぎた業務の添付
   },
 }
 

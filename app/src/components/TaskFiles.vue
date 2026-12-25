@@ -3,7 +3,7 @@ import {computed,ref,watch,onUnmounted} from 'vue'
 import {shopCode} from '../composables/storeShopCode.js'
 import {apiFetch,ApiError} from '../utils/api.js'
 import {isRecord} from '../composables/configShape.js'
-import {TASK_FILE_ACCEPT,taskFileError} from '../composables/taskUploads.js'
+import {TASK_FILE_ACCEPT,readyTaskFile} from '../composables/taskUploads.js'
 import {askConfirm} from '../composables/askConfirm.js'
 
 // of: 添付の持ち主の種類（なし = 共有の業務）。対応しない Worker は 404 を返し、欄を出さない
@@ -57,16 +57,17 @@ async function request(query:string,options:RequestInit,name?:string){
     if(n===session) error.value=e instanceof ApiError?e.message:'通信を確認してください'
   }finally{if(n===session) busy.value=false}
 }
-function attach(e:Event){
+async function attach(e:Event){
   const input=e.target
   if(!(input instanceof HTMLInputElement)) return
   const file=input.files?.[0]
   input.value=''
   if(!file) return
-  const why=taskFileError(file)
-  if(why){error.value=why;return}
+  const n=session,ready=await readyTaskFile(file)
+  if(n!==session) return
+  if(typeof ready==='string'){error.value=ready;return}
   const body=new FormData()
-  body.append('file',file)
+  body.append('file',ready)
   void request('',{method:'POST',body})
 }
 async function remove(f:Entry){

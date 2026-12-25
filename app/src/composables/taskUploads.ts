@@ -2,6 +2,7 @@
 // 添付は端末に保存しない（この画面を開いている間だけ持つ）。Worker の決まりは worker/src/taskFiles.ts
 import { shopCode } from './storeShopCode.js'
 import { apiFetch } from '../utils/api.js'
+import { isPhotoName, stripPhotoMeta, PHOTO_UNREADABLE } from '../../../shared/photoMeta.js'
 
 export const TASK_FILES_MAX = 10
 export const TASK_FILE_ACCEPT = '.jpg,.jpeg,.png,.webp,.heic,.pdf,.txt,.csv,.docx,.xlsx,.pptx'
@@ -12,6 +13,16 @@ export function taskFileError(file: File): string {
   if (!file.size || file.size > MAX_BYTES) return '空ではない5MB以内のファイルを選んでください'
   if (!TASK_FILE_ACCEPT.split(',').some(x => file.name.toLowerCase().endsWith(x))) return '画像・PDF・文書のファイルを選んでください'
   return ''
+}
+
+/** 選んだファイルを送れる形にする（写真の位置情報などは端末で取り除く）。送れないなら理由の文 */
+export async function readyTaskFile(file: File): Promise<File | string> {
+  const why = taskFileError(file)
+  if (why || !isPhotoName(file.name)) return why || file
+  try {
+    const bytes = stripPhotoMeta(new Uint8Array(await file.arrayBuffer()))
+    return bytes ? new File([bytes], file.name, { type: file.type }) : PHOTO_UNREADABLE
+  } catch (_) { return PHOTO_UNREADABLE }
 }
 
 export type FileOwner = '' | 'personal' | 'group' | 'routine'   // なし = 共有の業務
