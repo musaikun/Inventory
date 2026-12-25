@@ -203,7 +203,7 @@ User の言葉（2026-12-15）「Muse　チャットgpt dot / Claude duet がひ
 - PKCE は S256 だけ。クライアントは秘密を持たない形（`none`）。戻り先は https か手元（localhost・127.0.0.1）。
 - 「許可する」で `ai_keys` に1行できる。取り消しはメニューの「AI とつなぐ」から（トークンもすべて使えなくなる）。同じ AI のアプリをつなぎ直すと前の分は取り消す。
 - code は1回だけ。2回目が来たら、その許可のトークンをすべて取り消す。期限切れの依頼・トークン、30日使われず鍵にもつながらない登録は毎日の cron で消す。
-- メニューの入口: ホームのメニューに「AI とつなぐ」を1枚（先頭に1枚。「新しい」の印は外した・User 2026-12-25）。できること・例・MCP の URL・つなぎ方・つないでいる AI の一覧（外す）。
+- メニューの入口: ホームのメニューに「AI とつなぐ」を1枚（先頭に1枚。「新しい」の印と濃い色は外した・User 2026-12-25）。できること・例・MCP の URL・つなぎ方・つないでいる AI の一覧（外す）。
 - 対象の AI（調べた範囲）: Claude（Claude Duet・claude.ai・Claude Code。戻り先 `https://claude.ai/api/mcp/auth_callback`）、
   ChatGPT（開発者モードのコネクタ。戻り先 `https://chatgpt.com/connector_platform_oauth_redirect`・`/connector/oauth/{callback_id}`）。
   Muse（Meta）は公式の説明で確かめていない。

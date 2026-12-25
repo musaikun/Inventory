@@ -12,10 +12,10 @@ const m = await import('./aiMenu.js')
 beforeEach(() => { apiFetch.mockReset(); authed.value = false; m.aiMenuOpen.value = false })
 
 describe('メニューの AI とつなぐ', () => {
-  it('ログインしている人にだけ1枚出す（目立つ色。「新しい」の印は出さない・User 2026-12-25）', () => {
+  it('ログインしている人にだけ1枚出す（印も特別な色も付けない・User 2026-12-25）', () => {
     expect(m.aiTiles.value).toEqual([])
     authed.value = true
-    expect(m.aiTiles.value.map(t => [t.key, t.label, t.hot, 'badge' in t])).toEqual([['ai', 'AI とつなぐ', true, false]])
+    expect(m.aiTiles.value.map(t => [t.key, t.label, 'hot' in t, 'badge' in t])).toEqual([['ai', 'AI とつなぐ', false, false]])
   })
   it('押すと画面を開く。ほかの枚は持たない', () => {
     expect(m.openMenuExtra('settings')).toBe(false)
