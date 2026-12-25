@@ -192,16 +192,21 @@ async function deleteMemo() {
   setNote(date.value, {}); memoOpen.value = false; say('メモを消しました')
 }
 const err = ref('')
-/** 丸: その場で済む・取り消す（押せないものは中身を開いて理由を見せる） */
+/** 丸を押したその場で済み・取り消しにできる行か（できない行は → で中身を開く・User 2026-12-25） */
+function quick(x: TlRow): boolean {
+  if (x.ref.type === 'task') return canToggleTask(x.ref.task)
+  if (x.ref.type !== 'list') return false
+  const s = x.ref.run, m = s.marks[WHOLE]
+  return isSimple(s.cl) && canMarkChecklist(s.cl) && !(m && !canUnmark(m)) && s.date <= today
+}
+/** 丸: その場で済む・取り消す（できないものは中身を開いて理由を見せる） */
 async function check(x: TlRow) {
   err.value = ''
-  if (x.ref.type === 'task') { if (canToggleTask(x.ref.task)) toggleTask(x.ref.task.id); else picked.value = x.ref.task; return }
-  if (x.ref.type === 'list') {
+  if (!quick(x)) { openItem(x); return }
+  if (x.ref.type === 'task') toggleTask(x.ref.task.id)
+  else if (x.ref.type === 'list') {
     const s = x.ref.run
-    if (!isSimple(s.cl)) { clRun.value = { cl: s.cl, date: s.date, slot: s.slot }; return }
-    const m = s.marks[WHOLE]
-    if (!canMarkChecklist(s.cl) || (m && !canUnmark(m)) || s.date > today) { clRun.value = { cl: s.cl, date: s.date, slot: s.slot }; return }
-    try { await markChecklistItem(s.cl, s.date, s.slot, WHOLE, m ? null : 'done') } catch (e) { err.value = errorText(e, '保存できませんでした') }
+    try { await markChecklistItem(s.cl, s.date, s.slot, WHOLE, s.marks[WHOLE] ? null : 'done') } catch (e) { err.value = errorText(e, '保存できませんでした') }
   }
 }
 /** 行: 中身を開く */
@@ -371,7 +376,7 @@ async function favChecklist(cl: Rec) {
       <div class="jp-pane" :inert="!open || undefined">
         <Transition :name="`jp-${dayAnim}`">
     <DayTimeline
-      :key="dayKey" :date="dayKey" :active="open" :today="today" :origin="origin" :timeline="timeline" :has-extra="!!selectedWork.length" :can-add="false"
+      :key="dayKey" :date="dayKey" :active="open" :today="today" :origin="origin" :timeline="timeline" :has-extra="!!selectedWork.length" :quick="quick" :can-add="false"
       @close="closeDay" @step="stepDay" @add="openAdd()" @check="check" @open="openItem"
       @add-at="addAt" @move="moveTask" @place="placeSomeday"
     >

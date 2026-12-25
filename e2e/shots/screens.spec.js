@@ -300,6 +300,17 @@ const SCREENS = [
   ['03-items-stock', ['sub:sessions']],
   ['04-item-detail', ['sub:sessions', 'item:トマト']],
   ['05-calendar', ['sub:calendar']],
+  // その場で済みにできる行は丸、できない行（項目のあるチェック表など）は →
+  ['05-calendar-day', ['sub:calendar'], async p => {
+    const [code,token]=await p.evaluate(()=>[localStorage.getItem('_shop_code'),localStorage.getItem('_auth_token')])
+    const day=new Date(Date.now()+9*3600_000).toISOString().slice(0,10), at=new Date().toISOString()
+    await api('POST',`/store/${code}/checklists`,{token,body:{id:'shot_cl2',name:'閉店のチェック表',repeat:'daily',startDate:day,dueTimes:['22:00'],items:[{id:'i1',text:'床の掃除'},{id:'i2',text:'施錠の確認'}]}})
+    await api('POST',`/store/${code}/tasks`,{token,body:{id:'shot_cal',text:'納品の立ち会い',date:day,dueTime:'10:00',assign:'anyone',updatedAt:at}})
+    await api('POST',`/store/${code}/tasks`,{token,body:{id:'shot_calp',text:'冷蔵庫の修理',date:day,progress:'doing',assign:'anyone',updatedAt:at}})
+    await p.reload()
+    await p.locator(`.jm-c[data-date="${day}"]`).first().click()
+    await expect(p.locator('.dt-row',{hasText:'閉店のチェック表'}).locator('.dt-to')).toBeVisible()
+  }],
   ['06-staff', ['staff']],
   ['07-report', ['report']],
   ['08-settings', ['settings']],

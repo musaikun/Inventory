@@ -2,7 +2,7 @@
 /**
  * 押した日のマスが広がって、その日の中身をタイムラインで見せる（User決定 2026-10-26・モック キャンバス「日誌カレンダー」①）。
  * 上: 日付・曜日・ひとこと・済みのリング・前後の日。時刻のないものは「終日」、ほかは縦の線に時刻の順。今日は「いま」の線
- * 丸を押すと済む（押せるものだけ）、行を押すと中身（✓の画面・直す・進行中・棚卸の詳細）。右下の＋でこの日に追加
+ * 丸を押すと済む。その場で済みにできない行は、完了しそうに見えないよう丸の代わりに →（押すと中身・User 2026-12-25）。行を押すと中身（✓の画面・直す・進行中・棚卸の詳細）。右下の＋でこの日に追加
  * 棚卸は区間（キャンバス⑤）: 縦の線の横に帯（中断は斜線）、開始・中断・再開・終了の小さな行。中断が4回を超えたら1行にたたむ。
  * かぶった業務には「棚卸の最中／棚卸の中断中」の札
  * 見せるだけの部品。行の組み立ては services/dayTimeline.js、押したあとは親（JournalPage）
@@ -27,8 +27,9 @@ const props = withDefaults(defineProps<{
   hasExtra?: boolean
   canAdd?: boolean
   closed?: boolean
+  quick?: (x: TlRow) => boolean   // 丸を押したその場で済み・取り消しにできる行か（決まりは親）
   active?: boolean   // 一覧が見えているか（カレンダーと横につながっていて、隠れていても置いてある）
-}>(), { origin: null, canAdd: false, closed: false, active: true })
+}>(), { origin: null, canAdd: false, closed: false, quick: () => true, active: true })
 const emit = defineEmits<{
   close: [], step: [n: number], add: [], open: [x: TlRow], check: [x: TlRow],
   'add-at': [p: { row: string, start: string }], move: [t: unknown, p: { start: string, end: string | null, row: string }], place: [x: TlRow, p: { row: string, start: string }]
@@ -82,7 +83,9 @@ const rows = computed(() => {
 })
 const nowAfter = computed(() => (isToday.value ? rows.value.reduce((n, x, i) => (x.time <= nowHm.value ? i : n), -1) : -2))
 const DOT: Record<string, string> = { done: '✓', missed: '!', todo: '', live: '', plan: '', info: '' }
-const canCheck = (x: Row) => (x.ref?.type === 'task' || x.ref?.type === 'list') && x.state !== 'plan'
+const canCheck = (x: Row) => x.fold === undefined && (x.ref.type === 'task' || x.ref.type === 'list') && x.state !== 'plan'
+// → にする行: まだ済んでいなくて、丸ではその場で済みにできないもの（済み・途中は状態の印として丸のまま）
+const toOpen = (x: Row) => x.fold === undefined && x.state !== 'done' && x.state !== 'live' && !(canCheck(x) && props.quick(x))
 // 押せる丸・行は中身の行だけ（たたんだ行には出さない）
 function onCheck(x: Row) { if (x.ref) emit('check', x) }
 function onOpen(x: Row) { if (x.ref) emit('open', x) }
@@ -128,7 +131,8 @@ const daySwipe = {
         <!-- イベントは細い線で: [名前]──────（User 2026-11-11） -->
         <button v-if="x.event" type="button" class="dt-evt" @click="onOpen(x)"><span>{{ x.title }}</span><i aria-hidden="true"></i><small v-if="x.note">{{ x.note }}</small></button>
         <div v-else :class="['dt-ad', x.state, x.ref.type]">
-          <button type="button" class="dt-dot" :class="x.state" :disabled="!canCheck(x)" :aria-label="`${x.title}${x.state === 'done' ? ' 済み' : ''}`" @click="onCheck(x)">{{ DOT[x.state ?? ''] }}</button>
+          <span v-if="toOpen(x)" :class="['dt-to', x.state]" aria-hidden="true" @click="onOpen(x)">→</span>
+          <button v-else type="button" class="dt-dot" :class="x.state" :disabled="!canCheck(x)" :aria-label="`${x.title}${x.state === 'done' ? ' 済み' : ''}`" @click="onCheck(x)">{{ DOT[x.state ?? ''] }}</button>
           <button type="button" class="dt-ct" @click="onOpen(x)">
             <b>{{ x.title }}</b><small v-if="x.sub">{{ x.sub }}</small><small v-if="x.note" class="dt-note"><LineIcon name="note" /> {{ x.note }}</small>
           </button>
@@ -145,6 +149,7 @@ const daySwipe = {
           <span :class="['dt-band', x.band]" aria-hidden="true"></span>
           <div class="dt-rail">
             <span v-if="x.ev || x.fold || x.event" :class="['dt-evdot', x.ev, { evt: x.event }]"></span>
+            <span v-else-if="toOpen(x)" :class="['dt-to', x.state]" aria-hidden="true" @click="onOpen(x)">→</span>
             <button v-else type="button" class="dt-dot" :class="x.state" :disabled="!canCheck(x)" :aria-label="`${x.title}${x.state === 'done' ? ' 済み' : ''}`" @click="onCheck(x)">{{ DOT[x.state ?? ''] }}</button>
           </div>
           <button v-if="x.fold" type="button" class="dt-fold" :aria-expanded="x.open" @click="toggleSpan(x.fold)">{{ x.title }} {{ x.open ? '▲' : '▼' }}</button>
@@ -202,8 +207,9 @@ const daySwipe = {
 .dt-dot.done { background: #22a55a; border-color: #22a55a; }
 .dt-dot.missed { color: #dc3b3b; border-color: #dc3b3b; }
 .dt-dot.live { background: #0e7490; border-color: #b6e3ee; }
-.dt-dot.plan { border-style: dashed; }
-.dt-dot.info { border-color: #a78bfa; }
+.dt-to { position: relative; z-index: 1; flex: none; width: 24px; height: 24px; margin-top: 7px; display: grid; place-items: center; background: #f4f7f8; font-size: 17px; font-weight: 700; color: #155b6c; cursor: pointer; }
+.dt-ad .dt-to { margin-top: 0; background: none; }
+.dt-to.missed { color: #b91c1c; }
 .dt-card { flex: 1; min-width: 0; border: none; font: inherit; text-align: left; cursor: pointer; display: grid; gap: 3px; padding: 8px 10px; border-radius: 12px; margin-bottom: 8px; background: var(--surface); color: var(--text); box-shadow: 0 1px 3px rgba(16,38,46,.08); }
 .dt-card.done { opacity: .72; }
 .dt-card.missed { background: #fff1f1; box-shadow: inset 0 0 0 1.5px #f3b6b6; }

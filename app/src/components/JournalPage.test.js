@@ -162,7 +162,7 @@ describe('日誌（月のカレンダー → 日を押すとタイムライン�
     expect(dt.querySelector('.dt-all').textContent).toContain('油の交換')
     expect([...dt.querySelectorAll('.dt-row .dt-card b')].map(b => b.textContent)).toEqual(['野菜の検品', 'ゴミ出し', '退店チェック'])
     expect(dt.querySelector('.dt-ring').textContent).toBe('0/4')
-    // 丸: やることは済む、項目なしのルーティンも済む、項目のあるものは✓の画面
+    // 丸: やることは済む、項目なしのルーティンも済む、項目のあるものは → で✓の画面
     const rows = () => [...host.querySelectorAll('.dt-row')]
     await click(rows()[0].querySelector('.dt-dot'))
     expect(T.tasksOn(today).find(t => t.id === veg.id).doneAt).toBeTruthy()
@@ -170,7 +170,8 @@ describe('日誌（月のカレンダー → 日を押すとタイムライン�
     const { markChecklistInD1 } = await import('../composables/useStore.js')
     expect(markChecklistInD1).toHaveBeenLastCalledWith('c2', today, expect.objectContaining({ itemId: '_', state: 'done', slot: '21:30' }))
     expect(host.querySelector('.dt-ring').textContent).toBe('2/4')
-    await click(rows()[2].querySelector('.dt-dot'))
+    expect(rows()[2].querySelector('.dt-dot'), '項目のあるものは丸を出さない').toBeNull()
+    await click(rows()[2].querySelector('.dt-to'))
     expect(document.body.querySelector('.cr').textContent).toContain('ガスの元栓')
     await click(btn('あとで続ける', document.body.querySelector('.cr')))
     // 前後の日・月にもどる
