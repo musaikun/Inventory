@@ -139,6 +139,12 @@ describe('公開legalページ: 実装事実の記載', () => {
     expect(text).toContain('（削除済み）')
   })
 
+  it.each(privacyCopies)('%s が AI との接続で渡る情報と、業務の添付・自分のみ・全員完了・お知らせを説明している', (p) => {
+    const text = read(p)
+    for (const s of ['AIとの接続（任意）', '接続しない限り、この送信は発生しません', '渡さない情報', 'すでに渡った情報は本サービスから削除できません',
+      '管理者またはオーナーがAIサービスを接続し、情報の読み取りを許可した場合', '業務に添付したファイル', '「自分のみ」の業務', '「全員完了」の業務', '誰が読んだかの記録']) expect(text).toContain(s)
+  })
+
   it.each(privacyCopies)('%s が品目写真のR2保存と認証なし画像URLを説明している', (p) => {
     const text = read(p)
     expect(text).toContain('Cloudflare R2')

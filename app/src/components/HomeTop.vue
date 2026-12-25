@@ -25,6 +25,8 @@ import { methodOf, type TodayRow } from '../services/homeToday.js'
 import GroupTasks from './GroupTasks.vue'
 import PersonalTasks from './PersonalTasks.vue'
 import HomeBar from './HomeBar.vue'
+import AppNewsCard from './AppNewsCard.vue'
+import { useAppNews } from '../composables/useAppNews.js'
 import HomeOrder from './HomeOrder.vue'
 import { ref, nextTick, computed, watch, onMounted, onUnmounted } from 'vue'
 import AppWordmark from './AppWordmark.vue'
@@ -82,6 +84,7 @@ const dateLabel = `${now.getMonth() + 1}/${now.getDate()}（${WEEK[now.getDay()]
 const { state: weatherState } = useWeather()
 const groups=ref<InstanceType<typeof GroupTasks>|null>(null)
 const notices = ref<InstanceType<typeof HomeBar> | null>(null)
+const { news: appNews, confirm: confirmNews } = useAppNews()
 const personal = ref<InstanceType<typeof PersonalTasks> | null>(null)
 const { state: loadState, retry: reload } = useHomeLoad([personal, groups], () => { _tasksPulled.value = true })
 const solo = computed(()=>staffNames.value.length===1 && staffNames.value[0]?.owner===true)
@@ -340,8 +343,9 @@ function onShortcut(k: string) {
     <section class="ht-today" aria-label="本日の状況">
         <div ref="homeList" class="ht-list" :data-priority="sectionOrder">
         <!-- お知らせ・要確認・期限超過を横1列に（モックの .barpair）。お知らせの slot はアプリが自動で登録したやること（管理者だけ・済みにするだけ・User 2026-12-07） -->
-        <HomeBar ref="notices" :extra="status.app.length" :alerts="handoffs.length" :past="status.past.length">
+        <HomeBar ref="notices" :extra="status.app.length + appNews.length" :alerts="handoffs.length" :past="status.past.length">
           <template #news>
+            <AppNewsCard v-for="n in appNews" :key="n.id" :news="n" @confirm="confirmNews(n.id)" />
             <HomeTaskCard v-for="r in status.app" :key="r.key" v-bind="card(r)" plain @check="quickCheck(r)" @open="emit('openItem', r.ref)" />
           </template>
           <template #alerts>

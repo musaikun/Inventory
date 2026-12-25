@@ -82,9 +82,10 @@ const dayLabel = (iso: string | null): string => (iso ? `${new Date(iso).getMont
           <button type="button" class="am-copy" @click="copyUrl">{{ copied ? 'コピーしました' : 'コピー' }}</button>
         </div>
         <ol class="am-steps" start="3">
-          <li>pantops の画面が開いたら、AI に許すことを選んで「許可する」</li>
+          <li>pantops の画面が開いたら、内容を確かめて「許可する」</li>
         </ol>
-        <p class="am-note">AI ができるのは、読むことと、やること・品目を足すことだけです。削除や完了、今ある品目の編集はできません。</p>
+        <p class="am-note">AI ができるのは、読むこと、業務・品目・入庫・画像を足すこと、業務と品目の画像を直すことです。完了と削除はできません。つなぐと全部許可されます。あとから下の「許可」で減らせます。</p>
+        <p class="am-note">読んだ内容は、つないだ AI のサービスへ渡ります。<a href="./privacy.html#ai" target="_blank" rel="noopener">渡る情報を見る</a></p>
       </section>
 
       <section class="am-card">

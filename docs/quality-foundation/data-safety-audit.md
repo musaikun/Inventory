@@ -4,7 +4,7 @@ status: 現行
 covers:
   - app/public/privacy.html
   - worker/src/errorLog.ts
-reviewed: 2026-12-20
+reviewed: 2026-12-25
 ---
 
 # PLAY-003 / PRIV-001 実装整合監査
@@ -13,6 +13,12 @@ reviewed: 2026-12-20
 状態: code対応・回答draft作成済み、DS-02整合完了、実環境/公開前 gate の確認待ち
 役割: W1のprivacy/data flow根拠。Play Console回答はA1までdraftとして扱う
 最新repository照合: 2026-12-10 / `develop@82085e81`（下の「2026-12-10 現行差分」。各証拠行の過去commitは履歴として保持）
+
+## 2026-12-25 現行差分
+
+- 公開privacyへ追記（User 承認）: AI との接続（渡る情報・渡さない情報・許可・取り消し。§4・§5・§6）、業務の添付（R2・原本のまま。写真の付加情報も残る）、
+  お知らせと読んだ記録、自分のみ、全員完了。業務を消しても共有の業務の添付は R2 に残る（自分のみは消える）ことも書いた
+- AI への送信は利用者がつないだときだけ起きる。Play の Data Safety では「user-initiated」の扱いを A1 で確かめる
 
 ## 2026-12-10 現行差分
 

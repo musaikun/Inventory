@@ -1,7 +1,7 @@
 // ホーム（画面の再設計「表がホーム」・proposals.md 2026-09-30）。
 // 起動したら品目・在庫の表。上の段は 中断中の帯 → 今日の帯 → 操作ボタン（棚卸・発注・入出庫）。
 // 下部ナビは 在庫／履歴／管理。確認はブラウザの confirm ではなく下から出るシートで訊く。
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from 'vitest'
 import { createApp, nextTick } from 'vue'
 
 vi.mock('../utils/api.js', () => ({
@@ -73,6 +73,8 @@ const openSub = name => click(name === '業務' ? host.querySelector('.ht-fab.ca
 const backHome = () => click([...host.querySelectorAll('section.sub')].find(x => x.style.display !== 'none').querySelector('.sub-back'))
 async function backHomeDone() { await backHome(); await new Promise(r => setTimeout(r, 260)); for (let i = 0; i < 4; i++) await nextTick() }
 
+// 初回の読み込み（変換）だけで5秒を超えることがあるので、先頭のテストの時間に入れない
+beforeAll(async () => { await import('./SessionListPage.vue') }, 30_000)
 beforeEach(() => {
   localStorage.clear(); localStorage.setItem('_journal_view_v1', 'list'); sessionStorage.clear()
   vi.resetModules()
