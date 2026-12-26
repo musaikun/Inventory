@@ -65,19 +65,19 @@ const rateCls = (r: number | null) => (r == null ? '' : r < RED_BELOW ? 'bad' : 
 .ro-note { display: block; padding: 4px 0 8px; font-size: 12.5px; color: #526570; }
 .rtr-stats { display: flex; gap: 8px; }
 .rtr-stats div { flex: 1; background: var(--surface); border-radius: 14px; padding: 8px; text-align: center; box-shadow: 0 1px 3px rgba(0,0,0,.05); }
-.rtr-stats b { display: block; font-size: 20px; } .rtr-stats small { font-size: 10.5px; color: var(--text-muted); font-weight: 700; }
+.rtr-stats b { display: block; font-size: 20px; } .rtr-stats small { font-size: 12px; color: var(--text-muted); font-weight: 700; }
 .good { color: #166534; } .bad { color: #b91c1c; } .mid { color: #92400e; }
 .rtr-list { background: var(--surface); border-radius: 16px; padding: 4px 12px; box-shadow: 0 1px 3px rgba(0,0,0,.05); }
 .rtr-row { width: 100%; display: flex; align-items: center; gap: 8px; padding: 9px 0; border: none; border-top: 1px solid #f1f5f9; background: none; font: inherit; color: var(--text); text-align: left; cursor: pointer; }
 .rtr-row:first-child { border-top: none; }
-.rtr-nm { width: 92px; flex: none; font-size: 12.5px; font-weight: 800; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.rtr-nm small { display: block; font-size: 10px; color: var(--text-muted); font-weight: 700; overflow: hidden; text-overflow: ellipsis; }
+.rtr-nm { width: 104px; flex: none; font-size: 13.5px; font-weight: 800; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.rtr-nm small { display: block; font-size: 12px; color: var(--text-muted); font-weight: 700; overflow: hidden; text-overflow: ellipsis; }
 .rtr-sq { flex: 1; display: grid; grid-template-columns: repeat(14, 1fr); grid-auto-rows: 14px; gap: 2px; }
 .rtr-sq i, .rtr-leg i { border-radius: 3px; background: #eef2f6; }
 .rtr-sq i.s, .rtr-leg i.s { background: #94a3b8; } .rtr-sq i.y, .rtr-leg i.y { background: #22c55e; } .rtr-sq i.n, .rtr-leg i.n { background: #f87171; } .rtr-sq i.p, .rtr-leg i.p { background: #fbbf24; }
 .rtr-sq i.t { background: #fff; outline: 2px solid #076779; outline-offset: -2px; }
 .rtr-pc { width: 40px; flex: none; text-align: right; font-size: 12px; font-weight: 900; }
-.rtr-leg { display: flex; gap: 12px; font-size: 11px; color: var(--text-muted); font-weight: 700; }
+.rtr-leg { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; color: var(--text-muted); font-weight: 700; }
 .rtr-leg i { display: inline-block; width: 11px; height: 11px; margin-right: 4px; vertical-align: -1px; }
 .rtr-empty { margin: 0; padding: 14px; text-align: center; font-size: 13px; color: var(--text-muted); }
 </style>

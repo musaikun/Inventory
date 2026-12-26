@@ -27,7 +27,7 @@ it('消した日ごとに、戻せるものは元に戻す', async () => {
   expect([...host.querySelectorAll('.hh-gone')].map(r => [r.dataset.id, r.querySelector('small').textContent, !!r.querySelector('.hh-undo')])).toEqual([
     ['t1', '12/10の業務 ・ 削除 9:05', true], ['t2', '削除 8:00', true], ['t3', '12/9の業務 ・ 削除 18:00', false],
   ])
-  host.querySelector('[data-id="t1"] .hh-undo').click(); await nextTick()
+  host.querySelector('[data-id="t1"] .hh-undo').click(); await new Promise(r => setTimeout(r)); await nextTick()
   expect(H.restored).toEqual(['t1'])
   expect(host.querySelector('.toast').textContent).toBe('「発注書を出す」を元に戻しました')
 })

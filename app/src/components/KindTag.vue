@@ -4,7 +4,7 @@
  * 履歴・入出庫・済んだ業務・削除した業務で同じ色を使う。イベントは月のカレンダーの線と同じ色。
  */
 defineProps({ kind: { type: String, required: true }, label: { type: String, default: '' } })
-const LABEL: Readonly<Record<string, string>> = { stock: '棚卸', order: '発注', in: '入庫', out: '出庫', gone: '破棄', task: 'やること', routine: '定期', event: 'イベント', progress: '進行中', someday: '日付なし', group: '全員完了' }
+const LABEL: Readonly<Record<string, string>> = { stock: '棚卸', order: '発注', in: '入庫', out: '出庫', gone: '破棄', task: 'タスク', routine: '定期', event: '予定', progress: '進行中', someday: '日付なし', group: '全員完了' }
 </script>
 
 <template>
@@ -12,7 +12,7 @@ const LABEL: Readonly<Record<string, string>> = { stock: '棚卸', order: '発�
 </template>
 
 <style scoped>
-.ktag { flex: none; display: inline-block; font-size: 10.5px; font-weight: 800; line-height: 1.5; padding: 1px 7px; border-radius: 6px; white-space: nowrap; background: #eef2f4; color: #475569; }
+.ktag { flex: none; display: inline-block; font-size: 12px; font-weight: 800; line-height: 1.5; padding: 1px 7px; border-radius: 6px; white-space: nowrap; background: #eef2f4; color: #475569; }
 .ktag.stock { background: #e0f2f7; color: #0e7490; }
 .ktag.order { background: #ffedd5; color: #c2410c; }
 .ktag.in { background: #dcfce7; color: #15803d; }

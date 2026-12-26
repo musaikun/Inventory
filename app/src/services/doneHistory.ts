@@ -17,7 +17,7 @@ export interface DoneFilter { days?: number; kind?: string; category?: string; w
 
 const _date = (v: unknown): Date => new Date(typeof v === 'number' || v instanceof Date ? v : String(v))
 
-export const KIND_LABEL: Record<DoneKind, string> = { task: 'やること', progress: '進行中', someday: '日付なし', group: '全員完了' }
+export const KIND_LABEL: Record<DoneKind, string> = { task: 'タスク', progress: '進行中', someday: '日付なし', group: '全員完了' }
 export const CATEGORY_LABEL: Record<string, string> = { prep: '仕込み', clean: '清掃', order: '発注・納品' }
 export const PERIODS = [
   { days: 7, label: '1週間' }, { days: 30, label: '1か月' }, { days: 90, label: '3か月' }, { days: 365, label: '1年' },

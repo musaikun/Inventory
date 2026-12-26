@@ -8,7 +8,8 @@ import {extendedTasks,taskOptions,routineOptions,routineEnd,routinePlan} from '.
 // - ✓・「今日はなし」は誰でも（担当の人がいれば担当と管理者）。まず画面に出し、サーバーの結果（記録の1日分）で揃える
 // - 外せるのは付けた人がその日のうち（管理者はいつでも）。サーバーも同じ規則で確かめる
 // - 端末には写し（localStorage）を置いて、開いたときすぐ出す
-import { serverIso } from '../utils/clock.js'
+import { serverIso, serverNow } from '../utils/clock.js'
+import { RESTORE_DAYS } from './useTasks.js'
 import { reactive, computed } from 'vue'
 import { STORAGE_KEYS } from '../utils/storageKeys.js'
 import { localDateKey } from '../utils/localDate.js'
@@ -237,6 +238,14 @@ export function removeChecklist(id: string): Promise<Checklist> {
   const prev = _data.lists.find(x => x.id === id)
   if (!prev || !canEditChecklist(prev)) return Promise.reject(new Error('このルーティンを削除できるのは、作った人と管理者だけです'))
   return _send({ ...prev, deletedAt: _now(), updatedAt: _now() }, prev)
+}
+
+// ── 消した表（業務管理の「削除済み」・UX-05）。30日のうちは、作った人と管理者が元に戻せる。記録と添付も残っている ──
+export const deletedChecklists = computed(() => _data.lists.filter(x => typeof x.deletedAt === 'string' && serverNow() - Date.parse(x.deletedAt) <= RESTORE_DAYS * 86400_000))
+export function restoreChecklist(id: string): Promise<Checklist> {
+  const prev = _data.lists.find(x => x.id === id)
+  if (!prev?.deletedAt || !canEditChecklist(prev)) return Promise.reject(new Error('元に戻せるのは、作った人と管理者だけです'))
+  return _send({ ...prev, deletedAt: null, updatedAt: _now() }, prev)
 }
 
 // ── ✓ ──

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import TaskRework from './TaskRework.vue'
+import type { LoadState } from '../composables/useHomeLoad.js'
 /**
  * 済んだ業務の履歴（全画面・User 2026-11-18）。期間・種類・ジャンル・人・遅れ・文字で絞る。
  * 1か月までは端末にある分で出し、3か月・1年はサーバーから取り寄せる（端末の一覧には足さない）。
@@ -19,7 +20,7 @@ import {isAdmin,staffNames} from '../composables/useAuth.js'
 import { PERIODS, KIND_LABEL, CATEGORY_LABEL, doneItems, filterDone, groupByDay, summarize, kindOf, lateness, whoDid, mergeById } from '../services/doneHistory.js'
 
 // embedded: メニューの「履歴」の中に置くとき（User決定 2026-11-29）。見出しと戻るは履歴の画面が持つので出さない
-const props = withDefaults(defineProps<{ embedded?: boolean }>(), { embedded: false })
+const props = withDefaults(defineProps<{ embedded?: boolean, load?: LoadState }>(), { embedded: false, load: 'ok' })
 const emit = defineEmits<{
   close: []
   'open-progress': [task: Task]
@@ -141,7 +142,7 @@ async function undo(t: Task) {
           </select>
           <button v-if="filtered" type="button" class="dh-clear" @click="clearFilters">戻す</button>
         </div>
-        <p class="dh-sum" aria-live="polite">
+        <p v-if="load === 'ok' || sum.total" class="dh-sum" aria-live="polite">
           <b>{{ sum.total }}</b>件<template v-if="sum.late"> ・ 遅れ <b class="late">{{ sum.late }}</b>件</template>
           <span v-for="(l, k) in KIND_LABEL" v-show="sum.byKind[k]" :key="k"> ・ {{ l }} {{ sum.byKind[k] }}</span>
         </p>
@@ -182,7 +183,7 @@ async function undo(t: Task) {
             </template>
           </div>
         </section>
-        <p v-if="!groups.length && !loading" class="dh-empty">{{ filtered ? '当てはまる業務はありません' : 'この期間に済んだ業務はありません' }}</p>
+        <p v-if="!groups.length && !loading && load !== 'failed'" class="dh-empty">{{ load === 'loading' ? '読み込み中…' : filtered ? '当てはまる業務はありません' : 'この期間に済んだ業務はありません' }}</p>
       </div>
     </div>
   </Teleport>
@@ -191,21 +192,20 @@ async function undo(t: Task) {
 <style scoped>
 .dh { position: fixed; inset: 0; z-index: 116; display: flex; flex-direction: column; background: var(--bg, #f6fafb); }
 .dh.embedded { position: static; inset: auto; z-index: auto; flex: 1; min-height: 0; background: transparent; }
-.dh-eh { display: flex; justify-content: flex-end; padding: 8px 12px 0; }
+.embedded .dh-f { padding: 0 14px 6px; border: 0; background: none; }
 .dh-h { display: flex; align-items: center; gap: 8px; padding: 10px 12px; background: var(--surface); border-bottom: 1px solid var(--border); }
 .dh-h b { flex: 1; font-size: 17px; font-weight: 900; color: var(--text); }
 .dh-x { width: 40px; height: 40px; border: none; border-radius: 12px; background: #eef4f6; font: inherit; font-size: 22px; font-weight: 800; color: var(--text); cursor: pointer; }
 .dh-rt { display: inline-flex; align-items: center; gap: 4px; min-height: 36px; padding: 0 12px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); font: inherit; font-size: 12.5px; font-weight: 800; color: var(--primary, #0e7490); cursor: pointer; }
 .dh-f { display: grid; gap: 8px; padding: 10px 12px; background: var(--surface); border-bottom: 1px solid var(--border); }
-.dh-seg { display: grid; grid-template-columns: repeat(4, 1fr); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
-.dh-seg button { min-height: 38px; border: none; background: var(--surface); font: inherit; font-size: 13px; font-weight: 800; color: var(--text-muted); cursor: pointer; }
-.dh-seg button + button { border-left: 1px solid var(--border); }
-.dh-seg button.on { background: var(--primary, #0e7490); color: #fff; }
-.dh-q { min-height: 40px; padding: 0 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); font: inherit; font-size: 14px; color: var(--text); }
+.dh-seg { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.dh-seg button { min-height: 44px; border: 0; border-radius: 12px; background: var(--surface); font: inherit; font-size: 14px; font-weight: 700; color: #155b6c; cursor: pointer; }
+.dh-seg button.on { background: #076779; color: #fff; }
+.dh-q { min-height: 44px; padding: 0 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); font: inherit; font-size: 16px; color: var(--text); }
 .dh-chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
-.dh-chips select { min-height: 34px; padding: 0 8px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); font: inherit; font-size: 12.5px; font-weight: 800; color: var(--text); }
+.dh-chips select { min-height: 44px; padding: 0 10px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); font: inherit; font-size: 16px; font-weight: 700; color: var(--text); }
 .dh-chips select.on { border-color: var(--primary, #0e7490); background: #e6f5f8; color: var(--primary, #0e7490); }
-.dh-clear { min-height: 34px; padding: 0 10px; border: none; background: none; font: inherit; font-size: 12.5px; font-weight: 800; color: #b91c1c; cursor: pointer; }
+.dh-clear { min-height: 44px; padding: 0 10px; border: none; background: none; font: inherit; font-size: 14px; font-weight: 800; color: #b91c1c; cursor: pointer; }
 .dh-sum { margin: 0; font-size: 12.5px; font-weight: 700; color: var(--text-muted); }
 .dh-sum b { font-size: 16px; font-weight: 900; color: var(--text); margin-right: 1px; }
 .dh-sum b.late { color: #b91c1c; }
@@ -213,24 +213,24 @@ async function undo(t: Task) {
 .dh-note.warn { color: #b45309; }
 .dh-list { flex: 1; min-height: 0; overflow-y: auto; padding: 6px 12px 24px; }
 .dh-day h3 { display: flex; align-items: baseline; gap: 6px; margin: 12px 2px 6px; font-size: 13px; font-weight: 900; color: var(--text); }
-.dh-day h3 small { font-size: 11px; font-weight: 700; color: var(--text-muted); }
+.dh-day h3 small { font-size: 12px; font-weight: 700; color: var(--text-muted); }
 .dh-it:has(.dh-response) { flex-wrap:wrap }
 .dh-response { flex-basis:100%; padding-left:28px }
 .dh-it { width: 100%; display: flex; align-items: flex-start; gap: 10px; padding: 10px; margin-bottom: 6px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); font: inherit; text-align: left; color: var(--text); }
 .dh-main { flex: 1; min-width: 0; display: flex; align-items: flex-start; gap: 10px; padding: 0; border: none; background: none; font: inherit; text-align: left; color: inherit; }
 .dh-main.tap { cursor: pointer; }
-.dh-ck { flex: none; width: 24px; height: 24px; border-radius: 7px; display: grid; place-items: center; background: var(--grad-btn); color: var(--on-grad); font-size: 12px; font-weight: 900; }
+.dh-ck { flex: none; width: 24px; height: 24px; border-radius: 7px; display: grid; place-items: center; background: #15803d; color: #fff; font-size: 12px; font-weight: 900; }
 .dh-tx { flex: 1; min-width: 0; display: grid; gap: 2px; overflow-wrap: anywhere; }
 .dh-tx b { font-size: 14px; font-weight: 800; }
-.dh-tx small { font-size: 11.5px; font-weight: 600; color: var(--text-muted); }
+.dh-tx small { font-size: 12.5px; font-weight: 600; color: var(--text-muted); }
 .dh-memo { white-space: pre-line; }
 .dh-tags { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 3px; }
-.dh-tags em { font-style: normal; font-size: 10.5px; font-weight: 900; padding: 2px 8px; border-radius: 999px; white-space: nowrap; background: #eef2f4; color: #4c6a72; }
+.dh-tags em { font-style: normal; font-size: 12px; font-weight: 900; padding: 2px 8px; border-radius: 999px; white-space: nowrap; background: #eef2f4; color: #4c6a72; }
 .dh-tags em.k.progress { background: #fef9c3; color: #a16207; }
 .dh-tags em.k.someday { background: #eef2ff; color: #4338ca; }
 .dh-tags em.ok { background: #dcfce7; color: #047857; }
 .dh-tags em.late { background: #fee2e2; color: #b91c1c; }
-.dh-undo { flex: none; align-self: center; min-height: 32px; padding: 0 10px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); font: inherit; font-size: 12px; font-weight: 800; color: var(--text-muted); cursor: pointer; }
+.dh-undo { flex: none; align-self: center; min-height: 44px; padding: 0 12px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); font: inherit; font-size: 12px; font-weight: 800; color: var(--text-muted); cursor: pointer; }
 .dh-go { flex: none; align-self: center; font-size: 18px; font-weight: 800; color: var(--text-muted); }
 .dh-empty { margin: 32px 0; text-align: center; font-size: 13.5px; font-weight: 700; color: var(--text-muted); }
 </style>

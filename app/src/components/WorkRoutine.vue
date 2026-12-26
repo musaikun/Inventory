@@ -28,9 +28,9 @@ async function pause() {
   <div class="wr">
     <p class="wr-lead">{{ routineLine(cl, today) }}{{ cl.paused ? ' ・ 停止中' : '' }}</p>
     <button v-if="canReviseChecklist(cl) && !ended" type="button" class="wr-row" @click="emit('edit')"><span>タスク編集<small>名称・時刻・担当・項目・繰り返し・削除</small></span></button>
-    <button v-if="editable && !ended" type="button" class="wr-row" :disabled="busy" @click="pause"><span>{{ cl.paused ? '再開する' : '一時停止' }}<small>{{ cl.paused ? '元の繰り返しに戻します' : '再開するまで予定に出しません。記録は残ります' }}</small></span></button>
+    <button v-if="editable && !ended" type="button" class="wr-row act" :disabled="busy" @click="pause"><span>{{ cl.paused ? '再開する' : '一時停止' }}<small>{{ cl.paused ? '元の繰り返しに戻します' : '再開するまで予定に出しません。記録は残ります' }}</small></span></button>
     <p v-if="err" class="wr-err" role="alert">{{ err }}</p>
-    <div v-if="extendedTasks && repeatKind(cl) !== 'none' && Array.isArray(cl.breaks)" class="wr-box"><RoutineBreaks :cl="cl" :editable="editable" /></div>
+    <div v-if="extendedTasks && repeatKind(cl) !== 'none' && Array.isArray(cl.breaks) && (editable || cl.breaks.length)" class="wr-box"><RoutineBreaks :cl="cl" :editable="editable" /></div>
     <div v-if="routineEnd && editable && repeatKind(cl) !== 'none'" class="wr-box"><RoutineEnd :cl="cl" /></div>
     <button type="button" class="wr-row" @click="emit('records')"><span>実施の表<small>月のカレンダーと、やった率</small></span></button>
     <button type="button" class="wr-row" @click="emit('days')"><span>日ごとの記録<small>実施者・時刻・やらなかった理由（60日）</small></span></button>
@@ -46,6 +46,8 @@ async function pause() {
 .wr-row, .wr-box { border-radius: 14px; background: var(--surface, #fff); color: inherit; }
 .wr-row { min-height: 56px; padding: 9px 12px; border: 0; display: flex; align-items: center; justify-content: space-between; font: inherit; font-size: 15px; font-weight: 700; text-align: left; cursor: pointer; }
 .wr-row::after { content: '›'; font-size: 18px; color: #7d949c; }
+/* 押したその場で変わるもの（画面を開かない）には › を付けない */
+.wr-row.act::after { content: none; }
 .wr-row small { display: block; margin-top: 2px; font-size: 13px; font-weight: 500; color: #526570; }
 .wr-row:disabled { opacity: .5; }
 .wr-box { padding: 6px 12px; }

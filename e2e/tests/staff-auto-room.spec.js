@@ -35,7 +35,7 @@ test('ひとりで始めた棚卸にスタッフが入ると同期し、オー�
   // オーナーが完了 → スタッフの棚卸も閉じてホームへ（完了を送り直さない・入力できない）
   await completeStocktake(owner)
   await expect(staff.getByText('棚卸が完了しました ✓')).toBeVisible()
-  await expect(staff.locator('.ht-grid')).toBeVisible()
+  await expect(staff.locator('.ht-grid').first()).toBeVisible()
   await expect(qtyCell(staff, 'トマト')).toHaveCount(0)
 
   await staffCtx.close()

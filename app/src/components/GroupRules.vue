@@ -12,11 +12,11 @@ import TaskFiles from './TaskFiles.vue'
 
 const props = defineProps<{ state: number, q: string }>()   // state: 0 稼働中・1 停止中（無い）・2 終了済み
 const openId = ref(''), ids = ref<string[]>([])
-const { items, rules, closed, busy, error, save } = useGroupTasks(() => { openId.value = '' })
+const { items, rules, closed, tried, failed, load, busy, error, save } = useGroupTasks(() => { openId.value = '' })
 const today = localDateKey()
 const shown = computed(() => rules.value.filter(r => props.state === (r.end ? 2 : 0) && r.text.includes(props.q.trim())))
 const running = computed(() => rules.value.filter(r => !r.end).length), finished = computed(() => rules.value.length - running.value)
-defineExpose({ running, finished, shown })
+defineExpose({ running, finished, shown, tried, failed, load })
 
 const target = computed(() => rules.value.find(r => r.id === openId.value))
 const past = computed(() => (target.value ? pastDays(target.value, closed.value, items.value, today) : []))

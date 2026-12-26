@@ -17,5 +17,5 @@ export function routineLine(cl: unknown, today: string): string {
   const md = (k: string) => `${Number(k.slice(5, 7))}/${Number(k.slice(8, 10))}`
   const from = repeatKind(cl) !== 'none' && typeof cl.startDate === 'string' && cl.startDate > today ? `${md(cl.startDate)}から` : ''
   const until = now ? `お休み中 ${Number(now[1].slice(5, 7))}/${Number(now[1].slice(8, 10))}まで` : ''
-  return [from, whenLabel(cl), slotsOf(cl).length > 1 ? `1日${slotsOf(cl).length}回` : '', cl.assign === 'person' ? String(cl.assigneeName ?? '') : '全員', n ? `${n}項目` : '', until, typeof cl.endDate === 'string' && cl.endDate ? `${Number(cl.endDate.slice(5, 7))}/${Number(cl.endDate.slice(8, 10))}まで` : ''].filter(Boolean).join(' ・ ')
+  return [from, whenLabel(cl), slotsOf(cl).length > 1 ? `1日${slotsOf(cl).length}回` : '', cl.assign === 'person' ? String(cl.assigneeName ?? '') : '誰でも', n ? `${n}項目` : '', until, typeof cl.endDate === 'string' && cl.endDate ? `${Number(cl.endDate.slice(5, 7))}/${Number(cl.endDate.slice(8, 10))}まで` : ''].filter(Boolean).join(' ・ ')
 }

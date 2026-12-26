@@ -42,7 +42,7 @@ const dateLabel = computed(() => {
   const d = new Date(props.date + 'T00:00:00')
   return `${d.getMonth() + 1}/${d.getDate()}（${WEEK[d.getDay()]}）${props.date === localDateKey() ? ' 今日' : ''}`
 })
-const who = computed(() => (props.cl.assign === 'person' ? `担当 ${props.cl.assigneeName || ''}` : '全員'))
+const who = computed(() => (props.cl.assign === 'person' ? `担当 ${props.cl.assigneeName || ''}` : '誰でも'))
 const hm = (iso: unknown) => { const d = new Date(typeof iso === 'string' || typeof iso === 'number' ? iso : NaN); return `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}` }
 
 const err = ref('')

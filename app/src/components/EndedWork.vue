@@ -4,10 +4,11 @@ import { computed } from 'vue'
 import { aliveTasks } from '../composables/useTasks.js'
 import { checklistRuns, checklists, type Checklist } from '../composables/useChecklists.js'
 import { dayRun } from '../services/checklistSchedule.js'
+import type { LoadState } from '../composables/useHomeLoad.js'
 import { isRecord } from '../composables/configShape.js'
 import { localDateKey } from '../utils/localDate.js'
 
-const props = defineProps<{ kind: 'closed' | 'skip' }>()
+const props = defineProps<{ kind: 'closed' | 'skip', load?: LoadState }>()
 const emit = defineEmits<{ task: [id: string], run: [run: { cl: Checklist, date: string, slot: string }] }>()
 const md = (k: string) => `${Number(k.slice(5, 7))}/${Number(k.slice(8, 10))}`
 const since = (() => { const d = new Date(); d.setDate(d.getDate() - 60); return localDateKey(d) })()
@@ -28,7 +29,7 @@ const rows = computed((): Row[] => {
 <template>
   <div class="ew">
     <button v-for="r in rows" :key="r.key" type="button" @click="r.open()"><b>{{ r.name }}</b><small>{{ r.sub }}</small></button>
-    <p v-if="!rows.length">{{ kind === 'closed' ? '対応不要で終えた業務はありません' : 'スキップした回はありません' }}</p>
+    <p v-if="!rows.length && load !== 'failed'">{{ load === 'loading' ? '読み込み中…' : kind === 'closed' ? '対応不要で終えた業務はありません' : 'スキップした回はありません' }}</p>
   </div>
 </template>
 

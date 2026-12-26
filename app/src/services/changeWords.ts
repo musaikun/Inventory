@@ -6,15 +6,15 @@ export interface ChangeRow { target?: unknown; id?: unknown; action?: unknown; c
 
 const FIELD: Record<string, string> = {
   text: '文面', date: '日付', dueTime: '時刻', endTime: '終わり', timeMode: '時刻の意味', notifyDone: '完了通知', category: '種類', visibility: '見える人', progress: '進み',
-  waitNote: '待ち', deadline: '期限', note: 'メモ', assign: '担当', assigneeName: '担当の人', steps: '手順', mark: '印', doneAt: '済み',
+  waitNote: '待ち', deadline: '期限', note: 'メモ', assign: '担当', assigneeName: '担当の人', steps: '手順', mark: 'チェック', doneAt: '済み',
   name: '名前', units: '単位', prices: '単価', categories: '分類', codes: '商品コード', lotSizes: '発注の単位', packs: '包装',
   reorderPoints: '発注点', replenishTargets: '補充の目安', tagsA: '並べ方1', tagsB: '並べ方2', tagsR: '導線', images: '写真', hidden: '非表示',
-  items: '項目', repeat: '繰り返し', repeatDays: '曜日・日', startDate: '始める日', dueTimes: '時刻', paused: 'お休み', carryFrom: '持ち越し', endDate: '終了日', allowSkip: 'スキップの許可', onClosed: '休業日にも出す', closed: '休業日',
+  items: '項目', repeat: '繰り返し', repeatDays: '曜日・日', startDate: '始める日', dueTimes: '時刻', paused: '一時停止', carryFrom: '持ち越し', endDate: '終了日', allowSkip: 'スキップの許可', onClosed: '休業日にも出す', closed: '休業日',
   status: '状態', role: '役割', groups: 'できること', created: '足した品目', removed: '消した品目',
   type: '種別', count: '品目数', lines: '明細', reason: '理由', scopes: '許可',
 }
 const ACTION: Record<string, string> = {
-  create: '作った', edit: '直した', done: '済みにした', undo: '済みを取り消した', delete: '消した', restore: '戻した', mark: '印',
+  create: '作った', edit: '直した', done: '済みにした', undo: '済みを取り消した', delete: '消した', restore: '戻した', mark: 'チェックした',
   bulk: 'まとめて変えた', complete: '完了した', replace: '取込で上書きした', cancel: '取り消した', reopen: '再開した', purge: '消した', approve: '承認した', reject: '断った', stop: '止めた', resume: '再開した', role: '役割を変えた', grants: 'できることを変えた', scopes: '許可を変えた',
 }
 const TARGET: Record<string, string> = { task: '業務', config: '品目・設定', checklist: 'チェック表', staff: 'スタッフ', session: '棚卸・発注', movement: '入出庫', order: '発注', import: '取込', ai_key: 'AI とつなぐ' }

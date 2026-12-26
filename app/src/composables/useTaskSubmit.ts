@@ -171,7 +171,7 @@ export function useTaskSubmit(o: Options) {
   }
   async function removeEdit(): Promise<void> {
     const cl = o.editOf
-    if (!cl || !await askConfirm({ title: `「${cl.name}」を削除しますか？`, body: '今までの記録も見られなくなります。使わない時期だけなら「一時停止」にしてください。', ok: '削除', danger: true })) return
+    if (!cl || !await askConfirm({ title: `「${cl.name}」を削除しますか？`, body: '記録も見えなくなります。30日のうちは、業務管理の「削除済み」から元に戻せます。使わない時期だけなら「一時停止」にしてください。', ok: '削除', danger: true })) return
     busy.value = true; err.value = ''
     try { await removeChecklist(cl.id); o.close() } catch (e) { err.value = msgOf(e, '削除できませんでした') } finally { busy.value = false }
   }

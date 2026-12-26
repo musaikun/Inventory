@@ -14,6 +14,7 @@ import type { Task } from '../composables/useTasks.js'
 import type { PersonalItem } from '../composables/usePersonalTasks.js'
 import { routineState, routineLine } from '../services/routineList.js'
 import { localDateKey } from '../utils/localDate.js'
+import { useHomeLoad } from '../composables/useHomeLoad.js'
 import ModeTabs from './ModeTabs.vue'
 import WorkRoutine from './WorkRoutine.vue'
 import PersonalTasks from './PersonalTasks.vue'
@@ -50,6 +51,8 @@ const group = ref<InstanceType<typeof GroupRules> | null>(null)
 const personal = ref<InstanceType<typeof PersonalTasks> | null>(null)
 const mine = computed((): PersonalItem[] => (personal.value?.ready ? personal.value.items.filter(t => t.repeat !== 'once') : []))
 const mineShown = computed(() => (state.value ? [] : mine.value.filter(t => hit(t.text))))
+// 読み込み中・取得できない・0件を分ける（ホームと同じ・UX-05 の信頼）
+const { state: load, retry } = useHomeLoad([personal, group], () => {})
 // 開いている1件。直したあとの中身を出すため id で持つ。消えたら一覧へ戻る
 const openId = ref('')
 const target = computed(() => checklists.value.find(c => c.id === openId.value))
@@ -72,9 +75,10 @@ const kind = ref('done')
     <WorkRoutine v-if="target" :cl="target" @edit="emit('edit', target)" @records="emit('records', target)" @days="emit('days', target)" />
     <template v-else>
       <ModeTabs :model-value="tab" :tabs="tabs" label="業務管理の種類" @update:model-value="pick" />
+      <p v-if="load === 'failed'" class="wh-miss" role="alert"><span>最新の業務を取得できませんでした</span><button type="button" @click="retry">再読み込み</button></p>
       <div v-if="tab === 'list'" class="wh-body">
         <div class="wh-seg" role="group" aria-label="状態">
-          <button v-for="(s, i) in STATES" :key="s" type="button" :aria-pressed="state === i" @click="state = i">{{ s }} {{ count(i) }}</button>
+          <button v-for="(s, i) in STATES" :key="s" type="button" :aria-pressed="state === i" @click="state = i">{{ s }}{{ load === 'ok' || count(i) ? ` ${count(i)}` : '' }}</button>
         </div>
         <input v-model="q" type="search" class="wh-q" placeholder="業務名で検索" aria-label="業務名で検索" />
         <StoreClosed v-if="state === 0 && !q.trim()" />
@@ -87,19 +91,19 @@ const kind = ref('done')
           <span class="wh-go" aria-hidden="true">›</span>
         </div>
         <GroupRules ref="group" :state="state" :q="q" />
-        <p v-if="!shown.length && !mineShown.length && !group?.shown.length" class="wh-none">{{ q.trim() ? '該当する業務はありません' : `${STATES[state]}の業務はありません` }}</p>
+        <p v-if="!shown.length && !mineShown.length && !group?.shown.length && load !== 'failed'" class="wh-none">{{ load === 'loading' ? '読み込み中…' : q.trim() ? '該当する業務はありません' : `${STATES[state]}の業務はありません` }}</p>
         <button v-if="personal?.ready" type="button" class="wh-link" @click="personal?.manage()">自分のみのタスクの一覧 ›</button>
       </div>
       <template v-else-if="tab === 'history'">
         <label class="wh-kind"><span>種類</span><select v-model="kind" aria-label="履歴の種類"><option v-for="x in KINDS" :key="x.k" :value="x.k">{{ x.label }}</option></select></label>
-        <DoneHistory v-if="kind === 'done'" embedded @open-progress="t => emit('open-progress', t)" />
+        <DoneHistory v-if="kind === 'done'" embedded :load="load" @open-progress="t => emit('open-progress', t)" />
         <div v-else class="wh-body">
           <RoutineOverview v-if="kind === 'table'" @open="cl => emit('records', cl)" />
-          <EndedWork v-else-if="kind === 'closed' || kind === 'skip'" :kind="kind" @task="id => emit('open-task', id)" @run="r => emit('open-run', r)" />
+          <EndedWork v-else-if="kind === 'closed' || kind === 'skip'" :kind="kind" :load="load" @task="id => emit('open-task', id)" @run="r => emit('open-run', r)" />
           <ChangeLog v-else :key="kind" :target="kind" :folded="false" show-name />
         </div>
       </template>
-      <div v-else class="wh-body"><DeletedWork /></div>
+      <div v-else class="wh-body"><DeletedWork :load="load" /></div>
     </template>
     <PersonalTasks ref="personal" @copy="d => emit('copy-personal', d)" />
   </div>
@@ -123,6 +127,8 @@ const kind = ref('done')
 .wh-main b { font-size: 16px; font-weight: 700; overflow-wrap: anywhere; }
 .wh-main small { font-size: 13px; color: #526570; }
 .wh-go { font-size: 18px; color: #7d949c; }
+.wh-miss { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0 16px; font-size: 14px; color: #a43a35; }
+.wh-miss button { flex: none; min-height: 44px; padding: 0 4px; border: 0; background: none; font: inherit; font-weight: 700; color: #155b6c; cursor: pointer; }
 .wh-none { margin: 20px 0; text-align: center; font-size: 14px; color: #526570; }
 .wh-link { min-height: 44px; border: 0; background: none; font: inherit; font-size: 14px; font-weight: 700; color: #155b6c; cursor: pointer; }
 </style>

@@ -119,7 +119,7 @@ watch(() => [props.target, props.ids.join(',')], () => { rows.value = []; if (op
 
 <style scoped>
 .cl { margin-top: 12px; }
-.cl-h { background: none; border: 0; padding: 6px 0; font: inherit; font-size: 13px; color: var(--text-muted); cursor: pointer; }
+.cl-h { min-height: 44px; background: none; border: 0; padding: 0; font: inherit; font-size: 14px; color: var(--text-muted); cursor: pointer; }
 .cl-note { font-size: 13px; color: var(--text-muted); margin: 6px 0; }
 .cl-list { list-style: none; margin: 0; padding: 0; }
 .cl-row { padding: 8px 0; border-bottom: 1px solid var(--border); font-size: 13px; }
@@ -127,7 +127,7 @@ watch(() => [props.target, props.ids.join(',')], () => { rows.value = []; if (op
 .cl-when { color: var(--text-muted); font-variant-numeric: tabular-nums; }
 .cl-name { margin-top: 2px; }
 .cl-line { color: var(--text-muted); margin-top: 2px; word-break: break-all; }
-.cl-undo { margin-top: 4px; background: none; border: 1px solid var(--border); border-radius: 8px; padding: 3px 10px; font: inherit; font-size: 12px; color: var(--primary, #0e7490); cursor: pointer; }
+.cl-undo { min-height: 44px; margin-top: 4px; background: none; border: 1px solid var(--border); border-radius: 8px; padding: 3px 12px; font: inherit; font-size: 13px; color: var(--primary, #0e7490); cursor: pointer; }
 .cl-done { margin: 4px 0 0; font-size: 12px; color: #166534; }
-.cl-more { margin-top: 8px; background: none; color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 6px 12px; font: inherit; font-size: 13px; }
+.cl-more { min-height: 44px; margin-top: 8px; background: none; color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 6px 12px; font: inherit; font-size: 13px; }
 </style>

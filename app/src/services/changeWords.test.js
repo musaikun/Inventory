@@ -40,7 +40,7 @@ describe('記録帳の出来事（REC-001 段2）', () => {
     expect(changeLines(done)).toEqual(['種別 なし → 棚卸', '日付 なし → 2026-12-01', '品目数 なし → 120'])
     const mark = { target: 'checklist', action: 'mark', changes: { mark: ['done', 'skip'], reason: [null, '故障'], _name: '冷蔵庫', _item: '5℃以下' } }
     expect(changeName(mark)).toBe('冷蔵庫・5℃以下')
-    expect(changeLines(mark)).toEqual(['印 済み → 飛ばした', '理由 なし → 故障'])
+    expect(changeLines(mark)).toEqual(['チェック 済み → 飛ばした', '理由 なし → 故障'])
     expect(targetWord('movement')).toBe('入出庫')
     expect(actionWord('purge')).toBe('消した')
     expect(changeName({ target: 'order', action: 'purge', changes: { date: ['2026-12-02', null], lines: [8, null] } })).toBe('発注 2026-12-02')

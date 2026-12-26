@@ -201,7 +201,15 @@ const SCREENS = [
   ['02-work-routine', ['work:list'], async p => { await p.getByRole('dialog', { name: '業務管理' }).getByRole('button', { name: /冷蔵庫の温度/ }).first().click() }],
   ['02-work-history', ['work:history']],
   ['02-work-table', ['work:history'], async p => { await p.getByLabel('履歴の種類').selectOption('table') }],
-  ['02-work-deleted', ['work:deleted']],
+  // 消したルーティンも30日は元に戻せる
+  ['02-work-deleted', ['work:deleted'], async p => {
+    const [code,token]=await p.evaluate(()=>[localStorage.getItem('_shop_code'),localStorage.getItem('_auth_token')])
+    const url=`/store/${code}/checklists`, day=new Date(Date.now()+9*3600_000).toISOString().slice(0,10)
+    const cl=(await api('POST',url,{token,body:{id:'shot_gone',name:'古いルーティン',repeat:'daily',startDate:day,items:[]}})).body.checklist
+    await api('POST',url,{token,body:{...cl,deletedAt:new Date().toISOString(),baseUpdatedAt:cl.updatedAt}})
+    await p.reload()
+    await expect(p.locator('.hh-gone',{hasText:'古いルーティン'}).getByRole('button',{name:'元に戻す'})).toBeVisible()
+  }],
   ['02-work-routine-end', ['work:list'], async p => {
     await p.getByRole('dialog', { name: '業務管理' }).getByRole('button', { name: /冷蔵庫の温度/ }).first().click()
     await p.locator('.re summary').click()
