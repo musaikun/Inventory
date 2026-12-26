@@ -5,20 +5,16 @@
  * 前の回までの実施の表は、メニューの「業務管理 → 履歴」へ移した（HOME-003・User 2026-12-24）
  */
 import { computed, reactive, ref } from 'vue'
-import { checklistsForDay, markChecklistItem, canMarkChecklist, canUnmark } from '../composables/useChecklists.js'
-import { isSimple, repeatKind, type ChecklistItem, type SlotRun } from '../services/checklistSchedule.js'
+import { markChecklistItem, canMarkChecklist, canUnmark } from '../composables/useChecklists.js'
+import type { ChecklistItem, SlotRun } from '../services/checklistSchedule.js'
+import type { RoutineRow } from '../composables/homeRoutines.js'
 import { isRecord } from '../composables/configShape.js'
 import { errorText } from '../utils/errorText.js'
 
-const props = defineProps<{ today: string, now: string }>()
+const props = defineProps<{ rows: readonly RoutineRow[], hero?: boolean }>()
 const emit = defineEmits<{ tick: [], open: [r: { type: 'list', clId: string, slot: string, date: string }] }>()
-const days = computed(() => checklistsForDay(props.today).filter(d => repeatKind(d.cl) !== 'none'))
-const rows = computed(() => days.value.flatMap(d => d.slots.map((s, i) => ({
-  s, key: `${d.cl.id}|${s.slot}`, simple: isSimple(d.cl) && s.items.length === 1,
-  name: `${d.cl.name ?? ''}${d.slots.length > 1 ? `（${i + 1}回目）` : ''}`, late: !!s.slot && !s.complete && s.slot < props.now,
-}))))
-const total = computed(() => rows.value.reduce((n, r) => n + (r.s.skipped ? 0 : r.s.total), 0))
-const filled = computed(() => rows.value.reduce((n, r) => n + (r.s.skipped ? 0 : r.s.filled), 0))
+const total = computed(() => props.rows.reduce((n, r) => n + (r.s.skipped ? 0 : r.s.total), 0))
+const filled = computed(() => props.rows.reduce((n, r) => n + (r.s.skipped ? 0 : r.s.filled), 0))
 const opened = reactive(new Set<string>())
 const toggle = (k: string) => { if (!opened.delete(k)) opened.add(k) }
 
@@ -41,7 +37,7 @@ const detail = (s: SlotRun) => emit('open', { type: 'list', clId: s.cl.id, slot:
 </script>
 
 <template>
-  <section v-if="rows.length" class="ht-box rt" aria-label="ルーティン">
+  <section v-if="rows.length" :class="['ht-box rt', { hero }]" aria-label="ルーティン">
     <header class="ht-bxh"><b>ルーティン</b><span>{{ filled }} / {{ total }} 完了</span></header>
     <p v-if="err" class="err" role="alert">{{ err }}</p>
     <template v-for="r in rows" :key="r.key">
@@ -53,7 +49,7 @@ const detail = (s: SlotRun) => emit('open', { type: 'list', clId: s.cl.id, slot:
         <span :class="['ht-rt', { late: r.late }]">{{ r.late ? '遅れ' : r.s.slot.replace(/^0/, '') }}</span>
       </div>
       <template v-else>
-        <button type="button" class="ht-card fold" :aria-expanded="opened.has(r.key)" @click="toggle(r.key)">
+        <button type="button" class="ht-card fold flat" :aria-expanded="opened.has(r.key)" @click="toggle(r.key)">
           <span class="ht-nm"><span class="ht-t1"><b>{{ r.name }}</b></span></span>
           <span :class="['ht-rt', { late: r.late }]">{{ r.late ? '遅れ' : r.s.slot.replace(/^0/, '') }}</span>
           <span class="n">{{ r.s.skipped ? 'スキップ' : `${r.s.filled} / ${r.s.total}` }}</span><span class="ht-go" aria-hidden="true">{{ opened.has(r.key) ? '⌃' : '⌄' }}</span>

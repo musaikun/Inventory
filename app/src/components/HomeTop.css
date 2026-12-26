@@ -33,19 +33,17 @@
 }
 .ht-today { position: relative; z-index: 1; flex: 1; min-height: 0; display: flex; flex-direction: column; color: var(--text); }
 .ht-list { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior-y: contain; -webkit-overflow-scrolling: touch;
-  display: grid; gap: 12px; align-content: start; padding: 6px 14px calc(104px + env(safe-area-inset-bottom, 0px)); }
-.ht-nw { flex: none; font-style: normal; font-size: 12px; font-weight: 900; color: #fff; background: #e11d48; border-radius: 6px; padding: 0 5px; line-height: 17px; }
-/* 欄（イベント／今日のやること／進行中／過ぎたタスク）。中に1件ずつカードを並べる（User 2026-12-06） */
-/* 欄は枠で囲まず、見出し（色の印・件数）とカードだけ。カードの左に欄の色の細い線（User 2026-12-06「窮屈」） */
-/* 色はカードに付けず、欄（くくり）に薄く敷くだけ（User 2026-12-06「なるべくカラフルにしない」） */
-.ht-box { --c: #0e7490; display: grid; gap: 6px; padding: 8px; border-radius: 18px; background: color-mix(in srgb, var(--c) 6%, transparent); }
-/* 欄に色を敷いた分、欄の中の小さい文字は濃くする */
+  display: grid; gap: 22px; align-content: start; padding: 6px 14px calc(104px + env(safe-area-inset-bottom, 0px)); }
+.ht-nw { flex: none; font-style: normal; font-size: 12px; font-weight: 900; color: #07536a; background: #d5e9ee; border-radius: 6px; padding: 0 5px; line-height: 17px; }
+/* 欄は色や枠で囲まない。大きい見出しと行の間の細い線だけで分け、いちばん見る欄（.hero）だけ白く浮かせる。
+   色は遅れ・期限超過の赤だけ（User 2026-12-26「色別で囲うのがチープ」。以前は欄ごとに色を敷いていた） */
 .ht-list { --text-muted: #3f5a62; }
-/* 欄の色相はモックの --panel に合わせる（予定＝青緑・タスク＝青・進行中＝紫・ルーティン＝緑） */
-.ht-box.ev { --c: #0d9488; }
-.ht-box.td { --c: #2f6fd0; }
-.ht-box.pg { --c: #7257d6; }
-.ht-box.rt { --c: #4d9a2f; }
+.ht-box { --ln: #d3dfe3; display: grid; gap: 2px; min-width: 0; padding: 0 8px; }
+.ht-box.hero { --ln: #e1eaed; background: #fff; border-radius: 20px; padding: 8px 12px 10px; margin: 0 -4px; box-shadow: 0 8px 28px rgba(6, 60, 76, .11); }
+.ht-only { display: flex; align-items: center; gap: 8px; margin-top: -10px; padding-left: 14px; border-radius: 12px; background: #12303a; color: #fff; font-size: 14px; }
+.ht-only span { flex: 1; min-width: 0; }
+.ht-only small { flex: none; font-size: 13px; color: #c9dde3; font-variant-numeric: tabular-nums; }
+.ht-only button { flex: none; width: 44px; height: 44px; border: 0; background: none; color: inherit; font: inherit; font-weight: 700; cursor: pointer; }
 .ht-card { position: relative; display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 12px 0 14px; border-radius: 12px; background: #fff;   /* 縦は詰めて多く見せる（User 2026-12-07） */
   border: none; box-shadow: 0 2px 10px rgba(6, 34, 43, .08); box-sizing: border-box; width: 100%; overflow: hidden; }
 button.ht-card { font: inherit; color: inherit; text-align: left; cursor: pointer; }
@@ -68,10 +66,13 @@ button.ht-card:active, .ht-card .ht-nm:active { background: #f4fafb; }
   100% { opacity: 0; transform: translateX(24px) scale(.96); background: #f0fbf4; }
 }
 @media (prefers-reduced-motion: reduce) { .ht-card.done, .ht-card.done .ht-ck { animation: none; } }
-.ht-bxh { display: flex; align-items: center; gap: 6px; padding: 0 4px; }
-.ht-bxh::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--c); }
-.ht-bxh b { font-size: 13px; font-weight: 900; letter-spacing: .06em; color: var(--text); }
-.ht-bxh span { font-size: 12px; font-weight: 800; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.ht-bxh { display: flex; align-items: center; gap: 6px; padding: 10px 5px 8px; align-self: start; }
+.ht-bxh b { font-size: 20px; line-height: 1.3; font-weight: 800; color: var(--text); }
+.ht-bxh span { margin-left: auto; font-size: 14px; font-weight: 700; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+/* 白い欄の見出しだけ上に残す。ほかは後ろの背景が途切れて見えるので留めない */
+.hero .ht-bxh { position: sticky; top: 0; z-index: 1; background: #fff; }
+.hero .ht-bxh b { font-size: 24px; }
+.hero .ht-bxh span { color: #0e7490; font-weight: 750; }
 
 .ht-evt { flex: none; width: 44px; display: grid; justify-items: center; font-size: 13px; font-weight: 900; color: var(--text); font-variant-numeric: tabular-nums; line-height: 1.15; }
 .ht-evt small { font-size: 12px; font-weight: 800; opacity: .8; }
@@ -79,18 +80,18 @@ button.ht-card:active, .ht-card .ht-nm:active { background: #f4fafb; }
 .ht-t1 b { min-width: 0; }
 .ht-kd { flex: none; font-style: normal; font-size: 12px; font-weight: 800; border-radius: 6px; padding: 0 6px; line-height: 17px; background: #eef2f3; color: #5b6f78; }
 .ht-t2 { font-size: 12px; font-weight: 700; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.ht-ck { flex: none; width: 26px; height: 26px; border-radius: 50%; border: 2px solid #bcd3d9; background: #fff; color: transparent; display: grid; place-items: center; padding: 0; cursor: pointer; transition: background .15s, border-color .15s; }
+.ht-ck { flex: none; width: 26px; height: 26px; border-radius: 50%; border: 1.75px solid #8fa9b1; background: #fff; color: transparent; display: grid; place-items: center; padding: 0; cursor: pointer; transition: background .15s, border-color .15s; }
 .ht-ck:active { background: var(--ok, #22a55a); border-color: var(--ok, #22a55a); color: #fff; }
 .ht-to { flex: none; width: 26px; text-align: center; font-size: 18px; font-weight: 700; color: #155b6c; cursor: pointer; }   /* ○で済みにできない行。押すと開く */
 .ht-card.ask { flex-wrap: wrap; }
 .ht-nm { flex: 1; min-width: 0; display: grid; gap: 1px; border: none; background: none; padding: 6px 0; font: inherit; color: inherit; text-align: left; cursor: pointer; }
 .ht-nm b { font-size: 14px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.ht-bar { position: relative; height: 4px; border-radius: 2px; background: #e3eaec; }
-.ht-bar i { display: block; height: 100%; background: #5f7882; border-radius: 2px; }
+.ht-bar { position: relative; height: 4px; border-radius: 2px; background: #dde7ea; }
+.ht-bar i { display: block; height: 100%; background: #0e7490; border-radius: 2px; }
 /* 予定ではここまで（始まり〜締め切りの今日の位置） */
 .ht-bar s { position: absolute; top: -3px; width: 2px; height: 10px; margin-left: -1px; border-radius: 1px; background: #12303a; }
 .ht-rt { flex: none; font-size: 12px; font-weight: 800; color: var(--text-muted); font-variant-numeric: tabular-nums; }
-.ht-rt.late { color: #b01c1c; } .ht-rt.today { color: #8a3d00; } .ht-rt.tmr { color: var(--text-muted); } .ht-rt.prog { color: var(--text-muted); font-size: 12px; }
+.ht-rt.late { color: #a11d1d; } .ht-rt.today { color: var(--text); } .ht-rt.tmr { color: var(--text-muted); } .ht-rt.prog { color: var(--text-muted); font-size: 12px; }
 .ht-now { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 900; color: #0b5a70; font-variant-numeric: tabular-nums; padding: 2px 0; }
 .ht-now::before, .ht-now::after { content: ""; height: 1.5px; background: var(--primary); opacity: .45; }
 .ht-now::before { width: 8px; } .ht-now::after { flex: 1; }
@@ -98,7 +99,7 @@ button.ht-card:active, .ht-card .ht-nm:active { background: #f4fafb; }
   padding: 10px 10px 10px 16px; border-radius: 14px; background: #12303a; color: #fff; font-size: 13.5px; font-weight: 700; box-shadow: 0 8px 24px rgba(0,0,0,.25); }
 .ht-undo span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ht-undo button { flex: none; border: none; border-radius: 9px; padding: 7px 12px; background: #fff; color: var(--primary); font: inherit; font-weight: 800; cursor: pointer; }
-.ht-none { font-size: 13px; color: var(--text-muted); font-weight: 700; text-align: center; padding: 14px 0; border-radius: 16px; background: rgba(255,255,255,.75); }
+.ht-none { font-size: 13px; color: var(--text-muted); font-weight: 700; text-align: center; margin: 0; padding: 14px 0; }
 
 
 .ht-first { margin: 0; padding: 14px; border-radius: 18px; background: var(--surface, #fff); border: 1px solid var(--border, #d6e6ea); display: grid; gap: 4px; }
@@ -109,26 +110,23 @@ button.ht-card:active, .ht-card .ht-nm:active { background: #f4fafb; }
 .ht-first-acts button.pri { border: none; background: var(--grad-btn); color: var(--on-grad); }
 .ht-first-acts button small { font-size: 12px; font-weight: 700; opacity: .8; }
 
-.ht-list[data-priority="1"] .td,.ht-list[data-priority="2"] .rt,.ht-list[data-priority="3"] .pg { order:-1; }
-.ht-box { --panel:color-mix(in srgb,var(--c) 17%,var(--surface,#fff));background:var(--panel);min-width:0;gap:2px; }
-.ht-bxh { position:sticky;top:0;z-index:1;background:var(--panel);padding:8px 5px;align-self:start; }
-.ht-bxh::before { display:none; }
-.ht-bxh b { font-size:16px;letter-spacing:0;font-weight:750; }
-.ht-bxh span { margin-left:auto;font-size:13px;font-weight:600; }
 .ht-card { background:transparent;box-shadow:none;min-height:50px;padding-inline:5px; }
 .ht-card .ht-nm b { font-size:16px;font-weight:700;white-space:normal;overflow-wrap:anywhere; }
+/* 行の間の線。○のある行は名前の頭から、無い行（.flat）は端から */
+.ht-card + .ht-card::before { content:'';position:absolute;top:0;left:41px;right:5px;height:1px;background:var(--ln,#e1eaed); }
+.ht-card + .ht-card.flat::before,.ht-card.flat + .ht-card::before { left:5px; }
 .ht-t2 { font-size:13px;font-weight:500; }
 .ht-ck::before { content:'';position:absolute;inset:-9px; }
 .ht-ck { position:relative; }
 .ht-dayh{padding:8px 5px 2px;font-size:13px;font-weight:700;color:#526570}
 summary.ht-bxh{cursor:pointer;list-style:none;min-height:44px;box-sizing:border-box}
-summary.ht-bxh::after{content:'⌄';color:var(--c)}
+summary.ht-bxh::after{content:'⌄';color:var(--text-muted)}
 details[open] .ht-bxh::after{transform:rotate(180deg)}
 @media(prefers-reduced-motion:no-preference){
   details[open] .ht-card:not(.done){animation:ht-reveal .3s ease-out}
   @keyframes ht-reveal{from{opacity:0;transform:translateY(-4px)}}
 }
-.ht-box.future{display:block;--c:#45658b}
+.ht-box.future{display:block}
 .ht-box.future b{overflow-wrap:anywhere}
 @supports selector(details::details-content){
   @media(prefers-reduced-motion:no-preference){

@@ -7,6 +7,7 @@
 import { computed, ref } from 'vue'
 import type { HomeRow } from '../services/homeStatus.js'
 import { arrangeToday, type TodayGroup, type TodayRow } from '../services/homeToday.js'
+import { LATE } from '../services/homeFilter.js'
 import type { PersonalItem } from '../composables/usePersonalTasks.js'
 import type { GroupItem } from '../composables/useGroupTasks.js'
 
@@ -16,6 +17,7 @@ const props = defineProps<{
   mine: readonly { t: PersonalItem, done: boolean, sub: string }[]
   team: readonly GroupItem[]
   order: number
+  filter?: number                             // 「表示」の絞り込み（services/homeFilter）。渡される行は絞り込み済み
   now: string
   today: string
   solo: boolean
@@ -29,6 +31,7 @@ const emit = defineEmits<{
   'toggle-mine': [t: PersonalItem], 'open-mine': [t: PersonalItem]
   'toggle-team': [t: GroupItem], 'open-team': [t: GroupItem]
 }>()
+const title = computed(() => (props.filter === LATE ? '遅れ・期限超過' : '今日のタスク'))
 const md = (d: string) => `${Number(d.slice(5, 7))}/${Number(d.slice(8, 10))}`
 const rows = computed((): TodayRow[] => [
   ...props.shared,
@@ -67,8 +70,8 @@ const markable = (r: TodayRow) => r.src === 'mine' || !!(teamOf(r.id)?.mine && !
 </script>
 
 <template>
-  <section class="ht-box td" aria-label="今日のタスク">
-    <header class="ht-bxh"><b>今日のタスク</b><span v-if="rows.length">{{ done.length }} / {{ rows.length }} 完了</span></header>
+  <section class="ht-box td" :aria-label="title">
+    <header class="ht-bxh"><b>{{ title }}</b><span v-if="rows.length">{{ filter === LATE ? `${rows.length}件` : `${done.length} / ${rows.length} 完了` }}</span></header>
     <p v-if="error" class="err" role="alert">{{ error }}</p>
     <p v-if="load === 'failed'" class="miss" role="alert"><span>最新の業務を取得できませんでした</span><button type="button" @click="emit('retry')">再読み込み</button></p>
     <template v-for="b in blocks" :key="b.k">
@@ -91,7 +94,7 @@ const markable = (r: TodayRow) => r.src === 'mine' || !!(teamOf(r.id)?.mine && !
       </template>
     </template>
     <span v-if="!blocks.length && load === 'loading'" class="ht-none" role="status">読み込み中…</span>
-    <span v-else-if="!blocks.length && load !== 'failed'" class="ht-none">{{ rows.length ? '今日のタスクはすべて完了しました' : '今日のタスクはありません' }}</span>
+    <span v-else-if="!blocks.length && load !== 'failed'" class="ht-none">{{ rows.length ? (filter ? 'ここに出すタスクはすべて完了しました' : '今日のタスクはすべて完了しました') : '今日のタスクはありません' }}</span>
     <template v-if="done.length">
       <button type="button" class="cap" :aria-expanded="doneOpen" @click="doneOpen = !doneOpen">完了済み<span>{{ done.length }}件 {{ doneOpen ? '⌃' : '⌄' }}</span></button>
       <template v-if="doneOpen">
@@ -105,7 +108,7 @@ const markable = (r: TodayRow) => r.src === 'mine' || !!(teamOf(r.id)?.mine && !
 
 <style scoped src="./HomeTop.css"></style>
 <style scoped>
-.cap { display: flex; align-items: center; justify-content: space-between; width: 100%; box-sizing: border-box; min-height: 36px; padding: 6px 5px; border: 0; border-top: 1px solid color-mix(in srgb, var(--c) 18%, transparent);
+.cap { display: flex; align-items: center; justify-content: space-between; width: 100%; box-sizing: border-box; min-height: 36px; padding: 6px 5px; border: 0; border-top: 1px solid var(--ln);
   background: none; font: inherit; font-size: 13px; font-weight: 700; color: #155b6c; text-align: left; }
 button.cap { min-height: 44px; cursor: pointer; }
 .cap span { font-weight: 600; font-variant-numeric: tabular-nums; }

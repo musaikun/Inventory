@@ -67,8 +67,8 @@ const SCREENS = [
     await p.locator('.cr-box').first().click()
     await expect(p.locator('.cr-li.done')).toHaveCount(1)
   }],
-  ['01-home-order', [], async (p) => p.getByRole('button', { name: '並び替え', exact: true }).click()],
-  // 欄の色と、上の1行（お知らせ・要確認・期限超過）
+  ['01-home-order', [], async (p) => p.getByRole('button', { name: '表示', exact: true }).click()],
+  // 欄の見せ方と、上の1行（お知らせ・要確認・期限超過）
   ['01-home-filled', [], async p => {
     const [code,token]=await p.evaluate(()=>[localStorage.getItem('_shop_code'),localStorage.getItem('_auth_token')])
     const day=n=>new Date(Date.now()+9*3600_000+n*86400_000).toISOString().slice(0,10), at=new Date().toISOString()
@@ -81,6 +81,13 @@ const SCREENS = [
     await p.reload()
     await p.locator('.hb-row .past').click()
     await expect(p.locator('.hb-tray')).toContainText('請求書の確認')
+  }],
+  // 絞り込み中: 隠れている数の帯と、遅れ・期限超過だけの一覧（01-home-filled の業務を使う）
+  ['01-home-filtered', [], async p => {
+    await p.getByRole('button', { name: '表示', exact: true }).click()
+    await p.locator('[data-order="0-2"]').click()
+    await expect(p.locator('.ht-only')).toContainText('遅れ・期限超過を表示中')
+    await expect(p.locator('.ht-box.td')).toContainText('請求書の確認')
   }],
   ['01-home-register', [], async p => {
     await openRegistration(p)
@@ -110,7 +117,7 @@ const SCREENS = [
     await expect(p.locator('.ht-box.td .mine b')).toHaveText('明日の準備を確認')
   }],
   ['01-home-by-name', [], async p => {
-    await p.getByRole('button', { name: '並び替え', exact: true }).click()
+    await p.getByRole('button', { name: '表示', exact: true }).click()
     await p.locator('[data-order="1-5"]').click()
   }],
   ['01-home-notice-add', [], async p => {
@@ -267,6 +274,15 @@ const SCREENS = [
     await p.locator('.ta-done').click()
     await expect(p.locator('.quick .ta-go')).toBeEnabled()
     await p.locator('.quick .members').scrollIntoViewIfNeeded()
+  }],
+  // 人のいる店の「自分の担当」（誰でもの業務も出て、ほかの人の分は隠れる）
+  ['01-home-mine', [], async p => {
+    await withStaff(p)
+    await p.reload()
+    await p.getByRole('button', { name: '表示', exact: true }).click()
+    await p.locator('[data-order="0-1"]').click()
+    await expect(p.locator('.ht-only')).toContainText('自分の担当を表示中')
+    await expect(p.locator('.ht-list')).not.toContainText('レジ締めの確認')
   }],
   ['01-home-private-files', [], async p => {
     await withStaff(p)

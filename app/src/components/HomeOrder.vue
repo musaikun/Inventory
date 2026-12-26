@@ -2,12 +2,16 @@
 import { useLayerWhile } from '../composables/useEscapeKey.js'
 import { nextTick, ref } from 'vue'
 import { TASK_ORDERS } from '../services/homeToday.js'
-const props = defineProps<{ section: number; task: number; solo?:boolean }>()
+import { HOME_FILTERS, MINE } from '../services/homeFilter.js'
+/** ホームの「表示」: 絞り込みと、今日のタスクの並び順（以前の「並び替え」・User 2026-12-26） */
+const props = defineProps<{ filter: number; task: number; counts: readonly number[]; solo?:boolean }>()
 const emit = defineEmits<{ choose: [group: number, value: number] }>()
 const groups = [
-  { title: 'ホームの表示順', options: ['標準','タスク優先','ルーティン優先','進行中優先'] },
-  { title: '今日のタスク', options: TASK_ORDERS },
+  { title: '絞り込み', note: '翌日には「すべて」に戻ります', options: HOME_FILTERS },
+  { title: 'タスクの並び順', note: '', options: TASK_ORDERS },
 ]
+// 一人の店では担当の区別を出さない
+const off = (g:number, i:number) => !!props.solo && (g ? i===1 || i===4 : i===MINE)
 const open = ref(false)
 const trigger = ref<HTMLButtonElement>()
 const panel = ref<HTMLElement>()
@@ -60,20 +64,21 @@ function keyboard() {
 </script>
 <template>
   <div class="order" @keydown.esc.stop="close">
-    <button ref="trigger" type="button" class="trigger" aria-label="並び替え" :aria-expanded="open"
+    <button ref="trigger" type="button" :class="['trigger', { on: filter }]" :aria-label="filter ? `表示（${HOME_FILTERS[filter]}）` : '表示'" :aria-expanded="open"
       @pointerdown="down" @pointermove="move" @pointerup="up" @pointercancel="cancel" @touchmove.prevent @touchend="touchEnd" @contextmenu.prevent @click="!$event.detail && keyboard()">
-      <span aria-hidden="true">↑↓</span>並び替え
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M7 12h10M10 17h4" /></svg>表示
     </button>
     <div v-if="open" class="shade" @click.self="outside">
-      <section ref="panel" aria-label="並び替え">
+      <section ref="panel" aria-label="表示">
         <p>押して選択・押したまま滑らせて選択</p>
         <div v-for="(group,g) in groups" :key="group.title">
           <b>{{ group.title }}</b>
           <div class="choices">
-            <button v-for="(label,i) in group.options" v-show="!(solo && g===1 && (i===1 || i===4))" :key="label" type="button"
-              :aria-pressed="(g ? props.task : props.section) === i" :data-order="g+'-'+i"
-              :class="{hover:hover===g+'-'+i}" @click="choose(g,i)">{{ label }}</button>
+            <button v-for="(label,i) in group.options" v-show="!off(g,i)" :key="label" type="button"
+              :aria-pressed="(g ? props.task : props.filter) === i" :data-order="g+'-'+i"
+              :class="{hover:hover===g+'-'+i}" @click="choose(g,i)">{{ label }}<span v-if="!g">{{ counts[i] ?? 0 }}</span></button>
           </div>
+          <small v-if="group.note">{{ group.note }}</small>
         </div>
       </section>
     </div>
@@ -82,12 +87,15 @@ function keyboard() {
 <style scoped>
 /* .trigger に touch-action:none は付けない。勢いよく払った直後の「＋」のタップを Chrome が1回無視する。スクロールは touchmove で止める */
 button{font:inherit;font-size:14px;font-weight:700;color:#155b6c;background:#edf6f8;border:0;border-radius:12px;min-height:44px;cursor:pointer}
-.trigger{display:grid;place-content:center;height:56px;width:56px;padding:0;border-radius:16px;font-size:12px;background:white;box-shadow:0 6px 18px #06222b47;user-select:none;-webkit-touch-callout:none}
-.trigger span{font-size:18px}
+.trigger{display:grid;place-content:center;justify-items:center;height:56px;width:56px;padding:0;border-radius:16px;font-size:12px;background:white;box-shadow:0 6px 18px #06222b47;user-select:none;-webkit-touch-callout:none}
+.trigger.on{background:#0e7490;color:#fff}
 .shade{position:fixed;inset:0;background:#092c3e55;display:flex;align-items:flex-end;justify-content:center;padding:10px 10px calc(84px + env(safe-area-inset-bottom));z-index:4}
-section{background:#fff;color:#183644;padding:16px;border-radius:20px;width:min(100%,380px);max-height:100%;overflow:auto;font-size:14px;display:grid;grid-template-columns:1fr 1fr;gap:10px;box-sizing:border-box}
-section p{grid-column:1/-1;margin:0;text-align:center;font-size:12.5px;font-weight:700;color:#0b647c}
-.choices{display:grid;gap:6px;margin-top:8px}
+section{background:#fff;color:#183644;padding:16px;border-radius:20px;width:min(100%,380px);max-height:100%;overflow:auto;font-size:14px;display:grid;gap:14px;box-sizing:border-box}
+section p{margin:0;text-align:center;font-size:12.5px;font-weight:700;color:#0b647c}
+.choices{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:8px}
+.choices button{display:flex;align-items:center;gap:6px;padding:0 12px;text-align:left}
+.choices span{margin-left:auto;font-weight:600;font-variant-numeric:tabular-nums}
+small{display:block;margin-top:6px;font-size:12.5px;color:#3f5a62}
 button[aria-pressed=true]{background:#076779;color:white}
 .hover{outline:3px solid #0cb2bf;outline-offset:-3px}
 </style>

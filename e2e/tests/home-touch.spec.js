@@ -1,16 +1,16 @@
-// ホームを指で操作する: 並び替えは押して離しても開いたまま・下の3つは同じ大きさ・日付のカレンダーを下へ払っても再読み込みに渡さない（UX-001）
+// ホームを指で操作する: 表示は押して離しても開いたまま・下の3つは同じ大きさ・日付のカレンダーを下へ払っても再読み込みに渡さない（UX-001）
 import { test, expect } from '@playwright/test'
 import { acceptDialogs, registerStore } from './helpers.js'
 
 test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } })
 
-test('並び替え・下の3つのボタン・日付のカレンダー', async ({ page }) => {
+test('表示・下の3つのボタン・日付のカレンダー', async ({ page }) => {
   acceptDialogs(page)
   await registerStore(page, '指の店')
   await page.evaluate(() => history.replaceState({ pt: 2, keys: [] }, ''))
   await page.reload()
   await page.locator('.ht-modes').getByRole('tab', { name: 'ホーム', exact: true }).tap()
-  const sort = page.getByRole('button', { name: '並び替え', exact: true })
+  const sort = page.locator('.ht-fabs .trigger')
   await expect(sort).toBeInViewport()
 
   const boxes = await page.locator('.ht-fabs > button, .ht-fabs .trigger').evaluateAll(els => els.map(e => { const r = e.getBoundingClientRect(); return `${r.width}x${r.height} ${getComputedStyle(e).borderRadius}` }))
@@ -28,12 +28,13 @@ test('並び替え・下の3つのボタン・日付のカレンダー', async (
 
   // 押して離す → 開いたまま → 押して選ぶ
   await sort.tap()
-  const menu = page.getByRole('region', { name: '並び替え' })
+  const menu = page.getByRole('region', { name: '表示' })
   await page.waitForTimeout(700)
   await expect(menu).toBeVisible()
-  await page.locator('[data-order="0-1"]').tap()
+  await page.locator('[data-order="0-3"]').tap()
   await expect(menu).toHaveCount(0)
-  await expect(page.locator('.ht-list')).toHaveAttribute('data-priority', '1')
+  await expect(page.locator('.ht-list')).toHaveAttribute('data-filter', '3')
+  await expect(page.locator('.ht-only')).toContainText('タスクだけを表示中')
   // 押したまま滑らせて選ぶ
   await sort.tap()
   const to = await mid(page.locator('[data-order="0-0"]'))
@@ -42,7 +43,7 @@ test('並び替え・下の3つのボタン・日付のカレンダー', async (
   await expect(menu).toHaveCount(0)
   await drag(await mid(sort), to)
   await expect(menu).toHaveCount(0)
-  await expect(page.locator('.ht-list')).toHaveAttribute('data-priority', '0')
+  await expect(page.locator('.ht-list')).toHaveAttribute('data-filter', '0')
 
   // 日付のカレンダー: 下へ払うと前の月へ。ブラウザの動き（引っ張って再読み込み）には渡さない
   await page.waitForTimeout(100)   // 勢いよく払った直後でも、次のタップが効く

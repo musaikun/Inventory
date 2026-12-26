@@ -63,6 +63,7 @@ export const STORAGE_KEYS = {
   hints:            '_hints_v1',
   routeMigrateAsked: '_route_migrate_asked_v1',   // 並び替え（保管場所など）を導線へ移すか訊いた（この端末で1回だけ）
   homePage:         '_home_page_v1',   // ホームの上下の画面（0: 本日の状況 / 1: ショートカット）。次に開いたときもそこから
+  homeView:         '_home_view_v1',   // ホームの「表示」{ day, filter, order }。絞り込みは同じ日のうちだけ（端末ごと・UX-001）
   tasks:            'inventory_tasks_v1',  // カレンダーのやること（店で共有・サーバーと同期）
   tasksSeen:        '_tasks_seen_v1',      // この端末で他の人の追加を最後に確認した時刻（端末ごと）
   tasksSeenIds:     '_tasks_seen_ids_v1',   // 開いて確かめた業務の id（「新」を消す・端末ごと・User 2026-12-06）

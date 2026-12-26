@@ -76,7 +76,7 @@ const gid = `ht-${Math.random().toString(36).slice(2, 8)}`
 </template>
 
 <style scoped>
-.ht-bg { position: absolute; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; }
+.ht-bg { position: absolute; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; opacity: .35; }   /* 色で囲むのをやめた分、文字の後ろは静かに（User 2026-12-26） */
 .ht-defs { position: absolute; }
 .ht-artw { position: absolute; inset: 0; }
 .ht-stage { position: absolute; left: 50%; top: 56%; width: max(150%, 560px); aspect-ratio: 380 / 291; transform: translate(-50%, -50%); }
