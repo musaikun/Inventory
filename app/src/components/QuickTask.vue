@@ -10,7 +10,8 @@ import {pushSubscribed} from '../composables/usePush.js'
 import TaskFilePick from './TaskFilePick.vue'
 import QuickTime from './QuickTime.vue'
 import {frequency} from '../../../shared/monthRules.js'
-import {dateWordLabel,findDateWord} from '../services/dateWords.js'
+import {dateWordLabel,findDateWord,type DateWord} from '../services/dateWords.js'
+import {findTimeWord,timeWordLabel,type TimeWord} from '../services/timeWord.js'
 import {useTaskRepeat} from '../composables/useTaskRepeat'
 import {localDateKey} from '../utils/localDate.js'
 import {TASK_TEXT_MAX,TASK_NOTE_MAX} from '../services/taskFields.js'
@@ -18,7 +19,7 @@ import {TASK_TEXT_MAX,TASK_NOTE_MAX} from '../services/taskFields.js'
 type Row={id:string,label:string,value:string,set:boolean}
 const props=defineProps<{form:TaskForm,rows:Row[],today:string,targets?:RegistrationTargets,canSubmit:boolean,busy:boolean,showNote:boolean,single:boolean,notifyOk:boolean,saved:boolean,kind:string}>()
 const emit=defineEmits<{cancel:[],open:[id:string],clear:[id:string],keep:[value:unknown],close:[],submit:[],date:[day:string]}>()
-const {name,day,who,items,note,repeat,weekdays,monthDays,time,times,deadline,tbd,adminsOnly,isProg,timeMode,notifyDone,files,carryOver}=props.form
+const {name,day,who,items,note,repeat,weekdays,monthDays,time,endTime,times,deadline,tbd,adminsOnly,isProg,timeMode,notifyDone,files,carryOver}=props.form
 const tomorrow=localDateKey(new Date(new Date(props.today+'T12:00:00').getTime()+86400000))
 const expanded=ref(false),ids=ref<string[]>([]),sending=ref(false),message=ref('')
 // 自分のみ・全員完了: 登録は済み、添付だけ残っている業務（id が分からなければ ''）
@@ -57,24 +58,39 @@ const chips=computed(()=>{
   if(notifyDone.value) a.push({id:'notify',text:'完了通知'})
   return a
 })
-// 業務名の「金曜」「明後日」「毎週月曜」から、日付・繰り返しの候補を1つ出す。押すまで何も変えない（名前の一部のこともある・User 2026-12-26）
+// 業務名の「金曜」「明後日」「毎週月曜」から、日付・繰り返し・時刻の候補を出す。押すまで何も変えない（名前の一部のこともある・User 2026-12-26）
 const {setRepeat}=useTaskRepeat(props.form,props.today)
 const nameInput=ref<HTMLInputElement>()
-const hint=computed(()=>{
-  if(repeat.value!=='none'||props.saved||made.value!==null) return null
+const dateHint=computed(()=>{
+  if(repeat.value!=='none') return null
   const w=findDateWord(name.value,props.today)
   if(!w||w.kind==='day'&&w.day===day.value) return null
-  return w.kind==='day'||canRepeat.value&&props.rows.some(r=>r.id==='repeat')?{w,text:dateWordLabel(w,props.today)}:null
+  return w.kind==='day'||canRepeat.value&&props.rows.some(r=>r.id==='repeat')?w:null
 })
-function useHint(e:MouseEvent){
-  const w=hint.value?.w
-  if(!w) return
+// 時刻: 「15時まで」「15時から」「15時〜16時」。時刻を入れられない登録と、もう入っているときは出さない。繰り返しには「から」と終わりが無い
+const meaning=computed(()=>props.single&&taskOptions.value)
+const timeHints=computed(()=>target.value||isProg.value||time.value||times.value.length||!props.rows.some(r=>r.id==='time')?[]:
+  findTimeWord(name.value).filter(w=>!w.from||meaning.value))
+const hints=computed(()=>{
+  if(props.saved||made.value!==null) return []
+  const w=dateHint.value
+  return [...(w?[{text:dateWordLabel(w,props.today),use:()=>useDate(w)}]:[]),...timeHints.value.map(t=>({text:timeWordLabel(t,meaning.value),use:()=>useTime(t)}))]
+})
+function useDate(w:DateWord){
   name.value=w.rest
-  if(w.kind==='day') emit('date',w.day)
-  else{
-    if(w.kind==='weekly') weekdays.value=w.weekdays
-    setRepeat(w.kind)
-  }
+  if(w.kind==='day') return emit('date',w.day)
+  if(w.kind==='weekly') weekdays.value=w.weekdays
+  setRepeat(w.kind)
+}
+function useTime(w:TimeWord){
+  name.value=w.rest
+  if(repeat.value!=='none'){times.value=[w.time];return}
+  if(meaning.value) timeMode.value=w.from?'from':'by'
+  time.value=w.time
+  endTime.value=w.end
+}
+function useHint(use:()=>void,e:MouseEvent){
+  use()
   if(!e.detail) nameInput.value?.focus()   // キーボードで押したら、消えるボタンから名前へ戻す
 }
 function keep(){emit('keep',{draft:draftOf(props.form),event:false})}
@@ -117,7 +133,7 @@ defineExpose({submit,sending,target,made,dirty:computed(()=>mode.value!==initial
   <div class="fields" :inert="saved||made!==null">
     <div class="nm"><label>業務名<input ref="nameInput" v-model="name" class="ta-name" aria-label="業務名" placeholder="例&#x3000;備品を発注する" enterkeyhint="done" :maxlength="TASK_TEXT_MAX" /></label>
       <!-- mousedown を止めて、打っている途中のキーボードを閉じない -->
-      <div role="status"><button v-if="hint" type="button" class="hint" @mousedown.prevent @click="useHint">{{ hint.text }}</button></div>
+      <div role="status" class="hints"><button v-for="x in hints" :key="x.text" type="button" class="hint" @mousedown.prevent @click="useHint(x.use,$event)">{{ x.text }}</button></div>
     </div>
     <div>{{ repeat!=='none'?'開始日':group?'期限日':'日付' }}
       <div class="dates">
@@ -184,6 +200,7 @@ button,input,select,textarea{font:inherit;min-height:46px;box-sizing:border-box;
 input,select,textarea{font-size:16px;width:100%}
 input[type=checkbox]{width:20px;min-height:20px;accent-color:#006879}
 input.ta-name{height:51px}
+.hints{display:flex;flex-wrap:wrap;gap:0 6px}
 .hint{margin-top:8px;border-color:#007c98;color:#006983;min-height:44px;padding:4px 14px}
 .dates{margin-top:6px;display:grid;grid-template-columns:1fr 1fr 1.3fr;gap:6px}
 .dates button{padding:4px}

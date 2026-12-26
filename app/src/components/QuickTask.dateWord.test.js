@@ -34,3 +34,27 @@ it('選んである日と同じ・日付の言葉が無ければ出さない', a
   await mount()
   for (const v of ['今日の日報', '3日分の仕込み', 'ビールの発注']) { await type(v); expect(q('.hint'), v).toBeNull() }
 })
+const press = async t => { [...document.querySelectorAll('.quick .hint')].find(b => b.textContent === t).click(); await nextTick() }
+const texts = () => [...document.querySelectorAll('.quick .hint')].map(b => b.textContent)
+it('時刻の候補を押すと時刻に入り、「から」も効く。日付の候補と続けて押せる', async () => {
+  const { taskOptions } = await import('../composables/taskFeatures.js'); taskOptions.value = true
+  await mount(); await type('明日 15時から業者と打ち合わせ')
+  expect(texts()).toHaveLength(2)
+  await press('15:00からにする')
+  expect(q('.chips').textContent).toContain('15:00から')
+  expect(texts()).toHaveLength(1)
+  q('.hint').click(); await nextTick()
+  expect(q('.ta-name').value).toBe('業者と打ち合わせ')
+  expect(texts()).toEqual([])
+})
+it('午前か午後か分からなければ両方。繰り返しでは「から」を出さない', async () => {
+  await mount(); await type('毎日 3時に検温')
+  expect(texts()).toEqual(['毎日にする', '15:00までにする', '3:00までにする'])
+  await press('毎日にする')
+  expect(texts()).toEqual(['15:00にする', '3:00にする'])
+  await press('15:00にする')
+  expect(q('.chips').textContent).toContain('15:00')
+  expect(q('.ta-name').value).toBe('検温')
+  await type('9時から仕込み')
+  expect(texts()).toEqual([])
+})

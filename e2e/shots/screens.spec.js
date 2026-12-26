@@ -93,11 +93,11 @@ const SCREENS = [
     await openRegistration(p)
     await expect(p.locator('.quick .settings')).toHaveCount(0)
   }],
-  // 業務名の日付の言葉から出る候補のボタン
+  // 業務名の日付・時刻の言葉から出る候補のボタン
   ['01-home-date-word', [], async p => {
     await openRegistration(p)
-    await p.getByLabel('業務名',{exact:true}).fill('5日後 ビールの発注')
-    await expect(p.locator('.quick .hint')).toContainText('にする')
+    await p.getByLabel('業務名',{exact:true}).fill('5日後 3時にビールの発注')
+    await expect(p.locator('.quick .hint')).toHaveCount(3)
   }],
   ['01-home-pick-day', [], async p => {
     await openRegistration(p)

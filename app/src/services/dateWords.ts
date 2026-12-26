@@ -1,7 +1,7 @@
 /**
  * 業務名に入った日付の言葉を1つ見つける（UX-001・User 2026-12-26）。
  * 「明日の仕込み」のように名前の一部のこともあるので、ここでは見つけるだけ。使うかは画面の候補ボタンで人が決める。
- * 時刻と担当者は見ない。端末の状態に依らない純粋な関数
+ * 時刻は timeWord。担当者の名前は、お客さんの名前と紛れるので見ない。端末の状態に依らない純粋な関数
  */
 import { localDateKey } from '../utils/localDate.js'
 
@@ -55,6 +55,10 @@ const RULES: readonly Rule[] = [
 // 言葉と一緒に消すつなぎ。「明日にんじん」「明日のり」「明日中華」を壊さないよう、後ろがひらがな・別の語なら残す
 const TAIL = /^(?:までに|まで|中に|中(?=$|\s)|[にはの、](?=$|[^ぁ-ん])|の(?=[おご]))/
 
+/** 言葉（i〜end）と、後ろのつなぎを除いた名前 */
+export const cutWord = (text: string, i: number, end: number): string =>
+  `${text.slice(0, i).trimEnd()} ${text.slice(end).replace(TAIL, '').trimStart()}`.trim()
+
 /** 一番前にある日付の言葉。rest はその言葉を除いた名前（「から」が続くときは意味が変わるので除かない） */
 export function findDateWord(text: string, today: string): DateWord | null {
   const s = text.replace(/[０-９／]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xfee0))   // 長さは変わらない
@@ -70,8 +74,7 @@ export function findDateWord(text: string, today: string): DateWord | null {
     }
   }
   if (!best) return null
-  const after = text.slice(best.end)
-  const rest = /^から/.test(after) ? text : `${text.slice(0, best.i).trimEnd()} ${after.replace(TAIL, '').trimStart()}`.trim()
+  const rest = /^から/.test(text.slice(best.end)) ? text : cutWord(text, best.i, best.end)
   return { ...best.hit, rest }
 }
 
