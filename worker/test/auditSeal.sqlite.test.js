@@ -6,7 +6,7 @@ import { sealSessionAudits, sealCompletedSession, auditSealRow } from '../src/au
 import { auditDigest } from '../../shared/auditDigest.js'
 import { handlePastImportCreate, handlePastImportCancel } from '../src/pastImport.js'
 import { handleAuditAppend, handleAuditGet } from '../src/storeHandler.js'
-import { handleChangeLogGet } from '../src/changeLog.js'
+import { handleChangeLogGet, logChanges } from '../src/changeLog.js'
 
 const CODE = 'SHOPAA'
 const actor = { id: 'owner', name: '山田' }
@@ -59,6 +59,11 @@ describe('操作ログの指紋（REC-004）', () => {
 
     const list = await handleChangeLogGet(h.db, CODE, {}, { money: true, admin: true })
     expect(list.changes.some(c => c.action === 'seal')).toBe(false)
+    // marks=0 はチェック1つごとの記録だけを除く
+    await logChanges(h.db, CODE, { id: 'u', name: '田中' }, ['mark', 'edit'].map(action => ({ target: 'checklist', targetId: 'c1', action, changes: { name: ['a', 'b'] } })))
+    const actions = async q => (await handleChangeLogGet(h.db, CODE, { target: 'checklist', ...q }, { money: true, admin: true })).changes.map(c => c.action)
+    expect(await actions({})).toEqual(['edit', 'mark'])
+    expect(await actions({ marks: '0' })).toEqual(['edit'])
   })
 
   it('完了から30日より前の棚卸は毎時の処理で見ない', async () => {

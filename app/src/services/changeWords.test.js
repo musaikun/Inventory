@@ -46,3 +46,9 @@ describe('記録帳の出来事（REC-001 段2）', () => {
     expect(changeName({ target: 'order', action: 'purge', changes: { date: ['2026-12-02', null], lines: [8, null] } })).toBe('発注 2026-12-02')
   })
 })
+
+it('お休みの期間は日付で出す。途中で切れた記録は … にする', () => {
+  const row = v => ({ target: 'checklist', action: 'edit', changes: { breaks: [null, v] } })
+  expect(changeLines(row('[["2026-12-28","2027-01-03"],["2027-01-10","2027-01-10"]]'))).toEqual(['お休み なし → 12/28〜1/3、1/10'])
+  expect(changeLines(row('[["2026-12-28","2027-'))).toEqual(['お休み なし → …'])
+})

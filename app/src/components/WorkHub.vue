@@ -95,7 +95,7 @@ const kind = ref('done')
         <button v-if="personal?.ready" type="button" class="wh-link" @click="personal?.manage()">自分のみのタスクの一覧 ›</button>
       </div>
       <template v-else-if="tab === 'history'">
-        <label class="wh-kind"><span>種類</span><select v-model="kind" aria-label="履歴の種類"><option v-for="x in KINDS" :key="x.k" :value="x.k">{{ x.label }}</option></select></label>
+        <div class="wh-kind"><select v-model="kind" aria-label="履歴の種類"><option v-for="x in KINDS" :key="x.k" :value="x.k">{{ x.label }}</option></select></div>
         <DoneHistory v-if="kind === 'done'" embedded :load="load" @open-progress="t => emit('open-progress', t)" />
         <div v-else class="wh-body">
           <RoutineOverview v-if="kind === 'table'" @open="cl => emit('records', cl)" />

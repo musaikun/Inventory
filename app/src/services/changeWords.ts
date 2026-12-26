@@ -1,5 +1,6 @@
 // 変更の記録（AUDIT-001）を画面の言葉にする
 import { isRecord } from '../composables/configShape.js'
+import { validBreaks } from '../../../shared/routineBreaks.js'
 
 /** 変更の記録の1件（AUDIT-001）。changes は 項目 → [前, 後] */
 export interface ChangeRow { target?: unknown; id?: unknown; action?: unknown; changes?: unknown; at?: unknown }
@@ -9,7 +10,7 @@ const FIELD: Record<string, string> = {
   waitNote: '待ち', deadline: '期限', note: 'メモ', assign: '担当', assigneeName: '担当の人', steps: '手順', mark: 'チェック', doneAt: '済み',
   name: '名前', units: '単位', prices: '単価', categories: '分類', codes: '商品コード', lotSizes: '発注の単位', packs: '包装',
   reorderPoints: '発注点', replenishTargets: '補充の目安', tagsA: '並べ方1', tagsB: '並べ方2', tagsR: '導線', images: '写真', hidden: '非表示',
-  items: '項目', repeat: '繰り返し', repeatDays: '曜日・日', startDate: '始める日', dueTimes: '時刻', paused: '一時停止', carryFrom: '持ち越し', endDate: '終了日', allowSkip: 'スキップの許可', onClosed: '休業日にも出す', closed: '休業日',
+  items: '項目', repeat: '繰り返し', repeatDays: '曜日・日', startDate: '始める日', dueTimes: '時刻', paused: '一時停止', breaks: 'お休み', carryFrom: '持ち越し', endDate: '終了日', allowSkip: 'スキップの許可', onClosed: '休業日にも出す', closed: '休業日',
   status: '状態', role: '役割', groups: 'できること', created: '足した品目', removed: '消した品目',
   type: '種別', count: '品目数', lines: '明細', reason: '理由', scopes: '許可',
 }
@@ -28,6 +29,7 @@ export const actionWord = (a: unknown): string => ACTION[String(a)] ?? String(a)
 export const targetWord = (t: unknown): string => TARGET[String(t)] ?? String(t)
 const _changes = (row: ChangeRow | null | undefined): Record<string, unknown> => (isRecord(row?.changes) ? row.changes : {})
 
+const _md = (d: string): string => `${Number(d.slice(5, 7))}/${Number(d.slice(8, 10))}`
 function _val(k: string, v: unknown): string {
   if (v === null || v === undefined || v === '') return 'なし'
   if (typeof v === 'boolean') return v ? 'あり' : 'なし'
@@ -38,6 +40,11 @@ function _val(k: string, v: unknown): string {
   if (k === 'type') return KIND[String(v)] ?? String(v)
   if (k === 'scopes' && Array.isArray(v)) return v.map(x => SCOPE[String(x)] ?? x).join('、') || 'なし'
   if (k === 'prices') return `¥${Number(v).toLocaleString('ja-JP')}`
+  if (k === 'breaks') {
+    let list: unknown = v
+    try { if (typeof v === 'string') list = JSON.parse(v) } catch (_) { return '…' }   // 長い記録は途中で切れている
+    return validBreaks(list) ? list.map(([a, b]) => (a === b ? _md(a) : `${_md(a)}〜${_md(b)}`)).join('、') || 'なし' : '…'
+  }
   if (Array.isArray(v)) return v.join('、') || 'なし'
   if (typeof v === 'object') return '…'
   return String(v)

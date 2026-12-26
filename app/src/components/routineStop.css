@@ -1,0 +1,6 @@
+/* 「予定を止める」の折りたたみの見出し（RoutineBreaks・RoutineEnd）。WorkRoutine の行と同じ形 */
+summary { position: relative; min-height: 44px; padding-right: 28px; display: flex; align-items: center; list-style: none; font-size: 15px; font-weight: 700; line-height: 1.45; color: inherit; cursor: pointer; }
+summary::-webkit-details-marker { display: none; }
+summary::after { content: '⌄'; position: absolute; right: 2px; top: 50%; transform: translateY(-60%); font-size: 18px; color: #7d949c; }
+details[open] summary::after { content: '⌃'; transform: translateY(-40%); }
+summary small { display: block; margin-top: 2px; font-size: 13px; font-weight: 500; color: #526570; }

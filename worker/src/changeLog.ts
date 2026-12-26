@@ -230,7 +230,7 @@ function _stripMoney(row: ChangeView): ChangeView | null {
   return Object.keys(rest).length > (rest.name ? 1 : 0) ? { ...row, changes: rest } : null
 }
 
-/** GET /store/:code/changes?target=&id=&before=&limit= … 新しい順。「管理者だけ」の業務・スタッフの記録は管理者だけ */
+/** GET /store/:code/changes?target=&id=&before=&limit=&marks=0 … 新しい順。marks=0 はチェック1つごとの記録（mark）を除く。「管理者だけ」の業務・スタッフの記録は管理者だけ */
 export async function handleChangeLogGet(
   db: D1Database, code: string, q: Readonly<Record<string, string | undefined>>, who: { money: boolean, admin: boolean },
 ): Promise<{ changes: ChangeView[] }> {
@@ -243,6 +243,7 @@ export async function handleChangeLogGet(
   if (Number(q.before) > 0) { where.push('seq < ?'); binds.push(Number(q.before)) }
   // 操作ログの指紋（REC-004）は封のための行。人が読む一覧には出さない
   where.push("action <> 'seal'")
+  if (q.marks === '0') where.push("action <> 'mark'")
   if (!who.admin) {
     where.push("target NOT IN ('staff', 'ai_key')")   // スタッフと AI の許可の記録は管理者だけ
     // 「管理者だけ」のやることの記録も管理者だけ

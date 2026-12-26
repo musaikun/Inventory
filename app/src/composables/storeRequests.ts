@@ -119,9 +119,9 @@ export async function markChecklistInD1(id: string, date: string, body: unknown)
   return _api(`/store/${shopCode.value}/checklists/${encodeURIComponent(id)}/runs/${date}/mark`, { method: 'POST', body: JSON.stringify(body) })
 }
 
-/** 変更の記録（AUDIT-001）。target: task | config | checklist | staff、ids は ID（品目は ID と名前）。新しい順 */
-export async function loadChangesFromD1({ target = '', ids = [], before = 0, limit = 50 }: {
-  target?: string, ids?: unknown[], before?: number, limit?: number,
+/** 変更の記録（AUDIT-001）。target: task | config | checklist | staff、ids は ID（品目は ID と名前）。marks: false はチェック1つごとの記録を除く（古いサーバーは無視する）。新しい順 */
+export async function loadChangesFromD1({ target = '', ids = [], before = 0, limit = 50, marks = true }: {
+  target?: string, ids?: unknown[], before?: number, limit?: number, marks?: boolean,
 } = {}): Promise<unknown> {
   if (!shopCode.value) return null
   const q = new URLSearchParams()
@@ -129,6 +129,7 @@ export async function loadChangesFromD1({ target = '', ids = [], before = 0, lim
   const list = ids.filter(Boolean)
   if (list.length) q.set('id', list.join(','))
   if (before) q.set('before', String(before))
+  if (!marks) q.set('marks', '0')
   q.set('limit', String(limit))
   return _api(`/store/${shopCode.value}/changes?${q}`).catch(() => null)
 }

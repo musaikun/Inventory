@@ -214,6 +214,15 @@ const SCREENS = [
     await p.getByRole('dialog', { name: '業務管理' }).getByRole('button', { name: /冷蔵庫の温度/ }).first().click()
     await p.locator('.re summary').click()
   }],
+  ['02-work-routine-break', ['work:list'], async p => {
+    await p.getByRole('dialog', { name: '業務管理' }).getByRole('button', { name: /冷蔵庫の温度/ }).first().click()
+    await p.locator('.wr-box summary', { hasText: '期間を決めて休む' }).click()
+    await p.getByRole('button', { name: 'この日を休む' }).click()
+    await expect(p.getByRole('button', { name: '休みを取り消す' })).toBeVisible()
+    await p.getByRole('button', { name: /変更の記録/ }).click()
+    await expect(p.locator('.cl-row').first()).toBeVisible()
+  }],
+  ['02-work-changes', ['work:history'], async p => { await p.getByLabel('履歴の種類').selectOption('checklist'); await expect(p.getByLabel('チェックした記録も出す')).toBeVisible() }],
   ['02-work-closed', ['work:list'], async p => { await p.locator('.sc summary').click() }],
   ['02-work-routine-from', ['work:list'], async p => {
     await p.getByRole('dialog', { name: '業務管理' }).getByRole('button', { name: /冷蔵庫の温度/ }).first().click()
