@@ -27,7 +27,7 @@ import * as R from '../../../shared/taskRights.js'
 import { playDone } from './useDoneFx.js'
 import { loadTasksFromD1, saveTaskToD1, markTaskInD1, loadTaskNotesFromD1, addTaskNoteToD1, setTaskResultHook } from './useStore.js'
 import { ownPushEndpoint } from './usePush.js'
-import { AUTO_BY } from '../services/autoTasks.js'
+import { AUTO_BY, canReopenAuto } from './autoTaskState.js'
 import { TASK_TEXT_MAX, TASK_NOTE_MAX, EVENT_CATEGORIES, isEvent, TASK_CATEGORIES, TASK_ASSIGNS, PROGRESS, DATE_RE as _DATE_RE, dateOk as _dateOk,
   TIME_RE, timeOrNull as _time, byTime as _byTime, assignFields as _assignFields, cleanSteps as _cleanSteps, newStepId, idleDays,
   buildTask, SERVER_KEYS as _SERVER_KEYS, type TaskStep, type BuildOpts } from '../services/taskFields'
@@ -244,7 +244,7 @@ export function canToggleTask(t: unknown): boolean {
   const x = _like(t)
   if (!x || x.deletedAt || isEvent(t) || (isRecord(t) && t.closedAt)) return false   // イベントは済みにしない。対応不要で終えたものは詳細の「元に戻す」
   if (x.assign === 'all') return isMarkedByMe(t) ? R.canUnmark({ doneList: (x.doneList || []).map(d => (isMeId(d.id) ? { ...d, id: actorId() } : d)) }, _me(), localDateKey(), _dayLocal) : true
-  if (x.doneAt && isRecord(t) && t.rework && t.rework !== 'mine') return false
+  if (x.doneAt && isRecord(t) && (t.rework && t.rework !== 'mine' || _isTask(t) && isAutoTask(t) && !canReopenAuto(t, _data.list))) return false
   return x.doneAt ? R.canUndo(x, _me(), localDateKey(), _dayLocal) : R.canComplete(x, _me())
 }
 /** 文面・日付・時刻・担当・メモを直せるか（未完了の間だけ、作った人とオーナー・D-070） */

@@ -5,6 +5,7 @@ import { shopCode } from './useStore.js'
 import { isAdmin, isAuthenticated } from './useAuth.js'
 import { localDateKey } from '../utils/localDate.js'
 import { planAutoTasks, autoPrefix } from '../services/autoTasks.js'
+import { autoState } from './autoTaskState.js'
 import { autoTasksOf, addAutoTask, patchAutoTask, completeAutoTask } from './useTasks.js'
 
 /** 決め方（planAutoTasks）へ渡す今の様子。店・日付・印はここで足す */
@@ -14,7 +15,9 @@ export function syncAutoTasks(st: AutoTaskState) {
   const code = shopCode.value
   if (!code || !isAuthenticated.value || !isAdmin.value) return []
   const today = localDateKey()
-  const plan = planAutoTasks({ code, today, stamp: Date.now().toString(36), ...st }, autoTasksOf(autoPrefix(code)))
+  const now = { code, today, stamp: Date.now().toString(36), ...st }
+  autoState.value = now
+  const plan = planAutoTasks(now, autoTasksOf(autoPrefix(code)))
   for (const a of plan) {
     if (a.op === 'add') addAutoTask(a.id, today, a.text, a.note)
     else if (a.op === 'patch') patchAutoTask(a.id, a.fields)

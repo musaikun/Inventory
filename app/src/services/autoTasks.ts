@@ -94,6 +94,15 @@ export function planAutoTasks(s: AutoState, tasks: readonly AutoTaskRow[]): Auto
   return out
 }
 
+/** 済みの1件をまだに戻したとき、条件が続いているか（終えていれば、決め直したときにまた済みになる） */
+export function stillWanted(s: AutoState, t: AutoTaskRow, all: readonly AutoTaskRow[]): boolean {
+  const mine = (o: AutoTaskRow, d: AutoDef) => { const base = autoPrefix(s.code) + d.k; return o.id === base || o.id.startsWith(base + '_') }
+  const d = DEFS.find(x => mine(t, x))
+  if (!d || planAutoTasks(s, [{ ...t, doneAt: null }]).some(o => o.op === 'done' && o.id === t.id)) return false
+  // 店に1つのもの（導線に入っていない品目 など）は、いちばん新しい1件だけ
+  return !!d.keyed || !all.some(o => o.id !== t.id && !o.deletedAt && mine(o, d) && (!o.doneAt || String(o.doneAt) > String(t.doneAt)))
+}
+
 // セッションごとの自動のやること（開きっぱなしの棚卸・発注）。今のセッションの分だけ開いておき、ほかは済みにする
 function _planKeyed(keyed: (s: AutoState) => string | null | undefined, d: AutoDef, s: AutoState, tasks: readonly AutoTaskRow[], out: AutoOp[]): void {
   const head = autoPrefix(s.code) + d.k + '_'

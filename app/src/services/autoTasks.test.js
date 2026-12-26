@@ -1,7 +1,7 @@
 // @vitest-environment node
 // ↑ ブラウザの機能を使わないテスト。jsdom の用意を省いて速く回す（関門の時間）
 import { describe, it, expect } from 'vitest'
-import { planAutoTasks, autoPrefix, AUTO_BY } from './autoTasks.js'
+import { planAutoTasks, stillWanted, autoPrefix, AUTO_BY } from './autoTasks.js'
 
 const S = (o = {}) => ({ code: 'ABC123', today: '2026-11-29', stamp: 'x1', hasItems: false, places: 0, missing: 0, ...o })
 const P = autoPrefix('ABC123')
@@ -74,5 +74,20 @@ describe('自動で登録するやること（User決定 2026-11-29）', () => {
       .toEqual([{ op: 'patch', id: open.id, fields: { date: '2026-11-29' } }])
     expect(planAutoTasks(S({ ...base, lastStock: '2026-11-29' }), [route, open]), '棚卸をした').toEqual([{ op: 'done', id: open.id }])
     expect(planAutoTasks(S({ ...base, lastStock: null }), [route]), '棚卸の記録が無い端末では出さない').toEqual([])
+  })
+})
+
+describe('済みにしたお知らせを戻せるか（User 2026-12-26）', () => {
+  const done = (k, at = '2026-11-29T01:00:00Z') => ({ id: P + k, date: '2026-11-29', text: '', doneAt: at })
+  it('途中の棚卸・発注は、続いている間だけ。完了・破棄したものと、前の回のものは戻せない', () => {
+    const open = S({ hasItems: true, places: 1, staleStock: { id: 'S2', day: '2026-11-28' }, staleOrder: { id: 'O1', day: '2026-11-28' } })
+    expect([done('stock_S2'), done('stock_S1'), done('order_O1')].map(t => stillWanted(open, t, []))).toEqual([true, false, true])
+    const ended = S({ hasItems: true, places: 1 })
+    expect([done('stock_S2'), done('order_O1')].map(t => stillWanted(ended, t, []))).toEqual([false, false])
+  })
+  it('店に1つのものは、条件が続いているときのいちばん新しい1件だけ', () => {
+    const a = done('unrouted', '2026-11-01T00:00:00Z'), b = done('unrouted_x', '2026-11-20T00:00:00Z'), s = S({ hasItems: true, places: 1, missing: 2 })
+    expect([a, b].map(t => stillWanted(s, t, [a, b]))).toEqual([false, true])
+    expect(stillWanted(S({ hasItems: true, places: 1 }), b, [a, b])).toBe(false)
   })
 })
