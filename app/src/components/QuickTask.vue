@@ -10,6 +10,8 @@ import {pushSubscribed} from '../composables/usePush.js'
 import TaskFilePick from './TaskFilePick.vue'
 import QuickTime from './QuickTime.vue'
 import {frequency} from '../../../shared/monthRules.js'
+import {dateWordLabel,findDateWord} from '../services/dateWords.js'
+import {useTaskRepeat} from '../composables/useTaskRepeat'
 import {localDateKey} from '../utils/localDate.js'
 import {TASK_TEXT_MAX,TASK_NOTE_MAX} from '../services/taskFields.js'
 
@@ -55,6 +57,26 @@ const chips=computed(()=>{
   if(notifyDone.value) a.push({id:'notify',text:'完了通知'})
   return a
 })
+// 業務名の「金曜」「明後日」「毎週月曜」から、日付・繰り返しの候補を1つ出す。押すまで何も変えない（名前の一部のこともある・User 2026-12-26）
+const {setRepeat}=useTaskRepeat(props.form,props.today)
+const nameInput=ref<HTMLInputElement>()
+const hint=computed(()=>{
+  if(repeat.value!=='none'||props.saved||made.value!==null) return null
+  const w=findDateWord(name.value,props.today)
+  if(!w||w.kind==='day'&&w.day===day.value) return null
+  return w.kind==='day'||canRepeat.value&&props.rows.some(r=>r.id==='repeat')?{w,text:dateWordLabel(w,props.today)}:null
+})
+function useHint(e:MouseEvent){
+  const w=hint.value?.w
+  if(!w) return
+  name.value=w.rest
+  if(w.kind==='day') emit('date',w.day)
+  else{
+    if(w.kind==='weekly') weekdays.value=w.weekdays
+    setRepeat(w.kind)
+  }
+  if(!e.detail) nameInput.value?.focus()   // キーボードで押したら、消えるボタンから名前へ戻す
+}
 function keep(){emit('keep',{draft:draftOf(props.form),event:false})}
 /** 残りの添付を送る。全部送れたら閉じる。残れば画面に置いて送り直せるようにする */
 async function sendFiles(id:string){
@@ -93,7 +115,10 @@ defineExpose({submit,sending,target,made,dirty:computed(()=>mode.value!==initial
     <button v-if="name.trim() && !target && !saved" type="button" :disabled="busy" @click="keep">一時保存</button>
   </header>
   <div class="fields" :inert="saved||made!==null">
-    <label>業務名<input v-model="name" class="ta-name" aria-label="業務名" placeholder="例&#x3000;備品を発注する" enterkeyhint="done" :maxlength="TASK_TEXT_MAX" /></label>
+    <div class="nm"><label>業務名<input ref="nameInput" v-model="name" class="ta-name" aria-label="業務名" placeholder="例&#x3000;備品を発注する" enterkeyhint="done" :maxlength="TASK_TEXT_MAX" /></label>
+      <!-- mousedown を止めて、打っている途中のキーボードを閉じない -->
+      <div role="status"><button v-if="hint" type="button" class="hint" @mousedown.prevent @click="useHint">{{ hint.text }}</button></div>
+    </div>
     <div>{{ repeat!=='none'?'開始日':group?'期限日':'日付' }}
       <div class="dates">
         <button v-for="(d,i) in [today,tomorrow]" :key="d" type="button" :aria-pressed="day===d" @click="emit('date',d)">{{ i?'明日':'今日' }}</button>
@@ -159,6 +184,7 @@ button,input,select,textarea{font:inherit;min-height:46px;box-sizing:border-box;
 input,select,textarea{font-size:16px;width:100%}
 input[type=checkbox]{width:20px;min-height:20px;accent-color:#006879}
 input.ta-name{height:51px}
+.hint{margin-top:8px;border-color:#007c98;color:#006983;min-height:44px;padding:4px 14px}
 .dates{margin-top:6px;display:grid;grid-template-columns:1fr 1fr 1.3fr;gap:6px}
 .dates button{padding:4px}
 button[aria-pressed=true]{border-color:#007c98;background:#e4f4f6;color:#006983}
