@@ -53,7 +53,7 @@ function until() {
 .re p { margin: 4px 0; }
 .re details label { display: grid; gap: 4px; margin: 4px 0; }
 .re input[type=date] { min-height: 44px; box-sizing: border-box; padding: 0 12px; border: 1px solid var(--border, #cad7db); border-radius: 10px; background: var(--surface, #fff); color: var(--text); font: inherit; font-size: 16px; }
-.re button { min-height: 44px; line-height: 44px; border: 0; padding: 0; background: none; color: #1a583e; font: inherit; font-weight: 700; line-height: 44px; text-align: left; cursor: pointer; }
+.re button { min-height: 44px; line-height: 44px; border: 0; padding: 0; background: none; color: #303130; font: inherit; font-weight: 700; line-height: 44px; text-align: left; cursor: pointer; }
 .re details button { display: block; }
 .re .err { color: #a43a35; }
 .re button:disabled { opacity: .5; }

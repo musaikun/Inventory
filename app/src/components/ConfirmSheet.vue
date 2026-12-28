@@ -45,7 +45,7 @@ onMounted(() => { inputRef.value?.focus(); inputRef.value?.select() })
 .cf-title { font-size: 17px; font-weight: 800; color: var(--text, #12303a); line-height: 1.5; }
 .cf-body { margin: 0; font-size: 14px; line-height: 1.7; color: var(--text-muted, #4c6a72); white-space: pre-line; }
 .cf-input { width: 100%; box-sizing: border-box; min-height: 50px; padding: 0 14px; border-radius: 12px; border: 1.5px solid var(--border, #d6e6ea); background: var(--surface, #fff); color: var(--text, #12303a); font-size: 16px; font-weight: 700; }
-.cf-input:focus { outline: none; border-color: var(--primary, #1f6b4f); }
+.cf-input:focus { outline: none; border-color: var(--primary, #2f3130); }
 .cf-input[aria-invalid="true"] { border-color: #dc2626; }
 .cf-err { margin: 0; font-size: 13px; font-weight: 700; color: #dc2626; }
 .cf-acts { display: flex; gap: 8px; margin-top: 4px; }

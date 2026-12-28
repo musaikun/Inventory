@@ -50,7 +50,7 @@ const emit = defineEmits<{ undo: [], dismiss: [], answer: [more: boolean] }>()
   position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%);
   display: flex; align-items: center; gap: 10px;
   width: calc(100% - 28px); max-width: 520px; box-sizing: border-box;
-  background: #12303a; color: #fff; border-radius: 14px;
+  background: #2f3130; color: #fff; border-radius: 14px;
   padding: 10px 10px 10px 16px; z-index: 62; box-shadow: 0 6px 20px rgba(0,0,0,0.32);
 }
 .af-undo-msg { flex: 1; min-width: 0; font-size: 13px; font-weight: 700; line-height: 1.4; }
@@ -60,7 +60,7 @@ const emit = defineEmits<{ undo: [], dismiss: [], answer: [more: boolean] }>()
 .af-undo-x { flex-shrink: 0; min-width: 32px; min-height: 40px; border: none; background: none; color: #587076; font-size: 14px; cursor: pointer; }
 .af-flashbar {
   position: fixed; left: 50%; bottom: 26px; transform: translateX(-50%);
-  background: #12303a; color: #fff; font-size: 13px; font-weight: 700;
+  background: #2f3130; color: #fff; font-size: 13px; font-weight: 700;
   padding: 10px 18px; border-radius: 22px; z-index: 61; box-shadow: 0 6px 20px rgba(0,0,0,0.28);
 }
 .af-flashbar.lifted { bottom: 88px; }

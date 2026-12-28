@@ -272,7 +272,7 @@ function onApply(): void {
   line-height: 1.6; margin-bottom: 10px;
 }
 .rm-hint { font-size: 13px; color: var(--text-muted, #4c6a72); line-height: 1.5; margin-bottom: 12px; }
-.rm-file { display: inline-block; font-weight: 700; color: var(--primary, #1f6b4f); margin-left: 4px; }
+.rm-file { display: inline-block; font-weight: 700; color: var(--primary, #2f3130); margin-left: 4px; }
 .rm-recipe { display: flex; align-items: center; gap: 8px; background: var(--primary-weak);
   border: 1px solid var(--primary-border); border-radius: 10px; padding: 7px 10px; margin-bottom: 10px; }
 .rm-recipe-t { flex: 1; min-width: 0; font-size: 11.5px; font-weight: 800; color: var(--primary); }
@@ -298,7 +298,7 @@ function onApply(): void {
   border: 1.5px solid #d6e6ea; border-radius: 10px;
   padding: 10px 12px; margin-bottom: 8px; cursor: pointer;
 }
-.rm-opt.on { border-color: var(--primary, #1f6b4f); background: #eef8f2; }
+.rm-opt.on { border-color: var(--primary, #2f3130); background: #f3f4f3; }
 .rm-opt-body { display: flex; flex-direction: column; gap: 2px; }
 .rm-opt-name { font-size: 13.5px; font-weight: 800; color: #12303a; }
 .rm-opt-desc { font-size: 12px; color: #4c6a72; line-height: 1.5; }

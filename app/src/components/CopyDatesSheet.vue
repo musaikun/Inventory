@@ -99,8 +99,8 @@ useEscapeKey(() => emit('close'))
 .cd-cal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
 .cd-wd { text-align: center; font-size: 10.5px; color: var(--text-muted); font-weight: 700; }
 .cd-d { aspect-ratio: 1; border: none; border-radius: 9px; background: var(--bg, #f3f6f8); font: inherit; font-size: 13px; font-weight: 800; color: var(--text); cursor: pointer; }
-.cd-d.on { background: var(--primary, #1f6b4f); color: #fff; }
-.cd-d.src { box-shadow: inset 0 0 0 2px var(--primary, #1f6b4f); }
+.cd-d.on { background: var(--primary, #2f3130); color: #fff; }
+.cd-d.src { box-shadow: inset 0 0 0 2px var(--primary, #2f3130); }
 .cd-d.past { background: none; color: #cbd5e1; cursor: default; }
 .cd-lb { display: grid; gap: 3px; font-size: 11.5px; font-weight: 800; color: var(--text-muted); }
 .cd-in { min-height: 42px; border: 1px solid var(--border); border-radius: 10px; padding: 0 10px; font: inherit; font-size: 15px; background: var(--surface); color: var(--text); }

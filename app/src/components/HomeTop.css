@@ -5,7 +5,7 @@
 .ht { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
 .ht-hd { position: relative; z-index: 1; flex: none; display: flex; align-items: center; gap: 8px; color: var(--text, #12303a);
   padding: calc(12px + env(safe-area-inset-top, 0px)) 16px 6px; background: var(--bg, #edf5f7); }   /* 上部の文字に背景のモチーフを重ねない */
-.ht-store { font-size: 12px; font-weight: 700; padding: 2px 9px; border-radius: 999px; background: rgba(31,107,79,.08); border: 1px solid rgba(31,107,79,.2); color: var(--text-muted); max-width: 34%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ht-store { font-size: 12px; font-weight: 700; padding: 2px 9px; border-radius: 999px; background: rgba(47,49,48,.08); border: 1px solid rgba(47,49,48,.2); color: var(--text-muted); max-width: 34%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ht-when { margin-left: auto; display: flex; align-items: center; gap: 8px; font-size: 12.5px; font-weight: 700; color: var(--text-muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .ht-wx { display: inline-flex; align-items: center; gap: 2px; }
 
@@ -35,15 +35,15 @@
 .ht-list { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior-y: contain; -webkit-overflow-scrolling: touch;
   display: grid; gap: 8px; align-content: start; padding: 4px 14px calc(104px + env(safe-area-inset-bottom, 0px)); }
 /* まだ開いていない業務の印 */
-.ht-nw { flex: none; width: 8px; height: 8px; border-radius: 50%; background: #1f6b4f; }
+.ht-nw { flex: none; width: 8px; height: 8px; border-radius: 50%; background: #2f3130; }
 /* 欄はどれも同じ白い枠（User 2026-12-28「背景はほしいけど、欄ごとの白い枠はあり」）。見出しは枠の上に出し、枠は見出しの高さ（--hh）から下に敷く
    （同日「見出しは白枠から出して分かりやすく」）。閉じた「これから・いつか」は高さが見出しだけになり、枠も消える。
    色は遅れ・期限超過の赤だけ（User 2026-12-26） */
 .ht-list { --text-muted: #3f5a62; }
 .ht-box { --ln: #e3ebee; --hh: 34px; position: relative; isolation: isolate; display: grid; gap: 0; min-width: 0; padding: 0 10px; }
 .ht-box::before { content: ''; position: absolute; z-index: -1; inset: var(--hh) 0 0; border-radius: 16px; background: #fff; }
-.ht-moreb { min-height: 44px; border: 0; border-top: 1px solid var(--ln); background: none; font: inherit; font-size: 13.5px; font-weight: 700; color: #1a583e; cursor: pointer; }
-.ht-only { display: flex; align-items: center; gap: 8px; padding-left: 14px; border-radius: 12px; background: #12303a; color: #fff; font-size: 14px; }
+.ht-moreb { min-height: 44px; border: 0; border-top: 1px solid var(--ln); background: none; font: inherit; font-size: 13.5px; font-weight: 700; color: #303130; cursor: pointer; }
+.ht-only { display: flex; align-items: center; gap: 8px; padding-left: 14px; border-radius: 12px; background: #2f3130; color: #fff; font-size: 14px; }
 .ht-only span { flex: 1; min-width: 0; }
 .ht-only small { flex: none; font-size: 13px; color: #c9dde3; font-variant-numeric: tabular-nums; }
 .ht-only button { flex: none; width: 44px; height: 44px; border: 0; background: none; color: inherit; font: inherit; font-weight: 700; cursor: pointer; }
@@ -56,7 +56,7 @@ button.ht-card:active, .ht-card .ht-nm:active { background: #f4fafb; }
 /* 並び替え・カレンダー・＋は同じ大きさの角丸の四角（User 2026-12-24） */
 .ht-fab { width: 56px; height: 56px; border-radius: 16px; border: none; display: grid; place-items: center; cursor: pointer; box-shadow: 0 6px 18px rgba(6,34,43,.28); }
 .ht-fab.add { background: var(--btn-bg); color: var(--btn-fg); box-shadow: 0 6px 18px rgba(6,34,43,.28); }
-.ht-fab.cal { background: #fff; color: var(--primary, #1f6b4f); }
+.ht-fab.cal { background: #fff; color: var(--primary, #2f3130); }
 .ht-fab:active { transform: scale(.96); }
 /* 済んだ瞬間: ○が緑に塗られて✓が弾み、カードが光ってから縮んで消える（User 2026-12-06） */
 .ht-card.done { animation: ht-done-card .3s ease-in forwards; pointer-events: none; }
@@ -77,19 +77,19 @@ button.ht-card:active, .ht-card .ht-nm:active { background: #f4fafb; }
 .ht-t2 { font-size: 12px; font-weight: 700; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ht-ck { flex: none; width: 22px; height: 22px; border-radius: 50%; border: 1.75px solid #8fa9b1; background: #fff; color: transparent; display: grid; place-items: center; padding: 0; cursor: pointer; transition: background .15s, border-color .15s; }
 .ht-ck:active { background: var(--ok, #22a55a); border-color: var(--ok, #22a55a); color: #fff; }
-.ht-to { flex: none; width: 22px; text-align: center; font-size: 18px; font-weight: 700; color: #1a583e; cursor: pointer; }   /* ○で済みにできない行。押すと開く */
+.ht-to { flex: none; width: 22px; text-align: center; font-size: 18px; font-weight: 700; color: #303130; cursor: pointer; }   /* ○で済みにできない行。押すと開く */
 .ht-card.ask { flex-wrap: wrap; }
 .ht-nm { flex: 1; min-width: 0; display: grid; gap: 0; border: none; background: none; padding: 4px 0; font: inherit; color: inherit; text-align: left; cursor: pointer; }
 .ht-nm b { font-size: 14px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ht-bar { position: relative; height: 4px; border-radius: 2px; background: #dde7ea; }
-.ht-bar i { display: block; height: 100%; background: #1f6b4f; border-radius: 2px; }
+.ht-bar i { display: block; height: 100%; background: #7d8381; border-radius: 2px; }
 /* 予定ではここまで（始まり〜締め切りの今日の位置） */
-.ht-bar s { position: absolute; top: -3px; width: 2px; height: 10px; margin-left: -1px; border-radius: 1px; background: #12303a; }
-.ht-now { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 900; color: #18543b; font-variant-numeric: tabular-nums; padding: 2px 0; }
+.ht-bar s { position: absolute; top: -3px; width: 2px; height: 10px; margin-left: -1px; border-radius: 1px; background: #2f3130; }
+.ht-now { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 900; color: #2e2f2e; font-variant-numeric: tabular-nums; padding: 2px 0; }
 .ht-now::before, .ht-now::after { content: ""; height: 1.5px; background: var(--primary); opacity: .45; }
 .ht-now::before { width: 8px; } .ht-now::after { flex: 1; }
 .ht-undo { position: fixed; left: 50%; bottom: calc(84px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); z-index: 60; display: flex; align-items: center; gap: 12px; width: max-content; max-width: calc(100vw - 24px); box-sizing: border-box;
-  padding: 10px 10px 10px 16px; border-radius: 14px; background: #12303a; color: #fff; font-size: 13.5px; font-weight: 700; box-shadow: 0 8px 24px rgba(0,0,0,.25); }
+  padding: 10px 10px 10px 16px; border-radius: 14px; background: #2f3130; color: #fff; font-size: 13.5px; font-weight: 700; box-shadow: 0 8px 24px rgba(0,0,0,.25); }
 .ht-undo span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ht-undo button { flex: none; border: none; border-radius: 9px; padding: 7px 12px; background: #fff; color: var(--primary); font: inherit; font-weight: 800; cursor: pointer; }
 .ht-none { font-size: 13px; color: var(--text-muted); font-weight: 700; text-align: center; margin: 0; padding: 14px 0; }

@@ -49,7 +49,7 @@ select{font-size:16px;border:1px solid var(--border,#ccd9dd);width:100%}
 .pair{display:flex;gap:8px}
 .ta-mdays{display:grid;grid-template-columns:repeat(7,1fr);gap:2px}
 .end{grid-column:span 2}
-.month-picker button.on{background:#1f6b4f;color:white}
+.month-picker button.on{background:#2f3130;color:white}
 .clear{justify-self:end;font-size:14px}
 small{line-height:1.6}
 </style>

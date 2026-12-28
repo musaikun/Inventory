@@ -376,7 +376,7 @@ useEscapeKey(requestClose)
   border: 1.5px solid #d6e6ea; border-radius: 10px;
   padding: 10px 12px; margin-bottom: 8px; cursor: pointer;
 }
-.mode-opt.on        { border-color: var(--primary, #1f6b4f); background: var(--primary-weak, #eef8f2); }
+.mode-opt.on        { border-color: var(--primary, #2f3130); background: var(--primary-weak, #f3f4f3); }
 .mode-opt.danger.on { border-color: #dc2626; background: #fef2f2; }
 .mode-opt input { margin-top: 3px; width: 16px; height: 16px; flex-shrink: 0; }
 .mode-body { display: flex; flex-direction: column; gap: 2px; }
@@ -391,7 +391,7 @@ useEscapeKey(requestClose)
 .count-num   { font-size: 20px; font-weight: 800; line-height: 1; }
 .count-label { font-size: 11px; font-weight: 700; color: #587076; }
 .count-cell.add  .count-num { color: #16a34a; }
-.count-cell.upd  .count-num { color: var(--primary, #1f6b4f); }
+.count-cell.upd  .count-num { color: var(--primary, #2f3130); }
 .count-cell.same .count-num { color: #587076; }
 .count-cell.skip .count-num { color: #b45309; }
 .count-cell.err  .count-num { color: #dc2626; }
@@ -435,12 +435,12 @@ useEscapeKey(requestClose)
 /* 解析に失敗したときの受け皿。エラーの直下に置き、次の操作をこの画面で完結させる */
 .map-columns-btn {
   width: 100%; margin-bottom: 12px; padding: 12px;
-  border: 1.5px solid #b0dcc6; border-radius: 10px;
-  background: #eef8f2; color: #17523c;
+  border: 1.5px solid #c5c9c7; border-radius: 10px;
+  background: #f3f4f3; color: #1f2120;
   font-size: 14px; font-weight: 800; cursor: pointer;
   -webkit-tap-highlight-color: transparent;
 }
-.map-columns-btn:active { background: #d3eee0; }
+.map-columns-btn:active { background: #e3e5e4; }
 .blocked-note { font-size: 12px; color: #b45309; font-weight: 700; margin: 0 0 8px; }
 .err-toggle { border-color: #fecaca; background: #fef2f2; color: #b91c1c; }
 
@@ -469,7 +469,7 @@ useEscapeKey(requestClose)
 .diff-field  { color: #587076; min-width: 68px; }
 .diff-before { color: #587076; text-decoration: line-through; }
 .diff-arrow  { color: #bfd6dc; }
-.diff-after  { color: var(--primary, #1f6b4f); font-weight: 700; }
+.diff-after  { color: var(--primary, #2f3130); font-weight: 700; }
 
 .skip-row { display: flex; flex-wrap: wrap; gap: 8px; font-size: 12px; padding: 5px 0; border-bottom: 1px solid #edf5f7; }
 .skip-row:last-child { border-bottom: none; }

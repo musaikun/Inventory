@@ -113,7 +113,7 @@ const cells = computed(() => {
 .ip { display: grid; gap: 6px; min-width: 0; }
 .ip-f { display: flex; align-items: center; gap: 6px; width: 100%; min-height: 44px; border: 1.5px solid #b9d3da; border-radius: 10px; background: var(--surface, #fff);
   padding: 4px 10px; font: inherit; color: var(--text); cursor: pointer; text-align: left; box-sizing: border-box; }
-.ip.open .ip-f { border-color: var(--primary, #1f6b4f); box-shadow: 0 0 0 3px rgba(31,107,79,.15); }
+.ip.open .ip-f { border-color: var(--primary, #2f3130); box-shadow: 0 0 0 3px rgba(47,49,48,.15); }
 .ip-l { font-size: 11px; font-weight: 800; color: var(--text-muted); flex: none; }
 .ip-f b { flex: 1; min-width: 0; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ip-f b.none { color: var(--text-muted); font-weight: 700; }
@@ -122,7 +122,7 @@ const cells = computed(() => {
 .ip-cal { touch-action: pan-y; user-select: none; }
 .ip-ch { display: flex; align-items: center; justify-content: space-between; }
 .ip-ch b { font-size: 14.5px; }
-.ip-ch button { border: none; background: none; font-size: 22px; line-height: 1; min-width: 44px; min-height: 36px; color: var(--primary, #1f6b4f); cursor: pointer; }
+.ip-ch button { border: none; background: none; font-size: 22px; line-height: 1; min-width: 44px; min-height: 36px; color: var(--primary, #2f3130); cursor: pointer; }
 .ip-g { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; text-align: center; }
 .ip-g.next { animation: ip-in-r .18s ease-out; }
 .ip-g.prev { animation: ip-in-l .18s ease-out; }
@@ -132,11 +132,11 @@ const cells = computed(() => {
 .ip-w { font-size: 10.5px; font-weight: 800; color: var(--text-muted); padding: 2px 0; }
 .ip-d { border: none; background: none; border-radius: 10px; min-height: 38px; font: inherit; font-size: 14px; font-weight: 700; color: var(--text); cursor: pointer; }
 .ip-d.sun { color: #dc2626; } .ip-d.sat { color: #2563eb; }
-.ip-d.today { box-shadow: inset 0 0 0 1.5px var(--primary, #1f6b4f); }
-.ip-d.on { background: var(--primary, #1f6b4f); color: #fff; }
+.ip-d.today { box-shadow: inset 0 0 0 1.5px var(--primary, #2f3130); }
+.ip-d.on { background: var(--primary, #2f3130); color: #fff; }
 .ip-d:disabled { opacity: .3; cursor: default; }
 .ip-q { display: flex; gap: 6px; flex-wrap: wrap; }
-.ip-q button { border: 1px solid var(--border, #dbe5e8); background: var(--surface, #fff); border-radius: 999px; padding: 6px 12px; font: inherit; font-size: 12.5px; font-weight: 800; color: var(--primary, #1f6b4f); cursor: pointer; }
-.ip-q button.ok { background: var(--primary, #1f6b4f); color: #fff; border-color: var(--primary, #1f6b4f); }
+.ip-q button { border: 1px solid var(--border, #dbe5e8); background: var(--surface, #fff); border-radius: 999px; padding: 6px 12px; font: inherit; font-size: 12.5px; font-weight: 800; color: var(--primary, #2f3130); cursor: pointer; }
+.ip-q button.ok { background: var(--primary, #2f3130); color: #fff; border-color: var(--primary, #2f3130); }
 .ip-q button:disabled { opacity: .4; }
 </style>

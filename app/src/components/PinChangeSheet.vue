@@ -107,15 +107,15 @@ useEscapeKey(() => close())
 .pc-bg { position: fixed; inset: 0; z-index: 140; background: rgba(6,34,43,.45); display: flex; align-items: flex-end; justify-content: center; }
 .pc { width: 100%; max-width: 520px; background: var(--surface, #fff); border-radius: 20px 20px 0 0; padding: 18px 16px calc(20px + env(safe-area-inset-bottom)); display: grid; gap: 12px; box-sizing: border-box; }
 .pc-t { font-size: 17px; }
-.pc-lead { margin: 0; font-size: 13px; line-height: 1.6; color: var(--text); background: #eef8f2; border-radius: 10px; padding: 10px 12px; }
+.pc-lead { margin: 0; font-size: 13px; line-height: 1.6; color: var(--text); background: #f3f4f3; border-radius: 10px; padding: 10px 12px; }
 .pc-lead.late { background: #fef2f2; color: #991b1b; }
 .pc-lb { display: grid; gap: 4px; font-size: 12px; font-weight: 800; color: var(--text-muted); }
 .pc-in { width: 100%; min-height: 46px; box-sizing: border-box; border: 1.5px solid #b9d3da; border-radius: 10px; padding: 0 12px; font: inherit; font-size: 18px; letter-spacing: .2em; background: #f7fbfc; color: var(--text); }
-.pc-in:focus { outline: none; border-color: var(--primary, #1f6b4f); background: var(--surface, #fff); box-shadow: 0 0 0 3px rgba(31,107,79,.15); }
+.pc-in:focus { outline: none; border-color: var(--primary, #2f3130); background: var(--surface, #fff); box-shadow: 0 0 0 3px rgba(47,49,48,.15); }
 .pc-hint { margin: -4px 0 0; font-size: 11.5px; color: var(--text-muted); }
 .pc-err { margin: 0; font-size: 13px; font-weight: 700; color: #b91c1c; }
 .pc-acts { display: flex; gap: 8px; }
 .pc-later { flex: 1; min-height: 48px; border: 1.5px solid #cfdde2; border-radius: 12px; background: var(--surface, #fff); font: inherit; font-weight: 800; color: var(--text); cursor: pointer; }
-.pc-go { flex: 2; min-height: 48px; border: none; border-radius: 12px; background: var(--grad-btn, #1f6b4f); color: var(--on-grad); font: inherit; font-size: 15px; font-weight: 900; cursor: pointer; }
+.pc-go { flex: 2; min-height: 48px; border: none; border-radius: 12px; background: var(--grad-btn, #2f3130); color: var(--on-grad); font: inherit; font-size: 15px; font-weight: 900; cursor: pointer; }
 .pc-go:disabled { opacity: .5; cursor: default; }
 </style>

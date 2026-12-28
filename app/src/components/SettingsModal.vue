@@ -366,12 +366,12 @@ function onRecipeDrop(e: DragEvent)    { recipeDragging.value = false; handleFil
 
 .guest-notice {
   padding: 14px 16px;
-  background: #eef8f2;
-  border: 1.5px solid #caedde;
+  background: #f3f4f3;
+  border: 1.5px solid #e5e6e5;
   border-radius: 10px;
   font-size: 13px;
   font-weight: 600;
-  color: #20704f;
+  color: #3d3e3d;
   line-height: 1.6;
   margin-bottom: 16px;
   text-align: center;

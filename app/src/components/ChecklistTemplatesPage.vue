@@ -179,7 +179,7 @@ useLayerWhile(() => !!edit.value, () => closeEdit())
 .ct-sec { display: inline-flex; align-items: center; gap: 6px; margin-top: 8px; font-size: 12px; font-weight: 900; color: #a16207; }
 .ct-card.fav { background: #fffdf5; }
 .ct-fab { position: absolute; right: 16px; bottom: calc(22px + env(safe-area-inset-bottom)); height: 52px; padding: 0 20px; border: none; border-radius: 999px; display: inline-flex; align-items: center; gap: 6px;
-  background: #1f6b4f; color: #fff; font: inherit; font-size: 15px; font-weight: 900; cursor: pointer; box-shadow: 0 8px 20px rgba(31,107,79,.4); }
+  background: #2f3130; color: #fff; font: inherit; font-size: 15px; font-weight: 900; cursor: pointer; box-shadow: 0 8px 20px rgba(47,49,48,.4); }
 .ct-bg { position: fixed; inset: 0; z-index: 120; background: rgba(6,34,43,.45); display: flex; align-items: flex-end; justify-content: center; }
 .ct-sh { width: 100%; max-width: 600px; box-sizing: border-box; max-height: 85dvh; overflow-y: auto; background: var(--surface, #fff); border-radius: 22px 22px 0 0; padding: 12px 16px calc(20px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 10px; }
 .ct-sh-h { display: flex; align-items: center; gap: 6px; }
@@ -187,7 +187,7 @@ useLayerWhile(() => !!edit.value, () => closeEdit())
 .ct-nm { display: grid; gap: 4px; }
 .ct-nm span { font-size: 11.5px; font-weight: 800; color: var(--text-muted); }
 .ct-nm input { min-height: 48px; border: 1.5px solid #b9d3da; border-radius: 12px; padding: 0 12px; font: inherit; font-size: 16px; font-weight: 800; color: var(--text); background: #f7fbfc; box-sizing: border-box; width: 100%; }
-.ct-nm input:focus { outline: none; border-color: var(--primary, #1f6b4f); background: var(--surface, #fff); box-shadow: 0 0 0 3px rgba(31,107,79,.15); }
+.ct-nm input:focus { outline: none; border-color: var(--primary, #2f3130); background: var(--surface, #fff); box-shadow: 0 0 0 3px rgba(47,49,48,.15); }
 .ct-nm input::placeholder { color: #94a3b8; font-weight: 600; }
 .ct-nm input:disabled { background: transparent; border-color: transparent; padding: 0; }
 .ct-sh-h input:focus { outline: none; }
@@ -198,21 +198,21 @@ useLayerWhile(() => !!edit.value, () => closeEdit())
 .ct-items li button { min-width: 36px; min-height: 36px; border: none; background: none; color: var(--text-muted); font-size: 14px; cursor: pointer; }
 .ct-items li button:disabled { opacity: .3; }
 .ct-items li.ct-row { padding-left: 0; }
-.ct-items li.ct-row.holding { box-shadow: inset 0 0 0 1.5px var(--primary, #1f6b4f); }
+.ct-items li.ct-row.holding { box-shadow: inset 0 0 0 1.5px var(--primary, #2f3130); }
 .ct-items li.ct-row.drag { background: #fff; box-shadow: 0 8px 20px rgba(6,34,43,.18); position: relative; z-index: 2; }
 .ct-items li .ct-handle { flex: none; width: 36px; min-height: 44px; color: #8aa0a8; font-size: 15px; letter-spacing: -3px; cursor: grab; touch-action: none; }
 .ct-items li.ct-row > .ct-it:first-child, .ct-items li.ct-row > span:first-child { margin-left: 6px; }
 .ct-it { flex: 1; min-width: 0; min-height: 36px; border: 1.5px solid transparent; border-radius: 8px; background: transparent; padding: 0 6px; margin-left: -6px; font: inherit; font-size: 14px; font-weight: 700; color: var(--text); }
-.ct-it:focus { outline: none; border-color: var(--primary, #1f6b4f); background: var(--surface, #fff); }
+.ct-it:focus { outline: none; border-color: var(--primary, #2f3130); background: var(--surface, #fff); }
 .ct-add { display: flex; gap: 6px; }
 .ct-add input { flex: 1; min-width: 0; min-height: 44px; border: 1.5px solid #d6e6ea; border-radius: 12px; padding: 0 12px; font: inherit; font-size: 15px; color: var(--text); background: var(--surface); }
-.ct-add button { width: 44px; min-height: 44px; border: none; border-radius: 12px; background: #e7f7f0; color: #19563d; cursor: pointer; display: grid; place-items: center; }
+.ct-add button { width: 44px; min-height: 44px; border: none; border-radius: 12px; background: #f3f4f3; color: #2f302f; cursor: pointer; display: grid; place-items: center; }
 .ct-add button:disabled { opacity: .4; }
 .ct-err { margin: 0; font-size: 12.5px; font-weight: 700; color: #b91c1c; }
 .ct-acts { display: flex; gap: 8px; flex-wrap: wrap; }
 .ct-acts button { min-height: 48px; border: none; border-radius: 14px; font: inherit; font-size: 14.5px; font-weight: 900; cursor: pointer; padding: 0 14px; }
 .ct-acts .del { background: none; color: #b91c1c; }
 .ct-acts .sub { background: #eef4f6; color: #3d545d; }
-.ct-acts .main { flex: 1; background: #1f6b4f; color: #fff; }
+.ct-acts .main { flex: 1; background: #2f3130; color: #fff; }
 .ct-acts button:disabled { opacity: .45; }
 </style>

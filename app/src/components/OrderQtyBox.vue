@@ -83,7 +83,7 @@ const by = computed(() => _of(props.order, 'by'))
 .oq-order.zero { background: #e2e8f0; }
 .oq-order.zero .oq-val { color: #475569; }
 .oq-stock.on { background: #e0f2fe; }
-.oq-stock.on .oq-val { color: #20704f; }
+.oq-stock.on .oq-val { color: #3d3e3d; }
 .oq-cell { flex: 1; display: flex; flex-direction: column; align-items: center; padding: 0 8px; min-width: 48px; }
 .oq-label { font-size: 9.5px; font-weight: 700; color: var(--text-muted); line-height: 1.2; }
 .oq-val { font-size: 16px; font-weight: 800; color: var(--text-muted); font-variant-numeric: tabular-nums; white-space: nowrap; }

@@ -93,8 +93,8 @@ async function remove(f:Entry){
 <style scoped>
 .task-files{display:grid;gap:8px;padding:14px;background:var(--surface,#fff);border-radius:14px;font-size:14px}
 div{display:flex;justify-content:space-between;gap:8px}
-button{min-height:44px;background:none;border:0;color:#1a583e;font:inherit;overflow-wrap:anywhere;text-align:left}
+button{min-height:44px;background:none;border:0;color:#303130;font:inherit;overflow-wrap:anywhere;text-align:left}
 button+button{flex:none;color:#a43a35}
 input{display:block;max-width:100%;margin-top:8px}
-input::file-selector-button{background:#edf6f2;border:0;border-radius:10px;min-height:44px;color:#154832}
+input::file-selector-button{background:#f4f5f4;border:0;border-radius:10px;min-height:44px;color:#272827}
 </style>

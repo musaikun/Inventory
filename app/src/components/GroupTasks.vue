@@ -93,9 +93,9 @@ async function cancel(t:GroupItem){
 <style scoped>
 header,.member{display:flex;justify-content:space-between;align-items:center;gap:10px;overflow-wrap:anywhere}
 small,progress{display:block;font-size:13px;margin-top:5px}
-progress{width:100%;height:7px;accent-color:#1a583e}
-button{font:inherit;color:#1a583e;border:none;background:none;min-height:44px;cursor:pointer}
-.primary{background:#1f6b4f;color:white;border-radius:12px;font-weight:bold;padding:0 18px}
+progress{width:100%;height:7px;accent-color:#303130}
+button{font:inherit;color:#303130;border:none;background:none;min-height:44px;cursor:pointer}
+.primary{background:#2f3130;color:white;border-radius:12px;font-weight:bold;padding:0 18px}
 button:disabled{opacity:.5}
 .member select{min-height:44px;max-width:70%}
 .member{font-size:14px;padding:6px 0}
@@ -105,6 +105,6 @@ button:disabled{opacity:.5}
 .group-sheet>label input{font-size:16px;padding:12px;border:1px solid var(--border,#cad7db);border-radius:12px;min-width:0}
 fieldset{border:0;padding:0;min-width:0}
 fieldset label{display:flex;align-items:center;gap:10px;min-height:44px;overflow-wrap:anywhere}
-input[type=checkbox]{accent-color:#1a583e;width:20px;height:20px}
+input[type=checkbox]{accent-color:#303130;width:20px;height:20px}
 [role=alert]{color:#a43a35}
 </style>

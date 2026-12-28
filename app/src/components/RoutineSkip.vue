@@ -43,7 +43,7 @@ async function send(state: 'skip' | null, reason = '') {
 .rs { display: grid; gap: 6px; font-size: 14px; }
 .rs p { margin: 0; color: #526570; }
 .rs form { display: grid; gap: 6px; max-height: 46dvh; overflow-y: auto; }
-.rs button { min-height: 44px; border: 0; background: none; color: #1a583e; font: inherit; font-weight: 700; text-align: left; padding: 0 4px; cursor: pointer; }
+.rs button { min-height: 44px; border: 0; background: none; color: #303130; font: inherit; font-weight: 700; text-align: left; padding: 0 4px; cursor: pointer; }
 .rs .why { border: 1px solid var(--border, #d6e6ea); border-radius: 10px; background: var(--surface, #fff); padding: 0 12px; }
 .rs label { display: grid; gap: 4px; font-weight: 700; }
 .rs input { min-height: 44px; box-sizing: border-box; padding: 0 12px; border: 1px solid var(--border, #cad7db); border-radius: 10px; background: var(--surface, #fff); color: var(--text); font: inherit; font-size: 16px; }

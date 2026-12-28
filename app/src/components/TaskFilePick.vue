@@ -37,7 +37,7 @@ async function pick(e: Event) {
 <style scoped>
 .fp, label { display: grid; gap: 6px; min-width: 0; }
 input { display: block; max-width: 100%; font-size: 14px; }
-input::file-selector-button { background: #edf6f2; border: 0; border-radius: 10px; min-height: 44px; padding: 0 12px; color: #154832; font: inherit; }
+input::file-selector-button { background: #f4f5f4; border: 0; border-radius: 10px; min-height: 44px; padding: 0 12px; color: #272827; font: inherit; }
 .one { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .one span { min-width: 0; overflow-wrap: anywhere; }
 .one button { flex: none; min-height: 44px; border: 0; background: none; color: #a43a35; font: inherit; }

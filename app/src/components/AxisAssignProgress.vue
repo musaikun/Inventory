@@ -44,16 +44,16 @@ const emit = defineEmits<{ 'open-rest': [], 'switch-axis': [index: number], 'add
 <style scoped>
 .af-progress { padding: 10px 14px 8px; background: #fff; border-bottom: 1px solid #edf5f7; flex-shrink: 0; }
 .af-prog-text { display: flex; align-items: center; gap: 6px; font-size: 13px; color: #1f3d45; margin-bottom: 6px; }
-.af-prog-text b { color: var(--primary, #1f6b4f); font-size: 15px; }
+.af-prog-text b { color: var(--primary, #2f3130); font-size: 15px; }
 .af-done { color: #16a34a; font-weight: 800; }
 .af-prog-pct { margin-left: auto; font-weight: 800; color: #4c6a72; }
 .af-prog-bar { height: 8px; background: #edf5f7; border-radius: 6px; overflow: hidden; }
-.af-prog-fill { height: 100%; background: var(--primary, #1f6b4f); border-radius: 6px; transition: width 0.35s ease; }
+.af-prog-fill { height: 100%; background: var(--primary, #2f3130); border-radius: 6px; transition: width 0.35s ease; }
 .af-prog-fill.done { background: #16a34a; }
 .af-prog-acts { display: flex; gap: 8px; margin-top: 8px; }
 .af-prog-acts:empty { display: none; }
-.af-switch-btn { margin-left: auto; flex-shrink: 0; min-height: 36px; border: 1px solid #bfd6dc; background: #fff; color: var(--primary, #1f6b4f); border-radius: 999px; padding: 0 12px; font-size: 12.5px; font-weight: 800; cursor: pointer; }
-.af-rest-btn { flex: 1; min-width: 0; min-height: 36px; border: 1.5px dashed var(--primary, #1f6b4f); background: #eef8f2; color: var(--primary, #1f6b4f); border-radius: 10px; font-size: 12.5px; font-weight: 800; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 8px; }
+.af-switch-btn { margin-left: auto; flex-shrink: 0; min-height: 36px; border: 1px solid #bfd6dc; background: #fff; color: var(--primary, #2f3130); border-radius: 999px; padding: 0 12px; font-size: 12.5px; font-weight: 800; cursor: pointer; }
+.af-rest-btn { flex: 1; min-width: 0; min-height: 36px; border: 1.5px dashed var(--primary, #2f3130); background: #f3f4f3; color: var(--primary, #2f3130); border-radius: 10px; font-size: 12.5px; font-weight: 800; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 8px; }
 /* ── 導線（User決定 2026-10-30）──────────────────────────────── */
 .af-prog-more { margin-top: 4px; font-size: 11.5px; font-weight: 800; color: #b45309; }
 </style>

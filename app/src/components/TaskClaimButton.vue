@@ -114,12 +114,12 @@ async function change(assignmentAction:keyof typeof messages) {
 </template>
 <style scoped>
 .attention { flex:none; width:44px; height:44px; border:0; cursor:pointer; background:radial-gradient(circle,#ffedc8 13px,transparent 14px); color:#914200; font-size:18px; font-weight:800 }
-.offer { background:#f0f8f5; padding:10px 14px; border-radius:14px; font-size:14px; color:#174647 }
+.offer { background:#f6f7f6; padding:10px 14px; border-radius:14px; font-size:14px; color:#174647 }
 .offer summary { cursor:pointer; line-height:44px; font-weight:700 }
 .offer select,.accept { min-height:44px; max-width:100%; border-radius:10px; padding:0 10px; font-size:16px }
-.accept { background:#1f6b4f; color:white; border:0; margin:6px 12px 6px 0 }
+.accept { background:#2f3130; color:white; border:0; margin:6px 12px 6px 0 }
 .accept:disabled { opacity:.5 }
-.claim,.mine { flex:none; font-size:12px; font-weight:700; color:#175038 }
+.claim,.mine { flex:none; font-size:12px; font-weight:700; color:#2c2d2c }
 .claim { min-height:44px; border:none; background:transparent; padding:0 6px; cursor:pointer; text-decoration:underline; text-underline-offset:3px }
 .claim:disabled { opacity:.55 }
 </style>

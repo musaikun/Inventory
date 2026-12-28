@@ -196,15 +196,15 @@ async function undo(t: Task) {
 .dh-h { display: flex; align-items: center; gap: 8px; padding: 10px 12px; background: var(--surface); border-bottom: 1px solid var(--border); }
 .dh-h b { flex: 1; font-size: 17px; font-weight: 900; color: var(--text); }
 .dh-x { width: 40px; height: 40px; border: none; border-radius: 12px; background: #eef4f6; font: inherit; font-size: 22px; font-weight: 800; color: var(--text); cursor: pointer; }
-.dh-rt { display: inline-flex; align-items: center; gap: 4px; min-height: 36px; padding: 0 12px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); font: inherit; font-size: 12.5px; font-weight: 800; color: var(--primary, #1f6b4f); cursor: pointer; }
+.dh-rt { display: inline-flex; align-items: center; gap: 4px; min-height: 36px; padding: 0 12px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); font: inherit; font-size: 12.5px; font-weight: 800; color: var(--primary, #2f3130); cursor: pointer; }
 .dh-f { display: grid; gap: 8px; padding: 10px 12px; background: var(--surface); border-bottom: 1px solid var(--border); }
 .dh-seg { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
-.dh-seg button { min-height: 44px; border: 0; border-radius: 12px; background: var(--surface); font: inherit; font-size: 14px; font-weight: 700; color: #1a583e; cursor: pointer; }
-.dh-seg button.on { background: #1f6b4f; color: #fff; }
+.dh-seg button { min-height: 44px; border: 0; border-radius: 12px; background: var(--surface); font: inherit; font-size: 14px; font-weight: 700; color: #303130; cursor: pointer; }
+.dh-seg button.on { background: #2f3130; color: #fff; }
 .dh-q { min-height: 44px; padding: 0 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); font: inherit; font-size: 16px; color: var(--text); }
 .dh-chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .dh-chips select { min-height: 44px; padding: 0 10px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); font: inherit; font-size: 16px; font-weight: 700; color: var(--text); }
-.dh-chips select.on { border-color: var(--primary, #1f6b4f); background: #e7f7f0; color: var(--primary, #1f6b4f); }
+.dh-chips select.on { border-color: var(--primary, #2f3130); background: #f3f4f3; color: var(--primary, #2f3130); }
 .dh-clear { min-height: 44px; padding: 0 10px; border: none; background: none; font: inherit; font-size: 14px; font-weight: 800; color: #b91c1c; cursor: pointer; }
 .dh-sum { margin: 0; font-size: 12.5px; font-weight: 700; color: var(--text-muted); }
 .dh-sum b { font-size: 16px; font-weight: 900; color: var(--text); margin-right: 1px; }

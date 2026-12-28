@@ -200,11 +200,11 @@ async function onStart() {
 .lp-card-host {
   background: var(--primary);
   color: #fff;
-  box-shadow: 0 4px 20px rgba(31,107,79,0.28);
+  box-shadow: 0 4px 20px rgba(47,49,48,0.28);
 }
 .lp-card-host:hover:not(:disabled) {
   transform: translateY(-2px);
-  box-shadow: 0 8px 28px rgba(31,107,79,0.36);
+  box-shadow: 0 8px 28px rgba(47,49,48,0.36);
 }
 
 .lp-card-icon { font-size: 26px; flex-shrink: 0; }

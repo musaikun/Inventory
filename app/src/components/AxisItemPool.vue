@@ -171,30 +171,30 @@ defineExpose({ scrollToItem })
 }
 /* 長押しの判定中。待ち時間そのものは消せないので、掴めていることを先に見せる。
    transform は横スワイプの追従が使っているので触らない。 */
-.af-item.pressing { background: #eef8f2; box-shadow: inset 0 0 0 2px #c7d2fe; }
+.af-item.pressing { background: #f3f4f3; box-shadow: inset 0 0 0 2px #c7d2fe; }
 .af-item.swipe-dragging { transition: none; }
-.af-item:focus-visible { outline: 2px solid var(--primary, #1f6b4f); outline-offset: 2px; }
-.af-item.in { background: #eef8f2; border-color: var(--primary-border, #b0dcc6); }
+.af-item:focus-visible { outline: 2px solid var(--primary, #2f3130); outline-offset: 2px; }
+.af-item.in { background: #f3f4f3; border-color: var(--primary-border, #c5c9c7); }
 .af-item.pop { animation: af-pop 0.35s ease; }
-@keyframes af-pop { 0% { transform: scale(1); } 40% { transform: scale(1.03); background: #d3eee0; } 100% { transform: scale(1); } }
+@keyframes af-pop { 0% { transform: scale(1); } 40% { transform: scale(1.03); background: #e3e5e4; } 100% { transform: scale(1); } }
 .af-item.locate { animation: af-locate 1.6s ease-out; }
 @keyframes af-locate {
-  0%   { box-shadow: 0 0 0 0 rgba(31,107,79, 0); }
-  18%  { box-shadow: 0 0 16px 4px rgba(31,107,79, 0.55); border-color: var(--primary, #1f6b4f); }
-  100% { box-shadow: 0 0 0 0 rgba(31,107,79, 0); }
+  0%   { box-shadow: 0 0 0 0 rgba(47,49,48, 0); }
+  18%  { box-shadow: 0 0 16px 4px rgba(47,49,48, 0.55); border-color: var(--primary, #2f3130); }
+  100% { box-shadow: 0 0 0 0 rgba(47,49,48, 0); }
 }
 .af-check { width: 28px; height: 28px; flex-shrink: 0; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 16px; font-weight: 800; color: #bfd6dc; border: 1.5px solid #d6e6ea; }
-.af-item.in .af-check { background: var(--primary, #1f6b4f); color: #fff; border-color: var(--primary, #1f6b4f); }
+.af-item.in .af-check { background: var(--primary, #2f3130); color: #fff; border-color: var(--primary, #2f3130); }
 .af-item-name { flex: 1; min-width: 0; font-size: 15px; font-weight: 600; color: #12303a; }
 /* 数えていない理由は2つ。色で役割を分ける（新規＝これから／未計測＝ずっと無い）。
    窓（直近3回）を添えるのは、何と比べた話なのかがバッジだけでは読めないため */
 .af-item-unused { flex-shrink: 0; font-size: 10px; font-weight: 800; color: #b45309; background: #fffbeb; border: 1px solid #fde68a; border-radius: 6px; padding: 2px 6px; }
 .af-item-unused i { font-style: normal; font-weight: 700; opacity: .72; margin-right: 3px; }
-.af-item-new { flex-shrink: 0; font-size: 10px; font-weight: 800; color: #17523c; background: #eef8f2; border: 1px solid #b0dcc6; border-radius: 6px; padding: 2px 6px; }
+.af-item-new { flex-shrink: 0; font-size: 10px; font-weight: 800; color: #1f2120; background: #f3f4f3; border: 1px solid #c5c9c7; border-radius: 6px; padding: 2px 6px; }
 .af-filter-note { margin: -2px 14px 6px; font-size: 11px; line-height: 1.5; color: #4c6a72; }
 .af-item-tags { display: flex; flex-wrap: wrap; gap: 4px; justify-content: flex-end; max-width: 34%; }
 .af-item-tag { font-size: 10px; font-weight: 700; color: #4c6a72; background: #edf5f7; border-radius: 6px; padding: 2px 7px; }
-.af-item-tag.cur { color: #fff; background: var(--primary, #1f6b4f); }
+.af-item-tag.cur { color: #fff; background: var(--primary, #2f3130); }
 /* 左スワイプで現れる非表示アクション。色は引いた量に応じて灰→赤へ寄る */
 .af-row-action {
   position: absolute; top: 0; bottom: 0; right: 0; width: 96px;

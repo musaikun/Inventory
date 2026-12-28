@@ -57,7 +57,7 @@ defineExpose({ ready, save, showAlerts })
 .hb-row button { display: flex; align-items: center; justify-content: center; gap: 4px; min-width: 0; min-height: 44px; padding: 0 4px; border: 0; border-radius: 12px;
   background: #fff; color: #24424c; font: inherit; font-size: 13px; font-weight: 700; white-space: nowrap; cursor: pointer; }
 .hb-row button[aria-expanded=true] { box-shadow: inset 0 0 0 1.5px #8fa9b1; }
-.hb-row i { min-width: 19px; box-sizing: border-box; padding: 0 4px; border-radius: 12px; background: #e3eef1; color: #164d36; font-style: normal; font-size: 12px; line-height: 19px; text-align: center; font-variant-numeric: tabular-nums; }
+.hb-row i { min-width: 19px; box-sizing: border-box; padding: 0 4px; border-radius: 12px; background: #e3eef1; color: #2a2b2a; font-style: normal; font-size: 12px; line-height: 19px; text-align: center; font-variant-numeric: tabular-nums; }
 .hb-tray { display: grid; grid-template-rows: minmax(0, 1fr); margin-top: 6px; border-radius: 16px; background: #fff; }
 .hb-in { min-height: 0; overflow: hidden; padding: 0 8px; }
 @media (prefers-reduced-motion: no-preference) {

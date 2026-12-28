@@ -37,7 +37,7 @@ useEscapeKey(() => emit('close'))
 .gd-title { font-size: 24px; font-weight: 800; color: var(--text, #12303a); }
 .gd-text { margin: 0; font-size: 15px; line-height: 1.8; color: var(--text, #12303a); }
 .gd-count { padding: 10px 18px; border-radius: 14px; background: var(--surface, #fff); border: 1px solid var(--border, #d6e6ea); font-size: 14px; font-weight: 700; color: var(--text, #12303a); }
-.gd-count b { font-size: 26px; font-weight: 800; color: var(--primary, #1f6b4f); margin-right: 6px; }
+.gd-count b { font-size: 26px; font-weight: 800; color: var(--primary, #2f3130); margin-right: 6px; }
 .gd-note { margin: 0; font-size: 13px; line-height: 1.7; color: var(--text-muted, #4c6a72); }
 .gd-btn { margin-top: 8px; width: 100%; min-height: 52px; border-radius: 14px; border: 1px solid var(--border, #d6e6ea); background: var(--surface, #fff); color: var(--text, #12303a); font-size: 16px; font-weight: 800; cursor: pointer; }
 </style>

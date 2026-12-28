@@ -69,7 +69,7 @@ function onTap() {
 .rr:first-child { border-top: none; }
 .rr-main { width: 100%; display: flex; align-items: center; gap: 10px; padding: 9px 6px; border: none; background: none; font: inherit; color: var(--text); text-align: left; cursor: pointer; }
 .rr-ic { flex: none; width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center; font-size: 14px; }
-.rr-ic.stock { background: #d3eee0; } .rr-ic.order { background: #ffedd5; } .rr-ic.in { background: #dcfce7; } .rr-ic.out { background: #fee2e2; }
+.rr-ic.stock { background: #e3e5e4; } .rr-ic.order { background: #ffedd5; } .rr-ic.in { background: #dcfce7; } .rr-ic.out { background: #fee2e2; }
 .rr-tm { flex: none; width: 40px; font-size: 12px; font-weight: 800; color: var(--text-muted); font-variant-numeric: tabular-nums; }
 .rr-tx { flex: 1; min-width: 0; display: grid; }
 .rr-tx b { font-size: 14px; }

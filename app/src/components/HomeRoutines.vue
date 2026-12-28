@@ -75,6 +75,6 @@ const detail = (s: SlotRun) => emit('open', { type: 'list', clId: s.cl.id, slot:
 .it { display: flex; align-items: center; gap: 10px; padding: 2px 3px; }
 .tx { flex: 1; min-width: 0; display: flex; justify-content: space-between; gap: 10px; font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
 .tx small { flex: none; font-size: 12.5px; font-weight: 500; color: #526570; }
-.more { padding: 0 5px; font-size: 13px; font-weight: 700; color: #1a583e; }
+.more { padding: 0 5px; font-size: 13px; font-weight: 700; color: #303130; }
 .err { margin: 0; padding: 4px 5px; font-size: 13px; color: #a43a35; }
 </style>

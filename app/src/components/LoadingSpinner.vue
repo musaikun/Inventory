@@ -34,8 +34,8 @@ defineProps({
   flex-shrink: 0;
   width: 22px;
   height: 22px;
-  border: 2.5px solid var(--primary-border, #b0dcc6);
-  border-top-color: var(--primary, #1f6b4f);
+  border: 2.5px solid var(--primary-border, #c5c9c7);
+  border-top-color: var(--primary, #2f3130);
   border-radius: 50%;
   animation: ld-spin 0.8s linear infinite;
 }

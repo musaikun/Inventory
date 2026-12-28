@@ -223,7 +223,7 @@ function resetReorder(item: string) { emit('setReorder', item, '') }
   border-radius: 16px; min-height: 36px; padding: 4px 12px;
   font-size: 12.5px; font-weight: 700; cursor: pointer; -webkit-tap-highlight-color: transparent;
 }
-.ob-chip.on { border-color: #1f6b4f; background: #eef8f2; color: #17523c; }
+.ob-chip.on { border-color: #2f3130; background: #f3f4f3; color: #1f2120; }
 .ob-stepper { display: flex; align-items: center; gap: 10px; }
 .ob-step {
   width: 44px; height: 44px; border-radius: 10px; border: 1.5px solid #bfd6dc; background: #fff;
@@ -233,7 +233,7 @@ function resetReorder(item: string) { emit('setReorder', item, '') }
 .ob-note { font-size: 11px; color: #587076; margin-top: 4px; }
 .ob-link {
   border: none; background: none; padding: 6px 0; min-height: 32px;
-  color: #1f6b4f; font-size: 12px; font-weight: 700; cursor: pointer;
+  color: #2f3130; font-size: 12px; font-weight: 700; cursor: pointer;
 }
 .ob-cats { display: flex; flex-direction: column; gap: 6px; margin-top: 4px; }
 .ob-cat { display: flex; align-items: center; gap: 8px; }
@@ -243,7 +243,7 @@ function resetReorder(item: string) { emit('setReorder', item, '') }
   font-size: 15px; font-weight: 700; text-align: right; color: #12303a; background: #fff;
 }
 .ob-input.manual { border-color: #fecaca; color: #b91c1c; }
-.ob-input:focus, .ob-cat-input:focus { outline: none; border-color: #1f6b4f; }
+.ob-input:focus, .ob-cat-input:focus { outline: none; border-color: #2f3130; }
 .ob-cancel { display: block; margin: 6px auto 0; }
 
 .ob-summary { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }

@@ -259,9 +259,9 @@ watch(() => props.item, () => { note.value = ''; selDay.value = localDateKey() }
 .is-noimg { font-size: 9px; font-weight: 700; color: #587076; text-align: center; line-height: 1.1; }
 .is-name { font-size: 18px; font-weight: 800; color: #0b2229; overflow-wrap: anywhere; }
 .is-x { border: none; background: none; font-size: 20px; color: #587076; cursor: pointer; }
-.is-stock { background: #eef8f2; border-radius: 14px; padding: 12px 14px; display: flex; justify-content: space-between; align-items: flex-end; gap: 10px; }
+.is-stock { background: #f3f4f3; border-radius: 14px; padding: 12px 14px; display: flex; justify-content: space-between; align-items: flex-end; gap: 10px; }
 .is-lbl { font-size: 12px; font-weight: 700; color: #4c6a72; }
-.is-val { font-size: 30px; font-weight: 800; color: var(--primary, #1f6b4f); font-variant-numeric: tabular-nums; }
+.is-val { font-size: 30px; font-weight: 800; color: var(--primary, #2f3130); font-variant-numeric: tabular-nums; }
 .is-val small { font-size: 14px; margin-left: 2px; }
 .is-basis { font-size: 11px; color: #4c6a72; text-align: right; }
 .is-locked { background: #fffbeb; color: #b45309; border-radius: 10px; padding: 9px 12px; font-size: 12.5px; font-weight: 700; }
@@ -282,7 +282,7 @@ watch(() => props.item, () => { note.value = ''; selDay.value = localDateKey() }
 .is-info { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
 .is-info > * { background: #f6fafb; border-radius: 10px; padding: 7px 8px; min-width: 0; border: none; font: inherit; text-align: left; color: inherit; }
 .is-info > .is-tap { cursor: pointer; box-shadow: inset 0 0 0 1px #d6e6ea; -webkit-tap-highlight-color: transparent; }
-.is-info > .is-tap:active { background: #e3f6ee; }
+.is-info > .is-tap:active { background: #f2f3f2; }
 .is-name.is-tap { border: none; background: none; padding: 0; font-family: inherit; text-align: left; cursor: pointer; text-decoration: underline dotted #9fb6bc; text-underline-offset: 4px; }
 .is-more { display: block; margin: 14px auto 4px; border: none; background: none; color: #4c6a72; font: inherit; font-size: 13px; font-weight: 700; padding: 8px 12px; cursor: pointer; }
 .is-info small { display: block; font-size: 10px; color: #587076; }
@@ -293,7 +293,7 @@ watch(() => props.item, () => { note.value = ''; selDay.value = localDateKey() }
 .is-wd { font-size: 10px; text-align: center; color: #587076; }
 .is-cell { min-height: 48px; border-radius: 8px; background: #f6fafb; padding: 3px; display: grid; grid-template-rows: auto 1fr; font-size: 10px; border: 2px solid transparent; cursor: pointer; text-align: left; }
 .is-cell.blank { background: none; cursor: default; }
-.is-cell.sel { border-color: var(--primary, #1f6b4f); }
+.is-cell.sel { border-color: var(--primary, #2f3130); }
 .is-d { color: #587076; }
 .is-ns { display: grid; justify-items: center; align-content: center; line-height: 1.15; }
 .n { font-weight: 800; font-size: 11px; font-variant-numeric: tabular-nums; }
@@ -306,7 +306,7 @@ watch(() => props.item, () => { note.value = ''; selDay.value = localDateKey() }
 .is-ent { display: grid; grid-template-columns: 46px 1fr auto; gap: 8px; align-items: center; padding: 8px 10px; border-top: 1px solid #d6e6ea; font-size: 13px; }
 .is-ent.del .is-t, .is-ent.del .is-k, .is-ent.del .is-who { opacity: .55; } .is-ent.del .is-k { text-decoration: line-through; }
 .is-act { border: 1px solid #d6e6ea; background: #fff; color: #4c6a72; border-radius: 8px; padding: 4px 9px; font-size: 11.5px; font-weight: 700; cursor: pointer; }
-.is-act.restore { color: var(--primary, #1f6b4f); border-color: var(--primary, #1f6b4f); }
+.is-act.restore { color: var(--primary, #2f3130); border-color: var(--primary, #2f3130); }
 .is-t { color: #587076; font-variant-numeric: tabular-nums; }
 .is-k { font-weight: 800; } .is-k.in { color: #15803d; } .is-k.out { color: #dc2626; } .is-k.st { color: #7c3aed; }
 .is-who { color: #587076; font-size: 11px; margin-left: 6px; }

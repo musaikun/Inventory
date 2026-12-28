@@ -166,7 +166,7 @@ onUnmounted(() => { clearTimeout(_settleT); clearTimeout(_okT) })
 .hm { position: fixed; inset: 0; z-index: 45; display: flex; flex-direction: column; background: var(--bg, #edf5f7); }
 .hm-h { flex: none; display: flex; align-items: center; gap: 8px; padding: calc(12px + env(safe-area-inset-top, 0px)) 14px 10px; background: #fff; border-bottom: 1px solid #d6e6ea; }
 .hm-back, .hm-sp { width: 64px; }
-.hm-back { text-align: left; border: none; background: none; color: var(--primary, #1f6b4f); font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; padding: 4px 2px; }
+.hm-back { text-align: left; border: none; background: none; color: var(--primary, #2f3130); font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; padding: 4px 2px; }
 .hm-h b { flex: 1; text-align: center; font-size: 16px; font-weight: 800; color: #12303a; }
 .hm-body { flex: 1; min-height: 0; display: flex; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; overscroll-behavior-x: contain; scrollbar-width: none; }
 .hm-body:focus:not(:focus-visible) { outline: none; }
@@ -174,15 +174,15 @@ onUnmounted(() => { clearTimeout(_settleT); clearTimeout(_okT) })
 .hm-pane { flex: 0 0 100%; width: 100%; min-height: 0; display: flex; flex-direction: column; scroll-snap-align: start; scroll-snap-stop: always; }
 .hm-list { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior-y: contain; padding: 6px 12px 20px; display: grid; gap: 6px; align-content: start; }
 .hm-empty { margin: 24px 0; text-align: center; font-size: 13px; color: #587076; }
-.hm-all { justify-self: end; border: none; background: none; color: var(--primary, #1f6b4f); font: inherit; font-size: 13px; font-weight: 700; padding: 4px 2px; cursor: pointer; }
+.hm-all { justify-self: end; border: none; background: none; color: var(--primary, #2f3130); font: inherit; font-size: 13px; font-weight: 700; padding: 4px 2px; cursor: pointer; }
 .hm-row { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 12px; background: #fff; border: 1.5px solid #d6e6ea; cursor: pointer; }
-.hm-row.on { border-color: var(--primary, #1f6b4f); background: #e3f6ee; }
-.hm-row input { flex: none; width: 20px; height: 20px; accent-color: var(--primary, #1f6b4f); }
+.hm-row.on { border-color: var(--primary, #2f3130); background: #f2f3f2; }
+.hm-row input { flex: none; width: 20px; height: 20px; accent-color: var(--primary, #2f3130); }
 .hm-tx { flex: 1; min-width: 0; display: grid; }
 .hm-tx b { font-size: 15px; color: #12303a; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hm-tx small { font-size: 12px; color: #4c6a72; }
 .hm-stock { flex: none; font-style: normal; font-size: 12px; font-weight: 800; color: #b45309; }
 .hm-bar { flex: none; display: flex; gap: 8px; padding: 10px 12px calc(10px + env(safe-area-inset-bottom, 0px)); background: #fff; border-top: 1px solid #d6e6ea; }
-.hm-b { flex: 1; min-height: 48px; border: none; border-radius: 12px; background: var(--primary, #1f6b4f); color: #fff; font: inherit; font-size: 15px; font-weight: 800; cursor: pointer; }
+.hm-b { flex: 1; min-height: 48px; border: none; border-radius: 12px; background: var(--primary, #2f3130); color: #fff; font: inherit; font-size: 15px; font-weight: 800; cursor: pointer; }
 .hm-b.sub { flex: 0 0 auto; padding: 0 14px; background: #eef4f6; color: #3d545d; }
 </style>

@@ -60,11 +60,11 @@ const drop = (x: [string, string]) => { const v = now(); void save({ ...v, dates
 .sc summary { position: relative; min-height: 56px; display: grid; align-content: center; gap: 2px; font-size: 15px; font-weight: 700; cursor: pointer; }
 .sc small { font-size: 13px; font-weight: 500; color: #526570; }
 .sc-w { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
-.sc button { min-height: 44px; border: 0; border-radius: 10px; background: #e5ecef; color: #1a583e; font: inherit; font-weight: 700; cursor: pointer; }
-.sc-w button[aria-pressed=true] { background: #1f6b4f; color: #fff; }
+.sc button { min-height: 44px; border: 0; border-radius: 10px; background: #e5ecef; color: #303130; font: inherit; font-weight: 700; cursor: pointer; }
+.sc-w button[aria-pressed=true] { background: #2f3130; color: #fff; }
 .sc button:disabled { opacity: .5; }
 .sc-d { display: flex; align-items: center; justify-content: space-between; min-height: 48px; font-weight: 700; }
-.sc-d button, .sc .sc-a { background: none; color: #1a583e; padding: 0; }
+.sc-d button, .sc .sc-a { background: none; color: #303130; padding: 0; }
 .sc label { display: grid; gap: 4px; margin-top: 8px; font-weight: 700; }
 .sc input { min-height: 44px; box-sizing: border-box; padding: 0 12px; border: 1px solid var(--border, #cad7db); border-radius: 10px; background: var(--surface, #fff); color: var(--text); font: inherit; font-size: 16px; }
 .sc p { margin: 0 0 10px; font-size: 13px; color: #526570; }

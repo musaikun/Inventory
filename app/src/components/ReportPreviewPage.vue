@@ -56,7 +56,7 @@ useEscapeKey(() => emit('close'))
 <style scoped>
 .rv { position: fixed; inset: 0; z-index: 130; display: flex; flex-direction: column; background: #fff; color: #12303a; }
 .rv-h { flex: none; display: flex; align-items: center; gap: 8px; padding: 12px 14px; padding-top: calc(12px + env(safe-area-inset-top, 0px)); border-bottom: 1px solid #d6e6ea; }
-.rv-back { width: 72px; text-align: left; border: none; background: none; color: var(--primary, #1f6b4f); font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; padding: 4px 2px; }
+.rv-back { width: 72px; text-align: left; border: none; background: none; color: var(--primary, #2f3130); font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; padding: 4px 2px; }
 .rv-h b { flex: 1; min-width: 0; text-align: center; font-size: 15px; font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rv-sp { width: 72px; }
 .rv-meta { flex: none; display: flex; flex-wrap: wrap; gap: 2px 14px; padding: 8px 14px; font-size: 12px; color: #4c6a72; border-bottom: 1px solid #e4edef; }
@@ -74,6 +74,6 @@ tr.sum td { font-weight: 900; border-top: 2px solid #12303a; border-bottom: none
 .rv-empty { flex: 1; margin: 0; padding: 60px 16px; text-align: center; font-size: 14px; font-weight: 700; color: #4c6a72; }
 .rv-fmt { flex: none; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; padding: 10px 12px calc(10px + env(safe-area-inset-bottom, 0px)); border-top: 1px solid #d6e6ea; background: #fff; }
 .rv-fmt button { min-height: 50px; border-radius: 12px; border: 1.5px solid #d6e6ea; background: #fff; color: #12303a; font: inherit; font-weight: 900; font-size: 15px; cursor: pointer; }
-.rv-fmt button.go { background: var(--primary, #1f6b4f); border-color: var(--primary, #1f6b4f); color: #fff; }
+.rv-fmt button.go { background: var(--primary, #2f3130); border-color: var(--primary, #2f3130); color: #fff; }
 .rv-fmt button:disabled { opacity: .45; cursor: default; }
 </style>

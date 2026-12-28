@@ -74,7 +74,7 @@ const minutes = computed(() => {
 .sd { display: grid; gap: 14px; }
 .sd-title { font-size: 17px; font-weight: 800; color: var(--text, #12303a); }
 .sd-main { border-radius: 16px; padding: 16px; background: var(--bg, #f6fafb); display: grid; gap: 6px; }
-.sd-num { font-size: 40px; font-weight: 800; line-height: 1.1; color: var(--primary, #1f6b4f); }
+.sd-num { font-size: 40px; font-weight: 800; line-height: 1.1; color: var(--primary, #2f3130); }
 .sd-num small { font-size: 14px; font-weight: 700; margin-left: 8px; color: var(--text, #12303a); }
 .sd-yen { font-size: 14px; font-weight: 700; color: var(--text-muted, #4c6a72); }
 .sd-yen b { font-size: 18px; color: var(--text, #12303a); margin: 0 6px 0 4px; }

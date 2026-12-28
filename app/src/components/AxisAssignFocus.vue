@@ -384,7 +384,7 @@ onUnmounted(() => {
 
 .af-busy { position: fixed; inset: 0; z-index: 90; background: rgba(15, 23, 42, .25); display: grid; place-items: center; }
 .af-busy-box { display: flex; align-items: center; gap: 10px; background: #fff; color: #12303a; border-radius: 14px; padding: 14px 18px; font-size: 14px; font-weight: 800; box-shadow: 0 10px 30px rgba(0, 0, 0, .2); }
-.af-spin { width: 22px; height: 22px; border-radius: 50%; border: 3px solid #cde3e8; border-top-color: var(--primary, #1f6b4f); animation: af-spin .8s linear infinite; }
+.af-spin { width: 22px; height: 22px; border-radius: 50%; border: 3px solid #cde3e8; border-top-color: var(--primary, #2f3130); animation: af-spin .8s linear infinite; }
 @keyframes af-spin { to { transform: rotate(360deg); } }
 
 /* ── 分類先の一括編集 ─────────────────────────────────────────
@@ -393,14 +393,14 @@ onUnmounted(() => {
 .af-empty-t { font-size: 16px; font-weight: 800; color: #12303a; margin-bottom: 6px; }
 .af-empty-n { font-size: 12.5px; line-height: 1.65; color: #4c6a72; margin: 0 0 14px; }
 .af-empty-n b { color: #12303a; }
-.af-empty-go { border: none; background: var(--primary, #1f6b4f); color: #fff; border-radius: 11px;
+.af-empty-go { border: none; background: var(--primary, #2f3130); color: #fff; border-radius: 11px;
   padding: 12px 20px; font-size: 14px; font-weight: 800; cursor: pointer; }
 .af-empty-g { font-size: 11px; line-height: 1.6; color: #587076; margin: 14px 0 0; }
 
 /* ── 確認・入力のダイアログ ──────────────────────────────────── */
 .af-count-btn {
-  flex: none; margin: 8px 12px 6px; min-height: 40px; border: 1px solid var(--primary-border, #b0dcc6); border-radius: 10px;
-  background: var(--primary-weak, #eef8f2); color: var(--primary, #1f6b4f); font-size: 13px; font-weight: 800; cursor: pointer;
+  flex: none; margin: 8px 12px 6px; min-height: 40px; border: 1px solid var(--primary-border, #c5c9c7); border-radius: 10px;
+  background: var(--primary-weak, #f3f4f3); color: var(--primary, #2f3130); font-size: 13px; font-weight: 800; cursor: pointer;
 }
 
 /* ── 導線（User決定 2026-10-30）──────────────────────────────── */

@@ -55,13 +55,13 @@ const rateCls = (r: number | null) => (r == null ? '' : r < RED_BELOW ? 'bad' : 
 <style scoped>
 .ro { display: grid; gap: 12px; }
 .ro-seg { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
-.ro-seg button { min-height: 44px; border: 0; border-radius: 12px; background: var(--surface, #fff); color: #1a583e; font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
-.ro-seg button[aria-pressed=true] { background: #1f6b4f; color: #fff; }
+.ro-seg button { min-height: 44px; border: 0; border-radius: 12px; background: var(--surface, #fff); color: #303130; font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
+.ro-seg button[aria-pressed=true] { background: #2f3130; color: #fff; }
 .ro-p { width: 100%; min-height: 48px; display: flex; align-items: center; gap: 8px; border: 0; border-top: 1px solid #f1f5f9; background: none; font: inherit; font-size: 14px; color: var(--text); text-align: left; cursor: pointer; }
 .ro-p:first-child { border-top: 0; }
 .ro-p b { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .ro-p span { font-size: 13px; }
-.ro-p[aria-pressed=true] { background: #e3f4ed; border-radius: 10px; padding: 0 8px; }
+.ro-p[aria-pressed=true] { background: #f0f1f0; border-radius: 10px; padding: 0 8px; }
 .ro-note { display: block; padding: 4px 0 8px; font-size: 12.5px; color: #526570; }
 .rtr-stats { display: flex; gap: 8px; }
 .rtr-stats div { flex: 1; background: var(--surface); border-radius: 14px; padding: 8px; text-align: center; box-shadow: 0 1px 3px rgba(0,0,0,.05); }
@@ -75,7 +75,7 @@ const rateCls = (r: number | null) => (r == null ? '' : r < RED_BELOW ? 'bad' : 
 .rtr-sq { flex: 1; display: grid; grid-template-columns: repeat(14, 1fr); grid-auto-rows: 14px; gap: 2px; }
 .rtr-sq i, .rtr-leg i { border-radius: 3px; background: #eef2f6; }
 .rtr-sq i.s, .rtr-leg i.s { background: #94a3b8; } .rtr-sq i.y, .rtr-leg i.y { background: #22c55e; } .rtr-sq i.n, .rtr-leg i.n { background: #f87171; } .rtr-sq i.p, .rtr-leg i.p { background: #fbbf24; }
-.rtr-sq i.t { background: #fff; outline: 2px solid #19573d; outline-offset: -2px; }
+.rtr-sq i.t { background: #fff; outline: 2px solid #303130; outline-offset: -2px; }
 .rtr-pc { width: 40px; flex: none; text-align: right; font-size: 12px; font-weight: 900; }
 .rtr-leg { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; color: var(--text-muted); font-weight: 700; }
 .rtr-leg i { display: inline-block; width: 11px; height: 11px; margin-right: 4px; vertical-align: -1px; }

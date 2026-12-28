@@ -198,25 +198,25 @@ header{padding:15px 19px 4px;font-size:18px;min-height:36px}
 .fields>*{flex:none}
 button,input,select,textarea{font:inherit;min-height:46px;box-sizing:border-box;border:1px solid #cadbe5;border-radius:12px;background:white;color:#182f3b;padding:9px 11px;font-weight:650;min-width:0}
 input,select,textarea{font-size:16px;width:100%}
-input[type=checkbox]{width:20px;min-height:20px;accent-color:#18533a}
+input[type=checkbox]{width:20px;min-height:20px;accent-color:#2d2e2d}
 input.ta-name{height:51px}
 .hints{display:flex;flex-wrap:wrap;gap:0 6px}
-.hint{margin-top:8px;border-color:#1e6849;color:#1a593f;min-height:44px;padding:4px 14px}
+.hint{margin-top:8px;border-color:#393a39;color:#313231;min-height:44px;padding:4px 14px}
 .dates{margin-top:6px;display:grid;grid-template-columns:1fr 1fr 1.3fr;gap:6px}
 .dates button{padding:4px}
-button[aria-pressed=true]{border-color:#1e6849;background:#e4f6ee;color:#1a593f}
+button[aria-pressed=true]{border-color:#393a39;background:#f2f3f2;color:#313231}
 button[aria-pressed=true]::before{content:'✓ '}
-.more,header button{border:0;color:#1b5e42;padding:0;min-height:40px}
+.more,header button{border:0;color:#333433;padding:0;min-height:40px}
 header button{font-size:14px}
 small,.ta-v{color:#526d7e;font-size:13px;font-weight:500}
 .chips{flex-wrap:wrap;gap:5px}
-.chips button{background:#e7f7f0;border:0;color:#18543b;font-size:13px;overflow-wrap:anywhere}
+.chips button{background:#f3f4f3;border:0;color:#2e2f2e;font-size:13px;overflow-wrap:anywhere}
 .check{min-height:44px}
 .msg{margin:0;padding:0 19px 8px;font-size:14px}
 .note{padding:0 19px}
 footer{border-top:1px solid #e2eaef;padding:12px 19px calc(16px + env(safe-area-inset-bottom));display:grid;grid-template-columns:2fr 3fr}
 footer button{color:#446073}
-footer .ta-go{background:#1f6b4f;color:white;text-align:center}
-footer .ta-go:disabled{background:#66716d}
+footer .ta-go{background:#2f3130;color:white;text-align:center}
+footer .ta-go:disabled{background:#8b908e}
 [role=alert]{color:#a43a35}
 </style>

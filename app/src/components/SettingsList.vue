@@ -195,12 +195,12 @@ async function save() {
 .sl-it:active { background: #edf5f7; }
 .sl-it:disabled { cursor: default; }
 .sl-it:disabled:active { background: none; }
-.sl-ic { width: 30px; height: 30px; border-radius: 9px; display: grid; place-items: center; font-size: 15px; background: #eef8f2; flex: none; }
+.sl-ic { width: 30px; height: 30px; border-radius: 9px; display: grid; place-items: center; font-size: 15px; background: #f3f4f3; flex: none; }
 .sl-tx { flex: 1; min-width: 0; display: grid; }
 .sl-tx b { font-size: 14px; font-weight: 700; }
 .sl-tx small { font-size: 11.5px; color: var(--text-muted, #4c6a72); margin-top: 1px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sl-val { font-size: 12px; color: var(--text-muted, #4c6a72); font-weight: 700; flex: none; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.sl-val.on { color: var(--primary, #1f6b4f); }
+.sl-val.on { color: var(--primary, #2f3130); }
 .sl-ar { color: #94a3b8; font-weight: 900; flex: none; }
 .sl-it.danger .sl-tx b { color: #b91c1c; }
 .sl-it.danger .sl-ic { background: #fef2f2; }
@@ -210,7 +210,7 @@ async function save() {
 .sl-note { margin: 0; font-size: 12px; color: var(--text-muted, #4c6a72); line-height: 1.5; }
 .sl-err { margin: 0; font-size: 12.5px; color: #b91c1c; font-weight: 700; }
 .sl-edit-row { display: flex; gap: 8px; justify-content: flex-end; }
-.sl-btn { min-height: 40px; padding: 0 14px; border: none; border-radius: 10px; background: var(--primary, #1f6b4f); color: #fff; font-weight: 800; font-size: 13.5px; cursor: pointer; }
+.sl-btn { min-height: 40px; padding: 0 14px; border: none; border-radius: 10px; background: var(--primary, #2f3130); color: #fff; font-weight: 800; font-size: 13.5px; cursor: pointer; }
 .sl-btn.sec { background: var(--surface, #fff); color: var(--text, #12303a); border: 1px solid var(--border, #d6e6ea); }
 .sl-btn:disabled { opacity: .5; }
 </style>

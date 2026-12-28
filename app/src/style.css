@@ -10,14 +10,14 @@
 :where(*) { touch-action: manipulation; }
 
 :root {
-  --primary:        #1f6b4f;
-  --primary-bright: #2a8463;
-  --primary-soft:   #d3eee0;
-  --primary-weak:   #eef8f2;
-  --primary-border: #b0dcc6;
-  --primary-deep:   #17523c;
-  --primary-mid:    #7cc9a5;
-  --primary-grad:   #2a8463;
+  --primary:        #2f3130;
+  --primary-bright: #4a4d4c;
+  --primary-soft:   #e3e5e4;
+  --primary-weak:   #f3f4f3;
+  --primary-border: #c5c9c7;
+  --primary-deep:   #1f2120;
+  --primary-mid:    #9a9f9d;
+  --primary-grad:   #4a4d4c;
   --success:      #16a34a;
   --danger:       #dc2626;
   --bg:           #edf5f7;
@@ -27,8 +27,8 @@
   --text-muted:   #4c6a72;
   --shadow:       0 2px 8px rgba(0,0,0,0.08);
   /* 見出しの下の細い線。青は使わない（ロゴの輪は AppMark などが自分で持つ） */
-  --grad-ring:    linear-gradient(90deg, #2a8463, #34d399);
-  /* 主なボタン。青・水色のグラデーションはやめ、深い緑の単色に（User 2026-12-28）。名前は使う所が多いのでそのまま */
+  --grad-ring:    linear-gradient(90deg, #4a4d4c, #9a9f9d);
+  /* 主なボタン。青・水色のグラデーションはやめ、墨色の単色に（User 2026-12-28）。名前は使う所が多いのでそのまま */
   --grad-btn:     linear-gradient(var(--primary), var(--primary));
   --on-grad:      #fff;
   /* 主なボタンの地と文字。発注（オレンジ）の画面では単色に戻す */
@@ -108,7 +108,7 @@ body[data-view="session"] .voice-section { padding: 12px 12px 10px; }
   position: sticky;
   top: 0;
   z-index: 10;
-  box-shadow: 0 2px 8px rgba(31,107,79,0.3);
+  box-shadow: 0 2px 8px rgba(47,49,48,0.3);
 }
 /* 見出しの下に、アイコンの光る輪の色の細い線（発注のオレンジの画面には付けない） */
 .app-header::after {
@@ -642,7 +642,7 @@ body[data-view="session"] .voice-section { padding: 12px 12px 10px; }
   top: calc(10px + env(safe-area-inset-top));
   left: 50%;
   transform: translateX(-50%);
-  background: #12303a;
+  background: #2f3130;
   color: #fff;
   /* 上下の余白は透明な枠で取る（padding だと4行で切った下の行が余白に覗く） */
   padding: 0 22px;
@@ -963,7 +963,7 @@ body[data-view="session"] .voice-section { padding: 12px 12px 10px; }
   position: fixed; right: max(16px, calc(50vw - 320px)); bottom: calc(20px + env(safe-area-inset-bottom)); z-index: 20;   /* 下のメニューはやめた（2026-11-28） */
   width: 58px; height: 58px; padding: 0; border: none; border-radius: 50%;
   background: var(--btn-bg); color: var(--btn-fg); display: grid; place-items: center; cursor: pointer;
-  box-shadow: 0 6px 18px rgba(31,107,79, 0.45);
+  box-shadow: 0 6px 18px rgba(47,49,48, 0.45);
 }
 .app-fab svg { width: 28px; height: 28px; }
 .app-fab:active { transform: scale(.96); }

@@ -79,11 +79,11 @@ const when = (iso: string) => { const d = new Date(iso); return `${d.getMonth() 
   <Teleport v-if="toastShow" to="body"><div class="toast" role="status" :data-type="toastType">{{ toastMsg }}</div></Teleport>
 </template>
 <style scoped>
-.rework { font-size:13px; color:#1d4f3a; overflow-wrap:anywhere; min-width:0 }
+.rework { font-size:13px; color:#2c2d2c; overflow-wrap:anywhere; min-width:0 }
 .rework p { margin:5px 0; white-space:pre-wrap }
 .rework .due { font-weight:700 }
 .rework .err { color:#a43a35 }
-.rework button { min-height:44px; background:transparent; border:0; color:#175038; font-weight:700; padding:4px; margin-right:10px; cursor:pointer }
+.rework button { min-height:44px; background:transparent; border:0; color:#2c2d2c; font-weight:700; padding:4px; margin-right:10px; cursor:pointer }
 .ask label { display:grid; gap:4px; margin:6px 0; font-weight:700 }
 .ask textarea,.ask input { box-sizing:border-box; width:100%; min-height:44px; padding:8px 10px; border:1px solid var(--border,#cad7db); border-radius:10px; background:var(--surface,#fff); color:var(--text); font:inherit; font-size:16px }
 </style>

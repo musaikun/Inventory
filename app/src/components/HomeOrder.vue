@@ -86,16 +86,16 @@ function keyboard() {
 </template>
 <style scoped>
 /* .trigger に touch-action:none は付けない。勢いよく払った直後の「＋」のタップを Chrome が1回無視する。スクロールは touchmove で止める */
-button{font:inherit;font-size:14px;font-weight:700;color:#1a583e;background:#edf8f3;border:0;border-radius:12px;min-height:44px;cursor:pointer}
+button{font:inherit;font-size:14px;font-weight:700;color:#303130;background:#f5f6f5;border:0;border-radius:12px;min-height:44px;cursor:pointer}
 .trigger{display:grid;place-content:center;justify-items:center;height:56px;width:56px;padding:0;border-radius:16px;font-size:12px;background:white;box-shadow:0 6px 18px #06222b47;user-select:none;-webkit-touch-callout:none}
-.trigger.on{background:#1f6b4f;color:#fff}
+.trigger.on{background:#2f3130;color:#fff}
 .shade{position:fixed;inset:0;background:#092c3e55;display:flex;align-items:flex-end;justify-content:center;padding:10px 10px calc(84px + env(safe-area-inset-bottom));z-index:4}
 section{background:#fff;color:#183644;padding:16px;border-radius:20px;width:min(100%,380px);max-height:100%;overflow:auto;font-size:14px;display:grid;gap:14px;box-sizing:border-box}
-section p{margin:0;text-align:center;font-size:12.5px;font-weight:700;color:#1b5c41}
+section p{margin:0;text-align:center;font-size:12.5px;font-weight:700;color:#323332}
 .choices{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:8px}
 .choices button{display:flex;align-items:center;gap:6px;padding:0 12px;text-align:left}
 .choices span{margin-left:auto;font-weight:600;font-variant-numeric:tabular-nums}
 small{display:block;margin-top:6px;font-size:12.5px;color:#3f5a62}
-button[aria-pressed=true]{background:#1f6b4f;color:white}
-.hover{outline:3px solid #288a62;outline-offset:-3px}
+button[aria-pressed=true]{background:#2f3130;color:white}
+.hover{outline:3px solid #7a7b7a;outline-offset:-3px}
 </style>

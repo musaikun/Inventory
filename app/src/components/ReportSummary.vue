@@ -60,10 +60,10 @@ const emit = defineEmits<{ 'fix-prices': []; open: [] }>()
 </template>
 
 <style scoped>
-.dash-fix { justify-self: start; margin-top: 8px; min-height: 40px; padding: 0 14px; border-radius: 12px; border: 1px solid var(--border, #d6e6ea); background: var(--surface, #fff); color: var(--primary, #1f6b4f); font-size: 14px; font-weight: 800; cursor: pointer; }
+.dash-fix { justify-self: start; margin-top: 8px; min-height: 40px; padding: 0 14px; border-radius: 12px; border: 1px solid var(--border, #d6e6ea); background: var(--surface, #fff); color: var(--primary, #2f3130); font-size: 14px; font-weight: 800; cursor: pointer; }
 .dash-open {
   display: block; width: 100%; margin-top: 12px; padding: 10px; border-radius: 10px;
-  border: 1.5px solid #b0dcc6; background: #eef8f2; color: #17523c; font-weight: 800; font-size: 13.5px; cursor: pointer;
+  border: 1.5px solid #c5c9c7; background: #f3f4f3; color: #1f2120; font-weight: 800; font-size: 13.5px; cursor: pointer;
 }
 
 .dash-summary-head { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; flex-wrap: wrap; }
@@ -71,7 +71,7 @@ const emit = defineEmits<{ 'fix-prices': []; open: [] }>()
 .dash-designate { font-size: 11px; color: #6b7280; margin-bottom: 8px; line-height: 1.5; }
 .dash-weekday {
   font-size: 12px; font-weight: 700; padding: 1px 8px; border-radius: 10px;
-  background: #eef8f2; color: #4338ca;
+  background: #f3f4f3; color: #4338ca;
 }
 .dash-weekday.sat { background: var(--primary-weak); color: var(--primary); }
 .dash-weekday.sun { background: #fef2f2; color: #dc2626; }

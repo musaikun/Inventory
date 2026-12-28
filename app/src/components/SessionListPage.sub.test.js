@@ -1,5 +1,5 @@
 // ホームの上に重なる画面（業務・品目・在庫）の開け閉めと、途中の棚卸・発注の品目の数（REF-001。分ける前に今の動きを留める）
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from 'vitest'
 import { createApp, nextTick } from 'vue'
 
 vi.mock('../utils/api.js', () => ({ HTTP_BASE: 'https://worker.test', apiFetch: vi.fn(async () => ({})), setAuthInvalidatedHandler: vi.fn() }))
@@ -48,6 +48,8 @@ const sub = name => shown().find(x => x.getAttribute('aria-label') === name) ?? 
 const openCal = () => click(host.querySelector('.ht-fab.cal[aria-label="カレンダーを開く"]'))
 const wait = ms => new Promise(r => setTimeout(r, ms))
 
+// 画面全体の最初の読み込みは数秒かかる。1件目の制限時間（5秒）に含めない
+beforeAll(async () => { await import('./SessionListPage.vue') }, 60_000)
 beforeEach(() => {
   localStorage.clear(); localStorage.setItem('_journal_view_v1', 'list'); sessionStorage.clear()
   vi.resetModules()

@@ -24,7 +24,7 @@ defineProps<{ trend: readonly TrendBar[] }>()
 .dash-trend-col { flex: 1; display: flex; flex-direction: column; align-items: center; height: 100%; }
 .dash-trend-bar-wrap { flex: 1; width: 100%; display: flex; align-items: flex-end; }
 .dash-trend-bar { width: 100%; background: linear-gradient(180deg, var(--primary-mid), var(--primary-border)); border-radius: 4px 4px 0 0; min-height: 4px; }
-.dash-trend-bar.sel { background: linear-gradient(180deg, #2a8463, var(--primary)); }
+.dash-trend-bar.sel { background: linear-gradient(180deg, #4a4d4c, var(--primary)); }
 .dash-trend-label { font-size: 10px; color: #6b7280; margin-top: 4px; }
 .dash-trend-label.sel { color: var(--primary); font-weight: 700; }
 .dash-trend-note { text-align: right; font-size: 11px; color: #6b7280; margin-top: 6px; }

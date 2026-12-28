@@ -250,7 +250,7 @@ defineExpose({ open: openPicker })
 
 .mm-tmpl-link {
   display: block; margin-top: 8px; border: none; background: none;
-  color: var(--primary, #1f6b4f); font-size: 12px; font-weight: 700;
+  color: var(--primary, #2f3130); font-size: 12px; font-weight: 700;
   text-decoration: underline; cursor: pointer; padding: 0;
 }
 
@@ -280,13 +280,13 @@ defineExpose({ open: openPicker })
   font-size: 12px; font-weight: 800; line-height: 1;
   cursor: pointer;
 }
-.mm-help-btn.on { background: var(--primary, #1f6b4f); color: #fff; border-color: var(--primary, #1f6b4f); }
+.mm-help-btn.on { background: var(--primary, #2f3130); color: #fff; border-color: var(--primary, #2f3130); }
 .mm-help-btn.danger.on { background: #dc2626; border-color: #dc2626; }
 
 .mm-help {
   font-size: 12px; line-height: 1.7; color: #3d5a62;
   background: #f6fafb; border: 1px solid #d6e6ea;
-  border-left: 3px solid var(--primary, #1f6b4f);
+  border-left: 3px solid var(--primary, #2f3130);
   border-radius: 8px; padding: 9px 12px; margin: 8px 0 2px;
 }
 

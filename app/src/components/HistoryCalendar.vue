@@ -227,12 +227,12 @@ onMounted(() => {
 
 .hc-mode { flex-shrink: 0; display: flex; background: #edf5f7; border-radius: 10px; padding: 3px; gap: 2px; }
 .hc-mode-btn { flex: 1; min-height: 36px; border: none; background: transparent; border-radius: 8px; font-size: 12.5px; font-weight: 700; color: #4c6a72; cursor: pointer; }
-.hc-mode-btn.on { background: #fff; color: var(--primary, #1f6b4f); box-shadow: 0 1px 3px rgba(0,0,0,0.12); }
+.hc-mode-btn.on { background: #fff; color: var(--primary, #2f3130); box-shadow: 0 1px 3px rgba(0,0,0,0.12); }
 
 
 .hc-nav { flex-shrink: 0; display: flex; align-items: center; gap: 8px; }
 .hc-nav-btn { border: 1.5px solid #d1d5db; background: #fff; border-radius: 8px; width: 34px; height: 34px; font-size: 18px; color: #4b5563; cursor: pointer; flex-shrink: 0; display: grid; place-items: center; padding: 0; }
-.hc-nav-btn:active { background: #eef8f2; }
+.hc-nav-btn:active { background: #f3f4f3; }
 .hc-month { flex: 1; text-align: center; font-weight: 700; font-size: 16px; color: #1f2937; }
 
 /* 星の凡例。マスの星は色だけで種別を表すので、その対応をここで一度だけ示す */
@@ -241,7 +241,7 @@ onMounted(() => {
 
 /* 実績マーカーは種別ごとの色のドット（User 2026-10-13。以前は回転する★。光らせるのは 10-14 にやめた）。日付選びと同じ色 */
 .dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: currentColor; color: #587076; flex: none; }
-.dot-stock { color: #1f6b4f; }
+.dot-stock { color: #2f3130; }
 .dot-order { color: #ea580c; }
 .dot-in    { color: #16a34a; }
 .dot-out   { color: #dc2626; }
@@ -281,7 +281,7 @@ onMounted(() => {
 .hc-peek.bottom { margin: 2px 0 -4px; }
 .hc-dow { text-align: center; font-size: 11px; font-weight: 700; color: #9ca3af; padding: 4px 0; }
 .hc-dow.sun { color: #ef4444; }
-.hc-dow.sat { color: #2a8463; }
+.hc-dow.sat { color: #4a4d4c; }
 
 /* 週の行は残りの高さを等分する。min-height はタップ領域（44px）の下限、
    max-height は縦に長いPC窓でマスが間延びしないための上限 */
@@ -292,12 +292,12 @@ onMounted(() => {
 .hc-cell { position: relative; overflow: hidden; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; padding: 6px 1px 5px; border-right: 1px solid #dfe4ea; border-bottom: 1px solid #dfe4ea; }
 .hc-cell.empty { background: #fafbfc; }
 .hc-cell.tappable { cursor: pointer; }
-.hc-cell.tappable:active { background: #eef8f2; }
+.hc-cell.tappable:active { background: #f3f4f3; }
 .hc-cell.today { box-shadow: inset 0 0 0 2px #111827; }        /* 今日＝黒枠 */
 .hc-cell.selected { background: var(--primary-weak); box-shadow: inset 0 0 0 2px var(--primary); }  /* 選択中＝青枠（今日より優先）*/
 .hc-day { font-size: 14px; font-weight: 600; color: #374151; line-height: 1; }
 .hc-day.sun { color: #ef4444; }
-.hc-day.sat { color: #2a8463; }
+.hc-day.sat { color: #4a4d4c; }
 .hc-wx { position: absolute; top: 3px; right: 4px; font-size: 11px; line-height: 1; }
 /* マスの星は「その日に何をしたか」だけを示す（件数・金額は日をタップした詳細で読む）。
    4つでも横1列（User 2026-10-05）。4つの日だけ少し小さくして、狭いマスにも収める */
@@ -318,7 +318,7 @@ onMounted(() => {
 /* 暦の需要要因レイヤー（帯＝背景）。祝前日の下線・給料日・五十日の印はマスに出さない（User 2026-10-05） */
 .hc-cell.band-holiday:not(.today):not(.selected) { background: #fef2f2; }  /* 祝日 薄赤 */
 .hc-cell.band-span:not(.today):not(.selected)    { background: #f5f3ff; }  /* お盆・年末年始 薄紫 */
-.hc-cell.band-season:not(.today):not(.selected)  { background: #f2fbf7; }  /* 長期休暇 薄ティール */
+.hc-cell.band-season:not(.today):not(.selected)  { background: #f9faf9; }  /* 長期休暇 薄ティール */
 .hc-cell.band-long:not(.today):not(.selected)    { background: #fffbeb; }  /* 連休 薄アンバー */
 /* 連休（3連休以上）の連結アンダーライン。隣接セルと繋がり、連休の端を丸める */
 .hc-run { position: absolute; left: 0; right: 0; bottom: 1px; height: 4px; background: #ec4899; z-index: 1; }

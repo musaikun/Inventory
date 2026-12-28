@@ -53,16 +53,16 @@ const sections = computed(() => menuSections(props.tiles))
 .ht-sc.soon .ht-ic { color: #9aabb0; background: #e2e8ea; }
 .ht-sc.soon b { color: #9aabb0; }
 .ht-lock { position: absolute; right: 3px; bottom: 3px; width: 17px; height: 17px; border-radius: 6px; display: grid; place-items: center; font-style: normal; color: #fff; background: #4c6a72; box-shadow: 0 0 0 1.5px #fff; }
-.ht-ic { position: relative; width: 44px; height: 44px; flex: none; margin: 0 0 5px; border-radius: 14px; display: grid; place-items: center; color: var(--primary); background: #e7f3ec; }
-.ht-sc.hot .ht-ic { color: #fff; background: #1f6b4f; box-shadow: 0 0 0 2px rgba(31,107,79,.35), 0 6px 14px rgba(31,107,79,.35); }
+.ht-ic { position: relative; width: 44px; height: 44px; flex: none; margin: 0 0 5px; border-radius: 14px; display: grid; place-items: center; color: var(--primary); background: #f0f1f0; }
+.ht-sc.hot .ht-ic { color: #fff; background: #2f3130; box-shadow: 0 0 0 2px rgba(47,49,48,.35), 0 6px 14px rgba(47,49,48,.35); }
 .ht-sc.ord .ht-ic { color: #c2410c; background: linear-gradient(145deg, #fff7ed, #ffedd5); }
 /* 始まっている棚卸・発注: 光る（中断中は止まったまま、進行中は外の輪が回って後ろが脈打つ） */
 .ht-ic { position: relative; }
 .ht-ic svg { position: relative; }
-.ht-sc.run .ht-ic { color: #fff; background: #1f6b4f; box-shadow: 0 0 0 2px rgba(31,107,79,.35), 0 6px 14px rgba(31,107,79,.35); }
+.ht-sc.run .ht-ic { color: #fff; background: #2f3130; box-shadow: 0 0 0 2px rgba(47,49,48,.35), 0 6px 14px rgba(47,49,48,.35); }
 .ht-sc.ord.run .ht-ic { background: linear-gradient(145deg, #ea580c, #9a3412); box-shadow: 0 0 0 2px rgba(251,146,60,.35), 0 6px 14px rgba(234,88,12,.35); }
-.ht-halo { position: absolute; inset: -9px; border-radius: 20px; background: radial-gradient(closest-side, rgba(31,107,79,.55), rgba(52,211,153,.2) 65%, transparent); animation: ht-pulse 1.8s ease-in-out infinite; }
-.ht-spin { position: absolute; inset: -5px; border-radius: 18px; padding: 2px; background: conic-gradient(from 0deg, transparent 0 55%, #2a8463 75%, #34d399 90%, transparent);
+.ht-halo { position: absolute; inset: -9px; border-radius: 20px; background: radial-gradient(closest-side, rgba(47,49,48,.55), rgba(52,211,153,.2) 65%, transparent); animation: ht-pulse 1.8s ease-in-out infinite; }
+.ht-spin { position: absolute; inset: -5px; border-radius: 18px; padding: 2px; background: conic-gradient(from 0deg, transparent 0 55%, #4a4d4c 75%, #34d399 90%, transparent);
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; animation: ht-spin 2.4s linear infinite; }
 .ht-sc.ord .ht-halo { background: radial-gradient(closest-side, rgba(251,146,60,.55), rgba(251,191,36,.2) 65%, transparent); }
 .ht-sc.ord .ht-spin { background: conic-gradient(from 0deg, transparent 0 55%, #fb923c 75%, #fbbf24 90%, transparent); }
@@ -79,8 +79,8 @@ const sections = computed(() => menuSections(props.tiles))
 .ht-bds .ht-bd { margin-top: 1px; }
 .ht-bds { max-width: 100%; display: grid; justify-items: center; }
 .ht-bd.red { background: #fee2e2; color: #b91c1c; }
-.ht-bd.cy { background: #d3eee0; color: var(--primary-deep); }
+.ht-bd.cy { background: #e3e5e4; color: var(--primary-deep); }
 .ht-bd.or { background: #ffedd5; color: #c2410c; }
-.ht-bd.cy.live { background: #1f6b4f; color: #fff; }
+.ht-bd.cy.live { background: #2f3130; color: #fff; }
 .ht-bd.or.live { background: #ea580c; color: #fff; }
 </style>

@@ -166,7 +166,7 @@ function back() {
 .dup-list { display: grid; gap: 8px; }
 .dup-grp { display: grid; gap: 7px; padding: 10px; border: 1px solid var(--border, #e3ecef); border-radius: 12px; background: var(--surface, #fff); }
 .dup-why { justify-self: start; font-size: 11px; font-weight: 800; padding: 2px 8px; border-radius: 6px; }
-.dup-why.code { background: #e0f2fe; color: #1c5f43; }
+.dup-why.code { background: #e0f2fe; color: #343534; }
 .dup-why.name { background: #ecfdf5; color: #047857; }
 .dup-why.like { background: #f1f5f9; color: #475569; }
 .dup-it, .dup-row { display: flex; align-items: center; gap: 8px; }
@@ -176,13 +176,13 @@ function back() {
 .q { font-weight: 800; font-size: 16px; }
 .dup-acts { display: flex; gap: 8px; }
 .dup-btn { flex: 1; padding: 10px; border-radius: 10px; border: 1px solid var(--border, #d6e2e5); background: var(--surface, #fff); font: inherit; font-weight: 800; color: var(--text); cursor: pointer; }
-.dup-btn.pri { background: var(--primary, #1f6b4f); border-color: var(--primary, #1f6b4f); color: #fff; }
+.dup-btn.pri { background: var(--primary, #2f3130); border-color: var(--primary, #2f3130); color: #fff; }
 .dup-btn.pri:disabled { opacity: .45; cursor: default; }
 .dup-btn.ghost { flex: none; border: none; background: none; color: var(--text-muted); }
 .dup-pick { display: grid; gap: 6px; }
 .dup-opt { display: flex; gap: 9px; align-items: center; padding: 10px; border: 1.5px solid var(--border, #d6e2e5); border-radius: 10px; cursor: pointer; }
-.dup-opt.on { border-color: var(--primary, #1f6b4f); background: #f1faf6; }
-.dup-opt input { accent-color: var(--primary, #1f6b4f); }
+.dup-opt.on { border-color: var(--primary, #2f3130); background: #f8f9f8; }
+.dup-opt input { accent-color: var(--primary, #2f3130); }
 .dup-lbl { font-size: 12px; font-weight: 700; color: var(--text-muted); }
 .dup-input { font: inherit; font-size: 15px; padding: 9px 10px; border: 1px solid #b9ccd1; border-radius: 10px; background: var(--surface, #fff); color: var(--text); }
 .dup-sum { display: grid; gap: 2px; padding: 10px; border-radius: 10px; background: var(--bg, #f4f8f9); font-size: 13px; }

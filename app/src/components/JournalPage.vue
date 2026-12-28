@@ -440,7 +440,7 @@ async function favChecklist(cl: Rec) {
 </template>
 
 <style scoped>
-.jp-extra{display:grid;gap:3px;padding:10px 14px;margin-bottom:6px;background:#eef6f3;color:#154832;border-radius:12px;overflow-wrap:anywhere}
+.jp-extra{display:grid;gap:3px;padding:10px 14px;margin-bottom:6px;background:#f4f5f4;color:#272827;border-radius:12px;overflow-wrap:anywhere}
 .jp-err { margin: 0; font-size: 12.5px; color: #b91c1c; font-weight: 700; }
 /* 月の下の凡例は＋の分だけ左へ寄せる（重ならないように） */
 .jp :deep(.jm-leg) { padding-right: 76px; justify-content: flex-start; padding-left: 12px; }
@@ -471,9 +471,9 @@ async function favChecklist(cl: Rec) {
 .jp-undo {
   position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(74px + env(safe-area-inset-bottom)); z-index: 9000;
   display: flex; align-items: center; gap: 12px; max-width: calc(100vw - 24px); box-sizing: border-box;
-  padding: 10px 10px 10px 16px; border-radius: 14px; background: #12303a; color: #fff; font-size: 13.5px; font-weight: 700;
+  padding: 10px 10px 10px 16px; border-radius: 14px; background: #2f3130; color: #fff; font-size: 13.5px; font-weight: 700;
   box-shadow: 0 8px 24px rgba(0,0,0,.25);
 }
 .jp-undo span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.jp-undo button { flex: none; border: none; border-radius: 9px; padding: 7px 12px; background: #fff; color: #1f6b4f; font: inherit; font-weight: 800; cursor: pointer; }
+.jp-undo button { flex: none; border: none; border-radius: 9px; padding: 7px 12px; background: #fff; color: #2f3130; font: inherit; font-weight: 800; cursor: pointer; }
 </style>

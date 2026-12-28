@@ -158,16 +158,16 @@ const emit = defineEmits<{
 .bb span { flex: 1; font-size: 15px; font-weight: 800; display: flex; flex-direction: column; gap: 2px; }
 .bb small { font-size: 11.5px; font-weight: 600; opacity: .85; }
 .bb:disabled { opacity: .6; cursor: default; }
-.bb.stock { background: #1f6b4f; color: #fff; border-color: #1f6b4f; }
+.bb.stock { background: #2f3130; color: #fff; border-color: #2f3130; }
 .bb.restore { border: 1.5px dashed #587076; background: #fff; color: #1f3d45; }
-.bb.stock-soft { background: #eef8f2; color: #17523c; border-color: #7cc9a5; }
+.bb.stock-soft { background: #f3f4f3; color: #1f2120; border-color: #9a9f9d; }
 .bb.order { background: #ea580c; color: #fff; border-color: #ea580c; }
 .bb.order-soft { background: #fff7ed; color: #c2410c; border-color: #fdba74; }
 .bb.ng { color: #b91c1c; border-color: #fca5a5; }
 
 .note { border-radius: 10px; padding: 9px 11px; font-size: 12.5px; line-height: 1.6; margin-bottom: 12px; }
 .note.orange { background: #fff7ed; border: 1px solid #fdba74; color: #9a3412; }
-.note.blue { background: #eef8f2; border: 1px solid #7cc9a5; color: #18533a; }
+.note.blue { background: #f3f4f3; border: 1px solid #9a9f9d; color: #2d2e2d; }
 .note.red { background: #fef2f2; border: 1px solid #fca5a5; color: #7f1d1d; }
 .two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .btn { border: 1.5px solid #bfd6dc; background: #edf5f7; color: #1f3d45; border-radius: 11px; padding: 13px 0; font-weight: 800; font-size: 15px; cursor: pointer; font-family: inherit; }
