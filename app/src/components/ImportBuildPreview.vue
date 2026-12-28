@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import LineIcon from './LineIcon.vue'
 import { useEscapeKey } from '../composables/useEscapeKey.js'
 /**
  * 取り込んだ後の棚卸カードが「組み上がる」ところを見せる全画面プレビュー。
@@ -121,7 +122,7 @@ watch(() => props.mode, (m) => { sticky.value = m === 'stay'; run() })
         <span class="bpv-t">{{ title || (sticky ? '取り込んだ後の棚卸カード'
                                                 : filled ? `${fields.find(f => f.key === filled)?.label ?? ''}が入りました`
                                                          : '取り込んだ後の棚卸カード') }}</span>
-        <button v-if="sticky" class="bpv-x" aria-label="閉じる" @click.stop="emit('close')">✕</button>
+        <button v-if="sticky" class="bpv-x" aria-label="閉じる" @click.stop="emit('close')"><LineIcon name="close" /></button>
       </div>
 
       <div class="bpv-sorts" :class="{ locked: !sticky }">

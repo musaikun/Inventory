@@ -70,7 +70,7 @@ useLayerWhile(() => skipping.value, () => { skipping.value = '' })
     <div class="cr pt-page" role="dialog" :aria-label="typeof cl.name === 'string' ? cl.name : undefined">
       <div :class="['cr-top', { ok: !left }]">
         <div class="cr-nav">
-          <button type="button" class="cr-back" @click="emit('close')">‹ 戻る</button>
+          <button type="button" class="cr-back" @click="emit('close')"><LineIcon name="left" /> 戻る</button>
           <span>{{ dateLabel }}{{ runSlot ? ` ・ ${runSlot}の回` : '' }} ・ {{ who }}</span>
         </div>
         <b>{{ cl.name }}</b>
@@ -82,7 +82,7 @@ useLayerWhile(() => skipping.value, () => { skipping.value = '' })
       <ul class="cr-list">
         <li v-for="it in items" :key="it.id" :class="['cr-li', mk(it.id)?.s, { next: canMark && it.id === nextId }]">
           <button type="button" class="cr-box" :disabled="!canMark" :aria-pressed="!!mk(it.id)" :aria-label="`${it.text}に✓`" @click="toggle(it)">
-            <span class="cr-ck" aria-hidden="true">{{ mk(it.id)?.s === 'done' ? '✓' : mk(it.id)?.s === 'skip' ? '－' : '' }}</span>
+            <span class="cr-ck" aria-hidden="true"><LineIcon v-if="mk(it.id)?.s" :name="mk(it.id)?.s === 'done' ? 'check' : 'minus'" /></span>
             <span class="cr-t">{{ it.text }}</span>
           </button>
           <small v-if="mk(it.id)" class="cr-who">

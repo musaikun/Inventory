@@ -253,9 +253,9 @@ useLayerWhile(() => open.value, () => { open.value = '' })
               @pointerdown="onItemDown" @pointermove="itemDrag.onMove" @pointerup="itemDrag.onUp"
               @pointercancel="itemDrag.onUp" @lostpointercapture="itemDrag.onUp" @touchmove="itemDrag.onTouchMove">
               <li v-for="(it, i) in items" :key="it.id" :data-id="it.id" :class="['ta-it', { many: items.length > 1 }]">
-                <button v-if="items.length > 1" type="button" class="ta-handle" :aria-label="`${it.text} を運ぶ。現在 ${i + 1} 番目。上下矢印キーで移動`" @keydown="itemDrag.onKeydown($event, it.id)">⋮⋮</button>
+                <button v-if="items.length > 1" type="button" class="ta-handle" :aria-label="`${it.text} を運ぶ。現在 ${i + 1} 番目。上下矢印キーで移動`" @keydown="itemDrag.onKeydown($event, it.id)"><LineIcon name="grip" /></button>
                 <input v-model="it.text" type="text" class="ta-it-in" :maxlength="CL_ITEM_MAX" :aria-label="`項目${i + 1}`" @blur="fixItem(i)" @keydown.enter.prevent="blurTarget" />
-                <button type="button" class="ta-it-x" :aria-label="`${it.text}を消す`" @click="removeItem(i)">✕</button>
+                <button type="button" class="ta-it-x" :aria-label="`${it.text}を消す`" @click="removeItem(i)"><LineIcon name="close" /></button>
               </li>
             </ul>
             <div v-if="(items.length || editing)" class="ta-it-add">
@@ -299,9 +299,9 @@ useLayerWhile(() => open.value, () => { open.value = '' })
               @pointerdown="onItemDown" @pointermove="itemDrag.onMove" @pointerup="itemDrag.onUp"
               @pointercancel="itemDrag.onUp" @lostpointercapture="itemDrag.onUp" @touchmove="itemDrag.onTouchMove">
               <li v-for="(it, i) in items" :key="it.id" :data-id="it.id" :class="['ta-it', { many: items.length > 1 }]">
-                <button v-if="items.length > 1" type="button" class="ta-handle" :aria-label="`${it.text} を運ぶ。現在 ${i + 1} 番目。上下矢印キーで移動`" @keydown="itemDrag.onKeydown($event, it.id)">⋮⋮</button>
+                <button v-if="items.length > 1" type="button" class="ta-handle" :aria-label="`${it.text} を運ぶ。現在 ${i + 1} 番目。上下矢印キーで移動`" @keydown="itemDrag.onKeydown($event, it.id)"><LineIcon name="grip" /></button>
                 <input v-model="it.text" type="text" class="ta-it-in" :maxlength="CL_ITEM_MAX" :aria-label="`項目${i + 1}`" @blur="fixItem(i)" @keydown.enter.prevent="blurTarget" />
-                <button type="button" class="ta-it-x" :aria-label="`${it.text}を消す`" @click="removeItem(i)">✕</button>
+                <button type="button" class="ta-it-x" :aria-label="`${it.text}を消す`" @click="removeItem(i)"><LineIcon name="close" /></button>
               </li>
             </ul>
             <div v-if="r.id === 'list' && (items.length || editing)" class="ta-it-add">
@@ -324,7 +324,7 @@ useLayerWhile(() => open.value, () => { open.value = '' })
                 <button v-if="open==='deadline' && isProg" type="button" class="ta-clear" @click="clearDeadline">締め切りを外す</button>
               </div>
               <div v-else-if="open === 'day' || open === 'deadline'" class="ta-cal">
-                <div class="ta-cal-h"><b>{{ calYm.y }}年{{ calYm.m + 1 }}月</b><button type="button" aria-label="前の月" @click="stepCal(-1)">‹</button><button type="button" aria-label="次の月" @click="stepCal(1)">›</button></div>
+                <div class="ta-cal-h"><b>{{ calYm.y }}年{{ calYm.m + 1 }}月</b><button type="button" aria-label="前の月" @click="stepCal(-1)"><LineIcon name="left" /></button><button type="button" aria-label="次の月" @click="stepCal(1)"><LineIcon name="right" /></button></div>
                 <div class="ta-cal-g" @touchstart.passive="calSwipe.onTouchStart" @touchmove.passive="calSwipe.onTouchMove" @touchend.passive="calSwipe.onTouchEnd" @touchcancel.passive="calSwipe.onTouchCancel">
                   <span v-for="w in WEEK" :key="w" class="wd">{{ w }}</span>
                   <template v-for="c in calCells" :key="c.key">
@@ -350,14 +350,14 @@ useLayerWhile(() => open.value, () => { open.value = '' })
               </div>
 
               <div v-if="open === 'who'" class="ta-list">
-                <button v-for="x in whoKinds" :key="x.v" type="button" @click="pickWho(x.v)"><i class="av all" aria-hidden="true">{{ x.label.slice(0, 1) }}</i><span class="tl">{{ x.label }}<small v-if="taskEdit">{{ x.sub }}</small></span><b v-if="who === x.v">✓</b></button>
-                <button v-for="p in people" :key="p.id" type="button" @click="pickWho(`p:${p.id}`)"><i class="av">{{ (p.name || '?').slice(0, 1) }}</i><span>{{ p.name }}</span><b v-if="who === `p:${p.id}`">✓</b></button>
+                <button v-for="x in whoKinds" :key="x.v" type="button" @click="pickWho(x.v)"><i class="av all" aria-hidden="true">{{ x.label.slice(0, 1) }}</i><span class="tl">{{ x.label }}<small v-if="taskEdit">{{ x.sub }}</small></span><b v-if="who === x.v"><LineIcon name="check" /></b></button>
+                <button v-for="p in people" :key="p.id" type="button" @click="pickWho(`p:${p.id}`)"><i class="av">{{ (p.name || '?').slice(0, 1) }}</i><span>{{ p.name }}</span><b v-if="who === `p:${p.id}`"><LineIcon name="check" /></b></button>
               </div>
 
               <div v-if="open === 'list'" class="ta-list">
-                <button type="button" @click="pickList(null)"><span>なし</span><b v-if="!itemsName">✓</b></button>
+                <button type="button" @click="pickList(null)"><span>なし</span><b v-if="!itemsName"><LineIcon name="check" /></b></button>
                 <button v-for="t in checklistTemplates" :key="t.id" type="button" @click="pickList(t)">
-                  <span class="tl"><span>{{ t.name }}</span><small>{{ (t.data?.items ?? []).map(x => x.text).join('・') }}</small></span><b v-if="itemsName === t.name">✓</b>
+                  <span class="tl"><span>{{ t.name }}</span><small>{{ (t.data?.items ?? []).map(x => x.text).join('・') }}</small></span><b v-if="itemsName === t.name"><LineIcon name="check" /></b>
                 </button>
                 <button v-if="!editing" type="button" class="ta-manage" @click="toTemplates"><LineIcon name="pencil" size="17" /><span>チェック表の編集</span></button>
               </div>

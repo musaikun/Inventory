@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // 棚卸・発注の画面（App.vue の template から移した・TS-001 段階A）。
 // 在庫・同期・画面の状態は singleton をそのまま読み、App が持つ値と関数は inject で受ける（composables/sessionScreenContext.ts）
+import LineIcon from './LineIcon.vue'
 import SessionHeader from './SessionHeader.vue'
 import SessionSearchBar from './SessionSearchBar.vue'
 import SessionNotices from './SessionNotices.vue'
@@ -57,14 +58,14 @@ const {
   <!-- 再開中の棚卸: どの時点の数を入れるか・その後の入出庫（User決定 2026-11-30） -->
   <div v-if="reopenInfo" class="reopen-bar" role="note">
     <b>{{ reopenInfo.day }} 時点の数を入れてください</b>
-    <button v-if="reopenInfo.moves.length" type="button" @click="reopenMovesOpen = true">その後の入出庫 {{ reopenInfo.moves.length }}件は自動で反映 ›</button>
+    <button v-if="reopenInfo.moves.length" type="button" @click="reopenMovesOpen = true">その後の入出庫 {{ reopenInfo.moves.length }}件は自動で反映 <LineIcon name="right" /></button>
     <span v-else>完了した棚卸を直しています</span>
   </div>
   <ReopenMovesSheet v-if="reopenMovesOpen && reopenInfo" :day="reopenInfo.day" :moves="reopenInfo.moves" @close="reopenMovesOpen = false" />
 
   <!-- 棚卸完了バナー -->
   <div v-if="isCompleted" class="complete-banner">
-    <span class="complete-icon">✓</span>
+    <span class="complete-icon"><LineIcon name="check" /></span>
     <span class="complete-text">{{ actNoun }}完了 — {{ completedAtDisplay }}</span>
   </div>
 

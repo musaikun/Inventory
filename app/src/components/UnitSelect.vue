@@ -21,7 +21,7 @@ function onSelect(e: Event) {
       <option v-for="u in options" :key="u" :value="u">{{ u }}</option>
       <option :value="CUSTOM">その他（手入力）…</option>
     </select>
-    <span class="select-arrow">▾</span>
+    <span class="select-arrow"><LineIcon name="down" /></span>
   </div>
 </template>
 

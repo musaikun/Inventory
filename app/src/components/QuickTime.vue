@@ -3,6 +3,7 @@
  * 業務の登録・編集の「時刻」（モック docs/mocks/ux-01-home.html の .when）。別の画面を開かず、端末の時刻の入力と「までに／から」をその場に置く。
  * 終わりは「までに」のときは出さない。繰り返しは1日に何回も入れられる（どちらもモックに無い pantops の機能）
  */
+import LineIcon from './LineIcon.vue'
 import { computed, ref, watch } from 'vue'
 import type { TaskForm } from '../composables/taskFormState.js'
 import { CL_TIMES_MAX } from '../composables/useChecklists.js'
@@ -30,9 +31,9 @@ function drop(i: number) { fields.value.splice(i, 1); if (!fields.value.length) 
     時刻（任意）
     <div v-for="(_, i) in fields" :key="i" class="one">
       <input v-model="fields[i]" type="time" :aria-label="`時刻${i + 1}`" @input="write" />
-      <button v-if="fields.length > 1" type="button" :aria-label="`${fields[i] || `時刻${i + 1}`}を外す`" @click="drop(i)">×</button>
+      <button v-if="fields.length > 1" type="button" :aria-label="`${fields[i] || `時刻${i + 1}`}を外す`" @click="drop(i)"><LineIcon name="close" /></button>
     </div>
-    <button v-if="fields.length < CL_TIMES_MAX && fields.every(Boolean)" type="button" class="add" @click="fields.push('')">＋ 時刻を追加</button>
+    <button v-if="fields.length < CL_TIMES_MAX && fields.every(Boolean)" type="button" class="add" @click="fields.push('')"><LineIcon name="plus" /> 時刻を追加</button>
   </div>
   <div v-else class="qt" data-row="time">
     <div class="when">

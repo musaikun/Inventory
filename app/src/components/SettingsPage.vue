@@ -5,6 +5,7 @@
  * タブをやめ、ホームの上に重ねて開く画面にした。中身（各種設定・この端末・ログアウト・品目の一括削除）は前と同じで、
  * SessionListPage がスロットで渡す。戻る・Escape で閉じる（モーダルの層に積む＝下部ナビは隠れる）。
  */
+import LineIcon from './LineIcon.vue'
 import { useEscapeKey } from '../composables/useEscapeKey.js'
 
 const emit = defineEmits(['close'])
@@ -14,7 +15,7 @@ useEscapeKey(() => emit('close'), { key: 'settings' })
 <template>
   <div class="stp pt-page" role="dialog" aria-label="設定">
     <header class="stp-h">
-      <button type="button" class="stp-back" @click="emit('close')">‹ 戻る</button>
+      <button type="button" class="stp-back" @click="emit('close')"><LineIcon name="left" /> 戻る</button>
       <span class="stp-t">設定</span>
       <span class="stp-sp" aria-hidden="true"></span>
     </header>

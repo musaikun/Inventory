@@ -117,7 +117,7 @@ function fmtYen(n: number) {
         <component :is="foldLists ? 'button' : 'div'" :type="foldLists ? 'button' : undefined"
           :class="['rp-movers-title', { 'rp-fold': foldLists }]" :aria-expanded="foldLists ? String(isOpen('movers')) : undefined"
           @click="toggleList('movers')">
-          金額の動きが大きい品目（{{ report.prev.movers.length }}件）<span v-if="foldLists" class="rp-fold-arrow">{{ isOpen('movers') ? '▲' : '▼' }}</span>
+          金額の動きが大きい品目（{{ report.prev.movers.length }}件）<span v-if="foldLists" class="rp-fold-arrow"><LineIcon :name="isOpen('movers') ? 'up' : 'down'" /></span>
         </component>
         <template v-if="isOpen('movers')">
           <div v-for="m in report.prev.movers" :key="m.item" class="rp-mover">
@@ -135,7 +135,7 @@ function fmtYen(n: number) {
         <component :is="foldLists ? 'button' : 'div'" :type="foldLists ? 'button' : undefined"
           :class="['rp-movers-title', { 'rp-fold': foldLists }]" :aria-expanded="foldLists ? String(isOpen(g.key)) : undefined"
           @click="toggleList(g.key)">
-          {{ g.title }}（{{ g.data.count }}件）<span v-if="foldLists" class="rp-fold-arrow">{{ isOpen(g.key) ? '▲' : '▼' }}</span>
+          {{ g.title }}（{{ g.data.count }}件）<span v-if="foldLists" class="rp-fold-arrow"><LineIcon :name="isOpen(g.key) ? 'up' : 'down'" /></span>
         </component>
         <!-- 全件をこの枠の中で送って見る（以前は10件まで＋「ほかN品目」で残りが見られなかった） -->
         <div v-if="isOpen(g.key)" class="rp-qty-list">
@@ -155,7 +155,7 @@ function fmtYen(n: number) {
       <component :is="foldLists ? 'button' : 'div'" :type="foldLists ? 'button' : undefined"
         :class="['rp-card-title', { 'rp-fold': foldLists }]" :aria-expanded="foldLists ? String(isOpen('gap')) : undefined"
         @click="toggleList('gap')">
-        記録との差 {{ gap.diffCount }}品目<small> / {{ gap.compared }}品目</small><span v-if="foldLists" class="rp-fold-arrow">{{ isOpen('gap') ? '▲' : '▼' }}</span>
+        記録との差 {{ gap.diffCount }}品目<small> / {{ gap.compared }}品目</small><span v-if="foldLists" class="rp-fold-arrow"><LineIcon :name="isOpen('gap') ? 'up' : 'down'" /></span>
       </component>
       <div class="rp-sub">記録＝前の棚卸＋入庫−出庫。マイナスは使った分・ロスです</div>
       <div v-if="isOpen('gap') && gap.list.length" class="rp-qty-list">

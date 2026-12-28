@@ -166,7 +166,7 @@ function onOverlay() {
       <!-- 完了 -->
       <template v-if="phase === 'done'">
         <div class="da-done">
-          <div class="da-done-icon" aria-hidden="true">✓</div>
+          <div class="da-done-icon" aria-hidden="true"><LineIcon name="check" /></div>
           <div id="da-title" class="da-done-title">アカウントを削除しました</div>
           <p class="da-done-text">
             「{{ targetName }}（{{ targetShop }}）」のデータを削除し、この端末からもログアウトしました。

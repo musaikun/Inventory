@@ -1,5 +1,6 @@
 <script setup lang="ts">
 // 振り分け画面の画面下の帯: 取り消し・お知らせ・導線の問い（REF-001 で AxisAssignFocus から分けた）
+import LineIcon from './LineIcon.vue'
 import type { UndoState, RouteAsk } from '../composables/useAxisAssignFeedback.js'
 
 defineProps<{
@@ -20,7 +21,7 @@ const emit = defineEmits<{ undo: [], dismiss: [], answer: [more: boolean] }>()
         {{ undoState.msg }}<span v-if="undoState.sub" class="af-undo-sub">{{ undoState.sub }}</span>
       </span>
       <button class="af-undo-btn" @click="emit('undo')">元に戻す</button>
-      <button class="af-undo-x" aria-label="閉じる" @click="emit('dismiss')">✕</button>
+      <button class="af-undo-x" aria-label="閉じる" @click="emit('dismiss')"><LineIcon name="close" /></button>
     </div>
   </transition>
 

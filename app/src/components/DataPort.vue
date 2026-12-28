@@ -104,7 +104,7 @@ defineExpose({ open: openPicker })
       <div class="mm-pick" role="dialog" aria-modal="true" aria-label="取り込む種類を選ぶ">
         <div class="mm-pick-head">
           <span class="mm-pick-title">何を取り込みますか？</span>
-          <button class="mm-pick-close" aria-label="閉じる" @click="closePicker">✕</button>
+          <button class="mm-pick-close" aria-label="閉じる" @click="closePicker"><LineIcon name="close" /></button>
         </div>
 
         <template v-if="picker === 'import'">
@@ -116,7 +116,7 @@ defineExpose({ open: openPicker })
                 <span class="mm-row-sub">CSV・Excel から（PDF はβ）・既存の品目は消えません</span>
               </span>
               <span class="mm-help-btn" :class="{ on: activeHelp === 'import' }" @click.stop="toggleHelp('import')">?</span>
-              <span class="mm-row-arrow">→</span>
+              <span class="mm-row-arrow"><LineIcon name="arrow" /></span>
             </button>
             <div v-if="activeHelp === 'import'" class="mm-help">{{ HELP.import }}</div>
           </div>
@@ -131,7 +131,7 @@ defineExpose({ open: openPicker })
                 </span>
               </span>
               <span class="mm-help-btn" :class="{ on: activeHelp === 'delivery' }" @click.stop="toggleHelp('delivery')">?</span>
-              <span class="mm-row-arrow">→</span>
+              <span class="mm-row-arrow"><LineIcon name="arrow" /></span>
             </button>
             <div v-if="activeHelp === 'delivery'" class="mm-help">
               {{ HELP.delivery }}
@@ -149,7 +149,7 @@ defineExpose({ open: openPicker })
                 </span>
               </span>
               <span class="mm-help-btn" :class="{ on: activeHelp === 'stocktake' }" @click.stop="toggleHelp('stocktake')">?</span>
-              <span class="mm-row-arrow">→</span>
+              <span class="mm-row-arrow"><LineIcon name="arrow" /></span>
             </button>
             <div v-if="activeHelp === 'stocktake'" class="mm-help">{{ HELP.stocktake }}</div>
           </div>
@@ -211,7 +211,7 @@ defineExpose({ open: openPicker })
         </div>
       </div>
     </div>
-    <div v-else-if="savedRecipe" class="mm-rec-done">✓ 読み方「{{ savedRecipe }}」を覚えました</div>
+    <div v-else-if="savedRecipe" class="mm-rec-done"><LineIcon name="check" /> 読み方「{{ savedRecipe }}」を覚えました</div>
 
     <RowMapperModal
       v-if="rowMapper"

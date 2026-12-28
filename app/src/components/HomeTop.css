@@ -33,9 +33,8 @@
 }
 .ht-today { position: relative; z-index: 1; flex: 1; min-height: 0; display: flex; flex-direction: column; color: var(--text); }
 .ht-list { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior-y: contain; -webkit-overflow-scrolling: touch;
-  /* 白い1枚の面に置き、欄はカードにせず線で区切る（User 2026-12-28）。季節の背景は上の帯に見える */
-  background: #fff;
-  display: grid; align-content: start; padding: 0 16px calc(104px + env(safe-area-inset-bottom, 0px)); }
+  /* 欄ごとのカード。すき間と左右の余白はメニューと同じ（User 2026-12-28） */
+  display: grid; gap: 10px; align-content: start; padding: 4px 14px calc(104px + env(safe-area-inset-bottom, 0px)); }
 /* まだ開いていない業務の印 */
 .ht-nw { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--accent-ink); }
 /* 欄の見出し・件数・枠は HomeSection.vue。色は遅れ・期限超過の赤だけ（User 2026-12-26） */
@@ -86,7 +85,7 @@ button.ht-card:active, .ht-card .ht-nm:active { background: #f4fafb; }
 .ht-none { font-size: 13px; color: var(--text-muted); font-weight: 700; text-align: center; margin: 0; padding: 14px 0; }
 
 
-.ht-first { margin: 16px 0 0; padding: 14px; border-radius: 18px; background: var(--surface, #fff); border: 1px solid var(--border, #d6e6ea); display: grid; gap: 4px; }
+.ht-first { margin: 0; padding: 14px; border-radius: 18px; background: var(--surface, #fff); box-shadow: 0 1px 4px rgba(0,0,0,.05); display: grid; gap: 4px; }
 .ht-first > b { font-size: 15px; font-weight: 800; color: var(--text); }
 .ht-first > small { font-size: 12.5px; color: var(--text-muted); line-height: 1.6; }
 .ht-first-acts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }

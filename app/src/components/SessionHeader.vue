@@ -79,14 +79,14 @@ const leaveSessionTitle = computed(() => (props.practiceMode ? '練習を終了�
         :class="{ done: p.isDone, me: p.isMe, left: !p.present }"
         :title="p.present ? 'タップでこのメンバーの変更履歴を見る' : '退室済み — タップで履歴を見る'"
         @click="emit('member-history', p)"
-      >{{ p.name }}<span v-if="p.isDone" class="chip-check"> ✓</span><span v-else-if="!p.present" class="chip-left"> ·退室</span></button>
+      >{{ p.name }}<span v-if="p.isDone" class="chip-check"> <LineIcon name="check" /></span><span v-else-if="!p.present" class="chip-left"> ·退室</span></button>
     </div>
   </div>
 </template>
 
 <style scoped>
 /* 棚卸・発注中の破棄（始めた人と管理者以上だけ・確認を挟む）。目立たせない */
-.discard-btn { color: var(--text-muted); }
+.discard-btn { color: #e3e5e4; }
 /* ひとりのときの「みんなで」（ルーム作成）。大きなカードの代わりに見出しの右に小さく */
 .room-mini {
   flex: none; height: 34px; padding: 0 12px; border-radius: 999px; border: 1.5px solid rgba(255, 255, 255, .7);

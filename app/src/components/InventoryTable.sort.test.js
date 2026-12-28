@@ -2,6 +2,7 @@
 // 選んでいる並び替えが無くなったときの戻り方（REF-001 で TS へ移す前に今の動きを留めた）。
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { createApp, h, nextTick, reactive } from 'vue'
+import { seen } from '../test-stubs/seen.js'
 
 const ask = vi.hoisted(() => ({ answer: '', calls: [], notes: [] }))
 vi.mock('../composables/askConfirm.js', () => ({
@@ -32,7 +33,7 @@ beforeEach(async () => {
 afterEach(() => { app?.unmount(); host?.remove(); app = null; host = null })
 
 const click = async el => { el.dispatchEvent(new MouseEvent('click', { bubbles: true })); await tick() }
-const sortLabels = () => [...host.querySelectorAll('.toolbar .seg-group')[0].querySelectorAll('.seg-btn')].map(b => b.firstChild.textContent.trim())
+const sortLabels = () => [...host.querySelectorAll('.toolbar .seg-group')[0].querySelectorAll('.seg-btn')].map(b => seen(b).replace('[pencil]', '').trim())
 const active = () => host.querySelector('.toolbar .seg-group .seg-btn.active')?.firstChild.textContent.trim()
 
 describe('並び替えを足す', () => {
@@ -43,7 +44,7 @@ describe('並び替えを足す', () => {
     await click(host.querySelector('.seg-add'))
     expect(ask.calls[0]).toMatchObject({ title: '並び替えの名前', placeholder: '例：場所・仕入先', ok: '追加する' })
     expect(ask.calls[0].validate('棚')).toBe('')
-    expect(sortLabels()).toEqual(['分類', '場所', '＋'])
+    expect(sortLabels()).toEqual(['分類', '場所', '[plus]'])
     expect(active()).toBe('場所')
     expect(showAxisAssign.value).toBe(true)
     expect(axisAssignInitial.value).toBe(0)
@@ -66,7 +67,7 @@ describe('並び替えを足す', () => {
     const { showAxisAssign } = await import('../composables/appMenuState.js')
     await mount()
     await click(host.querySelector('.seg-add'))
-    expect(sortLabels()).toEqual(['分類', '＋'])
+    expect(sortLabels()).toEqual(['分類', '[plus]'])
     expect(showAxisAssign.value).toBe(false)
   })
 

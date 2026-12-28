@@ -10,6 +10,7 @@
  * 違いは出力で、こちらは選んだ列を**正規のヘッダ名を持つ中間CSV**へ組み直して返す。
  * 検証・日付正規化・重複判定・確認画面は既存の取込経路をそのまま通す。
  */
+import LineIcon from './LineIcon.vue'
 import { ref, reactive, computed, watch } from 'vue'
 import { tokenizeCSV } from '../utils/csvParse.js'
 import { buildMappedCSV, detectColumn } from '../utils/rowMapping.js'
@@ -175,7 +176,7 @@ function onApply(): void {
       </div>
 
       <!-- 構造エラー（未閉じ引用符など）。ここから先へ進ませない -->
-      <div v-if="parseError" class="rm-error" role="alert">✗ {{ parseError.message }}</div>
+      <div v-if="parseError" class="rm-error" role="alert"><LineIcon name="alert" /> {{ parseError.message }}</div>
 
       <!-- 先頭行の扱い。推測で確定させず、必ず明示的に選ばせる -->
       <div class="rm-header-block">

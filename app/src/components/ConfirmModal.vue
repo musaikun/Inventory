@@ -69,7 +69,7 @@ const itemHistory = computed(() =>
 )
 
 // 入力済みを未入力に戻す（1個前の値に戻す機能は廃止し「未入力に戻す」に統一）
-const undoLabel = computed(() => hasDuplicate.value ? '↩ 未入力に戻す' : '')
+const undoLabel = computed(() => hasDuplicate.value ? '未入力に戻す' : '')
 
 function handleRevert() {
   emit('revert', null)   // null = 未入力に戻す

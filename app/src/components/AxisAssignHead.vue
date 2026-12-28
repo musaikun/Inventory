@@ -19,7 +19,7 @@ const moreOpen = defineModel<boolean>('moreOpen', { required: true })
 
 <template>
   <header class="af-head">
-    <button class="af-back" @click="emit('close')">‹ 閉じる</button>
+    <button class="af-back" @click="emit('close')"><LineIcon name="left" /> 閉じる</button>
     <span class="af-title"><LineIcon v-if="isRoute" name="route" /> {{ isRoute ? '導線' : axisName ? `${axisName}で分ける` : '分ける' }}</span>
     <!-- 説明は「?」で開く（以前は ✕ で消せる説明を最初から出していた・UI-006 User 2026-12-03） -->
     <HelpTip :label="isRoute ? '導線の作り方' : '操作のしかた'">
@@ -33,11 +33,11 @@ const moreOpen = defineModel<boolean>('moreOpen', { required: true })
       <p v-if="hasGroups">品目を<b>長押し</b>すると、{{ word }}をその場で選べます。</p>
       <p>品目を<b>左にスワイプ</b>すると、非表示にします。</p>
     </HelpTip>
-    <button v-if="axisName && !isRoute" class="af-title-edit" aria-label="分け方の名前を変える・消す" @click="emit('edit-axis')">✎</button>
+    <button v-if="axisName && !isRoute" class="af-title-edit" aria-label="分け方の名前を変える・消す" @click="emit('edit-axis')"><LineIcon name="pencil" /></button>
     <button
       v-if="canMore" class="af-more" aria-label="その他の操作"
       :aria-expanded="moreOpen ? 'true' : 'false'" @click="moreOpen = !moreOpen"
-    >⋯</button>
+    ><LineIcon name="more" /></button>
     <div v-if="moreOpen" class="af-more-back" @click="moreOpen = false"></div>
     <div v-if="moreOpen" class="af-more-menu" role="menu">
       <button type="button" role="menuitem" @click="emit('count-order')"><LineIcon name="timer" /> 前回の数えた順に並べ直す…</button>

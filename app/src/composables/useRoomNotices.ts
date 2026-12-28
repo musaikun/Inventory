@@ -39,7 +39,7 @@ function _registerToastNotices({ syncIsHost, showToast, showChat, showChatNotif,
   setDoneCallback((name, isFinal) => {
     const msg = isFinal
       ? `棚卸が締められました。入力を終了してください。`
-      : `${_text(name)} が棚卸完了を報告しました ✓`
+      : `${_text(name)} が棚卸完了を報告しました`
     showChatNotif(msg)
   })
   setMessageCallback((msgObj) => {
@@ -144,7 +144,7 @@ export function useRoomNotices({ syncActive, syncIsHost, showToast, showChat, sh
     if (reason === 'host_offline') {
       showToast(`まとめ役がオフラインのため「${_text(name)}」の申請が失敗しました`, 4000, 'warning')
     } else if (approved) {
-      showToast(`「${_text(name)}」がまとめ役に承認されました ✓`, 3000, 'success')
+      showToast(`「${_text(name)}」がまとめ役に承認されました`, 3000, 'success')
       approvedAddItem.value = _text(name) || null   // 「数量を入れる」を出す（承認前は数量を入れさせない）
     } else {
       showToast(`「${_text(name)}」の追加がまとめ役に拒否されました`, 3000, 'warning')

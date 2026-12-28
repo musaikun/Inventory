@@ -29,7 +29,7 @@ onUnmounted(() => clearTimeout(timer))
 <template>
   <Transition name="sd">
     <div v-if="shown" class="sd" role="status" aria-label="行を払う操作のお手本">
-      <button type="button" class="sd-x" aria-label="お手本を閉じる" @click="close">✕</button>
+      <button type="button" class="sd-x" aria-label="お手本を閉じる" @click="close"><LineIcon name="close" /></button>
       <div class="sd-stage" aria-hidden="true">
         <div class="sd-band r">{{ order ? 'あとで' : 'あとで数える' }}</div>
         <div class="sd-band l">{{ order ? '発注 0' : '0' }}</div>

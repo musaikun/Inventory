@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // 導線の「順番」: 今の場所の品目だけを並べ、棚の上から押すと 1, 2, 3…。⋮⋮ を長押しで運ぶ。
 // REF-001 で AxisAssignFocus から分けた。処理は composables/useAxisSheetOrder.ts。
+import LineIcon from './LineIcon.vue'
 import type { useAxisSheetOrder } from '../composables/useAxisSheetOrder.js'
 
 const props = defineProps<{
@@ -26,7 +27,7 @@ const {
           <span :class="['af-ord-no', { wait: tapSeq.length && !tapOrderNo(item) }]">{{ tapSeq.length ? (tapOrderNo(item) || '–') : i + 1 }}</span>
           <span class="af-ord-name">{{ item }}</span>
         </button>
-        <button type="button" class="af-ord-handle" :aria-label="`${item} を運ぶ。現在 ${i + 1} 番目。上下矢印キーで移動`" @keydown="ordDrag.onKeydown($event, item)">⋮⋮</button>
+        <button type="button" class="af-ord-handle" :aria-label="`${item} を運ぶ。現在 ${i + 1} 番目。上下矢印キーで移動`" @keydown="ordDrag.onKeydown($event, item)"><LineIcon name="grip" /></button>
       </div>
       <div v-if="target && !assignedItems.length" class="af-empty">{{ target }}にはまだ品目がありません。「入れる」で入れてください。</div>
     </div>

@@ -4,6 +4,7 @@
  * - 非表示の品目を「最後に隠した順」で並べ、その場で戻せる（誤って隠したものを遡って探す）
  * - 直近の取込で品目にしなかった行は、最後に1行の入口から開いて「品目にする」
  */
+import LineIcon from './LineIcon.vue'
 import { ref, computed } from 'vue'
 import { useConfig } from '../composables/useConfig.js'
 import { sortHiddenByRecent, hiddenAtLabel } from '../utils/hiddenItems.js'
@@ -63,7 +64,7 @@ function adopt(i: number) {
         @click="excludedOpen = !excludedOpen"
       >
         <span>取込で除外した行 {{ excluded.total }}件<small>品目にしなかった行</small></span>
-        <b>{{ excludedOpen ? '▲' : '▼' }}</b>
+        <b><LineIcon :name="excludedOpen ? 'up' : 'down'" /></b>
       </button>
       <div v-if="excludedOpen" class="hl-excl-body">
         <div class="hl-excl-head">

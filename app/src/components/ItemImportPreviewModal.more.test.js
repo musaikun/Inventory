@@ -7,6 +7,7 @@
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { createApp, h, nextTick } from 'vue'
+import { seen } from '../test-stubs/seen.js'
 
 const hooks = vi.hoisted(() => ({
   plan: null, mapped: null, apply: null, calls: [], confirm: true, busy: null, busyCalls: [],
@@ -66,9 +67,9 @@ async function mount(props) {
 }
 const settle = async (n = 4) => { for (let i = 0; i < n; i++) await nextTick() }
 const all = (sel) => [...host.querySelectorAll(sel)]
-const text = (sel) => (sel ? host.querySelector(sel)?.textContent : host.textContent)?.replace(/\s+/g, ' ').trim()
+const text = (sel) => seen(sel ? host.querySelector(sel) : host)
 /** 子の要素ごとの文字を空白でつなぐ（隣り合う span の間に空白が無いので） */
-const cells = (el) => [...el.children].map(c => c.textContent.replace(/\s+/g, ' ').trim()).filter(Boolean).join(' ')
+const cells = (el) => [...el.children].map(c => seen(c)).filter(Boolean).join(' ')
 const btn = (t) => all('button').find(b => b.textContent.includes(t))
 const box = (t) => all('label').find(l => l.textContent.includes(t))?.querySelector('input')
 const warn = (t) => all('.warn').find(w => w.querySelector('.warn-title')?.textContent.includes(t))
@@ -154,7 +155,7 @@ describe('1件も取り込めないとき', () => {
       skipped: [{ line: 3, name: '', reason: '品目名が空' }, { line: 40, name: 'B', reason: '小計' }],
     }) }
     await mount({ csvText: 'x' })
-    expect(text('.msg.error')).toBe('✗ 読めません')
+    expect(text('.msg.error')).toBe('[alert] 読めません')
     expect(text('.detail-head')).toBe('取り込めなかった行（24行）')
     const rows = all('.skip-row').map(cells)
     expect(rows.length).toBe(20)
@@ -194,7 +195,7 @@ describe('取り込む', () => {
     hooks.apply = () => { throw new Error('保存できません') }
     await mount({ csvText: 'x' })
     btn('取り込む').click(); await settle()
-    expect(text('.msg.error')).toBe('✗ 保存できません')
+    expect(text('.msg.error')).toBe('[alert] 保存できません')
     expect(btn('列を指定して取り込む')).toBeTruthy()
     expect(btn('取り込む').disabled).toBe(false)
     expect(events.imported).toEqual([])
@@ -333,7 +334,7 @@ describe('警告（作り物の計画）', () => {
     })
     await mount({ csvText: 'x' })
     const rows = all('.diff-row').map(cells)
-    expect(rows).toEqual(['野菜 （なし） → 7', '肉 3 → （なし）', '並び替え② （未設定） → 業者'])
+    expect(rows).toEqual(['野菜 （なし） [arrow] 7', '肉 3 [arrow] （なし）', '並び替え② （未設定） [arrow] 業者'])
     const notes = all('.policy-note').map(p => p.textContent.replace(/\s+/g, ''))
     expect(notes[0]).toBe('「非表示」の列のとおりに、2品目を非表示・1品目を表示にします。')
     expect(notes[1]).toContain('（2件が解除対象）')
@@ -375,8 +376,8 @@ describe('開け閉めする明細（作り物の計画）', () => {
     expect(host.querySelector('.diff-item')).toBeNull()
     btn('更新される品目の変更内容').click(); await settle()
     expect(all('.diff-item .diff-row').map(cells))
-      .toEqual(['単価 （なし） → 100', '単位 箱 → （なし）'])
-    expect(btn('更新される品目').textContent.trim()).toBe('▲ 更新される品目の変更内容（1件）')
+      .toEqual(['単価 （なし） [arrow] 100', '単位 箱 [arrow] （なし）'])
+    expect(seen(btn('更新される品目'))).toBe('[up] 更新される品目の変更内容（1件）')
   })
 
   it('取り込めなかった行は開いて始まり、押すと閉じる。品目名があれば添える', async () => {

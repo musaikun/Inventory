@@ -6,6 +6,7 @@
  * - start を渡すと、その品目とまとめる相手を選ぶところから始める（品目の情報の「ほかの品目とまとめる…」）
  * 記録の行は書き換えない（useConfig.mergeItems が ID の付け替えを足すだけ）。元に戻すは親がお知らせで出す。
  */
+import LineIcon from './LineIcon.vue'
 import { ref, computed } from 'vue'
 import { useConfig, itemIdOf } from '../composables/useConfig.js'
 import { findDuplicatePairs, type DuplicatePair, type DuplicateWhy } from '../services/duplicateItems.js'
@@ -103,9 +104,9 @@ function back() {
     <div class="modal-sheet dup-sheet" role="dialog" aria-modal="true" :aria-label="merging ? '1つにまとめる' : start ? 'まとめる相手を選ぶ' : '重複かも'">
       <div class="sheet-handle"></div>
       <div class="dup-head">
-        <button v-if="merging" type="button" class="dup-back" aria-label="戻る" @click="back">‹</button>
+        <button v-if="merging" type="button" class="dup-back" aria-label="戻る" @click="back"><LineIcon name="left" /></button>
         <b>{{ merging ? '1つにまとめる' : start ? `「${start}」とまとめる品目` : `重複かも（${pairs.length}組）` }}</b>
-        <button type="button" class="dup-x" aria-label="閉じる" @click="emit('close')">✕</button>
+        <button type="button" class="dup-x" aria-label="閉じる" @click="emit('close')"><LineIcon name="close" /></button>
       </div>
 
       <!-- まとめる -->

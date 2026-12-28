@@ -2,6 +2,7 @@
 import { describe, it, expect, afterEach } from 'vitest'
 import { createApp, h, nextTick } from 'vue'
 import JournalMonth from './JournalMonth.vue'
+import { seen } from '../test-stubs/seen.js'
 
 let app = null, host = null
 async function mount(spans) {
@@ -39,9 +40,9 @@ describe('JournalMonth — イベントの線', () => {
     await mount([ev('e1', 'YOASOBIコラボ', '2026-11-12', '2026-11-24')])
     const [w1, w2] = lines('e1')
     expect(w1.querySelector('.lb.cont')).toBeNull()
-    expect(w1.textContent).toContain('›')
+    expect(seen(w1)).toContain('[right]')
     expect(w2.querySelector('.lb.cont')).not.toBeNull()
-    expect(w2.textContent).toContain('‹')
+    expect(seen(w2)).toContain('[left]')
   })
 
   it('終わりの週の線が1日ぶんしか無ければ付けない（入りきらない）', async () => {

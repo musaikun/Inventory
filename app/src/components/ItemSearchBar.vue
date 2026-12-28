@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import LineIcon from './LineIcon.vue'
 // 完了した記録の品目検索。**絞り込むだけ**で、無い品目を足す導線は持たない
 // （入力画面の検索は「無ければ追加」へ繋がるが、完了済みの記録に足す意味は無い）。
 // 絞り込み自体は InventoryTable の searchTerm がやる。詳細画面と共有の閲覧画面で使う。
@@ -17,7 +18,7 @@ function blurTarget(e: KeyboardEvent) { if (e.target instanceof HTMLElement) e.t
       enterkeyhint="search"
       @keydown.enter="blurTarget"
     />
-    <button v-if="term" class="item-search-clear" title="クリア" @click="term = ''">✕</button>
+    <button v-if="term" class="item-search-clear" title="クリア" @click="term = ''"><LineIcon name="close" /></button>
   </div>
 </template>
 

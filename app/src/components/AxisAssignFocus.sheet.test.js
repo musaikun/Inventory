@@ -218,7 +218,7 @@ describe('振り分け済みシート — 並び替え', () => {
   it('並び替えに入るとつまみが出て、外す・確認は引っ込む', async () => {
     await mount()
     await openSheetViaChip()
-    await click(btn('⇅ 並び替え'))
+    await click(btn('並び替え'))
     await waitFor(() => host.querySelector('.af-sheet-handle'), '並び替えモード')
     expect(host.querySelectorAll('.af-sheet-handle').length).toBe(3)
     expect(rowOf('トマト').querySelector('.af-sheet-off')).toBeNull()
@@ -228,7 +228,7 @@ describe('振り分け済みシート — 並び替え', () => {
     await mount()
     const orderBefore = [...cfg.config.order]
     await openSheetViaChip()
-    await click(btn('⇅ 並び替え'))
+    await click(btn('並び替え'))
     await waitFor(() => host.querySelector('.af-sheet-handle'), '並び替えモード')
     const list = host.querySelector('.af-sheet-list')
     list.setPointerCapture = vi.fn()
@@ -262,7 +262,7 @@ describe('振り分け済みシート — 並び替え', () => {
   it('掴むまでの間に指が流れたら並べ替えない', async () => {
     await mount()
     await openSheetViaChip()
-    await click(btn('⇅ 並び替え'))
+    await click(btn('並び替え'))
     await waitFor(() => host.querySelector('.af-sheet-handle'), '並び替えモード')
     const list = host.querySelector('.af-sheet-list')
     list.setPointerCapture = vi.fn()
@@ -280,7 +280,7 @@ describe('振り分け済みシート — タップ順の簡易並び替え', ()
   async function enterTapOrder() {
     await mount()
     await openSheetViaChip()
-    await click(btn('⇅ 並び替え'))
+    await click(btn('並び替え'))
     await waitFor(() => host.querySelector('.af-sheet-tap'), '並び替えモード')
     await click(btn('① タップ順で並べる'))
     await waitFor(() => host.querySelector('.af-sheet-apply'), 'タップ順モード')

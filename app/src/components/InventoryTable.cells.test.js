@@ -2,6 +2,7 @@
 // グループの帯、並べ替えと絞り込みのボタン、件数、0件のとき（REF-001 で子の部品へ分ける前に今の動きを留めた）。
 import { describe, it, expect, afterEach, vi } from 'vitest'
 import { createApp, h, nextTick } from 'vue'
+import { seen } from '../test-stubs/seen.js'
 
 vi.mock('../services/itemImages.js', () => ({ itemImageUrl: (r, v = 't') => (typeof r === 'string' ? `/img/${r}/${v}` : null) }))
 
@@ -197,8 +198,8 @@ describe('並べ替えと絞り込みのボタン', () => {
     const { showAxisAssign, axisAssignInitial } = await import('../composables/appMenuState.js')
     showAxisAssign.value = false
     await mount({ configSource: cfg({ axisNames: ['場所', ''], axisGroupsR: ['入口'] }) })
-    expect([...host.querySelectorAll('.toolbar .seg-group')[0].querySelectorAll('.seg-btn')].map(b => b.firstChild.textContent.trim()))
-      .toEqual(['導線', '分類', '場所', '＋'])
+    expect([...host.querySelectorAll('.toolbar .seg-group')[0].querySelectorAll('.seg-btn')].map(b => seen(b).replace('[pencil]', '').trim()))
+      .toEqual(['導線', '分類', '場所', '[plus]'])
     const active = () => host.querySelector('.seg-btn.active')
     expect(active().textContent).toContain('導線')
     expect(host.querySelectorAll('.seg-edit').length).toBe(1)
@@ -249,7 +250,7 @@ describe('件数と0件のとき', () => {
     expect(host.querySelector('button.progress')).toBeNull()
     app.unmount(); host.remove()
     await mount({ orderMode: true, orderMap: { トマト: { orderQty: 1 } }, progressTappable: true })
-    expect(text(host.querySelector('button.progress-tap'))).toBe('1 / 3 件確認済み›')
+    expect(seen(host.querySelector('button.progress-tap'))).toBe('1 / 3 件確認済み[right]')
     await click(host.querySelector('button.progress-tap'))
     expect(events).toEqual([['progress-tap', undefined]])
     app.unmount(); host.remove()

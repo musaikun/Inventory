@@ -90,7 +90,7 @@ useEscapeKey(requestClose)
       </p>
 
       <div v-if="error" class="msg error" role="alert" aria-live="assertive">
-        ✗ {{ error }}
+        <LineIcon name="alert" /> {{ error }}
         <span v-if="needsMapping" class="msg-hint">
           列を指定して取り込み、<b>「1行目からデータ」</b>を選ぶと、1行目も品目として取り込めます。
         </span>
@@ -216,7 +216,7 @@ useEscapeKey(requestClose)
             <div v-for="(c, i) in categoryCodeChanges" :key="i" class="diff-row">
               <span class="diff-field">{{ c.category }}</span>
               <span class="diff-before">{{ c.before ?? '（なし）' }}</span>
-              <span class="diff-arrow">→</span>
+              <span class="diff-arrow"><LineIcon name="arrow" /></span>
               <span class="diff-after">{{ c.after ?? '（なし）' }}</span>
             </div>
           </div>
@@ -229,7 +229,7 @@ useEscapeKey(requestClose)
             <div v-for="c in axisNameChanges" :key="c.index" class="diff-row">
               <span class="diff-field">並び替え{{ c.index === 0 ? '①' : '②' }}</span>
               <span class="diff-before">（未設定）</span>
-              <span class="diff-arrow">→</span>
+              <span class="diff-arrow"><LineIcon name="arrow" /></span>
               <span class="diff-after">{{ c.after }}</span>
             </div>
           </div>
@@ -284,7 +284,7 @@ useEscapeKey(requestClose)
         <!-- 更新される品目の差分 -->
         <div v-if="counts.updated > 0" class="detail-block">
           <button class="detail-toggle" @click="showDiff = !showDiff">
-            {{ showDiff ? '▲' : '▼' }} 更新される品目の変更内容（{{ counts.updated }}件）
+            <LineIcon :name="showDiff ? 'up' : 'down'" /> 更新される品目の変更内容（{{ counts.updated }}件）
           </button>
           <div v-if="showDiff" class="diff-list">
             <div v-for="u in updatedSample" :key="u.name" class="diff-item">
@@ -292,7 +292,7 @@ useEscapeKey(requestClose)
               <div v-for="(c, i) in u.changes" :key="i" class="diff-row">
                 <span class="diff-field">{{ c.field }}</span>
                 <span class="diff-before">{{ c.before || '（なし）' }}</span>
-                <span class="diff-arrow">→</span>
+                <span class="diff-arrow"><LineIcon name="arrow" /></span>
                 <span class="diff-after">{{ c.after || '（なし）' }}</span>
               </div>
             </div>
@@ -305,7 +305,7 @@ useEscapeKey(requestClose)
         <!-- 取り込めなかった行（数値が読めない・列数が合わない等）。既定で開く -->
         <div v-if="counts.errors > 0" class="detail-block">
           <button class="detail-toggle err-toggle" @click="showErrors = !showErrors">
-            {{ showErrors ? '▲' : '▼' }} 取り込めなかった行（{{ counts.errors }}行）
+            <LineIcon :name="showErrors ? 'up' : 'down'" /> 取り込めなかった行（{{ counts.errors }}行）
           </button>
           <div v-if="showErrors" class="skip-list" role="alert" aria-live="polite">
             <div v-for="(e, i) in errorSample" :key="i" class="skip-row">
@@ -322,7 +322,7 @@ useEscapeKey(requestClose)
         <!-- 除外された行 -->
         <div v-if="counts.skipped > 0" class="detail-block">
           <button class="detail-toggle" @click="showSkipped = !showSkipped">
-            {{ showSkipped ? '▲' : '▼' }} 除外された行（{{ counts.skipped }}行）
+            <LineIcon :name="showSkipped ? 'up' : 'down'" /> 除外された行（{{ counts.skipped }}行）
           </button>
           <div v-if="showSkipped" class="skip-list">
             <div v-for="(s, i) in skippedSample" :key="i" class="skip-row">

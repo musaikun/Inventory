@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import LineIcon from './LineIcon.vue'
 // ルームの参加者。押すとその人の変更履歴へ（親が開いて招待を閉じる）。
 // 名前は参加者の情報から来るので unknown のまま出す。押したら同じもの（actorId なども付いたまま）を返す
 export interface SyncPerson { id: string; name: unknown; isMe: boolean; isDone: boolean }
@@ -15,9 +16,9 @@ const emit = defineEmits<{ view: [person: SyncPerson] }>()
         <span class="participant-dot" :class="{ me: p.isMe, done: p.isDone }"></span>
         <span class="participant-name">{{ p.name }}</span>
         <span v-if="p.isMe" class="participant-me">あなた</span>
-        <span v-if="p.isDone" class="participant-status done">✓ 完了</span>
+        <span v-if="p.isDone" class="participant-status done"><LineIcon name="check" /> 完了</span>
         <span v-else class="participant-status working">作業中</span>
-        <span class="participant-chevron">›</span>
+        <span class="participant-chevron"><LineIcon name="right" /></span>
       </button>
     </div>
   </div>

@@ -40,7 +40,7 @@ describe('TaskMemo', () => {
     const a = T.addTask('2026-11-30', '野菜の検品')
     const { default: Memo } = await import('./TaskMemo.vue')
     await mount(Memo, { task: T.aliveTasks.value.find(x => x.id === a.id) })
-    expect(btn('＋ 書く')).toBeTruthy()
+    expect(btn('書く')).toBeTruthy()
     app.unmount(); document.body.innerHTML = ''
     const b = T.addTask('2026-11-30', '発注', null, null, { note: '済んだメモ' })
     T.toggleTask(b.id)

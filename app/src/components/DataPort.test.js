@@ -1,6 +1,7 @@
 // 取り込む・書き出す: 権限が無ければ開かない。取り込みは種類を選ぶ（品目・過去の納品・過去の棚卸）。書き出しは帳票→データの書き出し
 import { describe, it, expect, afterEach, vi } from 'vitest'
 import { createApp, h, nextTick, ref, defineComponent } from 'vue'
+import { seen } from '../test-stubs/seen.js'
 
 const H = vi.hoisted(() => ({ can: true, notified: [], delivery: [], stocktake: [], dismissed: 0, saved: 0 }))
 vi.mock('../composables/useAuth.js', () => ({ can: () => H.can, denyMessage: p => `権限がありません（${p}）` }))
@@ -118,6 +119,6 @@ describe('取り込む・書き出す', () => {
     $('.mm-rec-btns .btn-primary').click(); $('.mm-rec-btns .btn-secondary').click()
     expect([H.saved, H.dismissed]).toEqual([1, 1])
     H.st.askRecipe.value = null; H.st.savedRecipe.value = '業者A'; await tick()
-    expect($('.mm-rec-done').textContent).toBe('✓ 読み方「業者A」を覚えました')
+    expect(seen($('.mm-rec-done'))).toBe('[check] 読み方「業者A」を覚えました')
   })
 })

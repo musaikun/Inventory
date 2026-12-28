@@ -54,7 +54,7 @@ const emit = defineEmits<{
       <template v-if="activeSession">
         <div class="sh-t">中断中の棚卸があります</div>
         <div class="sh-s">{{ startedLabel(activeSession.startedAt) }} 開始 ・ {{ countOf(activeSession) }}品目入力済み</div>
-        <button class="bb stock" type="button" @click="emit('resume', activeSession)">▶︎<span>続きから再開</span></button>
+        <button class="bb stock" type="button" @click="emit('resume', activeSession)"><LineIcon name="play" /><span>続きから再開</span></button>
         <div class="note">やめる場合は、棚卸の画面のごみ箱から破棄できます（始めた人と管理者だけ）。</div>
       </template>
       <!-- 同じ日の2回目 -->
@@ -62,8 +62,8 @@ const emit = defineEmits<{
         <div class="sh-t">今日はもう棚卸をしています</div>
         <div class="sh-s">{{ startedLabel(sameDay.startedAt) }} 開始 ・ 完了済み</div>
         <div class="note blue">たいていは続きか数え直しです。続きから開くと、数量・変更履歴・時間がそのまま残ります。</div>
-        <button class="bb stock" type="button" @click="emit('resumeSameDay')">↩︎<span>続きから開く<small>今日の棚卸を直す</small></span></button>
-        <button class="bb" type="button" :disabled="startingKind === 'stock'" @click="emit('startStock', { force: true })">＋<span>別の棚卸として新しく始める<small>本当に2回数える日だけ</small></span></button>
+        <button class="bb stock" type="button" @click="emit('resumeSameDay')"><LineIcon name="undo" /><span>続きから開く<small>今日の棚卸を直す</small></span></button>
+        <button class="bb" type="button" :disabled="startingKind === 'stock'" @click="emit('startStock', { force: true })"><LineIcon name="plus" /><span>別の棚卸として新しく始める<small>本当に2回数える日だけ</small></span></button>
       </template>
       <!-- 品目がまだ無い（サンプルのまま） -->
       <template v-else-if="!hasOwnList">
@@ -82,7 +82,7 @@ const emit = defineEmits<{
         <button
           v-for="d in discardedStock" :key="d.id" class="bb restore" type="button"
           :disabled="restoringId === d.id" @click="emit('restore', d)"
-        >↩︎<span>{{ restoringId === d.id ? '戻しています…' : `破棄した棚卸を元に戻して始める（${discardRemain(d)}）` }}<small>{{ d.itemCount }}品目 ・ {{ startedLabel(d.startedAt) }} 開始</small></span></button>
+        ><LineIcon name="undo" /><span>{{ restoringId === d.id ? '戻しています…' : `破棄した棚卸を元に戻して始める（${discardRemain(d)}）` }}<small>{{ d.itemCount }}品目 ・ {{ startedLabel(d.startedAt) }} 開始</small></span></button>
       </template>
       <div v-if="error" class="home-err">{{ error }}</div>
     </div>
@@ -95,7 +95,7 @@ const emit = defineEmits<{
       <template v-if="activeOrderSession">
         <div class="sh-t">中断中の発注があります</div>
         <div class="sh-s">{{ startedLabel(activeOrderSession.startedAt) }} 開始 ・ {{ countOf(activeOrderSession) }}品目</div>
-        <button class="bb order" type="button" @click="emit('resume', activeOrderSession)">▶︎<span>続きから再開</span></button>
+        <button class="bb order" type="button" @click="emit('resume', activeOrderSession)"><LineIcon name="play" /><span>続きから再開</span></button>
         <div class="note">やめる場合は、発注の画面のごみ箱から破棄できます（始めた人と管理者だけ）。</div>
       </template>
       <template v-else>
@@ -111,7 +111,7 @@ const emit = defineEmits<{
         <button
           v-for="d in discardedOrder" :key="d.id" class="bb restore" type="button"
           :disabled="restoringId === d.id" @click="emit('restore', d)"
-        >↩︎<span>{{ restoringId === d.id ? '戻しています…' : `破棄した発注を元に戻して始める（${discardRemain(d)}）` }}<small>{{ d.itemCount }}品目 ・ {{ startedLabel(d.startedAt) }} 開始</small></span></button>
+        ><LineIcon name="undo" /><span>{{ restoringId === d.id ? '戻しています…' : `破棄した発注を元に戻して始める（${discardRemain(d)}）` }}<small>{{ d.itemCount }}品目 ・ {{ startedLabel(d.startedAt) }} 開始</small></span></button>
       </template>
       <div v-if="error" class="home-err">{{ error }}</div>
     </div>

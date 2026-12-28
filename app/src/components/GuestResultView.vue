@@ -128,7 +128,7 @@ const fmtDate = fmtSnapshotDate
           <b>前回より多い品目 {{ qtyAlert.more }}件・少ない品目 {{ qtyAlert.fewer }}件があります</b>
           <small>レポートから確認してください</small>
         </span>
-        <span class="qa-go">レポート ›</span>
+        <span class="qa-go">レポート <LineIcon name="right" /></span>
       </button>
 
       <div class="tab-bar">
@@ -184,7 +184,7 @@ const fmtDate = fmtSnapshotDate
               :aria-expanded="isParticipantOpen(p.name) ? 'true' : 'false'"
               @click="toggleParticipant(p.name)"
             >
-              <span class="participant-arrow">{{ isParticipantOpen(p.name) ? '▼' : '▶' }}</span>
+              <span class="participant-arrow"><LineIcon :name="isParticipantOpen(p.name) ? 'down' : 'right'" /></span>
               <span class="participant-name">{{ p.name }}</span>
               <span class="pmeta-chip">{{ p.items.length }}品目</span>
             </button>

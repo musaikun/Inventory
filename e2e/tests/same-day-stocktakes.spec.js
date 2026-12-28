@@ -56,7 +56,7 @@ test('同じ日に2回棚卸しても、両方が別々に残る', async ({ brow
     await b.getByText('棚卸 完了 ・ 1品目').nth(k).click()
     await expect(b.getByText('1/1品目入力済み')).toBeVisible()
     seen.push((await qtyCell(b, 'トマト').innerText()).trim())
-    await b.getByText('‹ 戻る').click()
+    await b.getByRole('button', { name: '戻る', exact: true }).click()
     await expect(b.locator('section.sub[aria-label="業務"]')).toBeVisible()   // 詳細から戻ると業務が開いたまま（出きるのを待つ）
   }
   expect(seen).toEqual(['7', '3'])

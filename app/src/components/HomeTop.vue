@@ -349,7 +349,7 @@ function onShortcut(k: string) {
             <button v-for="{ t, why } in handoffs" :key="t.id" :data-handoff="t.id" class="ht-card flat" type="button" @click="emit('openItem', {type:t.progress ? 'progress' : 'task', id:t.id})">
               <span class="ht-nm"><span class="ht-t1"><b>{{ t.text }}</b></span>
                 <span class="ht-t2">{{ why }}</span>
-              </span><span class="ht-go" aria-hidden="true">›</span>
+              </span><span class="ht-go" aria-hidden="true"><LineIcon name="right" /></span>
             </button>
           </template>
         </HomeBar>

@@ -9,6 +9,7 @@
  * 済んだ業務・削除した業務は「業務管理」（WorkHub）へ移した（User 2026-12-24）
  * 戻る・Escape で閉じる（モーダルの層）。開いたら入出庫・発注の記録を取り込み直す（App が受ける）
  */
+import LineIcon from './LineIcon.vue'
 import { animateScrollLeft } from '../utils/scrollAnim.js'
 import { ref, reactive, computed, watch, nextTick, onMounted, onUnmounted } from 'vue'
 import { edgeTouchStart, edgeTouchEnd } from '../utils/edgeSwipe.js'
@@ -139,7 +140,7 @@ const shownMoveDays = computed(() => moveDays.value.slice(0, shownDays.value))
 <template>
   <div class="hh pt-page" role="dialog" aria-label="在庫の履歴">
     <header class="hh-h">
-      <button type="button" class="hh-back" @click="emit('close')">‹ 戻る</button>
+      <button type="button" class="hh-back" @click="emit('close')"><LineIcon name="left" /> 戻る</button>
       <b>在庫の履歴</b>
       <span class="hh-sp" aria-hidden="true"></span>
     </header>

@@ -1,4 +1,5 @@
 <script lang="ts">
+import LineIcon from './LineIcon.vue'
 import type { ChangeRow } from '../services/changeWords.js'
 /** 変更の記録の1件（seq はサーバーの通し番号） */
 export type ChangeLogRow = ChangeRow & { seq: number, by?: unknown, [k: string]: unknown }
@@ -109,7 +110,7 @@ watch(() => [props.target, props.ids.join(','), marks.value], () => { rows.value
 <template>
   <section class="cl">
     <button v-if="folded" type="button" class="cl-h" :aria-expanded="open ? 'true' : 'false'" @click="toggle">
-      変更の記録 <span aria-hidden="true">{{ open ? '▲' : '▼' }}</span>
+      変更の記録 <span aria-hidden="true"><LineIcon :name="open ? 'up' : 'down'" /></span>
     </button>
     <div v-if="open" class="cl-body">
       <label v-if="target === 'checklist'" class="cl-marks"><input v-model="marks" type="checkbox" />チェックした記録も出す</label>

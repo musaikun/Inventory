@@ -1,6 +1,7 @@
 // 進行中の手順を、チェック表として残す（User 2026-11-19）
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { createApp, h, nextTick } from 'vue'
+import { seen } from '../test-stubs/seen.js'
 
 vi.mock('../utils/api.js', () => ({ HTTP_BASE: '', WS_BASE: '', apiFetch: vi.fn(async () => ({})), setAuthInvalidatedHandler: vi.fn() }))
 vi.mock('../composables/useStore.js', async (orig) => ({
@@ -62,7 +63,7 @@ describe('ProgressSheet — 済みにする（User 2026-11-28・12-07）', () =>
     expect(t.doneAt).toBeTruthy()
     expect(document.body.querySelector('.ps-reopen')).toBeNull()
     expect(document.body.querySelector('.ps-seg'), '済んだら状態は変えない').toBeNull()
-    expect(document.body.textContent).toContain('✓ 済み')
+    expect(seen(document.body)).toContain('[check] 済み')
   })
 })
 

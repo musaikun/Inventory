@@ -163,7 +163,7 @@ function onDownload() {
 
     <!-- ヘッダー -->
     <div class="detail-header">
-      <button class="btn-back" @click="emit('back')">‹ 戻る</button>
+      <button class="btn-back" @click="emit('back')"><LineIcon name="left" /> 戻る</button>
       <div class="header-center">
         <div class="header-date">{{ fmtDate(snapDate) }}</div>
         <div v-if="importedAtLabel" class="header-imported">{{ importedAtLabel }} に取込</div>

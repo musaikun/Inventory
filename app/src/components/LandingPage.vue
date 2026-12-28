@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import LineIcon from './LineIcon.vue'
 import AppWordmark from './AppWordmark.vue'
 import AppMark from './AppMark.vue'
 import RingsBackground from './RingsBackground.vue'
@@ -41,9 +42,9 @@ async function onStart() {
 
       <!-- アプリ版（TWA）: 無料版の案内＋既存店舗のログイン入口 -->
       <div v-if="isTwa" class="lp-twa-banner">
-        <p class="lp-twa-free"><span class="lp-twa-check">✓</span>無料版をご利用いただけます</p>
+        <p class="lp-twa-free"><span class="lp-twa-check"><LineIcon name="check" /></span>無料版をご利用いただけます</p>
         <button class="lp-twa-login" @click="onLogin">
-          店舗コードをお持ちの方はこちら<span class="lp-twa-login-strong">ログイン ›</span>
+          店舗コードをお持ちの方はこちら<span class="lp-twa-login-strong">ログイン <LineIcon name="right" /></span>
         </button>
       </div>
 
@@ -60,7 +61,7 @@ async function onStart() {
             {{ loading ? '準備中...' : shopCode ? `店舗コード: ${shopCode}` : 'オーナーもスタッフもここから' }}
           </span>
         </span>
-        <span class="lp-card-arrow">›</span>
+        <span class="lp-card-arrow"><LineIcon name="right" /></span>
       </button>
 
       <!-- 法的情報・サポート（公開静的ページ。未ログインでも到達できる）-->

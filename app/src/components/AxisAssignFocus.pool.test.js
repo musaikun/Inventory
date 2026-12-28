@@ -5,6 +5,7 @@
 // 分類先はホイールへ移り、選ぶ画面と品目一覧の往復は無くなった。品目一覧は常に画面にある。
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { createApp, h, nextTick } from 'vue'
+import { seen } from '../test-stubs/seen.js'
 
 let app = null
 let host = null
@@ -44,7 +45,7 @@ async function mount() {
 async function openAllGenres() {
   for (const head of host.querySelectorAll('.af-cat-head')) {
     // 開閉はトグルなので、閉じている（▶）ものだけ押す
-    if (head.querySelector('.af-cat-arrow').textContent.trim() !== '▶') continue
+    if (seen(head.querySelector('.af-cat-arrow')) !== '[right]') continue
     head.dispatchEvent(new MouseEvent('click', { bubbles: true }))
   }
   await nextTick()

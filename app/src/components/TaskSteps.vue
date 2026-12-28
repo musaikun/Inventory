@@ -39,12 +39,12 @@ async function keepAsChecklist() {
 
 <template>
   <div class="tst">
-    <div class="tst-h"><b>子タスク</b><span v-if="steps.length">{{ done }} / {{ steps.length }}</span><button v-else-if="can && !adding" type="button" aria-label="子タスクを追加" @click="begin">＋ 追加</button></div>
+    <div class="tst-h"><b>子タスク</b><span v-if="steps.length">{{ done }} / {{ steps.length }}</span><button v-else-if="can && !adding" type="button" aria-label="子タスクを追加" @click="begin"><LineIcon name="plus" /> 追加</button></div>
     <div v-for="s in steps" :key="s.id" class="tst-r">
       <button type="button" :class="['tst-s', { ok: s.done }]" :disabled="!can" :aria-pressed="s.done" @click="toggle(s)">
-        <i aria-hidden="true">{{ s.done ? '✓' : '' }}</i><span>{{ s.text }}</span>
+        <i aria-hidden="true"><LineIcon v-if="s.done" name="check" /></i><span>{{ s.text }}</span>
       </button>
-      <button v-if="can" type="button" class="tst-x" :aria-label="`${s.text}を消す`" @click="remove(s)">✕</button>
+      <button v-if="can" type="button" class="tst-x" :aria-label="`${s.text}を消す`" @click="remove(s)"><LineIcon name="close" /></button>
     </div>
     <form v-if="can && (steps.length || adding)" class="tst-add" @submit.prevent="add">
       <input ref="input" v-model="draft" type="text" maxlength="100" aria-label="子タスク" placeholder="子タスク" />

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import LineIcon from './LineIcon.vue'
 /**
  * ホームの上に重なる画面（業務・品目・在庫）の枠。上に「‹ ホーム」と題、中は差し込み（SessionListPage から分けた）。
  * 右から出て、閉じるときは右へ消える（leaving）。右へ引いて戻る操作はやめた（User決定 2026-12-04）
@@ -9,7 +10,7 @@ const emit = defineEmits<{ back: [] }>()
 
 <template>
   <section :class="['sub', { leaving }]" :aria-label="title">
-    <header class="sub-h"><button type="button" class="sub-back" @click="emit('back')">‹ ホーム</button><b>{{ title }}</b><span class="sub-sp" aria-hidden="true"></span></header>
+    <header class="sub-h"><button type="button" class="sub-back" @click="emit('back')"><LineIcon name="left" /> ホーム</button><b>{{ title }}</b><span class="sub-sp" aria-hidden="true"></span></header>
     <div class="sub-body">
       <slot />
     </div>

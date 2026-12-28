@@ -77,7 +77,7 @@ const {
 
       <!-- ステータス -->
       <div v-if="status" class="msg" :class="status.type">
-        {{ status.type === 'success' ? '✓' : '✗' }} {{ status.msg }}
+        <LineIcon :name="status.type === 'success' ? 'check' : 'alert'" /> {{ status.msg }}
       </div>
 
       <!-- 手動マッピング（PDFのrawトークンがあるとき）。CSV・Excel と同じ画面へ入る -->

@@ -1,6 +1,7 @@
 // 前回の棚卸の数えた順で並べる（User決定 2026-10-04）
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { createApp, h, nextTick } from 'vue'
+import { seen } from '../test-stubs/seen.js'
 
 let app = null, host = null, cfg = null
 const tick = async () => { for (let i = 0; i < 3; i++) await nextTick() }
@@ -87,9 +88,9 @@ describe('数えた順で並べる', () => {
     expect(cfg.config.tagsA['卵']).toEqual(['冷蔵庫'])
     expect(cfg.config.tagsA['牛乳']).toBeUndefined()
     // 動いた品目に印。元に戻すは数秒で消えない
-    const mark = name => host.querySelector(`.af-item[data-item="${name}"] .af-item-moved`)?.textContent
-    expect(mark('牛乳')).toContain('↑')
-    expect(mark('塩')).toContain('↓')
+    const mark = name => seen(host.querySelector(`.af-item[data-item="${name}"] .af-item-moved`))
+    expect(mark('牛乳')).toContain('[arrow-up]')
+    expect(mark('塩')).toContain('[arrow-down]')
     expect(mark('卵')).toBeUndefined()
     await new Promise(r => setTimeout(r, 0))
     expect(host.querySelector('.af-undobar').textContent).toContain('2品目')

@@ -49,7 +49,7 @@ function onTap() {
       <span v-else :class="['rr-ic', rec.kind]" aria-hidden="true"><LineIcon :name="ICON[rec.kind] ?? ''" /></span>
       <span class="rr-tm">{{ fmtHm(rec.at) }}</span>
       <span class="rr-tx"><b>{{ rec.title }}</b><small>{{ sub }}</small></span>
-      <span class="rr-go" aria-hidden="true">{{ rec.kind === 'stock' ? '›' : (open ? '▲' : '▼') }}</span>
+      <span class="rr-go" aria-hidden="true"><LineIcon :name="rec.kind === 'stock' ? 'right' : (open ? 'up' : 'down')" /></span>
     </button>
     <div v-if="open && rec.lines" class="rr-lines">
       <div v-for="(l, i) in rec.lines" :key="i" class="rr-line">

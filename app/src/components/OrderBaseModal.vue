@@ -6,6 +6,7 @@
  * 先に訊き、直近の在庫から「仮」の値を出す（services/assumedOrderBase）。
  * 仮の値は保存しない。実績が貯まれば自動で替わり、人が入れた値だけが残る。
  */
+import LineIcon from './LineIcon.vue'
 import HelpTip from './HelpTip.vue'
 import { ref, computed } from 'vue'
 import { useEscapeKey } from '../composables/useEscapeKey.js'
@@ -136,16 +137,16 @@ function resetReorder(item: string) { emit('setReorder', item, '') }
         <div class="ob-q">
           <div class="ob-q-label">棚にはだいたい何日分置いている？</div>
           <div class="ob-stepper">
-            <button type="button" class="ob-step" aria-label="減らす" @click="stepStock(-1)">−</button>
+            <button type="button" class="ob-step" aria-label="減らす" @click="stepStock(-1)"><LineIcon name="minus" /></button>
             <span class="ob-step-val">{{ stockShown }}日分</span>
-            <button type="button" class="ob-step" aria-label="増やす" @click="stepStock(1)">＋</button>
+            <button type="button" class="ob-step" aria-label="増やす" @click="stepStock(1)"><LineIcon name="plus" /></button>
           </div>
           <div class="ob-note">
             <template v-if="stock == null">発注間隔{{ intervalDays }}日から出した目安です</template>
             <button v-else type="button" class="ob-link" @click="stock = null">目安（{{ autoStock }}日分）に戻す</button>
           </div>
           <button v-if="categories.length" type="button" class="ob-link" @click="showCats = !showCats">
-            {{ showCats ? '▴' : '▾' }} 分類ごとに変える
+            <LineIcon :name="showCats ? 'up' : 'down'" /> 分類ごとに変える
           </button>
           <div v-if="showCats" class="ob-cats">
             <label v-for="c in categories" :key="c" class="ob-cat">

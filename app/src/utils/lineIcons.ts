@@ -6,10 +6,13 @@ import {
   Footprints, Settings, Eye, OctagonX, User, Search, Hand, House, Wrench, ChevronUp, Moon, Mic, Scissors, Calculator, WifiOff,
   Sun, Lightbulb, Brush, CloudSun, TrendingUp, TrendingDown, Calendar, Sparkles, ShoppingCart, Library, Puzzle, CloudRain,
   CloudSnow, Cloud, CloudFog, CloudLightning, CloudDrizzle, ArrowUpDown, HandHelping, Type, SprayCan, Route, Snowflake,
-  Plus, Check, Copy, QrCode, Info, Leaf, Volume2, Palette,
+  Plus, Check, Copy, QrCode, Info, Leaf, Volume2, Palette, X, Minus, ChevronDown, ChevronLeft, ChevronRight, Ellipsis, GripVertical, ArrowRight, ArrowUp, ArrowDown,
+  Play, Undo2, Delete, Circle,
 } from 'lucide-vue-next'
 
 export const ICONS = {
+  close: X, minus: Minus, down: ChevronDown, left: ChevronLeft, right: ChevronRight, more: Ellipsis, grip: GripVertical,
+  arrow: ArrowRight, 'arrow-up': ArrowUp, 'arrow-down': ArrowDown, play: Play, undo: Undo2, delete: Delete, dot: Circle,
   volume: Volume2, palette: Palette,
   info: Info, leaf: Leaf,
   alert: TriangleAlert, clipboard: ClipboardList, file: FileText, users: Users, note: NotebookPen, lock: Lock, hourglass: Hourglass,

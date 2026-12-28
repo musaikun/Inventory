@@ -1,5 +1,6 @@
 <script setup lang="ts">
 /** 予定に関係する業務（UX-001・モックの plan / linkPlan）。予定の詳細に並べ、ここから足す */
+import LineIcon from './LineIcon.vue'
 import { computed } from 'vue'
 import { aliveTasks, type Task } from '../composables/useTasks.js'
 import { byTime } from '../services/taskFields.js'
@@ -13,7 +14,7 @@ const sub = (t: Task) => [t.date ? `${Number(t.date.slice(5, 7))}/${Number(t.dat
   <section v-if="plan.planId !== undefined && (rows.length || canAdd)" class="pl" aria-label="関係する業務">
     <h3>関係する業務<small v-if="rows.length">{{ rows.filter(t => t.doneAt).length }} / {{ rows.length }} 完了</small></h3>
     <button v-for="t in rows" :key="t.id" type="button" class="pl-r" @click="emit('open', t.id)"><b :class="{ done: t.doneAt }">{{ t.text }}</b><small>{{ sub(t) }}</small></button>
-    <button v-if="canAdd" type="button" class="pl-add" @click="emit('add')">＋ 関係する業務を追加</button>
+    <button v-if="canAdd" type="button" class="pl-add" @click="emit('add')"><LineIcon name="plus" /> 関係する業務を追加</button>
   </section>
 </template>
 <style scoped>

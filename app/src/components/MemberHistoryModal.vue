@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import LineIcon from './LineIcon.vue'
 import { computed } from 'vue'
 import { useEscapeKey } from '../composables/useEscapeKey.js'
 import { auditActionLabel, auditActionClass } from '../utils/auditAction.js'
@@ -74,7 +75,7 @@ const actionClass = (a: unknown) => auditActionClass(str(a) ?? '')
               class="log-item log-item-edit"
               title="タップしてこの品目を編集"
               @click="emit('editItem', str(entry.ingredient))"
-            >{{ entry.ingredient }} <span class="log-item-pen">✎</span></button>
+            >{{ entry.ingredient }} <span class="log-item-pen"><LineIcon name="pencil" /></span></button>
             <div v-else class="log-item">{{ entry.ingredient }}</div>
             <div class="log-detail">
               <span :class="['action-badge', actionClass(entry.action)]">{{ actionLabel(entry.action) }}</span>

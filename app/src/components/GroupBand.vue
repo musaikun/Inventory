@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import LineIcon from './LineIcon.vue'
 // グループの帯の中身（InventoryTable から分けた → REF-001）。グループの行と、上に固定する帯で同じものを出す。
 // ▶/▼・名前・入った数／件数・進み具合。全部入ったら進み具合の色を変える。
 defineProps<{
@@ -14,7 +15,7 @@ defineProps<{
 
 <template>
   <div class="cat-info-row">
-    <span class="cat-arrow">{{ expanded ? '▼' : '▶' }}</span>
+    <span class="cat-arrow"><LineIcon :name="expanded ? 'down' : 'right'" /></span>
     <span class="cat-label">{{ label }}</span>
     <span class="cat-badge">
       <template v-if="countOnly">{{ count }}</template>

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // チャットの入力: 返信の印・@メンションの候補・入力欄と送信。
 // Enter で送る（Shift+Enter で改行）。送るのは親（返信の引用を付けて送り、引用を外す）。
+import LineIcon from './LineIcon.vue'
 import { ref, computed, nextTick, onMounted } from 'vue'
 import type { ChatReply } from '../utils/chatText'
 
@@ -81,12 +82,12 @@ function insertMention(name: string): void {
 <template>
   <!-- 返信インジケータ -->
   <div v-if="replyTo" class="reply-indicator">
-    <span class="reply-ind-icon">↩</span>
+    <span class="reply-ind-icon"><LineIcon name="undo" /></span>
     <div class="reply-ind-content">
       <span class="reply-ind-sender">{{ replyTo.senderName }} への返信</span>
       <span class="reply-ind-text">{{ replyTo.text }}</span>
     </div>
-    <button class="reply-ind-cancel" @click="emit('cancel-reply')">×</button>
+    <button class="reply-ind-cancel" aria-label="返信をやめる" @click="emit('cancel-reply')"><LineIcon name="close" /></button>
   </div>
 
   <!-- @メンション候補 -->

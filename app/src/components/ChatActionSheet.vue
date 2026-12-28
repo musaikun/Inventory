@@ -10,7 +10,7 @@ const emit = defineEmits<{ reply: []; unsend: []; close: [] }>()
   <div class="action-overlay pt-fade" @click.self="emit('close')">
     <div class="action-sheet pt-sheet">
       <div class="action-preview">{{ text }}</div>
-      <button class="action-item" @click="emit('reply')">↩ 返信</button>
+      <button class="action-item" @click="emit('reply')"><LineIcon name="undo" /> 返信</button>
       <button
         v-if="mine"
         class="action-item danger"

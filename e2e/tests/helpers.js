@@ -92,7 +92,7 @@ export async function completeStocktake(page) {
   // 確認はアプリの中のシートで訊く（0.209.0。以前はブラウザ標準の confirm）
   await expect(page.getByText('棚卸を完了しますか？')).toBeVisible()
   await page.getByRole('button', { name: '完了する', exact: true }).click()
-  await expect(page.getByText('棚卸を完了しました ✓')).toBeVisible()
+  await expect(page.getByText('棚卸を完了しました')).toBeVisible()
   // 終えた直後にまとめが出る（0.206.0）。閉じてホームへ
   await expect(page.getByText('棚卸が終わりました')).toBeVisible()
   await page.getByRole('button', { name: '閉じる', exact: true }).click()
@@ -199,7 +199,7 @@ export const STAFF_PIN = '472915'
  */
 export async function inviteAndJoinStaff(browser, owner, name) {
   await owner.getByText('スタッフ', { exact: true }).first().click()
-  await owner.getByRole('button', { name: '＋ スタッフを招待する' }).click()
+  await owner.getByRole('button', { name: 'スタッフを招待する' }).click()
   await owner.locator('#inv-name').fill(name)
   const res = owner.waitForResponse((r) => r.url().includes('/staff/invites') && r.request().method() === 'POST')
   await owner.getByRole('button', { name: '招待を出す' }).click()
@@ -217,11 +217,11 @@ export async function inviteAndJoinStaff(browser, owner, name) {
 
   // オーナー: 招待を閉じてスタッフ画面を開き直すと申請が出る → 承認
   await owner.getByRole('button', { name: '閉じる' }).click()
-  await owner.getByText('‹ 戻る').click()
+  await owner.getByRole('button', { name: '戻る', exact: true }).click()
   await owner.getByText('スタッフ', { exact: true }).first().click()
   await expect(owner.getByText(`${name}さんから参加の申請`)).toBeVisible()
   await owner.getByRole('button', { name: '承認', exact: true }).click()
-  await owner.getByText('‹ 戻る').click()
+  await owner.getByRole('button', { name: '戻る', exact: true }).click()
 
   // スタッフの端末は承認を拾ってそのまま入る
   await expect(page.getByText('承認されました')).toBeVisible({ timeout: 30_000 })

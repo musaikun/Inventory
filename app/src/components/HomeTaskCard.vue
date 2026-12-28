@@ -2,6 +2,7 @@
 /** ホームの業務の1行（今日のタスク・進行中・期限超過・アプリから で同じ形）。○で済み、名前で詳細。
  * 名前の下は「時刻・遅れ → 担当 → そのほか」の順の1行だけ。右には何も置かない。長押しでメニュー（User 2026-12-28）
  * ○で済みにできないもの（ほかの人の担当・チェック表など）は、押すと完了するように見えないよう → で開く。参加申請はその場で承認・お断り（User 2026-12-25） */
+import LineIcon from './LineIcon.vue'
 import type { HomeRow } from '../services/homeStatus.js'
 import type { Task } from '../composables/useTasks.js'
 import HomeRowSub from './HomeRowSub.vue'
@@ -36,7 +37,7 @@ const pct = (x: number) => `${Math.round(x * 100)}%`
     <button v-if="quick" type="button" class="ht-ck" :aria-label="`${r.title}を済みにする`" @click="emit('check')">
       <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10" /></svg>
     </button>
-    <span v-else class="ht-to" aria-hidden="true" @click="emit('open')">→</span>
+    <span v-else class="ht-to" aria-hidden="true" @click="emit('open')"><LineIcon name="arrow" /></span>
     <button type="button" class="ht-nm" :aria-label="`${r.title}を開く`" @click="emit('open')">
       <span class="ht-t1"><b>{{ r.title }}</b><i v-if="fresh" class="ht-nw" role="img" aria-label="新しい業務"></i></span>
       <HomeRowSub v-if="!plain" :time="right" :tone="tone" :who="who" :sub="sub" />

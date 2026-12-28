@@ -1,5 +1,6 @@
 <script setup lang="ts">
 /** 業務管理の「繰り返し」に出す、全員完了の繰り返し（UX-001・0069）。これまでの回・対象者の変更・終了・添付。変えられるのは作った人と管理者 */
+import LineIcon from './LineIcon.vue'
 import { computed, ref } from 'vue'
 import { isAdmin, staffNames } from '../composables/useAuth.js'
 import { askConfirm } from '../composables/askConfirm.js'
@@ -36,7 +37,7 @@ const md = (k: string) => `${Number(k.slice(5, 7))}/${Number(k.slice(8, 10))}`
 <template>
   <div v-for="r in shown" :key="r.id" class="gr-card" :data-id="r.id">
     <button type="button" @click="open(r)"><b>{{ r.text }}</b><small>{{ repeatWords(r.start, r.repeat) }} ・ 全員完了{{ r.ids ? ` ${r.ids.length}人` : '' }}{{ r.end ? ` ・ ${md(r.end)}で終了` : '' }}</small></button>
-    <span aria-hidden="true">›</span>
+    <span aria-hidden="true"><LineIcon name="right" /></span>
   </div>
   <Teleport to="body">
     <div v-if="target" class="gr-shade pt-fade" @click.self="openId = ''">
@@ -46,7 +47,7 @@ const md = (k: string) => `${Number(k.slice(5, 7))}/${Number(k.slice(8, 10))}`
         <p v-if="error" role="alert">{{ error }}</p>
         <section v-if="past.length" aria-label="これまでの回">
           <h3>この30日 <small>全員完了 {{ doneCount }} / {{ past.length }}回</small></h3>
-          <ul><li v-for="x in past" :key="x.day" :class="{ ok: x.percent === 100 }"><span>{{ md(x.day) }}</span><b>{{ x.percent === 100 ? '✓' : `${x.percent}%` }}</b></li></ul>
+          <ul><li v-for="x in past" :key="x.day" :class="{ ok: x.percent === 100 }"><span>{{ md(x.day) }}</span><b><LineIcon v-if="x.percent === 100" name="check" /><template v-else>{{ x.percent }}%</template></b></li></ul>
         </section>
         <TaskFiles :id="target.id" of="group" :editable="target.editable && !target.end" />
         <template v-if="target.editable && !target.end">

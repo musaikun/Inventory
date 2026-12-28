@@ -4,6 +4,7 @@ import { createApp, h, nextTick } from 'vue'
 import { STOCKTAKE_FIELDS } from '../utils/rowMapping.js'
 import { fingerprintTable } from '../composables/importRecipes.js'
 import { tokenizeCSV } from '../utils/csvParse.js'
+import { seen } from '../test-stubs/seen.js'
 
 let app = null
 let host = null
@@ -31,7 +32,7 @@ async function mount(csvText, props = {}) {
   return applied
 }
 
-const text = (sel) => host.querySelector(sel)?.textContent.replace(/\s+/g, ' ').trim()
+const text = (sel) => seen(host.querySelector(sel))
 const all = (sel) => [...host.querySelectorAll(sel)]
 const button = (label) => all('button').find(b => b.textContent.includes(label))
 async function pick(labelText) {
@@ -118,7 +119,7 @@ describe('出す文字', () => {
 
   it('壊れた CSV は理由を出して進ませない', async () => {
     const applied = await mount('a,"b\n1,2')
-    expect(text('.rm-error')).toMatch(/^✗ /)
+    expect(text('.rm-error')).toMatch(/^\[alert\] /)
     await pick('1行目からデータ')
     await mapField('日付', 0); await mapField('品目名', 1); await mapField('数量', 1)
     expect(button('この指定で取り込む').disabled).toBe(true)

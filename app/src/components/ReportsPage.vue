@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import LineIcon from './LineIcon.vue'
 import { errorText } from '../utils/errorText.js'
 import type { BuiltReport } from '../services/reportBuild.js'
 /**
@@ -80,7 +81,7 @@ async function out(fmt: string) {
     <section class="rpp pt-sheet" role="dialog" aria-modal="true" aria-label="帳票">
       <header class="rpp-h">
         <b>帳票</b>
-        <button type="button" class="rpp-x" aria-label="閉じる" @click="emit('close')">✕</button>
+        <button type="button" class="rpp-x" aria-label="閉じる" @click="emit('close')"><LineIcon name="close" /></button>
       </header>
       <div class="rpp-body">
         <div class="rpp-side">
@@ -93,11 +94,11 @@ async function out(fmt: string) {
               <i aria-hidden="true">{{ r.ic }}</i>
               <b>{{ r.t }}</b>
               <em v-if="r.soon">準備中</em>
-              <span v-else class="rpp-go" aria-hidden="true">›</span>
+              <span v-else class="rpp-go" aria-hidden="true"><LineIcon name="right" /></span>
             </button>
           </div>
           <button type="button" class="rpp-data" @click="emit('data')">
-            <b>データの書き出し</b><span aria-hidden="true">›</span>
+            <b>データの書き出し</b><span aria-hidden="true"><LineIcon name="right" /></span>
           </button>
         </div>
       </div>

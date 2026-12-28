@@ -43,7 +43,7 @@ async function onClear() {
 <template>
   <div :class="['mp', { embedded }]">
     <header v-if="!embedded" class="mp-header">
-      <button class="mp-back" @click="emit('back')">‹ 戻る</button>
+      <button class="mp-back" @click="emit('back')"><LineIcon name="left" /> 戻る</button>
       <span class="mp-title"><LineIcon name="folders" /> データ管理</span>
       <span class="mp-count">{{ itemCount }}件</span>
     </header>
@@ -66,7 +66,7 @@ async function onClear() {
         <div v-else class="mm-block danger">
           <div class="mm-block-head">
             <span class="mm-block-title danger">品目をすべて削除</span>
-            <button type="button" class="mm-help-btn danger" aria-label="閉じる" @click="delOpen = false">✕</button>
+            <button type="button" class="mm-help-btn danger" aria-label="閉じる" @click="delOpen = false"><LineIcon name="close" /></button>
           </div>
           <div class="mm-block-sub">
             元に戻せません。中断中の棚卸と発注も消えます。<br>

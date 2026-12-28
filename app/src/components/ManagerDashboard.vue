@@ -78,7 +78,7 @@ const VIEW_TITLE: Record<string, string> = { orphan: 'カレンダーに無い�
 <template>
   <div :class="embedded ? 'dash-embedded' : 'dash-overlay pt-page'">
     <div v-if="!embedded || view !== 'hub'" class="dash-header">
-      <button class="dash-back" @click="back">‹ 戻る</button>
+      <button class="dash-back" @click="back"><LineIcon name="left" /> 戻る</button>
       <div class="dash-title"><LineIcon v-if="view === 'hub'" name="chart" /> {{ view === 'hub' ? 'レポート' : VIEW_TITLE[view] }}</div>
       <div class="dash-header-spacer"></div>
     </div>

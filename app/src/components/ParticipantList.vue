@@ -62,7 +62,7 @@ function fmtTime(ts: unknown) {
       :aria-expanded="isParticipantOpen(p.id)"
       @click="toggleParticipant(p.id)"
     >
-      <span class="participant-arrow">{{ isParticipantOpen(p.id) ? '▼' : '▶' }}</span>
+      <span class="participant-arrow"><LineIcon :name="isParticipantOpen(p.id) ? 'down' : 'right'" /></span>
       <span class="participant-name">{{ p.name }}</span>
       <div class="participant-meta">
         <span class="pmeta-chip">{{ p.count }}件</span>

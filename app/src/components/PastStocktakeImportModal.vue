@@ -17,6 +17,7 @@
  *   ・この batchId を取り消す（結果不明でも実行できる）
  * の2つの導線をここに出す。再試行では**新しい batchId を作らない**。
  */
+import LineIcon from './LineIcon.vue'
 import { ref, computed, onUnmounted } from 'vue'
 import { useEscapeKey } from '../composables/useEscapeKey.js'
 import { registerModalBackGuard } from '../composables/appMenuState.js'
@@ -284,12 +285,12 @@ async function onUndo() {
       <!-- 取込後: サーバーが確認した結果だけを出す -->
       <template v-else>
         <div class="msg" :class="failedList.length ? 'warning' : 'success'" role="status" aria-live="polite">
-          <template v-if="undone">✓ 取り消しました。</template>
+          <template v-if="undone"><LineIcon name="check" /> 取り消しました。</template>
           <template v-else-if="savedCount > 0 && failedList.length">
-            ✓ {{ savedCount }}日分を保存しました。残り{{ failedList.length }}日は確認が必要です。
+            <LineIcon name="check" /> {{ savedCount }}日分を保存しました。残り{{ failedList.length }}日は確認が必要です。
           </template>
-          <template v-else-if="savedCount > 0">✓ {{ savedCount }}日分をサーバーに保存しました。</template>
-          <template v-else>✗ 取り込めませんでした。</template>
+          <template v-else-if="savedCount > 0"><LineIcon name="check" /> {{ savedCount }}日分をサーバーに保存しました。</template>
+          <template v-else><LineIcon name="alert" /> 取り込めませんでした。</template>
         </div>
 
         <p v-if="batchId" class="batch-line">

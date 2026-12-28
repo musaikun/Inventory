@@ -64,18 +64,18 @@ function apply(): void {
 <template>
   <div class="co pt-page" role="dialog" aria-modal="true" aria-label="数えた順で並べる">
     <header class="co-head">
-      <button type="button" class="co-back" @click="emit('close')">‹ やめる</button>
+      <button type="button" class="co-back" @click="emit('close')"><LineIcon name="left" /> やめる</button>
       <span class="co-title">{{ dateLabel }}の数えた順</span>
     </header>
 
     <div v-if="mode === 'reorder'" class="co-body">
-      <p class="co-lock">✓ どの品目がどの場所に入っているかは<b>変わりません</b>。場所の中の順番だけが、{{ dateLabel }}に数えた順になります。</p>
+      <p class="co-lock"><LineIcon name="check" /> どの品目がどの場所に入っているかは<b>変わりません</b>。場所の中の順番だけが、{{ dateLabel }}に数えた順になります。</p>
       <p class="co-card-n">数えた品目 {{ countedTotal }}<template v-if="team">（{{ seqs.length }}人）</template> ・ 数えていない品目は各場所の末尾に今の順のまま</p>
       <section v-for="c in preview?.changed ?? []" :key="c.group" class="co-cmp">
         <div class="co-cmp-h"><b>{{ c.group }}</b><small>{{ c.moved }}品目が動く</small></div>
         <div class="co-cmp-cols"><span>今</span><span></span><span>並べ直した後</span></div>
         <div v-for="(x, k) in c.after" :key="k" class="co-cmp-r">
-          <span>{{ c.before[k] }}</span><span class="co-ar" aria-hidden="true">→</span>
+          <span>{{ c.before[k] }}</span><span class="co-ar" aria-hidden="true"><LineIcon name="arrow" /></span>
           <span :class="{ mv: c.before[k] !== x }">{{ x }}</span>
         </div>
       </section>
@@ -111,7 +111,7 @@ function apply(): void {
               <div v-if="sel === r.i" class="co-cutbar">
                 <button v-if="k > 0" type="button" class="co-cut" @click="cutAt(r.i)"><LineIcon name="cut" /> 「{{ r.item }}」から別の場所にする</button>
                 <span v-else class="co-cut-note">この場所の先頭です</span>
-                <button type="button" class="co-cut-x" aria-label="やめる" @click="sel = null">✕</button>
+                <button type="button" class="co-cut-x" aria-label="やめる" @click="sel = null"><LineIcon name="close" /></button>
               </div>
             </template>
           </section>

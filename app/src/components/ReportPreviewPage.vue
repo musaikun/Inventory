@@ -4,6 +4,7 @@
  * 画面いっぱいに表を出し、縦横にスクロールできる。見出しの行と1列目は止めておく。下で PDF・Excel・CSV に出す。
  * 戻る・Escape で帳票の一覧へ
  */
+import LineIcon from './LineIcon.vue'
 import { useEscapeKey } from '../composables/useEscapeKey.js'
 import { fmtCell, type ReportCol, type ReportDoc } from '../utils/reportFile.js'
 
@@ -22,7 +23,7 @@ useEscapeKey(() => emit('close'))
   <Teleport to="body">
     <div class="rv pt-page" role="dialog" :aria-label="rep?.title || title">
       <header class="rv-h">
-        <button type="button" class="rv-back" @click="emit('close')">‹ 帳票</button>
+        <button type="button" class="rv-back" @click="emit('close')"><LineIcon name="left" /> 帳票</button>
         <b>{{ rep?.title || title }}</b>
         <span class="rv-sp" aria-hidden="true"></span>
       </header>

@@ -45,8 +45,8 @@ function addFirstAxis() {
     <div v-if="sheet" class="ht-sh-bg pt-fade" @click.self="sheet = ''">
       <section class="ht-sh pt-sheet" :aria-label="sheetTitle">
         <div class="ht-sh-h">
-          <button v-if="sheet === 'cls'" type="button" class="ht-sh-back" aria-label="戻る" @click="sheet = 'sort'">‹</button>
-          <b>{{ sheetTitle }}</b><button type="button" aria-label="閉じる" @click="sheet = ''">✕</button>
+          <button v-if="sheet === 'cls'" type="button" class="ht-sh-back" aria-label="戻る" @click="sheet = 'sort'"><LineIcon name="left" /></button>
+          <b>{{ sheetTitle }}</b><button type="button" aria-label="閉じる" @click="sheet = ''"><LineIcon name="close" /></button>
         </div>
         <template v-if="sheet === 'migrate'">
           <p class="ht-sh-ex">
@@ -66,10 +66,10 @@ function addFirstAxis() {
             <small v-if="hasRoute && routeStats.more" class="more">2か所以上の途中 {{ routeStats.more }}品目</small>
           </button>
           <button v-if="hasRoute && routeStats.missing" type="button" class="ht-sh-alert" @click="pickSheet(() => openRoute({ unassigned: true }))">
-            導線に入っていない品目 {{ routeStats.missing }}<span>入れる ›</span>
+            導線に入っていない品目 {{ routeStats.missing }}<span>入れる <LineIcon name="right" /></span>
           </button>
           <button type="button" class="ht-sh-b" @click="sheet = 'cls'">
-            <b>⇅ 並びを作成</b>
+            <b><LineIcon name="sort" /> 並びを作成</b>
             <small v-if="axesProgress.length">{{ axesProgress.map(a => `${a.name} ${a.assigned} / ${a.total}`).join(' ・ ') }}</small>
             <small v-else>仕入先・用途などでまとめて並べます</small>
           </button>
@@ -90,7 +90,7 @@ function addFirstAxis() {
             <span class="ht-sh-bar" aria-hidden="true"><span :style="{ width: (a.total ? a.assigned / a.total * 100 : 0) + '%' }"></span></span>
             <small :class="{ ok: a.assigned >= a.total }">{{ a.assigned >= a.total ? 'そろっています' : `${a.assigned} / ${a.total} 品目` }}</small>
           </button>
-          <button v-if="freeSlot >= 0" type="button" class="ht-sh-b add" @click="pickSheet(() => addSortAxis())"><b>＋ 並びを作成</b></button>
+          <button v-if="freeSlot >= 0" type="button" class="ht-sh-b add" @click="pickSheet(() => addSortAxis())"><b><LineIcon name="plus" /> 並びを作成</b></button>
         </template>
       </section>
     </div>

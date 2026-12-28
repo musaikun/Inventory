@@ -7,6 +7,7 @@
  * 時刻を足す欄（繰り返しのチェック表）は @picked で受け取る（時を押した時点ではまだ足さない）
  * 使い方: <InlinePick v-model="day" mode="date" label="日付" :min="today" />
  */
+import LineIcon from './LineIcon.vue'
 import { ref, computed, watch } from 'vue'
 import { localDateKey } from '../utils/localDate.js'
 import { useHorizontalSwipe } from '../composables/useSwipe.js'
@@ -75,14 +76,14 @@ const cells = computed(() => {
     <button type="button" class="ip-f" :aria-label="includeValue ? undefined : label" :aria-expanded="open" :data-value="modelValue" @click="toggle">
       <span class="ip-l">{{ label }}</span>
       <b :class="{ none: !modelValue }">{{ shown }}</b>
-      <i aria-hidden="true">{{ open ? '▴' : '▾' }}</i>
+      <i aria-hidden="true"><LineIcon :name="open ? 'up' : 'down'" /></i>
     </button>
 
     <div v-if="open && mode === 'date'" class="ip-p ip-cal" @touchstart.passive="swipe.onTouchStart" @touchmove.passive="swipe.onTouchMove" @touchend.passive="swipe.onTouchEnd" @touchcancel.passive="swipe.onTouchCancel">
       <div class="ip-ch">
-        <button type="button" aria-label="前の月" @click="move(-1)">‹</button>
+        <button type="button" aria-label="前の月" @click="move(-1)"><LineIcon name="left" /></button>
         <b>{{ monthLabel }}</b>
-        <button type="button" aria-label="次の月" @click="move(1)">›</button>
+        <button type="button" aria-label="次の月" @click="move(1)"><LineIcon name="right" /></button>
       </div>
       <div :key="monthLabel" :class="['ip-g', slide]">
         <span v-for="w in WEEK" :key="w" class="ip-w">{{ w }}</span>

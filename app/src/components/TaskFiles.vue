@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import LineIcon from './LineIcon.vue'
 import {computed,ref,watch,onUnmounted} from 'vue'
 import {shopCode} from '../composables/storeShopCode.js'
 import {apiFetch,ApiError} from '../utils/api.js'
@@ -79,10 +80,10 @@ async function remove(f:Entry){
 <template>
   <section v-if="(ready && (canChange || files.length)) || error" class="task-files" aria-label="添付ファイル">
     <div class="h"><b>添付ファイル</b>
-      <label v-if="ready && canChange && files.length<10" :class="{off:busy}">＋ 追加<input type="file" aria-label="添付を追加。画像・PDF・文書、各5MBまで" :disabled="busy" :accept="TASK_FILE_ACCEPT" @change="attach" /></label>
+      <label v-if="ready && canChange && files.length<10" :class="{off:busy}"><LineIcon name="plus" /> 追加<input type="file" aria-label="添付を追加。画像・PDF・文書、各5MBまで" :disabled="busy" :accept="TASK_FILE_ACCEPT" @change="attach" /></label>
     </div>
     <div v-for="f in files" :key="f.id">
-      <button type="button" :disabled="busy" @click="request('file='+encodeURIComponent(f.id),{method:'GET'},f.name)">↓ {{ f.name }} · {{ Math.ceil(f.size/1024) }}KB</button>
+      <button type="button" :disabled="busy" @click="request('file='+encodeURIComponent(f.id),{method:'GET'},f.name)"><LineIcon name="download" /> {{ f.name }} · {{ Math.ceil(f.size/1024) }}KB</button>
       <button v-if="canChange" type="button" :disabled="busy" :aria-label="f.name+'を削除'" @click="remove(f)">削除</button>
     </div>
     <small v-if="busy" role="status">通信中…</small>
@@ -95,7 +96,7 @@ div{display:flex;justify-content:space-between;gap:8px}
 button{min-height:44px;background:none;border:0;color:#303130;font:inherit;overflow-wrap:anywhere;text-align:left}
 button+button{flex:none;color:#a43a35}
 .h{align-items:center;min-height:44px}
-label{position:relative;display:flex;align-items:center;min-height:44px;padding:0 4px;font-weight:700;color:#303130;cursor:pointer}
+label{position:relative;display:flex;align-items:center;gap:4px;min-height:44px;padding:0 4px;font-weight:700;color:#303130;cursor:pointer}
 label.off{opacity:.5}
 label:focus-within{outline:2px solid #2f3130;border-radius:8px}
 input{position:absolute;inset:0;width:100%;opacity:0;cursor:pointer;font-size:0}

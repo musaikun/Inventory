@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import LineIcon from './LineIcon.vue'
 import { computed } from 'vue'
 const props = defineProps({
   integer: { type: Boolean, default: false }, // true=小数点キーを無効化（発注数など整数入力）
@@ -31,8 +32,9 @@ function press(key: string) {
         :class="['numpad-btn', { 'is-del': key === '⌫', 'is-dot': key === '.', 'is-clear': key === 'C', 'is-blank': key === '' }]"
         :disabled="key === ''"
         type="button"
+        :aria-label="key === '⌫' ? '1文字消す' : undefined"
         @click="press(key)"
-      >{{ key }}</button>
+      ><LineIcon v-if="key === '⌫'" name="delete" /><template v-else>{{ key }}</template></button>
     </div>
   </div>
 </template>

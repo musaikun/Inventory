@@ -115,7 +115,7 @@ const conflictItems = computed(() => {
     <span class="item-req-pending-icon"><LineIcon name="check-circle" /></span>
     「<strong>{{ approvedAddItem }}</strong>」の追加が承認されました
     <button class="item-req-pending-cancel item-req-go" @click="onApprovedAddQty">数量を入れる</button>
-    <button class="item-req-pending-cancel" aria-label="閉じる" @click="approvedAddItem = null">✕</button>
+    <button class="item-req-pending-cancel" aria-label="閉じる" @click="approvedAddItem = null"><LineIcon name="close" /></button>
   </div>
 
   <div v-if="pendingGuestRequest" class="item-req-pending-guest">
@@ -129,7 +129,7 @@ const conflictItems = computed(() => {
     <button class="recount-notice-toggle" type="button" @click="recountOpen = !recountOpen">
       <span class="recount-notice-icon"><LineIcon name="bookmark" /></span>
       <span class="recount-notice-label">あとで数える品目が {{ recountItems.length }}件あります</span>
-      <span class="recount-notice-arrow">{{ recountOpen ? '▲' : '▼' }}</span>
+      <span class="recount-notice-arrow"><LineIcon :name="recountOpen ? 'up' : 'down'" /></span>
     </button>
     <div v-if="recountOpen" class="recount-notice-body">
       <div
@@ -157,7 +157,7 @@ const conflictItems = computed(() => {
     <button class="conflict-notice-toggle" type="button" @click="conflictOpen = !conflictOpen">
       <span class="conflict-notice-icon"><LineIcon name="zap" /></span>
       <span class="conflict-notice-label">複数人が入力した品目が {{ conflictItems.length }}件あります</span>
-      <span class="conflict-notice-arrow">{{ conflictOpen ? '▲' : '▼' }}</span>
+      <span class="conflict-notice-arrow"><LineIcon :name="conflictOpen ? 'up' : 'down'" /></span>
     </button>
     <div v-if="conflictOpen" class="conflict-notice-body">
       <div

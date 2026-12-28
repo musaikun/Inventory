@@ -32,6 +32,7 @@
  * 4. **ジェスチャの後のclickを1回だけ捨てる。** 紙の上の文字はbuttonなので、スワイプや
  *    ピンチの直後にそのままclickが飛ぶと、触っていない列が選ばれてしまう。
  */
+import LineIcon from './LineIcon.vue'
 import { ref, computed, watch, onMounted, onBeforeUnmount, nextTick } from 'vue'
 import type { PDFDocumentProxy, PDFDocumentLoadingTask } from 'pdfjs-dist'
 import { toReadingCoords } from '../utils/pdfTableParser.js'
@@ -400,15 +401,15 @@ function onTouchCancel(): void {
   <div class="pdfv">
     <div class="topbar" :class="{ dim }">
       <div v-if="pageCount > 1" class="page-nav">
-        <button :disabled="pageIndex === 0" @click="pageIndex--">◀</button>
+        <button :disabled="pageIndex === 0" aria-label="前のページ" @click="pageIndex--"><LineIcon name="left" /></button>
         <span>{{ pageIndex + 1 }} / {{ pageCount }}</span>
-        <button :disabled="pageIndex >= pageCount - 1" @click="pageIndex++">▶</button>
+        <button :disabled="pageIndex >= pageCount - 1" aria-label="次のページ" @click="pageIndex++"><LineIcon name="right" /></button>
       </div>
       <div v-else class="page-nav"><span>1 ページ</span></div>
       <div class="zoom-nav">
-        <button :disabled="zoom <= ZOOM_MIN" @click="zoomBy(-ZOOM_STEP)">－</button>
+        <button :disabled="zoom <= ZOOM_MIN" aria-label="縮小" @click="zoomBy(-ZOOM_STEP)"><LineIcon name="minus" /></button>
         <span>{{ Math.round(zoom * 100) }}%</span>
-        <button :disabled="zoom >= ZOOM_MAX" @click="zoomBy(ZOOM_STEP)">＋</button>
+        <button :disabled="zoom >= ZOOM_MAX" aria-label="拡大" @click="zoomBy(ZOOM_STEP)"><LineIcon name="plus" /></button>
       </div>
     </div>
 

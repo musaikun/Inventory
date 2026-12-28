@@ -177,7 +177,7 @@ async function saveOwner() {
       <template v-for="d in workDays" :key="d.key">
         <button type="button" class="sp2-day" :aria-expanded="openDay === d.key" @click="toggleDay(d.key)">
           <span class="sp2-tx"><b>{{ d.head }}</b><small>{{ hm(d.first) }}〜{{ hm(d.last) }} ・ 計{{ fmtMin(d.minutes) }} ・ {{ d.runs.length }}回</small></span>
-          <span class="sp2-ar" aria-hidden="true">{{ openDay === d.key ? '⌃' : '⌄' }}</span>
+          <span class="sp2-ar" aria-hidden="true"><LineIcon :name="openDay === d.key ? 'up' : 'down'" /></span>
         </button>
         <div v-if="openDay === d.key" class="sp2-runs">
           <div v-for="w in d.runs" :key="w.startedAt" class="sp2-run">{{ hm(w.startedAt) }}〜{{ hm(w.lastSeenAt) }}<span>{{ fmtMin(w.minutes) }}</span></div>

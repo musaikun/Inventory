@@ -113,7 +113,7 @@ function onSave() {
         <div class="os-card-sum">{{ summaryOf(row) }}</div>
       </div>
 
-      <button v-if="canAdd" class="os-add" type="button" @click="addRow">＋ 発注スケジュールを追加</button>
+      <button v-if="canAdd" class="os-add" type="button" @click="addRow"><LineIcon name="plus" /> 発注スケジュールを追加</button>
       <p v-else class="os-max">登録できるのは{{ MAX_ORDER_SCHEDULES }}件までです。</p>
 
       <p v-if="droppedCount" class="os-note">曜日を選んでいない{{ droppedCount }}件は保存されません。</p>

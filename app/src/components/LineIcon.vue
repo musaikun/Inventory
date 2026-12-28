@@ -19,7 +19,7 @@ const comp = computed(() => ICON_OF[props.name] ?? null)
 </script>
 
 <template>
-  <component :is="comp" v-if="comp" class="li-ic" :size="size" :stroke-width="stroke" :style="tone ? { color: toneOf(name) } : undefined" aria-hidden="true" focusable="false" />
+  <component :is="comp" v-if="comp" class="li-ic" :data-ic="name" :size="size" :stroke-width="stroke" :style="tone ? { color: toneOf(name) } : undefined" aria-hidden="true" focusable="false" />
 </template>
 
 <style scoped>

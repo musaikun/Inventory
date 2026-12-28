@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import LineIcon from './LineIcon.vue'
 // 品目の表の上の「N / M 件入力済み」の行。入力画面以外（在庫の閲覧など）は親が既定のスロットで差し替える。
 // InventoryTable.vue から分けた（REF-001）
 defineProps<{ filled: number; total: number; preview?: boolean; tappable?: boolean; orderMode?: boolean }>()
@@ -12,7 +13,7 @@ const emit = defineEmits<{ tap: [] }>()
     <div class="header-right">
       <slot>
         <button v-if="!preview && tappable" type="button" class="progress progress-tap" title="自分の変更履歴を見る" @click="emit('tap')">
-          <strong>{{ filled }}</strong> / {{ total }} 件{{ orderMode ? '確認済み' : '入力済み' }}<span class="progress-more" aria-hidden="true">›</span>
+          <strong>{{ filled }}</strong> / {{ total }} 件{{ orderMode ? '確認済み' : '入力済み' }}<span class="progress-more" aria-hidden="true"><LineIcon name="right" /></span>
         </button>
         <span v-else-if="!preview" class="progress">
           <strong>{{ filled }}</strong> / {{ total }} 件{{ orderMode ? '確認済み' : '入力済み' }}

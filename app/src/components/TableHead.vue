@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import LineIcon from './LineIcon.vue'
 // 品目の表の見出し行（写真・品目・数量・金額）。グループ表示のときは行を押すと全グループを開閉し、右端で表を最大化する。
 // InventoryTable.vue から分けた（REF-001）
 defineProps<{
@@ -33,7 +34,7 @@ const emit = defineEmits<{ 'toggle-all': []; 'toggle-max': [] }>()
             v-if="grouped" type="button" class="th-toggle"
             :aria-expanded="allExpanded"
             :aria-label="`品目をすべて${allExpanded ? '閉じる' : '開く'}`"
-          ><span class="th-arrow" aria-hidden="true">{{ allExpanded ? '▼' : '▶' }}</span>品目</button>
+          ><span class="th-arrow" aria-hidden="true"><LineIcon :name="allExpanded ? 'down' : 'right'" /></span>品目</button>
           <span v-else>品目</span>
           <button
             v-if="!preview" type="button" class="th-max"

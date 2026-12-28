@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // 設定シートの「各種設定」の項目（端末名・通知・天気・操作の説明・表示のリセット・
 // アプリ情報・利用状況の共有・規約・アカウント）。どれを出すかは section で決まる
+import LineIcon from './LineIcon.vue'
 import { ref, computed } from 'vue'
 import { askConfirm } from '../composables/askConfirm.js'
 import { useWeather, markWeatherAsked, disableWeather } from '../composables/useWeather.js'
@@ -143,7 +144,7 @@ async function clearAppCache() {
   <!-- ✕ で消した操作の説明・おすすめを戻す（端末ごとの記憶） -->
   <div v-if="_show('hints')" class="device-section">
     <div class="device-label">操作の説明</div>
-    <p class="cache-note">✕ で消した説明や「あとで」にしたおすすめを、この端末でもう一度表示します。</p>
+    <p class="cache-note"><LineIcon name="close" /> で消した説明や「あとで」にしたおすすめを、この端末でもう一度表示します。</p>
     <button class="cache-btn" :disabled="!hiddenHintCount" @click="restoreHints">
       <span>{{ hiddenHintCount ? `消した説明 ${hiddenHintCount}件を元に戻す` : '消した説明はありません' }}</span>
     </button>
@@ -255,7 +256,7 @@ async function clearAppCache() {
   -webkit-tap-highlight-color: transparent;
 }
 .legal-link:last-of-type { border-bottom: none; }
-.legal-link::after { content: ' ›'; color: var(--text-muted); }
+.legal-link::after { content: ''; display: inline-block; vertical-align: -.2em; width: 1.1em; height: 1.1em; background: var(--text-muted); -webkit-mask: var(--ic-right) center/contain no-repeat; mask: var(--ic-right) center/contain no-repeat; }
 .legal-note { font-size: 11px; color: var(--text-muted); margin: 8px 0 0; line-height: 1.6; }
 .legal-note a { color: var(--primary); }
 

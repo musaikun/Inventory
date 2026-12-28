@@ -59,7 +59,7 @@ useEscapeKey(onEscape)
       <div class="sheet-handle"></div>
       <div class="sheet-head">
         <div class="sheet-title">PDFを表にして読み取る</div>
-        <button class="gs-x" aria-label="閉じる" @click="emit('close')">✕</button>
+        <button class="gs-x" aria-label="閉じる" @click="emit('close')"><LineIcon name="close" /></button>
       </div>
 
       <div class="gs-body">
@@ -198,7 +198,7 @@ useEscapeKey(onEscape)
       <div class="gs-pdfsheet pt-sheet">
         <div class="sheet-head">
           <div class="sheet-title">元のPDF</div>
-          <button class="gs-x" aria-label="閉じる" @click="pdfOpen = false">✕</button>
+          <button class="gs-x" aria-label="閉じる" @click="pdfOpen = false"><LineIcon name="close" /></button>
         </div>
         <PdfPageViewer :file="file" />
       </div>

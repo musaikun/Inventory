@@ -82,7 +82,7 @@ const rows = computed(() => {
   return out
 })
 const nowAfter = computed(() => (isToday.value ? rows.value.reduce((n, x, i) => (x.time <= nowHm.value ? i : n), -1) : -2))
-const DOT: Record<string, string> = { done: '✓', missed: '!', todo: '', live: '', plan: '', info: '' }
+const DOT: Record<string, string> = { done: '', missed: '!', todo: '', live: '', plan: '', info: '' }
 const canCheck = (x: Row) => x.fold === undefined && (x.ref.type === 'task' || x.ref.type === 'list') && x.state !== 'plan'
 // → にする行: まだ済んでいなくて、丸ではその場で済みにできないもの（済み・途中は状態の印として丸のまま）
 const toOpen = (x: Row) => x.fold === undefined && x.state !== 'done' && x.state !== 'live' && !(canCheck(x) && props.quick(x))
@@ -110,7 +110,7 @@ const daySwipe = {
 <template>
   <section class="dt" :aria-label="`${d.getMonth() + 1}月${d.getDate()}日の中身`" @touchstart.passive="daySwipe.onTouchStart" @touchmove.passive="daySwipe.onTouchMove" @touchend.passive="daySwipe.onTouchEnd" @touchcancel.passive="daySwipe.onTouchCancel">
     <div class="dt-h">
-      <button type="button" class="dt-b dt-back" aria-label="カレンダーへ戻る" @click="emit('close')">‹</button>
+      <button type="button" class="dt-b dt-back" aria-label="カレンダーへ戻る" @click="emit('close')"><LineIcon name="left" /></button>
       <div class="dt-t">
         <div><b>{{ d.getMonth() + 1 }}月{{ d.getDate() }}日</b><span>（{{ WEEK[d.getDay()] }}）</span></div>
         <small>{{ closed ? '休み' : sub }}</small>
@@ -118,8 +118,8 @@ const daySwipe = {
       <!-- 見出しのメモ（鉛筆）はやめた。前に書いたメモは終日の行から開いて直す・消す（User決定 2026-11-11） -->
       <span v-if="tl.count" class="dt-ring" :style="{ background: `conic-gradient(${ringColor} 0 ${pct}%, #e3ecef 0)` }"><i>{{ tl.done }}/{{ tl.count }}</i></span>
       <!-- 前後の日はカレンダーの月と同じく上下（D-066）。上へ払う＝次の日 -->
-      <button type="button" class="dt-b sm" aria-label="前の日" @click="emit('step', -1)">⌃</button>
-      <button type="button" class="dt-b sm" aria-label="次の日" @click="emit('step', 1)">⌄</button>
+      <button type="button" class="dt-b sm" aria-label="前の日" @click="emit('step', -1)"><LineIcon name="up" /></button>
+      <button type="button" class="dt-b sm" aria-label="次の日" @click="emit('step', 1)"><LineIcon name="down" /></button>
     </div>
     <slot name="notice" />
 
@@ -131,8 +131,8 @@ const daySwipe = {
         <!-- イベントは細い線で: [名前]──────（User 2026-11-11） -->
         <button v-if="x.event" type="button" class="dt-evt" @click="onOpen(x)"><span>{{ x.title }}</span><i aria-hidden="true"></i><small v-if="x.note">{{ x.note }}</small></button>
         <div v-else :class="['dt-ad', x.state, x.ref.type]">
-          <span v-if="toOpen(x)" :class="['dt-to', x.state]" aria-hidden="true" @click="onOpen(x)">→</span>
-          <button v-else type="button" class="dt-dot" :class="x.state" :disabled="!canCheck(x)" :aria-label="`${x.title}${x.state === 'done' ? ' 済み' : ''}`" @click="onCheck(x)">{{ DOT[x.state ?? ''] }}</button>
+          <span v-if="toOpen(x)" :class="['dt-to', x.state]" aria-hidden="true" @click="onOpen(x)"><LineIcon name="arrow" /></span>
+          <button v-else type="button" class="dt-dot" :class="x.state" :disabled="!canCheck(x)" :aria-label="`${x.title}${x.state === 'done' ? ' 済み' : ''}`" @click="onCheck(x)"><LineIcon v-if="x.state === 'done'" name="check" :stroke="3" />{{ DOT[x.state ?? ''] }}</button>
           <button type="button" class="dt-ct" @click="onOpen(x)">
             <b>{{ x.title }}</b><small v-if="x.sub">{{ x.sub }}</small><small v-if="x.note" class="dt-note"><LineIcon name="note" /> {{ x.note }}</small>
           </button>
@@ -149,10 +149,10 @@ const daySwipe = {
           <span :class="['dt-band', x.band]" aria-hidden="true"></span>
           <div class="dt-rail">
             <span v-if="x.ev || x.fold || x.event" :class="['dt-evdot', x.ev, { evt: x.event }]"></span>
-            <span v-else-if="toOpen(x)" :class="['dt-to', x.state]" aria-hidden="true" @click="onOpen(x)">→</span>
-            <button v-else type="button" class="dt-dot" :class="x.state" :disabled="!canCheck(x)" :aria-label="`${x.title}${x.state === 'done' ? ' 済み' : ''}`" @click="onCheck(x)">{{ DOT[x.state ?? ''] }}</button>
+            <span v-else-if="toOpen(x)" :class="['dt-to', x.state]" aria-hidden="true" @click="onOpen(x)"><LineIcon name="arrow" /></span>
+            <button v-else type="button" class="dt-dot" :class="x.state" :disabled="!canCheck(x)" :aria-label="`${x.title}${x.state === 'done' ? ' 済み' : ''}`" @click="onCheck(x)"><LineIcon v-if="x.state === 'done'" name="check" :stroke="3" />{{ DOT[x.state ?? ''] }}</button>
           </div>
-          <button v-if="x.fold" type="button" class="dt-fold" :aria-expanded="x.open" @click="toggleSpan(x.fold)">{{ x.title }} {{ x.open ? '▲' : '▼' }}</button>
+          <button v-if="x.fold" type="button" class="dt-fold" :aria-expanded="x.open" @click="toggleSpan(x.fold)">{{ x.title }} <LineIcon :name="x.open ? 'up' : 'down'" /></button>
           <button v-else-if="x.event" type="button" class="dt-evt" @click="onOpen(x)"><span>{{ x.title }}</span><i aria-hidden="true"></i><small>{{ x.sub }}</small></button>
           <button v-else-if="x.ev" type="button" :class="['dt-ev', x.ev]" @click="onOpen(x)"><b>{{ x.title }}</b><small v-if="x.sub">{{ x.sub }}</small></button>
           <button v-else type="button" :class="['dt-card', x.state]" @click="onOpen(x)">

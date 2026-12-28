@@ -28,7 +28,7 @@ async function pick(c: RepeatChoice) {
 <template>
   <div v-if="tomorrow || repeat || remind || $slots.default" :class="['tq', part]">
     <div class="tq-r">
-      <button v-if="tomorrow" type="button" :disabled="busy" @click="move"><span aria-hidden="true" class="tq-a">→</span>明日にする</button>
+      <button v-if="tomorrow" type="button" :disabled="busy" @click="move"><span aria-hidden="true" class="tq-a"><LineIcon name="arrow" /></span>明日にする</button>
       <button v-if="remind" type="button" :disabled="busy" :aria-expanded="open === 'remind'" @click="toggle('remind')"><LineIcon name="bell" tone size="20" />リマインド</button>
       <button v-if="repeat" type="button" :disabled="busy" :aria-expanded="open === 'repeat'" @click="toggle('repeat')"><LineIcon name="repeat" size="20" />定期にする</button>
       <slot />

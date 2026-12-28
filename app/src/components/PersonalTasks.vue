@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import LineIcon from './LineIcon.vue'
 import {extendedTasks} from '../composables/taskFeatures.js'
 import MonthPicker from './MonthPicker.vue'
 import {frequency} from '../../../shared/monthRules.js'
@@ -78,9 +79,9 @@ defineExpose({ready,tried,failed,load,busy,error,saveError,items,active,today,sc
         <p>管理者や他のスタッフには表示されません。</p>
         <p v-if="error" role="alert">{{ error }}</p>
         <template v-if="panel==='list'">
-          <button type="button" class="primary" @click="open()">＋ 個人タスクを追加</button>
+          <button type="button" class="primary" @click="open()"><LineIcon name="plus" /> 個人タスクを追加</button>
           <button v-for="t in items" :key="t.id" type="button" class="line" @click="open(t)">
-            <span>{{ t.text }}</span><small>{{ done(t)?'✓ 完了 ':'' }}{{ describe(t) }} ›</small>
+            <span>{{ t.text }}</span><small><template v-if="done(t)"><LineIcon name="check" /> 完了 </template>{{ describe(t) }} <LineIcon name="right" /></small>
           </button>
         </template>
         <form v-else @submit.prevent="submit">

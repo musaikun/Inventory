@@ -182,7 +182,7 @@ function pinInput(e: Event): string {
       </template>
 
       <template v-else-if="step === 'approved'">
-        <div class="sj-ok" aria-hidden="true">✓</div>
+        <div class="sj-ok" aria-hidden="true"><LineIcon name="check" /></div>
         <p class="sj-p" role="status"><b>承認されました</b><br>{{ waiting?.storeName || waiting?.shopCode }} にスタッフとして入ります</p>
         <button type="button" class="sj-btn pri" @click="goIn">はじめる</button>
       </template>

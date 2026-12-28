@@ -120,7 +120,7 @@ async function remove() {
 <template>
   <div class="td pt-page" role="dialog" :aria-label="t ? `${kindLabel}：${t.text}` : '詳細'">
     <header class="td-h">
-      <button type="button" class="td-back" @click="emit('close')">‹ 戻る</button>
+      <button type="button" class="td-back" @click="emit('close')"><LineIcon name="left" /> 戻る</button>
       <span :class="['td-kind', { ev }]">{{ kindLabel }}</span>
       <span class="td-sp" aria-hidden="true"></span>
     </header>

@@ -390,7 +390,7 @@ async function favChecklist(cl: Rec) {
       </template>
       <template v-if="dayKey === today" #notice>
         <button v-if="pendingOrders.length" type="button" class="jp-ord" @click="emit('receiveOrder', firstOrder)">
-          <span>まだ入庫していない発注 {{ pendingOrders.length }}件<small>{{ _md(firstOrder?.date) }}{{ firstOrder?.supplier ? ` ${firstOrder.supplier}` : '' }} の発注を入庫にする</small></span><b>入れる ›</b>
+          <span>まだ入庫していない発注 {{ pendingOrders.length }}件<small>{{ _md(firstOrder?.date) }}{{ firstOrder?.supplier ? ` ${firstOrder.supplier}` : '' }} の発注を入庫にする</small></span><b>入れる <LineIcon name="right" /></b>
         </button>
       </template>
     </DayTimeline>
@@ -398,7 +398,7 @@ async function favChecklist(cl: Rec) {
       </div>
       <div class="jp-pane cal" :inert="open || undefined">
     <button v-if="pendingOrders.length" type="button" class="jp-ord" @click="emit('receiveOrder', firstOrder)">
-      <span>まだ入庫していない発注 {{ pendingOrders.length }}件<small>{{ _md(firstOrder?.date) }}{{ firstOrder?.supplier ? ` ${firstOrder.supplier}` : '' }} の発注を入庫にする</small></span><b>入れる ›</b>
+      <span>まだ入庫していない発注 {{ pendingOrders.length }}件<small>{{ _md(firstOrder?.date) }}{{ firstOrder?.supplier ? ` ${firstOrder.supplier}` : '' }} の発注を入庫にする</small></span><b>入れる <LineIcon name="right" /></b>
     </button>
     <JournalMonth :today="today" :focus="date" :selected="open ? date : ''" :info="dayInfo" :spans="monthSpans" @pick="pick" @span="openSpan" />
       </div>

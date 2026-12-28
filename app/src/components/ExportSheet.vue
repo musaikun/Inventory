@@ -176,34 +176,34 @@ defineExpose({ open })
   <div class="ex-back pt-fade" @click.self="emit('close')">
     <div class="ex" role="dialog" aria-modal="true" :aria-label="kind ? TITLES[kind] : '書き出す種類を選ぶ'">
       <div class="ex-head">
-        <button v-if="kind" type="button" class="ex-bk" aria-label="種類を選び直す" @click="back">‹</button>
+        <button v-if="kind" type="button" class="ex-bk" aria-label="種類を選び直す" @click="back"><LineIcon name="left" /></button>
         <span class="ex-title">{{ kind ? TITLES[kind] : '何を書き出しますか？' }}</span>
-        <button type="button" class="ex-x" aria-label="閉じる" @click="emit('close')">✕</button>
+        <button type="button" class="ex-x" aria-label="閉じる" @click="emit('close')"><LineIcon name="close" /></button>
       </div>
 
       <!-- 種類 -->
       <div v-if="!kind" class="ex-box">
         <button type="button" class="ex-it" @click="open('items')">
-          <span class="ex-ic"><LineIcon name="clipboard" /></span><span class="ex-tx"><b>品目</b><small>品目・単位・単価・分類・発注点など。このアプリにそのまま取り込めます</small></span><span class="ex-ar">›</span>
+          <span class="ex-ic"><LineIcon name="clipboard" /></span><span class="ex-tx"><b>品目</b><small>品目・単位・単価・分類・発注点など。このアプリにそのまま取り込めます</small></span><span class="ex-ar"><LineIcon name="right" /></span>
         </button>
         <button type="button" class="ex-it" @click="open('stock')">
-          <span class="ex-ic"><LineIcon name="box" /></span><span class="ex-tx"><b>棚卸結果</b><small>{{ snaps.length ? 'いつの棚卸か・何回分かを選べます' : '棚卸の記録がまだありません' }}</small></span><span class="ex-ar">›</span>
+          <span class="ex-ic"><LineIcon name="box" /></span><span class="ex-tx"><b>棚卸結果</b><small>{{ snaps.length ? 'いつの棚卸か・何回分かを選べます' : '棚卸の記録がまだありません' }}</small></span><span class="ex-ar"><LineIcon name="right" /></span>
         </button>
         <button type="button" class="ex-it" @click="open('orders')">
-          <span class="ex-ic"><LineIcon name="receipt" /></span><span class="ex-tx"><b>発注の記録</b><small>期間の発注（業者・品目・数量）</small></span><span class="ex-ar">›</span>
+          <span class="ex-ic"><LineIcon name="receipt" /></span><span class="ex-tx"><b>発注の記録</b><small>期間の発注（業者・品目・数量）</small></span><span class="ex-ar"><LineIcon name="right" /></span>
         </button>
         <button type="button" class="ex-it" @click="open('moves')">
-          <span class="ex-ic"><LineIcon name="inbox" /></span><span class="ex-tx"><b>入出庫の記録</b><small>期間の入庫（納品）・出庫</small></span><span class="ex-ar">›</span>
+          <span class="ex-ic"><LineIcon name="inbox" /></span><span class="ex-tx"><b>入出庫の記録</b><small>期間の入庫（納品）・出庫</small></span><span class="ex-ar"><LineIcon name="right" /></span>
         </button>
         <template v-if="mayRecords">
           <button type="button" class="ex-it" @click="open('tasks')">
-            <span class="ex-ic"><LineIcon name="calendar" /></span><span class="ex-tx"><b>やること</b><small>期間のやること（済んだ・消したものと経過も）</small></span><span class="ex-ar">›</span>
+            <span class="ex-ic"><LineIcon name="calendar" /></span><span class="ex-tx"><b>やること</b><small>期間のやること（済んだ・消したものと経過も）</small></span><span class="ex-ar"><LineIcon name="right" /></span>
           </button>
           <button type="button" class="ex-it" @click="open('checklists')">
-            <span class="ex-ic"><LineIcon name="check" /></span><span class="ex-tx"><b>チェック表の記録</b><small>日ごとの項目・結果・した人・時刻（衛生管理の記録に）</small></span><span class="ex-ar">›</span>
+            <span class="ex-ic"><LineIcon name="check" /></span><span class="ex-tx"><b>チェック表の記録</b><small>日ごとの項目・結果・した人・時刻（衛生管理の記録に）</small></span><span class="ex-ar"><LineIcon name="right" /></span>
           </button>
           <button type="button" class="ex-it" @click="open('changes')">
-            <span class="ex-ic"><LineIcon name="pencil" /></span><span class="ex-tx"><b>変更の記録</b><small>誰が・いつ・何を変えたか</small></span><span class="ex-ar">›</span>
+            <span class="ex-ic"><LineIcon name="pencil" /></span><span class="ex-tx"><b>変更の記録</b><small>誰が・いつ・何を変えたか</small></span><span class="ex-ar"><LineIcon name="right" /></span>
           </button>
         </template>
       </div>
@@ -219,7 +219,7 @@ defineExpose({ open })
           </div>
           <div class="ex-box">
             <button v-for="s in visibleSnaps" :key="snapKey(s)" type="button" class="ex-it" role="checkbox" :aria-checked="picked.has(snapKey(s))" @click="toggleSnap(s)">
-              <span :class="['ex-ck', { on: picked.has(snapKey(s)) }]" aria-hidden="true">{{ picked.has(snapKey(s)) ? '✓' : '' }}</span>
+              <span :class="['ex-ck', { on: picked.has(snapKey(s)) }]" aria-hidden="true"><LineIcon v-if="picked.has(snapKey(s))" name="check" /></span>
               <span class="ex-tx"><b>{{ dayLabel(s.date) }}</b><small>{{ snapSub(s) }}</small></span>
               <span v-if="mayMoney" class="ex-num">{{ yen(s.totalValue) }}</span>
             </button>
@@ -280,8 +280,8 @@ defineExpose({ open })
           <p v-else class="ex-note pad">金額は入りません（金額を見る権限がありません）</p>
         </div>
 
-        <p v-if="kind === 'items'" class="ex-ok">✓ このファイルは「取り込む › 品目」にそのまま入れられます（列を選ぶ問いは出ません）</p>
-        <p v-if="kind === 'stock' && (pickedSnaps.length === 1 || (layout === 'each' && format === 'csv'))" class="ex-ok">✓ 「取り込む › 過去の棚卸」にそのまま入れられます</p>
+        <p v-if="kind === 'items'" class="ex-ok"><LineIcon name="check" /> このファイルは「取り込む › 品目」にそのまま入れられます（列を選ぶ問いは出ません）</p>
+        <p v-if="kind === 'stock' && (pickedSnaps.length === 1 || (layout === 'each' && format === 'csv'))" class="ex-ok"><LineIcon name="check" /> 「取り込む › 過去の棚卸」にそのまま入れられます</p>
         <p v-if="error" class="ex-err" role="alert">{{ error }}</p>
         <button type="button" class="ex-go" :disabled="!canGo" @click="go">書き出す<small>{{ goLabel }}</small></button>
       </template>

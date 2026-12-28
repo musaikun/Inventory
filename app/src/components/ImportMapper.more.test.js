@@ -6,6 +6,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest'
 import { createApp, h, nextTick } from 'vue'
 import { saveRecipe, fingerprintTable } from '../composables/importRecipes.js'
 import { tokenizeCSV } from '../utils/csvParse.js'
+import { seen } from '../test-stubs/seen.js'
 
 let app = null, host = null, events = null
 
@@ -31,7 +32,7 @@ const settle = async (n = 6) => { for (let i = 0; i < n; i++) await nextTick() }
 // 描き直した直後に押すと、速い機械でだけ行のタップが届かない。押す前に時計を進める
 const fresh = () => new Promise(r => setTimeout(r, 2))
 const all = (sel) => [...host.querySelectorAll(sel)]
-const text = (sel) => host.querySelector(sel)?.textContent.replace(/\s+/g, ' ').trim()
+const text = (sel) => seen(host.querySelector(sel))
 const btn = (t) => all('button').find(b => b.textContent.includes(t))
 const qRows = () => all('.peek.headerRow .peek-row, .peek.firstItem .peek-row, .peek.field .peek-row')
 const tapRow = async (ri) => { await fresh(); qRows()[ri].querySelector('.peek-c').click(); await settle(2) }
@@ -208,7 +209,7 @@ describe('全部の項目が決まったとき', () => {
     await mount('品名,単位,単価,分類,コード,入数,規格,前月,場所,仕入先\nトマト,個,1,野菜,9,1,1,1,上,八百屋')
     await go(); await closePreview()
     expect(all('.todo .fchip').length).toBe(0)
-    expect(text('.todo-ok')).toBe('✓ 10項目ぜんぶ決まりました')
+    expect(text('.todo-ok')).toBe('[check] 10項目ぜんぶ決まりました')
   })
 })
 

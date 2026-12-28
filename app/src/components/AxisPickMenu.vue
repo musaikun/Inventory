@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // 品目を長押しして、その品目の分類先をその場で選ぶ（REF-001 で AxisAssignFocus から分けた）。
 // 開いたら最初の選択肢へ焦点を移し、Tab は中で回す。
+import LineIcon from './LineIcon.vue'
 import { ref, watch, nextTick } from 'vue'
 import type { PickOption, pickAnchorStyle } from '../services/axisPick.js'
 
@@ -34,7 +35,7 @@ function trapFocus(e: KeyboardEvent): void {
     >
       <div class="af-pick-head">
         <span class="af-pick-name">{{ item }}</span>
-        <button class="af-pick-close" aria-label="閉じる" @click="emit('close')">✕</button>
+        <button class="af-pick-close" aria-label="閉じる" @click="emit('close')"><LineIcon name="close" /></button>
       </div>
       <div class="af-pick-list">
         <button
@@ -43,7 +44,7 @@ function trapFocus(e: KeyboardEvent): void {
           :aria-pressed="o.on ? 'true' : 'false'"
           @click="emit('choose', o.name)"
         >
-          <span class="af-pick-mark">{{ o.on ? '✓' : '＋' }}</span>
+          <span class="af-pick-mark"><LineIcon :name="o.on ? 'check' : 'plus'" /></span>
           <span class="af-pick-gname">{{ o.name }}</span>
           <span v-if="o.why" class="af-pick-why">{{ o.why }}</span>
           <span class="af-pick-count">{{ o.count }}</span>

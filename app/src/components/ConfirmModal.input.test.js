@@ -4,6 +4,7 @@
 // 1枚に収める構造は ConfirmModal.layout.test.js が見る。
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { createApp, h, nextTick } from 'vue'
+import { seen } from '../test-stubs/seen.js'
 
 let app = null
 let host = null
@@ -34,7 +35,7 @@ async function mount(props = {}) {
 
 const $ = sel => host.querySelector(sel)
 const display = () => $('.qty-display').textContent.trim()
-const button = label => [...host.querySelectorAll('button')].find(b => b.textContent.trim() === label)
+const button = label => [...host.querySelectorAll('button')].find(b => b.textContent.trim() === label || b.getAttribute('aria-label') === label)
 async function tap(...labels) {
   for (const l of labels) {
     const b = button(l)
@@ -81,9 +82,9 @@ describe('テンキー', () => {
 
   it('⌫ は1文字ずつ消し、C は全部消す', async () => {
     await mount()
-    await tap('1', '2', '3', '⌫')
+    await tap('1', '2', '3', '1文字消す')
     expect(display()).toBe('12')
-    await tap('⌫', '⌫')
+    await tap('1文字消す', '1文字消す')
     expect(display()).toBe('—')
     await tap('4', '5', 'C')
     expect(display()).toBe('—')
@@ -231,7 +232,7 @@ describe('確定', () => {
 
   it('入力済みなら「未入力に戻す」を出す', async () => {
     await mount({ existing: { qty: 2, unit: '本' } })
-    await tap('↩ 未入力に戻す')
+    await tap('未入力に戻す')
     expect(ev.revert).toEqual([null])
   })
 
@@ -469,7 +470,7 @@ describe('名前の行のまわり', () => {
         { id: 8, ingredient: 'トマト', action: 'other', delta: 0, unit: '本', totalQty: 0, timestamp: t },
       ],
     })
-    await tap('履歴 7件 ▼')
+    await tap('履歴 7件')
     const rows = [...host.querySelectorAll('.history-row')]
     expect(rows.map(r => r.querySelector('.h-action').textContent)).toEqual(['other', '印 解', '印 付', '削除', '上書', '追加', '登録'])
     expect(rows[3].querySelector('.h-qty').textContent).toBe('—')
@@ -493,7 +494,7 @@ describe('名前の行のまわり', () => {
     expect(b.getAttribute('aria-pressed')).toBe('false')
     b.click(); await nextTick()
     expect(cfg.config.hideCandidates?.['トマト']).toBeTruthy()
-    expect($('.hint-cand').textContent.trim()).toBe('非表示の候補 ✓')
+    expect(seen($('.hint-cand'))).toBe('非表示の候補 [check]')
     expect($('.hint-cand').classList.contains('on')).toBe(true)
     $('.hint-cand').click(); await nextTick()
     expect(cfg.config.hideCandidates?.['トマト']).toBeFalsy()

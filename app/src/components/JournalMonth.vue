@@ -14,6 +14,7 @@
  *   始まりの日は塗った名札、続きの週は「‹ …名前」の点線の札。終わりの日は止め線と「〜m/d」、次の週へ続くなら右端に「›」（User 2026-11-25）
  *   週や月をまたいだとき、どの線がどのイベントか分からなかった（User 2026-11-18）
  */
+import LineIcon from './LineIcon.vue'
 import { useLayerWhile } from '../composables/useEscapeKey.js'
 import { ref, computed, watch } from 'vue'
 import { localDateKey } from '../utils/localDate.js'
@@ -178,8 +179,8 @@ const ST_LABEL: Record<string, string> = { y: '全部済み', p: '一部', x: '�
     <header class="jm-h">
       <h2><b>{{ ym.m + 1 }}月</b><small>{{ ym.y }}</small></h2>
       <button v-if="!isThisMonth" type="button" class="jm-today" @click="goToday">今日</button>
-      <button type="button" class="jm-nav" aria-label="前の月" @click="step(-1)">⌃</button>
-      <button type="button" class="jm-nav" aria-label="次の月" @click="step(1)">⌄</button>
+      <button type="button" class="jm-nav" aria-label="前の月" @click="step(-1)"><LineIcon name="up" /></button>
+      <button type="button" class="jm-nav" aria-label="次の月" @click="step(1)"><LineIcon name="down" /></button>
     </header>
     <div class="jm-w"><span v-for="(w, i) in WEEK" :key="w" :class="{ sun: i === 0, sat: i === 6 }">{{ w }}</span></div>
     <div ref="gridEl" :key="`${ym.y}-${ym.m}`" :class="['jm-grid', slide && `slide-${slide}`]" :style="{ gridTemplateRows: `repeat(${rowsN}, minmax(min-content, 1fr))` }">
@@ -205,7 +206,7 @@ const ST_LABEL: Record<string, string> = { y: '全部済み', p: '一部', x: '�
           :style="{ gridRow: w.row + 1, gridColumn: `${s.a + 1} / ${s.b + 2}`, marginTop: s.top + 'px' }"
           :aria-label="`${s.text}（${SPAN_LABEL[s.state]}）${md(s.start)}〜${md(s.end)}`"
           @click="emit('span', s.id)"
-        ><template v-if="s.state === 'event'"><span v-if="s.contL" class="ar" aria-hidden="true">‹</span><span :class="['lb', { cont: s.contL }]">{{ s.contL ? '…' : '' }}{{ s.text }}</span><i v-if="!s.oneDay" aria-hidden="true"></i><span v-if="s.endMark" class="end">〜{{ md(s.end) }}</span><b v-if="s.endHere && !s.oneDay" class="cap" aria-hidden="true"></b><span v-if="s.contR" class="ar" aria-hidden="true">›</span></template><template v-else>{{ s.contL ? '… ' : '' }}{{ s.text }}</template></button>
+        ><template v-if="s.state === 'event'"><span v-if="s.contL" class="ar" aria-hidden="true"><LineIcon name="left" /></span><span :class="['lb', { cont: s.contL }]">{{ s.contL ? '…' : '' }}{{ s.text }}</span><i v-if="!s.oneDay" aria-hidden="true"></i><span v-if="s.endMark" class="end">〜{{ md(s.end) }}</span><b v-if="s.endHere && !s.oneDay" class="cap" aria-hidden="true"></b><span v-if="s.contR" class="ar" aria-hidden="true"><LineIcon name="right" /></span></template><template v-else>{{ s.contL ? '… ' : '' }}{{ s.text }}</template></button>
         <button
           v-for="m in w.more" :key="m.key" type="button" :class="['jm-more', { ev: m.ev }]" :data-more="m.from"
           :style="{ gridRow: w.row + 1, gridColumn: `${m.a + 1} / ${m.b + 2}`, marginTop: m.top + 'px' }"
@@ -217,7 +218,7 @@ const ST_LABEL: Record<string, string> = { y: '全部済み', p: '一部', x: '�
     <!-- 「ほか〇件」の一覧（その期間に隠れているもの） -->
     <div v-if="moreOpen" class="jm-mo-bg" @click.self="moreOpen = null">
       <section class="jm-mo" :aria-label="`${md(moreOpen.from)}${moreOpen.from !== moreOpen.to ? `〜${md(moreOpen.to)}` : ''} のほかの${moreOpen.ev ? 'イベント' : '進行中'}`">
-        <header><b>{{ md(moreOpen.from) }}<template v-if="moreOpen.from !== moreOpen.to">〜{{ md(moreOpen.to) }}</template> のほかの{{ moreOpen.ev ? 'イベント' : '進行中' }}</b><button type="button" aria-label="閉じる" @click="moreOpen = null">✕</button></header>
+        <header><b>{{ md(moreOpen.from) }}<template v-if="moreOpen.from !== moreOpen.to">〜{{ md(moreOpen.to) }}</template> のほかの{{ moreOpen.ev ? 'イベント' : '進行中' }}</b><button type="button" aria-label="閉じる" @click="moreOpen = null"><LineIcon name="close" /></button></header>
         <button v-for="s in moreOpen.items" :key="s.id" type="button" :class="['jm-mo-it', { ev: moreOpen.ev }]" :data-span="s.id" @click="pickMore(s.id)">
           <span class="t">{{ s.text }}</span><span class="d">{{ range(s) }}</span>
         </button>

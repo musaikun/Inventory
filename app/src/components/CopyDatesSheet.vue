@@ -63,9 +63,9 @@ useEscapeKey(() => emit('close'))
         <div class="cd-h"><b><LineIcon name="file" /> 別の日にコピー</b><button type="button" class="cd-x" @click="emit('close')">やめる</button></div>
         <div class="cd-src"><b>{{ title }}</b><small v-if="sub">{{ sub }}</small></div>
         <div class="cd-bar">
-          <button type="button" aria-label="前の月" @click="step(-1)">‹</button>
+          <button type="button" aria-label="前の月" @click="step(-1)"><LineIcon name="left" /></button>
           <b>{{ month.y }}年{{ month.m }}月</b>
-          <button type="button" aria-label="次の月" @click="step(1)">›</button>
+          <button type="button" aria-label="次の月" @click="step(1)"><LineIcon name="right" /></button>
         </div>
         <div class="cd-cal" @touchstart.passive="swipe.onTouchStart" @touchmove.passive="swipe.onTouchMove" @touchend.passive="swipe.onTouchEnd" @touchcancel.passive="swipe.onTouchCancel">
           <span v-for="w in WEEK" :key="w" class="cd-wd">{{ w }}</span>

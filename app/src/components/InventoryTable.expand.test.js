@@ -3,6 +3,7 @@
 // 状態も兼ねて示す。記号が状態と食い違うと、押した結果が予測できなくなる。
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { createApp, h, nextTick } from 'vue'
+import { seen } from '../test-stubs/seen.js'
 
 let app = null
 let host = null
@@ -21,8 +22,8 @@ async function mount(props = {}) {
 }
 
 const headRow = () => host.querySelector('thead tr')
-const arrow = () => host.querySelector('.th-arrow')?.textContent.trim()
-const groupArrows = () => [...host.querySelectorAll('.cat-arrow')].map(e => e.textContent.trim())
+const arrow = () => seen(host.querySelector('.th-arrow'))
+const groupArrows = () => [...host.querySelectorAll('.cat-arrow')].map(seen)
 async function clickHead() {
   headRow().dispatchEvent(new MouseEvent('click', { bubbles: true }))
   await nextTick()
@@ -56,16 +57,16 @@ describe('InventoryTable — 全開閉', () => {
 
   it('ヘッダーの記号がグループの開閉状態を示す', async () => {
     await mount()
-    expect(arrow()).toBe('▶')             // 既定は閉じている
-    expect(groupArrows().every(a => a === '▶')).toBe(true)
+    expect(arrow()).toBe('[right]')             // 既定は閉じている
+    expect(groupArrows().every(a => a === '[right]')).toBe(true)
 
     await clickHead()
-    expect(arrow()).toBe('▼')
-    expect(groupArrows().every(a => a === '▼')).toBe(true)   // 全グループが開く
+    expect(arrow()).toBe('[down]')
+    expect(groupArrows().every(a => a === '[down]')).toBe(true)   // 全グループが開く
 
     await clickHead()
-    expect(arrow()).toBe('▶')
-    expect(groupArrows().every(a => a === '▶')).toBe(true)   // 全グループが閉じる
+    expect(arrow()).toBe('[right]')
+    expect(groupArrows().every(a => a === '[right]')).toBe(true)   // 全グループが閉じる
   })
 
   // 行そのものは button にしない（中の拡大ボタンと入れ子になる・名前が見える文字と食い違う → axe）。「品目」の button が受ける
@@ -84,10 +85,10 @@ describe('InventoryTable — 全開閉', () => {
     await mount()
     toggle().click()
     await nextTick()
-    expect(arrow()).toBe('▼')
+    expect(arrow()).toBe('[down]')
     toggle().click()
     await nextTick()
-    expect(arrow()).toBe('▶')
+    expect(arrow()).toBe('[right]')
   })
 
   it('数量・金額の見出しは元の位置に残る', async () => {
@@ -106,15 +107,15 @@ describe('InventoryTable — 全開閉', () => {
     cfg.setItemTag('洗剤', 0, '倉庫')
     await mount()
     await clickHead()
-    expect(arrow()).toBe('▼')
+    expect(arrow()).toBe('[down]')
 
     const axisBtn = [...host.querySelectorAll('.seg-btn')].find(b => b.textContent.includes('保管場所'))
     axisBtn.dispatchEvent(new MouseEvent('click', { bubbles: true }))
     await nextTick()
 
     // 並べ替えごとに開閉を持つので、切り替えた直後は閉じた状態＝記号も ▶
-    expect(arrow()).toBe('▶')
-    expect(groupArrows().every(a => a === '▶')).toBe(true)
+    expect(arrow()).toBe('[right]')
+    expect(groupArrows().every(a => a === '[right]')).toBe(true)
   })
 })
 
@@ -137,7 +138,7 @@ describe('InventoryTable — 最初から開く・入れた行を見せる', () 
     cfg.addItem('トマト', 120, '野菜', '個')
     cfg.addItem('豚バラ', 800, '肉', 'kg')
     await mount()
-    expect(groupArrows().every(a => a === '▼')).toBe(true)
+    expect(groupArrows().every(a => a === '[down]')).toBe(true)
     expect(visibleItems()).toEqual(expect.arrayContaining(['トマト', '豚バラ']))
   })
 
@@ -146,10 +147,10 @@ describe('InventoryTable — 最初から開く・入れた行を見せる', () 
     cfg.addItem('トマト', 120, '野菜', '個')
     await mount()
     await clickHead()                       // 全部閉じる
-    expect(groupArrows().every(a => a === '▶')).toBe(true)
+    expect(groupArrows().every(a => a === '[right]')).toBe(true)
     cfg.addItem('豚バラ', 800, '肉', 'kg')  // グループが増えても（まだ3つ以下）開かない
     await nextTick()
-    expect(groupArrows().every(a => a === '▶')).toBe(true)
+    expect(groupArrows().every(a => a === '[right]')).toBe(true)
   })
 
   it('4グループ以上は畳んで始まり、revealItem でその品目のグループだけ開く', async () => {
@@ -162,7 +163,7 @@ describe('InventoryTable — 最初から開く・入れた行を見せる', () 
 
   it('hideProgress では帯に件数だけを出す（0/1 と出さない）', async () => {
     await mount({ hideProgress: true })
-    const badges = [...host.querySelectorAll('.cat-badge')].map(e => e.textContent.trim())
+    const badges = [...host.querySelectorAll('.cat-badge')].map(seen)
     expect(badges.length).toBeGreaterThan(0)
     expect(badges.every(b => /^\d+$/.test(b))).toBe(true)
     expect(host.querySelector('.cat-progress-track')).toBeNull()
@@ -192,6 +193,6 @@ describe('InventoryTable — 最初から開く・入れた行を見せる', () 
     await clickHead()                            // 全部閉じる
     app.unmount(); host.remove()
     await mount({ openStateKey: 'sess-1' })
-    expect(groupArrows().every(a => a === '▶')).toBe(true)
+    expect(groupArrows().every(a => a === '[right]')).toBe(true)
   })
 })

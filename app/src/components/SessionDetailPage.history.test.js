@@ -6,6 +6,7 @@
 //     （変更履歴タブのタイムスタンプのベタ書きは調査に使えないため、こちらで補う）
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { createApp, h, nextTick } from 'vue'
+import { seen } from '../test-stubs/seen.js'
 
 let app = null
 let host = null
@@ -134,7 +135,7 @@ describe('参加者別のアコーディオン', () => {
   it('既定は閉じた状態（まず担当者の一覧を見せる）', async () => {
     await mount()
     await click(tab('参加者別'))
-    expect(header(0).querySelector('.participant-arrow').textContent.trim()).toBe('▶')
+    expect(seen(header(0).querySelector('.participant-arrow'))).toBe('[right]')
     expect(isOpen(0)).toBe(false)
     expect(header(0).getAttribute('aria-expanded')).toBe('false')
     // 閉じていても見出し（名前・件数）は見える
@@ -147,7 +148,7 @@ describe('参加者別のアコーディオン', () => {
     await click(tab('参加者別'))
     await click(header(0))
 
-    expect(header(0).querySelector('.participant-arrow').textContent.trim()).toBe('▼')
+    expect(seen(header(0).querySelector('.participant-arrow'))).toBe('[down]')
     expect(isOpen(0)).toBe(true)
     expect(header(0).getAttribute('aria-expanded')).toBe('true')
   })

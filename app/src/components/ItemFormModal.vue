@@ -16,6 +16,7 @@
  *             親がすぐ数量の画面を開く。棚卸を遅くしないため、名前以外は「詳しく」に畳む
  *   request … ルームのゲスト。登録はせず、ホストへの申請として送る（承認後に数量を入れる）
  */
+import LineIcon from './LineIcon.vue'
 import { ref, computed, nextTick, onMounted, onBeforeUnmount } from 'vue'
 import { useConfig } from '../composables/useConfig.js'
 import { useInventory } from '../composables/useInventory.js'
@@ -256,7 +257,7 @@ function submit() {
       </div>
 
       <button v-if="!isEdit && !showDetails" type="button" class="if-more" @click="showDetails = true">
-        ＋ 詳しく（{{ imageEnabled ? '写真・' : '' }}単位・入数・分類・単価）
+        <LineIcon name="plus" /> 詳しく（{{ imageEnabled ? '写真・' : '' }}単位・入数・分類・単価）
       </button>
       <template v-if="isEdit || showDetails">
       <div v-if="imageEnabled" class="if-photo">
@@ -309,7 +310,7 @@ function submit() {
         <template v-else>在庫数はここでは入れません。最初の数は棚卸で数えます。</template>
       </p>
       <div v-if="error" class="if-err">{{ error }}</div>
-      <div v-if="added.length" class="if-added" role="status">✓ 追加しました：{{ added.slice(0, 3).join('・') }}<span v-if="added.length > 3"> ほか{{ added.length - 3 }}件</span></div>
+      <div v-if="added.length" class="if-added" role="status"><LineIcon name="check" /> 追加しました：{{ added.slice(0, 3).join('・') }}<span v-if="added.length > 3"> ほか{{ added.length - 3 }}件</span></div>
 
       <!-- ほかの品目とまとめる（ITEM-001 I-5）。押すと相手を選ぶ -->
       <button v-if="isEdit && can('item.admin')" type="button" class="if-merge" @click="emit('merge', item)">ほかの品目とまとめる…</button>

@@ -6,6 +6,7 @@
  * - 月のカレンダー（月を送れる）。日を押すとその日の中身（誰がいつ・抜けた項目）
  * - 毎週・毎月のものは予定の日だけ色。今日と先の日は率に数えない
  */
+import LineIcon from './LineIcon.vue'
 import { useEscapeKey } from '../composables/useEscapeKey.js'
 import { ref, computed } from 'vue'
 import { checklistRuns, type Checklist } from '../composables/useChecklists.js'
@@ -54,7 +55,7 @@ const rateCls = (r: number | null) => (r == null ? '' : r < RED_BELOW ? 'bad' : 
   <Teleport to="body">
     <div class="rtr pt-page" role="dialog" :aria-label="`${target.name}の記録`">
       <div class="rtr-top">
-        <button type="button" class="rtr-back" @click="emit('close')">‹ 戻る</button>
+        <button type="button" class="rtr-back" @click="emit('close')"><LineIcon name="left" /> 戻る</button>
         <div class="rtr-t"><b>{{ target.name }}</b><small>{{ whenLabel(target) }}</small></div>
       </div>
 
@@ -66,9 +67,9 @@ const rateCls = (r: number | null) => (r == null ? '' : r < RED_BELOW ? 'bad' : 
           <div><b class="mid">{{ mStats.p }}</b><small>途中</small></div>
         </div>
         <div class="rtr-mh">
-          <button type="button" aria-label="前の月" @click="shift(-1)">‹</button>
+          <button type="button" aria-label="前の月" @click="shift(-1)"><LineIcon name="left" /></button>
           <b>{{ ym.y }}年{{ ym.m + 1 }}月</b>
-          <button type="button" aria-label="次の月" @click="shift(1)">›</button>
+          <button type="button" aria-label="次の月" @click="shift(1)"><LineIcon name="right" /></button>
         </div>
         <div class="rtr-cal">
           <span v-for="w in WEEK" :key="w" class="w">{{ w }}</span>
@@ -81,7 +82,7 @@ const rateCls = (r: number | null) => (r == null ? '' : r < RED_BELOW ? 'bad' : 
           <b>{{ md(picked) }}（{{ WEEK[new Date(picked + 'T00:00:00').getDay()] }}） {{ STATUS_TEXT[dayStatus(target, checklistRuns, picked ?? '', today)] }}{{ doneLate(pickedDay) ? '（後の日に実施）' : '' }}<template v-if="!isSimple(target) || pickedDay.totalSlots > 1"> {{ pickedDay.totalSlots > 1 ? `${pickedDay.doneSlots}/${pickedDay.totalSlots}回` : `${pickedDay.filled}/${pickedDay.total}` }}</template></b>
           <span v-if="names(pickedDay)" class="rtr-who">{{ names(pickedDay) }} {{ span(pickedDay) }}</span>
           <span v-if="missing(pickedDay).length && !pickedDay.complete" class="rtr-miss">抜け：{{ missing(pickedDay).join('・') }}</span>
-          <button type="button" class="rtr-open" @click="openRun">この日の✓を見る ›</button>
+          <button type="button" class="rtr-open" @click="openRun">この日の✓を見る <LineIcon name="right" /></button>
         </div>
       </div>
     </div>
@@ -111,8 +112,8 @@ const rateCls = (r: number | null) => (r == null ? '' : r < RED_BELOW ? 'bad' : 
 .rtr-cal .d.t { outline: 2px solid #303130; outline-offset: -2px; }
 .rtr-cal .d.o, .rtr-cal .d.f { background: transparent; color: #cbd5e1; cursor: default; }
 .rtr-cal .d.f { background: var(--surface); }
-.rtr-cal .d.n::after { content: '✕'; position: absolute; left: 0; right: 0; bottom: 2px; font-size: 8px; }
-.rtr-cal .d.y::after { content: '●'; position: absolute; left: 0; right: 0; bottom: 1px; font-size: 7px; color: #16a34a; }
+.rtr-cal .d.n::after { content: ''; position: absolute; left: calc(50% - 5px); bottom: 2px; width: 10px; height: 10px; background: currentColor; -webkit-mask: var(--ic-close) center/contain no-repeat; mask: var(--ic-close) center/contain no-repeat; }
+.rtr-cal .d.y::after { content: ''; position: absolute; left: calc(50% - 3px); bottom: 3px; width: 6px; height: 6px; border-radius: 50%; background: #16a34a; }
 .rtr-cal .d.pick { box-shadow: 0 0 0 3px #303130; }
 .rtr-day { background: var(--surface); border-radius: 16px; padding: 12px; display: grid; gap: 4px; font-size: 13px; }
 .rtr-who { color: var(--text-muted); font-weight: 700; }

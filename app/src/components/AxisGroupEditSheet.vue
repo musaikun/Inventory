@@ -42,19 +42,19 @@ const {
           type="button" class="af-ehandle" draggable="false"
           :aria-label="`${g} を並べ替え。現在 ${groups.indexOf(g) + 1} 番目。上下矢印キーで移動`"
           @keydown="groupDrag.onKeydown($event, g)"
-        >⋮⋮</button>
+        ><LineIcon name="grip" /></button>
         <span class="af-ename">{{ g }}</span>
         <button
           type="button" class="af-ecount"
           :aria-label="`${g} の分けた品目 ${groupCount[g] || 0}件を見る`"
           @click="emit('open-assigned', g)"
         >{{ groupCount[g] || 0 }}</button>
-        <button class="af-ebtn" :aria-label="`${g} の名前を変える`" @click="openRename(g)">✎</button>
+        <button class="af-ebtn" :aria-label="`${g} の名前を変える`" @click="openRename(g)"><LineIcon name="pencil" /></button>
         <button class="af-ebtn del" :aria-label="`${g} を削除`" @click="askDelete(g)"><LineIcon name="trash" /></button>
       </div>
     </div>
     <div class="af-edit-foot">
-      <button class="af-edit-add" @click="openAdd()">＋ {{ word }}を追加</button>
+      <button class="af-edit-add" @click="openAdd()"><LineIcon name="plus" /> {{ word }}を追加</button>
     </div>
   </div>
 </template>

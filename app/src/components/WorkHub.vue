@@ -6,6 +6,7 @@
  * - 削除済み: 30日のうちは元に戻せる
  * - スタッフ: 管理者だけ。今あるスタッフの画面を開く
  */
+import LineIcon from './LineIcon.vue'
 import { computed, ref } from 'vue'
 import { useEscapeKey, useLayerWhile } from '../composables/useEscapeKey.js'
 import { can, isAdmin, isAuthenticated } from '../composables/useAuth.js'
@@ -67,9 +68,9 @@ const kind = ref('done')
 <template>
   <div class="wh pt-page" role="dialog" aria-label="業務管理">
     <header class="wh-h">
-      <button type="button" class="wh-back" @click="back">‹ 戻る</button>
+      <button type="button" class="wh-back" @click="back"><LineIcon name="left" /> 戻る</button>
       <b>{{ target ? target.name : '業務管理' }}</b>
-      <button v-if="!target && can('task.create')" type="button" class="wh-back r" @click="emit('add')">＋ 登録</button>
+      <button v-if="!target && can('task.create')" type="button" class="wh-back r" @click="emit('add')"><LineIcon name="plus" /> 登録</button>
       <span v-else class="wh-back" aria-hidden="true"></span>
     </header>
     <WorkRoutine v-if="target" :cl="target" @edit="emit('edit', target)" @records="emit('records', target)" @days="emit('days', target)" />
@@ -85,16 +86,16 @@ const kind = ref('done')
         <div class="sheet-rows">
           <div v-for="c in shown" :key="c.id" class="wh-card" :data-id="c.id">
             <button type="button" class="wh-main" @click="openId = c.id"><b>{{ c.name }}</b><small>{{ routineLine(c, today) }}</small></button>
-            <span class="wh-go" aria-hidden="true">›</span>
+            <span class="wh-go" aria-hidden="true"><LineIcon name="right" /></span>
           </div>
           <div v-for="t in mineShown" :key="t.id" class="wh-card" :data-id="t.id">
             <button type="button" class="wh-main" @click="personal?.open(t)"><b>{{ t.text }}</b><small>{{ personal?.describe(t) }} ・ 自分のみ（非公開）</small></button>
-            <span class="wh-go" aria-hidden="true">›</span>
+            <span class="wh-go" aria-hidden="true"><LineIcon name="right" /></span>
           </div>
           <GroupRules ref="group" :state="state" :q="q" />
         </div>
         <p v-if="!shown.length && !mineShown.length && !group?.shown.length && load !== 'failed'" class="wh-none">{{ load === 'loading' ? '読み込み中…' : q.trim() ? '該当する業務はありません' : `${STATES[state]}の業務はありません` }}</p>
-        <button v-if="personal?.ready" type="button" class="wh-link" @click="personal?.manage()">自分のみのタスクの一覧 ›</button>
+        <button v-if="personal?.ready" type="button" class="wh-link" @click="personal?.manage()">自分のみのタスクの一覧 <LineIcon name="right" /></button>
       </div>
       <template v-else-if="tab === 'history'">
         <div class="wh-kind"><select v-model="kind" aria-label="履歴の種類"><option v-for="x in KINDS" :key="x.k" :value="x.k">{{ x.label }}</option></select></div>

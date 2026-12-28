@@ -68,7 +68,7 @@ async function actionUnsend() {
       <div class="chat-header">
         <span class="chat-title"><LineIcon name="chat" /> チャット</span>
         <span class="chat-room">招待 {{ state.roomCode }}</span>
-        <button class="chat-close-btn" @click="$emit('close')">×</button>
+        <button class="chat-close-btn" aria-label="閉じる" @click="$emit('close')"><LineIcon name="close" /></button>
       </div>
 
       <!-- メッセージリスト -->

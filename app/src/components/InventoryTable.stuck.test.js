@@ -3,6 +3,7 @@
 // 帯を押すとそのグループを閉じ、閉じた帯が見出しのすぐ下に来るまで戻す（REF-001 で TS へ移す前に今の動きを留めた）。
 import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest'
 import { createApp, h, nextTick } from 'vue'
+import { seen } from '../test-stubs/seen.js'
 
 let app = null, host = null
 let tops = {}                // 帯の名前 → 画面の上からの位置
@@ -94,7 +95,7 @@ describe('上に固定する帯', () => {
     await scroll()
     band().dispatchEvent(new MouseEvent('click', { bubbles: true }))
     await tick()
-    expect(host.querySelector('tr.group-header-row[data-glabel="肉"] .cat-arrow').textContent.trim()).toBe('▶')
+    expect(seen(host.querySelector('tr.group-header-row[data-glabel="肉"] .cat-arrow'))).toBe('[right]')
     expect(top).toBe(500 + (-50) - 0 - THEAD_H)
     expect(band()).toBeNull()                    // 閉じたので出さない
   })

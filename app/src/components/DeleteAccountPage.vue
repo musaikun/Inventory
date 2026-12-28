@@ -74,7 +74,7 @@ function onDeleted() {
     <div class="dap-card">
       <!-- 完了 -->
       <template v-if="done">
-        <div class="dap-done-icon" aria-hidden="true">✓</div>
+        <div class="dap-done-icon" aria-hidden="true"><LineIcon name="check" /></div>
         <h1 class="dap-title">アカウント削除が完了しました</h1>
         <p class="dap-text">
           {{ APP_NAME }}のアカウントと関連データを削除しました。ご利用ありがとうございました。

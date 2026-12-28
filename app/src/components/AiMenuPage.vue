@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // メニューの「AI とつなぐ」（User 2026-12-15・docs/mcp-server.md）。何ができるか・つなぎ方（MCP の URL）・つないでいる AI と外す。
 // つなぐときの「許可する」は AI の側から開く別の画面（AiConnectPage.vue）。つなぐ・外すは管理者以上
+import LineIcon from './LineIcon.vue'
 import { onMounted, ref } from 'vue'
 import { isAdmin } from '../composables/useAuth.js'
 import { useEscapeKey } from '../composables/useEscapeKey.js'
@@ -60,7 +61,7 @@ const dayLabel = (iso: string | null): string => (iso ? `${new Date(iso).getMont
 <template>
   <div class="am pt-page" role="dialog" aria-label="AI とつなぐ">
     <header class="am-h">
-      <button type="button" class="am-back" @click="emit('close')">‹ 戻る</button>
+      <button type="button" class="am-back" @click="emit('close')"><LineIcon name="left" /> 戻る</button>
       <b>AI とつなぐ</b>
       <span class="am-sp" aria-hidden="true"></span>
     </header>

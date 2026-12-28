@@ -35,8 +35,8 @@ export function onParticipants(msg: Msg<'participants'>): void {
 
 export function onDone(msg: Msg<'done'>): void {
   const sysLabel = msg.isFinal
-    ? `${msg.deviceName} が棚卸を締めました ✓`
-    : `${msg.deviceName} が棚卸完了を報告しました ✓`
+    ? `${msg.deviceName} が棚卸を締めました`
+    : `${msg.deviceName} が棚卸完了を報告しました`
   addSysMsg(sysLabel)
   const from = msg.fromDeviceId
   if (!msg.isFinal && typeof from === 'string' && from && Object.hasOwn(participants, from)) {  // __proto__ などで Object.prototype を書き換えない
@@ -105,7 +105,7 @@ export function onSessionStarted(msg: Msg<'session_started'>): void {
 
 export function onSessionEnded(msg: Msg<'session_ended'>): void {
   state.isSessionActive = false
-  addSysMsg(msg.status === 'completed' ? '棚卸セッションが完了しました ✓' : 'セッションが中断されました')
+  addSysMsg(msg.status === 'completed' ? '棚卸セッションが完了しました' : 'セッションが中断されました')
   hooks.onSessionEnded?.(msg.status, msg.sessionId, msg.itemCount)
 }
 

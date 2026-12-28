@@ -92,12 +92,12 @@ function save() {
 
 <template>
   <div v-if="!editing" :class="['tr', { done: t.doneAt, fresh: isNewTask(t), mine: isAssignedToMe(t) && !t.doneAt }]">
-    <span v-if="t.doneAt && t.rework" class="tr-chk on" aria-label="完了済み">✓</span>
+    <span v-if="t.doneAt && t.rework" class="tr-chk on" aria-label="完了済み"><LineIcon name="check" /></span>
     <button v-else
       type="button" :class="['tr-chk', { on: checked }]" :aria-pressed="checked ? 'true' : 'false'" :disabled="!canToggle"
       :title="toggleDenyReason(t) || undefined"
       :aria-label="`${t.text}を${checked ? '未完了に戻す' : '完了にする'}`" @click="toggleTask(t.id)"
-    >{{ checked ? '✓' : '' }}</button>
+    ><LineIcon v-if="checked" name="check" /></button>
     <span v-if="showDate" class="tr-tm late">{{ md(t.date) }}</span>
     <span v-else class="tr-tm">{{ t.dueTime || '' }}</span>
     <component
@@ -113,7 +113,7 @@ function save() {
       </small>
     </component>
     <TaskRework v-if="t.doneAt && t.rework && isTask(t)" :task="t" class="tr-response" />
-    <button v-if="canRemove" type="button" class="tr-del" :aria-label="`${t.text}を消す`" title="消す" @click="removeTask(t.id)">✕</button>
+    <button v-if="canRemove" type="button" class="tr-del" :aria-label="`${t.text}を消す`" title="消す" @click="removeTask(t.id)"><LineIcon name="close" /></button>
   </div>
 
   <form v-else class="tr-edit" @submit.prevent="save">

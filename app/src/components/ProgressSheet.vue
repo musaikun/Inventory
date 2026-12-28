@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import LineIcon from './LineIcon.vue'
 import TaskRework from './TaskRework.vue'
 /**
  * 進行中のやること1件（ほかのやること・イベントと同じく、重ねて開くページ・User 2026-12-06。以前は下のシート）。
@@ -106,13 +107,13 @@ useEscapeKey(() => emit('close'))
   <Teleport to="body">
     <div class="ps-pg pt-page" role="dialog" :aria-label="t.text">
       <header class="ps-top">
-        <button type="button" class="ps-back" @click="emit('close')">‹ 戻る</button>
+        <button type="button" class="ps-back" @click="emit('close')"><LineIcon name="left" /> 戻る</button>
         <span class="ps-kind">進行中</span>
         <span class="ps-sp" aria-hidden="true"></span>
       </header>
       <div class="ps">
         <h2 class="ps-h">{{ t.text }}</h2>
-        <p v-if="done" class="ps-done">✓ {{ t.closedAt ? '対応不要で終了' : t.reopenCount ? '再完了' : '済み' }} ・ {{ at(t.doneAt) }} {{ t.doneBy || '' }}</p>
+        <p v-if="done" class="ps-done"><LineIcon name="check" /> {{ t.closedAt ? '対応不要で終了' : t.reopenCount ? '再完了' : '済み' }} ・ {{ at(t.doneAt) }} {{ t.doneBy || '' }}</p>
         <!-- 済んだものを戻すのは履歴の「取り消す」だけ（理由も残せる・2つあったのを1つに・User 2026-12-07） -->
         <div v-if="!done" class="ps-seg" role="group" aria-label="状態">
           <button type="button" :class="['go', { on: t.progress === 'doing' }]" :disabled="!can" @click="setState('doing')">進行中</button>
@@ -137,16 +138,16 @@ useEscapeKey(() => emit('close'))
         <div v-if="!done || steps.length" class="ps-lab">手順（任意）</div>
         <ul class="ps-steps">
           <li v-for="s in steps" :key="s.id" :class="{ ok: s.done }">
-            <button type="button" class="ps-ck" :disabled="!can" :aria-pressed="s.done" :aria-label="`${s.text}を済み`" @click="toggleStep(s)">{{ s.done ? '✓' : '' }}</button>
+            <button type="button" class="ps-ck" :disabled="!can" :aria-pressed="s.done" :aria-label="`${s.text}を済み`" @click="toggleStep(s)"><LineIcon v-if="s.done" name="check" /></button>
             <span>{{ s.text }}</span>
-            <button v-if="can" type="button" class="ps-rm" aria-label="手順を消す" @click="removeStep(s)">✕</button>
+            <button v-if="can" type="button" class="ps-rm" aria-label="手順を消す" @click="removeStep(s)"><LineIcon name="close" /></button>
           </li>
         </ul>
         <button v-if="canKeep" type="button" class="ps-keep" @click="keepAsChecklist">この手順をチェック表に入れる</button>
         <p v-if="kept" class="ps-kept" role="status">{{ kept }}</p>
         <div v-if="can" class="ps-row">
           <input v-model="stepDraft" type="text" maxlength="100" class="ps-in" placeholder="手順を足す（例：業者に連絡）" aria-label="手順を足す" @keydown.enter.prevent="addStep" />
-          <button type="button" class="ps-mini" :disabled="!stepDraft.trim()" @click="addStep">＋</button>
+          <button type="button" class="ps-mini" aria-label="手順を足す" :disabled="!stepDraft.trim()" @click="addStep"><LineIcon name="plus" /></button>
         </div>
 
         <div class="ps-lab">経過</div>

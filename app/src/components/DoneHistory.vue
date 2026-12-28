@@ -112,7 +112,7 @@ async function undo(t: Task) {
   <Teleport to="body" :disabled="embedded">
     <div :class="['dh', { embedded, 'pt-page': !embedded }]" :role="embedded ? undefined : 'dialog'" :aria-modal="embedded ? undefined : 'true'" aria-label="済んだ業務">
       <header v-if="!embedded" class="dh-h">
-        <button type="button" class="dh-x" aria-label="閉じる" @click="emit('close')">‹</button>
+        <button type="button" class="dh-x" aria-label="閉じる" @click="emit('close')"><LineIcon name="left" /></button>
         <b>済んだ業務</b>
         <button type="button" class="dh-rt" @click="emit('routine')"><LineIcon name="repeat" /> 定期の記録</button>
       </header>
@@ -156,7 +156,7 @@ async function undo(t: Task) {
           <div class="sheet-rows">
             <div v-for="t in g.items" :key="t.id" class="dh-it" :data-id="t.id">
               <div v-if="isTeam(t)" class="dh-main">
-                <span class="dh-ck" aria-hidden="true">✓</span>
+                <span class="dh-ck" aria-hidden="true"><LineIcon name="check" /></span>
                 <span class="dh-tx"><b>{{ t.text }}</b><small>{{ sub(t) }}</small></span>
                 <span class="dh-tags"><KindTag kind="group" /><em v-if="tagOf(t)" :class="tagOf(t)?.cls">{{ tagOf(t)?.text }}</em></span>
               </div>
@@ -165,7 +165,7 @@ async function undo(t: Task) {
                   :is="kindOf(t) === 'progress' ? 'button' : 'div'" :type="kindOf(t) === 'progress' ? 'button' : undefined"
                   :class="['dh-main', { tap: kindOf(t) === 'progress' }]" @click="open(t)"
                 >
-                  <span class="dh-ck" aria-hidden="true">✓</span>
+                  <span class="dh-ck" aria-hidden="true"><LineIcon name="check" /></span>
                   <span class="dh-tx">
                     <b>{{ t.text }}</b><small v-if="t.reopenCount">再完了</small>
                     <small>{{ sub(t) }}</small>
@@ -176,7 +176,7 @@ async function undo(t: Task) {
                     <em v-if="t.category" class="c">{{ CATEGORY_LABEL[t.category] }}</em>
                     <em v-if="tagOf(t)" :class="tagOf(t)?.cls">{{ tagOf(t)?.text }}</em>
                   </span>
-                  <span v-if="kindOf(t) === 'progress'" class="dh-go" aria-hidden="true">›</span>
+                  <span v-if="kindOf(t) === 'progress'" class="dh-go" aria-hidden="true"><LineIcon name="right" /></span>
                 </component>
                 <!-- 取り消しはここだけ（進行中も同じ。取り消すと進行中に戻る・User 2026-12-07） -->
                 <TaskRework v-if="t.rework" class="dh-response" :task="t" @changed="refreshOlder" />

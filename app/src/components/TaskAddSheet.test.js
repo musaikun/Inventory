@@ -228,7 +228,7 @@ describe('別の日にコピー・お気に入りに入れる（日誌のやる�
     const d2 = new Date(); d2.setDate(d2.getDate() + 4)
     const pick = async k => {
       let b = document.body.querySelector(`.cd-d[data-day="${k}"]`)
-      if (!b) { await click(btn('›', document.body.querySelector('.cd'))); b = document.body.querySelector(`.cd-d[data-day="${k}"]`) }
+      if (!b) { await click(document.body.querySelector('.cd [aria-label="次の月"]')); b = document.body.querySelector(`.cd-d[data-day="${k}"]`) }
       await click(b)
     }
     await pick(localDateKey(d)); await pick(localDateKey(d2))

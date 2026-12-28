@@ -61,7 +61,7 @@ async function pause() {
 .one { border-radius: 12px; background: var(--surface, #fff); }
 .sheet-rows > :deep(.task-files) { padding-inline: 6px; border-radius: 0; }
 .wr-row { min-height: 56px; padding: 9px 6px; border: 0; display: flex; align-items: center; justify-content: space-between; font: inherit; font-size: 15px; font-weight: 700; text-align: left; cursor: pointer; }
-.wr-row::after { content: '›'; font-size: 18px; color: #7d949c; }
+.wr-row::after { content: ''; flex: none; width: 18px; height: 18px; background: #7d949c; -webkit-mask: var(--ic-right) center/contain no-repeat; mask: var(--ic-right) center/contain no-repeat; }
 /* 押したその場で変わるもの（画面を開かない）には › を付けない */
 .wr-row.act::after { content: none; }
 .wr-row small { display: block; margin-top: 2px; font-size: 13px; font-weight: 500; color: #526570; }

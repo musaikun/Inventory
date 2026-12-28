@@ -4,6 +4,7 @@
  * 在庫のテンキー（StockQtySheet）と同じ形。候補（使う量の3日分・1週分・1ケース）を押すと入る。
  * 「確定して次へ」で、開いている一覧の次の品目へ進み、シートは閉じない（連続入力）。「外す」で発注点を消す。
  */
+import LineIcon from './LineIcon.vue'
 import { ref, computed, watch } from 'vue'
 import NumPad from './NumPad.vue'
 import { useEscapeKey } from '../composables/useEscapeKey.js'
@@ -54,7 +55,7 @@ const fmt = (n: unknown) => (Math.round(Number(n) * 10) / 10).toLocaleString('ja
       <div class="rs-act">
         <button type="button" class="rs-btn sec" @click="emit('close')">閉じる</button>
         <button v-if="current != null" type="button" class="rs-btn sec" @click="emit('set', null, { next: false })">外す</button>
-        <button type="button" class="rs-btn pri" :disabled="value == null" @click="emit('set', value, { next: !!next })">{{ next ? '確定して次へ ›' : '確定' }}</button>
+        <button type="button" class="rs-btn pri" :disabled="value == null" @click="emit('set', value, { next: !!next })">{{ next ? '確定して次へ' : '確定' }} <LineIcon v-if="next" name="right" /></button>
       </div>
       <p v-if="next" class="rs-next">次は {{ next }}</p>
     </div>

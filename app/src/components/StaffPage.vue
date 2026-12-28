@@ -8,6 +8,7 @@
  *   スタッフの管理と全品目・アカウントの削除は管理者だけ（切り替えられない）。管理者・自分の権限は変えられない
  * - オーナーの名前（User決定 2026-10-14）: オーナーの画面で、オーナー本人だけが変えられる。変えると過去の記録もそろう
  */
+import LineIcon from './LineIcon.vue'
 import { registerRestorer } from '../composables/nav.js'
 import { useEscapeKey, useLayerWhile } from '../composables/useEscapeKey.js'
 import StaffPerson from './StaffPerson.vue'
@@ -164,7 +165,7 @@ watch(selId, id => { if (id && !rows.value.some(r => r.id === id)) selId.value =
 <template>
   <div class="sp2 pt-page">
     <header class="sp2-head">
-      <button type="button" class="sp2-back" @click="back">‹ {{ sel ? 'スタッフ' : '戻る' }}</button>
+      <button type="button" class="sp2-back" @click="back"><LineIcon name="left" /> {{ sel ? 'スタッフ' : '戻る' }}</button>
       <span class="sp2-title">{{ sel ? sel.name : 'スタッフ' }}</span>
     </header>
 
@@ -215,7 +216,7 @@ watch(selId, id => { if (id && !rows.value.some(r => r.id === id)) selId.value =
       </section>
       <template v-else>
         <p v-if="inviteNotice" class="sp2-notice" role="status">{{ inviteNotice }}</p>
-        <button type="button" class="sp2-btn pri wide" @click="inviteOpen = true; inviteNotice = ''">＋ スタッフを招待する</button>
+        <button type="button" class="sp2-btn pri wide" @click="inviteOpen = true; inviteNotice = ''"><LineIcon name="plus" /> スタッフを招待する</button>
       </template>
 
       <!-- 承認待ち（その場で） -->
@@ -235,9 +236,9 @@ watch(selId, id => { if (id && !rows.value.some(r => r.id === id)) selId.value =
             <small>{{ summary(s) }}</small>
           </span>
           <span class="sp2-rt">
-            <b v-if="s.online" class="sp2-on">● いま使用中</b><template v-else>{{ ago(s.lastSeenAt) }}</template>
+            <b v-if="s.online" class="sp2-on"><LineIcon name="dot" size="0.7em" fill="currentColor" />&nbsp;いま使用中</b><template v-else>{{ ago(s.lastSeenAt) }}</template>
           </span>
-          <span class="sp2-ar" aria-hidden="true">›</span>
+          <span class="sp2-ar" aria-hidden="true"><LineIcon name="right" /></span>
         </button>
       </div>
       <p v-if="msg" class="sp2-err">{{ msg }}</p>

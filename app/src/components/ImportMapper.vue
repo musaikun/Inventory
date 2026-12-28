@@ -86,7 +86,7 @@ function onNoneChip(): void {
           <div class="imp-sub">{{ records.length.toLocaleString() }}行</div>
         </div>
         <button v-if="pdfFile" class="imp-pdf" @click="pdfOpen = true"><LineIcon name="file" /> 元のPDF</button>
-        <button class="imp-x" aria-label="閉じる" @click="emit('close')">✕</button>
+        <button class="imp-x" aria-label="閉じる" @click="emit('close')"><LineIcon name="close" /></button>
       </div>
 
       <!-- レシピが当たったときだけ出る1行。問いを飛ばした事実を、飛ばした場所に書く -->
@@ -100,7 +100,7 @@ function onNoneChip(): void {
         この形はまだ覚えていません。読み方を決めると、取り込んだ後に保存できます。
       </div>
 
-      <div v-if="parseError" class="imp-error" role="alert">✗ {{ parseError.message }}</div>
+      <div v-if="parseError" class="imp-error" role="alert"><LineIcon name="alert" /> {{ parseError.message }}</div>
 
       <!-- ① 問い。ここでは他に何も出さない -->
       <template v-else-if="question">
@@ -215,7 +215,7 @@ function onNoneChip(): void {
                     :class="{ req: f.required, waiting: replacing === f.key }"
                     :style="{ '--fc': f.color }" @click="pickForField(f.key)">{{ f.label }}</button>
           </template>
-          <span v-else class="todo-ok">✓ {{ FIELDS.length }}項目ぜんぶ決まりました</span>
+          <span v-else class="todo-ok"><LineIcon name="check" /> {{ FIELDS.length }}項目ぜんぶ決まりました</span>
         </div>
 
         <div class="imp-foot">
@@ -231,7 +231,7 @@ function onNoneChip(): void {
       <div class="pdfview-sheet pt-sheet">
         <div class="pdfview-head">
           <span class="pdfview-t">元のPDF（{{ filename || 'PDF' }}）</span>
-          <button class="imp-x" aria-label="閉じる" @click="pdfOpen = false">✕</button>
+          <button class="imp-x" aria-label="閉じる" @click="pdfOpen = false"><LineIcon name="close" /></button>
         </div>
         <PdfPageViewer :file="pdfFile" />
       </div>

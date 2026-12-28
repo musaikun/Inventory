@@ -36,7 +36,7 @@ const emit = defineEmits<{ 'open-rest': [], 'switch-axis': [index: number], 'add
         残り{{ restCount }}品目を「{{ REST_GROUP }}」へ…
       </button>
       <button v-if="otherAxis" type="button" class="af-switch-btn" @click="emit('switch-axis', otherAxis.index)">⇄ {{ otherAxis.name }}に切り替える</button>
-      <button v-else-if="canAddAxis" type="button" class="af-switch-btn add" @click="emit('add-axis')">＋ 分け方を追加</button>
+      <button v-else-if="canAddAxis" type="button" class="af-switch-btn add" @click="emit('add-axis')"><LineIcon name="plus" /> 分け方を追加</button>
     </div>
   </div>
 </template>

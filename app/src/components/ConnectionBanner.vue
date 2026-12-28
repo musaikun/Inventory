@@ -105,7 +105,7 @@ const rejectedLabel = computed(() => {
           </span>
           <button class="cb-retry" @click="dismissRejectedSaves">閉じる</button>
         </template>
-        <button v-if="canOpen" class="cb-caret" :aria-expanded="open" aria-label="未送信の内容を見る" @click="toggle">{{ open ? '▲' : '▼' }}</button>
+        <button v-if="canOpen" class="cb-caret" :aria-expanded="open" aria-label="未送信の内容を見る" @click="toggle"><LineIcon :name="open ? 'up' : 'down'" /></button>
       </div>
     </transition>
     <div v-if="mode && open" class="cb-panel" :style="{ top: panelTop + 'px' }" role="region" aria-label="未送信の内容">

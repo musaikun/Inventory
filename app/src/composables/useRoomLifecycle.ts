@@ -113,7 +113,7 @@ function _registerSessionEnded({ showToast, practiceMode, actNoun, _buildComplet
       flags.hostCompletedLeave = true
       leaveRoom()
     } else {
-      const msg = status === 'completed' ? '棚卸セッションが完了しました ✓' : 'セッションが中断されました'
+      const msg = status === 'completed' ? '棚卸セッションが完了しました' : 'セッションが中断されました'
       showToast(msg, 4000, status === 'completed' ? 'join' : 'warning')
     }
   })
@@ -263,7 +263,7 @@ export function useRoomLifecycle(d: RoomLifecycleDeps) {
     clearAuditLog()
     showSync.value = false
     showChat.value = false
-    showToast(`${noun}が完了しました ✓`, 4000, 'join')
+    showToast(`${noun}が完了しました`, 4000, 'join')
     _goHomeMain()
     sessionMode.value = 'stock'
   }

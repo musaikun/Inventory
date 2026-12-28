@@ -45,7 +45,7 @@ describe('品目が0件', () => {
     expect(events.openMaster).toBe(1)
     await click(btn('棚卸をしながら登録する'))
     expect(events.startSession).toBe(1)
-    await click(btn('＋ 1つずつ追加'))
+    await click(btn('1つずつ追加'))
     expect(host.querySelector('[aria-label="品目を追加"][role="dialog"]')).not.toBeNull()
   })
 })
@@ -132,7 +132,7 @@ describe('品目シートから入庫・出庫', () => {
   // 品目シートの「入れる/減らす」→ テンキーで数（期限）→ この数にする
   async function adjust(dir, digits, { exp = '' } = {}) {
     await openSheet()
-    await click(btn(dir === 'in' ? '＋ 入れる' : '− 減らす'))
+    await click(btn(dir === 'in' ? '入れる' : '減らす'))
     for (const d of String(digits)) await click([...host.querySelectorAll('.sq .numpad-btn')].find(b => b.textContent === d))
     if (exp) {
       await click([...host.querySelectorAll('.sq-lot button')].find(b => b.textContent === '期限'))

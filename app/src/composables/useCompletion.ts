@@ -278,7 +278,7 @@ function _useFinishSession(d: CompletionDeps, { _buildCompletionRequest, _warnCo
     // API 成功だけで消すと、履歴 commit の前に端末が落ちたときに送った内容を復元できない。
     ackCompletionFinalized(completedId ?? '')
     clearSession()
-    showToast(`${actNoun.value}を完了しました ✓`, 3000, 'success')
+    showToast(`${actNoun.value}を完了しました`, 3000, 'success')
     _setNewSession(completedId ?? '')
     currentView.value  = 'sessions'
     if (finishedOrder) orderExport.value = finishedOrder
@@ -358,7 +358,7 @@ async function _reportGuestDone({ _ask, guestReported, continuousMode, onForceSt
   broadcastDone()
   guestReported.value = true
   if (continuousMode.value) onForceStop()
-  showToast('入力完了をまとめ役に報告しました ✓', 3000, 'success')
+  showToast('入力完了をまとめ役に報告しました', 3000, 'success')
 }
 
 export function useCompletion(d: CompletionDeps) {

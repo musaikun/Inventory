@@ -91,7 +91,7 @@ const hiddenByPlanCount = computed(() =>
 <template>
   <div :class="['hcp', { embedded }]">
     <header v-if="!embedded" class="hcp-header">
-      <button class="hcp-back" @click="emit('back')">‹ 戻る</button>
+      <button class="hcp-back" @click="emit('back')"><LineIcon name="left" /> 戻る</button>
       <span class="hcp-title"><LineIcon name="date" /> 履歴カレンダー</span>
       <span v-if="completedSessions.length > 0" class="hcp-count">{{ completedSessions.length }}回</span>
     </header>
@@ -106,7 +106,7 @@ const hiddenByPlanCount = computed(() =>
         <span class="hcp-today-l">今日</span>
         <span class="hcp-today-t">{{ todayOpen.length ? todayOpen.map(t => t.text).join(' ・ ') : (can('task.create') ? 'やることを追加する' : '今日のやることはありません') }}</span>
         <span v-if="todayOpen.length" class="hcp-today-n">{{ todayOpen.length }}件</span>
-        <span aria-hidden="true">›</span>
+        <span aria-hidden="true"><LineIcon name="right" /></span>
       </button>
 
       <LoadingSpinner v-if="loading" />

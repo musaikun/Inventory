@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // 振り分け済みの確認（中央カードの件数・分類先の管理の件数から開く）と、その中の品目の並び替え。
 // REF-001 で AxisAssignFocus から分けた。並びの処理は composables/useAxisSheetOrder.ts。
+import LineIcon from './LineIcon.vue'
 import type { useAxisSheetOrder } from '../composables/useAxisSheetOrder.js'
 
 const props = defineProps<{
@@ -23,9 +24,9 @@ const {
         <span class="af-sheet-title">{{ target }} の分けた品目 <b>{{ assignedItems.length }}</b></span>
         <template v-if="assignedItems.length > 1">
           <button v-if="sheetSorting" class="af-sheet-sort on" aria-pressed="true" @click="exitSheetSorting">並び替えを終える</button>
-          <button v-else class="af-sheet-sort" aria-pressed="false" @click="enterSheetSorting">⇅ 並び替え</button>
+          <button v-else class="af-sheet-sort" aria-pressed="false" @click="enterSheetSorting"><LineIcon name="sort" /> 並び替え</button>
         </template>
-        <button class="af-sheet-close" aria-label="閉じる" @click="emit('close')">✕</button>
+        <button class="af-sheet-close" aria-label="閉じる" @click="emit('close')"><LineIcon name="close" /></button>
       </div>
 
       <!-- 並び替えの道は2つ。1件ずつ運ぶドラッグと、上から順にタップしていくだけの簡易。
@@ -65,16 +66,16 @@ const {
             type="button" class="af-sheet-handle" draggable="false"
             :aria-label="`${item} を並べ替え。現在 ${assignedItems.indexOf(item) + 1} 番目。上下矢印キーで移動`"
             @keydown="sheetDrag.onKeydown($event, item)"
-          >⋮⋮</button>
+          ><LineIcon name="grip" /></button>
           <button
             v-if="tapOrderOn"
             class="af-sheet-item-name" @click="tapOrderPick(item)"
           >{{ item }}</button>
           <button v-else-if="sheetSorting" class="af-sheet-item-name as-text">{{ item }}</button>
-          <button v-else class="af-sheet-item-name" @click="emit('locate', item)">{{ item }}<span v-if="movedMarks[item]" :class="['af-item-moved', movedMarks[item]]">{{ movedMarks[item] === 'up' ? '↑' : '↓' }}</span></button>
+          <button v-else class="af-sheet-item-name" @click="emit('locate', item)">{{ item }}<span v-if="movedMarks[item]" :class="['af-item-moved', movedMarks[item]]"><LineIcon :name="movedMarks[item] === 'up' ? 'arrow-up' : 'arrow-down'" /></span></button>
           <template v-if="!sheetSorting">
             <button class="af-sheet-off" @click="order.unassign(item)">外す</button>
-            <button class="af-sheet-item-go" @click="emit('locate', item)">確認 ›</button>
+            <button class="af-sheet-item-go" @click="emit('locate', item)">確認 <LineIcon name="right" /></button>
           </template>
         </div>
         <div v-if="assignedItems.length === 0" class="af-empty">まだ分けた品目はありません。</div>

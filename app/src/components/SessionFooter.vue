@@ -23,14 +23,11 @@ const { isActive: syncActive, isHost: syncIsHost } = useSync()
           :class="{ reported: guestReported }"
           :disabled="completing"
           @click="guestReported ? emit('undone') : emit('complete')"
-        >{{ guestReported
-            ? (syncActive && !syncIsHost ? '↩ 入力再開' : `↩ ${actNoun}再開`)
-            : (syncActive && !syncIsHost ? '✓ 入力完了' : `✓ ${actNoun}完了`)
-          }}</button>
+        ><LineIcon :name="guestReported ? 'undo' : 'check'" /> {{ (syncActive && !syncIsHost ? '入力' : actNoun) + (guestReported ? '再開' : '完了') }}</button>
         <button v-if="!syncActive || syncIsHost" class="btn-export" @click="emit('export')"><LineIcon name="save" /> CSV</button>
       </template>
       <template v-else>
-        <button class="btn-new-session" @click="emit('start-new')">＋ 新規棚卸</button>
+        <button class="btn-new-session" @click="emit('start-new')"><LineIcon name="plus" /> 新規棚卸</button>
         <button v-if="!syncActive || syncIsHost" class="btn-export" @click="emit('export')"><LineIcon name="save" /> CSV</button>
       </template>
     </div>

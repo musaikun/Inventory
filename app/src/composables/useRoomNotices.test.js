@@ -41,7 +41,7 @@ describe('useRoomNotices: 知らせ', () => {
   it('完了の報告とチャットは知らせの帯に出す。チャットを開いていれば出さない', () => {
     m.cb.done('佐藤', false)
     m.cb.done('', true)
-    expect(d.showChatNotif.mock.calls.map(c => c[0])).toEqual(['佐藤 が棚卸完了を報告しました ✓', '棚卸が締められました。入力を終了してください。'])
+    expect(d.showChatNotif.mock.calls.map(c => c[0])).toEqual(['佐藤 が棚卸完了を報告しました', '棚卸が締められました。入力を終了してください。'])
     m.cb.message({ text: 'こんにちは', senderName: '佐藤' })
     d.showChat.value = true
     m.cb.message({ text: '見えない', senderName: '佐藤' })

@@ -315,7 +315,7 @@ describe('中断中のセッションと破棄', () => {
     await mountPage(); for (let i = 0; i < 8; i++) await nextTick()
     await click(shortcut('棚卸'))
     discardedList = []
-    await click(btn(sheet(), '↩︎')); for (let i = 0; i < 8; i++) await nextTick()
+    await click(btn(sheet(), '元に戻して')); for (let i = 0; i < 8; i++) await nextTick()
     expect(config.order).toContain('破棄テストの品目')
     restoreImpl = async () => ({ ok: false })
   })
@@ -343,7 +343,7 @@ describe('破棄したセッション（24時間は元に戻せる）', () => {
     await mountPage(); await flushAll()
     expect(host.querySelector('.strip')).toBeNull()
     await click(shortcut('棚卸'))
-    const b = btn(sheet(), '↩︎')
+    const b = btn(sheet(), '元に戻して')
     expect(b.textContent).toContain('破棄した棚卸を元に戻して始める（あと16時間）')
     expect(sheet().textContent).not.toContain('破棄した発注')
     discardedList = []

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import LineIcon from './LineIcon.vue'
 import { useEscapeKey } from '../composables/useEscapeKey.js'
 defineProps({
   reason:  { type: String,  default: '' },
@@ -22,9 +23,9 @@ useEscapeKey(() => emit('close'))
       <div v-if="reason" class="upgrade-reason">{{ reason }}</div>
 
       <ul class="upgrade-features">
-        <li><span class="uf-check">✓</span>品目登録 無制限（無料は150品目）</li>
-        <li><span class="uf-check">✓</span>全期間の棚卸履歴を閲覧（無料は直近3回）</li>
-        <li><span class="uf-check">✓</span>接続端末の上限を緩和（無料は2台）</li>
+        <li><span class="uf-check"><LineIcon name="check" /></span>品目登録 無制限（無料は150品目）</li>
+        <li><span class="uf-check"><LineIcon name="check" /></span>全期間の棚卸履歴を閲覧（無料は直近3回）</li>
+        <li><span class="uf-check"><LineIcon name="check" /></span>接続端末の上限を緩和（無料は2台）</li>
       </ul>
 
       <div class="upgrade-twa-note">

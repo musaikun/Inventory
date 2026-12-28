@@ -183,7 +183,7 @@ useLayerWhile(() => bulkOpen.value, () => { bulkOpen.value = false })
 <template>
   <div :class="['sp', `m-${mode}`, { embedded }]">
     <header v-if="!embedded" class="sp-header">
-      <button class="sp-back" @click="emit('back')">‹ 戻る</button>
+      <button class="sp-back" @click="emit('back')"><LineIcon name="left" /> 戻る</button>
       <span class="sp-title"><LineIcon name="box" /> 品目・在庫</span>
     </header>
 
@@ -198,7 +198,7 @@ useLayerWhile(() => bulkOpen.value, () => { bulkOpen.value = false })
       <div class="sp-empty-ico"><LineIcon name="box" /></div>
       <div class="sp-empty-title">最初の品目を追加</div>
       <p class="sp-empty-sub">在庫を数える品目を登録します</p>
-      <button class="sp-btn pri" type="button" @click="openAdd">＋ 1つずつ追加</button>
+      <button class="sp-btn pri" type="button" @click="openAdd"><LineIcon name="plus" /> 1つずつ追加</button>
       <!-- ファイルは押したその場でファイル選択を開く（管理へ移さない）。棚卸しながら登録も同じ大きさのカードに（2026-10-14） -->
       <button v-if="can('item.admin')" class="sp-btn sec" type="button" @click="emit('openMaster')"><LineIcon name="file" /> ファイルからまとめて取込</button>
       <button v-if="can('stock.start')" class="sp-btn sec" type="button" @click="emit('startSession')"><LineIcon name="users" /> 棚卸をしながら登録する</button>
@@ -231,7 +231,7 @@ useLayerWhile(() => bulkOpen.value, () => { bulkOpen.value = false })
 
       <!-- 発注から入庫（まだ入庫していない発注・D-050） -->
       <button v-if="pendingOrder" type="button" class="sp-ord" @click="importOrder(pendingOrder)">
-        <span>{{ _mdOf(pendingOrder.date) }} の発注{{ pendingOrder.supplier ? `（${pendingOrder.supplier}）` : '' }}を入庫にする</span><b>入れる ›</b>
+        <span>{{ _mdOf(pendingOrder.date) }} の発注{{ pendingOrder.supplier ? `（${pendingOrder.supplier}）` : '' }}を入庫にする</span><b>入れる <LineIcon name="right" /></b>
       </button>
       <p v-if="draftOrder && hasDraft" class="sp-ordon">{{ draftOrder.label }} の発注から入れています（記録すると入庫済みになります）</p>
 
@@ -269,7 +269,7 @@ useLayerWhile(() => bulkOpen.value, () => { bulkOpen.value = false })
           </template>
           <template v-else>
             <span v-if="!canAdjust" class="sp-pm ph" aria-hidden="true"></span>
-            <button v-if="canAdjust" type="button" :class="['sp-pm', 'm', { case: stepOfItem(row.item) > 1 }]" :aria-label="`${row.item}を${stepOfItem(row.item)}減らす`" @click.stop="onStep(row.item, -1)">−</button>
+            <button v-if="canAdjust" type="button" :class="['sp-pm', 'm', { case: stepOfItem(row.item) > 1 }]" :aria-label="`${row.item}を${stepOfItem(row.item)}減らす`" @click.stop="onStep(row.item, -1)"><LineIcon name="minus" /></button>
             <component
               :is="canAdjust ? 'button' : 'div'" :type="canAdjust ? 'button' : undefined"
               :aria-label="canAdjust ? `${row.item}の数を入れる` : undefined"
@@ -286,7 +286,7 @@ useLayerWhile(() => bulkOpen.value, () => { bulkOpen.value = false })
                 <template v-else>—</template>
               </span>
             </component>
-            <button v-if="canAdjust" type="button" :class="['sp-pm', 'p', { case: stepOfItem(row.item) > 1 }]" :aria-label="`${row.item}を${stepOfItem(row.item)}入れる`" @click.stop="onStep(row.item, 1)">＋</button>
+            <button v-if="canAdjust" type="button" :class="['sp-pm', 'p', { case: stepOfItem(row.item) > 1 }]" :aria-label="`${row.item}を${stepOfItem(row.item)}入れる`" @click.stop="onStep(row.item, 1)"><LineIcon name="plus" /></button>
             <span v-else class="sp-pm ph" aria-hidden="true"></span>
           </template>
           </div>

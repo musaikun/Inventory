@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import LineIcon from './LineIcon.vue'
 import {computed,ref,watch} from 'vue'
 import {staffNames} from '../composables/useAuth.js'
 import {isMeId} from '../composables/useDeviceId.js'
@@ -164,16 +165,16 @@ defineExpose({submit,sending,target,made,dirty:computed(()=>mode.value!==initial
     <slot name="checklist" />
     <small v-if="conflict" role="alert">この組み合わせでは保存できない設定があります。下の「×」で外してください。</small>
     <button v-if="canRepeat" class="more" type="button" :aria-expanded="expanded" @click="expanded=!expanded">
-      <b>{{ expanded?'−':'＋' }} 詳細設定</b><small>{{ chips.length?chips.length+'件設定中':target?'繰り返し':'時刻・繰り返し・メモなど' }}</small>
+      <b><LineIcon :name="expanded ? 'minus' : 'plus'" /> 詳細設定</b><small>{{ chips.length?chips.length+'件設定中':target?'繰り返し':'時刻・繰り返し・メモなど' }}</small>
     </button>
     <div v-if="chips.length" class="chips">
-      <button v-for="c in chips" :key="c.id" type="button" :aria-label="c.text+'を外す'" @click="emit('clear',c.id)">{{ c.text }}&#x3000;×</button>
+      <button v-for="c in chips" :key="c.id" type="button" :aria-label="c.text+'を外す'" @click="emit('clear',c.id)">{{ c.text }} <LineIcon name="close" /></button>
     </div>
     <div v-if="expanded && canRepeat" class="settings">
       <template v-for="r in details" :key="r.id">
         <QuickTime v-if="r.id==='time'" :form="form" :meaning="single && taskOptions" />
         <button v-else type="button" class="ta-row" :data-row="r.id" @click="emit('open',r.id)">
-          {{ r.id==='repeat'?'繰り返し':r.label }}<span class="ta-v">{{ r.value }} ›</span>
+          {{ r.id==='repeat'?'繰り返し':r.label }}<span class="ta-v">{{ r.value }} <LineIcon name="right" /></span>
         </button>
       </template>
       <label v-if="!target && showNote">メモ<textarea v-model="note" class="ta-memo" rows="3" :maxlength="TASK_NOTE_MAX"></textarea></label>
@@ -205,7 +206,7 @@ input.ta-name{height:51px}
 .dates{margin-top:6px;display:grid;grid-template-columns:1fr 1fr 1.3fr;gap:6px}
 .dates button{padding:4px}
 button[aria-pressed=true]{border-color:#393a39;background:#f2f3f2;color:#313231}
-button[aria-pressed=true]::before{content:'✓ '}
+button[aria-pressed=true]::before{content:'';display:inline-block;width:1em;height:1em;margin-right:4px;vertical-align:-.15em;background:currentColor;-webkit-mask: var(--ic-check) center/contain no-repeat; mask: var(--ic-check) center/contain no-repeat}
 .more,header button{border:0;color:#333433;padding:0;min-height:44px}
 header button{font-size:14px}
 small,.ta-v{color:#526d7e;font-size:13px;font-weight:500}

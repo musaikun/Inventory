@@ -3,6 +3,7 @@
  * 定期1つの日ごとの記録（業務管理 → 定期 →「日ごとの記録」。一覧は業務管理へ移した・2026-12-24）。
  * 日ごとに1行。未完了・手つかずは赤で残す。「今日はなし」は理由つき。押すとその日の回を開く
  */
+import LineIcon from './LineIcon.vue'
 import { isRecord } from '../composables/configShape.js'
 import { useEscapeKey } from '../composables/useEscapeKey.js'
 import { computed } from 'vue'
@@ -41,7 +42,7 @@ const title = computed(() => `${props.historyOf.name ?? ''}の記録`)
   <Teleport to="body">
     <div class="cp pt-page" role="dialog" :aria-label="title">
       <div class="cp-top">
-        <button type="button" class="cp-back" @click="emit('close')">‹ 戻る</button>
+        <button type="button" class="cp-back" @click="emit('close')"><LineIcon name="left" /> 戻る</button>
         <b>{{ title }}</b>
         <span class="cp-sp"></span>
       </div>
@@ -49,7 +50,7 @@ const title = computed(() => `${props.historyOf.name ?? ''}の記録`)
       <div class="cp-body">
         <div v-for="h in history" :key="h.date" class="cp-rec" role="button" tabindex="0" @click="openRun(h)" @keydown.enter.prevent="openRun(h)">
           <div class="cp-rec-h">{{ md(h.date) }}<em :class="h.status">{{ badge(h) }}</em></div>
-          <div v-if="h.totalSlots > 1" class="cp-rec-slots"><span v-for="s in h.slots" :key="s.slot" :class="{ ok: s.complete }">{{ s.slot }} {{ s.complete ? '✓' : s.started ? '途中' : '－' }}</span></div>
+          <div v-if="h.totalSlots > 1" class="cp-rec-slots"><span v-for="s in h.slots" :key="s.slot" :class="{ ok: s.complete }">{{ s.slot }} <LineIcon v-if="s.complete" name="check" /><template v-else>{{ s.started ? '途中' : '－' }}</template></span></div>
           <div class="cp-rec-s">
             <template v-if="h.names.length">{{ h.names.join('・') }} {{ hm(h.from) }}〜{{ h.to !== h.from ? hm(h.to) : '' }}</template>
             <template v-if="skips(h).length"> ・ 今日はなし：{{ skips(h).join('、') }}</template>

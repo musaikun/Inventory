@@ -73,7 +73,7 @@ onUnmounted(stop)
     <div class="barcode-sheet">
       <div class="barcode-header">
         <span class="barcode-title">バーコードをスキャン</span>
-        <button class="barcode-close" @click="$emit('close')">✕</button>
+        <button class="barcode-close" aria-label="閉じる" @click="$emit('close')"><LineIcon name="close" /></button>
       </div>
 
       <!-- カメラビューファインダー -->

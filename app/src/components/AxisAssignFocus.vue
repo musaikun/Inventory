@@ -252,7 +252,7 @@ onUnmounted(() => {
         「保管場所」「仕入先」のように、<b>品目を何でまとめるか</b>の名前です。
         決めたら、その中に分類先（冷蔵庫・常温棚…）を作って品目を入れていきます。
       </p>
-      <button class="af-empty-go" @click="openAxisPanel(-1)">＋ グループを作る</button>
+      <button class="af-empty-go" @click="openAxisPanel(-1)"><LineIcon name="plus" /> グループを作る</button>
       <p v-if="genreCount" class="af-empty-g">
         取込元データ由来の「分類別」（{{ genreCount }}種）は、作らなくてもそのまま並び順に使えます。
       </p>

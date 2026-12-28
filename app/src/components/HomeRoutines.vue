@@ -4,6 +4,7 @@
  * 行を押すとその場で開いて項目に✓を付けられる。項目の無いものは○でそのまま済み。済んだものは下の「完了済み」へ畳む（User 2026-12-28）。
  * 前の回までの実施の表は、メニューの「業務管理 → 履歴」へ移した（HOME-003・User 2026-12-24）
  */
+import LineIcon from './LineIcon.vue'
 import { computed, onUnmounted, reactive, ref } from 'vue'
 import { markChecklistItem, canMarkChecklist, canUnmark } from '../composables/useChecklists.js'
 import type { ChecklistItem, SlotRun } from '../services/checklistSchedule.js'
@@ -70,7 +71,7 @@ const detail = (s: SlotRun) => emit('open', { type: 'list', clId: s.cl.id, slot:
           <template v-else>
             <button type="button" class="ht-card fold flat" :aria-expanded="opened.has(r.key)" @click="toggle(r.key)">
               <span class="ht-nm"><span class="ht-t1"><b>{{ r.name }}</b></span><HomeRowSub v-bind="timeOf(r)" /></span>
-              <span class="n">{{ r.s.skipped ? 'スキップ' : `${r.s.filled} / ${r.s.total}` }}</span><span class="ht-go" aria-hidden="true">{{ opened.has(r.key) ? '⌃' : '⌄' }}</span>
+              <span class="n">{{ r.s.skipped ? 'スキップ' : `${r.s.filled} / ${r.s.total}` }}</span><span class="ht-go" aria-hidden="true"><LineIcon :name="opened.has(r.key) ? 'up' : 'down'" /></span>
             </button>
             <Transition :css="false" @enter="foldIn" @leave="foldOut">
             <div v-if="opened.has(r.key)" class="in">
@@ -78,7 +79,7 @@ const detail = (s: SlotRun) => emit('open', { type: 'list', clId: s.cl.id, slot:
                 <span :class="['ht-ck', { yes: mark(r.s, it.id) }]" aria-hidden="true"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-10" /></svg></span>
                 <span class="tx">{{ it.text }}<small>{{ said(r.s, it.id) }}</small></span>
               </button>
-              <button type="button" class="more" @click="detail(r.s)">詳細・実施記録 ›</button>
+              <button type="button" class="more" @click="detail(r.s)">詳細・実施記録 <LineIcon name="right" /></button>
             </div>
             </Transition>
           </template>

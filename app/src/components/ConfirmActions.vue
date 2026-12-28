@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import LineIcon from './LineIcon.vue'
 // 数量シートの下のボタン（編集: キャンセル・保存 ／ 数量: キャンセル・後で・確定、
 // 入力済みで数を打ったら上書き・足すの結果を並べる ／ 未入力に戻す）
 defineProps<{
@@ -66,7 +67,7 @@ const emit = defineEmits<{
     class="btn-undo-entry"
     type="button"
     @click="emit('revert')"
-  >{{ undoLabel }}</button>
+  ><LineIcon v-if="undoLabel" name="undo" /> {{ undoLabel }}</button>
 </template>
 
 <style scoped>

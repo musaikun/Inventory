@@ -6,6 +6,7 @@
  * 上のタブか横に払って切り替える（D-066）。隠す・戻すは item.edit の人だけ（候補を外すのも同じ）。
  * 在庫が残っている品目を隠すときは一言確かめる（隠すと在庫の一覧・合計から外れる）。
  */
+import LineIcon from './LineIcon.vue'
 import { ref, reactive, computed, watch, nextTick, onUnmounted } from 'vue'
 import { edgeTouchStart, edgeTouchEnd } from '../utils/edgeSwipe.js'
 import { useEscapeKey } from '../composables/useEscapeKey.js'
@@ -129,7 +130,7 @@ onUnmounted(() => { clearTimeout(_settleT); clearTimeout(_okT) })
 <template>
   <div class="hm pt-page" role="dialog" aria-label="非表示">
     <header class="hm-h">
-      <button type="button" class="hm-back" @click="emit('close')">‹ 戻る</button>
+      <button type="button" class="hm-back" @click="emit('close')"><LineIcon name="left" /> 戻る</button>
       <b>非表示</b>
       <span class="hm-sp" aria-hidden="true"></span>
     </header>

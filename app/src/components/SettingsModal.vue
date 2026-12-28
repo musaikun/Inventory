@@ -159,7 +159,7 @@ function onRecipeDrop(e: DragEvent)    { recipeDragging.value = false; handleFil
           </div>
         </div>
         <div v-if="savedRecipe" class="msg success">
-          ✓ レシピ「{{ savedRecipe }}」として保存しました
+          <LineIcon name="check" /> レシピ「{{ savedRecipe }}」として保存しました
         </div>
       </template>
 

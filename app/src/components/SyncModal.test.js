@@ -1,11 +1,12 @@
 // 招待（SyncModal）: 最初の画面・端末名の入力・招待を始める（再接続／続き／新しい棚卸）・受付を止める・共有・QR・参加者・退出。
 import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest'
 import { createApp, h, nextTick } from 'vue'
+import { seen } from '../test-stubs/seen.js'
 
 const H = vi.hoisted(() => ({ calls: [], confirmAnswer: true, asked: [], createFails: false, roomFails: false }))
 vi.mock('./LineIcon.vue', async () => {
   const { h: hh } = await import('vue')
-  return { default: { props: ['name'], setup: p => () => hh('i', { 'data-icon': p.name }) } }
+  return { default: { props: ['name'], setup: p => () => hh('i', { 'data-icon': p.name, 'data-ic': p.name }) } }
 })
 vi.mock('qrcode', () => ({ default: { toDataURL: async url => { H.calls.push(['qr', url]); return 'data:image/png;base64,QR' } } }))
 vi.mock('../composables/askConfirm.js', () => ({ askConfirm: async o => { H.asked.push(o); return H.confirmAnswer } }))
@@ -85,7 +86,7 @@ async function mount(props = {}) {
 async function flush() { for (let i = 0; i < 6; i++) { await nextTick(); await Promise.resolve() } }
 const $ = s => host.querySelector(s)
 const $$ = s => [...host.querySelectorAll(s)]
-const text = s => $(s)?.textContent.replace(/\s+/g, ' ').trim()
+const text = s => seen($(s))
 async function click(el) { el.dispatchEvent(new MouseEvent('click', { bubbles: true })); await flush() }
 const btn = label => $$('button').find(b => b.textContent.includes(label))
 const calls = name => H.calls.filter(c => c[0] === name)
@@ -114,7 +115,7 @@ describe('最初の画面', () => {
   it('棚卸と発注で言葉を変える。端末名が無ければ知らせる', async () => {
     await mount()
     expect(text('.sheet-title')).toBe('複数デバイスで棚卸')
-    expect(text('.sync-main-btn')).toBe('棚卸に招待する')
+    expect(text('.sync-main-btn')).toBe('[link] 棚卸に招待する')
     expect($('.sync-warn')).toBeNull()
     app.unmount(); host.remove()
     G().__devName.value = ''
@@ -270,11 +271,11 @@ describe('招待を始める', () => {
     H.roomFails = true
     await mount()
     await click($('.sync-main-btn'))
-    expect(text('.msg.error')).toBe('✗ 招待を始められませんでした')
+    expect(text('.msg.error')).toBe('[alert] 招待を始められませんでした')
     H.calls = []
     G().__syncM.state.error = 'つながりません'
     await click($('.sync-main-btn'))
-    expect(text('.msg.error')).toBe('✗ つながりません')
+    expect(text('.msg.error')).toBe('[alert] つながりません')
     expect(ev).toEqual([])
     expect(text('.sheet-title')).toBe('複数デバイスで棚卸')
   })
@@ -368,10 +369,10 @@ describe('招待する画面', () => {
   it('QR は閉じたり開いたりできる', async () => {
     await openHost()
     expect($('.qr-wrap')).not.toBeNull()
-    expect(text('.qr-toggle-btn')).toBe('QRコードを閉じる')
+    expect(text('.qr-toggle-btn')).toBe('[up] QRコードを閉じる')
     await click($('.qr-toggle-btn'))
     expect($('.qr-wrap')).toBeNull()
-    expect(text('.qr-toggle-btn')).toBe('QRコードを表示')
+    expect(text('.qr-toggle-btn')).toBe('[qr] QRコードを表示')
     await click($('.qr-toggle-btn'))
     expect($('.qr-wrap')).not.toBeNull()
     expect(calls('qr').length).toBe(1)
@@ -384,7 +385,7 @@ describe('招待する画面', () => {
     ])
     expect(text('.participants-title')).toBe('参加者（2名）')
     const items = $$('.participant-item')
-    expect(items.map(i => i.textContent.replace(/\s+/g, ' ').trim())).toEqual(['店長あなた作業中›', 'A✓ 完了›'])
+    expect(items.map(i => seen(i))).toEqual(['店長あなた作業中[right]', 'A[check] 完了[right]'])
     expect(items[0].querySelector('.participant-dot').classList.contains('me')).toBe(true)
     expect(items[1].querySelector('.participant-dot').classList.contains('done')).toBe(true)
     await click(items[1])

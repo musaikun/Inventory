@@ -106,7 +106,7 @@ useLayerWhile(() => !!edit.value, () => closeEdit())
   <Teleport to="body">
     <div class="ct pt-page" role="dialog" aria-label="チェック表">
       <header class="ct-h">
-        <button type="button" class="ct-back" aria-label="もどる" @click="emit('close')">‹</button>
+        <button type="button" class="ct-back" aria-label="もどる" @click="emit('close')"><LineIcon name="left" /></button>
         <h2>チェック表</h2>
       </header>
       <div class="ct-list">
@@ -130,7 +130,7 @@ useLayerWhile(() => !!edit.value, () => closeEdit())
       <form class="ct-sh pt-sheet" aria-label="チェック表を直す" @submit.prevent="addItem">
         <div class="ct-sh-h">
           <b>{{ edit.id ? 'チェック表を直す' : 'チェック表を作る' }}</b>
-          <button type="button" aria-label="閉じる" @click="closeEdit">✕</button>
+          <button type="button" aria-label="閉じる" @click="closeEdit"><LineIcon name="close" /></button>
         </div>
         <!-- 名前は入力欄と分かる形に（見出しのような枠なしだと一瞬わからない・User 2026-11-07） -->
         <label class="ct-nm"><span>チェック表の名前</span>
@@ -140,12 +140,12 @@ useLayerWhile(() => !!edit.value, () => closeEdit())
           @pointerdown="onItemDown" @pointermove="itemDrag.onMove" @pointerup="itemDrag.onUp"
           @pointercancel="itemDrag.onUp" @lostpointercapture="itemDrag.onUp" @touchmove="itemDrag.onTouchMove">
           <li v-for="(it, i) in edit.items" :key="it.id" :data-id="it.id" class="ct-row">
-            <button v-if="editable && edit.items.length > 1" type="button" class="ct-handle" :aria-label="`${it.text} を運ぶ。現在 ${i + 1} 番目。上下矢印キーで移動`" @keydown="itemDrag.onKeydown($event, it.id)">⋮⋮</button>
+            <button v-if="editable && edit.items.length > 1" type="button" class="ct-handle" :aria-label="`${it.text} を運ぶ。現在 ${i + 1} 番目。上下矢印キーで移動`" @keydown="itemDrag.onKeydown($event, it.id)"><LineIcon name="grip" /></button>
             <!-- 押して書き直せる（空にすると消える） -->
             <input v-if="editable" v-model="it.text" type="text" maxlength="100" class="ct-it" :aria-label="`項目${i + 1}`" @blur="fixItem(i)" @keydown.enter.prevent="blurTarget" />
             <span v-else>{{ it.text }}</span>
             <template v-if="editable">
-              <button type="button" :aria-label="`${it.text}を消す`" @click="edit.items.splice(i, 1)">✕</button>
+              <button type="button" :aria-label="`${it.text}を消す`" @click="edit.items.splice(i, 1)"><LineIcon name="close" /></button>
             </template>
           </li>
         </ol>

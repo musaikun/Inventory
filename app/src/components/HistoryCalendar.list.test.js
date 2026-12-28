@@ -3,6 +3,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { createApp, nextTick } from 'vue'
 import { STORAGE_KEYS } from '../utils/storageKeys.js'
+import { seen } from '../test-stubs/seen.js'
 
 vi.mock('../utils/api.js', () => ({
   HTTP_BASE: 'https://worker.test',
@@ -31,7 +32,7 @@ async function mountCal(props = {}) {
 }
 async function click(el) { el.dispatchEvent(new MouseEvent('click', { bubbles: true })); await nextTick(); await nextTick() }
 const btn = label => [...host.querySelectorAll('button')].find(b => b.textContent.trim().startsWith(label))
-const rows = () => [...host.querySelectorAll('.hc-list > *')].map(r => r.className + '|' + (r.children.length ? [...r.children].map(c => c.textContent.trim()).join(' ') : r.textContent))
+const rows = () => [...host.querySelectorAll('.hc-list > *')].map(r => r.className + '|' + (r.children.length ? [...r.children].map(c => seen(c)).join(' ') : r.textContent))
 const kind = label => [...host.querySelectorAll('.hc-kind')].find(b => b.textContent.includes(label))
 
 function seed() {
@@ -78,16 +79,16 @@ describe('一覧の行', () => {
     expect(root.querySelector('.hc-mode-btn.on').textContent).toBe('一覧')
     expect(rows()).toEqual([
       'hc-list-month|2026年9月',
-      'hc-list-row|9/10（木） 棚卸 2品目 ¥1,500 ›',
-      'hc-list-row|9/10（木） 発注 肉屋・3品目 ¥1,367 ›',
-      'hc-list-row|9/10（木） 入庫 1品目・返品 ¥500 ›',
-      'hc-list-row|9/10（木） 出庫 2品目 ¥500 ›',
-      'hc-list-row|9/10（木） メモ 貸切 ›',
-      'hc-list-row|9/3（木） 棚卸 1品目・9/19に取込 ¥800 ›',
+      'hc-list-row|9/10（木） 棚卸 2品目 ¥1,500 [right]',
+      'hc-list-row|9/10（木） 発注 肉屋・3品目 ¥1,367 [right]',
+      'hc-list-row|9/10（木） 入庫 1品目・返品 ¥500 [right]',
+      'hc-list-row|9/10（木） 出庫 2品目 ¥500 [right]',
+      'hc-list-row|9/10（木） [note] メモ 貸切 [right]',
+      'hc-list-row|9/3（木） 棚卸 1品目・9/19に取込 ¥800 [right]',
       'hc-list-month|2026年8月',
-      'hc-list-row|8/30（日） 発注 1品目 ›',
-      'hc-list-row|8/20（木） 棚卸 7品目 ›',
-      'hc-list-row|8/1（土） メモ メモ ›',
+      'hc-list-row|8/30（日） 発注 1品目 [right]',
+      'hc-list-row|8/20（木） 棚卸 7品目 [right]',
+      'hc-list-row|8/1（土） [note] メモ メモ [right]',
     ])
   })
 
@@ -100,7 +101,7 @@ describe('一覧の行', () => {
     await click(kind('発注'))
     expect(rows().filter(r => r.startsWith('hc-list-row')).length).toBe(2)
     await click(kind('入庫'))
-    expect(rows()).toEqual(['hc-list-month|2026年9月', 'hc-list-row|9/10（木） 入庫 1品目・返品 ¥500 ›'])
+    expect(rows()).toEqual(['hc-list-month|2026年9月', 'hc-list-row|9/10（木） 入庫 1品目・返品 ¥500 [right]'])
     await click(kind('すべて'))
     expect(rows().length).toBe(11)
   })

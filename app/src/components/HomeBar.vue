@@ -4,6 +4,7 @@
  * 期限超過は押さなくても見えるよう、欄にした（HomeTop・User 2026-12-28）。
  * 中身のあるものだけ横に並べ、押すとすぐ下に1つだけ開く。お知らせは開いたら読んだことにする（数は読んでいないもの）
  */
+import LineIcon from './LineIcon.vue'
 import { computed, nextTick, ref } from 'vue'
 import { useNotices } from '../composables/useNotices.js'
 import { foldIn, foldOut } from '../utils/fold'
@@ -42,7 +43,7 @@ defineExpose({ ready, save, showAlerts })
   <section v-if="bars.length" class="hb" aria-label="お知らせと確認">
     <div class="hb-row">
       <button v-for="b in bars" :key="b.k" type="button" :class="b.k" :aria-expanded="open === b.k" @click="toggle(b.k)">
-        {{ b.label }}<i v-if="b.n">{{ b.n }}</i><span aria-hidden="true">{{ open === b.k ? '⌃' : '⌄' }}</span>
+        {{ b.label }}<i v-if="b.n">{{ b.n }}</i><span aria-hidden="true"><LineIcon :name="open === b.k ? 'up' : 'down'" /></span>
       </button>
     </div>
     <Transition :css="false" @enter="enter" @leave="leave">
@@ -57,7 +58,7 @@ defineExpose({ ready, save, showAlerts })
 </template>
 
 <style scoped>
-.hb { order: -5; min-width: 0; border-bottom: 1px solid #cddade; }
+.hb { order: -5; min-width: 0; padding: 0 14px; border-radius: 18px; background: var(--surface); box-shadow: 0 1px 4px rgba(0,0,0,.05); }
 .hb-row { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; }
 .hb-row button { display: flex; align-items: center; justify-content: center; gap: 4px; min-width: 0; min-height: 48px; padding: 0 4px; border: 0;
   background: none; color: #24424c; font: inherit; font-size: 13px; font-weight: 700; white-space: nowrap; cursor: pointer; }

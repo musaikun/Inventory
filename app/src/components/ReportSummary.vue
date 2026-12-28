@@ -41,7 +41,7 @@ const emit = defineEmits<{ 'fix-prices': []; open: [] }>()
       <div class="dash-total dash-total-muted">金額データなし</div>
       <div class="dash-total-label">単価が未設定です</div>
       <!-- 何をすれば数字が出るのかを、その場で（User 2026-11-13） -->
-      <button type="button" class="dash-fix" @click="emit('fix-prices')">単価を入れる ›</button>
+      <button type="button" class="dash-fix" @click="emit('fix-prices')">単価を入れる <LineIcon name="right" /></button>
     </template>
     <div class="dash-meta">
       <div v-if="summary.duration" class="dash-meta-item">
@@ -55,7 +55,7 @@ const emit = defineEmits<{ 'fix-prices': []; open: [] }>()
       </div>
     </div>
     <!-- この棚卸の詳細（品目一覧・参加者・変更履歴・レポート）へ -->
-    <button v-if="canOpen" type="button" class="dash-open" @click="emit('open')">この棚卸の詳細を見る ›</button>
+    <button v-if="canOpen" type="button" class="dash-open" @click="emit('open')">この棚卸の詳細を見る <LineIcon name="right" /></button>
   </div>
 </template>
 

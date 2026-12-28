@@ -2,6 +2,7 @@
 // 振り分け画面の品目プール: 検索・絞り込み・一覧（ジャンルの見出しと品目の行）。
 // 行はタップで入れる・外す、左スワイプで非表示、長押しで分類先を選ぶ。REF-001 で AxisAssignFocus から分けた。
 // 絞り込みは composables/useAxisPoolFilter.ts、行の操作は useAxisRowActions.ts。
+import LineIcon from './LineIcon.vue'
 import { ref } from 'vue'
 import { REVEAL_AT } from '../composables/useRowHideSwipe.js'
 import type { useAxisPoolFilter } from '../composables/useAxisPoolFilter.js'
@@ -52,7 +53,7 @@ defineExpose({ scrollToItem })
 <div class="af-tools">
   <div class="af-search-wrap">
     <input ref="searchEl" v-model="search" class="af-search" type="text" placeholder="品目を検索" />
-    <button v-if="search" class="af-search-x" aria-label="検索文字を消す" @click="clearSearch">✕</button>
+    <button v-if="search" class="af-search-x" aria-label="検索文字を消す" @click="clearSearch"><LineIcon name="close" /></button>
   </div>
   <button :class="['af-chip-btn', { on: unassignedOnly }]" @click="unassignedOnly = !unassignedOnly">まだ分けていない品目だけ</button>
 </div>
@@ -79,7 +80,7 @@ defineExpose({ scrollToItem })
   <!-- ジャンルがあればアコーディオン（見出しと開いたジャンルの行を1列に）、無ければフラット -->
   <template v-for="{ head, count, item } in listRows" :key="head !== undefined ? `h:${head}` : `i:${item}`">
     <button v-if="head !== undefined" class="af-cat-head" @click="toggleCat(head)">
-      <span class="af-cat-arrow">{{ openCat[head] ? '▼' : '▶' }}</span>
+      <span class="af-cat-arrow"><LineIcon :name="openCat[head] ? 'down' : 'right'" /></span>
       <span class="af-cat-name">{{ head }}</span>
       <span class="af-cat-count">{{ count }}</span>
     </button>
@@ -95,9 +96,9 @@ defineExpose({ scrollToItem })
       @touchend="onRowUp($event)"
       @touchcancel="onRowCancel()"
     >
-      <span :class="['af-check', { no: isRoute && itemGroups(item).includes(target) }]">{{ itemGroups(item).includes(target) ? (isRoute ? placeNo.get(item) : '✓') : '＋' }}</span>
+      <span :class="['af-check', { no: isRoute && itemGroups(item).includes(target) }]"><template v-if="isRoute && itemGroups(item).includes(target)">{{ placeNo.get(item) }}</template><LineIcon v-else :name="itemGroups(item).includes(target) ? 'check' : 'plus'" /></span>
       <span class="af-item-name">{{ item }}</span>
-      <span v-if="movedMarks[item]" :class="['af-item-moved', movedMarks[item]]">{{ movedMarks[item] === 'up' ? '↑ 前へ' : '↓ 後へ' }}</span>
+      <span v-if="movedMarks[item]" :class="['af-item-moved', movedMarks[item]]"><LineIcon :name="movedMarks[item] === 'up' ? 'arrow-up' : 'arrow-down'" /> {{ movedMarks[item] === 'up' ? '前へ' : '後へ' }}</span>
       <span v-if="isNew(item)" class="af-item-new">新規</span>
       <span v-else-if="isUnmeasured(item)" class="af-item-unused"><i>直近3回</i>未計測</span>
       <span v-if="itemGroups(item).length" class="af-item-tags">
@@ -107,7 +108,7 @@ defineExpose({ scrollToItem })
         v-if="isRoute && itemGroups(item).length" type="button" :class="['af-more-pill', { more: isMore(item) }]"
         :aria-pressed="isMore(item)" :aria-label="isMore(item) ? `${item}：まだ他の場所にもある。押すと済み` : `${item}：済み。押すと、まだ他の場所にもある`"
         @click.stop="emit('toggle-more', item)" @pointerdown.stop @touchstart.stop
-      >{{ isMore(item) ? 'まだ' : '✓ 済み' }}</button>
+      ><LineIcon v-if="!isMore(item)" name="check" /> {{ isMore(item) ? 'まだ' : '済み' }}</button>
       <button
         v-if="swipeItem === item && -swipeDx >= REVEAL_AT"
         :class="['af-row-action', { full: swipeFull }]"

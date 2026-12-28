@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import LineIcon from './LineIcon.vue'
 import { computed, onMounted, onUnmounted } from 'vue'
 import { useConfig } from '../composables/useConfig.js'
 
@@ -69,7 +70,7 @@ const noMatchNotice = computed(() => props.searchTerm && !hasMatch.value)
         :class="{ primary: !hasMatch }"
         @click="$emit('create')"
       >
-        ＋「{{ searchTerm }}」を新しく登録
+        <LineIcon name="plus" />「{{ searchTerm }}」を新しく登録
         <span v-if="hasQty" class="create-qty">{{ qtyLabel }}</span>
       </button>
 

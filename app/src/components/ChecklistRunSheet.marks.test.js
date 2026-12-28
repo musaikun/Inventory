@@ -1,6 +1,7 @@
 // 定期の1回分: 印（済み・今日はなし）を項目ごとに出し、押すと付ける・外す（外せないときは理由を出す）
 import { describe, it, expect, afterEach, vi } from 'vitest'
 import { createApp, h, nextTick } from 'vue'
+import { seen } from '../test-stubs/seen.js'
 
 const H = vi.hoisted(() => ({ run: null, calls: [], unmark: true, fail: null }))
 vi.mock('../composables/useChecklists.js', () => ({
@@ -35,9 +36,9 @@ describe('印', () => {
     const li = document.querySelectorAll('.cr-li')
     expect(li).toHaveLength(3)
     expect(li[0].className).toContain('done')
-    expect(li[0].querySelector('.cr-ck').textContent).toBe('✓')
+    expect(seen(li[0].querySelector('.cr-ck'))).toBe('[check]')
     expect(li[0].querySelector('.cr-who').textContent).toContain('田中 8:04')
-    expect(li[1].querySelector('.cr-ck').textContent).toBe('－')
+    expect(seen(li[1].querySelector('.cr-ck'))).toBe('[minus]')
     expect(li[1].querySelector('.cr-who').textContent).toContain('今日はなし（雨）')
     expect(li[2].className).toContain('next')
     expect(li[2].querySelector('.cr-who')).toBeNull()

@@ -145,8 +145,8 @@ const _of = (v: unknown, k: string): unknown => (isRecord(v) ? v[k] : undefined)
 <style scoped>
 .item-note { font-size: 11.5px; font-weight: 600; color: #92400e; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* 選ぶ丸は ::before（名前の文字ノードを先頭に保つ） */
-.item-row.bulk-on .name-main::before { content: '✓'; display: inline-grid; place-items: center; box-sizing: border-box; width: 20px; height: 20px; margin-right: 6px; border-radius: 50%; border: 2px solid #9fb6bc; color: transparent; font-size: 12px; font-weight: 900; vertical-align: -3px; }
-.item-row.bulk-on.picked .name-main::before { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.item-row.bulk-on .name-main::before { content: ''; display: inline-block; box-sizing: border-box; width: 20px; height: 20px; margin-right: 6px; border-radius: 50%; border: 2px solid #9fb6bc; vertical-align: -3px; }
+.item-row.bulk-on.picked .name-main::before { border: none; background: var(--accent-ink); -webkit-mask: var(--ic-check) center/13px no-repeat, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask: var(--ic-check) center/13px no-repeat exclude, linear-gradient(#000 0 0); }
 
 /* 払った側の後ろから出る帯。幅＝払った量。色は灰から操作の色へ（決まる位置で濃くなる） */
 .row-action {

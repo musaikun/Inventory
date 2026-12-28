@@ -7,6 +7,7 @@
 //   - 分類先の名前の変更・削除・ジャンルの並び
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { createApp, h, nextTick } from 'vue'
+import { seen } from '../test-stubs/seen.js'
 
 let app = null, host = null, cfg = null, ROUTE = 2
 let events = []
@@ -34,8 +35,8 @@ const pickWhy = name => [...host.querySelectorAll('.af-pick-opt')]
   ?.querySelector('.af-pick-why')?.textContent.trim() ?? ''
 const catHeads = () => [...host.querySelectorAll('.af-cat-head')]
 const catNames = () => catHeads().map(h2 => h2.querySelector('.af-cat-name').textContent.trim())
-const catArrow = name => catHeads().find(h2 => h2.querySelector('.af-cat-name').textContent.trim() === name)
-  ?.querySelector('.af-cat-arrow').textContent.trim()
+const catArrow = name => seen(catHeads().find(h2 => h2.querySelector('.af-cat-name').textContent.trim() === name)
+  ?.querySelector('.af-cat-arrow'))
 
 async function mount(props = {}) {
   const { default: Focus } = await import('./AxisAssignFocus.vue')
@@ -422,7 +423,7 @@ describe('振り分け済みのシート', () => {
     withAssigned()
     await mount()
     await openSheetFor('冷蔵庫')
-    await click(btn('⇅ 並び替え'))
+    await click(btn('並び替え'))
     await click(btn('① タップ順で並べる'))
     const names = [...host.querySelectorAll('.af-sheet-item')].map(r => r.getAttribute('data-item'))
     for (const n of names) await click(host.querySelector(`.af-sheet-item[data-item="${n}"] .af-sheet-item-name`))
@@ -436,7 +437,7 @@ describe('振り分け済みのシート', () => {
     cfg.addItemToGroup(0, '豚バラ', '冷蔵庫')
     await mount()
     await openSheetFor('冷蔵庫')
-    await click(btn('⇅ 並び替え'))
+    await click(btn('並び替え'))
     await click(btn('① タップ順で並べる'))
     await click(host.querySelector('.af-sheet-item[data-item="豚バラ"] .af-sheet-item-name'))
     await click(host.querySelector('.af-sheet-apply'))
@@ -453,14 +454,14 @@ describe('振り分け済みのシート', () => {
     cfg.addAxisGroup(0, '冷蔵庫')
     cfg.addItemToGroup(0, 'トマト', '冷蔵庫')
     await mount()
-    expect(catArrow('野菜')).toBe('▶')
+    expect(catArrow('野菜')).toBe('[right]')
     await click(chip('まだ分けていない品目だけ'))
     expect(chip('まだ分けていない品目だけ').classList.contains('on')).toBe(true)
     await openSheetFor('冷蔵庫')
     await click(host.querySelector('.af-sheet-item[data-item="トマト"] .af-sheet-item-go'))
     await click(host.querySelector('.af-edit-done'))
     expect(chip('まだ分けていない品目だけ').classList.contains('on')).toBe(false)
-    expect(catArrow('野菜')).toBe('▼')
+    expect(catArrow('野菜')).toBe('[down]')
     expect(rowNames()).toContain('トマト')
   })
 
@@ -599,10 +600,10 @@ describe('ジャンルの並びと開閉', () => {
     cfg.setAxisName(0, '場所')
     cfg.addAxisGroup(0, '冷蔵庫')
     await mount()
-    expect(catArrow('野菜')).toBe('▶')
+    expect(catArrow('野菜')).toBe('[right]')
     await click(catHeads()[0])
-    expect(catArrow('野菜')).toBe('▼')
+    expect(catArrow('野菜')).toBe('[down]')
     await click(catHeads()[0])
-    expect(catArrow('野菜')).toBe('▶')
+    expect(catArrow('野菜')).toBe('[right]')
   })
 })

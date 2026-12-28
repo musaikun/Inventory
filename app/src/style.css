@@ -34,6 +34,11 @@
   --accent:       #e8b23a;
   --on-accent:    #2b2925;
   --accent-ink:   #8a6100;
+  /* ::before / ::after に出す線のアイコン（mask 用。形は LineIcon と同じ Lucide） */
+  --ic-check: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E");
+  --ic-down: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  --ic-right: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m9 18 6-6-6-6'/%3E%3C/svg%3E");
+  --ic-close: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M18 6 6 18M6 6l12 12'/%3E%3C/svg%3E");
   --grad-btn:     linear-gradient(var(--accent), var(--accent));
   --on-grad:      var(--on-accent);
   /* 小さな線のアイコンの色（iconTone.ts）。青・青緑・紫は使わない */
@@ -305,6 +310,7 @@ body[data-view="session"] .voice-section { padding: 12px 12px 10px; }
 }
 
 .settings-btn {
+  color: #fff;
   background: rgba(255,255,255,0.15);
   border: none;
   border-radius: 8px;

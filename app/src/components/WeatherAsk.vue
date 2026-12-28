@@ -38,7 +38,7 @@ useLayerWhile(() => (!weatherAsk.asked && !state.loc && step.value === 'ask') ||
       </template>
       <template v-else>
         <div class="wa-t">{{ result === 'on' ? 'カレンダーに天気を表示します' : result === 'denied' ? '位置情報を取得できませんでした' : '天気は表示しません' }}</div>
-        <p class="wa-p">あとから<b>☰ メニューの「各種設定」</b>の「カレンダーの天気」で、いつでも変更できます。</p>
+        <p class="wa-p">あとから<b>メニューの「各種設定」</b>の「カレンダーの天気」で、いつでも変更できます。</p>
         <button type="button" class="wa-btn pri" @click="close">OK</button>
       </template>
     </div>

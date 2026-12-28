@@ -44,7 +44,7 @@ function toggleCandidate() {
         type="button"
         aria-label="前の品目"
         @click="navigate('prev')"
-      >◀</button>
+      ><LineIcon name="left" /></button>
       <span class="name-text">{{ ingredient }}<span v-if="isHiddenItem" class="hidden-mark">非表示</span></span>
       <!-- あとで数える：印だけ。入っているときにだけ出し、押しても何も起きない
            （入れるのは下の「後で」、外すのは数えて確定したとき・User 2026-10-01） -->
@@ -61,7 +61,7 @@ function toggleCandidate() {
         type="button"
         aria-label="次の品目"
         @click="navigate('next')"
-      >▶</button>
+      ><LineIcon name="right" /></button>
     </div>
     <!-- 参考情報はすべてこの1行に集める。1つずつ行を持つと、見る回数の少ない
          ものほど画面の上を占める。 -->
@@ -76,14 +76,14 @@ function toggleCandidate() {
         type="button"
         :aria-expanded="historyOpen ? 'true' : 'false'"
         @click="historyOpen = !historyOpen"
-      >履歴 {{ historyCount }}件 {{ historyOpen ? '▲' : '▼' }}</button>
+      >履歴 {{ historyCount }}件 <LineIcon :name="historyOpen ? 'up' : 'down'" /></button>
       <button
         v-if="!isEdit && isKnownItem && !isHiddenItem"
         :class="['hint-chip', 'hint-cand', { on: isCandidate }]"
         type="button"
         :aria-pressed="isCandidate ? 'true' : 'false'"
         @click="toggleCandidate"
-      >{{ isCandidate ? '非表示の候補 ✓' : '非表示の候補にする' }}</button>
+      >{{ isCandidate ? '非表示の候補' : '非表示の候補にする' }} <LineIcon v-if="isCandidate" name="check" /></button>
     </div>
   </div>
 </template>

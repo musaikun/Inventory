@@ -5,6 +5,7 @@
 import { describe, it, expect, afterEach, vi } from 'vitest'
 import { createApp, h, nextTick } from 'vue'
 import { buildPastImportPlan, OUTCOME_FAILED, OUTCOME_UNKNOWN, ON_CONFLICT_REPLACE } from '../services/pastImportPlan.js'
+import { seen } from '../test-stubs/seen.js'
 
 let app = null
 let host = null
@@ -44,7 +45,7 @@ afterEach(() => {
 })
 
 const all = (sel) => [...host.querySelectorAll(sel)]
-const text = (sel) => host.querySelector(sel)?.textContent.replace(/\s+/g, ' ').trim()
+const text = (sel) => seen(host.querySelector(sel))
 const button = (label) => all('button').find(b => b.textContent.includes(label))
 const flush = async () => { for (let i = 0; i < 4; i++) await nextTick() }
 async function click(label) { button(label).click(); await flush() }
@@ -138,7 +139,7 @@ describe('取り込んだあとの画面', () => {
     const ev = await mount({ confirmImport: unknownThenOk([]) })
     await click('取り込む')
     expect(host.querySelector('.msg').className).toBe('msg success')
-    expect(text('.msg')).toBe('✓ 3日分をサーバーに保存しました。')
+    expect(text('.msg')).toBe('[check] 3日分をサーバーに保存しました。')
     expect(button('閉じる')).toBeTruthy()
     expect(ev.imported).toHaveLength(1)
     expect(all('.policy-note').some(p => p.textContent.includes('1つのまとまりとして取り消せます'))).toBe(true)
@@ -148,7 +149,7 @@ describe('取り込んだあとの画面', () => {
     await mount({ confirmImport: unknownThenOk(['2026-05-08']) })
     await click('取り込む')
     expect(host.querySelector('.msg').className).toBe('msg warning')
-    expect(text('.msg')).toBe('✓ 2日分を保存しました。残り1日は確認が必要です。')
+    expect(text('.msg')).toBe('[check] 2日分を保存しました。残り1日は確認が必要です。')
     expect(text('.warn-inline')).toMatch(/^1日は応答が届かず/)
     expect(all('.skip-row .skip-name').map(e => [e.textContent.trim(), e.className])).toEqual([['結果不明', 'skip-name st-unknown']])
     expect(text('.skip-row .skip-reason')).toBe('応答なし')
@@ -244,7 +245,7 @@ describe('取り消したあと', () => {
     const ev = await mount({ confirmImport: unknownThenOk(['2026-05-08']), undoImport: async () => ({ ok: true, removedOnServer: 2 }) })
     await click('取り込む')
     await click('この取込を取り消す')
-    expect(text('.msg')).toBe('✓ 取り消しました。')
+    expect(text('.msg')).toBe('[check] 取り消しました。')
     expect(all('.policy-note').map(p => p.textContent.trim())).toContain('この取込（imp_test）のぶんをサーバーから2日分取り消しました。')
     expect(all('.policy-note').some(p => p.textContent.includes('1つのまとまりとして取り消せます'))).toBe(false)
     expect(button('同じ取込IDで再試行')).toBeUndefined()

@@ -23,6 +23,8 @@ export default [
     },
     rules: { 'no-undef': 'error' },
   },
+  // 読み込んでいない部品をテンプレートで使うと、何も出ないだけで型の検査も通る（2026-12-28 テンキーの1文字消すが空白になった）
+  { files: ['src/**/*.vue'], rules: { 'vue/no-undef-components': 'error' } },
   // tsconfig.json・tsconfig.worker.json の lib と同じ
   { files: ['**/*.ts'], languageOptions: { parser: tseslint.parser, parserOptions: { lib: TS_LIB } } },
   { files: ['**/*.vue'], languageOptions: { parserOptions: { parser: { ts: tseslint.parser, js: 'espree' }, lib: TS_LIB } } },

@@ -6,6 +6,7 @@
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { createApp, h, nextTick } from 'vue'
+import { seen } from '../test-stubs/seen.js'
 
 const m = vi.hoisted(() => ({
   excelItems: [],
@@ -58,7 +59,7 @@ vi.mock('./PdfGridSetup.vue', async () => {
 let app = null, host = null, events = null
 
 const button = (t) => [...host.querySelectorAll('button')].find(b => b.textContent.includes(t))
-const msg = () => host.querySelector('.msg')?.textContent.replace(/\s+/g, ' ').trim()
+const msg = () => seen(host.querySelector('.msg'))
 const settle = async () => { for (let i = 0; i < 10; i++) { await new Promise(r => setTimeout(r, 0)); await nextTick() } }
 
 function fileOf(name) {
@@ -116,7 +117,7 @@ const ITEMS = [
 describe('PdfImporterModal — ファイルの受け付け', () => {
   it('PDF・Excel 以外は受け付けない', async () => {
     await mount(fileOf('items.csv'))
-    expect(msg()).toBe('✗ PDFまたはExcelファイル（.pdf / .xlsx）を選択してください')
+    expect(msg()).toBe('[alert] PDFまたはExcelファイル（.pdf / .xlsx）を選択してください')
     expect(m.parsePdfCalls).toHaveLength(0)
   })
 
@@ -125,7 +126,7 @@ describe('PdfImporterModal — ファイルの受け付け', () => {
     await mount()
     expect(host.querySelector('.msg')).toBe(null)
     await choose(fileOf('a.xlsx'))
-    expect(msg()).toBe('✓ 3件の品目を検出（2分類）')
+    expect(msg()).toBe('[check] 3件の品目を検出（2分類）')
   })
 
   it('ドロップしたファイルも読む', async () => {
@@ -140,7 +141,7 @@ describe('PdfImporterModal — ファイルの受け付け', () => {
     zone.dispatchEvent(e)
     await settle()
     expect(zone.className).not.toContain('over')
-    expect(msg()).toBe('✓ 3件の品目を検出（2分類）')
+    expect(msg()).toBe('[check] 3件の品目を検出（2分類）')
   })
 
   it('ファイルを選ばずに閉じたときは何もしない', async () => {
@@ -188,7 +189,7 @@ describe('PdfImporterModal — Excel', () => {
 
   it('読めなかったら列指定を勧める（PDFの表に均す画面は開かない）', async () => {
     await mount(fileOf('a.xls'))
-    expect(msg()).toBe('✗ 自動では読み取れませんでした。「列を指定して取り込む」でお試しください')
+    expect(msg()).toBe('[alert] 自動では読み取れませんでした。「列を指定して取り込む」でお試しください')
     expect(host.querySelector('.grid-stub')).toBe(null)
     expect(button('取込内容を確認する').disabled).toBe(true)
   })
@@ -196,7 +197,7 @@ describe('PdfImporterModal — Excel', () => {
   it('開けない Excel は理由を出す', async () => {
     m.assertError = new Error('大きすぎます')
     await mount(fileOf('a.xlsx'))
-    expect(msg()).toBe('✗ 読み込みエラー: 大きすぎます')
+    expect(msg()).toBe('[alert] 読み込みエラー: 大きすぎます')
   })
 })
 
@@ -207,7 +208,7 @@ describe('PdfImporterModal — PDF', () => {
   it('自動で読めた品目を出し、列指定にも切り替えられる', async () => {
     m.pdf = { items: ITEMS, debugLines: [], pages: PAGES }
     await mount(fileOf('a.PDF'))
-    expect(msg()).toBe('✓ 3件の品目を検出（2分類）')
+    expect(msg()).toBe('[check] 3件の品目を検出（2分類）')
     expect(button('列を指定して取り込む')).toBeTruthy()
     expect(host.querySelector('.grid-stub')).toBe(null)
     // 紙の指紋は1ページ目のトークンから取る
@@ -223,20 +224,20 @@ describe('PdfImporterModal — PDF', () => {
     await mount(fileOf('a.pdf'))
     expect(m.extractRows).toHaveBeenCalledTimes(2)
     expect(m.extractRows).toHaveBeenCalledWith(PAGES[1].tokens, COLS, { fromY: 700 })
-    expect(msg()).toBe('✓ レシピ「業者A」で2件を検出')
+    expect(msg()).toBe('[check] レシピ「業者A」で2件を検出')
   })
 
   it('レシピで1件も読めなければ、自動の読み取りを使う', async () => {
     m.pdf = { items: ITEMS, debugLines: [], pages: PAGES }
     m.profile = { name: '業者A', columns: COLS, fromY: 0 }
     await mount(fileOf('a.pdf'))
-    expect(msg()).toBe('✓ 3件の品目を検出（2分類）')
+    expect(msg()).toBe('[check] 3件の品目を検出（2分類）')
   })
 
   it('読めず、トークンも無い紙は、解析の中身を見せる', async () => {
     m.pdf = { items: [], debugLines: ['行1', '行2'], pages: [] }
     await mount(fileOf('a.pdf'))
-    expect(msg()).toBe('✗ 品目が見つかりませんでした。下記の解析結果を確認してください')
+    expect(msg()).toBe('[alert] 品目が見つかりませんでした。下記の解析結果を確認してください')
     expect(host.querySelector('.debug-pre').textContent).toBe('行1\n行2')
     expect(button('列を指定して取り込む')).toBeUndefined()
     expect(m.fingerprint).not.toHaveBeenCalled()
@@ -245,7 +246,7 @@ describe('PdfImporterModal — PDF', () => {
   it('読めないがトークンはある紙は、表に均す画面を開く', async () => {
     m.pdf = { items: [], debugLines: ['x'], pages: PAGES }
     await mount(fileOf('a.pdf'))
-    expect(msg()).toBe('✗ 自動では読み取れませんでした。「列を指定して取り込む」でお試しください')
+    expect(msg()).toBe('[alert] 自動では読み取れませんでした。「列を指定して取り込む」でお試しください')
     expect(host.querySelector('.grid-stub')).toBeTruthy()
   })
 
@@ -283,7 +284,7 @@ describe('PdfImporterModal — PDF', () => {
     expect(m.parsePdfCalls[0].signal.aborted).toBe(true)
     m.pdfError = new DOMException('キャンセルされました', 'AbortError')
     release(); await settle()
-    expect(msg()).toBe('✗ キャンセルしました')
+    expect(msg()).toBe('[alert] キャンセルしました')
     expect(host.querySelector('.pdf-progress-bar')).toBe(null)
     expect(host.querySelector('.drop-label').textContent).toBe('PDFまたはExcelをドラッグ or タップして選択')
   })
@@ -304,14 +305,14 @@ describe('PdfImporterModal — PDF', () => {
   it('ページが返らなくても止まらない', async () => {
     m.pdf = { items: ITEMS, debugLines: [] }
     await mount(fileOf('a.pdf'))
-    expect(msg()).toBe('✓ 3件の品目を検出（2分類）')
+    expect(msg()).toBe('[check] 3件の品目を検出（2分類）')
     expect(button('列を指定して取り込む')).toBeUndefined()
   })
 
   it('開けないPDFは理由を出す', async () => {
     m.pdfError = new Error('壊れています')
     await mount(fileOf('a.pdf'))
-    expect(msg()).toBe('✗ 読み込みエラー: 壊れています')
+    expect(msg()).toBe('[alert] 読み込みエラー: 壊れています')
   })
 
   it('次のファイルを読むときは、前の結果を消す', async () => {
@@ -321,7 +322,7 @@ describe('PdfImporterModal — PDF', () => {
     m.excelItems = ITEMS
     await choose(fileOf('b.xlsx'))
     expect(host.querySelector('.debug-pre')).toBe(null)
-    expect(msg()).toBe('✓ 3件の品目を検出（2分類）')
+    expect(msg()).toBe('[check] 3件の品目を検出（2分類）')
   })
 })
 
@@ -339,7 +340,7 @@ describe('PdfImporterModal — 取り込みへ渡す', () => {
     m.csvError = new Error('変換できません')
     await mount(fileOf('a.xlsx'))
     button('取込内容を確認する').click(); await nextTick()
-    expect(msg()).toBe('✗ 変換できません')
+    expect(msg()).toBe('[alert] 変換できません')
     expect(events.close).toBe(0)
   })
 })

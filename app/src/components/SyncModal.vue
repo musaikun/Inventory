@@ -142,7 +142,7 @@ function onViewMember(p: SyncPerson) {
         </button>
 
         <div v-if="createError" class="msg error" style="margin-top:10px">
-          ✗ {{ createError }}
+          <LineIcon name="alert" /> {{ createError }}
         </div>
 
         <div class="sync-note">

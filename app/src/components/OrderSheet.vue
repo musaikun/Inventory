@@ -123,16 +123,16 @@ const COACH_STEPS = [
 
       <div class="os-head">
         <div class="os-name-row">
-          <button class="os-nav" type="button" :disabled="!canPrev" aria-label="前の品目" @click="navigate('prev')">◀</button>
+          <button class="os-nav" type="button" :disabled="!canPrev" aria-label="前の品目" @click="navigate('prev')"><LineIcon name="left" /></button>
           <span class="os-name">{{ ingredient }}</span>
           <button class="os-help" type="button" aria-label="使い方を見る" @click="coach?.open()">？</button>
-          <button class="os-nav" type="button" :disabled="!canNext" aria-label="次の品目" @click="navigate('next')">▶</button>
+          <button class="os-nav" type="button" :disabled="!canNext" aria-label="次の品目" @click="navigate('next')"><LineIcon name="right" /></button>
         </div>
         <!-- 参考（押せない札）。在庫を打たずに決められる品目を増やす -->
         <div class="os-facts">
           <span v-if="(initialOrderQty ?? 0) > 0" class="os-fact now">いまの発注 {{ initialOrderQty }}{{ lotLabel }}</span>
           <span v-else-if="decidedNone" class="os-fact now">いまは発注なし</span>
-          <span v-if="existingStock != null" class="os-fact stock">在庫 {{ existingStock }}{{ unit }} ✓</span>
+          <span v-if="existingStock != null" class="os-fact stock">在庫 {{ existingStock }}{{ unit }} <LineIcon name="check" /></span>
           <span v-else-if="carriedStock" class="os-fact stock" title="発注を始めるときに入れた前回の棚卸">前回の棚卸 {{ carriedStock.qty }}{{ unit }}<template v-if="carriedLabel">（{{ carriedLabel }}）</template></span>
           <span v-if="orderLot > 1" class="os-fact">1口 = {{ orderLot }}{{ unit }}</span>
         </div>
@@ -185,7 +185,7 @@ const COACH_STEPS = [
         <template #scene="{ step: s }">
           <div class="cs">
             <div class="cs-name">キャベツ</div>
-            <div v-if="s === 3" class="cs-chips"><span class="cs-st">在庫 3玉 ✓</span></div>
+            <div v-if="s === 3" class="cs-chips"><span class="cs-st">在庫 3玉 <LineIcon name="check" /></span></div>
             <div :class="['cs-disp', { order: s === 3 }]">{{ s === 3 ? '2' : '3' }}</div>
             <div v-if="s === 3" class="cs-chips"><span class="cs-tap">推奨 2口</span><span>前回 3口</span></div>
             <div class="cs-two">

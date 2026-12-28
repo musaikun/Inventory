@@ -55,7 +55,7 @@ useLayerWhile(() => showOnboarding.value && props.view === 'session', () => dism
             </div>
           </li>
           <li class="onboard-step">
-            <span class="onboard-icon">✓</span>
+            <span class="onboard-icon"><LineIcon name="check" /></span>
             <div>
               <strong>品目を押して数を打つ</strong>
               <p>確定すると次の品目が開きます</p>

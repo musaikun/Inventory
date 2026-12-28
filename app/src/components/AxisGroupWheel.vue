@@ -56,7 +56,7 @@ const { editTriggerEl, openEdit, askDelete } = props.edit
         >
           <!-- 末尾の1枠。回した先に「次はここに足せる」が見えている -->
           <template v-if="c.add">
-            <span class="af-gadd">＋ {{ word }}を追加</span>
+            <span class="af-gadd"><LineIcon name="plus" /> {{ word }}を追加</span>
           </template>
           <template v-else>
             <span class="af-gname">{{ c.name }}</span>

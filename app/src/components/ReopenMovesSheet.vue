@@ -3,6 +3,7 @@
  * 再開した棚卸の「その後の入出庫」の一覧（User決定 2026-11-30）。
  * 直した数に、これらを足し引きして今の在庫を出す（services/theoreticalStock.js）。見るだけ
  */
+import LineIcon from './LineIcon.vue'
 import { computed } from 'vue'
 import { mergeMovements, sortRecords } from '../services/journalRecords.js'
 import { useEscapeKey } from '../composables/useEscapeKey.js'
@@ -31,7 +32,7 @@ const days = computed(() => {
   <Teleport to="body">
     <div class="rm-bg pt-fade" @click.self="emit('close')">
       <div class="rm pt-sheet" role="dialog" :aria-label="`${day} のあとの入出庫`">
-        <div class="rm-h"><b>{{ day }} のあとの入出庫</b><button type="button" class="rm-x" aria-label="閉じる" @click="emit('close')">✕</button></div>
+        <div class="rm-h"><b>{{ day }} のあとの入出庫</b><button type="button" class="rm-x" aria-label="閉じる" @click="emit('close')"><LineIcon name="close" /></button></div>
         <p class="rm-note">直した数に、これらを足し引きして今の在庫を出します。数は {{ day }} の時点のものを入れてください。</p>
         <section v-for="d in days" :key="d.date" class="rm-day">
           <h3>{{ d.label }}</h3>

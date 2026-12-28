@@ -13,6 +13,7 @@
  * - 入庫に日付（期限のあるものは期限・ないものは買った日）。入庫1回ごとに別の束として残りを出す（User決定 2026-10-27）
  * 発注点・目安・補充目標はここに出さない（発注点は管理タブへ移す）。
  */
+import LineIcon from './LineIcon.vue'
 import { ref, computed, watch } from 'vue'
 import { useHorizontalSwipe } from '../composables/useSwipe.js'
 import { useEscapeKey } from '../composables/useEscapeKey.js'
@@ -146,9 +147,9 @@ watch(() => props.item, () => { note.value = ''; selDay.value = localDateKey() }
       @touchstart.passive="swipe.onTouchStart" @touchmove.passive="swipe.onTouchMove" @touchend.passive="swipe.onTouchEnd" @touchcancel.passive="swipe.onTouchCancel">
       <div class="sheet-handle"></div>
       <div v-if="canPrev || canNext" class="is-pager">
-        <button type="button" :disabled="!canPrev" aria-label="前の品目" @click="go('prev')">‹ 前</button>
+        <button type="button" :disabled="!canPrev" aria-label="前の品目" @click="go('prev')"><LineIcon name="left" /> 前</button>
         <span>{{ position }}</span>
-        <button type="button" :disabled="!canNext" aria-label="次の品目" @click="go('next')">次 ›</button>
+        <button type="button" :disabled="!canNext" aria-label="次の品目" @click="go('next')">次 <LineIcon name="right" /></button>
       </div>
       <div :key="item" :class="['is-slide', slideDir && `from-${slideDir}`]">
 
@@ -159,7 +160,7 @@ watch(() => props.item, () => { note.value = ''; selDay.value = localDateKey() }
         </span>
         <button v-if="editable" type="button" class="is-name is-tap" :aria-label="`${item}の名前を直す`" @click="emit('field', 'name')">{{ item }}</button>
         <span v-else class="is-name">{{ item }}</span>
-        <button class="is-x" type="button" aria-label="閉じる" @click="emit('close')">✕</button>
+        <button class="is-x" type="button" aria-label="閉じる" @click="emit('close')"><LineIcon name="close" /></button>
       </div>
 
       <div class="is-stock">
@@ -184,8 +185,8 @@ watch(() => props.item, () => { note.value = ''; selDay.value = localDateKey() }
       <div v-if="stocktakeOpen" class="is-locked" role="status">棚卸の最中は、ここで入庫・出庫できません。棚卸が終わると使えます。</div>
       <!-- 入れる・減らすは在庫の画面のテンキーで入れ、下の帯の「記録」で残す（D-050・2026-12-03） -->
       <div v-else-if="editable && canMove" class="is-adj">
-        <button type="button" class="in" @click="emit('adjust', 'in')">＋ 入れる</button>
-        <button type="button" class="out" @click="emit('adjust', 'out')">− 減らす</button>
+        <button type="button" class="in" @click="emit('adjust', 'in')"><LineIcon name="plus" /> 入れる</button>
+        <button type="button" class="out" @click="emit('adjust', 'out')"><LineIcon name="minus" /> 減らす</button>
       </div>
       <div v-if="note" class="is-done" role="status">{{ note }}</div>
 
@@ -205,9 +206,9 @@ watch(() => props.item, () => { note.value = ''; selDay.value = localDateKey() }
       <section class="is-sec">
         <h3>この品目のカレンダー</h3>
         <div class="is-calbar">
-          <button type="button" aria-label="前の月" @click="moveMonth(-1)">‹</button>
+          <button type="button" aria-label="前の月" @click="moveMonth(-1)"><LineIcon name="left" /></button>
           <b>{{ month.y }}年{{ month.m }}月</b>
-          <button type="button" aria-label="次の月" @click="moveMonth(1)">›</button>
+          <button type="button" aria-label="次の月" @click="moveMonth(1)"><LineIcon name="right" /></button>
         </div>
         <div class="is-cal">
           <span v-for="w in ['日','月','火','水','木','金','土']" :key="w" class="is-wd">{{ w }}</span>
@@ -245,7 +246,7 @@ watch(() => props.item, () => { note.value = ''; selDay.value = localDateKey() }
       <ChangeLog target="config" :ids="[itemIdOf(item), item]" />
 
       <!-- 削除・統合などは奥へ（日々は使わない） -->
-      <button v-if="editable" type="button" class="is-more" @click="emit('edit')">削除・統合など ›</button>
+      <button v-if="editable" type="button" class="is-more" @click="emit('edit')">削除・統合など <LineIcon name="right" /></button>
       </div><!-- /.is-slide -->
     </div>
   </div>

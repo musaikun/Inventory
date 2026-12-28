@@ -2,6 +2,7 @@
 // 表の上の並べ替えと絞り込みのボタン（InventoryTable から分けた → REF-001）。
 // 並べ替えの切替はゲストもできる。作る・直す（✎・＋）は並び替えを直せる人だけ。
 // 絞り込みは画面ごとに意味が違う（棚卸=入力済み/未入力、在庫=在庫あり/要補充）ので、親が filters で差し替えられる。
+import LineIcon from './LineIcon.vue'
 import type { SegOpt } from '../composables/useTableSort.js'
 
 defineProps<{
@@ -37,13 +38,13 @@ defineSlots<{ filters?: () => unknown }>()
           class="seg-edit"
           title="この並び替えのグループを編集"
           @click.stop="emit('edit-axis', opt.value)"
-        >✎</span></button>
+        ><LineIcon name="pencil" /></span></button>
       <button
         v-if="canAdd"
         class="seg-btn seg-add"
         title="場所・仕入先など、並び替えを追加"
         @click="emit('add-axis')"
-      >＋</button>
+      ><LineIcon name="plus" /></button>
     </div>
     <slot name="filters">
       <div v-if="showFilters" class="seg-group">

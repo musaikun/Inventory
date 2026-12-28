@@ -2,6 +2,7 @@
 // （REF-001 で人の画面を子の部品へ移す前に今の動きを留めた）。
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { createApp, nextTick } from 'vue'
+import { seen } from '../test-stubs/seen.js'
 
 const S = vi.hoisted(() => ({ staff: [], invites: [], people: [], activity: null, me: null, actionLog: [], renamed: [] }))
 const at = (d, h, m = 0) => new Date(2026, 9, d, h, m).toISOString()
@@ -76,9 +77,9 @@ afterEach(() => { app?.unmount(); host?.remove(); app = null; host = null; vi.us
 describe('一覧', () => {
   it('いま使っている人が上、次にオーナー、あとは最後に使った順。権限のまとめと時間の書き方', async () => {
     await mount()
-    const rows = [...host.querySelectorAll('.sp2-box .sp2-p')].map(p => [...p.querySelectorAll('.sp2-tx > *, .sp2-rt')].map(e => e.textContent.trim()).join(' | '))
+    const rows = [...host.querySelectorAll('.sp2-box .sp2-p')].map(p => [...p.querySelectorAll('.sp2-tx > *, .sp2-rt')].map(e => seen(e)).join(' | '))
     expect(rows).toEqual([
-      '鈴木管理者 | すべての権限・スタッフの管理 | ● いま使用中',
+      '鈴木管理者 | すべての権限・スタッフの管理 | [dot] いま使用中',
       '無才オーナー | すべての権限 | 今日 8:05',
       '高橋 | データ・レポート | 1分以内',
       '山田 | 在庫管理・タスク | 15分前',
@@ -165,7 +166,7 @@ describe('人の画面', () => {
   it('戻るは 人の画面 → 一覧 → 閉じる', async () => {
     await mount()
     await click(person('山田'))
-    expect(host.querySelector('.sp2-back').textContent).toBe('‹ スタッフ')
+    expect(seen(host.querySelector('.sp2-back'))).toBe('[left] スタッフ')
     await click(host.querySelector('.sp2-back'))
     expect(host.querySelector('.sp2-title').textContent).toBe('スタッフ')
     expect(closed).toBe(0)

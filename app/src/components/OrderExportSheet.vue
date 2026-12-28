@@ -3,6 +3,7 @@
  * 発注の書き出し（User決定 2026-10-07）。発注を終えたとき・カレンダーの発注から開く。
  * 文面は送る人に任せ、品目名と数量だけを仕入先ごとに出す。端末の共有（LINE・メールなど）かコピーで送る。
  */
+import LineIcon from './LineIcon.vue'
 import { useEscapeKey } from '../composables/useEscapeKey.js'
 import { ref, computed } from 'vue'
 import { useConfig } from '../composables/useConfig.js'
@@ -54,7 +55,7 @@ async function share(g: ExportGroup) {
       <div class="modal-sheet oe" role="dialog" aria-modal="true" :aria-label="title">
         <div class="oe-head">
           <div class="oe-title">{{ title }}<small v-if="dateLabel">{{ dateLabel }}の発注</small></div>
-          <button type="button" class="oe-x" aria-label="閉じる" @click="emit('close')">✕</button>
+          <button type="button" class="oe-x" aria-label="閉じる" @click="emit('close')"><LineIcon name="close" /></button>
         </div>
         <p class="oe-note">品目名と数量だけを出します。文面は送るときに添えてください。</p>
 

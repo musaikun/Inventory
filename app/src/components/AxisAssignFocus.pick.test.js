@@ -6,6 +6,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { createApp, h, nextTick } from 'vue'
 import { LONG_PRESS_MS, LONG_PRESS_SLOP } from '../composables/useLongPressPick.js'
+import { seen } from '../test-stubs/seen.js'
 
 let app = null
 let host = null
@@ -19,7 +20,7 @@ async function mount() {
   app.mount(host)
   await nextTick()
   for (const head of host.querySelectorAll('.af-cat-head')) {
-    if (head.querySelector('.af-cat-arrow').textContent.trim() !== '▶') continue
+    if (seen(head.querySelector('.af-cat-arrow')) !== '[right]') continue
     head.dispatchEvent(new MouseEvent('click', { bubbles: true }))
   }
   await nextTick()

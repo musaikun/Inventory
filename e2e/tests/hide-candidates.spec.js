@@ -25,7 +25,7 @@ test('棚卸: 左へ払うと0、右へ払うとあとで数える。候補に�
   await page.waitForTimeout(500)
   await row('なす').locator('.td-name').click()
   await page.getByRole('button', { name: '非表示の候補にする' }).click()
-  await expect(page.getByRole('button', { name: '非表示の候補 ✓' })).toBeVisible()
+  await expect(page.getByRole('button', { name: '非表示の候補', exact: true })).toBeVisible()
   await page.getByRole('button', { name: 'キャンセル' }).first().click()
   await completeStocktake(page)
 
