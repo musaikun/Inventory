@@ -107,3 +107,18 @@ it('管理者だけに即時変更を出し、当事者の確認は通知の版�
     recipient.unmount()
   } finally { isAdmin.value=false }
 })
+
+it('詳細では、引き受ける・依頼への答えは上に、取り消しは「その他の操作」に分ける',()=>{
+  staffNames.value=[{id:'b'}]
+  const text=(more,part)=>{
+    const el=document.createElement('div'),app=createApp(TaskClaimButton,{task:{id:'t',updatedAt:'v1',claimed:false,assign:'person',assigneeId:'owner',...more},detail:true,part})
+    app.mount(el); const t=el.textContent; app.unmount(); return t
+  }
+  const free={assign:'anyone',assigneeId:''},mine={claimed:true},asked={handoff:'received'}
+  expect(text(free,'top')).toContain('引き受ける')
+  expect(text(free,'more')).toBe('')
+  expect(text(mine,'top')).toBe('')
+  expect(text(mine,'more')).toContain('引き受けを取り消す')
+  expect(text(asked,'top')).not.toBe('')
+  expect(text(asked,'more')).toBe('')
+})

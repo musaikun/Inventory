@@ -14,8 +14,8 @@ vi.mock('../composables/useAuth.js', () => ({ isAdmin: admin, isAuthenticated: {
 vi.mock('../composables/useTasks.js', () => ({ isTaskSyncing: () => false, pullTasks: vi.fn(async () => true), isEvent: () => false, isAutoTask: () => false, isAssignedToMe: t => t.assigneeId === 'me' }))
 
 const base = { id: 't', text: '検品', updatedAt: 'v1', assign: 'person', assigneeId: 'me', createdById: 'x', startedAt: null, returnedBy: null, closedAt: null, reopenReason: null }
-function show(more) {
-  const task = reactive({ ...base, ...more }), root = document.createElement('div'), app = createApp(TaskFlow, { task, canEdit: true })
+function show(more, part) {
+  const task = reactive({ ...base, ...more }), root = document.createElement('div'), app = createApp(TaskFlow, { task, canEdit: true, part })
   app.mount(root)
   const names = () => [...root.querySelectorAll('button')].map(b => b.textContent.trim())
   const press = t => [...root.querySelectorAll('button')].find(b => b.textContent.trim() === t).click()
@@ -52,4 +52,15 @@ it('登録した人は対応不要で終了でき、終えたものを元に戻�
   expect(root.textContent).toContain('不要になった')
   expect(names()).toEqual(['元に戻す'])
   app.unmount()
+})
+
+it('詳細では、開始は上に、差し戻しと終了は「その他の操作」の担当と終了に分ける', () => {
+  const of = part => { const x = show({ createdById: 'me' }, part), n = x.names(); x.app.unmount(); return n }
+  const top = of('top'), assign = of('assign'), more = of('more')
+  expect(top).toEqual(['作業を開始'])
+  expect(more).toEqual(['対応不要で終了'])
+  expect([...top, ...assign, ...more].sort(), '分けても操作は減らない').toEqual(of(undefined).sort())
+})
+it('差し戻しは担当の組にだけ出る', () => {
+  for (const [part, n] of [['top', 0], ['assign', 1], ['more', 0]]) { const x = show({}, part); expect(x.names().filter(t => t === '登録した人に差し戻す'), part).toHaveLength(n); x.app.unmount() }
 })

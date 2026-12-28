@@ -8,14 +8,15 @@ import { useToast } from '../composables/useToast.js'
 import { hasFlow } from '../services/taskFlow.js'
 import { apiFetch, ApiError } from '../utils/api.js'
 
-const props = defineProps<{ task?: Task | null, detail?: boolean, menu?: boolean }>()   // detail: 詳細の画面、menu: 長押しのメニュー。どちらでもなければ一覧の行（「!」と依頼中だけ）
+const props = defineProps<{ task?: Task | null, detail?: boolean, menu?: boolean, part?: 'top' | 'more' }>()   // part: 詳細で、答えるもの・引き受ける（top）／担当の変更・引き継ぎ・取り消し（more）に分ける。
+// detail: 詳細の画面、menu: 長押しのメニュー。どちらでもなければ一覧の行（「!」と依頼中だけ）
 const emit = defineEmits<{ attention:[id:string] }>()
 const target = ref('')
 const replacement = ref('')
 const alternatives = computed(() => staffNames.value.filter(p => p.id !== props.task?.assigneeId))
 const canForce = computed(() => {
   const t = props.task
-  return props.detail && t && t.reassignment !== undefined && isAdmin.value && isAuthenticated.value &&
+  return props.part !== 'top' && props.detail && t && t.reassignment !== undefined && isAdmin.value && isAuthenticated.value &&
     ((t.assign === 'person' && t.assigneeId) || (t.assign === 'none' && hasFlow(t))) && !t.doneAt && !t.deletedAt && !t.visibility && !t.kind &&
     !isAutoTask(t) && !isEvent(t) && alternatives.value.length > 0
 })
@@ -28,7 +29,7 @@ const messages = {
 }
 const busy = ref(false)
 const { toastMsg, toastType, toastShow, showToast } = useToast()
-const action = computed(() => {
+const whole = computed(() => {
   const t = props.task
   if (t?.reassignment && !props.detail) return 'notice'
   if (typeof t?.claimed !== 'boolean' || !t.updatedAt || t.doneAt || t.deletedAt || t.visibility ||
@@ -41,7 +42,8 @@ const action = computed(() => {
       (currentStaff.value || staffNames.value.some(s => !s.owner))) return 'claim'
   return undefined
 })
-const canOffer = computed(() => props.detail && props.task?.handoff === 'none' &&
+const action = computed(() => (!props.part || (props.part === 'more') === (whole.value === 'release') ? whole.value : undefined))
+const canOffer = computed(() => props.part !== 'top' && props.detail && props.task?.handoff === 'none' &&
   !props.task.doneAt && !props.task.deletedAt && !props.task.visibility && !props.task.kind &&
   !isAutoTask(props.task) && !isEvent(props.task) && isAuthenticated.value &&
   isAssignedToMe(props.task) && candidates.value.length > 0)
@@ -71,13 +73,13 @@ async function change(assignmentAction:keyof typeof messages) {
 }
 </script>
 <template>
-  <div v-if="detail && task?.reassignment" class="offer">
+  <div v-if="part !== 'more' && detail && task?.reassignment" class="offer">
     <strong>管理者による担当変更</strong>
     <p>{{ isAssignedToMe(task) ? 'あなたが新しい担当です。' : 'あなたは担当から外れました。' }}</p>
     <button type="button" class="accept" :disabled="busy" @click="change('ack')">担当変更を確認</button>
   </div>
   <details v-if="canForce && task" class="offer">
-    <summary>管理者として担当を変更</summary>
+    <summary>担当を変更</summary>
     <p v-if="task.assign === 'none'">担当を決めて、その人に通知します。</p>
     <p v-else>{{ task.assigneeName || '現在の担当者' }}さんから、承諾を待たずに変更します。変更前後の担当者に通知します。</p>
     <p v-if="task.handoff === 'sent' || task.handoff === 'received'">進行中の引き継ぎ依頼は取り消されます。</p>

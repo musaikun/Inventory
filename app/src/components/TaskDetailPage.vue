@@ -94,7 +94,6 @@ function toggle() { if (canToggle.value && t.value) toggleTask(t.value.id) }
 const editOpen = ref(false)
 const canEdit = computed(() => !!t.value && canEditTask(t.value))
 const canCreate = computed(() => can('task.create'))
-const offered = computed(() => t.value?.assign === 'anyone')
 
 // 別の日にコピー・お気に入り
 const copyOpen = ref(false)
@@ -141,26 +140,34 @@ async function remove() {
         <dl class="td-dl">
           <template v-for="r in rows" :key="r.k"><dt>{{ r.k }}</dt><dd>{{ r.v }}</dd></template>
         </dl>
-        <TaskQuick :task="t" />
-        <button v-if="canEdit" type="button" class="td-edit" @click="editOpen = true"><LineIcon name="pencil" /> {{ ev ? '予定編集' : 'タスク編集' }}</button>
+        <TaskQuick :task="t" part="top"><button v-if="canEdit" type="button" :aria-label="ev ? '予定編集' : 'タスク編集'" @click="editOpen = true"><LineIcon name="pencil" size="20" />編集</button></TaskQuick>
       </section>
 
       <TaskRework v-if="t.doneAt && t.rework" :task="t" />
-      <!-- まだ誰も持っていない業務は、引き受けるのが先 -->
-      <TaskClaimButton v-if="offered" :task="t" detail />
-      <TaskFlow v-if="!ev" :task="t" :can-edit="canEdit" @assign="editOpen = true" />
-      <TaskClaimButton v-if="!offered" :task="t" detail />
+      <TaskClaimButton :task="t" detail part="top" />
+      <TaskFlow v-if="!ev" :task="t" :can-edit="canEdit" part="top" @assign="editOpen = true" />
       <PlanTasks v-if="ev" :plan="t" :can-add="canCreate" @add="planAdd = true" @open="id => emit('open', id)" />
       <TaskMemo :task="t" />
       <TaskSteps v-if="!ev && (t.steps?.length || canProgress(t))" :task="t" />
       <button v-if="!ev && !t.date && !t.progress && !t.doneAt && canProgress(t)" type="button" class="td-start" @click="start">始める</button>
 
-      <div v-if="canCreate && !t.kind" class="td-more">
-        <button v-if="!ev && t.date && !t.progress" type="button" @click="copyOpen = true"><LineIcon name="file" /> 別の日にコピー</button>
-        <button v-if="!ev && canAddTemplate" type="button" @click="fav"><LineIcon name="star" /> お気に入りに入れる</button>
-      </div>
-      <ChangeLog target="task" :ids="[t.id]" />
-      <button v-if="canRemoveTask(t)" type="button" class="td-del" @click="remove">削除する</button>
+      <!-- あまり使わない操作はまとめて畳む（User 2026-12-28）。中身の無い組は見出しも出さない -->
+      <details class="td-more">
+        <summary>その他の操作</summary>
+        <div v-if="!ev" class="g">
+          <small>予定</small>
+          <TaskQuick :task="t" part="more" />
+          <button v-if="canCreate && !t.kind && t.date && !t.progress" type="button" @click="copyOpen = true">別の日にコピー</button>
+          <button v-if="canCreate && !t.kind && canAddTemplate" type="button" @click="fav">お気に入りに入れる</button>
+        </div>
+        <div v-if="!ev" class="g"><small>担当</small><TaskClaimButton :task="t" detail part="more" /><TaskFlow :task="t" part="assign" /></div>
+        <div class="g">
+          <small>終了・記録</small>
+          <TaskFlow v-if="!ev" :task="t" part="more" />
+          <ChangeLog target="task" :ids="[t.id]" />
+        </div>
+        <button v-if="canRemoveTask(t)" type="button" class="td-del" @click="remove">削除する</button>
+      </details>
     </div>
 
     <TaskAddSheet
@@ -197,9 +204,24 @@ async function remove() {
 .td-dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; font-size: 14px; }
 .td-dl dt { color: #526570; font-weight: 800; }
 .td-dl dd { margin: 0; color: var(--text); font-weight: 700; overflow-wrap: anywhere; }
-.td-edit { justify-self: start; display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 14px; border: 1px solid var(--border, #d6e6ea); border-radius: 10px; background: #fff; color: var(--primary, #2f3130); font: inherit; font-size: 14px; font-weight: 800; cursor: pointer; }
 .td-start { min-height: 46px; border: none; border-radius: 12px; background: var(--grad-btn); color: var(--on-grad); font: inherit; font-size: 15px; font-weight: 900; cursor: pointer; }
-.td-more { display: flex; flex-wrap: wrap; gap: 8px; }
-.td-more button { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 12px; border: 1px solid var(--border, #d6e6ea); border-radius: 10px; background: #fff; color: var(--text); font: inherit; font-size: 13.5px; font-weight: 700; cursor: pointer; }
+.td-more { border-radius: 14px; background: var(--surface, #fff); }
+.td-more > summary { display: flex; align-items: center; justify-content: space-between; min-height: 52px; padding: 0 14px; list-style: none; font-size: 14px; font-weight: 700; cursor: pointer; }
+.td-more > summary::-webkit-details-marker { display: none; }
+.td-more > summary::after { content: ''; width: 7px; height: 7px; margin: -4px 3px 0 0; border: solid #526570; border-width: 0 2px 2px 0; transform: rotate(45deg); transition: transform .28s, margin .28s; }
+.td-more[open]:not(.folding) > summary::after { margin-top: 5px; transform: rotate(225deg); }
+@media (prefers-reduced-motion: reduce) { .td-more > summary::after { transition: none; } }
+.g { display: grid; padding: 8px 14px 2px; border-top: 1px solid #e3ebee; }
+.g:not(:has(button, details)) { display: none; }
+.g > small { font-size: 13px; font-weight: 700; color: #526570; }
+/* 中の操作は、どの部品のものも1行ずつ同じ見た目に */
+.g :deep(.tq-r), .g :deep(.acts) { display: grid; grid-auto-flow: row; gap: 0; }
+.g > button, .g :deep(.tq-r > button), .g :deep(.acts > button), .g :deep(.offer > summary), .g :deep(.claim), .g :deep(.cl-h) { display: block; width: 100%; min-height: 48px; padding: 0; border: 0; border-radius: 0; background: none; color: var(--text); font: inherit; font-size: 15px; font-weight: 700; line-height: 48px; text-align: left; text-decoration: none; cursor: pointer; }
+.g :deep(.tq-r svg) { display: none; }
+.g :deep(.offer) { padding: 0; border-radius: 0; background: none; color: var(--text); }
+.g :deep(.offer > summary) { list-style: none; }
+.g :deep(.offer > summary::-webkit-details-marker) { display: none; }
+.g :deep(.cl) { margin: 0; }
+.td-more > .td-del { display: block; width: 100%; padding: 0 14px; border-top: 1px solid #e3ebee; font-size: 15px; text-align: left; }
 .td-del { justify-self: center; min-height: 44px; padding: 0 16px; border: none; background: none; color: #b91c1c; font: inherit; font-size: 13.5px; font-weight: 800; cursor: pointer; }
 </style>

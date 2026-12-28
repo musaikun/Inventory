@@ -5,7 +5,7 @@
  * 「チェック表から」まとめて足すボタンはやめた（User決定 2026-11-11）
  */
 import LineIcon from './LineIcon.vue'
-import { ref, computed } from 'vue'
+import { ref, computed, nextTick } from 'vue'
 import { updateProgress, canProgress, newStepId } from '../composables/useTasks.js'
 import { useStepsToChecklist, saveStepsAsChecklist } from '../composables/stepsToChecklist.js'
 
@@ -15,6 +15,9 @@ const steps = computed<Step[]>(() => props.task.steps ?? [])
 const can = computed(() => canProgress(props.task))
 const done = computed(() => steps.value.filter(s => s.done).length)
 const draft = ref('')
+// 1つも無いうちは見出しと「＋ 追加」だけ
+const adding = ref(false), input = ref<HTMLInputElement | null>(null)
+async function begin() { adding.value = true; await nextTick(); input.value?.focus() }
 
 function _save(list: Step[]) { updateProgress(props.task.id, { steps: list }) }
 function toggle(s: Step) { if (can.value) _save(steps.value.map(x => (x.id === s.id ? { ...x, done: !x.done } : x))) }
@@ -36,15 +39,15 @@ async function keepAsChecklist() {
 
 <template>
   <div class="tst">
-    <span v-if="steps.length" class="tst-h">子タスク {{ done }} / {{ steps.length }}</span>
+    <div class="tst-h"><b>子タスク</b><span v-if="steps.length">{{ done }} / {{ steps.length }}</span><button v-else-if="can && !adding" type="button" aria-label="子タスクを追加" @click="begin">＋ 追加</button></div>
     <div v-for="s in steps" :key="s.id" class="tst-r">
       <button type="button" :class="['tst-s', { ok: s.done }]" :disabled="!can" :aria-pressed="s.done" @click="toggle(s)">
         <i aria-hidden="true">{{ s.done ? '✓' : '' }}</i><span>{{ s.text }}</span>
       </button>
       <button v-if="can" type="button" class="tst-x" :aria-label="`${s.text}を消す`" @click="remove(s)">✕</button>
     </div>
-    <form v-if="can" class="tst-add" @submit.prevent="add">
-      <input v-model="draft" type="text" maxlength="100" aria-label="子タスク" placeholder="子タスク" />
+    <form v-if="can && (steps.length || adding)" class="tst-add" @submit.prevent="add">
+      <input ref="input" v-model="draft" type="text" maxlength="100" aria-label="子タスク" placeholder="子タスク" />
       <button type="submit" :disabled="!draft.trim()" aria-label="子タスクを足す"><LineIcon name="plus" /></button>
     </form>
     <button v-if="canKeep" type="button" class="tst-keep" @click="keepAsChecklist">この子タスクをチェック表に入れる</button>
@@ -53,8 +56,10 @@ async function keepAsChecklist() {
 </template>
 
 <style scoped>
-.tst { display: grid; gap: 6px; }
-.tst-h { font-size: 12px; font-weight: 900; color: var(--text-muted); }
+.tst { display: grid; gap: 6px; padding: 4px 14px; border-radius: 14px; background: var(--surface, #fff); }
+.tst > :last-child:not(.tst-h) { margin-bottom: 10px; }
+.tst-h { display: flex; align-items: center; justify-content: space-between; min-height: 44px; font-size: 14px; font-weight: 700; }
+.tst-h button { min-height: 44px; padding: 0 4px; border: 0; background: none; color: #303130; font: inherit; cursor: pointer; }
 .tst-r { display: flex; gap: 4px; align-items: center; }
 .tst-x { flex: none; width: 44px; min-height: 44px; border: none; border-radius: 12px; background: none; color: #8aa0a8; font-size: 14px; cursor: pointer; }
 .tst-s { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 12px; border: none; border-radius: 12px; background: #f3f8fa; font: inherit; text-align: left; color: var(--text); cursor: pointer; }

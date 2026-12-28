@@ -107,10 +107,10 @@ const _when = (iso: string) => { const d = new Date(iso); return Number.isNaN(d.
 </template>
 
 <style scoped>
-.tm { display: grid; gap: 6px; padding: 10px 12px; border-radius: 14px; background: #f4f8f9; border: 1px solid #dde7ea; }
+.tm { display: grid; gap: 6px; padding: 4px 14px 12px; border-radius: 14px; background: var(--surface, #fff); }
 .tm-h { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.tm-h b { display: inline-flex; align-items: center; gap: 5px; font-size: 13px; font-weight: 900; color: #3d5560; letter-spacing: .04em; }
-.tm-ed { border: 1px solid #cfdde1; background: #fff; color: #3d5560; border-radius: 9px; padding: 4px 12px; font: inherit; font-size: 12.5px; font-weight: 800; cursor: pointer; min-height: 44px; }
+.tm-h b { display: inline-flex; align-items: center; gap: 5px; min-height: 44px; font-size: 14px; font-weight: 700; color: var(--text); }
+.tm-ed { border: 0; background: none; color: #303130; padding: 0 4px; font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; min-height: 44px; }
 .tm-body { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14.5px; line-height: 1.65; color: #12303a; max-height: 40vh; overflow-y: auto; }
 .tm-body.clamp { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; max-height: none; }
 .tm-more { justify-self: start; border: none; background: none; min-height: 44px; padding: 0; font: inherit; font-size: 13px; font-weight: 800; color: #5b6f78; cursor: pointer; }

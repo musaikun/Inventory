@@ -8,9 +8,12 @@ import { isAssignedToMe, isAutoTask, isEvent, type Task } from '../composables/u
 import { useTaskAction } from '../composables/useTaskAction.js'
 import { hasFlow, isReturned } from '../services/taskFlow.js'
 
-const props = defineProps<{ task: Task, canEdit?: boolean }>()
+const props = defineProps<{ task: Task, canEdit?: boolean, part?: 'top' | 'assign' | 'more' }>()   // part: 詳細で、知らせと開始（top）／差し戻し（assign）／終了（more）に分ける
 const emit = defineEmits<{ assign: [] }>()
 const { busy, act, toastMsg, toastShow, toastType } = useTaskAction()
+const top = computed(() => !props.part || props.part === 'top')
+const back = computed(() => canReturn.value && (!props.part || props.part === 'assign'))
+const closable = computed(() => manage.value && !props.task.doneAt && (!props.part || props.part === 'more'))
 const usable = computed(() => { const t = props.task; return hasFlow(t) && isAuthenticated.value && !t.deletedAt && !t.kind && !t.visibility && t.assign !== 'all' && !isAutoTask(t) && !isEvent(t) })
 const creator = computed(() => isMeId(props.task.createdById) || !currentStaff.value)
 const manage = computed(() => usable.value && (creator.value || isAdmin.value))
@@ -31,25 +34,25 @@ const giveBack = () => run('return', props.task.claimed ? '担当を返しまし
 const close = () => run('close', '対応不要で終了しました', { title: '対応不要で終了', body: `「${props.task.text}」を終わりにします。完了の数には入りません。`, placeholder: '理由（書かなくてもかまいません）', allowEmpty: true, ok: '終了する' })
 </script>
 <template>
-  <div v-if="returned" class="tf note">
+  <div v-if="top && returned" class="tf note">
     <strong>{{ isReturned(task) ? '担当が決まっていません' : '担当が返されました' }}</strong>
     <p>{{ task.returnedBy }}さん：{{ task.returnReason }}</p>
     <button v-if="isReturned(task) && canEdit" type="button" class="pri" @click="emit('assign')">担当を決める</button>
   </div>
-  <div v-if="usable && task.reopenReason != null" class="tf note">
+  <div v-if="top && usable && task.reopenReason != null" class="tf note">
     <strong>管理者が未完了に戻しました</strong>
     <p>{{ task.reopenReason }}</p>
     <button type="button" class="pri" :disabled="busy" @click="run('ackReopen', '確認しました')">確認しました</button>
   </div>
-  <div v-if="usable && task.closedAt" class="tf note">
+  <div v-if="top && usable && task.closedAt" class="tf note">
     <strong>対応不要で終了</strong>
     <p v-if="task.closeReason">{{ task.closeReason }}</p>
     <button v-if="manage" type="button" class="pri" :disabled="busy" @click="run('revive', '元に戻しました')">元に戻す</button>
   </div>
-  <button v-if="canStart" type="button" class="tf-start" :disabled="busy" @click="start">作業を開始</button>
-  <div v-if="canReturn || (manage && !task.doneAt)" class="tf acts">
-    <button v-if="canReturn" type="button" :disabled="busy" @click="giveBack">{{ task.claimed ? '理由を添えて担当を返す' : '登録した人に差し戻す' }}</button>
-    <button v-if="manage && !task.doneAt" type="button" :disabled="busy" @click="close">対応不要で終了</button>
+  <button v-if="top && canStart" type="button" class="tf-start" :disabled="busy" @click="start">作業を開始</button>
+  <div v-if="back || closable" class="tf acts">
+    <button v-if="back" type="button" :disabled="busy" @click="giveBack">{{ task.claimed ? '理由を添えて担当を返す' : '登録した人に差し戻す' }}</button>
+    <button v-if="closable" type="button" :disabled="busy" @click="close">対応不要で終了</button>
   </div>
   <Teleport v-if="toastShow" to="body"><div class="toast" role="status" :data-type="toastType">{{ toastMsg }}</div></Teleport>
 </template>

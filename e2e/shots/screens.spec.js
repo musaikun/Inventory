@@ -334,6 +334,7 @@ const SCREENS = [
     await p.reload()
     await openSection(p,'w-others')
     await p.getByRole('button',{name:'レジ締めの確認を開く'}).or(p.locator('.ht-nm',{hasText:'レジ締めの確認'})).first().click()
+    await p.locator('.td-more > summary').click()
     await expect(p.getByRole('button',{name:'対応不要で終了',exact:true})).toBeVisible()
   }],
   ['06-staff-handoff', ['staff'], async p => {
