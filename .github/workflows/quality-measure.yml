@@ -110,7 +110,7 @@ jobs:
         timeout-minutes: 4
         run: sudo apt-get update -qq && sudo apt-get install -y -qq rclone
 
-      # KM-06: Obsidian のバケットに今ある STATUS.md の1行目（同期した commit）を読む。読めなければ KM-06 は測れない
+      # KM-06: Obsidian のバケットに今ある STATUS.md の見出し（同期した commit。先頭に文書のプロパティが付く）を読む。読めなければ KM-06 は測れない
       - name: Read Obsidian status
         if: steps.once.outputs.go == 'true' && steps.keys.outputs.ready == 'true'
         env:
@@ -120,7 +120,7 @@ jobs:
           RCLONE_CONFIG_R2_SECRET_ACCESS_KEY: ${{ secrets.R2_DOCS_SECRET_ACCESS_KEY }}
           RCLONE_CONFIG_R2_ENDPOINT: https://${{ env.CLOUDFLARE_ACCOUNT_ID }}.r2.cloudflarestorage.com
           RCLONE_CONFIG_R2_NO_CHECK_BUCKET: 'true'
-        run: rclone cat "r2:${BUCKET}/STATUS.md" --count 400 > "$RUNNER_TEMP/obsidian-status.md" || echo "STATUS.md を読めない"
+        run: rclone cat "r2:${BUCKET}/STATUS.md" --count 2000 > "$RUNNER_TEMP/obsidian-status.md" || echo "STATUS.md を読めない"
 
       # OBS-02: 本番の重大なエラーの要約（指紋と数だけ）。鍵はこの step にだけ渡す（Measure は依存の多い検査を走らせるので渡さない）
       - name: Read production errors

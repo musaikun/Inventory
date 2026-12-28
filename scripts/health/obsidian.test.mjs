@@ -26,6 +26,8 @@ test('バケットが古い・最後の変更を含まない・失敗なら fail
   assert.equal(obsidianEvidence({ ...base, api: api(run), git: git(false), statusFile: statusFile('# 状況 — v1（abcdef1 2026-12-12）') }).value.pass, false)
   assert.equal(obsidianEvidence({ ...base, api: api({ ...run, conclusion: 'failure' }), statusFile: statusFile('# 状況 — v1（abcdef1 x）') }).value.pass, false)
   assert.equal(obsidianEvidence({ ...base, api: api(run), statusFile: undefined }).status, 'error')
+  // 本物の STATUS.md は先頭に文書のプロパティが付く。見出しの行を読む
+  assert.equal(obsidianEvidence({ ...base, api: api(run), statusFile: statusFile('---\nsummary: x\nstatus: 生成\n---\n\n# 状況 — v1（abcdef1 2026-12-12）') }).value.pass, true)
 })
 
 test('KM-06: 最後の docs の変更は1時間より前のものを見る（同じ push で走っている同期で落とさない）', () => {

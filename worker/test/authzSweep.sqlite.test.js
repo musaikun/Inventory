@@ -77,6 +77,8 @@ const DENY = [
   ['GET', '/store/*/export', `${S}/export`],
   ['GET', '/store/*/tasks', `${S}/tasks`],
   ['POST', '/store/*/tasks', `${S}/tasks`],
+  ['GET', '/store/*/reminders', `${S}/reminders`],
+  ['POST', '/store/*/reminders', `${S}/reminders`],
   ['GET', '/store/*/tasks/*/files', `${S}/tasks/t1/files`],
   ['GET', '/store/*/tasks/*/notes', `${S}/tasks/t1/notes`],
   ['POST', '/store/*/tasks/*/files', `${S}/tasks/t1/files`],
