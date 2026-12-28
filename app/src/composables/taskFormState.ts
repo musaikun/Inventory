@@ -12,12 +12,12 @@ export interface TemplateLike {
 }
 export interface ChecklistLike {
   id: string; name: string; items?: TextItem[]; repeat?: string; repeatDays?: unknown; startDate?: string
-  dueTimes?: (string | null)[]; carryFrom?: string | null; endDate?: string | null; assign?: string; assigneeId?: string | null; paused?: boolean
+  dueTimes?: (string | null)[]; carryFrom?: string | null; endDate?: string | null; assign?: string; assigneeId?: string | null; assigneeName?: string | null; paused?: boolean
 }
 export interface TaskLike {
   id: string; text: string; note?: string; date?: string | null; dueTime?: string | null; endTime?: string | null; deadline?: string | null
   timeMode?: string | null; notifyDone?: boolean; createdById?: string | null
-  progress?: string | null; assign?: string; assigneeId?: string | null; visibility?: string | null
+  progress?: string | null; assign?: string; assigneeId?: string | null; assigneeName?: string | null; visibility?: string | null
 }
 export interface FormDraft {
   name?: string; note?: string; day?: string; time?: string; endTime?: string; deadline?: string; tbd?: boolean
@@ -95,7 +95,7 @@ export function createTaskForm(props: FormProps, people: ComputedRef<Person[]>, 
     if (t.kind === 'progress') open.value = 'deadline'
     const a = d.assign
     if (a?.mode === 'person' && people.value.some(p => p.id === a.id)) who.value = `p:${a.id}`
-    else if (a) who.value = 'all'
+    else if (a) who.value = a.mode === 'anyone' || a.mode === 'none' ? a.mode : 'all'
   }
   // 定期を直す: 今の中身を入れる
   if (props.editOf) {
@@ -109,7 +109,7 @@ export function createTaskForm(props: FormProps, people: ComputedRef<Person[]>, 
     day.value = cl.repeat === 'none' ? (cl.startDate || today) : (cl.startDate && cl.startDate > today ? cl.startDate : today)
     const ts = (cl.dueTimes ?? []).filter((x): x is string => !!x)
     if (repeat.value === 'none') time.value = ts[0] || ''; else times.value = [...ts]
-    who.value = cl.assign === 'person' && people.value.some(p => p.id === cl.assigneeId) ? `p:${cl.assigneeId}` : 'all'
+    who.value = cl.assign === 'person' && cl.assigneeId ? `p:${cl.assigneeId}` : 'anyone'
   }
   if (props.editEvent) {
     const e = props.editEvent
@@ -121,7 +121,7 @@ export function createTaskForm(props: FormProps, people: ComputedRef<Person[]>, 
     name.value = x.text; note.value = x.note || ''; day.value = x.date ?? ''
     time.value = x.dueTime || ''; endTime.value = x.endTime || ''; deadline.value = x.deadline || ''
     tbd.value = !!x.progress && !x.deadline
-    who.value = x.assign === 'person' && people.value.some(p => p.id === x.assigneeId) ? `p:${x.assigneeId}` : 'all'
+    who.value = whoOfTask(x)
     adminsOnly.value = x.visibility === 'admins'
     timeMode.value = x.timeMode ?? ''; notifyDone.value = !!x.notifyDone
   }
@@ -150,6 +150,15 @@ export function createTaskForm(props: FormProps, people: ComputedRef<Person[]>, 
 export function setItems(f: TaskForm, src: TextItem[] | null | undefined, label: string): void {
   f.items.value = (src ?? []).map(x => ({ id: newItemId(), text: x.text }))
   f.itemsName.value = f.items.value.length ? label : ''
+}
+
+/**
+ * 業務の担当を、フォームの値（'all' 全員・'anyone' 誰でも・'none' 未定・'p:<id>'）にする。
+ * 一覧にいない人もそのまま持つ（一覧を取れないときに直して、担当が外れないように）
+ */
+export function whoOfTask(t: { assign?: string | null, assigneeId?: string | null }): string {
+  if (t.assign === 'person' && t.assigneeId) return `p:${t.assigneeId}`
+  return t.assign === 'all' || t.assign === 'none' ? t.assign : 'anyone'
 }
 
 /** 閉じる前の確認に使う中身（担当は後から既定が入ることがあるので見ない） */

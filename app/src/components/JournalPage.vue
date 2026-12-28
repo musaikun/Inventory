@@ -334,7 +334,7 @@ function placeSomeday(x: TlRow, { row, start }: { row: string, start: string }) 
 
 // ── 別の日にコピー・★ お気に入りに入れる（やること・チェック表）──
 const copyOf = ref<{ kind: string, src: Rec, title: string, sub: string, source: string, who: string, slot?: string } | null>(null)
-const _whoOfCl = (cl: Rec) => (cl.assign === 'person' && cl.assigneeId ? `p:${cl.assigneeId}` : 'all')
+const _whoOfCl = (cl: Rec) => (cl.assign === 'person' && cl.assigneeId ? `p:${cl.assigneeId}` : 'anyone')
 // 表の項目は外から来た値なので、記録の形のものだけ
 const _items = (cl: Rec): Rec[] => (Array.isArray(cl.items) ? cl.items.filter(isRecord) : [])
 const _personName = (id: unknown) => people.value.find(p => p.id === id)?.name || ''
@@ -431,7 +431,7 @@ async function favChecklist(cl: Rec) {
     />
     <ChecklistTemplatesPage v-if="ctOpen" @close="fromTemplates()" @use-checklist="t => fromTemplates({ checklist: t })" @use-template="t => fromTemplates({ template: t })" />
     <CopyDatesSheet
-      v-if="copyOf" :title="copyOf.title" :sub="copyOf.sub" :source="copyOf.source" :who="copyOf.who"
+      v-if="copyOf" :title="copyOf.title" :sub="copyOf.sub" :source="copyOf.source" :who="copyOf.who" :everyone="false"
       @close="copyOf = null" @copy="doCopy"
     />
     <Teleport to="body">

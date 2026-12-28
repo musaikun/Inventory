@@ -75,6 +75,7 @@ describe('お気に入り', () => {
     expect(cleanTemplateData('task', { assign: { mode: 'person', id: 5, name: 7 } }).assign).toEqual({ mode: 'person', id: 5, name: '' })
     expect(cleanTemplateData('task', { assign: { mode: 'person', id: 'bad id!' } }).assign).toEqual({ mode: 'all' })
     expect(cleanTemplateData('task', { assign: { mode: 'x' } }).assign).toEqual({ mode: 'all' })
+    for (const mode of ['anyone', 'none']) expect(cleanTemplateData('task', { assign: { mode, id: 'st1' } }).assign).toEqual({ mode })
     expect(cleanTemplateData('task', { assign: 'person' })).toEqual({})
     expect(cleanTemplateData('task', { dueTime: 1500 })).toEqual({})
     expect(cleanTemplateData('checklist', { repeat: 7 }).repeat).toBe('none')

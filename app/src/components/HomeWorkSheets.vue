@@ -3,7 +3,7 @@
  * ホームの上に開く業務の画面（SessionListPage から分けた）: やること・イベントの詳細、進行中のシート、業務管理、ルーティンの実施、
  * 業務の追加、チェック表の編集。開くのは親（defineExpose の openItem・openAdd など）
  */
-import { ref, watch } from 'vue'
+import { onUnmounted, ref, watch } from 'vue'
 import {currentStaff,isAuthenticated,isAdmin} from '../composables/useAuth.js'
 import {shopCode} from '../composables/storeShopCode.js'
 import {readDraft,saveDraft,clearDraft,type DraftSlot,type WorkDraft} from '../composables/workDraft.js'
@@ -29,6 +29,7 @@ import { openStaffPage } from '../composables/staffNav.js'
 import type { Task } from '../composables/useTasks.js'
 import { checklists, type Checklist } from '../composables/useChecklists.js'
 import { isRecord } from '../composables/configShape'
+import type { Added } from '../composables/useTaskSubmit'
 import { localDateKey } from '../utils/localDate.js'
 
 /** 業務の追加に渡すもの（付けるチェック表・テンプレート・戻ってきたときの中身・直す元） */
@@ -90,6 +91,16 @@ async function keep(req:AddReq){
   taskAdd.value=null
   choosing.value=true
 }
+// 登録したものは、閉じている欄や先の日に入ることがある。どこに入ったかを短く知らせる（UX-001）
+const added = ref('')
+let addedT: ReturnType<typeof setTimeout> | undefined
+const WHERE: Record<string, string> = { today: '今日のタスク', plan: 'これから', progress: '進行中', someday: 'いつか', repeat: 'ルーティン' }
+function onAdded(x: Added) {
+  const at = WHERE[x.kind]
+  added.value = x.removed ? `「${x.name}」を削除しました` : x.edited ? `「${x.name}」を保存しました` : `「${x.name}」を${at ? `「${at}」に` : ''}登録しました`
+  clearTimeout(addedT); addedT = setTimeout(() => { added.value = '' }, 3500)
+}
+onUnmounted(() => clearTimeout(addedT))
 const opt = (v: unknown) => (isRecord(v) ? v : undefined)
 
 defineExpose({
@@ -133,11 +144,12 @@ defineExpose({
     @open="t => { menuOf = null; openItem({ type: t.progress ? 'progress' : 'task', id: t.id }) }"
   />
   <UndoBar />
+  <Teleport to="body"><div v-if="added" class="toast" data-type="success" role="status">{{ added }}</div></Teleport>
   <TaskDetailPage v-if="homeTask" :key="homeTask" :task-id="homeTask" @close="homeTask = null" @open="id => homeTask = id" />
   <ProgressSheet v-if="homeProg" :task="homeProg" @close="homeProg = null" @edit="x => { homeProg = null; taskAdd = { editTaskOf: x } }" />
   <TaskAddSheet
     v-if="taskAdd" allow-draft :quick="!taskAdd.event && !taskAdd.editOf && !taskAdd.editTaskOf" :destinations="destinations" :start-kind="taskAdd.event ? 'event' : ''" :checklist="opt(taskAdd.checklist)" :template="opt(taskAdd.template)" :draft="opt(taskAdd.draft)"
-    :edit-of="opt(taskAdd.editOf)" :edit-task-of="opt(taskAdd.editTaskOf)" @keep="keep" @close="taskAdd = null" @templates="toTemplates"
+    :edit-of="opt(taskAdd.editOf)" :edit-task-of="opt(taskAdd.editTaskOf)" @keep="keep" @added="onAdded" @close="taskAdd = null" @templates="toTemplates"
   />
 </template>
 

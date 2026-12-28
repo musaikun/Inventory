@@ -16,7 +16,8 @@ const props = defineProps({
   title: { type: String, required: true },
   sub: { type: String, default: '' },
   source: { type: String, default: '' },   // 元の日（枠で示す）
-  who: { type: String, default: 'all' },   // 'all' | 'p:<id>'
+  who: { type: String, default: 'all' },   // 'all' | 'anyone' | 'none' | 'p:<id>'
+  everyone: { type: Boolean, default: true },   // 「全員」を選べるか（ルーティン・チェック表には無い）
 })
 const emit = defineEmits(['close', 'copy'])
 const WEEK = ['日', '月', '火', '水', '木', '金', '土']
@@ -77,7 +78,8 @@ useEscapeKey(() => emit('close'))
         <label v-if="hasStaff" class="cd-lb">担当
           <select v-model="whoSel" class="cd-in">
             <option :value="who">そのまま</option>
-            <option v-if="who !== 'all'" value="all">全員</option>
+            <option v-if="who !== 'anyone'" value="anyone">誰でも</option>
+            <option v-if="everyone && who !== 'all'" value="all">全員</option>
             <option v-for="p in people" :key="p.id" :value="`p:${p.id}`" :disabled="`p:${p.id}` === who">{{ p.name }}{{ isMeId(p.id) ? '（自分）' : '' }}</option>
           </select>
         </label>

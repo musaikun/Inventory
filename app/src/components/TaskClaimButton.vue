@@ -108,7 +108,7 @@ async function change(assignmentAction:keyof typeof messages) {
   <button v-else-if="task && (action === 'notice' || action === 'received' || action === 'declined')" type="button" class="attention"
     :aria-label="task.text + (action === 'notice' ? 'の担当変更を確認' : 'の引き継ぎを確認')" @click.stop="emit('attention',task.id)">!</button>
   <span v-else-if="action === 'sent'" class="mine">依頼中</span>
-  <button v-else-if="action === 'claim' || action === 'release'" type="button" class="claim" :disabled="busy" @click.stop="change(action === 'claim' ? 'claim' : 'release')">
+  <button v-else-if="action === 'claim' || action === 'release'" type="button" :class="['claim', { pri: detail && action === 'claim' }]" :disabled="busy" @click.stop="change(action === 'claim' ? 'claim' : 'release')">
     {{ busy ? '更新中…' : action === 'claim' ? '引き受ける' : '引き受けを取り消す' }}
   </button>
   <Teleport v-if="toastShow" to="body"><div class="toast" :data-type="toastType" role="status">{{ toastMsg }}</div></Teleport>
@@ -122,5 +122,6 @@ async function change(assignmentAction:keyof typeof messages) {
 .accept:disabled { opacity:.5 }
 .claim,.mine { flex:none; font-size:12px; font-weight:700; color:#2c2d2c }
 .claim { min-height:44px; border:none; background:transparent; padding:0 6px; cursor:pointer; text-decoration:underline; text-underline-offset:3px }
+.claim.pri { min-height:46px; border-radius:12px; background:#2f3130; color:#fff; font-size:15px; font-weight:800; text-decoration:none }
 .claim:disabled { opacity:.55 }
 </style>

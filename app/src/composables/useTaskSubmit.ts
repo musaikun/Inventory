@@ -7,7 +7,7 @@ import { taskOptions, routineOptions } from './taskFeatures.js'
 import { uploadTaskFiles } from './taskUploads.js'
 import { isAdmin } from './useAuth.js'
 import { isRecord } from './configShape'
-import type { TaskForm, ChecklistLike, TaskLike } from './taskFormState'
+import { whoOfTask, type TaskForm, type ChecklistLike, type TaskLike } from './taskFormState'
 
 export interface Added { kind: string; name: string; edited?: boolean; removed?: boolean }
 
@@ -149,8 +149,7 @@ export function useTaskSubmit(o: Options) {
       ...(isAdmin.value ? { visibility: f.adminsOnly.value ? 'admins' : null } : {}),
     })
     if (!ok) throw new Error('直せませんでした')
-    const was = x.assign === 'person' ? `p:${x.assigneeId}` : 'all'
-    if (f.who.value !== was) setTaskAssign(x.id, assignTask())
+    if (f.who.value !== whoOfTask(x)) setTaskAssign(x.id, assignTask())
     if ((x.note || '') !== f.note.value.trim()) setTaskNote(x.id, f.note.value)
     if ((x.deadline || '') !== f.deadline.value || (f.isProg.value && !x.progress)) {
       updateProgress(x.id, { deadline: f.deadline.value || null, ...(f.isProg.value && !x.progress ? { progress: 'doing' } : {}) })

@@ -85,6 +85,18 @@ describe('担当と見せる人', () => {
     expect((await tasks()).find(x => x.text === '棚の整理').assign).toBe('all')
   })
 
+  it('登録した業務を直すときは、いまの担当（誰でも・未定）を出し、3つから選べる', async () => {
+    await staff([{ id: 's1', name: '佐藤' }])
+    const { addTask } = await import('../composables/useTasks.js')
+    const t = addTask('2099-01-05', '倉庫の確認', { mode: 'anyone' })
+    await mount({ editTaskOf: t })
+    expect(val('who')).toBe('誰でも')
+    await click(row('who'))
+    expect([...sheet().querySelectorAll('.ta-list button > span')].map(x => x.firstChild.textContent)).toEqual(['誰でも', '全員', '未定', '佐藤'])
+    await click(btn('未定', sheet().querySelector('.ta-modal'))); await click(go())
+    expect((await tasks()).find(x => x.id === t.id).assign).toBe('none')
+  })
+
   it('管理者は「見せる人」を管理者だけにできる。定期・チェック表付きの日のものには出さない', async () => {
     await mount()
     expect(val('vis')).toBe('全員')

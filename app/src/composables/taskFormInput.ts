@@ -38,7 +38,7 @@ export function asChecklist(v: unknown): ChecklistLike | null {
   return {
     id: v.id, name: v.name, items: textItems(v.items), repeat: str(v.repeat), repeatDays: v.repeatDays, startDate: str(v.startDate),
     dueTimes: Array.isArray(v.dueTimes) ? v.dueTimes.map(strOrNull).map(x => x ?? null) : undefined,
-    assign: str(v.assign), assigneeId: strOrNull(v.assigneeId), paused: v.paused === true, carryFrom: strOrNull(v.carryFrom), endDate: strOrNull(v.endDate),
+    assign: str(v.assign), assigneeId: strOrNull(v.assigneeId), assigneeName: strOrNull(v.assigneeName), paused: v.paused === true, carryFrom: strOrNull(v.carryFrom), endDate: strOrNull(v.endDate),
   }
 }
 
@@ -46,7 +46,7 @@ export function asTask(v: unknown): TaskLike | null {
   if (!isRecord(v) || typeof v.id !== 'string' || typeof v.text !== 'string') return null
   return {
     id: v.id, text: v.text, note: str(v.note), date: strOrNull(v.date), dueTime: strOrNull(v.dueTime), endTime: strOrNull(v.endTime), timeMode: strOrNull(v.timeMode), notifyDone: v.notifyDone === true, createdById: strOrNull(v.createdById),
-    deadline: strOrNull(v.deadline), progress: strOrNull(v.progress), assign: str(v.assign), assigneeId: strOrNull(v.assigneeId), visibility: strOrNull(v.visibility),
+    deadline: strOrNull(v.deadline), progress: strOrNull(v.progress), assign: str(v.assign), assigneeId: strOrNull(v.assigneeId), assigneeName: strOrNull(v.assigneeName), visibility: strOrNull(v.visibility),
   }
 }
 

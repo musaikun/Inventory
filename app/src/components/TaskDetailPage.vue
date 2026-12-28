@@ -20,11 +20,11 @@ import ChangeLog from './ChangeLog.vue'
 import TaskAddSheet from './TaskAddSheet.vue'
 import CopyDatesSheet from './CopyDatesSheet.vue'
 import TaskQuick from './TaskQuick.vue'
-import { copySub, copyTask, copyWho } from '../composables/taskActions.js'
+import { copySub, copyTask, copyWho, deleteTask, sameAssign } from '../composables/taskActions.js'
 import { useEscapeKey } from '../composables/useEscapeKey.js'
 import { askConfirm } from '../composables/askConfirm.js'
 import {
-  aliveTasks, isEvent, toggleTask, canToggleTask, toggleDenyReason, isMarkedByMe, isAssignedToMe, canEditTask, canRemoveTask, removeTask,
+  aliveTasks, isEvent, toggleTask, canToggleTask, toggleDenyReason, isMarkedByMe, isAssignedToMe, canEditTask, canRemoveTask,
   canProgress, startTask, markTaskSeen,
 } from '../composables/useTasks.js'
 import { addTemplate, canAddTemplate } from '../composables/useTemplates.js'
@@ -72,7 +72,7 @@ const rows = computed(() => {
       const names = (x.doneList || []).map(y => y.name).filter(Boolean)
       a = `全員 ${Math.min(names.length, need)}/${need}${names.length ? `（${names.join('・')}）` : ''}`
     } else if (x.assign === 'none') a = '未定'
-    else a = 'だれでも'
+    else a = '誰でも'
     out.push({ k: '担当', v: a })
   }
   out.push({ k: '登録', v: `${x.createdBy || 'だれか'}${x.createdAt ? ` ・ ${when(x.createdAt)}` : ''}` })
@@ -94,6 +94,7 @@ function toggle() { if (canToggle.value && t.value) toggleTask(t.value.id) }
 const editOpen = ref(false)
 const canEdit = computed(() => !!t.value && canEditTask(t.value))
 const canCreate = computed(() => can('task.create'))
+const offered = computed(() => t.value?.assign === 'anyone')
 
 // 別の日にコピー・お気に入り
 const copyOpen = ref(false)
@@ -105,7 +106,7 @@ async function fav() {
   const x = t.value
   if (!x) return
   const kind = x.progress ? 'progress' : x.date === '' ? 'someday' : 'task'
-  const assign = x.assign === 'person' ? { mode: 'person', id: x.assigneeId, name: x.assigneeName || '' } : { mode: 'all' }
+  const assign = sameAssign(x)
   try { await addTemplate(kind, x.text, { dueTime: x.dueTime || undefined, note: x.note || undefined, assign }); say(`「${x.text}」をお気に入りに入れました`) }
   catch (e) { say(errorText(e, 'お気に入りに入れられませんでした')) }
 }
@@ -113,7 +114,7 @@ function start() { const x = t.value; if (x && startTask(x.id)) say(`「${x.text
 async function remove() {
   const x = t.value
   if (!x || !await askConfirm({ title: `「${x.text}」を削除しますか？`, ok: '削除', danger: true })) return
-  if (removeTask(x.id)) emit('close')
+  if (deleteTask(x)) emit('close')
 }
 </script>
 
@@ -145,8 +146,10 @@ async function remove() {
       </section>
 
       <TaskRework v-if="t.doneAt && t.rework" :task="t" />
+      <!-- まだ誰も持っていない業務は、引き受けるのが先 -->
+      <TaskClaimButton v-if="offered" :task="t" detail />
       <TaskFlow v-if="!ev" :task="t" :can-edit="canEdit" @assign="editOpen = true" />
-      <TaskClaimButton :task="t" detail />
+      <TaskClaimButton v-if="!offered" :task="t" detail />
       <PlanTasks v-if="ev" :plan="t" :can-add="canCreate" @add="planAdd = true" @open="id => emit('open', id)" />
       <TaskMemo :task="t" />
       <TaskSteps v-if="!ev && (t.steps?.length || canProgress(t))" :task="t" />
@@ -176,7 +179,7 @@ async function remove() {
   flex: none; display: flex; align-items: center; gap: 8px; padding: 12px 14px;
   padding-top: calc(12px + env(safe-area-inset-top, 0px)); background: #fff; border-bottom: 1px solid #d6e6ea;
 }
-.td-back { width: 64px; text-align: left; border: none; background: none; color: var(--primary, #2f3130); font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; padding: 4px 2px; }
+.td-back { width: 64px; min-height: 44px; margin: -8px 0; text-align: left; border: none; background: none; color: var(--primary, #2f3130); font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; padding: 4px 2px; }
 .td-sp { width: 64px; }
 .td-kind { flex: 1; text-align: center; font-size: 15px; font-weight: 800; color: #12303a; }
 .td-kind.ev { color: #c2410c; }
@@ -185,16 +188,18 @@ async function remove() {
 .td-tt { display: flex; align-items: flex-start; gap: 10px; }
 .td-tt h2 { margin: 0; flex: 1; min-width: 0; font-size: 19px; font-weight: 900; line-height: 1.4; color: var(--text); overflow-wrap: anywhere; }
 .td-tt h2.done { color: #7a9098; text-decoration: line-through; }
-.td-ck { flex: none; width: 34px; height: 34px; border-radius: 50%; border: 2px solid #cecfce; background: #fff; color: transparent; display: grid; place-items: center; cursor: pointer; margin-top: 1px; }
+.td-ck { position: relative; flex: none; width: 34px; height: 34px; border-radius: 50%; border: 2px solid #cecfce; background: #fff; color: transparent; display: grid; place-items: center; cursor: pointer; margin-top: 1px; }
+/* 見た目は34px、押せる範囲は44px */
+.td-ck::after { content: ''; position: absolute; inset: -7px; border-radius: 50%; }
 .td-ck.on { background: var(--primary, #2f3130); border-color: var(--primary, #2f3130); color: #fff; }
 .td-ck:disabled { opacity: .45; cursor: default; }
-.td-deny { margin: 0; font-size: 12px; font-weight: 700; color: #5b6f78; }
+.td-deny { margin: 0; font-size: 13px; font-weight: 700; color: #5b6f78; }
 .td-dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; font-size: 14px; }
 .td-dl dt { color: #526570; font-weight: 800; }
 .td-dl dd { margin: 0; color: var(--text); font-weight: 700; overflow-wrap: anywhere; }
-.td-edit { justify-self: start; display: inline-flex; align-items: center; gap: 6px; min-height: 38px; padding: 0 14px; border: 1px solid var(--border, #d6e6ea); border-radius: 10px; background: #fff; color: var(--primary, #2f3130); font: inherit; font-size: 14px; font-weight: 800; cursor: pointer; }
+.td-edit { justify-self: start; display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 14px; border: 1px solid var(--border, #d6e6ea); border-radius: 10px; background: #fff; color: var(--primary, #2f3130); font: inherit; font-size: 14px; font-weight: 800; cursor: pointer; }
 .td-start { min-height: 46px; border: none; border-radius: 12px; background: var(--grad-btn); color: var(--on-grad); font: inherit; font-size: 15px; font-weight: 900; cursor: pointer; }
 .td-more { display: flex; flex-wrap: wrap; gap: 8px; }
-.td-more button { display: inline-flex; align-items: center; gap: 6px; min-height: 38px; padding: 0 12px; border: 1px solid var(--border, #d6e6ea); border-radius: 10px; background: #fff; color: var(--text); font: inherit; font-size: 13.5px; font-weight: 700; cursor: pointer; }
-.td-del { justify-self: center; min-height: 40px; border: none; background: none; color: #b91c1c; font: inherit; font-size: 13.5px; font-weight: 800; cursor: pointer; }
+.td-more button { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 12px; border: 1px solid var(--border, #d6e6ea); border-radius: 10px; background: #fff; color: var(--text); font: inherit; font-size: 13.5px; font-weight: 700; cursor: pointer; }
+.td-del { justify-self: center; min-height: 44px; padding: 0 16px; border: none; background: none; color: #b91c1c; font: inherit; font-size: 13.5px; font-weight: 800; cursor: pointer; }
 </style>

@@ -56,7 +56,7 @@ async function keepAsChecklist() {
 .tst { display: grid; gap: 6px; }
 .tst-h { font-size: 12px; font-weight: 900; color: var(--text-muted); }
 .tst-r { display: flex; gap: 4px; align-items: center; }
-.tst-x { flex: none; width: 40px; min-height: 44px; border: none; border-radius: 12px; background: none; color: #8aa0a8; font-size: 14px; cursor: pointer; }
+.tst-x { flex: none; width: 44px; min-height: 44px; border: none; border-radius: 12px; background: none; color: #8aa0a8; font-size: 14px; cursor: pointer; }
 .tst-s { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 12px; border: none; border-radius: 12px; background: #f3f8fa; font: inherit; text-align: left; color: var(--text); cursor: pointer; }
 .tst-s:disabled { cursor: default; }
 .tst-s i { flex: none; width: 22px; height: 22px; border-radius: 7px; display: grid; place-items: center; font-style: normal; font-size: 13px; font-weight: 900; color: #fff; background: #fff; box-shadow: inset 0 0 0 2px #cecfce; }
@@ -64,9 +64,9 @@ async function keepAsChecklist() {
 .tst-s span { flex: 1; font-size: 14px; font-weight: 700; }
 .tst-s.ok span { color: #8aa0a8; text-decoration: line-through; }
 .tst-add { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
-.tst-add input { flex: 1; min-width: 120px; min-height: 40px; border: 1.5px solid #d6e6ea; border-radius: 12px; padding: 0 12px; font: inherit; font-size: 14px; background: var(--surface); color: var(--text); }
-.tst-add button { min-width: 40px; min-height: 40px; border: none; border-radius: 12px; background: #f3f4f3; color: #2f302f; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 4px; font: inherit; font-size: 13px; font-weight: 800; }
+.tst-add input { flex: 1; min-width: 120px; min-height: 44px; border: 1.5px solid #d6e6ea; border-radius: 12px; padding: 0 12px; font: inherit; font-size: 16px; background: var(--surface); color: var(--text); }
+.tst-add button { min-width: 44px; min-height: 44px; border: none; border-radius: 12px; background: #f3f4f3; color: #2f302f; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 4px; font: inherit; font-size: 13px; font-weight: 800; }
 .tst-add button:disabled { opacity: .4; }
-.tst-keep { justify-self: start; min-height: 36px; padding: 0 12px; border: 1px dashed #d6e6ea; border-radius: 10px; background: var(--surface); font: inherit; font-size: 13px; font-weight: 800; color: var(--primary, #2f3130); cursor: pointer; }
+.tst-keep { justify-self: start; min-height: 44px; padding: 0 12px; border: 1px dashed #d6e6ea; border-radius: 10px; background: var(--surface); font: inherit; font-size: 13px; font-weight: 800; color: var(--primary, #2f3130); cursor: pointer; }
 .tst-kept { margin: 0; font-size: 12.5px; font-weight: 700; color: #047857; }
 </style>
