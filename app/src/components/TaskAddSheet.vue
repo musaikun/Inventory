@@ -151,7 +151,16 @@ const notifyOk = computed(() => optionsOk.value && hasStaff.value && (!editTaskI
 const timeText = computed(() => timeWords(time.value, endTime.value, isEventMode.value || !taskOptions.value ? null : optionsOk.value || timeMode.value === 'from' ? timeMode.value : null))
 
 // ── 行 ──
-const whoName = computed(() => (who.value.startsWith('p:') ? (people.value.find(p => p.id === who.value.slice(2))?.name || '') : '全員'))
+// 人のほかに選べるもの。編集は登録で付けられる3つすべて（いまの担当を違う名前で出さない）、ルーティンは「誰でも」、
+// カレンダーからの新しい登録は「全員」だけ（User決定 2026-10-28）。お気に入り・下書きから入った値は出す
+const WHO_KINDS = [{ v: 'anyone', label: '誰でも', sub: 'だれか1人が済ませる' }, { v: 'all', label: '全員', sub: 'それぞれが済ませる' }, { v: 'none', label: '未定', sub: 'あとで決める' }]
+const whoKinds = computed(() => WHO_KINDS.filter(x => taskEdit || x.v === who.value || x.v === (editing ? 'anyone' : 'all')))
+const whoKind = computed(() => WHO_KINDS.find(x => x.v === who.value))
+const whoName = computed(() => {
+  if (!who.value.startsWith('p:')) return whoKind.value?.label ?? '全員'
+  const id = who.value.slice(2), was = editTaskIn ?? editOfIn
+  return people.value.find(p => p.id === id)?.name || (was?.assigneeId === id ? was.assigneeName : '') || '（名前なし）'
+})
 const rows = computed(() => isEventMode.value ? [
   { id: 'day', icon: 'date', label: '開始日', value: _dayLabel(day.value || today), set: true },
   // 期間: 終わりの日（締め切りの欄を使う。何日も続くイベント・User決定 2026-11-11）
@@ -235,7 +244,7 @@ useLayerWhile(() => open.value, () => { open.value = '' })
       <form class="ta pt-sheet" :class="{quick}" role="dialog" :aria-label="heading" @submit.prevent="quick ? quickRef?.submit() : submit()">
         <QuickTask v-if="quick" ref="quickRef" :form="f" :today="today" :kind="kind.label"
           :targets="destinations" :rows="rows" :show-note="showNote" :single="single" :notify-ok="notifyOk" :saved="!!saved" :busy="busy" :can-submit="canSubmit"
-          @date="chooseDate" @cancel="tryClose" @open="toggleRow" @clear="clearSetting" @keep="req=>emit('keep',req)" @submit="submit" @close="forget(); emit('close')">
+          @date="chooseDate" @cancel="tryClose" @open="toggleRow" @clear="clearSetting" @keep="req=>emit('keep',req)" @submit="submit" @sent="emit('added', { kind: '', name: name.trim() })" @close="forget(); emit('close')">
           <p v-if="err" class="ta-err" role="alert">{{ err }}</p>
           <template #checklist>
             <details v-if="items.length">
@@ -341,7 +350,7 @@ useLayerWhile(() => open.value, () => { open.value = '' })
               </div>
 
               <div v-if="open === 'who'" class="ta-list">
-                <button type="button" @click="pickWho('all')"><i class="av all">全</i><span>全員</span><b v-if="who === 'all'">✓</b></button>
+                <button v-for="x in whoKinds" :key="x.v" type="button" @click="pickWho(x.v)"><i class="av all" aria-hidden="true">{{ x.label.slice(0, 1) }}</i><span class="tl">{{ x.label }}<small v-if="taskEdit">{{ x.sub }}</small></span><b v-if="who === x.v">✓</b></button>
                 <button v-for="p in people" :key="p.id" type="button" @click="pickWho(`p:${p.id}`)"><i class="av">{{ (p.name || '?').slice(0, 1) }}</i><span>{{ p.name }}</span><b v-if="who === `p:${p.id}`">✓</b></button>
               </div>
 
@@ -437,7 +446,7 @@ useLayerWhile(() => open.value, () => { open.value = '' })
 .ta-list button { width: 100%; display: flex; align-items: center; gap: 10px; min-height: 46px; padding: 6px 16px 6px 0; border: none; border-top: 1px solid #eef2f4; background: none; font: inherit; font-size: 14.5px; font-weight: 700; color: var(--text); cursor: pointer; text-align: left; }
 .ta-list button span { flex: 1; min-width: 0; }
 .ta-list .tl { display: flex; flex-direction: column; gap: 1px; }
-.ta-list .tl small { font-size: 11.5px; font-weight: 700; color: #8aa0a8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ta-list .tl small { font-size: 12.5px; font-weight: 600; color: #526d7e; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ta-list b { color: var(--primary, #2f3130); }
 .ta-list .av { flex: none; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; font-style: normal; font-size: 12px; font-weight: 900; color: #fff; background: #2f3130; }
 .ta-list .av.all { background: #94a3b8; }

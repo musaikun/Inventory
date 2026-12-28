@@ -18,7 +18,7 @@ import {TASK_TEXT_MAX,TASK_NOTE_MAX} from '../services/taskFields.js'
 
 type Row={id:string,label:string,value:string,set:boolean}
 const props=defineProps<{form:TaskForm,rows:Row[],today:string,targets?:RegistrationTargets,canSubmit:boolean,busy:boolean,showNote:boolean,single:boolean,notifyOk:boolean,saved:boolean,kind:string}>()
-const emit=defineEmits<{cancel:[],open:[id:string],clear:[id:string],keep:[value:unknown],close:[],submit:[],date:[day:string]}>()
+const emit=defineEmits<{cancel:[],open:[id:string],clear:[id:string],keep:[value:unknown],close:[],sent:[],submit:[],date:[day:string]}>()
 const {name,day,who,items,note,repeat,weekdays,monthDays,time,endTime,times,deadline,tbd,adminsOnly,isProg,timeMode,notifyDone,files,carryOver}=props.form
 const tomorrow=localDateKey(new Date(new Date(props.today+'T12:00:00').getTime()+86400000))
 const expanded=ref(false),ids=ref<string[]>([]),sending=ref(false),message=ref('')
@@ -97,7 +97,7 @@ function keep(){emit('keep',{draft:draftOf(props.form),event:false})}
 /** 残りの添付を送る。全部送れたら閉じる。残れば画面に置いて送り直せるようにする */
 async function sendFiles(id:string){
   if(files.value.length&&id) files.value=await uploadTaskFiles(id,files.value,privateMode.value?'personal':'group')
-  if(!files.value.length) return emit('close')
+  if(!files.value.length){emit('sent');return emit('close')}
   made.value=id
   message.value=id?`業務は登録しました。添付${files.value.length}件を送れませんでした。通信を確認して送り直してください`
     :'業務は登録しました。添付は、登録した業務を開いて足してください'
@@ -206,7 +206,7 @@ input.ta-name{height:51px}
 .dates button{padding:4px}
 button[aria-pressed=true]{border-color:#393a39;background:#f2f3f2;color:#313231}
 button[aria-pressed=true]::before{content:'✓ '}
-.more,header button{border:0;color:#333433;padding:0;min-height:40px}
+.more,header button{border:0;color:#333433;padding:0;min-height:44px}
 header button{font-size:14px}
 small,.ta-v{color:#526d7e;font-size:13px;font-weight:500}
 .chips{flex-wrap:wrap;gap:5px}

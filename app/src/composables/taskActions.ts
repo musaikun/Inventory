@@ -5,6 +5,7 @@ import { can, staffNames } from './useAuth.js'
 import { isMeId } from './useDeviceId.js'
 import { reminderOk, taskOptions } from './taskFeatures.js'
 import { offerUndoBar } from './undoBar.js'
+import { whoOfTask } from './taskFormState'
 import { WEEK } from './useTaskRepeat.js'
 import { localDateKey } from '../utils/localDate.js'
 
@@ -62,13 +63,15 @@ export function deleteTask(t: Task): boolean {
 }
 
 export const canCopy = (t: Task): boolean => _plain(t) && !!t.date && !t.progress && can('task.create')
-export const copyWho = (t: Task): string => (t.assign === 'person' && t.assigneeId ? `p:${t.assigneeId}` : 'all')
+export const copyWho = (t: Task): string => whoOfTask(t)
+/** 担当をそのまま写す（「誰でも」「未定」を「全員」に変えない） */
+export const sameAssign = (t: Task) => (t.assign === 'person' ? { mode: 'person', id: t.assigneeId, name: t.assigneeName || '' } : { mode: whoOfTask(t) })
 export const copySub = (t: Task): string => [t.dueTime, t.assign === 'person' ? t.assigneeName : ''].filter(Boolean).join(' ・ ')
 export function copyTask(id: string, { dates, who }: { dates: string[], who: string }): number {
   const x = taskById(id)
   if (!x) return 0
   const pid = who.startsWith('p:') ? who.slice(2) : null
-  const assign = pid ? { mode: 'person', id: pid, name: staffNames.value.find(p => p.id === pid)?.name || x.assigneeName || '' } : { mode: staffNames.value.some(p => !p.owner) ? 'all' : 'anyone' }
+  const assign = who === copyWho(x) ? sameAssign(x) : who === 'anyone' || who === 'none' ? { mode: who } : pid ? { mode: 'person', id: pid, name: staffNames.value.find(p => p.id === pid)?.name || x.assigneeName || '' } : { mode: staffNames.value.some(p => !p.owner) ? 'all' : 'anyone' }
   for (const d of dates) addTask(d, x.text, assign, x.dueTime || null, { visibility: x.visibility || null, note: x.note || '', endTime: x.endTime, ...(taskOptions.value ? { timeMode: x.timeMode ?? null, notifyDone: !!x.notifyDone && isMeId(x.createdById) } : {}) })
   return dates.length
 }

@@ -125,7 +125,7 @@ useEscapeKey(() => emit('close'))
           <dt>期限</dt>
           <dd v-if="done">{{ t.deadline ? t.deadline.slice(5).replace('-', '/') : '未定' }}</dd>
           <dd v-else><input type="date" class="ps-date" :value="t.deadline || ''" :disabled="!can" aria-label="期限" @change="onDeadline" /><span v-if="!t.deadline" class="ps-muted">未定</span></dd>
-          <dt>担当</dt><dd>{{ t.assign === 'person' ? t.assigneeName : t.assign === 'all' ? '全員' : t.assign === 'none' ? '未定' : 'だれでも' }}</dd>
+          <dt>担当</dt><dd>{{ t.assign === 'person' ? t.assigneeName : t.assign === 'all' ? '全員' : t.assign === 'none' ? '未定' : '誰でも' }}</dd>
           <template v-if="!done"><dt>動き</dt><dd :class="{ stale: idleDays(t) >= 5 }">{{ idleDays(t) ? `${idleDays(t)}日前` : '今日' }}</dd></template>
         </dl>
         <TaskRework v-if="t.doneAt && t.rework" :task="t" />

@@ -25,7 +25,7 @@ export interface TemplateData {
   repeatDays?: string
   dueTimes?: string[]
   dueTime?: string
-  assign?: { mode: 'person', id: unknown, name: string } | { mode: 'all' }
+  assign?: { mode: 'person', id: unknown, name: string } | { mode: 'all' | 'anyone' | 'none' }
   note?: string
 }
 
@@ -47,9 +47,10 @@ export function cleanTemplateData(kind: string, d: unknown = {}): TemplateData {
   if (kind === 'task' && typeof dueTime === 'string' && _TIME.test(dueTime)) out.dueTime = dueTime
   const assign = getField(d, 'assign')
   if (assign && typeof assign === 'object') {
-    const mode = getField(assign, 'mode') === 'person' ? 'person' : 'all'
+    const want = getField(assign, 'mode')
+    const mode = want === 'person' || want === 'anyone' || want === 'none' ? want : 'all'
     const id = getField(assign, 'id')
-    out.assign = mode === 'person' && _ID.test(String(id ?? '')) ? { mode, id, name: _short(getField(assign, 'name'), 40) } : { mode: 'all' }
+    out.assign = mode === 'person' && _ID.test(String(id ?? '')) ? { mode, id, name: _short(getField(assign, 'name'), 40) } : { mode: mode === 'person' ? 'all' : mode }
   }
   const note = _short(getField(d, 'note'), 500)
   if (note && kind !== 'checklist' && kind !== 'routine') out.note = note
