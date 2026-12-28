@@ -119,8 +119,13 @@ describe('ホームの骨組み', () => {
     expect(host.querySelector('.ht-box.td').textContent).toContain('一度だけ')
     expect(host.querySelector('.ht-box.td').textContent).not.toContain('開店チェック')
     expect(head()).toBe('0 / 3 完了')
-    expect(box.querySelector('.it')).toBeNull()
-    await click(box.querySelector('.fold'))
+    expect(box.querySelectorAll('.it').length, '子タスクは初めから開いておく').toBe(2)
+    await click(box.querySelector('[aria-label="開店チェックの子タスクを見る"]'))
+    expect(head(), '親の○からまとめては済ませられない').toBe('0 / 3 完了')
+    await click(box.querySelector('.kids'))
+    expect(box.querySelector('.kids').getAttribute('aria-expanded')).toBe('false')
+    await click(box.querySelector('[aria-label="開店チェックの子タスクを見る"]'))
+    expect(box.querySelector('.kids').getAttribute('aria-expanded')).toBe('true')
     await click(btn(box, '照明'))
     expect(head()).toBe('1 / 3 完了')
     expect(btn(box, '照明').getAttribute('aria-pressed')).toBe('true')
@@ -134,6 +139,8 @@ describe('ホームの骨組み', () => {
     await click(fin.querySelector('[aria-label="元栓を済みにする"]'))   // 付け間違いは、完了済みから外す
     expect(head()).toBe('1 / 3 完了')
     expect(left()).toContain('元栓')
+    await click(btn(box, 'すべてのルーティンの実施記録'))
+    await vi.waitFor(() => expect(document.querySelector('.wh select')?.value).toBe('table'))
     shopCode.value = ''
   }, 15000)
 

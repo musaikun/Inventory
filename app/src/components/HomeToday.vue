@@ -83,19 +83,20 @@ const markable = (r: TodayRow) => r.src === 'mine' || !!(teamOf(r.id)?.mine && !
         <div v-if="r.key === nowKey" class="ht-now" aria-hidden="true">{{ now }}</div>
         <slot v-if="r.src === 'shared'" :row="rowOf.get(r.key)" />
         <div v-else :class="['ht-card', r.src]" :data-key="r.key">
-          <button v-if="markable(r)" type="button" class="ht-ck" :disabled="busy" :aria-label="`${r.title}を済みにする`" @click="check(r)">
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10" /></svg>
-          </button>
           <button type="button" class="ht-nm" :aria-label="`${r.title}を開く`" @click="open(r)">
             <span class="ht-t1"><b>{{ r.title }}</b></span>
             <span v-if="subOf(r)" class="ht-t2">{{ subOf(r) }}</span>
           </button>
+          <button v-if="markable(r)" type="button" class="ht-ck" :disabled="busy" :aria-label="`${r.title}を済みにする`" @click="check(r)">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10" /></svg>
+          </button>
+          <span v-else class="ht-to" aria-hidden="true" @click="open(r)"><LineIcon name="right" /></span>
         </div>
       </template>
     </component>
     <HomeSection v-if="done.length" k="done" class="fins" title="完了済み" :n="done.length" v-bind="badge(done)" sub>
       <button v-for="r in done" :key="r.key" type="button" class="ht-card fin" :data-key="r.key" :aria-label="`${r.title}を開く`" @click="open(r)">
-        <span class="yes" aria-hidden="true"><LineIcon name="check" /></span><span class="ht-nm"><span class="ht-t1"><b>{{ r.title }}</b></span></span><span class="ht-go" aria-hidden="true"><LineIcon name="right" /></span>
+        <span class="ht-nm"><span class="ht-t1"><b>{{ r.title }}</b></span></span><span class="yes" aria-hidden="true"><LineIcon name="check" /></span>
       </button>
     </HomeSection>
   </HomeSection>

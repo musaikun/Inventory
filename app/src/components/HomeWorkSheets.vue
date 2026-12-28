@@ -48,6 +48,7 @@ const routineRun = ref<RoutineRun | null>(null), templatesOpen = ref(false), tas
 function openItem(r: unknown) {
   if (!isRecord(r)) return
   if (r.type === 'task' || r.type === 'event') homeTask.value = typeof r.id === 'string' ? r.id : null
+  else if (r.type === 'records') hub.value = { tab: 'table' }
   else if (r.type === 'menu') menuOf.value = typeof r.id === 'string' ? r.id : null
   else if (r.type === 'progress') {
     const t = taskById(r.id)

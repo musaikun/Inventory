@@ -77,7 +77,7 @@ describe('暗証番号を6桁に（D-036）', () => {
     app.unmount(); host.remove(); app = null
     await mountPage()
     expect(pinSheet(), '同じ日はもう出さない').toBeNull()
-  })
+   }, 15000)   // 最初の1件は画面一式の読み込みを待つ（遅い機械で5秒を超える）
   it('期限を過ぎたら「あとで」の日でも出す', async () => {
     const { STORAGE_KEYS } = await import('../utils/storageKeys.js')
     const { localDateKey } = await import('../utils/localDate.js')

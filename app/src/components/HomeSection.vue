@@ -6,6 +6,7 @@
  */
 import { computed } from 'vue'
 import LineIcon from './LineIcon.vue'
+import { toneOf } from '../utils/iconTone'
 import { useHomeOpen, type HomeSectionKey } from '../composables/homeOpen.js'
 import type { LoadState } from '../composables/useHomeLoad.js'
 
@@ -28,7 +29,7 @@ const said = computed(() => props.n ? `${count.value}${props.text ? '' : '件'}$
 </script>
 
 <template>
-  <section :class="['ht-box', { sub }]" :aria-label="title">
+  <section :class="['ht-box', { sub }]" :style="{ '--dot': toneOf(ICON[k] ?? '') }" :aria-label="title">
     <!-- 開閉はブラウザ（動きは utils/fold.ts）。ここは初めの状態と、覚えることだけ -->
     <details v-if="n" :open="isOpen()">
       <summary class="hs-h" @click="toggle"><span v-if="ICON[k]" class="hs-ic"><LineIcon :name="ICON[k] ?? ''" size="18" tone /></span><b>{{ title }}</b>

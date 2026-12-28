@@ -44,7 +44,7 @@
   border: none; box-shadow: 0 2px 10px rgba(6, 34, 43, .08); box-sizing: border-box; width: 100%; overflow: hidden; }
 button.ht-card { font: inherit; color: inherit; text-align: left; cursor: pointer; }
 button.ht-card:active, .ht-card .ht-nm:active { background: #f4fafb; }
-.ht-go { flex: none; font-size: 18px; font-weight: 700; color: #a9bcc2; }
+
 .ht-fabs { position: absolute; right: 16px; bottom: calc(18px + env(safe-area-inset-bottom, 0px)); z-index: 3; display: flex; align-items: center; gap: 12px; }
 /* カレンダー・＋は同じ大きさの角丸の四角（User 2026-12-24） */
 .ht-fab { width: 56px; height: 56px; border-radius: 16px; border: none; display: grid; place-items: center; cursor: pointer; box-shadow: 0 6px 18px rgba(6,34,43,.28); }
@@ -67,7 +67,8 @@ button.ht-card:active, .ht-card .ht-nm:active { background: #f4fafb; }
 .ht-t2 { font-size: 12px; font-weight: 700; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ht-ck { flex: none; width: 22px; height: 22px; border-radius: 50%; border: 1.75px solid #8fa9b1; background: #fff; color: transparent; display: grid; place-items: center; padding: 0; cursor: pointer; transition: background .15s, border-color .15s; }
 .ht-ck:active { background: var(--ok, #22a55a); border-color: var(--ok, #22a55a); color: #fff; }
-.ht-to { flex: none; width: 22px; text-align: center; font-size: 18px; font-weight: 700; color: #303130; cursor: pointer; }   /* ○で済みにできない行。押すと開く */
+/* ○で済みにできない行。○と同じ列に › を出す（押すと開く） */
+.ht-to, .ht-go { flex: none; width: 22px; display: grid; place-items: center; font-size: 18px; color: #6f868e; cursor: pointer; }
 .ht-card.ask { flex-wrap: wrap; }
 .ht-nm { flex: 1; min-width: 0; display: grid; gap: 0; border: none; background: none; padding: 4px 0; font: inherit; color: inherit; text-align: left; cursor: pointer; }
 .ht-nm b { font-size: 14px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -96,9 +97,10 @@ button.ht-card:active, .ht-card .ht-nm:active { background: #f4fafb; }
 /* 長押しでメニューが出るので、文字の選択と iOS の吹き出しは出さない */
 .ht-card { background:transparent;box-shadow:none;min-height:44px;padding-inline:3px;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:manipulation; }
 .ht-card .ht-nm b { font-size:14.5px;font-weight:650;line-height:1.35;white-space:normal;overflow-wrap:anywhere; }
-/* 行の間の線。○のある行は名前の頭から、無い行（.flat）は端から */
-.ht-card + .ht-card::before { content:'';position:absolute;top:0;left:35px;right:3px;height:1px;background:var(--ln,#e1eaed); }
-.ht-card + .ht-card.flat::before,.ht-card.flat + .ht-card::before { left:3px; }
+/* どの行も 左に「・」・右に○か › （User 2026-12-28「チェックボックスがあるのとないのがあるのが統一感がない」）。色は欄の見出しのアイコンと同じ */
+.ht-card::after { content:'';order:-1;flex:none;width:7px;height:7px;margin:0 1px;border-radius:50%;background:var(--dot,#8fa9b1); }
+/* 行の間の線 */
+.ht-card + .ht-card::before { content:'';position:absolute;top:0;left:3px;right:3px;height:1px;background:var(--ln,#e1eaed); }
 .ht-t2 { font-size:12.5px;font-weight:500;line-height:1.3; }
 .ht-ck::before { content:'';position:absolute;inset:-11px; }
 .ht-ck { position:relative; }

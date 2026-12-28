@@ -346,7 +346,7 @@ function onShortcut(k: string) {
             <HomeTaskCard v-for="r in status.app" :key="r.key" v-bind="card(r)" plain @check="quickCheck(r)" @open="emit('openItem', r.ref)" />
           </template>
           <template #alerts>
-            <button v-for="{ t, why } in handoffs" :key="t.id" :data-handoff="t.id" class="ht-card flat" type="button" @click="emit('openItem', {type:t.progress ? 'progress' : 'task', id:t.id})">
+            <button v-for="{ t, why } in handoffs" :key="t.id" :data-handoff="t.id" class="ht-card" type="button" @click="emit('openItem', {type:t.progress ? 'progress' : 'task', id:t.id})">
               <span class="ht-nm"><span class="ht-t1"><b>{{ t.text }}</b></span>
                 <span class="ht-t2">{{ why }}</span>
               </span><span class="ht-go" aria-hidden="true"><LineIcon name="right" /></span>
@@ -359,11 +359,11 @@ function onShortcut(k: string) {
           <button v-if="status.past.length > PAST_MAX" type="button" class="ht-moreb" :aria-expanded="pastAll" @click="pastAll = !pastAll">{{ pastAll ? '3件だけ表示' : `ほか${status.past.length - PAST_MAX}件` }}</button>
         </HomeSection>
         <HomeSection v-if="status.events.length" k="events" class="ev" title="本日の予定" :n="status.eventCount" v-bind="badge(refIds(status.events))">
-          <button v-for="e in status.events" :key="e.key" type="button" class="ht-card flat" :data-key="e.key" :aria-label="`${e.title}を開く`" @click="emit('openItem', e.ref)">
+          <button v-for="e in status.events" :key="e.key" type="button" class="ht-card" :data-key="e.key" :aria-label="`${e.title}を開く`" @click="emit('openItem', e.ref)">
             <span class="ht-nm">
               <span class="ht-t1"><b>{{ e.title }}</b><i v-if="isNew(e)" class="ht-nw" role="img" aria-label="新しい予定"></i></span>
               <span class="ht-t2">{{ evSub(e) }}</span>
-            </span>
+            </span><span class="ht-go" aria-hidden="true"><LineIcon name="right" /></span>
           </button>
         </HomeSection>
 
@@ -389,14 +389,14 @@ function onShortcut(k: string) {
         <HomeSection k="future" class="future" title="これから" :n="upcoming.length" v-bind="badge(upcoming.map(x => x.id))" :load="loadState">
           <template v-for="(x, i) in upcoming" :key="x.id+x.date+x.kind">
             <div v-if="upcoming[i-1]?.date !== x.date" class="ht-dayh">{{ dayHead(x.date) }}</div>
-            <button type="button" class="ht-card flat" @click="emit('openItem',{type:x.type,id:x.id})">
-              <span class="ht-nm"><b>{{ x.title }}</b><span class="ht-t2">{{ [x.kind, x.words].filter(Boolean).join(' ・ ') }}</span></span>
+            <button type="button" class="ht-card" @click="emit('openItem',{type:x.type,id:x.id})">
+              <span class="ht-nm"><b>{{ x.title }}</b><span class="ht-t2">{{ [x.kind, x.words].filter(Boolean).join(' ・ ') }}</span></span><span class="ht-go" aria-hidden="true"><LineIcon name="right" /></span>
             </button>
           </template>
         </HomeSection>
         <!-- いつか: 日付を決めていない業務 -->
         <HomeSection k="someday" class="future" title="いつか" :n="somedayTasks.length" v-bind="badge(somedayTasks.map(t => t.id))" :load="loadState">
-          <button v-for="t in somedayTasks" :key="t.id" type="button" class="ht-card flat" @click="emit('openItem',{type:t.progress ? 'progress' : 'task',id:t.id})"><span class="ht-nm"><b>{{ t.text }}</b></span></button>
+          <button v-for="t in somedayTasks" :key="t.id" type="button" class="ht-card" @click="emit('openItem',{type:t.progress ? 'progress' : 'task',id:t.id})"><span class="ht-nm"><b>{{ t.text }}</b></span><span class="ht-go" aria-hidden="true"><LineIcon name="right" /></span></button>
         </HomeSection>
     <!-- 登録した直後: 品目が無いと何も始まらないので、最初の一歩だけを出す。品目が入れば消える -->
     <section v-if="firstRun && (canImport || canCount)" class="ht-first" aria-label="はじめに">
