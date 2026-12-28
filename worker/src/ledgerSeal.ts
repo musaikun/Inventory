@@ -18,6 +18,23 @@ const READ_ROWS = 5000   // 1回の定期処理で読む行（全店あわせて
 
 const _missing = (e: unknown): boolean => /no such table:\s*(ledger_seals|ledger_cursor|change_log)/i.test(String(getField(e, 'message') ?? e))
 
+/** 1つの店の封を足す文（前の封より後の行が無ければ null） */
+async function _shopSeal(db: D1Database, code: string, rows: ChangeLogRow[], now: string): Promise<D1PreparedStatement | null> {
+  const last = await db.prepare('SELECT n, upto_seq, hash FROM ledger_seals WHERE shop_code = ? ORDER BY n DESC LIMIT 1').bind(code)
+    .first<Pick<LedgerSealRow, 'n' | 'upto_seq' | 'hash'>>()
+  // この店の前の封より後の行だけ（前の実行が途中で止まっても、封の中身が重ならない）
+  const fresh = rows.filter(x => x.seq > Number(last?.upto_seq ?? 0))
+  if (!fresh.length) return null
+  const n = Number(last?.n ?? 0) + 1
+  const prev = last?.hash ?? ''
+  const upto = fresh[fresh.length - 1]!.seq
+  const rh = await rowsHash(fresh)
+  const h = await sealHash(prev, n, upto, rh)
+  return db.prepare(`INSERT OR IGNORE INTO ledger_seals (shop_code, n, from_seq, upto_seq, rows, rows_hash, prev_hash, hash, at)
+    SELECT ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM stores WHERE shop_code = ? AND deletion_pending_at IS NULL AND deleted_at IS NULL)`)
+    .bind(code, n, Number(last?.upto_seq ?? 0), upto, fresh.length, rh, prev, h, now, code)
+}
+
 /**
  * 毎時: 前回の続きから change_log を読み、店ごとに封を1つ足す。読んだところまで印を進める。
  * 同じ範囲を2回封しても同じ値になる（INSERT OR IGNORE）。
@@ -41,19 +58,8 @@ export async function sealLedgers(
   }
   const stmts: D1PreparedStatement[] = []
   for (const [code, rows] of byShop) {
-    const last = await db.prepare('SELECT n, upto_seq, hash FROM ledger_seals WHERE shop_code = ? ORDER BY n DESC LIMIT 1').bind(code)
-      .first<Pick<LedgerSealRow, 'n' | 'upto_seq' | 'hash'>>()
-    // この店の前の封より後の行だけ（前の実行が途中で止まっても、封の中身が重ならない）
-    const fresh = rows.filter(x => x.seq > Number(last?.upto_seq ?? 0))
-    if (!fresh.length) continue
-    const n = Number(last?.n ?? 0) + 1
-    const prev = last?.hash ?? ''
-    const upto = fresh[fresh.length - 1]!.seq
-    const rh = await rowsHash(fresh)
-    const h = await sealHash(prev, n, upto, rh)
-    stmts.push(db.prepare(`INSERT OR IGNORE INTO ledger_seals (shop_code, n, from_seq, upto_seq, rows, rows_hash, prev_hash, hash, at)
-      SELECT ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM stores WHERE shop_code = ? AND deletion_pending_at IS NULL AND deleted_at IS NULL)`)
-      .bind(code, n, Number(last?.upto_seq ?? 0), upto, fresh.length, rh, prev, h, now, code))
+    const st = await _shopSeal(db, code, rows, now)
+    if (st) stmts.push(st)
   }
   const end = list[list.length - 1]!.seq
   stmts.push(db.prepare(`INSERT INTO ledger_cursor (id, through) VALUES (1, ?)

@@ -75,6 +75,17 @@ export type InventoryLineResult =
  * （DATA-002 §1）。client が送った snapshot をそのまま保存すると、明細と食い違う
  * itemCount / totalValue / items を履歴として残せてしまう。
  */
+/**
+ * 単価は分析用のnullable列。数値でなければ「単価不明」= null（金額合計から外れる）。
+ * ただし有限の負数・桁外れは記録として誤りなので拒否する（false）
+ */
+function _unitPrice(rawPrice: unknown): number | null | false {
+  if (rawPrice == null || rawPrice === '') return null
+  const p = Number(rawPrice)
+  if (!Number.isFinite(p)) return null
+  return p < 0 || p > MAX_UNIT_PRICE ? false : p
+}
+
 export function inventoryLineStatements(
   db: D1Database, { sessionId, shopCode, takenAt, inventory, prices, claim = null }: InventoryLineArgs,
 ): InventoryLineResult {
@@ -97,18 +108,9 @@ export function inventoryLineStatements(
       return { error: { _status: 400, code: 'invalid_qty', error: `数量が不正です: ${itemName}` } }
     }
 
-    // 単価は分析用のnullable列。数値でなければ「単価不明」= null（金額合計から外れる）。
-    // ただし有限の負数・桁外れは記録として誤りなので拒否する。
-    let unitPrice: number | null = null
-    const rawPrice = getField(prices, rawName)
-    if (rawPrice != null && rawPrice !== '') {
-      const p = Number(rawPrice)
-      if (Number.isFinite(p)) {
-        if (p < 0 || p > MAX_UNIT_PRICE) {
-          return { error: { _status: 400, code: 'invalid_price', error: `単価が不正です: ${itemName}` } }
-        }
-        unitPrice = p
-      }
+    const unitPrice = _unitPrice(getField(prices, rawName))
+    if (unitPrice === false) {
+      return { error: { _status: 400, code: 'invalid_price', error: `単価が不正です: ${itemName}` } }
     }
 
     const lineValue = unitPrice != null ? Math.round(qty * unitPrice) : null

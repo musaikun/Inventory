@@ -55,13 +55,20 @@ async function list(scope:Scope,days:number) {
       ...(owns(scope,x)?{ids:x.ids}:{})}))}
 }
 type Notify=(ids:string[])=>void
-async function create({db,code,actor,ctx}:Scope,input:unknown,notify?:Notify) {
-  if (!ctxCan(ctx,'task.create')) return deny()
+// 全員のやることの入力（文字・日付・対象者2〜100人）。合わなければ null
+function _newInput(input:unknown):{text:string,day:string,ids:string[]}|null {
   const text=getField(input,'text'),day=getField(input,'day'),ids:unknown=getField(input,'ids')
   if (typeof text!=='string'||!text.trim()||text.length>200||typeof day!=='string'||
-      !/^\d{4}-\d{2}-\d{2}$/.test(day)||!Number.isFinite(Date.parse(day))||utcDateKey(day)!==day) return bad()
+      !/^\d{4}-\d{2}-\d{2}$/.test(day)||!Number.isFinite(Date.parse(day))||utcDateKey(day)!==day) return null
   if (!Array.isArray(ids)||ids.length<2||ids.length>100||new Set(ids).size!==ids.length||
-      !ids.every((id:unknown):id is string=>typeof id==='string' && !!id)) return bad()
+      !ids.every((id:unknown):id is string=>typeof id==='string' && !!id)) return null
+  return {text,day,ids}
+}
+async function create({db,code,actor,ctx}:Scope,input:unknown,notify?:Notify) {
+  if (!ctxCan(ctx,'task.create')) return deny()
+  const got=_newInput(input)
+  if (!got) return bad()
+  const {text,day,ids}=got
   const repeat=getField(input,'repeat')??'once'
   if (!frequency(repeat)) return bad()
   if (repeat!=='once') {
@@ -122,6 +129,12 @@ async function rule(scope:Scope,input:unknown) {
   const done=await changeRule(scope.db,scope.code,found,input)
   return done===null ? bad() : done ? {ok:true} : stale()
 }
+// 繰り返しの回は、最初に付ける・取り下げるときに行を作る（見られない人の操作では作らない）
+async function _occurrenceFor({db,code,ctx,actor}:Scope,op:unknown,target:unknown) {
+  if (!(op==='mark'||op==='cancel'||op==='replace')||typeof target!=='string'||!target.includes('.')) return
+  const found=await loadRule(db,code,target.split('.')[0]??'')
+  if (found&&(ctx.isAdmin||op==='mark'&&found.ids.includes(actor))) await ensureOccurrence(db,code,target)
+}
 export async function groupTasks(db:D1Database,code:string,ctx:AuthCtx|null,input?:unknown,notify?:Notify,days=31) {
   if (!ctx || ctx.shopCode!==code) return deny()
   const scope={db,code,ctx,actor:ctx.staffId||'owner'}
@@ -129,11 +142,7 @@ export async function groupTasks(db:D1Database,code:string,ctx:AuthCtx|null,inpu
   if (getField(input,'actor')!==scope.actor) return deny()
   const op=getField(input,'op'),target=getField(input,'id')
   if (op==='end'||op==='members') return rule(scope,input)
-  // 繰り返しの回は、最初に付ける・取り下げるときに行を作る（見られない人の操作では作らない）
-  if ((op==='mark'||op==='cancel'||op==='replace')&&typeof target==='string'&&target.includes('.')) {
-    const found=await loadRule(db,code,target.split('.')[0]??'')
-    if (found&&(ctx.isAdmin||op==='mark'&&found.ids.includes(scope.actor))) await ensureOccurrence(db,code,target)
-  }
+  await _occurrenceFor(scope,op,target)
   if(op==='replace') return replaceMember(scope,input,notify)
   return op==='add'?create(scope,input,notify):update(scope,input)
 }

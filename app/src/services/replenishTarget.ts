@@ -27,6 +27,12 @@ const _num = (v: unknown): number | null => {
   return Number.isFinite(n) ? n : null
 }
 
+/** 発注点＋発注間隔ぶんの消費（どれかが無ければ null） */
+function _fromConsumption(rp: number | null, avg: number | null, days: number): ReplenishTarget | null {
+  if (rp == null || avg == null || !(avg > 0) || !(days > 0)) return null
+  return { value: Math.round(rp + Math.ceil(avg * days)), source: 'consumption' }
+}
+
 /**
  * 補充目標を決める。
  * manual = 品目ごとの手動設定・parLevel = 曜日別の学習値・reorderPoint = 発注点・
@@ -46,11 +52,8 @@ export function replenishTarget({
   if (par != null && par > 0) return { value: par, source: 'par' }
 
   const rp = _num(reorderPoint)
-  const avg = _num(dailyConsumption)
-  const days = _num(horizonDays) ?? 7
-  if (rp != null && avg != null && avg > 0 && days > 0) {
-    return { value: Math.round(rp + Math.ceil(avg * days)), source: 'consumption' }
-  }
+  const byUse = _fromConsumption(rp, _num(dailyConsumption), _num(horizonDays) ?? 7)
+  if (byUse) return byUse
   const as = _num(assumedTarget)
   if (as != null && as > 0) return { value: as, source: 'assumed' }
   if (rp != null && rp > 0) return { value: rp * REORDER_MULTIPLIER, source: 'reorder' }

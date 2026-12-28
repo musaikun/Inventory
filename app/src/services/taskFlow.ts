@@ -10,13 +10,20 @@ export const hasFlow = (t: Task): boolean => t.startedAt !== undefined
 export const isReturned = (t: Task): boolean => !!t.returnedBy && t.assign === 'none' && !t.doneAt
 const REPEATED = 3
 
-/** 「要確認」に出す理由。無ければ '' */
-export function attentionOf(t: Task, me: Viewer, now: number): string {
+/** 再対応・未完了に戻されたこと（attentionOf の先に見るもの）。無ければ '' */
+function _reworkAttention(t: Task, me: Viewer, now: number): string {
   if (t.rework === 'received') return '再対応の依頼'
   if (t.rework === 'sent' && t.reworkAnswer && !t.reworkEscalated) return '対応不要の回答'
   if (t.reopenReason != null) return '未完了に戻されました'
   if (me.admin && t.reworkEscalated) return '再対応の確認依頼'
   if (me.admin && t.doneAt && t.reworkLimit && Date.parse(t.reworkLimit) <= now) return '再対応の期限超過'
+  return ''
+}
+
+/** 「要確認」に出す理由。無ければ '' */
+export function attentionOf(t: Task, me: Viewer, now: number): string {
+  const rework = _reworkAttention(t, me, now)
+  if (rework) return rework
   if (isReturned(t) && (me.creator || me.admin)) return '差し戻し・担当を決めてください'
   if (t.reassignment) return me.assigned ? '担当変更・あなたが担当です' : '担当変更・担当から外れました'
   if (t.doneAt) return ''

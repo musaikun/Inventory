@@ -24,18 +24,25 @@ export const FLOW_COLS = `started_at, returned_by, returned_name, return_reason,
 export const REWORK_LIMIT_MS = 24 * 3600_000
 
 type Row = Omit<TaskFlowCols, 'rework_alerted_at'> & Pick<TaskRow, 'done_by_id' | 'rework_by' | 'created_by_id'>
+/** 再対応の依頼の中身（当事者と管理者だけに見せる） */
+function _reworkView(r: Row, party: boolean) {
+  if (!party) return { reworkDue: null, reworkLimit: null, reworkAnswer: null, reworkEscalated: false }
+  const at = r.rework_at ? Date.parse(r.rework_at) : NaN
+  return {
+    reworkDue: r.rework_due ?? null,
+    reworkLimit: Number.isFinite(at) && !r.rework_answer ? r.rework_due ?? new Date(at + REWORK_LIMIT_MS).toISOString() : null,
+    reworkAnswer: r.rework_answer ?? null,
+    reworkEscalated: !!r.rework_escalated_at,
+  }
+}
 /** 端末へ返す形。理由・回答は、当事者（依頼した人・完了した人・作った人）と管理者だけ */
 export function taskFlowView(r: Row, viewer: string, admin: boolean) {
   const party = !!viewer && (admin || viewer === r.done_by_id || viewer === r.rework_by)
-  const at = r.rework_at ? Date.parse(r.rework_at) : NaN
   return {
     startedAt: r.started_at ?? null,
     returnedBy: r.returned_by ? r.returned_name || 'スタッフ' : null, returnReason: r.return_reason ?? null,
     closedAt: r.closed_at ?? null, closeReason: r.close_reason ?? null,
-    reworkDue: party ? r.rework_due ?? null : null,
-    reworkLimit: party && Number.isFinite(at) && !r.rework_answer ? r.rework_due ?? new Date(at + REWORK_LIMIT_MS).toISOString() : null,
-    reworkAnswer: party ? r.rework_answer ?? null : null,
-    reworkEscalated: party && !!r.rework_escalated_at,
+    ..._reworkView(r, party),
     reopenReason: viewer && viewer === r.reopen_to ? r.reopen_reason ?? '' : null,
     planId: r.plan_id ?? null,
   }

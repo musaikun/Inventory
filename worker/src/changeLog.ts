@@ -32,6 +32,15 @@ const _same = (a: unknown, b: unknown): boolean => JSON.stringify(a ?? null) ===
 const TASK_FIELDS = ['text', 'date', 'dueTime', 'endTime', 'timeMode', 'category', 'visibility', 'progress', 'waitNote', 'deadline', 'note', 'assign', 'assigneeName', 'notifyDone']
 const _steps = (v: unknown): string => (Array.isArray(v) ? v : []).map((s: unknown) => `${getField(s, 'done') ? '✓' : '・'}${String(getField(s, 'text') ?? '').trim()}`).join(' / ')
 
+/** 業務の項目ごとの前後（送られなかった timeMode・notifyDone は変えていない扱い）と手順 */
+function _taskFieldChanges(prev: Readonly<Obj>, next: Readonly<Obj>): Changes {
+  const changes: Changes = {}
+  for (const k of TASK_FIELDS) if (!(next[k] === undefined && (k === 'timeMode' || k === 'notifyDone')) && !_same(prev[k] || null, next[k] || null)) changes[k] = [_cut(prev[k]), _cut(next[k])]
+  const sp = _steps(prev.steps), sn = _steps(next.steps)
+  if (sp !== sn) changes.steps = [_cut(sp), _cut(sn)]
+  return changes
+}
+
 /**
  * 業務1件の前後から、記録の1行（action と changes）を作る。変わっていなければ null。
  * prev は前の1件（端末の形・taskRowToBody。新しく作ったときは null）、next は保存した1件（handleTaskUpsert の task）
@@ -41,10 +50,7 @@ export function taskChange(prev: Readonly<Obj> | null | undefined, next: Readonl
   if (!prev) return { action: 'create', changes: { text: [null, _cut(next.text)], ...(next.date ? { date: [null, next.date] } : {}) } }
   if (!prev.deletedAt && next.deletedAt) return { action: 'delete', changes: { text: [_cut(prev.text), null] } }
   if (prev.deletedAt && !next.deletedAt) return { action: 'restore', changes: { text: [null, _cut(next.text)] } }
-  const changes: Changes = {}
-  for (const k of TASK_FIELDS) if (!(next[k] === undefined && (k === 'timeMode' || k === 'notifyDone')) && !_same(prev[k] || null, next[k] || null)) changes[k] = [_cut(prev[k]), _cut(next[k])]
-  const sp = _steps(prev.steps), sn = _steps(next.steps)
-  if (sp !== sn) changes.steps = [_cut(sp), _cut(sn)]
+  const changes = _taskFieldChanges(prev, next)
   const doneNow = !!next.doneAt, doneBefore = !!prev.doneAt
   const named = (c: Changes): Changes => ({ ...c, _name: _cut(next.text) })   // 何の記録か（一覧で名前を出す・前後ではない）
   if (doneNow && !doneBefore) return { action: 'done', changes: named(changes) }

@@ -397,24 +397,36 @@ export async function handleStaffPending(db: D1Database, key: unknown): Promise<
   }
 }
 
+/** ログインの入力（店舗コードは大文字・暗証番号は数字だけ・端末の ID は64文字まで） */
+function _loginInput(body: unknown): { shopCode: string, name: string, pin: string, device: string } {
+  return {
+    shopCode: String(getField(body, 'shopCode') ?? '').toUpperCase().trim(),
+    name: _normName(getField(body, 'name')),
+    pin: String(getField(body, 'pin') ?? '').replace(/\D/g, ''),
+    device: String(getField(body, 'deviceId') ?? '').slice(0, 64) || 'unknown',
+  }
+}
+
+/** この端末からこの名前で、直近 LOGIN_WINDOW_MS に LOGIN_MAX_FAILS 回まちがえたか */
+async function _loginLocked(db: D1Database, shopCode: string, key: string, device: string): Promise<boolean> {
+  const since = new Date(Date.now() - LOGIN_WINDOW_MS).toISOString()
+  const fails = await db.prepare(
+    'SELECT COUNT(*) AS n FROM staff_login_attempts WHERE shop_code = ? AND staff_key = ? AND device_id = ? AND attempted_at > ?',
+  ).bind(shopCode, key, device, since).first<{ n: number }>()
+  return (fails?.n ?? 0) >= LOGIN_MAX_FAILS
+}
+
 /** POST /auth/staff-login { shopCode, name, pin, deviceId } */
 export async function handleStaffLogin(
   db: D1Database, body: unknown,
 ): Promise<StaffDeny | Record<string, unknown>> {
-  const shopCode = String(getField(body, 'shopCode') ?? '').toUpperCase().trim()
-  const name = _normName(getField(body, 'name'))
-  const pin = String(getField(body, 'pin') ?? '').replace(/\D/g, '')
-  const device = String(getField(body, 'deviceId') ?? '').slice(0, 64) || 'unknown'
+  const { shopCode, name, pin, device } = _loginInput(body)
   const generic: StaffDeny = { _status: 401, error: '店舗コード・名前・暗証番号を確かめてください' }
   if (!shopCode || !name || !pin) return generic
   const store = await _storeInfo(db, shopCode)
   if (!store || store.deleted_at || store.deletion_pending_at) return generic
   const key = _nameKey(name)
-  const since = new Date(Date.now() - LOGIN_WINDOW_MS).toISOString()
-  const fails = await db.prepare(
-    'SELECT COUNT(*) AS n FROM staff_login_attempts WHERE shop_code = ? AND staff_key = ? AND device_id = ? AND attempted_at > ?',
-  ).bind(shopCode, key, device, since).first<{ n: number }>()
-  if ((fails?.n ?? 0) >= LOGIN_MAX_FAILS) {
+  if (await _loginLocked(db, shopCode, key, device)) {
     return { _status: 429, error: '暗証番号を5回まちがえたため、15分止めています。急ぎのときは管理者に解除してもらってください' }
   }
   const { results } = await db.prepare("SELECT * FROM staff WHERE shop_code = ? AND status IN ('active','stopped','pending')").bind(shopCode).all<StaffRow>()
