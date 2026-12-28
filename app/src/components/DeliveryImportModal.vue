@@ -200,7 +200,7 @@ function onImport(): void {
             <p v-if="rowErrors.length > 20" class="err-more">ほか{{ rowErrors.length - 20 }}行</p>
           </div>
           <label class="err-ack">
-            <input type="checkbox" v-model="errorsAcknowledged" />
+            <input v-model="errorsAcknowledged" type="checkbox" />
             この{{ rowErrors.length }}行を取り込まずに進む
           </label>
         </div>

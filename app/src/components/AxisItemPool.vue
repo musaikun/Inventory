@@ -71,7 +71,7 @@ defineExpose({ scrollToItem })
 <!-- 長押し・左スワイプの導線。どちらも見えない操作なので、一度使うまでは出しておく -->
 
 <div
-  class="af-list" ref="listEl"
+  ref="listEl" class="af-list"
   @pointerdown="emit('list-down')" @click="emit('list-commit')" @scroll.passive="onListScroll"
   @selectstart.prevent
   @dragstart.prevent

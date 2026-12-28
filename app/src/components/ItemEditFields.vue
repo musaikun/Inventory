@@ -17,8 +17,8 @@ const tagB  = defineModel<string>('tagB', { required: true })
     <div class="price-row">
       <span class="price-label">単価</span>
       <input
-        type="number"
         v-model="price"
+        type="number"
         min="0"
         step="1"
         inputmode="numeric"
@@ -31,7 +31,7 @@ const tagB  = defineModel<string>('tagB', { required: true })
     <!-- 汎用軸（編集モード・名前が設定されている軸のみ） -->
     <div v-if="axisNames?.[0]" class="genre-row">
       <span class="genre-label">{{ axisNames[0] }}</span>
-      <input type="text" v-model="tagA" maxlength="20" list="axisA-list"
+      <input v-model="tagA" type="text" maxlength="20" list="axisA-list"
              :placeholder="axisNames[0] + 'を入力'" class="price-input" />
       <datalist id="axisA-list">
         <option v-for="v in existingTagsA" :key="v" :value="v" />
@@ -39,7 +39,7 @@ const tagB  = defineModel<string>('tagB', { required: true })
     </div>
     <div v-if="axisNames?.[1]" class="genre-row">
       <span class="genre-label">{{ axisNames[1] }}</span>
-      <input type="text" v-model="tagB" maxlength="20" list="axisB-list"
+      <input v-model="tagB" type="text" maxlength="20" list="axisB-list"
              :placeholder="axisNames[1] + 'を入力'" class="price-input" />
       <datalist id="axisB-list">
         <option v-for="v in existingTagsB" :key="v" :value="v" />

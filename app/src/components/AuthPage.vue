@@ -162,9 +162,9 @@ function onLoginPinInput(e: Event) {
             class="form-input"
             placeholder="例：ABCDEF"
             :value="loginCode"
-            @input="onLoginCodeInput"
             maxlength="8"
             autocomplete="off"
+            @input="onLoginCodeInput"
           />
 
           <label class="form-label">暗証番号（6桁）</label>
@@ -176,8 +176,8 @@ function onLoginPinInput(e: Event) {
               placeholder="●●●●●●"
               aria-label="オーナーの暗証番号"
               :value="loginPin"
-              @input="onLoginPinInput"
               maxlength="6"
+              @input="onLoginPinInput"
             />
           </PasswordReveal>
 
@@ -237,10 +237,10 @@ function onLoginPinInput(e: Event) {
           <div class="auth-form">
             <label class="form-label">店舗名（任意）</label>
             <input
+              v-model="regStoreName"
               type="text"
               class="form-input"
               placeholder="例：渋谷カフェ"
-              v-model="regStoreName"
               maxlength="50"
             />
 
@@ -253,8 +253,8 @@ function onLoginPinInput(e: Event) {
                 placeholder="●●●●●●"
                 aria-label="暗証番号"
                 :value="regPin"
-                @input="onPinInput($event, 'pin')"
                 maxlength="6"
+                @input="onPinInput($event, 'pin')"
               />
             </PasswordReveal>
 
@@ -267,8 +267,8 @@ function onLoginPinInput(e: Event) {
                 placeholder="●●●●●●"
                 aria-label="暗証番号（確認）"
                 :value="regPinConfirm"
-                @input="onPinInput($event, 'confirm')"
                 maxlength="6"
+                @input="onPinInput($event, 'confirm')"
               />
             </PasswordReveal>
             <p class="form-hint">123456 や 000000 のような番号は使えません</p>

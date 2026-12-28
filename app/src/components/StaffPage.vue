@@ -257,8 +257,8 @@ watch(selId, id => { if (id && !rows.value.some(r => r.id === id)) selId.value =
 
     <!-- 人の画面: 権限・作業時間・やったこと -->
     <StaffPerson
-      :people="rows.filter(r => r.status === 'active')"
-      v-else :key="sel.id" :sel="sel" :admin-now="adminNow" :busy="busy" :msg="msg" :now="now" :act="act"
+      v-else
+      :key="sel.id" :people="rows.filter(r => r.status === 'active')" :sel="sel" :admin-now="adminNow" :busy="busy" :msg="msg" :now="now" :act="act"
       @deleted="selId = ''" @owner-renamed="loadPresence"
     />
   </div>

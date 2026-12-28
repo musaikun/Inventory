@@ -126,7 +126,7 @@ const conflictItems = computed(() => {
 
   <!-- あとで数える 一覧バナー（ソロ・複数人 共通）-->
   <div v-if="recountItems.length > 0" class="recount-notice">
-    <button class="recount-notice-toggle" @click="recountOpen = !recountOpen" type="button">
+    <button class="recount-notice-toggle" type="button" @click="recountOpen = !recountOpen">
       <span class="recount-notice-icon"><LineIcon name="bookmark" /></span>
       <span class="recount-notice-label">あとで数える品目が {{ recountItems.length }}件あります</span>
       <span class="recount-notice-arrow">{{ recountOpen ? '▲' : '▼' }}</span>
@@ -145,8 +145,8 @@ const conflictItems = computed(() => {
         <button
           v-if="!inputLocked"
           class="recount-notice-clear"
-          @click="onToggleRecountFlag(item, false)"
           type="button"
+          @click="onToggleRecountFlag(item, false)"
         >解除</button>
       </div>
     </div>
@@ -154,7 +154,7 @@ const conflictItems = computed(() => {
 
   <!-- 複数人編集品目バナー -->
   <div v-if="conflictItems.length > 0" class="conflict-notice">
-    <button class="conflict-notice-toggle" @click="conflictOpen = !conflictOpen" type="button">
+    <button class="conflict-notice-toggle" type="button" @click="conflictOpen = !conflictOpen">
       <span class="conflict-notice-icon"><LineIcon name="zap" /></span>
       <span class="conflict-notice-label">複数人が入力した品目が {{ conflictItems.length }}件あります</span>
       <span class="conflict-notice-arrow">{{ conflictOpen ? '▲' : '▼' }}</span>

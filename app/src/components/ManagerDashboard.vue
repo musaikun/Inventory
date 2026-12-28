@@ -129,7 +129,7 @@ const VIEW_TITLE: Record<string, string> = { orphan: 'カレンダーに無い�
         </template>
 
         <!-- カレンダーに無い棚卸（sessions に行が無く、記録だけ残っているもの）-->
-        <div class="dash-section" v-if="view === 'orphan'">
+        <div v-if="view === 'orphan'" class="dash-section">
           <div class="dash-abc-desc">
             履歴カレンダーには無いのに、棚卸の記録だけが残っているものです。以前の削除で記録が消えきらなかったか、
             別の端末で削除した棚卸の記録です。在庫分析の計算に入ってしまうので、心当たりが無ければ削除してください。
@@ -143,7 +143,7 @@ const VIEW_TITLE: Record<string, string> = { orphan: 'カレンダーに無い�
         </div>
 
         <!-- 要確認（異常値）-->
-        <div class="dash-section" v-if="view === 'anomaly'">
+        <div v-if="view === 'anomaly'" class="dash-section">
           <div class="dash-abc-desc">前回の棚卸と比べて、単位が変わった・桁が違う可能性がある品目です。入力ミスでないか確かめてください。</div>
           <div v-for="a in anomalies" :key="String(a.item) + String(a.type)" class="dash-alert-row">
             <span class="dash-alert-item">{{ a.item }}</span>
@@ -159,11 +159,11 @@ const VIEW_TITLE: Record<string, string> = { orphan: 'カレンダーに無い�
 
         <!-- 前回差アラート -->
         <ReportDiffView
-          v-if="view === 'diff' && prevSnap" class="dash-section"
-          v-model:mode="alertMode" v-model:threshold="threshold" v-model:floor-value="floorValue" v-model:floor-qty="floorQty"
+          v-if="view === 'diff' && prevSnap" v-model:mode="alertMode"
+          v-model:threshold="threshold" v-model:floor-value="floorValue" v-model:floor-qty="floorQty" class="dash-section"
           :diff-rows="diffRows" :can-value="canValue" :effective-mode="effectiveMode"
         />
-        <div class="dash-section dash-note" v-else-if="view === 'diff'">
+        <div v-else-if="view === 'diff'" class="dash-section dash-note">
           この棚卸より前のデータがないため、差異アラートは表示できません
         </div>
 

@@ -177,8 +177,8 @@ function onDownload() {
           <LineIcon name="pencil" /> 続きから再開<small>{{ correctionDaysRemaining > 0 ? `あと${correctionDaysRemaining}日` : '今日まで' }}</small>
         </button>
         <span v-else class="lock-badge"><LineIcon name="lock" /> 確定</span>
-        <button v-if="isHost && canShare" class="btn-icon" @click="showShare = !showShare" title="結果を共有"><LineIcon name="upload" /></button>
-        <button v-if="isHost" class="btn-icon" @click="onDownload" title="CSVダウンロード"><LineIcon name="save" /></button>
+        <button v-if="isHost && canShare" class="btn-icon" title="結果を共有" @click="showShare = !showShare"><LineIcon name="upload" /></button>
+        <button v-if="isHost" class="btn-icon" title="CSVダウンロード" @click="onDownload"><LineIcon name="save" /></button>
       </div>
     </div>
 

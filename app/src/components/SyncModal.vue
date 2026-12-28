@@ -182,13 +182,13 @@ function onViewMember(p: SyncPerson) {
         </div>
 
         <input
+          v-model="nameInput"
           type="text"
           class="name-input"
           placeholder="例：Aさん、厨房、ホール"
-          v-model="nameInput"
-          @keyup.enter="onConfirmName"
           maxlength="20"
           autofocus
+          @keyup.enter="onConfirmName"
         />
 
         <div v-if="nameError" class="msg error">{{ nameError }}</div>

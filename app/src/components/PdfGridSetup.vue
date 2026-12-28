@@ -59,7 +59,7 @@ useEscapeKey(onEscape)
       <div class="sheet-handle"></div>
       <div class="sheet-head">
         <div class="sheet-title">PDFを表にして読み取る</div>
-        <button class="gs-x" @click="emit('close')" aria-label="閉じる">✕</button>
+        <button class="gs-x" aria-label="閉じる" @click="emit('close')">✕</button>
       </div>
 
       <div class="gs-body">
@@ -72,7 +72,7 @@ useEscapeKey(onEscape)
             少なく選ぶと、その分の品目は取り込まれません。
           </p>
 
-          <div class="gs-nums" ref="countEl">
+          <div ref="countEl" class="gs-nums">
             <button v-for="n in GRID_MAX" :key="n" class="gs-num" :class="{ on: count === n }"
                     :aria-pressed="count === n" @click="pickCount(n)">
               <span class="gs-num-n">{{ n }}</span>
@@ -198,7 +198,7 @@ useEscapeKey(onEscape)
       <div class="gs-pdfsheet pt-sheet">
         <div class="sheet-head">
           <div class="sheet-title">元のPDF</div>
-          <button class="gs-x" @click="pdfOpen = false" aria-label="閉じる">✕</button>
+          <button class="gs-x" aria-label="閉じる" @click="pdfOpen = false">✕</button>
         </div>
         <PdfPageViewer :file="file" />
       </div>

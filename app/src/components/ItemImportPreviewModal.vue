@@ -78,7 +78,7 @@ useEscapeKey(requestClose)
   <div class="modal-overlay" @click.self="requestClose">
     <div class="modal-sheet preview-sheet" role="dialog" aria-modal="true" aria-labelledby="import-preview-title">
       <div class="sheet-handle"></div>
-      <div class="sheet-title" id="import-preview-title">取込内容の確認</div>
+      <div id="import-preview-title" class="sheet-title">取込内容の確認</div>
 
       <p class="src-line">
         <span v-if="filename" class="src-file">{{ filename }}</span>
@@ -119,7 +119,7 @@ useEscapeKey(requestClose)
         <div class="mode-block">
           <div class="mode-label">取込の方法</div>
           <label class="mode-opt" :class="{ on: !isReplace }">
-            <input type="radio" :value="IMPORT_MODE_MERGE" v-model="mode" />
+            <input v-model="mode" type="radio" :value="IMPORT_MODE_MERGE" />
             <span class="mode-body">
               <span class="mode-name">追加・更新（推奨）</span>
               <span class="mode-desc">
@@ -129,7 +129,7 @@ useEscapeKey(requestClose)
             </span>
           </label>
           <label class="mode-opt danger" :class="{ on: isReplace }">
-            <input type="radio" :value="IMPORT_MODE_REPLACE" v-model="mode" />
+            <input v-model="mode" type="radio" :value="IMPORT_MODE_REPLACE" />
             <span class="mode-body">
               <span class="mode-name">全入れ替え</span>
               <span class="mode-desc">
@@ -185,13 +185,13 @@ useEscapeKey(requestClose)
             </li>
           </ul>
           <label class="alias-opt">
-            <input type="radio" :value="ALIAS_KEEP_EXISTING" v-model="aliasPolicy" />
+            <input v-model="aliasPolicy" type="radio" :value="ALIAS_KEEP_EXISTING" />
             {{ conflictKinds.file && !conflictKinds.existing && !conflictKinds.item
                ? '先に出てきた行を優先する（ファイルの先頭側の品目が別名を持つ）'
                : '今のままにする（既存の割り当て・ファイルの先頭行を保持する）' }}
           </label>
           <label class="alias-opt">
-            <input type="radio" :value="ALIAS_TAKEOVER" v-model="aliasPolicy" />
+            <input v-model="aliasPolicy" type="radio" :value="ALIAS_TAKEOVER" />
             ファイルの指定を優先する（別名をあとの行の品目へ付け替える）
           </label>
         </div>
@@ -265,7 +265,7 @@ useEscapeKey(requestClose)
             <li v-if="counts.removed > removedSample.length" class="more">ほか{{ counts.removed - removedSample.length }}件</li>
           </ul>
           <label class="confirm-check">
-            <input type="checkbox" v-model="replaceConfirmed" />
+            <input v-model="replaceConfirmed" type="checkbox" />
             上記を理解したうえで全入れ替えする
           </label>
         </div>

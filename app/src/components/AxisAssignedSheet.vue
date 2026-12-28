@@ -45,7 +45,7 @@ const {
       </div>
 
       <div
-        class="af-sheet-list" ref="sheetListEl"
+        ref="sheetListEl" class="af-sheet-list"
         :class="{ sorting: sheetSorting, tapping: tapOrderOn }"
         @pointerdown="sheetSorting && !tapOrderOn ? sheetDrag.onDown($event) : null"
         @pointermove="sheetDrag.onMove"

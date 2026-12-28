@@ -72,8 +72,8 @@ async function onClear() {
             元に戻せません。中断中の棚卸と発注も消えます。<br>
             店舗コード <b>{{ shopCode || '（未取得）' }}</b> を入れてください。
           </div>
-          <input class="mm-del-input" v-model="delCode" placeholder="店舗コード" autocapitalize="characters" />
-          <label class="mm-del-reset"><input type="checkbox" v-model="resetAssign" />分類の割り当ても消す</label>
+          <input v-model="delCode" class="mm-del-input" placeholder="店舗コード" autocapitalize="characters" />
+          <label class="mm-del-reset"><input v-model="resetAssign" type="checkbox" />分類の割り当ても消す</label>
           <button class="mm-del-btn" :disabled="!canDelete" @click="onClear">全品目を削除</button>
         </div>
       </template>

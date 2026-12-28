@@ -181,7 +181,7 @@ const COACH_STEPS = [
         <button v-if="typed === ''" type="button" class="os-btn none wide" @click="chooseNone">発注なしで確定</button>
       </div>
 
-      <CoachDemo ref="coach" id="coach-order-type-first" title="発注の入れ方" :steps="COACH_STEPS">
+      <CoachDemo id="coach-order-type-first" ref="coach" title="発注の入れ方" :steps="COACH_STEPS">
         <template #scene="{ step: s }">
           <div class="cs">
             <div class="cs-name">キャベツ</div>

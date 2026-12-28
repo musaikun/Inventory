@@ -246,9 +246,9 @@ function onOverlay() {
             class="da-input"
             placeholder="●●●●●●"
             :value="pin"
-            @input="onPinInput"
             maxlength="6"
             autocomplete="off"
+            @input="onPinInput"
           />
         </PasswordReveal>
 
@@ -259,9 +259,9 @@ function onOverlay() {
           class="da-input"
           :placeholder="targetShop"
           :value="confirmVal"
-          @input="onConfirmInput"
           maxlength="12"
           autocomplete="off"
+          @input="onConfirmInput"
         />
 
         <div v-if="formError" class="da-form-error" role="alert">{{ formError }}</div>

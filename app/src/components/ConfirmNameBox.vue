@@ -41,9 +41,9 @@ function toggleCandidate() {
       <button
         class="name-nav prev"
         :disabled="!canPrev"
-        @click="navigate('prev')"
         type="button"
         aria-label="前の品目"
+        @click="navigate('prev')"
       >◀</button>
       <span class="name-text">{{ ingredient }}<span v-if="isHiddenItem" class="hidden-mark">非表示</span></span>
       <!-- あとで数える：印だけ。入っているときにだけ出し、押しても何も起きない
@@ -58,9 +58,9 @@ function toggleCandidate() {
       <button
         class="name-nav next"
         :disabled="!canNext"
-        @click="navigate('next')"
         type="button"
         aria-label="次の品目"
+        @click="navigate('next')"
       >▶</button>
     </div>
     <!-- 参考情報はすべてこの1行に集める。1つずつ行を持つと、見る回数の少ない

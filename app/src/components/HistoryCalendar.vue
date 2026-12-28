@@ -181,7 +181,7 @@ onMounted(() => {
       <div class="hc-dow-row">
         <span v-for="(w, i) in WEEK" :key="w" :class="['hc-dow', { sun: i === 0, sat: i === 6 }]">{{ w }}</span>
       </div>
-      <div class="hc-weeks" :key="viewYear + '-' + viewMonth" :class="'anim-' + slideDir" :style="dragStyle">
+      <div :key="viewYear + '-' + viewMonth" class="hc-weeks" :class="'anim-' + slideDir" :style="dragStyle">
       <div v-for="(week, wi) in weeks" :key="wi" class="hc-week">
         <div
           v-for="(cell, ci) in week"

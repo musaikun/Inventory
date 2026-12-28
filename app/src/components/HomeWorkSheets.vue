@@ -125,7 +125,7 @@ defineExpose({
     @records="cl => records = cl" @days="cl => days = cl" @open-progress="t => homeProg = t" @open-task="id => openItem({ type: taskById(id)?.progress ? 'progress' : 'task', id })" @open-run="r => routineRun = r" @copy-personal="draft => taskAdd = { draft }"
   />
   <RoutineDays v-if="days" :history-of="days" @close="days = null" @open-run="x => routineRun = x" />
-  <ChecklistRunSheet v-if="routineRun" :cl="routineRun.cl" :date="routineRun.date" :slot="routineRun.slot || ''" @close="routineRun = null" @history="cl => { routineRun = null; records = cl }" @edit="cl => { routineRun = null; taskAdd = { editOf: cl } }" />
+  <ChecklistRunSheet v-if="routineRun" :slot="routineRun.slot || ''" :cl="routineRun.cl" :date="routineRun.date" @close="routineRun = null" @history="cl => { routineRun = null; records = cl }" @edit="cl => { routineRun = null; taskAdd = { editOf: cl } }" />
   <RoutineRecords v-if="records" :focus="records" @close="records = null" @open-run="x => { records = null; routineRun = x }" />
   <ChecklistTemplatesPage v-if="templatesOpen" @close="fromTemplates()" @use-checklist="t => fromTemplates({ checklist: t })" @use-template="t => fromTemplates({ template: t })" />
   <TaskMenu

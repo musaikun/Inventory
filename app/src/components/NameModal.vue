@@ -13,10 +13,10 @@ const emit = defineEmits(['confirm', 'cancel'])
       <div class="name-modal-title">参加者の名前を入力してください</div>
       <div v-if="deviceName" class="name-modal-prev">前回: {{ deviceName }}</div>
       <input
+        v-model="pendingName"
         class="name-modal-input"
         :class="{ error: pendingNameError }"
         type="text"
-        v-model="pendingName"
         placeholder="名前（例: Aさん、田中）"
         maxlength="20"
         autocomplete="off"

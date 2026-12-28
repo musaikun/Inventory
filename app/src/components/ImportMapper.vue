@@ -86,7 +86,7 @@ function onNoneChip(): void {
           <div class="imp-sub">{{ records.length.toLocaleString() }}行</div>
         </div>
         <button v-if="pdfFile" class="imp-pdf" @click="pdfOpen = true"><LineIcon name="file" /> 元のPDF</button>
-        <button class="imp-x" @click="emit('close')" aria-label="閉じる">✕</button>
+        <button class="imp-x" aria-label="閉じる" @click="emit('close')">✕</button>
       </div>
 
       <!-- レシピが当たったときだけ出る1行。問いを飛ばした事実を、飛ばした場所に書く -->
@@ -231,7 +231,7 @@ function onNoneChip(): void {
       <div class="pdfview-sheet pt-sheet">
         <div class="pdfview-head">
           <span class="pdfview-t">元のPDF（{{ filename || 'PDF' }}）</span>
-          <button class="imp-x" @click="pdfOpen = false" aria-label="閉じる">✕</button>
+          <button class="imp-x" aria-label="閉じる" @click="pdfOpen = false">✕</button>
         </div>
         <PdfPageViewer :file="pdfFile" />
       </div>

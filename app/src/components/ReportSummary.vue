@@ -44,10 +44,10 @@ const emit = defineEmits<{ 'fix-prices': []; open: [] }>()
       <button type="button" class="dash-fix" @click="emit('fix-prices')">単価を入れる ›</button>
     </template>
     <div class="dash-meta">
-      <div class="dash-meta-item" v-if="summary.duration">
+      <div v-if="summary.duration" class="dash-meta-item">
         <span class="dash-meta-icon"><LineIcon name="timer" /></span>{{ summary.duration }}
       </div>
-      <div class="dash-meta-item" v-if="summary.headcount">
+      <div v-if="summary.headcount" class="dash-meta-item">
         <span class="dash-meta-icon"><LineIcon name="users" /></span>{{ summary.headcount }}人
       </div>
       <div class="dash-meta-item">

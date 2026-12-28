@@ -108,7 +108,7 @@ const daySwipe = {
 </script>
 
 <template>
-  <section class="dt" @touchstart.passive="daySwipe.onTouchStart" @touchmove.passive="daySwipe.onTouchMove" @touchend.passive="daySwipe.onTouchEnd" @touchcancel.passive="daySwipe.onTouchCancel" :aria-label="`${d.getMonth() + 1}月${d.getDate()}日の中身`">
+  <section class="dt" :aria-label="`${d.getMonth() + 1}月${d.getDate()}日の中身`" @touchstart.passive="daySwipe.onTouchStart" @touchmove.passive="daySwipe.onTouchMove" @touchend.passive="daySwipe.onTouchEnd" @touchcancel.passive="daySwipe.onTouchCancel">
     <div class="dt-h">
       <button type="button" class="dt-b dt-back" aria-label="カレンダーへ戻る" @click="emit('close')">‹</button>
       <div class="dt-t">

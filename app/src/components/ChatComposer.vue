@@ -105,8 +105,8 @@ function insertMention(name: string): void {
   <div class="chat-input-area">
     <textarea
       ref="inputRef"
-      class="chat-input"
       v-model="inputText"
+      class="chat-input"
       placeholder="メッセージ… Shift+Enterで改行"
       rows="1"
       maxlength="500"

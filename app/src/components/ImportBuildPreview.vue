@@ -121,7 +121,7 @@ watch(() => props.mode, (m) => { sticky.value = m === 'stay'; run() })
         <span class="bpv-t">{{ title || (sticky ? '取り込んだ後の棚卸カード'
                                                 : filled ? `${fields.find(f => f.key === filled)?.label ?? ''}が入りました`
                                                          : '取り込んだ後の棚卸カード') }}</span>
-        <button v-if="sticky" class="bpv-x" @click.stop="emit('close')" aria-label="閉じる">✕</button>
+        <button v-if="sticky" class="bpv-x" aria-label="閉じる" @click.stop="emit('close')">✕</button>
       </div>
 
       <div class="bpv-sorts" :class="{ locked: !sticky }">

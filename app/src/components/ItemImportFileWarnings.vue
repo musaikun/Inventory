@@ -36,7 +36,7 @@ const unreadableSample = computed(() => cap(props.unreadable))
       <li v-if="deletedSkipped.length > 8" class="more">ほか{{ deletedSkipped.length - 8 }}件</li>
     </ul>
     <label class="meta-opt">
-      <input type="checkbox" v-model="restoreDeleted" />
+      <input v-model="restoreDeleted" type="checkbox" />
       前に削除した品目も入れる
     </label>
   </div>
@@ -61,7 +61,7 @@ const unreadableSample = computed(() => cap(props.unreadable))
       </li>
     </ul>
     <label class="meta-opt">
-      <input type="checkbox" v-model="splitByCode" />
+      <input v-model="splitByCode" type="checkbox" />
       コードを名前に付けて、別々の品目として登録する
     </label>
   </div>
@@ -82,7 +82,7 @@ const unreadableSample = computed(() => cap(props.unreadable))
       </li>
     </ul>
     <label class="meta-opt">
-      <input type="checkbox" v-model="keepMeta" />
+      <input v-model="keepMeta" type="checkbox" />
       これらも品目として取り込む
     </label>
   </div>

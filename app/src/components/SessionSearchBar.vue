@@ -30,8 +30,8 @@ const BARCODE_BUTTON = false
     <div class="search-row">
       <input
         ref="inputEl"
-        type="text"
         v-model="searchText"
+        type="text"
         :class="['search-input', searchStatus]"
         placeholder="例：コーヒー　（音声 or 入力）"
         enterkeyhint="search"
@@ -43,7 +43,7 @@ const BARCODE_BUTTON = false
         :continuous-mode="continuousMode"
         @toggle="emit('voice-toggle')"
       />
-      <button class="search-btn" @click="emit('text-search')" title="検索"><LineIcon name="search" /></button>
+      <button class="search-btn" title="検索" @click="emit('text-search')"><LineIcon name="search" /></button>
       <!-- バーコードのある品目があるときだけ（☰ から移した・User決定 2026-10-04） -->
       <button v-if="BARCODE_BUTTON && hasBarcodedItems" class="search-btn barcode-btn" type="button" title="バーコードスキャン" aria-label="バーコードスキャン" @click="showBarcode = true"><LineIcon name="camera" /></button>
     </div>

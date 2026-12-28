@@ -109,13 +109,13 @@ function onDeleted() {
           <label class="dap-label" for="dap-code">店舗コード</label>
           <input
             id="dap-code" class="dap-input" type="text" inputmode="text"
-            :value="code" @input="onCodeInput" maxlength="8" placeholder="例：ABCDEF" autocomplete="off"
+            :value="code" maxlength="8" placeholder="例：ABCDEF" autocomplete="off" @input="onCodeInput"
           />
           <label class="dap-label" for="dap-pin">暗証番号（6桁・まだ変えていない店は4桁）</label>
           <PasswordReveal v-slot="{ type }">
             <input
               id="dap-pin" class="dap-input" :type="type" inputmode="numeric"
-              :value="pin" @input="onPinInput" maxlength="6" placeholder="●●●●●●" autocomplete="off"
+              :value="pin" maxlength="6" placeholder="●●●●●●" autocomplete="off" @input="onPinInput"
             />
           </PasswordReveal>
           <div v-if="loginError" class="dap-error" role="alert">{{ loginError }}</div>

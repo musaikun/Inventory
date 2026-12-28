@@ -33,7 +33,7 @@ const leaveSessionTitle = computed(() => (props.practiceMode ? '練習を終了�
   <!-- ヘッダー -->
   <header class="app-header">
     <div class="header-left">
-      <button v-if="isAuthenticated" class="settings-btn home-btn" :disabled="completing" @click="emit('home')" :title="leaveSessionTitle"><LineIcon :name="leaveSessionIcon" /></button>
+      <button v-if="isAuthenticated" class="settings-btn home-btn" :disabled="completing" :title="leaveSessionTitle" @click="emit('home')"><LineIcon :name="leaveSessionIcon" /></button>
       <button v-if="canDiscard" class="settings-btn discard-btn" type="button" :disabled="completing" :title="`この${actNoun}を破棄`" :aria-label="`この${actNoun}を破棄`" @click="emit('discard')"><LineIcon name="trash" /></button>
       <span v-if="practiceMode" class="practice-chip"><LineIcon name="target" /> 練習モード</span>
     </div>
@@ -45,15 +45,15 @@ const leaveSessionTitle = computed(() => (props.practiceMode ? '練習を終了�
       <button
         v-if="syncActive && !soloRoom"
         class="settings-btn sync-btn active"
-        @click="emit('open-sync')"
         :title="`招待 ${syncState.roomCode}（${participantList.length}名）`"
+        @click="emit('open-sync')"
       >
         <span class="sync-badge"><LineIcon name="link" /><span class="sync-count">{{ participantList.length }}</span></span>
       </button>
       <!-- ひとりで数えているとき、途中からスタッフを呼ぶ入口（大きなカードはやめて小さく・User決定 2026-10-04） -->
       <button
         v-if="(!syncActive || soloRoom) && !isCompleted && shopCode && !practiceMode"
-        class="room-mini" type="button" @click="emit('invite')" title="招待して、スタッフのスマホをつなぐ"
+        class="room-mini" type="button" title="招待して、スタッフのスマホをつなぐ" @click="emit('invite')"
       ><LineIcon name="users" /> 招待する</button>
     </div>
   </header>
@@ -66,7 +66,7 @@ const leaveSessionTitle = computed(() => (props.practiceMode ? '練習を終了�
         <strong>{{ syncIsHost ? 'まとめ役' : '参加中' }}</strong>
         ・{{ syncState.isConnected ? '招待 ' + syncState.roomCode : '再接続中…' }}
       </span>
-      <button class="sync-banner-btn sync-msg-btn" @click="emit('open-chat')" title="チャット">
+      <button class="sync-banner-btn sync-msg-btn" title="チャット" @click="emit('open-chat')">
         <LineIcon name="chat" /><span v-if="unreadCount > 0" class="unread-badge">!</span>
       </button>
       <button class="sync-banner-btn" @click="emit('open-sync')">詳細</button>
@@ -77,8 +77,8 @@ const leaveSessionTitle = computed(() => (props.practiceMode ? '練習を終了�
         :key="p.id"
         class="sync-participant-chip"
         :class="{ done: p.isDone, me: p.isMe, left: !p.present }"
-        @click="emit('member-history', p)"
         :title="p.present ? 'タップでこのメンバーの変更履歴を見る' : '退室済み — タップで履歴を見る'"
+        @click="emit('member-history', p)"
       >{{ p.name }}<span v-if="p.isDone" class="chip-check"> ✓</span><span v-else-if="!p.present" class="chip-left"> ·退室</span></button>
     </div>
   </div>

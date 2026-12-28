@@ -72,8 +72,8 @@ const actionClass = (a: unknown) => auditActionClass(str(a) ?? '')
             <button
               v-if="editable"
               class="log-item log-item-edit"
-              @click="emit('editItem', str(entry.ingredient))"
               title="タップしてこの品目を編集"
+              @click="emit('editItem', str(entry.ingredient))"
             >{{ entry.ingredient }} <span class="log-item-pen">✎</span></button>
             <div v-else class="log-item">{{ entry.ingredient }}</div>
             <div class="log-detail">

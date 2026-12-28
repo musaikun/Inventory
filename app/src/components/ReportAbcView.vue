@@ -13,16 +13,16 @@ defineProps<{ abc: AbcResult }>()
       <b>A品目は少数でも金額の大半を占める重点管理対象</b>です。
     </div>
     <div class="dash-abc-bars">
-      <div class="dash-abc-bar a" :style="{ flex: abc.A.pctOfValue || 0.5 }" v-if="abc.A.count">A {{ abc.A.pctOfValue }}%</div>
-      <div class="dash-abc-bar b" :style="{ flex: abc.B.pctOfValue || 0.5 }" v-if="abc.B.count">B {{ abc.B.pctOfValue }}%</div>
-      <div class="dash-abc-bar c" :style="{ flex: abc.C.pctOfValue || 0.5 }" v-if="abc.C.count">C {{ abc.C.pctOfValue }}%</div>
+      <div v-if="abc.A.count" class="dash-abc-bar a" :style="{ flex: abc.A.pctOfValue || 0.5 }">A {{ abc.A.pctOfValue }}%</div>
+      <div v-if="abc.B.count" class="dash-abc-bar b" :style="{ flex: abc.B.pctOfValue || 0.5 }">B {{ abc.B.pctOfValue }}%</div>
+      <div v-if="abc.C.count" class="dash-abc-bar c" :style="{ flex: abc.C.pctOfValue || 0.5 }">C {{ abc.C.pctOfValue }}%</div>
     </div>
     <div class="dash-abc-legend">
       <div class="dash-abc-leg"><span class="dot a"></span>A: {{ abc.A.count }}品目（{{ abc.A.pctOfCount }}%）→ {{ yen(abc.A.value) }}</div>
       <div class="dash-abc-leg"><span class="dot b"></span>B: {{ abc.B.count }}品目（{{ abc.B.pctOfCount }}%）→ {{ yen(abc.B.value) }}</div>
       <div class="dash-abc-leg"><span class="dot c"></span>C: {{ abc.C.count }}品目（{{ abc.C.pctOfCount }}%）→ {{ yen(abc.C.value) }}</div>
     </div>
-    <div class="dash-abc-list" v-if="abc.A.items.length">
+    <div v-if="abc.A.items.length" class="dash-abc-list">
       <div class="dash-abc-list-title">A品目（重点管理・上位{{ abc.A.items.length }}件）</div>
       <div v-for="r in abc.A.items" :key="'abc' + r.item" class="dash-abc-item">
         <span class="dash-abc-rank a">A</span>

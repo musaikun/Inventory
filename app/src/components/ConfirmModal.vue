@@ -213,8 +213,8 @@ function saveEdit() {
       <!-- 品目名：編集モードは入力欄、それ以外は表示のみ -->
       <input
         v-if="isEdit"
-        type="text"
         v-model="editName"
+        type="text"
         maxlength="40"
         placeholder="品目名"
         class="edit-name-input"
@@ -268,8 +268,8 @@ function saveEdit() {
       <input
         v-if="unitEditable && unitCustom"
         ref="unitCustomRef"
-        type="text"
         v-model="unit"
+        type="text"
         maxlength="6"
         placeholder="単位を入力"
         class="custom-input"
@@ -295,8 +295,8 @@ function saveEdit() {
           v-for="n in PRESETS"
           :key="n"
           class="preset-btn"
-          @click="addPreset(n)"
           type="button"
+          @click="addPreset(n)"
         >{{ presetLabel(n) }}</button>
       </div>
 

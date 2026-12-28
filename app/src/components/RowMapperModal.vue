@@ -181,14 +181,14 @@ function onApply(): void {
       <div class="rm-header-block">
         <div class="rm-label">1行目の扱い（選択してください）</div>
         <label class="rm-opt" :class="{ on: hasHeader === true }">
-          <input type="radio" :value="true" v-model="hasHeader" />
+          <input v-model="hasHeader" type="radio" :value="true" />
           <span class="rm-opt-body">
             <span class="rm-opt-name">1行目は見出し（列名）</span>
             <span class="rm-opt-desc">1行目は取り込まず、列名として使います。</span>
           </span>
         </label>
         <label class="rm-opt" :class="{ on: hasHeader === false }">
-          <input type="radio" :value="false" v-model="hasHeader" />
+          <input v-model="hasHeader" type="radio" :value="false" />
           <span class="rm-opt-body">
             <span class="rm-opt-name">1行目からデータ</span>
             <span class="rm-opt-desc">見出しの無いファイル。<b>1行目も取り込みます。</b></span>

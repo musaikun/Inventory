@@ -33,30 +33,30 @@ const emit = defineEmits<{
     <!-- 既に誰かが入れている時の「足す」。確定の仲間なので確定の側へ寄せ、
          キャンセル・後で・確定の3つ並びは崩さない。 -->
     <div v-if="choosing" class="choose-row">
-      <button class="choose-btn choose-over" @click="emit('submit', false)" type="button">
+      <button class="choose-btn choose-over" type="button" @click="emit('submit', false)">
         <span class="choose-kind">上書き</span>
         <span class="choose-result">{{ typedQty }}<small>{{ unit }}</small></span>
         <span class="choose-sub">{{ existingQty }} → {{ typedQty }}</span>
       </button>
-      <button class="choose-btn choose-add" @click="emit('submit', true)" type="button">
+      <button class="choose-btn choose-add" type="button" @click="emit('submit', true)">
         <span class="choose-kind">足す</span>
         <span class="choose-result">{{ addedQty }}<small>{{ unit }}</small></span>
         <span class="choose-sub">{{ existingQty }} ＋ {{ typedQty }}</span>
       </button>
     </div>
     <div v-if="choosing" class="actions">
-      <button class="btn btn-secondary" @click="emit('cancel')" type="button">キャンセル</button>
-      <button class="btn btn-later" @click="emit('defer')" type="button" title="いま数えられない。あとで数える一覧に入れる">後で</button>
+      <button class="btn btn-secondary" type="button" @click="emit('cancel')">キャンセル</button>
+      <button class="btn btn-later" type="button" title="いま数えられない。あとで数える一覧に入れる" @click="emit('defer')">後で</button>
     </div>
     <div v-else class="actions three-col">
-      <button class="btn btn-secondary" @click="emit('cancel')" type="button">キャンセル</button>
+      <button class="btn btn-secondary" type="button" @click="emit('cancel')">キャンセル</button>
       <button
         class="btn btn-later"
-        @click="emit('defer')"
         type="button"
         title="いま数えられない。あとで数える一覧に入れる"
+        @click="emit('defer')"
       >後で</button>
-      <button class="btn btn-success" @click="emit('primary')" type="button">{{ primaryLabel }}</button>
+      <button class="btn btn-success" type="button" @click="emit('primary')">{{ primaryLabel }}</button>
     </div>
   </template>
 
@@ -64,8 +64,8 @@ const emit = defineEmits<{
   <button
     v-if="showUndo"
     class="btn-undo-entry"
-    @click="emit('revert')"
     type="button"
+    @click="emit('revert')"
   >{{ undoLabel }}</button>
 </template>
 

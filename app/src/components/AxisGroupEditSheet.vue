@@ -31,7 +31,7 @@ const {
       </div>
       <button ref="editDoneEl" class="af-edit-done" @click="closeEdit">完了</button>
     </header>
-    <div class="af-edit-list" ref="editListEl"
+    <div ref="editListEl" class="af-edit-list"
          @pointerdown="groupDrag.onDown" @pointermove="groupDrag.onMove"
          @pointerup="groupDrag.onUp" @pointercancel="groupDrag.onUp"
          @lostpointercapture="groupDrag.onUp"

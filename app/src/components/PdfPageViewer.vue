@@ -413,7 +413,7 @@ function onTouchCancel(): void {
     </div>
 
     <div
-      class="pdf-wrap" ref="wrapEl"
+      ref="wrapEl" class="pdf-wrap"
       :style="{ touchAction }"
       @touchstart="onTouchStart"
       @touchmove="onTouchMove"
@@ -423,7 +423,7 @@ function onTouchCancel(): void {
       <div v-if="busy" class="pdf-busy"><LoadingSpinner /></div>
       <div v-if="errorMsg" class="pdf-error">{{ errorMsg }}</div>
       <div
-        class="pdf-stage" ref="stageEl"
+        ref="stageEl" class="pdf-stage"
         :class="{ snapping }"
         :style="{ transform: stageTransform, transformOrigin: liveOrigin }"
         @click.capture="swallowGhostClick"

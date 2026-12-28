@@ -11,7 +11,7 @@ const emit = defineEmits<{ view: [person: SyncPerson] }>()
   <div class="participants-section">
     <div class="participants-title">参加者（{{ people.length }}名）</div>
     <div class="participants-list">
-      <button v-for="p in people" :key="p.id" class="participant-item" @click="emit('view', p)" title="タップで変更履歴を見る">
+      <button v-for="p in people" :key="p.id" class="participant-item" title="タップで変更履歴を見る" @click="emit('view', p)">
         <span class="participant-dot" :class="{ me: p.isMe, done: p.isDone }"></span>
         <span class="participant-name">{{ p.name }}</span>
         <span v-if="p.isMe" class="participant-me">あなた</span>

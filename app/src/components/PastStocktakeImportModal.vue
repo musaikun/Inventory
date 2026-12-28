@@ -194,7 +194,7 @@ async function onUndo() {
   <div class="modal-overlay" @click.self="requestClose">
     <div class="modal-sheet past-sheet" role="dialog" aria-modal="true" aria-labelledby="past-import-title">
       <div class="sheet-handle"></div>
-      <div class="sheet-title" id="past-import-title">過去の棚卸を取り込む</div>
+      <div id="past-import-title" class="sheet-title">過去の棚卸を取り込む</div>
 
       <p class="src-line">
         <span v-if="filename" class="src-file">{{ filename }}</span>
@@ -269,7 +269,7 @@ async function onUndo() {
             <p v-if="rowErrors.length > 20" class="err-more">ほか{{ rowErrors.length - 20 }}行</p>
           </div>
           <label class="err-ack">
-            <input type="checkbox" v-model="errorsAcknowledged" />
+            <input v-model="errorsAcknowledged" type="checkbox" />
             この{{ rowErrors.length }}行を取り込まずに進む
           </label>
         </div>

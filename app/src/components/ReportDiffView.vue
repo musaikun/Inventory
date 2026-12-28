@@ -34,20 +34,20 @@ function fmtUnit(unit: string | undefined): string {
     </div>
     <div class="dash-slider-row">
       <label class="dash-slider-label">増加率しきい値<span class="dash-slider-val">{{ threshold }}%以上</span></label>
-      <input type="range" min="150" max="500" step="10" v-model.number="threshold" class="dash-slider" />
+      <input v-model.number="threshold" type="range" min="150" max="500" step="10" class="dash-slider" />
     </div>
     <div class="dash-slider-row">
       <label class="dash-slider-label">
         最小差
-        <span class="dash-slider-val" v-if="effectiveMode === 'value'">{{ yen(floorValue) }}以上</span>
-        <span class="dash-slider-val" v-else>{{ floorQty }}以上</span>
+        <span v-if="effectiveMode === 'value'" class="dash-slider-val">{{ yen(floorValue) }}以上</span>
+        <span v-else class="dash-slider-val">{{ floorQty }}以上</span>
       </label>
-      <input v-if="effectiveMode === 'value'" type="range" min="0" max="10000" step="500" v-model.number="floorValue" class="dash-slider" />
-      <input v-else type="range" min="0" max="30" step="1" v-model.number="floorQty" class="dash-slider" />
+      <input v-if="effectiveMode === 'value'" v-model.number="floorValue" type="range" min="0" max="10000" step="500" class="dash-slider" />
+      <input v-else v-model.number="floorQty" type="range" min="0" max="30" step="1" class="dash-slider" />
     </div>
     <div class="dash-slider-hint">小さな増減を隠して、本当に増えた／減った品目だけを表示します</div>
 
-    <div class="dash-alert-group" v-if="diffRows.increases.length">
+    <div v-if="diffRows.increases.length" class="dash-alert-group">
       <div class="dash-alert-head up"><LineIcon name="trend-up" /> 急増 {{ diffRows.increases.length }}件</div>
       <div v-for="r in diffRows.increases" :key="'inc' + r.item" class="dash-alert-row">
         <span class="dash-alert-item">{{ r.item }}</span>
@@ -58,7 +58,7 @@ function fmtUnit(unit: string | undefined): string {
       </div>
     </div>
 
-    <div class="dash-alert-group" v-if="diffRows.decreases.length">
+    <div v-if="diffRows.decreases.length" class="dash-alert-group">
       <div class="dash-alert-head down"><LineIcon name="trend-down" /> 急減 {{ diffRows.decreases.length }}件</div>
       <div v-for="r in diffRows.decreases" :key="'dec' + r.item" class="dash-alert-row">
         <span class="dash-alert-item">{{ r.item }}</span>
@@ -69,7 +69,7 @@ function fmtUnit(unit: string | undefined): string {
       </div>
     </div>
 
-    <div class="dash-alert-group" v-if="diffRows.appeared.length">
+    <div v-if="diffRows.appeared.length" class="dash-alert-group">
       <div class="dash-alert-head new"><LineIcon name="new" /> 新規・復活 {{ diffRows.appeared.length }}件</div>
       <div v-for="r in diffRows.appeared" :key="'app' + r.item" class="dash-alert-row">
         <span class="dash-alert-item">{{ r.item }}</span>
@@ -77,7 +77,7 @@ function fmtUnit(unit: string | undefined): string {
       </div>
     </div>
 
-    <div class="dash-alert-group" v-if="diffRows.gone.length">
+    <div v-if="diffRows.gone.length" class="dash-alert-group">
       <div class="dash-alert-head gone"><LineIcon name="alert" /> 今回未入力 {{ diffRows.gone.length }}件</div>
       <div v-for="r in diffRows.gone" :key="'gone' + r.item" class="dash-alert-row">
         <span class="dash-alert-item">{{ r.item }}</span>
@@ -86,8 +86,8 @@ function fmtUnit(unit: string | undefined): string {
     </div>
 
     <div
-      class="dash-alert-empty"
       v-if="!diffRows.increases.length && !diffRows.decreases.length && !diffRows.appeared.length && !diffRows.gone.length"
+      class="dash-alert-empty"
     >
       しきい値を超える差はありません
     </div>

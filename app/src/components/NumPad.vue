@@ -30,8 +30,8 @@ function press(key: string) {
         :key="ki"
         :class="['numpad-btn', { 'is-del': key === '⌫', 'is-dot': key === '.', 'is-clear': key === 'C', 'is-blank': key === '' }]"
         :disabled="key === ''"
-        @click="press(key)"
         type="button"
+        @click="press(key)"
       >{{ key }}</button>
     </div>
   </div>
