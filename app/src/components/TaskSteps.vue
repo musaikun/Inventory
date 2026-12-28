@@ -60,9 +60,9 @@ async function keepAsChecklist() {
 .tst > :last-child:not(.tst-h) { margin-bottom: 10px; }
 .tst-h { display: flex; align-items: center; justify-content: space-between; min-height: 44px; font-size: 14px; font-weight: 700; }
 .tst-h button { min-height: 44px; padding: 0 4px; border: 0; background: none; color: #303130; font: inherit; cursor: pointer; }
-.tst-r { display: flex; gap: 4px; align-items: center; }
+.tst-r { display: flex; gap: 4px; align-items: center; border-bottom: 1px solid #e6edf0; }
 .tst-x { flex: none; width: 44px; min-height: 44px; border: none; border-radius: 12px; background: none; color: #8aa0a8; font-size: 14px; cursor: pointer; }
-.tst-s { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 12px; border: none; border-radius: 12px; background: #f3f8fa; font: inherit; text-align: left; color: var(--text); cursor: pointer; }
+.tst-s { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0; border: none; background: none; font: inherit; text-align: left; color: var(--text); cursor: pointer; }
 .tst-s:disabled { cursor: default; }
 .tst-s i { flex: none; width: 22px; height: 22px; border-radius: 7px; display: grid; place-items: center; font-style: normal; font-size: 13px; font-weight: 900; color: #fff; background: #fff; box-shadow: inset 0 0 0 2px #cecfce; }
 .tst-s.ok i { background: var(--primary, #2f3130); box-shadow: none; }

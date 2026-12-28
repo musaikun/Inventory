@@ -104,7 +104,7 @@ const markable = (r: TodayRow) => r.src === 'mine' || !!(teamOf(r.id)?.mine && !
 <style scoped>
 .yes { flex: none; width: 22px; text-align: center; font-weight: 900; color: #15803d; }
 .fin b { color: #526570; }
-.miss { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0; padding: 0 5px 0 14px; border-radius: 12px; background: #fff; font-size: 13px; color: #a43a35; }
+.miss { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0; font-size: 13px; color: #a43a35; }
 .miss button { flex: none; min-height: 44px; padding: 0 12px; border: 0; background: none; font: inherit; font-weight: 700; color: #303130; cursor: pointer; }
-.err { margin: 0; padding: 10px 14px; border-radius: 12px; background: #fff; font-size: 13px; color: #a43a35; }
+.err { margin: 0; padding: 10px 0; font-size: 13px; color: #a43a35; }
 </style>

@@ -57,12 +57,11 @@ defineExpose({ ready, save, showAlerts })
 </template>
 
 <style scoped>
-.hb { order: -5; min-width: 0; }
+.hb { order: -5; min-width: 0; border-bottom: 1px solid #cddade; }
 .hb-row { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; }
-.hb-row button { display: flex; align-items: center; justify-content: center; gap: 4px; min-width: 0; min-height: 44px; padding: 0 4px; border: 0; border-radius: 12px;
-  background: #fff; color: #24424c; font: inherit; font-size: 13px; font-weight: 700; white-space: nowrap; cursor: pointer; }
-.hb-row button[aria-expanded=true] { box-shadow: inset 0 0 0 1.5px #8fa9b1; }
+.hb-row button { display: flex; align-items: center; justify-content: center; gap: 4px; min-width: 0; min-height: 48px; padding: 0 4px; border: 0;
+  background: none; color: #24424c; font: inherit; font-size: 13px; font-weight: 700; white-space: nowrap; cursor: pointer; }
 .hb-row i { min-width: 19px; box-sizing: border-box; padding: 0 4px; border-radius: 12px; background: #e3eef1; color: #2a2b2a; font-style: normal; font-size: 12px; line-height: 19px; text-align: center; font-variant-numeric: tabular-nums; }
 .hb-tray { display: flow-root; }
-.hb-in { margin-top: 6px; overflow: hidden; padding: 0 8px; border-radius: 16px; background: #fff; }
+.hb-in { overflow: hidden; border-top: 1px solid #e6edf0; }
 </style>

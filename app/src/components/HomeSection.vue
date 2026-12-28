@@ -37,9 +37,9 @@ const said = computed(() => props.n ? `${count.value}${props.text ? '' : '件'}$
 </template>
 
 <style scoped>
-/* 見出しと中身は1枚の白い枠。開くと、線の下に中身が続く */
-.ht-box { --ln: #e3ebee; min-width: 0; border-radius: 14px; background: #fff; }
-.hs-h { display: flex; align-items: center; gap: 8px; min-height: 44px; box-sizing: border-box; padding: 0 14px; color: var(--text); list-style: none; }
+/* 欄は枠で囲まず、線で区切る（User 2026-12-28）。中身は見出しより少し下げ、中の線は薄く */
+.ht-box { --ln: #e6edf0; min-width: 0; border-bottom: 1px solid #cddade; }
+.hs-h { display: flex; align-items: center; gap: 8px; min-height: 50px; box-sizing: border-box; color: var(--text); list-style: none; }
 .hs-h::-webkit-details-marker { display: none; }
 summary.hs-h { cursor: pointer; user-select: none; -webkit-user-select: none; touch-action: manipulation; }
 summary.hs-h::after { content: ''; flex: none; width: 7px; height: 7px; margin: -4px 3px 0 1px; border: solid #526570; border-width: 0 2px 2px 0; transform: rotate(45deg); transition: transform .28s, margin .28s; }
@@ -49,17 +49,16 @@ details[open]:not(.folding) > summary.hs-h::after { margin-top: 5px; transform: 
 .hs-h em { flex: none; height: 20px; min-width: 20px; box-sizing: border-box; padding: 0 5px; border-radius: 10px; background: #2f3130; color: #fff; font-style: normal; font-size: 12px; font-weight: 800; line-height: 20px; text-align: center; }
 .hs-h em + em { margin-left: -3px; }
 .hs-h em.al { background: #c2362f; }
-.hs-h.none { padding-right: 35px; }
-.sub .hs-h.none { padding-right: 24px; }
+.hs-h.none { padding-right: 21px; }
 .hs-h i { margin-left: auto; min-width: 22px; box-sizing: border-box; padding: 0 7px; border-radius: 12px; background: #e9edee; color: #2a2b2a; font-style: normal; font-size: 13px; font-weight: 700; line-height: 22px; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .hs-h i.late { background: #fdeaea; color: #a3231f; }
 @media (prefers-reduced-motion: reduce) { summary.hs-h::after { transition: none; } }
 .hs-h.none b { font-weight: 600; color: #5b6f77; }
 .hs-h.none i { background: none; color: #5b6f77; }
-.hs-in { display: grid; min-width: 0; margin: 0 11px; border-top: 1px solid var(--ln); }
-/* 欄の中の区分: 枠は重ねず、線で分ける */
-.sub { border-top: 1px solid var(--ln); border-radius: 0; background: none; }
-.sub .hs-h { padding: 0 3px; }
+.hs-in { display: grid; min-width: 0; padding: 0 0 6px 12px; }
+/* 欄の中の区分 */
+.sub { border: 0; border-top: 1px solid var(--ln); }
+.sub .hs-h { min-height: 44px; }
 .sub .hs-h b { font-size: 13.5px; font-weight: 700; }
-.sub .hs-in { margin: 0; border-top: 0; }
+.sub .hs-in { padding: 0; }
 </style>

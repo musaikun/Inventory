@@ -181,7 +181,7 @@ async function remove() {
 </template>
 
 <style scoped>
-.td { position: fixed; inset: 0; z-index: 120; display: flex; flex-direction: column; background: var(--bg, #edf5f7); }
+.td { position: fixed; inset: 0; z-index: 120; display: flex; flex-direction: column; background: var(--surface, #fff); }
 .td-h {
   flex: none; display: flex; align-items: center; gap: 8px; padding: 12px 14px;
   padding-top: calc(12px + env(safe-area-inset-top, 0px)); background: #fff; border-bottom: 1px solid #d6e6ea;
@@ -190,8 +190,12 @@ async function remove() {
 .td-sp { width: 64px; }
 .td-kind { flex: 1; text-align: center; font-size: 15px; font-weight: 800; color: #12303a; }
 .td-kind.ev { color: #c2410c; }
-.td-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 14px 14px calc(28px + env(safe-area-inset-bottom, 0px)); display: grid; gap: 12px; align-content: start; max-width: 720px; width: 100%; margin: 0 auto; box-sizing: border-box; }
-.td-card { background: var(--surface, #fff); border-radius: 16px; padding: 14px; display: grid; gap: 10px; box-shadow: 0 1px 3px rgba(16,38,46,.06); }
+.td-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 16px calc(28px + env(safe-area-inset-bottom, 0px)); display: grid; align-content: start; max-width: 720px; width: 100%; margin: 0 auto; box-sizing: border-box; }
+.td-card { padding: 16px 0 14px; display: grid; gap: 10px; }
+/* 欄はカードにせず、線で区切る（User 2026-12-28）。地の色を持つのは、押すボタンと答えの要る知らせだけ */
+.td-body > :deep(:is(.tm, .task-files, .tst, .pl)), .td-more { padding: 4px 0; border-top: 1px solid #d6e1e5; border-radius: 0; background: none; }
+.td-body > :deep(.tm) { padding-bottom: 14px; }
+.td-body > :deep(:is(.tf-start, .claim.pri, .note, .offer, .rework)), .td-start { margin-bottom: 14px; }
 .td-tt { display: flex; align-items: flex-start; gap: 10px; }
 .td-tt h2 { margin: 0; flex: 1; min-width: 0; font-size: 19px; font-weight: 900; line-height: 1.4; color: var(--text); overflow-wrap: anywhere; }
 .td-tt h2.done { color: #7a9098; text-decoration: line-through; }
@@ -205,13 +209,13 @@ async function remove() {
 .td-dl dt { color: #526570; font-weight: 800; }
 .td-dl dd { margin: 0; color: var(--text); font-weight: 700; overflow-wrap: anywhere; }
 .td-start { min-height: 46px; border: none; border-radius: 12px; background: var(--grad-btn); color: var(--on-grad); font: inherit; font-size: 15px; font-weight: 900; cursor: pointer; }
-.td-more { border-radius: 14px; background: var(--surface, #fff); }
-.td-more > summary { display: flex; align-items: center; justify-content: space-between; min-height: 52px; padding: 0 14px; list-style: none; font-size: 14px; font-weight: 700; cursor: pointer; }
+.td-more { border-bottom: 1px solid #d6e1e5; }
+.td-more > summary { display: flex; align-items: center; justify-content: space-between; min-height: 44px; list-style: none; font-size: 14px; font-weight: 700; cursor: pointer; }
 .td-more > summary::-webkit-details-marker { display: none; }
 .td-more > summary::after { content: ''; width: 7px; height: 7px; margin: -4px 3px 0 0; border: solid #526570; border-width: 0 2px 2px 0; transform: rotate(45deg); transition: transform .28s, margin .28s; }
 .td-more[open]:not(.folding) > summary::after { margin-top: 5px; transform: rotate(225deg); }
 @media (prefers-reduced-motion: reduce) { .td-more > summary::after { transition: none; } }
-.g { display: grid; padding: 8px 14px 2px; border-top: 1px solid #e3ebee; }
+.g { display: grid; padding: 8px 0 2px 12px; border-top: 1px solid #e3ebee; }
 .g:not(:has(button, details)) { display: none; }
 .g > small { font-size: 13px; font-weight: 700; color: #526570; }
 /* 中の操作は、どの部品のものも1行ずつ同じ見た目に */
@@ -222,6 +226,6 @@ async function remove() {
 .g :deep(.offer > summary) { list-style: none; }
 .g :deep(.offer > summary::-webkit-details-marker) { display: none; }
 .g :deep(.cl) { margin: 0; }
-.td-more > .td-del { display: block; width: 100%; padding: 0 14px; border-top: 1px solid #e3ebee; font-size: 15px; text-align: left; }
+.td-more > .td-del { display: block; width: 100%; padding: 0 0 0 12px; border-top: 1px solid #e3ebee; font-size: 15px; text-align: left; }
 .td-del { justify-self: center; min-height: 44px; padding: 0 16px; border: none; background: none; color: #b91c1c; font: inherit; font-size: 13.5px; font-weight: 800; cursor: pointer; }
 </style>
