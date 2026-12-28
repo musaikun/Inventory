@@ -165,19 +165,19 @@ useLayerWhile(() => !!edit.value, () => closeEdit())
 </template>
 
 <style scoped>
-.ct { position: fixed; inset: 0; z-index: 110; display: flex; flex-direction: column; background: #eef5f7; max-width: 600px; margin: 0 auto; }
+.ct { position: fixed; inset: 0; z-index: 110; display: flex; flex-direction: column; background: var(--surface, #fff); max-width: 600px; margin: 0 auto; }
 .ct-h { display: flex; align-items: center; gap: 10px; padding: 12px; background: var(--surface, #fff); border-bottom: 1px solid #e3ecef; }
 .ct-h h2 { margin: 0; font-size: 19px; }
 .ct-back { width: 40px; height: 40px; border: none; border-radius: 12px; background: #eef4f6; font: inherit; font-size: 22px; font-weight: 800; color: var(--text); cursor: pointer; }
-.ct-list { flex: 1; overflow-y: auto; padding: 12px 12px 100px; display: flex; flex-direction: column; gap: 10px; }
+.ct-list { flex: 1; overflow-y: auto; padding: 0 16px 100px; display: flex; flex-direction: column; }
 .ct-empty { margin: 48px 0; text-align: center; font-weight: 800; color: var(--text-muted); }
-.ct-card { display: flex; flex-direction: column; gap: 4px; padding: 14px; border: none; border-radius: 18px; background: var(--surface, #fff); font: inherit; text-align: left; color: var(--text); cursor: pointer; }
+/* カードにせず、線で区切る（User 2026-12-28） */
+.ct-card { flex: none; display: flex; flex-direction: column; justify-content: center; gap: 3px; min-height: 60px; padding: 10px 0; border: none; border-bottom: 1px solid #dbe5e9; background: none; font: inherit; text-align: left; color: var(--text); cursor: pointer; }
 .ct-t { display: flex; align-items: center; gap: 8px; }
-.ct-t b { flex: 1; font-size: 15px; display: inline-flex; align-items: center; gap: 6px; }
-.ct-t small { font-size: 12px; font-weight: 800; color: var(--text-muted); }
-.ct-p { font-size: 12.5px; font-weight: 700; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.ct-sec { display: inline-flex; align-items: center; gap: 6px; margin-top: 8px; font-size: 12px; font-weight: 900; color: #a16207; }
-.ct-card.fav { background: #fffdf5; }
+.ct-t b { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: 16px; font-weight: 700; display: inline-flex; align-items: center; gap: 6px; }
+.ct-t small { flex: none; font-size: 13px; font-weight: 500; color: #526570; }
+.ct-p { font-size: 13px; font-weight: 500; color: #526570; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ct-sec { display: inline-flex; align-items: center; gap: 6px; padding: 22px 0 6px; border-bottom: 1px solid #dbe5e9; font-size: 13px; font-weight: 700; color: #526570; }
 .ct-fab { position: absolute; right: 16px; bottom: calc(22px + env(safe-area-inset-bottom)); height: 52px; padding: 0 20px; border: none; border-radius: 999px; display: inline-flex; align-items: center; gap: 6px;
   background: #2f3130; color: #fff; font: inherit; font-size: 15px; font-weight: 900; cursor: pointer; box-shadow: 0 8px 20px rgba(47,49,48,.4); }
 .ct-bg { position: fixed; inset: 0; z-index: 120; background: rgba(6,34,43,.45); display: flex; align-items: flex-end; justify-content: center; }
