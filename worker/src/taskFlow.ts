@@ -14,11 +14,14 @@ export const COMMON = `deleted_at IS NULL AND kind IS NULL AND visibility IS NUL
 
 interface Plan { where: string, binds: unknown[], set: string, values: unknown[], log: string, changes: Record<string, unknown> }
 
+/** 記録に残す名前（名前が無ければ役目） */
+const _actorName = (actor: TaskAction['actor']): string => (actor.name || (actor.staff ? 'スタッフ' : 'オーナー')).slice(0, 40)
+
 export async function changeFlow({ db, code, actor, id, version, action, push }: TaskAction, raw: unknown) {
   const reason = typeof raw === 'string' ? raw.trim() : ''
   if (reason.length > REASON_MAX || (action === 'return' && !reason)) return { _status: 400, error: `理由を${REASON_MAX}文字以内で入力してください` }
   const at = serverUpdatedAt(version)
-  const name = (actor.name || (actor.staff ? 'スタッフ' : 'オーナー')).slice(0, 40)
+  const name = _actorName(actor)
   const admin = actor.admin ? 1 : 0
   const why = reason ? { reason: [null, reason] } : {}
   const mine = "done_at IS NULL AND assign_mode='person' AND assignee_id=?"

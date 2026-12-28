@@ -26,13 +26,17 @@ export async function confirmReassignment(db:D1Database, code:string, actor:Acto
   return result.at(-1)?.meta.changes ? {ok:true} : conflict
 }
 
+/** 新しい担当の名前（オーナーは店の持ち主の名前・スタッフは使っている人だけ。いなければ undefined） */
+async function _assigneeName(db:D1Database, code:string, to:string): Promise<string|undefined> {
+  if (to === 'owner') return (await db.prepare('SELECT owner_name FROM stores WHERE shop_code=?').bind(code).first<Pick<StoreRow,'owner_name'>>())?.owner_name || 'オーナー'
+  return (await db.prepare("SELECT name FROM staff WHERE shop_code=? AND id=? AND status='active'").bind(code,to).first<Pick<StaffRow,'name'>>())?.name
+}
+
 export async function forceReassignment({db,code,actor,id,version,push}:TaskAction, to:unknown) {
   if (!actor.admin) return { _status:403, error:'管理者のみ変更できます' }
   if (typeof to !== 'string' || !/^[\w-]{1,64}$/.test(to)) return { _status:400, error:'担当者を選んでください' }
   const later = to === 'none'   // あとで決める（スタッフを止めるときの引き継ぎ・UX-001）
-  const name = later ? '未定' : to === 'owner'
-    ? (await db.prepare('SELECT owner_name FROM stores WHERE shop_code=?').bind(code).first<Pick<StoreRow,'owner_name'>>())?.owner_name || 'オーナー'
-    : (await db.prepare("SELECT name FROM staff WHERE shop_code=? AND id=? AND status='active'").bind(code,to).first<Pick<StaffRow,'name'>>())?.name
+  const name = later ? '未定' : await _assigneeName(db,code,to)
   if (!name) return { _status:400, error:'有効な担当者を選んでください' }
   const where = `shop_code=? AND id=? AND updated_at=?
     AND ((assign_mode='person' AND assignee_id IS NOT NULL AND assignee_id<>?) OR (assign_mode='none' AND ?<>'none')) AND done_at IS NULL AND deleted_at IS NULL

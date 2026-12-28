@@ -17,6 +17,12 @@ export async function loadTaskForWrite(db: D1Database, code: string, id: string)
     .first<TaskPrevRow>()
 }
 
+/** 担当の人になった（新しく作った・担当を変えた）か。そのときは、その人の端末にだけ知らせる */
+function _newlyAssigned(task: TaskOut, saved: { created?: boolean, stale?: boolean }, prevTask: TaskPrevRow | null): boolean {
+  if (task.assign !== 'person' || saved.stale || task.deletedAt) return false
+  return !!saved.created || !!prevTask && (prevTask.assign_mode !== 'person' || prevTask.assignee_id !== task.assigneeId)
+}
+
 /** 保存した後の知らせ（応答は待たせない）。except は知らせない端末（保存した端末） */
 export function notifyTaskSaved(
   at: { env: Env, ctx: ExecutionContext | undefined, code: string },
@@ -30,10 +36,7 @@ export function notifyTaskSaved(
       .catch(e => console.warn('[push] task notify failed:', getField(e, 'message') ?? e))
     if (ctx?.waitUntil) ctx.waitUntil(job)
   }
-  // 担当の人になった（新しく作った・担当を変えた）ときは、その人の端末にだけ知らせる
-  const newlyAssigned = task?.assign === 'person' && !saved.stale && !task.deletedAt
-    && (created || (prevTask && (prevTask.assign_mode !== 'person' || prevTask.assignee_id !== task.assigneeId)))
-  if (newlyAssigned) {
+  if (task && _newlyAssigned(task, saved, prevTask)) {
     const job = notifyTaskAssigned(env, code, task, except)
       .catch(e => console.warn('[push] task assign notify failed:', getField(e, 'message') ?? e))
     if (ctx?.waitUntil) ctx.waitUntil(job)
