@@ -18,6 +18,18 @@ const strList = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is
  * 並びはジャンル順 → 商品コード順（sortByCategoryAndCode）。ジャンルの順は opts.categoryOrder
  * （ホームの並び）→ 完了時に残した並び。
  */
+/** 品目1行（文字の列は式に読まれないよう csvSafe を通す） */
+function _itemRow(date: string, it: Record<string, unknown>): string {
+  const code     = str(csvSafe(it.code ?? ''))
+  const safeItem = str(csvSafe(it.item))
+  const category = str(csvSafe(it.category ?? ''))
+  const unit     = str(csvSafe(it.unit ?? ''))
+  const lot      = str(csvSafe(it.lotSize ?? ''))
+  const prev     = str(csvSafe(it.prevMonth ?? ''))
+  const qty      = it.qty !== null && it.qty !== undefined ? str(it.qty) : ''
+  return `"${date}","${code}","${safeItem}","${category}","${unit}","${lot}","${prev}",${qty},${str(it.unitPrice)},${str(it.subtotal)}`
+}
+
 export function exportSnapshotCSV(snapshot: unknown, { categoryOrder }: { categoryOrder?: string[] } = {}): string {
   // 読み込んだ情報を全て出力（復元で往復できるフラット形式）
   const header = '日付,商品コード,品目名,カテゴリ,単位,入数,前月実績,数量,単価,在庫金額'
@@ -38,15 +50,7 @@ export function exportSnapshotCSV(snapshot: unknown, { categoryOrder }: { catego
   })
   for (const name of order) {
     const it = byName.get(name)
-    if (!it) continue
-    const code     = str(csvSafe(it.code ?? ''))
-    const safeItem = str(csvSafe(it.item))
-    const category = str(csvSafe(it.category ?? ''))
-    const unit     = str(csvSafe(it.unit ?? ''))
-    const lot      = str(csvSafe(it.lotSize ?? ''))
-    const prev     = str(csvSafe(it.prevMonth ?? ''))
-    const qty      = it.qty !== null && it.qty !== undefined ? str(it.qty) : ''
-    rows.push(`"${date}","${code}","${safeItem}","${category}","${unit}","${lot}","${prev}",${qty},${str(it.unitPrice)},${str(it.subtotal)}`)
+    if (it) rows.push(_itemRow(date, it))
   }
 
   if (snapshot.totalValue != null) {

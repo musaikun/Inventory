@@ -144,6 +144,14 @@ export async function handleRoomResult(db: D1Database, code: string, sessionId: 
   // 全件を読んで parse させない（上のコメント参照）。同じ日の2回目に備えて数件だけ。
   const prevCandidates: PrevCandidate[] = []
   result.prevCandidates = prevCandidates
+  await _addPrevCandidates(db, code, target, sessionId, prevCandidates)
+
+  return { result }
+}
+
+/** 前回との比較に使う候補を out へ足す（読めたところまで。比較が出せないだけなので失敗しても止めない） */
+async function _addPrevCandidates(db: D1Database, code: string, target: unknown, sessionId: string, out: PrevCandidate[]): Promise<void> {
+  const prevCandidates = out
   try {
     const rows = (await db.prepare(`
       SELECT snapshot_json FROM store_history
@@ -165,8 +173,6 @@ export async function handleRoomResult(db: D1Database, code: string, sessionId: 
       })
     }
   } catch { /* 比較が出せないだけ */ }
-
-  return { result }
 }
 
 /**

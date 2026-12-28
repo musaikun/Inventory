@@ -69,6 +69,13 @@ export function taskRowToBody(row: TaskBodyRow): TaskBody {
     createdBy: row.created_by ?? '', createdById: row.created_by_id ?? '', createdAt: row.created_at ?? null,
     doneAt: row.done_at ?? null, doneBy: row.done_by ?? null, doneById: row.done_by_id ?? null,
     deletedAt: row.deleted_at ?? null,
+    ..._bodyDetail(row),
+  }
+}
+
+/** 担当・時刻・種類・手順など（taskRowToBody の後ろ半分。並びは同じ） */
+function _bodyDetail(row: TaskBodyRow): Omit<TaskBody, 'id' | 'date' | 'text' | 'createdBy' | 'createdById' | 'createdAt' | 'doneAt' | 'doneBy' | 'doneById' | 'deletedAt'> {
+  return {
     assign: row.assign_mode ?? 'anyone', assigneeId: row.assignee_id ?? null, assigneeName: row.assignee_name ?? null,
     dueTime: row.due_time ?? null, endTime: row.end_time ?? null, category: row.category ?? null,
     visibility: row.visibility ?? null, progress: row.progress ?? null, waitNote: row.wait_note ?? null,

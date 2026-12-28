@@ -54,6 +54,14 @@ function _order(names: string[], config: ReportConfig): string[] {
 }
 const _keepMoney = (money: boolean) => (c: ReportCol): boolean => money || !c.money
 
+/** 棚卸表の1行（コード・分類・単位・単価は記録に無ければ今の品目リストから） */
+function _stocktakeRow(date: unknown, name: string, it: Rec, qty: number, config: ReportConfig): Rec & { amount: number | null } {
+  const price = _n(it.unitPrice) ?? _n(config.prices?.[name])
+  const amount = price != null ? Math.round(qty * price) : null
+  return { date, item_code: it.code ?? config.codes?.[name] ?? '', item: name, category: it.category ?? config.categories?.[name] ?? '',
+    unit: it.unit ?? config.units?.[name] ?? '', qty, unit_price: price, amount }
+}
+
 /** 棚卸表: 期間の最後の棚卸の、品目ごとの数・単価・金額 */
 export function buildStocktakeReport(
   snapshots: readonly unknown[] | null | undefined, config: ReportConfig,
@@ -69,11 +77,9 @@ export function buildStocktakeReport(
     const it = by.get(name)
     const qty = _counted(it)
     if (!it || qty == null) continue   // 上で数のある行だけにしてある（型のため）
-    const price = _n(it.unitPrice) ?? _n(config.prices?.[name])
-    const amount = price != null ? Math.round(qty * price) : null
-    if (amount != null) sum += amount
-    rows.push({ date: snap.date, item_code: it.code ?? config.codes?.[name] ?? '', item: name, category: it.category ?? config.categories?.[name] ?? '',
-      unit: it.unit ?? config.units?.[name] ?? '', qty, unit_price: price, amount })
+    const row = _stocktakeRow(snap.date, name, it, qty, config)
+    if (row.amount != null) sum += row.amount
+    rows.push(row)
   }
   const cols = ([
     { key: 'date', label: '棚卸日' }, { key: 'item_code', label: '品目コード' }, { key: 'item', label: '品目' }, { key: 'category', label: '分類' },
@@ -88,6 +94,64 @@ export function buildStocktakeReport(
   }
 }
 
+/** 入出庫の明細の数（正の数だけ。それ以外は数えない） */
+function _qtyOf(l: Rec): number | null {
+  const q = Number(l.qty)
+  return Number.isFinite(q) && q > 0 ? q : null
+}
+
+/** 期間の入庫・出庫の合計 */
+function _periodInOut(name: string, moves: readonly Rec[], from: string, to: string): { inQ: number, outQ: number } {
+  let inQ = 0, outQ = 0
+  for (const m of moves) {
+    if (String(m.date) < from || String(m.date) > to) continue
+    for (const l of _rows(m.lines)) {
+      const q = l.item === name ? _qtyOf(l) : null
+      if (q == null) continue
+      if (m.type === 'out') outQ += q; else inQ += q
+    }
+  }
+  return { inQ, outQ }
+}
+
+/** 差 = 実棚 − 数えた時点の帳簿（期首 + 期間の初めから数えた時点までの入出庫） */
+function _countDiff(name: string, counted: number, opening: number, { close, it, moves, from }: { close: Dated | null, it: Rec | null, moves: readonly Rec[], from: string }): number {
+  const at = countMoment(close, it)
+  const inPeriod = moves.filter(m => String(m.date) >= from && (String(m.date) < at.date || (m.date === at.date && String(m.savedAt ?? '') < String(at.savedAt ?? ''))))
+  let b = opening
+  for (const m of inPeriod) for (const l of _rows(m.lines)) {
+    const q = l.item === name ? _qtyOf(l) : null
+    if (q != null) b += m.type === 'out' ? -q : q
+  }
+  return _r(counted - b)
+}
+
+/** 表に出す品目: 期首と期末の棚卸で数えた品目と、期間の入出庫の品目 */
+function _ledgerNames(before: readonly Dated[], close: Dated | null, moves: readonly Rec[], from: string, to: string): Set<string> {
+  const names = new Set<string>()
+  for (const s of [...before.slice(-1), close]) if (s) for (const it of _rows(s.items)) if (_name(it) && _counted(it) != null) names.add(_name(it))
+  for (const m of moves) if (String(m.date) >= from && String(m.date) <= to) for (const l of _rows(m.lines)) if (_name(l)) names.add(_name(l))
+  return names
+}
+
+interface LedgerCtx { before: readonly Dated[], moves: readonly Rec[], close: Dated | null, config: ReportConfig, from: string, to: string }
+/** 在庫受払表の1行と、合計に足す期末金額・差の金額 */
+function _ledgerLine(name: string, { before, moves, close, config, from, to }: LedgerCtx): { row: Rec, amount: number | null, diffYen: number | null } {
+  const open = theoreticalStock(name, before, moves, { asOf: _prevDay(from) })
+  const { inQ, outQ } = _periodInOut(name, moves, from, to)
+  const opening = open?.qty ?? 0
+  const book = _r(opening + inQ - outQ)
+  const it = _line(close, name)
+  const counted = _counted(it)
+  const diff = counted != null ? _countDiff(name, counted, opening, { close, it, moves, from }) : null
+  const price = _n(it?.unitPrice) ?? _n(config.prices?.[name])
+  const amount = price != null ? Math.round((counted ?? book) * price) : null
+  const row = { period_from: from, period_to: to, item_code: config.codes?.[name] ?? it?.code ?? '', item: name,
+    unit: it?.unit ?? config.units?.[name] ?? '', opening_qty: _r(opening), in_qty: _r(inQ), out_qty: _r(outQ),
+    book_qty: book, counted_qty: counted, diff_qty: diff, unit_price: price, closing_amount: amount }
+  return { row, amount, diffYen: diff != null && price != null ? Math.round(diff * price) : null }
+}
+
 /**
  * 在庫受払表: 品目ごとに 期首（期間の前日の帳簿）＋入庫−出庫＝帳簿（期末）、実棚（期間の最後の棚卸）と差。
  * 差は「実棚 −（数えた時点の帳簿）」。月末に数えていれば帳簿（期末）との差と同じ。
@@ -99,49 +163,15 @@ export function buildLedgerReport(
   const moves = (movements ?? []).filter(isRecord).filter(m => !m.deletedAt)
   const before = (snapshots ?? []).filter(_isDated).filter(s => s.date < from)
   const close = closingSnapshot(snapshots, { from, to })
-  const names = new Set<string>()
-  for (const s of [...before.slice(-1), close]) if (s) for (const it of _rows(s.items)) if (_name(it) && _counted(it) != null) names.add(_name(it))
-  for (const m of moves) if (String(m.date) >= from && String(m.date) <= to) for (const l of _rows(m.lines)) if (_name(l)) names.add(_name(l))
+  const names = _ledgerNames(before, close, moves, from, to)
   if (!names.size) return null
   const rows: Rec[] = []
   let sum = 0, diffSum = 0
   for (const name of _order([...names], config)) {
-    const open = theoreticalStock(name, before, moves, { asOf: _prevDay(from) })
-    let inQ = 0, outQ = 0
-    for (const m of moves) {
-      if (String(m.date) < from || String(m.date) > to) continue
-      for (const l of _rows(m.lines)) {
-        if (l.item !== name) continue
-        const q = Number(l.qty)
-        if (!Number.isFinite(q) || q <= 0) continue
-        if (m.type === 'out') outQ += q; else inQ += q
-      }
-    }
-    const opening = open?.qty ?? 0
-    const book = _r(opening + inQ - outQ)
-    const it = _line(close, name)
-    const counted = _counted(it)
-    let diff: number | null = null
-    if (counted != null) {
-      const at = countMoment(close, it)
-      const inPeriod = moves.filter(m => String(m.date) >= from && (String(m.date) < at.date || (m.date === at.date && String(m.savedAt ?? '') < String(at.savedAt ?? ''))))
-      // 数えた時点の帳簿 = 期首 + 期間の初めから数えた時点までの入出庫
-      let b = opening
-      for (const m of inPeriod) for (const l of _rows(m.lines)) {
-        if (l.item !== name) continue
-        const q = Number(l.qty)
-        if (Number.isFinite(q) && q > 0) b += m.type === 'out' ? -q : q
-      }
-      diff = _r(counted - b)
-    }
-    const price = _n(it?.unitPrice) ?? _n(config.prices?.[name])
-    const closingQty = counted ?? book
-    const amount = price != null ? Math.round(closingQty * price) : null
+    const { row, amount, diffYen } = _ledgerLine(name, { before, moves, close, config, from, to })
     if (amount != null) sum += amount
-    if (diff != null && price != null) diffSum += Math.round(diff * price)
-    rows.push({ period_from: from, period_to: to, item_code: config.codes?.[name] ?? it?.code ?? '', item: name,
-      unit: it?.unit ?? config.units?.[name] ?? '', opening_qty: _r(opening), in_qty: _r(inQ), out_qty: _r(outQ),
-      book_qty: book, counted_qty: counted, diff_qty: diff, unit_price: price, closing_amount: amount })
+    if (diffYen != null) diffSum += diffYen
+    rows.push(row)
   }
   const prev = before.length ? [...before].sort(_byTime).pop() : null
   const cols = ([

@@ -27,30 +27,31 @@ function _manual(v: unknown): number | null {
   return Number.isFinite(n) && n >= 0 ? n : null
 }
 
+/** 発注点: 手動の値、無ければ仮の値からの推定（仮の値も無ければ null） */
+function _reorderOf(item: string, man: number | null, inputs: NonNullable<Parameters<typeof suggestReorderPoint>[1]>): OrderBase['reorder'] {
+  if (man != null) return { value: man, source: 'manual', basis: '手動で設定した発注点' }
+  return inputs.assumptions ? suggestReorderPoint(item, inputs) : null
+}
+
+/** 補充目標に、どう決めたかの言葉を添える */
+function _withBasis(t: ReturnType<typeof replenishTarget>, basis: Parameters<typeof targetBasisLabel>[1]): OrderBase['target'] {
+  return t ? { ...t, basis: targetBasisLabel(t, basis) } : null
+}
+
 /** 品目の発注点と補充目標（どちらも出せなければ null） */
 export function orderBaseFor(item: string, {
   reorderPoints = {}, replenishTargets = {}, assumptions = null, category = '',
   snapshots = [], orders = [], movements = [], orderDays = [], horizonDays = 7, parLevel = null,
 }: ReorderInputs & { reorderPoints?: unknown; replenishTargets?: unknown; parLevel?: unknown } = {}): OrderBase {
-  const man = _manual(_at(reorderPoints, item))
-  const reorder: OrderBase['reorder'] = man != null
-    ? { value: man, source: 'manual', basis: '手動で設定した発注点' }
-    : assumptions
-      ? suggestReorderPoint(item, { snapshots, orders, movements, orderDays, horizonDays, assumptions, category })
-      : null
+  const reorder = _reorderOf(item, _manual(_at(reorderPoints, item)), { snapshots, orders, movements, orderDays, horizonDays, assumptions, category })
 
   const dailyConsumption = avgDailyConsumption(item, { windowDays: 30, snapshots, orders, movements, orderDays })
-  const a = reorder?.source === 'assumed'
-    ? assumedBase(item, { snapshots, orders, assumptions, category, intervalDays: horizonDays })
-    : null
+  const a = reorder?.source === 'assumed' ? assumedBase(item, { snapshots, orders, assumptions, category, intervalDays: horizonDays }) : null
   const reorderPoint = reorder?.value ?? null
   const t = replenishTarget({
     manual: _at(replenishTargets, item) ?? null,
     parLevel, reorderPoint, dailyConsumption, horizonDays,
     assumedTarget: a?.target ?? null,
   })
-  const target = t
-    ? { ...t, basis: targetBasisLabel(t, { reorderPoint, dailyConsumption, horizonDays, assumedBasis: a?.targetBasis }) }
-    : null
-  return { reorder, target }
+  return { reorder, target: _withBasis(t, { reorderPoint, dailyConsumption, horizonDays, assumedBasis: a?.targetBasis }) }
 }

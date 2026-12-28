@@ -22,6 +22,16 @@ export interface DuplicateInput {
  * @param {(name:string) => string} p.idOf 品目名 → ID
  * @returns {{ a: string, b: string, why: 'code'|'name'|'like', code?: string }[]}
  */
+interface DupKey { n: string, k: string, u: string, c: string }
+/** 同じコード・同じ名前（単位が合う）・片方の名前を含む（2文字以上・単位が合う）。どれでもなければ null */
+function _whyDuplicate(x: DupKey, y: DupKey): DuplicateWhy | null {
+  const unitOk = !x.u || !y.u || x.u === y.u
+  if (x.c && x.c === y.c) return 'code'
+  if (x.k === y.k && unitOk) return 'name'
+  if (unitOk && Math.min(x.k.length, y.k.length) >= 2 && (x.k.includes(y.k) || y.k.includes(x.k))) return 'like'
+  return null
+}
+
 export function findDuplicatePairs({ order = [], units = {}, codes = {}, hidden = [], notDuplicates = [], idOf }: DuplicateInput): DuplicatePair[] {
   const skip = new Set(notDuplicates)
   const hide = new Set(hidden)
@@ -32,11 +42,7 @@ export function findDuplicatePairs({ order = [], units = {}, codes = {}, hidden 
     for (let j = i + 1; j < items.length; j++) {
       const x = items[i], y = items[j]
       if (!x || !y) continue   // 範囲の中なので無いことはない（型のため）
-      const unitOk = !x.u || !y.u || x.u === y.u
-      let why: DuplicateWhy | null = null
-      if (x.c && x.c === y.c) why = 'code'
-      else if (x.k === y.k && unitOk) why = 'name'
-      else if (unitOk && Math.min(x.k.length, y.k.length) >= 2 && (x.k.includes(y.k) || y.k.includes(x.k))) why = 'like'
+      const why = _whyDuplicate(x, y)
       if (!why) continue
       const key = [idOf(x.n), idOf(y.n)].sort().join('|')
       if (skip.has(key)) continue

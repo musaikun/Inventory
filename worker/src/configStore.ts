@@ -136,7 +136,11 @@ export async function readConfig(db: D1Database, code: string, { forWrite = fals
   } catch (e) {
     if (!_missingSchema(e) && !/batch/i.test(String(getField(e, 'message') ?? e))) throw e
   }
-  // 0046 の前（行の表・列が無い）
+  return _readConfigLegacy(db, code)
+}
+
+/** 0046 の前（行の表・列が無い）の D1 では塊だけを読む */
+async function _readConfigLegacy(db: D1Database, code: string): Promise<ConfigRead> {
   let row: Pick<StoreConfigRow, 'config_json'> & Partial<Pick<StoreConfigRow, 'version'>> | null
   try { row = await db.prepare('SELECT config_json, version FROM store_configs WHERE shop_code = ?').bind(code).first<Pick<StoreConfigRow, 'config_json' | 'version'>>() }
   catch { row = await db.prepare('SELECT config_json FROM store_configs WHERE shop_code = ?').bind(code).first<Pick<StoreConfigRow, 'config_json'>>() }
