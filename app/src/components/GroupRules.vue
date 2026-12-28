@@ -64,8 +64,8 @@ const md = (k: string) => `${Number(k.slice(5, 7))}/${Number(k.slice(8, 10))}`
 </template>
 
 <style scoped>
-.gr-card { display: flex; align-items: center; border-radius: 14px; background: var(--surface, #fff); padding-right: 12px; }
-.gr-card button { flex: 1; min-width: 0; min-height: 56px; padding: 9px 12px; display: grid; gap: 2px; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.gr-card { display: flex; align-items: center; padding-right: 6px; }
+.gr-card button { flex: 1; min-width: 0; min-height: 56px; padding: 9px 6px; display: grid; gap: 2px; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
 .gr-card b { font-size: 16px; font-weight: 700; overflow-wrap: anywhere; }
 .gr-card span { font-size: 18px; color: #7d949c; }
 small { font-size: 13px; font-weight: 500; color: #526570; }

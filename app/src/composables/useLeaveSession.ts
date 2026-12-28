@@ -138,7 +138,7 @@ function _useDiscardAndNew({ currentView, practiceMode, continuousMode, onForceS
     const n = sessionMode.value === 'order' ? Object.keys(orderDraft.value).length : filledCount.value
     const ok = await _ask({
       title: `この${actNoun.value}を破棄しますか？`,
-      body: `入力済みの ${n}品目と変更履歴を破棄します。履歴には残りません。\n24時間以内なら、ホームの「${actNoun.value}」から元に戻して始められます。\nあとで続けるだけなら、🏠 で中断してください。`,
+      body: `入力済みの ${n}品目と変更履歴を破棄します。履歴には残りません。\n24時間以内なら、ホームの「${actNoun.value}」から元に戻して始められます。\nあとで続けるだけなら、左上の家の印で中断してください。`,
       ok: '破棄する', danger: true,
     })
     if (!ok) return

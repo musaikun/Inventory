@@ -82,15 +82,17 @@ const kind = ref('done')
         </div>
         <input v-model="q" type="search" class="wh-q" placeholder="業務名で検索" aria-label="業務名で検索" />
         <StoreClosed v-if="state === 0 && !q.trim()" />
-        <div v-for="c in shown" :key="c.id" class="wh-card" :data-id="c.id">
-          <button type="button" class="wh-main" @click="openId = c.id"><b>{{ c.name }}</b><small>{{ routineLine(c, today) }}</small></button>
-          <span class="wh-go" aria-hidden="true">›</span>
+        <div class="sheet-rows">
+          <div v-for="c in shown" :key="c.id" class="wh-card" :data-id="c.id">
+            <button type="button" class="wh-main" @click="openId = c.id"><b>{{ c.name }}</b><small>{{ routineLine(c, today) }}</small></button>
+            <span class="wh-go" aria-hidden="true">›</span>
+          </div>
+          <div v-for="t in mineShown" :key="t.id" class="wh-card" :data-id="t.id">
+            <button type="button" class="wh-main" @click="personal?.open(t)"><b>{{ t.text }}</b><small>{{ personal?.describe(t) }} ・ 自分のみ（非公開）</small></button>
+            <span class="wh-go" aria-hidden="true">›</span>
+          </div>
+          <GroupRules ref="group" :state="state" :q="q" />
         </div>
-        <div v-for="t in mineShown" :key="t.id" class="wh-card" :data-id="t.id">
-          <button type="button" class="wh-main" @click="personal?.open(t)"><b>{{ t.text }}</b><small>{{ personal?.describe(t) }} ・ 自分のみ（非公開）</small></button>
-          <span class="wh-go" aria-hidden="true">›</span>
-        </div>
-        <GroupRules ref="group" :state="state" :q="q" />
         <p v-if="!shown.length && !mineShown.length && !group?.shown.length && load !== 'failed'" class="wh-none">{{ load === 'loading' ? '読み込み中…' : q.trim() ? '該当する業務はありません' : `${STATES[state]}の業務はありません` }}</p>
         <button v-if="personal?.ready" type="button" class="wh-link" @click="personal?.manage()">自分のみのタスクの一覧 ›</button>
       </div>
@@ -122,8 +124,8 @@ const kind = ref('done')
 .wh-q, .wh-kind select { min-height: 44px; box-sizing: border-box; padding: 0 12px; border: 1px solid var(--border, #cad7db); border-radius: 12px; background: var(--surface, #fff); color: var(--text); font: inherit; font-size: 16px; min-width: 0; }
 .wh-kind { flex: none; display: flex; align-items: center; gap: 10px; margin: 4px 14px 6px; font-size: 14px; font-weight: 700; }
 .wh-kind select { flex: 1; }
-.wh-card { display: flex; align-items: center; border-radius: 14px; background: var(--surface, #fff); padding-right: 12px; }
-.wh-main { flex: 1; min-width: 0; min-height: 56px; padding: 9px 12px; display: grid; gap: 2px; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.wh-card { display: flex; align-items: center; padding-right: 6px; }
+.wh-main { flex: 1; min-width: 0; min-height: 56px; padding: 9px 6px; display: grid; gap: 2px; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
 .wh-main b { font-size: 16px; font-weight: 700; overflow-wrap: anywhere; }
 .wh-main small { font-size: 13px; color: #526570; }
 .wh-go { font-size: 18px; color: #7d949c; }

@@ -153,34 +153,36 @@ async function undo(t: Task) {
       <div class="dh-list">
         <section v-for="g in groups" :key="g.day" class="dh-day">
           <h3>{{ dayLabel(g.day) }}<small>{{ g.items.length }}件</small></h3>
-          <div v-for="t in g.items" :key="t.id" class="dh-it" :data-id="t.id">
-            <div v-if="isTeam(t)" class="dh-main">
-              <span class="dh-ck" aria-hidden="true">✓</span>
-              <span class="dh-tx"><b>{{ t.text }}</b><small>{{ sub(t) }}</small></span>
-              <span class="dh-tags"><KindTag kind="group" /><em v-if="tagOf(t)" :class="tagOf(t)?.cls">{{ tagOf(t)?.text }}</em></span>
-            </div>
-            <template v-else>
-              <component
-                :is="kindOf(t) === 'progress' ? 'button' : 'div'" :type="kindOf(t) === 'progress' ? 'button' : undefined"
-                :class="['dh-main', { tap: kindOf(t) === 'progress' }]" @click="open(t)"
-              >
+          <div class="sheet-rows">
+            <div v-for="t in g.items" :key="t.id" class="dh-it" :data-id="t.id">
+              <div v-if="isTeam(t)" class="dh-main">
                 <span class="dh-ck" aria-hidden="true">✓</span>
-                <span class="dh-tx">
-                  <b>{{ t.text }}</b><small v-if="t.reopenCount">再完了</small>
-                  <small>{{ sub(t) }}</small>
-                  <small v-if="t.note" class="dh-memo">{{ t.note }}</small>
-                </span>
-                <span class="dh-tags">
-                  <KindTag :kind="kindOf(t) === 'task' ? 'task' : kindOf(t)" :label="KIND_LABEL[kindOf(t)]" />
-                  <em v-if="t.category" class="c">{{ CATEGORY_LABEL[t.category] }}</em>
-                  <em v-if="tagOf(t)" :class="tagOf(t)?.cls">{{ tagOf(t)?.text }}</em>
-                </span>
-                <span v-if="kindOf(t) === 'progress'" class="dh-go" aria-hidden="true">›</span>
-              </component>
-              <!-- 取り消しはここだけ（進行中も同じ。取り消すと進行中に戻る・User 2026-12-07） -->
-              <TaskRework v-if="t.rework" class="dh-response" :task="t" @changed="refreshOlder" />
-              <button v-else-if="canUndoDone(t)" type="button" class="dh-undo" :aria-label="`${t.text}の済みを取り消す`" @click="undo(t)">取り消す</button>
-            </template>
+                <span class="dh-tx"><b>{{ t.text }}</b><small>{{ sub(t) }}</small></span>
+                <span class="dh-tags"><KindTag kind="group" /><em v-if="tagOf(t)" :class="tagOf(t)?.cls">{{ tagOf(t)?.text }}</em></span>
+              </div>
+              <template v-else>
+                <component
+                  :is="kindOf(t) === 'progress' ? 'button' : 'div'" :type="kindOf(t) === 'progress' ? 'button' : undefined"
+                  :class="['dh-main', { tap: kindOf(t) === 'progress' }]" @click="open(t)"
+                >
+                  <span class="dh-ck" aria-hidden="true">✓</span>
+                  <span class="dh-tx">
+                    <b>{{ t.text }}</b><small v-if="t.reopenCount">再完了</small>
+                    <small>{{ sub(t) }}</small>
+                    <small v-if="t.note" class="dh-memo">{{ t.note }}</small>
+                  </span>
+                  <span class="dh-tags">
+                    <KindTag :kind="kindOf(t) === 'task' ? 'task' : kindOf(t)" :label="KIND_LABEL[kindOf(t)]" />
+                    <em v-if="t.category" class="c">{{ CATEGORY_LABEL[t.category] }}</em>
+                    <em v-if="tagOf(t)" :class="tagOf(t)?.cls">{{ tagOf(t)?.text }}</em>
+                  </span>
+                  <span v-if="kindOf(t) === 'progress'" class="dh-go" aria-hidden="true">›</span>
+                </component>
+                <!-- 取り消しはここだけ（進行中も同じ。取り消すと進行中に戻る・User 2026-12-07） -->
+                <TaskRework v-if="t.rework" class="dh-response" :task="t" @changed="refreshOlder" />
+                <button v-else-if="canUndoDone(t)" type="button" class="dh-undo" :aria-label="`${t.text}の済みを取り消す`" @click="undo(t)">取り消す</button>
+              </template>
+            </div>
           </div>
         </section>
         <p v-if="!groups.length && !loading && load !== 'failed'" class="dh-empty">{{ load === 'loading' ? '読み込み中…' : filtered ? '当てはまる業務はありません' : 'この期間に済んだ業務はありません' }}</p>
@@ -216,7 +218,7 @@ async function undo(t: Task) {
 .dh-day h3 small { font-size: 12px; font-weight: 700; color: var(--text-muted); }
 .dh-it:has(.dh-response) { flex-wrap:wrap }
 .dh-response { flex-basis:100%; padding-left:28px }
-.dh-it { width: 100%; display: flex; align-items: flex-start; gap: 10px; padding: 10px; margin-bottom: 6px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); font: inherit; text-align: left; color: var(--text); }
+.dh-it { width: 100%; display: flex; align-items: flex-start; gap: 10px; padding: 10px 6px; box-sizing: border-box; font: inherit; text-align: left; color: var(--text); }
 .dh-main { flex: 1; min-width: 0; display: flex; align-items: flex-start; gap: 10px; padding: 0; border: none; background: none; font: inherit; text-align: left; color: inherit; }
 .dh-main.tap { cursor: pointer; }
 .dh-ck { flex: none; width: 24px; height: 24px; border-radius: 7px; display: grid; place-items: center; background: #15803d; color: #fff; font-size: 12px; font-weight: 900; }

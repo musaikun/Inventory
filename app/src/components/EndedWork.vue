@@ -28,14 +28,15 @@ const rows = computed((): Row[] => {
 
 <template>
   <div class="ew">
-    <button v-for="r in rows" :key="r.key" type="button" @click="r.open()"><b>{{ r.name }}</b><small>{{ r.sub }}</small></button>
+    <div class="sheet-rows">
+      <button v-for="r in rows" :key="r.key" type="button" @click="r.open()"><b>{{ r.name }}</b><small>{{ r.sub }}</small></button>
+    </div>
     <p v-if="!rows.length && load !== 'failed'">{{ load === 'loading' ? '読み込み中…' : kind === 'closed' ? '対応不要で終えた業務はありません' : 'スキップした回はありません' }}</p>
   </div>
 </template>
 
 <style scoped>
-.ew { display: grid; gap: 8px; }
-.ew button { display: grid; gap: 2px; min-height: 56px; padding: 9px 12px; border: 0; border-radius: 14px; background: var(--surface, #fff); color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.ew button { display: grid; gap: 2px; min-height: 56px; padding: 9px 6px; border: 0; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
 .ew b { font-size: 16px; overflow-wrap: anywhere; }
 .ew small { font-size: 13px; color: #526570; }
 .ew p { margin: 20px 0; text-align: center; font-size: 14px; color: #526570; }

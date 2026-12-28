@@ -58,6 +58,10 @@ body {
   min-height: 100vh;
 }
 
+/* 一覧: 1件ずつカードにせず、まとまりごとに白い面を1枚、中は細い点線で区切る（User 2026-12-28・削除済みの一覧が手本） */
+.sheet-rows { display: grid; min-width: 0; padding: 0 6px; border-radius: 12px; background: var(--surface, #fff); }
+.sheet-rows.sheet-rows > :not(:first-child) { border-top: 1px dashed #d6e2e5; }
+
 /* 登録の画面・月のカレンダーを出している間は、下へ払っても「引っ張って再読み込み」にしない（User 2026-12-24）。ほかの画面では使える */
 html:has(.ta-bg, .jm) { overscroll-behavior-y: none; }
 
