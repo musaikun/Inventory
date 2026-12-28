@@ -1,8 +1,8 @@
 <script setup lang="ts">
 /**
  * ホームの「ルーティン」（UX-001・モック docs/mocks/ux-01-home.html）。今日の回だけを並べ、見出しは項目の 済み / 全部。
- * 左は「・」、✓は親も子も右の同じ列。子タスクは一段下げて初めから開き、「1 / 3」で閉じる。名前はどれも詳細（User 2026-12-28）。
- * 親の✓は子が全部済むと付く。確かめていない項目まで「やった」と残さないよう、親からまとめては済ませられない。済んだものは下の「完了済み」へ畳む。
+ * 左は「・」、○は右の同じ列。子タスクは一段下げて初めから開き、「1 / 3」で閉じる。名前はどれも詳細（User 2026-12-28）。
+ * 子タスクのある親には○を置かない（1つ押せば全部済むように見えるため・User 2026-12-28）。済んだ名前には横線を引き、全部済んだものは下の「完了済み」へ畳む。
  * 全部の実施記録は、下の1か所から業務管理の「ルーティンの実施」へ（1つずつの記録は詳細の「記録を見る」）
  */
 import LineIcon from './LineIcon.vue'
@@ -34,7 +34,6 @@ const turned = reactive(new Set<string>())
 const foldKey = (r: RoutineRow) => `${isDone(r)}|${r.key}`
 const isOpen = (r: RoutineRow) => turned.has(foldKey(r)) === isDone(r)
 const toggle = (r: RoutineRow) => { const k = foldKey(r); if (!turned.delete(k)) turned.add(k) }
-const parentPress = (r: RoutineRow) => { if (!isOpen(r)) toggle(r) }
 
 const mark = (s: SlotRun, id: string): Record<string, unknown> | null => { const m = s.marks[id]; return isRecord(m) ? m : null }
 const hm = (iso: unknown) => { if (typeof iso !== 'string') return ''; const d = new Date(iso); return `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}` }
@@ -67,21 +66,20 @@ const detail = (s: SlotRun) => emit('open', { type: 'list', clId: s.cl.id, slot:
     >
       <TransitionGroup :css="false" @leave="foldOut">
         <div v-for="r in p.rows" :key="r.key">
-          <div class="ht-card">
+          <div :class="['ht-card', { fin: r.s.complete }]">
             <button type="button" class="ht-nm" :aria-label="`${r.name}を開く`" @click="detail(r.s)"><span class="ht-t1"><b>{{ r.name }}</b></span><HomeRowSub v-bind="timeOf(r)" :sub="r.simple && r.s.complete ? said(r.s, r.s.items[0]?.id ?? '') : ''" /></button>
             <template v-if="r.simple">
               <button v-for="it in r.s.items" :key="it.id" type="button" :class="['ht-ck', { yes: mark(r.s, it.id) }]" :aria-pressed="!!mark(r.s, it.id)" :aria-label="`${r.name}を済みにする`" @click="tick(r.s, it)"><LineIcon name="check" size="12" stroke="3.2" /></button>
             </template>
             <template v-else>
               <button type="button" class="kids" :aria-expanded="isOpen(r)" :aria-label="`${r.name}の子タスク ${r.s.filled} / ${r.s.total}`" @click="toggle(r)">{{ r.s.skipped ? 'スキップ' : `${r.s.filled} / ${r.s.total}` }}<LineIcon :name="isOpen(r) ? 'up' : 'down'" size="16" /></button>
-              <button type="button" :class="['ht-ck', 'all', { yes: r.s.complete }]" :aria-label="r.s.complete ? `${r.name}は済み` : `${r.name}の子タスクを見る`" @click="parentPress(r)"><LineIcon name="check" size="12" stroke="3.2" /></button>
             </template>
           </div>
           <template v-if="!r.simple">
             <Transition :css="false" @enter="foldIn" @leave="foldOut">
             <div v-if="isOpen(r)" class="in">
               <button v-for="it in r.s.items" :key="it.id" type="button" class="it" :aria-pressed="!!mark(r.s, it.id)" @click="tick(r.s, it)">
-                <span class="tx">{{ it.text }}<small>{{ said(r.s, it.id) }}</small></span>
+                <span class="tx"><span class="nm">{{ it.text }}</span><small>{{ said(r.s, it.id) }}</small></span>
                 <span :class="['ht-ck', { yes: mark(r.s, it.id) }]" aria-hidden="true"><LineIcon name="check" size="12" stroke="3.2" /></span>
               </button>
             </div>
@@ -100,8 +98,9 @@ const detail = (s: SlotRun) => emit('open', { type: 'list', clId: s.cl.id, slot:
 /* 行を1つずつ包んでいるので、行の間の線はここで引く（動いて消えるときに一緒に消える） */
 div:has(> .ht-card) + div > .ht-card::before { content: ''; position: absolute; top: 0; left: 3px; right: 3px; height: 1px; background: var(--ln, #e1eaed); }
 .ht-ck.yes { background: #15803d; border-color: #15803d; color: #fff; }
-.ht-ck.all:not(.yes):active { background: #fff; border-color: #8fa9b1; }
-.kids { flex: none; display: flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 4px; border: 0; background: none; font: inherit; font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; color: inherit; cursor: pointer; }
+/* 済んだ名前には横線（User 2026-12-28） */
+.fin .ht-t1 b, .it[aria-pressed=true] .nm { text-decoration: line-through; color: #526570; }
+.kids { flex: none; display: flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 5px 0 12px; border: 0; background: none; font: inherit; font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; color: inherit; cursor: pointer; }
 .in { display: grid; padding: 0 0 6px 22px; }
 .it, .more { min-height: 44px; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
 .it { display: flex; align-items: center; gap: 10px; padding: 2px 3px; }
