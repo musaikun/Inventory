@@ -1,20 +1,19 @@
-// ホームを指で操作する: 表示は押して離しても開いたまま・下の3つは同じ大きさ・日付のカレンダーを下へ払っても再読み込みに渡さない（UX-001）
+// ホームを指で操作する: 欄の開閉は再読み込みのあとも同じ・下の2つは同じ大きさ・日付のカレンダーを下へ払っても再読み込みに渡さない（UX-001）
 import { test, expect } from '@playwright/test'
 import { acceptDialogs, registerStore } from './helpers.js'
 
 test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } })
 
-test('表示・下の3つのボタン・日付のカレンダー', async ({ page }) => {
+test('欄の開閉・下の2つのボタン・日付のカレンダー', async ({ page }) => {
   acceptDialogs(page)
   await registerStore(page, '指の店')
   await page.evaluate(() => history.replaceState({ pt: 2, keys: [] }, ''))
   await page.reload()
   await page.locator('.ht-modes').getByRole('tab', { name: 'ホーム', exact: true }).tap()
-  const sort = page.locator('.ht-fabs .trigger')
-  await expect(sort).toBeInViewport()
+  await expect(page.locator('.ht-fab.add')).toBeInViewport()
 
-  const boxes = await page.locator('.ht-fabs > button, .ht-fabs .trigger').evaluateAll(els => els.map(e => { const r = e.getBoundingClientRect(); return `${r.width}x${r.height} ${getComputedStyle(e).borderRadius}` }))
-  expect(boxes).toHaveLength(3)
+  const boxes = await page.locator('.ht-fabs > button').evaluateAll(els => els.map(e => { const r = e.getBoundingClientRect(); return `${r.width}x${r.height} ${getComputedStyle(e).borderRadius}` }))
+  expect(boxes).toHaveLength(2)
   expect(new Set(boxes).size, boxes.join(' / ')).toBe(1)
 
   const cdp = await page.context().newCDPSession(page)
@@ -26,27 +25,7 @@ test('表示・下の3つのボタン・日付のカレンダー', async ({ page
     await touch('touchEnd')
   }
 
-  // 押して離す → 開いたまま → 押して選ぶ
-  await sort.tap()
-  const menu = page.getByRole('region', { name: '表示' })
-  await page.waitForTimeout(700)
-  await expect(menu).toBeVisible()
-  await page.locator('[data-order="0-3"]').tap()
-  await expect(menu).toHaveCount(0)
-  await expect(page.locator('.ht-list')).toHaveAttribute('data-filter', '3')
-  await expect(page.locator('.ht-only')).toContainText('タスクだけを表示中')
-  // 押したまま滑らせて選ぶ
-  await sort.tap()
-  const to = await mid(page.locator('[data-order="0-0"]'))
-  await page.waitForTimeout(500)
-  await page.touchscreen.tap(195, 40)   // 外を押すと閉じる
-  await expect(menu).toHaveCount(0)
-  await drag(await mid(sort), to)
-  await expect(menu).toHaveCount(0)
-  await expect(page.locator('.ht-list')).toHaveAttribute('data-filter', '0')
-
   // 日付のカレンダー: 下へ払うと前の月へ。ブラウザの動き（引っ張って再読み込み）には渡さない
-  await page.waitForTimeout(100)   // 勢いよく払った直後でも、次のタップが効く
   await page.getByRole('button', { name: '業務を追加', exact: true }).tap()
   await page.getByRole('button', { name: 'タスク', exact: true }).tap()
   await page.locator('.quick [data-row=day]').tap()
@@ -84,4 +63,14 @@ test('業務を長押しするとメニューが出る。指を離しても閉�
   await expect(page.locator('.ht-box.td')).not.toContainText('ビールの発注')
   await page.getByRole('button', { name: '元に戻す' }).tap()
   await expect(page.locator('.ht-box.td')).toContainText('ビールの発注')
+
+  // 欄は押すと閉じ、再読み込みのあとも閉じたまま。見出しと件数は残る
+  const td = page.locator('.ht-box.td')
+  await td.locator('summary').first().tap()
+  await expect(row).toBeHidden()
+  await page.reload()
+  await expect(td.locator('summary').first()).toContainText('0 / 1 完了')
+  await expect(row).toBeHidden()
+  await td.locator('summary').first().tap()
+  await expect(row).toBeVisible()
 })

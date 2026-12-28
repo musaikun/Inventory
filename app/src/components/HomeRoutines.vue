@@ -10,9 +10,11 @@ import type { ChecklistItem, SlotRun } from '../services/checklistSchedule.js'
 import type { RoutineRow } from '../composables/homeRoutines.js'
 import { isRecord } from '../composables/configShape.js'
 import HomeRowSub from './HomeRowSub.vue'
+import HomeSection from './HomeSection.vue'
+import type { LoadState } from '../composables/useHomeLoad.js'
 import { errorText } from '../utils/errorText.js'
 
-const props = defineProps<{ rows: readonly RoutineRow[] }>()
+const props = defineProps<{ rows: readonly RoutineRow[], load?: LoadState }>()
 const emit = defineEmits<{ tick: [], open: [r: { type: 'list', clId: string, slot: string, date: string }] }>()
 const total = computed(() => props.rows.reduce((n, r) => n + (r.s.skipped ? 0 : r.s.total), 0))
 const filled = computed(() => props.rows.reduce((n, r) => n + (r.s.skipped ? 0 : r.s.filled), 0))
@@ -39,8 +41,7 @@ const detail = (s: SlotRun) => emit('open', { type: 'list', clId: s.cl.id, slot:
 </script>
 
 <template>
-  <section v-if="rows.length" class="ht-box rt" aria-label="ルーティン">
-    <header class="ht-bxh"><b>ルーティン</b><span>{{ filled }} / {{ total }} 完了</span></header>
+  <HomeSection k="routine" class="rt" title="ルーティン" :n="rows.length" :text="`${filled} / ${total} 完了`" :late="rows.some(r => r.late)" :load="load">
     <p v-if="err" class="err" role="alert">{{ err }}</p>
     <template v-for="r in rows" :key="r.key">
       <div v-if="r.simple" class="ht-card">
@@ -63,7 +64,7 @@ const detail = (s: SlotRun) => emit('open', { type: 'list', clId: s.cl.id, slot:
         </div>
       </template>
     </template>
-  </section>
+  </HomeSection>
 </template>
 
 <style scoped src="./HomeTop.css"></style>

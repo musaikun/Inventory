@@ -1,4 +1,4 @@
-// ホームの「ルーティン」に出す今日の回（HomeRoutines と「表示」の絞り込みで同じものを使う・UX-001）
+// ホームの「ルーティン」に出す今日の回（UX-001）
 import { checklistsForDay } from './useChecklists.js'
 import { isSimple, repeatKind, type SlotRun } from '../services/checklistSchedule.js'
 
