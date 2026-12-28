@@ -46,7 +46,7 @@ summary.hs-h::after { content: ''; flex: none; width: 7px; height: 7px; margin: 
 details[open]:not(.folding) > summary.hs-h::after { margin-top: 5px; transform: rotate(225deg); }
 .hs-h b { font-size: 15px; font-weight: 800; }
 /* 件数は右端に揃える。0件の行も、開く印の分を空けて同じ位置に */
-.hs-h em { flex: none; height: 20px; min-width: 20px; box-sizing: border-box; padding: 0 5px; border-radius: 10px; background: #2f3130; color: #fff; font-style: normal; font-size: 12px; font-weight: 800; line-height: 20px; text-align: center; }
+.hs-h em { flex: none; height: 20px; min-width: 20px; box-sizing: border-box; padding: 0 5px; border-radius: 10px; background: var(--accent); color: var(--on-accent); font-style: normal; font-size: 12px; font-weight: 800; line-height: 20px; text-align: center; }
 .hs-h em + em { margin-left: -3px; }
 .hs-h em.al { background: #c2362f; }
 .hs-h.none { padding-right: 21px; }

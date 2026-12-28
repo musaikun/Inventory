@@ -202,7 +202,7 @@ async function undo(t: Task) {
 .dh-f { display: grid; gap: 8px; padding: 10px 12px; background: var(--surface); border-bottom: 1px solid var(--border); }
 .dh-seg { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
 .dh-seg button { min-height: 44px; border: 0; border-radius: 12px; background: var(--surface); font: inherit; font-size: 14px; font-weight: 700; color: #303130; cursor: pointer; }
-.dh-seg button.on { background: #2f3130; color: #fff; }
+.dh-seg button.on { background: var(--accent); color: var(--on-accent); }
 .dh-q { min-height: 44px; padding: 0 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); font: inherit; font-size: 16px; color: var(--text); }
 .dh-chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .dh-chips select { min-height: 44px; padding: 0 10px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); font: inherit; font-size: 16px; font-weight: 700; color: var(--text); }

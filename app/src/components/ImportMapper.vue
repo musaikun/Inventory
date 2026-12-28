@@ -298,7 +298,7 @@ function onNoneChip(): void {
 .imp-prev { flex-shrink: 0; border: 1px solid var(--border); background: var(--surface);
   color: var(--text-muted); border-radius: 11px; padding: 11px 18px; font-size: 12.5px;
   font-weight: 800; cursor: pointer; }
-.imp-next { flex: 1; border: none; background: var(--primary); color: #fff;
+.imp-next { flex: 1; border: none; background: var(--accent); color: var(--on-accent);
   border-radius: 11px; padding: 12px 10px; font-size: 13px; font-weight: 800; cursor: pointer; }
 .imp-next:active { transform: scale(.99); }
 .imp-step { font-size: 11px; font-weight: 800; color: var(--text-muted); margin-bottom: 4px; }
@@ -378,7 +378,7 @@ function onNoneChip(): void {
 .imp-count b { font-size: 15px; color: var(--text); font-variant-numeric: tabular-nums; }
 .imp-pv { border: 1.5px solid var(--border); background: var(--surface); color: var(--text);
   border-radius: 10px; padding: 10px 12px; font-size: 12.5px; font-weight: 800; cursor: pointer; }
-.imp-go { border: none; background: var(--primary); color: #fff; border-radius: 10px;
+.imp-go { border: none; background: var(--accent); color: var(--on-accent); border-radius: 10px;
   padding: 10px 16px; font-size: 13px; font-weight: 800; cursor: pointer; }
 .imp-go:disabled { background: #bfd6dc; cursor: not-allowed; }
 </style>

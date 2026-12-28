@@ -140,7 +140,7 @@ async function remove() {
         <dl class="td-dl">
           <template v-for="r in rows" :key="r.k"><dt>{{ r.k }}</dt><dd>{{ r.v }}</dd></template>
         </dl>
-        <TaskQuick :task="t" part="top"><button v-if="canEdit" type="button" :aria-label="ev ? '予定編集' : 'タスク編集'" @click="editOpen = true"><LineIcon name="pencil" size="20" />編集</button></TaskQuick>
+        <TaskQuick :task="t" part="top"><button v-if="canEdit" type="button" :aria-label="ev ? '予定編集' : 'タスク編集'" @click="editOpen = true"><LineIcon name="pencil" tone size="20" />編集</button></TaskQuick>
       </section>
 
       <TaskRework v-if="t.doneAt && t.rework" :task="t" />
@@ -202,7 +202,7 @@ async function remove() {
 .td-ck { position: relative; flex: none; width: 34px; height: 34px; border-radius: 50%; border: 2px solid #cecfce; background: #fff; color: transparent; display: grid; place-items: center; cursor: pointer; margin-top: 1px; }
 /* 見た目は34px、押せる範囲は44px */
 .td-ck::after { content: ''; position: absolute; inset: -7px; border-radius: 50%; }
-.td-ck.on { background: var(--primary, #2f3130); border-color: var(--primary, #2f3130); color: #fff; }
+.td-ck.on { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 .td-ck:disabled { opacity: .45; cursor: default; }
 .td-deny { margin: 0; font-size: 13px; font-weight: 700; color: #5b6f78; }
 .td-dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; font-size: 14px; }

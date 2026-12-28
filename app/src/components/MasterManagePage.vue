@@ -110,7 +110,7 @@ async function onClear() {
   font-size: 12px; font-weight: 800; line-height: 1;
   cursor: pointer;
 }
-.mm-help-btn.on { background: var(--primary, #2f3130); color: #fff; border-color: var(--primary, #2f3130); }
+.mm-help-btn.on { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
 .mm-help-btn.danger.on { background: #dc2626; border-color: #dc2626; }
 
 .mm-block { background: #fff; border: 1px solid #d6e6ea; border-radius: 12px; padding: 12px 14px; margin-bottom: 12px; }

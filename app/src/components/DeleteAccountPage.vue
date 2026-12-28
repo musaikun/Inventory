@@ -224,7 +224,7 @@ function onDeleted() {
   margin-top: 16px;
   -webkit-tap-highlight-color: transparent;
 }
-.dap-btn-primary { background: var(--primary); color: #fff; }
+.dap-btn-primary { background: var(--accent); color: var(--on-accent); }
 .dap-btn-primary:active { opacity: 0.85; }
 .dap-btn-primary:disabled { opacity: 0.5; cursor: default; }
 .dap-btn-danger { background: var(--danger); color: #fff; }

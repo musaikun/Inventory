@@ -476,8 +476,8 @@ useLayerWhile(() => bulkOpen.value, () => { bulkOpen.value = false })
 .sp-bar-in { flex: 1; min-width: 0; min-height: 38px; border: 1.5px solid #d6e6ea; border-radius: 10px; padding: 0 10px; font: inherit; font-size: 14px; background: #f6fafb; color: #12303a; }
 .sp-bar-in.date { flex: none; width: 132px; min-width: 0; padding: 0 6px; }
 .sp-bar-x { flex: none; min-height: 44px; border: 1.5px solid #d6e6ea; border-radius: 11px; background: #fff; padding: 0 14px; font: inherit; font-weight: 800; color: #4c6a72; cursor: pointer; }
-.sp-bar-go { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-height: 44px; border: none; border-radius: 11px; background: #2f3130; color: #fff; font: inherit; font-size: 15px; font-weight: 900; cursor: pointer; }
-.sp-rec { position: fixed; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); z-index: 31; display: flex; align-items: center; gap: 12px; width: max-content; max-width: calc(100vw - 24px); padding: 10px 10px 10px 16px; border-radius: 14px; background: #2f3130; color: #fff; font-size: 13.5px; font-weight: 700; box-shadow: 0 8px 24px rgba(0,0,0,.25); }
+.sp-bar-go { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-height: 44px; border: none; border-radius: 11px; background: var(--accent); color: var(--on-accent); font: inherit; font-size: 15px; font-weight: 900; cursor: pointer; }
+.sp-rec { position: fixed; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); z-index: 31; display: flex; align-items: center; gap: 12px; width: max-content; max-width: calc(100vw - 24px); padding: 10px 10px 10px 16px; border-radius: 14px; background: var(--primary); color: #fff; font-size: 13.5px; font-weight: 700; box-shadow: 0 8px 24px rgba(0,0,0,.25); }
 .sp-rec button { flex: none; border: none; border-radius: 9px; padding: 7px 12px; background: #fff; color: #2f3130; font: inherit; font-weight: 800; cursor: pointer; }
 .sp-cell.exp-soon { border-color: #fcd34d; background: #fffbeb; }
 .sp-cell.exp-soon .sp-cell-basis { color: #b45309; }

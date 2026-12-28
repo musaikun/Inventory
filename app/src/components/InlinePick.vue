@@ -133,10 +133,10 @@ const cells = computed(() => {
 .ip-d { border: none; background: none; border-radius: 10px; min-height: 38px; font: inherit; font-size: 14px; font-weight: 700; color: var(--text); cursor: pointer; }
 .ip-d.sun { color: #dc2626; } .ip-d.sat { color: #2563eb; }
 .ip-d.today { box-shadow: inset 0 0 0 1.5px var(--primary, #2f3130); }
-.ip-d.on { background: var(--primary, #2f3130); color: #fff; }
+.ip-d.on { background: var(--accent); color: var(--on-accent); }
 .ip-d:disabled { opacity: .3; cursor: default; }
 .ip-q { display: flex; gap: 6px; flex-wrap: wrap; }
 .ip-q button { border: 1px solid var(--border, #dbe5e8); background: var(--surface, #fff); border-radius: 999px; padding: 6px 12px; font: inherit; font-size: 12.5px; font-weight: 800; color: var(--primary, #2f3130); cursor: pointer; }
-.ip-q button.ok { background: var(--primary, #2f3130); color: #fff; border-color: var(--primary, #2f3130); }
+.ip-q button.ok { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
 .ip-q button:disabled { opacity: .4; }
 </style>

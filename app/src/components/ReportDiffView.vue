@@ -104,7 +104,7 @@ function fmtUnit(unit: string | undefined): string {
 .dash-slider-row { margin-bottom: 10px; }
 .dash-slider-label { display: flex; justify-content: space-between; font-size: 12px; color: #6b7280; margin-bottom: 4px; }
 .dash-slider-val { font-weight: 700; color: #374151; }
-.dash-slider { width: 100%; accent-color: var(--primary); }
+.dash-slider { width: 100%; accent-color: var(--accent); }
 .dash-slider-hint { font-size: 11px; color: #6b7280; margin: 4px 0 12px; }
 
 .dash-alert-group { margin-top: 12px; }

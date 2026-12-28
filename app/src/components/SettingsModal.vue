@@ -260,7 +260,7 @@ function onRecipeDrop(e: DragEvent)    { recipeDragging.value = false; handleFil
 .recipe-acts { display: flex; gap: 8px; margin-top: 9px; }
 .recipe-acts button { flex: 1; border-radius: 9px; padding: 9px; font-size: 12.5px; font-weight: 800; cursor: pointer; }
 .recipe-skip { border: 1.5px solid var(--border); background: var(--surface); color: var(--text-muted); }
-.recipe-save { border: none; background: var(--primary); color: #fff; }
+.recipe-save { border: none; background: var(--accent); color: var(--on-accent); }
 
 .recipe-list { border: 1px solid var(--border); border-radius: 10px; padding: 9px 11px; margin-top: 10px; }
 .recipe-list summary { font-size: 12.5px; font-weight: 700; color: var(--text); cursor: pointer; }

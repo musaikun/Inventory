@@ -158,7 +158,7 @@ const emit = defineEmits<{
 .bb span { flex: 1; font-size: 15px; font-weight: 800; display: flex; flex-direction: column; gap: 2px; }
 .bb small { font-size: 11.5px; font-weight: 600; opacity: .85; }
 .bb:disabled { opacity: .6; cursor: default; }
-.bb.stock { background: #2f3130; color: #fff; border-color: #2f3130; }
+.bb.stock { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
 .bb.restore { border: 1.5px dashed #587076; background: #fff; color: #1f3d45; }
 .bb.stock-soft { background: #f3f4f3; color: #1f2120; border-color: #9a9f9d; }
 .bb.order { background: #ea580c; color: #fff; border-color: #ea580c; }

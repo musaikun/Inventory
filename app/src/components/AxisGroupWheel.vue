@@ -131,7 +131,7 @@ const { editTriggerEl, openEdit, askDelete } = props.edit
    回っている最中に狙うと数ピクセル外してカード本体を踏み、「回る」だけになる。 */
 .af-gcount::before { content: ''; position: absolute; inset: -9px -6px; }
 /* 中央カードのカウントは押せる。ここから振り分け済みを開く */
-.af-gcard.on .af-gcount { background: var(--primary, #2f3130); color: #fff; cursor: pointer; box-shadow: 0 0 0 3px rgba(47,49,48,0.18); }
+.af-gcard.on .af-gcount { background: var(--accent); color: var(--on-accent); cursor: pointer; box-shadow: 0 0 0 3px rgba(47,49,48,0.18); }
 .af-gcard.on .af-gcount:active { filter: brightness(0.9); }
 /* 畳んでいる間、これが「振り分け済みを開く」唯一の入口になる。56pxの帯の中で
    カードのタップ（＝ホイールを開く）と押し分けられるよう、指の当たりを広げる。 */

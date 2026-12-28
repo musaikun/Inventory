@@ -383,7 +383,7 @@ function submit() {
 .if-acts { display: grid; grid-template-columns: 1fr 2fr; gap: 10px; margin-top: 14px; }
 .if-btn { border: none; border-radius: 10px; padding: 13px; font-size: 15px; font-weight: 800; cursor: pointer; }
 .if-btn.sec { background: #edf5f7; color: #3d5a62; }
-.if-btn.pri { background: var(--primary, #2f3130); color: #fff; }
+.if-btn.pri { background: var(--accent); color: var(--on-accent); }
 .if-btn.pri:disabled { opacity: 0.4; cursor: not-allowed; }
 .if-more { display: block; margin-top: 10px; border: none; background: none; color: var(--primary, #2f3130); font-weight: 700; font-size: 13px; padding: 4px 0; cursor: pointer; }
 .if-photo { display: flex; align-items: center; gap: 12px; margin-top: 12px; }

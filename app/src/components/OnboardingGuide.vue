@@ -159,8 +159,8 @@ useLayerWhile(() => showOnboarding.value && props.view === 'session', () => dism
 .onboard-btn {
   width: 100%;
   padding: 15px;
-  background: var(--primary);
-  color: #fff;
+  background: var(--accent);
+  color: var(--on-accent);
   border: none;
   border-radius: 14px;
   font-size: 16px;

@@ -138,7 +138,7 @@ watch(() => [props.target, props.ids.join(','), marks.value], () => { rows.value
 .cl { margin-top: 12px; }
 .cl-h { min-height: 44px; background: none; border: 0; padding: 0; font: inherit; font-size: 14px; color: var(--text-muted); cursor: pointer; }
 .cl-marks { display: flex; align-items: center; gap: 10px; min-height: 44px; font-size: 14px; font-weight: 700; cursor: pointer; }
-.cl-marks input { width: 20px; height: 20px; accent-color: #303130; }
+.cl-marks input { width: 20px; height: 20px; accent-color: var(--accent); }
 .cl-note { font-size: 13px; color: var(--text-muted); margin: 6px 0; }
 .cl-list { list-style: none; margin: 0; padding: 0; }
 .cl-row { padding: 8px 0; border-bottom: 1px solid var(--border); font-size: 13px; }

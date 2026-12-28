@@ -153,7 +153,7 @@ function save() {
   flex: none; width: 28px; height: 28px; border-radius: 8px; border: 2px solid var(--primary); background: var(--surface);
   color: var(--on-grad); font-size: 14px; font-weight: 900; cursor: pointer; padding: 0; display: grid; place-items: center;
 }
-.tr-chk.on { background: var(--grad-btn); border-color: transparent; }
+.tr-chk.on { background: var(--grad-btn); border-color: transparent; color: var(--on-accent); }
 .tr-chk:disabled { cursor: default; opacity: .45; }
 .tr-tm { flex: none; width: 40px; font-size: 12px; font-weight: 800; color: var(--text-muted); font-variant-numeric: tabular-nums; }
 .tr-tm.late { color: #b91c1c; }

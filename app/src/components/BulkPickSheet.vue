@@ -51,6 +51,6 @@ const emit = defineEmits<{
 .bk-tip { font-size: 12px; font-weight: 700; color: #4c6a72; text-align: center; }
 .bk-acts { display: flex; gap: 8px; }
 .bk-x { flex: none; min-height: 50px; padding: 0 16px; border: none; border-radius: 12px; background: #eef4f6; color: #3d545d; font: inherit; font-size: 15px; font-weight: 800; cursor: pointer; }
-.bk-go { flex: 1; min-height: 50px; border: none; border-radius: 12px; background: var(--primary, #2f3130); color: #fff; font: inherit; font-size: 15px; font-weight: 800; cursor: pointer; }
+.bk-go { flex: 1; min-height: 50px; border: none; border-radius: 12px; background: var(--accent); color: var(--on-accent); font: inherit; font-size: 15px; font-weight: 800; cursor: pointer; }
 .bk-go:disabled { opacity: .45; cursor: default; }
 </style>

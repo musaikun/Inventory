@@ -65,7 +65,7 @@ async function keepAsChecklist() {
 .tst-s { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0; border: none; background: none; font: inherit; text-align: left; color: var(--text); cursor: pointer; }
 .tst-s:disabled { cursor: default; }
 .tst-s i { flex: none; width: 22px; height: 22px; border-radius: 7px; display: grid; place-items: center; font-style: normal; font-size: 13px; font-weight: 900; color: #fff; background: #fff; box-shadow: inset 0 0 0 2px #cecfce; }
-.tst-s.ok i { background: var(--primary, #2f3130); box-shadow: none; }
+.tst-s.ok i { background: var(--accent); box-shadow: none; color: var(--on-accent); }
 .tst-s span { flex: 1; font-size: 14px; font-weight: 700; }
 .tst-s.ok span { color: #8aa0a8; text-decoration: line-through; }
 .tst-add { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }

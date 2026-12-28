@@ -116,7 +116,7 @@ useLayerWhile(() => !!edit.value, () => closeEdit())
           <span class="ct-p">{{ (t.data?.items ?? []).map(x => x.text).join('・') }}</span>
         </button>
         <template v-if="favorites.length">
-          <span class="ct-sec"><LineIcon name="star" /> お気に入り</span>
+          <span class="ct-sec"><LineIcon name="star" tone /> お気に入り</span>
           <button v-for="t in favorites" :key="t.id" type="button" class="ct-card fav" @click="emit('use-template', t)">
             <span class="ct-t"><b><LineIcon :name="KIND_ICON[t.kind] ?? ''" size="1em" /> {{ t.name }}</b></span>
             <span class="ct-p">{{ templateSummary(t) }}</span>
@@ -179,7 +179,7 @@ useLayerWhile(() => !!edit.value, () => closeEdit())
 .ct-p { font-size: 13px; font-weight: 500; color: #526570; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ct-sec { display: inline-flex; align-items: center; gap: 6px; padding: 22px 0 6px; border-bottom: 1px solid #dbe5e9; font-size: 13px; font-weight: 700; color: #526570; }
 .ct-fab { position: absolute; right: 16px; bottom: calc(22px + env(safe-area-inset-bottom)); height: 52px; padding: 0 20px; border: none; border-radius: 999px; display: inline-flex; align-items: center; gap: 6px;
-  background: #2f3130; color: #fff; font: inherit; font-size: 15px; font-weight: 900; cursor: pointer; box-shadow: 0 8px 20px rgba(47,49,48,.4); }
+  background: var(--accent); color: var(--on-accent); font: inherit; font-size: 15px; font-weight: 900; cursor: pointer; box-shadow: 0 8px 20px rgba(47,49,48,.4); }
 .ct-bg { position: fixed; inset: 0; z-index: 120; background: rgba(6,34,43,.45); display: flex; align-items: flex-end; justify-content: center; }
 .ct-sh { width: 100%; max-width: 600px; box-sizing: border-box; max-height: 85dvh; overflow-y: auto; background: var(--surface, #fff); border-radius: 22px 22px 0 0; padding: 12px 16px calc(20px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 10px; }
 .ct-sh-h { display: flex; align-items: center; gap: 6px; }
@@ -213,6 +213,6 @@ useLayerWhile(() => !!edit.value, () => closeEdit())
 .ct-acts button { min-height: 48px; border: none; border-radius: 14px; font: inherit; font-size: 14.5px; font-weight: 900; cursor: pointer; padding: 0 14px; }
 .ct-acts .del { background: none; color: #b91c1c; }
 .ct-acts .sub { background: #eef4f6; color: #3d545d; }
-.ct-acts .main { flex: 1; background: #2f3130; color: #fff; }
+.ct-acts .main { flex: 1; background: var(--accent); color: var(--on-accent); }
 .ct-acts button:disabled { opacity: .45; }
 </style>

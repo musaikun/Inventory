@@ -65,7 +65,7 @@ input { user-select: text; -webkit-user-select: text; -webkit-touch-callout: def
 .af-dialog-acts { display: flex; gap: 10px; margin-top: 16px; }
 .af-dialog-acts button { flex: 1; border-radius: 10px; font-size: 14px; font-weight: 800; padding: 12px; cursor: pointer; }
 .af-dialog-cancel { border: 1px solid #d6e6ea; background: #fff; color: #4c6a72; }
-.af-dialog-ok { border: none; background: var(--primary, #2f3130); color: #fff; }
+.af-dialog-ok { border: none; background: var(--accent); color: var(--on-accent); }
 .af-dialog-ok.danger { background: #dc2626; }
 .af-dialog-ok:disabled { background: #bfd6dc; cursor: not-allowed; }
 .af-dialog-ok:active:not(:disabled), .af-dialog-cancel:active { transform: scale(.98); }

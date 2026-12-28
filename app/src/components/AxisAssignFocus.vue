@@ -393,7 +393,7 @@ onUnmounted(() => {
 .af-empty-t { font-size: 16px; font-weight: 800; color: #12303a; margin-bottom: 6px; }
 .af-empty-n { font-size: 12.5px; line-height: 1.65; color: #4c6a72; margin: 0 0 14px; }
 .af-empty-n b { color: #12303a; }
-.af-empty-go { border: none; background: var(--primary, #2f3130); color: #fff; border-radius: 11px;
+.af-empty-go { border: none; background: var(--accent); color: var(--on-accent); border-radius: 11px;
   padding: 12px 20px; font-size: 14px; font-weight: 800; cursor: pointer; }
 .af-empty-g { font-size: 11px; line-height: 1.6; color: #587076; margin: 14px 0 0; }
 

@@ -76,7 +76,7 @@ const {
 .af-edit-head { flex-shrink: 0; display: flex; align-items: center; gap: 10px; padding: 14px 14px 12px; background: #fff; border-bottom: 1px solid #d6e6ea; }
 .af-edit-title { font-size: 16px; font-weight: 800; color: #12303a; }
 .af-edit-sub { font-size: 11px; color: #587076; font-weight: 700; }
-.af-edit-done { margin-left: auto; border: none; background: var(--primary, #2f3130); color: #fff; border-radius: 10px; font-size: 14px; font-weight: 800; padding: 9px 18px; cursor: pointer; }
+.af-edit-done { margin-left: auto; border: none; background: var(--accent); color: var(--on-accent); border-radius: 10px; font-size: 14px; font-weight: 800; padding: 9px 18px; cursor: pointer; }
 .af-edit-list { flex: 1; overflow-y: auto; overscroll-behavior: contain; padding: 10px 14px 8px; }
 .af-erow {
   display: flex; align-items: center; gap: 8px;

@@ -59,8 +59,8 @@ const close = () => run('close', '対応不要で終了しました', { title: '
 <style scoped>
 .note { background: #fff6e6; color: #5f3700; padding: 10px 14px; border-radius: 14px; font-size: 14px; }
 .note p { margin: 4px 0; white-space: pre-wrap; overflow-wrap: anywhere; }
-.note .pri { min-height: 44px; border: 0; border-radius: 10px; padding: 0 14px; background: #2f3130; color: #fff; font: inherit; font-weight: 700; cursor: pointer; }
-.tf-start { min-height: 46px; border: 0; border-radius: 12px; background: #2f3130; color: #fff; font: inherit; font-size: 15px; font-weight: 800; cursor: pointer; }
+.note .pri { min-height: 44px; border: 0; border-radius: 10px; padding: 0 14px; background: var(--accent); color: var(--on-accent); font: inherit; font-weight: 700; cursor: pointer; }
+.tf-start { min-height: 46px; border: 0; border-radius: 12px; background: var(--accent); color: var(--on-accent); font: inherit; font-size: 15px; font-weight: 800; cursor: pointer; }
 .acts { display: flex; flex-wrap: wrap; gap: 8px; }
 .acts button { min-height: 44px; padding: 0 12px; border: 1px solid var(--border, #d6e6ea); border-radius: 10px; background: var(--surface, #fff); color: #303130; font: inherit; font-size: 13.5px; font-weight: 700; cursor: pointer; }
 button:disabled { opacity: .5; }

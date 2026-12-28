@@ -233,8 +233,8 @@ const fmtDate = fmtSnapshotDate
 .guest-home-btn {
   margin-top: 8px;
   padding: 10px 24px;
-  background: var(--primary, var(--primary-bright));
-  color: white;
+  background: var(--accent);
+  color: var(--on-accent);
   border: none;
   border-radius: 10px;
   font-size: 14px;

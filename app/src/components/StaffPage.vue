@@ -294,5 +294,5 @@ watch(selId, id => { if (id && !rows.value.some(r => r.id === id)) selId.value =
 .sp2-rt .sp2-on { display: block; font-size: 12px; }
 .sp2-pend { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border: 1px solid #fde68a; border-radius: 12px; background: #fffbeb; }
 .sp2-pend b { flex: 1; font-size: 13.5px; display: grid; } .sp2-pend b small { font-size: 11px; color: #92400e; font-weight: 700; }
-.sp2-mini.pri { border: none; background: var(--primary, #2f3130); color: #fff; }
+.sp2-mini.pri { border: none; background: var(--accent); color: var(--on-accent); }
 </style>
