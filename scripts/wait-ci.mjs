@@ -12,12 +12,22 @@ import { execFileSync } from 'node:child_process'
 const REPO = 'musaikun/Inventory'
 const args = process.argv.slice(2)
 const limitMin = args.includes('--limit') ? Number(args[args.indexOf('--limit') + 1]) : 9
-const sha = args.find((a, i) => !a.startsWith('--') && args[i - 1] !== '--limit')
-  || execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim()
+// API は完全な SHA だけを受けるので、短い SHA・branch の名前も git で直す
+const ref = args.find((a, i) => !a.startsWith('--') && args[i - 1] !== '--limit') || 'HEAD'
+const sha = execFileSync('git', ['rev-parse', `${ref}^{commit}`], { encoding: 'utf8' }).trim()
 
 const gh = (path) => JSON.parse(execFileSync('gh', ['api', path], { encoding: 'utf8' }))
 const sleep = (ms) => new Promise(r => setTimeout(r, ms))
 const BAD = new Set(['failure', 'cancelled', 'timed_out', 'startup_failure'])
+
+/** 同じ workflow・同じ branch で、後から始まった run があれば、その commit の短い SHA */
+function supersededBy(run) {
+  try {
+    const later = (gh(`repos/${REPO}/actions/workflows/${run.workflow_id}/runs?branch=${run.head_branch}&per_page=5`).workflow_runs ?? [])
+      .find(x => x.created_at > run.created_at && x.head_sha !== run.head_sha)
+    return later ? later.head_sha.slice(0, 8) : null
+  } catch { return null }
+}
 
 const start = Date.now()
 let runs = []
@@ -45,6 +55,12 @@ for (const r of runs) {
 let bad = 0, open = 0
 for (const r of [...latest.values()].sort((a, b) => a.name.localeCompare(b.name))) {
   const state = r.status === 'completed' ? r.conclusion : r.status
+  // develop では新しい push が来ると前の run を取り消す（concurrency）。それは失敗ではなく、新しい commit に引き継がれた
+  const next = state === 'cancelled' ? supersededBy(r) : null
+  if (next) {
+    console.log(`→   ${r.name}: 新しい commit（${next}）の run に引き継がれた。node scripts/wait-ci.mjs ${next} で見る`)
+    continue
+  }
   console.log(`${BAD.has(state) ? 'FAIL' : r.status === 'completed' ? 'OK  ' : '... '} ${r.name}: ${state}`)
   if (r.status !== 'completed') open++
   if (BAD.has(state)) {
