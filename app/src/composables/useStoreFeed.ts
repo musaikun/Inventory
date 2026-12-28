@@ -74,7 +74,7 @@ function _close(): void {
     const ws = _ws
     _ws = null
     ws.onopen = null; ws.onmessage = null; ws.onerror = null; ws.onclose = null
-    try { ws.close(1000, 'bye') } catch (_) {}
+    try { ws.close(1000, 'bye') } catch { /* 閉じた接続には送れない。続ける */ }
   }
 }
 
@@ -100,7 +100,7 @@ async function _connect(): Promise<void> {
   // 404 ＝ この接続をまだ持たない Worker、401 ＝ ログインが切れた: つなぎ直さない（次に画面へ戻ったときにもう一度）
   if (!ticket) { if (!gone) _scheduleRetry(); return }
   let ws: WebSocket
-  try { ws = new WebSocket(`${WS_BASE}/store/${code}/feed?t=${encodeURIComponent(String(ticket))}`) } catch (_) { _scheduleRetry(); return }
+  try { ws = new WebSocket(`${WS_BASE}/store/${code}/feed?t=${encodeURIComponent(String(ticket))}`) } catch { _scheduleRetry(); return }
   _ws = ws
   ws.onmessage = ev => {
     const m = readFeedMsg(ev.data)   // "pong"・知らない種類は null（shared/wsMessage.ts の FeedServerMsg）
@@ -116,7 +116,7 @@ async function _connect(): Promise<void> {
   }
   ws.onopen = () => {
     clearInterval(_ping)
-    _ping = setInterval(() => { try { ws.send('ping') } catch (_) {} }, PING_MS)
+    _ping = setInterval(() => { try { ws.send('ping') } catch { /* 閉じた接続には送れない。続ける */ } }, PING_MS)
   }
   ws.onclose = () => {
     if (_ws !== ws) return

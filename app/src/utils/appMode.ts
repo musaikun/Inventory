@@ -18,7 +18,7 @@ function _detect(): boolean {
 
   try {
     if (localStorage.getItem(TWA_KEY) === '1') return true
-  } catch (_) {}
+  } catch { /* 端末に保存できない・読めないときは諦める */ }
 
   let isTwa = false
 
@@ -29,10 +29,10 @@ function _detect(): boolean {
   try {
     const params = new URLSearchParams(window.location.search)
     if (params.get('twa') === '1') isTwa = true
-  } catch (_) {}
+  } catch { /* URL を読めない環境では TWA と見なさない */ }
 
   if (isTwa) {
-    try { localStorage.setItem(TWA_KEY, '1') } catch (_) {}
+    try { localStorage.setItem(TWA_KEY, '1') } catch { /* 端末に保存できない・読めないときは諦める */ }
   }
   return isTwa
 }

@@ -93,7 +93,7 @@ export function printReport(rep: ReportDoc, opts?: ReportPrintOpts): void {
   const doc = win.document
   doc.open(); doc.write(reportHtml(rep, opts)); doc.close()
   const go = (): void => {
-    try { win.focus(); win.print() } catch (_) {}
+    try { win.focus(); win.print() } catch { /* 端末が対応しない・利用者が取り消した */ }
     setTimeout(() => f.remove(), 60000)
   }
   setTimeout(go, 200)

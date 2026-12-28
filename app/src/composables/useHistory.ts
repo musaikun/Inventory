@@ -53,14 +53,14 @@ function _load(): void {
       if (snap.dirty === undefined && isSnapshotDirty(snap)) snap.dirty = true
       _data[snapshotKey(snap) || oldKey] = snap
     }
-  } catch (_) {}
+  } catch { /* 端末に保存できない・読めないときは諦める */ }
 }
 
 function _persist(): void {
   _rev.value++
   try {
     localStorage.setItem(STORAGE_KEYS.history, JSON.stringify({ ..._data }))
-  } catch (_) {}
+  } catch { /* 端末に保存できない・読めないときは諦める */ }
 }
 
 // 同期状態の判定は historyBackfill と共有する（utils/snapshotSync.js に一本化）。
@@ -95,7 +95,7 @@ _seedLocalRev()
 export function resetLocalData(): void {
   for (const k of Object.keys(_data)) delete _data[k]
   _rev.value++
-  try { localStorage.removeItem(STORAGE_KEYS.history) } catch (_) {}
+  try { localStorage.removeItem(STORAGE_KEYS.history) } catch { /* 端末に保存できない・読めないときは諦める */ }
 }
 
 export function useHistory() {

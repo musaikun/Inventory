@@ -32,7 +32,7 @@ async function onStaffLogin() {
   stLoading.value = true
   try {
     await staffLogin(code, stName.value.trim(), stPin.value, deviceId)
-    try { localStorage.setItem(STORAGE_KEYS.lastStaffCode, code); localStorage.setItem(STORAGE_KEYS.lastStaffName, stName.value.trim()) } catch (_) {}
+    try { localStorage.setItem(STORAGE_KEYS.lastStaffCode, code); localStorage.setItem(STORAGE_KEYS.lastStaffName, stName.value.trim()) } catch { /* 端末に保存できない・読めないときは諦める */ }
     emit('done')
   } catch (e) {
     stError.value = errorText(e, '')

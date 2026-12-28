@@ -73,7 +73,7 @@ export async function onUpdate(room: RoomCore, ws: WebSocket, msg: unknown): Pro
     ws,
   )
   // 送った本人には update を返さないので、版だけ知らせる（SYNC-005）
-  try { sendRoomServerMsg(ws, { type: 'rev', rev }) } catch (_) { /* 切れた接続には送らない */ }
+  try { sendRoomServerMsg(ws, { type: 'rev', rev }) } catch { /* 切れた接続には送らない */ }
 }
 
 /** 在庫の数を消す。有った品目だけ操作ログに残す */
@@ -104,7 +104,7 @@ export async function onRemove(room: RoomCore, ws: WebSocket, msg: unknown): Pro
 
   const deviceId = attText(attachmentOf(ws) ?? {}, 'deviceId') ?? ''
   room._broadcast({ type: 'remove', ingredient, fromDeviceId: deviceId, rev }, ws)
-  try { sendRoomServerMsg(ws, { type: 'rev', rev }) } catch (_) { /* 切れた接続には送らない */ }
+  try { sendRoomServerMsg(ws, { type: 'rev', rev }) } catch { /* 切れた接続には送らない */ }
 }
 
 // ── 発注数の同期（発注ルーム専用・在庫の update とは別マップ 'orders'）──────

@@ -66,7 +66,7 @@ async function loadPresence() {
   try {
     const r = await getPresence(1)
     presence.value = isRecord(r) ? { people: Array.isArray(r.people) ? r.people.filter(isRecord) : [] } : null
-  } catch (_) { /* 次の読み直しで */ }
+  } catch { /* 次の読み直しで */ }
 }
 let poll: ReturnType<typeof setInterval> | undefined
 onMounted(() => { load(); loadPresence(); poll = setInterval(() => { load(); loadPresence() }, 10000) })
@@ -127,10 +127,10 @@ async function issue() {
 const copied = ref('')
 async function copyUrl() {
   try { await navigator.clipboard.writeText(issued.value?.url ?? ''); copied.value = 'コピーしました' }
-  catch (_) { copied.value = 'コピーできませんでした。下のリンクを長押しして選んでください' }
+  catch { copied.value = 'コピーできませんでした。下のリンクを長押しして選んでください' }
 }
 async function shareUrl() {
-  try { await navigator.share({ text: `pantopsに参加してください（10分で使えなくなります）\n${issued.value?.url ?? ''}` }) } catch (_) {}
+  try { await navigator.share({ text: `pantopsに参加してください（10分で使えなくなります）\n${issued.value?.url ?? ''}` }) } catch { /* 端末が対応しない・利用者が取り消した */ }
 }
 const canShare = typeof navigator !== 'undefined' && typeof navigator.share === 'function'
 async function revoke(inv: Invite) { await revokeStaffInvite(inv.id).catch(() => {}); if (issued.value?.id === inv.id) issued.value = null; load() }

@@ -15,7 +15,7 @@ export function useInviteQr(shareUrl: () => string) {
         margin: 1,
         color: { dark: '#12303a', light: '#ffffff' },
       })
-    } catch (_) {}
+    } catch { /* QR を作れなければ URL だけを出す */ }
   }
 
   async function toggleQR(): Promise<void> {

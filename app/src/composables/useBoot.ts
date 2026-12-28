@@ -203,7 +203,7 @@ async function _loadStoreData({ bootProgress, pendingSession, config, _adoptConf
       _adoptConfigFromD1(remoteConfig)
     }
     await _syncHistoryFromD1(remoteHistory)
-  } catch (_) {
+  } catch {
     // ネットワークエラーは無視してローカルデータで継続
   }
   // 入出庫・発注も読む（ログイン直後の _pullAccountConfig と同じ）。以前は起動では読まず、ログイン済みの端末は
@@ -225,10 +225,10 @@ export function useBoot(d: BootDeps) {
   // 輪は読み込みの進み具合（bootProgress）に合わせて伸び、店舗のデータを読み終えたら閉じる（最低1.6秒・最長6秒）。
   // 削除申請ページとテスト（vitest）では出さない。
   function _splashAlreadyShown(): boolean {
-    try { return sessionStorage.getItem(STORAGE_KEYS.splashShown) === '1' } catch (_) { return false }
+    try { return sessionStorage.getItem(STORAGE_KEYS.splashShown) === '1' } catch { return false }
   }
   const showSplash = ref(import.meta.env.MODE !== 'test' && !isDeleteAccountRoute(window.location.search) && !isAiConnectRoute(window.location.search) && !_splashAlreadyShown())
-  if (showSplash.value) { try { sessionStorage.setItem(STORAGE_KEYS.splashShown, '1') } catch (_) { /* 出せなくても動く */ } }
+  if (showSplash.value) { try { sessionStorage.setItem(STORAGE_KEYS.splashShown, '1') } catch { /* 出せなくても動く */ } }
   const bootReady = ref(false)
   const bootProgress = ref(0.08)
 

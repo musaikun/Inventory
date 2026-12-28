@@ -76,7 +76,7 @@ async function _askOrderNone({ _ORDER_NONE_PREFIX, _orderId }: CompletionDeps, u
   if (!ok) return false
   // 完了と同時に閉じるので、ルームの端末へ1件ずつは送らない（発注の記録には発注数>0 だけが載る）
   orderNone.value = [...new Set([...orderNone.value, ...undecided])]
-  try { localStorage.setItem(_ORDER_NONE_PREFIX + _orderId(), JSON.stringify(orderNone.value)) } catch (_) {}
+  try { localStorage.setItem(_ORDER_NONE_PREFIX + _orderId(), JSON.stringify(orderNone.value)) } catch { /* 端末に保存できない・読めないときは諦める */ }
   return true
 }
 

@@ -10,7 +10,7 @@ import type { ChecklistRow } from './d1Rows.js'
 
 const _ID = /^[\w-]{1,64}$/
 const _str = (v: unknown, n: number): string => (typeof v === 'string' ? v.trim().slice(0, n) : '')
-const _breaks = (s: string | null | undefined): unknown => { try { const v: unknown = JSON.parse(s ?? '[]'); return v } catch (_) { return [] } }
+const _breaks = (s: string | null | undefined): unknown => { try { const v: unknown = JSON.parse(s ?? '[]'); return v } catch { return [] } }
 
 type OnceResult =
   | { _status: number, code?: string, error: string }

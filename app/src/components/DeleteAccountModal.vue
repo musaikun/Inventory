@@ -29,7 +29,7 @@ const targetName = storeName.value || '店舗'
 function genUuid() {
   try {
     if (crypto?.randomUUID) return crypto.randomUUID()
-  } catch (_) { /* fall through */ }
+  } catch { /* fall through */ }
   // Secure context 以外向けのフォールバック（v4 相当）
   return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => {
     const r = (Math.random() * 16) | 0
@@ -41,7 +41,7 @@ function genUuid() {
 // 別店舗の残存 requestId を再利用すると、越境 replay を削除成功と誤認し得る（Blocker 対策）。
 const _resolved = resolveRequestId(localStorage.getItem(STORAGE_KEYS.deleteRequestId), targetShop, genUuid)
 const requestId = _resolved.id
-try { localStorage.setItem(STORAGE_KEYS.deleteRequestId, _resolved.record) } catch (_) {}
+try { localStorage.setItem(STORAGE_KEYS.deleteRequestId, _resolved.record) } catch { /* 端末に保存できない・読めないときは諦める */ }
 
 // ── 画面状態 ─────────────────────────────────────────────────────────────────
 // 'form'（PIN・店舗コード入力）| 'confirm'（最終確認）| 'deleting'（処理中）
@@ -130,17 +130,17 @@ function applyError(e: unknown) {
 // さらに端末ID・端末名・天気の位置情報とキャッシュも消す（D-019）。
 // 失敗時はここへ来ないため、認証・業務データ・端末設定はすべて保持され再試行できる。
 async function finalize() {
-  try { localStorage.removeItem(STORAGE_KEYS.deleteRequestId) } catch (_) {}
-  try { await unsubscribePushLocal() } catch (_) {}
-  try { clearDeletedAccountLocalData() } catch (_) {}
-  try { resetAnalytics() } catch (_) {}
-  try { clearAuthLocal() } catch (_) {}
+  try { localStorage.removeItem(STORAGE_KEYS.deleteRequestId) } catch { /* 端末に保存できない・読めないときは諦める */ }
+  try { await unsubscribePushLocal() } catch { /* 片付けの1つが失敗しても残りを進める */ }
+  try { clearDeletedAccountLocalData() } catch { /* 片付けの1つが失敗しても残りを進める */ }
+  try { resetAnalytics() } catch { /* 計測の失敗で操作を止めない */ }
+  try { clearAuthLocal() } catch { /* 片付けの1つが失敗しても残りを進める */ }
   phase.value = 'done'
 }
 
 function requestClose() {
   if (!keepId) {
-    try { localStorage.removeItem(STORAGE_KEYS.deleteRequestId) } catch (_) {}
+    try { localStorage.removeItem(STORAGE_KEYS.deleteRequestId) } catch { /* 端末に保存できない・読めないときは諦める */ }
   }
   emit('close')
 }

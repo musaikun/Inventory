@@ -8,7 +8,7 @@ const _reconnectCbs = new Set<() => void>()
 export function onReconnect(fn: () => void): () => boolean { _reconnectCbs.add(fn); return () => _reconnectCbs.delete(fn) }
 
 function _fireReconnect(): void {
-  for (const fn of _reconnectCbs) { try { fn() } catch (_) {} }
+  for (const fn of _reconnectCbs) { try { fn() } catch { /* 呼び先の失敗でここを止めない */ } }
 }
 
 let _inited = false

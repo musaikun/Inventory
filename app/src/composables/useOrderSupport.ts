@@ -61,7 +61,7 @@ export function useOrderSupport({ _ask }: { _ask: Ask }) {
     try {
       if (carriedStock.value) localStorage.setItem(_ORDER_CARRY_PREFIX + _orderId(), JSON.stringify(carriedStock.value))
       else localStorage.removeItem(_ORDER_CARRY_PREFIX + _orderId())
-    } catch (_) {}
+    } catch { /* 端末に保存できない・読めないときは諦める */ }
   }
   async function _offerCarryStock(): Promise<void> {
     const latest = _latestStockSnapshot(getSnapshots())
@@ -97,7 +97,7 @@ export function useOrderSupport({ _ask }: { _ask: Ask }) {
     const has = orderNone.value.includes(item)
     if (on === has) return
     orderNone.value = on ? [...orderNone.value, item] : orderNone.value.filter(n => n !== item)
-    try { localStorage.setItem(_ORDER_NONE_PREFIX + _orderId(), JSON.stringify(orderNone.value)) } catch (_) {}
+    try { localStorage.setItem(_ORDER_NONE_PREFIX + _orderId(), JSON.stringify(orderNone.value)) } catch { /* 端末に保存できない・読めないときは諦める */ }
   }
   function _orderId(): string { return pendingSession.value?.id ? `ord_${pendingSession.value.id}` : `ord_${shopCode.value || 'local'}` }
 
@@ -135,17 +135,17 @@ export function useOrderSupport({ _ask }: { _ask: Ask }) {
       const raw = localStorage.getItem(_ORDER_CARRY_PREFIX + _orderId())
       const v: unknown = raw ? JSON.parse(raw) : null
       carriedStock.value = isRecord(v) ? v : null
-    } catch (_) { carriedStock.value = null }
+    } catch { carriedStock.value = null }
     try {
       const raw = localStorage.getItem(ORDER_DRAFT_PREFIX + _orderId())
       const v: unknown = raw ? JSON.parse(raw) : null
       orderDraft.value = isRecord(v) ? draftOf(dropHeldLines(v)) : {}
-    } catch (_) { orderDraft.value = {} }
+    } catch { orderDraft.value = {} }
     try {
       const none: unknown = JSON.parse(localStorage.getItem(_ORDER_NONE_PREFIX + _orderId()) || '[]')
       const list: unknown[] = Array.isArray(none) ? none : []
       orderNone.value = list.filter((n): n is string => typeof n === 'string' && !orderDraft.value[n])
-    } catch (_) { orderNone.value = [] }
+    } catch { orderNone.value = [] }
   }
 
   return {

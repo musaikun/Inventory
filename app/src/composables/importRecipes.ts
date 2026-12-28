@@ -101,7 +101,7 @@ function _load(): ImportRecipe[] {
     if (raw === null) return _migrateFromPdfProfiles()
     const arr: unknown = JSON.parse(raw)
     return Array.isArray(arr) ? arr.filter(isObj).map(toRecipe) : []
-  } catch (_) { return [] }
+  } catch { return [] }
 }
 
 /**
@@ -115,7 +115,7 @@ function _migrateFromPdfProfiles(): ImportRecipe[] {
     const raw = localStorage.getItem(STORAGE_KEYS.pdfProfiles)
     old = raw ? JSON.parse(raw) : []
     if (!Array.isArray(old)) old = []
-  } catch (_) { return [] }
+  } catch { return [] }
   const moved: ImportRecipe[] = (Array.isArray(old) ? old : []).filter(isObj).map(p => toRecipe({
     id: p.id, name: p.name, createdAt: p.createdAt, kind: 'pdf',
     fp: { kind: 'pdf', x: p.fingerprint ?? [] },
@@ -126,7 +126,7 @@ function _migrateFromPdfProfiles(): ImportRecipe[] {
   return moved
 }
 function _save(list: readonly ImportRecipe[]): void {
-  try { localStorage.setItem(STORAGE_KEYS.importRecipes, JSON.stringify(list)) } catch (_) {}
+  try { localStorage.setItem(STORAGE_KEYS.importRecipes, JSON.stringify(list)) } catch { /* 端末に保存できない・読めないときは諦める */ }
 }
 function _uid(): string { return 'rc_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5) }
 

@@ -52,9 +52,9 @@ export async function onGuestsClosed(room: RoomCore, ws: WebSocket, msg: unknown
     for (const w of room.state.getWebSockets()) {
       const a = attachmentOf(w)
       if (!getField(a, 'joined') || getField(a, 'isHost')) continue
-      try { sendRoomServerMsg(w, { type: 'guests_closed' }) } catch (_) { /* 切れた接続には送らない */ }
-      try { w.serializeAttachment({ ...spreadOf(a), joined: false, leftCleanly: true }) } catch (_) { /* 閉じた接続 */ }
-      try { w.close(1000, 'Guests closed') } catch (_) { /* 閉じた接続 */ }
+      try { sendRoomServerMsg(w, { type: 'guests_closed' }) } catch { /* 切れた接続には送らない */ }
+      try { w.serializeAttachment({ ...spreadOf(a), joined: false, leftCleanly: true }) } catch { /* 閉じた接続 */ }
+      try { w.close(1000, 'Guests closed') } catch { /* 閉じた接続 */ }
     }
   }
   room._broadcast({ type: 'guests_state', closed })
@@ -67,7 +67,7 @@ export async function onDissolve(room: RoomCore, ws: WebSocket, _msg: unknown): 
   await room._flushD1()   // 消す前に操作ログを D1 へ書き切る（REC-002）
   await room.state.storage.deleteAll()
   for (const w of room.state.getWebSockets()) {
-    try { w.close(1000, 'Room dissolved') } catch (_) { /* 閉じた接続 */ }
+    try { w.close(1000, 'Room dissolved') } catch { /* 閉じた接続 */ }
   }
 }
 

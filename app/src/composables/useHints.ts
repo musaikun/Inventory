@@ -6,8 +6,6 @@ import { reactive, computed } from 'vue'
 import { STORAGE_KEYS } from '../utils/storageKeys.js'
 import { isRecord } from './configShape.js'
 
-const DAY_MS = 24 * 60 * 60 * 1000
-
 interface HintState { hidden: string[], until: Record<string, unknown> }
 
 function _load(): HintState {

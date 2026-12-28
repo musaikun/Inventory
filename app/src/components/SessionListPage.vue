@@ -29,7 +29,6 @@ import { askConfirm, notify } from '../composables/askConfirm.js'
 import { useHomeTabs } from '../composables/useHomeTabs'
 import { sessionItemCount, liveFor, latestDayLabel } from '../services/homeSessions'
 import HomeSub from './HomeSub.vue'
-import LineIcon from './LineIcon.vue'
 import { computed, onMounted, onUnmounted, nextTick, defineAsyncComponent } from 'vue'   // ref・watch は上の <script> で読んでいる
 import { useLayerWhile } from '../composables/useEscapeKey.js'
 import { registerRestorer, restoreLayers } from '../composables/nav.js'
@@ -329,7 +328,7 @@ watch(loading, v => { if (!v) nextTick(() => restoreLayers()) }, { immediate: tr
         @open-master="pickItemFile"
         @start-session="startStockEmpty"
       >
-        <template #top="{ empty }">
+        <template #top>
           <div class="home-top">
             <div v-if="error" class="home-err">{{ error }}</div>
           </div>

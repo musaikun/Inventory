@@ -30,7 +30,7 @@ function submitFeedback() {
 try {
   localStorage.removeItem(STORAGE_KEYS.completedCountLegacy)
   localStorage.removeItem(STORAGE_KEYS.reviewPromptedLegacy)
-} catch (_) { /* 消せなくても動く */ }
+} catch { /* 消せなくても動く */ }
 
 useLayerWhile(() => showFeedback.value, () => { showFeedback.value = false })
 

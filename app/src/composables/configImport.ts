@@ -79,7 +79,7 @@ export function createImportOps({ config, save: _save, serialize: _serializeConf
         ..._serializeConfigData(),
         manualItems: config.manualItems,
       }))
-    } catch (_) {
+    } catch {
       return null
     }
   }

@@ -17,7 +17,7 @@ async function onCopyUrl(): Promise<void> {
     await navigator.clipboard.writeText(url)
     urlCopied.value = true
     setTimeout(() => urlCopied.value = false, 1500)
-  } catch (_) {}
+  } catch { /* 端末が対応しない・利用者が取り消した */ }
 }
 
 async function onNativeShare(): Promise<void> {
@@ -25,7 +25,7 @@ async function onNativeShare(): Promise<void> {
   if (!url) return
   try {
     await navigator.share({ title: `${props.label}への招待`, text: inviteText(props.label), url })
-  } catch (_) { /* ユーザーがキャンセル */ }
+  } catch { /* ユーザーがキャンセル */ }
 }
 
 function onShareLine(): void {

@@ -95,7 +95,7 @@ export function jsonByteLength(body: unknown): number {
     const json = JSON.stringify(body ?? {})
     if (typeof json !== 'string') return Infinity
     return new TextEncoder().encode(json).byteLength
-  } catch (_) {
+  } catch {
     return Infinity
   }
 }

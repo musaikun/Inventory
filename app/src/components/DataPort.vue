@@ -5,7 +5,7 @@
  * ホームのカードから open('import' | 'export') で開く。取込の確認画面・列指定・PDF・読み方の保存もここに持つ
  */
 import { registerRestorer } from '../composables/nav.js'
-import { useEscapeKey, useLayerWhile } from '../composables/useEscapeKey.js'
+import { useLayerWhile } from '../composables/useEscapeKey.js'
 import { notify } from '../composables/askConfirm.js'
 import LineIcon from './LineIcon.vue'
 import { can, denyMessage } from '../composables/useAuth.js'

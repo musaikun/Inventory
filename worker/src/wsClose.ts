@@ -8,5 +8,5 @@ export function replyClose(ws: Pick<WebSocket, 'close'>, code: number, reason: u
   try {
     if (sendable) ws.close(code, typeof reason === 'string' ? reason.slice(0, 120) : '')
     else ws.close()
-  } catch (_) { /* もう閉じている */ }
+  } catch { /* もう閉じている */ }
 }

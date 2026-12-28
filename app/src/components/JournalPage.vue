@@ -25,7 +25,7 @@ import {useCalendarWork} from '../composables/useCalendarWork.js'
  *   丸を押すと済む、行を押すと中身。＋でその日に追加。前後の日へも送れる
  * 以前の「週の帯・担当者で絞る・伝票・申し送りの欄」（2026-10-25）はやめた
  */
-import { useEscapeKey, useLayerWhile } from '../composables/useEscapeKey.js'
+import { useLayerWhile } from '../composables/useEscapeKey.js'
 import { askConfirm } from '../composables/askConfirm.js'
 import LineIcon from './LineIcon.vue'
 import { computed, onMounted, onUnmounted, watch, nextTick } from 'vue'
@@ -42,7 +42,7 @@ import CopyDatesSheet from './CopyDatesSheet.vue'
 import { addTemplate, pullTemplates } from '../composables/useTemplates.js'
 import { pullChecklists, checklists, checklistsForDay, saveChecklist, newItemId, markChecklistItem, canMarkChecklist, canUnmark } from '../composables/useChecklists.js'
 import { isSimple, WHOLE } from '../services/checklistSchedule.js'
-import { tasksOn, eventsOn, aliveEvents, overdueTasks, carriedTasks, somedayTasks, addTask, pullTasks, editTask, setTaskAssign, dueProgress, reopenProgress, toggleTask, canToggleTask, canEditTask, canProgress, aliveTasks, progressTasks, isStale } from '../composables/useTasks.js'
+import { tasksOn, eventsOn, aliveEvents, overdueTasks, carriedTasks, somedayTasks, addTask, pullTasks, editTask, setTaskAssign, dueProgress, reopenProgress, toggleTask, canToggleTask, canEditTask, aliveTasks, progressTasks, isStale } from '../composables/useTasks.js'
 import { can, staffNames, loadStaffNames, getSessions } from '../composables/useAuth.js'
 import { useHistory } from '../composables/useHistory.js'
 import { useOrders } from '../composables/useOrders.js'
@@ -328,7 +328,6 @@ function placeSomeday(x: TlRow, { row, start }: { row: string, start: string }) 
 
 // ── 別の日にコピー・★ お気に入りに入れる（やること・チェック表）──
 const copyOf = ref<{ kind: string, src: Rec, title: string, sub: string, source: string, who: string, slot?: string } | null>(null)
-const _whoOfTask = (t: Rec) => (t.assign === 'person' && t.assigneeId ? `p:${t.assigneeId}` : 'all')
 const _whoOfCl = (cl: Rec) => (cl.assign === 'person' && cl.assigneeId ? `p:${cl.assigneeId}` : 'all')
 // 表の項目は外から来た値なので、記録の形のものだけ
 const _items = (cl: Rec): Rec[] => (Array.isArray(cl.items) ? cl.items.filter(isRecord) : [])

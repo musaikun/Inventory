@@ -35,5 +35,5 @@ export function securityEvent(type: string, fields: Record<string, unknown> | nu
     const c = _clean(k, v)
     if (c !== undefined) out[k] = c
   }
-  try { console.warn(JSON.stringify(out)) } catch (_) { /* ログで本体を止めない */ }
+  try { console.warn(JSON.stringify(out)) } catch { /* ログで本体を止めない */ }
 }

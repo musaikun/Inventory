@@ -43,7 +43,7 @@ export async function handleHistoryGetOne(db: D1Database, code: string, snapshot
     : await db.prepare('SELECT snapshot_json FROM store_history WHERE shop_code = ? AND snapshot_date = ? AND session_id IS NULL')
       .bind(code, getField(snapshot, 'date') || _now().slice(0, 10)).first<Pick<StoreHistoryRow, 'snapshot_json'>>()
   if (!row?.snapshot_json) return null
-  try { const v: unknown = JSON.parse(row.snapshot_json); return v } catch (_) { return null }
+  try { const v: unknown = JSON.parse(row.snapshot_json); return v } catch { return null }
 }
 
 // store_history の revision は「同じ店舗の最大値 + 1」。

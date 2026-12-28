@@ -130,7 +130,7 @@ export async function onJoin(room: RoomCore, ws: WebSocket, msg: unknown): Promi
       try {
         existingWs.serializeAttachment({ leftCleanly: true })  // deviceId を除去してゾンビを即時非表示
         existingWs.close(1000, 'Session recovered')
-      } catch (_) { /* 閉じた接続 */ }
+      } catch { /* 閉じた接続 */ }
     }
   }
 

@@ -185,7 +185,7 @@ export function useListDragReorder({
     _dragOrder = null
     stopEdgeScroll()
     // stateを先に片付ける。release直後のlostpointercaptureが同期発火しても二重確定しない。
-    try { if (pointerId != null) captureEl?.releasePointerCapture?.(pointerId) } catch (_) { /* 既に解放済み */ }
+    try { if (pointerId != null) captureEl?.releasePointerCapture?.(pointerId) } catch { /* 既に解放済み */ }
     if (order && order.join(SEP) !== currentOrder().join(SEP)) commitOrder(order)
   }
 
@@ -241,7 +241,7 @@ export function useListDragReorder({
     if (animation) {
       _rowShift.delete(row)
       _shiftAnimations.delete(animation)
-      try { animation.cancel() } catch (_) { /* 既に終了済み */ }
+      try { animation.cancel() } catch { /* 既に終了済み */ }
     }
     // Web Animations API が無い環境で使うfallbackのinline styleも終点へ戻す。
     if (row !== _dragRow) {
@@ -299,7 +299,7 @@ export function useListDragReorder({
     if (_dragRow) onUp()
     stopEdgeScroll()
     for (const animation of _shiftAnimations) {
-      try { animation.cancel() } catch (_) { /* 既に終了済み */ }
+      try { animation.cancel() } catch { /* 既に終了済み */ }
     }
     _shiftAnimations.clear()
   }

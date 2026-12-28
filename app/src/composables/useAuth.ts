@@ -26,9 +26,9 @@ const _token     = ref(localStorage.getItem(STORAGE_KEYS.authToken)     ?? null)
 const _storeName = ref(localStorage.getItem(STORAGE_KEYS.authStoreName) ?? null)
 // サーバーがトークンを入れ替えたら（SEC-006。api.js が保存済み）手元の値も合わせる
 // （api.js を mock するテストでも壊れないよう、import せずイベントで受ける）
-try { window.addEventListener('pantops:token-rotated', e => { if (e instanceof CustomEvent && typeof e.detail === 'string' && e.detail) _token.value = e.detail }) } catch (_) {}
+try { window.addEventListener('pantops:token-rotated', e => { if (e instanceof CustomEvent && typeof e.detail === 'string' && e.detail) _token.value = e.detail }) } catch { /* window の無い環境（テスト）では受けない */ }
 // スタッフとしてログインしているとき { id, name, role }。null ならオーナー（今の店舗ログイン）
-function _readStaff(): StaffLogin | null { try { return _rec(_json(localStorage.getItem(STORAGE_KEYS.authStaff))) } catch (_) { return null } }
+function _readStaff(): StaffLogin | null { try { return _rec(_json(localStorage.getItem(STORAGE_KEYS.authStaff))) } catch { return null } }
 const _staff: Ref<StaffLogin | null> = ref(_readStaff())
 // オーナーの名前（店に1つ・どの端末でも同じ。User決定 2026-10-14）。サーバーで決まるまでは ''
 const _ownerName = ref(localStorage.getItem(STORAGE_KEYS.authOwnerName) ?? '')
@@ -44,12 +44,12 @@ watch([_token, _staff, _ownerName], ([tok, st, name]) => setOwnerIdentity(tok &&
 export const ownerName = computed(() => _ownerName.value)
 function _setOwnerName(n: string | null | undefined): void {
   _ownerName.value = n || ''
-  try { if (n) localStorage.setItem(STORAGE_KEYS.authOwnerName, n); else localStorage.removeItem(STORAGE_KEYS.authOwnerName) } catch (_) {}
+  try { if (n) localStorage.setItem(STORAGE_KEYS.authOwnerName, n); else localStorage.removeItem(STORAGE_KEYS.authOwnerName) } catch { /* 端末に保存できない・読めないときは諦める */ }
 }
 /** オーナーの名前を変える（オーナーだけ・管理画面）。過去の記録の名前もサーバーでそろえる */
 function _setStoreName(n: string | null | undefined): void {
   _storeName.value = n || null
-  try { localStorage.setItem(STORAGE_KEYS.authStoreName, n || '') } catch (_) {}
+  try { localStorage.setItem(STORAGE_KEYS.authStoreName, n || '') } catch { /* 端末に保存できない・読めないときは諦める */ }
 }
 /** 店名を変える（オーナーと管理者・2026-10-16） */
 export async function updateStoreName(name: string): Promise<unknown> {
@@ -72,12 +72,12 @@ export const isAdmin         = computed(() => !_staff.value || _staff.value.role
 
 // ── オーナーの暗証番号を6桁へ（D-036）──────────────────────────────────────
 // サーバーが { due, overdue } を返す（4桁の店だけ）。6桁なら null。端末にも覚えて、開き直しても印を出す
-const _pinUp: Ref<PinUpgrade | null> = ref((() => { try { return _rec(_json(localStorage.getItem(STORAGE_KEYS.pinUpgrade))) } catch (_) { return null } })())
+const _pinUp: Ref<PinUpgrade | null> = ref((() => { try { return _rec(_json(localStorage.getItem(STORAGE_KEYS.pinUpgrade))) } catch { return null } })())
 export const pinUpgrade = computed(() => (_staff.value ? null : _pinUp.value))
 function _setPinUpgrade(raw: unknown): void {
   const v = _rec(raw)
   _pinUp.value = v
-  try { v ? localStorage.setItem(STORAGE_KEYS.pinUpgrade, JSON.stringify(v)) : localStorage.removeItem(STORAGE_KEYS.pinUpgrade) } catch (_) {}
+  try { v ? localStorage.setItem(STORAGE_KEYS.pinUpgrade, JSON.stringify(v)) : localStorage.removeItem(STORAGE_KEYS.pinUpgrade) } catch { /* 端末に保存できない・読めないときは諦める */ }
 }
 /** 期限を過ぎたか（端末の時計でも見る。サーバーの判定より後に過ぎることがあるので） */
 export const pinUpgradeOverdue = computed(() => {
@@ -123,7 +123,7 @@ export async function refreshMe(): Promise<void> {
     if (me.storeName !== undefined) _setStoreName(me.storeName)
     const upgrade = readPinUpgrade(raw)
     if (!staff && upgrade.present) _setPinUpgrade(upgrade.value)   // 古いサーバーは返さない（そのとき触らない）
-  } catch (_) { /* 失効は api.js の 401 で扱う */ }
+  } catch { /* 失効は api.js の 401 で扱う */ }
 }
 
 // 既存インストールの移行: dataOwner 未設定でもログイン中（shopCode あり）なら、
@@ -133,7 +133,7 @@ try {
   if (!localStorage.getItem(STORAGE_KEYS.dataOwner) && shopCode.value) {
     localStorage.setItem(STORAGE_KEYS.dataOwner, shopCode.value)
   }
-} catch (_) {}
+} catch { /* 端末に保存できない・読めないときは諦める */ }
 
 // アカウント切替時に前アカウントのローカルデータを消すハンドラ（App.vue が登録）。
 // import 循環を避けるためコールバック方式にする（useSession → useAuth の依存があるため）。
@@ -148,10 +148,10 @@ function _ensureAccountData(code: string): void {
     const owner = localStorage.getItem(STORAGE_KEYS.dataOwner)
                   ?? localStorage.getItem(STORAGE_KEYS.shopCode)
     if (owner && owner !== code) {
-      try { _onAccountReset?.() } catch (_) {}
+      try { _onAccountReset?.() } catch { /* 呼び先の失敗でここを止めない */ }
     }
     localStorage.setItem(STORAGE_KEYS.dataOwner, code)
-  } catch (_) {}
+  } catch { /* 端末に保存できない・読めないときは諦める */ }
 }
 
 // ログインの応答を確かめて保存する（utils/authShape.ts）。読めない応答は保存せずに止める
@@ -190,7 +190,7 @@ function _clearAuth(): void {
 
 // GET /auth/register → { open }。新規登録を受け付けているか（失敗したら受け付けていない扱い）
 export async function registrationOpen(): Promise<boolean> {
-  try { return _rec(await _api('/auth/register'))?.open === true } catch (_) { return false }
+  try { return _rec(await _api('/auth/register'))?.open === true } catch { return false }
 }
 
 // POST /auth/register  { storeName?, pin }
@@ -231,11 +231,11 @@ export function getInvite(token: string): ApiResult { return _api(`/staff/invite
 export async function joinAsStaff(token: string, name: string, pin: string): Promise<PendingJoin> {
   const data = _rec(await _api('/staff/join', { method: 'POST', body: JSON.stringify({ token, name, pin }) })) ?? {}
   const pending: PendingJoin = { pendingKey: data.pendingKey, shopCode: data.shopCode, storeName: data.storeName, name: data.name }
-  try { localStorage.setItem(STORAGE_KEYS.staffJoin, JSON.stringify(pending)) } catch (_) {}
+  try { localStorage.setItem(STORAGE_KEYS.staffJoin, JSON.stringify(pending)) } catch { /* 端末に保存できない・読めないときは諦める */ }
   return pending
 }
-export function pendingJoin(): PendingJoin | null { try { return _rec(_json(localStorage.getItem(STORAGE_KEYS.staffJoin))) } catch (_) { return null } }
-export function forgetPendingJoin(): void { try { localStorage.removeItem(STORAGE_KEYS.staffJoin) } catch (_) {} }
+export function pendingJoin(): PendingJoin | null { try { return _rec(_json(localStorage.getItem(STORAGE_KEYS.staffJoin))) } catch { return null } }
+export function forgetPendingJoin(): void { try { localStorage.removeItem(STORAGE_KEYS.staffJoin) } catch { /* 端末に保存できない・読めないときは諦める */ } }
 /** 承認を待つ。承認されたらそのままログインして 'active' を返す */
 export async function checkPendingJoin(): Promise<unknown> {
   const p = pendingJoin()
@@ -280,7 +280,7 @@ export async function loadStaffNames(force = false): Promise<StaffName[]> {
     const r = await _api(`/store/${shopCode.value}/staff/names`)
     staffNames.value = _staffNames(_rec(r)?.staff)
     _namesAt = Date.now()
-  } catch (_) { /* 取れなければ前のまま */ }
+  } catch { /* 取れなければ前のまま */ }
   return staffNames.value
 }
 

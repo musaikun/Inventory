@@ -53,14 +53,14 @@ const _data: { list: TaskTemplate[] } = reactive({ list: [] })
 function _load(): void {
   try {
     _data.list = _templates(JSON.parse(localStorage.getItem(STORAGE_KEYS.taskTemplates) || 'null'))
-  } catch (_) { _data.list = [] }
+  } catch { _data.list = [] }
 }
-function _persist(): void { try { localStorage.setItem(STORAGE_KEYS.taskTemplates, JSON.stringify(_data.list)) } catch (_) {} }
+function _persist(): void { try { localStorage.setItem(STORAGE_KEYS.taskTemplates, JSON.stringify(_data.list)) } catch { /* 端末に保存できない・読めないときは諦める */ } }
 _load()
 
 export function resetLocalData(): void {
   _data.list = []
-  try { localStorage.removeItem(STORAGE_KEYS.taskTemplates) } catch (_) {}
+  try { localStorage.removeItem(STORAGE_KEYS.taskTemplates) } catch { /* 端末に保存できない・読めないときは諦める */ }
 }
 
 const _uid = () => 'tp_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8)

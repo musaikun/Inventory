@@ -81,7 +81,7 @@ export function joinConfig(rest: unknown, rows: Iterable<ConfigItemRead> | null 
   }
   for (const r of rows ?? []) {
     let data: unknown
-    try { data = JSON.parse(r.data_json) } catch (_) { continue }
+    try { data = JSON.parse(r.data_json) } catch { continue }
     if (r.kind === KIND_NAME && _isMap(data)) {
       for (const [k, v] of Object.entries(data)) {
         const table = cfg[k]
@@ -139,7 +139,7 @@ export async function readConfig(db: D1Database, code: string, { forWrite = fals
   // 0046 の前（行の表・列が無い）
   let row: Pick<StoreConfigRow, 'config_json'> & Partial<Pick<StoreConfigRow, 'version'>> | null
   try { row = await db.prepare('SELECT config_json, version FROM store_configs WHERE shop_code = ?').bind(code).first<Pick<StoreConfigRow, 'config_json' | 'version'>>() }
-  catch (_) { row = await db.prepare('SELECT config_json FROM store_configs WHERE shop_code = ?').bind(code).first<Pick<StoreConfigRow, 'config_json'>>() }
+  catch { row = await db.prepare('SELECT config_json FROM store_configs WHERE shop_code = ?').bind(code).first<Pick<StoreConfigRow, 'config_json'>>() }
   return { config: row ? JSON.parse(row.config_json) : null, version: Number(row?.version) || 0, split: false, schema: false, rows: null }
 }
 

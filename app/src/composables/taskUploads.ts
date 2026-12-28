@@ -22,7 +22,7 @@ export async function readyTaskFile(file: File): Promise<File | string> {
   try {
     const bytes = stripPhotoMeta(new Uint8Array(await file.arrayBuffer()))
     return bytes ? new File([bytes], file.name, { type: file.type }) : PHOTO_UNREADABLE
-  } catch (_) { return PHOTO_UNREADABLE }
+  } catch { return PHOTO_UNREADABLE }
 }
 
 export type FileOwner = '' | 'personal' | 'group' | 'routine'   // なし = 共有の業務
@@ -35,7 +35,7 @@ export async function uploadTaskFiles(taskId: string, files: readonly File[], of
     const body = new FormData()
     body.append('file', file)
     try { await apiFetch(`/store/${code}/tasks/${encodeURIComponent(taskId)}/files${of ? `?of=${of}` : ''}`, { method: 'POST', body, cache: 'no-store' }) }
-    catch (_) { left.push(file) }
+    catch { left.push(file) }
   }
   return left
 }

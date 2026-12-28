@@ -20,13 +20,13 @@ export function loadAliases(): void {
     if (!raw) return
     const saved: unknown = JSON.parse(raw)
     if (saved && typeof saved === 'object') Object.assign(learnedAliases, saved)
-  } catch (_) {}
+  } catch { /* 端末に保存できない・読めないときは諦める */ }
 }
 
 function _saveAliases(): void {
   try {
     localStorage.setItem(ALIASES_KEY, JSON.stringify({ ...learnedAliases }))
-  } catch (_) {}
+  } catch { /* 端末に保存できない・読めないときは諦める */ }
 }
 
 /** 品目リストに無い品目を指す呼び名を外す */
@@ -46,7 +46,7 @@ export function loadMaster(): void {
     if (!raw) return
     const saved: unknown = JSON.parse(raw)
     if (saved && typeof saved === 'object') Object.assign(masterDict, saved)
-  } catch (_) {}
+  } catch { /* 端末に保存できない・読めないときは諦める */ }
 }
 
 // キーワードの品目の一覧（無ければ作る）。作った後に辞書から読み直して、reactive の配列に書く
@@ -58,7 +58,7 @@ function _listOf(keyword: string): string[] {
 function _saveMaster(): void {
   try {
     localStorage.setItem(MASTER_KEY, JSON.stringify({ ...masterDict }))
-  } catch (_) {}
+  } catch { /* 端末に保存できない・読めないときは諦める */ }
 }
 
 /** アカウント切替: メモリの辞書を空にする（端末の保存は呼び出し側が消す） */

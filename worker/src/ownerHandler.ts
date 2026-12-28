@@ -48,7 +48,7 @@ async function _renameOwnerRecords(db: D1Database, code: string, name: string, n
 const _isMark = (x: unknown): x is DoneMark => !!x && typeof getField(x, 'id') === 'string'
 
 function _parse(json: string | null): DoneMark[] {
-  try { const a: unknown = JSON.parse(json || '[]'); return Array.isArray(a) ? a.filter(_isMark) : [] } catch (_) { return [] }
+  try { const a: unknown = JSON.parse(json || '[]'); return Array.isArray(a) ? a.filter(_isMark) : [] } catch { return [] }
 }
 
 /** オーナーの名前を変える（管理画面・オーナー本人だけ）。過去の記録の名前もそろえる */

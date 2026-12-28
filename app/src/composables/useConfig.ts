@@ -1,6 +1,6 @@
 import { serverIso } from '../utils/clock.js'
 import { reactive, computed, ref, watch } from 'vue'
-import type { ComputedRef, Ref } from 'vue'
+import type { ComputedRef } from 'vue'
 import {
   DICTIONARY as DEFAULT_DICT,
   INVENTORY_ORDER as DEFAULT_ORDER,
@@ -229,7 +229,7 @@ function _assignConfigData(raw: unknown): void {
 
 // ── 品目の ID（ITEM-001 段 I-1）─────────────────────────────
 // 店舗コード＋最初の名前から決まるので端末で付けてよい。品目が増えたら（取込・手で追加）すぐ付ける
-function _shop(): string { try { return localStorage.getItem(STORAGE_KEYS.shopCode) || '' } catch (_) { return '' } }
+function _shop(): string { try { return localStorage.getItem(STORAGE_KEYS.shopCode) || '' } catch { return '' } }
 function _fillItemIds(): void {
   const { map, added } = ensureItemIds(config.itemIds, config.order, _shop())
   if (added || map !== config.itemIds) config.itemIds = map
@@ -266,7 +266,7 @@ function _load(): void {
       config.isCustom      = true
       config.savedAt       = saved.savedAt       ?? null
     }
-  } catch (_) {}
+  } catch { /* 端末に保存できない・読めないときは諦める */ }
 }
 
 // 品目の設定の大きさ（CAP-001 段1）。端末に保存するときの文字列から測る（重ねて JSON にしない）
@@ -278,7 +278,7 @@ export function noteConfigSplit(v: unknown): void { _configSplit = v === true; _
 const _utf8 = typeof TextEncoder !== 'undefined' ? new TextEncoder() : null
 function _measureBlob(): void {
   if (!_configSplit) { _configBlobBytes.value = _configBytes.value; return }
-  try { _configBlobBytes.value = configBlobByteLength(_serializeConfigData()) } catch (_) { _configBlobBytes.value = _configBytes.value }
+  try { _configBlobBytes.value = configBlobByteLength(_serializeConfigData()) } catch { _configBlobBytes.value = _configBytes.value }
 }
 function _noteConfigBytes(json: string): void {
   _configBytes.value = _utf8 ? _utf8.encode(json).length : json.length * 3
@@ -296,7 +296,7 @@ function _saveLocalOnly(): void {
     _noteConfigBytes(json)
     localStorage.setItem(CONFIG_KEY, json)
     config.isCustom = true
-  } catch (_) {}
+  } catch { /* 端末に保存できない・読めないときは諦める */ }
 }
 
 function _save(): void {
@@ -339,7 +339,7 @@ export function resetLocalData(): void {
     localStorage.removeItem(CONFIG_KEY)
     localStorage.removeItem(ALIASES_KEY)
     localStorage.removeItem(MASTER_KEY)
-  } catch (_) {}
+  } catch { /* 端末に保存できない・読めないときは諦める */ }
 }
 
 // ── リモート設定の適用（同期ゲスト参加時にホストの品目リストを受け取る） ───────
@@ -409,7 +409,7 @@ export function useConfig() {
   } = _items
   // 隠す・戻す・非表示の候補（composables/configHidden.ts。数は呼ぶたびに作る）
   const {
-    hiddenSet, activeItemCount, hideCandidateCount,
+    activeItemCount, hideCandidateCount,
     hideItem, hideItems, unhideItems, unhideItem, markHideCandidate, unmarkHideCandidates,
   } = createHiddenOps({ config, save: _save })
   const {

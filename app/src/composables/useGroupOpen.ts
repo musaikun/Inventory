@@ -39,14 +39,14 @@ export function useGroupOpen(src: GroupOpenSource) {
       if (!isRecord(v) || v.key !== key) return
       for (const k of _strings(v.open)) expandedGroups[k] = true
       for (const m of _strings(v.touched)) _touchedModes.add(m)
-    } catch (_) { /* 読めなければ畳んだ状態から */ }
+    } catch { /* 読めなければ畳んだ状態から */ }
   }
   function _saveOpenState(): void {
     const key = src.openStateKey()
     if (!key) return
     try {
       sessionStorage.setItem(STORAGE_KEYS.tableOpen, JSON.stringify({ key, open: Object.keys(expandedGroups), touched: [..._touchedModes] }))
-    } catch (_) { /* 保存できなくても操作は続ける */ }
+    } catch { /* 保存できなくても操作は続ける */ }
   }
   _loadOpenState()
   watch(src.openStateKey, _loadOpenState)

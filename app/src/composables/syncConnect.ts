@@ -67,13 +67,13 @@ export function connect(code: string): Promise<void> {
   if (conn.connectingWs) {
     const stale = conn.connectingWs
     conn.connectingWs = null
-    try { stale.close(1000, 'reconnect') } catch (_) {}
+    try { stale.close(1000, 'reconnect') } catch { /* 閉じた接続には送れない。続ける */ }
   }
   if (conn.ws) {
     const stale = conn.ws
     conn.ws = null
     stale.onopen = stale.onmessage = stale.onerror = stale.onclose = null
-    try { stale.close(1000, 'reconnect') } catch (_) {}
+    try { stale.close(1000, 'reconnect') } catch { /* 閉じた接続には送れない。続ける */ }
   }
 
   return new Promise<void>((resolve, reject) => {
@@ -104,7 +104,7 @@ export function connect(code: string): Promise<void> {
       // 現役へ昇格させない。CONNECTING socketを閉じた後の遅延onopen対策。
       if (connection !== conn.connectGeneration || conn.connectingWs !== ws || state.mode === 'idle') {
         if (!settled) { settled = true; reject(new Error('接続が切り替わりました')) }
-        try { ws.close(1000, 'stale connection') } catch (_) {}
+        try { ws.close(1000, 'stale connection') } catch { /* 閉じた接続には送れない。続ける */ }
         return
       }
       forgetConnecting()
@@ -164,7 +164,7 @@ export function connect(code: string): Promise<void> {
           }
         }
         handleMessage(data)
-      } catch (_) {}
+      } catch { /* 片付けの1つが失敗しても残りを進める */ }
     }
 
     ws.onerror = () => {

@@ -37,7 +37,7 @@ export function canUploadItemImage(): boolean {
 
 async function _decode(file: Blob): Promise<ImageBitmap | HTMLImageElement> {
   if (typeof createImageBitmap === 'function') {
-    try { return await createImageBitmap(file, { imageOrientation: 'from-image' }) } catch (_) { /* 下へ */ }
+    try { return await createImageBitmap(file, { imageOrientation: 'from-image' }) } catch { /* 下へ */ }
   }
   const url = URL.createObjectURL(file)
   try {
@@ -106,5 +106,5 @@ export async function deleteItemImage(ref: unknown): Promise<void> {
   if (typeof ref !== 'string' || !REF_RE.test(ref)) return
   const [code, id] = ref.split('/')
   if (code !== (shopCode.value || '').toUpperCase()) return   // 他の店舗の画像は消せない（サーバーも拒否する）
-  try { await apiFetch(`/store/${code}/images/${id}`, { method: 'DELETE' }) } catch (_) { /* 残っても害は無い */ }
+  try { await apiFetch(`/store/${code}/images/${id}`, { method: 'DELETE' }) } catch { /* 残っても害は無い */ }
 }

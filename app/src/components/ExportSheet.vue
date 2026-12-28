@@ -43,9 +43,9 @@ const mayRecords = computed(() => can('report'))
 const mayMoney = computed(() => can('money'))
 
 // 共通: 形式（前に選んだものを既定に）・金額
-const _fmt = () => { try { return localStorage.getItem(STORAGE_KEYS.exportFormat) === 'csv' ? 'csv' : 'xlsx' } catch (_) { return 'xlsx' } }
+const _fmt = () => { try { return localStorage.getItem(STORAGE_KEYS.exportFormat) === 'csv' ? 'csv' : 'xlsx' } catch { return 'xlsx' } }
 const format = ref(_fmt())
-watch(format, v => { try { localStorage.setItem(STORAGE_KEYS.exportFormat, v) } catch (_) {} })
+watch(format, v => { try { localStorage.setItem(STORAGE_KEYS.exportFormat, v) } catch { /* 端末に保存できない・読めないときは諦める */ } })
 const money = ref(true)
 const withMoney = computed(() => mayMoney.value && money.value)
 

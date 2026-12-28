@@ -3,7 +3,7 @@
 import { serverIso } from '../utils/clock.js'
 import { canAddItem } from '../utils/planLimits.js'
 import { renameItemId } from '../services/itemId.js'
-import type { ItemConfig, ItemAdded, ItemPack } from './configTypes.js'
+import type { ItemConfig,  ItemPack } from './configTypes.js'
 
 // 削除した品目名を覚える上限（古い方から忘れる）
 export const DELETED_CAP = 500

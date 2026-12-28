@@ -40,7 +40,7 @@ function _decodeBase64Url(value: unknown): Uint8Array | null {
     const base64 = unpadded.replace(/-/g, '+').replace(/_/g, '/')
       + '='.repeat((4 - (unpadded.length % 4)) % 4)
     return Uint8Array.from(atob(base64), char => char.charCodeAt(0))
-  } catch (_) {
+  } catch {
     return null
   }
 }
@@ -59,7 +59,7 @@ function _normalizePushEndpoint(value: unknown): string | null {
       || !hostname.includes('.') || hostname === 'localhost' || hostname.endsWith('.local') || isIpLiteral
     ) return null
     return url.href
-  } catch (_) {
+  } catch {
     return null
   }
 }
@@ -328,7 +328,7 @@ export async function sendScheduledPushes(env: Env, now: Date): Promise<void> {
     if (order) {
       const cfg = await db.prepare('SELECT config_json FROM store_configs WHERE shop_code = ?').bind(shop).first<Pick<StoreConfigRow, 'config_json'>>()
       let raw: unknown
-      try { raw = getField(JSON.parse(cfg?.config_json ?? '{}'), 'orderSchedules') ?? [] } catch (_) { raw = [] }
+      try { raw = getField(JSON.parse(cfg?.config_json ?? '{}'), 'orderSchedules') ?? [] } catch { raw = [] }
       schedules = Array.isArray(raw) ? raw : []
     }
     for (const { sub, prefs } of list) {

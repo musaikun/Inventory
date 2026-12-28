@@ -12,17 +12,17 @@ function _load() {
   try {
     const raw = localStorage.getItem(KEY)
     if (raw) { const p: unknown = JSON.parse(raw); if (isRecord(p)) _data.notes = p }
-  } catch (_) {}
+  } catch { /* 端末に保存できない・読めないときは諦める */ }
 }
 function _persist() {
-  try { localStorage.setItem(KEY, JSON.stringify(_data.notes)) } catch (_) {}
+  try { localStorage.setItem(KEY, JSON.stringify(_data.notes)) } catch { /* 端末に保存できない・読めないときは諦める */ }
 }
 _load()
 
 // アカウント切替時のローカル全消去
 export function resetLocalData() {
   _data.notes = {}
-  try { localStorage.removeItem(KEY) } catch (_) {}
+  try { localStorage.removeItem(KEY) } catch { /* 端末に保存できない・読めないときは諦める */ }
 }
 
 export function useDayNotes() {

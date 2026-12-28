@@ -1,6 +1,6 @@
 import { ref } from 'vue'
 import { shopCode } from './useStore.js'
-import { HTTP_BASE, apiFetch } from '../utils/api.js'
+import { apiFetch } from '../utils/api.js'
 import { actorId } from './useDeviceId.js'
 import { STORAGE_KEYS } from '../utils/storageKeys.js'
 import { isRecord } from './configShape.js'
@@ -20,7 +20,7 @@ export const pushSupported  = 'serviceWorker' in navigator && 'PushManager' in w
 export const pushError      = ref('')
 
 // 通知の設定は 2026-10-16 にやめた（ONにしたら全部届く）。以前の端末に残った設定を消す
-try { localStorage.removeItem(STORAGE_KEYS.pushPrefsLegacy) } catch (_) {}
+try { localStorage.removeItem(STORAGE_KEYS.pushPrefsLegacy) } catch { /* 端末に保存できない・読めないときは諦める */ }
 
 /** iPhone・iPad で、ホーム画面に追加せずブラウザで開いている（このときは通知を受け取れない） */
 export function isIosBrowserTab(): boolean {
@@ -112,7 +112,7 @@ export async function unsubscribePushLocal(): Promise<boolean> {
   // 表示用の購読フラグは環境に関わらず必ず落とす（削除後に「通知ON」表示が残らないように）。
   // Push 非対応環境でもここで消してから抜ける。
   pushSubscribed.value = false
-  try { localStorage.removeItem(_KEY) } catch (_) {}
+  try { localStorage.removeItem(_KEY) } catch { /* 端末に保存できない・読めないときは諦める */ }
   if (!pushSupported) return false
   try {
     // `serviceWorker.ready` は SW 未登録だと永久に解決せず、呼び出し元（削除の finalize）を
@@ -120,7 +120,7 @@ export async function unsubscribePushLocal(): Promise<boolean> {
     const reg = await navigator.serviceWorker.getRegistration()
     const sub = reg ? await reg.pushManager.getSubscription() : null
     if (sub) await sub.unsubscribe()
-  } catch (_) { /* best-effort（購読が無い/解除済みでも成功扱い） */ }
+  } catch { /* best-effort（購読が無い/解除済みでも成功扱い） */ }
   return true
 }
 
@@ -143,7 +143,7 @@ export async function unsubscribePush(): Promise<boolean> {
     pushSubscribed.value = false
     localStorage.removeItem(_KEY)
     return true
-  } catch (_) {
+  } catch {
     return false
   } finally {
     pushLoading.value = false
@@ -157,7 +157,7 @@ export async function ownPushEndpoint(): Promise<string> {
     const reg = await navigator.serviceWorker.getRegistration()
     const sub = reg ? await reg.pushManager.getSubscription() : null
     return sub?.endpoint ?? ''
-  } catch (_) { return '' }
+  } catch { return '' }
 }
 
 /** 起動時・ログインしている人が変わったとき: この端末が誰のものかをサーバーへ揃える（通知を受けている端末だけ） */
@@ -192,7 +192,7 @@ export async function sendTestPush(): Promise<string> {
     if (status === 404 || status === 410) {
       // サーバーにこの端末の受け付けが無い（消えた）。ONの表示を下ろして、ONにし直してもらう
       pushSubscribed.value = false
-      try { localStorage.removeItem(_KEY) } catch (_) {}
+      try { localStorage.removeItem(_KEY) } catch { /* 端末に保存できない・読めないときは諦める */ }
     }
     if (status && message && typeof message === 'string' && !/^HTTP \d+$/.test(message)) return message
     return '送れませんでした。通信を確かめてください'

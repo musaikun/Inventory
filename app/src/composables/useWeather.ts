@@ -46,7 +46,7 @@ function _isCurrent(generation: number, loc: WeatherLoc): boolean {
 }
 
 function _load(): void {
-  try { const r = localStorage.getItem(LOC_KEY);   if (r) state.loc = _loc(JSON.parse(r)) } catch (_) {}
+  try { const r = localStorage.getItem(LOC_KEY);   if (r) state.loc = _loc(JSON.parse(r)) } catch { /* 端末に保存できない・読めないときは諦める */ }
   try {
     const r = localStorage.getItem(CACHE_KEY)
     if (r) {
@@ -57,10 +57,10 @@ function _load(): void {
         state.updatedAt = typeof at === 'number' && at ? at : null
       }
     }
-  } catch (_) {}
+  } catch { /* 端末に保存できない・読めないときは諦める */ }
 }
-function _saveLoc(): void { try { localStorage.setItem(LOC_KEY, JSON.stringify(state.loc)) } catch (_) {} }
-function _saveCache(): void { try { localStorage.setItem(CACHE_KEY, JSON.stringify({ updatedAt: state.updatedAt, weather: state.weather })) } catch (_) {} }
+function _saveLoc(): void { try { localStorage.setItem(LOC_KEY, JSON.stringify(state.loc)) } catch { /* 端末に保存できない・読めないときは諦める */ } }
+function _saveCache(): void { try { localStorage.setItem(CACHE_KEY, JSON.stringify({ updatedAt: state.updatedAt, weather: state.weather })) } catch { /* 端末に保存できない・読めないときは諦める */ } }
 
 _load()
 
@@ -84,7 +84,7 @@ export async function fetchWeather(force = false): Promise<void> {
     state.weather = mapDailyToWeather(isRecord(j) ? j['daily'] : undefined)
     state.updatedAt = Date.now()
     _saveCache()
-  } catch (_) {
+  } catch {
     if (_isCurrent(generation, loc)) state.error = '天気の取得に失敗しました'
   } finally {
     if (_isCurrent(generation, loc)) state.loading = false
@@ -100,7 +100,7 @@ async function _reverseGeocode(lat: number, lon: number): Promise<string> {
     const j = isRecord(got) ? got : {}
     const parts = [j['principalSubdivision'], j['locality']].filter(Boolean)
     return [...new Set(parts)].join('') || String(j['city'] || '')
-  } catch (_) { return '' }
+  } catch { return '' }
 }
 
 export function setLocation(lat: number, lon: number, name = ''): Promise<void> {
@@ -151,19 +151,19 @@ export function resetLocalData(): void {
   state.loading   = false
   state.error     = null
   state.updatedAt = null
-  try { localStorage.removeItem(LOC_KEY) }   catch (_) {}
-  try { localStorage.removeItem(CACHE_KEY) } catch (_) {}
+  try { localStorage.removeItem(LOC_KEY) }   catch { /* 端末に保存できない・読めないときは諦める */ }
+  try { localStorage.removeItem(CACHE_KEY) } catch { /* 端末に保存できない・読めないときは諦める */ }
 }
 
 // ── 天気を表示するか一度だけ訊く（User決定 2026-10-04）─────────────────
 // カレンダーを初めて開いたときに訊き、許可してもしなくても以降は訊かない（変更は各種設定から）。
 // 端末ごと（位置と同じく、店舗を替えても端末の場所は同じ）
 const ASK_KEY = STORAGE_KEYS.weatherAsked
-function _readAsked(): boolean { try { return localStorage.getItem(ASK_KEY) === '1' } catch (_) { return true } }
+function _readAsked(): boolean { try { return localStorage.getItem(ASK_KEY) === '1' } catch { return true } }
 export const weatherAsk = reactive({ asked: _readAsked() })
 export function markWeatherAsked(): void {
   weatherAsk.asked = true
-  try { localStorage.setItem(ASK_KEY, '1') } catch (_) {}
+  try { localStorage.setItem(ASK_KEY, '1') } catch { /* 端末に保存できない・読めないときは諦める */ }
 }
 /** 天気の表示をやめる（位置と天気を消す）。各種設定から */
 export function disableWeather(): void { resetLocalData() }

@@ -3,7 +3,6 @@
 // アプリ情報・利用状況の共有・規約・アカウント）。どれを出すかは section で決まる
 import { ref, computed } from 'vue'
 import { askConfirm } from '../composables/askConfirm.js'
-import LineIcon from './LineIcon.vue'
 import { useWeather, markWeatherAsked, disableWeather } from '../composables/useWeather.js'
 import { hiddenHintCount, restoreHints } from '../composables/useHints.js'
 import { deviceId, storedDeviceName, staffIdentity, ownerIdentity, setDeviceName } from '../composables/useDeviceId.js'
@@ -34,7 +33,7 @@ const weatherBusy = ref(false)
 const weatherError = ref('')
 async function onWeatherOn() {
   weatherBusy.value = true; weatherError.value = ''
-  try { await requestGeolocation() } catch (_) { weatherError.value = '位置情報を取得できませんでした（端末の設定で位置情報を許可してください）' }
+  try { await requestGeolocation() } catch { weatherError.value = '位置情報を取得できませんでした（端末の設定で位置情報を許可してください）' }
   finally { weatherBusy.value = false; markWeatherAsked() }
 }
 function onWeatherOff() { disableWeather(); markWeatherAsked(); weatherError.value = '' }
@@ -87,7 +86,7 @@ async function clearAppCache() {
       const keys = await caches.keys()
       await Promise.all(keys.map(k => caches.delete(k)))
     }
-  } catch (_) { /* 失敗しても再読込は行う */ }
+  } catch { /* 失敗しても再読込は行う */ }
   location.reload()
 }
 </script>

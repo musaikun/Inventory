@@ -58,5 +58,5 @@ export function writeIntent(intent: CompletionIntent): boolean {
 
 export function clearIntent(): void {
   _intent = null
-  try { localStorage.removeItem(STORAGE_KEYS.completionIntent) } catch (_) { /* 次の起動で読み直す */ }
+  try { localStorage.removeItem(STORAGE_KEYS.completionIntent) } catch { /* 次の起動で読み直す */ }
 }

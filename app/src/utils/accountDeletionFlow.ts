@@ -22,7 +22,7 @@ export function resolveRequestId(rawStored: string | null | undefined, shop: str
     if (rawStored && isRecord(saved) && saved.shop === shop && typeof saved.id === 'string' && UUID_RE.test(saved.id)) {
       return { id: saved.id, record: rawStored }
     }
-  } catch (_) { /* 壊れた値は破棄して再生成 */ }
+  } catch { /* 壊れた値は破棄して再生成 */ }
   const id = genId()
   return { id, record: JSON.stringify({ shop, id }) }
 }

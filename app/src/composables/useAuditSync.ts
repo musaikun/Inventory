@@ -46,7 +46,7 @@ function _persist(): void {
   try {
     if (_queue.length === 0) localStorage.removeItem(STORAGE_KEYS.auditQueue)
     else localStorage.setItem(STORAGE_KEYS.auditQueue, JSON.stringify(_queue))
-  } catch (_) { /* 容量不足でもメモリ上のキューは生きている */ }
+  } catch { /* 容量不足でもメモリ上のキューは生きている */ }
 }
 
 export function restoreAuditQueue(): void {
@@ -54,7 +54,7 @@ export function restoreAuditQueue(): void {
     const raw = localStorage.getItem(STORAGE_KEYS.auditQueue)
     const saved: unknown = raw ? JSON.parse(raw) : null
     _queue = Array.isArray(saved) ? saved.filter(_isRow) : []
-  } catch (_) { _queue = [] }
+  } catch { _queue = [] }
   _syncCount()
 }
 

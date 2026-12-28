@@ -81,10 +81,10 @@ function _anchor(code: string): { n: number, hash: string } | null {
   try {
     const a: unknown = JSON.parse(localStorage.getItem(STORAGE_KEYS.ledgerAnchor) || 'null')
     return isRecord(a) && a.shop === code && typeof a.n === 'number' && Number.isInteger(a.n) && typeof a.hash === 'string' ? { n: a.n, hash: a.hash } : null
-  } catch (_) { return null }
+  } catch { return null }
 }
 function _keep(code: string, seal: Pick<Seal, 'n' | 'hash'>): void {
-  try { localStorage.setItem(STORAGE_KEYS.ledgerAnchor, JSON.stringify({ shop: code, n: seal.n, hash: seal.hash })) } catch (_) {}
+  try { localStorage.setItem(STORAGE_KEYS.ledgerAnchor, JSON.stringify({ shop: code, n: seal.n, hash: seal.hash })) } catch { /* 端末に保存できない・読めないときは諦める */ }
 }
 
 /**
@@ -185,7 +185,7 @@ export async function checkLedgerOnOpen(code: string, { admin = false }: { admin
       })
     }
     return r
-  } catch (_) {
+  } catch {
     return null   // つながらないなど: 次に開いたときに
   } finally {
     _running = false

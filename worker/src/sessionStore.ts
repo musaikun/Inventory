@@ -137,7 +137,7 @@ async function _discardPayload(db: D1Database, code: string, sessionId: string, 
       const inv = await db.prepare('SELECT inventory_json FROM store_inventory WHERE shop_code = ?').bind(code).first<Pick<StoreInventoryRow, 'inventory_json'>>()
       const parsed: unknown = inv ? JSON.parse(inv.inventory_json) : null
       if (getField(parsed, 'sessionId') === sessionId) storeInventory = parsed
-    } catch (_) { /* 下書きが無くてもセッションは取り戻せる */ }
+    } catch { /* 下書きが無くてもセッションは取り戻せる */ }
   }
   return JSON.stringify({ draft, storeInventory })
 }

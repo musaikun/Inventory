@@ -132,7 +132,7 @@ export async function moveConfigSplit(db: D1Database, { limit = 50 }: { limit?: 
   let rows: Pick<StoreConfigRow, 'shop_code'>[]
   try {
     rows = (await db.prepare('SELECT shop_code FROM store_configs WHERE items_split = ? LIMIT ?').bind(1 - want, limit).all<Pick<StoreConfigRow, 'shop_code'>>()).results ?? []
-  } catch (_) { return { moved: 0 } }   // 0046 の前
+  } catch { return { moved: 0 } }   // 0046 の前
   let moved = 0
   for (const { shop_code: code } of rows) {
     try {
@@ -187,7 +187,7 @@ export async function handleConfigPut(db: D1Database, code: string, body: unknow
         for (const k of ROUTE_KEYS) if (getField(prev, k) !== undefined) withRoute[k] = getField(prev, k)
         body = withRoute
       }
-    } catch (_) { /* 前の値が読めなければそのまま保存する */ }
+    } catch { /* 前の値が読めなければそのまま保存する */ }
   }
   const now = _now()
   if (body && typeof body === 'object' && '_version' in body) { const rest = spreadOf(body); delete rest._version; body = rest }

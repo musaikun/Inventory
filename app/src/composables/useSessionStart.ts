@@ -60,7 +60,7 @@ function _useRoomJoin({ practiceMode, _restoreDraft, showToast }: SessionStartDe
       setExpectedSessionId(session.id)
       await createRoom(rtype)
       if (!(syncState.isSessionActive && syncState.sessionId === session.id)) broadcastSessionStart(session.id)
-    } catch (_) {
+    } catch {
       setExpectedSessionId(null)
     }
   }
@@ -93,7 +93,7 @@ function _useRoomJoin({ practiceMode, _restoreDraft, showToast }: SessionStartDe
         leaveRoom()
         _restoreDraft(session.id)
       }
-    } catch (_) {
+    } catch {
       setExpectedSessionId(null)
       // 接続失敗（オフライン等）: 下書きから在庫を復元してオフライン継続
       _restoreDraft(session.id)
@@ -243,7 +243,7 @@ function _useReopen({ _restoreInventoryFromD1, detailSnapshot, detailSession, sh
       const rows: unknown = await getSessions()
       const row = Array.isArray(rows) ? rows.find((x: unknown) => _rec(x).id === id) : undefined
       fresh = isRecord(row) ? { ...row, id } : null
-    } catch (_) { fresh = null }
+    } catch { fresh = null }
     await onSessionResume(fresh ?? { ...s, id, status: 'active', endedAt: null, reopenAsOf: asOf, reopenedAt: new Date().toISOString() })
     // 別の端末で完了した棚卸（この端末に記録が無い）でも、サーバーの控えから数を戻す
     await _restoreInventoryFromD1().catch(() => {})

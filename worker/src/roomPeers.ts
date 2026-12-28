@@ -43,7 +43,7 @@ export function sendToJoined(sockets: readonly WebSocket[], msg: RoomServerMsg, 
   const data = encodeRoomServerMsg(msg)
   for (const ws of sockets) {
     if (ws !== exclude && isJoined(ws)) {
-      try { ws.send(data) } catch (_) { /* 切れた接続は飛ばす */ }
+      try { ws.send(data) } catch { /* 切れた接続は飛ばす */ }
     }
   }
 }
@@ -72,7 +72,7 @@ export function sendPriceAware(sockets: readonly WebSocket[], msg: RoomServerMsg
   for (const ws of sockets) {
     if (ws === exclude || !isJoined(ws)) continue
     const seesPrices = isHost(ws) && !noMoney(ws)
-    try { ws.send(seesPrices ? full : guest) } catch (_) { /* 切れた接続は飛ばす */ }
+    try { ws.send(seesPrices ? full : guest) } catch { /* 切れた接続は飛ばす */ }
   }
 }
 

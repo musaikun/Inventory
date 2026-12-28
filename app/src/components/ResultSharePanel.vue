@@ -25,14 +25,14 @@ async function onCopyShareUrl() {
     await navigator.clipboard.writeText(shareUrl.value)
     urlCopied.value = true
     setTimeout(() => urlCopied.value = false, 1500)
-  } catch (_) { /* 権限が無い環境では黙って何もしない（URLは画面に出ている） */ }
+  } catch { /* 権限が無い環境では黙って何もしない（URLは画面に出ている） */ }
 }
 
 async function onNativeShareResult() {
   if (!shareUrl.value) return
   try {
     await navigator.share({ title: '棚卸結果', text: resultShareText(props.snapshot), url: shareUrl.value })
-  } catch (_) { /* ユーザーがキャンセル */ }
+  } catch { /* ユーザーがキャンセル */ }
 }
 
 function onShareResultLine() {

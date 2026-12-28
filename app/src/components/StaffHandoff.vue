@@ -37,7 +37,7 @@ async function move(j: Job): Promise<boolean> {
       await apiFetch(`/store/${shopCode.value}/tasks`, { method: 'POST', body: JSON.stringify({ claimTaskId: j.id, expectedAt: j.version, assignmentAction: 'force', targetId: target }) })
     }
     return true
-  } catch (_) { return false }
+  } catch { return false }
 }
 /** 引き継ぐ。全部届いたら true（止める・消すへ進んでよい） */
 async function run(): Promise<boolean> {

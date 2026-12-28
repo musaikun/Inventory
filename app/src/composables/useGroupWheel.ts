@@ -1,7 +1,7 @@
 // 分類先ホイール（縦回転）の動き: 位置・慣性・端の重さ・帯と開いた形・指の操作（REF-001 で AxisAssignFocus.vue から移した）。
 // 振り分け済みのシートと「＋ 分類先を追加」を開くのは画面側（openAssigned・openAdd を受け取る）。
 import { ref, computed } from 'vue'
-import type { ComputedRef, Ref } from 'vue'
+import type { ComputedRef } from 'vue'
 
 export interface WheelCard {
   name: string
@@ -232,7 +232,7 @@ export function useGroupWheel({ groups, groupCount, reduceMotion, openAssigned, 
   }
   function wheelMovePoints(e: PointerEvent): PointerEvent[] {
     let points: PointerEvent[] = []
-    try { points = e.getCoalescedEvents?.() ?? [] } catch (_) { /* 未対応WebView */ }
+    try { points = e.getCoalescedEvents?.() ?? [] } catch { /* 未対応WebView */ }
     if (!points.length) return [e]
     const last = points[points.length - 1]
     if (!last) return [e]
@@ -297,7 +297,7 @@ export function useGroupWheel({ groups, groupCount, reduceMotion, openAssigned, 
     _wheelTravel = 0
     _wheelShift = 0
     const stage = e.currentTarget
-    try { if (pointerId != null && stage instanceof Element) stage.releasePointerCapture?.(pointerId) } catch (_) { /* 既に外れている */ }
+    try { if (pointerId != null && stage instanceof Element) stage.releasePointerCapture?.(pointerId) } catch { /* 既に外れている */ }
     // Pointer Capture中のtapはclickのtargetがstageへ置き換わるため、down時の
     // 物理slotをpointerupで確定する。
     if (countSlot != null) {

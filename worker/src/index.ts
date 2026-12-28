@@ -48,7 +48,7 @@ export async function purgeAccountRooms(rooms: Env['ROOMS'], shopCode: string): 
 /** 店の削除: 常時接続（SYNC-2）の端末を切る。中身を持たないので、失敗しても削除は止めない */
 async function closeStoreFeed(env: Env, shopCode: string): Promise<void> {
   if (!env.FEED) return
-  try { await env.FEED.get(env.FEED.idFromName(`feed:${shopCode}`)).fetch(`https://feed/close?code=${shopCode}`, { method: 'POST' }) } catch (_) {}
+  try { await env.FEED.get(env.FEED.idFromName(`feed:${shopCode}`)).fetch(`https://feed/close?code=${shopCode}`, { method: 'POST' }) } catch { /* 常時接続を閉じられなくても進める */ }
 }
 
 export default {

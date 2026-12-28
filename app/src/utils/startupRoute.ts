@@ -6,7 +6,7 @@
 export function isDeleteAccountRoute(search: string | null | undefined): boolean {
   try {
     return new URLSearchParams(search ?? '').has('delete-account')
-  } catch (_) {
+  } catch {
     return false
   }
 }

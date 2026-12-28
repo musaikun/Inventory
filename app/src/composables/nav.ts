@@ -33,7 +33,7 @@ function _cur(): NavState | null {
     const s: unknown = history.state
     if (typeof s !== 'object' || s === null || !('pt' in s) || s.pt !== 2 || !('keys' in s) || !Array.isArray(s.keys)) return null
     return { pt: 2, keys: s.keys, root: 'root' in s && !!s.root }
-  } catch (_) { return null }
+  } catch { return null }
 }
 const _keys = (): string[] => _layers.map(l => l.key)
 function _prefixOk(a: readonly unknown[], b: readonly unknown[], n: number): boolean { for (let i = 0; i < n; i++) if (a[i] !== b[i]) return false; return true }
@@ -42,7 +42,7 @@ function _write(keys: readonly unknown[], replace: boolean): void {
     const st = { pt: 2, keys }
     if (replace) history.replaceState(st, '')
     else history.pushState(st, '')
-  } catch (_) { /* 履歴を触れない環境でも層は動く */ }
+  } catch { /* 履歴を触れない環境でも層は動く */ }
 }
 
 /**
@@ -94,7 +94,7 @@ export function isTopModalLayer(layer: NavLayer): boolean {
 export function consumeModalLayerBack(): boolean {
   const top = _layers[_layers.length - 1]
   if (!top) return false
-  try { top.close() } catch (_) { /* 閉じる処理の失敗で戻るを壊さない */ }
+  try { top.close() } catch { /* 閉じる処理の失敗で戻るを壊さない */ }
   return true
 }
 
@@ -121,7 +121,7 @@ export function handleBack({ blocked, onRoot }: { blocked?: () => boolean, onRoo
   while (p < target.length && p < open.length && target[p] === open[p]) p++
   if (open.length > p) {
     const closing = _layers.slice(p).reverse()
-    for (const l of closing) { try { l.close() } catch (_) { /* 1つの失敗で残りを止めない */ } }
+    for (const l of closing) { try { l.close() } catch { /* 1つの失敗で残りを止めない */ } }
     nextTick(() => {
       if (_allowExit) return
       // 閉じる前に確かめる層（入れた数が残っている など）は開いたまま。履歴を戻しておく
@@ -132,7 +132,7 @@ export function handleBack({ blocked, onRoot }: { blocked?: () => boolean, onRoo
     return
   }
   // 閉じるものが無い = ボタンで閉じた層の履歴。もう1つ戻って読み飛ばす
-  if (cur && !cur.root && target.length > 0) { try { history.back() } catch (_) {} return }
+  if (cur && !cur.root && target.length > 0) { try { history.back() } catch { /* 端末が対応しない・利用者が取り消した */ } return }
   // 何も開いていないところ（ホーム）でさらに戻った
   onRoot?.()
 }
@@ -142,7 +142,7 @@ export function handleBack({ blocked, onRoot }: { blocked?: () => boolean, onRoo
  * （ホームで戻ったときに終了の確認を出すため。操作の中で足すので読み飛ばされない）。
  */
 export function initNavHistory(): void {
-  if (!_cur()) { try { history.replaceState(ROOT, '') } catch (_) {} }
+  if (!_cur()) { try { history.replaceState(ROOT, '') } catch { /* 端末が対応しない・利用者が取り消した */ } }
 }
 /** 今いるのが root（いちばん下の履歴）なら、受け皿を1つ足す。タップ・キーの中で呼ぶ／ホームで戻ったあとに呼ぶ */
 export function armRootGuard(): void {

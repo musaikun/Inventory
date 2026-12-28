@@ -32,7 +32,7 @@ export function parseSpreadsheetInWorker(
     let worker: SpreadsheetWorkerLike
     try {
       worker = workerFactory()
-    } catch (_) {
+    } catch {
       reject(new Error('このブラウザでは安全なExcel解析を利用できません'))
       return
     }

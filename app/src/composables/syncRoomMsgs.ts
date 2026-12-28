@@ -118,7 +118,7 @@ export function onGuestsClosed(): void {
   if (state.mode !== 'joining') return
   state.mode     = 'idle'
   state.roomCode = null
-  if (conn.ws) { try { conn.ws.close(1000, 'Guests closed') } catch (_) {} ; conn.ws = null }
+  if (conn.ws) { try { conn.ws.close(1000, 'Guests closed') } catch { /* 閉じた接続には送れない。続ける */ } ; conn.ws = null }
   resetClientState()
   hooks.onGuestLeave?.('guests_closed')
 }

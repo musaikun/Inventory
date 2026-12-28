@@ -63,7 +63,7 @@ async function readCapped(request: Request, maxBytes: number): Promise<Capped> {
       }
       chunks.push(chunk)
     }
-  } catch (_) {
+  } catch {
     return { error: BAD_JSON() }
   } finally {
     reader.releaseLock()
@@ -95,10 +95,10 @@ export async function readJsonBodyWithLimit(request: Request, maxBytes: number):
       const body = await request.json()
       if (new TextEncoder().encode(JSON.stringify(body)).byteLength > maxBytes) return { error: TOO_LARGE() }
       return { body }
-    } catch (_) { return { error: BAD_JSON() } }
+    } catch { return { error: BAD_JSON() } }
   }
   try {
     // ignoreBOM: false は既定の値（workers-types の型が両方を求める）
     return { body: JSON.parse(new TextDecoder('utf-8', { fatal: true, ignoreBOM: false }).decode(r.bytes ?? new Uint8Array())) }
-  } catch (_) { return { error: BAD_JSON() } }
+  } catch { return { error: BAD_JSON() } }
 }

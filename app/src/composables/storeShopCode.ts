@@ -19,7 +19,7 @@ function _initialShopCode(): string {
     if (fixed) localStorage.setItem(STORAGE_KEYS.shopCode, fixed)
     else localStorage.removeItem(STORAGE_KEYS.shopCode)
     return fixed
-  } catch (_) { return '' }
+  } catch { return '' }
 }
 export const shopCode: Ref<string> = ref(_initialShopCode())
 /** D1 に記録されている進行中ルームコード（サーバーの返事をそのまま持つ） */

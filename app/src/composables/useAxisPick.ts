@@ -61,7 +61,7 @@ export function useAxisPick(d: AxisPickDeps) {
     d.resetSwipe()
     d.stopWheelAtNearest()
     pickStyle.value = pickAnchorStyle(row instanceof Element ? row : null)
-    try { window.getSelection?.()?.removeAllRanges() } catch (_) { /* 選択が無い環境 */ }   // 長押しで始まりかけた文字選択を消す
+    try { window.getSelection?.()?.removeAllRanges() } catch { /* 選択が無い環境 */ }   // 長押しで始まりかけた文字選択を消す
     pickItem.value = item   // 開いたら最初の選択肢へ焦点を移すのは AxisPickMenu
   }
   function closePick(): void { pickItem.value = ''; pickStyle.value = null }

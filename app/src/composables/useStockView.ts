@@ -2,7 +2,7 @@
 // 仕入れの「在庫」タブと「品目・在庫」ページで同じ数字を出すために共通化した。
 // 呼ぶたびに computed を作るので、ページ（コンポーネント）の setup で1回だけ呼ぶ。
 import { findLine } from '../utils/lineIndex.js'
-import { ref, computed } from 'vue'
+import { computed } from 'vue'
 import { useConfig } from './useConfig.js'
 import { useHistory } from './useHistory.js'
 import { useMovements } from './useMovements.js'

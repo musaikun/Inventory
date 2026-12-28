@@ -8,7 +8,7 @@ export interface ClosedView extends ClosedDays { updatedAt: string | null }
 interface Row { body_json: string, updated_at: string }
 const _view = (r: Row | null): ClosedView => {
   let v: unknown = null
-  try { v = JSON.parse(r?.body_json ?? 'null') } catch (_) {}
+  try { v = JSON.parse(r?.body_json ?? 'null') } catch { /* 壊れた値は既定のまま */ }
   return { ...(validClosed(v) ? { week: v.week, dates: v.dates } : { week: [], dates: [] }), updatedAt: r?.updated_at ?? null }
 }
 const _row = (db: D1Database, code: string) => db.prepare('SELECT body_json, updated_at FROM store_closed WHERE shop_code = ?').bind(code).first<Row>()

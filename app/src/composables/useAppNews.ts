@@ -9,7 +9,7 @@ const NEWS: readonly (AppNews & { until: string })[] = [
     body: 'AI とつないだときに渡る情報と、業務の添付・全員完了・自分のみ・お知らせの扱いを書き足しました。', href: './privacy.html', link: 'ポリシーを読む' },
 ]
 
-function _seen(): string[] { try { return (localStorage.getItem(STORAGE_KEYS.appNewsSeen) ?? '').split(',').filter(Boolean) } catch (_) { return [] } }
+function _seen(): string[] { try { return (localStorage.getItem(STORAGE_KEYS.appNewsSeen) ?? '').split(',').filter(Boolean) } catch { return [] } }
 
 export function useAppNews(now = new Date()) {
   const seen = ref(_seen())
@@ -18,7 +18,7 @@ export function useAppNews(now = new Date()) {
   const news = computed<AppNews[]>(() => NEWS.filter(n => today <= n.until && !seen.value.includes(n.id)))
   function confirm(id: string) {
     seen.value = [...new Set([...seen.value, id])]
-    try { localStorage.setItem(STORAGE_KEYS.appNewsSeen, seen.value.join(',')) } catch (_) { /* 覚えられなくても今は消える */ }
+    try { localStorage.setItem(STORAGE_KEYS.appNewsSeen, seen.value.join(',')) } catch { /* 覚えられなくても今は消える */ }
   }
   return { news, confirm }
 }

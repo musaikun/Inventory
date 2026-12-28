@@ -36,7 +36,7 @@ async function poll() {
     const st = await checkPendingJoin()
     if (st === 'active') approved()
     else if (st === 'rejected' || st === 'gone' || st === 'deleted') { stopWaiting(); step.value = 'rejected' }
-  } catch (_) { /* 通信できないときは次に聞く */ } finally { _asking = false }
+  } catch { /* 通信できないときは次に聞く */ } finally { _asking = false }
 }
 // 画面に戻った・通信が戻ったら、次のタイマーを待たずに聞く
 const _onBack = () => { if (document.visibilityState !== 'hidden') poll() }
@@ -62,7 +62,7 @@ onUnmounted(() => { stopWaiting(); clearTimeout(goTimer) })
 function approved() {
   stopWaiting()
   step.value = 'approved'
-  try { navigator.vibrate?.(30) } catch (_) {}
+  try { navigator.vibrate?.(30) } catch { /* 端末が対応しない・利用者が取り消した */ }
   notifyApproved()
   goTimer = setTimeout(goIn, 1800)
 }
@@ -75,7 +75,7 @@ async function askNotify() {
   try {
     const r = await Notification.requestPermission()
     notifyOn.value = r === 'granted'
-  } catch (_) { /* 訊けない端末では何もしない */ }
+  } catch { /* 訊けない端末では何もしない */ }
   canAskNotify.value = false
 }
 async function notifyApproved() {
@@ -86,7 +86,7 @@ async function notifyApproved() {
     const reg = await navigator.serviceWorker?.getRegistration?.()
     if (reg?.showNotification) { await reg.showNotification(title, { body, tag: 'staff-join', icon: './icon-192.png' }); return }
     new Notification(title, { body, tag: 'staff-join' })
-  } catch (_) { /* 出せなくても画面の表示で分かる */ }
+  } catch { /* 出せなくても画面の表示で分かる */ }
 }
 
 onMounted(async () => {
@@ -117,7 +117,7 @@ async function submit() {
   try {
     const w = await joinAsStaff(props.token, name.value.trim(), pin.value)
     waiting.value = w
-    try { localStorage.setItem(STORAGE_KEYS.lastStaffCode, String(w.shopCode)); localStorage.setItem(STORAGE_KEYS.lastStaffName, String(w.name)) } catch (_) {}
+    try { localStorage.setItem(STORAGE_KEYS.lastStaffCode, String(w.shopCode)); localStorage.setItem(STORAGE_KEYS.lastStaffName, String(w.name)) } catch { /* 端末に保存できない・読めないときは諦める */ }
     startWaiting()
   } catch (e) {
     error.value = errorText(e, '')

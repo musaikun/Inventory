@@ -7,10 +7,10 @@ const PLACE_RE = /保管|場所|棚|ロケーション|置き場|location/i
 
 /** もう訊いたか（読めなければ訊かない） */
 export function migrateAsked(): boolean {
-  try { return localStorage.getItem(STORAGE_KEYS.routeMigrateAsked) === '1' } catch (_) { return true }
+  try { return localStorage.getItem(STORAGE_KEYS.routeMigrateAsked) === '1' } catch { return true }
 }
 export function markMigrateAsked(): void {
-  try { localStorage.setItem(STORAGE_KEYS.routeMigrateAsked, '1') } catch (_) { /* 覚えられなくても動く */ }
+  try { localStorage.setItem(STORAGE_KEYS.routeMigrateAsked, '1') } catch { /* 覚えられなくても動く */ }
 }
 
 export function useRouteMigrate() {

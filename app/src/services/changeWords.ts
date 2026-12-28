@@ -42,7 +42,7 @@ function _val(k: string, v: unknown): string {
   if (k === 'prices') return `¥${Number(v).toLocaleString('ja-JP')}`
   if (k === 'breaks') {
     let list: unknown = v
-    try { if (typeof v === 'string') list = JSON.parse(v) } catch (_) { return '…' }   // 長い記録は途中で切れている
+    try { if (typeof v === 'string') list = JSON.parse(v) } catch { return '…' }   // 長い記録は途中で切れている
     return validBreaks(list) ? list.map(([a, b]) => (a === b ? _md(a) : `${_md(a)}〜${_md(b)}`)).join('、') || 'なし' : '…'
   }
   if (Array.isArray(v)) return v.join('、') || 'なし'

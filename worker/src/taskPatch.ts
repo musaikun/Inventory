@@ -25,7 +25,7 @@ const WATCH: readonly (keyof TaskBody)[] = ['text', 'date', 'dueTime', 'endTime'
 
 const _steps = (v: unknown): unknown[] => {
   let a: unknown = v
-  if (typeof v === 'string') { try { a = JSON.parse(v) } catch (_) { a = [] } }
+  if (typeof v === 'string') { try { a = JSON.parse(v) } catch { a = [] } }
   return Array.isArray(a) ? a : []
 }
 

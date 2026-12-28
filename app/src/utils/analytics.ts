@@ -52,14 +52,14 @@ function readConsent(): AnalyticsConsent {
   try {
     const value = localStorage.getItem(CONSENT_KEY)
     return value === CONSENT_GRANTED || value === CONSENT_DENIED ? value : 'unset'
-  } catch (_) {
+  } catch {
     return 'unset'
   }
 }
 
 function writeConsent(value: AnalyticsConsent): void {
   analyticsConsent.value = value
-  try { localStorage.setItem(CONSENT_KEY, value) } catch (_) {}
+  try { localStorage.setItem(CONSENT_KEY, value) } catch { /* 端末に保存できない・読めないときは諦める */ }
 }
 
 function clearPostHogStorage(): void {
@@ -74,7 +74,7 @@ function clearPostHogStorage(): void {
         localStorage.removeItem(key)
       }
     }
-  } catch (_) {}
+  } catch { /* 端末に保存できない・読めないときは諦める */ }
 }
 
 function createAnalyticsId(): string | null {
@@ -83,7 +83,7 @@ function createAnalyticsId(): string | null {
     const id = `a_${crypto.randomUUID()}`
     localStorage.setItem(ANALYTICS_ID_KEY, id)
     return id
-  } catch (_) {
+  } catch {
     return null
   }
 }
@@ -92,7 +92,7 @@ function getOrCreateAnalyticsId(): string | null {
   try {
     const current = localStorage.getItem(ANALYTICS_ID_KEY)
     if (current && /^a_[0-9a-f-]{36}$/i.test(current)) return current
-  } catch (_) {}
+  } catch { /* 端末に保存できない・読めないときは諦める */ }
   return createAnalyticsId()
 }
 
@@ -220,9 +220,9 @@ export function track(event: string, props: Record<string, unknown> = {}): boole
 export async function setAnalyticsConsent(granted: boolean): Promise<boolean> {
   if (!granted) {
     writeConsent(CONSENT_DENIED)
-    try { posthogClient?.reset() } catch (_) {}
-    try { posthogClient?.opt_out_capturing() } catch (_) {}
-    try { localStorage.removeItem(ANALYTICS_ID_KEY) } catch (_) {}
+    try { posthogClient?.reset() } catch { /* 計測の失敗で操作を止めない */ }
+    try { posthogClient?.opt_out_capturing() } catch { /* 計測の失敗で操作を止めない */ }
+    try { localStorage.removeItem(ANALYTICS_ID_KEY) } catch { /* 端末に保存できない・読めないときは諦める */ }
     clearPostHogStorage()
     return false
   }
@@ -234,12 +234,12 @@ export async function setAnalyticsConsent(granted: boolean): Promise<boolean> {
 
 // account削除時は同意状態とanalytics専用IDも消去する。server側event削除は有効化前gate。
 export function resetAnalytics(): boolean {
-  try { posthogClient?.reset() } catch (_) {}
-  try { posthogClient?.opt_out_capturing() } catch (_) {}
+  try { posthogClient?.reset() } catch { /* 計測の失敗で操作を止めない */ }
+  try { posthogClient?.opt_out_capturing() } catch { /* 計測の失敗で操作を止めない */ }
   try {
     localStorage.removeItem(CONSENT_KEY)
     localStorage.removeItem(ANALYTICS_ID_KEY)
-  } catch (_) {}
+  } catch { /* 端末に保存できない・読めないときは諦める */ }
   analyticsConsent.value = 'unset'
   clearPostHogStorage()
   return false

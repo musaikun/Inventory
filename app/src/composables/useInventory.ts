@@ -36,7 +36,7 @@ function _save(): void {
       removedAt:    { ...removedAt },
       notes:        { ...itemNotes },
     }))
-  } catch (_) {}
+  } catch { /* 端末に保存できない・読めないときは諦める */ }
 }
 
 // 端末に残った在庫を読む。値の入れ物が崩れていたら（記録でない品目・文字でない入力順）その分だけ読まない
@@ -68,7 +68,7 @@ function _load(): void {
     completedAt.value = typeof done === 'string' ? done : null
     if (isRecord(saved['removedAt'])) Object.assign(removedAt, saved['removedAt'])
     Object.assign(itemNotes, _records(saved['notes']))
-  } catch (_) {}
+  } catch { /* 端末に保存できない・読めないときは諦める */ }
 }
 
 _load()
@@ -166,7 +166,7 @@ export function resetLocalData(): void {
   completedAt.value = null
   for (const k of Object.keys(removedAt)) delete removedAt[k]
   for (const k of Object.keys(itemNotes)) delete itemNotes[k]
-  try { localStorage.removeItem(STORAGE_KEYS.inventory) } catch (_) {}
+  try { localStorage.removeItem(STORAGE_KEYS.inventory) } catch { /* 端末に保存できない・読めないときは諦める */ }
 }
 
 // ── Public API ────────────────────────────────────────────────────────────────

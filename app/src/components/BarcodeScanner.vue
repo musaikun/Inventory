@@ -35,7 +35,7 @@ async function start() {
     const controls = await reader.decodeFromConstraints(
       { video: { facingMode: 'environment', width: { ideal: 1280 }, height: { ideal: 720 } } },
       videoRef.value ?? undefined,
-      (result, err) => {
+      (result) => {
         if (result) {
           const text = result.getText()
           // 直前と同じコードは再起動直後の一定時間だけ無視（同一商品の連続誤検出を防ぐ）

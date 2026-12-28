@@ -81,7 +81,7 @@ export function useSessionLauncher() {
   async function loadDiscarded(): Promise<void> {
     try {
       discarded.value = _sessionRows(await getDiscardedSessions())
-    } catch (_) {
+    } catch {
       discarded.value = []   // サーバーが未対応（0018 未適用）でもホームは壊さない
     }
   }
@@ -89,7 +89,7 @@ export function useSessionLauncher() {
   // 端末に残っている下書き（数量・変更履歴・稼働時間）。破棄のとき一緒に送り、取り戻すときに戻す
   const _DRAFT = (id: string): string => draftKey(id)
   const _ORDER_DRAFT = (id: string): string => `order_draft_ord_${id}`
-  function _readJson(key: string): unknown { try { const raw = localStorage.getItem(key); return raw ? JSON.parse(raw) : null } catch (_) { return null } }
+  function _readJson(key: string): unknown { try { const raw = localStorage.getItem(key); return raw ? JSON.parse(raw) : null } catch { return null } }
   function _localDraft(id: string): Record<string, unknown> | null {
     const inv = _readJson(_DRAFT(id))
     const order = _readJson(_ORDER_DRAFT(id))
@@ -124,7 +124,7 @@ export function useSessionLauncher() {
         if (draft?.orderDraft && !localStorage.getItem(_ORDER_DRAFT(id))) {
           localStorage.setItem(_ORDER_DRAFT(id), JSON.stringify(draft.orderDraft))
         }
-      } catch (_) { /* 下書きを書けなくてもセッションは戻っている（数量はルーム・サーバーから戻る場合がある） */ }
+      } catch { /* 下書きを書けなくてもセッションは戻っている（数量はルーム・サーバーから戻る場合がある） */ }
       await load()
       return res.session
     } catch (e) {
@@ -148,7 +148,7 @@ export function useSessionLauncher() {
       const got: unknown[] = Array.isArray(res.sessionIds) ? res.sessionIds : []
       const ids = got.filter((x): x is string => typeof x === 'string')
       for (const id of ids) {
-        try { localStorage.removeItem(_DRAFT(id)); localStorage.removeItem(_ORDER_DRAFT(id)) } catch (_) { /* 下書きが残っても再開の入口は無い */ }
+        try { localStorage.removeItem(_DRAFT(id)); localStorage.removeItem(_ORDER_DRAFT(id)) } catch { /* 下書きが残っても再開の入口は無い */ }
       }
       sessions.value = sessions.value.filter(s => s.status === 'completed')
       discarded.value = []

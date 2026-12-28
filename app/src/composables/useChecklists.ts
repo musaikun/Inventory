@@ -76,10 +76,10 @@ function _load(): void {
     _setClosed(isRecord(v) ? v.closed : null)
     _data.lists = isRecord(v) ? _lists(v.lists) : []
     _data.runs = isRecord(v) ? _runs(v.runs) : {}
-  } catch (_) { _data.lists = []; _data.runs = {} }
+  } catch { _data.lists = []; _data.runs = {} }
 }
 function _persist(): void {
-  try { localStorage.setItem(STORAGE_KEYS.checklists, JSON.stringify({ lists: _data.lists.map(x => ({ ...x, closed: undefined })), runs: _data.runs, closed: _data.closed })) } catch (_) {}
+  try { localStorage.setItem(STORAGE_KEYS.checklists, JSON.stringify({ lists: _data.lists.map(x => ({ ...x, closed: undefined })), runs: _data.runs, closed: _data.closed })) } catch { /* 端末に保存できない・読めないときは諦める */ }
 }
 _load()
 
@@ -92,7 +92,7 @@ export function resetLocalData(): void {
   reminderOk.value=false
   _setClosed(null)
   _data.lists = []; _data.runs = {}
-  try { localStorage.removeItem(STORAGE_KEYS.checklists) } catch (_) {}
+  try { localStorage.removeItem(STORAGE_KEYS.checklists) } catch { /* 端末に保存できない・読めないときは諦める */ }
 }
 
 const _uid = (p: string): string => p + Date.now().toString(36) + Math.random().toString(36).slice(2, 8)

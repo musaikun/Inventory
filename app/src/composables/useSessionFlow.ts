@@ -234,7 +234,7 @@ export function useSessionFlow({
   // 連続入力は常にON（User決定 2026-10-17）。表を上から順に回る作業なので、確定したら次の品目を開く。
   // 1品目だけ直したいときは、次に開いた品目でキャンセルすれば止まる
   const tapContinuous = true
-  try { localStorage.removeItem(STORAGE_KEYS.tapContinuous) } catch (_) {}
+  try { localStorage.removeItem(STORAGE_KEYS.tapContinuous) } catch { /* 端末に保存できない・読めないときは諦める */ }
 
   // ── 発注数の同期と下書きの保存（composables/useOrderSync.js）──────────────────────
   const { _persistOrderDraft, _upsertOrderRecord } = useOrderSync({ pendingSession, _orderId, _todayStr, _setOrderNone })

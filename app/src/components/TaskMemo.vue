@@ -54,7 +54,7 @@ const adding = ref(false)
 const addEl = ref<HTMLTextAreaElement | null>(null)
 async function _loadAdds() {
   if (!props.appends) return
-  try { adds.value = (await loadNotes(props.task.id)).slice().reverse() } catch (_) { adds.value = [] }
+  try { adds.value = (await loadNotes(props.task.id)).slice().reverse() } catch { adds.value = [] }
 }
 onMounted(_loadAdds)
 watch(() => props.task.id, _loadAdds)

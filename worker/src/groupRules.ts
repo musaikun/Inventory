@@ -13,7 +13,7 @@ export interface Rule extends GroupSpan { id: string, creator: string, text: str
 
 function view(r: GroupRuleRow): Rule | null {
   let ids: unknown = null
-  try { ids = JSON.parse(r.members_json) } catch (_) {}
+  try { ids = JSON.parse(r.members_json) } catch { /* 壊れた値は既定のまま */ }
   if (!frequency(r.frequency) || !Array.isArray(ids)) return null
   return { id: r.id, creator: r.creator, text: r.body, start: r.start_day, repeat: r.frequency, end: r.end_day,
     ids: ids.filter((x: unknown): x is string => typeof x === 'string'), version: r.revision }

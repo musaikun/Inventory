@@ -58,7 +58,7 @@ export const dayJst = (iso: string | null | undefined): string => {
 
 const _stepsOf = (v: unknown): [string, string, boolean][] => {
   let a: unknown = v
-  if (typeof v === 'string') { try { a = JSON.parse(v) } catch (_) { a = [] } }
+  if (typeof v === 'string') { try { a = JSON.parse(v) } catch { a = [] } }
   return Array.isArray(a) ? a.map((x: unknown): [string, string, boolean] => [String(objField(x, 'id') ?? ''), String(objField(x, 'text') ?? '').trim(), !!objField(x, 'done')]) : []
 }
 

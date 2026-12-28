@@ -43,7 +43,7 @@ export function clearLocalAccountData(): void {
     resetHistory,
     resetSession,
   ]) {
-    try { reset() } catch (_) {}
+    try { reset() } catch { /* 片付けの1つが失敗しても残りを進める */ }
   }
 
   try {
@@ -60,17 +60,17 @@ export function clearLocalAccountData(): void {
       STORAGE_KEYS.movementDraft,   // やめた入出庫の画面の下書き（古い端末に残っている分）
       STORAGE_KEYS.deleteRequestId, // 別アカウントへ跨る削除requestId残存を防ぐ
     ]) {
-      try { localStorage.removeItem(key) } catch (_) {}
+      try { localStorage.removeItem(key) } catch { /* 端末に保存できない・読めないときは諦める */ }
     }
     // ホストトークン（店舗ごと）・下書き（セッション/発注ごと）はプレフィックス走査で消す
     for (let i = localStorage.length - 1; i >= 0; i--) {
       const k = localStorage.key(i)
       if (!k) continue
       if (k.startsWith(STORAGE_KEYS.hostTokenPrefix) || _DRAFT_PREFIXES.some(p => k.startsWith(p))) {
-        try { localStorage.removeItem(k) } catch (_) {}
+        try { localStorage.removeItem(k) } catch { /* 端末に保存できない・読めないときは諦める */ }
       }
     }
-  } catch (_) {}
+  } catch { /* 端末に保存できない・読めないときは諦める */ }
 }
 
 // アカウント削除の完了時だけ呼ぶ（PLAY-003 / DS-01）。
@@ -83,9 +83,9 @@ export function clearDeletedAccountLocalData(): void {
     clearLocalAccountData()
   } finally {
     // 個別composableのresetが例外になっても、削除済みaccountの識別子だけは必ず消去を試みる。
-    try { localStorage.removeItem(STORAGE_KEYS.dataOwner) } catch (_) {}
+    try { localStorage.removeItem(STORAGE_KEYS.dataOwner) } catch { /* 端末に保存できない・読めないときは諦める */ }
     // 前に確かめた記録の封（REC-001）。ログアウトでは消さない（次に同じ店で開いたとき、書き換えを見つける控えなので）
-    try { localStorage.removeItem(STORAGE_KEYS.ledgerAnchor) } catch (_) {}
+    try { localStorage.removeItem(STORAGE_KEYS.ledgerAnchor) } catch { /* 端末に保存できない・読めないときは諦める */ }
     clearDeviceLocalData()
   }
 }
@@ -95,6 +95,6 @@ export function clearDeletedAccountLocalData(): void {
 // clearLocalAccountData（ログアウト・アカウント切替）の対象には含めない。
 // 片方が例外になっても、もう片方の消去は必ず試みる。
 export function clearDeviceLocalData(): void {
-  try { resetDeviceId() } catch (_) {}
-  try { resetWeather() }  catch (_) {}
+  try { resetDeviceId() } catch { /* 片付けの1つが失敗しても残りを進める */ }
+  try { resetWeather() }  catch { /* 片付けの1つが失敗しても残りを進める */ }
 }

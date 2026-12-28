@@ -58,7 +58,7 @@ export function registerModalBackGuard(guard: () => boolean): () => void {
 /** 戻るを止めるべきモーダルが開いているか */
 export function isBackBlocked(): boolean {
   for (const guard of _backGuards) {
-    try { if (guard()) return true } catch (_) { /* guard の失敗で戻るを壊さない */ }
+    try { if (guard()) return true } catch { /* guard の失敗で戻るを壊さない */ }
   }
   return false
 }

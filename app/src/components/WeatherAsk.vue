@@ -16,7 +16,7 @@ const result = ref('')    // 'on' | 'off' | 'denied'
 
 async function allow() {
   busy.value = true
-  try { await requestGeolocation(); result.value = 'on' } catch (_) { result.value = 'denied' } finally { busy.value = false }
+  try { await requestGeolocation(); result.value = 'on' } catch { result.value = 'denied' } finally { busy.value = false }
   markWeatherAsked()
   step.value = 'done'
 }

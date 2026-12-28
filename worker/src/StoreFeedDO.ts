@@ -46,7 +46,7 @@ export class StoreFeedDO {
     this.state = state
     this.env = env
     this._tickets = new Map()   // ticket -> 期限（ms）
-    try { state.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong')) } catch (_) {}
+    try { state.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong')) } catch { /* 古い実行環境・閉じた接続では使えない。既定のまま */ }
   }
 
   async fetch(request: Request): Promise<Response> {
@@ -55,7 +55,7 @@ export class StoreFeedDO {
     const c = url.searchParams.get('code')
     if (c && /^[A-Z]{4,8}$/.test(c) && this._shop !== c) {
       this._shop = c
-      try { if ((await this.state.storage.get('code')) !== c) await this.state.storage.put('code', c) } catch (_) {}
+      try { if ((await this.state.storage.get('code')) !== c) await this.state.storage.put('code', c) } catch { /* 端末に保存できない・読めないときは諦める */ }
     }
     if (p === '/ticket' && request.method === 'POST') return this._ticket(await request.json().catch(() => ({})))
     if (p === '/notify' && request.method === 'POST') return this._notify(await request.json().catch(() => ({})))
@@ -86,11 +86,11 @@ export class StoreFeedDO {
     if (this.state.getWebSockets().length >= MAX_SOCKETS) return new Response('busy', { status: 429 })
     const { 0: client, 1: server } = new WebSocketPair()
     this.state.acceptWebSocket(server)
-    try { server.serializeAttachment({ actor: t.actor, at: Date.now() } satisfies FeedAttachment) } catch (_) {}
+    try { server.serializeAttachment({ actor: t.actor, at: Date.now() } satisfies FeedAttachment) } catch { /* 古い実行環境・閉じた接続では使えない。既定のまま */ }
     sendFeedServerMsg(server, { type: 'hello', presence: !!t.actor })
     if (t.actor) {
       await this._beat(t.actor, 'on')
-      try { if (!(await this.state.storage.getAlarm())) await this.state.storage.setAlarm(Date.now() + BEAT_MS) } catch (_) {}
+      try { if (!(await this.state.storage.getAlarm())) await this.state.storage.setAlarm(Date.now() + BEAT_MS) } catch { /* 端末に保存できない・読めないときは諦める */ }
     }
     return new Response(null, { status: 101, webSocket: client })
   }
@@ -103,7 +103,7 @@ export class StoreFeedDO {
     const msg = encodeFeedServerMsg({ type: 'changed', kinds })
     let sent = 0
     for (const ws of this.state.getWebSockets()) {
-      try { ws.send(msg); sent++ } catch (_) {}
+      try { ws.send(msg); sent++ } catch { /* 閉じた接続には送れない。続ける */ }
     }
     return Response.json({ sent })
   }
@@ -111,7 +111,7 @@ export class StoreFeedDO {
   /** 店の削除: つないでいる端末を切る */
   _closeAll(): Response {
     for (const ws of this.state.getWebSockets()) {
-      try { ws.close(1000, 'closed') } catch (_) {}
+      try { ws.close(1000, 'closed') } catch { /* 閉じた接続には送れない。続ける */ }
     }
     this._tickets.clear()
     this.state.storage.deleteAlarm?.().catch?.(() => {})
@@ -120,7 +120,7 @@ export class StoreFeedDO {
 
   // ── 在席（段2）──
   async _code(): Promise<string | null> {
-    if (!this._shop) { try { this._shop = (await this.state.storage.get<string>('code')) ?? null } catch (_) {} }
+    if (!this._shop) { try { this._shop = (await this.state.storage.get<string>('code')) ?? null } catch { /* 端末に保存できない・読めないときは諦める */ } }
     return this._shop ?? null
   }
   async _beat(actor: FeedActor | null, state: 'on' | 'off'): Promise<void> {
@@ -128,12 +128,12 @@ export class StoreFeedDO {
     if (!actor?.id || !code || !this.env?.DB) return
     try { await handlePresenceBeat(this.env.DB, code, actor, state) } catch (e) { console.warn('[feed] presence failed:', getField(e, 'message') ?? e) }
   }
-  _actorOf(ws: WebSocket): FeedActor | null { try { const att: unknown = ws.deserializeAttachment(); return _asActor(getField(att, 'actor')) } catch (_) { return null } }
+  _actorOf(ws: WebSocket): FeedActor | null { try { const att: unknown = ws.deserializeAttachment(); return _asActor(getField(att, 'actor')) } catch { return null } }
   _lastSeen(ws: WebSocket): number {
     let at = 0
     // 印の at は数（Math.max も引き算も数にしてから比べる）
-    try { const att: unknown = ws.deserializeAttachment(); at = Number(getField(att, 'at') ?? 0) } catch (_) {}
-    try { const d = this.state.getWebSocketAutoResponseTimestamp?.(ws); if (d) at = Math.max(at, d.getTime()) } catch (_) {}
+    try { const att: unknown = ws.deserializeAttachment(); at = Number(getField(att, 'at') ?? 0) } catch { /* 古い実行環境・閉じた接続では使えない。既定のまま */ }
+    try { const d = this.state.getWebSocketAutoResponseTimestamp?.(ws); if (d) at = Math.max(at, d.getTime()) } catch { /* 古い実行環境・閉じた接続では使えない。既定のまま */ }
     return at
   }
 
@@ -142,7 +142,7 @@ export class StoreFeedDO {
     const now = Date.now()
     const live = new Map<string, FeedActor>()
     for (const ws of this.state.getWebSockets()) {
-      if (now - this._lastSeen(ws) > STALE_MS) { await this._gone(ws); try { ws.close(1001, 'stale') } catch (_) {} continue }
+      if (now - this._lastSeen(ws) > STALE_MS) { await this._gone(ws); try { ws.close(1001, 'stale') } catch { /* 閉じた接続には送れない。続ける */ } continue }
       const a = this._actorOf(ws)
       if (a?.id) live.set(a.id, a)
     }
@@ -154,7 +154,7 @@ export class StoreFeedDO {
   async _gone(ws: WebSocket): Promise<void> {
     const a = this._actorOf(ws)
     if (!a?.id) return
-    try { ws.serializeAttachment({ actor: null, at: 0 } satisfies FeedAttachment) } catch (_) {}   // 2回数えない
+    try { ws.serializeAttachment({ actor: null, at: 0 } satisfies FeedAttachment) } catch { /* 古い実行環境・閉じた接続では使えない。既定のまま */ }   // 2回数えない
     const others = this.state.getWebSockets().some(o => o !== ws && this._actorOf(o)?.id === a.id)
     if (!others) await this._beat(a, 'off')
   }

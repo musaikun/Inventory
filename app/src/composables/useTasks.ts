@@ -30,7 +30,7 @@ import { ownPushEndpoint } from './usePush.js'
 import { AUTO_BY, canReopenAuto } from './autoTaskState.js'
 import { TASK_TEXT_MAX, TASK_NOTE_MAX, EVENT_CATEGORIES, isEvent, TASK_CATEGORIES, TASK_ASSIGNS, PROGRESS, DATE_RE as _DATE_RE, dateOk as _dateOk,
   TIME_RE, timeOrNull as _time, byTime as _byTime, assignFields as _assignFields, cleanSteps as _cleanSteps, newStepId, idleDays,
-  buildTask, SERVER_KEYS as _SERVER_KEYS, type TaskStep, type BuildOpts } from '../services/taskFields'
+  buildTask, SERVER_KEYS as _SERVER_KEYS, type BuildOpts } from '../services/taskFields'
 import { isRecord } from './configShape.js'
 import { markSent, markSettled, isPending, keepsLocal, changedSince, pullStart } from './taskPending'
 import { type Task, type TaskNote, isTask as _isTask, isNote as _isNote, taskLike as _like, LIVE_KEYS } from './taskShape'
@@ -48,14 +48,14 @@ function _load(): void {
   try {
     const parsed: unknown = JSON.parse(localStorage.getItem(STORAGE_KEYS.tasks) || '[]')
     if (Array.isArray(parsed)) _data.list = parsed.filter(_isTask)
-  } catch (_) { /* 壊れていたら空から */ }
-  try { _seenAt.value = localStorage.getItem(STORAGE_KEYS.tasksSeen) || '' } catch (_) { _seenAt.value = '' }
+  } catch { /* 壊れていたら空から */ }
+  try { _seenAt.value = localStorage.getItem(STORAGE_KEYS.tasksSeen) || '' } catch { _seenAt.value = '' }
   // はじめて開いた端末は、今までのものを「新」にしない（ここから後に足されたものだけ）
-  if (!_seenAt.value) { _seenAt.value = new Date().toISOString(); try { localStorage.setItem(STORAGE_KEYS.tasksSeen, _seenAt.value) } catch (_) {} }
-  try { const a: unknown = JSON.parse(localStorage.getItem(STORAGE_KEYS.tasksSeenIds) || '[]'); _seenIds.value = new Set<unknown>(Array.isArray(a) ? a : []) } catch (_) { _seenIds.value = new Set() }
+  if (!_seenAt.value) { _seenAt.value = new Date().toISOString(); try { localStorage.setItem(STORAGE_KEYS.tasksSeen, _seenAt.value) } catch { /* 端末に保存できない・読めないときは諦める */ } }
+  try { const a: unknown = JSON.parse(localStorage.getItem(STORAGE_KEYS.tasksSeenIds) || '[]'); _seenIds.value = new Set<unknown>(Array.isArray(a) ? a : []) } catch { _seenIds.value = new Set() }
 }
 function _persist(): void {
-  try { localStorage.setItem(STORAGE_KEYS.tasks, JSON.stringify(_data.list)) } catch (_) { /* 保存できなくても今の画面には出る */ }
+  try { localStorage.setItem(STORAGE_KEYS.tasks, JSON.stringify(_data.list)) } catch { /* 保存できなくても今の画面には出る */ }
 }
 _load()
 
@@ -63,7 +63,7 @@ _load()
 export function resetLocalData(): void {
   _data.list = []
   _seenAt.value = ''
-  try { localStorage.removeItem(STORAGE_KEYS.tasks); localStorage.removeItem(STORAGE_KEYS.tasksSeen) } catch (_) {}
+  try { localStorage.removeItem(STORAGE_KEYS.tasks); localStorage.removeItem(STORAGE_KEYS.tasksSeen) } catch { /* 端末に保存できない・読めないときは諦める */ }
 }
 
 function _uid(): string { return 't_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8) }
@@ -189,7 +189,7 @@ export function isTaskSyncing(id: string): boolean { return isPending(id) }   //
 let _onNotice: ((m: string) => void) | null = null
 /** 他の人の変更とぶつかった・消されていたときの知らせ（App が下の帯に出す） */
 export function setTaskNoticeCallback(fn: ((m: string) => void) | null): void { _onNotice = typeof fn === 'function' ? fn : null }
-const _say = (m: string) => { try { _onNotice?.(m) } catch (_) {} }
+const _say = (m: string) => { try { _onNotice?.(m) } catch { /* 呼び先の失敗でここを止めない */ } }
 
 function _patch(id: unknown, fields: Partial<Task>, extra: Record<string, unknown> | null = null): Task | null {
   const t = _data.list.find(x => x.id === id)
@@ -301,7 +301,7 @@ async function markTask(t: Task): Promise<void> {
     const r = await markTaskInD1(t.id, done, deviceName.value || '', me)
     if (!isRecord(r) || !r.ok) throw new Error(String((isRecord(r) && r.error) || 'mark failed'))
     if (!r.skipped) { t.doneList = Array.isArray(r.doneList) ? r.doneList : t.doneList; t.doneAt = typeof r.doneAt === 'string' ? r.doneAt : null }
-  } catch (_) {
+  } catch {
     t.doneList = before
   }
   _persist()
@@ -420,12 +420,12 @@ export function markTaskSeen(id: unknown): void {
   if (!id || _seenIds.value.has(id)) return
   const next = new Set(_seenIds.value); next.add(id)
   _seenIds.value = next
-  try { localStorage.setItem(STORAGE_KEYS.tasksSeenIds, JSON.stringify([...next].slice(-500))) } catch (_) {}
+  try { localStorage.setItem(STORAGE_KEYS.tasksSeenIds, JSON.stringify([...next].slice(-500))) } catch { /* 端末に保存できない・読めないときは諦める */ }
 }
 
 export function markTasksSeen(): void {
   _seenAt.value = _now()
-  try { localStorage.setItem(STORAGE_KEYS.tasksSeen, _seenAt.value) } catch (_) {}
+  try { localStorage.setItem(STORAGE_KEYS.tasksSeen, _seenAt.value) } catch { /* 端末に保存できない・読めないときは諦める */ }
 }
 
 export function isMyTask(t: unknown): boolean { return isRecord(t) && isMeId(t.createdById) }

@@ -153,7 +153,7 @@ const { onLandingStarted, onAuthDone, staffJoinToken, onStaffJoined, onAccountDe
 
 // 再読み込みの前に開いていた画面（nav.js の履歴）。'view:session' なら棚卸へ、それ以外はホームから開き直す。
 // 履歴に印が無い（アプリを開いた直後）ときは、進行中の棚卸へ戻す（以前どおり）
-const _bootKeys = (() => { try { const st = history.state; return st?.pt === 2 && Array.isArray(st.keys) ? st.keys : null } catch (_) { return null } })()
+const _bootKeys = (() => { try { const st = history.state; return st?.pt === 2 && Array.isArray(st.keys) ? st.keys : null } catch { return null } })()
 
 // ── 画面の行き来: 独立ページ・戻る・下のナビ・サイドナビ（composables/useAppNavigate.js）──────────
 const { openPage, onPageBack, onHistoryPickDay, onDesktopNavigate } = useAppNavigate({

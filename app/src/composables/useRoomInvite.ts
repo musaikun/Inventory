@@ -61,7 +61,7 @@ export function useRoomInvite({ roomType, isInventoryCompleted, onNewSession }: 
         onNewSession({ sessionId, isResume: false })
       }
       return true
-    } catch (e) {
+    } catch {
       createError.value = state.error || '招待を始められませんでした'
       return false
     }

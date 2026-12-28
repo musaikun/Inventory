@@ -3,7 +3,7 @@
 import { ref, onMounted, onUnmounted, type Ref } from 'vue'
 import { STORAGE_KEYS } from '../utils/storageKeys.js'
 
-function _savedPage(): number { try { return localStorage.getItem(STORAGE_KEYS.homePage) === '1' ? 1 : 0 } catch (_) { return 0 } }
+function _savedPage(): number { try { return localStorage.getItem(STORAGE_KEYS.homePage) === '1' ? 1 : 0 } catch { return 0 } }
 
 export function useHomePages(bodyEl: Ref<HTMLElement | null>) {
   const page = ref(0)
@@ -23,7 +23,7 @@ export function useHomePages(bodyEl: Ref<HTMLElement | null>) {
     pageProgress.value = el.scrollLeft / el.clientWidth
     clearTimeout(_ppT); _ppT = setTimeout(() => { pageProgress.value = null }, 90)
     const i = Math.round(el.scrollLeft / el.clientWidth) ? 1 : 0
-    if (i !== page.value) { page.value = i; try { localStorage.setItem(STORAGE_KEYS.homePage, String(i)) } catch (_) { /* 覚えられなくても動く */ } }
+    if (i !== page.value) { page.value = i; try { localStorage.setItem(STORAGE_KEYS.homePage, String(i)) } catch { /* 覚えられなくても動く */ } }
   }
   let _ro: ResizeObserver | null = null
   onMounted(() => {

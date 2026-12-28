@@ -125,7 +125,7 @@ export function useDataImport() {
    */
   function _tryRecipe(kind: ImportKind, csv: string): { csvText: string, recipe: ImportRecipe } | null {
     let records
-    try { records = tokenizeCSV(csv).rows } catch (_) { return null }
+    try { records = tokenizeCSV(csv).rows } catch { return null }
     if (!records?.length) return null
     const fields = _fieldsOf(kind)
     for (const r of [0, -1]) {
@@ -285,7 +285,7 @@ export function useDataImport() {
     try {
       // Excelはここで表へ変換する。大きいファイルでは数秒かかる
       csv = await runBusy('ファイルを読み込み中…', () => _fileToCsv(file))
-    } catch (_) { notify('ファイルの読み込みに失敗しました'); return }
+    } catch { notify('ファイルの読み込みに失敗しました'); return }
     pdfContext.value = null
     _ingest('delivery', csv, file.name)
   }
@@ -338,7 +338,7 @@ export function useDataImport() {
     if (isPdf(file)) return await _openPdfSetup('stocktake', file)
     let csv: string
     try { csv = await runBusy('ファイルを読み込み中…', () => _fileToCsv(file)) }
-    catch (_) { notify('ファイルの読み込みに失敗しました'); return false }
+    catch { notify('ファイルの読み込みに失敗しました'); return false }
     // 解析と計画づくりは同期。行が多いと数百ms止まるので、そのときだけ先に描く
     const rows = csv.split('\n').length
     pdfContext.value = null

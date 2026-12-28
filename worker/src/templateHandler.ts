@@ -16,7 +16,7 @@ const _TIME = /^([01]\d|2[0-3]):[0-5]\d$/
 const _now = (): string => new Date().toISOString()
 const _short = (v: unknown, n: number): string => (typeof v === 'string' ? v.trim().slice(0, n) : '')
 const _iso = (v: unknown): string | null => (typeof v === 'string' && !Number.isNaN(Date.parse(v)) ? new Date(v).toISOString() : null)
-const _json = (s: string | null | undefined, fallback: unknown): unknown => { try { const v: unknown = JSON.parse(s ?? ''); return v ?? fallback } catch (_) { return fallback } }
+const _json = (s: string | null | undefined, fallback: unknown): unknown => { try { const v: unknown = JSON.parse(s ?? ''); return v ?? fallback } catch { return fallback } }
 
 /** ととのえた中身 */
 export interface TemplateData {

@@ -115,14 +115,14 @@ export function syncSize(): void { pendingSize.value = activeEntries().length; _
 // 棚卸データ（店舗に1つの丸ごと保存）を最後に送れた版の savedAt。
 // これより後に入れた品目が「未送信の品目」
 const _inventorySentAt = ref((() => {
-  try { return Number(localStorage.getItem(STORAGE_KEYS.inventorySentAt)) || 0 } catch (_) { return 0 }
+  try { return Number(localStorage.getItem(STORAGE_KEYS.inventorySentAt)) || 0 } catch { return 0 }
 })())
 export function noteSent(kind: unknown, payload: unknown): void {
   const savedAt = _rec(payload)?.savedAt
   if (kind !== 'inventory' || typeof savedAt !== 'number') return
   if (savedAt <= _inventorySentAt.value) return
   _inventorySentAt.value = savedAt
-  try { localStorage.setItem(STORAGE_KEYS.inventorySentAt, String(savedAt)) } catch (_) {}
+  try { localStorage.setItem(STORAGE_KEYS.inventorySentAt, String(savedAt)) } catch { /* 端末に保存できない・読めないときは諦める */ }
 }
 
 export interface PendingItem { name: unknown; qty: unknown; unit: unknown; at: unknown }
@@ -191,7 +191,7 @@ export function ack(kind: unknown, code: unknown, resourceId: unknown, rev: numb
 export function persistPending(): void {
   syncSize()
   if (queue.size === 0) {
-    try { localStorage.removeItem(STORAGE_KEYS.pendingSaves) } catch (_) {}
+    try { localStorage.removeItem(STORAGE_KEYS.pendingSaves) } catch { /* 端末に保存できない・読めないときは諦める */ }
     pendingPersisted.value = true
     unpersistedCount.value = 0
     return
@@ -212,10 +212,10 @@ export function persistPending(): void {
       unpersistedCount.value = Math.max(0, mine(items) - mine(items.slice(0, take)))
       pendingPersisted.value = unpersistedCount.value === 0
       return
-    } catch (_) { /* 容量不足。1件減らして再挑戦 */ }
+    } catch { /* 容量不足。1件減らして再挑戦 */ }
   }
   // 空配列すら書けない（localStorage自体が使えない）
-  try { localStorage.removeItem(STORAGE_KEYS.pendingSaves) } catch (_) {}
+  try { localStorage.removeItem(STORAGE_KEYS.pendingSaves) } catch { /* 端末に保存できない・読めないときは諦める */ }
   unpersistedCount.value = mine(items)
   pendingPersisted.value = false
 }
@@ -227,7 +227,7 @@ export function persistRejected(): void {
   try {
     if (rejectedSaves.value.length === 0) localStorage.removeItem(STORAGE_KEYS.rejectedSaves)
     else localStorage.setItem(STORAGE_KEYS.rejectedSaves, JSON.stringify(rejectedSaves.value))
-  } catch (_) {}
+  } catch { /* 端末に保存できない・読めないときは諦める */ }
 }
 
 export function reject(kind: unknown, code: unknown, resourceId: unknown, err: unknown): void {
@@ -290,7 +290,7 @@ function _restoreRejected(): void {
     if (!raw) return
     const saved: unknown = JSON.parse(raw)
     if (Array.isArray(saved)) rejectedSaves.value = saved.filter(_isRec)
-  } catch (_) {}
+  } catch { /* 端末に保存できない・読めないときは諦める */ }
 }
 
 _restorePending()

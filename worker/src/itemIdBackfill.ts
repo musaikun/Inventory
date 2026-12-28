@@ -39,7 +39,7 @@ export async function backfillStoreItemIds(
   try {
     const table = getField((await readConfig(db, code)).config, 'itemIds')
     if (table && typeof table === 'object') ids = table
-  } catch (_) { /* 読めなければ計算だけで埋める */ }
+  } catch { /* 読めなければ計算だけで埋める */ }
   queries += 2
 
   for (const { table, name } of BACKFILL_TABLES) {

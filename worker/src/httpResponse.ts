@@ -28,7 +28,7 @@ export function isAllowedOrigin(origin: string, allowedOrigin: string): boolean 
     // Pages は https のみで配信される。http を許すと、同じ host名の平文Originまで通る。
     if (protocol === 'https:' && PAGES_HOSTS.some(p => h === p || h.endsWith(`.${p}`))) return true
     if (h === 'localhost' || h === '127.0.0.1') return true
-  } catch (_) { /* 不正な Origin は不許可 */ }
+  } catch { /* 不正な Origin は不許可 */ }
   return false
 }
 

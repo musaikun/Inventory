@@ -16,11 +16,11 @@ export function loadHostToken(type: unknown): string {
 }
 export function saveHostToken(token: unknown, type: unknown): void {
   const key = hostTokenKey(type)
-  if (key && token) try { localStorage.setItem(key, String(token)) } catch (_) {}
+  if (key && token) try { localStorage.setItem(key, String(token)) } catch { /* 端末に保存できない・読めないときは諦める */ }
 }
 export function clearHostTokenOf(type: unknown): void {
   const key = hostTokenKey(type)
-  if (key) try { localStorage.removeItem(key) } catch (_) {}
+  if (key) try { localStorage.removeItem(key) } catch { /* 端末に保存できない・読めないときは諦める */ }
 }
 
 /**
@@ -33,7 +33,7 @@ function _clearHostTokenIf(key: string | null, token: string): boolean {
     if (localStorage.getItem(key) !== token) return false
     localStorage.removeItem(key)
     return true
-  } catch (_) { return false }
+  } catch { return false }
 }
 
 // 種類ごとにDOを分けるためのURLクエリ（棚卸は無し・発注は ?type=order）
@@ -55,7 +55,7 @@ export async function dissolveRoomRemote(type: string = 'stock'): Promise<void> 
         headers: { 'Content-Type': 'application/json' },
         body:    JSON.stringify({ hostToken: token }),
       })
-    } catch (_) {}
+    } catch { /* 通信できなくても手元は解散する */ }
   }
   // 捕まえた key が、捕まえた token のままの場合だけ消す。
   // 同じ店舗でも新しいルームを作っていれば token は差し替わっているので消さない。
@@ -70,7 +70,7 @@ export async function fetchRoomStatus(code: string | null | undefined, type: str
   try {
     // ログインしている端末は鍵を付ける（recent と sessionId はログインしている店の端末にだけ返る）
     let token: string | null = null
-    try { token = localStorage.getItem(STORAGE_KEYS.authToken) } catch (_) {}
+    try { token = localStorage.getItem(STORAGE_KEYS.authToken) } catch { /* 端末に保存できない・読めないときは諦める */ }
     const params = new URLSearchParams()
     if (type === 'order') params.set('type', 'order')
     if (sessionId) params.set('s', sessionId)
@@ -79,7 +79,7 @@ export async function fetchRoomStatus(code: string | null | undefined, type: str
     if (!r.ok) return null
     const body: unknown = await r.json()
     return body
-  } catch (_) { return null }
+  } catch { return null }
 }
 
 // 完了後ゲスト閲覧: 金額抜きの結果スナップショットを取得（閲覧期間外・未完了なら null）
@@ -90,5 +90,5 @@ export async function fetchRoomResult(code: string | null | undefined, sessionId
     if (!r.ok) return null
     const body: unknown = await r.json().catch(() => null)
     return typeof body === 'object' && body !== null && 'result' in body ? (body.result ?? null) : null
-  } catch (_) { return null }
+  } catch { return null }
 }

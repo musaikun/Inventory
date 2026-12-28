@@ -1,5 +1,5 @@
 import { computed, watch } from 'vue'
-import { state, conn, markDisconnected, myRecordId } from './syncState.js'
+import { state, conn, markDisconnected } from './syncState.js'
 import { deviceId, deviceName } from './useDeviceId.js'
 import { STORAGE_KEYS } from '../utils/storageKeys.js'
 import { shopCode } from './useStore.js'
@@ -8,12 +8,11 @@ import { loadHostToken, clearHostTokenOf, dissolveRoomRemote, fetchRoomStatus, f
 import { auditLog, MAX_AUDIT_ENTRIES, addLocalAuditEntry, clearAuditLog, mergeAuditLog } from './syncAudit.js'
 import { CONFLICT_WINDOW_MS, classifyIncomingUpdate, resolveOfflineItem } from './syncMerge.js'
 import { hooks } from './syncHooks.js'
-import { sendIfOpen, pendingItemRequests, broadcastConfig, broadcastUpdate, broadcastRemove, broadcastOrderUpdate, broadcastOrderRemove, broadcastRecountFlag, broadcastNote, broadcastDone, broadcastUndone, broadcastSessionStart, setGuestsClosed, broadcastSessionEnd, broadcastMessage, broadcastMessageDelete, broadcastTyping, broadcastConflictNotify, broadcastItemAddRequest, broadcastItemAddResponse, dismissItemAddRequest, dismissConflict } from './syncSend.js'
-import { participants, messages, unreadCount, typingMap } from './syncPresence.js'
-import { lockedIngredients } from './syncConflicts.js'
+import { sendIfOpen } from './syncSend.js'
+import { participants, messages, unreadCount } from './syncPresence.js'
 import { isRecord } from './configShape.js'
 import { connect } from './syncConnect.js'
-import { clearSession, clearReconnectTimer, resetClientState, resetAccountData } from './syncLifecycle.js'
+import { clearSession, clearReconnectTimer, resetClientState } from './syncLifecycle.js'
 
 // 移した先から今までどおり出す（REF-001）
 export { dissolveRoomRemote, fetchRoomStatus, fetchRoomResult, MAX_AUDIT_ENTRIES, addLocalAuditEntry, clearAuditLog, mergeAuditLog }
@@ -101,7 +100,7 @@ export function getSavedGuestSession(): Record<string, unknown> | null {
   try {
     const saved = _savedSession()
     return (saved?.mode === 'joining' && saved?.roomCode) ? saved : null
-  } catch (_) { return null }
+  } catch { return null }
 }
 
 /** 保存済みセッション情報を破棄する（再参加スキップ時など） */
@@ -123,7 +122,7 @@ export function restoreSession(): void {
     state.mode      = saved.mode
     markDisconnected(false)  // 再接続扱い: onerror で即 idle にせず onclose の再接続チェーンに委ねる
     connect(saved.roomCode).catch(() => {})
-  } catch (_) {}
+  } catch { /* 保存した部屋を読めなければ戻さない */ }
 }
 
 // ── useSync composable ────────────────────────────────────────────────────────
@@ -206,13 +205,13 @@ export function useSync() {
     // joinしてhost/guest接続だけが復活する。
     if (conn.connectingWs) {
       const pending = conn.connectingWs
-      try { pending.close(1000, 'User left') } catch (_) {}
+      try { pending.close(1000, 'User left') } catch { /* 閉じた接続には送れない。続ける */ }
       if (conn.connectingWs === pending) conn.connectingWs = null
     }
     if (conn.ws?.readyState === WebSocket.OPEN) {
-      try { sendRoomClientMsg(conn.ws, { type: 'leave' }) } catch (_) {}
+      try { sendRoomClientMsg(conn.ws, { type: 'leave' }) } catch { /* 閉じた接続には送れない。続ける */ }
     }
-    if (conn.ws) { try { conn.ws.close(1000, 'User left') } catch (_) {} ; conn.ws = null }
+    if (conn.ws) { try { conn.ws.close(1000, 'User left') } catch { /* 閉じた接続には送れない。続ける */ } ; conn.ws = null }
     resetClientState()
     if (wasGuest) hooks.onGuestLeave?.()
   }
@@ -237,7 +236,7 @@ export function useSync() {
     const connection = conn.connectGeneration
 
     if (socket?.readyState === WebSocket.OPEN) {
-      try { sendRoomClientMsg(socket, { type: 'dissolve' }) } catch (_) {}
+      try { sendRoomClientMsg(socket, { type: 'dissolve' }) } catch { /* 閉じた接続には送れない。続ける */ }
       await new Promise<void>(r => setTimeout(r, 150))
       // **「socket が変わった」だけでは中止しない。**
       // Worker（RoomDO の dissolve）はホスト自身へ dissolved を送らず、直後に socket を

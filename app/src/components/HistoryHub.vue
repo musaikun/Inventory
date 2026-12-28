@@ -104,7 +104,7 @@ const _byDay = <T,>(list: readonly T[], keyOf: (x: T) => string) => {
 const sessions = ref<Rec[]>([])
 const loadingS = ref(true)
 async function _loadSessions() {
-  try { const r = await getSessions(); sessions.value = Array.isArray(r) ? r.filter(isRecord) : [] } catch (_) { sessions.value = [] } finally { loadingS.value = false }
+  try { const r = await getSessions(); sessions.value = Array.isArray(r) ? r.filter(isRecord) : [] } catch { sessions.value = [] } finally { loadingS.value = false }
 }
 const { getSnapshotBySessionId } = useHistory()
 const { getOrders } = useOrders()

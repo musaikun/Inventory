@@ -127,6 +127,6 @@ export async function onItemAddResponse(room: RoomCore, ws: WebSocket, msg: unkn
         approved: !!getField(msg, 'approved'),
         name:     String(getField(msg, 'name') ?? '').slice(0, MAX_INGREDIENT_LEN),
       })
-    } catch (_) { /* 切れた接続には送らない */ }
+    } catch { /* 切れた接続には送らない */ }
   }
 }

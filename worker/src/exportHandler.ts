@@ -41,7 +41,7 @@ export function jstDayStartIso(date: string, plusDays: number = 0): string {
 
 // JSON.parse も文字にしてから読むので、String() を通しても同じ（null は 'null'）
 function _json(v: string | null, fallback: unknown): unknown {
-  try { const x: unknown = JSON.parse(String(v)); return x ?? fallback } catch (_) { return fallback }
+  try { const x: unknown = JSON.parse(String(v)); return x ?? fallback } catch { return fallback }
 }
 
 /** 続きの位置（kind ごとの最後の行の鍵）。読めなければ最初から */

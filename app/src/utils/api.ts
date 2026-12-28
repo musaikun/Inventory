@@ -24,7 +24,7 @@ export function adoptRotatedToken(sentToken: string | null | undefined, next: st
   // 送った後にログアウト・別アカウントへ切り替わっていたら受け取らない
   if (localStorage.getItem(STORAGE_KEYS.authToken) !== sentToken) return false
   localStorage.setItem(STORAGE_KEYS.authToken, next)
-  try { window.dispatchEvent(new CustomEvent(TOKEN_ROTATED_EVENT, { detail: next })) } catch (_) { /* 古いブラウザ */ }
+  try { window.dispatchEvent(new CustomEvent(TOKEN_ROTATED_EVENT, { detail: next })) } catch { /* 古いブラウザ */ }
   return true
 }
 

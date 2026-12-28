@@ -130,14 +130,14 @@ export async function handleRoomResult(db: D1Database, code: string, sessionId: 
   try {
     const cfg = (await readConfig(db, code)).config   // ジャンルは品目ごとの行にある店もある（CAP-001 段2）
     if (cfg) result.homeLayout = _homeLayout(cfg)
-  } catch (_) { /* 並びが取れなくても結果は見せる */ }
+  } catch { /* 並びが取れなくても結果は見せる */ }
 
   // 所要時間（開始〜終了）はセッション行が持つ。無い店舗（未ログインの旧データ）もあるので任意
   try {
     const sess = await db.prepare('SELECT started_at, ended_at FROM sessions WHERE id = ? AND shop_code = ?')
       .bind(sessionId, code).first<Pick<SessionRow, 'started_at' | 'ended_at'>>()
     if (sess) { result.startedAt = sess.started_at ?? null; result.endedAt = sess.ended_at ?? null }
-  } catch (_) { /* 時刻が無くてもレポートは出せる */ }
+  } catch { /* 時刻が無くてもレポートは出せる */ }
 
   // 前回との比較に使う候補（直前に完了した棚卸）。どれを前回とするかは画面が決める
   // （履歴のレポートと同じ findPrevSnapshot）。**件数を絞る**：ここは無認証なので、
@@ -152,7 +152,7 @@ export async function handleRoomResult(db: D1Database, code: string, sessionId: 
     `).bind(code, dotField(target, 'date') ?? '9999-12-31', sessionId, PREV_CANDIDATE_LIMIT).all<Pick<StoreHistoryRow, 'snapshot_json'>>()).results ?? []
     for (const r of rows) {
       let p: unknown = null
-      try { p = JSON.parse(r.snapshot_json) } catch (_) { continue }
+      try { p = JSON.parse(r.snapshot_json) } catch { continue }
       if (!p) continue
       const f = (k: string): unknown => dotField(p, k)
       prevCandidates.push({
@@ -164,7 +164,7 @@ export async function handleRoomResult(db: D1Database, code: string, sessionId: 
         })),
       })
     }
-  } catch (_) { /* 比較が出せないだけ */ }
+  } catch { /* 比較が出せないだけ */ }
 
   return { result }
 }

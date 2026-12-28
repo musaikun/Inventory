@@ -4,7 +4,7 @@ import { isAuthenticated, pinUpgrade, pinUpgradeOverdue } from './useAuth.js'
 import { STORAGE_KEYS } from '../utils/storageKeys.js'
 import { localDateKey } from '../utils/localDate.js'
 
-function _pinSnoozed(): boolean { try { return localStorage.getItem(STORAGE_KEYS.pinPromptSnooze) === localDateKey() } catch (_) { return false } }
+function _pinSnoozed(): boolean { try { return localStorage.getItem(STORAGE_KEYS.pinPromptSnooze) === localDateKey() } catch { return false } }
 
 export function usePinPrompt() {
   const pinPrompt = ref(false)
@@ -13,7 +13,7 @@ export function usePinPrompt() {
     if (!auth) pinPrompt.value = false   // 変えたあとは「変えました」を見せてから閉じる（v が null になっても閉じない）
   }, { immediate: true })
   function laterPin() {
-    try { localStorage.setItem(STORAGE_KEYS.pinPromptSnooze, localDateKey()) } catch (_) {}
+    try { localStorage.setItem(STORAGE_KEYS.pinPromptSnooze, localDateKey()) } catch { /* 端末に保存できない・読めないときは諦める */ }
     pinPrompt.value = false
   }
   return { pinPrompt, laterPin }

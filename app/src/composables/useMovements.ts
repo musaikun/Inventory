@@ -37,12 +37,12 @@ function _load(): void {
       const parsed: unknown = JSON.parse(raw)
       if (Array.isArray(parsed)) _data.list = parsed.filter(isRecord)   // 記録（オブジェクト）でないものは読まない
     }
-  } catch (_) {}
+  } catch { /* 端末に保存できない・読めないときは諦める */ }
 }
 
 function _persist(): void {
   _rev.value++
-  try { localStorage.setItem(STORAGE_KEYS.movements, JSON.stringify(_data.list)) } catch (_) {}
+  try { localStorage.setItem(STORAGE_KEYS.movements, JSON.stringify(_data.list)) } catch { /* 端末に保存できない・読めないときは諦める */ }
 }
 
 _load()
@@ -51,7 +51,7 @@ _load()
 export function resetLocalData(): void {
   _data.list = []
   _rev.value++
-  try { localStorage.removeItem(STORAGE_KEYS.movements) } catch (_) {}
+  try { localStorage.removeItem(STORAGE_KEYS.movements) } catch { /* 端末に保存できない・読めないときは諦める */ }
 }
 
 function _today(): string { return localDateKey() }   // UTC だと日本時間の朝9時まで前日になる

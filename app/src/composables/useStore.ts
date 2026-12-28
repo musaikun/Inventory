@@ -57,7 +57,7 @@ function _authIdentity(): string {
     if (!localStorage.getItem(STORAGE_KEYS.authToken)) return ''
     const staff: unknown = JSON.parse(localStorage.getItem(STORAGE_KEYS.authStaff) || 'null')
     return `${localStorage.getItem(STORAGE_KEYS.shopCode) ?? ''}|${String(_field(staff, 'id') ?? 'owner')}`
-  } catch (_) { return '' }
+  } catch { return '' }
 }
 
 /**
@@ -360,7 +360,7 @@ export async function saveConfigToD1(configData: unknown): Promise<boolean> {
       const res = readConfigSaveResult(r.result)   // config は _version を除いたサーバーの設定
       if (res.config) {
         noteConfigBase(configData, res.version)   // 仮。フックがサーバーの設定を当てて置き直す
-        try { _cfgRebaseHook?.(res.config, res.version, configData) } catch (_) { /* そろえられなくても保存はできている */ }
+        try { _cfgRebaseHook?.(res.config, res.version, configData) } catch { /* そろえられなくても保存はできている */ }
       } else if (Number.isFinite(Number(res.version))) {
         noteConfigBase(configData, res.version)
       }
@@ -406,7 +406,7 @@ export async function saveMovementToD1(movement: unknown): Promise<boolean> {
 type TaskResultHook = (task: unknown, result: unknown) => void
 let _taskResultHook: TaskResultHook | null = null
 export function setTaskResultHook(fn: TaskResultHook | null | undefined): void { _taskResultHook = typeof fn === 'function' ? fn : null }
-function _taskResult(task: unknown, result: unknown): void { try { _taskResultHook?.(task, result) } catch (_) { /* 返事の扱いで保存を失敗にしない */ } }
+function _taskResult(task: unknown, result: unknown): void { try { _taskResultHook?.(task, result) } catch { /* 返事の扱いで保存を失敗にしない */ } }
 export async function saveTaskToD1(task: unknown): Promise<boolean> {
   const r = await _save('task', _resourceId('task', task), task)
   if (r.rejected) _taskResult(task, { rejected: true })
@@ -430,6 +430,6 @@ export function resetAccountData(): void {
   unpersistedCount.value = 0
   rejectedSaves.value = []
   _syncSize()
-  try { localStorage.removeItem(STORAGE_KEYS.pendingSaves) } catch (_) {}
-  try { localStorage.removeItem(STORAGE_KEYS.rejectedSaves) } catch (_) {}
+  try { localStorage.removeItem(STORAGE_KEYS.pendingSaves) } catch { /* 端末に保存できない・読めないときは諦める */ }
+  try { localStorage.removeItem(STORAGE_KEYS.rejectedSaves) } catch { /* 端末に保存できない・読めないときは諦める */ }
 }

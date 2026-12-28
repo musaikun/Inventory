@@ -208,7 +208,7 @@ export function useSession() {
         const saved = _asSession(JSON.parse(raw))
         if (saved) pendingSession.value = saved
       }
-    } catch (_) {}
+    } catch { /* 端末に保存できない・読めないときは諦める */ }
 
     try {
       const saved = _asIntent(readSavedIntent())
@@ -220,7 +220,7 @@ export function useSession() {
       } else if (saved) {
         clearIntent()
       }
-    } catch (_) {}
+    } catch { /* 片付けの1つが失敗しても残りを進める */ }
 
     return pendingSession.value
   }

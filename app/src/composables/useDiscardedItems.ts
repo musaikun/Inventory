@@ -24,7 +24,7 @@ export function useDiscardedItems() {
   function dropItemsOf(id: string) {
     const out = removeItemsAddedIn(id)
     if (!out.length) return
-    try { localStorage.setItem(_key(id), JSON.stringify({ at: Date.now(), items: out })) } catch (_) {}
+    try { localStorage.setItem(_key(id), JSON.stringify({ at: Date.now(), items: out })) } catch { /* 端末に保存できない・読めないときは諦める */ }
   }
   // 元に戻せる期間（24時間）を過ぎた取り置きは捨てる
   onMounted(() => {
@@ -36,7 +36,7 @@ export function useDiscardedItems() {
         const at = (isRecord(v) ? v.at : undefined) ?? 0
         if (Date.now() - Number(at) > 26 * 3600_000) localStorage.removeItem(k)
       }
-    } catch (_) {}
+    } catch { /* 端末に保存できない・読めないときは諦める */ }
   })
   function bringItemsBack(id: string) {
     try {
@@ -46,7 +46,7 @@ export function useDiscardedItems() {
       const v: unknown = JSON.parse(raw)
       const items = isRecord(v) && Array.isArray(v.items) ? v.items : []
       restoreAddedItems(items.map(_backup))
-    } catch (_) {}
+    } catch { /* 端末に保存できない・読めないときは諦める */ }
   }
   return { dropItemsOf, bringItemsBack }
 }

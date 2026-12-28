@@ -7,7 +7,7 @@
  * かぶった業務には「棚卸の最中／棚卸の中断中」の札
  * 見せるだけの部品。行の組み立ては services/dayTimeline.js、押したあとは親（JournalPage）
  */
-import { useEscapeKey, useLayerWhile } from '../composables/useEscapeKey.js'
+import { useLayerWhile } from '../composables/useEscapeKey.js'
 import LineIcon from './LineIcon.vue'
 import { computed, ref, onMounted, onUnmounted } from 'vue'
 import { fmtDuration } from '../services/journalRecords.js'

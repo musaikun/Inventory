@@ -24,7 +24,7 @@ export async function loadReminders(): Promise<void> {
     const at: Record<string, string> = {}
     for (const x of r.reminders) if (isRecord(x) && typeof x.taskId === 'string' && typeof x.at === 'string') at[x.taskId] = x.at
     _got.value = { scope, at }
-  } catch (_) { /* 読めなければ出さない。保存のときに理由が出る */ }
+  } catch { /* 読めなければ出さない。保存のときに理由が出る */ }
 }
 /** at が null なら取り消し。失敗は投げる */
 export async function setReminder(taskId: string, at: string | null): Promise<void> {

@@ -121,7 +121,7 @@ export function useVoice(onResult: (text: string) => void, { maxListenMs = BURST
   function stop(): void {
     isListening.value = false
     if (burstTimer) { clearTimeout(burstTimer); burstTimer = null }
-    try { recognition?.stop() } catch (_) {}
+    try { recognition?.stop() } catch { /* 端末が対応しない・利用者が取り消した */ }
     recognition = null
   }
 

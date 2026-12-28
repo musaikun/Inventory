@@ -86,7 +86,7 @@ export function useStoreData({ currentView, pendingSession, homeTab, _adoptConfi
         _adoptConfigFromD1(remoteConfig)
       }
       await _syncHistoryFromD1(remoteHistory)
-    } catch (_) {
+    } catch {
       // ネットワークエラーは無視してローカルデータで継続
     }
   }
@@ -104,7 +104,7 @@ export function useStoreData({ currentView, pendingSession, homeTab, _adoptConfi
         _adoptConfigFromD1(remoteConfig)
       }
       await _syncHistoryFromD1(remoteHistory)
-    } catch (_) {
+    } catch {
       // ネットワークエラーは無視してローカルデータで継続
     }
     await _pullMovements()  // 入出庫（ホームの未反映バッジ・カレンダー表示で使用）
@@ -118,7 +118,7 @@ export function useStoreData({ currentView, pendingSession, homeTab, _adoptConfi
     try {
       const remote = await loadOrdersFromD1()
       if (Array.isArray(remote) && remote.length) applyRemoteOrders(remote)
-    } catch (_) {}
+    } catch { /* 通信できないときは手元の値のまま。次に読み直す */ }
   }
 
   // 入出庫を D1 から取り込む（端末間共有・キャッシュ削除からの復旧）。id重複排除で冪等。
@@ -127,7 +127,7 @@ export function useStoreData({ currentView, pendingSession, homeTab, _adoptConfi
     try {
       const remote = await loadMovementsFromD1()
       if (Array.isArray(remote) && remote.length) applyRemoteMovements(remote)
-    } catch (_) {}
+    } catch { /* 通信できないときは手元の値のまま。次に読み直す */ }
   }
 
   // 在庫タブを開くたびに入出庫を読み直す。在庫の数（棚卸＋入出庫）は別の端末の入出庫でも変わるため

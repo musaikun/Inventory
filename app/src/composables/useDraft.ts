@@ -38,7 +38,7 @@ export function useDraft({ currentView, pendingSession, activeTimer, auditLog, t
         // そこまでの履歴が消え、完了時のスナップショットにも入らない。
         audit:    [...auditLog],
       }))
-    } catch (_) {}
+    } catch { /* 端末に保存できない・読めないときは諦める */ }
   }
 
   /**
@@ -90,7 +90,7 @@ export function useDraft({ currentView, pendingSession, activeTimer, auditLog, t
       for (const it of saved.items) {
         applyRemoteUpdate(it.name, it.qty, it.unit ?? '', it.enteredBy ?? '', it.updatedAt)
       }
-    } catch (_) {}
+    } catch { /* 端末に保存できない・読めないときは諦める */ }
   }
 
   // 変更履歴だけを下書きから戻す。
@@ -103,12 +103,12 @@ export function useDraft({ currentView, pendingSession, activeTimer, auditLog, t
       if (!raw) return
       const saved = readDraft(raw)
       if (saved) mergeAuditLog(saved.audit)
-    } catch (_) {}
+    } catch { /* 端末に保存できない・読めないときは諦める */ }
   }
 
   function _clearDraft(sessionId: unknown): void {
     if (!sessionId) return
-    try { localStorage.removeItem(_key(sessionId)) } catch (_) {}
+    try { localStorage.removeItem(_key(sessionId)) } catch { /* 端末に保存できない・読めないときは諦める */ }
   }
 
   // 入力中の品目数を D1 に保存（active）。直列化・確定後の無視は useSession が担当

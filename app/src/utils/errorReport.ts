@@ -47,7 +47,7 @@ export function reportError(kind: string, err: unknown, extra: unknown = ''): vo
     _sent++
     _queue.push({ kind, message, stack, path: (typeof location !== 'undefined' ? location.pathname + location.hash.split('?')[0] : '').slice(0, 200), version: _version() })
     if (!_timer) _timer = setTimeout(flushErrors, FLUSH_MS)
-  } catch (_) { /* 報告で壊さない */ }
+  } catch { /* 報告で壊さない */ }
 }
 
 /** ためたエラーを送る（画面を閉じるときも呼ぶ） */
@@ -58,10 +58,10 @@ export function flushErrors(): void {
   try {
     const headers: Record<string, string> = { 'Content-Type': 'application/json' }
     let token: string | null = null
-    try { token = localStorage.getItem(STORAGE_KEYS.authToken) } catch (_) {}
+    try { token = localStorage.getItem(STORAGE_KEYS.authToken) } catch { /* 端末に保存できない・読めないときは諦める */ }
     if (token) headers.Authorization = `Bearer ${token}`   // どの店で起きたか（店の削除で消せるように）
     fetch(`${HTTP_BASE}/errors`, { method: 'POST', headers, body: JSON.stringify({ errors }), keepalive: true }).catch(() => {})
-  } catch (_) { /* 送れなくても何もしない */ }
+  } catch { /* 送れなくても何もしない */ }
   if (_queue.length) _timer = setTimeout(flushErrors, FLUSH_MS)
 }
 

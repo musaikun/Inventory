@@ -15,7 +15,7 @@ function _all(): Record<string, unknown> {
   try {
     const v: unknown = JSON.parse(localStorage.getItem(STORAGE_KEYS.workDraft) ?? 'null')
     if (isRecord(v) && v.shop === shopCode.value && v.by === actorId()) return v
-  } catch (_) {}
+  } catch { /* 端末に保存できない・読めないときは諦める */ }
   return {}
 }
 function _put(slot: DraftSlot, v: unknown): void {
@@ -23,7 +23,7 @@ function _put(slot: DraftSlot, v: unknown): void {
   try {
     if (!next.kept && !next.auto) localStorage.removeItem(STORAGE_KEYS.workDraft)
     else localStorage.setItem(STORAGE_KEYS.workDraft, JSON.stringify(next))
-  } catch (_) {}
+  } catch { /* 端末に保存できない・読めないときは諦める */ }
 }
 export function saveDraft(slot: DraftSlot, draft: object, event: boolean): void {
   if (shopCode.value) _put(slot, { at: Date.now(), event, draft: { ...draft, files: undefined } })

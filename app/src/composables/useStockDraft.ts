@@ -46,7 +46,7 @@ function loadDraft(): { lines: Draft; date?: string; note?: string; order?: Draf
         order: isRecord(d.order) && typeof d.order.id === 'string' ? { id: d.order.id, label: String(d.order.label ?? '') } : null,
       }
     }
-  } catch (_) { /* 読めなければ空から */ }
+  } catch { /* 読めなければ空から */ }
   return null
 }
 
@@ -56,8 +56,8 @@ export function useStockDraft(o: Options) {
   const { config } = o
   // 入出庫の＋−の単位（個で・ケースで）。前に使った方を覚える（端末ごと）
   const MOVE_UNIT_KEY = STORAGE_KEYS.moveUnit
-  const moveUnit = ref<'unit' | 'case'>((() => { try { return localStorage.getItem(MOVE_UNIT_KEY) === 'case' ? 'case' : 'unit' } catch (_) { return 'unit' } })())
-  function setMoveUnit(u: 'unit' | 'case'): void { moveUnit.value = u; try { localStorage.setItem(MOVE_UNIT_KEY, u) } catch (_) {} }
+  const moveUnit = ref<'unit' | 'case'>((() => { try { return localStorage.getItem(MOVE_UNIT_KEY) === 'case' ? 'case' : 'unit' } catch { return 'unit' } })())
+  function setMoveUnit(u: 'unit' | 'case'): void { moveUnit.value = u; try { localStorage.setItem(MOVE_UNIT_KEY, u) } catch { /* 端末に保存できない・読めないときは諦める */ } }
   const hasCaseItems = computed(() => o.allItems.value.some(i => packOf(i, config).caseSize > 1))
   // ＋−1回で動く数（在庫の単位）。ケースで: ケースのある品目は1ケース、無い品目は1
   function stepOfItem(item: string): number { const c = packOf(item, config).caseSize; return moveUnit.value === 'case' && c > 1 ? c : 1 }
@@ -72,7 +72,7 @@ export function useStockDraft(o: Options) {
     try {
       if (Object.keys(draft.value).length) localStorage.setItem(STORAGE_KEYS.stockAdjust, JSON.stringify({ shop: shopCode.value || '', date: draftDate.value, note: draftNote.value, order: draftOrder.value, lines: draft.value }))
       else localStorage.removeItem(STORAGE_KEYS.stockAdjust)
-    } catch (_) { /* 残せなくても今は動く */ }
+    } catch { /* 残せなくても今は動く */ }
   }, { deep: true })
   const hasDraft = computed(() => Object.keys(draft.value).length > 0)
 

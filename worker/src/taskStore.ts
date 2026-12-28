@@ -35,7 +35,7 @@ function _doneList(json: string | null | undefined): DoneMark[] {
       const id = getField(x, 'id')
       return x && typeof id === 'string' ? [{ id, name: String(getField(x, 'name') ?? ''), at: getField(x, 'at') ?? null }] : []
     })
-  } catch (_) { return [] }
+  } catch { return [] }
 }
 /** 印の時刻を dayJst に渡せる文字へ。dayJst(v) は Date.parse(v || '') なので、偽は ''・それ以外は String(v) にしても日付は同じ */
 const _atText = (v: unknown): string => (typeof v === 'string' ? v : v ? String(v) : '')
@@ -46,7 +46,7 @@ function _iso(v: unknown): string | null { return typeof v === 'string' && !Numb
 interface Step { id: string, text: string, done: boolean }
 function _steps(v: unknown): Step[] {
   let a: unknown = v
-  if (typeof v === 'string') { try { a = JSON.parse(v) } catch (_) { return [] } }
+  if (typeof v === 'string') { try { a = JSON.parse(v) } catch { return [] } }
   if (!Array.isArray(a)) return []
   return a.flatMap((x: unknown): { id: string, text: string, x: unknown }[] => {
     const id = getField(x, 'id'), text = getField(x, 'text')

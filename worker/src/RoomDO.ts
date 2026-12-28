@@ -43,7 +43,7 @@ export class RoomDO implements RoomCore {
     // 生存確認（25秒ごと）は DO を起こさずに返す（hibernation のまま・2026-12-08）。
     // 端末は JSON.stringify({ type: 'ping' }) を送るので、その文字列そのままで照合する。
     // ルームの寿命は alarm() が応答の時刻（getWebSocketAutoResponseTimestamp）を見て延ばす
-    try { state.setWebSocketAutoResponse(new WebSocketRequestResponsePair(PING_FRAME, PONG_FRAME)) } catch (_) { /* 自動応答を持たない実行環境 */ }
+    try { state.setWebSocketAutoResponse(new WebSocketRequestResponsePair(PING_FRAME, PONG_FRAME)) } catch { /* 自動応答を持たない実行環境 */ }
   }
 
   async fetch(request: Request): Promise<Response> {
@@ -89,7 +89,7 @@ export class RoomDO implements RoomCore {
       try {
         ws.serializeAttachment({ leftCleanly: true })
         ws.close(1000, 'Account deleted')
-      } catch (_) { /* 閉じた接続 */ }
+      } catch { /* 閉じた接続 */ }
     }
     this._itemAddRequests.clear()
     await this.state.storage.deleteAlarm()
@@ -105,7 +105,7 @@ export class RoomDO implements RoomCore {
       new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
 
     let body: unknown = {}
-    try { body = await request.json() } catch (_) { /* 本文の無い・壊れた依頼は空として扱う */ }
+    try { body = await request.json() } catch { /* 本文の無い・壊れた依頼は空として扱う */ }
 
     const storedToken = await this.state.storage.get('hostToken')
     // ルームが存在しない（既に解散済み）: 成功扱い
@@ -118,7 +118,7 @@ export class RoomDO implements RoomCore {
     await this._flushD1()
     this._broadcast({ type: 'dissolved' })
     for (const w of this.state.getWebSockets()) {
-      try { w.close(1000, 'Room dissolved') } catch (_) { /* 閉じた接続 */ }
+      try { w.close(1000, 'Room dissolved') } catch { /* 閉じた接続 */ }
     }
     await this.state.storage.deleteAll()
     return json({ ok: true }, 200)
@@ -279,7 +279,7 @@ export class RoomDO implements RoomCore {
     const now = Date.now()
     const alive = this.state.getWebSockets().some(ws => {
       if (!this._isJoined(ws)) return false
-      try { const t = this.state.getWebSocketAutoResponseTimestamp?.(ws); return !!t && now - t.getTime() < ROOM_TTL_MS } catch (_) { return false }
+      try { const t = this.state.getWebSocketAutoResponseTimestamp?.(ws); return !!t && now - t.getTime() < ROOM_TTL_MS } catch { return false }
     })
     if (alive) { await this.state.storage.setAlarm(now + ROOM_TTL_MS); return }
     // 操作ログを D1 へ書き切るまで消さない（REC-002）。書けなければ10分後にもう一度（6回まで）
@@ -293,7 +293,7 @@ export class RoomDO implements RoomCore {
       console.error('[RoomDO] audit outbox dropped after retries:', await this.state.storage.get('shopCode'))
     }
     for (const ws of this.state.getWebSockets()) {
-      try { ws.close(1001, 'Room expired') } catch (_) { /* 閉じた接続 */ }
+      try { ws.close(1001, 'Room expired') } catch { /* 閉じた接続 */ }
     }
     await this.state.storage.deleteAll()
   }
@@ -309,7 +309,7 @@ export class RoomDO implements RoomCore {
         // 店舗コードは fetch がこのルームに文字で書く
         const code = this._feedCode ?? (this._feedCode = await this.state.storage.get<string>('shopCode'))
         if (code) await notifyFeed(env, code, ['rooms'])
-      } catch (_) { /* 知らせが届かなくても、一覧は次の読み直しで揃う */ }
+      } catch { /* 知らせが届かなくても、一覧は次の読み直しで揃う */ }
     }, FEED_THROTTLE_MS)
   }
 

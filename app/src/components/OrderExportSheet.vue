@@ -34,7 +34,7 @@ async function copy(g: ExportGroup) {
   try {
     await navigator.clipboard.writeText(g.text)
     done.value = { ...done.value, [g.name]: 'コピーしました' }
-  } catch (_) {
+  } catch {
     done.value = { ...done.value, [g.name]: 'コピーできませんでした。文字を長押しして選んでください' }
   }
 }

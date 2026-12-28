@@ -47,7 +47,7 @@ export async function handleImageUpload(bucket: R2Bucket | null | undefined, cod
     return { _status: 413, error: '画像が大きすぎます' }
   }
   let form: FormData
-  try { form = await request.formData() } catch (_) { return { _status: 400, error: '画像を読み取れませんでした' } }
+  try { form = await request.formData() } catch { return { _status: 400, error: '画像を読み取れませんでした' } }
 
   const parts: Partial<Record<Variant, { bytes: Uint8Array, type: string }>> = {}
   for (const [field, v] of [['thumb', 't'], ['full', 'f']] as const) {

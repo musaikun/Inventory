@@ -15,7 +15,7 @@ const _bad = (error: string) => ({ _status: 400, code: 'invalid_checklist', erro
 /** 新しい定期へ移すお休み（始める日より前に終わったものは移さない） */
 function _breaks(json: string | null | undefined, date: string): string | null {
   let v: unknown = null
-  try { v = JSON.parse(json ?? '[]') } catch (_) {}
+  try { v = JSON.parse(json ?? '[]') } catch { /* 壊れた値は既定のまま */ }
   const left = validBreaks(v) ? v.filter(([, end]) => end >= date) : []
   return left.length ? JSON.stringify(left) : null
 }

@@ -107,12 +107,12 @@ async function _requireAdmin(
 
 // 招待で選んだ権限のまとまり（migration 0040）。無い・読めなければ既定（在庫管理とタスク管理）
 function _inviteGrants(inv: Pick<StaffInviteRow, 'groups_json'> | null | undefined): string {
-  try { const g: unknown = inv?.groups_json ? JSON.parse(inv.groups_json) : null; const groups = getField(g, 'groups'); if (g && Array.isArray(groups)) return JSON.stringify(normalizeGroups(groups)) } catch (_) { /* 既定へ */ }
+  try { const g: unknown = inv?.groups_json ? JSON.parse(inv.groups_json) : null; const groups = getField(g, 'groups'); if (g && Array.isArray(groups)) return JSON.stringify(normalizeGroups(groups)) } catch { /* 既定へ */ }
   return JSON.stringify(normalizeGroups(DEFAULT_GROUPS))
 }
 function _grants(r: Pick<StaffRow, 'grants_json'> | null | undefined): unknown {
   // 新しい形 { v: 2, groups } はそのまま、以前の形（足し引きの配列）は配列のまま渡す（permissions.groupsOf が読み替える）
-  try { const g: unknown = JSON.parse(r?.grants_json || '[]'); return g && typeof g === 'object' ? g : [] } catch (_) { return [] }
+  try { const g: unknown = JSON.parse(r?.grants_json || '[]'); return g && typeof g === 'object' ? g : [] } catch { return [] }
 }
 const _me = (st: Pick<StaffRow, 'id' | 'name' | 'role' | 'grants_json'>): { id: string, name: string, role: string, grants: unknown } => ({ id: st.id, name: st.name, role: st.role, grants: _grants(st) })
 

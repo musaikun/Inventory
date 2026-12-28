@@ -7,7 +7,7 @@
 // 出力行: { date, type, supplier, category, name, qty, unit, price, code, lotSize }
 //   date は 'YYYY-MM-DD' に正規化。type は 'in'（既定）| 'out'。
 
-import { tokenizeCSV, readNumericCell, toCSVRow, parseCSVLine as _line, type NumericCellError } from './csvParse.js'
+import { tokenizeCSV, readNumericCell, toCSVRow, type NumericCellError } from './csvParse.js'
 import { normalizeImportDate } from './importDate.js'
 import { IMPORT_MAX_MOVEMENT_QTY, IMPORT_MAX_UNIT_PRICE } from './importLimits.js'
 
@@ -34,9 +34,6 @@ export interface DeliveryImportResult {
   errors: DeliveryImportError[]
 }
 type ColKey = 'date' | 'type' | 'supplier' | 'category' | 'name' | 'qty' | 'unit' | 'price' | 'code' | 'lotSize'
-
-// 字句解析は utils/csvParse.js と共用する（3つの取込経路で1つの解釈にそろえる）。
-const parseCSVLine = (line: unknown): string[] => _line(line).map(s => s.trim())
 
 // ファイル全体をレコードへ分解する。未閉じ引用符は黙って受理せず throw する。
 function _records(csvText: unknown): { line: number, cols: string[] }[] {

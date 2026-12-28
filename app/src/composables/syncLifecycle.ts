@@ -10,11 +10,11 @@ import { clearConflicts } from './syncConflicts.js'
 /** ページを読み直してもルームへ戻れるように、今のルームを端末に残す */
 export function saveSession(): void {
   if (!state.roomCode || state.mode === 'idle') return
-  try { localStorage.setItem(STORAGE_KEYS.syncSession, JSON.stringify({ roomCode: state.roomCode, roomType: state.roomType, mode: state.mode, sessionId: state.sessionId })) } catch (_) {}
+  try { localStorage.setItem(STORAGE_KEYS.syncSession, JSON.stringify({ roomCode: state.roomCode, roomType: state.roomType, mode: state.mode, sessionId: state.sessionId })) } catch { /* 端末に保存できない・読めないときは諦める */ }
 }
 
 export function clearSession(): void {
-  try { localStorage.removeItem(STORAGE_KEYS.syncSession) } catch (_) {}
+  try { localStorage.removeItem(STORAGE_KEYS.syncSession) } catch { /* 端末に保存できない・読めないときは諦める */ }
 }
 
 export function startHeartbeat(): void {
@@ -61,11 +61,11 @@ export function resetAccountData(): void {
   state.roomCode = null
   if (conn.connectingWs) {
     const pending = conn.connectingWs
-    try { pending.close(1000, 'Account reset') } catch (_) {}
+    try { pending.close(1000, 'Account reset') } catch { /* 閉じた接続には送れない。続ける */ }
     if (conn.connectingWs === pending) conn.connectingWs = null
   }
   if (conn.ws) {
-    try { conn.ws.close(1000, 'Account reset') } catch (_) {}
+    try { conn.ws.close(1000, 'Account reset') } catch { /* 閉じた接続には送れない。続ける */ }
     conn.ws = null
   }
   resetClientState()

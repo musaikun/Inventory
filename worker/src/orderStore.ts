@@ -202,7 +202,7 @@ export async function handleOrderDelete(db: D1Database, code: string, id: string
     try {
       date = (await db.prepare('SELECT order_date FROM orders WHERE id = ? AND shop_code = ?').bind(id, code).first<Pick<OrderRow, 'order_date'>>())?.order_date ?? null
       lines = Number((await db.prepare('SELECT COUNT(*) AS n FROM order_lines WHERE order_id = ? AND shop_code = ?').bind(id, code).first<{ n: number }>())?.n ?? 0)
-    } catch (_) { /* 読めなくても消すことは止めない */ }
+    } catch { /* 読めなくても消すことは止めない */ }
     ledger = _ledgerStmts(db, code, actor, [{ target: 'order', targetId: id, action: 'purge',
       changes: { date: [date, null], lines: [lines, null] } }],
     { sql: 'SELECT 1 WHERE NOT EXISTS (SELECT 1 FROM orders WHERE id = ? AND shop_code = ?)', binds: [id, code] })

@@ -9,7 +9,7 @@ let _offset = 0
 try {
   const v = Number(localStorage.getItem(STORAGE_KEYS.clockOffset))
   if (Number.isFinite(v)) _offset = v
-} catch (_) { /* 読めなければずれ0 */ }
+} catch { /* 読めなければずれ0 */ }
 let _samples = 0
 
 /** サーバーの時刻（ミリ秒）と、送った・受けた端末の時刻から、ずれを見積もる */
@@ -21,7 +21,7 @@ export function noteServerTime(serverMs: unknown, sentMs: number, recvMs: number
   // 初めて、または大きく変わった（端末の時計を直した）ときはそのまま。普段はならす
   _offset = _samples === 0 || Math.abs(est - _offset) > 2_000 ? est : Math.round(_offset * 0.8 + est * 0.2)
   _samples++
-  try { localStorage.setItem(STORAGE_KEYS.clockOffset, String(Math.round(_offset))) } catch (_) { /* 保存できなくても動く */ }
+  try { localStorage.setItem(STORAGE_KEYS.clockOffset, String(Math.round(_offset))) } catch { /* 保存できなくても動く */ }
 }
 
 /** ずれを直した今（ミリ秒） */

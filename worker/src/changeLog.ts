@@ -255,7 +255,7 @@ export async function handleChangeLogGet(
     .all<Pick<ChangeLogRow, 'seq' | 'at' | 'actor_id' | 'actor_name' | 'target' | 'target_id' | 'action' | 'changes_json'>>()
   const rows = (r?.results ?? []).map((x): ChangeView => {
     let changes: unknown = {}
-    try { changes = JSON.parse(x.changes_json) } catch (_) {}
+    try { changes = JSON.parse(x.changes_json) } catch { /* 壊れた値は既定のまま */ }
     return { seq: x.seq, at: x.at, by: x.actor_name ?? '', byId: x.actor_id ?? '', target: x.target, id: x.target_id, action: x.action, changes }
   })
   return { changes: who.money ? rows : rows.map(_stripMoney).filter((x): x is ChangeView => x !== null) }
@@ -269,7 +269,7 @@ const _clItems = (v: unknown): string => {
     const a: unknown = JSON.parse(String(v || '[]')) ?? []
     if (!Array.isArray(a)) return ''
     return a.map((x: unknown) => String(getField(x, 'text') ?? getField(x, 'name') ?? x ?? '').trim()).join(' / ')
-  } catch (_) { return '' }
+  } catch { return '' }
 }
 
 /** チェック表の行（DB の形。保存する行も同じ列の名前） */

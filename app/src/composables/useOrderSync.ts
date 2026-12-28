@@ -64,7 +64,7 @@ export function useOrderSync({ pendingSession, _orderId, _todayStr, _setOrderNon
 
   // 発注下書きを localStorage にのみ保存（リモート反映時の軽量保存・D1 書き込みなし）。
   function _persistOrderDraftLocal(): void {
-    try { localStorage.setItem(ORDER_DRAFT_PREFIX + _orderId(), JSON.stringify(orderDraft.value)) } catch (_) {}
+    try { localStorage.setItem(ORDER_DRAFT_PREFIX + _orderId(), JSON.stringify(orderDraft.value)) } catch { /* 端末に保存できない・読めないときは諦める */ }
   }
 
   // 発注下書きをセッション単位で 1 レコードに集約し、localStorage + useOrders + D1 へ保存する。

@@ -46,7 +46,7 @@ function _staffOf(s: unknown): StaffIdentity | null {
   return { id: s['id'], name: typeof name === 'string' ? name : '' }
 }
 function _readStaff(): StaffIdentity | null {
-  try { return _staffOf(JSON.parse(localStorage.getItem(STORAGE_KEYS.authStaff) || 'null')) } catch (_) { return null }
+  try { return _staffOf(JSON.parse(localStorage.getItem(STORAGE_KEYS.authStaff) || 'null')) } catch { return null }
 }
 export const staffIdentity = ref<StaffIdentity | null>(_readStaff())
 export function setStaffIdentity(staff: unknown): void { staffIdentity.value = _staffOf(staff) }
@@ -96,8 +96,8 @@ export function setDeviceName(name: string): void {
  * （＝新規インストールと同じ状態になる）。
  */
 export function resetLocalData(): void {
-  try { localStorage.removeItem(DEVICE_ID_KEY) }   catch (_) {}
-  try { localStorage.removeItem(DEVICE_NAME_KEY) } catch (_) {}
+  try { localStorage.removeItem(DEVICE_ID_KEY) }   catch { /* 端末に保存できない・読めないときは諦める */ }
+  try { localStorage.removeItem(DEVICE_NAME_KEY) } catch { /* 端末に保存できない・読めないときは諦める */ }
   deviceId = _generateId()
   storedDeviceName.value = ''
 }

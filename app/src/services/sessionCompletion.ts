@@ -95,7 +95,7 @@ function _normName(v: unknown): string {
 export const MAX_COMPLETION_BYTES = 900_000
 
 function _byteLength(value: unknown): number {
-  try { return new TextEncoder().encode(JSON.stringify(value)).length } catch (_) { return 0 }
+  try { return new TextEncoder().encode(JSON.stringify(value)).length } catch { return 0 }
 }
 
 /**
@@ -123,7 +123,7 @@ function _freeze(value: unknown): unknown {
   if (value == null) return value
   try {
     return JSON.parse(JSON.stringify(value))
-  } catch (_) {
+  } catch {
     return null
   }
 }
