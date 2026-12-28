@@ -31,7 +31,7 @@ export async function openItemSheet(page, item) {
 
 /** 品目シートの「入れる（in）・減らす（out）」→ 在庫の画面のテンキーで数を入れる（まだ記録しない・D-050）。品目シートは閉じる */
 export async function padMove(page, kind, qty) {
-  await page.locator('.is-adj').getByRole('button', { name: kind === 'in' ? '＋ 入れる' : '− 減らす' }).click()
+  await page.locator('.is-adj').getByRole('button', { name: kind === 'in' ? '入れる' : '減らす' }).click()
   const sheet = page.locator('.sq')
   for (const ch of String(qty)) await sheet.locator('.numpad-btn', { hasText: new RegExp(`^${ch}$`) }).click()
   await sheet.locator('.sq-btn.pri').click()
