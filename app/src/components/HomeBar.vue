@@ -6,6 +6,7 @@
  */
 import { computed, nextTick, ref } from 'vue'
 import { useNotices } from '../composables/useNotices.js'
+import { foldIn, foldOut } from '../utils/fold'
 import HomeNotices from './HomeNotices.vue'
 
 type Key = 'news' | 'alerts'
@@ -30,6 +31,8 @@ function toggle(k: Key) {
   fresh.value = new Set(unread.value.map(n => n.id))
   if (unread.value.length) void save({ op: 'read', ids: unread.value.map(n => n.id) })
 }
+const enter = (el: Element, done: () => void) => (still.value ? done() : foldIn(el, done))
+const leave = (el: Element, done: () => void) => (still.value ? done() : foldOut(el, done))
 /** 要確認を開く（「!」から）。開き終えてから、行を探せる */
 async function showAlerts() { still.value = true; picked.value = 'alerts'; await nextTick() }
 defineExpose({ ready, save, showAlerts })
@@ -42,12 +45,14 @@ defineExpose({ ready, save, showAlerts })
         {{ b.label }}<i v-if="b.n">{{ b.n }}</i><span aria-hidden="true">{{ open === b.k ? '⌃' : '⌄' }}</span>
       </button>
     </div>
-    <div v-if="open" :key="open" :class="['hb-tray', open, { still }]">
-      <div class="hb-in">
-        <HomeNotices v-if="open === 'news'" :items="items" :fresh="fresh" :error="error" @remove="id => save({ op: 'remove', id })"><slot name="news" /></HomeNotices>
-        <slot v-else :name="open" />
+    <Transition :css="false" @enter="enter" @leave="leave">
+      <div v-if="open" :key="open" :class="['hb-tray', open]">
+        <div class="hb-in">
+          <HomeNotices v-if="open === 'news'" :items="items" :fresh="fresh" :error="error" @remove="id => save({ op: 'remove', id })"><slot name="news" /></HomeNotices>
+          <slot v-else :name="open" />
+        </div>
       </div>
-    </div>
+    </Transition>
   </section>
 </template>
 
@@ -58,10 +63,6 @@ defineExpose({ ready, save, showAlerts })
   background: #fff; color: #24424c; font: inherit; font-size: 13px; font-weight: 700; white-space: nowrap; cursor: pointer; }
 .hb-row button[aria-expanded=true] { box-shadow: inset 0 0 0 1.5px #8fa9b1; }
 .hb-row i { min-width: 19px; box-sizing: border-box; padding: 0 4px; border-radius: 12px; background: #e3eef1; color: #2a2b2a; font-style: normal; font-size: 12px; line-height: 19px; text-align: center; font-variant-numeric: tabular-nums; }
-.hb-tray { display: grid; grid-template-rows: minmax(0, 1fr); margin-top: 6px; border-radius: 16px; background: #fff; }
-.hb-in { min-height: 0; overflow: hidden; padding: 0 8px; }
-@media (prefers-reduced-motion: no-preference) {
-  .hb-tray:not(.still) { animation: hb-open .3s ease-out; }
-  @keyframes hb-open { from { grid-template-rows: minmax(0, 0fr); opacity: 0; } }
-}
+.hb-tray { display: flow-root; }
+.hb-in { margin-top: 6px; overflow: hidden; padding: 0 8px; border-radius: 16px; background: #fff; }
 </style>

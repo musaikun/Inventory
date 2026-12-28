@@ -5,6 +5,7 @@ import { initAnalytics } from './utils/analytics.js'
 import { installMapGetOrInsert } from './utils/mapGetOrInsert.js'
 import { installErrorReporting } from './utils/errorReport.js'
 import { installExitMotion } from './utils/exitMotion.js'
+import { installFold } from './utils/fold'
 import { installAppHeight } from './utils/appHeight.js'
 import { installIosInputZoom } from './utils/iosInputZoom'
 
@@ -18,3 +19,4 @@ const app = createApp(App)
 installErrorReporting(app)   // エラーを自前の Worker へ（OBS-001）
 app.mount('#app')
 installExitMotion()   // 閉じるときの動き（D-066）
+installFold()   // 折りたたみの開閉の動き

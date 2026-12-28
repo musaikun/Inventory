@@ -1,5 +1,4 @@
 // ホームの欄を開いているか（UX-001・User 2026-12-28）。欄ごとに端末へ覚え、次に開いたときも同じにする
-import { ref } from 'vue'
 import { isRecord } from './configShape.js'
 import { STORAGE_KEYS } from '../utils/storageKeys.js'
 
@@ -16,10 +15,11 @@ function read(): Record<string, unknown> {
 
 export function useHomeOpen(key: HomeSectionKey) {
   const saved = read()[key]
-  const open = ref(typeof saved === 'boolean' ? saved : FIRST_OPEN.includes(key))
+  // 画面の開閉は <details> が持つ。ref にすると、動いている途中で描き直して止めてしまう
+  let open = typeof saved === 'boolean' ? saved : FIRST_OPEN.includes(key)
   function toggle() {
-    open.value = !open.value
-    try { localStorage.setItem(STORAGE_KEYS.homeOpen, JSON.stringify({ ...read(), [key]: open.value })) } catch { /* 覚えられなくても今は開閉できる */ }
+    open = !open
+    try { localStorage.setItem(STORAGE_KEYS.homeOpen, JSON.stringify({ ...read(), [key]: open })) } catch { /* 覚えられなくても今は開閉できる */ }
   }
-  return { open, toggle }
+  return { isOpen: () => open, toggle }
 }
