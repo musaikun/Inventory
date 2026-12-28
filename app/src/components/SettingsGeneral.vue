@@ -303,8 +303,8 @@ async function clearAppCache() {
   padding: 8px 14px;
   font-size: 13px;
   font-weight: 700;
-  background: var(--primary);
-  color: white;
+  background: var(--accent);
+  color: var(--on-accent);
   border: none;
   border-radius: 8px;
   cursor: pointer;
@@ -344,9 +344,9 @@ async function clearAppCache() {
   -webkit-tap-highlight-color: transparent;
 }
 .notif-toggle.on {
-  background: var(--primary);
-  color: #fff;
-  border-color: var(--primary);
+  background: var(--accent);
+  color: var(--on-accent);
+  border-color: var(--accent);
 }
 .notif-toggle:disabled { opacity: 0.6; cursor: default; }
 

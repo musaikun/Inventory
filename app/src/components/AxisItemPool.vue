@@ -184,7 +184,7 @@ defineExpose({ scrollToItem })
   100% { box-shadow: 0 0 0 0 rgba(47,49,48, 0); }
 }
 .af-check { width: 28px; height: 28px; flex-shrink: 0; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 16px; font-weight: 800; color: #bfd6dc; border: 1.5px solid #d6e6ea; }
-.af-item.in .af-check { background: var(--primary, #2f3130); color: #fff; border-color: var(--primary, #2f3130); }
+.af-item.in .af-check { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
 .af-item-name { flex: 1; min-width: 0; font-size: 15px; font-weight: 600; color: #12303a; }
 /* 数えていない理由は2つ。色で役割を分ける（新規＝これから／未計測＝ずっと無い）。
    窓（直近3回）を添えるのは、何と比べた話なのかがバッジだけでは読めないため */
@@ -194,7 +194,7 @@ defineExpose({ scrollToItem })
 .af-filter-note { margin: -2px 14px 6px; font-size: 11px; line-height: 1.5; color: #4c6a72; }
 .af-item-tags { display: flex; flex-wrap: wrap; gap: 4px; justify-content: flex-end; max-width: 34%; }
 .af-item-tag { font-size: 10px; font-weight: 700; color: #4c6a72; background: #edf5f7; border-radius: 6px; padding: 2px 7px; }
-.af-item-tag.cur { color: #fff; background: var(--primary, #2f3130); }
+.af-item-tag.cur { color: var(--on-accent); background: var(--accent); }
 /* 左スワイプで現れる非表示アクション。色は引いた量に応じて灰→赤へ寄る */
 .af-row-action {
   position: absolute; top: 0; bottom: 0; right: 0; width: 96px;

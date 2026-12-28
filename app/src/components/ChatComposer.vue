@@ -228,8 +228,8 @@ function insertMention(name: string): void {
 
 .chat-send-btn {
   flex-shrink: 0;
-  background: var(--primary);
-  color: #fff;
+  background: var(--accent);
+  color: var(--on-accent);
   border: none;
   border-radius: 22px;
   padding: 10px 18px;
@@ -245,6 +245,6 @@ function insertMention(name: string): void {
   cursor: default;
 }
 .chat-send-btn:not(:disabled):active {
-  background: var(--primary-deep);
+  background: var(--accent);
 }
 </style>

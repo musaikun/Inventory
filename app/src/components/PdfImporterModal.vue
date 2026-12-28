@@ -209,7 +209,7 @@ const {
 }
 .pdf-progress-fill {
   height: 100%;
-  background: var(--primary);
+  background: var(--accent-ink);
   border-radius: 3px;
   transition: width 0.3s ease;
 }

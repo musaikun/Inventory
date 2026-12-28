@@ -198,8 +198,8 @@ async function onStart() {
 .lp-card:disabled { opacity: 0.55; cursor: not-allowed; transform: none; }
 
 .lp-card-host {
-  background: var(--primary);
-  color: #fff;
+  background: var(--accent);
+  color: var(--on-accent);
   box-shadow: 0 4px 20px rgba(47,49,48,0.28);
 }
 .lp-card-host:hover:not(:disabled) {

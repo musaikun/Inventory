@@ -162,7 +162,7 @@ function apply(): void {
 .co-item { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .co-multi { flex: none; font-size: 11px; font-weight: 800; color: #a16207; background: #fef3c7; padding: 2px 8px; border-radius: 999px; }
 .co-cutbar { display: flex; align-items: center; gap: 8px; padding: 6px 10px; background: var(--primary-weak, #f3f4f3); border-top: 1px dashed var(--primary); }
-.co-cut { flex: 1; min-height: 40px; border: none; border-radius: 10px; background: var(--primary); color: #fff; font-size: 13px; font-weight: 800; cursor: pointer; }
+.co-cut { flex: 1; min-height: 40px; border: none; border-radius: 10px; background: var(--accent); color: var(--on-accent); font-size: 13px; font-weight: 800; cursor: pointer; }
 .co-cut-note { flex: 1; font-size: 12px; color: #4c6a72; text-align: center; }
 .co-cut-x { flex: none; width: 40px; min-height: 40px; border: none; background: none; color: #4c6a72; cursor: pointer; }
 .co-join { align-self: center; border: 1px dashed var(--border, #d6e6ea); background: var(--bg, #f6fafb); color: #4c6a72; border-radius: 999px; font-size: 12px; padding: 4px 14px; min-height: 32px; cursor: pointer; }

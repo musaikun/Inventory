@@ -56,7 +56,7 @@ const rateCls = (r: number | null) => (r == null ? '' : r < RED_BELOW ? 'bad' : 
 .ro { display: grid; gap: 12px; }
 .ro-seg { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
 .ro-seg button { min-height: 44px; border: 0; border-radius: 12px; background: var(--surface, #fff); color: #303130; font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
-.ro-seg button[aria-pressed=true] { background: #2f3130; color: #fff; }
+.ro-seg button[aria-pressed=true] { background: var(--accent); color: var(--on-accent); }
 .ro-p { width: 100%; min-height: 48px; display: flex; align-items: center; gap: 8px; border: 0; border-top: 1px solid #f1f5f9; background: none; font: inherit; font-size: 14px; color: var(--text); text-align: left; cursor: pointer; }
 .ro-p:first-child { border-top: 0; }
 .ro-p b { flex: 1; min-width: 0; overflow-wrap: anywhere; }

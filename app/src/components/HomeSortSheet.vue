@@ -121,5 +121,5 @@ function addFirstAxis() {
 .ht-sh-new .ht-sh-b.add { text-align: center; }
 .ht-sh-new .ht-sh-b.add:disabled { opacity: .45; cursor: default; }
 .ht-sh-bar { height: 6px; border-radius: 3px; background: #dbeef2; overflow: hidden; }
-.ht-sh-bar span { display: block; height: 100%; background: #2f3130; }
+.ht-sh-bar span { display: block; height: 100%; background: var(--accent-ink); }
 </style>

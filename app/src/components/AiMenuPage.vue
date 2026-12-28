@@ -133,7 +133,7 @@ const dayLabel = (iso: string | null): string => (iso ? `${new Date(iso).getMont
 .am-steps { margin: 0; padding-left: 20px; display: grid; gap: 6px; font-size: 13.5px; line-height: 1.5; color: #23414a; }
 .am-url { display: flex; align-items: center; gap: 8px; margin: 8px 0; padding: 8px 10px; border-radius: 10px; background: #eef4f6; }
 .am-url code { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: 13px; color: #12303a; }
-.am-copy { flex: none; min-height: 36px; padding: 0 12px; border: none; border-radius: 10px; background: var(--primary, #2f3130); color: #fff; font: inherit; font-size: 13px; font-weight: 800; cursor: pointer; }
+.am-copy { flex: none; min-height: 36px; padding: 0 12px; border: none; border-radius: 10px; background: var(--accent); color: var(--on-accent); font: inherit; font-size: 13px; font-weight: 800; cursor: pointer; }
 .am-note { margin: 8px 0 0; font-size: 12.5px; color: #4c6a72; line-height: 1.5; }
 .am-row { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-top: 1px solid #e4eef1; }
 .am-tx { flex: 1; min-width: 0; display: grid; padding: 0; border: 0; background: none; font: inherit; text-align: left; cursor: pointer; }

@@ -206,7 +206,7 @@ const daySwipe = {
 .dt-dot:disabled { cursor: default; }
 .dt-dot.done { background: #22a55a; border-color: #22a55a; }
 .dt-dot.missed { color: #dc3b3b; border-color: #dc3b3b; }
-.dt-dot.live { background: #2f3130; border-color: #dedfde; }
+.dt-dot.live { background: var(--accent-ink); border-color: #dedfde; }
 .dt-to { position: relative; z-index: 1; flex: none; width: 24px; height: 24px; margin-top: 7px; display: grid; place-items: center; background: #f4f7f8; font-size: 17px; font-weight: 700; color: #303130; cursor: pointer; }
 .dt-ad .dt-to { margin-top: 0; background: none; }
 .dt-to.missed { color: #b91c1c; }

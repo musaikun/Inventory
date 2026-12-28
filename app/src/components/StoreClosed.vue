@@ -61,7 +61,7 @@ const drop = (x: [string, string]) => { const v = now(); void save({ ...v, dates
 .sc small { font-size: 13px; font-weight: 500; color: #526570; }
 .sc-w { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
 .sc button { min-height: 44px; border: 0; border-radius: 10px; background: #e5ecef; color: #303130; font: inherit; font-weight: 700; cursor: pointer; }
-.sc-w button[aria-pressed=true] { background: #2f3130; color: #fff; }
+.sc-w button[aria-pressed=true] { background: var(--accent); color: var(--on-accent); }
 .sc button:disabled { opacity: .5; }
 .sc-d { display: flex; align-items: center; justify-content: space-between; min-height: 48px; font-weight: 700; }
 .sc-d button, .sc .sc-a { background: none; color: #303130; padding: 0; }

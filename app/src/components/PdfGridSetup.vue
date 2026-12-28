@@ -240,7 +240,7 @@ useEscapeKey(onEscape)
 .gs-fig-box i { border: 1.5px solid var(--primary); border-radius: 2px; background: #fff; }
 .gs-fig-txt { font-size: 12px; line-height: 1.55; color: var(--text); }
 .gs-fig-txt b { color: var(--primary); font-size: 13px; }
-.gs-fig-txt em { display: inline-block; font-style: normal; background: var(--primary); color: #fff;
+.gs-fig-txt em { display: inline-block; font-style: normal; background: var(--accent); color: var(--on-accent);
   font-size: 9px; font-weight: 800; border-radius: 5px; padding: 1px 5px; margin-left: 5px;
   vertical-align: 1px; }
 .gs-fig-sw { display: block; font-size: 10.5px; color: var(--text-muted); margin-top: 2px; }
@@ -262,7 +262,7 @@ useEscapeKey(onEscape)
 .gs-head { border: 1px solid var(--border); background: var(--surface); color: var(--text);
   border-radius: 16px; padding: 5px 11px; font-size: 11.5px; font-weight: 700; cursor: pointer;
   max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.gs-head.on { border-color: var(--primary); background: var(--primary); color: #fff; }
+.gs-head.on { border-color: var(--accent); background: var(--accent); color: var(--on-accent); }
 
 .gs-table-wrap { border: 1px solid var(--border); border-radius: 10px; overflow: auto;
   max-height: 42vh; -webkit-overflow-scrolling: touch; }

@@ -120,7 +120,7 @@ const kind = ref('done')
 .wh-body { flex: 1; min-height: 0; overflow-y: auto; padding: 6px 14px calc(24px + env(safe-area-inset-bottom, 0px)); display: grid; gap: 8px; align-content: start; }
 .wh-seg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
 .wh-seg button { min-height: 44px; border: 0; border-radius: 12px; background: var(--surface, #fff); color: #303130; font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
-.wh-seg button[aria-pressed=true] { background: #2f3130; color: #fff; }
+.wh-seg button[aria-pressed=true] { background: var(--accent); color: var(--on-accent); }
 .wh-q, .wh-kind select { min-height: 44px; box-sizing: border-box; padding: 0 12px; border: 1px solid var(--border, #cad7db); border-radius: 12px; background: var(--surface, #fff); color: var(--text); font: inherit; font-size: 16px; min-width: 0; }
 .wh-kind { flex: none; display: flex; align-items: center; gap: 10px; margin: 4px 14px 6px; font-size: 14px; font-weight: 700; }
 .wh-kind select { flex: 1; }

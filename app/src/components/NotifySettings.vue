@@ -80,7 +80,7 @@ async function onTest() {
 .ns-t small { display: block; color: var(--text-muted, #4c6a72); font-size: 12px; line-height: 1.5; margin-top: 2px; }
 .ns-sw { flex: none; width: 50px; height: 30px; border-radius: 999px; border: none; background: #c3d3d8; position: relative; cursor: pointer; transition: background .2s; }
 .ns-sw::after { content: ''; position: absolute; top: 3px; left: 3px; width: 24px; height: 24px; border-radius: 50%; background: #fff; transition: left .2s; box-shadow: 0 1px 3px rgba(0, 0, 0, .25); }
-.ns-sw[aria-checked="true"] { background: var(--primary, #2f3130); }
+.ns-sw[aria-checked="true"] { background: var(--accent-ink); }
 .ns-sw[aria-checked="true"]::after { left: 23px; }
 .ns-sw:disabled { opacity: .5; cursor: not-allowed; }
 .ns-state { margin: 0; font-size: 12px; font-weight: 700; padding: 6px 10px; border-radius: 10px; background: var(--primary-weak, #f3f4f3); color: var(--primary, #2f3130); line-height: 1.5; }

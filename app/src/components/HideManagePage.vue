@@ -177,12 +177,12 @@ onUnmounted(() => { clearTimeout(_settleT); clearTimeout(_okT) })
 .hm-all { justify-self: end; border: none; background: none; color: var(--primary, #2f3130); font: inherit; font-size: 13px; font-weight: 700; padding: 4px 2px; cursor: pointer; }
 .hm-row { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 12px; background: #fff; border: 1.5px solid #d6e6ea; cursor: pointer; }
 .hm-row.on { border-color: var(--primary, #2f3130); background: #f2f3f2; }
-.hm-row input { flex: none; width: 20px; height: 20px; accent-color: var(--primary, #2f3130); }
+.hm-row input { flex: none; width: 20px; height: 20px; accent-color: var(--accent); }
 .hm-tx { flex: 1; min-width: 0; display: grid; }
 .hm-tx b { font-size: 15px; color: #12303a; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hm-tx small { font-size: 12px; color: #4c6a72; }
 .hm-stock { flex: none; font-style: normal; font-size: 12px; font-weight: 800; color: #b45309; }
 .hm-bar { flex: none; display: flex; gap: 8px; padding: 10px 12px calc(10px + env(safe-area-inset-bottom, 0px)); background: #fff; border-top: 1px solid #d6e6ea; }
-.hm-b { flex: 1; min-height: 48px; border: none; border-radius: 12px; background: var(--primary, #2f3130); color: #fff; font: inherit; font-size: 15px; font-weight: 800; cursor: pointer; }
+.hm-b { flex: 1; min-height: 48px; border: none; border-radius: 12px; background: var(--accent); color: var(--on-accent); font: inherit; font-size: 15px; font-weight: 800; cursor: pointer; }
 .hm-b.sub { flex: 0 0 auto; padding: 0 14px; background: #eef4f6; color: #3d545d; }
 </style>

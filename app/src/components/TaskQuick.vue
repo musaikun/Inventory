@@ -29,7 +29,7 @@ async function pick(c: RepeatChoice) {
   <div v-if="tomorrow || repeat || remind || $slots.default" :class="['tq', part]">
     <div class="tq-r">
       <button v-if="tomorrow" type="button" :disabled="busy" @click="move"><span aria-hidden="true" class="tq-a">→</span>明日にする</button>
-      <button v-if="remind" type="button" :disabled="busy" :aria-expanded="open === 'remind'" @click="toggle('remind')"><LineIcon name="bell" size="20" />リマインド</button>
+      <button v-if="remind" type="button" :disabled="busy" :aria-expanded="open === 'remind'" @click="toggle('remind')"><LineIcon name="bell" tone size="20" />リマインド</button>
       <button v-if="repeat" type="button" :disabled="busy" :aria-expanded="open === 'repeat'" @click="toggle('repeat')"><LineIcon name="repeat" size="20" />定期にする</button>
       <slot />
     </div>
@@ -53,7 +53,7 @@ async function pick(c: RepeatChoice) {
 .tq-r button[aria-expanded=true] { background: #e5e6e5; }
 .tq-c button { background: #fff; box-shadow: inset 0 0 0 1.5px #8fa9b1; }
 .tq button:disabled { opacity: .5; }
-.tq-a { font-size: 18px; line-height: 20px; }
+.tq-a { color: var(--tone-persimmon); font-size: 18px; line-height: 20px; }
 .tq > p { margin: 0; font-size: 13.5px; color: #a11d1d; }
 .tq > .tq-on { font-weight: 700; color: #262726; }
 </style>

@@ -216,7 +216,7 @@ small,.ta-v{color:#526d7e;font-size:13px;font-weight:500}
 .note{padding:0 19px}
 footer{border-top:1px solid #e2eaef;padding:12px 19px calc(16px + env(safe-area-inset-bottom));display:grid;grid-template-columns:2fr 3fr}
 footer button{color:#446073}
-footer .ta-go{background:#2f3130;color:white;text-align:center}
+footer .ta-go{background:var(--accent);color:var(--on-accent);text-align:center}
 footer .ta-go:disabled{background:#8b908e}
 [role=alert]{color:#a43a35}
 </style>

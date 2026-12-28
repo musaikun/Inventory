@@ -74,7 +74,7 @@ small { font-size: 13px; font-weight: 500; color: #526570; }
 .gr-sheet header { display: flex; justify-content: space-between; align-items: center; gap: 10px; overflow-wrap: anywhere; }
 .gr-sheet button { font: inherit; color: #303130; border: 0; background: none; min-height: 44px; cursor: pointer; }
 .gr-sheet button:disabled { opacity: .5; }
-.gr-sheet .primary { background: #2f3130; color: #fff; border-radius: 12px; font-weight: 700; }
+.gr-sheet .primary { background: var(--accent); color: var(--on-accent); border-radius: 12px; font-weight: 700; }
 .gr-sheet .stop, [role=alert] { color: #a43a35; }
 [role=alert] { margin: 0; }
 h3 { margin: 0 0 6px; font-size: 14px; }
@@ -83,5 +83,5 @@ li { display: grid; justify-items: center; padding: 5px 2px; border-radius: 10px
 li.ok { background: #e2f3ea; color: #146c43; }
 fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
 fieldset label { display: flex; align-items: center; gap: 10px; min-height: 44px; overflow-wrap: anywhere; }
-input { accent-color: #303130; width: 20px; height: 20px; }
+input { accent-color: var(--accent); width: 20px; height: 20px; }
 </style>

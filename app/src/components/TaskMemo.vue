@@ -76,7 +76,7 @@ const _when = (iso: string) => { const d = new Date(iso); return Number.isNaN(d.
 <template>
   <section v-if="note || canWrite || canAppend || adds.length" class="tm" aria-label="メモ">
     <header class="tm-h">
-      <b><LineIcon name="note" /> メモ</b>
+      <b><LineIcon name="note" tone /> メモ</b>
       <button v-if="canWrite && !editing" type="button" class="tm-ed" @click="start">{{ note ? '編集' : '＋ 書く' }}</button>
     </header>
     <template v-if="editing">

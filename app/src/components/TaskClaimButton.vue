@@ -120,10 +120,10 @@ async function change(assignmentAction:keyof typeof messages) {
 .offer { background:#f6f7f6; padding:10px 14px; border-radius:14px; font-size:14px; color:#174647 }
 .offer summary { cursor:pointer; line-height:44px; font-weight:700 }
 .offer select,.accept { min-height:44px; max-width:100%; border-radius:10px; padding:0 10px; font-size:16px }
-.accept { background:#2f3130; color:white; border:0; margin:6px 12px 6px 0 }
+.accept { background:var(--accent); color:var(--on-accent); border:0; margin:6px 12px 6px 0 }
 .accept:disabled { opacity:.5 }
 .claim,.mine { flex:none; font-size:12px; font-weight:700; color:#2c2d2c }
 .claim { min-height:44px; border:none; background:transparent; padding:0 6px; cursor:pointer; text-decoration:underline; text-underline-offset:3px }
-.claim.pri { min-height:46px; border-radius:12px; background:#2f3130; color:#fff; font-size:15px; font-weight:800; text-decoration:none }
+.claim.pri { min-height:46px; border-radius:12px; background:var(--accent); color:var(--on-accent); font-size:15px; font-weight:800; text-decoration:none }
 .claim:disabled { opacity:.55 }
 </style>

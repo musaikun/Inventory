@@ -194,7 +194,7 @@ watch(() => props.mode, (m) => { sticky.value = m === 'stay'; run() })
 .bpv-seg { border: 1px solid var(--border); background: var(--surface); color: var(--text-muted);
   border-radius: 999px; padding: 5px 11px; font-size: 11.5px; font-weight: 700;
   white-space: nowrap; cursor: pointer; }
-.bpv-seg.on { background: var(--primary); border-color: var(--primary); color: #fff; }
+.bpv-seg.on { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 
 .bpv-body { overflow: auto; -webkit-overflow-scrolling: touch; }
 .bpv-tbl { width: 100%; border-collapse: collapse; font-size: 12.5px; }

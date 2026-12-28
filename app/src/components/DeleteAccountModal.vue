@@ -424,8 +424,8 @@ function onOverlay() {
 
 .da-btn-primary {
   width: 100%;
-  background: var(--primary);
-  color: #fff;
+  background: var(--accent);
+  color: var(--on-accent);
   border: none;
   margin-top: 4px;
 }

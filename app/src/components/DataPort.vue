@@ -265,7 +265,7 @@ defineExpose({ open: openPicker })
 .mm-rec-btns { display: flex; gap: 10px; }
 .mm-rec-btns .btn { flex: 1; }
 .mm-rec-done { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 70;
-  background: var(--primary); color: #fff; border-radius: 20px; padding: 8px 16px;
+  background: var(--accent); color: var(--on-accent); border-radius: 20px; padding: 8px 16px;
   font-size: 12px; font-weight: 800; }
 
 .mm-hidden-file { display: none; }
@@ -280,7 +280,7 @@ defineExpose({ open: openPicker })
   font-size: 12px; font-weight: 800; line-height: 1;
   cursor: pointer;
 }
-.mm-help-btn.on { background: var(--primary, #2f3130); color: #fff; border-color: var(--primary, #2f3130); }
+.mm-help-btn.on { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
 .mm-help-btn.danger.on { background: #dc2626; border-color: #dc2626; }
 
 .mm-help {

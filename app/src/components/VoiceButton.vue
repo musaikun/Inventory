@@ -33,8 +33,8 @@ defineEmits(['toggle'])
   height: 48px;
   flex-shrink: 0;
   border-radius: 12px;
-  background: var(--primary);
-  color: white;
+  background: var(--accent);
+  color: var(--on-accent);
   border: none;
   cursor: pointer;
   display: flex;

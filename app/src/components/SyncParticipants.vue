@@ -71,7 +71,7 @@ const emit = defineEmits<{ view: [person: SyncPerson] }>()
   background: var(--text-muted);
   flex-shrink: 0;
 }
-.participant-dot.me { background: var(--primary); }
+.participant-dot.me { background: var(--accent-ink); }
 .participant-dot.done { background: var(--success, #22c55e); }
 .participant-name { flex: 1; font-weight: 600; }
 .participant-me {

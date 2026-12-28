@@ -181,7 +181,7 @@ const activeView = computed(() =>
   bottom: 8px;
   width: 3px;
   border-radius: 0 3px 3px 0;
-  background: var(--primary);
+  background: var(--accent-ink);
 }
 
 .dt-nav-ico { font-size: 18px; width: 22px; text-align: center; flex-shrink: 0; }

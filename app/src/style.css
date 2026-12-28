@@ -28,17 +28,36 @@
   --shadow:       0 2px 8px rgba(0,0,0,0.08);
   /* 見出しの下の細い線。青は使わない（ロゴの輪は AppMark などが自分で持つ） */
   --grad-ring:    linear-gradient(90deg, #4a4d4c, #9a9f9d);
-  /* 主なボタン。青・水色のグラデーションはやめ、墨色の単色に（User 2026-12-28）。名前は使う所が多いのでそのまま */
-  --grad-btn:     linear-gradient(var(--primary), var(--primary));
-  --on-grad:      #fff;
+  /* ボタンと選択中の色。設定の「ボタンの色」で選ぶ（useAccent.ts・User 2026-12-28）。
+     accent は塗り、on-accent はその上の文字、accent-ink は白地の上に細く出すとき（からしは薄くて見えないので濃くする）。
+     文字・リンク・枠の墨色は --primary のまま変えない */
+  --accent:       #e8b23a;
+  --on-accent:    #2b2925;
+  --accent-ink:   #8a6100;
+  --grad-btn:     linear-gradient(var(--accent), var(--accent));
+  --on-grad:      var(--on-accent);
+  /* 小さな線のアイコンの色（iconTone.ts）。青・青緑・紫は使わない */
+  --tone-mustard: #a87400;
+  --tone-persimmon: #c4571b;
+  --tone-crimson: #a63d52;
+  --tone-grass:   #617a1b;
+  --tone-brown:   #8a5a3a;
   /* 主なボタンの地と文字。発注（オレンジ）の画面では単色に戻す */
   --btn-bg:       var(--grad-btn);
   --btn-fg:       var(--on-grad);
 }
 
+:root[data-accent=crimson] { --accent: #8f2f45; --on-accent: #fff; --accent-ink: #8f2f45; }
+:root[data-accent=grass] { --accent: #617a1b; --on-accent: #fff; --accent-ink: #617a1b; }
+:root[data-accent=brown] { --accent: #7a5236; --on-accent: #fff; --accent-ink: #7a5236; }
+:root[data-accent=ink] { --accent: #2f3130; --on-accent: #fff; --accent-ink: #2f3130; }
+
 /* 発注確認セッションのオレンジテーマ（このクラスが付いた要素配下だけ変色） */
 .theme-order {
   --primary:        #ea580c;
+  --accent:         #ea580c;
+  --on-accent:      #fff;
+  --accent-ink:     #c2410c;
   --primary-bright: #f97316;
   --primary-soft:   #ffedd5;
   --primary-weak:   #fff7ed;
@@ -212,7 +231,7 @@ body[data-view="session"] .voice-section { padding: 12px 12px 10px; }
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: var(--primary);
+  background: var(--accent-ink);
   animation: cpulse 1.5s ease-in-out infinite;
   flex-shrink: 0;
 }
@@ -385,8 +404,8 @@ body[data-view="session"] .voice-section { padding: 12px 12px 10px; }
   width: 48px;
   height: 48px;
   border-radius: 12px;
-  background: var(--primary);
-  color: white;
+  background: var(--accent);
+  color: var(--on-accent);
   border: none;
   font-size: 20px;
   cursor: pointer;
@@ -589,8 +608,8 @@ body[data-view="session"] .voice-section { padding: 12px 12px 10px; }
 
 .btn-new-session {
   flex: 2;
-  background: var(--primary);
-  color: white;
+  background: var(--accent);
+  color: var(--on-accent);
   border: none;
   border-radius: 12px;
   padding: 14px;

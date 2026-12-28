@@ -280,7 +280,7 @@ const ST_LABEL: Record<string, string> = { y: '全部済み', p: '一部', x: '�
 .jm-c .n { display: grid; place-items: center; min-width: 22px; height: 22px; font-size: 13px; font-weight: 800; }
 .jm-c.out .n { color: #587076; font-weight: 600; }
 .jm-c.sun .n { color: #c62828; } .jm-c.sat .n { color: #1d4ed8; }
-.jm-c.today .n { border-radius: 50%; background: var(--primary, #2f3130); color: #fff; }
+.jm-c.today .n { border-radius: 50%; background: var(--accent); color: var(--on-accent); }
 .jm-c .hol { font-size: 8px; font-weight: 800; color: #c2410c; line-height: 1.1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .tag { font-size: 9.5px; font-weight: 800; line-height: 1.3; padding: 1px 4px; border-radius: 5px; max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .tag.stock { background: #f2f3f2; color: #2f302f; } .tag.order { background: #fdeedd; color: #9a4a07; } .tag.plan { background: #efe9fd; color: #5b33b6; } .tag.more { background: #eef2f4; color: #4c6a72; }

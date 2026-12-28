@@ -101,12 +101,12 @@ const {
 .af-sheet-item-go { flex-shrink: 0; border: none; background: none; font-size: 12px; font-weight: 800; color: var(--primary, #2f3130); cursor: pointer; }
 /* 振り分け済みシートの並び替え */
 .af-sheet-sort { margin-left: auto; flex-shrink: 0; border: 1px solid var(--primary-border, #c5c9c7); background: #fff; color: var(--primary, #2f3130); border-radius: 9px; font-size: 12px; font-weight: 800; padding: 7px 11px; cursor: pointer; white-space: nowrap; }
-.af-sheet-sort.on { background: var(--primary, #2f3130); color: #fff; border-color: var(--primary, #2f3130); }
+.af-sheet-sort.on { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
 .af-sheet-head .af-sheet-close { margin-left: 0; }
 .af-sheet-sortbar { display: flex; gap: 8px; padding: 0 16px 8px; }
 .af-sheet-tap { flex: 1; min-width: 0; border: 1px dashed var(--primary-border, #c5c9c7); background: #fff; color: var(--primary, #2f3130); border-radius: 9px; font-size: 12px; font-weight: 800; padding: 9px; cursor: pointer; }
 .af-sheet-tap.on { border-style: solid; background: var(--primary-weak, #f3f4f3); }
-.af-sheet-apply { flex-shrink: 0; border: none; background: var(--primary, #2f3130); color: #fff; border-radius: 9px; font-size: 12px; font-weight: 800; padding: 9px 14px; cursor: pointer; }
+.af-sheet-apply { flex-shrink: 0; border: none; background: var(--accent); color: var(--on-accent); border-radius: 9px; font-size: 12px; font-weight: 800; padding: 9px 14px; cursor: pointer; }
 .af-sheet-apply:disabled { background: #bfd6dc; cursor: not-allowed; }
 /* 並び替え中は、行を掴むまでの間もブラウザにスクロールさせる（touch-action を置かない） */
 .af-sheet-list.sorting { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
@@ -119,7 +119,7 @@ const {
 .af-sheet-item-name.as-text { cursor: inherit; }
 /* タップ順。押した順の番号がそのまま上からの並びになる */
 .af-sheet-no { flex-shrink: 0; width: 30px; height: 30px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 800; color: #bfd6dc; border: 1.5px solid #d6e6ea; background: #fff; }
-.af-sheet-item.picked .af-sheet-no { background: var(--primary, #2f3130); color: #fff; border-color: var(--primary, #2f3130); }
+.af-sheet-item.picked .af-sheet-no { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
 .af-sheet-item.picked { background: var(--primary-weak, #f3f4f3); border-color: var(--primary-border, #c5c9c7); }
 .af-item-moved { flex-shrink: 0; margin-left: 6px; font-size: 10.5px; font-weight: 900; padding: 1px 6px; border-radius: 999px; background: #fef3c7; color: #b45309; }
 .af-empty { padding: 24px 16px; color: #587076; font-size: 13px; text-align: center; line-height: 1.6; }

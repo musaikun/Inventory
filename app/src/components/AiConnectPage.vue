@@ -97,7 +97,7 @@ const toApp = () => window.location.replace(window.location.pathname)
 .acp-sure { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-weight: 600; }
 .acp-error { font-size: 12px; color: var(--danger); background: #fef2f2; border-radius: 8px; padding: 8px 12px; margin-top: 10px; }
 .acp-btn { width: 100%; padding: 13px; font-size: 15px; font-weight: 700; border-radius: 10px; border: none; cursor: pointer; margin-top: 12px; }
-.acp-btn-primary { background: var(--primary); color: #fff; }
+.acp-btn-primary { background: var(--accent); color: var(--on-accent); }
 .acp-btn-primary:disabled { opacity: 0.5; cursor: default; }
 .acp-btn-link { background: none; color: var(--text-muted); }
 </style>

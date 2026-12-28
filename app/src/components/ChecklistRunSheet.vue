@@ -113,7 +113,7 @@ useLayerWhile(() => skipping.value, () => { skipping.value = '' })
         </div>
         <div v-if="canCopy" class="cr-row">
           <button type="button" class="cr-mini" @click="emit('copy', cl)"><LineIcon name="file" /> 別の日にコピー</button>
-          <button type="button" class="cr-mini" @click="emit('fav', cl)"><LineIcon name="star" /> お気に入りに入れる</button>
+          <button type="button" class="cr-mini" @click="emit('fav', cl)"><LineIcon name="star" tone /> お気に入りに入れる</button>
         </div>
       </div>
     </div>
@@ -132,7 +132,7 @@ useLayerWhile(() => skipping.value, () => { skipping.value = '' })
 .cr-top b { font-size: 21px; }
 .cr-top small { font-size: 12.5px; color: var(--text-muted); font-weight: 700; }
 .cr-bar { height: 7px; border-radius: 4px; background: #dbe8ec; overflow: hidden; }
-.cr-bar i { display: block; height: 100%; background: #2f3130; transition: width .2s; }
+.cr-bar i { display: block; height: 100%; background: var(--accent-ink); transition: width .2s; }
 .cr-note { margin: 10px 14px 0; font-size: 12.5px; color: var(--text-muted); }
 .cr-list { flex: 1; overflow-y: auto; list-style: none; margin: 0; padding: 10px 12px; display: grid; gap: 8px; align-content: start; max-width: 600px; width: 100%; box-sizing: border-box; align-self: center; }
 .cr-li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; background: var(--surface); border: 2px solid transparent; border-radius: 14px; padding: 6px 12px; box-shadow: 0 1px 4px rgba(0,0,0,.05); }
@@ -155,6 +155,6 @@ useLayerWhile(() => skipping.value, () => { skipping.value = '' })
 .cr-row { display: flex; gap: 8px; justify-content: flex-end; }
 .cr-mini { min-height: 44px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--text); font: inherit; font-weight: 700; padding: 0 14px; cursor: pointer; }
 .cr-mini.grow { flex: 1; }
-.cr-go { min-height: 42px; border: none; border-radius: 10px; background: #2f3130; color: #fff; font: inherit; font-weight: 800; padding: 0 14px; cursor: pointer; }
+.cr-go { min-height: 42px; border: none; border-radius: 10px; background: var(--accent); color: var(--on-accent); font: inherit; font-weight: 800; padding: 0 14px; cursor: pointer; }
 .cr-err { margin: 0 14px; font-size: 12.5px; color: #b91c1c; font-weight: 700; }
 </style>

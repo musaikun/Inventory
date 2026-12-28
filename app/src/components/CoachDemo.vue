@@ -59,9 +59,9 @@ defineExpose({ open })
 .cd-title { font-size: 16px; font-weight: 900; color: var(--text, #12303a); text-align: center; }
 .cd-scene { background: var(--bg, #edf5f7); border-radius: 14px; padding: 12px; min-height: 210px; position: relative; overflow: hidden; }
 .cd-cap { margin: 0; min-height: 3em; font-size: 14px; font-weight: 700; color: var(--text, #12303a); line-height: 1.5; display: flex; gap: 8px; align-items: flex-start; }
-.cd-cap b { flex: none; width: 22px; height: 22px; border-radius: 50%; background: var(--primary, #2f3130); color: #fff; font-size: 12px; display: grid; place-items: center; }
+.cd-cap b { flex: none; width: 22px; height: 22px; border-radius: 50%; background: var(--accent); color: var(--on-accent); font-size: 12px; display: grid; place-items: center; }
 .cd-dots { display: flex; justify-content: center; gap: 6px; }
 .cd-dots button { width: 8px; height: 8px; padding: 0; border-radius: 50%; border: none; background: #cbd5e1; cursor: pointer; }
-.cd-dots button.on { background: var(--primary, #2f3130); width: 18px; border-radius: 9px; }
-.cd-go { min-height: 46px; border: none; border-radius: 12px; background: var(--primary, #2f3130); color: #fff; font-size: 15px; font-weight: 900; cursor: pointer; }
+.cd-dots button.on { background: var(--accent-ink); width: 18px; border-radius: 9px; }
+.cd-go { min-height: 46px; border: none; border-radius: 12px; background: var(--accent); color: var(--on-accent); font-size: 15px; font-weight: 900; cursor: pointer; }
 </style>

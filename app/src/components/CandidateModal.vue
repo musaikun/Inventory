@@ -174,8 +174,8 @@ const noMatchNotice = computed(() => props.searchTerm && !hasMatch.value)
 }
 .create-btn.primary {
   border-style: solid;
-  background: var(--primary, var(--primary-bright));
-  color: white;
+  background: var(--accent);
+  color: var(--on-accent);
 }
 .create-btn:active { opacity: 0.85; }
 .create-qty {
