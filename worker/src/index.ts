@@ -21,6 +21,7 @@ import { isAllowedOrigin, corsHeaders, jsonResponse, resultResponse } from './ht
 import { Pass, DB, route, dispatch } from './routeTable.js'
 import type { Route, RouteCtx, StoreCtx } from './routeTable.js'
 import { getField } from './unknownField.js'
+import { roomStoreGate } from './roomGate.js'
 import type { StoreRow } from './d1Rows.js'
 import { STORE_DATA_ROUTES } from './storeDataRoutes.js'
 import { STORE_STAFF_ROUTES } from './storeStaffRoutes.js'
@@ -330,30 +331,8 @@ const ROUTES: Route<RouteCtx>[] = [
     const code   = (roomMatch[1] ?? '').toUpperCase()
     const action = (roomMatch[2] ?? '').toLowerCase()
 
-    // 店舗存在確認はルーム認可境界の一部。DB未設定・D1障害を「存在するかもしれない」と
-    // 解釈してDOへ通すと、DO側でも保護状態を確認できず新規ホスト発行へ倒れ得るため閉じる。
-    if (!env.DB) {
-      return jsonResponse({ code: 'service_unavailable', error: 'サービスを一時的に利用できません' }, 503, origin, allowedOrigin)
-    }
-
-    const ip = clientIp(request)
-    // レート制限の読取失敗は本体を止めないが、直後の店舗認可は必ず成功を要求する。
-    if (await isIpBlocked(env.DB, ip, 'probe')) {
-      return jsonResponse({ error: 'アクセスが多すぎます。しばらく待ってから再度お試しください' }, 429, origin, allowedOrigin)
-    }
-    let store: Pick<StoreRow, 'shop_code'> | null
-    try {
-      store = await env.DB.prepare(
-        'SELECT shop_code FROM stores WHERE shop_code = ? AND deleted_at IS NULL AND deletion_pending_at IS NULL'
-      ).bind(code).first<Pick<StoreRow, 'shop_code'>>()
-    } catch (e) {
-      console.error('[Worker] room gate store lookup failed (fail-closed):', getField(e, 'message') ?? e)
-      return jsonResponse({ code: 'service_unavailable', error: 'サービスを一時的に利用できません' }, 503, origin, allowedOrigin)
-    }
-    if (!store) {
-      await recordIpFail(env.DB, ip, 'probe')
-      return jsonResponse({ error: 'ルームが見つかりません' }, 404, origin, allowedOrigin)
-    }
+    const denied = await roomStoreGate(env.DB, request, code, origin, allowedOrigin)
+    if (denied) return denied
 
     // 種類でルーム（DOインスタンス）を分ける。棚卸=既定、発注=:order。
     // ユーザーが見るコードは shopCode のままで、?type=order でDO名だけ切り替える。

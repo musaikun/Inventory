@@ -153,6 +153,28 @@ export function mergeItemIds(prev: unknown, next: unknown): Obj {
   return { ...Object.fromEntries(keep), ...spreadOf(next) }
 }
 
+const _isMap = (v: unknown): boolean => !!v && typeof v === 'object' && !Array.isArray(v)
+
+/** 知らない古い端末の保存で、前の値（写真・品目の ID・統合・包装・導線）を消さない */
+function _keepUnknownKeys(body: unknown, prev: unknown, { lacksImages, lacksRoute, hasIds }: { lacksImages: boolean, lacksRoute: boolean, hasIds: boolean }): unknown {
+  const prevImages = getField(prev, 'images')
+  if (lacksImages && prevImages && typeof prevImages === 'object' && !Array.isArray(prevImages)) body = { ...spreadOf(body), images: prevImages }
+  const prevItemIds = getField(prev, 'itemIds')
+  const prevIds = prevItemIds && typeof prevItemIds === 'object' && !Array.isArray(prevItemIds) ? prevItemIds : null
+  if (prevIds) body = { ...spreadOf(body), itemIds: hasIds ? mergeItemIds(prevIds, getField(body, 'itemIds')) : prevIds }
+  // 統合の付け替え・「別の品目」の組（ITEM-001 I-5）: 知らない古い端末の保存では前の値を残す。知っている端末の値が正（元に戻すで消えるため重ねない）
+  if (getField(body, 'itemAliases') === undefined && getField(prev, 'itemAliases') !== undefined) body = { ...spreadOf(body), itemAliases: getField(prev, 'itemAliases') }
+  if (getField(body, 'notDuplicates') === undefined && getField(prev, 'notDuplicates') !== undefined) body = { ...spreadOf(body), notDuplicates: getField(prev, 'notDuplicates') }
+  // 包装（ケース・間の単位・＋−の増え方・D-050）: 知らない古い端末の保存では前の値を残す
+  if (getField(body, 'packs') === undefined && getField(prev, 'packs') !== undefined) body = { ...spreadOf(body), packs: getField(prev, 'packs') }
+  if (lacksRoute && Array.isArray(getField(prev, 'axisGroupsR'))) {
+    const withRoute = spreadOf(body)
+    for (const k of ROUTE_KEYS) if (getField(prev, k) !== undefined) withRoute[k] = getField(prev, k)
+    body = withRoute
+  }
+  return body
+}
+
 // PUT /store/:code/config
 export async function handleConfigPut(db: D1Database, code: string, body: unknown, { logFor = null }: { logFor?: ConfigLogFor | null } = {}) {
   let prevSaved: unknown = null
@@ -162,8 +184,7 @@ export async function handleConfigPut(db: D1Database, code: string, body: unknow
   // 新しい端末は写真が0枚でも `images: {}` を送るので、キーが無いときだけ前の値を引き継ぐ。
   // 導線（axisGroupsR ほか・2026-10-30）も同じ。導線を知らない端末の保存で消さない。
   const lacksImages = getField(body, 'images') === undefined, lacksRoute = !Array.isArray(getField(body, 'axisGroupsR'))
-  const sentIds = getField(body, 'itemIds')
-  const hasIds = sentIds && typeof sentIds === 'object' && !Array.isArray(sentIds)
+  const hasIds = _isMap(getField(body, 'itemIds'))
   // 品目の ID（ITEM-001）は消さない: 知らない古い端末の保存では前の値を残し、知っている端末の保存は前の値に重ねる
   // （消した品目の ID も残すため、送られてこなかった対応を落とさない）
   if (body && typeof body === 'object' && !Array.isArray(body)) {
@@ -172,21 +193,7 @@ export async function handleConfigPut(db: D1Database, code: string, body: unknow
       current = read
       const prev = read.config
       prevSaved = prev
-      const prevImages = getField(prev, 'images')
-      if (lacksImages && prevImages && typeof prevImages === 'object' && !Array.isArray(prevImages)) body = { ...spreadOf(body), images: prevImages }
-      const prevItemIds = getField(prev, 'itemIds')
-      const prevIds = prevItemIds && typeof prevItemIds === 'object' && !Array.isArray(prevItemIds) ? prevItemIds : null
-      if (prevIds) body = { ...spreadOf(body), itemIds: hasIds ? mergeItemIds(prevIds, getField(body, 'itemIds')) : prevIds }
-      // 統合の付け替え・「別の品目」の組（ITEM-001 I-5）: 知らない古い端末の保存では前の値を残す。知っている端末の値が正（元に戻すで消えるため重ねない）
-      if (getField(body, 'itemAliases') === undefined && getField(prev, 'itemAliases') !== undefined) body = { ...spreadOf(body), itemAliases: getField(prev, 'itemAliases') }
-      if (getField(body, 'notDuplicates') === undefined && getField(prev, 'notDuplicates') !== undefined) body = { ...spreadOf(body), notDuplicates: getField(prev, 'notDuplicates') }
-      // 包装（ケース・間の単位・＋−の増え方・D-050）: 知らない古い端末の保存では前の値を残す
-      if (getField(body, 'packs') === undefined && getField(prev, 'packs') !== undefined) body = { ...spreadOf(body), packs: getField(prev, 'packs') }
-      if (lacksRoute && Array.isArray(getField(prev, 'axisGroupsR'))) {
-        const withRoute = spreadOf(body)
-        for (const k of ROUTE_KEYS) if (getField(prev, k) !== undefined) withRoute[k] = getField(prev, k)
-        body = withRoute
-      }
+      body = _keepUnknownKeys(body, prev, { lacksImages, lacksRoute, hasIds })
     } catch { /* 前の値が読めなければそのまま保存する */ }
   }
   const now = _now()

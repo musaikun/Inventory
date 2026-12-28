@@ -131,6 +131,23 @@ const _itemMap = (snap: Rec): Map<string, Rec> => {
 }
 const _qty = (it: Rec | null | undefined): number | '' => (it && it.qty !== null && it.qty !== undefined && it.qty !== '' ? Number(it.qty) : '')
 
+/** 品目×日付の表の1行。money が null なら単価・在庫金額の列を外す */
+function _wideRow(n: string, maps: readonly Map<string, Rec>[], config: ExportBuildConfig, money: { price: number | '', sub: unknown } | null): Cell[] {
+  const any = maps.map(m => m.get(n)).find(Boolean)
+  return [
+    n, any?.category ?? config.categories?.[n] ?? '', any?.unit ?? config.units?.[n] ?? '',
+    ...(money ? [money.price] : []),
+    ...maps.map(m => _qty(m.get(n))),
+    ...(money ? [_num(money.sub)] : []),
+  ]
+}
+
+/** いちばん新しい回の単価（どの回にも無ければ null） */
+function _latestPrice(maps: readonly Map<string, Rec>[], n: string): number | null {
+  for (let i = maps.length - 1; i >= 0; i--) { const p = maps[i]?.get(n)?.unitPrice; if (p != null && p !== '') return Number(p) }
+  return null
+}
+
 /**
  * snaps は選んだ回（並びは問わない。古い順に並べ直す）。
  * layout: wide=品目×日付で1枚 / each=回ごとに1枚（今までと同じ形・過去の棚卸として取り込み直せる）
@@ -148,22 +165,10 @@ export function buildStocktakeSheets(
   const names = _stockNames(list, config)
   const maps = list.map(_itemMap)
   const latestMap = maps[maps.length - 1]
-  const priceOf = (n: string): number | '' => {
-    for (let i = maps.length - 1; i >= 0; i--) { const p = maps[i]?.get(n)?.unitPrice; if (p != null && p !== '') return Number(p) }
-    return _num(config.prices?.[n])
-  }
+  const priceOf = (n: string): number | '' => _latestPrice(maps, n) ?? _num(config.prices?.[n])
   const head = ['品目名', 'カテゴリ', '単位', ...(money ? ['単価'] : []), ...list.map(s => _md(s.date)), ...(money ? [`${_md(latest.date)} 在庫金額`] : [])]
   const rows: Cell[][] = [head]
-  for (const n of names) {
-    const any = maps.map(m => m.get(n)).find(Boolean)
-    const sub = latestMap?.get(n)?.subtotal
-    rows.push([
-      n, any?.category ?? config.categories?.[n] ?? '', any?.unit ?? config.units?.[n] ?? '',
-      ...(money ? [priceOf(n)] : []),
-      ...maps.map(m => _qty(m.get(n))),
-      ...(money ? [_num(sub)] : []),
-    ])
-  }
+  for (const n of names) rows.push(_wideRow(n, maps, config, money ? { price: priceOf(n), sub: latestMap?.get(n)?.subtotal } : null))
   if (money) {
     rows.push(['【合計金額】', '', '', '', ...list.map(s => _num(s.totalValue)), _num(latest.totalValue)])
   }

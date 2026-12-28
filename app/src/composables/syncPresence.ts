@@ -77,24 +77,26 @@ export function addSysMsg(text: string): void {
 
 const _PROTO_KEYS: unknown[] = ['__proto__', 'constructor', 'prototype']
 
+/** 一覧から消えた参加者を外す（notify なら退出を知らせる・入力中の印も消す） */
+function _removeLeft(incoming: ReadonlySet<unknown>, notify: boolean): void {
+  for (const id of Object.keys(participants)) {
+    if (incoming.has(id)) continue
+    const info = participants[id]
+    if (notify && info && !info.isMe) {
+      addSysMsg(`${info.name} が退出しました`)
+      hooks.onParticipantLeave?.(info.name)
+    }
+    delete participants[id]
+    _clearAllTypingByDevice(id)
+  }
+}
+
 /**
  * 参加者の一覧を揃える。notify なら入退室をチャットと画面へ知らせ、
  * 誰かが入ったら onArrive を呼ぶ（ホストが競合の止めを送り直す）。
  */
 export function updateParticipants(list: readonly ParticipantRow[], notify: boolean, onArrive: () => void): void {
-  const incoming = new Set(list.map(p => p.deviceId))
-  // 退出検出
-  for (const id of Object.keys(participants)) {
-    if (!incoming.has(id)) {
-      const info = participants[id]
-      if (notify && info && !info.isMe) {
-        addSysMsg(`${info.name} が退出しました`)
-        hooks.onParticipantLeave?.(info.name)
-      }
-      delete participants[id]
-      _clearAllTypingByDevice(id)  // 退出時に入力中インジケータを消す
-    }
-  }
+  _removeLeft(new Set(list.map(p => p.deviceId)), notify)
   // 入室検出 & 名前更新
   for (const p of list) {
     const id = p.deviceId

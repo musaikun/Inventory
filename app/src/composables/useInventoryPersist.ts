@@ -108,7 +108,11 @@ export function useInventoryPersist({ currentView, pendingSession, syncActive, s
       applyPersistedInventory(remoteInv, remote['recountFlags'])
       return
     }
-    const removed = isRecord(remote['removedAt']) ? remote['removedAt'] : {}
+    _mergeRemote(remoteInv, isRecord(remote['removedAt']) ? remote['removedAt'] : {})
+  }
+
+  /** 品目ごとに新しい方を採る。手元の品目は消さない（別のブラウザで未入力に戻した品目だけ消す） */
+  function _mergeRemote(remoteInv: Record<string, unknown>, removed: Record<string, unknown>): void {
     for (const [ingredient, entry] of Object.entries(remoteInv)) {
       if (!isRecord(entry) || typeof entry['qty'] !== 'number') continue
       const local = inventory[ingredient]

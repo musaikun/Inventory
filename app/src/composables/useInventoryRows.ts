@@ -51,6 +51,47 @@ interface GroupStat { total: number, filled: number }
 /** 導線の並びで、どの場所にも入っていない品目の見出し（最後に出す） */
 export const ROUTE_NONE = '導線に入っていない'
 
+/** 並び替えで決めた順。無い品目は品目リストの順で後ろ */
+function _sortByOwnOrder(arr: ItemRow[], own: readonly string[]): void {
+  const rank = new Map<string, number>()
+  own.forEach((n, i) => { if (!rank.has(n)) rank.set(n, i) })
+  const base = own.length
+  const at = (r: ItemRow) => rank.get(r.item) ?? base + (r.index === '*' ? 1e9 : r.index)
+  arr.sort((a, b) => at(a) - at(b))
+}
+
+/** 商品コード順。コードの無い品目は今の順（品目リストの順）で後ろ */
+function _sortByCode(arr: ItemRow[]): void {
+  const code = (r: ItemRow) => { const v = r.code; return v == null || String(v).trim() === '' ? null : String(v) }
+  const pos = new Map(arr.map((r, i) => [r, i]))
+  const p = (r: ItemRow) => pos.get(r) ?? 0
+  arr.sort((a, b) => {
+    const ca = code(a), cb = code(b)
+    if (ca && cb) return ca.localeCompare(cb, 'ja', { numeric: true }) || p(a) - p(b)
+    if (ca) return -1
+    if (cb) return 1
+    return p(a) - p(b)
+  })
+}
+
+/** 分類コード順（コードの無いものは後ろ）。どちらも無ければ null（五十音へ） */
+function _byCategoryCode(a: string, b: string, codes: Record<string, unknown> | undefined): number | null {
+  const codeA = codes?.[a], codeB = codes?.[b]
+  if (codeA != null && codeB != null) return Number(codeA) - Number(codeB)
+  if (codeA != null) return -1
+  if (codeB != null) return 1
+  return null
+}
+
+/** 振り分けで定義したグループ順（定義していないものは後ろ）。どちらも無ければ null（五十音へ） */
+function _byDefinedOrder(a: string, b: string, order: readonly string[]): number | null {
+  const ia = order.indexOf(a), ib = order.indexOf(b)
+  if (ia === -1 && ib === -1) return null
+  if (ia === -1) return 1
+  if (ib === -1) return -1
+  return ia - ib
+}
+
 export function useInventoryRows(props: RowsSource, config: Ref<RowsConfig>, sortMode: Ref<string>, filterMode: Ref<string>) {
   // 品目名の正規化はキャッシュする。1000品目の一覧では1打鍵ごとに全件を
   // normalize することになり、端末によっては入力が引っかかる。品目名は不変なので使い回せる。
@@ -204,6 +245,15 @@ export function useInventoryRows(props: RowsSource, config: Ref<RowsConfig>, sor
 
   // ジャンル / 汎用軸 / 導線によるグループ化（共通ロジック）
   // 軸・導線は多ロケーション対応: 1品目が複数グループに属する場合、各グループに複製して出す
+  /** 並べ方ごとの、グループの数・品目の順・グループの順（ジャンルは品目・グループの順を持たない） */
+  function _modeSource(mode: 'route' | 'category' | 'axisA' | 'axisB') {
+    const c = config.value
+    if (mode === 'category') return { statsMap: catRealStats.value, own: [], axisOrder: [] }
+    if (mode === 'route') return { statsMap: routeStats.value, own: c.axisItemOrderR ?? [], axisOrder: c.axisGroupsR ?? [] }
+    if (mode === 'axisA') return { statsMap: axisAStats.value, own: c.axisItemOrderA ?? [], axisOrder: c.axisGroupsA ?? [] }
+    return { statsMap: axisBStats.value, own: c.axisItemOrderB ?? [], axisOrder: c.axisGroupsB ?? [] }
+  }
+
   function _grouped(items: ItemRow[], mode: 'route' | 'category' | 'axisA' | 'axisB'): TableRow[] {
     const c = config.value
     const emptyLabel = mode === 'route' ? ROUTE_NONE : 'その他'
@@ -212,10 +262,7 @@ export function useInventoryRows(props: RowsSource, config: Ref<RowsConfig>, sor
       const arr = mode === 'route' ? row.tagR : mode === 'axisA' ? row.tagA : row.tagB
       return (Array.isArray(arr) && arr.length) ? arr : [emptyLabel]
     }
-    const statsMap = mode === 'category' ? catRealStats.value
-      : mode === 'route' ? routeStats.value
-      : mode === 'axisA' ? axisAStats.value
-      :                    axisBStats.value
+    const { statsMap, own, axisOrder } = _modeSource(mode)
 
     const groupMap = new Map<string, ItemRow[]>()
     for (const row of items) {
@@ -228,53 +275,16 @@ export function useInventoryRows(props: RowsSource, config: Ref<RowsConfig>, sor
     // グループの中の並び（User 2026-10-04）
     // - 並び替え（軸）: その並び替えで決めた順（振り分けの画面・数えた順）。無い品目は品目リストの順で後ろ
     // - ジャンル: 商品コードがあればコード順、無い品目は品目リスト（取込ファイル）の順で後ろ
-    if (mode === 'route' || mode === 'axisA' || mode === 'axisB') {
-      const own = (mode === 'route' ? c.axisItemOrderR : mode === 'axisA' ? c.axisItemOrderA : c.axisItemOrderB) ?? []
-      const rank = new Map<string, number>()
-      own.forEach((n, i) => { if (!rank.has(n)) rank.set(n, i) })
-      const base = own.length
-      const at = (r: ItemRow) => rank.get(r.item) ?? base + (r.index === '*' ? 1e9 : r.index)
-      for (const arr of groupMap.values()) {
-        arr.sort((a, b) => at(a) - at(b))
-      }
-    } else {
-      const code = (r: ItemRow) => { const v = r.code; return v == null || String(v).trim() === '' ? null : String(v) }
-      for (const arr of groupMap.values()) {
-        const pos = new Map(arr.map((r, i) => [r, i]))
-        const p = (r: ItemRow) => pos.get(r) ?? 0
-        arr.sort((a, b) => {
-          const ca = code(a), cb = code(b)
-          if (ca && cb) return ca.localeCompare(cb, 'ja', { numeric: true }) || p(a) - p(b)
-          if (ca) return -1
-          if (cb) return 1
-          return p(a) - p(b)
-        })
-      }
+    for (const arr of groupMap.values()) {
+      if (mode === 'category') _sortByCode(arr); else _sortByOwnOrder(arr, own)
     }
     // ジャンルは分類コード順（未設定は末尾）、軸は五十音順（未設定は末尾）
     // 軸は「振り分けページで定義したグループ順」を優先（未定義グループは末尾）
-    const axisOrder = mode === 'route' ? (c.axisGroupsR ?? [])
-      : mode === 'axisA' ? (c.axisGroupsA ?? [])
-      : mode === 'axisB' ? (c.axisGroupsB ?? [])
-      : []
     const sorted = [...groupMap.entries()].sort(([a], [b]) => {
       if (a === emptyLabel) return 1
       if (b === emptyLabel) return -1
-      if (mode === 'category') {
-        const codeA = c.categoryCodes?.[a]
-        const codeB = c.categoryCodes?.[b]
-        if (codeA != null && codeB != null) return Number(codeA) - Number(codeB)
-        if (codeA != null) return -1
-        if (codeB != null) return  1
-      } else {
-        const ia = axisOrder.indexOf(a), ib = axisOrder.indexOf(b)
-        if (ia !== -1 || ib !== -1) {
-          if (ia === -1) return 1
-          if (ib === -1) return -1
-          return ia - ib
-        }
-      }
-      return a.localeCompare(b, 'ja')
+      const first = mode === 'category' ? _byCategoryCode(a, b, c.categoryCodes) : _byDefinedOrder(a, b, axisOrder)
+      return first ?? a.localeCompare(b, 'ja')
     })
     const result: TableRow[] = []
     for (const [key, groupRows] of sorted) {

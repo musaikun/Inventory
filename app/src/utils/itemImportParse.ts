@@ -289,6 +289,9 @@ function _records(csvText: unknown): CsvRecord[] {
   return rows
 }
 
+/** 推奨フォーマットの並び替え軸の列（見出しが空・「発注点」なら -1） */
+const _axisCol = (headers: readonly string[], hasCategoryCol: boolean, at: number): number => (hasCategoryCol && headers[at] && headers[at] !== '発注点' ? at : -1)
+
 /**
  * 棚卸品目 CSV の解析（品目名,単位,単価,カテゴリ,エイリアス,…）。
  * 推奨フォーマット（exportConfigCSV の出力）に加え、旧2/3/4列フォーマットも受け付ける。
@@ -315,8 +318,8 @@ export function parseItemCSV(csvText: unknown, { keepMeta = false, splitByCode =
   const reorderIdx     = headers.indexOf('発注点')
   // 推奨フォーマットの並び替え軸列（10・11列目）。列名はそのまま軸名の候補になる。
   // 発注点列が繰り上がっている旧エクスポートを軸列と誤認しないよう名前で除外する。
-  const axisAIdx = (hasCategoryCol && headers[9]  && headers[9]  !== '発注点') ? 9  : -1
-  const axisBIdx = (hasCategoryCol && headers[10] && headers[10] !== '発注点') ? 10 : -1
+  const axisAIdx = _axisCol(headers, hasCategoryCol, 9)
+  const axisBIdx = _axisCol(headers, hasCategoryCol, 10)
 
   const parsed = _emptyParsed()
   parsed.headers          = headers
@@ -395,6 +398,19 @@ export interface MappedCsvOpts {
   headerNamed?: boolean
 }
 
+const _headerAt = (headers: readonly string[], at: number | null | undefined): string | null => (at != null ? (headers[at] ?? null) : null)
+
+/** 列の指定のうち、選ばれた列（0以上）だけ。reorderPoint・categoryCode・hidden は、このアプリの品目リスト（ownItemMapping）から来たときだけ入る */
+function _specOf(mapping: ItemMapping, nameCol: number): ItemSpec {
+  const spec: ItemSpec = { name: nameCol }
+  const keys: readonly ItemSpecKey[] = ['unit', 'price', 'category', 'code', 'lotSize', 'spec', 'prevMonth', 'axisA', 'axisB', 'reorderPoint', 'categoryCode', 'hidden']
+  for (const k of keys) {
+    const at = mapping[k]
+    if (at != null && at >= 0) spec[k] = at
+  }
+  return spec
+}
+
 export function parseMappedCSV(csvText: unknown, mapping: ItemMapping = {}, opts: MappedCsvOpts = {}): ParsedImport {
   const nameCol = mapping.name
   if (nameCol === null || nameCol === undefined) throw new Error('品目名列を選択してください')
@@ -417,18 +433,9 @@ export function parseMappedCSV(csvText: unknown, mapping: ItemMapping = {}, opts
   const headers = named ? records[headerRow]!.cols.map(h => h.trim()) : []   // headerRow + 1 行より多い
   const parsed  = _emptyParsed()
   parsed.headers     = headers
-  parsed.axisHeaders = [
-    mapping.axisA != null ? (headers[mapping.axisA] ?? null) : null,
-    mapping.axisB != null ? (headers[mapping.axisB] ?? null) : null,
-  ]
+  parsed.axisHeaders = [_headerAt(headers, mapping.axisA), _headerAt(headers, mapping.axisB)]
 
-  const spec: ItemSpec = { name: nameCol }
-  // reorderPoint・categoryCode・hidden は、このアプリの品目リスト（ownItemMapping）から来たときだけ入る
-  const keys: readonly ItemSpecKey[] = ['unit', 'price', 'category', 'code', 'lotSize', 'spec', 'prevMonth', 'axisA', 'axisB', 'reorderPoint', 'categoryCode', 'hidden']
-  for (const k of keys) {
-    const at = mapping[k]
-    if (at != null && at >= 0) spec[k] = at
-  }
+  const spec = _specOf(mapping, nameCol)
   parsed.hasReorderColumn = spec.reorderPoint !== undefined
   parsed.hasHiddenColumn  = spec.hidden !== undefined
 

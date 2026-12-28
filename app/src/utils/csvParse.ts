@@ -220,18 +220,19 @@ export function readNumericCell(raw: unknown, {
   if ('invalid' in parsed) return fail(`${columnLabel || '数値'}「${original}」は数値として読めません`)
 
   const n = parsed.value
-  if (positive && !(n > 0)) {
-    return fail(`${columnLabel || '数値'}「${original}」は0より大きい数値にしてください`)
-  }
-  if (!allowNegative && n < 0) {
-    return fail(`${columnLabel || '数値'}「${original}」は0以上の数値にしてください`)
-  }
-  // 上限はサーバーと同じ値。ここで弾かないと、確定の途中でサーバーが拒否して
-  // 「一部だけ入った」状態になる。
-  if (max !== null && max !== undefined && n > max) {
-    return fail(`${columnLabel || '数値'}「${original}」は上限（${max.toLocaleString('en-US')}）を超えています`)
-  }
-  return { value: n }
+  const outOfRange = _rangeReason(n, `${columnLabel || '数値'}「${original}」`, { positive, allowNegative, max })
+  return outOfRange ? fail(outOfRange) : { value: n }
+}
+
+/**
+ * 範囲の外なら理由の文（what は「数量「-1」」の形）。
+ * 上限はサーバーと同じ値。ここで弾かないと、確定の途中でサーバーが拒否して「一部だけ入った」状態になる
+ */
+function _rangeReason(n: number, what: string, { positive, allowNegative, max }: Pick<NumericCellOpts, 'positive' | 'allowNegative' | 'max'>): string | null {
+  if (positive && !(n > 0)) return `${what}は0より大きい数値にしてください`
+  if (!allowNegative && n < 0) return `${what}は0以上の数値にしてください`
+  if (max !== null && max !== undefined && n > max) return `${what}は上限（${max.toLocaleString('en-US')}）を超えています`
+  return null
 }
 
 /**

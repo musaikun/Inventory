@@ -33,6 +33,14 @@ export function scheduled(t:PersonalItem,day:string) {
 const LOAD_ERROR='個人タスクを取得できませんでした'
 // 同じ一覧を出している別の画面（ホームと業務管理）にも読み直させる
 const changed=ref(0)
+/** 登録で新しくできた1件の id（1件に決まらなければ ''） */
+function _madeId(list:readonly PersonalItem[], op:Command, before:ReadonlySet<string>):string {
+  if (op.op!=='add') return ''
+  const made=list.filter(t=>!before.has(t.id)&&t.text===op.text&&t.day===op.day&&t.repeat===op.repeat)
+  return made.length===1 ? (made[0]?.id ?? '') : ''
+}
+const _conflictMessage=(e:unknown):string|null=>(e instanceof ApiError && e.status===409 ? e.message : null)
+
 export function usePersonalTasks(clear:()=>void) {
   const items=ref<PersonalItem[]>([]), ready=ref(false), busy=ref(false), error=ref('')
   const tried=ref(false), failed=ref(false)   // 一度は読み終えた・最後の読み込みに失敗した
@@ -83,12 +91,12 @@ export function usePersonalTasks(clear:()=>void) {
       await load()
       changed.value++
       if (start!==session) return false
-      const made=op.op==='add'?items.value.filter(t=>!before.has(t.id)&&t.text===op.text&&t.day===op.day&&t.repeat===op.repeat):[]
-      return (made.length===1&&made[0]?.id)||true
+      return _madeId(items.value, op, before)||true
     } catch(e) {
       if (start!==session) return false
-      if (e instanceof ApiError && e.status===409) await load()
-      if (start===session) error.value=e instanceof ApiError && e.status===409 ? e.message : '保存できませんでした。通信を確認してください'
+      const conflict=_conflictMessage(e)   // 先に直されていたら読み直してその文を、ほかは通信の文を出す
+      if (conflict!==null) await load()
+      if (start===session) error.value=conflict ?? '保存できませんでした。通信を確認してください'
       return false
     } finally { if (start===session) busy.value=false }
   }

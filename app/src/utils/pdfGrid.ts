@@ -364,6 +364,15 @@ export function pdfPagesToTable(pages: readonly PdfPage[] | null | undefined, op
   return made(rows, outPages, edgesOfColumns(keep.map(i => cols[i]!)))
 }
 
+/** 0 でない数のうち、いちばん多く出る数（同じ回数なら大きい方）。無ければ 0 */
+function _modalCount(ns: readonly number[]): number {
+  const count = new Map<number, number>()
+  for (const n of ns) if (n) count.set(n, (count.get(n) ?? 0) + 1)
+  let modal = 0, modalN = 0
+  for (const [n, k] of count) if (k > modalN || (k === modalN && n > modal)) { modal = n; modalN = k }
+  return modal
+}
+
 /**
  * そろっていない行（＝ずれている可能性が高い行）の番号。
  *
@@ -395,13 +404,7 @@ export function oddRowIndexes(rows: readonly (readonly unknown[])[] | null | und
   const filledOf = (r: readonly unknown[]): number => r.filter(v => v !== '' && v != null).length
 
   // 値の入っているセルの数の多数派。見出しの行も同じ数なので一緒に数えてよい
-  const count = new Map<number, number>()
-  for (const r of body) {
-    const n = filledOf(r)
-    if (n) count.set(n, (count.get(n) ?? 0) + 1)
-  }
-  let modal = 0, modalN = 0
-  for (const [n, k] of count) if (k > modalN || (k === modalN && n > modal)) { modal = n; modalN = k }
+  const modal = _modalCount(body.map(filledOf))
 
   // いつも数字の列。そろっている行のうち、数字を持つ行（＝データの行）だけで見る
   const dataRows = body.filter(r => filledOf(r) === modal && r.some(isNumberish))
@@ -428,7 +431,7 @@ export function oddRowIndexes(rows: readonly (readonly unknown[])[] | null | und
     const n = filledOf(r)
     if (!n) return
     if (headerKey !== null && r.join(KEY) === headerKey) return
-    if (modalN > 0 && n !== modal) { out.push(i); return }
+    if (modal > 0 && n !== modal) { out.push(i); return }   // 多数派がある（値の入った行がある）とき
     if (r.some((v, c) => numericCol[c] && v !== '' && v != null && !isNumberish(v))) out.push(i)
   })
   return out

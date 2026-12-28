@@ -1,20 +1,11 @@
 import { takeDueReminders } from './taskReminders.js'
 import { remindRework } from './taskRework.js'
-import { cleanupExpiredTokens } from './tokenRotation.js'
-import { cleanupErrors } from './errorLog.js'
 import { JOIN_KIND, joinTaskText, responsibleAdmin } from './staffJoinTask.js'
-import { backfillItemIds } from './itemIdBackfill.js'
 import { sendWebPush } from './webPush.js'
-import { cleanupExpiredAccountDeletionRecords } from './accountDeletion.js'
-import { cleanupOAuth } from './oauth.js'
-import { cleanupExpiredSecurityRecords } from './rateLimiter.js'
-import { cleanupStaffRecords } from './staffHandler.js'
-import { moveConfigSplit } from './storeHandler.js'
-import { sealLedgers } from './ledgerSeal.js'
-import { sealSessionAudits } from './auditSeal.js'
-import { prefsFor, planNotifications, usualHour, DEFAULT_HOUR, jstParts, SENT_KEEP_DAYS } from './pushPlan.js'
+import { prefsFor, planNotifications, usualHour, DEFAULT_HOUR, jstParts } from './pushPlan.js'
 import { utcDateKey } from '../../shared/dateKey.js'
 import { getField } from './unknownField.js'
+import { cleanupRecords, maintainRecords } from './cronMaintenance.js'
 import type { PushSub, Vapid } from './webPush.js'
 import type { PushPrefs } from './pushPlan.js'
 import type { PushSubscriptionRow, SessionRow, StoreConfigRow, TaskRow, WorkSessionRow } from './d1Rows.js'
@@ -195,68 +186,8 @@ export async function sendDueReminders(env: Env, nowMs: number = Date.now()): Pr
 
 export async function handleCron(env: Env): Promise<void> {
   if (!env.DB) return
-  try {
-    await cleanupExpiredAccountDeletionRecords(env.DB)
-  } catch (error) {
-    console.error('[account-deletion] scheduled cleanup failed:', getField(error, 'message') ?? error)
-  }
-  try {
-    await cleanupExpiredSecurityRecords(env.DB)
-  } catch (error) {
-    console.error(JSON.stringify({
-      event: 'security-record-cleanup-failed',
-      error: getField(error, 'message') ?? String(error),
-    }))
-  }
-  try {
-    await cleanupStaffRecords(env.DB)
-  } catch (error) {
-    console.warn('[staff] cleanup failed:', getField(error, 'message') ?? error)
-  }
-  try {
-    await cleanupExpiredTokens(env.DB)   // 期限の切れたログインのトークン（SEC-006。以前は残り続けていた）
-  } catch (error) {
-    console.warn('[token] cleanup failed:', getField(error, 'message') ?? error)
-  }
-  await cleanupOAuth(env.DB)   // AI の「つなぐ」の切れた要求・トークンと、使われないアプリの登録（失敗は中で警告だけ・oauth.ts）
-  try {
-    await cleanupErrors(env.DB)   // エラーの記録は30日（OBS-001）
-  } catch (error) {
-    console.warn('[errors] cleanup failed:', getField(error, 'message') ?? error)
-  }
-  try {
-    await env.DB.prepare('DELETE FROM push_sent WHERE sent_at < datetime(\'now\', ?)').bind(`-${SENT_KEEP_DAYS} days`).run()
-  } catch (error) {
-    console.warn('[push] sent-mark cleanup failed:', getField(error, 'message') ?? error)
-  }
-  try {
-    // 古い明細へ品目の ID を埋める（ITEM-001 I-3）。終わった後は部分 index を1回読むだけ
-    const r = await backfillItemIds(env.DB)
-    if (r.updated) console.log(JSON.stringify({ event: 'item-id-backfill', stores: r.stores, updated: r.updated }))
-  } catch (error) {
-    console.warn('[item-id] backfill failed:', getField(error, 'message') ?? error)
-  }
-  try {
-    // 設定の置き方（塊・品目ごとの行）を CONFIG_SPLIT へ少しずつそろえる（CAP-001 段2）
-    const r = await moveConfigSplit(env.DB)
-    if (r.moved) console.log(JSON.stringify({ event: 'config-split-move', moved: r.moved }))
-  } catch (error) {
-    console.warn('[config] split move failed:', getField(error, 'message') ?? error)
-  }
-  try {
-    // 完了した棚卸の操作ログの指紋を変更の記録へ（REC-004）。下の封で鎖に入る
-    const r = await sealSessionAudits(env.DB)
-    if (r.sealed) console.log(JSON.stringify({ event: 'audit-seal', sealed: r.sealed }))
-  } catch (error) {
-    console.warn('[audit] seal failed:', getField(error, 'message') ?? error)
-  }
-  try {
-    // 記録の封（REC-001）: 前回の続きから、店ごとに増えた変更の記録を封にする
-    const r = await sealLedgers(env.DB)
-    if (r.rows) console.log(JSON.stringify({ event: 'ledger-seal', sealed: r.sealed, rows: r.rows }))
-  } catch (error) {
-    console.warn('[ledger] seal failed:', getField(error, 'message') ?? error)
-  }
+  await cleanupRecords(env.DB)
+  await maintainRecords(env.DB)
   try {
     await remindJoinTasks(env)
   } catch (error) {
@@ -278,6 +209,29 @@ export async function handleCron(env: Env): Promise<void> {
   } catch (error) {
     console.error('[push] scheduled send failed:', getField(error, 'message') ?? error)
   }
+}
+
+/** 毎日のまとめに要るもの（最後に完了した棚卸・残っている棚卸・この先7日のやること） */
+async function _dailyFacts(db: D1Database, shop: string, today: string, until: string): Promise<{ lastCompletedAt: string | null, staleSessionIds: string[], openTasks: { date: string, text: string }[] }> {
+  const last = await db.prepare(
+    "SELECT MAX(ended_at) AS at FROM sessions WHERE shop_code = ? AND status = 'completed' AND type = 'stock' AND deleted_at IS NULL AND import_batch_id IS NULL",
+  ).bind(shop).first<{ at: SessionRow['ended_at'] }>()
+  const lastCompletedAt = last?.at ?? null
+  const { results: stale } = await db.prepare(`
+    SELECT id FROM sessions
+    WHERE shop_code = ? AND status = 'active' AND deleted_at IS NULL
+      AND started_at < datetime('now', '-24 hours') AND started_at > datetime('now', '-7 days')
+  `).bind(shop).all<Pick<SessionRow, 'id'>>()
+  const staleSessionIds = (stale ?? []).map(r => r.id)
+  const { results: tasks } = await db.prepare(`
+    SELECT task_date, body FROM tasks
+    WHERE shop_code = ? AND task_date >= ? AND task_date <= ? AND done_at IS NULL AND deleted_at IS NULL
+      AND visibility IS NULL   -- 管理者だけのやることは、店の全端末へのまとめの通知には入れない（2026-10-15）
+      AND (category IS NULL OR category <> 'event')   -- イベントはやることではない（2026-11-11）
+    ORDER BY created_at
+  `).bind(shop, today, until).all<Pick<TaskRow, 'task_date' | 'body'>>()
+  const openTasks = (tasks ?? []).map(r => ({ date: r.task_date, text: r.body }))
+  return { lastCompletedAt, staleSessionIds, openTasks }
 }
 
 /**
@@ -304,27 +258,8 @@ export async function sendScheduledPushes(env: Env, now: Date): Promise<void> {
     // 上の行で全員に prefs を付けた
     const daily = list.some(x => x.prefs!.hour === t.hour)
     const order = list.some(x => x.prefs!.orderDeadline.on)
-    let lastCompletedAt: string | null = null, staleSessionIds: string[] = [], openTasks: { date: string, text: string }[] = [], schedules: unknown[] = []
-    if (daily) {
-      const last = await db.prepare(
-        "SELECT MAX(ended_at) AS at FROM sessions WHERE shop_code = ? AND status = 'completed' AND type = 'stock' AND deleted_at IS NULL AND import_batch_id IS NULL",
-      ).bind(shop).first<{ at: SessionRow['ended_at'] }>()
-      lastCompletedAt = last?.at ?? null
-      const { results: stale } = await db.prepare(`
-        SELECT id FROM sessions
-        WHERE shop_code = ? AND status = 'active' AND deleted_at IS NULL
-          AND started_at < datetime('now', '-24 hours') AND started_at > datetime('now', '-7 days')
-      `).bind(shop).all<Pick<SessionRow, 'id'>>()
-      staleSessionIds = (stale ?? []).map(r => r.id)
-      const { results: tasks } = await db.prepare(`
-        SELECT task_date, body FROM tasks
-        WHERE shop_code = ? AND task_date >= ? AND task_date <= ? AND done_at IS NULL AND deleted_at IS NULL
-          AND visibility IS NULL   -- 管理者だけのやることは、店の全端末へのまとめの通知には入れない（2026-10-15）
-          AND (category IS NULL OR category <> 'event')   -- イベントはやることではない（2026-11-11）
-        ORDER BY created_at
-      `).bind(shop, t.key, until).all<Pick<TaskRow, 'task_date' | 'body'>>()
-      openTasks = (tasks ?? []).map(r => ({ date: r.task_date, text: r.body }))
-    }
+    const { lastCompletedAt, staleSessionIds, openTasks } = daily ? await _dailyFacts(db, shop, t.key, until) : { lastCompletedAt: null, staleSessionIds: [], openTasks: [] }
+    let schedules: unknown[] = []
     if (order) {
       const cfg = await db.prepare('SELECT config_json FROM store_configs WHERE shop_code = ?').bind(shop).first<Pick<StoreConfigRow, 'config_json'>>()
       let raw: unknown

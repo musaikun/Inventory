@@ -26,6 +26,20 @@ async function _sessionType(db: D1Database, code: string, id: string): Promise<'
   return row?.type === 'order' ? 'order' : 'stock'
 }
 
+/** 完了した後: 完了した人を残し、操作ログの指紋を記録帳へ */
+async function _afterComplete(db: D1Database, ctx: ExecutionContext | undefined, code: string, sessionId: string, who: { name: string | null, id: string | null }): Promise<void> {
+  // 完了した人（最初に完了させた人だけ。同じ完了の再送では書き換えない）
+  if (who.name || who.id) {
+    await db.prepare(`UPDATE sessions SET completed_by = ?, completed_by_id = ?
+      WHERE id = ? AND shop_code = ? AND status = 'completed' AND completed_by IS NULL AND completed_by_id IS NULL`)
+      .bind(who.name, who.id, sessionId, code).run()
+  }
+  // 操作ログの指紋を記録帳へ（REC-004）。完了の応答は待たせない。足し損ねは毎時の処理が拾う
+  const sealJob = sealCompletedSession(db, code, sessionId)
+    .catch(e => console.warn('[audit] seal on complete failed:', getField(e, 'message') ?? e))
+  if (ctx?.waitUntil) ctx.waitUntil(sealJob)
+}
+
 export const STORE_SESSION_ROUTES: Route<StoreCtx>[] = [
   // GET/POST /store/:code/sessions （要認証）
   storeRoute('GET', '/sessions', async ({ request, env, origin, allowedOrigin, code }) => {
@@ -213,18 +227,7 @@ export const STORE_SESSION_OP_ROUTES: Route<StoreCtx>[] = [
     const done = await handleSessionComplete(env.DB, code, sessCompleteMatch[1] ?? '', body,
       { actor: who.name || who.id ? { id: who.id, name: who.name } : null })
     if (!money && done && !getField(done, '_status') && 'totalValue' in done) setField(done, 'totalValue', null)
-    if (!getField(done, '_status')) {
-      // 完了した人（最初に完了させた人だけ。同じ完了の再送では書き換えない）
-      if (who.name || who.id) {
-        await env.DB.prepare(`UPDATE sessions SET completed_by = ?, completed_by_id = ?
-          WHERE id = ? AND shop_code = ? AND status = 'completed' AND completed_by IS NULL AND completed_by_id IS NULL`)
-          .bind(who.name, who.id, sessCompleteMatch[1] ?? '', code).run()
-      }
-      // 操作ログの指紋を記録帳へ（REC-004）。完了の応答は待たせない。足し損ねは毎時の処理が拾う
-      const sealJob = sealCompletedSession(env.DB, code, sessCompleteMatch[1] ?? '')
-        .catch(e => console.warn('[audit] seal on complete failed:', getField(e, 'message') ?? e))
-      if (ctx?.waitUntil) ctx.waitUntil(sealJob)
-    }
+    if (!getField(done, '_status')) await _afterComplete(env.DB, ctx, code, sessCompleteMatch[1] ?? '', who)
     return resultResponse(done, origin, allowedOrigin)
   }),
 

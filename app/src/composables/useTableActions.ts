@@ -34,6 +34,16 @@ function _useEditSave({ syncActive, showToast, markActivity }: Pick<TableActionD
   const { updateConfigItem, setItemTag } = useConfig()
   const { inventory, updateQty, removeItem } = useInventory()
 
+  // 反映する数量: 入力があればそれ、無ければ元の数量。未入力品目はそのまま未入力
+  function _applyEditedQty(n: string, qty: EditSave['qty'], unit: EditSave['unit'], oldEntry: { qty?: unknown, unit?: unknown } | null): void {
+    const finalQty  = (qty !== null && qty !== undefined && !isNaN(qty)) ? qty : (oldEntry ? oldEntry.qty : null)
+    const finalUnit = unit || _text(oldEntry?.unit)
+    if (finalQty !== null && finalQty !== undefined) {
+      updateQty(n, finalQty, finalUnit, deviceName.value || '名前未設定')
+      if (syncActive.value) broadcastUpdate(n, Number(finalQty), finalUnit, deviceName.value || '名前未設定')
+    }
+  }
+
   // 品目編集モーダルの保存（品目名・数量・単位・ジャンル・単価をまとめて更新）
   function onEditSave({ originalName, name, qty, unit, category, price, tagA, tagB }: EditSave): void {
     const n = (name || '').trim()
@@ -58,13 +68,7 @@ function _useEditSave({ syncActive, showToast, markActivity }: Pick<TableActionD
       if (syncActive.value) broadcastRemove(originalName)
     }
 
-    // 反映する数量: 入力があればそれ、無ければ元の数量。未入力品目はそのまま未入力
-    const finalQty  = (qty !== null && qty !== undefined && !isNaN(qty)) ? qty : (oldEntry ? oldEntry.qty : null)
-    const finalUnit = unit || _text(oldEntry?.unit)
-    if (finalQty !== null && finalQty !== undefined) {
-      updateQty(n, finalQty, finalUnit, deviceName.value || '名前未設定')
-      if (syncActive.value) broadcastUpdate(n, Number(finalQty), finalUnit, deviceName.value || '名前未設定')
-    }
+    _applyEditedQty(n, qty, unit, oldEntry)
 
     confirmState.value = null
     markActivity()
@@ -87,7 +91,6 @@ export function useTableActions({
   const { inventory, recountFlags, isCompleted, setItem, updateQty, setRecountFlag } = useInventory()
   const onEditSave = _useEditSave({ syncActive, showToast, markActivity })
 
-  // ── Table handlers ─────────────────────────────────────────────────────────────
   function onTableUpdate({ item, qty, unit }: { item: string, qty: unknown, unit: unknown }): void {
     updateQty(item, qty, unit, deviceName.value || '名前未設定')
     markActivity()
@@ -129,6 +132,28 @@ export function useTableActions({
     else _localAudit(item, cur ? 'overwrite' : 'new', q, q, unit)
   }
 
+  function _bulkLater(items: string[], name: string): void {
+    let n = 0
+    for (const it of items) {
+      if (recountFlags[it]) continue
+      setRecountFlag(it, true, name)
+      if (syncActive.value) broadcastRecountFlag(it, true)
+      else { const cur = inventory[it]; _localAudit(it, 'flag_recount', 0, cur?.qty ?? 0, cur?.unit ?? '') }
+      n++
+    }
+    markActivity()
+    showToast(`${n}品目を“あとで数える”にしました`, 2400, 'warning')
+  }
+
+  /** まとめて入れる数を訊く（やめたら null） */
+  async function _askBulkQty(count: number): Promise<number | null> {
+    // inputmode は確認の画面（ConfirmSheet）が読む（askText の TextOpts）
+    const opts = { title: `${count}品目に入れる数`, placeholder: '例：1', inputmode: 'decimal', maxLength: 10,
+      validate: (x: string) => (Number.isFinite(Number(x)) && Number(x) >= 0 ? '' : '0 以上の数字で入れてください') }
+    const v = await askText(opts)
+    return v == null ? null : Math.round(Number(v) * 10000) / 10000
+  }
+
   // 長押しでまとめて（User 2026-12-05）。0・数・あとで数える・非表示の候補を、選んだ品目に一度に
   async function onBulk({ action, items }: { action: string, items: string[] }): Promise<void> {
     if (inputLocked.value || isCompleted.value || !items?.length) return
@@ -139,28 +164,9 @@ export function useTableActions({
       showToast(`${n}品目を非表示の候補にしました`)
       return
     }
-    if (action === 'later') {
-      let n = 0
-      for (const it of items) {
-        if (recountFlags[it]) continue
-        setRecountFlag(it, true, name)
-        if (syncActive.value) broadcastRecountFlag(it, true)
-        else { const cur = inventory[it]; _localAudit(it, 'flag_recount', 0, cur?.qty ?? 0, cur?.unit ?? '') }
-        n++
-      }
-      markActivity()
-      showToast(`${n}品目を“あとで数える”にしました`, 2400, 'warning')
-      return
-    }
-    let q = 0
-    if (action === 'qty') {
-      // inputmode は確認の画面（ConfirmSheet）が読む（askText の TextOpts）
-      const opts = { title: `${items.length}品目に入れる数`, placeholder: '例：1', inputmode: 'decimal', maxLength: 10,
-        validate: (x: string) => (Number.isFinite(Number(x)) && Number(x) >= 0 ? '' : '0 以上の数字で入れてください') }
-      const v = await askText(opts)
-      if (v == null) return
-      q = Math.round(Number(v) * 10000) / 10000
-    }
+    if (action === 'later') { _bulkLater(items, name); return }
+    const q = action === 'qty' ? await _askBulkQty(items.length) : 0
+    if (q == null) return
     const targets = items.filter(it => !_conflicted(it))
     // もう数が入っている品目があれば、まとめて1回だけ確かめる
     const filled = targets.filter(it => inventory[it] && Number(inventory[it].qty) !== q)

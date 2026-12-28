@@ -105,6 +105,12 @@ function _templatePrev(c: ToolCtx, all: TemplateView[], a: Record<string, unknow
   return prev
 }
 
+/** 直すときに name を渡さなければ今の名前のまま */
+const _templateName = (prev: TemplateView | null, a: Record<string, unknown>): string => (prev && !('name' in a) ? prev.name : planText(a.name, 'name', CL_NAME_MAX))
+
+/** お気に入りを保存できなかった理由 */
+const _saveFailText = (r: object): string => ('stale' in r ? 'ほかの人が同時に直していました。読み直して呼び直してください' : (_str(getField(r, 'error')) || '保存できませんでした'))
+
 /** save_template: id があれば直す（直すには「業務を直す」の許可）、無ければ足す */
 async function _saveTemplate(c: ToolCtx, a: Record<string, unknown>): Promise<{ item: TemplateView, already: boolean }> {
   const db = c.env.DB, code = c.key.shopCode
@@ -112,7 +118,7 @@ async function _saveTemplate(c: ToolCtx, a: Record<string, unknown>): Promise<{ 
   const prev = _templatePrev(c, all, a)
   const kind = prev?.kind ?? TEMPLATE_KINDS.find(k => k === a.kind)
   if (!kind) throw new ToolInputError('kind は task・someday・progress・checklist・routine のどれかです')
-  const name = prev && !('name' in a) ? prev.name : planText(a.name, 'name', CL_NAME_MAX)
+  const name = _templateName(prev, a)
   const data = await _templateData(c, kind, a, _obj(prev?.data))
   // 足すとき: 同じ中身がまだあれば足さない（外した・名前を変えたものは別のもの）
   const once = prev ? null : await onceOnly<TaskTemplateRow>(c, 'task_templates', 'tp_ai', { kind, name, data }, r => !r.deleted_at && r.name === name)
@@ -123,7 +129,7 @@ async function _saveTemplate(c: ToolCtx, a: Record<string, unknown>): Promise<{ 
     id: prev?.id ?? once?.id, kind, name, data, sort: prev?.sort ?? 0,
     updatedAt: serverUpdatedAt(prev?.updatedAt, new Date(c.nowMs).toISOString()),
   }, actor, { admin: true })
-  if (!('template' in r)) throw new ToolInputError('stale' in r ? 'ほかの人が同時に直していました。読み直して呼び直してください' : (_str(getField(r, 'error')) || '保存できませんでした'))
+  if (!('template' in r)) throw new ToolInputError(_saveFailText(r))
   // お気に入りの読み直しは、やることの知らせで（経路の /templates も tasks で知らせる・StoreFeedDO の feedKindsFor）
   if (c.ctx?.waitUntil) c.ctx.waitUntil(notifyFeed(c.env, code, ['tasks']))
   return { item: r.template, already: false }

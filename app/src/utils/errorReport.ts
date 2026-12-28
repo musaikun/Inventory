@@ -31,21 +31,30 @@ export function scrubText(s: unknown): string {
     .replace(/\?[^\s)'"]*/g, '')
 }
 
+/** 送る文と stack（個人の情報は消す・長さを切る） */
+function _describe(err: unknown, extra: unknown): { message: string, stack: string } {
+  const e = isRecord(err) || err instanceof Error ? err : null
+  const name = e && 'name' in e ? e.name : undefined
+  const text = e && 'message' in e ? e.message : undefined
+  const message = scrubText(`${name && name !== 'Error' ? `${name}: ` : ''}${text ?? err ?? ''}${extra ? ` [${extra}]` : ''}`).slice(0, 500).trim()
+  const stack = scrubText((e && 'stack' in e ? e.stack : undefined) ?? '').slice(0, 2000)
+  return { message, stack }
+}
+
+/** 画面の場所（? 以降は送らない） */
+const _path = (): string => (typeof location !== 'undefined' ? location.pathname + location.hash.split('?')[0] : '').slice(0, 200)
+
 /** エラーを1件ためる。kind: error | rejection | vue | api */
 export function reportError(kind: string, err: unknown, extra: unknown = ''): void {
   try {
     if (!HTTP_BASE || _sent >= MAX_PER_LOAD) return
-    const e = isRecord(err) || err instanceof Error ? err : null
-    const name = e && 'name' in e ? e.name : undefined
-    const text = e && 'message' in e ? e.message : undefined
-    const message = scrubText(`${name && name !== 'Error' ? `${name}: ` : ''}${text ?? err ?? ''}${extra ? ` [${extra}]` : ''}`).slice(0, 500).trim()
+    const { message, stack } = _describe(err, extra)
     if (!message || IGNORE.some(r => r.test(message))) return
-    const stack = scrubText((e && 'stack' in e ? e.stack : undefined) ?? '').slice(0, 2000)
     const key = `${kind}|${message}|${stack.split('\n')[1] ?? ''}`
     if (_seen.has(key)) return
     _seen.add(key)
     _sent++
-    _queue.push({ kind, message, stack, path: (typeof location !== 'undefined' ? location.pathname + location.hash.split('?')[0] : '').slice(0, 200), version: _version() })
+    _queue.push({ kind, message, stack, path: _path(), version: _version() })
     if (!_timer) _timer = setTimeout(flushErrors, FLUSH_MS)
   } catch { /* 報告で壊さない */ }
 }

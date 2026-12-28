@@ -9,6 +9,18 @@ export interface DiffAppeared { item: string; curVal: number; unit?: string }
 export interface DiffGone { item: string; prevVal: number; unit?: string }
 export interface DiffRows { increases: DiffChange[]; decreases: DiffChange[]; appeared: DiffAppeared[]; gone: DiffGone[] }
 
+/** 前回は数えてあって今回は数えていない品目（値が下限以上のものだけ） */
+function _goneItems(cur: readonly ReportItem[], prev: readonly ReportItem[], valOf: (it: ReportItem & { qty: number }) => number, floor: number): DiffGone[] {
+  const counted = new Set(cur.filter(it => it.qty !== null).map(it => it.item))
+  const out: DiffGone[] = []
+  for (const it of prev) {
+    if (it.qty === null || counted.has(it.item)) continue
+    const prevVal = valOf({ ...it, qty: it.qty })
+    if (prevVal >= floor) out.push({ item: it.item, prevVal, unit: it.unit })
+  }
+  return out
+}
+
 export function useDiffAlert(current: Ref<ReportSnap | null>, prevSnap: Ref<ReportSnap | null>, canValue: Ref<boolean>) {
   const alertMode = ref<DiffMode>('value')
   const effectiveMode = computed((): DiffMode => (canValue.value ? alertMode.value : 'qty'))
@@ -50,14 +62,7 @@ export function useDiffAlert(current: Ref<ReportSnap | null>, prevSnap: Ref<Repo
       else if (ratio <= 1 / th) decreases.push(row)
     }
 
-    const curMap = new Map<string, ReportItem>()
-    for (const it of cur.items) if (it.qty !== null) curMap.set(it.item, it)
-    for (const it of pv.items) {
-      if (it.qty === null) continue
-      if (curMap.has(it.item)) continue
-      const prevVal = valOf({ ...it, qty: it.qty })
-      if (prevVal >= floor) gone.push({ item: it.item, prevVal, unit: it.unit })
-    }
+    gone.push(..._goneItems(cur.items, pv.items, valOf, floor))
 
     increases.sort((a, b) => b.ratio - a.ratio)
     decreases.sort((a, b) => a.ratio - b.ratio)

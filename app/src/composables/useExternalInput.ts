@@ -40,6 +40,17 @@ export function useExternalInput({ currentView, inputLocked, showToast, markActi
   // 棚卸結果CSVから入力（数量）を復元する。
   // 同名品目があればその数量を復元、無ければ新規追加して数量を入れる（数量のみ・単価は現リスト優先）。
   // 行は SettingsModal から unknown で届く（作るのは utils/resultCsvParser の ResultRow）。名前・単位などは文字だけを使う
+  /** 品目リストに無ければ CSV の情報（単価・ジャンル・単位・コード）で足し、入数・前月実績も戻す。足したら true */
+  function _restoreItem(name: string, r: Record<string, unknown>): boolean {
+    const p = r['price']
+    const price = typeof p === 'number' && p > 0 ? p : null
+    const isNew = !config.order.includes(name)
+    if (isNew) addItem(name, price, _str(r['category']), _str(r['unit']), _str(r['code']))
+    const lotSize = _opt(r['lotSize']), prevMonth = _opt(r['prevMonth'])
+    if (lotSize || prevMonth) setItemExtras(name, { lotSize, prevMonth })
+    return isNew
+  }
+
   function onRestoreInventory(rows: unknown): void {
     if (!Array.isArray(rows) || rows.length === 0) return
     if (currentView.value !== 'session') {
@@ -55,16 +66,7 @@ export function useExternalInput({ currentView, inputLocked, showToast, markActi
       if (!name || typeof qty !== 'number') continue
       // 単価は parser（共通の数値契約）が数値か null にして渡す。ここで parseFloat し直すと
       // 前方一致で `12abc` → 12 を作り直してしまうので、値をそのまま使う。
-      const p = r['price']
-      const price = typeof p === 'number' && p > 0 ? p : null
-      if (!config.order.includes(name)) {
-        // CSVの情報（単価・ジャンル・単位・コード）をまとめて復元
-        addItem(name, price, _str(r['category']), _str(r['unit']), _str(r['code']))
-        added++
-      }
-      // 入数・前月実績も復元
-      const lotSize = _opt(r['lotSize']), prevMonth = _opt(r['prevMonth'])
-      if (lotSize || prevMonth) setItemExtras(name, { lotSize, prevMonth })
+      if (_restoreItem(name, r)) added++
       const known = config.units?.[name]
       const unit = _str(r['unit']) || (typeof known === 'string' ? known : '')
       updateQty(name, qty, unit, deviceName.value || '名前未設定')

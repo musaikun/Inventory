@@ -68,19 +68,20 @@ export const parseCSVLine = _parseCSVLine
 
 // ── 割り当て（並び替え軸）の復元 ──────────────────────────────────────────────
 // 優先度: ファイルの軸列 > 現在の割り当て > アーカイブ。返すだけで書き換えない。
+/** ファイル > 今 > アーカイブの順で1つ選んで out へ入れる（配列は写す）。アーカイブから戻したら true */
+function _pickTag(out: Tags, nm: string, file: Tags[string] | undefined, live: Tags[string] | undefined, archived: Tags[string] | undefined): boolean {
+  const v = file !== undefined ? file : live !== undefined ? live : archived
+  if (v !== undefined) out[nm] = Array.isArray(v) ? [...v] : v
+  return file === undefined && live === undefined && archived !== undefined
+}
+
 function _planAssignments(order: readonly string[], current: ImportCurrent, fileTagsA: Tags, fileTagsB: Tags): { tagsA: Tags, tagsB: Tags, restoredTags: number } {
   const a: Tags = {}, b: Tags = {}
   const restored = new Set<string>()
   for (const nm of order) {
-    const liveA = current.tagsA?.[nm],        liveB = current.tagsB?.[nm]
-    const fA    = fileTagsA?.[nm],            fB    = fileTagsB?.[nm]
-    const rA    = current.tagsArchiveA?.[nm], rB    = current.tagsArchiveB?.[nm]
-    const av = fA !== undefined ? fA : liveA !== undefined ? liveA : rA
-    const bv = fB !== undefined ? fB : liveB !== undefined ? liveB : rB
-    if (av !== undefined) a[nm] = Array.isArray(av) ? [...av] : av
-    if (bv !== undefined) b[nm] = Array.isArray(bv) ? [...bv] : bv
-    if ((fA === undefined && liveA === undefined && rA !== undefined) ||
-        (fB === undefined && liveB === undefined && rB !== undefined)) restored.add(nm)
+    const ra = _pickTag(a, nm, fileTagsA?.[nm], current.tagsA?.[nm], current.tagsArchiveA?.[nm])
+    const rb = _pickTag(b, nm, fileTagsB?.[nm], current.tagsB?.[nm], current.tagsArchiveB?.[nm])
+    if (ra || rb) restored.add(nm)
   }
   return { tagsA: a, tagsB: b, restoredTags: restored.size }
 }
