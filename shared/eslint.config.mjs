@@ -3,9 +3,11 @@
 // ESLint 10 は設定をファイルの場所から探すため、worker/ の設定では shared/ を見られない（ここに置く）
 // .ts は typescript-eslint の parser で読む（TS-001 段階0b）。shared には node_modules が無いので、worker の依存から読む
 import { createRequire } from 'node:module'
-import { bugPatterns, typeRules } from './bugPatterns.mjs'
+import { bugPatterns, typeRules, recommendedRules, tsRecommendedRules } from './bugPatterns.mjs'
 
-const tseslint = createRequire(new URL('../worker/package.json', import.meta.url))('typescript-eslint')
+const req = createRequire(new URL('../worker/package.json', import.meta.url))
+const tseslint = req('typescript-eslint')
+const { builtinRules } = req('eslint/use-at-your-own-risk')
 
 const both = ['crypto', 'TextEncoder', 'TextDecoder', 'console', 'URL', 'globalThis', 'structuredClone', 'setTimeout', 'clearTimeout', 'atob', 'btoa', 'Intl']
 
@@ -20,4 +22,7 @@ export default [
   // 日付の文字を作る関数だけは toISOString を切ってよい（ここが名前で選ばせる側）
   { files: ['**/*.{js,ts}'], ignores: ['**/*.test.{js,ts}', 'dateKey.{js,ts}'], rules: bugPatterns },
   { files: ['**/*.ts'], ignores: ['**/*.test.{js,ts}'], plugins: { '@typescript-eslint': tseslint.plugin }, rules: typeRules },
+  // 推奨の規則（ESLint 本体）を止める（CODE-02 を 0 に保つ・User 2026-12-28。app/eslint.config.mjs と同じ）
+  { files: ['**/*.{js,ts}'], ignores: ['**/*.test.{js,ts}', '*.mjs'], rules: recommendedRules(builtinRules) },
+  { files: ['**/*.ts'], ignores: ['**/*.test.{js,ts}'], plugins: { '@typescript-eslint': tseslint.plugin }, rules: tsRecommendedRules() },
 ]

@@ -5,7 +5,7 @@ covers:
   - .github/workflows/ci.yml
   - .github/workflows/develop-preview.yml
   - .github/workflows/ui-nightly.yml
-reviewed: 2026-12-24
+reviewed: 2026-12-28
 ---
 
 # テストの基準
@@ -37,6 +37,7 @@ develop の画面は本番として使っている。CI は本番へ出す前の
 | 画面の最小確認 | `e2e/tests/smoke.spec.js`（2本） | 起動する、登録→棚卸を数えて完了→別の端末でログインできる |
 | 名前の定義漏れ | ESLint の `no-undef` だけ（`app/eslint.config.mjs`・`worker/eslint.config.mjs`・`shared/eslint.config.mjs`。shared は worker の lint から回る）。`app` の `test:gate`・`worker` の `npm test` の先頭で回る（User 2026-12-06） | 掃除で消した import の名前がまだ使われていて、画面は開けても押すと止まる（TEST-003 の再読み込みの不具合） |
 | 型の書き換えと `any` | ESLint の `@typescript-eslint/consistent-type-assertions`（`as`・`<T>x`。`as const` は可）と `no-explicit-any`（`shared/bugPatterns.mjs` の `typeRules`。3つの設定が読む）。製品の `.ts`・`<script lang="ts">` だけ。上と同じ lint で回る（User 2026-12-24） | 確かめていない値を `as` で思い込みの型にし、型の検査が誤りを見逃す。`isRecord` などの確かめる関数で絞る |
+| 推奨の規則（CODE-02） | ESLint 本体の recommended と vue の recommended（見た目だけの規則は除く）を製品のコードでエラーにする（`shared/bugPatterns.mjs` の `recommendedRules`・`vueRecommendedRules`・`tsRecommendedRules`。3つの設定が読む）。使わない引数は `_` で始める。わざと外すところは理由を書いて `eslint-disable-next-line`。関数の大きさの4規則は数えるだけ。上と同じ lint で回る（User 2026-12-28） | 使っていない変数・import、理由の無い空の catch、意味の無い初期値など。警告のまま放っておくと 2週間で 800件まで増え、不具合の兆しが埋もれた |
 | 過去の不具合の型（CODE-03） | ESLint の `no-restricted-syntax`（`shared/bugPatterns.mjs`。3つの設定が読む）。製品のコードだけ（テストは対象外）。上と同じ lint で回る（User 2026-12-11） | 日付を `toISOString().slice(0, 10)` で作ると UTC になり、日本時間 0:00〜9:00 の記録が前日になる。どの暦の日付かを `localDateKey`・`utcDateKey`・`jstDateKey`（`shared/dateKey.ts`）で選ぶ |
 | 型の誤り（TS-001 段階0c） | `npm run typecheck`（`app`: 画面と Web Worker、`worker`: 生成した型の古さ・Cloudflare Worker・shared）。`.ts` と `<script lang="ts">` だけを見る（tsconfig は `allowJs` を持たず、JS は読まない）。関門の別の手順で回る | 検証していない値・違う形のメッセージを渡す、Worker で DOM の名前を使う、binding を取り違える |
 | 画面とサーバーの約束 | `scripts/check-api-contract.mjs`（Worker のテストでも同じ作業ツリーを1回突き合わせる） | 本番に出ている画面が呼ぶ経路を、Worker から先に消さない。新しい画面が呼ぶ経路が本番 Worker に無いうちは画面を出さない |
@@ -109,8 +110,9 @@ develop の画面は本番として使っている。CI は本番へ出す前の
 
 | 何を | コマンド |
 |---|---|
-| 関門の unit | `cd worker && npm test`、`cd app && npm run test:gate`（どちらも先に lint の `no-undef` を回す。lint だけなら `npm run lint`） |
+| 関門の unit | `cd worker && npm test`、`cd app && npm run test:gate`（どちらも先に lint（`no-undef`・推奨の規則・過去の不具合の型）を回す。lint だけなら `npm run lint`） |
 | 関門の型 | `cd app && npm run typecheck`、`cd worker && npm run typecheck` |
+| 認可・データの台帳 | CI では Worker の `npm test` の結果を `node scripts/check-ledgers.mjs <結果>` で照らす（台帳に書いたテストが実在して通るか。手元は `npx vitest run --reporter=json --outputFile.json=<file>` の後に同じコマンド） |
 | 関門の E2E | `cd e2e && npm run test:gate`（本番と同じ `CONFIG_SPLIT=dual` で回し、続けて `test:split` が容量のテストだけを `on` で回す） |
 | 画面のテスト | `cd app && npm run test:ui`、`cd e2e && E2E_UI_ONLY=1 npx playwright test` |
 | 画面とサーバーの約束 | `node scripts/check-api-contract.mjs`（`--app-ref <sha>` / `--worker-ref <sha>` で本番の版と比べる） |

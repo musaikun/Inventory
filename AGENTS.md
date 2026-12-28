@@ -171,7 +171,7 @@ rename・削除したら同じcommitでこの一覧も直す。
 実行していない test を成功と報告しない。報告には対象 commit と command を残す。
 
 - `cd app && npm run build` — 必ず実行
-- 変更した側のtest: `cd app && npm run test:gate` ／ `cd worker && npm test`（どちらも先に lint の `no-undef` を回す）
+- 変更した側のtest: `cd app && npm run test:gate` ／ `cd worker && npm test`（どちらも先に lint を回す。推奨の規則もエラー → `docs/standards/testing.md`）
   （画面のテストは `cd app && npm run test:ui`。関門ではない → D-069・`docs/standards/testing.md`）
 - TS を触ったら: `app/` と `worker/` で `npm run typecheck`（関門）。中身は4つで、どれも抜かない:
   画面（`vue-tsc --noEmit`）と Web Worker（`app/src/workers/` の tsconfig）は app で、Cloudflare Worker（`wrangler types` の型で `tsc --noEmit`）と shared だけの設定は worker で回す（shared には `package.json` が無い）。

@@ -9,10 +9,12 @@
 // .ts と <script lang="ts"> は、その package に typescript-eslint があればその parser で読む（段階0b）。
 // 無い package の .ts は構文エラー（parse）として数え、黙って外さない。
 // .ts の未使用の変数だけは本体の規則の代わりに typescript-eslint の同じ規則で数える（型の中の名前を数える誤検知を避ける）
+// 規則の選び方と設定は関門の lint と同じ（shared/bugPatterns.mjs の recommendedRules など。.vue も TS の規則で数え、no-redeclare は数えない・2026-12-28）
 import { createRequire } from 'node:module'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { recommendedRules, tsRecommendedRules, vueRecommendedRules } from '../../shared/bugPatterns.mjs'
 
 export const LINT_BASELINE = 'quality/lint-baseline.json'
 // 数える範囲: どの package の node_modules で読むか（from）・どこから（dir）・何を（patterns）
@@ -48,7 +50,7 @@ async function countPkg(root, pkg) {
   const { ESLint } = await load(root, from, 'eslint')
   const { builtinRules } = await load(root, from, 'eslint/use-at-your-own-risk')
   const globals = (await load(root, from, 'globals')).default
-  const rules = Object.fromEntries([...builtinRules].filter(([, r]) => r.meta?.docs?.recommended).map(([k]) => [k, 'warn']))
+  const rules = recommendedRules(builtinRules, 'warn')
   let ts = null
   try { ts = (await load(root, from, 'typescript-eslint')).default } catch { /* まだ入れていない package */ }
   const config = [
@@ -57,8 +59,7 @@ async function countPkg(root, pkg) {
   ]
   if (pkg === 'app') {
     const vue = (await load(root, from, 'eslint-plugin-vue')).default
-    const layout = (k) => vue.rules[k.replace(/^vue\//, '')]?.meta?.type === 'layout'
-    config.push(...vue.configs['flat/recommended'].map((c) => (c.rules ? { ...c, rules: Object.fromEntries(Object.keys(c.rules).filter((k) => !layout(k)).map((k) => [k, 'warn'])) } : c)))
+    config.push(...vue.configs['flat/recommended'].map((c) => (c.rules ? { ...c, rules: {} } : c)), { rules: vueRecommendedRules(vue, 'warn') })
   }
   if (ts) {
     const lib = ['es2023', 'dom', 'dom.iterable', 'webworker']
@@ -71,7 +72,7 @@ async function countPkg(root, pkg) {
   // Worker の .ts には、関門の lint（worker/eslint.config.mjs）と同じく worker-configuration.d.ts の一番外の宣言の名前を渡す。
   // 渡さないと D1Database などの型の名前を no-undef と数える誤検知になる（TS-001 段階2。User 承認 2026-12-13）
   if (ts && pkg === 'worker') config.push({ files: ['**/*.ts'], languageOptions: { globals: workerTypeNames(root) } })
-  if (ts) config.push({ files: ['**/*.ts'], plugins: { '@typescript-eslint': ts.plugin }, rules: { 'no-unused-vars': 'off', '@typescript-eslint/no-unused-vars': 'warn' } })
+  if (ts) config.push({ files: ['**/*.{ts,vue}'], plugins: { '@typescript-eslint': ts.plugin }, rules: tsRecommendedRules('warn') })
   const eslint = new ESLint({ cwd: join(root, dir), overrideConfigFile: true, overrideConfig: config })
   const results = await eslint.lintFiles(patterns)
   const byRule = {}
