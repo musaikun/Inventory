@@ -22,6 +22,8 @@ const props = defineProps<{
   split: boolean                              // 担当で分ける（人のいる店だけ）
   busy: boolean
   error: string
+  alerts?: ReadonlySet<string>                // 対応が要る業務・まだ開いていない業務の id（欄の見出しの「!」「新」）
+  news?: ReadonlySet<string>
   load?: LoadState                            // 0件と言えるのは取得済みだけ
 }>()
 const emit = defineEmits<{
@@ -44,6 +46,7 @@ const ownDone = computed(() => own.value.filter(r => r.done).length)
 const done = computed(() => rows.value.filter(r => r.done))
 // 今の時刻の線（自分の分の、その行の前）
 const nowKey = computed(() => parts.value.find(p => p.k === 'me')?.rows.find(r => { const x = props.rowOf.get(r.key); return x && !x.tag && r.time && r.time >= props.now })?.key ?? '')
+const badge = (list: readonly TodayRow[]) => ({ late: list.some(r => r.late), alert: list.some(r => props.alerts?.has(r.id)), fresh: list.some(r => props.news?.has(r.id)) })
 const mineOf = (id: string) => props.mine.find(x => x.t.id === id)
 const teamOf = (id: string) => props.team.find(x => x.id === id)
 const teamSub = (t: GroupItem) => [`全員完了 ${t.percent}%`, t.day === props.today ? (t.rule ? '繰り返し' : '') : `${md(t.day)}まで`, t.mine?.done && t.percent < 100 ? '自分は完了' : ''].filter(Boolean).join(' ・ ')
@@ -69,11 +72,11 @@ const markable = (r: TodayRow) => r.src === 'mine' || !!(teamOf(r.id)?.mine && !
   <!-- 保存・取得の失敗は、欄を閉じていても出す -->
   <p v-if="error" class="err" role="alert">{{ error }}</p>
   <p v-if="load === 'failed'" class="miss" role="alert"><span>最新の業務を取得できませんでした</span><button type="button" @click="emit('retry')">再読み込み</button></p>
-  <HomeSection k="today" class="td" title="今日のタスク" :n="rows.length" :text="own.length ? `${ownDone} / ${own.length} 完了` : '0'" :late="rows.some(r => r.late)" :load="load">
+  <HomeSection k="today" class="td" title="今日のタスク" :n="rows.length" :text="own.length ? `${ownDone} / ${own.length} 完了` : '0'" v-bind="badge(rows)" :load="load">
     <span v-if="ownDone === own.length" class="ht-none">{{ own.length ? `${split ? '自分' : '今日'}のタスクはすべて完了しました` : '自分のタスクはありません' }}</span>
     <component
       :is="p.title ? HomeSection : 'div'" v-for="p in parts" :key="p.k"
-      v-bind="p.title ? { class: `w-${p.k}`, k: p.k, title: p.title, n: p.rows.length, late: p.rows.some(r => r.late), sub: true } : { class: 'own' }"
+      v-bind="p.title ? { class: `w-${p.k}`, k: p.k, title: p.title, n: p.rows.length, ...badge(p.rows), sub: true } : { class: 'own' }"
     >
       <template v-for="r in p.rows" :key="r.key">
         <div v-if="r.key === nowKey" class="ht-now" aria-hidden="true">{{ now }}</div>
@@ -89,7 +92,7 @@ const markable = (r: TodayRow) => r.src === 'mine' || !!(teamOf(r.id)?.mine && !
         </div>
       </template>
     </component>
-    <HomeSection v-if="done.length" k="done" class="fins" title="完了済み" :n="done.length" sub>
+    <HomeSection v-if="done.length" k="done" class="fins" title="完了済み" :n="done.length" v-bind="badge(done)" sub>
       <button v-for="r in done" :key="r.key" type="button" class="ht-card fin" :data-key="r.key" :aria-label="`${r.title}を開く`" @click="open(r)">
         <span class="yes" aria-hidden="true">✓</span><span class="ht-nm"><span class="ht-t1"><b>{{ r.title }}</b></span></span><span class="ht-go" aria-hidden="true">›</span>
       </button>

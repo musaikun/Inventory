@@ -98,7 +98,7 @@ describe('ホームの骨組み', () => {
     expect(host.querySelector('.ht-box.rt')?.textContent ?? '').not.toContain('床の掃除')
     shopCode.value = ''
   })
-  it('ルーティンの欄は今日の回だけ。その場で開いて✓を付け、済んでも残す。1回だけの表は今日のタスクに（User 2026-12-24）', async () => {
+  it('ルーティンの欄は今日の回だけ。その場で開いて✓を付け、済んだら「完了済み」へ畳む。1回だけの表は今日のタスクに（User 2026-12-24）', async () => {
     const { localDateKey } = await import('../utils/localDate.js')
     const today = localDateKey()
     localStorage.setItem('inventory_checklists_v1', JSON.stringify({
@@ -126,7 +126,14 @@ describe('ホームの骨組み', () => {
     expect(btn(box, '照明').getAttribute('aria-pressed')).toBe('true')
     await click(box.querySelector('[aria-label="元栓を済みにする"]'))
     expect(head()).toBe('2 / 3 完了')
-    expect(box.textContent, '済んでも残す').toContain('元栓')
+    const left = () => box.querySelector('.left').textContent
+    expect(left(), '✓が付いたのを少し見せる').toContain('元栓')
+    await vi.waitFor(() => expect(left()).not.toContain('元栓'), { timeout: 3000 })
+    const fin = box.querySelector('.fins')
+    expect([fin.querySelector('.hs-h i').textContent, fin.querySelector('details').open, fin.textContent.includes('元栓')]).toEqual(['1', false, true])
+    await click(fin.querySelector('[aria-label="元栓を済みにする"]'))   // 付け間違いは、完了済みから外す
+    expect(head()).toBe('1 / 3 完了')
+    expect(left()).toContain('元栓')
     shopCode.value = ''
   }, 15000)
 

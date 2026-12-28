@@ -31,7 +31,7 @@ import HomeSection from './HomeSection.vue'
 import { homeRoutines } from '../composables/homeRoutines.js'
 import { ref,  computed, watch, onMounted, onUnmounted } from 'vue'
 import AppWordmark from './AppWordmark.vue'
-import { isAssignedToMe, tasksOn, eventsOn, overdueTasks, carriedTasks, isMarkedByMe, progressTasks, isNewTask, somedayTasks as _someday } from '../composables/useTasks.js'
+import { isAssignedToMe, tasksOn, eventsOn, overdueTasks, carriedTasks, isMarkedByMe, progressTasks, newTasks, somedayTasks as _someday } from '../composables/useTasks.js'
 import { checklistsForDay, carriedRoutines } from '../composables/useChecklists.js'
 import { repeatKind } from '../services/checklistSchedule.js'
 import { homeStatus, type HomeRow, type HomeEvent, type HomeRef } from '../services/homeStatus.js'
@@ -165,6 +165,10 @@ const dayHead = (d: string) => { const x = new Date(`${d}T00:00:00`); return `${
 const somedayTasks = computed(() => _someday.value.filter(t => !t.progress && !isAutoTask(t)))
 const upcoming=computed(()=>homeUpcoming(aliveTasks.value,_nowDay.value))
 const handoffs = computed(() => { const now = nowHm.value ? Date.now() : 0; return aliveTasks.value.flatMap(t => { const why = attentionOf(t, { admin: isAdmin.value, creator: isMeId(t.createdById), assigned: isAssignedToMe(t) }, now); return why ? [{ t, why }] : [] }) })
+// 欄の見出しの「!」（対応が要る）と「新」（まだ開いていない）
+const alertIds = computed(() => new Set(handoffs.value.map(x => x.t.id))), newIds = computed(() => new Set(newTasks.value.map(t => t.id)))
+const badge = (ids: readonly string[]) => ({ alert: ids.some(id => alertIds.value.has(id)), fresh: ids.some(id => newIds.value.has(id)) })
+const refIds = (rows: readonly { ref: HomeRef }[]) => rows.flatMap(r => ('id' in r.ref ? [r.ref.id] : []))
 const tasksById = computed(() => new Map(aliveTasks.value.map(t => [t.id,t])))
 const mineIds = computed(()=>new Set(aliveTasks.value.filter(t=>isAssignedToMe(t)).map(t=>t.id)))
 function displayWho(r:HomeRow) {
@@ -196,7 +200,7 @@ const mineRows = computed(() => { const p = personal.value; return p?.ready ? p.
 // 終わった全員完了は、期限の日のうちだけ完了済みに残す（それ以降は業務管理の履歴）。繰り返しの過ぎた回は、済んでいなくても今日には持ち越さない
 const teamRows = computed(() => (groups.value?.ready ? groups.value.items.filter(t => t.percent < 100 && !t.rule || t.day >= _nowDay.value) : []))
 // 「新」: 他の人が足して、この端末でまだ開いていないもの（開くと消える・User 2026-12-06）
-const isNew = (r: { ref: HomeRef }) => { const f = r.ref; return (f.type === 'task' || f.type === 'event' || f.type === 'progress') && isNewTask(aliveTasks.value.find(t => t.id === f.id)) }
+const isNew = (r: { ref: HomeRef }) => { const f = r.ref; return (f.type === 'task' || f.type === 'event' || f.type === 'progress') && newIds.value.has(f.id) }
 
 // ── 2画面（本日の状況 / メニュー）。横に1画面ずつ止まる（D-066・2026-12-05。以前は上下 2026-11-28）→ useHomePages
 const { page, pageProgress, goPage } = useHomePages(bodyEl)
@@ -350,11 +354,11 @@ function onShortcut(k: string) {
           </template>
         </HomeBar>
         <!-- 欄はどれも見出しと件数をいつも出し、押して開閉する（HomeSection・User 2026-12-28）。本日の予定だけは、ある日にだけ出す -->
-        <HomeSection k="past" class="past" title="期限超過" :n="status.past.length" late :load="loadState">
+        <HomeSection k="past" class="past" title="期限超過" :n="status.past.length" late v-bind="badge(refIds(status.past))" :load="loadState">
           <HomeTaskCard v-for="r in pastRows" :key="r.key" v-bind="card(r)" :right="r.tag?.label" tone="late" @check="quickCheck(r)" @open="emit('openItem', r.ref)" @attention="locateHandoff" @menu="openMenu" />
           <button v-if="status.past.length > PAST_MAX" type="button" class="ht-moreb" :aria-expanded="pastAll" @click="pastAll = !pastAll">{{ pastAll ? '3件だけ表示' : `ほか${status.past.length - PAST_MAX}件` }}</button>
         </HomeSection>
-        <HomeSection v-if="status.events.length" k="events" class="ev" title="本日の予定" :n="status.eventCount">
+        <HomeSection v-if="status.events.length" k="events" class="ev" title="本日の予定" :n="status.eventCount" v-bind="badge(refIds(status.events))">
           <button v-for="e in status.events" :key="e.key" type="button" class="ht-card flat" :data-key="e.key" :aria-label="`${e.title}を開く`" @click="emit('openItem', e.ref)">
             <span class="ht-nm">
               <span class="ht-t1"><b>{{ e.title }}</b><i v-if="isNew(e)" class="ht-nw" role="img" aria-label="新しい予定"></i></span>
@@ -366,7 +370,7 @@ function onShortcut(k: string) {
         <GroupTasks ref="groups" />
         <PersonalTasks ref="personal" @copy="draft=>emit('copyPersonal',draft)" />
         <HomeToday
-          :shared="todayRows" :row-of="rowOf" :mine="mineRows" :team="teamRows" :now="nowHm" :today="_nowDay" :split="split"
+          :shared="todayRows" :row-of="rowOf" :mine="mineRows" :team="teamRows" :now="nowHm" :today="_nowDay" :split="split" :alerts="alertIds" :news="newIds"
           :busy="!!(personal?.busy || groups?.busy)" :error="personal?.saveError || groups?.saveError || ''" :load="loadState" @retry="reload"
           @open-shared="openId" @toggle-mine="checkMine" @open-mine="t => personal?.open(t)" @toggle-team="checkTeam" @open-team="t => groups?.show(t)"
         >
@@ -376,13 +380,13 @@ function onShortcut(k: string) {
         </HomeToday>
 
         <!-- 進行中（何日かかけて進める業務）。○で済み（子タスクが残っていれば確かめる・User 2026-12-07） -->
-        <HomeSection k="prog" class="pg" title="進行中" :n="status.prog.length" :late="status.prog.some(r => r.tag?.k === 'late')" :load="loadState">
+        <HomeSection k="prog" class="pg" title="進行中" :n="status.prog.length" :late="status.prog.some(r => r.tag?.k === 'late')" v-bind="badge(refIds(status.prog))" :load="loadState">
           <HomeTaskCard v-for="r in status.prog" :key="r.key" v-bind="card(r)" bar :right="r.tag ? r.tag.label : r.right.replace(' 締め切り未定', '')" :tone="r.tag?.k || 'prog'" @check="quickCheck(r)" @open="emit('openItem', r.ref)" @attention="locateHandoff" @menu="openMenu" />
         </HomeSection>
 
         <HomeRoutines :rows="routines" :load="loadState" @tick="clearUndo" @open="r => emit('openItem', r)" />
 
-        <HomeSection k="future" class="future" title="これから" :n="upcoming.length" :load="loadState">
+        <HomeSection k="future" class="future" title="これから" :n="upcoming.length" v-bind="badge(upcoming.map(x => x.id))" :load="loadState">
           <template v-for="(x, i) in upcoming" :key="x.id+x.date+x.kind">
             <div v-if="upcoming[i-1]?.date !== x.date" class="ht-dayh">{{ dayHead(x.date) }}</div>
             <button type="button" class="ht-card flat" @click="emit('openItem',{type:x.type,id:x.id})">
@@ -391,7 +395,7 @@ function onShortcut(k: string) {
           </template>
         </HomeSection>
         <!-- いつか: 日付を決めていない業務 -->
-        <HomeSection k="someday" class="future" title="いつか" :n="somedayTasks.length" :load="loadState">
+        <HomeSection k="someday" class="future" title="いつか" :n="somedayTasks.length" v-bind="badge(somedayTasks.map(t => t.id))" :load="loadState">
           <button v-for="t in somedayTasks" :key="t.id" type="button" class="ht-card flat" @click="emit('openItem',{type:t.progress ? 'progress' : 'task',id:t.id})"><span class="ht-nm"><b>{{ t.text }}</b></span></button>
         </HomeSection>
     <!-- 登録した直後: 品目が無いと何も始まらないので、最初の一歩だけを出す。品目が入れば消える -->

@@ -1,10 +1,10 @@
 <script setup lang="ts">
 /**
  * ホームの「ルーティン」（UX-001・モック docs/mocks/ux-01-home.html）。今日の回だけを並べ、見出しは項目の 済み / 全部。
- * 行を押すとその場で開いて項目に✓を付けられる。項目の無いものは○でそのまま済み。済んでも残す（HOME-006）。
+ * 行を押すとその場で開いて項目に✓を付けられる。項目の無いものは○でそのまま済み。済んだものは下の「完了済み」へ畳む（User 2026-12-28）。
  * 前の回までの実施の表は、メニューの「業務管理 → 履歴」へ移した（HOME-003・User 2026-12-24）
  */
-import { computed, reactive, ref } from 'vue'
+import { computed, onUnmounted, reactive, ref } from 'vue'
 import { markChecklistItem, canMarkChecklist, canUnmark } from '../composables/useChecklists.js'
 import type { ChecklistItem, SlotRun } from '../services/checklistSchedule.js'
 import type { RoutineRow } from '../composables/homeRoutines.js'
@@ -12,12 +12,21 @@ import { isRecord } from '../composables/configShape.js'
 import HomeRowSub from './HomeRowSub.vue'
 import HomeSection from './HomeSection.vue'
 import type { LoadState } from '../composables/useHomeLoad.js'
+import { foldIn, foldOut } from '../utils/fold'
 import { errorText } from '../utils/errorText.js'
 
 const props = defineProps<{ rows: readonly RoutineRow[], load?: LoadState }>()
 const emit = defineEmits<{ tick: [], open: [r: { type: 'list', clId: string, slot: string, date: string }] }>()
 const total = computed(() => props.rows.reduce((n, r) => n + (r.s.skipped ? 0 : r.s.total), 0))
 const filled = computed(() => props.rows.reduce((n, r) => n + (r.s.skipped ? 0 : r.s.filled), 0))
+// ✓が付いたのを見せてから「完了済み」へ移す
+const HOLD = 700
+const held = reactive(new Set<string>())
+const timers: ReturnType<typeof setTimeout>[] = []
+onUnmounted(() => timers.forEach(clearTimeout))
+const isDone = (r: RoutineRow) => (r.s.complete || r.s.skipped) && !held.has(r.key)
+const left = computed(() => props.rows.filter(r => !isDone(r)))
+const parts = computed(() => [{ k: 'left', done: false, rows: left.value }, { k: 'done', done: true, rows: props.rows.filter(isDone) }].filter(p => !p.done || p.rows.length))   // 残りの枠は空でも置く（最後の1件も動いて消える）
 const opened = reactive(new Set<string>())
 const toggle = (k: string) => { if (!opened.delete(k)) opened.add(k) }
 
@@ -35,6 +44,8 @@ async function tick(s: SlotRun, it: ChecklistItem) {
   err.value = ''
   emit('tick')
   busy.add(k)
+  const key = `${s.cl.id}|${s.slot}`
+  held.add(key); timers.push(setTimeout(() => held.delete(key), HOLD))
   try { await markChecklistItem(s.cl, s.date, s.slot, it.id, m ? null : 'done') } catch (e) { err.value = errorText(e, '保存できませんでした。電波の届くところでもう一度押してください') } finally { busy.delete(k) }
 }
 const detail = (s: SlotRun) => emit('open', { type: 'list', clId: s.cl.id, slot: s.slot, date: s.date })
@@ -43,32 +54,45 @@ const detail = (s: SlotRun) => emit('open', { type: 'list', clId: s.cl.id, slot:
 <template>
   <HomeSection k="routine" class="rt" title="ルーティン" :n="rows.length" :text="`${filled} / ${total} 完了`" :late="rows.some(r => r.late)" :load="load">
     <p v-if="err" class="err" role="alert">{{ err }}</p>
-    <template v-for="r in rows" :key="r.key">
-      <div v-if="r.simple" class="ht-card">
-        <button v-for="it in r.s.items" :key="it.id" type="button" :class="['ht-ck', { yes: mark(r.s, it.id) }]" :aria-pressed="!!mark(r.s, it.id)" :aria-label="`${r.name}を済みにする`" @click="tick(r.s, it)">
-          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10" /></svg>
-        </button>
-        <button type="button" class="ht-nm" :aria-label="`${r.name}を開く`" @click="detail(r.s)"><span class="ht-t1"><b>{{ r.name }}</b></span><HomeRowSub v-bind="timeOf(r)" :sub="r.s.complete ? said(r.s, r.s.items[0]?.id ?? '') : ''" /></button>
-      </div>
-      <template v-else>
-        <button type="button" class="ht-card fold flat" :aria-expanded="opened.has(r.key)" @click="toggle(r.key)">
-          <span class="ht-nm"><span class="ht-t1"><b>{{ r.name }}</b></span><HomeRowSub v-bind="timeOf(r)" /></span>
-          <span class="n">{{ r.s.skipped ? 'スキップ' : `${r.s.filled} / ${r.s.total}` }}</span><span class="ht-go" aria-hidden="true">{{ opened.has(r.key) ? '⌃' : '⌄' }}</span>
-        </button>
-        <div v-if="opened.has(r.key)" class="in">
-          <button v-for="it in r.s.items" :key="it.id" type="button" class="it" :aria-pressed="!!mark(r.s, it.id)" @click="tick(r.s, it)">
-            <span :class="['ht-ck', { yes: mark(r.s, it.id) }]" aria-hidden="true"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-10" /></svg></span>
-            <span class="tx">{{ it.text }}<small>{{ said(r.s, it.id) }}</small></span>
-          </button>
-          <button type="button" class="more" @click="detail(r.s)">詳細・実施記録 ›</button>
+    <span v-if="!left.length" class="ht-none">今日のルーティンはすべて完了しました</span>
+    <component
+      :is="p.done ? HomeSection : 'div'" v-for="p in parts" :key="p.k"
+      v-bind="p.done ? { class: 'fins', k: 'rdone', title: '完了済み', n: p.rows.length, sub: true } : { class: 'left' }"
+    >
+      <TransitionGroup :css="false" @leave="foldOut">
+        <div v-for="r in p.rows" :key="r.key">
+          <div v-if="r.simple" class="ht-card">
+            <button v-for="it in r.s.items" :key="it.id" type="button" :class="['ht-ck', { yes: mark(r.s, it.id) }]" :aria-pressed="!!mark(r.s, it.id)" :aria-label="`${r.name}を済みにする`" @click="tick(r.s, it)">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10" /></svg>
+            </button>
+            <button type="button" class="ht-nm" :aria-label="`${r.name}を開く`" @click="detail(r.s)"><span class="ht-t1"><b>{{ r.name }}</b></span><HomeRowSub v-bind="timeOf(r)" :sub="r.s.complete ? said(r.s, r.s.items[0]?.id ?? '') : ''" /></button>
+          </div>
+          <template v-else>
+            <button type="button" class="ht-card fold flat" :aria-expanded="opened.has(r.key)" @click="toggle(r.key)">
+              <span class="ht-nm"><span class="ht-t1"><b>{{ r.name }}</b></span><HomeRowSub v-bind="timeOf(r)" /></span>
+              <span class="n">{{ r.s.skipped ? 'スキップ' : `${r.s.filled} / ${r.s.total}` }}</span><span class="ht-go" aria-hidden="true">{{ opened.has(r.key) ? '⌃' : '⌄' }}</span>
+            </button>
+            <Transition :css="false" @enter="foldIn" @leave="foldOut">
+            <div v-if="opened.has(r.key)" class="in">
+              <button v-for="it in r.s.items" :key="it.id" type="button" class="it" :aria-pressed="!!mark(r.s, it.id)" @click="tick(r.s, it)">
+                <span :class="['ht-ck', { yes: mark(r.s, it.id) }]" aria-hidden="true"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-10" /></svg></span>
+                <span class="tx">{{ it.text }}<small>{{ said(r.s, it.id) }}</small></span>
+              </button>
+              <button type="button" class="more" @click="detail(r.s)">詳細・実施記録 ›</button>
+            </div>
+            </Transition>
+          </template>
         </div>
-      </template>
-    </template>
+      </TransitionGroup>
+    </component>
   </HomeSection>
 </template>
 
 <style scoped src="./HomeTop.css"></style>
 <style scoped>
+.left, .left > div, .fins { min-width: 0; }
+/* 行を1つずつ包んでいるので、行の間の線はここで引く（動いて消えるときに一緒に消える） */
+div:has(> .ht-card) + div > .ht-card::before { content: ''; position: absolute; top: 0; left: 3px; right: 3px; height: 1px; background: var(--ln, #e1eaed); }
 .ht-ck.yes { background: #15803d; border-color: #15803d; color: #fff; }
 .n { flex: none; font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .in { display: grid; padding: 0 0 6px 10px; }

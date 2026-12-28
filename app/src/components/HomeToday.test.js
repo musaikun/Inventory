@@ -53,10 +53,19 @@ it('自分の分を先に、引き受けられる・担当者未定・自分以�
   app = createApp({ render: () => h(HomeToday, { shared, rowOf: new Map(shared.map(r => [r.key, r])), mine: [], team: [], now: '10:00', today: '2026-12-24', split: split.value, busy: false, error: '', load: 'ok' },
     { default: ({ row }) => h('p', row.title) }) })
   app.mount(host); await nextTick()
-  expect([...host.querySelectorAll('.hs-h')].map(e => e.textContent)).toEqual(['今日のタスク0 / 2 完了', '引き受けられる1', '担当者未定1', '自分以外1', '完了済み1'])
+  expect([...host.querySelectorAll('.hs-h')].map(e => e.querySelector('b').textContent + e.querySelector('i').textContent)).toEqual(['今日のタスク0 / 2 完了', '引き受けられる1', '担当者未定1', '自分以外1', '完了済み1'])
   expect([...host.querySelectorAll('.sub details')].map(d => d.open)).toEqual([true, false, false, false])
   expect([...host.querySelectorAll('.hs-h i.late')].map(e => e.getAttribute('aria-label'))).toEqual(['0 / 2 完了・遅れあり', '1件・遅れあり'])
   expect([...host.querySelectorAll('.own p')].map(e => e.textContent)).toEqual(['自1', '自2'])
   split.value = false; await nextTick()
-  expect([...host.querySelectorAll('.hs-h')].map(e => e.textContent)).toEqual(['今日のタスク1 / 6 完了', '完了済み1'])
+  expect([...host.querySelectorAll('.hs-h')].map(e => e.querySelector('b').textContent + e.querySelector('i').textContent)).toEqual(['今日のタスク1 / 6 完了', '完了済み1'])
+})
+
+it('閉じた見出しにも「!」（遅れ・対応が要る）と「新」（まだ開いていない）を出す。遅れも新しいものも無ければ出さない', async () => {
+  const row = (id, who, x) => ({ key: id, id, src: 'shared', title: id, time: '', who, late: false, done: false, ...x })
+  host = document.createElement('div'); document.body.appendChild(host)
+  app = createApp({ render: () => h(HomeToday, { shared: [row('a', 'offer'), row('b', 'none'), row('c', 'others', { late: true }), row('d', 'others', { done: true })], rowOf: new Map(), mine: [], team: [], now: '10:00', today: '2026-12-24',
+    split: true, busy: false, error: '', load: 'ok', alerts: new Set(['b']), news: new Set(['a', 'b']) }, { default: () => null }) })
+  app.mount(host); await nextTick()
+  expect([...host.querySelectorAll('.hs-h')].map(e => e.querySelector('b').textContent + [...e.querySelectorAll('em')].map(x => x.textContent).join(''))).toEqual(['今日のタスク!新', '引き受けられる新', '担当者未定!新', '自分以外!', '完了済み'])
 })

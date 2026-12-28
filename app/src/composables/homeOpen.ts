@@ -2,7 +2,7 @@
 import { isRecord } from './configShape.js'
 import { STORAGE_KEYS } from '../utils/storageKeys.js'
 
-export type HomeSectionKey = 'past' | 'events' | 'today' | 'offer' | 'none' | 'others' | 'done' | 'prog' | 'routine' | 'future' | 'someday'
+export type HomeSectionKey = 'past' | 'events' | 'today' | 'offer' | 'none' | 'others' | 'done' | 'prog' | 'routine' | 'rdone' | 'future' | 'someday'
 /** 初めから開いておく欄。ほかは件数だけ見せて閉じておく */
 const FIRST_OPEN: readonly HomeSectionKey[] = ['past', 'today', 'offer']
 
