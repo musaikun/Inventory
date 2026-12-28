@@ -192,3 +192,26 @@ export function syncParts(ledger, { cases, missing }) {
   }
   return { 'DATA-08.push': part('reconnect'), 'DATA-09.push': part('converge') }
 }
+
+/**
+ * 関門（CI の Worker test）: Worker のテストの結果（vitest の JSON）だけで、認可とデータの台帳を照らす。
+ * 台帳に書いたテストが実在して通っているか・照合先のケースが台帳に全部あるか。測定（日次）を待たずに push で止める。
+ * 台帳のテストが Worker の外（e2e など）を指すものは、ここでは見ない。返すのは問題の一覧（空なら通る）
+ */
+export function ledgerGate(root, testResults) {
+  const problems = []
+  for (const path of [AUTHZ_LEDGER, DATA_LEDGER]) {
+    const L = readLedger(root, path)
+    if (!L) { problems.push(`${path} が無い`); continue }
+    const worker = { ...L, sections: Object.fromEntries(Object.entries(L.sections ?? {}).map(([s, cs]) =>
+      [s, cs.filter((c) => (c.tests ?? []).length && c.tests.every((t) => t.file.startsWith('worker/')))])) }
+    const { cases, missing } = caseResults(worker, testResults, root)
+    for (const m of missing) problems.push(`${path}: ${m.id} のテスト「${m.title}」が無い`)
+    const missed = new Set(missing.map((m) => m.id))
+    for (const [id, s] of Object.entries(cases)) if (s !== 'pass' && !missed.has(id)) problems.push(`${path}: ${id} のテストが通っていない`)
+    const listed = new Set(Object.values(L.sections ?? {}).flat().map((c) => c.id))
+    const expected = path === AUTHZ_LEDGER ? authzExpected(root, L) : EXPECTED[path]
+    for (const id of [...new Set(Object.values(expected).flat())].filter((id) => !listed.has(id)).sort()) problems.push(`${path}: ${id} が台帳に無い`)
+  }
+  return problems
+}

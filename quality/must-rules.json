@@ -9,6 +9,7 @@
     { "id": "A-doc-constants", "source": "AGENTS.md", "rule": "docs に書く constants.ts の値には名前を添え、値が合う", "machine": true, "check": { "kind": "script", "ref": "scripts/check-docs-links.mjs" } },
     { "id": "A-api-contract", "source": "AGENTS.md・testing.md", "rule": "画面が呼ぶ経路が Worker に全部ある", "machine": true, "check": { "kind": "script", "ref": "scripts/check-api-contract.mjs" } },
     { "id": "A-api-doc", "source": "AGENTS.md", "rule": "Worker の経路が api-design.md にメソッド・認可まで載る", "machine": true, "check": { "kind": "test", "ref": "worker/test/apiDoc.sqlite.test.js" } },
+    { "id": "A-authz-ledger", "source": "AGENTS.md", "rule": "経路を足したら認可の台帳に書き、書いた名前のテストが実在して通る", "machine": true, "check": { "kind": "script", "ref": "scripts/check-ledgers.mjs" } },
     { "id": "A-version-lock", "source": "AGENTS.md", "rule": "lockfile の自アプリの version（2か所）を package.json と同じにする", "machine": true, "check": { "kind": "script", "ref": "scripts/check-rules.mjs" } },
     { "id": "A-version-bump", "source": "AGENTS.md", "rule": "Claude Code は push のたびに version を上げる", "machine": true, "check": null, "why": "Codex は上げない（D-065）ので、commit がどの agent のものかを見分けないと関門にできない" },
     { "id": "A-doc-props", "source": "AGENTS.md", "rule": "docs の文書（記録を除く）は先頭に summary・status を持つ", "machine": true, "check": { "kind": "script", "ref": "scripts/check-rules.mjs" } },

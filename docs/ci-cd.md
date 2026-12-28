@@ -14,7 +14,7 @@ covers:
   - .github/workflows/gate-watch.yml
   - .github/workflows/quality-weekly.yml
   - .github/workflows/ui-nightly.yml
-reviewed: 2026-12-24
+reviewed: 2026-12-28
 ---
 
 # CI/CD
@@ -35,7 +35,7 @@ reviewed: 2026-12-24
 | `Upstream watch`（`upstream-watch.yml`） | 毎週月曜・手動 | 提供元の変化を issue へ（下） | issue |
 | `Ops report`（`ops-report.yml`） | 毎日・手動 | 本番のエラーの件数と掃除（鮮度の警告・大きなファイル）を issue へ（下） | issue |
 | `Gate watch`（`gate-watch.yml`） | develop へ push・8時間ごと・手動（trial） | 関門を決めるファイルを変えた commit を issue へ（事後検知・CICD-01。下） | issue |
-| `Quality measure`（`quality-measure.yml`） | 毎日・手動・関門が通った後（その日にまだ測っていなければ） | 品質の測定（HEALTH-001）。develop の HEAD を採点し、結果を R2 の `health/` へ、点と件数を issue へ（下）。採点の前にバケットの `STATUS.md` の1行目を読む（KM-06: Obsidian への同期が最後の docs の変更まで届いたか）。本番の重大なエラーの要約（OBS-02）は鍵 `OPS_READ_KEY` を渡した別の step で読み、指紋と数だけを採点に渡す | R2 `pantops-docs/health/`・issue |
+| `Quality measure`（`quality-measure.yml`） | 毎日・手動・関門が通った後（その日にまだ測っていなければ） | 品質の測定（HEALTH-001）。develop の HEAD を採点し、結果を R2 の `health/` へ、点と件数を issue へ（下）。採点の前にバケットの `STATUS.md` の見出し（`# 状況` の行）を読む（KM-06: Obsidian への同期が最後の docs の変更まで届いたか）。本番の重大なエラーの要約（OBS-02）は鍵 `OPS_READ_KEY` を渡した別の step で読み、指紋と数だけを採点に渡す | R2 `pantops-docs/health/`・issue |
 | `UI tests (nightly, not a gate)`（`ui-nightly.yml`） | 毎日 05:17 JST・手動 | 画面のテスト（下の表の最後の行）を develop で1回。前の回から develop が変わっていなければ回さない。落ちたら run が赤（関門ではない → D-069・D-077） | — |
 | `Quality weekly`（`quality-weekly.yml`） | 毎週月曜・手動・その仕組みを変えた push | 重い測定（カバレッジ・axe・WebKit・Lighthouse・同期の時間）をローカルの Worker とアプリで回し、artifact に置く。日次の測定が読む（下） | artifact |
 
@@ -61,6 +61,7 @@ develop-preview は `e2e`・`worker-unit`・`app-unit`・`app-build` を同時�
 | docs | `node scripts/check-docs-links.mjs` | ○ | リンク切れ（見出しへのリンクも）・文書の数値と `constants.ts`（数のすぐ後に定数の名前があるもの）・Worker の経路が api-design に全部載っているか・主要ファイル一覧・セッション記録のファイル名。`ci.yml` では鮮度（`status.mjs --check`。文書の古い候補・止まった進行中・残った作業記録・本番済みの「更新待ち」・ずれた行番号・D-072 からの「結果」の無い判断）も警告だけで出す。本番の commit は `gh` で Production Backend の最後の apply から読む（`actions: read`） |
 | コードの形 | `node scripts/check-structure.mjs`（docs job と Worker の job） | ○ | 新しいファイルは500行まで。記録済みの大きなファイル（`scripts/structure-baseline.json`）は増やさない・減ったら記録も下げる。依存の向き（shared は app・worker を読まない、app と worker は互いを読まない。test は除く）（HARN-001） |
 | 決まり | `node scripts/check-rules.mjs`（ci の docs job・develop-preview の関門） | ○ | lint・テストで見ていない決まり: version と lockfile・docs の先頭プロパティと本文の「最終更新:」・最後の commit に model の ID が無い・wrangler.toml（nodejs_compat・observability・DO は SQLite）・Worker で CREATE しない・関門の E2E で waitForTimeout を使わない（HARN-02） |
+| 認可・データの台帳 | `node scripts/check-ledgers.mjs <結果>`（Worker の job。`npm test` の vitest の JSON を読む。テストは増やさない） | ○ | `quality/authz-cases.json`・`data-cases.json` に書いたテストが実在して通るか・照合先（Worker の全経路・RoomDO のメッセージ・取り消し）が台帳に全部あるか。日次の G-SEC-4 を待たずに push で止める（HEALTH-001） |
 | 品質の測定 | `scripts/health/check-rubric.mjs`・`check-skips.mjs`・`node --test scripts/health/*.test.mjs`（develop-preview の Worker の job・ci の docs job だけ） | ○ | 基準そのものの検査・採点のテスト・関門のテストを黙って止めていないか（`.skip`・`.only`・`fixme`・`test.fail`・`xit`。許すものは `quality/test-skips.json` に理由と期限）。数秒（HEALTH-001・QA-09） |
 | 画面のテスト | `ui-nightly.yml`: `npm run test:ui`・`E2E_UI_ONLY=1 npx playwright test` | × | push では回さない（毎晩 develop で1回 → D-077）。何も止めない。落ちたら定時の run が赤になり、直すか消すかを決める。画面を変えた session は手元で `cd app && npm run test:ui` を回す |
 

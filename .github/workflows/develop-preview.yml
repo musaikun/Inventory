@@ -112,7 +112,10 @@ jobs:
         working-directory: worker
         run: |
           npm ci
-          npm test
+          npm test -- --reporter=default --reporter=json --outputFile.json="$RUNNER_TEMP/worker-tests.json"
+      # 認可・データの台帳に書いたテストが実在して通るか（日次の G-SEC-4 を待たずに止める・HEALTH-001）
+      - name: Ledger tests exist
+        run: node scripts/check-ledgers.mjs "$RUNNER_TEMP/worker-tests.json"
 
       # 型の検査（生成した型の古さ・Cloudflare Worker・shared。関門 → TS-001 段階0c・D-073）
       - name: Typecheck Worker

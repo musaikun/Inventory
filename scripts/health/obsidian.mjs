@@ -2,7 +2,7 @@
 // 1) Docs to Obsidian の最後の実行が成功、2) その実行が、同期の対象（workflow の paths）を最後に変えた develop の commit を含む、
 // 3) バケットの STATUS.md の見出し（`# 状況 — vX（<sha> <日付>）`）の sha がその実行の commit と同じ。
 // 2) の「最後に変えた commit」は1時間より前のものに限る（測定と同期は同じ push で同時に走るので、走っている最中の変更で落とさない）。
-// 3) は quality-measure.yml がバケットから読んだ1行目のファイル（OBSIDIAN_STATUS_FILE）を見る。鍵が無ければ測れない
+// 3) は quality-measure.yml がバケットから読んだ STATUS.md の先頭（OBSIDIAN_STATUS_FILE）を見る。鍵が無ければ測れない
 import { execFileSync } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'

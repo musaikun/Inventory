@@ -178,7 +178,8 @@ rename・削除したら同じcommitでこの一覧も直す。
   `wrangler.toml` を変えたら `cd worker && npx wrangler types` で `worker-configuration.d.ts` を作り直す（古いと `--check` が落ちる）。
   ソースを改名するときは、検査・実行の設定・台帳・現行の文書が指すパスを同じ commit で直す
 - API の経路を足した・消した: `node scripts/check-api-contract.mjs`（画面が呼ぶ経路が Worker に全部あるか）。
-  Worker の経路が `docs/api-design.md` に全部載っているかは `check-docs-links.mjs` が見る
+  Worker の経路が `docs/api-design.md` に全部載っているかは `check-docs-links.mjs` が見る。
+  経路を足したら `quality/authz-cases.json` に書き、書いた名前のテストも書く（CI の `check-ledgers.mjs` が Worker のテストの結果と照らして止める）
 - docsを触ったら: `node scripts/check-docs-links.mjs`（相対リンク切れ・主要ファイル一覧の実在）
 - コードを触ったら: `node scripts/check-structure.mjs`（関門）。新しいファイルは500行まで。
   もう大きいファイル（`scripts/structure-baseline.json`）は増やさない。足すときは役目ごとに別のファイルへ分ける。

@@ -9,6 +9,7 @@ covers:
   - quality/e2e-config-allow.json
   - quality/test-skips.json
   - scripts/health/score.mjs
+  - scripts/check-ledgers.mjs
   - scripts/health/run.mjs
   - scripts/health/weekly.mjs
   - quality/core-files.json
@@ -38,7 +39,7 @@ covers:
   - scripts/health/prodErrors.mjs
   - scripts/health/tsRatio.mjs
   - .github/workflows/quality-measure.yml
-reviewed: 2026-12-22
+reviewed: 2026-12-28
 ---
 
 # 品質の測定（Continuous Engineering Assessment）
@@ -227,7 +228,7 @@ reviewed: 2026-12-22
 | `scripts/health/eol.mjs` | SUPP-08: CI の node-version と `extraNodeCycles` の保守終了（endoflife.date）と、`scripts/upstream-watch.json` の deadlines のうち過ぎたもの。近いものの知らせは upstream-watch（同じ `nodeCycles` で読む） |
 | `scripts/health/mustRules.mjs` | HARN-02: `quality/must-rules.json`（User 承認 2026-12-12）の機械で確かめられる MUST のうち、書いた検査が関門で走るもの。script は ci.yml か develop-preview.yml が `node <ref>` で回す、lint は規則が設定にあり app の test:gate・worker の test が eslint を回す、test は関門で走るテストのファイル。初回 22/27（検査の無い5件は理由つき） |
 | `scripts/health/sessions.mjs` | HARN-04: 直近30日の作業記録のうち、対象 commit（本文の SHA か、記録を足した commit が git で引ける）・command（`node …` などか、test:gate・check-*.mjs・vitest などの名前）・結果（検証の行の件数・passed・OK など）がそろうもの。初回 135/179 |
-| `scripts/health/obsidian.mjs` | KM-06: Docs to Obsidian の最後の実行が成功し、同期の対象（workflow の paths）を最後に変えた develop の commit（1時間より前のもの。測定と同期は同じ push で同時に走るため）を含み、バケットの `STATUS.md` の1行目の sha がその実行の commit と同じ。24時間の決まりは使わない（docs を変えない日は同期が走らず、届いていても落ちるため）。バケットは quality-measure.yml が読む |
+| `scripts/health/obsidian.mjs` | KM-06: Docs to Obsidian の最後の実行が成功し、同期の対象（workflow の paths）を最後に変えた develop の commit（1時間より前のもの。測定と同期は同じ push で同時に走るため）を含み、バケットの `STATUS.md` の見出し（`# 状況` の行。先頭に文書のプロパティが付く）の sha がその実行の commit と同じ。24時間の決まりは使わない（docs を変えない日は同期が走らず、届いていても落ちるため）。バケットは quality-measure.yml が読む |
 | `scripts/health/extLinks.mjs` | DOCS-05: docs・AGENTS.md・CLAUDE.md の外部 URL を node の fetch で1回ずつ（lychee は入れない）。切れ = 404・410・名前が引けない。401・403・429・5xx・時間切れは「確かでない」として数えない。パスの無い URL はホストが応えれば ok。例（`<host>`・example・localhost）とログインの要る claude.ai は見ない |
 | `scripts/health/delivery.mjs` | QA-02・DX-04・CICD-02〜05（どれも参考で点にしない）: 関門（develop-preview）の直近の実行と git の履歴だけで測る。QA-02 = 直近50回の初回のうち再実行で緑になった失敗（再実行しなかった失敗は未判定、依存の手順で落ちたのは基盤、取り消しは母数の外）。DX-04 = push から deploy の job の終わりまで（直近30回の中央値）。CICD-03 = commit から本番の画面まで。CICD-02 = 24時間以内に revert か、その deploy の commit の SHA を書いた commit が続いた deploy の割合（数字だけの語は SHA と見なさない。本番エラーの増加との結び付けは OBS-02 の後）。CICD-04 = 失敗から直した commit の deploy まで。CICD-05 = 直し目的（件名が fix・revert・直す）の commit を含む deploy の割合 |
 | `scripts/health/prodErrors.mjs` | OBS-02: 本番の Worker の `GET /ops/errors?days=7` の要約のうち**重大**なものの種類（指紋）の数。重大 = 記録の封が合わない（kind ledger）・サーバーの処理が投げた（source worker）・画面の例外（error・rejection・vue）で2店以上か7日で20回以上。通信の失敗（api）は数えない（User が判断を任せた 2026-12-14）。鍵 `OPS_READ_KEY` は quality-measure の別の step にだけ渡し、指紋と数だけを file に書く（文面・場所は残さない）。Ops report の収集が2日以内に成功していない・読めないときは unknown |
@@ -237,7 +238,7 @@ reviewed: 2026-12-22
 | `scripts/health/cycles.mjs` | 循環依存（ARCH-04）: app/src・worker/src・shared の相対の静的 import の強連結成分。動的 import とテストは数えない |
 | 足した部分（Phase 4 の続き） | SEC-02（CodeQL の medium 以下・SEC-01 と同じ alert から）・SUPP-02（`collectDevAudit`: app・worker・e2e の開発も含めた critical）・CICD-08（`liveContractEvidence`: 関門の最後の成功の画面と、Production Backend の最後の apply の Worker を `check-api-contract` で突き合わせる）・CTX-02（CLAUDE.md が `@AGENTS.md` を読み、AGENTS.md と同じ行0・`CLAUDE_MAX_LINES` 40行まで）。SEC-04 は run の経路の数で採点し、台帳の部分は欠けていないことを見る（`score.mjs`） |
 | `scripts/health/trend.mjs` | 前回との比較と課題の追跡（§7）。`syncIssues` が巻物と課題の issue を書く（`run.mjs --issue`）。GitHub の API は引数で渡すので、偽の API で試せる |
-| `quality/authz-cases.json` | G-SEC-4 の台帳（経路・メッセージ・店の境界・取り消し → テスト）。経路のテストの多くは `worker/test/authzSweep.sqlite.test.js`。SEC-04.ledger は照合先が台帳に全部あるかを毎回読む |
+| `quality/authz-cases.json` | G-SEC-4 の台帳（経路・メッセージ・店の境界・取り消し → テスト）。経路のテストの多くは `worker/test/authzSweep.sqlite.test.js`。SEC-04.ledger は照合先が台帳に全部あるかを毎回読む。push の関門でも `scripts/check-ledgers.mjs` が同じ照合とテストの実在を見る |
 | `quality/data-cases.json` | G-DATA-2 の台帳（tamper・deletion・finalize のケース → それを確かめるテストのファイルと名前）。テストの名前を変えたら直す |
 | `quality/egress-allow.json` | SEC-13 の宛先の一覧（通信する先 connect と、文字としてあるだけの先 not_contacted。どちらも理由つき）。足すのは基準を緩める変更（User の承認） |
 | `scripts/health/report.mjs` | `HEALTH.md`（中身まで）と issue の本文（点・件数・ID だけ） |

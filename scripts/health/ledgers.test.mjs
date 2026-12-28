@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { join } from 'node:path'
-import { SYNC_LEDGER, e2eCaseResults, syncParts, AUTHZ_LEDGER, DATA_LEDGER, EXPECTED, REVOCATIONS, authzExpected, authzParts, caseResults, dataParts, ledgerInputs, readLedger } from './ledgers.mjs'
+import { SYNC_LEDGER, e2eCaseResults, syncParts, AUTHZ_LEDGER, DATA_LEDGER, EXPECTED, REVOCATIONS, authzExpected, authzParts, caseResults, dataParts, ledgerInputs, readLedger, ledgerGate } from './ledgers.mjs'
 
 const root = '/r'
 const ledger = {
@@ -96,4 +96,16 @@ test('SEC-05・SDD-02: Worker の全経路がケースになり、通った経�
   assert.ok(docIds.includes('doc:/room/*/ws') && !docIds.includes('doc:/room/*/*'))
   const d = bodyParts(B, { cases: Object.fromEntries(docIds.map((id) => [id, 'pass'])), missing: [] })['SDD-02.push']
   assert.deepEqual([d.num, d.den], [docIds.length, docIds.length])
+})
+
+test('関門: 台帳に書いた Worker のテストが結果に無い・通っていないと止める', () => {
+  const repo = join(import.meta.dirname, '../..')
+  const all = []
+  for (const p of [AUTHZ_LEDGER, DATA_LEDGER]) for (const cs of Object.values(readLedger(repo, p).sections)) for (const c of cs) for (const t of c.tests) all.push(t)
+  const results = (drop, fail) => [...new Set(all.map((t) => t.file))].map((f) => ({ name: join(repo, f),
+    assertionResults: all.filter((t) => t.file === f && t.title !== drop).map((t) => ({ title: t.title, status: t.title === fail ? 'failed' : 'passed' })) }))
+  assert.deepEqual(ledgerGate(repo, results()), [])
+  const t = 'GET /store/*/reminders は鍵が無ければ断る'
+  assert.ok(ledgerGate(repo, results(t)).some((p) => p.includes('/store/*/reminders') && p.includes('が無い')))
+  assert.ok(ledgerGate(repo, results(null, t)).some((p) => p.includes('通っていない')))
 })
