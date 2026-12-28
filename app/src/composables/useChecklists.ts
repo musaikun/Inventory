@@ -1,5 +1,5 @@
 import { notePull } from './pullState.js'
-import {extendedTasks,taskOptions,routineOptions,routineEnd,routinePlan} from './taskFeatures.js'
+import {extendedTasks,taskOptions,routineOptions,routineEnd,routinePlan, reminderOk} from './taskFeatures.js'
 // ルーティン（毎日・毎週・毎月の決まった仕事。中の項目は任意＋1日に何回も・User決定 2026-10-19 / 2026-10-22・モック docs/mocks/journal-routine.html）。
 // 以前の名前は「毎日のチェック」（コードの名前は checklist のまま）。
 //
@@ -89,6 +89,7 @@ export function resetLocalData(): void {
   routineOptions.value=false
   routineEnd.value=false
   routinePlan.value=false
+  reminderOk.value=false
   _setClosed(null)
   _data.lists = []; _data.runs = {}
   try { localStorage.removeItem(STORAGE_KEYS.checklists) } catch (_) {}
@@ -115,6 +116,7 @@ export async function pullChecklists(): Promise<boolean> {
   routineOptions.value=r.routineOptions===true
   routineEnd.value=r.routineEnd===true
   routinePlan.value=r.routinePlan===true
+  reminderOk.value=r.reminders===true
   _setClosed(r.closed)
   _data.lists = _lists(r.checklists)
   const runs = { ..._data.runs }

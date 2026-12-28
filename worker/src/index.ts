@@ -11,7 +11,7 @@ import { normalizeErrors, safeRecordErrors } from './errorLog.js'
 import { handleErrorReport, handleOpsErrors } from './opsErrors.js'
 import { rejectReusedToken, rotateIfDue } from './tokenRotation.js'
 import { setConfigSplitMode } from './configStore.js'
-import { handleCron, notifyStaffJoin } from './pushHandler.js'
+import { handleCron, notifyStaffJoin, sendDueReminders } from './pushHandler.js'
 import { handleInviteInfo, handleStaffJoin, handleStaffPending, handleStaffLogin, handleMe } from './staffHandler.js'
 import { ACCOUNT_DELETION_INTERNAL_HEADER } from './constants.js'
 export { RoomDO }
@@ -70,8 +70,13 @@ export default {
     return out
   },
 
-  async scheduled(_event: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
+  async scheduled(event: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
     setConfigSplitMode(env.CONFIG_SPLIT)
+    // 毎分はリマインドだけ。ほかの定期処理は毎時0分のまま（wrangler.toml の crons）
+    if (event.cron === '* * * * *') {
+      ctx.waitUntil(sendDueReminders(env).catch(e => console.warn('[push] reminder failed:', getField(e, 'message') ?? e)))
+      return
+    }
     ctx.waitUntil(handleCron(env))
     ctx.waitUntil(cleanupTaskFiles(env).catch(e => console.warn('[files] cleanup failed:', getField(e, 'message') ?? e)))   // 消して30日を過ぎた業務の添付
   },

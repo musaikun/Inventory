@@ -1,3 +1,4 @@
+import { takeDueReminders } from './taskReminders.js'
 import { remindRework } from './taskRework.js'
 import { cleanupExpiredTokens } from './tokenRotation.js'
 import { cleanupErrors } from './errorLog.js'
@@ -182,6 +183,14 @@ export async function sendTestPush(env: Env, shopCode: string, body: unknown): P
     return { _status: 410, code: 'subscription_gone', error: 'この端末の通知の受け付けが無効になっていました。もう一度ONにしてください' }
   }
   return { _status: 502, code: 'push_failed', error: `通知を送れませんでした（送り先の応答 ${status || 'なし'}）` }
+}
+
+/** 毎分の cron: 時間の来たリマインドを本人の端末へ（UX-001） */
+export async function sendDueReminders(env: Env, nowMs: number = Date.now()): Promise<number> {
+  if (!env.DB || !env.VAPID_PUBLIC_KEY) return 0
+  const due = await takeDueReminders(env.DB, nowMs)
+  await Promise.allSettled(due.map(r => notifyAssignment(env, r.code, r.actor, `リマインド：${r.text}`, { tag: `remind-${r.taskId}` })))
+  return due.length
 }
 
 export async function handleCron(env: Env): Promise<void> {

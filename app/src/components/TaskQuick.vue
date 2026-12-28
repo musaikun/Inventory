@@ -1,15 +1,20 @@
 <script setup lang="ts">
-/** 「明日にする」「定期にする」の2つのボタン（長押しのメニューと詳細で同じ）。定期は押すと候補がその場で開く。UX-001 */
-import { computed, ref } from 'vue'
+/** 「明日にする」「リマインド」「定期にする」のボタン（長押しのメニューと詳細で同じ）。後の2つは押すと候補がその場で開く。UX-001 */
+import { computed, ref, watch } from 'vue'
 import LineIcon from './LineIcon.vue'
-import { canRepeat, canTomorrow, makeRepeat, repeatChoices, toTomorrow, type RepeatChoice } from '../composables/taskActions.js'
+import TaskRemind from './TaskRemind.vue'
+import { loadReminders, reminderAt, whenText } from '../composables/useReminders.js'
+import { canRemind, canRepeat, canTomorrow, makeRepeat, repeatChoices, toTomorrow, type RepeatChoice } from '../composables/taskActions.js'
 import type { Task } from '../composables/useTasks.js'
 import { errorText } from '../utils/errorText.js'
 
 const props = defineProps<{ task: Task }>()
 const emit = defineEmits<{ done: [] }>()
-const tomorrow = computed(() => canTomorrow(props.task)), repeat = computed(() => canRepeat(props.task))
-const choosing = ref(false), busy = ref(false), err = ref('')
+const tomorrow = computed(() => canTomorrow(props.task)), repeat = computed(() => canRepeat(props.task)), remind = computed(() => canRemind(props.task))
+watch(remind, on => { if (on) void loadReminders() }, { immediate: true })
+const open = ref<'' | 'repeat' | 'remind'>('')
+const toggle = (k: 'repeat' | 'remind') => { open.value = open.value === k ? '' : k }
+const busy = ref(false), err = ref('')
 const move = () => { if (toTomorrow(props.task)) emit('done') }
 async function pick(c: RepeatChoice) {
   if (busy.value) return
@@ -19,14 +24,17 @@ async function pick(c: RepeatChoice) {
 </script>
 
 <template>
-  <div v-if="tomorrow || repeat" class="tq">
+  <div v-if="tomorrow || repeat || remind" class="tq">
     <div class="tq-r">
       <button v-if="tomorrow" type="button" :disabled="busy" @click="move"><span aria-hidden="true" class="tq-a">→</span>明日にする</button>
-      <button v-if="repeat" type="button" :disabled="busy" :aria-expanded="choosing" @click="choosing = !choosing"><LineIcon name="repeat" size="20" />定期にする</button>
+      <button v-if="remind" type="button" :disabled="busy" :aria-expanded="open === 'remind'" @click="toggle('remind')"><LineIcon name="bell" size="20" />リマインド</button>
+      <button v-if="repeat" type="button" :disabled="busy" :aria-expanded="open === 'repeat'" @click="toggle('repeat')"><LineIcon name="repeat" size="20" />定期にする</button>
     </div>
-    <div v-if="choosing && repeat" class="tq-c" role="group" aria-label="繰り返し">
+    <p v-if="remind && reminderAt(task.id)" class="tq-on">{{ whenText(reminderAt(task.id)) }}にリマインドします</p>
+    <TaskRemind v-if="open === 'remind' && remind" :task="task" @done="open = ''; emit('done')" />
+    <div v-if="open === 'repeat' && repeat" class="tq-c" role="group" aria-label="繰り返し">
       <button v-for="c in repeatChoices(task)" :key="c.repeat" type="button" :disabled="busy" @click="pick(c)">{{ c.label }}</button>
-      <small>この業務が1回目になります。メモと添付は移りません。曜日や日は、あとで業務管理から変えられます</small>
+      <small>この業務が1回目になります。メモ・添付・リマインドは移りません。曜日や日は、あとで業務管理から変えられます</small>
     </div>
     <p v-if="err" role="alert">{{ err }}</p>
   </div>
@@ -37,9 +45,12 @@ async function pick(c: RepeatChoice) {
 .tq-r, .tq-c { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; }
 .tq-c { grid-auto-flow: row; grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .tq-c small { grid-column: 1 / -1; font-size: 13px; line-height: 1.5; color: #3f5a62; }
-.tq button { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 48px; padding: 0 6px; border: 0; border-radius: 12px; background: #e8f4f6; color: #0b4a5c; font: inherit; font-size: 14.5px; font-weight: 700; cursor: pointer; }
+.tq-r button, .tq-c button { display: flex; align-items: center; justify-content: center; gap: 4px; min-height: 48px; padding: 0 4px; border: 0; border-radius: 12px; background: #e8f4f6; color: #0b4a5c; font: inherit; font-size: 14.5px; font-weight: 700; cursor: pointer; }
+.tq-r button { flex-direction: column; min-height: 60px; font-size: 14px; }
+.tq-r button[aria-expanded=true] { background: #cfe6eb; }
 .tq-c button { background: #fff; box-shadow: inset 0 0 0 1.5px #8fa9b1; }
 .tq button:disabled { opacity: .5; }
-.tq-a { font-size: 18px; }
-.tq p { margin: 0; font-size: 13.5px; color: #a11d1d; }
+.tq-a { font-size: 18px; line-height: 20px; }
+.tq > p { margin: 0; font-size: 13.5px; color: #a11d1d; }
+.tq > .tq-on { font-weight: 700; color: #0b4a5c; }
 </style>

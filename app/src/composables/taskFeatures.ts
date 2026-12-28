@@ -11,3 +11,5 @@ export const routineEnd=ref(false)
 export const routinePlan=ref(false)
 // 定期・自分のみ・全員完了の添付（0069 の Worker から）。全員完了の一覧の repeats で分かる
 export const ownFiles=ref(false)
+// 業務のリマインド（0070）
+export const reminderOk=ref(false)

@@ -3,7 +3,7 @@ import { addTask, canEditTask, canRemoveTask, editTask, isAutoTask, isEvent, rem
 import { canEditChecklists, removeChecklist, saveChecklist, CL_NAME_MAX } from './useChecklists.js'
 import { can, staffNames } from './useAuth.js'
 import { isMeId } from './useDeviceId.js'
-import { taskOptions } from './taskFeatures.js'
+import { reminderOk, taskOptions } from './taskFeatures.js'
 import { offerUndoBar } from './undoBar.js'
 import { WEEK } from './useTaskRepeat.js'
 import { localDateKey } from '../utils/localDate.js'
@@ -48,9 +48,12 @@ export async function makeRepeat(t: Task, c: RepeatChoice): Promise<void> {
   removeTask(t.id)
   offerUndoBar(`${c.label}の定期にしました`, async () => {
     restoreTask(t.id)
-    try { await removeChecklist(cl.id) } catch { offerUndoBar('定期を消せませんでした', () => removeChecklist(cl.id).catch(() => undefined)) }
+    try { await removeChecklist(cl.id) } catch { offerUndoBar('定期を消せませんでした', () => removeChecklist(cl.id).catch(() => undefined), 'もう一度') }
   })
 }
+
+/** 自分へのリマインドを付けられるか（対応したサーバーのときだけ） */
+export const canRemind = (t: Task): boolean => reminderOk.value && _plain(t)
 
 export function deleteTask(t: Task): boolean {
   if (!removeTask(t.id)) return false

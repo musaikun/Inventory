@@ -7,7 +7,7 @@ onUnmounted(clearUndoBar)
 
 <template>
   <Teleport to="body">
-    <div v-if="undoBar" class="ub" role="status"><span>{{ undoBar.text }}</span><button type="button" @click="runUndoBar">元に戻す</button></div>
+    <div v-if="undoBar" class="ub" role="status"><span>{{ undoBar.text }}</span><button type="button" @click="runUndoBar">{{ undoBar.label }}</button></div>
   </Teleport>
 </template>
 

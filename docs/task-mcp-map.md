@@ -74,6 +74,7 @@ MCP の入口の全体（鍵・許可・セキュリティ）は [mcp-server.md]
 | 画面でできること | アプリの関数 | 保存（API・欄） | MCP の道具と引数 | 許可 |
 |---|---|---|---|---|
 | 定期を足す（毎日・曜日・月の日、時刻・項目・担当） | `saveChecklist` ← TaskAddSheet（`useTaskSubmit.ts`）・JournalPage | `POST /store/:code/checklists`・`repeat`・`repeatDays`（曜日 0〜6・日 1〜31 と L）・`dueTimes`・`items`・`assign` | `add_routine`（`name`・`repeat`・`weekdays`・`monthDays`・`times`・`items`・`startDate`・`assignee`） | tasks.add |
+| 業務のリマインドを入れる・取り消す（自分の端末だけ） | `setReminder`（`useReminders.ts`）← TaskRemind | `GET/POST /store/:code/reminders` | なし（AI は端末を持たないので、本人の画面から） | — |
 | 登録した業務を定期にする | `makeRepeat`（`taskActions.ts`）← TaskQuick（長押しメニュー・詳細）。`saveChecklist` のあと元の業務を `removeTask` | `POST /store/:code/checklists` と `POST /store/:code/tasks` | なし（定期を足す道具はある。元の業務は消せない） | — |
 | 定期・チェック表を直す（名前・繰り返し・時刻・項目を足す／名前を直す・始める日） | `saveChecklist`（`baseUpdatedAt` 付き） | 同上。繰り返しを変えたら `startDate` を今日に（先の日を渡せばその日） | `update_checklist`（`id`・`name`・`repeat`・`weekdays`・`monthDays`・`times`・`addItems`・`renameItems`・`startDate`・`assignee`） | tasks.edit |
 | 未実施を持ち越す | `saveChecklist`（`carryOver`）← TaskAddSheet | `carryOver`（返事は `carryFrom`） | `add_routine`・`update_checklist`（`carryOver`） | tasks.add／tasks.edit |

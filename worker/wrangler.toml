@@ -71,9 +71,9 @@ new_sqlite_classes = ["RoomDO"]
 tag = "v2"
 new_sqlite_classes = ["StoreFeedDO"]
 
-# Cronトリガー（毎時0分）。通知は端末ごとに選んだ時刻・発注の締切の前に送る（User決定 2026-10-05）
+# Cronトリガー（毎時0分）と、業務のリマインドだけを見る毎分（index.ts の scheduled で分ける・UX-001）。通知は端末ごとに選んだ時刻・発注の締切の前に送る（User決定 2026-10-05）
 [triggers]
-crons = ["0 * * * *"]
+crons = ["0 * * * *", "* * * * *"]
 
 # Pro機能確認専用。productionとはWorker、D1、Durable Objectsを分離する。
 # cronとVAPID secretsは継承しないため、review環境からPush通知は送らない。

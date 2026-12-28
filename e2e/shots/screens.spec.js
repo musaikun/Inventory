@@ -81,6 +81,11 @@ const SCREENS = [
     await p.reload()
     await expect(p.locator('.ht-box.past')).toContainText('請求書の確認')
   }],
+  ['01-home-remind', [], async p => {
+    await p.locator('.ht-card',{hasText:'納品の立ち会い'}).click({button:'right'})
+    await p.getByRole('button',{name:'リマインド',exact:true}).click()
+    await expect(p.getByRole('group',{name:'リマインド'})).toContainText('その時刻')
+  }],
   ['01-home-hold', [], async p => {
     await p.locator('.ht-card',{hasText:'納品の立ち会い'}).click({button:'right'})
     await p.getByRole('button',{name:'定期にする',exact:true}).click()

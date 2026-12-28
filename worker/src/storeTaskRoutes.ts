@@ -1,5 +1,6 @@
 import { handleNotices, pushNotice } from './notices.js'
 import { handleChecklistOnce } from './checklistOnce.js'
+import { listReminders, saveReminder } from './taskReminders.js'
 import { taskFiles } from './taskFiles.js'
 import { copyRoutineFiles, personalPrefix, purgeFiles } from './fileOwner.js'
 import { groupTasks } from './groupTasks.js'
@@ -53,6 +54,14 @@ async function scopedWrite({request,env,code,ctx,origin,allowedOrigin}:StoreCtx,
 }
 
 export const STORE_TASK_ROUTES: Route<StoreCtx>[] = [
+  // GET/POST /store/:code/reminders … 業務のリマインド（0070）。本人の分だけ
+  storeRoute('GET|POST', '/reminders', async ({ request, env, origin, allowedOrigin, code }) => {
+    const deny = await _requireAuth(env.DB, request, code, origin, allowedOrigin)
+    if (deny) return deny
+    const who = await authContext(env.DB, request)
+    return personalResponse(request.method === 'GET' ? await listReminders(env.DB, code, who)
+      : await saveReminder(env.DB, code, who, await request.json().catch(() => ({}))), origin, allowedOrigin)
+  }),
   // GET/POST /store/:code/tasks … カレンダーのやること（要認証）
   storeRoute('GET', '/tasks', async ({ request, env, url, origin, allowedOrigin, code }) => {
     const deny = await _requireAuth(env.DB, request, code, origin, allowedOrigin)

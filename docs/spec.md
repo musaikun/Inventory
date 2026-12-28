@@ -124,7 +124,7 @@ Android app内登録を起点とする14日Pro trial、終了後Free、Webで明
   localStorage: 業務データの写し・認証・未送信の控え（キーは utils/storageKeys.ts）
       │ HTTPS（Bearer・X-Server-Time）／ WebSocket ×2
       ▼
-Cloudflare Worker（worker/src/index.ts）… 経路・認証・権限・D1・DO への転送・毎時の cron（通知）
+Cloudflare Worker（worker/src/index.ts）… 経路・認証・権限・D1・DO への転送・毎時の cron（通知）と毎分の cron（リマインド）
   ├─ D1（SQLite）… 店・認証・スタッフ・セッション・明細・入出庫・発注・業務・変更の記録・封（正本）
   ├─ RoomDO（店ごと・棚卸と発注で2つ）… ルームの WebSocket・在庫の同期・操作ログ（D1 へも書く）
   ├─ StoreFeedDO（店に1つ）…「変わった」の知らせだけ
@@ -173,6 +173,7 @@ Cloudflare Worker（worker/src/index.ts）… 経路・認証・権限・D1・DO
 | `tasks` / `task_notes` | 日誌のやること（担当・時刻・期限・進行中・公開範囲・備考）と経過 | 0020・0024・0026〜0029・0031・0033 |
 | `checklists` / `checklist_runs` | 定期（チェック表）と日ごとの✓ | 0030 |
 | `store_closed` | 店の休業日（1店1行・曜日と臨時の休み） | 0068 |
+| `task_reminders` | 業務のリマインド（本人だけ・知らせたら消す） | 0070 |
 | `group_rules` | 全員完了の繰り返しの決まり | 0069 |
 | ~~`handoffs`~~ | 申し送り（伝える／頼む）。2026-12-05にやめ、0049 で table ごと消した | 0032・0049 |
 | `staff` / `staff_invites` / `staff_login_attempts` | スタッフ・招待・スタッフloginの失敗制限。`auth_tokens.staff_id`で本人のtoken | 0022 |
