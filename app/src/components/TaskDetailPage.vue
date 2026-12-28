@@ -19,16 +19,17 @@ import TaskSteps from './TaskSteps.vue'
 import ChangeLog from './ChangeLog.vue'
 import TaskAddSheet from './TaskAddSheet.vue'
 import CopyDatesSheet from './CopyDatesSheet.vue'
+import TaskQuick from './TaskQuick.vue'
+import { copySub, copyTask, copyWho } from '../composables/taskActions.js'
 import { useEscapeKey } from '../composables/useEscapeKey.js'
 import { askConfirm } from '../composables/askConfirm.js'
 import {
   aliveTasks, isEvent, toggleTask, canToggleTask, toggleDenyReason, isMarkedByMe, isAssignedToMe, canEditTask, canRemoveTask, removeTask,
-  canProgress, startTask, addTask, markTaskSeen,
+  canProgress, startTask, markTaskSeen,
 } from '../composables/useTasks.js'
 import { addTemplate, canAddTemplate } from '../composables/useTemplates.js'
 import { can, isAdmin, staffNames } from '../composables/useAuth.js'
 import { isMeId } from '../composables/useDeviceId.js'
-import { taskOptions } from '../composables/taskFeatures.js'
 import { timeWords } from '../../../shared/taskTime.js'
 import { localDateKey } from '../utils/localDate.js'
 import { errorText } from '../utils/errorText.js'
@@ -99,18 +100,7 @@ const copyOpen = ref(false)
 const msg = ref('')
 let _msgT: ReturnType<typeof setTimeout> | undefined
 function say(m: string) { msg.value = m; clearTimeout(_msgT); _msgT = setTimeout(() => { msg.value = '' }, 2600) }
-const _personName = (id: string) => people.value.find(p => p.id === id)?.name || ''
-const copyWho = computed(() => (t.value?.assign === 'person' && t.value.assigneeId ? `p:${t.value.assigneeId}` : 'all'))
-const copySub = computed(() => [t.value?.dueTime, t.value?.assign === 'person' ? t.value.assigneeName : ''].filter(Boolean).join(' ・ '))
-function doCopy({ dates, who }: { dates: string[], who: string }) {
-  copyOpen.value = false
-  const x = t.value
-  if (!x) return
-  const pid = who.startsWith('p:') ? who.slice(2) : null
-  const assign = pid ? { mode: 'person', id: pid, name: _personName(pid) || x.assigneeName || '' } : { mode: people.value.some(p => !p.owner) ? 'all' : 'anyone' }
-  for (const d of dates) addTask(d, x.text, assign, x.dueTime || null, { visibility: x.visibility || null, note: x.note || '', endTime: x.endTime, ...(taskOptions.value ? { timeMode: x.timeMode ?? null, notifyDone: !!x.notifyDone && isMeId(x.createdById) } : {}) })
-  say(`${dates.length}日にコピーしました`)
-}
+function doCopy(x: { dates: string[], who: string }) { copyOpen.value = false; say(`${copyTask(props.taskId, x)}日にコピーしました`) }
 async function fav() {
   const x = t.value
   if (!x) return
@@ -150,6 +140,7 @@ async function remove() {
         <dl class="td-dl">
           <template v-for="r in rows" :key="r.k"><dt>{{ r.k }}</dt><dd>{{ r.v }}</dd></template>
         </dl>
+        <TaskQuick :task="t" />
         <button v-if="canEdit" type="button" class="td-edit" @click="editOpen = true"><LineIcon name="pencil" /> {{ ev ? '予定編集' : 'タスク編集' }}</button>
       </section>
 
@@ -174,7 +165,7 @@ async function remove() {
       @close="editOpen = false" @added="x => { editOpen = false; say(x?.removed ? `「${x.name}」を削除しました` : `「${x?.name || ''}」を保存しました`) }"
     />
     <TaskAddSheet v-if="planAdd && t" :date="planDay" :plan-id="t.id" @close="planAdd = false" @added="x => { planAdd = false; say(`「${x?.name || ''}」を登録しました`) }" />
-    <CopyDatesSheet v-if="copyOpen && t" :title="t.text" :sub="copySub" :source="t.date" :who="copyWho" @close="copyOpen = false" @copy="doCopy" />
+    <CopyDatesSheet v-if="copyOpen && t" :title="t.text" :sub="copySub(t)" :source="t.date" :who="copyWho(t)" @close="copyOpen = false" @copy="doCopy" />
     <Transition name="toast"><div v-if="msg" class="toast" data-type="success" role="status">{{ msg }}</div></Transition>
   </div>
 </template>

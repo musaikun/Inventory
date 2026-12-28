@@ -5,6 +5,7 @@ import { ref, onUnmounted } from 'vue'
 import { isMarkedByMe, aliveTasks, toggleTask, canToggleTask, canProgress, finishProgress, reopenProgress } from './useTasks.js'
 import { askConfirm } from './askConfirm.js'
 import { isRecord } from './configShape'
+import { clearUndoBar } from './undoBar.js'
 
 /** 本日の状況の1行（services/homeStatus.js の行のうち、ここで読むところ） */
 export interface QuickRow {
@@ -28,7 +29,7 @@ export function useQuickCheck(openItem: (ref: QuickRow['ref']) => void) {
   const undoOf = ref<Undo | null>(null)
   let _undoT: ReturnType<typeof setTimeout> | undefined
   /** 前の「元に戻す」を引っ込める。何かに✓を付け始めたら呼ぶ（違う業務を戻さない・UX-01 の回復） */
-  function clearUndo() { undoOf.value = null; clearTimeout(_undoT) }
+  function clearUndo() { undoOf.value = null; clearTimeout(_undoT); clearUndoBar() }
   function offerUndo(title: string, back: () => unknown) {
     clearUndo()
     undoOf.value = { title, back }

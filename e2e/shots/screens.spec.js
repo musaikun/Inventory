@@ -79,8 +79,12 @@ const SCREENS = [
     await add({id:'shot_pg',text:'冷蔵庫の修理',progress:'doing',deadline:day(4)})
     await api('POST',`/store/${code}/tasks`,{token,body:{notice:{op:'add',id:'shot_n',title:'年末の営業時間について',body:'12月30日は17時に閉店します。',actor:'owner'}}})
     await p.reload()
-    await p.locator('.hb-row .past').click()
-    await expect(p.locator('.hb-tray')).toContainText('請求書の確認')
+    await expect(p.locator('.ht-box.past')).toContainText('請求書の確認')
+  }],
+  ['01-home-hold', [], async p => {
+    await p.locator('.ht-card',{hasText:'納品の立ち会い'}).click({button:'right'})
+    await p.getByRole('button',{name:'定期にする',exact:true}).click()
+    await expect(p.getByRole('dialog',{name:'納品の立ち会いの操作'})).toContainText('毎日')
   }],
   // 絞り込み中: 隠れている数の帯と、遅れ・期限超過だけの一覧（01-home-filled の業務を使う）
   ['01-home-filtered', [], async p => {

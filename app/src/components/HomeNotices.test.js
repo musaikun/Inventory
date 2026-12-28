@@ -38,15 +38,14 @@ it('登録に失敗したら中身を残し、同じ id で送り直す', async 
   form.dispatchEvent(new Event('submit')); await settle()
   expect(calls[1]).toEqual(calls[0])
 })
-it('お知らせ・要確認・期限超過は横1列。中身のあるものだけ出し、開くのは1つだけ', async () => {
+it('お知らせ・要確認は横1列。中身のあるものだけ出し、開くのは1つだけ', async () => {
   api.list = { actor: 'owner', notices: [N] }
-  const r = await mount((await import('./HomeBar.vue')).default, { extra: 0, alerts: 2, past: 1 })
+  const r = await mount((await import('./HomeBar.vue')).default, { extra: 0, alerts: 2 })
   const bs = () => [...host.querySelectorAll('.hb-row > button')]
   const opened = () => bs().map(b => b.getAttribute('aria-expanded'))
-  expect(bs().map(b => b.firstChild.textContent.trim())).toEqual(['お知らせ', '要確認', '期限超過'])
-  bs()[2].click(); await settle(); expect(opened()).toEqual(['false', 'false', 'true'])
-  bs()[1].click(); await settle(); expect(opened()).toEqual(['false', 'true', 'false'])
+  expect(bs().map(b => b.firstChild.textContent.trim())).toEqual(['お知らせ', '要確認'])
+  bs()[1].click(); await settle(); expect(opened()).toEqual(['false', 'true'])
   bs()[1].click(); await settle(); expect(host.querySelector('.hb-tray')).toBeNull()
-  await r.value.showAlerts(); expect(opened()).toEqual(['false', 'true', 'false'])
+  await r.value.showAlerts(); expect(opened()).toEqual(['false', 'true'])
   expect(api.posts).toEqual([])
 })

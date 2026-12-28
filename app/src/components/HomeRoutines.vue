@@ -9,9 +9,10 @@ import { markChecklistItem, canMarkChecklist, canUnmark } from '../composables/u
 import type { ChecklistItem, SlotRun } from '../services/checklistSchedule.js'
 import type { RoutineRow } from '../composables/homeRoutines.js'
 import { isRecord } from '../composables/configShape.js'
+import HomeRowSub from './HomeRowSub.vue'
 import { errorText } from '../utils/errorText.js'
 
-const props = defineProps<{ rows: readonly RoutineRow[], hero?: boolean }>()
+const props = defineProps<{ rows: readonly RoutineRow[] }>()
 const emit = defineEmits<{ tick: [], open: [r: { type: 'list', clId: string, slot: string, date: string }] }>()
 const total = computed(() => props.rows.reduce((n, r) => n + (r.s.skipped ? 0 : r.s.total), 0))
 const filled = computed(() => props.rows.reduce((n, r) => n + (r.s.skipped ? 0 : r.s.filled), 0))
@@ -21,6 +22,7 @@ const toggle = (k: string) => { if (!opened.delete(k)) opened.add(k) }
 const mark = (s: SlotRun, id: string): Record<string, unknown> | null => { const m = s.marks[id]; return isRecord(m) ? m : null }
 const hm = (iso: unknown) => { if (typeof iso !== 'string') return ''; const d = new Date(iso); return `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}` }
 const said = (s: SlotRun, id: string) => { const m = mark(s, id); return m ? [m.s === 'skip' ? '今日はなし' : '', typeof m.by === 'string' ? m.by : '', hm(m.at)].filter(Boolean).join(' ') : '未実施' }
+const timeOf = (r: RoutineRow) => (r.late ? { time: '遅れ', tone: 'late' } : { time: r.s.slot.replace(/^0/, '') })
 const err = ref('')
 const busy = reactive(new Set<string>())
 async function tick(s: SlotRun, it: ChecklistItem) {
@@ -37,7 +39,7 @@ const detail = (s: SlotRun) => emit('open', { type: 'list', clId: s.cl.id, slot:
 </script>
 
 <template>
-  <section v-if="rows.length" :class="['ht-box rt', { hero }]" aria-label="ルーティン">
+  <section v-if="rows.length" class="ht-box rt" aria-label="ルーティン">
     <header class="ht-bxh"><b>ルーティン</b><span>{{ filled }} / {{ total }} 完了</span></header>
     <p v-if="err" class="err" role="alert">{{ err }}</p>
     <template v-for="r in rows" :key="r.key">
@@ -45,13 +47,11 @@ const detail = (s: SlotRun) => emit('open', { type: 'list', clId: s.cl.id, slot:
         <button v-for="it in r.s.items" :key="it.id" type="button" :class="['ht-ck', { yes: mark(r.s, it.id) }]" :aria-pressed="!!mark(r.s, it.id)" :aria-label="`${r.name}を済みにする`" @click="tick(r.s, it)">
           <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10" /></svg>
         </button>
-        <button type="button" class="ht-nm" :aria-label="`${r.name}を開く`" @click="detail(r.s)"><span class="ht-t1"><b>{{ r.name }}</b></span><span v-if="r.s.complete" class="ht-t2">{{ said(r.s, r.s.items[0]?.id ?? '') }}</span></button>
-        <span :class="['ht-rt', { late: r.late }]">{{ r.late ? '遅れ' : r.s.slot.replace(/^0/, '') }}</span>
+        <button type="button" class="ht-nm" :aria-label="`${r.name}を開く`" @click="detail(r.s)"><span class="ht-t1"><b>{{ r.name }}</b></span><HomeRowSub v-bind="timeOf(r)" :sub="r.s.complete ? said(r.s, r.s.items[0]?.id ?? '') : ''" /></button>
       </div>
       <template v-else>
         <button type="button" class="ht-card fold flat" :aria-expanded="opened.has(r.key)" @click="toggle(r.key)">
-          <span class="ht-nm"><span class="ht-t1"><b>{{ r.name }}</b></span></span>
-          <span :class="['ht-rt', { late: r.late }]">{{ r.late ? '遅れ' : r.s.slot.replace(/^0/, '') }}</span>
+          <span class="ht-nm"><span class="ht-t1"><b>{{ r.name }}</b></span><HomeRowSub v-bind="timeOf(r)" /></span>
           <span class="n">{{ r.s.skipped ? 'スキップ' : `${r.s.filled} / ${r.s.total}` }}</span><span class="ht-go" aria-hidden="true">{{ opened.has(r.key) ? '⌃' : '⌄' }}</span>
         </button>
         <div v-if="opened.has(r.key)" class="in">

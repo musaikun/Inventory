@@ -1,4 +1,4 @@
-// ホームのカードの2行目: 担当は名前、メモは文ではなく線のアイコン（User 2026-12-15）
+// ホームの業務の2行目: 時刻 → 担当 → そのほか の順だけ（User 2026-12-28）
 import { describe, it, expect, afterEach } from 'vitest'
 import { createApp, h, nextTick } from 'vue'
 import HomeRowSub from './HomeRowSub.vue'
@@ -10,16 +10,15 @@ async function mount(props) {
 }
 afterEach(() => { app?.unmount(); host?.remove(); app = null; host = null })
 
-describe('ホームのカードの2行目', () => {
-  it('担当の名前とメモの印を出す。メモの文は出さない', async () => {
-    await mount({ who: '佐藤', memo: true, sub: '子タスク 1/2' })
-    expect(host.querySelector('.hrs-who').textContent).toBe('佐藤')
-    expect(host.querySelector('.hrs-memo').getAttribute('aria-label')).toBe('メモあり')
-    expect(host.querySelector('.hrs-memo svg')).not.toBeNull()
-    expect(host.querySelector('.hrs-sub').textContent).toBe('子タスク 1/2')
+describe('ホームの業務の2行目', () => {
+  it('時刻・担当・そのほかを、いつも同じ順に出す。遅れだけ赤', async () => {
+    await mount({ time: '2日遅れ', tone: 'late', who: '佐藤', sub: '子タスク 1/2' })
+    expect([...host.querySelectorAll('.hrs > span')].map(x => x.textContent)).toEqual(['2日遅れ', '佐藤', '子タスク 1/2'])
+    expect(host.querySelector('.hrs-time').classList.contains('late')).toBe(true)
+    expect(host.querySelector('svg')).toBeNull()
   })
-  it('担当もメモも一言も無ければ何も出さない', async () => {
-    await mount({ who: '', memo: false, sub: '' })
+  it('何も無ければ出さない', async () => {
+    await mount({})
     expect(host.querySelector('.hrs')).toBeNull()
   })
 })

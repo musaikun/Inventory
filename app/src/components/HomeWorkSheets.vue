@@ -22,6 +22,8 @@ import ChecklistTemplatesPage from './ChecklistTemplatesPage.vue'
 import TaskAddSheet from './TaskAddSheet.vue'
 import TaskDetailPage from './TaskDetailPage.vue'
 import ProgressSheet from './ProgressSheet.vue'
+import TaskMenu from './TaskMenu.vue'
+import UndoBar from './UndoBar.vue'
 import { taskById } from '../composables/useTasks.js'
 import { openStaffPage } from '../composables/staffNav.js'
 import type { Task } from '../composables/useTasks.js'
@@ -35,6 +37,7 @@ interface RoutineRun { cl: Record<string, unknown>, date: string, slot?: string 
 
 const records = ref<Checklist | null>(null)   // 定期1つの記録
 const homeTask = ref<string | null>(null)   // やること・イベント・進行中の詳細の画面（task id）
+const menuOf = ref<string | null>(null)   // 長押しのメニュー（task id）
 const homeProg = ref<Task | null>(null)          // 進行中は専用のシート
 const hub = ref<{ tab: string } | null>(null)   // 業務管理
 const days = ref<Checklist | null>(null)   // 定期1つの日ごとの記録
@@ -44,6 +47,7 @@ const routineRun = ref<RoutineRun | null>(null), templatesOpen = ref(false), tas
 function openItem(r: unknown) {
   if (!isRecord(r)) return
   if (r.type === 'task' || r.type === 'event') homeTask.value = typeof r.id === 'string' ? r.id : null
+  else if (r.type === 'menu') menuOf.value = typeof r.id === 'string' ? r.id : null
   else if (r.type === 'progress') {
     const t = taskById(r.id)
     if (t) homeProg.value = t
@@ -124,6 +128,11 @@ defineExpose({
   <ChecklistRunSheet v-if="routineRun" :cl="routineRun.cl" :date="routineRun.date" :slot="routineRun.slot || ''" @close="routineRun = null" @history="cl => { routineRun = null; records = cl }" @edit="cl => { routineRun = null; taskAdd = { editOf: cl } }" />
   <RoutineRecords v-if="records" :focus="records" @close="records = null" @open-run="x => { records = null; routineRun = x }" />
   <ChecklistTemplatesPage v-if="templatesOpen" @close="fromTemplates()" @use-checklist="t => fromTemplates({ checklist: t })" @use-template="t => fromTemplates({ template: t })" />
+  <TaskMenu
+    v-if="menuOf" :key="menuOf" :task-id="menuOf" @close="menuOf = null" @edit="t => { menuOf = null; taskAdd = { editTaskOf: t } }"
+    @open="t => { menuOf = null; openItem({ type: t.progress ? 'progress' : 'task', id: t.id }) }"
+  />
+  <UndoBar />
   <TaskDetailPage v-if="homeTask" :key="homeTask" :task-id="homeTask" @close="homeTask = null" @open="id => homeTask = id" />
   <ProgressSheet v-if="homeProg" :task="homeProg" @close="homeProg = null" @edit="x => { homeProg = null; taskAdd = { editTaskOf: x } }" />
   <TaskAddSheet

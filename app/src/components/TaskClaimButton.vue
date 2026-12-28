@@ -8,7 +8,7 @@ import { useToast } from '../composables/useToast.js'
 import { hasFlow } from '../services/taskFlow.js'
 import { apiFetch, ApiError } from '../utils/api.js'
 
-const props = defineProps<{ task?: Task | null, detail?: boolean }>()
+const props = defineProps<{ task?: Task | null, detail?: boolean, menu?: boolean }>()   // detail: 詳細の画面、menu: 長押しのメニュー。どちらでもなければ一覧の行（「!」と依頼中だけ）
 const emit = defineEmits<{ attention:[id:string] }>()
 const target = ref('')
 const replacement = ref('')
@@ -35,7 +35,8 @@ const action = computed(() => {
       t.kind || isAutoTask(t) || isEvent(t) || !isAuthenticated.value || !shopCode.value) return
   if (t.handoff === 'received') return 'received'
   if (isAssignedToMe(t) && (t.handoff === 'sent' || t.handoff === 'declined')) return t.handoff
-  if (t.claimed && isAssignedToMe(t)) return props.detail ? 'release' : 'mine'
+  if (!props.detail && !props.menu) return   // 行には時刻と担当だけ（User 2026-12-28）
+  if (t.claimed && isAssignedToMe(t)) return 'release'
   if (!t.claimed && t.assign === 'anyone' && !t.assigneeId &&
       (currentStaff.value || staffNames.value.some(s => !s.owner))) return 'claim'
 })
@@ -106,7 +107,6 @@ async function change(assignmentAction:keyof typeof messages) {
   <button v-else-if="task && (action === 'notice' || action === 'received' || action === 'declined')" type="button" class="attention"
     :aria-label="task.text + (action === 'notice' ? 'の担当変更を確認' : 'の引き継ぎを確認')" @click.stop="emit('attention',task.id)">!</button>
   <span v-else-if="action === 'sent'" class="mine">依頼中</span>
-  <span v-else-if="action === 'mine'" class="mine">引き受け済み</span>
   <button v-else-if="action === 'claim' || action === 'release'" type="button" class="claim" :disabled="busy" @click.stop="change(action === 'claim' ? 'claim' : 'release')">
     {{ busy ? '更新中…' : action === 'claim' ? '引き受ける' : '引き受けを取り消す' }}
   </button>

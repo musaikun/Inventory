@@ -550,11 +550,10 @@ describe('トップ（ホーム）とやること（User決定 2026-10-07）', (
     expect(host.querySelector('.ht')).not.toBeNull()
     expect(host.querySelector('.home-head')).toBeNull()          // トップは自前の見出し
     const today = host.querySelector('.ht-today')
-    await click(today.querySelector('.hb-row .past'))
     expect(today.textContent).toContain('日遅れ')        // 期限切れは「◯日遅れ」の札（2026-11-12）
     expect(today.textContent).toContain('野菜の検品')
     // 期限切れは「過ぎたタスク」の欄に（User 2026-12-06）。カレンダーのボタンで業務のカレンダー
-    expect(today.querySelector('.hb-tray').textContent).toContain('製氷機のフィルター交換')
+    expect(today.querySelector('.ht-box.past').textContent).toContain('製氷機のフィルター交換')
     expect(today.querySelector('.ht-box.td').textContent).not.toContain('製氷機のフィルター交換')
     await click(host.querySelector('.ht-fab.cal'))
     expect(sub('業務')).not.toBeNull()

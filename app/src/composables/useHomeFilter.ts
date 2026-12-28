@@ -72,7 +72,5 @@ export function useHomeFilter(src: Source) {
   // 「今日のタスク」は、絞り込みで1件も無ければ出さない。取得できなかったことは絞り込んでいても知らせる
   const showToday = computed(() => filter.value === ALL || filter.value === TASKS || _hasToday.value || src.load.value === 'failed' || (src.load.value === 'loading' && !_others.value))
   const none = computed(() => !showToday.value && !_others.value)
-  // 白く大きく出す「主役」。ふだんは今日のタスク、絞り込みで無ければ次に上の欄
-  const hero = computed(() => (filter.value === ALL || filter.value === TASKS || _hasToday.value ? 'td' : shown.value.prog.length ? 'pg' : shown.value.routines.length ? 'rt' : ''))
-  return { filter, order, save, label, counts, hidden, shown, rowOf, showToday, none, hero }
+  return { filter, order, save, label, counts, hidden, shown, rowOf, showToday, none }
 }

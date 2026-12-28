@@ -1,25 +1,21 @@
 <script setup lang="ts">
 /**
- * ホームのカードの2行目: 担当の名前、メモがあれば線のアイコン、残りの一言（User 2026-12-15）。
- * メモの文はここに出さない（担当をメモに書かなくてよいように、担当は名前で出す）。メモはカードを開いて読む。
- * 並べる中身は services/homeStatus.js（who・memo）と HomeTop の rowSub。
+ * ホームの業務の2行目。いつも「時刻（遅れは赤） → 担当 → そのほか」の順で、アイコンも札も使わない（User 2026-12-28「一つのタスクで散らかっている」）。
+ * メモや繰り返しは出さず、詳細の画面にまとめる。並べる中身は HomeTop の card。
  */
-import LineIcon from './LineIcon.vue'
-
-defineProps<{ who?: string, memo?: boolean, sub?: string }>()
+defineProps<{ time?: string, tone?: string, who?: string, sub?: string }>()
 </script>
 
 <template>
-  <span v-if="who || memo || sub" class="ht-t2 hrs">
-    <b v-if="who" class="hrs-who"><LineIcon name="user" size="1.05em" />{{ who }}</b>
-    <span v-if="memo" class="hrs-memo" role="img" aria-label="メモあり" title="メモあり"><LineIcon name="note" size="1.05em" /></span>
+  <span v-if="time || who || sub" class="ht-t2 hrs">
+    <span v-if="time" :class="['hrs-time', tone]">{{ time }}</span>
+    <span v-if="who" class="hrs-who">{{ who }}</span>
     <span v-if="sub" class="hrs-sub">{{ sub }}</span>
   </span>
 </template>
 
 <style scoped>
-.hrs { display: flex; align-items: center; gap: 6px; min-width: 0; }
-.hrs-who { display: inline-flex; align-items: center; gap: 2px; flex: none; font-weight: 800; color: #0b5f75; }
-.hrs-memo { display: inline-flex; flex: none; color: #64748b; }
-.hrs-sub { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hrs { display: flex; flex-wrap: wrap; column-gap: 12px; min-width: 0; font-variant-numeric: tabular-nums; }
+.hrs-time.late { font-weight: 700; color: #a11d1d; }
+.hrs-sub { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 </style>

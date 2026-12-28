@@ -1,21 +1,21 @@
 <script setup lang="ts">
 /**
- * ホームの上の1行「お知らせ・要確認・期限超過」（UX-001・モック docs/mocks/ux-01-home.html の .barpair）。
+ * ホームの上の1行「お知らせ・要確認」（UX-001・モック docs/mocks/ux-01-home.html の .barpair）。
+ * 期限超過は押さなくても見えるよう、欄にした（HomeTop・User 2026-12-28）。
  * 中身のあるものだけ横に並べ、押すとすぐ下に1つだけ開く。お知らせは開いたら読んだことにする（数は読んでいないもの）
  */
 import { computed, nextTick, ref } from 'vue'
 import { useNotices } from '../composables/useNotices.js'
 import HomeNotices from './HomeNotices.vue'
 
-type Key = 'news' | 'alerts' | 'past'
-const props = defineProps<{ extra: number, alerts: number, past: number }>()
+type Key = 'news' | 'alerts'
+const props = defineProps<{ extra: number, alerts: number }>()
 const { items, ready, error, save } = useNotices()
 const unread = computed(() => items.value.filter(n => !n.read))
 const bars = computed(() => {
   const all: { k: Key, label: string, n: number, on: boolean }[] = [
     { k: 'news', label: 'お知らせ', n: unread.value.length + props.extra, on: items.value.length + props.extra > 0 },
     { k: 'alerts', label: '要確認', n: props.alerts, on: props.alerts > 0 },
-    { k: 'past', label: '期限超過', n: props.past, on: props.past > 0 },
   ]
   return all.filter(b => b.on)
 })
@@ -54,13 +54,10 @@ defineExpose({ ready, save, showAlerts })
 <style scoped>
 .hb { order: -5; min-width: 0; }
 .hb-row { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; }
-/* 色は期限超過の赤だけ（User 2026-12-26） */
 .hb-row button { display: flex; align-items: center; justify-content: center; gap: 4px; min-width: 0; min-height: 44px; padding: 0 4px; border: 0; border-radius: 12px;
   background: #fff; color: #24424c; font: inherit; font-size: 13px; font-weight: 700; white-space: nowrap; cursor: pointer; }
 .hb-row button[aria-expanded=true] { box-shadow: inset 0 0 0 1.5px #8fa9b1; }
-.hb-row .past { color: #a11d1d; }
 .hb-row i { min-width: 19px; box-sizing: border-box; padding: 0 4px; border-radius: 12px; background: #e3eef1; color: #07536a; font-style: normal; font-size: 12px; line-height: 19px; text-align: center; font-variant-numeric: tabular-nums; }
-.hb-row .past i { background: #b3261e; color: #fff; }
 .hb-tray { display: grid; grid-template-rows: minmax(0, 1fr); margin-top: 6px; border-radius: 16px; background: #fff; }
 .hb-in { min-height: 0; overflow: hidden; padding: 0 8px; }
 @media (prefers-reduced-motion: no-preference) {
