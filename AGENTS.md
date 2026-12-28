@@ -170,6 +170,13 @@ rename・削除したら同じcommitでこの一覧も直す。
 
 実行していない test を成功と報告しない。報告には対象 commit と command を残す。
 
+**ふだんの流れ（User 2026-12-28「すぐに反映して実機で確かめたい」）**: 変えたら `node scripts/verify.mjs` → commit → push →
+`node scripts/wait-ci.mjs`。verify は変えた所に関係する検査だけを並べて回す（check-* は毎回・app か shared を触ったら
+app の lint・typecheck・build・関係するテスト・worker か shared なら worker の lint・typecheck・関係するテスト。数十秒）。
+全部の検査は CI の関門が回し、通らなければ画面は出ない。wait-ci は CI が終わったらすぐ workflow ごとに1行で返す（決め打ちで待たない）。
+小さい修正もまとめずに1つずつ出してよい。session の記録は push ごとではなく、依頼が終わったときに1つ。
+下の個々の検査は verify が何を回すかの説明。大きく変えたとき・迷ったときは `node scripts/verify.mjs --all`。
+
 - `cd app && npm run build` — 必ず実行
 - 変更した側のtest: `cd app && npm run test:gate` ／ `cd worker && npm test`（どちらも先に lint を回す。推奨の規則もエラー → `docs/standards/testing.md`）
   （画面のテストは `cd app && npm run test:ui`。関門ではない → D-069・`docs/standards/testing.md`）
@@ -197,7 +204,7 @@ rename・削除したら同じcommitでこの一覧も直す。
   - 手元（Windows）で E2E が起動しないときは CI を正とする
 - CI: develop以外のbranchとPRで `.github/workflows/ci.yml` が関門（芯のunit・build・E2E core＋smoke・docs検査）を回し、
   画面のテストは push では回さず、`ui-nightly.yml` が毎晩 develop で回す（D-077）。`develop` へのpushでは `develop-preview.yml` が関門を先に回し、通らなければ画面を出さない
-- **push したら CI の結果を確かめてから session を終える。関門が赤なら、新しい作業より先に直す**
+- **push したら CI の結果を確かめてから session を終える（`node scripts/wait-ci.mjs`）。関門が赤なら、新しい作業より先に直す**
 
 ## バージョン（D-026・D-065）
 
