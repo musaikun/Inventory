@@ -69,23 +69,24 @@ const detail = (s: SlotRun) => emit('open', { type: 'list', clId: s.cl.id, slot:
             <button type="button" class="ht-nm" :aria-label="`${r.name}を開く`" @click="detail(r.s)"><span class="ht-t1"><b>{{ r.name }}</b></span><HomeRowSub v-bind="timeOf(r)" :sub="r.s.complete ? said(r.s, r.s.items[0]?.id ?? '') : ''" /></button>
           </div>
           <template v-else>
-            <button type="button" class="ht-card fold flat" :aria-expanded="opened.has(r.key)" @click="toggle(r.key)">
-              <span class="ht-nm"><span class="ht-t1"><b>{{ r.name }}</b></span><HomeRowSub v-bind="timeOf(r)" /></span>
-              <span class="n">{{ r.s.skipped ? 'スキップ' : `${r.s.filled} / ${r.s.total}` }}</span><span class="ht-go" aria-hidden="true"><LineIcon :name="opened.has(r.key) ? 'up' : 'down'" /></span>
-            </button>
+            <div class="ht-card">
+              <button type="button" class="arr" :aria-expanded="opened.has(r.key)" :aria-label="`${r.name}の子タスク`" @click="toggle(r.key)"><LineIcon name="right" size="20" :stroke="2.4" /></button>
+              <button type="button" class="ht-nm" :aria-label="`${r.name}を開く`" @click="detail(r.s)"><span class="ht-t1"><b>{{ r.name }}</b></span><HomeRowSub v-bind="timeOf(r)" /></button>
+              <button type="button" class="kids" tabindex="-1" aria-hidden="true" @click="toggle(r.key)"><span class="n">{{ r.s.skipped ? 'スキップ' : `${r.s.filled} / ${r.s.total}` }}</span></button>
+            </div>
             <Transition :css="false" @enter="foldIn" @leave="foldOut">
             <div v-if="opened.has(r.key)" class="in">
               <button v-for="it in r.s.items" :key="it.id" type="button" class="it" :aria-pressed="!!mark(r.s, it.id)" @click="tick(r.s, it)">
                 <span :class="['ht-ck', { yes: mark(r.s, it.id) }]" aria-hidden="true"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-10" /></svg></span>
                 <span class="tx">{{ it.text }}<small>{{ said(r.s, it.id) }}</small></span>
               </button>
-              <button type="button" class="more" @click="detail(r.s)">詳細・実施記録 <LineIcon name="right" /></button>
             </div>
             </Transition>
           </template>
         </div>
       </TransitionGroup>
     </component>
+    <button type="button" class="more all">すべてのルーティンの実施記録 <LineIcon name="right" /></button>
   </HomeSection>
 </template>
 
@@ -96,7 +97,17 @@ const detail = (s: SlotRun) => emit('open', { type: 'list', clId: s.cl.id, slot:
 div:has(> .ht-card) + div > .ht-card::before { content: ''; position: absolute; top: 0; left: 3px; right: 3px; height: 1px; background: var(--ln, #e1eaed); }
 .ht-ck.yes { background: #15803d; border-color: #15803d; color: #fff; }
 .n { flex: none; font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; }
-.in { display: grid; padding: 0 0 6px 10px; }
+/* 左の印: ○は押すと済む、矢印は子タスクを開く。どちらも同じ幅に置き、名前の頭を揃える */
+.arr { position: relative; flex: none; width: 22px; height: 22px; padding: 0; border: 0; background: none; display: grid; place-items: center; color: #3f5a62; cursor: pointer; }
+.arr::before { content: ''; position: absolute; inset: -11px; }
+.arr :deep(svg) { transition: transform .28s; }
+.arr[aria-expanded=true] :deep(svg) { transform: rotate(90deg); }
+@media (prefers-reduced-motion: reduce) { .arr :deep(svg) { transition: none; } }
+.kids { flex: none; min-width: 44px; min-height: 44px; padding: 0; border: 0; background: none; font: inherit; color: inherit; text-align: right; cursor: pointer; }
+/* 子タスクは親の矢印から下ろした線の右に並べ、まとまりを見せる */
+.in { display: grid; margin: 0 0 8px 24px; padding-left: 14px; border-left: 2px solid #d3dee1; }
+.in .ht-ck { width: 20px; height: 20px; }
+.all { display: flex; align-items: center; justify-content: space-between; border-top: 1px solid var(--ln, #e1eaed); padding: 0 6px; }
 .it, .more { min-height: 44px; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
 .it { display: flex; align-items: center; gap: 10px; padding: 2px 3px; }
 .tx { flex: 1; min-width: 0; display: flex; justify-content: space-between; gap: 10px; font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
