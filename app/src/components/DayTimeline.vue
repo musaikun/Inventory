@@ -179,7 +179,7 @@ const daySwipe = {
 .dt-h { display: flex; align-items: center; gap: 8px; padding: 12px 12px 10px; background: var(--surface); border-bottom: 1px solid #e3ecef; }
 .dt-b { flex: none; width: 40px; height: 40px; border: none; border-radius: 12px; background: #eef4f6; color: var(--text); cursor: pointer; display: grid; place-items: center; font: inherit; font-size: 18px; font-weight: 800; }
 .dt-b.sm { width: 36px; }
-.dt-back { font-size: 24px; color: var(--primary, #0e7490); background: none; width: 32px; }
+.dt-back { font-size: 24px; color: var(--primary, #1f6b4f); background: none; width: 32px; }
 .dt-t { flex: 1; min-width: 0; display: grid; gap: 1px; overflow: hidden; }
 .dt-t div { display: flex; align-items: baseline; gap: 6px; }
 .dt-t b { font-size: 21px; font-weight: 900; line-height: 1.1; white-space: nowrap; }
@@ -206,24 +206,24 @@ const daySwipe = {
 .dt-dot:disabled { cursor: default; }
 .dt-dot.done { background: #22a55a; border-color: #22a55a; }
 .dt-dot.missed { color: #dc3b3b; border-color: #dc3b3b; }
-.dt-dot.live { background: #0e7490; border-color: #b6e3ee; }
-.dt-to { position: relative; z-index: 1; flex: none; width: 24px; height: 24px; margin-top: 7px; display: grid; place-items: center; background: #f4f7f8; font-size: 17px; font-weight: 700; color: #155b6c; cursor: pointer; }
+.dt-dot.live { background: #1f6b4f; border-color: #bbe8d6; }
+.dt-to { position: relative; z-index: 1; flex: none; width: 24px; height: 24px; margin-top: 7px; display: grid; place-items: center; background: #f4f7f8; font-size: 17px; font-weight: 700; color: #1a583e; cursor: pointer; }
 .dt-ad .dt-to { margin-top: 0; background: none; }
 .dt-to.missed { color: #b91c1c; }
 .dt-card { flex: 1; min-width: 0; border: none; font: inherit; text-align: left; cursor: pointer; display: grid; gap: 3px; padding: 8px 10px; border-radius: 12px; margin-bottom: 8px; background: var(--surface); color: var(--text); box-shadow: 0 1px 3px rgba(16,38,46,.08); }
 .dt-card.done { opacity: .72; }
 .dt-card.missed { background: #fff1f1; box-shadow: inset 0 0 0 1.5px #f3b6b6; }
-.dt-card.live { background: #e6f5f8; box-shadow: inset 0 0 0 1.5px #7cc9da; }
+.dt-card.live { background: #e7f7f0; box-shadow: inset 0 0 0 1.5px #81d5b2; }
 .dt-card.plan { background: transparent; box-shadow: inset 0 0 0 1.5px #c9d6db; }
 .dt-l1 { display: flex; align-items: center; gap: 6px; }
-.dt-k { flex: none; font-size: 9.5px; font-weight: 900; padding: 2px 6px; border-radius: 6px; background: #e6f0f3; color: #21515e; }
+.dt-k { flex: none; font-size: 9.5px; font-weight: 900; padding: 2px 6px; border-radius: 6px; background: #e6f0f3; color: #1d533c; }
 .dt-evt { width: 100%; display: flex; align-items: center; gap: 8px; min-height: 30px; padding: 2px 2px; border: none; background: none; font: inherit; cursor: pointer; text-align: left; color: #c2410c; }
 .dt-evt span { flex: none; max-width: 70%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; font-weight: 900; padding: 1px 8px; border: 1.5px solid currentColor; border-radius: 6px; background: #fff7ed; }
 .dt-evt i { flex: 1; min-width: 16px; height: 0; border-top: 1.5px solid currentColor; opacity: .7; }
 .dt-evt small { flex: none; font-size: 11px; font-weight: 800; color: #9a3412; }
 .dt-evdot.evt { background: #c2410c; border-color: #c2410c; }
 .dt-k.定期 { background: #ece9fd; color: #4c35b5; }
-.dt-k.棚卸 { background: #e0f4f8; color: #0b5f73; }
+.dt-k.棚卸 { background: #e3f6ee; color: #19563d; }
 .dt-k.発注 { background: #fdeedd; color: #9a4a07; }
 .dt-k.入庫, .dt-k.出庫 { background: #e8f5ec; color: #1f6b3a; }
 .dt-k.進行中 { background: #fff1d6; color: #8a4b00; }
@@ -231,20 +231,20 @@ const daySwipe = {
 .dt-note { white-space: pre-wrap; color: #5b4a1e !important; background: #fffbeb; border-radius: 6px; padding: 2px 6px; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .dt-band { width: 8px; flex: none; align-self: stretch; }
 .dt-band.start { border-radius: 3px 3px 0 0; } .dt-band.end { border-radius: 0 0 3px 3px; }
-.dt-band.solid { background: #2aa6bf; }
-.dt-band.hatch { background: repeating-linear-gradient(135deg, #b9e3ec 0 3px, #fff 3px 6px); box-shadow: inset 0 0 0 1px #9ccfdb; }
-.dt-band.start { background: linear-gradient(transparent 0 14px, #2aa6bf 14px); }
-.dt-band.end { background: linear-gradient(#2aa6bf 0 14px, transparent 14px); }
+.dt-band.solid { background: #2e9f70; }
+.dt-band.hatch { background: repeating-linear-gradient(135deg, #bce9d6 0 3px, #fff 3px 6px); box-shadow: inset 0 0 0 1px #9cdbc1; }
+.dt-band.start { background: linear-gradient(transparent 0 14px, #2e9f70 14px); }
+.dt-band.end { background: linear-gradient(#2e9f70 0 14px, transparent 14px); }
 .dt-row.ev .dt-tm { padding-top: 5px; }
-.dt-evdot { position: relative; z-index: 1; margin-top: 8px; width: 12px; height: 12px; box-sizing: border-box; border-radius: 50%; background: #2aa6bf; border: 2px solid #2aa6bf; }
+.dt-evdot { position: relative; z-index: 1; margin-top: 8px; width: 12px; height: 12px; box-sizing: border-box; border-radius: 50%; background: #2e9f70; border: 2px solid #2e9f70; }
 .dt-evdot.pause { background: #fff; }
 .dt-evdot.join { width: 10px; height: 10px; margin-left: 1px; background: #fff; border-color: #7aa7b3; }
-.dt-ev { flex: 1; min-width: 0; border: none; background: none; font: inherit; text-align: left; cursor: pointer; display: grid; gap: 1px; padding: 4px 0 8px; color: #0b5f73; }
+.dt-ev { flex: 1; min-width: 0; border: none; background: none; font: inherit; text-align: left; cursor: pointer; display: grid; gap: 1px; padding: 4px 0 8px; color: #19563d; }
 .dt-ev b { font-size: 12px; font-weight: 900; }
-.dt-ev small { font-size: 10.5px; font-weight: 700; color: #3d6a76; }
-.dt-ev.pause { color: #3d6a76; }
-.dt-fold { flex: 1; margin: 2px 0 8px; border: 1px dashed #9ccfdb; border-radius: 10px; background: #f2fafc; font: inherit; text-align: left; padding: 6px 10px; cursor: pointer; font-size: 12px; font-weight: 800; color: #0b5f73; }
-.dt-during { justify-self: start; font-size: 10px; font-weight: 900; color: #0b5f73; background: #e0f4f8; border-radius: 6px; padding: 1px 6px; }
+.dt-ev small { font-size: 10.5px; font-weight: 700; color: #366853; }
+.dt-ev.pause { color: #366853; }
+.dt-fold { flex: 1; margin: 2px 0 8px; border: 1px dashed #9cdbc1; border-radius: 10px; background: #f2fafc; font: inherit; text-align: left; padding: 6px 10px; cursor: pointer; font-size: 12px; font-weight: 800; color: #19563d; }
+.dt-during { justify-self: start; font-size: 10px; font-weight: 900; color: #19563d; background: #e3f6ee; border-radius: 6px; padding: 1px 6px; }
 .dt-now { display: flex; align-items: center; gap: 6px; margin: 0 0 8px; }
 .dt-now span { width: 38px; text-align: right; font-size: 11px; font-weight: 900; color: #e0457b; }
 .dt-now i { width: 10px; height: 10px; border-radius: 50%; background: #e0457b; margin-left: 8px; flex: none; }

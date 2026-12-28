@@ -41,5 +41,5 @@ const dim = (h: string): boolean => !!props.min && h < props.min.slice(0, 2)
 .tg-m { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; }
 .tg button { border: 1px solid var(--border, #dbe5e8); background: var(--surface, #fff); border-radius: 8px; min-height: 38px; font: inherit; font-size: 14px; font-weight: 800; color: var(--text); cursor: pointer; font-variant-numeric: tabular-nums; }
 .tg button.dim { opacity: .4; }
-.tg button.on { background: var(--primary, #0e7490); border-color: var(--primary, #0e7490); color: #fff; }
+.tg button.on { background: var(--primary, #1f6b4f); border-color: var(--primary, #1f6b4f); color: #fff; }
 </style>

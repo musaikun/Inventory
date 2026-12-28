@@ -108,6 +108,6 @@ async function share(g: ExportGroup) {
 .oe-btn { flex: 1; min-height: 44px; border-radius: 12px; font-size: 14px; font-weight: 800; cursor: pointer; }
 .oe-btn.pri { border: none; background: var(--grad-btn); color: var(--on-grad); }
 .oe-btn.sec { border: 1px solid var(--border, #d6e6ea); background: var(--surface, #fff); color: var(--text, #12303a); }
-.oe-done { margin: 0; font-size: 12.5px; font-weight: 700; color: var(--primary, #0e7490); text-align: center; }
+.oe-done { margin: 0; font-size: 12.5px; font-weight: 700; color: var(--primary, #1f6b4f); text-align: center; }
 .oe-empty { margin: 0; font-size: 13px; color: var(--text-muted, #4c6a72); text-align: center; padding: 20px 0; }
 </style>

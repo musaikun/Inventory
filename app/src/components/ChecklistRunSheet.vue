@@ -128,15 +128,15 @@ useLayerWhile(() => skipping.value, () => { skipping.value = '' })
 .cr-top.ok small { color: #166534; }
 .cr-nav { display: flex; align-items: center; gap: 8px; font-size: 12.5px; font-weight: 700; }
 .cr-nav span { margin-left: auto; color: var(--text-muted); text-align: right; }
-.cr-back { border: none; background: none; color: var(--primary, #0e7490); font: inherit; font-size: 14px; font-weight: 800; padding: 4px 0; min-height: 44px; cursor: pointer; }
+.cr-back { border: none; background: none; color: var(--primary, #1f6b4f); font: inherit; font-size: 14px; font-weight: 800; padding: 4px 0; min-height: 44px; cursor: pointer; }
 .cr-top b { font-size: 21px; }
 .cr-top small { font-size: 12.5px; color: var(--text-muted); font-weight: 700; }
 .cr-bar { height: 7px; border-radius: 4px; background: #dbe8ec; overflow: hidden; }
-.cr-bar i { display: block; height: 100%; background: #076779; transition: width .2s; }
+.cr-bar i { display: block; height: 100%; background: #1f6b4f; transition: width .2s; }
 .cr-note { margin: 10px 14px 0; font-size: 12.5px; color: var(--text-muted); }
 .cr-list { flex: 1; overflow-y: auto; list-style: none; margin: 0; padding: 10px 12px; display: grid; gap: 8px; align-content: start; max-width: 600px; width: 100%; box-sizing: border-box; align-self: center; }
 .cr-li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; background: var(--surface); border: 2px solid transparent; border-radius: 14px; padding: 6px 12px; box-shadow: 0 1px 4px rgba(0,0,0,.05); }
-.cr-li.next { border-color: #076779; box-shadow: 0 4px 12px rgba(7,103,121,.14); }
+.cr-li.next { border-color: #19573d; box-shadow: 0 4px 12px rgba(7,103,121,.14); }
 .cr-box { flex: 1; min-width: 0; min-height: 52px; display: flex; align-items: center; gap: 12px; border: none; background: none; font: inherit; font-size: 16px; font-weight: 800; color: var(--text); text-align: left; cursor: pointer; padding: 0; }
 .cr-box:disabled { cursor: default; }
 .cr-ck { flex: none; width: 30px; height: 30px; border-radius: 9px; border: 2px solid #8fb3bd; display: grid; place-items: center; color: #fff; font-size: 17px; font-weight: 900; box-sizing: border-box; }
@@ -150,11 +150,11 @@ useLayerWhile(() => skipping.value, () => { skipping.value = '' })
 .cr-pop b { font-size: 13px; }
 .cr-in { min-height: 40px; border: 1px solid var(--border); border-radius: 10px; padding: 0 10px; font: inherit; font-size: 14px; background: var(--surface); color: var(--text); }
 .cr-foot { flex: none; padding: 8px 12px calc(12px + env(safe-area-inset-bottom)); display: grid; gap: 8px; max-width: 600px; width: 100%; box-sizing: border-box; align-self: center; }
-.cr-msg { background: #dff0f4; color: #155b6c; border-radius: 12px; padding: 11px; text-align: center; font-weight: 900; font-size: 14px; }
+.cr-msg { background: #dff4eb; color: #1a583e; border-radius: 12px; padding: 11px; text-align: center; font-weight: 900; font-size: 14px; }
 .cr-msg.ok { background: #dcfce7; color: #166534; }
 .cr-row { display: flex; gap: 8px; justify-content: flex-end; }
 .cr-mini { min-height: 44px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--text); font: inherit; font-weight: 700; padding: 0 14px; cursor: pointer; }
 .cr-mini.grow { flex: 1; }
-.cr-go { min-height: 42px; border: none; border-radius: 10px; background: #076779; color: #fff; font: inherit; font-weight: 800; padding: 0 14px; cursor: pointer; }
+.cr-go { min-height: 42px; border: none; border-radius: 10px; background: #1f6b4f; color: #fff; font: inherit; font-weight: 800; padding: 0 14px; cursor: pointer; }
 .cr-err { margin: 0 14px; font-size: 12.5px; color: #b91c1c; font-weight: 700; }
 </style>

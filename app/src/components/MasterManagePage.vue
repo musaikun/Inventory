@@ -90,9 +90,9 @@ async function onClear() {
   display: flex; align-items: center; gap: 10px;
   padding: 12px 14px; background: #fff; border-bottom: 1px solid #d6e6ea;
 }
-.mp-back { border: none; background: none; color: var(--primary, #0e7490); font-size: 14px; font-weight: 700; cursor: pointer; padding: 4px 2px; }
+.mp-back { border: none; background: none; color: var(--primary, #1f6b4f); font-size: 14px; font-weight: 700; cursor: pointer; padding: 4px 2px; }
 .mp-title { font-size: 16px; font-weight: 800; color: #12303a; }
-.mp-count { margin-left: auto; font-size: 13px; font-weight: 800; color: var(--primary, #0e7490); }
+.mp-count { margin-left: auto; font-size: 13px; font-weight: 800; color: var(--primary, #1f6b4f); }
 .mm-size-warn { margin: 0 0 12px; padding: 10px 12px; border-radius: 10px; background: #fff6e5; border: 1px solid #f1d39a; color: #7a5410; font-size: 13px; line-height: 1.5; }
 .mm-del-open { display: block; margin: 18px auto 4px; border: none; background: none; font: inherit; font-size: 12px; color: #9fb3ba; text-decoration: underline; cursor: pointer; padding: 8px; }
 
@@ -110,7 +110,7 @@ async function onClear() {
   font-size: 12px; font-weight: 800; line-height: 1;
   cursor: pointer;
 }
-.mm-help-btn.on { background: var(--primary, #0e7490); color: #fff; border-color: var(--primary, #0e7490); }
+.mm-help-btn.on { background: var(--primary, #1f6b4f); color: #fff; border-color: var(--primary, #1f6b4f); }
 .mm-help-btn.danger.on { background: #dc2626; border-color: #dc2626; }
 
 .mm-block { background: #fff; border: 1px solid #d6e6ea; border-radius: 12px; padding: 12px 14px; margin-bottom: 12px; }

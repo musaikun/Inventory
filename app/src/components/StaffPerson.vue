@@ -234,7 +234,7 @@ async function saveOwner() {
 .sp2-lock { font-size: 11.5px; color: var(--text-muted, #4c6a72); padding: 9px 12px 11px; border-top: 1px solid var(--border, #eef4f6); background: #f8fafc; line-height: 1.55; }
 .sp2-tabs { display: flex; background: #e2eef1; border-radius: 10px; padding: 3px; }
 .sp2-tabs button { flex: 1; min-height: 36px; border: none; background: none; border-radius: 8px; font: inherit; font-size: 13px; font-weight: 800; color: var(--text-muted, #4c6a72); cursor: pointer; }
-.sp2-tabs button.on { background: var(--surface, #fff); color: var(--primary-deep, #155e75); box-shadow: 0 1px 3px rgba(0,0,0,.1); }
+.sp2-tabs button.on { background: var(--surface, #fff); color: var(--primary-deep, #17523c); box-shadow: 0 1px 3px rgba(0,0,0,.1); }
 .sp2-dh { font-size: 11px; font-weight: 800; color: var(--text-muted, #4c6a72); padding: 8px 12px 4px; background: #f8fafc; border-top: 1px solid var(--border, #eef4f6); }
 .sp2-dh:first-child { border-top: none; }
 .sp2-act { display: flex; gap: 10px; align-items: flex-start; padding: 9px 12px; border-top: 1px solid var(--border, #eef4f6); font-size: 13px; }
@@ -246,7 +246,7 @@ async function saveOwner() {
 .sp2-day .sp2-tx b { font-size: 13.5px; }
 .sp2-runs { background: #f8fafc; padding: 4px 12px 8px 24px; }
 .sp2-run { display: flex; justify-content: space-between; font-size: 12.5px; padding: 3px 0; font-variant-numeric: tabular-nums; color: var(--text-muted, #4c6a72); }
-.sp2-more { display: block; width: 100%; min-height: 40px; border: none; border-top: 1px solid var(--border, #eef4f6); background: none; color: var(--primary, #0e7490); font-weight: 800; font-size: 13px; cursor: pointer; }
+.sp2-more { display: block; width: 100%; min-height: 40px; border: none; border-top: 1px solid var(--border, #eef4f6); background: none; color: var(--primary, #1f6b4f); font-weight: 800; font-size: 13px; cursor: pointer; }
 .sp2-note.pad { padding: 12px; }
 .sp2-foot { display: flex; gap: 8px; }
 .sp2-foot .sp2-btn { flex: 1; }

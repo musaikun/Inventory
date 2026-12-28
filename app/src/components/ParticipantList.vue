@@ -205,7 +205,7 @@ function fmtTime(ts: unknown) {
 .act-remove  { background: #fee2e2; color: #b91c1c; }
 .act-flag    { background: #fff7ed; color: #9a3412; }
 .pi-act.act-new { color: #059669; }
-.pi-act.act-add { color: #0e7490; }
+.pi-act.act-add { color: #1f6b4f; }
 .pi-act.act-over { color: #b45309; }
 .pi-act.act-remove { color: #b91c1c; }
 

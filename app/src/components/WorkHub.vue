@@ -113,12 +113,12 @@ const kind = ref('done')
 .wh { position: fixed; inset: 0; z-index: 45; display: flex; flex-direction: column; background: var(--bg, #edf5f7); color: var(--text); }
 .wh-h { flex: none; display: flex; align-items: center; gap: 8px; padding: calc(8px + env(safe-area-inset-top, 0px)) 14px 6px; background: var(--surface, #fff); border-bottom: 1px solid var(--border, #d6e6ea); }
 .wh-h b { flex: 1; min-width: 0; text-align: center; font-size: 16px; font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.wh-back { width: 72px; min-height: 44px; padding: 0; border: 0; background: none; font: inherit; font-size: 14px; font-weight: 700; color: var(--primary, #0e7490); text-align: left; cursor: pointer; }
+.wh-back { width: 72px; min-height: 44px; padding: 0; border: 0; background: none; font: inherit; font-size: 14px; font-weight: 700; color: var(--primary, #1f6b4f); text-align: left; cursor: pointer; }
 .wh-back.r { text-align: right; }
 .wh-body { flex: 1; min-height: 0; overflow-y: auto; padding: 6px 14px calc(24px + env(safe-area-inset-bottom, 0px)); display: grid; gap: 8px; align-content: start; }
 .wh-seg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
-.wh-seg button { min-height: 44px; border: 0; border-radius: 12px; background: var(--surface, #fff); color: #155b6c; font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
-.wh-seg button[aria-pressed=true] { background: #076779; color: #fff; }
+.wh-seg button { min-height: 44px; border: 0; border-radius: 12px; background: var(--surface, #fff); color: #1a583e; font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
+.wh-seg button[aria-pressed=true] { background: #1f6b4f; color: #fff; }
 .wh-q, .wh-kind select { min-height: 44px; box-sizing: border-box; padding: 0 12px; border: 1px solid var(--border, #cad7db); border-radius: 12px; background: var(--surface, #fff); color: var(--text); font: inherit; font-size: 16px; min-width: 0; }
 .wh-kind { flex: none; display: flex; align-items: center; gap: 10px; margin: 4px 14px 6px; font-size: 14px; font-weight: 700; }
 .wh-kind select { flex: 1; }
@@ -128,7 +128,7 @@ const kind = ref('done')
 .wh-main small { font-size: 13px; color: #526570; }
 .wh-go { font-size: 18px; color: #7d949c; }
 .wh-miss { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0 16px; font-size: 14px; color: #a43a35; }
-.wh-miss button { flex: none; min-height: 44px; padding: 0 4px; border: 0; background: none; font: inherit; font-weight: 700; color: #155b6c; cursor: pointer; }
+.wh-miss button { flex: none; min-height: 44px; padding: 0 4px; border: 0; background: none; font: inherit; font-weight: 700; color: #1a583e; cursor: pointer; }
 .wh-none { margin: 20px 0; text-align: center; font-size: 14px; color: #526570; }
-.wh-link { min-height: 44px; border: 0; background: none; font: inherit; font-size: 14px; font-weight: 700; color: #155b6c; cursor: pointer; }
+.wh-link { min-height: 44px; border: 0; background: none; font: inherit; font-size: 14px; font-weight: 700; color: #1a583e; cursor: pointer; }
 </style>

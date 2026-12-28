@@ -107,7 +107,7 @@ function fmtYen(v: unknown) {
   border: 1.5px solid #bfd6dc; border-radius: 16px; background: #fff; color: #3d5a62;
   font-size: 12px; font-weight: 700; cursor: pointer; -webkit-tap-highlight-color: transparent;
 }
-.hc-kind.on { border-color: var(--primary, #0e7490); background: #ecfeff; color: var(--primary, #0e7490); }
+.hc-kind.on { border-color: var(--primary, #1f6b4f); background: #eef8f2; color: var(--primary, #1f6b4f); }
 .hc-list { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; }
 .hc-list-month { font-size: 11.5px; font-weight: 800; color: #4c6a72; padding: 10px 2px 4px; }
 .hc-list-row {
@@ -122,7 +122,7 @@ function fmtYen(v: unknown) {
 .hc-list-arrow { flex-shrink: 0; color: #bfd6dc; font-size: 16px; }
 /* 種類の点。カレンダーのドットと同じ色 */
 .dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: currentColor; color: #587076; flex: none; }
-.dot-stock { color: #0e7490; }
+.dot-stock { color: #1f6b4f; }
 .dot-order { color: #ea580c; }
 .dot-in    { color: #16a34a; }
 .dot-out   { color: #dc2626; }

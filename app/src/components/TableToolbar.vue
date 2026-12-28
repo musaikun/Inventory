@@ -109,6 +109,6 @@ defineSlots<{ filters?: () => unknown }>()
   padding: 0 4px;
   font-size: 12px;
   border-radius: 5px;
-  background: rgba(14, 116, 144, 0.12);
+  background: rgba(31,107,79, 0.12);
 }
 </style>

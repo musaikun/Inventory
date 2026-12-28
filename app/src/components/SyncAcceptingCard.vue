@@ -69,7 +69,7 @@ const emit = defineEmits<{ toggle: [] }>()
 .accepting-card.closed { background: var(--surface-2, #f1f5f9); border-color: var(--border, #cbd5e1); }
 .accepting-card.closed .accepting-dot { background: #94a3b8; animation: none; }
 .accepting-card.closed .accepting-status, .accepting-card.closed .accepting-sub { color: var(--text-muted, #64748b); }
-.accepting-btn.reopen { color: var(--primary, #0e7490); border-color: var(--primary, #0e7490); }
+.accepting-btn.reopen { color: var(--primary, #1f6b4f); border-color: var(--primary, #1f6b4f); }
 /* 受け付け中の点の脈（scoped の keyframes は部品ごとに名前が変わるので、使う部品に置く） */
 @keyframes pulse {
   0%, 100% { opacity: 1; }

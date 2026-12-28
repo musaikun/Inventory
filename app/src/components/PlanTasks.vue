@@ -23,5 +23,5 @@ const sub = (t: Task) => [t.date ? `${Number(t.date.slice(5, 7))}/${Number(t.dat
 .pl-r b { font-size: 15px; overflow-wrap: anywhere; }
 .pl-r b.done { color: #526570; text-decoration: line-through; }
 .pl-r small { font-size: 13px; color: #526570; }
-.pl-add { min-height: 44px; border: 0; background: none; color: #155b6c; font: inherit; font-size: 14px; font-weight: 700; text-align: left; cursor: pointer; }
+.pl-add { min-height: 44px; border: 0; background: none; color: #1a583e; font: inherit; font-size: 14px; font-weight: 700; text-align: left; cursor: pointer; }
 </style>

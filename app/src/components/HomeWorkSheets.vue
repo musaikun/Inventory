@@ -145,5 +145,5 @@ defineExpose({
 .new-shade {position:fixed;inset:0;z-index:210;display:flex;align-items:flex-end;justify-content:center;background:#092c3e55}
 .new-shade section {display:grid;width:min(100%,520px);box-sizing:border-box;max-height:90dvh;overflow:auto;padding:20px 16px calc(16px + env(safe-area-inset-bottom));gap:8px;border-radius:22px 22px 0 0;background:var(--surface,#fff);color:var(--text)}
 .new-shade button small {display:block;font-weight:500;overflow-wrap:anywhere}
-.new-shade button {min-height:48px;border:0;border-radius:12px;color:var(--primary,#076779);background:color-mix(in srgb,var(--primary,#076779) 8%,var(--surface,#fff));font:inherit;font-weight:700}
+.new-shade button {min-height:48px;border:0;border-radius:12px;color:var(--primary,#19573d);background:color-mix(in srgb,var(--primary,#19573d) 8%,var(--surface,#fff));font:inherit;font-weight:700}
 </style>

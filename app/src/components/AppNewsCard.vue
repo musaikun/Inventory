@@ -21,6 +21,6 @@ const emit = defineEmits<{ confirm: [] }>()
 b { font-size: 15px; }
 p { margin: 4px 0; font-size: 14px; line-height: 1.6; }
 footer { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-a, button { display: inline-flex; align-items: center; min-height: 44px; font: inherit; font-size: 14px; font-weight: 700; color: #07536a; }
+a, button { display: inline-flex; align-items: center; min-height: 44px; font: inherit; font-size: 14px; font-weight: 700; color: #164d36; }
 button { padding: 0 14px; border: 0; border-radius: 12px; background: #fff; cursor: pointer; }
 </style>

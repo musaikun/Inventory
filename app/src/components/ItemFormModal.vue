@@ -363,8 +363,8 @@ function submit() {
   width: 100%; box-sizing: border-box; border: 1.5px solid #bfd6dc; border-radius: 10px;
   padding: 10px 12px; font-size: 16px; background: #fff; color: #0b2229;
 }
-.if-input.req { border-color: var(--primary, #0e7490); }
-.if-input:focus { outline: none; border-color: var(--primary, #0e7490); }
+.if-input.req { border-color: var(--primary, #1f6b4f); }
+.if-input:focus { outline: none; border-color: var(--primary, #1f6b4f); }
 
 .if-two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .if-one { display: grid; }
@@ -383,9 +383,9 @@ function submit() {
 .if-acts { display: grid; grid-template-columns: 1fr 2fr; gap: 10px; margin-top: 14px; }
 .if-btn { border: none; border-radius: 10px; padding: 13px; font-size: 15px; font-weight: 800; cursor: pointer; }
 .if-btn.sec { background: #edf5f7; color: #3d5a62; }
-.if-btn.pri { background: var(--primary, #0e7490); color: #fff; }
+.if-btn.pri { background: var(--primary, #1f6b4f); color: #fff; }
 .if-btn.pri:disabled { opacity: 0.4; cursor: not-allowed; }
-.if-more { display: block; margin-top: 10px; border: none; background: none; color: var(--primary, #0e7490); font-weight: 700; font-size: 13px; padding: 4px 0; cursor: pointer; }
+.if-more { display: block; margin-top: 10px; border: none; background: none; color: var(--primary, #1f6b4f); font-weight: 700; font-size: 13px; padding: 4px 0; cursor: pointer; }
 .if-photo { display: flex; align-items: center; gap: 12px; margin-top: 12px; }
 .if-avatar {
   position: relative; width: 64px; height: 64px; flex: none; border-radius: 50%; overflow: hidden;
@@ -398,5 +398,5 @@ function submit() {
 .if-photo-acts .if-inline { margin-left: 0; }
 .if-inline-sub { color: #4c6a72; }
 .if-file { display: none; }
-.if-inline { display: inline-block; margin-left: 6px; border: 1.5px solid currentColor; background: #fff; border-radius: 8px; padding: 3px 8px; font-weight: 800; font-size: 12px; cursor: pointer; color: var(--primary, #0e7490); }
+.if-inline { display: inline-block; margin-left: 6px; border: 1.5px solid currentColor; background: #fff; border-radius: 8px; padding: 3px 8px; font-weight: 800; font-size: 12px; cursor: pointer; color: var(--primary, #1f6b4f); }
 </style>

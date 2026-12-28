@@ -120,10 +120,10 @@ const dayLabel = (iso: string | null): string => (iso ? `${new Date(iso).getMont
 .am { position: fixed; inset: 0; z-index: 45; display: flex; flex-direction: column; background: var(--bg, #edf5f7); }
 .am-h { flex: none; display: flex; align-items: center; gap: 8px; padding: calc(12px + env(safe-area-inset-top, 0px)) 14px 10px; background: #fff; border-bottom: 1px solid #d6e6ea; }
 .am-back, .am-sp { width: 64px; }
-.am-back { text-align: left; border: none; background: none; color: var(--primary, #0e7490); font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; padding: 4px 2px; }
+.am-back { text-align: left; border: none; background: none; color: var(--primary, #1f6b4f); font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; padding: 4px 2px; }
 .am-h b { flex: 1; text-align: center; font-size: 16px; font-weight: 800; color: #12303a; }
 .am-body { flex: 1; min-height: 0; overflow-y: auto; padding: 14px 12px calc(24px + env(safe-area-inset-bottom, 0px)); display: grid; gap: 12px; align-content: start; }
-.am-hero { border-radius: 16px; padding: 18px 16px; color: #fff; background: linear-gradient(145deg, #0e7490, #0b3b48); box-shadow: 0 6px 14px rgba(14,116,144,.3); }
+.am-hero { border-radius: 16px; padding: 18px 16px; color: #fff; background: #1f6b4f; box-shadow: 0 6px 14px rgba(31,107,79,.3); }
 .am-hero h2 { margin: 0 0 6px; font-size: 18px; font-weight: 800; }
 .am-hero p { margin: 0; font-size: 13.5px; line-height: 1.6; opacity: .92; }
 .am-ex { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 6px; }
@@ -133,7 +133,7 @@ const dayLabel = (iso: string | null): string => (iso ? `${new Date(iso).getMont
 .am-steps { margin: 0; padding-left: 20px; display: grid; gap: 6px; font-size: 13.5px; line-height: 1.5; color: #23414a; }
 .am-url { display: flex; align-items: center; gap: 8px; margin: 8px 0; padding: 8px 10px; border-radius: 10px; background: #eef4f6; }
 .am-url code { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: 13px; color: #12303a; }
-.am-copy { flex: none; min-height: 36px; padding: 0 12px; border: none; border-radius: 10px; background: var(--primary, #0e7490); color: #fff; font: inherit; font-size: 13px; font-weight: 800; cursor: pointer; }
+.am-copy { flex: none; min-height: 36px; padding: 0 12px; border: none; border-radius: 10px; background: var(--primary, #1f6b4f); color: #fff; font: inherit; font-size: 13px; font-weight: 800; cursor: pointer; }
 .am-note { margin: 8px 0 0; font-size: 12.5px; color: #4c6a72; line-height: 1.5; }
 .am-row { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-top: 1px solid #e4eef1; }
 .am-tx { flex: 1; min-width: 0; display: grid; padding: 0; border: 0; background: none; font: inherit; text-align: left; cursor: pointer; }
@@ -141,7 +141,7 @@ const dayLabel = (iso: string | null): string => (iso ? `${new Date(iso).getMont
 .am-tx small { font-size: 12px; color: #4c6a72; }
 .am-off { flex: none; min-height: 36px; padding: 0 12px; border: 1.5px solid #fecaca; border-radius: 10px; background: #fff; color: #b91c1c; font: inherit; font-size: 13px; font-weight: 800; cursor: pointer; }
 .am-err { margin: 8px 0 0; font-size: 13px; color: #b91c1c; }
-.am-edit { flex: none; min-height: 36px; padding: 0 12px; border: 1px solid #b9d6de; border-radius: 10px; background: #fff; color: var(--primary, #0e7490); font: inherit; font-size: 13px; font-weight: 800; cursor: pointer; }
+.am-edit { flex: none; min-height: 36px; padding: 0 12px; border: 1px solid #b9decf; border-radius: 10px; background: #fff; color: var(--primary, #1f6b4f); font: inherit; font-size: 13px; font-weight: 800; cursor: pointer; }
 .am-scopes { display: grid; gap: 8px; padding: 10px 4px 12px; border-bottom: 1px solid #e3eef1; }
 .am-scopes label { display: flex; align-items: center; gap: 8px; font-size: 14px; }
 </style>

@@ -124,6 +124,6 @@ small { font-size:12px; white-space:nowrap }
 .private-sheet p { font-size:13px; margin:4px 0 16px; color:var(--text-muted) }
 .private-sheet [role=alert],.private-sheet .remove { color:#a43a35 }
 .private-sheet input,.private-sheet select { font:inherit; font-size:16px; padding:12px; border:1px solid var(--border,#cad7db); border-radius:12px; min-width:0 }
-.private-sheet .primary { width:100%; border-radius:12px; color:white; background:#096778; margin:8px 0; font-weight:700 }
+.private-sheet .primary { width:100%; border-radius:12px; color:white; background:#1f6b4f; margin:8px 0; font-weight:700 }
 .private-sheet button:disabled { opacity:.5 }
 </style>

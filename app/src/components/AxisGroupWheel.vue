@@ -86,7 +86,7 @@ const { editTriggerEl, openEdit, askDelete } = props.edit
 /* 末尾の「＋ 分類先を追加」の枠。破線にして「まだ空いている枠」と分かるようにする。
    0件のときはこの1枚だけが座る（空の円筒を見せない） */
 .af-gcard.add { border-style: dashed; background: #f6fafb; justify-content: center; }
-.af-gadd { font-size: 15px; font-weight: 800; color: var(--primary, #0e7490); }
+.af-gadd { font-size: 15px; font-weight: 800; color: var(--primary, #1f6b4f); }
 /* ── 分類先ホイール ─────────────────────────────────────────────
    横スワイプの取り合いを避けるため、指のジェスチャは touch-action で最初から
    この要素が引き取る。宣言しないと Android Chrome が同じ指の動きを
@@ -107,7 +107,7 @@ const { editTriggerEl, openEdit, askDelete } = props.edit
 .af-stage, .af-stage * {
   user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
 }
-.af-stage:focus-visible { outline: 3px solid var(--primary-border, #a5f3fc); outline-offset: -3px; }
+.af-stage:focus-visible { outline: 3px solid var(--primary-border, #b0dcc6); outline-offset: -3px; }
 .af-wheel.band .af-stage { right: 0; }
 /* 円筒ごと半径ぶん奥へ下げる。下げないと中央のカードが translateZ で手前に来て、
    遠近法で拡大され左右が見切れる。下げると中央が z=0 ＝原寸になる。 */
@@ -119,7 +119,7 @@ const { editTriggerEl, openEdit, askDelete } = props.edit
   background: #fff; border: 1.5px solid #d6e6ea; border-radius: 12px;
   will-change: transform, opacity; backface-visibility: hidden;
 }
-.af-gcard.on { border-color: var(--primary, #0e7490); background: var(--primary-weak, #ecfeff); box-shadow: 0 6px 18px rgba(14, 116, 144,0.18); }
+.af-gcard.on { border-color: var(--primary, #1f6b4f); background: var(--primary-weak, #eef8f2); box-shadow: 0 6px 18px rgba(31,107,79,0.18); }
 .af-gname { flex: 1; min-width: 0; font-size: 15px; font-weight: 800; color: #12303a; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .af-gcount {
   position: relative;
@@ -131,12 +131,12 @@ const { editTriggerEl, openEdit, askDelete } = props.edit
    回っている最中に狙うと数ピクセル外してカード本体を踏み、「回る」だけになる。 */
 .af-gcount::before { content: ''; position: absolute; inset: -9px -6px; }
 /* 中央カードのカウントは押せる。ここから振り分け済みを開く */
-.af-gcard.on .af-gcount { background: var(--primary, #0e7490); color: #fff; cursor: pointer; box-shadow: 0 0 0 3px rgba(14, 116, 144,0.18); }
+.af-gcard.on .af-gcount { background: var(--primary, #1f6b4f); color: #fff; cursor: pointer; box-shadow: 0 0 0 3px rgba(31,107,79,0.18); }
 .af-gcard.on .af-gcount:active { filter: brightness(0.9); }
 /* 畳んでいる間、これが「振り分け済みを開く」唯一の入口になる。56pxの帯の中で
    カードのタップ（＝ホイールを開く）と押し分けられるよう、指の当たりを広げる。 */
 .af-wheel.band .af-gcard.on .af-gcount { min-height: 44px; padding: 2px 14px; }
-.af-marker { position: absolute; left: 0; right: 0; top: 50%; height: 58px; margin-top: -29px; pointer-events: none; border-top: 1px solid var(--primary-border, #a5f3fc); border-bottom: 1px solid var(--primary-border, #a5f3fc); opacity: 0.5; transition: opacity var(--af-panel-ms, 350ms) cubic-bezier(0.4,0,0.2,1), visibility 0s; }
+.af-marker { position: absolute; left: 0; right: 0; top: 50%; height: 58px; margin-top: -29px; pointer-events: none; border-top: 1px solid var(--primary-border, #b0dcc6); border-bottom: 1px solid var(--primary-border, #b0dcc6); opacity: 0.5; transition: opacity var(--af-panel-ms, 350ms) cubic-bezier(0.4,0,0.2,1), visibility 0s; }
 .af-fade { position: absolute; left: 0; right: 0; height: 34px; pointer-events: none; z-index: 2; opacity: 1; transition: opacity var(--af-panel-ms, 350ms) cubic-bezier(0.4,0,0.2,1), visibility 0s; }
 .af-fade.t { top: 0; background: linear-gradient(#fff, rgba(255,255,255,0)); }
 .af-fade.b { bottom: 0; background: linear-gradient(rgba(255,255,255,0), #fff); }

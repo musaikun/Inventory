@@ -35,10 +35,10 @@ const pos = computed(() => (props.progress == null ? idx.value : Math.max(0, Mat
 .mt { position: relative; flex: none; display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); margin: 2px 12px 4px; }
 .mt button { border: none; background: none; padding: 10px 4px 12px; font: inherit; font-size: 14px; font-weight: 700; letter-spacing: .02em;
   color: var(--text-muted, #6b8790); cursor: pointer; transition: color .2s; -webkit-tap-highlight-color: transparent; }
-.mt button.on { color: var(--c, var(--primary, #0e7490)); font-weight: 800; }
+.mt button.on { color: var(--c, var(--primary, #1f6b4f)); font-weight: 800; }
 .mt-bar { position: absolute; left: 0; bottom: 4px; width: calc(100% / var(--n)); height: 3px; display: flex; justify-content: center; pointer-events: none;
   transform: translateX(calc(var(--p) * 100%)); transition: transform var(--pt-dur, .26s) var(--pt-ease, ease); }
-.mt-bar::after { content: ''; width: 24px; height: 3px; border-radius: 3px; background: var(--c, var(--primary, #0e7490)); transition: background .2s; }
+.mt-bar::after { content: ''; width: 24px; height: 3px; border-radius: 3px; background: var(--c, var(--primary, #1f6b4f)); transition: background .2s; }
 .mt-bar.drag { transition: none; }
 @media (prefers-reduced-motion: reduce) { .mt-bar { transition: none; } }
 </style>

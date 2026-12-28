@@ -273,9 +273,9 @@ const fmtDate = fmtSnapshotDate
 .guest-badge {
   font-size: 11px;
   font-weight: 700;
-  color: #0369a1;
+  color: #20704f;
   background: #e0f2fe;
-  border: 1px solid #bae6fd;
+  border: 1px solid #caedde;
   padding: 1px 8px;
   border-radius: 20px;
 }

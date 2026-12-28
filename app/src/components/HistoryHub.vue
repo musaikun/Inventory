@@ -201,7 +201,7 @@ const shownMoveDays = computed(() => moveDays.value.slice(0, shownDays.value))
 .hh { position: fixed; inset: 0; z-index: 45; display: flex; flex-direction: column; background: var(--bg, #edf5f7); }
 .hh-h { flex: none; display: flex; align-items: center; gap: 8px; padding: calc(12px + env(safe-area-inset-top, 0px)) 14px 10px; background: #fff; border-bottom: 1px solid #d6e6ea; }
 .hh-back, .hh-sp { width: 64px; }
-.hh-back { text-align: left; border: none; background: none; color: var(--primary, #0e7490); font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; padding: 4px 2px; }
+.hh-back { text-align: left; border: none; background: none; color: var(--primary, #1f6b4f); font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; padding: 4px 2px; }
 .hh-h b { flex: 1; text-align: center; font-size: 16px; font-weight: 800; color: #12303a; }
 .hh-body { flex: 1; min-height: 0; display: flex; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; overscroll-behavior-x: contain; scrollbar-width: none; }
 .hh-body::-webkit-scrollbar { display: none; }
@@ -215,8 +215,8 @@ const shownMoveDays = computed(() => moveDays.value.slice(0, shownDays.value))
 .hh-tx { flex: 1; min-width: 0; display: grid; }
 .hh-tx b { font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hh-tx small { font-size: 11px; color: var(--text-muted, #4c6a72); }
-.hh-undo { flex: none; border: 1px solid #bfd6dc; background: #fff; color: var(--primary, #0e7490); border-radius: 9px; padding: 6px 10px; font: inherit; font-size: 12px; font-weight: 800; cursor: pointer; }
+.hh-undo { flex: none; border: 1px solid #bfd6dc; background: #fff; color: var(--primary, #1f6b4f); border-radius: 9px; padding: 6px 10px; font: inherit; font-size: 12px; font-weight: 800; cursor: pointer; }
 .hh-note { margin: 2px 2px 0; font-size: 11.5px; color: var(--text-muted, #4c6a72); }
 .hh-empty { margin: 24px 0; text-align: center; color: var(--text-muted, #4c6a72); font-size: 13px; }
-.hh-more { justify-self: center; border: 1.5px solid #bfd6dc; background: #fff; color: var(--primary, #0e7490); border-radius: 10px; padding: 8px 16px; font: inherit; font-weight: 800; cursor: pointer; }
+.hh-more { justify-self: center; border: 1.5px solid #bfd6dc; background: #fff; color: var(--primary, #1f6b4f); border-radius: 10px; padding: 8px 16px; font: inherit; font-weight: 800; cursor: pointer; }
 </style>

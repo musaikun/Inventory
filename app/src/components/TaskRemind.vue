@@ -52,13 +52,13 @@ async function turnOn() { pushErr.value = !(await subscribePush()) }
 <style scoped>
 .tr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .tr form, .tr .off, .tr p, .tr small, .push { grid-column: 1 / -1; }
-.tr button { min-height: 48px; padding: 4px 6px; border: 0; border-radius: 12px; background: #fff; box-shadow: inset 0 0 0 1.5px #8fa9b1; color: #0b4a5c; font: inherit; font-size: 14.5px; font-weight: 700; cursor: pointer; }
+.tr button { min-height: 48px; padding: 4px 6px; border: 0; border-radius: 12px; background: #fff; box-shadow: inset 0 0 0 1.5px #8fa9b1; color: #144631; font: inherit; font-size: 14.5px; font-weight: 700; cursor: pointer; }
 .tr > button b, .tr > button span { display: block; line-height: 1.35; }
 .tr > button b { font-weight: 700; }
 .tr > button span { font-size: 13px; font-weight: 500; font-variant-numeric: tabular-nums; }
 .tr button:disabled { opacity: .5; }
 .tr form { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
-.tr form button { padding: 0 18px; background: #e8f4f6; box-shadow: none; }
+.tr form button { padding: 0 18px; background: #e8f6f0; box-shadow: none; }
 .tr input { box-sizing: border-box; min-width: 0; width: 100%; height: 48px; padding: 0 11px; border: 1px solid #8fa9b1; border-radius: 12px; background: #fff; color: #12303a; font: inherit; font-size: 16px; }
 .tr .off { color: #a11d1d; box-shadow: none; }
 .tr small, .push { font-size: 13px; line-height: 1.5; color: #3f5a62; }

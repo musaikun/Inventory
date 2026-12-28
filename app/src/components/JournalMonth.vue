@@ -234,7 +234,7 @@ const ST_LABEL: Record<string, string> = { y: '全部済み', p: '一部', x: '�
 .jm-h h2 { margin: 0 auto 0 0; display: flex; align-items: baseline; gap: 6px; }
 .jm-h h2 b { font-size: 26px; font-weight: 900; letter-spacing: .02em; }
 .jm-h h2 small { font-size: 13px; font-weight: 700; color: var(--text-muted); }
-.jm-today { height: 34px; padding: 0 14px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); font: inherit; font-size: 13px; font-weight: 800; color: var(--primary, #0e7490); cursor: pointer; }
+.jm-today { height: 34px; padding: 0 14px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); font: inherit; font-size: 13px; font-weight: 800; color: var(--primary, #1f6b4f); cursor: pointer; }
 .jm-nav { width: 42px; height: 34px; border: none; border-radius: 12px; background: #eef4f6; font: inherit; font-size: 18px; font-weight: 800; color: var(--text); cursor: pointer; }
 .jm-w { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); padding: 4px 4px; border-bottom: 1px solid #e3ecef; }
 .jm-w span { text-align: center; font-size: 11px; font-weight: 800; color: var(--text-muted); }
@@ -248,7 +248,7 @@ const ST_LABEL: Record<string, string> = { y: '全部済み', p: '一部', x: '�
 .jm { overflow: hidden; }
 .jm-c { border: none; margin: 0; padding: 4px 3px 5px; font: inherit; text-align: left; cursor: pointer; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; min-height: 0; overflow: hidden; background: var(--surface); color: var(--text); }
 .jm-c.out { background: #f7fafb; }
-.jm-c.sel { background: #e6f5f8; }
+.jm-c.sel { background: #e7f7f0; }
 .jm-c .dr { display: flex; align-items: center; gap: 2px; min-width: 0; max-width: 100%; }
 .jm-c .lanes { flex: none; }
 .jm-span { align-self: start; z-index: 1; height: 14px; margin-left: 2px; margin-right: 2px; padding: 0 5px; border: none; border-radius: 5px; font: inherit; font-size: 9.5px; font-weight: 800; line-height: 14px; color: #fff;
@@ -280,10 +280,10 @@ const ST_LABEL: Record<string, string> = { y: '全部済み', p: '一部', x: '�
 .jm-c .n { display: grid; place-items: center; min-width: 22px; height: 22px; font-size: 13px; font-weight: 800; }
 .jm-c.out .n { color: #587076; font-weight: 600; }
 .jm-c.sun .n { color: #c62828; } .jm-c.sat .n { color: #1d4ed8; }
-.jm-c.today .n { border-radius: 50%; background: var(--primary, #0e7490); color: #fff; }
+.jm-c.today .n { border-radius: 50%; background: var(--primary, #1f6b4f); color: #fff; }
 .jm-c .hol { font-size: 8px; font-weight: 800; color: #c2410c; line-height: 1.1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .tag { font-size: 9.5px; font-weight: 800; line-height: 1.3; padding: 1px 4px; border-radius: 5px; max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.tag.stock { background: #e0f4f8; color: #0b5f73; } .tag.order { background: #fdeedd; color: #9a4a07; } .tag.plan { background: #efe9fd; color: #5b33b6; } .tag.more { background: #eef2f4; color: #4c6a72; }
+.tag.stock { background: #e3f6ee; color: #19563d; } .tag.order { background: #fdeedd; color: #9a4a07; } .tag.plan { background: #efe9fd; color: #5b33b6; } .tag.more { background: #eef2f4; color: #4c6a72; }
 .tag.event { background: #fff7ed; color: #c2410c; border-left: 2.5px solid #c2410c; border-radius: 2px 5px 5px 2px; }
 .tag.fut { background: transparent; border: 1px dashed currentColor; }
 .st { margin-top: auto; align-self: stretch; height: 5px; border-radius: 3px; }

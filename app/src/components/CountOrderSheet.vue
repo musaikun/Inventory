@@ -150,18 +150,18 @@ function apply(): void {
 .co-alt { align-self: center; min-height: 40px; border: none; background: none; color: var(--text-muted, #4c6a72); font-size: 12.5px; text-decoration: underline; cursor: pointer; }
 .co-grp { background: var(--surface, #fff); border: 1px solid var(--border, #d6e6ea); border-radius: 14px; overflow: hidden; }
 .co-grp-h { display: flex; align-items: center; gap: 8px; padding: 8px 10px; background: #dbeafe; }
-.co-grp.g1 .co-grp-h { background: #cffafe; }
+.co-grp.g1 .co-grp-h { background: #d3eee0; }
 .co-grp.g2 .co-grp-h { background: #d1fae5; }
 .co-grp.g3 .co-grp-h { background: #fce7f3; }
 .co-grp-h small { flex: none; font-size: 11.5px; font-weight: 700; color: #4c6a72; }
 .co-name { flex: 1; min-width: 0; border: 1px dashed #4c6a72; background: #fff; color: #12303a; border-radius: 8px; padding: 6px 8px; font-size: 14px; font-weight: 800; }
 .co-who { flex: none; font-size: 11px; font-weight: 800; padding: 2px 8px; border-radius: 999px; background: #fff7ed; color: #c2410c; }
 .co-row { width: 100%; display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 12px; border: none; border-top: 1px solid var(--border, #d6e6ea); background: none; color: var(--text, #12303a); font-size: 14px; text-align: left; cursor: pointer; }
-.co-row.sel { background: var(--primary-weak, #ecfeff); }
+.co-row.sel { background: var(--primary-weak, #eef8f2); }
 .co-n { flex: none; width: 20px; text-align: right; font-size: 11.5px; color: #587076; }
 .co-item { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .co-multi { flex: none; font-size: 11px; font-weight: 800; color: #a16207; background: #fef3c7; padding: 2px 8px; border-radius: 999px; }
-.co-cutbar { display: flex; align-items: center; gap: 8px; padding: 6px 10px; background: var(--primary-weak, #ecfeff); border-top: 1px dashed var(--primary); }
+.co-cutbar { display: flex; align-items: center; gap: 8px; padding: 6px 10px; background: var(--primary-weak, #eef8f2); border-top: 1px dashed var(--primary); }
 .co-cut { flex: 1; min-height: 40px; border: none; border-radius: 10px; background: var(--primary); color: #fff; font-size: 13px; font-weight: 800; cursor: pointer; }
 .co-cut-note { flex: 1; font-size: 12px; color: #4c6a72; text-align: center; }
 .co-cut-x { flex: none; width: 40px; min-height: 40px; border: none; background: none; color: #4c6a72; cursor: pointer; }

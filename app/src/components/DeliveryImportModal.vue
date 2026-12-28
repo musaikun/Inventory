@@ -291,12 +291,12 @@ function onImport(): void {
 
 .map-columns-btn {
   width: 100%; margin-bottom: 12px; padding: 12px;
-  border: 1.5px solid #a5f3fc; border-radius: 10px;
-  background: #ecfeff; color: #155e75;
+  border: 1.5px solid #b0dcc6; border-radius: 10px;
+  background: #eef8f2; color: #17523c;
   font-size: 14px; font-weight: 800; cursor: pointer;
   -webkit-tap-highlight-color: transparent;
 }
-.map-columns-btn:active { background: #cffafe; }
+.map-columns-btn:active { background: #d3eee0; }
 
 .import-hint { font-size: 13px; color: var(--text-muted); line-height: 1.5; margin-bottom: 12px; }
 .import-filename { font-weight: 700; color: var(--primary); margin-right: 4px; }
@@ -329,7 +329,7 @@ function onImport(): void {
 .st-ok    { background: #dcfce7; color: #15803d; }
 .st-maybe { background: #fef9c3; color: #a16207; }
 .st-no    { background: #fee2e2; color: #b91c1c; }
-.st-new   { background: #e0f2fe; color: #0369a1; }
+.st-new   { background: #e0f2fe; color: #20704f; }
 .st-dup   { background: #f3f4f6; color: #6b7280; }
 
 .import-foot { font-size: 13px; color: var(--text); margin-bottom: 12px; }

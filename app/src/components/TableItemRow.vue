@@ -146,7 +146,7 @@ const _of = (v: unknown, k: string): unknown => (isRecord(v) ? v[k] : undefined)
 .item-note { font-size: 11.5px; font-weight: 600; color: #92400e; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* 選ぶ丸は ::before（名前の文字ノードを先頭に保つ） */
 .item-row.bulk-on .name-main::before { content: '✓'; display: inline-grid; place-items: center; box-sizing: border-box; width: 20px; height: 20px; margin-right: 6px; border-radius: 50%; border: 2px solid #9fb6bc; color: transparent; font-size: 12px; font-weight: 900; vertical-align: -3px; }
-.item-row.bulk-on.picked .name-main::before { background: var(--primary, #0e7490); border-color: var(--primary, #0e7490); color: #fff; }
+.item-row.bulk-on.picked .name-main::before { background: var(--primary, #1f6b4f); border-color: var(--primary, #1f6b4f); color: #fff; }
 
 /* 払った側の後ろから出る帯。幅＝払った量。色は灰から操作の色へ（決まる位置で濃くなる） */
 .row-action {
@@ -209,7 +209,7 @@ const _of = (v: unknown, k: string): unknown => (isRecord(v) ? v[k] : undefined)
 
 /* 呼び出し元が渡す補足（入出庫の理論在庫など）。入数・前月より先に出す */
 .note-hint {
-  color: #0f766e;
+  color: #1a5b40;
   font-weight: 700;
 }
 
@@ -283,7 +283,7 @@ button.row-avatar { cursor: zoom-in; }
 }
 .preview-group-none { font-size: 11px; color: var(--text-muted); }
 /* 数量欄を親へ明け渡したときの振り分け先（品目名の下のヒント欄に出る） */
-.group-hint { color: var(--primary, #0e7490); background: var(--primary-weak, #ecfeff); }
+.group-hint { color: var(--primary, #1f6b4f); background: var(--primary-weak, #eef8f2); }
 
 /* ── 金額セル ── */
 .td-amount {

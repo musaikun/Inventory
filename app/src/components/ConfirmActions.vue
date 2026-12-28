@@ -97,7 +97,7 @@ const emit = defineEmits<{
   font-family: inherit; line-height: 1.2;
 }
 .choose-over { background: #ecfdf5; border-color: #10b981; color: #065f46; }
-.choose-add  { background: #eff6ff; border-color: #3b82f6; color: #1e3a8a; }
+.choose-add  { background: var(--primary-weak); border-color: var(--primary); color: var(--primary-deep); }
 .choose-over:active { background: #d1fae5; }
 .choose-add:active  { background: #dbeafe; }
 .choose-kind   { font-size: 13px; font-weight: 700; }

@@ -30,7 +30,7 @@ useEscapeKey(() => emit('close'), { key: 'settings' })
   padding-top: calc(12px + env(safe-area-inset-top, 0px));
   background: #fff; border-bottom: 1px solid #d6e6ea;
 }
-.stp-back { border: none; background: none; color: var(--primary, #0e7490); font-size: 14px; font-weight: 700; cursor: pointer; padding: 4px 2px; font-family: inherit; }
+.stp-back { border: none; background: none; color: var(--primary, #1f6b4f); font-size: 14px; font-weight: 700; cursor: pointer; padding: 4px 2px; font-family: inherit; }
 .stp-back, .stp-sp { width: 64px; text-align: left; }
 /* 見出しはレポートの画面と同じく真ん中に */
 .stp-t { flex: 1; text-align: center; font-size: 16px; font-weight: 800; color: #12303a; }

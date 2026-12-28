@@ -297,13 +297,13 @@ defineExpose({ open })
 .ex-head { display: flex; align-items: center; gap: 8px; padding: 12px 4px 2px; }
 .ex-title { flex: 1; font-size: 16px; font-weight: 900; color: var(--text, #12303a); }
 .ex-bk, .ex-x { border: none; background: none; cursor: pointer; font-weight: 800; padding: 2px 6px; }
-.ex-bk { color: var(--primary, #0e7490); font-size: 22px; line-height: 1; }
+.ex-bk { color: var(--primary, #1f6b4f); font-size: 22px; line-height: 1; }
 .ex-x { color: #587076; font-size: 18px; }
 .ex-box { background: var(--surface, #fff); border-radius: 14px; overflow: hidden; border: 1px solid var(--border, #d6e6ea); }
 .ex-it { box-sizing: border-box; display: flex; align-items: center; gap: 10px; width: 100%; padding: 12px; border: none; border-top: 1px solid #eef4f6; background: none; text-align: left; font: inherit; color: var(--text, #12303a); }
 button.ex-it { cursor: pointer; }
 .ex-box > :first-child { border-top: none; }
-.ex-ic { width: 32px; height: 32px; border-radius: 9px; display: grid; place-items: center; font-size: 16px; background: #ecfeff; flex: none; }
+.ex-ic { width: 32px; height: 32px; border-radius: 9px; display: grid; place-items: center; font-size: 16px; background: #eef8f2; flex: none; }
 .ex-tx { flex: 1; min-width: 0; display: grid; }
 .ex-tx b { font-size: 14px; font-weight: 800; }
 .ex-tx small { font-size: 11.5px; color: var(--text-muted, #4c6a72); margin-top: 2px; line-height: 1.45; }
@@ -311,26 +311,26 @@ button.ex-it { cursor: pointer; }
 .ex-lab { font-size: 11.5px; font-weight: 800; color: var(--text-muted, #4c6a72); letter-spacing: .04em; padding: 2px 4px 0; }
 .ex-quick { display: flex; gap: 6px; flex-wrap: wrap; }
 .ex-quick button { min-height: 34px; border: 1px solid var(--border, #d6e6ea); background: #fff; border-radius: 999px; padding: 0 12px; font-size: 12.5px; font-weight: 800; color: var(--text, #12303a); cursor: pointer; }
-.ex-quick button.on { background: var(--primary-deep, #155e75); color: #fff; border-color: transparent; }
+.ex-quick button.on { background: var(--primary-deep, #17523c); color: #fff; border-color: transparent; }
 .ex-seg { display: flex; background: #fff; border-radius: 12px; padding: 3px; gap: 3px; border: 1px solid var(--border, #d6e6ea); }
 .ex-seg button { flex: 1; display: grid; place-items: center; min-height: 46px; border: none; border-radius: 9px; background: none; font-size: 13px; font-weight: 800; color: var(--text-muted, #4c6a72); cursor: pointer; }
 .ex-seg button small { font-size: 10px; font-weight: 600; opacity: .85; }
-.ex-seg button.on { background: var(--primary-deep, #155e75); color: #fff; }
+.ex-seg button.on { background: var(--primary-deep, #17523c); color: #fff; }
 .ex-sw { flex: none; width: 46px; height: 28px; border-radius: 999px; border: none; background: #cbd5e1; position: relative; cursor: pointer; }
 .ex-sw::after { content: ''; position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff; transition: left .2s; box-shadow: 0 1px 3px rgba(0, 0, 0, .25); }
-.ex-sw[aria-checked="true"] { background: var(--primary, #0e7490); }
+.ex-sw[aria-checked="true"] { background: var(--primary, #1f6b4f); }
 .ex-sw[aria-checked="true"]::after { left: 21px; }
 .ex-ck { width: 22px; height: 22px; border-radius: 7px; border: 2px solid #b8cdd3; flex: none; display: grid; place-items: center; font-size: 13px; color: #fff; font-weight: 900; }
-.ex-ck.on { background: var(--primary, #0e7490); border-color: var(--primary, #0e7490); }
+.ex-ck.on { background: var(--primary, #1f6b4f); border-color: var(--primary, #1f6b4f); }
 .ex-num { font-size: 12px; color: var(--text-muted, #4c6a72); font-weight: 700; font-variant-numeric: tabular-nums; }
-.ex-more { width: 100%; min-height: 40px; border: none; border-top: 1px solid #eef4f6; background: none; color: var(--primary, #0e7490); font-weight: 800; font-size: 12.5px; cursor: pointer; }
+.ex-more { width: 100%; min-height: 40px; border: none; border-top: 1px solid #eef4f6; background: none; color: var(--primary, #1f6b4f); font-weight: 800; font-size: 12.5px; cursor: pointer; }
 .ex-dates { display: flex; align-items: center; gap: 6px; }
 .ex-dates input { flex: 1; min-width: 0; min-height: 40px; border: 1px solid var(--border, #d6e6ea); border-radius: 10px; padding: 0 8px; font-size: 14px; background: #fff; }
 .ex-note { margin: 0; font-size: 11.5px; color: var(--text-muted, #4c6a72); line-height: 1.6; padding: 0 4px; }
 .ex-note.pad { padding: 10px 12px; }
 .ex-ok { margin: 0; font-size: 11.5px; color: #166534; background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 10px; padding: 8px 10px; line-height: 1.55; }
 .ex-err { margin: 0; font-size: 12.5px; color: #b91c1c; font-weight: 700; }
-.ex-go { display: grid; gap: 2px; min-height: 56px; border: none; border-radius: 14px; background: var(--primary, #0e7490); color: #fff; font-size: 15px; font-weight: 900; cursor: pointer; }
+.ex-go { display: grid; gap: 2px; min-height: 56px; border: none; border-radius: 14px; background: var(--primary, #1f6b4f); color: #fff; font-size: 15px; font-weight: 900; cursor: pointer; }
 .ex-go small { font-size: 11px; font-weight: 600; opacity: .9; }
 .ex-go:disabled { background: #94b8c2; cursor: not-allowed; }
 </style>

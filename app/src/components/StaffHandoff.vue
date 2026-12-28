@@ -85,7 +85,7 @@ defineExpose({ run })
 .sh li span { min-width: 0; overflow-wrap: anywhere; }
 .sh li small { margin-left: 6px; color: #526570; }
 .sh li select { flex: none; max-width: 50%; }
-.sh button { min-height: 44px; border: 0; background: none; color: #155b6c; font: inherit; font-weight: 700; text-align: left; cursor: pointer; }
+.sh button { min-height: 44px; border: 0; background: none; color: #1a583e; font: inherit; font-weight: 700; text-align: left; cursor: pointer; }
 .sh-n { margin: 0; font-size: 13px; color: #526570; }
 .sh-e { margin: 0; font-size: 13px; color: #a43a35; }
 </style>

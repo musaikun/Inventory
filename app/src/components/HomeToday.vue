@@ -108,13 +108,13 @@ const markable = (r: TodayRow) => r.src === 'mine' || !!(teamOf(r.id)?.mine && !
 
 <style scoped src="./HomeTop.css"></style>
 <style scoped>
-.cap { display: flex; align-items: center; justify-content: space-between; width: 100%; box-sizing: border-box; min-height: 36px; padding: 6px 5px; border: 0; border-top: 1px solid var(--ln);
-  background: none; font: inherit; font-size: 13px; font-weight: 700; color: #155b6c; text-align: left; }
+.cap { display: flex; align-items: center; justify-content: space-between; width: 100%; box-sizing: border-box; min-height: 32px; padding: 4px 3px; border: 0; border-top: 1px solid var(--ln);
+  background: none; font: inherit; font-size: 13px; font-weight: 700; color: #1a583e; text-align: left; }
 button.cap { min-height: 44px; cursor: pointer; }
 .cap span { font-weight: 600; font-variant-numeric: tabular-nums; }
-.yes { flex: none; width: 26px; text-align: center; font-weight: 900; color: #15803d; }
+.yes { flex: none; width: 22px; text-align: center; font-weight: 900; color: #15803d; }
 .fin b { color: #526570; }
 .miss { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0; padding: 0 5px; font-size: 13px; color: #a43a35; }
-.miss button { flex: none; min-height: 44px; padding: 0 12px; border: 0; background: none; font: inherit; font-weight: 700; color: #155b6c; cursor: pointer; }
+.miss button { flex: none; min-height: 44px; padding: 0 12px; border: 0; background: none; font: inherit; font-weight: 700; color: #1a583e; cursor: pointer; }
 .err { margin: 0; padding: 4px 5px; font-size: 13px; color: #a43a35; }
 </style>

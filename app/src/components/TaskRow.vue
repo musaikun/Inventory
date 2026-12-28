@@ -148,7 +148,7 @@ function save() {
 .tr-note-in { min-height: 56px; padding: 6px 8px; resize: vertical; }
 .tr { display: flex; align-items: center; gap: 10px; padding: 8px 6px; font-size: 14px; color: var(--text); border-top: 1px solid var(--border); }
 .tr.fresh { background: #fff7ed; }
-.tr.mine { background: var(--primary-weak, #ecfeff); }
+.tr.mine { background: var(--primary-weak, #eef8f2); }
 .tr-chk {
   flex: none; width: 28px; height: 28px; border-radius: 8px; border: 2px solid var(--primary); background: var(--surface);
   color: var(--on-grad); font-size: 14px; font-weight: 900; cursor: pointer; padding: 0; display: grid; place-items: center;
@@ -165,7 +165,7 @@ button.tr-tx { cursor: pointer; }
 .tr-response { flex-basis:100%; padding-left:32px }
 .tr.done .tr-tx { color: var(--text-muted); text-decoration: line-through; }
 .tr.done .tr-tx small { text-decoration: none; }
-small.tr-assign { font-weight: 800; color: var(--primary, #0e7490); }
+small.tr-assign { font-weight: 800; color: var(--primary, #1f6b4f); }
 small.tr-assign.none { color: #b45309; }
 .tr-del { flex: none; width: 32px; height: 32px; border: none; background: none; color: var(--text-muted); opacity: .6; cursor: pointer; border-radius: 8px; }
 .tr-del:hover, .tr-del:focus-visible { opacity: 1; }

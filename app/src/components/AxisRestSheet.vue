@@ -44,6 +44,6 @@ const emit = defineEmits<{ apply: [hideUnused: boolean], close: [] }>()
 .af-rest-opt { display: grid; gap: 3px; text-align: left; border: 1.5px solid #d6e6ea; background: #fff; border-radius: 12px; padding: 10px 12px; font: inherit; color: #12303a; cursor: pointer; }
 .af-rest-opt b { font-size: 14px; }
 .af-rest-opt small { font-size: 11.5px; color: #4c6a72; line-height: 1.5; }
-.af-rest-opt.pri { border-color: #22d3ee; background: #ecfeff; }
+.af-rest-opt.pri { border-color: #2a8463; background: #eef8f2; }
 .af-rest-opt:disabled, .af-rest-cancel:disabled { opacity: .5; cursor: default; }
 </style>

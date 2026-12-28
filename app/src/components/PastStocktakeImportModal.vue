@@ -389,7 +389,7 @@ async function onUndo() {
 .count-num   { font-size: 20px; font-weight: 800; line-height: 1; }
 .count-label { font-size: 11px; font-weight: 700; color: #587076; text-align: center; }
 .count-cell.add  .count-num { color: #16a34a; }
-.count-cell.upd  .count-num { color: var(--primary, #0e7490); }
+.count-cell.upd  .count-num { color: var(--primary, #1f6b4f); }
 .count-cell.skip .count-num { color: #b45309; }
 
 .warn { border-radius: 10px; padding: 10px 12px; margin-bottom: 12px; }

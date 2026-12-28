@@ -123,7 +123,7 @@ async function out(fmt: string) {
 .rpp-list { display: grid; gap: 6px; }
 .rpp-k { display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 12px; border: 1.5px solid #d6e6ea; border-radius: 14px; background: #fff; font: inherit; text-align: left; color: #12303a; cursor: pointer; }
 .rpp-k.soon { opacity: .5; cursor: default; }
-.rpp-k i { flex: none; width: 34px; height: 34px; border-radius: 10px; background: #e3f2f6; display: grid; place-items: center; font-style: normal; font-weight: 900; color: var(--primary, #0e7490); font-size: 13px; }
+.rpp-k i { flex: none; width: 34px; height: 34px; border-radius: 10px; background: #e3f6ee; display: grid; place-items: center; font-style: normal; font-weight: 900; color: var(--primary, #1f6b4f); font-size: 13px; }
 .rpp-k b { flex: 1; min-width: 0; font-size: 15px; }
 .rpp-go { flex: none; font-size: 18px; font-weight: 700; color: #a9bcc2; }
 .rpp-k em { flex: none; font-style: normal; font-size: 11px; font-weight: 800; color: #4c6a72; background: #edf5f7; border-radius: 6px; padding: 2px 6px; }

@@ -149,8 +149,9 @@ async function locateHandoff(id:string) {
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
   row.focus({preventScroll:true})
   row.scrollIntoView({block:'nearest',inline:'nearest',behavior:reduced ? 'instant' : 'smooth'})
-  const highlight = () => row.animate(reduced ? [{background:'#ffedc8'}, {background:'transparent'}] :
-    [0,-5,5,-3,3,0].map(x=>({transform:'translateX('+x+'px)',background:'#ffedc8'})), {duration:400})
+  // 色はふわっと出して、少し止めて、ふわっと消す（揺らさない・User 2026-12-28）
+  const off = 'rgba(255,237,200,0)', on = 'rgb(255,237,200)'
+  const highlight = () => row.animate([{ background: off }, { background: on, offset: .25 }, { background: on, offset: .55 }, { background: off }], { duration: 1600, easing: 'ease-in-out' })
   const list = homeList.value
   if (!list || reduced) { highlight(); return }
   let timeout = 0

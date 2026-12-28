@@ -425,7 +425,7 @@ const swipeLabel = computed(() => {
 /* 長押しでまとめて */
 .item-row { -webkit-touch-callout: none; }
 .item-row.bulk-on { cursor: pointer; }
-.item-row.picked { background: #e3f2f6 !important; }
+.item-row.picked { background: #e3f6ee !important; }
 .item-row:active             { background: var(--primary-weak) !important; }
 .item-row:focus              { outline: 2px solid var(--primary); outline-offset: -2px; background: var(--primary-weak) !important; }
 .item-row:focus:not(:focus-visible) { outline: none; }

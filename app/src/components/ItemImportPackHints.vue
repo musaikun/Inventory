@@ -47,7 +47,7 @@ function onInput(name: string, key: 'caseSize' | 'count' | 'innerSize', e: Event
 .pk-row { display: grid; gap: 4px; padding: 8px 10px; border-radius: 10px; background: #fff; border: 1px solid #d6e6ea; }
 .pk-row.off { opacity: .5; }
 .pk-h { display: flex; align-items: baseline; gap: 8px; } .pk-h b { font-size: 13.5px; } .pk-h small { font-size: 11px; color: #94a3b8; }
-.pk-v { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; font-size: 13px; font-weight: 800; color: #0e7490; }
+.pk-v { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; font-size: 13px; font-weight: 800; color: #1f6b4f; }
 .pk-v input { width: 56px; min-height: 32px; border: 1.5px solid #cbd5e1; border-radius: 8px; padding: 0 6px; font: inherit; text-align: right; }
 .pk-off { margin-left: auto; border: 1.5px solid #d6e6ea; border-radius: 8px; background: #fff; padding: 4px 10px; font: inherit; font-size: 12px; font-weight: 800; color: #4c6a72; cursor: pointer; }
 </style>

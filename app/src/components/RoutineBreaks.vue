@@ -44,7 +44,7 @@ async function save(index?:number){
 <style scoped src="./routineStop.css"></style>
 <style scoped>
 details{font-size:14px;overflow-wrap:anywhere}
-button{color:#096778;line-height:44px;cursor:pointer}
+button{color:#1a583e;line-height:44px;cursor:pointer}
 button{font:inherit;font-weight:700;border:0;background:transparent;min-height:44px}
 button:disabled{opacity:.5}
 .n{display:block;font-size:13px;color:#526570}

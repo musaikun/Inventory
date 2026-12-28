@@ -54,6 +54,6 @@ input, select, button { box-sizing: border-box; min-width: 0; min-height: 46px; 
 input, select { width: 100%; height: 48px; }
 input::-webkit-date-and-time-value { text-align: left; }
 .one button { width: 46px; padding: 0; color: #a43a35; }
-.add { border: 0; padding: 0; justify-self: start; font-size: 14px; color: #00718a; background: none; }
+.add { border: 0; padding: 0; justify-self: start; font-size: 14px; color: #1b5e42; background: none; }
 small { font-size: 13px; color: #a43a35; }
 </style>

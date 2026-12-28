@@ -387,7 +387,7 @@ useLayerWhile(() => open.value, () => { open.value = '' })
 .ta-h { display: flex; align-items: center; min-height: 44px; }
 .ta-x, .ta-go { flex: none; min-width: 64px; min-height: 44px; border: none; background: none; font: inherit; font-size: 15px; cursor: pointer; }
 .ta-x { color: var(--text-muted); font-weight: 700; text-align: left; }
-.ta-go { color: var(--primary, #0e7490); font-weight: 900; text-align: right; }
+.ta-go { color: var(--primary, #1f6b4f); font-weight: 900; text-align: right; }
 .ta-go:disabled { opacity: .4; cursor: default; }
 .ta-mid { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 8px; font-size: 15px; }
 .ta-kind { display: inline-flex; align-items: center; height: 30px; padding: 0 14px; border-radius: 999px; font-size: 13.5px; font-weight: 900; animation: ta-pop .2s ease-out; }
@@ -406,23 +406,23 @@ useLayerWhile(() => open.value, () => { open.value = '' })
 .ta-ic { flex: none; width: 28px; height: 28px; display: grid; place-items: center; color: #5b6f78; }   /* 色の四角はやめ、線のアイコンだけ（User 2026-12-06） */
 .ta-lb { flex: 1; font-size: 15px; font-weight: 700; }
 .ta-v { font-size: 14.5px; font-weight: 600; color: #526d7e; }
-.ta-v.set { font-weight: 800; color: var(--primary, #0e7490); }
+.ta-v.set { font-weight: 800; color: var(--primary, #1f6b4f); }
 .ta-mbg { position: fixed; inset: 0; z-index: 140; background: rgba(6,34,43,.35); display: flex; align-items: flex-end; justify-content: center; }
 .ta-mh { touch-action: none; }
 .ta-bg, .ta-mbg, .ta-modal { overscroll-behavior: contain; }
 .ta-modal { width: 100%; max-width: 600px; max-height: 80dvh; overflow-y: auto; box-sizing: border-box; background: var(--surface, #fff); border-radius: 20px 20px 0 0; padding: 8px 0 calc(16px + env(safe-area-inset-bottom)); }
 .ta-mh { display: flex; align-items: center; min-height: 48px; padding: 0 8px 0 16px; border-bottom: 1px solid #eef2f4; margin-bottom: 6px; }
 .ta-mh b { flex: 1; font-size: 16px; }
-.ta-done { min-width: 64px; min-height: 44px; border: none; background: none; font: inherit; font-size: 15px; font-weight: 900; color: var(--primary, #0e7490); cursor: pointer; }
+.ta-done { min-width: 64px; min-height: 44px; border: none; background: none; font: inherit; font-size: 15px; font-weight: 900; color: var(--primary, #1f6b4f); cursor: pointer; }
 .ta-cal { padding: 4px 14px 12px; display: grid; gap: 6px; }
 .ta-cal-h { display: flex; align-items: center; gap: 4px; }
 .ta-cal-h b { flex: 1; font-size: 14px; }
-.ta-cal-h button { width: 40px; height: 36px; border: none; background: none; font-size: 20px; font-weight: 800; color: var(--primary, #0e7490); cursor: pointer; }
+.ta-cal-h button { width: 40px; height: 36px; border: none; background: none; font-size: 20px; font-weight: 800; color: var(--primary, #1f6b4f); cursor: pointer; }
 .ta-cal-g { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; text-align: center; }
 .ta-cal-g .wd { font-size: 11px; font-weight: 800; color: #8aa0a8; padding: 4px 0; }
 .ta-cal-g .d { height: 38px; border: none; border-radius: 50%; background: none; font: inherit; font-size: 14px; font-weight: 600; color: var(--text); cursor: pointer; }
-.ta-cal-g .d.today { color: var(--primary, #0e7490); font-weight: 900; }
-.ta-cal-g .d.on { background: var(--primary, #0e7490); color: #fff; font-weight: 900; }
+.ta-cal-g .d.today { color: var(--primary, #1f6b4f); font-weight: 900; }
+.ta-cal-g .d.on { background: var(--primary, #1f6b4f); color: #fff; font-weight: 900; }
 .ta-cal-g .d:disabled { color: #c9d6db; cursor: default; }
 .ta-clear { justify-self: end; border: none; background: none; font: inherit; font-size: 13.5px; font-weight: 800; color: #b91c1c; cursor: pointer; min-height: 36px; }
 .ta-clear.ta-tbd { justify-self: stretch; display: grid; gap: 2px; text-align: left; padding: 10px 14px; border: 1px solid var(--border, #d6e6ea); border-radius: 12px; background: var(--surface, #fff); color: var(--text, #12303a); font-size: 14.5px; }
@@ -438,27 +438,27 @@ useLayerWhile(() => open.value, () => { open.value = '' })
 .ta-list button span { flex: 1; min-width: 0; }
 .ta-list .tl { display: flex; flex-direction: column; gap: 1px; }
 .ta-list .tl small { font-size: 11.5px; font-weight: 700; color: #8aa0a8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.ta-list b { color: var(--primary, #0e7490); }
-.ta-list .av { flex: none; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; font-style: normal; font-size: 12px; font-weight: 900; color: #fff; background: #0e7490; }
+.ta-list b { color: var(--primary, #1f6b4f); }
+.ta-list .av { flex: none; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; font-style: normal; font-size: 12px; font-weight: 900; color: #fff; background: #1f6b4f; }
 .ta-list .av.all { background: #94a3b8; }
 /* チェック表の編集はボタンとして目立たせる（User 2026-11-11） */
-.ta-list .ta-manage { width: calc(100% - 16px); justify-content: center; gap: 8px; margin: 10px 0 4px; padding: 0 16px; min-height: 48px; border: none; border-radius: 12px; background: var(--grad-btn); color: #08323c; font-size: 15px; font-weight: 900; box-shadow: 0 2px 8px rgba(14,116,144,.18); }
+.ta-list .ta-manage { width: calc(100% - 16px); justify-content: center; gap: 8px; margin: 10px 0 4px; padding: 0 16px; min-height: 48px; border: none; border-radius: 12px; background: var(--grad-btn); color: var(--on-grad); font-size: 15px; font-weight: 900; box-shadow: 0 2px 8px rgba(31,107,79,.18); }
 .ta-list .ta-manage span { flex: none; }
 
 .ta-items { list-style: none; margin: 0; padding: 0 16px 12px 56px; display: grid; gap: 4px; }
 .ta-items li { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 700; color: #3d545d; }
-.ta-items li::before { content: ''; width: 12px; height: 12px; border-radius: 4px; border: 2px solid #9ccfdb; flex: none; }
+.ta-items li::before { content: ''; width: 12px; height: 12px; border-radius: 4px; border: 2px solid #9cdbc1; flex: none; }
 .ta-items li.many { margin-left: -36px; }
 .ta-items li.many::before { display: none; }
-.ta-items li.holding { color: var(--primary, #0e7490); }
+.ta-items li.holding { color: var(--primary, #1f6b4f); }
 .ta-items li.drag { background: #fff; border-radius: 10px; box-shadow: 0 8px 20px rgba(6,34,43,.18); position: relative; z-index: 2; }
 .ta-handle { flex: none; width: 36px; min-height: 36px; border: none; background: none; color: #8aa0a8; font-size: 15px; letter-spacing: -3px; cursor: grab; touch-action: none; }
 .ta-it-in { flex: 1; min-width: 0; min-height: 32px; border: none; border-bottom: 1px dashed transparent; background: none; font: inherit; font-size: 13px; font-weight: 700; color: #3d545d; padding: 0; }
-.ta-it-in:focus { outline: none; border-bottom-color: #9ccfdb; }
+.ta-it-in:focus { outline: none; border-bottom-color: #9cdbc1; }
 .ta-it-x { flex: none; width: 32px; min-height: 32px; border: none; background: none; color: #8aa0a8; font-size: 13px; cursor: pointer; }
 .ta-it-add { display: flex; align-items: center; gap: 6px; padding: 0 16px 12px 56px; }
 .ta-it-add input { flex: 1; min-width: 0; min-height: 34px; border: 1px dashed #c8d8de; border-radius: 9px; background: none; font: inherit; font-size: 13px; padding: 0 10px; color: var(--text); }
-.ta-it-go { flex: none; min-height: 34px; border: none; border-radius: 9px; background: #12303a; color: #fff; font: inherit; font-size: 12.5px; font-weight: 800; padding: 0 12px; cursor: pointer; }
+.ta-it-go { flex: none; min-height: 34px; border: none; border-radius: 9px; background: var(--primary); color: #fff; font: inherit; font-size: 12.5px; font-weight: 800; padding: 0 12px; cursor: pointer; }
 .ta-mode { margin: 0 2px; }
 .ta-edit-note { margin: 0; font-size: 12px; font-weight: 700; color: #5b6f78; text-align: center; }
 .ta-edit-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }

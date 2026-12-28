@@ -45,12 +45,12 @@ async function pick(c: RepeatChoice) {
 .tq-r, .tq-c { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; }
 .tq-c { grid-auto-flow: row; grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .tq-c small { grid-column: 1 / -1; font-size: 13px; line-height: 1.5; color: #3f5a62; }
-.tq-r button, .tq-c button { display: flex; align-items: center; justify-content: center; gap: 4px; min-height: 48px; padding: 0 4px; border: 0; border-radius: 12px; background: #e8f4f6; color: #0b4a5c; font: inherit; font-size: 14.5px; font-weight: 700; cursor: pointer; }
+.tq-r button, .tq-c button { display: flex; align-items: center; justify-content: center; gap: 4px; min-height: 48px; padding: 0 4px; border: 0; border-radius: 12px; background: #e8f6f0; color: #144631; font: inherit; font-size: 14.5px; font-weight: 700; cursor: pointer; }
 .tq-r button { flex-direction: column; min-height: 60px; font-size: 14px; }
-.tq-r button[aria-expanded=true] { background: #cfe6eb; }
+.tq-r button[aria-expanded=true] { background: #cfebdf; }
 .tq-c button { background: #fff; box-shadow: inset 0 0 0 1.5px #8fa9b1; }
 .tq button:disabled { opacity: .5; }
 .tq-a { font-size: 18px; line-height: 20px; }
 .tq > p { margin: 0; font-size: 13.5px; color: #a11d1d; }
-.tq > .tq-on { font-weight: 700; color: #0b4a5c; }
+.tq > .tq-on { font-weight: 700; color: #144631; }
 </style>

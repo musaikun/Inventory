@@ -35,7 +35,7 @@ export interface AxisRowActionsDeps extends Pick<ConfigApi, 'config' | 'addItemT
   emitUnhide: (item: string) => void
 }
 
-const SWIPE_BLUE: Rgb = [14, 116, 144]   // #0e7490 表示に戻す
+const SWIPE_BLUE: Rgb = [14, 116, 144]   // #1f6b4f 表示に戻す
 
 export function useAxisRowActions(d: AxisRowActionsDeps) {
   const { activeAxis, hiddenOnly, itemGroups, showFlash } = d

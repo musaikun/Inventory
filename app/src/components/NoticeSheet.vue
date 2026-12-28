@@ -52,6 +52,6 @@ small { font-size: 12.5px; color: #526570; }
 p { margin: 0; font-size: 13.5px; color: #b91c1c; }
 footer { display: grid; grid-template-columns: 2fr 3fr; gap: 8px; }
 button { min-height: 48px; border: 1px solid #c9d8df; border-radius: 12px; background: transparent; font: inherit; font-weight: 700; color: #526570; }
-.go { border: 0; background: #046676; color: #fff; }
+.go { border: 0; background: #1f6b4f; color: #fff; }
 button:disabled { opacity: .5; }
 </style>

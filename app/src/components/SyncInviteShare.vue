@@ -136,7 +136,7 @@ function onShareMail(): void {
 }
 .share-btn:active { opacity: 0.8; }
 
-.share-btn-native { background: #cffafe; color: #3730a3; }
+.share-btn-native { background: #d3eee0; color: #3730a3; }
 .share-btn-line   { background: #06c755; color: #fff; }
 .share-btn-mail   { background: #edf5f7; color: #1f3d45; }
 .share-btn-ico    { font-size: 13px; }

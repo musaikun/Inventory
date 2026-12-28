@@ -67,7 +67,7 @@ onUnmounted(() => clearTimeout(timer))
 .hh-tx { flex: 1; min-width: 0; display: grid; }
 .hh-tx b { font-size: 14px; overflow-wrap: anywhere; }
 .hh-tx small { font-size: 12.5px; color: var(--text-muted, #4c6a72); }
-.hh-undo { flex: none; border: 1px solid #bfd6dc; background: #fff; color: var(--primary, #0e7490); border-radius: 10px; min-height: 44px; padding: 0 12px; font: inherit; font-size: 13px; font-weight: 800; cursor: pointer; }
+.hh-undo { flex: none; border: 1px solid #bfd6dc; background: #fff; color: var(--primary, #1f6b4f); border-radius: 10px; min-height: 44px; padding: 0 12px; font: inherit; font-size: 13px; font-weight: 800; cursor: pointer; }
 .hh-err { margin: 0 2px; font-size: 13px; color: #a43a35; }
 .hh-note { margin: 2px 2px 0; font-size: 12.5px; color: var(--text-muted, #4c6a72); }
 .hh-empty { margin: 24px 0; text-align: center; color: var(--text-muted, #4c6a72); font-size: 13px; }

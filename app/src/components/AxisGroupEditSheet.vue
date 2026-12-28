@@ -76,7 +76,7 @@ const {
 .af-edit-head { flex-shrink: 0; display: flex; align-items: center; gap: 10px; padding: 14px 14px 12px; background: #fff; border-bottom: 1px solid #d6e6ea; }
 .af-edit-title { font-size: 16px; font-weight: 800; color: #12303a; }
 .af-edit-sub { font-size: 11px; color: #587076; font-weight: 700; }
-.af-edit-done { margin-left: auto; border: none; background: var(--primary, #0e7490); color: #fff; border-radius: 10px; font-size: 14px; font-weight: 800; padding: 9px 18px; cursor: pointer; }
+.af-edit-done { margin-left: auto; border: none; background: var(--primary, #1f6b4f); color: #fff; border-radius: 10px; font-size: 14px; font-weight: 800; padding: 9px 18px; cursor: pointer; }
 .af-edit-list { flex: 1; overflow-y: auto; overscroll-behavior: contain; padding: 10px 14px 8px; }
 .af-erow {
   display: flex; align-items: center; gap: 8px;
@@ -86,23 +86,23 @@ const {
   cursor: grab;
 }
 .af-erow.drag { cursor: grabbing; }
-.af-erow.drag { box-shadow: 0 12px 28px rgba(15,23,42,0.22); border-color: var(--primary, #0e7490); position: relative; z-index: 5; }
+.af-erow.drag { box-shadow: 0 12px 28px rgba(15,23,42,0.22); border-color: var(--primary, #1f6b4f); position: relative; z-index: 5; }
 .af-edit-list.dragging .af-erow:not(.drag) { opacity: 0.55; }
 /* つまみは「掴める場所」の目印とキーボード操作の受け口。指の掴みはカード全体が受けるので、
    ここで touch-action を奪わない（待っている間はブラウザに普通にスクロールさせる）。 */
 .af-ehandle { flex-shrink: 0; width: 44px; height: 44px; padding: 0; border: 0; background: transparent; display: flex; align-items: center; justify-content: center; color: #587076; font-size: 17px; letter-spacing: -2px; cursor: grab; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-user-drag: none; }
-.af-ehandle:focus-visible { outline: 3px solid var(--primary-border, #a5f3fc); outline-offset: -3px; border-radius: 9px; }
-.af-erow.drag .af-ehandle { cursor: grabbing; color: var(--primary, #0e7490); }
+.af-ehandle:focus-visible { outline: 3px solid var(--primary-border, #b0dcc6); outline-offset: -3px; border-radius: 9px; }
+.af-erow.drag .af-ehandle { cursor: grabbing; color: var(--primary, #1f6b4f); }
 /* 掴むまでの間。まだ動かないことと、待てば掴めることを同時に見せる */
-.af-erow.holding { border-color: var(--primary-border, #a5f3fc); background: #f8fbff; }
-.af-erow.holding .af-ehandle { color: var(--primary, #0e7490); }
+.af-erow.holding { border-color: var(--primary-border, #b0dcc6); background: #f8fbff; }
+.af-erow.holding .af-ehandle { color: var(--primary, #1f6b4f); }
 .af-ename { flex: 1; min-width: 0; font-size: 15px; font-weight: 700; color: #12303a; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.af-ecount { flex-shrink: 0; min-width: 44px; min-height: 34px; text-align: center; font-size: 13px; font-weight: 800; color: var(--primary, #0e7490); background: var(--primary-weak, #ecfeff); border: 1px solid var(--primary-border, #a5f3fc); border-radius: 12px; padding: 5px 8px; cursor: pointer; -webkit-tap-highlight-color: transparent; }
-.af-ecount:active { background: #cffafe; }
+.af-ecount { flex-shrink: 0; min-width: 44px; min-height: 34px; text-align: center; font-size: 13px; font-weight: 800; color: var(--primary, #1f6b4f); background: var(--primary-weak, #eef8f2); border: 1px solid var(--primary-border, #b0dcc6); border-radius: 12px; padding: 5px 8px; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.af-ecount:active { background: #d3eee0; }
 .af-ebtn { flex-shrink: 0; width: 44px; height: 44px; border-radius: 9px; border: 1px solid #d6e6ea; background: #fff; color: #4c6a72; font-size: 14px; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .af-ebtn.del { border-color: #fecaca; color: #dc2626; }
 .af-edit-foot { flex-shrink: 0; padding: 10px 14px calc(14px + env(safe-area-inset-bottom)); background: #fff; border-top: 1px solid #d6e6ea; }
-.af-edit-add { width: 100%; border: 1.5px dashed var(--primary-border, #a5f3fc); background: #fff; color: var(--primary, #0e7490); border-radius: 12px; font-size: 14px; font-weight: 800; padding: 13px; cursor: pointer; }
+.af-edit-add { width: 100%; border: 1.5px dashed var(--primary-border, #b0dcc6); background: #fff; color: var(--primary, #1f6b4f); border-radius: 12px; font-size: 14px; font-weight: 800; padding: 13px; cursor: pointer; }
 @media (prefers-reduced-motion: reduce) {
   .af-edit { transition: none; }
 }

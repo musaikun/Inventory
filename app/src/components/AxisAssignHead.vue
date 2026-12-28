@@ -47,10 +47,10 @@ const moreOpen = defineModel<boolean>('moreOpen', { required: true })
 
 <style scoped>
 .af-head { display: flex; align-items: center; gap: 10px; padding: 12px 14px; background: #fff; border-bottom: 1px solid #d6e6ea; flex-shrink: 0; }
-.af-back { border: none; background: none; color: var(--primary, #0e7490); font-size: 14px; font-weight: 700; cursor: pointer; }
+.af-back { border: none; background: none; color: var(--primary, #1f6b4f); font-size: 14px; font-weight: 700; cursor: pointer; }
 .af-title { font-size: 16px; font-weight: 800; color: #12303a; }
 .af-head { position: relative; }
-.af-title-edit { flex-shrink: 0; width: 30px; height: 30px; border: 1px solid #bfd6dc; background: #fff; color: var(--primary, #0e7490); border-radius: 8px; font-size: 13px; cursor: pointer; }
+.af-title-edit { flex-shrink: 0; width: 30px; height: 30px; border: 1px solid #bfd6dc; background: #fff; color: var(--primary, #1f6b4f); border-radius: 8px; font-size: 13px; cursor: pointer; }
 .af-more { margin-left: auto; flex-shrink: 0; width: 34px; height: 30px; border: 1px solid #bfd6dc; background: #fff; color: #3d5a62; border-radius: 8px; font-size: 16px; font-weight: 900; cursor: pointer; }
 .af-more-back { position: fixed; inset: 0; z-index: 4; }
 .af-more-menu { position: absolute; right: 12px; top: calc(100% + 4px); z-index: 5; background: #fff; border: 1px solid #d6e6ea; border-radius: 12px; box-shadow: 0 8px 24px rgba(0, 0, 0, .14); padding: 4px; }

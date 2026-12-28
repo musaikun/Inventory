@@ -35,8 +35,8 @@ async function act(action: 'approve' | 'reject') {
 
 <style scoped>
 .ja { flex-basis: 100%; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; padding: 0 0 8px; }
-.ja-b { min-width: 88px; min-height: 44px; padding: 0 16px; border: 1px solid #bcd3d9; border-radius: 12px; background: #fff; color: #155b6c; font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
-.ja-b.pri { border-color: #076779; background: #076779; color: #fff; }
+.ja-b { min-width: 88px; min-height: 44px; padding: 0 16px; border: 1px solid #bcd3d9; border-radius: 12px; background: #fff; color: #1a583e; font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
+.ja-b.pri { border-color: #19573d; background: #1f6b4f; color: #fff; }
 .ja-b:disabled { opacity: .5; cursor: default; }
 .ja-err { flex-basis: 100%; margin: 0; font-size: 13px; color: #a43a35; }
 </style>

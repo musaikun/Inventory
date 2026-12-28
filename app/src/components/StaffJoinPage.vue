@@ -200,12 +200,12 @@ function pinInput(e: Event): string {
 .sj { min-height: 100dvh; display: flex; align-items: center; justify-content: center; padding: 24px 16px; background: var(--bg, #f6fafb); }
 .sj-card { width: 100%; max-width: 400px; background: var(--surface, #fff); border-radius: 20px; padding: 28px 22px; box-shadow: 0 4px 24px rgba(0,0,0,.10); display: grid; gap: 10px; }
 .sj-title { font-size: 20px; font-weight: 800; text-align: center; color: var(--text, #12303a); }
-.sj-store { display: grid; gap: 2px; padding: 12px; border-radius: 12px; background: var(--primary-weak, #ecfeff); text-align: center; }
+.sj-store { display: grid; gap: 2px; padding: 12px; border-radius: 12px; background: var(--primary-weak, #eef8f2); text-align: center; }
 .sj-store b { font-size: 16px; color: var(--text, #12303a); }
-.sj-store span { font-size: 12.5px; color: var(--primary, #0e7490); font-weight: 700; }
+.sj-store span { font-size: 12.5px; color: var(--primary, #1f6b4f); font-weight: 700; }
 .sj-label { font-size: 12.5px; font-weight: 700; color: #3d5a62; margin-top: 4px; }
 .sj-input { width: 100%; box-sizing: border-box; border: 1.5px solid #bfd6dc; border-radius: 10px; padding: 12px; font-size: 16px; }
-.sj-input:focus { outline: none; border-color: var(--primary, #0e7490); }
+.sj-input:focus { outline: none; border-color: var(--primary, #1f6b4f); }
 .sj-hint { margin: 0; font-size: 12px; color: #4c6a72; line-height: 1.6; }
 .sj-p { margin: 0; font-size: 14px; color: #3d5a62; line-height: 1.7; text-align: center; }
 .sj-small { font-size: 12px; color: #587076; }

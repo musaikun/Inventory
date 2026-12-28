@@ -107,7 +107,7 @@ function addFirstAxis() {
 .ht-sh-b b { font-size: 15px; }
 .ht-sh-b small { font-size: 11.5px; font-weight: 700; color: var(--text-muted); }
 .ht-sh-b small.ok { color: #17663a; }
-.ht-sh-b.add { background: none; border: 1.5px dashed #9ccfdb; color: #0b5f73; }
+.ht-sh-b.add { background: none; border: 1.5px dashed #9cdbc1; color: #19563d; }
 .ht-sh-b.route { background: #f5f3ff; box-shadow: inset 0 0 0 2px #7c3aed; }
 .ht-sh-b.route b { color: #6d28d9; }
 .ht-sh-b.route .ht-sh-bar span { background: #7c3aed; }
@@ -121,5 +121,5 @@ function addFirstAxis() {
 .ht-sh-new .ht-sh-b.add { text-align: center; }
 .ht-sh-new .ht-sh-b.add:disabled { opacity: .45; cursor: default; }
 .ht-sh-bar { height: 6px; border-radius: 3px; background: #dbeef2; overflow: hidden; }
-.ht-sh-bar span { display: block; height: 100%; background: #0e7490; }
+.ht-sh-bar span { display: block; height: 100%; background: #1f6b4f; }
 </style>

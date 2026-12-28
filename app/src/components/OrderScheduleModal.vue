@@ -146,7 +146,7 @@ function onSave() {
   -webkit-tap-highlight-color: transparent;
 }
 .os-dow.sun { color: #dc2626; }
-.os-dow.sat { color: #0e7490; }
+.os-dow.sat { color: #1f6b4f; }
 .os-dow.on { border-color: #ea580c; background: #fff7ed; color: #c2410c; }
 
 .os-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }

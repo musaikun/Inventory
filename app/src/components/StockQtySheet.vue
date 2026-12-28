@@ -135,14 +135,14 @@ function confirm() {
 .sq-unit { display: flex; gap: 6px; margin-bottom: 10px; }
 .sq-unit button { flex: 1; min-height: 40px; border: 1.5px solid #d6e6ea; border-radius: 10px; background: #fff; font: inherit; font-size: 13px; font-weight: 800; color: #4c6a72; cursor: pointer; line-height: 1.2; }
 .sq-unit button small { display: block; font-size: 10px; font-weight: 700; color: #94a3b8; }
-.sq-unit button.on { border-color: #1d4ed8; background: #eff6ff; color: #1d4ed8; }
-.sq-unit button.ask { border-style: dashed; color: #0e7490; }
+.sq-unit button.on { border-color: var(--primary); background: var(--primary-weak); color: var(--primary); }
+.sq-unit button.ask { border-style: dashed; color: #1f6b4f; }
 .sq-pk { margin: -4px 0 10px; font-size: 11.5px; font-weight: 700; color: #4c6a72; }
 .sq-ask { display: grid; gap: 8px; padding: 12px; margin-bottom: 10px; border-radius: 14px; background: #f1f8fa; border: 1px solid #cde3e9; }
 .sq-ask b { font-size: 15px; font-weight: 900; color: #12303a; }
 .sq-ask p { margin: 0; font-size: 12px; color: #4c6a72; line-height: 1.6; }
 .sq-f { display: flex; align-items: center; gap: 6px; font-weight: 800; color: #12303a; }
-.sq-f input { width: 86px; min-height: 38px; border: 1.5px solid #0e7490; border-radius: 9px; padding: 0 8px; font: inherit; font-size: 16px; text-align: right; background: #fff; }
+.sq-f input { width: 86px; min-height: 38px; border: 1.5px solid #1f6b4f; border-radius: 9px; padding: 0 8px; font: inherit; font-size: 16px; text-align: right; background: #fff; }
 .sq-f input.nm { width: 64px; text-align: center; border-color: #cbd5e1; }
 .sq-ck { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 700; color: #12303a; }
 .sq-btn:disabled { opacity: .5; }

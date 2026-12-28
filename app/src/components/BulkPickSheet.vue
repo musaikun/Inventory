@@ -45,12 +45,12 @@ const emit = defineEmits<{
 .bk-h b { font-size: 16px; color: #12303a; }
 .bk-h small { font-size: 12px; color: #4c6a72; }
 .bk-b { min-height: 50px; border: 1.5px solid #d6e6ea; border-radius: 12px; background: #fff; font: inherit; font-size: 15px; font-weight: 800; color: #12303a; cursor: pointer; }
-.bk-b:active { background: #e3f2f6; }
+.bk-b:active { background: #e3f6ee; }
 .bk-cancel { min-height: 44px; border: none; background: none; font: inherit; font-size: 14px; font-weight: 700; color: #4c6a72; cursor: pointer; }
 .bk-bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 90; display: grid; gap: 6px; padding: 10px 14px calc(10px + env(safe-area-inset-bottom, 0px)); background: #fff; border-top: 1px solid #d6e6ea; box-shadow: 0 -6px 18px rgba(0,0,0,.08); animation: pt-up var(--pt-dur, .26s) var(--pt-ease, ease); }
 .bk-tip { font-size: 12px; font-weight: 700; color: #4c6a72; text-align: center; }
 .bk-acts { display: flex; gap: 8px; }
 .bk-x { flex: none; min-height: 50px; padding: 0 16px; border: none; border-radius: 12px; background: #eef4f6; color: #3d545d; font: inherit; font-size: 15px; font-weight: 800; cursor: pointer; }
-.bk-go { flex: 1; min-height: 50px; border: none; border-radius: 12px; background: var(--primary, #0e7490); color: #fff; font: inherit; font-size: 15px; font-weight: 800; cursor: pointer; }
+.bk-go { flex: 1; min-height: 50px; border: none; border-radius: 12px; background: var(--primary, #1f6b4f); color: #fff; font: inherit; font-size: 15px; font-weight: 800; cursor: pointer; }
 .bk-go:disabled { opacity: .45; cursor: default; }
 </style>

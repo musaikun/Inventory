@@ -25,7 +25,7 @@ const emit = defineEmits<{ back: [] }>()
 @media (prefers-reduced-motion: reduce) { .sub, .sub.leaving { animation: none; } }
 .sub-h { flex: none; display: flex; align-items: center; gap: 8px; padding: calc(10px + env(safe-area-inset-top, 0px)) 12px 10px;
   background: #fff; border-bottom: 1px solid #d6e6ea; }
-.sub-back { width: 76px; text-align: left; border: none; background: none; font: inherit; font-size: 14px; font-weight: 800; color: var(--primary, #0e7490); cursor: pointer; padding: 4px 2px; }
+.sub-back { width: 76px; text-align: left; border: none; background: none; font: inherit; font-size: 14px; font-weight: 800; color: var(--primary, #1f6b4f); cursor: pointer; padding: 4px 2px; }
 .sub-h b { flex: 1; text-align: center; font-size: 16px; font-weight: 900; color: #12303a; }
 .sub-sp { width: 76px; }
 .sub-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; }

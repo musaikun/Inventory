@@ -60,12 +60,12 @@ input { user-select: text; -webkit-user-select: text; -webkit-touch-callout: def
 .af-dialog-title { font-size: 15px; font-weight: 800; color: #12303a; }
 .af-dialog-sub { margin-top: 8px; font-size: 12px; color: #4c6a72; }
 .af-dialog-name { font-size: 14px; font-weight: 700; color: #3d5a62; background: #edf5f7; border-radius: 8px; padding: 8px 12px; margin: 12px 0 0; word-break: break-all; }
-.af-dialog-input { width: 100%; box-sizing: border-box; margin-top: 14px; border: 1.5px solid var(--primary-border, #a5f3fc); border-radius: 12px; padding: 13px 14px; font-size: 15px; }
+.af-dialog-input { width: 100%; box-sizing: border-box; margin-top: 14px; border: 1.5px solid var(--primary-border, #b0dcc6); border-radius: 12px; padding: 13px 14px; font-size: 15px; }
 .af-dialog-err { margin-top: 8px; font-size: 12px; font-weight: 700; color: #dc2626; }
 .af-dialog-acts { display: flex; gap: 10px; margin-top: 16px; }
 .af-dialog-acts button { flex: 1; border-radius: 10px; font-size: 14px; font-weight: 800; padding: 12px; cursor: pointer; }
 .af-dialog-cancel { border: 1px solid #d6e6ea; background: #fff; color: #4c6a72; }
-.af-dialog-ok { border: none; background: var(--primary, #0e7490); color: #fff; }
+.af-dialog-ok { border: none; background: var(--primary, #1f6b4f); color: #fff; }
 .af-dialog-ok.danger { background: #dc2626; }
 .af-dialog-ok:disabled { background: #bfd6dc; cursor: not-allowed; }
 .af-dialog-ok:active:not(:disabled), .af-dialog-cancel:active { transform: scale(.98); }

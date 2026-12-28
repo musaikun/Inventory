@@ -79,7 +79,7 @@ function actionClass(a: unknown) {
 .ih-by { flex: 1; min-width: 0; color: #12303a; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ih-act { font-size: 11px; font-weight: 800; color: #4c6a72; flex-shrink: 0; }
 .ih-act.act-new { color: #059669; }
-.ih-act.act-add { color: #0e7490; }
+.ih-act.act-add { color: #1f6b4f; }
 .ih-act.act-over { color: #b45309; }
 .ih-act.act-remove { color: #b91c1c; }
 .ih-qty { font-weight: 800; color: #12303a; flex-shrink: 0; font-variant-numeric: tabular-nums; }

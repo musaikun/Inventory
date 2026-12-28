@@ -408,7 +408,7 @@ useLayerWhile(() => bulkOpen.value, () => { bulkOpen.value = false })
   position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 10px;
   padding: 12px 14px; background: #fff; border-bottom: 1px solid #d6e6ea;
 }
-.sp-back { border: none; background: none; color: var(--primary, #0e7490); font-size: 14px; font-weight: 700; cursor: pointer; padding: 4px 2px; }
+.sp-back { border: none; background: none; color: var(--primary, #1f6b4f); font-size: 14px; font-weight: 700; cursor: pointer; padding: 4px 2px; }
 .sp-title { font-size: 16px; font-weight: 800; color: #12303a; }
 .sp-body { padding: 12px 0 0; }
 .sp-body > .sp-search { margin-left: 12px; margin-right: 12px; width: calc(100% - 24px); }
@@ -442,12 +442,12 @@ useLayerWhile(() => bulkOpen.value, () => { bulkOpen.value = false })
 /* 3つのモード（品目・在庫・User決定 2026-12-03） */
 .sp-tools { display: flex; align-items: center; gap: 6px; min-height: 40px; margin: 0 12px 6px; }
 .sp-filter { flex: 1; min-width: 0; max-width: 220px; min-height: 36px; border: 1.5px solid #d6e6ea; border-radius: 10px; padding: 0 8px; font: inherit; font-size: 13px; font-weight: 800; color: #4c6a72; background: #fff; }
-.sp-filter.on { border-color: #0e7490; color: #0e7490; background: #ecfeff; }
+.sp-filter.on { border-color: #1f6b4f; color: #1f6b4f; background: #eef8f2; }
 .sp-tools .sp-help { margin-left: auto; }
 .sp-unit { flex: none; display: flex; gap: 2px; padding: 2px; border-radius: 9px; background: #eef4f6; }
 .sp-pm.case { background: #dbeafe; color: #1d4ed8; }
 .sp-unit button { border: none; background: none; border-radius: 7px; padding: 6px 9px; font: inherit; font-size: 12px; font-weight: 800; color: #4c6a72; cursor: pointer; white-space: nowrap; }
-.sp-unit button.on { background: #fff; color: #1d4ed8; box-shadow: 0 1px 2px rgba(0,0,0,.1); }
+.sp-unit button.on { background: #fff; color: var(--primary); box-shadow: 0 1px 2px rgba(0,0,0,.1); }
 .sp-bulk { flex: none; border: 1.5px solid #f59e0b; background: #fff; color: #b45309; border-radius: 999px; padding: 4px 12px; font: inherit; font-size: 12px; font-weight: 900; cursor: pointer; }
 /* 入出庫のモードは行の右に ＋ 数 − が並ぶ。狭いスマホ（375px）ではみ出さないよう、数の枠と余白を詰める */
 .sp :deep(.td-qty) { padding-left: 4px; padding-right: 6px; }
@@ -476,9 +476,9 @@ useLayerWhile(() => bulkOpen.value, () => { bulkOpen.value = false })
 .sp-bar-in { flex: 1; min-width: 0; min-height: 38px; border: 1.5px solid #d6e6ea; border-radius: 10px; padding: 0 10px; font: inherit; font-size: 14px; background: #f6fafb; color: #12303a; }
 .sp-bar-in.date { flex: none; width: 132px; min-width: 0; padding: 0 6px; }
 .sp-bar-x { flex: none; min-height: 44px; border: 1.5px solid #d6e6ea; border-radius: 11px; background: #fff; padding: 0 14px; font: inherit; font-weight: 800; color: #4c6a72; cursor: pointer; }
-.sp-bar-go { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-height: 44px; border: none; border-radius: 11px; background: #0e7490; color: #fff; font: inherit; font-size: 15px; font-weight: 900; cursor: pointer; }
+.sp-bar-go { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-height: 44px; border: none; border-radius: 11px; background: #1f6b4f; color: #fff; font: inherit; font-size: 15px; font-weight: 900; cursor: pointer; }
 .sp-rec { position: fixed; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); z-index: 31; display: flex; align-items: center; gap: 12px; width: max-content; max-width: calc(100vw - 24px); padding: 10px 10px 10px 16px; border-radius: 14px; background: #12303a; color: #fff; font-size: 13.5px; font-weight: 700; box-shadow: 0 8px 24px rgba(0,0,0,.25); }
-.sp-rec button { flex: none; border: none; border-radius: 9px; padding: 7px 12px; background: #fff; color: #0e7490; font: inherit; font-weight: 800; cursor: pointer; }
+.sp-rec button { flex: none; border: none; border-radius: 9px; padding: 7px 12px; background: #fff; color: #1f6b4f; font: inherit; font-weight: 800; cursor: pointer; }
 .sp-cell.exp-soon { border-color: #fcd34d; background: #fffbeb; }
 .sp-cell.exp-soon .sp-cell-basis { color: #b45309; }
 .sp-cell.exp-over { border-color: #fca5a5; background: #fef2f2; }
@@ -496,5 +496,5 @@ useLayerWhile(() => bulkOpen.value, () => { bulkOpen.value = false })
 
 .sp-merge-toast { display: flex; align-items: center; gap: 10px; pointer-events: auto; }   /* お知らせは普段押せない（style.css）。元に戻すだけ押せるように */
 .sp-merge-toast span { flex: 1; }
-.sp-merge-toast button { border: none; background: none; font: inherit; font-weight: 800; color: #a5f3fc; cursor: pointer; padding: 4px 2px; }
+.sp-merge-toast button { border: none; background: none; font: inherit; font-weight: 800; color: #b0dcc6; cursor: pointer; padding: 4px 2px; }
 </style>

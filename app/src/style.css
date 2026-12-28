@@ -10,14 +10,14 @@
 :where(*) { touch-action: manipulation; }
 
 :root {
-  --primary:        #0e7490;
-  --primary-bright: #0891b2;
-  --primary-soft:   #cffafe;
-  --primary-weak:   #ecfeff;
-  --primary-border: #a5f3fc;
-  --primary-deep:   #155e75;
-  --primary-mid:    #67e8f9;
-  --primary-grad:   #0891b2;
+  --primary:        #1f6b4f;
+  --primary-bright: #2a8463;
+  --primary-soft:   #d3eee0;
+  --primary-weak:   #eef8f2;
+  --primary-border: #b0dcc6;
+  --primary-deep:   #17523c;
+  --primary-mid:    #7cc9a5;
+  --primary-grad:   #2a8463;
   --success:      #16a34a;
   --danger:       #dc2626;
   --bg:           #edf5f7;
@@ -26,11 +26,11 @@
   --text:         #12303a;
   --text-muted:   #4c6a72;
   --shadow:       0 2px 8px rgba(0,0,0,0.08);
-  /* アイコンの光る輪（青→水色→緑）。輪・進み具合・選択中の印に使う */
-  --grad-ring:    linear-gradient(90deg, #2563eb, #22d3ee 55%, #34d399);
-  /* 主なボタン（水色→緑）。上の文字は暗い色（白だと読めない） */
-  --grad-btn:     linear-gradient(90deg, #22d3ee, #34d399);
-  --on-grad:      #04212a;
+  /* 見出しの下の細い線。青は使わない（ロゴの輪は AppMark などが自分で持つ） */
+  --grad-ring:    linear-gradient(90deg, #2a8463, #34d399);
+  /* 主なボタン。青・水色のグラデーションはやめ、深い緑の単色に（User 2026-12-28）。名前は使う所が多いのでそのまま */
+  --grad-btn:     linear-gradient(var(--primary), var(--primary));
+  --on-grad:      #fff;
   /* 主なボタンの地と文字。発注（オレンジ）の画面では単色に戻す */
   --btn-bg:       var(--grad-btn);
   --btn-fg:       var(--on-grad);
@@ -108,7 +108,7 @@ body[data-view="session"] .voice-section { padding: 12px 12px 10px; }
   position: sticky;
   top: 0;
   z-index: 10;
-  box-shadow: 0 2px 8px rgba(14, 116, 144,0.3);
+  box-shadow: 0 2px 8px rgba(31,107,79,0.3);
 }
 /* 見出しの下に、アイコンの光る輪の色の細い線（発注のオレンジの画面には付けない） */
 .app-header::after {
@@ -963,7 +963,7 @@ body[data-view="session"] .voice-section { padding: 12px 12px 10px; }
   position: fixed; right: max(16px, calc(50vw - 320px)); bottom: calc(20px + env(safe-area-inset-bottom)); z-index: 20;   /* 下のメニューはやめた（2026-11-28） */
   width: 58px; height: 58px; padding: 0; border: none; border-radius: 50%;
   background: var(--btn-bg); color: var(--btn-fg); display: grid; place-items: center; cursor: pointer;
-  box-shadow: 0 6px 18px rgba(34, 211, 238, 0.45);
+  box-shadow: 0 6px 18px rgba(31,107,79, 0.45);
 }
 .app-fab svg { width: 28px; height: 28px; }
 .app-fab:active { transform: scale(.96); }
