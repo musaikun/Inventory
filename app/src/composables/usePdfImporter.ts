@@ -29,7 +29,7 @@ async function _getPdfjs(): Promise<Pdfjs> {
 // CJK フォント(CIDフォント)のPDFは cMap が無いとテキスト抽出が0件になる。
 // cmaps は Vite プラグインで dist/cmaps へ配信（プリキャッシュ対象外）。
 function _cMapUrl(): string | undefined {
-  try { return new URL('cmaps/', document.baseURI).href } catch (_) { return undefined }
+  try { return new URL('cmaps/', document.baseURI).href } catch { return undefined }
 }
 
 // ── PDF テキスト抽出 ──────────────────────────────────────────────────────────
@@ -74,7 +74,7 @@ export async function parsePdfFile(
     clearTimeout(timeoutId)
     const name = e instanceof Error ? e.name : undefined
     if (name === 'AbortError' || signal?.aborted) throw aborted()
-    throw new Error(`PDFの読み込みに失敗しました。ファイルが壊れているか、対応していない形式の可能性があります。(${e instanceof Error ? e.message : undefined})`)
+    throw new Error(`PDFの読み込みに失敗しました。ファイルが壊れているか、対応していない形式の可能性があります。(${e instanceof Error ? e.message : undefined})`, { cause: e })
   }
   clearTimeout(timeoutId)
 

@@ -41,10 +41,10 @@
           <span>ビール（プレモル生樽）</span><span>本</span><span>酒類</span><span>生,ビール,プレモル</span>
         </div>
         <div class="ex-row">
-          <span>牛乳　成分無調整　1Lパック</span><span>パック</span><span>乳製品</span><span>牛乳,ミルク</span>
+          <span>牛乳&#x3000;成分無調整&#x3000;1Lパック</span><span>パック</span><span>乳製品</span><span>牛乳,ミルク</span>
         </div>
         <div class="ex-row">
-          <span>レタス　1玉</span><span>玉</span><span>野菜</span><span>（省略可）</span>
+          <span>レタス&#x3000;1玉</span><span>玉</span><span>野菜</span><span>（省略可）</span>
         </div>
       </div>
 

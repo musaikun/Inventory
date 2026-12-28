@@ -122,6 +122,8 @@ export async function registerClient(db: D1Database, body: unknown, nowIso: stri
   }
   const method = get('token_endpoint_auth_method')
   if (method !== undefined && method !== 'none') return _err('invalid_client_metadata', 'only token_endpoint_auth_method "none" is supported')
+  // 制御文字（改行・NUL など）を名前から除く。わざと制御文字を書いた正規表現
+  // eslint-disable-next-line no-control-regex
   const name = String(get('client_name') ?? '').normalize('NFKC').replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, CLIENT_NAME_MAX) || 'AI'
   const clientId = `pcl_${randHex(16)}`
   await db.prepare(

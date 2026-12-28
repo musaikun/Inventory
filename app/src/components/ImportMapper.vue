@@ -124,7 +124,7 @@ function onNoneChip(): void {
                 <span v-for="ci in colCount" :key="ci" class="peek-c"
                       :class="{ pick: question.kind !== 'headerRow' }"
                       @click="onPeekCell(ri, ci - 1, $event)">
-                  {{ cellText(r.cols, ci - 1) || '　' }}
+                  {{ cellText(r.cols, ci - 1) || '\u3000' }}
                 </span>
               </span>
               <span v-if="question.kind === 'headerRow' && ri === headerPick" class="peek-flag on">見出しの行</span>
@@ -187,7 +187,7 @@ function onNoneChip(): void {
                 <span v-for="ci in colCount" :key="ci" class="peek-c mc"
                       :class="{ mapped: byCol[ci - 1], picking: pickCol === ci - 1 }"
                       :style="colStyle(ci - 1)"
-                      @click="tapColumn(ci - 1)">{{ cellText(r.cols, ci - 1) || '　' }}</span>
+                      @click="tapColumn(ci - 1)">{{ cellText(r.cols, ci - 1) || '\u3000' }}</span>
               </span>
             </div>
           </div>

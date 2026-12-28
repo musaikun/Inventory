@@ -92,8 +92,8 @@ export async function handleInventoryPut(db: D1Database, code: string, body: unk
   for (let attempt = 0; attempt < 4; attempt++) {
     const row = await db.prepare('SELECT inventory_json, updated_at FROM store_inventory WHERE shop_code = ?').bind(code)
       .first<Pick<StoreInventoryRow, 'inventory_json' | 'updated_at'>>().catch(() => null)
-    let prev: unknown = null
-    try { prev = row ? JSON.parse(row.inventory_json) : null } catch (_) { prev = null }
+    let prev: unknown
+    try { prev = row ? JSON.parse(row.inventory_json) : null } catch { prev = null }
     const merged = mergeInventoryPayload(prev, body)
     const now = _now()
     const res = row

@@ -65,7 +65,7 @@ const rows = computed(() => {
   else if (ev.value) out.push({ k: '時刻', v: '終日' })
   if (!ev.value && x.deadline && !(x.date && x.deadline > x.date)) out.push({ k: '期限', v: md(x.deadline) })
   if (!ev.value) {
-    let a = ''
+    let a: string
     if (x.assign === 'person') a = isAssignedToMe(x) ? 'あなた' : (x.assigneeName || '（名前なし）')
     else if (x.assign === 'all') {
       const need = Math.max(people.value.filter(p => !p.owner).length, 1)

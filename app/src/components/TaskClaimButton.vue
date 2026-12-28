@@ -32,13 +32,14 @@ const action = computed(() => {
   const t = props.task
   if (t?.reassignment && !props.detail) return 'notice'
   if (typeof t?.claimed !== 'boolean' || !t.updatedAt || t.doneAt || t.deletedAt || t.visibility ||
-      t.kind || isAutoTask(t) || isEvent(t) || !isAuthenticated.value || !shopCode.value) return
+      t.kind || isAutoTask(t) || isEvent(t) || !isAuthenticated.value || !shopCode.value) return undefined
   if (t.handoff === 'received') return 'received'
   if (isAssignedToMe(t) && (t.handoff === 'sent' || t.handoff === 'declined')) return t.handoff
-  if (!props.detail && !props.menu) return   // 行には時刻と担当だけ（User 2026-12-28）
+  if (!props.detail && !props.menu) return undefined   // 行には時刻と担当だけ（User 2026-12-28）
   if (t.claimed && isAssignedToMe(t)) return 'release'
   if (!t.claimed && t.assign === 'anyone' && !t.assigneeId &&
       (currentStaff.value || staffNames.value.some(s => !s.owner))) return 'claim'
+  return undefined
 })
 const canOffer = computed(() => props.detail && props.task?.handoff === 'none' &&
   !props.task.doneAt && !props.task.deletedAt && !props.task.visibility && !props.task.kind &&

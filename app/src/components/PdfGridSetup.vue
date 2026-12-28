@@ -28,7 +28,7 @@ const props = withDefaults(defineProps<{
   file?: File | null                 // PDF本体・実物の表示用
   pages?: readonly unknown[]         // parsePdfFile が返すページ（生座標＋rotate）。読めるものだけ使う
   initial?: unknown                  // 当たったレシピの作り方（あれば問いを飛ばす）。読めるものだけ使う
-}>(), { file: null, pages: () => [] })
+}>(), { file: null, pages: () => [], initial: undefined })
 const emit = defineEmits<{
   close: []
   ready: [payload: GridReady]
@@ -140,7 +140,7 @@ useEscapeKey(onEscape)
                                 here: picked && picked.col === i - 1 && picked.row === x.i,
                                 add: i - 1 >= paperCols }"
                       @click="tapCell(x.i, i - 1)">
-                    {{ cell(x.r, i - 1) || '　' }}
+                    {{ cell(x.r, i - 1) || '\u3000' }}
                   </td>
                 </tr>
               </tbody>

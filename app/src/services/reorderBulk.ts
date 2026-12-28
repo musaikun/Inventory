@@ -32,7 +32,7 @@ export function bulkReorderPlan(items: readonly string[], { current = {}, how = 
   return items.map((item): ReorderPlanRow => {
     const from = current[item] ?? null
     if (onlyUnset && from != null) return { item, from, to: null, why: 'set' }
-    let to: number | null = null
+    let to: number | null
     if (how === 'same') to = Number(value) >= 0 && value !== '' && value != null ? Number(value) : null
     else { const d = dailyOf(item); to = d != null && d > 0 && days > 0 ? _up(d * days) : null }
     if (to == null) return { item, from, to: null, why: how === 'days' ? 'noUse' : 'noValue' }

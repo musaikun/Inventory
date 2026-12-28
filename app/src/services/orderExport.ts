@@ -2,7 +2,7 @@
  * 発注の書き出し（User決定 2026-10-07）。文面は送る人に任せ、**品目名と数量だけ**を正しく出す。
  *
  * - 仕入先ごとに分ける（並び替えの1つで分ける。名前に「仕入」「業者」「取引」を含むものを既定に）
- * - 1行 = 「品目名　数量＋単位」。入数が2以上の品目は口数で頼むので「口」を付ける（画面の表示と同じ）
+ * - 1行 = 「品目名 数量＋単位」（間は全角の空白）。入数が2以上の品目は口数で頼むので「口」を付ける（画面の表示と同じ）
  * - 商品コードは選べば行の先頭に付ける
  */
 import { effectiveLot } from './lot.js'
@@ -32,7 +32,7 @@ function _fmtQty(n: number): string {
 
 export function exportLine(line: { item?: unknown; qty?: unknown; unit?: unknown; lot?: unknown }, { code = '' }: { code?: unknown } = {}): string {
   const unit = effectiveLot(line.lot) > 1 ? '口' : (line.unit || '')
-  return `${code ? `${code} ` : ''}${line.item}　${_fmtQty(Number(line.qty))}${unit}`
+  return `${code ? `${code} ` : ''}${line.item}\u3000${_fmtQty(Number(line.qty))}${unit}`
 }
 
 /**

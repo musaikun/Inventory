@@ -78,7 +78,7 @@ async function getPdfjs(): Promise<Pdfjs> {
   return lib
 }
 // CJKフォントのPDFは cMap が無いとテキストが1文字も取れない
-function cMapUrl(): string | undefined { try { return new URL('cmaps/', document.baseURI).href } catch (_) { return undefined } }
+function cMapUrl(): string | undefined { try { return new URL('cmaps/', document.baseURI).href } catch { return undefined } }
 
 const busy      = ref(true)
 const errorMsg  = ref('')

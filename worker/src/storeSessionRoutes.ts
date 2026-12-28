@@ -143,8 +143,8 @@ export const STORE_SESSION_OP_ROUTES: Route<StoreCtx>[] = [
       }
     }
     // 本文（取り戻すための下書き）は任意。無い・読めないときは空として扱う
-    let body: unknown = {}
-    try { const t = await request.text(); body = t ? JSON.parse(t) : {} } catch (_) { body = {} }
+    let body: unknown
+    try { const t = await request.text(); body = t ? JSON.parse(t) : {} } catch { body = {} }
     return resultResponse(await handleSessionDelete(env.DB, code, sessMatch[1] ?? '', body), origin, allowedOrigin)
   }),
 

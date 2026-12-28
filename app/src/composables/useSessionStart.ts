@@ -238,7 +238,7 @@ function _useReopen({ _restoreInventoryFromD1, detailSnapshot, detailSession, sh
     }
     // 前の完了の要求が端末に残っていても、もう送らない（古い内容で完了し直さない）
     ackCompletionFinalized(id)
-    let fresh: StartSession | null = null
+    let fresh: StartSession | null
     try {
       const rows: unknown = await getSessions()
       const row = Array.isArray(rows) ? rows.find((x: unknown) => _rec(x).id === id) : undefined

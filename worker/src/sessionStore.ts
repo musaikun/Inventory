@@ -238,8 +238,8 @@ export async function handleSessionRestore(db: D1Database, code: string, session
     return { _status: 503, code: 'restore_failed', retryable: true, error: '取り戻せませんでした' }
   }
   // payload_json が NULL なら JSON.parse(null) と同じく null
-  let payload: unknown = null
-  try { payload = row.payload_json === null ? null : JSON.parse(row.payload_json) } catch (_) { payload = null }
+  let payload: unknown
+  try { payload = row.payload_json === null ? null : JSON.parse(row.payload_json) } catch { payload = null }
   return {
     ok: true,
     session: { id: sessionId, type, status: row.status, itemCount: row.item_count ?? 0, startedAt: row.started_at, endedAt: null },

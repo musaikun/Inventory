@@ -88,6 +88,7 @@ function scrollToMsg(id: string): void {
             </div>
 
             <!-- 本文 -->
+            <!-- eslint-disable-next-line vue/no-v-html -- renderText は先に全体を escHtml してから mention と改行だけ足す（utils/chatText.ts） -->
             <div class="msg-text" v-html="renderText(msg.text)"></div>
           </div>
         </div>

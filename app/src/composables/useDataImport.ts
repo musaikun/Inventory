@@ -185,7 +185,7 @@ export function useDataImport() {
 
   /** PDFを開いて「表にする画面」を出す。ここでは何も取り込まない */
   async function _openPdfSetup(kind: ImportKind, file: File): Promise<boolean> {
-    let pages: PdfPageTokens[] = []
+    let pages: PdfPageTokens[]
     try {
       pages = await runBusy('PDFを読み込み中…', async () => {
         const { pages: pg } = await parsePdfFile(await file.arrayBuffer())

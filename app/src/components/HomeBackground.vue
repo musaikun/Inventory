@@ -69,6 +69,7 @@ const gid = `ht-${Math.random().toString(36).slice(2, 8)}`
     <!-- 月のモチーフ（雪・梅・桜・雨・花火・紅葉など）。1つずつ別の速さ・向きで動く（services/seasonBg.js） -->
     <div v-if="motifs.length" class="ht-mot">
       <i v-for="(p, i) in motifs" :key="i" :class="['ht-p', p.cls]" :style="p.style">
+        <!-- eslint-disable-next-line vue/no-v-html -- p.svg はアプリに持つ図形の定数だけ（services/seasonBg.ts の SHAPES） -->
         <svg v-if="p.svg" :width="p.w" :height="p.h" :viewBox="p.vb" :style="{ stroke: p.col }" v-html="p.svg"></svg>
       </i>
     </div>

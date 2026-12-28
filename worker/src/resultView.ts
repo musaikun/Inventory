@@ -103,8 +103,8 @@ export async function handleRoomResult(db: D1Database, code: string, sessionId: 
   ).bind(code, sessionId).first<Pick<StoreHistoryRow, 'snapshot_json'>>()
   if (!row) return { _status: 404, error: 'この棚卸は閲覧できません' }
 
-  let target: unknown = null
-  try { target = JSON.parse(row.snapshot_json) } catch (_) { target = null }
+  let target: unknown
+  try { target = JSON.parse(row.snapshot_json) } catch { target = null }
   if (!target) return { _status: 404, error: 'この棚卸は閲覧できません' }
 
   const targetTs = _snapTs(target)

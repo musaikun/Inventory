@@ -249,12 +249,12 @@ export function reject(kind: unknown, code: unknown, resourceId: unknown, err: u
  * useAuth の accountReset → resetAccountData() がまとめて破棄する。
  */
 function _restorePending(): void {
-  let raw: string | null = null
-  try { raw = localStorage.getItem(STORAGE_KEYS.pendingSaves) } catch (_) { return }
+  let raw: string | null
+  try { raw = localStorage.getItem(STORAGE_KEYS.pendingSaves) } catch { return }
   if (!raw) return
-  let parsed: unknown = null
-  try { parsed = JSON.parse(raw) } catch (_) { parsed = null }
-  const drop = (): void => { try { localStorage.removeItem(STORAGE_KEYS.pendingSaves) } catch (_) {} }
+  let parsed: unknown
+  try { parsed = JSON.parse(raw) } catch { parsed = null }
+  const drop = (): void => { try { localStorage.removeItem(STORAGE_KEYS.pendingSaves) } catch { /* 端末に保存できない・読めないときは諦める */ } }
   const saved = _rec(parsed)
   if (!saved || !Array.isArray(saved.items)) { drop(); return }
 

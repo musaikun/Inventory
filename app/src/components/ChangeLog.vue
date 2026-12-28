@@ -88,7 +88,7 @@ async function undo(r: ChangeLogRow) {
   if (!plan) return
   const skip = plan.kind !== 'taskRestore' && plan.skipped.length ? '\nあとで変わった項目はそのままにします。' : ''
   if (!await askConfirm({ title: 'この変更を戻しますか？', body: `${changeLines(r).join('\n')}${skip}`, ok: '戻す' })) return
-  let ok = false
+  let ok: boolean
   if (plan.kind === 'config') ok = revertItemFields(plan.name, plan.fields, plan.hidden)
   else if (plan.kind === 'taskRestore') ok = !!restoreTask(plan.id)
   else {

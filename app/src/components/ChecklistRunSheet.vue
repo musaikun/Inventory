@@ -20,12 +20,12 @@ import type { ChecklistItem } from '../services/checklistSchedule.js'
 const props = withDefaults(defineProps<{
   cl:       Record<string, unknown>
   date:     string
-  slot?:    string
+  runSlot?: string
   canCopy?: boolean   // 別の日にコピー・お気に入りに入れる（やることを作れる人・2026-11-05）
-}>(), { slot: '', canCopy: false })
+}>(), { runSlot: '', canCopy: false })
 const emit = defineEmits(['close', 'history', 'copy', 'fav', 'edit'])
 
-const run = computed(() => runOf(props.cl, props.date, props.slot))
+const run = computed(() => runOf(props.cl, props.date, props.runSlot))
 const _isItem = (x: unknown): x is ChecklistItem => isRecord(x) && typeof x.id === 'string'
 const items = computed((): ChecklistItem[] => run.value?.items ?? (Array.isArray(props.cl.items) ? props.cl.items.filter(_isItem) : []))
 const marks = computed((): Record<string, unknown> => run.value?.marks ?? {})
@@ -50,7 +50,7 @@ const skipping = ref('')
 const reason = ref('')
 async function _do(itemId: string, state: string | null, why = '') {
   err.value = ''
-  try { await markChecklistItem(props.cl, props.date, props.slot, itemId, state, why) } catch (e) { err.value = errorText(e, '保存できませんでした。電波の届くところでもう一度押してください') }
+  try { await markChecklistItem(props.cl, props.date, props.runSlot, itemId, state, why) } catch (e) { err.value = errorText(e, '保存できませんでした。電波の届くところでもう一度押してください') }
 }
 function toggle(it: ChecklistItem) {
   if (!canMark.value) return
@@ -71,7 +71,7 @@ useLayerWhile(() => skipping.value, () => { skipping.value = '' })
       <div :class="['cr-top', { ok: !left }]">
         <div class="cr-nav">
           <button type="button" class="cr-back" @click="emit('close')">‹ 戻る</button>
-          <span>{{ dateLabel }}{{ slot ? ` ・ ${slot}の回` : '' }} ・ {{ who }}</span>
+          <span>{{ dateLabel }}{{ runSlot ? ` ・ ${runSlot}の回` : '' }} ・ {{ who }}</span>
         </div>
         <b>{{ cl.name }}</b>
         <div class="cr-bar" role="progressbar" aria-label="済んだ割合" :aria-valuenow="pct" aria-valuemin="0" aria-valuemax="100"><i :style="{ width: pct + '%' }"></i></div>

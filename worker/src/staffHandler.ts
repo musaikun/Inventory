@@ -251,7 +251,7 @@ export async function handleStaffAction(
   const set = (sql: string, ...args: unknown[]): number => stmts.push(db.prepare(`UPDATE staff SET ${sql}, updated_at = ? WHERE id = ? AND shop_code = ?`).bind(...args, now, id, code))
   const dropTokens = (): number => stmts.push(db.prepare('DELETE FROM auth_tokens WHERE staff_id = ?').bind(id))
   const actor = ctx.staffId ? { id: ctx.staffId, name: ctx.name } : { id: 'owner', name: ctx.name || 'オーナー' }
-  let after: { status?: string, role?: string, grants_json?: string } | null = null   // 書いた後（記録と画面のため）
+  let after: { status?: string, role?: string, grants_json?: string }   // 書いた後（記録と画面のため）
   switch (action) {
     case 'approve':
       if (st.status !== 'pending') return { _status: 409, error: '承認待ちではありません' }
@@ -452,7 +452,7 @@ async function _ownerPinUpgrade(db: D1Database, code: string): Promise<ReturnTyp
   try {
     const row = await db.prepare('SELECT pin_digits, pin_upgrade_due FROM stores WHERE shop_code = ?').bind(code).first<Pick<StoreRow, 'pin_digits' | 'pin_upgrade_due'>>()
     return pinUpgradeInfo(row)
-  } catch (_) { return undefined }   // 列が無い（migration 前）なら何も言わない
+  } catch { return undefined }   // 列が無い（migration 前）なら何も言わない
 }
 /** GET /auth/me … いまのトークンは誰か（役割の取り直し用） */
 export async function handleMe(db: D1Database, request: Request): Promise<StaffDeny | Record<string, unknown>> {

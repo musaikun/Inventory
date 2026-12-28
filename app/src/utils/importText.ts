@@ -67,7 +67,7 @@ export function isMetaName(name: unknown): boolean {
 export function isHeaderish(text: unknown): boolean {
   const t = normText(text)
   if (!t) return false
-  const parts = t.split(/[\s　]+/).filter(Boolean)
+  const parts = t.split(/[\s\u3000]+/).filter(Boolean)
   if (parts.length < 2) return false
   return parts.every(w => HEADER_LABELS.has(w) || HEADER_LABELS.has(w.toLowerCase()))
 }

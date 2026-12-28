@@ -110,7 +110,7 @@ function _load(): ImportRecipe[] {
  * 「レシピが消えた」状態になる。移行は1回だけで、旧キーは消さない（戻せるように）。
  */
 function _migrateFromPdfProfiles(): ImportRecipe[] {
-  let old: unknown = []
+  let old: unknown
   try {
     const raw = localStorage.getItem(STORAGE_KEYS.pdfProfiles)
     old = raw ? JSON.parse(raw) : []

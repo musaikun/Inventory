@@ -59,8 +59,8 @@ export async function checkAuditSeals(code: string, rows: readonly LedgerRow[], 
   let n = 0
   for (const r of rows) {
     if (r.target !== 'session' || r.action !== 'seal' || n >= max) continue
-    let c: unknown = {}
-    try { c = JSON.parse(r.changes_json || '{}') } catch (_) { continue }
+    let c: unknown
+    try { c = JSON.parse(r.changes_json || '{}') } catch { continue }
     const digest = _after(c, 'digest'), count = _after(c, 'count'), upto = _after(c, 'upto')
     if (typeof digest !== 'string' || !upto) continue   // 多すぎて指紋にしなかった棚卸
     const list = await api(`/store/${code}/sessions/${r.target_id}/audit`).catch(() => null)

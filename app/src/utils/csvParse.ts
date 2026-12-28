@@ -40,7 +40,7 @@ export interface CsvError { code: string, line: number, message: string }
 export interface CsvTokens { rows: CsvRecord[], error: CsvError | null }
 
 export function tokenizeCSV(text: unknown): CsvTokens {
-  const src = String(text ?? '').replace(/^﻿/, '')
+  const src = String(text ?? '').replace(/^\uFEFF/, '')
 
   const rows: CsvRecord[] = []
   let cols: string[] = []

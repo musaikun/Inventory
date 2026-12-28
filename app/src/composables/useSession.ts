@@ -306,7 +306,7 @@ export function useSession() {
     const origin = _captureOrigin()
     if (!origin.sessionId) return { ok: false, reason: 'no_session' }
     if (!isAuthenticated.value) return { ok: false, reason: 'offline' }
-    let list: unknown = null
+    let list: unknown
     try {
       list = await getSessions()
     } catch (err) {

@@ -112,7 +112,7 @@ export async function onSessionStart(room: RoomCore, ws: WebSocket, msg: unknown
   let broadcastOrders: Record<string, unknown> = ownTable()
   let broadcastFlags: Record<string, unknown>  = ownTable()
   let broadcastCfg: Record<string, unknown> | null = null
-  let broadcastNotes: Record<string, unknown>  = {}
+  let broadcastNotes: Record<string, unknown>
 
   if (!isResume) {
     // 新規セッション: 全員の完了フラグをリセット

@@ -14,7 +14,7 @@ const { isActive: syncActive, isHost: syncIsHost } = useSync()
 <template>
   <div class="app-footer">
     <div v-if="totalValue != null" class="footer-total">
-      在庫合計　<strong>¥{{ totalValue.toLocaleString('ja-JP') }}</strong>
+      在庫合計&#x3000;<strong>¥{{ totalValue.toLocaleString('ja-JP') }}</strong>
     </div>
     <div class="footer-actions">
       <template v-if="!isCompleted">

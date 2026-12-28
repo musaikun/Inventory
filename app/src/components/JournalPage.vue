@@ -11,6 +11,13 @@ export function openJournalMonth() { journalDate.value = ''; _openOnMount = fals
 /** その日を開いて、さらに中身のシートも開く（ホームの「店の今」から・User 2026-11-08）
  *  item: { type: 'task'|'progress', id } | { type: 'list', clId, slot } */
 export function openJournalItem(d: string, item: unknown) { openJournalDay(d); _itemOnMount = item }
+/** 開くときに1回だけ、外から頼まれた開き方を受け取って消す（次に開くときに持ち越さない） */
+function _takeMountRequest(): { open: boolean, item: unknown } {
+  const req = { open: _openOnMount, item: _itemOnMount }
+  _openOnMount = false
+  _itemOnMount = null
+  return req
+}
 /** 開いている業務のカレンダーで、その日を開く（再読み込みで開き直す・nav.js の day 層） */
 export const journalDayReq = ref('')
 </script>
@@ -73,10 +80,9 @@ const emit = defineEmits<{ viewSession: [s: unknown], openUpgrade: [], resume: [
 const today = localDateKey()
 // 外（ホーム・履歴の画面）からこの日を指定して開く。'' は月だけ
 const date = journalDate
-const open = ref(_openOnMount && !!date.value)
-_openOnMount = false
-const _item0 = _itemOnMount
-_itemOnMount = null
+const _mountReq = _takeMountRequest()
+const open = ref(_mountReq.open && !!date.value)
+const _item0 = _mountReq.item
 const origin = ref<object | null>(null)
 watch(date, v => { if (v) open.value = true })
 watch(journalDayReq, d => { if (!d) return; journalDayReq.value = ''; date.value = d; open.value = true }, { immediate: true })
@@ -415,7 +421,7 @@ async function favChecklist(cl: Rec) {
     <ProgressSheet v-if="progOpen" :task="progOpen" @close="progOpen = null" @finished="onFinished" @edit="x => { progOpen = null; addSheet = { editTaskOf: x } }" />
     <RoutineRecords v-if="recOpen" :focus="recOpen.focus" @close="recOpen = null" @open-run="x => clRun = x" />
     <ChecklistRunSheet
-      v-if="clRun" :slot="clRun.slot || ''" :cl="clRun.cl" :date="clRun.date" :can-copy="canCreate"
+      v-if="clRun" :run-slot="clRun.slot || ''" :cl="clRun.cl" :date="clRun.date" :can-copy="canCreate"
       @close="clRun = null" @history="openClHistory" @edit="cl => { clRun = null; addSheet = { editOf: cl } }" @copy="copyChecklist(clRun.cl, clRun.date, clRun.slot || '')" @fav="favChecklist(clRun.cl)"
     />
     <TaskAddSheet

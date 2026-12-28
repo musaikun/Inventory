@@ -95,8 +95,8 @@ export async function handleSessionReopen(
   `).bind(code, sessionId, s.ended_at ?? '').first()
   const hist = await db.prepare('SELECT snapshot_json FROM store_history WHERE shop_code = ? AND session_id = ?')
     .bind(code, sessionId).first<Pick<StoreHistoryRow, 'snapshot_json'>>()
-  let snap: unknown = null
-  try { snap = hist ? JSON.parse(hist.snapshot_json) : null } catch (_) { snap = null }
+  let snap: unknown
+  try { snap = hist ? JSON.parse(hist.snapshot_json) : null } catch { snap = null }
   if (newer || getField(snap, 'locked') === true) return _deny(409, 'reopen_locked', 'このあとに別の棚卸を完了しているため、再開できません')
   if (!getField(getField(snap, 'items'), 'length')) return _deny(409, 'record_missing', 'この棚卸の記録が見つからないため、再開できません')
   const other = await db.prepare(`
