@@ -103,19 +103,26 @@ async function sendFiles(id:string){
   message.value=id?`業務は登録しました。添付${files.value.length}件を送れませんでした。通信を確認して送り直してください`
     :'業務は登録しました。添付は、登録した業務を開いて足してください'
 }
+/** 作ったあとの押し直し: 写真だけ送り直す（作れていなければ閉じる） */
+async function resendFiles(){
+  if(sending.value) return
+  if(!made.value) return emit('close')
+  sending.value=true
+  try{ await sendFiles(made.value) }finally{sending.value=false}
+}
+/** 繰り返しの決まり（once・daily・weekly:曜日・monthly:日） */
+function ruleOf(){
+  if(repeat.value==='weekly') return 'weekly:'+weekdays.value.join(',')
+  if(repeat.value==='monthly') return 'monthly:'+monthDays.value.join(',')
+  return repeat.value==='daily'?'daily':'once'
+}
 async function submit(){
-  if(made.value!==null){
-    if(sending.value) return
-    if(!made.value) return emit('close')
-    sending.value=true
-    try{ await sendFiles(made.value) }finally{sending.value=false}
-    return
-  }
+  if(made.value!==null) return resendFiles()
   if(props.saved) return emit('submit')
   if(invalid.value||props.busy||props.form.open.value) return
   if(!target.value) return emit('submit')
   const text=name.value.trim()
-  const rule=repeat.value==='weekly'?'weekly:'+weekdays.value.join(','):repeat.value==='monthly'?'monthly:'+monthDays.value.join(','):repeat.value==='daily'?'daily':'once'
+  const rule=ruleOf()
   if(!frequency(rule)||restricted.value||!canRepeat.value&&rule!=='once') return
   sending.value=true
   try{

@@ -161,21 +161,41 @@ const whoName = computed(() => {
   const id = who.value.slice(2), was = editTaskIn ?? editOfIn
   return people.value.find(p => p.id === id)?.name || (was?.assigneeId === id ? was.assigneeName : '') || '（名前なし）'
 })
-const rows = computed(() => isEventMode.value ? [
+type SheetRow = { id: string, icon: string, label: string, value: string, set: boolean }
+const _eventRows = (): SheetRow[] => [
   { id: 'day', icon: 'date', label: '開始日', value: _dayLabel(day.value || today), set: true },
   // 期間: 終わりの日（締め切りの欄を使う。何日も続くイベント・User決定 2026-11-11）
   { id: 'deadline', icon: 'date', label: '終了日', value: deadline.value ? _dayLabel(deadline.value) : 'なし（1日だけ）', set: !!deadline.value },
   { id: 'time', icon: 'timer', label: '時刻', value: time.value ? `${time.value}${endTime.value ? `〜${endTime.value}` : ''}` : 'なし', set: !!time.value },
-] : [
-  { id: 'day', icon: 'date', label: '日付', value: day.value ? _dayLabel(day.value) : 'なし', set: !!day.value },
-  ...(day.value ? [{ id: 'time', icon: 'timer', label: '時刻', ...(repeat.value !== 'none'
+]
+function _timeRow(): SheetRow[] {
+  if (!day.value) return []
+  return [{ id: 'time', icon: 'timer', label: '時刻', ...(repeat.value !== 'none'
     ? { value: times.value.length ? times.value.join('・') : 'なし', set: times.value.length > 0 }
-    : { value: timeText.value || 'なし', set: !!time.value }) }] : []),
-  ...(repeat.value === 'none' && !editing ? [{ id: 'deadline', icon: 'hourglass', label: '締め切り', value: deadline.value ? _dayLabel(deadline.value) : tbd.value ? '未定' : 'なし', set: isProg.value }] : []),
-  ...(day.value && !isProg.value && !taskEdit && !props.planId ? [{ id: 'repeat', icon: 'repeat', label: '繰り返し', value: repeatLabel.value + (repeat.value !== 'none' && carryOver.value ? '・持ち越す' : ''), set: repeat.value !== 'none' }] : []),
+    : { value: timeText.value || 'なし', set: !!time.value }) }]
+}
+function _deadlineRow(): SheetRow[] {
+  if (repeat.value !== 'none' || editing) return []
+  return [{ id: 'deadline', icon: 'hourglass', label: '締め切り', value: deadline.value ? _dayLabel(deadline.value) : tbd.value ? '未定' : 'なし', set: isProg.value }]
+}
+function _repeatRow(): SheetRow[] {
+  if (!day.value || isProg.value || taskEdit || props.planId) return []
+  return [{ id: 'repeat', icon: 'repeat', label: '繰り返し', value: repeatLabel.value + (repeat.value !== 'none' && carryOver.value ? '・持ち越す' : ''), set: repeat.value !== 'none' }]
+}
+function _listRow(): SheetRow[] {
+  if (taskEdit || props.planId) return []
+  return [{ id: 'list', icon: 'clipboard', label: 'チェック表', value: itemsName.value || (items.value.length ? `${items.value.length}項目` : 'なし'), set: items.value.length > 0 }]
+}
+function _visRow(): SheetRow[] {
+  if (editing || !(hasStaff.value || adminsOnly.value || !people.value.length) || !isAdmin.value || repeat.value !== 'none') return []
+  if (items.value.length && day.value && !isProg.value) return []
+  return [{ id: 'vis', icon: 'eye', label: '見せる人', value: adminsOnly.value ? '管理者だけ' : '全員', set: adminsOnly.value }]
+}
+const rows = computed((): SheetRow[] => isEventMode.value ? _eventRows() : [
+  { id: 'day', icon: 'date', label: '日付', value: day.value ? _dayLabel(day.value) : 'なし', set: !!day.value },
+  ..._timeRow(), ..._deadlineRow(), ..._repeatRow(),
   ...(hasStaff.value ? [{ id: 'who', icon: 'user', label: '担当', value: whoName.value, set: true }] : []),
-  ...(taskEdit || props.planId ? [] : [{ id: 'list', icon: 'clipboard', label: 'チェック表', value: itemsName.value || (items.value.length ? `${items.value.length}項目` : 'なし'), set: items.value.length > 0 }]),
-  ...(!editing && (hasStaff.value || adminsOnly.value || !people.value.length) && isAdmin.value && repeat.value === 'none' && !(items.value.length && day.value && !isProg.value) ? [{ id: 'vis', icon: 'eye', label: '見せる人', value: adminsOnly.value ? '管理者だけ' : '全員', set: adminsOnly.value }] : []),
+  ..._listRow(), ..._visRow(),
 ])
 const modalTitle = computed(() => rows.value.find(r => r.id === open.value)?.label || '')
 function pickWho(v: string) { who.value = v; open.value = '' }

@@ -342,6 +342,16 @@ function copyChecklist(cl: Rec, d: string, slot: string) {
   clRun.value = null
   copyOf.value = { kind: 'checklist', src: cl, slot, title: String(cl.name ?? ''), sub: [_items(cl).length ? `${_items(cl).length}項目` : '', slot, cl.assign === 'person' ? cl.assigneeName : ''].filter(Boolean).join(' ・ '), source: d, who: _whoOfCl(cl) }
 }
+/** チェック表を選んだ日に1回ずつ作る（回の時刻は選んだ回、無ければ元の時刻） */
+async function _copyChecklist(cl: Rec, slot: string | undefined, dates: string[], pid: string | null) {
+  for (const d of dates) {
+    await saveChecklist({
+      name: cl.name, items: _items(cl).map(x => ({ id: newItemId(), text: x.text })), repeat: 'none', repeatDays: null, startDate: d,
+      dueTimes: slot ? [slot] : (cl.repeat === 'none' && Array.isArray(cl.dueTimes) ? cl.dueTimes : []),
+      assign: pid ? 'person' : 'anyone', assigneeId: pid, assigneeName: pid ? (_personName(pid) || cl.assigneeName || '') : null,
+    })
+  }
+}
 async function doCopy({ dates, who }: { dates: string[], who: string }) {
   const c = copyOf.value
   copyOf.value = null
@@ -353,14 +363,7 @@ async function doCopy({ dates, who }: { dates: string[], who: string }) {
       const assign = pid ? { mode: 'person', id: pid, name: _personName(pid) || t.assigneeName || '' } : { mode: people.value.some(p => !p.owner) ? 'all' : 'anyone' }
       for (const d of dates) addTask(d, t.text, assign, t.dueTime || null, { visibility: t.visibility || null, note: t.note || '' })
     } else {
-      const cl = c.src
-      for (const d of dates) {
-        await saveChecklist({
-          name: cl.name, items: _items(cl).map(x => ({ id: newItemId(), text: x.text })), repeat: 'none', repeatDays: null, startDate: d,
-          dueTimes: c.slot ? [c.slot] : (cl.repeat === 'none' && Array.isArray(cl.dueTimes) ? cl.dueTimes : []),
-          assign: pid ? 'person' : 'anyone', assigneeId: pid, assigneeName: pid ? (_personName(pid) || cl.assigneeName || '') : null,
-        })
-      }
+      await _copyChecklist(c.src, c.slot, dates, pid)
     }
     say(`${dates.length}日にコピーしました`)
   } catch (e) { err.value = errorText(e, 'コピーできませんでした') }

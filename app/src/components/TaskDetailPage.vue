@@ -55,26 +55,33 @@ const plan = computed(() => (t.value?.planId ? aliveTasks.value.find(x => x.id =
 const planAdd = ref(false)
 const planDay = computed(() => (t.value && t.value.date > localDateKey() ? t.value.date : ''))
 
-const rows = computed(() => {
-  const x = t.value
-  if (!x) return []
+type DetailTask = NonNullable<typeof t.value>
+/** 担当（あなた・名前・全員の済んだ数・未定・誰でも） */
+function assignText(x: DetailTask): string {
+  if (x.assign === 'person') return isAssignedToMe(x) ? 'あなた' : (x.assigneeName || '（名前なし）')
+  if (x.assign === 'all') {
+    const need = Math.max(people.value.filter(p => !p.owner).length, 1)
+    const names = (x.doneList || []).map(y => y.name).filter(Boolean)
+    return `全員 ${Math.min(names.length, need)}/${need}${names.length ? `（${names.join('・')}）` : ''}`
+  }
+  return x.assign === 'none' ? '未定' : '誰でも'
+}
+/** 日付・時刻・期限 */
+function whenRows(x: DetailTask): { k: string, v: string }[] {
   const out: { k: string, v: string }[] = []
   if (x.date) out.push({ k: '日付', v: md(x.date) + (x.deadline && x.deadline > x.date ? ` 〜 ${md(x.deadline)}` : '') })
   else out.push({ k: '日付', v: 'いつか（日付なし）' })
   if (x.dueTime) out.push({ k: '時刻', v: timeWords(x.dueTime, x.endTime, x.timeMode, hm) })
   else if (ev.value) out.push({ k: '時刻', v: '終日' })
   if (!ev.value && x.deadline && !(x.date && x.deadline > x.date)) out.push({ k: '期限', v: md(x.deadline) })
-  if (!ev.value) {
-    let a: string
-    if (x.assign === 'person') a = isAssignedToMe(x) ? 'あなた' : (x.assigneeName || '（名前なし）')
-    else if (x.assign === 'all') {
-      const need = Math.max(people.value.filter(p => !p.owner).length, 1)
-      const names = (x.doneList || []).map(y => y.name).filter(Boolean)
-      a = `全員 ${Math.min(names.length, need)}/${need}${names.length ? `（${names.join('・')}）` : ''}`
-    } else if (x.assign === 'none') a = '未定'
-    else a = '誰でも'
-    out.push({ k: '担当', v: a })
-  }
+  return out
+}
+const rows = computed(() => {
+  const x = t.value
+  if (!x) return []
+  const out: { k: string, v: string }[] = []
+  out.push(...whenRows(x))
+  if (!ev.value) out.push({ k: '担当', v: assignText(x) })
   out.push({ k: '登録', v: `${x.createdBy || 'だれか'}${x.createdAt ? ` ・ ${when(x.createdAt)}` : ''}` })
   if (x.startedAt && !x.doneAt) out.push({ k: '作業', v: `作業中 ・ ${when(x.startedAt)}から` })
   if (plan.value) out.push({ k: '予定', v: plan.value.text })
