@@ -39,6 +39,46 @@ export function itemNameOf(targetId: unknown, cfg: object | null | undefined): s
   return order.includes(id) ? id : ''
 }
 
+const _cut = (before: unknown, after: unknown): boolean => isCutValue(before) || isCutValue(after)
+
+/** 品目・設定の変更を戻す計画 */
+function _configPlan(row: ChangeRow, ch: Record<string, unknown>, cfg: object | null | undefined): UndoPlan | null {
+  const config: Record<string, unknown> = isRecord(cfg) ? cfg : {}
+  const name = itemNameOf(row.id, config)
+  if (!name) return null
+  const fields: Record<string, unknown> = {}, skipped: string[] = []
+  let hidden: boolean | undefined
+  for (const [k, pair] of Object.entries(ch)) {
+    if (!Array.isArray(pair) || k === 'name' || k.startsWith('_')) continue
+    const [before, after] = pair
+    if (k === 'hidden') {
+      const now = Array.isArray(config.hiddenItems) && config.hiddenItems.includes(name)
+      if (now === !!after) hidden = !!before; else skipped.push(k)
+      continue
+    }
+    if (!CONFIG_UNDO_FIELDS.includes(k) || _cut(before, after)) { skipped.push(k); continue }
+    const table = config[k]
+    if (_same(isRecord(table) ? table[name] : undefined, after)) fields[k] = before ?? null; else skipped.push(k)
+  }
+  if (!Object.keys(fields).length && hidden === undefined) return null
+  return { kind: 'config', name, fields, ...(hidden !== undefined ? { hidden } : {}), skipped }
+}
+
+/** 業務の変更を戻す計画（消した業務は戻すだけ） */
+function _taskPlan(row: ChangeRow, ch: Record<string, unknown>, t: Record<string, unknown> | null | undefined): UndoPlan | null {
+  if (!t) return null
+  if (row.action === 'delete') return t.deletedAt ? { kind: 'taskRestore', id: t.id } : null
+  if (row.action !== 'edit' || t.deletedAt) return null
+  const fields: Record<string, unknown> = {}, skipped: string[] = []
+  for (const [k, pair] of Object.entries(ch)) {
+    if (!Array.isArray(pair) || k.startsWith('_')) continue
+    const [before, after] = pair
+    const undoable = TASK_UNDO_FIELDS.includes(k) && !_cut(before, after) && !(k === 'text' && !before)
+    if (undoable && _same(t[k], after)) fields[k] = before ?? null; else skipped.push(k)
+  }
+  return Object.keys(fields).length ? { kind: 'task', id: t.id, fields, skipped } : null
+}
+
 /**
  * 戻す計画。戻せるものが無ければ null
  * row は変更の記録の1件（{ target, id, action, changes }）、cur は今の値
@@ -47,42 +87,9 @@ export function undoPlan(
   row: ChangeRow | null | undefined,
   cur: { config?: object | null; task?: Record<string, unknown> | null } = {},
 ): UndoPlan | null {
-  const ch = isRecord(row?.changes) ? row.changes : {}
-  if (row?.target === 'config' && row.action === 'edit') {
-    const config: Record<string, unknown> = isRecord(cur.config) ? cur.config : {}
-    const name = itemNameOf(row.id, config)
-    if (!name) return null
-    const fields: Record<string, unknown> = {}, skipped: string[] = []
-    let hidden: boolean | undefined
-    for (const [k, pair] of Object.entries(ch)) {
-      if (!Array.isArray(pair) || k === 'name' || k.startsWith('_')) continue
-      const [before, after] = pair
-      if (k === 'hidden') {
-        const now = Array.isArray(config.hiddenItems) && config.hiddenItems.includes(name)
-        if (now === !!after) hidden = !!before; else skipped.push(k)
-        continue
-      }
-      if (!CONFIG_UNDO_FIELDS.includes(k) || isCutValue(before) || isCutValue(after)) { skipped.push(k); continue }
-      const table = config[k]
-      if (_same(isRecord(table) ? table[name] : undefined, after)) fields[k] = before ?? null; else skipped.push(k)
-    }
-    if (!Object.keys(fields).length && hidden === undefined) return null
-    return { kind: 'config', name, fields, ...(hidden !== undefined ? { hidden } : {}), skipped }
-  }
-  if (row?.target === 'task') {
-    const t = cur.task
-    if (!t) return null
-    if (row.action === 'delete') return t.deletedAt ? { kind: 'taskRestore', id: t.id } : null
-    if (row.action !== 'edit' || t.deletedAt) return null
-    const fields: Record<string, unknown> = {}, skipped: string[] = []
-    for (const [k, pair] of Object.entries(ch)) {
-      if (!Array.isArray(pair) || k.startsWith('_')) continue
-      const [before, after] = pair
-      if (!TASK_UNDO_FIELDS.includes(k) || isCutValue(before) || isCutValue(after)) { skipped.push(k); continue }
-      if (k === 'text' && !before) { skipped.push(k); continue }
-      if (_same(t[k], after)) fields[k] = before ?? null; else skipped.push(k)
-    }
-    return Object.keys(fields).length ? { kind: 'task', id: t.id, fields, skipped } : null
-  }
+  if (!row) return null
+  const ch = isRecord(row.changes) ? row.changes : {}
+  if (row.target === 'config' && row.action === 'edit') return _configPlan(row, ch, cur.config)
+  if (row.target === 'task') return _taskPlan(row, ch, cur.task)
   return null
 }
