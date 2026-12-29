@@ -223,7 +223,7 @@ export const TASK_TOOLS: ToolDef[] = [
       const prev = await _editable(c, a.id)
       const had = await _sameLog(c, prev.id, _str(a.body).trim())
       if (had) return { ok: true, already: true, log: had, next: '同じ経過を少し前に書いたので、二重には書いていない（送り直しなら、これで済んでいる）。' }
-      const r = await handleTaskNoteAdd(c.env.DB, c.key.shopCode, prev.id, { body: _str(a.body) }, aiActor(c), { admin: false })
+      const r = await handleTaskNoteAdd(c.env.DB, { code: c.key.shopCode, id: prev.id }, { body: _str(a.body) }, aiActor(c), { admin: false })
       if (!('note' in r)) throw new ToolInputError(_str(getField(r, 'error')) || '経過を書けませんでした', 'body を300字までにして呼び直す')
       if (c.ctx?.waitUntil) c.ctx.waitUntil(notifyFeed(c.env, c.key.shopCode, ['tasks']))
       return { ok: true, already: false, log: r.note, next: '経過を書いた。あとから直せない。' }

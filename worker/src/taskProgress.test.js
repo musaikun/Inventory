@@ -44,8 +44,8 @@ describe('進行中のやること: 経過', () => {
   it('書くと時刻と人つきで残り、最後の経過がやることにも写る。新しい順に返す', async () => {
     const db = noteDb({ t1: { deleted_at: null, visibility: null } })
     const who = { id: 'st1', name: '佐藤' }
-    await handleTaskNoteAdd(db, 'S1', 't1', { body: '業者に電話' }, who, { nowIso: '2026-10-23T05:10:00Z' })
-    const r = await handleTaskNoteAdd(db, 'S1', 't1', { body: '見積もり3万円' }, who, { nowIso: '2026-10-25T05:10:00Z' })
+    await handleTaskNoteAdd(db, { code: 'S1', id: 't1' }, { body: '業者に電話' }, who, { nowIso: '2026-10-23T05:10:00Z' })
+    const r = await handleTaskNoteAdd(db, { code: 'S1', id: 't1' }, { body: '見積もり3万円' }, who, { nowIso: '2026-10-25T05:10:00Z' })
     expect(r.note).toMatchObject({ body: '見積もり3万円', by: '佐藤', at: '2026-10-25T05:10:00Z' })
     expect(db.tasks.t1.last_note).toBe('見積もり3万円')
     const got = await handleTaskNotesGet(db, 'S1', 't1')
@@ -54,10 +54,10 @@ describe('進行中のやること: 経過', () => {
   it('空・消したもの・管理者だけのもの（管理者以外）は断る', async () => {
     const db = noteDb({ t1: { deleted_at: null, visibility: null }, t2: { deleted_at: '2026-10-01', visibility: null }, t3: { deleted_at: null, visibility: 'admins' } })
     const who = { id: 'st1', name: '佐藤' }
-    expect((await handleTaskNoteAdd(db, 'S1', 't1', { body: '  ' }, who))._status).toBe(400)
-    expect((await handleTaskNoteAdd(db, 'S1', 't2', { body: 'x' }, who))._status).toBe(404)
-    expect((await handleTaskNoteAdd(db, 'S1', 't3', { body: 'x' }, who))._status).toBe(404)
-    expect((await handleTaskNoteAdd(db, 'S1', 't3', { body: 'x' }, who, { admin: true })).ok).toBe(true)
+    expect((await handleTaskNoteAdd(db, { code: 'S1', id: 't1' }, { body: '  ' }, who))._status).toBe(400)
+    expect((await handleTaskNoteAdd(db, { code: 'S1', id: 't2' }, { body: 'x' }, who))._status).toBe(404)
+    expect((await handleTaskNoteAdd(db, { code: 'S1', id: 't3' }, { body: 'x' }, who))._status).toBe(404)
+    expect((await handleTaskNoteAdd(db, { code: 'S1', id: 't3' }, { body: 'x' }, who, { admin: true })).ok).toBe(true)
   })
 })
 

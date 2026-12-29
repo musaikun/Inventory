@@ -86,41 +86,69 @@ export async function handleTasksGet(db: D1Database, code: string, sinceDays: un
       AND (visibility IS NULL OR ? = 1)
     ORDER BY task_date DESC LIMIT 2000
   `).bind(viewer, code, since, viewer && sinceDays == null ? 1 : 0, since, viewer, viewer, viewer, admin ? 1 : 0, sinceDays == null ? 1 : 0, since, since, since, admin ? 1 : 0).all<TaskGetRow>()).results ?? []   // 管理者だけのやることは管理者にだけ（2026-10-15）
-  return rows.map(r => ({
-    id: r.id, date: r.task_date, text: r.body,
-    createdBy: r.created_by ?? '', createdById: r.created_by_id ?? '', createdAt: r.created_at,
-    doneAt: r.done_at ?? null, doneBy: r.done_by ?? null, doneById: r.done_by_id ?? null,
-    deletedAt: r.deleted_at ?? null, updatedAt: r.updated_at,
-    // 担当（段 2-4）。NULL は「誰でも」
-    reopenCount: r.reopen_count ?? 0,
-    ...taskFlowView(r, viewer, admin),
-    rework: !viewer || !r.done_at || r.closed_at || !r.done_by_id || r.assign_mode === 'all' || r.visibility || r.kind ||
-      r.deleted_at || r.category === 'event' || r.created_by === 'pantops' || r.id.startsWith('auto_') ? null :
-      r.done_by_id === viewer ? (r.rework_by && !r.rework_answer ? 'received' : 'mine') :
-      r.rework_by === viewer ? 'sent' : r.rework_by ? 'pending' : 'other',
-    reworkReason: viewer && (admin || viewer === r.done_by_id || viewer === r.rework_by) ? r.rework_reason : null,
-    reassignment: r.notice_at ?? null,
-    handoff: viewer && r.handoff_to && r.assignee_id === viewer ? (r.handoff_declined ? 'declined' : 'sent')
-      : viewer && r.handoff_to === viewer && !r.handoff_declined ? 'received' : 'none',
-    handoffTo: viewer && viewer === r.assignee_id ? r.handoff_to : null,
-    claimed: !!r.claimed_by && r.claimed_by === r.assignee_id,
+  return rows.map(r => _taskView(r, viewer, admin))
+}
+
+/** 再対応（やり直しの依頼）の見え方: 見る人が完了した人・頼んだ人・ほか。対象でないやることは null */
+function _reworkOf(r: TaskGetRow, viewer: string): string | null {
+  if (!viewer || !r.done_at || r.closed_at || !r.done_by_id || r.assign_mode === 'all' || r.visibility || r.kind) return null
+  if (r.deleted_at || r.category === 'event' || r.created_by === 'pantops' || r.id.startsWith('auto_')) return null
+  if (r.done_by_id === viewer) return r.rework_by && !r.rework_answer ? 'received' : 'mine'
+  if (r.rework_by === viewer) return 'sent'
+  return r.rework_by ? 'pending' : 'other'
+}
+
+/** 引き継ぎの見え方: 頼んだ担当には sent・declined、頼まれた人には received */
+function _handoffOf(r: TaskGetRow, viewer: string): 'declined' | 'sent' | 'received' | 'none' {
+  if (!viewer) return 'none'
+  if (r.handoff_to && r.assignee_id === viewer) return r.handoff_declined ? 'declined' : 'sent'
+  return r.handoff_to === viewer && !r.handoff_declined ? 'received' : 'none'
+}
+
+/** 担当・時刻・種類（予定ボード・migration 0036 の終わりの時刻と中身の種類も） */
+function _assignAndTime(r: TaskGetRow) {
+  return {
     assign: _oneOf(TASK_ASSIGN, r.assign_mode) ? r.assign_mode : 'anyone',
     assigneeId: r.assignee_id ?? null, assigneeName: r.assignee_name ?? null,
     doneList: _doneList(r.done_list_json),
     dueTime: r.due_time ?? null,
-    // 予定ボード（migration 0036）: 終わりの時刻と中身の種類
     endTime: r.end_time ?? null, category: _oneOf(TASK_CATEGORY, r.category) ? r.category : null,
     timeMode: timeModeOf(r.time_mode, r.due_time, r.end_time), notifyDone: !!r.notify_done,
+  }
+}
+
+/** 取り消した元の完了・自動で作ったものの種類・見せる範囲・進行中（migration 0031: 日付は「次に見る日」）・経過 */
+function _stateAndProgress(r: TaskGetRow) {
+  return {
     // その日のうちに取り消した元の完了（同じ人が付け直したら元の時刻へ・2026-10-14）
     prevDoneAt: r.prev_done_at ?? null, prevDoneById: r.prev_done_by_id ?? null,
     // アプリが自動で作ったやること（'staff_join' ＝ 参加申請。人の手では完了・直す・消すができない）
     kind: r.kind ?? null, refId: r.ref_id ?? null,
     visibility: r.visibility === 'admins' ? 'admins' : null,
-    // 進行中（migration 0031）: 日付は「次に見る日」
     progress: _oneOf(TASK_PROGRESS, r.progress) ? r.progress : null,
     waitNote: r.wait_note ?? null, deadline: r.deadline ?? null, steps: _steps(r.steps_json), note: r.note ?? null,
     lastNote: r.last_note ? { body: r.last_note, by: r.last_note_by ?? '', at: r.last_note_at ?? null } : null,
-  }))
+  }
+}
+
+/** 端末へ返す1件（見る人ごとに再対応・引き継ぎの見え方が変わる） */
+function _taskView(r: TaskGetRow, viewer: string, admin: boolean) {
+  return {
+    id: r.id, date: r.task_date, text: r.body,
+    createdBy: r.created_by ?? '', createdById: r.created_by_id ?? '', createdAt: r.created_at,
+    doneAt: r.done_at ?? null, doneBy: r.done_by ?? null, doneById: r.done_by_id ?? null,
+    deletedAt: r.deleted_at ?? null, updatedAt: r.updated_at,
+    reopenCount: r.reopen_count ?? 0,
+    ...taskFlowView(r, viewer, admin),
+    rework: _reworkOf(r, viewer),
+    reworkReason: viewer && (admin || viewer === r.done_by_id || viewer === r.rework_by) ? r.rework_reason : null,
+    reassignment: r.notice_at ?? null,
+    handoff: _handoffOf(r, viewer),
+    handoffTo: viewer && viewer === r.assignee_id ? r.handoff_to : null,
+    claimed: !!r.claimed_by && r.claimed_by === r.assignee_id,
+    ..._assignAndTime(r),
+    ..._stateAndProgress(r),
+  }
 }
 
 /** 書いた1件（応答の task・記録の logFor に渡す） */
@@ -136,18 +164,12 @@ export interface TaskOut {
 }
 type KeepPrev = NonNullable<TaskWriteResult['keepPrev']>
 
-/**
- * POST /store/:code/tasks … 1件を作る・変える（完了・取り消し・削除も同じ経路）。
- * 戻り値の created = この要求で新しく作られた（通知を送る対象）
- */
-export async function handleTaskUpsert(
-  db: D1Database, code: string, body: unknown = {}, keepPrev: KeepPrev | null = null,
-  { checked = null, logFor = null }: { checked?: Pick<TaskRow, "assign_mode" | "assignee_id" | "done_at" | "rework_by"> | null, logFor?: ((t: TaskOut, guard: LogGuard) => D1PreparedStatement[]) | null } = {},
-): Promise<Fail | { ok: true, created: false, stale: true } | { ok: true, created: boolean, task: TaskOut }> {
-  if (_tooLarge(body)) return { _status: 413, error: 'データサイズが大きすぎます' }
-  // 今の動きのまま: 本文が null なら読めずに落ちる（JS の body.id と同じ）
-  if (body === null) throw new TypeError("Cannot read properties of null (reading 'id')")
-  const f = (k: string): unknown => getField(body, k)
+type Field = (k: string) => unknown
+const _ok = <T extends string>(list: readonly T[], v: unknown): T | null => list.find(k => k === v) ?? null
+const _time = (v: unknown): string | null => (typeof v === 'string' && _HHMM.test(v) ? v : null)
+
+/** 本文の中身（文面・日付・作った人・完了・削除）。合わなければ断る応答 */
+function _taskBase(f: Field): Pick<TaskOut, 'id' | 'date' | 'text' | 'updatedAt' | 'createdBy' | 'createdById' | 'createdAt' | 'doneAt' | 'doneBy' | 'doneById' | 'deletedAt'> | Fail {
   const rawId = f('id'), rawDate = f('date')
   const id = typeof rawId === 'string' ? rawId : ''
   const date = typeof rawDate === 'string' ? rawDate : null
@@ -158,45 +180,69 @@ export async function handleTaskUpsert(
   if (!_TASK_ID.test(id) || date === null || !(date === '' || _DATE.test(date)) || !text) {
     return { _status: 400, code: 'invalid_task', error: 'やることの内容が正しくありません' }
   }
-  const prev = await db.prepare('SELECT shop_code, updated_at FROM tasks WHERE id = ?').bind(id).first<Pick<TaskRow, 'shop_code' | 'updated_at'>>()
-  if (prev && prev.shop_code !== code) return { _status: 404, error: '見つかりません' }   // 他店舗のIDは存在を漏らさない
-  if (prev && prev.updated_at > updatedAt) return { ok: true, created: false, stale: true }   // こちらが古い（相手の変更を残す）
-  const assign = f('assign'), dueTime = f('dueTime'), progress = f('progress'), deadline = f('deadline'), category = f('category')
-  const t: TaskOut = {
+  const done = !!f('doneAt')
+  return {
     id, date, text, updatedAt,
     createdBy: _short(f('createdBy'), 40), createdById: _short(f('createdById'), 64),
     createdAt: _iso(f('createdAt')) ?? updatedAt,
-    doneAt: _iso(f('doneAt')), doneBy: f('doneAt') ? _short(f('doneBy'), 40) : null,
-    doneById: f('doneAt') ? (_short(f('doneById'), 64) || null) : null,
+    doneAt: _iso(f('doneAt')), doneBy: done ? _short(f('doneBy'), 40) : null,
+    doneById: done ? (_short(f('doneById'), 64) || null) : null,
     deletedAt: _iso(f('deletedAt')),
-    assign: _oneOf(TASK_ASSIGN, assign) ? assign : 'anyone',
+  }
+}
+
+/** 担当・時刻・見せる範囲・進行中・備考・種類 */
+function _taskDetail(f: Field): Pick<TaskOut, 'assign' | 'dueTime' | 'visibility' | 'progress' | 'waitNote' | 'deadline' | 'steps' | 'note' | 'category'> {
+  const deadline = f('deadline')
+  return {
+    assign: _ok(TASK_ASSIGN, f('assign')) ?? 'anyone',
     // その日の時刻（TODO 本格化 A）。'HH:MM' 以外は時刻なし
-    dueTime: typeof dueTime === 'string' && _HHMM.test(dueTime) ? dueTime : null,
+    dueTime: _time(f('dueTime')),
     // 'admins' ＝ オーナーと管理者だけに見せる（2026-10-15。付けられるのは管理者だけ・ルーターで確かめる）
     visibility: f('visibility') === 'admins' ? 'admins' : null,
     // 進行中（migration 0031）
-    progress: _oneOf(TASK_PROGRESS, progress) ? progress : null,
+    progress: _ok(TASK_PROGRESS, f('progress')),
     waitNote: _short(f('waitNote'), 60) || null,
     deadline: typeof deadline === 'string' && _DATE.test(deadline) ? deadline : null,
     steps: _steps(f('steps')),
     // 備考（migration 0033）
     note: _short(f('note'), 500) || null,
-    category: _oneOf(TASK_CATEGORY, category) ? category : null,
+    category: _ok(TASK_CATEGORY, f('category')),
   }
+}
+
+/** 終わりの時刻・時刻の決め方・完了の通知・担当の人（送ってこない古い端末は変えていない扱い。保存でも前の値を残し、記録にも出さない） */
+function _taskExtra(f: Field, t: Pick<TaskOut, 'dueTime' | 'assign'>): Pick<TaskOut, 'endTime' | 'timeMode' | 'notifyDone' | 'assigneeId' | 'assigneeName'> {
   // 終わりの時刻（migration 0036）: 始まり（dueTime）より後のときだけ
-  const endTime = f('endTime')
-  t.endTime = t.dueTime && typeof endTime === 'string' && _HHMM.test(endTime) && endTime > t.dueTime ? endTime : null
-  const timeMode = f('timeMode'), notifyDone = f('notifyDone')
-  // 送ってこない古い端末は変えていない扱い（保存でも前の値を残し、記録にも出さない）
-  if (timeMode !== undefined) t.timeMode = timeModeOf(timeMode, t.dueTime, t.endTime)
-  if (notifyDone !== undefined) t.notifyDone = notifyDone === true
-  t.assigneeId   = t.assign === 'person' ? (_short(f('assigneeId'), 64) || null) : null
-  t.assigneeName = t.assign === 'person' ? (_short(f('assigneeName'), 40) || null) : null
+  const end = _time(f('endTime'))
+  const endTime = t.dueTime && end && end > t.dueTime ? end : null
+  const timeMode = f('timeMode'), notifyDone = f('notifyDone'), person = t.assign === 'person'
+  return {
+    endTime,
+    ...(timeMode !== undefined ? { timeMode: timeModeOf(timeMode, t.dueTime, endTime) } : {}),
+    ...(notifyDone !== undefined ? { notifyDone: notifyDone === true } : {}),
+    assigneeId: person ? (_short(f('assigneeId'), 64) || null) : null,
+    assigneeName: person ? (_short(f('assigneeName'), 40) || null) : null,
+  }
+}
+
+/** 端末の送った1件を、書く形へ。合わなければ断る応答 */
+function _taskOut(f: Field): TaskOut | Fail {
+  const base = _taskBase(f)
+  if ('error' in base) return base
+  const detail = _taskDetail(f)
+  const t: TaskOut = { ...base, ...detail, ..._taskExtra(f, detail) }
   if (t.assign === 'person' && !t.assigneeId) return { _status: 400, code: 'invalid_task', error: '担当の人を選んでください' }
   // 「全員」の完了は印から決める（端末の送った完了の時刻は使わない）
   if (t.assign === 'all') { t.doneAt = null; t.doneBy = null; t.doneById = null }
-  // 完了済みのまま別の変更（日付など）が来たら、完了した人は前のまま（変えた人で上書きしない）
-  const upsert = db.prepare(`
+  return t
+}
+
+type Checked = Pick<TaskRow, "assign_mode" | "assignee_id" | "done_at" | "rework_by">
+/** やることを書く文。完了済みのまま別の変更（日付など）が来たら、完了した人は前のまま（変えた人で上書きしない） */
+function _upsertStatement(db: D1Database, code: string, t: TaskOut, { f, keepPrev, checked }: { f: Field, keepPrev: KeepPrev | null, checked: Checked | null }): D1PreparedStatement {
+  const sent = (k: string): 1 | 0 => (f(k) !== undefined ? 1 : 0)
+  return db.prepare(`
     INSERT INTO tasks (id, shop_code, task_date, body, created_by, created_by_id, created_at, done_at, done_by, done_by_id, deleted_at, updated_at,
       assign_mode, assignee_id, assignee_name, due_time, visibility, progress, wait_note, deadline, steps_json, note, end_time, category, time_mode, notify_done, plan_id)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
@@ -223,9 +269,30 @@ export async function handleTaskUpsert(
     // 関係する予定は作るときだけ（同じ店のイベントのときだけ入る）
     _short(f('planId'), 64) || null, code,
     // 終わりの時刻・種類を知らない古い端末（キーなし）は前の値を残す
-    endTime !== undefined ? 1 : 0, category !== undefined ? 1 : 0, timeMode !== undefined ? 1 : 0, notifyDone !== undefined ? 1 : 0,
+    sent('endTime'), sent('category'), sent('timeMode'), sent('notifyDone'),
     keepPrev ? 1 : 0, keepPrev?.prevDoneAt ?? null, keepPrev ? 1 : 0, keepPrev?.prevDoneById ?? null,
     checked ? 1 : 0, checked?.assign_mode ?? null, checked?.assignee_id ?? null, checked?.done_at ?? null, checked?.rework_by ?? null)
+}
+
+/**
+ * POST /store/:code/tasks … 1件を作る・変える（完了・取り消し・削除も同じ経路）。
+ * 戻り値の created = この要求で新しく作られた（通知を送る対象）
+ */
+export async function handleTaskUpsert(
+  db: D1Database, code: string, body: unknown = {}, keepPrev: KeepPrev | null = null,
+  { checked = null, logFor = null }: { checked?: Pick<TaskRow, "assign_mode" | "assignee_id" | "done_at" | "rework_by"> | null, logFor?: ((t: TaskOut, guard: LogGuard) => D1PreparedStatement[]) | null } = {},
+): Promise<Fail | { ok: true, created: false, stale: true } | { ok: true, created: boolean, task: TaskOut }> {
+  if (_tooLarge(body)) return { _status: 413, error: 'データサイズが大きすぎます' }
+  // 今の動きのまま: 本文が null なら読めずに落ちる（JS の body.id と同じ）
+  if (body === null) throw new TypeError("Cannot read properties of null (reading 'id')")
+  const f = (k: string): unknown => getField(body, k)
+  const t = _taskOut(f)
+  if ('error' in t) return t
+  const { id, updatedAt } = t
+  const prev = await db.prepare('SELECT shop_code, updated_at FROM tasks WHERE id = ?').bind(id).first<Pick<TaskRow, 'shop_code' | 'updated_at'>>()
+  if (prev && prev.shop_code !== code) return { _status: 404, error: '見つかりません' }   // 他店舗のIDは存在を漏らさない
+  if (prev && prev.updated_at > updatedAt) return { ok: true, created: false, stale: true }   // こちらが古い（相手の変更を残す）
+  const upsert = _upsertStatement(db, code, t, { f, keepPrev, checked })
   // 変更の記録は本体と同じ batch（片方だけにならない・DATA-001）。本体が書かれたとき（その版の行がある）だけ足す
   const logs = logFor ? logFor(t, { sql: 'SELECT 1 FROM tasks WHERE id = ? AND shop_code = ? AND updated_at = ?', binds: [id, code, updatedAt] }) : []
   // 権限を確かめた直後に別の人が引き受けても、古い担当で上書きしない。
@@ -242,40 +309,57 @@ export async function handleTaskUpsert(
  * actor ＝ 印を付ける人（スタッフ ID か端末 ID）
  */
 export async function handleTaskMark(
-  db: D1Database, code: string, id: string, actor: Who | null | undefined, done: boolean,
+  db: D1Database, { code, id }: { code: string, id: string }, actor: Who | null | undefined, done: boolean,
   { admin = false, logFor = null }: { admin?: boolean, logFor?: ((r: { doneAt: string | null }, guard: LogGuard) => D1PreparedStatement[]) | null } = {},
 ): Promise<Fail | { ok: true, skipped: true } | { ok: true, doneList: DoneMark[], doneAt: string | null }> {
   if (!actor?.id) return { _status: 400, error: '誰の印か分かりません' }
+  const me = { id: actor.id, name: actor.name }
   for (let i = 0; i < 4; i++) {
-    const row = await db.prepare('SELECT assign_mode, done_list_json, deleted_at, visibility FROM tasks WHERE id = ? AND shop_code = ?').bind(id, code)
-      .first<Pick<TaskRow, 'assign_mode' | 'done_list_json' | 'deleted_at' | 'visibility'>>()
-    if (!row || row.deleted_at || (row.visibility === 'admins' && !admin)) return { _status: 404, error: '見つかりません' }
-    if (row.assign_mode !== 'all') return { ok: true, skipped: true }
-    const now = _now()
-    // 自分の印を外せるのは、付けた日のうちだけ（管理者はいつでも・User決定 2026-10-14）
-    // canCreate はこの判定では見ない
-    const marks = _doneList(row.done_list_json).map(x => ({ id: x.id, at: _atText(x.at) }))
-    if (!done && !canUnmark({ doneList: marks }, { id: actor.id, admin, canCreate: false }, dayJst(now), dayJst)) {
-      if (_doneList(row.done_list_json).some(x => x.id === actor.id)) {
-        return { _status: 403, code: 'task_forbidden', error: '印を外せるのは、付けた日のうちだけです（それ以降は管理者）' }
-      }
-    }
-    const list = _doneList(row.done_list_json).filter(x => x.id !== actor.id)
-    if (done) list.push({ id: actor.id, name: _short(actor.name, 40), at: now })
-    const staff = (await db.prepare("SELECT id FROM staff WHERE shop_code = ? AND status = 'active'").bind(code).all<Pick<StaffRow, 'id'>>()).results ?? []
-    const marked = new Set(list.map(x => x.id))
-    const complete = staff.length ? staff.every(st => marked.has(st.id)) : list.length > 0
-    const next = JSON.stringify(list)
-    const write = db.prepare(`
-      UPDATE tasks SET done_list_json = ?, done_at = ?, updated_at = ?
-      WHERE id = ? AND shop_code = ? AND COALESCE(done_list_json, '') = ?
-    `).bind(next, complete ? now : null, now, id, code, row.done_list_json ?? '')
-    // 印の記録は同じ batch（DATA-001）。この印が書けたときだけ足す
-    const logs = logFor ? logFor({ doneAt: complete ? now : null }, { sql: 'SELECT 1 FROM tasks WHERE id = ? AND shop_code = ? AND done_list_json = ? AND updated_at = ?', binds: [id, code, next, now] }) : []
-    const [r] = await batchWithLog(db, write, logs)
-    if (r?.meta?.changes === 1) return { ok: true, doneList: list, doneAt: complete ? now : null }
+    const r = await _markOnce(db, { code, id, me, done, admin, logFor })
+    if (r) return r
   }
   return { _status: 409, error: '同時に印が付きました。もう一度押してください' }
+}
+
+type MarkLog = ((r: { doneAt: string | null }, guard: LogGuard) => D1PreparedStatement[]) | null
+type MarkResult = Fail | { ok: true, skipped: true } | { ok: true, doneList: DoneMark[], doneAt: string | null }
+
+/** 自分の印を外せるのは、付けた日のうちだけ（管理者はいつでも・User決定 2026-10-14）。canCreate はこの判定では見ない */
+function _unmarkDenied(doneListJson: string | null, me: { id: string }, admin: boolean, now: string): boolean {
+  const all = _doneList(doneListJson)
+  const marks = all.map(x => ({ id: x.id, at: _atText(x.at) }))
+  return !canUnmark({ doneList: marks }, { id: me.id, admin, canCreate: false }, dayJst(now), dayJst) && all.some(x => x.id === me.id)
+}
+
+/** 承認済みのスタッフ全員の印がそろったか（スタッフがいない店は誰か1人の印で完了） */
+async function _allMarked(db: D1Database, code: string, list: DoneMark[]): Promise<boolean> {
+  const staff = (await db.prepare("SELECT id FROM staff WHERE shop_code = ? AND status = 'active'").bind(code).all<Pick<StaffRow, 'id'>>()).results ?? []
+  const marked = new Set(list.map(x => x.id))
+  return staff.length ? staff.every(st => marked.has(st.id)) : list.length > 0
+}
+
+/** 一覧を読んで印を書く1回。ほかの人と同時に書いて負けたら null（読み直す） */
+async function _markOnce(db: D1Database, { code, id, me, done, admin, logFor }: { code: string, id: string, me: { id: string, name: unknown }, done: boolean, admin: boolean, logFor: MarkLog }): Promise<MarkResult | null> {
+  const row = await db.prepare('SELECT assign_mode, done_list_json, deleted_at, visibility FROM tasks WHERE id = ? AND shop_code = ?').bind(id, code)
+    .first<Pick<TaskRow, 'assign_mode' | 'done_list_json' | 'deleted_at' | 'visibility'>>()
+  if (!row || row.deleted_at || (row.visibility === 'admins' && !admin)) return { _status: 404, error: '見つかりません' }
+  if (row.assign_mode !== 'all') return { ok: true, skipped: true }
+  const now = _now()
+  if (!done && _unmarkDenied(row.done_list_json, me, admin, now)) {
+    return { _status: 403, code: 'task_forbidden', error: '印を外せるのは、付けた日のうちだけです（それ以降は管理者）' }
+  }
+  const list = _doneList(row.done_list_json).filter(x => x.id !== me.id)
+  if (done) list.push({ id: me.id, name: _short(me.name, 40), at: now })
+  const doneAt = await _allMarked(db, code, list) ? now : null
+  const next = JSON.stringify(list)
+  const write = db.prepare(`
+    UPDATE tasks SET done_list_json = ?, done_at = ?, updated_at = ?
+    WHERE id = ? AND shop_code = ? AND COALESCE(done_list_json, '') = ?
+  `).bind(next, doneAt, now, id, code, row.done_list_json ?? '')
+  // 印の記録は同じ batch（DATA-001）。この印が書けたときだけ足す
+  const logs = logFor ? logFor({ doneAt }, { sql: 'SELECT 1 FROM tasks WHERE id = ? AND shop_code = ? AND done_list_json = ? AND updated_at = ?', binds: [id, code, next, now] }) : []
+  const [r] = await batchWithLog(db, write, logs)
+  return r?.meta?.changes === 1 ? { ok: true, doneList: list, doneAt } : null
 }
 
 /**
@@ -283,7 +367,7 @@ export async function handleTaskMark(
  * 書けるのは、そのやることが見える人なら誰でも（引き継ぎのため）。最後の経過はやることの行にも写す（カードにすぐ出す）
  */
 export async function handleTaskNoteAdd(
-  db: D1Database, code: string, id: string, body: unknown = {}, who: Who | null | undefined = {},
+  db: D1Database, { code, id }: { code: string, id: string }, body: unknown = {}, who: Who | null | undefined = {},
   { admin = false, nowIso = _now() }: { admin?: boolean, nowIso?: string } = {},
 ): Promise<Fail | { ok: true, note: { id: string, body: string, by: string, byId: string, at: string } }> {
   // 今の動きのまま: 本文が null なら読めずに落ちる（JS の body.body と同じ）

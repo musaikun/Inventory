@@ -2,30 +2,26 @@ import { handleNotices, pushNotice } from './notices.js'
 import { handleChecklistOnce } from './checklistOnce.js'
 import { listReminders, saveReminder } from './taskReminders.js'
 import { taskFiles } from './taskFiles.js'
+import { postTask } from './taskPost.js'
 import { copyRoutineFiles, personalPrefix, purgeFiles } from './fileOwner.js'
 import { groupTasks } from './groupTasks.js'
 import { personalTasks, personalResponse } from './personalTasks.js'
-import { assignmentNotices } from './taskReassign.js'
 import { notifyAssignment } from './pushHandler.js'
 // 店の経路のうち、やること・経過・印・チェック表・お気に入り（REF-001）。
 // index.js の STORE_ROUTES から移した。並びは今のまま（index.js が記録の経路の後に並べる）
-import { handleTasksGet, handleTaskUpsert, handleTaskMark, handleTaskNoteAdd, handleTaskNotesGet } from './storeHandler.js'
-import { changeClaim } from './taskClaim.js'
+import { handleTasksGet, handleTaskMark, handleTaskNoteAdd, handleTaskNotesGet } from './storeHandler.js'
 import { handleChecklistFrom } from './checklistFrom.js'
 import { saveClosed } from './storeClosed.js'
 import { authContext, ctxCan } from './staffHandler.js'
-import { loadTaskForWrite, notifyTaskSaved, notifyTaskDone } from './taskSave.js'
-import { taskWriteCheck } from './taskWrite.js'
-import { mergeTaskPatch, taskRowToBody } from './taskPatch.js'
-import type { TaskWriteResult } from './taskWrite.js'
-import { taskChange, withUndoReason, logStatements } from './changeLog.js'
+import { loadTaskForWrite, notifyTaskDone } from './taskSave.js'
+import { logStatements } from './changeLog.js'
 import { handleChecklistsGet, handleChecklistUpsert, handleChecklistMark } from './checklistHandler.js'
 import { handleTemplatesGet, handleTemplateUpsert } from './templateHandler.js'
 import { jsonResponse, resultResponse } from './httpResponse.js'
 import { storeRoute } from './routeTable.js'
 import type { Route, StoreCtx } from './routeTable.js'
-import { _requireAuth, _requirePerm, _actor } from './routeGuards.js'
-import { getField, dotField, setField, spreadOf, objectOrThrow } from './unknownField.js'
+import { _requireAuth, _actor } from './routeGuards.js'
+import { getField, objectOrThrow } from './unknownField.js'
 
 async function scopedWrite({request,env,code,ctx,origin,allowedOrigin}:StoreCtx,body:unknown) {
     const notice=getField(body,'notice')
@@ -73,86 +69,13 @@ export const STORE_TASK_ROUTES: Route<StoreCtx>[] = [
     return jsonResponse(await handleTasksGet(env.DB, code, url.searchParams.get('sinceDays'), { admin: !ctxT || !!ctxT.isAdmin, viewer: ctxT?.shopCode === code ? ctxT.staffId || 'owner' : '' }), 200, origin, allowedOrigin)
   }),
   storeRoute('POST', '/tasks', async route => {
-    const { request, env, ctx, origin, allowedOrigin, code }=route
+    const { request, env, origin, allowedOrigin, code }=route
     const deny = await _requireAuth(env.DB, request, code, origin, allowedOrigin)
     if (deny) return deny
-    let body: unknown = await request.json().catch(() => ({}))
+    const body: unknown = await request.json().catch(() => ({}))
     const scoped=await scopedWrite(route,body)
     if (scoped) return scoped
-    if (getField(body, 'claimTaskId') !== undefined) {
-      const actor = await _actor(env.DB, request, code, {})
-      return resultResponse(await changeClaim(env.DB, code, actor, body, (person,message) => {
-        const job = notifyAssignment(env,code,person,message).catch(() => console.warn('[push] assignment failed'))
-        ctx?.waitUntil?.(job)
-      }), origin, allowedOrigin)
-    }
-    // 済みを取り消した理由（任意・記録にだけ残す。業務の行には持たない・User 2026-12-07）
-    const rawUndo = getField(body, 'undoReason')
-    const undoReason = typeof rawUndo === 'string' ? rawUndo.trim().slice(0, 200) : ''
-    const rawTaskId = getField(body, 'id')
-    const prevTask = typeof rawTaskId === 'string' ? await loadTaskForWrite(env.DB, code, rawTaskId) : null
-    // 変えたところだけ（SYNC-1）: 今の行に changed の項目だけを重ね、順番はサーバーの時刻で決める
-    let conflicts: string[] = []
-    const patched = !!prevTask && Array.isArray(getField(body, 'changed'))
-    if (patched && prevTask) ({ body, conflicts } = mergeTaskPatch(prevTask, body))
-    // 誰が（スタッフは本人・オーナーは 'owner'）。作った人・完了した人はサーバーが刻む
-    const who = await _actor(env.DB, request, code, { by: getField(body, 'createdBy') })
-    let keepPrev: TaskWriteResult['keepPrev'] = null
-    if (!prevTask) {
-      // 新しく作るのは「やることを作る」権限。「管理者だけ」のやることは管理者だけ
-      const denyP = await _requirePerm(env.DB, request, code, 'task.create', origin, allowedOrigin)
-      if (denyP) return denyP
-      if (getField(body, 'visibility') === 'admins' && who.ctx && !who.admin) {
-        return jsonResponse({ code: 'task_forbidden', error: '「管理者だけ」にできるのは管理者だけです' }, 403, origin, allowedOrigin)
-      }
-    } else {
-      // 前の行があるのは本文の id が文字のとき＝本文は物（null ではない）
-      const r = taskWriteCheck(prevTask, objectOrThrow(body, 'restore'), who, ctxCan)
-      // 消されていたら、直していた端末に知らせられるように deleted を付ける
-      if (r.stale) return resultResponse({ ok: true, created: false, stale: true, ...(prevTask.deleted_at ? { deleted: true } : {}) }, origin, allowedOrigin)
-      if (r.deny) return jsonResponse({ code: 'task_forbidden', error: r.deny }, 403, origin, allowedOrigin)
-      keepPrev = r.keepPrev
-    }
-    if (who.ctx && body && typeof body === 'object') {
-      if (!prevTask) { setField(body, 'createdBy', who.name); setField(body, 'createdById', who.id) }
-      if (getField(body, 'doneAt') && !prevTask?.done_at) { setField(body, 'doneBy', who.name); setField(body, 'doneById', who.id) }
-    }
-    // 変更の記録（AUDIT-001）は本体と同じ batch で書く（DATA-001）
-    const prevBody = prevTask ? { ...taskRowToBody(prevTask) } : null
-    const oldId = who.admin && prevTask?.assign_mode === 'person' && !prevTask.kind && !prevTask.visibility &&
-      !prevTask.done_at && !prevTask.deleted_at && prevTask.category !== 'event' && !prevTask.id.startsWith('auto_')
-      ? prevTask.assignee_id : null
-    const result = await handleTaskUpsert(env.DB, code, body, keepPrev, {
-      checked: prevTask,
-      logFor: (t, guard) => {
-        const ch = withUndoReason(taskChange(prevBody, { ...t }), undoReason)
-        const changed = oldId && t.assign === 'person' && t.assigneeId && t.assigneeId !== oldId &&
-          !t.deletedAt && !t.doneAt && !t.visibility && t.category !== 'event'
-        if (ch?.action === 'done' && prevTask?.reopen_count) ch.changes._rework = 'redone'
-        if (ch && changed) ch.changes._assignment = 'force'
-        const logs = ch ? logStatements(env.DB, code, who, [{ target: 'task', targetId: t.id, ...ch }], undefined, guard) : []
-        if (changed && oldId && t.assigneeId) logs.push(...assignmentNotices(env.DB,{code,id:t.id,at:t.updatedAt},[oldId,t.assigneeId],
-          {sql:guard.sql+' AND assignee_id=?',binds:[...guard.binds,t.assigneeId]}))
-        return logs
-      },
-    })
-    // 新しく追加されたときだけ、他の端末へ通知（応答は待たせない）
-    const rawPush = dotField(body, 'pushEndpoint')
-    const except = typeof rawPush === 'string' ? rawPush : ''
-    const task = 'task' in result ? result.task : undefined
-    const created = 'created' in result ? result.created : undefined
-    if (oldId && task?.assign === 'person' && task.assigneeId && oldId !== task.assigneeId &&
-        !task.deletedAt && !task.doneAt && !task.visibility && task.category !== 'event') {
-      for (const person of [oldId,task.assigneeId]) {
-        const job = notifyAssignment(env,code,person,'管理者が担当を変更しました。要確認をご覧ください')
-          .catch(() => console.warn('[push] assignment failed'))
-        ctx?.waitUntil?.(job)
-      }
-    } else notifyTaskSaved({ env, ctx, code }, { task, created, stale: 'stale' in result && result.stale }, prevTask, except)
-    const { task: _t, ...rest } = spreadOf(result)
-    // 重ねた結果を返す（端末は他の人の変更も含めた今の1件にそろえる）。同じところを先に直されていたら conflicts
-    if (patched && _t) return resultResponse({ ...rest, task: _t, ...(conflicts.length ? { conflicts } : {}) }, origin, allowedOrigin)
-    return resultResponse(rest, origin, allowedOrigin)
+    return postTask(route, body)
   }),
 
   storeRoute('GET|POST', /^\/tasks\/([\w-]{1,64})\/files$/, async (c,match) => {
@@ -169,7 +92,7 @@ export const STORE_TASK_ROUTES: Route<StoreCtx>[] = [
     }
     const body = await request.json().catch(() => ({}))
     const who = await _actor(env.DB, request, code, body)
-    return resultResponse(await handleTaskNoteAdd(env.DB, code, taskNotes[1] ?? '', body, who, { admin: !!who.admin || !who.ctx }), origin, allowedOrigin)
+    return resultResponse(await handleTaskNoteAdd(env.DB, { code, id: taskNotes[1] ?? '' }, body, who, { admin: !!who.admin || !who.ctx }), origin, allowedOrigin)
   }),
 
   // POST /store/:code/tasks/:id/mark … 「全員」のやることに自分の印（段 2-4。印は誰でも）
@@ -179,7 +102,7 @@ export const STORE_TASK_ROUTES: Route<StoreCtx>[] = [
     const body: unknown = await request.json().catch(() => ({}))
     const who = await _actor(env.DB, request, code, body)
     const before = getField(body, 'done') ? await loadTaskForWrite(env.DB, code, taskMark[1] ?? '') : null
-    const rm = await handleTaskMark(env.DB, code, taskMark[1] ?? '', who, !!getField(body, 'done'), {
+    const rm = await handleTaskMark(env.DB, { code, id: taskMark[1] ?? '' }, who, !!getField(body, 'done'), {
       admin: !!who.admin || !who.ctx,
       logFor: ({ doneAt }, guard) => logStatements(env.DB, code, who, [{ target: 'task', targetId: taskMark[1], action: 'mark',
         changes: { mark: [!getField(body, 'done'), !!getField(body, 'done')], ...(doneAt ? { doneAt: [null, doneAt] } : {}) } }], undefined, guard),
