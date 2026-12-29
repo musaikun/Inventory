@@ -35,6 +35,19 @@ function orientation(b: Bytes, t: number, end: number): number {
 const orientationSegment = (v: number): Bytes => new Uint8Array([
   0xff, 0xe1, 0, 34, 0x45, 0x78, 0x69, 0x66, 0, 0, 0x4d, 0x4d, 0, 42, 0, 0, 0, 8, 0, 1, 1, 0x12, 0, 3, 0, 0, 0, 1, 0, v, 0, 0, 0, 0, 0, 0])
 
+/** 残すマーカー: 注釈（FE）は捨て、APPn は JFIF・色（ICC）・Adobe だけ。それ以外のマーカーは残す */
+function keepJpegSegment(b: Bytes, i: number, m: number): boolean {
+  if (m === 0xfe) return false
+  if (m < 0xe0 || m > 0xef) return true
+  return m === 0xe0 && ascii(b, i + 4, 4) === 'JFIF' || m === 0xe2 && ascii(b, i + 4, 11) === 'ICC_PROFILE' || m === 0xee && ascii(b, i + 4, 5) === 'Adobe'
+}
+/** 画素の並びの終わり（次のマーカーの位置）。0xFF の次が 00・D0〜D7 なら続き。見つからなければ -1 */
+function scanEnd(b: Bytes, i: number): number {
+  const goesOn = (n: number) => { const c = b[n + 1] ?? 0; return b[n + 1] === 0 || (c >= 0xd0 && c <= 0xd7) }
+  let next = b.indexOf(0xff, i)
+  while (next >= 0 && goesOn(next)) next = b.indexOf(0xff, next + 2)
+  return next
+}
 /** 画像の終わり（EOI）より後ろは捨てる（連写・HDR 用の2枚目や動画が、位置情報を持ったまま付いていることがある） */
 function jpeg(b: Bytes): Bytes | null {
   const parts: Bytes[] = []
@@ -51,16 +64,12 @@ function jpeg(b: Bytes): Bytes | null {
     }
     const end = i + 2 + u16(b, i + 2)
     if (end < i + 4 || end > b.length) return null
-    const app = m >= 0xe0 && m <= 0xef
     if (m === 0xe1 && ascii(b, i + 4, 4) === 'Exif') turn = orientation(b, i + 10, end)
-    const keep = m === 0xfe ? false : !app || m === 0xe0 && ascii(b, i + 4, 4) === 'JFIF' || m === 0xe2 && ascii(b, i + 4, 11) === 'ICC_PROFILE' || m === 0xee && ascii(b, i + 4, 5) === 'Adobe'
-    if (keep) parts.push(b.subarray(i, end))
+    if (keepJpegSegment(b, i, m)) parts.push(b.subarray(i, end))
     i = end
     if (m !== 0xda) continue
-    // 画素の並び: 0xFF の次が 00・D0〜D7 なら続き
     scanned = true
-    let next = b.indexOf(0xff, i)
-    while (next >= 0 && (b[next + 1] === 0 || ((b[next + 1] ?? 0) >= 0xd0 && (b[next + 1] ?? 0) <= 0xd7))) next = b.indexOf(0xff, next + 2)
+    const next = scanEnd(b, i)
     if (next < 0) return null
     parts.push(b.subarray(i, next))
     i = next
@@ -133,9 +142,8 @@ function metaItems(b: Bytes, iinf: Box): Map<number, string> | null {
 }
 /** 項目が0件の Exif（読む側が壊れた Exif と扱わないように） */
 const EMPTY_EXIF = [0, 0, 0, 0, 0x4d, 0x4d, 0, 42, 0, 0, 0, 8, 0, 0, 0, 0, 0, 0]
-/** 中の位置がずれないよう、付加情報の中身をその場で0にする（向きは別の箱にあるので残る） */
-function heic(src: Bytes): Bytes | null {
-  const b = src.slice()
+/** 一番外の箱: ftyp・meta・mdat 以外の中身を0にし、meta を返す。動画つき（moov）・meta が無ければ null */
+function heicTop(b: Bytes): Box | null {
   const top = boxes(b, 0, b.length)
   const meta = top?.find(x => x.type === 'meta')
   if (!top || !meta) return null
@@ -143,37 +151,52 @@ function heic(src: Bytes): Bytes | null {
     if (x.type === 'moov') return null   // 動画つき。位置情報の置き場所を追いきれない
     if (!['ftyp', 'meta', 'mdat'].includes(x.type)) b.fill(0, x.body, x.end)
   }
+  return meta
+}
+/** meta の中: uuid・udta の中身を0にし、項目の一覧（iinf）・置き場所（iloc）・中に持つ中身（idat）を返す */
+function heicMeta(b: Bytes, meta: Box): { iloc: Box, idat: Box | undefined, ids: Map<number, string> } | null {
   const inner = boxes(b, meta.body + 4, meta.end)
   const iinf = inner?.find(x => x.type === 'iinf'), iloc = inner?.find(x => x.type === 'iloc'), idat = inner?.find(x => x.type === 'idat')
   if (!inner || !iinf || !iloc) return null
   const ids = metaItems(b, iinf)
   if (!ids) return null
   for (const x of inner) if (x.type === 'uuid' || x.type === 'udta') b.fill(0, x.body, x.end)
-
+  return { iloc, idat, ids }
+}
+/** 中の位置がずれないよう、付加情報の中身をその場で0にする（向きは別の箱にあるので残る） */
+function heic(src: Bytes): Bytes | null {
+  const b = src.slice()
+  const meta = heicTop(b)
+  const found = meta && heicMeta(b, meta)
+  if (!found) return null
+  return clearItems(b, found) ? b : null
+}
+/** iloc が指す付加情報の項目の中身を0にする（Exif は項目0件の Exif にする）。読めなければ false */
+function clearItems(b: Bytes, { iloc, idat, ids }: { iloc: Box, idat: Box | undefined, ids: Map<number, string> }): boolean {
   const v = b[iloc.body] ?? 0
-  if (v > 2) return null
+  if (v > 2) return false
   let i = iloc.body + 4
   const sizes = u16(b, i)
   const [off, len, base, idx] = [sizes >> 12, (sizes >> 8) & 15, (sizes >> 4) & 15, v ? sizes & 15 : 0]
   i += 2
   const read = (n: number) => { let x = 0; for (let k = 0; k < n; k++) x = x * 256 + (b[i + k] ?? 0); i += n; return x }
   for (let left = read(v < 2 ? 2 : 4); left > 0; left--) {
-    if (i >= iloc.end) return null
+    if (i >= iloc.end) return false
     const id = read(v < 2 ? 2 : 4), method = v ? read(2) & 15 : 0
     read(2)
     const from = read(base)
     for (let n = read(2); n > 0; n--) {
-      if (i >= iloc.end) return null
+      if (i >= iloc.end) return false
       read(idx)
       const at = from + read(off), size = read(len)
       if (!ids.has(id)) continue
       const start = method === 1 ? (idat?.body ?? NaN) + at : method === 0 ? at : NaN
-      if (!size || !(start + size <= b.length)) return null
+      if (!size || !(start + size <= b.length)) return false
       b.fill(0, start, start + size)
       if (ids.get(id) === 'Exif' && size >= EMPTY_EXIF.length) b.set(EMPTY_EXIF, start)
     }
   }
-  return b
+  return true
 }
 
 /** 種類は名前ではなく中身で決める（.jpg という名前の HEIC がある） */

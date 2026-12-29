@@ -54,18 +54,15 @@ import type { SessionRow } from './d1Rows.js'
 // 冪等性: どちらも同じ要求の再送で最終状態が変わらない。
 // completed になった後の active 更新は `handleSessionUpdate` が 409 で拒否する。
 
-export async function handleSessionComplete(
-  db: D1Database, code: string, sessionId: string, body: unknown, { actor = null }: { actor?: LogActor | null } = {},
-) {
-  if (_tooLarge(body)) return { _status: 413, error: 'データサイズが大きすぎます' }
+type Fail = { _status: number, code?: string, error: string }
 
+/** 在庫（無ければ {}）と品目数の上限 */
+function _stockLines(body: unknown): Fail | { lines: Record<string, unknown>, prices: unknown } {
   // 分割代入の既定値と同じく、無い（undefined）ときだけ {}。null は null のまま下の検証へ
   const rawInventory = getField(body, 'inventory')
   const rawPrices    = getField(body, 'prices')
   const inventory = rawInventory === undefined ? {} : rawInventory
   const prices    = rawPrices === undefined ? {} : rawPrices
-  const takenAt   = getField(body, 'takenAt')
-  const snapshot  = getField(body, 'snapshot')
   if (inventory == null || typeof inventory !== 'object' || Array.isArray(inventory)) {
     return { _status: 400, error: '在庫データの形式が不正です' }
   }
@@ -73,31 +70,17 @@ export async function handleSessionComplete(
   if (Object.keys(lines).length > MAX_LINES_PER_REQUEST) {
     return { _status: 413, error: '品目数が多すぎます' }
   }
+  return { lines, prices }
+}
 
-  const now   = _now()
-  const today = now.slice(0, 10)
-
-  // 棚卸日は **takenAt ひとつ**で決まる（DATA-002 再レビュー §2）。
-  // `inventory_lines.taken_at` になり、分析・カレンダーの日付そのもの。
-  const taken = parseDate(takenAt, today)
-  if (taken === null) return { _status: 400, code: 'invalid_date', error: '棚卸日の形式が不正です' }
-
-  const session = await db.prepare(
-    'SELECT id, type, status FROM sessions WHERE id = ? AND shop_code = ? AND deleted_at IS NULL'
-  ).bind(sessionId, code).first<Pick<SessionRow, 'id' | 'type' | 'status'>>()
-  if (!session) return { _status: 404, code: 'session_not_found', error: 'セッションが見つかりません' }
-
-  const type = session.type === 'order' ? 'order' : 'stock'
-  if (type === 'order') return _completeOrderSession(db, { code: code, sessionId: sessionId }, body, now, actor)
-
-  // ── 以降 stock ──────────────────────────────────────────────────────────────
+/** 棚卸の snapshot は必ず要り、その日付は棚卸日と同じ */
+function _snapshotCheck(snapshot: unknown, taken: string): Fail | { snapshot: object } {
   if (snapshot == null) {
     return { _status: 400, code: 'snapshot_required', error: '棚卸の明細（スナップショット）がありません' }
   }
   if (typeof snapshot !== 'object' || Array.isArray(snapshot)) {
     return { _status: 400, code: 'invalid_snapshot', error: 'スナップショットの形式が不正です' }
   }
-
   // snapshot.date は canonical 日付（takenAt）と一致していなければならない。
   // 旧実装は両方を別々に受理していたため、`inventory_lines.taken_at = 08-09` と
   // `store_history.snapshot_date = 08-10` という分裂した記録を作れた。
@@ -113,6 +96,126 @@ export async function handleSessionComplete(
       }
     }
   }
+
+  return { snapshot }
+}
+
+interface StockWrite { code: string, sessionId: string, taken: string, now: string, fingerprint: string, itemCount: number, totalValue: number | null }
+
+/** claim・セッションの更新（どちらも claim に従属する） */
+function _claimStatements(db: D1Database, w: StockWrite): D1PreparedStatement[] {
+  const { code, sessionId, taken, now, fingerprint, itemCount, totalValue } = w
+  // batch の先頭で claim を取る。PRIMARY KEY(shop_code, session_id) と
+  // `status <> 'completed'` により、**この batch で確定できるのは1要求だけ**。
+  // 以降の全文はこの claim 行の存在に従属するので、claim を取れなかった側は
+  // 1行も書き込めない（時刻 marker と違い、同一ミリ秒でも区別できる）。
+  const claimStatement = db.prepare(`
+    INSERT INTO session_completions
+      (shop_code, session_id, fingerprint, type, taken_at, item_count, total_value, completed_at)
+    SELECT ?, ?, ?, 'stock', ?, ?, ?, ?
+    WHERE EXISTS (
+      SELECT 1 FROM sessions s
+      WHERE s.id = ? AND s.shop_code = ? AND s.deleted_at IS NULL AND s.status <> 'completed'
+    )
+  `).bind(code, sessionId, fingerprint, taken, itemCount, totalValue, now, sessionId, code)
+
+  const sessionUpdate = db.prepare(`
+    UPDATE sessions
+    SET status = 'completed', ended_at = ?, item_count = ?, total_value = ?, reopened_at = NULL
+    WHERE id = ? AND shop_code = ? AND deleted_at IS NULL
+      AND ${completionClaimExists(code, sessionId, fingerprint).sql}
+  `).bind(now, itemCount, totalValue, sessionId, code,
+          ...completionClaimExists(code, sessionId, fingerprint).binds)
+
+  return [claimStatement, sessionUpdate]
+}
+
+/** batch が落ちたときの応答。検証環境では batch の構成を添える */
+async function _batchFailed(db: D1Database, w: StockWrite, e: unknown, shapeOf: { lineStatements: number, inv: number, snapshot: unknown }) {
+  const { code, sessionId, itemCount } = w
+  // 途中で落ちた場合、batch はトランザクションごと巻き戻る。
+  // 完了扱いにせず、クライアントが再送できる形で返す。
+  console.error('[storeHandler] session complete batch failed:', code, sessionId, getField(e, 'message') ?? e)
+  // 検証環境では batch の構成も添える。エラー文面だけでは、どの文が大きすぎるのか
+  // （明細のまとめ方なのか、別の文なのか）が切り分けられない。
+  // **文を実行し直さない** — 再実行すると一部だけ適用される危険がある。
+  const shape = _debugErrors
+    ? ` | stmts=${1 + 1 + shapeOf.lineStatements + 2} lines=${shapeOf.lineStatements}`
+      + ` items=${itemCount} inv=${shapeOf.inv}`
+      + ` snapKB=${Math.round(jsonByteLength(shapeOf.snapshot) / 1024)}`
+    : ''
+  // compound SELECT の上限に当たった場合だけ、実D1の数え方を測って添える。
+  // 明細は 19 項ずつに切ってあるので、これが出る時点で前提が違っている。
+  const probe = _debugErrors && /compound/i.test(String(getField(e, 'message') ?? ''))
+    ? ` | ${await _probeCompound(db)}`
+    : ''
+  return {
+    _status: 503, code: 'complete_failed', retryable: true,
+    error: '完了を保存できませんでした',
+    detail: _debugErrors ? `${_errDetail(e)}${shape}${probe}` : undefined,
+  }
+}
+
+/** batch の結果を読む。claim が取れていない・更新できていない・読み戻せないなら断る応答、通せば版（_written） */
+async function _stockResult(db: D1Database, w: StockWrite, results: D1Result[], lineCount: number) {
+  const { code, sessionId, fingerprint } = w
+  // claim を取れなかった = 直前に別要求が確定した / 既に completed だった /
+  // セッションが消えた（他店舗のものになった）。
+  // 明細も snapshot も claim 条件で 0 行なので、部分的に書かれた状態にはならない。
+  if (results?.[0]?.meta?.changes !== 1) {
+    const raced = await _settledCompletion(db, code, sessionId, fingerprint, {
+      type: 'stock', requireHistory: true,
+    })
+    if (raced) return raced
+    return await _claimFailureReason(db, code, sessionId)
+  }
+
+  // UPDATE が 0 行 = claim 直後にセッションが消えた/他店舗のものになった。
+  if (results?.[1]?.meta?.changes !== 1) {
+    return { _status: 404, code: 'session_not_found', error: 'セッションが見つかりません' }
+  }
+
+  // 読み戻しは本体の最後の文（記録帳の文は後ろに付く）
+  const stamp = readStampResult(results[3 + lineCount])
+  if (!stamp) {
+    console.error('[storeHandler] complete revision missing after write:', code, sessionId)
+    return {
+      _status: 503, code: 'complete_failed', retryable: true,
+      error: '完了を確認できませんでした',
+      // batch は通ったのに履歴の revision が読めない = snapshot 行が書かれていない
+      detail: _debugErrors ? 'snapshot row missing after batch' : undefined,
+    }
+  }
+
+  return { _written: stamp }
+}
+
+export async function handleSessionComplete(
+  db: D1Database, code: string, sessionId: string, body: unknown, { actor = null }: { actor?: LogActor | null } = {},
+) {
+  if (_tooLarge(body)) return { _status: 413, error: 'データサイズが大きすぎます' }
+  const parsed = _stockLines(body)
+  if ('error' in parsed) return parsed
+  const { lines, prices } = parsed
+
+  const now   = _now()
+  const today = now.slice(0, 10)
+
+  // 棚卸日は **takenAt ひとつ**で決まる（DATA-002 再レビュー §2）。
+  // `inventory_lines.taken_at` になり、分析・カレンダーの日付そのもの。
+  const taken = parseDate(getField(body, 'takenAt'), today)
+  if (taken === null) return { _status: 400, code: 'invalid_date', error: '棚卸日の形式が不正です' }
+
+  const session = await db.prepare(
+    'SELECT id, type, status FROM sessions WHERE id = ? AND shop_code = ? AND deleted_at IS NULL'
+  ).bind(sessionId, code).first<Pick<SessionRow, 'id' | 'type' | 'status'>>()
+  if (!session) return { _status: 404, code: 'session_not_found', error: 'セッションが見つかりません' }
+  if (session.type === 'order') return _completeOrderSession(db, { code: code, sessionId: sessionId }, body, now, actor)
+
+  // ── 以降 stock ──────────────────────────────────────────────────────────────
+  const snap = _snapshotCheck(getField(body, 'snapshot'), taken)
+  if ('error' in snap) return snap
+  const { snapshot } = snap
 
   const built = inventoryLineStatements(db, { sessionId, shopCode: code, takenAt: taken, inventory: lines, prices })
   // 数量・単価が業務契約に合わない場合は、何も書かずに 400 を返す（0 へ丸めない・DATA-001）。
@@ -145,28 +248,7 @@ export async function handleSessionComplete(
   if (settled) return settled
 
   const claim = completionClaimGuard(fingerprint)
-
-  // batch の先頭で claim を取る。PRIMARY KEY(shop_code, session_id) と
-  // `status <> 'completed'` により、**この batch で確定できるのは1要求だけ**。
-  // 以降の全文はこの claim 行の存在に従属するので、claim を取れなかった側は
-  // 1行も書き込めない（時刻 marker と違い、同一ミリ秒でも区別できる）。
-  const claimStatement = db.prepare(`
-    INSERT INTO session_completions
-      (shop_code, session_id, fingerprint, type, taken_at, item_count, total_value, completed_at)
-    SELECT ?, ?, ?, 'stock', ?, ?, ?, ?
-    WHERE EXISTS (
-      SELECT 1 FROM sessions s
-      WHERE s.id = ? AND s.shop_code = ? AND s.deleted_at IS NULL AND s.status <> 'completed'
-    )
-  `).bind(code, sessionId, fingerprint, taken, itemCount, totalValue, now, sessionId, code)
-
-  const sessionUpdate = db.prepare(`
-    UPDATE sessions
-    SET status = 'completed', ended_at = ?, item_count = ?, total_value = ?, reopened_at = NULL
-    WHERE id = ? AND shop_code = ? AND deleted_at IS NULL
-      AND ${completionClaimExists(code, sessionId, fingerprint).sql}
-  `).bind(now, itemCount, totalValue, sessionId, code,
-          ...completionClaimExists(code, sessionId, fingerprint).binds)
+  const w: StockWrite = { code, sessionId, taken, now, fingerprint, itemCount, totalValue }
 
   // 明細も claim に従属させる（JOIN 元の sessions 経由で相関）。
   const lineStatements = inventoryLineStatements(db, {
@@ -186,58 +268,13 @@ export async function handleSessionComplete(
     const ledger = _ledgerStmts(db, code, actor, [{ target: 'session', targetId: sessionId, action: 'complete',
       changes: { type: [null, 'stock'], date: [null, taken], count: [null, itemCount], digest: [null, fingerprint] } }],
     { sql: `SELECT 1 WHERE ${ex.sql}`, binds: ex.binds })
-    results = await batchWithLog(db, [claimStatement, sessionUpdate, ...lineStatements, snapStatement, stampStatement], ledger)
+    results = await batchWithLog(db, [..._claimStatements(db, w), ...lineStatements, snapStatement, stampStatement], ledger)
   } catch (e) {
-    // 途中で落ちた場合、batch はトランザクションごと巻き戻る。
-    // 完了扱いにせず、クライアントが再送できる形で返す。
-    console.error('[storeHandler] session complete batch failed:', code, sessionId, getField(e, 'message') ?? e)
-    // 検証環境では batch の構成も添える。エラー文面だけでは、どの文が大きすぎるのか
-    // （明細のまとめ方なのか、別の文なのか）が切り分けられない。
-    // **文を実行し直さない** — 再実行すると一部だけ適用される危険がある。
-    const shape = _debugErrors
-      ? ` | stmts=${1 + 1 + lineStatements.length + 2} lines=${lineStatements.length}`
-        + ` items=${itemCount} inv=${Object.keys(lines).length}`
-        + ` snapKB=${Math.round(jsonByteLength(canonical.snapshot) / 1024)}`
-      : ''
-    // compound SELECT の上限に当たった場合だけ、実D1の数え方を測って添える。
-    // 明細は 19 項ずつに切ってあるので、これが出る時点で前提が違っている。
-    const probe = _debugErrors && /compound/i.test(String(getField(e, 'message') ?? ''))
-      ? ` | ${await _probeCompound(db)}`
-      : ''
-    return {
-      _status: 503, code: 'complete_failed', retryable: true,
-      error: '完了を保存できませんでした',
-      detail: _debugErrors ? `${_errDetail(e)}${shape}${probe}` : undefined,
-    }
+    return _batchFailed(db, w, e, { lineStatements: lineStatements.length, inv: Object.keys(lines).length, snapshot: canonical.snapshot })
   }
-
-  // claim を取れなかった = 直前に別要求が確定した / 既に completed だった /
-  // セッションが消えた（他店舗のものになった）。
-  // 明細も snapshot も claim 条件で 0 行なので、部分的に書かれた状態にはならない。
-  if (results?.[0]?.meta?.changes !== 1) {
-    const raced = await _settledCompletion(db, code, sessionId, fingerprint, {
-      type: 'stock', requireHistory: true,
-    })
-    if (raced) return raced
-    return await _claimFailureReason(db, code, sessionId)
-  }
-
-  // UPDATE が 0 行 = claim 直後にセッションが消えた/他店舗のものになった。
-  if (results?.[1]?.meta?.changes !== 1) {
-    return { _status: 404, code: 'session_not_found', error: 'セッションが見つかりません' }
-  }
-
-  // 読み戻しは本体の最後の文（記録帳の文は後ろに付く）
-  const stamp = readStampResult(results[3 + lineStatements.length])
-  if (!stamp) {
-    console.error('[storeHandler] complete revision missing after write:', code, sessionId)
-    return {
-      _status: 503, code: 'complete_failed', retryable: true,
-      error: '完了を確認できませんでした',
-      // batch は通ったのに履歴の revision が読めない = snapshot 行が書かれていない
-      detail: _debugErrors ? 'snapshot row missing after batch' : undefined,
-    }
-  }
+  const done = await _stockResult(db, w, results, lineStatements.length)
+  if (!('_written' in done)) return done
+  const stamp = done._written
 
   return {
     ok: true, sessionId, type: 'stock', date: taken, itemCount, totalValue,
