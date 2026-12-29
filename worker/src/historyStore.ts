@@ -99,7 +99,7 @@ export function historySnapshotStatement(db: D1Database, code: string, snapshot:
  * batch は途中で中断できないので、文ごとに存在条件を閉じておく必要がある。
  */
 export function sessionSnapshotStatement(
-  db: D1Database, code: string, sessionId: string, snapshot: unknown, now: string, { claim = null }: { claim?: SqlGuard | null } = {},
+  db: D1Database, { code, sessionId }: { code: string, sessionId: string }, snapshot: unknown, now: string, { claim = null }: { claim?: SqlGuard | null } = {},
 ): D1PreparedStatement {
   const date = getField(snapshot, 'date') || now.slice(0, 10)
   const json = JSON.stringify({ ...spreadOf(snapshot), sessionId, date })

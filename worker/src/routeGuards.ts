@@ -17,12 +17,15 @@ export async function _requireAuth(db: D1Database, request: Request, code: strin
   return null
 }
 
+/** 応答に付ける CORS の値（ルーターが持っている origin と、許した origin） */
+export interface Cors { origin: string, allowedOrigin: string }
+
 /**
  * 役割の権限を確かめる（段 2-3）。オーナー・管理者は全部できる。スタッフは役割＋足し引き。
  * PIN の無い古い店舗（トークン無しで使える）は、これまで通りオーナーと同じに扱う。
  */
 export async function _requirePerm(
-  db: D1Database, request: Request, code: string, perms: string | string[], origin: string, allowedOrigin: string,
+  db: D1Database, request: Request, code: string, perms: string | string[], { origin, allowedOrigin }: Cors,
 ): Promise<Response | null> {
   const ctx = await authContext(db, request)
   if (!ctx) {
@@ -41,11 +44,11 @@ export async function _requirePerm(
 }
 /** perms のどれか1つがあれば通す（_requirePerm は全部を要求する） */
 export async function _requireAnyPerm(
-  db: D1Database, request: Request, code: string, perms: readonly [string, ...string[]], origin: string, allowedOrigin: string,
+  db: D1Database, request: Request, code: string, perms: readonly [string, ...string[]], cors: Cors,
 ): Promise<Response | null> {
   const ctx = await authContext(db, request)
   if (ctx && ctx.shopCode === code && perms.some(p => ctxCan(ctx, p))) return null
-  return _requirePerm(db, request, code, perms[0], origin, allowedOrigin)
+  return _requirePerm(db, request, code, perms[0], cors)
 }
 
 /** 記録に刻む「誰が」。ctx は店のトークンの持ち主（無い・別の店なら null） */

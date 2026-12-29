@@ -20,7 +20,7 @@ describe('トークンの保存形', () => {
     const login = await handleLogin(h.db, { shopCode: reg.shopCode, pin: '583920' })
     const { invite } = await handleStaffInvite(h.db, req(login.token), reg.shopCode, { name: '山田', role: 'arbeit' })
     const j = await handleStaffJoin(h.db, { token: invite.token, name: '山田', pin: '284713' })
-    await handleStaffAction(h.db, req(login.token), reg.shopCode, j.staffId, 'approve')
+    await handleStaffAction(h.db, req(login.token), { code: reg.shopCode, id: j.staffId }, 'approve')
     const staff = (await handleStaffPending(h.db, j.pendingKey)).token
 
     const stored = h.rows('SELECT token FROM auth_tokens').map(r => r.token)

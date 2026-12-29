@@ -15,7 +15,7 @@ async function setup(groups = ['inventory', 'tasks']) {
   const { token: owner, shopCode: code } = await handleRegister(h.db, { storeName: '本店', pin: '583920' })
   const { invite } = await handleStaffInvite(h.db, auth(owner), code, { name: '山田', groups })
   const j = await handleStaffJoin(h.db, { token: invite.token, name: '山田', pin: '284713' })
-  await handleStaffAction(h.db, auth(owner), code, j.staffId, 'approve')
+  await handleStaffAction(h.db, auth(owner), { code: code, id: j.staffId }, 'approve')
   const { token: staff } = await handleStaffPending(h.db, j.pendingKey)
   const env = { DB: h.db, ALLOWED_ORIGIN: 'https://app.test' }
   const get = async (path, t) => (await worker.fetch(new Request(`https://w.test/store/${code}${path}`, { headers: { Authorization: `Bearer ${t}` } }), env, { waitUntil: () => {} })).status
@@ -26,21 +26,21 @@ describe('権限の取り消しは、同じトークンの次の要求から効�
   it('スタッフを止めると、店のデータを読めなくなる', async () => {
     const s = await setup()
     expect(await s.get('/history', s.staff)).toBe(200)
-    await handleStaffAction(s.h.db, auth(s.owner), s.code, s.staffId, 'stop')
+    await handleStaffAction(s.h.db, auth(s.owner), { code: s.code, id: s.staffId }, 'stop')
     expect(await s.get('/history', s.staff)).toBe(401)
     expect(await s.get('/tasks', s.staff)).toBe(401)
   })
 
   it('スタッフを消すと、店のデータを読めなくなる', async () => {
     const s = await setup()
-    await handleStaffAction(s.h.db, auth(s.owner), s.code, s.staffId, 'delete')
+    await handleStaffAction(s.h.db, auth(s.owner), { code: s.code, id: s.staffId }, 'delete')
     expect(await s.get('/history', s.staff)).toBe(401)
   })
 
   it('権限のまとまりを外すと、その権限の経路だけ断る', async () => {
     const s = await setup()
     expect(await s.get('/history', s.staff)).toBe(200)
-    await handleStaffAction(s.h.db, auth(s.owner), s.code, s.staffId, 'grants', { groups: ['tasks'] })
+    await handleStaffAction(s.h.db, auth(s.owner), { code: s.code, id: s.staffId }, 'grants', { groups: ['tasks'] })
     expect(await s.get('/history', s.staff)).toBe(403)
     expect(await s.get('/tasks', s.staff)).toBe(200)
   })

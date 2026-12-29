@@ -37,8 +37,7 @@ async function add(s: Scope, input: unknown, nowIso: string, notify?: (title: st
   if (await db.prepare('SELECT 1 FROM notices WHERE shop_code = ? AND id = ?').bind(code, id).first()) return { ok: true, id }
   const write = db.prepare(`INSERT INTO notices (shop_code, id, title, body, created_by, created_by_id, created_at)
     VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING`).bind(code, id, title, text, name, actor, nowIso)
-  const [r] = await batchWithLog(db, write, logStatements(db, code, { id: actor, name }, [{ target: 'notice', targetId: id, action: 'create', changes: { name: [null, title] } }], nowIso,
-    { sql: 'SELECT 1 FROM notices WHERE shop_code = ? AND id = ? AND created_at = ?', binds: [code, id, nowIso] }))
+  const [r] = await batchWithLog(db, write, logStatements(db, code, { id: actor, name }, [{ target: 'notice', targetId: id, action: 'create', changes: { name: [null, title] } }], { nowIso: nowIso, guard: { sql: 'SELECT 1 FROM notices WHERE shop_code = ? AND id = ? AND created_at = ?', binds: [code, id, nowIso] } }))
   if (r?.meta.changes) notify?.(title)
   return { ok: true, id }
 }
@@ -48,8 +47,7 @@ async function remove({ db, code, ctx, actor, name }: Scope, id: string, nowIso:
   if (!row) return { _status: 404, error: 'お知らせが見つかりません' }
   if (!ctx.isAdmin && row.created_by_id !== actor) return deny()
   await batchWithLog(db, db.prepare('UPDATE notices SET removed_at = ? WHERE shop_code = ? AND id = ? AND removed_at IS NULL').bind(nowIso, code, id),
-    logStatements(db, code, { id: actor, name }, [{ target: 'notice', targetId: id, action: 'delete', changes: { name: [row.title, null] } }], nowIso,
-      { sql: 'SELECT 1 FROM notices WHERE shop_code = ? AND id = ? AND removed_at = ?', binds: [code, id, nowIso] }))
+    logStatements(db, code, { id: actor, name }, [{ target: 'notice', targetId: id, action: 'delete', changes: { name: [row.title, null] } }], { nowIso: nowIso, guard: { sql: 'SELECT 1 FROM notices WHERE shop_code = ? AND id = ? AND removed_at = ?', binds: [code, id, nowIso] } }))
   return { ok: true }
 }
 

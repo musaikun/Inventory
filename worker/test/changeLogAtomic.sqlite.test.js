@@ -36,7 +36,7 @@ const logs = () => sqlite.prepare('SELECT target, target_id, action, changes_jso
 const who = { id: 'owner', name: 'オーナー' }
 const logFor = prev => (t, guard) => {
   const ch = taskChange(prev, t)
-  return ch ? logStatements(db, 'S1', who, [{ target: 'task', targetId: t.id, ...ch }], undefined, guard) : []
+  return ch ? logStatements(db, 'S1', who, [{ target: 'task', targetId: t.id, ...ch }], { guard: guard }) : []
 }
 
 beforeEach(() => {

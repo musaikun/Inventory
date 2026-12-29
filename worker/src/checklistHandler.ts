@@ -286,8 +286,7 @@ export async function handleChecklistUpsert(
 /** 表を書く。変更の記録は同じ batch（DATA-001）で、この版が書けたときだけ足す */
 async function _writeList(db: D1Database, code: string, who: Who, prev: ChecklistRow | null, row: ListRow): Promise<ChecklistResult> {
   const ch = checklistChange(prev, row)
-  const logs = ch ? logStatements(db, code, who, [{ target: 'checklist', targetId: row.id, ...ch }], undefined,
-    { sql: 'SELECT 1 FROM checklists WHERE id = ? AND shop_code = ? AND updated_at = ?', binds: [row.id, code, row.updated_at] }) : []
+  const logs = ch ? logStatements(db, code, who, [{ target: 'checklist', targetId: row.id, ...ch }], { guard: { sql: 'SELECT 1 FROM checklists WHERE id = ? AND shop_code = ? AND updated_at = ?', binds: [row.id, code, row.updated_at] } }) : []
   const [res] = await batchWithLog(db, _upsertStatement(db, code, row, prev?.updated_at ?? ''), logs)
   if (prev && (res?.meta?.changes ?? 0) === 0) return _conflictView(db, code, row.id)
   return { ok: true, created: !prev, checklist: _list(row) }
@@ -359,9 +358,8 @@ function _markLedger(db: D1Database, c: MarkCtx, { cur, now, itemText, next }: {
     changes: {
       mark: [getField(cur, 's') ?? null, getField(now, 's') ?? null], ...reasonChange,
       _name: c.cl.name ?? '', _item: itemText, _date: c.date, ...(c.slot ? { _slot: c.slot } : {}),
-    } }], c.nowIso,
-  { sql: `SELECT 1 FROM checklist_runs WHERE shop_code = ? AND checklist_id = ? AND run_date = ? AND run_slot = ? AND marks_json = ? AND updated_at = ?`,
-    binds: [c.code, c.id, c.date, c.slot, next, c.nowIso] })
+    } }], { nowIso: c.nowIso, guard: { sql: `SELECT 1 FROM checklist_runs WHERE shop_code = ? AND checklist_id = ? AND run_date = ? AND run_slot = ? AND marks_json = ? AND updated_at = ?`,
+    binds: [c.code, c.id, c.date, c.slot, next, c.nowIso] } })
 }
 
 /** その回の記録を書く文（読んだ印のままのときだけ。まだ無ければ項目を写して作る） */

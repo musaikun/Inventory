@@ -65,7 +65,7 @@ function _auditRow(e: unknown, now: string): AuditRow | null {
  * requireSession: その店のセッション行があるときだけ書く（RoomDO は持ち主の確認を別に読まないので SQL で絞る）。
  */
 export function auditInsertStatements(
-  db: D1Database, code: string, sessionId: string, rows: readonly AuditRow[], now: string,
+  db: D1Database, { code, sessionId }: { code: string, sessionId: string }, rows: readonly AuditRow[], now: string,
   { requireSession = false }: { requireSession?: boolean } = {},
 ): D1PreparedStatement[] {
   return chunk(rows, AUDIT_ROWS_PER_STATEMENT).map(group => {
@@ -121,7 +121,7 @@ export async function handleAuditAppend(db: D1Database, code: string, sessionId:
   if (!owner) return { _status: 404, code: 'session_not_found', error: 'セッションが見つかりません' }
   if (owner.shop_code !== code) return { _status: 409, error: '保存できませんでした' }
 
-  const stmts = auditInsertStatements(db, code, sessionId, rows, now)
+  const stmts = auditInsertStatements(db, { code: code, sessionId: sessionId }, rows, now)
 
   try {
     await db.batch(stmts)

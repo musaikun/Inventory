@@ -54,7 +54,7 @@ export const STORE_STAFF_ROUTES: Route<StoreCtx>[] = [
   storeRoute('GET', '/presence', async ({ request, env, url, origin, allowedOrigin, code }) => {
     const deny = await _requireAuth(env.DB, request, code, origin, allowedOrigin)
     if (deny) return deny
-    const denyP = await _requirePerm(env.DB, request, code, 'monitor', origin, allowedOrigin)
+    const denyP = await _requirePerm(env.DB, request, code, 'monitor', { origin, allowedOrigin })
     if (denyP) return denyP
     return jsonResponse(await handlePresenceGet(env.DB, code, url.searchParams.get('days')), 200, origin, allowedOrigin)
   }),
@@ -74,7 +74,7 @@ export const STORE_STAFF_ROUTES: Route<StoreCtx>[] = [
   storeRoute('GET', /^\/staff\/([\w-]{1,64})\/activity$/, async ({ request, env, url, origin, allowedOrigin, code }, actMatch) => {
     const deny = await _requireAuth(env.DB, request, code, origin, allowedOrigin)
     if (deny) return deny
-    const denyP = await _requirePerm(env.DB, request, code, 'monitor', origin, allowedOrigin)
+    const denyP = await _requirePerm(env.DB, request, code, 'monitor', { origin, allowedOrigin })
     if (denyP) return denyP
     return jsonResponse(await handleStaffActivity(env.DB, code, actMatch[1] ?? '', url.searchParams.get('days')), 200, origin, allowedOrigin)
   }),
@@ -117,7 +117,7 @@ export const STORE_STAFF_ROUTES: Route<StoreCtx>[] = [
     const body = parsed.error ? {} : (parsed.body ?? {})
     const result = stAct[2] === 'unlock'
       ? await handleStaffUnlock(env.DB, request, code, stAct[1] ?? '')
-      : await handleStaffAction(env.DB, request, code, stAct[1] ?? '', stAct[2] ?? '', body)
+      : await handleStaffAction(env.DB, request, { code: code, id: stAct[1] ?? '' }, stAct[2] ?? '', body)
     if (stAct[2] === 'delete' && getField(result, 'staff')) ctx?.waitUntil?.(purgeFiles(env.IMAGES, personalPrefix(code, stAct[1] ?? '')))
     return resultResponse(result, origin, allowedOrigin)
   }),
@@ -128,13 +128,13 @@ export const STORE_STAFF_ROUTES: Route<StoreCtx>[] = [
 
   // POST /store/:code/images … 品目の画像を保存（要認証・端末で圧縮済みの thumb / full）
   storeRoute('POST', '/images', async ({ request, env, origin, allowedOrigin, code }) => {
-    const deny = await _requirePerm(env.DB, request, code, 'item.edit', origin, allowedOrigin)
+    const deny = await _requirePerm(env.DB, request, code, 'item.edit', { origin, allowedOrigin })
     if (deny) return deny
     return resultResponse(await handleImageUpload(env.IMAGES, code, request), origin, allowedOrigin)
   }),
   // DELETE /store/:code/images/:id （要認証）
   storeRoute('DELETE', /^\/images\/([0-9a-f]{32})$/, async ({ request, env, origin, allowedOrigin, code }, imageDelMatch) => {
-    const deny = await _requirePerm(env.DB, request, code, 'item.edit', origin, allowedOrigin)
+    const deny = await _requirePerm(env.DB, request, code, 'item.edit', { origin, allowedOrigin })
     if (deny) return deny
     return resultResponse(await handleImageDelete(env.IMAGES, code, imageDelMatch[1] ?? ''), origin, allowedOrigin)
   }),

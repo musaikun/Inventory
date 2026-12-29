@@ -52,7 +52,7 @@ describe('記録の文', () => {
   const fakeDb = () => ({ prepare: sql => ({ sql, bind: (...binds) => ({ sql, binds }) }) })
   it('欠けた行は書かない。名前は40字、ID は120字まで', () => {
     const rows = [null, { target: 't' }, { target: 't', targetId: 0, action: 'a' }, { target: 't', targetId: 'x'.repeat(130), action: 'a' }]
-    const st = logStatements(fakeDb(), 'S', { id: 'u', name: 'n'.repeat(50) }, rows, 'NOW')
+    const st = logStatements(fakeDb(), 'S', { id: 'u', name: 'n'.repeat(50) }, rows, { nowIso: 'NOW' })
     expect(st).toHaveLength(1)
     expect(st[0].binds).toEqual(['S', 'NOW', 'u', 'n'.repeat(40), 't', 'x'.repeat(120), 'a', '{}'])
     expect(logStatements(fakeDb(), 'S', null, null)).toEqual([])

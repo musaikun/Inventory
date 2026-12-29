@@ -44,9 +44,9 @@ afterEach(() => sqlite?.close())
 async function staffToken(name, role, groups = null) {
   const { invite } = await handleStaffInvite(db, req(owner), code, { name, role })
   const j = await handleStaffJoin(db, { token: invite.token, name, pin: '284713' })
-  await handleStaffAction(db, req(owner), code, j.staffId, 'approve')
+  await handleStaffAction(db, req(owner), { code: code, id: j.staffId }, 'approve')
   const g = groups ?? (role === 'arbeit' ? ['tasks'] : null)
-  if (g) await handleStaffAction(db, req(owner), code, j.staffId, 'grants', { groups: g })
+  if (g) await handleStaffAction(db, req(owner), { code: code, id: j.staffId }, 'grants', { groups: g })
   return (await handleStaffPending(db, j.pendingKey)).token
 }
 const call = (path, method, body, tok) => worker.fetch(new Request(`https://w.test${path}`, {

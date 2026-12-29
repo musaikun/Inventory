@@ -60,12 +60,13 @@ export async function handleExportGet(
   if (!EXPORT_KINDS.includes(kind)) return { _status: 400, error: '書き出す種類が違います' }
   const from = _date(q.from), to = _date(q.to)
   const cur = _cursor(q.next)
-  if (kind === 'tasks') return _tasks(db, code, from, to, cur, who)
+  if (kind === 'tasks') return _tasks(db, code, { from, to }, cur, who)
   if (kind === 'checklists') return _checklists(db, code, from, to, cur)
-  return _changes(db, code, from, to, cur, who)
+  return _changes(db, code, { from, to }, cur, who)
 }
 
-async function _tasks(db: D1Database, code: string, from: string, to: string, cur: Cursor, who: ExportWho): Promise<ExportPage> {
+interface Range { from: string, to: string }
+async function _tasks(db: D1Database, code: string, { from, to }: Range, cur: Cursor, who: ExportWho): Promise<ExportPage> {
   const where = ['shop_code = ?'], binds: unknown[] = [code]
   if (from) { where.push('task_date >= ?'); binds.push(from) }
   if (to) { where.push('task_date <= ?'); binds.push(to) }
@@ -127,7 +128,7 @@ async function _checklists(db: D1Database, code: string, from: string, to: strin
   return { kind: 'checklists', rows, next: list.length === EXPORT_PAGE ? `${last!.run_date}|${last!.rid}` : null }
 }
 
-async function _changes(db: D1Database, code: string, from: string, to: string, cur: Cursor, who: ExportWho): Promise<ExportPage> {
+async function _changes(db: D1Database, code: string, { from, to }: Range, cur: Cursor, who: ExportWho): Promise<ExportPage> {
   const where = ['shop_code = ?'], binds: unknown[] = [code]
   if (from) { where.push('at >= ?'); binds.push(jstDayStartIso(from)) }
   if (to) { where.push('at < ?'); binds.push(jstDayStartIso(to, 1)) }

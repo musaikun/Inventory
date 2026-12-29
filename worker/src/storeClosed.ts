@@ -28,8 +28,7 @@ export async function saveClosed(db: D1Database, code: string, body: unknown, wh
   const write = db.prepare(`INSERT INTO store_closed (shop_code, body_json, updated_at) VALUES (?, ?, ?)
     ON CONFLICT(shop_code) DO UPDATE SET body_json = excluded.body_json, updated_at = excluded.updated_at WHERE store_closed.updated_at = ?`)
     .bind(code, json, at, prev.updatedAt ?? '')
-  const logs = logStatements(db, code, who, [{ target: 'checklist', targetId: 'closed', action: 'edit', changes: { closed: [_words(prev) || null, _words(next) || null], _name: '店の休業日' } }], undefined,
-    { sql: 'SELECT 1 FROM store_closed WHERE shop_code = ? AND updated_at = ? AND body_json = ?', binds: [code, at, json] })
+  const logs = logStatements(db, code, who, [{ target: 'checklist', targetId: 'closed', action: 'edit', changes: { closed: [_words(prev) || null, _words(next) || null], _name: '店の休業日' } }], { guard: { sql: 'SELECT 1 FROM store_closed WHERE shop_code = ? AND updated_at = ? AND body_json = ?', binds: [code, at, json] } })
   const [r] = await batchWithLog(db, write, logs)
   if (!r?.meta?.changes) return { ok: true, conflict: true, closed: await loadClosed(db, code) }
   return { ok: true, closed: { week: next.week, dates: next.dates, updatedAt: at } }

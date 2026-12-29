@@ -133,7 +133,7 @@ export class RoomAuditLog {
             rows.push(row)
           }
           const stmts: D1PreparedStatement[] = []
-          for (const [sid, rows] of bySession) stmts.push(...auditInsertStatements(db, String(code), String(sid), rows, now, { requireSession: true }))
+          for (const [sid, rows] of bySession) stmts.push(...auditInsertStatements(db, { code: String(code), sessionId: String(sid) }, rows, now, { requireSession: true }))
           if (stmts.length) await db.batch(stmts)
           // 書けたキーだけ消す（書いている間に足されたものは残る）
           await this.state.storage.delete([...box.keys()])

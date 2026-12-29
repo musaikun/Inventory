@@ -112,8 +112,7 @@ export async function handleSessionReopen(
   const stillDone = "EXISTS (SELECT 1 FROM sessions x WHERE x.id = ? AND x.shop_code = ? AND x.status = 'completed' AND x.deleted_at IS NULL)"
   // 記録帳（REC-001 段2）: 再開したこと。この再開の控えが書けたときだけ
   const ledger = who.id || who.name
-    ? logStatements(db, code, { id: who.id, name: who.name }, [{ target: 'session', targetId: sessionId, action: 'reopen', changes: { type: [null, 'stock'], date: [null, getField(snap, 'date') ?? null] } }], now,
-      { sql: 'SELECT 1 FROM session_reopens WHERE shop_code = ? AND session_id = ? AND reopened_at = ? AND reopened_by_id = ?', binds: [code, sessionId, now, who.id ?? ''] })
+    ? logStatements(db, code, { id: who.id, name: who.name }, [{ target: 'session', targetId: sessionId, action: 'reopen', changes: { type: [null, 'stock'], date: [null, getField(snap, 'date') ?? null] } }], { nowIso: now, guard: { sql: 'SELECT 1 FROM session_reopens WHERE shop_code = ? AND session_id = ? AND reopened_at = ? AND reopened_by_id = ?', binds: [code, sessionId, now, who.id ?? ''] } })
     : []
   let results: D1Result[]
   try {

@@ -45,7 +45,7 @@ afterEach(() => sqlite?.close())
 async function joinAndApprove(name = '山田', role = 'arbeit', pin = '284713') {
   const { invite } = await handleStaffInvite(db, req(owner), code, { name, role })
   const j = await handleStaffJoin(db, { token: invite.token, name, pin })
-  await handleStaffAction(db, req(owner), code, j.staffId, 'approve')
+  await handleStaffAction(db, req(owner), { code: code, id: j.staffId }, 'approve')
   const p = await handleStaffPending(db, j.pendingKey)
   return { staffId: j.staffId, token: p.token, pendingKey: j.pendingKey }
 }
@@ -68,7 +68,7 @@ describe('招待 → 申請 → 承認', () => {
     expect((await handleStaffJoin(db, { token: invite.token, name: '別人', pin: '284713' }))._status).toBe(404)   // 使用済み
     expect((await handleStaffPending(db, j.pendingKey)).status).toBe('pending')
     expect((await handleStaffLogin(db, { shopCode: code, name: '山田', pin: '284713', deviceId: 'd1' })).code).toBe('pending')
-    await handleStaffAction(db, req(owner), code, j.staffId, 'approve')
+    await handleStaffAction(db, req(owner), { code: code, id: j.staffId }, 'approve')
     const p = await handleStaffPending(db, j.pendingKey)
     expect(p.status).toBe('active')
     expect(p.staff).toEqual({ id: j.staffId, name: '山田', role: 'arbeit', grants: { v: 2, groups: ['inventory', 'tasks'] } })   // 招待した人は在庫管理とタスク管理
@@ -101,10 +101,10 @@ describe('権限と停止', () => {
 
   it('停止・削除でトークンが即座に無効。削除済みは名前を残し暗証番号を消す', async () => {
     const { staffId, token } = await joinAndApprove()
-    await handleStaffAction(db, req(owner), code, staffId, 'stop')
+    await handleStaffAction(db, req(owner), { code: code, id: staffId }, 'stop')
     expect(await verifyAuthToken(db, token)).toBeNull()
     expect((await handleStaffLogin(db, { shopCode: code, name: '山田', pin: '284713', deviceId: 'd1' })).code).toBe('stopped')
-    await handleStaffAction(db, req(owner), code, staffId, 'delete')
+    await handleStaffAction(db, req(owner), { code: code, id: staffId }, 'delete')
     const row = sqlite.prepare('SELECT name, status, pin_hash FROM staff WHERE id = ?').get(staffId)
     expect(row).toEqual({ name: '山田', status: 'deleted', pin_hash: null })
   })
@@ -142,7 +142,7 @@ describe('権限は人ごとの4つのまとまり（User決定 2026-10-15）', 
     let ctx = await authContext(db, req(token))
     for (const p of ['count', 'stock.start', 'order.finish', 'sort', 'money', 'task.create']) expect(ctxCan(ctx, p)).toBe(true)
     for (const p of ['item.admin', 'report', 'monitor', 'staff', 'item.purge']) expect(ctxCan(ctx, p)).toBe(false)
-    await handleStaffAction(db, req(owner), code, staffId, 'grants', { groups: ['data', 'report', 'bogus'] })
+    await handleStaffAction(db, req(owner), { code: code, id: staffId }, 'grants', { groups: ['data', 'report', 'bogus'] })
     ctx = await authContext(db, req(token))
     expect(ctx.grants).toEqual({ v: 2, groups: ['data', 'report'] })
     expect(ctxCan(ctx, 'stock.start')).toBe(false)
@@ -150,7 +150,7 @@ describe('権限は人ごとの4つのまとまり（User決定 2026-10-15）', 
     expect(ctxCan(ctx, 'monitor')).toBe(true)
     expect(ctxCan(ctx, 'task.complete')).toBe(true)   // 完了の印は誰でも
     // 肩書きを社員にしても、できることは変わらない
-    await handleStaffAction(db, req(owner), code, staffId, 'role', { role: 'shain' })
+    await handleStaffAction(db, req(owner), { code: code, id: staffId }, 'role', { role: 'shain' })
     ctx = await authContext(db, req(token))
     expect(groupsOf(ctx.role, ctx.grants)).toEqual(['data', 'report'])
     // スタッフの管理・全品目の削除は管理者だけ
@@ -168,7 +168,7 @@ describe('サーバーで権限を守る（ルーター経由）', () => {
     const worker = (await import('../src/index.js')).default
     const env = { DB: db, ALLOWED_ORIGIN: 'http://localhost:5199' }
     const { token, staffId } = await joinAndApprove('山田', 'arbeit')
-    await handleStaffAction(db, req(owner), code, staffId, 'grants', { groups: ['tasks'] })
+    await handleStaffAction(db, req(owner), { code: code, id: staffId }, 'grants', { groups: ['tasks'] })
     const call = (path, method, body, tok = token) => worker.fetch(new Request(`https://w.test${path}`, {
       method, headers: { Authorization: `Bearer ${tok}`, 'Content-Type': 'application/json', Origin: 'http://localhost:5199' },
       body: body ? JSON.stringify(body) : undefined,
@@ -221,7 +221,7 @@ describe('「誰が」を本人へ（段 2-2）', () => {
 
     await call(`/store/${code}/movements`, 'POST', { type: 'in', date: '2026-10-07', by: 'なりすまし', lines: [{ item: 'トマト', qty: 1, unit: '個' }] })
 
-    await handleStaffAction(db, req(owner), code, staffId, 'delete')
+    await handleStaffAction(db, req(owner), { code: code, id: staffId }, 'delete')
     t = mine(await (await call(`/store/${code}/tasks`, 'GET', null, owner)).json())
     expect(t.createdBy).toBe('佐藤（削除済み）')
     const s2 = await (await call(`/store/${code}/sessions`, 'GET', null, owner)).json()
@@ -277,7 +277,7 @@ describe('やることの担当（段 2-4）', () => {
     expect((await call(`/store/${code}/tasks`, 'POST', { ...person, doneAt: later(2), updatedAt: later(2) }, a.token)).status).toBe(200)
     expect((await get()).doneBy).toBe('山田')
 
-    await handleStaffAction(db, req(owner), code, a.staffId, 'delete')
+    await handleStaffAction(db, req(owner), { code: code, id: a.staffId }, 'delete')
     expect((await get()).assigneeName).toBe('山田（削除済み）')
   })
 })
@@ -520,15 +520,15 @@ describe('参加申請を管理者のやることに（User決定 2026-10-14）'
     expect((await call(`/store/${code}/tasks`, 'POST', { ...t, doneAt: later, updatedAt: later }, admin.token)).status).toBe(403)
     expect((await call(`/store/${code}/tasks`, 'POST', { ...t, deletedAt: later, updatedAt: later })).status).toBe(403)
     // 断ったら自動で完了（断った人で）
-    await handleStaffAction(db, req(admin.token), code, j.staffId, 'reject')
+    await handleStaffAction(db, req(admin.token), { code: code, id: j.staffId }, 'reject')
     t = (await tasks()).find(x => x.refId === j.staffId)
     expect(t).toMatchObject({ text: '山田さんの参加申請：お断りしました', doneBy: '店長', doneById: admin.staffId })
     // 管理者は1人: 2人目の招待・役割の変更は断る
     expect((await handleStaffInvite(db, req(owner), code, { name: '副店長', role: 'admin' }))._status).toBe(409)
     const b = await joinAndApprove('佐藤', 'shain')
-    expect((await handleStaffAction(db, req(owner), code, b.staffId, 'role', { role: 'admin' }))._status).toBe(409)
-    await handleStaffAction(db, req(owner), code, admin.staffId, 'role', { role: 'shain' })
-    expect((await handleStaffAction(db, req(owner), code, b.staffId, 'role', { role: 'admin' })).staff.role).toBe('admin')
+    expect((await handleStaffAction(db, req(owner), { code: code, id: b.staffId }, 'role', { role: 'admin' }))._status).toBe(409)
+    await handleStaffAction(db, req(owner), { code: code, id: admin.staffId }, 'role', { role: 'shain' })
+    expect((await handleStaffAction(db, req(owner), { code: code, id: b.staffId }, 'role', { role: 'admin' })).staff.role).toBe('admin')
   })
 
   it('1日たっても決まっていなければ、もう一度知らせる印を付ける（その後も1日ごと）', async () => {
@@ -597,7 +597,7 @@ describe('招待のときに権限を選ぶ（肩書きはやめる・User 2026-
     const { invite } = await handleStaffInvite(db, req(owner), code, { name: '田中', groups: ['tasks', 'report'] })
     expect(invite.groups).toEqual(['tasks', 'report'])
     const j = await handleStaffJoin(db, { token: invite.token, name: '田中', pin: '284713' })
-    await handleStaffAction(db, req(owner), code, j.staffId, 'approve')
+    await handleStaffAction(db, req(owner), { code: code, id: j.staffId }, 'approve')
     const list = await handleStaffList(db, req(owner), code)
     const me = list.staff.find(s => s.id === j.staffId)
     expect(me.groups).toEqual(['tasks', 'report'])

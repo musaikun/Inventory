@@ -235,7 +235,7 @@ export async function handleStaffInviteRevoke(db: D1Database, request: Request, 
  * 停止・削除・断るは、その人のトークンを即座に消す。
  */
 export async function handleStaffAction(
-  db: D1Database, request: Request, code: string, id: string, action: string, body: { role?: unknown, groups?: unknown } | null | undefined = {},
+  db: D1Database, request: Request, { code, id }: { code: string, id: string }, action: string, body: { role?: unknown, groups?: unknown } | null | undefined = {},
 ): Promise<StaffDeny | { staff: StaffView }> {
   const { deny, ctx } = await _requireAdmin(db, request, code)
   if (deny) return deny
@@ -305,13 +305,13 @@ export async function handleStaffAction(
   if (after.status && st.status !== after.status) changes.status = [st.status, after.status]
   if (after.role && st.role !== after.role) changes.role = [st.role, after.role]
   if (after.grants_json !== undefined && (st.grants_json ?? null) !== after.grants_json) changes.groups = [st.grants_json ?? null, after.grants_json]
-  await batchWithLog(db, stmts, logStatements(db, code, actor, [{ target: 'staff', targetId: id, action, changes }], now))
+  await batchWithLog(db, stmts, logStatements(db, code, actor, [{ target: 'staff', targetId: id, action, changes }], { nowIso: now }))
   // 付け足し（名前の印・参加申請のやること）は表示のため。失敗しても操作は済んでいる
-  if (action === 'approve') await resolveJoinTask(db, code, id, st.name, '承認しました', actor).catch(() => {})
-  if (action === 'reject') await resolveJoinTask(db, code, id, st.name, 'お断りしました', actor).catch(() => {})
+  if (action === 'approve') await resolveJoinTask(db, code, { id: id, name: st.name }, '承認しました', actor).catch(() => {})
+  if (action === 'reject') await resolveJoinTask(db, code, { id: id, name: st.name }, 'お断りしました', actor).catch(() => {})
   if (action === 'delete') {
     await _markDeletedInRecords(db, code, id, st.name, now).catch((e: unknown) => console.warn('[staff] mark deleted failed:', getField(e, 'message') ?? e))
-    if (st.status === 'pending') await resolveJoinTask(db, code, id, st.name, '取り消しました', actor).catch(() => {})
+    if (st.status === 'pending') await resolveJoinTask(db, code, { id: id, name: st.name }, '取り消しました', actor).catch(() => {})
   }
   // 上で読んだ行（消しても行は残す）
   const row = await db.prepare('SELECT * FROM staff WHERE id = ?').bind(id).first<StaffRow>()

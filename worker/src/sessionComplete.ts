@@ -88,7 +88,7 @@ export async function handleSessionComplete(
   if (!session) return { _status: 404, code: 'session_not_found', error: 'セッションが見つかりません' }
 
   const type = session.type === 'order' ? 'order' : 'stock'
-  if (type === 'order') return _completeOrderSession(db, code, sessionId, body, now, actor)
+  if (type === 'order') return _completeOrderSession(db, { code: code, sessionId: sessionId }, body, now, actor)
 
   // ── 以降 stock ──────────────────────────────────────────────────────────────
   if (snapshot == null) {
@@ -175,7 +175,7 @@ export async function handleSessionComplete(
 
   // 表示・分析用スナップショットも同じ batch に載せる（DATA-001 / 第2セッション）。
   // sessions を参照する INSERT ... SELECT なので snapshot だけが残ることはない。
-  const snapStatement = sessionSnapshotStatement(db, code, sessionId, canonical.snapshot, now, { claim })
+  const snapStatement = sessionSnapshotStatement(db, { code: code, sessionId: sessionId }, canonical.snapshot, now, { claim })
   // revision の読み戻しも同じ batch。別要求の revision を自分の応答にしない。
   const stampStatement = historyStampStatement(db, code, { sessionId })
 
@@ -369,7 +369,7 @@ async function _settledCompletion(
  * 確定は claim（migration 0016）が持ち、同じ `itemCount` の再送だけを冪等成功にする。
  */
 async function _completeOrderSession(
-  db: D1Database, code: string, sessionId: string, body: unknown, now: string, actor: LogActor | null = null,
+  db: D1Database, { code, sessionId }: { code: string, sessionId: string }, body: unknown, now: string, actor: LogActor | null = null,
 ) {
   const inventory = getField(body, 'inventory')
   const snapshot  = getField(body, 'snapshot')

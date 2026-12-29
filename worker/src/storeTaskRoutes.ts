@@ -105,7 +105,7 @@ export const STORE_TASK_ROUTES: Route<StoreCtx>[] = [
     const rm = await handleTaskMark(env.DB, { code, id: taskMark[1] ?? '' }, who, !!getField(body, 'done'), {
       admin: !!who.admin || !who.ctx,
       logFor: ({ doneAt }, guard) => logStatements(env.DB, code, who, [{ target: 'task', targetId: taskMark[1], action: 'mark',
-        changes: { mark: [!getField(body, 'done'), !!getField(body, 'done')], ...(doneAt ? { doneAt: [null, doneAt] } : {}) } }], undefined, guard),
+        changes: { mark: [!getField(body, 'done'), !!getField(body, 'done')], ...(doneAt ? { doneAt: [null, doneAt] } : {}) } }], { guard: guard }),
     })
     // 最後の1人の印で完了したとき
     if (before && !before.done_at && 'doneAt' in rm && rm.doneAt) notifyTaskDone({ env, ctx, code }, before, who)

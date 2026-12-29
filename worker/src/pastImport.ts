@@ -219,12 +219,7 @@ export async function handlePastImportCreate(
   // 4) 表示・分析用スナップショット。server が組み立てた canonical 版だけを保存する。
   //    sessions を参照する INSERT ... SELECT なので、2) が行を作れなかった場合に
   //    snapshot だけが残ることはない。claim にも従属させる。
-  statements.push(sessionSnapshotStatement(
-    db, code, sessionId,
-    _canonicalSnapshot({ sessionId, date, rows, totalValue, batch, now }),
-    now,
-    { claim: sClaim },
-  ))
+  statements.push(sessionSnapshotStatement(db, { code: code, sessionId: sessionId }, _canonicalSnapshot({ sessionId, date, rows, totalValue, batch, now }), now, { claim: sClaim }))
 
   // 5) ユーザーが明示的に「上書き」を選んだセッションだけを消す。
   //    件数によらず**5文**へ集約する。1件5文だと50件で250文になり、D1 の
@@ -266,7 +261,7 @@ export async function handlePastImportCreate(
       statements.push(...logStatements(db, code, actor, replaceIds.map(id => ({
         target: 'session', targetId: id, action: 'replace',
         changes: { type: [null, 'stock'], date: [null, date], _by: sessionId, _batch: batch },
-      })), now, { sql: `SELECT 1 WHERE ${claim.sql}`, binds: claim.binds }))
+      })), { nowIso: now, guard: { sql: `SELECT 1 WHERE ${claim.sql}`, binds: claim.binds } }))
     }
   }
 
@@ -351,8 +346,7 @@ export async function handlePastImportCancel(db: D1Database, code: string, batch
   let results: D1Result[]
   try {
     // 記録帳: 取込の取り消し（REC-003）。消す前に、消すものがあるときだけ足す
-    const ledger = actor ? logStatements(db, code, actor, [{ target: 'import', targetId: batch, action: 'cancel', changes: {} }],
-      _now(), { sql: `${target} LIMIT 1`, binds: [code, batch] }) : []
+    const ledger = actor ? logStatements(db, code, actor, [{ target: 'import', targetId: batch, action: 'cancel', changes: {} }], { nowIso: _now(), guard: { sql: `${target} LIMIT 1`, binds: [code, batch] } }) : []
     results = await db.batch([
       db.prepare(target).bind(code, batch),
       ...ledger,

@@ -48,8 +48,7 @@ export async function changeRework({db,code,actor,id,version,action,push}:TaskAc
   const changes = { _rework:action,
     ...(action === 'declineRework' || action === 'adminReopen' ? {reason:[null,reason]} : {}),
     ...(undo ? {doneAt:[row.done_at,null],_previousBy:row.done_by_id} : {}) }
-  const logs = logStatements(db,code,actor,[{target:'task',targetId:id,action:undo ? 'undo' : 'edit',changes}],at,
-    {sql:'SELECT 1 FROM tasks WHERE '+where,binds})
+  const logs = logStatements(db, code, actor, [{target:'task',targetId:id,action:undo ? 'undo' : 'edit',changes}], { nowIso: at, guard: {sql:'SELECT 1 FROM tasks WHERE '+where,binds} })
   const write = db.prepare('UPDATE tasks SET updated_at=?, '+op.set+' WHERE '+where).bind(at,...(op.values ?? []),...binds)
   const result = await db.batch([...logs,write])
   if (!result.at(-1)?.meta.changes) return conflict

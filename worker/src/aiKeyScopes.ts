@@ -38,7 +38,7 @@ export async function updateAiKeyScopes(
   const guard = { sql: 'SELECT 1 FROM ai_keys WHERE id = ? AND shop_code = ? AND revoked_at IS NULL AND scopes_json = ?', binds: [id, code, json] }
   await db.batch([
     db.prepare('UPDATE ai_keys SET scopes_json = ? WHERE id = ? AND shop_code = ? AND revoked_at IS NULL').bind(json, id, code),
-    ...logStatements(db, code, actor, [{ target: 'ai_key', targetId: id, action: 'scopes', changes: { _name: row.name, scopes: [before, after] } }], undefined, guard),
+    ...logStatements(db, code, actor, [{ target: 'ai_key', targetId: id, action: 'scopes', changes: { _name: row.name, scopes: [before, after] } }], { guard: guard }),
   ])
   return { ok: true, scopes: after, changed: true }
 }

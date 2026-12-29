@@ -20,8 +20,7 @@ export async function confirmReassignment(db:D1Database, code:string, actor:Acto
   if (typeof notice !== 'string' || !notice || notice.length > 40) return conflict
   const where = 'shop_code=? AND task_id=? AND actor_id=? AND notice_at=?'
   const binds = [code,id,actor.id,notice]
-  const logs = logStatements(db,code,actor,[{target:'task',targetId:id,action:'edit',changes:{_assignment:'ack'}}],
-    undefined,{sql:'SELECT 1 FROM task_reassign WHERE '+where,binds})
+  const logs = logStatements(db, code, actor, [{target:'task',targetId:id,action:'edit',changes:{_assignment:'ack'}}], { guard: {sql:'SELECT 1 FROM task_reassign WHERE '+where,binds} })
   const result = await db.batch([...logs,db.prepare('DELETE FROM task_reassign WHERE '+where).bind(...binds)])
   return result.at(-1)?.meta.changes ? {ok:true} : conflict
 }
@@ -48,8 +47,8 @@ export async function forceReassignment({db,code,actor,id,version,push}:TaskActi
   if (!prev) return conflict
   const at = serverUpdatedAt(version)
   const guard = {sql:'SELECT 1 FROM tasks WHERE '+where,binds}
-  const logs = logStatements(db,code,actor,[{target:'task',targetId:id,action:'edit',
-    changes:{_assignment:'force',assigneeName:[prev.assignee_name,later ? null : name],_from:prev.assignee_id,_to:to}}],at,guard)
+  const logs = logStatements(db, code, actor, [{target:'task',targetId:id,action:'edit',
+    changes:{_assignment:'force',assigneeName:[prev.assignee_name,later ? null : name],_from:prev.assignee_id,_to:to}}], { nowIso: at, guard: guard })
   const recipients = [prev.assignee_id,later ? null : to].filter(x=>!!x).map(String)
   const notices = assignmentNotices(db,{code,id,at},recipients,guard)
   // 「あとで決める」は、作った人と管理者の要確認に残す

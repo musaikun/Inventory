@@ -46,7 +46,7 @@ export async function createJoinTask(db: D1Database, code: string, staffId: stri
 
 /** 承認・お断りで申請のやることを完了にする。result は「承認しました」など */
 export async function resolveJoinTask(
-  db: D1Database, code: string, staffId: string, name: string, result: string, actor?: JoinActor | null,
+  db: D1Database, code: string, { id: staffId, name }: { id: string, name: string }, result: string, actor?: JoinActor | null,
 ): Promise<void> {
   const now = _now()
   await db.prepare(`

@@ -85,31 +85,47 @@ async function _movementDigestRead(db: D1Database, code: string, id: string): Pr
   return { digest: await _movementDigest(head.move_date, head.type, head.note, lines), type: head.type, date: head.move_date, lines: lines.length }
 }
 
-export async function handleMovementCreate(db: D1Database, code: string, body: unknown = {}, { actor = null }: { actor?: LogActor | null } = {}) {
-  if (_tooLarge(body)) return { _status: 413, error: 'データサイズが大きすぎます' }
+type Fail = { _status: number, code?: string, error: string }
+type Field = (k: string) => unknown
 
-  const now = _now()
-  // 今の動きのまま: 本文が null なら読めずに落ちる（dotField は JS の本文.項目 と同じ）
-  const f = (k: string): unknown => dotField(body, k)
-
+/** 入出庫の頭（ID・日付・種別）。合わなければ断る応答 */
+function _moveHead(f: Field, now: string): { moveId: string, date: string, type: 'in' | 'out' } | Fail {
   const rawId = parseClientId(f('id'))
   if (rawId === undefined) return { _status: 400, code: 'invalid_id', error: 'IDの形式が不正です' }
-  const moveId = rawId ?? crypto.randomUUID()
-
   const date = parseDate(f('date'), now.slice(0, 10))
   if (date === null) return { _status: 400, code: 'invalid_date', error: '日付の形式が不正です' }
-
   // 種別は入庫/出庫のどちらかでなければならない。旧実装は 'out' 以外をすべて 'in' に
   // していたため、typo や欠落した種別が「入庫」として理論在庫へ加算されていた。
   const type = parseEnum(f('type'), ['in', 'out'])
   if (!type) return { _status: 400, code: 'invalid_type', error: '入出庫の種別が不正です' }
+  return { moveId: rawId ?? crypto.randomUUID(), date, type }
+}
 
-  const rawLines = f('lines')
+/**
+ * 出庫は発注紐付けを持たない。入庫の orderId は形式不正なら拒否する
+ * （`?? null` で黙って紐付けを外すと、発注の消込状態が実態とずれる）。
+ */
+function _linkedOrder(f: Field, type: 'in' | 'out'): { linkedOrderId: string | null } | Fail {
+  const parsedOrderId = parseClientId(f('orderId'))
+  if (parsedOrderId === undefined) return { _status: 400, code: 'invalid_id', error: '発注IDの形式が不正です' }
+  return { linkedOrderId: type === 'in' ? parsedOrderId : null }
+}
+
+/** 入庫の日付（期限・買った日。migration 0034）。出庫は持たない。形の崩れた日付は false */
+function _lotOf(type: 'in' | 'out', g: Field): { lotDate: string | null, lotKind: 'exp' | 'buy' | null } | false {
+  const rawLot = g('lotDate')
+  if (type !== 'in' || rawLot == null || rawLot === '') return { lotDate: null, lotKind: null }
+  if (!isValidDate(rawLot)) return false
+  return { lotDate: rawLot, lotKind: g('lotKind') === 'exp' ? 'exp' : 'buy' }
+}
+
+/**
+ * 明細。数量0・負数の入出庫は記録の意味がないため拒否する。
+ * 従来は filter で黙って捨てていたので、送った側は成功したと誤解していた。
+ */
+function _moveLines(rawLines: unknown, type: 'in' | 'out'): MoveLineIn[] | Fail {
   if (!Array.isArray(rawLines)) return { _status: 400, error: '入出庫行がありません' }
   if (rawLines.length > MAX_LINES_PER_REQUEST) return { _status: 413, error: '入出庫行が多すぎます' }
-
-  // 数量0・負数の入出庫は記録の意味がないため拒否する。
-  // 従来は filter で黙って捨てていたので、送った側は成功したと誤解していた。
   const clean: MoveLineIn[] = []
   for (const l of rawLines) {
     const g = (k: string): unknown => getField(l, k)
@@ -117,54 +133,39 @@ export async function handleMovementCreate(db: D1Database, code: string, body: u
     if (!item) continue
     const qty = parseQty(g('qty'), { min: Number.MIN_VALUE, max: MAX_MOVEMENT_QTY })
     if (qty === null) return { _status: 400, code: 'invalid_qty', error: `数量が不正です: ${item}` }
-    // 入庫の日付（期限・買った日。migration 0034）。出庫は持たない。形の崩れた日付は拒否する
-    let lotDate: string | null = null, lotKind: 'exp' | 'buy' | null = null
-    const rawLot = g('lotDate')
-    if (type === 'in' && rawLot != null && rawLot !== '') {
-      if (!isValidDate(rawLot)) return { _status: 400, code: 'invalid_date', error: `日付の形式が不正です: ${item}` }
-      lotDate = rawLot
-      lotKind = g('lotKind') === 'exp' ? 'exp' : 'buy'
-    }
-    clean.push({ item, qty, unit: text(g('unit'), MAX_UNIT_LEN), lotDate, lotKind, itemId: g('itemId') })
+    const lot = _lotOf(type, g)
+    if (!lot) return { _status: 400, code: 'invalid_date', error: `日付の形式が不正です: ${item}` }
+    clean.push({ item, qty, unit: text(g('unit'), MAX_UNIT_LEN), ...lot, itemId: g('itemId') })
   }
-  if (clean.length === 0) return { _status: 400, error: '有効な入出庫行がありません' }
+  return clean.length ? clean : { _status: 400, error: '有効な入出庫行がありません' }
+}
 
-  // 出庫は発注紐付けを持たない。入庫の orderId は形式不正なら拒否する
-  // （`?? null` で黙って紐付けを外すと、発注の消込状態が実態とずれる）。
-  const parsedOrderId = parseClientId(f('orderId'))
-  if (parsedOrderId === undefined) {
-    return { _status: 400, code: 'invalid_id', error: '発注IDの形式が不正です' }
-  }
-  const linkedOrderId = type === 'in' ? parsedOrderId : null
-
-  // テナント境界: movements.id はグローバル PK。既存 id が別店舗のものなら拒否し、
-  // 他店の入出庫ヘッダ（日付/種別/メモ/発注ID）を書き換えられないようにする。
-  // 同一店舗の再送はこのチェックを通り、下の upsert で冪等に貼り直す。
-  const owner = await db.prepare('SELECT shop_code, deleted_at FROM movements WHERE id = ?').bind(moveId).first<Pick<MovementRow, 'shop_code' | 'deleted_at'>>()
-  if (owner && owner.shop_code !== code) return { _status: 409, error: '保存できませんでした' }
-
-  // 取り消し（deletedAt あり）と元に戻す（deletedAt なし）。記録は消さずに印だけ付け外す（migration 0019）。
-  // 取り消した時刻はサーバーが決める（端末の時計に頼らない）。既に取り消し済みならその時刻を保つ。
-  // 元に戻せるのは取り消しから24時間以内（User決定 2026-10-03）。過ぎたら拒否する。
+/**
+ * 取り消し（deletedAt あり）と元に戻す（deletedAt なし）。記録は消さずに印だけ付け外す（migration 0019）。
+ * 取り消した時刻はサーバーが決める（端末の時計に頼らない）。既に取り消し済みならその時刻を保つ。
+ * 元に戻せるのは取り消しから24時間以内（User決定 2026-10-03）。過ぎたら拒否する。
+ */
+function _voidAt(f: Field, owner: Pick<MovementRow, 'deleted_at'> | null, now: string): { deletedAt: string | null } | Fail {
   const rawDeleted = f('deletedAt')
-  const wantVoid = rawDeleted != null && rawDeleted !== ''
-  let deletedAt: string | null = null
-  if (wantVoid) deletedAt = owner?.deleted_at || now
-  else if (owner?.deleted_at) {
-    const at = Date.parse(owner.deleted_at)
-    if (Number.isFinite(at) && Date.now() - at > MOVEMENT_RESTORE_WINDOW_MS) {
-      return { _status: 409, code: 'restore_expired', error: '取り消してから24時間を過ぎたため、元に戻せません' }
-    }
+  if (rawDeleted != null && rawDeleted !== '') return { deletedAt: owner?.deleted_at || now }
+  const at = owner?.deleted_at ? Date.parse(owner.deleted_at) : NaN
+  if (Number.isFinite(at) && Date.now() - at > MOVEMENT_RESTORE_WINDOW_MS) {
+    return { _status: 409, code: 'restore_expired', error: '取り消してから24時間を過ぎたため、元に戻せません' }
   }
+  return { deletedAt: null }
+}
+
+interface MoveWrite { code: string, moveId: string, date: string, type: 'in' | 'out', linkedOrderId: string | null, deletedAt: string | null, now: string }
+
+/**
+ * ヘッダの文。upsert に WHERE を足した。SELECT 後に別店舗が同じ id を作る競合で、
+ * 他店のヘッダを上書きできてしまう隙間が残っていた（handleOrderCreate と同じ形へ揃える）。
+ */
+function _headStatement(db: D1Database, w: MoveWrite, f: Field): D1PreparedStatement {
+  const { code, moveId, date, type, linkedOrderId, deletedAt, now } = w
   const createdBy = text(f('by'), MAX_MOVEMENT_BY_LEN)
   const createdById = text(f('byId'), MAX_DEVICE_ID_LEN)
-
-  // ヘッダ・明細削除・明細追加を1つの batch（=1トランザクション）で書く（DATA-001）。
-  // 明細を消してからヘッダを書いていたため、間で落ちると明細だけ消えた状態が残った。
-  //
-  // upsert に WHERE を足した。SELECT 後に別店舗が同じ id を作る競合で、
-  // 他店のヘッダを上書きできてしまう隙間が残っていた（handleOrderCreate と同じ形へ揃える）。
-  const headStmt = db.prepare(`
+  return db.prepare(`
     INSERT INTO movements (id, shop_code, move_date, type, note, order_id, saved_at, deleted_at, created_by, created_by_id)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(id) DO UPDATE SET move_date = excluded.move_date, type = excluded.type, note = excluded.note, order_id = excluded.order_id,
@@ -173,12 +174,11 @@ export async function handleMovementCreate(db: D1Database, code: string, body: u
       created_by_id = CASE WHEN excluded.created_by <> '' THEN excluded.created_by_id ELSE movements.created_by_id END
     WHERE movements.shop_code = excluded.shop_code
   `).bind(moveId, code, date, type, text(f('note'), MAX_NOTE_LEN), linkedOrderId, clampClientIso(f('savedAt') ?? now), deletedAt, createdBy, createdById || null)
+}
 
-  const delStmt = db.prepare('DELETE FROM movement_lines WHERE movement_id = ? AND shop_code = ?').bind(moveId, code)
-
-  // 明細は複数行を1文へまとめる（D1の queries/invocation 対策・constants.ts 参照）。
-  // 持ち主の確認は JOIN 元の movements 絞り込みが担う。
-  const lineStmts = chunk(clean, MOVEMENT_ROWS_PER_STATEMENT).map(group => {
+/** 明細は複数行を1文へまとめる（D1の queries/invocation 対策・constants.ts 参照）。持ち主の確認は JOIN 元の movements 絞り込みが担う */
+function _lineStatements(db: D1Database, { code, moveId, date, now }: MoveWrite, clean: MoveLineIn[]): D1PreparedStatement[] {
+  return chunk(clean, MOVEMENT_ROWS_PER_STATEMENT).map(group => {
     const { sql: values, col } = valueRows(group.length, ['item', 'qty', 'unit', 'lotDate', 'lotKind'])
     const binds: unknown[] = [date, itemIdMapJson(group, code), now]
     for (const l of group) binds.push(l.item, l.qty, l.unit, l.lotDate, l.lotKind)
@@ -190,36 +190,62 @@ export async function handleMovementCreate(db: D1Database, code: string, body: u
       WHERE m.id = ? AND m.shop_code = ?
     `).bind(...binds)
   })
+}
 
-  // 記録帳（REC-001 段2）: 記録した・直した・取り消した・戻した。中身が同じ送り直しは足さない
-  let ledger: D1PreparedStatement[] = []
-  if (actor) {
-    const note = text(f('note'), MAX_NOTE_LEN)
-    const digest = await _movementDigest(date, type, note, clean)
-    const before = owner ? await _movementDigestFromDb(db, code, moveId) : null
-    const action = !owner ? (deletedAt ? null : 'create')
-      : deletedAt && !owner.deleted_at ? 'delete'
-        : !deletedAt && owner.deleted_at ? 'restore'
-          : before?.digest !== digest ? 'edit' : null
-    if (action) {
-      ledger = _ledgerStmts(db, code, actor, [{ target: 'movement', targetId: moveId, action,
-        changes: { type: [before?.type ?? null, type], date: [before?.date ?? null, date], lines: [before?.lines ?? null, clean.length], digest: [before?.digest ?? null, digest] } }],
-      { sql: 'SELECT 1 FROM movements WHERE id = ? AND shop_code = ?', binds: [moveId, code] })
-    }
-  }
+type Owner = Pick<MovementRow, 'shop_code' | 'deleted_at'> | null
+/** 記録帳の動き: 記録した・直した・取り消した・戻した。中身が同じ送り直しは null */
+function _ledgerAction(owner: Owner, deletedAt: string | null, sameDigest: boolean): 'create' | 'delete' | 'restore' | 'edit' | null {
+  if (!owner) return deletedAt ? null : 'create'
+  if (deletedAt && !owner.deleted_at) return 'delete'
+  if (!deletedAt && owner.deleted_at) return 'restore'
+  return sameDigest ? null : 'edit'
+}
 
+/** 記録帳（REC-001 段2）の文 */
+async function _movementLedger(db: D1Database, w: MoveWrite, { actor, owner, note, clean }: { actor: LogActor, owner: Owner, note: string, clean: MoveLineIn[] }): Promise<D1PreparedStatement[]> {
+  const { code, moveId, date, type } = w
+  const digest = await _movementDigest(date, type, note, clean)
+  const before = owner ? await _movementDigestFromDb(db, code, moveId) : null
+  const action = _ledgerAction(owner, w.deletedAt, before?.digest === digest)
+  if (!action) return []
+  return _ledgerStmts(db, code, actor, [{ target: 'movement', targetId: moveId, action,
+    changes: { type: [before?.type ?? null, type], date: [before?.date ?? null, date], lines: [before?.lines ?? null, clean.length], digest: [before?.digest ?? null, digest] } }],
+  { sql: 'SELECT 1 FROM movements WHERE id = ? AND shop_code = ?', binds: [moveId, code] })
+}
+
+export async function handleMovementCreate(db: D1Database, code: string, body: unknown = {}, { actor = null }: { actor?: LogActor | null } = {}) {
+  if (_tooLarge(body)) return { _status: 413, error: 'データサイズが大きすぎます' }
+  const now = _now()
+  // 今の動きのまま: 本文が null なら読めずに落ちる（dotField は JS の本文.項目 と同じ）
+  const f = (k: string): unknown => dotField(body, k)
+  const head = _moveHead(f, now)
+  if ('error' in head) return head
+  const clean = _moveLines(f('lines'), head.type)
+  if ('error' in clean) return clean
+  const order = _linkedOrder(f, head.type)
+  if ('error' in order) return order
+  const { moveId } = head
+  // テナント境界: movements.id はグローバル PK。既存 id が別店舗のものなら拒否し、
+  // 他店の入出庫ヘッダ（日付/種別/メモ/発注ID）を書き換えられないようにする。
+  // 同一店舗の再送はこのチェックを通り、下の upsert で冪等に貼り直す。
+  const owner = await db.prepare('SELECT shop_code, deleted_at FROM movements WHERE id = ?').bind(moveId).first<Pick<MovementRow, 'shop_code' | 'deleted_at'>>()
+  if (owner && owner.shop_code !== code) return { _status: 409, error: '保存できませんでした' }
+  const voided = _voidAt(f, owner, now)
+  if ('error' in voided) return voided
+  const w: MoveWrite = { code, ...head, ...order, deletedAt: voided.deletedAt, now }
+  // ヘッダ・明細削除・明細追加を1つの batch（=1トランザクション）で書く（DATA-001）。
+  // 明細を消してからヘッダを書いていたため、間で落ちると明細だけ消えた状態が残った。
+  const delStmt = db.prepare('DELETE FROM movement_lines WHERE movement_id = ? AND shop_code = ?').bind(moveId, code)
+  const ledger = actor ? await _movementLedger(db, w, { actor, owner, note: text(f('note'), MAX_NOTE_LEN), clean }) : []
   let results: D1Result[] | undefined
   try {
-    results = await batchWithLog(db, [headStmt, delStmt, ...lineStmts], ledger)
+    results = await batchWithLog(db, [_headStatement(db, w, f), delStmt, ..._lineStatements(db, w, clean)], ledger)
   } catch (e) {
     console.error('[storeHandler] movement create batch failed:', code, moveId, getField(e, 'message') ?? e)
     return { _status: 503, code: 'movement_save_failed', retryable: true, error: '保存できませんでした' }
   }
-
   const headWrite = results?.[0]
-  if (headWrite?.success !== true || headWrite?.meta?.changes !== 1) {
-    return { _status: 409, error: '保存できませんでした' }
-  }
+  if (headWrite?.success !== true || headWrite?.meta?.changes !== 1) return { _status: 409, error: '保存できませんでした' }
   return { ok: true, id: moveId }
 }
 

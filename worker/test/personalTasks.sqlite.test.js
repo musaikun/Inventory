@@ -69,7 +69,7 @@ it('スタッフ削除では本人の分だけ消し、オーナーの個人用�
   await call({...data,actor:'owner',repeat:'once'},owner)
   const token=h.seedToken(code)
   const req=new Request('https://test.invalid/',{headers:{Authorization:'Bearer '+token}})
-  const r=await handleStaffAction(h.db,req,code,'a','delete')
+  const r=await handleStaffAction(h.db, req, { code: code, id: 'a' }, 'delete')
   expect(r._status).toBeUndefined()
   expect(h.rows('select actor_id from personal_tasks')).toEqual([{actor_id:'owner'}])
 })

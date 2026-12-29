@@ -155,7 +155,7 @@ const _complete = (r: LogRowIn | null | undefined): r is LogRow => !!r && !!r.ta
  */
 export function logStatements(
   db: D1Database, code: string, actor: LogActor | null | undefined, rows: readonly (LogRowIn | null | undefined)[] | null | undefined,
-  nowIso: string = new Date().toISOString(), guard: { sql: string, binds: readonly unknown[] } | null = null,
+  { nowIso = new Date().toISOString(), guard = null }: { nowIso?: string, guard?: { sql: string, binds: readonly unknown[] } | null } = {},
 ): D1PreparedStatement[] {
   const list = (rows ?? []).filter(_complete)
   const stmts: D1PreparedStatement[] = []
@@ -184,7 +184,7 @@ export function _ledgerStmts(
   guard: { sql: string, binds: readonly unknown[] } | null = null,
 ): D1PreparedStatement[] {
   if (!actor) return []
-  try { return logStatements(db, code, actor, rows, undefined, guard) } catch (e) { console.warn('[change_log] ledger skipped:', getField(e, 'message') ?? e); return [] }
+  try { return logStatements(db, code, actor, rows, { guard: guard }) } catch (e) { console.warn('[change_log] ledger skipped:', getField(e, 'message') ?? e); return [] }
 }
 
 /** 記録の表がまだ無い（マイグレーション前の D1）。このときは本体だけ書く */
@@ -209,7 +209,7 @@ export async function logChanges(
   db: D1Database, code: string, actor: LogActor | null | undefined, rows: readonly (LogRowIn | null | undefined)[] | null | undefined,
   nowIso: string = new Date().toISOString(),
 ): Promise<number> {
-  const stmts = logStatements(db, code, actor, rows, nowIso)
+  const stmts = logStatements(db, code, actor, rows, { nowIso: nowIso })
   if (!stmts.length) return 0
   await db.batch(stmts)
   return (rows ?? []).filter(_complete).length

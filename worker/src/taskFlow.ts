@@ -47,8 +47,7 @@ export async function changeFlow({ db, code, actor, id, version, action, push }:
   const row = await db.prepare('SELECT body,created_by_id,claimed_by,assignee_id FROM tasks WHERE ' + where).bind(...binds)
     .first<Pick<TaskRow, 'body' | 'created_by_id' | 'claimed_by' | 'assignee_id'>>()
   if (!row) return CONFLICT
-  const logs = logStatements(db, code, actor, [{ target: 'task', targetId: id, action: p.log, changes: { ...p.changes, _flow: action, _name: row.body } }], at,
-    { sql: 'SELECT 1 FROM tasks WHERE ' + where, binds })
+  const logs = logStatements(db, code, actor, [{ target: 'task', targetId: id, action: p.log, changes: { ...p.changes, _flow: action, _name: row.body } }], { nowIso: at, guard: { sql: 'SELECT 1 FROM tasks WHERE ' + where, binds } })
   const write = db.prepare(`UPDATE tasks SET ${p.set},updated_at=? WHERE ${where}`).bind(...p.values, at, ...binds)
   const result = await db.batch([...logs, write])
   if (!result.at(-1)?.meta.changes) return CONFLICT

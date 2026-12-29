@@ -9,7 +9,7 @@ async function setup(extra = {}) {
   const h = createD1(); h.seedStore(code)
   const save = b => handleChecklistUpsert(h.db, code, { id: 'c1', name: '開店', repeat: 'daily', startDate: '2026-12-01', items: [{ id: 'a', text: '看板' }], ...b }, me)
   const { checklist } = await save(extra)
-  const once = (b = {}, o = {}) => handleChecklistOnce(h.db, code, { id: 'c1', onceId: 'c2', onlyDate: '2026-12-25', name: '開店（短縮）', items: [{ id: 'b', text: '鍵' }], dueTimes: ['09:00'], baseUpdatedAt: checklist.updatedAt, ...b }, o.who ?? me, { admin: !!o.admin }, NOW)
+  const once = (b = {}, o = {}) => handleChecklistOnce(h.db, code, { id: 'c1', onceId: 'c2', onlyDate: '2026-12-25', name: '開店（短縮）', items: [{ id: 'b', text: '鍵' }], dueTimes: ['09:00'], baseUpdatedAt: checklist.updatedAt, ...b }, o.who ?? me, { admin: !!o.admin, nowIso: NOW })
   const lists = async () => (await handleChecklistsGet(h.db, code, 400)).checklists
   return { h, save, once, lists, checklist }
 }
@@ -37,7 +37,7 @@ it('古い版・権限の無い人・過ぎた日・休みの日・✓の付い�
   expect(await once({ onlyDate: '2026-12-30' })).toMatchObject({ _status: 409 })
   await handleChecklistMark(h.db, { code: code, id: 'c1', date: '2026-12-24' }, { itemId: 'a', state: 'done' }, me, { nowIso: NOW })
   expect(await once({ onlyDate: '2026-12-24' })).toMatchObject({ _status: 409 })
-  expect(await handleChecklistOnce(h.db, 'SHOPBB', { id: 'c1', onceId: 'c3', onlyDate: '2026-12-25', name: 'x', baseUpdatedAt: checklist.updatedAt }, me, { admin: true }, NOW)).toMatchObject({ _status: 404 })
+  expect(await handleChecklistOnce(h.db, 'SHOPBB', { id: 'c1', onceId: 'c3', onlyDate: '2026-12-25', name: 'x', baseUpdatedAt: checklist.updatedAt }, me, { admin: true, nowIso: NOW })).toMatchObject({ _status: 404 })
   expect((await lists()).map(x => x.id)).toEqual(['c1'])
   expect(await once({}, { who: { id: 'u2', name: '佐藤' }, admin: true })).toMatchObject({ ok: true, once: { id: 'c2' } })
 })

@@ -27,8 +27,7 @@ export async function changeHandoff({db,code,actor,id,version,action,push}:TaskA
   const at = serverUpdatedAt(version)
   const name = actor.name || (actor.staff ? 'スタッフ' : 'オーナー')
   const changes = { _assignment:action, ...(accept ? {assigneeName:[row.assignee_name,name]} : {}) }
-  const logs = logStatements(db,code,actor,[{target:'task',targetId:id,action:'edit',changes}],
-    at,{sql:'SELECT 1 FROM tasks WHERE '+where,binds})
+  const logs = logStatements(db, code, actor, [{target:'task',targetId:id,action:'edit',changes}], { nowIso: at, guard: {sql:'SELECT 1 FROM tasks WHERE '+where,binds} })
   const set = offer ? 'handoff_to=?' : action === 'decline' ? 'handoff_declined=1'
     : 'handoff_to=NULL, handoff_declined=0' + (accept ? ', assignee_id=?, assignee_name=?, claimed_by=NULL' : '')
   const write = db.prepare('UPDATE tasks SET updated_at=?, '+set+' WHERE '+where)

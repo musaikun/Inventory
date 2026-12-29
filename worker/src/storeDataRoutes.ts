@@ -24,7 +24,7 @@ export function _configLogFor(db: D1Database, code: string, who: LogActor | null
   return (prev: unknown, next: unknown, guard: { sql: string, binds: readonly unknown[] }): D1PreparedStatement[] => {
     try {
       const rows = configChanges(prev, next)
-      return rows.length ? logStatements(db, code, who, rows.map(r => ({ target: 'config', ...r })), undefined, guard) : []
+      return rows.length ? logStatements(db, code, who, rows.map(r => ({ target: 'config', ...r })), { guard: guard }) : []
     } catch (e) { console.warn('[change_log] config skipped:', getField(e, 'message') ?? e); return [] }
   }
 }
@@ -83,7 +83,7 @@ export const STORE_DATA_ROUTES: Route<StoreCtx>[] = [
         if (!money) next = restoreConfigMoney(prev, next)
         const need = configChangePerms(prev, next)
         if (need.length) {
-          const deny = await _requirePerm(env.DB, request, code, need, origin, allowedOrigin)
+          const deny = await _requirePerm(env.DB, request, code, need, { origin, allowedOrigin })
           if (deny) return { _deny: deny }
         }
         return next
@@ -111,7 +111,7 @@ export const STORE_DATA_ROUTES: Route<StoreCtx>[] = [
       if (!ctxCan(ctx, 'money')) body = restoreConfigMoney(prev, body)
       const need = configChangePerms(prev, body)
       if (need.length) {
-        const deny = await _requirePerm(env.DB, request, code, need, origin, allowedOrigin)
+        const deny = await _requirePerm(env.DB, request, code, need, { origin, allowedOrigin })
         if (deny) return deny
       }
     }
@@ -123,14 +123,14 @@ export const STORE_DATA_ROUTES: Route<StoreCtx>[] = [
   }),
   storeRoute('PUT', '/inventory', async ({ request, env, origin, allowedOrigin, code }) => {
     // 進行中の数を書くのは数えられる人だけ（User決定 2026-11-02）
-    const deny = await _requirePerm(env.DB, request, code, 'count', origin, allowedOrigin)
+    const deny = await _requirePerm(env.DB, request, code, 'count', { origin, allowedOrigin })
     if (deny) return deny
     return resultResponse(await handleInventoryPut(env.DB, code, await request.json()), origin, allowedOrigin)
   }),
   // GET/POST /store/:code/history
   storeRoute('GET', '/history', async ({ request, env, origin, allowedOrigin, code }) => {
     // 過去の棚卸は「レポート」の人と、在庫ページ・日誌で直近の数を使う「数える」人だけ（User決定 2026-11-02）
-    const deny = await _requireAnyPerm(env.DB, request, code, ['report', 'count'], origin, allowedOrigin)
+    const deny = await _requireAnyPerm(env.DB, request, code, ['report', 'count'], { origin, allowedOrigin })
     if (deny) return deny
     const list = await handleHistoryGet(env.DB, code)
     const money = await _canSeeMoney(env.DB, request, code)
@@ -138,7 +138,7 @@ export const STORE_DATA_ROUTES: Route<StoreCtx>[] = [
   }),
   storeRoute('POST', '/history', async ({ request, env, origin, allowedOrigin, code }) => {
     // 完了済みの棚卸を訂正・ロックするのは、棚卸を完了できる人だけ（User決定 2026-11-02）
-    const deny = await _requirePerm(env.DB, request, code, 'stock.finish', origin, allowedOrigin)
+    const deny = await _requirePerm(env.DB, request, code, 'stock.finish', { origin, allowedOrigin })
     if (deny) return deny
     let body: unknown = await request.json()
     // 金額を見られない人の端末は金額を落とした版を持っている（訂正・ロックで丸ごと送り直してくる）。
@@ -152,7 +152,7 @@ export const STORE_DATA_ROUTES: Route<StoreCtx>[] = [
   // resultResponse を通す＝ハンドラの 400/503 をそのままHTTPステータスへ出す。
   // jsonResponse(…, 200) では失敗が成功として届き、client が再試行できない。
   storeRoute('DELETE', /^\/history\/([\w-]{1,64})$/, async ({ request, env, origin, allowedOrigin, code }, histDateMatch) => {
-    const deny = await _requirePerm(env.DB, request, code, 'stock.discard', origin, allowedOrigin)
+    const deny = await _requirePerm(env.DB, request, code, 'stock.discard', { origin, allowedOrigin })
     if (deny) return deny
     return resultResponse(await handleHistoryDelete(env.DB, code, histDateMatch[1] ?? ''), origin, allowedOrigin)
   }),
@@ -167,13 +167,13 @@ export const STORE_DATA_ROUTES: Route<StoreCtx>[] = [
   }),
   storeRoute('POST', '/orders', async ({ request, env, origin, allowedOrigin, code }) => {
     // 発注数の入力中から保存するので「発注数を入れる」（User決定 2026-11-02）
-    const deny = await _requirePerm(env.DB, request, code, 'order.draft', origin, allowedOrigin)
+    const deny = await _requirePerm(env.DB, request, code, 'order.draft', { origin, allowedOrigin })
     if (deny) return deny
     return resultResponse(await handleOrderCreate(env.DB, code, await request.json()), origin, allowedOrigin)
   }),
   // DELETE /store/:code/orders/:id
   storeRoute('DELETE', /^\/orders\/([\w-]{1,64})$/, async ({ request, env, url, origin, allowedOrigin, code }, orderDelMatch) => {
-    const deny = await _requirePerm(env.DB, request, code, 'stock.discard', origin, allowedOrigin)
+    const deny = await _requirePerm(env.DB, request, code, 'stock.discard', { origin, allowedOrigin })
     if (deny) return deny
     const whoO = await _actor(env.DB, request, code, { by: url.searchParams.get('by'), byId: url.searchParams.get('byId') })
     return resultResponse(await handleOrderDelete(env.DB, code, orderDelMatch[1] ?? '', { actor: whoO.name || whoO.id ? { id: whoO.id, name: whoO.name } : null }), origin, allowedOrigin)
@@ -185,7 +185,7 @@ export const STORE_DATA_ROUTES: Route<StoreCtx>[] = [
   }),
   storeRoute('POST', '/movements', async ({ request, env, origin, allowedOrigin, code }) => {
     // 入出庫を入れられる人。納品の取り込み（品目の取り込みの権限）からも入る（User決定 2026-11-02）
-    const deny = await _requireAnyPerm(env.DB, request, code, ['move', 'item.admin'], origin, allowedOrigin)
+    const deny = await _requireAnyPerm(env.DB, request, code, ['move', 'item.admin'], { origin, allowedOrigin })
     if (deny) return deny
     const body: unknown = await request.json()
     const who = await _actor(env.DB, request, code, body)
@@ -197,7 +197,7 @@ export const STORE_DATA_ROUTES: Route<StoreCtx>[] = [
   // 404（他店舗・不存在）も 503（batch 巻き戻し）も本文だけの差になり、
   // client は削除できていないものを削除済みとして扱っていた。
   storeRoute('DELETE', /^\/movements\/([\w-]{1,64})$/, async ({ request, env, url, origin, allowedOrigin, code }, moveDelMatch) => {
-    const deny = await _requirePerm(env.DB, request, code, 'stock.discard', origin, allowedOrigin)
+    const deny = await _requirePerm(env.DB, request, code, 'stock.discard', { origin, allowedOrigin })
     if (deny) return deny
     const whoD = await _actor(env.DB, request, code, { by: url.searchParams.get('by'), byId: url.searchParams.get('byId') })
     return resultResponse(await handleMovementDelete(env.DB, code, moveDelMatch[1] ?? '', { actor: whoD.name || whoD.id ? { id: whoD.id, name: whoD.name } : null }), origin, allowedOrigin)

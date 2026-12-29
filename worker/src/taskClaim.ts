@@ -34,8 +34,7 @@ export async function changeClaim(db: D1Database, code: string, actor: Actor, in
   const modes = claim ? ['anyone','person'] : ['person','anyone']
   // D1 batch は直列・全体が1トランザクション。同じ条件で先に履歴を書き、競合時は両方とも0件。
   const logs = logStatements(db, code, actor, [{target:'task', targetId:id, action:'edit',
-    changes:{ assign:modes, assigneeName:claim ? [null,name] : [name,null], _assignment:action }}],
-    at, {sql:'SELECT 1 FROM tasks WHERE '+predicate, binds:params})
+    changes:{ assign:modes, assigneeName:claim ? [null,name] : [name,null], _assignment:action }}], { nowIso: at, guard: {sql:'SELECT 1 FROM tasks WHERE '+predicate, binds:params} })
   const write = db.prepare(`UPDATE tasks SET assign_mode=?, assignee_id=?, assignee_name=?, claimed_by=?, updated_at=? WHERE ${predicate}`)
     .bind(modes[1],claim ? actor.id : null,claim ? name : null,claim ? actor.id : null,at,...params)
   const results = await db.batch([...logs,write])

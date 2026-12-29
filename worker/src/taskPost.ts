@@ -32,7 +32,7 @@ async function _claim({ request, env, ctx, code, origin, allowedOrigin }: StoreC
 async function _writeCheck({ request, env, code, origin, allowedOrigin }: StoreCtx, prevTask: PrevTask | null, body: unknown, who: Who): Promise<Response | { keepPrev: TaskWriteResult['keepPrev'] }> {
   if (!prevTask) {
     // 新しく作るのは「やることを作る」権限。「管理者だけ」のやることは管理者だけ
-    const denyP = await _requirePerm(env.DB, request, code, 'task.create', origin, allowedOrigin)
+    const denyP = await _requirePerm(env.DB, request, code, 'task.create', { origin, allowedOrigin })
     if (denyP) return denyP
     if (getField(body, 'visibility') === 'admins' && who.ctx && !who.admin) {
       return jsonResponse({ code: 'task_forbidden', error: '「管理者だけ」にできるのは管理者だけです' }, 403, origin, allowedOrigin)
@@ -73,7 +73,7 @@ function _logFor(env: StoreCtx['env'], code: string, { who, prevTask, oldId, und
     const changed = _reassigned(oldId, t)
     if (ch?.action === 'done' && prevTask?.reopen_count) ch.changes._rework = 'redone'
     if (ch && changed) ch.changes._assignment = 'force'
-    const logs = ch ? logStatements(env.DB, code, who, [{ target: 'task', targetId: t.id, ...ch }], undefined, guard) : []
+    const logs = ch ? logStatements(env.DB, code, who, [{ target: 'task', targetId: t.id, ...ch }], { guard: guard }) : []
     if (changed && oldId && t.assigneeId) logs.push(...assignmentNotices(env.DB, { code, id: t.id, at: t.updatedAt }, [oldId, t.assigneeId],
       { sql: guard.sql + ' AND assignee_id=?', binds: [...guard.binds, t.assigneeId] }))
     return logs

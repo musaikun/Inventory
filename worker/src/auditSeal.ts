@@ -37,7 +37,7 @@ export async function sealSessionAudit(db: D1Database, code: string, sessionId: 
   // 多すぎる棚卸は指紋にしない（件数だけの印。次からは増えた分が来たときだけ選ばれる）
   const digest = rows.length > MAX_ROWS ? null : await auditDigest(rows.map(auditSealRow))
   await db.batch(logStatements(db, code, null, [{ target: 'session', targetId: sessionId, action: 'seal',
-    changes: { count: [null, rows.length], upto: [null, nowIso], digest: [null, digest] } }], nowIso))
+    changes: { count: [null, rows.length], upto: [null, nowIso], digest: [null, digest] } }], { nowIso: nowIso }))
   return digest !== null
 }
 

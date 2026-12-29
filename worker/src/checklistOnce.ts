@@ -17,7 +17,7 @@ type OnceResult =
   | { ok: true, stale?: true, conflict?: true, checklist?: ChecklistView, once?: ChecklistView }
 
 export async function handleChecklistOnce(
-  db: D1Database, code: string, body: unknown, who: { id?: string, name?: string | null }, { admin }: { admin: boolean }, nowIso = new Date().toISOString(),
+  db: D1Database, code: string, body: unknown, who: { id?: string, name?: string | null }, { admin, nowIso = new Date().toISOString() }: { admin: boolean, nowIso?: string },
 ): Promise<OnceResult> {
   const id = _str(getField(body, 'id'), 65), onceId = _str(getField(body, 'onceId'), 65), date = _str(getField(body, 'onlyDate'), 10)
   const name = _str(getField(body, 'name'), CL_NAME_MAX)
@@ -57,7 +57,7 @@ export async function handleChecklistOnce(
   const edit = checklistChange(prev, next), made = checklistChange(null, row)
   const logs = logStatements(db, code, who, [
     ...(edit ? [{ target: 'checklist', targetId: id, ...edit }] : []), ...(made ? [{ target: 'checklist', targetId: onceId, ...made }] : []),
-  ], undefined, wrote)
+  ], { guard: wrote })
   const [res] = await batchWithLog(db, [write, add], logs)
   if ((res?.meta?.changes ?? 0) === 0) {
     const cur = await db.prepare('SELECT * FROM checklists WHERE id = ? AND shop_code = ?').bind(id, code).first<ChecklistRow>()

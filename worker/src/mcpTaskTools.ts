@@ -80,7 +80,7 @@ async function _create(c: ToolCtx, fields: Record<string, unknown>): Promise<Add
   const r = await handleTaskUpsert(db, code, body, null, {
     logFor: (t, guard) => {
       const ch = taskChange(null, { ...t })
-      return ch ? logStatements(db, code, actor, [{ target: 'task', targetId: t.id, ...ch }], undefined, guard) : []
+      return ch ? logStatements(db, code, actor, [{ target: 'task', targetId: t.id, ...ch }], { guard: guard }) : []
     },
   })
   if (!('task' in r)) throw new ToolInputError(_str(getField(r, 'error')) || '足せませんでした')
@@ -125,7 +125,7 @@ async function _update(c: ToolCtx, prev: TaskPrevRow, changed: string[], fields:
   const res = await handleTaskUpsert(db, code, body, r.keepPrev ?? null, {
     logFor: (t, guard) => {
       const ch = taskChange(prevBody, { ...t })
-      return ch ? logStatements(db, code, actor, [{ target: 'task', targetId: t.id, ...ch }], undefined, guard) : []
+      return ch ? logStatements(db, code, actor, [{ target: 'task', targetId: t.id, ...ch }], { guard: guard }) : []
     },
   })
   if (!('task' in res)) throw new ToolInputError('stale' in res ? 'ほかの人が同時に直していました。list_tasks で読み直してから呼び直してください' : (_str(getField(res, 'error')) || '直せませんでした'))

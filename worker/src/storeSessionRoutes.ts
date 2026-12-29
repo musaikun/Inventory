@@ -51,7 +51,7 @@ export const STORE_SESSION_ROUTES: Route<StoreCtx>[] = [
     const deny = await _requireAuth(env.DB, request, code, origin, allowedOrigin)
     if (deny) return deny
     const body: unknown = await request.json().catch(() => ({}))
-    const denyP = await _requirePerm(env.DB, request, code, getField(body, 'type') === 'order' ? 'order.start' : 'stock.start', origin, allowedOrigin)
+    const denyP = await _requirePerm(env.DB, request, code, getField(body, 'type') === 'order' ? 'order.start' : 'stock.start', { origin, allowedOrigin })
     if (denyP) return denyP
     // resultResponse を通す。jsonResponse(…, 200) だと handler の
     // `{ _status: 400, code:'invalid_type' }` が HTTP 200 で届き、client は
@@ -100,7 +100,7 @@ export const STORE_SESSION_ROUTES: Route<StoreCtx>[] = [
   // 端末の手元に無い記録をサーバーから期間で読む。書き出せるのは「レポート・過去の履歴」の権限がある人
   storeRoute('GET', '/export', async ({ request, env, url, origin, allowedOrigin, code }) => {
     const deny = await _requireAuth(env.DB, request, code, origin, allowedOrigin)
-      ?? await _requirePerm(env.DB, request, code, 'report', origin, allowedOrigin)
+      ?? await _requirePerm(env.DB, request, code, 'report', { origin, allowedOrigin })
     if (deny) return deny
     const ctxE = await authContext(env.DB, request)
     const q = Object.fromEntries(url.searchParams)
@@ -122,7 +122,7 @@ export const STORE_SESSION_OP_ROUTES: Route<StoreCtx>[] = [
     const deny = await _requireAuth(env.DB, request, code, origin, allowedOrigin)
     if (deny) return deny
     // 全品目の削除と一緒に呼ばれる。全品目の削除は管理者だけ（User決定 2026-10-15）
-    const denyP = await _requirePerm(env.DB, request, code, 'item.purge', origin, allowedOrigin)
+    const denyP = await _requirePerm(env.DB, request, code, 'item.purge', { origin, allowedOrigin })
     if (denyP) return denyP
     return resultResponse(await handlePurgeUnfinished(env.DB, code), origin, allowedOrigin)
   }),
@@ -130,7 +130,7 @@ export const STORE_SESSION_OP_ROUTES: Route<StoreCtx>[] = [
   storeRoute('POST', /^\/sessions\/([0-9a-f-]{36})\/restore$/, async ({ request, env, origin, allowedOrigin, code }, restoreMatch) => {
     const deny = await _requireAuth(env.DB, request, code, origin, allowedOrigin)
     if (deny) return deny
-    const denyP = await _requirePerm(env.DB, request, code, 'stock.discard', origin, allowedOrigin)
+    const denyP = await _requirePerm(env.DB, request, code, 'stock.discard', { origin, allowedOrigin })
     if (denyP) return denyP
     return resultResponse(await handleSessionRestore(env.DB, code, restoreMatch[1] ?? ''), origin, allowedOrigin)
   }),
@@ -139,14 +139,14 @@ export const STORE_SESSION_OP_ROUTES: Route<StoreCtx>[] = [
   storeRoute('PUT', /^\/sessions\/([0-9a-f-]{36})$/, async ({ request, env, origin, allowedOrigin, code }, sessMatch) => {
     const deny = await _requireAuth(env.DB, request, code, origin, allowedOrigin)
     if (deny) return deny
-    const denyP = await _requirePerm(env.DB, request, code, (await _sessionType(env.DB, code, sessMatch[1] ?? '')) === 'order' ? 'order.start' : 'stock.start', origin, allowedOrigin)
+    const denyP = await _requirePerm(env.DB, request, code, (await _sessionType(env.DB, code, sessMatch[1] ?? '')) === 'order' ? 'order.start' : 'stock.start', { origin, allowedOrigin })
     if (denyP) return denyP
     return resultResponse(await handleSessionUpdate(env.DB, code, sessMatch[1] ?? '', await request.json()), origin, allowedOrigin)
   }),
   storeRoute('DELETE', /^\/sessions\/([0-9a-f-]{36})$/, async ({ request, env, origin, allowedOrigin, code }, sessMatch) => {
     const deny = await _requireAuth(env.DB, request, code, origin, allowedOrigin)
     if (deny) return deny
-    const denyP = await _requirePerm(env.DB, request, code, 'stock.discard', origin, allowedOrigin)
+    const denyP = await _requirePerm(env.DB, request, code, 'stock.discard', { origin, allowedOrigin })
     if (denyP) return denyP
     // 破棄できるのは、始めた人と管理者以上（User 2026-12-08）。始めた人が分からない古い行は管理者以上だけ
     const whoD = await _actor(env.DB, request, code, {})
@@ -181,7 +181,7 @@ export const STORE_SESSION_OP_ROUTES: Route<StoreCtx>[] = [
   storeRoute('POST', /^\/imports\/([\w-]{1,64})\/sessions$/, async ({ request, env, origin, allowedOrigin, code }, importCreateMatch) => {
     const deny = await _requireAuth(env.DB, request, code, origin, allowedOrigin)
     if (deny) return deny
-    const denyP = await _requirePerm(env.DB, request, code, 'item.admin', origin, allowedOrigin)
+    const denyP = await _requirePerm(env.DB, request, code, 'item.admin', { origin, allowedOrigin })
     if (denyP) return denyP
     const body = await request.json().catch(() => null)
     if (body == null) {
@@ -199,7 +199,7 @@ export const STORE_SESSION_OP_ROUTES: Route<StoreCtx>[] = [
   storeRoute('DELETE', /^\/imports\/([\w-]{1,64})$/, async ({ request, env, origin, allowedOrigin, code }, importCancelMatch) => {
     const deny = await _requireAuth(env.DB, request, code, origin, allowedOrigin)
     if (deny) return deny
-    const denyP = await _requirePerm(env.DB, request, code, 'item.admin', origin, allowedOrigin)
+    const denyP = await _requirePerm(env.DB, request, code, 'item.admin', { origin, allowedOrigin })
     if (denyP) return denyP
     const who = await _actor(env.DB, request, code, {})
     return resultResponse(
@@ -213,7 +213,7 @@ export const STORE_SESSION_OP_ROUTES: Route<StoreCtx>[] = [
   storeRoute('POST', /^\/sessions\/([0-9a-f-]{36})\/complete$/, async ({ request, env, ctx, url, origin, allowedOrigin, code }, sessCompleteMatch) => {
     const deny = await _requireAuth(env.DB, request, code, origin, allowedOrigin)
     if (deny) return deny
-    const denyP = await _requirePerm(env.DB, request, code, (await _sessionType(env.DB, code, sessCompleteMatch[1] ?? '')) === 'order' ? 'order.finish' : 'stock.finish', origin, allowedOrigin)
+    const denyP = await _requirePerm(env.DB, request, code, (await _sessionType(env.DB, code, sessCompleteMatch[1] ?? '')) === 'order' ? 'order.finish' : 'stock.finish', { origin, allowedOrigin })
     if (denyP) return denyP
     const body: unknown = await request.json()
     // 金額を見られない人の端末は単価を持っていない。完了の単価は店の品目リスト（サーバー）から取る。
