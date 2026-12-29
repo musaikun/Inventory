@@ -48,20 +48,33 @@ function _isImported(s: Record<string, unknown>): boolean { return s.source === 
 const _bizText = (v: unknown): string | null => (typeof v === 'string' && v ? v : null)
 const _ms = (v: unknown): number => new Date(typeof v === 'number' || v instanceof Date ? v : String(v)).getTime() || 0
 
+/** 1件の営業日と並べる時刻（営業日が無ければ null） */
+function _bizOf(s: Record<string, unknown>, cutoverHour: number): { biz: string, ts: number } | null {
+  const imported = _isImported(s)
+  const biz = _bizText(imported ? s.date : businessDate(s.savedAt ?? s.date, cutoverHour)) || _bizText(s.date)
+  if (!biz) return null
+  return { biz, ts: imported ? _ms(`${s.date}T12:00:00`) : _ms(s.savedAt ?? s.date) }
+}
+
+/** 手動で指定した月の月末在庫 */
+function _manual(snapshots: readonly unknown[], wantedDate: unknown, cutoverHour: number): MonthEnd {
+  const snap = snapshots.filter(isRecord).find(s => s.date === wantedDate)
+  const biz = snap ? ((_isImported(snap) ? snap.date : businessDate(snap.savedAt ?? snap.date, cutoverHour)) || snap.date) : wantedDate
+  return { date: wantedDate, bizDate: String(biz), sessionId: snap?.sessionId ?? null, manual: true }
+}
+
 export function designateMonthEnds(
   snapshots: readonly unknown[] | null | undefined,
   overrides: Record<string, unknown> | null = {},
   cutoverHour: number = DEFAULT_CUTOVER_HOUR,
 ): Record<string, MonthEnd> {
+  const list = snapshots || []
   const byMonth = new Map<string | null, MonthEnd & { ts: number }>()
-  for (const snap of snapshots || []) {
-    if (!isRecord(snap)) continue
-    const s = snap
-    const imported = _isImported(s)
-    const biz = _bizText(imported ? s.date : businessDate(s.savedAt ?? s.date, cutoverHour)) || _bizText(s.date)
-    if (!biz) continue
+  for (const s of list) {
+    const at = isRecord(s) ? _bizOf(s, cutoverHour) : null
+    if (!isRecord(s) || !at) continue
+    const { biz, ts } = at
     const mk = monthKeyOf(biz)
-    const ts = imported ? _ms(`${s.date}T12:00:00`) : _ms(s.savedAt ?? s.date)
     const cur = byMonth.get(mk)
     // 営業日が新しい方を採用。同一営業日なら実登録時刻が後のものを優先。
     if (!cur || biz > cur.bizDate || (biz === cur.bizDate && ts > cur.ts)) {
@@ -71,17 +84,8 @@ export function designateMonthEnds(
 
   const result: Record<string, MonthEnd> = {}
   for (const [mk, v] of byMonth) result[String(mk)] = v
-
   for (const [mk, wantedDate] of Object.entries(overrides || {})) {
-    if (!wantedDate) continue
-    const snap = (snapshots || []).filter(isRecord).find(s => s.date === wantedDate)
-    result[mk] = {
-      date:      wantedDate,
-      bizDate:   String(snap ? ((_isImported(snap) ? snap.date : businessDate(snap.savedAt ?? snap.date, cutoverHour)) || snap.date) : wantedDate),
-      sessionId: snap?.sessionId ?? null,
-      manual:    true,
-    }
+    if (wantedDate) result[mk] = _manual(list, wantedDate, cutoverHour)
   }
   return result
 }
-
