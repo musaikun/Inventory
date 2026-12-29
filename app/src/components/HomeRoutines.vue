@@ -51,7 +51,7 @@ async function tick(s: SlotRun, it: ChecklistItem) {
   busy.add(k)
   const key = `${s.cl.id}|${s.slot}`
   held.add(key); timers.push(setTimeout(() => held.delete(key), HOLD))
-  try { await markChecklistItem(s.cl, s.date, s.slot, it.id, m ? null : 'done') } catch (e) { err.value = errorText(e, '保存できませんでした。電波の届くところでもう一度押してください') } finally { busy.delete(k) }
+  try { await markChecklistItem(s.cl, { date: s.date, slot: s.slot }, it.id, m ? null : 'done') } catch (e) { err.value = errorText(e, '保存できませんでした。電波の届くところでもう一度押してください') } finally { busy.delete(k) }
 }
 const detail = (s: SlotRun) => emit('open', { type: 'list', clId: s.cl.id, slot: s.slot, date: s.date })
 </script>

@@ -16,7 +16,7 @@ async function send(state: 'skip' | null, reason = '') {
   if (busy.value) return
   if (state && !reason) { err.value = '理由を入力してください'; return }
   busy.value = true; err.value = ''
-  try { await markChecklistItem(props.run.cl, props.run.date, props.run.slot, EVERY, state, reason); open.value = false; other.value = '' }
+  try { await markChecklistItem(props.run.cl, { date: props.run.date, slot: props.run.slot }, EVERY, state, reason); open.value = false; other.value = '' }
   catch (e) { err.value = errorText(e, '保存できませんでした。電波の届くところでもう一度押してください') } finally { busy.value = false }
 }
 </script>

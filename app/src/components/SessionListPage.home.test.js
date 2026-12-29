@@ -90,7 +90,7 @@ describe('ホームの骨組み', () => {
     const { shopCode } = await import('../composables/useStore.js')
     shopCode.value = 'T1'
     const cl = await C.saveChecklist({ name: '床の掃除', items: [], repeat: 'daily', repeatDays: null, dueTimes: [] })
-    await C.markChecklistItem(cl, localDateKey(), '', '_', 'done')
+    await C.markChecklistItem(cl, { date: localDateKey(), slot: '' }, '_', 'done')
     await mountPage()
     expect(host.querySelector('.ht-box.rt').textContent).toContain('床の掃除')
     await C.removeChecklist(cl.id)

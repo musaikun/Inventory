@@ -394,30 +394,6 @@ const _items = createItemEditOps({
 
 // ── Public API ────────────────────────────────────────────────────────────────
 export function useConfig() {
-  const {
-    setAxisName, setItemTag, clearAxis,
-    addAxisGroup, renameAxisGroup, removeAxisGroup, restoreAxisGroup, moveAxisGroup, moveAxisGroupToTop, setAxisGroupOrder,
-    copyCategoryToAxis, copyCategoriesToAxis,
-    axisItemSequence, reorderAxisItems, setAxisItemOrder, axisLayoutSnapshot, restoreAxisLayout, applyCountPlaces,
-    addItemToGroup, addItemsToGroup, removeItemFromGroup, assignItemsToGroup,
-    setRouteMore, moveAxisToRoute,
-  } = _axis
-  const {
-    addItem, mergeItems, undoMerge, markNotDuplicate, updateConfigItem,
-    setItemImage, setReorderPoint, setReplenishTarget, setItemPack, patchItem, dropImportExcluded, setItemExtras, setItemCategory,
-    removeConfigItem, removeItemsAddedIn, restoreAddedItems, revertItemFields,
-  } = _items
-  // 隠す・戻す・非表示の候補（composables/configHidden.ts。数は呼ぶたびに作る）
-  const {
-    activeItemCount, hideCandidateCount,
-    hideItem, hideItems, unhideItems, unhideItem, markHideCandidate, unmarkHideCandidates,
-  } = createHiddenOps({ config, save: _save })
-  const {
-    loadFromCSV, planCSVImport, previewCSVImport, loadFromCSVMapped, planMappedImport, previewMappedImport,
-    applyImportPlan, undoLastImport,
-  } = _import
-  const { exportConfigCSV, snapshotConfig, restoreConfigSnapshot, setEmptyList, loadSampleData, clearConfig } = _list
-
   const itemCount         = computed(() => config.order.length)
   // 品目の設定が保存できる量のどれだけか（CAP-001 段1）。7割を超えたら画面で知らせる
   const configSize        = computed(() => {
@@ -427,73 +403,11 @@ export function useConfig() {
   const learnedAliasCount = computed(() => Object.keys(learnedAliases).length)
 
   return {
-    config,
-    mergeItems, undoMerge, markNotDuplicate,
-    dictionary,
-    masterDict,
-    itemCount,
-    configSize,
-    activeItemCount,
-    hideItem,
-    hideCandidateCount, markHideCandidate, unmarkHideCandidates,
-    removeItemsAddedIn, restoreAddedItems,
-    setRouteMore, moveAxisToRoute,
-    unhideItem,
-    hideItems,
-    unhideItems,
-    serializeConfigData: _serializeConfigData,
-    setItemImage,
-    learnedAliasCount,
-    loadFromCSV,
-    loadFromCSVMapped,
-    planCSVImport,
-    planMappedImport,
-    applyImportPlan,
-    previewCSVImport,
-    previewMappedImport,
-    undoLastImport,
-    importUndoAvailable,
-    exportConfigCSV,
-    clearConfig,
-    setEmptyList,
-    snapshotConfig,
-    restoreConfigSnapshot,
-    loadSampleData,
-    registerAlias,
-    addItem,
-    updateConfigItem,
-    removeConfigItem,
-    setItemCategory,
-    setItemExtras,
-    setReorderPoint,
-    revertItemFields,
-    setReplenishTarget,
-    setAxisName,
-    clearAxis,
-    setItemTag,
-    addAxisGroup,
-    renameAxisGroup,
-    removeAxisGroup,
-    restoreAxisGroup,
-    assignItemsToGroup,
-    addItemToGroup,
-    addItemsToGroup,
-    removeItemFromGroup,
-    moveAxisGroup,
-    moveAxisGroupToTop,
-    setAxisGroupOrder,
-    axisItemSequence,
-    reorderAxisItems,
-    setAxisItemOrder,
-    axisLayoutSnapshot,
-    restoreAxisLayout,
-    applyCountPlaces,
-    copyCategoriesToAxis,
-    copyCategoryToAxis,
-    setOrderSchedules,
-    setOrderAssumptions,
-    patchItem,
-    setItemPack,
-    dropImportExcluded,
+    config, dictionary, masterDict, itemCount, configSize, learnedAliasCount,
+    serializeConfigData: _serializeConfigData, importUndoAvailable, registerAlias, setOrderSchedules, setOrderAssumptions,
+    // 並び替え（configAxis.ts）・品目の編集（configItemEdit.ts）・取込（configImport.ts）・一覧（configList.ts）
+    ..._axis, ..._items, ..._import, ..._list,
+    // 隠す・戻す・非表示の候補（composables/configHidden.ts。数は呼ぶたびに作る）
+    ...createHiddenOps({ config, save: _save }),
   }
 }

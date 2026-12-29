@@ -19,7 +19,7 @@ beforeEach(async () => {
   calls = []
   post.mockReset().mockImplementation(() => new Promise((ok, ng) => calls.push({ ok, ng })))
 })
-const tickBoth = () => [markChecklistItem(cl, day, '', 'a', 'done'), markChecklistItem(cl, day, '', 'b', 'done')]
+const tickBoth = () => [markChecklistItem(cl, { date: day, slot: '' }, 'a', 'done'), markChecklistItem(cl, { date: day, slot: '' }, 'b', 'done')]
 
 describe('続けて✓を付ける', () => {
   it('先の答えが来ても、送っている途中の✓は消えない', async () => {
@@ -43,14 +43,14 @@ describe('続けて✓を付ける', () => {
     expect(on()).toEqual(['a', 'b'])
   })
   it('送っている途中に読み直しても消えない。失敗したら元に戻る', async () => {
-    const a = markChecklistItem(cl, day, '', 'a', 'done')
+    const a = markChecklistItem(cl, { date: day, slot: '' }, 'a', 'done')
     await pullChecklists()
     expect(on()).toEqual(['a'])
     calls[0].ng(new Error('x')); await expect(a).rejects.toThrow()
     expect(on()).toEqual([])
   })
   it('途中でログアウトしたら、あとから来た答えを残さない', async () => {
-    const a = markChecklistItem(cl, day, '', 'a', 'done')
+    const a = markChecklistItem(cl, { date: day, slot: '' }, 'a', 'done')
     resetLocalData()
     calls[0].ok({ run: run('2026-01-01T00:00:01.000Z', 'a') }); await a
     expect(checklistRuns.value).toEqual({})

@@ -141,22 +141,33 @@ export function canReviseChecklist(cl: ChecklistLike | null | undefined): boolea
  * 先の日（startDate > 今日）を渡したら、繰り返しもその日から
  * 返すのは保存した表。届かなければ投げる（画面で知らせる）
  */
+/** 時刻（HH:MM だけ・重ならず・早い順・上限まで） */
+const _cleanTimes = (v: ChecklistFields['dueTimes']): string[] =>
+  [...new Set((v ?? []).filter((t): t is string => typeof t === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(t)))].sort().slice(0, CL_TIMES_MAX)
+/** 項目（文面を整えて、空は落とし、上限まで） */
+const _cleanItems = (v: ChecklistFields['items']) =>
+  (v ?? []).map(x => ({ id: x.id || newItemId(), text: String(x.text ?? '').trim().slice(0, CL_ITEM_MAX) })).filter(x => x.text).slice(0, CL_ITEMS_MAX)
+
+/** 始まりの日。繰り返しは、先の日を選んで作ったらその日から（追加の画面で日付を選んだとき・2026-11-09 触診）。それ以外は今まで通り */
+function _startDateOf(fields: ChecklistFields, prev: Checklist | null): unknown {
+  const today = localDateKey()
+  if (fields.repeat === 'none') return fields.startDate || today
+  if (fields.startDate && fields.startDate > today) return fields.startDate
+  const schedChanged = !prev || prev.repeat !== fields.repeat || (prev.repeatDays ?? null) !== (fields.repeatDays ?? null)
+  return schedChanged || !prev ? today : prev.startDate
+}
+
 export async function saveChecklist(fields: ChecklistFields): Promise<Checklist> {
   const prev = fields.id ? _data.lists.find(x => x.id === fields.id) : null
   if (prev ? !canReviseChecklist(prev) : !canEditChecklists.value) throw new Error(prev ? 'このチェック表を直すのは、作った人と管理者だけです' : 'チェック表・定期を作る権限がありません')
-  const today = localDateKey()
-  const schedChanged = !prev || prev.repeat !== fields.repeat || (prev.repeatDays ?? null) !== (fields.repeatDays ?? null)
-    || (fields.repeat === 'none' && prev.startDate !== fields.startDate)
   const cl: Checklist = {
     ...(prev ?? {}),
     ...fields,
     id: prev?.id ?? _uid('cl_'),
     name: String(fields.name ?? '').trim().slice(0, CL_NAME_MAX),
-    dueTimes: [...new Set((fields.dueTimes ?? []).filter((t): t is string => typeof t === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(t)))].sort().slice(0, CL_TIMES_MAX),
-    items: (fields.items ?? []).map(x => ({ id: x.id || newItemId(), text: String(x.text ?? '').trim().slice(0, CL_ITEM_MAX) })).filter(x => x.text).slice(0, CL_ITEMS_MAX),
-    // 繰り返しは、先の日を選んで作ったらその日から（追加の画面で日付を選んだとき・2026-11-09 触診）。それ以外は今まで通り
-    startDate: fields.repeat === 'none' ? (fields.startDate || today)
-      : (fields.startDate && fields.startDate > today ? fields.startDate : (schedChanged || !prev ? today : prev.startDate)),
+    dueTimes: _cleanTimes(fields.dueTimes),
+    items: _cleanItems(fields.items),
+    startDate: _startDateOf(fields, prev ?? null),
     createdBy: prev?.createdBy ?? (deviceName.value || ''), createdById: prev?.createdById ?? actorId(),
     updatedAt: _now(),
   }
@@ -274,7 +285,7 @@ export function canUnmark(mark: unknown): boolean {
  * 項目に EVERY（'*'）を渡すと、まだの項目をまとめて見送る・見送った印をまとめて外す（スキップ・UX-001）
  * 断られたら投げる（画面で知らせる）
  */
-export async function markChecklistItem(cl: ChecklistLike, date: string, slot: string, itemId: string, state: string | null, reason = ''): Promise<void> {
+export async function markChecklistItem(cl: ChecklistLike, { date, slot }: { date: string, slot: string }, itemId: string, state: string | null, reason = ''): Promise<void> {
   if (date > localDateKey()) throw new Error('その日になってから✓を付けてください')
   if (!canMarkChecklist(cl)) throw new Error('このルーティンに✓を付けられるのは、担当の人と管理者だけです')
   const id = _str(cl.id)

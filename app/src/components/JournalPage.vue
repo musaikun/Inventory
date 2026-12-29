@@ -212,7 +212,7 @@ async function check(x: TlRow) {
   if (x.ref.type === 'task') toggleTask(x.ref.task.id)
   else if (x.ref.type === 'list') {
     const s = x.ref.run
-    try { await markChecklistItem(s.cl, s.date, s.slot, WHOLE, s.marks[WHOLE] ? null : 'done') } catch (e) { err.value = errorText(e, '保存できませんでした') }
+    try { await markChecklistItem(s.cl, { date: s.date, slot: s.slot }, WHOLE, s.marks[WHOLE] ? null : 'done') } catch (e) { err.value = errorText(e, '保存できませんでした') }
   }
 }
 /** 行: 中身を開く */

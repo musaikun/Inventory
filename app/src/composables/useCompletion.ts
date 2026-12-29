@@ -251,29 +251,41 @@ function _useFinishSession(d: CompletionDeps, { _buildCompletionRequest, _warnCo
     if (continuousMode.value) onForceStop()
 
     if (isHostInRoom) {
-      broadcastSessionEnd('completed')
-      _markSelfDissolve()
-      // ルーム解散も await をまたぐ。ここで待っている間にアカウント・セッションが
-      // 変わると、以降の後片付け（draft削除・intent破棄・clearSession・遷移）が
-      // **現在のセッション**に対して走る。
-      //
-      // 同期側は「解散できたか」を返す。接続が張り替わって解散を中止した場合、
-      // 旧ルーム前提の後片付けを続けると、いま使っているセッション・intent・draft を消す。
-      // セッション世代と接続世代の両方を確認する。
-      const beforeDissolve = captureLifecycle()
-      const beforeConnection = captureSyncConnection()
-      const dissolved = await dissolveRoom()
-      if (dissolved?.ok === false || isLifecycleStale(beforeDissolve) || isSyncConnectionStale(beforeConnection)) {
-        // 解散していない（または別の接続になった）以上、自分の解散マークも捨てる。
-        // 残すと、次に参加したルームの解散通知を自分の解散と誤認する。
-        _clearSelfDissolve()
-        console.warn('[App] session or connection changed while dissolving the room; skipping cleanup:', completedId)
-        return
-      }
+      if (!await _endRoom(completedId)) return
     } else {
       track('session_completed', { item_count: completionCount, mode: 'solo' })
     }
+    _afterFinish(req, completedId)
+  }
 
+  /**
+   * 完了した棚卸のルームを解散する。解散できて、その間にセッション・接続が変わっていなければ true。
+   * ルーム解散も await をまたぐ。ここで待っている間にアカウント・セッションが
+   * 変わると、以降の後片付け（draft削除・intent破棄・clearSession・遷移）が
+   * **現在のセッション**に対して走る。
+   *
+   * 同期側は「解散できたか」を返す。接続が張り替わって解散を中止した場合、
+   * 旧ルーム前提の後片付けを続けると、いま使っているセッション・intent・draft を消す。
+   * セッション世代と接続世代の両方を確認する。
+   */
+  async function _endRoom(completedId: string | undefined): Promise<boolean> {
+    broadcastSessionEnd('completed')
+    _markSelfDissolve()
+    const beforeDissolve = captureLifecycle()
+    const beforeConnection = captureSyncConnection()
+    const dissolved = await dissolveRoom()
+    if (dissolved?.ok === false || isLifecycleStale(beforeDissolve) || isSyncConnectionStale(beforeConnection)) {
+      // 解散していない（または別の接続になった）以上、自分の解散マークも捨てる。
+      // 残すと、次に参加したルームの解散通知を自分の解散と誤認する。
+      _clearSelfDissolve()
+      console.warn('[App] session or connection changed while dissolving the room; skipping cleanup:', completedId)
+      return false
+    }
+    return true
+  }
+
+  /** 完了の後片付け（下書き・保存した要求・セッションを消して一覧へ。発注は書き出し、棚卸は数えたものを出す） */
+  function _afterFinish(req: Extract<CompletionRequest, { ok: true }>, completedId: string | undefined): void {
     _clearDraft(completedId)
     // 発注を終えたら、そのまま業者へ送れるよう書き出しを開く（User決定 2026-10-07）
     const finishedOrder = req.type !== COMPLETION_STOCK ? (getOrders().find(o => o.id === _orderId()) ?? null) : null

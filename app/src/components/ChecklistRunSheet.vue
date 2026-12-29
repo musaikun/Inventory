@@ -50,7 +50,7 @@ const skipping = ref('')
 const reason = ref('')
 async function _do(itemId: string, state: string | null, why = '') {
   err.value = ''
-  try { await markChecklistItem(props.cl, props.date, props.runSlot, itemId, state, why) } catch (e) { err.value = errorText(e, '保存できませんでした。電波の届くところでもう一度押してください') }
+  try { await markChecklistItem(props.cl, { date: props.date, slot: props.runSlot }, itemId, state, why) } catch (e) { err.value = errorText(e, '保存できませんでした。電波の届くところでもう一度押してください') }
 }
 function toggle(it: ChecklistItem) {
   if (!canMark.value) return

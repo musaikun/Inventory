@@ -6,7 +6,7 @@ import { seen } from '../test-stubs/seen.js'
 const H = vi.hoisted(() => ({ run: null, calls: [], unmark: true, fail: null }))
 vi.mock('../composables/useChecklists.js', () => ({
   runOf: () => H.run,
-  markChecklistItem: vi.fn(async (...a) => { H.calls.push(a.slice(3)); if (H.fail) throw H.fail }),
+  markChecklistItem: vi.fn(async (...a) => { H.calls.push(a.slice(2)); if (H.fail) throw H.fail }),
   canMarkChecklist: () => true,
   canUnmark: () => H.unmark,
   canEditChecklist: () => false,
