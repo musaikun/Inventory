@@ -82,47 +82,8 @@ export interface SettingsImportHooks {
 
 const errorMessage = (err: unknown): string => (err instanceof Error ? err.message : String(err))
 
-export function useSettingsImport(hooks: SettingsImportHooks) {
-  async function onRestoreFile(file: File) {
-    const isExcel = /\.(xlsx|xls)$/i.test(file.name)
-    try {
-      if (isExcel) assertSpreadsheetFile(file)
-      // Excelは表へ変換してから読む。大きいファイルでは数秒かかる
-      const csvText = await runBusy('ファイルを読み込み中…', async () =>
-        isExcel ? await excelToCsv(await file.arrayBuffer()) : await file.text())
-      const rows = parseResultCSV(csvText)
-      hooks.onRestore(rows)
-      hooks.onClose()
-    } catch (err) {
-      status.value = { type: 'error', msg: errorMessage(err) }
-    }
-  }
-
-  // 取込結果のメッセージ。何が増えて何が変わったかを件数で示す。
-  // Free上限で取り込めなかった分があれば必ず知らせる（黙って切らない）。
-  function _importResultStatus(result: ImportResult): ImportStatus {
-    const parts = []
-    if (result.mode === 'replace') parts.push(`全入れ替え（${result.removed}件を削除）`)
-    parts.push(`追加${result.added}件・更新${result.updated}件`)
-    if ((result.unchanged ?? 0)  > 0) parts.push(`変更なし${result.unchanged}件`)
-    if ((result.merged ?? 0)     > 0) parts.push(`ファイル内の重複${result.merged}行を統合`)
-    // 同名・別コードは「重複」と言い切れない。別商品が入らなかった可能性として別に出す。
-    if ((result.codeCollisions ?? 0) > 0) parts.push(`同名・別コード${result.codeCollisions}行は未取込`)
-    if ((result.metaRows ?? 0)   > 0) parts.push(`小計・見出しらしい${result.metaRows}行を除外`)
-    if ((result.skipped ?? 0)    > 0) parts.push(`${result.skipped}行を除外`)
-    // 読めなかった欄は行ごと捨てずに残している。黙って残すと、直したつもりの値が
-    // 変わっていない理由が分からなくなるので、取込後の1行にも必ず出す。
-    if ((result.unreadable ?? 0) > 0) parts.push(`${result.unreadable}件は値が読めず未変更`)
-    if ((result.restoredTags ?? 0) > 0) parts.push(`分け方を${result.restoredTags}品目復元`)
-    const head = `${parts.join(' / ')}。登録${result.count}件になりました`
-
-    if ((result.truncated ?? 0) > 0) {
-      hooks.onUpgrade(`無料プランは${FREE_ITEM_LIMIT}品目まで登録できます。${result.truncated}件が上限を超えたため取り込まれませんでした。`)
-      return { type: 'warning', msg: `${head}（${result.truncated}件は無料プラン上限超過のため未取込）` }
-    }
-    return { type: 'success', msg: head }
-  }
-
+/** 状態と、使う他の composable */
+function _settingsImportSetup(hooks: SettingsImportHooks) {
   const { undoLastImport, importUndoAvailable } = useConfig()
 
   const status         = ref<ImportStatus | null>(null)
@@ -141,11 +102,6 @@ export function useSettingsImport(hooks: SettingsImportHooks) {
   // CSV / 列指定 / PDF・Excel のどの経路でも、確定前に必ずこの画面を通す。
   const previewSource = ref<PreviewSource | null>(null)
 
-  function openPreview(src: PreviewSource) {
-    status.value        = null
-    previewSource.value = src
-  }
-
   // ── レシピ（保存した読み方）───────────────────────────────────────────────────
   // 訊くのは**取り込んだ後**。合っていたと分かる前に名前を付けさせても、
   // 何に名前を付けているのか本人にも分からない。
@@ -159,177 +115,234 @@ export function useSettingsImport(hooks: SettingsImportHooks) {
     const names = recipes.value.map(r => r.name)
     return names.length <= 3 ? names.join('・') : `${names.slice(0, 3).join('・')} ほか${names.length - 3}件`
   })
-
-  function onPreviewImported(result: ImportResult) {
-    const src = previewSource.value
-    previewSource.value = null
-    status.value = _importResultStatus(result)
-    savedRecipe.value = ''
-    // レシピで読んだファイルは訊かない（もう保存されている）
-    if (src?.recipeShape && !src?.matchedRecipe) {
-      // PDF由来なら「紙を表にした作り方」も同じレシピへ。次に同じ紙が来たら問いが出ない
-      const shape = src.pdf?.grid
-        ? { ...src.recipeShape, pdfFp: src.pdf.fp, grid: src.pdf.grid }
-        : src.recipeShape
-      askRecipe.value  = { shape, filename: src.filename }
-      recipeName.value = suggestRecipeName(src.filename)
-    } else {
-      askRecipe.value = null
-    }
-  }
-  function confirmSaveRecipe() {
-    if (!askRecipe.value) return
-    const rec = saveRecipe({ ...askRecipe.value.shape, name: recipeName.value.trim() || '無題のレシピ' })
-    savedRecipe.value = rec.name
-    askRecipe.value   = null
-    recipes.value     = listRecipes()
-  }
-  function removeRecipe(id: string) {
-    deleteRecipe(id)
-    recipes.value = listRecipes()
-  }
-
-  // 取込確認画面が解析に失敗したとき、その内容をそのまま列指定インポートへ渡す。
-  // 元のPDFも一緒に戻す（当て直す場面でこそ、紙を見たくなる）。
-  function onPreviewMapColumns({ csvText, filename }: { csvText: string; filename: string }) {
-    const file = previewSource.value?.pdfFile ?? null
-    const pdf  = previewSource.value?.pdf ?? null
-    previewSource.value = null
-    openMapperFromText(csvText, filename, file, pdf)
-  }
-
-  // PDF/Excel変換画面からの受け皿。
-  // Excel は File のまま受けてここでCSVへ変換し、PDF は既に表へ均された状態で届く。
-  function onImporterMapColumns(payload: ImporterMapPayload | null | undefined) {
-    onImporterClose()
-    if (payload?.file) { openMapper(payload.file); return }
-    if (!payload?.csvText) return
-    openMapperFromText(payload.csvText, payload.filename ?? '', payload.pdfFile ?? null,
-                       payload.pdf ?? null, payload.pdfPages ?? [])
-  }
-  function onUndoImport() {
-    if (!undoLastImport()) return
-    status.value = { type: 'success', msg: '取込前の品目に戻しました' }
-  }
-
-  // ── ファイル読み込み ────────────────────────────────────────────────────────
-  // 取込は形式を問わず列指定フローを1本通す。推奨フォーマットだけ別の道にすると、
-  // 通った道でその後の画面が変わり、「前はこうだった」が次に効かない。
-  // 同じ形を一度通せばレシピが当たるので、2回目からは問いが1つも出ない。
-  // PDFだけは先にページを解析しないと列が取れないため、専用画面を挟む。
-  function handleFile(file: File | null | undefined, { fromRecipe = false } = {}) {
-    if (!file) return
-
-    const isPdf   = /\.pdf$/i.test(file.name)
-    const isTable = /\.(csv|txt|xlsx|xls)$/i.test(file.name)
-
-    if (!isPdf && !isTable) {
-      status.value = { type: 'error', msg: 'CSV / PDF / Excel ファイルを選択してください' }
-      return
-    }
-
-    if (isPdf) {
-      status.value       = null
-      importerFile.value = file
-      showImporter.value = true
-      return
-    }
-
-    openMapper(file, { fromRecipe })
-  }
-
-  // 解析済みのテキストから直接マッピング画面を開く（取込確認画面からの受け皿）。
-  // ファイルを読み直さないので、確認画面が見ていた内容と同じものを列指定できる。
-  function openMapperFromText(csvText: string, filename = '', pdfFile: File | null = null,
-                              pdf: PdfShape | null = null, pdfPages: unknown[] = []) {
-    mapperCsvText.value      = csvText
-    mapperFilename.value     = filename
-    mapperPdfFile.value      = pdfFile
-    mapperPdf.value          = pdf
-    mapperPdfPages.value     = pdfPages ?? []
-    mapperExpectRecipe.value = false
-    showMapper.value         = true
-    status.value             = null
-  }
-
-  /**
-   * 列指定から「表にする画面」へ戻る。
-   *
-   * 人から見ると 枚数 → 表 → 見出しの行 は一続きの流れなので、3つめだけ行き止まりに
-   * しない。PDFを開き直さずに戻れるよう、均したあとのトークンを持っておく。
-   */
-  function backToGrid() {
-    if (!mapperPdfFile.value || !mapperPdfPages.value.length) return
-    showMapper.value   = false
-    showGridBack.value = true
-  }
-  function onGridBackReady({ csvText, grid }: { csvText: string; grid: PdfGrid }) {
-    showGridBack.value  = false
-    mapperCsvText.value = csvText
-    mapperPdf.value     = { ...(mapperPdf.value ?? {}), grid }
-    showMapper.value    = true
-  }
-
-  async function openMapper(file: File, { fromRecipe = false } = {}) {
-    const isExcel = /\.(xlsx|xls)$/i.test(file.name)
-    try {
-      if (isExcel) assertSpreadsheetFile(file)
-      mapperCsvText.value      = await runBusy('ファイルを読み込み中…', async () =>
-        isExcel ? await excelToCsv(await file.arrayBuffer()) : await file.text())
-      mapperFilename.value     = file.name
-      mapperPdfFile.value      = null
-      mapperPdf.value          = null
-      mapperPdfPages.value     = []
-      mapperExpectRecipe.value = fromRecipe
-      // このアプリが書き出した品目リストなら、列を選ぶ問いを出さずに確認画面へ（2026-10-17）
-      const own = ownItemMapping(mapperCsvText.value)
-      if (own) {
-        openPreview({ origin: 'mapped', csvText: mapperCsvText.value, mapping: own, headerRow: 0, headerNamed: true, filename: file.name })
-        status.value = null
-        return
-      }
-      showMapper.value         = true
-      status.value             = null
-    } catch (err) {
-      status.value = { type: 'error', msg: errorMessage(err) }
-    }
-  }
-
-  // hasHeader（1行目は見出し／データ）はマッピング画面の**明示的な選択**をそのまま確認画面へ渡す。
-  // ここで作り直したり既定値で埋めたりすると、画面の説明と実際に取り込む行がずれる。
-  // 選択されていない（boolean でない）ペイロードは進めない。
-  function onMapperImported({ mapping, csvText, headerRow, headerNamed, recipeShape, matchedRecipe }: MapperResult) {
-    if (typeof headerRow !== 'number') return
-    showMapper.value = false
-    openPreview({
-      origin: 'mapped', csvText, mapping, headerRow, headerNamed,
-      filename: mapperFilename.value, pdfFile: mapperPdfFile.value, pdf: mapperPdf.value,
-      recipeShape, matchedRecipe,
-    })
-  }
-
-  function onImporterClose() {
-    showImporter.value = false
-    importerFile.value = null
-  }
-
-  // PDF・Excel の読み取り結果はCSVで渡され、共通の取込確認画面へ流す
-  function onImporterImported({ csvText }: { csvText: string }) {
-    const filename = importerFile.value?.name ?? ''
-    onImporterClose()
-    openPreview({ origin: 'pdf', csvText, filename })
-  }
-
   return {
-    status, importUndoAvailable, onUndoImport, onRestoreFile, handleFile,
-    // PDF・Excel の画面
-    showImporter, importerFile, onImporterClose, onImporterImported, onImporterMapColumns,
-    // 列指定・表に戻る
-    showMapper, mapperCsvText, mapperFilename, mapperPdfFile, mapperPdf, mapperPdfPages,
-    mapperExpectRecipe, showGridBack, backToGrid, onGridBackReady, onMapperImported,
-    // 確認画面
-    previewSource, onPreviewImported, onPreviewMapColumns,
-    // 読み方の保存
-    askRecipe, recipeName, savedRecipe, recipes, recipeNames, confirmSaveRecipe, removeRecipe,
+    hooks, undoLastImport, importUndoAvailable, status, showImporter, importerFile, showMapper, mapperCsvText, mapperFilename, mapperPdfFile,
+    mapperPdf, mapperPdfPages, showGridBack, mapperExpectRecipe, previewSource, askRecipe, recipeName, savedRecipe, recipes, recipeNames,
+  }
+}
+type SettingsImportAx = ReturnType<typeof _settingsImportSetup>
+
+async function onRestoreFile(ax: SettingsImportAx, file: File) {
+  const isExcel = /\.(xlsx|xls)$/i.test(file.name)
+  try {
+    if (isExcel) assertSpreadsheetFile(file)
+    // Excelは表へ変換してから読む。大きいファイルでは数秒かかる
+    const csvText = await runBusy('ファイルを読み込み中…', async () =>
+      isExcel ? await excelToCsv(await file.arrayBuffer()) : await file.text())
+    const rows = parseResultCSV(csvText)
+    ax.hooks.onRestore(rows)
+    ax.hooks.onClose()
+  } catch (err) {
+    ax.status.value = { type: 'error', msg: errorMessage(err) }
+  }
+}
+
+// 取込結果のメッセージ。何が増えて何が変わったかを件数で示す。
+// Free上限で取り込めなかった分があれば必ず知らせる（黙って切らない）。
+function _importResultStatus(ax: SettingsImportAx, result: ImportResult): ImportStatus {
+  const parts = []
+  if (result.mode === 'replace') parts.push(`全入れ替え（${result.removed}件を削除）`)
+  parts.push(`追加${result.added}件・更新${result.updated}件`)
+  if ((result.unchanged ?? 0)  > 0) parts.push(`変更なし${result.unchanged}件`)
+  if ((result.merged ?? 0)     > 0) parts.push(`ファイル内の重複${result.merged}行を統合`)
+  // 同名・別コードは「重複」と言い切れない。別商品が入らなかった可能性として別に出す。
+  if ((result.codeCollisions ?? 0) > 0) parts.push(`同名・別コード${result.codeCollisions}行は未取込`)
+  if ((result.metaRows ?? 0)   > 0) parts.push(`小計・見出しらしい${result.metaRows}行を除外`)
+  if ((result.skipped ?? 0)    > 0) parts.push(`${result.skipped}行を除外`)
+  // 読めなかった欄は行ごと捨てずに残している。黙って残すと、直したつもりの値が
+  // 変わっていない理由が分からなくなるので、取込後の1行にも必ず出す。
+  if ((result.unreadable ?? 0) > 0) parts.push(`${result.unreadable}件は値が読めず未変更`)
+  if ((result.restoredTags ?? 0) > 0) parts.push(`分け方を${result.restoredTags}品目復元`)
+  const head = `${parts.join(' / ')}。登録${result.count}件になりました`
+
+  if ((result.truncated ?? 0) > 0) {
+    ax.hooks.onUpgrade(`無料プランは${FREE_ITEM_LIMIT}品目まで登録できます。${result.truncated}件が上限を超えたため取り込まれませんでした。`)
+    return { type: 'warning', msg: `${head}（${result.truncated}件は無料プラン上限超過のため未取込）` }
+  }
+  return { type: 'success', msg: head }
+}
+
+function openPreview(ax: SettingsImportAx, src: PreviewSource) {
+  ax.status.value        = null
+  ax.previewSource.value = src
+}
+
+function onPreviewImported(ax: SettingsImportAx, result: ImportResult) {
+  const src = ax.previewSource.value
+  ax.previewSource.value = null
+  ax.status.value = _importResultStatus(ax, result)
+  ax.savedRecipe.value = ''
+  // レシピで読んだファイルは訊かない（もう保存されている）
+  if (src?.recipeShape && !src?.matchedRecipe) {
+    // PDF由来なら「紙を表にした作り方」も同じレシピへ。次に同じ紙が来たら問いが出ない
+    const shape = src.pdf?.grid
+      ? { ...src.recipeShape, pdfFp: src.pdf.fp, grid: src.pdf.grid }
+      : src.recipeShape
+    ax.askRecipe.value  = { shape, filename: src.filename }
+    ax.recipeName.value = suggestRecipeName(src.filename)
+  } else {
+    ax.askRecipe.value = null
+  }
+}
+
+function confirmSaveRecipe(ax: SettingsImportAx) {
+  if (!ax.askRecipe.value) return
+  const rec = saveRecipe({ ...ax.askRecipe.value.shape, name: ax.recipeName.value.trim() || '無題のレシピ' })
+  ax.savedRecipe.value = rec.name
+  ax.askRecipe.value   = null
+  ax.recipes.value     = listRecipes()
+}
+
+function removeRecipe(ax: SettingsImportAx, id: string) {
+  deleteRecipe(id)
+  ax.recipes.value = listRecipes()
+}
+
+// 取込確認画面が解析に失敗したとき、その内容をそのまま列指定インポートへ渡す。
+// 元のPDFも一緒に戻す（当て直す場面でこそ、紙を見たくなる）。
+function onPreviewMapColumns(ax: SettingsImportAx, { csvText, filename }: { csvText: string; filename: string }) {
+  const file = ax.previewSource.value?.pdfFile ?? null
+  const pdf  = ax.previewSource.value?.pdf ?? null
+  ax.previewSource.value = null
+  openMapperFromText(ax, csvText, filename, file, pdf)
+}
+
+// PDF/Excel変換画面からの受け皿。
+// Excel は File のまま受けてここでCSVへ変換し、PDF は既に表へ均された状態で届く。
+function onImporterMapColumns(ax: SettingsImportAx, payload: ImporterMapPayload | null | undefined) {
+  onImporterClose(ax)
+  if (payload?.file) { openMapper(ax, payload.file); return }
+  if (!payload?.csvText) return
+  openMapperFromText(ax, payload.csvText, payload.filename ?? '', payload.pdfFile ?? null,
+                     payload.pdf ?? null, payload.pdfPages ?? [])
+}
+
+function onUndoImport(ax: SettingsImportAx) {
+  if (!ax.undoLastImport()) return
+  ax.status.value = { type: 'success', msg: '取込前の品目に戻しました' }
+}
+
+// ── ファイル読み込み ────────────────────────────────────────────────────────
+// 取込は形式を問わず列指定フローを1本通す。推奨フォーマットだけ別の道にすると、
+// 通った道でその後の画面が変わり、「前はこうだった」が次に効かない。
+// 同じ形を一度通せばレシピが当たるので、2回目からは問いが1つも出ない。
+// PDFだけは先にページを解析しないと列が取れないため、専用画面を挟む。
+function handleFile(ax: SettingsImportAx, file: File | null | undefined, { fromRecipe = false } = {}) {
+  if (!file) return
+
+  const isPdf   = /\.pdf$/i.test(file.name)
+  const isTable = /\.(csv|txt|xlsx|xls)$/i.test(file.name)
+
+  if (!isPdf && !isTable) {
+    ax.status.value = { type: 'error', msg: 'CSV / PDF / Excel ファイルを選択してください' }
+    return
+  }
+
+  if (isPdf) {
+    ax.status.value       = null
+    ax.importerFile.value = file
+    ax.showImporter.value = true
+    return
+  }
+
+  openMapper(ax, file, { fromRecipe })
+}
+
+// 解析済みのテキストから直接マッピング画面を開く（取込確認画面からの受け皿）。
+// ファイルを読み直さないので、確認画面が見ていた内容と同じものを列指定できる。
+function openMapperFromText(ax: SettingsImportAx, csvText: string, filename = '', pdfFile: File | null = null,
+                            pdf: PdfShape | null = null, pdfPages: unknown[] = []) {
+  ax.mapperCsvText.value      = csvText
+  ax.mapperFilename.value     = filename
+  ax.mapperPdfFile.value      = pdfFile
+  ax.mapperPdf.value          = pdf
+  ax.mapperPdfPages.value     = pdfPages ?? []
+  ax.mapperExpectRecipe.value = false
+  ax.showMapper.value         = true
+  ax.status.value             = null
+}
+
+/**
+ * 列指定から「表にする画面」へ戻る。
+ *
+ * 人から見ると 枚数 → 表 → 見出しの行 は一続きの流れなので、3つめだけ行き止まりに
+ * しない。PDFを開き直さずに戻れるよう、均したあとのトークンを持っておく。
+ */
+function backToGrid(ax: SettingsImportAx) {
+  if (!ax.mapperPdfFile.value || !ax.mapperPdfPages.value.length) return
+  ax.showMapper.value   = false
+  ax.showGridBack.value = true
+}
+
+function onGridBackReady(ax: SettingsImportAx, { csvText, grid }: { csvText: string; grid: PdfGrid }) {
+  ax.showGridBack.value  = false
+  ax.mapperCsvText.value = csvText
+  ax.mapperPdf.value     = { ...(ax.mapperPdf.value ?? {}), grid }
+  ax.showMapper.value    = true
+}
+
+async function openMapper(ax: SettingsImportAx, file: File, { fromRecipe = false } = {}) {
+  const isExcel = /\.(xlsx|xls)$/i.test(file.name)
+  try {
+    if (isExcel) assertSpreadsheetFile(file)
+    ax.mapperCsvText.value      = await runBusy('ファイルを読み込み中…', async () =>
+      isExcel ? await excelToCsv(await file.arrayBuffer()) : await file.text())
+    ax.mapperFilename.value     = file.name
+    ax.mapperPdfFile.value      = null
+    ax.mapperPdf.value          = null
+    ax.mapperPdfPages.value     = []
+    ax.mapperExpectRecipe.value = fromRecipe
+    // このアプリが書き出した品目リストなら、列を選ぶ問いを出さずに確認画面へ（2026-10-17）
+    const own = ownItemMapping(ax.mapperCsvText.value)
+    if (own) {
+      openPreview(ax, { origin: 'mapped', csvText: ax.mapperCsvText.value, mapping: own, headerRow: 0, headerNamed: true, filename: file.name })
+      ax.status.value = null
+      return
+    }
+    ax.showMapper.value         = true
+    ax.status.value             = null
+  } catch (err) {
+    ax.status.value = { type: 'error', msg: errorMessage(err) }
+  }
+}
+
+// hasHeader（1行目は見出し／データ）はマッピング画面の**明示的な選択**をそのまま確認画面へ渡す。
+// ここで作り直したり既定値で埋めたりすると、画面の説明と実際に取り込む行がずれる。
+// 選択されていない（boolean でない）ペイロードは進めない。
+function onMapperImported(ax: SettingsImportAx, { mapping, csvText, headerRow, headerNamed, recipeShape, matchedRecipe }: MapperResult) {
+  if (typeof headerRow !== 'number') return
+  ax.showMapper.value = false
+  openPreview(ax, {
+    origin: 'mapped', csvText, mapping, headerRow, headerNamed,
+    filename: ax.mapperFilename.value, pdfFile: ax.mapperPdfFile.value, pdf: ax.mapperPdf.value,
+    recipeShape, matchedRecipe,
+  })
+}
+
+function onImporterClose(ax: SettingsImportAx) {
+  ax.showImporter.value = false
+  ax.importerFile.value = null
+}
+
+// PDF・Excel の読み取り結果はCSVで渡され、共通の取込確認画面へ流す
+function onImporterImported(ax: SettingsImportAx, { csvText }: { csvText: string }) {
+  const filename = ax.importerFile.value?.name ?? ''
+  onImporterClose(ax)
+  openPreview(ax, { origin: 'pdf', csvText, filename })
+}
+
+export function useSettingsImport(...args: Parameters<typeof _settingsImportSetup>) {
+  const ax = _settingsImportSetup(...args)
+  const bind = <A extends unknown[], R>(f: (ax: SettingsImportAx, ...a: A) => R) => (...a: A): R => f(ax, ...a)
+  return {
+    status: ax.status, importUndoAvailable: ax.importUndoAvailable, onUndoImport: bind(onUndoImport), onRestoreFile: bind(onRestoreFile),
+    handleFile: bind(handleFile), showImporter: ax.showImporter, importerFile: ax.importerFile, onImporterClose: bind(onImporterClose),
+    onImporterImported: bind(onImporterImported), onImporterMapColumns: bind(onImporterMapColumns), showMapper: ax.showMapper,
+    mapperCsvText: ax.mapperCsvText, mapperFilename: ax.mapperFilename, mapperPdfFile: ax.mapperPdfFile, mapperPdf: ax.mapperPdf,
+    mapperPdfPages: ax.mapperPdfPages, mapperExpectRecipe: ax.mapperExpectRecipe, showGridBack: ax.showGridBack, backToGrid: bind(backToGrid),
+    onGridBackReady: bind(onGridBackReady), onMapperImported: bind(onMapperImported), previewSource: ax.previewSource,
+    onPreviewImported: bind(onPreviewImported), onPreviewMapColumns: bind(onPreviewMapColumns), askRecipe: ax.askRecipe,
+    recipeName: ax.recipeName, savedRecipe: ax.savedRecipe, recipes: ax.recipes, recipeNames: ax.recipeNames,
+    confirmSaveRecipe: bind(confirmSaveRecipe), removeRecipe: bind(removeRecipe),
   }
 }

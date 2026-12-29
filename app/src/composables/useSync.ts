@@ -126,7 +126,8 @@ export function restoreSession(): void {
 }
 
 // ── useSync composable ────────────────────────────────────────────────────────
-export function useSync() {
+/** 状態と、使う他の composable */
+function _syncSetup() {
   const isActive = computed(() => state.mode !== 'idle')
   const isHost   = computed(() => state.mode === 'hosting')
   const isGuest  = computed(() => state.mode === 'joining')
@@ -141,140 +142,145 @@ export function useSync() {
       isHost: info.isMe ? state.mode === 'hosting' : !!info.isHost,
     }))
   )
-
-  async function createRoom(type = 'stock'): Promise<string> {
-    state.error     = null
-    conn.disconnectedAt = 0  // ユーザー操作による新規接続: 再接続サイクルをリセット
-    const code  = shopCode.value
-    if (!code) throw new Error('店舗コードが未登録です。先に店舗を登録してください。')
-    // 既に同じ種類のルームにホストとして接続済みなら再接続しない
-    if (state.mode === 'hosting' && state.roomCode === code && state.roomType === type && state.isConnected) return code
-    state.roomType = type
-    state.roomCode = code
-    state.mode     = 'hosting'
-    const connecting = connect(code)
-    const connection = conn.connectGeneration
-    try {
-      await connecting
-    } catch (e) {
-      // 別の接続試行に置換された旧Promiseは、現在のroom stateを巻き戻さない。
-      if (connection === conn.connectGeneration) {
-        state.mode     = 'idle'
-        state.roomCode = null
-      }
-      throw e
-    }
-    return code
-  }
-
-  async function joinRoom(code: string, joinSessionId: unknown = null, type: unknown = 'stock'): Promise<string> {
-    state.error     = null
-    conn.disconnectedAt = 0  // ユーザー操作による新規接続: 再接続サイクルをリセット
-    const normalized = code.trim().toUpperCase().replace(/[^A-Z0-9]/g, '')
-    if (normalized.length < 4 || normalized.length > 8) {
-      state.error = '正しいコード形式ではありません（4〜8文字）'
-      throw new Error('invalid code')
-    }
-    // 自分の店舗コードが入力された場合はホストとして再接続する
-    const isOwnCode = !!(shopCode.value && normalized === shopCode.value.toUpperCase())
-    // ゲスト参加時は招待リンクのセッションIDを鍵として保持（再接続時も使う）
-    if (!isOwnCode) conn.joinSessionId = joinSessionId || null
-    state.roomType = type === 'order' ? 'order' : 'stock'
-    state.roomCode = normalized
-    state.mode     = isOwnCode ? 'hosting' : 'joining'
-    const connecting = connect(normalized)
-    const connection = conn.connectGeneration
-    try {
-      await connecting
-    } catch (e) {
-      if (connection === conn.connectGeneration) {
-        state.mode     = 'idle'
-        state.roomCode = null
-      }
-      throw e
-    }
-    return normalized
-  }
-
-  function leaveRoom(): void {
-    const wasGuest = state.mode === 'joining'
-    // mode を先に idle にして handleMessage（syncConnect.ts）が以後のメッセージを無視するようにする
-    state.mode     = 'idle'
-    state.roomCode = null
-    // onopen前のsocketも閉じる。これを残すと、leaveRoom完了後に旧ルームへ
-    // joinしてhost/guest接続だけが復活する。
-    if (conn.connectingWs) {
-      const pending = conn.connectingWs
-      try { pending.close(1000, 'User left') } catch { /* 閉じた接続には送れない。続ける */ }
-      if (conn.connectingWs === pending) conn.connectingWs = null
-    }
-    if (conn.ws?.readyState === WebSocket.OPEN) {
-      try { sendRoomClientMsg(conn.ws, { type: 'leave' }) } catch { /* 閉じた接続には送れない。続ける */ }
-    }
-    if (conn.ws) { try { conn.ws.close(1000, 'User left') } catch { /* 閉じた接続には送れない。続ける */ } ; conn.ws = null }
-    resetClientState()
-    if (wasGuest) hooks.onGuestLeave?.()
-  }
-
-  /**
-   * ルームを解散する（ホスト）。
-   *
-   * **150ms 待つ間に接続先が変わりうる。** `clearHostToken()` / `leaveRoom()` は
-   * グローバルな `conn.ws` / `state` / `shopCode` に対して働くため、待機中に別ルーム・
-   * 別店舗へつなぎ替えられていると
-   *   - 新しいアカウントの host token を消す
-   *   - 新しい WebSocket を close する
-   *   - 新しいルーム状態を idle へ戻し、ゲストの leave callback を実行する
-   * が起きる。呼び出し側（App）の世代確認は await の後なので間に合わない。
-   * 待機前の socket・店舗・ルーム・種別を捕まえ、待機後に一致を確かめる。
-   */
-  async function dissolveRoom(): Promise<{ ok: boolean, reason?: string }> {
-    const socket     = conn.ws
-    const code       = shopCode.value
-    const room       = state.roomCode
-    const type       = state.roomType
-    const connection = conn.connectGeneration
-
-    if (socket?.readyState === WebSocket.OPEN) {
-      try { sendRoomClientMsg(socket, { type: 'dissolve' }) } catch { /* 閉じた接続には送れない。続ける */ }
-      await new Promise<void>(r => setTimeout(r, 150))
-      // **「socket が変わった」だけでは中止しない。**
-      // Worker（RoomDO の dissolve）はホスト自身へ dissolved を送らず、直後に socket を
-      // 閉じる。正常な解散でも onclose が `conn.ws = null` にするため、`conn.ws !== socket` を
-      // 中止条件にすると hosting 状態・host token・再接続タイマーが残り、
-      // 解散したはずのルームを作り直してしまう。
-      //
-      // 中止するのは「**新しい接続が始まった**」場合。`conn.ws` への代入は onopen 後なので、
-      // 同じ shop/room/type へ張り直した socket が CONNECTING の間は `conn.ws` が null のまま。
-      // socket の比較だけでは検出できないため、接続世代も見る（見落とすと token を消して
-      // leaveRoom した後に、接続中の socket が onopen して接続が復活する）。
-      const switched = conn.connectGeneration !== connection
-        || (conn.ws && conn.ws !== socket)
-        || shopCode.value !== code || state.roomCode !== room || state.roomType !== type
-      if (switched) {
-        console.warn('[sync] dissolveRoom: connection changed while waiting; leaving the new one intact')
-        return { ok: false, reason: 'connection_changed' }
-      }
-    }
-    clearHostToken(type)
-    leaveRoom()
-    return { ok: true }
-  }
-
-  function getShareUrl(): string {
-    if (!shopCode.value) return ''
-    const base = window.location.origin + window.location.pathname.replace(/\/$/, '')
-    const sid  = state.sessionId
-    const t    = state.roomType === 'order' ? '&type=order' : ''
-    // セッションIDを鍵として付与（そのルーム限りのURL）。未開始時は store のみ。
-    return sid
-      ? `${base}?store=${shopCode.value}&s=${encodeURIComponent(String(sid))}${t}`
-      : `${base}?store=${shopCode.value}${t}`
-  }
-
   return {
-    state, participants, participantList, messages, auditLog, unreadCount,
-    isActive, isHost, isGuest,
-    createRoom, joinRoom, leaveRoom, dissolveRoom, getShareUrl,
+    isActive, isHost, isGuest, participantList,
+  }
+}
+
+async function createRoom(type = 'stock'): Promise<string> {
+  state.error     = null
+  conn.disconnectedAt = 0  // ユーザー操作による新規接続: 再接続サイクルをリセット
+  const code  = shopCode.value
+  if (!code) throw new Error('店舗コードが未登録です。先に店舗を登録してください。')
+  // 既に同じ種類のルームにホストとして接続済みなら再接続しない
+  if (state.mode === 'hosting' && state.roomCode === code && state.roomType === type && state.isConnected) return code
+  state.roomType = type
+  state.roomCode = code
+  state.mode     = 'hosting'
+  const connecting = connect(code)
+  const connection = conn.connectGeneration
+  try {
+    await connecting
+  } catch (e) {
+    // 別の接続試行に置換された旧Promiseは、現在のroom stateを巻き戻さない。
+    if (connection === conn.connectGeneration) {
+      state.mode     = 'idle'
+      state.roomCode = null
+    }
+    throw e
+  }
+  return code
+}
+
+async function joinRoom(code: string, joinSessionId: unknown = null, type: unknown = 'stock'): Promise<string> {
+  state.error     = null
+  conn.disconnectedAt = 0  // ユーザー操作による新規接続: 再接続サイクルをリセット
+  const normalized = code.trim().toUpperCase().replace(/[^A-Z0-9]/g, '')
+  if (normalized.length < 4 || normalized.length > 8) {
+    state.error = '正しいコード形式ではありません（4〜8文字）'
+    throw new Error('invalid code')
+  }
+  // 自分の店舗コードが入力された場合はホストとして再接続する
+  const isOwnCode = !!(shopCode.value && normalized === shopCode.value.toUpperCase())
+  // ゲスト参加時は招待リンクのセッションIDを鍵として保持（再接続時も使う）
+  if (!isOwnCode) conn.joinSessionId = joinSessionId || null
+  state.roomType = type === 'order' ? 'order' : 'stock'
+  state.roomCode = normalized
+  state.mode     = isOwnCode ? 'hosting' : 'joining'
+  const connecting = connect(normalized)
+  const connection = conn.connectGeneration
+  try {
+    await connecting
+  } catch (e) {
+    if (connection === conn.connectGeneration) {
+      state.mode     = 'idle'
+      state.roomCode = null
+    }
+    throw e
+  }
+  return normalized
+}
+
+function leaveRoom(): void {
+  const wasGuest = state.mode === 'joining'
+  // mode を先に idle にして handleMessage（syncConnect.ts）が以後のメッセージを無視するようにする
+  state.mode     = 'idle'
+  state.roomCode = null
+  // onopen前のsocketも閉じる。これを残すと、leaveRoom完了後に旧ルームへ
+  // joinしてhost/guest接続だけが復活する。
+  if (conn.connectingWs) {
+    const pending = conn.connectingWs
+    try { pending.close(1000, 'User left') } catch { /* 閉じた接続には送れない。続ける */ }
+    if (conn.connectingWs === pending) conn.connectingWs = null
+  }
+  if (conn.ws?.readyState === WebSocket.OPEN) {
+    try { sendRoomClientMsg(conn.ws, { type: 'leave' }) } catch { /* 閉じた接続には送れない。続ける */ }
+  }
+  if (conn.ws) { try { conn.ws.close(1000, 'User left') } catch { /* 閉じた接続には送れない。続ける */ } ; conn.ws = null }
+  resetClientState()
+  if (wasGuest) hooks.onGuestLeave?.()
+}
+
+/**
+ * ルームを解散する（ホスト）。
+ *
+ * **150ms 待つ間に接続先が変わりうる。** `clearHostToken()` / `leaveRoom()` は
+ * グローバルな `conn.ws` / `state` / `shopCode` に対して働くため、待機中に別ルーム・
+ * 別店舗へつなぎ替えられていると
+ *   - 新しいアカウントの host token を消す
+ *   - 新しい WebSocket を close する
+ *   - 新しいルーム状態を idle へ戻し、ゲストの leave callback を実行する
+ * が起きる。呼び出し側（App）の世代確認は await の後なので間に合わない。
+ * 待機前の socket・店舗・ルーム・種別を捕まえ、待機後に一致を確かめる。
+ */
+async function dissolveRoom(): Promise<{ ok: boolean, reason?: string }> {
+  const socket     = conn.ws
+  const code       = shopCode.value
+  const room       = state.roomCode
+  const type       = state.roomType
+  const connection = conn.connectGeneration
+
+  if (socket?.readyState === WebSocket.OPEN) {
+    try { sendRoomClientMsg(socket, { type: 'dissolve' }) } catch { /* 閉じた接続には送れない。続ける */ }
+    await new Promise<void>(r => setTimeout(r, 150))
+    // **「socket が変わった」だけでは中止しない。**
+    // Worker（RoomDO の dissolve）はホスト自身へ dissolved を送らず、直後に socket を
+    // 閉じる。正常な解散でも onclose が `conn.ws = null` にするため、`conn.ws !== socket` を
+    // 中止条件にすると hosting 状態・host token・再接続タイマーが残り、
+    // 解散したはずのルームを作り直してしまう。
+    //
+    // 中止するのは「**新しい接続が始まった**」場合。`conn.ws` への代入は onopen 後なので、
+    // 同じ shop/room/type へ張り直した socket が CONNECTING の間は `conn.ws` が null のまま。
+    // socket の比較だけでは検出できないため、接続世代も見る（見落とすと token を消して
+    // leaveRoom した後に、接続中の socket が onopen して接続が復活する）。
+    const switched = conn.connectGeneration !== connection
+      || (conn.ws && conn.ws !== socket)
+      || shopCode.value !== code || state.roomCode !== room || state.roomType !== type
+    if (switched) {
+      console.warn('[sync] dissolveRoom: connection changed while waiting; leaving the new one intact')
+      return { ok: false, reason: 'connection_changed' }
+    }
+  }
+  clearHostToken(type)
+  leaveRoom()
+  return { ok: true }
+}
+
+function getShareUrl(): string {
+  if (!shopCode.value) return ''
+  const base = window.location.origin + window.location.pathname.replace(/\/$/, '')
+  const sid  = state.sessionId
+  const t    = state.roomType === 'order' ? '&type=order' : ''
+  // セッションIDを鍵として付与（そのルーム限りのURL）。未開始時は store のみ。
+  return sid
+    ? `${base}?store=${shopCode.value}&s=${encodeURIComponent(String(sid))}${t}`
+    : `${base}?store=${shopCode.value}${t}`
+}
+
+export function useSync() {
+  const ax = _syncSetup()
+  return {
+    state, participants, participantList: ax.participantList, messages, auditLog, unreadCount, isActive: ax.isActive, isHost: ax.isHost,
+    isGuest: ax.isGuest, createRoom, joinRoom, leaveRoom, dissolveRoom, getShareUrl,
   }
 }

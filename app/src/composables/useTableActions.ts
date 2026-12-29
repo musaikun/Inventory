@@ -84,98 +84,113 @@ const _overwriteQuestion = (filled: string[], q: number): { title: string, body:
   ok: '書き換える',
 })
 
-export function useTableActions({
+/** 状態と、使う他の composable */
+function _tableActionsSetup({
   syncActive, inputLocked, showToast, markActivity, _localAudit, _applyOrderConfirm,
 }: TableActionDeps) {
   const { config, markHideCandidate } = useConfig()
   const { inventory, recountFlags, isCompleted, setItem, updateQty, setRecountFlag } = useInventory()
   const onEditSave = _useEditSave({ syncActive, showToast, markActivity })
 
-  function onTableUpdate({ item, qty, unit }: { item: string, qty: unknown, unit: unknown }): void {
-    updateQty(item, qty, unit, deviceName.value || '名前未設定')
-    markActivity()
-    if (syncActive.value && typeof qty === 'number') broadcastUpdate(item, qty, _text(unit), deviceName.value || '名前未設定')
-  }
-
-  // 行を左へ払って 0 を入れる（D-067）。数え終わって「無い」と分かった品目を、入力の画面を開かずに決める
-  async function onSwipeZero(item: string): Promise<void> {
-    if (inputLocked.value || isCompleted.value) return
-    if (_conflicted(item)) { showToast(`「${item}」の競合を先に解決してください`, 2500, 'warning'); return }
-    if (sessionMode.value === 'order') { await _swipeOrderZero(item); return }
-    const cur = inventory[item] ?? null
-    // もう数が入っている品目は確かめる（払い間違いで数を消さない・User 2026-12-05）
-    if (cur && Number(cur.qty) === 0) return
-    if (cur && !await askConfirm({ title: `「${item}」を 0 にしますか？`, body: `いまの数 ${_text(cur.qty)}${_text(cur.unit)}`, ok: '0 にする' })) return
-    if (inputLocked.value || isCompleted.value) return
-    _setQtyDirect(item, 0)
-    showToast(`${item} を 0 にしました`)
-  }
-  // 発注の行を左へ払う: 発注数を 0（発注しない）に決める（User 2026-12-07）。在庫の数には触れない
-  async function _swipeOrderZero(item: string): Promise<void> {
-    const cur = orderDraft.value[item]
-    if (!cur && orderNone.value.includes(item)) return
-    if (cur && Number(cur.orderQty) > 0 && !await askConfirm({ title: `「${item}」の発注を 0 にしますか？`, body: `いまの発注数 ${_text(cur.orderQty)}${_text(cur.unit)}`, ok: '0 にする' })) return
-    if (inputLocked.value || isCompleted.value) return
-    _applyOrderConfirm({ ingredient: item, stock: null, orderQty: 0, unit: cur?.unit ?? config.units?.[item] ?? '', lot: cur?.lot ?? effectiveLot(config.lotSizes?.[item]) })
-    markActivity()
-    showToast(`${item} の発注を 0 にしました`)
-  }
   const _conflicted = (item: string): boolean => syncActive.value && (lockedIngredients.has(item) || conflictQueue.value.some(c => isRecord(c) && c.ingredient === item))
-  // 入力の画面を通さずに数を決める（払う・まとめて）。記録と配信は入力の画面と同じ
-  function _setQtyDirect(item: string, q: number): void {
-    const cur = inventory[item] ?? null
-    const unit = _text(cur?.unit ?? config.units?.[item])
-    const name = deviceName.value || '名前未設定'
-    setItem(item, q, unit, false, name)
-    markActivity()
-    if (syncActive.value) broadcastUpdate(item, q, unit, name, false)
-    else _localAudit(item, cur ? 'overwrite' : 'new', q, q, unit)
+  return {
+    syncActive, inputLocked, showToast, markActivity, _localAudit, _applyOrderConfirm, config, markHideCandidate, inventory, recountFlags,
+    isCompleted, setItem, updateQty, setRecountFlag, onEditSave, _conflicted,
   }
+}
+type TableActionsAx = ReturnType<typeof _tableActionsSetup>
 
-  function _bulkLater(items: string[], name: string): void {
+function onTableUpdate(ax: TableActionsAx, { item, qty, unit }: { item: string, qty: unknown, unit: unknown }): void {
+  ax.updateQty(item, qty, unit, deviceName.value || '名前未設定')
+  ax.markActivity()
+  if (ax.syncActive.value && typeof qty === 'number') broadcastUpdate(item, qty, _text(unit), deviceName.value || '名前未設定')
+}
+
+// 行を左へ払って 0 を入れる（D-067）。数え終わって「無い」と分かった品目を、入力の画面を開かずに決める
+async function onSwipeZero(ax: TableActionsAx, item: string): Promise<void> {
+  if (ax.inputLocked.value || ax.isCompleted.value) return
+  if (ax._conflicted(item)) { ax.showToast(`「${item}」の競合を先に解決してください`, 2500, 'warning'); return }
+  if (sessionMode.value === 'order') { await _swipeOrderZero(ax, item); return }
+  const cur = ax.inventory[item] ?? null
+  // もう数が入っている品目は確かめる（払い間違いで数を消さない・User 2026-12-05）
+  if (cur && Number(cur.qty) === 0) return
+  if (cur && !await askConfirm({ title: `「${item}」を 0 にしますか？`, body: `いまの数 ${_text(cur.qty)}${_text(cur.unit)}`, ok: '0 にする' })) return
+  if (ax.inputLocked.value || ax.isCompleted.value) return
+  _setQtyDirect(ax, item, 0)
+  ax.showToast(`${item} を 0 にしました`)
+}
+
+// 発注の行を左へ払う: 発注数を 0（発注しない）に決める（User 2026-12-07）。在庫の数には触れない
+async function _swipeOrderZero(ax: TableActionsAx, item: string): Promise<void> {
+  const cur = orderDraft.value[item]
+  if (!cur && orderNone.value.includes(item)) return
+  if (cur && Number(cur.orderQty) > 0 && !await askConfirm({ title: `「${item}」の発注を 0 にしますか？`, body: `いまの発注数 ${_text(cur.orderQty)}${_text(cur.unit)}`, ok: '0 にする' })) return
+  if (ax.inputLocked.value || ax.isCompleted.value) return
+  ax._applyOrderConfirm({ ingredient: item, stock: null, orderQty: 0, unit: cur?.unit ?? ax.config.units?.[item] ?? '', lot: cur?.lot ?? effectiveLot(ax.config.lotSizes?.[item]) })
+  ax.markActivity()
+  ax.showToast(`${item} の発注を 0 にしました`)
+}
+
+// 入力の画面を通さずに数を決める（払う・まとめて）。記録と配信は入力の画面と同じ
+function _setQtyDirect(ax: TableActionsAx, item: string, q: number): void {
+  const cur = ax.inventory[item] ?? null
+  const unit = _text(cur?.unit ?? ax.config.units?.[item])
+  const name = deviceName.value || '名前未設定'
+  ax.setItem(item, q, unit, false, name)
+  ax.markActivity()
+  if (ax.syncActive.value) broadcastUpdate(item, q, unit, name, false)
+  else ax._localAudit(item, cur ? 'overwrite' : 'new', q, q, unit)
+}
+
+function _bulkLater(ax: TableActionsAx, items: string[], name: string): void {
+  let n = 0
+  for (const it of items) {
+    if (ax.recountFlags[it]) continue
+    ax.setRecountFlag(it, true, name)
+    if (ax.syncActive.value) broadcastRecountFlag(it, true)
+    else { const cur = ax.inventory[it]; ax._localAudit(it, 'flag_recount', 0, cur?.qty ?? 0, cur?.unit ?? '') }
+    n++
+  }
+  ax.markActivity()
+  ax.showToast(`${n}品目を“あとで数える”にしました`, 2400, 'warning')
+}
+
+/** まとめて入れる数を訊く（やめたら null） */
+async function _askBulkQty(count: number): Promise<number | null> {
+  // inputmode は確認の画面（ConfirmSheet）が読む（askText の TextOpts）
+  const opts = { title: `${count}品目に入れる数`, placeholder: '例：1', inputmode: 'decimal', maxLength: 10,
+    validate: (x: string) => (Number.isFinite(Number(x)) && Number(x) >= 0 ? '' : '0 以上の数字で入れてください') }
+  const v = await askText(opts)
+  return v == null ? null : Math.round(Number(v) * 10000) / 10000
+}
+
+// 長押しでまとめて（User 2026-12-05）。0・数・あとで数える・非表示の候補を、選んだ品目に一度に
+async function onBulk(ax: TableActionsAx, { action, items }: { action: string, items: string[] }): Promise<void> {
+  if (ax.inputLocked.value || ax.isCompleted.value || !items?.length) return
+  const name = deviceName.value || '名前未設定'
+  if (action === 'candidate') {
     let n = 0
-    for (const it of items) {
-      if (recountFlags[it]) continue
-      setRecountFlag(it, true, name)
-      if (syncActive.value) broadcastRecountFlag(it, true)
-      else { const cur = inventory[it]; _localAudit(it, 'flag_recount', 0, cur?.qty ?? 0, cur?.unit ?? '') }
-      n++
-    }
-    markActivity()
-    showToast(`${n}品目を“あとで数える”にしました`, 2400, 'warning')
+    for (const it of items) if (ax.markHideCandidate(it, name)) n++
+    ax.showToast(`${n}品目を非表示の候補にしました`)
+    return
   }
+  if (action === 'later') { _bulkLater(ax, items, name); return }
+  const q = action === 'qty' ? await _askBulkQty(items.length) : 0
+  if (q == null) return
+  const targets = items.filter(it => !ax._conflicted(it))
+  // もう数が入っている品目があれば、まとめて1回だけ確かめる
+  const filled = targets.filter(it => ax.inventory[it] && Number(ax.inventory[it].qty) !== q)
+  if (filled.length && !await askConfirm(_overwriteQuestion(filled, q))) return
+  if (ax.inputLocked.value || ax.isCompleted.value) return
+  for (const it of targets) _setQtyDirect(ax, it, q)
+  const skipped = items.length - targets.length
+  ax.showToast(`${targets.length}品目を ${q} にしました${skipped ? `（競合中の${skipped}品目はそのまま）` : ''}`)
+}
 
-  /** まとめて入れる数を訊く（やめたら null） */
-  async function _askBulkQty(count: number): Promise<number | null> {
-    // inputmode は確認の画面（ConfirmSheet）が読む（askText の TextOpts）
-    const opts = { title: `${count}品目に入れる数`, placeholder: '例：1', inputmode: 'decimal', maxLength: 10,
-      validate: (x: string) => (Number.isFinite(Number(x)) && Number(x) >= 0 ? '' : '0 以上の数字で入れてください') }
-    const v = await askText(opts)
-    return v == null ? null : Math.round(Number(v) * 10000) / 10000
+export function useTableActions(...args: Parameters<typeof _tableActionsSetup>) {
+  const ax = _tableActionsSetup(...args)
+  const bind = <A extends unknown[], R>(f: (ax: TableActionsAx, ...a: A) => R) => (...a: A): R => f(ax, ...a)
+  return {
+    onEditSave: ax.onEditSave, onTableUpdate: bind(onTableUpdate), onSwipeZero: bind(onSwipeZero), onBulk: bind(onBulk),
   }
-
-  // 長押しでまとめて（User 2026-12-05）。0・数・あとで数える・非表示の候補を、選んだ品目に一度に
-  async function onBulk({ action, items }: { action: string, items: string[] }): Promise<void> {
-    if (inputLocked.value || isCompleted.value || !items?.length) return
-    const name = deviceName.value || '名前未設定'
-    if (action === 'candidate') {
-      let n = 0
-      for (const it of items) if (markHideCandidate(it, name)) n++
-      showToast(`${n}品目を非表示の候補にしました`)
-      return
-    }
-    if (action === 'later') { _bulkLater(items, name); return }
-    const q = action === 'qty' ? await _askBulkQty(items.length) : 0
-    if (q == null) return
-    const targets = items.filter(it => !_conflicted(it))
-    // もう数が入っている品目があれば、まとめて1回だけ確かめる
-    const filled = targets.filter(it => inventory[it] && Number(inventory[it].qty) !== q)
-    if (filled.length && !await askConfirm(_overwriteQuestion(filled, q))) return
-    if (inputLocked.value || isCompleted.value) return
-    for (const it of targets) _setQtyDirect(it, q)
-    const skipped = items.length - targets.length
-    showToast(`${targets.length}品目を ${q} にしました${skipped ? `（競合中の${skipped}品目はそのまま）` : ''}`)
-  }
-
-  return { onEditSave, onTableUpdate, onSwipeZero, onBulk }
 }

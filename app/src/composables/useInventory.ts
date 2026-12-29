@@ -170,7 +170,8 @@ export function resetLocalData(): void {
 }
 
 // ── Public API ────────────────────────────────────────────────────────────────
-export function useInventory() {
+/** 状態と、使う他の composable */
+function _inventorySetup() {
   const { config } = useConfig()
 
   const isCompleted = computed(() => completedAt.value !== null)
@@ -189,116 +190,121 @@ export function useInventory() {
     }
     return hasPrices ? Math.round(total) : null
   })
-
-  function setItem(ingredient: string, qty: number, unit: unknown, add = false, enteredBy: unknown = ''): void {
-    const existing = inventory[ingredient]
-    const isNew    = !existing
-    const rawQty   = add && existing ? Number(existing['qty']) + qty : qty
-    const finalQty = Math.round(rawQty * 10000) / 10000
-    inventory[ingredient] = { qty: finalQty, unit, enteredBy, updatedAt: serverNow(), localEntry: true }
-    delete removedAt[ingredient]
-    if (isNew) entryLog.push(ingredient)
-    _save()
-  }
-
-  function updateQty(ingredient: string, qty: unknown, unit: unknown, enteredBy: unknown = ''): void {
-    const cur = inventory[ingredient]
-    if (cur) {
-      cur['qty']       = qty
-      cur['updatedAt'] = serverNow()
-      if (enteredBy) cur['enteredBy'] = enteredBy
-    } else {
-      inventory[ingredient] = { qty, unit: unit || config.units?.[ingredient] || '', enteredBy, updatedAt: serverNow() }
-      entryLog.push(ingredient)
-    }
-    delete removedAt[ingredient]
-    _save()
-  }
-
-  function removeItem(ingredient: string): void {
-    delete inventory[ingredient]
-    removedAt[ingredient] = serverNow()
-    _save()
-  }
-
-  /** 「あとで数える」フラグを立てる/外す。未入力品目にも立てられる。 */
-  function setRecountFlag(item: string, on: unknown, by: unknown = ''): void {
-    if (completedAt.value) return
-    if (on) recountFlags[item] = { by, at: serverNow() }
-    else    delete recountFlags[item]
-    _save()
-  }
-
-  /** 棚卸を完了としてマーク。読み取り専用になる。スナップショット保存は呼び出し元（App.vue）で行う。 */
-  function completeSession(): void {
-    completedAt.value = serverIso()
-    _save()
-  }
-
-  // 完了マークを外して入力可能へ戻す関数（reopenSession）は廃止した（DATA-001 / 第2セッション §1）。
-  // 完了済みを端末側で「進行中」へ戻すと、次にホームを押したときに markActive() が
-  // `status:'active'` をサーバーへ送り、確定済みの completed を巻き戻す。
-  // 完了に失敗した場合は完了マークを付けないので、そもそも戻す必要が無い。
-
-  /** 新規棚卸を開始（現セッションをクリア） */
-  function reset(): void {
-    Object.keys(inventory).forEach(k => delete inventory[k])
-    Object.keys(recountFlags).forEach(k => delete recountFlags[k])
-    entryLog.splice(0, entryLog.length)
-    completedAt.value = null
-    Object.keys(removedAt).forEach(k => delete removedAt[k])
-    Object.keys(itemNotes).forEach(k => delete itemNotes[k])
-    _save()
-  }
-
-  function exportCSV(): string {
-    // CSVフォーミュラインジェクション対策
-    function csvSafe(val: unknown): unknown {
-      if (typeof val !== 'string' || val === '') return val
-      return /^[=+\-@|]/.test(val) ? `'${val}` : val
-    }
-
-    const date   = localDateKey()
-    // 読み込んだ情報を全て出力（復元で往復できるフラット形式）
-    const header = '日付,商品コード,品目名,カテゴリ,単位,入数,前月実績,数量,単価,在庫金額'
-    const rows = [header]
-
-    // ジャンル順（ホームと同じ）→ 商品コード順（User指示 2026-10-02）
-    const orderedItems = sortByCategoryAndCode([
-      ...config.order,
-      ...Object.keys(inventory).filter(k => !config.order.includes(k)),
-    ], { categories: config.categories, codes: config.codes, categoryOrder: categoryOrderOf(config) })
-
-    let grandTotal  = 0
-    let hasAnyPrice = false
-
-    orderedItems.forEach(item => {
-      const e         = inventory[item] ?? null
-      const unit      = csvSafe(e?.['unit'] ?? config.units?.[item] ?? '')
-      const code      = csvSafe(config.codes?.[item] ?? '')
-      const category  = csvSafe(config.categories?.[item] ?? '')
-      const lot       = csvSafe(config.lotSizes?.[item] ?? '')
-      const prev      = csvSafe(config.prevMonths?.[item] ?? '')
-      const safeItem  = csvSafe(item)
-      const unitPrice = config.prices?.[item]
-      const subtotal  = (e && unitPrice != null) ? Math.round(Number(e['qty']) * Number(unitPrice)) : ''
-      if (typeof subtotal === 'number') { grandTotal += subtotal; hasAnyPrice = true }
-      const qty = e != null ? e['qty'] : ''
-      rows.push(`"${date}","${code}","${safeItem}","${category}","${unit}","${lot}","${prev}",${qty},${unitPrice ?? ''},${subtotal}`)
-    })
-
-    if (hasAnyPrice) {
-      rows.push(`"${date}","","【合計】","","","","",,,${grandTotal}`)
-    }
-
-    return rows.join('\r\n')
-  }
-
   return {
-    inventory, recountFlags, filledCount, totalValue, itemNotes,
-    isCompleted, completedAt,
-    entryLog,
-    setItem, updateQty, removeItem, setRecountFlag, reset, exportCSV,
-    completeSession,
+    config, isCompleted, filledCount, totalValue,
+  }
+}
+type InventoryAx = ReturnType<typeof _inventorySetup>
+
+function setItem(ingredient: string, qty: number, unit: unknown, add = false, enteredBy: unknown = ''): void {
+  const existing = inventory[ingredient]
+  const isNew    = !existing
+  const rawQty   = add && existing ? Number(existing['qty']) + qty : qty
+  const finalQty = Math.round(rawQty * 10000) / 10000
+  inventory[ingredient] = { qty: finalQty, unit, enteredBy, updatedAt: serverNow(), localEntry: true }
+  delete removedAt[ingredient]
+  if (isNew) entryLog.push(ingredient)
+  _save()
+}
+
+function updateQty(ax: InventoryAx, ingredient: string, qty: unknown, unit: unknown, enteredBy: unknown = ''): void {
+  const cur = inventory[ingredient]
+  if (cur) {
+    cur['qty']       = qty
+    cur['updatedAt'] = serverNow()
+    if (enteredBy) cur['enteredBy'] = enteredBy
+  } else {
+    inventory[ingredient] = { qty, unit: unit || ax.config.units?.[ingredient] || '', enteredBy, updatedAt: serverNow() }
+    entryLog.push(ingredient)
+  }
+  delete removedAt[ingredient]
+  _save()
+}
+
+function removeItem(ingredient: string): void {
+  delete inventory[ingredient]
+  removedAt[ingredient] = serverNow()
+  _save()
+}
+
+/** 「あとで数える」フラグを立てる/外す。未入力品目にも立てられる。 */
+function setRecountFlag(item: string, on: unknown, by: unknown = ''): void {
+  if (completedAt.value) return
+  if (on) recountFlags[item] = { by, at: serverNow() }
+  else    delete recountFlags[item]
+  _save()
+}
+
+/** 棚卸を完了としてマーク。読み取り専用になる。スナップショット保存は呼び出し元（App.vue）で行う。 */
+function completeSession(): void {
+  completedAt.value = serverIso()
+  _save()
+}
+
+// 完了マークを外して入力可能へ戻す関数（reopenSession）は廃止した（DATA-001 / 第2セッション §1）。
+// 完了済みを端末側で「進行中」へ戻すと、次にホームを押したときに markActive() が
+// `status:'active'` をサーバーへ送り、確定済みの completed を巻き戻す。
+// 完了に失敗した場合は完了マークを付けないので、そもそも戻す必要が無い。
+
+/** 新規棚卸を開始（現セッションをクリア） */
+function reset(): void {
+  Object.keys(inventory).forEach(k => delete inventory[k])
+  Object.keys(recountFlags).forEach(k => delete recountFlags[k])
+  entryLog.splice(0, entryLog.length)
+  completedAt.value = null
+  Object.keys(removedAt).forEach(k => delete removedAt[k])
+  Object.keys(itemNotes).forEach(k => delete itemNotes[k])
+  _save()
+}
+
+function exportCSV(ax: InventoryAx): string {
+  // CSVフォーミュラインジェクション対策
+  function csvSafe(val: unknown): unknown {
+    if (typeof val !== 'string' || val === '') return val
+    return /^[=+\-@|]/.test(val) ? `'${val}` : val
+  }
+
+  const date   = localDateKey()
+  // 読み込んだ情報を全て出力（復元で往復できるフラット形式）
+  const header = '日付,商品コード,品目名,カテゴリ,単位,入数,前月実績,数量,単価,在庫金額'
+  const rows = [header]
+
+  // ジャンル順（ホームと同じ）→ 商品コード順（User指示 2026-10-02）
+  const orderedItems = sortByCategoryAndCode([
+    ...ax.config.order,
+    ...Object.keys(inventory).filter(k => !ax.config.order.includes(k)),
+  ], { categories: ax.config.categories, codes: ax.config.codes, categoryOrder: categoryOrderOf(ax.config) })
+
+  let grandTotal  = 0
+  let hasAnyPrice = false
+
+  orderedItems.forEach(item => {
+    const e         = inventory[item] ?? null
+    const unit      = csvSafe(e?.['unit'] ?? ax.config.units?.[item] ?? '')
+    const code      = csvSafe(ax.config.codes?.[item] ?? '')
+    const category  = csvSafe(ax.config.categories?.[item] ?? '')
+    const lot       = csvSafe(ax.config.lotSizes?.[item] ?? '')
+    const prev      = csvSafe(ax.config.prevMonths?.[item] ?? '')
+    const safeItem  = csvSafe(item)
+    const unitPrice = ax.config.prices?.[item]
+    const subtotal  = (e && unitPrice != null) ? Math.round(Number(e['qty']) * Number(unitPrice)) : ''
+    if (typeof subtotal === 'number') { grandTotal += subtotal; hasAnyPrice = true }
+    const qty = e != null ? e['qty'] : ''
+    rows.push(`"${date}","${code}","${safeItem}","${category}","${unit}","${lot}","${prev}",${qty},${unitPrice ?? ''},${subtotal}`)
+  })
+
+  if (hasAnyPrice) {
+    rows.push(`"${date}","","【合計】","","","","",,,${grandTotal}`)
+  }
+
+  return rows.join('\r\n')
+}
+
+export function useInventory() {
+  const ax = _inventorySetup()
+  const bind = <A extends unknown[], R>(f: (ax: InventoryAx, ...a: A) => R) => (...a: A): R => f(ax, ...a)
+  return {
+    inventory, recountFlags, filledCount: ax.filledCount, totalValue: ax.totalValue, itemNotes, isCompleted: ax.isCompleted, completedAt,
+    entryLog, setItem, updateQty: bind(updateQty), removeItem, setRecountFlag, reset, exportCSV: bind(exportCSV), completeSession,
   }
 }

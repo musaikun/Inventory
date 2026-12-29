@@ -50,14 +50,13 @@ function errField(e: unknown, key: 'name' | 'message'): string {
   return String(e[key])
 }
 
-export function usePdfImporterModal(
-  props: { initialFile: File | null },
+/** 状態と、使う他の composable */
+function _pdfImporterModalSetup(props: { initialFile: File | null },
   { close, imported, mapColumns }: {
     close: () => void
     imported: (p: ImportedPayload) => void
     mapColumns: (p: MapColumnsPayload) => void
-  },
-) {
+  },) {
   const dragging    = ref(false)
   const status      = ref<ImporterStatus | null>(null)
   const loading     = ref(false)
@@ -73,160 +72,170 @@ export function usePdfImporterModal(
   const gridOpen    = ref(false)   // PDF → 表 → いつもの列指定（既定の道）
   const gridInitial = ref<unknown>(null)    // 当たったレシピの「表の作り方」（問いを飛ばす）
   const pdfFp       = ref<ReturnType<typeof fingerprintPdf> | null>(null)    // この紙の指紋。取込後にレシピへ一緒に残す
-
-  // Excel は自動解析だけに頼らない。業者フォーマットにも自作テンプレートにも当たらない
-  // ファイルは「読めません」で行き止まりになるため、列指定インポート（ImportMapper）へ
-  // そのまま渡せるようにする。変換は呼び出し側（SettingsModal）が行う。
-  function useColumnMapper(): void {
-    if (!excelFile.value) return
-    mapColumns({ file: excelFile.value })
+  return {
+    props, close, imported, mapColumns, dragging, status, loading, pdfProgress, abortCtrl, preview, groupMap, debugLines, showDetail,
+    pdfPages, pdfFile, excelFile, gridOpen, gridInitial, pdfFp,
   }
+}
+type PdfImporterModalAx = ReturnType<typeof _pdfImporterModalSetup>
 
-  // PDFは「表」に均してから、CSV・Excel と同じ列指定画面へ渡す。
-  // 元のPDFも一緒に渡す（表になったものと紙を見比べられないと、列の当て方に確信が持てない）。
-  function onGridReady({ csvText, grid }: { csvText: string, grid?: GridShape }): void {
-    gridOpen.value = false
-    mapColumns({
-      csvText, filename: pdfFile.value?.name ?? '', pdfFile: pdfFile.value,
-      // 「この表の作り方」と紙の指紋。取込後、列の対応づけと**1枚のレシピ**にまとまる
-      pdf: { fp: pdfFp.value, grid },
-      // 表に均したあとのトークン。列指定から**表の画面へ戻れる**ようにするために渡す
-      // （ここで渡さないと、戻るたびにPDFを開き直すことになる）
-      pdfPages: pdfPages.value,
-    })
+// Excel は自動解析だけに頼らない。業者フォーマットにも自作テンプレートにも当たらない
+// ファイルは「読めません」で行き止まりになるため、列指定インポート（ImportMapper）へ
+// そのまま渡せるようにする。変換は呼び出し側（SettingsModal）が行う。
+function useColumnMapper(ax: PdfImporterModalAx): void {
+  if (!ax.excelFile.value) return
+  ax.mapColumns({ file: ax.excelFile.value })
+}
+
+// PDFは「表」に均してから、CSV・Excel と同じ列指定画面へ渡す。
+// 元のPDFも一緒に渡す（表になったものと紙を見比べられないと、列の当て方に確信が持てない）。
+function onGridReady(ax: PdfImporterModalAx, { csvText, grid }: { csvText: string, grid?: GridShape }): void {
+  ax.gridOpen.value = false
+  ax.mapColumns({
+    csvText, filename: ax.pdfFile.value?.name ?? '', pdfFile: ax.pdfFile.value,
+    // 「この表の作り方」と紙の指紋。取込後、列の対応づけと**1枚のレシピ**にまとまる
+    pdf: { fp: ax.pdfFp.value, grid },
+    // 表に均したあとのトークン。列指定から**表の画面へ戻れる**ようにするために渡す
+    // （ここで渡さないと、戻るたびにPDFを開き直すことになる）
+    pdfPages: ax.pdfPages.value,
+  })
+}
+
+function cancelPdf(ax: PdfImporterModalAx): void {
+  ax.abortCtrl.value?.abort()
+}
+
+// 保存済みレシピをページ全体に適用（同一フォーマットの再取込を自動化）
+function applyProfile(profile: PdfProfile, pages: readonly PdfPageTokens[]): ConfigCsvItem[] {
+  const all: ConfigCsvItem[] = []
+  for (const pg of pages) all.push(...extractRows(pg.tokens, profile.columns, { fromY: profile.fromY }))
+  return all
+}
+
+function openGrid(ax: PdfImporterModalAx): void { ax.gridOpen.value = true }
+
+function applyItems(ax: PdfImporterModalAx, items: readonly ConfigCsvItem[]): boolean {
+  if (items.length === 0) return false
+  ax.preview.value = [...items]
+  const gm: Record<string, number> = {}
+  for (const { category } of items) {
+    const key = category || '（分類なし）'
+    gm[key] = (gm[key] ?? 0) + 1
   }
+  ax.groupMap.value = gm
+  ax.status.value = { type: 'success', msg: `${items.length}件の品目を検出（${Object.keys(gm).length}分類）` }
+  return true
+}
 
-  function cancelPdf(): void {
-    abortCtrl.value?.abort()
+async function handleFile(ax: PdfImporterModalAx, file: File | null | undefined): Promise<void> {
+  if (!file) return
+  const isPdf   = file.name.match(/\.pdf$/i)
+  const isExcel = file.name.match(/\.(xlsx|xls)$/i)
+  if (!isPdf && !isExcel) {
+    ax.status.value = { type: 'error', msg: 'PDFまたはExcelファイル（.pdf / .xlsx）を選択してください' }
+    return
   }
+  ax.status.value     = null
+  ax.preview.value    = []
+  ax.debugLines.value = []
+  ax.showDetail.value = false
+  ax.pdfProgress.value = null
+  ax.pdfPages.value   = []
+  ax.pdfFile.value    = isPdf ? file : null
+  ax.excelFile.value  = isExcel ? file : null
+  ax.loading.value    = true
 
-  // 保存済みレシピをページ全体に適用（同一フォーマットの再取込を自動化）
-  function applyProfile(profile: PdfProfile, pages: readonly PdfPageTokens[]): ConfigCsvItem[] {
-    const all: ConfigCsvItem[] = []
-    for (const pg of pages) all.push(...extractRows(pg.tokens, profile.columns, { fromY: profile.fromY }))
-    return all
-  }
+  const ctrl = new AbortController()
+  ax.abortCtrl.value = ctrl
 
-  function openGrid(): void { gridOpen.value = true }
+  try {
+    if (isExcel) assertSpreadsheetFile(file)
+    const buf = await file.arrayBuffer()
+    if (isPdf) {
+      const { items, debugLines: dl, pages } = await parsePdfFile(buf, {
+        signal: ctrl.signal,
+        onProgress: (p) => { ax.pdfProgress.value = p },
+      })
+      ax.pdfPages.value = pages || []
+      const firstPage = ax.pdfPages.value[0]
+      ax.pdfFp.value = firstPage ? fingerprintPdf(firstPage.tokens) : null
 
-  function applyItems(items: readonly ConfigCsvItem[]): boolean {
-    if (items.length === 0) return false
-    preview.value = [...items]
-    const gm: Record<string, number> = {}
-    for (const { category } of items) {
-      const key = category || '（分類なし）'
-      gm[key] = (gm[key] ?? 0) + 1
-    }
-    groupMap.value = gm
-    status.value = { type: 'success', msg: `${items.length}件の品目を検出（${Object.keys(gm).length}分類）` }
-    return true
-  }
-
-  async function handleFile(file: File | null | undefined): Promise<void> {
-    if (!file) return
-    const isPdf   = file.name.match(/\.pdf$/i)
-    const isExcel = file.name.match(/\.(xlsx|xls)$/i)
-    if (!isPdf && !isExcel) {
-      status.value = { type: 'error', msg: 'PDFまたはExcelファイル（.pdf / .xlsx）を選択してください' }
-      return
-    }
-    status.value     = null
-    preview.value    = []
-    debugLines.value = []
-    showDetail.value = false
-    pdfProgress.value = null
-    pdfPages.value   = []
-    pdfFile.value    = isPdf ? file : null
-    excelFile.value  = isExcel ? file : null
-    loading.value    = true
-
-    const ctrl = new AbortController()
-    abortCtrl.value = ctrl
-
-    try {
-      if (isExcel) assertSpreadsheetFile(file)
-      const buf = await file.arrayBuffer()
-      if (isPdf) {
-        const { items, debugLines: dl, pages } = await parsePdfFile(buf, {
-          signal: ctrl.signal,
-          onProgress: (p) => { pdfProgress.value = p },
-        })
-        pdfPages.value = pages || []
-        const firstPage = pdfPages.value[0]
-        pdfFp.value = firstPage ? fingerprintPdf(firstPage.tokens) : null
-
-        // 表の作り方まで覚えているレシピが当たったら、問いを出さずにそのまま列指定へ渡す
-        const gridRec: unknown = pdfFp.value ? matchPdfGridRecipe(pdfFp.value) : null
-        const grid = isObj(gridRec) && isObj(gridRec.grid) ? gridRec.grid : undefined
-        if (isObj(gridRec)) {
-          const opts = toGridRecipe(grid)
-          const built = pdfPagesToTable(pdfPages.value, { ...opts, rowFactor: opts?.rowFactor ?? undefined })
-          if (built.rows.length >= 2) {
-            gridInitial.value = grid
-            onGridReady({ csvText: rowsToCsv(built.rows), grid })
-            return
-          }
-          gridInitial.value = grid   // 作り直せなかったら、その作り方を初期値にして訊く
+      // 表の作り方まで覚えているレシピが当たったら、問いを出さずにそのまま列指定へ渡す
+      const gridRec: unknown = ax.pdfFp.value ? matchPdfGridRecipe(ax.pdfFp.value) : null
+      const grid = isObj(gridRec) && isObj(gridRec.grid) ? gridRec.grid : undefined
+      if (isObj(gridRec)) {
+        const opts = toGridRecipe(grid)
+        const built = pdfPagesToTable(ax.pdfPages.value, { ...opts, rowFactor: opts?.rowFactor ?? undefined })
+        if (built.rows.length >= 2) {
+          ax.gridInitial.value = grid
+          onGridReady(ax, { csvText: rowsToCsv(built.rows), grid })
+          return
         }
+        ax.gridInitial.value = grid   // 作り直せなかったら、その作り方を初期値にして訊く
+      }
 
-        // 保存済みレシピがあれば優先適用（同一フォーマットの再取込を自動化）
-        const profile = pdfPages.value.length ? asProfile(matchRecipe(pdfFp.value)) : null
-        const byProfile = profile ? applyProfile(profile, pdfPages.value) : []
-        if (profile && byProfile.length && applyItems(byProfile)) {
-          status.value = { type: 'success', msg: `レシピ「${profile.name}」で${byProfile.length}件を検出` }
-        } else if (!applyItems(items)) {
-          debugLines.value = dl
-          if (pdfPages.value.length) {
-            status.value = { type: 'error', msg: '自動では読み取れませんでした。「列を指定して取り込む」でお試しください' }
-            gridOpen.value = true
-          } else {
-            status.value = { type: 'error', msg: '品目が見つかりませんでした。下記の解析結果を確認してください' }
-          }
-        }
-      } else {
-        const items = await parseExcelFile(buf)
-        if (!applyItems(items)) {
-          status.value = { type: 'error', msg: '自動では読み取れませんでした。「列を指定して取り込む」でお試しください' }
+      // 保存済みレシピがあれば優先適用（同一フォーマットの再取込を自動化）
+      const profile = ax.pdfPages.value.length ? asProfile(matchRecipe(ax.pdfFp.value)) : null
+      const byProfile = profile ? applyProfile(profile, ax.pdfPages.value) : []
+      if (profile && byProfile.length && applyItems(ax, byProfile)) {
+        ax.status.value = { type: 'success', msg: `レシピ「${profile.name}」で${byProfile.length}件を検出` }
+      } else if (!applyItems(ax, items)) {
+        ax.debugLines.value = dl
+        if (ax.pdfPages.value.length) {
+          ax.status.value = { type: 'error', msg: '自動では読み取れませんでした。「列を指定して取り込む」でお試しください' }
+          ax.gridOpen.value = true
+        } else {
+          ax.status.value = { type: 'error', msg: '品目が見つかりませんでした。下記の解析結果を確認してください' }
         }
       }
-    } catch (err) {
-      if (errField(err, 'name') === 'AbortError') {
-        status.value = { type: 'error', msg: 'キャンセルしました' }
-      } else {
-        status.value = { type: 'error', msg: `読み込みエラー: ${errField(err, 'message')}` }
+    } else {
+      const items = await parseExcelFile(buf)
+      if (!applyItems(ax, items)) {
+        ax.status.value = { type: 'error', msg: '自動では読み取れませんでした。「列を指定して取り込む」でお試しください' }
       }
-    } finally {
-      loading.value     = false
-      pdfProgress.value = null
-      abortCtrl.value   = null
     }
+  } catch (err) {
+    if (errField(err, 'name') === 'AbortError') {
+      ax.status.value = { type: 'error', msg: 'キャンセルしました' }
+    } else {
+      ax.status.value = { type: 'error', msg: `読み込みエラー: ${errField(err, 'message')}` }
+    }
+  } finally {
+    ax.loading.value     = false
+    ax.pdfProgress.value = null
+    ax.abortCtrl.value   = null
   }
+}
 
-  function onDrop(e: DragEvent): void { dragging.value = false; void handleFile(e.dataTransfer?.files[0]) }
-  function onFileChange(e: Event): void {
-    const input = e.target
-    void handleFile(input instanceof HTMLInputElement ? input.files?.[0] : null)
+function onDrop(ax: PdfImporterModalAx, e: DragEvent): void { ax.dragging.value = false; void handleFile(ax, e.dataTransfer?.files[0]) }
+
+function onFileChange(ax: PdfImporterModalAx, e: Event): void {
+  const input = e.target
+  void handleFile(ax, input instanceof HTMLInputElement ? input.files?.[0] : null)
+}
+
+// 読み取り結果は品目マスタへ直接は書かない。CSVへ変換して取込確認画面へ渡し、
+// 追加・更新の件数と差分を見せてから確定させる（S6）。
+function onImport(ax: PdfImporterModalAx): void {
+  try {
+    ax.imported({ csvText: itemsToConfigCSV(ax.preview.value), count: ax.preview.value.length })
+    ax.close()
+  } catch (err) {
+    ax.status.value = { type: 'error', msg: errField(err, 'message') }
   }
+}
 
+export function usePdfImporterModal(...args: Parameters<typeof _pdfImporterModalSetup>) {
+  const ax = _pdfImporterModalSetup(...args)
+  const bind = <A extends unknown[], R>(f: (ax: PdfImporterModalAx, ...a: A) => R) => (...a: A): R => f(ax, ...a)
   // 起動時に事前ファイルが渡されていれば自動で処理開始
   onMounted(() => {
-    if (props.initialFile) void handleFile(props.initialFile)
+    if (ax.props.initialFile) void handleFile(ax, ax.props.initialFile)
   })
-
-  // 読み取り結果は品目マスタへ直接は書かない。CSVへ変換して取込確認画面へ渡し、
-  // 追加・更新の件数と差分を見せてから確定させる（S6）。
-  function onImport(): void {
-    try {
-      imported({ csvText: itemsToConfigCSV(preview.value), count: preview.value.length })
-      close()
-    } catch (err) {
-      status.value = { type: 'error', msg: errField(err, 'message') }
-    }
-  }
-
   return {
-    dragging, status, loading, pdfProgress, preview, groupMap, debugLines, showDetail,
-    pdfPages, pdfFile, excelFile, gridOpen, gridInitial,
-    useColumnMapper, onGridReady, cancelPdf, openGrid, onDrop, onFileChange, onImport,
+    dragging: ax.dragging, status: ax.status, loading: ax.loading, pdfProgress: ax.pdfProgress, preview: ax.preview, groupMap: ax.groupMap,
+    debugLines: ax.debugLines, showDetail: ax.showDetail, pdfPages: ax.pdfPages, pdfFile: ax.pdfFile, excelFile: ax.excelFile,
+    gridOpen: ax.gridOpen, gridInitial: ax.gridInitial, useColumnMapper: bind(useColumnMapper), onGridReady: bind(onGridReady),
+    cancelPdf: bind(cancelPdf), openGrid: bind(openGrid), onDrop: bind(onDrop), onFileChange: bind(onFileChange), onImport: bind(onImport),
   }
 }

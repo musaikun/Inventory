@@ -31,7 +31,8 @@ interface Options {
 interface Sent { id: string, kind: string, routine?: boolean }   // routine: 定期・チェック表（届いてから返るので待たない）
 const msgOf = (e: unknown, fallback: string): string => (isRecord(e) && typeof e.message === 'string' && e.message) || fallback
 
-export function useTaskSubmit(o: Options) {
+/** 状態と、使う他の composable */
+function _taskSubmitSetup(o: Options) {
   const { f } = o
   const err = ref(''), busy = ref(false)
   const saved = ref<Sent | null>(null)   // 登録は済み、添付だけ残っている業務
@@ -39,140 +40,158 @@ export function useTaskSubmit(o: Options) {
   const badEnd = computed(() => f.repeat.value === 'none' && !!f.time.value && !!f.endTime.value && f.endTime.value <= f.time.value)
   const canSubmit = computed(() => !!f.name.value.trim() && !badEnd.value && !busy.value && o.evEditable && (!o.editTaskOf || canEditTask(o.editTaskOf))
     && (f.isEventMode.value || f.repeat.value === 'none' || o.repeatOk.value))
-  function assignTask() {
-    const v = f.who.value
-    if(v==='none'||v==='anyone') return {mode:v}
-    return v.startsWith('p:') ? { mode: 'person', id: v.slice(2), name: o.whoName.value } : { mode: o.hasStaff.value ? 'all' : 'anyone' }
-  }
-  function assignChecklist() {
-    const v = f.who.value
-    return v.startsWith('p:') ? { assign: 'person', assigneeId: v.slice(2), assigneeName: o.whoName.value } : { assign: 'anyone', assigneeId: null, assigneeName: null }
-  }
   const rule0 = `${f.repeat.value}|${o.repeatDays.value}|${f.day.value}|${f.carryOver.value}`   // 開いたときの繰り返し
   const endOf = () => (f.time.value && f.endTime.value > f.time.value ? f.endTime.value : null)
 
   /** 時刻の意味・完了の通知（対応する Worker のときだけ送る） */
   const options = () => ({ ...(taskOptions.value ? { timeMode: f.timeMode.value || null, notifyDone: f.notifyDone.value } : {}), ...(o.planId ? { planId: o.planId } : {}) })
-
-  /** 登録した業務に添付を送る。残ったら画面を閉じず、送れなかった分だけ送り直せるようにする（業務は二重に作らない） */
-  async function sendFiles(at: Sent): Promise<boolean> {
-    if (!f.files.value.length) return true
-    saved.value = at
-    if (at.routine || await taskArrived(at.id)) f.files.value = await uploadTaskFiles(at.id, f.files.value, at.routine ? 'routine' : '')
-    if (!f.files.value.length) return true
-    err.value = `業務は登録しました。添付${f.files.value.length}件を送れませんでした。通信を確認して送り直してください`
-    return false
+  return {
+    o, f, err, busy, saved, badEnd, canSubmit, rule0, endOf, options,
   }
-  async function resend(at: Sent): Promise<void> {
-    if (busy.value) return
-    busy.value = true; err.value = ''
-    try {
-      if (!await sendFiles(at)) return
-      o.added({ kind: at.kind, name: f.name.value.trim() })
-      o.close()
-    } finally { busy.value = false }
-  }
+}
+type TaskSubmitAx = ReturnType<typeof _taskSubmitSetup>
 
-  async function submit(): Promise<void> {
-    if (saved.value) return resend(saved.value)
-    if (!canSubmit.value) { if (!f.name.value.trim()) err.value = '名前を入れてください'; return }
-    err.value = ''
-    const text = f.name.value.trim()
-    const k = o.kind.value.k
-    const visibility = f.adminsOnly.value ? 'admins' : null
-    busy.value = true
-    try {
-      if (o.editTaskOf) { saveTaskEdit(o.editTaskOf, text); o.added({ kind: k, name: text, edited: true }); o.close(); return }
-      if (k === 'event') {
-        const fields = { text, date: f.day.value || o.today, dueTime: f.time.value || null, endTime: endOf(), category: 'event' }
-        const until = f.deadline.value && f.deadline.value > fields.date ? f.deadline.value : null   // 終わりの日（期間）
-        const ev = o.editEvent
-        if (ev) {
-          if (!editTask(ev.id, fields)) throw new Error('直せませんでした')
-          if ((ev.note || '') !== f.note.value.trim()) setTaskNote(ev.id, f.note.value)
-          if ((ev.deadline || null) !== until) updateProgress(ev.id, { deadline: until })
-        } else if (!addTask(fields.date, text, null, fields.dueTime, { note: f.note.value, endTime: fields.endTime, category: fields.category, deadline: until })) throw new Error('足せませんでした')
-        o.added({ kind: k, name: text, edited: !!ev })
-        o.close()
+function assignTask(ax: TaskSubmitAx) {
+  const v = ax.f.who.value
+  if(v==='none'||v==='anyone') return {mode:v}
+  return v.startsWith('p:') ? { mode: 'person', id: v.slice(2), name: ax.o.whoName.value } : { mode: ax.o.hasStaff.value ? 'all' : 'anyone' }
+}
+
+function assignChecklist(ax: TaskSubmitAx) {
+  const v = ax.f.who.value
+  return v.startsWith('p:') ? { assign: 'person', assigneeId: v.slice(2), assigneeName: ax.o.whoName.value } : { assign: 'anyone', assigneeId: null, assigneeName: null }
+}
+
+/** 登録した業務に添付を送る。残ったら画面を閉じず、送れなかった分だけ送り直せるようにする（業務は二重に作らない） */
+async function sendFiles(ax: TaskSubmitAx, at: Sent): Promise<boolean> {
+  if (!ax.f.files.value.length) return true
+  ax.saved.value = at
+  if (at.routine || await taskArrived(at.id)) ax.f.files.value = await uploadTaskFiles(at.id, ax.f.files.value, at.routine ? 'routine' : '')
+  if (!ax.f.files.value.length) return true
+  ax.err.value = `業務は登録しました。添付${ax.f.files.value.length}件を送れませんでした。通信を確認して送り直してください`
+  return false
+}
+
+async function resend(ax: TaskSubmitAx, at: Sent): Promise<void> {
+  if (ax.busy.value) return
+  ax.busy.value = true; ax.err.value = ''
+  try {
+    if (!await sendFiles(ax, at)) return
+    ax.o.added({ kind: at.kind, name: ax.f.name.value.trim() })
+    ax.o.close()
+  } finally { ax.busy.value = false }
+}
+
+async function submit(ax: TaskSubmitAx): Promise<void> {
+  if (ax.saved.value) return resend(ax, ax.saved.value)
+  if (!ax.canSubmit.value) { if (!ax.f.name.value.trim()) ax.err.value = '名前を入れてください'; return }
+  ax.err.value = ''
+  const text = ax.f.name.value.trim()
+  const k = ax.o.kind.value.k
+  const visibility = ax.f.adminsOnly.value ? 'admins' : null
+  ax.busy.value = true
+  try {
+    if (ax.o.editTaskOf) { saveTaskEdit(ax, ax.o.editTaskOf, text); ax.o.added({ kind: k, name: text, edited: true }); ax.o.close(); return }
+    if (k === 'event') {
+      const fields = { text, date: ax.f.day.value || ax.o.today, dueTime: ax.f.time.value || null, endTime: ax.endOf(), category: 'event' }
+      const until = ax.f.deadline.value && ax.f.deadline.value > fields.date ? ax.f.deadline.value : null   // 終わりの日（期間）
+      const ev = ax.o.editEvent
+      if (ev) {
+        if (!editTask(ev.id, fields)) throw new Error('直せませんでした')
+        if ((ev.note || '') !== ax.f.note.value.trim()) setTaskNote(ev.id, ax.f.note.value)
+        if ((ev.deadline || null) !== until) updateProgress(ev.id, { deadline: until })
+      } else if (!addTask(fields.date, text, null, fields.dueTime, { note: ax.f.note.value, endTime: fields.endTime, category: fields.category, deadline: until })) throw new Error('足せませんでした')
+      ax.o.added({ kind: k, name: text, edited: !!ev })
+      ax.o.close()
+      return
+    }
+    if (ax.o.editOf || k === 'repeat' || ((k === 'today' || k === 'plan') && ax.f.items.value.length)) {
+      if (ax.o.editOf && ax.f.onlyDate.value) {
+        if (ax.rule0 !== `${ax.f.repeat.value}|${ax.o.repeatDays.value}|${ax.f.day.value}|${ax.f.carryOver.value}`) throw new Error('1日だけの変更では、日付・繰り返し・持ち越しは変えられません')
+        await saveChecklistOnce(ax.o.editOf.id, ax.f.onlyDate.value, { name: text.slice(0, CL_NAME_MAX), items: ax.f.items.value, dueTimes: ax.f.times.value, ...assignChecklist(ax) })
+        ax.o.added({ kind: k, name: text, edited: true }); ax.o.close()
         return
       }
-      if (o.editOf || k === 'repeat' || ((k === 'today' || k === 'plan') && f.items.value.length)) {
-        if (o.editOf && f.onlyDate.value) {
-          if (rule0 !== `${f.repeat.value}|${o.repeatDays.value}|${f.day.value}|${f.carryOver.value}`) throw new Error('1日だけの変更では、日付・繰り返し・持ち越しは変えられません')
-          await saveChecklistOnce(o.editOf.id, f.onlyDate.value, { name: text.slice(0, CL_NAME_MAX), items: f.items.value, dueTimes: f.times.value, ...assignChecklist() })
-          o.added({ kind: k, name: text, edited: true }); o.close()
-          return
-        }
-        if (o.editOf && f.fromDate.value) {
-          await saveChecklistFrom(o.editOf.id, f.fromDate.value, { name: text.slice(0, CL_NAME_MAX), items: f.items.value, repeat: f.repeat.value, repeatDays: o.repeatDays.value,
-            dueTimes: f.times.value, carryOver: f.carryOver.value, ...assignChecklist() })
-          o.added({ kind: k, name: text, edited: true }); o.close()
-          return
-        }
-        const cl = await saveChecklist({
-          ...(routineOptions.value && k === 'repeat' ? { carryOver: f.carryOver.value } : {}),
-          ...(o.editOf ? { id: o.editOf.id } : {}),
-          name: text.slice(0, CL_NAME_MAX), items: f.items.value,
-          repeat: k === 'repeat' ? f.repeat.value : 'none',
-          repeatDays: k === 'repeat' ? o.repeatDays.value : null,
-          startDate: f.day.value || undefined,   // 繰り返しも選んだ日付から（今日以前なら今日から）
-          dueTimes: k === 'repeat' ? f.times.value : f.time.value ? [f.time.value] : [],
-          ...assignChecklist(),
-        })
-        if (!o.editOf && !await sendFiles({ id: cl.id, kind: k, routine: true })) return
-      } else {
-        const steps = f.items.value.map(x => ({ text: x.text }))
-        const extra = options()
-        const made: Task | null = k === 'someday'
-          ? addTask('', text, assignTask(), null, { visibility, note: f.note.value, steps, ...extra })
-          : k === 'progress'
-            ? addTask(f.day.value || o.today, text, assignTask(), null, { visibility, progress: 'doing', deadline: f.deadline.value || null, note: f.note.value, steps, ...extra })
-            : addTask(f.day.value, text, assignTask(), f.time.value || null, { visibility, note: f.note.value, endTime: endOf(), ...extra })
-        if (!made) throw new Error('足せませんでした')
-        if (!await sendFiles({ id: made.id, kind: k })) return
+      if (ax.o.editOf && ax.f.fromDate.value) {
+        await saveChecklistFrom(ax.o.editOf.id, ax.f.fromDate.value, { name: text.slice(0, CL_NAME_MAX), items: ax.f.items.value, repeat: ax.f.repeat.value, repeatDays: ax.o.repeatDays.value,
+          dueTimes: ax.f.times.value, carryOver: ax.f.carryOver.value, ...assignChecklist(ax) })
+        ax.o.added({ kind: k, name: text, edited: true }); ax.o.close()
+        return
       }
-      o.added({ kind: k, name: text, edited: !!o.editOf })
-      o.close()
-    } catch (e) {
-      err.value = msgOf(e, '保存できませんでした')
-    } finally {
-      busy.value = false
+      const cl = await saveChecklist({
+        ...(routineOptions.value && k === 'repeat' ? { carryOver: ax.f.carryOver.value } : {}),
+        ...(ax.o.editOf ? { id: ax.o.editOf.id } : {}),
+        name: text.slice(0, CL_NAME_MAX), items: ax.f.items.value,
+        repeat: k === 'repeat' ? ax.f.repeat.value : 'none',
+        repeatDays: k === 'repeat' ? ax.o.repeatDays.value : null,
+        startDate: ax.f.day.value || undefined,   // 繰り返しも選んだ日付から（今日以前なら今日から）
+        dueTimes: k === 'repeat' ? ax.f.times.value : ax.f.time.value ? [ax.f.time.value] : [],
+        ...assignChecklist(ax),
+      })
+      if (!ax.o.editOf && !await sendFiles(ax, { id: cl.id, kind: k, routine: true })) return
+    } else {
+      const steps = ax.f.items.value.map(x => ({ text: x.text }))
+      const extra = ax.options()
+      const made: Task | null = k === 'someday'
+        ? addTask('', text, assignTask(ax), null, { visibility, note: ax.f.note.value, steps, ...extra })
+        : k === 'progress'
+          ? addTask(ax.f.day.value || ax.o.today, text, assignTask(ax), null, { visibility, progress: 'doing', deadline: ax.f.deadline.value || null, note: ax.f.note.value, steps, ...extra })
+          : addTask(ax.f.day.value, text, assignTask(ax), ax.f.time.value || null, { visibility, note: ax.f.note.value, endTime: ax.endOf(), ...extra })
+      if (!made) throw new Error('足せませんでした')
+      if (!await sendFiles(ax, { id: made.id, kind: k })) return
     }
+    ax.o.added({ kind: k, name: text, edited: !!ax.o.editOf })
+    ax.o.close()
+  } catch (e) {
+    ax.err.value = msgOf(e, '保存できませんでした')
+  } finally {
+    ax.busy.value = false
   }
+}
 
-  // 登録したやることを直す: 文・日付・時刻・担当・見せる人・メモ・期限（期限を付けると進行中・＋で足すときと同じ）
-  function saveTaskEdit(x: TaskLike, text: string): void {
-    const d = f.isProg.value && !f.day.value ? o.today : f.day.value   // 期限（未定を含む）だけなら今日から（＋と同じ）
-    const ok = editTask(x.id, {
-      text, date: d, dueTime: d ? (f.time.value || null) : null, endTime: d ? endOf() : null,
-      ...options(),
-      ...(isAdmin.value ? { visibility: f.adminsOnly.value ? 'admins' : null } : {}),
-    })
-    if (!ok) throw new Error('直せませんでした')
-    if (f.who.value !== whoOfTask(x)) setTaskAssign(x.id, assignTask())
-    if ((x.note || '') !== f.note.value.trim()) setTaskNote(x.id, f.note.value)
-    if ((x.deadline || '') !== f.deadline.value || (f.isProg.value && !x.progress)) {
-      updateProgress(x.id, { deadline: f.deadline.value || null, ...(f.isProg.value && !x.progress ? { progress: 'doing' } : {}) })
-    }
+// 登録したやることを直す: 文・日付・時刻・担当・見せる人・メモ・期限（期限を付けると進行中・＋で足すときと同じ）
+function saveTaskEdit(ax: TaskSubmitAx, x: TaskLike, text: string): void {
+  const d = ax.f.isProg.value && !ax.f.day.value ? ax.o.today : ax.f.day.value   // 期限（未定を含む）だけなら今日から（＋と同じ）
+  const ok = editTask(x.id, {
+    text, date: d, dueTime: d ? (ax.f.time.value || null) : null, endTime: d ? ax.endOf() : null,
+    ...ax.options(),
+    ...(isAdmin.value ? { visibility: ax.f.adminsOnly.value ? 'admins' : null } : {}),
+  })
+  if (!ok) throw new Error('直せませんでした')
+  if (ax.f.who.value !== whoOfTask(x)) setTaskAssign(x.id, assignTask(ax))
+  if ((x.note || '') !== ax.f.note.value.trim()) setTaskNote(x.id, ax.f.note.value)
+  if ((x.deadline || '') !== ax.f.deadline.value || (ax.f.isProg.value && !x.progress)) {
+    updateProgress(x.id, { deadline: ax.f.deadline.value || null, ...(ax.f.isProg.value && !x.progress ? { progress: 'doing' } : {}) })
   }
-  // イベントを消す
-  async function removeEvent(): Promise<void> {
-    const ev = o.editEvent
-    if (!ev || !await askConfirm({ title: `「${ev.text}」を削除しますか？`, ok: '削除', danger: true })) return
-    if (removeTask(ev.id)) { o.added({ kind: 'event', name: ev.text, removed: true }); o.close() }
+}
+
+// イベントを消す
+async function removeEvent(ax: TaskSubmitAx): Promise<void> {
+  const ev = ax.o.editEvent
+  if (!ev || !await askConfirm({ title: `「${ev.text}」を削除しますか？`, ok: '削除', danger: true })) return
+  if (removeTask(ev.id)) { ax.o.added({ kind: 'event', name: ev.text, removed: true }); ax.o.close() }
+}
+
+// 定期を直すときだけ: お休み・消す（直す画面にあったもの）
+async function togglePause(ax: TaskSubmitAx): Promise<void> {
+  const cl = ax.o.editOf
+  if (!cl) return
+  ax.busy.value = true; ax.err.value = ''
+  try { await setChecklistPaused(cl.id, !cl.paused); ax.o.close() } catch (e) { ax.err.value = msgOf(e, '保存できませんでした') } finally { ax.busy.value = false }
+}
+
+async function removeEdit(ax: TaskSubmitAx): Promise<void> {
+  const cl = ax.o.editOf
+  if (!cl || !await askConfirm({ title: `「${cl.name}」を削除しますか？`, body: '記録も見えなくなります。30日のうちは、業務管理の「削除済み」から元に戻せます。使わない時期だけなら「一時停止」にしてください。', ok: '削除', danger: true })) return
+  ax.busy.value = true; ax.err.value = ''
+  try { await removeChecklist(cl.id); ax.o.close() } catch (e) { ax.err.value = msgOf(e, '削除できませんでした') } finally { ax.busy.value = false }
+}
+
+export function useTaskSubmit(...args: Parameters<typeof _taskSubmitSetup>) {
+  const ax = _taskSubmitSetup(...args)
+  const bind = <A extends unknown[], R>(f: (ax: TaskSubmitAx, ...a: A) => R) => (...a: A): R => f(ax, ...a)
+  return {
+    err: ax.err, busy: ax.busy, saved: ax.saved, canSubmit: ax.canSubmit, submit: bind(submit), removeEvent: bind(removeEvent),
+    togglePause: bind(togglePause), removeEdit: bind(removeEdit),
   }
-  // 定期を直すときだけ: お休み・消す（直す画面にあったもの）
-  async function togglePause(): Promise<void> {
-    const cl = o.editOf
-    if (!cl) return
-    busy.value = true; err.value = ''
-    try { await setChecklistPaused(cl.id, !cl.paused); o.close() } catch (e) { err.value = msgOf(e, '保存できませんでした') } finally { busy.value = false }
-  }
-  async function removeEdit(): Promise<void> {
-    const cl = o.editOf
-    if (!cl || !await askConfirm({ title: `「${cl.name}」を削除しますか？`, body: '記録も見えなくなります。30日のうちは、業務管理の「削除済み」から元に戻せます。使わない時期だけなら「一時停止」にしてください。', ok: '削除', danger: true })) return
-    busy.value = true; err.value = ''
-    try { await removeChecklist(cl.id); o.close() } catch (e) { err.value = msgOf(e, '削除できませんでした') } finally { busy.value = false }
-  }
-  return { err, busy, saved, canSubmit, submit, removeEvent, togglePause, removeEdit }
 }

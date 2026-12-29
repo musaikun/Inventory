@@ -67,15 +67,10 @@ interface PreviewState {
   skippedRows: unknown[]
 }
 
-export function useItemImportPreview(props: ItemImportPreviewProps, hooks: ItemImportPreviewHooks) {
+/** 状態と、使う他の composable */
+function _itemImportPreviewSetup(props: ItemImportPreviewProps, hooks: ItemImportPreviewHooks) {
   // キャンセル・Escape・オーバーレイクリックが重なっても、閉じる処理は1回だけ。
   const closed = ref(false)
-  function requestClose(): void {
-    if (closed.value) return
-    closed.value = true
-    hooks.onClose()
-  }
-
   const { itemCount, planCSVImport, planMappedImport, applyImportPlan, setItemPack, config } = useConfig()
   // 規格から読んだ入数の候補（D-050④）。人が確かめる: 使う／使わない・数は直せる。取り込んだあとで品目へ入れる
   const packOff = ref<Record<string, boolean>>({})       // 品目 → true（使わない）
@@ -88,18 +83,7 @@ export function useItemImportPreview(props: ItemImportPreviewProps, hooks: ItemI
     const count = e.count ?? Math.round(h.caseSize / h.inner.size), innerSize = e.innerSize ?? h.inner.size
     return [{ ...h, count, innerSize, caseSize: count * innerSize }]
   }))
-  function editPack(name: string, key: 'caseSize' | 'count' | 'innerSize', v: unknown): void {
-    packEdit.value = { ...packEdit.value, [name]: { ...(packEdit.value[name] ?? {}), [key]: Number(v) || 0 } }
-  }
-  function togglePack(name: string): void { packOff.value = { ...packOff.value, [name]: !packOff.value[name] } }
   const packUnit = (name: string): string => str(plan.value?.units?.[name] || config.units?.[name] || '')
-  function _applyPacks(): void {
-    for (const h of packHints.value) {
-      if (packOff.value[h.name] || !(h.caseSize > 1)) continue
-      setItemPack(h.name, { lotSize: h.caseSize, ...(h.inner && h.innerSize && h.innerSize > 0 ? { inner: { name: h.inner.name, size: h.innerSize } } : {}) })
-    }
-  }
-
   const mode             = ref<string>(IMPORT_MODE_MERGE)
   const aliasPolicy      = ref<string | null>(null)          // null = 未選択（衝突があるうちは取込不可）
   const replaceConfirmed = ref(false)
@@ -119,9 +103,6 @@ export function useItemImportPreview(props: ItemImportPreviewProps, hooks: ItemI
 
   const isMapped  = computed(() => props.origin === 'mapped')
   const isReplace = computed(() => mode.value === IMPORT_MODE_REPLACE)
-
-  // 取込方法を選び直したら、確認チェックとエイリアスの解決もやり直す
-  watch(mode, () => { replaceConfirmed.value = false; aliasPolicy.value = null })
 
   // 解析できないファイルはここでエラーになる。計画と一緒に1つの computed で持つ。
   const preview = computed((): PreviewState => {
@@ -162,12 +143,6 @@ export function useItemImportPreview(props: ItemImportPreviewProps, hooks: ItemI
   // 仕入先のCSVを取り込む手段が画面から消える（別画面のボタンを自力で探させない）。
   const canMapColumns = computed(() => !!error.value && !!props.csvText)
   const mapColumnsLabel = computed(() => (isMapped.value ? '列の指定をやり直す' : '列を指定して取り込む'))
-  function onMapColumns(): void {
-    if (closed.value) return
-    closed.value = true
-    hooks.onMapColumns({ csvText: props.csvText, filename: props.filename })
-  }
-
   const counts = computed((): ImportCounts | null => {
     if (!summary.value) return null
     const c = summaryCounts(summary.value)
@@ -219,40 +194,82 @@ export function useItemImportPreview(props: ItemImportPreviewProps, hooks: ItemI
     !!plan.value && !importing.value && !aliasUnresolved.value
     && (!isReplace.value || replaceConfirmed.value)
   )
-
-  async function onConfirm(): Promise<void> {
-    const p = plan.value
-    if (!canImport.value || !p) return
-    // 全置換だけは最後にもう一段の同意を取る（S2 の確認をこの操作にだけ残した）。
-    // 追加・更新は既存品目を消さないため確認を挟まない。
-    if (isReplace.value && !await confirmMasterImport(itemCount.value)) return
-    importing.value   = true
-    importError.value = ''
-    try {
-      // 適用は同期で、品目が多いと数百ms止まる。止まっている間は旗を立てても描画されない
-      // ので、多いときだけ先に描いてから始める（少ないときに待たせないため）。
-      // プレビューで見せたものと同じ計画をそのまま適用する
-      await runBusy('取り込み中…', () => {
-        const res = applyImportPlan(p)
-        _applyPacks()
-        hooks.onImported(res)
-      }, { paintFirst: itemCount.value >= HEAVY_ROWS })
-    } catch (err: unknown) {
-      importError.value = str(isObj(err) ? err.message : err)
-    } finally {
-      importing.value = false
-    }
-  }
-
   return {
-    requestClose, itemCount,
-    packOff, packHints, editPack, togglePack, packUnit,
-    mode, aliasPolicy, replaceConfirmed, importing, showDiff, showSkipped, showErrors,
-    keepMeta, splitByCode, restoreDeleted, isMapped, isReplace,
-    summary, error, needsMapping, canMapColumns, mapColumnsLabel, onMapColumns, counts,
-    updatedSample, removedSample, skippedSample, errorSample, failRows, failSample,
-    conflicts, conflictSample, conflictKinds,
-    unreadable, columnMismatch, metaRows, codeCollisions, deletedSkipped, truncatedNames,
-    categoryCodeChanges, axisNameChanges, reorderCleared, aliasUnresolved, canImport, onConfirm,
+    props, hooks, closed, itemCount, planCSVImport, planMappedImport, applyImportPlan, setItemPack, config, packOff, packEdit, packHints,
+    packUnit, mode, aliasPolicy, replaceConfirmed, importing, importError, showDiff, showSkipped, showErrors, keepMeta, splitByCode,
+    restoreDeleted, isMapped, isReplace, preview, plan, summary, error, needsMapping, canMapColumns, mapColumnsLabel, counts, updatedSample,
+    removedSample, skippedSample, errorSample, failRows, failSample, conflicts, conflictSample, conflictKinds, unreadable, columnMismatch,
+    metaRows, codeCollisions, deletedSkipped, truncatedNames, categoryCodeChanges, axisNameChanges, reorderCleared, aliasUnresolved,
+    canImport,
+  }
+}
+type ItemImportPreviewAx = ReturnType<typeof _itemImportPreviewSetup>
+
+function requestClose(ax: ItemImportPreviewAx): void {
+  if (ax.closed.value) return
+  ax.closed.value = true
+  ax.hooks.onClose()
+}
+
+function editPack(ax: ItemImportPreviewAx, name: string, key: 'caseSize' | 'count' | 'innerSize', v: unknown): void {
+  ax.packEdit.value = { ...ax.packEdit.value, [name]: { ...(ax.packEdit.value[name] ?? {}), [key]: Number(v) || 0 } }
+}
+
+function togglePack(ax: ItemImportPreviewAx, name: string): void { ax.packOff.value = { ...ax.packOff.value, [name]: !ax.packOff.value[name] } }
+
+function _applyPacks(ax: ItemImportPreviewAx): void {
+  for (const h of ax.packHints.value) {
+    if (ax.packOff.value[h.name] || !(h.caseSize > 1)) continue
+    ax.setItemPack(h.name, { lotSize: h.caseSize, ...(h.inner && h.innerSize && h.innerSize > 0 ? { inner: { name: h.inner.name, size: h.innerSize } } : {}) })
+  }
+}
+
+function onMapColumns(ax: ItemImportPreviewAx): void {
+  if (ax.closed.value) return
+  ax.closed.value = true
+  ax.hooks.onMapColumns({ csvText: ax.props.csvText, filename: ax.props.filename })
+}
+
+async function onConfirm(ax: ItemImportPreviewAx): Promise<void> {
+  const p = ax.plan.value
+  if (!ax.canImport.value || !p) return
+  // 全置換だけは最後にもう一段の同意を取る（S2 の確認をこの操作にだけ残した）。
+  // 追加・更新は既存品目を消さないため確認を挟まない。
+  if (ax.isReplace.value && !await confirmMasterImport(ax.itemCount.value)) return
+  ax.importing.value   = true
+  ax.importError.value = ''
+  try {
+    // 適用は同期で、品目が多いと数百ms止まる。止まっている間は旗を立てても描画されない
+    // ので、多いときだけ先に描いてから始める（少ないときに待たせないため）。
+    // プレビューで見せたものと同じ計画をそのまま適用する
+    await runBusy('取り込み中…', () => {
+      const res = ax.applyImportPlan(p)
+      _applyPacks(ax)
+      ax.hooks.onImported(res)
+    }, { paintFirst: ax.itemCount.value >= HEAVY_ROWS })
+  } catch (err: unknown) {
+    ax.importError.value = str(isObj(err) ? err.message : err)
+  } finally {
+    ax.importing.value = false
+  }
+}
+
+export function useItemImportPreview(...args: Parameters<typeof _itemImportPreviewSetup>) {
+  const ax = _itemImportPreviewSetup(...args)
+  const bind = <A extends unknown[], R>(f: (ax: ItemImportPreviewAx, ...a: A) => R) => (...a: A): R => f(ax, ...a)
+  // 取込方法を選び直したら、確認チェックとエイリアスの解決もやり直す
+  watch(ax.mode, () => { ax.replaceConfirmed.value = false; ax.aliasPolicy.value = null })
+  return {
+    requestClose: bind(requestClose), itemCount: ax.itemCount, packOff: ax.packOff, packHints: ax.packHints, editPack: bind(editPack),
+    togglePack: bind(togglePack), packUnit: ax.packUnit, mode: ax.mode, aliasPolicy: ax.aliasPolicy, replaceConfirmed: ax.replaceConfirmed,
+    importing: ax.importing, showDiff: ax.showDiff, showSkipped: ax.showSkipped, showErrors: ax.showErrors, keepMeta: ax.keepMeta,
+    splitByCode: ax.splitByCode, restoreDeleted: ax.restoreDeleted, isMapped: ax.isMapped, isReplace: ax.isReplace, summary: ax.summary,
+    error: ax.error, needsMapping: ax.needsMapping, canMapColumns: ax.canMapColumns, mapColumnsLabel: ax.mapColumnsLabel,
+    onMapColumns: bind(onMapColumns), counts: ax.counts, updatedSample: ax.updatedSample, removedSample: ax.removedSample,
+    skippedSample: ax.skippedSample, errorSample: ax.errorSample, failRows: ax.failRows, failSample: ax.failSample, conflicts: ax.conflicts,
+    conflictSample: ax.conflictSample, conflictKinds: ax.conflictKinds, unreadable: ax.unreadable, columnMismatch: ax.columnMismatch,
+    metaRows: ax.metaRows, codeCollisions: ax.codeCollisions, deletedSkipped: ax.deletedSkipped, truncatedNames: ax.truncatedNames,
+    categoryCodeChanges: ax.categoryCodeChanges, axisNameChanges: ax.axisNameChanges, reorderCleared: ax.reorderCleared,
+    aliasUnresolved: ax.aliasUnresolved, canImport: ax.canImport, onConfirm: bind(onConfirm),
   }
 }
