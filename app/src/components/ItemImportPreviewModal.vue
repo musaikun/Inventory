@@ -98,7 +98,7 @@ useEscapeKey(requestClose)
 
       <!-- 推奨フォーマットに合わないファイルの受け皿。列を自分で指定して取り込む -->
       <button v-if="canMapColumns" class="map-columns-btn" @click="onMapColumns">
-        <LineIcon name="folders" /> {{ mapColumnsLabel }}
+        <LineIcon name="folders" tone /> {{ mapColumnsLabel }}
       </button>
 
       <!-- 1件も取り込めなかった場合でも、行番号・列・理由は出す -->

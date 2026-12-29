@@ -41,12 +41,8 @@
   --ic-close: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M18 6 6 18M6 6l12 12'/%3E%3C/svg%3E");
   --grad-btn:     linear-gradient(var(--accent), var(--accent));
   --on-grad:      var(--on-accent);
-  /* 小さな線のアイコンの色（iconTone.ts）。青・青緑・紫は使わない */
-  --tone-mustard: #a87400;
-  --tone-persimmon: #c4571b;
-  --tone-crimson: #a63d52;
-  --tone-grass:   #617a1b;
-  --tone-brown:   #8a5a3a;
+  /* 線のアイコンの色。どれも紺1色（User 2026-12-29）。ボタンの塗りの上・矢印・済み・警告・削除は、その場の文字の色のまま */
+  --icon: #1e3a7b;
   /* 主なボタンの地と文字。発注（オレンジ）の画面では単色に戻す */
   --btn-bg:       var(--grad-btn);
   --btn-fg:       var(--on-grad);

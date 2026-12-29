@@ -6,7 +6,6 @@
  */
 import { computed } from 'vue'
 import LineIcon from './LineIcon.vue'
-import { toneOf } from '../utils/iconTone'
 import { useHomeOpen, type HomeSectionKey } from '../composables/homeOpen.js'
 import type { LoadState } from '../composables/useHomeLoad.js'
 
@@ -22,14 +21,14 @@ const props = withDefaults(defineProps<{
   sub?: boolean        // 欄の中の区分
 }>(), { text: '', late: false, alert: false, fresh: false, load: 'ok', sub: false })
 const { isOpen, toggle } = useHomeOpen(props.k)
-// 見出しのアイコン。メニューのタイルと同じ形・同じ色の決め方（iconTone.ts）
+// 見出しのアイコン。メニューのタイルと同じ形・同じ色
 const ICON: Partial<Record<HomeSectionKey, string>> = { past: 'hourglass', events: 'calendar', today: 'sun', prog: 'timer', routine: 'repeat', future: 'date', someday: 'inbox' }
 const count = computed(() => props.n ? props.text || String(props.n) : props.load === 'loading' ? '…' : props.load === 'failed' ? '—' : '0')
 const said = computed(() => props.n ? `${count.value}${props.text ? '' : '件'}${props.late ? '・遅れあり' : ''}` : props.load === 'loading' ? '読み込み中' : props.load === 'failed' ? '取得できません' : '0件')
 </script>
 
 <template>
-  <section :class="['ht-box', { sub }]" :style="{ '--dot': toneOf(ICON[k] ?? '') }" :aria-label="title">
+  <section :class="['ht-box', { sub }]" :aria-label="title">
     <!-- 開閉はブラウザ（動きは utils/fold.ts）。ここは初めの状態と、覚えることだけ -->
     <details v-if="n" :open="isOpen()">
       <summary class="hs-h" @click="toggle"><span v-if="ICON[k]" class="hs-ic"><LineIcon :name="ICON[k] ?? ''" size="18" tone /></span><b>{{ title }}</b>

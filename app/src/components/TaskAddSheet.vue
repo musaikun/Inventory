@@ -290,7 +290,7 @@ useLayerWhile(() => open.value, () => { open.value = '' })
           <template v-for="r in rows" :key="r.id">
             <QuickTime v-if="r.id === 'time'" class="ta-qt" :form="f" :meaning="optionsOk" />
             <button v-else type="button" class="ta-row" aria-haspopup="dialog" :data-row="r.id" @click="toggleRow(r.id)">
-              <span class="ta-ic"><LineIcon :name="r.icon" size="20" /></span>
+              <span class="ta-ic"><LineIcon :name="r.icon" size="20" tone /></span>
               <span class="ta-lb">{{ r.label }}</span>
               <span :class="['ta-v', { set: r.set }]">{{ r.value }}</span>
             </button>
@@ -359,7 +359,7 @@ useLayerWhile(() => open.value, () => { open.value = '' })
                 <button v-for="t in checklistTemplates" :key="t.id" type="button" @click="pickList(t)">
                   <span class="tl"><span>{{ t.name }}</span><small>{{ (t.data?.items ?? []).map(x => x.text).join('・') }}</small></span><b v-if="itemsName === t.name"><LineIcon name="check" /></b>
                 </button>
-                <button v-if="!editing" type="button" class="ta-manage" @click="toTemplates"><LineIcon name="pencil" size="17" /><span>チェック表の編集</span></button>
+                <button v-if="!editing" type="button" class="ta-manage" @click="toTemplates"><LineIcon name="pencil" size="17" tone /><span>チェック表の編集</span></button>
               </div>
               <div v-if="open === 'vis'" class="ta-sub">
                 <div class="ta-seg" role="radiogroup" aria-label="見せる人">

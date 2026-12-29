@@ -79,13 +79,13 @@ const VIEW_TITLE: Record<string, string> = { orphan: 'カレンダーに無い�
   <div :class="embedded ? 'dash-embedded' : 'dash-overlay pt-page'">
     <div v-if="!embedded || view !== 'hub'" class="dash-header">
       <button class="dash-back" @click="back"><LineIcon name="left" /> 戻る</button>
-      <div class="dash-title"><LineIcon v-if="view === 'hub'" name="chart" /> {{ view === 'hub' ? 'レポート' : VIEW_TITLE[view] }}</div>
+      <div class="dash-title"><LineIcon v-if="view === 'hub'" name="chart" tone /> {{ view === 'hub' ? 'レポート' : VIEW_TITLE[view] }}</div>
       <div class="dash-header-spacer"></div>
     </div>
 
     <div class="dash-body">
       <div v-if="!hasData" class="dash-empty">
-        <div class="dash-empty-icon"><LineIcon name="chart" /></div>
+        <div class="dash-empty-icon"><LineIcon name="chart" tone /></div>
         <div class="dash-empty-title">分析できるデータがありません</div>
         <div class="dash-empty-desc">棚卸を完了すると在庫金額・差異が表示されます</div>
       </div>
@@ -121,7 +121,7 @@ const VIEW_TITLE: Record<string, string> = { orphan: 'カレンダーに無い�
             :class="['dash-card', { off: !c.ok, warn: c.warn }]" :disabled="!c.ok"
             @click="openView(c.key)"
           >
-            <span class="dash-card-head"><span class="dash-card-icon"><LineIcon :name="c.icon" /></span>{{ c.title }}</span>
+            <span class="dash-card-head"><span class="dash-card-icon"><LineIcon :name="c.icon" tone /></span>{{ c.title }}</span>
             <span v-if="c.value" class="dash-card-value">{{ c.value }}</span>
             <span class="dash-card-sub">{{ c.sub }}</span>
           </button>

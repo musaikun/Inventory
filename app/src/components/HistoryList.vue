@@ -90,7 +90,7 @@ function fmtYen(v: unknown) {
       <div v-if="r.head" class="hc-list-month">{{ r.head }}</div>
       <button v-else-if="'kind' in r" type="button" class="hc-list-row" @click="onListTap(r)">
         <span class="hc-list-date">{{ listDateLabel(r.key) }}</span>
-        <span class="hc-list-kind"><span v-if="metaOf(r.kind).dot" :class="['dot', metaOf(r.kind).dot]"></span><LineIcon v-if="r.kind === 'memo'" name="note" />{{ r.kind === 'memo' ? ' メモ' : metaOf(r.kind).label }}</span>
+        <span class="hc-list-kind"><span v-if="metaOf(r.kind).dot" :class="['dot', metaOf(r.kind).dot]"></span><LineIcon v-if="r.kind === 'memo'" name="note" tone />{{ r.kind === 'memo' ? ' メモ' : metaOf(r.kind).label }}</span>
         <span class="hc-list-info">{{ r.info }}</span>
         <span v-if="canSeeMoney && r.amount != null" class="hc-list-amt">{{ fmtYen(r.amount) }}</span>
         <span class="hc-list-arrow"><LineIcon name="right" /></span>

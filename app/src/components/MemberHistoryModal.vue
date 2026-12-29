@@ -75,7 +75,7 @@ const actionClass = (a: unknown) => auditActionClass(str(a) ?? '')
               class="log-item log-item-edit"
               title="タップしてこの品目を編集"
               @click="emit('editItem', str(entry.ingredient))"
-            >{{ entry.ingredient }} <span class="log-item-pen"><LineIcon name="pencil" /></span></button>
+            >{{ entry.ingredient }} <span class="log-item-pen"><LineIcon name="pencil" tone /></span></button>
             <div v-else class="log-item">{{ entry.ingredient }}</div>
             <div class="log-detail">
               <span :class="['action-badge', actionClass(entry.action)]">{{ actionLabel(entry.action) }}</span>

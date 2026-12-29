@@ -31,7 +31,7 @@ it('どの色も、塗りの上の文字と白地の上の濃い色が読める�
     expect(pick).toContain(`.${id} { background: ${v('--accent')}; }`)
   }
 })
-it('設定で色を押すと全画面の色が替わり、選んだものに印が付く。お気に入りの星は黄色で塗る', async () => {
+it('設定で色を押すと全画面の色が替わり、選んだものに印が付く。線のアイコンは紺1色', async () => {
   const { createApp, h, nextTick } = await import('vue')
   const Pick = (await import('../components/AccentPick.vue')).default, Icon = (await import('../components/LineIcon.vue')).default
   const el = document.createElement('div')
@@ -43,6 +43,6 @@ it('設定で色を押すと全画面の色が替わり、選んだものに印�
   expect(radios().map(b => b.getAttribute('aria-checked'))).toEqual(['false', 'false', 'true', 'false', 'false'])
   const star = el.querySelector('#star')
   expect(star.getAttribute('class')).toContain('lucide-star-icon')
-  expect(star.getAttribute('style')).toContain('--tone-mustard')
+  expect(star.getAttribute('style')).toContain('--icon')
   app.unmount()
 })

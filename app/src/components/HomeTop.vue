@@ -322,7 +322,7 @@ function onShortcut(k: string) {
     <header class="ht-hd">
       <AppWordmark :size="20" />
       <span v-if="storeName" class="ht-store">{{ storeName }}</span>
-      <span class="ht-when"><span>{{ dateLabel }}</span><span v-if="wx" class="ht-wx" :title="wx.text"><LineIcon :name="wx.icon" />{{ wx.short }}</span></span>
+      <span class="ht-when"><span>{{ dateLabel }}</span><span v-if="wx" class="ht-wx" :title="wx.text"><LineIcon :name="wx.icon" tone />{{ wx.short }}</span></span>
     </header>
 
     <!-- 2画面の切り替え。上のタブか、横に払う（D-066）。PC では2つを並べるので出さない -->
@@ -415,7 +415,7 @@ function onShortcut(k: string) {
 
     <!-- 業務を足す・カレンダー（以前は業務の画面の＋。ホームから直接・User 2026-12-06） -->
     <div class="ht-fabs">
-      <button type="button" class="ht-fab cal" aria-label="カレンダーを開く" @click="emit('openCalendar')"><LineIcon name="calendar" size="24" stroke="2.2" /></button>
+      <button type="button" class="ht-fab cal" aria-label="カレンダーを開く" @click="emit('openCalendar')"><LineIcon name="calendar" size="24" stroke="2.2" tone /></button>
       <button v-if="can('task.create') || personal?.ready" type="button" class="ht-fab add" aria-label="業務を追加" @click="addFromHome"><LineIcon name="plus" size="28" stroke="2.4" /></button>
     </div>
     </div><!-- /.p1 -->

@@ -49,7 +49,7 @@ const {
           :aria-label="`${g} の分けた品目 ${groupCount[g] || 0}件を見る`"
           @click="emit('open-assigned', g)"
         >{{ groupCount[g] || 0 }}</button>
-        <button class="af-ebtn" :aria-label="`${g} の名前を変える`" @click="openRename(g)"><LineIcon name="pencil" /></button>
+        <button class="af-ebtn" :aria-label="`${g} の名前を変える`" @click="openRename(g)"><LineIcon name="pencil" tone /></button>
         <button class="af-ebtn del" :aria-label="`${g} を削除`" @click="askDelete(g)"><LineIcon name="trash" /></button>
       </div>
     </div>

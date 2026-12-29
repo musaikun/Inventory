@@ -134,7 +134,7 @@ const daySwipe = {
           <span v-if="toOpen(x)" :class="['dt-to', x.state]" aria-hidden="true" @click="onOpen(x)"><LineIcon name="arrow" /></span>
           <button v-else type="button" class="dt-dot" :class="x.state" :disabled="!canCheck(x)" :aria-label="`${x.title}${x.state === 'done' ? ' 済み' : ''}`" @click="onCheck(x)"><LineIcon v-if="x.state === 'done'" name="check" :stroke="3" />{{ DOT[x.state ?? ''] }}</button>
           <button type="button" class="dt-ct" @click="onOpen(x)">
-            <b>{{ x.title }}</b><small v-if="x.sub">{{ x.sub }}</small><small v-if="x.note" class="dt-note"><LineIcon name="note" /> {{ x.note }}</small>
+            <b>{{ x.title }}</b><small v-if="x.sub">{{ x.sub }}</small><small v-if="x.note" class="dt-note"><LineIcon name="note" tone /> {{ x.note }}</small>
           </button>
           <span :class="['dt-k', x.kind]">{{ x.kind }}</span>
         </div>
@@ -158,7 +158,7 @@ const daySwipe = {
           <button v-else type="button" :class="['dt-card', x.state]" @click="onOpen(x)">
             <span class="dt-l1"><span :class="['dt-k', x.kind]">{{ x.kind }}</span><b>{{ x.title }}</b></span>
             <small v-if="x.sub">{{ x.sub }}</small>
-            <small v-if="x.note" class="dt-note"><LineIcon name="note" /> {{ x.note }}</small>
+            <small v-if="x.note" class="dt-note"><LineIcon name="note" tone /> {{ x.note }}</small>
             <span v-if="x.during" class="dt-during">{{ x.during }}</span>
           </button>
         </div>

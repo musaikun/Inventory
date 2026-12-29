@@ -109,7 +109,7 @@ function apply(): void {
                 <span v-if="r.multi" class="co-multi">2か所にある</span>
               </button>
               <div v-if="sel === r.i" class="co-cutbar">
-                <button v-if="k > 0" type="button" class="co-cut" @click="cutAt(r.i)"><LineIcon name="cut" /> 「{{ r.item }}」から別の場所にする</button>
+                <button v-if="k > 0" type="button" class="co-cut" @click="cutAt(r.i)"><LineIcon name="cut" tone /> 「{{ r.item }}」から別の場所にする</button>
                 <span v-else class="co-cut-note">この場所の先頭です</span>
                 <button type="button" class="co-cut-x" aria-label="やめる" @click="sel = null"><LineIcon name="close" /></button>
               </div>

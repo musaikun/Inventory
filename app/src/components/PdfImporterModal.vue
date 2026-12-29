@@ -62,7 +62,7 @@ const {
           <LoadingSpinner v-else />
         </template>
         <template v-else>
-          <div class="drop-icon"><LineIcon name="file" /></div>
+          <div class="drop-icon"><LineIcon name="file" tone /></div>
           <div class="drop-label">PDFまたはExcelをドラッグ or タップして選択</div>
           <div class="drop-hint">.pdf / .xlsx（30ページ一括対応）</div>
         </template>
@@ -82,12 +82,12 @@ const {
 
       <!-- 手動マッピング（PDFのrawトークンがあるとき）。CSV・Excel と同じ画面へ入る -->
       <button v-if="pdfPages.length" class="manual-map-btn" @click="openGrid">
-        <LineIcon name="folders" /> 列を指定して取り込む
+        <LineIcon name="folders" tone /> 列を指定して取り込む
       </button>
 
       <!-- 手動マッピング（Excel。自動解析に当たらないフォーマットの受け皿）-->
       <button v-if="excelFile" class="manual-map-btn" @click="useColumnMapper">
-        <LineIcon name="folders" /> 列を指定して取り込む
+        <LineIcon name="folders" tone /> 列を指定して取り込む
       </button>
 
       <!-- プレビュー -->

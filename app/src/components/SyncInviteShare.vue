@@ -48,13 +48,13 @@ function onShareMail(): void {
     </button>
     <div class="share-btns">
       <button v-if="canNativeShare" class="share-btn share-btn-native" @click="onNativeShare">
-        <LineIcon name="upload" /> 共有
+        <LineIcon name="upload" tone /> 共有
       </button>
       <button class="share-btn share-btn-line" @click="onShareLine">
-        <span class="share-btn-ico"><LineIcon name="chat" /></span> LINE
+        <span class="share-btn-ico"><LineIcon name="chat" tone /></span> LINE
       </button>
       <button class="share-btn share-btn-mail" @click="onShareMail">
-        <span class="share-btn-ico"><LineIcon name="mail" /></span> メール
+        <span class="share-btn-ico"><LineIcon name="mail" tone /></span> メール
       </button>
     </div>
   </div>
