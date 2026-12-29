@@ -27,7 +27,8 @@ import { logStatements } from './changeLog.js'
 import type { LogActor } from './changeLog.js'
 import { getField } from './unknownField.js'
 import type { SessionRow } from './d1Rows.js'
-import { _now, parseBatchId, _tooLarge, importSessionId, _buildRows, _canonicalSnapshot } from './pastImportRows.js'
+import { _now, parseBatchId, _tooLarge, importSessionId, _buildRows, _canonicalSnapshot, type ImportRow } from './pastImportRows.js'
+import type { SqlGuard } from './historyStore.js'
 import {
   _validateReplaceTargets, _replaceDenied, _replaceGuardSql, _fingerprint, _readLedger, _ledgerExists, _ledgerClaimGuard,
   _ledgerTargetsAlive, _ledgerStale, _resolveRacedLedger, _replayResponse,
@@ -41,21 +42,10 @@ export { parseBatchId, importSessionId } from './pastImportRows.js'
  * @returns { ok, sessionId, date, itemCount, totalValue, importBatchId, replaced,
  *            snapshotSaved, serverRevision, serverSavedAt }
  */
-export async function handlePastImportCreate(
-  db: D1Database, code: string, batchId: unknown, body: unknown, { actor = null }: { actor?: LogActor | null } = {},
-) {
-  if (_tooLarge(body)) return { _status: 413, error: 'データサイズが大きすぎます' }
+type Fail = { _status: number, code?: string, error: string }
 
-  const batch = parseBatchId(batchId)
-  if (!batch) return { _status: 400, code: 'invalid_batch', error: '取込IDが不正です' }
-
-  const date     = getField(body, 'date')
-  const items    = getField(body, 'items')
-  const snapshot = getField(body, 'snapshot')
-  // 分割代入の既定値と同じく、無い（undefined）ときだけ []
-  const rawReplace = getField(body, 'replaceSessionIds')
-  const replaceSessionIds = rawReplace === undefined ? [] : rawReplace
-
+/** 日付・明細・上書き対象・snapshot の形。合えば上書き対象の ID（重なりを除く） */
+function _checkRequest(date: unknown, items: unknown, replaceSessionIds: unknown, snapshot: unknown): Fail | { date: string, items: unknown[], replaceIds: string[] } {
   if (!isValidDate(date)) {
     return { _status: 400, code: 'invalid_date', error: '日付の形式が不正です' }
   }
@@ -81,41 +71,51 @@ export async function handlePastImportCreate(
     return { _status: 400, code: 'invalid_snapshot', error: 'スナップショットの形式が不正です' }
   }
 
-  const built = _buildRows(items)
+  return { date, items, replaceIds }
+}
+
+/** 取込の要求を読む。合えば日付・検証済みの行・合計・上書き対象 */
+function _parseImport(body: unknown): Fail | { date: string, rows: ImportRow[], totalValue: number | null, replaceIds: string[] } {
+  // 分割代入の既定値と同じく、無い（undefined）ときだけ []
+  const rawReplace = getField(body, 'replaceSessionIds')
+  const req = _checkRequest(getField(body, 'date'), getField(body, 'items'), rawReplace === undefined ? [] : rawReplace, getField(body, 'snapshot'))
+  if ('error' in req) return req
+  const built = _buildRows(req.items)
   if (built.error) return built.error
   const { rows, totalValue } = built
   if (rows.length === 0) {
     return { _status: 400, code: 'no_lines', error: '取り込める明細がありません' }
   }
+  return { date: req.date, rows, totalValue, replaceIds: req.replaceIds }
+}
 
-  const now = _now()
+interface ImportCtx { code: string, batch: string, date: string, now: string, fingerprint: string }
 
+/** 台帳にある要求なら、前回と同じ結果か断る応答。無ければ null */
+async function _replayKnown(db: D1Database, { code, batch, date, fingerprint }: ImportCtx) {
   // ── 応答喪失からの再送を、内容の違う要求と区別する（§2 / migration 0015）────
   // 同じ (店舗, バッチ, 対象日) の要求が台帳にあるなら、
   //   指紋一致 → 前回と同じ結果をそのまま返す（置換対象が既に消えていても 409 にしない）
   //   指紋相違 → 別の意図なので 409。既存の取込を黙って書き換えない
-  const fingerprint = await _fingerprint({ date, rows, replaceIds })
-  const ledger      = await _readLedger(db, code, batch, date)
-  if (ledger) {
-    if (ledger.fingerprint !== fingerprint) {
-      return {
-        _status: 409, code: 'import_intent_conflict', importBatchId: batch, date,
-        error: '同じ取込IDで内容の異なる要求が届きました',
-      }
+  const ledger = await _readLedger(db, code, batch, date)
+  if (!ledger) return null
+  if (ledger.fingerprint !== fingerprint) {
+    return {
+      _status: 409, code: 'import_intent_conflict', importBatchId: batch, date,
+      error: '同じ取込IDで内容の異なる要求が届きました',
     }
-    // 台帳が指す session / store_history が実在する場合だけ replay 成功にする（§5）。
-    if (!(await _ledgerTargetsAlive(db, code, batch, ledger))) return _ledgerStale(batch, date)
-    const stamp = readStampResult(
-      await historyStampStatement(db, code, { sessionId: ledger.session_id }).all(),
-    )
-    if (!stamp) return _ledgerStale(batch, date)
-    return _replayResponse(ledger, { batch, date, stamp })
   }
+  // 台帳が指す session / store_history が実在する場合だけ replay 成功にする（§5）。
+  if (!(await _ledgerTargetsAlive(db, code, batch, ledger))) return _ledgerStale(batch, date)
+  const stamp = readStampResult(
+    await historyStampStatement(db, code, { sessionId: ledger.session_id }).all(),
+  )
+  if (!stamp) return _ledgerStale(batch, date)
+  return _replayResponse(ledger, { batch, date, stamp })
+}
 
-  // preflight。理由つきの 409 を返すためのもので、削除権限の根拠にはしない（§3）。
-  const replaceCheck = await _validateReplaceTargets(db, code, replaceIds, date)
-  if (replaceCheck.error) return replaceCheck.error
-
+/** 同じバッチ・同じ日付の取込が台帳なしで既にあるか（あれば断る応答） */
+async function _legacyExisting(db: D1Database, { code, batch, date, fingerprint }: ImportCtx) {
   // 冪等: 同じバッチ・同じ日付のセッションが既にあれば、それを貼り直す（増やさない）。
   // 見つからない場合は決定的IDを使うので、SELECT と INSERT の間に別リクエストが
   // 割り込んでも同じ行へ収束する。
@@ -144,47 +144,19 @@ export async function handlePastImportCreate(
     }
   }
 
-  const sessionId = await importSessionId(code, batch, date)
+  return null
+}
+
+interface ImportWrite extends ImportCtx { sessionId: string, rows: ImportRow[], totalValue: number | null, replaceIds: string[] }
+
+/** 2)〜4) セッション本体・明細・スナップショット。すべて claim に従属する */
+function _bodyStatements(db: D1Database, w: ImportWrite, claim: SqlGuard, sClaim: SqlGuard): D1PreparedStatement[] {
+  const { code, batch, date, now, sessionId, rows, totalValue } = w
   const startedAt = `${date}T00:00:00.000Z`
-
-  // 取込先そのものを上書き対象に指定させない。指定を許すと、下の 1) で作った
-  // セッションを 2) の DELETE が消し、明細と snapshot だけが宙に浮く。
-  // 同じバッチ・同じ日付への再取込は upsert が担うので、指定する必要も無い。
-  if (replaceIds.includes(sessionId)) {
-    return _replaceDenied(sessionId, 'self_replace', '取込先のセッションは上書き対象に指定できません')
-  }
-
-  // 上書きを許可する唯一の条件（件数 guard）。**台帳 INSERT の1文だけ**が評価する。
-  const guard  = _replaceGuardSql(code, replaceIds, date)
-  // 「この要求が勝者である」claim 条件。台帳 INSERT 以降の全文がこれに従属する。
-  const claim  = _ledgerExists(code, batch, date, fingerprint)
-  const sClaim = _ledgerClaimGuard(fingerprint)
-
   const statements: D1PreparedStatement[] = []
-
-  // ── batch 内の順序と従属関係が契約の本体 ────────────────────────────────────
-  // 1) 台帳へ claim を立てる。件数 guard を評価するのはここだけ。
-  //    PRIMARY KEY(shop_code, batch_id, import_date) により、**1トランザクションで
-  //    claim を取れるのは1要求だけ**。時刻ではなく server 生成 fingerprint を持つので、
-  //    同一ミリ秒の別要求とも区別できる（DATA-002 再レビュー §4）。
-  // 2)〜6) はすべて「自分の fingerprint の台帳行が存在すること」に従属する。
-  //    claim を取れなかった側は1行も書けない。
-  //
-  // 件数 guard は上書き対象を数えるため、対象を先に DELETE すると自分が false になる。
-  // よって台帳 INSERT は削除より前に置く（順序は入れ替えられない）。
-  const ledgerStmtIndex = statements.length
-  statements.push(db.prepare(`
-    INSERT INTO import_batch_requests
-      (shop_code, batch_id, import_date, fingerprint, session_id, item_count, total_value, replaced, created_at)
-    SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?
-    WHERE ${guard.sql}
-  `).bind(code, batch, date, fingerprint, sessionId, rows.length, totalValue, replaceIds.length, now,
-          ...guard.binds))
-
   // 2) セッション本体（完了済みとして作る）。再送では同じ行を上書きする。
   //    upsert に WHERE を付けて、万一 id が別店舗のものと衝突した場合に
   //    他店の session を書き換えないようにする（orders / movements と同じ形）。
-  const sessionStmtIndex = statements.length
   statements.push(db.prepare(`
     INSERT INTO sessions (id, shop_code, started_at, ended_at, status, item_count, total_value, type, import_batch_id)
     SELECT ?, ?, ?, ?, 'completed', ?, ?, 'stock', ?
@@ -221,6 +193,13 @@ export async function handlePastImportCreate(
   //    snapshot だけが残ることはない。claim にも従属させる。
   statements.push(sessionSnapshotStatement(db, { code: code, sessionId: sessionId }, _canonicalSnapshot({ sessionId, date, rows, totalValue, batch, now }), now, { claim: sClaim }))
 
+  return statements
+}
+
+/** 5) 上書きを選んだセッションを消す文と、その記録 */
+function _replaceStatements(db: D1Database, w: ImportWrite, claim: SqlGuard, actor: LogActor | null): D1PreparedStatement[] {
+  const { code, batch, date, now, sessionId, replaceIds } = w
+  const statements: D1PreparedStatement[] = []
   // 5) ユーザーが明示的に「上書き」を選んだセッションだけを消す。
   //    件数によらず**5文**へ集約する。1件5文だと50件で250文になり、D1 の
   //    「Queries per Worker invocation」（Free 50）を1リクエストで超える。
@@ -265,23 +244,13 @@ export async function handlePastImportCreate(
     }
   }
 
-  // 6) revision の読み戻し。write と同じ batch に入れて、別要求の revision を
-  //    自分の応答として返さない（§5）。
-  const stampStmtIndex = statements.length
-  statements.push(historyStampStatement(db, code, { sessionId }))
+  return statements
+}
 
-  let results: D1Result[]
-  try {
-    results = await db.batch(statements)
-  } catch (e) {
-    console.error('[pastImport] create batch failed:', code, batch, date, getField(e, 'message') ?? e)
-    // 並行した同一要求に台帳を先取りされた場合はここへ来る。相手が確定させた
-    // 結果を読み直し、同じ要求なら同じ成功を返す（重複は作らない）。
-    const raced = await _resolveRacedLedger(db, code, batch, date, fingerprint)
-    if (raced) return raced
-    return { _status: 503, code: 'import_failed', retryable: true, error: '取込を保存できませんでした' }
-  }
-
+/** batch の結果を読む。claim が取れていない・session が書けていないなら断る応答 */
+async function _checkResults(db: D1Database, ctx: ImportCtx, results: D1Result[], idx: { ledger: number, session: number }) {
+  const { code, batch, date, fingerprint } = ctx
+  const ledgerStmtIndex = idx.ledger, sessionStmtIndex = idx.session
   // 台帳の claim を取れていなければ、session も明細も snapshot も削除も 0 行。
   if (results?.[ledgerStmtIndex]?.meta?.changes !== 1) {
     // claim を取れない正当な理由がもう1つある: **並行して届いた同一要求が先に確定した**場合。
@@ -300,6 +269,99 @@ export async function handlePastImportCreate(
   if (results?.[sessionStmtIndex]?.meta?.changes !== 1) {
     return { _status: 409, code: 'import_conflict', error: '取込を保存できませんでした' }
   }
+
+  return null
+}
+
+/**
+ * POST /store/:code/imports/:batchId/sessions
+ * body: { date, items[], replaceSessionIds?[] }
+ *
+ * @returns { ok, sessionId, date, itemCount, totalValue, importBatchId, replaced,
+ *            snapshotSaved, serverRevision, serverSavedAt }
+ */
+export async function handlePastImportCreate(
+  db: D1Database, code: string, batchId: unknown, body: unknown, { actor = null }: { actor?: LogActor | null } = {},
+) {
+  if (_tooLarge(body)) return { _status: 413, error: 'データサイズが大きすぎます' }
+
+  const batch = parseBatchId(batchId)
+  if (!batch) return { _status: 400, code: 'invalid_batch', error: '取込IDが不正です' }
+  const req = _parseImport(body)
+  if ('error' in req) return req
+  const { date, rows, totalValue, replaceIds } = req
+
+  const now = _now()
+  const fingerprint = await _fingerprint({ date, rows, replaceIds })
+  const ctx: ImportCtx = { code, batch, date, now, fingerprint }
+  const replay = await _replayKnown(db, ctx)
+  if (replay) return replay
+
+  // preflight。理由つきの 409 を返すためのもので、削除権限の根拠にはしない（§3）。
+  const replaceCheck = await _validateReplaceTargets(db, code, replaceIds, date)
+  if (replaceCheck.error) return replaceCheck.error
+  const legacy = await _legacyExisting(db, ctx)
+  if (legacy) return legacy
+
+  const sessionId = await importSessionId(code, batch, date)
+
+  // 取込先そのものを上書き対象に指定させない。指定を許すと、下の 1) で作った
+  // セッションを 2) の DELETE が消し、明細と snapshot だけが宙に浮く。
+  // 同じバッチ・同じ日付への再取込は upsert が担うので、指定する必要も無い。
+  if (replaceIds.includes(sessionId)) {
+    return _replaceDenied(sessionId, 'self_replace', '取込先のセッションは上書き対象に指定できません')
+  }
+
+  // 上書きを許可する唯一の条件（件数 guard）。**台帳 INSERT の1文だけ**が評価する。
+  const guard  = _replaceGuardSql(code, replaceIds, date)
+  // 「この要求が勝者である」claim 条件。台帳 INSERT 以降の全文がこれに従属する。
+  const claim  = _ledgerExists(code, batch, date, fingerprint)
+  const sClaim = _ledgerClaimGuard(fingerprint)
+  const w: ImportWrite = { ...ctx, sessionId, rows, totalValue, replaceIds }
+
+  const statements: D1PreparedStatement[] = []
+
+  // ── batch 内の順序と従属関係が契約の本体 ────────────────────────────────────
+  // 1) 台帳へ claim を立てる。件数 guard を評価するのはここだけ。
+  //    PRIMARY KEY(shop_code, batch_id, import_date) により、**1トランザクションで
+  //    claim を取れるのは1要求だけ**。時刻ではなく server 生成 fingerprint を持つので、
+  //    同一ミリ秒の別要求とも区別できる（DATA-002 再レビュー §4）。
+  // 2)〜6) はすべて「自分の fingerprint の台帳行が存在すること」に従属する。
+  //    claim を取れなかった側は1行も書けない。
+  //
+  // 件数 guard は上書き対象を数えるため、対象を先に DELETE すると自分が false になる。
+  // よって台帳 INSERT は削除より前に置く（順序は入れ替えられない）。
+  const ledgerStmtIndex = statements.length
+  statements.push(db.prepare(`
+    INSERT INTO import_batch_requests
+      (shop_code, batch_id, import_date, fingerprint, session_id, item_count, total_value, replaced, created_at)
+    SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?
+    WHERE ${guard.sql}
+  `).bind(code, batch, date, fingerprint, sessionId, rows.length, totalValue, replaceIds.length, now,
+          ...guard.binds))
+
+  const sessionStmtIndex = statements.length
+  statements.push(..._bodyStatements(db, w, claim, sClaim))
+  statements.push(..._replaceStatements(db, w, claim, actor))
+
+  // 6) revision の読み戻し。write と同じ batch に入れて、別要求の revision を
+  //    自分の応答として返さない（§5）。
+  const stampStmtIndex = statements.length
+  statements.push(historyStampStatement(db, code, { sessionId }))
+
+  let results: D1Result[]
+  try {
+    results = await db.batch(statements)
+  } catch (e) {
+    console.error('[pastImport] create batch failed:', code, batch, date, getField(e, 'message') ?? e)
+    // 並行した同一要求に台帳を先取りされた場合はここへ来る。相手が確定させた
+    // 結果を読み直し、同じ要求なら同じ成功を返す（重複は作らない）。
+    const raced = await _resolveRacedLedger(db, code, batch, date, fingerprint)
+    if (raced) return raced
+    return { _status: 503, code: 'import_failed', retryable: true, error: '取込を保存できませんでした' }
+  }
+  const bad = await _checkResults(db, ctx, results, { ledger: ledgerStmtIndex, session: sessionStmtIndex })
+  if (bad) return bad
 
   const stamp = readStampResult(results[stampStmtIndex])
   if (!stamp) {

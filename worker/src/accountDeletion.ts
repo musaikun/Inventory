@@ -167,6 +167,81 @@ export function deletionStatements(
   ]
 }
 
+const _IN_PROGRESS: DeletionError = { _status: 409, code: 'deletion_in_progress', error: '別の削除処理が進行中です', retryable: false }
+
+/** 失敗をログに残し、あとで試せる応答にする */
+function _unavailable(what: string, error: unknown): DeletionError {
+  console.error(`[account-deletion] ${what} failed:`, getField(error, 'message') ?? error)
+  return deletionUnavailable()
+}
+
+/** PIN と確かめの店舗コード（形だけ） */
+function _credentials(body: unknown): { pin: string, confirmation: string } | DeletionError {
+  const rawPin = getField(body, 'pin'), rawConfirmation = getField(body, 'confirmation')
+  const pin = typeof rawPin === 'string' ? rawPin : ''
+  const confirmation = typeof rawConfirmation === 'string' ? rawConfirmation.trim() : ''
+  if (!/^(\d{4}|\d{6})$/.test(pin) || !confirmation) {
+    return { _status: 400, code: 'invalid_request', error: 'PINと店舗コードを確認してください' }
+  }
+  return { pin, confirmation }
+}
+
+/** トークンの持ち主が、この店を消してよいオーナーか */
+function _identityDeny(identity: DeletionIdentity | null, confirmation: string, requestId: string): DeletionError | null {
+  if (!identity || identity.deleted_at || !identity.pin_hash) {
+    return { _status: 401, code: 'reauthentication_failed', error: '再認証に失敗しました' }
+  }
+  // 店ごと消せるのはオーナーだけ（User決定 2026-11-02）。スタッフのtokenは店舗PINが合っても断る
+  if (identity.staff_id) {
+    return { _status: 403, code: 'owner_only', error: 'アカウントの削除はオーナーだけができます' }
+  }
+  if (confirmation !== identity.shop_code) {
+    return { _status: 400, code: 'confirmation_mismatch', error: '店舗コードが一致しません' }
+  }
+  if (identity.deletion_pending_at && identity.deletion_request_id !== requestId) return _IN_PROGRESS
+  return null
+}
+
+/** PIN を確かめ（回数の上限つき）、削除中の印を付ける。断るなら応答 */
+async function _reauthAndMark(
+  db: D1Database, { shopCode, requestId, now }: { shopCode: string, requestId: string, now: Date }, pin: string, pinHash: string,
+): Promise<DeletionError | null> {
+  const nowIso = now.toISOString()
+  if (await checkPinRateLimit(db, shopCode, now.getTime())) {
+    return { _status: 429, code: 'too_many_attempts', error: '試行回数が多すぎます。15分ほど待ってから再度お試しください' }
+  }
+  const pinResult = await verifyPinHash(shopCode, pin, pinHash)
+  if (!pinResult.ok) {
+    await db.prepare('INSERT INTO login_attempts (shop_code, attempted_at) VALUES (?, ?)')
+      .bind(shopCode, nowIso).run()
+    return { _status: 401, code: 'reauthentication_failed', error: '再認証に失敗しました' }
+  }
+  const marker = await markDeletionPending(db, shopCode, requestId, nowIso)
+  if (marker?.success === true && marker?.meta?.changes === 1) return null
+  const current = await db.prepare(`
+    SELECT deletion_pending_at, deletion_request_id, deleted_at
+    FROM stores WHERE shop_code = ?
+  `).bind(shopCode).first<Pick<StoreRow, 'deletion_pending_at' | 'deletion_request_id' | 'deleted_at'>>()
+  if (current?.deletion_pending_at && current.deletion_request_id !== requestId) return _IN_PROGRESS
+  return deletionUnavailable()
+}
+
+/** D1 の消去を1つの batch で。店の印が書けなかったら、先に済んだ受付票を返す */
+async function _deleteRows(db: D1Database, shopCode: string, requestId: string): Promise<DeletionSuccess> {
+  const completedAt = new Date().toISOString()
+  const expiresAt = new Date(new Date(completedAt).getTime() + ACCOUNT_DELETION_RETENTION_MS).toISOString()
+  const statements = deletionStatements(db, shopCode, requestId, completedAt, expiresAt)
+  const results = await db.batch(statements)
+  if (!results.every(result => result?.success === true)) throw new Error('D1 batch returned an unsuccessful result')
+  const storeUpdate = results[results.length - 2]
+  if (storeUpdate?.meta?.changes !== 1) {
+    const receipt = await findActiveReceipt(db, requestId, completedAt)
+    if (receipt) return deletionSuccess(requestId, receipt.completed_at, true)
+    throw new Error('account tombstone was not written')
+  }
+  return deletionSuccess(requestId, completedAt, false)
+}
+
 // DELETE /auth/account
 // purgeRooms(shopCode) must close and delete both stock/order Durable Objects.
 export async function handleAccountDelete(
@@ -179,114 +254,45 @@ export async function handleAccountDelete(
   }
 
   const now = new Date()
-  const nowIso = now.toISOString()
   try {
-    const receipt = await findActiveReceipt(db, requestId, nowIso)
+    const receipt = await findActiveReceipt(db, requestId, now.toISOString())
     if (receipt) return deletionSuccess(requestId, receipt.completed_at, true)
   } catch (error: unknown) {
-    console.error('[account-deletion] receipt lookup failed:', getField(error, 'message') ?? error)
-    return deletionUnavailable()
+    return _unavailable('receipt lookup', error)
   }
 
-  const rawPin = getField(body, 'pin'), rawConfirmation = getField(body, 'confirmation')
-  const pin = typeof rawPin === 'string' ? rawPin : ''
-  const confirmation = typeof rawConfirmation === 'string' ? rawConfirmation.trim() : ''
-  if (!/^(\d{4}|\d{6})$/.test(pin) || !confirmation) {
-    return { _status: 400, code: 'invalid_request', error: 'PINと店舗コードを確認してください' }
-  }
+  const cred = _credentials(body)
+  if ('error' in cred) return cred
 
   const token = extractBearerToken(request).slice(0, MAX_TOKEN_LEN)
   let identity: DeletionIdentity | null
   try {
     identity = await loadDeletionIdentity(db, token)
   } catch (error: unknown) {
-    console.error('[account-deletion] identity lookup failed:', getField(error, 'message') ?? error)
-    return deletionUnavailable()
+    return _unavailable('identity lookup', error)
   }
-  if (!identity || identity.deleted_at || !identity.pin_hash) {
-    return { _status: 401, code: 'reauthentication_failed', error: '再認証に失敗しました' }
-  }
-  // 店ごと消せるのはオーナーだけ（User決定 2026-11-02）。スタッフのtokenは店舗PINが合っても断る
-  if (identity.staff_id) {
-    return { _status: 403, code: 'owner_only', error: 'アカウントの削除はオーナーだけができます' }
-  }
-
+  const deny = _identityDeny(identity, cred.confirmation, requestId)
+  if (deny || !identity?.pin_hash) return deny ?? { _status: 401, code: 'reauthentication_failed', error: '再認証に失敗しました' }
   const shopCode = identity.shop_code
-  if (confirmation !== shopCode) {
-    return { _status: 400, code: 'confirmation_mismatch', error: '店舗コードが一致しません' }
-  }
-  if (identity.deletion_pending_at && identity.deletion_request_id !== requestId) {
-    return {
-      _status: 409,
-      code: 'deletion_in_progress',
-      error: '別の削除処理が進行中です',
-      retryable: false,
-    }
-  }
 
   try {
-    if (await checkPinRateLimit(db, shopCode, now.getTime())) {
-      return {
-        _status: 429,
-        code: 'too_many_attempts',
-        error: '試行回数が多すぎます。15分ほど待ってから再度お試しください',
-      }
-    }
-
-    const pinResult = await verifyPinHash(shopCode, pin, identity.pin_hash)
-    if (!pinResult.ok) {
-      await db.prepare('INSERT INTO login_attempts (shop_code, attempted_at) VALUES (?, ?)')
-        .bind(shopCode, nowIso).run()
-      return { _status: 401, code: 'reauthentication_failed', error: '再認証に失敗しました' }
-    }
-
-    const marker = await markDeletionPending(db, shopCode, requestId, nowIso)
-    if (marker?.success !== true || marker?.meta?.changes !== 1) {
-      const current = await db.prepare(`
-        SELECT deletion_pending_at, deletion_request_id, deleted_at
-        FROM stores WHERE shop_code = ?
-      `).bind(shopCode).first<Pick<StoreRow, 'deletion_pending_at' | 'deletion_request_id' | 'deleted_at'>>()
-      if (current?.deletion_pending_at && current.deletion_request_id !== requestId) {
-        return {
-          _status: 409,
-          code: 'deletion_in_progress',
-          error: '別の削除処理が進行中です',
-          retryable: false,
-        }
-      }
-      return deletionUnavailable()
-    }
+    const fail = await _reauthAndMark(db, { shopCode, requestId, now }, cred.pin, identity.pin_hash)
+    if (fail) return fail
   } catch (error: unknown) {
-    console.error('[account-deletion] reauthentication or marker failed:', getField(error, 'message') ?? error)
-    return deletionUnavailable()
+    return _unavailable('reauthentication or marker', error)
   }
 
   try {
     await purgeRooms(shopCode)
   } catch (error: unknown) {
-    console.error('[account-deletion] Durable Object purge failed:', getField(error, 'message') ?? error)
-    return deletionUnavailable()
+    return _unavailable('Durable Object purge', error)
   }
 
-  const completedAt = new Date().toISOString()
-  const expiresAt = new Date(new Date(completedAt).getTime() + ACCOUNT_DELETION_RETENTION_MS).toISOString()
   try {
-    const statements = deletionStatements(db, shopCode, requestId, completedAt, expiresAt)
-    const results = await db.batch(statements)
-    if (!results.every(result => result?.success === true)) throw new Error('D1 batch returned an unsuccessful result')
-
-    const storeUpdate = results[results.length - 2]
-    if (storeUpdate?.meta?.changes !== 1) {
-      const receipt = await findActiveReceipt(db, requestId, completedAt)
-      if (receipt) return deletionSuccess(requestId, receipt.completed_at, true)
-      throw new Error('account tombstone was not written')
-    }
+    return await _deleteRows(db, shopCode, requestId)
   } catch (error: unknown) {
-    console.error('[account-deletion] D1 deletion batch failed:', getField(error, 'message') ?? error)
-    return deletionUnavailable()
+    return _unavailable('D1 deletion batch', error)
   }
-
-  return deletionSuccess(requestId, completedAt, false)
 }
 
 export async function cleanupExpiredAccountDeletionRecords(

@@ -85,63 +85,73 @@ const _isPlainObj = (v: unknown): boolean => !!v && typeof v === 'object' && !Ar
 // src は端末から来た値。src.x と同じく読む（null なら JS と同じく投げる）
 export function normalizeConfig(src: unknown = {}): Record<string, unknown> {
   const g = (k: string): unknown => dotField(src, k)
-  const images = g('images'), orderAssumptions = g('orderAssumptions'), importExcluded = g('importExcluded')
-  const itemAdded = g('itemAdded'), itemIds = g('itemIds'), itemAliases = g('itemAliases'), packs = g('packs')
-  const axisGroupsR = g('axisGroupsR'), hideCandidates = g('hideCandidates')
+  // 無ければ既定（{}・[]）にする項目
+  const obj = (k: string): unknown => g(k) ?? {}
+  const arr = (k: string, def: unknown[] = []): unknown => (Array.isArray(g(k)) ? g(k) : def)
+  // 無い（古い端末）なら送らない項目＝受けた端末が手元の値を残す
+  const ifMap = (k: string): Record<string, unknown> => (_isPlainObj(g(k)) ? { [k]: g(k) } : {})
+  const ifArr = (k: string): Record<string, unknown> => (Array.isArray(g(k)) ? { [k]: g(k) } : {})
+  const images = g('images'), orderAssumptions = g('orderAssumptions')
   return {
-    order:         Array.isArray(g('order')) ? g('order') : [],
+    order:         arr('order'),
     isCustom:      !!g('isCustom'),
-    units:         g('units')         ?? {},
-    prices:        g('prices')        ?? {},
-    categories:    g('categories')    ?? {},
-    codes:         g('codes')         ?? {},
-    categoryCodes: g('categoryCodes') ?? {},
-    prevMonths:    g('prevMonths')    ?? {},
-    lotSizes:      g('lotSizes')      ?? {},
-    reorderPoints: g('reorderPoints') ?? {},
-    replenishTargets: g('replenishTargets') ?? {},
+    units:         obj('units'),
+    prices:        obj('prices'),
+    categories:    obj('categories'),
+    codes:         obj('codes'),
+    categoryCodes: obj('categoryCodes'),
+    prevMonths:    obj('prevMonths'),
+    lotSizes:      obj('lotSizes'),
+    reorderPoints: obj('reorderPoints'),
+    replenishTargets: obj('replenishTargets'),
     images:        images && typeof images === 'object' && !Array.isArray(images) ? images : {},
     orderSchedules: _normSchedules(g('orderSchedules'), g('orderSchedule')),
     // 値の検証は受け取った端末（normalizeAssumptions）が行う。ここは形だけ守って中継する。
     orderAssumptions: _isPlainObj(orderAssumptions) ? orderAssumptions : null,
-    importExcluded: importExcluded && typeof importExcluded === 'object' && Array.isArray(getField(importExcluded, 'rows'))
-      ? importExcluded : null,
-    dictionary:    g('dictionary')    ?? {},
-    manualItems:   Array.isArray(g('manualItems')) ? g('manualItems') : [],
-    // 手で足した品目の記録（いつ・どのセッションで）。無い（古い端末）なら送らない＝受けた端末が手元の記録を残す
-    ...(_isPlainObj(itemAdded) ? { itemAdded } : {}),
-    // 品目名 → 変わらない ID（ITEM-001）。無い（古い端末）なら送らない＝受けた端末が手元の対応を残す
-    ...(_isPlainObj(itemIds) ? { itemIds } : {}),
-    // 統合の付け替え・「別の品目」の組（ITEM-001 I-5）。無い（古い端末）なら送らない
-    ...(_isPlainObj(itemAliases) ? { itemAliases } : {}),
-    ...(Array.isArray(g('notDuplicates')) ? { notDuplicates: g('notDuplicates') } : {}),
-    // 包装（ケース・間の単位・＋−の増え方・D-050）。無い（古い端末）なら送らない＝受けた端末が手元の値を残す
-    ...(_isPlainObj(packs) ? { packs } : {}),
-    axisNames:     Array.isArray(g('axisNames')) ? g('axisNames') : ['', ''],
-    tagsA:         g('tagsA')         ?? {},
-    tagsB:         g('tagsB')         ?? {},
-    axisGroupsA:   Array.isArray(g('axisGroupsA')) ? g('axisGroupsA') : [],
-    axisGroupsB:   Array.isArray(g('axisGroupsB')) ? g('axisGroupsB') : [],
-    // 並び替え（軸）ごとの品目の並び。無い（古い端末）なら送らない＝受けた端末が今の並びから作る
-    ...(Array.isArray(g('axisItemOrderA')) ? { axisItemOrderA: g('axisItemOrderA') } : {}),
-    ...(Array.isArray(g('axisItemOrderB')) ? { axisItemOrderB: g('axisItemOrderB') } : {}),
+    importExcluded: _importExcluded(g('importExcluded')),
+    dictionary:    obj('dictionary'),
+    manualItems:   arr('manualItems'),
+    // 手で足した品目の記録（いつ・どのセッションで）
+    ...ifMap('itemAdded'),
+    // 品目名 → 変わらない ID（ITEM-001）
+    ...ifMap('itemIds'),
+    // 統合の付け替え・「別の品目」の組（ITEM-001 I-5）
+    ...ifMap('itemAliases'),
+    ...ifArr('notDuplicates'),
+    // 包装（ケース・間の単位・＋−の増え方・D-050）
+    ...ifMap('packs'),
+    axisNames:     arr('axisNames', ['', '']),
+    tagsA:         obj('tagsA'),
+    tagsB:         obj('tagsB'),
+    axisGroupsA:   arr('axisGroupsA'),
+    axisGroupsB:   arr('axisGroupsB'),
+    // 並び替え（軸）ごとの品目の並び。無ければ受けた端末が今の並びから作る
+    ...ifArr('axisItemOrderA'),
+    ...ifArr('axisItemOrderB'),
     // 棚卸の導線（3つ目の枠・2026-10-30）。無い（古い端末）なら送らない＝前の値を keepImagesFromPrevious で引き継ぐ
-    ...(Array.isArray(axisGroupsR) ? {
-      axisGroupsR,
-      tagsR: _isPlainObj(g('tagsR')) ? g('tagsR') : {},
-      axisItemOrderR: Array.isArray(g('axisItemOrderR')) ? g('axisItemOrderR') : [],
-      tagsArchiveR: _isPlainObj(g('tagsArchiveR')) ? g('tagsArchiveR') : {},
-      routeMore: Array.isArray(g('routeMore')) ? g('routeMore') : [],
-    } : {}),
-    // 削除した品目名（次の取込で聞くため）。無い（古い端末）なら送らない
-    ...(Array.isArray(g('deletedItems')) ? { deletedItems: g('deletedItems') } : {}),
-    hiddenItems:   Array.isArray(g('hiddenItems')) ? g('hiddenItems') : [],
-    hiddenAuto:    Array.isArray(g('hiddenAuto')) ? g('hiddenAuto') : [],
-    hiddenAt:      g('hiddenAt')      ?? {},
-    // 非表示の候補（D-067）。無い（古い端末）なら送らない
-    ...(_isPlainObj(hideCandidates) ? { hideCandidates } : {}),
-    tagsArchiveA:  g('tagsArchiveA') ?? {},
-    tagsArchiveB:  g('tagsArchiveB') ?? {},
+    ...(Array.isArray(g('axisGroupsR')) ? _route(g) : {}),
+    // 削除した品目名（次の取込で聞くため）
+    ...ifArr('deletedItems'),
+    hiddenItems:   arr('hiddenItems'),
+    hiddenAuto:    arr('hiddenAuto'),
+    hiddenAt:      obj('hiddenAt'),
+    // 非表示の候補（D-067）
+    ...ifMap('hideCandidates'),
+    tagsArchiveA:  obj('tagsArchiveA'),
+    tagsArchiveB:  obj('tagsArchiveB'),
+  }
+}
+
+const _importExcluded = (v: unknown): unknown => (v && typeof v === 'object' && Array.isArray(getField(v, 'rows')) ? v : null)
+
+/** 棚卸の導線（3つ目の枠）の項目 */
+function _route(g: (k: string) => unknown): Record<string, unknown> {
+  return {
+    axisGroupsR: g('axisGroupsR'),
+    tagsR: _isPlainObj(g('tagsR')) ? g('tagsR') : {},
+    axisItemOrderR: Array.isArray(g('axisItemOrderR')) ? g('axisItemOrderR') : [],
+    tagsArchiveR: _isPlainObj(g('tagsArchiveR')) ? g('tagsArchiveR') : {},
+    routeMore: Array.isArray(g('routeMore')) ? g('routeMore') : [],
   }
 }
 

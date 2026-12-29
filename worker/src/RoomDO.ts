@@ -27,6 +27,36 @@ const D1_ALARM_RETRY_MAX = 6
 const PING_FRAME = encodeRoomClientMsg({ type: 'ping' })
 const PONG_FRAME = encodeRoomServerMsg({ type: 'pong' })
 
+type RoomHandler = (room: RoomCore, ws: WebSocket, msg: unknown) => Promise<void>
+/** 届いたメッセージの種類 → 処理（room*Msgs.ts・roomJoin.ts） */
+const _ROOM_HANDLERS = new Map<string, RoomHandler>([
+  ['join', onJoin], ['config', onConfig], ['update', onUpdate], ['remove', onRemove],
+  ['order_update', onOrderUpdate], ['order_remove', onOrderRemove], ['note', onNote], ['recount_flag', onRecountFlag],
+  ['leave', onLeave], ['done', onDone], ['undone', onUndone], ['message', onChatMessage], ['message_delete', onChatDelete],
+  ['guests_closed', onGuestsClosed], ['dissolve', onDissolve], ['rename', onRename],
+  ['session_start', onSessionStart], ['session_end', onSessionEnd], ['typing', onTyping],
+  ['conflict_notify', onConflictNotify], ['conflict_lock', onConflictLock],
+  ['item_add_request', onItemAddRequest], ['item_add_response', onItemAddResponse],
+])
+/** RoomDO が受ける種類（ping は _handleMessage がその場で返す）。shared/wsMessage の端末→ルームの種類と同じかをテストが見る */
+export const ROOM_HANDLED_TYPES: readonly string[] = ['ping', ..._ROOM_HANDLERS.keys()]
+
+/** 1つの接続から来るメッセージの数を数える。窓の中で上限を超えたら false（捨てる） */
+function _withinRate(ws: WebSocket): boolean {
+  const att   = attachmentOf(ws) ?? {}
+  const now   = Date.now()
+  // 数えた時刻と数はこのルームが数で書く
+  const start = Number(getField(att, '_rlTime') ?? 0)
+  const count = Number(getField(att, '_rlCount') ?? 0)
+  if (now - start > WS_RATE_WINDOW_MS) {
+    ws.serializeAttachment({ ...spreadOf(att), _rlTime: now, _rlCount: 1 })
+    return true
+  }
+  if (count >= WS_RATE_MAX_MSG) return false
+  ws.serializeAttachment({ ...spreadOf(att), _rlCount: count + 1 })
+  return true
+}
+
 export class RoomDO implements RoomCore {
   readonly state: DurableObjectState
   readonly env: Env | undefined
@@ -197,72 +227,11 @@ export class RoomDO implements RoomCore {
       await this.state.storage.setAlarm(Date.now() + ROOM_TTL_MS)
     }
 
-    if (type !== 'ping' && type !== 'join') {
-      const att   = attachmentOf(ws) ?? {}
-      const now   = Date.now()
-      // 数えた時刻と数はこのルームが数で書く
-      const start = Number(getField(att, '_rlTime') ?? 0)
-      const count = Number(getField(att, '_rlCount') ?? 0)
-      if (now - start <= WS_RATE_WINDOW_MS) {
-        if (count >= WS_RATE_MAX_MSG) return
-        ws.serializeAttachment({ ...spreadOf(att), _rlCount: count + 1 })
-      } else {
-        ws.serializeAttachment({ ...spreadOf(att), _rlTime: now, _rlCount: 1 })
-      }
-    }
+    if (type !== 'ping' && type !== 'join' && !_withinRate(ws)) return
 
-    // 種類が文字でなければ type は '' で、どの case にも当たらない（msg.type で分けていたのと同じ）
-    switch (type) {
-      case 'join': return onJoin(this, ws, msg)
-
-      case 'config': return onConfig(this, ws, msg)
-
-      case 'update': return onUpdate(this, ws, msg)
-
-      case 'remove': return onRemove(this, ws, msg)
-
-      case 'order_update': return onOrderUpdate(this, ws, msg)
-
-      case 'order_remove': return onOrderRemove(this, ws, msg)
-
-      case 'note': return onNote(this, ws, msg)
-
-      case 'recount_flag': return onRecountFlag(this, ws, msg)
-
-      case 'leave': return onLeave(this, ws, msg)
-
-      case 'done': return onDone(this, ws, msg)
-
-      case 'undone': return onUndone(this, ws, msg)
-
-      case 'message': return onChatMessage(this, ws, msg)
-
-      case 'message_delete': return onChatDelete(this, ws, msg)
-
-      case 'guests_closed': return onGuestsClosed(this, ws, msg)
-
-      case 'dissolve': return onDissolve(this, ws, msg)
-
-      case 'rename': return onRename(this, ws, msg)
-
-      case 'session_start': return onSessionStart(this, ws, msg)
-
-      case 'session_end': return onSessionEnd(this, ws, msg)
-
-      case 'typing': return onTyping(this, ws, msg)
-
-      case 'conflict_notify': return onConflictNotify(this, ws, msg)
-
-      case 'conflict_lock': return onConflictLock(this, ws, msg)
-
-      case 'item_add_request': return onItemAddRequest(this, ws, msg)
-
-      case 'item_add_response': return onItemAddResponse(this, ws, msg)
-
-      case 'ping':
-        sendRoomServerMsg(ws, { type: 'pong' })
-        break
-    }
+    if (type === 'ping') { sendRoomServerMsg(ws, { type: 'pong' }); return }
+    // 種類が文字でなければ type は '' で、どれにも当たらない（msg.type で分けていたのと同じ）
+    await _ROOM_HANDLERS.get(type)?.(this, ws, msg)
   }
 
   async webSocketClose(ws: WebSocket, code: number, reason: string): Promise<void> {

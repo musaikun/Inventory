@@ -93,6 +93,103 @@ export async function onRename(room: RoomCore, ws: WebSocket, msg: unknown): Pro
 }
 
 // ── セッション管理 ────────────────────────────────────────────────────
+type Table = Record<string, unknown>
+interface SessionState { inventory: Table, orders: Table, recountFlags: Table, notes: Table, config: Table | null }
+
+/** ホストが送った在庫（数のある品目だけ。品目名の長さ・時刻を守る） */
+function _cleanInv(inv: unknown, now: number): Table {
+  const out: Table = ownTable()
+  if (!inv || typeof inv !== 'object') return out
+  for (const [k, v] of entriesOf(inv)) {
+    const qty = getField(v, 'qty')
+    if (typeof qty !== 'number' || String(k).length > 200) continue
+    out[k] = {
+      qty,
+      unit:      String(getField(v, 'unit')      ?? '').slice(0, MAX_UNIT_LEN),
+      enteredBy: String(getField(v, 'enteredBy') ?? '').slice(0, MAX_DEVICE_NAME_LEN),
+      updatedAt: clampClientMs(getField(v, 'updatedAt'), now),
+    }
+  }
+  return out
+}
+
+const _validOrderQty = (q: unknown): q is number => typeof q === 'number' && Number.isFinite(q) && q > 0 && q <= MAX_ORDER_QTY
+
+/** 発注数（発注ルームのみ送られてくる。棚卸は undefined → 空のまま） */
+function _cleanOrders(orders: unknown, now: number): Table {
+  const out: Table = ownTable()
+  if (!orders || typeof orders !== 'object') return out
+  for (const [k, v] of entriesOf(orders)) {
+    const orderQty = getField(v, 'orderQty')
+    if (!_validOrderQty(orderQty) || String(k).length > 200) continue
+    const lot = Number(getField(v, 'lot'))
+    out[k] = {
+      orderQty,
+      unit:        String(getField(v, 'unit') ?? '').slice(0, MAX_UNIT_LEN),
+      lot:         Number.isFinite(lot) && lot > 0 ? lot : 1,
+      enteredBy:   String(getField(v, 'enteredBy') ?? '').slice(0, MAX_DEVICE_NAME_LEN),
+      enteredById: String(getField(v, 'enteredById') ?? '').slice(0, MAX_DEVICE_ID_LEN),
+      updatedAt:   clampClientMs(getField(v, 'updatedAt'), now),
+    }
+  }
+  return out
+}
+
+/** 数え直しの印 */
+function _cleanFlags(flags: unknown, now: number): Table {
+  const out: Table = ownTable()
+  if (!flags || typeof flags !== 'object') return out
+  for (const [k, v] of entriesOf(flags)) {
+    if (String(k).length > 200) continue
+    out[k] = { by: String(getField(v, 'by') ?? '').slice(0, MAX_DEVICE_NAME_LEN), at: clampClientMs(getField(v, 'at'), now) }
+  }
+  return out
+}
+
+/** 新規セッション: 全員の完了フラグを戻し、ホストが送った在庫・フラグ・品目リストを保存する（puts に足す） */
+async function _startNew(room: RoomCore, ws: WebSocket, msg: unknown, puts: Promise<unknown>[]): Promise<SessionState> {
+  const storage = room.state.storage
+  for (const existingWs of room.state.getWebSockets()) {
+    const a = attachmentOf(existingWs)
+    if (getField(a, 'isDone')) existingWs.serializeAttachment({ ...spreadOf(a), isDone: false })
+  }
+  const now = Date.now()
+  const inventory = _cleanInv(getField(msg, 'inventory'), now)
+  const rev = await room._nextRev()
+  for (const v of Object.values(inventory)) setField(v, 'rev', rev)
+  puts.push(storage.put('inventory', inventory))
+  puts.push(room._clearAudit())
+  puts.push(storage.delete(GUEST_ACTORS_KEY))
+  const notes = normNotes(getField(msg, 'notes'))
+  puts.push(storage.put('notes', notes))
+  const orders = _cleanOrders(getField(msg, 'orders'), now)
+  puts.push(storage.put('orders', orders))
+  const recountFlags = _cleanFlags(getField(msg, 'recountFlags'), now)
+  puts.push(storage.put('recountFlags', recountFlags))
+  let config: Table | null = null
+  const c = getField(msg, 'config')
+  const order = getField(c, 'order')
+  if (c && Array.isArray(order) && order.length > 0) {
+    const prevCfg = await storage.get('config')
+    config = keepImagesFromPrevious(normalizeConfig(c), c, prevCfg)   // 軸・非表示等を含む全フィールド
+    if (noMoney(ws)) config.prices = spreadOf(getField(prevCfg, 'prices'))   // 単価は前の値（上の config と同じ）
+    puts.push(storage.put('config', config))
+  }
+  return { inventory, orders, recountFlags, notes, config }
+}
+
+/** 再開セッション: 既存の在庫・発注数・フラグ・品目リストを配る用に読む（このルームが物で書いた値） */
+async function _resumeState(storage: DurableObjectStorage): Promise<SessionState> {
+  const [inventory, orders, recountFlags, config, notes] = await Promise.all([
+    storage.get<Table>('inventory').then(v => v ?? {}),
+    storage.get<Table>('orders').then(v => v ?? {}),
+    storage.get<Table>('recountFlags').then(v => v ?? {}),
+    storage.get<Table>('config').then(v => v ?? null),
+    storage.get<Table>('notes').then(v => v ?? {}),
+  ])
+  return { inventory, orders, recountFlags, notes, config }
+}
+
 export async function onSessionStart(room: RoomCore, ws: WebSocket, msg: unknown): Promise<void> {
   if (!isHost(ws)) return
   const storage = room.state.storage
@@ -106,96 +203,7 @@ export async function onSessionStart(room: RoomCore, ws: WebSocket, msg: unknown
   ]
   // 新しいセッションでは、ゲストの受付を開け直す（前の棚卸で止めたまま残さない）
   if (!isResume) puts.push(storage.delete('guestsClosed'))
-
-  // 在庫・発注数・印・備考・設定はこのルームが物で書く
-  let broadcastInv: Record<string, unknown>    = ownTable()
-  let broadcastOrders: Record<string, unknown> = ownTable()
-  let broadcastFlags: Record<string, unknown>  = ownTable()
-  let broadcastCfg: Record<string, unknown> | null = null
-  let broadcastNotes: Record<string, unknown>
-
-  if (!isResume) {
-    // 新規セッション: 全員の完了フラグをリセット
-    for (const existingWs of room.state.getWebSockets()) {
-      const a = attachmentOf(existingWs)
-      if (getField(a, 'isDone')) existingWs.serializeAttachment({ ...spreadOf(a), isDone: false })
-    }
-    // ホストが送った在庫・フラグ・品目リストを原子的に保存
-    const now = Date.now()
-    const inv = getField(msg, 'inventory')
-    if (inv && typeof inv === 'object') {
-      for (const [k, v] of entriesOf(inv)) {
-        const qty = getField(v, 'qty')
-        if (typeof qty === 'number' && String(k).length <= 200) {
-          broadcastInv[k] = {
-            qty,
-            unit:      String(getField(v, 'unit')      ?? '').slice(0, MAX_UNIT_LEN),
-            enteredBy: String(getField(v, 'enteredBy') ?? '').slice(0, MAX_DEVICE_NAME_LEN),
-            updatedAt: clampClientMs(getField(v, 'updatedAt'), now),
-          }
-        }
-      }
-    }
-    const rev = await room._nextRev()
-    for (const v of Object.values(broadcastInv)) setField(v, 'rev', rev)
-    puts.push(storage.put('inventory', broadcastInv))
-    puts.push(room._clearAudit())
-    puts.push(storage.delete(GUEST_ACTORS_KEY))
-    broadcastNotes = normNotes(getField(msg, 'notes'))
-    puts.push(storage.put('notes', broadcastNotes))
-
-    // 発注数（発注ルームのみ送られてくる。棚卸は undefined → 空のまま）
-    const orders = getField(msg, 'orders')
-    if (orders && typeof orders === 'object') {
-      for (const [k, v] of entriesOf(orders)) {
-        const orderQty = getField(v, 'orderQty')
-        if (typeof orderQty === 'number' && Number.isFinite(orderQty) && orderQty > 0 && orderQty <= MAX_ORDER_QTY && String(k).length <= 200) {
-          const lot = getField(v, 'lot')
-          broadcastOrders[k] = {
-            orderQty,
-            unit:        String(getField(v, 'unit') ?? '').slice(0, MAX_UNIT_LEN),
-            lot:         Number.isFinite(Number(lot)) && Number(lot) > 0 ? Number(lot) : 1,
-            enteredBy:   String(getField(v, 'enteredBy') ?? '').slice(0, MAX_DEVICE_NAME_LEN),
-            enteredById: String(getField(v, 'enteredById') ?? '').slice(0, MAX_DEVICE_ID_LEN),
-            updatedAt:   clampClientMs(getField(v, 'updatedAt'), now),
-          }
-        }
-      }
-    }
-    puts.push(storage.put('orders', broadcastOrders))
-
-    const flags = getField(msg, 'recountFlags')
-    if (flags && typeof flags === 'object') {
-      for (const [k, v] of entriesOf(flags)) {
-        if (String(k).length <= 200) {
-          broadcastFlags[k] = {
-            by: String(getField(v, 'by') ?? '').slice(0, MAX_DEVICE_NAME_LEN),
-            at: clampClientMs(getField(v, 'at'), now),
-          }
-        }
-      }
-    }
-    puts.push(storage.put('recountFlags', broadcastFlags))
-
-    const c = getField(msg, 'config')
-    const order = getField(c, 'order')
-    if (c && Array.isArray(order) && order.length > 0) {
-      const prevCfg = await storage.get('config')
-      const cfg = keepImagesFromPrevious(normalizeConfig(c), c, prevCfg)   // 軸・非表示等を含む全フィールド
-      if (noMoney(ws)) cfg.prices = spreadOf(getField(prevCfg, 'prices'))   // 単価は前の値（上の config と同じ）
-      broadcastCfg = cfg
-      puts.push(storage.put('config', broadcastCfg))
-    }
-  } else {
-    // 再開セッション: 既存の在庫・発注数・フラグ・品目リストをブロードキャスト用に読み込む
-    ;[broadcastInv, broadcastOrders, broadcastFlags, broadcastCfg, broadcastNotes] = await Promise.all([
-      storage.get<Record<string, unknown>>('inventory').then(v => v ?? {}),
-      storage.get<Record<string, unknown>>('orders').then(v => v ?? {}),
-      storage.get<Record<string, unknown>>('recountFlags').then(v => v ?? {}),
-      storage.get<Record<string, unknown>>('config').then(v => v ?? null),
-      storage.get<Record<string, unknown>>('notes').then(v => v ?? {}),
-    ])
-  }
+  const state = isResume ? await _resumeState(storage) : await _startNew(room, ws, msg, puts)
 
   await Promise.all(puts)
   // session_started に在庫・発注数・フラグ・品目リストを同梱する
@@ -204,11 +212,11 @@ export async function onSessionStart(room: RoomCore, ws: WebSocket, msg: unknown
     type:         'session_started',
     sessionId:    newId,
     rev:          (await storage.get<number>(REV_KEY)) ?? 0,
-    inventory:    broadcastInv,
-    orders:       broadcastOrders,
-    recountFlags: broadcastFlags,
-    notes:        broadcastNotes,
-    ...(broadcastCfg ? { config: broadcastCfg } : {}),
+    inventory:    state.inventory,
+    orders:       state.orders,
+    recountFlags: state.recountFlags,
+    notes:        state.notes,
+    ...(state.config ? { config: state.config } : {}),
   })
 }
 
