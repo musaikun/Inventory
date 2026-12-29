@@ -15,7 +15,7 @@ async function setup(extra = {}) {
   await handleChecklistUpsert(h.db, code, { ...cl, ...extra }, A, { admin: false })
   const get = async () => (await handleChecklistsGet(h.db, code, 30)).checklists[0]
   const save = async (more, who, opt) => { const cur = await get(); return handleChecklistUpsert(h.db, code, { ...cur, ...more, baseUpdatedAt: cur.updatedAt }, who, opt) }
-  const mark = (who, itemId, state, reason, admin = false) => handleChecklistMark(h.db, code, 'c1', today, { itemId, state, reason }, who, { admin })
+  const mark = (who, itemId, state, reason, admin = false) => handleChecklistMark(h.db, { code: code, id: 'c1', date: today }, { itemId, state, reason }, who, { admin })
   return { h, get, save, mark }
 }
 

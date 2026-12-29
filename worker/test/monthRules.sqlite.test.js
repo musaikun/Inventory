@@ -12,7 +12,7 @@ it('月末指定と休止を保存。旧端末から編集しても休止は残�
   expect(a.checklist).toMatchObject({repeatDays:'WL1',breaks})
   await handleChecklistUpsert(h.db,code,{...row,name:'閉店準備',baseUpdatedAt:a.checklist.updatedAt})
   expect((await handleChecklistsGet(h.db,code,100)).checklists[0].breaks).toEqual(breaks)
-  expect((await handleChecklistMark(h.db,code,'r1','2025-01-27',{itemId:'_',state:'done'},{id:'owner'}))._status).toBe(409)
+  expect((await handleChecklistMark(h.db, { code: code, id: 'r1', date: '2025-01-27' }, {itemId:'_',state:'done'}, {id:'owner'}))._status).toBe(409)
   expect((await handleChecklistUpsert(h.db,code,{...row,breaks:[['2026-02-30','2026-03-01']]}))._status).toBe(400)
   expect(cleanDays('monthly','B1')).toBe('B1')
   expect(cleanDays('monthly','3,E2')).toBeNull()

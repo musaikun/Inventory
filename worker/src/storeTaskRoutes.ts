@@ -244,7 +244,7 @@ export const STORE_TASK_ROUTES: Route<StoreCtx>[] = [
     if (deny) return deny
     const body: unknown = await request.json().catch(() => ({}))
     const who = await _actor(env.DB, request, code, body)
-    return resultResponse(await handleChecklistMark(env.DB, code, clMark[1] ?? '', clMark[2] ?? '', objectOrThrow(body, 'itemId'), who, { admin: !!who.admin || !who.ctx }), origin, allowedOrigin)
+    return resultResponse(await handleChecklistMark(env.DB, { code, id: clMark[1] ?? '', date: clMark[2] ?? '' }, objectOrThrow(body, 'itemId'), who, { admin: !!who.admin || !who.ctx }), origin, allowedOrigin)
   }),
 
 ]

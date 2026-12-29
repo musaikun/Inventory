@@ -35,7 +35,7 @@ it('古い版・権限の無い人・過ぎた日・休みの日・✓の付い�
   expect(await once({}, { who: { id: 'u2', name: '佐藤' } })).toMatchObject({ _status: 403 })
   expect(await once({ onlyDate: '2026-12-23' })).toMatchObject({ _status: 400 })
   expect(await once({ onlyDate: '2026-12-30' })).toMatchObject({ _status: 409 })
-  await handleChecklistMark(h.db, code, 'c1', '2026-12-24', { itemId: 'a', state: 'done' }, me, { nowIso: NOW })
+  await handleChecklistMark(h.db, { code: code, id: 'c1', date: '2026-12-24' }, { itemId: 'a', state: 'done' }, me, { nowIso: NOW })
   expect(await once({ onlyDate: '2026-12-24' })).toMatchObject({ _status: 409 })
   expect(await handleChecklistOnce(h.db, 'SHOPBB', { id: 'c1', onceId: 'c3', onlyDate: '2026-12-25', name: 'x', baseUpdatedAt: checklist.updatedAt }, me, { admin: true }, NOW)).toMatchObject({ _status: 404 })
   expect((await lists()).map(x => x.id)).toEqual(['c1'])

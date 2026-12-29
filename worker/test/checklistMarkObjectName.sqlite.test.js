@@ -25,7 +25,7 @@ describe('項目の ID が Object の名前でも✓を残す（BUG-007）', () 
   it('どの項目の✓も保存した印に残る', async () => {
     const { db, marks } = setup()
     for (const id of IDS) {
-      const r = await handleChecklistMark(db, CODE, 'c1', DATE, { itemId: id, state: 'done' }, who, opt)
+      const r = await handleChecklistMark(db, { code: CODE, id: 'c1', date: DATE }, { itemId: id, state: 'done' }, who, opt)
       expect([id, r.ok]).toEqual([id, true])
     }
     const m = marks()
@@ -36,7 +36,7 @@ describe('項目の ID が Object の名前でも✓を残す（BUG-007）', () 
   it('付いていない✓を外すのは、何もせず ok（付けた人でなくても断らない）', async () => {
     const { db, marks } = setup()
     for (const id of IDS) {
-      const r = await handleChecklistMark(db, CODE, 'c1', DATE, { itemId: id, state: null }, who, opt)
+      const r = await handleChecklistMark(db, { code: CODE, id: 'c1', date: DATE }, { itemId: id, state: null }, who, opt)
       expect([id, r.ok, r._status]).toEqual([id, true, undefined])
     }
     expect(marks()).toEqual({})

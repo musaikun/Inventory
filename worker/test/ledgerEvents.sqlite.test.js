@@ -59,10 +59,10 @@ describe('チェック表の✓', () => {
       VALUES ('c1', 'S1', '冷蔵庫', '[{"id":"a","text":"5℃以下"}]', '2026-12-01', '2026-12-01', '2026-12-01')`).run()
     const who = { id: 'owner', name: '山田' }
     const opt = { admin: true, nowIso: '2026-12-03T01:00:00.000Z' }
-    await handleChecklistMark(db, 'S1', 'c1', '2026-12-03', { itemId: 'a', state: 'done', slot: '10:00' }, who, opt)
-    await handleChecklistMark(db, 'S1', 'c1', '2026-12-03', { itemId: 'a', state: 'done', slot: '10:00' }, who, opt)
-    await handleChecklistMark(db, 'S1', 'c1', '2026-12-03', { itemId: 'a', state: 'skip', reason: '故障', slot: '10:00' }, who, { ...opt, nowIso: '2026-12-03T01:01:00.000Z' })
-    await handleChecklistMark(db, 'S1', 'c1', '2026-12-03', { itemId: 'a', state: null, slot: '10:00' }, who, { ...opt, nowIso: '2026-12-03T01:02:00.000Z' })
+    await handleChecklistMark(db, { code: 'S1', id: 'c1', date: '2026-12-03' }, { itemId: 'a', state: 'done', slot: '10:00' }, who, opt)
+    await handleChecklistMark(db, { code: 'S1', id: 'c1', date: '2026-12-03' }, { itemId: 'a', state: 'done', slot: '10:00' }, who, opt)
+    await handleChecklistMark(db, { code: 'S1', id: 'c1', date: '2026-12-03' }, { itemId: 'a', state: 'skip', reason: '故障', slot: '10:00' }, who, { ...opt, nowIso: '2026-12-03T01:01:00.000Z' })
+    await handleChecklistMark(db, { code: 'S1', id: 'c1', date: '2026-12-03' }, { itemId: 'a', state: null, slot: '10:00' }, who, { ...opt, nowIso: '2026-12-03T01:02:00.000Z' })
     const l = logs()
     expect(l.map(x => x.changes.mark)).toEqual([[null, 'done'], ['done', 'skip'], ['skip', null]])
     expect(l[1].changes.reason).toEqual([null, '故障'])
