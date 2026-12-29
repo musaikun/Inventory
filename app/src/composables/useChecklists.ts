@@ -18,6 +18,7 @@ import { isAdmin, can } from './useAuth.js'
 import { loadChecklistsFromD1, saveChecklistToD1, saveClosedToD1, markChecklistInD1 } from './useStore.js'
 import { runKey, checklistsOn, dayRun, dayChecklist, carriedSlots, nextFreeDays, WHOLE } from '../services/checklistSchedule.js'
 import { isRecord } from './configShape.js'
+import { forgetSending, pulled, sent, startSending, unsent, withSending } from './checklistMarks.js'
 import { validClosed, type ClosedDays } from '../../../shared/closedDays.js'
 
 /** 定期・チェック表の1件。サーバーの形をそのまま持ち、知らない列も送り返す（中の値は読むところで確かめる） */
@@ -92,6 +93,7 @@ export function resetLocalData(): void {
   reminderOk.value=false
   _setClosed(null)
   _data.lists = []; _data.runs = {}
+  forgetSending()
   try { localStorage.removeItem(STORAGE_KEYS.checklists) } catch { /* 端末に保存できない・読めないときは諦める */ }
 }
 
@@ -121,7 +123,7 @@ export async function pullChecklists(): Promise<boolean> {
   _data.lists = _lists(r.checklists)
   const runs = { ..._data.runs }
   const got: unknown[] = Array.isArray(r.runs) ? r.runs : []
-  for (const x of got.filter(isRecord)) if (x.checklistId && x.date) runs[runKey(x.checklistId, x.date, String(x.slot ?? ''))] = x
+  for (const x of got.filter(isRecord)) if (x.checklistId && x.date) { const k = runKey(x.checklistId, x.date, String(x.slot ?? '')); runs[k] = pulled(k, x) }
   _data.runs = runs
   _persist()
   return true
@@ -283,21 +285,20 @@ export async function markChecklistItem(cl: ChecklistLike, date: string, slot: s
   const all = (Array.isArray(items) && items.length ? items : [{ id: WHOLE }]).filter(isRecord).map(x => String(x.id))
   const skipped = (k: string) => { const m = marks[k]; return isRecord(m) && m.s === 'skip' }
   const ids = itemId !== EVERY ? [itemId] : all.filter(k => (state ? !marks[k] : skipped(k)))
-  for (const k of ids) {
-    if (state) marks[k] = { s: state, by: deviceName.value || '', byId: actorId(), at: _now(), ...(reason ? { reason } : {}) }
-    else delete marks[k]
+  const change: Record<string, unknown> = Object.fromEntries(ids.map(k => [k, state ? { s: state, by: deviceName.value || '', byId: actorId(), at: _now(), ...(reason ? { reason } : {}) } : null]))
+  const sending = startSending(key, change, before)
+  const put = (run: ChecklistRun | undefined) => {
+    const runs = { ..._data.runs }
+    if (run) runs[key] = run; else delete runs[key]
+    _data.runs = runs
   }
-  _data.runs = { ..._data.runs, [key]: { checklistId: id, date, slot, items, marks, updatedAt: _now() } }
+  put(withSending(key, { checklistId: id, date, slot, items, marks, updatedAt: _now() }))
   try {
     const r = await markChecklistInD1(id, date, { slot, itemId, state, reason, by: deviceName.value || '', byId: actorId() })
-    if (isRecord(r) && isRecord(r.run)) _data.runs = { ..._data.runs, [key]: { ...r.run, checklistId: id, date, slot } }
-    _persist()
+    put(sent(sending, _data.runs[key], isRecord(r) && isRecord(r.run) ? { ...r.run, checklistId: id, date, slot } : null))
   } catch (e) {
-    const runs = { ..._data.runs }
-    if (before) runs[key] = before; else delete runs[key]
-    _data.runs = runs
-    _persist()
+    put(unsent(sending, _data.runs[key], !!before))
     throw e
-  }
+  } finally { _persist() }
 }
 

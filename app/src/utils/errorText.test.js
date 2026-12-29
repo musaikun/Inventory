@@ -10,4 +10,8 @@ describe('errorText', () => {
     expect(errorText(null, '既定')).toBe('既定')
     expect(errorText('文字', '既定')).toBe('既定')
   })
+  it('状態番号だけ・ブラウザの英語の通信エラーは、既定の文にする', () => {
+    for (const m of ['HTTP 500', 'Failed to fetch', 'Load failed', 'NetworkError when attempting to fetch resource.']) expect(errorText(new Error(m), '既定')).toBe('既定')
+    expect(errorText(new Error('HTTP 500'), '')).toBe('HTTP 500')
+  })
 })
