@@ -2,6 +2,7 @@
 // 振り分け済みのシートと「＋ 分類先を追加」を開くのは画面側（openAssigned・openAdd を受け取る）。
 import { ref, computed } from 'vue'
 import type { ComputedRef } from 'vue'
+import { slotFromTarget, wheelEventTime, wheelMovePoints } from './groupWheelPoints.js'
 
 export interface WheelCard {
   name: string
@@ -198,17 +199,6 @@ function setWheelState(ax: GroupWheelBaseAx, next: 'band' | 'open'): void {
   if (ax.banded.value !== wasBand) tweenFan(ax, ax.banded.value ? 0 : 1)
 }
 
-function slotFromTarget(targetEl: EventTarget | null): number | null {
-  const card = targetEl instanceof Element ? targetEl.closest('[data-slot]') : null
-  const slot = Number(card?.getAttribute('data-slot'))
-  return Number.isFinite(slot) ? slot : null
-}
-
-function wheelEventTime(e: { timeStamp?: number } | null | undefined): number {
-  const t = Number(e?.timeStamp)
-  return Number.isFinite(t) && t >= 0 ? t : performance.now()
-}
-
 function rememberWheelPoint(ax: GroupWheelBaseAx, y: number, time: number): void {
   if (!Number.isFinite(y)) return
   const previous = ax.lv._wheelSamples[ax.lv._wheelSamples.length - 1]
@@ -249,17 +239,6 @@ function applyWheelPoint(ax: GroupWheelBaseAx, point: PointerEvent): void {
   }
   rememberWheelPoint(ax, y, wheelEventTime(point))
   ax.lv._vel = ax.groups.value.length > 1 ? estimateWheelVelocity(ax) : 0
-}
-
-function wheelMovePoints(e: PointerEvent): PointerEvent[] {
-  let points: PointerEvent[] = []
-  try { points = e.getCoalescedEvents?.() ?? [] } catch { /* 未対応WebView */ }
-  if (!points.length) return [e]
-  const last = points[points.length - 1]
-  if (!last) return [e]
-  return last.clientY === e.clientY && wheelEventTime(last) === wheelEventTime(e)
-    ? points
-    : [...points, e]
 }
 
 function onWheelDown(ax: GroupWheelBaseAx, e: PointerEvent): void {
