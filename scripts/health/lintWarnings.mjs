@@ -14,7 +14,7 @@ import { createRequire } from 'node:module'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { recommendedRules, tsRecommendedRules, vueRecommendedRules } from '../../shared/bugPatterns.mjs'
+import { recommendedRules, sizeRules, tsRecommendedRules, vueRecommendedRules } from '../../shared/bugPatterns.mjs'
 
 export const LINT_BASELINE = 'quality/lint-baseline.json'
 // 数える範囲: どの package の node_modules で読むか（from）・どこから（dir）・何を（patterns）
@@ -23,13 +23,8 @@ const PKGS = {
   worker: { from: 'worker', dir: 'worker', patterns: ['src'] },
   shared: { from: 'worker', dir: 'shared', patterns: ['**/*.{js,ts}'] },
 }
-/** 関数の大きさ（docs/standards/code-structure.md の決まり2）。値を変えたら文書も同じ commit で直す */
-export const SIZE_RULES = {
-  'max-lines-per-function': ['warn', { max: 80, skipBlankLines: true, skipComments: true }],
-  complexity: ['warn', 20],
-  'max-depth': ['warn', 4],
-  'max-params': ['warn', 5],
-}
+/** 関数の大きさ（docs/standards/code-structure.md の決まり2）。決まりは shared/bugPatterns.mjs の sizeRules（関門の lint と同じ値） */
+export const SIZE_RULES = sizeRules('warn')
 
 /** worker-configuration.d.ts（wrangler types が作る）の一番外で宣言された名前。worker/eslint.config.mjs と同じ読み方 */
 function workerTypeNames(root) {

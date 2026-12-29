@@ -5,7 +5,7 @@ covers:
   - scripts/health/lintWarnings.mjs
   - scripts/check-structure.mjs
   - scripts/js-baseline.json
-reviewed: 2026-12-21
+reviewed: 2026-12-29
 ---
 
 # コードの形の決まり
@@ -18,7 +18,7 @@ App.vue が 4,901 行になったのは、新しい機能をルートに書き�
 | # | 決まり | 守らせ方 |
 |---|---|---|
 | 1 | **ルートと入口は組み立てだけ**。App.vue は起動・依存の組み立て・上の層の描画だけ。Worker の `index.ts`（と店の経路の表 `store*Routes.ts`）は経路を handler へ渡すだけ。新しい機能は新しい composable・component・handler に書き、そこへつなぐ | 大きいファイルは今の行数を超えられない・新しいファイルは500行まで（`node scripts/check-structure.mjs`・関門。`.ts` も数える）。feature-checklist |
-| 2 | **関数の大きさ**: 1つの関数は 80 行まで・複雑さ 20 まで・入れ子 4 段まで・引数 5 個まで（目安） | `scripts/health/lintWarnings.mjs` の `SIZE_RULES` が警告として数え、CODE-02 の基準値（`quality/lint-baseline.json`）から増やさない。基準値は関数の大きさ（`size`）とそれ以外（`other`）を別々に持ち、別々に比べる。減ったら同じ commit で下げる。関門ではない |
+| 2 | **関数の大きさ**: 1つの関数は 80 行まで・複雑さ 20 まで・入れ子 4 段まで・引数 5 個まで（目安） | 関門の lint がエラーにする（`shared/bugPatterns.mjs` の `sizeRules`。app・worker・shared の設定が読む。2026-12-29 に 0 件にして関門にした）。わざと外すところは理由を書いて `eslint-disable-next-line`。CODE-02 も同じ値で数える（`scripts/health/lintWarnings.mjs` の `SIZE_RULES`・基準値 `quality/lint-baseline.json` の `size`） |
 | 3 | **1つのファイル・composable は1つの役目**。状態の持ち主は1つ。役目を一言で言えないファイルは分ける | レビュー。feature-checklist |
 | 4 | **新しい製品コードは TypeScript**（strict） | 始めるのは TS-001 の段階0c から（→ [移行計画](../ts-migration-plan.md)）。型の検査（関門）は TS の中身を見る。app/src・worker/src・shared の新しい `.js`／`.mjs` と `<script lang="ts">` の無い新しい SFC は `check-structure.mjs`（関門）が止める（TS-001 の段階A が済んだ 2026-12-13 から）。今ある分は `scripts/js-baseline.json` に載せ、TS へ移したら `--update` で外す（足す更新はしない。どうしても JS で足すときは手で足し、理由を commit に書く）。test・`test-stubs/`・設定ファイル（`*.config.*`）は JS のまま |
 
