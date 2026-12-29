@@ -415,15 +415,8 @@ async function _complete(request: CompletionRequest | null): Promise<SessionResu
   // 以前は catch の中で初めて保存していたため、送信中に PC・タブが落ちると
   // catch が走らず、サーバーでは完了済みなのに端末には送った body が残らなかった。
   // `beforeunload` 等の unload 処理は実行の保証が無いので当てにしない。
-  const intent: CompletionIntent = {
-    v:         INTENT_VERSION,
-    sessionId: id,
-    shopCode:  origin.shop,
-    type:      request.type,
-    body:      request.body,
-    phase:     PHASE_SENDING,
-    at:        new Date().toISOString(),
-  }
+  const intent: CompletionIntent = { v: INTENT_VERSION, sessionId: id, shopCode: origin.shop, type: request.type, body: request.body,
+    phase: PHASE_SENDING, at: new Date().toISOString() }
   if (!writeIntent(intent)) {
     // 保存できないなら送らない。送った内容を復元できない状態で結果不明を作らない。
     return _fail('intent_not_persisted', { unknown: false, retryable: true })
@@ -465,7 +458,6 @@ function _completeAnswered(id: string, request: CompletionRequest, intent: Compl
 
 /** 完了の要求が失敗した（別内容で確定済み・記録が無い・結果不明・断られた） */
 function _completeFailed(err: unknown): SessionResult {
-
   // 別内容で既に確定済み。再試行しても解消せず、server 側の記録は無傷のまま。
   // 未送信キューへも戻さない。サーバーの確定内容を正として扱う。
   if (_is409(err, 'completion_intent_conflict')) {
