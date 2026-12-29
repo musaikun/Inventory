@@ -21,17 +21,17 @@ import { STORAGE_KEYS } from '../utils/storageKeys.js'
 import { localDateKey } from '../utils/localDate.js'
 import { deviceName, actorId, isMeId } from './useDeviceId.js'
 import { isAdmin, can, currentStaff } from './useAuth.js'
-import { timeModeOf } from '../../../shared/taskTime.js'
 import { routineEnd } from './taskFeatures.js'
 import * as R from '../../../shared/taskRights.js'
 import { playDone } from './useDoneFx.js'
 import { loadTasksFromD1, saveTaskToD1, markTaskInD1, loadTaskNotesFromD1, addTaskNoteToD1, setTaskResultHook } from './useStore.js'
 import { ownPushEndpoint } from './usePush.js'
 import { AUTO_BY, canReopenAuto } from './autoTaskState.js'
-import { TASK_TEXT_MAX, TASK_NOTE_MAX, EVENT_CATEGORIES, isEvent, TASK_CATEGORIES, TASK_ASSIGNS, PROGRESS, DATE_RE as _DATE_RE, dateOk as _dateOk,
-  TIME_RE, timeOrNull as _time, byTime as _byTime, assignFields as _assignFields, cleanSteps as _cleanSteps, newStepId, idleDays,
+import { TASK_TEXT_MAX, TASK_NOTE_MAX, EVENT_CATEGORIES, isEvent, TASK_CATEGORIES, TASK_ASSIGNS, PROGRESS, DATE_RE as _DATE_RE,
+  TIME_RE, byTime as _byTime, assignFields as _assignFields, cleanSteps as _cleanSteps, newStepId, idleDays,
   buildTask, SERVER_KEYS as _SERVER_KEYS, type BuildOpts } from '../services/taskFields'
 import { isRecord } from './configShape.js'
+import { editBasics as _editBasics, editExtras as _editExtras, type TaskEdit } from './taskEdit'
 import { markSent, markSettled, isPending, keepsLocal, changedSince, pullStart } from './taskPending'
 import { type Task, type TaskNote, isTask as _isTask, isNote as _isNote, taskLike as _like, LIVE_KEYS } from './taskShape'
 
@@ -212,30 +212,37 @@ setTaskResultHook((sent, res) => {
   const latest = t.updatedAt === sent.updatedAt
   if (latest) markSettled(t.id)   // 送った後に、さらに変えていない
   if (!Array.isArray(sent.changed) || !isRecord(res)) return
-  // 消せなかった（断られた・サーバーに書かれなかった）: 消えたままに見せず、すぐ戻して知らせる
-  if (latest && t.deletedAt && sent.changed.includes('deletedAt') && (res.rejected || (res.stale && !res.deleted))) {
-    t.deletedAt = null; _persist()
-    return _say(`「${t.text}」を消せませんでした`)
-  }
-  if (res.deleted) {
-    if (!t.deletedAt) { t.deletedAt = _now(); _persist() }
-    if (!sent.deletedAt) _say(`「${t.text}」は他の人が消していました`)
-    return
-  }
+  if (_resultDeletion(t, { sent, res, latest, changed: sent.changed })) return
   const task = res.task
-  if (isRecord(task) && t.updatedAt === sent.updatedAt) {
-    const wasDone = !!t.doneAt
-    for (const k of _SERVER_KEYS) if (task[k] !== undefined) t[k] = task[k]
-    // 完了直後の履歴にも本人の操作を表示。依頼の状態は一覧の取得時に更新する。
-    if (typeof t.reopenCount === 'number' && (sent.changed.includes('doneAt') || wasDone !== !!t.doneAt)) {
-      t.rework = t.doneAt && isMeId(t.doneById) && t.assign !== 'all' && !t.kind && !t.visibility &&
-        !isAutoTask(t) && !isEvent(t) ? 'mine' : null
-      t.reworkReason = null
-    }
-    _persist()
-  }
+  if (isRecord(task) && t.updatedAt === sent.updatedAt) _takeServerTask(t, task, sent.changed)
   if (Array.isArray(res.conflicts) && res.conflicts.length) _say(`「${t.text}」は他の人も直していました。こちらの内容にしました`)
 })
+/** 消す・消されたの返事を端末にそろえて知らせる。扱ったら true */
+function _resultDeletion(t: Task, { sent, res, latest, changed }: { sent: Record<string, unknown>, res: Record<string, unknown>, latest: boolean, changed: unknown[] }): boolean {
+  // 消せなかった（断られた・サーバーに書かれなかった）: 消えたままに見せず、すぐ戻して知らせる
+  if (latest && t.deletedAt && changed.includes('deletedAt') && (res.rejected || (res.stale && !res.deleted))) {
+    t.deletedAt = null; _persist()
+    _say(`「${t.text}」を消せませんでした`)
+    return true
+  }
+  if (!res.deleted) return false
+  if (!t.deletedAt) { t.deletedAt = _now(); _persist() }
+  if (!sent.deletedAt) _say(`「${t.text}」は他の人が消していました`)
+  return true
+}
+/** サーバーが重ねた今の1件を端末へ写す */
+function _takeServerTask(t: Task, task: Record<string, unknown>, changed: unknown[]): void {
+  const wasDone = !!t.doneAt
+  for (const k of _SERVER_KEYS) if (task[k] !== undefined) t[k] = task[k]
+  // 完了直後の履歴にも本人の操作を表示。依頼の状態は一覧の取得時に更新する。
+  if (typeof t.reopenCount === 'number' && (changed.includes('doneAt') || wasDone !== !!t.doneAt)) {
+    t.rework = _reworkOf(t)
+    t.reworkReason = null
+  }
+  _persist()
+}
+const _reworkOf = (t: Task) => (t.doneAt && isMeId(t.doneById) && t.assign !== 'all' && !t.kind && !t.visibility &&
+  !isAutoTask(t) && !isEvent(t) ? 'mine' : null)
 // ── 権限（User決定 2026-10-14・規則は shared/taskRights.js。サーバーも同じファイルで確かめる）──
 const _dayLocal = (iso: string) => (iso ? localDateKey(new Date(iso)) : '')
 function _me(): R.Me { return { id: actorId(), admin: isAdmin.value, owner: !currentStaff.value, canCreate: can('task.create'), editOthers: routineEnd.value && can('task.editOthers') } }
@@ -308,29 +315,12 @@ async function markTask(t: Task): Promise<void> {
 }
 
 /** 文面・日付・時刻を直す（作る権限のある人。TODO 本格化 A）。日付を変えると別の日へ移る */
-export function editTask(id: unknown, { text, date, dueTime, visibility, endTime, category, timeMode, notifyDone }: { text?: unknown, date?: unknown, dueTime?: unknown, visibility?: unknown, endTime?: unknown, category?: unknown, timeMode?: unknown, notifyDone?: unknown } = {}): Task | null {
+export function editTask(id: unknown, edit: TaskEdit = {}): Task | null {
   const t = _data.list.find(x => x.id === id)
   if (!t || !canEditTask(t)) return null
-  const fields: Partial<Task> = {}
-  if (text !== undefined) {
-    const body = String(text ?? '').trim().slice(0, TASK_TEXT_MAX)
-    if (!body) return null
-    fields.text = body
-  }
-  if (date !== undefined) {
-    if (!_dateOk(date) || typeof date !== 'string') return null
-    fields.date = date
-    if (date === '') fields.dueTime = null   // いつかに時刻は持たせない
-  }
-  if (dueTime !== undefined && fields.date !== '') fields.dueTime = _time(dueTime)
-  if (visibility !== undefined && isAdmin.value) fields.visibility = visibility === 'admins' ? 'admins' : null
-  if (category !== undefined) fields.category = typeof category === 'string' && TASK_CATEGORIES.includes(category) ? category : null
-  // 終わりの時刻は始まりより後のときだけ。時刻を外したら終わりも外す
-  const start = 'dueTime' in fields ? fields.dueTime : t.dueTime
-  const end = endTime !== undefined ? _time(endTime) : (t.endTime ?? null)
-  fields.endTime = start && end && end > start ? end : null
-  if (timeMode !== undefined) fields.timeMode = timeModeOf(timeMode, start, fields.endTime)
-  if (notifyDone !== undefined) fields.notifyDone = notifyDone === true
+  const fields = _editBasics(edit)
+  if (!fields) return null
+  _editExtras(t, fields, edit)
   return _patch(id, fields)
 }
 

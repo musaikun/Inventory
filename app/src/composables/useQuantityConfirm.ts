@@ -63,7 +63,9 @@ function _qtyPayload(p: Record<string, unknown>) {
 const _orderPayload = (p: Record<string, unknown>): OrderConfirmIn => ({ ...p, ingredient: _text(p.ingredient) })
 
 // 数量の確認を開くときの中身（PDF登録済みの単位・ジャンルを優先し、ロック状態にする）
-function _confirmStateFor(ingredient: string, qty: unknown, unit: unknown, source: string, opts: { isNew?: boolean }, config: ItemConfig, _replenishFor: (item: string) => unknown): ConfirmState {
+/** 開く品目と、どこから開いたか */
+interface ConfirmOpen { ingredient: string, qty: unknown, unit: unknown, source: string, isNew?: boolean }
+function _confirmStateFor({ ingredient, qty, unit, source, isNew }: ConfirmOpen, config: ItemConfig, _replenishFor: (item: string) => unknown): ConfirmState {
   const configUnit     = config.units?.[ingredient]
   const configCategory = config.categories?.[ingredient]
   const isOrder = sessionMode.value === 'order'
@@ -78,7 +80,7 @@ function _confirmStateFor(ingredient: string, qty: unknown, unit: unknown, sourc
     categoryLocked: !!configCategory,
     source,
     lotSize:        config.lotSizes?.[ingredient] ?? '',
-    isNew:          !!opts.isNew,
+    isNew:          !!isNew,
     orderMode:      isOrder,
     orderLot:       isOrder ? effectiveLot(config.lotSizes?.[ingredient]) : 1,
     initialOrderQty: isOrder ? (draft?.orderQty ?? null) : null,
@@ -151,37 +153,29 @@ function _useApplyConfirm({ syncActive, confirmExisting, inventoryTableRef, show
   const { setItem } = useInventory()
   // 数量入力の保存本体。次遷移/ナビゲーションは呼び出し側で行う。
   // 戻り値: 'blocked'（競合/上限で保存せず）/ 'skipped'（数量未入力で名前のみ）/ 'saved'
-  function _applyConfirm(payload: Record<string, unknown>): ApplyResult {
-    const { ingredient, qty, unit, category, isAdd, isNew } = _qtyPayload(payload)
-    typing.stop()
-    if (syncActive.value) broadcastTyping(ingredient, false)
+  /** 競合を解決していない品目は入れさせない */
+  function _blockedByConflict(ingredient: string): boolean {
+    if (!syncActive.value) return false
+    if (!lockedIngredients.has(ingredient) && !conflictQueue.value.some(c => isRecord(c) && c.ingredient === ingredient)) return false
+    showToast(`「${ingredient}」の競合を先に解決してください`, 2500, 'warning')
+    return true
+  }
 
-    if (syncActive.value && (lockedIngredients.has(ingredient) || conflictQueue.value.some(c => isRecord(c) && c.ingredient === ingredient))) {
-      showToast(`「${ingredient}」の競合を先に解決してください`, 2500, 'warning')
-      return 'blocked'
+  /** 新規品目: 「新規登録」ボタンが押されて初めてマスタへ追加する（誤登録を防ぐ）。上限で足せなければ false */
+  function _registerNew(ingredient: string, category: string, unit: string): boolean {
+    if (config.order.includes(ingredient)) return true
+    if (!canAddItem(config.order.length)) {
+      openUpgrade(`無料プランの上限（${FREE_ITEM_LIMIT}品目）に達しました。上限の緩和は将来提供予定です。`)
+      return false
     }
+    addItem(ingredient, null, category || null, unit || null, null)
+    track('item_added_walk')
+    return true
+  }
 
-    // 新規品目: 「新規登録」ボタンが押されて初めてマスタへ追加する（誤登録を防ぐ）
-    if (isNew && !config.order.includes(ingredient)) {
-      if (!canAddItem(config.order.length)) {
-        openUpgrade(`無料プランの上限（${FREE_ITEM_LIMIT}品目）に達しました。上限の緩和は将来提供予定です。`)
-        return 'blocked'
-      }
-      addItem(ingredient, null, category || null, unit || null, null)
-      track('item_added_walk')
-    }
-
-    // モーダルで選んだジャンルを品目マスタへ反映（ロック中＝設定済みは触らない）
-    if (!confirmState.value?.categoryLocked && category) setItemCategory(ingredient, category)
-
+  /** 数量を記録して、ルームへ知らせる（ひとりなら操作ログを端末に残す） */
+  function _recordQty(ingredient: string, qty: number, unit: string, isAdd: boolean): void {
     const existing = confirmExisting.value
-
-    // 数量が未入力なら記録はせず、名前だけ登録
-    if (qty === null || qty === undefined) {
-      if (isNew) showToast(`「${ingredient}」を登録しました`)
-      return 'skipped'
-    }
-
     const rawFinal  = isAdd && existing ? Number(existing.qty) + qty : qty
     const finalQty  = Math.round(rawFinal * 10000) / 10000
     setItem(ingredient, qty, unit, isAdd, deviceName.value || '名前未設定')
@@ -192,6 +186,24 @@ function _useApplyConfirm({ syncActive, confirmExisting, inventoryTableRef, show
     }
     if (syncActive.value) broadcastUpdate(ingredient, finalQty, unit, deviceName.value || '名前未設定', isAdd && !!existing)
     showToast(isAdd ? `${ingredient} に追加しました` : `${ingredient} を更新しました`)
+  }
+
+  function _applyConfirm(payload: Record<string, unknown>): ApplyResult {
+    const { ingredient, qty, unit, category, isAdd, isNew } = _qtyPayload(payload)
+    typing.stop()
+    if (syncActive.value) broadcastTyping(ingredient, false)
+    if (_blockedByConflict(ingredient)) return 'blocked'
+    if (isNew && !_registerNew(ingredient, category, unit)) return 'blocked'
+
+    // モーダルで選んだジャンルを品目マスタへ反映（ロック中＝設定済みは触らない）
+    if (!confirmState.value?.categoryLocked && category) setItemCategory(ingredient, category)
+
+    // 数量が未入力なら記録はせず、名前だけ登録
+    if (qty === null || qty === undefined) {
+      if (isNew) showToast(`「${ingredient}」を登録しました`)
+      return 'skipped'
+    }
+    _recordQty(ingredient, qty, unit, isAdd)
     // 入れた行が畳まれたグループの中に隠れたままにしない（行ができてから開く）
     nextTick(() => _table(inventoryTableRef)?.revealItem?.(ingredient))
     return 'saved'
@@ -324,7 +336,7 @@ export function useQuantityConfirm(d: QuantityConfirmDeps) {
       return
     }
 
-    confirmState.value = _confirmStateFor(ingredient, qty, unit, source, opts, config, _replenishFor)
+    confirmState.value = _confirmStateFor({ ingredient, qty, unit, source, isNew: opts.isNew }, config, _replenishFor)
     if (syncActive.value) {
       broadcastTyping(ingredient, true)
       typing.start(ingredient)

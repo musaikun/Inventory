@@ -118,6 +118,75 @@ export async function spotCheck(code: string, anchor: { n: number, hash: string 
   return { ok: true }
 }
 
+type Fail = { ok: false, reason: string, n: number }
+/** 封を順にたどるあいだの状態 */
+interface Walk { code: string, admin: boolean, api: Api, anchor: { n: number, hash: string }, prev: Seal | null, last: Seal | null, checked: number }
+
+/** 1ページ目の先頭が、覚えた封と同じか */
+function _anchorMismatch(seals: Seal[], anchor: { n: number, hash: string }): Fail | null {
+  const first = seals[0]
+  if (!first || first.n !== anchor.n) return { ok: false, reason: 'missing', n: anchor.n }
+  if (first.hash !== anchor.hash) return { ok: false, reason: 'changed', n: anchor.n }
+  return null
+}
+
+/** 管理者だけ: 封の中の行を読み直して、封の値と操作ログの指紋を確かめる（読めなければ見送る） */
+async function _checkRows(w: Walk, s: Seal): Promise<Fail | null> {
+  const rows = _rows(await w.api(`/store/${w.code}/ledger/${s.n}/rows`))
+  if (!rows) return null
+  w.checked++
+  if (rows === 'bad' || await rowsHash(rows) !== s.rows_hash) return { ok: false, reason: 'rows', n: s.n }
+  if (await checkAuditSeals(w.code, rows, { api: w.api })) return { ok: false, reason: 'audit', n: s.n }
+  return null
+}
+
+/** 1つの封を確かめる（前の封とのつながり・封の値・管理者なら中の行） */
+async function _checkSeal(w: Walk, s: Seal): Promise<Fail | null> {
+  const prev = w.prev
+  if (prev && (s.n !== prev.n + 1 || s.prev_hash !== prev.hash)) return { ok: false, reason: 'broken', n: s.n }
+  if (await sealHash(s.prev_hash, s.n, s.upto_seq, s.rows_hash) !== s.hash) return { ok: false, reason: 'hash', n: s.n }
+  if (w.admin && s.n > w.anchor.n && w.checked < MAX_ROW_CHECKS) {
+    const bad = await _checkRows(w, s)
+    if (bad) return bad
+  }
+  w.prev = s; w.last = s
+  return null
+}
+
+/** 覚えた封から新しい方へ、ページごとにたどる。結果が決まったらそれを返し、たどり終えたら null */
+async function _walk(w: Walk): Promise<LedgerResult | null> {
+  let from = w.anchor.n
+  for (let page = 0; page < MAX_PAGES; page++) {
+    const seals = _seals(await w.api(`/store/${w.code}/ledger?from=${from}`))
+    if (!seals) return { ok: true, checked: w.checked }   // 読めない（つながっていない）: 次に開いたときに
+    if (page === 0) {
+      const bad = _anchorMismatch(seals, w.anchor)
+      if (bad) return bad
+    }
+    for (const s of seals) {
+      const bad = await _checkSeal(w, s)
+      if (bad) return bad
+    }
+    if (seals.length < 200) break
+    if (!w.last) break
+    from = w.last.n + 1
+  }
+  return null
+}
+
+/** 抜き取り検査（覚えた封より前から spot 件を選んで確かめる）。合わなければその結果、合えば null */
+async function _spotChecks(code: string, anchor: { n: number, hash: string }, { spot, rand, api }: { spot: number, rand: () => number, api: Api }): Promise<LedgerResult | null> {
+  const picked = new Set<number>()
+  for (let i = 0; i < spot && picked.size < anchor.n - 1; i++) {
+    let k = 1 + Math.floor(rand() * (anchor.n - 1))
+    while (picked.has(k)) k = (k % (anchor.n - 1)) + 1
+    picked.add(k)
+    const sc = await spotCheck(code, anchor, k, { api })
+    if (!sc.ok) return sc
+  }
+  return null
+}
+
 export async function verifyLedger(code: string, { admin = false, api = apiFetch, spot = 0, rand = Math.random }: { admin?: boolean, api?: Api, spot?: number, rand?: () => number } = {}): Promise<LedgerResult> {
   if (!code) return { ok: true, checked: 0 }
   const anchor = _anchor(code)
@@ -126,45 +195,16 @@ export async function verifyLedger(code: string, { admin = false, api = apiFetch
     if (last) _keep(code, last)
     return { ok: true, checked: 0 }
   }
-  let from = anchor.n, prev: Seal | null = null, checked = 0, last: Seal | null = null
-  for (let page = 0; page < MAX_PAGES; page++) {
-    const seals = _seals(await api(`/store/${code}/ledger?from=${from}`))
-    if (!seals) return { ok: true, checked }   // 読めない（つながっていない）: 次に開いたときに
-    if (page === 0) {
-      const first = seals[0]
-      if (!first || first.n !== anchor.n) return { ok: false, reason: 'missing', n: anchor.n }
-      if (first.hash !== anchor.hash) return { ok: false, reason: 'changed', n: anchor.n }
-    }
-    for (const s of seals) {
-      if (prev && (s.n !== prev.n + 1 || s.prev_hash !== prev.hash)) return { ok: false, reason: 'broken', n: s.n }
-      if (await sealHash(s.prev_hash, s.n, s.upto_seq, s.rows_hash) !== s.hash) return { ok: false, reason: 'hash', n: s.n }
-      if (admin && s.n > anchor.n && checked < MAX_ROW_CHECKS) {
-        const rows = _rows(await api(`/store/${code}/ledger/${s.n}/rows`))
-        if (rows) {
-          checked++
-          if (rows === 'bad' || await rowsHash(rows) !== s.rows_hash) return { ok: false, reason: 'rows', n: s.n }
-          if (await checkAuditSeals(code, rows, { api })) return { ok: false, reason: 'audit', n: s.n }
-        }
-      }
-      prev = s; last = s
-    }
-    if (seals.length < 200) break
-    if (!last) break
-    from = last.n + 1
-  }
+  const w: Walk = { code, admin, api, anchor, prev: null, last: null, checked: 0 }
+  const walked = await _walk(w)
+  if (walked) return walked
   // 抜き取り検査は、つながりを確かめ終えてから（覚えた封＝前回確かめたところまでが対象）
   if (admin && spot > 0 && anchor.n > 1) {
-    const picked = new Set<number>()
-    for (let i = 0; i < spot && picked.size < anchor.n - 1; i++) {
-      let k = 1 + Math.floor(rand() * (anchor.n - 1))
-      while (picked.has(k)) k = (k % (anchor.n - 1)) + 1
-      picked.add(k)
-      const sc = await spotCheck(code, anchor, k, { api })
-      if (!sc.ok) return sc
-    }
+    const sc = await _spotChecks(code, anchor, { spot, rand, api })
+    if (sc) return sc
   }
-  if (last) _keep(code, last)
-  return { ok: true, checked }
+  if (w.last) _keep(code, w.last)
+  return { ok: true, checked: w.checked }
 }
 
 let _running = false
