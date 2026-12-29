@@ -469,6 +469,12 @@ describe('トップ（ホーム）とやること（User決定 2026-10-07）', (
     expect(T.aliveTasks.value.some(x => x.id === 'auto_T1_items'), '品目はあるので出さない').toBe(false)
     await click(host.querySelector('.hb-row .news'))
     expect(host.querySelector('.hb-tray').textContent, '「アプリから」の欄に出す（User 2026-12-07）').toContain('棚卸の導線を決める')
+    const app = host.querySelector('.hb-tray .app')
+    expect(app.querySelector('h3').textContent, '店の人のお知らせと見出しで分ける（User 2026-12-29）').toContain('アプリから')
+    expect(app.textContent, '押した先の言葉').toContain('品目整理を開く')
+    await click([...app.querySelectorAll('button')].find(b => b.textContent.includes('棚卸の導線を決める')))
+    expect(document.body.querySelector('.ht-sh')?.getAttribute('aria-label'), '詳細ではなく直す画面へ').toBe('品目整理')
+    await click(document.body.querySelector('.ht-sh [aria-label="閉じる"]'))
     expect(host.querySelector('.ht-box.td').textContent, '今日のやることには混ぜない').not.toContain('棚卸の導線を決める')
     expect(api.apiFetch.mock.calls.some(([path, o]) => /\/tasks/.test(path) && o?.method && String(o.body).includes('auto_T1_route'))).toBe(true)
     shopCode.value = ''

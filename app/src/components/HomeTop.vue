@@ -46,6 +46,8 @@ import { isRecord } from '../composables/configShape.js'
 import { useSortSetup } from '../composables/useSortSetup.js'
 import { useConfig } from '../composables/useConfig.js'
 import { syncAutoTasks } from '../composables/useAutoTasks.js'
+import { AUTO_ACT, autoKindOf } from '../services/autoTasks.js'
+import { shopCode } from '../composables/storeShopCode.js'
 import { aiTiles, SOON_TILES, openMenuExtra } from '../composables/aiMenu.js'
 import HomeBackground from './HomeBackground.vue'
 import HomeMenuGrid from './HomeMenuGrid.vue'
@@ -229,7 +231,7 @@ const openId = (id: string) => { const t = tasksById.value.get(id); if (t) emit(
 const joinWaiting = computed(() => aliveTasks.value.filter(t => t.kind === 'staff_join' && !t.doneAt).length)
 
 // ── ショートカット ──
-const { routeStats } = useSortSetup()
+const { routeStats, openRoute } = useSortSetup()
 const { config: _cfg, itemCount: _itemCount, hideCandidateCount } = useConfig()
 // 前の日に始めて終えていない棚卸・発注（開きっぱなし）も自動のやることに（User 2026-12-06）
 const _stale = (sess: Rec | null) => {
@@ -241,7 +243,7 @@ const _stale = (sess: Rec | null) => {
 const { getSnapshots } = useHistory()
 const _lastStock = computed(() => { const d = getSnapshots()[0]?.date; return typeof d === 'string' && d ? d : null })
 const _autoState = computed(() => ({
-  hasItems: !!_cfg.isCustom && _itemCount.value > 0, places: routeStats.value.places.length, missing: routeStats.value.missing,
+  hasItems: !!_cfg.isCustom && _itemCount.value > 0, places: routeStats.value.places.length, missing: routeStats.value.missing, hide: hideCandidateCount.value,
   staleStock: _stale(props.activeSession), staleOrder: _stale(props.activeOrderSession), day: _nowDay.value, lastStock: _lastStock.value,
 }))
 watch([_tasksPulled, () => JSON.stringify(_autoState.value)], () => { if (_tasksPulled.value) syncAutoTasks(_autoState.value) })
@@ -313,6 +315,19 @@ function onShortcut(k: string) {
   if (k === 'order') { props.activeOrderSession ? emit('resume', props.activeOrderSession) : emit('order'); return }
   if (!openMenuExtra(k)) emit('go', k)
 }
+// アプリからのお知らせ: 押すと、詳細ではなく直す画面へ（User 2026-12-29）
+const appKind = (r: HomeRow) => ('id' in r.ref ? autoKindOf(shopCode.value, r.ref.id) : null)
+const appAct = (r: HomeRow) => { const k = appKind(r); return k ? AUTO_ACT[k] : '' }
+function openApp(r: HomeRow) {
+  const k = appKind(r)
+  if (k === 'unrouted') openRoute({ unassigned: true })
+  else if (k === 'hide') emit('go', 'hidden')
+  else if (k === 'items') onShortcut('import')
+  else if (k === 'route') onShortcut('sort')
+  else if (k === 'stock' || k === 'stale') onShortcut('stock')
+  else if (k === 'order') onShortcut('order')
+  else emit('openItem', r.ref)
+}
 </script>
 
 <template>
@@ -343,7 +358,7 @@ function onShortcut(k: string) {
         <HomeBar ref="notices" :extra="status.app.length + appNews.length" :alerts="handoffs.length">
           <template #news>
             <AppNewsCard v-for="n in appNews" :key="n.id" :news="n" @confirm="confirmNews(n.id)" />
-            <HomeTaskCard v-for="r in status.app" :key="r.key" v-bind="card(r)" plain @check="quickCheck(r)" @open="emit('openItem', r.ref)" />
+            <HomeTaskCard v-for="r in status.app" :key="r.key" v-bind="card(r)" plain :sub="appAct(r)" @check="quickCheck(r)" @open="openApp(r)" />
           </template>
           <template #alerts>
             <button v-for="{ t, why } in handoffs" :key="t.id" :data-handoff="t.id" class="ht-card" type="button" @click="emit('openItem', {type:t.progress ? 'progress' : 'task', id:t.id})">

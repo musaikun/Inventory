@@ -49,7 +49,7 @@ defineExpose({ ready, save, showAlerts })
     <Transition :css="false" @enter="enter" @leave="leave">
       <div v-if="open" :key="open" :class="['hb-tray', open]">
         <div class="hb-in">
-          <HomeNotices v-if="open === 'news'" :items="items" :fresh="fresh" :error="error" @remove="id => save({ op: 'remove', id })"><slot name="news" /></HomeNotices>
+          <HomeNotices v-if="open === 'news'" :items="items" :app="extra > 0" :fresh="fresh" :error="error" @remove="id => save({ op: 'remove', id })"><slot name="news" /></HomeNotices>
           <slot v-else :name="open" />
         </div>
       </div>

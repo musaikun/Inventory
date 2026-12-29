@@ -69,7 +69,6 @@ export const STORAGE_KEYS = {
   tasksSeenIds:     '_tasks_seen_ids_v1',   // 開いて確かめた業務の id（「新」を消す・端末ごと・User 2026-12-06）
   appNewsSeen:      '_app_news_seen_v1',   // 「確認しました」を押したアプリからのお知らせの id（端末ごと・useAppNews）
   seasonBg:         'tanaoro_season_bg',   // ホームの背景を月ごとに変えるか（端末ごと・'0' でオフ）
-  accent:           '_accent_v1',          // ボタンの色（端末ごと・useAccent）
   doneSound:        '_done_sound_v1',      // やることを済みにしたときの音（端末ごと・'0' でオフ）
   checklists:       'inventory_checklists_v1', // チェック表と日ごとの✓（店で共有・サーバーが正。表示を速くする写し）
   workDraft:        'inventory_work_draft_v1', // 業務の追加で打っていた中身（この端末・本人だけ・7日）
