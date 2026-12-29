@@ -126,20 +126,27 @@ export function saveChecklistTemplate(id: string | null, name: unknown, items: r
   if (!prev && !canAddTemplate.value) return Promise.reject(new Error('チェック表を作る権限がありません'))
   const n = String(name ?? '').trim().slice(0, TEMPLATE_NAME_MAX)
   if (!n) return Promise.reject(new Error('名前を入れてください'))
-  const list = (items ?? []).map(v => {
+  const list = _cleanItems(items)
+  if (!list.length) return Promise.reject(new Error('項目を1つ以上入れてください'))
+  if (!prev && findTemplate('checklist', n)) return Promise.reject(new Error('同じ名前のチェック表があります'))
+  return _send(_checklistTemplate(prev ?? null, n, list), prev)
+}
+/** 項目（id を整え、文面の空は落とし、50件まで） */
+function _cleanItems(items: readonly unknown[] | null | undefined): { id: string, text: string }[] {
+  return (items ?? []).map(v => {
     const x = isRecord(v) ? v : {}
     return { id: typeof x.id === 'string' && /^[\w-]{1,64}$/.test(x.id) ? x.id : 'i_' + Math.random().toString(36).slice(2, 10), text: String(x.text ?? '').trim().slice(0, 100) }
   }).filter(x => x.text).slice(0, 50)
-  if (!list.length) return Promise.reject(new Error('項目を1つ以上入れてください'))
-  if (!prev && findTemplate('checklist', n)) return Promise.reject(new Error('同じ名前のチェック表があります'))
+}
+/** 保存するチェック表のお気に入り（前のがあれば作った人・並びを引き継ぐ） */
+function _checklistTemplate(prev: TaskTemplate | null, name: string, list: { id: string, text: string }[]): TaskTemplate {
   const last = templates.value.reduce((m, t) => Math.max(m, t.sort ?? 0), 0)
-  const t: TaskTemplate = {
-    ...(prev ?? {}), id: prev?.id ?? _uid(), kind: 'checklist', name: n, data: { ...(prev?.data ?? {}), items: list },
+  return {
+    ...(prev ?? {}), id: prev?.id ?? _uid(), kind: 'checklist', name, data: { ...(prev?.data ?? {}), items: list },
     sort: prev?.sort ?? last + 1,
     createdBy: prev?.createdBy ?? (deviceName.value || ''), createdById: prev?.createdById ?? actorId(),
     createdAt: prev?.createdAt ?? _now(), updatedAt: _now(),
   }
-  return _send(t, prev)
 }
 /** チェック表（項目のあるひな形） */
 export const checklistTemplates = computed(() => templates.value.filter(t => t.kind === 'checklist' && t.data?.items?.length))
@@ -151,13 +158,19 @@ export function removeTemplate(id: string): Promise<TaskTemplate> {
 
 /** 説明の一行（一覧に出す） */
 const REPEAT_LABEL: Record<string, string> = { daily: '毎日', weekly: '曜日', monthly: '毎月' }
+/** 項目の数と繰り返し（チェック表・定期だけ） */
+function _repeatParts(kind: TaskTemplate['kind'], d: TemplateData): string[] {
+  const parts: string[] = []
+  const repeat = typeof d.repeat === 'string' ? d.repeat : ''
+  if (kind === 'checklist') parts.push(`${(d.items ?? []).length}項目`)
+  if ((kind === 'checklist' || kind === 'routine') && repeat && repeat !== 'none') parts.push(REPEAT_LABEL[repeat] || '')
+  if (kind === 'checklist' && (!repeat || repeat === 'none')) parts.push('1回')
+  return parts
+}
 export function templateSummary(t: TaskTemplate): string {
   const d: TemplateData = t.data ?? {}
   const parts: string[] = []
-  const repeat = typeof d.repeat === 'string' ? d.repeat : ''
-  if (t.kind === 'checklist') parts.push(`${(d.items ?? []).length}項目`)
-  if ((t.kind === 'checklist' || t.kind === 'routine') && repeat && repeat !== 'none') parts.push(REPEAT_LABEL[repeat] || '')
-  if (t.kind === 'checklist' && (!repeat || repeat === 'none')) parts.push('1回')
+  parts.push(..._repeatParts(t.kind, d))
   const dueTimes: unknown[] = Array.isArray(d.dueTimes) ? d.dueTimes : []
   if (dueTimes.length) parts.push(dueTimes.join('・'))
   if (d.dueTime) parts.push(String(d.dueTime))

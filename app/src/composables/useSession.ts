@@ -436,52 +436,62 @@ async function _complete(request: CompletionRequest | null): Promise<SessionResu
     // 応答が返るまでにアカウント・セッションが変わっていたら、いま画面にあるものへ
     // 適用しない。呼び出し側もこの結果で後片付け（履歴確定・draft削除・遷移）をしない。
     if (_isStale(origin)) return _staleResult(origin, 'complete')
-    // stock はスナップショットが保存された場合だけ完了。送ったのに保存されていない状態は
-    // 「一覧には出るが詳細が開けない」（R-001）そのもの。order は契約上 false を返す。
-    if (request.type === 'stock' && !(isRecord(res) && res.snapshotSaved === true)) {
-      console.error('[useSession] complete without snapshot:', id)
-      clearIntent()
-      // 応答は 200 なのに明細が保存されていない。**サーバーが古い**ときにここへ来る
-      // （`snapshotSaved` を返すのは 2026-08-10 以降の Worker）。
-      return _fail('snapshot_missing', { unknown: false, detail: 'サーバー応答に snapshotSaved が無い（Workerが古い可能性）' })
-    }
-    // **成功しても intent は消さない。** 端末側の確定（履歴 commit・後片付け）が
-    // 終わってから `ackCompletionFinalized()` で消す。成功直後に端末が落ちても、
-    // 保存済み body から同じ要求を replay して収束できる。
-    writeIntent({ ...intent, phase: PHASE_CONFIRMED, result: res ?? null })
-    if (pendingSession.value) pendingSession.value.status = 'completed'
-    return { ok: true, result: res ?? null }
+    return _completeAnswered(id, request, intent, res)
   } catch (err) {
     if (_isStale(origin)) return _staleResult(origin, 'complete')
     console.error('[useSession] complete failed:', id, _errInfo(err))
-
-    // 別内容で既に確定済み。再試行しても解消せず、server 側の記録は無傷のまま。
-    // 未送信キューへも戻さない。サーバーの確定内容を正として扱う。
-    if (_is409(err, 'completion_intent_conflict')) {
-      completionUnknown.value = false
-      clearIntent()
-      if (pendingSession.value) pendingSession.value.status = 'completed'
-      return { ok: false, reason: 'intent_conflict', retryable: false, unknown: false, conflict: true }
-    }
-    // claim はあるのに履歴が消えている。同じ session では復旧できない（fail-closed）。
-    if (_is409(err, 'completion_record_missing')) {
-      clearIntent()
-      return _fail('record_missing', { unknown: false, retryable: false })
-    }
-
-    // 完了状態を付けないまま返す。次の再送で明細ごとやり直せる。
-    // 応答が返らなかった＝サーバー側の状態が分からない。active は書かない。
-    // intent は送信前に書いてあるので、結果不明ならそのまま残す。
-    // サーバーが受け付けていないと断定できた失敗では捨て、最新の入力で作り直させる。
-    const unknown = !isDefiniteFailure(err)
-    if (!unknown) clearIntent()
-
-    return _fail('save_failed', {
-      unknown,
-      retryable: !(isRecord(err) && isRecord(err.body) && err.body.retryable === false) && !isDefiniteFailure(err),
-      detail: failureDetail(err),
-    })
+    return _completeFailed(err)
   }
+}
+
+/** 完了の応答が返った。stock は明細が保存されていれば完了 */
+function _completeAnswered(id: string, request: CompletionRequest, intent: CompletionIntent, res: unknown): SessionResult {
+  // stock はスナップショットが保存された場合だけ完了。送ったのに保存されていない状態は
+  // 「一覧には出るが詳細が開けない」（R-001）そのもの。order は契約上 false を返す。
+  if (request.type === 'stock' && !(isRecord(res) && res.snapshotSaved === true)) {
+    console.error('[useSession] complete without snapshot:', id)
+    clearIntent()
+    // 応答は 200 なのに明細が保存されていない。**サーバーが古い**ときにここへ来る
+    // （`snapshotSaved` を返すのは 2026-08-10 以降の Worker）。
+    return _fail('snapshot_missing', { unknown: false, detail: 'サーバー応答に snapshotSaved が無い（Workerが古い可能性）' })
+  }
+  // **成功しても intent は消さない。** 端末側の確定（履歴 commit・後片付け）が
+  // 終わってから `ackCompletionFinalized()` で消す。成功直後に端末が落ちても、
+  // 保存済み body から同じ要求を replay して収束できる。
+  writeIntent({ ...intent, phase: PHASE_CONFIRMED, result: res ?? null })
+  if (pendingSession.value) pendingSession.value.status = 'completed'
+  return { ok: true, result: res ?? null }
+}
+
+/** 完了の要求が失敗した（別内容で確定済み・記録が無い・結果不明・断られた） */
+function _completeFailed(err: unknown): SessionResult {
+
+  // 別内容で既に確定済み。再試行しても解消せず、server 側の記録は無傷のまま。
+  // 未送信キューへも戻さない。サーバーの確定内容を正として扱う。
+  if (_is409(err, 'completion_intent_conflict')) {
+    completionUnknown.value = false
+    clearIntent()
+    if (pendingSession.value) pendingSession.value.status = 'completed'
+    return { ok: false, reason: 'intent_conflict', retryable: false, unknown: false, conflict: true }
+  }
+  // claim はあるのに履歴が消えている。同じ session では復旧できない（fail-closed）。
+  if (_is409(err, 'completion_record_missing')) {
+    clearIntent()
+    return _fail('record_missing', { unknown: false, retryable: false })
+  }
+
+  // 完了状態を付けないまま返す。次の再送で明細ごとやり直せる。
+  // 応答が返らなかった＝サーバー側の状態が分からない。active は書かない。
+  // intent は送信前に書いてあるので、結果不明ならそのまま残す。
+  // サーバーが受け付けていないと断定できた失敗では捨て、最新の入力で作り直させる。
+  const unknown = !isDefiniteFailure(err)
+  if (!unknown) clearIntent()
+
+  return _fail('save_failed', {
+    unknown,
+    retryable: !(isRecord(err) && isRecord(err.body) && err.body.retryable === false) && !isDefiniteFailure(err),
+    detail: failureDetail(err),
+  })
 }
 
 // 一覧へ戻る・退出時にセッション参照を破棄

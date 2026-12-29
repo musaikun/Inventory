@@ -204,7 +204,7 @@ function onPreviewMapColumns(ax: SettingsImportAx, { csvText, filename }: { csvT
   const file = ax.previewSource.value?.pdfFile ?? null
   const pdf  = ax.previewSource.value?.pdf ?? null
   ax.previewSource.value = null
-  openMapperFromText(ax, csvText, filename, file, pdf)
+  openMapperFromText(ax, csvText, filename, { pdfFile: file, pdf })
 }
 
 // PDF/Excel変換画面からの受け皿。
@@ -213,8 +213,8 @@ function onImporterMapColumns(ax: SettingsImportAx, payload: ImporterMapPayload 
   onImporterClose(ax)
   if (payload?.file) { openMapper(ax, payload.file); return }
   if (!payload?.csvText) return
-  openMapperFromText(ax, payload.csvText, payload.filename ?? '', payload.pdfFile ?? null,
-                     payload.pdf ?? null, payload.pdfPages ?? [])
+  openMapperFromText(ax, payload.csvText, payload.filename ?? '',
+                     { pdfFile: payload.pdfFile ?? null, pdf: payload.pdf ?? null, pdfPages: payload.pdfPages ?? [] })
 }
 
 function onUndoImport(ax: SettingsImportAx) {
@@ -250,8 +250,8 @@ function handleFile(ax: SettingsImportAx, file: File | null | undefined, { fromR
 
 // 解析済みのテキストから直接マッピング画面を開く（取込確認画面からの受け皿）。
 // ファイルを読み直さないので、確認画面が見ていた内容と同じものを列指定できる。
-function openMapperFromText(ax: SettingsImportAx, csvText: string, filename = '', pdfFile: File | null = null,
-                            pdf: PdfShape | null = null, pdfPages: unknown[] = []) {
+function openMapperFromText(ax: SettingsImportAx, csvText: string, filename = '',
+                            { pdfFile = null, pdf = null, pdfPages = [] }: { pdfFile?: File | null, pdf?: PdfShape | null, pdfPages?: unknown[] } = {}) {
   ax.mapperCsvText.value      = csvText
   ax.mapperFilename.value     = filename
   ax.mapperPdfFile.value      = pdfFile

@@ -163,6 +163,25 @@ function _localDraft(ax: SessionLauncherBaseAx, id: string): Record<string, unkn
  * 破棄を取り消して「中断中」に戻す。端末に下書きが無ければ、サーバーが預かっていた下書きを書き戻す。
  * 返すのは戻したセッション。null = 失敗（error に理由）
  */
+/** 取り戻したセッションの下書き（数量・発注）を、端末に無ければ書いておく */
+function _keepRestoredDrafts(ax: SessionLauncherBaseAx, id: string, p: Record<string, unknown>): void {
+  const draft = isRecord(p.draft) ? p.draft : null
+  try {
+    if (!localStorage.getItem(ax._DRAFT(id))) {
+      const stored = _rec(p.storeInventory).inventory
+      const d = draft ?? (stored ? { inv: stored } : null)
+      if (d && isRecord(d.inv)) {
+        const audit: unknown[] = 'audit' in d && Array.isArray(d.audit) ? d.audit : []
+        const activeMs = 'activeMs' in d ? Number(d.activeMs ?? 0) : 0
+        localStorage.setItem(ax._DRAFT(id), encodeDraft({ inv: d.inv, activeMs, audit }))
+      }
+    }
+    if (draft?.orderDraft && !localStorage.getItem(ax._ORDER_DRAFT(id))) {
+      localStorage.setItem(ax._ORDER_DRAFT(id), JSON.stringify(draft.orderDraft))
+    }
+  } catch { /* 下書きを書けなくてもセッションは戻っている（数量はルーム・サーバーから戻る場合がある） */ }
+}
+
 async function restore(ax: SessionLauncherBaseAx, item: { id?: unknown } | null | undefined): Promise<unknown> {
   const id = typeof item?.id === 'string' ? item.id : ''
   if (!id) return null
@@ -171,22 +190,7 @@ async function restore(ax: SessionLauncherBaseAx, item: { id?: unknown } | null 
   try {
     const res = _rec(await restoreSession(id))
     if (!res.ok) { ax.error.value = typeof res.error === 'string' && res.error ? res.error : '取り戻せませんでした'; return null }
-    const p = _rec(res.payload)
-    const draft = isRecord(p.draft) ? p.draft : null
-    try {
-      if (!localStorage.getItem(ax._DRAFT(id))) {
-        const stored = _rec(p.storeInventory).inventory
-        const d = draft ?? (stored ? { inv: stored } : null)
-        if (d && isRecord(d.inv)) {
-          const audit: unknown[] = 'audit' in d && Array.isArray(d.audit) ? d.audit : []
-          const activeMs = 'activeMs' in d ? Number(d.activeMs ?? 0) : 0
-          localStorage.setItem(ax._DRAFT(id), encodeDraft({ inv: d.inv, activeMs, audit }))
-        }
-      }
-      if (draft?.orderDraft && !localStorage.getItem(ax._ORDER_DRAFT(id))) {
-        localStorage.setItem(ax._ORDER_DRAFT(id), JSON.stringify(draft.orderDraft))
-      }
-    } catch { /* 下書きを書けなくてもセッションは戻っている（数量はルーム・サーバーから戻る場合がある） */ }
+    _keepRestoredDrafts(ax, id, _rec(res.payload))
     await load(ax)
     return res.session
   } catch (e) {

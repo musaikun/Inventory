@@ -114,7 +114,8 @@ type MovementsAx = ReturnType<typeof _movementsSetup>
  * @param {object} opts { type: 'in'|'out', date, note, lines:[{item,qty,unit}] }
  * @returns {object|null} 保存したレコード（有効行が無ければ null）
  */
-function saveMovement({ type = 'in', date = null, note = '', orderId = null, source = null, importBatchId = null, by = '', byId = '', lines = [] }: MovementInput = {}): MovementRecord | null {
+// 既定の値は下の || と ?: が埋める（無いときは in・今日・空・null）
+function saveMovement({ type, date, note, orderId, source, importBatchId, by, byId, lines = [] }: MovementInput = {}): MovementRecord | null {
   const cleanLines = _cleanLines(lines)
   if (cleanLines.length === 0) return null
   const rec: MovementRecord = {
