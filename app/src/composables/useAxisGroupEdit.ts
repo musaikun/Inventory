@@ -27,9 +27,9 @@ export interface GroupEditDeps extends Pick<ConfigApi,
   offerUndo: (msg: string, sub: string, undo: () => void) => void
 }
 
-export function useAxisGroupEdit(d: GroupEditDeps) {
-  const { activeAxis, groups, defined, pos } = d
-
+/** 分類先を1枚足す（ホイール隣のレール） */
+function _useAddOne(d: GroupEditDeps) {
+  const { activeAxis, groups, pos } = d
   // ── 分類先の1枚だけの操作（ホイール隣のレール）────────────────────
   // ⚙ の一括編集は「まとめて直す」場所。振り分けの途中で気づいた1枚は、ここで足す・消す。
   const addOpen = ref(false)
@@ -59,7 +59,12 @@ export function useAxisGroupEdit(d: GroupEditDeps) {
     })
     d.showFlash(`${d.G.value}「${n}」を追加しました`, '')
   }
+  return { addOpen, newName, addError, openAdd, closeAdd, submitNew }
+}
 
+/** 分類先を1枚消す（消す前に戻すのに要るものを控える） */
+function _useDeleteOne(d: GroupEditDeps) {
+  const { activeAxis, groups, defined, pos } = d
   const delTarget = ref('')
   function askDelete(g: string): void {
     d.stopWheelAtNearest()
@@ -94,7 +99,12 @@ export function useAxisGroupEdit(d: GroupEditDeps) {
                    : `「${snapshot.name}」を戻しました`, '')
     })
   }
+  return { delTarget, askDelete, cancelDelete, confirmDelete }
+}
 
+/** 分類先の一括編集（⚙）と、その中の並べ替え */
+function _useBulkEdit(d: GroupEditDeps) {
+  const { activeAxis, groups, defined, pos } = d
   // ── 分類先の一括編集（⚙）──────────────────────────────────────
   // 20件近い順番の入れ替えは、回しながらより一覧のほうが確実。追加・名前変更・削除・
   // 並べ替えをここ1枚にまとめ、ホイールは「回して選ぶ」だけにする。
@@ -134,6 +144,26 @@ export function useAxisGroupEdit(d: GroupEditDeps) {
     }
   }
 
+  // 分類先の並べ替え（カードを長押し → 上下へ運ぶ）。操作そのものは useListDragReorder が持つ。
+  // 分類先の中の品目を並べ替えるシートでも同じ操作を使うため、片方だけ手を入れて
+  // 操作感がずれないように1つにまとめてある。
+  const editListEl = ref<HTMLElement | null>(null)
+  const groupDrag = useListDragReorder({
+    listEl: editListEl,
+    rowSelector: '.af-erow',
+    // カードの上のボタン（件数・名前の変更・削除）は、押し続けても掴みにはしない
+    ignoreSelector: '.af-ebtn, .af-ecount',
+    keyAttr: 'group',
+    currentOrder: () => groups.value,
+    commitOrder: (order: string[]) => d.setAxisGroupOrder(activeAxis.value, order),
+    focusAfterKeyboard: (row: HTMLElement) => nextTick(() => row.querySelector<HTMLElement>('.af-ehandle')?.focus()),
+  })
+  return { editOpen, editEl, editDoneEl, editTriggerEl, editReturn, openEdit, closeEdit, trapEditFocus, editListEl, groupDrag }
+}
+
+/** 分類先の名前の変更（一括編集で見ていた1枚の名前も追う） */
+function _useRename(d: GroupEditDeps, editReturn: Ref<string>) {
+  const { activeAxis } = d
   const renameTarget = ref('')
   const renameText = ref('')
   const renameError = ref('')
@@ -151,27 +181,10 @@ export function useAxisGroupEdit(d: GroupEditDeps) {
     if (editReturn.value === old) editReturn.value = n
     closeRename()
   }
+  return { renameTarget, renameText, renameError, openRename, closeRename, submitRename }
+}
 
-  // 分類先の並べ替え（カードを長押し → 上下へ運ぶ）。操作そのものは useListDragReorder が持つ。
-  // 分類先の中の品目を並べ替えるシートでも同じ操作を使うため、片方だけ手を入れて
-  // 操作感がずれないように1つにまとめてある。
-  const editListEl = ref<HTMLElement | null>(null)
-  const groupDrag = useListDragReorder({
-    listEl: editListEl,
-    rowSelector: '.af-erow',
-    // カードの上のボタン（件数・名前の変更・削除）は、押し続けても掴みにはしない
-    ignoreSelector: '.af-ebtn, .af-ecount',
-    keyAttr: 'group',
-    currentOrder: () => groups.value,
-    commitOrder: (order: string[]) => d.setAxisGroupOrder(activeAxis.value, order),
-    focusAfterKeyboard: (row: HTMLElement) => nextTick(() => row.querySelector<HTMLElement>('.af-ehandle')?.focus()),
-  })
-
-  return {
-    addOpen, newName, addError, openAdd, closeAdd, submitNew,
-    delTarget, askDelete, cancelDelete, confirmDelete,
-    editOpen, editEl, editDoneEl, editTriggerEl, openEdit, closeEdit, trapEditFocus,
-    renameTarget, renameText, renameError, openRename, closeRename, submitRename,
-    editListEl, groupDrag,
-  }
+export function useAxisGroupEdit(d: GroupEditDeps) {
+  const { editReturn, ...edit } = _useBulkEdit(d)
+  return { ..._useAddOne(d), ..._useDeleteOne(d), ...edit, ..._useRename(d, editReturn) }
 }

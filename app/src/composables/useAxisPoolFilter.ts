@@ -25,8 +25,8 @@ export interface PoolListRow { head: string | undefined, count: number, item: st
 export const USAGE = 3
 const OTHER = 'その他'
 
-export function useAxisPoolFilter(d: PoolFilterDeps) {
-  const { config } = d
+/** 検索と「だけ」の絞り込み（使った・数えていない・新しい・非表示は互いに素） */
+function _useFilterToggles(d: PoolFilterDeps) {
   const search = ref('')
   const unassignedOnly = ref(d.startUnassigned)
   const usedOnly = ref(false)        // 直近の棚卸で入力があった品目だけ
@@ -49,6 +49,13 @@ export function useAxisPoolFilter(d: PoolFilterDeps) {
   const searchEl = ref<HTMLInputElement | null>(null)
   function clearSearch(): void { search.value = ''; nextTick(() => searchEl.value?.focus()) }
 
+  return { search, searchEl, clearSearch, unassignedOnly, usedOnly, neverUsedOnly, newOnly, hiddenOnly, toggleUsedOnly, toggleNeverUsedOnly, toggleNewOnly, toggleHiddenOnly }
+}
+
+/** 直近の棚卸で使った品目・新しい品目と、絞り込んだ品目の一覧 */
+function _usePool(d: PoolFilterDeps, f: Filters) {
+  const { config } = d
+  const { search, unassignedOnly, usedOnly, neverUsedOnly, newOnly, hiddenOnly } = f
   const usage = computed(() => {
     const m: Record<string, number> = {}
     for (const s of d.snapshots().slice(0, USAGE)) for (const it of (s.items || [])) {
@@ -108,6 +115,14 @@ export function useAxisPoolFilter(d: PoolFilterDeps) {
     return arr
   })
 
+  return { usage, hasUsage, lastSnapItems, isNew, isUnmeasured, filterNote, poolItems }
+}
+
+/** ジャンル別アコーディオン（取込元にジャンルがある場合） */
+function _useGenres(d: PoolFilterDeps, pool: Pool, f: Filters) {
+  const { config } = d
+  const { poolItems } = pool
+  const { search, unassignedOnly, usedOnly, neverUsedOnly, newOnly, hiddenOnly } = f
   // ── ジャンル別アコーディオン（取込元にジャンルがある場合）───────
   const hasGenres = computed(() => Object.keys(config.categories || {}).length > 0)
   const groupedPool = computed(() => {
@@ -149,11 +164,14 @@ export function useAxisPoolFilter(d: PoolFilterDeps) {
     if (hasGenres.value) openCat[String(config.categories?.[item] || OTHER)] = true
   }
 
-  return {
-    search, searchEl, clearSearch,
-    unassignedOnly, usedOnly, neverUsedOnly, newOnly, hiddenOnly,
-    toggleUsedOnly, toggleNeverUsedOnly, toggleNewOnly, toggleHiddenOnly,
-    usage, hasUsage, lastSnapItems, isNew, isUnmeasured, filterNote, poolItems,
-    hasGenres, groupedPool, openCat, toggleCat, listRows, revealItem,
-  }
+  return { hasGenres, groupedPool, openCat, toggleCat, listRows, revealItem }
+}
+
+type Filters = ReturnType<typeof _useFilterToggles>
+type Pool = ReturnType<typeof _usePool>
+
+export function useAxisPoolFilter(d: PoolFilterDeps) {
+  const f = _useFilterToggles(d)
+  const pool = _usePool(d, f)
+  return { ...f, ...pool, ..._useGenres(d, pool, f) }
 }

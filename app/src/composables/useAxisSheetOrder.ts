@@ -19,9 +19,9 @@ export interface SheetOrderDeps extends Pick<ConfigApi,
   onRouteModeChange: () => void
 }
 
-export function useAxisSheetOrder(d: SheetOrderDeps) {
+/** 振り分け済みシートの品目と、その並び替え（運ぶ・タップ順） */
+function _useSheetSort(d: SheetOrderDeps) {
   const { activeAxis, target } = d
-
   // 件数は畳んだ帯でも押せる。ここで面積を広げると、シートを閉じた後に品目一覧の
   // 位置が変わり、次に押す行を探し直すことになるので、回転だけ止めて開く。
   const assignedItems = computed(() =>
@@ -88,6 +88,13 @@ export function useAxisSheetOrder(d: SheetOrderDeps) {
     exitTapOrder()
   }
 
+  return { assignedItems, sheetListEl, sheetSorting, tapOrderOn, tapSeq, sheetDrag, enterSheetSorting, exitSheetSorting, enterTapOrder, exitTapOrder, tapOrderNo, tapOrderPick, applyTapOrder, _applyItemOrder }
+}
+
+/** 導線の「入れる｜順番」（User決定 2026-10-30） */
+function _useRouteMode(d: SheetOrderDeps, sheet: Sheet) {
+  const { target } = d
+  const { assignedItems, _applyItemOrder, tapSeq, exitTapOrder } = sheet
   // ── 導線の「入れる｜順番」（User決定 2026-10-30）──────────────────────
   // 順番は奥のシート（件数 → ⇅ 並び替え → タップ順）に隠れていて気づけなかったので、画面の上で切り替える。
   // 順番: 今の場所の品目だけを並べ、棚の上から押すと 1, 2, 3…（タップ順の仕組みをそのまま使う）。
@@ -116,6 +123,12 @@ export function useAxisSheetOrder(d: SheetOrderDeps) {
   }
   watch(target, () => { if (routeMode.value === 'order') { exitTapOrder(); ordDrag.cleanup() } })
 
+  return { routeMode, placeNo, ordListEl, ordDrag, onOrdDown, setRouteMode }
+}
+
+/** シートから振り分けを外す（戻り道を出す） */
+function _useUnassign(d: SheetOrderDeps) {
+  const { activeAxis, target } = d
   // シートから振り分けを外す。外すと一覧のどこにあるか分からなくなるので戻り道を出す。
   function unassign(item: string): void {
     const g = target.value
@@ -126,16 +139,18 @@ export function useAxisSheetOrder(d: SheetOrderDeps) {
     })
   }
 
-  function dispose(): void {
-    sheetDrag.cleanup()
-    ordDrag.cleanup()
-  }
+  return { unassign }
+}
 
-  return {
-    assignedItems,
-    sheetListEl, sheetSorting, tapOrderOn, tapSeq, sheetDrag,
-    enterSheetSorting, exitSheetSorting, enterTapOrder, exitTapOrder, tapOrderNo, tapOrderPick, applyTapOrder,
-    routeMode, placeNo, ordListEl, ordDrag, onOrdDown, setRouteMode,
-    unassign, dispose,
+type Sheet = ReturnType<typeof _useSheetSort>
+
+export function useAxisSheetOrder(d: SheetOrderDeps) {
+  const sheet = _useSheetSort(d)
+  const route = _useRouteMode(d, sheet)
+  const { _applyItemOrder, ...sheetApi } = sheet
+  function dispose(): void {
+    sheet.sheetDrag.cleanup()
+    route.ordDrag.cleanup()
   }
+  return { ...sheetApi, ...route, ..._useUnassign(d), dispose }
 }
