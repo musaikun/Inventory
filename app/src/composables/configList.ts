@@ -30,139 +30,143 @@ export interface ListDeps {
   saveLocalOnly: () => void
 }
 
-export function createListOps({ config, serialize: _serializeConfigData, assign: _assignConfigData, saveLocalOnly: _saveLocalOnly }: ListDeps) {
-  /**
-   * 棚卸品目 CSV エクスポート。
-   *
-   * セルの書き出しは utils/csvParse.js の toCSVRow に一本化する（フォーミュラ対策も込み）。
-   * 以前は値を `"..."` で囲むだけだったので、`5" 皿` のように引用符を含む品目名・単位・
-   * エイリアスを出力すると、読み戻したときにセルが割れて列がずれていた。
-   */
-  function exportConfigCSV(): string {
-    const a0 = config.axisNames?.[0] || '軸1'
-    const a1 = config.axisNames?.[1] || '軸2'
-    const rows = [toCSVRow(
-      ['品目名', '単位', '単価', 'カテゴリ', 'エイリアス', '商品コード', '分類コード', '前月実績', '入数', a0, a1, '発注点'],
-    )]
-    config.order.forEach(item => {
-      const aliases = Object.entries(config.dictionary)
-        .filter(([, v]) => v === item)
-        .map(([k]) => k)
-      rows.push(toCSVRow([
-        item,
-        config.units[item]      ?? '',
-        config.prices[item]     ?? '',
-        config.categories[item] ?? '',
-        aliases.join(','),
-        config.codes[item]      ?? '',
-        config.categoryCodes[String(config.categories[item])] ?? '',
-        config.prevMonths[item] ?? '',
-        config.lotSizes[item]   ?? '',
-        (config.tagsA[item] ?? []).join('|'),
-        (config.tagsB[item] ?? []).join('|'),
-        config.reorderPoints?.[item] ?? '',
-      ], { formulaGuard: true }))
-    })
-    return rows.join('\r\n')
-  }
+/**
+ * 棚卸品目 CSV エクスポート。
+ *
+ * セルの書き出しは utils/csvParse.js の toCSVRow に一本化する（フォーミュラ対策も込み）。
+ * 以前は値を `"..."` で囲むだけだったので、`5" 皿` のように引用符を含む品目名・単位・
+ * エイリアスを出力すると、読み戻したときにセルが割れて列がずれていた。
+ */
+function exportConfigCSV(ax: ListDeps): string {
+  const a0 = ax.config.axisNames?.[0] || '軸1'
+  const a1 = ax.config.axisNames?.[1] || '軸2'
+  const rows = [toCSVRow(
+    ['品目名', '単位', '単価', 'カテゴリ', 'エイリアス', '商品コード', '分類コード', '前月実績', '入数', a0, a1, '発注点'],
+  )]
+  ax.config.order.forEach(item => {
+    const aliases = Object.entries(ax.config.dictionary)
+      .filter(([, v]) => v === item)
+      .map(([k]) => k)
+    rows.push(toCSVRow([
+      item,
+      ax.config.units[item]      ?? '',
+      ax.config.prices[item]     ?? '',
+      ax.config.categories[item] ?? '',
+      aliases.join(','),
+      ax.config.codes[item]      ?? '',
+      ax.config.categoryCodes[String(ax.config.categories[item])] ?? '',
+      ax.config.prevMonths[item] ?? '',
+      ax.config.lotSizes[item]   ?? '',
+      (ax.config.tagsA[item] ?? []).join('|'),
+      (ax.config.tagsB[item] ?? []).join('|'),
+      ax.config.reorderPoints?.[item] ?? '',
+    ], { formulaGuard: true }))
+  })
+  return rows.join('\r\n')
+}
 
-  /** 現在の品目リストをディープコピーで退避する（練習モードの一時切替用） */
-  function snapshotConfig(): ConfigSnapshot {
-    return JSON.parse(JSON.stringify({
-      ..._serializeConfigData(),
-      isCustom:    config.isCustom,
-      manualItems: config.manualItems,
-    }))
-  }
+/** 現在の品目リストをディープコピーで退避する（練習モードの一時切替用） */
+function snapshotConfig(ax: ListDeps): ConfigSnapshot {
+  return JSON.parse(JSON.stringify({
+    ...ax.serialize(),
+    isCustom:    ax.config.isCustom,
+    manualItems: ax.config.manualItems,
+  }))
+}
 
-  /** snapshotConfig で退避した品目リストを復元する */
-  function restoreConfigSnapshot(snap: ConfigSnapshot | null | undefined): void {
-    if (!snap) return
-    _assignConfigData(snap)
-    config.manualItems   = snap.manualItems   ?? []
-    config.isCustom      = !!snap.isCustom
-    if (snap.isCustom) _saveLocalOnly()
-    else localStorage.removeItem(CONFIG_KEY)
-  }
+/** snapshotConfig で退避した品目リストを復元する */
+function restoreConfigSnapshot(ax: ListDeps, snap: ConfigSnapshot | null | undefined): void {
+  if (!snap) return
+  ax.assign(snap)
+  ax.config.manualItems   = snap.manualItems   ?? []
+  ax.config.isCustom      = !!snap.isCustom
+  if (snap.isCustom) ax.saveLocalOnly()
+  else localStorage.removeItem(CONFIG_KEY)
+}
 
-  /**
-   * 空の品目リストで開始（棚卸しながら品目を追加／一括削除して再取込する用）。
-   * 既定では振り分けのアーカイブを残し、同名品目を再登録すれば割り当てが復活する。
-   * opts.resetAssignments=true で振り分けの記憶も消す。
-   */
-  function setEmptyList(opts: { resetAssignments?: boolean } = {}): void {
-    config.order         = []
-    config.units         = {}
-    config.prices        = {}
-    config.categories    = {}
-    config.codes         = {}
-    config.categoryCodes = {}
-    config.prevMonths    = {}
-    config.lotSizes      = {}
-    config.packs         = {}
-    config.reorderPoints = {}
-    config.replenishTargets = {}
-    config.images        = {}
-    config.dictionary    = {}
-    config.manualItems   = []
-    config.itemAdded     = {}
-    // 軸（軸名・グループ定義）は店舗の永続設定。品目を空にしても消さない。
-    config.tagsA         = {}
-    config.tagsB         = {}
-    config.tagsR         = {}
-    config.routeMore     = []
-    if (opts.resetAssignments === true) { config.tagsArchiveA = {}; config.tagsArchiveB = {}; config.tagsArchiveR = {} }
-    config.hiddenItems   = []
-    config.hiddenAuto    = []
-    config.hiddenAt      = {}
-    config.hideCandidates = {}
-    config.importExcluded = null
-    config.isCustom      = true   // 意図的な空リスト（セットアップ完了扱い）
-    config.savedAt       = null
-    localStorage.removeItem(CONFIG_KEY)
-  }
+/**
+ * 空の品目リストで開始（棚卸しながら品目を追加／一括削除して再取込する用）。
+ * 既定では振り分けのアーカイブを残し、同名品目を再登録すれば割り当てが復活する。
+ * opts.resetAssignments=true で振り分けの記憶も消す。
+ */
+function setEmptyList(ax: ListDeps, opts: { resetAssignments?: boolean } = {}): void {
+  ax.config.order         = []
+  ax.config.units         = {}
+  ax.config.prices        = {}
+  ax.config.categories    = {}
+  ax.config.codes         = {}
+  ax.config.categoryCodes = {}
+  ax.config.prevMonths    = {}
+  ax.config.lotSizes      = {}
+  ax.config.packs         = {}
+  ax.config.reorderPoints = {}
+  ax.config.replenishTargets = {}
+  ax.config.images        = {}
+  ax.config.dictionary    = {}
+  ax.config.manualItems   = []
+  ax.config.itemAdded     = {}
+  // 軸（軸名・グループ定義）は店舗の永続設定。品目を空にしても消さない。
+  ax.config.tagsA         = {}
+  ax.config.tagsB         = {}
+  ax.config.tagsR         = {}
+  ax.config.routeMore     = []
+  if (opts.resetAssignments === true) { ax.config.tagsArchiveA = {}; ax.config.tagsArchiveB = {}; ax.config.tagsArchiveR = {} }
+  ax.config.hiddenItems   = []
+  ax.config.hiddenAuto    = []
+  ax.config.hiddenAt      = {}
+  ax.config.hideCandidates = {}
+  ax.config.importExcluded = null
+  ax.config.isCustom      = true   // 意図的な空リスト（セットアップ完了扱い）
+  ax.config.savedAt       = null
+  localStorage.removeItem(CONFIG_KEY)
+}
 
-  /** サンプルデータを読み込む（動作確認用） */
-  function loadSampleData(): void {
-    config.order         = [...SAMPLE_ORDER]
-    config.units         = { ...SAMPLE_UNITS }
-    config.prices        = {}
-    config.categories    = {}
-    config.codes         = {}
-    config.categoryCodes = {}
-    config.prevMonths    = {}
-    config.lotSizes      = {}
-    config.packs         = {}
-    config.reorderPoints = {}
-    config.replenishTargets = {}
-    config.images        = {}
-    config.dictionary    = { ...SAMPLE_DICTIONARY }
-    // 軸（軸名・グループ定義）は店舗の永続設定。練習でも消さない（終了時に復元もされる）。
-    config.tagsA         = {}
-    config.tagsB         = {}
-    config.tagsR         = {}
-    config.routeMore     = []
-    config.hiddenItems   = []
-    config.hiddenAuto    = []
-    config.hiddenAt      = {}
-    config.hideCandidates = {}
-    config.isCustom      = false
-    config.savedAt       = null
-    localStorage.removeItem(CONFIG_KEY)
-  }
+/** サンプルデータを読み込む（動作確認用） */
+function loadSampleData(ax: ListDeps): void {
+  ax.config.order         = [...SAMPLE_ORDER]
+  ax.config.units         = { ...SAMPLE_UNITS }
+  ax.config.prices        = {}
+  ax.config.categories    = {}
+  ax.config.codes         = {}
+  ax.config.categoryCodes = {}
+  ax.config.prevMonths    = {}
+  ax.config.lotSizes      = {}
+  ax.config.packs         = {}
+  ax.config.reorderPoints = {}
+  ax.config.replenishTargets = {}
+  ax.config.images        = {}
+  ax.config.dictionary    = { ...SAMPLE_DICTIONARY }
+  // 軸（軸名・グループ定義）は店舗の永続設定。練習でも消さない（終了時に復元もされる）。
+  ax.config.tagsA         = {}
+  ax.config.tagsB         = {}
+  ax.config.tagsR         = {}
+  ax.config.routeMore     = []
+  ax.config.hiddenItems   = []
+  ax.config.hiddenAuto    = []
+  ax.config.hiddenAt      = {}
+  ax.config.hideCandidates = {}
+  ax.config.isCustom      = false
+  ax.config.savedAt       = null
+  localStorage.removeItem(CONFIG_KEY)
+}
 
-  /**
-   * ローカルの品目リストを空（初期状態）に掃除する
-   * ゲストのルーム参加/退出時専用 — ホストが正のため、退出端末にデータを残さない（流出対策）
-   * ※「デフォルトに戻す」UIではない。ホストの正データを消す用途には絶対に使わないこと
-   */
-  function clearConfig(): void {
-    _assignConfigData({ order: [...DEFAULT_ORDER], units: { ...DEFAULT_UNITS }, dictionary: { ...DEFAULT_DICT }, itemAdded: {} })
-    config.manualItems = []
-    config.isCustom    = false
-    config.savedAt     = null
-    localStorage.removeItem(CONFIG_KEY)
-  }
+/**
+ * ローカルの品目リストを空（初期状態）に掃除する
+ * ゲストのルーム参加/退出時専用 — ホストが正のため、退出端末にデータを残さない（流出対策）
+ * ※「デフォルトに戻す」UIではない。ホストの正データを消す用途には絶対に使わないこと
+ */
+function clearConfig(ax: ListDeps): void {
+  ax.assign({ order: [...DEFAULT_ORDER], units: { ...DEFAULT_UNITS }, dictionary: { ...DEFAULT_DICT }, itemAdded: {} })
+  ax.config.manualItems = []
+  ax.config.isCustom    = false
+  ax.config.savedAt     = null
+  localStorage.removeItem(CONFIG_KEY)
+}
 
-  return { exportConfigCSV, snapshotConfig, restoreConfigSnapshot, setEmptyList, loadSampleData, clearConfig }
+export function createListOps(deps: ListDeps) {
+  const bind = <A extends unknown[], R>(f: (ax: ListDeps, ...a: A) => R) => (...a: A): R => f(deps, ...a)
+  return {
+    exportConfigCSV: bind(exportConfigCSV), snapshotConfig: bind(snapshotConfig), restoreConfigSnapshot: bind(restoreConfigSnapshot),
+    setEmptyList: bind(setEmptyList), loadSampleData: bind(loadSampleData), clearConfig: bind(clearConfig),
+  }
 }
