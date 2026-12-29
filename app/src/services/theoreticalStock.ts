@@ -35,6 +35,51 @@ export function countMoment(snap: unknown, line: unknown): CountMoment {
   return { date: _str(s.date), savedAt: _str(s.savedAt) }
 }
 
+type Line = Record<string, unknown>
+type LinesOf = (arr: unknown) => Line[]
+type Base = { date: string; savedAt: string; qty: number }
+type Before = { date: string; savedAt?: string }
+
+/** names のどれかの行（同じ行は1回だけ） */
+function _linesFor(names: readonly string[]): LinesOf {
+  return (arr: unknown): Line[] => {
+    const out: Line[] = []
+    if (!Array.isArray(arr)) return out
+    const seen = new Set<unknown>()
+    for (const n of names) for (const l of linesOf(arr, n)) if (isRecord(l) && !seen.has(l)) { seen.add(l); out.push(l) }
+    return out
+  }
+}
+
+/** 基準点: いちばん新しく数えた棚卸の数（同じ棚卸に同じ品目の行が2つ以上あれば足す） */
+function _base(snapshots: readonly unknown[], lines: LinesOf): Base | null {
+  let base: Base | null = null
+  for (const s of snapshots) {
+    const its = lines(_rec(s).items).filter(i => i.qty != null)
+    if (!its.length) continue
+    const { date: d, savedAt: at } = countMoment(s, its[0])
+    if (!base || d.localeCompare(base.date) > 0 || (d === base.date && at.localeCompare(base.savedAt) > 0)) {
+      base = { date: d, savedAt: at, qty: its.reduce((t, i) => t + Number(i.qty), 0) }
+    }
+  }
+  return base
+}
+
+/** 時点 at（日付 d・時刻 savedAt）より前か。同じ日は時刻で比べる（同じ時刻は前ではない） */
+const _isBefore = (d: string, savedAt: string, at: Before): boolean => {
+  const cmp = d.localeCompare(at.date)
+  return cmp < 0 || (cmp === 0 && savedAt.localeCompare(at.savedAt || '') < 0)
+}
+
+/** この入出庫を数えるか（asOf までで before より前、基準点の棚卸より後） */
+function _counts(m: Record<string, unknown>, asOf: string | null, before: Before | null, base: Base | null): boolean {
+  const d = _str(m.date), at = _str(m.savedAt)
+  if (asOf && d.localeCompare(asOf) > 0) return false
+  if (before && !_isBefore(d, at, before)) return false
+  // 棚卸と同日の入出庫は、棚卸カウントより後に記録されたものだけ反映
+  return !base || _isBefore(base.date, base.savedAt, { date: d, savedAt: at })
+}
+
 /**
  * snapshots は useHistory.getSnapshots()、movements は useMovements.getMovements() の配列（どちらも順不同でよい）。
  * asOf: 'YYYY-MM-DD' この日までの入出庫のみ反映
@@ -45,49 +90,23 @@ export function theoreticalStock(
   item: string | readonly string[],
   snapshots: readonly unknown[] = [],
   movements: readonly unknown[] = [],
-  { asOf = null, before = null }: { asOf?: string | null; before?: { date: string; savedAt?: string } | null } = {},
+  { asOf = null, before = null }: { asOf?: string | null; before?: Before | null } = {},
 ): TheoreticalStock | null {
   // item は品目名、または品目名の配列（統合する前の見込み・ITEM-001 I-5）。
   // 同じ棚卸に同じ品目の行が2つ以上あれば（統合した2品目を両方数えていた日）足す
   const names: readonly string[] = typeof item === 'string' ? [item] : item
-  const _lines = (arr: unknown): Record<string, unknown>[] => { const out: Record<string, unknown>[] = []; const seen = new Set<unknown>(); if (!Array.isArray(arr)) return out; for (const n of names) for (const l of linesOf(arr, n)) if (isRecord(l) && !seen.has(l)) { seen.add(l); out.push(l) } return out }
-  let base: { date: string; savedAt: string; qty: number } | null = null
-  for (const s of snapshots) {
-    const its = _lines(_rec(s).items).filter(i => i.qty != null)
-    if (!its.length) continue
-    const { date: d, savedAt: at } = countMoment(s, its[0])
-    if (!base || d.localeCompare(base.date) > 0 || (d === base.date && at.localeCompare(base.savedAt) > 0)) {
-      base = { date: d, savedAt: at, qty: its.reduce((t, i) => t + Number(i.qty), 0) }
-    }
-  }
-
+  const lines = _linesFor(names)
+  const base = _base(snapshots, lines)
   let inQty = 0
   let outQty = 0
   let moveCount = 0
   for (const mv of movements) {
-    if (!isRecord(mv) || !Array.isArray(mv.lines)) continue
-    const m = mv
-    const d = _str(m.date)
-    if (asOf && d.localeCompare(asOf) > 0) continue
-    if (before) {
-      const cmp = d.localeCompare(before.date)
-      if (cmp > 0 || (cmp === 0 && _str(m.savedAt).localeCompare(before.savedAt || '') >= 0)) continue
-    }
-    if (base) {
-      const cmp = d.localeCompare(base.date)
-      if (cmp < 0) continue
-      // 棚卸と同日の入出庫は、棚卸カウントより後に記録されたものだけ反映
-      if (cmp === 0 && _str(m.savedAt).localeCompare(base.savedAt) <= 0) continue
-    }
-    let touched = false
-    for (const l of _lines(m.lines)) {
-      const q = Number(l.qty)
-      if (!Number.isFinite(q) || q <= 0) continue
-      if (m.type === 'out') outQty += q
-      else inQty += q
-      touched = true
-    }
-    if (touched) moveCount++
+    if (!isRecord(mv) || !Array.isArray(mv.lines) || !_counts(mv, asOf, before, base)) continue
+    const qs = lines(mv.lines).map(l => Number(l.qty)).filter(q => Number.isFinite(q) && q > 0)
+    // 足す順は今までと同じ（1行ずつ）
+    const out = mv.type === 'out'
+    for (const q of qs) { if (out) outQty += q; else inQty += q }
+    if (qs.length) moveCount++
   }
 
   if (!base && moveCount === 0) return null

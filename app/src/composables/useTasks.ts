@@ -151,7 +151,7 @@ export function addTask(date: unknown, text: unknown, assign: unknown = null, du
 const _firstSave = new Map<string, Promise<boolean>>()
 export async function taskArrived(id: string): Promise<boolean> { return (await _firstSave.get(id)?.catch(() => false)) ?? !isPending(id) }
 function _build(date: unknown, text: unknown, assign: unknown, dueTime: unknown, opts: BuildOpts = {}): Task | null {
-  const t = buildTask(date, text, assign, dueTime, opts, { by: deviceName.value || '', byId: actorId(), admin: isAdmin.value, at: _now(), id: _uid() })
+  const t = buildTask({ date, text, assign, dueTime }, opts, { by: deviceName.value || '', byId: actorId(), admin: isAdmin.value, at: _now(), id: _uid() })
   return _isTask(t) ? t : null
 }
 

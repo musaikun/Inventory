@@ -31,7 +31,7 @@
  * 同じ判定を手前で行い、理由の分かるエラーにする。
  */
 
-import { isSnapshotComplete } from '../utils/snapshotSync.js'
+import { isSnapshotComplete, type CompleteSnapshot } from '../utils/snapshotSync.js'
 import { isRecord } from '../composables/configShape.js'
 import { itemIdOf } from '../composables/useConfig.js'
 import { utcDateKey } from '../../../shared/dateKey.js'
@@ -190,6 +190,41 @@ function _orderRequest(orderCount: unknown, order: OrderRecordIn | null): Comple
 }
 
 // ── stock ────────────────────────────────────────────────────────────────────
+type Fail = Extract<CompletionRequest, { ok: false }>
+
+/** 送っても通らない要求（持ち主・在庫・日付・上限）。通るなら null */
+function _stockFail(snapshot: CompleteSnapshot, inv: Record<string, unknown>, hasInventory: boolean): Fail | null {
+  // 明細を送るのに持ち主が分からない状態では送らない。server は sessionId を完了対象へ
+  // 揃えるが、端末側の履歴確定がキー無しになり詳細を開けなくなる。
+  if (!snapshot.sessionId) return { ok: false, reason: 'snapshot_without_session' }
+  if (!hasInventory) return { ok: false, reason: 'snapshot_mismatch' }
+  if (!_isValidDate(snapshot.date)) return { ok: false, reason: 'invalid_date' }
+  // server と同じ上限で手前に落とす。超過分を送っても 413/400 になるだけで、
+  // ユーザーには「保存できなかった」しか残らない。
+  if (Object.keys(inv).length > MAX_LINES_PER_REQUEST) {
+    return { ok: false, reason: 'too_many_items', limit: MAX_LINES_PER_REQUEST }
+  }
+  if (snapshot.items.length > MAX_SNAPSHOT_ITEMS) {
+    return { ok: false, reason: 'snapshot_too_large', limit: MAX_SNAPSHOT_ITEMS }
+  }
+  return null
+}
+
+/** qty を持つ items の集合 == 明細行の集合（server の snapshot_mismatch と同じ判定）。合えば null */
+function _claimMismatch(snapshot: CompleteSnapshot, inv: Record<string, unknown>): Fail | null {
+  const { names, collided } = _normalizedInventoryNames(inv)
+  if (collided[0] !== undefined) return { ok: false, reason: 'duplicate_item_name', item: collided[0] }
+  const claimed = new Set<string>()
+  for (const it of snapshot.items) {
+    const row = isRecord(it) ? it : null
+    const name = _normName(row?.item)
+    if (!name || row?.qty == null) continue      // 未入力は表示用にそのまま残る
+    if (!names.has(name)) return { ok: false, reason: 'snapshot_mismatch', item: name }
+    claimed.add(name)
+  }
+  return claimed.size !== names.size ? { ok: false, reason: 'snapshot_mismatch' } : null
+}
+
 function _stockRequest({ snapshot, inventory, prices }: { snapshot: unknown, inventory: Record<string, unknown> | null, prices: unknown }): CompletionRequest {
   const inv = inventory ?? {}
   const hasInventory = Object.keys(inv).length > 0
@@ -199,38 +234,11 @@ function _stockRequest({ snapshot, inventory, prices }: { snapshot: unknown, inv
     // 通らないと分かっている要求は投げない。
     return { ok: false, reason: hasInventory ? 'snapshot_build_failed' : 'no_inventory' }
   }
-  // 明細を送るのに持ち主が分からない状態では送らない。server は sessionId を完了対象へ
-  // 揃えるが、端末側の履歴確定がキー無しになり詳細を開けなくなる。
-  if (!snapshot.sessionId) return { ok: false, reason: 'snapshot_without_session' }
-  if (!hasInventory) return { ok: false, reason: 'snapshot_mismatch' }
-
+  const fail = _stockFail(snapshot, inv, hasInventory) ?? _claimMismatch(snapshot, inv)
+  if (fail) return fail
   // 棚卸日は **takenAt ひとつ**で決まる。snapshot.date と必ず同じ値を送る
   // （不一致は server 400 snapshot_date_mismatch）。
   const takenAt = snapshot.date
-  if (!_isValidDate(takenAt)) return { ok: false, reason: 'invalid_date' }
-
-  // server と同じ上限で手前に落とす。超過分を送っても 413/400 になるだけで、
-  // ユーザーには「保存できなかった」しか残らない。
-  if (Object.keys(inv).length > MAX_LINES_PER_REQUEST) {
-    return { ok: false, reason: 'too_many_items', limit: MAX_LINES_PER_REQUEST }
-  }
-  if (snapshot.items.length > MAX_SNAPSHOT_ITEMS) {
-    return { ok: false, reason: 'snapshot_too_large', limit: MAX_SNAPSHOT_ITEMS }
-  }
-
-  const { names, collided } = _normalizedInventoryNames(inv)
-  if (collided[0] !== undefined) return { ok: false, reason: 'duplicate_item_name', item: collided[0] }
-
-  // qty を持つ items の集合 == 明細行の集合（server の snapshot_mismatch と同じ判定）
-  const claimed = new Set<string>()
-  for (const it of snapshot.items) {
-    const row = isRecord(it) ? it : null
-    const name = _normName(row?.item)
-    if (!name || row?.qty == null) continue      // 未入力は表示用にそのまま残る
-    if (!names.has(name)) return { ok: false, reason: 'snapshot_mismatch', item: name }
-    claimed.add(name)
-  }
-  if (claimed.size !== names.size) return { ok: false, reason: 'snapshot_mismatch' }
 
   // ここで内容を固定する。以降の入力・訂正はこの要求へ影響しない。
   const body: Record<string, unknown> = {
