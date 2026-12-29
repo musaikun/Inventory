@@ -58,7 +58,7 @@ function hasPrices(snap: ReportSnap | null): boolean {
 }
 
 /** 状態と、使う他の composable */
-function _reportDataSetup(snapshots: () => readonly ReportSnap[]) {
+function _reportDataSetupA(snapshots: () => readonly ReportSnap[]) {
   const hasData = computed(() => snapshots().length > 0)
 
   // 日付 → スナップショット
@@ -121,6 +121,14 @@ function _reportDataSetup(snapshots: () => readonly ReportSnap[]) {
   })
 
   // ── 在庫金額推移（月末在庫・古い→新しい、最大12ヶ月）
+  return {
+    snapshots, hasData, byDate, snapOn, designation, months, selectedMonth, curDesignation, current, prevMonthKey, prevSnap, curHasPrices,
+    prevHasPrices, canValue, summary, anomalies,
+  }
+}
+
+function _reportDataSetupB(prev: ReturnType<typeof _reportDataSetupA>) {
+  const { snapOn, designation, months, selectedMonth, current, curHasPrices } = prev
   const trend = computed((): TrendBar[] => {
     const asc = [...months.value].reverse()
     const arr: { mk: string; value: number }[] = []
@@ -161,6 +169,11 @@ function _reportDataSetup(snapshots: () => readonly ReportSnap[]) {
   })
 
   // ── ABC分析（選択した棚卸・在庫金額）
+  return { ...prev, trend, genreBreakdown }
+}
+
+function _reportDataSetupC(prev: ReturnType<typeof _reportDataSetupB>) {
+  const { current, curHasPrices } = prev
   const abc = computed((): AbcResult | null => {
     const s = current.value
     if (!s || !curHasPrices.value) return null
@@ -194,10 +207,10 @@ function _reportDataSetup(snapshots: () => readonly ReportSnap[]) {
     }
     return { total, A: summarize('A'), B: summarize('B'), C: summarize('C') }
   })
-  return {
-    snapshots, hasData, byDate, snapOn, designation, months, selectedMonth, curDesignation, current, prevMonthKey, prevSnap, curHasPrices,
-    prevHasPrices, canValue, summary, anomalies, trend, genreBreakdown, abc,
-  }
+  return { ...prev, abc }
+}
+function _reportDataSetup(...args: Parameters<typeof _reportDataSetupA>) {
+  return _reportDataSetupC(_reportDataSetupB(_reportDataSetupA(...args)))
 }
 type ReportDataAx = ReturnType<typeof _reportDataSetup>
 

@@ -54,7 +54,7 @@ export interface ImportMapperProps {
 }
 
 /** 状態と、使う他の composable */
-function _importMapperSetup(props: ImportMapperProps, emitImported: (r: ImportMapperResult) => void) {
+function _importMapperSetupA(props: ImportMapperProps, emitImported: (r: ImportMapperResult) => void) {
   const { rows: records, error: parseError } = tokenizeCSV(props.csvText)
 
   const FIELDS = computed((): MapField[] => [
@@ -120,6 +120,14 @@ function _importMapperSetup(props: ImportMapperProps, emitImported: (r: ImportMa
   })
 
   const SCAN_ROWS = 14
+  return {
+    props, emitImported, records, parseError, FIELDS, fieldOf, headerRow, headerNamed, mapping, manual, pickCol, replacing, recipe,
+    previewOpen, previewMode, colCount, headerCols, headerName, dataRows, has, fpNoHead, itemsRecipe, question, SCAN_ROWS,
+  }
+}
+
+function _importMapperSetupB(prev: ReturnType<typeof _importMapperSetupA>) {
+  const { records, parseError, FIELDS, mapping, colCount, dataRows, has, question, SCAN_ROWS } = prev
   /** 見出しらしい行の見当。**印を付けるためだけに使い、選択値にはしない。** */
   const headerGuess = computed(() => {
     const WORDS = ['品目', '商品', '品名', '名称', '単位', '単価', '価格', '金額', '分類',
@@ -170,6 +178,14 @@ function _importMapperSetup(props: ImportMapperProps, emitImported: (r: ImportMa
    * 読めない数値はその欄だけ空にする）で作らないと、見せているものが嘘になる。
    */
   const PV_MAX = 60
+  return {
+    ...prev, headerGuess, headerPick, byCol, openFields, unusedCount, filledKey, canImport, PEEK_N, MAP_ROWS, peekRows, mapRows, cellText,
+    PV_MAX,
+  }
+}
+
+function _importMapperSetupC(prev: ReturnType<typeof _importMapperSetupB>) {
+  const { FIELDS, mapping, dataRows, cellText, PV_MAX } = prev
   const previewRows = computed(() => {
     const list: PreviewRow[] = []
     let total = 0
@@ -195,12 +211,10 @@ function _importMapperSetup(props: ImportMapperProps, emitImported: (r: ImportMa
     return { list, total }
   })
   const rowGuess = computed(() => previewRows.value.total)
-  return {
-    props, emitImported, records, parseError, FIELDS, fieldOf, headerRow, headerNamed, mapping, manual, pickCol, replacing, recipe,
-    previewOpen, previewMode, colCount, headerCols, headerName, dataRows, has, fpNoHead, itemsRecipe, question, SCAN_ROWS, headerGuess,
-    headerPick, byCol, openFields, unusedCount, filledKey, canImport, PEEK_N, MAP_ROWS, peekRows, mapRows, cellText, PV_MAX, previewRows,
-    rowGuess,
-  }
+  return { ...prev, previewRows, rowGuess }
+}
+function _importMapperSetup(...args: Parameters<typeof _importMapperSetupA>) {
+  return _importMapperSetupC(_importMapperSetupB(_importMapperSetupA(...args)))
 }
 type ImportMapperAx = ReturnType<typeof _importMapperSetup>
 

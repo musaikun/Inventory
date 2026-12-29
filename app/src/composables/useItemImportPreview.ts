@@ -68,7 +68,7 @@ interface PreviewState {
 }
 
 /** 状態と、使う他の composable */
-function _itemImportPreviewSetup(props: ItemImportPreviewProps, hooks: ItemImportPreviewHooks) {
+function _itemImportPreviewSetupA(props: ItemImportPreviewProps, hooks: ItemImportPreviewHooks) {
   // キャンセル・Escape・オーバーレイクリックが重なっても、閉じる処理は1回だけ。
   const closed = ref(false)
   const { itemCount, planCSVImport, planMappedImport, applyImportPlan, setItemPack, config } = useConfig()
@@ -136,6 +136,15 @@ function _itemImportPreviewSetup(props: ItemImportPreviewProps, hooks: ItemImpor
   const plan      = computed(() => preview.value.plan)
   const summary   = computed(() => plan.value?.summary ?? null)
   const error     = computed(() => importError.value || preview.value.error)
+  return {
+    props, hooks, closed, itemCount, planCSVImport, planMappedImport, applyImportPlan, setItemPack, config, packOff, packEdit, packHints,
+    packUnit, mode, aliasPolicy, replaceConfirmed, importing, importError, showDiff, showSkipped, showErrors, keepMeta, splitByCode,
+    restoreDeleted, isMapped, isReplace, preview, plan, summary, error,
+  }
+}
+
+function _itemImportPreviewSetupB(prev: ReturnType<typeof _itemImportPreviewSetupA>) {
+  const { props, aliasPolicy, replaceConfirmed, importing, isMapped, isReplace, preview, plan, summary, error } = prev
   const needsMapping = computed(() => preview.value.errorCode === IMPORT_ERROR_NO_HEADER)
 
   // 解析に失敗したファイルは、この画面から列指定インポートへ渡せるようにする。
@@ -195,13 +204,13 @@ function _itemImportPreviewSetup(props: ItemImportPreviewProps, hooks: ItemImpor
     && (!isReplace.value || replaceConfirmed.value)
   )
   return {
-    props, hooks, closed, itemCount, planCSVImport, planMappedImport, applyImportPlan, setItemPack, config, packOff, packEdit, packHints,
-    packUnit, mode, aliasPolicy, replaceConfirmed, importing, importError, showDiff, showSkipped, showErrors, keepMeta, splitByCode,
-    restoreDeleted, isMapped, isReplace, preview, plan, summary, error, needsMapping, canMapColumns, mapColumnsLabel, counts, updatedSample,
-    removedSample, skippedSample, errorSample, failRows, failSample, conflicts, conflictSample, conflictKinds, unreadable, columnMismatch,
-    metaRows, codeCollisions, deletedSkipped, truncatedNames, categoryCodeChanges, axisNameChanges, reorderCleared, aliasUnresolved,
-    canImport,
+    ...prev, needsMapping, canMapColumns, mapColumnsLabel, counts, updatedSample, removedSample, skippedSample, errorSample, failRows,
+    failSample, conflicts, conflictSample, conflictKinds, unreadable, columnMismatch, metaRows, codeCollisions, deletedSkipped,
+    truncatedNames, categoryCodeChanges, axisNameChanges, reorderCleared, aliasUnresolved, canImport,
   }
+}
+function _itemImportPreviewSetup(...args: Parameters<typeof _itemImportPreviewSetupA>) {
+  return _itemImportPreviewSetupB(_itemImportPreviewSetupA(...args))
 }
 type ItemImportPreviewAx = ReturnType<typeof _itemImportPreviewSetup>
 

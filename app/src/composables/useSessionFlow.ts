@@ -86,14 +86,24 @@ interface ClearMasterOpts {
   resetAssignments?: unknown
 }
 
-export function useSessionFlow({
-  homeTab, dashboardOpen, settingsOpen, historyOpen, ordersOpen,
-  _ORDER_NONE_PREFIX, _configPayload, _loadOrderData, _localAudit, _offerCarryStock, _orderId, _orderUndecided,
-  _persistConfigToD1, _pushSnapshot, _replenishFor, _restoreOrderDraft, _setNewSession, _setOrderNone,
-  _startSessionView, _todayStr, actNoun, activeTimer, carriedStock, currentView, detailReturnView, detailSession,
-  detailSnapshot, inventoryTableRef, markActivity, onCreateRoomFromMain, onItemNote, onToggleRecountFlag,
-  openUpgrade, practiceMode, queueConfigSave, recountOpen, showSync, showToast, soloRoom,
-}: SessionFlowDeps) {
+/** 先の段から呼ぶ、後の段で作る関数 */
+interface FlowForward {
+  openConfirm: ReturnType<typeof useQuantityConfirm>['openConfirm']
+  onCancelConfirm: ReturnType<typeof useQuantityConfirm>['onCancelConfirm']
+  _blockedByCompletion: ReturnType<typeof useCompletion>['_blockedByCompletion']
+  onUnhideItem: ReturnType<typeof useItemEdit>['onUnhideItem']
+}
+
+// 棚卸を始めた日（端末の地域の日付）。日をまたいだ棚卸の日付に使う（User決定 2026-11-05）
+function _startDateOf(s: { startedAt?: unknown } | null | undefined): string | null {
+  const at = s?.startedAt
+  const t = at && (typeof at === 'string' || typeof at === 'number') ? new Date(at) : null
+  return t && !Number.isNaN(t.getTime()) ? localDateKey(t) : null
+}
+
+/** 状態の部品（設定・在庫・セッション・同期）と入力の鍵・下書き・D1 への保存 */
+function _flowA(d: SessionFlowDeps, fw: FlowForward) {
+  const { activeTimer, currentView, queueConfigSave } = d
   const { config, dictionary, masterDict, setEmptyList } = useConfig()
   const { inventory, isCompleted, recountFlags } = useInventory()
   const {
@@ -128,21 +138,24 @@ export function useSessionFlow({
   })
 
   // ── ホームで棚卸を消す・残った途中の数を捨てる（composables/useSessionDelete.js）──────────
-  const { onDeleteSession, onNoOpenStock } = useSessionDelete({ _clearDraft, _blockedByCompletion: (...a: Parameters<typeof _blockedByCompletion>) => _blockedByCompletion(...a) })
-
-  // 棚卸を始めた日（端末の地域の日付）。日をまたいだ棚卸の日付に使う（User決定 2026-11-05）
-  function _startDateOf(s: { startedAt?: unknown } | null | undefined): string | null {
-    const at = s?.startedAt
-    const t = at && (typeof at === 'string' || typeof at === 'number') ? new Date(at) : null
-    return t && !Number.isNaN(t.getTime()) ? localDateKey(t) : null
-  }
+  const { onDeleteSession, onNoOpenStock } = useSessionDelete({ _clearDraft, _blockedByCompletion: (...a: Parameters<FlowForward['_blockedByCompletion']>) => fw._blockedByCompletion(...a) })
 
   // ── 進行中の在庫の D1 への保存と復旧（composables/useInventoryPersist.js）──────────────
   const { _flushDebouncedSavesToQueue, _restoreAuditFromD1, _restoreInventoryFromD1 } = useInventoryPersist({
     currentView, pendingSession, syncActive, syncIsHost, queueConfigSave,
   })
+  return {
+    config, dictionary, masterDict, setEmptyList, inventory, isCompleted, recountFlags, pendingSession, completionBusy, touchSession,
+    captureLifecycle, isLifecycleStale, clearSession, syncState, syncActive, syncIsHost, auditLog, confirmExisting, searchInputRef,
+    guestReported, guestLocked, inputLocked, _saveDraft, _restoreDraft, _restoreDraftAudit, _clearDraft, onDeleteSession, onNoOpenStock,
+    _flushDebouncedSavesToQueue, _restoreAuditFromD1, _restoreInventoryFromD1,
+  }
+}
 
-
+/** 訊く・画面の見張り・時計・チャットとルームの知らせ・品目リストの同期 */
+function _flowB(d: SessionFlowDeps, prev: ReturnType<typeof _flowA>, fw: FlowForward) {
+  const { _configPayload, _localAudit, activeTimer, currentView, markActivity, practiceMode, showToast } = d
+  const { config, pendingSession, captureLifecycle, isLifecycleStale, syncState, syncActive, syncIsHost, guestReported } = prev
   /**
    * アプリの中で訊く（標準の confirm() の置き換え）。標準と違って訊いている間も裏は動くので、
    * 答えが返るまでにアカウント・セッション・画面が変わっていたら「取りやめ」として扱う
@@ -179,7 +192,7 @@ export function useSessionFlow({
     (isLocked) => {
       if (isLocked && confirmState.value) {
         const ing = confirmState.value.ingredient
-        onCancelConfirm()
+        fw.onCancelConfirm()
         showToast(`「${ing}」で競合が発生しました。まとめ役が解決します`, 3000, 'warning')
       }
     }
@@ -191,7 +204,7 @@ export function useSessionFlow({
 
   // ── ルームからの知らせと競合（composables/useRoomNotices.js）──────────────────────
   const { approveItemAdd, rejectItemAdd, onResolveConflict, approvedAddItem, onApprovedAddQty } = useRoomNotices({
-    syncActive, syncIsHost, showToast, showChat, showChatNotif, markActivity, _localAudit, openConfirm: (...a: Parameters<typeof openConfirm>) => openConfirm(...a),
+    syncActive, syncIsHost, showToast, showChat, showChatNotif, markActivity, _localAudit, openConfirm: (...a: Parameters<FlowForward['openConfirm']>) => fw.openConfirm(...a),
   })
 
   // ── 複数人編集品目の開閉（一覧は components/SessionNotices.vue）────────────────────
@@ -211,7 +224,19 @@ export function useSessionFlow({
   watch(() => syncState.roomCode, (code) => {
     if (shopCode.value) updateActiveRoomInD1(code ?? null)
   })
+  return {
+    ...prev, _ask, onUndone, sessionPaused, sessionElapsed, showChat, chatNotifBanner, showChatNotif, approveItemAdd, rejectItemAdd,
+    onResolveConflict, approvedAddItem, onApprovedAddQty, conflictOpen, _configBroadcastTimer,
+  }
+}
 
+/** 品目を探す・登録・発注数・数量の確認・参加者の履歴・外からの入力 */
+function _flowC(d: SessionFlowDeps, prev: ReturnType<typeof _flowB>, fw: FlowForward) {
+  const {
+    _configPayload, _localAudit, _orderId, _replenishFor, _setOrderNone, _todayStr, currentView, inventoryTableRef, markActivity,
+    openUpgrade, showToast,
+  } = d
+  const { config, dictionary, masterDict, pendingSession, syncActive, syncIsHost, confirmExisting, searchInputRef, inputLocked } = prev
   // ── 品目を探す（声・文字。composables/useItemSearch.js）──────────────────────────
   const {
     _walkRegister, continuousMode, isListening, stopVoice, onVoiceButtonTap, onForceStop, _restartIfContinuous, onSearchFocus, onTextSearch,
@@ -227,7 +252,7 @@ export function useSessionFlow({
     onSessionItemAdded, onSessionItemUnhide, onSessionItemUseExisting, onSessionItemRequest, onSessionItemFormClose, onCandidateCreate,
   } = useSessionItemForm({
     searchInputRef, showToast, _configPayload, _walkRegister, _restartIfContinuous,
-    openConfirm: (...a: Parameters<typeof openConfirm>) => openConfirm(...a), onUnhideItem: (...a: Parameters<typeof onUnhideItem>) => onUnhideItem(...a),
+    openConfirm: (...a: Parameters<typeof openConfirm>) => openConfirm(...a), onUnhideItem: (...a: Parameters<FlowForward['onUnhideItem']>) => fw.onUnhideItem(...a),
   })
 
   // ── タップ連続入力（品目タップで確定→自動で次の品目を開く。音声/文字検索は対象外）──
@@ -256,7 +281,28 @@ export function useSessionFlow({
 
   // ── 外から数を入れる: バーコード・棚卸結果の CSV からの復元（composables/useExternalInput.js）──────────
   const { onBarcodeScanned, onRestoreInventory } = useExternalInput({ currentView, inputLocked, showToast, markActivity, openConfirm })
+  return {
+    ...prev, _walkRegister, continuousMode, isListening, stopVoice, onVoiceButtonTap, onForceStop, _restartIfContinuous, onSearchFocus,
+    onTextSearch, onSessionItemAdded, onSessionItemUnhide, onSessionItemUseExisting, onSessionItemRequest, onSessionItemFormClose,
+    onCandidateCreate, tapContinuous, _persistOrderDraft, _upsertOrderRecord, openConfirm, _applyOrderConfirm, onConfirm, onConfirmNavigate,
+    onCancelConfirm, onConfirmRevert, confirmSlide, confirmCanPrev, confirmCanNext, onCandidateSelect, onCancelCandidate, onTableTap,
+    memberHistoryTarget, openMemberHistory, _isMyEntry, openMyHistory, onMemberHistoryEdit, historyMembers, onBarcodeScanned,
+    onRestoreInventory,
+  }
+}
 
+/** 完了・画面を離れる・ルームの終わり・始める／再開する・表と品目の操作 */
+function _flowD(d: SessionFlowDeps, prev: ReturnType<typeof _flowC>) {
+  const {
+    homeTab, dashboardOpen, settingsOpen, historyOpen, ordersOpen, _ORDER_NONE_PREFIX, _loadOrderData, _localAudit, _offerCarryStock,
+    _orderId, _orderUndecided, _persistConfigToD1, _pushSnapshot, _restoreOrderDraft, _setNewSession, _startSessionView, actNoun,
+    activeTimer, carriedStock, currentView, detailReturnView, detailSession, detailSnapshot, markActivity, onCreateRoomFromMain,
+    practiceMode, showSync, showToast, soloRoom,
+  } = d
+  const {
+    syncActive, syncIsHost, guestReported, inputLocked, _saveDraft, _restoreDraft, _clearDraft, _flushDebouncedSavesToQueue,
+    _restoreAuditFromD1, _restoreInventoryFromD1, _ask, showChat, continuousMode, onForceStop, _upsertOrderRecord, _applyOrderConfirm,
+  } = prev
   // ── 完了（composables/useCompletion.js）──────────────────────────────────────────
   const {
     completedAtDisplay, onComplete, orderExport, undecidedAsk, stockDone, onStockDoneDetail,
@@ -304,7 +350,20 @@ export function useSessionFlow({
     existingCategories, existingTagsA, existingTagsB, itemEdit, startEditItem, onItemEditSaved, onItemEditDeleted,
     onDeleteConfigItem, onHideItem, onHideItems, onUnhideItems, onUnhideItem,
   } = useItemEdit({ syncActive, showToast })
+  return {
+    ...prev, completedAtDisplay, onComplete, orderExport, undecidedAsk, stockDone, onStockDoneDetail, _buildCompletionRequest, _showStockDone,
+    _warnCompleteUnsaved, _blockedByCompletion, _resolveUnknownCompletion, _goHomeMain, onGoHome, canDiscardFromMenu, onHomeBtn, onDiscardBtn,
+    onStartNew, onSyncNewSession, guestDone, _markSelfDissolve, _clearSelfDissolve, onSessionStart, onStartPractice, _exitPractice,
+    onViewSession, detailCanReopen, onReopenSession, reopenInfo, reopenMovesOpen, onSessionResume, onEditSave, onTableUpdate, onSwipeZero,
+    onBulk, existingCategories, existingTagsA, existingTagsB, itemEdit, startEditItem, onItemEditSaved, onItemEditDeleted, onDeleteConfigItem,
+    onHideItem, onHideItems, onUnhideItems, onUnhideItem,
+  }
+}
 
+/** 品目マスタの一括削除・書き出し・日付・フィードバック・表の開いた区分 */
+function _flowE(d: SessionFlowDeps, prev: ReturnType<typeof _flowD>) {
+  const { _configPayload, _persistConfigToD1, onToggleRecountFlag, showToast } = d
+  const { setEmptyList, recountFlags, pendingSession, clearSession, syncActive, _clearDraft } = prev
   // 品目マスタの一括削除（店舗コードゲートはページ側で確認済み）。軸は残す。
   function onClearMaster(opts: ClearMasterOpts = {}) {
     // 完了していない棚卸・発注はサーバーで消し済み（SessionListPage）。この端末の参照と下書きも外す
@@ -334,6 +393,38 @@ export function useSessionFlow({
   // 表の開いた区分を覚える鍵（セッションごと）と、「あとで数える」のスワイプ（棚卸の画面の template から移した）
   const openStateKey = computed(() => pendingSession.value?.id ?? '')
   function onSwipeLater(item: string) { onToggleRecountFlag(item, !recountFlags[item]) }
+  return {
+    ...prev, onClearMaster, csvExport, onExport, dateStr, feedbackPrompts, openFeedback, openStateKey, onSwipeLater,
+  }
+}
+
+export function useSessionFlow(d: SessionFlowDeps) {
+  // 後の段で作る関数を、先の段から呼ぶ（呼ばれるのは組み立てが終わった後）
+  const fw: FlowForward = {
+    openConfirm: (...a) => st.openConfirm(...a),
+    onCancelConfirm: () => st.onCancelConfirm(),
+    _blockedByCompletion: (...a) => st._blockedByCompletion(...a),
+    onUnhideItem: (...a) => st.onUnhideItem(...a),
+  }
+  const st = _flowE(d, _flowD(d, _flowC(d, _flowB(d, _flowA(d, fw), fw), fw)))
+  const {
+    _todayStr, actNoun, carriedStock, inventoryTableRef, onCreateRoomFromMain, onItemNote, onToggleRecountFlag, practiceMode, recountOpen,
+    showSync, showToast, soloRoom,
+  } = d
+  const {
+    confirmExisting, searchInputRef, guestReported, inputLocked, _restoreDraftAudit, onDeleteSession, onNoOpenStock, _restoreAuditFromD1,
+    _restoreInventoryFromD1, _ask, onUndone, sessionPaused, sessionElapsed, showChat, chatNotifBanner, approveItemAdd, rejectItemAdd,
+    onResolveConflict, approvedAddItem, onApprovedAddQty, conflictOpen, continuousMode, isListening, onVoiceButtonTap, onForceStop,
+    onSearchFocus, onTextSearch, onSessionItemAdded, onSessionItemUnhide, onSessionItemUseExisting, onSessionItemRequest,
+    onSessionItemFormClose, onCandidateCreate, onConfirm, onConfirmNavigate, onCancelConfirm, onConfirmRevert, confirmSlide, confirmCanPrev,
+    confirmCanNext, onCandidateSelect, onCancelCandidate, onTableTap, memberHistoryTarget, openMemberHistory, _isMyEntry, openMyHistory,
+    onMemberHistoryEdit, historyMembers, onBarcodeScanned, onRestoreInventory, completedAtDisplay, onComplete, orderExport, undecidedAsk,
+    stockDone, onStockDoneDetail, _blockedByCompletion, onGoHome, canDiscardFromMenu, onHomeBtn, onDiscardBtn, onStartNew, onSyncNewSession,
+    guestDone, onSessionStart, onStartPractice, onViewSession, detailCanReopen, onReopenSession, reopenInfo, reopenMovesOpen,
+    onSessionResume, onEditSave, onTableUpdate, onSwipeZero, onBulk, existingCategories, existingTagsA, existingTagsB, itemEdit,
+    startEditItem, onItemEditSaved, onItemEditDeleted, onDeleteConfigItem, onHideItem, onHideItems, onUnhideItems, onUnhideItem,
+    onClearMaster, csvExport, onExport, dateStr, feedbackPrompts, openFeedback, openStateKey, onSwipeLater,
+  } = st
 
   // ── 棚卸・発注の画面へ渡す（components/SessionScreen.vue・composables/sessionScreenContext.ts）──────────
   provideSessionScreen({
