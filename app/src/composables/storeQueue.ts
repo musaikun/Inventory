@@ -5,6 +5,7 @@ import { ref, computed } from 'vue'
 import type { Ref } from 'vue'
 import { STORAGE_KEYS } from '../utils/storageKeys.js'
 import { shopCode } from './storeShopCode.js'
+import { isMeId } from './useDeviceId.js'
 
 type Rec = Record<string, unknown>
 function _isRec(v: unknown): v is Rec { return typeof v === 'object' && v !== null }
@@ -35,7 +36,7 @@ export const saveState: Ref<'idle' | 'saving' | 'pending'> = ref('idle')
  * 送信は現在の店舗の項目だけを対象にするので、別店舗へログインしても旧店舗の
  * 未送信データは送られない（アカウント境界）。
  */
-export type SaveKind = 'config' | 'inventory' | 'snapshot' | 'order' | 'movement' | 'task'
+export type SaveKind = 'config' | 'inventory' | 'snapshot' | 'order' | 'movement' | 'task' | 'mark'
 export interface QueueEntry {
   key: string
   kind: SaveKind
@@ -74,13 +75,14 @@ export const ENDPOINT: Record<SaveKind, Endpoint> = {
   order:     { path: (code) => `/store/${String(code)}/orders`,     method: 'POST' },
   movement:  { path: (code) => `/store/${String(code)}/movements`,  method: 'POST' },
   task:      { path: (code) => `/store/${String(code)}/tasks`,      method: 'POST' },
+  mark:      { path: (code, p) => `/store/${String(code)}/checklists/${encodeURIComponent(String(_rec(p)?.id))}/runs/${String(_rec(p)?.date)}/mark`, method: 'POST' },
 }
 export function isSaveKind(kind: unknown): kind is SaveKind {
   return typeof kind === 'string' && Object.hasOwn(ENDPOINT, kind)
 }
 const _LABEL: Record<SaveKind, string> = {
   config: '品目', inventory: '棚卸データ', snapshot: '棚卸の明細',
-  order: '発注', movement: '入出庫', task: 'やること',
+  order: '発注', movement: '入出庫', task: 'やること', mark: 'ルーティン',
 }
 function _label(kind: unknown): unknown { return isSaveKind(kind) ? _LABEL[kind] : kind }
 
@@ -93,6 +95,7 @@ export function queueKey(kind: unknown, code: unknown, resourceId: unknown): str
  *  - snapshot は sessionId が正本。日付にすると同じ日の2回目の棚卸が1回目を潰す
  *    （どちらもサーバーへ届かない）。sessionId を持たない legacy 行だけ日付へ落とす。
  *  - order / movement は id。
+ *  - mark（ルーティンの✓）は 表・日・回・項目。同じ項目を付けて外したら、最後の1つだけ送る。
  *  - config / inventory は店舗に1つなので空。
  */
 export function resourceIdOf(kind: unknown, payload: unknown): unknown {
@@ -101,13 +104,16 @@ export function resourceIdOf(kind: unknown, payload: unknown): unknown {
     return p?.sessionId ? String(p.sessionId) : (p?.date ?? '')
   }
   if (kind === 'order' || kind === 'movement' || kind === 'task') return p?.id ?? ''
+  if (kind === 'mark') return [p?.id, p?.date, p?.slot, p?.itemId].map(x => String(x ?? '')).join('|')
   return ''
 }
 
+/** 今の人が送ってよいか。✓は「誰が」をサーバーがログインから決めるので、付けた本人のときだけ送る */
+export function isOwnEntry(e: QueueEntry): boolean { return e.kind !== 'mark' || isMeId(_rec(e.payload)?.byId) }
 /** 現在の店舗に属する未送信項目 */
 export function activeEntries(): QueueEntry[] {
   const code = shopCode.value
-  return [...queue.values()].filter(e => e.shopCode === code)
+  return [...queue.values()].filter(e => e.shopCode === code && isOwnEntry(e))
 }
 
 export function syncSize(): void { pendingSize.value = activeEntries().length; _queueVersion.value++ }
@@ -157,10 +163,18 @@ export const pendingDetails = computed((): PendingDetail[] => {
       base.note = [p.date, p.supplier].filter(Boolean).join(' ')
     } else if (e.kind === 'task') {
       base.note = p.text ? String(p.text) : ''
+    } else if (e.kind === 'mark') {
+      base.note = [p.label, p.state ? '' : '（外した）'].filter(Boolean).join('')
     }
     return base
   })
 })
+
+// 未送信だった✓を送り直した結果を受け取る（useChecklists）
+type MarkResultHook = (payload: unknown, result: unknown, rejected: boolean) => void
+let _markHook: MarkResultHook | null = null
+export function setMarkResultHook(fn: MarkResultHook): void { _markHook = fn }
+export function markResult(payload: unknown, result: unknown, rejected: boolean): void { try { _markHook?.(payload, result, rejected) } catch { /* 返事の扱いで保存を失敗にしない */ } }
 
 // 失敗した保存をキューへ入れる（同じ対象は新しい rev だけを残す）
 // 「変えたところだけ」（SYNC-1）の送信どうしを1つにまとめる。新しい方の値を使い、変えた項目は両方、
@@ -200,7 +214,7 @@ export function persistPending(): void {
   // （以前は snapshot 20件・order/movement 200件で黙って slice しており、
   //   端末に残っていない変更まで「端末に保存済み」と表示していた）。
   const items = [...queue.values()].sort((a, b) => b.rev - a.rev)
-  const mine  = (list: QueueEntry[]): number => list.filter(e => e.shopCode === shopCode.value).length
+  const mine  = (list: QueueEntry[]): number => list.filter(e => e.shopCode === shopCode.value && isOwnEntry(e)).length
   for (let take = items.length; take >= 0; take--) {
     try {
       localStorage.setItem(STORAGE_KEYS.pendingSaves, JSON.stringify({

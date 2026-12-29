@@ -62,6 +62,8 @@ export function changeLines(row: ChangeRow | null | undefined): string[] {
   if (rework === 'escalateRework') out.push('管理者に確認を依頼しました')
   if (rework === 'adminReopen') out.push('管理者が未完了に戻しました')
   if (rework === 'settleRework') out.push('管理者が完了のまま依頼を終えました')
+  const pressed = _changes(row)._at
+  if (typeof pressed === 'string') out.push(`${changeWhen(pressed)} に操作（後から届いた記録）`)
   const flow = String(_changes(row)._flow ?? '')
   if (Object.hasOwn(FLOW, flow)) out.push(FLOW[flow] ?? '')
   if (rework === 'redone') out.push('再完了しました')

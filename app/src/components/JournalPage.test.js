@@ -6,7 +6,7 @@ import { createApp, h, nextTick } from 'vue'
 
 vi.mock('../utils/api.js', () => ({ HTTP_BASE: '', WS_BASE: '', apiFetch: vi.fn(async () => ({})), setAuthInvalidatedHandler: vi.fn() }))
 vi.mock('../composables/useStore.js', async (orig) => ({ ...(await orig()), saveTaskToD1: vi.fn(async () => true), loadTasksFromD1: vi.fn(async () => []), saveMovementToD1: vi.fn(async () => true),
-  saveChecklistToD1: vi.fn(async () => ({ ok: true })), markChecklistInD1: vi.fn(async () => ({ ok: true })), loadChecklistsFromD1: vi.fn(async () => null),
+  saveChecklistToD1: vi.fn(async () => ({ ok: true })), saveMarkToD1: vi.fn(async () => ({ ok: true, result: null })), loadChecklistsFromD1: vi.fn(async () => null),
   loadTaskNotesFromD1: vi.fn(async () => []), addTaskNoteToD1: vi.fn(async (id, n) => ({ ok: true, note: { id: 'n1', body: n.body, by: n.by, at: new Date().toISOString() } })) }))
 
 let app = null, host = null
@@ -167,8 +167,8 @@ describe('日誌（月のカレンダー → 日を押すとタイムライン�
     await click(rows()[0].querySelector('.dt-dot'))
     expect(T.tasksOn(today).find(t => t.id === veg.id).doneAt).toBeTruthy()
     await click(rows()[1].querySelector('.dt-dot'))
-    const { markChecklistInD1 } = await import('../composables/useStore.js')
-    expect(markChecklistInD1).toHaveBeenLastCalledWith('c2', today, expect.objectContaining({ itemId: '_', state: 'done', slot: '21:30' }))
+    const { saveMarkToD1 } = await import('../composables/useStore.js')
+    expect(saveMarkToD1).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'c2', date: today, itemId: '_', state: 'done', slot: '21:30' }))
     expect(host.querySelector('.dt-ring').textContent).toBe('2/4')
     expect(rows()[2].querySelector('.dt-dot'), '項目のあるものは丸を出さない').toBeNull()
     await click(rows()[2].querySelector('.dt-to'))

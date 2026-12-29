@@ -7,7 +7,7 @@ import {
   saveState, saveFailures, pendingPersisted, unpersistedCount, rejectedSaves, queue as _queue, nextRev as _nextRev,
   resetRev as _resetRev, pendingSize as _pendingSize, ENDPOINT as _ENDPOINT, queueKey as _key, resourceIdOf as _resourceId,
   activeEntries as _activeEntries, syncSize as _syncSize, noteSent as _noteSent, enqueue as _enqueue, ack as _ack,
-  persistPending as _persistPending, persistRejected as _persistRejected, reject as _reject, mergePatch as _mergePatch, isSaveKind,
+  persistPending as _persistPending, persistRejected as _persistRejected, reject as _reject, mergePatch as _mergePatch, isSaveKind, isOwnEntry, markResult,
 } from './storeQueue.js'
 import type { SaveKind } from './storeQueue.js'
 import { onReconnect } from './useConnectivity.js'
@@ -18,7 +18,7 @@ export { isValidShopCode, shopCode, activeRoom } from './storeShopCode.js'
 export {
   loadStore, loadConfigFromD1, loadInventoryFromD1, loadHistoryFromD1, importPastSessionToD1, cancelPastImportOnD1,
   deleteSnapshotFromD1, loadOrdersFromD1, loadMovementsFromD1, loadTasksFromD1, markTaskInD1, loadChecklistsFromD1,
-  saveChecklistToD1, saveClosedToD1, loadTemplatesFromD1, saveTemplateToD1, markChecklistInD1, loadChangesFromD1, loadExportFromD1,
+  saveChecklistToD1, saveClosedToD1, loadTemplatesFromD1, saveTemplateToD1, loadChangesFromD1, loadExportFromD1,
   loadLatestSealFromD1, loadTaskNotesFromD1, addTaskNoteToD1, updateActiveRoomInD1,
 } from './storeRequests.js'
 // 未送信キューと保存の状態は composables/storeQueue.ts（REF-001）
@@ -26,7 +26,7 @@ export {
   saveState, saveFailures, pendingPersisted, unpersistedCount, rejectedSaves, pendingCount, pendingDetails,
 } from './storeQueue.js'
 // 保存の結果。ok = サーバーへ保存済み。rejected = サーバーが内容を拒否した（理由で分岐するため）
-export interface SaveResult { ok: boolean, result: unknown, rejected?: { status: unknown, code: unknown } }
+export interface SaveResult { ok: boolean, result: unknown, rejected?: { status: unknown, code: unknown, message: string } }
 // 保存の要求（論理要求を作った時点の店舗・世代・認証主体を持つ）
 interface Ticket { kind: SaveKind, code: string, resourceId: unknown, payload: unknown, rev: number, generation: number, identity: string }
 // 例外・端末の値から項目を読む（オブジェクトでなければ undefined）
@@ -132,6 +132,7 @@ async function _sendQueued(key: string, code: string, generation: number): Promi
   if (generation !== _saveGeneration || code !== shopCode.value) return 'stale'
   const cur = _queue.get(key)
   if (!cur) return 'done'
+  if (!isOwnEntry(cur)) return 'stale'
   const ep = _ENDPOINT[cur.kind]
   try {
     const result = await _api(ep.path(code, cur.payload), { method: ep.methodOf?.(cur.payload) ?? ep.method, body: JSON.stringify(cur.payload) })
@@ -139,6 +140,7 @@ async function _sendQueued(key: string, code: string, generation: number): Promi
     _noteSent(cur.kind, cur.payload)
     _ack(cur.kind, code, cur.resourceId, cur.rev)
     if (cur.kind === 'task') _taskResult(cur.payload, result)
+    if (cur.kind === 'mark') markResult(cur.payload, result, false)
     return 'ok'
   } catch (err) {
     const cls = _classify(err)
@@ -151,6 +153,7 @@ async function _sendQueued(key: string, code: string, generation: number): Promi
       _syncSize()
       _reject(cur.kind, code, cur.resourceId, err)
       if (cur.kind === 'task') _taskResult(cur.payload, { rejected: true })
+      if (cur.kind === 'mark') markResult(cur.payload, null, true)
       return 'permanent'
     }
     return 'retry'
@@ -191,6 +194,7 @@ onReconnect(() => retryPendingSaves())
 // 起動直後に呼ぶ。前回のアプリ終了時に残っていた未送信分をここから再送し始める
 // （接続復帰イベントは待たない＝起動時点で既にオンラインなら即座に送る）。
 export function resumePendingSaves(): boolean {
+  _syncSize()   // 誰がログインしているかは、列を読み戻した後に決まる
   if (_pendingSize.value === 0) return false
   retryPendingSaves()
   return true
@@ -320,10 +324,10 @@ async function _sendOnce({ kind, code, resourceId, payload, rev, generation, ide
     if (generation !== _saveGeneration) return { ok: false, result: null }
     const cls = _classify(err)
     if (cls === 'permanent') {
-      _reject(kind, code, resourceId, err)
+      if (kind !== 'mark') _reject(kind, code, resourceId, err)   // ✓は押した画面がその場で知らせる
       _settle()
       // 呼び出し側が拒否の理由で分岐できるように返す（例: 確定済みの棚卸 snapshot_locked）
-      return { ok: false, result: null, rejected: { status: _field(err, 'status') ?? null, code: _field(err, 'code') ?? null } }
+      return { ok: false, result: null, rejected: { status: _field(err, 'status') ?? null, code: _field(err, 'code') ?? null, message: String(_field(err, 'message') ?? '') } }
     }
     if (cls === 'auth') _authBlocked = true
     _enqueue(kind, code, resourceId, rev, payload)
@@ -412,6 +416,12 @@ export async function saveTaskToD1(task: unknown): Promise<boolean> {
   if (r.rejected) _taskResult(task, { rejected: true })
   else if (r.ok && r.result) _taskResult(task, r.result)
   return r.ok
+}
+
+/** ルーティンの✓・「今日はなし」・外す。印はサーバーで合流させる。届かなければ未送信として残す */
+export async function saveMarkToD1(mark: unknown): Promise<SaveResult> {
+  if (!shopCode.value || !BASE) throw new Error('店舗にログインしていません')
+  return _save('mark', _resourceId('mark', mark), mark)
 }
 
 // アカウント削除・切替時に、旧店舗の未送信データと再送タイマーを破棄する。

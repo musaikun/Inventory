@@ -5,7 +5,8 @@ import {extendedTasks,taskOptions,routineOptions,routineEnd,routinePlan, reminde
 //
 // - 表は店ごと（サーバーが正）。作るのは「やることを作る」を持つ人（スタッフも・2026-11-05）、直す・お休み・消すのは作った人と管理者。
 //   その場で送る（届かなければ戻して知らせる）
-// - ✓・「今日はなし」は誰でも（担当の人がいれば担当と管理者）。まず画面に出し、サーバーの結果（記録の1日分）で揃える
+// - ✓・「今日はなし」は誰でも（担当の人がいれば担当と管理者）。まず画面に出し、サーバーの結果（記録の1日分）で揃える。
+//   圏外なら未送信の列に残し、戻ったら送る（checklistMarks.ts）
 // - 外せるのは付けた人がその日のうち（管理者はいつでも）。サーバーも同じ規則で確かめる
 // - 端末には写し（localStorage）を置いて、開いたときすぐ出す
 import { serverIso, serverNow } from '../utils/clock.js'
@@ -15,10 +16,11 @@ import { STORAGE_KEYS } from '../utils/storageKeys.js'
 import { localDateKey } from '../utils/localDate.js'
 import { deviceName, actorId, isMeId } from './useDeviceId.js'
 import { isAdmin, can } from './useAuth.js'
-import { loadChecklistsFromD1, saveChecklistToD1, saveClosedToD1, markChecklistInD1 } from './useStore.js'
-import { runKey, checklistsOn, dayRun, dayChecklist, carriedSlots, nextFreeDays, WHOLE } from '../services/checklistSchedule.js'
+import { loadChecklistsFromD1, saveChecklistToD1, saveClosedToD1, saveMarkToD1 } from './useStore.js'
+import { runKey, checklistsOn, dayRun, dayChecklist, carriedSlots, nextFreeDays } from '../services/checklistSchedule.js'
 import { isRecord } from './configShape.js'
-import { forgetSending, pulled, sent, startSending, unsent, withSending } from './checklistMarks.js'
+import { EVERY, forgetSending, markKey, pulled, readMark, refused, sent, startSending, unsent, type MarkReq } from './checklistMarks.js'
+import { setMarkResultHook } from './storeQueue.js'
 import { validClosed, type ClosedDays } from '../../../shared/closedDays.js'
 
 /** 定期・チェック表の1件。サーバーの形をそのまま持ち、知らない列も送り返す（中の値は読むところで確かめる） */
@@ -56,8 +58,7 @@ const _lists = (v: unknown): Checklist[] => {
 }
 const _str = (v: unknown): string => (typeof v === 'string' ? v : '')
 
-/** その回の全部（サーバーと同じ） */
-export const EVERY = '*'
+export { EVERY }
 export const CL_NAME_MAX = 60
 export const CL_ITEM_MAX = 100
 export const CL_ITEMS_MAX = 50
@@ -123,7 +124,7 @@ export async function pullChecklists(): Promise<boolean> {
   _data.lists = _lists(r.checklists)
   const runs = { ..._data.runs }
   const got: unknown[] = Array.isArray(r.runs) ? r.runs : []
-  for (const x of got.filter(isRecord)) if (x.checklistId && x.date) { const k = runKey(x.checklistId, x.date, String(x.slot ?? '')); runs[k] = pulled(k, x) }
+  for (const x of got.filter(isRecord)) if (x.checklistId && x.date) { const k = runKey(x.checklistId, x.date, String(x.slot ?? '')); runs[k] = pulled(k, x, runs[k]) }
   _data.runs = runs
   _persist()
   return true
@@ -272,33 +273,46 @@ export function canUnmark(mark: unknown): boolean {
 /**
  * 項目に✓（'done'）・今日はなし（'skip'）・外す（null）。slot は回（'HH:MM'。時刻なしは ''）
  * 項目に EVERY（'*'）を渡すと、まだの項目をまとめて見送る・見送った印をまとめて外す（スキップ・UX-001）
- * 断られたら投げる（画面で知らせる）
+ * 圏外・サーバーの不具合なら未送信として端末に残る。断られたら投げる（画面で知らせる）
  */
 export async function markChecklistItem(cl: ChecklistLike, date: string, slot: string, itemId: string, state: string | null, reason = ''): Promise<void> {
   if (date > localDateKey()) throw new Error('その日になってから✓を付けてください')
   if (!canMarkChecklist(cl)) throw new Error('このルーティンに✓を付けられるのは、担当の人と管理者だけです')
   const id = _str(cl.id)
   const key = runKey(id, date, slot)
-  const before = _data.runs[key] ?? null
-  const items = Array.isArray(before?.items) && before.items.length ? before.items : cl.items
-  const marks: Record<string, unknown> = { ...(isRecord(before?.marks) ? before.marks : {}) }
-  const all = (Array.isArray(items) && items.length ? items : [{ id: WHOLE }]).filter(isRecord).map(x => String(x.id))
-  const skipped = (k: string) => { const m = marks[k]; return isRecord(m) && m.s === 'skip' }
-  const ids = itemId !== EVERY ? [itemId] : all.filter(k => (state ? !marks[k] : skipped(k)))
-  const change: Record<string, unknown> = Object.fromEntries(ids.map(k => [k, state ? { s: state, by: deviceName.value || '', byId: actorId(), at: _now(), ...(reason ? { reason } : {}) } : null]))
-  const sending = startSending(key, change, before)
-  const put = (run: ChecklistRun | undefined) => {
-    const runs = { ..._data.runs }
-    if (run) runs[key] = run; else delete runs[key]
-    _data.runs = runs
+  const before = _data.runs[key]
+  const items: unknown[] = Array.isArray(before?.items) && before.items.length ? before.items : Array.isArray(cl.items) ? cl.items : []
+  const item = items.filter(isRecord).find(x => x.id === itemId)
+  const req: MarkReq = {
+    id, date, slot, itemId, state, reason, by: deviceName.value || '', byId: actorId(), at: _now(),
+    label: [cl.name, item?.text].filter(Boolean).join('・'),
   }
-  put(withSending(key, { checklistId: id, date, slot, items, marks, updatedAt: _now() }))
+  const { sending, run } = startSending(req, { ...before, checklistId: id, date, slot, items, updatedAt: _now() })
+  _putRun(key, run)
   try {
-    const r = await markChecklistInD1(id, date, { slot, itemId, state, reason, by: deviceName.value || '', byId: actorId() })
-    put(sent(sending, _data.runs[key], isRecord(r) && isRecord(r.run) ? { ...r.run, checklistId: id, date, slot } : null))
+    const r = await saveMarkToD1(req)
+    if (r.rejected) throw new Error(r.rejected.message)
+    _putRun(key, sent(sending, _data.runs[key], _runIn(r.result, req)))
   } catch (e) {
-    put(unsent(sending, _data.runs[key], !!before))
+    _putRun(key, unsent(sending, _data.runs[key], !!before))
     throw e
   } finally { _persist() }
 }
+function _putRun(key: string, run: ChecklistRun | undefined): void {
+  const runs = { ..._data.runs }
+  if (run) runs[key] = run; else delete runs[key]
+  _data.runs = runs
+}
+/** 答えの中の、その回の記録 */
+const _runIn = (result: unknown, q: MarkReq): ChecklistRun | null =>
+  (isRecord(result) && isRecord(result.run) ? { ...result.run, checklistId: q.id, date: q.date, slot: q.slot } : null)
 
+// 未送信だった✓を送り直した結果。断られたら外して、サーバーの記録にそろえる（知らせは上の帯）
+setMarkResultHook((payload, result, rejected) => {
+  const q = readMark(payload)
+  if (!q) return
+  const key = markKey(q), now = _data.runs[key], got = _runIn(result, q)
+  if (rejected) { _putRun(key, refused(q, now)); void pullChecklists() }
+  else if (got) _putRun(key, pulled(key, got, now))
+  _persist()
+})

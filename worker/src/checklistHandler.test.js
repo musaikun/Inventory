@@ -226,3 +226,26 @@ describe('記録の印が壊れていても✓を付けられる', () => {
     })
   }
 })
+
+describe('圏外で付けて、後から届いた印', () => {
+  const at = { code: 'S1', id: 'cl_close', date: '2026-10-20' }
+  const sato = { id: 'st1', name: '佐藤' }, suzuki = { id: 'st3', name: '鈴木' }
+  const EARLY = '2026-10-20T10:00:00.000Z'
+  const mark = (db, body, who = sato, nowIso = NOW) => handleChecklistMark(db, at, { itemId: 'i1', state: 'done', ...body }, who, { nowIso })
+  const fresh = async () => { const db = fakeDb(); await handleChecklistUpsert(db, 'S1', base); return db }
+
+  it('押した時刻で残す。未来・その回の日より前・読めない時刻は、サーバーの今', async () => {
+    expect((await mark(await fresh(), { at: EARLY })).run.marks.i1.at).toBe(EARLY)
+    for (const bad of ['2026-10-25T00:00:00.000Z', '2026-10-18T00:00:00.000Z', 'x', 5]) expect((await mark(await fresh(), { at: bad })).run.marks.i1.at).toBe(NOW)
+  })
+  it('先に届いた、ほかの人の✓を上書きしない', async () => {
+    const db = await fresh()
+    await mark(db, {}, suzuki, '2026-10-20T12:00:00.000Z')
+    expect((await mark(db, { at: EARLY })).run.marks.i1).toMatchObject({ byId: 'st3', at: '2026-10-20T12:00:00.000Z' })
+  })
+  it('押した後に付け直された✓は、古い取り消しで外さない', async () => {
+    const db = await fresh()
+    await mark(db, {}, sato, '2026-10-20T12:00:00.000Z')
+    expect((await mark(db, { state: null, at: EARLY })).run.marks.i1).toMatchObject({ byId: 'st1' })
+  })
+})

@@ -64,7 +64,7 @@ describe('useStore D1保存の状態と再送', () => {
     })
     const r = await store.saveSnapshotToD1({ date: '2026-10-01', sessionId: 's1', items: [] })
     expect(r.ok).toBe(false)
-    expect(r.rejected).toEqual({ status: 409, code: 'snapshot_locked' })
+    expect(r.rejected).toMatchObject({ status: 409, code: 'snapshot_locked' })
     expect(store.pendingCount.value).toBe(0)
     await store.retryPendingSaves()
     expect(posted).toBe(1)

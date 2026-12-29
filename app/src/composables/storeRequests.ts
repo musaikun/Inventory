@@ -113,12 +113,6 @@ export async function saveTemplateToD1(t: unknown): Promise<unknown> {
   if (!shopCode.value) throw new Error('店舗にログインしていません')
   return _api(`/store/${shopCode.value}/templates`, { method: 'POST', body: JSON.stringify(t) })
 }
-/** 項目に✓・「今日はなし」・外す（state null）。印はサーバーで合流させる */
-export async function markChecklistInD1(id: string, date: string, body: unknown): Promise<unknown> {
-  if (!shopCode.value) throw new Error('店舗にログインしていません')
-  return _api(`/store/${shopCode.value}/checklists/${encodeURIComponent(id)}/runs/${date}/mark`, { method: 'POST', body: JSON.stringify(body) })
-}
-
 /** 変更の記録（AUDIT-001）。target: task | config | checklist | staff、ids は ID（品目は ID と名前）。marks: false はチェック1つごとの記録を除く（古いサーバーは無視する）。新しい順 */
 export async function loadChangesFromD1({ target = '', ids = [], before = 0, limit = 50, marks = true }: {
   target?: string, ids?: unknown[], before?: number, limit?: number, marks?: boolean,

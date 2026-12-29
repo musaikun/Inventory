@@ -9,7 +9,7 @@ import {specialMonth} from '../../shared/monthRules.js'
 // - 印は端末どうしで上書きし合わないよう、読んだ marks_json が変わっていたら読み直す（やることの「全員」の印と同じ）
 import { dayJst } from './taskWrite.js'
 import { checklistChange, logStatements, batchWithLog } from './changeLog.js'
-import { clampClientIso } from './workerUtils.js'
+import { CLOCK_TOLERANCE_MS, clampClientIso } from './workerUtils.js'
 import { serverUpdatedAt } from './taskPatch.js'
 import { utcDateKey } from '../../shared/dateKey.js'
 import { getField } from './unknownField.js'
@@ -122,7 +122,7 @@ interface ChecklistBody {
   baseUpdatedAt?: unknown, updatedAt?: unknown,
 }
 /** POST …/runs/:date/mark の本文 */
-interface MarkBody { slot?: unknown, itemId?: unknown, state?: unknown, reason?: unknown }
+interface MarkBody { slot?: unknown, itemId?: unknown, state?: unknown, reason?: unknown, at?: unknown }
 /** 失敗はルーターが _status を HTTP の状態に読み替える */
 type ChecklistResult =
   | { _status: number, code?: string, error: string }
@@ -297,7 +297,7 @@ type MarkState = 'done' | 'skip' | null
 /** その回の✓を付ける・外すのに要るもの */
 interface MarkCtx {
   code: string, id: string, date: string, slot: string, itemId: string, state: MarkState, reason: string,
-  who: Who & { id: string }, admin: boolean, nowIso: string, today: string, cl: MarkList,
+  who: Who & { id: string }, admin: boolean, nowIso: string, today: string, cl: MarkList, pressedAt: string,
 }
 
 /** 印の中身（✓・飛ばし・外す）を確かめる。合わなければ断る応答 */
@@ -332,9 +332,22 @@ function _everyKeys(c: MarkCtx, items: ChecklistItem[], marks: Marks): string[] 
 const _sameMark = (cur: unknown, c: MarkCtx): boolean => getField(cur, 's') === c.state && getField(cur, 'byId') === c.who.id
   && (c.state === 'done' || (getField(cur, 'reason') ?? '') === c.reason)
 
+/**
+ * 印の時刻。圏外で付けて後から届いたものは、押した時刻で残す（届いた時刻は記録帳の at に残る）。
+ * 1分以内・読めない・未来・その回の日より前は、これまでどおりサーバーの今
+ */
+function _pressedAt(v: unknown, date: string, nowIso: string): string {
+  const now = Date.parse(nowIso), at = clampClientIso(v, now)
+  return now - Date.parse(at) > CLOCK_TOLERANCE_MS && dayJst(at) >= date ? at : nowIso
+}
+/** 後から届いたとき、先に付いた✓・後から直された印を上書きしない */
+const _outdated = (c: MarkCtx, cur: unknown): boolean =>
+  !!cur && c.pressedAt !== c.nowIso && (String(getField(cur, 'at') ?? '') > c.pressedAt || (c.state === 'done' && getField(cur, 's') === 'done'))
+
 /** 印を外す・付ける（marks を直す）。'same' は変わらない、Bad は断る */
 function _applyMark(c: MarkCtx, marks: Marks, keys: string[], every: boolean): 'same' | 'ok' | Bad {
   const cur = _markOf(marks, keys[0] ?? c.itemId)
+  if (_outdated(c, cur)) return 'same'
   if (!c.state) {
     if (!cur) return 'same'
     const at = getField(cur, 'at')
@@ -347,7 +360,7 @@ function _applyMark(c: MarkCtx, marks: Marks, keys: string[], every: boolean): '
   }
   if (!every && _sameMark(cur, c)) return 'same'
   const reason = c.state === 'skip' ? c.reason : ''
-  for (const k of keys) _setMark(marks, k, { s: c.state, by: _short(c.who.name, 40), byId: c.who.id, at: c.nowIso, ...(reason ? { reason } : {}) })
+  for (const k of keys) _setMark(marks, k, { s: c.state, by: _short(c.who.name, 40), byId: c.who.id, at: c.pressedAt, ...(reason ? { reason } : {}) })
   return 'ok'
 }
 
@@ -357,7 +370,7 @@ function _markLedger(db: D1Database, c: MarkCtx, { cur, now, itemText, next }: {
   return logStatements(db, c.code, { id: c.who.id, name: c.who.name }, [{ target: 'checklist', targetId: c.id, action: 'mark',
     changes: {
       mark: [getField(cur, 's') ?? null, getField(now, 's') ?? null], ...reasonChange,
-      _name: c.cl.name ?? '', _item: itemText, _date: c.date, ...(c.slot ? { _slot: c.slot } : {}),
+      _name: c.cl.name ?? '', _item: itemText, _date: c.date, ...(c.slot ? { _slot: c.slot } : {}), ...(c.pressedAt !== c.nowIso ? { _at: c.pressedAt } : {}),
     } }], { nowIso: c.nowIso, guard: { sql: `SELECT 1 FROM checklist_runs WHERE shop_code = ? AND checklist_id = ? AND run_date = ? AND run_slot = ? AND marks_json = ? AND updated_at = ?`,
     binds: [c.code, c.id, c.date, c.slot, next, c.nowIso] } })
 }
@@ -412,7 +425,7 @@ async function _markOnce(db: D1Database, c: MarkCtx): Promise<ChecklistResult | 
 /**
  * POST /store/:code/checklists/:id/runs/:date/mark … 項目に✓・「今日はなし」・外す
  * body = { slot: 'HH:MM' | '', itemId, state: 'done' | 'skip' | null, reason? }
- * at = { code, id, date }・who = 印を付ける人
+ * at = { code, id, date }・who = 印を付ける人。body.at は押した時刻（圏外で付けて後から届いたとき・_pressedAt）
  */
 export async function handleChecklistMark(
   db: D1Database, { code, id, date }: { code: string, id: string, date: string }, body: MarkBody = {}, who: Who = {},
@@ -425,7 +438,7 @@ export async function handleChecklistMark(
   const cl = await db.prepare('SELECT name, items_json, assign_mode, assignee_id, deleted_at, breaks_json, end_date, allow_skip FROM checklists WHERE id = ? AND shop_code = ?').bind(id, code)
     .first<MarkList>()
   if (!cl || cl.deleted_at) return { _status: 404, error: '見つかりません' }
-  const c: MarkCtx = { code, id, date, ...req, reason: _short(body.reason, CL_REASON_MAX), who: { ...who, id: who.id ?? '' }, admin, nowIso, today, cl }
+  const c: MarkCtx = { code, id, date, ...req, reason: _short(body.reason, CL_REASON_MAX), who: { ...who, id: who.id ?? '' }, admin, nowIso, today, cl, pressedAt: _pressedAt(body.at, date, nowIso) }
   const deny = _markDeny(cl, c)
   if (deny) return deny
   for (let i = 0; i < 4; i++) {
