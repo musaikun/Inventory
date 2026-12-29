@@ -84,7 +84,7 @@ function trapFocus(e: KeyboardEvent): void {
 .af-pick-mark { width: 22px; height: 22px; flex-shrink: 0; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 800; color: #bfd6dc; border: 1.5px solid #d6e6ea; }
 .af-pick-opt.on .af-pick-mark { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
 .af-pick-gname { flex: 1; min-width: 0; font-size: 15px; font-weight: 700; color: #12303a; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.af-pick-why { flex-shrink: 0; font-size: 10px; font-weight: 800; color: #4338ca; background: #f3f4f3; border-radius: 6px; padding: 2px 7px; }
+.af-pick-why { flex-shrink: 0; font-size: 10px; font-weight: 800; color: var(--accent-ink); background: #f3f4f3; border-radius: 6px; padding: 2px 7px; }
 .af-pick-count { flex-shrink: 0; min-width: 20px; text-align: right; font-size: 12px; font-weight: 700; color: #587076; }
 @media (prefers-reduced-motion: reduce) {
   .af-pick { animation: none; }

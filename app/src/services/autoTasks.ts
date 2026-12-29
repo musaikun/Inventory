@@ -7,7 +7,8 @@
  *   済んだときより入っていない品目が増えたら（品目を新しくしたとき）新しく登録し直す。自動で済んだときは文面を「全部入りました」
  *   （0件）にするので、1件でも出れば登録し直す。人が済みにしたときは、そのときの数より増えたときだけ
  *  （済んだ人の名前はサーバーが書き換えるので、目印にしない）
- * - 途中の棚卸を終える／途中の発注を終える: 前の日に始めて、まだ終えていない棚卸・発注があるとき（開きっぱなし・User 2026-12-06）。
+ * - 非表示の候補 n件: 非表示の候補に印を付けた品目があるとき（User 2026-12-29）。数え方・出し直しは「導線に入っていない品目」と同じ
+ * - 棚卸が開いたままです／発注が開いたままです: 前の日に始めて、まだ終えていない棚卸・発注があるとき（開きっぱなし・User 2026-12-06）。
  *   セッションごとに id（`…_stock_<セッション>`）を分け、終えたら自動で済み。別のセッションがまた開きっぱなしになれば、そのセッションで出す
  * - 棚卸が1か月以上ありません（最後は M/D）: 最後に完了した棚卸から30日以上（User 2026-12-07）。最後の日ごとに id を分け、
  *   棚卸を完了すると自動で済み。また30日たてば、その日の分で出す
@@ -22,7 +23,7 @@ export const AUTO_BY = 'pantops'
 export interface OpenSession { id: string, day: string }
 /** 決めるときに見る店の様子 */
 export interface AutoState {
-  code: string, today: string, stamp: string, hasItems: boolean, places: number, missing: number,
+  code: string, today: string, stamp: string, hasItems: boolean, places: number, missing: number, hide?: number,
   lastStock?: string | null, staleStock?: OpenSession | null, staleOrder?: OpenSession | null,
 }
 /** この店の自動のやること（手元の一覧の1件。使うところだけ読む） */
@@ -41,16 +42,19 @@ const DEFS: AutoDef[] = [
   { k: 'items', want: s => !s.hasItems, text: () => '品目を用意する',
     note: 'ホームの「ファイルから取り込む」（CSV・Excel・PDF）か、棚卸をしながらその場で登録できます。品目が入ると自動で済みになります。' },
   { k: 'route', want: s => s.hasItems && !s.places, text: () => '棚卸の導線を決める',
-    note: 'メニューの「並べ方」で、棚卸で回る場所の順（導線）を決めます。決めると、数える順に品目が並びます。導線ができると自動で済みになります。' },
+    note: 'メニューの「品目整理」で、棚卸で回る場所の順（導線）を決めます。決めると、数える順に品目が並びます。導線ができると自動で済みになります。' },
   { k: 'unrouted', repeat: true, want: s => s.hasItems && s.places > 0 && s.missing > 0, text: s => `導線に入っていない品目 ${s.missing}件`, count: s => s.missing,
     doneText: '導線に入っていない品目（全部入りました）',
-    note: 'メニューの「並べ方」の「導線に入っていない品目」から入れられます。全部入ると自動で済みになります。' },
-  { k: 'stock', keyed: s => s.staleStock?.id, text: s => `途中の棚卸を終える（${_md(s.staleStock?.day)}から）`,
+    note: 'メニューの「品目整理」の「導線に入っていない品目」から入れられます。全部入ると自動で済みになります。' },
+  { k: 'hide', repeat: true, want: s => s.hasItems && !!s.hide, text: s => `非表示の候補 ${s.hide ?? 0}件`, count: s => s.hide ?? 0,
+    doneText: '非表示の候補（全部確かめました）',
+    note: 'メニューの「品目整理」の「非表示」で、隠すか残すかを決めます。候補が無くなると自動で済みになります。' },
+  { k: 'stock', keyed: s => s.staleStock?.id, text: s => `棚卸が開いたままです（${_md(s.staleStock?.day)}から）`,
     note: '前の日に始めた棚卸が、まだ終わっていません。ホームの「棚卸」から続きを数えて完了するか、やめてください。終えると自動で済みになります。' },
   { k: 'stale', keyed: s => (s.lastStock && _days(s.lastStock, s.today) >= STALE_DAYS ? s.lastStock : null),
     text: s => `棚卸が1か月以上ありません（最後は ${_md(s.lastStock)}）`,
     note: '最後の棚卸から1か月以上たちました。在庫の数がずれていないか、棚卸をして確かめてください。棚卸を完了すると自動で済みになります。' },
-  { k: 'order', keyed: s => s.staleOrder?.id, text: s => `途中の発注を終える（${_md(s.staleOrder?.day)}から）`,
+  { k: 'order', keyed: s => s.staleOrder?.id, text: s => `発注が開いたままです（${_md(s.staleOrder?.day)}から）`,
     note: '前の日に始めた発注が、まだ終わっていません。ホームの「発注」から続けて確定するか、やめてください。終えると自動で済みになります。' },
 ]
 const STALE_DAYS = 30   // 棚卸が無いと知らせるまでの日数（User 2026-12-07「1月以上実施されていない」）
@@ -61,6 +65,15 @@ const _safe = (v: unknown): string => String(v || '').replace(/[^\w-]/g, '').sli
 const _count = (text: unknown): number => Number((/(\d+)件/.exec(typeof text === 'string' ? text : '') || [])[1] || 0)
 /** shopCode を id に使える形へ（id は [\w-]{1,64}・表の中で全店舗に1つ） */
 export const autoPrefix = (code: unknown): string => `auto_${String(code || '').replace(/[^\w-]/g, '').slice(0, 24)}_`
+
+/** ホームの「アプリから」で名前の下に出す、押した先の言葉。押した先は HomeTop の openApp */
+export const AUTO_ACT = { items: '取り込みを開く', route: '品目整理を開く', unrouted: '導線に入れる', hide: '隠すか残すかを決める', stock: '続きを開く', stale: '棚卸を始める', order: '続きを開く' } as const
+/** 自動のやることの種類（id は auto_<店>_<種類>[_<印>]） */
+export function autoKindOf(code: unknown, id: string): keyof typeof AUTO_ACT | null {
+  const head = autoPrefix(code)
+  const k = id.startsWith(head) ? id.slice(head.length).split('_')[0] : ''
+  return k === 'items' || k === 'route' || k === 'unrouted' || k === 'hide' || k === 'stock' || k === 'stale' || k === 'order' ? k : null
+}
 
 /** tasks: この店の自動のやること（消したものも含む） */
 export function planAutoTasks(s: AutoState, tasks: readonly AutoTaskRow[]): AutoOp[] {
