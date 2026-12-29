@@ -85,7 +85,7 @@ function onNoneChip(): void {
           <div class="imp-name">{{ filename || '取り込むファイル' }}</div>
           <div class="imp-sub">{{ records.length.toLocaleString() }}行</div>
         </div>
-        <button v-if="pdfFile" class="imp-pdf" @click="pdfOpen = true"><LineIcon name="file" /> 元のPDF</button>
+        <button v-if="pdfFile" class="imp-pdf" @click="pdfOpen = true"><LineIcon name="file" tone /> 元のPDF</button>
         <button class="imp-x" aria-label="閉じる" @click="emit('close')"><LineIcon name="close" /></button>
       </div>
 

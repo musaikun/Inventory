@@ -61,9 +61,9 @@ function onShareResultMail() {
       <span class="share-url-copy"><LineIcon :name="urlCopied ? 'check' : 'copy'" /></span>
     </button>
     <div class="share-btns">
-      <button v-if="canNativeShare" class="share-btn" @click="onNativeShareResult"><LineIcon name="upload" /> 共有</button>
-      <button class="share-btn" @click="onShareResultLine"><LineIcon name="chat" /> LINE</button>
-      <button class="share-btn" @click="onShareResultMail"><LineIcon name="mail" /> メール</button>
+      <button v-if="canNativeShare" class="share-btn" @click="onNativeShareResult"><LineIcon name="upload" tone /> 共有</button>
+      <button class="share-btn" @click="onShareResultLine"><LineIcon name="chat" tone /> LINE</button>
+      <button class="share-btn" @click="onShareResultMail"><LineIcon name="mail" tone /> メール</button>
     </div>
     <div v-if="shareStale" class="share-expiry expired">
       <LineIcon name="alert" /> この端末の訂正がまだ送信されていません。いまリンクを開くと訂正前の内容が表示されます

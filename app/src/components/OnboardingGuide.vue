@@ -41,14 +41,14 @@ useLayerWhile(() => showOnboarding.value && props.view === 'session', () => dism
         <ol class="onboard-steps">
           <!-- 声で数えるは推さない（User決定 2026-10-19）。みんなで同時に数えるを先に -->
           <li class="onboard-step">
-            <span class="onboard-icon"><LineIcon name="users" /></span>
+            <span class="onboard-icon"><LineIcon name="users" tone /></span>
             <div>
               <strong>みんなで同時に数える</strong>
               <p>「招待して始める」のQRで仲間のスマホをつなぐ。入れた数はすぐ全員の画面にそろいます</p>
             </div>
           </li>
           <li class="onboard-step">
-            <span class="onboard-icon"><LineIcon name="box" /></span>
+            <span class="onboard-icon"><LineIcon name="box" tone /></span>
             <div>
               <strong>場所ごとに手分け</strong>
               <p>冷蔵庫・冷凍庫など、担当の場所を開いて上から数えます。誰かが入力中の品目は黄色</p>
@@ -62,7 +62,7 @@ useLayerWhile(() => showOnboarding.value && props.view === 'session', () => dism
             </div>
           </li>
           <li class="onboard-step">
-            <span class="onboard-icon"><LineIcon name="clipboard" /></span>
+            <span class="onboard-icon"><LineIcon name="clipboard" tone /></span>
             <div>
               <strong>品目がない場合は追加</strong>
               <p>「＋ 品目を追加」フォームからその場で登録できます</p>

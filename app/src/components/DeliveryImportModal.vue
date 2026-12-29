@@ -176,7 +176,7 @@ function onImport(): void {
 
       <!-- 列名で判別できないファイルの受け皿。ここから列を自分で指定して取り込む -->
       <button v-if="parseError" class="map-columns-btn" @click="emit('mapColumns')">
-        <LineIcon name="folders" /> 列を指定して取り込む
+        <LineIcon name="folders" tone /> 列を指定して取り込む
       </button>
 
       <template v-else>

@@ -103,7 +103,7 @@ const fmtDate = fmtSnapshotDate
 
     <!-- ── エラー（期間切れ・未完了・未発見）── -->
     <div v-if="!result" class="guest-empty">
-      <div class="guest-empty-icon"><LineIcon name="lock" /></div>
+      <div class="guest-empty-icon"><LineIcon name="lock" tone /></div>
       <div class="guest-empty-title">閲覧できません</div>
       <div class="guest-empty-msg">{{ errorMessage || 'この棚卸の閲覧期間が終了したか、まだ完了していません。' }}</div>
       <button class="guest-home-btn" @click="emit('home')">ホームへ</button>

@@ -59,7 +59,7 @@ function addFirstAxis() {
         <template v-else-if="sheet === 'sort'">
           <template v-if="can('sort')">
           <button type="button" class="ht-sh-b route" @click="pickSheet(() => openRoute())">
-            <b><LineIcon name="route" /> 導線作成</b>
+            <b><LineIcon name="route" tone /> 導線作成</b>
             <small v-if="hasRoute">{{ routeLabel }}</small>
             <small v-else>棚卸で歩く順番。場所ごとに品目を入れ、その順で数えます</small>
             <span v-if="hasRoute" class="ht-sh-bar" aria-hidden="true"><span :style="{ width: (routeStats.total ? routeStats.done / routeStats.total * 100 : 0) + '%' }"></span></span>
@@ -69,7 +69,7 @@ function addFirstAxis() {
             導線に入っていない品目 {{ routeStats.missing }}<span>入れる <LineIcon name="right" /></span>
           </button>
           <button type="button" class="ht-sh-b" @click="sheet = 'cls'">
-            <b><LineIcon name="sort" /> 並びを作成</b>
+            <b><LineIcon name="sort" tone /> 並びを作成</b>
             <small v-if="axesProgress.length">{{ axesProgress.map(a => `${a.name} ${a.assigned} / ${a.total}`).join(' ・ ') }}</small>
             <small v-else>仕入先・用途などでまとめて並べます</small>
           </button>

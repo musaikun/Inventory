@@ -76,7 +76,7 @@ const { editTriggerEl, openEdit, askDelete } = props.edit
       class="af-rail"
       :aria-hidden="banded ? 'true' : 'false'" :inert="banded || undefined"
     >
-      <button ref="editTriggerEl" class="af-rail-btn gear" :aria-label="`${word}をまとめて編集`" @click="openEdit"><LineIcon name="settings" /></button>
+      <button ref="editTriggerEl" class="af-rail-btn gear" :aria-label="`${word}をまとめて編集`" @click="openEdit"><LineIcon name="settings" tone /></button>
       <button class="af-rail-btn del" :aria-label="`この${word}を消す`" :disabled="!target" @click="askDelete(target)"><LineIcon name="trash" /></button>
     </div>
   </div>

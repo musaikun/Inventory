@@ -1,7 +1,6 @@
 <script setup lang="ts">
 /** ホームの2枚目、メニューの並び（HomeTop から分けた）。押すと pick で何を押したかを返す */
 import { computed } from 'vue'
-import { toneOf } from '../utils/iconTone'
 import { menuSections, type HomeTile } from '../utils/homeTile'
 
 const props = defineProps<{
@@ -24,7 +23,7 @@ const sections = computed(() => menuSections(props.tiles))
           :disabled="s.soon || (s.key === 'stock' && startingKind === 'stock') || (s.key === 'order' && startingKind === 'order')"
           @click="emit('pick', s.key)"
         >
-          <span class="ht-ic" aria-hidden="true" :style="s.soon || s.run || s.hot ? undefined : { color: toneOf(s.key) }">
+          <span class="ht-ic" aria-hidden="true">
             <template v-if="s.live"><i class="ht-halo"></i><i class="ht-spin"></i></template>
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path v-for="d in s.d" :key="d" :d="d" /></svg>
             <i v-if="s.lock" class="ht-lock"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" /></svg></i>
@@ -54,9 +53,8 @@ const sections = computed(() => menuSections(props.tiles))
 .ht-sc.soon .ht-ic { color: #9aabb0; background: #e2e8ea; }
 .ht-sc.soon b { color: #9aabb0; }
 .ht-lock { position: absolute; right: 3px; bottom: 3px; width: 17px; height: 17px; border-radius: 6px; display: grid; place-items: center; font-style: normal; color: #fff; background: #4c6a72; box-shadow: 0 0 0 1.5px #fff; }
-.ht-ic { position: relative; width: 44px; height: 44px; flex: none; margin: 0 0 5px; border-radius: 14px; display: grid; place-items: center; color: var(--primary); background: #f0f1f0; }
+.ht-ic { position: relative; width: 44px; height: 44px; flex: none; margin: 0 0 5px; border-radius: 14px; display: grid; place-items: center; color: var(--icon); background: #f0f1f0; }
 .ht-sc.hot .ht-ic { color: var(--on-accent); background: var(--accent); box-shadow: 0 0 0 2px rgba(47,49,48,.35), 0 6px 14px rgba(47,49,48,.35); }
-.ht-sc.ord .ht-ic { color: #c2410c; background: linear-gradient(145deg, #fff7ed, #ffedd5); }
 /* 始まっている棚卸・発注: 光る（中断中は止まったまま、進行中は外の輪が回って後ろが脈打つ） */
 .ht-ic { position: relative; }
 .ht-ic svg { position: relative; }

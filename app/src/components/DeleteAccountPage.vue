@@ -83,7 +83,7 @@ function onDeleted() {
       </template>
 
       <template v-else>
-        <div class="dap-logo" aria-hidden="true"><LineIcon name="store" /></div>
+        <div class="dap-logo" aria-hidden="true"><LineIcon name="store" tone /></div>
         <h1 class="dap-title">アカウント削除の申請</h1>
         <p class="dap-app">{{ APP_NAME }}</p>
         <p class="dap-text">

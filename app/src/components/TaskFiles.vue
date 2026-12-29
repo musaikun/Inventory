@@ -83,7 +83,7 @@ async function remove(f:Entry){
       <label v-if="ready && canChange && files.length<10" :class="{off:busy}"><LineIcon name="plus" /> 追加<input type="file" aria-label="添付を追加。画像・PDF・文書、各5MBまで" :disabled="busy" :accept="TASK_FILE_ACCEPT" @change="attach" /></label>
     </div>
     <div v-for="f in files" :key="f.id">
-      <button type="button" :disabled="busy" @click="request('file='+encodeURIComponent(f.id),{method:'GET'},f.name)"><LineIcon name="download" /> {{ f.name }} · {{ Math.ceil(f.size/1024) }}KB</button>
+      <button type="button" :disabled="busy" @click="request('file='+encodeURIComponent(f.id),{method:'GET'},f.name)"><LineIcon name="download" tone /> {{ f.name }} · {{ Math.ceil(f.size/1024) }}KB</button>
       <button v-if="canChange" type="button" :disabled="busy" :aria-label="f.name+'を削除'" @click="remove(f)">削除</button>
     </div>
     <small v-if="busy" role="status">通信中…</small>

@@ -118,7 +118,7 @@ useLayerWhile(() => !!edit.value, () => closeEdit())
         <template v-if="favorites.length">
           <span class="ct-sec"><LineIcon name="star" tone /> お気に入り</span>
           <button v-for="t in favorites" :key="t.id" type="button" class="ct-card fav" @click="emit('use-template', t)">
-            <span class="ct-t"><b><LineIcon :name="KIND_ICON[t.kind] ?? ''" size="1em" /> {{ t.name }}</b></span>
+            <span class="ct-t"><b><LineIcon :name="KIND_ICON[t.kind] ?? ''" size="1em" tone /> {{ t.name }}</b></span>
             <span class="ct-p">{{ templateSummary(t) }}</span>
           </button>
         </template>

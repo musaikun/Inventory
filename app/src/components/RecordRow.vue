@@ -46,7 +46,7 @@ function onTap() {
   <div class="rr">
     <button type="button" class="rr-main" :aria-expanded="rec.kind === 'stock' ? undefined : open" @click="onTap">
       <KindTag v-if="tagged" :kind="rec.kind" />
-      <span v-else :class="['rr-ic', rec.kind]" aria-hidden="true"><LineIcon :name="ICON[rec.kind] ?? ''" /></span>
+      <span v-else :class="['rr-ic', rec.kind]" aria-hidden="true"><LineIcon :name="ICON[rec.kind] ?? ''" tone /></span>
       <span class="rr-tm">{{ fmtHm(rec.at) }}</span>
       <span class="rr-tx"><b>{{ rec.title }}</b><small>{{ sub }}</small></span>
       <span class="rr-go" aria-hidden="true"><LineIcon :name="rec.kind === 'stock' ? 'right' : (open ? 'up' : 'down')" /></span>
@@ -57,7 +57,7 @@ function onTap() {
         <span>{{ rec.kind === 'out' ? '−' : rec.kind === 'in' ? '+' : '' }}{{ l.qty }}{{ l.unit || '' }}</span>
       </div>
       <button v-for="o in rec.orders || []" :key="o.id" type="button" class="rr-export" @click="exportOrder = o">
-        <LineIcon name="upload" /> {{ o.supplier ? `${o.supplier}へ送る` : '業者へ送る' }}（品目名と数量を書き出す）
+        <LineIcon name="upload" tone /> {{ o.supplier ? `${o.supplier}へ送る` : '業者へ送る' }}（品目名と数量を書き出す）
       </button>
     </div>
     <OrderExportSheet v-if="exportOrder" :order="exportOrder" @close="exportOrder = null" />
@@ -68,8 +68,7 @@ function onTap() {
 .rr { border-top: 1px solid var(--border); }
 .rr:first-child { border-top: none; }
 .rr-main { width: 100%; display: flex; align-items: center; gap: 10px; padding: 9px 6px; border: none; background: none; font: inherit; color: var(--text); text-align: left; cursor: pointer; }
-.rr-ic { flex: none; width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center; font-size: 14px; }
-.rr-ic.stock { background: #e3e5e4; } .rr-ic.order { background: #ffedd5; } .rr-ic.in { background: #dcfce7; } .rr-ic.out { background: #fee2e2; }
+.rr-ic { flex: none; width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center; font-size: 14px; background: #f0f1f0; }
 .rr-tm { flex: none; width: 40px; font-size: 12px; font-weight: 800; color: var(--text-muted); font-variant-numeric: tabular-nums; }
 .rr-tx { flex: 1; min-width: 0; display: grid; }
 .rr-tx b { font-size: 14px; }

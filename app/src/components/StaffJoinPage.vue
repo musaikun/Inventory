@@ -176,8 +176,8 @@ function pinInput(e: Event): string {
         <div class="sj-wait" aria-hidden="true"><LineIcon name="hourglass" /></div>
         <p class="sj-p"><b>{{ waiting?.name }}</b>さんの参加を申請しました。<br>管理者が承認すると、このままログインします。</p>
         <p class="sj-p sj-small">{{ waiting?.storeName || waiting?.shopCode }} ・ 店舗コード {{ waiting?.shopCode }}</p>
-        <button v-if="canAskNotify" type="button" class="sj-btn sec" @click="askNotify"><LineIcon name="bell" /> 承認されたら通知で知らせる</button>
-        <p v-else-if="notifyOn" class="sj-p sj-small"><LineIcon name="bell" /> 承認されたら、この端末に通知します</p>
+        <button v-if="canAskNotify" type="button" class="sj-btn sec" @click="askNotify"><LineIcon name="bell" tone /> 承認されたら通知で知らせる</button>
+        <p v-else-if="notifyOn" class="sj-p sj-small"><LineIcon name="bell" tone /> 承認されたら、この端末に通知します</p>
         <button type="button" class="sj-btn sec" @click="giveUp">申請をやめる</button>
       </template>
 

@@ -44,7 +44,7 @@ async function onClear() {
   <div :class="['mp', { embedded }]">
     <header v-if="!embedded" class="mp-header">
       <button class="mp-back" @click="emit('back')"><LineIcon name="left" /> 戻る</button>
-      <span class="mp-title"><LineIcon name="folders" /> データ管理</span>
+      <span class="mp-title"><LineIcon name="folders" tone /> データ管理</span>
       <span class="mp-count">{{ itemCount }}件</span>
     </header>
 

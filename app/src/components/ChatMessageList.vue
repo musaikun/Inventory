@@ -40,7 +40,7 @@ function scrollToMsg(id: string): void {
 <template>
   <div ref="listRef" class="chat-messages">
     <div v-if="messages.length === 0" class="chat-empty">
-      <div class="chat-empty-icon"><LineIcon name="chat" /></div>
+      <div class="chat-empty-icon"><LineIcon name="chat" tone /></div>
       <div>まだメッセージはありません</div>
       <div class="chat-empty-hint">「牛乳の数あってますか？」など<br>気軽に送りましょう</div>
     </div>

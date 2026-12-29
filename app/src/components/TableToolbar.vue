@@ -38,7 +38,7 @@ defineSlots<{ filters?: () => unknown }>()
           class="seg-edit"
           title="この並び替えのグループを編集"
           @click.stop="emit('edit-axis', opt.value)"
-        ><LineIcon name="pencil" /></span></button>
+        ><LineIcon name="pencil" tone /></span></button>
       <button
         v-if="canAdd"
         class="seg-btn seg-add"
