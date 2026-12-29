@@ -21,50 +21,60 @@ export const textOf = (v: unknown): string => (typeof v === 'string' ? v : '')
 type LocalEntry = MergeEntry & { enteredBy?: unknown }
 const _entry = (v: unknown): LocalEntry => (isRecord(v) ? v : {})
 
+/** 届いた値を当てる。local を渡すと「自分の値を上書きされた」として、渡さなければ他の人の値として知らせる */
+function _apply(ingredient: string, msg: Msg<'update'>, local?: unknown): void {
+  const unit = msg.unit ?? '', by = msg.enteredBy ?? ''
+  if (local === undefined) hooks.onRemoteUpdate?.(ingredient, msg.qty, unit, by)
+  else hooks.onConflict?.(ingredient, msg.qty, unit, by, local)
+  hooks.onItemUpdate?.(ingredient, msg.qty, unit, by)
+}
+
+/** 同時に入れた（競合）。ホストは自分のキューへ、ゲストはホストへ知らせて品目を止める */
+function _onConflict(ingredient: string, msg: Msg<'update'>, local: unknown, entry: LocalEntry): void {
+  if (state.mode === 'hosting') {
+    // ホスト: 自分が競合を検知 → キューに積む（既存エントリは上書き）
+    putConflict({ ingredient, remoteQty: msg.qty, remoteUnit: msg.unit ?? '', remoteBy: msg.enteredBy ?? '', local })
+    publishConflicts()
+    syncConflictLock()
+    hooks.onConflictNotify?.(ingredient, msg.enteredBy ?? '')
+    return
+  }
+  // ゲスト: ローカルキューには積まずホストへ通知（qty付き）
+  // ホストからの conflict_lock を待たず即座にロックして変更を阻止
+  lockedIngredients.add(ingredient)
+  broadcastConflictNotify(ingredient, {
+    fromName: textOf(entry.enteredBy) || deviceName.value || '',
+    guest: { qty: entry.qty, unit: textOf(entry.unit) }, host: { qty: msg.qty, unit: textOf(msg.unit) },
+  })
+}
+
 export function onUpdate(msg: Msg<'update'>): void {
   noteRev(msg.rev)
   const ingredient = msg.ingredient
   if (typeof ingredient !== 'string') return
   if (msg.fromDeviceId === deviceId) return
   const local = hooks.getInventory?.()?.[ingredient]
-  if (local && state.mode !== 'hosting' && lockedIngredients.has(ingredient)) {
+  if (!local) {
+    // 自分が未入力の品目: 通常更新
+    _apply(ingredient, msg)
+    return
+  }
+  if (state.mode !== 'hosting' && lockedIngredients.has(ingredient)) {
     // ゲスト: 競合中（ホストの解決待ち）の品目に届いた値は、ホストが選んだ解決。新しい競合にせず当てる。
     // 競合中の品目は他の端末からは変えられない（App で止めている）ので、届くのはホストの解決だけ。
     // 以前は自分の入力から3秒以内（CONFLICT_WINDOW_MS）に解決が届くと、もう一度競合として通知し、
     // ゲストは古い値のまま・ホストには同じカードが出直していた（2026-11-27 E2E で発見）。
-    hooks.onRemoteUpdate?.(ingredient, msg.qty, msg.unit ?? '', msg.enteredBy ?? '')
-    hooks.onItemUpdate?.(ingredient, msg.qty, msg.unit ?? '', msg.enteredBy ?? '')
-  } else if (local) {
-    const entry = _entry(local)
-    // localEntry フラグが無い値（リモート同期で入った値）は競合対象にしない
-    if (classifyIncomingUpdate(entry) === 'conflict') {
-      if (state.mode === 'hosting') {
-        // ホスト: 自分が競合を検知 → キューに積む（既存エントリは上書き）
-        putConflict({ ingredient, remoteQty: msg.qty, remoteUnit: msg.unit ?? '', remoteBy: msg.enteredBy ?? '', local })
-        publishConflicts()
-        syncConflictLock()
-        hooks.onConflictNotify?.(ingredient, msg.enteredBy ?? '')
-      } else {
-        // ゲスト: ローカルキューには積まずホストへ通知（qty付き）
-        // ホストからの conflict_lock を待たず即座にロックして変更を阻止
-        lockedIngredients.add(ingredient)
-        broadcastConflictNotify(ingredient, textOf(entry.enteredBy) || deviceName.value || '', entry.qty, textOf(entry.unit), msg.qty, textOf(msg.unit))
-      }
-    } else if (entry.localEntry) {
-      // 時間差あり: 自分が入れた値を相手が後から上書き → 「あなた: …」のトースト、リモート値を適用
-      hooks.onConflict?.(ingredient, msg.qty, msg.unit ?? '', msg.enteredBy ?? '', local)
-      hooks.onItemUpdate?.(ingredient, msg.qty, msg.unit ?? '', msg.enteredBy ?? '')
-    } else {
-      // 他の人が入れた値（同期で届いた値）が直っただけ。自分は入れていないので「あなた: …」とは出さない
-      //（2026-11-30 実機: 見ていただけのホストに「（あなた: 4ﾎﾝ）」と出た）
-      hooks.onRemoteUpdate?.(ingredient, msg.qty, msg.unit ?? '', msg.enteredBy ?? '')
-      hooks.onItemUpdate?.(ingredient, msg.qty, msg.unit ?? '', msg.enteredBy ?? '')
-    }
-  } else {
-    // 自分が未入力の品目: 通常更新
-    hooks.onRemoteUpdate?.(ingredient, msg.qty, msg.unit ?? '', msg.enteredBy ?? '')
-    hooks.onItemUpdate?.(ingredient, msg.qty, msg.unit ?? '', msg.enteredBy ?? '')
+    _apply(ingredient, msg)
+    return
   }
+  const entry = _entry(local)
+  // localEntry フラグが無い値（リモート同期で入った値）は競合対象にしない
+  if (classifyIncomingUpdate(entry) === 'conflict') _onConflict(ingredient, msg, local, entry)
+  // 時間差あり: 自分が入れた値を相手が後から上書き → 「あなた: …」のトースト、リモート値を適用
+  else if (entry.localEntry) _apply(ingredient, msg, local)
+  // 他の人が入れた値（同期で届いた値）が直っただけ。自分は入れていないので「あなた: …」とは出さない
+  //（2026-11-30 実機: 見ていただけのホストに「（あなた: 4ﾎﾝ）」と出た）
+  else _apply(ingredient, msg)
 }
 
 export function onRemove(msg: Msg<'remove'>): void {

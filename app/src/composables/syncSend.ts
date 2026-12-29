@@ -94,8 +94,14 @@ export function broadcastTyping(ingredient: string, active: boolean): void {
   sendIfOpen({ type: 'typing', ingredient, active })
 }
 
-export function broadcastConflictNotify(ingredient: string, fromName: string, guestQty: unknown, guestUnit: string | undefined, hostQty: unknown, hostUnit: string | undefined): void {
-  sendIfOpen({ type: 'conflict_notify', ingredient, fromName, guestQty, guestUnit, hostQty, hostUnit })
+/** 競合の知らせ（ゲスト → ホスト）。guest は自分の値と入れた人、host はルームから届いた値 */
+export interface ConflictSides {
+  fromName: string
+  guest: { qty: unknown, unit: string | undefined }
+  host: { qty: unknown, unit: string | undefined }
+}
+export function broadcastConflictNotify(ingredient: string, { fromName, guest, host }: ConflictSides): void {
+  sendIfOpen({ type: 'conflict_notify', ingredient, fromName, guestQty: guest.qty, guestUnit: guest.unit, hostQty: host.qty, hostUnit: host.unit })
 }
 
 export function broadcastItemAddRequest(name: string, unit: string | null | undefined, code: string | null | undefined, requestId: string): void {
