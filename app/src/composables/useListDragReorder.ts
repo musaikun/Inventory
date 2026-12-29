@@ -59,250 +59,266 @@ export interface ListDragReorderOptions {
  *   keyAttr 行のキーを持つ dataset のキー名（既定 'key' = data-key）／currentOrder 現在の並び（保存済みの値）／commitOrder 指を離したときに1回だけ呼ぶ／
  *   focusAfterKeyboard 上下キーで動かした後の焦点
  */
-export function useListDragReorder({
+/** 状態と、使う他の composable */
+function _listDragReorderSetup({
   listEl, rowSelector, ignoreSelector = '', keyAttr = 'key',
   currentOrder, commitOrder, focusAfterKeyboard,
 }: ListDragReorderOptions) {
+  // 動くたびに変わる値（画面には出さない）。関数どうしで同じものを読み書きする
+  const lv: { _dragRow: HTMLElement | null, _dragCaptureEl: HTMLElement | null, _dragPointerId: number | null, _dragY0: number, _dragOrder: string[] | null, _holdTimer: ReturnType<typeof setTimeout> | undefined, _holdRow: HTMLElement | null, _holdPointerId: number | null, _holdX: number, _holdY: number, _holdLastY: number, _edgeRaf: number, _edgeDir: number } = {
+    _dragRow: null, _dragCaptureEl: null, _dragPointerId: null, _dragY0: 0, _dragOrder: null, _holdTimer: undefined, _holdRow: null, _holdPointerId: null, _holdX: 0, _holdY: 0, _holdLastY: 0, _edgeRaf: 0, _edgeDir: 0,
+  }
   const reduceMotion = typeof matchMedia === 'function'
     && matchMedia('(prefers-reduced-motion: reduce)').matches
 
-  let _dragRow: HTMLElement | null = null, _dragCaptureEl: HTMLElement | null = null, _dragPointerId: number | null = null, _dragY0 = 0
-  let _dragOrder: string[] | null = null
-  let _holdTimer: ReturnType<typeof setTimeout> | undefined, _holdRow: HTMLElement | null = null, _holdPointerId: number | null = null
-  let _holdX = 0, _holdY = 0, _holdLastY = 0
-  let _edgeRaf = 0, _edgeDir = 0
   const _rowShift = new WeakMap<HTMLElement, Animation>()
   const _shiftAnimations = new Set<Animation>()
 
   const rowKey = (row: HTMLElement | null | undefined): string | undefined => row?.dataset?.[keyAttr]
   const domOrder = (): string[] => _rows(listEl.value).map(rowKey).filter((k): k is string => k != null)
+  return {
+    listEl, rowSelector, ignoreSelector, keyAttr, currentOrder, commitOrder, focusAfterKeyboard, reduceMotion, _rowShift, _shiftAnimations,
+    rowKey, domOrder, lv,
+  }
+}
+type ListDragReorderAx = ReturnType<typeof _listDragReorderSetup>
 
-  // ── 掴むまで ──────────────────────────────────────────────
-  function _stopHoldTimer(): void {
-    clearTimeout(_holdTimer)
-    _holdTimer = undefined
-    _holdRow?.classList.remove('holding')
-    _holdRow = null
-  }
-  function _clearHold(): void {
-    _stopHoldTimer()
-    _holdPointerId = null
-  }
-  // 持ち切ったところで掴む。開始位置はここでの指の位置にする（押した場所を基準にすると、
-  // 持っている間のわずかなぶれの分だけ行が最初に跳ねる）。
-  function _armDrag(y: number): void {
-    const row = _holdRow
-    row?.classList.remove('holding')
-    _clearHold()
-    if (!row || _dragRow) return
-    // 直前のswapでこの行自身がまだ移動中なら、WAAPIのtransformが指追従の
-    // inline transformより優先される前に、その補間を終点へ戻す。
-    cancelRowShift(row)
-    _dragRow = row
-    // 動かす行やその子へcaptureを置くと、DOM順を入れ替えた瞬間にスマホが
-    // lostpointercaptureを発火し、1段目でドラッグが終わる。移動しない一覧側で捕捉する。
-    _dragCaptureEl = listEl.value
-    _dragY0 = y
-    _dragOrder = [...currentOrder()]
-    row.classList.add('drag')
-    listEl.value?.classList.add('dragging')
-    if (_dragPointerId != null) _dragCaptureEl?.setPointerCapture?.(_dragPointerId)
-    navigator.vibrate?.(10)
-  }
+// ── 掴むまで ──────────────────────────────────────────────
+function _stopHoldTimer(ax: ListDragReorderAx): void {
+  clearTimeout(ax.lv._holdTimer)
+  ax.lv._holdTimer = undefined
+  ax.lv._holdRow?.classList.remove('holding')
+  ax.lv._holdRow = null
+}
 
-  function onDown(e: PointerEvent): void {
-    if (_dragRow || _holdTimer || e.isPrimary === false) return
-    if (ignoreSelector && e.target instanceof Element && e.target.closest(ignoreSelector)) return
-    const row = _rowOf(e.target, rowSelector)
-    if (!row || !listEl.value?.contains(row)) return
-    _holdRow = row
-    _holdPointerId = e.pointerId ?? null
-    _dragPointerId = _holdPointerId
-    _holdX = e.clientX; _holdY = e.clientY; _holdLastY = e.clientY
-    row.classList.add('holding')
-    _holdTimer = setTimeout(() => _armDrag(_holdLastY), HOLD_MS)
-  }
+function _clearHold(ax: ListDragReorderAx): void {
+  _stopHoldTimer(ax)
+  ax.lv._holdPointerId = null
+}
 
-  function onMove(e: PointerEvent): void {
-    // まだ掴んでいない指。動いたら掴む意図ではなかったとみて降り、スクロールはブラウザに任せる
-    if (!_dragRow && _holdPointerId != null && pointerMatches(e, _holdPointerId)) {
-      if (_holdTimer
-          && (Math.abs(e.clientX - _holdX) > HOLD_SLOP || Math.abs(e.clientY - _holdY) > HOLD_SLOP)) {
-        _clearHold()
-        _dragPointerId = null
-      }
-      _holdLastY = e.clientY
-      return
+// 持ち切ったところで掴む。開始位置はここでの指の位置にする（押した場所を基準にすると、
+// 持っている間のわずかなぶれの分だけ行が最初に跳ねる）。
+function _armDrag(ax: ListDragReorderAx, y: number): void {
+  const row = ax.lv._holdRow
+  row?.classList.remove('holding')
+  _clearHold(ax)
+  if (!row || ax.lv._dragRow) return
+  // 直前のswapでこの行自身がまだ移動中なら、WAAPIのtransformが指追従の
+  // inline transformより優先される前に、その補間を終点へ戻す。
+  cancelRowShift(ax, row)
+  ax.lv._dragRow = row
+  // 動かす行やその子へcaptureを置くと、DOM順を入れ替えた瞬間にスマホが
+  // lostpointercaptureを発火し、1段目でドラッグが終わる。移動しない一覧側で捕捉する。
+  ax.lv._dragCaptureEl = ax.listEl.value
+  ax.lv._dragY0 = y
+  ax.lv._dragOrder = [...ax.currentOrder()]
+  row.classList.add('drag')
+  ax.listEl.value?.classList.add('dragging')
+  if (ax.lv._dragPointerId != null) ax.lv._dragCaptureEl?.setPointerCapture?.(ax.lv._dragPointerId)
+  navigator.vibrate?.(10)
+}
+
+function onDown(ax: ListDragReorderAx, e: PointerEvent): void {
+  if (ax.lv._dragRow || ax.lv._holdTimer || e.isPrimary === false) return
+  if (ax.ignoreSelector && e.target instanceof Element && e.target.closest(ax.ignoreSelector)) return
+  const row = _rowOf(e.target, ax.rowSelector)
+  if (!row || !ax.listEl.value?.contains(row)) return
+  ax.lv._holdRow = row
+  ax.lv._holdPointerId = e.pointerId ?? null
+  ax.lv._dragPointerId = ax.lv._holdPointerId
+  ax.lv._holdX = e.clientX; ax.lv._holdY = e.clientY; ax.lv._holdLastY = e.clientY
+  row.classList.add('holding')
+  ax.lv._holdTimer = setTimeout(() => _armDrag(ax, ax.lv._holdLastY), HOLD_MS)
+}
+
+function onMove(ax: ListDragReorderAx, e: PointerEvent): void {
+  // まだ掴んでいない指。動いたら掴む意図ではなかったとみて降り、スクロールはブラウザに任せる
+  if (!ax.lv._dragRow && ax.lv._holdPointerId != null && pointerMatches(e, ax.lv._holdPointerId)) {
+    if (ax.lv._holdTimer
+        && (Math.abs(e.clientX - ax.lv._holdX) > HOLD_SLOP || Math.abs(e.clientY - ax.lv._holdY) > HOLD_SLOP)) {
+      _clearHold(ax)
+      ax.lv._dragPointerId = null
     }
-    const dragRow = _dragRow
-    if (!dragRow || !pointerMatches(e, _dragPointerId)) return
-    if (e.cancelable) e.preventDefault()
-    dragRow.style.transition = 'none'
-    dragRow.style.transform = `translateY(${e.clientY - _dragY0}px)`
-    edgeScroll(e.clientY)
-    // 掴んだ行は指に追従しているので、指の位置でいちばん上に居るのは常に自分自身。
-    // 重なり全部から自分以外の最初の行を選ばないと、入れ替え先が永久に見つからない。
-    const over = document.elementsFromPoint(e.clientX, e.clientY)
-      .map(el => _rowOf(el, rowSelector))
-      .find(r => r && r !== dragRow)
-    if (!over) return
-    const rows = _rows(listEl.value)
-    const from = rows.indexOf(dragRow), to = rows.indexOf(over)
-    if (from < 0 || to < 0) return
-    // 触れた時点では入れ替えない。中点を越えてから動かす（触れただけで避けると
-    // 「避けすぎ」に見えるうえ、境界で行ったり来たりしてぶれる）。
-    const box = over.getBoundingClientRect()
-    const mid = box.top + box.height / 2
-    if (to > from ? e.clientY < mid : e.clientY > mid) return
-
-    flipRows(() => {
-      listEl.value?.insertBefore(dragRow, from < to ? over.nextSibling : over)
-    })
-    _dragOrder = domOrder()
-    _dragY0 = e.clientY                      // 入れ替えた行は指の位置へ移っている
-    dragRow.style.transform = ''
-    navigator.vibrate?.(6)
+    ax.lv._holdLastY = e.clientY
+    return
   }
+  const dragRow = ax.lv._dragRow
+  if (!dragRow || !pointerMatches(e, ax.lv._dragPointerId)) return
+  if (e.cancelable) e.preventDefault()
+  dragRow.style.transition = 'none'
+  dragRow.style.transform = `translateY(${e.clientY - ax.lv._dragY0}px)`
+  edgeScroll(ax, e.clientY)
+  // 掴んだ行は指に追従しているので、指の位置でいちばん上に居るのは常に自分自身。
+  // 重なり全部から自分以外の最初の行を選ばないと、入れ替え先が永久に見つからない。
+  const over = document.elementsFromPoint(e.clientX, e.clientY)
+    .map(el => _rowOf(el, ax.rowSelector))
+    .find(r => r && r !== dragRow)
+  if (!over) return
+  const rows = _rows(ax.listEl.value)
+  const from = rows.indexOf(dragRow), to = rows.indexOf(over)
+  if (from < 0 || to < 0) return
+  // 触れた時点では入れ替えない。中点を越えてから動かす（触れただけで避けると
+  // 「避けすぎ」に見えるうえ、境界で行ったり来たりしてぶれる）。
+  const box = over.getBoundingClientRect()
+  const mid = box.top + box.height / 2
+  if (to > from ? e.clientY < mid : e.clientY > mid) return
 
-  function onUp(e?: PointerEvent): void {
-    if (_holdPointerId != null && (!e || pointerMatches(e, _holdPointerId))) {
-      // 持ち切る前に離した＝掴む意図ではなかった。何も起こさない
-      _clearHold()
-      if (!_dragRow) _dragPointerId = null
-    }
-    if (!_dragRow || (e && !pointerMatches(e, _dragPointerId))) return
-    const row = _dragRow
-    const captureEl = _dragCaptureEl
-    const pointerId = _dragPointerId
-    const order = _dragOrder
-    row.style.transition = `transform ${reduceMotion ? FLIP_MS_REDUCED : DROP_MS}ms ${reduceMotion ? FLIP_EASE_REDUCED : DROP_EASE}`
+  flipRows(ax, () => {
+    ax.listEl.value?.insertBefore(dragRow, from < to ? over.nextSibling : over)
+  })
+  ax.lv._dragOrder = ax.domOrder()
+  ax.lv._dragY0 = e.clientY                      // 入れ替えた行は指の位置へ移っている
+  dragRow.style.transform = ''
+  navigator.vibrate?.(6)
+}
+
+function onUp(ax: ListDragReorderAx, e?: PointerEvent): void {
+  if (ax.lv._holdPointerId != null && (!e || pointerMatches(e, ax.lv._holdPointerId))) {
+    // 持ち切る前に離した＝掴む意図ではなかった。何も起こさない
+    _clearHold(ax)
+    if (!ax.lv._dragRow) ax.lv._dragPointerId = null
+  }
+  if (!ax.lv._dragRow || (e && !pointerMatches(e, ax.lv._dragPointerId))) return
+  const row = ax.lv._dragRow
+  const captureEl = ax.lv._dragCaptureEl
+  const pointerId = ax.lv._dragPointerId
+  const order = ax.lv._dragOrder
+  row.style.transition = `transform ${ax.reduceMotion ? FLIP_MS_REDUCED : DROP_MS}ms ${ax.reduceMotion ? FLIP_EASE_REDUCED : DROP_EASE}`
+  row.style.transform = ''
+  row.classList.remove('drag')
+  ax.listEl.value?.classList.remove('dragging')
+  ax.lv._dragRow = null
+  ax.lv._dragCaptureEl = null
+  ax.lv._dragPointerId = null
+  ax.lv._dragOrder = null
+  stopEdgeScroll(ax)
+  // stateを先に片付ける。release直後のlostpointercaptureが同期発火しても二重確定しない。
+  try { if (pointerId != null) captureEl?.releasePointerCapture?.(pointerId) } catch { /* 既に解放済み */ }
+  if (order && order.join(SEP) !== ax.currentOrder().join(SEP)) ax.commitOrder(order)
+}
+
+// 掴んでいる間だけ既定の動作（一覧のスクロール）を止める
+function onTouchMove(ax: ListDragReorderAx, e: TouchEvent): void {
+  if (ax.lv._dragRow && e.cancelable) e.preventDefault()
+}
+
+function moveByKeyboard(ax: ListDragReorderAx, key: string, delta: number): void {
+  if (ax.lv._dragRow || !delta) return
+  const rows = _rows(ax.listEl.value)
+  const from = rows.findIndex(row => ax.rowKey(row) === key)
+  const to = Math.max(0, Math.min(rows.length - 1, from + delta))
+  if (from < 0 || to === from) return
+  const row = rows[from]
+  const over = rows[to]
+  if (!row || !over) return
+  flipRows(ax, () => {
+    ax.listEl.value?.insertBefore(row, from < to ? over.nextSibling : over)
+  })
+  ax.commitOrder(ax.domOrder())
+  ax.focusAfterKeyboard?.(row)
+}
+
+function onKeydown(ax: ListDragReorderAx, e: KeyboardEvent, key: string): void {
+  if (!['ArrowUp', 'ArrowDown'].includes(e.key)) return
+  e.preventDefault()
+  e.stopPropagation()
+  moveByKeyboard(ax, key, e.key === 'ArrowUp' ? -1 : 1)
+}
+
+// ── 入れ替えの見せ方（FLIP）──────────────────────────────
+// 並べ替えは「どれがどこへ動いたか」が分からないと結果を確かめられないので、
+// 瞬間移動させず、退く行が滑って場所を空ける。掴んでいる行は指の下に居るべきなので動かさない。
+function flipRows(ax: ListDragReorderAx, mutate: () => void): void {
+  const rows = _rows(ax.listEl.value)
+  // 走っているanimation込みの「いま目に見えている位置」を先に取る。DOMを動かした後で
+  // 以前のanimationを外し、新しい終点との差を取り直すと、連続swapや反転でも瞬間移動しない。
+  const before = new Map(rows.map(r => [r, r.getBoundingClientRect().top]))
+  mutate()
+  const ms   = ax.reduceMotion ? FLIP_MS_REDUCED : FLIP_MS
+  const ease = ax.reduceMotion ? FLIP_EASE_REDUCED : FLIP_EASE
+  for (const r of rows) {
+    if (r === ax.lv._dragRow) continue
+    cancelRowShift(ax, r)
+    const d = (before.get(r) ?? 0) - r.getBoundingClientRect().top
+    if (!d) continue
+    animateRowShift(ax, r, d, ms, ease)
+  }
+}
+
+function cancelRowShift(ax: ListDragReorderAx, row: HTMLElement): void {
+  const animation = ax._rowShift.get(row)
+  if (animation) {
+    ax._rowShift.delete(row)
+    ax._shiftAnimations.delete(animation)
+    try { animation.cancel() } catch { /* 既に終了済み */ }
+  }
+  // Web Animations API が無い環境で使うfallbackのinline styleも終点へ戻す。
+  if (row !== ax.lv._dragRow) {
+    row.style.transition = ''
     row.style.transform = ''
-    row.classList.remove('drag')
-    listEl.value?.classList.remove('dragging')
-    _dragRow = null
-    _dragCaptureEl = null
-    _dragPointerId = null
-    _dragOrder = null
-    stopEdgeScroll()
-    // stateを先に片付ける。release直後のlostpointercaptureが同期発火しても二重確定しない。
-    try { if (pointerId != null) captureEl?.releasePointerCapture?.(pointerId) } catch { /* 既に解放済み */ }
-    if (order && order.join(SEP) !== currentOrder().join(SEP)) commitOrder(order)
   }
+}
 
-  // 掴んでいる間だけ既定の動作（一覧のスクロール）を止める
-  function onTouchMove(e: TouchEvent): void {
-    if (_dragRow && e.cancelable) e.preventDefault()
-  }
-
-  function moveByKeyboard(key: string, delta: number): void {
-    if (_dragRow || !delta) return
-    const rows = _rows(listEl.value)
-    const from = rows.findIndex(row => rowKey(row) === key)
-    const to = Math.max(0, Math.min(rows.length - 1, from + delta))
-    if (from < 0 || to === from) return
-    const row = rows[from]
-    const over = rows[to]
-    if (!row || !over) return
-    flipRows(() => {
-      listEl.value?.insertBefore(row, from < to ? over.nextSibling : over)
-    })
-    commitOrder(domOrder())
-    focusAfterKeyboard?.(row)
-  }
-  function onKeydown(e: KeyboardEvent, key: string): void {
-    if (!['ArrowUp', 'ArrowDown'].includes(e.key)) return
-    e.preventDefault()
-    e.stopPropagation()
-    moveByKeyboard(key, e.key === 'ArrowUp' ? -1 : 1)
-  }
-
-  // ── 入れ替えの見せ方（FLIP）──────────────────────────────
-  // 並べ替えは「どれがどこへ動いたか」が分からないと結果を確かめられないので、
-  // 瞬間移動させず、退く行が滑って場所を空ける。掴んでいる行は指の下に居るべきなので動かさない。
-  function flipRows(mutate: () => void): void {
-    const rows = _rows(listEl.value)
-    // 走っているanimation込みの「いま目に見えている位置」を先に取る。DOMを動かした後で
-    // 以前のanimationを外し、新しい終点との差を取り直すと、連続swapや反転でも瞬間移動しない。
-    const before = new Map(rows.map(r => [r, r.getBoundingClientRect().top]))
-    mutate()
-    const ms   = reduceMotion ? FLIP_MS_REDUCED : FLIP_MS
-    const ease = reduceMotion ? FLIP_EASE_REDUCED : FLIP_EASE
-    for (const r of rows) {
-      if (r === _dragRow) continue
-      cancelRowShift(r)
-      const d = (before.get(r) ?? 0) - r.getBoundingClientRect().top
-      if (!d) continue
-      animateRowShift(r, d, ms, ease)
-    }
-  }
-
-  function cancelRowShift(row: HTMLElement): void {
-    const animation = _rowShift.get(row)
+function animateRowShift(ax: ListDragReorderAx, row: HTMLElement, delta: number, ms: number, ease: string): void {
+  const frames = [
+    { transform: `translateY(${delta}px)` },
+    { transform: 'translateY(0)' },
+  ]
+  if (typeof row.animate === 'function') {
+    const animation = row.animate(frames, { duration: ms, easing: ease })
     if (animation) {
-      _rowShift.delete(row)
-      _shiftAnimations.delete(animation)
-      try { animation.cancel() } catch { /* 既に終了済み */ }
-    }
-    // Web Animations API が無い環境で使うfallbackのinline styleも終点へ戻す。
-    if (row !== _dragRow) {
-      row.style.transition = ''
-      row.style.transform = ''
-    }
-  }
-
-  function animateRowShift(row: HTMLElement, delta: number, ms: number, ease: string): void {
-    const frames = [
-      { transform: `translateY(${delta}px)` },
-      { transform: 'translateY(0)' },
-    ]
-    if (typeof row.animate === 'function') {
-      const animation = row.animate(frames, { duration: ms, easing: ease })
-      if (animation) {
-        _rowShift.set(row, animation)
-        _shiftAnimations.add(animation)
-        const clear = () => {
-          if (_rowShift.get(row) === animation) _rowShift.delete(row)
-          _shiftAnimations.delete(animation)
-        }
-        animation.onfinish = clear
-        animation.oncancel = clear
+      ax._rowShift.set(row, animation)
+      ax._shiftAnimations.add(animation)
+      const clear = () => {
+        if (ax._rowShift.get(row) === animation) ax._rowShift.delete(row)
+        ax._shiftAnimations.delete(animation)
       }
-      return
+      animation.onfinish = clear
+      animation.oncancel = clear
     }
-    // 古いWebView向けfallback。開始位置を確定してから終点へ補間する。
-    row.style.transition = 'none'
-    row.style.transform = `translateY(${delta}px)`
-    void row.offsetHeight
-    row.style.transition = `transform ${ms}ms ${ease}`
-    row.style.transform = 'translateY(0)'
+    return
   }
+  // 古いWebView向けfallback。開始位置を確定してから終点へ補間する。
+  row.style.transition = 'none'
+  row.style.transform = `translateY(${delta}px)`
+  void row.offsetHeight
+  row.style.transition = `transform ${ms}ms ${ease}`
+  row.style.transform = 'translateY(0)'
+}
 
-  function edgeScroll(y: number): void {
-    const el = listEl.value
-    if (!el) return
-    const r = el.getBoundingClientRect()
-    _edgeDir = y < r.top + EDGE ? -1 : y > r.bottom - EDGE ? 1 : 0
-    if (!_edgeDir) return stopEdgeScroll()
-    if (_edgeRaf) return
-    const step = (): void => {
-      if (!_dragRow || !_edgeDir) return stopEdgeScroll()
-      el.scrollTop += _edgeDir * EDGE_SPEED
-      _edgeRaf = requestAnimationFrame(step)
-    }
-    _edgeRaf = requestAnimationFrame(step)
+function edgeScroll(ax: ListDragReorderAx, y: number): void {
+  const el = ax.listEl.value
+  if (!el) return
+  const r = el.getBoundingClientRect()
+  ax.lv._edgeDir = y < r.top + EDGE ? -1 : y > r.bottom - EDGE ? 1 : 0
+  if (!ax.lv._edgeDir) return stopEdgeScroll(ax)
+  if (ax.lv._edgeRaf) return
+  const step = (): void => {
+    if (!ax.lv._dragRow || !ax.lv._edgeDir) return stopEdgeScroll(ax)
+    el.scrollTop += ax.lv._edgeDir * EDGE_SPEED
+    ax.lv._edgeRaf = requestAnimationFrame(step)
   }
-  function stopEdgeScroll(): void { cancelAnimationFrame(_edgeRaf); _edgeRaf = 0; _edgeDir = 0 }
+  ax.lv._edgeRaf = requestAnimationFrame(step)
+}
 
-  /** 画面を閉じるときに必ず呼ぶ。掴んだままの行と走っているanimationを片付ける */
-  function cleanup(): void {
-    _clearHold()
-    if (_dragRow) onUp()
-    stopEdgeScroll()
-    for (const animation of _shiftAnimations) {
-      try { animation.cancel() } catch { /* 既に終了済み */ }
-    }
-    _shiftAnimations.clear()
+function stopEdgeScroll(ax: ListDragReorderAx): void { cancelAnimationFrame(ax.lv._edgeRaf); ax.lv._edgeRaf = 0; ax.lv._edgeDir = 0 }
+
+/** 画面を閉じるときに必ず呼ぶ。掴んだままの行と走っているanimationを片付ける */
+function cleanup(ax: ListDragReorderAx): void {
+  _clearHold(ax)
+  if (ax.lv._dragRow) onUp(ax)
+  stopEdgeScroll(ax)
+  for (const animation of ax._shiftAnimations) {
+    try { animation.cancel() } catch { /* 既に終了済み */ }
   }
+  ax._shiftAnimations.clear()
+}
 
-  return { onDown, onMove, onUp, onTouchMove, onKeydown, moveByKeyboard, cleanup }
+export function useListDragReorder(...args: Parameters<typeof _listDragReorderSetup>) {
+  const ax = _listDragReorderSetup(...args)
+  const bind = <A extends unknown[], R>(f: (ax: ListDragReorderAx, ...a: A) => R) => (...a: A): R => f(ax, ...a)
+  return {
+    onDown: bind(onDown), onMove: bind(onMove), onUp: bind(onUp), onTouchMove: bind(onTouchMove), onKeydown: bind(onKeydown),
+    moveByKeyboard: bind(moveByKeyboard), cleanup: bind(cleanup),
+  }
 }

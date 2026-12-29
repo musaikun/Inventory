@@ -96,10 +96,9 @@ function layoutOf(grid: GridRecipe | null): GridLayout | null {
 }
 function sizeOf(l: GridLayout | null): number { return Math.max(1, (l?.cols ?? 1) * (l?.rows ?? 1)) }
 
-export function usePdfGridSetup(
-  props: PdfGridSetupProps,
-  { close, ready, countEl }: { close: () => void, ready: (p: GridReady) => void, countEl: Ref<HTMLElement | null> },
-) {
+/** 状態と、使う他の composable */
+function _pdfGridSetupSetup(props: PdfGridSetupProps,
+  { close, ready, countEl }: { close: () => void, ready: (p: GridReady) => void, countEl: Ref<HTMLElement | null> },) {
   const pages   = computed(() => toPdfPages(props.pages))
   const initial = computed(() => toGridRecipe(props.initial))
   const first   = initial.value
@@ -127,37 +126,6 @@ export function usePdfGridSetup(
     return c ? { cols: c.cols, rows: c.rows } : { cols: 1, rows: 1 }
   })
 
-  /** PDFが開けたら、枚数と割り方を見当てて選択済みにしておく */
-  function onLoaded({ readingPages }: { readingPages?: readonly { tokens: GridToken[] }[] | null }): void {
-    if (initial.value) return
-    const d = detectLayout((readingPages ?? []).map(p => ({ tokens: p.tokens, rotate: 0 })))
-    detected.value = d
-    if (d) { count.value = d.count; pickIdx.value = 0 }
-    scrollCountIntoView()
-  }
-
-  // 9枚の紙で「選択済みの9が画面の外」だと、いま直そうとしている混乱そのものになる
-  function scrollCountIntoView(): void {
-    void nextTick(() => {
-      const el = countEl.value?.querySelector('.gs-num.on')
-      el?.scrollIntoView?.({ block: 'nearest', inline: 'center' })
-    })
-  }
-  function pickCount(n: number): void {
-    if (count.value === n) return
-    count.value = n
-    pickIdx.value = 0
-    edges.value = null
-    picked.value = null
-  }
-  /** 自動の割り方が違ったときの逃げ道。候補を順に切り替える */
-  function cycleLayout(): void {
-    if (cands.value.length < 2) return
-    pickIdx.value = (pickIdx.value + 1) % cands.value.length
-    edges.value = null
-    picked.value = null
-  }
-
   const rowFactor = computed(() => ROW_STEPS[rowStep.value] ?? 0.5)
 
   /**
@@ -169,13 +137,6 @@ export function usePdfGridSetup(
    */
   const headCands = computed(() => (pageHeads(pages.value, { rowFactor: rowFactor.value })[0] ?? []))
   const headOn = (t: GridHead): boolean => heads.value.some(h => h.x === t.x && h.y === t.y)
-  function toggleHead(t: GridHead): void {
-    heads.value = headOn(t)
-      ? heads.value.filter(h => !(h.x === t.x && h.y === t.y))
-      : [...heads.value, { x: t.x, y: t.y }]
-    picked.value = null
-  }
-
   const build = computed(() => {
     if (step.value >= 2) {
       return pdfPagesToTable(pages.value, {
@@ -206,38 +167,6 @@ export function usePdfGridSetup(
     return oddOnly.value ? all.filter(x => oddSet.value.has(x.i)) : all
   })
 
-  // 直した内容は「自動で決まった境界」から始める。触るまでは自動のまま任せる
-  function currentEdges(): number[] { return edges.value ?? [...build.value.edges] }
-
-  /** 左の列と合わせる（境界を1本消す） */
-  function mergeLeft(i: number): void {
-    if (i <= 0) return
-    const next = currentEdges()
-    next.splice(i - 1, 1)
-    edges.value = next
-    picked.value = null
-  }
-  /** この列を分ける（紙の上でいちばん広く空いているところに境界を足す） */
-  function splitCol(i: number): void {
-    const cur = currentEdges()
-    const at = suggestEdge(pages.value, { layout: layout.value, rowFactor: rowFactor.value, edges: cur }, i)
-    if (at === null) return
-    edges.value = [...cur, at].sort((a, b) => a - b)
-    picked.value = null
-  }
-  const canSplit = (i: number): boolean => step.value >= 2 &&
-    suggestEdge(pages.value, { layout: layout.value, rowFactor: rowFactor.value, edges: currentEdges() }, i) !== null
-
-  function resetEdges(): void { edges.value = null; picked.value = null }
-
-  /**
-   * 行の高さ。**向きに注意** ── 倍率を上げるほど、近い行どうしが1行にまとまる
-   * （`rowTolOf` が「文字の高さ×倍率」を同じ行とみなす幅にしている）。
-   * 以前のボタンはここが逆で、「2行に割れている」を押すとさらに割れていた。
-   */
-  function fixRowSplit(): void { if (rowStep.value < ROW_STEPS.length - 1) rowStep.value++; picked.value = null }
-  function fixRowStuck(): void { if (rowStep.value > 0) rowStep.value--; picked.value = null }
-
   const paperCols = computed(() => Math.max(0, colCount.value - heads.value.length))
 
   /**
@@ -254,13 +183,6 @@ export function usePdfGridSetup(
     if (!p) return ''
     return rows.value[p.row]?.[p.col] ?? ''
   })
-  function tapCell(row: number, col: number): void {
-    const p = picked.value
-    picked.value = p && p.row === row && p.col === col ? null : { row, col }
-  }
-
-  /* ---------------- 下の 戻る / 次へ ---------------- */
-
   const canGo = computed(() => rows.value.length >= 2 && colCount.value >= 2)
   // 次へが押せない理由は、押せないボタンの隣に出す（押せないだけだと手が止まる）
   const blockedWhy = computed(() => {
@@ -270,45 +192,144 @@ export function usePdfGridSetup(
   })
   const nextLabel = computed(() => (step.value < 2 ? '次へ' : 'この表で進む'))
   const backLabel = computed(() => (step.value > 1 ? '戻る' : 'やめる'))
-
-  function back(): void {
-    // 覚えている読み方で開いたときも、枚数へは戻れる（その紙で枚数が違うことがある）
-    if (step.value > 1) { step.value--; picked.value = null; scrollCountIntoView() }
-    else close()
-  }
-  function next(): void {
-    if (step.value < 2) { step.value = 2; picked.value = null; return }
-    if (!canGo.value) return
-    ready({
-      csvText: rowsToCsv(rows.value),
-      // 「この表の作り方」。そのままレシピへ入り、次に同じ紙が来たら問いが出ない。
-      // sections も残すのは、layout を知らない古い読み手のため（横の段の数）
-      grid: {
-        layout: { ...layout.value }, sections: layout.value.cols,
-        rowFactor: rowFactor.value, edges: build.value.edges,
-        // 値ではなく**位置**を残す。「○月」は翌月変わるので、毎回そこから読む
-        heads: heads.value.map(h => ({ ...h })),
-      },
-    })
-  }
-
-  /** Escape・端末の戻る。開いている物を1枚ずつ閉じる */
-  function onEscape(): void {
-    if (pdfOpen.value) pdfOpen.value = false
-    else if (step.value > 1 && !initial.value) back()
-    else close()
-  }
-
-  // 枚数や割り方を変えたら、表はその場で組み直る（段階を戻らなくても結果が見える）
-  watch([count, pickIdx], () => { if (step.value >= 2) picked.value = null })
-  watch([rowStep, edges], () => { oddOnly.value = false })
-
   return {
-    step, count, rowStep, edges, oddOnly, detected, pdfOpen, picked,
-    cands, layout, headCands, rows, colCount, oddSet, shown, paperCols, pickedText,
-    canGo, blockedWhy, nextLabel, backLabel,
-    onLoaded, pickCount, cycleLayout, headOn, toggleHead, cell, isOdd,
-    mergeLeft, splitCol, canSplit, resetEdges, fixRowSplit, fixRowStuck, tapCell,
-    back, next, onEscape,
+    props, close, ready, countEl, pages, initial, first, step, count, pickIdx, rowStep, edges, heads, oddOnly, detected, pdfOpen, plan, cands,
+    layout, rowFactor, headCands, headOn, build, rows, colCount, cell, oddSet, isOdd, shown, paperCols, picked, pickedText, canGo, blockedWhy,
+    nextLabel, backLabel,
+  }
+}
+type PdfGridSetupBaseAx = ReturnType<typeof _pdfGridSetupSetup>
+
+/** 中の関数を使って作る状態（状態が揃ってから作る） */
+function _pdfGridLateLate(ax: PdfGridSetupBaseAx) {
+  const canSplit = (i: number): boolean => ax.step.value >= 2 &&
+    suggestEdge(ax.pages.value, { layout: ax.layout.value, rowFactor: ax.rowFactor.value, edges: currentEdges(ax) }, i) !== null
+  return { canSplit }
+}
+type PdfGridSetupAx = PdfGridSetupBaseAx & ReturnType<typeof _pdfGridLateLate>
+
+/** PDFが開けたら、枚数と割り方を見当てて選択済みにしておく */
+function onLoaded(ax: PdfGridSetupBaseAx, { readingPages }: { readingPages?: readonly { tokens: GridToken[] }[] | null }): void {
+  if (ax.initial.value) return
+  const d = detectLayout((readingPages ?? []).map(p => ({ tokens: p.tokens, rotate: 0 })))
+  ax.detected.value = d
+  if (d) { ax.count.value = d.count; ax.pickIdx.value = 0 }
+  scrollCountIntoView(ax)
+}
+
+// 9枚の紙で「選択済みの9が画面の外」だと、いま直そうとしている混乱そのものになる
+function scrollCountIntoView(ax: PdfGridSetupBaseAx): void {
+  void nextTick(() => {
+    const el = ax.countEl.value?.querySelector('.gs-num.on')
+    el?.scrollIntoView?.({ block: 'nearest', inline: 'center' })
+  })
+}
+
+function pickCount(ax: PdfGridSetupBaseAx, n: number): void {
+  if (ax.count.value === n) return
+  ax.count.value = n
+  ax.pickIdx.value = 0
+  ax.edges.value = null
+  ax.picked.value = null
+}
+
+/** 自動の割り方が違ったときの逃げ道。候補を順に切り替える */
+function cycleLayout(ax: PdfGridSetupBaseAx): void {
+  if (ax.cands.value.length < 2) return
+  ax.pickIdx.value = (ax.pickIdx.value + 1) % ax.cands.value.length
+  ax.edges.value = null
+  ax.picked.value = null
+}
+
+function toggleHead(ax: PdfGridSetupBaseAx, t: GridHead): void {
+  ax.heads.value = ax.headOn(t)
+    ? ax.heads.value.filter(h => !(h.x === t.x && h.y === t.y))
+    : [...ax.heads.value, { x: t.x, y: t.y }]
+  ax.picked.value = null
+}
+
+// 直した内容は「自動で決まった境界」から始める。触るまでは自動のまま任せる
+function currentEdges(ax: PdfGridSetupBaseAx): number[] { return ax.edges.value ?? [...ax.build.value.edges] }
+
+/** 左の列と合わせる（境界を1本消す） */
+function mergeLeft(ax: PdfGridSetupBaseAx, i: number): void {
+  if (i <= 0) return
+  const next = currentEdges(ax)
+  next.splice(i - 1, 1)
+  ax.edges.value = next
+  ax.picked.value = null
+}
+
+/** この列を分ける（紙の上でいちばん広く空いているところに境界を足す） */
+function splitCol(ax: PdfGridSetupBaseAx, i: number): void {
+  const cur = currentEdges(ax)
+  const at = suggestEdge(ax.pages.value, { layout: ax.layout.value, rowFactor: ax.rowFactor.value, edges: cur }, i)
+  if (at === null) return
+  ax.edges.value = [...cur, at].sort((a, b) => a - b)
+  ax.picked.value = null
+}
+
+function resetEdges(ax: PdfGridSetupBaseAx): void { ax.edges.value = null; ax.picked.value = null }
+
+/**
+ * 行の高さ。**向きに注意** ── 倍率を上げるほど、近い行どうしが1行にまとまる
+ * （`rowTolOf` が「文字の高さ×倍率」を同じ行とみなす幅にしている）。
+ * 以前のボタンはここが逆で、「2行に割れている」を押すとさらに割れていた。
+ */
+function fixRowSplit(ax: PdfGridSetupBaseAx): void { if (ax.rowStep.value < ROW_STEPS.length - 1) ax.rowStep.value++; ax.picked.value = null }
+
+function fixRowStuck(ax: PdfGridSetupBaseAx): void { if (ax.rowStep.value > 0) ax.rowStep.value--; ax.picked.value = null }
+
+function tapCell(ax: PdfGridSetupBaseAx, row: number, col: number): void {
+  const p = ax.picked.value
+  ax.picked.value = p && p.row === row && p.col === col ? null : { row, col }
+}
+
+/* ---------------- 下の 戻る / 次へ ---------------- */
+
+function back(ax: PdfGridSetupBaseAx): void {
+  // 覚えている読み方で開いたときも、枚数へは戻れる（その紙で枚数が違うことがある）
+  if (ax.step.value > 1) { ax.step.value--; ax.picked.value = null; scrollCountIntoView(ax) }
+  else ax.close()
+}
+
+function next(ax: PdfGridSetupBaseAx): void {
+  if (ax.step.value < 2) { ax.step.value = 2; ax.picked.value = null; return }
+  if (!ax.canGo.value) return
+  ax.ready({
+    csvText: rowsToCsv(ax.rows.value),
+    // 「この表の作り方」。そのままレシピへ入り、次に同じ紙が来たら問いが出ない。
+    // sections も残すのは、layout を知らない古い読み手のため（横の段の数）
+    grid: {
+      layout: { ...ax.layout.value }, sections: ax.layout.value.cols,
+      rowFactor: ax.rowFactor.value, edges: ax.build.value.edges,
+      // 値ではなく**位置**を残す。「○月」は翌月変わるので、毎回そこから読む
+      heads: ax.heads.value.map(h => ({ ...h })),
+    },
+  })
+}
+
+/** Escape・端末の戻る。開いている物を1枚ずつ閉じる */
+function onEscape(ax: PdfGridSetupBaseAx): void {
+  if (ax.pdfOpen.value) ax.pdfOpen.value = false
+  else if (ax.step.value > 1 && !ax.initial.value) back(ax)
+  else ax.close()
+}
+
+export function usePdfGridSetup(...args: Parameters<typeof _pdfGridSetupSetup>) {
+  const base = _pdfGridSetupSetup(...args)
+  const ax = { ...base, ..._pdfGridLateLate(base) }
+  const bind = <A extends unknown[], R>(f: (ax: PdfGridSetupAx, ...a: A) => R) => (...a: A): R => f(ax, ...a)
+  // 枚数や割り方を変えたら、表はその場で組み直る（段階を戻らなくても結果が見える）
+  watch([ax.count, ax.pickIdx], () => { if (ax.step.value >= 2) ax.picked.value = null })
+  watch([ax.rowStep, ax.edges], () => { ax.oddOnly.value = false })
+  return {
+    step: ax.step, count: ax.count, rowStep: ax.rowStep, edges: ax.edges, oddOnly: ax.oddOnly, detected: ax.detected, pdfOpen: ax.pdfOpen,
+    picked: ax.picked, cands: ax.cands, layout: ax.layout, headCands: ax.headCands, rows: ax.rows, colCount: ax.colCount, oddSet: ax.oddSet,
+    shown: ax.shown, paperCols: ax.paperCols, pickedText: ax.pickedText, canGo: ax.canGo, blockedWhy: ax.blockedWhy, nextLabel: ax.nextLabel,
+    backLabel: ax.backLabel, onLoaded: bind(onLoaded), pickCount: bind(pickCount), cycleLayout: bind(cycleLayout), headOn: ax.headOn,
+    toggleHead: bind(toggleHead), cell: ax.cell, isOdd: ax.isOdd, mergeLeft: bind(mergeLeft), splitCol: bind(splitCol), canSplit: ax.canSplit,
+    resetEdges: bind(resetEdges), fixRowSplit: bind(fixRowSplit), fixRowStuck: bind(fixRowStuck), tapCell: bind(tapCell), back: bind(back),
+    next: bind(next), onEscape: bind(onEscape),
   }
 }
