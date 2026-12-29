@@ -6,7 +6,8 @@ import { describe, it, expect } from 'vitest'
 import { createD1 } from './d1Harness.js'
 import worker from '../src/index.js'
 import { handleRegister } from '../src/authHandler.js'
-import { handleStaffInvite, handleStaffJoin, handleStaffAction, handleStaffPending } from '../src/staffHandler.js'
+import { handleStaffInvite, handleStaffJoin, handleStaffPending } from '../src/staffHandler.js'
+import { handleStaffAction } from '../src/staffAction.js'
 
 const auth = (t) => new Request('https://w.test/', { headers: { Authorization: `Bearer ${t}` } })
 

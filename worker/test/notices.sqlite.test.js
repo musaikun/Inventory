@@ -10,7 +10,7 @@ const staff = id => ({ shopCode: code, staffId: id, isAdmin: false, role: 'arbei
 function setup() {
   const h = createD1(); h.seedStore(code)
   const pushed = []
-  const run = (ctx, input, now = T) => handleNotices(h.db, code, ctx, '高木', input && { actor: ctx.staffId || 'owner', ...input }, t => pushed.push(t), now)
+  const run = (ctx, input, now = T) => handleNotices(h.db, code, ctx, { name: '高木', input: input && { actor: ctx.staffId || 'owner', ...input }, notify: t => pushed.push(t), now: now })
   return { h, run, pushed, add: (x = {}) => run(owner, { op: 'add', id: 'n1', title: '年末の営業', body: '30日は17時まで', ...x }) }
 }
 it('全員に届き、読んだ印は本人だけ。送り直しても1件・通知も1回', async () => {
@@ -36,7 +36,7 @@ it('取り下げは出した人と管理者だけ。行と記録は残る。30�
 })
 it('他店・なりすまし・空の中身・長すぎる中身は断る', async () => {
   const { h, run, add } = setup()
-  expect(await handleNotices(h.db, 'SHOPBB', owner, '', undefined)).toMatchObject({ _status: 403 })
+  expect(await handleNotices(h.db, 'SHOPBB', owner, { name: '' })).toMatchObject({ _status: 403 })
   expect(await add({ actor: 's1' })).toMatchObject({ _status: 403 })
   expect(ctxCan(staff('s1'), 'task.create')).toBe(false)
   expect(await run(staff('s1'), { op: 'add', id: 'n2', title: 'a', body: 'b' })).toMatchObject({ _status: 403 })

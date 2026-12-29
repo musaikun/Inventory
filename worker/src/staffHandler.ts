@@ -6,8 +6,7 @@
  * - 以降は「店舗コード＋名前＋暗証番号」でログイン（失敗は 店舗×名前×端末 で15分に5回まで）
  * - 停止・削除はその人のトークンを即座に消す。削除は行と名前を残し（記録の「○○（削除済み）」用）、暗証番号を消す
  */
-import { createJoinTask, resolveJoinTask } from './staffJoinTask.js'
-import { logStatements, batchWithLog } from './changeLog.js'
+import { createJoinTask } from './staffJoinTask.js'
 import { _now } from './workerUtils.js'
 import { _hashPin, verifyPinHash, extractBearerToken, tokenHash, tokenKeys, pinUpgradeInfo, pinProblem } from './credentials.js'
 import { LOGIN_WINDOW_MS, LOGIN_MAX_FAILS, TOKEN_EXPIRY_MS } from './constants.js'
@@ -27,7 +26,7 @@ export interface AuthCtx {
   isAdmin: boolean
 }
 /** 失敗の答え（ルーターが _status を HTTP の状態に読み替える） */
-interface StaffDeny { _status: number, code?: string, error: string }
+export interface StaffDeny { _status: number, code?: string, error: string }
 type StoreInfo = Pick<StoreRow, 'shop_code' | 'store_name' | 'plan' | 'created_at' | 'deleted_at' | 'deletion_pending_at'>
 
 export const STAFF_ROLES = ['arbeit', 'shain', 'admin'] as const
@@ -69,7 +68,7 @@ export async function authContext(db: D1Database, request: Request): Promise<Aut
  * やったことは残し、名前の後ろに印を付けるだけ。ID で結び付いた記録だけを書き換える。
  * やることは updated_at を進め、各端末が次に取り直したときに新しい名前へ揃うようにする。
  */
-async function _markDeletedInRecords(db: D1Database, code: string, id: string, name: string, now: string): Promise<void> {
+export async function _markDeletedInRecords(db: D1Database, code: string, id: string, name: string, now: string): Promise<void> {
   const label = `${name}（削除済み）`
   await db.batch([
     db.prepare('UPDATE tasks SET created_by = ?, updated_at = ? WHERE shop_code = ? AND created_by_id = ?').bind(label, now, code, id),
@@ -86,8 +85,8 @@ async function _markDeletedInRecords(db: D1Database, code: string, id: string, n
 }
 
 // 管理者（店長）は店に1人（User決定 2026-10-14）。承認待ち・停止中・まだ使われていない招待も数える
-const _ADMIN_TAKEN: StaffDeny = { _status: 409, code: 'admin_taken', error: '管理者は店に1人です。今の管理者を別の役割にしてから選んでください' }
-async function _adminTaken(db: D1Database, code: string, exceptId: string = ''): Promise<boolean> {
+export const _ADMIN_TAKEN: StaffDeny = { _status: 409, code: 'admin_taken', error: '管理者は店に1人です。今の管理者を別の役割にしてから選んでください' }
+export async function _adminTaken(db: D1Database, code: string, exceptId: string = ''): Promise<boolean> {
   const st = await db.prepare("SELECT id FROM staff WHERE shop_code = ? AND role = 'admin' AND status IN ('active','stopped','pending') AND id != ? LIMIT 1")
     .bind(code, exceptId).first<Pick<StaffRow, 'id'>>()
   if (st) return true
@@ -96,7 +95,7 @@ async function _adminTaken(db: D1Database, code: string, exceptId: string = ''):
   return !!inv
 }
 
-async function _requireAdmin(
+export async function _requireAdmin(
   db: D1Database, request: Request, code: string,
 ): Promise<{ deny: StaffDeny, ctx?: undefined } | { deny?: undefined, ctx: AuthCtx }> {
   const ctx = await authContext(db, request)
@@ -110,7 +109,7 @@ function _inviteGrants(inv: Pick<StaffInviteRow, 'groups_json'> | null | undefin
   try { const g: unknown = inv?.groups_json ? JSON.parse(inv.groups_json) : null; const groups = getField(g, 'groups'); if (g && Array.isArray(groups)) return JSON.stringify(normalizeGroups(groups)) } catch { /* 既定へ */ }
   return JSON.stringify(normalizeGroups(DEFAULT_GROUPS))
 }
-function _grants(r: Pick<StaffRow, 'grants_json'> | null | undefined): unknown {
+export function _grants(r: Pick<StaffRow, 'grants_json'> | null | undefined): unknown {
   // 新しい形 { v: 2, groups } はそのまま、以前の形（足し引きの配列）は配列のまま渡す（permissions.groupsOf が読み替える）
   try { const g: unknown = JSON.parse(r?.grants_json || '[]'); return g && typeof g === 'object' ? g : [] } catch { return [] }
 }
@@ -126,7 +125,7 @@ export interface StaffView {
   id: string, name: string, role: string, status: string, grants: unknown, groups: string[],
   createdAt: string, approvedAt: string | null, lastSeenAt: string | null,
 }
-function _staffView(r: StaffRow): StaffView {
+export function _staffView(r: StaffRow): StaffView {
   return {
     id: r.id, name: r.name, role: r.role, status: r.status, grants: _grants(r), groups: groupsOf(r.role, _grants(r)),
     createdAt: r.created_at, approvedAt: r.approved_at ?? null, lastSeenAt: r.last_seen_at ?? null,
@@ -230,93 +229,6 @@ export async function handleStaffInviteRevoke(db: D1Database, request: Request, 
   return { ok: true }
 }
 
-/**
- * POST /store/:code/staff/:id/:action … approve / reject / stop / resume / delete / role
- * 停止・削除・断るは、その人のトークンを即座に消す。
- */
-export async function handleStaffAction(
-  db: D1Database, request: Request, { code, id }: { code: string, id: string }, action: string, body: { role?: unknown, groups?: unknown } | null | undefined = {},
-): Promise<StaffDeny | { staff: StaffView }> {
-  const { deny, ctx } = await _requireAdmin(db, request, code)
-  if (deny) return deny
-  const st = await db.prepare('SELECT * FROM staff WHERE id = ? AND shop_code = ?').bind(id, code).first<StaffRow>()
-  if (!st || st.status === 'deleted') return { _status: 404, error: 'スタッフが見つかりません' }
-  if (ctx.staffId && ctx.staffId === id && ['stop', 'delete', 'role', 'grants'].includes(action)) {
-    return { _status: 400, error: '自分自身は変えられません。オーナーか他の管理者に頼んでください' }
-  }
-  const now = _now()
-  // 1回の操作の書き込み（状態・トークンの取り消し・変更の記録）は1つの batch で書く（DATA-001）。
-  // 以前は別々で、途中で切れると「止めたのにトークンが残る」「止めたのに記録が無い」になり得た
-  const stmts: D1PreparedStatement[] = []
-  const set = (sql: string, ...args: unknown[]): number => stmts.push(db.prepare(`UPDATE staff SET ${sql}, updated_at = ? WHERE id = ? AND shop_code = ?`).bind(...args, now, id, code))
-  const dropTokens = (): number => stmts.push(db.prepare('DELETE FROM auth_tokens WHERE staff_id = ?').bind(id))
-  const actor = ctx.staffId ? { id: ctx.staffId, name: ctx.name } : { id: 'owner', name: ctx.name || 'オーナー' }
-  let after: { status?: string, role?: string, grants_json?: string }   // 書いた後（記録と画面のため）
-  switch (action) {
-    case 'approve':
-      if (st.status !== 'pending') return { _status: 409, error: '承認待ちではありません' }
-      if (st.role === 'admin' && await _adminTaken(db, code, id)) return _ADMIN_TAKEN
-      set('status = ?, approved_at = ?, approved_by = ?', 'active', now, ctx.staffId ?? 'owner')
-      after = { status: 'active' }
-      break
-    case 'reject':
-      if (st.status !== 'pending') return { _status: 409, error: '承認待ちではありません' }
-      set('status = ?, pin_hash = NULL, pending_key_hash = NULL', 'rejected')
-      after = { status: 'rejected' }
-      break
-    case 'stop':
-      if (st.status !== 'active') return { _status: 409, error: '使える状態ではありません' }
-      set('status = ?', 'stopped'); dropTokens()
-      after = { status: 'stopped' }
-      break
-    case 'resume':
-      if (st.status !== 'stopped') return { _status: 409, error: '停止中ではありません' }
-      set('status = ?', 'active')
-      after = { status: 'active' }
-      break
-    case 'delete':
-      set('status = ?, pin_hash = NULL, pending_key_hash = NULL, deleted_at = ?', 'deleted', now); dropTokens()
-      stmts.push(db.prepare('DELETE FROM personal_tasks WHERE shop_code=? AND actor_id=?').bind(code,id))
-      stmts.push(db.prepare('DELETE FROM task_reminders WHERE shop_code=? AND actor_id=?').bind(code,id))
-      after = { status: 'deleted' }
-      break
-    case 'role': {
-      const role = STAFF_ROLES.find(r => r === body?.role) ?? null
-      if (!role) return { _status: 400, error: '役割を選んでください' }
-      if (role === 'admin' && await _adminTaken(db, code, id)) return _ADMIN_TAKEN
-      // 肩書き（社員・アルバイト）を変えてもできることは変えない: 今のまとまりを新しい形で残す
-      const grants = JSON.stringify(normalizeGroups(groupsOf(st.role, _grants(st))))
-      set('role = ?, grants_json = ?', role, grants)
-      after = { role, grants_json: grants }
-      break
-    }
-    case 'grants': {
-      // 人ごとの4つのまとまり（User決定 2026-10-15）
-      const grants = JSON.stringify(normalizeGroups(body?.groups))
-      set('grants_json = ?', grants)
-      after = { grants_json: grants }
-      break
-    }
-    default:
-      return { _status: 404, error: 'Not found' }
-  }
-  // 変更の記録（AUDIT-001）: 誰を・どう変えたか
-  const changes: Record<string, unknown> = { name: [st.name, st.name] }
-  if (after.status && st.status !== after.status) changes.status = [st.status, after.status]
-  if (after.role && st.role !== after.role) changes.role = [st.role, after.role]
-  if (after.grants_json !== undefined && (st.grants_json ?? null) !== after.grants_json) changes.groups = [st.grants_json ?? null, after.grants_json]
-  await batchWithLog(db, stmts, logStatements(db, code, actor, [{ target: 'staff', targetId: id, action, changes }], { nowIso: now }))
-  // 付け足し（名前の印・参加申請のやること）は表示のため。失敗しても操作は済んでいる
-  if (action === 'approve') await resolveJoinTask(db, code, { id: id, name: st.name }, '承認しました', actor).catch(() => {})
-  if (action === 'reject') await resolveJoinTask(db, code, { id: id, name: st.name }, 'お断りしました', actor).catch(() => {})
-  if (action === 'delete') {
-    await _markDeletedInRecords(db, code, id, st.name, now).catch((e: unknown) => console.warn('[staff] mark deleted failed:', getField(e, 'message') ?? e))
-    if (st.status === 'pending') await resolveJoinTask(db, code, { id: id, name: st.name }, '取り消しました', actor).catch(() => {})
-  }
-  // 上で読んだ行（消しても行は残す）
-  const row = await db.prepare('SELECT * FROM staff WHERE id = ?').bind(id).first<StaffRow>()
-  return { staff: _staffView(row!) }
-}
 
 // ── 招待を受けた人（ログイン前）─────────────────────────────
 

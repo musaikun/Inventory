@@ -63,7 +63,7 @@ it('本人のトークンからIDを確定。応答をキャッシュさせな�
   expect((await (await send(boss)).json()).personal).toEqual([])
 })
 it('スタッフ削除では本人の分だけ消し、オーナーの個人用と他の業務は保持',async()=>{
-  const {handleStaffAction}=await import('../src/staffHandler.js')
+  const {handleStaffAction}=await import('../src/staffAction.js')
   const {h,call}=setup()
   await call(data)
   await call({...data,actor:'owner',repeat:'once'},owner)

@@ -8,7 +8,7 @@ function setup(){
   const h=createD1()
   h.seedStore(code)
   for(const id of ['a','b','c']) h.sqlite.exec(`INSERT INTO staff (id,shop_code,name,role,status,created_at,updated_at) VALUES ('${id}','SHOPAA','${id}','staff','active','2026','2026')`)
-  return Object.assign((ctx,input,notify)=>groupTasks(h.db,code,ctx,input,notify),{sqlite:h.sqlite})
+  return Object.assign((ctx,input,notify)=>groupTasks(h.db, code, ctx, input, { notify }),{sqlite:h.sqlite})
 }
 it('全員が完了したときだけ100%。本人以外の時刻・IDは管理者だけ',async()=>{
   const run=setup(),sent=[]

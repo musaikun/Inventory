@@ -28,14 +28,14 @@ async function scopedWrite({request,env,code,ctx,origin,allowedOrigin}:StoreCtx,
     if (notice!==undefined) {
       const identity=await authContext(env.DB,request)
       const who=await _actor(env.DB,request,code,{})
-      const result=await handleNotices(env.DB,code,identity,who.name||'',notice,title=>{ ctx?.waitUntil?.(pushNotice(env,code,identity?.staffId||'owner',title)) })
+      const result=await handleNotices(env.DB, code, identity, { name: who.name||'', input: notice, notify: title=>{ ctx?.waitUntil?.(pushNotice(env,code,identity?.staffId||'owner',title)) } })
       return personalResponse(result,origin,allowedOrigin)
     }
     if (getField(body,'groupTask')!==undefined) {
       const identity=await authContext(env.DB,request)
-      const result=await groupTasks(env.DB,code,identity,getField(body,'groupTask'),ids=>{
+      const result=await groupTasks(env.DB, code, identity, getField(body,'groupTask'), { notify: ids=>{
         ctx?.waitUntil?.(Promise.allSettled(ids.map(id=>notifyAssignment(env,code,id,'全員完了のタスクが届きました'))))
-      })
+      } })
       return personalResponse(result,origin,allowedOrigin)
     }
     if (getField(body,'personalTask')!==undefined) {
@@ -63,8 +63,8 @@ export const STORE_TASK_ROUTES: Route<StoreCtx>[] = [
     const deny = await _requireAuth(env.DB, request, code, origin, allowedOrigin)
     if (deny) return deny
     const ctxT = await authContext(env.DB, request)
-    if (url.searchParams.get('notices')==='1') return personalResponse(await handleNotices(env.DB,code,ctxT,''),origin,allowedOrigin)
-    if (url.searchParams.get('groups')==='1') return personalResponse(await groupTasks(env.DB,code,ctxT,undefined,undefined,Math.min(Math.max(Number(url.searchParams.get('days'))||31,1),400)),origin,allowedOrigin)
+    if (url.searchParams.get('notices')==='1') return personalResponse(await handleNotices(env.DB, code, ctxT, { name: '' }),origin,allowedOrigin)
+    if (url.searchParams.get('groups')==='1') return personalResponse(await groupTasks(env.DB, code, ctxT, undefined, { days: Math.min(Math.max(Number(url.searchParams.get('days'))||31,1),400) }),origin,allowedOrigin)
     if (url.searchParams.get('personal')==='1') return personalResponse(await personalTasks(env.DB,code,ctxT),origin,allowedOrigin)
     return jsonResponse(await handleTasksGet(env.DB, code, url.searchParams.get('sinceDays'), { admin: !ctxT || !!ctxT.isAdmin, viewer: ctxT?.shopCode === code ? ctxT.staffId || 'owner' : '' }), 200, origin, allowedOrigin)
   }),

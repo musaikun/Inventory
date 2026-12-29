@@ -1,6 +1,7 @@
 // 店の経路のうち、通知の購読・在席・スタッフ・オーナーと店の名前・品目の画像（REF-001）。
 // index.js の STORE_ROUTES から移した。並びは今のまま（index.js が STORE_DATA_ROUTES の後に並べる）
-import { authContext, handleStaffList, handleStaffInvite, handleStaffInviteRevoke, handleStaffAction, handleStaffUnlock } from './staffHandler.js'
+import { authContext, handleStaffList, handleStaffInvite, handleStaffInviteRevoke, handleStaffUnlock } from './staffHandler.js'
+import { handleStaffAction } from './staffAction.js'
 import { savePushSubscription, deletePushSubscription, savePushOwner, sendTestPush } from './pushHandler.js'
 import { handlePresenceBeat, handlePresenceGet } from './presenceHandler.js'
 import { OWNER_ID, ensureOwnerUnified, setOwnerName, setStoreName } from './ownerHandler.js'

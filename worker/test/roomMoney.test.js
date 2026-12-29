@@ -9,7 +9,8 @@ import { join } from 'node:path'
 import { RoomDO } from '../src/RoomDO.js'
 import { makeState } from './doState.js'
 import { handleRegister } from '../src/authHandler.js'
-import { handleStaffInvite, handleStaffJoin, handleStaffPending, handleStaffAction } from '../src/staffHandler.js'
+import { handleStaffInvite, handleStaffJoin, handleStaffPending } from '../src/staffHandler.js'
+import { handleStaffAction } from '../src/staffAction.js'
 
 const migrationsDir = fileURLToPath(new URL('../migrations/', import.meta.url))
 let sqlite, db, owner, code

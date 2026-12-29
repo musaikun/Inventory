@@ -12,7 +12,7 @@ function setup(){
   const h=createD1()
   h.seedStore(code)
   for(const id of ['a','b','c']) h.sqlite.exec(`INSERT INTO staff (id,shop_code,name,role,status,created_at,updated_at) VALUES ('${id}','SHOPAA','${id}','staff','active','2026','2026')`)
-  return Object.assign((ctx,input,days)=>groupTasks(h.db,code,ctx,input&&{actor:ctx.staffId??'owner',...input},undefined,days),{sqlite:h.sqlite,
+  return Object.assign((ctx,input,days)=>groupTasks(h.db, code, ctx, input&&{actor:ctx.staffId??'owner',...input}, { days }),{sqlite:h.sqlite,
     rows:()=>h.sqlite.prepare('SELECT count(*) AS n FROM group_tasks').get().n})
 }
 const add={op:'add',ids:['a','b'],text:'検温',day,repeat:'daily'}

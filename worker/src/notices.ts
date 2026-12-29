@@ -60,7 +60,7 @@ async function read({ db, code, actor }: Scope, ids: unknown, nowIso: string) {
 }
 
 /** GET …/tasks?notices=1（input なし）と POST …/tasks の { notice }。actor は認証した本人と一致するときだけ */
-export async function handleNotices(db: D1Database, code: string, ctx: AuthCtx | null, name: string, input?: unknown, notify?: (title: string) => void, now = Date.now()) {
+export async function handleNotices(db: D1Database, code: string, ctx: AuthCtx | null, { name, input, notify, now = Date.now() }: { name: string, input?: unknown, notify?: (title: string) => void, now?: number }) {
   if (!ctx || ctx.shopCode !== code) return deny()
   const s: Scope = { db, code, ctx, actor: ctx.staffId || 'owner', name: name.slice(0, 40) }
   if (input === undefined) return list(s, now)

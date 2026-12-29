@@ -7,9 +7,10 @@ import { join } from 'node:path'
 import { handleRegister, handleLogin, verifyAuthToken } from '../src/authHandler.js'
 import { pinProblem } from '../src/credentials.js'
 import {
-  handleStaffInvite, handleInviteInfo, handleStaffJoin, handleStaffPending, handleStaffAction,
+  handleStaffInvite, handleInviteInfo, handleStaffJoin, handleStaffPending,
   handleStaffList, handleStaffLogin, handleStaffUnlock, handleMe,
 } from '../src/staffHandler.js'
+import { handleStaffAction } from '../src/staffAction.js'
 
 const migrationsDir = fileURLToPath(new URL('../migrations/', import.meta.url))
 let sqlite, db

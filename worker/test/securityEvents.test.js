@@ -3,7 +3,8 @@ import { describe, it, expect, vi, afterEach } from 'vitest'
 import { createD1 } from './d1Harness.js'
 import worker from '../src/index.js'
 import { handleRegister } from '../src/authHandler.js'
-import { handleStaffInvite, handleStaffJoin, handleStaffPending, handleStaffAction } from '../src/staffHandler.js'
+import { handleStaffInvite, handleStaffJoin, handleStaffPending } from '../src/staffHandler.js'
+import { handleStaffAction } from '../src/staffAction.js'
 
 afterEach(() => vi.restoreAllMocks())
 

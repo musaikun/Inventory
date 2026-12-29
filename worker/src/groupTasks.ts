@@ -135,7 +135,7 @@ async function _occurrenceFor({db,code,ctx,actor}:Scope,op:unknown,target:unknow
   const found=await loadRule(db,code,target.split('.')[0]??'')
   if (found&&(ctx.isAdmin||op==='mark'&&found.ids.includes(actor))) await ensureOccurrence(db,code,target)
 }
-export async function groupTasks(db:D1Database,code:string,ctx:AuthCtx|null,input?:unknown,notify?:Notify,days=31) {
+export async function groupTasks(db:D1Database,code:string,ctx:AuthCtx|null,input?:unknown,{notify,days=31}:{notify?:Notify,days?:number}={}) {
   if (!ctx || ctx.shopCode!==code) return deny()
   const scope={db,code,ctx,actor:ctx.staffId||'owner'}
   if (input===undefined) return list(scope,days)
