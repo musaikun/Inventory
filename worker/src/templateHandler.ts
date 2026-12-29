@@ -29,31 +29,39 @@ export interface TemplateData {
   note?: string
 }
 
+/** 繰り返し・期限の時刻（チェック表・定期だけ） */
+function _repeatPart(kind: string, d: unknown, out: TemplateData): void {
+  const rawRepeat = getField(d, 'repeat')
+  const repeat = CL_REPEAT.find(r => r === rawRepeat) ?? 'none'
+  out.repeat = kind === 'routine' && repeat === 'none' ? 'daily' : repeat
+  const days = cleanDays(out.repeat, getField(d, 'repeatDays'))
+  if (days) out.repeatDays = days
+  const times = cleanTimes(getField(d, 'dueTimes'))
+  if (times) out.dueTimes = times.split(',')
+}
+
+/** 担当。特定の人で ID が正しくなければ「全員」にする */
+function _assignPart(assign: unknown): TemplateData['assign'] {
+  const want = getField(assign, 'mode')
+  const mode = want === 'person' || want === 'anyone' || want === 'none' ? want : 'all'
+  const id = getField(assign, 'id')
+  if (mode === 'person' && _ID.test(String(id ?? ''))) return { mode, id, name: _short(getField(assign, 'name'), 40) }
+  return { mode: mode === 'person' ? 'all' : mode }
+}
+
 /** 中身をととのえる（種類に要らないものは捨てる）。d は端末が送った中身（確かめる前） */
 export function cleanTemplateData(kind: string, d: unknown = {}): TemplateData {
   if (d === null) d = {}   // data: null は中身なし（以前は d.items で投げて 500 だった）
   const out: TemplateData = {}
+  const routine = kind === 'checklist' || kind === 'routine'
   if (kind === 'checklist') { const items = cleanItems(getField(d, 'items')); if (items.length) out.items = items }
-  if (kind === 'checklist' || kind === 'routine') {
-    const rawRepeat = getField(d, 'repeat')
-    const repeat = CL_REPEAT.find(r => r === rawRepeat) ?? 'none'
-    out.repeat = kind === 'routine' && repeat === 'none' ? 'daily' : repeat
-    const days = cleanDays(out.repeat, getField(d, 'repeatDays'))
-    if (days) out.repeatDays = days
-    const times = cleanTimes(getField(d, 'dueTimes'))
-    if (times) out.dueTimes = times.split(',')
-  }
+  if (routine) _repeatPart(kind, d, out)
   const dueTime = getField(d, 'dueTime')
   if (kind === 'task' && typeof dueTime === 'string' && _TIME.test(dueTime)) out.dueTime = dueTime
   const assign = getField(d, 'assign')
-  if (assign && typeof assign === 'object') {
-    const want = getField(assign, 'mode')
-    const mode = want === 'person' || want === 'anyone' || want === 'none' ? want : 'all'
-    const id = getField(assign, 'id')
-    out.assign = mode === 'person' && _ID.test(String(id ?? '')) ? { mode, id, name: _short(getField(assign, 'name'), 40) } : { mode: mode === 'person' ? 'all' : mode }
-  }
+  if (assign && typeof assign === 'object') out.assign = _assignPart(assign)
   const note = _short(getField(d, 'note'), 500)
-  if (note && kind !== 'checklist' && kind !== 'routine') out.note = note
+  if (note && !routine) out.note = note
   return out
 }
 
@@ -104,6 +112,22 @@ export type TemplateUpsertResult =
   | { ok: true, stale: true }
   | { ok: true, created: boolean, template: TemplateView }
 
+type TemplatePrev = Pick<TaskTemplateRow, 'shop_code' | 'updated_at' | 'created_by' | 'created_by_id' | 'created_at'>
+/** 管理者（誰のものでも直せる）の印 */
+const _ANY = Symbol('admin')
+
+/** 他店舗の ID・作った人でない・件数の上限なら断る。editor は直す人の ID（管理者は _ANY） */
+async function _templateDeny(db: D1Database, code: string, prev: TemplatePrev | null, editor: unknown): Promise<{ _status: number, code?: string, error: string } | null> {
+  if (prev && prev.shop_code !== code) return { _status: 404, error: '見つかりません' }   // 他店舗のIDは存在を漏らさない
+  if (prev && editor !== _ANY && prev.created_by_id !== editor) {
+    return { _status: 403, code: 'template_forbidden', error: 'このお気に入りを直す・外すのは、作った人と管理者だけです' }
+  }
+  if (prev) return null
+  const n = await db.prepare('SELECT COUNT(*) AS n FROM task_templates WHERE shop_code = ? AND deleted_at IS NULL').bind(code).first<{ n: number }>()
+  if ((n?.n ?? 0) >= TEMPLATES_MAX) return { _status: 409, code: 'template_limit', error: `お気に入りは${TEMPLATES_MAX}件までです。使わないものを外してください` }
+  return null
+}
+
 /** POST /store/:code/templates … 足す・直す（名前・並び）・外す（deletedAt）。who は書く人 */
 export async function handleTemplateUpsert(
   db: D1Database, code: string, body: TemplateBody = {}, who: { id?: unknown, name?: unknown } = {}, { admin = true }: { admin?: boolean } = {},
@@ -113,22 +137,17 @@ export async function handleTemplateUpsert(
   const name = _short(body.name, CL_NAME_MAX)
   if (!_ID.test(id) || !kind || !name) return { _status: 400, code: 'invalid_template', error: 'お気に入りの内容が正しくありません（名前を入れてください）' }
   const prev = await db.prepare('SELECT shop_code, updated_at, created_by, created_by_id, created_at FROM task_templates WHERE id = ?').bind(id)
-    .first<Pick<TaskTemplateRow, 'shop_code' | 'updated_at' | 'created_by' | 'created_by_id' | 'created_at'>>()
-  if (prev && prev.shop_code !== code) return { _status: 404, error: '見つかりません' }   // 他店舗のIDは存在を漏らさない
-  if (prev && !admin && prev.created_by_id !== who.id) {
-    return { _status: 403, code: 'template_forbidden', error: 'このお気に入りを直す・外すのは、作った人と管理者だけです' }
-  }
-  if (!prev) {
-    const n = await db.prepare('SELECT COUNT(*) AS n FROM task_templates WHERE shop_code = ? AND deleted_at IS NULL').bind(code).first<{ n: number }>()
-    if ((n?.n ?? 0) >= TEMPLATES_MAX) return { _status: 409, code: 'template_limit', error: `お気に入りは${TEMPLATES_MAX}件までです。使わないものを外してください` }
-  }
+    .first<TemplatePrev>()
+  const deny = await _templateDeny(db, code, prev, admin ? _ANY : who.id)
+  if (deny) return deny
   const updatedAt = _iso(body.updatedAt) ?? _now()
   if (prev && prev.updated_at > updatedAt) return { ok: true, stale: true }
   const sort = typeof body.sort === 'number' && Number.isInteger(body.sort) ? Math.max(-1e6, Math.min(1e6, body.sort)) : 0
+  const made = prev ?? { created_by: _short(who.name, 40), created_by_id: _short(who.id, 64), created_at: updatedAt }
   const row = {
     id, kind, name, data_json: JSON.stringify(cleanTemplateData(kind, body.data)), sort,
-    created_by: prev ? prev.created_by : _short(who.name, 40), created_by_id: prev ? prev.created_by_id : _short(who.id, 64),
-    created_at: prev ? prev.created_at : updatedAt, updated_at: updatedAt, deleted_at: _iso(body.deletedAt),
+    created_by: made.created_by, created_by_id: made.created_by_id,
+    created_at: made.created_at, updated_at: updatedAt, deleted_at: _iso(body.deletedAt),
   }
   await db.prepare(`
     INSERT INTO task_templates (id, shop_code, kind, name, data_json, sort, created_by, created_by_id, created_at, updated_at, deleted_at)

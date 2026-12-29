@@ -70,14 +70,11 @@ export function reopenInventoryPayload(sessionId: string, snap: unknown, asOfMs:
   return { sessionId, inventory, recountFlags, notes, removedAt: {}, savedAt: nowMs }
 }
 
-/** who は再開する人 */
-export async function handleSessionReopen(
-  db: D1Database, code: string, sessionId: string, who: { name?: string | null, id?: string, admin?: boolean } = {}, nowMs: number = Date.now(),
-): Promise<ReopenDeny | { ok: true, session: { id: string, type: 'stock', status: 'active', reopenedAt: string, reopenAsOf: string | null } }> {
-  const s = await db.prepare(`
-    SELECT id, type, status, ended_at, import_batch_id, completed_by_id, reopen_as_of
-    FROM sessions WHERE id = ? AND shop_code = ? AND deleted_at IS NULL
-  `).bind(sessionId, code).first<Pick<SessionRow, 'id' | 'type' | 'status' | 'ended_at' | 'import_batch_id' | 'completed_by_id' | 'reopen_as_of'>>()
+type ReopenWho = { name?: string | null, id?: string, admin?: boolean }
+type ReopenSession = Pick<SessionRow, 'id' | 'type' | 'status' | 'ended_at' | 'import_batch_id' | 'completed_by_id' | 'reopen_as_of'>
+
+/** 棚卸の状態・再開する人・日数で再開できるか。通せば締めた時刻 */
+function _reopenable(s: ReopenSession | null, who: ReopenWho, nowMs: number): ReopenDeny | { s: ReopenSession, asOf: string | null, asOfMs: number } {
   if (!s) return _deny(404, 'session_not_found', 'セッションが見つかりません')
   if (s.type === 'order' || s.import_batch_id) return _deny(409, 'not_reopenable', '再開できるのは棚卸だけです')
   if (s.status !== 'completed') return _deny(409, 'not_completed', 'この棚卸は完了していません')
@@ -89,6 +86,12 @@ export async function handleSessionReopen(
   if (!Number.isFinite(asOfMs) || nowMs - asOfMs > REOPEN_DAYS * DAY_MS) {
     return _deny(409, 'reopen_expired', `完了から${REOPEN_DAYS}日を過ぎた棚卸は再開できません`)
   }
+  return { s, asOf, asOfMs }
+}
+
+/** あとに完了した棚卸・記録・進行中の別の作業を見る。通せば記録の写し */
+async function _reopenSnapshot(db: D1Database, code: string, s: ReopenSession): Promise<ReopenDeny | { snap: unknown }> {
+  const sessionId = s.id
   const newer = await db.prepare(`
     SELECT 1 AS x FROM sessions WHERE shop_code = ? AND type = 'stock' AND status = 'completed' AND deleted_at IS NULL
       AND import_batch_id IS NULL AND id <> ? AND ended_at > ?
@@ -105,15 +108,35 @@ export async function handleSessionReopen(
   if (other) {
     return _deny(409, 'active_exists', `進行中の${other.type === 'order' ? '発注' : '棚卸'}があります。完了するか破棄してから再開してください`)
   }
+  return { snap }
+}
+
+/** 記録帳（REC-001 段2）: 再開したこと。この再開の控えが書けたときだけ */
+function _reopenLedger(db: D1Database, { code, sessionId, now }: { code: string, sessionId: string, now: string }, who: ReopenWho, snap: unknown): D1PreparedStatement[] {
+  if (!who.id && !who.name) return []
+  return logStatements(db, code, { id: who.id, name: who.name }, [{ target: 'session', targetId: sessionId, action: 'reopen', changes: { type: [null, 'stock'], date: [null, getField(snap, 'date') ?? null] } }], { nowIso: now, guard: { sql: 'SELECT 1 FROM session_reopens WHERE shop_code = ? AND session_id = ? AND reopened_at = ? AND reopened_by_id = ?', binds: [code, sessionId, now, who.id ?? ''] } })
+}
+
+/** who は再開する人 */
+export async function handleSessionReopen(
+  db: D1Database, code: string, sessionId: string, who: ReopenWho = {}, nowMs: number = Date.now(),
+): Promise<ReopenDeny | { ok: true, session: { id: string, type: 'stock', status: 'active', reopenedAt: string, reopenAsOf: string | null } }> {
+  const s = await db.prepare(`
+    SELECT id, type, status, ended_at, import_batch_id, completed_by_id, reopen_as_of
+    FROM sessions WHERE id = ? AND shop_code = ? AND deleted_at IS NULL
+  `).bind(sessionId, code).first<ReopenSession>()
+  const ok = _reopenable(s, who, nowMs)
+  if ('error' in ok) return ok
+  const { asOf, asOfMs } = ok
+  const found = await _reopenSnapshot(db, code, ok.s)
+  if ('error' in found) return found
+  const { snap } = found
 
   const now = _now()
   const payload = reopenInventoryPayload(sessionId, snap, asOfMs, nowMs)
   // 判定と書き込みは同じ条件（まだ completed であること）を各文に持たせる。確認のあとで状態が変わっていたら何も書かない
   const stillDone = "EXISTS (SELECT 1 FROM sessions x WHERE x.id = ? AND x.shop_code = ? AND x.status = 'completed' AND x.deleted_at IS NULL)"
-  // 記録帳（REC-001 段2）: 再開したこと。この再開の控えが書けたときだけ
-  const ledger = who.id || who.name
-    ? logStatements(db, code, { id: who.id, name: who.name }, [{ target: 'session', targetId: sessionId, action: 'reopen', changes: { type: [null, 'stock'], date: [null, getField(snap, 'date') ?? null] } }], { nowIso: now, guard: { sql: 'SELECT 1 FROM session_reopens WHERE shop_code = ? AND session_id = ? AND reopened_at = ? AND reopened_by_id = ?', binds: [code, sessionId, now, who.id ?? ''] } })
-    : []
+  const ledger = _reopenLedger(db, { code, sessionId, now }, who, snap)
   let results: D1Result[]
   try {
     results = await batchWithLog(db, [

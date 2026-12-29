@@ -1,7 +1,7 @@
 // 変更の記録（AUDIT-001・User決定 2026-12-03「変更履歴は確り残す」・migration 0042）。
 // 業務・設定・チェック表・スタッフの変更を「誰が・いつ・何を・前→後」で追記だけの表に残す。
 // 時刻はサーバーが付ける（端末の時計は使わない）。記録の失敗で本体の保存を止めない（呼び出し側で握りつぶす）。
-import { diffConfig } from '../../shared/configPatch.js'
+import { diffConfig, type ConfigPatch } from '../../shared/configPatch.js'
 import type { ChangeLogRow, ChecklistRow } from './d1Rows.js'
 import { getField } from './unknownField.js'
 
@@ -77,30 +77,30 @@ export interface ConfigChangeRow {
 
 const _spreadable = (v: unknown): object => Object(v)
 
-/** 設定の前後から、品目ごとの記録の行を作る。品目の ID があれば target_id は ID、無ければ品目名 */
-export function configChanges(prev: unknown, next: unknown): ConfigChangeRow[] {
-  const d = diffConfig(prev, next)
-  if (!d) return []
-  // spread のまま（Object.assign だと品目名 "__proto__" が鍵にならない）。Object() は spread と同じく文字を1字ずつの鍵に、null・数を空にする
-  const ids: Obj = { ..._spreadable(getField(prev, 'itemIds') ?? {}), ..._spreadable(getField(next, 'itemIds') ?? {}) }
+const _isMap = (v: unknown): v is Obj => !!v && typeof v === 'object' && !Array.isArray(v)
+
+/** 前か後に表そのものが無い（初めて発注点を入れた など）ときは keys に来る。品目ごとに読み替える */
+function _mapDiff(d: ConfigPatch, k: string, prev: unknown, next: unknown): Obj | undefined {
+  const m = d.maps?.[k]
+  if (m || !d.keys || !(k in d.keys)) return m
+  const pk = getField(prev, k), nk = getField(next, k)
+  const a = _isMap(pk) ? pk : {}, b = _isMap(nk) ? nk : {}
+  const diff: Obj = {}
+  for (const n of new Set([...Object.keys(a), ...Object.keys(b)])) if (!_same(a[n], b[n])) diff[n] = b[n] ?? null
+  delete d.keys[k]
+  return diff
+}
+
+/** 品目ごとの変更（表の値・足した・消した・隠した） */
+function _byItem(d: ConfigPatch, prev: unknown, next: unknown): Map<unknown, ChangeEntry> {
   const byItem = new Map<unknown, ChangeEntry>()
   const at = (name: unknown): ChangeEntry => {
     let e = byItem.get(name)
     if (!e) { e = { action: 'edit', changes: { name: [name, name] } }; byItem.set(name, e) }
     return e
   }
-  const isMap = (v: unknown): v is Obj => !!v && typeof v === 'object' && !Array.isArray(v)
   for (const k of ITEM_MAPS) {
-    let m = d.maps?.[k]
-    // 前か後に表そのものが無い（初めて発注点を入れた など）ときは keys に来る。品目ごとに読み替える
-    if (!m && d.keys && k in d.keys) {
-      const pk = getField(prev, k), nk = getField(next, k)
-      const a = isMap(pk) ? pk : {}, b = isMap(nk) ? nk : {}
-      const diff: Obj = {}
-      for (const n of new Set([...Object.keys(a), ...Object.keys(b)])) if (!_same(a[n], b[n])) diff[n] = b[n] ?? null
-      m = diff
-      delete d.keys[k]
-    }
+    const m = _mapDiff(d, k, prev, next)
     for (const [name, v] of Object.entries(m ?? {})) at(name).changes[k] = [_cut(getField(getField(prev, k), name)), _cut(v)]
   }
   const ord = d.lists?.order
@@ -109,6 +109,27 @@ export function configChanges(prev: unknown, next: unknown): ConfigChangeRow[] {
   const hid = d.lists?.hiddenItems
   for (const [name] of hid?.add ?? []) at(name).changes.hidden = [false, true]
   for (const name of hid?.remove ?? []) at(name).changes.hidden = [true, false]
+  return byItem
+}
+
+/** 品目に付かない設定（並べ方の名前・分類先・発注の前提など）はまとめて1行。中身は項目名だけ（大きいので値は残さない） */
+function _otherRow(d: ConfigPatch, prev: unknown): ConfigChangeRow | null {
+  const other = [...Object.keys(d.keys ?? {}), ...Object.keys(d.maps ?? {}).filter(k => !ITEM_MAPS.includes(k) && k !== 'itemIds' && k !== 'items')]
+  if (d.lists?.order?.seq) other.push('order')
+  const named = other.filter(k => !['items', 'itemIds', 'prevMonths', 'tagsArchiveA', 'tagsArchiveB', 'tagsArchiveR'].includes(k))
+  if (!named.length) return null
+  const changes: Changes = {}
+  for (const k of named) changes[k] = d.keys && k in d.keys && JSON.stringify(d.keys[k] ?? null).length <= MAX_VAL ? [_cut(getField(prev, k)), _cut(d.keys[k])] : [null, null]
+  return { targetId: '*', action: 'edit', changes }
+}
+
+/** 設定の前後から、品目ごとの記録の行を作る。品目の ID があれば target_id は ID、無ければ品目名 */
+export function configChanges(prev: unknown, next: unknown): ConfigChangeRow[] {
+  const d = diffConfig(prev, next)
+  if (!d) return []
+  // spread のまま（Object.assign だと品目名 "__proto__" が鍵にならない）。Object() は spread と同じく文字を1字ずつの鍵に、null・数を空にする
+  const ids: Obj = { ..._spreadable(getField(prev, 'itemIds') ?? {}), ..._spreadable(getField(next, 'itemIds') ?? {}) }
+  const byItem = _byItem(d, prev, next)
   const rows: ConfigChangeRow[] = []
   if (byItem.size > MAX_ITEMS) {
     const created = [...byItem.values()].filter(r => r.action === 'create').length
@@ -118,15 +139,8 @@ export function configChanges(prev: unknown, next: unknown): ConfigChangeRow[] {
     // 鍵は JS と同じく文字にして引く
     for (const [name, r] of byItem) rows.push({ targetId: ids[String(name)] || name, action: r.action, changes: r.changes })
   }
-  // 品目に付かない設定（並べ方の名前・分類先・発注の前提など）はまとめて1行。中身は項目名だけ（大きいので値は残さない）
-  const other = [...Object.keys(d.keys ?? {}), ...Object.keys(d.maps ?? {}).filter(k => !ITEM_MAPS.includes(k) && k !== 'itemIds' && k !== 'items')]
-  if (ord?.seq) other.push('order')
-  const named = other.filter(k => !['items', 'itemIds', 'prevMonths', 'tagsArchiveA', 'tagsArchiveB', 'tagsArchiveR'].includes(k))
-  if (named.length) {
-    const changes: Changes = {}
-    for (const k of named) changes[k] = d.keys && k in d.keys && JSON.stringify(d.keys[k] ?? null).length <= MAX_VAL ? [_cut(getField(prev, k)), _cut(d.keys[k])] : [null, null]
-    rows.push({ targetId: '*', action: 'edit', changes })
-  }
+  const other = _otherRow(d, prev)
+  if (other) rows.push(other)
   return rows
 }
 

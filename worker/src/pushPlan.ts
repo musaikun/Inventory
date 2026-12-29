@@ -129,75 +129,77 @@ export interface PlannedPush {
   payload: PushPayload
 }
 
+/** 月末の棚卸の知らせ（決めた日数前） */
+function _monthEnd(t: JstParts, prefs: PushPrefs): PlannedPush[] {
+  const lastDay = new Date(Date.UTC(t.y, t.m, 0)).getUTCDate()
+  const left = lastDay - t.d
+  if (!prefs.monthEnd.days.includes(left)) return []
+  const endKey = `${t.y}-${_pad(t.m)}-${_pad(lastDay)}`
+  const body = left === 0 ? '今日は月末です。棚卸の日です📋'
+    : left === 1 ? `明日は月末です。${_md(endKey)}（${_dowJa(t.dayMs + DAY_MS)}）は棚卸の日です📋`
+    : `月末（${_md(endKey)}）まであと${left}日です。棚卸の準備をしましょう📋`
+  return [{ key: `me:${t.y}-${_pad(t.m)}:${left}`, payload: _payload(body, 'month-end') }]
+}
+
+/** 前回の棚卸から日があいたときの知らせ */
+function _gap(t: JstParts, prefs: PushPrefs, lastCompletedAt: string): PlannedPush[] {
+  const last = new Date(String(lastCompletedAt).replace(' ', 'T') + (/[zZ]|[+-]\d\d:?\d\d$/.test(lastCompletedAt) ? '' : 'Z'))
+  if (Number.isNaN(last.getTime())) return []
+  const lastKey = jstParts(last).key
+  const days = Math.floor((t.dayMs - jstParts(last).dayMs) / DAY_MS)
+  if (days < prefs.gap.days) return []
+  return [{ key: `gap:${lastKey}`, payload: _payload(`前回の棚卸（${_md(lastKey)}）から${days}日たちました。そろそろ棚卸しましょう📋`, 'reminder') }]
+}
+
+/** 決めた日数後のやることの知らせ（1日に1件・ほか何件） */
+function _taskDay(t: JstParts, prefs: PushPrefs, openTasks: readonly { date: string, text: string }[]): PlannedPush[] {
+  const out: PlannedPush[] = []
+  for (const n of prefs.taskDay.days) {
+    const dateKey = _keyOf(t.dayMs + n * DAY_MS)
+    const list = openTasks.filter(x => x.date === dateKey)
+    const first = list[0]
+    if (!first) continue
+    const head = first.text.length > 40 ? first.text.slice(0, 40) + '…' : first.text
+    const more = list.length > 1 ? ` ほか${list.length - 1}件` : ''
+    const label = n <= 1 ? `${_when(n)}のやること` : `${_md(dateKey)}（${_when(n)}）のやること`
+    out.push({ key: `task:${dateKey}:${n}`, payload: _payload(`${label}：${head}${more}`, 'task-day') })
+  }
+  return out
+}
+
+/** 1つの発注の予定の締切の知らせ（この1時間に来る分） */
+function _orderDeadline(t: JstParts, prefs: PushPrefs, s: unknown): PlannedPush[] {
+  const days = getField(s, 'days')
+  if (!Array.isArray(days) || !days.includes(t.dow)) return []
+  const m = /^(\d{1,2}):(\d{2})$/.exec(String(getField(s, 'deadline') ?? ''))
+  if (!m) return []
+  const nowMin = t.hour * 60   // cron は毎時0分。この1時間に来る分を送る
+  const dl = Number(m[1]) * 60 + Number(m[2])
+  const name = String(getField(s, 'name') || '発注').slice(0, 30)
+  const rem = dl - nowMin   // 送るのは毎時0分なので、残りは「決めた何時間前」より少し長いことがある
+  const left = `${Math.floor(rem / 60)}時間${rem % 60 ? `${rem % 60}分` : ''}`
+  return prefs.orderDeadline.mins
+    .filter(lead => { const at = dl - lead; return at >= 0 && at >= nowMin && at < nowMin + 60 })
+    .map(lead => ({
+      key: `ord:${t.key}:${getField(s, 'id') ?? name}:${lead}`,
+      payload: _payload(`「${name}」の発注の締切は ${_pad(Number(m[1]))}:${m[2]} です（あと${left}）🧾`, 'order-deadline'),
+    }))
+}
+
 /** いま送る通知を決める（1端末ぶん）。prefs は prefsFor の結果 */
 export function planNotifications({ now, prefs, lastCompletedAt = null, staleSessionIds = [], openTasks = [], schedules = [] }: PlanInput): PlannedPush[] {
   const t = jstParts(now)
   const out: PlannedPush[] = []
   const atHour = t.hour === prefs.hour
-
-  if (atHour && prefs.monthEnd.on) {
-    const lastDay = new Date(Date.UTC(t.y, t.m, 0)).getUTCDate()
-    const left = lastDay - t.d
-    if (prefs.monthEnd.days.includes(left)) {
-      const endKey = `${t.y}-${_pad(t.m)}-${_pad(lastDay)}`
-      const body = left === 0 ? '今日は月末です。棚卸の日です📋'
-        : left === 1 ? `明日は月末です。${_md(endKey)}（${_dowJa(t.dayMs + DAY_MS)}）は棚卸の日です📋`
-        : `月末（${_md(endKey)}）まであと${left}日です。棚卸の準備をしましょう📋`
-      out.push({ key: `me:${t.y}-${_pad(t.m)}:${left}`, payload: _payload(body, 'month-end') })
-    }
-  }
-
-  if (atHour && prefs.gap.on && lastCompletedAt) {
-    const last = new Date(String(lastCompletedAt).replace(' ', 'T') + (/[zZ]|[+-]\d\d:?\d\d$/.test(lastCompletedAt) ? '' : 'Z'))
-    if (!Number.isNaN(last.getTime())) {
-      const lastKey = jstParts(last).key
-      const days = Math.floor((t.dayMs - jstParts(last).dayMs) / DAY_MS)
-      if (days >= prefs.gap.days) {
-        out.push({ key: `gap:${lastKey}`, payload: _payload(`前回の棚卸（${_md(lastKey)}）から${days}日たちました。そろそろ棚卸しましょう📋`, 'reminder') })
-      }
-    }
-  }
-
+  if (atHour && prefs.monthEnd.on) out.push(..._monthEnd(t, prefs))
+  if (atHour && prefs.gap.on && lastCompletedAt) out.push(..._gap(t, prefs, lastCompletedAt))
   if (atHour && prefs.stale.on) {
     for (const id of staleSessionIds) {
       out.push({ key: `stale:${id}`, payload: _payload('棚卸が途中のままです🔖 続きからすぐ再開できます', 'stale-session') })
     }
   }
-
-  if (atHour && prefs.taskDay.on) {
-    for (const n of prefs.taskDay.days) {
-      const dateKey = _keyOf(t.dayMs + n * DAY_MS)
-      const list = openTasks.filter(x => x.date === dateKey)
-      if (!list.length) continue
-      const first = list[0]!
-      const head = first.text.length > 40 ? first.text.slice(0, 40) + '…' : first.text
-      const more = list.length > 1 ? ` ほか${list.length - 1}件` : ''
-      const label = n <= 1 ? `${_when(n)}のやること` : `${_md(dateKey)}（${_when(n)}）のやること`
-      out.push({ key: `task:${dateKey}:${n}`, payload: _payload(`${label}：${head}${more}`, 'task-day') })
-    }
-  }
-
-  if (prefs.orderDeadline.on) {
-    const nowMin = t.hour * 60   // cron は毎時0分。この1時間に来る分を送る
-    for (const s of schedules) {
-      const days = getField(s, 'days')
-      if (!Array.isArray(days) || !days.includes(t.dow)) continue
-      const m = /^(\d{1,2}):(\d{2})$/.exec(String(getField(s, 'deadline') ?? ''))
-      if (!m) continue
-      const dl = Number(m[1]) * 60 + Number(m[2])
-      for (const lead of prefs.orderDeadline.mins) {
-        const at = dl - lead
-        if (at < 0 || at < nowMin || at >= nowMin + 60) continue
-        const name = String(getField(s, 'name') || '発注').slice(0, 30)
-        const rem = dl - nowMin   // 送るのは毎時0分なので、残りは「決めた何時間前」より少し長いことがある
-        const left = `${Math.floor(rem / 60)}時間${rem % 60 ? `${rem % 60}分` : ''}`
-        out.push({
-          key: `ord:${t.key}:${getField(s, 'id') ?? name}:${lead}`,
-          payload: _payload(`「${name}」の発注の締切は ${_pad(Number(m[1]))}:${m[2]} です（あと${left}）🧾`, 'order-deadline'),
-        })
-      }
-    }
-  }
+  if (atHour && prefs.taskDay.on) out.push(..._taskDay(t, prefs, openTasks))
+  if (prefs.orderDeadline.on) for (const s of schedules) out.push(..._orderDeadline(t, prefs, s))
   return out
 }
 
