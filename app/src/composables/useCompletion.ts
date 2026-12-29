@@ -146,8 +146,11 @@ function _useBuildRequest({ activeTimer, _upsertOrderRecord, _startDateOf }: Com
     // 端末へは書かない。完了APIと同じ要求で送るためだけの組み立て（DATA-001 / 第2セッション）。
     // 発注セッションでは snapshot 自体を作らない（送れないので作る意味が無い）。
     const snapshot = type === 'order' ? null
-      : buildSnapshot(inventory, config.prices, config.order, config.codes, entryLog, auditLog, recountFlags, config.categories, sessionId, activeTimer.elapsedMs(), config.lotSizes, config.prevMonths, config.tagsA, config.tagsB, config.axisNames,
-          { categoryOrder: categoryOrderOf(config), axisGroupsA: config.axisGroupsA, axisGroupsB: config.axisGroupsB }, _startDateOf({ startedAt: pendingSession.value?.startedAt }))
+      : buildSnapshot(inventory, {
+        prices: config.prices, order: config.order, codes: config.codes, categories: config.categories, lotSizes: config.lotSizes,
+        prevMonths: config.prevMonths, tagsA: config.tagsA, tagsB: config.tagsB, axisNames: config.axisNames,
+        layout: { categoryOrder: categoryOrderOf(config), axisGroupsA: config.axisGroupsA, axisGroupsB: config.axisGroupsB },
+      }, { entryLog, auditLog, recountFlags, sessionId, activeMs: activeTimer.elapsedMs(), takenDate: _startDateOf({ startedAt: pendingSession.value?.startedAt }) })
     // 品目の備考は明細の行に添えて残す（履歴で見返せるように）
     if (snapshot?.items) snapshot.items = snapshot.items.map(it => { const text = itemNotes[it.item]?.text; return text ? { ...it, note: text } : it })
     // 再開した棚卸は「最初に完了した時点の在庫」。数えた時刻をその時点より後にしない（User決定 2026-11-30）

@@ -132,7 +132,7 @@ describe('完了スナップショットはサーバー成功後にだけ端末�
   it('buildSnapshot は端末へ書かない', async () => {
     const h = await freshHistory()
     const built = h.buildSnapshot(
-      { トマト: { qty: 3, unit: '個' } }, {}, ['トマト'], {}, ['トマト'], [], null, null, S1,
+      { トマト: { qty: 3, unit: '個' } }, { prices: {}, order: ['トマト'], codes: {} }, { entryLog: ['トマト'], auditLog: [], sessionId: S1 },
     )
     expect(built.sessionId).toBe(S1)
     expect(built.items).toHaveLength(1)
@@ -144,7 +144,7 @@ describe('完了スナップショットはサーバー成功後にだけ端末�
   it('commitSnapshot でサーバー確認済みとして確定する', async () => {
     const h = await freshHistory()
     const built = h.buildSnapshot(
-      { トマト: { qty: 3, unit: '個' } }, {}, ['トマト'], {}, ['トマト'], [], null, null, S1,
+      { トマト: { qty: 3, unit: '個' } }, { prices: {}, order: ['トマト'], codes: {} }, { entryLog: ['トマト'], auditLog: [], sessionId: S1 },
     )
     h.commitSnapshot(built, { serverRevision: 1, serverSavedAt: '2026-08-10T12:00:00.000Z' })
 
@@ -157,7 +157,7 @@ describe('完了スナップショットはサーバー成功後にだけ端末�
 
   it('入力が空なら組み立てない', async () => {
     const h = await freshHistory()
-    expect(h.buildSnapshot({}, {}, [], {}, [], [], null, null, S1)).toBeNull()
+    expect(h.buildSnapshot({}, { prices: {}, order: [], codes: {} }, { entryLog: [], auditLog: [], sessionId: S1 })).toBeNull()
     expect(h.commitSnapshot(null)).toBeNull()
   })
 })

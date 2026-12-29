@@ -13,7 +13,7 @@ describe('buildSnapshot の日付', () => {
     vi.setSystemTime(new Date('2026-10-30T23:30:00Z'))   // 日本時間 10/31 8:30
     vi.resetModules()
     const { useHistory } = await import('./useHistory.js')
-    const snap = useHistory().buildSnapshot({ トマト: { qty: 1, unit: '個', enteredBy: 'A', updatedAt: Date.now() } }, {}, ['トマト'], {}, ['トマト'], [], null, null, 's-1')
+    const snap = useHistory().buildSnapshot({ トマト: { qty: 1, unit: '個', enteredBy: 'A', updatedAt: Date.now() } }, { prices: {}, order: ['トマト'], codes: {} }, { entryLog: ['トマト'], auditLog: [], sessionId: 's-1' })
     expect(snap.date).toBe('2026-10-31')
   })
 
@@ -24,13 +24,13 @@ describe('buildSnapshot の日付', () => {
     vi.resetModules()
     const { useHistory } = await import('./useHistory.js')
     const at = Date.parse('2026-10-31T12:10:00Z')
-    const snap = useHistory().buildSnapshot({ トマト: { qty: 1, unit: '個', enteredBy: 'A', updatedAt: at } }, {}, ['トマト'], {}, [], [], null, null, 's-1',
-      null, null, null, null, null, null, null, '2026-10-31')
+    const snap = useHistory().buildSnapshot({ トマト: { qty: 1, unit: '個', enteredBy: 'A', updatedAt: at } }, { prices: {}, order: ['トマト'], codes: {} },
+      { entryLog: [], auditLog: [], sessionId: 's-1', takenDate: '2026-10-31' })
     expect(snap.date).toBe('2026-10-31')
     expect(snap.items[0].at).toBe(at)
     // 先の日付は受けない（今日にする）
-    const later = useHistory().buildSnapshot({ トマト: { qty: 1, unit: '個', updatedAt: at } }, {}, ['トマト'], {}, [], [], null, null, 's-2',
-      null, null, null, null, null, null, null, '2026-11-09')
+    const later = useHistory().buildSnapshot({ トマト: { qty: 1, unit: '個', updatedAt: at } }, { prices: {}, order: ['トマト'], codes: {} },
+      { entryLog: [], auditLog: [], sessionId: 's-2', takenDate: '2026-11-09' })
     expect(later.date).toBe('2026-11-01')
   })
 })

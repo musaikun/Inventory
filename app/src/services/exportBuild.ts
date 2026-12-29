@@ -55,37 +55,54 @@ export function itemHeaders(config: ExportBuildConfig, { money = true, includeHi
   ]
 }
 
+/** 品目ごとの表の値（無ければ ''） */
+const _of = (table: Record<string, unknown> | undefined, key: string): unknown => table?.[key] ?? ''
+/** 回の値、無ければ品目ごとの表の値 */
+const _or = (v: unknown, table: Record<string, unknown> | undefined, key: string): unknown => v ?? _of(table, key)
+
 const _num = (v: unknown): number | '' => (v === '' || v == null || !Number.isFinite(Number(v)) ? '' : Number(v))
 
 /** 品目リスト（並びはいまの品目の並び） */
-export function buildItemRows(config: ExportBuildConfig, { money = true, includeHidden = false }: { money?: boolean; includeHidden?: boolean } = {}): Cell[][] {
-  const hidden = new Set(config.hiddenItems ?? [])
+/** 品目 → エイリアスの一覧（辞書の逆引き） */
+function _aliasesOf(dictionary: Record<string, unknown> | undefined): Map<unknown, string[]> {
   const aliases = new Map<unknown, string[]>()
-  for (const [alias, target] of Object.entries(config.dictionary ?? {})) {
+  for (const [alias, target] of Object.entries(dictionary ?? {})) {
     let list = aliases.get(target)
     if (!list) { list = []; aliases.set(target, list) }
     list.push(alias)
   }
+  return aliases
+}
+
+/** 品目リストの1行 */
+function _itemRow(config: ExportBuildConfig, item: string, aliases: readonly string[], { money, hiddenMark }: { money: boolean, hiddenMark: string | null }): Cell[] {
+  const cat = _of(config.categories, item)
+  return [
+    item,
+    _of(config.units, item),
+    ...(money ? [_num(config.prices?.[item])] : []),
+    cat,
+    aliases.join(','),
+    _of(config.codes, item),
+    _num(config.categoryCodes?.[String(cat)]),
+    _of(config.prevMonths, item),
+    _of(config.lotSizes, item),
+    _list(config.tagsA?.[item]).join('|'),
+    _list(config.tagsB?.[item]).join('|'),
+    _num(config.reorderPoints?.[item]),
+    ...(hiddenMark !== null ? [hiddenMark] : []),
+  ]
+}
+
+export function buildItemRows(config: ExportBuildConfig, { money = true, includeHidden = false }: { money?: boolean; includeHidden?: boolean } = {}): Cell[][] {
+  const hidden = new Set(config.hiddenItems ?? [])
+  const aliases = _aliasesOf(config.dictionary)
   const rows: Cell[][] = [itemHeaders(config, { money, includeHidden })]
   for (const item of _exportOrder(config.order ?? [], config)) {
     const isHidden = hidden.has(item)
     if (isHidden && !includeHidden) continue
-    const cat = config.categories?.[item] ?? ''
-    rows.push([
-      item,
-      config.units?.[item] ?? '',
-      ...(money ? [_num(config.prices?.[item])] : []),
-      cat,
-      (aliases.get(item) ?? []).join(','),
-      config.codes?.[item] ?? '',
-      _num(config.categoryCodes?.[String(cat)]),
-      config.prevMonths?.[item] ?? '',
-      config.lotSizes?.[item] ?? '',
-      _list(config.tagsA?.[item] ?? []).join('|'),
-      _list(config.tagsB?.[item] ?? []).join('|'),
-      _num(config.reorderPoints?.[item]),
-      ...(includeHidden ? [isHidden ? HIDDEN_MARK : ''] : []),
-    ])
+    const hiddenMark = includeHidden ? (isHidden ? HIDDEN_MARK : '') : null
+    rows.push(_itemRow(config, item, aliases.get(item) ?? [], { money, hiddenMark }))
   }
   return rows
 }
@@ -175,6 +192,9 @@ export function buildStocktakeSheets(
   return [{ name: '棚卸結果', rows }]
 }
 
+/** 単価・在庫金額（回に無い品目は今の単価だけ） */
+const _money = (it: Rec | undefined, price: unknown): Cell[] => (it ? [_num(it.unitPrice), _num(it.subtotal)] : [_num(price), ''])
+
 /** 1回分（今までの書き出しと同じ列。金額なしなら単価・在庫金額の列を外す） */
 function _eachRows(snap: Rec, config: ExportBuildConfig, money: boolean): Cell[][] {
   const head = ['日付', '商品コード', '品目名', 'カテゴリ', '単位', '入数', '前月実績', '数量', ...(money ? ['単価', '在庫金額'] : [])]
@@ -183,10 +203,10 @@ function _eachRows(snap: Rec, config: ExportBuildConfig, money: boolean): Cell[]
   for (const n of _stockNames([snap], config)) {
     const it = m.get(n)
     rows.push([
-      snap.date, it?.code ?? config.codes?.[n] ?? '', n, it?.category ?? config.categories?.[n] ?? '',
-      it?.unit ?? config.units?.[n] ?? '', it?.lotSize ?? config.lotSizes?.[n] ?? '', it?.prevMonth ?? config.prevMonths?.[n] ?? '',
+      snap.date, _or(it?.code, config.codes, n), n, _or(it?.category, config.categories, n),
+      _or(it?.unit, config.units, n), _or(it?.lotSize, config.lotSizes, n), _or(it?.prevMonth, config.prevMonths, n),
       _qty(it),
-      ...(money ? [it ? _num(it.unitPrice) : _num(config.prices?.[n]), it ? _num(it.subtotal) : ''] : []),
+      ...(money ? _money(it, config.prices?.[n]) : []),
     ])
   }
   if (money && snap.totalValue != null) rows.push([snap.date, '', '【合計】', '', '', '', '', '', '', _num(snap.totalValue)])

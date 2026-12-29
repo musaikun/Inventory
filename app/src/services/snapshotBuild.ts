@@ -22,9 +22,20 @@ export interface Participant { name: unknown; items: CountItem[]; totalValue: nu
 export interface SnapLayout { categoryOrder?: unknown; axisGroupsA?: unknown; axisGroupsB?: unknown }
 /** config の品目ごとの表（値は確かめない） */
 type Map_ = Record<string, unknown> | null | undefined
+/** 完了時に写す config の表（品目ごと・値は確かめない）と並び */
+export interface SnapTables {
+  prices: Map_; order: string[]; codes: Map_; categories?: Map_; lotSizes?: Map_; prevMonths?: Map_
+  tagsA?: Map_; tagsB?: Map_; axisNames?: unknown; layout?: SnapLayout | null
+}
+/** この回の情報（入力の順・変更履歴・数え直しの印・セッション・かかった時間・始めた日） */
+export interface SnapOptions {
+  entryLog?: string[] | null; auditLog?: readonly AuditEntry[] | null; recountFlags?: Map_
+  sessionId?: string | number | null; activeMs?: unknown; takenDate?: string | null
+}
 /** 在庫の1件（数・単位・数えた時刻・入れた人だけ読む）。形の崩れた値は空として読む */
 const entryOf = (v: unknown): Record<string, unknown> => (isRecord(v) ? v : {})
 
+const _of = (table: Map_, key: string): unknown => table?.[key] ?? ''
 const tagOf = (v: unknown): unknown => (Array.isArray(v) ? v.join('|') : (v ?? ''))
 const copyList = (v: unknown): unknown[] => (Array.isArray(v) ? [...v] : [])
 
@@ -38,73 +49,74 @@ const copyList = (v: unknown): unknown[] => (Array.isArray(v) ? [...v] : [])
  * という状態を作れた。組み立てと確定を分け、**サーバーが完了を受け付けた後に
  * だけ** commitSnapshot() で端末へ確定する。
  *
- * inventory = reactive inventory／prices・codes・categories = config の各表／order = config.order／
- * entryLog = 入力順ログ（学習ソート用）／auditLog = 変更履歴（参加者別集計の予備）
+ * inventory = reactive inventory／tables = config の各表（prices・codes・categories など）と order = config.order／
+ * opts.entryLog = 入力順ログ（学習ソート用）／opts.auditLog = 変更履歴（参加者別集計の予備）
  */
-export function buildSnapshot(
-  inventory: Record<string, unknown>, prices: Map_, order: string[], codes: Map_,
-  entryLog: string[] | null | undefined, auditLog: readonly AuditEntry[] | null | undefined, recountFlags: Map_ = null, categories: Map_ = null,
-  sessionId: string | number | null = null, activeMs: unknown = null, lotSizes: Map_ = null, prevMonths: Map_ = null,
-  tagsA: Map_ = null, tagsB: Map_ = null, axisNames: unknown = null, layout: SnapLayout | null = null, takenDate: string | null = null,
-) {
+export function buildSnapshot(inventory: Record<string, unknown>, tables: SnapTables, opts: SnapOptions = {}) {
   if (Object.keys(inventory).length === 0) return null
+  const { entryLog, auditLog, recountFlags = null, sessionId = null, activeMs = null, takenDate = null } = opts
+  const { order, axisNames = null, layout = null } = tables
 
-  // 棚卸日。日をまたいだ棚卸は**始めた日**（月末に始めた棚卸をその月に入れる・User決定 2026-11-05）。
-  // 呼び出し側が始めた日を渡す。無ければ端末の地域の今日（UTC だと日本時間 0〜9時が前日になる）
-  const today = takenDate != null && /^\d{4}-\d{2}-\d{2}$/.test(takenDate) && takenDate <= localDateKey() ? takenDate : localDateKey()
+  const today = _takenDay(takenDate)
 
   // config.order 順全件 → カスタム品目（config.orderに含まれないもの）
   const allKeys = [
     ...order,
     ...Object.keys(inventory).filter(k => !order.includes(k)),
   ]
-
-  const items: CountItem[] = []
-  let totalValue = 0
-  let hasPrices  = false
-
-  for (const item of allKeys) {
-    const raw       = inventory[item] ?? null   // null = 未入力
-    const entry     = raw == null ? null : entryOf(raw)
-    const unitPrice = prices?.[item] ?? null
-    // 掛け算は値を数として読む（JS の * と同じ）
-    const subtotal  = (raw && entry && unitPrice != null) ? Math.round(Number(entry.qty) * Number(unitPrice)) : null
-    const code      = codes?.[item] ?? ''
-    if (subtotal != null) { totalValue += subtotal; hasPrices = true }
-    items.push({
-      item,
-      qty:       entry != null ? entry.qty : null,  // null = 未入力
-      // 数えた時刻（ms）。日をまたいだ棚卸で、在庫の見込み・使用量をこの時刻から数える（services/theoreticalStock.js）
-      at:        entry?.updatedAt ?? null,
-      unit:      entry?.unit ?? '',
-      unitPrice,
-      subtotal,
-      code,
-      flagged:   !!recountFlags?.[item],            // 「あとで数える」フラグ
-      category:  categories?.[item] ?? null,
-      lotSize:   lotSizes?.[item] ?? '',            // 入数
-      prevMonth: prevMonths?.[item] ?? '',          // 前月実績
-      tagA:      tagOf(tagsA?.[item]),              // 軸1（複数は | 区切り）
-      tagB:      tagOf(tagsB?.[item]),              // 軸2
-    })
-  }
+  const items: CountItem[] = allKeys.map(item => _countItem(item, inventory[item] ?? null, tables, recountFlags))
+  const priced = items.filter(it => it.subtotal != null)
+  const totalValue = priced.reduce((n, it) => n + (it.subtotal ?? 0), 0)
 
   return {
     date:         today,
     savedAt:      serverIso(),
     items,
-    totalValue:   hasPrices ? totalValue : null,
-    entryLog:     entryLog ? [...entryLog] : [],
+    totalValue:   priced.length ? totalValue : null,
+    entryLog:     copyList(entryLog),
     participants: participantsOf(items, inventory, auditLog),
-    flaggedItems: recountFlags ? Object.keys(recountFlags) : [],
+    flaggedItems: Object.keys(recountFlags ?? {}),
     sessionId:    sessionId ? String(sessionId) : null,
-    auditLog:     auditLog ? [...auditLog] : [],
+    auditLog:     [...(auditLog ?? [])],
     activeMs:     typeof activeMs === 'number' ? activeMs : null,
     axisNames:    Array.isArray(axisNames) ? [...axisNames] : ['', ''],
     // ホームと同じ並びで見せるための順（ジャンル・振り分けのグループ）。services/snapshotView.ts
     categoryOrder: copyList(layout?.categoryOrder),
     axisGroupsA:   copyList(layout?.axisGroupsA),
     axisGroupsB:   copyList(layout?.axisGroupsB),
+  }
+}
+
+/**
+ * 棚卸日。日をまたいだ棚卸は**始めた日**（月末に始めた棚卸をその月に入れる・User決定 2026-11-05）。
+ * 呼び出し側が始めた日を渡す。無ければ端末の地域の今日（UTC だと日本時間 0〜9時が前日になる）
+ */
+function _takenDay(takenDate: string | null): string {
+  const today = localDateKey()
+  return takenDate != null && /^\d{4}-\d{2}-\d{2}$/.test(takenDate) && takenDate <= today ? takenDate : today
+}
+
+/** 明細の1行。raw は在庫の1件（null = 未入力） */
+function _countItem(item: string, raw: unknown, t: SnapTables, recountFlags: Map_): CountItem {
+  const entry     = raw == null ? null : entryOf(raw)
+  const unitPrice = t.prices?.[item] ?? null
+  // 掛け算は値を数として読む（JS の * と同じ）
+  const subtotal  = (raw && entry && unitPrice != null) ? Math.round(Number(entry.qty) * Number(unitPrice)) : null
+  return {
+    item,
+    qty:       entry != null ? entry.qty : null,  // null = 未入力
+    // 数えた時刻（ms）。日をまたいだ棚卸で、在庫の見込み・使用量をこの時刻から数える（services/theoreticalStock.js）
+    at:        entry?.updatedAt ?? null,
+    unit:      entry?.unit ?? '',
+    unitPrice,
+    subtotal,
+    code:      _of(t.codes, item),
+    flagged:   !!recountFlags?.[item],            // 「あとで数える」フラグ
+    category:  t.categories?.[item] ?? null,
+    lotSize:   _of(t.lotSizes, item),             // 入数
+    prevMonth: _of(t.prevMonths, item),           // 前月実績
+    tagA:      tagOf(t.tagsA?.[item]),            // 軸1（複数は | 区切り）
+    tagB:      tagOf(t.tagsB?.[item]),            // 軸2
   }
 }
 
