@@ -112,7 +112,7 @@ useLayerWhile(() => skipping.value, () => { skipping.value = '' })
           <button type="button" class="cr-mini grow" @click="emit('close')">{{ left ? 'あとで続ける' : '閉じる' }}</button>
         </div>
         <div v-if="canCopy" class="cr-row">
-          <button type="button" class="cr-mini" @click="emit('copy', cl)"><LineIcon name="file" /> 別の日にコピー</button>
+          <button type="button" class="cr-mini" @click="emit('copy', cl)"><LineIcon name="file" tone /> 別の日にコピー</button>
           <button type="button" class="cr-mini" @click="emit('fav', cl)"><LineIcon name="star" tone /> お気に入りに入れる</button>
         </div>
       </div>

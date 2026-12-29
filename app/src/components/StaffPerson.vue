@@ -162,7 +162,7 @@ async function saveOwner() {
           :disabled="isMe(sel) || !!busy || otherAdmin"
           @click="act(sel, 'role', { role: sel.role === 'admin' ? 'arbeit' : 'admin' })"></button>
       </div>
-      <div class="sp2-lock"><LineIcon name="lock" /> スタッフの招待・権限の付与、全品目・アカウントの削除は管理者だけ（切り替えられません）<template v-if="sel.owner || sel.role === 'admin'">。オーナーと管理者はすべての権限を持っています</template><template v-else-if="isMe(sel)">。自分の権限は変えられません</template></div>
+      <div class="sp2-lock"><LineIcon name="lock" tone /> スタッフの招待・権限の付与、全品目・アカウントの削除は管理者だけ（切り替えられません）<template v-if="sel.owner || sel.role === 'admin'">。オーナーと管理者はすべての権限を持っています</template><template v-else-if="isMe(sel)">。自分の権限は変えられません</template></div>
     </div>
     <p v-if="msg" class="sp2-err">{{ msg }}</p>
 
@@ -191,7 +191,7 @@ async function saveOwner() {
       <template v-for="g in actionGroups" :key="g.head">
         <div class="sp2-dh">{{ g.head }}</div>
         <div v-for="(a, i) in g.items" :key="g.head + i" class="sp2-act">
-          <time>{{ hm(a.at) }}</time><span class="sp2-k" aria-hidden="true"><LineIcon v-if="iconOf(a.kind)" :name="iconOf(a.kind) ?? ''" /><template v-else>・</template></span>
+          <time>{{ hm(a.at) }}</time><span class="sp2-k" aria-hidden="true"><LineIcon v-if="iconOf(a.kind)" :name="iconOf(a.kind) ?? ''" tone /><template v-else>・</template></span>
           <span class="sp2-tx">{{ a.text }}<small v-if="a.sub">{{ a.sub }}</small></span>
         </div>
       </template>

@@ -110,7 +110,7 @@ defineExpose({ open: openPicker })
         <template v-if="picker === 'import'">
           <div class="mm-row-wrap">
             <button class="mm-row" @click="runPick(() => settingsSection = 'import')">
-              <span class="mm-row-ico"><LineIcon name="clipboard" /></span>
+              <span class="mm-row-ico"><LineIcon name="clipboard" tone /></span>
               <span class="mm-row-body">
                 <span class="mm-row-title">品目</span>
                 <span class="mm-row-sub">CSV・Excel から（PDF はβ）・既存の品目は消えません</span>
@@ -122,7 +122,7 @@ defineExpose({ open: openPicker })
           </div>
           <div class="mm-row-wrap">
             <button class="mm-row" @click="runPick(pickDelivery)">
-              <span class="mm-row-ico"><LineIcon name="receipt" /></span>
+              <span class="mm-row-ico"><LineIcon name="receipt" tone /></span>
               <span class="mm-row-body">
                 <span class="mm-row-title">過去の納品</span>
                 <span class="mm-row-sub">
@@ -140,7 +140,7 @@ defineExpose({ open: openPicker })
           </div>
           <div class="mm-row-wrap">
             <button class="mm-row" @click="runPick(pickStocktake)">
-              <span class="mm-row-ico"><LineIcon name="calculator" /></span>
+              <span class="mm-row-ico"><LineIcon name="calculator" tone /></span>
               <span class="mm-row-body">
                 <span class="mm-row-title">過去の棚卸</span>
                 <span class="mm-row-sub">

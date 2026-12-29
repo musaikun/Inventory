@@ -102,7 +102,7 @@ useEscapeKey(onEscape)
         <template v-else>
           <div class="gs-bar">
             <span class="gs-bar-t">横{{ layout.cols }} × 縦{{ layout.rows }}（1ページに{{ count }}個）で読んだ表</span>
-            <button class="gs-back" @click="pdfOpen = true"><LineIcon name="file" /> 元のPDF</button>
+            <button class="gs-back" @click="pdfOpen = true"><LineIcon name="file" tone /> 元のPDF</button>
           </div>
 
           <p class="gs-guide">

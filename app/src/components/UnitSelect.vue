@@ -13,7 +13,7 @@ function onSelect(e: Event) {
 
 <template>
   <div v-if="!editable" class="unit-locked-badge">
-    {{ unit }}<span class="unit-lock-icon"><LineIcon name="lock" /></span>
+    {{ unit }}<span class="unit-lock-icon"><LineIcon name="lock" tone /></span>
   </div>
   <div v-else class="select-wrap unit-select-wrap">
     <select class="field-select" :value="selectValue" @change="onSelect">

@@ -45,7 +45,7 @@ function commit() {
       @blur="commit"
     />
     <button v-else type="button" :class="['nf-btn', { has: !!note }]" :disabled="disabled" @click="open">
-      <span class="nf-icon" aria-hidden="true"><LineIcon name="note" /></span>
+      <span class="nf-icon" aria-hidden="true"><LineIcon name="note" tone /></span>
       <span class="nf-text">{{ note || '備考を書く' }}</span>
     </button>
   </div>

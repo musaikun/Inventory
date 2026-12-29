@@ -184,7 +184,7 @@ useLayerWhile(() => bulkOpen.value, () => { bulkOpen.value = false })
   <div :class="['sp', `m-${mode}`, { embedded }]">
     <header v-if="!embedded" class="sp-header">
       <button class="sp-back" @click="emit('back')"><LineIcon name="left" /> 戻る</button>
-      <span class="sp-title"><LineIcon name="box" /> 品目・在庫</span>
+      <span class="sp-title"><LineIcon name="box" tone /> 品目・在庫</span>
     </header>
 
     <slot name="top" :empty="isEmpty" />
@@ -195,13 +195,13 @@ useLayerWhile(() => bulkOpen.value, () => { bulkOpen.value = false })
 
     <!-- 品目が0件：一覧の代わりに、登録の入口を大きく出す -->
     <div v-if="isEmpty" class="sp-empty">
-      <div class="sp-empty-ico"><LineIcon name="box" /></div>
+      <div class="sp-empty-ico"><LineIcon name="box" tone /></div>
       <div class="sp-empty-title">最初の品目を追加</div>
       <p class="sp-empty-sub">在庫を数える品目を登録します</p>
       <button class="sp-btn pri" type="button" @click="openAdd"><LineIcon name="plus" /> 1つずつ追加</button>
       <!-- ファイルは押したその場でファイル選択を開く（管理へ移さない）。棚卸しながら登録も同じ大きさのカードに（2026-10-14） -->
-      <button v-if="can('item.admin')" class="sp-btn sec" type="button" @click="emit('openMaster')"><LineIcon name="file" /> ファイルからまとめて取込</button>
-      <button v-if="can('stock.start')" class="sp-btn sec" type="button" @click="emit('startSession')"><LineIcon name="users" /> 棚卸をしながら登録する</button>
+      <button v-if="can('item.admin')" class="sp-btn sec" type="button" @click="emit('openMaster')"><LineIcon name="file" tone /> ファイルからまとめて取込</button>
+      <button v-if="can('stock.start')" class="sp-btn sec" type="button" @click="emit('startSession')"><LineIcon name="users" tone /> 棚卸をしながら登録する</button>
     </div>
 
     <div v-else class="sp-body">

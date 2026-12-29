@@ -45,13 +45,13 @@ const emit = defineEmits<{ 'fix-prices': []; open: [] }>()
     </template>
     <div class="dash-meta">
       <div v-if="summary.duration" class="dash-meta-item">
-        <span class="dash-meta-icon"><LineIcon name="timer" /></span>{{ summary.duration }}
+        <span class="dash-meta-icon"><LineIcon name="timer" tone /></span>{{ summary.duration }}
       </div>
       <div v-if="summary.headcount" class="dash-meta-item">
-        <span class="dash-meta-icon"><LineIcon name="users" /></span>{{ summary.headcount }}人
+        <span class="dash-meta-icon"><LineIcon name="users" tone /></span>{{ summary.headcount }}人
       </div>
       <div class="dash-meta-item">
-        <span class="dash-meta-icon"><LineIcon name="box" /></span>{{ summary.entered }}品目
+        <span class="dash-meta-icon"><LineIcon name="box" tone /></span>{{ summary.entered }}品目
       </div>
     </div>
     <!-- この棚卸の詳細（品目一覧・参加者・変更履歴・レポート）へ -->

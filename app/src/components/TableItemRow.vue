@@ -90,7 +90,7 @@ const _of = (v: unknown, k: string): unknown => (isRecord(v) ? v[k] : undefined)
           <button class="manual-btn-delete" @click="emit('request-delete')">削除</button>
         </span>
       </div>
-      <div v-if="note" class="item-note" :title="note"><LineIcon name="note" /> {{ note }}</div>
+      <div v-if="note" class="item-note" :title="note"><LineIcon name="note" tone /> {{ note }}</div>
       <div v-if="confirmingDelete" class="delete-confirm" @click.stop>
         <span class="delete-confirm-msg">「{{ row.item }}」を削除しますか？</span>
         <button class="delete-confirm-yes" @click="emit('confirm-delete')">削除</button>

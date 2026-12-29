@@ -69,7 +69,7 @@ function fmtTime(ts: unknown) {
         <span v-if="p.sharedCount" class="pmeta-chip pmeta-shared" title="他の担当者も変更した品目">
           重複 {{ p.sharedCount }}品目
         </span>
-        <span v-if="p.activeMs" class="pmeta-chip"><LineIcon name="timer" /> {{ _durationLabel(p.activeMs) }}</span>
+        <span v-if="p.activeMs" class="pmeta-chip"><LineIcon name="timer" tone /> {{ _durationLabel(p.activeMs) }}</span>
         <span v-if="p.totalValue != null" class="pmeta-chip pmeta-value">{{ fmtYen(p.totalValue) }}</span>
       </div>
     </button>

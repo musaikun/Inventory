@@ -31,9 +31,9 @@ const remove = () => { if (t.value && deleteTask(t.value)) emit('close') }
         <TaskQuick :task="t" @done="emit('close')" />
         <div class="tm-l">
           <TaskClaimButton :task="t" menu />
-          <button v-if="canEditTask(t)" type="button" @click="emit('edit', t)"><LineIcon name="pencil" size="20" />日付・時刻・担当を変える</button>
-          <button v-if="canCopy(t)" type="button" @click="copying = true"><LineIcon name="file" size="20" />別の日にコピー</button>
-          <button type="button" @click="emit('open', t)"><LineIcon name="note" size="20" />詳しく見る</button>
+          <button v-if="canEditTask(t)" type="button" @click="emit('edit', t)"><LineIcon name="pencil" size="20" tone />日付・時刻・担当を変える</button>
+          <button v-if="canCopy(t)" type="button" @click="copying = true"><LineIcon name="file" size="20" tone />別の日にコピー</button>
+          <button type="button" @click="emit('open', t)"><LineIcon name="note" size="20" tone />詳しく見る</button>
           <button v-if="canRemoveTask(t)" type="button" class="del" @click="remove"><LineIcon name="trash" size="20" />削除する</button>
         </div>
         <button type="button" class="tm-x" @click="emit('close')">閉じる</button>

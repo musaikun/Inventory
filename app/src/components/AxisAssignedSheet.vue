@@ -24,7 +24,7 @@ const {
         <span class="af-sheet-title">{{ target }} の分けた品目 <b>{{ assignedItems.length }}</b></span>
         <template v-if="assignedItems.length > 1">
           <button v-if="sheetSorting" class="af-sheet-sort on" aria-pressed="true" @click="exitSheetSorting">並び替えを終える</button>
-          <button v-else class="af-sheet-sort" aria-pressed="false" @click="enterSheetSorting"><LineIcon name="sort" /> 並び替え</button>
+          <button v-else class="af-sheet-sort" aria-pressed="false" @click="enterSheetSorting"><LineIcon name="sort" tone /> 並び替え</button>
         </template>
         <button class="af-sheet-close" aria-label="閉じる" @click="emit('close')"><LineIcon name="close" /></button>
       </div>

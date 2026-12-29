@@ -70,14 +70,14 @@ const emit = defineEmits<{
         <div class="sh-t">品目がまだありません</div>
         <div class="sh-s">数えながら、その場で品目を登録できます。</div>
         <button class="bb stock" type="button" :disabled="startingKind === 'stock'" @click="emit('startStockEmpty')"><LineIcon name="users" /><span>数えながら登録して始める</span></button>
-        <button class="bb" type="button" @click="emit('close'); emit('pickItemFile')"><LineIcon name="file" /><span>ファイルから品目を取り込む</span></button>
+        <button class="bb" type="button" @click="emit('close'); emit('pickItemFile')"><LineIcon name="file" tone /><span>ファイルから品目を取り込む</span></button>
       </template>
       <template v-else>
         <div class="sh-t">棚卸を始める</div>
         <div class="sh-s">数えた数が、今の在庫として確定します。</div>
         <div class="info"><div>前回<b>{{ lastStock || 'まだありません' }}</b></div><div>数える品目<b>{{ itemCount }}</b></div></div>
         <button class="bb stock" type="button" :disabled="startingKind === 'stock'" @click="emit('startStock', {})"><LineIcon name="user" /><span>ひとりで始める<small>この端末だけで数える</small></span></button>
-        <button class="bb stock-soft" type="button" :disabled="startingKind === 'stock'" @click="emit('startStock', { room: true })"><LineIcon name="users" /><span>招待して始める<small>QRを出して、スタッフのスマホをつなぐ</small></span></button>
+        <button class="bb stock-soft" type="button" :disabled="startingKind === 'stock'" @click="emit('startStock', { room: true })"><LineIcon name="users" tone /><span>招待して始める<small>QRを出して、スタッフのスマホをつなぐ</small></span></button>
         <!-- 破棄して24時間以内の棚卸は、ここから元に戻して続きから始める（ホームの上に帯を出さない・User決定 2026-10-04） -->
         <button
           v-for="d in discardedStock" :key="d.id" class="bb restore" type="button"
@@ -101,13 +101,13 @@ const emit = defineEmits<{
       <template v-else>
         <div class="sh-t">発注を始める</div>
         <!-- 発注は確認・記録まで（仕入先へ送らない）。誤解すると実害が出るので、ここで1回はっきり言う -->
-        <div class="note orange"><LineIcon name="note" /> <b>このアプリは発注内容の確認と記録までです。</b>仕入先へは送信されません。完了後に CSV やコピーで共有できます。</div>
+        <div class="note orange"><LineIcon name="note" tone /> <b>このアプリは発注内容の確認と記録までです。</b>仕入先へは送信されません。完了後に CSV やコピーで共有できます。</div>
         <div class="info">
           <div>要補充<b class="warn">{{ reorderCount }}品目</b></div>
           <div>今日の発注日<b>{{ todaySchedules.length ? todaySchedules.join('・') : 'なし' }}</b></div>
         </div>
         <button class="bb order" type="button" :disabled="startingKind === 'order'" @click="emit('startOrder', {})"><LineIcon name="receipt" /><span>ひとりで始める</span></button>
-        <button class="bb order-soft" type="button" :disabled="startingKind === 'order'" @click="emit('startOrder', { room: true })"><LineIcon name="users" /><span>招待して発注する<small>QRを出して、スタッフのスマホをつなぐ</small></span></button>
+        <button class="bb order-soft" type="button" :disabled="startingKind === 'order'" @click="emit('startOrder', { room: true })"><LineIcon name="users" tone /><span>招待して発注する<small>QRを出して、スタッフのスマホをつなぐ</small></span></button>
         <button
           v-for="d in discardedOrder" :key="d.id" class="bb restore" type="button"
           :disabled="restoringId === d.id" @click="emit('restore', d)"
