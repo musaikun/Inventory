@@ -156,8 +156,8 @@ reviewed: 2026-12-19
 | ~~履歴の端末依存~~（大部分解消） | 完了済み棚卸の明細は `GET /store/:code/sessions/:id/lines` で D1 から読める（端末に snapshot が無くても開ける・ゲストには出さない） | [`DATA-002`](quality-foundation/tasks/DATA-002.md) |
 | ~~完了writeの部分失敗~~（解消） | 完了（session・明細・snapshot）、発注・入出庫の header/lines は1つの`db.batch`（2026-08）。2026-12-03に業務・設定・チェック表・印・スタッフの操作・参加申請・新規登録も、本体と変更の記録・付随する書き込みを1つの batch にした | `DATA-001` |
 | ~~未送信queue~~（解消） | 未送信の保存は端末に残して再起動をまたいで再送し（`pendingSaves`）、断られた保存も残す（`rejectedSaves`）（2026-08） | [`DATA-002`](quality-foundation/tasks/DATA-002.md) |
-| offline削除 | 在庫mergeにtombstoneがなく、切断中に相手が消した品目は手元に残る。発注のoffline編集は破棄される | task なし（WEB-09 の範囲） |
-| 届いたかの確認 | 送った更新の ack と、送り直しの冪等（メッセージの id）は無い。`rev` の返事は届いた版を知らせるだけ（SYNC-005 の残り） | task なし |
+| offline削除 | 在庫mergeにtombstoneがなく、切断中に相手が消した品目は手元に残り、切断中に自分が消した品目は元の数に戻る。発注のoffline編集は破棄される | [`SYNC-006`](quality-foundation/tasks/SYNC-006.md) |
+| 届いたかの確認 | 送った更新の ack と、送り直しの冪等（メッセージの id）は無い。`rev` の返事は届いた版を知らせるだけ（SYNC-005 の残り）。途絶・20件超の連続送信・行き違い・圏外での再読み込みで、入力が消える・揃わない（でたらめ操作テストで確認） | [`SYNC-006`](quality-foundation/tasks/SYNC-006.md) |
 | 在庫の大きさ | 在庫を DO の1つのキー（`inventory`）に持つ。品目が非常に多い店での大きさは未計測 | task なし |
 | hibernation | 品目追加要求のrequest先はmemory `Map`だけで、DO休止復帰時に失われる | [`DO-001`](quality-foundation/tasks/DO-001.md) |
 | production証拠 | 関門（`e2e/tests/core/room-protocol.spec.js`・`room-converge.spec.js`・Miniflare）は参加の認可・ゲストの同期・ホストとゲストの再接続・切れている間の入力・同じ品目の同時入力の収束・操作ログまで（台帳 `quality/sync-cases.json`）。画面での競合の選び方は画面の E2E（関門外）。本番での CORS・smoke は未完 | [`WEB-001`](quality-foundation/tasks/WEB-001.md) |

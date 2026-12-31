@@ -5,7 +5,7 @@ covers:
   - .github/workflows/ci.yml
   - .github/workflows/develop-preview.yml
   - .github/workflows/ui-nightly.yml
-reviewed: 2026-12-29
+reviewed: 2026-12-31
 ---
 
 # テストの基準
@@ -59,6 +59,18 @@ develop の画面は本番として使っている。CI は本番へ出す前の
 8. **取込**: CSV・Excel・PDF で品目名や数字が黙って変わらない
 9. **日付・時刻**: 日付の変わり目、日本時間と UTC
 10. **アカウント削除**: 消すべきものが全部消える
+
+## でたらめ操作テスト（棚卸の同期）
+
+人が思いつかない順番の不具合を拾う。本物の画面側の同期の部品（`useSync`・`useInventory` など）と本物の `RoomDO` を束ね、
+仮想の端末（オーナー・スタッフ・ゲスト）・時計・回線の上で、乱数の順の操作（入れる・足す・消す・切断・気づかない途絶・再読み込み・2つ目のタブ・競合の解決・ルームの休止）を流す。
+落ち着いたときに3つだけ見る: **揃う**（全員の画面とルームが同じ）・**消えない**（見た上で直された古い数へ戻らない）・**居る**（誰もルームから外れたままにならない）。
+
+- 関門: `app/src/composables/stocktakeFuzz.test.js`。今守れている範囲（`GUARDED`）を決まった種で流す（約2秒）。毎晩 `ui-nightly.yml` が新しい種で流す
+- 調べる: `node scripts/fuzz-stocktake.mjs`（何でもあり）。崩れた決まりごとに一番短い手順を出す。種が同じなら結果も同じ
+- 今は崩れる手順は `scripts/fuzz/stocktake.mjs` の `KNOWN`（→ [SYNC-006](../quality-foundation/tasks/SYNC-006.md)）。直すとテストが落ちて知らせるので、`KNOWN` から外して `GUARDED` の範囲を広げる
+- 画面の手順（入れる・戻る・競合を解決する）は `scripts/fuzz/client.mjs` に写してある。`useBoot`・`useSessionStart`・`useQuantityConfirm`・`useRoomNotices` の手順を変えたら合わせる
+- 見ていないもの: D1 への保存と復旧・発注・備考・印・チャット・時計のずれ・画面の見た目。崩れが見つかったら、本物のブラウザでも起きるかを確かめてから直す
 
 ## 関門の外に置くもの（MUST）
 
