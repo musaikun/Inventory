@@ -230,6 +230,7 @@ DO → クライアント:   joined / update / remove / order_update / order_rem
 - 初回接続: DO が UUID トークンを発行 → DO storage + client localStorage に保存
 - 再接続: join に hostToken を付与 → DO が照合 → 不一致は ws.close(1008)
 - `_host_token_{shopCode}` キーで店舗ごとに localStorage 保存
+- ゲストは招待の鍵（セッションID）を `_sync_session_v1` に残し、再読み込みのときにその鍵で参加し直す。`session_started` で ID が変わったら鍵も替える
 
 ## 在庫マージ（オフライン再接続）
 

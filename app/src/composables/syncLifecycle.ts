@@ -10,7 +10,9 @@ import { clearConflicts } from './syncConflicts.js'
 /** ページを読み直してもルームへ戻れるように、今のルームを端末に残す */
 export function saveSession(): void {
   if (!state.roomCode || state.mode === 'idle') return
-  try { localStorage.setItem(STORAGE_KEYS.syncSession, JSON.stringify({ roomCode: state.roomCode, roomType: state.roomType, mode: state.mode, sessionId: state.sessionId })) } catch { /* 端末に保存できない・読めないときは諦める */ }
+  // ゲストは招待の鍵を残す。state.sessionId は参加の返事が来るまで空で、鍵なしでは戻れない（SYNC-006）
+  const sessionId = state.mode === 'joining' ? conn.joinSessionId : state.sessionId
+  try { localStorage.setItem(STORAGE_KEYS.syncSession, JSON.stringify({ roomCode: state.roomCode, roomType: state.roomType, mode: state.mode, sessionId })) } catch { /* 端末に保存できない・読めないときは諦める */ }
 }
 
 export function clearSession(): void {

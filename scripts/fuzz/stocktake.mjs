@@ -22,15 +22,14 @@ export function makeOps(seed, n, allow = Object.keys(OPS)) {
 export const GUARDED = [
   { name: 'つながったまま3人で入れる・消す', ops: ['set', 'add', 'remove', 'wait', 'wake'] },
   { name: 'まとめ役以外が切れて戻る', ops: ['set', 'add', 'wait', 'wake', 'resolve', 'cut', 'restore'], who: { cut: ['スタッフ', 'ゲスト'] } },
-  { name: '店の端末が2つのタブで開く・閉じる・再読み込み（ゲストは見るだけ）', ops: ['set', 'add', 'remove', 'wait', 'wake', 'openTab', 'closeTab', 'reload'],
-    who: Object.fromEntries(['set', 'add', 'remove', 'openTab', 'reload'].map((k) => [k, ['オーナー', 'スタッフ']])) },
+  { name: '誰でも2つのタブで開く・閉じる・再読み込み（入れるのは店の端末だけ）', ops: ['set', 'add', 'remove', 'wait', 'wake', 'openTab', 'closeTab', 'reload'],
+    who: Object.fromEntries(['set', 'add', 'remove'].map((k) => [k, ['オーナー', 'スタッフ']])) },
   { name: '1人が2つのタブで、切れている間も入れて片方を閉じる', ops: ['set', 'add', 'wait', 'closeTab', 'cut', 'restore'],
     who: Object.fromEntries(['set', 'add', 'cut'].map((k) => [k, ['スタッフ']])), start: [{ k: 'openTab', who: 'スタッフ' }] },
 ]
 
 /** 今は崩れる手順（2026-12-31 に見つけた・未対応）。直ったらテストが落ちて知らせる */
 export const KNOWN = [
-  { name: 'ゲストが再読み込みすると、招待が無効と言われて外れる', rule: '居る', ops: [{ k: 'reload', who: 'ゲスト' }] },
   { name: '電波が死んだことに気づく前の入力が、ルームに届かないまま', rule: '消えない', ops: [{ k: 'stall', who: 'スタッフ', b: 0 }, { k: 'set', who: 'スタッフ', item: '卵' }] },
   { name: '圏外で直してから再読み込みすると、つながったときに古い数へ戻る', rule: '消えない', ops: [
     { k: 'set', who: 'スタッフ', item: '卵' }, { k: 'deliver', all: true }, { k: 'cut', who: 'スタッフ', b: 1 }, { k: 'set', who: 'スタッフ', item: '卵' }, { k: 'reload', who: 'スタッフ' }] },

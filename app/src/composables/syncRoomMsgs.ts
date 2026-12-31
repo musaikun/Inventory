@@ -12,7 +12,7 @@ import { participants, messages, unreadCount, setTyping, clearTyping, addSysMsg,
 import type { ParticipantRow } from './syncPresence.js'
 import { conflictCount } from './syncConflicts.js'
 import { syncConflictLock } from './syncSend.js'
-import { resetClientState } from './syncLifecycle.js'
+import { resetClientState, saveSession } from './syncLifecycle.js'
 
 type Msg<T extends ReceivedRoomServerMsg['type']> = Extract<ReceivedRoomServerMsg, { type: T }>
 
@@ -81,6 +81,11 @@ export function onSessionStarted(msg: Msg<'session_started'>): void {
   noteRev(msg.rev)
   state.sessionId       = msg.sessionId ?? null
   state.isSessionActive = true
+  // ゲストの鍵も新しい棚卸のものへ。古い鍵のままだと、つなぎ直しと再読み込みで断られる
+  if (isNewSession && state.mode === 'joining') {
+    conn.joinSessionId = state.sessionId
+    saveSession()
+  }
   if (isNewSession) {
     for (const id of Object.keys(participants)) {
       const p = participants[id]
