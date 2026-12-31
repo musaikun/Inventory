@@ -102,6 +102,15 @@ test('下の帯: 送ると縮み、なぞると種類が替わり、上へ引く
   await drag([x, y], [x, y - 90]); await touch('touchEnd')
   await size('true')
   await expect(shown).toHaveAttribute('data-kind', 'future')
+  // 種類を選んでも閉じない。下へ引くと閉じる
+  await page.locator('.dk-big [data-k=today]').tap()
+  await expect(shown).toHaveAttribute('data-kind', 'today')
+  await size('true')
+  const g = await mid(grip)
+  await drag(g, [g[0], g[1] + 70]); await touch('touchEnd')
+  await size('false')
+  await grip.tap()
+  await size('true')
   await page.goBack()
   await size('false')
   // 押した指が上下に少しずれても、1回で効く

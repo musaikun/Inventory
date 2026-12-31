@@ -54,7 +54,7 @@ export function useHomeKinds(o: { counts: () => Record<HomeKind, KindCount>, loa
     return { past: v('past'), today: v('today'), routine: v('routine'), prog: v('prog'), future: v('future'), someday: v('someday') }
   })
 
-  // 下のボタン: 開いたときは大きい。種類を選ぶか、一覧を下へ送ると細い帯に縮む。広い画面では縮めない（HomeDock）
+  // 下のボタン: 開いたときは大きい。下へ引くか、一覧を下へ送ると細い帯に縮む。種類を選んでも縮めない（続けて見比べる・User 2026-12-31）。広い画面では縮めない（HomeDock）
   const big = ref(true), byHand = ref(false)
   const wide = useMediaQuery('(min-width: 1024px)')
   function setBig(v: boolean) { big.value = v; byHand.value = v }
@@ -72,7 +72,6 @@ export function useHomeKinds(o: { counts: () => Record<HomeKind, KindCount>, loa
   const order = (k: HomePick) => KINDS.findIndex(x => x.k === k)
   async function pick(k: HomePick) {
     const was = picked.value
-    if (!wide.value) setBig(false)
     if (k === was) return
     picked.value = k
     await nextTick()
