@@ -17,12 +17,11 @@ const open = computed(() => props.big || props.wide)
 
 // 帯のときは、大きいボタンとの高さの差だけ下へ隠す。文字の大きさで高さが変わるので測る
 const diff = ref(78)
-const { axis, lift, at, on, click } = useDockGlide({
+const { axis, lift, on, click } = useDockGlide({
   bar, range: () => diff.value, big: () => props.big, off: () => props.wide,
   setBig: v => emit('size', v), glide: i => { const t = props.tiles[i]; if (t && t.k !== props.picked) emit('pick', t.k) },
 })
 const pull = computed(() => (axis.value === 'y' ? lift.value : open.value ? 1 : 0))
-const now = computed(() => props.tiles.find(t => t.k === props.picked))
 let seen: ResizeObserver | null = null
 /** 一覧の下の余白と、「元に戻す」を置く高さ（HomeTop.css） */
 function measure() {
@@ -61,8 +60,6 @@ watch(() => [props.big, props.wide], measure, { flush: 'post' })
           <b>{{ t.short }}</b>{{ t.title }}
         </button>
       </div>
-      <!-- 指で隠れるので、なぞっている間は指の上に出す -->
-      <div v-if="axis === 'x' && now" class="dk-say" :style="{ '--x': `${at}px` }" aria-hidden="true">{{ now.title }}<b>{{ now.text }}</b></div>
     </div>
   </div>
 </template>
@@ -107,8 +104,6 @@ button { font: inherit; border: 0; cursor: pointer; }
 .dk-bar button:disabled { cursor: default; }
 .dk-bar button:not(:disabled):active { background: #dfe8f8; }
 .dk-bar [aria-pressed=true], .dk-bar [aria-pressed=true]:active, .dk-bar [aria-pressed=true] b { background: #24458c; color: #fff; font-weight: 700; }
-.dk-say { position: absolute; bottom: calc(100% - 2px); left: clamp(70px, var(--x), calc(100% - 70px)); transform: translateX(-50%); padding: 7px 15px; border-radius: 14px; background: #12303a; color: #fff; font-size: 19px; font-weight: 700; white-space: nowrap; pointer-events: none; }
-.dk-say b { margin-left: 9px; font-size: 22px; font-variant-numeric: tabular-nums; }
 .drag, .drag .dk-big, .drag .dk-bar, .drag .dk-grip :deep(svg) { transition: none; }
 /* 広い画面: 固定せず、一覧の上に大きいボタンのまま */
 @media (min-width: 1024px) {

@@ -8,7 +8,6 @@ beforeEach(() => {
   seen = []; big = false
   bar = document.createElement('div')
   for (let i = 0; i < 6; i++) { const b = document.createElement('button'); b.disabled = i === 2; b.getBoundingClientRect = () => ({ left: 30 + i * 50, right: 80 + i * 50, width: 50 }); bar.append(b) }
-  bar.getBoundingClientRect = () => ({ left: 30 })
   Object.defineProperty(window, 'innerWidth', { configurable: true, value: 390 })
   g = useDockGlide({ bar: ref(bar), range: () => 80, big: () => big, off: () => false, setBig: v => { seen.push(v) }, glide: i => { seen.push(i) } })
 })

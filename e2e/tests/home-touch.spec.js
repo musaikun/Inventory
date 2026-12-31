@@ -93,9 +93,7 @@ test('下の帯: 送ると縮み、なぞると種類が替わり、上へ引く
 
   // 今日 → これから までなぞる。間の、中身の無い種類（ルーティン・進行中）は飛ばす
   await drag(await mid(bar('today')), await mid(bar('future')))
-  await expect(page.locator('.dk-say')).toContainText('これから')
   await touch('touchEnd')
-  await expect(page.locator('.dk-say')).toHaveCount(0)
   await expect(shown).toHaveAttribute('data-kind', 'future')
   expect(await page.evaluate(() => document.querySelector('.ht-body').scrollLeft)).toBe(0)
 

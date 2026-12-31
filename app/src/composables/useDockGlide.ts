@@ -23,7 +23,6 @@ export function useDockGlide(o: {
 }) {
   const axis = ref<'' | 'x' | 'y'>('')
   const lift = ref(0)      // 引いている間の開き具合（0=帯・1=大きい）
-  const at = ref(0)        // なぞっている種類の真ん中（帯の左端から）
   let from: { id: number, x: number, y: number, t: number } | null = null
   let ended = -Infinity, now = -1
 
@@ -33,10 +32,7 @@ export function useDockGlide(o: {
     const all = Array.from(bar.querySelectorAll('button')), box = all.map(b => b.getBoundingClientRect())
     const hit = box.findIndex(r => x >= r.left && x < r.right)
     const i = hit >= 0 ? hit : x < (box[0]?.left ?? 0) ? 0 : all.length - 1
-    const b = all[i], r = box[i]
-    if (!b || !r || b.disabled) return
-    at.value = r.left + r.width / 2 - bar.getBoundingClientRect().left
-    if (i === now) return
+    if (all[i]?.disabled !== false || i === now) return
     if (now >= 0 && 'vibrate' in navigator) navigator.vibrate(8)
     now = i
     o.glide(i)
@@ -71,5 +67,5 @@ export function useDockGlide(o: {
   function click(e: Event) {
     if (performance.now() - ended < AFTER) { e.stopPropagation(); e.preventDefault() }
   }
-  return { axis, lift, at, on: { pointerdown, pointermove, pointerup: finish, pointercancel: finish }, click }
+  return { axis, lift, on: { pointerdown, pointermove, pointerup: finish, pointercancel: finish }, click }
 }
