@@ -44,6 +44,8 @@ export function kindView(k: HomeKind, picked: HomePick, counts: Readonly<Record<
   }
 }
 
+/** 押したとみなす、指のずれと長さ */
+const TAP_PX = 24, TAP_MS = 350
 const calm = () => typeof matchMedia !== 'function' || matchMedia('(prefers-reduced-motion: reduce)').matches
 
 export function useHomeKinds(o: { counts: () => Record<HomeKind, KindCount>, load: Ref<LoadState>, list: Ref<HTMLElement | undefined>, page: Ref<number> }) {
@@ -70,9 +72,23 @@ export function useHomeKinds(o: { counts: () => Record<HomeKind, KindCount>, loa
   }
 
   /** ボタンの外を押したら縮める。押した行や✓は、そのまま効く。ホームとメニューの行き来では縮めない */
-  function tapOutside(e: Event) {
-    if (big.value && !wide.value && o.page.value === 0 && !(e.target instanceof Element && e.target.closest('.dk, .ht-modes'))) setBig(false)
+  const isOutside = (e: Event) => big.value && !wide.value && o.page.value === 0 && !(e.target instanceof Element && e.target.closest('.dk, .ht-modes'))
+  function tapOutside(e: Event) { if (isOutside(e)) setBig(false) }
+  // 一覧が流れている間に押すと、ブラウザは click を出さない（useDockGlide と同じ）。離して少し待っても click が来なければ縮める。
+  // 先に縮めると一覧の余白が変わり、押した行がずれることがあるので、click が来るときはそちらに任せる。長押しはメニューが開くので縮めない
+  let down: { x: number, y: number, t: number } | null = null
+  let late: ReturnType<typeof setTimeout> | undefined
+  const outside = {
+    pointerdown(e: PointerEvent) { clearTimeout(late); down = isOutside(e) ? { x: e.clientX, y: e.clientY, t: performance.now() } : null },
+    pointerup(e: PointerEvent) {
+      const d = down
+      down = null
+      if (!d || Math.hypot(e.clientX - d.x, e.clientY - d.y) > TAP_PX || performance.now() - d.t > TAP_MS) return
+      late = setTimeout(() => { if (big.value && !wide.value) setBig(false) }, 80)
+    },
+    pointercancel() { down = null },
   }
+  onUnmounted(() => clearTimeout(late))
 
   const order = (k: HomePick) => KINDS.findIndex(x => x.k === k)
   async function pick(k: HomePick) {
@@ -87,5 +103,5 @@ export function useHomeKinds(o: { counts: () => Record<HomeKind, KindCount>, loa
     if (list.scrollTop > top) list.scrollTop = top
     if (!calm() && typeof panel.animate === 'function') panel.animate([{ opacity: .3, transform: `translateX(${order(k) < order(was) ? -16 : 16}px)` }, { opacity: 1, transform: 'none' }], { duration: 170, easing: 'ease-out' })
   }
-  return { picked, tiles, views, big, wide, setBig, onScroll, tapOutside, pick }
+  return { picked, tiles, views, big, wide, setBig, onScroll, tapOutside, outside, pick }
 }

@@ -100,7 +100,7 @@ const SCREENS = [
     await p.getByRole('button',{name:'定期にする',exact:true}).click()
     await expect(p.getByRole('dialog',{name:'納品の立ち会いの操作'})).toContainText('毎日')
   }],
-  // ほかの種類を選んだところ（下は細い帯になる）
+  // ほかの種類を選んだところ（下は開いたまま）
   ['01-home-sections', [], async p => {
     await pickKind(p,'prog')
     await expect(p.locator('.ht-box.pg')).toContainText('冷蔵庫の修理')

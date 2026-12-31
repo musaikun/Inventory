@@ -87,6 +87,13 @@ test('下の帯: 送ると縮み、なぞると種類が替わり、上へ引く
   }
   const mid = async l => { const b = await l.boundingBox(); return [b.x + b.width / 2, b.y + b.height / 2] }
   const bar = k => page.locator(`.dk-bar [data-k=${k}]`), shown = page.locator('.ht-list [data-kind]:visible')
+  // 帯の動きが終わるのを待つ（位置を測る前）。描き直される前に測ると、前の位置が返る
+  const still = () => page.evaluate(async () => {
+    const frame = () => new Promise(f => requestAnimationFrame(() => requestAnimationFrame(f)))
+    await frame()
+    await Promise.allSettled(document.querySelector('.dk').getAnimations().map(a => a.finished))
+    await frame()
+  })
 
   await drag([195, 560], [195, 400]); await touch('touchEnd')
   await size('false')
@@ -127,8 +134,9 @@ test('下の帯: 送ると縮み、なぞると種類が替わり、上へ引く
   await page.goBack()
   await size('false')
   // 押した指が上下に少しずれても、1回で効く
-  await bar('past').click({ trial: true })   // 帯の動きが止まるのを待ってから、位置を測る
+  await still()
   const past = await mid(bar('past'))
+  expect(await page.evaluate(() => document.querySelector('.ht-page.p1').scrollTop), '入れ物が動いて帯が浮かない').toBe(0)
   await drag(past, [past[0] + 1, past[1] + 9], 2); await touch('touchEnd')
   await expect(shown).toContainText('遅れた仕事')
 
@@ -136,6 +144,14 @@ test('下の帯: 送ると縮み、なぞると種類が替わり、上へ引く
   const today = await mid(bar('today'))
   await touch('touchStart', ...today); await touch('touchEnd')
   await expect(shown).toHaveAttribute('data-kind', 'today')
+  // 開いたまま一覧を上へ流している間に、外を押しても1回で閉じる
+  await page.evaluate(() => { const l = document.querySelector('.ht-list'); l.scrollTop = l.scrollHeight })
+  await grip.tap()
+  await size('true')
+  await drag([195, 200], [195, 420], 5); await touch('touchEnd')
+  await touch('touchStart', 130, 300); await touch('touchEnd')
+  await size('false')
+  await still()
   await page.evaluate(() => { document.querySelector('.ht-list').scrollTop = 0 })
   await drag([195, 560], [195, 290], 5); await touch('touchEnd')
   await touch('touchStart', ...past); await touch('touchEnd')

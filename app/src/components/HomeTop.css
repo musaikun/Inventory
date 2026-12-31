@@ -22,6 +22,8 @@
 /* 1枚目は一覧（.ht-list）だけを下へスクロールし、種類のボタン（HomeDock）は下に固定する。箱に入れない文字を背景に重ねないよう塗る（User 2026-12-31） */
 .ht-page.p1 { position: relative; padding-top: 6px; padding-bottom: 0; background: var(--bg); }
 .ht-page.p2 { padding-top: 14px; }
+/* 細い帯のとき、HomeDock は下へはみ出している。hidden のままだと、はみ出した分だけ入れ物が動いて帯が浮くことがある */
+@media (max-width: 1023.98px) { .ht-page.p1 { overflow: clip; } }
 .ht-modes { position: relative; z-index: 2; background: var(--bg, #edf5f7); }
 /* PC の幅では切り替えず、2つを横に並べる */
 @media (min-width: 1024px) {
