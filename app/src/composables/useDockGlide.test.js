@@ -14,23 +14,27 @@ beforeEach(() => {
 const ev = (type, x, y, target = bar.children[0]) => ({ type, pointerId: 1, button: 0, clientX: x, clientY: y, target, currentTarget: null })
 const drag = (pts, last = 'pointerup') => { g.on.pointerdown(ev('pointerdown', ...pts[0])); for (const p of pts.slice(1)) g.on.pointermove(ev('pointermove', ...p)); g.on[last](ev(last, ...pts.at(-1))) }
 
-it('なぞると指の下の種類に替わる。押せない種類は飛ばす。離した直後の click は押したことにしない', () => {
+it('なぞると指の下の種類に替わる。押せない種類は飛ばす。離したあとにブラウザが出す click は捨てる', () => {
   drag([[40, 700], [60, 700], [110, 702], [150, 702], [200, 702], [999, 702]])
   expect(seen).toEqual([0, 1, 3, 5])
   let stopped = 0
-  g.click({ stopPropagation: () => { stopped++ }, preventDefault: () => { stopped++ } })
-  expect(stopped).toBe(2)
+  const click = x => g.click({ isTrusted: true, detail: 1, stopPropagation: () => { stopped++ }, preventDefault: () => { stopped++ }, ...x })
+  click(); expect(stopped).toBe(2)
+  click({ isTrusted: false }); click({ detail: 0 }); expect(stopped, '自分で出した click・キーボードは通す').toBe(2)
 })
 it('上へ引くと開き、下へ引くと縮む。途中で取り上げられたら変えない', async () => {
   drag([[100, 700], [100, 690], [100, 640]]); expect(seen).toEqual([true])
   big = true; drag([[100, 700], [100, 712], [100, 770]]); expect(seen).toEqual([true, false])
   drag([[100, 700], [100, 712], [100, 770]], 'pointercancel'); expect(seen).toEqual([true, false])
 })
-it('画面の端から始めた指・帯の外の横の動き・動かさずに離した指では何もしない', () => {
+it('画面の端から始めた指・帯の外の横の動きでは何もしない', () => {
   drag([[10, 700], [100, 700]]); drag([[380, 700], [200, 700]])
   g.on.pointerdown(ev('pointerdown', 100, 660, document.body)); g.on.pointermove(ev('pointermove', 160, 660, document.body)); g.on.pointerup(ev('pointerup', 160, 660))
-  drag([[100, 700], [102, 701]])   // 短いずれはブラウザの click に任せる
   expect(seen).toEqual([])
+})
+it('ブラウザの click を待たず、離したときに押したことにする（画面の端でも）', () => {
+  drag([[100, 700]]); drag([[10, 700], [12, 701]]); expect(seen).toEqual(['押す', '押す'])
+  drag([[100, 700]], 'pointercancel'); expect(seen).toHaveLength(2)
 })
 it('押した指が少しずれても、引いたことにせず押したことにする', () => {
   drag([[100, 700], [101, 710]]); drag([[100, 700], [101, 690]]); expect(seen).toEqual(['押す', '押す'])

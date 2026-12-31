@@ -71,7 +71,8 @@ test('下の帯: 送ると縮み、なぞると種類が替わり、上へ引く
   const [code, token] = await page.evaluate(() => [localStorage.getItem('_shop_code'), localStorage.getItem('_auth_token')])
   const day = n => new Date(Date.now() + 9 * 3600_000 + n * 86400_000).toISOString().slice(0, 10)
   let n = 0
-  const add = async (text, x) => expect((await api('POST', `/store/${code}/tasks`, { token, body: { id: `t${n++}`, text, date: day(0), assign: 'all', updatedAt: new Date().toISOString(), ...x } })).status).toBeLessThan(300)
+  const stamp = Date.now().toString(36)   // 業務の ID は店をまたいで重ねられない（やり直したときに 404 になる）
+  const add = async (text, x) => expect((await api('POST', `/store/${code}/tasks`, { token, body: { id: `t${stamp}${n++}`, text, date: day(0), assign: 'all', updatedAt: new Date().toISOString(), ...x } })).status).toBeLessThan(300)
   for (let i = 0; i < 14; i++) await add(`今日の仕事${i}`)
   await add('遅れた仕事', { date: day(-2) }); await add('明日の仕事', { date: day(1) })
   await page.reload()
@@ -104,7 +105,17 @@ test('下の帯: 送ると縮み、なぞると種類が替わり、上へ引く
   await page.goBack()
   await size('false')
   // 押した指が上下に少しずれても、1回で効く
+  await bar('past').click({ trial: true })   // 帯の動きが止まるのを待ってから、位置を測る
   const past = await mid(bar('past'))
   await drag(past, [past[0] + 1, past[1] + 9], 2); await touch('touchEnd')
   await expect(shown).toContainText('遅れた仕事')
+
+  // 一覧をはじいて、まだ流れているうちに押しても、1回で効く（ブラウザはこの1回に click を出さない）
+  const today = await mid(bar('today'))
+  await touch('touchStart', ...today); await touch('touchEnd')
+  await expect(shown).toHaveAttribute('data-kind', 'today')
+  await page.evaluate(() => { document.querySelector('.ht-list').scrollTop = 0 })
+  await drag([195, 560], [195, 290], 5); await touch('touchEnd')
+  await touch('touchStart', ...past); await touch('touchEnd')
+  await expect(shown).toHaveAttribute('data-kind', 'past')
 })
