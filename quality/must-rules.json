@@ -31,6 +31,7 @@
     { "id": "Q1", "source": "cloudflare.md", "rule": "SQL の値は bind で渡す（文字列に埋め込まない）", "machine": true, "check": null, "why": "SQL の断片（条件・? の並び）を埋める所が38か所あり、lint で値と区別できない。目で見る" },
     { "id": "Q5", "source": "cloudflare.md", "rule": "表の形を変えるのは migration だけ（リクエストの中で CREATE しない）", "machine": true, "check": { "kind": "script", "ref": "scripts/check-rules.mjs" } },
     { "id": "P-session-record", "source": "AGENTS.md", "rule": "完了時に作業記録を sessions に書く", "machine": false, "why": "書いたかは人の作業。中身の揃い方は HARN-04 が見る" },
+    { "id": "P-replace-not-add", "source": "AGENTS.md・code-structure.md", "rule": "動きを変えるときは足さずに今の動きへ作り直し、要らなくなった判定・CSS・テスト・文書を同じ依頼で消す", "machine": false, "why": "同じ結果を起こす仕組みが重なっているかは、中身を読まないと分からない" },
     { "id": "P-ci-after-push", "source": "AGENTS.md・testing.md", "rule": "push したら CI を確かめてから終える", "machine": false, "why": "agent の振る舞い" },
     { "id": "P-no-main", "source": "AGENTS.md", "rule": "main を使わない", "machine": false, "why": "push の権限の設定（リポジトリの外）" },
     { "id": "P-honest-tests", "source": "AGENTS.md・testing.md", "rule": "実行していないテストを通ったと書かない", "machine": false, "why": "報告の中身" },
