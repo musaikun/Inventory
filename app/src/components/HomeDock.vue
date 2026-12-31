@@ -1,8 +1,8 @@
 <script setup lang="ts">
 /**
  * ホームの下に固定した、業務の種類のボタン（UX-001・User 2026-12-31）。
- * 上の段: カレンダー・つまみ・追加。その下: 大きいボタン（3×2）か、6つを1列にした細い帯。
- * 帯は、押す・左右になぞると種類が替わり、上へ引くか、つまみを押すと大きくなる（useDockGlide）。
+ * 上の段: カレンダー・開閉の矢印（閉じていれば上向き・開いていれば下向き）・追加。その下: 大きいボタン（3×2）か、6つを1列にした細い帯。
+ * 帯は、押す・左右になぞると種類が替わり、上へ引くか、矢印を押すと大きくなる（useDockGlide）。
  * 浮いて見えるものだけ押せる。中身の無い種類は平らで押せない。広い画面では一覧の上に大きいボタンのまま置く
  */
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
@@ -47,7 +47,7 @@ watch(() => [props.big, props.wide], measure, { flush: 'post' })
   <div ref="root" :class="['dk', { drag: axis === 'y' }]" :style="{ '--p': pull, '--gap': `${diff}px` }" v-on="on" @click.capture="click">
     <div class="dk-top">
       <button type="button" class="ht-fab cal" aria-label="カレンダーを開く" @click="emit('calendar')"><LineIcon name="calendar" size="20" />カレンダー</button>
-      <button type="button" class="dk-grip" :aria-label="big ? '種類のボタンを小さくする' : '種類のボタンを大きくする'" :aria-expanded="big" @click="emit('size', !big)"></button>
+      <button type="button" class="dk-grip" :aria-label="big ? '種類のボタンを小さくする' : '種類のボタンを大きくする'" :aria-expanded="big" @click="emit('size', !big)"><span><LineIcon name="up" size="22" stroke="2.8" /></span></button>
       <button v-if="canAdd" type="button" class="ht-fab add" aria-label="業務を追加" @click="emit('add')"><LineIcon name="plus" size="20" stroke="2.6" />追加</button>
     </div>
     <div class="dk-in" role="group" aria-label="業務の種類">
@@ -80,8 +80,11 @@ button { font: inherit; border: 0; cursor: pointer; }
 .ht-fab.add::before { content: ''; position: absolute; inset: 3px 0; z-index: -1; border-radius: 12px; background: var(--accent); box-shadow: 0 2px 0 #1f3872; transition: box-shadow .1s; }
 .ht-fab.add:active { transform: translateY(2px); } .ht-fab.add:active::before { box-shadow: none; }
 .ht-fab.cal:active { opacity: .6; }
-.dk-grip { position: relative; grid-column: 2; height: 48px; padding: 0; background: none; }
-.dk-grip::after { content: ''; position: absolute; left: 50%; top: 21px; width: 42px; height: 5px; margin-left: -21px; border-radius: 3px; background: #8295a5; }
+.dk-grip { grid-column: 2; display: grid; place-items: center; height: 48px; padding: 0; background: none; }
+.dk-grip span { display: grid; place-items: center; width: 56px; height: 34px; border-radius: 12px; background: var(--surface); color: var(--icon); box-shadow: 0 2px 0 #b9c8d6, 0 4px 10px rgba(18,48,58,.12); transition: transform .1s, box-shadow .1s; }
+.dk-grip:active span { transform: translateY(2px); box-shadow: none; }
+/* 帯と同じ速さで回る。引いている間は指についてくる */
+.dk-grip :deep(svg) { transform: rotate(calc(var(--p) * 180deg)); transition: transform var(--pt-dur, .26s) var(--pt-ease, ease); }
 .dk-top .add { grid-column: 3; }
 .dk-in { position: relative; }
 .dk-big { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; padding-top: 2px; opacity: calc(var(--p) * 1.6 - .6); transition: opacity .2s; }
@@ -106,11 +109,11 @@ button { font: inherit; border: 0; cursor: pointer; }
 .dk-bar [aria-pressed=true], .dk-bar [aria-pressed=true]:active, .dk-bar [aria-pressed=true] b { background: #24458c; color: #fff; font-weight: 700; }
 .dk-say { position: absolute; bottom: calc(100% - 2px); left: clamp(70px, var(--x), calc(100% - 70px)); transform: translateX(-50%); padding: 7px 15px; border-radius: 14px; background: #12303a; color: #fff; font-size: 19px; font-weight: 700; white-space: nowrap; pointer-events: none; }
 .dk-say b { margin-left: 9px; font-size: 22px; font-variant-numeric: tabular-nums; }
-.drag, .drag .dk-big, .drag .dk-bar { transition: none; }
+.drag, .drag .dk-big, .drag .dk-bar, .drag .dk-grip :deep(svg) { transition: none; }
 /* 広い画面: 固定せず、一覧の上に大きいボタンのまま */
 @media (min-width: 1024px) {
   .dk { position: static; order: -1; padding: 0 14px 10px; background: none; box-shadow: none; transform: none; touch-action: auto; }
   .dk-grip, .dk-bar { display: none; }
 }
-@media (prefers-reduced-motion: reduce) { .dk, .dk * { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .dk, .dk *, .dk-grip :deep(svg) { transition: none; } }
 </style>
