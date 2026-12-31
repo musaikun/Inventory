@@ -4,6 +4,7 @@
  */
 import { computed, nextTick, onUnmounted, ref, watch, type Ref } from 'vue'
 import type { LoadState } from './useHomeLoad.js'
+import { useDockOutside } from './useDockOutside.js'
 import { useLayerWhile } from './useEscapeKey.js'
 import { useMediaQuery } from './useMediaQuery.js'
 import { registerRestorer } from './nav.js'
@@ -44,10 +45,6 @@ export function kindView(k: HomeKind, picked: HomePick, counts: Readonly<Record<
   }
 }
 
-/** 押したとみなす、指のずれと長さ */
-const TAP_PX = 24, TAP_MS = 350
-/** これだけ動いたら、上下か左右かを決める */
-const SLIDE_PX = 16
 const calm = () => typeof matchMedia !== 'function' || matchMedia('(prefers-reduced-motion: reduce)').matches
 
 export function useHomeKinds(o: { counts: () => Record<HomeKind, KindCount>, load: Ref<LoadState>, list: Ref<HTMLElement | undefined>, page: Ref<number> }) {
@@ -58,7 +55,8 @@ export function useHomeKinds(o: { counts: () => Record<HomeKind, KindCount>, loa
     return { past: v('past'), today: v('today'), routine: v('routine'), prog: v('prog'), future: v('future'), someday: v('someday') }
   })
 
-  // 下のボタン: 開いたときは大きい。下へ引くか、ボタンの外を上下にスライドするか、押すと細い帯に縮む。種類を選んでも縮めない（続けて見比べる・User 2026-12-31）。広い画面では縮めない（HomeDock）
+  // 下のボタンの大きさ。開いたときは大きい。縮めるのは、下へ引く・矢印（HomeDock）と、外を触ったとき（useDockOutside）。
+  // 種類を選んでも縮めない（続けて見比べる）。広い画面ではいつも大きい
   const big = ref(true), byHand = ref(false)
   const wide = useMediaQuery('(min-width: 1024px)')
   function setBig(v: boolean) { big.value = v; byHand.value = v }
@@ -66,45 +64,7 @@ export function useHomeKinds(o: { counts: () => Record<HomeKind, KindCount>, loa
   useLayerWhile(() => big.value && byHand.value && !wide.value, () => setBig(false), { key: 'dock' })
   onUnmounted(registerRestorer('dock', () => setBig(true)))
   watch(o.page, () => { if (byHand.value) setBig(false) })
-  let y = 0
-  function onScroll() {
-    const at = o.list.value?.scrollTop ?? 0
-    if (at > y && at > 24 && big.value && !wide.value) setBig(false)
-    y = at
-  }
-
-  /** ボタンの外を押したら縮める。押した行や✓は、そのまま効く。ホームとメニューの行き来では縮めない */
-  const isOutside = (e: Event) => big.value && !wide.value && o.page.value === 0 && !(e.target instanceof Element && e.target.closest('.dk, .ht-modes'))
-  function tapOutside(e: Event) { if (isOutside(e)) setBig(false) }
-  // 一覧が流れている間に押すと、ブラウザは click を出さない（useDockGlide と同じ）。離して少し待っても click が来なければ縮める。
-  // 先に縮めると一覧の余白が変わり、押した行がずれることがあるので、click が来るときはそちらに任せる。長押しはメニューが開くので縮めない
-  let down: { x: number, y: number, t: number } | null = null
-  let late: ReturnType<typeof setTimeout> | undefined
-  const outside = {
-    pointerdown(e: PointerEvent) { clearTimeout(late); down = isOutside(e) ? { x: e.clientX, y: e.clientY, t: performance.now() } : null },
-    pointerup(e: PointerEvent) {
-      const d = down
-      down = null
-      if (!d || Math.hypot(e.clientX - d.x, e.clientY - d.y) > TAP_PX || performance.now() - d.t > TAP_MS) return
-      late = setTimeout(() => { if (big.value && !wide.value) setBig(false) }, 80)
-    },
-    pointercancel() { down = null },
-  }
-  onUnmounted(() => clearTimeout(late))
-  // 外を上下にスライドしても縮める。一覧が短くて動かないときは scroll が来ないので、指の動きで見る。左右はメニューへの切り替え
-  let from: { x: number, y: number } | null = null
-  const slide = {
-    start(e: TouchEvent) { const t = e.touches[0]; from = t && e.touches.length === 1 && isOutside(e) ? { x: t.clientX, y: t.clientY } : null },
-    move(e: TouchEvent) {
-      const t = e.touches[0]
-      if (!from || !t) return
-      const dx = Math.abs(t.clientX - from.x), dy = Math.abs(t.clientY - from.y)
-      if (e.touches.length > 1) { from = null; return }   // 2本指は拡大
-      if (Math.max(dx, dy) < SLIDE_PX) return
-      from = null
-      if (dy > dx && big.value) setBig(false)
-    },
-  }
+  const outside = useDockOutside({ active: () => big.value && !wide.value && o.page.value === 0, close: () => setBig(false) })
 
   const order = (k: HomePick) => KINDS.findIndex(x => x.k === k)
   async function pick(k: HomePick) {
@@ -119,5 +79,5 @@ export function useHomeKinds(o: { counts: () => Record<HomeKind, KindCount>, loa
     if (list.scrollTop > top) list.scrollTop = top
     if (!calm() && typeof panel.animate === 'function') panel.animate([{ opacity: .3, transform: `translateX(${order(k) < order(was) ? -16 : 16}px)` }, { opacity: 1, transform: 'none' }], { duration: 170, easing: 'ease-out' })
   }
-  return { picked, tiles, views, big, wide, setBig, onScroll, tapOutside, outside, slide, pick }
+  return { picked, tiles, views, big, wide, setBig, outside, pick }
 }

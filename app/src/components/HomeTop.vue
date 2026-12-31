@@ -218,7 +218,7 @@ const counts = (): Record<HomeKind, KindCount> => {
     routine: { left: runs.filter(r => !r.s.complete && !r.s.skipped).length, total: runs.length, late: runs.some(r => r.late) },
   }
 }
-const { picked, tiles, views, big, wide, setBig, onScroll, tapOutside, outside, slide, pick } = useHomeKinds({ counts, load: loadState, list: homeList, page })
+const { picked, tiles, views, big, wide, setBig, outside, pick } = useHomeKinds({ counts, load: loadState, list: homeList, page })
 
 const hmLabel = (t: unknown) => String(t || '').replace(/^0/, '')
 // 行の2行目: 子タスクなど → 進行中の待ち・最後の経過（担当とメモの印は HomeRowSub）。今日の日付は右に出すので省く。イベントは期間・備考
@@ -341,7 +341,7 @@ function openApp(r: HomeRow) {
 </script>
 
 <template>
-  <div class="ht" v-on="outside" @touchstart.passive="slide.start" @touchmove.passive="slide.move" @click.capture="tapOutside">
+  <div class="ht" @touchstart.passive="outside.touchstart" @touchmove.passive="outside.touchmove" @touchend.passive="outside.touchend" @click.capture="outside.click">
     <HomeBackground :covered="covered" />
     <!-- 上部は1行だけ（名前・店名・日付・天気・User決定 2026-11-28） -->
     <header class="ht-hd">
@@ -363,7 +363,7 @@ function openApp(r: HomeRow) {
     <!-- 本日の状況（以前の「今日のやること」と「店の今」を1枚に・User決定 2026-11-12・D-042）。
          選んだ種類の中身を線で区切って並べ、下へスクロールする（User 2026-12-31）。行を押すと詳細の画面 -->
     <section class="ht-today" aria-label="本日の状況">
-        <div ref="homeList" class="ht-list" @scroll.passive="onScroll">
+        <div ref="homeList" class="ht-list">
         <!-- お知らせ・要確認。お知らせの slot はアプリが自動で登録したやること（管理者だけ・済みにするだけ・User 2026-12-07） -->
         <HomeBar ref="notices" :extra="status.app.length + appNews.length + (itemNews ? 1 : 0)" :alerts="handoffs.length" :picked="picked" @pick="pick">
           <template #news>

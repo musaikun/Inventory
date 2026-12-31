@@ -19,7 +19,7 @@ const open = computed(() => props.big || props.wide)
 const diff = ref(78)
 const { axis, lift, on, click } = useDockGlide({
   bar, range: () => diff.value, big: () => props.big, off: () => props.wide,
-  setBig: v => emit('size', v), glide: i => { const t = props.tiles[i]; if (t && t.k !== props.picked) emit('pick', t.k) },
+  setBig: v => emit('size', v), glide: i => { const t = props.tiles[i]; if (t) emit('pick', t.k) },
 })
 const pull = computed(() => (axis.value === 'y' ? lift.value : open.value ? 1 : 0))
 let seen: ResizeObserver | null = null
