@@ -48,6 +48,20 @@
 }
 
 
+/* 棚卸の画面は紺（User 2026-12-31「黒になってるから青系に」）。上に重なるシート（body へ出す）にも効かせる。発注はオレンジのまま */
+body[data-view="session"]:not(:has(.theme-order)) {
+  --primary:        #2b4787;
+  --primary-bright: #34569f;
+  --primary-soft:   #dfe7f5;
+  --primary-weak:   #eff3fa;
+  --primary-border: #b9c7e3;
+  --primary-deep:   #1e3a7b;
+  --primary-mid:    #7f95c4;
+  --primary-grad:   #34569f;
+  --grad-ring:      linear-gradient(90deg, #34569f, #7f95c4);
+}
+body[data-view="session"]:not(:has(.theme-order)) .toast { background: #1e3a7b; }
+
 /* 発注確認セッションのオレンジテーマ（このクラスが付いた要素配下だけ変色） */
 .theme-order {
   --primary:        #ea580c;
