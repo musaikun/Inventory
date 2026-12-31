@@ -10,6 +10,7 @@ status: 記録
 
 | 日付 | 起きたこと | 原因 | 決まり・どこへ |
 |---|---|---|---|
+| 2026-12-31 | 同じ棚卸を2つのタブで開くと、送る前に閉じたタブの入力が消えた | タブどうしが同じ localStorage を丸ごと書き、後から書いた方が相手の分を消していた | 複数のタブが書く控えは、書く前に相手の分を重ねる → `sync-spec.md`「同じブラウザの2つのタブ」・E2E `two-tabs` |
 | 2026-12-24 | 毎晩の画面のテスト（ui-nightly）が、日によって違うテストで落ちた（振り分けのタップ順・取込の列指定・表の削除の確認など。手元では通る） | Vue は「その handler を付けたのと同じミリ秒に起きた event」を、先に別の handler が見た後なら無視する。テストは描き直した直後に押すので、速い回だけ押したことが消えたり `.stop` が効かず親へ届いたりした。各テストの待ち（`fresh`・`wait(5)`）は一部だけ塞いでいた | テストで押す click は、押す前に時計を1ミリ秒進める（全部のテストに当てる）→ `app/src/test-stubs/clickClock.js`・`testing.md` |
 | 2026-12-21 | バーコードの読み取りで、読めたとき・閉じたときにカメラが止まっていなかった（画面を TS にして型で見つけた） | `@zxing/browser` の読み取り器に無い `reset()` を JS から呼び、`TypeError` で止める処理が落ちていた | 外のライブラリの止め方は型（`.d.ts`）で確かめる。`decodeFromConstraints` が返す controls で止める → `BarcodeScanner.vue`・`BarcodeScanner.stop.test.js` |
 | 2026-12-21 | develop の画面を出す workflow がブラウザを入れる step で2回落ち、画面が出なかった | runner の apt の取得元 packages.microsoft.com が 403 を返し、`apt-get update` ごと失敗した | ブラウザを入れる前に Microsoft の取得元を外す step → `ci.yml`・`develop-preview.yml`・`ui-nightly.yml`・`quality-weekly.yml` |

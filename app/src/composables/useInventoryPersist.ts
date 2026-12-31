@@ -5,8 +5,10 @@
  */
 import { watch, onMounted, onUnmounted, type Ref } from 'vue'
 import { isRecord } from './configShape.js'
+import { STORAGE_KEYS } from '../utils/storageKeys.js'
 import {
   useInventory, applyRemoteUpdate, applyRemoteRemove, applyPersistedInventory, getRemovedAt, mergeNotes,
+  setOpenSession, absorbOtherTab,
 } from './useInventory.js'
 import { mergeAuditLog } from './useSync.js'
 import { shopCode, saveInventoryToD1, loadInventoryFromD1, queuePendingSave } from './useStore.js'
@@ -139,6 +141,7 @@ function _mergeRemote(ax: InventoryPersistAx, remoteInv: Record<string, unknown>
 // ブラウザごとに手元の保存は別なので、ルームに入っていないと行き来した分が見えない（2026-10-30 実使用）
 function _onVisible(ax: InventoryPersistAx): void {
   if (document.visibilityState !== 'visible') return
+  absorbOtherTab()   // 同じブラウザの別のタブの分（止まっていた間の知らせは届かないことがある）
   if (ax.currentView.value !== 'session' || !ax._openId() || ax.isCompleted.value) return
   if (ax.syncActive.value) return   // ルームに入っていればルームが揃える
   _restoreInventoryFromD1(ax).catch(() => {})
@@ -149,8 +152,18 @@ export function useInventoryPersist(...args: Parameters<typeof _inventoryPersist
   const bind = <A extends unknown[], R>(f: (ax: InventoryPersistAx, ...a: A) => R) => (...a: A): R => f(ax, ...a)
   watch([ax.inventory, ax.recountFlags], () => _persistInventoryToD1(ax), { deep: true })
   const onVisible = () => _onVisible(ax)   // 外すときに同じ関数を渡す
-  onMounted(() => document.addEventListener('visibilitychange', onVisible))
-  onUnmounted(() => document.removeEventListener('visibilitychange', onVisible))
+  // 同じブラウザの別のタブが在庫を書いた。並べて開いていても、すぐこのタブへ取り込む
+  const onStorage = (e: StorageEvent) => { if (e.key === STORAGE_KEYS.inventory && e.newValue) absorbOtherTab(e.newValue) }
+  setOpenSession(() => (ax.currentView.value === 'session' ? ax._openId() : null))
+  onMounted(() => {
+    document.addEventListener('visibilitychange', onVisible)
+    window.addEventListener('storage', onStorage)
+  })
+  onUnmounted(() => {
+    document.removeEventListener('visibilitychange', onVisible)
+    window.removeEventListener('storage', onStorage)
+    setOpenSession(() => null)
+  })
   return {
     _flushDebouncedSavesToQueue: bind(_flushDebouncedSavesToQueue), _restoreAuditFromD1,
     _restoreInventoryFromD1: bind(_restoreInventoryFromD1),

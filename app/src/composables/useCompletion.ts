@@ -6,7 +6,7 @@
  */
 import { ref, computed, type Ref } from 'vue'
 import { useSession } from './useSession.js'
-import { useInventory } from './useInventory.js'
+import { useInventory, absorbOtherTab } from './useInventory.js'
 import { useConfig } from './useConfig.js'
 import { useHistory } from './useHistory.js'
 import { useOrders } from './useOrders.js'
@@ -141,6 +141,7 @@ function _useBuildRequest({ activeTimer, _upsertOrderRecord, _startDateOf }: Com
     // useSession が端末へ永続化しているので、**再読込をまたいでも同じ body で再送できる**。
     const kept: unknown = pendingCompletionIntent()
     if (_isKeptRequest(kept)) return kept
+    absorbOtherTab()   // 同じブラウザの別のタブで入れた分も記録に入れる
 
     const type = pendingSession.value?.type ?? sessionMode.value
     // 端末へは書かない。完了APIと同じ要求で送るためだけの組み立て（DATA-001 / 第2セッション）。

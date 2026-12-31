@@ -11,6 +11,8 @@ vi.mock('./useInventory.js', () => ({
   applyPersistedInventory: (...a) => m.got.push(['whole', ...a]),
   getRemovedAt: () => ({}),
   mergeNotes: () => {},
+  setOpenSession: (fn) => { m.openSession = fn },
+  absorbOtherTab: (raw) => m.absorbed.push(raw),
 }))
 vi.mock('./useSync.js', () => ({ mergeAuditLog: (a) => m.got.push(['audit', a]) }))
 vi.mock('./useStore.js', async () => {
@@ -29,7 +31,7 @@ let d, api, app
 beforeEach(() => {
   vi.useFakeTimers()
   m.shopCode.value = 'ABC'
-  Object.assign(m, { inventory: reactive({}), flags: reactive({}), isCompleted: ref(false), got: [], saved: [], queued: [], remote: null })
+  Object.assign(m, { inventory: reactive({}), flags: reactive({}), isCompleted: ref(false), got: [], saved: [], queued: [], absorbed: [], remote: null })
   d = { currentView: ref('session'), pendingSession: ref({ id: 's1' }), syncActive: ref(false), syncIsHost: ref(false), queueConfigSave: vi.fn() }
   app = createApp({ setup() { api = useInventoryPersist(d); return () => h('div') } })
   app.mount(document.createElement('div'))
@@ -65,6 +67,17 @@ describe('useInventoryPersist: 保存', () => {
     expect(m.queued[0][1].inventory).toEqual({ トマト: { qty: 2 } })
     expect(m.queued[0][2]).toEqual({ shopCode: 'ABC' })
     expect(m.saved).toHaveLength(1)
+  })
+})
+
+describe('useInventoryPersist: 同じブラウザの別のタブ', () => {
+  it('在庫が書かれた知らせだけを取り込む。棚卸の画面を開いていなければ取り込む先を渡さない', () => {
+    window.dispatchEvent(new StorageEvent('storage', { key: 'inventory_v1', newValue: '{"data":{}}' }))
+    window.dispatchEvent(new StorageEvent('storage', { key: 'inventory_config_v1', newValue: '{}' }))
+    expect(m.absorbed).toEqual(['{"data":{}}'])
+    expect(m.openSession()).toBe('s1')
+    d.currentView.value = 'sessions'
+    expect(m.openSession()).toBeNull()
   })
 })
 

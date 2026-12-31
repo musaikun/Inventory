@@ -18,6 +18,7 @@ vi.mock('./useInventory.js', () => ({
     inventory: m.inventory, recountFlags: {}, itemNotes: {}, filledCount: m.filled, completedAt: ref(null), entryLog: [],
     completeSession: () => m.calls.push(['completeLocal']),
   }),
+  absorbOtherTab: () => m.calls.push(['absorb']),
 }))
 vi.mock('./useConfig.js', () => ({ useConfig: () => ({ config: { prices: {}, order: ['トマト'] } }) }))
 vi.mock('./useHistory.js', () => ({
@@ -100,7 +101,7 @@ describe('useCompletion: 入口', () => {
 describe('useCompletion: 完了', () => {
   it('サーバーが受け付けたら、端末を確定して下書きと要求を片付け、まとめを出す', async () => {
     await api.onComplete()
-    expect(m.calls).toEqual([['completeD1', 'stock'], ['completeLocal'], ['commit'], ['clearDraft', 's1'], ['ack', 's1'], ['clearSession']])
+    expect(m.calls).toEqual([['absorb'], ['completeD1', 'stock'], ['completeLocal'], ['commit'], ['clearDraft', 's1'], ['ack', 's1'], ['clearSession']])
     expect(d.currentView.value).toBe('sessions')
     expect(api.stockDone.value?.snapshot).toEqual({ items: [{ item: 'トマト', qty: 3 }] })
   })
@@ -108,7 +109,7 @@ describe('useCompletion: 完了', () => {
   it('受け付けられなければ端末を変えずに知らせる', async () => {
     m.completeResult = { ok: false, unknown: true }
     await api.onComplete()
-    expect(m.calls).toEqual([['completeD1', 'stock']])
+    expect(m.calls).toEqual([['absorb'], ['completeD1', 'stock']])
     expect(d.currentView.value).toBe('session')
     expect(d.showToast.mock.calls.at(-1)[0]).toContain('完了結果を確認できませんでした')
   })

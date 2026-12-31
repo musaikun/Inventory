@@ -4,7 +4,9 @@
 import { ref, computed } from 'vue'
 import type { Ref } from 'vue'
 import { STORAGE_KEYS } from '../utils/storageKeys.js'
+import { TAB_ID } from '../utils/tabId.js'
 import { shopCode } from './storeShopCode.js'
+import { mergeQueuedInventory } from './inventoryTabs.js'
 
 type Rec = Record<string, unknown>
 function _isRec(v: unknown): v is Rec { return typeof v === 'object' && v !== null }
@@ -43,6 +45,7 @@ export interface QueueEntry {
   resourceId: unknown
   rev: number
   payload: unknown
+  at?: number   // 入れた時刻（別のタブの控えと合わせるとき、どちらが新しいか）
 }
 export const queue = new Map<string, QueueEntry>()
 let _rev = 0                 // 保存要求ごとの単調増加リビジョン
@@ -171,12 +174,16 @@ export function mergePatch(older: unknown, newer: unknown): unknown {
   return { ...n, changed: [...new Set([...o.changed, ...n.changed])], base: { ...(_rec(n.base) ?? {}), ...(_rec(o.base) ?? {}) } }
 }
 
+function _mergeQueued(kind: SaveKind, older: unknown, newer: unknown): unknown {
+  return kind === 'inventory' ? mergeQueuedInventory(older, newer) : mergePatch(older, newer)
+}
+
 export function enqueue(kind: SaveKind, code: unknown, resourceId: unknown, rev: number, payload: unknown): void {
   const key = queueKey(kind, code, resourceId)
   const cur = queue.get(key)
   if (cur && cur.rev > rev) { cur.payload = mergePatch(payload, cur.payload); return }   // 既により新しい版が待っている
   if (cur) payload = mergePatch(cur.payload, payload)
-  queue.set(key, { key, kind, shopCode: code, resourceId, rev, payload })
+  queue.set(key, { key, kind, shopCode: code, resourceId, rev, payload, at: Date.now() })
   syncSize()
 }
 
@@ -188,9 +195,22 @@ export function ack(kind: unknown, code: unknown, resourceId: unknown, rev: numb
   if (cur && cur.rev <= rev) { queue.delete(key); syncSize() }
 }
 
+// 同じブラウザの別のタブも同じ場所へ控えを書く。別のタブの分は消さずに残す（以前は後から書いたタブが丸ごと消していた）。
+// 起動時に引き取った分は、ここから先はこのタブの物なので残さない
+const _adopted = new Set<string>()
+const _ident = (it: Rec): string => `${String(it.tab)}|${queueKey(it.kind, it.shopCode, it.resourceId)}|${String(it.rev)}`
+function _otherTabs(): Rec[] {
+  try {
+    const saved = _rec(JSON.parse(localStorage.getItem(STORAGE_KEYS.pendingSaves) || 'null'))
+    if (!Array.isArray(saved?.items)) return []
+    return saved.items.filter(_isRec).filter(it => it.tab !== TAB_ID && !_adopted.has(_ident(it)))
+  } catch { return [] }
+}
+
 export function persistPending(): void {
   syncSize()
-  if (queue.size === 0) {
+  const others = _otherTabs()
+  if (queue.size === 0 && others.length === 0) {
     try { localStorage.removeItem(STORAGE_KEYS.pendingSaves) } catch { /* 端末に保存できない・読めないときは諦める */ }
     pendingPersisted.value = true
     unpersistedCount.value = 0
@@ -205,7 +225,7 @@ export function persistPending(): void {
     try {
       localStorage.setItem(STORAGE_KEYS.pendingSaves, JSON.stringify({
         rev:   _rev,
-        items: items.slice(0, take),
+        items: [...items.slice(0, take).map(e => ({ ...e, tab: TAB_ID })), ...others],
       }))
       // 表に出すのは現在の店舗ぶんの未保持件数。pendingCount と母数を揃えないと
       // バナーが「3件のうち5件が保持できていません」のような数え方になる。
@@ -239,6 +259,26 @@ export function reject(kind: unknown, code: unknown, resourceId: unknown, err: u
   persistRejected()
 }
 
+/** 端末に残っていた控えを1件引き取る。current = いまログインしている店舗（空なら絞らない） */
+function _adopt(it: Rec, savedShop: unknown, current: string): void {
+  _adopted.add(_ident(it))
+  if (!isSaveKind(it.kind)) return
+  // 旧形式（項目に shopCode が無く、保存側が1つ持っていた）からの移行
+  const code = it.shopCode ?? savedShop
+  if (!code) return
+  // 別店舗でログイン中なら前の店舗ぶんは持ち込まない
+  if (current && code !== current) return
+  const key = queueKey(it.kind, code, it.resourceId)
+  const older = queue.get(key)
+  const rev = typeof it.rev === 'number' && Number.isFinite(it.rev) ? it.rev : 0
+  queue.set(key, {
+    key, kind: it.kind, shopCode: code, resourceId: it.resourceId ?? '',
+    rev: Math.max(rev, older?.rev ?? 0),
+    payload: older ? _mergeQueued(it.kind, older.payload, it.payload) : it.payload,
+    ...(typeof it.at === 'number' ? { at: it.at } : {}),
+  })
+}
+
 /**
  * 起動時に前回の未送信分を復元する。
  *
@@ -259,21 +299,9 @@ function _restorePending(): void {
   if (!saved || !Array.isArray(saved.items)) { drop(); return }
 
   const current = shopCode.value
-  for (const raw of saved.items) {
-    const it = _rec(raw)
-    if (!it || !isSaveKind(it.kind)) continue
-    // 旧形式（項目に shopCode が無く、保存側が1つ持っていた）からの移行
-    const code = it.shopCode ?? saved.shopCode
-    if (!code) continue
-    // 別店舗でログイン中なら前の店舗ぶんは持ち込まない
-    if (current && code !== current) continue
-    const key = queueKey(it.kind, code, it.resourceId)
-    queue.set(key, {
-      key, kind: it.kind, shopCode: code, resourceId: it.resourceId ?? '',
-      rev: typeof it.rev === 'number' && Number.isFinite(it.rev) ? it.rev : 0,
-      payload: it.payload,
-    })
-  }
+  // 入れた順に見る（2つのタブの控えが同じ対象なら、後の方を新しいとして1つにする）
+  const items = saved.items.map(_rec).sort((a, b) => Number(a?.at ?? 0) - Number(b?.at ?? 0))
+  for (const it of items) if (it) _adopt(it, saved.shopCode, current)
   if (queue.size === 0) { drop(); return }
   // 復元後の採番が既存 rev と衝突しないよう、保存時点の最大値から続ける
   const savedRev = typeof saved.rev === 'number' && Number.isFinite(saved.rev) ? saved.rev : 0

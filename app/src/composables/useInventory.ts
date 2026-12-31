@@ -6,6 +6,8 @@ import { localDateKey } from '../utils/localDate.js'
 import { sortByCategoryAndCode, categoryOrderOf } from '../services/snapshotView'
 import { utcDateKey } from '../../../shared/dateKey.js'
 import { isRecord } from './configShape.js'
+import { mergeTabInventory } from './inventoryTabs.js'
+import { TAB_ID } from '../utils/tabId.js'
 
 // ── モジュールスコープ シングルトン ────────────────────────────────────────────
 // 1品目の記録 { qty, unit, enteredBy, updatedAt, localEntry? }。端末・D1・ルームから来た値をそのまま持つので中身は unknown
@@ -25,7 +27,41 @@ const itemNotes   = reactive<Record<string, Record<string, unknown>>>({})
 export const NOTE_MAX = 200
 
 // ── 在庫ロード / セーブ ──────────────────────────────────────────────────────
-function _save(): void {
+// 同じブラウザの別のタブも同じ場所へ丸ごと書く。書く前に、別のタブの書いた分を取り込む（composables/inventoryTabs.ts）
+let _openSession: () => unknown = () => null   // いま画面で開いている棚卸の ID（useInventoryPersist が渡す。無ければ取り込まない）
+let _seenStamp = ''                            // 最後に読んだ・書いた版の印
+let _writes = 0
+export function setOpenSession(fn: () => unknown): void { _openSession = fn }
+
+/** 在庫を端末へ書く。whole = 始め直し・完了。別のタブの分を取り込まず、別のタブにも取り込ませない */
+function _save(whole = false): void {
+  if (!whole) _absorb(_stored())
+  _write(whole ? null : _openSession() ?? null)
+}
+
+function _stored(): string | null {
+  try { return localStorage.getItem(STORAGE_KEYS.inventory) } catch { return null }
+}
+
+/** 別のタブが書いた在庫を取り込む。戻り値 = このタブの方に、そこに無い分があるか */
+function _absorb(raw: string | null): boolean {
+  const open = _openSession()
+  if (!raw || !open || completedAt.value) return false
+  let saved: unknown
+  try { saved = JSON.parse(raw) } catch { return false }
+  if (!isRecord(saved) || typeof saved['stamp'] !== 'string' || saved['stamp'] === _seenStamp) return false
+  if (saved['sessionId'] !== open || saved['completedAt']) return false
+  _seenStamp = saved['stamp']
+  return mergeTabInventory({ data: inventory, recountFlags, removedAt, notes: itemNotes, entryLog }, saved)
+}
+
+/** 別のタブの書き込みを知ったとき・画面に戻ったとき・完了の直前に呼ぶ。raw = 届いた中身（無ければ端末から読む） */
+export function absorbOtherTab(raw: string | null = _stored()): void {
+  if (_absorb(raw)) _write(_openSession() ?? null)
+}
+
+function _write(sessionId: unknown): void {
+  const stamp = `${TAB_ID}:${++_writes}`
   try {
     localStorage.setItem(STORAGE_KEYS.inventory, JSON.stringify({
       date:         localDateKey(),   // UTC だと日本時間の朝9時に日付が変わり、数えかけが捨てられる
@@ -35,7 +71,11 @@ function _save(): void {
       completedAt:  completedAt.value,
       removedAt:    { ...removedAt },
       notes:        { ...itemNotes },
+      sessionId,
+      stamp,
+      savedAt:      serverNow(),
     }))
+    _seenStamp = stamp
   } catch { /* 端末に保存できない・読めないときは諦める */ }
 }
 
@@ -68,6 +108,7 @@ function _load(): void {
     completedAt.value = typeof done === 'string' ? done : null
     if (isRecord(saved['removedAt'])) Object.assign(removedAt, saved['removedAt'])
     Object.assign(itemNotes, _records(saved['notes']))
+    if (typeof saved['stamp'] === 'string') _seenStamp = saved['stamp']
   } catch { /* 端末に保存できない・読めないときは諦める */ }
 }
 
@@ -238,7 +279,7 @@ function setRecountFlag(item: string, on: unknown, by: unknown = ''): void {
 /** 棚卸を完了としてマーク。読み取り専用になる。スナップショット保存は呼び出し元（App.vue）で行う。 */
 function completeSession(): void {
   completedAt.value = serverIso()
-  _save()
+  _save(true)
 }
 
 // 完了マークを外して入力可能へ戻す関数（reopenSession）は廃止した（DATA-001 / 第2セッション §1）。
@@ -254,7 +295,7 @@ function reset(): void {
   completedAt.value = null
   Object.keys(removedAt).forEach(k => delete removedAt[k])
   Object.keys(itemNotes).forEach(k => delete itemNotes[k])
-  _save()
+  _save(true)
 }
 
 function exportCSV(ax: InventoryAx): string {
