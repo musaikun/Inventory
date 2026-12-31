@@ -1,0 +1,35 @@
+// ホームの下の帯の指の動き（UX-001）: なぞると切り替わる・引くと大きさが変わる・画面の端からは動かない
+import { it, expect, beforeEach } from 'vitest'
+import { ref } from 'vue'
+import { useDockGlide } from './useDockGlide.js'
+
+let g, seen, big, bar
+beforeEach(() => {
+  seen = []; big = false
+  bar = document.createElement('div')
+  for (let i = 0; i < 6; i++) { const b = document.createElement('button'); b.disabled = i === 2; b.getBoundingClientRect = () => ({ left: 30 + i * 50, right: 80 + i * 50, width: 50 }); bar.append(b) }
+  bar.getBoundingClientRect = () => ({ left: 30 })
+  Object.defineProperty(window, 'innerWidth', { configurable: true, value: 390 })
+  g = useDockGlide({ bar: ref(bar), range: () => 80, big: () => big, off: () => false, setBig: v => { seen.push(v) }, glide: i => { seen.push(i) } })
+})
+const ev = (type, x, y, target = bar.children[0]) => ({ type, pointerId: 1, button: 0, clientX: x, clientY: y, target, currentTarget: null })
+const drag = (pts, last = 'pointerup') => { g.on.pointerdown(ev('pointerdown', ...pts[0])); for (const p of pts.slice(1)) g.on.pointermove(ev('pointermove', ...p)); g.on[last](ev(last, ...pts.at(-1))) }
+
+it('なぞると指の下の種類に替わる。押せない種類は飛ばす。離した直後の click は押したことにしない', () => {
+  drag([[40, 700], [60, 700], [110, 702], [150, 702], [200, 702], [999, 702]])
+  expect(seen).toEqual([0, 1, 3, 5])
+  let stopped = 0
+  g.click({ stopPropagation: () => { stopped++ }, preventDefault: () => { stopped++ } })
+  expect(stopped).toBe(2)
+})
+it('上へ引くと開き、下へ引くと縮む。途中で取り上げられたら変えない', async () => {
+  drag([[100, 700], [100, 690], [100, 640]]); expect(seen).toEqual([true])
+  big = true; drag([[100, 700], [100, 712], [100, 770]]); expect(seen).toEqual([true, false])
+  drag([[100, 700], [100, 712], [100, 770]], 'pointercancel'); expect(seen).toEqual([true, false])
+})
+it('画面の端から始めた指・帯の外の横の動き・動かさずに離した指では何もしない', () => {
+  drag([[10, 700], [100, 700]]); drag([[380, 700], [200, 700]])
+  g.on.pointerdown(ev('pointerdown', 100, 660, document.body)); g.on.pointermove(ev('pointermove', 160, 660, document.body)); g.on.pointerup(ev('pointerup', 160, 660))
+  drag([[100, 700], [102, 701]])
+  expect(seen).toEqual([])
+})

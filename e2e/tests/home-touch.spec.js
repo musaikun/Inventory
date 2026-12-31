@@ -1,20 +1,17 @@
-// ホームを指で操作する: 欄の開閉は再読み込みのあとも同じ・下の2つは同じ大きさ・日付のカレンダーを下へ払っても再読み込みに渡さない（UX-001）
+// ホームを指で操作する: 下の帯（なぞる・送ると縮む・上へ引く・戻る）・日付のカレンダーを下へ払っても再読み込みに渡さない（UX-001）
 import { test, expect } from '@playwright/test'
 import { acceptDialogs, registerStore } from './helpers.js'
+import { api } from './core/client.js'
 
 test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } })
 
-test('欄の開閉・下の2つのボタン・日付のカレンダー', async ({ page }) => {
+test('日付のカレンダー', async ({ page }) => {
   acceptDialogs(page)
   await registerStore(page, '指の店')
   await page.evaluate(() => history.replaceState({ pt: 2, keys: [] }, ''))
   await page.reload()
   await page.locator('.ht-modes').getByRole('tab', { name: 'ホーム', exact: true }).tap()
   await expect(page.locator('.ht-fab.add')).toBeInViewport()
-
-  const boxes = await page.locator('.ht-fabs > button').evaluateAll(els => els.map(e => { const r = e.getBoundingClientRect(); return `${r.width}x${r.height} ${getComputedStyle(e).borderRadius}` }))
-  expect(boxes).toHaveLength(2)
-  expect(new Set(boxes).size, boxes.join(' / ')).toBe(1)
 
   const cdp = await page.context().newCDPSession(page)
   const touch = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] })
@@ -63,14 +60,51 @@ test('業務を長押しするとメニューが出る。指を離しても閉�
   await expect(page.locator('.ht-box.td')).not.toContainText('ビールの発注')
   await page.getByRole('button', { name: '元に戻す' }).tap()
   await expect(page.locator('.ht-box.td')).toContainText('ビールの発注')
+})
 
-  // 欄は押すと閉じ、再読み込みのあとも閉じたまま。見出しと件数は残る
-  const td = page.locator('.ht-box.td')
-  await td.locator('summary').first().tap()
-  await expect(row).toBeHidden()
+test('下の帯: 送ると縮み、なぞると種類が替わり、上へ引くと開き、戻るで閉じる。ホームとメニューは切り替わらない', async ({ page }) => {
+  acceptDialogs(page)
+  await registerStore(page, '帯の店')
+  await page.locator('.ht-modes').getByRole('tab', { name: 'ホーム', exact: true }).tap()
+  const grip = page.locator('.dk-grip'), size = v => expect(grip).toHaveAttribute('aria-expanded', v)
+  await expect(page.locator('.dk-big [data-k=someday]')).toBeInViewport({ ratio: 1 })   // 登録した直後も下にはみ出さない
+  const [code, token] = await page.evaluate(() => [localStorage.getItem('_shop_code'), localStorage.getItem('_auth_token')])
+  const day = n => new Date(Date.now() + 9 * 3600_000 + n * 86400_000).toISOString().slice(0, 10)
+  let n = 0
+  const add = async (text, x) => expect((await api('POST', `/store/${code}/tasks`, { token, body: { id: `t${n++}`, text, date: day(0), assign: 'all', updatedAt: new Date().toISOString(), ...x } })).status).toBeLessThan(300)
+  for (let i = 0; i < 14; i++) await add(`今日の仕事${i}`)
+  await add('遅れた仕事', { date: day(-2) }); await add('明日の仕事', { date: day(1) })
   await page.reload()
-  await expect(td.locator('summary').first()).toContainText('0 / 1 完了')
-  await expect(row).toBeHidden()
-  await td.locator('summary').first().tap()
-  await expect(row).toBeVisible()
+  await expect(page.locator('.dk-big [data-k=today] b')).toHaveText('14')
+  await size('true')
+
+  const cdp = await page.context().newCDPSession(page)
+  const touch = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] })
+  const drag = async ([x, y], [x2, y2], n = 10) => {
+    await touch('touchStart', x, y)
+    for (let i = 1; i <= n; i++) await touch('touchMove', x + (x2 - x) * i / n, y + (y2 - y) * i / n)
+  }
+  const mid = async l => { const b = await l.boundingBox(); return [b.x + b.width / 2, b.y + b.height / 2] }
+  const bar = k => page.locator(`.dk-bar [data-k=${k}]`), shown = page.locator('.ht-list [data-kind]:visible')
+
+  await drag([195, 560], [195, 400]); await touch('touchEnd')
+  await size('false')
+  await expect(bar('today')).toBeInViewport({ ratio: 1 })
+
+  // 今日 → これから までなぞる。間の、中身の無い種類（ルーティン・進行中）は飛ばす
+  await drag(await mid(bar('today')), await mid(bar('future')))
+  await expect(page.locator('.dk-say')).toContainText('これから')
+  await touch('touchEnd')
+  await expect(page.locator('.dk-say')).toHaveCount(0)
+  await expect(shown).toHaveAttribute('data-kind', 'future')
+  expect(await page.evaluate(() => document.querySelector('.ht-body').scrollLeft)).toBe(0)
+
+  const [x, y] = await mid(bar('past'))
+  await drag([x, y], [x, y - 90]); await touch('touchEnd')
+  await size('true')
+  await expect(shown).toHaveAttribute('data-kind', 'future')
+  await page.goBack()
+  await size('false')
+  await bar('past').tap()
+  await expect(shown).toContainText('遅れた仕事')
 })
