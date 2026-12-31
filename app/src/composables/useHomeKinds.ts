@@ -54,7 +54,7 @@ export function useHomeKinds(o: { counts: () => Record<HomeKind, KindCount>, loa
     return { past: v('past'), today: v('today'), routine: v('routine'), prog: v('prog'), future: v('future'), someday: v('someday') }
   })
 
-  // 下のボタン: 開いたときは大きい。下へ引くか、一覧を下へ送ると細い帯に縮む。種類を選んでも縮めない（続けて見比べる・User 2026-12-31）。広い画面では縮めない（HomeDock）
+  // 下のボタン: 開いたときは大きい。下へ引くか、一覧を下へ送るか、ボタンの外を押すと細い帯に縮む。種類を選んでも縮めない（続けて見比べる・User 2026-12-31）。広い画面では縮めない（HomeDock）
   const big = ref(true), byHand = ref(false)
   const wide = useMediaQuery('(min-width: 1024px)')
   function setBig(v: boolean) { big.value = v; byHand.value = v }
@@ -67,6 +67,11 @@ export function useHomeKinds(o: { counts: () => Record<HomeKind, KindCount>, loa
     const at = o.list.value?.scrollTop ?? 0
     if (at > y && at > 24 && big.value && !wide.value) setBig(false)
     y = at
+  }
+
+  /** ボタンの外を押したら縮める。押した行や✓は、そのまま効く。ホームとメニューの行き来では縮めない */
+  function tapOutside(e: Event) {
+    if (big.value && !wide.value && o.page.value === 0 && !(e.target instanceof Element && e.target.closest('.dk, .ht-modes'))) setBig(false)
   }
 
   const order = (k: HomePick) => KINDS.findIndex(x => x.k === k)
@@ -82,5 +87,5 @@ export function useHomeKinds(o: { counts: () => Record<HomeKind, KindCount>, loa
     if (list.scrollTop > top) list.scrollTop = top
     if (!calm() && typeof panel.animate === 'function') panel.animate([{ opacity: .3, transform: `translateX(${order(k) < order(was) ? -16 : 16}px)` }, { opacity: 1, transform: 'none' }], { duration: 170, easing: 'ease-out' })
   }
-  return { picked, tiles, views, big, wide, setBig, onScroll, pick }
+  return { picked, tiles, views, big, wide, setBig, onScroll, tapOutside, pick }
 }
