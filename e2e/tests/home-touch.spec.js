@@ -103,6 +103,8 @@ test('下の帯: 送ると縮み、なぞると種類が替わり、上へ引く
   await expect(shown).toHaveAttribute('data-kind', 'future')
   await page.goBack()
   await size('false')
-  await bar('past').tap()
+  // 押した指が上下に少しずれても、1回で効く
+  const past = await mid(bar('past'))
+  await drag(past, [past[0] + 1, past[1] + 9], 2); await touch('touchEnd')
   await expect(shown).toContainText('遅れた仕事')
 })

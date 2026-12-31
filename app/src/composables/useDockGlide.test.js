@@ -7,7 +7,7 @@ let g, seen, big, bar
 beforeEach(() => {
   seen = []; big = false
   bar = document.createElement('div')
-  for (let i = 0; i < 6; i++) { const b = document.createElement('button'); b.disabled = i === 2; b.getBoundingClientRect = () => ({ left: 30 + i * 50, right: 80 + i * 50, width: 50 }); bar.append(b) }
+  for (let i = 0; i < 6; i++) { const b = document.createElement('button'); b.disabled = i === 2; b.getBoundingClientRect = () => ({ left: 30 + i * 50, right: 80 + i * 50, width: 50 }); b.onclick = () => seen.push('押す'); bar.append(b) }
   Object.defineProperty(window, 'innerWidth', { configurable: true, value: 390 })
   g = useDockGlide({ bar: ref(bar), range: () => 80, big: () => big, off: () => false, setBig: v => { seen.push(v) }, glide: i => { seen.push(i) } })
 })
@@ -29,6 +29,11 @@ it('上へ引くと開き、下へ引くと縮む。途中で取り上げられ�
 it('画面の端から始めた指・帯の外の横の動き・動かさずに離した指では何もしない', () => {
   drag([[10, 700], [100, 700]]); drag([[380, 700], [200, 700]])
   g.on.pointerdown(ev('pointerdown', 100, 660, document.body)); g.on.pointermove(ev('pointermove', 160, 660, document.body)); g.on.pointerup(ev('pointerup', 160, 660))
-  drag([[100, 700], [102, 701]])
+  drag([[100, 700], [102, 701]])   // 短いずれはブラウザの click に任せる
   expect(seen).toEqual([])
+})
+it('押した指が少しずれても、引いたことにせず押したことにする', () => {
+  drag([[100, 700], [101, 710]]); drag([[100, 700], [101, 690]]); expect(seen).toEqual(['押す', '押す'])
+  big = true; drag([[100, 700], [112, 703]]); expect(seen).toEqual(['押す', '押す', '押す'])
+  drag([[100, 700], [140, 703]]); expect(seen, '大きく動いたら押したことにしない').toHaveLength(3)
 })
