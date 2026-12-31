@@ -66,7 +66,7 @@ develop の画面は本番として使っている。CI は本番へ出す前の
 仮想の端末（オーナー・スタッフ・ゲスト）・時計・回線の上で、乱数の順の操作（入れる・足す・消す・切断・気づかない途絶・再読み込み・2つ目のタブ・競合の解決・ルームの休止）を流す。
 落ち着いたときに3つだけ見る: **揃う**（全員の画面とルームが同じ）・**消えない**（見た上で直された古い数へ戻らない）・**居る**（誰もルームから外れたままにならない）。
 
-- 関門: `app/src/composables/stocktakeFuzz.test.js`。今守れている範囲（`GUARDED`）を決まった種で流す（約2秒）。毎晩 `ui-nightly.yml` が新しい種で流す
+- 関門: `app/src/composables/stocktakeFuzz.test.js`。今守れている範囲（`GUARDED`）を決まった種で流す（約5秒）。前に崩れていた手順（`FIXED`）も毎回確かめる。毎晩 `ui-nightly.yml` が新しい種で流す
 - 調べる: `node scripts/fuzz-stocktake.mjs`（何でもあり）。崩れた決まりごとに一番短い手順を出す。種が同じなら結果も同じ
 - 今は崩れる手順は `scripts/fuzz/stocktake.mjs` の `KNOWN`（→ [SYNC-006](../quality-foundation/tasks/SYNC-006.md)）。直すとテストが落ちて知らせるので、`KNOWN` から外して `GUARDED` の範囲を広げる
 - 画面の手順（入れる・戻る・競合を解決する）は `scripts/fuzz/client.mjs` に写してある。`useBoot`・`useSessionStart`・`useQuantityConfirm`・`useRoomNotices` の手順を変えたら合わせる

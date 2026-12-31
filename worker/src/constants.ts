@@ -207,6 +207,8 @@ export const AUDIT_CHUNK_SIZE  = 100
 export const MAX_CHAT_MESSAGES = 200
 export const WS_RATE_WINDOW_MS = 2_000              // per-connection rate window
 export const WS_RATE_MAX_MSG   = 20                 // max messages per window
+export const WS_RATE_MAX_CHANGES = 100              // 同じ窓の、id の付いた在庫の変更（まとめて0・圏外で数えた分の送り直し）。端末は半分までに抑える
+export const MAX_APPLIED_CHANGES = 300              // 受けた変更の id を覚える数（送り直しを2回当てない）
 
 // ── Field length limits (slice guards) ───────────────────────────────────────
 export const MAX_TOKEN_LEN       = 64

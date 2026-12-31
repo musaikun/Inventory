@@ -1,6 +1,6 @@
 // ルームのメッセージ: 品目リストの設定・在庫・発注数・備考・再数の印（RoomDO._handleMessage から呼ぶ）
 // 品目名をキーにする表は原型の無い物で読み書きする（ownTable・BUG-008）
-import { MAX_INGREDIENT_LEN, MAX_DEVICE_NAME_LEN, MAX_UNIT_LEN, MAX_ORDER_QTY } from './constants.js'
+import { MAX_INGREDIENT_LEN, MAX_DEVICE_NAME_LEN, MAX_UNIT_LEN, MAX_ORDER_QTY, MAX_TOKEN_LEN, MAX_APPLIED_CHANGES } from './constants.js'
 import { sendRoomServerMsg } from '../../shared/wsMessage.js'
 import type { RoomCore } from './roomCore.js'
 import { attachmentOf, actorOf, isHost, noMoney, senderOf } from './roomPeers.js'
@@ -21,12 +21,44 @@ export async function onConfig(room: RoomCore, ws: WebSocket, msg: unknown): Pro
   room._broadcastPriceAware({ type: 'config_update', ...stored }, ws)
 }
 
+// ── 受けた変更の id（SYNC-006）。端末は返事が来るまで送り直すので、同じ id は2回当てない ──
+const APPLIED_KEY = 'applied'
+/** 受けた変更の [id, 版]。このルームだけが書く */
+export async function readApplied(storage: DurableObjectStorage): Promise<[string, number][]> {
+  return (await storage.get<[string, number][]>(APPLIED_KEY)) ?? []
+}
+const _changeId = (msg: unknown): string => {
+  const id = getField(msg, 'id')
+  return typeof id === 'string' && id.length <= MAX_TOKEN_LEN ? id : ''
+}
+export const isChangeWithId = (type: string, msg: unknown): boolean => (type === 'update' || type === 'remove') && !!_changeId(msg)
+
+/** 送った本人へ返事をする。版（SYNC-005）と、受けた変更の id */
+function _ack(ws: WebSocket, rev: number, id: string): void {
+  try { sendRoomServerMsg(ws, { type: 'rev', rev, ...(id ? { id } : {}) }) } catch { /* 切れた接続には送らない */ }
+}
+/** もう受けた変更・受けられない変更なら、返事だけして true（返事をしないと端末は送り続ける） */
+async function _skipChange(room: RoomCore, ws: WebSocket, id: string, valid: boolean): Promise<boolean> {
+  if (!id) return !valid
+  const done = (await readApplied(room.state.storage)).find(([x]) => x === id)
+  if (valid && !done) return false
+  _ack(ws, done?.[1] ?? 0, id)
+  return true
+}
+/** 在庫と、受けた変更の id を一緒に書く */
+async function _saveInventory(room: RoomCore, inventory: Record<string, unknown>, id: string, rev: number): Promise<void> {
+  const storage = room.state.storage
+  if (!id) { await storage.put('inventory', inventory); return }
+  const applied = [...await readApplied(storage), [id, rev]].slice(-MAX_APPLIED_CHANGES)
+  await Promise.all([storage.put('inventory', inventory), storage.put(APPLIED_KEY, applied)])
+}
+
 /** 在庫の数を入れる（新しく・足す・上書き）。版を1つ進め、操作ログに残し、ほかの端末へ配る */
 export async function onUpdate(room: RoomCore, ws: WebSocket, msg: unknown): Promise<void> {
   const ingredient = getField(msg, 'ingredient'), qty = getField(msg, 'qty'), unit = getField(msg, 'unit')
-  const enteredBy = getField(msg, 'enteredBy'), isAdd = getField(msg, 'isAdd')
-  if (!ingredient || typeof qty !== 'number') return
-  if (String(ingredient).length > MAX_INGREDIENT_LEN) return
+  const enteredBy = getField(msg, 'enteredBy'), isAdd = getField(msg, 'isAdd'), id = _changeId(msg)
+  const valid = !!ingredient && typeof qty === 'number' && String(ingredient).length <= MAX_INGREDIENT_LEN
+  if (await _skipChange(room, ws, id, valid) || typeof qty !== 'number') return
 
   const inventory = ownTable(await room.state.storage.get('inventory'))
 
@@ -63,21 +95,20 @@ export async function onUpdate(room: RoomCore, ws: WebSocket, msg: unknown): Pro
     enteredById: actorOf(att),
   })
 
-  await room.state.storage.put('inventory', inventory)
+  await _saveInventory(room, inventory, id, rev)
 
   room._broadcast({ type: 'audit_entry', entry })
   room._broadcast(
-    { type: 'update', ingredient, qty, unit: unit ?? '', enteredBy: enteredBy ?? '', ...senderOf(att), rev, at },
+    { type: 'update', ingredient, qty, unit: unit ?? '', enteredBy: enteredBy ?? '', ...senderOf(att), rev, at, ...(id ? { id } : {}) },
     ws,
   )
-  // 送った本人には update を返さないので、版だけ知らせる（SYNC-005）
-  try { sendRoomServerMsg(ws, { type: 'rev', rev }) } catch { /* 切れた接続には送らない */ }
+  _ack(ws, rev, id)   // 送った本人には update を返さない
 }
 
 /** 在庫の数を消す。有った品目だけ操作ログに残す */
 export async function onRemove(room: RoomCore, ws: WebSocket, msg: unknown): Promise<void> {
-  const ingredient = getField(msg, 'ingredient')
-  if (!ingredient || String(ingredient).length > MAX_INGREDIENT_LEN) return
+  const ingredient = getField(msg, 'ingredient'), id = _changeId(msg)
+  if (await _skipChange(room, ws, id, !!ingredient && String(ingredient).length <= MAX_INGREDIENT_LEN)) return
 
   const inventory = ownTable(await room.state.storage.get('inventory'))
 
@@ -98,10 +129,10 @@ export async function onRemove(room: RoomCore, ws: WebSocket, msg: unknown): Pro
 
   Reflect.deleteProperty(inventory, String(ingredient))
   const rev = await room._nextRev()
-  await room.state.storage.put('inventory', inventory)
+  await _saveInventory(room, inventory, id, rev)
 
-  room._broadcast({ type: 'remove', ingredient, ...senderOf(attachmentOf(ws)), rev, at: Date.now() }, ws)
-  try { sendRoomServerMsg(ws, { type: 'rev', rev }) } catch { /* 切れた接続には送らない */ }
+  room._broadcast({ type: 'remove', ingredient, ...senderOf(attachmentOf(ws)), rev, at: Date.now(), ...(id ? { id } : {}) }, ws)
+  _ack(ws, rev, id)
 }
 
 // ── 発注数の同期（発注ルーム専用・在庫の update とは別マップ 'orders'）──────

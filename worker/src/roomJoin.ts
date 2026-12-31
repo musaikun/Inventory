@@ -9,6 +9,7 @@ import { REV_KEY } from './roomAudit.js'
 import { canGrantHost } from './roomConfig.js'
 import { securityEvent } from './securityLog.js'
 import { safeEqualText } from './safeCompare.js'
+import { readApplied } from './roomItemMsgs.js'
 import { getField } from './unknownField.js'
 
 /** 断る（理由を送って閉じる）。いつも false */
@@ -83,7 +84,7 @@ function _roomHasSpace(room: RoomCore, ws: WebSocket, { deviceId, deviceName, ac
 /** 今の状態を丸ごと読む。ここで読む値はこのルームが書いたもの（在庫などは物・メッセージは配列・版は数・セッションは文字） */
 async function _roomState(room: RoomCore) {
   const storage = room.state.storage
-  const [inventory, orders, recountFlags, config, messages, auditLog, isActive, sessionId, notes, rev, guestsClosed] = await Promise.all([
+  const [inventory, orders, recountFlags, config, messages, auditLog, isActive, sessionId, notes, rev, guestsClosed, applied] = await Promise.all([
     storage.get<Record<string, unknown>>('inventory').then(v => v ?? {}),
     storage.get<Record<string, unknown>>('orders').then(v => v ?? {}),
     storage.get<Record<string, unknown>>('recountFlags').then(v => v ?? {}),
@@ -95,8 +96,9 @@ async function _roomState(room: RoomCore) {
     storage.get<Record<string, unknown>>('notes').then(v => v ?? {}),
     storage.get<number>(REV_KEY).then(v => v ?? 0),
     storage.get('guestsClosed').then(v => !!v),
+    readApplied(storage),
   ])
-  return { inventory, orders, recountFlags, notes, config, messages, auditLog, isSessionActive: isActive, sessionId, rev, guestsClosed }
+  return { inventory, orders, recountFlags, notes, config, messages, auditLog, isSessionActive: isActive, sessionId, rev, guestsClosed, applied }
 }
 
 export async function onJoin(room: RoomCore, ws: WebSocket, msg: unknown): Promise<void> {

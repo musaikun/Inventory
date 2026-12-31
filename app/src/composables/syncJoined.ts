@@ -4,6 +4,8 @@
 import type { ReceivedRoomServerMsg } from '../../../shared/wsMessage.js'
 import { deviceName } from './useDeviceId.js'
 import { state, conn } from './syncState.js'
+import { unsentChanges, forgetChange, holdChange, resetOutbox, isOtherSession, outboxJoined } from './syncOutbox.js'
+import type { Change } from './syncOutbox.js'
 import { hooks } from './syncHooks.js'
 import { isRecord } from './configShape.js'
 import { resolveOfflineItem } from './syncMerge.js'
@@ -63,9 +65,62 @@ function _reconnectItem(name: string, local: Entry | undefined, server: Entry | 
   }
 }
 
+/** ルームが受けた変更の id と、そのときの版 */
+function _appliedOf(v: unknown): Map<string, unknown> {
+  const out = new Map<string, unknown>()
+  for (const row of Array.isArray(v) ? v : []) if (Array.isArray(row) && typeof row[0] === 'string') out.set(row[0], row[1])
+  return out
+}
+
+/** この変更をしたとき見ていなかった他の人の変更が、ルームにあるか */
+function _changedByOthers(c: Change, server: Entry, applied: Map<string, unknown>): boolean {
+  // 今の値は、返事が来る前に置き換えた自分の変更
+  if (c.prior.some(id => applied.has(id) && applied.get(id) === server.rev)) return false
+  if (typeof server.rev === 'number' && c.base !== null) return server.rev > c.base
+  return Number(server.updatedAt ?? 0) > c.at
+}
+
+/** ルームの値に揃える */
+function _adopt(name: string, server: Entry | undefined): void {
+  forgetChange(name)
+  if (server) hooks.onItemUpdate?.(name, server.qty, server.unit ?? '', server.enteredBy ?? '', server.updatedAt)
+  else hooks.onItemRemove?.(name)
+}
+
+/** 届いたか分からない変更を1つ決める（SYNC-006）。残した分は、この後 outboxJoined が送る。ホストの競合に積んだら true */
+function _settleUnsent(name: string, c: Change, server: Entry | undefined, applied: Map<string, unknown>): boolean {
+  if (applied.has(c.id)) { _adopt(name, server); return false }
+  const changed = !!server && _changedByOthers(c, server, applied)
+  if (c.qty === null) {
+    // 未入力に戻した。その間に他の人が数えていれば、その数を残す
+    if (!server || changed) _adopt(name, server)
+    else hooks.onItemRemove?.(name, c.at)
+    return false
+  }
+  if (server && server.qty === c.qty && textOf(server.unit) === c.unit) { _adopt(name, server); return false }
+  const shown = hooks.getInventory?.()?.[name]
+  if (!isRecord(shown) || shown['qty'] !== c.qty) hooks.onItemUpdate?.(name, c.qty, c.unit, c.enteredBy, c.at)
+  if (!changed || !server) return false
+  holdChange(name)
+  return _reconnectConflict(name, { qty: c.qty, unit: c.unit, enteredBy: c.enteredBy, updatedAt: c.at }, server)
+}
+
+function _settleAllUnsent(serverInv: Record<string, unknown>, applied: Map<string, unknown>): void {
+  let hostConflicts = 0
+  for (const [name, c] of unsentChanges()) {
+    const raw = Object.hasOwn(serverInv, name) ? serverInv[name] : undefined
+    if (_settleUnsent(name, c, isRecord(raw) ? raw : undefined, applied)) hostConflicts++
+  }
+  if (hostConflicts > 0) {
+    publishConflicts()
+    syncConflictLock()
+  }
+}
+
 export function mergeOnReconnect(serverInv: Record<string, unknown>, disc: number, discRev: number | null = null): void {
   const localInv = { ...(hooks.getInventory?.() ?? {}) }
   const names = new Set([...Object.keys(localInv), ...Object.keys(serverInv)])
+  for (const [name] of unsentChanges()) names.delete(name)   // 届いたか分からない変更は _settleAllUnsent が決める
   let hostConflicts = 0
   for (const name of names) {
     const rawLocal = localInv[name], rawServer = serverInv[name]
@@ -126,12 +181,29 @@ function _takeGuestSetup(msg: Msg<'joined'>): void {
   }
 }
 
+/** 在庫・発注数・備考を取り込む（ホストの新規接続では呼ばない。つながり直しは必ず呼ぶ） */
+function _takeShared(msg: Msg<'joined'>, serverInv: Record<string, unknown>, reconnecting: boolean): void {
+  if (reconnecting) mergeOnReconnect(serverInv, conn.discAt, conn.discRev)
+  else _takeInventory(serverInv)
+  _settleAllUnsent(serverInv, _appliedOf(msg.applied))
+  _takeOrdersAndNotes(msg, reconnecting)
+}
+
+/** 届いていない変更の控えを、このルームに合わせる。別の棚卸の分は持ち込まない */
+function _prepareOutbox(msg: Msg<'joined'>): void {
+  const expected = conn.expectedSessionId
+  if ((expected && expected !== msg.sessionId) || isOtherSession(msg.sessionId)) resetOutbox(msg.sessionId)
+  conn.expectedSessionId = null
+  conn.acks = Array.isArray(msg.applied)
+}
+
 export function onJoined(msg: Msg<'joined'>): void {
   // 在庫は品目名→値の表。表でなければ空、値が表でない品目は飛ばす（1つの崩れで参加の処理全体を止めない）
   const serverInv = _table(msg.inventory)
 
   // 切断からの復帰（ホスト・ゲスト共通）。初回接続は conn.disconnectedAt === 0。
-  const reconnecting = conn.disconnectedAt > 0
+  const reconnecting = conn.disconnectedAt > 0 && !conn.freshGuest
+  conn.freshGuest = false
 
   // 初回参加のゲストのみローカルを破棄してホスト状態を採用する。
   // 再接続ではオフライン中の入力を mergeOnReconnect で保全するため破棄しない。
@@ -146,11 +218,9 @@ export function onJoined(msg: Msg<'joined'>): void {
   const skipInventory = state.mode === 'hosting'
     && conn.disconnectedAt === 0
     && (!conn.expectedSessionId || msg.sessionId !== conn.expectedSessionId)
-  conn.expectedSessionId = null
+  _prepareOutbox(msg)
 
-  if (reconnecting) mergeOnReconnect(serverInv, conn.discAt, conn.discRev)
-  else if (!skipInventory) _takeInventory(serverInv)
-  if (!skipInventory) _takeOrdersAndNotes(msg, reconnecting)
+  if (!skipInventory) _takeShared(msg, serverInv, reconnecting)
 
   conn.disconnectedAt = 0
   conn.discAt = 0; conn.discRev = null
@@ -170,4 +240,5 @@ export function onJoined(msg: Msg<'joined'>): void {
   state.isSessionActive = !!msg.isSessionActive
   state.sessionId       = msg.sessionId ?? null
   if (msg.hostToken) saveHostToken(msg.hostToken, state.roomType)
+  outboxJoined(msg.sessionId, conn.lastRev)
 }

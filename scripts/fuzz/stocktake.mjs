@@ -26,22 +26,35 @@ export const GUARDED = [
     who: Object.fromEntries(['set', 'add', 'remove'].map((k) => [k, ['オーナー', 'スタッフ']])) },
   { name: '1人が2つのタブで、切れている間も入れて片方を閉じる', ops: ['set', 'add', 'wait', 'closeTab', 'cut', 'restore'],
     who: Object.fromEntries(['set', 'add', 'cut'].map((k) => [k, ['スタッフ']])), start: [{ k: 'openTab', who: 'スタッフ' }] },
+  { name: '電波が死ぬ・圏外・再読み込みをまたいで、店の2人が入れる', ops: ['set', 'add', 'wait', 'wake', 'resolve', 'cut', 'restore', 'stall', 'reload'],
+    who: Object.fromEntries(['set', 'add'].map((k) => [k, ['オーナー', 'スタッフ']])) },
+  { name: '電波が死ぬ・圏外・再読み込みをまたいで、ゲストが入れる・消す', ops: ['set', 'add', 'remove', 'bulk', 'wait', 'wake', 'cut', 'restore', 'stall', 'reload'],
+    who: Object.fromEntries(['set', 'add', 'remove', 'bulk', 'cut', 'stall'].map((k) => [k, ['ゲスト']])) },
+  { name: '1人が続けて20件を超えて入れる・消す（切れても、再読み込みしても）', ops: ['set', 'remove', 'bulk', 'wait', 'cut', 'restore', 'stall', 'reload'],
+    who: Object.fromEntries(['set', 'remove', 'bulk', 'cut', 'stall', 'reload'].map((k) => [k, ['スタッフ']])) },
+  { name: '送った物が行き違う', ops: ['set', 'add', 'remove', 'deliver', 'wait', 'resolve', 'wake'], calm: false },
 ]
 
-/** 今は崩れる手順（2026-12-31 に見つけた・未対応）。直ったらテストが落ちて知らせる */
-export const KNOWN = [
+/** 前に崩れていた手順（SYNC-006）。もう崩れないことを関門で確かめる */
+export const FIXED = [
   { name: '電波が死んだことに気づく前の入力が、ルームに届かないまま', rule: '消えない', ops: [{ k: 'stall', who: 'スタッフ', b: 0 }, { k: 'set', who: 'スタッフ', item: '卵' }] },
   { name: '圏外で直してから再読み込みすると、つながったときに古い数へ戻る', rule: '消えない', ops: [
     { k: 'set', who: 'スタッフ', item: '卵' }, { k: 'deliver', all: true }, { k: 'cut', who: 'スタッフ', b: 1 }, { k: 'set', who: 'スタッフ', item: '卵' }, { k: 'reload', who: 'スタッフ' }] },
   { name: '20件を超えて続けて送ると、超えた分をルームが黙って捨てる', rule: '消えない', ops: [{ k: 'bulk', who: 'オーナー' }] },
   { name: '切れている間に未入力へ戻した品目が、つながると元の数に戻る', rule: '消えない', ops: [{ k: 'set', who: 'スタッフ', item: '卵' }, { k: 'deliver', all: true }, { k: 'cut', who: 'スタッフ', b: 1 }, { k: 'remove', who: 'スタッフ', item: '卵' }] },
-  { name: '切れている間に他の人が未入力へ戻した品目が、手元に残る', rule: '揃う', ops: [{ k: 'set', who: 'スタッフ', item: '卵' }, { k: 'deliver', all: true }, { k: 'cut', who: 'ゲスト', b: 1 }, { k: 'remove', who: 'スタッフ', item: '卵' }] },
   { name: '数の変更と「未入力に戻す」が行き違うと、消した人の画面にだけ数が残る', rule: '揃う', ops: [{ k: 'set', who: 'スタッフ', item: '卵' }, { k: 'wait', ms: 5000, c: 0 }, { k: 'set', who: 'オーナー', item: '卵' }, { k: 'remove', who: 'スタッフ', item: '卵' }] },
   { name: '店の2人が同時に入れると、選んだ答えがまた競合になり終わらない・揃わない', rule: '揃う', ops: [{ k: 'set', who: 'オーナー', item: '卵' }, { k: 'set', who: 'スタッフ', item: '卵' }, { k: 'wait', ms: 1499, c: 0 }, { k: 'wait', ms: 1800, c: 0 }] },
+  { name: '開いた直後（つながる前）に入れて閉じたタブの数が、もう片方のタブからルームへ送られない', rule: '消えない', ops: [{ k: 'openTab', who: 'スタッフ' }, { k: 'set', who: 'スタッフ#2', item: '卵' }, { k: 'closeTab', who: 'スタッフ#2' }] },
+  { name: 'ゲストが圏外で再読み込みして入れた数', rule: '消えない', ops: [{ k: 'cut', who: 'ゲスト', b: 1 }, { k: 'reload', who: 'ゲスト' }, { k: 'set', who: 'ゲスト', item: '卵' }] },
+]
+
+/** 今は崩れる手順（未対応・SYNC-006）。直ったらテストが落ちて知らせる */
+export const KNOWN = [
+  { name: '切れている間に他の人が未入力へ戻した品目が、手元に残る', rule: '揃う', ops: [{ k: 'set', who: 'スタッフ', item: '卵' }, { k: 'deliver', all: true }, { k: 'cut', who: 'ゲスト', b: 1 }, { k: 'remove', who: 'スタッフ', item: '卵' }] },
   { name: 'まとめ役が切れている・再読み込み中に届いた競合の知らせが消え、ゲストだけ違う数のまま', rule: '揃う', ops: [
     { k: 'cut', who: 'ゲスト', b: 1 }, { k: 'set', who: 'スタッフ', item: '卵' }, { k: 'deliver', all: true }, { k: 'cut', who: 'スタッフ', b: 1 }, { k: 'cut', who: 'オーナー', b: 1 },
     { k: 'set', who: 'ゲスト', item: '卵' }, { k: 'deliver', all: true }, { k: 'restore', who: 'ゲスト' }, { k: 'wait', ms: 6000, c: 0 }] },
-  { name: '開いた直後（つながる前）に入れて閉じたタブの数が、もう片方のタブからルームへ送られない', rule: '消えない', ops: [{ k: 'openTab', who: 'スタッフ' }, { k: 'set', who: 'スタッフ#2', item: '卵' }, { k: 'closeTab', who: 'スタッフ#2' }] },
+  { name: 'ゲストと店の人が同時に20件を超えて入れると、競合の知らせが制限で捨てられ、ゲストだけ違う数のまま', rule: '揃う', ops: [{ k: 'stall', who: 'スタッフ', b: 0 }, { k: 'bulk', who: 'ゲスト' }, { k: 'deliver', all: true }, { k: 'bulk', who: 'オーナー' }] },
 ]
 
 /** 入力のつながり。どの入力が、どの数を見た上で行われたか */
@@ -76,7 +89,10 @@ function pickTab(w, op) {
 async function step(w, edits, op, nextQty) {
   const tab = pickTab(w, op), mine = w.tabs.filter((t) => t.device === tab.device), who = `${tab.device.name}#${mine.indexOf(tab) + 1}`
   const put = (item, add) => {
-    const before = edits.seen(tab, item), final = tab.app.set(item, nextQty(), add)
+    const before = edits.seen(tab, item), shown = add ? Number(tab.app.view()[item] ?? 0) : 0
+    let qty = nextQty()
+    while (edits.latest(item, shown + qty)) qty = nextQty()   // 同じ数が2回出ると、どの入力が残ったか分からない
+    const final = tab.app.set(item, qty, add)
     if (final !== false) edits.add(tab, item, final, [before])
     return final
   }
@@ -116,11 +132,12 @@ function resolve(w, edits, tab, x, y) {
 /** 全員がつながり、届く物が尽き、競合が無くなるまで進める */
 async function settle(w, edits) {
   for (const t of w.tabs) await w.restore(t)
-  for (let round = 0; round < 40; round++) {
+  for (let round = 0; round < 120; round++) {
     await w.deliverAll()
     let busy = false
     for (const t of w.tabs) {
       if (!t.app.state.isConnected && t.app.state.mode !== 'idle') { busy = true; await w.visible(t) }
+      if (t.app.unsent()) busy = true
       if (resolve(w, edits, t, 0, 0.5)) { busy = true; await w.deliverAll() }
     }
     await w.advance(4000)

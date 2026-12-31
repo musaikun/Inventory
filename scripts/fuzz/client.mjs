@@ -4,9 +4,10 @@
 import { computed, ref } from 'vue'
 import {
   useSync, setExpectedSessionId, broadcastSessionStart, broadcastUpdate, broadcastRemove, dismissConflict,
-  restoreSession, getSavedGuestSession, discardSavedSession, lockedIngredients, setConflictQueueCallback,
+  restoreSession, getSavedGuestSession, discardSavedSession, resumeGuest, lockedIngredients, setConflictQueueCallback,
 } from '../../app/src/composables/useSync.ts'
 import { useInventory, setOpenSession, absorbOtherTab } from '../../app/src/composables/useInventory.ts'
+import { unsentChanges } from '../../app/src/composables/syncOutbox.ts'
 import { useInventorySync } from '../../app/src/composables/useInventorySync.ts'
 import { deviceName } from '../../app/src/composables/useDeviceId.ts'
 import { STORAGE_KEYS } from '../../app/src/utils/storageKeys.ts'
@@ -27,6 +28,7 @@ const blocked = (item) => active.value && (lockedIngredients.has(item) || confli
 const quiet = (p) => p.catch(() => {})
 
 export const inventoryKey = STORAGE_KEYS.inventory
+export const unsent = () => unsentChanges().filter(([, c]) => !c.held).length
 export const keys = STORAGE_KEYS
 export const state = sync.state
 export const onStorage = (raw) => absorbOtherTab(raw)
@@ -39,7 +41,7 @@ export function open({ role, sid, code, first }) {
   if (role === 'host') session.value = { id: sid }   // ゲストは進行中の棚卸を持たない
   const guest = getSavedGuestSession()
   if (role === 'guest') {
-    if (guest) { discardSavedSession(); quiet(sync.joinRoom(String(guest.roomCode), guest.sessionId ?? null)) }
+    if (guest) quiet(resumeGuest(guest).catch(() => { if (sync.state.mode !== 'joining') discardSavedSession() }))
     else quiet(sync.joinRoom(code, sid))
     return
   }

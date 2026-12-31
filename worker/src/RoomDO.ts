@@ -2,14 +2,14 @@
 // メッセージの処理は room*Msgs.ts・roomJoin.ts、配信と接続の状態は roomPeers.ts、操作ログは roomAudit.ts（REF-001）
 import { notifyFeed } from './StoreFeedDO.js'
 const FEED_THROTTLE_MS = 3000
-import { ROOM_TTL_MS, WS_RATE_WINDOW_MS, WS_RATE_MAX_MSG, MAX_TOKEN_LEN, ACCOUNT_DELETION_INTERNAL_HEADER } from './constants.js'
+import { ROOM_TTL_MS, WS_RATE_WINDOW_MS, WS_RATE_MAX_MSG, WS_RATE_MAX_CHANGES, MAX_TOKEN_LEN, ACCOUNT_DELETION_INTERNAL_HEADER } from './constants.js'
 import { replyClose } from './wsClose.js'
 import { attachmentOf, isJoined, participantsOf, sendToJoined, sendPriceAware, stripPricesForGuest } from './roomPeers.js'
 import type { Participant } from './roomPeers.js'
 import type { RoomCore } from './roomCore.js'
 import { isStoreProtected, hostSeesMoney, hostAuthOk } from './roomAuth.js'
 import { onJoin } from './roomJoin.js'
-import { onConfig, onUpdate, onRemove, onOrderUpdate, onOrderRemove, onNote, onRecountFlag } from './roomItemMsgs.js'
+import { onConfig, onUpdate, onRemove, onOrderUpdate, onOrderRemove, onNote, onRecountFlag, isChangeWithId } from './roomItemMsgs.js'
 import { onLeave, onDone, onUndone, onGuestsClosed, onDissolve, onRename, onSessionStart, onSessionEnd } from './roomSessionMsgs.js'
 import { onChatMessage, onChatDelete, onTyping, onConflictNotify, onConflictLock, onItemAddRequest, onItemAddResponse } from './roomChatMsgs.js'
 import { RoomAuditLog, AUDIT_PREFIX } from './roomAudit.js'
@@ -41,19 +41,20 @@ const _ROOM_HANDLERS = new Map<string, RoomHandler>([
 /** RoomDO が受ける種類（ping は _handleMessage がその場で返す）。shared/wsMessage の端末→ルームの種類と同じかをテストが見る */
 export const ROOM_HANDLED_TYPES: readonly string[] = ['ping', ..._ROOM_HANDLERS.keys()]
 
-/** 1つの接続から来るメッセージの数を数える。窓の中で上限を超えたら false（捨てる） */
-function _withinRate(ws: WebSocket): boolean {
+/** 1つの接続から来るメッセージの数を数える。窓の中で上限を超えたら false（捨てる）。id の付いた在庫の変更は別に数える（捨てても端末が送り直す） */
+function _withinRate(ws: WebSocket, isChange: boolean): boolean {
   const att   = attachmentOf(ws) ?? {}
   const now   = Date.now()
   // 数えた時刻と数はこのルームが数で書く
   const start = Number(getField(att, '_rlTime') ?? 0)
-  const count = Number(getField(att, '_rlCount') ?? 0)
+  const key   = isChange ? '_rlChanges' : '_rlCount'
+  const count = Number(getField(att, key) ?? 0)
   if (now - start > WS_RATE_WINDOW_MS) {
-    ws.serializeAttachment({ ...spreadOf(att), _rlTime: now, _rlCount: 1 })
+    ws.serializeAttachment({ ...spreadOf(att), _rlTime: now, _rlCount: 0, _rlChanges: 0, [key]: 1 })
     return true
   }
-  if (count >= WS_RATE_MAX_MSG) return false
-  ws.serializeAttachment({ ...spreadOf(att), _rlCount: count + 1 })
+  if (count >= (isChange ? WS_RATE_MAX_CHANGES : WS_RATE_MAX_MSG)) return false
+  ws.serializeAttachment({ ...spreadOf(att), [key]: count + 1 })
   return true
 }
 
@@ -227,7 +228,7 @@ export class RoomDO implements RoomCore {
       await this.state.storage.setAlarm(Date.now() + ROOM_TTL_MS)
     }
 
-    if (type !== 'ping' && type !== 'join' && !_withinRate(ws)) return
+    if (type !== 'ping' && type !== 'join' && !_withinRate(ws, isChangeWithId(type, msg))) return
 
     if (type === 'ping') { sendRoomServerMsg(ws, { type: 'pong' }); return }
     // 種類が文字でなければ type は '' で、どれにも当たらない（msg.type で分けていたのと同じ）

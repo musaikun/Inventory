@@ -47,6 +47,13 @@ export interface SyncConn {
   connectingWs: WebSocket | null
   reconnectTimer: ReturnType<typeof setTimeout> | null
   heartbeatTimer: ReturnType<typeof setInterval> | null
+  outboxTimer: ReturnType<typeof setInterval> | null
+  /** 今の接続で参加の返事が来たか。来るまで在庫の変更は送らない */
+  joined: boolean
+  /** 再読み込みしたゲストの最初の参加。ルームの在庫へ揃える（届いていない変更は控えから重ねる） */
+  freshGuest: boolean
+  /** ルームが、受けた変更の id を返すか（古い Worker は返さない） */
+  acks: boolean
   reconnectCount: number
   /** 切断時刻（再接続の判定・タイマー用。端末の時計）。0 = つながっている／初回 */
   disconnectedAt: number
@@ -73,6 +80,10 @@ export const conn: SyncConn = {
   connectingWs:      null,
   reconnectTimer:    null,
   heartbeatTimer:    null,
+  outboxTimer:       null,
+  joined:            false,
+  freshGuest:        false,
+  acks:              false,
   reconnectCount:    0,
   disconnectedAt:    0,
   discAt:            0,
@@ -86,11 +97,6 @@ export const conn: SyncConn = {
 }
 
 export const RECONNECT_DELAYS = [1500, 3000, 6000, 12000, 30000]
-
-/** ルームの版を進める（届いた版が数で、今より新しいときだけ） */
-export function noteRev(rev: unknown): void {
-  if (typeof rev === 'number' && Number.isFinite(rev) && rev > conn.lastRev) conn.lastRev = rev
-}
 
 /** 切れた。最初に切れた時点を、つながり直すまで保つ。knowRev=false は版を覚えていない（再読み込み） */
 export function markDisconnected(knowRev = true): void {

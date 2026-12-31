@@ -7,7 +7,7 @@ covers:
   - app/src/composables/syncConnect.ts
   - worker/src/RoomDO.ts
   - worker/src/StoreFeedDO.ts
-reviewed: 2026-12-19
+reviewed: 2026-12-31
 ---
 
 # 同期アーキテクチャ仕様
@@ -156,8 +156,8 @@ reviewed: 2026-12-19
 | ~~履歴の端末依存~~（大部分解消） | 完了済み棚卸の明細は `GET /store/:code/sessions/:id/lines` で D1 から読める（端末に snapshot が無くても開ける・ゲストには出さない） | [`DATA-002`](quality-foundation/tasks/DATA-002.md) |
 | ~~完了writeの部分失敗~~（解消） | 完了（session・明細・snapshot）、発注・入出庫の header/lines は1つの`db.batch`（2026-08）。2026-12-03に業務・設定・チェック表・印・スタッフの操作・参加申請・新規登録も、本体と変更の記録・付随する書き込みを1つの batch にした | `DATA-001` |
 | ~~未送信queue~~（解消） | 未送信の保存は端末に残して再起動をまたいで再送し（`pendingSaves`）、断られた保存も残す（`rejectedSaves`）（2026-08） | [`DATA-002`](quality-foundation/tasks/DATA-002.md) |
-| offline削除 | 在庫mergeにtombstoneがなく、切断中に相手が消した品目は手元に残り、切断中に自分が消した品目は元の数に戻る。発注のoffline編集は破棄される | [`SYNC-006`](quality-foundation/tasks/SYNC-006.md) |
-| 届いたかの確認 | 送った更新の ack と、送り直しの冪等（メッセージの id）は無い。`rev` の返事は届いた版を知らせるだけ（SYNC-005 の残り）。途絶・20件超の連続送信・行き違い・圏外での再読み込みで、入力が消える・揃わない（でたらめ操作テストで確認） | [`SYNC-006`](quality-foundation/tasks/SYNC-006.md) |
+| offline削除 | 切断中に相手が消した品目は手元に残る（在庫の重ね合わせに消した記録が無い）。自分が消した分は 0.327.7 から送り直す。発注のoffline編集は破棄される | [`SYNC-006`](quality-foundation/tasks/SYNC-006.md) |
+| 届いたかの確認 | 在庫の変更だけ返事と送り直しがある（下の「在庫の変更の送り直し」）。発注・備考・印・競合の知らせには無く、競合の知らせが消えるとゲストだけ違う数で止まる | [`SYNC-006`](quality-foundation/tasks/SYNC-006.md) |
 | 在庫の大きさ | 在庫を DO の1つのキー（`inventory`）に持つ。品目が非常に多い店での大きさは未計測 | task なし |
 | hibernation | 品目追加要求のrequest先はmemory `Map`だけで、DO休止復帰時に失われる | [`DO-001`](quality-foundation/tasks/DO-001.md) |
 | production証拠 | 関門（`e2e/tests/core/room-protocol.spec.js`・`room-converge.spec.js`・Miniflare）は参加の認可・ゲストの同期・ホストとゲストの再接続・切れている間の入力・同じ品目の同時入力の収束・操作ログまで（台帳 `quality/sync-cases.json`）。画面での競合の選び方は画面の E2E（関門外）。本番での CORS・smoke は未完 | [`WEB-001`](quality-foundation/tasks/WEB-001.md) |
@@ -254,6 +254,20 @@ DO → クライアント:   joined / update / remove / order_update / order_rem
 | 自分は変えていない・サーバーに無い | 何もしない（手元に残る）。相手が切断中に消した品目は消えない（tombstone なし・下の既知gap） |
 
 判定は `resolveOfflineItem`（`app/src/composables/syncMerge.ts`。つながり直しの重ね合わせは `syncJoined.ts`）。以前の版のこの表は「切断前からある手元だけの品目は削除」と書いていたが、実装は消さない。
+
+## 在庫の変更の送り直し（SYNC-006）
+
+端末は在庫の変更（`update`・`remove`）を、ルームが受けたと返事するまで端末に残す（`app/src/composables/syncOutbox.ts`・`_sync_outbox_v1:<ルーム>`）。
+
+- 変更に `id` を付けて送る。ルームは `{ type: 'rev', rev, id }` を返し、受けた `id` を300件（`MAX_APPLIED_CHANGES`）覚える。同じ `id` は当てずに返事だけする
+- 返事が4秒無ければ送り直す。12秒何も届かなければ、切れた知らせを待たずにつなぎ直す
+- 品目ごとに最後の1つだけ持つ（qty は足した後の値）。再読み込みをまたぎ、同じブラウザの別のタブが閉じた分も引き取る。別の棚卸になったら捨てる
+- つながり直したとき: `joined.applied` に `id` があれば届いていたのでルームの値に揃える。無ければ、変えたときに見ていた版（`base`）より品目の `rev` が新しいときだけ競合、そうでなければ送る。
+  「未入力に戻す」は競合にせず、その間に他の人が数えていればその数を残す
+- 届いていない変更がある品目に他の人の値が届いても、手元には当てない（ルームでは自分の方が後に当たる）。3秒以内の同時入力は今までどおり競合
+- 速さ: ルームは `id` の付いた変更を2秒に100件（`WS_RATE_MAX_CHANGES`）まで受ける。端末は約2秒に50件までに抑え、残りは続けて送る
+- 古い Worker（`joined` に `applied` が無い）には `id` を付けず、約2秒に12件で1回だけ送る。圏外で直した分・続けて送った分は守れるが、電波切れに気づく前の入力は守れない
+- ゲストの再読み込みも、圏外なら外さずにつなぎ直しを続ける（`resumeGuest`）。断られたときだけ外れる
 
 ## ゲスト参加時の品目リスト同期
 

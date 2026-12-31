@@ -4,7 +4,8 @@
 // （前は途中で例外になり、受け口の try/catch がその後ろを捨てていた。ルームはこの形で送らない）。
 import type { ReceivedRoomServerMsg } from '../../../shared/wsMessage.js'
 import { deviceId, deviceName } from './useDeviceId.js'
-import { state, conn, noteRev, myRecordId, WS_ERROR_MESSAGES } from './syncState.js'
+import { state, conn, myRecordId, WS_ERROR_MESSAGES } from './syncState.js'
+import { noteRev, resetOutbox } from './syncOutbox.js'
 import { hooks } from './syncHooks.js'
 import { isRecord } from './configShape.js'
 import { auditLog, capAuditLog } from './syncAudit.js'
@@ -81,6 +82,7 @@ export function onSessionStarted(msg: Msg<'session_started'>): void {
   noteRev(msg.rev)
   state.sessionId       = msg.sessionId ?? null
   state.isSessionActive = true
+  if (isNewSession) resetOutbox(state.sessionId)
   // ゲストの鍵も新しい棚卸のものへ。古い鍵のままだと、つなぎ直しと再読み込みで断られる
   if (isNewSession && state.mode === 'joining') {
     conn.joinSessionId = state.sessionId

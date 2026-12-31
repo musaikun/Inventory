@@ -7,7 +7,7 @@
 import { ref, watch, nextTick, onMounted, type Ref } from 'vue'
 import { useConfig } from './useConfig.js'
 import { useInventory } from './useInventory.js'
-import { useSync, restoreSession, getSavedGuestSession, discardSavedSession } from './useSync.js'
+import { useSync, restoreSession, getSavedGuestSession, discardSavedSession, resumeGuest } from './useSync.js'
 import { shopCode, loadStore, loadConfigFromD1, loadHistoryFromD1, resumePendingSaves } from './useStore.js'
 import { isAuthenticated, refreshMe, isAdmin, pendingJoin } from './useAuth.js'
 import { flushAuditQueue, restoreAuditQueue } from './useAuditSync.js'
@@ -49,8 +49,7 @@ export interface BootDeps {
 interface BootCtx extends BootDeps {
   config: ItemConfig
   isCompleted: Readonly<Ref<boolean>>
-  syncState: { error?: unknown }
-  joinRoom: (code: string, joinSessionId?: unknown, type?: unknown) => Promise<unknown>
+  syncState: { error?: unknown, mode?: unknown }
   bootReady: Ref<boolean>
   bootProgress: Ref<number>
 }
@@ -138,22 +137,25 @@ function _routeOnOpen(d: BootCtx): boolean {
 }
 
 // ゲスト参加中だったセッションへ戻る
-function _rejoinGuest(guestSession: Record<string, unknown>, { currentView, showToast, _askNameAndJoin, syncState, joinRoom }: BootCtx): void {
+function _rejoinGuest(guestSession: Record<string, unknown>, { currentView, showToast, _askNameAndJoin, syncState }: BootCtx): void {
   // ゲスト参加中だったセッションを優先復帰（ホスト登録があっても関係なく戻す）
-  discardSavedSession()
   const rejoinType = guestSession.roomType === 'order' ? 'order' : 'stock'
   sessionMode.value = rejoinType
   currentView.value = 'session'
   const rejoinCode = String(guestSession.roomCode)
   const rejoinSid  = guestSession.sessionId ?? null
   if (deviceName.value) {
-    joinRoom(rejoinCode, rejoinSid, rejoinType)
+    resumeGuest(guestSession)
       .then(() => showToast('再参加しました', 3000, 'join'))
       .catch(() => {
+        // 圏外など。外さず、つながったら戻る（数えた分は端末に残る）
+        if (syncState.mode === 'joining') { showToast('オフラインです。つながったら参加し直します', 4000, 'warning'); return }
+        discardSavedSession()
         showToast(syncState.error ? String(syncState.error) : '参加できませんでした', 5000, 'error')
         currentView.value = isAuthenticated.value ? 'sessions' : 'landing'
       })
   } else {
+    discardSavedSession()
     _askNameAndJoin(rejoinCode, rejoinSid, rejoinType)
   }
 }
@@ -219,7 +221,7 @@ async function _loadStoreData({ bootProgress, pendingSession, config, _adoptConf
 export function useBoot(d: BootDeps) {
   const { config } = useConfig()
   const { isCompleted } = useInventory()
-  const { state: syncState, joinRoom } = useSync()
+  const { state: syncState } = useSync()
 
   // アプリを開いたときに1回だけ出す。同じタブの再読み込みでは出さない（User 2026-10-03・sessionStorage）。
   // 輪は読み込みの進み具合（bootProgress）に合わせて伸び、店舗のデータを読み終えたら閉じる（最低1.6秒・最長6秒）。
@@ -233,7 +235,7 @@ export function useBoot(d: BootDeps) {
   const bootProgress = ref(0.08)
 
   onMounted(async () => {
-    const ctx: BootCtx = { ...d, config, isCompleted, syncState, joinRoom, bootReady, bootProgress }
+    const ctx: BootCtx = { ...d, config, isCompleted, syncState, bootReady, bootProgress }
     _startBackground(ctx)
     if (_routeOnOpen(ctx)) return
     if (shopCode.value) await _loadStoreData(ctx)

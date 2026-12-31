@@ -7,7 +7,8 @@ import { STORAGE_KEYS } from '../utils/storageKeys.js'
 import { TAB_ID } from '../utils/tabId.js'
 import { WS_BASE as WORKER_URL } from '../utils/api.js'
 import { deviceId, deviceName, actorId } from './useDeviceId.js'
-import { state, conn, noteRev, markDisconnected, RECONNECT_DELAYS, WS_ERROR_MESSAGES } from './syncState.js'
+import { state, conn, markDisconnected, RECONNECT_DELAYS, WS_ERROR_MESSAGES } from './syncState.js'
+import { noteRev, ackChange, heard, outboxOffline } from './syncOutbox.js'
 import { isRoomServerMsg } from './syncInbound.js'
 import { loadHostToken, typeQuery } from './syncRoomApi.js'
 import { saveSession, startHeartbeat, stopHeartbeat, clearReconnectTimer } from './syncLifecycle.js'
@@ -40,7 +41,7 @@ function _itemMsg(msg: ReceivedRoomServerMsg): boolean {
 function _roomMsg(msg: ReceivedRoomServerMsg): void {
   switch (msg.type) {
     case 'joined':            onJoined(msg); break
-    case 'rev':               noteRev(msg.rev); break
+    case 'rev':               noteRev(msg.rev); ackChange(msg.id); break
     case 'participants':      onParticipants(msg); break
     case 'done':              onDone(msg); break
     case 'message':           onChatMessage(msg); break
@@ -111,6 +112,8 @@ function _onOpen(at: Attempt): void {
     return
   }
   _forgetConnecting(at)
+  outboxOffline()
+  heard()
   conn.ws             = ws
   conn.reconnectCount = 0
   state.isConnected = true
@@ -134,7 +137,7 @@ function _onOpen(at: Attempt): void {
   if (isHostMode) {
     // 新規接続は session_start が一括同期。オフライン切断からの再接続時は
     // 'joined' 受信時に mergeOnReconnect（syncJoined.ts）が品目ごとに解決・再送する（レース排除）。
-    startHeartbeat()
+    startHeartbeat(() => _revive(at))
     at.hostFallback = setTimeout(() => {
       if (!at.settled) { at.settled = true; at.resolve() }
     }, 3000)
@@ -147,7 +150,7 @@ function _firstReply(at: Attempt, data: ReceivedRoomServerMsg): boolean {
   if (data.type === 'joined') {
     at.settled = true
     _clearHostFallback(at)
-    if (!at.isHostMode) startHeartbeat()
+    if (!at.isHostMode) startHeartbeat(() => _revive(at))
     handleMessage(data)
     at.resolve()
     return true
@@ -167,6 +170,7 @@ function _firstReply(at: Attempt, data: ReceivedRoomServerMsg): boolean {
 
 function _onMessage(at: Attempt, e: MessageEvent): void {
   if (at.connection !== conn.connectGeneration || conn.ws !== at.ws || state.mode === 'idle') return
+  heard()
   try {
     // 知っている種類だけ（syncInbound.ts。知らないものは今も何もしない）。文字でない中身は読めない
     const data = typeof e.data === 'string' ? parseMsg(e.data) : undefined
@@ -205,6 +209,7 @@ function _onClose(at: Attempt): void {
   _forgetConnecting(at)
   if (conn.ws === at.ws) conn.ws = null
   stopHeartbeat()
+  outboxOffline()
   state.isConnected = false
 
   if (!at.settled) {
@@ -229,6 +234,17 @@ function _onClose(at: Attempt): void {
   } else {
     state.error = '再接続に失敗しました。ネットワーク環境を確認してください。'
   }
+}
+
+/** 送っても何も返らない（電波だけ切れて、端末はつながっているつもり）。待たずにつなぎ直す */
+function _revive(at: Attempt): void {
+  if (state.mode === 'idle' || !_isCurrent(at)) return
+  stopHeartbeat()
+  outboxOffline()
+  markDisconnected()
+  state.isConnected   = false
+  conn.reconnectCount = 0
+  connect(at.code).catch(() => {})
 }
 
 export function connect(code: string): Promise<void> {

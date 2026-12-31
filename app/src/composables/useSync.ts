@@ -108,6 +108,22 @@ export function discardSavedSession(): void {
   clearSession()
 }
 
+/**
+ * 再読み込みしたゲストを、同じルームへ戻す。圏外なら外さず、つながるまで間を空けて試し続ける。
+ * 断られたとき（終わった・受付を止めた）だけ state.mode が idle に戻る
+ */
+export function resumeGuest(saved: Record<string, unknown>): Promise<void> {
+  state.error     = null
+  state.roomCode  = String(saved['roomCode'])
+  state.roomType  = saved['roomType'] === 'order' ? 'order' : 'stock'
+  state.mode      = 'joining'
+  conn.joinSessionId = saved['sessionId'] ?? null
+  conn.freshGuest    = true
+  conn.disconnectedAt = 0
+  markDisconnected(false)
+  return connect(state.roomCode)
+}
+
 export function restoreSession(): void {
   if (state.mode !== 'idle') return
   try {

@@ -25,7 +25,7 @@ import { resetAccountData as resetStore }   from './useStore.js'
 import { resetAccountData as resetSync }    from './useSync.js'
 import { DRAFT_PREFIX } from '../utils/draftShape.js'
 
-const _DRAFT_PREFIXES = [DRAFT_PREFIX, 'order_draft_', STORAGE_KEYS.discardedItemsPrefix]
+const _DRAFT_PREFIXES = [DRAFT_PREFIX, 'order_draft_', STORAGE_KEYS.syncOutboxPrefix, STORAGE_KEYS.discardedItemsPrefix]
 
 export function clearLocalAccountData(): void {
   // 1つのcomposableが壊れても、他のaccount dataの消去は継続する。

@@ -12,6 +12,7 @@ vi.mock('./useSync.js', () => ({
   useSync: () => ({ state: m.syncState, joinRoom: m.joinRoom }),
   restoreSession: () => m.calls.push('restoreSession'),
   getSavedGuestSession: () => m.guestSession,
+  resumeGuest: (...a) => m.resumeGuest(...a),
   discardSavedSession: () => m.calls.push('discardGuest'),
 }))
 vi.mock('./useStore.js', async () => {
@@ -51,7 +52,7 @@ afterEach(() => { app?.unmount(); app = null })
 beforeEach(() => {
   st.resetSessionScreenState()
   Object.assign(m, {
-    config: reactive({ isCustom: false }), isCompleted: ref(false), syncState: reactive({ error: '' }), joinRoom: vi.fn(async () => {}),
+    config: reactive({ isCustom: false }), isCompleted: ref(false), syncState: reactive({ error: '' }), joinRoom: vi.fn(async () => {}), resumeGuest: vi.fn(async () => {}),
     guestSession: null, calls: [],
   })
   m.shopCode.value = ''
@@ -90,9 +91,21 @@ describe('useBoot: 行き先', () => {
   it('ゲストで入っていたルームへ入り直す', async () => {
     m.guestSession = { roomCode: 'ABC', sessionId: 's1', roomType: 'order' }
     await boot()
-    expect(m.joinRoom).toHaveBeenCalledWith('ABC', 's1', 'order')
+    expect(m.resumeGuest).toHaveBeenCalledWith(m.guestSession)
     expect(st.sessionMode.value).toBe('order')
     expect(d.currentView.value).toBe('session')
+    expect(m.calls).not.toContain('discardGuest')
+  })
+
+  it('ゲストが圏外で開き直しても外さない。断られたときだけ外す', async () => {
+    m.guestSession = { roomCode: 'ABC', sessionId: 's1', roomType: 'stock' }
+    m.resumeGuest.mockImplementation(async () => { m.syncState.mode = 'joining'; throw new Error('offline') })
+    await boot()
+    expect(d.currentView.value).toBe('session')
+    expect(m.calls).not.toContain('discardGuest')
+    m.resumeGuest.mockImplementation(async () => { m.syncState.mode = 'idle'; throw new Error('refused') })
+    await boot()
+    expect(d.currentView.value).toBe('landing')
     expect(m.calls).toContain('discardGuest')
   })
 

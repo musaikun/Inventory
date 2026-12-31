@@ -47,6 +47,8 @@ export interface RoomJoinedMsg {
   sessionId: string | null
   actorId: string | null
   rev: number
+  /** ルームが受けた変更の [id, 版]（新しい方から上限まで）。端末は、返事を受けそこねた変更を送り直さずに済む */
+  applied: [string, number][]
   guestsClosed: boolean
   hostToken?: string
 }
@@ -54,9 +56,10 @@ export interface RoomJoinedMsg {
 export interface RoomSender { fromDeviceId: string, fromTabId?: string }
 // 品目名・単位・入れた人は、端末から来た値をそのまま中継する（文字とは限らない）
 // at = ルームが受けた時刻。どの端末・どのタブで当てても同じ時刻になる
-export interface RoomUpdateMsg extends RoomSender { type: 'update', ingredient: unknown, qty: unknown, unit: unknown, enteredBy: unknown, rev: number, at: number }
-export interface RoomRevMsg { type: 'rev', rev: number }
-export interface RoomRemoveMsg extends RoomSender { type: 'remove', ingredient: unknown, rev: number, at: number }
+export interface RoomUpdateMsg extends RoomSender { type: 'update', ingredient: unknown, qty: unknown, unit: unknown, enteredBy: unknown, rev: number, at: number, id?: string }
+/** 送った本人への返事。id = 受けた変更 */
+export interface RoomRevMsg { type: 'rev', rev: number, id?: string }
+export interface RoomRemoveMsg extends RoomSender { type: 'remove', ingredient: unknown, rev: number, at: number, id?: string }
 export interface RoomOrderUpdateMsg extends RoomSender { type: 'order_update', ingredient: unknown, orderQty: unknown, unit: string, lot: unknown, enteredBy: string }
 export interface RoomOrderRemoveMsg extends RoomSender { type: 'order_remove', ingredient: unknown }
 export interface RoomParticipantsMsg { type: 'participants', list: unknown[] }
@@ -146,8 +149,8 @@ export type RoomClientMsg =
   | { type: 'rename', deviceName: string }
   /** 品目リスト（設定の項目がそのまま並ぶ。order は品目の並び） */
   | { type: 'config', [field: string]: unknown }
-  | { type: 'update', ingredient: string, qty: number, unit: string, enteredBy: string, isAdd?: boolean }
-  | { type: 'remove', ingredient: string }
+  | { type: 'update', ingredient: string, qty: number, unit: string, enteredBy: string, isAdd?: boolean, id?: string }
+  | { type: 'remove', ingredient: string, id?: string }
   | { type: 'order_update', ingredient: string, orderQty: number, unit: string, lot: number, enteredBy: string }
   | { type: 'order_remove', ingredient: string }
   | { type: 'recount_flag', ingredient: string, on: boolean }

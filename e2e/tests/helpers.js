@@ -165,6 +165,8 @@ export async function controllableRoomSocket(ctx) {
       await ctx.setOffline(true)
       for (const ws of [...live]) await ws.close()
     },
+    /** ページは読めるが、ルームへの接続は切れたまま（再読み込みするとき） */
+    async pageOnline() { await ctx.setOffline(false) },
     async restore() {
       blocked = false
       await ctx.setOffline(false)

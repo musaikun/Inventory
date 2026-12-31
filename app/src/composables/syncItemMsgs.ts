@@ -4,7 +4,8 @@
 import type { ReceivedRoomServerMsg } from '../../../shared/wsMessage.js'
 import { TAB_ID } from '../utils/tabId.js'
 import { deviceId, deviceName } from './useDeviceId.js'
-import { state, noteRev } from './syncState.js'
+import { state } from './syncState.js'
+import { noteRev, ackChange, isUnsent, forgetChange } from './syncOutbox.js'
 import { hooks } from './syncHooks.js'
 import { isRecord } from './configShape.js'
 import { classifyIncomingUpdate } from './syncMerge.js'
@@ -61,11 +62,14 @@ export function onUpdate(msg: Msg<'update'>): void {
   if (typeof ingredient !== 'string') return
   if (_isMine(msg)) return
   if (msg.fromDeviceId === deviceId) {
+    ackChange(msg.id)
+    if (isUnsent(ingredient)) return   // その後にこの端末で変えた分がまだ届いていない。そちらが後から当たる
     // 同じ端末の別のタブ（同じ人）。競合にも知らせにもせず、ルームの順のまま当てる
     hooks.onItemUpdate?.(ingredient, msg.qty, msg.unit ?? '', msg.enteredBy ?? '', _at(msg.at))
     return
   }
   const local = hooks.getInventory?.()?.[ingredient]
+  if (!local && isUnsent(ingredient)) return   // 「未入力に戻した」がまだ届いていない
   if (!local) {
     // 自分が未入力の品目: 通常更新
     _apply(ingredient, msg)
@@ -76,12 +80,15 @@ export function onUpdate(msg: Msg<'update'>): void {
     // 競合中の品目は他の端末からは変えられない（App で止めている）ので、届くのはホストの解決だけ。
     // 以前は自分の入力から3秒以内（CONFLICT_WINDOW_MS）に解決が届くと、もう一度競合として通知し、
     // ゲストは古い値のまま・ホストには同じカードが出直していた（2026-11-27 E2E で発見）。
+    forgetChange(ingredient)
     _apply(ingredient, msg)
     return
   }
   const entry = _entry(local)
   // localEntry フラグが無い値（リモート同期で入った値）は競合対象にしない
   if (classifyIncomingUpdate(entry) === 'conflict') _onConflict(ingredient, msg, local, entry)
+  // 自分の変更がまだ届いていない。ルームでは自分の方が後に当たるので、手元はそのまま
+  else if (isUnsent(ingredient)) return
   // 時間差あり: 自分が入れた値を相手が後から上書き → 「あなた: …」のトースト、リモート値を適用
   else if (entry.localEntry) _apply(ingredient, msg, local)
   // 他の人が入れた値（同期で届いた値）が直っただけ。自分は入れていないので「あなた: …」とは出さない
@@ -92,6 +99,8 @@ export function onUpdate(msg: Msg<'update'>): void {
 export function onRemove(msg: Msg<'remove'>): void {
   noteRev(msg.rev)
   if (!_isMine(msg)) {
+    if (msg.fromDeviceId === deviceId) ackChange(msg.id)
+    if (isUnsent(String(msg.ingredient))) return
     // ルームの remove は入れた人を付けない（型にも無い）。付いていればそれを渡す（今までどおり）
     const by = 'enteredBy' in msg ? msg.enteredBy : undefined
     if (msg.fromDeviceId !== deviceId) hooks.onRemoteUpdate?.(msg.ingredient, null, '', by ?? '')

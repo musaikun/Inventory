@@ -3,7 +3,7 @@
 // 種は固定なので毎回同じ結果になる。新しい種は毎晩（ui-nightly.yml）回す。崩れたら出た種で
 // `node scripts/fuzz-stocktake.mjs --guarded --seed <種> --runs 1` を回すと、一番短い手順が出る。
 import { describe, it, expect } from 'vitest'
-import { GUARDED, KNOWN, makeOps, run } from '../../../scripts/fuzz/stocktake.mjs'
+import { GUARDED, FIXED, KNOWN, makeOps, run } from '../../../scripts/fuzz/stocktake.mjs'
 
 describe('棚卸の同期: 乱数の順の操作でも、数が揃い、消えず、誰も外れない', () => {
   for (const g of GUARDED) {
@@ -14,6 +14,10 @@ describe('棚卸の同期: 乱数の順の操作でも、数が揃い、消え�
       }
     }, 30_000)
   }
+})
+
+describe('前に崩れていた手順', () => {
+  for (const k of FIXED) it(k.name, async () => { expect((await run(k.ops, 1)).problems).toEqual([]) })
 })
 
 describe('今は崩れる手順（直ったら KNOWN から外し、GUARDED の範囲を広げる）', () => {

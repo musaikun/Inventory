@@ -23,6 +23,7 @@ export const STORAGE_KEYS = {
   deviceName:       '_device_name',
   splashShown:      'tanaoro_splash_shown',   // sessionStorage: このタブで起動画面を出したか（再読み込みでは出さない）
   syncSession:      '_sync_session_v1',
+  syncOutboxPrefix: '_sync_outbox_v1:',   // ルームが受けたと返事していない在庫の変更（ルームごと・SYNC-006）
   shopCode:         '_shop_code',
   hostTokenPrefix:  '_host_token_',  // + shopCode をサフィックスに付けて使用
   discardedItemsPrefix: 'inventory_discarded_items_',  // + セッションID。破棄したセッションで足した品目（元に戻す用・24時間）
