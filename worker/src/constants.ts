@@ -193,6 +193,8 @@ export const RESULT_WINDOW_DAYS = 3   // 訂正期間（SessionDetailPage の CO
 // ── Durable Object room ───────────────────────────────────────────────────────
 export const ROOM_TTL_MS       = 24 * 60 * 60 * 1000  // alarm / inactivity TTL
 export const MAX_PARTICIPANTS  = 20
+export const MAX_TABS_PER_DEVICE = 10        // 1台の端末が同時につなげるタブ（超えたら断る。古い方を閉じるとタブどうしの切り合いに戻る）
+export const ROOM_TAB_STALE_MS = 150_000     // 端末は25秒ごと（裏のタブは1分ごと）に ping を送る。これより途絶えた接続は切れたもの
 // 変更履歴（操作ログ）。参加者別の重複カウントと品目ごとの履歴の**正本**なので、
 // 品目数を大きく上回る件数（1品目を複数人が直す）を保持できる必要がある。
 // DO storage は1つの値が 128KiB 上限。全件を1キーに書くと 500件前後で put が落ちるため、

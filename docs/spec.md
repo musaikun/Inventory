@@ -208,7 +208,7 @@ Cloudflare Worker（worker/src/index.ts）… 経路・認証・権限・D1・DO
 `RoomDO` の storage（2026-12-10 に `RoomDO.js` から列挙）: `inventory`（品目ごと `{ qty, unit, updatedAt, rev, … }`）・`orders`・`config`・
 `recountFlags`・`notes`・`messages`（チャット 200件）・`hostToken`・`sessionId`・`isActive`・`guestsClosed`・`shopCode`・`initialized`、
 操作ログは `audit:` の連番キーに塊で（5,000件まで）、D1 へ書く前の控えは `d1o:<id>` に1件1キー。
-参加者は WebSocket の attachment（`joined`・`deviceId`・`isHost` など）。品目追加の申請先だけメモリ（休止で消える・DO-001）。
+参加者は WebSocket の attachment（`joined`・`deviceId`・`tabId`・`isHost` など）。品目追加の申請先だけメモリ（休止で消える・DO-001）。
 `StoreFeedDO` は保存を持たない。詳細は [`sync-spec.md`](sync-spec.md)。
 
 ### 4.4 取込の契約（CSV / Excel / PDF 共通）

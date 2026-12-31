@@ -2,6 +2,7 @@
 // 在庫・発注・備考・再数の印・競合・品目の追加申請。数・単位・入れた人はルームから届いた値なので unknown のまま画面へ渡す。
 // 品目名が文字でないメッセージは useSync が先に捨てている（ここでも文字に絞る）。
 import type { ReceivedRoomServerMsg } from '../../../shared/wsMessage.js'
+import { TAB_ID } from '../utils/tabId.js'
 import { deviceId, deviceName } from './useDeviceId.js'
 import { state, noteRev } from './syncState.js'
 import { hooks } from './syncHooks.js'
@@ -17,6 +18,12 @@ type Msg<T extends ReceivedRoomServerMsg['type']> = Extract<ReceivedRoomServerMs
 /** ルームへ送り返す名前・単位は文字だけ（RoomClientMsg の conflict_notify。文字でなければ空） */
 export const textOf = (v: unknown): string => (typeof v === 'string' ? v : '')
 
+/** このタブが送ったものか。タブの印が無ければ（古い Worker）端末で見る。同じ端末の別のタブの分は受ける */
+const _isMine = (msg: { fromDeviceId?: unknown, fromTabId?: unknown }): boolean =>
+  (msg.fromTabId ? msg.fromTabId === TAB_ID : msg.fromDeviceId === deviceId)
+/** ルームが受けた時刻（古い Worker は付けない。無ければ受けた側が今の時刻を付ける） */
+const _at = (v: unknown): number | undefined => (typeof v === 'number' && Number.isFinite(v) ? v : undefined)
+
 /** 端末の在庫の1品目（画面が持つ値。比べるのと競合の知らせに使う項目） */
 type LocalEntry = MergeEntry & { enteredBy?: unknown }
 const _entry = (v: unknown): LocalEntry => (isRecord(v) ? v : {})
@@ -26,7 +33,7 @@ function _apply(ingredient: string, msg: Msg<'update'>, local?: unknown): void {
   const unit = msg.unit ?? '', by = msg.enteredBy ?? ''
   if (local === undefined) hooks.onRemoteUpdate?.(ingredient, msg.qty, unit, by)
   else hooks.onConflict?.(ingredient, msg.qty, unit, by, local)
-  hooks.onItemUpdate?.(ingredient, msg.qty, unit, by)
+  hooks.onItemUpdate?.(ingredient, msg.qty, unit, by, _at(msg.at))
 }
 
 /** 同時に入れた（競合）。ホストは自分のキューへ、ゲストはホストへ知らせて品目を止める */
@@ -52,7 +59,12 @@ export function onUpdate(msg: Msg<'update'>): void {
   noteRev(msg.rev)
   const ingredient = msg.ingredient
   if (typeof ingredient !== 'string') return
-  if (msg.fromDeviceId === deviceId) return
+  if (_isMine(msg)) return
+  if (msg.fromDeviceId === deviceId) {
+    // 同じ端末の別のタブ（同じ人）。競合にも知らせにもせず、ルームの順のまま当てる
+    hooks.onItemUpdate?.(ingredient, msg.qty, msg.unit ?? '', msg.enteredBy ?? '', _at(msg.at))
+    return
+  }
   const local = hooks.getInventory?.()?.[ingredient]
   if (!local) {
     // 自分が未入力の品目: 通常更新
@@ -79,32 +91,32 @@ export function onUpdate(msg: Msg<'update'>): void {
 
 export function onRemove(msg: Msg<'remove'>): void {
   noteRev(msg.rev)
-  if (msg.fromDeviceId !== deviceId) {
+  if (!_isMine(msg)) {
     // ルームの remove は入れた人を付けない（型にも無い）。付いていればそれを渡す（今までどおり）
     const by = 'enteredBy' in msg ? msg.enteredBy : undefined
-    hooks.onRemoteUpdate?.(msg.ingredient, null, '', by ?? '')
-    hooks.onItemRemove?.(msg.ingredient)
+    if (msg.fromDeviceId !== deviceId) hooks.onRemoteUpdate?.(msg.ingredient, null, '', by ?? '')
+    hooks.onItemRemove?.(msg.ingredient, _at(msg.at))
   }
 }
 
 export function onOrderUpdate(msg: Msg<'order_update'>): void {
-  if (msg.fromDeviceId !== deviceId) {
+  if (!_isMine(msg)) {
     hooks.onOrderUpdate?.(msg.ingredient, msg.orderQty, msg.unit ?? '', msg.lot ?? 1, msg.enteredBy ?? '')
   }
 }
 
 export function onOrderRemove(msg: Msg<'order_remove'>): void {
-  if (msg.fromDeviceId !== deviceId) {
+  if (!_isMine(msg)) {
     hooks.onOrderRemove?.(msg.ingredient)
   }
 }
 
 export function onNote(msg: Msg<'note'>): void {
-  if (msg.fromDeviceId !== deviceId) hooks.onNote?.(msg.ingredient, msg.text ?? '', msg.by ?? '', msg.at)
+  if (!_isMine(msg)) hooks.onNote?.(msg.ingredient, msg.text ?? '', msg.by ?? '', msg.at)
 }
 
 export function onRecountFlag(msg: Msg<'recount_flag'>): void {
-  if (msg.fromDeviceId !== deviceId) {
+  if (!_isMine(msg)) {
     hooks.onRecountFlag?.(msg.ingredient, msg.on, msg.enteredBy ?? '', msg.at)
   }
 }

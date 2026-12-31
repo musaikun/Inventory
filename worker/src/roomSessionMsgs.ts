@@ -2,16 +2,25 @@
 import { MAX_TOKEN_LEN, MAX_DEVICE_ID_LEN, MAX_DEVICE_NAME_LEN, MAX_UNIT_LEN, MAX_ORDER_QTY } from './constants.js'
 import { sendRoomServerMsg } from '../../shared/wsMessage.js'
 import type { RoomCore } from './roomCore.js'
-import { attachmentOf, attText, isHost, noMoney } from './roomPeers.js'
+import { attachmentOf, attText, isHost, noMoney, sameDevice } from './roomPeers.js'
 import { GUEST_ACTORS_KEY, REV_KEY } from './roomAudit.js'
 import { normNotes, normalizeConfig, keepImagesFromPrevious } from './roomConfig.js'
+import { closeStaleTabs } from './roomTabs.js'
 import { clampClientMs } from './workerUtils.js'
 import { ownTable } from './ownTable.js'
 import { getField, setField, spreadOf, entriesOf } from './unknownField.js'
 
+/** 済み・名前は端末のもの。同じ端末の別のタブの接続にも付ける */
+function _markDevice(room: RoomCore, ws: WebSocket, mark: { isDone: boolean } | { deviceName: string }): void {
+  for (const w of sameDevice(room.state.getWebSockets(), ws)) {
+    try { w.serializeAttachment({ ...spreadOf(attachmentOf(w)), ...mark }) } catch { /* 閉じた接続 */ }
+  }
+}
+
 export async function onLeave(room: RoomCore, ws: WebSocket, _msg: unknown): Promise<void> {
   // クリーン退出フラグを立て、webSocketClose での二重ブロードキャストを防ぐ
   // joined/deviceId も除去し、このメッセージ以降の操作・受信を即時停止する。
+  closeStaleTabs(room, ws)   // 切れたまま残った同じ端末の接続で、退いた人が残って見えないように
   ws.serializeAttachment({ leftCleanly: true })
   // 退出を即時通知: TCP クローズ検出を待たず参加者リストを更新してブロードキャスト
   room._broadcast({ type: 'participants', list: room._getParticipants() }, ws)
@@ -21,7 +30,7 @@ export async function onDone(room: RoomCore, ws: WebSocket, msg: unknown): Promi
   const att = attachmentOf(ws) ?? {}
   const isFinal = !!(getField(msg, 'isFinal') ?? false)
   if (!isFinal) {
-    ws.serializeAttachment({ ...spreadOf(att), isDone: true })
+    _markDevice(room, ws, { isDone: true })
   }
   // 参加している接続の deviceName・deviceId は join・rename が文字で書く
   room._broadcast({
@@ -36,8 +45,7 @@ export async function onDone(room: RoomCore, ws: WebSocket, msg: unknown): Promi
 }
 
 export async function onUndone(room: RoomCore, ws: WebSocket, _msg: unknown): Promise<void> {
-  const att = attachmentOf(ws) ?? {}
-  ws.serializeAttachment({ ...spreadOf(att), isDone: false })
+  _markDevice(room, ws, { isDone: false })
   room._broadcast({ type: 'participants', list: room._getParticipants() })
   // undone は participants ブロードキャストで全員の状態が反映されるため追加メッセージ不要
 }
@@ -87,8 +95,7 @@ export async function onRename(room: RoomCore, ws: WebSocket, msg: unknown): Pro
       return
     }
   }
-  const att = attachmentOf(ws) ?? {}
-  ws.serializeAttachment({ ...spreadOf(att), deviceName: newName })
+  _markDevice(room, ws, { deviceName: newName })
   room._broadcast({ type: 'participants', list: room._getParticipants() })
 }
 

@@ -50,12 +50,15 @@ export interface RoomJoinedMsg {
   guestsClosed: boolean
   hostToken?: string
 }
+/** 送った端末と、その端末のどのタブか（タブの印を送らない古い端末では fromTabId が無い） */
+export interface RoomSender { fromDeviceId: string, fromTabId?: string }
 // 品目名・単位・入れた人は、端末から来た値をそのまま中継する（文字とは限らない）
-export interface RoomUpdateMsg { type: 'update', ingredient: unknown, qty: unknown, unit: unknown, enteredBy: unknown, fromDeviceId: string, rev: number }
+// at = ルームが受けた時刻。どの端末・どのタブで当てても同じ時刻になる
+export interface RoomUpdateMsg extends RoomSender { type: 'update', ingredient: unknown, qty: unknown, unit: unknown, enteredBy: unknown, rev: number, at: number }
 export interface RoomRevMsg { type: 'rev', rev: number }
-export interface RoomRemoveMsg { type: 'remove', ingredient: unknown, fromDeviceId: string, rev: number }
-export interface RoomOrderUpdateMsg { type: 'order_update', ingredient: unknown, orderQty: unknown, unit: string, lot: unknown, enteredBy: string, fromDeviceId: string }
-export interface RoomOrderRemoveMsg { type: 'order_remove', ingredient: unknown, fromDeviceId: string }
+export interface RoomRemoveMsg extends RoomSender { type: 'remove', ingredient: unknown, rev: number, at: number }
+export interface RoomOrderUpdateMsg extends RoomSender { type: 'order_update', ingredient: unknown, orderQty: unknown, unit: string, lot: unknown, enteredBy: string }
+export interface RoomOrderRemoveMsg extends RoomSender { type: 'order_remove', ingredient: unknown }
 export interface RoomParticipantsMsg { type: 'participants', list: unknown[] }
 export interface RoomDoneMsg { type: 'done', deviceName: string, fromDeviceId: string, isFinal: boolean }
 export interface RoomChatMsg { type: 'message', id: string, text: string, senderName: string, senderId: string, timestamp: number, replyTo: unknown }
@@ -63,8 +66,8 @@ export interface RoomChatDeletedMsg { type: 'message_deleted', id: string }
 export interface RoomAuditEntryMsg { type: 'audit_entry', entry: unknown }
 /** 品目リストの更新（設定の項目がそのまま並ぶ） */
 export interface RoomConfigUpdateMsg { type: 'config_update', [field: string]: unknown }
-export interface RoomNoteMsg { type: 'note', ingredient: string, text: string, by: string, at: unknown, fromDeviceId: string }
-export interface RoomRecountFlagMsg { type: 'recount_flag', ingredient: string, on: boolean, enteredBy?: string, at?: unknown, fromDeviceId: string }
+export interface RoomNoteMsg extends RoomSender { type: 'note', ingredient: string, text: string, by: string, at: unknown }
+export interface RoomRecountFlagMsg extends RoomSender { type: 'recount_flag', ingredient: string, on: boolean, enteredBy?: string, at?: unknown }
 export interface RoomSessionStartedMsg {
   type: 'session_started'
   sessionId: string
@@ -139,7 +142,7 @@ export function sendRoomServerMsg(ws: MsgSocket, msg: RoomServerMsg): void {
 /** ルームへ送るメッセージ */
 export type RoomClientMsg =
   /** 参加する。ホストは hostToken と authToken、ゲストは joinSessionId を添える */
-  | { type: 'join', deviceId: string, deviceName: string, actorId: string, role: 'host' | 'guest', hostToken?: string, authToken?: string, joinSessionId?: string }
+  | { type: 'join', deviceId: string, tabId?: string, deviceName: string, actorId: string, role: 'host' | 'guest', hostToken?: string, authToken?: string, joinSessionId?: string }
   | { type: 'rename', deviceName: string }
   /** 品目リスト（設定の項目がそのまま並ぶ。order は品目の並び） */
   | { type: 'config', [field: string]: unknown }

@@ -166,10 +166,10 @@ export function applyRemoteUpdate(ingredient: string, qty: unknown, unit: unknow
 /**
  * 他デバイスからの品目削除を適用（ブロードキャストしない）
  */
-export function applyRemoteRemove(ingredient: string): void {
+export function applyRemoteRemove(ingredient: string, at: unknown = serverNow()): void {
   if (completedAt.value) return  // 完了済みはリモート削除を受け付けない
   delete inventory[ingredient]
-  removedAt[ingredient] = serverNow()
+  removedAt[ingredient] = at
   _save()
 }
 

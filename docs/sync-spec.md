@@ -27,7 +27,7 @@ reviewed: 2026-12-19
   発注は`room:<shopCode>:order`の別DOへ分離する。
 - active room中の共有在庫、発注数、config、recount flag、chat、audit、session状態は
   **RoomDO storage**が共有stateの正。参加済み権限はWebSocket attachmentの`joined`、
-  `deviceId`、`isHost`を正とし、hibernation後も復元できる。
+  `deviceId`、`tabId`、`isHost`を正とし、hibernation後も復元できる。
 - account、Bearer token、店舗data、session一覧、完了明細はD1が正。localStorageは端末cache、
   host token、接続復元情報、未送信queueの一部を持つが、accountやserver entitlementの正ではない。
 - 品目の変わらない ID は `config.itemIds`（名前 → ID）に持ち、config 同期で中継する。持たない古い端末の送信では中継しない（受けた端末が手元の対応を残す・ITEM-001）。
@@ -113,7 +113,10 @@ reviewed: 2026-12-19
 - タブどうしは同じ localStorage を使う。棚卸の在庫は書く前に別のタブの分を品目ごとに重ね（新しい方・未入力に戻した時刻も見る）、
   書かれた知らせ（`storage`）・画面に戻ったとき・完了の直前にも取り込む（`inventoryTabs.ts`・`useInventory.ts` の `absorbOtherTab`）。同じ棚卸を開いているときだけ。
 - 未送信の控え（`pendingSaves`）はタブの印つきで持ち、別のタブの分を消さない。閉じたタブの分は、次に開いた（読み直した）タブが引き取って送る。
-- ルームは同じ `deviceId` の古い接続を閉じるので、2つのタブは交互につなぎ直す（「再接続中」が出る）。入力は手元と上の重ね合わせで残る。
+- ルームには両方のタブがつながる。`join` にタブの印 `tabId` を付け、ルームは同じ `deviceId` でも別の `tabId` の接続を閉じない（`roomTabs.ts`）。参加者は端末で1人にまとめ、済み・名前は両方の接続に付ける。
+  閉じるのは、同じタブのつなぎ直し・`tabId` を送らない古い画面・ping が150秒（`ROOM_TAB_STALE_MS`）途絶えた接続。1台10タブ（`MAX_TABS_PER_DEVICE`）を超えたら新しい方を `room_full` で断る。
+- 中継には `fromTabId` が付く。同じ端末の別のタブの入力は、競合にも知らせにもせずそのまま当てる（同じ人なので）。在庫の中継の `at` はルームが受けた時刻。
+- Worker が古い間（本番へ反映する前）は `tabId` を読まないので、2つのタブは交互につなぎ直す。入力は手元の重ね合わせで残る。
 
 ### 店に1本の常時接続（SYNC-2・D-053）
 

@@ -4,6 +4,7 @@
 import type { ReceivedRoomServerMsg } from '../../../shared/wsMessage.js'
 import { sendRoomClientMsg, parseMsg } from '../../../shared/wsMessage.js'
 import { STORAGE_KEYS } from '../utils/storageKeys.js'
+import { TAB_ID } from '../utils/tabId.js'
 import { WS_BASE as WORKER_URL } from '../utils/api.js'
 import { deviceId, deviceName, actorId } from './useDeviceId.js'
 import { state, conn, noteRev, markDisconnected, RECONNECT_DELAYS, WS_ERROR_MESSAGES } from './syncState.js'
@@ -119,6 +120,7 @@ function _onOpen(at: Attempt): void {
   sendRoomClientMsg(ws, {
     type:       'join',
     deviceId,
+    tabId:      TAB_ID,   // 同じ端末の別のタブの接続を、ルームが切らないように
     deviceName: deviceName.value || '名前未設定',
     actorId:    actorId(),   // 同じ人の別の端末（オーナーのスマホと PC）を名前の重なりで断らないため
     role:       isHostMode ? 'host' : 'guest',

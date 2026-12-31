@@ -3,6 +3,7 @@ import { MAX_PARTICIPANTS, MAX_TOKEN_LEN, MAX_DEVICE_ID_LEN, MAX_DEVICE_NAME_LEN
 import { sendRoomServerMsg } from '../../shared/wsMessage.js'
 import type { RoomJoinedMsg } from '../../shared/wsMessage.js'
 import type { RoomCore } from './roomCore.js'
+import { settleTabs } from './roomTabs.js'
 import { attachmentOf, isJoined, stripPricesForGuest } from './roomPeers.js'
 import { REV_KEY } from './roomAudit.js'
 import { canGrantHost } from './roomConfig.js'
@@ -79,23 +80,6 @@ function _roomHasSpace(room: RoomCore, ws: WebSocket, { deviceId, deviceName, ac
   return true
 }
 
-/**
- * セッション復帰: 同じ deviceId の既存 WS を閉じる。
- * close() の後 webSocketClose コールバックは非同期で発火するため、
- * その前に attachment を無効化して _getParticipants() からゾンビを即時除外する。
- */
-function _closeSameDevice(room: RoomCore, ws: WebSocket, deviceId: string): void {
-  for (const existingWs of room.state.getWebSockets()) {
-    if (existingWs === ws) continue
-    if (isJoined(existingWs) && getField(attachmentOf(existingWs), 'deviceId') === deviceId) {
-      try {
-        existingWs.serializeAttachment({ leftCleanly: true })  // deviceId を除去してゾンビを即時非表示
-        existingWs.close(1000, 'Session recovered')
-      } catch { /* 閉じた接続 */ }
-    }
-  }
-}
-
 /** 今の状態を丸ごと読む。ここで読む値はこのルームが書いたもの（在庫などは物・メッセージは配列・版は数・セッションは文字） */
 async function _roomState(room: RoomCore) {
   const storage = room.state.storage
@@ -121,6 +105,8 @@ export async function onJoin(room: RoomCore, ws: WebSocket, msg: unknown): Promi
   const deviceName = String(getField(msg, 'deviceName') ?? '').slice(0, MAX_DEVICE_NAME_LEN)
   // 誰か（スタッフ ID・オーナーは 'owner'）。同じ人の別の端末を「名前が重なった」と断らないために使う
   const actorId    = String(getField(msg, 'actorId')    ?? '').trim().slice(0, MAX_DEVICE_ID_LEN)
+  // 同じ端末のどのタブか（送らない古い端末は空）
+  const tabId      = String(getField(msg, 'tabId')      ?? '').trim().slice(0, MAX_DEVICE_ID_LEN)
   const isHostRole = getField(msg, 'role') === 'host'
 
   if (!deviceId) { _reject(ws, 'invalid_device_id', 'Invalid device ID'); return }
@@ -136,7 +122,7 @@ export async function onJoin(room: RoomCore, ws: WebSocket, msg: unknown): Promi
   }
   const isVerifiedHost = isHostRole
   if (!_roomHasSpace(room, ws, { deviceId, deviceName, actorId })) return
-  _closeSameDevice(room, ws, deviceId)
+  if (!settleTabs(room, ws, { deviceId, tabId })) { _reject(ws, 'room_full', 'Too many tabs'); return }
 
   // 金額を見られないスタッフがホストのときは、ホストにも単価を渡さない（段 2-3 の money）。
   // 判定はホストの join に毎回付く D1 トークン。ゲストはもとから単価を落としている。
@@ -145,7 +131,7 @@ export async function onJoin(room: RoomCore, ws: WebSocket, msg: unknown): Promi
   // ログインしていないゲストは、同じセッションで同じ名前なら前と同じ ID を使い回す。
   // QR を読み直すたびに別のブラウザ（アプリ内ブラウザ等）で開かれ、端末 ID が変わるため（2026-10-30）
   const recordId = await room._recordIdFor({ deviceId, deviceName, actorId })
-  ws.serializeAttachment({ joined: true, deviceId, deviceName, actorId: recordId, isHost: isVerifiedHost, ...(noMoney ? { noMoney: true } : {}) })
+  ws.serializeAttachment({ joined: true, deviceId, ...(tabId ? { tabId } : {}), joinedAt: Date.now(), deviceName, actorId: recordId, isHost: isVerifiedHost, ...(noMoney ? { noMoney: true } : {}) })
 
   const joinedMsg: RoomJoinedMsg = {
     type: 'joined', ...(await _roomState(room)), participants: room._getParticipants(), actorId: recordId,

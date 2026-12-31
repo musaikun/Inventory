@@ -23,6 +23,18 @@ describe('同じ棚卸を開いた2つのタブの在庫', () => {
     expect(b.inventory['なす'].localEntry).toBeUndefined()
   })
 
+  it('自分の入力が相手のタブを回って戻っても「このタブで入れた」印は残る', async () => {
+    const a = await openTab(), b = await openTab()
+    a.setItem('なす', 4, '本')
+    b.applyRemoteUpdate('なす', 4, '本', '', Date.now() + 50)   // ルームが受けた時刻で当たる
+    a.absorbOtherTab()
+    expect(a.inventory['なす'].localEntry).toBe(true)
+    b.applyRemoteUpdate('なす', 6, '本', '', Date.now() + 100)
+    a.absorbOtherTab()
+    expect(a.inventory['なす'].qty).toBe(6)
+    expect(a.inventory['なす'].localEntry).toBeUndefined()
+  })
+
   it('同じ品目は新しい方。未入力に戻したものは生き返らない', async () => {
     const a = await openTab(), b = await openTab()
     a.setItem('なす', 1, '本'); b.absorbOtherTab()

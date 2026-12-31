@@ -89,7 +89,7 @@ export function useInventorySync({ syncActive, syncIsHost, syncState, pendingSes
   }
   setInventoryCallbacks(
     (item, ...a) => { if (_roomMatchesSession()) applyRemoteUpdate(_item(item), ...a) },
-    (item) => { if (_roomMatchesSession()) applyRemoteRemove(_item(item)) },
+    (item, at) => { if (_roomMatchesSession()) applyRemoteRemove(_item(item), at) },
   )
   registerNotesGetter(() => ({ ...itemNotes }))
   setNoteCallbacks(

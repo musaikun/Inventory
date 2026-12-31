@@ -27,9 +27,12 @@ function _takeItems(mine: TabInventory, items: Rec, removed: Rec): void {
     const at = _time(entry['updatedAt'])
     if (mine.data[item] && _at(mine.data[item], 'updatedAt') >= at) continue
     if (_time(mine.removedAt[item]) > at) continue
-    // localEntry は「このタブで入れた」印（ルームの同時入力の判定に使う）なので引き継がない
+    // localEntry は「このタブで入れた」印（ルームの同時入力の判定に使う）。相手の印は引き継がず、
+    // このタブの入力が相手を回って戻っただけ（同じ数・単位）なら、このタブの印を残す
     const { localEntry: _mark, ...rest } = entry
-    mine.data[item] = rest
+    const cur = mine.data[item]
+    const own = cur?.['localEntry'] && cur['qty'] === rest['qty'] && (cur['unit'] ?? '') === (rest['unit'] ?? '')
+    mine.data[item] = own ? { ...rest, localEntry: true } : rest
     delete mine.removedAt[item]
     if (!mine.entryLog.includes(item)) mine.entryLog.push(item)
   }
