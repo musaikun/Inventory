@@ -628,6 +628,18 @@ describe('UX-001 ホームの操作', () => {
     consumeModalLayerBack(); await tick()
     expect([grip().getAttribute('aria-expanded'), openLayerKeys()]).toEqual(['false', []])
   })
+  it('帯の外を押して click が来なくても（一覧が流れている間）、大きいボタンは閉じる。長く押したときは閉じない', async () => {
+    await mountPage()
+    const open = () => host.querySelector('.dk-grip').getAttribute('aria-expanded'), hd = host.querySelector('.ht-hd')
+    const press = async ms => {
+      hd.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, clientX: 100, clientY: 20 }))
+      await new Promise(f => setTimeout(f, ms))
+      hd.dispatchEvent(new MouseEvent('pointerup', { bubbles: true, clientX: 102, clientY: 22 }))
+      await new Promise(f => setTimeout(f, 130))
+    }
+    await press(400); expect(open()).toBe('true')
+    await press(10); expect(open()).toBe('false')
+  })
   it('＋から予定を開くとイベントの登録になっている', async () => {
     await mountPage()
     await click(host.querySelector('.ht-fab.add'))

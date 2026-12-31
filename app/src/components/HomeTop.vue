@@ -218,7 +218,7 @@ const counts = (): Record<HomeKind, KindCount> => {
     routine: { left: runs.filter(r => !r.s.complete && !r.s.skipped).length, total: runs.length, late: runs.some(r => r.late) },
   }
 }
-const { picked, tiles, views, big, wide, setBig, onScroll, tapOutside, outside, pick } = useHomeKinds({ counts, load: loadState, list: homeList, page })
+const { picked, tiles, views, big, wide, setBig, onScroll, tapOutside, outside, slide, pick } = useHomeKinds({ counts, load: loadState, list: homeList, page })
 
 const hmLabel = (t: unknown) => String(t || '').replace(/^0/, '')
 // 行の2行目: 子タスクなど → 進行中の待ち・最後の経過（担当とメモの印は HomeRowSub）。今日の日付は右に出すので省く。イベントは期間・備考
@@ -341,7 +341,7 @@ function openApp(r: HomeRow) {
 </script>
 
 <template>
-  <div class="ht" v-on="outside" @click.capture="tapOutside">
+  <div class="ht" v-on="outside" @touchstart.passive="slide.start" @touchmove.passive="slide.move" @click.capture="tapOutside">
     <HomeBackground :covered="covered" />
     <!-- 上部は1行だけ（名前・店名・日付・天気・User決定 2026-11-28） -->
     <header class="ht-hd">

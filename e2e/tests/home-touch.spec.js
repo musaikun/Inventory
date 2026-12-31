@@ -139,17 +139,27 @@ test('下の帯: 送ると縮み、なぞると種類が替わり、上へ引く
   expect(await page.evaluate(() => document.querySelector('.ht-page.p1').scrollTop), '入れ物が動いて帯が浮かない').toBe(0)
   await drag(past, [past[0] + 1, past[1] + 9], 2); await touch('touchEnd')
   await expect(shown).toContainText('遅れた仕事')
+  // 1件だけで一覧が動かないときも、外を上下にスライドすると閉じる。左右では閉じない
+  for (const to of [500, 300]) {
+    await grip.tap()
+    await size('true')
+    await still()
+    await drag([195, 400], [215, 402], 4); await touch('touchEnd')
+    await size('true')
+    await drag([195, 400], [195, to], 4); await touch('touchEnd')
+    await size('false')
+    await still()
+  }
 
   // 一覧をはじいて、まだ流れているうちに押しても、1回で効く（ブラウザはこの1回に click を出さない）
   const today = await mid(bar('today'))
   await touch('touchStart', ...today); await touch('touchEnd')
   await expect(shown).toHaveAttribute('data-kind', 'today')
-  // 開いたまま一覧を上へ流している間に、外を押しても1回で閉じる
+  // 開いたまま一覧を上へ流すと閉じる
   await page.evaluate(() => { const l = document.querySelector('.ht-list'); l.scrollTop = l.scrollHeight })
   await grip.tap()
   await size('true')
   await drag([195, 200], [195, 420], 5); await touch('touchEnd')
-  await touch('touchStart', 130, 300); await touch('touchEnd')
   await size('false')
   await still()
   await page.evaluate(() => { document.querySelector('.ht-list').scrollTop = 0 })
