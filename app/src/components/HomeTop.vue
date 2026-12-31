@@ -27,6 +27,7 @@ import PersonalTasks from './PersonalTasks.vue'
 import HomeBar from './HomeBar.vue'
 import AppNewsCard from './AppNewsCard.vue'
 import { useAppNews } from '../composables/useAppNews.js'
+import { useItemNews } from '../composables/useItemNews.js'
 import HomeSection from './HomeSection.vue'
 import { homeRoutines } from '../composables/homeRoutines.js'
 import { ref,  computed, watch, onMounted, onUnmounted } from 'vue'
@@ -89,6 +90,7 @@ const { state: weatherState } = useWeather()
 const groups=ref<InstanceType<typeof GroupTasks>|null>(null)
 const notices = ref<InstanceType<typeof HomeBar> | null>(null)
 const { news: appNews, confirm: confirmNews } = useAppNews()
+const { news: itemNews, confirm: seenItems } = useItemNews()   // 品目の登録・変更（ほかの人の分）
 const personal = ref<InstanceType<typeof PersonalTasks> | null>(null)
 const { state: loadState, retry: reload } = useHomeLoad([personal, groups], () => { _tasksPulled.value = true })
 const solo = computed(()=>staffNames.value.length===1 && staffNames.value[0]?.owner===true)
@@ -355,10 +357,13 @@ function openApp(r: HomeRow) {
     <section class="ht-today" aria-label="本日の状況">
         <div ref="homeList" class="ht-list">
         <!-- お知らせ・要確認・期限超過を横1列に（モックの .barpair）。お知らせの slot はアプリが自動で登録したやること（管理者だけ・済みにするだけ・User 2026-12-07） -->
-        <HomeBar ref="notices" :extra="status.app.length + appNews.length" :alerts="handoffs.length">
+        <HomeBar ref="notices" :extra="status.app.length + appNews.length + (itemNews ? 1 : 0)" :alerts="handoffs.length">
           <template #news>
             <AppNewsCard v-for="n in appNews" :key="n.id" :news="n" @confirm="confirmNews(n.id)" />
             <HomeTaskCard v-for="r in status.app" :key="r.key" v-bind="card(r)" plain :sub="appAct(r)" @check="quickCheck(r)" @open="openApp(r)" />
+            <button v-if="itemNews" type="button" class="ht-card" @click="seenItems(); emit('go', 'changes')">
+              <span class="ht-nm"><span class="ht-t1"><b>{{ itemNews.title }}</b></span><span class="ht-t2">{{ itemNews.sub }}</span></span><span class="ht-go" aria-hidden="true"><LineIcon name="right" /></span>
+            </button>
           </template>
           <template #alerts>
             <button v-for="{ t, why } in handoffs" :key="t.id" :data-handoff="t.id" class="ht-card" type="button" @click="emit('openItem', {type:t.progress ? 'progress' : 'task', id:t.id})">

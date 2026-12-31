@@ -33,6 +33,12 @@ const iso = (d, t) => new Date(`${d}T${t}:00`).toISOString()
 const md = d => { const x = new Date(`${d}T00:00:00`); return `${x.getMonth() + 1}/${x.getDate()}（${'日月火水木金土'[x.getDay()]}）` }
 
 describe('履歴', () => {
+  it('途中のタブから開くと、見出しだけでなく中身もそこまで動いている（お知らせ・再読み込み・2026-12-31）', async () => {
+    const w = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(300)
+    await mount({ initialTab: 'changes' })
+    expect(document.querySelector('.hh-body').scrollLeft).toBe(600)
+    w.mockRestore()
+  })
   it('開くと読み直しを頼む。棚卸・発注を日ごとに新しい順で。破棄したものは元に戻せる', async () => {
     H.sessions = [
       { id: 's1', status: 'completed', type: 'stock', startedAt: iso('2026-12-01', '10:00'), endedAt: iso('2026-12-01', '11:00') },
