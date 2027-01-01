@@ -1,6 +1,6 @@
 // 業務を追加が受け取る中身を型に絞る（形の合わないものは無いものとして扱う）
 import { describe, it, expect } from 'vitest'
-import { asTemplate, asChecklistRef, asChecklist, asTask, asDraft } from './taskFormInput'
+import { asTemplate, asChecklist, asTask, asDraft } from './taskFormInput'
 
 describe('taskFormInput', () => {
   it('お気に入り: 名前が無ければ無いもの。中身は型の合うものだけ', () => {
@@ -9,11 +9,6 @@ describe('taskFormInput', () => {
     expect(asTemplate({ kind: 'routine', name: 'ゴミ出し', data: { repeat: 'weekly', repeatDays: '1,4', dueTimes: ['22:00', 3], items: [{ id: 'a', text: '袋' }, { text: 1 }], assign: { mode: 'person', id: 's1' } } }))
       .toEqual({ kind: 'routine', name: 'ゴミ出し', data: { note: undefined, dueTime: undefined, dueTimes: ['22:00'], items: [{ id: 'a', text: '袋' }], repeat: 'weekly', repeatDays: '1,4', assign: { mode: 'person', id: 's1' } } })
     expect(asTemplate({ name: 'x' })).toEqual({ kind: undefined, name: 'x', data: undefined })
-  })
-
-  it('チェック表（ひな形）', () => {
-    expect(asChecklistRef({ data: {} })).toBeNull()
-    expect(asChecklistRef({ name: '開店', data: { items: [{ text: '看板' }] } })).toEqual({ name: '開店', data: { items: [{ id: undefined, text: '看板' }] } })
   })
 
   it('定期: id と名前が要る。時刻の空は null、お休みは true のときだけ', () => {

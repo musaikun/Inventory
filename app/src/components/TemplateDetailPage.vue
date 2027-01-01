@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** お気に入り・チェック表の詳細（UX-001・User 2027-01-01）。中身と、同じ中身の今ある業務。帯は 登録・編集・外すの3つ */
+/** お気に入り・チェック表の詳細（UX-001・User 2027-01-01）。中身と、同じ中身の今ある業務。お気に入りはここから登録できる。チェック表は、業務の「サブタスクを追加」の中で使う */
 import { computed, ref, watch } from 'vue'
 import WorkPage from './WorkPage.vue'
 import WorkItems, { type WorkItem } from './WorkItems.vue'
@@ -57,7 +57,7 @@ async function drop() {
 const tiles = computed((): DockTile[] => {
   const x = t.value, mine = canEditTemplate(x)
   return [
-    { k: 'use', label: 'これで登録', icon: 'plus', run: x && can('task.create') ? () => emit('add', fav.value ? { template: x } : { checklist: x }) : undefined },
+    ...(fav.value ? [{ k: 'use', label: 'これで登録', icon: 'plus', run: x && can('task.create') ? () => emit('add', { template: x }) : undefined }] : []),
     { k: 'edit', label: '編集', icon: 'pencil', run: mine ? edit : undefined },
     { k: 'drop', label: fav.value ? '外す' : '削除', icon: fav.value ? 'star' : 'trash', run: mine ? drop : undefined },
   ]
@@ -68,7 +68,7 @@ const tiles = computed((): DockTile[] => {
   <WorkPage v-if="t" :icon="fav ? 'star' : 'list-checks'" :kind="fav ? 'お気に入り' : 'チェック表'" :title="t.name" :rows="rows" :tiles="tiles" @close="emit('close')">
     <p v-if="err" class="err" role="alert">{{ err }}</p>
     <WorkItems v-if="items.length" title="項目" :count="`${items.length}項目`" :items="items" />
-    <WorkItems :title="fav ? 'これで登録した業務' : '使っている業務'" :count="workItems.length ? `${workItems.length}件` : ''" :items="workItems" none="今ある業務はありません" @pick="pick" />
+    <WorkItems :title="fav ? 'これで登録した業務' : '使っている業務'" :count="workItems.length ? `${workItems.length}件` : ''" :items="workItems" :none="fav ? '今ある業務はありません' : 'まだありません。業務の「サブタスクを追加」から入れられます'" @pick="pick" />
     <ChecklistEditSheet v-if="editing" :template="t" @close="editing = false" />
   </WorkPage>
 </template>

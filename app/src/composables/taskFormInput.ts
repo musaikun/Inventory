@@ -29,11 +29,6 @@ export function asTemplate(v: unknown): TemplateLike | null {
   }
 }
 
-export function asChecklistRef(v: unknown): { name: string; data?: { items?: TextItem[] } } | null {
-  if (!isRecord(v) || typeof v.name !== 'string') return null
-  return { name: v.name, data: isRecord(v.data) ? { items: textItems(v.data.items) } : undefined }
-}
-
 export function asChecklist(v: unknown): ChecklistLike | null {
   if (!isRecord(v) || typeof v.id !== 'string' || typeof v.name !== 'string') return null
   return {

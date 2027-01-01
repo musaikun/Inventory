@@ -35,7 +35,7 @@ export interface FormDraft {
 }
 export interface FormProps {
   date: string; kind?: Kind; someday?: boolean
-  template: TemplateLike | null; checklist: { name: string; data?: { items?: TextItem[] } } | null; draft: FormDraft | null
+  template: TemplateLike | null; draft: FormDraft | null
   editOf: ChecklistLike | null; editEvent: TaskLike | null; editTaskOf: TaskLike | null; editOwn: OwnLike | null
 }
 
@@ -163,7 +163,6 @@ export function createTaskForm(props: FormProps, people: ComputedRef<Person[]>, 
   // 人のいる店では、登録する本人を初めの担当にする
   const me = people.value.some(p => !p.owner) ? people.value.find(p => isMe(p.id)) : undefined
   if (me) f.who.value = `p:${me.id}`
-  if (props.checklist) { f.items.value = copyItems(props.checklist.data?.items); f.name.value = props.checklist.name }
   if (props.template) _fromTemplate(f, props.template, people.value)
   if (props.editOf) _fromEditOf(f, props.editOf, today)
   if (props.editEvent) _fromEditEvent(f, props.editEvent, today)

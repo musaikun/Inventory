@@ -93,7 +93,7 @@ MCP の入口の全体（鍵・許可・セキュリティ）は [mcp-server.md]
 
 | 画面でできること | アプリの関数 | 保存（API・欄） | MCP の道具と引数 | 許可 |
 |---|---|---|---|---|
-| お気に入りに足す（やること・チェック表・繰り返し・進行中・いつか） | `addTaskFav`・`addRoutineFav`（`workLinks.ts`）← TaskDetailSheets・RoutineDetailSheets／`saveChecklistTemplate` ← ChecklistEditSheet・TaskAddSheet（書いた項目を残すとき） | `POST /store/:code/templates`・`kind`・`name`・`data`（`items`・`dueTime`・`dueTimes`・`repeat`・`repeatDays`・`assign`・`note`） | `save_template`（`id` なし） | tasks.add |
+| お気に入りに足す（やること・チェック表・繰り返し・進行中・いつか） | `addTaskFav`・`addRoutineFav`（`workLinks.ts`）← TaskDetailSheets・RoutineDetailSheets／`saveChecklistTemplate` ← ChecklistEditSheet・WorkItemsPick（書いたサブタスクを登録するとき） | `POST /store/:code/templates`・`kind`・`name`・`data`（`items`・`dueTime`・`dueTimes`・`repeat`・`repeatDays`・`assign`・`note`） | `save_template`（`id` なし） | tasks.add |
 | お気に入りを直す | `saveChecklistTemplate` | 同上（`updatedAt` はサーバーの時刻） | `save_template`（`id` あり。項目は足す・名前を直すだけ） | tasks.edit |
 | 一覧を見る | `useTemplates` の読み込み | `GET /store/:code/templates` | `list_templates` | read |
 

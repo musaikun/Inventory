@@ -316,7 +316,7 @@ function placeSomeday(x: TlRow, { row, start }: { row: string, start: string }) 
       </div>
     </Teleport>
     <WorkStack ref="works" @add="r => adder?.open(r)" />
-    <WorkAdd ref="adder" @sheet="id => works?.open({ type: 'template', id })" />
+    <WorkAdd ref="adder" />
     <Teleport to="body">
       <Transition name="toast"><div v-if="okMsg" class="toast" data-type="success" role="status">{{ okMsg }}</div></Transition>
     </Teleport>

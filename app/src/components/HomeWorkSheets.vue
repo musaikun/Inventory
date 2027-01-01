@@ -40,5 +40,5 @@ defineExpose({
     @open="t => { menuOf = null; open({ type: 'task', id: t.id }) }"
   />
   <UndoBar />
-  <WorkAdd ref="adder" @sheet="id => open({ type: 'template', id })" />
+  <WorkAdd ref="adder" />
 </template>

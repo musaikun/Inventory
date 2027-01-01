@@ -26,7 +26,7 @@ import { routineOptions, workPeriods } from '../composables/taskFeatures.js'
 import { TASK_TEXT_MAX, TASK_NOTE_MAX } from '../services/taskFields.js'
 import { localDateKey } from '../utils/localDate.js'
 import { createTaskForm, setKind, formKey, draftOf, dayPlus, asKind, type Kind } from '../composables/taskFormState'
-import { asTemplate, asChecklistRef, asChecklist, asTask, asOwn, asDraft } from '../composables/taskFormInput'
+import { asTemplate, asChecklist, asTask, asOwn, asDraft } from '../composables/taskFormInput'
 import { useTaskRepeat, WEEK } from '../composables/useTaskRepeat'
 import { useTaskOptions, type PanelKey } from '../composables/useTaskOptions'
 import { useNameHints } from '../composables/useNameHints'
@@ -39,10 +39,10 @@ type Rec = Record<string, unknown>
 const props = withDefaults(defineProps<{
   startKind?: Kind, someday?: boolean, date?: string   // 何を登録するか（someday は日付が未定のタスク）・既定の日（空なら今日）
   targets?: RegistrationTargets                   // 自分のみ・複数人の保存先（無い画面では選べない）
-  template?: Rec, checklist?: Rec, draft?: Rec     // お気に入り・チェック表・下書きから
+  template?: Rec, draft?: Rec     // お気に入り・下書きから
   editOf?: Rec, editEvent?: Rec, editTaskOf?: Rec, editOwn?: Rec   // 直す元（繰り返しとその日のチェック表・予定・タスクと進行中・自分のみ）
   planId?: string                                 // この予定に関係する業務として足す
-}>(), { startKind: undefined, date: '', targets: () => ({}), template: undefined, checklist: undefined, draft: undefined, editOf: undefined, editEvent: undefined, editTaskOf: undefined, editOwn: undefined, planId: '' })
+}>(), { startKind: undefined, date: '', targets: () => ({}), template: undefined, draft: undefined, editOf: undefined, editEvent: undefined, editTaskOf: undefined, editOwn: undefined, planId: '' })
 const emit = defineEmits<{ close: [], added: [a: { kind: string, name: string, edited?: boolean }], keep: [draft: object] }>()
 // 受け取った中身を型に絞る（形の合わないものは無いものとして扱う）
 const editOf = asChecklist(props.editOf), editEvent = asTask(props.editEvent), editTaskOf = asTask(props.editTaskOf), editOwn = asOwn(props.editOwn)
@@ -50,7 +50,7 @@ const editing = !!(editOf || editEvent || editTaskOf || editOwn), locked = !!edi
 
 const today = localDateKey(), tomorrow = dayPlus(today, 1), nextWeek = dayPlus(today, 7)
 const { f, snap } = createTaskForm({
-  date: props.date, kind: props.startKind, someday: props.someday, template: asTemplate(props.template), checklist: asChecklistRef(props.checklist), draft: asDraft(props.draft),
+  date: props.date, kind: props.startKind, someday: props.someday, template: asTemplate(props.template), draft: asDraft(props.draft),
   editOf, editEvent, editTaskOf, editOwn,
 }, computed(() => staffNames.value), isMeId, today)
 const { kind, name, note, day, deadline, repeat, weekdays, monthDays, who, ids, files, notifyDone, adminsOnly, carryOver, onlyDate, fromDate } = f

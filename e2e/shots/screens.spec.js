@@ -215,18 +215,11 @@ const SCREENS = [
     await p.getByRole('button',{name:'毎週',exact:true}).click()
   }],
   ['01-home-add-sheet', [], async p => {
-    await p.getByRole('button',{name:'業務を追加',exact:true}).click()
-    await p.locator('.wk-g [data-k=sheet]').click()
+    await p.getByRole('button',{name:'メニュー',exact:true}).click()
+    await p.getByRole('button',{name:'チェック表',exact:true}).click()
+    await p.locator('.wp').getByRole('button',{name:'追加',exact:true}).click()
     await p.getByLabel('チェック表の名前').fill('閉店チェック')
     for(const t of ['ガスの元栓を閉める','戸締まりを確認する']){ await p.getByLabel('項目を書く').fill(t); await p.getByRole('button',{name:'足す',exact:true}).click() }
-  }],
-  ['01-home-add-sheet-done', [], async p => {
-    await p.getByRole('button',{name:'業務を追加',exact:true}).click()
-    await p.locator('.wk-g [data-k=sheet]').click()
-    await p.getByLabel('チェック表の名前').fill('閉店チェック')
-    await p.getByLabel('項目を書く').fill('ガスの元栓を閉める')
-    await save(p)
-    await expect(p.locator('.wp h2')).toContainText('閉店チェック')
   }],
   ['01-home-add-progress', [], async p => {
     await withStaff(p)

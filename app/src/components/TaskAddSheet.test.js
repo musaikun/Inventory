@@ -239,10 +239,10 @@ describe('サブタスク', () => {
     await mount({ startKind: 'progress' }); await type(nameIn(), '大掃除'); await open(); await click(word('チェック表から入れる')); await click(btn('閉店', sheet()))
     expect([why(), go().disabled]).toEqual(['この業務のサブタスクは20個までです', true])
   })
-  it('お気に入り・チェック表から開くと、中身が入っている', async () => {
+  it('お気に入りから開くと、中身が入っている', async () => {
     await mount({ template: { id: 'tp', kind: 'routine', name: 'ゴミ出し', data: { repeat: 'weekly', repeatDays: '1,4', dueTimes: ['22:00'] } } })
     expect([title(), nameIn().value, chosen('曜日'), value('時刻')]).toEqual(['繰り返しを追加', 'ゴミ出し', ['月', '木'], '22:00'])
-    leave(); await mount({ checklist: { name: '開店', data: { items: [{ text: '看板' }] } } })
+    leave(); await mount({ template: { id: 'tq', kind: 'routine', name: '開店', data: { repeat: 'daily', items: [{ text: '看板' }] } } })
     expect([nameIn().value, itemTexts()]).toEqual(['開店', ['看板']])
   })
 })

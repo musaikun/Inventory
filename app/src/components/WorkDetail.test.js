@@ -144,6 +144,7 @@ describe('一覧とのつながり', () => {
     expect(tile('sheet').textContent).toContain('開け方')
     await open({ type: 'template', id: P.checklistTemplates.value[0].id })
     expect(top().textContent).toContain('使っている業務1件')
+    expect(labels(), '業務を作る入口は持たない').toEqual(['編集', '削除'])
   })
 })
 
