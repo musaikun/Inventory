@@ -122,7 +122,8 @@ export function putChange(item: string, c: { qty: number | null, unit?: string, 
 /** まだ届いていない変更があるか（人が選ぶのを待っている分は除く） */
 export function isUnsent(item: string): boolean {
   const c = _read().items.get(item)
-  return !!c && !c.held
+  // 控えは別のタブが先に消すことがある（そのタブへの中継が先に届いたとき）。このタブへの返事がまだなら、届いていない
+  return c ? !c.held : [..._sent.values()].some(s => s.item === item)
 }
 export const unsentChanges = (): [string, Change][] => [..._read().items]
 
@@ -131,22 +132,23 @@ export function forgetChange(item: string): void {
   const box = _read()
   if (box.items.delete(item)) _write(box)
 }
-/** 人が選ぶまで送らない */
-export function holdChange(item: string): void {
+/** 人が選ぶまで送らない。rev = ぶつかった相手の値の版（これより新しくなれば、答えが出ている） */
+export function holdChange(item: string, rev: unknown): void {
   const box = _read(), c = box.items.get(item)
   if (!c) return
-  box.items.set(item, { ...c, held: true })
+  box.items.set(item, { ...c, held: true, base: _num(rev) ?? c.base })
   _write(box)
 }
-/** ルームが受けた */
-export function ackChange(id: unknown): void {
-  if (typeof id !== 'string') return
+/** ルームが受けた。戻り値 = まだ待っていた変更の品目 */
+export function ackChange(id: unknown): string | null {
+  if (typeof id !== 'string') return null
   _sent.delete(id)
-  for (const [item, c] of _read().items) if (c.id === id) { forgetChange(item); return }
+  for (const [item, c] of _read().items) if (c.id === id) { forgetChange(item); return item }
+  return null
 }
 
 // ── 送る ───────────────────────────────────────────────────
-const _sent = new Map<string, { first: number, last: number }>()   // この接続で送った id と時刻
+const _sent = new Map<string, { item: string, first: number, last: number }>()   // この接続で送った id と時刻
 let _windowAt = 0, _count = 0, _later: ReturnType<typeof setTimeout> | null = null, _heardAt = 0
 
 /** 何か届いた（接続は生きている） */
@@ -198,7 +200,7 @@ export function pump(all = false): void {
     else sendRoomClientMsg(ws, { type: 'update', ingredient: item, qty: c.qty, unit: c.unit, enteredBy: c.enteredBy, isAdd: c.isAdd, ...id })
     if (c.tab !== TAB_ID) _showHere(item, c)
     const now = Date.now()
-    if (conn.acks) _sent.set(c.id, { first: _sent.get(c.id)?.first ?? now, last: now })
+    if (conn.acks) _sent.set(c.id, { item, first: _sent.get(c.id)?.first ?? now, last: now })
     else forgetChange(item)
   }
 }

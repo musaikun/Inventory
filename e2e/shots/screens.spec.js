@@ -378,8 +378,11 @@ const SCREENS = [
       const expectedAt=(await api('GET',url,{token})).body.find(t=>t.id===id).updatedAt
       expect((await api('POST',url,{token:s.token,body:{claimTaskId:id,expectedAt,assignmentAction:'return',reason:'明日は休みです'}})).status).toBe(200)
     }
+    // ほかの人が足してまだ開いていない業務は太字
+    expect((await api('POST',url,{token:s.token,body:{id:'shot_new',text:'おしぼりの補充',date,assign:'anyone',updatedAt:new Date().toISOString()}})).status).toBe(200)
     await p.reload()
     await expect(p.locator('.ht-box.td')).toContainText('要確認 3')
+    await expect(p.locator('.ht-card.fresh')).toContainText('おしぼりの補充')
   }],
   ['06-staff', ['staff']],
   ['07-report', ['report']],

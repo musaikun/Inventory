@@ -10,8 +10,8 @@ import { hooks } from './syncHooks.js'
 import { isRecord } from './configShape.js'
 import { classifyIncomingUpdate } from './syncMerge.js'
 import type { MergeEntry } from './syncMerge.js'
-import { lockedIngredients, putConflict, addConflictIfAbsent, publishConflicts } from './syncConflicts.js'
-import { syncConflictLock, broadcastConflictNotify, pendingItemRequests } from './syncSend.js'
+import { lockedIngredients, putConflict, addConflictIfAbsent, publishConflicts, setLocks, endWaiting, isAnswered, isNewNotice } from './syncConflicts.js'
+import { syncConflictLock, withdrawConflict, askHost, pendingItemRequests } from './syncSend.js'
 import type { ItemAddRequest } from './syncHooks.js'
 
 type Msg<T extends ReceivedRoomServerMsg['type']> = Extract<ReceivedRoomServerMsg, { type: T }>
@@ -35,6 +35,7 @@ function _apply(ingredient: string, msg: Msg<'update'>, local?: unknown): void {
   if (local === undefined) hooks.onRemoteUpdate?.(ingredient, msg.qty, unit, by)
   else hooks.onConflict?.(ingredient, msg.qty, unit, by, local)
   hooks.onItemUpdate?.(ingredient, msg.qty, unit, by, _at(msg.at))
+  withdrawConflict(ingredient)
 }
 
 /** 同時に入れた（競合）。ホストは自分のキューへ、ゲストはホストへ知らせて品目を止める */
@@ -49,11 +50,10 @@ function _onConflict(ingredient: string, msg: Msg<'update'>, local: unknown, ent
   }
   // ゲスト: ローカルキューには積まずホストへ通知（qty付き）
   // ホストからの conflict_lock を待たず即座にロックして変更を阻止
-  lockedIngredients.add(ingredient)
-  broadcastConflictNotify(ingredient, {
+  askHost(ingredient, {
     fromName: textOf(entry.enteredBy) || deviceName.value || '',
     guest: { qty: entry.qty, unit: textOf(entry.unit) }, host: { qty: msg.qty, unit: textOf(msg.unit) },
-  })
+  }, msg.rev)
 }
 
 export function onUpdate(msg: Msg<'update'>): void {
@@ -76,11 +76,13 @@ export function onUpdate(msg: Msg<'update'>): void {
     return
   }
   if (state.mode !== 'hosting' && lockedIngredients.has(ingredient)) {
+    if (isUnsent(ingredient)) return   // 答えではない。自分の変更がまだ届いていないので、ルームではそちらが後に当たる
     // ゲスト: 競合中（ホストの解決待ち）の品目に届いた値は、ホストが選んだ解決。新しい競合にせず当てる。
     // 競合中の品目は他の端末からは変えられない（App で止めている）ので、届くのはホストの解決だけ。
     // 以前は自分の入力から3秒以内（CONFLICT_WINDOW_MS）に解決が届くと、もう一度競合として通知し、
     // ゲストは古い値のまま・ホストには同じカードが出直していた（2026-11-27 E2E で発見）。
     forgetChange(ingredient)
+    endWaiting(ingredient)
     _apply(ingredient, msg)
     return
   }
@@ -96,11 +98,21 @@ export function onUpdate(msg: Msg<'update'>): void {
   else _apply(ingredient, msg)
 }
 
+/** ルームの版と、自分の変更を受けた返事 */
+export function onRev(msg: Msg<'rev'>): void {
+  noteRev(msg.rev)
+  const ingredient = ackChange(msg.id)
+  // ぶつかった相手の値より後に、自分の変更が当たった。全員に自分の値が届くので、答えは待たない（選ぶなら相手の側が知らせる）
+  if (ingredient && isAnswered(ingredient, { rev: msg.rev })) endWaiting(ingredient)
+}
+
 export function onRemove(msg: Msg<'remove'>): void {
   noteRev(msg.rev)
   if (!_isMine(msg)) {
     if (msg.fromDeviceId === deviceId) ackChange(msg.id)
     if (isUnsent(String(msg.ingredient))) return
+    endWaiting(String(msg.ingredient))
+    withdrawConflict(String(msg.ingredient))
     // ルームの remove は入れた人を付けない（型にも無い）。付いていればそれを渡す（今までどおり）
     const by = 'enteredBy' in msg ? msg.enteredBy : undefined
     if (msg.fromDeviceId !== deviceId) hooks.onRemoteUpdate?.(msg.ingredient, null, '', by ?? '')
@@ -147,14 +159,11 @@ export function onConflictNotify(msg: Msg<'conflict_notify'>): void {
       syncConflictLock()
     }
   }
-  hooks.onConflictNotify?.(ingredient, msg.fromName ?? '')
+  if (isNewNotice(ingredient, textOf(msg.fromName))) hooks.onConflictNotify?.(ingredient, msg.fromName ?? '')
 }
 
 export function onConflictLock(msg: Msg<'conflict_lock'>): void {
-  lockedIngredients.clear()
-  for (const ing of (Array.isArray(msg.ingredients) ? msg.ingredients : [])) {
-    if (typeof ing === 'string') lockedIngredients.add(ing)
-  }
+  setLocks(Array.isArray(msg.ingredients) ? msg.ingredients : [])
 }
 
 export function onItemAddRequest(msg: Msg<'item_add_request'>): void {

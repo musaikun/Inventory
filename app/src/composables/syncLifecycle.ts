@@ -3,7 +3,7 @@
 import { STORAGE_KEYS } from '../utils/storageKeys.js'
 import { state, conn } from './syncState.js'
 import { auditLog } from './syncAudit.js'
-import { sendIfOpen, pendingItemRequests } from './syncSend.js'
+import { sendIfOpen, pendingItemRequests, conflictTick } from './syncSend.js'
 import { outboxTick, outboxOffline, RETRY_MS } from './syncOutbox.js'
 import { clearPresence } from './syncPresence.js'
 import { clearConflicts } from './syncConflicts.js'
@@ -20,11 +20,11 @@ export function clearSession(): void {
   try { localStorage.removeItem(STORAGE_KEYS.syncSession) } catch { /* 端末に保存できない・読めないときは諦める */ }
 }
 
-/** 生存確認と、返事の無い変更の送り直し。revive = 接続が死んでいたときのつなぎ直し */
+/** 生存確認と、返事の無い変更・答えの無い競合の送り直し。revive = 接続が死んでいたときのつなぎ直し */
 export function startHeartbeat(revive: () => void): void {
   stopHeartbeat()
   conn.heartbeatTimer = setInterval(() => sendIfOpen({ type: 'ping' }), 25000)
-  conn.outboxTimer = setInterval(() => { if (outboxTick()) revive() }, RETRY_MS)
+  conn.outboxTimer = setInterval(() => { if (outboxTick()) revive(); else conflictTick() }, RETRY_MS)
 }
 
 export function stopHeartbeat(): void {

@@ -34,6 +34,7 @@ export const state = sync.state
 export const onStorage = (raw) => absorbOtherTab(raw)
 export const pendingConflicts = () => conflicts
 export const isBlocked = blocked
+export const locked = () => [...lockedIngredients]
 export const view = () => Object.fromEntries(Object.entries(inventory).map(([k, v]) => [k, v.qty]))
 
 /** 開く。saved があれば再読み込み（または2つ目のタブ）、無ければ始める・入る */
