@@ -382,7 +382,8 @@ useEscapeKey(requestClose)
   padding: 10px 12px; margin-bottom: 8px; cursor: pointer;
 }
 .mode-opt.on        { border-color: var(--primary, #2f3130); background: var(--primary-weak, #f3f4f3); }
-.mode-opt.off { opacity: 0.6; cursor: not-allowed; }
+.mode-opt.off { background: #f6f7f7; cursor: not-allowed; }
+.mode-opt.off .mode-name { opacity: 0.5; }
 .mode-opt.danger.on { border-color: #dc2626; background: #fef2f2; }
 .mode-opt input { margin-top: 3px; width: 16px; height: 16px; flex-shrink: 0; }
 .mode-body { display: flex; flex-direction: column; gap: 2px; }
