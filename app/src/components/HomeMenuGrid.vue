@@ -10,12 +10,15 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ pick: [key: string] }>()
 const sections = computed(() => menuSections(props.tiles))
+// 全部が1画面に収まる大きさを決めるための、段と見出しの数（スマホは1段に3つ）
+const fit = computed(() => ({ '--rows': sections.value.reduce((n, g) => n + Math.ceil(g.tiles.length / 3), 0), '--secs': sections.value.length }))
 </script>
 
 <template>
   <div class="ht-menu">
-    <section v-for="g in sections" :key="g.key" :aria-label="g.label || undefined">
-      <h2 v-if="g.label">{{ g.label }}</h2>
+    <div class="ht-fit" :style="fit">
+    <section v-for="g in sections" :key="g.key" :aria-label="g.label">
+      <h2>{{ g.label }}</h2>
       <div class="ht-grid">
         <button
           v-for="s in g.tiles" :key="s.key" type="button" :class="['ht-sc', { two: (s.badges?.length ?? 0) > 1, hot: s.hot, ord: s.ord, run: s.run, live: s.live, soon: s.soon }]"
@@ -35,17 +38,20 @@ const sections = computed(() => menuSections(props.tiles))
         </button>
       </div>
     </section>
+    </div>
   </div>
 </template>
 
 <style scoped>
-/* 見出しで分けた分だけ長くなるので、ここだけ縦に送る（PC は画面ごと送る） */
-.ht-menu { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior-y: contain; -webkit-overflow-scrolling: touch; display: grid; gap: 14px; align-content: start; padding: 4px 14px 24px; }
-@media (min-width: 1024px) { .ht-menu { overflow: visible; } }
+/* 収まらない小さな画面だけ、ここを縦に送る（PC は画面ごと送る） */
+.ht-menu { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior-y: contain; -webkit-overflow-scrolling: touch; padding: 4px 14px 12px; container-type: size; }
+/* 1枚の大きさ: 見出し（24.5px）・段の間（10px）・見出しごとの間（12px）を引いた高さを段の数で割る。最大 112px（User 2026-12-24）、最小 70px */
+.ht-fit { --tile: clamp(70px, calc((100cqh - var(--secs) * 26.5px - var(--rows) * 10px + 12px) / var(--rows)), 112px); display: grid; gap: 12px; align-content: start; }
+@media (min-width: 1024px) { .ht-menu { overflow: visible; container-type: normal; } .ht-fit { --tile: 112px; } }
 .ht-menu h2 { margin: 0 4px 6px; font-size: 13px; line-height: 1.4; font-weight: 800; color: #3f5a62; }
-/* どれも同じ大きさの正方形（User 2026-12-24）。印が付いても大きさは変えない。狭い画面だけ3つ並ぶ大きさに縮める */
-.ht-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 112px)); justify-content: space-between; gap: 10px; }
-@media (min-width: 440px) { .ht-grid { grid-template-columns: repeat(auto-fill, 112px); justify-content: start; } }
+/* どれも同じ大きさの正方形（User 2026-12-24）。印が付いても大きさは変えない */
+.ht-grid { display: grid; grid-template-columns: repeat(3, minmax(0, var(--tile))); justify-content: space-between; gap: 10px; }
+@media (min-width: 440px) { .ht-grid { grid-template-columns: repeat(auto-fill, var(--tile)); justify-content: start; } }
 .ht-sc { position: relative; border: none; font: inherit; color: var(--text); background: var(--surface); border-radius: 18px; padding: 4px; aspect-ratio: 1; min-height: 0; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; box-shadow: 0 2px 0 #b9c8d6, 0 4px 10px rgba(18,48,58,.12); transition: transform .1s, box-shadow .1s; cursor: pointer; min-width: 0; }
 /* 押せるものは浮いていて、押すと沈む（ホームの種類のボタンと同じ・User 2026-12-31） */
 .ht-sc:not(:disabled):active { transform: translateY(2px); box-shadow: none; }
@@ -74,7 +80,8 @@ const sections = computed(() => menuSections(props.tiles))
 .ht-sc b { font-size: 12.5px; display: block; }
 /* 印が2つのときは、正方形に収まるようアイコンを小さく */
 .ht-sc.two .ht-ic { width: 32px; height: 32px; margin-bottom: 2px; }
-/* 狭い画面（320px）で「品目リスト整理」が「整／理」と折れないよう、小さくして1行に（2026-11-09 触診） */
+/* 1枚が小さくなる低い画面では、名前と印が1行ずつで収まるようアイコンと文字も小さくする */
+@container (max-height: 650px) { .ht-ic, .ht-sc.two .ht-ic { width: 30px; height: 30px; margin-bottom: 3px; border-radius: 10px; } .ht-sc b { font-size: 11px; letter-spacing: -.02em; white-space: nowrap; } .ht-sc .ht-bd { margin-top: 1px; font-size: 10px; padding: 0 2px; letter-spacing: -.05em; } }
 @media (max-width: 359px) { .ht-sc b { font-size: 11px; letter-spacing: -.02em; white-space: nowrap; } }
 .ht-bd { margin-top: 3px; max-width: 100%; font-size: 11px; line-height: 1.4; font-weight: 800; border-radius: 999px; padding: 0 6px; white-space: nowrap; }
 .ht-bd.num { position: absolute; z-index: 2; top: 6px; right: 6px; margin: 0; }

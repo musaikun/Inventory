@@ -231,7 +231,24 @@ describe('ID・日付・件数の検証', () => {
     const { handleSessionCreate } = await import('../src/storeHandler.js')
     expect(await handleSessionCreate(h.db, SHOP, { type: 'delivery' }))
       .toMatchObject({ _status: 400, code: 'invalid_type' })
+    h.sqlite.prepare("UPDATE sessions SET status = 'completed' WHERE id = ?").run(SESS)
     expect((await handleSessionCreate(h.db, SHOP, {})).type).toBe('stock')
+  })
+
+  it('進行中の棚卸があれば2つ目は作らない（409）。発注・ほかの店・破棄や完了の後は作れる（User 2027-01-01）', async () => {
+    const h = setup()
+    const { handleSessionCreate } = await import('../src/storeHandler.js')
+    const stocks = () => h.rows("SELECT id FROM sessions WHERE shop_code = ? AND type = 'stock'", SHOP).length
+    for (const status of ['active', 'incomplete']) {
+      h.sqlite.prepare('UPDATE sessions SET status = ? WHERE id = ?').run(status, SESS)
+      expect(await handleSessionCreate(h.db, SHOP, { type: 'stock' })).toMatchObject({ _status: 409, code: 'active_exists' })
+    }
+    expect(stocks()).toBe(1)
+    expect((await handleSessionCreate(h.db, SHOP, { type: 'order' })).type).toBe('order')
+    h.sqlite.prepare("UPDATE sessions SET deleted_at = '2027-01-01T00:00:00.000Z' WHERE id = ?").run(SESS)
+    expect((await handleSessionCreate(h.db, SHOP, { type: 'stock' })).type).toBe('stock')
+    expect(await handleSessionCreate(h.db, SHOP, { type: 'stock' })).toMatchObject({ _status: 409 })
+    expect(stocks()).toBe(2)
   })
 
   it('セッション更新の itemCount が数値でなければ 0 へ倒さず400で拒否する', async () => {

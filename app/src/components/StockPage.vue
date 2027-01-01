@@ -19,10 +19,9 @@
 import { registerRestorer } from '../composables/nav.js'
 import { useLayerWhile } from '../composables/useEscapeKey.js'
 import ModeTabs from './ModeTabs.vue'
-import { notify } from '../composables/askConfirm.js'
 import LineIcon from './LineIcon.vue'
 import { ref, computed, onUnmounted } from 'vue'
-import { can, denyMessage } from '../composables/useAuth.js'
+import { can } from '../composables/useAuth.js'
 import HelpTip from './HelpTip.vue'
 import { useConfig } from '../composables/useConfig.js'
 import { useStockView } from '../composables/useStockView.js'
@@ -151,7 +150,6 @@ const form = ref<{ mode: string, item?: string | null } | null>(null)
 function openAdd()  { if (!locked.value) form.value = { mode: 'add' } }
 function openEdit() {
   if (locked.value) return
-  if (!can('item.edit')) { notify(denyMessage('item.edit')); return }
   form.value = { mode: 'edit', item: detailTarget.value }
 }
 function closeForm() { form.value = null }
@@ -196,9 +194,9 @@ useLayerWhile(() => bulkOpen.value, () => { bulkOpen.value = false })
     <!-- 品目が0件：一覧の代わりに、登録の入口を大きく出す -->
     <div v-if="isEmpty" class="sp-empty">
       <div class="sp-empty-ico"><LineIcon name="box" tone /></div>
-      <div class="sp-empty-title">最初の品目を追加</div>
-      <p class="sp-empty-sub">在庫を数える品目を登録します</p>
-      <button class="sp-btn pri" type="button" @click="openAdd"><LineIcon name="plus" /> 1つずつ追加</button>
+      <div class="sp-empty-title">{{ can('item.add') || can('item.admin') ? '最初の品目を追加' : '品目はまだありません' }}</div>
+      <p v-if="can('item.add') || can('item.admin')" class="sp-empty-sub">在庫を数える品目を登録します</p>
+      <button v-if="can('item.add')" class="sp-btn pri" type="button" @click="openAdd"><LineIcon name="plus" /> 1つずつ追加</button>
       <!-- ファイルは押したその場でファイル選択を開く（管理へ移さない）。棚卸しながら登録も同じ大きさのカードに（2026-10-14） -->
       <button v-if="can('item.admin')" class="sp-btn sec" type="button" @click="emit('openMaster')"><LineIcon name="file" tone /> ファイルからまとめて取込</button>
       <button v-if="can('stock.start')" class="sp-btn sec" type="button" @click="emit('startSession')"><LineIcon name="users" tone /> 棚卸をしながら登録する</button>
@@ -294,7 +292,7 @@ useLayerWhile(() => bulkOpen.value, () => { bulkOpen.value = false })
         <template #filters><span></span></template>
       </InventoryTable>
 
-      <button v-if="!locked && !hasDraft" class="app-fab sp-fab" type="button" aria-label="品目を追加" @click="openAdd"><LineIcon name="plus" size="28" stroke="2.4" /></button>
+      <button v-if="!locked && !hasDraft && can('item.add')" class="app-fab sp-fab" type="button" aria-label="品目を追加" @click="openAdd"><LineIcon name="plus" size="28" stroke="2.4" /></button>
 
       <!-- そのまま入出庫の帯: 記録するまで保存しない（User決定 2026-12-03） -->
       <div v-if="hasDraft && canMoveMode" class="sp-bar" role="region" aria-label="入出庫の記録">
@@ -344,7 +342,7 @@ useLayerWhile(() => bulkOpen.value, () => { bulkOpen.value = false })
       :image-ref="String(config.images?.[detailTarget] ?? '')"
       :movements="allMoves"
       :snapshots="_snaps"
-      :editable="!locked"
+      :editable="!locked && can('item.edit')"
       :stocktake-open="stocktakeOpen"
       :origin="originOf(detailTarget)"
       :dates="stockDatesOf(detailTarget, _moves, remainForDatesOf(detailTarget))"

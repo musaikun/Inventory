@@ -51,9 +51,16 @@ export async function handleSessionCreate(db: D1Database, code: string, body: un
   const id   = crypto.randomUUID()
   const now  = _now()
   const type = parsedType ?? 'stock'
-  await db.prepare(
-    "INSERT INTO sessions (id, shop_code, started_at, status, item_count, type) VALUES (?, ?, ?, 'active', 0, ?)"
-  ).bind(id, code, now, type).run()
+  // 進行中の棚卸は店に1つ（User 2027-01-01）。同時に押しても1つしか作らないよう、確かめるのと書くのを1文で行う
+  const made = await db.prepare(`
+    INSERT INTO sessions (id, shop_code, started_at, status, item_count, type)
+    SELECT ?, ?, ?, 'active', 0, ?
+    WHERE ? = 'order' OR NOT EXISTS (
+      SELECT 1 FROM sessions WHERE shop_code = ? AND type = 'stock' AND status <> 'completed' AND deleted_at IS NULL)
+  `).bind(id, code, now, type, type, code).run()
+  if (!made.meta.changes) {
+    return { _status: 409, code: 'active_exists', error: '進行中の棚卸があります。続きから再開してください' }
+  }
   return { id, shopCode: code, startedAt: now, status: 'active', itemCount: 0, type }
 }
 

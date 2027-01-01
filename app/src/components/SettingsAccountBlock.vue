@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /** 設定の下: 古い未完了の棚卸（再開・破棄）・ログイン中の人・ログアウト（SessionListPage から分けた） */
 import { computed } from 'vue'
-import { isAuthenticated, currentStaff, ROLE_LABELS, ownerName } from '../composables/useAuth.js'
+import { can, isAuthenticated, currentStaff, ROLE_LABELS, ownerName } from '../composables/useAuth.js'
 import { canDiscardSession } from '../composables/sessionRights.js'
 import { isRecord } from '../composables/configShape'
 import { startedLabel } from '../utils/sessionDay'
@@ -29,7 +29,7 @@ const who = computed(() => {
     <div class="m-h">その他の未完了（古い）</div>
     <div v-for="s in otherSessions" :key="s.id" class="m-old">
       <span>{{ startedLabel(s.startedAt) }} 開始 ・ {{ countOf(s) }}品目</span>
-      <button type="button" class="m-old-btn" @click="emit('resume', s)">再開</button>
+      <button v-if="can(s.type === 'order' ? 'order.start' : 'stock.start')" type="button" class="m-old-btn" @click="emit('resume', s)">再開</button>
       <button v-if="canDiscardSession(s)" type="button" class="m-old-btn ng" :disabled="deletingId === s.id" @click="emit('discard', s)">破棄</button>
     </div>
   </template>

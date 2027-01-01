@@ -172,6 +172,39 @@ describe('useSessionLauncher', () => {
   })
 })
 
+describe('進行中の棚卸は1つだけ（User 2027-01-01）', () => {
+  const OTHER = { id: 's-other', type: 'stock', status: 'active', startedAt: iso(now) }
+  it('開いたあとに別の端末が始めていたら、作らずに続きを出す', async () => {
+    await L.load()
+    sessionList = [OTHER]
+    expect(await L.startStock({ force: true })).toBeNull()
+    expect(createSession).not.toHaveBeenCalled()
+    expect(L.activeSession.value.id).toBe('s-other')
+    expect(L.error.value).toBe('')
+  })
+  it('状態を読めないときは始めない。理由は言葉で出す', async () => {
+    getSessionsImpl = async () => { throw new TypeError('Failed to fetch') }
+    expect(await L.startStock()).toBeNull()
+    expect(createSession).not.toHaveBeenCalled()
+    expect(L.error.value).toBe('棚卸を開始できませんでした')
+  })
+  it('確かめた直後に始まった棚卸はサーバーが断るので、読み直して続きを出す', async () => {
+    createSession.mockImplementationOnce(async () => { sessionList = [OTHER]; throw Object.assign(new Error('進行中の棚卸があります'), { code: 'active_exists' }) })
+    expect(await L.startStock()).toBeNull()
+    expect(L.activeSession.value.id).toBe('s-other')
+    expect(L.error.value).toBe('')
+  })
+  it('先に頼んだ読み直しの古い返事で、新しい一覧を上書きしない', async () => {
+    let late
+    getSessionsImpl = () => new Promise(r => { late = r })
+    const first = L.load({ quiet: true })
+    getSessionsImpl = async () => [OTHER]
+    await L.load({ quiet: true })
+    late([]); await first
+    expect(L.activeSession.value.id).toBe('s-other')
+  })
+})
+
 describe('品目の一括削除に合わせて、完了していないセッションを消す', () => {
   it('サーバーで消した中断中・破棄の下書きを端末からも消し、一覧から外す。完了済みは残る', async () => {
     sessionList = [DONE_TODAY, ACTIVE_ORDER]

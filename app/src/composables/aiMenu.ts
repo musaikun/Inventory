@@ -3,7 +3,7 @@
 import { ref, computed } from 'vue'
 import { apiFetch, HTTP_BASE } from '../utils/api.js'
 import { shopCode } from './storeShopCode.js'
-import { isAuthenticated } from './useAuth.js'
+import { isAdmin, isAuthenticated } from './useAuth.js'
 
 export const aiMenuOpen = ref(false)
 
@@ -12,8 +12,8 @@ export const MCP_URL = `${HTTP_BASE}/mcp`
 
 interface MenuTile { key: string, label: string, d: string[], soon?: boolean }
 
-// AI とつなぐ（ログインしている人に出す。つなぐ・外すは管理者以上）。先頭に置くだけで、印も色もほかと同じ・User 2026-12-25
-export const aiTiles = computed((): MenuTile[] => (isAuthenticated.value ? [{
+// AI とつなぐ。つなぐ・外すができる管理者だけに出す。メニューのいちばん下「準備中」の段に置く（押せる・User 2027-01-01）
+export const aiTiles = computed((): MenuTile[] => (isAuthenticated.value && isAdmin.value ? [{
   key: 'ai', label: 'AI とつなぐ',
   d: ['M12 3l1.8 4.6L18 9.4l-4.2 1.8L12 16l-1.8-4.8L6 9.4l4.2-1.8z', 'M19 15l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z', 'M5 16l.6 1.4 1.4.6-1.4.6L5 20l-.6-1.4L3 18l1.4-.6z'],
 }] : []))

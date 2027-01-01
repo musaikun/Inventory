@@ -27,6 +27,27 @@ async function seedItems(tagged) {
 beforeEach(() => { localStorage.clear(); sessionStorage.clear(); vi.resetModules(); events = [] })
 afterEach(() => { app?.unmount(); host?.remove(); app = null; host = null; document.body.innerHTML = '' })
 
+describe('権限とメニュー（User 2027-01-01）', () => {
+  async function as(groups) {
+    localStorage.setItem('_auth_token', 'tok')
+    localStorage.setItem('_auth_staff', JSON.stringify({ id: 'st1', name: '佐藤', role: 'arbeit', grants: { v: 2, groups } }))
+    await seedItems(null)
+    await mountTop()
+    return [...host.querySelectorAll('button.ht-sc b')].map(b => b.textContent)
+  }
+  it('在庫の権限が1つも無い人には、在庫のメニューも履歴も AI とつなぐも出さない', async () => {
+    const got = await as([])
+    for (const x of ['品目・在庫', '棚卸', '発注', '品目整理', '在庫の履歴', '帳票', '取り込み', 'レポート', 'スタッフ', 'AI とつなぐ']) expect(got).not.toContain(x)
+    expect(got).toContain('業務管理')
+    expect(got).toContain('設定')
+  })
+  it('在庫管理の人には在庫のメニューを出す。管理者だけの物は出さない', async () => {
+    const got = await as(['inventory'])
+    for (const x of ['品目・在庫', '棚卸', '発注', '在庫の履歴']) expect(got).toContain(x)
+    for (const x of ['取り込み', 'スタッフ', 'AI とつなぐ']) expect(got).not.toContain(x)
+  })
+})
+
 describe('ホームのショートカット', () => {
   it('棚卸の最中は品目・在庫のアイコンの中に鍵（在庫を直せない・User 2026-12-05）', async () => {
     await seedItems(null)

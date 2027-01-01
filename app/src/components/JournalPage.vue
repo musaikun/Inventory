@@ -169,7 +169,7 @@ function dayInfo(d: string) {
 const timeline = computed(() => {
   const d = date.value || today
   const isToday = d === today
-  const _live = (kind: TlLive['kind'], session: Rec | null, count: number): TlLive[] => (session ? [{ kind, session, count }] : [])
+  const _live = (kind: TlLive['kind'], session: Rec | null, count: number): TlLive[] => (session && can(`${kind}.start`) ? [{ kind, session, count }] : [])
   const live = isToday ? [..._live('stock', props.activeSession, props.stockCount), ..._live('order', props.activeOrderSession, props.orderCount)] : []
   const base=buildDayTimeline({
     date: d, today, tasks: _plain(d), lists: checklistsForDay(d), records: recordsOn(d), live,

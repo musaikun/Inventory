@@ -55,6 +55,16 @@ test('進行中の棚卸は破棄でき、24時間は元に戻せる（完了し
   expect(back.status).toBe(200)
 })
 
+test('進行中の棚卸は店に1つだけ。同時に始めても2つできない（User 2027-01-01）', async () => {
+  const { code, token } = await newStore()
+  const start = () => api('POST', `/store/${code}/sessions`, { token, body: { type: 'stock' } })
+  const got = await Promise.all([start(), start(), start()])
+  expect(got.map((r) => r.status).sort()).toEqual([200, 409, 409])
+  expect(got.find((r) => r.status === 409).body.code).toBe('active_exists')
+  expect((await api('GET', `/store/${code}/sessions`, { token })).body).toHaveLength(1)
+  expect((await api('POST', `/store/${code}/sessions`, { token, body: { type: 'order' } })).status).toBe(200)
+})
+
 test('破棄できるのは、始めた人と管理者以上だけ（User 2026-12-08）', async () => {
   const { code, token } = await newStore()
   const a = await newStaff(code, token, '田中', { groups: ['inventory'] })

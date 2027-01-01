@@ -14,7 +14,7 @@ async function mount() {
   app.mount(host)
   await tick()
 }
-const openAll = async () => { host.querySelector('thead tr').dispatchEvent(new MouseEvent('click', { bubbles: true })); await tick() }
+const openAll = async () => { if (host.querySelector('.item-row')) return; host.querySelector('thead tr').dispatchEvent(new MouseEvent('click', { bubbles: true })); await tick() }
 const names = () => [...host.querySelectorAll('.item-row')].map(r => r.dataset.item)
 const chip = label => [...host.querySelectorAll('button')].find(b => b.textContent.trim() === label)
 

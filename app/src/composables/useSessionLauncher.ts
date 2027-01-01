@@ -17,9 +17,12 @@ import { feedLive, onFeed } from './useStoreFeed.js'
 
 // 常時接続がつながっている間は取りに行かない。残り時間の表示のため、時計だけ端末の中で進める
 const CLOCK_MS = 60_000
+const LOAD_ERROR = '棚卸・発注の状態を読み込めませんでした'
+const START_ERROR = '棚卸を開始できませんでした'
 import { isSessionLocked, deleteConfirmMessage } from '../services/sessionLock.js'
 import { draftKey, encodeDraft } from '../utils/draftShape.js'
 import { isRecord } from './configShape.js'
+import { errorText } from '../utils/errorText.js'
 import type { SessionRow } from '../utils/sessionDay.js'
 /** ルームの状態（/status を、そのセッションのものに正規化したもの） */
 export interface LiveStatus { participants: unknown[], clientCount: number, roomExists: unknown, totalItems: number | null, [k: string]: unknown }
@@ -42,8 +45,8 @@ const _localDateKey = (d: unknown): string => new Date(typeof d === 'number' ? d
 /** 状態と、使う他の composable */
 function _sessionLauncherSetup() {
   // 動くたびに変わる値（画面には出さない）。関数どうしで同じものを読み書きする
-  const lv: { _timer: ReturnType<typeof setInterval> | null, _offFeed: (() => void) | null, _stopWatch: (() => void) | null, _ms: number, _running: boolean, _onVis: (() => void) | null } = {
-    _timer: null, _offFeed: null, _stopWatch: null, _ms: 5000, _running: false, _onVis: null,
+  const lv: { _timer: ReturnType<typeof setInterval> | null, _offFeed: (() => void) | null, _stopWatch: (() => void) | null, _ms: number, _turn: number, _running: boolean, _onVis: (() => void) | null } = {
+    _timer: null, _offFeed: null, _stopWatch: null, _ms: 5000, _turn: 0, _running: false, _onVis: null,
   }
   const { itemCount } = useConfig()
   const { getSnapshotBySessionId } = useHistory()
@@ -125,8 +128,11 @@ type SessionLauncherAx = SessionLauncherBaseAx & ReturnType<typeof _sessionLaunc
  */
 async function load(ax: SessionLauncherBaseAx, { quiet = false }: { quiet?: boolean } = {}): Promise<'ok' | 'unauthorized' | 'error'> {
   if (!quiet) { ax.loading.value = true; ax.error.value = '' }
+  const turn = ++ax.lv._turn
   try {
-    ax.sessions.value = _sessionRows(await getSessions())
+    const rows = _sessionRows(await getSessions())
+    if (ax.error.value === LOAD_ERROR || ax.error.value === START_ERROR) ax.error.value = ''
+    if (turn === ax.lv._turn) ax.sessions.value = rows   // 後から頼んだ読み直しがあれば、古い返事で上書きしない
     loadDiscarded(ax)
     return 'ok'
   } catch (e) {
@@ -135,7 +141,7 @@ async function load(ax: SessionLauncherBaseAx, { quiet = false }: { quiet?: bool
       await logout()
       return 'unauthorized'
     }
-    if (!quiet) ax.error.value = msg   // 裏の読み直しの失敗（電波が弱い等）は出さない。前の一覧のまま
+    if (!quiet) ax.error.value = LOAD_ERROR   // 裏の読み直しの失敗（電波が弱い等）は出さない。前の一覧のまま
     return 'error'
   } finally {
     if (!quiet) ax.loading.value = false
@@ -251,16 +257,24 @@ function stockAt(ax: SessionLauncherBaseAx, s: SessionRow): unknown {
  * 棚卸を始める。同じ日の2回目は作らずに { sameDay } を返す（続きから開くか、新しく始めるかは
  * 画面が訊く。以前はブラウザの confirm で、OK/キャンセルの意味が読みにくかった）。
  * 新しく始めると決めたら force: true で呼ぶ。
- * 返すのは { sameDay } か { session }。null = 失敗（error に理由）
+ * 返すのは { sameDay } か { session }。null = 進行中の棚卸があった（activeSession に入る）か失敗（error に理由）
  */
 async function startStock(ax: SessionLauncherAx, { force = false }: { force?: boolean } = {}): Promise<StartStockResult> {
-  const done = ax.todayDone.value
-  if (done && !force) return { sameDay: done }
   ax.startingKind.value = 'stock'
+  ax.error.value = ''
   try {
+    // 始める直前に読み直す。画面の一覧は古いことがあり、別の端末で始まった棚卸に気づけない（User 2027-01-01）。
+    // 進行中があれば作らない（画面は activeSession を見て「続きから再開」に替わる）
+    ax.lv._turn++   // 途中の読み直しの古い返事で上書きさせない
+    ax.sessions.value = _sessionRows(await getSessions())
+    if (ax.activeSession.value) return null
+    const done = ax.todayDone.value
+    if (done && !force) return { sameDay: done }
     return { session: await createSession() }
   } catch (e) {
-    ax.error.value = _msg(e) || '棚卸を開始できませんでした'
+    // 確かめた直後に別の端末が始めた: サーバーが断る（409）ので、読み直して続きへ
+    if (isRecord(e) && e.code === 'active_exists' && await load(ax, { quiet: true }) === 'ok' && ax.activeSession.value) return null
+    ax.error.value = errorText(e, START_ERROR)
     return null
   } finally {
     ax.startingKind.value = null
@@ -353,7 +367,8 @@ function startRoomPolling(ax: SessionLauncherBaseAx, ms = 5000): void {
   ax.lv._running = true
   pollRooms(ax)
   _arm(ax)
-  ax.lv._offFeed = onFeed('rooms', () => pollRooms(ax))
+  // 棚卸・発注が始まった・終わった・戻ったも同じ知らせで来る。一覧も読み直し、開いたままのメニューの印と鍵を合わせる
+  ax.lv._offFeed = onFeed('rooms', async () => { await load(ax, { quiet: true }); await pollRooms(ax) })
   ax.lv._stopWatch = watch(feedLive, () => { if (ax.lv._running) _arm(ax) })
   // 外すときに同じ関数を渡す
   ax.lv._onVis = () => _onVisible(ax)

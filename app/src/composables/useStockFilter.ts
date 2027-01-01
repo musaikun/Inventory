@@ -6,6 +6,7 @@ import { findDuplicatePairs } from '../services/duplicateItems.js'
 import { itemCheckRows, ITEM_CHECKS } from '../utils/itemCheck.js'
 import { stockDatesOf, expiryOf, expiryLabel, type Expiry } from '../services/stockDates.js'
 import { itemIdOf } from './useConfig'
+import { can } from './useAuth.js'
 
 export interface StockChip { key: string; label: string; n: number; warn: boolean }
 interface CheckRow { item: string; missing: string[] }
@@ -58,7 +59,7 @@ export function useStockFilter(o: Options) {
     if (expiryMap.value.size) out.push({ key: 'exp', label: '期限', n: expiryMap.value.size, warn: true })
     out.push({ key: 'check', label: '情報不足', n: checkMap.value.size, warn: checkMap.value.size > 0 })
     // 同じ品目らしい組があるときだけ（ITEM-001 I-5）。押すと候補の一覧（絞り込みではない）
-    if (dupCount.value) out.push({ key: 'dup', label: '重複かも', n: dupCount.value, warn: false })
+    if (dupCount.value && can('item.admin')) out.push({ key: 'dup', label: '重複かも', n: dupCount.value, warn: false })
     return out
   })
   // チップが消えた（発注点を全部外した等）ら絞り込みを外す

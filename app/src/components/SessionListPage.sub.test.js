@@ -7,7 +7,7 @@ const H = vi.hoisted(() => ({ sessionList: [], rooms: {}, confirm: true, asks: [
 vi.mock('../composables/useAuth.js', () => ({
   pinUpgrade: { value: null }, pinUpgradeOverdue: { value: false }, pinProblem: () => '', changeOwnerPin: vi.fn(),
   isAuthenticated: { value: true }, isAdmin: { value: true }, currentStaff: { value: null }, ownerName: { value: '無才' },
-  can: () => true, canSeeMoney: { value: true }, canSeeReport: { value: true }, denyMessage: p => p,
+  can: () => true, canSeeMoney: { value: true }, canSeeReport: { value: true }, canSeeStock: { value: true }, denyMessage: p => p,
   staffNames: { value: [] }, loadStaffNames: async () => [],
   getSessions: vi.fn(async () => H.sessionList), createSession: vi.fn(), deleteSession: vi.fn(async () => ({})), updateSession: vi.fn(),
   getDiscardedSessions: vi.fn(async () => []), restoreSession: vi.fn(async () => ({ ok: false })), logout: vi.fn(),

@@ -107,6 +107,8 @@ export function can(perm: string): boolean {
 export const canSeeMoney = computed(() => canFor(currentRole.value, _staff.value?.grants ?? [], 'money'))
 /** レポート・過去の履歴を見られるか（「レポート・分析・証跡」のまとまり。User決定 2026-10-15。以前は金額と同じ） */
 export const canSeeReport = computed(() => canFor(currentRole.value, _staff.value?.grants ?? [], 'report'))
+/** 在庫の画面（品目・在庫、在庫の履歴、品目の変更のお知らせ）を出すか。在庫管理・データの更新・レポートのどれも無い人には出さない（User 2027-01-01） */
+export const canSeeStock = computed(() => ['count', 'item.edit', 'report'].some(can))
 /** できない操作を押されたときの一言 */
 export function denyMessage(perm: string): string {
   return `この操作（${_PERM_LABELS[perm] ?? perm}）は、管理者の許可が必要です`

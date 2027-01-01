@@ -15,7 +15,7 @@ vi.mock('../composables/useAuth.js', async () => {
   return {
     ...H.refs,
     pinProblem: () => '', changeOwnerPin: vi.fn(),
-    can: p => !H.deny.has(p), canSeeMoney: { value: true }, canSeeReport: { value: true }, denyMessage: p => `できません:${p}`,
+    can: p => !H.deny.has(p), canSeeMoney: { value: true }, canSeeReport: { value: true }, canSeeStock: { value: true }, denyMessage: p => `できません:${p}`,
     staffNames: { value: [] }, loadStaffNames: async () => [],
     getSessions: vi.fn(async () => H.sessionList), createSession: vi.fn(), deleteSession: vi.fn(async () => ({})), updateSession: vi.fn(),
     getDiscardedSessions: vi.fn(async () => []), restoreSession: vi.fn(async () => ({ ok: false })),
@@ -105,27 +105,17 @@ describe('暗証番号を6桁に（D-036）', () => {
   })
 })
 
-describe('できない操作', () => {
-  it('押した時点で止めて、理由を少しの間だけ出す', async () => {
+describe('権限の無い操作は出さない（User 2027-01-01）', () => {
+  it('棚卸・発注を始められない人のメニューには、そのボタンが無い', async () => {
     H.deny = new Set(['stock.start'])
     await mountPage()
-    vi.useFakeTimers()
-    await click(shortcut('棚卸'))
-    expect(sheet()).toBeNull()
-    const toast = document.body.querySelector('.toast[data-type="warning"]')
-    expect(toast.textContent).toBe('できません:stock.start')
-    vi.advanceTimersByTime(3100); await tick()
-    const t = document.body.querySelector('.toast')
-    expect(t.className).not.toContain('toast-leave')
-    vi.advanceTimersByTime(200); await tick()
-    expect(t.className, '消えていく').toContain('toast-leave')
-  })
-  it('発注も止める', async () => {
+    expect(shortcut('棚卸')).toBeUndefined()
+    expect(shortcut('発注')).toBeTruthy()
+    app.unmount(); host.remove()
     H.deny = new Set(['order.start'])
     await mountPage()
-    await click(shortcut('発注'))
-    expect(sheet()).toBeNull()
-    expect(document.body.querySelector('.toast').textContent).toBe('できません:order.start')
+    expect(shortcut('棚卸')).toBeTruthy()
+    expect(shortcut('発注')).toBeUndefined()
   })
 })
 

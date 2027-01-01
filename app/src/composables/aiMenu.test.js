@@ -1,21 +1,23 @@
-// メニューの「AI とつなぐ」（User 2026-12-15）: ログインしている人に1枚出し、押すと画面を開く。つないでいる AI の一覧と外す
+// メニューの「AI とつなぐ」（User 2026-12-15）: 管理者に1枚出し、押すと画面を開く。つないでいる AI の一覧と外す
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { ref, computed } from 'vue'
 
-const authed = ref(false)
+const authed = ref(false), admin = ref(true)
 const apiFetch = vi.fn()
 vi.mock('../utils/api.js', () => ({ HTTP_BASE: 'https://w.test', apiFetch: (...a) => apiFetch(...a) }))
-vi.mock('./useAuth.js', () => ({ isAuthenticated: computed(() => authed.value) }))
+vi.mock('./useAuth.js', () => ({ isAuthenticated: computed(() => authed.value), isAdmin: computed(() => admin.value) }))
 vi.mock('./storeShopCode.js', () => ({ shopCode: ref('SHOPAA') }))
 
 const m = await import('./aiMenu.js')
-beforeEach(() => { apiFetch.mockReset(); authed.value = false; m.aiMenuOpen.value = false })
+beforeEach(() => { apiFetch.mockReset(); authed.value = false; admin.value = true; m.aiMenuOpen.value = false })
 
 describe('メニューの AI とつなぐ', () => {
-  it('ログインしている人にだけ1枚出す（印も特別な色も付けない・User 2026-12-25）', () => {
+  it('つなぐ・外すができる管理者にだけ1枚出す（印も特別な色も付けない・User 2026-12-25・2027-01-01）', () => {
     expect(m.aiTiles.value).toEqual([])
     authed.value = true
     expect(m.aiTiles.value.map(t => [t.key, t.label, 'hot' in t, 'badge' in t])).toEqual([['ai', 'AI とつなぐ', false, false]])
+    admin.value = false
+    expect(m.aiTiles.value).toEqual([])
   })
   it('押すと画面を開く。ほかの枚は持たない', () => {
     expect(m.openMenuExtra('settings')).toBe(false)

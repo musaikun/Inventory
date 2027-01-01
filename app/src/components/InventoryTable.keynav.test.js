@@ -88,6 +88,9 @@ describe('行のキー操作', () => {
 
   it('Enter・空白はその行を押したのと同じ。ほかのキーは何もしない', async () => {
     await mount({ configSource: four })
+    expect(host.querySelector('.item-row'), '閉じたグループの行は作らない').toBeNull()
+    await click(group('根菜'))
+    await click(group('資材'))
     expect(key(row('ごぼう'), 'Enter').defaultPrevented).toBe(true)
     key(row('ラップ'), ' ')
     expect(taps).toEqual(['ごぼう', 'ラップ'])

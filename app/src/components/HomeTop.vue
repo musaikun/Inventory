@@ -39,7 +39,7 @@ import { isAssignedToMe, tasksOn, eventsOn, overdueTasks, carriedTasks, isMarked
 import { checklistsForDay, carriedRoutines } from '../composables/useChecklists.js'
 import { repeatKind } from '../services/checklistSchedule.js'
 import { homeStatus, type HomeRow, type HomeEvent, type HomeRef } from '../services/homeStatus.js'
-import { storeName, isAuthenticated, isAdmin, can, canSeeReport, staffNames, loadStaffNames } from '../composables/useAuth.js'
+import { canSeeStock, storeName, isAuthenticated, isAdmin, can, canSeeReport, staffNames, loadStaffNames } from '../composables/useAuth.js'
 import { aliveTasks, isAutoTask, type Task } from '../composables/useTasks.js'
 import { isMeId } from '../composables/useDeviceId.js'
 import { attentionOf } from '../services/taskFlow.js'
@@ -238,7 +238,7 @@ watch([_tasksPulled, () => JSON.stringify(_autoState.value)], () => { if (_tasks
 const { hasRoute, migrateFrom } = useRouteMigrate()
 const sortBadge = computed(() => {
   const miss = can('sort') && hasRoute.value ? routeStats.value.missing : 0
-  const cand = hideCandidateCount.value
+  const cand = can('item.edit') ? hideCandidateCount.value : 0
   // 導線外と非表示の候補は、別々の印で見せる（まとめて「整理 n」にしない・User 2026-12-07）
   const out = []
   if (miss) out.push({ text: `導線 ${miss}`, kind: 'red' })
@@ -260,14 +260,14 @@ const shortcuts = computed(() => [
   // 他と同じ線のアイコン（以前は濃い紺で塗っていて、何かの途中に見えた・User 2026-12-03）
   // 品目・在庫（品目の一覧・設定・今の数・入出庫・発注点・User決定 2026-12-03）
   // 棚卸の最中は在庫を直せない（入出庫を止める）ので、アイコンの中に鍵（User 2026-12-05）
-  { key: 'inventory', label: '品目・在庫', lock: !!props.activeSession, d: ['M3 8l9-5 9 5v8l-9 5-9-5z', 'M3 8l9 5 9-5M12 13v8'] },
-  { key: 'stock', label: '棚卸', run: !!props.activeSession, live: stockLive.value,
+  ...(canSeeStock.value ? [{ key: 'inventory', label: '品目・在庫', lock: !!props.activeSession, d: ['M3 8l9-5 9 5v8l-9 5-9-5z', 'M3 8l9 5 9-5M12 13v8'] }] : []),
+  ...(can('stock.start') ? [{ key: 'stock', label: '棚卸', run: !!props.activeSession, live: stockLive.value,
     badge: props.activeSession ? _runBadge(stockLive.value, 'cy') : null,
-    d: ['M9 4h6v3H9zM7 5H5v15h14V5h-2', 'M8 12l2.5 2.5L16 9'] },
-  { key: 'order', label: '発注', ord: true, run: !!props.activeOrderSession, live: orderLive.value,
+    d: ['M9 4h6v3H9zM7 5H5v15h14V5h-2', 'M8 12l2.5 2.5L16 9'] }] : []),
+  ...(can('order.start') ? [{ key: 'order', label: '発注', ord: true, run: !!props.activeOrderSession, live: orderLive.value,
     badge: props.activeOrderSession ? _runBadge(orderLive.value, 'or') : (props.orderDeadline ? { text: props.orderDeadline, kind: 'or' } : null),
-    d: ['M6 3h12v18l-3-2-3 2-3-2-3 2z', 'M9 8h6M9 12h6'] },
-  ...aiTiles.value,   // AI とつなぐ（目立つよう発注の次・User 2026-12-15）
+    d: ['M6 3h12v18l-3-2-3 2-3-2-3 2z', 'M9 8h6M9 12h6'] }] : []),
+  ...aiTiles.value,   // AI とつなぐ（管理者だけ）
   // 品目リスト整理（並び替え）。名前は「数える順」から変えた（ぱっと見て意味が分からない・User決定 2026-10-28）。在庫タブから移した。振り分けが終わるまで残りの数を出す（光らせると棚卸の中断中と紛れるので印だけ・User決定 2026-10-27）
   // 印は導線のこと: まだ無ければ「順番 未設定」（「まだ」だけでは何がまだか読めない・User 2026-11-14）、あって入っていない品目があればその数（品目を足したら気づける・User決定 2026-10-30）
   // 「並べ方」→「品目整理」（D-067・User 2026-12-05）。並べ方に加えて非表示もここだけで扱う。非表示の候補があれば数を出す
@@ -287,9 +287,9 @@ const shortcuts = computed(() => [
   ...(canSeeReport.value ? [{ key: 'report', label: 'レポート', d: ['M5 20V10M12 20V4M19 20v-7'] }] : []),
   // 業務管理（繰り返し・業務の履歴と実施の表・削除済み）とチェック表（User 2026-12-24・モック docs/mocks/ux-01-home.html）
   { key: 'hub', label: '業務管理', d: ['M4 5h16v15H4z', 'M4 9h16M8 3v4M16 3v4', 'M8 14l2.5 2.5L16 12'] },
-  { key: 'sheets', label: 'チェック表', d: ['M4 6l1.5 1.5L8 5M4 12l1.5 1.5L8 11M4 18l1.5 1.5L8 17', 'M12 6h8M12 12h8M12 18h8'] },
+  ...(can('task.create') ? [{ key: 'sheets', label: 'チェック表', d: ['M4 6l1.5 1.5L8 5M4 12l1.5 1.5L8 11M4 18l1.5 1.5L8 17', 'M12 6h8M12 12h8M12 18h8'] }] : []),
   // 在庫の履歴（業務管理の「履歴」と同じ名前だったのを分けた・User 2026-12-24。棚卸・発注／入出庫／変更。業務の履歴は業務管理へ移した・2026-12-24。以前は済んだ業務も。業務は「これから」、履歴は「これまで」・User決定 2026-11-29）
-  { key: 'history', label: '在庫の履歴', d: ['M3 12a9 9 0 1 0 3-6.7L3 8', 'M3 3v5h5', 'M12 7v5l3 2'] },
+  ...(canSeeStock.value ? [{ key: 'history', label: '在庫の履歴', d: ['M3 12a9 9 0 1 0 3-6.7L3 8', 'M3 3v5h5', 'M12 7v5l3 2'] }] : []),
   // 設定（以前は下部ナビのタブ。ここから重ねて開く画面にした・User決定 2026-11-27）
   { key: 'settings', label: '設定',
     d: ['M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z', 'M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z'] },
@@ -305,7 +305,7 @@ function onShortcut(k: string) {
 // アプリからのお知らせ: 押すと、詳細ではなく直す画面へ（User 2026-12-29）
 const appKind = (r: HomeRow) => ('id' in r.ref ? autoKindOf(shopCode.value, r.ref.id) : null)
 // ベルの数に入れる、アプリからのお知らせの印
-const appKeys = computed(() => [...appNews.value.map(n => n.id), ...status.value.app.map(r => r.key), ...(itemNews.value ? [`items:${itemNews.value.title}|${itemNews.value.sub}`] : [])])
+const appKeys = computed(() => [...appNews.value.map(n => n.id), ...status.value.app.map(r => r.key), ...(itemNews.value && canSeeStock.value ? [`items:${itemNews.value.title}|${itemNews.value.sub}`] : [])])
 const appAct = (r: HomeRow) => { const k = appKind(r); return k ? AUTO_ACT[k] : '' }
 function openApp(r: HomeRow) {
   notices.value?.close()
@@ -416,7 +416,7 @@ function openApp(r: HomeRow) {
     <HomeNews ref="notices" :app="appKeys">
       <AppNewsCard v-for="n in appNews" :key="n.id" :news="n" @confirm="confirmNews(n.id)" />
       <HomeTaskCard v-for="r in status.app" :key="r.key" v-bind="card(r)" plain :sub="appAct(r)" @check="quickCheck(r)" @open="openApp(r)" />
-      <button v-if="itemNews" type="button" class="ht-card" @click="notices?.close(); seenItems(); emit('go', 'changes')">
+      <button v-if="itemNews && canSeeStock" type="button" class="ht-card" @click="notices?.close(); seenItems(); emit('go', 'changes')">
         <span class="ht-nm"><span class="ht-t1"><b>{{ itemNews.title }}</b></span><span class="ht-t2">{{ itemNews.sub }}</span></span><span class="ht-go" aria-hidden="true"><LineIcon name="right" /></span>
       </button>
     </HomeNews>

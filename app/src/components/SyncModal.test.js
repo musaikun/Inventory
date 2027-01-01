@@ -3,7 +3,7 @@ import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest'
 import { createApp, h, nextTick } from 'vue'
 import { seen } from '../test-stubs/seen.js'
 
-const H = vi.hoisted(() => ({ calls: [], confirmAnswer: true, asked: [], createFails: false, roomFails: false }))
+const H = vi.hoisted(() => ({ calls: [], confirmAnswer: true, asked: [], createFails: false, roomFails: false, activeExists: false }))
 vi.mock('./LineIcon.vue', async () => {
   const { h: hh } = await import('vue')
   return { default: { props: ['name'], setup: p => () => hh('i', { 'data-icon': p.name, 'data-ic': p.name }) } }
@@ -46,6 +46,7 @@ vi.mock('../composables/useAuth.js', async () => {
     isAuthenticated,
     createSession: async type => {
       H.calls.push(['createSession', type])
+      if (H.activeExists) throw Object.assign(new Error('進行中の棚卸があります'), { code: 'active_exists' })
       if (H.createFails) throw new Error('down')
       return { id: 'new-sess' }
     },
@@ -101,7 +102,7 @@ beforeEach(() => {
     G().__authed.value = true
     G().__pending.value = null
   }
-  H.calls = []; H.asked = []; H.confirmAnswer = true; H.createFails = false; H.roomFails = false
+  H.calls = []; H.asked = []; H.confirmAnswer = true; H.createFails = false; H.roomFails = false; H.activeExists = false
   ev = []
 })
 afterEach(() => {
@@ -265,6 +266,14 @@ describe('招待を始める', () => {
     await click($('.sync-main-btn'))
     expect(ev).toEqual([['newSession', { sessionId: '', isResume: false }]])
     expect(text('.sheet-title')).toBe('招待する')
+  })
+
+  it('別の端末で棚卸が始まっていたら、ルームを出て続きからの再開を促す（進行中は店に1つ・User 2027-01-01）', async () => {
+    H.activeExists = true
+    await mount({ autoCreate: true })
+    expect(calls('leaveRoom')).toHaveLength(1)
+    expect(ev).toEqual([])
+    expect(host.textContent).toContain('進行中の棚卸があります')
   })
 
   it('ルームを作れなければ理由を出して最初の画面のまま', async () => {

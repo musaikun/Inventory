@@ -16,7 +16,7 @@ const createSession = vi.fn(async (type) => ({ id: type === 'order' ? 'ord-new' 
 const deleteSession = vi.fn(async () => ({}))
 vi.mock('../composables/useAuth.js', () => ({
   pinUpgrade: { value: null }, pinUpgradeOverdue: { value: false }, pinProblem: () => '', changeOwnerPin: vi.fn(),
-  can: () => true, canSeeMoney: { value: true }, canSeeReport: { value: true }, denyMessage: p => p, staffNames: { value: [] }, loadStaffNames: async () => [],
+  can: () => true, canSeeMoney: { value: true }, canSeeReport: { value: true }, canSeeStock: { value: true }, denyMessage: p => p, staffNames: { value: [] }, loadStaffNames: async () => [],
   getSessions:     vi.fn(async () => sessionList),
   createSession:   (...a) => createSession(...a),
   deleteSession:   (...a) => deleteSession(...a),
@@ -597,8 +597,8 @@ describe('トップ（ホーム）とやること（User決定 2026-10-07）', (
     // メニュー: 業務・在庫（以前の下のタブ）を先頭に。レポート・設定もここから（User決定 2026-11-27・11-28）
     const sc = [...host.querySelectorAll('.ht-sc')]
     // 管理者（ここではオーナー）には「スタッフ」も（管理から移した・2026-10-14）
-    expect(sc.map(b => b.querySelector('b').textContent)).toEqual(['AI とつなぐ', '品目・在庫', '棚卸', '発注', '品目整理', '帳票', '取り込み', '業務管理', 'チェック表', 'スタッフ', 'レポート', '在庫の履歴', '設定', 'LINE bot', 'HACCP'])
-    expect([...host.querySelectorAll('.ht-menu h2')].map(h => h.textContent)).toEqual(['在庫', '業務', '記録・設定', '準備中'])   // 見出しで分ける（User 2026-12-24）。AI とつなぐは先頭に1枚（ログインした人だけ・User 2026-12-15）。LINE bot・HACCP は仮（グレー・押せない・2026-11-30）
+    expect(sc.map(b => b.querySelector('b').textContent)).toEqual(['品目・在庫', '棚卸', '発注', '品目整理', '帳票', '取り込み', '業務管理', 'チェック表', 'スタッフ', 'レポート', '在庫の履歴', '設定', 'AI とつなぐ', 'LINE bot', 'HACCP'])
+    expect([...host.querySelectorAll('.ht-menu h2')].map(h => h.textContent)).toEqual(['在庫', '業務', '記録・設定', '準備中'])   // 見出しで分ける（User 2026-12-24）。AI とつなぐは押せるまま「準備中」に（User 2027-01-01）。LINE bot・HACCP は仮（グレー・押せない・2026-11-30）
     expect(sc.slice(-2).every(b => b.disabled && b.classList.contains('soon'))).toBe(true)
     // 見出しは出さない。2画面は上のタブ（ホーム｜メニュー）と横に払うで切り替える（D-066）
     expect(host.querySelector('.ht-sec')).toBeNull()

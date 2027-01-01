@@ -114,7 +114,7 @@ const dayEntries = computed(() => log.value.entries[selDay.value] || [])
 const dayLabel = computed(() => { const [, m, d] = selDay.value.split('-').map(Number); return `${m}月${d}日` })
 const KIND: Record<string, string> = { in: '入庫', out: '出庫', st: '棚卸' }
 // 取り消せるのは品目シートで登録した1品目の記録だけ（納品取込などは入出庫ページで扱う）
-const canInput = computed(() => props.editable && !props.stocktakeOpen)
+const canInput = computed(() => props.canMove && !props.stocktakeOpen)
 const canVoid = (e: DayEntry) => canInput.value && e.kind !== 'st' && !e.deleted && e.quick
 const canRestore = (e: DayEntry) => canInput.value && e.deleted && canRestoreMovement(e)
 function doVoid(e: DayEntry) {
@@ -184,7 +184,7 @@ watch(() => props.item, () => { note.value = ''; selDay.value = localDateKey() }
 
       <div v-if="stocktakeOpen" class="is-locked" role="status">棚卸の最中は、ここで入庫・出庫できません。棚卸が終わると使えます。</div>
       <!-- 入れる・減らすは在庫の画面のテンキーで入れ、下の帯の「記録」で残す（D-050・2026-12-03） -->
-      <div v-else-if="editable && canMove" class="is-adj">
+      <div v-else-if="canMove" class="is-adj">
         <button type="button" class="in" @click="emit('adjust', 'in')"><LineIcon name="plus" /> 入れる</button>
         <button type="button" class="out" @click="emit('adjust', 'out')"><LineIcon name="minus" /> 減らす</button>
       </div>

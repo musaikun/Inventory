@@ -13,7 +13,7 @@ async function mount() {
   app.mount(host)
   await tick()
 }
-const openAll = async () => { host.querySelector('thead tr').dispatchEvent(new MouseEvent('click', { bubbles: true })); await tick() }
+const openAll = async () => { if (host.querySelector('.item-row')) return; host.querySelector('thead tr').dispatchEvent(new MouseEvent('click', { bubbles: true })); await tick() }
 const names = () => [...host.querySelectorAll('.item-row')].map(r => r.dataset.item)
 const heads = () => [...host.querySelectorAll('tr.group-header-row')].map(r => r.dataset.glabel)
 

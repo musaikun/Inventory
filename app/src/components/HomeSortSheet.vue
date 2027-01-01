@@ -74,7 +74,7 @@ function addFirstAxis() {
             <small v-else>仕入先・用途などでまとめて並べます</small>
           </button>
           </template>
-          <button type="button" class="ht-sh-b" @click="pickSheet(() => emit('go', 'hidden'))">
+          <button v-if="can('item.edit')" type="button" class="ht-sh-b" @click="pickSheet(() => emit('go', 'hidden'))">
             <b>非表示</b>
             <small>候補 {{ hideCandidateCount }} ・ 非表示中 {{ hiddenCount }}</small>
           </button>

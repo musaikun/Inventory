@@ -24,19 +24,20 @@ export function useSessionSheets(launcher: Launcher, h: SessionSheetHooks) {
   const sameDay = ref<SessionRow | null>(null)     // 同じ日の2回目のとき、今日の棚卸
   function closeSheet() { sheet.value = null; sameDay.value = null }
 
-  function openStockSheet() { if (!h.allowed('stock.start')) return; sameDay.value = null; sheet.value = 'stock' }
+  function openStockSheet() { if (!h.allowed('stock.start')) return; sameDay.value = null; sheet.value = 'stock'; void launcher.load({ quiet: true }) }
   function openOrderSheet() { if (!h.allowed('order.start')) return; sheet.value = 'order' }
 
-  async function startStock({ room = false, force = false }: { room?: boolean, force?: boolean } = {}) {
+  // empty: 空の品目リストで始める。作れると決まってから空にする
+  async function startStock({ room = false, force = false, empty = false }: { room?: boolean, force?: boolean, empty?: boolean } = {}) {
     const r = await launcher.startStock({ force })
-    if (r && 'sameDay' in r && r.sameDay) { sameDay.value = r.sameDay; return }
-    if (r && 'session' in r && r.session) { closeSheet(); h.onStart(r.session, 'stock', { room }) }
+    if (!r) { sameDay.value = null; sheet.value = 'stock'; return }   // 進行中の棚卸があれば「続きから再開」、失敗なら理由がシートに出る
+    if ('sameDay' in r) { sameDay.value = r.sameDay; return }
+    if (r.session) { if (empty) h.setEmptyList(); closeSheet(); h.onStart(r.session, 'stock', { room }) }
   }
   async function startStockEmpty() {
     if (!h.allowed('stock.start')) return   // 始められない人の端末で、品目だけ空にしない
     // 品目が無い（またはサンプル）→ 空のリストで始めて、数えながら登録する
-    h.setEmptyList()
-    await startStock({ force: true })
+    await startStock({ force: true, empty: true })
   }
   function resumeSameDay() { const s = sameDay.value; closeSheet(); h.onResume(s) }
 

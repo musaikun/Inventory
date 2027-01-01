@@ -17,7 +17,7 @@ import { useEscapeKey } from '../composables/useEscapeKey.js'
 import { useMovements } from '../composables/useMovements.js'
 import { useOrders } from '../composables/useOrders.js'
 import { useHistory } from '../composables/useHistory.js'
-import { getSessions } from '../composables/useAuth.js'
+import { can, getSessions } from '../composables/useAuth.js'
 import { mergeMovements, mergeOrders, stockRecords, sortRecords, stockDateKey } from '../services/journalRecords.js'
 import { historyLimit, isPro } from '../utils/planLimits.js'
 import { localDateKey } from '../utils/localDate.js'
@@ -125,7 +125,7 @@ const stockOrderDays = computed(() => {
   return _byDay(recs, r => r._day).map(d => ({ ...d, items: sortRecords(d.items) }))
 })
 const shownStockDays = ref(PAGE)
-const discardedRows = computed(() => props.discarded.filter(d => d?.id))
+const discardedRows = computed(() => (can('stock.discard') ? props.discarded.filter(d => d?.id) : []))
 const goneTitle = (d: SessionRow) => (d.type === 'order' ? '発注' : '棚卸')
 const goneSub = (d: SessionRow) => [d.itemCount != null ? `${d.itemCount}品目` : '', props.discardRemain(d) ? `${props.discardRemain(d)}で消えます` : ''].filter(Boolean).join(' ・ ')
 

@@ -15,11 +15,17 @@ interface Options {
   onNewSession: (e: NewSessionEvent) => void
 }
 
+const isActiveExists = (e: unknown): boolean => isRecord(e) && e.code === 'active_exists'
+/** 作れなくても ID 無しで続ける。進行中の棚卸があるときだけは始めない */
+function _createFailed(e: unknown): void {
+  if (isActiveExists(e)) throw e
+  console.warn('[SyncModal] D1 session create failed:', e instanceof Error ? e.message : e)
+}
 const idOf = (v: unknown): string => (isRecord(v) && typeof v.id === 'string' ? v.id : '')
 
 export function useRoomInvite({ roomType, isInventoryCompleted, onNewSession }: Options) {
   const { pendingSession, markActive, begin } = useSession()
-  const { state, createRoom } = useSync()
+  const { state, createRoom, leaveRoom } = useSync()
   const createError = ref('')
 
   /** ルームを作れたら true（作れなければ理由を createError に） */
@@ -54,14 +60,20 @@ export function useRoomInvite({ roomType, isInventoryCompleted, onNewSession }: 
             begin(sess)
             sessionId = idOf(sess)
           } catch (e) {
-            console.warn('[SyncModal] D1 session create failed:', e instanceof Error ? e.message : e)
+            _createFailed(e)
           }
         }
 
         onNewSession({ sessionId, isResume: false })
       }
       return true
-    } catch {
+    } catch (e) {
+      // 別の端末で棚卸が始まっていた: 保存先の無い棚卸を始めない（進行中は店に1つ）
+      if (isActiveExists(e)) {
+        leaveRoom()
+        createError.value = '進行中の棚卸があります。ホームの「棚卸」から続きを再開してください'
+        return false
+      }
       createError.value = state.error || '招待を始められませんでした'
       return false
     }

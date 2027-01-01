@@ -280,9 +280,9 @@ const swipeLabel = computed(() => {
             </td>
           </tr>
 
-          <!-- 品目行（展開中のみ表示・TableItemRow.vue。行の印と操作はここで付ける） -->
-          <TableItemRow v-else
-              v-show="_isRowVisible(row)"
+          <!-- 品目行（TableItemRow.vue。行の印と操作はここで付ける）。閉じたグループの行は作らない。
+               品目の多い店では、隠した行を全部作るだけで画面が重くなる（User 2027-01-01） -->
+          <TableItemRow v-else-if="_isRowVisible(row)"
               :class="{ filled: orderMode ? _isFilled(row.item) : row.entry !== null, 'read-only': readOnly, typing: typingMap?.[row.item], conflict: conflictLocked?.has(row.item), highlight: highlightItems?.[row.item], 'swipe-dragging': swipeDragging && swipeItem === row.item, 'swipe-on': swipeItem === row.item, 'bulk-on': !!bulk, picked: bulk?.picked.has(row.item) }"
               :tabindex="0"
               :data-item="row.item"
