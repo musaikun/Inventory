@@ -9,7 +9,7 @@ import AxeBuilder from '@axe-core/playwright'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { newStaff, api, STAFF_PIN } from '../tests/core/client.js'
-import { acceptDialogs, registerStore, startFirstStocktake, addItemWithQty, completeStocktake } from '../tests/helpers.js'
+import { acceptDialogs, registerStore, startFirstStocktake, addItemWithQty, completeStocktake, showHomePage } from '../tests/helpers.js'
 
 const OUT = join(process.cwd(), '.shots')   // npm run shots は e2e/ で回る
 
@@ -64,7 +64,7 @@ async function inMore(p,k){
   await p.locator(`.wp .wd-ex [data-k=${k}]`).last().click()
 }
 const SCREENS = [
-  ['01-home-today', [], async (p) => p.locator('.ht-modes').getByRole('tab', { name: 'ホーム', exact: true }).dispatchEvent('click')],
+  ['01-home-today', [], async (p) => showHomePage(p, 'ホーム')],
   // 参加申請はその場で承認・お断り。○で済みにできない行は →
   ['01-home-join', [], async p => {
     const [code,token]=await p.evaluate(()=>[localStorage.getItem('_shop_code'),localStorage.getItem('_auth_token')])
@@ -73,7 +73,7 @@ const SCREENS = [
     const day=new Date(Date.now()+9*3600_000).toISOString().slice(0,10)
     await api('POST',`/store/${code}/checklists`,{token,body:{id:'shot_cl',name:'テストチェック表',repeat:'none',startDate:day,items:[{id:'i1',text:'床の掃除'},{id:'i2',text:'ゴミ出し'},{id:'i3',text:'施錠の確認'}]}})
     await p.reload()
-    await p.locator('.ht-modes').getByRole('tab',{name:'ホーム',exact:true}).dispatchEvent('click')
+    await showHomePage(p, 'ホーム')
     await expect(p.locator('.ht-card.ask').getByRole('button',{name:'承認',exact:true})).toBeVisible()
   }],
   ['01-home-join-done', [], async p => {
@@ -231,7 +231,7 @@ const SCREENS = [
     await p.locator('.wp [data-k=edit]').click()
     await expect(p.getByRole('dialog',{name:'タスク編集',exact:true})).toBeVisible()
   }],
-  ['02-home-menu', [], async (p) => p.locator('.ht-modes').getByRole('tab', { name: 'メニュー' }).dispatchEvent('click')],
+  ['02-home-menu', [], async (p) => showHomePage(p, 'メニュー')],
   ['02-work-list', ['work:repeat']],
   ['02-work-routine', ['work:repeat'], async p => { await p.getByRole('dialog', { name: '業務管理' }).getByRole('button', { name: /冷蔵庫の温度/ }).first().click() }],
   ['02-work-history', ['work:done']],

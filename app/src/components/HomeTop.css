@@ -3,10 +3,11 @@
    背景（.ht-bg）はホーム全体の後ろで、アプリの輪が2本、別々の速さで傾きを変える（User決定 2026-11-28）。
    動かすのは HTML の要素の transform だけ（GPU で動く。SVG の中は動かさない＝描き直さない） */
 .ht { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
-.ht-hd { position: relative; z-index: 1; flex: none; display: flex; align-items: center; gap: 8px; color: var(--text, #12303a);
+.ht-hd { position: relative; z-index: 3; flex: none; display: flex; align-items: center; gap: 8px; color: var(--text, #12303a);
   padding: calc(12px + env(safe-area-inset-top, 0px)) 16px 6px; background: var(--bg, #edf5f7); }   /* 上部の文字に背景のモチーフを重ねない */
 .ht-store { font-size: 12px; font-weight: 700; padding: 2px 9px; border-radius: 999px; background: rgba(47,49,48,.08); border: 1px solid rgba(47,49,48,.2); color: var(--text-muted); max-width: 34%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ht-when { margin-left: auto; display: flex; align-items: center; gap: 8px; font-size: 12.5px; font-weight: 700; color: var(--text-muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* 天気は日付の下。横に並べると、スマホの幅で店名が1文字まで縮む */
+.ht-when { flex: none; margin-left: auto; display: grid; justify-items: end; line-height: 1.3; font-size: 12.5px; font-weight: 700; color: var(--text-muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .ht-bell { position: relative; flex: none; display: grid; place-items: center; width: 44px; height: 44px; margin: -6px -8px -6px -4px; padding: 0; border: 0; border-radius: 12px; background: none; color: var(--icon); cursor: pointer; }
 .ht-bell:active { background: #dfe8f8; }
 .ht-bell b { position: absolute; top: 2px; right: 1px; min-width: 20px; height: 20px; box-sizing: border-box; padding: 0 5px; border-radius: 10px; background: #24458c; color: #fff; font-size: 12px; font-weight: 800; line-height: 20px; text-align: center; font-variant-numeric: tabular-nums; box-shadow: 0 0 0 2px var(--bg); }
@@ -25,17 +26,11 @@
 .ht-page.p2 { padding-top: 14px; }
 /* 細い帯のとき、HomeDock は下へはみ出している。hidden のままだと、はみ出した分だけ入れ物が動いて帯が浮くことがある */
 @media (max-width: 1023.98px) { .ht-page.p1 { overflow: clip; } }
-.ht-modes { position: relative; z-index: 2; background: var(--bg, #edf5f7); }
-/* 指で使う端末では見せない（払って切り替える）。読み上げとキーボードでは使える */
-@media (pointer: coarse) {
-  .ht-modes:not(:has(:focus-visible)) { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); }
-}
 /* PC の幅では切り替えず、2つを横に並べる */
 @media (min-width: 1024px) {
   .ht-body { scroll-snap-type: none; overflow-x: hidden; overflow-y: auto; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; }
   .ht-page { width: auto; height: auto; overflow: visible; }
   .ht-list { overflow: visible; padding-bottom: 24px; }
-  .ht-modes { display: none; }
 }
 .ht-today { position: relative; z-index: 1; flex: 1; min-height: 0; display: flex; flex-direction: column; color: var(--text); }
 .ht-list { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior-y: contain; -webkit-overflow-scrolling: touch;

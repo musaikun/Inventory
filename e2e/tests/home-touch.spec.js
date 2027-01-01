@@ -1,6 +1,6 @@
 // ホームを指で操作する: 下の帯（なぞる・送ると縮む・上へ引く・戻る）・日付のカレンダーを下へ払っても再読み込みに渡さない（UX-001）
 import { test, expect } from '@playwright/test'
-import { acceptDialogs, registerStore } from './helpers.js'
+import { acceptDialogs, registerStore, showHomePage } from './helpers.js'
 import { api } from './core/client.js'
 
 test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } })
@@ -10,7 +10,7 @@ test('日付のカレンダー', async ({ page }) => {
   await registerStore(page, '指の店')
   await page.evaluate(() => history.replaceState({ pt: 2, keys: [] }, ''))
   await page.reload()
-  await page.locator('.ht-modes').getByRole('tab', { name: 'ホーム', exact: true }).dispatchEvent('click')
+  await showHomePage(page, 'ホーム')
   await expect(page.locator('.ht-fab.add')).toBeInViewport()
 
   const cdp = await page.context().newCDPSession(page)
@@ -42,7 +42,7 @@ test('業務を長押しするとメニューが出る。指を離しても閉�
   await registerStore(page, '長押しの店')
   await page.evaluate(() => history.replaceState({ pt: 2, keys: [] }, ''))
   await page.reload()
-  await page.locator('.ht-modes').getByRole('tab', { name: 'ホーム', exact: true }).dispatchEvent('click')
+  await showHomePage(page, 'ホーム')
   await page.getByRole('button', { name: '業務を追加', exact: true }).tap()
   await page.getByRole('button', { name: 'タスク', exact: true }).tap()
   await page.getByLabel('業務名').fill('ビールの発注')
@@ -66,7 +66,7 @@ test('業務を長押しするとメニューが出る。指を離しても閉�
 async function openDock(page) {
   acceptDialogs(page)
   await registerStore(page, '帯の店')
-  await page.locator('.ht-modes').getByRole('tab', { name: 'ホーム', exact: true }).dispatchEvent('click')
+  await showHomePage(page, 'ホーム')
   const grip = page.locator('.dk-grip'), size = v => expect(grip).toHaveAttribute('aria-expanded', v)
   await expect(page.locator('.dk-big [data-k=someday]')).toBeInViewport({ ratio: 1 })   // 登録した直後も下にはみ出さない
   const [code, token] = await page.evaluate(() => [localStorage.getItem('_shop_code'), localStorage.getItem('_auth_token')])
