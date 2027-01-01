@@ -1,7 +1,7 @@
 // @vitest-environment node
 // ↑ ブラウザの機能を使わないテスト。jsdom の用意を省いて速く回す（関門の時間）
 import { describe, it, expect } from 'vitest'
-import { weekdayLabel, hasSchedule, scheduleSummary, isOrderDay, nextOrderDayLabel, deadlineStatus, MAX_ORDER_SCHEDULES, normalizeSchedules, scheduleName, hasAnySchedule, allOrderDays, orderIntervalDays, todaySchedules, nextScheduleOccurrence } from './orderScheduleUtil.js'
+import { weekdayLabel, hasSchedule, scheduleSummary, isOrderDay, MAX_ORDER_SCHEDULES, normalizeSchedules, scheduleName, allOrderDays, orderIntervalDays, todaySchedules } from './orderScheduleUtil.js'
 
 // 2026-07-21 は火曜日
 const TUE = new Date(2026, 6, 21, 10, 0, 0)   // 火 10:00
@@ -32,23 +32,6 @@ describe('orderScheduleUtil', () => {
     expect(isOrderDay(sched, WED)).toBe(false)  // 水＝発注日でない
   })
 
-  it('nextOrderDayLabel は翌日以降で最も近い発注曜日（当日は含めない）', () => {
-    expect(nextOrderDayLabel(sched, TUE)).toBe('金')  // 火の次は金
-    expect(nextOrderDayLabel(sched, WED)).toBe('金')  // 水の次は金
-  })
-
-  it('deadlineStatus: 締切前は残り時間、過ぎたら超過', () => {
-    const before = deadlineStatus(sched, new Date(2026, 6, 21, 13, 0, 0))  // 13:00 → 締切15:00まで2時間
-    expect(before.past).toBe(false)
-    expect(before.label).toContain('あと2時間')
-    const after = deadlineStatus(sched, new Date(2026, 6, 21, 16, 0, 0))   // 16:00 → 超過
-    expect(after.past).toBe(true)
-    expect(after.label).toContain('超過')
-  })
-
-  it('deadlineStatus: 締切未設定は has=false', () => {
-    expect(deadlineStatus({ days: [2] }, TUE).has).toBe(false)
-  })
 
 })
 
@@ -97,12 +80,6 @@ describe('orderScheduleUtil（複数スケジュール）', () => {
     expect(scheduleName(null, 2)).toBe('発注3')
   })
 
-  it('hasAnySchedule は曜日を持つ行が1つでもあれば true', () => {
-    expect(hasAnySchedule(multi())).toBe(true)
-    expect(hasAnySchedule([])).toBe(false)
-    expect(hasAnySchedule(null)).toBe(false)
-  })
-
   it('allOrderDays は全スケジュールの和集合（昇順・重複なし）', () => {
     expect(allOrderDays(multi())).toEqual([1, 2, 5])
     expect(allOrderDays([])).toEqual([])
@@ -118,17 +95,6 @@ describe('orderScheduleUtil（複数スケジュール）', () => {
   it('todaySchedules は今日が発注日のものだけ返す', () => {
     expect(todaySchedules(multi(), TUE).map(s => s.name)).toEqual(['青果'])
     expect(todaySchedules(multi(), WED)).toEqual([])
-  })
-
-  it('nextScheduleOccurrence は翌日以降の最も近い発注（当日は含めない）', () => {
-    expect(nextScheduleOccurrence(multi(), TUE)).toEqual({ dayLabel: '金', names: ['青果'] })
-    expect(nextScheduleOccurrence(multi(), FRI)).toEqual({ dayLabel: '月', names: ['肉'] })
-    expect(nextScheduleOccurrence([], TUE)).toBe(null)
-  })
-
-  it('nextScheduleOccurrence は同じ曜日の複数スケジュールをまとめる', () => {
-    const list = normalizeSchedules([{ name: 'A', days: [5] }, { name: 'B', days: [5] }])
-    expect(nextScheduleOccurrence(list, TUE)).toEqual({ dayLabel: '金', names: ['A', 'B'] })
   })
 
   // カードは曜日と締切を別行に出すので、要約と分けた days / deadlineAt を持たせている。

@@ -3,20 +3,16 @@ import { ref } from 'vue'
 // 日誌で見ている日（外＝ホームや棚卸の詳細からもこの日を指定して開く）。'' は今日
 export const journalDate = ref('')
 // 日誌を開いたときは月のカレンダー（User決定 2026-11-05）。外から「この日を開いて」と頼まれたときだけ、その日を開いて始める
-let _openOnMount = false, _itemOnMount: unknown = null
+let _openOnMount = false
 /** その日を開く（一覧。予定ボードはやめた・User 2026-11-30） */
 export function openJournalDay(d: string) { journalDate.value = d; _openOnMount = true }
 /** カレンダー（月）を開く（ホームの「カレンダー ›」から・User 2026-11-30） */
 export function openJournalMonth() { journalDate.value = ''; _openOnMount = false }
-/** その日を開いて、さらに中身のシートも開く（ホームの「店の今」から・User 2026-11-08）
- *  item: { type: 'task'|'progress', id } | { type: 'list', clId, slot } */
-export function openJournalItem(d: string, item: unknown) { openJournalDay(d); _itemOnMount = item }
 /** 開くときに1回だけ、外から頼まれた開き方を受け取って消す（次に開くときに持ち越さない） */
-function _takeMountRequest(): { open: boolean, item: unknown } {
-  const req = { open: _openOnMount, item: _itemOnMount }
+function _takeMountRequest(): boolean {
+  const open = _openOnMount
   _openOnMount = false
-  _itemOnMount = null
-  return req
+  return open
 }
 /** 開いている業務のカレンダーで、その日を開く（再読み込みで開き直す・nav.js の day 層） */
 export const journalDayReq = ref('')
@@ -47,9 +43,9 @@ import TaskAddSheet from './TaskAddSheet.vue'
 import ChecklistTemplatesPage from './ChecklistTemplatesPage.vue'
 import CopyDatesSheet from './CopyDatesSheet.vue'
 import { addTemplate, pullTemplates } from '../composables/useTemplates.js'
-import { pullChecklists, checklists, checklistsForDay, saveChecklist, newItemId, markChecklistItem, canMarkChecklist, canUnmark } from '../composables/useChecklists.js'
+import { pullChecklists, checklistsForDay, saveChecklist, newItemId, markChecklistItem, canMarkChecklist, canUnmark } from '../composables/useChecklists.js'
 import { isSimple, WHOLE } from '../services/checklistSchedule.js'
-import { tasksOn, eventsOn, aliveEvents, overdueTasks, carriedTasks, somedayTasks, addTask, pullTasks, editTask, setTaskAssign, dueProgress, reopenProgress, toggleTask, canToggleTask, canEditTask, aliveTasks, progressTasks, isStale } from '../composables/useTasks.js'
+import { tasksOn, eventsOn, aliveEvents, overdueTasks, carriedTasks, somedayTasks, addTask, pullTasks, editTask, setTaskAssign, dueProgress, reopenProgress, toggleTask, canToggleTask, canEditTask, progressTasks, isStale } from '../composables/useTasks.js'
 import { can, staffNames, loadStaffNames, getSessions } from '../composables/useAuth.js'
 import { useHistory } from '../composables/useHistory.js'
 import { useOrders } from '../composables/useOrders.js'
@@ -80,9 +76,7 @@ const emit = defineEmits<{ viewSession: [s: unknown], openUpgrade: [], resume: [
 const today = localDateKey()
 // 外（ホーム・履歴の画面）からこの日を指定して開く。'' は月だけ
 const date = journalDate
-const _mountReq = _takeMountRequest()
-const open = ref(_mountReq.open && !!date.value)
-const _item0 = _mountReq.item
+const open = ref(_takeMountRequest() && !!date.value)
 const origin = ref<object | null>(null)
 watch(date, v => { if (v) open.value = true })
 watch(journalDayReq, d => { if (!d) return; journalDayReq.value = ''; date.value = d; open.value = true }, { immediate: true })
@@ -238,18 +232,7 @@ function openSpan(id: string) {
   if (ev) { picked.value = ev; return }
   progOpen.value = progressTasks.value.find(t => t.id === id) ?? null
 }
-// 外から頼まれた中身を開く（無くなっていれば日だけ）
-function _openOutside(it: unknown) {
-  if (!isRecord(it)) return
-  if (it.type === 'event') { const ev = aliveEvents.value.find(t => t.id === it.id); if (ev) picked.value = ev; return }
-  if (it.type === 'task') picked.value = aliveTasks.value.find(t => t.id === it.id) ?? null
-  else if (it.type === 'progress') progOpen.value = progressTasks.value.find(t => t.id === it.id) ?? null
-  else if (it.type === 'list') {
-    const cl = checklists.value.find(c => c.id === it.clId)
-    if (cl) clRun.value = { cl, date: date.value || today, slot: typeof it.slot === 'string' ? it.slot : '' }
-  }
-}
-onMounted(() => _openOutside(_item0))
+// 一覧の行を押したら、その中身を開く
 function openItem(x: TlRow) {
   const r = x.ref
   if (r.type === 'task') picked.value = r.task   // やること・イベントとも詳細の画面（直すのは中の「直す」から・User 2026-12-06）

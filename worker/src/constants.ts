@@ -56,12 +56,11 @@ export const MAX_SESSION_LINES = 2_000
 // ── D1 の実行上限（2026-08-09 に公式資料で確認）────────────────────────────────
 // https://developers.cloudflare.com/d1/platform/limits/
 //
-// この4つは実装の前提であって、推測値ではない。値を変えるときは必ず公式資料を再確認する。
+// 実装の前提であって、推測値ではない。値を変えるときは必ず公式資料を再確認する。
+// コードが使うのは下の2つ。ほかの上限（SQL の文の長さ 100,000 バイト・1つの問い合わせ 30 秒・
+// Workers Paid の 1回の呼び出し 1,000 本）は、コードがその値で何も決めていないので定数にしない。
 export const D1_MAX_BOUND_PARAMS         = 100        // Maximum bound parameters per query
-export const D1_MAX_STATEMENT_BYTES      = 100_000    // Maximum SQL statement length
-export const D1_MAX_QUERY_DURATION_MS    = 30_000     // Maximum SQL query duration
 export const D1_QUERIES_PER_INVOCATION_FREE = 50      // Queries per Worker invocation (Free)
-export const D1_QUERIES_PER_INVOCATION_PAID = 1_000   // 同（Workers Paid）
 
 // **未確定**: batch() 内の各 statement が上の「Queries per Worker invocation」へ
 // 1件ずつ数えられるのかは、公式資料に明記がない。limits ページは
@@ -72,7 +71,6 @@ export const D1_QUERIES_PER_INVOCATION_PAID = 1_000   // 同（Workers Paid）
 //
 // したがって実装は**厳しい側（1 statement = 1 query）を仮定**して上限を決める。
 // 実D1での計測は未実施。実測は release gate へ残す（WEB-07）。
-export const D1_BATCH_STATEMENTS_COUNT_INDIVIDUALLY = true
 
 // 1リクエストの D1 呼び出しのうち、明細 batch 以外に消費する本数。
 //   verifyAuth: auth_tokens SELECT + stores SELECT = 2

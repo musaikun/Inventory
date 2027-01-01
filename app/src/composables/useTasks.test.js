@@ -42,7 +42,6 @@ describe('useTasks', () => {
     expect(t.text).toBe('冷凍庫の霜取り')
     expect(t.createdBy).toBe('高木')
     expect(T.tasksOn('2026-10-04').map(x => x.text)).toEqual(['冷凍庫の霜取り'])
-    expect(T.isMyTask(t)).toBe(true)
     await flush()
     expect(saved[0]).toMatchObject({ id: t.id, text: '冷凍庫の霜取り', pushEndpoint: 'https://push.example/me' })
     expect(T.addTask('2026-10-04', '   ')).toBeNull()
@@ -50,11 +49,9 @@ describe('useTasks', () => {
 
   it('完了・消すも同じ経路で送る。完了したものは消せない。消したものは一覧と点から外れる', async () => {
     const t = T.addTask('2026-10-05', '点検')
-    expect(T.openTaskCounts.value.has('2026-10-05')).toBe(true)
     T.toggleTask(t.id)
     expect(T.tasksOn('2026-10-05')[0].doneAt).toBeTruthy()
     expect(T.tasksOn('2026-10-05')[0].doneBy).toBe('高木')
-    expect(T.openTaskCounts.value.has('2026-10-05')).toBe(false)
     expect(T.removeTask(t.id)).toBeNull()                 // 完了したものは誰も消せない
     T.toggleTask(t.id)                                    // その日のうちなら本人が取り消せる
     T.removeTask(t.id)
@@ -72,7 +69,6 @@ describe('useTasks', () => {
     remote = [old, { id: 'b', date: '2026-10-06', text: '業者の点検', createdBy: '山田', createdById: 'other', createdAt: later, updatedAt: later }]
     await T.pullTasks()
     expect(T.newTasks.value.map(t => t.text)).toEqual(['業者の点検'])
-    expect(T.isNewTask(T.tasksOn('2026-10-06')[0])).toBe(true)
     // 自分の追加は新着にしない
     T.addTask('2026-10-06', '自分の')
     expect(T.newTasks.value.map(t => t.text)).toEqual(['業者の点検'])
@@ -130,7 +126,6 @@ describe('useTasks', () => {
     expect(t).toMatchObject({ date: '', dueTime: null })
     expect(T.somedayTasks.value.map(x => x.id)).toEqual([t.id])
     expect(T.overdueTasks('2026-10-13')).toEqual([])
-    expect(T.openTaskCounts.value.size).toBe(0)
     T._reloadTasks()
     expect(T.somedayTasks.value).toHaveLength(1)                    // 端末に残る
     T.editTask(t.id, { date: '2026-10-20', dueTime: '09:00' })

@@ -111,12 +111,6 @@ export const somedayTasks = computed(() => _data.list
   .filter(t => _todo(t) && t.date === '' && !t.doneAt)
   .sort((a, b) => (a.createdAt || '').localeCompare(b.createdAt || '')))
 
-/** 日付 → まだ終わっていないやることの数。カレンダーの印に使う */
-export const openTaskCounts = computed(() => {
-  const m = new Map<string, number>()
-  for (const t of _data.list) if (_todo(t) && !t.doneAt && t.date) m.set(t.date, (m.get(t.date) || 0) + 1)
-  return m
-})
 /** 日付 → { total: その日のやることの数, open: まだ終わっていない数 }。月のマスの件数と状態に使う（2026-10-14） */
 export const taskDayStats = computed(() => {
   const m = new Map<string, { total: number, open: number }>()
@@ -404,7 +398,6 @@ export const newTasks = computed(() => {
     .filter(t => _alive(t) && !isMeId(t.createdById) && t.createdBy !== AUTO_BY && (t.createdAt || '') > seen && (t.createdAt || '') > since && !ids.has(t.id))
     .sort((a, b) => (a.createdAt || '').localeCompare(b.createdAt || ''))
 })
-export function isNewTask(t: unknown): boolean { return isRecord(t) && newTasks.value.some(x => x.id === t.id) }
 /** 1件を開いて確かめた（「新」を消す） */
 export function markTaskSeen(id: unknown): void {
   if (!id || _seenIds.value.has(id)) return
@@ -418,7 +411,6 @@ export function markTasksSeen(): void {
   try { localStorage.setItem(STORAGE_KEYS.tasksSeen, _seenAt.value) } catch { /* 端末に保存できない・読めないときは諦める */ }
 }
 
-export function isMyTask(t: unknown): boolean { return isRecord(t) && isMeId(t.createdById) }
 /** 自分が担当のやること（特定の人で自分） */
 export function isAssignedToMe(t: unknown): boolean { return isRecord(t) && t.assign === 'person' && isMeId(t.assigneeId) }
 

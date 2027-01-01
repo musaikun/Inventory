@@ -7,7 +7,7 @@ covers:
   - app/src/composables/syncConnect.ts
   - worker/src/RoomDO.ts
   - worker/src/StoreFeedDO.ts
-reviewed: 2026-12-31
+reviewed: 2027-01-01
 ---
 
 # 同期アーキテクチャ仕様
@@ -203,7 +203,7 @@ DO → クライアント:   joined / update / remove / order_update / order_rem
 | メッセージ | 向き | 内容 | 備考 |
 |---|---|---|---|
 | `item_add_request`  | ゲスト → DO → ホスト | `requestId` / `name` / `unit` / `code` | DO が `fromDeviceId` / `fromDeviceName` を付ける |
-| `item_add_response` | ホスト → DO → 申請者 | `requestId` / `approved` / `name` | **`_isHost` 検証あり**。ホスト不在なら DO が `reason:'host_offline'` で即返す |
+| `item_add_response` | ホスト → DO → 申請者 | `requestId` / `approved` / `name` | **`isHost` で確かめる**。ホスト不在なら DO が `reason:'host_offline'` で即返す |
 
 非表示の申請（`item_hide_request` / `item_hide_response`）は D-067（2026-12-05）でやめた。DO も中継しない
 （参加済みなら黙って捨てる。未参加なら他の未知の type と同じく `join_required`）。
