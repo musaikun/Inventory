@@ -62,6 +62,7 @@ function addFirstAxis() {
             <b><LineIcon name="route" tone /> 導線作成</b>
             <small v-if="hasRoute">{{ routeLabel }}</small>
             <small v-else>棚卸で歩く順番。場所ごとに品目を入れ、その順で数えます</small>
+            <small v-if="!hasRoute && routeStats.total" class="more">まだ決まっていません</small>
             <span v-if="hasRoute" class="ht-sh-bar" aria-hidden="true"><span :style="{ width: (routeStats.total ? routeStats.done / routeStats.total * 100 : 0) + '%' }"></span></span>
             <small v-if="hasRoute && routeStats.more" class="more">2か所以上の途中 {{ routeStats.more }}品目</small>
           </button>

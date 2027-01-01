@@ -176,7 +176,7 @@ describe('セッションの中断・破棄', () => {
     await click(host.querySelector('.home-btn'))
     await flush(10)
     expect(document.querySelector('.leave-btn')).toBeNull()
-    expect((await goShortcut('棚卸'))?.textContent).toContain('中断中')
+    expect((await goShortcut('棚卸'))?.getAttribute('aria-label')).toContain('中断中')
   }, 20000)
 
   it('ひとりの棚卸では大きな「ルームを作成」カードを出さず、見出しの小さな「招待する」から作る', async () => {

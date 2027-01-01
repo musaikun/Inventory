@@ -5,7 +5,7 @@ import type { BuiltReport } from '../services/reportBuild.js'
 /**
  * 帳票（メニューの「帳票」・User決定 2026-12-04・モック https://claude.ai/artifact/3qCHeCwgRuQB8JVDCdPtwN）。
  * 月を選び、帳票を押すと確認のページ（ReportPreviewPage・2026-12-07。以前は同じシートの中の見本）。そこで PDF・Excel・CSV に出す。中身は services/reportBuild.js、ファイルは utils/reportFile.js。
- * 金額を見る権限（money）が無い人は、金額の列なしで出す。今までの「書き出す」は下の「データの書き出し」から
+ * 金額を見る権限（money）が無い人は、金額の列なしで出す。元のデータの書き出しは「データ管理」から（DataPort）
  */
 import { ref, computed } from 'vue'
 import { can, storeName } from '../composables/useAuth.js'
@@ -20,7 +20,7 @@ import { viewCols, downloadReport, printReport } from '../utils/reportFile.js'
 import ReportPreviewPage from './ReportPreviewPage.vue'
 import { localDateKey } from '../utils/localDate.js'
 
-const emit = defineEmits(['close', 'data'])
+const emit = defineEmits(['close'])
 // 戻るは DataPort の層が受ける（開いているのは DataPort の picker）
 const { config } = useConfig()
 const { getSnapshots } = useHistory()
@@ -97,9 +97,6 @@ async function out(fmt: string) {
               <span v-else class="rpp-go" aria-hidden="true"><LineIcon name="right" /></span>
             </button>
           </div>
-          <button type="button" class="rpp-data" @click="emit('data')">
-            <b>データの書き出し</b><span aria-hidden="true"><LineIcon name="right" /></span>
-          </button>
         </div>
       </div>
     </section>
@@ -127,8 +124,6 @@ async function out(fmt: string) {
 .rpp-k b { flex: 1; min-width: 0; font-size: 15px; }
 .rpp-go { flex: none; font-size: 18px; font-weight: 700; color: #a9bcc2; }
 .rpp-k em { flex: none; font-style: normal; font-size: 11px; font-weight: 800; color: #4c6a72; background: #edf5f7; border-radius: 6px; padding: 2px 6px; }
-.rpp-data { display: flex; align-items: center; gap: 8px; width: 100%; margin-top: 4px; padding: 10px 12px; border: 1.5px dashed #c6d9de; border-radius: 14px; background: none; font: inherit; text-align: left; color: #12303a; cursor: pointer; }
-.rpp-data b { flex: 1; min-width: 0; font-size: 14px; }
 @media (min-width: 860px) {
   .rpp-bg { align-items: center; }
   .rpp { border-radius: 18px; }

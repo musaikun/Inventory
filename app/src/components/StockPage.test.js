@@ -205,6 +205,7 @@ describe('品目シートから入庫・出庫', () => {
   })
 
   it('棚卸の最中は入出庫を出さない', async () => {
+    ;(await import('../composables/stocktakeLock.js')).stocktakeState.value = 'open'
     await mount({ stocktakeOpen: true })
     await openSheet()
     expect(host.querySelector('.is-adj')).toBeNull()

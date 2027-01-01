@@ -172,7 +172,7 @@ describe('途中の棚卸・発注の品目の数（業務の今日）', () => {
 })
 
 describe('ホームの棚卸・発注のボタン（ルームの状態）', () => {
-  const badge = label => shortcut(label).textContent
+  const badge = label => shortcut(label).getAttribute('aria-label')
   it('同じセッションのルームに人がいれば「数えています」、ほかは「中断中」', async () => {
     H.sessionList = [STOCK, ORDER]
     H.rooms.stock = { isActive: true, sessionId: 's1', participants: [{ name: 'A' }] }

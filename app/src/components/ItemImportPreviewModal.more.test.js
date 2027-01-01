@@ -248,7 +248,7 @@ describe('取り込む', () => {
     await check(merge); await check(replace)
     expect(box('上記を理解したうえで').checked).toBe(false)
     expect(btn('全入れ替えする').disabled).toBe(true)
-    expect(text('.danger-warn')).toContain('先に「データの書き出し › 品目」でバックアップを取ることをおすすめします。')
+    expect(text('.danger-warn')).toContain('先に「データ管理 › 書き出す › 品目」でバックアップを取ることをおすすめします。')
   })
 })
 

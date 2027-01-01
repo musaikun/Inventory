@@ -13,6 +13,7 @@
  * - 入庫に日付（期限のあるものは期限・ないものは買った日）。入庫1回ごとに別の束として残りを出す（User決定 2026-10-27）
  * 発注点・目安・補充目標はここに出さない（発注点は管理タブへ移す）。
  */
+import { stocktakeLockText } from '../composables/stocktakeLock.js'
 import LineIcon from './LineIcon.vue'
 import { ref, computed, watch } from 'vue'
 import { useHorizontalSwipe } from '../composables/useSwipe.js'
@@ -182,7 +183,7 @@ watch(() => props.item, () => { note.value = ''; selDay.value = localDateKey() }
         </div>
       </section>
 
-      <div v-if="stocktakeOpen" class="is-locked" role="status">棚卸の最中は、ここで入庫・出庫できません。棚卸が終わると使えます。</div>
+      <div v-if="stocktakeOpen" class="is-locked" role="status">{{ stocktakeLockText }}</div>
       <!-- 入れる・減らすは在庫の画面のテンキーで入れ、下の帯の「記録」で残す（D-050・2026-12-03） -->
       <div v-else-if="canMove" class="is-adj">
         <button type="button" class="in" @click="emit('adjust', 'in')"><LineIcon name="plus" /> 入れる</button>

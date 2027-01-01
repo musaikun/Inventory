@@ -39,6 +39,7 @@ const StaffPage = defineAsyncComponent(() => import('./StaffPage.vue'))   // 開
 import { staffPageOpen } from '../composables/staffNav.js'
 import DataPort from './DataPort.vue'
 import { useSessionLauncher } from '../composables/useSessionLauncher.js'
+import { stocktakeLocked } from '../composables/stocktakeLock.js'
 import { deleteSnapshotFromD1 } from '../composables/useStore.js'
 import { useConfig } from '../composables/useConfig.js'
 import { useHistory } from '../composables/useHistory.js'
@@ -184,7 +185,7 @@ const showOrderBase = ref(false)
 // スタッフの管理（段 2-1・管理者だけ）。ホームのカードと参加申請のやることから開く（2026-10-14・管理から移した）
 const showStaff = staffPageOpen
 
-// ── 取り込む・書き出す・品目ファイル（User決定 2026-10-14）──
+// ── 帳票・データ管理・品目ファイル ──
 const portRef = ref<{ open: (k: string) => void } | null>(null)
 const itemFileInput = ref<HTMLInputElement | null>(null)
 /** 品目が0件の画面の「ファイルからまとめて取込」: 管理へ移さず、その場でファイル選択を開く（押した操作の中で開く） */
@@ -210,7 +211,7 @@ watch(showHistory, v => { if (v) launcher.loadDiscarded?.() })
 function onHistoryDay(d: string) { showHistory.value = false; openJournalDay(d); goTab('calendar') }
 function onHomeGo(k: string) {
   if (k === 'staff') showStaff.value = true
-  else if (k === 'import' || k === 'export') portRef.value?.open(k)
+  else if (k === 'reports' || k === 'data') portRef.value?.open(k)
   else if (k === 'report') { if (canSeeReport.value) showReport.value = true }
   else if (k === 'settings') showSettings.value = true
   else if (k === 'history' || k === 'changes') { historyTab.value = k === 'changes' ? k : ''; showHistory.value = true }   // changes: 店の変更から（品目のお知らせ）
@@ -310,6 +311,7 @@ watch(loading, v => { if (!v) nextTick(() => restoreLayers()) }, { immediate: tr
         @first-count="startStockEmpty"
         @go="onHomeGo"
         @stock="openStockSheet"
+        @recheck="launcher.load({ quiet: true })"
         @order="openOrderSheet"
         @resume="resume"
         @add="targets=>workRef?.chooseAdd(targets)"
@@ -324,7 +326,7 @@ watch(loading, v => { if (!v) nextTick(() => restoreLayers()) }, { immediate: tr
       <StockPage
         ref="stockRef"
         embedded
-        :stocktake-open="!!activeSession"
+        :stocktake-open="stocktakeLocked"
         @open-master="pickItemFile"
         @start-session="startStockEmpty"
       >
@@ -398,7 +400,7 @@ watch(loading, v => { if (!v) nextTick(() => restoreLayers()) }, { immediate: tr
     </MasterManagePage>
     </SettingsPage>
     <StaffPage v-if="showStaff" @close="showStaff = false" />
-    <!-- 取り込む・書き出す（ホームのカードから。管理から移した・2026-10-14） -->
+    <!-- 帳票・データ管理（取り込む・書き出す。ホームのカードから） -->
     <DataPort ref="portRef" />
     <!-- 品目リストのファイル選択（品目が0件の画面から、その場で開く） -->
     <input

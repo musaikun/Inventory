@@ -14,7 +14,7 @@ import {
 import { useEscapeKey } from '../composables/useEscapeKey.js'
 import { FREE_ITEM_LIMIT, limitsEnforced } from '../utils/planLimits.js'
 import { useItemImportPreview, type ItemImportResult } from '../composables/useItemImportPreview.js'
-import { STOCKTAKE_LOCK_TEXT } from '../composables/stocktakeLock.js'
+import { stocktakeLockText } from '../composables/stocktakeLock.js'
 import LoadingSpinner from './LoadingSpinner.vue'
 import ItemImportFileWarnings from './ItemImportFileWarnings.vue'
 import ItemImportPackHints from './ItemImportPackHints.vue'
@@ -136,7 +136,7 @@ useEscapeKey(requestClose)
             <input v-model="mode" type="radio" :value="IMPORT_MODE_REPLACE" :disabled="stocktakeOpen" />
             <span class="mode-body">
               <span class="mode-name">全入れ替え</span>
-              <span v-if="stocktakeOpen" class="mode-desc"><LineIcon name="lock" /> {{ STOCKTAKE_LOCK_TEXT }}</span>
+              <span v-if="stocktakeOpen" class="mode-desc"><LineIcon name="lock" /> {{ stocktakeLockText }}</span>
               <span v-else class="mode-desc">
                 現在の品目をすべて捨て、ファイルの内容だけにします。
                 こちらも戻せるのは取込の直後に1回だけです。
@@ -263,7 +263,7 @@ useEscapeKey(requestClose)
             単価・別名・分類など、削除される品目に紐づく設定も一緒に消えます。
             取込の直後にかぎり「取込前に戻す」で1回だけ戻せますが、この端末のメモリ上だけの退避です。
             画面を再読み込みしたり、品目を他の操作で変更したりすると戻せなくなります。
-            <span v-if="counts.removed > 0">先に「データの書き出し › 品目」でバックアップを取ることをおすすめします。</span>
+            <span v-if="counts.removed > 0">先に「データ管理 › 書き出す › 品目」でバックアップを取ることをおすすめします。</span>
           </p>
           <ul v-if="removedSample.length" class="name-list">
             <li v-for="n in removedSample" :key="n">{{ n }}</li>

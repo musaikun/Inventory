@@ -1,5 +1,5 @@
-// 取り込む・書き出す: 権限が無ければ開かない。取り込みは種類を選ぶ（品目・過去の納品・過去の棚卸）。書き出しは帳票→データの書き出し
-import { describe, it, expect, afterEach, vi } from 'vitest'
+// 帳票とデータ管理: 権限が無ければ開かない。データ管理に、取り込む種類（品目・過去の納品・過去の棚卸）と書き出しを並べる
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { createApp, h, nextTick, ref, defineComponent } from 'vue'
 import { seen } from '../test-stubs/seen.js'
 
@@ -24,7 +24,7 @@ vi.mock('../composables/useDataImport.js', async () => {
   return { useDataImport: () => st }
 })
 const stub = (name, emits = []) => ({ default: defineComponent({ name, emits: ['close', ...emits], setup: (_, { emit }) => () => h('div', { class: `stub-${name}`, onClick: () => emit(emits[0] ?? 'close') }) }) })
-vi.mock('./ReportsPage.vue', () => stub('ReportsPage', ['data']))
+vi.mock('./ReportsPage.vue', () => stub('ReportsPage'))
 vi.mock('./ExportSheet.vue', () => stub('ExportSheet'))
 vi.mock('./DeliveryImportModal.vue', () => stub('DeliveryImportModal'))
 vi.mock('./PastStocktakeImportModal.vue', () => stub('PastStocktakeImportModal'))
@@ -46,32 +46,36 @@ afterEach(async () => {
   Object.assign(H, { can: true, notified: [], delivery: [], stocktake: [], dismissed: 0, saved: 0 })
   H.st.askRecipe.value = null; H.st.savedRecipe.value = ''
   const { settingsSection } = await import('../composables/appMenuState.js'); settingsSection.value = null
-  const { stocktakeOpen } = await import('../composables/stocktakeLock.js'); stocktakeOpen.value = false
 })
 const $ = s => document.querySelector(s)
 const rows = () => [...document.querySelectorAll('.mm-row')].map(r => [r.querySelector('.mm-row-title').textContent, r.querySelector('.mm-row-sub').textContent.replace(/\s+/g, ' ').trim()])
 
-describe('取り込む・書き出す', () => {
-  it('取り込みは種類を選ぶ。覚えている読み方の名前を出す（3つ以上は「ほか」）', async () => {
+beforeEach(async () => { (await import('../composables/stocktakeLock.js')).stocktakeState.value = 'none' })
+describe('帳票とデータ管理', () => {
+  it('データ管理: 取り込む種類と書き出しを並べる。覚えている読み方の名前を出す（3つ以上は「ほか」）', async () => {
     const port = await mount()
-    port.value.open('import'); await tick()
+    port.value.open('data'); await tick()
     expect(rows()).toEqual([
       ['品目', 'CSV・Excel から（PDF はβ）・既存の品目は消えません'],
       ['過去の納品', 'CSV・Excel・PDF から（既定は入庫・種別列で出庫も） ・覚えている読み方: 業者A・業者B ほか1件'],
       ['過去の棚卸', 'CSV・Excel・PDF から。消費・適正在庫・発注の理論値に必要 ・覚えている読み方: 月末表'],
+      ['Excel・CSV に書き出す', '品目・棚卸・発注・入出庫・業務の記録'],
     ])
     $('.mm-pick-close').click(); await tick()
     expect($('.mm-pick')).toBeNull()
   })
 
   it('棚卸の最中は過去の納品だけ押せない。理由を出し、?の説明は読める。終わると押せる', async () => {
-    const { stocktakeOpen } = await import('../composables/stocktakeLock.js')
-    stocktakeOpen.value = true
+    const { stocktakeState } = await import('../composables/stocktakeLock.js')
+    stocktakeState.value = 'open'
     const port = await mount()
-    port.value.open('import'); await tick()
+    port.value.open('data'); await tick()
     const row = i => document.querySelectorAll('.mm-row')[i]
     expect(row(1).getAttribute('aria-disabled')).toBe('true')
     expect(row(1).textContent).toContain('棚卸が終わると使えます')
+    stocktakeState.value = 'unknown'; await tick()   // 読めていないときも開けない（User 2027-01-01）
+    expect(row(1).getAttribute('aria-disabled')).toBe('true')
+    expect(row(1).textContent).toContain('棚卸の状態を確認できません')
     expect([row(0), row(2)].map(r => r.getAttribute('aria-disabled'))).toEqual([null, null])
     const pick = vi.spyOn(HTMLInputElement.prototype, 'click').mockImplementation(() => {})
     row(1).click(); await tick()
@@ -79,7 +83,7 @@ describe('取り込む・書き出す', () => {
     expect($('.mm-pick')).not.toBeNull()
     row(1).querySelector('.mm-help-btn').click(); await tick()
     expect($('.mm-help')).not.toBeNull()
-    stocktakeOpen.value = false; await tick()
+    stocktakeState.value = 'none'; await tick()
     row(1).click(); await tick()
     expect(pick).toHaveBeenCalledTimes(1)
     pick.mockRestore()
@@ -88,7 +92,7 @@ describe('取り込む・書き出す', () => {
   it('権限が無ければ開かずに理由を出す', async () => {
     H.can = false
     const port = await mount()
-    port.value.open('import'); await tick()
+    port.value.open('data'); await tick()
     expect($('.mm-pick')).toBeNull()
     expect(H.notified).toEqual(['権限がありません（item.admin）'])
   })
@@ -96,7 +100,7 @@ describe('取り込む・書き出す', () => {
   it('「?」で説明を開け閉めする。品目は設定の取り込みへ', async () => {
     const { settingsSection } = await import('../composables/appMenuState.js')
     const port = await mount()
-    port.value.open('import'); await tick()
+    port.value.open('data'); await tick()
     document.querySelectorAll('.mm-help-btn')[1].click(); await tick()
     expect($('.mm-help').textContent).toContain('過去の納品履歴')
     expect($('.mm-tmpl-link')).not.toBeNull()
@@ -112,9 +116,9 @@ describe('取り込む・書き出す', () => {
     const [dIn, sIn] = document.querySelectorAll('input[type="file"]')
     const clicks = []
     dIn.click = () => clicks.push('delivery'); sIn.click = () => clicks.push('stocktake')
-    port.value.open('import'); await tick()
+    port.value.open('data'); await tick()
     document.querySelectorAll('.mm-row')[1].click(); await tick()
-    port.value.open('import'); await tick()
+    port.value.open('data'); await tick()
     document.querySelectorAll('.mm-row')[2].click(); await tick()
     expect(clicks).toEqual(['delivery', 'stocktake'])
     const f = new File(['a,b'], 'nouhin.csv', { type: 'text/csv' })
@@ -124,14 +128,17 @@ describe('取り込む・書き出す', () => {
     expect(H.stocktake).toEqual([undefined])
   })
 
-  it('書き出しは帳票から。データの書き出しを閉じると帳票へ戻る', async () => {
+  it('書き出しはデータ管理から。閉じるとデータ管理へ戻る。帳票は帳票だけ', async () => {
     const port = await mount()
-    port.value.open('export'); await tick()
-    expect($('.stub-ReportsPage')).not.toBeNull()
-    $('.stub-ReportsPage').click(); await tick()
-    expect($('.stub-ExportSheet')).not.toBeNull()
+    port.value.open('data'); await tick()
+    document.querySelectorAll('.mm-row')[3].click(); await tick()
+    expect($('.mm-pick')).toBeNull()
     $('.stub-ExportSheet').click(); await tick()
-    expect($('.stub-ReportsPage')).not.toBeNull()
+    expect($('.mm-pick')).not.toBeNull()
+    $('.mm-pick-close').click(); await tick()
+    port.value.open('reports'); await tick()
+    $('.stub-ReportsPage').click(); await tick()
+    expect($('.stub-ReportsPage')).toBeNull()
   })
 
   it('取り込めたら読み方を覚えるか訊く。覚えたら知らせる', async () => {

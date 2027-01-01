@@ -1,29 +1,25 @@
 // ホームのメニューの1枚（HomeTop が組み、HomeMenuGrid が描く）
-export interface HomeBadge { text: string, kind: string }
-
 export interface HomeTile {
   key: string
   label: string
   /** 線のアイコンの path */
   d: readonly string[]
-  badge?: HomeBadge | null
-  /** 品目整理の印（導線・非表示の候補を別々に） */
-  badges?: readonly HomeBadge[]
+  /** 「！」を付ける知らせ。文字は出さず読み上げだけ。中身は押した先とお知らせに出す（User 2027-01-01） */
+  alert?: string
   /** 始まっている棚卸・発注（押すと続ける） */
   run?: boolean
   /** だれかがルームにいる（外の輪が回る） */
   live?: boolean
-  /** 棚卸の最中は在庫を直せない（鍵） */
-  lock?: boolean
+  /** 在庫を直せない理由（鍵） */
+  lock?: string
   ord?: boolean
-  hot?: boolean
   /** 準備中（押せない） */
   soon?: boolean
 }
 
 // メニューの分け方と並び（User決定 2026-12-24）。「AI とつなぐ」は押せるが「準備中」の段に置き、全部が1画面に収まるようにする（User 2027-01-01）
 const SECTIONS: readonly { key: string, label: string, tiles: readonly string[] }[] = [
-  { key: 'stock', label: '在庫', tiles: ['inventory', 'stock', 'order', 'sort', 'export', 'import'] },
+  { key: 'stock', label: '在庫', tiles: ['inventory', 'stock', 'order', 'sort', 'reports', 'data'] },
   { key: 'work', label: '業務', tiles: ['hub', 'sheets', 'staff'] },
   { key: 'records', label: '記録・設定', tiles: ['report', 'history', 'settings'] },
   { key: 'soon', label: '準備中', tiles: ['ai', 'linebot', 'haccp'] },

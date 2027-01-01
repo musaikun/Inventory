@@ -32,7 +32,7 @@ test('棚卸: 左へ払うと0、右へ払うとあとで数える。候補に�
   const peek = page.getByRole('button', { name: 'メニューへ' })
   if (await peek.isVisible().catch(() => false)) { await peek.click(); await page.waitForTimeout(600) }
   const card = page.locator('.ht-sc', { hasText: '品目整理' })
-  await expect(card.locator('.ht-bd')).toHaveText('非表示候補 1')
+  await expect(card).toHaveAccessibleName(/非表示の候補 1件/)
   await card.click()
   await page.locator('.ht-sh-b', { hasText: '非表示' }).click()
   await expect(page.locator('.hm-pane[data-k="cand"] .hm-row')).toContainText('なす')

@@ -8,7 +8,7 @@ import { matchRow } from '../services/deliveryImportMatch.js'
 import type { MatchContext, MatchResult } from '../services/deliveryImportMatch.js'
 import { existingLineKeys, lineKey, newImportBatchId } from '../utils/importBatch.js'
 import type { MovementLike } from '../utils/importBatch.js'
-import { STOCKTAKE_LOCK_TEXT } from '../composables/stocktakeLock.js'
+import { stocktakeLockText } from '../composables/stocktakeLock.js'
 import { buildImportMovements } from '../services/deliveryImportCommit.js'
 import type { ImportMovement } from '../services/deliveryImportCommit.js'
 
@@ -243,7 +243,7 @@ function onImport(): void {
           </span>
         </div>
 
-        <p v-if="stocktakeOpen" class="lock-note" role="status"><LineIcon name="lock" /> {{ STOCKTAKE_LOCK_TEXT }}</p>
+        <p v-if="stocktakeOpen" class="lock-note" role="status"><LineIcon name="lock" /> {{ stocktakeLockText }}</p>
         <div class="import-actions">
           <button class="btn btn-secondary" @click="$emit('close')">キャンセル</button>
           <button class="btn btn-primary" :disabled="!canImport" @click="onImport">

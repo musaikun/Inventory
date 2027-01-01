@@ -8,7 +8,7 @@
     <summary>推奨フォーマットを確認（自作する場合）</summary>
     <div class="format-body">
       <p class="format-intro">1行目はヘッダー行（スキップされます）。列2以降は省略可能です。</p>
-      <p class="format-intro">「データの書き出し › 品目」で書き出したファイルは、そのまま読み戻せます（並び替えの分類・発注点まで復元されます）。</p>
+      <p class="format-intro">「データ管理 › 書き出す › 品目」で書き出したファイルは、そのまま読み戻せます（並び替えの分類・発注点まで復元されます）。</p>
 
       <div class="col-table">
         <div class="col-row col-head">

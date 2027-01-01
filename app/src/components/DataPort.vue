@@ -1,8 +1,8 @@
 <script setup lang="ts">
 /**
- * 取り込む・書き出す（User決定 2026-10-14: 管理からホームへ移した）。
- * 入口は1つずつにして、押してから種類を選ぶ（品目リスト／過去の納品／過去の棚卸）。書き出しは ExportSheet.vue。
- * ホームのカードから open('import' | 'export') で開く。取込の確認画面・列指定・PDF・読み方の保存もここに持つ
+ * 帳票とデータ管理（取り込む・書き出す）。データ管理は1枚のシートに、取り込む種類（品目／過去の納品／過去の棚卸）と
+ * 書き出しの入口を並べる（User 2027-01-01。以前は「取り込み」と、帳票の中の「データの書き出し」）。書き出しは ExportSheet.vue。
+ * ホームのカードから open('data' | 'reports') で開く。取込の確認画面・列指定・PDF・読み方の保存もここに持つ
  */
 import { registerRestorer } from '../composables/nav.js'
 import { useLayerWhile } from '../composables/useEscapeKey.js'
@@ -11,7 +11,7 @@ import LineIcon from './LineIcon.vue'
 import { can, denyMessage } from '../composables/useAuth.js'
 import { ref, computed, onUnmounted } from 'vue'
 import { settingsSection } from '../composables/appMenuState.js'
-import { stocktakeOpen, STOCKTAKE_LOCK_TEXT } from '../composables/stocktakeLock.js'
+import { stocktakeLocked, stocktakeLockText } from '../composables/stocktakeLock.js'
 import { useDataImport } from '../composables/useDataImport.js'
 import DeliveryImportModal from './DeliveryImportModal.vue'
 import PastStocktakeImportModal from './PastStocktakeImportModal.vue'
@@ -70,9 +70,8 @@ const _recipeNames = (kind: string) => {
 const deliveryRecipes  = computed(() => _recipeNames('delivery'))
 const stocktakeRecipes = computed(() => _recipeNames('stocktake'))
 
-const picker = ref('')   // '' | 'import' | 'export'（帳票）| 'data'（データの書き出し）
+const picker = ref('')   // '' | 'reports'（帳票）| 'data'（データ管理）| 'export'（データ管理の中の書き出し）
 function openPicker(kind: string) {
-  // 取り込みは品目の管理（管理者）。書き出しは見るだけなので金額が見られる人なら可（段 2-3）
   if (!_mayPick(kind)) return
   activeHelp.value = ''; picker.value = kind
 }
@@ -80,10 +79,10 @@ function closePicker()    { picker.value = ''; activeHelp.value = '' }
 // 選んだらシートは閉じる。取込はこの後それぞれの確認画面が開く
 function runPick(fn: () => void) { closePicker(); fn() }
 // 戻るは、この画面を閉じる前にシートを閉じる（独自実装せず既存の段に乗せる）
-useLayerWhile(() => picker.value, () => closePicker(), { key: () => `port:${picker.value === 'data' ? 'export' : picker.value}` })
-useLayerWhile(() => picker.value === 'data', () => { picker.value = 'export' }, { key: 'port-data' })
-onUnmounted(registerRestorer('port', k => { if (k === 'import' || k === 'export') openPicker(k) }))
-onUnmounted(registerRestorer('port-data', () => { if (picker.value === 'export') picker.value = 'data' }))
+useLayerWhile(() => picker.value, () => closePicker(), { key: () => `port:${picker.value === 'export' ? 'data' : picker.value}` })
+useLayerWhile(() => picker.value === 'export', () => { picker.value = 'data' }, { key: 'port-export' })
+onUnmounted(registerRestorer('port', k => { if (k === 'reports' || k === 'data') openPicker(k) }))
+onUnmounted(registerRestorer('port-export', () => { if (picker.value === 'data') picker.value = 'export' }))
 
 // 確認画面は計画があるときだけ開く。計画が無いときの空の結果（取り込みの ID が無い）は、取り込めなかったとして返す
 async function confirmStocktake(dates?: string[]) {
@@ -96,19 +95,18 @@ defineExpose({ open: openPicker })
 
 <template>
   <div class="mp-port">
-    <!-- 取り込む / 書き出す の種類を選ぶ -->
-    <!-- 書き出す（種類・いつ・形式を選ぶ。2026-10-17） -->
-    <!-- 帳票（メニューの「帳票」・2026-12-04）。今までの書き出すは帳票の「データの書き出し」から -->
-    <ReportsPage v-if="picker === 'export'" @close="closePicker" @data="picker = 'data'" />
-    <ExportSheet v-if="picker === 'data'" @close="picker = 'export'" />
-    <div v-if="picker === 'import'" class="mm-pick-back pt-fade" @click.self="closePicker">
-      <div class="mm-pick" role="dialog" aria-modal="true" aria-label="取り込む種類を選ぶ">
+    <ReportsPage v-if="picker === 'reports'" @close="closePicker" />
+    <!-- 書き出す（種類・いつ・形式を選ぶ。2026-10-17）。閉じるとデータ管理へ戻る -->
+    <ExportSheet v-if="picker === 'export'" @close="picker = 'data'" />
+    <div v-if="picker === 'data'" class="mm-pick-back pt-fade" @click.self="closePicker">
+      <div class="mm-pick" role="dialog" aria-modal="true" aria-label="データ管理">
         <div class="mm-pick-head">
-          <span class="mm-pick-title">何を取り込みますか？</span>
+          <span class="mm-pick-title">データ管理</span>
           <button class="mm-pick-close" aria-label="閉じる" @click="closePicker"><LineIcon name="close" /></button>
         </div>
 
-        <template v-if="picker === 'import'">
+        <section aria-label="取り込む">
+          <h3 class="mm-pick-h">取り込む</h3>
           <div class="mm-row-wrap">
             <button class="mm-row" @click="runPick(() => settingsSection = 'import')">
               <span class="mm-row-ico"><LineIcon name="clipboard" tone /></span>
@@ -122,18 +120,18 @@ defineExpose({ open: openPicker })
             <div v-if="activeHelp === 'import'" class="mm-help">{{ HELP.import }}</div>
           </div>
           <div class="mm-row-wrap">
-            <button class="mm-row" :class="{ off: stocktakeOpen }" :aria-disabled="stocktakeOpen" @click="stocktakeOpen || runPick(pickDelivery)">
+            <button class="mm-row" :class="{ off: stocktakeLocked }" :aria-disabled="stocktakeLocked" @click="stocktakeLocked || runPick(pickDelivery)">
               <span class="mm-row-ico"><LineIcon name="receipt" tone /></span>
               <span class="mm-row-body">
                 <span class="mm-row-title">過去の納品</span>
-                <span v-if="stocktakeOpen" class="mm-row-sub">{{ STOCKTAKE_LOCK_TEXT }}</span>
+                <span v-if="stocktakeLocked" class="mm-row-sub">{{ stocktakeLockText }}</span>
                 <span v-else class="mm-row-sub">
                   CSV・Excel・PDF から（既定は入庫・種別列で出庫も）
                   <template v-if="deliveryRecipes">・覚えている読み方: {{ deliveryRecipes }}</template>
                 </span>
               </span>
               <span class="mm-help-btn" :class="{ on: activeHelp === 'delivery' }" @click.stop="toggleHelp('delivery')">?</span>
-              <span class="mm-row-arrow"><LineIcon :name="stocktakeOpen ? 'lock' : 'arrow'" /></span>
+              <span class="mm-row-arrow"><LineIcon :name="stocktakeLocked ? 'lock' : 'arrow'" /></span>
             </button>
             <div v-if="activeHelp === 'delivery'" class="mm-help">
               {{ HELP.delivery }}
@@ -155,7 +153,19 @@ defineExpose({ open: openPicker })
             </button>
             <div v-if="activeHelp === 'stocktake'" class="mm-help">{{ HELP.stocktake }}</div>
           </div>
-        </template>
+        </section>
+
+        <section aria-label="書き出す">
+          <h3 class="mm-pick-h">書き出す</h3>
+          <button class="mm-row" @click="activeHelp = ''; picker = 'export'">
+            <span class="mm-row-ico"><LineIcon name="upload" tone /></span>
+            <span class="mm-row-body">
+              <span class="mm-row-title">Excel・CSV に書き出す</span>
+              <span class="mm-row-sub">品目・棚卸・発注・入出庫・業務の記録</span>
+            </span>
+            <span class="mm-row-arrow"><LineIcon name="arrow" /></span>
+          </button>
+        </section>
 
       </div>
     </div>
@@ -181,7 +191,7 @@ defineExpose({ open: openPicker })
       :filename="deliveryFilename"
       :ctx="importCtx"
       :existing-movements="existingMovements()"
-      :stocktake-open="stocktakeOpen"
+      :stocktake-open="stocktakeLocked"
       @imported="onDeliveryImported"
       @map-columns="mapDeliveryColumns"
       @close="closeDelivery"
@@ -295,11 +305,12 @@ defineExpose({ open: openPicker })
   border-radius: 8px; padding: 9px 12px; margin: 8px 0 2px;
 }
 
-/* 取り込む / 書き出す の種類を選ぶシート */
+/* データ管理のシート */
 .mm-pick-back { position: fixed; inset: 0; z-index: 40; background: rgba(15, 23, 42, 0.45); display: flex; align-items: flex-end; justify-content: center; }
 .mm-pick { width: 100%; max-width: 560px; max-height: 84vh; overflow-y: auto; background: #fff; border-radius: 18px 18px 0 0; padding: 4px 12px 22px; box-shadow: 0 -8px 30px rgba(0,0,0,0.25); animation: mm-pick-up 0.22s cubic-bezier(0.22,0.8,0.28,1); }
 @keyframes mm-pick-up { from { transform: translateY(100%); } to { transform: translateY(0); } }
 .mm-pick-head { display: flex; align-items: center; gap: 10px; padding: 12px 4px 10px; }
+.mm-pick-h { margin: 6px 4px 8px; font-size: 13px; font-weight: 800; color: #3f5a62; }
 .mm-pick-title { font-size: 15px; font-weight: 800; color: #12303a; }
 .mm-pick-close { margin-left: auto; border: none; background: none; font-size: 18px; color: #587076; cursor: pointer; padding: 2px 6px; }
 @media (prefers-reduced-motion: reduce) { .mm-pick { animation: none; } }

@@ -63,21 +63,21 @@ const emit = defineEmits<{
         <div class="sh-s">{{ startedLabel(sameDay.startedAt) }} 開始 ・ 完了済み</div>
         <div class="note blue">たいていは続きか数え直しです。続きから開くと、数量・変更履歴・時間がそのまま残ります。</div>
         <button class="bb stock" type="button" @click="emit('resumeSameDay')"><LineIcon name="undo" /><span>続きから開く<small>今日の棚卸を直す</small></span></button>
-        <button class="bb" type="button" :disabled="startingKind === 'stock'" @click="emit('startStock', { force: true })"><LineIcon name="plus" /><span>別の棚卸として新しく始める<small>本当に2回数える日だけ</small></span></button>
+        <button class="bb" type="button" :disabled="startingKind === 'stock'" @click="emit('startStock', { force: true })"><LineIcon name="plus" /><span>{{ startingKind === 'stock' ? '始めています…' : '別の棚卸として新しく始める' }}<small>本当に2回数える日だけ</small></span></button>
       </template>
       <template v-else>
         <!-- 品目がまだ無い（サンプルのまま） -->
         <template v-if="!hasOwnList">
           <div class="sh-t">品目がまだありません</div>
           <div class="sh-s">数えながら、その場で品目を登録できます。</div>
-          <button class="bb stock" type="button" :disabled="startingKind === 'stock'" @click="emit('startStockEmpty')"><LineIcon name="users" /><span>数えながら登録して始める</span></button>
+          <button class="bb stock" type="button" :disabled="startingKind === 'stock'" @click="emit('startStockEmpty')"><LineIcon name="users" /><span>{{ startingKind === 'stock' ? '始めています…' : '数えながら登録して始める' }}</span></button>
           <button class="bb" type="button" @click="emit('close'); emit('pickItemFile')"><LineIcon name="file" tone /><span>ファイルから品目を取り込む</span></button>
         </template>
         <template v-else>
           <div class="sh-t">棚卸を始める</div>
           <div class="sh-s">数えた数が、今の在庫として確定します。</div>
           <div class="info"><div>前回<b>{{ lastStock || 'まだありません' }}</b></div><div>数える品目<b>{{ itemCount }}</b></div></div>
-          <button class="bb stock" type="button" :disabled="startingKind === 'stock'" @click="emit('startStock', {})"><LineIcon name="user" /><span>ひとりで始める<small>この端末だけで数える</small></span></button>
+          <button class="bb stock" type="button" :disabled="startingKind === 'stock'" @click="emit('startStock', {})"><LineIcon name="user" /><span>{{ startingKind === 'stock' ? '始めています…' : 'ひとりで始める' }}<small>この端末だけで数える</small></span></button>
           <button class="bb stock-soft" type="button" :disabled="startingKind === 'stock'" @click="emit('startStock', { room: true })"><LineIcon name="users" tone /><span>招待して始める<small>QRを出して、スタッフのスマホをつなぐ</small></span></button>
         </template>
         <!-- 破棄して24時間以内の棚卸は、ここから元に戻して続きから始める（ホームの上に帯を出さない・User決定 2026-10-04） -->
@@ -108,7 +108,7 @@ const emit = defineEmits<{
           <div>要補充<b class="warn">{{ reorderCount }}品目</b></div>
           <div>今日の発注日<b>{{ todaySchedules.length ? todaySchedules.join('・') : 'なし' }}</b></div>
         </div>
-        <button class="bb order" type="button" :disabled="startingKind === 'order'" @click="emit('startOrder', {})"><LineIcon name="receipt" /><span>ひとりで始める</span></button>
+        <button class="bb order" type="button" :disabled="startingKind === 'order'" @click="emit('startOrder', {})"><LineIcon name="receipt" /><span>{{ startingKind === 'order' ? '始めています…' : 'ひとりで始める' }}</span></button>
         <button class="bb order-soft" type="button" :disabled="startingKind === 'order'" @click="emit('startOrder', { room: true })"><LineIcon name="users" tone /><span>招待して発注する<small>QRを出して、スタッフのスマホをつなぐ</small></span></button>
         <button
           v-for="d in discardedOrder" :key="d.id" class="bb restore" type="button"

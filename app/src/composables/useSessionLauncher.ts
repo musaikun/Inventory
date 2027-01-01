@@ -8,7 +8,7 @@
 // ここは「何が起きたか」を返すだけにする。
 import { askConfirm, splitMessage } from './askConfirm.js'
 import { ref, computed, watch, type Ref } from 'vue'
-import { stocktakeOpen } from './stocktakeLock.js'
+import { stocktakeState } from './stocktakeLock.js'
 import { getSessions, createSession, deleteSession, logout, getDiscardedSessions, restoreSession, purgeUnfinishedSessions } from './useAuth.js'
 import { useConfig } from './useConfig.js'
 import { useHistory } from './useHistory.js'
@@ -18,6 +18,8 @@ import { feedLive, onFeed } from './useStoreFeed.js'
 
 // 常時接続がつながっている間は取りに行かない。残り時間の表示のため、時計だけ端末の中で進める
 const CLOCK_MS = 60_000
+// 始める直前の確かめに、この間に読んだ一覧は使い回す（開始シートを開いたときに読んでいる）
+const FRESH_MS = 10_000
 const LOAD_ERROR = '棚卸・発注の状態を読み込めませんでした'
 const START_ERROR = '棚卸を開始できませんでした'
 import { isSessionLocked, deleteConfirmMessage } from '../services/sessionLock.js'
@@ -46,8 +48,8 @@ const _localDateKey = (d: unknown): string => new Date(typeof d === 'number' ? d
 /** 状態と、使う他の composable */
 function _sessionLauncherSetup() {
   // 動くたびに変わる値（画面には出さない）。関数どうしで同じものを読み書きする
-  const lv: { _timer: ReturnType<typeof setInterval> | null, _offFeed: (() => void) | null, _stopWatch: (() => void) | null, _ms: number, _turn: number, _running: boolean, _onVis: (() => void) | null } = {
-    _timer: null, _offFeed: null, _stopWatch: null, _ms: 5000, _turn: 0, _running: false, _onVis: null,
+  const lv: { _timer: ReturnType<typeof setInterval> | null, _offFeed: (() => void) | null, _stopWatch: (() => void) | null, _ms: number, _turn: number, _running: boolean, _onVis: (() => void) | null, _reading: Promise<unknown> | null, _readAt: number } = {
+    _timer: null, _offFeed: null, _stopWatch: null, _ms: 5000, _turn: 0, _running: false, _onVis: null, _reading: null, _readAt: 0,
   }
   const { itemCount } = useConfig()
   const { getSnapshotBySessionId } = useHistory()
@@ -83,7 +85,7 @@ function _sessionLauncherSetup() {
   )
 
   // 一覧を読めたときだけ書く（読む前の空の一覧で鍵を外さない）
-  watch(sessions, () => { stocktakeOpen.value = !!activeSession.value }, { flush: 'sync' })
+  watch(sessions, () => { stocktakeState.value = activeSession.value ? 'open' : 'none' }, { flush: 'sync' })
 
   // 端末の履歴の1件（useHistory の値は確かめて読む）
   const _snapOf = (id: unknown): Record<string, unknown> => _rec(getSnapshotBySessionId(id))
@@ -130,13 +132,19 @@ type SessionLauncherAx = SessionLauncherBaseAx & ReturnType<typeof _sessionLaunc
  * quiet: 読み込み中の表示にしない（アプリに戻ってきたときの読み直し）。loading にすると
  * ホームの各タブが作り直され、入力途中のシート（業務の追加など）が消えていた（User報告 2026-11-28）
  */
-async function load(ax: SessionLauncherBaseAx, { quiet = false }: { quiet?: boolean } = {}): Promise<'ok' | 'unauthorized' | 'error'> {
+function load(ax: SessionLauncherBaseAx, opts: { quiet?: boolean } = {}): Promise<'ok' | 'unauthorized' | 'error'> {
+  const p = _load(ax, opts)
+  ax.lv._reading = p.catch(() => 'error')
+  return p
+}
+async function _load(ax: SessionLauncherBaseAx, { quiet = false }: { quiet?: boolean }): Promise<'ok' | 'unauthorized' | 'error'> {
   if (!quiet) { ax.loading.value = true; ax.error.value = '' }
-  const turn = ++ax.lv._turn
+  const turn = ++ax.lv._turn, code = shopCode.value, at = Date.now()
   try {
     const rows = _sessionRows(await getSessions())
     if (ax.error.value === LOAD_ERROR || ax.error.value === START_ERROR) ax.error.value = ''
-    if (turn === ax.lv._turn) ax.sessions.value = rows   // 後から頼んだ読み直しがあれば、古い返事で上書きしない
+    // 後から頼んだ読み直しや店の切り替えがあれば、古い返事で上書きしない
+    if (turn === ax.lv._turn && code === shopCode.value) { ax.sessions.value = rows; ax.lv._readAt = at }
     loadDiscarded(ax)
     return 'ok'
   } catch (e) {
@@ -267,14 +275,20 @@ async function startStock(ax: SessionLauncherAx, { force = false }: { force?: bo
   ax.startingKind.value = 'stock'
   ax.error.value = ''
   try {
-    // 始める直前に読み直す。画面の一覧は古いことがあり、別の端末で始まった棚卸に気づけない（User 2027-01-01）。
+    // 画面の一覧は古いことがあり、別の端末で始まった棚卸に気づけない（User 2027-01-01）。開始シートを開いたときの
+    // 読み直しがたった今なら、それを待って使う（通信を1回減らす）。そうでなければ読み直す。
     // 進行中があれば作らない（画面は activeSession を見て「続きから再開」に替わる）
-    ax.lv._turn++   // 途中の読み直しの古い返事で上書きさせない
-    ax.sessions.value = _sessionRows(await getSessions())
+    await ax.lv._reading
+    if (Date.now() - ax.lv._readAt > FRESH_MS) {
+      ax.lv._turn++   // 途中の読み直しの古い返事で上書きさせない
+      ax.sessions.value = _sessionRows(await getSessions())
+    }
     if (ax.activeSession.value) return null
     const done = ax.todayDone.value
     if (done && !force) return { sameDay: done }
-    return { session: await createSession() }
+    const session = await createSession()
+    stocktakeState.value = 'open'   // 一覧を読み直すまでの間も止める
+    return { session }
   } catch (e) {
     // 確かめた直後に別の端末が始めた: サーバーが断る（409）ので、読み直して続きへ
     if (isRecord(e) && e.code === 'active_exists' && await load(ax, { quiet: true }) === 'ok' && ax.activeSession.value) return null
@@ -344,8 +358,12 @@ async function remove(ax: SessionLauncherBaseAx, session: SessionRow, { confirme
   }
 }
 
+/** 棚卸の有無をまだ確かめられていなければ、読み直す（確かめられるまで鍵を外さないので、つながったら外す） */
+async function _recheck(ax: SessionLauncherBaseAx): Promise<void> { if (stocktakeState.value === 'unknown') await load(ax, { quiet: true }) }
+
 async function pollRooms(ax: SessionLauncherBaseAx): Promise<void> {
   ax.now.value = Date.now()
+  await _recheck(ax)
   if (!shopCode.value) { ax.liveRoom.value = null; ax.liveOrderRoom.value = null; return }
   ax.liveRoom.value = await fetchRoomStatus(shopCode.value, 'stock')
   ax.liveOrderRoom.value = ax.activeOrderSession.value ? await fetchRoomStatus(shopCode.value, 'order') : null
@@ -355,7 +373,7 @@ function _arm(ax: SessionLauncherBaseAx): void {
   if (ax.lv._timer) clearInterval(ax.lv._timer)
   ax.lv._timer = null
   if (!ax._visible()) return
-  if (feedLive.value) ax.lv._timer = setInterval(() => { ax.now.value = Date.now() }, CLOCK_MS)
+  if (feedLive.value) ax.lv._timer = setInterval(() => { ax.now.value = Date.now(); void _recheck(ax) }, CLOCK_MS)
   else ax.lv._timer = setInterval(() => pollRooms(ax), ax.lv._ms)
 }
 
@@ -373,7 +391,7 @@ function startRoomPolling(ax: SessionLauncherBaseAx, ms = 5000): void {
   _arm(ax)
   // 棚卸・発注が始まった・終わった・戻ったも同じ知らせで来る。一覧も読み直し、開いたままのメニューの印と鍵を合わせる
   ax.lv._offFeed = onFeed('rooms', async () => { await load(ax, { quiet: true }); await pollRooms(ax) })
-  ax.lv._stopWatch = watch(feedLive, () => { if (ax.lv._running) _arm(ax) })
+  ax.lv._stopWatch = watch(feedLive, () => { if (ax.lv._running) { _arm(ax); void _recheck(ax) } })
   // 外すときに同じ関数を渡す
   ax.lv._onVis = () => _onVisible(ax)
   if (typeof document !== 'undefined') document.addEventListener('visibilitychange', ax.lv._onVis)

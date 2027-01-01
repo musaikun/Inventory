@@ -64,7 +64,7 @@ afterEach(() => {
   app = null; host = null
 })
 
-describe('取り込む / 書き出す（ホームのカードから開く・管理から移した 2026-10-14）', () => {
+describe('帳票・データ管理（ホームのカードから開く）', () => {
   // DataPort をホームのカードと同じく open(kind) で開く
   let port = null
   async function mountPort() {
@@ -84,25 +84,24 @@ describe('取り込む / 書き出す（ホームのカードから開く・管�
     expect(topRows()).toEqual([])
   })
 
-  it('「取り込む」で、種類（品目・過去の納品・過去の棚卸）を選べる', async () => {
+  it('「データ管理」で、取り込む種類（品目・過去の納品・過去の棚卸）と書き出しを選べる', async () => {
     await mountPort()
     expect(sheet()).toBeNull()
-    port.open('import'); await nextTick()
-    expect(sheetRows()).toEqual(['品目', '過去の納品', '過去の棚卸'])
+    port.open('data'); await nextTick()
+    expect(sheetRows()).toEqual(['品目', '過去の納品', '過去の棚卸', 'Excel・CSV に書き出す'])
   })
 
-  it('「帳票」の「データの書き出し」で、品目・棚卸結果・発注の記録・入出庫の記録と、サーバーの記録（やること・チェック表・変更）を選べる', async () => {
+  it('「データ管理」の書き出しで、品目・棚卸結果・発注の記録・入出庫の記録と、サーバーの記録（やること・チェック表・変更）を選べる', async () => {
     await mountPort()
-    port.open('export'); await nextTick()
-    expect(document.body.querySelector('.rpp')).not.toBeNull()   // 帳票（2026-12-04）
-    document.body.querySelector('.rpp-data').click(); await nextTick()
+    port.open('data'); await nextTick()
+    ;[...document.body.querySelectorAll('.mm-row')].at(-1).click(); await nextTick()
     expect(rowTitles('.ex .ex-tx b')).toEqual(['品目', '棚卸結果', '発注の記録', '入出庫の記録', 'やること', 'チェック表の記録', '変更の記録'])
   })
 
   it('「帳票」で種類を押すと確認のページ。戻るで帳票の一覧へ（User 2026-12-07）', async () => {
     const { consumeModalLayerBack } = await import('../composables/appMenuState.js')
     await mountPort()
-    port.open('export'); await nextTick()
+    port.open('reports'); await nextTick()
     expect(document.body.querySelector('.rv'), '選ぶまでは確認のページを出さない').toBeNull()
     const k = [...document.body.querySelectorAll('.rpp-k')].find(b => b.textContent.includes('棚卸表'))
     k.click(); await nextTick()
@@ -116,7 +115,7 @@ describe('取り込む / 書き出す（ホームのカードから開く・管�
   it('戻る操作は、画面を閉じる前にシートを閉じる', async () => {
     const { consumeModalLayerBack } = await import('../composables/appMenuState.js')
     await mountPort()
-    port.open('import'); await nextTick()
+    port.open('data'); await nextTick()
     expect(consumeModalLayerBack()).toBe(true)
     await nextTick()
     expect(sheet()).toBeNull()

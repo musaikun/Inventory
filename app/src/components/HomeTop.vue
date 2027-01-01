@@ -51,6 +51,8 @@ import { useSortSetup } from '../composables/useSortSetup.js'
 import { useConfig } from '../composables/useConfig.js'
 import { syncAutoTasks } from '../composables/useAutoTasks.js'
 import { AUTO_ACT, autoKindOf } from '../services/autoTasks.js'
+import { menuAlerts, type AlertTile, type MenuAlert } from '../services/menuAlerts.js'
+import { stocktakeLocked, stocktakeLockText, stocktakeState } from '../composables/stocktakeLock.js'
 import { shopCode } from '../composables/storeShopCode.js'
 import { aiTiles, SOON_TILES, openMenuExtra } from '../composables/aiMenu.js'
 import HomeBackground from './HomeBackground.vue'
@@ -77,7 +79,7 @@ const props = withDefaults(defineProps<{
   // 業務・在庫などがホームの上に重なっているとき（背景の動きを止める）
   covered?: boolean
 }>(), { activeSession: null, activeOrderSession: null, orderDeadline: '', isOrderDay: false, reorderCount: 0, startingKind: null, live: null, liveOrder: null, firstRun: false, covered: false })
-const emit = defineEmits<{ go: [k: string], stock: [], order: [], resume: [s: Rec], add: [targets:RegistrationTargets], copyPersonal:[draft:{name:string,day:string}], openCalendar: [], openItem: [r: unknown], firstImport: [], firstCount: [] }>()
+const emit = defineEmits<{ go: [k: string], stock: [], order: [], resume: [s: Rec], add: [targets:RegistrationTargets], copyPersonal:[draft:{name:string,day:string}], openCalendar: [], openItem: [r: unknown], recheck: [], firstImport: [], firstCount: [] }>()
 
 // 一覧を取り込めたら、はじめにやること等を自動で登録（User決定 2026-11-29・useAutoTasks）。担当の名前も読む（業務を開かずに足しても担当を選べる・User 2026-12-15）
 const _tasksPulled = ref(false)
@@ -237,22 +239,33 @@ const _autoState = computed(() => ({
 watch([_tasksPulled, () => JSON.stringify(_autoState.value)], () => { if (_tasksPulled.value) syncAutoTasks(_autoState.value) })
 // 品目リスト整理 = 棚卸の導線（店に1つ）と、品目並び替え（仕入先など2つまで）の2つに分ける（User決定 2026-10-30）。シートは HomeSortSheet
 const { hasRoute, migrateFrom } = useRouteMigrate()
-const sortBadge = computed(() => {
-  const miss = can('sort') && hasRoute.value ? routeStats.value.missing : 0
-  const cand = can('item.edit') ? hideCandidateCount.value : 0
-  // 導線外と非表示の候補は、別々の印で見せる（まとめて「整理 n」にしない・User 2026-12-07）
-  const out = []
-  if (miss) out.push({ text: `導線 ${miss}`, kind: 'red' })
-  if (cand) out.push({ text: `非表示候補 ${cand}`, kind: 'red' })
-  if (!out.length && can('sort') && routeStats.value.total && !hasRoute.value) out.push({ text: '数える順 まだ', kind: 'cy' })
-  return out
-})
 const sheet = ref('')   // '' | 'sort'（導線か並び替えか）| 'cls'（品目並び替え）| 'migrate'
 // 始まっている棚卸・発注: だれかがルームに入っていれば進行中、いなければ中断中
 const _inRoom = (room: Rec | null) => { const p = room?.participants; return Array.isArray(p) && p.length > 0 }
 const stockLive = computed(() => !!props.activeSession && _inRoom(props.live))
 const orderLive = computed(() => !!props.activeOrderSession && _inRoom(props.liveOrder))
-const _runBadge = (live: boolean, kind: string) => ({ text: live ? '数えています' : '中断中', kind: live ? `${kind} live` : kind })
+// 「！」を付けるもの。中身の文字はメニューに出さず、押した先と、お知らせの「アプリから」に出す（User 2027-01-01）
+const _run = (sess: Rec | null, live: boolean) => (sess ? { id: String(sess.id), live } : null)
+const alerts = computed(() => menuAlerts({
+  unknown: canSeeStock.value && stocktakeState.value === 'unknown',
+  stock: can('stock.start') ? _run(props.activeSession, stockLive.value) : null, order: can('order.start') ? _run(props.activeOrderSession, orderLive.value) : null,
+  today: _nowDay.value, deadline: can('order.start') ? props.orderDeadline : '',
+  noRoute: can('sort') && !!routeStats.value.total && !hasRoute.value, missing: can('sort') && hasRoute.value ? routeStats.value.missing : 0,
+  hide: can('item.edit') ? hideCandidateCount.value : 0, join: isAuthenticated.value && isAdmin.value ? joinWaiting.value : 0,
+}))
+const alertOf = (tile: AlertTile) => alerts.value.filter(a => a.tile === tile).map(a => a.title).join('、')
+// 自動のやること（管理者だけ）が同じことを知らせていれば、二重に出さない。品目整理の分は、管理者には自動のやることだけ（済みにしたら出し直さない）
+const alertNews = computed(() => {
+  const auto = new Set(status.value.app.map(appKind))
+  return alerts.value.filter(a => !(a.auto && auto.has(a.auto)) && !(a.tile === 'sort' && isAdmin.value))
+})
+function openAlert(a: MenuAlert) {
+  notices.value?.close()
+  if (a.id === 'stock:unknown') emit('recheck')
+  else if (a.auto === 'unrouted') openRoute({ unassigned: true })
+  else if (a.auto === 'hide') emit('go', 'hidden')
+  else onShortcut(a.tile)
+}
 // 業務・在庫は以前の下部ナビのタブ。タブをやめてメニューの先頭に置いた（User決定 2026-11-28）。
 // 業務の数は以前のナビのバッジと同じ: 他の端末が足したやることがあれば「新着」、無ければ今日のまだの数
 // 見出しの分け方と並びは utils/homeTile の menuSections
@@ -261,28 +274,26 @@ const shortcuts = computed(() => [
   // 他と同じ線のアイコン（以前は濃い紺で塗っていて、何かの途中に見えた・User 2026-12-03）
   // 品目・在庫（品目の一覧・設定・今の数・入出庫・発注点・User決定 2026-12-03）
   // 棚卸の最中は在庫を直せない（入出庫を止める）ので、アイコンの中に鍵（User 2026-12-05）
-  ...(canSeeStock.value ? [{ key: 'inventory', label: '品目・在庫', lock: !!props.activeSession, d: ['M3 8l9-5 9 5v8l-9 5-9-5z', 'M3 8l9 5 9-5M12 13v8'] }] : []),
+  ...(canSeeStock.value ? [{ key: 'inventory', label: '品目・在庫', lock: stocktakeLocked.value ? stocktakeLockText.value : '', d: ['M3 8l9-5 9 5v8l-9 5-9-5z', 'M3 8l9 5 9-5M12 13v8'] }] : []),
   ...(can('stock.start') ? [{ key: 'stock', label: '棚卸', run: !!props.activeSession, live: stockLive.value,
-    badge: props.activeSession ? _runBadge(stockLive.value, 'cy') : null,
+    alert: alertOf('stock'),
     d: ['M9 4h6v3H9zM7 5H5v15h14V5h-2', 'M8 12l2.5 2.5L16 9'] }] : []),
   ...(can('order.start') ? [{ key: 'order', label: '発注', ord: true, run: !!props.activeOrderSession, live: orderLive.value,
-    badge: props.activeOrderSession ? _runBadge(orderLive.value, 'or') : (props.orderDeadline ? { text: props.orderDeadline, kind: 'or' } : null),
+    alert: alertOf('order'),
     d: ['M6 3h12v18l-3-2-3 2-3-2-3 2z', 'M9 8h6M9 12h6'] }] : []),
   ...aiTiles.value,   // AI とつなぐ（管理者だけ）
-  // 品目リスト整理（並び替え）。名前は「数える順」から変えた（ぱっと見て意味が分からない・User決定 2026-10-28）。在庫タブから移した。振り分けが終わるまで残りの数を出す（光らせると棚卸の中断中と紛れるので印だけ・User決定 2026-10-27）
-  // 印は導線のこと: まだ無ければ「順番 未設定」（「まだ」だけでは何がまだか読めない・User 2026-11-14）、あって入っていない品目があればその数（品目を足したら気づける・User決定 2026-10-30）
-  // 「並べ方」→「品目整理」（D-067・User 2026-12-05）。並べ方に加えて非表示もここだけで扱う。非表示の候補があれば数を出す
-  ...(can('sort') || can('item.edit') ? [{ key: 'sort', label: '品目整理', badges: sortBadge.value,
+  // 品目整理（D-067・User 2026-12-05）。数える順番・並び・非表示をここだけで扱う
+  ...(can('sort') || can('item.edit') ? [{ key: 'sort', label: '品目整理', alert: alertOf('sort'),
     d: ['M4 6h10M4 12h16M4 18h7', 'M17 15l3 3-3 3'] }] : []),
   ...(isAuthenticated.value && isAdmin.value ? [{
     key: 'staff', label: 'スタッフ',
-    badge: joinWaiting.value ? { text: String(joinWaiting.value), kind: 'red' } : null, hot: !!joinWaiting.value,
+    alert: alertOf('staff'),
     d: ['M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z', 'M2 21v-1a6 6 0 0 1 12 0v1', 'M16 3.5a4 4 0 0 1 0 7M22 21v-1a6 6 0 0 0-4-5.6'],
   }] : []),
-  // 帳票（書き出す）と取り込みは別の2枚（取り込みも品目・納品・棚卸と種類がある・User決定 2026-12-04。以前は1枚の「データ」から2択）
+  // 帳票と、データ管理（取り込む・書き出す）。書き出しは帳票の中から移した（User 2027-01-01）
   ...(can('item.admin') ? [
-    { key: 'export', label: '帳票', d: ['M7 3h7l4 4v14H7z', 'M14 3v4h4', 'M10 12h5M10 16h5'] },
-    { key: 'import', label: '取り込み', d: ['M12 4v11', 'M8 11l4 4 4-4', 'M4 17v3h16v-3'] },
+    { key: 'reports', label: '帳票', d: ['M7 3h7l4 4v14H7z', 'M14 3v4h4', 'M10 12h5M10 16h5'] },
+    { key: 'data', label: 'データ管理', d: ['M8 4v13', 'M4.5 13.5L8 17l3.5-3.5', 'M16 20V7', 'M12.5 10.5L16 7l3.5 3.5'] },
   ] : []),
   // レポート（在庫分析）。金額を見られる人だけ（以前は下部ナビのタブ・User決定 2026-11-27）
   ...(canSeeReport.value ? [{ key: 'report', label: 'レポート', d: ['M5 20V10M12 20V4M19 20v-7'] }] : []),
@@ -306,14 +317,14 @@ function onShortcut(k: string) {
 // アプリからのお知らせ: 押すと、詳細ではなく直す画面へ（User 2026-12-29）
 const appKind = (r: HomeRow) => ('id' in r.ref ? autoKindOf(shopCode.value, r.ref.id) : null)
 // ベルの数に入れる、アプリからのお知らせの印
-const appKeys = computed(() => [...appNews.value.map(n => n.id), ...status.value.app.map(r => r.key), ...(itemNews.value && canSeeStock.value ? [`items:${itemNews.value.title}|${itemNews.value.sub}`] : [])])
+const appKeys = computed(() => [...appNews.value.map(n => n.id), ...alertNews.value.map(a => a.id), ...status.value.app.map(r => r.key), ...(itemNews.value && canSeeStock.value ? [`items:${itemNews.value.title}|${itemNews.value.sub}`] : [])])
 const appAct = (r: HomeRow) => { const k = appKind(r); return k ? AUTO_ACT[k] : '' }
 function openApp(r: HomeRow) {
   notices.value?.close()
   const k = appKind(r)
   if (k === 'unrouted') openRoute({ unassigned: true })
   else if (k === 'hide') emit('go', 'hidden')
-  else if (k === 'items') onShortcut('import')
+  else if (k === 'items') onShortcut('data')
   else if (k === 'route') onShortcut('sort')
   else if (k === 'stock' || k === 'stale') onShortcut('stock')
   else if (k === 'order') onShortcut('order')
@@ -411,6 +422,9 @@ function openApp(r: HomeRow) {
     <!-- お知らせ（右上のベル）。「アプリから」はアプリが自動で登録したやること（管理者だけ・済みにするだけ・User 2026-12-07） -->
     <HomeNews ref="notices" :app="appKeys">
       <AppNewsCard v-for="n in appNews" :key="n.id" :news="n" @confirm="confirmNews(n.id)" />
+      <button v-for="a in alertNews" :key="a.id" type="button" class="ht-card" @click="openAlert(a)">
+        <span class="ht-nm"><span class="ht-t1"><b>{{ a.title }}</b></span><span class="ht-t2">{{ a.sub }}</span></span><span class="ht-go" aria-hidden="true"><LineIcon name="right" /></span>
+      </button>
       <HomeTaskCard v-for="r in status.app" :key="r.key" v-bind="card(r)" plain :sub="appAct(r)" @check="quickCheck(r)" @open="openApp(r)" />
       <button v-if="itemNews && canSeeStock" type="button" class="ht-card" @click="notices?.close(); seenItems(); emit('go', 'changes')">
         <span class="ht-nm"><span class="ht-t1"><b>{{ itemNews.title }}</b></span><span class="ht-t2">{{ itemNews.sub }}</span></span><span class="ht-go" aria-hidden="true"><LineIcon name="right" /></span>

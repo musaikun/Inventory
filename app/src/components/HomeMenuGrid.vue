@@ -21,8 +21,8 @@ const fit = computed(() => ({ '--rows': sections.value.reduce((n, g) => n + Math
       <h2>{{ g.label }}</h2>
       <div class="ht-grid">
         <button
-          v-for="s in g.tiles" :key="s.key" type="button" :class="['ht-sc', { two: (s.badges?.length ?? 0) > 1, hot: s.hot, ord: s.ord, run: s.run, live: s.live, soon: s.soon }]"
-          :aria-label="s.run ? `${s.label}（${s.badge?.text}）を続ける` : s.lock ? `${s.label}（棚卸の最中は在庫を直せません）` : undefined"
+          v-for="s in g.tiles" :key="s.key" type="button" :class="['ht-sc', { ord: s.ord, run: s.run, live: s.live, soon: s.soon }]"
+          :aria-label="s.alert || s.lock ? `${s.label}（${s.alert || s.lock}）` : undefined"
           :disabled="s.soon || (s.key === 'stock' && startingKind === 'stock') || (s.key === 'order' && startingKind === 'order')"
           @click="emit('pick', s.key)"
         >
@@ -32,9 +32,7 @@ const fit = computed(() => ({ '--rows': sections.value.reduce((n, g) => n + Math
             <i v-if="s.lock" class="ht-lock"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" /></svg></i>
           </span>
           <b>{{ s.label }}</b>
-          <!-- 数だけの印は右上、文字の印は名前の下（右上だとアイコンに重なる・UX-02） -->
-          <span v-if="s.badge" :class="['ht-bd', s.badge.kind, { num: /^\d+$/.test(s.badge.text) }]">{{ s.badge.text }}</span>
-          <span v-else-if="s.badges?.length" class="ht-bds"><span v-for="b in s.badges" :key="b.text" :class="['ht-bd', b.kind]">{{ b.text }}</span></span>
+          <i v-if="s.alert" class="ht-al" aria-hidden="true">!</i>
         </button>
       </div>
     </section>
@@ -63,7 +61,6 @@ const fit = computed(() => ({ '--rows': sections.value.reduce((n, g) => n + Math
 .ht-sc.soon b { color: #566b74; font-weight: 600; }
 .ht-lock { position: absolute; right: 3px; bottom: 3px; width: 17px; height: 17px; border-radius: 6px; display: grid; place-items: center; font-style: normal; color: #fff; background: #4c6a72; box-shadow: 0 0 0 1.5px #fff; }
 .ht-ic { position: relative; width: 44px; height: 44px; flex: none; margin: 0 0 5px; border-radius: 14px; display: grid; place-items: center; color: var(--icon); background: #f0f1f0; }
-.ht-sc.hot .ht-ic { color: var(--on-accent); background: var(--accent); box-shadow: 0 0 0 2px rgba(47,49,48,.35), 0 6px 14px rgba(47,49,48,.35); }
 /* 始まっている棚卸・発注: 光る（中断中は止まったまま、進行中は外の輪が回って後ろが脈打つ） */
 .ht-ic { position: relative; }
 .ht-ic svg { position: relative; }
@@ -78,18 +75,9 @@ const fit = computed(() => ({ '--rows': sections.value.reduce((n, g) => n + Math
 @keyframes ht-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .ht-halo, .ht-spin { animation: none; } }
 .ht-sc b { font-size: 12.5px; display: block; }
-/* 印が2つのときは、正方形に収まるようアイコンを小さく */
-.ht-sc.two .ht-ic { width: 32px; height: 32px; margin-bottom: 2px; }
-/* 1枚が小さくなる低い画面では、名前と印が1行ずつで収まるようアイコンと文字も小さくする */
-@container (max-height: 650px) { .ht-ic, .ht-sc.two .ht-ic { width: 30px; height: 30px; margin-bottom: 3px; border-radius: 10px; } .ht-sc b { font-size: 11px; letter-spacing: -.02em; white-space: nowrap; } .ht-sc .ht-bd { margin-top: 1px; font-size: 10px; padding: 0 2px; letter-spacing: -.05em; } }
+/* 1枚が小さくなる低い画面では、名前が1行で収まるようアイコンと文字も小さくする。鍵は角に寄せて、アイコンを隠さない */
+@container (max-height: 650px) { .ht-ic { width: 30px; height: 30px; margin-bottom: 3px; border-radius: 10px; } .ht-lock { right: -8px; bottom: -1px; width: 15px; height: 15px; border-radius: 5px; } .ht-sc b { font-size: 11px; letter-spacing: -.02em; white-space: nowrap; } }
 @media (max-width: 359px) { .ht-sc b { font-size: 11px; letter-spacing: -.02em; white-space: nowrap; } }
-.ht-bd { margin-top: 3px; max-width: 100%; font-size: 11px; line-height: 1.4; font-weight: 800; border-radius: 999px; padding: 0 6px; white-space: nowrap; }
-.ht-bd.num { position: absolute; z-index: 2; top: 6px; right: 6px; margin: 0; }
-.ht-bds .ht-bd { margin-top: 1px; }
-.ht-bds { max-width: 100%; display: grid; justify-items: center; }
-.ht-bd.red { background: #fee2e2; color: #b91c1c; }
-.ht-bd.cy { background: #e3e5e4; color: var(--primary-deep); }
-.ht-bd.or { background: #ffedd5; color: #c2410c; }
-.ht-bd.cy.live { background: var(--accent); color: var(--on-accent); }
-.ht-bd.or.live { background: #ea580c; color: #fff; }
+/* 知らせがある印（右上の角） */
+.ht-al { position: absolute; z-index: 2; top: 5px; right: 5px; width: 19px; height: 19px; border-radius: 50%; display: grid; place-items: center; font-style: normal; font-size: 12px; line-height: 1; font-weight: 900; color: #fff; background: #c2410c; }
 </style>

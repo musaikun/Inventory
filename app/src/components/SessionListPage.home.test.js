@@ -279,9 +279,9 @@ describe('中断中のセッションと破棄', () => {
     await mountPage()
     expect(host.querySelector('.strip')).toBeNull()
     const stock = shortcut('棚卸')
-    expect(stock.querySelector('.ht-bd').textContent).toBe('中断中')   // だれもルームにいない
+    expect(stock.querySelector('.ht-al')).not.toBeNull(); expect(stock.getAttribute('aria-label')).toContain('中断中')   // だれもルームにいない
     expect(stock.querySelector('.ht-spin')).toBeNull()
-    expect(shortcut('発注').textContent).toContain('中断中')
+    expect(shortcut('発注').getAttribute('aria-label')).toContain('中断中')
     expect(host.querySelector('.lc')).toBeNull()   // 進行中の大きなカードは出さない（User決定 2026-10-27）
     await click(stock)
     expect(events).toContainEqual(['resumeSession', ACTIVE_STOCK])
@@ -610,7 +610,7 @@ describe('トップ（ホーム）とやること（User決定 2026-10-07）', (
     // メニュー: 業務・在庫（以前の下のタブ）を先頭に。レポート・設定もここから（User決定 2026-11-27・11-28）
     const sc = [...host.querySelectorAll('.ht-sc')]
     // 管理者（ここではオーナー）には「スタッフ」も（管理から移した・2026-10-14）
-    expect(sc.map(b => b.querySelector('b').textContent)).toEqual(['品目・在庫', '棚卸', '発注', '品目整理', '帳票', '取り込み', '業務管理', 'チェック表', 'スタッフ', 'レポート', '在庫の履歴', '設定', 'AI とつなぐ', 'LINE bot', 'HACCP'])
+    expect(sc.map(b => b.querySelector('b').textContent)).toEqual(['品目・在庫', '棚卸', '発注', '品目整理', '帳票', 'データ管理', '業務管理', 'チェック表', 'スタッフ', 'レポート', '在庫の履歴', '設定', 'AI とつなぐ', 'LINE bot', 'HACCP'])
     expect([...host.querySelectorAll('.ht-menu h2')].map(h => h.textContent)).toEqual(['在庫', '業務', '記録・設定', '準備中'])   // 見出しで分ける（User 2026-12-24）。AI とつなぐは押せるまま「準備中」に（User 2027-01-01）。LINE bot・HACCP は仮（グレー・押せない・2026-11-30）
     expect(sc.slice(-2).every(b => b.disabled && b.classList.contains('soon'))).toBe(true)
     // 見出しは出さない。2画面は横に払って切り替える。右上のボタンでも（D-066）

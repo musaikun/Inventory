@@ -50,16 +50,20 @@ beforeEach(async () => {
 })
 
 describe('useSessionLauncher', () => {
-  it('棚卸の最中（中断中を含む）の印は、棚卸の一覧に合わせる。発注では立てず、読めないときは変えない', async () => {
-    const { stocktakeOpen } = await import('./stocktakeLock.js')
-    sessionList = [ACTIVE_ORDER]; await L.load()
-    expect(stocktakeOpen.value).toBe(false)
-    sessionList = [{ id: 's1', type: 'stock', status: 'paused', startedAt: iso(now) }]; await L.load()
-    expect(stocktakeOpen.value).toBe(true)
+  it('棚卸の最中（中断中を含む）の印は、棚卸の一覧に合わせる。発注では立てず、読めないときは変えない。1度も読めていなければ外さない', async () => {
+    const { stocktakeState, stocktakeLocked } = await import('./stocktakeLock.js')
+    const ok = getSessionsImpl
     getSessionsImpl = async () => { throw new Error('offline') }; await L.load()
-    expect(stocktakeOpen.value).toBe(true)
+    expect([stocktakeState.value, stocktakeLocked.value]).toEqual(['unknown', true])
+    getSessionsImpl = ok
+    sessionList = [ACTIVE_ORDER]; await L.load()
+    expect(stocktakeLocked.value).toBe(false)
+    sessionList = [{ id: 's1', type: 'stock', status: 'paused', startedAt: iso(now) }]; await L.load()
+    expect(stocktakeLocked.value).toBe(true)
+    getSessionsImpl = async () => { throw new Error('offline') }; await L.load()
+    expect(stocktakeLocked.value).toBe(true)
     getSessionsImpl = async () => [DONE_TODAY]; await L.load()
-    expect(stocktakeOpen.value).toBe(false)
+    expect(stocktakeLocked.value).toBe(false)
   })
 
   it('一覧を読み、棚卸と発注の進行中を振り分ける', async () => {
@@ -187,12 +191,27 @@ describe('useSessionLauncher', () => {
 describe('進行中の棚卸は1つだけ（User 2027-01-01）', () => {
   const OTHER = { id: 's-other', type: 'stock', status: 'active', startedAt: iso(now) }
   it('開いたあとに別の端末が始めていたら、作らずに続きを出す', async () => {
+    const t = vi.spyOn(Date, 'now').mockReturnValue(+now)
     await L.load()
     sessionList = [OTHER]
+    t.mockReturnValue(+now + 10_001)
     expect(await L.startStock({ force: true })).toBeNull()
+    t.mockRestore()
     expect(createSession).not.toHaveBeenCalled()
     expect(L.activeSession.value.id).toBe('s-other')
     expect(L.error.value).toBe('')
+  })
+  it('たった今読んだ一覧があれば読み直さず、読んでいる途中ならそれを待つ（開始の通信を1回減らす）', async () => {
+    const { stocktakeState } = await import('./stocktakeLock.js')
+    let n = 0, done
+    getSessionsImpl = () => { n++; return new Promise(r => { done = r }) }
+    L.load({ quiet: true })
+    const p = L.startStock()
+    await Promise.resolve()
+    expect(createSession).not.toHaveBeenCalled()
+    done([]); expect((await p).session.id).toBe('stk-new')
+    expect(n).toBe(1)
+    expect(stocktakeState.value, '一覧を読み直すまでの間も止める').toBe('open')
   })
   it('状態を読めないときは始めない。理由は言葉で出す', async () => {
     getSessionsImpl = async () => { throw new TypeError('Failed to fetch') }

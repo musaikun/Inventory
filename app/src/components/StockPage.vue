@@ -49,7 +49,7 @@ import { isRecord } from '../composables/configShape.js'
 // embedded: ホーム（SessionListPage）の中に置くとき。見出しと戻るを出さず、上の段は #top スロットで差し込む
 const props = withDefaults(defineProps<{
   embedded?: boolean
-  stocktakeOpen?: boolean   // 棚卸の最中（中断中を含む）。品目シートの入出庫を止める
+  stocktakeOpen?: boolean   // 棚卸の最中（中断中・まだ確かめられないときを含む）。品目シートの入出庫を止める
 }>(), { embedded: false, stocktakeOpen: false })
 const emit = defineEmits<{ back: [], openMaster: [], startSession: [] }>()
 

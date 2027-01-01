@@ -68,12 +68,11 @@ function _useRoomJoin({ practiceMode, _restoreDraft, showToast }: SessionStartDe
   // ルーム自動復帰（再開時）
   // 店舗ルームは shopCode 単位の共有シングルトンのため、DO のアクティブセッションが
   // このセッションと一致する時だけ復帰する。不一致なら乗っ取らず退出しオフライン継続。
-  async function _reconnectToRoom(session: StartSession): Promise<void> {
+  async function _reconnectToRoom(session: StartSession, status: unknown): Promise<void> {
     const rtype = session?.type === 'order' ? 'order' : 'stock'
     try {
-      // まず GET /status で確認（ルームを作らない）。ライブで同一セッションの時だけ復帰接続する。
+      // status は先に GET /status で読んだもの（ルームを作らない）。ライブで同一セッションの時だけ復帰接続する。
       // ここで createRoom で確認すると、ライブでなくても hostToken を発行＝幽霊ルームが残る。
-      const status = await fetchRoomStatus(shopCode.value, rtype, session.id).catch(() => null)
       const st = _rec(status)
       if (!(st.isActive && st.sessionId === session.id)) {
         // ライブルーム無し → 下書きを戻してから、このセッションでルームを始める（ひとりで始めた棚卸にも後から入れる）
@@ -298,9 +297,9 @@ export function useSessionStart(d: SessionStartDeps) {
     const startedEmpty = config.order.length === 0
     if (startedEmpty) _persistConfigToD1()
     track('session_started')
-    await _startSessionView({ loadConfig: false })
+    await Promise.all([_startSessionView({ loadConfig: false }), isOrder ? _loadOrderData() : null])
     if (isOrder) {
-      await _loadOrderData(); _restoreOrderDraft()
+      _restoreOrderDraft()
       if (!carriedStock.value) _offerCarryStock()
       showToast('発注確認を開始しました', 2600, 'default')
     }
@@ -324,11 +323,14 @@ export function useSessionStart(d: SessionStartDeps) {
     resumeSession(session)
     // 別端末で記録された変更履歴を取り込む（この端末の下書きには無い）
     _restoreAuditFromD1(session.id).catch(() => {})
-    await _startSessionView()
-    if (sessionMode.value === 'order') { await _loadOrderData(); _restoreOrderDraft() }
+    // 品目・発注・ルームの状態は一緒に読む（1つずつ待つと、入れた数が出るまでが遅い・User 2027-01-01）
+    const isOrder = sessionMode.value === 'order'
+    const status = shopCode.value && !syncActive.value ? fetchRoomStatus(shopCode.value, isOrder ? 'order' : 'stock', session.id).catch(() => null) : null
+    await Promise.all([_startSessionView(), isOrder ? _loadOrderData() : null])
+    if (isOrder) _restoreOrderDraft()
     if (shopCode.value && !syncActive.value) {
       // このセッションがライブなルームを持つ時だけ復帰判定する
-      await _reconnectToRoom(session)
+      await _reconnectToRoom(session, await status)
     } else {
       // 店舗コードなし: 下書きから在庫を復元
       _restoreDraft(session.id)

@@ -154,7 +154,7 @@ describe('開始シートの数字', () => {
     await click(shortcut('発注'))
     expect(sheet().querySelector('.info').textContent).toContain('今日の発注日八百屋（15:00締切）・発注2（09:00締切）')
     expect(sheet().querySelector('.info').textContent, '今日でない発注日は出さない').not.toContain('肉屋')
-    expect(shortcut('発注').querySelector('.ht-bd').textContent, 'ホームのボタンにいちばん早い締切').toBe('09:00')
+    expect(shortcut('発注').getAttribute('aria-label'), 'いちばん早い締切').toContain('09:00締切')
   })
 })
 

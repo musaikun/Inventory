@@ -67,7 +67,7 @@ const _count = (text: unknown): number => Number((/(\d+)件/.exec(typeof text ==
 export const autoPrefix = (code: unknown): string => `auto_${String(code || '').replace(/[^\w-]/g, '').slice(0, 24)}_`
 
 /** ホームの「アプリから」で名前の下に出す、押した先の言葉。押した先は HomeTop の openApp */
-export const AUTO_ACT = { items: '取り込みを開く', route: '品目整理を開く', unrouted: '導線に入れる', hide: '隠すか残すかを決める', stock: '続きを開く', stale: '棚卸を始める', order: '続きを開く' } as const
+export const AUTO_ACT = { items: 'データ管理を開く', route: '品目整理を開く', unrouted: '導線に入れる', hide: '隠すか残すかを決める', stock: '続きを開く', stale: '棚卸を始める', order: '続きを開く' } as const
 /** 自動のやることの種類（id は auto_<店>_<種類>[_<印>]） */
 export function autoKindOf(code: unknown, id: string): keyof typeof AUTO_ACT | null {
   const head = autoPrefix(code)
