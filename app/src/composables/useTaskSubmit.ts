@@ -1,7 +1,7 @@
 // 業務を追加の「追加・保存」と、直すときの消す・お休み。画面は TaskAddSheet.vue（REF-001 で分けた）
 import { ref, computed, type ComputedRef } from 'vue'
 import { askConfirm } from './askConfirm.js'
-import { addTask, editTask, setTaskNote, setTaskAssign, updateProgress, removeTask, canEditTask, taskArrived, type Task } from './useTasks.js'
+import { addTask, findSameTask, editTask, setTaskNote, setTaskAssign, updateProgress, removeTask, canEditTask, taskArrived, type Task } from './useTasks.js'
 import { saveChecklist, saveChecklistOnce, saveChecklistFrom, setChecklistPaused, removeChecklist, CL_NAME_MAX } from './useChecklists.js'
 import { taskOptions, routineOptions } from './taskFeatures.js'
 import { uploadTaskFiles } from './taskUploads.js'
@@ -151,7 +151,15 @@ async function _submitChecklist(ax: TaskSubmitAx, text: string, k: string): Prom
 }
 
 /** やること（いつか・進行中・日付つき） */
+/** 同じ日に同じ文面のまだのやることがあれば訊く（2人が同時に同じものを足すのを防ぐ・SYNC-1・sync-spec.md）。やめたら false */
+async function _okIfSame(ax: TaskSubmitAx, text: string, k: string): Promise<boolean> {
+  const same = findSameTask(k === 'someday' ? '' : k === 'progress' ? (ax.f.day.value || ax.o.today) : ax.f.day.value, text)
+  if (!same) return true
+  return askConfirm({ title: `「${text}」はもうあります`, body: same.createdBy ? `${same.createdBy}さんが足しています。` : '', ok: 'それでも足す', cancel: 'やめる' })
+}
+
 async function _submitTask(ax: TaskSubmitAx, text: string, k: string): Promise<{ edited: boolean } | null> {
+  if (!await _okIfSame(ax, text, k)) return null
   const visibility = ax.f.adminsOnly.value ? 'admins' : null
   const steps = ax.f.items.value.map(x => ({ text: x.text }))
   const extra = ax.options()
