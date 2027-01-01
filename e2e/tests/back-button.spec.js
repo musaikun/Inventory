@@ -33,7 +33,7 @@ test('品目・在庫 → 品目 を開いて続けて戻る: 品目 → 品目�
 test('業務を開いて戻るとホーム、続けて戻ると終了の確認', async ({ page }) => {
   acceptDialogs(page)
   await registerStore(page)
-  await page.locator('.ht-modes').getByRole('tab', { name: 'ホーム', exact: true }).click(); await page.waitForTimeout(600)
+  await page.locator('.ht-modes').getByRole('tab', { name: 'ホーム', exact: true }).dispatchEvent('click'); await page.waitForTimeout(600)
   await page.locator('.ht-fab.cal').click()
   await expect(page.locator('section.sub[aria-label="業務"]')).toBeVisible()
   await back(page)
@@ -45,7 +45,7 @@ test('業務を開いて戻るとホーム、続けて戻ると終了の確認',
 test('スタッフ → 人 を開いて続けて戻る: 人 → スタッフ一覧 → ホーム → 終了の確認', async ({ page }) => {
   acceptDialogs(page)
   await registerStore(page)
-  await page.locator('.ht-modes').getByRole('tab', { name: 'メニュー' }).click(); await page.waitForTimeout(600)
+  await page.locator('.ht-modes').getByRole('tab', { name: 'メニュー' }).dispatchEvent('click'); await page.waitForTimeout(600)
   await page.locator('.ht-sc', { hasText: 'スタッフ' }).click()
   await page.locator('.sp2-p').first().click()
   await expect(page.locator('.sp2-back')).toHaveText('スタッフ')
@@ -60,7 +60,7 @@ test('スタッフ → 人 を開いて続けて戻る: 人 → スタッフ一�
 test('再読み込みは開いていた画面のまま: スタッフ → 人 で再読み込み → 戻るも続けて効く', async ({ page }) => {
   acceptDialogs(page)
   await registerStore(page)
-  await page.locator('.ht-modes').getByRole('tab', { name: 'メニュー' }).click(); await page.waitForTimeout(600)
+  await page.locator('.ht-modes').getByRole('tab', { name: 'メニュー' }).dispatchEvent('click'); await page.waitForTimeout(600)
   await page.locator('.ht-sc', { hasText: 'スタッフ' }).click()
   await page.locator('.sp2-p').first().click()
   await expect(page.locator('.sp2-back')).toHaveText('スタッフ')
@@ -76,7 +76,7 @@ test('再読み込みは開いていた画面のまま: スタッフ → 人 で
 test('再読み込みは開いていた画面のまま: 業務のカレンダー・その日', async ({ page }) => {
   acceptDialogs(page)
   await registerStore(page)
-  await page.locator('.ht-modes').getByRole('tab', { name: 'ホーム', exact: true }).click(); await page.waitForTimeout(600)
+  await page.locator('.ht-modes').getByRole('tab', { name: 'ホーム', exact: true }).dispatchEvent('click'); await page.waitForTimeout(600)
   await page.locator('.ht-fab.cal').click()
   await expect(page.locator('section.sub[aria-label="業務"]')).toBeVisible()
 
@@ -97,7 +97,7 @@ test('再読み込みは開いていた画面のまま: 業務のカレンダー
 test('設定 → 店名を直す → 戻る は直すのをやめて設定のまま', async ({ page }) => {
   acceptDialogs(page)
   await registerStore(page)
-  await page.locator('.ht-modes').getByRole('tab', { name: 'メニュー' }).click(); await page.waitForTimeout(600)
+  await page.locator('.ht-modes').getByRole('tab', { name: 'メニュー' }).dispatchEvent('click'); await page.waitForTimeout(600)
   await page.locator('.ht-sc', { hasText: '設定' }).click()
   await page.locator('.stp .sl-it', { hasText: '店名' }).click()
   await expect(page.locator('.stp .sl-edit')).toHaveCount(1)

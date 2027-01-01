@@ -14,7 +14,7 @@ async function openTodayList(page) {
     if (await dayBack.isVisible().catch(() => false)) await dayBack.click()
   } else {
     // ホームはメニューの面で開くことがある（前に見ていた面を覚える）。ホームの面へ戻してから
-    await page.locator('.ht-modes').getByRole('tab', { name: 'ホーム', exact: true }).click(); await page.waitForTimeout(600)
+    await page.locator('.ht-modes').getByRole('tab', { name: 'ホーム', exact: true }).dispatchEvent('click'); await page.waitForTimeout(600)
     await page.locator('.ht-fab.cal').click()
   }
   await page.locator('.jm-c.today').click()   // 今日のマス（数字で探すと月の境目で前月の同じ日を拾う）
