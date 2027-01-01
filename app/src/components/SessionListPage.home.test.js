@@ -358,6 +358,19 @@ describe('破棄したセッション（24時間は元に戻せる）', () => {
     restoreImpl = async () => ({ ok: false })
   })
 
+  it('品目0件の店でも、破棄した棚卸を開始シートから元に戻して始める（User 2027-01-01）', async () => {
+    discardedList = [d('a')]
+    restoreImpl = async (id) => ({ ok: true, session: { id, type: 'stock', status: 'active', startedAt: new Date().toISOString() }, payload: {} })
+    await mountPage({ items: false }); await flushAll()
+    await click(shortcut('棚卸'))
+    expect(sheet().textContent).toContain('品目がまだありません')
+    const b = btn(sheet(), '破棄した棚卸を元に戻して始める')
+    discardedList = []
+    await click(b); await flushAll()
+    expect(events).toContainEqual(['resumeSession', expect.objectContaining({ id: 'a' })])
+    restoreImpl = async () => ({ ok: false })
+  })
+
   it('続きのある棚卸がサーバーに無ければ、手元に残った途中の数を捨てさせる（User報告 2026-10-27）', async () => {
     sessionList = []
     await mountPage(); await flushAll()
