@@ -1,34 +1,39 @@
-// 業務を追加の「追加・保存」と、直すときの消す・お休み。画面は TaskAddSheet.vue（REF-001 で分けた）
+// 業務の登録・保存。画面は TaskAddSheet.vue、中身は taskFormState.ts
 import { ref, computed, type ComputedRef } from 'vue'
+import { frequency } from '../../../shared/monthRules.js'
 import { askConfirm } from './askConfirm.js'
-import { addTask, findSameTask, editTask, setTaskNote, setTaskAssign, updateProgress, removeTask, canEditTask, taskArrived, type Task } from './useTasks.js'
-import { saveChecklist, saveChecklistOnce, saveChecklistFrom, setChecklistPaused, removeChecklist, CL_NAME_MAX } from './useChecklists.js'
+import { addTask, findSameTask, editTask, setTaskNote, setTaskAssign, updateProgress, canEditTask, taskArrived, type Task } from './useTasks.js'
+import { saveChecklist, saveChecklistOnce, saveChecklistFrom, CL_NAME_MAX } from './useChecklists.js'
+import { saveChecklistTemplate } from './useTemplates.js'
 import { taskOptions, routineOptions } from './taskFeatures.js'
-import { uploadTaskFiles } from './taskUploads.js'
+import { uploadTaskFiles, type FileOwner } from './taskUploads.js'
 import { isAdmin } from './useAuth.js'
 import { isRecord } from './configShape'
-import { whoOfTask, type TaskForm, type ChecklistLike, type TaskLike } from './taskFormState'
+import { whoOfTask, type TaskForm, type ChecklistLike, type TaskLike, type OwnLike } from './taskFormState'
+import type { RegistrationTargets } from './registrationTargets.js'
 
-export interface Added { kind: string; name: string; edited?: boolean; removed?: boolean }
+/** 親への知らせ。kind は入った場所（today・plan・progress・someday・repeat・event・own・group） */
+export interface Added { kind: string; name: string; edited?: boolean }
 
 interface Options {
   f: TaskForm
   today: string
-  kind: ComputedRef<{ k: string; label: string }>
   whoName: ComputedRef<string>
-  hasStaff: ComputedRef<boolean>
-  repeatOk: ComputedRef<boolean>
+  /** 登録できない理由があるか（画面が文を出す） */
+  blocked: ComputedRef<boolean>
   repeatDays: ComputedRef<string | null>
+  ruleText: ComputedRef<string>
+  targets: () => RegistrationTargets
   editOf: ChecklistLike | null
   editEvent: TaskLike | null
   editTaskOf: TaskLike | null
-  evEditable: boolean
+  editOwn: OwnLike | null
   planId?: string   // 関係する予定（UX-001）
   added: (a: Added) => void
   close: () => void
 }
 
-interface Sent { id: string, kind: string, routine?: boolean }   // routine: 定期・チェック表（届いてから返るので待たない）
+interface Sent { id: string, kind: string, of: FileOwner }   // id が '' なら、登録はできたがどれか分からない
 const msgOf = (e: unknown, fallback: string): string => (isRecord(e) && typeof e.message === 'string' && e.message) || fallback
 
 /** 状態と、使う他の composable */
@@ -36,25 +41,18 @@ function _taskSubmitSetup(o: Options) {
   const { f } = o
   const err = ref(''), busy = ref(false)
   const saved = ref<Sent | null>(null)   // 登録は済み、添付だけ残っている業務
-  // 終わりの時刻が始まり以前なら、黙って捨てずに保存を止める（QuickTime が理由を出す）
-  const badEnd = computed(() => f.repeat.value === 'none' && !!f.time.value && !!f.endTime.value && f.endTime.value <= f.time.value)
-  const canSubmit = computed(() => !!f.name.value.trim() && !badEnd.value && !busy.value && o.evEditable && (!o.editTaskOf || canEditTask(o.editTaskOf))
-    && (f.isEventMode.value || f.repeat.value === 'none' || o.repeatOk.value))
+  const canSubmit = computed(() => !!f.name.value.trim() && !o.blocked.value && !busy.value && (!o.editTaskOf || canEditTask(o.editTaskOf)) && (!o.editEvent || canEditTask(o.editEvent)))
   const rule0 = `${f.repeat.value}|${o.repeatDays.value}|${f.day.value}|${f.carryOver.value}`   // 開いたときの繰り返し
   const endOf = () => (f.time.value && f.endTime.value > f.time.value ? f.endTime.value : null)
-
   /** 時刻の意味・完了の通知（対応する Worker のときだけ送る） */
   const options = () => ({ ...(taskOptions.value ? { timeMode: f.timeMode.value || null, notifyDone: f.notifyDone.value } : {}), ...(o.planId ? { planId: o.planId } : {}) })
-  return {
-    o, f, err, busy, saved, badEnd, canSubmit, rule0, endOf, options,
-  }
+  return { o, f, err, busy, saved, canSubmit, rule0, endOf, options, kept: '' }
 }
 type TaskSubmitAx = ReturnType<typeof _taskSubmitSetup>
 
 function assignTask(ax: TaskSubmitAx) {
   const v = ax.f.who.value
-  if(v==='none'||v==='anyone') return {mode:v}
-  return v.startsWith('p:') ? { mode: 'person', id: v.slice(2), name: ax.o.whoName.value } : { mode: ax.o.hasStaff.value ? 'all' : 'anyone' }
+  return v.startsWith('p:') ? { mode: 'person', id: v.slice(2), name: ax.o.whoName.value } : { mode: v || 'anyone' }
 }
 
 function assignChecklist(ax: TaskSubmitAx) {
@@ -64,16 +62,18 @@ function assignChecklist(ax: TaskSubmitAx) {
 
 /** 登録した業務に添付を送る。残ったら画面を閉じず、送れなかった分だけ送り直せるようにする（業務は二重に作らない） */
 async function sendFiles(ax: TaskSubmitAx, at: Sent): Promise<boolean> {
-  if (!ax.f.files.value.length) return true
+  const files = ax.f.files
+  if (!files.value.length) return true
   ax.saved.value = at
-  if (at.routine || await taskArrived(at.id)) ax.f.files.value = await uploadTaskFiles(at.id, ax.f.files.value, at.routine ? 'routine' : '')
-  if (!ax.f.files.value.length) return true
-  ax.err.value = `業務は登録しました。添付${ax.f.files.value.length}件を送れませんでした。通信を確認して送り直してください`
+  if (!at.id) { ax.err.value = '業務は登録しました。添付は、登録した業務を開いて足してください'; return false }
+  if (at.of || await taskArrived(at.id)) files.value = await uploadTaskFiles(at.id, files.value, at.of)
+  if (!files.value.length) return true
+  ax.err.value = `業務は登録しました。添付${files.value.length}件を送れませんでした。通信を確認して送り直してください`
   return false
 }
 
 async function resend(ax: TaskSubmitAx, at: Sent): Promise<void> {
-  if (ax.busy.value) return
+  if (!at.id) return ax.o.close()
   ax.busy.value = true; ax.err.value = ''
   try {
     if (!await sendFiles(ax, at)) return
@@ -83,16 +83,17 @@ async function resend(ax: TaskSubmitAx, at: Sent): Promise<void> {
 }
 
 async function submit(ax: TaskSubmitAx): Promise<void> {
+  if (ax.busy.value) return
   if (ax.saved.value) return resend(ax, ax.saved.value)
-  if (!ax.canSubmit.value) { if (!ax.f.name.value.trim()) ax.err.value = '名前を入れてください'; return }
-  ax.err.value = ''
   const text = ax.f.name.value.trim()
-  const k = ax.o.kind.value.k
+  if (!ax.canSubmit.value) { if (!text) ax.err.value = '名前を入れてください'; return }
+  ax.err.value = ''
   ax.busy.value = true
   try {
-    const done = await _submitKind(ax, text, k)
+    await _keepList(ax, text)
+    const done = await _submitKind(ax, text)
     if (!done) return
-    ax.o.added({ kind: k, name: text, edited: done.edited })
+    ax.o.added({ kind: placeOf(ax), name: text, edited: done.edited })
     ax.o.close()
   } catch (e) {
     ax.err.value = msgOf(e, '保存できませんでした')
@@ -101,12 +102,39 @@ async function submit(ax: TaskSubmitAx): Promise<void> {
   }
 }
 
-/** 種類ごとに保存する。null は保存できたが写真を送れなかった（閉じない） */
-async function _submitKind(ax: TaskSubmitAx, text: string, k: string): Promise<{ edited: boolean } | null> {
+/** 入る場所 */
+function placeOf(ax: TaskSubmitAx): string {
+  const { kind, day } = ax.f
+  return kind.value !== 'task' ? kind.value : !day.value ? 'someday' : day.value === ax.o.today ? 'today' : 'plan'
+}
+
+/** その場で書いた項目を、ほかの業務でも使えるチェック表として残す（登録し直しても二重に作らない） */
+async function _keepList(ax: TaskSubmitAx, text: string): Promise<void> {
+  const { keepItems, items, itemsName, kind } = ax.f
+  if (!keepItems.value || !items.value.length || itemsName.value || !['task', 'repeat', 'progress'].includes(kind.value) || ax.kept === text) return
+  await saveChecklistTemplate(null, text, items.value)
+  ax.kept = text
+}
+
+/** 種類ごとに保存する。null は、登録できたが添付が残った・同じ業務があってやめた（閉じない） */
+async function _submitKind(ax: TaskSubmitAx, text: string): Promise<{ edited: boolean } | null> {
+  const { kind, listDay } = ax.f
   if (ax.o.editTaskOf) { saveTaskEdit(ax, ax.o.editTaskOf, text); return { edited: true } }
-  if (k === 'event') return _submitEvent(ax, text)
-  if (ax.o.editOf || k === 'repeat' || ((k === 'today' || k === 'plan') && ax.f.items.value.length)) return _submitChecklist(ax, text, k)
-  return _submitTask(ax, text, k)
+  if (kind.value === 'event') return _submitEvent(ax, text)
+  if (kind.value === 'own' || kind.value === 'group') return _submitTarget(ax, text)
+  if (ax.o.editOf || kind.value === 'repeat' || listDay.value) return _submitChecklist(ax, text)
+  return _submitTask(ax, text)
+}
+
+/** 自分のみ・複数人（保存するのは、それぞれの一覧を持つ画面） */
+async function _submitTarget(ax: TaskSubmitAx, text: string): Promise<{ edited: boolean } | null> {
+  const own = ax.f.kind.value === 'own', to = ax.o.targets(), was = ax.o.editOwn
+  const repeat = was?.locked ? was.repeat : ax.o.ruleText.value, day = was?.locked ? was.day : ax.f.day.value
+  if (!frequency(repeat)) throw new Error('繰り返しの日を選んでください')
+  const ok = own ? await to.personal?.({ text, day, repeat }) : await to.group?.({ text, day, repeat, ids: ax.f.ids.value })
+  if (!ok) throw new Error('保存できませんでした。通信と内容を確認してください')
+  if (!was && !await sendFiles(ax, { id: typeof ok === 'string' ? ok : '', kind: ax.f.kind.value, of: own ? 'personal' : 'group' })) return null
+  return { edited: !!was }
 }
 
 /** イベント（作る・直す） */
@@ -123,7 +151,7 @@ function _submitEvent(ax: TaskSubmitAx, text: string): { edited: boolean } {
 }
 
 /** チェック表・定期（作る・直す・1日だけ・この日から） */
-async function _submitChecklist(ax: TaskSubmitAx, text: string, k: string): Promise<{ edited: boolean } | null> {
+async function _submitChecklist(ax: TaskSubmitAx, text: string): Promise<{ edited: boolean } | null> {
   const editOf = ax.o.editOf
   if (editOf && ax.f.onlyDate.value) {
     if (ax.rule0 !== `${ax.f.repeat.value}|${ax.o.repeatDays.value}|${ax.f.day.value}|${ax.f.carryOver.value}`) throw new Error('1日だけの変更では、日付・繰り返し・持ち越しは変えられません')
@@ -135,7 +163,7 @@ async function _submitChecklist(ax: TaskSubmitAx, text: string, k: string): Prom
       dueTimes: ax.f.times.value, carryOver: ax.f.carryOver.value, ...assignChecklist(ax) })
     return { edited: true }
   }
-  const repeat = k === 'repeat'
+  const repeat = ax.f.kind.value === 'repeat'
   const cl = await saveChecklist({
     ...(routineOptions.value && repeat ? { carryOver: ax.f.carryOver.value } : {}),
     ...(editOf ? { id: editOf.id } : {}),
@@ -146,76 +174,44 @@ async function _submitChecklist(ax: TaskSubmitAx, text: string, k: string): Prom
     dueTimes: repeat ? ax.f.times.value : ax.f.time.value ? [ax.f.time.value] : [],
     ...assignChecklist(ax),
   })
-  if (!editOf && !await sendFiles(ax, { id: cl.id, kind: k, routine: true })) return null
+  if (!editOf && !await sendFiles(ax, { id: cl.id, kind: placeOf(ax), of: 'routine' })) return null
   return { edited: !!editOf }
 }
 
-/** やること（いつか・進行中・日付つき） */
 /** 同じ日に同じ文面のまだのやることがあれば訊く（2人が同時に同じものを足すのを防ぐ・SYNC-1・sync-spec.md）。やめたら false */
-async function _okIfSame(ax: TaskSubmitAx, text: string, k: string): Promise<boolean> {
-  const same = findSameTask(k === 'someday' ? '' : k === 'progress' ? (ax.f.day.value || ax.o.today) : ax.f.day.value, text)
+async function _okIfSame(text: string, day: string): Promise<boolean> {
+  const same = findSameTask(day, text)
   if (!same) return true
   return askConfirm({ title: `「${text}」はもうあります`, body: same.createdBy ? `${same.createdBy}さんが足しています。` : '', ok: 'それでも足す', cancel: 'やめる' })
 }
 
-async function _submitTask(ax: TaskSubmitAx, text: string, k: string): Promise<{ edited: boolean } | null> {
-  if (!await _okIfSame(ax, text, k)) return null
-  const visibility = ax.f.adminsOnly.value ? 'admins' : null
-  const steps = ax.f.items.value.map(x => ({ text: x.text }))
-  const extra = ax.options()
-  const made: Task | null = k === 'someday'
-    ? addTask('', text, assignTask(ax), null, { visibility, note: ax.f.note.value, steps, ...extra })
-    : k === 'progress'
-      ? addTask(ax.f.day.value || ax.o.today, text, assignTask(ax), null, { visibility, progress: 'doing', deadline: ax.f.deadline.value || null, note: ax.f.note.value, steps, ...extra })
-      : addTask(ax.f.day.value, text, assignTask(ax), ax.f.time.value || null, { visibility, note: ax.f.note.value, endTime: ax.endOf(), ...extra })
-  if (!made) throw new Error('足せませんでした')
-  if (!await sendFiles(ax, { id: made.id, kind: k })) return null
-  return { edited: !!ax.o.editOf }
-}
-
-// 登録したやることを直す: 文・日付・時刻・担当・見せる人・メモ・期限（期限を付けると進行中・＋で足すときと同じ）
-function saveTaskEdit(ax: TaskSubmitAx, x: TaskLike, text: string): void {
-  const d = ax.f.isProg.value && !ax.f.day.value ? ax.o.today : ax.f.day.value   // 期限（未定を含む）だけなら今日から（＋と同じ）
-  const ok = editTask(x.id, {
-    text, date: d, dueTime: d ? (ax.f.time.value || null) : null, endTime: d ? ax.endOf() : null,
-    ...ax.options(),
-    ...(isAdmin.value ? { visibility: ax.f.adminsOnly.value ? 'admins' : null } : {}),
+/** やること（いつか・進行中・日付つき）。進行中は今日から */
+async function _submitTask(ax: TaskSubmitAx, text: string): Promise<{ edited: boolean } | null> {
+  const { f } = ax, progress = f.kind.value === 'progress'
+  const day = f.day.value || (progress ? ax.o.today : '')
+  if (!await _okIfSame(text, day)) return null
+  const made: Task | null = addTask(day, text, assignTask(ax), progress ? null : f.time.value || null, {
+    visibility: f.adminsOnly.value ? 'admins' : null, note: f.note.value, endTime: progress ? null : ax.endOf(),
+    ...(f.items.value.length ? { steps: f.items.value.map(x => ({ text: x.text })) } : {}),
+    ...(progress ? { progress: 'doing', deadline: f.deadline.value || null } : {}), ...ax.options(),
   })
+  if (!made) throw new Error('足せませんでした')
+  if (!await sendFiles(ax, { id: made.id, kind: placeOf(ax), of: '' })) return null
+  return { edited: false }
+}
+
+// 登録したやることを直す: 文・日付・時刻・担当・メモ・期限（見せる人・完了の通知は詳細の「設定」）
+function saveTaskEdit(ax: TaskSubmitAx, x: TaskLike, text: string): void {
+  const { f } = ax, progress = f.kind.value === 'progress'
+  const d = f.day.value || (progress ? ax.o.today : '')
+  const ok = editTask(x.id, { text, date: d, dueTime: d ? (f.time.value || null) : null, endTime: d ? ax.endOf() : null, ...ax.options(), ...(isAdmin.value ? { visibility: f.adminsOnly.value ? 'admins' : null } : {}) })
   if (!ok) throw new Error('直せませんでした')
-  if (ax.f.who.value !== whoOfTask(x)) setTaskAssign(x.id, assignTask(ax))
-  if ((x.note || '') !== ax.f.note.value.trim()) setTaskNote(x.id, ax.f.note.value)
-  if ((x.deadline || '') !== ax.f.deadline.value || (ax.f.isProg.value && !x.progress)) {
-    updateProgress(x.id, { deadline: ax.f.deadline.value || null, ...(ax.f.isProg.value && !x.progress ? { progress: 'doing' } : {}) })
-  }
+  if (f.who.value !== whoOfTask(x)) setTaskAssign(x.id, assignTask(ax))
+  if ((x.note || '') !== f.note.value.trim()) setTaskNote(x.id, f.note.value)
+  if ((x.deadline || '') !== f.deadline.value || (progress && !x.progress)) updateProgress(x.id, { deadline: f.deadline.value || null, ...(progress && !x.progress ? { progress: 'doing' } : {}) })
 }
 
-// イベントを消す
-async function removeEvent(ax: TaskSubmitAx): Promise<void> {
-  const ev = ax.o.editEvent
-  if (!ev || !await askConfirm({ title: `「${ev.text}」を削除しますか？`, ok: '削除', danger: true })) return
-  if (removeTask(ev.id)) { ax.o.added({ kind: 'event', name: ev.text, removed: true }); ax.o.close() }
-}
-
-// 定期を直すときだけ: お休み・消す（直す画面にあったもの）
-async function togglePause(ax: TaskSubmitAx): Promise<void> {
-  const cl = ax.o.editOf
-  if (!cl) return
-  ax.busy.value = true; ax.err.value = ''
-  try { await setChecklistPaused(cl.id, !cl.paused); ax.o.close() } catch (e) { ax.err.value = msgOf(e, '保存できませんでした') } finally { ax.busy.value = false }
-}
-
-async function removeEdit(ax: TaskSubmitAx): Promise<void> {
-  const cl = ax.o.editOf
-  if (!cl || !await askConfirm({ title: `「${cl.name}」を削除しますか？`, body: '記録も見えなくなります。30日のうちは、業務管理の「削除済み」から元に戻せます。使わない時期だけなら「一時停止」にしてください。', ok: '削除', danger: true })) return
-  ax.busy.value = true; ax.err.value = ''
-  try { await removeChecklist(cl.id); ax.o.close() } catch (e) { ax.err.value = msgOf(e, '削除できませんでした') } finally { ax.busy.value = false }
-}
-
-export function useTaskSubmit(...args: Parameters<typeof _taskSubmitSetup>) {
-  const ax = _taskSubmitSetup(...args)
-  const bind = <A extends unknown[], R>(f: (ax: TaskSubmitAx, ...a: A) => R) => (...a: A): R => f(ax, ...a)
-  return {
-    err: ax.err, busy: ax.busy, saved: ax.saved, canSubmit: ax.canSubmit, submit: bind(submit), removeEvent: bind(removeEvent),
-    togglePause: bind(togglePause), removeEdit: bind(removeEdit),
-  }
+export function useTaskSubmit(o: Options) {
+  const ax = _taskSubmitSetup(o)
+  return { err: ax.err, busy: ax.busy, saved: ax.saved, canSubmit: ax.canSubmit, submit: () => submit(ax) }
 }

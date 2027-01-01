@@ -1,7 +1,8 @@
 // 業務を追加が受け取る中身（お気に入り・チェック表・定期・やること・預けた中身）を型に絞る。
-// 親（HomeWorkSheets など）は子の画面から受けた値をそのまま渡すので、ここで形を確かめる（REF-001）
+// 親（WorkAdd）は子の画面から受けた値をそのまま渡すので、ここで形を確かめる（REF-001）
 import { isRecord } from './configShape'
-import type { TemplateLike, TextItem, ChecklistLike, TaskLike, FormDraft, FormItem } from './taskFormState'
+import { frequency } from '../../../shared/monthRules.js'
+import { asKind, type TemplateLike, type TextItem, type ChecklistLike, type TaskLike, type FormDraft, type FormItem, type OwnLike } from './taskFormState'
 
 const str = (v: unknown): string | undefined => (typeof v === 'string' ? v : undefined)
 const strOrNull = (v: unknown): string | null | undefined => (typeof v === 'string' || v === null ? v : undefined)
@@ -50,13 +51,17 @@ export function asTask(v: unknown): TaskLike | null {
   }
 }
 
+export function asOwn(v: unknown): OwnLike | null {
+  if (!isRecord(v) || typeof v.text !== 'string' || typeof v.day !== 'string' || !frequency(v.repeat)) return null
+  return { text: v.text, day: v.day, repeat: v.repeat, locked: Array.isArray(v.completed) && v.completed.length > 0 }
+}
+
 export function asDraft(v: unknown): FormDraft | null {
   if (!isRecord(v)) return null
   return {
-    name: str(v.name), note: str(v.note), day: str(v.day), time: str(v.time), endTime: str(v.endTime), deadline: str(v.deadline), tbd: v.tbd === true,
+    kind: asKind(v.kind), name: str(v.name), note: str(v.note), day: str(v.day), time: str(v.time), endTime: str(v.endTime), deadline: str(v.deadline),
     repeat: str(v.repeat), weekdays: Array.isArray(v.weekdays) ? v.weekdays.filter((x): x is number => typeof x === 'number') : undefined,
     monthDays: strs(v.monthDays), times: strs(v.times), who: str(v.who), adminsOnly: v.adminsOnly === true,
-    carryOver: v.carryOver === true, timeMode: str(v.timeMode), notifyDone: v.notifyDone === true, files: Array.isArray(v.files) ? v.files.filter((x): x is File => x instanceof File) : undefined,
-    items: formItems(v.items), itemsName: str(v.itemsName),
+    carryOver: v.carryOver === true, timeMode: str(v.timeMode), notifyDone: v.notifyDone === true, items: formItems(v.items), itemsName: str(v.itemsName),
   }
 }

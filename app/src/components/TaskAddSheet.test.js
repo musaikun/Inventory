@@ -1,491 +1,307 @@
-// 業務を追加（種類は入れた中身で決まる・チェック表は別の入口で作って付ける・子タスク・いつか→始める。User決定 2026-11-07）
+// 業務の登録（UX-001）: 種類ごとに要る欄だけを出す・「必要なら」・担当・時刻・下書き・同じ業務・添付・自分のみと複数人
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
-// 確認・お知らせはアプリの中のシート。答えは従来どおり confirm / alert の stub で決める（test-stubs/askConfirmBridge.js）
 vi.mock('../composables/askConfirm.js', async (orig) => (await import('../test-stubs/askConfirmBridge.js')).bridge(await orig()))
-import { createApp, h, nextTick } from 'vue'
+import { createApp, h } from 'vue'
+import { tick, click, type, set, check, sheet, btn, title, nameIn, go, cancel, why, err, group, chosen, tile, tiles, value, panel, times, dayCell, pickDay, itemTexts, addItem } from '../test-stubs/workForm.js'
 
-vi.mock('../utils/api.js', () => ({ HTTP_BASE: '', WS_BASE: '', apiFetch: vi.fn(async () => ({})), setAuthInvalidatedHandler: vi.fn() }))
+vi.mock('../utils/api.js', () => ({ HTTP_BASE: '', WS_BASE: '', ApiError: Error, apiFetch: vi.fn(async () => ({})), setAuthInvalidatedHandler: vi.fn() }))
 vi.mock('../composables/useStore.js', async (orig) => ({ ...(await orig()), saveTaskToD1: vi.fn(async () => true), loadTasksFromD1: vi.fn(async () => []),
-  saveChecklistToD1: vi.fn(async () => ({ ok: true })), saveMarkToD1: vi.fn(async () => ({ ok: true, result: null })), loadChecklistsFromD1: vi.fn(async () => null),
-  loadTemplatesFromD1: vi.fn(async () => null), saveTemplateToD1: vi.fn(async () => ({ ok: true })),
-  loadTaskNotesFromD1: vi.fn(async () => []) }))
+  saveChecklistToD1: vi.fn(async () => ({ ok: true })), loadChecklistsFromD1: vi.fn(async () => null), loadTemplatesFromD1: vi.fn(async () => null), saveTemplateToD1: vi.fn(async () => ({ ok: true })) }))
 
 let app = null, host = null, events
-const tick = async () => { for (let i = 0; i < 6; i++) await nextTick() }
-async function click(el) { el.dispatchEvent(new MouseEvent('click', { bubbles: true })); await tick() }
-const btn = (label, root = document.body) => [...root.querySelectorAll('button')].find(b => b.textContent.includes(label))
-async function type(el, v) { el.value = v; el.dispatchEvent(new Event('input')); await tick() }
-async function mount(comp, props = {}) {
+async function mount(props = {}) {
+  const { default: Sheet } = await import('./TaskAddSheet.vue')
   host = document.createElement('div'); document.body.appendChild(host)
   events = []
-  app = createApp({ render: () => h(comp, { ...props, onClose: () => events.push('close'), onAdded: e => events.push(e) }) }); app.mount(host); await tick()
+  app = createApp({ render: () => h(Sheet, { ...props, onClose: () => events.push('close'), onAdded: e => events.push(e), onKeep: d => events.push({ keep: d }) }) })
+  app.mount(host); await tick()
 }
-beforeEach(() => { localStorage.clear(); sessionStorage.clear(); vi.resetModules(); localStorage.setItem('_device_name', '高木'); localStorage.setItem('_journal_view_v1', 'list') })
-afterEach(() => { app?.unmount(); host?.remove(); app = null; host = null; document.body.innerHTML = '' })
-const sheet = () => document.body.querySelector('.ta')
+function leave() { app.unmount(); host.remove() }
+beforeEach(() => { localStorage.clear(); sessionStorage.clear(); vi.resetModules(); localStorage.setItem('_device_name', '高木') })
+afterEach(() => { app?.unmount(); host?.remove(); app = null; host = null; document.body.innerHTML = ''; vi.restoreAllMocks() })
 
-const times = () => [...sheet().querySelectorAll('[data-row=time] input')]
-const row = id => sheet().querySelector(`[data-row="${id}"]`)
-const kindOf = () => sheet().querySelector('[data-test="kind"]').textContent
-async function pickCal(k) {
-  let c = sheet().querySelector(`.ta-cal [data-day="${k}"]`)
-  if (!c) { await click(sheet().querySelector('[aria-label="次の月"]')); c = sheet().querySelector(`.ta-cal [data-day="${k}"]`) }
-  await click(c)
-}
-const plus = n => { const d = new Date(); d.setDate(d.getDate() + n); return d }
-async function seedTemplates(list) {
-  const { STORAGE_KEYS } = await import('../utils/storageKeys.js')
-  localStorage.setItem(STORAGE_KEYS.taskTemplates, JSON.stringify(list))
-  vi.resetModules()
-}
+const key = n => { const d = new Date(); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
+const TEAM = [{ id: 's1', name: '佐藤' }, { id: 's2', name: '鈴木' }, { id: 'o', name: '店主', owner: true }]
+const staff = async list => { (await import('../composables/useAuth.js')).staffNames.value = list }
+const features = async (...on) => { const m = await import('../composables/taskFeatures.js'); for (const k of on) m[k].value = true }
+const tasks = async () => (await import('../composables/useTasks.js')).aliveTasks.value
+const made = async name => (await tasks()).find(x => x.text === name)
+const savedList = async () => (await import('../composables/useStore.js')).saveChecklistToD1.mock.lastCall[0]
+const settle = async () => { for (let i = 0; i < 8; i++) { await new Promise(r => setTimeout(r)); await tick() } }
+const shop = async () => { (await import('../composables/storeShopCode.js')).shopCode.value = 'SHOPAA' }
+const seed = async list => { localStorage.setItem((await import('../utils/storageKeys.js')).STORAGE_KEYS.taskTemplates, JSON.stringify(list)); vi.resetModules() }
 
-describe('業務を追加（種類は選ばない）', () => {
-  it('入れた中身で種類が変わる: 本日 → 予定 → m/dまで → いつか、繰り返し。説明の文は出さない', async () => {
-    const { localDateKey } = await import('../utils/localDate.js')
-    const { default: Sheet } = await import('./TaskAddSheet.vue')
-    await mount(Sheet)
-    expect(kindOf()).toBe('本日')
-    expect(sheet().querySelector('.ta-kinds, .ta-note')).toBeNull()
-    await click(row('day')); await pickCal(localDateKey(plus(2)))
-    expect(kindOf()).toBe('予定')
-    await click(row('deadline')); await pickCal(localDateKey(plus(5)))
-    expect(kindOf()).toBe(`${plus(5).getMonth() + 1}/${plus(5).getDate()}まで`)
-    expect(row('repeat')).toBeNull()                    // 締め切りがあると繰り返しは出さない
-    await click(row('deadline')); await click(btn('締め切りを外す', sheet()))
-    await click(row('repeat')); await click(btn('毎週', sheet()))
-    expect(kindOf()).toBe('繰り返し')
-    expect(row('deadline')).toBeNull()
-    await click(btn('しない', sheet()))
-    await click(row('day')); await click(btn('日付なし', sheet()))
-    expect(kindOf()).toBe('日付なし')
-    // 日付なしでも締め切りだけ入れられる → 今日から進行中（User決定 2026-11-07）
-    await click(row('deadline')); await pickCal(localDateKey(plus(3)))
-    expect(kindOf()).toBe(`${plus(3).getMonth() + 1}/${plus(3).getDate()}まで`)
-    await type(sheet().querySelector('input[aria-label="名称"]'), '備品の確認')
-    await click(sheet().querySelector('.ta-go'))
-    const T = await import('../composables/useTasks.js')
-    expect(T.aliveTasks.value.find(x => x.text === '備品の確認')).toMatchObject({ progress: 'doing', date: localDateKey(), deadline: localDateKey(plus(3)) })
+describe('種類ごとに、要る欄だけを出す', () => {
+  it('タスク: 今日で登録。日付を未定にすると「いつか」で、時刻は出さない', async () => {
+    await mount()
+    expect([title(), go().textContent, chosen('日付')]).toEqual(['タスクを追加', '登録', ['今日']])
+    await type(nameIn(), '発注'); await click(go())
+    expect(await made('発注')).toMatchObject({ date: key(0) })
+    expect(events).toEqual([{ kind: 'today', name: '発注', edited: false }, 'close'])
+    leave()
+    await mount()
+    await click(tile('時刻')); await type(times()[0], '09:00')
+    await click(btn('未定', group('日付')))
+    expect(sheet().textContent).toContain('ホームの「いつか」に入ります')
+    expect(tiles()).not.toContain('時刻')
+    await click(btn('明日', group('日付')))
+    expect(value('時刻'), '日付を入れ直しても前の時刻は戻らない').toBe('')
+    await click(btn('未定', group('日付')))
+    await type(nameIn(), '棚の整理'); await click(go())
+    expect((await made('棚の整理')).date ?? '').toBe('')
+    expect(events[0]).toMatchObject({ kind: 'someday' })
   })
-
-  it('日付のカレンダーは左右に払うと月が変わる。時刻はモーダルの中で 時→分 を押すだけ（始まり→終わり）', async () => {
-    const { default: Sheet } = await import('./TaskAddSheet.vue')
-    await mount(Sheet)
-    const touch = (el, type, x) => { const e = new Event(type, { bubbles: true }); e.changedTouches = [{ clientX: x, clientY: 100 }]; el.dispatchEvent(e) }
-    await click(row('day'))
-    const title = () => sheet().querySelector('.ta-cal-h b').textContent
-    const before = title()
-    const g = sheet().querySelector('.ta-cal-g')
-    touch(g, 'touchstart', 300); touch(g, 'touchmove', 200); touch(g, 'touchend', 200); await tick()
-    expect(title()).not.toBe(before)
-    touch(g, 'touchstart', 100); touch(g, 'touchend', 260); await tick()
-    expect(title()).toBe(before)
-    await click(btn('完了', sheet()))
-    await type(times()[0], '15:00'); await type(times()[1], '16:30')
-    expect(sheet().querySelector('.ta-modal'), '別の画面を開かない').toBeNull()
-    expect(times().map(x => x.value)).toEqual(['15:00', '16:30'])
+  it('繰り返し: 毎日から。曜日・日を選ぶ。全部外すと理由を出して止める。時刻は1日に何回も', async () => {
+    await mount({ startKind: 'repeat' })
+    await type(nameIn(), '温度の確認')
+    expect([title(), chosen('いつ'), group('日付')]).toEqual(['繰り返しを追加', ['毎日'], null])
+    await click(btn('毎週', group('いつ')))
+    for (const b of group('曜日').querySelectorAll('[aria-pressed=true]')) await click(b)
+    expect([why(), go().disabled]).toEqual(['曜日を選んでください', true])
+    await click(btn('金', group('曜日'))); await click(btn('月', group('曜日')))
+    expect(why()).toBe('')
+    await click(tile('時刻'))
+    await type(times()[0], '15:00'); await click(btn('時刻を追加', sheet())); await type(times()[1], '09:00')
+    expect(times().map(x => x.value), '打っている間は並びを変えない').toEqual(['15:00', '09:00'])
+    expect(value('時刻')).toBe('09:00・15:00')
+    await click(btn('時刻を追加', sheet())); await type(times()[2], '11:00')
+    await click(sheet().querySelector('[aria-label="15:00を外す"]'))
+    await click(tile('始める日')); await pickDay('始める日', key(12))
+    await click(go())
+    expect(await savedList()).toMatchObject({ name: '温度の確認', repeat: 'weekly', repeatDays: '1,5', dueTimes: ['09:00', '11:00'], startDate: key(12) })
   })
-
-  it('入力中に外・やめるを触ると確かめる。何も入れていなければそのまま閉じる（2026-11-08）', async () => {
-    const { default: Sheet } = await import('./TaskAddSheet.vue')
-    await mount(Sheet)
-    await click(document.body.querySelector('.ta-bg'))
-    expect(events).toEqual(['close'])
-    events.length = 0
-    await type(sheet().querySelector('input[aria-label="名称"]'), '揚げ油の交換')
-    const ask = vi.spyOn(window, 'confirm').mockReturnValue(false)
-    await click(document.body.querySelector('.ta-bg'))
-    await click(btn('キャンセル', sheet()))
-    expect(ask).toHaveBeenCalledTimes(2)
-    expect(ask).toHaveBeenCalledWith('入力中の業務を捨てて閉じますか？')
-    expect(events).toEqual([])
-    ask.mockReturnValue(true)
-    await click(btn('キャンセル', sheet()))
-    expect(events).toEqual(['close'])
-    ask.mockRestore()
+  it('毎月は日を並べ（月末は最後）、もう一度押すと外れる', async () => {
+    await mount({ startKind: 'repeat' })
+    await type(nameIn(), '月の締め'); await click(btn('毎月', group('いつ')))
+    const md = n => [...sheet().querySelectorAll('.ta-mdays button')].find(b => b.textContent === n)
+    const first = sheet().querySelectorAll('.ta-mdays [aria-pressed=true]')
+    expect(first).toHaveLength(1)                       // 今日の日が最初から入る
+    await click(first[0]); expect(why()).toBe('日を選んでください')
+    for (const d of ['月末', '15', '3']) await click(md(d))
+    await click(go())
+    expect(await savedList()).toMatchObject({ repeat: 'monthly', repeatDays: '3,15,L' })
   })
-
-  it('繰り返しは選んだ日付から始まる（先の日を選んだとき・2026-11-09）', async () => {
-    const { localDateKey } = await import('../utils/localDate.js')
-    const { default: Sheet } = await import('./TaskAddSheet.vue')
-    await mount(Sheet)
-    await type(sheet().querySelector('input[aria-label="名称"]'), '冷蔵庫の掃除')
-    await click(row('day')); await pickCal(localDateKey(plus(12)))
-    await click(row('repeat')); await click(btn('毎週', sheet())); await click(btn('完了', sheet()))
-    await click(sheet().querySelector('.ta-go'))
-    const { saveChecklistToD1 } = await import('../composables/useStore.js')
-    expect(saveChecklistToD1).toHaveBeenLastCalledWith(expect.objectContaining({ name: '冷蔵庫の掃除', repeat: 'weekly', repeatDays: String(plus(12).getDay()), startDate: localDateKey(plus(12)) }))
+  it('進行中: いつまでは未定でも、日を選んでもよい。今日から進行中になる', async () => {
+    await mount({ startKind: 'progress' })
+    expect([chosen('いつまで'), tiles()]).toEqual([['未定'], ['メモ']])
+    await type(nameIn(), '製氷機の修理'); await click(go())
+    expect(await made('製氷機の修理')).toMatchObject({ progress: 'doing', date: key(0) })
+    expect((await made('製氷機の修理')).deadline ?? null).toBeNull()
+    leave()
+    await mount({ startKind: 'progress' })
+    expect((await dayCell('いつまで', key(0))).disabled).toBe(true)
+    await pickDay('いつまで', key(4))
+    await click(sheet().querySelector('[data-row=list]')); await addItem('業者に連絡'); await type(sheet().querySelector('[aria-label="項目を書く"]'), '見積もり')
+    await type(nameIn(), '換気扇'); await click(go())
+    const t = await made('換気扇')
+    expect(t).toMatchObject({ progress: 'doing', deadline: key(4) })
+    expect(t.steps.map(x => x.text), '書きかけの項目も入る').toEqual(['業者に連絡', '見積もり'])
   })
-
-  it('チェック表を付けた予定は、その日の1回きりのチェック表になる', async () => {
-    await seedTemplates([{ id: 'tp1', kind: 'checklist', name: '開店準備', data: { items: [{ id: 'a', text: '看板を出す' }, { id: 'b', text: 'レジを開ける' }] }, sort: 1 }])
-    const { localDateKey } = await import('../utils/localDate.js')
-    const { default: Sheet } = await import('./TaskAddSheet.vue')
-    await mount(Sheet)
-    await type(sheet().querySelector('input[aria-label="名称"]'), '開店準備（貸切）')
-    await click(row('day')); await pickCal(localDateKey(plus(3)))
-    await click(row('list')); await click(btn('開店準備', sheet()))
-    const shown = () => [...sheet().querySelectorAll('.ta-items li input')].map(e => e.value)
-    expect(shown()).toEqual(['看板を出す', 'レジを開ける'])
-    // この業務の中だけで並べ替えられる（⋮⋮・上下キー。2026-11-08）
-    sheet().querySelector('.ta-handle').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true })); await tick()
-    expect(shown()).toEqual(['レジを開ける', '看板を出す'])
-    await click(sheet().querySelector('.ta-go'))
-    const { saveChecklistToD1 } = await import('../composables/useStore.js')
-    expect(saveChecklistToD1).toHaveBeenLastCalledWith(expect.objectContaining({ name: '開店準備（貸切）', repeat: 'none', startDate: localDateKey(plus(3)), items: [expect.objectContaining({ text: 'レジを開ける' }), expect.objectContaining({ text: '看板を出す' })] }))
+  it('予定: 過ぎた日も選べ、始まり・終わり・終わる日を持てる。担当とチェック表は無い', async () => {
+    await staff(TEAM)
+    await mount({ startKind: 'event', date: key(-3) })
+    expect([title(), group('担当'), sheet().querySelector('[data-row=list]')]).toEqual(['予定を追加', null, null])
+    expect((await dayCell('日付', key(-1), '前の月')).disabled).toBe(false)
+    await pickDay('日付', key(0))
+    await type(nameIn(), '改装'); await type(times()[0], '10:00'); await type(times()[1], '09:30')
+    expect([why(), go().disabled]).toEqual(['終わりの時刻は10:00より後にしてください', true])
+    await type(times()[1], '12:00')
+    await click(tile('終わる日')); await pickDay('終わる日', key(2))
+    await click(go())
+    expect(await made('改装')).toMatchObject({ category: 'event', date: key(0), deadline: key(2), dueTime: '10:00', endTime: '12:00' })
   })
-
-  it('締め切りとチェック表 → 進行中のやることに子タスクとして付く', async () => {
-    await seedTemplates([{ id: 'tp1', kind: 'checklist', name: '修理の手配', data: { items: [{ id: 'a', text: '業者に連絡' }, { id: 'b', text: '見積もり' }] }, sort: 1 }])
-    const { localDateKey } = await import('../utils/localDate.js')
-    const T = await import('../composables/useTasks.js')
-    const { default: Sheet } = await import('./TaskAddSheet.vue')
-    await mount(Sheet)
-    await type(sheet().querySelector('input[aria-label="名称"]'), '製氷機の修理')
-    await click(row('deadline')); await pickCal(localDateKey(plus(4)))
-    await click(row('list')); await click(btn('修理の手配', sheet()))
-    await click(sheet().querySelector('.ta-go'))
-    const t = T.aliveTasks.value.find(x => x.text === '製氷機の修理')
-    expect(t).toMatchObject({ progress: 'doing', deadline: localDateKey(plus(4)) })
-    expect(t.steps.map(x => [x.text, x.done])).toEqual([['業者に連絡', false], ['見積もり', false]])
-  })
-
-  it('★ お気に入りから開くと中身が入っている（繰り返しのもの）', async () => {
-    const { default: Sheet } = await import('./TaskAddSheet.vue')
-    await mount(Sheet, { template: { id: 'tp', kind: 'routine', name: 'ゴミ出し', data: { repeat: 'weekly', repeatDays: '1,4', dueTimes: ['22:00'] } } })
-    expect(sheet().querySelector('input[aria-label="名称"]').value).toBe('ゴミ出し')
-    expect(kindOf()).toBe('繰り返し')
-    expect(row('repeat').textContent).toContain('毎週 月・木')
-    expect(times()[0].value).toBe('22:00')
+  it('種類を変えても名前・メモ・チェック表は残る。自分のみ・複数人は、登録先のある画面だけ', async () => {
+    await staff(TEAM)
+    await mount({ startKind: 'event', date: key(-2) })
+    await type(nameIn(), '棚卸の準備'); await click(tile('メモ')); await type(panel().querySelector('textarea'), '冷凍も')
+    await click(btn('種類を変える'))
+    const kinds = () => [...document.body.querySelectorAll('.wk-g b')].map(x => x.textContent)
+    expect(kinds()).toEqual(['タスク', '繰り返し', '進行中', '予定', 'いつか'])
+    await click(document.body.querySelector('.wk-g [data-k=task]'))
+    expect([title(), nameIn().value, value('メモ'), chosen('日付')]).toEqual(['タスクを追加', '棚卸の準備', 'あり', ['今日']])
+    leave()
+    await mount({ targets: { personal: vi.fn(), group: vi.fn() } })
+    await click(btn('種類を変える'))
+    expect(kinds().slice(-2)).toEqual(['複数人', '自分のみ'])
   })
 })
 
-describe('チェック表（別の入口）・子タスク・いつか→始める', () => {
-  it('チェック表を作り、「このチェック表で業務を追加」で付けて開く', async () => {
-    const { default: Journal } = await import('./JournalPage.vue')
-    const { localDateKey } = await import('../utils/localDate.js')
-    await mount(Journal)
-    await click(host.querySelector(`.jm-c[data-date="${localDateKey()}"]`))
-    await click(host.querySelector('.dt-fab'))
-    await type(sheet().querySelector('input[aria-label="名称"]'), '閉店作業')   // 打ってから作りに行っても消えない（User 2026-11-10）
-    await click(row('repeat')); await click(btn('毎日', sheet())); await click(btn('完了', sheet()))
-    await click(row('list'))
-    await click(btn('チェック表の編集', sheet()))   // 入口は追加の画面のチェック表の行（月の見出しのボタンはやめた）
-    const page = document.body.querySelector('.ct')
-    await click(btn('チェック表を作る', page))
-    const sh = document.body.querySelector('.ct-sh')
-    await type(sh.querySelector('input[aria-label="チェック表の名前"]'), '閉店チェック')
-    for (const x of ['ガスの元栓', '戸締まり']) { await type(sh.querySelector('input[aria-label="項目"]'), x); await click(sh.querySelector('[aria-label="項目を足す"]')) }
-    await click(btn('このチェック表で業務を追加', sh))
+describe('担当・見せる人', () => {
+  it('人のいる店だけに出す。誰でも・人を選ぶ・未定。人を選ぶだけでは登録できない', async () => {
+    await mount(); expect(group('担当')).toBeNull(); leave()
+    await staff(TEAM)
+    await mount()
+    expect(chosen('担当')).toEqual(['誰でも'])
+    await type(nameIn(), '倉庫の確認'); await click(btn('人を選ぶ', group('担当')))
+    expect([why(), go().disabled]).toEqual(['担当する人を選んでください', true])
+    await click(btn('佐藤', group('担当する人'))); await click(go())
+    expect(await made('倉庫の確認')).toMatchObject({ assign: 'person', assigneeId: 's1', assigneeName: '佐藤' })
+    leave(); await mount({ startKind: 'repeat' })
+    expect([...group('担当').querySelectorAll('button')].map(b => b.textContent), '繰り返しに未定は無い').toEqual(['誰でも', '人を選ぶ'])
+  })
+  it('自分が選べる店では、自分が初めの担当', async () => {
+    localStorage.setItem('_actor_id', 's1')
+    await staff(TEAM); const { isMeId } = await import('../composables/useDeviceId.js')
+    if (!isMeId('s1')) return
+    await mount(); expect(chosen('担当')).toEqual(['自分'])
+  })
+  it('管理者だけに見せる・完了の通知は「その他」。持てない組み合わせは、黙って捨てずに止める', async () => {
+    await features('taskOptions', 'extendedTasks'); await staff(TEAM); await mount()
+    await type(nameIn(), '面談の準備'); await click(tile('その他'))
+    const [notify, admins] = panel().querySelectorAll('.wf-tg input')
+    expect([notify.checked, admins.checked]).toEqual([false, false])
+    await check(notify); await check(admins)
+    expect(value('その他')).toBe('通知・管理者だけ')
+    await click(sheet().querySelector('[data-row=list]')); await addItem('資料')
+    expect([why(), go().disabled]).toEqual(['チェック表を付けた日のタスクには、完了の通知・管理者だけを残せません外す', true])
+    await click(btn('外す', sheet().querySelector('.wf-why')))
+    expect(go().disabled).toBe(false)
+    await click(sheet().querySelector('[aria-label="資料を消す"]'))
+    await check(panel().querySelectorAll('.wf-tg input')[0]); await check(panel().querySelectorAll('.wf-tg input')[1])
+    await click(go()); await settle()
+    expect(await made('面談の準備')).toMatchObject({ visibility: 'admins', notifyDone: true })
+  })
+})
+
+describe('時刻', () => {
+  it('「までに」が初め。「から」にすると終わりも選べ、「までに」へ戻すと終わりは外れる', async () => {
+    await features('taskOptions'); await mount()
+    await type(nameIn(), '発注'); await click(tile('時刻')); await type(times()[0], '15:00')
+    expect([times().length, value('時刻')]).toEqual([1, '15:00までに'])
+    await set(panel().querySelector('select'), 'from'); await type(times()[1], '14:00')
+    expect(why()).toContain('15:00より後')
+    await type(times()[1], '16:00'); expect(value('時刻')).toBe('15:00〜16:00')
+    await set(panel().querySelector('select'), 'by'); await click(go()); await settle()
+    expect(await made('発注')).toMatchObject({ dueTime: '15:00', endTime: null, timeMode: 'by', notifyDone: false })
+  })
+  it('対応していない Worker では意味・通知・添付を出さず、送りもしない', async () => {
+    await mount(); await type(nameIn(), '発注')
+    expect(tiles()).toEqual(['時刻', 'メモ'])
+    await click(tile('時刻')); expect(panel().querySelector('select')).toBeNull()
+    await click(go()); await settle()
+    expect(await made('発注')).not.toHaveProperty('timeMode')
+  })
+})
+
+describe('チェック表', () => {
+  const T = { id: 'tp1', kind: 'checklist', name: '閉店', data: { items: [{ id: 'a', text: '火の元' }, { id: 'b', text: '施錠' }] }, sort: 1 }
+  const open = () => click(sheet().querySelector('[data-row=list]'))
+  const head = () => sheet().querySelector('[data-row=list] span').textContent
+  it('作ってある表から付け、この業務の中だけで直せる。その日の1回きりのチェック表になる', async () => {
+    await seed([T]); await mount()
+    expect(head()).toBe('付ける')
+    await open(); await click(btn('閉店', sheet()))
+    expect([head(), itemTexts()]).toEqual(['閉店 2項目', ['火の元', '施錠']])
+    sheet().querySelector('.ie-h').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true })); await tick()
+    await set(sheet().querySelectorAll('.ie-r input')[1], 'ガスの元栓'); await set(sheet().querySelectorAll('.ie-r input')[0], '  ')
+    expect([head(), itemTexts()]).toEqual(['1項目', ['ガスの元栓']])
+    await type(nameIn(), '閉店作業'); await click(go())
+    expect(await savedList()).toMatchObject({ name: '閉店作業', repeat: 'none', startDate: key(0), items: [{ text: 'ガスの元栓' }] })
+  })
+  it('もう一度押すと外れる。書いた項目は、ほかの業務でも使えるように残せる', async () => {
+    await seed([T]); await mount(); await open()
+    const t = () => btn('閉店', sheet().querySelector('.wf-pn')); await click(t()); await click(t()); expect(head()).toBe('付ける')
+    await addItem('看板'); await check(sheet().querySelector('.wf-tg input'))
+    await type(nameIn(), '開店準備'); await click(go()); await settle()
     const { saveTemplateToD1 } = await import('../composables/useStore.js')
-    expect(saveTemplateToD1).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'checklist', name: '閉店チェック', data: { items: [expect.objectContaining({ text: 'ガスの元栓' }), expect.objectContaining({ text: '戸締まり' })] } }))
-    expect(row('list').textContent).toContain('閉店チェック')
-    expect([...sheet().querySelectorAll('.ta-items li input')].map(e => e.value)).toEqual(['ガスの元栓', '戸締まり'])
-    expect(sheet().querySelector('input[aria-label="名称"]').value).toBe('閉店作業')
-    expect(row('repeat').textContent).toContain('毎日')
-    // もう一度作りに行って何も選ばずに戻ると、付けたチェック表も打った中身もそのまま
-    await click(row('list'))
-    await click(btn('チェック表の編集', sheet()))
-    await click(document.body.querySelector('.ct [aria-label="もどる"]'))
-    expect(sheet().querySelector('input[aria-label="名称"]').value).toBe('閉店作業')
-    expect(row('list').textContent).toContain('閉店チェック')
+    expect(saveTemplateToD1).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'checklist', name: '開店準備', data: { items: [expect.objectContaining({ text: '看板' })] } }))
   })
-
-  it('いつかのやることを開くと子タスクを足せ、「始める」で今日から進行中になる', async () => {
-    const { localDateKey } = await import('../utils/localDate.js')
-    const T = await import('../composables/useTasks.js')
-    T.addTask('', '換気扇の掃除')
-    const { default: Journal } = await import('./JournalPage.vue')
-    await mount(Journal)
-    await click(host.querySelector(`.jm-c[data-date="${localDateKey()}"]`))
-    const ad = [...host.querySelectorAll('.dt-ad')].find(x => x.textContent.includes('換気扇の掃除'))
-    await click(ad.querySelector('.dt-ct') || ad)
-    const sh = document.body.querySelector('.wp')
-    expect(sh.querySelector('input[aria-label="子タスク"]'), '1つも無いうちは入れる欄を出さない').toBeNull()
-    await click(sh.querySelector('[aria-label="子タスクを追加"]'))
-    await type(sh.querySelector('input[aria-label="子タスク"]'), '業者に聞く')
-    await click(sh.querySelector('[aria-label="子タスクを足す"]'))
-    expect(T.aliveTasks.value.find(x => x.text === '換気扇の掃除').steps.map(x => x.text)).toEqual(['業者に聞く'])
-    await click(btn('業者に聞く', sh))
-    expect(T.aliveTasks.value.find(x => x.text === '換気扇の掃除').steps[0].done).toBe(true)
-    await click(btn('始める', sh))
-    expect(T.aliveTasks.value.find(x => x.text === '換気扇の掃除')).toMatchObject({ progress: 'doing', date: localDateKey() })
+  it('お気に入り・チェック表から開くと、中身が入っている', async () => {
+    await mount({ template: { id: 'tp', kind: 'routine', name: 'ゴミ出し', data: { repeat: 'weekly', repeatDays: '1,4', dueTimes: ['22:00'] } } })
+    expect([title(), nameIn().value, chosen('曜日'), value('時刻')]).toEqual(['繰り返しを追加', 'ゴミ出し', ['月', '木'], '22:00'])
+    leave(); await mount({ checklist: { name: '開店', data: { items: [{ text: '看板' }] } } })
+    expect([nameIn().value, head()]).toEqual(['開店', '開店 1項目'])
   })
 })
 
-describe('別の日にコピー・お気に入りに入れる（日誌のやること）', () => {
-  it('やることを押す → 別の日にコピー → 日を2つ選ぶ → その2日に同じやること', async () => {
-    const { localDateKey } = await import('../utils/localDate.js')
-    const T = await import('../composables/useTasks.js')
-    const today = localDateKey()
-    T.addTask(today, '揚げ油の交換', null, '15:00', { note: '2缶' })
-    const { default: JournalPage } = await import('./JournalPage.vue')
-    await mount(JournalPage)
-    await click(host.querySelector(`.jm-c[data-date="${today}"]`))
-    const card = [...host.querySelectorAll('.dt-card, .dt-ct')].find(e => e.textContent.includes('揚げ油の交換'))
-    await click(card)
-    await click(document.body.querySelector('.wp [data-k=copy]'))
-    const d = new Date(); d.setDate(d.getDate() + 3)
-    const d2 = new Date(); d2.setDate(d2.getDate() + 4)
-    const pick = async k => {
-      let b = document.body.querySelector(`.cd-d[data-day="${k}"]`)
-      if (!b) { await click(document.body.querySelector('.cd [aria-label="次の月"]')); b = document.body.querySelector(`.cd-d[data-day="${k}"]`) }
-      await click(b)
-    }
-    await pick(localDateKey(d)); await pick(localDateKey(d2))
-    await click(btn('2日にコピー'))
-    const copies = T.aliveTasks.value.filter(t => t.text === '揚げ油の交換').map(t => [t.date, t.dueTime, t.note]).sort()
-    expect(copies).toEqual([[today, '15:00', '2缶'], [localDateKey(d), '15:00', '2缶'], [localDateKey(d2), '15:00', '2缶']].sort())
+describe('閉じる・下書き・同じ業務', () => {
+  it('何も入れていなければそのまま閉じる。入れていれば確かめ、一時保存もできる', async () => {
+    await mount(); await click(document.body.querySelector('.wf-bg')); expect(events).toEqual(['close'])
+    leave(); await mount()
+    await type(nameIn(), '揚げ油の交換')
+    const ask = vi.spyOn(window, 'confirm').mockReturnValue(false)
+    await click(document.body.querySelector('.wf-bg')); await click(cancel())
+    expect(ask).toHaveBeenCalledTimes(2); expect(ask).toHaveBeenCalledWith('入れた内容を捨てて閉じますか？'); expect(events).toEqual([])
+    ask.mockReturnValue(true); await click(cancel()); expect(events).toEqual(['close'])
+  })
+  it('打っている途中は端末に置き、登録で消える。白紙で開いても前の下書きは残る。自分のみは置かない', async () => {
+    const { readDraft } = await import('../composables/workDraft.js'); await shop()
+    await mount({ targets: { personal: vi.fn() } }); await type(nameIn(), '途中')
+    expect(readDraft('auto')?.draft).toMatchObject({ name: '途中', kind: 'task' })
+    leave(); await mount(); expect(readDraft('auto')?.draft.name).toBe('途中')
+    leave(); await mount({ draft: readDraft('auto').draft }); expect(nameIn().value).toBe('途中')
+    const ask = vi.spyOn(window, 'confirm').mockReturnValue(false); await click(cancel()); expect(ask, '続きから開いた中身も入力中').toHaveBeenCalled()
+    await click(go()); expect(readDraft('auto')).toBeNull()
+    leave(); await mount({ startKind: 'own', targets: { personal: vi.fn() } }); await type(nameIn(), '通院')
+    expect(JSON.stringify(localStorage)).not.toContain('通院')
+  })
+  it('同じ業務があれば訊く。やめれば足さない（SYNC-1）。名前が空なら知らせる', async () => {
+    await mount(); await type(nameIn(), '冷蔵庫の温度'); await click(go()); leave()
+    await mount(); sheet().dispatchEvent(new Event('submit')); await tick(); expect(err()).toBe('名前を入れてください')
+    await type(nameIn(), '冷蔵庫の温度')
+    const ask = vi.spyOn(window, 'confirm').mockReturnValue(false); await click(go())
+    expect(ask).toHaveBeenCalledWith(expect.stringContaining('「冷蔵庫の温度」はもうあります'))
+    expect([(await tasks()).length, events, go().disabled]).toEqual([1, [], false])
+    ask.mockReturnValue(true); await click(go()); expect(await tasks()).toHaveLength(2)
   })
 })
 
-describe('定期を直す（＋と同じ画面・User決定 2026-11-11）', () => {
-  async function seed() {
-    const C = await import('../composables/useChecklists.js')
-    await C.saveChecklist({ name: '開店準備', items: [{ text: '照明' }, { text: 'レジ' }], repeat: 'weekly', repeatDays: '2,5', dueTimes: ['09:00'], assign: 'anyone' })
-    return { C, cl: C.checklists.value[0] }
+describe('添付', () => {
+  async function attach(...names) {
+    await click(tile('その他'))
+    const input = panel().querySelector('input[type=file]')
+    Object.defineProperty(input, 'files', { configurable: true, value: names.map(n => new File(['x'], n)) })
+    input.dispatchEvent(new Event('change')); await tick()
   }
-  it('今の中身が入っていて、時刻を足す・項目を消す・足す・名前を直して保存できる', async () => {
-    const { C, cl } = await seed()
-    const { default: Sheet } = await import('./TaskAddSheet.vue')
-    await mount(Sheet, { editOf: cl })
-    expect(sheet().getAttribute('aria-label')).toBe('タスク編集')
-    expect(sheet().querySelector('.ta-go').textContent).toBe('保存')
-    expect(kindOf()).toBe('繰り返し')
-    expect(sheet().querySelector('input[aria-label="名称"]').value).toBe('開店準備')
-    expect(row('repeat').textContent).toContain('毎週 火・金')
-    expect(times()[0].value).toBe('09:00')
-    expect(row('deadline')).toBeNull()                         // 締め切り・見せる人・メモは定期には無い
-    expect(row('vis')).toBeNull()
-    expect(sheet().querySelector('textarea[aria-label="メモ"]')).toBeNull()
-    // 時刻はいくつでも（1日に何回も）
-    await click(btn('時刻を追加', sheet())); await type(times()[1], '14:00')
-    // 項目: 消す・足す
-    await click(sheet().querySelector('[aria-label="レジを消す"]'))
-    const add = sheet().querySelector('input[aria-label="項目を足す"]')
-    await type(add, '床')
-    add.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); await tick()
-    await type(sheet().querySelector('input[aria-label="名称"]'), '開店チェック')
-    await click(sheet().querySelector('.ta-go'))
-    const { saveChecklistToD1 } = await import('../composables/useStore.js')
-    expect(saveChecklistToD1).toHaveBeenLastCalledWith(expect.objectContaining({
-      id: cl.id, name: '開店チェック', repeat: 'weekly', repeatDays: '2,5', dueTimes: ['09:00', '14:00'],
-      items: [expect.objectContaining({ text: '照明' }), expect.objectContaining({ text: '床' })],
-    }))
-    expect(C.checklists.value).toHaveLength(1)                // 新しく作らず、同じ定期を直す
-    expect(events).toContainEqual(expect.objectContaining({ edited: true, name: '開店チェック' }))
+  async function server() {
+    const { apiFetch } = await import('../utils/api.js'), s = { sent: [], fail: true }; await shop()
+    apiFetch.mockImplementation(async (path, o) => {
+      if (!String(path).includes('/files')) return {}
+      const n = o.body.get('file').name; s.sent.push([path, n])
+      if (s.fail && n === 'b.pdf') throw new Error('offline')
+      return { ok: true }
+    })
+    return s
+  }
+  it('送れなければ画面に残し、送り直しでは残りだけを送る（業務は1件のまま）', async () => {
+    await features('taskOptions', 'extendedTasks'); await mount(); const s = await server()
+    await type(nameIn(), '検品'); await attach('a.pdf', 'b.pdf', 'c.exe'); expect(sheet().textContent).toContain('c.exe：')
+    await click(go()); await settle()
+    expect(events).toEqual([]); expect(err()).toContain('業務は登録しました。添付1件')
+    s.fail = false; await click(btn('添付を送り直す')); await settle()
+    expect(s.sent.map(x => x[1])).toEqual(['a.pdf', 'b.pdf', 'b.pdf'])
+    expect(events).toContain('close'); expect((await tasks()).filter(x => x.text === '検品')).toHaveLength(1)
   })
-  it('お休みにする・消すもこの画面で', async () => {
-    const { C, cl } = await seed()
-    const { default: Sheet } = await import('./TaskAddSheet.vue')
-    await mount(Sheet, { editOf: cl })
-    await click(btn('一時停止', sheet()))
-    expect(C.checklists.value[0].paused).toBe(true)
-    expect(events).toContain('close')
-    app.unmount(); host.remove()
-    vi.spyOn(window, 'confirm').mockReturnValue(true)
-    await mount(Sheet, { editOf: C.checklists.value[0] })
-    expect(btn('再開する', sheet())).toBeTruthy()
-    await click(btn('削除', sheet()))
-    expect(C.checklists.value).toHaveLength(0)
+  it('繰り返しにも送る', async () => {
+    await features('extendedTasks', 'ownFiles'); await mount({ startKind: 'repeat' }); const s = await server()
+    await type(nameIn(), '点検'); await attach('a.pdf'); await click(go()); await settle()
+    expect(s.sent[0][0]).toMatch(/^\/store\/SHOPAA\/tasks\/cl_[\w-]+\/files\?of=routine$/); expect(events).toContain('close')
+  })
+  it('登録した業務の id が分からなければ、二重に登録させず、開いて足すよう伝える', async () => {
+    await features('ownFiles'); const personal = vi.fn(async () => true)
+    await mount({ startKind: 'own', targets: { personal } }); await server()
+    await type(nameIn(), '検温'); await attach('a.pdf'); await click(go()); await settle()
+    expect(err()).toContain('登録した業務を開いて')
+    await click(go()); await settle(); expect(personal).toHaveBeenCalledOnce(); expect(events).toContain('close')
   })
 })
 
-describe('＋で定期を作るとき、時刻はいくつでも', () => {
-  it('毎日を選んでから時刻を2つ選ぶと、1日2回の定期', async () => {
-    const { default: Sheet } = await import('./TaskAddSheet.vue')
-    await mount(Sheet)
-    await type(sheet().querySelector('input[aria-label="名称"]'), '冷蔵庫の温度')
-    await click(row('repeat')); await click(btn('毎日', sheet())); await click(btn('完了', sheet()))
-    expect(sheet().querySelector('textarea[aria-label="メモ"]')).toBeNull()   // 定期にはメモが残らないので出さない
-    await type(times()[0], '10:00'); await click(btn('時刻を追加', sheet())); await type(times()[1], '16:30')
-    await click(sheet().querySelector('[aria-label="10:00を外す"]'))
-    await click(btn('時刻を追加', sheet())); await type(times()[1], '08:00')
-    await click(sheet().querySelector('.ta-go'))
-    const { saveChecklistToD1 } = await import('../composables/useStore.js')
-    expect(saveChecklistToD1).toHaveBeenLastCalledWith(expect.objectContaining({ name: '冷蔵庫の温度', repeat: 'daily', dueTimes: ['08:00', '16:30'] }))
+describe('自分のみ・複数人', () => {
+  it('自分のみ: 名前・日付・繰り返しだけを、その一覧を持つ画面へ渡す', async () => {
+    const personal = vi.fn(async () => 'p1')
+    await mount({ startKind: 'own', targets: { personal } })
+    expect([title(), tiles()]).toEqual(['自分のみを追加', ['繰り返し']])
+    await type(nameIn(), '通院'); await click(tile('繰り返し')); await click(btn('毎週', panel())); await click(go())
+    expect(personal).toHaveBeenCalledWith({ text: '通院', day: key(0), repeat: `weekly:${new Date().getDay()}` })
+    expect(events[0]).toMatchObject({ kind: 'own' })
   })
-})
-
-describe('子タスク（User決定 2026-11-11）', () => {
-  it('子タスクは消せる。「チェック表から」のボタンは無い', async () => {
-    await seedTemplates([{ id: 'tp1', kind: 'checklist', name: '閉店チェック', data: { items: [{ text: 'ガス' }] } }])
-    const { localDateKey } = await import('../utils/localDate.js')
-    const T = await import('../composables/useTasks.js')
-    T.addTask(localDateKey(), '換気扇の掃除', null, null, { steps: [{ text: '業者に聞く' }, { text: '見積もり' }] })
-    const { default: Journal } = await import('./JournalPage.vue')
-    await mount(Journal)
-    await click(host.querySelector(`.jm-c[data-date="${localDateKey()}"]`))
-    const ad = [...host.querySelectorAll('.dt-ad')].find(x => x.textContent.includes('換気扇の掃除'))
-    await click(ad.querySelector('.dt-ct'))
-    const sh = document.body.querySelector('.wp')
-    expect(btn('チェック表から', sh)).toBeUndefined()
-    await click(sh.querySelector('[aria-label="業者に聞くを消す"]'))
-    expect(T.aliveTasks.value.find(x => x.text === '換気扇の掃除').steps.map(x => x.text)).toEqual(['見積もり'])
-    expect(sh.textContent).not.toContain('業者に聞く')
-  })
-})
-
-describe('イベント（やることではない出来事・User決定 2026-11-11）', () => {
-  it('過去の日にも入れられ、細い線で出る。済みの丸も数も無い。押すと直す・消す', async () => {
-    const { localDateKey } = await import('../utils/localDate.js')
-    const T = await import('../composables/useTasks.js')
-    const past = localDateKey(plus(-3))
-    const { default: Journal, openJournalDay } = await import('./JournalPage.vue')
-    openJournalDay(past, { view: 'list' })
-    await mount(Journal)
-    await click(host.querySelector('.dt-fab'))
-    expect(kindOf()).toBe('予定')
-    expect(row('deadline').textContent).toContain('終了日'); expect(row('repeat')).toBeNull(); expect(row('list')).toBeNull()
-    await type(sheet().querySelector('input[aria-label="名称"]'), '貸切パーティー')
-    await type(times()[0], '18:00'); await type(times()[1], '21:00')
-    expect(sheet().querySelector('.ta-skip')).toBeNull()   // 「発注の見込みから外す」はやめた（D-041）
-    await click(sheet().querySelector('.ta-go'))
-    const ev = T.aliveTasks.value.find(t => t.text === '貸切パーティー')
-    expect(ev).toMatchObject({ date: past, dueTime: '18:00', endTime: '21:00', category: 'event' })
-    expect(T.tasksOn(past)).toHaveLength(0)                 // やることの数・期限切れには入らない
-    expect(T.overdueTasks().some(t => t.id === ev.id)).toBe(false)
-    const line = host.querySelector('.dt-evt')
-    expect(line.textContent).toContain('貸切パーティー')
-    expect(line.textContent).toContain('18:00〜21:00')
-    expect(host.querySelector('.dt-ring')).toBeNull()
-    expect(host.querySelector(`.dt-dot[aria-label="貸切パーティー"]`)).toBeNull()
-    // 押すと詳細の画面。作った人は「直す」で同じ画面を開いて直す・消す（User 2026-12-06）
-    await click(line)
-    await click(document.body.querySelector('.wp [data-k=edit]'))
-    expect(sheet().getAttribute('aria-label')).toBe('予定編集')
-    expect(sheet().querySelector('input[aria-label="名称"]').value).toBe('貸切パーティー')
-    await type(sheet().querySelector('input[aria-label="名称"]'), '貸切（30名）')
-    await click(sheet().querySelector('.ta-go'))
-    expect(T.aliveTasks.value.find(t => t.id === ev.id).text).toBe('貸切（30名）')
-    vi.spyOn(window, 'confirm').mockReturnValue(true)
-    await click(document.body.querySelector('.wp [data-k=end]'))
-    await click(btn('削除する', document.body.querySelector('.ws')))
-    expect(T.aliveTasks.value.some(t => t.id === ev.id)).toBe(false)
-  })
-  it('やることに戻すと、過去の日付は今日になる（やることは過去に入れない）', async () => {
-    const { localDateKey } = await import('../utils/localDate.js')
-    const { default: Sheet } = await import('./TaskAddSheet.vue')
-    await mount(Sheet, { date: localDateKey(plus(-2)), startKind: 'event' })
-    expect(row('day').textContent).not.toContain('今日')
-    await click(btn('タスク', sheet()))
-    expect(kindOf()).toBe('本日')
-    expect(row('day').textContent).toContain('今日')
-  })
-})
-
-describe('登録したやることを直す（＋と同じ画面・期限も・User決定 2026-11-11）', () => {
-  it('やることの「直す」で開き、時刻・期限を足して保存。期限を付けると進行中', async () => {
-    const { localDateKey } = await import('../utils/localDate.js')
-    const T = await import('../composables/useTasks.js')
-    const t = T.addTask(localDateKey(), '見積もりを取る', null, null, { note: '2社' })
-    const { default: Journal } = await import('./JournalPage.vue')
-    await mount(Journal)
-    await click(host.querySelector(`.jm-c[data-date="${localDateKey()}"]`))
-    const ad = [...host.querySelectorAll('.dt-ad')].find(x => x.textContent.includes('見積もりを取る'))
-    await click(ad.querySelector('.dt-ct'))
-    await click(document.body.querySelector('.wp [data-k=edit]'))
-    expect(sheet().getAttribute('aria-label')).toBe('タスク編集')
-    expect(sheet().querySelector('input[aria-label="名称"]').value).toBe('見積もりを取る')
-    expect(sheet().querySelector('textarea[aria-label="メモ"]').value).toBe('2社')
-    expect(row('repeat')).toBeNull(); expect(row('list')).toBeNull()   // 定期・チェック表には変えない
-    expect(sheet().querySelector('.ta-mode')).toBeNull()
-    await click(row('deadline')); await pickCal(localDateKey(plus(4)))
-    expect(kindOf()).toBe(`${plus(4).getMonth() + 1}/${plus(4).getDate()}まで`)
-    await type(sheet().querySelector('textarea[aria-label="メモ"]'), '3社')
-    await click(sheet().querySelector('.ta-go'))
-    const x = T.aliveTasks.value.find(y => y.id === t.id)
-    expect(x).toMatchObject({ text: '見積もりを取る', deadline: localDateKey(plus(4)), progress: 'doing', note: '3社' })
-    expect(T.aliveTasks.value.filter(y => y.text === '見積もりを取る')).toHaveLength(1)   // 新しく作らない
-  })
-  it('進行中の「直す」から、期限を変える・名前を直す', async () => {
-    const { localDateKey } = await import('../utils/localDate.js')
-    const T = await import('../composables/useTasks.js')
-    const t = T.addTask(localDateKey(), 'エアコンの修理', null, null, { progress: 'doing', deadline: localDateKey(plus(2)) })
-    const { default: Journal } = await import('./JournalPage.vue')
-    await mount(Journal)
-    await click(host.querySelector(`.jm-c[data-date="${localDateKey()}"]`))
-    const ad = [...host.querySelectorAll('.dt-ad')].find(x => x.textContent.includes('エアコンの修理'))
-    await click(ad.querySelector('.dt-ct'))
-    await click(document.body.querySelector('.wp [data-k=edit]'))
-    expect(row('deadline').textContent).toContain(`${plus(2).getMonth() + 1}/${plus(2).getDate()}`)
-    await click(row('deadline')); await pickCal(localDateKey(plus(6)))
-    await type(sheet().querySelector('input[aria-label="名称"]'), 'エアコンの修理（業者）')
-    await click(sheet().querySelector('.ta-go'))
-    expect(T.aliveTasks.value.find(y => y.id === t.id)).toMatchObject({ text: 'エアコンの修理（業者）', deadline: localDateKey(plus(6)), progress: 'doing' })
-  })
-  // 機械の修理など、いつ終わるか分からないものの経過を残す（User 2026-11-18）
-  it('締め切りを「未定」にすると、締め切りなしの進行中として足せる。繰り返しは出さない', async () => {
-    const { localDateKey } = await import('../utils/localDate.js')
-    const { default: Sheet } = await import('./TaskAddSheet.vue')
-    await mount(Sheet)
-    await click(row('deadline')); await click(btn('未定にする', sheet()))
-    expect(kindOf()).toBe('締め切り未定')
-    expect(row('deadline').textContent).toContain('未定')
-    expect(row('repeat')).toBeNull()
-    await type(sheet().querySelector('input[aria-label="名称"]'), '製氷機の修理')
-    await click(sheet().querySelector('.ta-go'))
-    const T = await import('../composables/useTasks.js')
-    const x = T.aliveTasks.value.find(y => y.text === '製氷機の修理')
-    expect(x).toMatchObject({ progress: 'doing', date: localDateKey() })
-    expect(x.deadline ?? null).toBeNull()
-  })
-  it('未定のあとに日付を選べば、その日までの進行中に戻る', async () => {
-    const { localDateKey } = await import('../utils/localDate.js')
-    const { default: Sheet } = await import('./TaskAddSheet.vue')
-    await mount(Sheet)
-    await click(row('deadline')); await click(btn('未定にする', sheet()))
-    await click(row('deadline')); await pickCal(localDateKey(plus(3)))
-    expect(kindOf()).toBe(`${plus(3).getMonth() + 1}/${plus(3).getDate()}まで`)
-  })
-  it('進行中の「直す」で期限を未定にできる。進行中は「締め切りを外す」を出さない（やめ方は「済み」）', async () => {
-    const { localDateKey } = await import('../utils/localDate.js')
-    const T = await import('../composables/useTasks.js')
-    const t = T.addTask(localDateKey(), '冷蔵庫の修理', null, null, { progress: 'doing', deadline: localDateKey(plus(2)) })
-    const { default: Journal } = await import('./JournalPage.vue')
-    await mount(Journal)
-    await click(host.querySelector(`.jm-c[data-date="${localDateKey()}"]`))
-    const ad = [...host.querySelectorAll('.dt-ad')].find(x => x.textContent.includes('冷蔵庫の修理'))
-    await click(ad.querySelector('.dt-ct'))
-    await click(document.body.querySelector('.wp [data-k=edit]'))
-    await click(row('deadline'))
-    expect(btn('締め切りを外す', sheet())).toBeFalsy()
-    await click(btn('未定にする', sheet()))
-    expect(row('deadline').textContent).toContain('未定')
-    await click(sheet().querySelector('.ta-go'))
-    const x = T.aliveTasks.value.find(y => y.id === t.id)
-    expect(x.progress).toBe('doing')
-    expect(x.deadline ?? null).toBeNull()
-  })
-})
-
-describe('イベントの期間と月の線（User決定 2026-11-11）', () => {
-  it('終わりの日を選ぶと何日も続くイベント。どの日にも出て、月のカレンダーには細い線「[名前]──」', async () => {
-    const { localDateKey } = await import('../utils/localDate.js')
-    const T = await import('../composables/useTasks.js')
-    const { default: Journal } = await import('./JournalPage.vue')
-    await mount(Journal)
-    await click(host.querySelector('[aria-label="業務を追加"]'))
-    await click(btn('予定', sheet()))
-    await type(sheet().querySelector('input[aria-label="名称"]'), '店内改装')
-    await click(row('deadline'))
-    expect(sheet().querySelector('.ta-modal b').textContent).toBe('終了日')
-    await pickCal(localDateKey(plus(2)))
-    expect(row('day').textContent).toContain('開始日')
-    await click(sheet().querySelector('.ta-go'))
-    const ev = T.aliveTasks.value.find(t => t.text === '店内改装')
-    expect(ev).toMatchObject({ category: 'event', date: localDateKey(), deadline: localDateKey(plus(2)) })
-    expect(ev.progress ?? null).toBeNull()                        // 進行中にはしない
-    for (const n of [0, 1, 2]) expect(T.eventsOn(localDateKey(plus(n))).map(t => t.id)).toEqual([ev.id])
-    expect(T.eventsOn(localDateKey(plus(3)))).toEqual([])
-    const line = host.querySelector(`.jm-span.event[data-span="${ev.id}"]`)
-    if (line) {   // 月の境目では次の月に出る
-      expect(line.querySelector('.lb').textContent).toBe('店内改装')
-      expect(line.querySelector('i')).not.toBeNull()
-      expect(host.querySelector('.jm-leg').textContent).toContain('イベント')
-      await click(line)
-      await click(document.body.querySelector('.wp [data-k=edit]'))
-      expect(sheet().getAttribute('aria-label')).toBe('予定編集')
-      expect(row('deadline').textContent).toContain(`${plus(2).getMonth() + 1}/${plus(2).getDate()}`)
-    }
+  it('複数人: 2人以上。繰り返しは対応する Worker だけ。保存できなければ残す', async () => {
+    await staff(TEAM); const send = vi.fn(async () => false)
+    await mount({ startKind: 'group', targets: { group: send } }); expect(tiles()).toEqual([])
+    leave(); await mount({ startKind: 'group', targets: { group: send, groupRepeat: true } })
+    await type(nameIn(), '手順の確認'); await click(btn('佐藤', group('対象者'))); expect([why(), go().disabled]).toEqual(['2人以上選んでください', true])
+    await click(btn('全員', group('対象者'))); await click(tile('繰り返し')); await click(btn('毎日', panel())); await click(go())
+    expect(send).toHaveBeenCalledWith({ text: '手順の確認', day: key(0), repeat: 'daily', ids: ['s1', 's2', 'o'] })
+    expect([err(), events]).toEqual(['保存できませんでした。通信と内容を確認してください', []])
   })
 })

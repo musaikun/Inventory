@@ -247,31 +247,13 @@ describe('設定の下', () => {
   })
 })
 
-describe('業務の追加からチェック表の編集へ行って戻る（User 2026-11-10）', () => {
-  const ta = () => document.body.querySelector('.ta')
-  const ct = () => document.body.querySelector('.ct')
-  it('打った中身ごと追加へ戻る', async () => {
-    await mountPage()
-    const b = t => [...document.body.querySelectorAll('button')].find(x => x.textContent.trim().includes(t))
-    await click(host.querySelector('.ht-fab.add'))
-    await click(b('タスク'))
-    const name = ta().querySelector('.ta-name')
-    name.value = '開店準備'; name.dispatchEvent(new Event('input')); await tick()
-    await click(b('詳細設定'))
-    await click(ta().querySelector('[data-row="list"]'))
-    await click(ta().querySelector('.ta-manage'))
-    expect(ta()).toBeNull()
-    expect(ct()).not.toBeNull()
-    await click(ct().querySelector('[aria-label="もどる"]'))
-    expect(ct()).toBeNull()
-    expect(ta().querySelector('.ta-name').value).toBe('開店準備')
-  })
+describe('メニューの「チェック表」', () => {
   it('メニューの「チェック表」は業務管理のチェック表の一覧。閉じても追加を開かない', async () => {
     await mountPage()
     await click(shortcut('チェック表'))
     expect(document.body.querySelector('.wp h2').textContent).toContain('チェック表')
     await click(document.body.querySelector('.wp .wd-back'))
     expect(document.body.querySelector('.wp')).toBeNull()
-    expect(ta()).toBeNull()
+    expect(document.body.querySelector('.wf')).toBeNull()
   })
 })

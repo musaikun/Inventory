@@ -12,11 +12,11 @@ const TANAKA = { mode: 'person', id: 's1', name: '田中' }
 beforeEach(() => { staffNames.value = [] })
 
 async function rename(t) {
-  const people = computed(() => staffNames.value), hasStaff = computed(() => people.value.some(p => !p.owner))
-  const { f } = createTaskForm({ date: '', startKind: '', presetTime: '', presetWho: '', editTaskOf: t }, people, hasStaff, () => false, '2026-12-28')
+  const people = computed(() => staffNames.value)
+  const { f } = createTaskForm({ date: '', editTaskOf: t }, people, () => false, '2026-12-28')
   f.name.value = t.text + '（直した）'
-  const s = useTaskSubmit({ f, today: '2026-12-28', kind: ref({ k: 'today', label: '' }), whoName: ref('田中'), hasStaff, repeatOk: ref(true), repeatDays: ref(null),
-    editOf: null, editEvent: null, editTaskOf: t, evEditable: true, added: () => {}, close: () => {} })
+  const s = useTaskSubmit({ f, today: '2026-12-28', whoName: ref('田中'), blocked: ref(false), repeatDays: ref(null), ruleText: ref('once'), targets: () => ({}),
+    editOf: null, editEvent: null, editTaskOf: t, editOwn: null, added: () => {}, close: () => {} })
   await s.submit()
   expect(s.err.value).toBe('')
   return { f, after: taskById(t.id) }

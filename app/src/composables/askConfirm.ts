@@ -12,14 +12,16 @@ const INPUT_MODES = ['text', 'numeric', 'decimal'] as const
 type InputMode = typeof INPUT_MODES[number]
 const _mode = (m: unknown): InputMode | undefined => INPUT_MODES.find(x => x === m)
 
-export interface ConfirmOpts { title: string, body?: string, ok?: string, cancel?: string, danger?: boolean }
+export interface ConfirmOpts { title: string, body?: string, ok?: string, cancel?: string, danger?: boolean, extra?: ExtraChoice }
+/** 3つめの選択肢（「一時保存して閉じる」など）。押すと取りやめとして閉じてから run を呼ぶ */
+export interface ExtraChoice { label: string, run: () => void }
 export interface TextOpts extends ConfirmOpts {
   placeholder?: string, initial?: string, maxLength?: number, allowEmpty?: boolean, validate?: ((v: string) => string) | null
   inputmode?: string   // 文字の欄の鍵盤（text・numeric・decimal）
 }
 /** 出している確認・お知らせ・文字の問い（シートが読む・書く）。resolve は答えを返す */
 export interface ConfirmState {
-  title: string, body: string, ok: string, cancel: string, danger: boolean
+  title: string, body: string, ok: string, cancel: string, danger: boolean, extra?: ExtraChoice
   input?: boolean, value?: string, error?: string, placeholder?: string, maxLength?: number, allowEmpty?: boolean
   validate?: ((v: string) => string) | null
   inputmode?: InputMode
@@ -76,6 +78,13 @@ export function answerConfirm(ok: unknown): void {
   // 待たせていたお知らせがあれば続けて出す
   const next = _notices.shift()
   if (next) _showNotice(next)
+}
+
+/** 3つめの選択肢を押した */
+export function answerExtra(): void {
+  const extra = confirmState.value?.extra
+  answerConfirm(false)
+  extra?.run()
 }
 
 /**

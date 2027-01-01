@@ -24,8 +24,8 @@ test('日付のカレンダー', async ({ page }) => {
 
   // 日付のカレンダー: 下へ払うと前の月へ。ブラウザの動き（引っ張って再読み込み）には渡さない
   await page.getByRole('button', { name: '業務を追加', exact: true }).tap()
-  await page.getByRole('button', { name: 'タスク', exact: true }).tap()
-  await page.locator('.quick [data-row=day]').tap()
+  await page.locator('.wk-g [data-k=task]').tap()
+  await page.locator('.wf [data-day-open]').tap()
   const month = page.locator('.registration-month h2 b')
   const before = await month.textContent()
   await page.waitForTimeout(400)
@@ -44,8 +44,8 @@ test('業務を長押しするとメニューが出る。指を離しても閉�
   await page.reload()
   await showHomePage(page, 'ホーム')
   await page.getByRole('button', { name: '業務を追加', exact: true }).tap()
-  await page.getByRole('button', { name: 'タスク', exact: true }).tap()
-  await page.getByLabel('業務名').fill('ビールの発注')
+  await page.locator('.wk-g [data-k=task]').tap()
+  await page.locator('.wf .wf-t').fill('ビールの発注')
   await page.getByRole('button', { name: '登録', exact: true }).tap()
   const row = page.locator('.ht-card', { hasText: 'ビールの発注' })
   await expect(row).toBeVisible()

@@ -37,7 +37,7 @@ test('詳細の帯: 外を触っても閉じない・引き上げ・書く間は
   await page.getByRole('button', { name: /お気に入りに入れる/ }).tap()
   await expect(wp.locator('[data-k=fav]')).toContainText('登録済み')
   await wp.locator('[data-k=edit]').tap()
-  const form = page.getByRole('dialog', { name: 'タスク編集' })
+  const form = page.getByRole('dialog', { name: 'タスクを編集' })
   await expect(form).toBeVisible()
   await page.goBack(); await expect(form).toBeHidden(); await expect(wp).toBeVisible()
   await page.goBack(); await expect(page.locator('.wp')).toHaveCount(0)

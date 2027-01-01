@@ -7,8 +7,8 @@ import { actorId } from './useDeviceId.js'
 import { isRecord } from './configShape.js'
 
 export type DraftSlot = 'kept' | 'auto'
-/** 業務の追加へ渡す形（event＝予定の画面で打っていた） */
-export interface WorkDraft extends Record<string, unknown> { draft: Record<string, unknown>, event: boolean }
+/** 業務の追加へ渡す形 */
+export interface WorkDraft extends Record<string, unknown> { draft: Record<string, unknown> }
 const KEEP_MS = 7 * 86400_000
 
 function _all(): Record<string, unknown> {
@@ -25,12 +25,12 @@ function _put(slot: DraftSlot, v: unknown): void {
     else localStorage.setItem(STORAGE_KEYS.workDraft, JSON.stringify(next))
   } catch { /* 端末に保存できない・読めないときは諦める */ }
 }
-export function saveDraft(slot: DraftSlot, draft: object, event: boolean): void {
-  if (shopCode.value) _put(slot, { at: Date.now(), event, draft: { ...draft, files: undefined } })
+export function saveDraft(slot: DraftSlot, draft: object): void {
+  if (shopCode.value) _put(slot, { at: Date.now(), draft })
 }
 export function clearDraft(slot: DraftSlot): void { if (_all()[slot]) _put(slot, undefined) }
 export function readDraft(slot: DraftSlot): WorkDraft | null {
   const v = _all()[slot]
   if (!isRecord(v) || !isRecord(v.draft) || typeof v.at !== 'number' || Date.now() - v.at > KEEP_MS) return null
-  return { draft: v.draft, event: v.event === true }
+  return { draft: v.draft }
 }
