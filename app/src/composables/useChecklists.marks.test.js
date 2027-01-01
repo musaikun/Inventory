@@ -77,7 +77,7 @@ describe('圏外の✓', () => {
   it('エラーにせず、開き直しても残り、戻ったら押した時刻を付けて届く', async () => {
     await offline('a')
     expect(on()).toEqual(['a'])
-    expect(S.pendingDetails.value[0]).toMatchObject({ label: 'ルーティン', note: '開店・A' })
+    expect(S.pendingDetails.value[0]).toMatchObject({ label: '繰り返し', note: '開店・A' })
     const pressed = posts[0].body.at
     await open()   // サーバーの記録にはまだ無い
     expect(on()).toEqual(['a'])
@@ -101,7 +101,7 @@ describe('圏外の✓', () => {
     const p = S.retryPendingSaves(); await flush()
     posts[1].no({ error: 'この定期は終了しています' }, 409); await p; await flush()
     expect(on()).toEqual([])
-    expect(S.rejectedSaves.value[0]).toMatchObject({ label: 'ルーティン', message: 'この定期は終了しています' })
+    expect(S.rejectedSaves.value[0]).toMatchObject({ label: '繰り返し', message: 'この定期は終了しています' })
   })
   it('別の人がログインしている間は送らない（ほかの人の✓にしない）。本人が戻ると送る', async () => {
     await offline('a')

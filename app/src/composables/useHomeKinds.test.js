@@ -14,7 +14,15 @@ it('残りの数・全部済み・無し・予定だけ・読めていない、�
   expect(tile(Z, 'loading')).toEqual(['…', '…', false, false])
   expect(tile(Z, 'failed')).toEqual(['—', '—', false, false])
 })
-it('次は、期限超過・今日・ルーティンの順で残りのあるもの。3つとも終わったら全部終わり', () => {
+it('要確認は残りに足さず印にする。残っている間は全部終わったと言わず、今日へ案内する', () => {
+  const t = kindTile(KINDS[1], { left: 0, total: 2, alert: 1 }, 'ok')
+  expect([t.text, t.alert, t.on]).toEqual(['済み', true, true])
+  expect(kindTile(KINDS[1], { ...Z, alert: 1 }, 'ok')).toMatchObject({ text: '0', on: true })
+  const c = all({ today: { left: 0, total: 2, alert: 1 }, routine: { left: 0, total: 1 } })
+  expect(kindView('today', 'today', c, 'ok')).toMatchObject({ alert: true, allDone: false, next: null })
+  expect(kindView('routine', 'routine', c, 'ok')).toMatchObject({ alert: false, allDone: false, next: { k: 'today', title: '要確認', left: 1 } })
+})
+it('次は、期限超過・今日・繰り返しの順で残りのあるもの。3つとも終わったら全部終わり', () => {
   const c = all({ today: { left: 0, total: 2 }, routine: { left: 3, total: 4 }, prog: { left: 1, total: 1 } })
   expect(kindView('today', 'today', c, 'ok')).toMatchObject({ show: true, next: { k: 'routine', left: 3 }, allDone: false })
   expect(kindView('prog', 'today', c, 'ok')).toMatchObject({ show: false, next: null, allDone: false })

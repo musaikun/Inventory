@@ -126,7 +126,7 @@ export const STORE_TASK_ROUTES: Route<StoreCtx>[] = [
     const who = await _actor(env.DB, request, code, { by: getField(body, 'createdBy'), byId: getField(body, 'createdById') })
     // 作るのは「やることを作る」を持つ人（スタッフも・User決定 2026-11-05）。人が作ったものを直す・消すのは作った人と管理者
     if (who.ctx && !who.admin && !ctxCan(who.ctx, 'task.create')) {
-      return jsonResponse({ code: 'checklist_forbidden', error: 'チェック表・ルーティンを作る権限がありません' }, 403, origin, allowedOrigin)
+      return jsonResponse({ code: 'checklist_forbidden', error: 'チェック表・繰り返しを作る権限がありません' }, 403, origin, allowedOrigin)
     }
     const admin = !!who.admin || !who.ctx, editOthers = !who.ctx || ctxCan(who.ctx, 'task.editOthers')
     if (getField(body, 'fromDate') !== undefined) {

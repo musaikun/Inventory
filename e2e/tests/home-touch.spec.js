@@ -137,7 +137,7 @@ test('下の帯で種類を替える: なぞる・押す。指がずれても、
   const { size, swipe, mid, bar, kind } = await openDock(page)
   await swipe([195, 560], [195, 400]); await size('false')
   const past = await mid(bar('past')), today = await mid(bar('today')), future = await mid(bar('future'))
-  // 間の、中身の無い種類（ルーティン・進行中）は飛ばす。ホームとメニューは切り替わらない
+  // 間の、中身の無い種類（繰り返し・進行中）は飛ばす。ホームとメニューは切り替わらない
   await swipe(today, future); await kind('future')
   expect(await page.evaluate(() => document.querySelector('.ht-body').scrollLeft)).toBe(0)
   await swipe(past, [past[0] + 1, past[1] + 9]); await kind('past')

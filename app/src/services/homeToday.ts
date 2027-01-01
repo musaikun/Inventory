@@ -13,6 +13,8 @@ export interface TodayRow {
   who: TodayWho
   late: boolean
   done: boolean
+  sub?: string         // 2行目（自分のみ・全員完了だけ。共有の行の中身は HomeTaskCard）
+  markable?: boolean   // ○を付けられる（同上）
 }
 
 interface Assigned { assign?: string | null, kind?: string | null, visibility?: string | null }

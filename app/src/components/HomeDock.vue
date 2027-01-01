@@ -8,9 +8,9 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import LineIcon from './LineIcon.vue'
 import { useDockGlide } from '../composables/useDockGlide.js'
-import type { HomeKind, HomePick, KindTile } from '../composables/useHomeKinds.js'
+import type { HomeKind, KindTile } from '../composables/useHomeKinds.js'
 
-const props = defineProps<{ tiles: readonly KindTile[], picked: HomePick, big: boolean, wide: boolean, canAdd: boolean }>()
+const props = defineProps<{ tiles: readonly KindTile[], picked: HomeKind, big: boolean, wide: boolean, canAdd: boolean }>()
 const emit = defineEmits<{ pick: [k: HomeKind], size: [big: boolean], calendar: [], add: [] }>()
 const root = ref<HTMLElement | null>(null), grid = ref<HTMLElement | null>(null), bar = ref<HTMLElement | null>(null)
 const open = computed(() => props.big || props.wide)
@@ -23,9 +23,9 @@ const { axis, lift, on, click } = useDockGlide({
 })
 const pull = computed(() => (axis.value === 'y' ? lift.value : open.value ? 1 : 0))
 let seen: ResizeObserver | null = null
-/** 一覧の下の余白と、「元に戻す」を置く高さ（HomeTop.css） */
+/** ホーム全体に渡す高さ: 一覧の下の余白と、「元に戻す」を置く高さ（HomeTop.css） */
 function measure() {
-  const el = root.value, page = el?.parentElement
+  const el = root.value, page = el?.closest<HTMLElement>('.ht')
   if (!el || !page || !grid.value || !bar.value) return
   if (grid.value.offsetHeight) diff.value = grid.value.offsetHeight - bar.value.offsetHeight
   const set = (k: string, px: number) => page.style.setProperty(k, props.wide || !px ? '' : `${px}px`)
@@ -52,12 +52,12 @@ watch(() => [props.big, props.wide], measure, { flush: 'post' })
     <div class="dk-in" role="group" aria-label="業務の種類">
       <div ref="grid" class="dk-big" :inert="!open">
         <button v-for="t in tiles" :key="t.k" type="button" :data-k="t.k" :class="{ none: t.none, late: t.late }" :disabled="!t.on" :aria-pressed="picked === t.k" @click="emit('pick', t.k)">
-          <span>{{ t.title }}</span><b>{{ t.text }}</b><LineIcon :name="t.icon" size="20" />
+          <span>{{ t.title }}</span><b>{{ t.text }}</b><LineIcon :name="t.icon" size="20" /><em v-if="t.alert" role="img" aria-label="要確認あり">!</em>
         </button>
       </div>
       <div ref="bar" :class="['dk-bar', { hold: axis === 'x' }]" :inert="open">
         <button v-for="t in tiles" :key="t.k" type="button" :data-k="t.k" :class="{ none: t.none, late: t.late }" :disabled="!t.on" :aria-pressed="picked === t.k" @click="emit('pick', t.k)">
-          <b>{{ t.short }}</b>{{ t.title }}
+          <b>{{ t.short }}</b>{{ t.title }}<em v-if="t.alert" role="img" aria-label="要確認あり">!</em>
         </button>
       </div>
     </div>
@@ -104,6 +104,10 @@ button { font: inherit; border: 0; cursor: pointer; }
 .dk-bar button:disabled { cursor: default; }
 .dk-bar button:not(:disabled):active { background: #dfe8f8; }
 .dk-bar [aria-pressed=true], .dk-bar [aria-pressed=true]:active, .dk-bar [aria-pressed=true] b { background: #24458c; color: #fff; font-weight: 700; }
+.dk-in button { position: relative; }
+.dk-in em { position: absolute; top: 7px; right: 8px; box-sizing: border-box; min-width: 19px; height: 19px; border-radius: 10px; background: #c2362f; color: #fff; font-style: normal; font-size: 12px; font-weight: 800; line-height: 19px; text-align: center; }
+.dk-bar em { top: -2px; right: -1px; min-width: 16px; height: 16px; line-height: 16px; }
+.dk-in [aria-pressed=true] em { box-shadow: 0 0 0 1.5px #fff; }
 .drag, .drag .dk-big, .drag .dk-bar, .drag .dk-grip :deep(svg) { transition: none; }
 /* 広い画面: 固定せず、一覧の上に大きいボタンのまま */
 @media (min-width: 1024px) {

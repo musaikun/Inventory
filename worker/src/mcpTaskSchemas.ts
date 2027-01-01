@@ -90,7 +90,7 @@ export const LOG_SCHEMA: Schema = {
 export const ROUTINE_SCHEMA: Schema = {
   type: 'object',
   properties: {
-    name: S('定期の名前（60字まで）', { minLength: 1, maxLength: 60 }),
+    name: S('繰り返しの名前（60字まで）', { minLength: 1, maxLength: 60 }),
     repeat: S('daily＝毎日・weekly＝曜日で・monthly＝日で', { enum: ['daily', 'weekly', 'monthly'] }),
     weekdays: WEEKDAYS,
     monthDays: MONTHDAYS,
@@ -108,17 +108,17 @@ export const ROUTINE_SCHEMA: Schema = {
 export const UPDATE_CHECKLIST_SCHEMA: Schema = {
   type: 'object',
   properties: {
-    id: S('直す定期・チェック表の id（list_checklists）'),
+    id: S('直す繰り返し・チェック表の id（list_checklists）'),
     name: S('名前（60字まで）', { minLength: 1, maxLength: 60 }),
     addItems: STRS('足すチェック項目の並び（合わせて50まで）', 50),
     renameItems: RENAME('チェック項目の名前を直す [{ id, text }]（id は list_checklists の items）'),
-    repeat: S('定期だけ: daily・weekly・monthly', { enum: ['daily', 'weekly', 'monthly'] }),
+    repeat: S('繰り返しだけ: daily・weekly・monthly', { enum: ['daily', 'weekly', 'monthly'] }),
     weekdays: WEEKDAYS,
     monthDays: MONTHDAYS,
     times: TIMES,
     startDate: S('始める日（その日1回のチェック表はその日）YYYY-MM-DD・今日以降'),
-    paused: { type: 'boolean', description: '定期だけ: true でお休み（予定に出さない）・false で戻す' },
-    carryOver: { type: 'boolean', description: '定期だけ: true で、これからの未実施を済むまで持ち越す・false で持ち越さない（未実施として残る）' },
+    paused: { type: 'boolean', description: '繰り返しだけ: true でお休み（予定に出さない）・false で戻す' },
+    carryOver: { type: 'boolean', description: '繰り返しだけ: true で、これからの未実施を済むまで持ち越す・false で持ち越さない（未実施として残る）' },
     assignee: ASSIGNEE,
     assign: { type: 'string', enum: ['anyone'], description: '人を外して誰でもにする' },
   },
@@ -130,7 +130,7 @@ export const TEMPLATE_SCHEMA: Schema = {
   type: 'object',
   properties: {
     id: S('直すお気に入りの id（list_templates）。無ければ新しく足す'),
-    kind: S('種類: task＝やること・someday＝日付なし・progress＝進行中・checklist＝チェック表の項目のひな形・routine＝定期（新しく足すときは必須）',
+    kind: S('種類: task＝やること・someday＝日付なし・progress＝進行中・checklist＝チェック表の項目のひな形・routine＝繰り返し（新しく足すときは必須）',
       { enum: ['task', 'someday', 'progress', 'checklist', 'routine'] }),
     name: S('名前（60字まで）', { minLength: 1, maxLength: 60 }),
     items: STRS('checklist の項目の並び（新しく足すとき・50まで）', 50),

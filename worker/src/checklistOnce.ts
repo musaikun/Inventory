@@ -15,7 +15,7 @@ const _breaks = (s: string | null | undefined): unknown => { try { const v: unkn
 function _onceBreaks(prev: ChecklistRow, date: string): { list: unknown[] } | { _status: number, error: string } {
   const old = _breaks(prev.breaks_json)
   const list = [...(validBreaks(old) ? old : []), [date, date]]
-  if (prev.end_date && date > prev.end_date) return { _status: 409, error: 'この定期は終了しています' }
+  if (prev.end_date && date > prev.end_date) return { _status: 409, error: 'この繰り返しは終了しています' }
   if (onBreak(old, date)) return { _status: 409, error: 'この日はお休みです' }
   if (!validBreaks(list)) return { _status: 400, error: 'お休みと1日だけの変更は、合わせて100件までです' }
   return { list }

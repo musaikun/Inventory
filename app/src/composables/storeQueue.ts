@@ -85,7 +85,7 @@ export function isSaveKind(kind: unknown): kind is SaveKind {
 }
 const _LABEL: Record<SaveKind, string> = {
   config: '品目', inventory: '棚卸データ', snapshot: '棚卸の明細',
-  order: '発注', movement: '入出庫', task: 'やること', mark: 'ルーティン',
+  order: '発注', movement: '入出庫', task: 'やること', mark: '繰り返し',
 }
 function _label(kind: unknown): unknown { return isSaveKind(kind) ? _LABEL[kind] : kind }
 

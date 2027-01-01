@@ -12,43 +12,43 @@ import { registerRestorer } from './nav.js'
 export const KINDS = [
   { k: 'past', title: '期限超過', icon: 'hourglass' },
   { k: 'today', title: '今日', icon: 'sun' },
-  { k: 'routine', title: 'ルーティン', icon: 'repeat' },
+  { k: 'routine', title: '繰り返し', icon: 'repeat' },
   { k: 'prog', title: '進行中', icon: 'timer' },
   { k: 'future', title: 'これから', icon: 'date' },
   { k: 'someday', title: 'いつか', icon: 'inbox' },
 ] as const
 export type HomeKind = typeof KINDS[number]['k']
-/** お知らせ・要確認も、種類と同じ場所に出す */
-export type HomePick = HomeKind | 'news' | 'alerts'
-/** left: 残り。total: 済んだものも入れた数。extra: 数えないが中身はあるもの（本日の予定）。late: 遅れがある */
-export interface KindCount { left: number, total: number, extra?: number, late?: boolean }
+/** left: 残り。total: 済んだものも入れた数。extra: 数えないが中身はあるもの（本日の予定）。late: 遅れがある。alert: 要確認の数（残りには足さない） */
+export interface KindCount { left: number, total: number, extra?: number, late?: boolean, alert?: number }
 /** 下のボタン1つ。text は大きいボタン、short は細い帯の件数 */
-export interface KindTile { k: HomeKind, title: string, icon: string, text: string, short: string, none: boolean, late: boolean, on: boolean }
-/** 中身の見せ方（HomePanel） */
-export interface KindView { show: boolean, left: number, total: number, load: LoadState, next: { k: HomeKind, title: string, left: number } | null, allDone: boolean }
+export interface KindTile { k: HomeKind, title: string, icon: string, text: string, short: string, none: boolean, late: boolean, alert: boolean, on: boolean }
+/** 中身の見せ方（HomePanel）。next: 残っている次。alert: 一番上に要確認がある */
+export interface KindView { show: boolean, left: number, total: number, load: LoadState, next: { k: HomeKind, title: string, left: number } | null, allDone: boolean, alert: boolean }
 
 /** 今日のうちに片づけるもの。1つ終わったら、残っている次を案内する */
 const TODAY: readonly HomeKind[] = ['past', 'today', 'routine']
 
 export function kindTile(meta: typeof KINDS[number], c: KindCount, load: LoadState): KindTile {
-  const has = c.total + (c.extra ?? 0) > 0
+  const has = c.total + (c.extra ?? 0) + (c.alert ?? 0) > 0
   const wait = load === 'loading' ? '…' : load === 'failed' ? '—' : ''
   const text = c.left ? String(c.left) : c.total ? '済み' : has ? '0' : wait || 'なし'
-  return { ...meta, text, short: text === '済み' ? '済' : text === 'なし' ? '0' : text, none: !c.left, late: !!c.late && c.left > 0, on: has }
+  return { ...meta, text, short: text === '済み' ? '済' : text === 'なし' ? '0' : text, none: !c.left, late: !!c.late && c.left > 0, alert: !!c.alert, on: has }
 }
-export function kindView(k: HomeKind, picked: HomePick, counts: Readonly<Record<HomeKind, KindCount>>, load: LoadState): KindView {
-  const nk = TODAY.includes(k) ? TODAY.find(x => x !== k && counts[x].left > 0) : undefined
+export function kindView(k: HomeKind, picked: HomeKind, counts: Readonly<Record<HomeKind, KindCount>>, load: LoadState): KindView {
+  const nk = TODAY.includes(k) ? TODAY.find(x => x !== k && (counts[x].left || counts[x].alert)) : undefined
   const next = KINDS.find(x => x.k === nk)
+  const left = nk ? counts[nk].left : 0
   return {
-    show: picked === k, left: counts[k].left, total: counts[k].total, load, next: next ? { k: next.k, title: next.title, left: counts[next.k].left } : null,
-    allDone: TODAY.includes(k) && load === 'ok' && TODAY.every(x => !counts[x].left) && TODAY.some(x => counts[x].total > 0),
+    show: picked === k, left: counts[k].left, total: counts[k].total, load, alert: !!counts[k].alert,
+    next: next ? { k: next.k, title: left ? next.title : '要確認', left: left || (counts[next.k].alert ?? 0) } : null,
+    allDone: TODAY.includes(k) && load === 'ok' && TODAY.every(x => !counts[x].left && !counts[x].alert) && TODAY.some(x => counts[x].total > 0),
   }
 }
 
 const calm = () => typeof matchMedia !== 'function' || matchMedia('(prefers-reduced-motion: reduce)').matches
 
 export function useHomeKinds(o: { counts: () => Record<HomeKind, KindCount>, load: Ref<LoadState>, list: Ref<HTMLElement | undefined>, page: Ref<number> }) {
-  const picked = ref<HomePick>('today')
+  const picked = ref<HomeKind>('today')
   const tiles = computed(() => KINDS.map(m => kindTile(m, o.counts()[m.k], o.load.value)))
   const views = computed((): Record<HomeKind, KindView> => {
     const c = o.counts(), v = (k: HomeKind) => kindView(k, picked.value, c, o.load.value)
@@ -66,15 +66,15 @@ export function useHomeKinds(o: { counts: () => Record<HomeKind, KindCount>, loa
   watch(o.page, () => { if (byHand.value) setBig(false) })
   const outside = useDockOutside({ active: () => big.value && !wide.value && o.page.value === 0, close: () => setBig(false) })
 
-  const order = (k: HomePick) => KINDS.findIndex(x => x.k === k)
-  async function pick(k: HomePick) {
+  const order = (k: HomeKind) => KINDS.findIndex(x => x.k === k)
+  async function pick(k: HomeKind) {
     const was = picked.value
     if (k === was) return
     picked.value = k
     await nextTick()
     const list = o.list.value, panel = list?.querySelector<HTMLElement>(`[data-kind="${k}"]`)
     if (!list || !panel) return
-    // 前の種類で下まで送っていたら、中身の先頭まで戻す（上のお知らせまでは戻さない）
+    // 前の種類で下まで送っていたら、中身の先頭まで戻す
     const top = panel.getBoundingClientRect().top - list.getBoundingClientRect().top + list.scrollTop - 8
     if (list.scrollTop > top) list.scrollTop = top
     if (!calm() && typeof panel.animate === 'function') panel.animate([{ opacity: .3, transform: `translateX(${order(k) < order(was) ? -16 : 16}px)` }, { opacity: 1, transform: 'none' }], { duration: 170, easing: 'ease-out' })

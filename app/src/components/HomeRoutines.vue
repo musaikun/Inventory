@@ -1,9 +1,9 @@
 <script setup lang="ts">
 /**
- * ホームの「ルーティン」（UX-001・モック docs/mocks/ux-01-home.html）。今日の回だけを並べ、見出しは 済み / 全部。
+ * ホームの「繰り返し」（UX-001）。毎日・毎週・毎月のうち今日の回だけを並べ、見出しは 済み / 全部。自分のみ・全員完了の繰り返しも後ろに並べる（User 2027-01-01）。
  * 左は「・」、○は右の同じ列。子タスクは一段下げて初めから開き、「1 / 3」で閉じる。名前はどれも詳細（User 2026-12-28）。
  * 子タスクのある親には○を置かない（1つ押せば全部済むように見えるため・User 2026-12-28）。済んだ名前には横線を引き、全部済んだものは下の「完了済み」へ畳む。
- * 全部の実施記録は、下の1か所から業務管理の「ルーティンの実施」へ（1つずつの記録は詳細の「記録を見る」）
+ * 全部の実施記録は、下の1か所から業務管理の「繰り返しの実施」へ（1つずつの記録は詳細の「記録を見る」）
  */
 import LineIcon from './LineIcon.vue'
 import { computed, onUnmounted, reactive, ref } from 'vue'
@@ -11,6 +11,8 @@ import { markChecklistItem, canMarkChecklist, canUnmark } from '../composables/u
 import type { ChecklistItem, SlotRun } from '../services/checklistSchedule.js'
 import type { RoutineRow } from '../composables/homeRoutines.js'
 import { isRecord } from '../composables/configShape.js'
+import type { TodayRow } from '../services/homeToday.js'
+import HomeOwnRow from './HomeOwnRow.vue'
 import HomeRowSub from './HomeRowSub.vue'
 import HomePanel from './HomePanel.vue'
 import HomeSection from './HomeSection.vue'
@@ -18,8 +20,8 @@ import type { HomeKind, KindView } from '../composables/useHomeKinds.js'
 import { foldIn, foldOut } from '../utils/fold'
 import { errorText } from '../utils/errorText.js'
 
-const props = defineProps<{ rows: readonly RoutineRow[], v: KindView }>()
-const emit = defineEmits<{ tick: [], next: [k: HomeKind], open: [r: { type: 'list', clId: string, slot: string, date: string } | { type: 'records' }] }>()
+const props = defineProps<{ rows: readonly RoutineRow[], own: readonly TodayRow[], ownBusy: boolean, v: KindView }>()
+const emit = defineEmits<{ tick: [], ownCheck: [r: TodayRow], ownOpen: [r: TodayRow], next: [k: HomeKind], open: [r: { type: 'list', clId: string, slot: string, date: string } | { type: 'records' }] }>()
 // ✓が付いたのを見せてから「完了済み」へ移す
 const HOLD = 700
 const held = reactive(new Set<string>())
@@ -27,7 +29,7 @@ const timers: ReturnType<typeof setTimeout>[] = []
 onUnmounted(() => timers.forEach(clearTimeout))
 const isDone = (r: RoutineRow) => (r.s.complete || r.s.skipped) && !held.has(r.key)
 const left = computed(() => props.rows.filter(r => !isDone(r)))
-const parts = computed(() => [{ k: 'left', done: false, rows: left.value }, { k: 'done', done: true, rows: props.rows.filter(isDone) }].filter(p => !p.done || p.rows.length))   // 残りの枠は空でも置く（最後の1件も動いて消える）
+const parts = computed(() => [{ k: 'left', done: false, rows: left.value, own: props.own.filter(r => !r.done) }, { k: 'done', done: true, rows: props.rows.filter(isDone), own: props.own.filter(r => r.done) }].filter(p => !p.done || p.rows.length + p.own.length))   // 残りの枠は空でも置く（最後の1件も動いて消える）
 // 押して変えた開閉。押していなければ、まだのものは開き、済んだものは閉じておく
 const turned = reactive(new Set<string>())
 const foldKey = (r: RoutineRow) => `${isDone(r)}|${r.key}`
@@ -56,16 +58,16 @@ const detail = (s: SlotRun) => emit('open', { type: 'list', clId: s.cl.id, slot:
 </script>
 
 <template>
-  <HomePanel k="routine" class="rt" title="ルーティン" :v="v" counted @next="k => emit('next', k)">
+  <HomePanel k="routine" class="rt" title="繰り返し" :v="v" counted @next="k => emit('next', k)">
     <p v-if="err" class="err" role="alert">{{ err }}</p>
     <component
       :is="p.done ? HomeSection : 'div'" v-for="p in parts" :key="p.k"
-      v-bind="p.done ? { class: 'fins', k: 'rdone', title: '完了済み', n: p.rows.length } : { class: 'left' }"
+      v-bind="p.done ? { class: 'fins', k: 'rdone', title: '完了済み', n: p.rows.length + p.own.length } : { class: 'left' }"
     >
       <TransitionGroup :css="false" @leave="foldOut">
         <div v-for="r in p.rows" :key="r.key">
           <div :class="['ht-card', { fin: r.s.complete }]">
-            <button type="button" class="ht-nm" :aria-label="`${r.name}を開く`" @click="detail(r.s)"><span class="ht-t1"><b>{{ r.name }}</b></span><HomeRowSub v-bind="timeOf(r)" :sub="r.simple && r.s.complete ? said(r.s, r.s.items[0]?.id ?? '') : ''" /></button>
+            <button type="button" class="ht-nm" :aria-label="`${r.name}を開く`" @click="detail(r.s)"><span class="ht-t1"><b>{{ r.name }}</b></span><HomeRowSub v-bind="timeOf(r)" :sub="[r.when, r.simple && r.s.complete ? said(r.s, r.s.items[0]?.id ?? '') : ''].filter(Boolean).join(' ・ ')" /></button>
             <template v-if="r.simple">
               <button v-for="it in r.s.items" :key="it.id" type="button" :class="['ht-ck', { yes: mark(r.s, it.id) }]" :aria-pressed="!!mark(r.s, it.id)" :aria-label="`${r.name}を済みにする`" @click="tick(r.s, it)"><LineIcon name="check" size="12" stroke="3.2" /></button>
             </template>
@@ -84,9 +86,10 @@ const detail = (s: SlotRun) => emit('open', { type: 'list', clId: s.cl.id, slot:
             </Transition>
           </template>
         </div>
+        <div v-for="r in p.own" :key="r.key"><HomeOwnRow :r="r" :busy="ownBusy" @open="emit('ownOpen', r)" @check="emit('ownCheck', r)" /></div>
       </TransitionGroup>
     </component>
-    <button type="button" class="more" @click="emit('open', { type: 'records' })">すべてのルーティンの実施記録 <LineIcon name="right" /></button>
+    <button type="button" class="more" @click="emit('open', { type: 'records' })">すべての繰り返しの実施記録 <LineIcon name="right" /></button>
   </HomePanel>
 </template>
 

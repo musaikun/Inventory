@@ -15,7 +15,7 @@ import { isRecord } from './configShape.js'
 
 export const TEMPLATE_NAME_MAX = 60
 export const KIND_ICON: Record<string, string> = { task: 'date', checklist: 'clipboard', routine: 'repeat', progress: 'hourglass', someday: 'inbox' }   // 線のアイコンの名前（LineIcon）
-export const KIND_LABEL: Record<string, string> = { task: 'やること', checklist: 'チェック表', routine: '定期', progress: '進行中', someday: '日付なし' }
+export const KIND_LABEL: Record<string, string> = { task: 'やること', checklist: 'チェック表', routine: '繰り返し', progress: '進行中', someday: '日付なし' }
 
 export interface TemplateItem { id?: string, text: string, [k: string]: unknown }
 export interface TemplateData { items?: TemplateItem[], [k: string]: unknown }

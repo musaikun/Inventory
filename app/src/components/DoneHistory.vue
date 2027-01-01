@@ -114,7 +114,7 @@ async function undo(t: Task) {
       <header v-if="!embedded" class="dh-h">
         <button type="button" class="dh-x" aria-label="閉じる" @click="emit('close')"><LineIcon name="left" /></button>
         <b>済んだ業務</b>
-        <button type="button" class="dh-rt" @click="emit('routine')"><LineIcon name="repeat" tone /> 定期の記録</button>
+        <button type="button" class="dh-rt" @click="emit('routine')"><LineIcon name="repeat" tone /> 繰り返しの記録</button>
       </header>
 
       <div class="dh-f">

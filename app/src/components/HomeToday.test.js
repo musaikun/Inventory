@@ -4,36 +4,31 @@ import { createApp, h, nextTick } from 'vue'
 import HomeToday from './HomeToday.vue'
 
 let app, host
-const V = (left, total, x) => ({ show: true, left, total, load: 'ok', next: null, allDone: false, ...x })
+const V = (left, total, x) => ({ show: true, left, total, load: 'ok', next: null, allDone: false, alert: false, ...x })
 afterEach(() => { localStorage.clear(); app?.unmount(); host?.remove() })
-it('非公開は○で済みに、全員完了は自分の分だけ。済んだものは下で開く', async () => {
-  const mine = { id: 'p1', text: '私用の準備', day: '2026-12-24', repeat: 'once', completed: [], version: '1' }
-  const team = (id, x) => ({ id, text: id, day: '2026-12-26', percent: 50, mine: { done: false, version: 0 }, ...x })
-  const ev = []
+it('非公開と全員完了は○か › で、済んだものは下で開く', async () => {
+  const row = (src, id, x) => ({ key: id, id, src, title: id, time: '', who: 'me', late: false, done: false, ...x }), ev = []
   host = document.createElement('div'); document.body.appendChild(host)
   app = createApp({ render: () => h(HomeToday, {
-    shared: [{ key: 's', id: 's', src: 'shared', title: '検品', time: '', who: 'me', late: false, done: true }], rowOf: new Map(),
-    mine: [{ t: mine, done: false, sub: '' }], team: [team('手順の確認'), team('避難訓練', { mine: { done: true, version: 1 } })],
-    now: '10:00', today: '2026-12-24', split: true, busy: false, error: '', v: V(3, 4),
-    onToggleMine: t => ev.push(['mine', t.id]), onToggleTeam: t => ev.push(['team', t.id]), onOpenTeam: t => ev.push(['open', t.id]), onOpenShared: id => ev.push(['shared', id]),
+    list: [row('shared', '検品', { done: true }), row('mine', '私用の準備', { sub: '非公開', markable: true }), row('team', '避難訓練', { sub: '全員完了 50%', markable: false })], rowOf: new Map(),
+    now: '10:00', split: true, busy: false, error: '', v: V(2, 3), onCheck: r => ev.push(['check', r.id]), onOpen: r => ev.push(['open', r.id]),
   }) })
   app.mount(host); await nextTick()
-  expect(host.querySelector('.hp-h small').textContent).toBe('1 / 4 済み')
-  expect(host.textContent).toContain('非公開')
-  expect(host.textContent).toContain('全員完了 50% ・ 12/26まで ・ 自分は完了')
+  expect(host.querySelector('.hp-h small').textContent).toBe('1 / 3 済み')
+  expect(host.textContent).toContain('全員完了 50%')
   expect(host.querySelector('[aria-label="避難訓練を済みにする"]')).toBeNull()
-  for (const l of ['私用の準備を済みにする', '手順の確認を済みにする', '避難訓練を開く']) host.querySelector(`[aria-label="${l}"]`).click()
+  for (const l of ['私用の準備を済みにする', '避難訓練を開く']) host.querySelector(`[aria-label="${l}"]`).click()
   expect(host.querySelector('.fins details').open).toBe(false)
   host.querySelector('.fins summary').click(); await nextTick()
   expect(host.querySelector('.fins details').open).toBe(true)
   host.querySelector('[aria-label="検品を開く"]').click()
-  expect(ev).toEqual([['mine', 'p1'], ['team', '手順の確認'], ['open', '避難訓練'], ['shared', 's']])
+  expect(ev).toEqual([['check', '私用の準備'], ['open', '避難訓練'], ['open', '検品']])
 })
 it('読み込み中・取得できない・0件を分ける', async () => {
   const { ref } = await import('vue')
   const load = ref('loading'), retry = []
   host = document.createElement('div'); document.body.appendChild(host)
-  app = createApp({ render: () => h(HomeToday, { shared: [], rowOf: new Map(), mine: [], team: [], now: '10:00', today: '2026-12-24', split: true, busy: false, error: '', load: load.value, v: V(0, 0, { load: load.value }), onRetry: () => retry.push(1) }) })
+  app = createApp({ render: () => h(HomeToday, { list: [], rowOf: new Map(), now: '10:00', split: true, busy: false, error: '', load: load.value, v: V(0, 0, { load: load.value }), onRetry: () => retry.push(1) }) })
   app.mount(host); await nextTick()
   const said = () => host.querySelector('.hp-none').textContent
   expect(said()).toBe('読み込み中…')
@@ -50,7 +45,7 @@ it('自分の分を先に、引き受けられる・担当者未定・自分以�
   const split = ref(true), row = (id, who, x) => ({ key: id, id, src: 'shared', title: id, time: '', who, late: false, done: false, ...x })
   const shared = [row('他', 'others', { late: true }), row('自2', 'me', { time: '15:00' }), row('未', 'none'), row('自1', 'me', { time: '09:00' }), row('誰', 'offer'), row('他済', 'others', { done: true })]
   host = document.createElement('div'); document.body.appendChild(host)
-  app = createApp({ render: () => h(HomeToday, { shared, rowOf: new Map(shared.map(r => [r.key, r])), mine: [], team: [], now: '10:00', today: '2026-12-24', split: split.value, busy: false, error: '', load: 'ok', v: V(5, 6) },
+  app = createApp({ render: () => h(HomeToday, { list: shared, rowOf: new Map(shared.map(r => [r.key, r])), now: '10:00', split: split.value, busy: false, error: '', load: 'ok', v: V(5, 6) },
     { default: ({ row }) => h('p', row.title) }) })
   app.mount(host); await nextTick()
   expect([...host.querySelectorAll('.hs-h')].map(e => e.querySelector('b').textContent + e.querySelector('i').textContent)).toEqual(['引き受けられる1', '担当者未定1', '自分以外1', '完了済み1'])
@@ -61,11 +56,11 @@ it('自分の分を先に、引き受けられる・担当者未定・自分以�
   expect([...host.querySelectorAll('.hs-h')].map(e => e.querySelector('b').textContent + e.querySelector('i').textContent)).toEqual(['完了済み1'])
 })
 
-it('閉じた見出しにも「!」（遅れ・対応が要る）と「新」（まだ開いていない）を出す。遅れも新しいものも無ければ出さない', async () => {
+it('閉じた見出しにも「!」（遅れ）と「新」（まだ開いていない）を出す。遅れも新しいものも無ければ出さない', async () => {
   const row = (id, who, x) => ({ key: id, id, src: 'shared', title: id, time: '', who, late: false, done: false, ...x })
   host = document.createElement('div'); document.body.appendChild(host)
-  app = createApp({ render: () => h(HomeToday, { shared: [row('a', 'offer'), row('b', 'none'), row('c', 'others', { late: true }), row('d', 'others', { done: true })], rowOf: new Map(), mine: [], team: [], now: '10:00', today: '2026-12-24',
-    split: true, busy: false, error: '', load: 'ok', v: V(3, 4), alerts: new Set(['b']), news: new Set(['a', 'b']) }, { default: () => null }) })
+  app = createApp({ render: () => h(HomeToday, { list: [row('a', 'offer'), row('b', 'none'), row('c', 'others', { late: true }), row('d', 'others', { done: true })], rowOf: new Map(), now: '10:00',
+    split: true, busy: false, error: '', load: 'ok', v: V(3, 4), news: new Set(['a', 'b']) }, { default: () => null }) })
   app.mount(host); await nextTick()
-  expect([...host.querySelectorAll('.hs-h')].map(e => e.querySelector('b').textContent + [...e.querySelectorAll('em')].map(x => x.textContent).join(''))).toEqual(['引き受けられる新', '担当者未定!新', '自分以外!', '完了済み'])
+  expect([...host.querySelectorAll('.hs-h')].map(e => e.querySelector('b').textContent + [...e.querySelectorAll('em')].map(x => x.textContent).join(''))).toEqual(['引き受けられる新', '担当者未定新', '自分以外!', '完了済み'])
 })

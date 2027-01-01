@@ -189,7 +189,7 @@ const _ROUTINE_ONLY = ['repeat', 'weekdays', 'monthDays', 'paused', 'carryOver']
 export function planChecklistEdit(a: Record<string, unknown>, cur: ChecklistView, today: string, assign: TaskAssign | null): Record<string, unknown> {
   const routine = cur.repeat !== 'none'
   if (!routine && _ROUTINE_ONLY.some(k => k in a)) throw new ToolInputError('その日1回のチェック表は繰り返し・お休み・持ち越しを持てません（画面と同じ）', '繰り返すなら add_routine で新しく作る')
-  if (assign && assign.assign !== 'person' && assign.assign !== 'anyone') throw new ToolInputError('チェック表・定期の担当は、人（assignee）か誰でも（anyone）だけです')
+  if (assign && assign.assign !== 'person' && assign.assign !== 'anyone') throw new ToolInputError('チェック表・繰り返しの担当は、人（assignee）か誰でも（anyone）だけです')
   const next: Record<string, unknown> = { ...cur, baseUpdatedAt: cur.updatedAt }
   if ('name' in a) next.name = planText(a.name, 'name', CL_NAME_MAX)
   const items = editParts(cur.items, a.addItems, a.renameItems, { name: 'Items', max: CL_ITEMS_MAX, prefix: 'i_', make: p => p })

@@ -37,7 +37,7 @@ const emit = defineEmits<{
 }>()
 const tabs = computed(() => [{ k: 'list', label: '繰り返し' }, { k: 'history', label: '履歴' }, { k: 'deleted', label: '削除済み' },
   ...(isAuthenticated.value && isAdmin.value ? [{ k: 'staff', label: 'スタッフ' }] : [])])
-// 'table' は履歴の「ルーティンの実施」から始める（ホームの「すべてのルーティンの実施記録」）
+// 'table' は履歴の「繰り返しの実施」から始める（ホームの「すべての繰り返しの実施記録」）
 const toTable = props.initialTab === 'table'
 const tab = ref(toTable ? 'history' : ['history', 'deleted'].includes(props.initialTab) ? props.initialTab : 'list')
 function pick(k: string) { if (k === 'staff') emit('staff'); else tab.value = k }
@@ -63,7 +63,7 @@ useLayerWhile(() => !!target.value, () => { openId.value = '' })
 function back() { if (target.value) openId.value = ''; else emit('close') }
 
 // ── 履歴 ──
-const KINDS = [{ k: 'done', label: '完了' }, { k: 'closed', label: '対応不要' }, { k: 'skip', label: 'スキップ' }, { k: 'table', label: 'ルーティンの実施' }, { k: 'task', label: '変更（タスク・予定）' }, { k: 'checklist', label: '変更（ルーティン・チェック表）' }]
+const KINDS = [{ k: 'done', label: '完了' }, { k: 'closed', label: '対応不要' }, { k: 'skip', label: 'スキップ' }, { k: 'table', label: '繰り返しの実施' }, { k: 'task', label: '変更（タスク・予定）' }, { k: 'checklist', label: '変更（ルーティン・チェック表）' }]
 const kind = ref(toTable ? 'table' : 'done')
 </script>
 

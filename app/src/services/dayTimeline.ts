@@ -70,7 +70,7 @@ function _listRows(d: Day, lists: readonly DayChecklist[]): TlRow[] {
     const count = isSimple(r.cl) ? '' : `${s.filled}/${s.total}`
     const sub = s.complete ? _sub(by && `${by} ${s.lastAt ? _hm(s.lastAt) : ''}`.trim(), count) : count
     const title = r.slots.length > 1 ? `${r.cl.name}（${i + 1}回目）` : r.cl.name
-    return { key: `cl-${r.cl.id}-${s.slot}`, time: s.slot || '', kind: '定期', title, sub, state: _dayState(d, s.complete), ref: { type: 'list', run: s } satisfies TlRef }
+    return { key: `cl-${r.cl.id}-${s.slot}`, time: s.slot || '', kind: '繰り返し', title, sub, state: _dayState(d, s.complete), ref: { type: 'list', run: s } satisfies TlRef }
   }))
 }
 

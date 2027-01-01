@@ -14,7 +14,7 @@ interface Row { id: string, at: string, kind: string, label?: string, name: stri
 const md = (k: string) => `${Number(k.slice(5, 7))}/${Number(k.slice(8, 10))}`
 const kindOfTask = (t: Task) => (isEvent(t) ? 'event' : t.progress ? 'progress' : t.date === '' ? 'someday' : 'task')
 const _task = (t: Task): Row => ({ id: t.id, at: t.deletedAt ?? '', kind: kindOfTask(t), name: t.text, sub: t.date ? `${md(t.date)}の${isEvent(t) ? '予定' : '業務'}` : '', restore: canRestoreTask(t) ? () => restoreTask(t.id) : null })
-const _list = (c: Checklist): Row => ({ id: c.id, at: String(c.deletedAt ?? ''), kind: 'routine', label: repeatKind(c) === 'none' ? 'チェック表' : 'ルーティン', name: String(c.name ?? ''), sub: '', restore: canEditChecklist(c) ? () => restoreChecklist(c.id) : null })
+const _list = (c: Checklist): Row => ({ id: c.id, at: String(c.deletedAt ?? ''), kind: 'routine', label: repeatKind(c) === 'none' ? 'チェック表' : '繰り返し', name: String(c.name ?? ''), sub: '', restore: canEditChecklist(c) ? () => restoreChecklist(c.id) : null })
 const days = computed(() => {
   const m = new Map<string, Row[]>()
   for (const r of [...deletedTasks.value.map(_task), ...deletedChecklists.value.map(_list)].sort((a, b) => b.at.localeCompare(a.at))) {

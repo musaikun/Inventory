@@ -37,9 +37,9 @@ function _fromRequest(body: unknown, nowIso: string) {
 
 /** 元の定期の状態が、この日から変えられるか */
 function _fromDeny(prev: ChecklistRow, date: string) {
-  if (prev.paused) return { _status: 409, error: '停止中の定期です。再開してから変えてください' }
-  if (date <= prev.start_date) return { _status: 409, error: 'この定期が始まる日より後を選んでください' }
-  if (prev.end_date && date > prev.end_date) return { _status: 409, error: 'この定期が終わる日までを選んでください' }
+  if (prev.paused) return { _status: 409, error: '停止中の繰り返しです。再開してから変えてください' }
+  if (date <= prev.start_date) return { _status: 409, error: 'この繰り返しが始まる日より後を選んでください' }
+  if (prev.end_date && date > prev.end_date) return { _status: 409, error: 'この繰り返しが終わる日までを選んでください' }
   return null
 }
 

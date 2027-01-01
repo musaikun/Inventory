@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * ルーティンの実施の表（業務管理 → 履歴 →「ルーティンの実施」。以前は記録の画面の一覧とホームのヒートマップ・User 2026-12-24）。
+ * ルーティンの実施の表（業務管理 → 履歴 →「繰り返しの実施」。以前は記録の画面の一覧とホームのヒートマップ・User 2026-12-24）。
  * 1行＝1つのルーティン、選んだ期間をマスで（90日は率だけ）。緑＝やった・赤＝抜け・黄＝途中で終わり・薄い＝予定なし。右にやった率（85%未満は赤）。押すと月のカレンダー
  */
 import { computed, ref } from 'vue'
@@ -46,7 +46,7 @@ const rateCls = (r: number | null) => (r == null ? '' : r < RED_BELOW ? 'bad' : 
             <span class="rtr-sq" aria-hidden="true"><i v-for="(m, i) in r.marks" :key="i" :class="m"></i></span>
             <span :class="['rtr-pc', rateCls(r.stats.rate)]">{{ r.stats.rate == null ? '—' : `${r.stats.rate}%` }}</span>
           </button>
-          <p v-if="!rows.length" class="rtr-empty">定期がまだありません</p>
+          <p v-if="!rows.length" class="rtr-empty">繰り返しの業務がまだありません</p>
         </div>
         <div class="rtr-leg"><span><i class="y"></i>やった</span><span><i class="n"></i>抜け</span><span><i class="p"></i>途中</span><span><i class="s"></i>スキップ</span><span><i class="o"></i>予定なし</span></div>
   </div>

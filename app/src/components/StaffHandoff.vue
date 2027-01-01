@@ -64,12 +64,12 @@ defineExpose({ run })
       <label v-if="!each">まとめて引き継ぐ人<select v-model="all"><option :value="LATER">あとで決める</option><option v-for="p in to" :key="p.id" :value="p.id">{{ p.name }}</option></select></label>
       <ul>
         <li v-for="j in jobs" :key="j.id">
-          <span>{{ j.name }}<small v-if="j.routine">ルーティン</small></span>
+          <span>{{ j.name }}<small v-if="j.routine">繰り返し</small></span>
           <select v-if="each" v-model="picks[j.id]" :aria-label="`${j.name}を引き継ぐ人`"><option :value="LATER">あとで決める</option><option v-for="p in to" :key="p.id" :value="p.id">{{ p.name }}</option></select>
         </li>
       </ul>
       <button type="button" @click="toggleEach">{{ each ? 'まとめて引き継ぐ' : '1件ずつ選ぶ' }}</button>
-      <p class="sh-n">「あとで決める」は担当を未定にして、要確認に残します。ルーティンは「誰でも」に戻します。</p>
+      <p class="sh-n">「あとで決める」は担当を未定にして、要確認に残します。繰り返しの業務は「誰でも」に戻します。</p>
     </template>
     <p v-else-if="loaded" class="sh-n">引き継ぐ業務はありません</p>
     <p v-if="err" class="sh-e" role="alert">{{ err }}</p>
