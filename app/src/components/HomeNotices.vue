@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** お知らせの中身（UX-001）: 店の人が出した「お店から」と、アプリが出す「アプリから」（slot）を、見出しと地の色で分ける（User 2026-12-29）。数・開閉・読んだ印は HomeBar */
+/** お知らせの中身（UX-001）: 店の人が出した「お店から」と、アプリが出す「アプリから」（slot）を、見出しと地の色で分ける（User 2026-12-29）。数・開閉・読んだ印は HomeNews */
 import type { Notice } from '../composables/useNotices.js'
 import AppMark from './AppMark.vue'
 import LineIcon from './LineIcon.vue'

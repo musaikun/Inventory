@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * ホームの一覧の中の区分（引き受けられる・担当者未定・自分以外・完了済み）。見出しと件数はいつも出し、押すと中身を開閉する（UX-001・User 2026-12-28）。
- * 閉じていても分かるよう、対応が要るもの（遅れ・引き継ぎの依頼など）があれば「!」、まだ開いていないものがあれば「新」を出し、遅れがあれば件数を赤くする
+ * 閉じていても分かるよう、遅れがあれば「!」、まだ開いていないものがあれば「新」を出し、遅れの件数は赤くする
  */
 import { useHomeOpen, type HomeSectionKey } from '../composables/homeOpen.js'
 
@@ -10,9 +10,8 @@ const props = withDefaults(defineProps<{
   title: string
   n: number            // 中にある数
   late?: boolean
-  alert?: boolean      // 遅れのほかに、対応が要るものがある
   fresh?: boolean      // まだ開いていないものがある
-}>(), { late: false, alert: false, fresh: false })
+}>(), { late: false, fresh: false })
 const { isOpen, toggle } = useHomeOpen(props.k)
 </script>
 
@@ -21,7 +20,7 @@ const { isOpen, toggle } = useHomeOpen(props.k)
     <!-- 開閉はブラウザ（動きは utils/fold.ts）。ここは初めの状態と、覚えることだけ -->
     <details :open="isOpen()">
       <summary class="hs-h" @click="toggle"><b>{{ title }}</b>
-        <em v-if="late || alert" class="al" role="img" aria-label="対応が必要なものがあります">!</em><em v-if="fresh" role="img" aria-label="新しいものがあります">新</em><i :class="{ late }" role="img" :aria-label="`${n}件${late ? '・遅れあり' : ''}`">{{ n }}</i></summary>
+        <em v-if="late" class="al" role="img" aria-label="対応が必要なものがあります">!</em><em v-if="fresh" role="img" aria-label="新しいものがあります">新</em><i :class="{ late }" role="img" :aria-label="`${n}件${late ? '・遅れあり' : ''}`">{{ n }}</i></summary>
       <div class="hs-in"><slot /></div>
     </details>
   </section>

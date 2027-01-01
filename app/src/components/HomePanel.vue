@@ -15,10 +15,11 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ next: [k: HomeKind] }>()
 const said = computed(() => {
-  const { load, total, allDone } = props.v
+  const { load, total, allDone, alert } = props.v
   if (!total && load === 'loading') return '読み込み中…'
   if (!total && load === 'failed') return 'まだ読み込めていません'
   if (allDone) return '今日やることは、全部終わりました'
+  if (alert) return total ? 'あとは要確認だけです' : 'ほかのタスクはありません'
   return total ? 'ここは全部終わりました' : '今はありません'
 })
 </script>

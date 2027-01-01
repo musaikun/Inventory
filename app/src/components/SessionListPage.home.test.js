@@ -84,7 +84,7 @@ beforeEach(() => {
 afterEach(() => { app?.unmount(); host?.remove(); app = null; host = null; vi.restoreAllMocks() })
 
 describe('ホームの骨組み', () => {
-  it('今日✓を付けたあとで消したルーティンは、ホームに残さない（User 2026-12-24）', async () => {
+  it('今日✓を付けたあとで消した繰り返しは、ホームに残さない（User 2026-12-24）', async () => {
     const C = await import('../composables/useChecklists.js')
     const { localDateKey } = await import('../utils/localDate.js')
     const { shopCode } = await import('../composables/useStore.js')
@@ -98,7 +98,7 @@ describe('ホームの骨組み', () => {
     expect(host.querySelector('.ht-box.rt')?.textContent ?? '').not.toContain('床の掃除')
     shopCode.value = ''
   })
-  it('ルーティンの欄は今日の回だけ。その場で開いて✓を付け、済んだら「完了済み」へ畳む。1回だけの表は今日のタスクに（User 2026-12-24）', async () => {
+  it('繰り返しの欄は今日の回だけ。その場で開いて✓を付け、済んだら「完了済み」へ畳む。1回だけの表は今日のタスクに（User 2026-12-24）', async () => {
     const { localDateKey } = await import('../utils/localDate.js')
     const today = localDateKey()
     localStorage.setItem('inventory_checklists_v1', JSON.stringify({
@@ -138,7 +138,7 @@ describe('ホームの骨組み', () => {
     await click(fin.querySelector('[aria-label="元栓を済みにする"]'))   // 付け間違いは、完了済みから外す
     expect(head()).toBe('0 / 2 済み')
     expect(left()).toContain('元栓')
-    await click(btn(box, 'すべてのルーティンの実施記録'))
+    await click(btn(box, 'すべての繰り返しの実施記録'))
     await vi.waitFor(() => expect(document.querySelector('.wh select')?.value).toBe('table'))
     shopCode.value = ''
   }, 15000)
@@ -152,7 +152,7 @@ describe('ホームの骨組み', () => {
     expect(shortcut('棚卸')).toBeTruthy()
     expect(shortcut('発注')).toBeTruthy()
     expect(host.querySelector('.bnav')).toBeNull()   // 下のタブはやめた。業務・在庫はメニューから（User決定 2026-11-28）
-    expect(host.querySelector('.dk-big [data-k=routine]').disabled, 'ルーティンが無ければ「なし」と出し、押せない').toBe(true)
+    expect(host.querySelector('.dk-big [data-k=routine]').disabled, '繰り返しが無ければ「なし」と出し、押せない').toBe(true)
     expect(shortcut('業務'), '業務はメニューに置かない（ホームのカレンダーのボタンから・2026-12-06）').toBeUndefined()
     expect(host.querySelector('.ht-fab.cal[aria-label="カレンダーを開く"]')).toBeTruthy()
     expect(shortcut('品目・在庫')).toBeTruthy()
@@ -417,23 +417,28 @@ describe('トップ（ホーム）とやること（User決定 2026-10-07）', (
     await click(btn(document.body.querySelector('.new-shade'), 'タスク'))
     expect(document.body.querySelector('.ta'), 'タスクの追加画面').not.toBeNull()
   })
-  it('引き継ぎの！は要確認の該当行を開き、行が少なくても強調する',async()=>{
+  it('要確認は今日の一番上に1回だけ。ほかの種類の行の！からも、その行まで送って強調する',async()=>{
     const T=await import('../composables/useTasks.js')
     const { localDateKey }=await import('../utils/localDate.js')
     const { shopCode }=await import('../composables/useStore.js')
     shopCode.value='T1'
     try {
       await mountPage()
-      T.applyRemoteTasks([{id:'receive',date:localDateKey(),updatedAt:'2026-01-01T00:00:00Z',text:'検品',
-        assign:'person',assigneeId:'a',claimed:false,handoff:'received'}])
+      T.applyRemoteTasks([{id:'today',date:localDateKey(),text:'検品'},{id:'receive',date:'2000-01-02',text:'請求書'}].map(x=>({...x,
+        updatedAt:'2026-01-01T00:00:00Z',assign:'person',assigneeId:'a',claimed:false,handoff:'received'})))
       await nextTick()
-      expect(host.querySelector('[data-handoff]'),'開くまで出さない').toBeNull()
+      const td=host.querySelector('.ht-box.td')
+      expect([...td.querySelectorAll('[data-handoff]')].map(e=>e.dataset.handoff)).toEqual(['today','receive'])
+      expect(td.querySelector('[data-key="today"]'),'今日の一覧と件数には出さない').toBeNull()
+      expect(host.querySelector('.dk-big [data-k=today]').textContent).toBe('今日0!')
+      await click(host.querySelector('.dk-big [data-k=past]'))
+      expect(td.style.display).toBe('none')
       const scroll=vi.fn(),shake=vi.fn()
       Object.assign(Element.prototype,{scrollIntoView:scroll,animate:shake})
       vi.stubGlobal('matchMedia',()=>({matches:false}))
       await click(host.querySelector('.attention'))
       await vi.waitFor(()=>expect(scroll).toHaveBeenCalledOnce())
-      expect(host.querySelector('.hb-row .alerts').getAttribute('aria-pressed')).toBe('true')
+      expect(td.style.display).toBe('')
       expect(scroll.mock.contexts[0].dataset.handoff).toBe('receive')
       expect(scroll).toHaveBeenCalledWith(expect.objectContaining({block:'nearest'}))
       await vi.waitFor(()=>expect(shake.mock.contexts.some(e=>e.dataset.handoff==='receive')).toBe(true))
@@ -467,13 +472,17 @@ describe('トップ（ホーム）とやること（User決定 2026-10-07）', (
     expect(t?.text).toBe('棚卸の導線を決める')
     expect(t.visibility).toBe('admins')
     expect(T.aliveTasks.value.some(x => x.id === 'auto_T1_items'), '品目はあるので出さない').toBe(false)
-    await click(host.querySelector('.hb-row .news'))
-    expect(host.querySelector('.ht-box.nw').textContent, '「アプリから」の欄に出す（User 2026-12-07）').toContain('棚卸の導線を決める')
-    const app = host.querySelector('.ht-box.nw .app')
+    const bell = host.querySelector('.ht-bell')
+    expect(bell.getAttribute('aria-label')).toMatch(/新しいもの/)
+    await click(bell)
+    expect(bell.getAttribute('aria-label'), '開いたら数は消える。中身は片づくまで残る').toBe('お知らせ')
+    expect(host.querySelector('.nw').textContent, '「アプリから」の欄に出す（User 2026-12-07）').toContain('棚卸の導線を決める')
+    const app = host.querySelector('.nw .app')
     expect(app.querySelector('h3').textContent, '店の人のお知らせと見出しで分ける（User 2026-12-29）').toContain('アプリから')
     expect(app.textContent, '押した先の言葉').toContain('品目整理を開く')
     await click([...app.querySelectorAll('button')].find(b => b.textContent.includes('棚卸の導線を決める')))
     expect(document.body.querySelector('.ht-sh')?.getAttribute('aria-label'), '詳細ではなく直す画面へ').toBe('品目整理')
+    expect(host.querySelector('.nw'), 'お知らせは閉じる').toBeNull()
     await click(document.body.querySelector('.ht-sh [aria-label="閉じる"]'))
     expect(host.querySelector('.ht-box.td').textContent, '今日のやることには混ぜない').not.toContain('棚卸の導線を決める')
     expect(api.apiFetch.mock.calls.some(([path, o]) => /\/tasks/.test(path) && o?.method && String(o.body).includes('auto_T1_route'))).toBe(true)
@@ -539,7 +548,7 @@ describe('トップ（ホーム）とやること（User決定 2026-10-07）', (
     await mountPage()
     const today = host.querySelector('.ht-today')
     const tiles = () => [...host.querySelectorAll('.dk-big button')].map(x => x.textContent)
-    expect(tiles()).toEqual(['期限超過なし', '今日1', 'ルーティンなし', '進行中1', 'これからなし', 'いつかなし'])
+    expect(tiles()).toEqual(['期限超過なし', '今日1', '繰り返しなし', '進行中1', 'これからなし', 'いつかなし'])
     const shown = () => [...today.querySelectorAll('[data-kind]')].filter(e => e.style.display !== 'none').map(e => e.dataset.kind)
     expect(shown()).toEqual(['today'])
     await click(host.querySelector('.dk-big [data-k=prog]'))
