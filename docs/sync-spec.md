@@ -160,6 +160,7 @@ reviewed: 2027-01-01
 | ~~未送信queue~~（解消） | 未送信の保存は端末に残して再起動をまたいで再送し（`pendingSaves`）、断られた保存も残す（`rejectedSaves`）（2026-08） | [`DATA-002`](quality-foundation/tasks/DATA-002.md) |
 | offline編集（発注） | 発注のoffline編集は、つながり直すと破棄される | 「発注数の同期」の注意 |
 | 届いたかの確認 | 在庫の変更と競合の知らせは、返事・答えが来るまで送り直す。発注・備考・印には無い | 上の「発注数の同期」 |
+| 2つのタブの同時入力 | 同じ人が2つのタブで、同じ品目を送信が行き違うほど同時に入れると、着いた順で決まる・片方のタブに古い数が残ることがある。人の手ではまず起きないので直していない | でたらめ操作の「何でもあり」で出る |
 | 在庫の大きさ | 在庫を DO の1つのキー（`inventory`）に持つ。品目が非常に多い店での大きさは未計測 | task なし |
 | hibernation | 品目追加要求のrequest先はmemory `Map`だけで、DO休止復帰時に失われる | [`DO-001`](quality-foundation/tasks/DO-001.md) |
 | production証拠 | 関門（`e2e/tests/core/room-protocol.spec.js`・`room-converge.spec.js`・Miniflare）は参加の認可・ゲストの同期・ホストとゲストの再接続・切れている間の入力・同じ品目の同時入力の収束・操作ログまで（台帳 `quality/sync-cases.json`）。画面での競合の選び方は画面の E2E（関門外）。本番での CORS・smoke は未完 | [`WEB-001`](quality-foundation/tasks/WEB-001.md) |
