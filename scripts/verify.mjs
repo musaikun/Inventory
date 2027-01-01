@@ -8,6 +8,7 @@
 //
 // 出力は検査ごとに1行。落ちた検査だけ、出力の最後を出す。1つでも落ちたら終了コード 1
 import { spawn, execFileSync } from 'node:child_process'
+import { existsSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { dirname, join } from 'node:path'
 
@@ -80,15 +81,16 @@ function run({ name, cwd, cmd }) {
   })
 }
 
-// 続けて変えている所（直近7日に3回以上 commit した製品のファイル）を1行ずつ出す。止めない。
+// 続けて変えている所（今の変更の前に、直近7日で3回以上 commit した製品のファイル）を1行ずつ出す。止めない。
 // 細かい変更を積むと前の仕組みが残るので、今の動きだけを初めから作るならこの形かを見直す（code-structure.md「動きを変えるとき」5）
 const REVIEW_DAYS = 7, REVIEW_TIMES = 3
 function churned() {
-  const src = files.filter(f => /^(app\/src|worker\/src|shared)\//.test(f) && !/\.test\.|\/test-stubs\//.test(f))
+  const base = baseArg || git('merge-base', 'HEAD', 'origin/develop')[0]
+  const src = files.filter(f => /^(app\/src|worker\/src|shared)\//.test(f) && !/\.test\.|\/test-stubs\//.test(f) && existsSync(join(ROOT, f)))
   return src.flatMap(f => {
     try {
-      const n = git('log', `--since=${REVIEW_DAYS}.days`, '--format=%h', 'HEAD', '--', f).length
-      return n >= REVIEW_TIMES ? [`見直し: ${f} は直近${REVIEW_DAYS}日に${n}回変えた。今の動きだけを初めから作るならこの形か（code-structure.md「動きを変えるとき」）`] : []
+      const n = git('log', `--since=${REVIEW_DAYS}.days`, '--format=%h', base, '--', f).length
+      return n >= REVIEW_TIMES ? [`見直し: ${f} は今の変更の前の${REVIEW_DAYS}日に${n}回変わっている。今の動きだけを初めから作るならこの形か（code-structure.md「動きを変えるとき」）`] : []
     } catch { return [] }
   })
 }
