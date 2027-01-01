@@ -132,7 +132,7 @@ function _listRows(c: Ctx, checklists: readonly HomeChecklistDay[]): Entry[] {
     const late = !!s.slot && _min(s.slot) < c.nowMin
     const simple = !s.total || (s.total === 1 && r.cl.items?.length === 0)
     return [[{
-      key: `cl:${r.cl.id}:${s.slot}`, ref: { type: 'list', clId: r.cl.id, slot: s.slot }, title: r.slots.length > 1 ? `${r.cl.name}（${i + 1}回目）` : r.cl.name, kind: 'ルーティン', time: s.slot || '',
+      key: `cl:${r.cl.id}:${s.slot}`, ref: { type: 'list', clId: r.cl.id, slot: s.slot }, title: r.slots.length > 1 ? `${r.cl.name}（${i + 1}回目）` : r.cl.name, kind: '繰り返し', time: s.slot || '',
       pct: _pct(s.filled, s.total), plan: null, tag: late ? { k: 'late', label: '遅れ' } : null,
       who: _who(r.cl), left: simple ? '' : `${s.filled}/${s.total}`, note: '',
       right: s.slot ? `本日 ${_hm(s.slot)}` : '本日',
@@ -143,7 +143,7 @@ function _listRows(c: Ctx, checklists: readonly HomeChecklistDay[]): Entry[] {
 /** 持ち越している定期（前の日の回・済むまで残す） */
 function _carriedRows(c: Ctx, carried: readonly HomeCarried[]): Entry[] {
   return carried.map((s): Entry => [{
-    key: `cl:${s.cl.id}:${s.date}:${s.slot}`, ref: { type: 'list', clId: s.cl.id, slot: s.slot, date: s.date }, title: s.cl.name ?? '', kind: 'ルーティン', time: '',
+    key: `cl:${s.cl.id}:${s.date}:${s.slot}`, ref: { type: 'list', clId: s.cl.id, slot: s.slot, date: s.date }, title: s.cl.name ?? '', kind: '繰り返し', time: '',
     past: true, pct: _pct(s.filled, s.total), plan: null, tag: { k: 'late', label: `${_diff(c.today, s.date)}日遅れ` },
     who: s.cl.assign === 'person' && typeof s.cl.assigneeName === 'string' ? s.cl.assigneeName : '',
     left: Array.isArray(s.cl.items) && s.cl.items.length ? `${s.filled}/${s.total}` : '', note: '', right: `${_md(s.date)}${s.slot ? ` ${_hm(s.slot)}` : ''}の分`,

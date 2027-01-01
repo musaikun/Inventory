@@ -183,7 +183,7 @@ export function planRoutine(a: Record<string, unknown>, today: string, assign: T
   const times = planTimes(a.times)
   const startDate = _date(a.startDate, 'startDate') ?? today
   if (startDate < today) throw new ToolInputError('startDate は今日以降にしてください', `startDate を ${today} 以降にするか外す`)
-  if (assign.assign === 'all' || assign.assign === 'none') throw new ToolInputError('ルーティンの担当は、人（assignee）か誰でも（anyone）だけです', 'assign を外すか anyone にして呼び直す')
+  if (assign.assign === 'all' || assign.assign === 'none') throw new ToolInputError('繰り返しの担当は、人（assignee）か誰でも（anyone）だけです', 'assign を外すか anyone にして呼び直す')
   const items = planItems(a.items, 'items', CL_ITEMS_MAX)
   const person = assign.assign === 'person'
   return {

@@ -71,9 +71,9 @@ User の理想（2026-12-15）: 「メールで品目一覧のファイルを取
 | add_event | イベントを1件足す（過ぎた日も・終わりの日・時刻） | tasks.add |
 | update_task | やること・イベントを直す（文面・日付・時刻・メモ・担当・始める・待ち・締め切り・子タスクを足す／名前を直す） | tasks.edit |
 | add_task_log | やることに経過を書き足す | tasks.edit |
-| list_checklists | 定期とその日1回のチェック表の一覧 | read |
-| add_routine | 定期（毎日・曜日・月の日）を足す | tasks.add |
-| update_checklist | 定期・チェック表を直す・お休みにする | tasks.edit |
+| list_checklists | 繰り返しとその日1回のチェック表の一覧 | read |
+| add_routine | 繰り返し（毎日・曜日・月の日）を足す | tasks.add |
+| update_checklist | 繰り返し・チェック表を直す・お休みにする | tasks.edit |
 | list_templates | お気に入り（ひな形）の一覧 | read |
 | save_template | お気に入りを足す（直すのは tasks.edit） | tasks.add |
 | add_item | 品目を1つ足す | items.add（単価は money） |
@@ -83,7 +83,7 @@ User の理想（2026-12-15）: 「メールで品目一覧のファイルを取
 
 - まとまりは鍵ごと（`aiScopes.ts`）。`read` は必ず付く。OAuth でつなぐときは全部のまとまりを渡し、狭めるのはあとからメニューの「つないでいる AI」で（§3。User 2026-12-15）。手で作る鍵は発行のときに選ぶ。
   新しいまとまり（`items.image`・`tasks.edit`）は、前につないだ AI には付いていない。管理者がメニューの「許可」で足すか、つなぎ直す。
-- **足すのが基本**。直せるのは業務（やること・イベント・定期・チェック表・お気に入り。`tasks.edit`・§2f）と品目の画像（§2e）だけ。
+- **足すのが基本**。直せるのは業務（やること・イベント・繰り返し・チェック表・お気に入り。`tasks.edit`・§2f）と品目の画像（§2e）だけ。
   削除・完了・戻す、出庫、品目の中身の変更、スタッフ・店の設定、発注の確定は道具に含めない（AI が間違っても戻せない操作を入口に置かない）。
 - どの道具にも MCP の注釈（`title`・`readOnlyHint`・`destructiveHint`・`openWorldHint`）を付ける（Claude のディレクトリの要件）。
   今あるものを書き換えうる道具（`update_task`・`update_checklist`・`save_template`・`set_item_images`）は `destructiveHint: true`（審査基準「変える・消す道具は true」。AI のアプリが呼ぶ前に確認を出す材料）。
@@ -183,7 +183,7 @@ User の言葉（2026-12-16）「期限付きのタスク / イベント / ル�
 画面にある操作だけを道具にした（新しい機能は作っていない）。画面の操作と道具の対応、渡していないもの、
 画面を変えるときに MCP 側で直すところは [task-mcp-map.md](task-mcp-map.md)。
 
-- 保存は画面と同じ関数を通す（やることは `mergeTaskPatch` → `taskWriteCheck` → `handleTaskUpsert`、定期は `handleChecklistUpsert`、お気に入りは `handleTemplateUpsert`）。記録帳に「鍵の名前（AI）」で残る。
+- 保存は画面と同じ関数を通す（やることは `mergeTaskPatch` → `taskWriteCheck` → `handleTaskUpsert`、繰り返しは `handleChecklistUpsert`、お気に入りは `handleTemplateUpsert`）。記録帳に「鍵の名前（AI）」で残る。
 - 直すのは新しいまとまり `tasks.edit`（業務を直す）。`tasks.add`（業務を足す）だけの鍵は足せるが直せない。お気に入りを直すのも `tasks.edit`。
 - 済んだ・消した・管理者だけ・自動のやることは直せない。子タスク・チェック項目は足すと名前を直すだけで、外せない（消すのと同じ扱い）。
 - **二重登録の防止**（User 2026-12-24・`mcpOnce.ts`）: 返事が届かず AI が同じ中身を送り直しても1件にする。`add_task`・`add_event`・`add_routine`・`save_template`（足すとき）が対象。

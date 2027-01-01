@@ -228,7 +228,7 @@ const daySwipe = {
 .dt-evt i { flex: 1; min-width: 16px; height: 0; border-top: 1.5px solid currentColor; opacity: .7; }
 .dt-evt small { flex: none; font-size: 11px; font-weight: 800; color: #9a3412; }
 .dt-evdot.evt { background: #c2410c; border-color: #c2410c; }
-.dt-k.定期 { background: #ece9fd; color: #4c35b5; }
+.dt-k.繰り返し { background: #ece9fd; color: #4c35b5; }
 .dt-k.棚卸 { background: #f2f3f2; color: #2f302f; }
 .dt-k.発注 { background: #fdeedd; color: #9a4a07; }
 .dt-k.入庫, .dt-k.出庫 { background: #e8f5ec; color: #1f6b3a; }

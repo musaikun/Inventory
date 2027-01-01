@@ -156,7 +156,7 @@ function _upsertFields(body: ChecklistBody) {
   const repeat = CL_REPEAT.find(k => k === body.repeat) ?? 'none'
   const repeatDays = cleanDays(repeat, body.repeatDays)
   const startDate = typeof body.startDate === 'string' && _DATE.test(body.startDate) ? body.startDate : ''
-  if (!_ID.test(id) || !name || !startDate) return _bad('ルーティンの内容が正しくありません（名前を入れてください）')
+  if (!_ID.test(id) || !name || !startDate) return _bad('繰り返しの内容が正しくありません（名前を入れてください）')
   if ((repeat === 'weekly' || repeat === 'monthly') && !repeatDays) return _bad('繰り返す曜日・日を選んでください')
   const assign = body.assign === 'person' ? 'person' : 'anyone'
   const assigneeId = assign === 'person' ? (_short(body.assigneeId, 64) || null) : null
@@ -314,9 +314,9 @@ function _markRequest(body: MarkBody, who: Who, id: string, date: string): { ite
 /** 担当・スキップの許可・まとめて見送る理由を見る。断るなら応答、通せば null */
 function _markDeny(cl: MarkList, c: Pick<MarkCtx, 'who' | 'state' | 'itemId' | 'reason' | 'admin'>): Bad | null {
   if (cl.assign_mode === 'person' && cl.assignee_id !== c.who.id && !c.admin) {
-    return { _status: 403, code: 'checklist_forbidden', error: 'このルーティンに✓を付けられるのは、担当の人と管理者だけです' }
+    return { _status: 403, code: 'checklist_forbidden', error: 'この繰り返しに✓を付けられるのは、担当の人と管理者だけです' }
   }
-  if (c.state === 'skip' && cl.allow_skip === 0 && !c.admin) return { _status: 403, code: 'checklist_forbidden', error: 'このルーティンをスキップできるのは管理者だけです' }
+  if (c.state === 'skip' && cl.allow_skip === 0 && !c.admin) return { _status: 403, code: 'checklist_forbidden', error: 'この繰り返しをスキップできるのは管理者だけです' }
   if (c.itemId === EVERY && (c.state === 'done' || (c.state === 'skip' && !c.reason))) return { _status: 400, error: 'スキップの理由を入れてください' }
   return null
 }
@@ -393,7 +393,7 @@ const _hasItem = (items: ChecklistItem[], itemId: string): boolean => itemId ===
 /** まだ記録の無い回: お休みの日・終わった後の日には付けない */
 function _noRunDay(c: MarkCtx): Bad | null {
   if (onBreak(_json(c.cl.breaks_json, []), c.date)) return { _status: 409, error: 'この日はお休みです' }
-  if (c.cl.end_date && c.date > c.cl.end_date) return { _status: 409, error: 'この定期は終了しています' }
+  if (c.cl.end_date && c.date > c.cl.end_date) return { _status: 409, error: 'この繰り返しは終了しています' }
   return null
 }
 

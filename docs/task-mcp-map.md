@@ -1,5 +1,5 @@
 ---
-summary: 業務管理（やること・イベント・進行中・定期・チェック表・お気に入り）の画面の操作と MCP の道具の対応表。画面の UI/UX を変えるときに MCP 側で何を直すかを引く
+summary: 業務管理（やること・イベント・進行中・繰り返し・チェック表・お気に入り）の画面の操作と MCP の道具の対応表。画面の UI/UX を変えるときに MCP 側で何を直すかを引く
 status: 現行
 covers:
   - app/src/components/TaskAddSheet.vue
@@ -58,7 +58,7 @@ MCP の入口の全体（鍵・許可・セキュリティ）は [mcp-server.md]
 | 文面・日付・時刻・種類・管理者だけを直す | `editTask` ← TaskRow・TaskAddSheet（`useTaskSubmit.ts`）・JournalPage | `changed` 付きの差分（`taskPatch.ts`）→ `taskWrite.ts` の規則 | `update_task`（`text`・`date`・`dueTime`／`startTime`・`endTime`・`category`・`adminsOnly`・イベントは `endDate`） | tasks.edit |
 | 時刻の意味（までに・から） | `addTask`・`editTask`（`timeMode`）← QuickTime | `timeMode`（by・from・null。終わりがあれば from） | `add_task`・`update_task`（`timeMode`） | tasks.add／tasks.edit |
 | 作業の開始・差し戻し・対応不要で終了・再対応・関係する予定（0066） | `useTaskAction` ← TaskFlow・TaskRework、`addTask`（`planId`）← PlanTasks | `assignmentAction`・`planId` | なし（本人の端末だけの操作）。`list_tasks` は対応不要の業務に `notNeeded: true` を付ける | — |
-| ルーティンのスキップ・終了日・スキップの許可（0067） | `markChecklistItem`（`EVERY`）← RoutineSkip、`setRoutineOption` ← RoutineEnd | `itemId: '*'`、`endDate`・`allowSkip` | なし（MCP の保存では前の値を残す） | — |
+| 繰り返しのスキップ・終了日・スキップの許可（0067） | `markChecklistItem`（`EVERY`）← RoutineSkip、`setRoutineOption` ← RoutineEnd | `itemId: '*'`、`endDate`・`allowSkip` | なし（MCP の保存では前の値を残す） | — |
 | 完了時に通知を受け取る | `addTask`・`editTask`（`notifyDone`）← QuickTask・TaskAddSheet | `notifyDone` | なし（MCP で足した業務の登録者は鍵で、通知の届く端末が無い） | — |
 | 業務名の「金曜」「毎週月曜」から日付・繰り返しの候補を、「15時まで」から時刻の候補を出す | `findDateWord`・`findTimeWord` ← QuickTask（押すまで変えない） | 画面だけ | なし（AI は日付を自分で決めて渡す） | — |
 | 登録と同時に添付する | `uploadTaskFiles` ← TaskFilePick | `POST /store/:code/tasks/:id/files` | なし（登録後の添付と同じ） | — |
@@ -69,17 +69,17 @@ MCP の入口の全体（鍵・許可・セキュリティ）は [mcp-server.md]
 | 経過を書き足す | `addNote` ← ProgressSheet・TaskMemo | `POST /store/:code/tasks/:id/notes` | `add_task_log`（`id`・`body`） | tasks.edit |
 | 一覧を見る | `pullTasks` | `GET /store/:code/tasks` | `list_tasks`（`from`・`to`・`includeDone`。最後の経過は `lastLog`） | read |
 
-### 定期・チェック表（checklists）
+### 繰り返し・チェック表（checklists）
 
 | 画面でできること | アプリの関数 | 保存（API・欄） | MCP の道具と引数 | 許可 |
 |---|---|---|---|---|
-| 定期を足す（毎日・曜日・月の日、時刻・項目・担当） | `saveChecklist` ← TaskAddSheet（`useTaskSubmit.ts`）・JournalPage | `POST /store/:code/checklists`・`repeat`・`repeatDays`（曜日 0〜6・日 1〜31 と L）・`dueTimes`・`items`・`assign` | `add_routine`（`name`・`repeat`・`weekdays`・`monthDays`・`times`・`items`・`startDate`・`assignee`） | tasks.add |
+| 繰り返しを足す（毎日・曜日・月の日、時刻・項目・担当） | `saveChecklist` ← TaskAddSheet（`useTaskSubmit.ts`）・JournalPage | `POST /store/:code/checklists`・`repeat`・`repeatDays`（曜日 0〜6・日 1〜31 と L）・`dueTimes`・`items`・`assign` | `add_routine`（`name`・`repeat`・`weekdays`・`monthDays`・`times`・`items`・`startDate`・`assignee`） | tasks.add |
 | 業務のリマインドを入れる・取り消す（自分の端末だけ） | `setReminder`（`useReminders.ts`）← TaskRemind | `GET/POST /store/:code/reminders` | なし（AI は端末を持たないので、本人の画面から） | — |
-| 登録した業務を定期にする | `makeRepeat`（`taskActions.ts`）← TaskQuick（長押しメニュー・詳細）。`saveChecklist` のあと元の業務を `removeTask` | `POST /store/:code/checklists` と `POST /store/:code/tasks` | なし（定期を足す道具はある。元の業務は消せない） | — |
-| 定期・チェック表を直す（名前・繰り返し・時刻・項目を足す／名前を直す・始める日） | `saveChecklist`（`baseUpdatedAt` 付き） | 同上。繰り返しを変えたら `startDate` を今日に（先の日を渡せばその日） | `update_checklist`（`id`・`name`・`repeat`・`weekdays`・`monthDays`・`times`・`addItems`・`renameItems`・`startDate`・`assignee`） | tasks.edit |
+| 登録した業務を繰り返しにする | `makeRepeat`（`taskActions.ts`）← TaskQuick（長押しメニュー・詳細）。`saveChecklist` のあと元の業務を `removeTask` | `POST /store/:code/checklists` と `POST /store/:code/tasks` | なし（繰り返しを足す道具はある。元の業務は消せない） | — |
+| 繰り返し・チェック表を直す（名前・繰り返し・時刻・項目を足す／名前を直す・始める日） | `saveChecklist`（`baseUpdatedAt` 付き） | 同上。繰り返しを変えたら `startDate` を今日に（先の日を渡せばその日） | `update_checklist`（`id`・`name`・`repeat`・`weekdays`・`monthDays`・`times`・`addItems`・`renameItems`・`startDate`・`assignee`） | tasks.edit |
 | 未実施を持ち越す | `saveChecklist`（`carryOver`）← TaskAddSheet | `carryOver`（返事は `carryFrom`） | `add_routine`・`update_checklist`（`carryOver`） | tasks.add／tasks.edit |
-| 定期を1日だけ直す | `saveChecklistOnce` ← RoutineScope・TaskAddSheet | `POST /store/:code/checklists`（`onlyDate`・`onceId`） | なし（`update_checklist` はこれから全部を直す） | — |
-| 定期を先の日から変える | `saveChecklistFrom` ← RoutineScope・TaskAddSheet | `POST /store/:code/checklists`（`fromDate`・`nextId`） | なし（`update_checklist` はこれから全部を直す） | — |
+| 繰り返しを1日だけ直す | `saveChecklistOnce` ← RoutineScope・TaskAddSheet | `POST /store/:code/checklists`（`onlyDate`・`onceId`） | なし（`update_checklist` はこれから全部を直す） | — |
+| 繰り返しを先の日から変える | `saveChecklistFrom` ← RoutineScope・TaskAddSheet | `POST /store/:code/checklists`（`fromDate`・`nextId`） | なし（`update_checklist` はこれから全部を直す） | — |
 | 店の休業日を変える（管理者） | `saveClosedDays` ← StoreClosed | `POST /store/:code/checklists/closed` | なし | — |
 | 一時停止・再開する | `setChecklistPaused` ← TaskAddSheet（`useTaskSubmit.ts`） | `paused` | `update_checklist`（`paused`。その日1回のものは不可） | tasks.edit |
 | 一覧を見る | `useChecklists` の読み込み | `GET /store/:code/checklists` | `list_checklists`（`includePast`） | read |
@@ -88,7 +88,7 @@ MCP の入口の全体（鍵・許可・セキュリティ）は [mcp-server.md]
 
 | 画面でできること | アプリの関数 | 保存（API・欄） | MCP の道具と引数 | 許可 |
 |---|---|---|---|---|
-| お気に入りに足す（やること・チェック表・定期・進行中・いつか） | `addTemplate` ← JournalPage・TaskDetailPage／`saveChecklistTemplate` ← ChecklistTemplatesPage | `POST /store/:code/templates`・`kind`・`name`・`data`（`items`・`dueTime`・`dueTimes`・`repeat`・`repeatDays`・`assign`・`note`） | `save_template`（`id` なし） | tasks.add |
+| お気に入りに足す（やること・チェック表・繰り返し・進行中・いつか） | `addTemplate` ← JournalPage・TaskDetailPage／`saveChecklistTemplate` ← ChecklistTemplatesPage | `POST /store/:code/templates`・`kind`・`name`・`data`（`items`・`dueTime`・`dueTimes`・`repeat`・`repeatDays`・`assign`・`note`） | `save_template`（`id` なし） | tasks.add |
 | お気に入りを直す | `saveChecklistTemplate` | 同上（`updatedAt` はサーバーの時刻） | `save_template`（`id` あり。項目は足す・名前を直すだけ） | tasks.edit |
 | 一覧を見る | `useTemplates` の読み込み | `GET /store/:code/templates` | `list_templates` | read |
 
@@ -97,7 +97,7 @@ MCP の入口の全体（鍵・許可・セキュリティ）は [mcp-server.md]
 | 画面でできること | アプリの関数 | 渡さない理由 |
 |---|---|---|
 | 済みにする・済みを取り消す・「全員」の印 | `toggleTask`・`undoDone`・`/tasks/:id/mark` | 完了は除く（User 2026-12-16） |
-| やること・定期・お気に入りを消す・戻す | `removeTask`・`restoreTask`・`removeChecklist`・`removeTemplate` | 削除は除く（同上） |
+| やること・繰り返し・お気に入りを消す・戻す | `removeTask`・`restoreTask`・`removeChecklist`・`removeTemplate` | 削除は除く（同上） |
 | チェック表のその日の✓ | `markChecklistItem`（`/checklists/:id/runs/:date/mark`） | 完了の印（同上） |
 | 子タスク・チェック項目を外す | `updateProgress`（`steps`）・`saveChecklist`（`items`） | 消すのと同じ扱い。MCP は足す・名前を直すだけ |
 | 済んだ・消した・管理者だけ・自動（`auto_`・`kind`）のやることを直す | — | 済み・削除に触れる。管理者だけのものは AI には無いものとして扱う（`mcpTaskTools.ts` の `_editable`） |

@@ -39,7 +39,7 @@ export const PERMS = {
   sort:             '並べ方',
   orderSettings:    '発注日・締切・発注点',
   'task.create':    'やることを作る',
-  'task.editOthers': '他の人が登録したやること・定期を直す',
+  'task.editOthers': '他の人が登録したやること・繰り返しを直す',
   'task.deleteOthers': '他の人のやることを消す（管理者だけ）',
   money:            '金額（単価・在庫金額）を見る',
   report:           'レポート・過去の履歴を見る',

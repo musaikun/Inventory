@@ -74,7 +74,7 @@ describe('業務管理', () => {
     const C = await import('../composables/useChecklists.js')
     api.apiFetch.mockImplementation(async (p, o) => (o?.method === 'POST' ? { ok: true, checklist: JSON.parse(o.body) } : {}))
     await C.removeChecklist('c1'); await tick()
-    expect(host.querySelector('.hh-gone').textContent).toContain('ルーティン')
+    expect(host.querySelector('.hh-gone').textContent).toContain('繰り返し')
     expect(C.checklists.value.some(c => c.id === 'c1')).toBe(false)
     await click(btn('元に戻す'))
     await vi.waitFor(() => expect(C.checklists.value.some(c => c.id === 'c1')).toBe(true))

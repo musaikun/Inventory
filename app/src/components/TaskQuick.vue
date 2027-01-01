@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** 「明日にする」「リマインド」「定期にする」のボタン（長押しのメニューと詳細で同じ）。後の2つは押すと候補がその場で開く。UX-001 */
+/** 「明日にする」「リマインド」「繰り返しにする」のボタン（長押しのメニューと詳細で同じ）。後の2つは押すと候補がその場で開く。UX-001 */
 import { computed, ref, watch } from 'vue'
 import LineIcon from './LineIcon.vue'
 import TaskRemind from './TaskRemind.vue'
@@ -21,7 +21,7 @@ const move = () => { if (toTomorrow(props.task)) emit('done') }
 async function pick(c: RepeatChoice) {
   if (busy.value) return
   busy.value = true; err.value = ''
-  try { await makeRepeat(props.task, c); emit('done') } catch (e) { err.value = errorText(e, '定期にできませんでした。通信を確認してください') } finally { busy.value = false }
+  try { await makeRepeat(props.task, c); emit('done') } catch (e) { err.value = errorText(e, '繰り返しにできませんでした。通信を確認してください') } finally { busy.value = false }
 }
 </script>
 
@@ -30,7 +30,7 @@ async function pick(c: RepeatChoice) {
     <div class="tq-r">
       <button v-if="tomorrow" type="button" :disabled="busy" @click="move"><span aria-hidden="true" class="tq-a"><LineIcon name="arrow" /></span>明日にする</button>
       <button v-if="remind" type="button" :disabled="busy" :aria-expanded="open === 'remind'" @click="toggle('remind')"><LineIcon name="bell" tone size="20" />リマインド</button>
-      <button v-if="repeat" type="button" :disabled="busy" :aria-expanded="open === 'repeat'" @click="toggle('repeat')"><LineIcon name="repeat" size="20" tone />定期にする</button>
+      <button v-if="repeat" type="button" :disabled="busy" :aria-expanded="open === 'repeat'" @click="toggle('repeat')"><LineIcon name="repeat" size="20" tone />繰り返しにする</button>
       <slot />
     </div>
     <p v-if="remind && reminderAt(task.id)" class="tq-on">{{ whenText(reminderAt(task.id)) }}にリマインドします</p>

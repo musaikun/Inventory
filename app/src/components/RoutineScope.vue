@@ -33,7 +33,7 @@ const label = (k: string) => { const d = new Date(`${k}T00:00:00`); return `${d.
     </template>
     <template v-if="from">
       <label>変え始める日<input v-model="from" type="date" :min="min" :max="end || undefined" /></label>
-      <small>前の日までは今のまま出し、この日から新しい内容に替わります。今までの記録は、元のルーティンに残ります。</small>
+      <small>前の日までは今のまま出し、この日から新しい内容に替わります。今までの記録は、元の繰り返しに残ります。</small>
     </template>
   </fieldset>
 </template>

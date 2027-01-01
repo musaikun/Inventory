@@ -47,9 +47,9 @@ export async function makeRepeat(t: Task, c: RepeatChoice): Promise<void> {
     ...(t.assign === 'person' ? { assign: 'person', assigneeId: t.assigneeId, assigneeName: t.assigneeName } : { assign: 'anyone', assigneeId: null, assigneeName: null }),
   })
   removeTask(t.id)
-  offerUndoBar(`${c.label}の定期にしました`, async () => {
+  offerUndoBar(`${c.label}の繰り返しにしました`, async () => {
     restoreTask(t.id)
-    try { await removeChecklist(cl.id) } catch { offerUndoBar('定期を消せませんでした', () => removeChecklist(cl.id).catch(() => undefined), 'もう一度') }
+    try { await removeChecklist(cl.id) } catch { offerUndoBar('繰り返しを消せませんでした', () => removeChecklist(cl.id).catch(() => undefined), 'もう一度') }
   })
 }
 

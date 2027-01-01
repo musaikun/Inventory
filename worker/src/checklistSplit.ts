@@ -15,8 +15,8 @@ export async function loadRoutine(
   db: D1Database, { code, id }: { code: string, id: string }, body: unknown, { who, admin }: { who: Who, admin: boolean },
 ): Promise<{ prev: ChecklistRow } | Fail | Stale> {
   const prev = await db.prepare('SELECT * FROM checklists WHERE id = ? AND shop_code = ?').bind(id, code).first<ChecklistRow>()
-  if (!prev || prev.deleted_at || prev.repeat_mode === 'none') return { _status: 404, error: '定期が見つかりません' }
-  if (!admin && prev.created_by_id !== who.id) return { _status: 403, code: 'checklist_forbidden', error: 'この定期を直すのは、作った人と管理者だけです' }
+  if (!prev || prev.deleted_at || prev.repeat_mode === 'none') return { _status: 404, error: '繰り返しが見つかりません' }
+  if (!admin && prev.created_by_id !== who.id) return { _status: 403, code: 'checklist_forbidden', error: 'この繰り返しを直すのは、作った人と管理者だけです' }
   if (getField(body, 'baseUpdatedAt') !== prev.updated_at) return { ok: true, stale: true, conflict: true, checklist: checklistView(prev) }
   return { prev }
 }

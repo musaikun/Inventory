@@ -39,7 +39,7 @@ describe('長押しのメニュー', () => {
   it('定期にすると元の業務は残らない。元に戻すと、業務が戻って定期が消える', async () => {
     const t = addTask('2026-12-31', '棚の清掃', { mode: 'anyone' }, '09:00')
     await mount(t)
-    await press('定期にする')
+    await press('繰り返しにする')
     await press('毎週 木曜')
     expect(cl.save).toHaveBeenCalledWith(expect.objectContaining({ name: '棚の清掃', repeat: 'weekly', repeatDays: '4', startDate: '2026-12-31', dueTimes: ['09:00'], assign: 'anyone' }))
     expect(taskById(t.id).deletedAt).toBeTruthy()
@@ -51,7 +51,7 @@ describe('長押しのメニュー', () => {
     cl.save.mockRejectedValueOnce(new Error('x'))
     const t = addTask('2026-12-28', '床の清掃', { mode: 'anyone' })
     await mount(t)
-    await press('定期にする'); await press('毎日')
+    await press('繰り返しにする'); await press('毎日')
     expect(taskById(t.id).deletedAt ?? null).toBeNull()
     expect(document.querySelector('.tq [role=alert]').textContent).not.toBe('')
     expect(ev.close).not.toHaveBeenCalled()

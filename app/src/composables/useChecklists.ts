@@ -160,7 +160,7 @@ function _startDateOf(fields: ChecklistFields, prev: Checklist | null): unknown 
 
 export async function saveChecklist(fields: ChecklistFields): Promise<Checklist> {
   const prev = fields.id ? _data.lists.find(x => x.id === fields.id) : null
-  if (prev ? !canReviseChecklist(prev) : !canEditChecklists.value) throw new Error(prev ? 'このチェック表を直すのは、作った人と管理者だけです' : 'チェック表・定期を作る権限がありません')
+  if (prev ? !canReviseChecklist(prev) : !canEditChecklists.value) throw new Error(prev ? 'このチェック表を直すのは、作った人と管理者だけです' : 'チェック表・繰り返しを作る権限がありません')
   const cl: Checklist = {
     ...(prev ?? {}),
     ...fields,
@@ -205,7 +205,7 @@ export function editableDays(id: string, today: string) { return nextFreeDays(_d
 /** 定期を1日だけ直す。サーバーが元の定期のその日を休みにし、同じ日に1回だけの表を作る（両方か、どちらもしないか） */
 export async function saveChecklistOnce(id: string, onlyDate: string, fields: ChecklistFields): Promise<void> {
   const prev = _data.lists.find(x => x.id === id)
-  if (!prev || !canReviseChecklist(prev)) throw new Error('このルーティンを編集できるのは、作った人と管理者だけです')
+  if (!prev || !canReviseChecklist(prev)) throw new Error('この繰り返しを編集できるのは、作った人と管理者だけです')
   const r = await saveChecklistToD1({ ...fields, id, onlyDate, onceId: _uid('cl_'), baseUpdatedAt: prev.updatedAt ?? null })
   _take(r, 'once')
 }
@@ -222,7 +222,7 @@ function _take(r: unknown, made: string): void {
 /** 定期を「この日から」変える。サーバーが元の定期を前の日で終わりにし、その日から新しい定期を始める（両方か、どちらもしないか） */
 export async function saveChecklistFrom(id: string, fromDate: string, fields: ChecklistFields): Promise<void> {
   const prev = _data.lists.find(x => x.id === id)
-  if (!prev || !canReviseChecklist(prev)) throw new Error('このルーティンを編集できるのは、作った人と管理者だけです')
+  if (!prev || !canReviseChecklist(prev)) throw new Error('この繰り返しを編集できるのは、作った人と管理者だけです')
   _take(await saveChecklistToD1({ ...fields, id, fromDate, nextId: _uid('cl_'), baseUpdatedAt: prev.updatedAt ?? null }), 'next')
 }
 /** 店の休業日を変える（管理者） */
@@ -241,18 +241,18 @@ export async function saveBreaks(cl:Checklist,breaks:[string,string][]){
 }
 export function setChecklistPaused(id: string, paused: unknown): Promise<Checklist> {
   const prev = _data.lists.find(x => x.id === id)
-  if (!prev || !canEditChecklist(prev)) return Promise.reject(new Error('このルーティンを編集できるのは、作った人と管理者だけです'))
+  if (!prev || !canEditChecklist(prev)) return Promise.reject(new Error('この繰り返しを編集できるのは、作った人と管理者だけです'))
   return _send({ ...prev, paused: !!paused, updatedAt: _now() }, prev)
 }
 /** 終了日（'' で取り消し）・担当者のスキップの許可・担当の人だけを変える（UX-001） */
 export function setRoutineOption(id: string, fields: { endDate?: string, allowSkip?: boolean, onClosed?: boolean, assign?: string, assigneeId?: string | null, assigneeName?: string | null }): Promise<Checklist> {
   const prev = _data.lists.find(x => x.id === id)
-  if (!prev || !canEditChecklist(prev)) return Promise.reject(new Error('このルーティンを編集できるのは、作った人と管理者だけです'))
+  if (!prev || !canEditChecklist(prev)) return Promise.reject(new Error('この繰り返しを編集できるのは、作った人と管理者だけです'))
   return _send({ ...prev, ...fields, updatedAt: _now() }, prev)
 }
 export function removeChecklist(id: string): Promise<Checklist> {
   const prev = _data.lists.find(x => x.id === id)
-  if (!prev || !canEditChecklist(prev)) return Promise.reject(new Error('このルーティンを削除できるのは、作った人と管理者だけです'))
+  if (!prev || !canEditChecklist(prev)) return Promise.reject(new Error('この繰り返しを削除できるのは、作った人と管理者だけです'))
   return _send({ ...prev, deletedAt: _now(), updatedAt: _now() }, prev)
 }
 
@@ -288,7 +288,7 @@ export function canUnmark(mark: unknown): boolean {
  */
 export async function markChecklistItem(cl: ChecklistLike, { date, slot }: { date: string, slot: string }, itemId: string, state: string | null, reason = ''): Promise<void> {
   if (date > localDateKey()) throw new Error('その日になってから✓を付けてください')
-  if (!canMarkChecklist(cl)) throw new Error('このルーティンに✓を付けられるのは、担当の人と管理者だけです')
+  if (!canMarkChecklist(cl)) throw new Error('この繰り返しに✓を付けられるのは、担当の人と管理者だけです')
   const id = _str(cl.id)
   const key = runKey(id, date, slot)
   const before = _data.runs[key]

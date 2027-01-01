@@ -148,7 +148,7 @@ export const TASK_TOOLS: ToolDef[] = [
   {
     name: 'list_staff',
     title: '担当に選べる人',
-    description: 'やること・定期の担当に選べる人（店のオーナーと承認済みのスタッフ）の名前を返す。assignee に使う。',
+    description: 'やること・繰り返しの担当に選べる人（店のオーナーと承認済みのスタッフ）の名前を返す。assignee に使う。',
     inputSchema: { type: 'object', properties: {}, additionalProperties: false },
     readOnly: true,
     scope: 'tasks.add',

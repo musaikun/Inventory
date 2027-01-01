@@ -77,7 +77,7 @@ const SCREENS = [
     await p.locator('.cr-box').first().click()
     await expect(p.locator('.cr-li.done')).toHaveCount(1)
   }],
-  // 種類のボタンと、上のお知らせ・要確認
+  // 種類のボタンと、右上のベル（お知らせ）
   ['01-home-filled', [], async p => {
     const [code,token]=await p.evaluate(()=>[localStorage.getItem('_shop_code'),localStorage.getItem('_auth_token')])
     const day=n=>new Date(Date.now()+9*3600_000+n*86400_000).toISOString().slice(0,10), at=new Date().toISOString()
@@ -97,7 +97,7 @@ const SCREENS = [
   }],
   ['01-home-hold', [], async p => {
     await p.locator('.ht-card',{hasText:'納品の立ち会い'}).click({button:'right'})
-    await p.getByRole('button',{name:'定期にする',exact:true}).click()
+    await p.getByRole('button',{name:'繰り返しにする',exact:true}).click()
     await expect(p.getByRole('dialog',{name:'納品の立ち会いの操作'})).toContainText('毎日')
   }],
   // ほかの種類を選んだところ（下は開いたまま）
@@ -134,9 +134,10 @@ const SCREENS = [
     await privateRoutine(p,'毎日')
     await p.locator('.ta-done').click()
     await p.locator('.quick .ta-go').click()
-    await expect(p.locator('.ht-box.td .mine b')).toHaveText('明日の準備を確認')
+    await expect(p.locator('.ht-box.rt .mine b')).toHaveText('明日の準備を確認')
     await p.reload()
-    await expect(p.locator('.ht-box.td .mine b')).toHaveText('明日の準備を確認')
+    await pickKind(p,'routine')
+    await expect(p.locator('.ht-box.rt .mine b')).toHaveText('明日の準備を確認')
   }],
   ['01-home-notice-add', [], async p => {
     await p.locator('.ht-fab.add').click()
@@ -150,8 +151,8 @@ const SCREENS = [
     await p.getByLabel('件名').fill('年末の営業時間について')
     await p.getByLabel('内容').fill('12月30日は17時に閉店します。\n年始の営業は1月4日からです。')
     await p.locator('form .go').click()
-    await p.locator('.hb-row .news').click()
-    await expect(p.locator('.ht-box.nw article').first()).toContainText('1月4日')
+    await p.locator('.ht-bell').click()
+    await expect(p.locator('.nw article').first()).toContainText('1月4日')
   }],
   ['01-home-routine-repeat', [], async p => {
     await openRegistration(p)
@@ -227,14 +228,14 @@ const SCREENS = [
   ['02-work-routine', ['work:list'], async p => { await p.getByRole('dialog', { name: '業務管理' }).getByRole('button', { name: /冷蔵庫の温度/ }).first().click() }],
   ['02-work-history', ['work:history']],
   ['02-work-table', ['work:history'], async p => { await p.getByLabel('履歴の種類').selectOption('table') }],
-  // 消したルーティンも30日は元に戻せる
+  // 消した繰り返しも30日は元に戻せる
   ['02-work-deleted', ['work:deleted'], async p => {
     const [code,token]=await p.evaluate(()=>[localStorage.getItem('_shop_code'),localStorage.getItem('_auth_token')])
     const url=`/store/${code}/checklists`, day=new Date(Date.now()+9*3600_000).toISOString().slice(0,10)
-    const cl=(await api('POST',url,{token,body:{id:'shot_gone',name:'古いルーティン',repeat:'daily',startDate:day,items:[]}})).body.checklist
+    const cl=(await api('POST',url,{token,body:{id:'shot_gone',name:'古い繰り返し',repeat:'daily',startDate:day,items:[]}})).body.checklist
     await api('POST',url,{token,body:{...cl,deletedAt:new Date().toISOString(),baseUpdatedAt:cl.updatedAt}})
     await p.reload()
-    await expect(p.locator('.hh-gone',{hasText:'古いルーティン'}).getByRole('button',{name:'元に戻す'})).toBeVisible()
+    await expect(p.locator('.hh-gone',{hasText:'古い繰り返し'}).getByRole('button',{name:'元に戻す'})).toBeVisible()
   }],
   ['02-work-routine-end', ['work:list'], async p => {
     await p.getByRole('dialog', { name: '業務管理' }).getByRole('button', { name: /冷蔵庫の温度/ }).first().click()
@@ -365,6 +366,20 @@ const SCREENS = [
     await p.reload()
     await p.locator(`.jm-c[data-date="${day}"]`).first().click()
     await expect(p.locator('.dt-row',{hasText:'閉店のチェック表'}).locator('.dt-to')).toBeVisible()
+  }],
+  // 今日の一番上の「要確認」（差し戻し3件。1件だけ見せて畳む）と、全員完了の繰り返し
+  ['01-home-alerts', [], async p => {
+    await withGroupRule(p)
+    const [code,token]=await p.evaluate(()=>[localStorage.getItem('_shop_code'),localStorage.getItem('_auth_token')])
+    const s=await newStaff(code,token,'佐藤'), url=`/store/${code}/tasks`, date=new Date(Date.now()+9*3600_000).toISOString().slice(0,10)
+    for(const [i,text] of ['納品書の整理','看板の掃除','制服の注文'].entries()){
+      const id=`shot_ret${i}`
+      await api('POST',url,{token,body:{id,text,date,assign:'person',assigneeId:s.staffId,assigneeName:'佐藤',updatedAt:new Date().toISOString()}})
+      const expectedAt=(await api('GET',url,{token})).body.find(t=>t.id===id).updatedAt
+      expect((await api('POST',url,{token:s.token,body:{claimTaskId:id,expectedAt,assignmentAction:'return',reason:'明日は休みです'}})).status).toBe(200)
+    }
+    await p.reload()
+    await expect(p.locator('.ht-box.td')).toContainText('要確認 3')
   }],
   ['06-staff', ['staff']],
   ['07-report', ['report']],

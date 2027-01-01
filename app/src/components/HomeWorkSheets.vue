@@ -95,7 +95,7 @@ async function keep(req:AddReq){
 // 登録したものは、閉じている欄や先の日に入ることがある。どこに入ったかを短く知らせる（UX-001）
 const added = ref('')
 let addedT: ReturnType<typeof setTimeout> | undefined
-const WHERE: Record<string, string> = { today: '今日のタスク', plan: 'これから', progress: '進行中', someday: 'いつか', repeat: 'ルーティン' }
+const WHERE: Record<string, string> = { today: '今日のタスク', plan: 'これから', progress: '進行中', someday: 'いつか', repeat: '繰り返し' }
 function onAdded(x: Added) {
   const at = WHERE[x.kind]
   added.value = x.removed ? `「${x.name}」を削除しました` : x.edited ? `「${x.name}」を保存しました` : `「${x.name}」を${at ? `「${at}」に` : ''}登録しました`
