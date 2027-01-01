@@ -49,7 +49,8 @@ const fit = computed(() => ({ '--rows': sections.value.reduce((n, g) => n + Math
 .ht-menu h2 { margin: 0 4px 6px; font-size: 13px; line-height: 1.4; font-weight: 800; color: #3f5a62; }
 /* どれも同じ大きさの正方形（User 2026-12-24）。印が付いても大きさは変えない */
 .ht-grid { display: grid; grid-template-columns: repeat(3, minmax(0, var(--tile))); justify-content: space-between; gap: 10px; }
-@media (min-width: 440px) { .ht-grid { grid-template-columns: repeat(auto-fill, var(--tile)); justify-content: start; } }
+/* 幅の広い画面でも3列のまま、左に寄せる（スマホと同じ位置・User 2027-01-01） */
+@media (min-width: 440px) { .ht-grid { justify-content: start; } }
 .ht-sc { position: relative; border: none; font: inherit; color: var(--text); background: var(--surface); border-radius: 18px; padding: 4px; aspect-ratio: 1; min-height: 0; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; box-shadow: 0 2px 0 #b9c8d6, 0 4px 10px rgba(18,48,58,.12); transition: transform .1s, box-shadow .1s; cursor: pointer; min-width: 0; }
 /* 押せるものは浮いていて、押すと沈む（ホームの種類のボタンと同じ・User 2026-12-31） */
 .ht-sc:not(:disabled):active { transform: translateY(2px); box-shadow: none; }
