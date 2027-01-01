@@ -2,33 +2,24 @@
 import TaskRework from './TaskRework.vue'
 import type { LoadState } from '../composables/useHomeLoad.js'
 /**
- * 済んだ業務の履歴（全画面・User 2026-11-18）。期間・種類・ジャンル・人・遅れ・文字で絞る。
+ * 済んだ業務の履歴（業務管理の「完了履歴」・User 2026-11-18）。期間・種類・ジャンル・人・遅れ・文字で絞る。
  * 1か月までは端末にある分で出し、3か月・1年はサーバーから取り寄せる（端末の一覧には足さない）。
- * 進行中だったものは押すと経過（ProgressSheet）を開ける。定期のチェック表は「定期の記録」へ。
+ * 行を押すと、どの業務も詳細が開く。繰り返しは「繰り返しの実施」へ。
  */
-import { useEscapeKey } from '../composables/useEscapeKey.js'
 import KindTag from './KindTag.vue'
 import { ref, computed, watch } from 'vue'
 import LineIcon from './LineIcon.vue'
-import { aliveTasks, canUndoDone, undoDone, type Task } from '../composables/useTasks.js'
+import { aliveTasks, canUndoDone, type Task } from '../composables/useTasks.js'
 import { isTask } from '../composables/taskShape.js'
-import { askText, notify } from '../composables/askConfirm.js'
+import { undoDoneWork } from '../composables/taskActions.js'
 import { loadTasksFromD1 } from '../composables/useStore.js'
 import { localDateKey } from '../utils/localDate.js'
 import {useGroupTasks} from '../composables/useGroupTasks.js'
 import {isAdmin,staffNames} from '../composables/useAuth.js'
 import { PERIODS, KIND_LABEL, CATEGORY_LABEL, doneItems, filterDone, groupByDay, summarize, kindOf, lateness, whoDid, mergeById } from '../services/doneHistory.js'
 
-// embedded: メニューの「履歴」の中に置くとき（User決定 2026-11-29）。見出しと戻るは履歴の画面が持つので出さない
-const props = withDefaults(defineProps<{ embedded?: boolean, load?: LoadState }>(), { embedded: false, load: 'ok' })
-const emit = defineEmits<{
-  close: []
-  'open-progress': [task: Task]
-  routine: []
-}>()
-if (!props.embedded) {
-  useEscapeKey(() => emit('close'))
-}
+withDefaults(defineProps<{ load?: LoadState }>(), { load: 'ok' })
+const emit = defineEmits<{ open: [task: Task] }>()
 
 const days = ref(30)
 const kind = ref(''), category = ref(''), who = ref(''), late = ref(''), q = ref('')
@@ -96,27 +87,10 @@ function tagOf(t: Row) {
   if (!l) return null
   return l.late ? { cls: 'late', text: l.days > 0 ? `${l.days}日遅れ` : '時刻より遅れ' } : { cls: 'ok', text: '期限内' }
 }
-function open(t: Row) { if (!isTeam(t) && kindOf(t) === 'progress') emit('open-progress', t) }
-// 済みを取り消す（理由は任意・済みの記録は消さず「取り消した」を足す・User 2026-12-07）
-async function undo(t: Task) {
-  const v = await askText({
-    title: '済みを取り消す', body: `「${t.text}」を${t.progress ? '進行中' : 'まだの業務'}に戻します。済みにした記録と取り消した記録は、変更の履歴に残ります。`,
-    placeholder: '理由（書かなくてもかまいません）', maxLength: 100, allowEmpty: true, ok: '取り消す',
-  })
-  if (v === null) return
-  if (!undoDone(t.id, v)) notify('この業務は取り消せません')
-}
 </script>
 
 <template>
-  <Teleport to="body" :disabled="embedded">
-    <div :class="['dh', { embedded, 'pt-page': !embedded }]" :role="embedded ? undefined : 'dialog'" :aria-modal="embedded ? undefined : 'true'" aria-label="済んだ業務">
-      <header v-if="!embedded" class="dh-h">
-        <button type="button" class="dh-x" aria-label="閉じる" @click="emit('close')"><LineIcon name="left" /></button>
-        <b>済んだ業務</b>
-        <button type="button" class="dh-rt" @click="emit('routine')"><LineIcon name="repeat" tone /> 繰り返しの記録</button>
-      </header>
-
+  <div class="dh">
       <div class="dh-f">
         <div class="dh-seg" role="tablist" aria-label="期間">
           <button v-for="p in PERIODS" :key="p.days" type="button" role="tab" :aria-selected="days === p.days" :class="{ on: days === p.days }" @click="days = p.days">{{ p.label }}</button>
@@ -161,10 +135,7 @@ async function undo(t: Task) {
                 <span class="dh-tags"><KindTag kind="group" /><em v-if="tagOf(t)" :class="tagOf(t)?.cls">{{ tagOf(t)?.text }}</em></span>
               </div>
               <template v-else>
-                <component
-                  :is="kindOf(t) === 'progress' ? 'button' : 'div'" :type="kindOf(t) === 'progress' ? 'button' : undefined"
-                  :class="['dh-main', { tap: kindOf(t) === 'progress' }]" @click="open(t)"
-                >
+                <button type="button" class="dh-main tap" @click="emit('open', t)">
                   <span class="dh-ck" aria-hidden="true"><LineIcon name="check" /></span>
                   <span class="dh-tx">
                     <b>{{ t.text }}</b><small v-if="t.reopenCount">再完了</small>
@@ -176,11 +147,11 @@ async function undo(t: Task) {
                     <em v-if="t.category" class="c">{{ CATEGORY_LABEL[t.category] }}</em>
                     <em v-if="tagOf(t)" :class="tagOf(t)?.cls">{{ tagOf(t)?.text }}</em>
                   </span>
-                  <span v-if="kindOf(t) === 'progress'" class="dh-go" aria-hidden="true"><LineIcon name="right" /></span>
-                </component>
+                  <span class="dh-go" aria-hidden="true"><LineIcon name="right" /></span>
+                </button>
                 <!-- 取り消しはここだけ（進行中も同じ。取り消すと進行中に戻る・User 2026-12-07） -->
                 <TaskRework v-if="t.rework" class="dh-response" :task="t" @changed="refreshOlder" />
-                <button v-else-if="canUndoDone(t)" type="button" class="dh-undo" :aria-label="`${t.text}の済みを取り消す`" @click="undo(t)">取り消す</button>
+                <button v-else-if="canUndoDone(t)" type="button" class="dh-undo" :aria-label="`${t.text}の済みを取り消す`" @click="undoDoneWork(t)">取り消す</button>
               </template>
             </div>
           </div>
@@ -188,18 +159,11 @@ async function undo(t: Task) {
         <p v-if="!groups.length && !loading && load !== 'failed'" class="dh-empty">{{ load === 'loading' ? '読み込み中…' : filtered ? '当てはまる業務はありません' : 'この期間に済んだ業務はありません' }}</p>
       </div>
     </div>
-  </Teleport>
 </template>
 
 <style scoped>
-.dh { position: fixed; inset: 0; z-index: 116; display: flex; flex-direction: column; background: var(--bg, #f6fafb); }
-.dh.embedded { position: static; inset: auto; z-index: auto; flex: 1; min-height: 0; background: transparent; }
-.embedded .dh-f { padding: 0 14px 6px; border: 0; background: none; }
-.dh-h { display: flex; align-items: center; gap: 8px; padding: 10px 12px; background: var(--surface); border-bottom: 1px solid var(--border); }
-.dh-h b { flex: 1; font-size: 17px; font-weight: 900; color: var(--text); }
-.dh-x { width: 40px; height: 40px; border: none; border-radius: 12px; background: #eef4f6; font: inherit; font-size: 22px; font-weight: 800; color: var(--text); cursor: pointer; }
-.dh-rt { display: inline-flex; align-items: center; gap: 4px; min-height: 36px; padding: 0 12px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); font: inherit; font-size: 12.5px; font-weight: 800; color: var(--primary, #2f3130); cursor: pointer; }
-.dh-f { display: grid; gap: 8px; padding: 10px 12px; background: var(--surface); border-bottom: 1px solid var(--border); }
+.dh-f { padding: 0 0 6px; border: 0; background: none; }
+.dh-f { display: grid; gap: 8px; }
 .dh-seg { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
 .dh-seg button { min-height: 44px; border: 0; border-radius: 12px; background: var(--surface); font: inherit; font-size: 14px; font-weight: 700; color: #303130; cursor: pointer; }
 .dh-seg button.on { background: var(--accent); color: var(--on-accent); }
@@ -213,7 +177,7 @@ async function undo(t: Task) {
 .dh-sum b.late { color: #b91c1c; }
 .dh-note { margin: 0; font-size: 12px; font-weight: 700; color: var(--text-muted); }
 .dh-note.warn { color: #b45309; }
-.dh-list { flex: 1; min-height: 0; overflow-y: auto; padding: 6px 12px 24px; }
+.dh-list { padding-bottom: 8px; }
 .dh-day h3 { display: flex; align-items: baseline; gap: 6px; margin: 12px 2px 6px; font-size: 13px; font-weight: 900; color: var(--text); }
 .dh-day h3 small { font-size: 12px; font-weight: 700; color: var(--text-muted); }
 .dh-it:has(.dh-response) { flex-wrap:wrap }
@@ -228,8 +192,6 @@ async function undo(t: Task) {
 .dh-memo { white-space: pre-line; }
 .dh-tags { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 3px; }
 .dh-tags em { font-style: normal; font-size: 12px; font-weight: 900; padding: 2px 8px; border-radius: 999px; white-space: nowrap; background: #eef2f4; color: #4c6a72; }
-.dh-tags em.k.progress { background: #fef9c3; color: #a16207; }
-.dh-tags em.k.someday { background: #eef2ff; color: #4338ca; }
 .dh-tags em.ok { background: #dcfce7; color: #047857; }
 .dh-tags em.late { background: #fee2e2; color: #b91c1c; }
 .dh-undo { flex: none; align-self: center; min-height: 44px; padding: 0 12px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); font: inherit; font-size: 12px; font-weight: 800; color: var(--text-muted); cursor: pointer; }

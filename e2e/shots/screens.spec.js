@@ -22,9 +22,12 @@ async function privateRoutine(p,label){
   await openRegistration(p)
   await p.getByLabel('業務名',{exact:true}).fill('明日の準備を確認')
   // スタッフがいる店では選ぶ欄、一人の店では印
-  const who=p.locator('.quick').getByLabel('担当者',{exact:true})
-  if(await who.count()) await who.selectOption('private')
-  else await p.getByLabel('自分のみ（非公開）',{exact:true}).check()
+  // スタッフの一覧が後から届くと、印が選ぶ欄に替わる
+  await expect(async()=>{
+    const who=p.locator('.quick').getByLabel('担当者',{exact:true})
+    if(await who.count()) await who.selectOption('private',{timeout:1000})
+    else await p.getByLabel('自分のみ（非公開）',{exact:true}).check({timeout:1000})
+  }).toPass()
   await p.locator('.quick .more').click()
   await p.locator('.quick [data-row=repeat]').click()
   await p.getByRole('radio',{name:label,exact:true}).click()
@@ -55,6 +58,11 @@ async function openOthers(p){
   const d=p.locator('.w-others details')
   if(!await d.evaluate(e=>e.open)) await p.locator('.w-others summary').click()
 }
+// 詳細の帯を引き上げて、下の段のボタンを押す
+async function inMore(p,k){
+  await p.locator('.wp .wd-grip').last().click()
+  await p.locator(`.wp .wd-ex [data-k=${k}]`).last().click()
+}
 const SCREENS = [
   ['01-home-today', [], async (p) => p.locator('.ht-modes').getByRole('tab', { name: 'ホーム', exact: true }).dispatchEvent('click')],
   // 参加申請はその場で承認・お断り。○で済みにできない行は →
@@ -74,8 +82,8 @@ const SCREENS = [
   }],
   ['02-run-items', [], async p => {
     await p.locator('.ht-card',{hasText:'テストチェック表'}).locator('.ht-to').click()
-    await p.locator('.cr-box').first().click()
-    await expect(p.locator('.cr-li.done')).toHaveCount(1)
+    await p.locator('.wp .wi-n').first().click()
+    await expect(p.locator('.wp .wi-n.done')).toHaveCount(1)
   }],
   // 種類のボタンと、右上のベル（お知らせ）
   ['01-home-filled', [], async p => {
@@ -174,7 +182,7 @@ const SCREENS = [
     await expect(p.locator('.quick')).toHaveCount(0)
     await pickKind(p,'routine')
     await p.locator('.ht-box.rt').getByRole('button',{name:'冷蔵庫の温度を開く',exact:true}).first().click()
-    await p.getByRole('button',{name:'タスク編集',exact:true}).click()
+    await p.locator('.wp [data-k=edit]').click()
     await p.getByRole('radio',{name:'1日だけ',exact:true}).click()
     await expect(p.getByLabel('変える日')).toBeVisible()
   }],
@@ -205,7 +213,7 @@ const SCREENS = [
     await p.screenshot({ path: join(OUT, '01-home-task-row.png') })
     await p.getByText('備品を発注する').first().click()
     await expect(p.locator('.task-files')).toContainText('発注書.pdf')
-    await expect(p.locator('.td-dl')).toContainText('23:55までに')
+    await expect(p.locator('.wp dl')).toContainText('23:55までに')
   }],
   ['01-home-add', [], async (p) => p.getByRole('button', { name: '業務を追加', exact: true }).click()],
   ['01-home-plan-add', [], async p => {
@@ -220,15 +228,35 @@ const SCREENS = [
     await p.locator('.quick .ta-go').click()
     await expect(p.locator('.quick')).toHaveCount(0)
     await p.getByText('備品を発注する').first().click()
-    await p.getByRole('button',{name:'タスク編集',exact:true}).click()
+    await p.locator('.wp [data-k=edit]').click()
     await expect(p.getByRole('dialog',{name:'タスク編集',exact:true})).toBeVisible()
   }],
   ['02-home-menu', [], async (p) => p.locator('.ht-modes').getByRole('tab', { name: 'メニュー' }).dispatchEvent('click')],
-  ['02-work-list', ['work:list']],
-  ['02-work-routine', ['work:list'], async p => { await p.getByRole('dialog', { name: '業務管理' }).getByRole('button', { name: /冷蔵庫の温度/ }).first().click() }],
-  ['02-work-history', ['work:history']],
-  ['02-work-table', ['work:history'], async p => { await p.getByLabel('履歴の種類').selectOption('table') }],
+  ['02-work-list', ['work:repeat']],
+  ['02-work-routine', ['work:repeat'], async p => { await p.getByRole('dialog', { name: '業務管理' }).getByRole('button', { name: /冷蔵庫の温度/ }).first().click() }],
+  ['02-work-history', ['work:done']],
+  ['02-work-table', ['work:done'], async p => { await p.getByLabel('履歴の種類').selectOption('table') }],
   // 消した繰り返しも30日は元に戻せる
+  // お気に入りに入れた業務の詳細（帯を引き上げたところ）と、お気に入りの一覧・中身
+  ['02-work-links', [], async p => {
+    await withStaff(p)
+    const [code,token]=await p.evaluate(()=>[localStorage.getItem('_shop_code'),localStorage.getItem('_auth_token')])
+    await api('POST',`/store/${code}/tasks`,{token,body:{id:'shot_link',text:'牛乳の発注',date:new Date(Date.now()+9*3600_000).toISOString().slice(0,10),dueTime:'14:00',assign:'anyone',note:'2箱',updatedAt:new Date().toISOString()}})
+    await p.reload()
+    await p.locator('.ht-nm',{hasText:'牛乳の発注'}).first().click()
+    await inMore(p,'fav')
+    await p.getByRole('button',{name:/お気に入りに入れる/}).click()
+    await expect(p.locator('.wp [data-k=fav]')).toContainText('登録済み')
+  }],
+  ['02-work-template', ['work:fav'], async p => { await p.getByRole('dialog', { name: '業務管理' }).getByRole('button', { name: /牛乳の発注/ }).click() }],
+  ['02-work-sheets', ['work:sheets']],
+  ['02-work-progress', [], async p => {
+    const [code,token]=await p.evaluate(()=>[localStorage.getItem('_shop_code'),localStorage.getItem('_auth_token')])
+    await api('POST',`/store/${code}/tasks`,{token,body:{id:'shot_prog',text:'製氷機の修理',date:new Date(Date.now()+9*3600_000).toISOString().slice(0,10),progress:'doing',assign:'anyone',steps:[{id:'s1',text:'業者に電話',done:true},{id:'s2',text:'見積もり',done:false}],updatedAt:new Date().toISOString()}})
+    await p.reload()
+    await pickKind(p,'prog')
+    await p.locator('.ht-nm',{hasText:'製氷機の修理'}).last().click()
+  }],
   ['02-work-deleted', ['work:deleted'], async p => {
     const [code,token]=await p.evaluate(()=>[localStorage.getItem('_shop_code'),localStorage.getItem('_auth_token')])
     const url=`/store/${code}/checklists`, day=new Date(Date.now()+9*3600_000).toISOString().slice(0,10)
@@ -237,23 +265,16 @@ const SCREENS = [
     await p.reload()
     await expect(p.locator('.hh-gone',{hasText:'古い繰り返し'}).getByRole('button',{name:'元に戻す'})).toBeVisible()
   }],
-  ['02-work-routine-end', ['work:list'], async p => {
+  ['02-work-routine-end', ['work:repeat'], async p => {
     await p.getByRole('dialog', { name: '業務管理' }).getByRole('button', { name: /冷蔵庫の温度/ }).first().click()
-    await p.locator('.re summary').click()
+    await inMore(p,'end')
+    await p.locator('.ws summary').click()
   }],
-  ['02-work-routine-break', ['work:list'], async p => {
+  ['02-work-changes', ['work:done'], async p => { await p.getByLabel('履歴の種類').selectOption('checklist'); await expect(p.getByLabel('チェックした記録も出す')).toBeVisible() }],
+  ['02-work-closed', ['work:repeat'], async p => { await p.locator('.sc summary').click() }],
+  ['02-work-routine-from', ['work:repeat'], async p => {
     await p.getByRole('dialog', { name: '業務管理' }).getByRole('button', { name: /冷蔵庫の温度/ }).first().click()
-    await p.locator('.wr-box summary', { hasText: '期間を決めて休む' }).click()
-    await p.getByRole('button', { name: 'この日を休む' }).click()
-    await expect(p.getByRole('button', { name: '休みを取り消す' })).toBeVisible()
-    await p.getByRole('button', { name: /変更の記録/ }).click()
-    await expect(p.locator('.cl-row').first()).toBeVisible()
-  }],
-  ['02-work-changes', ['work:history'], async p => { await p.getByLabel('履歴の種類').selectOption('checklist'); await expect(p.getByLabel('チェックした記録も出す')).toBeVisible() }],
-  ['02-work-closed', ['work:list'], async p => { await p.locator('.sc summary').click() }],
-  ['02-work-routine-from', ['work:list'], async p => {
-    await p.getByRole('dialog', { name: '業務管理' }).getByRole('button', { name: /冷蔵庫の温度/ }).first().click()
-    await p.getByRole('button', { name: /タスク編集/ }).click()
+    await p.locator('.wp [data-k=edit]').click()
     await p.getByRole('radio', { name: 'この日から' }).click()
     await p.locator('.rs').scrollIntoViewIfNeeded()
   }],
@@ -266,22 +287,32 @@ const SCREENS = [
     await add.click()
     await expect(p.getByRole('button', { name: /入力途中の続きから/ })).toBeVisible()
   }],
+  ['02-run-files', ['work:repeat'], async p => {
+    await p.getByRole('dialog', { name: '業務管理' }).getByRole('button', { name: /冷蔵庫の温度/ }).first().click()
+    await p.locator('.wp input[type=file]').setInputFiles({ name:'測り方.pdf', mimeType:'application/pdf', buffer:Buffer.from('pdf') })
+    await expect(p.locator('.wp .task-files')).toContainText('測り方.pdf')
+    await p.evaluate(() => history.replaceState({ pt: 2, keys: [] }, ''))
+    await p.reload()
+    await pickKind(p,'routine')
+    await p.locator('.ht-box.rt').getByRole('button',{name:'冷蔵庫の温度を開く',exact:true}).first().click()
+    await expect(p.locator('.wp .task-files')).toContainText('測り方.pdf')
+  }],
   ['02-work-skip', [], async p => {
     await pickKind(p,'routine')
     await p.locator('.ht-box.rt').getByRole('button',{name:'冷蔵庫の温度を開く',exact:true}).first().click()
-    await p.getByRole('button',{name:'この回をスキップ',exact:true}).click()
+    await p.locator('.wp [data-k=later]').click()
     await expect(p.getByRole('button',{name:'実施不要',exact:true})).toBeVisible()
   }],
   ['02-work-skipped', [], async p => {
     await pickKind(p,'routine')
     await p.locator('.ht-box.rt').getByRole('button',{name:'冷蔵庫の温度を開く',exact:true}).first().click()
-    await p.getByRole('button',{name:'この回をスキップ',exact:true}).click()
+    await p.locator('.wp [data-k=later]').click()
     await p.getByRole('button',{name:'実施不要',exact:true}).click()
-    await expect(p.getByRole('button',{name:'スキップを取り消す',exact:true})).toBeVisible()
-    await p.evaluate(() => history.replaceState({ pt: 2, keys: ['work:history'] }, ''))
+    await expect(p.locator('.wp [data-k=later]')).toHaveAttribute('aria-pressed','true')
+    await p.evaluate(() => history.replaceState({ pt: 2, keys: ['work:done'] }, ''))
     await p.reload()
     await p.getByLabel('履歴の種類').selectOption('skip')
-    await expect(p.locator('.ew button')).toHaveCount(1)
+    await expect(p.locator('.wi button')).toHaveCount(1)
   }],
   ['01-home-group-repeat', [], async p => {
     await withStaff(p)
@@ -315,34 +346,36 @@ const SCREENS = [
     await p.locator('.quick .ta-go').click()
     await expect(p.locator('.quick')).toHaveCount(0)
     await p.getByRole('button',{name:'研修資料を読むを開く',exact:true}).click()
-    await expect(p.locator('.private-sheet .task-files')).toContainText('研修資料.pdf')
+    await expect(p.locator('.wp .task-files')).toContainText('研修資料.pdf')
   }],
   ['01-home-group-sheet', [], async p => {
     await withGroupRule(p)
-    await p.getByRole('button',{name:'手洗いの確認を開く',exact:true}).click()
-    await expect(p.locator('.group-sheet .task-files')).toBeVisible()
-  }],
-  ['02-work-group-rule', ['work:list'], async p => {
-    await withGroupRule(p)
-    await p.locator('.gr-card button').first().click()
-    await expect(p.locator('.gr-sheet .task-files')).toBeVisible()
-  }],
-  ['02-run-files', ['work:list'], async p => {
-    await p.getByRole('dialog', { name: '業務管理' }).getByRole('button', { name: /冷蔵庫の温度/ }).first().click()
-    await p.locator('.wr input[type=file]').setInputFiles({ name:'測り方.pdf', mimeType:'application/pdf', buffer:Buffer.from('pdf') })
-    await expect(p.locator('.wr .task-files')).toContainText('測り方.pdf')
-    await p.evaluate(() => history.replaceState({ pt: 2, keys: [] }, ''))
-    await p.reload()
     await pickKind(p,'routine')
-    await p.locator('.ht-box.rt').getByRole('button',{name:'冷蔵庫の温度を開く',exact:true}).first().click()
-    await expect(p.locator('.cr .task-files')).toContainText('測り方.pdf')
+    await p.getByRole('button',{name:'手洗いの確認を開く',exact:true}).click()
+    await expect(p.locator('.wp .task-files')).toBeVisible()
+  }],
+  ['02-work-group-rule', ['work:repeat'], async p => {
+    await withGroupRule(p)
+    await p.getByRole('dialog', { name: '業務管理' }).getByRole('button', { name: /手洗いの確認/ }).click()
+    await expect(p.getByRole('dialog', { name: '繰り返し（全員完了）：手洗いの確認' }).locator('.task-files')).toBeVisible()
+  }],
+  // 今日を休みにするので、今日の回を使う画面の後に置く
+  ['02-work-routine-break', ['work:repeat'], async p => {
+    await p.getByRole('dialog', { name: '業務管理' }).getByRole('button', { name: /冷蔵庫の温度/ }).first().click()
+    await inMore(p,'set')
+    await p.locator('.ws summary', { hasText: '期間を決めて休む' }).click()
+    await p.getByRole('button', { name: 'この日を休む' }).click()
+    await expect(p.getByRole('button', { name: '休みを取り消す' })).toBeVisible()
+    await p.locator('.ws-x').click()
+    await p.locator('.wp [data-k=log]').last().click()
+    await expect(p.locator('.cl-row').first()).toBeVisible()
   }],
   ['03-task-flow', [], async p => {
     await withStaff(p)
     await p.reload()
     await openOthers(p)
     await p.getByRole('button',{name:'レジ締めの確認を開く'}).or(p.locator('.ht-nm',{hasText:'レジ締めの確認'})).first().click()
-    await p.locator('.td-more > summary').click()
+    await inMore(p,'end')
     await expect(p.getByRole('button',{name:'対応不要で終了',exact:true})).toBeVisible()
   }],
   ['06-staff-handoff', ['staff'], async p => {
@@ -392,7 +425,7 @@ const SCREENS = [
 ]
 
 test('主要な画面を撮る', async ({ page }) => {
-  test.setTimeout(180_000)
+  test.setTimeout(300_000)
   mkdirSync(OUT, { recursive: true })
   const only = (process.env.SHOTS || '').split(',').map((s) => s.trim()).filter(Boolean)
   const errors = []
@@ -426,7 +459,9 @@ test('主要な画面を撮る', async ({ page }) => {
     await page.reload()
     await page.waitForLoadState('networkidle').catch(() => {})
     await page.waitForTimeout(800)
-    if (after) { await after(page); await page.waitForTimeout(600) }
+    // 途中で止まっても、そこまでの画面を撮って次へ進む（最後にまとめて落とす）
+    try { if (after) { await after(page); await page.waitForTimeout(600) } }
+    catch (e) { errors.push({ at, kind: '操作できない', text: e.message }) }
     await page.screenshot({ path: join(OUT, `${name}.png`) })
     await check(name)
     shot.push(name)
@@ -444,5 +479,5 @@ test('主要な画面を撮る', async ({ page }) => {
   ]
   writeFileSync(join(OUT, 'summary.md'), lines.join('\n') + '\n')
   console.log(lines.join('\n'))
-  expect(errors.filter((e) => e.kind === '例外'), '画面を開いたときに例外が出た（summary.md）').toEqual([])
+  expect(errors.filter((e) => e.kind !== 'console.error'), '画面を開いたときに例外が出たか、操作できなかった（summary.md）').toEqual([])
 })

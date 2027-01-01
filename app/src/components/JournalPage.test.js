@@ -172,8 +172,8 @@ describe('日誌（月のカレンダー → 日を押すとタイムライン�
     expect(host.querySelector('.dt-ring').textContent).toBe('2/4')
     expect(rows()[2].querySelector('.dt-dot'), '項目のあるものは丸を出さない').toBeNull()
     await click(rows()[2].querySelector('.dt-to'))
-    expect(document.body.querySelector('.cr').textContent).toContain('ガスの元栓')
-    await click(btn('あとで続ける', document.body.querySelector('.cr')))
+    expect(document.body.querySelector('.wp').textContent).toContain('ガスの元栓')
+    await click(document.body.querySelector('.wp .wd-back'))
     // 前後の日・月にもどる
     await click(host.querySelector('[aria-label="次の日"]'))
     await vi.waitFor(()=>expect(host.querySelector('.dt-t').textContent).toContain('予定'))
@@ -197,7 +197,7 @@ describe('日誌（月のカレンダー → 日を押すとタイムライン�
     expect(rec.textContent).toContain('キャベツ・トマト')
     // やることの行を押すと、1件の詳細の画面（User 2026-12-06）
     await click([...dt.querySelectorAll('.dt-card')].find(c => c.textContent.includes('手洗いの確認')))
-    expect(document.body.querySelector('.td h2').textContent).toContain(t.text)
+    expect(document.body.querySelector('.wp h2').textContent).toContain(t.text)
   })
 
   it('＋ → 日付を外すと「いつか」。今日の終日に出る', async () => {
@@ -235,7 +235,7 @@ describe('日誌（月のカレンダー → 日を押すとタイムライン�
     expect(vis).toEqual({ x: null, 面談の準備: 'admins', 冷蔵庫の掃除: null })
   })
 
-  it('進行中: 締め切りを入れると「m/dまで」の進行中。済むまで毎日終日に出て、期限切れにもならない（押すと経過のシート）', async () => {
+  it('進行中: 締め切りを入れると「m/dまで」の進行中。済むまで毎日終日に出て、期限切れにもならない（押すと経過のある詳細）', async () => {
     const { localDateKey } = await import('../utils/localDate.js')
     const T = await import('../composables/useTasks.js')
     T.addTask(localDateKey(new Date(Date.now() - 2 * 86400_000)), '看板の張り替え', null, null, { progress: 'doing' })
@@ -246,8 +246,8 @@ describe('日誌（月のカレンダー → 日を押すとタイムライン�
     expect(ad.classList.contains('progress')).toBe(true)
     expect(dt.querySelector('.dt-ad.missed')).toBeNull()               // 期限切れにはしない
     await click(ad.querySelector('.dt-ct'))
-    expect(document.body.querySelector('.ps')).not.toBeNull()
-    await click(document.body.querySelector('.ps-back'))
+    expect(document.body.querySelector('.wp textarea[aria-label="経過"]')).not.toBeNull()
+    await click(document.body.querySelector('.wp .wd-back'))
     const form = await addForm('製氷機の修理')
     await click(row(form, 'deadline'))
     const due = localDateKey(new Date(Date.now() + 3 * 86400_000))
@@ -391,8 +391,8 @@ describe('日誌（月のカレンダー → 日を押すとタイムライン�
     T.addTask(localDateKey(), '揚げ油の交換'); await tick()
     const item = [...host.querySelectorAll('.dt-card, .dt-ct')].find(e => e.textContent.includes('揚げ油の交換'))
     await click(item)
-    const sh = document.body.querySelector('.td')
-    await click(btn('削除する', sh))
+    await click(document.body.querySelector('.wp [data-k=end]'))
+    await click(btn('削除する', document.body.querySelector('.ws')))
     expect(T.aliveTasks.value.some(t => t.text === '揚げ油の交換')).toBe(false)
     confirm.mockRestore()
   })

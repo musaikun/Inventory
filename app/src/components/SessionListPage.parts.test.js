@@ -266,12 +266,12 @@ describe('業務の追加からチェック表の編集へ行って戻る（User
     expect(ct()).toBeNull()
     expect(ta().querySelector('.ta-name').value).toBe('開店準備')
   })
-  it('メニューから開いたチェック表は、閉じても追加を開かない', async () => {
+  it('メニューの「チェック表」は業務管理のチェック表の一覧。閉じても追加を開かない', async () => {
     await mountPage()
     await click(shortcut('チェック表'))
-    expect(ct()).not.toBeNull()
-    await click(ct().querySelector('[aria-label="もどる"]'))
-    expect(ct()).toBeNull()
+    expect(document.body.querySelector('.wp h2').textContent).toContain('チェック表')
+    await click(document.body.querySelector('.wp .wd-back'))
+    expect(document.body.querySelector('.wp')).toBeNull()
     expect(ta()).toBeNull()
   })
 })

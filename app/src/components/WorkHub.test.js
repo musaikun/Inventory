@@ -1,13 +1,13 @@
-// 業務管理: 定期の一覧（稼働中・停止中・終了済み・検索）と1件の画面、履歴の種類、スタッフの入口
+// 業務管理: 帯の6つの一覧、繰り返しの状態と検索、履歴の種類
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { createApp, h, nextTick } from 'vue'
 
 vi.mock('../utils/api.js', () => ({ HTTP_BASE: '', WS_BASE: '', ApiError: Error, apiFetch: vi.fn(async () => ({})), setAuthInvalidatedHandler: vi.fn() }))
 let app, host, ev
 const tick = async () => { for (let i = 0; i < 6; i++) await nextTick() }
-const btn = t => [...host.querySelectorAll('button')].find(b => b.textContent.includes(t))
+const btn = t => [...document.querySelectorAll('button')].find(b => b.textContent.includes(t))
 async function click(el) { el.click(); await tick() }
-const names = () => [...host.querySelectorAll('.wh-card b')].map(b => b.textContent)
+const names = () => [...document.querySelectorAll('.wi b')].map(b => b.textContent)
 async function mount(props = {}) {
   localStorage.setItem('inventory_checklists_v1', JSON.stringify({ runs: {}, lists: [
     { id: 'c1', name: '開店チェック', items: [{ id: 'a', text: '照明' }], repeat: 'daily', startDate: '2026-01-01', dueTimes: [] },
@@ -17,7 +17,7 @@ async function mount(props = {}) {
   ] }))
   const { default: Hub } = await import('./WorkHub.vue')
   host = document.createElement('div'); document.body.appendChild(host); ev = []
-  app = createApp({ render: () => h(Hub, { ...props, onEdit: c => ev.push(['edit', c.id]), onRecords: c => ev.push(['records', c.id]), onDays: c => ev.push(['days', c.id]), onClose: () => ev.push(['close']) }) })
+  app = createApp({ render: () => h(Hub, { ...props, onOpen: x => ev.push(x), onClose: () => ev.push(['close']) }) })
   app.mount(host); await tick()
 }
 beforeEach(() => { localStorage.clear(); vi.resetModules() })
@@ -26,30 +26,34 @@ afterEach(() => { app?.unmount(); host?.remove(); document.body.innerHTML = '' }
 describe('業務管理', () => {
   it('稼働中・停止中・終了済みに分け、名前で探せる', async () => {
     await mount()
-    expect([...host.querySelectorAll('.wh-seg button')].map(b => b.textContent)).toEqual(['稼働中 2', '停止中 1', '終了済み 1'])
+    expect([...document.querySelectorAll('.wh-seg button')].map(b => b.textContent)).toEqual(['稼働中 2', '停止中 1', '終了済み 1'])
     expect(names()).toEqual(['開店チェック', '棚の掃除'])
-    const q = host.querySelector('.wh-q'); q.value = '掃除'; q.dispatchEvent(new Event('input')); await tick()
+    const q = document.querySelector('.wh-q'); q.value = '掃除'; q.dispatchEvent(new Event('input')); await tick()
     expect(names()).toEqual(['棚の掃除'])
     await click(btn('終了済み'))
     expect(names()).toEqual(['大掃除'])
   })
-  it('押すと1件の画面。編集・実施の表・日ごとの記録へ。戻るは一覧、もう一度で閉じる', async () => {
+  it('帯の6つで一覧を切り替える。行を押すと詳細へ、戻るで閉じる', async () => {
     await mount()
+    const tiles = [...document.querySelectorAll('.wd-g button')]
+    expect(tiles.map(b => b.querySelector('span').textContent)).toEqual(['お気に入り', '繰り返し', 'チェック表', '完了履歴', '自分のみ', '削除済み'])
+    expect(tiles.map(b => b.getAttribute('aria-pressed'))).toEqual(['false', 'true', 'false', 'false', 'false', 'false'])
     await click(btn('開店チェック'))
-    await click(btn('タスク編集')); await click(btn('実施の表')); await click(btn('日ごとの記録'))
-    expect(ev).toEqual([['edit', 'c1'], ['records', 'c1'], ['days', 'c1']])
-    await click(btn('戻る'))
-    expect(names()).toContain('開店チェック')
+    expect(ev).toEqual([{ type: 'routine', id: 'c1' }])
+    const T = await import('../composables/useTemplates.js')
+    await T.saveChecklistTemplate(null, '閉店チェック', [{ text: '火の元' }]).catch(() => undefined); await tick()
+    await click(tiles[2])
+    expect(document.querySelector('h2').textContent).toContain('チェック表')
     await click(btn('戻る'))
     expect(ev.at(-1)).toEqual(['close'])
   })
-  it('履歴で「ルーティンの実施」を選ぶと、4週間の表から1つのカレンダーへ', async () => {
-    await mount({ initialTab: 'history' })
-    const s = host.querySelector('[aria-label="履歴の種類"]')
+  it('履歴で「繰り返しの実施」を選ぶと、4週間の表から1つのカレンダーへ', async () => {
+    await mount({ initialTab: 'done' })
+    const s = document.querySelector('[aria-label="履歴の種類"]')
     s.value = 'table'; s.dispatchEvent(new Event('change')); await tick()
-    expect(host.querySelector('.rtr-sq').children).toHaveLength(28)
-    await click(host.querySelector('[aria-label="開店チェックの記録"]'))
-    expect(ev).toEqual([['records', 'c1']])
+    expect(document.querySelector('.rtr-sq').children).toHaveLength(28)
+    await click(document.querySelector('[aria-label="開店チェックの記録"]'))
+    expect(ev).toEqual([{ type: 'records', id: 'c1' }])
   })
   it('取得できなければ0件と言わず、再読み込みを出す。つながれば消える', async () => {
     const api = await import('../utils/api.js')
@@ -57,15 +61,15 @@ describe('業務管理', () => {
     const S = await import('../composables/useStore.js')
     S.shopCode.value = 'T1'
     await mount()
-    await vi.waitFor(() => expect(host.querySelector('.wh-miss')).not.toBeNull())
+    await vi.waitFor(() => expect(document.querySelector('.wh-miss')).not.toBeNull())
     await click(btn('停止中')); await click(btn('終了済み'))
-    const q = host.querySelector('.wh-q'); q.value = 'どこにも無い'; q.dispatchEvent(new Event('input')); await tick()
-    expect(host.querySelector('.wh-none')).toBeNull()
+    const q = document.querySelector('.wh-q'); q.value = 'どこにも無い'; q.dispatchEvent(new Event('input')); await tick()
+    expect(document.querySelector('.wp-sec > p')).toBeNull()
     api.apiFetch.mockImplementation(async p => (String(p).includes('/checklists') ? { ok: true, checklists: [], runs: [] } : String(p).includes('?') && /personal|groups/.test(p) ? {} : []))
     await click(btn('再読み込み'))
-    await vi.waitFor(() => expect(host.querySelector('.wh-miss')).toBeNull())
+    await vi.waitFor(() => expect(document.querySelector('.wh-miss')).toBeNull())
   })
-  it('消したルーティンは削除済みに出て、元に戻すと一覧へ帰る', async () => {
+  it('消した繰り返しは削除済みに出て、元に戻すと一覧へ帰る', async () => {
     const api = await import('../utils/api.js')
     const S = await import('../composables/useStore.js')
     S.shopCode.value = 'T1'
@@ -74,10 +78,10 @@ describe('業務管理', () => {
     const C = await import('../composables/useChecklists.js')
     api.apiFetch.mockImplementation(async (p, o) => (o?.method === 'POST' ? { ok: true, checklist: JSON.parse(o.body) } : {}))
     await C.removeChecklist('c1'); await tick()
-    expect(host.querySelector('.hh-gone').textContent).toContain('繰り返し')
+    expect(document.querySelector('.hh-gone').textContent).toContain('繰り返し')
     expect(C.checklists.value.some(c => c.id === 'c1')).toBe(false)
     await click(btn('元に戻す'))
     await vi.waitFor(() => expect(C.checklists.value.some(c => c.id === 'c1')).toBe(true))
-    expect(host.querySelector('.hh-gone')).toBeNull()
+    expect(document.querySelector('.hh-gone')).toBeNull()
   })
 })

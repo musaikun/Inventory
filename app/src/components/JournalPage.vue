@@ -33,19 +33,15 @@ import { askConfirm } from '../composables/askConfirm.js'
 import LineIcon from './LineIcon.vue'
 import { computed, onMounted, onUnmounted, watch, nextTick } from 'vue'
 import { animateScrollLeft } from '../utils/scrollAnim.js'   // ref は上の <script> で読んでいる
-import TaskDetailPage from './TaskDetailPage.vue'
 import JournalMonth from './JournalMonth.vue'
 import DayTimeline from './DayTimeline.vue'
-import ProgressSheet from './ProgressSheet.vue'
-import RoutineRecords from './RoutineRecords.vue'
-import ChecklistRunSheet from './ChecklistRunSheet.vue'
+import WorkStack from './WorkStack.vue'
 import TaskAddSheet from './TaskAddSheet.vue'
 import ChecklistTemplatesPage from './ChecklistTemplatesPage.vue'
-import CopyDatesSheet from './CopyDatesSheet.vue'
-import { addTemplate, pullTemplates } from '../composables/useTemplates.js'
-import { pullChecklists, checklistsForDay, saveChecklist, newItemId, markChecklistItem, canMarkChecklist, canUnmark } from '../composables/useChecklists.js'
+import { pullTemplates } from '../composables/useTemplates.js'
+import { pullChecklists, checklistsForDay, markChecklistItem, canMarkChecklist, canUnmark } from '../composables/useChecklists.js'
 import { isSimple, WHOLE } from '../services/checklistSchedule.js'
-import { tasksOn, eventsOn, aliveEvents, overdueTasks, carriedTasks, somedayTasks, addTask, pullTasks, editTask, setTaskAssign, dueProgress, reopenProgress, toggleTask, canToggleTask, canEditTask, progressTasks, isStale } from '../composables/useTasks.js'
+import { tasksOn, eventsOn, aliveEvents, overdueTasks, carriedTasks, somedayTasks, pullTasks, editTask, setTaskAssign, dueProgress, toggleTask, canToggleTask, canEditTask, progressTasks, isStale } from '../composables/useTasks.js'
 import { can, staffNames, loadStaffNames, getSessions } from '../composables/useAuth.js'
 import { useHistory } from '../composables/useHistory.js'
 import { useOrders } from '../composables/useOrders.js'
@@ -55,13 +51,9 @@ import { stockRecords, mergeOrders, mergeMovements, sortRecords, stockDateKey, s
 import { buildDayTimeline, type TlRow, type TlLive } from '../services/dayTimeline.js'
 import { isRecord } from '../composables/configShape.js'
 import { errorText } from '../utils/errorText.js'
-import type { Task } from '../composables/useTasks.js'
-import type { Checklist } from '../composables/useChecklists.js'
 
 type Rec = Record<string, unknown>
 const _txt = (v: unknown) => (typeof v === 'string' ? v : ''), _opt = (v: unknown) => (isRecord(v) ? v : null)   // 追加の画面へ渡す中身
-/** ✓の画面で開いているチェック表の1回 */
-interface ClRun { cl: Rec, date: string, slot?: string }
 import { localDateKey } from '../utils/localDate.js'
 
 const props = withDefaults(defineProps<{
@@ -179,10 +171,7 @@ const timeline = computed(() => {
   if(d>today) return base
   return {...base,count:base.count+selectedWork.value.length,done:base.done+selectedWork.value.filter(x=>x.done).length}
 })
-const picked = ref<{ id: string } | null>(null)     // 詳細の画面で開いているやること・イベント（TaskDetailPage）
-// 消す（作った人とオーナー・未完了の間。D-070）
-const progOpen = ref<Task | null>(null)
-const recOpen = ref<{ focus: Checklist } | null>(null)    // ルーティンの記録
+const works = ref<InstanceType<typeof WorkStack> | null>(null)   // 業務の詳細（ホームと同じ画面・UX-001）
 const memoOpen = ref(false), memoText = ref('')
 function openMemo() { memoText.value = _noteText(date.value); memoOpen.value = true }
 function saveMemo() { const n = getNote(date.value); setNote(date.value, { text: memoText.value, tags: (isRecord(n) && n.tags) || [] }); memoOpen.value = false }
@@ -228,24 +217,17 @@ const monthSpans = computed(() => [
   ...progSpans.value,
 ])
 function openSpan(id: string) {
-  const ev = aliveEvents.value.find(t => t.id === id)
-  if (ev) { picked.value = ev; return }
-  progOpen.value = progressTasks.value.find(t => t.id === id) ?? null
+  works.value?.open({ type: 'task', id })
 }
 // 一覧の行を押したら、その中身を開く
 function openItem(x: TlRow) {
   const r = x.ref
-  if (r.type === 'task') picked.value = r.task   // やること・イベントとも詳細の画面（直すのは中の「直す」から・User 2026-12-06）
-  else if (r.type === 'progress') progOpen.value = progressTasks.value.find(t => t.id === r.task.id) ?? null   // 行は進行中の一覧から組んでいる
-  else if (r.type === 'list') clRun.value = { cl: r.run.cl, date: r.run.date, slot: r.run.slot }
+  if (r.type === 'task' || r.type === 'progress') works.value?.open({ type: 'task', id: r.task.id })
+  else if (r.type === 'list') works.value?.open({ type: 'routine', id: r.run.cl.id, date: r.run.date, slot: r.run.slot })
   else if (r.type === 'record' && r.rec.kind === 'stock') emit('viewSession', r.rec.session)
   else if (r.type === 'live') emit('resume', r.session)
   else if (r.type === 'note') openMemo()
 }
-
-// ── ルーティン ──
-const clRun = ref<ClRun | null>(null)      // ✓の画面
-function openClHistory(cl: Checklist) { clRun.value = null; recOpen.value = { focus: cl } }
 
 const people = computed(() => staffNames.value)
 useLayerWhile(() => memoOpen.value, () => { memoOpen.value = false })
@@ -265,19 +247,6 @@ function fromTemplates(extra: Rec | null = null) {
   if (extra?.template) { addSheet.value = { template: extra.template }; return }   // お気に入りは中身をまるごと使う
   if (back || extra) addSheet.value = { ...(back || {}), ...(extra || {}) }
 }
-// 進行中を済みにした直後の「元に戻す」（User 2026-11-28）。数秒で消える。戻せる人・期間は完了の取り消しと同じ
-const undoOf = ref<{ id: string, text: string } | null>(null)
-let _undoT: ReturnType<typeof setTimeout> | undefined
-function onFinished(t: Task) {
-  undoOf.value = { id: t.id, text: t.text }
-  clearTimeout(_undoT); _undoT = setTimeout(() => { undoOf.value = null }, 6000)
-}
-function undoFinish() {
-  const u = undoOf.value
-  undoOf.value = null; clearTimeout(_undoT)
-  if (u && reopenProgress(u.id)) say(`「${u.text}」を進行中に戻しました`)
-}
-onUnmounted(() => clearTimeout(_undoT))
 const okMsg = ref('')
 let _okT: ReturnType<typeof setTimeout> | undefined
 function say(m: string) { okMsg.value = m; clearTimeout(_okT); _okT = setTimeout(() => { okMsg.value = '' }, 2600) }
@@ -315,49 +284,6 @@ function placeSomeday(x: TlRow, { row, start }: { row: string, start: string }) 
   say(`「${t.text}」を ${start.replace(/^0/, '')} に入れました`)
 }
 
-// ── 別の日にコピー・★ お気に入りに入れる（やること・チェック表）──
-const copyOf = ref<{ kind: string, src: Rec, title: string, sub: string, source: string, who: string, slot?: string } | null>(null)
-const _whoOfCl = (cl: Rec) => (cl.assign === 'person' && cl.assigneeId ? `p:${cl.assigneeId}` : 'anyone')
-// 表の項目は外から来た値なので、記録の形のものだけ
-const _items = (cl: Rec): Rec[] => (Array.isArray(cl.items) ? cl.items.filter(isRecord) : [])
-const _personName = (id: unknown) => people.value.find(p => p.id === id)?.name || ''
-function copyChecklist(cl: Rec, d: string, slot: string) {
-  clRun.value = null
-  copyOf.value = { kind: 'checklist', src: cl, slot, title: String(cl.name ?? ''), sub: [_items(cl).length ? `${_items(cl).length}項目` : '', slot, cl.assign === 'person' ? cl.assigneeName : ''].filter(Boolean).join(' ・ '), source: d, who: _whoOfCl(cl) }
-}
-/** チェック表を選んだ日に1回ずつ作る（回の時刻は選んだ回、無ければ元の時刻） */
-async function _copyChecklist(cl: Rec, slot: string | undefined, dates: string[], pid: string | null) {
-  for (const d of dates) {
-    await saveChecklist({
-      name: cl.name, items: _items(cl).map(x => ({ id: newItemId(), text: x.text })), repeat: 'none', repeatDays: null, startDate: d,
-      dueTimes: slot ? [slot] : (cl.repeat === 'none' && Array.isArray(cl.dueTimes) ? cl.dueTimes : []),
-      assign: pid ? 'person' : 'anyone', assigneeId: pid, assigneeName: pid ? (_personName(pid) || cl.assigneeName || '') : null,
-    })
-  }
-}
-async function doCopy({ dates, who }: { dates: string[], who: string }) {
-  const c = copyOf.value
-  copyOf.value = null
-  if (!c) return
-  const pid = who.startsWith('p:') ? who.slice(2) : null
-  try {
-    if (c.kind === 'task') {
-      const t = c.src
-      const assign = pid ? { mode: 'person', id: pid, name: _personName(pid) || t.assigneeName || '' } : { mode: people.value.some(p => !p.owner) ? 'all' : 'anyone' }
-      for (const d of dates) addTask(d, t.text, assign, t.dueTime || null, { visibility: t.visibility || null, note: t.note || '' })
-    } else {
-      await _copyChecklist(c.src, c.slot, dates, pid)
-    }
-    say(`${dates.length}日にコピーしました`)
-  } catch (e) { err.value = errorText(e, 'コピーできませんでした') }
-}
-async function favChecklist(cl: Rec) {
-  const assign = cl.assign === 'person' ? { mode: 'person', id: cl.assigneeId, name: cl.assigneeName || '' } : { mode: 'all' }
-  try {
-    await addTemplate(_items(cl).length ? 'checklist' : 'routine', cl.name, { items: _items(cl).map(x => ({ ...x, text: String(x.text ?? '') })), repeat: cl.repeat, repeatDays: cl.repeatDays ?? null, dueTimes: cl.dueTimes ?? [], assign })
-    say(`「${cl.name}」をお気に入りに入れました`)
-  } catch (e) { err.value = errorText(e, 'お気に入りに入れられませんでした') }
-}
 </script>
 
 <template>
@@ -402,30 +328,15 @@ async function favChecklist(cl: Rec) {
         </form>
       </div>
     </Teleport>
-    <!-- やること・イベントの詳細（全面の画面・User 2026-12-06）。以前は一覧の上のシート -->
-    <TaskDetailPage v-if="picked" :key="picked.id" :task-id="picked.id" @close="picked = null" @open="id => picked = { id }" />
-    <ProgressSheet v-if="progOpen" :task="progOpen" @close="progOpen = null" @finished="onFinished" @edit="x => { progOpen = null; addSheet = { editTaskOf: x } }" />
-    <RoutineRecords v-if="recOpen" :focus="recOpen.focus" @close="recOpen = null" @open-run="x => clRun = x" />
-    <ChecklistRunSheet
-      v-if="clRun" :run-slot="clRun.slot || ''" :cl="clRun.cl" :date="clRun.date" :can-copy="canCreate"
-      @close="clRun = null" @history="openClHistory" @edit="cl => { clRun = null; addSheet = { editOf: cl } }" @copy="copyChecklist(clRun.cl, clRun.date, clRun.slot || '')" @fav="favChecklist(clRun.cl)"
-    />
+    <WorkStack ref="works" @add="req => addSheet = req" />
     <TaskAddSheet
       v-if="addSheet" :date="_txt(addSheet.date) || date || today" :start-kind="_txt(addSheet.startKind)" :template="_opt(addSheet.template)"
-      :checklist="_opt(addSheet.checklist)" :draft="_opt(addSheet.draft)" :edit-of="_opt(addSheet.editOf)" :edit-event="_opt(addSheet.editEvent)" :edit-task-of="_opt(addSheet.editTaskOf)" :preset-time="_txt(addSheet.time)" :preset-who="_txt(addSheet.who)"
+      :checklist="_opt(addSheet.checklist)" :draft="_opt(addSheet.draft)" :edit-of="_opt(addSheet.editOf)" :edit-event="_opt(addSheet.editEvent)" :edit-task-of="_opt(addSheet.editTaskOf)" :plan-id="_txt(addSheet.planId)" :preset-time="_txt(addSheet.time)" :preset-who="_txt(addSheet.who)"
       @close="addSheet = null" @added="onAdded" @templates="toTemplates"
     />
     <ChecklistTemplatesPage v-if="ctOpen" @close="fromTemplates()" @use-checklist="t => fromTemplates({ checklist: t })" @use-template="t => fromTemplates({ template: t })" />
-    <CopyDatesSheet
-      v-if="copyOf" :title="copyOf.title" :sub="copyOf.sub" :source="copyOf.source" :who="copyOf.who" :everyone="false"
-      @close="copyOf = null" @copy="doCopy"
-    />
     <Teleport to="body">
       <Transition name="toast"><div v-if="okMsg" class="toast" data-type="success" role="status">{{ okMsg }}</div></Transition>
-      <div v-if="undoOf" class="jp-undo" role="status">
-        <span>「{{ undoOf.text }}」を済みにしました</span>
-        <button type="button" @click="undoFinish">元に戻す</button>
-      </div>
     </Teleport>
   </div>
 </template>
@@ -459,12 +370,4 @@ async function favChecklist(cl: Rec) {
 .jp-row.end { display: flex; justify-content: flex-end; }
 .jp-mini { min-height: 42px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--text); font-weight: 700; padding: 0 14px; cursor: pointer; }
 .jp-save { min-height: 42px; border: none; border-radius: 10px; background: var(--grad-btn); color: var(--on-grad); font-weight: 800; padding: 0 22px; cursor: pointer; }
-.jp-undo {
-  position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(74px + env(safe-area-inset-bottom)); z-index: 9000;
-  display: flex; align-items: center; gap: 12px; max-width: calc(100vw - 24px); box-sizing: border-box;
-  padding: 10px 10px 10px 16px; border-radius: 14px; background: #2f3130; color: #fff; font-size: 13.5px; font-weight: 700;
-  box-shadow: 0 8px 24px rgba(0,0,0,.25);
-}
-.jp-undo span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.jp-undo button { flex: none; border: none; border-radius: 9px; padding: 7px 12px; background: #fff; color: #2f3130; font: inherit; font-weight: 800; cursor: pointer; }
 </style>

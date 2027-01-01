@@ -90,7 +90,7 @@ const rateCls = (r: number | null) => (r == null ? '' : r < RED_BELOW ? 'bad' : 
 </template>
 
 <style scoped>
-.rtr { position: fixed; inset: 0; z-index: 118; background: #f4f6fb; display: flex; flex-direction: column; }
+.rtr { position: fixed; inset: 0; z-index: 120; background: #f4f6fb; display: flex; flex-direction: column; }
 .rtr-top { flex: none; display: flex; align-items: center; gap: 10px; padding: calc(12px + env(safe-area-inset-top)) 14px 10px; background: var(--surface); border-bottom: 1px solid var(--border); }
 .rtr-back { border: none; background: none; font: inherit; font-size: 14px; font-weight: 800; color: var(--primary); cursor: pointer; padding: 4px 0; }
 .rtr-t { display: grid; } .rtr-t b { font-size: 17px; } .rtr-t small { font-size: 11.5px; color: var(--text-muted); font-weight: 700; }

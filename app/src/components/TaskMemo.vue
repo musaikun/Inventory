@@ -70,6 +70,14 @@ async function append() {
   } catch (e) { err.value = errorText(e, '追記できませんでした') }
   adding.value = false
 }
+/** 帯の「メモ」: 本文を直せる人は書き始め、ほかの人は追記の欄へ */
+const writable = computed(() => canWrite.value || canAppend.value)
+async function write() {
+  if (canWrite.value) await start()
+  else addEl.value?.focus()
+  ;(ta.value ?? addEl.value)?.scrollIntoView?.({ block: 'center' })
+}
+defineExpose({ write, writable })
 const _when = (iso: string) => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? '' : `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}` }
 </script>
 

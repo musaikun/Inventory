@@ -8,15 +8,16 @@ import { errorText } from '../utils/errorText.js'
 import type { SlotRun } from '../services/checklistSchedule.js'
 
 const props = defineProps<{ run: SlotRun }>()
+const emit = defineEmits<{ done: [] }>()
 const REASONS = ['実施不要', '他の業務で対応済み', '休業・臨時休業', '管理者の指示']
-const open = ref(false), other = ref(''), busy = ref(false), err = ref('')
+const other = ref(''), busy = ref(false), err = ref('')
 const first = computed(() => { const m = Object.values(props.run.marks).filter(isRecord).find(x => x.s === 'skip'); return m ?? null })
 const canUndo = computed(() => routineEnd.value && props.run.skipped && canSkipRun(props.run.cl) && Object.values(props.run.marks).every(canUnmark))
 async function send(state: 'skip' | null, reason = '') {
   if (busy.value) return
   if (state && !reason) { err.value = '理由を入力してください'; return }
   busy.value = true; err.value = ''
-  try { await markChecklistItem(props.run.cl, { date: props.run.date, slot: props.run.slot }, EVERY, state, reason); open.value = false; other.value = '' }
+  try { await markChecklistItem(props.run.cl, { date: props.run.date, slot: props.run.slot }, EVERY, state, reason); emit('done') }
   catch (e) { err.value = errorText(e, '保存できませんでした。電波の届くところでもう一度押してください') } finally { busy.value = false }
 }
 </script>
@@ -28,8 +29,7 @@ async function send(state: 'skip' | null, reason = '') {
     <p v-if="err" class="err" role="alert">{{ err }}</p>
   </div>
   <div v-else-if="canSkipRun(run.cl) && !run.complete" class="rs">
-    <button type="button" :aria-expanded="open" @click="open = !open">この回をスキップ</button>
-    <form v-if="open" @submit.prevent="send('skip', other.trim())">
+    <form @submit.prevent="send('skip', other.trim())">
       <p>まだの項目を見送ります。すべて見送った日は、やった率に数えません。</p>
       <button v-for="r in REASONS" :key="r" type="button" class="why" :disabled="busy" @click="send('skip', r)">{{ r }}</button>
       <label>その他<input v-model="other" type="text" maxlength="100" placeholder="理由" /></label>

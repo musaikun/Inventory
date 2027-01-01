@@ -7,6 +7,9 @@ import {askConfirm} from '../composables/askConfirm.js'
 import {localDateKey} from '../utils/localDate.js'
 import InlinePick from './InlinePick.vue'
 import TaskFiles from './TaskFiles.vue'
+import WorkPage from './WorkPage.vue'
+import WorkSheet from './WorkSheet.vue'
+import {workDock} from '../composables/workDock.js'
 import {repeatWords} from '../services/repeatWords.js'
 
 const creating=ref(false),text=ref(''),day=ref(''),ids=ref<string[]>([])
@@ -22,7 +25,6 @@ function open(){
 function show(t:GroupItem){ error.value=''; shownId.value=t.id }
 defineExpose({open,show,ready,tried,failed,load,busy,error,saveError,items,repeats,toggle,save})
 useLayerWhile(()=>creating.value,()=>{if(!busy.value) close()})
-useLayerWhile(()=>!!shownId.value,()=>{shownId.value=''})
 const shown=computed(()=>items.value.find(t=>t.id===shownId.value))
 const rule=computed(()=>rules.value.find(r=>r.id===shown.value?.rule))
 // 添付を変えられるのは、作った人と管理者（作った人かどうかは Worker が返す）
@@ -47,33 +49,42 @@ async function cancel(t:GroupItem){
   if(await askConfirm({title:'全員完了を取り下げる',body:t.text+' を全員の一覧から外します。',ok:'取り下げる',danger:true})
     && items.value.includes(t)) await save({op:'cancel',id:t.id})
 }
+// 詳細の帯。編集・お気に入りなどは全員完了には無い
+const ending=ref(false)
+const dock=computed(()=>{
+  const t=shown.value, mine=t?.mine
+  if(!t) return workDock({})
+  return workDock({
+    done:{label:mine?.done?'自分の分を戻す':'自分の分を済み',pressed:!!mine?.done,run:mine&&!busy.value?()=>toggle(t):undefined},
+    repeat:{sub:rule.value?repeatWords(rule.value.start,rule.value.repeat):'',on:!!rule.value},
+    end:{run:isAdmin.value&&t.members&&t.percent<100?()=>{ending.value=true}:undefined},
+  })
+})
+const rows=computed(()=>{
+  const t=shown.value,r=rule.value
+  return t?[{k:r?'繰り返し':'日付',v:r?repeatWords(r.start,r.repeat):t.day.replaceAll('-','/')+' まで'},...(r?[{k:'この回',v:t.day.replaceAll('-','/')}]:[]),{k:'進み具合',v:`全員完了 ${t.percent}%`}]:[]
+})
 </script>
 <template>
-  <Teleport to="body">
-    <div v-if="shown" class="group-shade pt-fade" @click.self="shownId=''">
-      <section class="group-sheet pt-sheet" role="dialog" aria-modal="true" aria-label="全員完了">
-        <header><b>{{ shown.text }}</b><button type="button" @click="shownId=''">閉じる</button></header>
-        <div><small>全員完了 · {{ rule ? repeatWords(rule.start, rule.repeat)+' · '+shown.day+' の回' : shown.day+' まで' }} · {{ shown.percent }}%</small>
-          <progress :aria-label="shown.text+'の進捗'" :value="shown.percent" max="100" />
-        </div>
-        <p v-if="error" role="alert">{{ error }}</p>
-        <button v-if="shown.mine" type="button" :class="{primary:!shown.mine.done}" :disabled="busy" @click="toggle(shown)">{{ shown.mine.done?'自分の完了を戻す':'自分の分を完了' }}</button>
-        <template v-if="isAdmin && shown.members">
-          <div v-for="m in shown.members" :key="m.id" class="member">
-            <select v-if="!m.at && staffNames.length && !staffNames.some(p=>p.id===m.id)" aria-label="在籍しない人の引き継ぎ先" :disabled="busy" @change="replaceMember(shown,m.id,$event)">
-              <option value="">在籍なし · 引き継ぐ</option>
-              <option v-for="p in staffNames.filter(p=>!shown?.members?.some(x=>x.id===p.id))" :key="p.id" :value="p.id">{{ p.name }}</option>
-            </select>
-            <span v-else>{{ name(m.id) }}</span><span>{{ m.at?new Date(m.at).toLocaleString('ja-JP')+' 完了':'未完了' }}</span>
-          </div>
-          <button v-if="shown.percent<100" type="button" :disabled="busy" @click="cancel(shown)">{{ shown.rule?'この回だけ取り下げる':'取り下げる' }}</button>
-        </template>
-        <TaskFiles :id="shown.rule ?? shown.id" of="group" :editable="filesEditable" />
-        <small v-if="rule?.editable">対象者の変更・繰り返しの終了は、メニューの「業務管理 → 繰り返し」から。</small>
-        <button type="button" :disabled="busy" @click="load">進捗を更新</button>
-      </section>
-    </div>
-  </Teleport>
+  <WorkPage v-if="shown" icon="users" kind="複数人に（全員完了）" :title="shown.text" :done="shown.percent===100" :rows="rows" :tiles="dock.tiles" :groups="dock.groups" @close="shownId=''">
+    <progress :aria-label="shown.text+'の進捗'" :value="shown.percent" max="100" />
+    <p v-if="error" role="alert">{{ error }}</p>
+    <section v-if="isAdmin && shown.members" class="wp-sec" aria-label="対象者">
+      <h3>対象者</h3>
+      <div v-for="m in shown.members" :key="m.id" class="member">
+        <select v-if="!m.at && staffNames.length && !staffNames.some(p=>p.id===m.id)" aria-label="在籍しない人の引き継ぎ先" :disabled="busy" @change="replaceMember(shown,m.id,$event)">
+          <option value="">在籍なし · 引き継ぐ</option>
+          <option v-for="p in staffNames.filter(p=>!shown?.members?.some(x=>x.id===p.id))" :key="p.id" :value="p.id">{{ p.name }}</option>
+        </select>
+        <span v-else>{{ name(m.id) }}</span><span>{{ m.at?new Date(m.at).toLocaleString('ja-JP')+' 完了':'未完了' }}</span>
+      </div>
+    </section>
+    <TaskFiles :id="shown.rule ?? shown.id" of="group" :editable="filesEditable" />
+    <p v-if="rule?.editable" class="hint">対象者の変更・繰り返しの終了は、メニューの「業務管理 → 繰り返し」から。</p>
+    <WorkSheet v-if="ending" title="終わらせる" @close="ending=false">
+      <button type="button" class="l del" :disabled="busy" @click="ending=false; cancel(shown)">{{ shown.rule?'この回だけ取り下げる':'取り下げる' }}<small>全員の一覧から外します</small></button>
+    </WorkSheet>
+  </WorkPage>
   <Teleport to="body">
     <div v-if="creating" class="group-shade pt-fade" @click.self="!busy && close()">
       <form class="group-sheet pt-sheet" role="dialog" aria-modal="true" aria-label="複数人に（全員完了）" @submit.prevent="submit">
@@ -93,12 +104,13 @@ async function cancel(t:GroupItem){
 <style scoped>
 header,.member{display:flex;justify-content:space-between;align-items:center;gap:10px;overflow-wrap:anywhere}
 small,progress{display:block;font-size:13px;margin-top:5px}
+.hint{margin-top:10px;font-size:13px;color:#3f5a62}
 progress{width:100%;height:7px;accent-color:var(--accent)}
 button{font:inherit;color:#303130;border:none;background:none;min-height:44px;cursor:pointer}
 .primary{background:var(--accent);color:var(--on-accent);border-radius:12px;font-weight:bold;padding:0 18px}
 button:disabled{opacity:.5}
 .member select{min-height:44px;max-width:70%}
-.member{font-size:14px;padding:6px 0}
+.member{min-height:44px;font-size:14px;border-bottom:1px solid #cfdde2}
 .group-shade{position:fixed;inset:0;z-index:210;display:flex;align-items:flex-end;justify-content:center;background:#102c4055}
 .group-sheet{background:var(--surface,#fff);border-radius:22px 22px 0 0;width:min(100%,520px);max-height:86dvh;overflow:auto;box-sizing:border-box;padding:16px 20px calc(18px + env(safe-area-inset-bottom));display:grid;gap:12px}
 .group-sheet>label{display:grid;gap:6px}

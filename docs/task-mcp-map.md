@@ -9,7 +9,9 @@ covers:
   - app/src/components/TaskRow.vue
   - app/src/components/TaskSteps.vue
   - app/src/components/TaskMemo.vue
-  - app/src/components/ProgressSheet.vue
+  - app/src/components/ProgressLog.vue
+  - app/src/components/RoutineDetailPage.vue
+  - app/src/components/TemplateDetailPage.vue
   - app/src/components/JournalPage.vue
   - app/src/components/ChecklistTemplatesPage.vue
   - app/src/composables/useTasks.ts
@@ -28,7 +30,7 @@ covers:
   - worker/src/mcpTaskPlan.ts
   - worker/src/mcpTaskEdit.ts
   - worker/src/mcpTaskSchemas.ts
-reviewed: 2026-12-28
+reviewed: 2027-01-01
 ---
 
 # 業務管理の画面と MCP の対応表
@@ -64,9 +66,9 @@ MCP の入口の全体（鍵・許可・セキュリティ）は [mcp-server.md]
 | 登録と同時に添付する | `uploadTaskFiles` ← TaskFilePick | `POST /store/:code/tasks/:id/files` | なし（登録後の添付と同じ） | — |
 | メモ（備考）を書く・直す | `setTaskNote` ← TaskMemo・TaskRow | `note` | `update_task`（`note`。null で外す） | tasks.edit |
 | 始める（進行中にする） | `startTask` ← TaskDetailPage | `progress: 'doing'`・`waitNote: null`・`date` は今日 | `update_task`（`progress: 'doing'`） | tasks.edit |
-| 進み具合（進行中・待ち）・待っているもの・次に見る日・締め切り | `updateProgress` ← ProgressSheet・TaskSteps | `progress`・`waitNote`（60字）・`date`・`deadline` | `update_task`（`progress`・`waitNote`・`date`・`deadline`） | tasks.edit |
+| 進み具合（進行中・待ち）・待っているもの・次に見る日・締め切り | `updateProgress` ← TaskDetailPage・TaskSteps | `progress`・`waitNote`（60字）・`date`・`deadline` | `update_task`（`progress`・`waitNote`・`date`・`deadline`） | tasks.edit |
 | 子タスクを足す・名前を直す | `updateProgress`（`steps`）← TaskSteps | `steps` | `update_task`（`addSteps`・`renameSteps`。済みの印と ID は残す） | tasks.edit |
-| 経過を書き足す | `addNote` ← ProgressSheet・TaskMemo | `POST /store/:code/tasks/:id/notes` | `add_task_log`（`id`・`body`） | tasks.edit |
+| 経過を書き足す | `addNote` ← ProgressLog・TaskMemo | `POST /store/:code/tasks/:id/notes` | `add_task_log`（`id`・`body`） | tasks.edit |
 | 一覧を見る | `pullTasks` | `GET /store/:code/tasks` | `list_tasks`（`from`・`to`・`includeDone`。最後の経過は `lastLog`） | read |
 
 ### 繰り返し・チェック表（checklists）
@@ -75,7 +77,7 @@ MCP の入口の全体（鍵・許可・セキュリティ）は [mcp-server.md]
 |---|---|---|---|---|
 | 繰り返しを足す（毎日・曜日・月の日、時刻・項目・担当） | `saveChecklist` ← TaskAddSheet（`useTaskSubmit.ts`）・JournalPage | `POST /store/:code/checklists`・`repeat`・`repeatDays`（曜日 0〜6・日 1〜31 と L）・`dueTimes`・`items`・`assign` | `add_routine`（`name`・`repeat`・`weekdays`・`monthDays`・`times`・`items`・`startDate`・`assignee`） | tasks.add |
 | 業務のリマインドを入れる・取り消す（自分の端末だけ） | `setReminder`（`useReminders.ts`）← TaskRemind | `GET/POST /store/:code/reminders` | なし（AI は端末を持たないので、本人の画面から） | — |
-| 登録した業務を繰り返しにする | `makeRepeat`（`taskActions.ts`）← TaskQuick（長押しメニュー・詳細）。`saveChecklist` のあと元の業務を `removeTask` | `POST /store/:code/checklists` と `POST /store/:code/tasks` | なし（繰り返しを足す道具はある。元の業務は消せない） | — |
+| 登録した業務を繰り返しにする | `makeRepeat`（`taskActions.ts`）← TaskQuick（長押しメニュー）・TaskDetailSheets。`saveChecklist` のあと元の業務を `removeTask` | `POST /store/:code/checklists` と `POST /store/:code/tasks` | なし（繰り返しを足す道具はある。元の業務は消せない） | — |
 | 繰り返し・チェック表を直す（名前・繰り返し・時刻・項目を足す／名前を直す・始める日） | `saveChecklist`（`baseUpdatedAt` 付き） | 同上。繰り返しを変えたら `startDate` を今日に（先の日を渡せばその日） | `update_checklist`（`id`・`name`・`repeat`・`weekdays`・`monthDays`・`times`・`addItems`・`renameItems`・`startDate`・`assignee`） | tasks.edit |
 | 未実施を持ち越す | `saveChecklist`（`carryOver`）← TaskAddSheet | `carryOver`（返事は `carryFrom`） | `add_routine`・`update_checklist`（`carryOver`） | tasks.add／tasks.edit |
 | 繰り返しを1日だけ直す | `saveChecklistOnce` ← RoutineScope・TaskAddSheet | `POST /store/:code/checklists`（`onlyDate`・`onceId`） | なし（`update_checklist` はこれから全部を直す） | — |
@@ -88,7 +90,7 @@ MCP の入口の全体（鍵・許可・セキュリティ）は [mcp-server.md]
 
 | 画面でできること | アプリの関数 | 保存（API・欄） | MCP の道具と引数 | 許可 |
 |---|---|---|---|---|
-| お気に入りに足す（やること・チェック表・繰り返し・進行中・いつか） | `addTemplate` ← JournalPage・TaskDetailPage／`saveChecklistTemplate` ← ChecklistTemplatesPage | `POST /store/:code/templates`・`kind`・`name`・`data`（`items`・`dueTime`・`dueTimes`・`repeat`・`repeatDays`・`assign`・`note`） | `save_template`（`id` なし） | tasks.add |
+| お気に入りに足す（やること・チェック表・繰り返し・進行中・いつか） | `addTaskFav`・`addRoutineFav`（`workLinks.ts`）← TaskDetailSheets・RoutineDetailSheets／`saveChecklistTemplate` ← ChecklistTemplatesPage | `POST /store/:code/templates`・`kind`・`name`・`data`（`items`・`dueTime`・`dueTimes`・`repeat`・`repeatDays`・`assign`・`note`） | `save_template`（`id` なし） | tasks.add |
 | お気に入りを直す | `saveChecklistTemplate` | 同上（`updatedAt` はサーバーの時刻） | `save_template`（`id` あり。項目は足す・名前を直すだけ） | tasks.edit |
 | 一覧を見る | `useTemplates` の読み込み | `GET /store/:code/templates` | `list_templates` | read |
 

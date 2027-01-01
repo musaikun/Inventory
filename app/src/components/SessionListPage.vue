@@ -215,7 +215,7 @@ function onHomeGo(k: string) {
   else if (k === 'settings') showSettings.value = true
   else if (k === 'history' || k === 'changes') { historyTab.value = k === 'changes' ? k : ''; showHistory.value = true }   // changes: 店の変更から（品目のお知らせ）
   else if (k === 'hub') workRef.value?.openHub()          // 業務管理・チェック表（User 2026-12-24）
-  else if (k === 'sheets') workRef.value?.openTemplates()
+  else if (k === 'sheets') workRef.value?.openHub('sheets')
   else if (k === 'hidden') showHidden.value = true   // 品目整理の「非表示」（D-067）
   else if (k === 'work') goTab('calendar')        // 業務・在庫は以前のタブ。メニューから重ねて開く（User決定 2026-11-28）
   else if (k === 'inventory') goTab('sessions')

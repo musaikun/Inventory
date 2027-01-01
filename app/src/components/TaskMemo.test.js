@@ -21,13 +21,13 @@ afterEach(() => { app?.unmount(); app = null; document.body.innerHTML = '' })
 const LONG = '1行目: 業者さんは 090-0000-0000\n2行目: 見積もりは明後日\n' + 'くわしく。'.repeat(40)
 
 describe('TaskMemo', () => {
-  it('進行中のシートにメモの全文が改行どおりに出る。編集で直して保存できる', async () => {
+  it('進行中の詳細にメモの全文が改行どおりに出る。編集で直して保存できる', async () => {
     const T = await import('../composables/useTasks.js')
     const t = T.addTask('2026-11-30', '冷蔵庫の修理', null, null, { progress: 'doing', note: LONG })
-    const { default: Sheet } = await import('./ProgressSheet.vue')
-    await mount(Sheet, { task: T.aliveTasks.value.find(x => x.id === t.id) })
+    const { default: Sheet } = await import('./TaskDetailPage.vue')
+    await mount(Sheet, { taskId: t.id })
     expect($('.tm-body').textContent).toBe(LONG.trim())
-    btn('編集').click(); await tick()
+    $('.tm-ed').click(); await tick()
     const ta = $('.tm-in')
     expect(ta.value).toBe(LONG.trim())
     ta.value = '部品は来週'; ta.dispatchEvent(new Event('input')); await tick()

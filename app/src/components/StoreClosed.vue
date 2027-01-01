@@ -54,7 +54,7 @@ const drop = (x: [string, string]) => { const v = now(); void save({ ...v, dates
 </template>
 
 <style scoped>
-.sc { border-radius: 14px; background: var(--surface, #fff); padding: 0 12px; font-size: 14px; }
+.sc { margin-top: 8px; border-radius: 14px; background: var(--surface, #fff); padding: 0 12px; font-size: 14px; }
 .sc summary::after { content: ''; position: absolute; right: 4px; top: 50%; transform: translateY(-50%); width: 18px; height: 18px; background: #7d949c; -webkit-mask: var(--ic-down) center/contain no-repeat; mask: var(--ic-down) center/contain no-repeat; }
 .sc[open] summary::after { transform: translateY(-50%) rotate(180deg); }
 .sc summary { position: relative; min-height: 56px; display: grid; align-content: center; gap: 2px; font-size: 15px; font-weight: 700; cursor: pointer; }

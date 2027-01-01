@@ -7,7 +7,7 @@ import {
   Sun, Lightbulb, Brush, CloudSun, TrendingUp, TrendingDown, Calendar, Sparkles, ShoppingCart, Library, Puzzle, CloudRain,
   CloudSnow, Cloud, CloudFog, CloudLightning, CloudDrizzle, ArrowUpDown, HandHelping, Type, SprayCan, Route, Snowflake,
   Plus, Check, Copy, QrCode, Info, Leaf, Volume2, X, Minus, ChevronDown, ChevronLeft, ChevronRight, Ellipsis, GripVertical, ArrowRight, ArrowUp, ArrowDown,
-  Play, Undo2, Delete, Circle,
+  Play, Undo2, Delete, Circle, History, ListChecks, SlidersHorizontal, CircleMinus,
 } from 'lucide-vue-next'
 
 export const ICONS = {
@@ -27,5 +27,7 @@ export const ICONS = {
   rain: CloudRain, snow: CloudSnow, cloud: Cloud, fog: CloudFog, thunder: CloudLightning, drizzle: CloudDrizzle, sort: ArrowUpDown,
   please: HandHelping, letter: Type, clean: SprayCan, frozen: Snowflake,
   plus: Plus, check: Check, copy: Copy, qr: QrCode,
+  // 業務の詳細の帯
+  history: History, 'list-checks': ListChecks, sliders: SlidersHorizontal, end: CircleMinus,
 }
 
