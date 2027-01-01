@@ -84,7 +84,7 @@ const dock=computed(()=>{
   if(!t) return workDock({})
   const once=t.repeat==='once', open=!(once && t.completed.length)
   return workDock({
-    done:{label:done(t)?'済みを戻す':'済みにする',pressed:done(t),run:scheduled(t,today.value)?()=>toggle(t):undefined},
+    done:{label:!done(t)?'済みにする':scheduled(t,today.value)?'済みを戻す':'済み',pressed:done(t),run:scheduled(t,today.value)?()=>toggle(t):undefined},
     later:{run:once&&open&&t.day<dayAfter(today.value)?()=>save({op:'edit',text:t.text,day:dayAfter(today.value),repeat:t.repeat},t):undefined},
     log:{sub:t.completed.length?`${t.completed.length}回`:'',run:()=>{sheet.value='log'}},
     edit:{run:open?()=>form(t):undefined},

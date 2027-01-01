@@ -68,7 +68,6 @@ describe('DoneHistory', () => {
     await vi.waitFor(() => expect(items()).toEqual(['仕込み表の確認', '製氷機の修理', '手順の確認', '換気扇の掃除']))
     expect(root().querySelector('.dh-sum').textContent).toContain('4件')
     expect(root().querySelector('.dh-sum').textContent).toContain('全員完了 1')
-    expect(root().querySelector('[data-id=g1] .dh-undo')).toBeNull()
     await pickSel('種類', 'group'); expect(items()).toEqual(['手順の確認'])
   })
 
@@ -80,6 +79,7 @@ describe('DoneHistory', () => {
 
   it('行を押すと、どの業務も詳細を開く', async () => {
     await mount()
+    expect(root().querySelectorAll('.dh-it button')).toHaveLength(3)   // 戻すボタンは行に置かない（詳細の帯だけ）
     root().querySelector('.dh-it[data-id="c"] .dh-main').click(); await tick()
     root().querySelector('.dh-it[data-id="a"] .dh-main').click(); await tick()
     expect(events).toEqual(['c', 'a'])

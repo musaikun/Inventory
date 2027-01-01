@@ -9,9 +9,10 @@ const { admin } = vi.hoisted(() => ({ admin: { value: false } }))
 vi.mock('../composables/askConfirm.js', () => ({ askText: vi.fn() }))
 vi.mock('../utils/api.js', () => ({ apiFetch: vi.fn(async () => ({ ok: true })), ApiError: Error }))
 vi.mock('../composables/storeShopCode.js', () => ({ shopCode: { value: 'SHOPAA' } }))
+vi.mock('../composables/taskActions.js', () => ({ undoDoneWork: vi.fn() }))
 vi.mock('../composables/useDeviceId.js', () => ({ isMeId: id => id === 'me' }))
 vi.mock('../composables/useAuth.js', () => ({ isAdmin: admin, isAuthenticated: { value: true }, currentStaff: { value: { id: 'me' } } }))
-vi.mock('../composables/useTasks.js', () => ({ isTaskSyncing: () => false, pullTasks: vi.fn(async () => true), isEvent: () => false, isAutoTask: () => false, isAssignedToMe: t => t.assigneeId === 'me' }))
+vi.mock('../composables/useTasks.js', () => ({ isTaskSyncing: () => false, pullTasks: vi.fn(async () => true), isEvent: () => false, isAutoTask: () => false, canToggleTask: () => true, canUndoDone: () => true, toggleTask: vi.fn(), reopenProgress: vi.fn(), isAssignedToMe: t => t.assigneeId === 'me' }))
 
 const base = { id: 't', text: '検品', updatedAt: 'v1', assign: 'person', assigneeId: 'me', createdById: 'x', startedAt: null, returnedBy: null, closedAt: null, reopenReason: null }
 function show(more, part) {
@@ -40,7 +41,7 @@ it('担当は開始と差し戻し。理由をやめたら送らない', async (
   expect(body()).toMatchObject({ claimTaskId: 't', expectedAt: 'v1', assignmentAction: 'start' })
   app.unmount()
 })
-it('登録した人は対応不要で終了でき、終えたものを元に戻せる', async () => {
+it('登録した人は対応不要で終了でき、終えると理由だけが出る（戻すのは詳細の帯）', async () => {
   const { app, task, names, press, root } = show({ createdById: 'me', assigneeId: 'y' })
   expect(names()).toEqual(['対応不要で終了'])
   askText.mockResolvedValueOnce('')
@@ -50,7 +51,7 @@ it('登録した人は対応不要で終了でき、終えたものを元に戻�
   Object.assign(task, { doneAt: 'd', closedAt: 'd', closeReason: '不要になった' })
   await nextTick()
   expect(root.textContent).toContain('不要になった')
-  expect(names()).toEqual(['元に戻す'])
+  expect(names()).toEqual([])
   app.unmount()
 })
 

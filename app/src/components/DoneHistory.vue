@@ -1,17 +1,16 @@
 <script setup lang="ts">
-import TaskRework from './TaskRework.vue'
 import type { LoadState } from '../composables/useHomeLoad.js'
 /**
  * 済んだ業務の履歴（業務管理の「完了履歴」・User 2026-11-18）。期間・種類・ジャンル・人・遅れ・文字で絞る。
  * 1か月までは端末にある分で出し、3か月・1年はサーバーから取り寄せる（端末の一覧には足さない）。
- * 行を押すと、どの業務も詳細が開く。繰り返しは「繰り返しの実施」へ。
+ * 行を押すと、どの業務も詳細が開く（済みを戻す・再対応は、詳細の帯から）。繰り返しは「繰り返しの実施」へ。
  */
 import KindTag from './KindTag.vue'
 import { ref, computed, watch } from 'vue'
 import LineIcon from './LineIcon.vue'
-import { aliveTasks, canUndoDone, type Task } from '../composables/useTasks.js'
+import { aliveTasks, type Task } from '../composables/useTasks.js'
 import { isTask } from '../composables/taskShape.js'
-import { undoDoneWork } from '../composables/taskActions.js'
+import { reworkWord } from '../composables/taskUndo.js'
 import { loadTasksFromD1 } from '../composables/useStore.js'
 import { localDateKey } from '../utils/localDate.js'
 import {useGroupTasks} from '../composables/useGroupTasks.js'
@@ -37,11 +36,6 @@ watch(days, async d => {
   else loadErr.value = '前の記録を取り寄せられませんでした。端末にある分だけ出しています'
 })
 
-async function refreshOlder() {
-  if (!fetched.value.length) return
-  const r = await loadTasksFromD1(Math.max(days.value,LOCAL_DAYS)).catch(() => null)
-  if (Array.isArray(r)) fetched.value = r.filter(isTask)
-}
 // 全員が終えた全員完了も同じ一覧と件数に入れる。終えた時刻と人が分かるのは管理者だけ
 interface TeamRow { id: string, text: string, date: string, doneAt: string, doneBy: string, kind: 'group' }
 type Row = Task | TeamRow
@@ -138,7 +132,7 @@ function tagOf(t: Row) {
                 <button type="button" class="dh-main tap" @click="emit('open', t)">
                   <span class="dh-ck" aria-hidden="true"><LineIcon name="check" /></span>
                   <span class="dh-tx">
-                    <b>{{ t.text }}</b><small v-if="t.reopenCount">再完了</small>
+                    <b>{{ t.text }}</b><small v-if="t.reopenCount">再完了</small><small v-if="reworkWord(t)">{{ reworkWord(t) }}</small>
                     <small>{{ sub(t) }}</small>
                     <small v-if="t.note" class="dh-memo">{{ t.note }}</small>
                   </span>
@@ -149,9 +143,6 @@ function tagOf(t: Row) {
                   </span>
                   <span class="dh-go" aria-hidden="true"><LineIcon name="right" /></span>
                 </button>
-                <!-- 取り消しはここだけ（進行中も同じ。取り消すと進行中に戻る・User 2026-12-07） -->
-                <TaskRework v-if="t.rework" class="dh-response" :task="t" @changed="refreshOlder" />
-                <button v-else-if="canUndoDone(t)" type="button" class="dh-undo" :aria-label="`${t.text}の済みを取り消す`" @click="undoDoneWork(t)">取り消す</button>
               </template>
             </div>
           </div>
@@ -180,8 +171,6 @@ function tagOf(t: Row) {
 .dh-list { padding-bottom: 8px; }
 .dh-day h3 { display: flex; align-items: baseline; gap: 6px; margin: 12px 2px 6px; font-size: 13px; font-weight: 900; color: var(--text); }
 .dh-day h3 small { font-size: 12px; font-weight: 700; color: var(--text-muted); }
-.dh-it:has(.dh-response) { flex-wrap:wrap }
-.dh-response { flex-basis:100%; padding-left:28px }
 .dh-it { width: 100%; display: flex; align-items: flex-start; gap: 10px; padding: 10px 6px; box-sizing: border-box; font: inherit; text-align: left; color: var(--text); }
 .dh-main { flex: 1; min-width: 0; display: flex; align-items: flex-start; gap: 10px; padding: 0; border: none; background: none; font: inherit; text-align: left; color: inherit; }
 .dh-main.tap { cursor: pointer; }
@@ -194,7 +183,6 @@ function tagOf(t: Row) {
 .dh-tags em { font-style: normal; font-size: 12px; font-weight: 900; padding: 2px 8px; border-radius: 999px; white-space: nowrap; background: #eef2f4; color: #4c6a72; }
 .dh-tags em.ok { background: #dcfce7; color: #047857; }
 .dh-tags em.late { background: #fee2e2; color: #b91c1c; }
-.dh-undo { flex: none; align-self: center; min-height: 44px; padding: 0 12px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); font: inherit; font-size: 12px; font-weight: 800; color: var(--text-muted); cursor: pointer; }
 .dh-go { flex: none; align-self: center; font-size: 18px; font-weight: 800; color: var(--text-muted); }
 .dh-empty { margin: 32px 0; text-align: center; font-size: 13.5px; font-weight: 700; color: var(--text-muted); }
 </style>

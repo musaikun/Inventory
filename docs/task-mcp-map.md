@@ -59,7 +59,7 @@ MCP の入口の全体（鍵・許可・セキュリティ）は [mcp-server.md]
 | 担当を選ぶ（人・誰でも・全員・未定） | `setTaskAssign` ← TaskAddSheet（`useTaskSubmit.ts`）・TaskRow・JournalPage | `assign`・`assigneeId`・`assigneeName` | `add_task`・`add_event`・`update_task`（`assignee`・`assign`）／名前の一覧は `list_staff` | tasks.add（直すは tasks.edit） |
 | 文面・日付・時刻・種類・管理者だけを直す | `editTask` ← TaskRow・TaskAddSheet（`useTaskSubmit.ts`）・JournalPage | `changed` 付きの差分（`taskPatch.ts`）→ `taskWrite.ts` の規則 | `update_task`（`text`・`date`・`dueTime`／`startTime`・`endTime`・`category`・`adminsOnly`・イベントは `endDate`） | tasks.edit |
 | 時刻の意味（までに・から） | `addTask`・`editTask`（`timeMode`）← QuickTime | `timeMode`（by・from・null。終わりがあれば from） | `add_task`・`update_task`（`timeMode`） | tasks.add／tasks.edit |
-| 作業の開始・差し戻し・対応不要で終了・再対応・関係する予定（0066） | `useTaskAction` ← TaskFlow・TaskRework、`addTask`（`planId`）← PlanTasks | `assignmentAction`・`planId` | なし（本人の端末だけの操作）。`list_tasks` は対応不要の業務に `notNeeded: true` を付ける | — |
+| 作業の開始・差し戻し・対応不要で終了・再対応・関係する予定（0066） | `useTaskAction` ← TaskFlow・TaskDetailPage・TaskDetailSheets（出し分けは `taskUndo.ts`）、`addTask`（`planId`）← PlanTasks | `assignmentAction`・`planId` | なし（本人の端末だけの操作）。`list_tasks` は対応不要の業務に `notNeeded: true` を付ける | — |
 | 繰り返しのスキップ・終了日・スキップの許可（0067） | `markChecklistItem`（`EVERY`）← RoutineSkip、`setRoutineOption` ← RoutineEnd | `itemId: '*'`、`endDate`・`allowSkip` | なし（MCP の保存では前の値を残す） | — |
 | 完了時に通知を受け取る | `addTask`・`editTask`（`notifyDone`）← QuickTask・TaskAddSheet | `notifyDone` | なし（MCP で足した業務の登録者は鍵で、通知の届く端末が無い） | — |
 | 業務名の「金曜」「毎週月曜」から日付・繰り返しの候補を、「15時まで」から時刻の候補を出す | `findDateWord`・`findTimeWord` ← QuickTask（押すまで変えない） | 画面だけ | なし（AI は日付を自分で決めて渡す） | — |

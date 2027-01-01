@@ -1,7 +1,7 @@
 // 業務の詳細（全面・開いたままの帯・重なり → UX-07）。狭い画面（360px）で確かめる
 import { test, expect } from '@playwright/test'
 import { acceptDialogs, registerStore } from './helpers.js'
-import { api } from './core/client.js'
+import { api, newStaff } from './core/client.js'
 
 test.use({ viewport: { width: 360, height: 640 } })
 
@@ -41,4 +41,41 @@ test('詳細の帯: 外を触っても閉じない・引き上げ・書く間は
   await expect(form).toBeVisible()
   await page.goBack(); await expect(form).toBeHidden(); await expect(wp).toBeVisible()
   await page.goBack(); await expect(page.locator('.wp')).toHaveCount(0)
+})
+
+test('詳細の帯の「済みを戻す」: 保存したあとでも、押すと戻る。ほかの人の分は理由を付けて戻す', async ({ page }) => {
+  acceptDialogs(page)
+  await page.goto('/')
+  await registerStore(page, '戻す店')
+  const [code, token] = await page.evaluate(() => [localStorage.getItem('_shop_code'), localStorage.getItem('_auth_token')])
+  const date = new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10), url = `/store/${code}/tasks`
+  const task = (id, text) => ({ id, text, date, assign: 'anyone', updatedAt: new Date().toISOString() })
+  const server = async id => (await api('GET', url, { token })).body.find(t => t.id === id)
+  const staff = await newStaff(code, token, '田中')
+  await api('POST', url, { token, body: task('u1', '牛乳の発注') })
+  await api('POST', url, { token, body: task('u2', '床の掃除') })
+  const u2 = await server('u2')
+  expect((await api('POST', url, { token: staff.token, body: { ...u2, doneAt: new Date().toISOString(), doneBy: '田中', baseUpdatedAt: u2.updatedAt } })).status).toBe(200)
+  await page.reload()
+  await page.locator('.ht-nm', { hasText: '牛乳の発注' }).first().tap()
+  const wp = page.locator('.wp').last(), done = wp.locator('[data-k=done]')
+  await done.tap()
+  await expect(done).toContainText('済みを戻す')
+  await expect.poll(async () => !!(await server('u1')).doneAt).toBe(true)
+  await page.waitForTimeout(1000)   // サーバーの返事が画面に入ったあと
+  await expect(wp.getByRole('button', { name: /戻す/ }), '戻すボタンは帯の1つだけ').toHaveCount(1)
+  await done.tap()
+  await expect(done).toContainText('済みにする')
+  await expect.poll(async () => (await server('u1')).doneAt ?? null).toBeNull()
+  await wp.locator('.wd-back').tap()
+
+  await page.evaluate(() => history.replaceState({ pt: 2, keys: ['task:u2'] }, ''))
+  await page.reload()
+  await expect(done).toContainText('済みを戻す')
+  await done.tap()
+  await page.getByRole('button', { name: '理由を付けて未完了に戻す' }).tap()
+  await page.getByPlaceholder('未完了に戻す理由').fill('やり直し')
+  await page.getByRole('button', { name: '戻す', exact: true }).tap()
+  await expect(done).toContainText('済みにする')
+  expect((await server('u2')).doneAt ?? null).toBeNull()
 })

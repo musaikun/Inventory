@@ -8,7 +8,6 @@
 import { computed, ref, onMounted, onUnmounted, watch } from 'vue'
 import WorkPage from './WorkPage.vue'
 import TaskDetailSheets, { type TaskSheet } from './TaskDetailSheets.vue'
-import TaskRework from './TaskRework.vue'
 import TaskClaimButton from './TaskClaimButton.vue'
 import JoinAsk from './JoinAsk.vue'
 import TaskFlow from './TaskFlow.vue'
@@ -17,11 +16,13 @@ import TaskMemo from './TaskMemo.vue'
 import TaskSteps from './TaskSteps.vue'
 import ProgressLog from './ProgressLog.vue'
 import CopyDatesSheet from './CopyDatesSheet.vue'
-import { canCopy, canRemind, canRepeat, canToday, canTomorrow, copySub, copyTask, copyWho, finishWork, toToday, toTomorrow, undoDoneWork } from '../composables/taskActions.js'
+import { canCopy, canRemind, canRepeat, canToday, canTomorrow, copySub, copyTask, copyWho, finishWork, toToday, toTomorrow } from '../composables/taskActions.js'
 import {
   aliveTasks, isEvent, isAutoTask, toggleTask, canToggleTask, toggleDenyReason, isMarkedByMe, isAssignedToMe, canEditTask, canRemoveTask,
-  canProgress, canUndoDone, startTask, markTaskSeen, updateProgress, idleDays, type Task,
+  canProgress, startTask, markTaskSeen, updateProgress, idleDays, type Task,
 } from '../composables/useTasks.js'
+import { reworkWord, undoUse } from '../composables/taskUndo.js'
+import { useTaskAction } from '../composables/useTaskAction.js'
 import { loadReminders, reminderAt, whenText } from '../composables/useReminders.js'
 import { canAddTemplate } from '../composables/useTemplates.js'
 import { favOfTask, sheetOf } from '../composables/workLinks.js'
@@ -92,18 +93,12 @@ const made = computed(() => { const x = t.value; return x ? [{ k: '登録', v: `
 const checked = computed(() => !!t.value && (t.value.assign === 'all' ? isMarkedByMe(t.value) || !!t.value.doneAt : !!t.value.doneAt))
 const canToggle = computed(() => !!t.value && !ev.value && canToggleTask(t.value))
 const denyMsg = computed(() => (t.value && !ev.value && !canToggle.value && !checked.value ? toggleDenyReason(t.value) : ''))
-const canFinish = computed(() => {
-  const x = t.value
-  if (!x || ev.value || x.kind === 'staff_join') return false
-  if (checked.value) return !x.rework && !x.closedAt && (x.progress || !canToggle.value ? canUndoDone(x) : true)
-  return x.progress ? canProgress(x) : canToggle.value
-})
-function finish() {
-  const x = t.value
-  if (!x) return
-  if (checked.value && (x.progress || !canToggle.value)) void undoDoneWork(x)
-  else if (x.progress) void finishWork(x)
-  else toggleTask(x.id)
+const { act, toastMsg, toastShow, toastType } = useTaskAction()
+/** 1つめのボタン: 済みにする。済んでいれば戻す・再対応（taskUndo.ts） */
+function doneUse(x: Task): WorkUses['done'] {
+  if (checked.value) return ev.value ? {} : undoUse(x, (op, done) => act(() => t.value, op, done), () => { sheet.value = 'undo' })
+  const ok = !ev.value && x.kind !== 'staff_join' && (x.progress ? canProgress(x) : canToggle.value)
+  return { label: x.assign === 'all' ? '自分の分を済み' : '済みにする', run: ok ? () => (x.progress ? finishWork(x) : toggleTask(x.id)) : undefined }
 }
 // 担当の変更・引き継ぎ・差し戻しがありうるときだけ、担当の行に「変える」を出す
 const canWho = computed(() => { const x = t.value; return !!x && !ev.value && !x.doneAt && !x.kind && !x.visibility && x.assign !== 'all' && !isAutoTask(x) && people.value.length > 1 && (isAdmin.value || isAssignedToMe(x)) })
@@ -139,7 +134,7 @@ const dock = computed(() => {
   if (!x) return workDock({})
   const at = canRemind(x) ? reminderAt(x.id) : ''
   return workDock({
-    done: { label: checked.value ? '済みを戻す' : x.assign === 'all' ? '自分の分を済み' : '済みにする', pressed: checked.value, run: canFinish.value ? finish : undefined },
+    done: doneUse(x),
     later: later(x),
     remind: { sub: at ? whenText(at) : '', on: !!at, run: canRemind(x) ? open('remind') : undefined },
     memo: memoUse(x),
@@ -175,7 +170,12 @@ const addPlan = () => { const x = t.value; if (x) emit('add', { planId: x.id, da
     </template>
     <JoinAsk v-if="t.kind === 'staff_join' && !checked && isAdmin" :task="t" />
     <p v-else-if="denyMsg" class="deny">{{ denyMsg }}</p>
-    <TaskRework v-if="t.doneAt && t.rework" :task="t" />
+    <div v-if="reworkWord(t)" class="rework">
+      <strong>{{ reworkWord(t) }}</strong>
+      <p v-if="t.reworkReason">{{ t.reworkReason }}</p>
+      <p v-if="t.reworkDue">{{ when(t.reworkDue) }}まで</p>
+      <p v-if="t.reworkAnswer">対応不要の理由：{{ t.reworkAnswer }}</p>
+    </div>
     <TaskFlow v-if="!ev" :task="t" :can-edit="canEditTask(t)" part="top" @assign="emit('add', { editTaskOf: t })" />
     <button v-if="!ev && !t.date && !t.progress && canProgress(t)" type="button" class="start" @click="start">始める（進行中にする）</button>
     <label v-if="t.progress === 'waiting' && !t.doneAt" class="wait">待っているもの<input v-model="wait" type="text" maxlength="60" :disabled="!canProgress(t)" placeholder="例：業者の見積もり" @change="updateProgress(t.id, { waitNote: wait })" /></label>
@@ -186,12 +186,15 @@ const addPlan = () => { const x = t.value; if (x) emit('add', { planId: x.id, da
     <TaskDetailSheets v-if="sheet" :task="t" :open="sheet" :log="made" @close="sheet = ''" @go="go" @say="say" />
     <CopyDatesSheet v-if="copying" :title="t.text" :sub="copySub(t)" :source="t.date" :who="copyWho(t)" @close="copying = false" @copy="doCopy" />
     <Teleport to="body"><Transition name="toast"><div v-if="msg" class="toast" data-type="success" role="status">{{ msg }}</div></Transition></Teleport>
+    <Teleport v-if="toastShow" to="body"><div class="toast" role="status" :data-type="toastType">{{ toastMsg }}</div></Teleport>
   </WorkPage>
 </template>
 
 <style scoped>
 .mini { min-height: 44px; padding: 0 14px; border: 0; border-radius: 10px; background: var(--surface); color: var(--icon); box-shadow: 0 2px 0 #b9c8d6, 0 4px 10px rgba(18,48,58,.12); font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
 .deny { margin: 8px 0 0; font-size: 13.5px; font-weight: 700; color: #3f5a62; }
+.rework { margin-top: 10px; padding: 10px 14px; border-radius: 14px; background: #fff6e6; color: #5f3700; font-size: 14px; }
+.rework p { margin: 4px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .start { width: 100%; min-height: 46px; margin-top: 10px; border: 0; border-radius: 12px; background: var(--accent); color: var(--on-accent); font: inherit; font-size: 15px; font-weight: 800; cursor: pointer; }
 .wait { display: grid; gap: 4px; margin-top: 8px; font-size: 14px; font-weight: 700; }
 .wait input { min-height: 44px; box-sizing: border-box; padding: 0 11px; border: 1.5px solid #7f9aa3; border-radius: 12px; background: #fff; color: var(--text); font: inherit; font-size: 16px; }

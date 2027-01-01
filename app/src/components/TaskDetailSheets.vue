@@ -5,22 +5,24 @@ import WorkSheet from './WorkSheet.vue'
 import TaskRemind from './TaskRemind.vue'
 import TaskClaimButton from './TaskClaimButton.vue'
 import TaskFlow from './TaskFlow.vue'
+import TaskRework from './TaskRework.vue'
 import ChangeLog from './ChangeLog.vue'
 import SheetPicker from './SheetPicker.vue'
 import { addTaskFav, favOfTask } from '../composables/workLinks.js'
 import { canEditTemplate, removeTemplate, type TaskTemplate } from '../composables/useTemplates.js'
 import { deleteTask, makeRepeat, repeatChoices, type RepeatChoice } from '../composables/taskActions.js'
 import { canRemoveTask, editTask, isEvent, newStepId, updateProgress, type Task } from '../composables/useTasks.js'
+import { useTaskAction, type TaskActionInput } from '../composables/useTaskAction.js'
 import { isAdmin } from '../composables/useAuth.js'
 import { isMeId } from '../composables/useDeviceId.js'
 import { taskOptions } from '../composables/taskFeatures.js'
 import { errorText } from '../utils/errorText.js'
 import type { WorkOpen } from '../composables/workDock.js'
 
-export type TaskSheet = 'remind' | 'who' | 'log' | 'fav' | 'repeat' | 'sheet' | 'set' | 'end'
+export type TaskSheet = 'undo' | 'remind' | 'who' | 'log' | 'fav' | 'repeat' | 'sheet' | 'set' | 'end'
 const props = defineProps<{ task: Task, open: TaskSheet, log: readonly { k: string, v: string }[] }>()
 const emit = defineEmits<{ close: [], go: [x: WorkOpen], say: [m: string] }>()
-const TITLE: Record<TaskSheet, string> = { remind: 'リマインド', who: '担当', log: '記録', fav: 'お気に入り', repeat: '繰り返しにする', sheet: 'チェック表', set: '設定', end: '終わらせる' }
+const TITLE: Record<TaskSheet, string> = { undo: '済みを戻す・再対応', remind: 'リマインド', who: '担当', log: '記録', fav: 'お気に入り', repeat: '繰り返しにする', sheet: 'チェック表', set: '設定', end: '終わらせる' }
 const fav = computed(() => favOfTask(props.task))
 const busy = ref(false), err = ref('')
 async function run(fn: () => Promise<unknown>, done: string, failed: string) {
@@ -37,13 +39,16 @@ function useSheet(x: TaskTemplate) {
   emit('say', ok ? `「${x.name}」を付けました` : 'チェック表を付けられませんでした')
   emit('close')
 }
+const { busy: sending, act, toastMsg, toastShow, toastType } = useTaskAction()
+async function rework(op: string, done: string, input: TaskActionInput | (() => Promise<TaskActionInput | null>)) { if (await act(() => props.task, op, done, input)) { emit('say', done); emit('close') } }
 function remove() { if (deleteTask(props.task)) emit('close') }
 </script>
 
 <template>
   <WorkSheet :title="TITLE[open]" @close="emit('close')">
     <p v-if="err" role="alert">{{ err }}</p>
-    <TaskRemind v-if="open === 'remind'" :task="task" @done="emit('close')" />
+    <TaskRework v-if="open === 'undo'" :task="task" :busy="sending" @run="rework" />
+    <TaskRemind v-else-if="open === 'remind'" :task="task" @done="emit('close')" />
     <template v-else-if="open === 'who'">
       <TaskClaimButton :task="task" detail part="more" /><TaskFlow :task="task" part="assign" />
     </template>
@@ -80,4 +85,5 @@ function remove() { if (deleteTask(props.task)) emit('close') }
       <button v-if="canRemoveTask(task)" type="button" class="l del" @click="remove">削除する<small>30日のうちは、業務管理の「削除済み」から戻せます</small></button>
     </template>
   </WorkSheet>
+  <Teleport v-if="toastShow" to="body"><div class="toast" role="status" :data-type="toastType">{{ toastMsg }}</div></Teleport>
 </template>

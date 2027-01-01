@@ -109,7 +109,7 @@ const dock = computed(() => {
   const c = cl.value, done = !!run.value?.complete && !run.value.skipped, mine = canEditChecklist(c)
   if (!c) return workDock({})
   return workDock({
-    done: { label: done ? '済みを戻す' : '済みにする', pressed: done, run: finish.value },
+    done: { label: !done ? '済みにする' : finish.value ? '済みを戻す' : '済み', pressed: done, run: finish.value },
     later: { label: 'スキップ', pressed: !!run.value?.skipped, run: skippable.value ? open('skip') : undefined },
     log: { sub: times.value ? `${times.value}回` : '', run: open('log') },
     edit: { run: editable.value ? () => emit('add', { editOf: c }) : undefined },
