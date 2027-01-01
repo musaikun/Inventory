@@ -4,9 +4,9 @@ import { computed } from 'vue'
 import { askText } from '../composables/askConfirm.js'
 import { canManageFlow, flowUsable } from '../composables/taskUndo.js'
 import { isMeId } from '../composables/useDeviceId.js'
-import { isAssignedToMe, taskById, type Task } from '../composables/useTasks.js'
+import { canProgress, isAssignedToMe, taskById, updateProgress, type Task } from '../composables/useTasks.js'
 import { useTaskAction } from '../composables/useTaskAction.js'
-import { isReturned } from '../services/taskFlow.js'
+import { isReturned, isWaiting, waitWords } from '../services/taskFlow.js'
 import { sinceWords } from '../services/homeWorking.js'
 import { noteStarted } from '../composables/startedWork.js'
 import { clearUndoBar, offerUndoBar } from '../composables/undoBar.js'
@@ -32,7 +32,17 @@ const run = (op: string, done: string, ask?: Parameters<typeof askText>[0]) => a
 })
 // 始めたら詳細を閉じる。ホームでは今日の一番上の「作業中」へ移る（User 2027-01-01）
 const working = computed(() => top.value && usable.value && !!props.task.startedAt && !props.task.doneAt && !props.task.progress)
-const startedBy = computed(() => `${mine.value ? 'あなた' : props.task.assigneeName || '担当'}が作業中・${sinceWords(props.task.startedAt ?? '', Date.now())}`)
+const waiting = computed(() => isWaiting(props.task))
+const startedBy = computed(() => waiting.value ? waitWords(props.task) : `${mine.value ? 'あなた' : props.task.assigneeName || '担当'}が作業中・${sinceWords(props.task.startedAt ?? '', Date.now())}`)
+// 待ち: 何を待っているかを書くと待ちになり、消すと作業に戻る（User 2027-01-01）
+const canWait = computed(() => working.value && canProgress(props.task))
+async function toggleWait() {
+  const { id } = props.task
+  clearUndoBar()
+  if (waiting.value) { updateProgress(id, { waitNote: null }); return }
+  const waitNote = await askText({ title: '待ちにする', body: '何を待っていますか。ホームの「作業中」に出ます。', placeholder: '例：業者の見積もり', maxLength: 60, ok: '待ちにする' })
+  if (waitNote && taskById(id)?.startedAt) updateProgress(id, { waitNote })
+}
 const canStop = computed(() => working.value && mine.value && taskStop.value)
 const stop = (get: () => Task | null) => { clearUndoBar(); return act(get, 'stop', '開始を取り消しました') }
 async function start() {
@@ -63,7 +73,13 @@ const close = () => run('close', '対応不要で終了しました', { title: '
     <p v-if="task.closeReason">{{ task.closeReason }}</p>
   </div>
   <button v-if="top && canStart" type="button" class="tf-start" :disabled="busy" @click="start">作業を開始</button>
-  <div v-if="working" class="tf-now"><span>{{ startedBy }}</span><button v-if="canStop" type="button" :disabled="busy" @click="stop(() => task)">開始を取り消す</button></div>
+  <div v-if="working" class="tf-now">
+    <span>{{ startedBy }}</span>
+    <div v-if="canWait || canStop">
+      <button v-if="canWait" type="button" :disabled="busy" @click="toggleWait">{{ waiting ? '作業に戻す' : '待ちにする' }}</button>
+      <button v-if="canStop" type="button" :disabled="busy" @click="stop(() => task)">開始を取り消す</button>
+    </div>
+  </div>
   <div v-if="back || closable" class="tf acts">
     <button v-if="back" type="button" :disabled="busy" @click="giveBack">{{ task.claimed ? '理由を添えて担当を返す' : '登録した人に差し戻す' }}</button>
     <button v-if="closable" type="button" :disabled="busy" @click="close">対応不要で終了</button>
@@ -75,8 +91,10 @@ const close = () => run('close', '対応不要で終了しました', { title: '
 .note p { margin: 4px 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .note .pri { min-height: 44px; border: 0; border-radius: 10px; padding: 0 14px; background: var(--accent); color: var(--on-accent); font: inherit; font-weight: 700; cursor: pointer; }
 .tf-start { min-height: 46px; padding: 0 16px; white-space: nowrap; border: 0; border-radius: 12px; background: var(--accent); color: var(--on-accent); font: inherit; font-size: 15px; font-weight: 800; cursor: pointer; }
-.tf-now { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 12px; min-height: 46px; padding: 0 14px; border-radius: 12px; background: #dbe6f7; color: var(--icon); font-size: 15px; font-weight: 700; }
-.tf-now button { min-height: 44px; padding: 0; border: 0; background: none; color: inherit; font: inherit; font-size: 14px; text-decoration: underline; cursor: pointer; }
+.tf-now { display: grid; padding: 12px 14px 0; border-radius: 12px; background: #dbe6f7; color: var(--icon); font-size: 15px; font-weight: 700; }
+.tf-now > span { padding-bottom: 12px; overflow-wrap: anywhere; }
+.tf-now > div { display: flex; gap: 24px; margin-top: -8px; }
+.tf-now button { min-width: 76px; min-height: 44px; padding: 0; border: 0; background: none; color: inherit; font: inherit; font-size: 14px; text-align: left; text-decoration: underline; cursor: pointer; }
 .acts { display: flex; flex-wrap: wrap; gap: 8px; }
 .acts button { min-height: 44px; padding: 0 12px; border: 1px solid var(--border, #d6e6ea); border-radius: 10px; background: var(--surface, #fff); color: #303130; font: inherit; font-size: 13.5px; font-weight: 700; cursor: pointer; }
 button:disabled { opacity: .5; }

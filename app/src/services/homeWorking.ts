@@ -5,6 +5,7 @@
  */
 import type { HomeRow } from './homeStatus.js'
 import type { Task } from '../composables/taskShape.js'
+import { isWaiting, waitWords } from './taskFlow.js'
 
 export interface WorkingRow { r: HomeRow, lead: string, time: string, tone: string, sub: string, wait: boolean }
 
@@ -34,10 +35,10 @@ export function workingRows(rows: readonly HomeRow[], o: { today: string, now: n
   const out = rows.flatMap((r): (WorkingRow & { at: string })[] => {
     const t = 'id' in r.ref ? o.taskOf(r.ref.id) : undefined
     if (!t || !(t.progress || t.startedAt)) return []
-    const at = t.startedAt || t.date || (t.createdAt ?? ''), wait = t.progress === 'waiting'
+    const at = t.startedAt || t.date || (t.createdAt ?? ''), wait = isWaiting(t)
     return [{
       r, at, wait, time: _when(r, t, o.today), tone: r.tag?.k ?? '', sub: [r.left, r.note].filter(Boolean).join(' ・ '),
-      lead: wait ? `待ち ${t.waitNote ?? ''}`.trim() : [o.who(r), sinceWords(at, o.now)].filter(Boolean).join('・'),
+      lead: wait ? waitWords(t) : [o.who(r), sinceWords(at, o.now)].filter(Boolean).join('・'),
     }]
   })
   return out.sort((a, b) => Number(a.wait) - Number(b.wait) || b.at.localeCompare(a.at)).map(({ at, ...x }) => x)

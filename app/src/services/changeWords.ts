@@ -72,7 +72,7 @@ function _val(k: string, v: unknown): string {
   return String(v)
 }
 
-const FLOW: Record<string, string> = { start: '作業を開始しました', return: '担当を返しました', close: '対応不要で終了しました', revive: '終了を取り消しました', ackReopen: '戻された理由を確認しました' }
+const FLOW: Record<string, string> = { start: '作業を開始しました', stop: '開始を取り消しました', return: '担当を返しました', close: '対応不要で終了しました', revive: '終了を取り消しました', ackReopen: '戻された理由を確認しました' }
 /** 1件の記録の中身の行（例「単価 ¥100 → ¥120」）。名前そのもの・内部の項目は出さない */
 const REWORK: Record<string, string> = {
   requestRework: '再対応を依頼しました', withdrawRework: '再対応の依頼を取り消しました', reopen: '未完了に戻しました',

@@ -21,6 +21,7 @@ import HomeTaskCard from './HomeTaskCard.vue'
 import HomeToday from './HomeToday.vue'
 import HomeWorking from './HomeWorking.vue'
 import { startedAhead, workingRows } from '../services/homeWorking.js'
+import { isWaiting, waitWords } from '../services/taskFlow.js'
 import { startedId } from '../composables/startedWork.js'
 import HomeRoutines from './HomeRoutines.vue'
 import {homeUpcoming} from '../services/homeUpcoming.js'
@@ -221,7 +222,7 @@ const evSub = (e: HomeEvent) => [e.time ? hmLabel(e.time) + (e.endTime ? `〜${h
 const { quickable, quickCheck, undoOf, undoCheck, clearUndo, checkOther, doneKeys } = useQuickCheck(r => emit('openItem', r))
 const own = useHomeOwn({ personal, groups, today: _nowDay, split: () => split.value, check: checkOther })
 const openRow = (r: TodayRow) => (r.src === 'shared' ? openId(r.id) : own.open(r))
-const startedSub = (r: HomeRow) => ('id' in r.ref && tasksById.value.get(r.ref.id)?.startedAt ? '作業中' : '')   // 期限超過の行だけ
+const startedSub = (r: HomeRow) => { const t = 'id' in r.ref ? tasksById.value.get(r.ref.id) : undefined; return !t?.startedAt ? '' : isWaiting(t) ? waitWords(t) : '作業中' }   // 期限超過の行だけ
 // 業務の1行（HomeTaskCard）に渡すもの
 const card = (r: HomeRow) => ({ r, quick: quickable(r), done: doneKeys.value.has(r.key), fresh: isNew(r), who: displayWho(r), sub: [startedSub(r), rowSub(r)].filter(Boolean).join(' ・ '), task: 'id' in r.ref ? tasksById.value.get(r.ref.id) : undefined })
 const openMenu = (id: string) => emit('openItem', { type: 'menu', id })

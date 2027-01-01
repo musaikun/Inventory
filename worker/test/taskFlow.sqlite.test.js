@@ -3,6 +3,8 @@ import { it, expect, vi } from 'vitest'
 import { createD1 } from './d1Harness.js'
 import { handleTaskUpsert, handleTasksGet } from '../src/taskStore.js'
 import { changeClaim } from '../src/taskClaim.js'
+import { taskWriteCheck } from '../src/taskWrite.js'
+import { taskRowToBody } from '../src/taskPatch.js'
 import { remindRework } from '../src/taskRework.js'
 
 const code = 'SHOPAA'
@@ -42,6 +44,17 @@ it('開始の取り消しは担当だけ。取り消すと始める前に戻り�
   expect((await run('a', 'stop')).ok).toBe(true)
   expect((await read('a')).startedAt).toBeNull()
   expect((await run('a', 'start')).ok).toBe(true)
+})
+it('始めた業務の「待っているもの」は担当と直せる人だけが変えられ、始め直すと消える', async () => {
+  const { h, run, read, row } = await setup()
+  await run('a', 'start')
+  const save = (id, waitNote) => { const r = row(); return taskWriteCheck(r, { ...taskRowToBody(r), waitNote }, { id, ctx: {}, staff: {} }, () => false, '2026-12-01T02:00:00.000Z') }
+  expect(save('b', '業者').deny).toContain('担当の人')
+  expect(save('b', null).deny, '変えていなければ通す').toBeUndefined()
+  expect(save('a', '業者').deny).toBeUndefined()
+  h.sqlite.exec("UPDATE tasks SET wait_note='業者'")
+  await run('a', 'stop')
+  expect(await read('a')).toMatchObject({ startedAt: null, waitNote: null })
 })
 it('差し戻しは理由が要り、担当は未定になって作った人へ届く。引き受けたものは誰でもへ', async () => {
   const { h, run, read, push } = await setup()

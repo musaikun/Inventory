@@ -9,7 +9,8 @@ it('始めた業務と何日も続く業務を1つに。新しく始めた順で
   const list = [
     { id: 'a', text: '立ち会い', date: today, dueTime: '14:00', assign: 'person', startedAt: at(30) },
     { id: 'b', text: '点検', date: '2027-01-04', dueTime: '09:00', assign: 'person', startedAt: at(5) },
-    { id: 'c', text: 'まだ', date: today },
+    { id: 'c', text: 'まだ', date: today, waitNote: '前の担当の分' },
+    { id: 'f', text: '発注', date: today, startedAt: at(1), waitNote: '店長の返事' },
     { id: 'd', text: '大掃除', date: '2026-12-29', deadline: '2027-01-05', progress: 'doing', steps: [{ done: true }, { done: false }], lastNote: { body: '窓まで' } },
     { id: 'e', text: '看板', date: today, deadline: '2026-12-31', progress: 'waiting', waitNote: '見積もり' },
   ]
@@ -19,6 +20,7 @@ it('始めた業務と何日も続く業務を1つに。新しく始めた順で
     ['点検', '田中・5分前から', '予定 1/4（月）', '', ''],
     ['立ち会い', '田中・30分前から', '14:00', '', ''],
     ['大掃除', '田中・3日前から', '1/5まで', '', 'サブタスク 1/2 ・ 窓まで'],
+    ['発注', '待ち 店長の返事', '', '', ''],
     ['看板', '待ち 見積もり', '1日遅れ', 'late', ''],
   ])
 })

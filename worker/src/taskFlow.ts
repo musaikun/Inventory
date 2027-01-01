@@ -27,9 +27,9 @@ export async function changeFlow({ db, code, actor, id, version, action, push }:
   const mine = "done_at IS NULL AND assign_mode='person' AND assignee_id=?"
   const plans: Record<string, Plan> = {
     start: { where: mine + ' AND started_at IS NULL AND progress IS NULL', binds: [actor.id],
-      set: 'started_at=?', values: [at], log: 'edit', changes: {} },
+      set: 'started_at=?,wait_note=NULL', values: [at], log: 'edit', changes: {} },
     stop: { where: mine + ' AND started_at IS NOT NULL AND progress IS NULL', binds: [actor.id],
-      set: 'started_at=NULL', values: [], log: 'edit', changes: {} },
+      set: 'started_at=NULL,wait_note=NULL', values: [], log: 'edit', changes: {} },
     // 引き受けたものは「誰でも」へ、割り振られたものは「未定」にして作った人へ返す
     return: { where: mine + ' AND handoff_to IS NULL AND (claimed_by IS NOT NULL OR created_by_id<>?)', binds: [actor.id, actor.id],
       set: "assign_mode=CASE WHEN claimed_by IS NOT NULL THEN 'anyone' ELSE 'none' END,assignee_id=NULL,assignee_name=NULL,returned_by=?,returned_name=?,return_reason=?",

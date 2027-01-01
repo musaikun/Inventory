@@ -6,6 +6,10 @@ export interface Viewer { admin: boolean, creator: boolean, assigned: boolean }
 
 /** 作業の流れに対応する Worker が返した1件か（返さない間は入口を出さない） */
 export const hasFlow = (t: Task): boolean => t.startedAt !== undefined
+/** 待ちか。進行中として登録したものは状態で、「作業を開始」したものは待っているもの（waitNote）があるかで分かる */
+export const isWaiting = (t: Task): boolean => (t.progress ? t.progress === 'waiting' : !!t.startedAt && !!t.waitNote)
+/** 「待ち 業者の見積もり」 */
+export const waitWords = (t: Task): string => `待ち ${t.waitNote ?? ''}`.trim()
 /** 差し戻された・引き継ぎ先が未定で、担当を決めるのを待っている */
 export const isReturned = (t: Task): boolean => !!t.returnedBy && t.assign === 'none' && !t.doneAt
 const REPEATED = 3

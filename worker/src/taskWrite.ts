@@ -134,7 +134,8 @@ function _editDeny(row: TaskWriteRow, body: TaskWriteBody, t: T, me: Me, wasDone
   if ((_assignChanged(row, body) || edited) && !mayEdit) {
     return wasDone ? '完了したやることは直せません' : 'このやることを直せるのは、作った人と許可された人だけです'
   }
-  if (progressTask && _progressChanged(row, body, dateChanged) && !canEdit(t, me) && !canComplete(t, me)) {
+  // 始めた普通の業務の「待っているもの」も、進行中と同じ人だけ
+  if ((progressTask ? _progressChanged(row, body, dateChanged) : _sentDiffers(body?.waitNote, row.wait_note)) && !canEdit(t, me) && !canComplete(t, me)) {
     return '進み具合を変えられるのは、担当の人・作った人・管理者だけです'
   }
   // メモ（備考）の本文は直す人（作った人・オーナー）だけ。ほかの人は経過（task_notes）として下に足す（User 2026-12-06）
