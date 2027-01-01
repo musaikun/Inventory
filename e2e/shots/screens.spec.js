@@ -262,6 +262,15 @@ const SCREENS = [
     await p.getByRole('button',{name:/お気に入りに入れる/}).click()
     await expect(p.locator('.wp [data-k=fav]')).toContainText('登録済み')
   }],
+  ['02-work-day', [], async p => {
+    await p.locator('.ht-nm',{hasText:'牛乳の発注'}).first().click()
+    await p.locator('.wp [data-k=later]').click()
+  }],
+  ['02-work-memo', [], async p => {
+    await p.locator('.ht-nm',{hasText:'牛乳の発注'}).first().click()
+    await p.locator('.wp [data-k=memo]').click()
+  }],
+  ['01-home-menu', [], async p => { await p.locator('.ht-card',{hasText:'牛乳の発注'}).first().click({button:'right'}) }],
   ['02-work-template', ['work:fav'], async p => { await p.getByRole('dialog', { name: '業務管理' }).getByRole('button', { name: /牛乳の発注/ }).click() }],
   ['02-work-sheets', ['work:sheets']],
   ['02-work-progress', [], async p => {

@@ -34,14 +34,12 @@ it('候補はこれからの日時だけ。時刻のある業務は、その30�
   expect(c({ date: '2026-12-28', dueTime: '10:20' })).toEqual(['その時刻 今日 10:20', '1時間後 今日 11:05', '明日の朝 明日 9:00'])
   expect(c({ date: '', dueTime: null })).toEqual(['1時間後 今日 11:05', '明日の朝 明日 9:00'])
 })
-it('候補を押すと入り、元に戻すと消える', async () => {
+it('候補を押すと入る。知らせるだけで「元に戻す」は出さない（User 2027-01-01）', async () => {
   const t = addTask('2026-12-28', '発注', { mode: 'anyone' }, '15:00')
   await mount(t); await press('リマインド'); await press('30分前')
   expect(api.posts).toEqual([{ taskId: t.id, at: new Date(2026, 11, 28, 14, 30).toISOString() }])
   expect(done).toHaveBeenCalled(); expect(text()).toContain('今日 14:30にリマインドします')
-  await press('元に戻す')
-  expect(api.posts[1]).toEqual({ taskId: t.id, at: null })
-  expect(host.querySelector('.tq-on')).toBeNull()
+  expect(text()).not.toContain('元に戻す')
 })
 it('入っているリマインドを見せ、取り消せる。日時も指定でき、過ぎた日時は断る', async () => {
   const t = addTask('2026-12-28', '電話', { mode: 'anyone' })

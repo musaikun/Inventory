@@ -27,7 +27,7 @@ describe('TaskMemo', () => {
     const { default: Sheet } = await import('./TaskDetailPage.vue')
     await mount(Sheet, { taskId: t.id })
     expect($('.tm-body').textContent).toBe(LONG.trim())
-    $('.tm-ed').click(); await tick()
+    btn('編集').click(); await tick()
     const ta = $('.tm-in')
     expect(ta.value).toBe(LONG.trim())
     ta.value = '部品は来週'; ta.dispatchEvent(new Event('input')); await tick()
@@ -35,12 +35,12 @@ describe('TaskMemo', () => {
     expect(T.aliveTasks.value.find(x => x.id === t.id).note).toBe('部品は来週')
     expect($('.tm-body').textContent).toBe('部品は来週')
   })
-  it('メモが無ければ「＋ 書く」。済んだものは見るだけ', async () => {
+  it('メモが無ければ何も出さない。済んだものは編集できない', async () => {
     const T = await import('../composables/useTasks.js')
     const a = T.addTask('2026-11-30', '野菜の検品')
     const { default: Memo } = await import('./TaskMemo.vue')
     await mount(Memo, { task: T.aliveTasks.value.find(x => x.id === a.id) })
-    expect(btn('書く')).toBeTruthy()
+    expect($('.tm')).toBeNull()
     app.unmount(); document.body.innerHTML = ''
     const b = T.addTask('2026-11-30', '発注', null, null, { note: '済んだメモ' })
     T.toggleTask(b.id)

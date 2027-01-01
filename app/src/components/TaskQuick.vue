@@ -1,21 +1,21 @@
 <script setup lang="ts">
-/** 「明日にする」「リマインド」「繰り返しにする」のボタン（ホームの長押しのメニュー。詳細では帯に並ぶ）。後の2つは押すと候補がその場で開く。UX-001 */
+/** 日付（今日・明日・日を選ぶ・いつか）と、「リマインド」「繰り返しにする」のボタン（ホームの長押しのメニュー。詳細では帯に並ぶ）。後の2つは押すと候補がその場で開く。UX-001 */
 import { computed, ref, watch } from 'vue'
 import LineIcon from './LineIcon.vue'
+import DayMove from './DayMove.vue'
 import TaskRemind from './TaskRemind.vue'
 import { loadReminders, reminderAt, whenText } from '../composables/useReminders.js'
-import { canRemind, canRepeat, canTomorrow, makeRepeat, repeatChoices, toTomorrow, type RepeatChoice } from '../composables/taskActions.js'
+import { canRemind, canMoveDay, canRepeat, makeRepeat, repeatChoices, type RepeatChoice } from '../composables/taskActions.js'
 import type { Task } from '../composables/useTasks.js'
 import { errorText } from '../utils/errorText.js'
 
 const props = defineProps<{ task: Task }>()
 const emit = defineEmits<{ done: [] }>()
-const tomorrow = computed(() => canTomorrow(props.task)), repeat = computed(() => canRepeat(props.task)), remind = computed(() => canRemind(props.task))
+const move = computed(() => canMoveDay(props.task)), repeat = computed(() => canRepeat(props.task)), remind = computed(() => canRemind(props.task))
 watch(remind, on => { if (on) void loadReminders() }, { immediate: true })
 const open = ref<'' | 'repeat' | 'remind'>('')
 const toggle = (k: 'repeat' | 'remind') => { open.value = open.value === k ? '' : k }
 const busy = ref(false), err = ref('')
-const move = () => { if (toTomorrow(props.task)) emit('done') }
 async function pick(c: RepeatChoice) {
   if (busy.value) return
   busy.value = true; err.value = ''
@@ -24,9 +24,9 @@ async function pick(c: RepeatChoice) {
 </script>
 
 <template>
-  <div v-if="tomorrow || repeat || remind" class="tq">
-    <div class="tq-r">
-      <button v-if="tomorrow" type="button" :disabled="busy" @click="move"><span aria-hidden="true" class="tq-a"><LineIcon name="arrow" /></span>明日にする</button>
+  <div v-if="move || repeat || remind" class="tq">
+    <DayMove v-if="move" :task="task" @done="emit('done')" />
+    <div v-if="repeat || remind" class="tq-r">
       <button v-if="remind" type="button" :disabled="busy" :aria-expanded="open === 'remind'" @click="toggle('remind')"><LineIcon name="bell" tone size="20" />リマインド</button>
       <button v-if="repeat" type="button" :disabled="busy" :aria-expanded="open === 'repeat'" @click="toggle('repeat')"><LineIcon name="repeat" size="20" tone />繰り返しにする</button>
     </div>
@@ -50,7 +50,6 @@ async function pick(c: RepeatChoice) {
 .tq-r button[aria-expanded=true] { background: #e5e6e5; }
 .tq-c button { background: #fff; box-shadow: inset 0 0 0 1.5px #8fa9b1; }
 .tq button:disabled { opacity: .5; }
-.tq-a { color: var(--icon); font-size: 18px; line-height: 20px; }
 .tq > p { margin: 0; font-size: 13.5px; color: #a11d1d; }
 .tq > .tq-on { font-weight: 700; color: #262726; }
 </style>

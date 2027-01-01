@@ -1,4 +1,4 @@
-// 登録した業務の早い操作（明日にする・定期にする・コピー・削除）。長押しのメニューと詳細の画面が同じものを使う（UX-001・User 2026-12-28）
+// 登録した業務の早い操作（日付を変える・定期にする・コピー・削除）。長押しのメニューと詳細の画面が同じものを使う（UX-001・User 2026-12-28）
 import { addTask, canEditTask, canRemoveTask, editTask, finishProgress, reopenProgress, undoDone, isAutoTask, isEvent, removeTask, restoreTask, taskById, type Task } from './useTasks.js'
 import { canEditChecklists, removeChecklist, saveChecklist, CL_NAME_MAX } from './useChecklists.js'
 import { can, staffNames } from './useAuth.js'
@@ -6,35 +6,25 @@ import { isMeId } from './useDeviceId.js'
 import { reminderOk, taskOptions } from './taskFeatures.js'
 import { askConfirm, askText, notify } from './askConfirm.js'
 import { offerUndoBar } from './undoBar.js'
-import { whoOfTask } from './taskFormState'
+import { dayWords, whoOfTask } from './taskFormState'
 import { WEEK } from './useTaskRepeat.js'
 import { localDateKey } from '../utils/localDate.js'
 
-const _at = (day: string, add = 0) => { const [y = 0, m = 1, d = 1] = day.split('-').map(Number); return new Date(y, m - 1, d + add) }
-/** 次の日 */
-export const dayAfter = (day: string): string => localDateKey(_at(day, 1))
-const _tomorrow = () => dayAfter(localDateKey())
+const _at = (day: string) => { const [y = 0, m = 1, d = 1] = day.split('-').map(Number); return new Date(y, m - 1, d) }
 const _plain = (t: Task) => !t.kind && !t.doneAt && !t.deletedAt && !isEvent(t) && !isAutoTask(t)
 /** 長押しのメニューを出す業務か（アプリが作ったもの・参加申請・予定・済みは出さない） */
 export const hasTaskMenu = (t: Task | null | undefined): boolean => !!t && _plain(t)
 
-/** 明日にできるか。進行中と、締め切りを過ぎてしまうものは日付を編集で直す */
-export const canTomorrow = (t: Task): boolean =>
-  _plain(t) && !t.progress && t.date !== _tomorrow() && (!t.deadline || t.deadline >= _tomorrow()) && canEditTask(t)
-export function toTomorrow(t: Task): boolean {
-  const { date, dueTime, endTime } = t
-  if (!canTomorrow(t) || !editTask(t.id, { date: _tomorrow() })) return false
-  offerUndoBar('明日にしました', () => editTask(t.id, { date, dueTime, endTime }))
-  return true
-}
-
-/** いつかの業務を今日にする（明日にする、の代わり） */
-export const canToday = (t: Task): boolean => _plain(t) && !t.progress && t.date === '' && canEditTask(t)
-export function toToday(t: Task): boolean {
-  const { date, dueTime, endTime } = t
-  if (!canToday(t) || !editTask(t.id, { date: localDateKey() })) return false
-  offerUndoBar('今日にしました', () => editTask(t.id, { date, dueTime, endTime }))
-  return true
+/** 日付を変えられるか（進行中は期限で持つので、編集で直す） */
+export const canMoveDay = (t: Task): boolean => _plain(t) && !t.progress && canEditTask(t)
+/** 日付を変える（'' はいつか）。できなければ理由を返す */
+export function moveDay(t: Task, day: string): string {
+  const { date, dueTime, endTime, timeMode } = t
+  if (day === date) return ''
+  if (day && t.deadline && day > t.deadline) return `締め切り（${dayWords(localDateKey(), t.deadline)}）より後にはできません`
+  if (!canMoveDay(t) || !editTask(t.id, { date: day })) return '日付を変えられませんでした'
+  offerUndoBar(`${dayWords(localDateKey(), day)}にしました`, () => editTask(t.id, { date, dueTime, endTime, timeMode }))
+  return ''
 }
 /** 進行中を済みにする。子タスクが残っていれば確かめる（User 2026-12-07） */
 export async function finishWork(t: Task): Promise<boolean> {

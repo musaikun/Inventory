@@ -438,12 +438,6 @@ export function updateProgress(id: unknown, f: { progress?: unknown, waitNote?: 
   if (f.steps !== undefined) fields.steps = _cleanSteps(f.steps)
   return _patch(id, fields)
 }
-/** いつかのものを始める: 今日から進行中（済むまで毎日出る・User決定 2026-11-07） */
-export function startTask(id: unknown): Task | null {
-  const t = _data.list.find(x => x.id === id)
-  if (!t || t.progress || !canProgress(t)) return null
-  return _patch(id, { progress: 'doing', waitNote: null, date: localDateKey(), lastNote: t.lastNote ?? null, steps: t.steps ?? [] })
-}
 /** 済みにする（進行中から） */
 export function finishProgress(id: unknown): Task | null {
   const t = _data.list.find(x => x.id === id)

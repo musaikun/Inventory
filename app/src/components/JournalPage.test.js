@@ -225,6 +225,7 @@ describe('日誌（月のカレンダー → 日を押すとタイムライン�
     expect(ad.classList.contains('progress')).toBe(true)
     expect(dt.querySelector('.dt-ad.missed')).toBeNull()               // 期限切れにはしない
     await click(ad.querySelector('.dt-ct'))
+    await click(document.body.querySelector('.wp [data-k=memo]'))
     expect(document.body.querySelector('.wp textarea[aria-label="経過"]')).not.toBeNull()
     await click(document.body.querySelector('.wp .wd-back'))
     await addForm('製氷機の修理', 'progress')

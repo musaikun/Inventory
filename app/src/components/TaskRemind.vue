@@ -16,12 +16,11 @@ const ios = isIosBrowserTab()
 async function save(at: Date | null) {
   if (busy.value) return
   if (at && !(at.getTime() > Date.now())) { err.value = 'これからの日時を選んでください'; return }
-  const id = props.task.id, before = reminderAt(id)
+  const id = props.task.id
   busy.value = true; err.value = ''
   try {
     await setReminder(id, at ? at.toISOString() : null)
-    offerUndoBar(at ? `${whenText(at)}にリマインドします` : 'リマインドを取り消しました', () =>
-      setReminder(id, before && Date.parse(before) > Date.now() ? before : null).catch(() => offerUndoBar('元に戻せませんでした', () => undefined, '閉じる')))
+    offerUndoBar(at ? `${whenText(at)}にリマインドします` : 'リマインドを取り消しました', null)
     if (pushSubscribed.value) emit('done')   // 通知がオフなら、オンにする案内を残す
   } catch (e) { err.value = errorText(e, 'リマインドを保存できませんでした。通信を確認してください') } finally { busy.value = false }
 }

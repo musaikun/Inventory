@@ -16,10 +16,10 @@ import TaskMemo from './TaskMemo.vue'
 import TaskSteps from './TaskSteps.vue'
 import ProgressLog from './ProgressLog.vue'
 import CopyDatesSheet from './CopyDatesSheet.vue'
-import { canCopy, canRemind, canRepeat, canToday, canTomorrow, copySub, copyTask, copyWho, finishWork, toToday, toTomorrow } from '../composables/taskActions.js'
+import { canCopy, canRemind, canRepeat, canMoveDay, copySub, copyTask, copyWho, finishWork } from '../composables/taskActions.js'
 import {
   aliveTasks, isEvent, isAutoTask, toggleTask, canToggleTask, toggleDenyReason, isMarkedByMe, isAssignedToMe, canEditTask, canRemoveTask,
-  canProgress, startTask, markTaskSeen, updateProgress, idleDays, type Task,
+  canProgress, markTaskSeen, updateProgress, idleDays, type Task,
 } from '../composables/useTasks.js'
 import { reworkWord, undoUse } from '../composables/taskUndo.js'
 import { useTaskAction } from '../composables/useTaskAction.js'
@@ -108,11 +108,10 @@ watch(() => !!t.value && canRemind(t.value), on => { if (on) void loadReminders(
 
 const memo = ref<InstanceType<typeof TaskMemo> | null>(null), log = ref<InstanceType<typeof ProgressLog> | null>(null)
 const open = (k: TaskSheet) => () => { sheet.value = k }
-/** 2つめのボタン: タスクは明日へ、いつかは今日へ、進行中は待ちと行き来する */
+/** 2つめのボタン: 日付を変える。進行中は待ちと行き来する */
 function later(x: Task): WorkUses['later'] {
   if (x.progress) return { label: x.progress === 'waiting' ? '進行中に戻す' : '待ちにする', icon: x.progress === 'waiting' ? 'play' : 'pause', run: canProgress(x) ? () => updateProgress(x.id, { progress: x.progress === 'waiting' ? 'doing' : 'waiting', waitNote: null }) : undefined }
-  if (x.date === '') return { label: '今日にする', run: canToday(x) ? () => toToday(x) : undefined }
-  return { run: canTomorrow(x) ? () => toTomorrow(x) : undefined }
+  return { run: canMoveDay(x) ? open('day') : undefined }
 }
 function links(x: Task): WorkUses {
   const fav = favOfTask(x), on = sheetOf(steps.value), shared = !ev.value && !x.kind && !isAutoTask(x)
@@ -154,7 +153,6 @@ let _msgT: ReturnType<typeof setTimeout> | undefined
 function say(m: string) { msg.value = m; clearTimeout(_msgT); _msgT = setTimeout(() => { msg.value = '' }, 2600) }
 onUnmounted(() => clearTimeout(_msgT))
 function doCopy(x: { dates: string[], who: string }) { copying.value = false; say(`${copyTask(props.taskId, x)}日にコピーしました`) }
-function start() { const x = t.value; if (x && startTask(x.id)) say(`「${x.text}」を始めました`) }
 function go(x: WorkOpen) { sheet.value = ''; emit('open', x) }
 const addPlan = () => { const x = t.value; if (x) emit('add', { planId: x.id, date: x.date > localDateKey() ? x.date : '' }) }
 </script>
@@ -177,7 +175,6 @@ const addPlan = () => { const x = t.value; if (x) emit('add', { planId: x.id, da
       <p v-if="t.reworkAnswer">対応不要の理由：{{ t.reworkAnswer }}</p>
     </div>
     <TaskFlow v-if="!ev" :task="t" :can-edit="canEditTask(t)" part="top" @assign="emit('add', { editTaskOf: t })" />
-    <button v-if="!ev && !t.date && !t.progress && canProgress(t)" type="button" class="start" @click="start">始める（進行中にする）</button>
     <label v-if="t.progress === 'waiting' && !t.doneAt" class="wait">待っているもの<input v-model="wait" type="text" maxlength="60" :disabled="!canProgress(t)" placeholder="例：業者の見積もり" @change="updateProgress(t.id, { waitNote: wait })" /></label>
     <PlanTasks v-if="ev" :plan="t" :can-add="can('task.create')" @add="addPlan" @open="id => emit('open', { type: 'task', id })" />
     <TaskSteps v-if="!ev && (steps.length || canProgress(t))" :task="t" />
@@ -195,7 +192,6 @@ const addPlan = () => { const x = t.value; if (x) emit('add', { planId: x.id, da
 .deny { margin: 8px 0 0; font-size: 13.5px; font-weight: 700; color: #3f5a62; }
 .rework { margin-top: 10px; padding: 10px 14px; border-radius: 14px; background: #fff6e6; color: #5f3700; font-size: 14px; }
 .rework p { margin: 4px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
-.start { width: 100%; min-height: 46px; margin-top: 10px; border: 0; border-radius: 12px; background: var(--accent); color: var(--on-accent); font: inherit; font-size: 15px; font-weight: 800; cursor: pointer; }
 .wait { display: grid; gap: 4px; margin-top: 8px; font-size: 14px; font-weight: 700; }
 .wait input { min-height: 44px; box-sizing: border-box; padding: 0 11px; border: 1.5px solid #7f9aa3; border-radius: 12px; background: #fff; color: var(--text); font: inherit; font-size: 16px; }
 </style>

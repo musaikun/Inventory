@@ -16,7 +16,8 @@ const back = computed(() => canReturn.value && (!props.part || props.part === 'a
 const closable = computed(() => canManageFlow(props.task) && !props.task.doneAt && (!props.part || props.part === 'more'))
 const usable = computed(() => flowUsable(props.task))
 const mine = computed(() => usable.value && isAssignedToMe(props.task) && !props.task.doneAt)
-const canStart = computed(() => mine.value && !props.task.startedAt && !props.task.progress)
+// いつか（日付なし）では出さない。先に日付を決める
+const canStart = computed(() => mine.value && !!props.task.date && !props.task.startedAt && !props.task.progress)
 const canReturn = computed(() => mine.value && (!props.task.handoff || props.task.handoff === 'none') && (props.task.claimed ? !!props.task.startedAt : !isMeId(props.task.createdById)))
 const returned = computed(() => usable.value && !props.task.doneAt && !!props.task.returnedBy)
 

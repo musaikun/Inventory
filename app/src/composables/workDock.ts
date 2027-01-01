@@ -13,7 +13,7 @@ export interface DockTile {
 }
 export interface DockGroup { title: string, tiles: DockTile[] }
 
-const MAIN = [['done', '済みにする', 'check'], ['later', '明日にする', 'arrow'], ['remind', 'リマインド', 'bell'], ['memo', 'メモ', 'note'], ['log', '記録', 'history'], ['edit', '編集', 'pencil']] as const
+const MAIN = [['done', '済みにする', 'check'], ['later', '日付を変える', 'date'], ['remind', 'リマインド', 'bell'], ['memo', 'メモ', 'note'], ['log', '記録', 'history'], ['edit', '編集', 'pencil']] as const
 const LINKS = [['fav', 'お気に入り', 'star'], ['repeat', '繰り返し', 'repeat'], ['sheet', 'チェック表', 'list-checks']] as const
 const OTHERS = [['set', '設定', 'sliders'], ['copy', 'コピー', 'copy'], ['end', '終わらせる', 'end']] as const
 export type WorkKey = (typeof MAIN | typeof LINKS | typeof OTHERS)[number][0]
