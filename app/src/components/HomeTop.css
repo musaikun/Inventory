@@ -21,21 +21,18 @@
 /* 1画面の高さ＝見えている枠 */
 .ht-page { flex: 0 0 100%; width: 100%; height: 100%; box-sizing: border-box; scroll-snap-align: start; scroll-snap-stop: always; display: flex; flex-direction: column;
   padding-bottom: calc(12px + env(safe-area-inset-bottom, 0px)); overflow: hidden; }
-/* 1枚目は一覧（.ht-list）だけを下へスクロールし、種類のボタン（HomeDock）は下に固定する。箱に入れない文字を背景に重ねないよう塗る（User 2026-12-31） */
+/* 1枚目は一覧（.ht-list）だけを下へスクロールし、種類のボタン（HomeDock）はその下に置く。箱に入れない文字を背景に重ねないよう塗る（User 2026-12-31） */
 .ht-page.p1 { position: relative; padding-top: 6px; padding-bottom: 0; background: var(--bg); }
 .ht-page.p2 { padding-top: 14px; }
-/* 細い帯のとき、HomeDock は下へはみ出している。hidden のままだと、はみ出した分だけ入れ物が動いて帯が浮くことがある */
-@media (max-width: 1023.98px) { .ht-page.p1 { overflow: clip; } }
 /* PC の幅では切り替えず、2つを横に並べる */
 @media (min-width: 1024px) {
   .ht-body { scroll-snap-type: none; overflow-x: hidden; overflow-y: auto; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; }
   .ht-page { width: auto; height: auto; overflow: visible; }
-  .ht-list { overflow: visible; padding-bottom: 24px; }
+  .ht-list { overflow: visible; }
 }
 .ht-today { position: relative; z-index: 1; flex: 1; min-height: 0; display: flex; flex-direction: column; color: var(--text); }
 .ht-list { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior-y: contain; -webkit-overflow-scrolling: touch;
-  /* 下は大きいボタンの高さまで空ける（HomeDock が測る）。どの大きさでも最後の行まで送れる */
-  display: grid; gap: 10px; align-content: start; padding: 4px 14px calc(var(--dock-all, 210px) + 12px); --text-muted: #3f5a62; }
+  display: grid; gap: 10px; align-content: start; padding: 4px 14px 24px; --text-muted: #3f5a62; }
 /* 見出しは HomePanel.vue、区分は HomeSection.vue。色は遅れ・期限超過の赤だけ（User 2026-12-26） */
 /* 1行: 左に「・」・右に○か ›。箱に入れず、行の間を線で区切る。長押しでメニューが出るので、文字の選択と iOS の吹き出しは出さない */
 .ht-card { position: relative; display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 3px; border: none; border-radius: 12px; background: transparent; box-sizing: border-box; width: 100%; overflow: hidden;

@@ -34,7 +34,6 @@ test('帯の開閉の重さ', async ({ page }) => {
     const b = await read(), d = k => ((b[k] - a[k]) * 1000 / 6).toFixed(0)
     console.log(name, `並べ直し ${d('LayoutDuration')}ms（${((b.LayoutCount - a.LayoutCount) / 6).toFixed(0)}回） スタイル ${d('RecalcStyleDuration')}ms スクリプト ${d('ScriptDuration')}ms 合計 ${d('TaskDuration')}ms 遅いコマ(>25ms) ${(frames.filter(x => x > 25).length / 6).toFixed(1)} 最長 ${Math.max(...frames).toFixed(0)}ms`)
   }
-  await run('ホーム', '.dk-grip')
   await page.evaluate(() => document.querySelectorAll('.ht-nm')[0].click())
   await page.waitForTimeout(1500)
   await run('詳細', '.wp .wd-grip')

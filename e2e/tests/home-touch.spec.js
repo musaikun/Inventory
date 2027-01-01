@@ -67,8 +67,7 @@ async function openDock(page) {
   acceptDialogs(page)
   await registerStore(page, '帯の店')
   await showHomePage(page, 'ホーム')
-  const grip = page.locator('.dk-grip'), size = v => expect(grip).toHaveAttribute('aria-expanded', v)
-  await expect(page.locator('.dk-big [data-k=someday]')).toBeInViewport({ ratio: 1 })   // 登録した直後も下にはみ出さない
+  await expect(page.locator('.dk-bar [data-k=someday]')).toBeInViewport({ ratio: 1 })   // 登録した直後も下にはみ出さない
   const [code, token] = await page.evaluate(() => [localStorage.getItem('_shop_code'), localStorage.getItem('_auth_token')])
   const day = n => new Date(Date.now() + 9 * 3600_000 + n * 86400_000).toISOString().slice(0, 10)
   let n = 0
@@ -77,8 +76,7 @@ async function openDock(page) {
   for (let i = 0; i < 14; i++) await add(`今日の仕事${i}`)
   await add('遅れた仕事', { date: day(-2) }); await add('明日の仕事', { date: day(1) })
   await page.reload()
-  await expect(page.locator('.dk-big [data-k=today] b')).toHaveText('14')
-  await size('true')
+  await expect(page.locator('.dk-bar [data-k=today] b')).toHaveText('14')
 
   const cdp = await page.context().newCDPSession(page)
   const touch = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] })
@@ -88,54 +86,15 @@ async function openDock(page) {
     if (x !== x2 || y !== y2) for (let i = 1; i <= n; i++) await touch('touchMove', x + (x2 - x) * i / n, y + (y2 - y) * i / n)
     await touch('touchEnd')
   }
-  /** 帯の動きが終わってから、真ん中を測る。描き直される前に測ると、前の位置が返る */
   const mid = async l => {
-    await page.evaluate(async () => {
-      const frame = () => new Promise(f => requestAnimationFrame(() => requestAnimationFrame(f)))
-      await frame()
-      await Promise.allSettled(document.querySelector('.dk').getAnimations().map(a => a.finished))
-      await frame()
-    })
     const b = await l.boundingBox()
     return [b.x + b.width / 2, b.y + b.height / 2]
   }
-  const open = async () => { await swipe(await mid(grip)); await size('true') }
-  return { grip, size, swipe, mid, open, bar: k => page.locator(`.dk-bar [data-k=${k}]`), kind: k => expect(page.locator('.ht-list [data-kind]:visible')).toHaveAttribute('data-kind', k) }
+  return { swipe, mid, bar: k => page.locator(`.dk-bar [data-k=${k}]`), kind: k => expect(page.locator('.ht-list [data-kind]:visible')).toHaveAttribute('data-kind', k) }
 }
 
-test('下の帯の開け閉め: 引く・矢印・外を押す・外を上下にスライド・戻るで閉じる。種類を選んでも閉じない', async ({ page }) => {
-  const { grip, size, swipe, mid, open, bar, kind } = await openDock(page)
-  // 一覧が動くとき
-  await swipe([195, 560], [195, 400]); await size('false')
-  await open(); await swipe([195, 200], [195, 420]); await size('false')
-
-  const [x, y] = await mid(bar('past'))
-  await swipe([x, y], [x, y - 90]); await size('true')
-  await page.locator('.dk-big [data-k=past]').tap(); await kind('past'); await size('true')
-  const [gx, gy] = await mid(grip)
-  await swipe([gx, gy], [gx, gy + 70]); await size('false')
-
-  // 期限超過は1件だけで、一覧が動かない。左右はメニューへの切り替えなので閉じない
-  await open()
-  await swipe([195, 400], [215, 402]); await size('true')
-  await swipe([195, 400], [195, 500]); await size('false')
-  await open(); await swipe([195, 400], [195, 300]); await size('false')
-
-  // 外を押す。行を押したときは詳細も開き、戻るとホーム
-  await open(); await swipe(await mid(page.locator('.ht-hd'))); await size('false')
-  await open(); await swipe(await mid(page.locator('.ht-list .ht-card:visible .ht-nm').first()))
-  const detail = page.getByRole('dialog', { name: /^タスク：/ })
-  await expect(detail).toBeVisible()
-  await page.goBack(); await expect(detail).toBeHidden(); await size('false')
-
-  await open(); await page.goBack(); await size('false')
-  await expect(bar('today')).toBeInViewport({ ratio: 1 })
-  expect(await page.evaluate(() => document.querySelector('.ht-page.p1').scrollTop), '入れ物が動いて帯が浮かない').toBe(0)
-})
-
 test('下の帯で種類を替える: なぞる・押す。指がずれても、一覧が流れていても1回で効く', async ({ page }) => {
-  const { size, swipe, mid, bar, kind } = await openDock(page)
-  await swipe([195, 560], [195, 400]); await size('false')
+  const { swipe, mid, bar, kind } = await openDock(page)
   const past = await mid(bar('past')), today = await mid(bar('today')), future = await mid(bar('future'))
   // 間の、中身の無い種類（繰り返し・進行中）は飛ばす。ホームとメニューは切り替わらない
   await swipe(today, future); await kind('future')

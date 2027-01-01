@@ -44,7 +44,7 @@ async function withGroupRule(p){
   await p.reload()
 }
 // ホームの種類を選ぶ（大きいボタンでも細い帯でも）
-async function pickKind(p,k){ await p.locator(`.dk :not([inert]) > [data-k=${k}]`).click() }
+async function pickKind(p,k){ await p.locator(`.dk [data-k=${k}]`).click() }
 // 「自分以外」を開く（開閉は端末に覚えているので、閉じているときだけ押す）
 async function openOthers(p){
   const d=p.locator('.w-others details')

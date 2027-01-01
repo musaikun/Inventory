@@ -200,8 +200,8 @@ const counts = (): Record<HomeKind, KindCount> => {
     routine: { left: runs.filter(r => !r.done).length, total: runs.length, late: runs.some(r => r.late) },
   }
 }
-const { picked, tiles, views, big, wide, setBig, outside, pick } = useHomeKinds({ counts, load: loadState, list: homeList, page })
-const dockNow = ref(0)   // 下の帯の、今見えている高さ
+const { picked, tiles, views, pick } = useHomeKinds({ counts, load: loadState, list: homeList })
+const dockNow = ref(0)   // 下の帯の高さ（「元に戻す」を出す位置）
 
 const hmLabel = (t: unknown) => String(t || '').replace(/^0/, '')
 // 行の2行目: 子タスクなど → 進行中の待ち・最後の経過（担当とメモの印は HomeRowSub）。今日の日付は右に出すので省く。イベントは期間・備考
@@ -333,7 +333,7 @@ function openApp(r: HomeRow) {
 </script>
 
 <template>
-  <div class="ht" @touchstart.passive="outside.touchstart" @touchmove.passive="outside.touchmove" @touchend.passive="outside.touchend" @click.capture="outside.click">
+  <div class="ht">
     <HomeBackground :covered="covered" />
     <!-- 上部は1行だけ（名前・店名・日付・天気・User決定 2026-11-28） -->
     <header class="ht-hd">
@@ -410,7 +410,7 @@ function openApp(r: HomeRow) {
         </div><!-- /.ht-list -->
     </section>
     <!-- 種類のボタン・カレンダー・追加（以前は右下に浮く＋。一覧に重なるので下へまとめた・User 2026-12-31） -->
-    <HomeDock :tiles="tiles" :picked="picked" :big="big" :wide="wide" :can-add="can('task.create') || !!personal?.ready" @pick="pick" @size="setBig" @shown="dockNow = $event" @calendar="emit('openCalendar')" @add="addFromHome" />
+    <HomeDock :tiles="tiles" :picked="picked" :can-add="can('task.create') || !!personal?.ready" @pick="pick" @shown="dockNow = $event" @calendar="emit('openCalendar')" @add="addFromHome" />
     </div><!-- /.p1 -->
 
     <!-- 2枚目: メニュー（最近の記録はやめた・User 2026-12-04）。業務・在庫もここから開く（下のタブはやめた・User決定 2026-11-28） -->

@@ -1,15 +1,18 @@
-// ホームの下の帯の指の動き（UX-001）: なぞると切り替わる・引くと大きさが変わる・画面の端からは動かない
+// 下の帯の指の動き（UX-001）: なぞると切り替わる・引くと開け閉めする・画面の端からは動かない
 import { it, expect, beforeEach } from 'vitest'
 import { ref } from 'vue'
 import { useDockGlide } from './useDockGlide.js'
 
-let g, seen, big, bar
+let g, home, work, seen, big, bar   // home: なぞるだけ（ホーム）。work: 引くだけ（詳細・業務管理）
 beforeEach(() => {
   seen = []; big = false
   bar = document.createElement('div')
   for (let i = 0; i < 6; i++) { const b = document.createElement('button'); b.disabled = i === 2; b.getBoundingClientRect = () => ({ left: 30 + i * 50, right: 80 + i * 50, width: 50 }); b.onclick = () => seen.push('押す'); bar.append(b) }
   Object.defineProperty(window, 'innerWidth', { configurable: true, value: 390 })
-  g = useDockGlide({ bar: ref(bar), range: () => 80, big: () => big, off: () => false, setBig: v => { seen.push(v) }, glide: i => { seen.push(i) } })
+  const o = { off: () => false }
+  home = useDockGlide({ ...o, glide: { bar: ref(bar), to: i => { seen.push(i) } } })
+  work = useDockGlide({ ...o, pull: { range: () => 80, big: () => big, setBig: v => { seen.push(v) } } })
+  g = home
 })
 const ev = (type, x, y, target = bar.children[0]) => ({ type, pointerId: 1, button: 0, clientX: x, clientY: y, target, currentTarget: null })
 const drag = (pts, last = 'pointerup') => { g.on.pointerdown(ev('pointerdown', ...pts[0])); for (const p of pts.slice(1)) g.on.pointermove(ev('pointermove', ...p)); g.on[last](ev(last, ...pts.at(-1))) }
@@ -23,6 +26,8 @@ it('なぞると指の下の種類に替わる。押せない種類は飛ばす�
   click({ isTrusted: false }); click({ detail: 0 }); expect(stopped, '自分で出した click・キーボードは通す').toBe(2)
 })
 it('上へ引くと開き、下へ引くと縮む。途中で取り上げられたら変えない', async () => {
+  drag([[100, 700], [100, 690], [100, 640]]); expect(seen, 'ホームの帯は引いても何も起きない').toEqual([])
+  g = work
   drag([[100, 700], [100, 690], [100, 640]]); expect(seen).toEqual([true])
   big = true; drag([[100, 700], [100, 712], [100, 770]]); expect(seen).toEqual([true, false])
   drag([[100, 700], [100, 712], [100, 770]], 'pointercancel'); expect(seen).toEqual([true, false])
@@ -38,6 +43,6 @@ it('ブラウザの click を待たず、離したときに押したことにす
 })
 it('押した指が少しずれても、引いたことにせず押したことにする', () => {
   drag([[100, 700], [101, 710]]); drag([[100, 700], [101, 690]]); expect(seen).toEqual(['押す', '押す'])
-  big = true; drag([[100, 700], [112, 703]]); expect(seen).toEqual(['押す', '押す', '押す'])
+  g = work; big = true; drag([[100, 700], [112, 703]]); expect(seen).toEqual(['押す', '押す', '押す'])
   drag([[100, 700], [140, 703]]); expect(seen, '大きく動いたら押したことにしない').toHaveLength(3)
 })

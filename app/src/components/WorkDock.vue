@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
- * 業務の詳細・業務管理の下の帯（UX-001・User 2027-01-01）。ホームの帯（HomeDock）と同じ見た目と動き。
- * ふだんは6つ。groups があれば、矢印か上スワイプで引き上げて残りを出す。ホームと違い、帯の外を触っても閉じない。
+ * 業務の詳細・業務管理の下の帯（UX-001・User 2027-01-01）。ホームの帯（HomeDock）と同じ見た目。
+ * ふだんは6つ。groups があれば、矢印か上スワイプで引き上げて残りを出す。帯の外を触っても閉じない。
  * 残りは初めから画面の下に置いてあり、開閉は帯を滑らせるだけ（高さを変えると、1コマごとに画面全体を並べ直して重い）
  */
 import { computed, onMounted, onUnmounted, reactive, ref, watchEffect } from 'vue'
@@ -16,7 +16,7 @@ const emit = defineEmits<{ back: [], more: [px: number] }>()
 const root = ref<HTMLElement | null>(null), rest = ref<HTMLElement | null>(null)
 const big = ref(false), more = ref(0)
 const { axis, lift, on, click } = useDockGlide({
-  bar: ref(null), range: () => more.value, big: () => big.value, off: () => !props.groups.length, setBig: v => { big.value = v }, glide: () => undefined,
+  pull: { range: () => more.value, big: () => big.value, setBig: v => { big.value = v } }, off: () => !props.groups.length,
 })
 const pull = computed(() => (axis.value === 'y' ? lift.value : big.value ? 1 : 0))
 const turn = computed(() => ({ transform: `rotate(${pull.value * 180}deg)` }))
