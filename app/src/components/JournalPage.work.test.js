@@ -3,7 +3,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 // 確認・お知らせはアプリの中のシート。答えは従来どおり confirm / alert の stub で決める（test-stubs/askConfirmBridge.js）
 vi.mock('../composables/askConfirm.js', async (orig) => (await import('../test-stubs/askConfirmBridge.js')).bridge(await orig()))
 import { createApp, h } from 'vue'
-import { tick, click, type, sheet, btn, title, nameIn, go, chosen, tile, times, pickDay, value } from '../test-stubs/workForm.js'
+import { tick, click, type, btn, title, nameIn, go, times, pickDay, show, slotValue } from '../test-stubs/workForm.js'
 
 vi.mock('../utils/api.js', () => ({ HTTP_BASE: '', WS_BASE: '', apiFetch: vi.fn(async () => ({})), setAuthInvalidatedHandler: vi.fn() }))
 vi.mock('../composables/useStore.js', async (orig) => ({ ...(await orig()), saveTaskToD1: vi.fn(async () => true), loadTasksFromD1: vi.fn(async () => []),
@@ -101,7 +101,7 @@ describe('イベント（やることではない出来事・User決定 2026-11-
     await click(host.querySelector('.dt-fab'))
     expect(title()).toBe('予定を追加')   // 過ぎた日は、種類を選ばず予定だけ
     await type(nameIn(), '貸切パーティー')
-    await type(times()[0], '18:00'); await type(times()[1], '21:00')
+    await show('時刻'); await type(times()[0], '18:00'); await type(times()[1], '21:00')
     await click(go())
     const ev = T.aliveTasks.value.find(t => t.text === '貸切パーティー')
     expect(ev).toMatchObject({ date: past, dueTime: '18:00', endTime: '21:00', category: 'event' })
@@ -136,7 +136,7 @@ describe('イベントの期間と月の線（User決定 2026-11-11）', () => {
     await click(host.querySelector('[aria-label="業務を追加"]'))
     await click(document.body.querySelector('.wk-g [data-k=event]'))
     await type(nameIn(), '店内改装')
-    await click(tile('終わる日')); await pickDay('終わる日', localDateKey(plus(2)))
+    await pickDay('終わる日', localDateKey(plus(2)))
     await click(go())
     const ev = T.aliveTasks.value.find(t => t.text === '店内改装')
     expect(ev).toMatchObject({ category: 'event', date: localDateKey(), deadline: localDateKey(plus(2)) })
@@ -151,7 +151,7 @@ describe('イベントの期間と月の線（User決定 2026-11-11）', () => {
       await click(line)
       await click(document.body.querySelector('.wp [data-k=edit]'))
       expect(title()).toBe('予定を編集')
-      expect(value('終わる日')).toBe(`${plus(2).getMonth() + 1}/${plus(2).getDate()}`)
+      expect(slotValue('終わる日')).toBe(`${plus(2).getMonth() + 1}/${plus(2).getDate()}`)
     }
   })
 })

@@ -13,6 +13,7 @@ import { localDateKey } from '../utils/localDate.js'
 import TaskFiles from './TaskFiles.vue'
 import WorkPage from './WorkPage.vue'
 import WorkSheet from './WorkSheet.vue'
+import FormPage from './FormPage.vue'
 
 const openId = ref(''), ids = ref<string[]>([])
 const { items, rules, closed, tried, failed, load, busy, error, save } = useGroupTasks(() => { openId.value = '' })
@@ -53,13 +54,12 @@ const rows = computed(() => { const r = target.value; return r ? [{ k: '繰り�
     </section>
     <TaskFiles :id="target.id" of="group" :editable="target.editable && !ended" />
     <p v-if="!target.editable && !ended && !isAdmin" class="hint">対象者の変更・終了は、作った人と管理者ができます。</p>
-    <WorkSheet v-if="sheet" :title="sheet === 'members' ? '対象者' : '終わらせる'" @close="sheet = ''">
-      <template v-if="sheet === 'members'">
-        <label v-for="p in staffNames" :key="p.id" class="ck"><input v-model="ids" type="checkbox" :value="p.id" :disabled="busy" />{{ p.name }}</label>
-        <p>{{ ids.length }}人を選んでいます。まだ誰も付けていない回から効きます。</p>
-        <button type="button" class="primary" :disabled="busy || !changed || ids.length < 2 || ids.length > 100" @click="members(target)">対象者を保存</button>
-      </template>
-      <button v-else type="button" class="l del" :disabled="busy" @click="end(target)">この繰り返しを終える<small>今日から出なくなります。これまでの記録は残ります</small></button>
+    <FormPage v-if="sheet === 'members'" icon="users" title="対象者を編集" ok="保存" :busy="busy" :disabled="!changed || ids.length < 2 || ids.length > 100" :err="error" @close="sheet = ''" @submit="members(target)">
+      <p>{{ ids.length }}人を選んでいます。まだ誰も付けていない回から効きます。</p>
+      <div class="wf-sg n2" role="group" aria-label="対象者"><button v-for="p in staffNames" :key="p.id" type="button" :aria-pressed="ids.includes(p.id)" :disabled="busy" @click="ids = ids.includes(p.id) ? ids.filter(x => x !== p.id) : [...ids, p.id]">{{ p.name }}</button></div>
+    </FormPage>
+    <WorkSheet v-if="sheet === 'end'" title="終わらせる" @close="sheet = ''">
+      <button type="button" class="l del" :disabled="busy" @click="end(target)">この繰り返しを終える<small>今日から出なくなります。これまでの記録は残ります</small></button>
     </WorkSheet>
   </WorkPage>
 </template>
@@ -70,8 +70,4 @@ const rows = computed(() => { const r = target.value; return r ? [{ k: '繰り�
 ul { list-style: none; margin: 10px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(52px, 1fr)); gap: 5px; }
 li { display: grid; justify-items: center; padding: 5px 2px; border-radius: 10px; background: #fbeae8; color: #8f322d; font-size: 13px; }
 li.ok { background: #e2f3ea; color: #146c43; }
-.ck { display: flex; align-items: center; gap: 10px; min-height: 46px; border-bottom: 1px solid #dbe6ea; overflow-wrap: anywhere; }
-.ck input { accent-color: var(--accent); width: 20px; height: 20px; }
-.primary { min-height: 48px; border: 0; border-radius: 12px; background: var(--accent); color: var(--on-accent); font: inherit; font-weight: 700; cursor: pointer; }
-.primary:disabled { opacity: .5; }
 </style>

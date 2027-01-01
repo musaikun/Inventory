@@ -21,7 +21,7 @@ const day = computed({ get: () => props.task.date, set: d => { err.value = moveD
   </div>
 </template>
 
-<style src="./sheetForm.css"></style>
+<style src="./formPage.css"></style>
 <style scoped>
 .dm :deep(button) { font-family: inherit; cursor: pointer; }
 .dm p { margin: 6px 0 0; font-size: 13.5px; color: #a11d1d; }

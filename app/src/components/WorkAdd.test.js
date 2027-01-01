@@ -13,7 +13,7 @@ async function mount() {
   host = document.createElement('div'); document.body.appendChild(host)
   app = createApp({ render: () => h(WorkAdd, { ref: x => { vm = x } }) }); app.mount(host); await tick()
 }
-const menu = () => document.body.querySelector('.wk-bg section')
+const menu = () => document.body.querySelector('.wf:has(.wk-g)')
 const pick = k => click(menu().querySelector(`[data-k="${k}"]`))
 beforeEach(() => { localStorage.clear(); sessionStorage.clear(); vi.resetModules(); localStorage.setItem('_device_name', '高木') })
 afterEach(() => { app?.unmount(); host?.remove(); app = null; document.body.innerHTML = '' })
@@ -31,7 +31,7 @@ it('種類を選ぶと、その登録だけが開く。いつかは日付が未�
 it('お気に入りが無ければ、入れ方を伝える。種類へ戻れる', async () => {
   await mount(); vm.choose(); await tick(); await pick('fav')
   expect(menu().textContent).toContain('まだありません')
-  await click(menu().querySelector('.wk-x')); expect(menu().querySelector('h3').textContent).toBe('何を追加しますか')
+  await click(menu().querySelector('footer button')); expect(menu().querySelector('h2').textContent).toBe('何を追加しますか')
 })
 it('一時保存と入力途中の続きから書ける。店が変われば閉じる', async () => {
   const { shopCode } = await import('../composables/storeShopCode.js'), { saveDraft, readDraft } = await import('../composables/workDraft.js')

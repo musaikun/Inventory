@@ -24,7 +24,7 @@ async function mount(rules){
   await open()
 }
 async function open(){ view.value.open(view.value.rules[0]); await nextTick() }
-const page=()=>document.querySelector('.wp'), sheet=()=>document.querySelector('.ws')
+const page=()=>document.querySelector('.wp'), form=()=>document.querySelector('.wf')
 async function tile(k){ page().querySelector(`[data-k=${k}]`).click(); await nextTick() }
 const btn=t=>[...document.querySelectorAll('.ws button')].find(b=>b.textContent.startsWith(t))
 const sent=()=>apiFetch.mock.calls.filter(c=>c[1]?.method==='POST'&&String(c[1].body).includes('groupTask')).map(c=>JSON.parse(c[1].body).groupTask)
@@ -33,10 +33,10 @@ it('対象者を変えて保存し、終えられる。いない人は選んだ�
   await mount([rule])
   expect(page().querySelector('dl').textContent).toContain('毎週 月・水')
   await tile('edit')
-  expect([...sheet().querySelectorAll('input[type=checkbox]')].map(x=>x.checked)).toEqual([true,true,false])
-  btn('対象者を保存').click()
+  expect([...form().querySelectorAll('[aria-label=対象者] button')].map(x=>x.getAttribute('aria-pressed'))).toEqual(['true','true','false'])
+  form().dispatchEvent(new Event('submit'))
   await vi.waitFor(()=>expect(sent()).toEqual([{op:'members',id:'r',version:2,ids:['a','b'],actor:'a'}]))
-  await vi.waitFor(()=>expect(sheet()).toBeNull())
+  await vi.waitFor(()=>expect(form()).toBeNull())
   if(!page()) await open()
   await tile('end')
   btn('この繰り返しを終える').click()

@@ -49,7 +49,7 @@ const hasBreaks = computed(() => extendedTasks.value && Array.isArray(props.cl.b
 </script>
 
 <template>
-  <WorkSheet :title="TITLE[open]" @close="emit('close')">
+  <WorkSheet :title="TITLE[open]" :page="open === 'set'" @close="emit('close')">
     <p v-if="err" role="alert">{{ err }}</p>
     <RoutineSkip v-if="open === 'skip' && run" :run="run" @done="emit('close')" />
     <template v-else-if="open === 'log'">

@@ -1,0 +1,46 @@
+/* 登録・編集・設定のページ（FormPage）と、その中の欄の共通の見た目。色と角は業務の詳細の帯（WorkTiles）にそろえる */
+.wf { --wf-x: max(18px, calc(50% - 342px)); position: fixed; inset: 0; z-index: 130; display: flex; flex-direction: column; overflow: hidden; background: var(--bg); color: var(--text); }
+.wf.still { animation: none; }
+.wf button, .wf input, .wf select, .wf textarea { font: inherit; color: inherit; }
+.wf button { cursor: pointer; }
+.wf > header { flex: none; display: flex; align-items: center; gap: 8px; margin: 0 var(--wf-x); padding-top: calc(6px + env(safe-area-inset-top, 0px)); min-height: 48px; border-bottom: 2px solid #24458c; color: var(--icon); }
+.wf > header h2 { min-width: 0; margin: 0; font-size: 19px; font-weight: 800; color: var(--text); }
+.wf > header button { margin-left: auto; min-height: 44px; padding: 0 0 0 8px; border: 0; background: none; color: var(--icon); font-size: 14px; font-weight: 700; }
+.wf-top { flex: none; display: grid; padding: 0 var(--wf-x); }
+.wf-in { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 12px; padding: 10px var(--wf-x) 14px; }
+.wf-in > * { flex: none; min-width: 0; }
+.wf-dk { position: relative; flex: none; padding: 12px var(--wf-x) calc(12px + env(safe-area-inset-bottom, 0px)); border-radius: 20px 20px 0 0; background: var(--bg); box-shadow: 0 -5px 14px rgba(18,48,58,.11); }
+.wf footer { display: grid; grid-template-columns: 2fr 3fr; gap: 10px; }
+.wf-ti { margin-bottom: 12px; }
+.wf .wf-ti .wd-g button { min-height: 52px; padding-block: 4px 5px; }
+.wf footer button { min-height: 50px; border: 0; border-radius: 13px; background: #dce7eb; font-size: 16px; font-weight: 700; }
+.wf footer button:only-child { grid-column: 1 / -1; }
+.wf footer .wf-ok { background: var(--accent); color: var(--on-accent); }
+.wf footer button:disabled { background: #7c8d94; color: #fff; cursor: default; }
+/* 知らせは帯の上に浮かせる（出ても消えても、ほかの位置は変わらない） */
+.wf-msg { position: absolute; bottom: calc(100% + 8px); left: var(--wf-x); right: var(--wf-x); z-index: 2; }
+.wf-msg > p { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 44px; margin: 0; padding: 4px 14px; border-radius: 12px; background: #fff3df; box-shadow: 0 3px 12px rgba(18,48,58,.2); color: #7a3410; font-size: 14px; font-weight: 700; }
+.wf-msg > .wf-err { background: #fde7e4; color: #a11d1d; }
+.wf-why button { flex: none; min-height: 44px; border: 0; background: none; color: var(--icon); font-weight: 700; text-decoration: underline; }
+/* 画面がとても低い（キーボードで縮む端末・横向き）ときは、設定のボタンをしまって書く場所を残す */
+@media (max-height: 440px) { .wf-ti { display: none; } .wf-dk { padding-top: 8px; } }
+/* 欄: 見出し（.wf-q・label）と入力 */
+.wf-q, .wf :is(.wf-in, .wf-top) label:where(:not(.ws-in *)) { display: grid; gap: 5px; min-width: 0; font-size: 13px; font-weight: 700; color: #3f5a62; }
+.wf :is(.wf-t, textarea, select, input:is([type=time], [type=date])) { width: 100%; min-width: 0; min-height: 48px; box-sizing: border-box; margin: 0; padding: 10px 12px; border: 1.5px solid #7f9aa3; border-radius: 12px; background: #fff; color: var(--text); font-size: 16px; font-weight: 600; line-height: 1.4; }
+.wf .wf-t { font-size: 17px; font-weight: 700; }
+.wf-in small { font-size: 13px; font-weight: 500; line-height: 1.5; color: #3f5a62; }
+/* 選ぶボタン */
+.wf-sg { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.wf-sg.n2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.wf-sg.n4 { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.wf-sg.n7 { grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 5px; }
+.wf-sg button { min-height: 46px; min-width: 0; padding: 4px; border: 0; border-radius: 12px; background: #fff; box-shadow: inset 0 0 0 1.5px #b3c5cc; color: var(--text); font-size: 14px; font-weight: 700; line-height: 1.25; overflow-wrap: anywhere; }
+.wf-sg [aria-pressed=true] { background: #24458c; color: #fff; box-shadow: none; }
+.wf-sg [aria-pressed=true] small { color: #fff; }
+/* 切り替え */
+.wf .wf-in .wf-tg { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 48px; color: var(--text); font-size: 15px; }
+.wf-tg small { display: block; }
+.wf-tg input { appearance: none; flex: none; position: relative; width: 46px; height: 28px; margin: 0; border-radius: 99px; background: #78909a; cursor: pointer; transition: background-color .15s; }
+.wf-tg input::after { content: ''; position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff; transition: transform .15s; }
+.wf-tg input:checked { background: #24458c; }
+.wf-tg input:checked::after { transform: translateX(18px); }

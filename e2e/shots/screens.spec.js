@@ -20,8 +20,9 @@ async function openRegistration(p,name='',kind='task'){
   await p.locator(`.wk-g [data-k=${kind}]`).click()
   if(name) await p.locator('.wf .wf-t').fill(name)
 }
-// 「必要なら」のボタンを押して開く・登録する
+// 下の帯の設定を開く・「日付」の中で決めるものを選ぶ・登録する
 const tile=(p,k)=>p.locator(`.wf .wd-g [data-k=${k}]`).click()
+const slot=(p,k)=>p.locator(`.wf [data-slot=${k}]`).click()
 async function save(p){ await p.locator('.wf .wf-ok').click(); await expect(p.locator('.wf')).toHaveCount(0) }
 const PDF={ name:'発注書.pdf', mimeType:'application/pdf', buffer:Buffer.from('pdf') }
 // 担当の業務を持つスタッフを1人つくる（画面を通さない）
@@ -50,11 +51,11 @@ async function openOthers(p){
   const d=p.locator('.w-others details')
   if(!await d.evaluate(e=>e.open)) await p.locator('.w-others summary').click()
 }
-// 開いた「終わる日」のカレンダーで、今日から n 日後を選ぶ
+// 「終わる日」のカレンダーで、今日から n 日後を選ぶ
 async function pickLater(p,n){
   const day=new Date(Date.now()+9*3600_000+n*86400_000).toISOString().slice(0,10)
-  await p.locator('.wf [data-panel=end] [data-day-open]').click()
-  const cell=p.locator(`.dp-bg .jm-c[data-date="${day}"]:not(.out)`)
+  await slot(p,'end')
+  const cell=p.locator(`.wf .jm-c[data-date="${day}"]:not(.out)`)
   if(!await cell.count()) await p.getByRole('button',{name:'次の月'}).last().click()
   await cell.click()
 }
@@ -123,13 +124,14 @@ const SCREENS = [
   }],
   ['01-home-pick-day', [], async p => {
     await openRegistration(p)
-    await p.locator('.wf [data-day-open]').click()
+    await p.locator('.wf').getByRole('button',{name:'次の月'}).click()
     await expect(p.locator('.registration-month .jm')).toBeVisible()
   }],
   ['01-home-personal', [], async p => {
     await openRegistration(p,'明日の準備を確認','own')
-    await tile(p,'repeat')
-    await p.locator('.wf-pn').getByRole('button',{name:'毎日',exact:true}).click()
+    await tile(p,'day')
+    await slot(p,'rule')
+    await p.locator('.wf [data-panel]').getByRole('button',{name:'毎日',exact:true}).click()
   }],
   ['01-home-monthly', [], async p => {
     await openRegistration(p,'排水口の掃除','repeat')
@@ -140,8 +142,9 @@ const SCREENS = [
   }],
   ['01-home-private-list', [], async p => {
     await openRegistration(p,'明日の準備を確認','own')
-    await tile(p,'repeat')
-    await p.locator('.wf-pn').getByRole('button',{name:'毎日',exact:true}).click()
+    await tile(p,'day')
+    await slot(p,'rule')
+    await p.locator('.wf [data-panel]').getByRole('button',{name:'毎日',exact:true}).click()
     await save(p)
     await expect(p.locator('.ht-box.rt .mine b')).toHaveText('明日の準備を確認')
     await p.reload()
@@ -159,7 +162,7 @@ const SCREENS = [
     await p.locator('.wk-g [data-k=notice]').click()
     await p.getByLabel('件名').fill('年末の営業時間について')
     await p.getByLabel('内容').fill('12月30日は17時に閉店します。\n年始の営業は1月4日からです。')
-    await p.locator('form .go').click()
+    await p.locator('.wf .wf-ok').click()
     await p.locator('.ht-bell').click()
     await expect(p.locator('.nw article').first()).toContainText('1月4日')
   }],
@@ -176,6 +179,7 @@ const SCREENS = [
     await pickKind(p,'routine')
     await p.locator('.ht-box.rt').getByRole('button',{name:'冷蔵庫の温度を開く',exact:true}).first().click()
     await p.locator('.wp [data-k=edit]').click()
+    await slot(p,'scope')
     await p.getByRole('radio',{name:'1日だけ',exact:true}).click()
     await expect(p.getByLabel('変える日')).toBeVisible()
   }],
@@ -210,8 +214,11 @@ const SCREENS = [
   // サブタスクを付けた繰り返し・チェック表だけの追加・進行中・人のいる店の担当
   ['01-home-add-list', [], async p => {
     await openRegistration(p,'開店準備','repeat')
-    await p.locator('.wf [data-row=list]').click()
+    await tile(p,'list')
     for(const t of ['照明をつける','レジを開ける']){ await p.getByLabel('サブタスクを書く').fill(t); await p.getByRole('button',{name:'足す',exact:true}).click() }
+  }],
+  ['01-home-add-weekly', [], async p => {
+    await openRegistration(p,'開店準備','repeat')
     await p.getByRole('button',{name:'毎週',exact:true}).click()
   }],
   ['01-home-add-sheet', [], async p => {
@@ -225,6 +232,7 @@ const SCREENS = [
     await withStaff(p)
     await p.reload()
     await openRegistration(p,'製氷機の修理','progress')
+    await tile(p,'who')
     await p.getByRole('button',{name:'人を選ぶ',exact:true}).click()
   }],
   ['01-home-add-close', [], async p => {
@@ -235,12 +243,10 @@ const SCREENS = [
   // 期間（日付と終わる日）: 登録・詳細・カレンダーの帯・自分のみ
   ['01-home-period-add', [], async p => {
     await openRegistration(p,'床の張り替え')
-    await tile(p,'end')
     await pickLater(p,3)
   }],
   ['02-work-period', [], async p => {
     await openRegistration(p,'壁の塗り直し')
-    await tile(p,'end')
     await pickLater(p,3)
     await save(p)
     await p.screenshot({ path: join(OUT, '01-home-period-row.png') })
@@ -263,7 +269,6 @@ const SCREENS = [
   }],
   ['01-home-own-period', [], async p => {
     await openRegistration(p,'資格の勉強','own')
-    await tile(p,'end')
     await pickLater(p,5)
     await save(p)
     await p.getByText('資格の勉強').first().click()
@@ -271,6 +276,7 @@ const SCREENS = [
   }],
   ['01-home-plan-add', [], async p => {
     await openRegistration(p,'保健所の立ち入り','event')
+    await tile(p,'time')
     await p.locator('.wf [data-row=time] input').first().fill('14:00')
     await expect(p.getByRole('dialog',{name:'予定を追加',exact:true})).toBeVisible()
   }],
@@ -335,8 +341,8 @@ const SCREENS = [
   ['02-work-routine-from', ['work:repeat'], async p => {
     await p.getByRole('dialog', { name: '業務管理' }).getByRole('button', { name: /冷蔵庫の温度/ }).first().click()
     await p.locator('.wp [data-k=edit]').click()
+    await slot(p,'scope')
     await p.getByRole('radio', { name: 'この日から' }).click()
-    await p.locator('.rs').scrollIntoViewIfNeeded()
   }],
   ['01-home-draft', [], async p => {
     await openRegistration(p,'備品を発注する')
@@ -377,10 +383,12 @@ const SCREENS = [
     await expect(async()=>{
       await openRegistration(p,'手洗いの確認','group')
     }).toPass()
+    await tile(p,'who')
     await p.locator('.wf [aria-label=対象者] button').first().click()
     await p.locator('.wf [aria-label=対象者] button').nth(1).click()
-    await tile(p,'repeat')
-    await p.locator('.wf-pn').getByRole('button',{name:'毎日',exact:true}).click()
+    await tile(p,'day')
+    await slot(p,'rule')
+    await p.locator('.wf [data-panel]').getByRole('button',{name:'毎日',exact:true}).click()
     await expect(p.locator('.wf .wf-ok')).toBeEnabled()
   }],
   // 人のいる店: 自分の分を先に、引き受けられる・担当者未定・自分以外を分ける
@@ -415,10 +423,11 @@ const SCREENS = [
   ['02-work-routine-break', ['work:repeat'], async p => {
     await p.getByRole('dialog', { name: '業務管理' }).getByRole('button', { name: /冷蔵庫の温度/ }).first().click()
     await inDock(p,'set')
-    await p.locator('.ws summary', { hasText: '期間を決めて休む' }).click()
+    await p.locator('.wf summary', { hasText: '期間を決めて休む' }).click()
     await p.getByRole('button', { name: 'この日を休む' }).click()
     await expect(p.getByRole('button', { name: '休みを取り消す' })).toBeVisible()
-    await p.locator('.ws-x').click()
+    await p.screenshot({ path: join(OUT, '02-work-routine-set.png') })
+    await p.locator('.wf footer button').click()
     await p.locator('.wp [data-k=log]').last().click()
     await expect(p.locator('.cl-row').first()).toBeVisible()
   }],

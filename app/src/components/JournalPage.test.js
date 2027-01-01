@@ -3,7 +3,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 // 確認・お知らせはアプリの中のシート。答えは従来どおり confirm / alert の stub で決める（test-stubs/askConfirmBridge.js）
 vi.mock('../composables/askConfirm.js', async (orig) => (await import('../test-stubs/askConfirmBridge.js')).bridge(await orig()))
 import { createApp, h, nextTick } from 'vue'
-import { type, sheet, title, nameIn, go, group, chosen, tile, panel, pickDay } from '../test-stubs/workForm.js'
+import { type, sheet, title, nameIn, go, group, chosen, tile, panel, pickDay, slot } from '../test-stubs/workForm.js'
 
 vi.mock('../utils/api.js', () => ({ HTTP_BASE: '', WS_BASE: '', apiFetch: vi.fn(async () => ({})), setAuthInvalidatedHandler: vi.fn() }))
 vi.mock('../composables/useStore.js', async (orig) => ({ ...(await orig()), saveTaskToD1: vi.fn(async () => true), loadTasksFromD1: vi.fn(async () => []), saveMovementToD1: vi.fn(async () => true),
@@ -332,8 +332,8 @@ describe('日誌（月のカレンダー → 日を押すとタイムライン�
     const { localDateKey } = await import('../utils/localDate.js')
     await openDay(localDateKey())
     await addForm('ゴミ出し', 'repeat')
-    await click(btn('毎月', group('いつ')))
-    await click(btn('毎日', group('いつ')))
+    await click(btn('毎月', group('繰り返し')))
+    await click(btn('毎日', group('繰り返し')))
     await click(go())
     expect(saveChecklistToD1).toHaveBeenLastCalledWith(expect.objectContaining({ name: 'ゴミ出し', items: [], repeat: 'daily' }))
   })

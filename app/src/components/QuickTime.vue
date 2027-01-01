@@ -45,7 +45,7 @@ function drop(i: number) { fields.value.splice(i, 1); if (!fields.value.length) 
 </template>
 
 <style scoped>
-/* 枠と文字は sheetForm.css */
+/* 枠と文字は formPage.css */
 .qt, label { display: grid; gap: 6px; min-width: 0; }
 .when { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; align-items: end; }
 .when > label:only-child { grid-column: 1 / -1; }

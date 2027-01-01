@@ -25,7 +25,6 @@ test('日付のカレンダー', async ({ page }) => {
   // 日付のカレンダー: 下へ払うと前の月へ。ブラウザの動き（引っ張って再読み込み）には渡さない
   await page.getByRole('button', { name: '業務を追加', exact: true }).tap()
   await page.locator('.wk-g [data-k=task]').tap()
-  await page.locator('.wf [data-day-open]').tap()
   const month = page.locator('.registration-month h2 b')
   const before = await month.textContent()
   await page.waitForTimeout(400)

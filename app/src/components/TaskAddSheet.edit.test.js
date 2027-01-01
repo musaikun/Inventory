@@ -2,7 +2,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 vi.mock('../composables/askConfirm.js', async (orig) => (await import('../test-stubs/askConfirmBridge.js')).bridge(await orig()))
 import { createApp, h } from 'vue'
-import { tick, click, type, sheet, btn, title, nameIn, go, cancel, err, group, chosen, tile, tiles, value, times, pickDay, itemTexts, addItem } from '../test-stubs/workForm.js'
+import { tick, click, type, sheet, btn, title, nameIn, go, cancel, err, group, chosen, tile, tiles, value, times, pickDay, itemTexts, addItem, show, slotValue } from '../test-stubs/workForm.js'
 
 vi.mock('../utils/api.js', () => ({ HTTP_BASE: '', WS_BASE: '', ApiError: Error, apiFetch: vi.fn(async () => ({})), setAuthInvalidatedHandler: vi.fn() }))
 vi.mock('../composables/useStore.js', async (orig) => ({ ...(await orig()), saveTaskToD1: vi.fn(async () => true), loadTasksFromD1: vi.fn(async () => []),
@@ -39,23 +39,23 @@ describe('タスク・進行中を直す', () => {
     expect(title()).toBe('進行中を編集')
     await pickDay('いつまで', key(6)); await click(go()); expect(taskById(t.id)).toMatchObject({ deadline: key(6), progress: 'doing', date: key(0) })
     app.unmount(); host.remove(); await mount({ editTaskOf: { ...taskById(t.id) } })
-    await click(btn('未定', group('いつまで'))); await click(go())
+    await show('いつまで'); await click(btn('未定', group('いつまで'))); await click(go())
     expect([taskById(t.id).deadline ?? null, taskById(t.id).progress]).toEqual([null, 'doing'])
   })
   it('期間のあるタスクは、進行中にせず期間のまま直す', async () => {
     const { addTask, taskById } = await T(), t = addTask(key(0), '床の張り替え', null, null, { deadline: key(2) })
     await mount({ editTaskOf: { ...t } }); expect(title()).toBe('タスクを編集')
-    await click(tile('終わる日')); await pickDay('終わる日', key(4)); await click(go())
+    await pickDay('終わる日', key(4)); await click(go())
     expect([taskById(t.id).deadline, taskById(t.id).progress ?? null]).toEqual([key(4), null])
   })
   it('今の担当（全員・一覧にいない人）をその言葉で出す', async () => {
     (await import('../composables/useAuth.js')).staffNames.value = [{ id: 's1', name: '佐藤' }]
     const { addTask, taskById } = await T(), t = addTask('2099-01-05', '倉庫の確認', { mode: 'all' })
     await mount({ editTaskOf: { ...t } })
-    expect(chosen('担当')).toEqual(['全員']); await click(btn('未定', group('担当'))); await click(go()); expect(taskById(t.id).assign).toBe('none')
+    await show('担当'); expect(chosen('担当')).toEqual(['全員']); await click(btn('未定', group('担当'))); await click(go()); expect(taskById(t.id).assign).toBe('none')
     app.unmount(); host.remove()
     await mount({ editTaskOf: { ...t, assign: 'person', assigneeId: 'zz', assigneeName: '田中' } })
-    expect([chosen('担当'), chosen('担当する人')]).toEqual([['人を選ぶ'], ['田中']])
+    await show('担当'); expect([chosen('担当'), chosen('担当する人')]).toEqual([['人を選ぶ'], ['田中']])
   })
   it('意味を決めていない時刻は、選ばなければそのまま。時刻の無いものは開いただけでは変更にならない', async () => {
     await features('taskOptions'); const { addTask, taskById } = await T()
@@ -70,8 +70,8 @@ describe('タスク・進行中を直す', () => {
 describe('予定・自分のみを直す', () => {
   it('予定は終わる日まで直せる', async () => {
     const { addTask, taskById } = await T(), t = addTask(key(0), '改装', null, '10:00', { category: 'event', deadline: key(2) })
-    await mount({ editEvent: { ...t } }); expect([title(), times()[0].value, value('終わる日')]).toEqual(['予定を編集', '10:00', `${Number(key(2).slice(5, 7))}/${Number(key(2).slice(8))}`])
-    await type(nameIn(), '店内改装'); await click(tile('終わる日')); await click(btn('同じ日', sheet())); await click(go())
+    await mount({ editEvent: { ...t } }); expect([title(), value('時刻'), slotValue('終わる日')]).toEqual(['予定を編集', '10:00', `${Number(key(2).slice(5, 7))}/${Number(key(2).slice(8))}`])
+    await type(nameIn(), '店内改装'); await show('終わる日'); await click(btn('なし', group('終わる日'))); await click(go())
     expect([taskById(t.id).text, taskById(t.id).deadline ?? null]).toEqual(['店内改装', null])
   })
   it('一度でも済ませた自分のみは、名前だけを直す', async () => {
@@ -79,7 +79,7 @@ describe('予定・自分のみを直す', () => {
     await mount({ editOwn: { ...own, completed: ['2026-12-01'] }, targets: { personal } })
     expect([title(), group('日付'), tiles()]).toEqual(['自分のみを編集', null, []])
     await type(nameIn(), '通院（歯科）'); await click(go()); expect(personal).toHaveBeenCalledWith({ text: '通院（歯科）', day: '2026-12-01', repeat: 'weekly:2' })
-    app.unmount(); host.remove(); await mount({ editOwn: own, targets: { personal } }); expect([tiles(), value('繰り返し')]).toEqual([['繰り返し'], '毎週 火'])
+    app.unmount(); host.remove(); await mount({ editOwn: own, targets: { personal } }); expect([tiles(), slotValue('繰り返し')]).toEqual([['日付'], '毎週 火'])
   })
 })
 
@@ -92,24 +92,24 @@ describe('繰り返しを直す', () => {
   }
   it('時刻・項目・名前を直す。持ち越しは今の設定のまま。止める・消すはこの画面に無い', async () => {
     const save = await open()
-    expect([title(), chosen('いつ'), value('時刻'), value('その他')]).toEqual(['繰り返しを編集', ['毎日'], '09:00', '持ち越す'])
+    expect([title(), chosen('繰り返し'), value('時刻'), value('その他')]).toEqual(['繰り返しを編集', ['毎日'], '09:00', '持ち越す'])
     expect([btn('一時停止', sheet()), btn('削除', sheet())]).toEqual([undefined, undefined])
     await click(tile('時刻')); await click(btn('時刻を追加', sheet())); await type(times()[1], '14:00')
-    await click(sheet().querySelector('[data-row=list]')); await click(sheet().querySelector('[aria-label="レジを消す"]')); await addItem('床'); expect(itemTexts()).toEqual(['温度', '床'])
+    await show('サブタスク'); await click(sheet().querySelector('[aria-label="レジを消す"]')); await addItem('床'); expect(itemTexts()).toEqual(['温度', '床'])
     await type(nameIn(), '朝の点検2'); await click(go()); await tick()
     expect(save.mock.calls[0][0]).toMatchObject({ id: 'c1', name: '朝の点検2', carryOver: true, dueTimes: ['09:00', '14:00'], items: [{ id: 'i1' }, { text: '床' }] }); expect(save.mock.calls[0][0]).not.toHaveProperty('onlyDate')
   })
   it('1日だけなら、その日と元の版を送る。繰り返しも変えていたら止める', async () => {
-    const save = await open(); await click(btn('1日だけ', sheet()))
+    const save = await open(); await show('変える範囲'); await click(btn('1日だけ', sheet()))
     const day = sheet().querySelector('.rs select').value; await type(nameIn(), '短縮'); await click(go()); await tick()
     expect(save.mock.calls[0][0]).toMatchObject({ id: 'c1', onlyDate: day, name: '短縮', baseUpdatedAt: 'v1' })
-    app.unmount(); host.remove(); const again = await open(); await click(btn('1日だけ', sheet())); await click(btn('毎月', group('いつ'))); await click(go()); await tick()
+    app.unmount(); host.remove(); const again = await open(); await show('変える範囲'); await click(btn('1日だけ', sheet())); await show('繰り返し'); await click(btn('毎月', group('繰り返し'))); await click(go()); await tick()
     expect(again).not.toHaveBeenCalled(); expect(err()).toContain('1日だけの変更では')
   })
   it('1回きりのチェック表は「繰り返しにする」で、毎日から始まる', async () => {
     const save = await open({ repeat: 'none', startDate: key(0), carryFrom: null }); expect(title()).toBe('タスクを編集')
     app.unmount(); host.remove(); await mount({ editOf: { ...cl, repeat: 'none', startDate: key(0) }, startKind: 'repeat' })
-    expect([title(), chosen('いつ'), sheet().querySelector('.rs')]).toEqual(['繰り返しを編集', ['毎日'], null]); await click(go()); await tick()
+    expect([title(), chosen('繰り返し'), sheet().querySelector('.rs')]).toEqual(['繰り返しを編集', ['毎日'], null]); await click(go()); await tick()
     expect(save.mock.calls[0][0]).toMatchObject({ id: 'c1', repeat: 'daily' })
   })
 })

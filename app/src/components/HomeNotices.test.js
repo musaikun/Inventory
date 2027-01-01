@@ -44,7 +44,7 @@ it('登録に失敗したら中身を残し、同じ id で送り直す', async 
   const calls = []; const send = vi.fn(async x => { calls.push(x); return calls.length > 1 })
   await mount((await import('./NoticeSheet.vue')).default, { send })
   const form = document.body.querySelector('form'), [t, b] = [form.querySelector('input'), form.querySelector('textarea')]
-  expect(form.querySelector('.go').disabled).toBe(true)
+  expect(form.querySelector('.wf-ok').disabled).toBe(true)
   t.value = '年末'; t.dispatchEvent(new Event('input')); b.value = '17時まで'; b.dispatchEvent(new Event('input')); await settle()
   form.dispatchEvent(new Event('submit')); await settle()
   expect(form.textContent).toContain('登録できませんでした'); expect(t.value).toBe('年末')

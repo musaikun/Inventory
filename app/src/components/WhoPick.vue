@@ -24,12 +24,10 @@ const on = (v: string) => (v ? who.value === v : person.value)
 </script>
 
 <template>
-  <div class="wf-q">担当
-    <div :class="['wf-sg', { n4: kinds.length === 4, n2: kinds.length === 2 }]" role="group" aria-label="担当">
-      <button v-for="x in kinds" :key="x.v" type="button" :aria-pressed="on(x.v)" @click="on(x.v) || (who = x.v)">{{ x.label }}</button>
-    </div>
-    <div v-if="person" class="wf-pn"><div class="wf-sg n2" role="group" aria-label="担当する人">
-      <button v-for="p in others" :key="p.v" type="button" :aria-pressed="who === p.v" @click="who = p.v">{{ p.name }}</button>
-    </div></div>
+  <div :class="['wf-sg', { n4: kinds.length === 4, n2: kinds.length === 2 }]" role="group" aria-label="担当">
+    <button v-for="x in kinds" :key="x.v" type="button" :aria-pressed="on(x.v)" @click="on(x.v) || (who = x.v)">{{ x.label }}</button>
+  </div>
+  <div v-if="person" class="wf-sg n2" role="group" aria-label="担当する人">
+    <button v-for="p in others" :key="p.v" type="button" :aria-pressed="who === p.v" @click="who = p.v">{{ p.name }}</button>
   </div>
 </template>

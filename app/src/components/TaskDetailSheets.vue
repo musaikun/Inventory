@@ -46,7 +46,7 @@ function remove() { if (deleteTask(props.task)) emit('close') }
 </script>
 
 <template>
-  <WorkSheet :title="TITLE[open]" @close="emit('close')">
+  <WorkSheet :title="TITLE[open]" :page="open === 'set'" @close="emit('close')">
     <p v-if="err" role="alert">{{ err }}</p>
     <TaskRework v-if="open === 'undo'" :task="task" :busy="sending" @run="rework" />
     <DayMove v-else-if="open === 'day'" :task="task" @done="emit('close')" />

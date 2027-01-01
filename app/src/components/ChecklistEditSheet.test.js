@@ -19,7 +19,7 @@ it('空ならそのまま閉じ、作りかけなら確かめる', async () => {
   await mount(); expect([title(), go().disabled]).toEqual(['チェック表を追加', true])
   await click(cancel()); expect(events).toEqual(['close']); events.length = 0
   await type(nameIn(), '閉店チェック'); await addItem('ガスの元栓')
-  const ask = vi.spyOn(window, 'confirm').mockReturnValue(false); await click(document.body.querySelector('.wf-bg'))
+  const ask = vi.spyOn(window, 'confirm').mockReturnValue(false); await click(cancel())
   expect(ask).toHaveBeenCalledWith('作りかけのチェック表を捨てて閉じますか？'); expect([events, itemTexts()]).toEqual([[], ['ガスの元栓']])
   ask.mockReturnValue(true); await click(cancel()); expect(events).toEqual(['close'])
 })

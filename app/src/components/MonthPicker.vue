@@ -35,11 +35,11 @@ function toggle(x:string){
     <select v-else v-model="offset" aria-label="月末からの日数">
       <option v-for="n in (mode==='E'?27:16)" :key="n" :value="mode+(mode==='E'?n:n-1)">{{ monthLabel(mode+(mode==='E'?n:n-1)) }}</option>
     </select>
+    <button type="button" class="clear" @click="days=[]">指定をクリア</button>
     <small v-if="mode==='B'">土日と日本の祝日を除きます。店舗独自の休業日は含めて数えます。</small>
     <small v-if="rule.startsWith('W5')">第5がない月はお休みです。毎月実施する場合は「最終」を選んでください。</small>
     <small v-if="days.some(d=>Number(d)>28)">指定日がない月は月末です。月末から数える場合は「月末の何日前」を選べます。</small>
     <small v-if="next.length" aria-live="polite">次回から {{ next.join('、') }}</small>
-    <button type="button" class="clear" @click="days=[]">指定をクリア</button>
   </div>
 </template>
 <style scoped>

@@ -1,7 +1,7 @@
 <script setup lang="ts">
-/** チェック表（項目の並び）を作る・直すシート。「何を追加しますか」・チェック表の詳細・業務管理の一覧から開く。形は業務の登録・編集と同じ（SheetForm） */
+/** チェック表（項目の並び）を作る・直すシート。「何を追加しますか」・チェック表の詳細・業務管理の一覧から開く。形は業務の登録・編集と同じ（FormPage） */
 import { ref } from 'vue'
-import SheetForm from './SheetForm.vue'
+import FormPage from './FormPage.vue'
 import ItemsEdit from './ItemsEdit.vue'
 import { useEscapeKey } from '../composables/useEscapeKey.js'
 import { askConfirm } from '../composables/askConfirm.js'
@@ -37,8 +37,8 @@ useEscapeKey(() => { void close() })
 </script>
 
 <template>
-  <SheetForm icon="list-checks" :title="id ? 'チェック表を編集' : 'チェック表を追加'" :ok="id ? '保存' : '登録'" :busy="busy" :disabled="!name.trim() || !(items.length || list?.draft.trim())" :err="err" @close="close" @submit="save">
+  <FormPage icon="list-checks" :title="id ? 'チェック表を編集' : 'チェック表を追加'" :ok="id ? '保存' : '登録'" :busy="busy" :disabled="!name.trim() || !(items.length || list?.draft.trim())" :err="err" @close="close" @submit="save">
     <label>チェック表の名前<input v-model="name" type="text" class="wf-t" :maxlength="TEMPLATE_NAME_MAX" placeholder="例&#x3000;閉店チェック" autocomplete="off" enterkeyhint="done" /></label>
     <div class="wf-q">項目<ItemsEdit ref="list" v-model="items" /></div>
-  </SheetForm>
+  </FormPage>
 </template>

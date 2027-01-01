@@ -1,9 +1,9 @@
 <script setup lang="ts">
 /**
- * 登録・編集のサブタスク（UX-001・User 2027-01-01）。「サブタスクを追加」を押すと、すぐ書ける。
+ * 登録・編集のサブタスク（UX-001・User 2027-01-01）。帯の「サブタスク」を押すと、すぐ書ける。
  * 作ってあるチェック表から入れることも、書いたサブタスクをチェック表として登録することもできる（登録するのは写し。あとで直しても互いに変わらない）
  */
-import { nextTick, ref } from 'vue'
+import { onBeforeUnmount, onMounted, ref } from 'vue'
 import LineIcon from './LineIcon.vue'
 import ItemsEdit from './ItemsEdit.vue'
 import { CL_ITEMS_MAX } from '../composables/useChecklists.js'
@@ -13,10 +13,10 @@ import { copyItems, type FormItem, type TaskForm } from '../composables/taskForm
 
 const props = defineProps<{ form: TaskForm }>()
 const { items } = props.form
-const open = ref(items.value.length > 0), picking = ref(false), root = ref<HTMLElement | null>(null), edit = ref<InstanceType<typeof ItemsEdit> | null>(null)
+const picking = ref(false), root = ref<HTMLElement | null>(null), edit = ref<InstanceType<typeof ItemsEdit> | null>(null)
 const canSave = useStepsToChecklist(items)
 const said = ref(''), added = ref<FormItem[]>([])   // 知らせと、チェック表から今入れた分（その分だけ取り消せる）
-async function begin() { open.value = true; await nextTick(); root.value?.querySelector<HTMLInputElement>('.ie-a input')?.focus() }
+onMounted(() => { if (!items.value.length) root.value?.querySelector<HTMLInputElement>('.ie-a input')?.focus() })
 function pick(t: TaskTemplate) {
   edit.value?.add()
   const add = copyItems(t.data?.items)
@@ -32,29 +32,31 @@ async function keep() {
   const n = await saveStepsAsChecklist(items.value, props.form.name.value.trim())
   if (n) { added.value = []; said.value = `チェック表「${n}」に登録しました` }
 }
-defineExpose({ flush: () => edit.value?.add() })
+const flush = () => edit.value?.add()
+onBeforeUnmount(flush)   // 書きかけのまま、ほかの設定へ移っても残す
+defineExpose({ flush })
 </script>
 
 <template>
-  <button v-if="!open" type="button" class="wi-b" data-row="list" @click="begin"><LineIcon name="plus" size="20" stroke="2.4" />サブタスクを追加</button>
-  <div v-else ref="root" class="wf-q" data-row="list">サブタスク
-    <ItemsEdit ref="edit" v-model="items" word="サブタスク" />
-    <p v-if="said" role="status">{{ said }}<button v-if="added.length" type="button" @click="undo">取り消す</button></p>
-    <div v-if="checklistTemplates.length || canSave" class="wi-m">
-      <button v-if="checklistTemplates.length" type="button" :aria-expanded="picking" @click="picking = !picking"><LineIcon name="list-checks" size="18" />チェック表から入れる</button>
-      <button v-if="canSave" type="button" @click="keep"><LineIcon name="save" size="18" />チェック表として登録</button>
-    </div>
-    <div v-if="picking" class="wf-sg n2" role="group" aria-label="入れるチェック表">
-      <button v-for="t in checklistTemplates" :key="t.id" type="button" @click="pick(t)">{{ t.name }}<br /><small>{{ t.data?.items?.length ?? 0 }}個</small></button>
-    </div>
+  <div ref="root" class="wi" data-row="list">
+    <ItemsEdit ref="edit" v-model="items" word="サブタスク" :hide="picking">
+      <div class="wi-m">
+        <button v-if="checklistTemplates.length" type="button" :aria-expanded="picking" @click="picking = !picking"><LineIcon name="list-checks" size="18" />チェック表から入れる</button>
+        <button type="button" :disabled="!canSave" @click="keep"><LineIcon name="save" size="18" />チェック表として登録</button>
+      </div>
+      <p role="status">{{ said || (items.length ? `${items.length}個` : '') }}<button v-if="added.length" type="button" @click="undo">取り消す</button></p>
+      <div v-if="picking" class="wf-sg n2" role="group" aria-label="入れるチェック表">
+        <button v-for="t in checklistTemplates" :key="t.id" type="button" @click="pick(t)">{{ t.name }}<br /><small>{{ t.data?.items?.length ?? 0 }}個</small></button>
+      </div>
+    </ItemsEdit>
   </div>
 </template>
 
 <style scoped>
-.wf-q { grid-template-columns: minmax(0, 1fr); }
-.wi-b { display: flex; align-items: center; gap: 10px; min-height: 50px; padding: 0 12px; border: 0; border-radius: 12px; background: #fff; box-shadow: 0 2px 0 #b9c8d6, 0 4px 10px rgba(18,48,58,.12); color: var(--icon); font: inherit; font-size: 15px; font-weight: 700; text-align: left; cursor: pointer; }
+.wi { min-width: 0; }
 .wi-m { display: flex; flex-wrap: wrap; gap: 0 18px; }
-.wi-m button, p button { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0; border: 0; background: none; color: var(--icon); font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
-p { display: flex; flex-wrap: wrap; align-items: center; gap: 0 14px; margin: 0; color: var(--text); font-size: 14px; font-weight: 700; }
+.wi-m button, p button { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0; border: 0; background: none; color: var(--icon); font-size: 14px; font-weight: 700; }
+.wi-m button:disabled { color: #6b7f87; cursor: default; }
+p { display: flex; align-items: center; justify-content: space-between; gap: 0 14px; min-height: 44px; margin: -10px 0; font-size: 14px; font-weight: 700; }
 p button { text-decoration: underline; }
 </style>
