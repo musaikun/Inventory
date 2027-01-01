@@ -11,6 +11,8 @@ import SettingsGeneral from './SettingsGeneral.vue'
 import ImportFormatHelp from './ImportFormatHelp.vue'
 import { useSettingsImport } from '../composables/useSettingsImport'
 import { pendingImportFile } from '../composables/appMenuState.js'
+import { stocktakeOpen } from '../composables/stocktakeLock.js'
+import { sessionMode } from '../composables/sessionScreenState.js'
 import { showsSection, settingsTitle } from '../utils/settingsSections'
 
 const props = withDefaults(defineProps<{
@@ -27,6 +29,8 @@ const emit = defineEmits<{
 useEscapeKey(() => emit('close'))
 
 const _show = (s: string) => showsSection(props.section, s)
+// 棚卸の画面を開いているとき（ホームを通らずに再読み込みで戻ったときも）は、一覧を読む前でも棚卸の最中
+const stocktakeNow = computed(() => stocktakeOpen.value || (props.canRestore && sessionMode.value === 'stock'))
 const sheetTitle = computed(() => settingsTitle(props.section))
 
 const { config, itemCount } = useConfig()
@@ -241,6 +245,7 @@ function onRecipeDrop(e: DragEvent)    { recipeDragging.value = false; handleFil
     :recipe-shape="previewSource.recipeShape"
     :matched-recipe="previewSource.matchedRecipe"
     :filename="previewSource.filename"
+    :stocktake-open="stocktakeNow"
     @imported="onPreviewImported"
     @map-columns="onPreviewMapColumns"
     @close="previewSource = null"

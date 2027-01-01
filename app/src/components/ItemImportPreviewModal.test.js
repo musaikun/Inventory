@@ -213,6 +213,33 @@ describe('取込方法の切り替え', () => {
   })
 })
 
+describe('棚卸の最中', () => {
+  it('全入れ替えは選べず理由が出る。追加・更新は取り込める', async () => {
+    cfg.setEmptyList(); cfg.addItem('玉ねぎ', 0, '', 'kg')
+    const { events, text } = await mount({ csvText: `${HEAD}\nレタス,玉,100,野菜,`, stocktakeOpen: true })
+    expect(host.querySelector('input[value="replace"]').disabled).toBe(true)
+    expect(host.querySelector('input[value="merge"]').disabled).toBe(false)
+    expect(text()).toContain('棚卸が終わると使えます')
+    await click('取り込む'); await new Promise(r => setTimeout(r, 30))
+    expect(events.imported).toHaveLength(1)
+    expect(cfg.config.order).toEqual(expect.arrayContaining(['玉ねぎ', 'レタス']))
+  })
+
+  it('全入れ替えを選んで確かめた後に棚卸が始まったら、実行できない', async () => {
+    cfg.setEmptyList(); cfg.addItem('玉ねぎ', 0, '', 'kg')
+    const { ref } = await import('vue')
+    const open = ref(false)
+    const { text } = await mount({ csvText: `${HEAD}\nレタス,玉,100,野菜,`, get stocktakeOpen() { return open.value } })
+    await pickRadio('全入れ替え'); await pickRadio('上記を理解')
+    const btn = () => [...host.querySelectorAll('button')].find(b => b.textContent.includes('全入れ替えする'))
+    expect(btn().disabled).toBe(false)
+    open.value = true; await nextTick()
+    expect(btn().disabled).toBe(true)
+    expect(text()).toContain('棚卸が終わると使えます')
+    expect(cfg.config.order).toEqual(['玉ねぎ'])
+  })
+})
+
 describe('閉じる操作', () => {
   it('キャンセルは close を1回だけ出し、config を変更しない', async () => {
     cfg.loadFromCSV(`${HEAD}\n既存,箱,120,野菜,`)

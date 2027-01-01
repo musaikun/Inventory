@@ -11,6 +11,7 @@ import LineIcon from './LineIcon.vue'
 import { can, denyMessage } from '../composables/useAuth.js'
 import { ref, computed, onUnmounted } from 'vue'
 import { settingsSection } from '../composables/appMenuState.js'
+import { stocktakeOpen, STOCKTAKE_LOCK_TEXT } from '../composables/stocktakeLock.js'
 import { useDataImport } from '../composables/useDataImport.js'
 import DeliveryImportModal from './DeliveryImportModal.vue'
 import PastStocktakeImportModal from './PastStocktakeImportModal.vue'
@@ -121,17 +122,18 @@ defineExpose({ open: openPicker })
             <div v-if="activeHelp === 'import'" class="mm-help">{{ HELP.import }}</div>
           </div>
           <div class="mm-row-wrap">
-            <button class="mm-row" @click="runPick(pickDelivery)">
+            <button class="mm-row" :class="{ off: stocktakeOpen }" :aria-disabled="stocktakeOpen" @click="stocktakeOpen || runPick(pickDelivery)">
               <span class="mm-row-ico"><LineIcon name="receipt" tone /></span>
               <span class="mm-row-body">
                 <span class="mm-row-title">過去の納品</span>
-                <span class="mm-row-sub">
+                <span v-if="stocktakeOpen" class="mm-row-sub">{{ STOCKTAKE_LOCK_TEXT }}</span>
+                <span v-else class="mm-row-sub">
                   CSV・Excel・PDF から（既定は入庫・種別列で出庫も）
                   <template v-if="deliveryRecipes">・覚えている読み方: {{ deliveryRecipes }}</template>
                 </span>
               </span>
               <span class="mm-help-btn" :class="{ on: activeHelp === 'delivery' }" @click.stop="toggleHelp('delivery')">?</span>
-              <span class="mm-row-arrow"><LineIcon name="arrow" /></span>
+              <span class="mm-row-arrow"><LineIcon :name="stocktakeOpen ? 'lock' : 'arrow'" /></span>
             </button>
             <div v-if="activeHelp === 'delivery'" class="mm-help">
               {{ HELP.delivery }}
@@ -179,6 +181,7 @@ defineExpose({ open: openPicker })
       :filename="deliveryFilename"
       :ctx="importCtx"
       :existing-movements="existingMovements()"
+      :stocktake-open="stocktakeOpen"
       @imported="onDeliveryImported"
       @map-columns="mapDeliveryColumns"
       @close="closeDelivery"
@@ -236,7 +239,9 @@ defineExpose({ open: openPicker })
   background: #fff; border: 1px solid #d6e6ea; border-radius: 12px;
   padding: 14px; margin-bottom: 12px; cursor: pointer; text-align: left;
 }
-.mm-row:active { background: #edf5f7; }
+.mm-row.off { background: #f6f7f7; cursor: not-allowed; }
+.mm-row.off .mm-row-ico, .mm-row.off .mm-row-title { opacity: 0.5; }
+.mm-row:not(.off):active { background: #edf5f7; }
 .mm-row-ico { font-size: 20px; }
 .mm-row-body { flex: 1; min-width: 0; }
 .mm-row-title { display: block; font-size: 15px; font-weight: 700; color: #1f3d45; }

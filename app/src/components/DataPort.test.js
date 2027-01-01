@@ -46,6 +46,7 @@ afterEach(async () => {
   Object.assign(H, { can: true, notified: [], delivery: [], stocktake: [], dismissed: 0, saved: 0 })
   H.st.askRecipe.value = null; H.st.savedRecipe.value = ''
   const { settingsSection } = await import('../composables/appMenuState.js'); settingsSection.value = null
+  const { stocktakeOpen } = await import('../composables/stocktakeLock.js'); stocktakeOpen.value = false
 })
 const $ = s => document.querySelector(s)
 const rows = () => [...document.querySelectorAll('.mm-row')].map(r => [r.querySelector('.mm-row-title').textContent, r.querySelector('.mm-row-sub').textContent.replace(/\s+/g, ' ').trim()])
@@ -61,6 +62,27 @@ describe('取り込む・書き出す', () => {
     ])
     $('.mm-pick-close').click(); await tick()
     expect($('.mm-pick')).toBeNull()
+  })
+
+  it('棚卸の最中は過去の納品だけ押せない。理由を出し、?の説明は読める。終わると押せる', async () => {
+    const { stocktakeOpen } = await import('../composables/stocktakeLock.js')
+    stocktakeOpen.value = true
+    const port = await mount()
+    port.value.open('import'); await tick()
+    const row = i => document.querySelectorAll('.mm-row')[i]
+    expect(row(1).getAttribute('aria-disabled')).toBe('true')
+    expect(row(1).textContent).toContain('棚卸が終わると使えます')
+    expect([row(0), row(2)].map(r => r.getAttribute('aria-disabled'))).toEqual([null, null])
+    const pick = vi.spyOn(HTMLInputElement.prototype, 'click').mockImplementation(() => {})
+    row(1).click(); await tick()
+    expect(pick).not.toHaveBeenCalled()
+    expect($('.mm-pick')).not.toBeNull()
+    row(1).querySelector('.mm-help-btn').click(); await tick()
+    expect($('.mm-help')).not.toBeNull()
+    stocktakeOpen.value = false; await tick()
+    row(1).click(); await tick()
+    expect(pick).toHaveBeenCalledTimes(1)
+    pick.mockRestore()
   })
 
   it('権限が無ければ開かずに理由を出す', async () => {

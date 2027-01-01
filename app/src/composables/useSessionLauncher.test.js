@@ -50,6 +50,18 @@ beforeEach(async () => {
 })
 
 describe('useSessionLauncher', () => {
+  it('棚卸の最中（中断中を含む）の印は、棚卸の一覧に合わせる。発注では立てず、読めないときは変えない', async () => {
+    const { stocktakeOpen } = await import('./stocktakeLock.js')
+    sessionList = [ACTIVE_ORDER]; await L.load()
+    expect(stocktakeOpen.value).toBe(false)
+    sessionList = [{ id: 's1', type: 'stock', status: 'paused', startedAt: iso(now) }]; await L.load()
+    expect(stocktakeOpen.value).toBe(true)
+    getSessionsImpl = async () => { throw new Error('offline') }; await L.load()
+    expect(stocktakeOpen.value).toBe(true)
+    getSessionsImpl = async () => [DONE_TODAY]; await L.load()
+    expect(stocktakeOpen.value).toBe(false)
+  })
+
   it('一覧を読み、棚卸と発注の進行中を振り分ける', async () => {
     sessionList = [DONE_TODAY, ACTIVE_ORDER]
     expect(await L.load()).toBe('ok')

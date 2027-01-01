@@ -50,6 +50,12 @@ async function ack() {
 
 const HEAD = '日付,品目名,数量,単位,単価'
 
+it('確認の途中で棚卸が始まったら取り込めない', async () => {
+  const { text } = await mount({ csvText: `${HEAD}\n2026-06-01,玉ねぎ,20,kg,190`, stocktakeOpen: true })
+  expect(importButton().disabled).toBe(true)
+  expect(text()).toContain('棚卸が終わると使えます')
+})
+
 describe('読めない値を黙って通さない', () => {
   it('行番号・列名・元の値・理由を出す', async () => {
     const { text } = await mount({

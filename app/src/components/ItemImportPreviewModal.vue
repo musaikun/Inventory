@@ -14,6 +14,7 @@ import {
 import { useEscapeKey } from '../composables/useEscapeKey.js'
 import { FREE_ITEM_LIMIT, limitsEnforced } from '../utils/planLimits.js'
 import { useItemImportPreview, type ItemImportResult } from '../composables/useItemImportPreview.js'
+import { STOCKTAKE_LOCK_TEXT } from '../composables/stocktakeLock.js'
 import LoadingSpinner from './LoadingSpinner.vue'
 import ItemImportFileWarnings from './ItemImportFileWarnings.vue'
 import ItemImportPackHints from './ItemImportPackHints.vue'
@@ -30,6 +31,8 @@ const props = withDefaults(defineProps<{
   // 表がファイルの途中から始まるファイル用。hasHeader より優先する。
   headerRow?: number | null
   headerNamed?: boolean | null
+  // 棚卸の最中。全入れ替えは選べない
+  stocktakeOpen?: boolean
   // 取込のあと「この読み方を保存」でレシピにする材料（列指定経路から渡る）
   recipeShape?: object | null
   matchedRecipe?: object | null
@@ -40,6 +43,7 @@ const props = withDefaults(defineProps<{
   hasHeader: true,
   headerRow: null,
   headerNamed: null,
+  stocktakeOpen: false,
   recipeShape: null,
   matchedRecipe: null,
 })
@@ -128,11 +132,12 @@ useEscapeKey(requestClose)
               </span>
             </span>
           </label>
-          <label class="mode-opt danger" :class="{ on: isReplace }">
-            <input v-model="mode" type="radio" :value="IMPORT_MODE_REPLACE" />
+          <label class="mode-opt danger" :class="{ on: isReplace, off: stocktakeOpen }">
+            <input v-model="mode" type="radio" :value="IMPORT_MODE_REPLACE" :disabled="stocktakeOpen" />
             <span class="mode-body">
               <span class="mode-name">全入れ替え</span>
-              <span class="mode-desc">
+              <span v-if="stocktakeOpen" class="mode-desc"><LineIcon name="lock" /> {{ STOCKTAKE_LOCK_TEXT }}</span>
+              <span v-else class="mode-desc">
                 現在の品目をすべて捨て、ファイルの内容だけにします。
                 こちらも戻せるのは取込の直後に1回だけです。
               </span>
@@ -377,6 +382,7 @@ useEscapeKey(requestClose)
   padding: 10px 12px; margin-bottom: 8px; cursor: pointer;
 }
 .mode-opt.on        { border-color: var(--primary, #2f3130); background: var(--primary-weak, #f3f4f3); }
+.mode-opt.off { opacity: 0.6; cursor: not-allowed; }
 .mode-opt.danger.on { border-color: #dc2626; background: #fef2f2; }
 .mode-opt input { margin-top: 3px; width: 16px; height: 16px; flex-shrink: 0; }
 .mode-body { display: flex; flex-direction: column; gap: 2px; }

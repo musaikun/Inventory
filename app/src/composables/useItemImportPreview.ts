@@ -21,6 +21,8 @@ export interface ItemImportPreviewProps {
   hasHeader: boolean
   headerRow: number | null
   headerNamed: boolean | null
+  /** 棚卸の最中。全入れ替えを止める */
+  stocktakeOpen: boolean
 }
 
 /** 規格から読んだ入数の候補（D-050④）。中の単位（袋など）があれば inner */
@@ -201,7 +203,7 @@ function _itemImportPreviewSetupB(prev: ReturnType<typeof _itemImportPreviewSetu
 
   const canImport = computed(() =>
     !!plan.value && !importing.value && !aliasUnresolved.value
-    && (!isReplace.value || replaceConfirmed.value)
+    && (!isReplace.value || (replaceConfirmed.value && !props.stocktakeOpen))
   )
   return {
     ...prev, needsMapping, canMapColumns, mapColumnsLabel, counts, updatedSample, removedSample, skippedSample, errorSample, failRows,
@@ -245,6 +247,7 @@ async function onConfirm(ax: ItemImportPreviewAx): Promise<void> {
   // 全置換だけは最後にもう一段の同意を取る（S2 の確認をこの操作にだけ残した）。
   // 追加・更新は既存品目を消さないため確認を挟まない。
   if (ax.isReplace.value && !await confirmMasterImport(ax.itemCount.value)) return
+  if (!ax.canImport.value) return   // 確かめている間に棚卸が始まった
   ax.importing.value   = true
   ax.importError.value = ''
   try {

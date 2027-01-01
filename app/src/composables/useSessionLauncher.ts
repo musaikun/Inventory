@@ -8,6 +8,7 @@
 // ここは「何が起きたか」を返すだけにする。
 import { askConfirm, splitMessage } from './askConfirm.js'
 import { ref, computed, watch, type Ref } from 'vue'
+import { stocktakeOpen } from './stocktakeLock.js'
 import { getSessions, createSession, deleteSession, logout, getDiscardedSessions, restoreSession, purgeUnfinishedSessions } from './useAuth.js'
 import { useConfig } from './useConfig.js'
 import { useHistory } from './useHistory.js'
@@ -80,6 +81,9 @@ function _sessionLauncherSetup() {
   const completedSessions   = computed(() =>
     sessions.value.filter(s => s.status === 'completed' && (s.type ?? 'stock') !== 'order')
   )
+
+  // 一覧を読めたときだけ書く（読む前の空の一覧で鍵を外さない）
+  watch(sessions, () => { stocktakeOpen.value = !!activeSession.value }, { flush: 'sync' })
 
   // 端末の履歴の1件（useHistory の値は確かめて読む）
   const _snapOf = (id: unknown): Record<string, unknown> => _rec(getSnapshotBySessionId(id))

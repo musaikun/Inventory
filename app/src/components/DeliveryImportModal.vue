@@ -8,6 +8,7 @@ import { matchRow } from '../services/deliveryImportMatch.js'
 import type { MatchContext, MatchResult } from '../services/deliveryImportMatch.js'
 import { existingLineKeys, lineKey, newImportBatchId } from '../utils/importBatch.js'
 import type { MovementLike } from '../utils/importBatch.js'
+import { STOCKTAKE_LOCK_TEXT } from '../composables/stocktakeLock.js'
 import { buildImportMovements } from '../services/deliveryImportCommit.js'
 import type { ImportMovement } from '../services/deliveryImportCommit.js'
 
@@ -48,10 +49,13 @@ const props = withDefaults(defineProps<{
   ctx?: MatchContext
   // 重複判定用の既存入出庫レコード
   existingMovements?: readonly MovementLike[]
+  // 棚卸の最中。確認中に始まったら取り込ませない
+  stocktakeOpen?: boolean
 }>(), {
   filename: '',
   ctx: () => ({ order: [], dictionary: {}, masterDict: {}, categories: {} }),
   existingMovements: () => [],
+  stocktakeOpen: false,
 })
 const emit = defineEmits<{
   imported: [payload: DeliveryImported]
@@ -124,7 +128,7 @@ const summary = computed(() => {
 
 // 不正行があるうちは、明細を見て「除いて取り込む」と明示するまで確定させない
 const canImport = computed(() =>
-  summary.value.willImport > 0 && (rowErrors.value.length === 0 || errorsAcknowledged.value))
+  !props.stocktakeOpen && summary.value.willImport > 0 && (rowErrors.value.length === 0 || errorsAcknowledged.value))
 
 function statusLabel(r: ReviewRow): string {
   if (r.duplicate) return '重複'
@@ -239,6 +243,7 @@ function onImport(): void {
           </span>
         </div>
 
+        <p v-if="stocktakeOpen" class="lock-note" role="status"><LineIcon name="lock" /> {{ STOCKTAKE_LOCK_TEXT }}</p>
         <div class="import-actions">
           <button class="btn btn-secondary" @click="$emit('close')">キャンセル</button>
           <button class="btn btn-primary" :disabled="!canImport" @click="onImport">
@@ -251,6 +256,7 @@ function onImport(): void {
 </template>
 
 <style scoped>
+.lock-note { margin: 0 0 10px; color: #b45309; font-size: 12.5px; font-weight: 700; }
 .type-chip { display: inline-block; font-size: 10px; font-weight: 800; border-radius: 10px; padding: 1px 6px; white-space: nowrap; }
 .type-chip.t-in  { color: #047857; background: #ecfdf5; border: 1px solid #a7f3d0; }
 .type-chip.t-out { color: #b91c1c; background: #fef2f2; border: 1px solid #fecaca; }
