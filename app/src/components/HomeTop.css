@@ -37,8 +37,6 @@
 .ht-list { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior-y: contain; -webkit-overflow-scrolling: touch;
   /* 下は大きいボタンの高さまで空ける（HomeDock が測る）。どの大きさでも最後の行まで送れる */
   display: grid; gap: 10px; align-content: start; padding: 4px 14px calc(var(--dock-all, 210px) + 12px); --text-muted: #3f5a62; }
-/* まだ開いていない業務の印 */
-.ht-nw { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--accent-ink); }
 /* 見出しは HomePanel.vue、区分は HomeSection.vue。色は遅れ・期限超過の赤だけ（User 2026-12-26） */
 /* 1行: 左に「・」・右に○か ›。箱に入れず、行の間を線で区切る。長押しでメニューが出るので、文字の選択と iOS の吹き出しは出さない */
 .ht-card { position: relative; display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 3px; border: none; border-radius: 12px; background: transparent; box-sizing: border-box; width: 100%; overflow: hidden;
@@ -70,7 +68,9 @@ button.ht-card:active, .ht-card .ht-nm:active { background: #f4fafb; }
 .ht-to, .ht-go { flex: none; width: 22px; display: grid; place-items: center; font-size: 18px; color: #6f868e; cursor: pointer; }
 .ht-card.ask { flex-wrap: wrap; }
 .ht-nm { flex: 1; min-width: 0; display: grid; gap: 0; border: none; background: none; padding: 4px 0; font: inherit; color: inherit; text-align: left; cursor: pointer; }
-.ht-nm b { font-size: 14.5px; font-weight: 650; line-height: 1.35; overflow: hidden; overflow-wrap: anywhere; }
+.ht-nm b { font-size: 14.5px; font-weight: 500; line-height: 1.35; overflow: hidden; overflow-wrap: anywhere; }
+/* まだ開いていない業務は名前を太字に。左の「・」と紛れるので、点は足さない（User 2027-01-01） */
+.ht-card.fresh .ht-nm b { font-weight: 800; }
 .ht-bar { position: relative; height: 4px; border-radius: 2px; background: #dde7ea; }
 .ht-bar i { display: block; height: 100%; background: #7d8381; border-radius: 2px; }
 /* 予定ではここまで（始まり〜締め切りの今日の位置） */
