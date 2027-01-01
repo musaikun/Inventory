@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ImportRowErrors from './ImportRowErrors.vue'
 /**
  * 過去棚卸取込の確認画面（IMPORT-001）。
  *
@@ -258,22 +259,7 @@ async function onUndo() {
         </div>
 
         <!-- 読めなかった行。行番号・列名・元の値・理由をそのまま出す -->
-        <div v-if="rowErrors.length" class="warn err-warn" role="alert">
-          <p class="warn-title">取り込めない値が{{ rowErrors.length }}行あります</p>
-          <div class="err-list">
-            <div v-for="(e, i) in rowErrors.slice(0, 20)" :key="i" class="err-row">
-              <span class="err-line">{{ e.line }}行目</span>
-              <span class="err-col">{{ e.columnLabel }}{{ e.name ? `（${e.name}）` : '' }}</span>
-              <span class="err-val">「{{ e.value }}」</span>
-              <span class="err-why">{{ e.reason }}</span>
-            </div>
-            <p v-if="rowErrors.length > 20" class="err-more">ほか{{ rowErrors.length - 20 }}行</p>
-          </div>
-          <label class="err-ack">
-            <input v-model="errorsAcknowledged" type="checkbox" />
-            この{{ rowErrors.length }}行を取り込まずに進む
-          </label>
-        </div>
+        <ImportRowErrors v-model:acknowledged="errorsAcknowledged" :errors="rowErrors" />
 
         <p class="policy-note">
           取り込んだ棚卸は<b>通常の棚卸と同じ記録</b>として保存され、カレンダーと詳細から開けます。
@@ -434,20 +420,6 @@ async function onUndo() {
   padding: 10px 12px; font-size: 12px; color: #78350f; line-height: 1.6; margin: 0 0 12px;
 }
 
-.err-warn { background: #fef2f2; border: 1px solid #fecaca; }
-.err-warn .warn-title { color: #b91c1c; }
-.err-list { max-height: 180px; overflow-y: auto; margin-top: 4px; }
-.err-row { display: flex; flex-wrap: wrap; gap: 6px; font-size: 12px; line-height: 1.6; padding: 3px 0; }
-.err-line { color: #b45309; font-weight: 800; min-width: 56px; }
-.err-col  { color: #1f3d45; }
-.err-val  { color: #7f1d1d; font-weight: 700; word-break: break-all; }
-.err-why  { color: #587076; }
-.err-more { font-size: 12px; color: #587076; margin: 4px 0 0; }
-.err-ack {
-  display: flex; align-items: center; gap: 8px;
-  font-size: 13px; font-weight: 700; color: #7f1d1d; margin-top: 8px; cursor: pointer;
-}
-.err-ack input { width: 16px; height: 16px; }
 
 .blocked-note { font-size: 12px; color: #b45309; font-weight: 700; margin: 0 0 8px; }
 .st-unknown { color: #b45309; font-weight: 800; }
