@@ -4,6 +4,7 @@
  * 書いたついでに「このまま／待ちにする／済みにする」をその場で選べる。書けるのは見える人なら誰でも、状態を変えられるのは canProgress の人
  */
 import { computed, nextTick, onMounted, ref } from 'vue'
+import LinkText from './LinkText.vue'
 import { addNote, canProgress, loadNotes, updateProgress, type Task, type TaskNote } from '../composables/useTasks.js'
 import { finishWork } from '../composables/taskActions.js'
 import { errorText } from '../utils/errorText.js'
@@ -48,7 +49,7 @@ defineExpose({ write })
     </div>
     <p v-if="err" class="err" role="alert">{{ err }}</p>
     <ol>
-      <li v-for="n in notes" :key="n.id">{{ n.body }}<small>{{ at(n.at) }} {{ n.by }}</small></li>
+      <li v-for="n in notes" :key="n.id"><LinkText :text="n.body" /><small>{{ at(n.at) }} {{ n.by }}</small></li>
     </ol>
   </section>
 </template>

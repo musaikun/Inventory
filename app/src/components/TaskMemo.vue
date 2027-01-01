@@ -11,6 +11,7 @@ import TaskFiles from './TaskFiles.vue'
 import { ref, computed, nextTick, onMounted, watch } from 'vue'
 import { canNoteTask, setTaskNote, TASK_NOTE_MAX, loadNotes, addNote } from '../composables/useTasks.js'
 import LineIcon from './LineIcon.vue'
+import LinkText from './LinkText.vue'
 import { errorText } from '../utils/errorText.js'
 
 const props = defineProps({
@@ -86,11 +87,11 @@ const _when = (iso: string) => { const d = new Date(iso); return Number.isNaN(d.
       </span>
     </header>
     <template v-if="note && mode !== 'edit'">
-      <p :class="['tm-body', { clamp: long && !openBody }]">{{ note }}</p>
+      <p :class="['tm-body', { clamp: long && !openBody }]"><LinkText :text="note" /></p>
       <button v-if="long" type="button" class="tm-more" :aria-expanded="openBody" @click="openBody = !openBody">{{ openBody ? '閉じる' : '全部見る' }}</button>
     </template>
     <ul v-if="adds.length" class="tm-adds" aria-label="追記">
-      <li v-for="a in adds" :key="a.id || a.at"><small>{{ a.by || '—' }} ・ {{ _when(a.at) }}</small><p>{{ a.body }}</p></li>
+      <li v-for="a in adds" :key="a.id || a.at"><small>{{ a.by || '—' }} ・ {{ _when(a.at) }}</small><p><LinkText :text="a.body" /></p></li>
     </ul>
     <template v-if="mode">
       <textarea
