@@ -30,21 +30,21 @@ export const targetWord = (t: unknown): string => TARGET[String(t)] ?? String(t)
 const _changes = (row: ChangeRow | null | undefined): Record<string, unknown> => (isRecord(row?.changes) ? row.changes : {})
 
 const _md = (d: string): string => `${Number(d.slice(5, 7))}/${Number(d.slice(8, 10))}`
+/** 項目ごとの値の言葉（言葉の表があるもの） */
+const WORDS: Record<string, Record<string, string>> = { timeMode: { by: 'までに', from: 'から' }, status: STATUS, role: ROLE, mark: MARK, type: KIND }
+function _breaksVal(v: unknown): string {
+  let list: unknown = v
+  try { if (typeof v === 'string') list = JSON.parse(v) } catch { return '…' }   // 長い記録は途中で切れている
+  return validBreaks(list) ? list.map(([a, b]) => (a === b ? _md(a) : `${_md(a)}〜${_md(b)}`)).join('、') || 'なし' : '…'
+}
 function _val(k: string, v: unknown): string {
   if (v === null || v === undefined || v === '') return 'なし'
   if (typeof v === 'boolean') return v ? 'あり' : 'なし'
-  if (k === 'timeMode') return v === 'by' ? 'までに' : v === 'from' ? 'から' : String(v)
-  if (k === 'status') return STATUS[String(v)] ?? String(v)
-  if (k === 'role') return ROLE[String(v)] ?? String(v)
-  if (k === 'mark') return MARK[String(v)] ?? String(v)
-  if (k === 'type') return KIND[String(v)] ?? String(v)
+  const words = Object.hasOwn(WORDS, k) ? WORDS[k] : undefined
+  if (words) return words[String(v)] ?? String(v)
   if (k === 'scopes' && Array.isArray(v)) return v.map(x => SCOPE[String(x)] ?? x).join('、') || 'なし'
   if (k === 'prices') return `¥${Number(v).toLocaleString('ja-JP')}`
-  if (k === 'breaks') {
-    let list: unknown = v
-    try { if (typeof v === 'string') list = JSON.parse(v) } catch { return '…' }   // 長い記録は途中で切れている
-    return validBreaks(list) ? list.map(([a, b]) => (a === b ? _md(a) : `${_md(a)}〜${_md(b)}`)).join('、') || 'なし' : '…'
-  }
+  if (k === 'breaks') return _breaksVal(v)
   if (Array.isArray(v)) return v.join('、') || 'なし'
   if (typeof v === 'object') return '…'
   return String(v)
@@ -52,49 +52,61 @@ function _val(k: string, v: unknown): string {
 
 const FLOW: Record<string, string> = { start: '作業を開始しました', return: '担当を返しました', close: '対応不要で終了しました', revive: '終了を取り消しました', ackReopen: '戻された理由を確認しました' }
 /** 1件の記録の中身の行（例「単価 ¥100 → ¥120」）。名前そのもの・内部の項目は出さない */
+const REWORK: Record<string, string> = {
+  requestRework: '再対応を依頼しました', withdrawRework: '再対応の依頼を取り消しました', reopen: '未完了に戻しました',
+  declineRework: '再対応は不要と回答しました', escalateRework: '管理者に確認を依頼しました', adminReopen: '管理者が未完了に戻しました',
+  settleRework: '管理者が完了のまま依頼を終えました',
+}
+const ASSIGNMENT: Record<string, string> = {
+  force:'管理者が担当を変更しました', ack:'担当変更を確認しました',
+  claim:'業務を引き受けました', release:'引き受けを取り消しました', offer:'引き継ぎを依頼しました',
+  accept:'引き継ぎを承諾しました', decline:'引き継ぎを辞退しました', cancel:'依頼を取り消しました', dismiss:'辞退を確認しました',
+}
+const _word = (table: Record<string, string>, k: unknown): string[] => {
+  const key = String(k ?? '')
+  return Object.hasOwn(table, key) ? [table[key] ?? ''] : []
+}
+/** 再対応・作業の流れ・担当の操作の行（項目の変更より先に出す） */
+function _opLines(c: Record<string, unknown>): string[] {
+  return [
+    ..._word(REWORK, c._rework), ..._word(FLOW, c._flow),
+    ...(c._rework === 'redone' ? ['再完了しました'] : []),
+    ...(typeof c._assignment === 'string' ? _word(ASSIGNMENT, c._assignment) : []),
+    ...(typeof c._at === 'string' ? [`${changeWhen(c._at)} に操作（後から届いた記録）`] : []),
+  ]
+}
+/** 1つの項目の変更の行（出さないなら null） */
+function _fieldLine(k: string, pair: unknown, action: unknown): string | null {
+  if (k.startsWith('_') || k === 'digest' || !Array.isArray(pair)) return null   // 指紋（REC-001）は書き出しで見る
+  const [a, b] = pair
+  const label = FIELD[k] ?? k
+  if (k === 'name' && (a === b || action === 'create' || action === 'delete')) return null
+  if (k === 'groups' || (action !== 'bulk' && a === null && b === null)) return label
+  if (action === 'bulk') return `${label} ${b}`
+  return `${label} ${_val(k, a)} → ${_val(k, b)}`
+}
 export function changeLines(row: ChangeRow | null | undefined): string[] {
-  const out: string[] = []
-  const rework = _changes(row)._rework
-  if (rework === 'requestRework') out.push('再対応を依頼しました')
-  if (rework === 'withdrawRework') out.push('再対応の依頼を取り消しました')
-  if (rework === 'reopen') out.push('未完了に戻しました')
-  if (rework === 'declineRework') out.push('再対応は不要と回答しました')
-  if (rework === 'escalateRework') out.push('管理者に確認を依頼しました')
-  if (rework === 'adminReopen') out.push('管理者が未完了に戻しました')
-  if (rework === 'settleRework') out.push('管理者が完了のまま依頼を終えました')
-  const pressed = _changes(row)._at
-  if (typeof pressed === 'string') out.push(`${changeWhen(pressed)} に操作（後から届いた記録）`)
-  const flow = String(_changes(row)._flow ?? '')
-  if (Object.hasOwn(FLOW, flow)) out.push(FLOW[flow] ?? '')
-  if (rework === 'redone') out.push('再完了しました')
-  const assignment = _changes(row)._assignment
-  const words: Record<string,string> = {
-    force:'管理者が担当を変更しました', ack:'担当変更を確認しました',
-    claim:'業務を引き受けました', release:'引き受けを取り消しました', offer:'引き継ぎを依頼しました',
-    accept:'引き継ぎを承諾しました', decline:'引き継ぎを辞退しました', cancel:'依頼を取り消しました', dismiss:'辞退を確認しました',
-  }
-  if (typeof assignment === 'string' && Object.hasOwn(words,assignment)) out.push(words[assignment]!)
-  for (const [k, pair] of Object.entries(_changes(row))) {
-    if (k.startsWith('_') || k === 'digest' || !Array.isArray(pair)) continue   // 指紋（REC-001）は書き出しで見る
-    const [a, b] = pair
-    if (k === 'name' && (a === b || row?.action === 'create' || row?.action === 'delete')) continue
-    if (k === 'groups') { out.push(FIELD.groups ?? k); continue }
-    if (row?.action === 'bulk') { out.push(`${FIELD[k] ?? k} ${b}`); continue }
-    if (a === null && b === null) { out.push(FIELD[k] ?? k); continue }
-    out.push(`${FIELD[k] ?? k} ${_val(k, a)} → ${_val(k, b)}`)
+  const c = _changes(row)
+  const out = _opLines(c)
+  for (const [k, pair] of Object.entries(c)) {
+    const line = _fieldLine(k, pair, row?.action)
+    if (line !== null) out.push(line)
   }
   return out
 }
 
+const _after = (v: unknown): unknown => (Array.isArray(v) ? (v[1] ?? v[0]) : null)
+/** 棚卸・発注・入出庫の名前（種類と日付） */
+function _recordName(target: unknown, c: Record<string, unknown>): string {
+  const t: unknown = target === 'order' ? 'order' : _after(c.type), d: unknown = _after(c.date)
+  return [KIND[String(t)] ?? '', d ?? ''].filter(Boolean).join(' ')
+}
 /** 何の記録か（一覧で出す名前） */
 export function changeName(row: ChangeRow | null | undefined): string {
   const c = _changes(row)
   if (row?.action === 'mark' && typeof c._item === 'string' && c._item) return `${c._name ?? ''}・${c._item}`
   if (typeof c._name === 'string') return c._name
-  if (row?.target === 'session' || row?.target === 'movement' || row?.target === 'order') {
-    const t: unknown = row.target === 'order' ? 'order' : Array.isArray(c.type) ? (c.type[1] ?? c.type[0]) : null, d: unknown = Array.isArray(c.date) ? (c.date[1] ?? c.date[0]) : null
-    return [KIND[String(t)] ?? '', d ?? ''].filter(Boolean).join(' ')
-  }
+  if (row?.target === 'session' || row?.target === 'movement' || row?.target === 'order') return _recordName(row.target, c)
   const n = c.name ?? c.text
   if (Array.isArray(n)) return String(n[1] ?? n[0] ?? '')
   return row?.id === '*' ? '設定' : ''

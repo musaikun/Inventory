@@ -31,6 +31,46 @@ function _time(iso: unknown): string {
   return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
 }
 
+type DayOf = (d: string) => DayTotals
+type Push = (d: string, e: DayEntry) => number
+
+/** 入出庫の1件のうち、この品目の行（取り消したものは数に入れず、行だけ残す） */
+function _movementEntries(item: unknown, mv: unknown, day: DayOf, push: Push): void {
+  if (!isRecord(mv) || !mv.date) return
+  const m = mv, lines = m.lines
+  if (!Array.isArray(lines)) return
+  const date = String(m.date)
+  const kind: 'in' | 'out' = m.type === 'out' ? 'out' : 'in'
+  const deleted = !!m.deletedAt
+  const at = m.savedAt ? String(m.savedAt) : ''
+  for (const line of linesOf(lines, item)) {
+    const l = _rec(line)
+    const q = Number(l.qty)
+    if (!Number.isFinite(q) || q <= 0) continue
+    if (!deleted) day(date)[kind] += q
+    push(date, {
+      key: `${m.id}:${kind}`, kind, qty: q, unit: l.unit || '', at, time: _time(m.savedAt),
+      by: m.by || '', movementId: m.id, deleted, deletedAt: m.deletedAt || null, quick: isQuickMovement(m),
+    })
+  }
+}
+
+/** 棚卸の1回のこの品目の数（同じ日に何回もあれば、あとの回をその日の数にする） */
+function _snapshotEntry(item: unknown, snap: unknown, stAt: Record<string, string>, day: DayOf, push: Push): void {
+  const s = _rec(snap)
+  const found = findLine(Array.isArray(s.items) ? s.items : null, item, i => _rec(i).qty != null)
+  if (!found || !s.date) return
+  const line = _rec(found)
+  const date = String(s.date)
+  const at = s.savedAt ? String(s.savedAt) : ''
+  const prev = stAt[date]
+  if (prev == null || at > prev) { stAt[date] = at; day(date).st = Number(line.qty) }
+  push(date, {
+    key: `st:${s.sessionId || s.date}:${at}`, kind: 'st', qty: Number(line.qty), unit: line.unit || '',
+    at, time: _time(at), by: '', movementId: null, deleted: false,
+  })
+}
+
 /**
  * movements は useMovements.getMovements()、snapshots は useHistory.getSnapshots()。
  * entries[date] = [{ key, kind:'in'|'out'|'st', qty, unit, time, at, by, movementId, deleted }]（時刻の古い順）
@@ -38,44 +78,11 @@ function _time(iso: unknown): string {
 export function itemDayLog(item: unknown, movements: readonly unknown[] = [], snapshots: readonly unknown[] = []): ItemDayLog {
   const days: Record<string, DayTotals> = {}
   const entries: Record<string, DayEntry[]> = {}
-  const day = (d: string): DayTotals => (days[d] ??= { in: 0, out: 0, st: null })
-  const push = (d: string, e: DayEntry): number => (entries[d] ??= []).push(e)
-
-  for (const mv of movements) {
-    if (!isRecord(mv) || !mv.date) continue
-    const m = mv, lines = m.lines
-    if (!Array.isArray(lines)) continue
-    const date = String(m.date)
-    for (const line of linesOf(lines, item)) {
-      const l = _rec(line)
-      const q = Number(l.qty)
-      if (!Number.isFinite(q) || q <= 0) continue
-      const kind: 'in' | 'out' = m.type === 'out' ? 'out' : 'in'
-      const deleted = !!m.deletedAt
-      if (!deleted) day(date)[kind] += q
-      push(date, {
-        key: `${m.id}:${kind}`, kind, qty: q, unit: l.unit || '', at: m.savedAt ? String(m.savedAt) : '', time: _time(m.savedAt),
-        by: m.by || '', movementId: m.id, deleted, deletedAt: m.deletedAt || null, quick: isQuickMovement(m),
-      })
-    }
-  }
-
+  const day: DayOf = d => (days[d] ??= { in: 0, out: 0, st: null })
+  const push: Push = (d, e) => (entries[d] ??= []).push(e)
+  for (const mv of movements) _movementEntries(item, mv, day, push)
   const stAt: Record<string, string> = {}
-  for (const snap of snapshots) {
-    const s = _rec(snap)
-    const found = findLine(Array.isArray(s.items) ? s.items : null, item, i => _rec(i).qty != null)
-    if (!found || !s.date) continue
-    const line = _rec(found)
-    const date = String(s.date)
-    const at = s.savedAt ? String(s.savedAt) : ''
-    const prev = stAt[date]
-    if (prev == null || at > prev) { stAt[date] = at; day(date).st = Number(line.qty) }
-    push(date, {
-      key: `st:${s.sessionId || s.date}:${at}`, kind: 'st', qty: Number(line.qty), unit: line.unit || '',
-      at, time: _time(at), by: '', movementId: null, deleted: false,
-    })
-  }
-
+  for (const snap of snapshots) _snapshotEntry(item, snap, stAt, day, push)
   for (const list of Object.values(entries)) list.sort((a, b) => (a.at || '').localeCompare(b.at || ''))
   for (const d of Object.values(days)) { d.in = Math.round(d.in * 1000) / 1000; d.out = Math.round(d.out * 1000) / 1000 }
   return { days, entries }

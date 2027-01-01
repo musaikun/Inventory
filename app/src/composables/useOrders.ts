@@ -90,128 +90,131 @@ function _cleanLines(lines: readonly OrderLineInput[] | null | undefined): Order
   return out
 }
 
-export function useOrders() {
-  /**
-   * 発注を記録する。qty>0 の行だけ保存。
-   * 戻り値は保存したレコード（有効行が無ければ null）
-   */
-  function saveOrder({ supplier = '', axis = '', date = null, sessionId = null, lines = [] }: OrderInput = {}) {
-    const cleanLines = _cleanLines(lines)
-    if (cleanLines.length === 0) return null
-    const rec = {
-      id:        _uid(),
-      date:      date || _today(),
-      supplier:  supplier || '',
-      axis:      axis || '',
-      sessionId: sessionId || null,
-      savedAt:   serverIso(),
-      lines:     cleanLines,
-    }
-    _data.list.push(rec)
-    _persist()
-    return rec
-  }
 
-  /**
-   * 指定 id の発注レコードを差し替え（無ければ追加）。進行中発注をセッション単位で
-   * 1 レコードに集約する用途。有効行が 0 になったら削除する。
-   */
-  function upsertOrder({ id, supplier = '', axis = '', date = null, sessionId = null, lines = [] }: OrderInput = {}) {
-    if (!id) return null
-    const cleanLines = _cleanLines(lines)
-    const i = _data.list.findIndex(o => o['id'] === id)
-    if (cleanLines.length === 0) {
-      if (i >= 0) { _data.list.splice(i, 1); _persist() }
-      return null
-    }
-    const rec = {
-      id,
-      date:      date || _today(),
-      supplier:  supplier || '',
-      axis:      axis || '',
-      sessionId: sessionId || null,
-      savedAt:   serverIso(),
-      lines:     cleanLines,
-    }
-    if (i >= 0) _data.list.splice(i, 1, rec)
-    else        _data.list.push(rec)
-    _persist()
-    return rec
+/**
+ * 発注を記録する。qty>0 の行だけ保存。
+ * 戻り値は保存したレコード（有効行が無ければ null）
+ */
+function saveOrder({ supplier = '', axis = '', date = null, sessionId = null, lines = [] }: OrderInput = {}) {
+  const cleanLines = _cleanLines(lines)
+  if (cleanLines.length === 0) return null
+  const rec = {
+    id:        _uid(),
+    date:      date || _today(),
+    supplier:  supplier || '',
+    axis:      axis || '',
+    sessionId: sessionId || null,
+    savedAt:   serverIso(),
+    lines:     cleanLines,
   }
+  _data.list.push(rec)
+  _persist()
+  return rec
+}
 
-  /** 全発注を新しい順（date desc, savedAt desc）で返す */
-  function getOrders(): OrderRecord[] {
-    void _rev.value
-    return [...toRaw(_data.list)].sort((a, b) =>
-      _str(b['date']).localeCompare(_str(a['date'])) || _str(b['savedAt']).localeCompare(_str(a['savedAt']))
-    )
-  }
-
-  /** 指定月（YYYY-MM）の発注 */
-  function getOrdersByMonth(monthKey: string): OrderRecord[] {
-    return getOrders().filter(o => _str(o['date']).slice(0, 7) === monthKey)
-  }
-
-  /** 発注を削除 */
-  function deleteOrder(id: unknown): void {
-    const i = _data.list.findIndex(o => o['id'] === id)
+/**
+ * 指定 id の発注レコードを差し替え（無ければ追加）。進行中発注をセッション単位で
+ * 1 レコードに集約する用途。有効行が 0 になったら削除する。
+ */
+function upsertOrder({ id, supplier = '', axis = '', date = null, sessionId = null, lines = [] }: OrderInput = {}) {
+  if (!id) return null
+  const cleanLines = _cleanLines(lines)
+  const i = _data.list.findIndex(o => o['id'] === id)
+  if (cleanLines.length === 0) {
     if (i >= 0) { _data.list.splice(i, 1); _persist() }
+    return null
   }
+  const rec = {
+    id,
+    date:      date || _today(),
+    supplier:  supplier || '',
+    axis:      axis || '',
+    sessionId: sessionId || null,
+    savedAt:   serverIso(),
+    lines:     cleanLines,
+  }
+  if (i >= 0) _data.list.splice(i, 1, rec)
+  else        _data.list.push(rec)
+  _persist()
+  return rec
+}
 
-  /**
-   * 指定 supplier の最新発注から「品目→数量」を返す（次回発注の目安用）。
-   * supplier 未指定なら全発注を横断して品目ごとの直近数量。
-   */
-  function getLastOrderQty(supplier: string | null = null): Record<string, unknown> {
-    const orders = getOrders()  // 新しい順
-    const map: Record<string, unknown> = {}
-    for (const o of orders) {
-      if (supplier != null && o['supplier'] !== supplier) continue
-      const lines = o['lines']
-      if (!Array.isArray(lines)) continue
-      for (const l of lines) {
-        if (!isRecord(l)) continue
-        const item = String(l['item'])
-        if (!(item in map)) map[item] = l['qty']   // 新しい順なので最初に見たものが直近
-      }
+/** 全発注を新しい順（date desc, savedAt desc）で返す */
+function getOrders(): OrderRecord[] {
+  void _rev.value
+  return [...toRaw(_data.list)].sort((a, b) =>
+    _str(b['date']).localeCompare(_str(a['date'])) || _str(b['savedAt']).localeCompare(_str(a['savedAt']))
+  )
+}
+
+/** 指定月（YYYY-MM）の発注 */
+function getOrdersByMonth(monthKey: string): OrderRecord[] {
+  return getOrders().filter(o => _str(o['date']).slice(0, 7) === monthKey)
+}
+
+/** 発注を削除 */
+function deleteOrder(id: unknown): void {
+  const i = _data.list.findIndex(o => o['id'] === id)
+  if (i >= 0) { _data.list.splice(i, 1); _persist() }
+}
+
+/**
+ * 指定 supplier の最新発注から「品目→数量」を返す（次回発注の目安用）。
+ * supplier 未指定なら全発注を横断して品目ごとの直近数量。
+ */
+function getLastOrderQty(supplier: string | null = null): Record<string, unknown> {
+  const orders = getOrders()  // 新しい順
+  const map: Record<string, unknown> = {}
+  for (const o of orders) {
+    if (supplier != null && o['supplier'] !== supplier) continue
+    const lines = o['lines']
+    if (!Array.isArray(lines)) continue
+    for (const l of lines) {
+      if (!isRecord(l)) continue
+      const item = String(l['item'])
+      if (!(item in map)) map[item] = l['qty']   // 新しい順なので最初に見たものが直近
     }
-    return map
   }
+  return map
+}
 
-  /**
-   * D1 等から取得した発注配列をローカルへ反映（id で重複排除）。
-   * 同じ id でも向こうの方が新しければ差し替える。発注は1セッション=1レコードを
-   * 入力のたびに書き直すので、先に途中の版を持っている端末は、捨てると古いまま残る。
-   */
-  function applyRemoteOrders(orders: unknown): void {
-    if (!Array.isArray(orders)) return
-    const at = new Map(_data.list.map((o, i) => [o['id'], i]))
-    let changed = false
-    for (const o of orders) {
-      if (!isRecord(o) || !o['id']) continue
-      const i = at.get(o['id'])
-      if (i == null) { at.set(o['id'], _data.list.length); _data.list.push(o); changed = true; continue }
-      if (_str(o['savedAt']) > _str(_data.list[i]?.['savedAt'])) { _data.list.splice(i, 1, o); changed = true }
+/**
+ * D1 等から取得した発注配列をローカルへ反映（id で重複排除）。
+ * 同じ id でも向こうの方が新しければ差し替える。発注は1セッション=1レコードを
+ * 入力のたびに書き直すので、先に途中の版を持っている端末は、捨てると古いまま残る。
+ */
+function applyRemoteOrders(orders: unknown): void {
+  if (!Array.isArray(orders)) return
+  const at = new Map(_data.list.map((o, i) => [o['id'], i]))
+  let changed = false
+  for (const o of orders) {
+    if (!isRecord(o) || !o['id']) continue
+    const i = at.get(o['id'])
+    if (i == null) { at.set(o['id'], _data.list.length); _data.list.push(o); changed = true; continue }
+    if (_str(o['savedAt']) > _str(_data.list[i]?.['savedAt'])) { _data.list.splice(i, 1, o); changed = true }
+  }
+  if (changed) _persist()
+}
+
+/**
+ * 学習イベント配列 [{ item, date, postStock, excluded }] を返す。
+ * orderLearning.parLevel にそのまま渡せる。postStock が無い行（在庫未入力）は除く。
+ */
+function getLearningEvents(): { item: unknown, date: unknown, postStock: number, excluded: boolean }[] {
+  const events: { item: unknown, date: unknown, postStock: number, excluded: boolean }[] = []
+  for (const o of _data.list) {
+    const lines = o['lines']
+    if (!Array.isArray(lines)) continue
+    for (const l of lines) {
+      if (!isRecord(l) || l['postStock'] == null || !Number.isFinite(Number(l['postStock']))) continue
+      events.push({ item: l['item'], date: o['date'], postStock: Number(l['postStock']), excluded: !!l['excluded'] })
     }
-    if (changed) _persist()
   }
+  return events
+}
 
-  /**
-   * 学習イベント配列 [{ item, date, postStock, excluded }] を返す。
-   * orderLearning.parLevel にそのまま渡せる。postStock が無い行（在庫未入力）は除く。
-   */
-  function getLearningEvents(): { item: unknown, date: unknown, postStock: number, excluded: boolean }[] {
-    const events: { item: unknown, date: unknown, postStock: number, excluded: boolean }[] = []
-    for (const o of _data.list) {
-      const lines = o['lines']
-      if (!Array.isArray(lines)) continue
-      for (const l of lines) {
-        if (!isRecord(l) || l['postStock'] == null || !Number.isFinite(Number(l['postStock']))) continue
-        events.push({ item: l['item'], date: o['date'], postStock: Number(l['postStock']), excluded: !!l['excluded'] })
-      }
-    }
-    return events
+export function useOrders() {
+  return {
+    saveOrder, upsertOrder, getOrders, getOrdersByMonth, deleteOrder, getLastOrderQty, applyRemoteOrders, getLearningEvents,
   }
-
-  return { saveOrder, upsertOrder, getOrders, getOrdersByMonth, deleteOrder, getLastOrderQty, applyRemoteOrders, getLearningEvents }
 }

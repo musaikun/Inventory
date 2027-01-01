@@ -36,7 +36,7 @@ reviewed: 2026-12-28
 | `Ops report`（`ops-report.yml`） | 毎日・手動 | 本番のエラーの件数と掃除（鮮度の警告・大きなファイル）を issue へ（下） | issue |
 | `Gate watch`（`gate-watch.yml`） | develop へ push・8時間ごと・手動（trial） | 関門を決めるファイルを変えた commit を issue へ（事後検知・CICD-01。下） | issue |
 | `Quality measure`（`quality-measure.yml`） | 毎日・手動・関門が通った後（その日にまだ測っていなければ） | 品質の測定（HEALTH-001）。develop の HEAD を採点し、結果を R2 の `health/` へ、点と件数を issue へ（下）。採点の前にバケットの `STATUS.md` の見出し（`# 状況` の行）を読む（KM-06: Obsidian への同期が最後の docs の変更まで届いたか）。本番の重大なエラーの要約（OBS-02）は鍵 `OPS_READ_KEY` を渡した別の step で読み、指紋と数だけを採点に渡す | R2 `pantops-docs/health/`・issue |
-| `UI tests (nightly, not a gate)`（`ui-nightly.yml`） | 毎日 05:17 JST・手動 | 画面のテスト（下の表の最後の行）を develop で1回。前の回から develop が変わっていなければ回さない。落ちたら run が赤（関門ではない → D-069・D-077） | — |
+| `UI tests (nightly, not a gate)`（`ui-nightly.yml`） | 毎日 05:17 JST・手動 | 画面のテスト（下の表の最後の行）と、棚卸の同期のでたらめ操作テスト（新しい種）を develop で1回。前の回から develop が変わっていなければ回さない。落ちたら run が赤（関門ではない → D-069・D-077） | — |
 | `Quality weekly`（`quality-weekly.yml`） | 毎週月曜・手動・その仕組みを変えた push | 重い測定（カバレッジ・axe・WebKit・Lighthouse・同期の時間）をローカルの Worker とアプリで回し、artifact に置く。日次の測定が読む（下） | artifact |
 
 - `main` への push でも `CI`（`ci.yml`。develop 以外の push で回る）の検査は動くが、deploy はしない。`main` は 2026-09-19 で止めた古い版で、使わない（D-045）

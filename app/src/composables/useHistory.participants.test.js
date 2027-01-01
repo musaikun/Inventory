@@ -28,7 +28,7 @@ function inventoryOf(n, name, startAt = 1_700_000_000_000) {
 const orderOf = (n) => Array.from({ length: n }, (_, i) => `品目${i}`)
 
 const build = (h, inv, auditLog = []) =>
-  h.buildSnapshot(inv, {}, orderOf(Object.keys(inv).length), {}, Object.keys(inv), auditLog, null, null, S1)
+  h.buildSnapshot(inv, { prices: {}, order: orderOf(Object.keys(inv).length), codes: {} }, { entryLog: Object.keys(inv), auditLog, sessionId: S1 })
 
 beforeEach(() => localStorage.clear())
 
@@ -75,7 +75,7 @@ describe('参加者別は品目数に関係なく全件そろう', () => {
     const h = await freshHistory()
     const inv = { トマト: { qty: 3, unit: '個', enteredBy: '端末A', updatedAt: 1 } }
     // order に無い品目は未入力として items に入る
-    const built = h.buildSnapshot(inv, {}, ['トマト', 'レタス'], {}, ['トマト'], [], null, null, S1)
+    const built = h.buildSnapshot(inv, { prices: {}, order: ['トマト', 'レタス'], codes: {} }, { entryLog: ['トマト'], auditLog: [], sessionId: S1 })
     expect(built.items).toHaveLength(2)
     expect(built.participants[0].items.map(it => it.item)).toEqual(['トマト'])
   })

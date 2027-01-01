@@ -91,6 +91,12 @@ jobs:
         env:
           E2E_UI_ONLY: '1'
         run: npx playwright test
+      # 棚卸の同期のでたらめ操作テスト。関門は決まった種、ここは毎晩新しい種（崩れたら log に一番短い手順と種が出る）
+      - name: Stocktake sync fuzz (new seeds)
+        id: fuzz
+        if: steps.changed.outputs.run == 'true'
+        continue-on-error: true
+        run: node scripts/fuzz-stocktake.mjs --guarded --runs 5000
       - name: Summary
         if: always() && steps.changed.outputs.run == 'true'
         run: |
@@ -99,9 +105,10 @@ jobs:
             echo "- commit: $(git rev-parse --short HEAD)"
             echo "- App の画面 unit: ${{ steps.unit.outcome }}"
             echo "- 画面の E2E: ${{ steps.e2e.outcome }}"
+            echo "- 棚卸の同期のでたらめ操作: ${{ steps.fuzz.outcome }}"
             echo '落ちていたら、直すか・その画面が変わったなら消すかを決める（放置しない）。'
           } >> $GITHUB_STEP_SUMMARY
-          if [ "${{ steps.unit.outcome }}" != success ] || [ "${{ steps.e2e.outcome }}" != success ]; then
+          if [ "${{ steps.unit.outcome }}" != success ] || [ "${{ steps.e2e.outcome }}" != success ] || [ "${{ steps.fuzz.outcome }}" != success ]; then
             echo "::error::画面のテストが落ちています（関門ではありません）。直すか消すかを決めてください"
             exit 1
           fi

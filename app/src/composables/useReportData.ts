@@ -57,7 +57,8 @@ function hasPrices(snap: ReportSnap | null): boolean {
   return !!snap && snap.items.some(it => it.unitPrice != null)
 }
 
-export function useReportData(snapshots: () => readonly ReportSnap[]) {
+/** 状態と、使う他の composable */
+function _reportDataSetupA(snapshots: () => readonly ReportSnap[]) {
   const hasData = computed(() => snapshots().length > 0)
 
   // 日付 → スナップショット
@@ -73,12 +74,6 @@ export function useReportData(snapshots: () => readonly ReportSnap[]) {
 
   // ── どの月を分析するか（月末在庫を自動選択）
   const selectedMonth = ref<string | null>(null)
-  watch(months, (arr) => {
-    if (!selectedMonth.value || !arr.includes(selectedMonth.value)) {
-      selectedMonth.value = arr[0] ?? null
-    }
-  }, { immediate: true })
-
   const curDesignation = computed(() => (selectedMonth.value ? designation.value[selectedMonth.value] ?? null : null))
   const current = computed(() => snapOn(curDesignation.value?.date))
   // 1つ前の月（月末在庫）
@@ -91,16 +86,6 @@ export function useReportData(snapshots: () => readonly ReportSnap[]) {
   const curHasPrices  = computed(() => hasPrices(current.value))
   const prevHasPrices = computed(() => hasPrices(prevSnap.value))
   const canValue = computed(() => curHasPrices.value && prevHasPrices.value)
-
-  function monthLabel(mk: string): string {
-    const d = designation.value[mk]
-    const snap = snapOn(d?.date)
-    const y = mk.slice(0, 4), m = +mk.slice(5)
-    const imported = snap?.source === 'import' || !!snap?.importBatchId
-    const dt = d ? `（実測 ${fmtDate(d.date).slice(5)} ${weekdayOf(d.date)}${imported ? '・取込' : ''}${d.manual ? '・手動' : ''}）` : ''
-    const val = snap?.totalValue != null ? ' ' + yen(snap.totalValue) : ''
-    return `${y}年${m}月${dt}${val}`
-  }
 
   // ── 選択した棚卸のサマリー
   const summary = computed((): ReportSummary | null => {
@@ -136,6 +121,14 @@ export function useReportData(snapshots: () => readonly ReportSnap[]) {
   })
 
   // ── 在庫金額推移（月末在庫・古い→新しい、最大12ヶ月）
+  return {
+    snapshots, hasData, byDate, snapOn, designation, months, selectedMonth, curDesignation, current, prevMonthKey, prevSnap, curHasPrices,
+    prevHasPrices, canValue, summary, anomalies,
+  }
+}
+
+function _reportDataSetupB(prev: ReturnType<typeof _reportDataSetupA>) {
+  const { snapOn, designation, months, selectedMonth, current, curHasPrices } = prev
   const trend = computed((): TrendBar[] => {
     const asc = [...months.value].reverse()
     const arr: { mk: string; value: number }[] = []
@@ -176,6 +169,11 @@ export function useReportData(snapshots: () => readonly ReportSnap[]) {
   })
 
   // ── ABC分析（選択した棚卸・在庫金額）
+  return { ...prev, trend, genreBreakdown }
+}
+
+function _reportDataSetupC(prev: ReturnType<typeof _reportDataSetupB>) {
+  const { current, curHasPrices } = prev
   const abc = computed((): AbcResult | null => {
     const s = current.value
     if (!s || !curHasPrices.value) return null
@@ -209,9 +207,34 @@ export function useReportData(snapshots: () => readonly ReportSnap[]) {
     }
     return { total, A: summarize('A'), B: summarize('B'), C: summarize('C') }
   })
+  return { ...prev, abc }
+}
+function _reportDataSetup(...args: Parameters<typeof _reportDataSetupA>) {
+  return _reportDataSetupC(_reportDataSetupB(_reportDataSetupA(...args)))
+}
+type ReportDataAx = ReturnType<typeof _reportDataSetup>
 
+function monthLabel(ax: ReportDataAx, mk: string): string {
+  const d = ax.designation.value[mk]
+  const snap = ax.snapOn(d?.date)
+  const y = mk.slice(0, 4), m = +mk.slice(5)
+  const imported = snap?.source === 'import' || !!snap?.importBatchId
+  const dt = d ? `（実測 ${fmtDate(d.date).slice(5)} ${weekdayOf(d.date)}${imported ? '・取込' : ''}${d.manual ? '・手動' : ''}）` : ''
+  const val = snap?.totalValue != null ? ' ' + yen(snap.totalValue) : ''
+  return `${y}年${m}月${dt}${val}`
+}
+
+export function useReportData(...args: Parameters<typeof _reportDataSetup>) {
+  const ax = _reportDataSetup(...args)
+  const bind = <A extends unknown[], R>(f: (ax: ReportDataAx, ...a: A) => R) => (...a: A): R => f(ax, ...a)
+  watch(ax.months, (arr) => {
+    if (!ax.selectedMonth.value || !arr.includes(ax.selectedMonth.value)) {
+      ax.selectedMonth.value = arr[0] ?? null
+    }
+  }, { immediate: true })
   return {
-    hasData, months, selectedMonth, curDesignation, current, prevSnap, canValue,
-    monthLabel, summary, anomalies, trend, genreBreakdown, abc,
+    hasData: ax.hasData, months: ax.months, selectedMonth: ax.selectedMonth, curDesignation: ax.curDesignation, current: ax.current,
+    prevSnap: ax.prevSnap, canValue: ax.canValue, monthLabel: bind(monthLabel), summary: ax.summary, anomalies: ax.anomalies, trend: ax.trend,
+    genreBreakdown: ax.genreBreakdown, abc: ax.abc,
   }
 }

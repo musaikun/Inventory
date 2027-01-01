@@ -21,7 +21,10 @@ async function openRegistration(p){
 async function privateRoutine(p,label){
   await openRegistration(p)
   await p.getByLabel('業務名',{exact:true}).fill('明日の準備を確認')
-  await p.getByLabel('自分のみ（非公開）',{exact:true}).check()
+  // スタッフがいる店では選ぶ欄、一人の店では印
+  const who=p.locator('.quick').getByLabel('担当者',{exact:true})
+  if(await who.count()) await who.selectOption('private')
+  else await p.getByLabel('自分のみ（非公開）',{exact:true}).check()
   await p.locator('.quick .more').click()
   await p.locator('.quick [data-row=repeat]').click()
   await p.getByRole('radio',{name:label,exact:true}).click()
@@ -45,12 +48,12 @@ async function withGroupRule(p){
     await api('POST',url,{token,body:{groupTask:{actor:'owner',op:'add',text:'手洗いの確認',day,repeat:'daily',ids:['owner',staffId]}}})
   await p.reload()
 }
-// ホームの欄を開く（開閉は端末に覚えているので、閉じているときだけ押す）
-async function openSection(p,cls){
-  const box=p.locator('.ht-box.'+cls)
-  await box.locator('details').first().waitFor()
-  if(!await box.locator('details').first().evaluate(d=>d.open)) await box.locator('summary').first().click()
-  return box
+// ホームの種類を選ぶ（大きいボタンでも細い帯でも）
+async function pickKind(p,k){ await p.locator(`.dk :not([inert]) > [data-k=${k}]`).click() }
+// 「自分以外」を開く（開閉は端末に覚えているので、閉じているときだけ押す）
+async function openOthers(p){
+  const d=p.locator('.w-others details')
+  if(!await d.evaluate(e=>e.open)) await p.locator('.w-others summary').click()
 }
 const SCREENS = [
   ['01-home-today', [], async (p) => p.locator('.ht-modes').getByRole('tab', { name: 'ホーム', exact: true }).click()],
@@ -74,7 +77,7 @@ const SCREENS = [
     await p.locator('.cr-box').first().click()
     await expect(p.locator('.cr-li.done')).toHaveCount(1)
   }],
-  // 欄の見せ方と、上の1行（お知らせ・要確認・期限超過）
+  // 種類のボタンと、上のお知らせ・要確認
   ['01-home-filled', [], async p => {
     const [code,token]=await p.evaluate(()=>[localStorage.getItem('_shop_code'),localStorage.getItem('_auth_token')])
     const day=n=>new Date(Date.now()+9*3600_000+n*86400_000).toISOString().slice(0,10), at=new Date().toISOString()
@@ -97,9 +100,9 @@ const SCREENS = [
     await p.getByRole('button',{name:'定期にする',exact:true}).click()
     await expect(p.getByRole('dialog',{name:'納品の立ち会いの操作'})).toContainText('毎日')
   }],
-  // 閉じた欄も開いたところ
+  // ほかの種類を選んだところ（下は開いたまま）
   ['01-home-sections', [], async p => {
-    for(const k of ['ev','pg']) await openSection(p,k)
+    await pickKind(p,'prog')
     await expect(p.locator('.ht-box.pg')).toContainText('冷蔵庫の修理')
   }],
   ['01-home-register', [], async p => {
@@ -148,7 +151,7 @@ const SCREENS = [
     await p.getByLabel('内容').fill('12月30日は17時に閉店します。\n年始の営業は1月4日からです。')
     await p.locator('form .go').click()
     await p.locator('.hb-row .news').click()
-    await expect(p.locator('.hb-tray article').first()).toContainText('1月4日')
+    await expect(p.locator('.ht-box.nw article').first()).toContainText('1月4日')
   }],
   ['01-home-routine-repeat', [], async p => {
     await openRegistration(p)
@@ -168,7 +171,8 @@ const SCREENS = [
     await p.getByRole('button',{name:'完了',exact:true}).click()
     await p.locator('.quick .ta-go').click()
     await expect(p.locator('.quick')).toHaveCount(0)
-    await (await openSection(p,'rt')).getByRole('button',{name:'冷蔵庫の温度を開く',exact:true}).first().click()
+    await pickKind(p,'routine')
+    await p.locator('.ht-box.rt').getByRole('button',{name:'冷蔵庫の温度を開く',exact:true}).first().click()
     await p.getByRole('button',{name:'タスク編集',exact:true}).click()
     await p.getByRole('radio',{name:'1日だけ',exact:true}).click()
     await expect(p.getByLabel('変える日')).toBeVisible()
@@ -262,12 +266,14 @@ const SCREENS = [
     await expect(p.getByRole('button', { name: /入力途中の続きから/ })).toBeVisible()
   }],
   ['02-work-skip', [], async p => {
-    await (await openSection(p,'rt')).getByRole('button',{name:'冷蔵庫の温度を開く',exact:true}).first().click()
+    await pickKind(p,'routine')
+    await p.locator('.ht-box.rt').getByRole('button',{name:'冷蔵庫の温度を開く',exact:true}).first().click()
     await p.getByRole('button',{name:'この回をスキップ',exact:true}).click()
     await expect(p.getByRole('button',{name:'実施不要',exact:true})).toBeVisible()
   }],
   ['02-work-skipped', [], async p => {
-    await (await openSection(p,'rt')).getByRole('button',{name:'冷蔵庫の温度を開く',exact:true}).first().click()
+    await pickKind(p,'routine')
+    await p.locator('.ht-box.rt').getByRole('button',{name:'冷蔵庫の温度を開く',exact:true}).first().click()
     await p.getByRole('button',{name:'この回をスキップ',exact:true}).click()
     await p.getByRole('button',{name:'実施不要',exact:true}).click()
     await expect(p.getByRole('button',{name:'スキップを取り消す',exact:true})).toBeVisible()
@@ -294,7 +300,7 @@ const SCREENS = [
   ['01-home-mine', [], async p => {
     await withStaff(p)
     await p.reload()
-    await openSection(p,'w-others')
+    await openOthers(p)
     await expect(p.locator('.ht-card',{hasText:'レジ締めの確認'})).toBeVisible()
   }],
   ['01-home-private-files', [], async p => {
@@ -326,13 +332,14 @@ const SCREENS = [
     await expect(p.locator('.wr .task-files')).toContainText('測り方.pdf')
     await p.evaluate(() => history.replaceState({ pt: 2, keys: [] }, ''))
     await p.reload()
-    await (await openSection(p,'rt')).getByRole('button',{name:'冷蔵庫の温度を開く',exact:true}).first().click()
+    await pickKind(p,'routine')
+    await p.locator('.ht-box.rt').getByRole('button',{name:'冷蔵庫の温度を開く',exact:true}).first().click()
     await expect(p.locator('.cr .task-files')).toContainText('測り方.pdf')
   }],
   ['03-task-flow', [], async p => {
     await withStaff(p)
     await p.reload()
-    await openSection(p,'w-others')
+    await openOthers(p)
     await p.getByRole('button',{name:'レジ締めの確認を開く'}).or(p.locator('.ht-nm',{hasText:'レジ締めの確認'})).first().click()
     await p.locator('.td-more > summary').click()
     await expect(p.getByRole('button',{name:'対応不要で終了',exact:true})).toBeVisible()

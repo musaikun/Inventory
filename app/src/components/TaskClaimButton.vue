@@ -29,34 +29,48 @@ const messages = {
 }
 const busy = ref(false)
 const { toastMsg, toastType, toastShow, showToast } = useToast()
-const whole = computed(() => {
-  const t = props.task
-  if (t?.reassignment && !props.detail) return 'notice'
-  if (typeof t?.claimed !== 'boolean' || !t.updatedAt || t.doneAt || t.deletedAt || t.visibility ||
-      t.kind || isAutoTask(t) || isEvent(t) || !isAuthenticated.value || !shopCode.value) return undefined
-  if (t.handoff === 'received') return 'received'
-  if (isAssignedToMe(t) && (t.handoff === 'sent' || t.handoff === 'declined')) return t.handoff
-  if (!props.detail && !props.menu) return undefined   // 行には時刻と担当だけ（User 2026-12-28）
+type ClaimTask = NonNullable<typeof props.task>
+/** 担当の変更を扱わない（保存前・済み・消した・管理者だけ・自動・イベント・未ログイン） */
+function outOfScope(t: ClaimTask): boolean {
+  return typeof t.claimed !== 'boolean' || !t.updatedAt || !!t.doneAt || !!t.deletedAt || !!t.visibility ||
+    !!t.kind || isAutoTask(t) || isEvent(t) || !isAuthenticated.value || !shopCode.value
+}
+/** 自分が引き受けていれば手放す、誰でもの仕事なら引き受ける */
+function claimOrRelease(t: ClaimTask) {
   if (t.claimed && isAssignedToMe(t)) return 'release'
   if (!t.claimed && t.assign === 'anyone' && !t.assigneeId &&
       (currentStaff.value || staffNames.value.some(s => !s.owner))) return 'claim'
   return undefined
+}
+const whole = computed(() => {
+  const t = props.task
+  if (t?.reassignment && !props.detail) return 'notice'
+  if (!t || outOfScope(t)) return undefined
+  if (t.handoff === 'received') return 'received'
+  if (isAssignedToMe(t) && (t.handoff === 'sent' || t.handoff === 'declined')) return t.handoff
+  if (!props.detail && !props.menu) return undefined   // 行には時刻と担当だけ（User 2026-12-28）
+  return claimOrRelease(t)
 })
 const action = computed(() => (!props.part || (props.part === 'more') === (whole.value === 'release') ? whole.value : undefined))
 const canOffer = computed(() => props.part !== 'top' && props.detail && props.task?.handoff === 'none' &&
   !props.task.doneAt && !props.task.deletedAt && !props.task.visibility && !props.task.kind &&
   !isAutoTask(props.task) && !isEvent(props.task) && isAuthenticated.value &&
   isAssignedToMe(props.task) && candidates.value.length > 0)
+/** 押せない（強制で替える人が選べない・送り中・引き継ぎ先が無い） */
+function blocked(a: keyof typeof messages): boolean {
+  if (a === 'force' && (!canForce.value || !alternatives.value.some(p => p.id === replacement.value))) return true
+  return busy.value || (a === 'offer' && !target.value)
+}
+const targetOf = (a: keyof typeof messages) => (a === 'offer' ? target.value : a === 'force' ? replacement.value : undefined)
 async function change(assignmentAction:keyof typeof messages) {
   const t = props.task, code = shopCode.value, staff = currentStaff.value
-  if (assignmentAction === 'force' && (!canForce.value || !alternatives.value.some(p => p.id === replacement.value))) return
-  if (!t || !code || busy.value || (assignmentAction === 'offer' && !target.value)) return
+  if (!t || !code || blocked(assignmentAction)) return
   if (isTaskSyncing(t.id)) return showToast('保存中です。少し待ってからお試しください')
   if (!navigator.onLine) return showToast('オンラインで操作してください')
   busy.value = true
   try {
     await apiFetch(`/store/${code}/tasks`, {
-      method: 'POST', body: JSON.stringify({ claimTaskId:t.id, expectedAt:t.updatedAt, assignmentAction, targetId:assignmentAction === 'offer' ? target.value : assignmentAction === 'force' ? replacement.value : undefined,
+      method: 'POST', body: JSON.stringify({ claimTaskId:t.id, expectedAt:t.updatedAt, assignmentAction, targetId:targetOf(assignmentAction),
         noticeAt:assignmentAction === 'ack' ? t.reassignment : undefined }),
     })
     if (code !== shopCode.value || staff !== currentStaff.value) return

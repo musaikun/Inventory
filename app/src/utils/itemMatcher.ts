@@ -49,37 +49,44 @@ export function isSupplyItem(canonical: string, categories: unknown): boolean {
  *   - masterDict: { keyword: canonical[] } マスター辞書（1キーワード→複数品目）
  *   - scope:      'all' | 'food' | 'supply'
  */
+/** 点の高い方を残す */
+const _keep = (seen: Map<string, number>, canonical: string, score: number): void => {
+  if (score > 0 && score > (seen.get(canonical) ?? 0)) seen.set(canonical, score)
+}
+
+/** ① 辞書エイリアスとのマッチ */
+function _byAlias(seen: Map<string, number>, dictionary: unknown, nInput: string): void {
+  for (const [alias, canonical] of Object.entries(isRecord(dictionary) ? dictionary : {})) {
+    if (typeof canonical === 'string') _keep(seen, canonical, scoreMatch(normalize(alias), nInput))
+  }
+}
+
+/** ② 正式品目名そのものともマッチ（"コーヒー豆" → "コーヒー豆 ブラジル..." を拾う）。エイリアス経由より若干低いスコアで登録（エイリアスを優先） */
+function _byName(seen: Map<string, number>, names: readonly string[], nInput: string): void {
+  for (const canonical of names) {
+    const score = scoreMatch(normalize(canonical), nInput)
+    _keep(seen, canonical, score > 0 ? Math.max(score - 50, 1) : 0)
+  }
+}
+
+/** ③ マスター辞書（1キーワード→複数品目） */
+function _byMaster(seen: Map<string, number>, masterDict: unknown, names: readonly string[], nInput: string): void {
+  for (const [keyword, canonicals] of Object.entries(isRecord(masterDict) ? masterDict : {})) {
+    const score = scoreMatch(normalize(keyword), nInput)
+    if (score <= 0) continue
+    for (const canonical of _strings(canonicals)) if (names.includes(canonical)) _keep(seen, canonical, score)
+  }
+}
+
 export function findCandidates(name: string | null | undefined, { dictionary = {}, order = [], categories = {}, masterDict = {}, scope = 'all' }: MatcherContext = {}): string[] {
   if (!name) return []
   const nInput = normalize(name)
   const seen   = new Map<string, number>()
   const names = _strings(order)
 
-  // ① 辞書エイリアスとのマッチ
-  for (const [alias, canonical] of Object.entries(isRecord(dictionary) ? dictionary : {})) {
-    if (typeof canonical !== 'string') continue
-    const score = scoreMatch(normalize(alias), nInput)
-    if (score > 0 && score > (seen.get(canonical) ?? 0)) seen.set(canonical, score)
-  }
-
-  // ② 正式品目名そのものともマッチ（"コーヒー豆" → "コーヒー豆 ブラジル..." を拾う）
-  for (const canonical of names) {
-    const score = scoreMatch(normalize(canonical), nInput)
-    // エイリアス経由より若干低いスコアで登録（エイリアスを優先）
-    const adjusted = score > 0 ? Math.max(score - 50, 1) : 0
-    if (adjusted > 0 && adjusted > (seen.get(canonical) ?? 0)) seen.set(canonical, adjusted)
-  }
-
-  // ③ マスター辞書（1キーワード→複数品目）
-  for (const [keyword, canonicals] of Object.entries(isRecord(masterDict) ? masterDict : {})) {
-    const score = scoreMatch(normalize(keyword), nInput)
-    if (score > 0) {
-      for (const canonical of _strings(canonicals)) {
-        if (!names.includes(canonical)) continue
-        if (score > (seen.get(canonical) ?? 0)) seen.set(canonical, score)
-      }
-    }
-  }
+  _byAlias(seen, dictionary, nInput)
+  _byName(seen, names, nInput)
+  _byMaster(seen, masterDict, names, nInput)
 
   let results = [...seen.entries()].sort((a, b) => b[1] - a[1]).map(([c]) => c)
 

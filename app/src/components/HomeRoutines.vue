@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * ホームの「ルーティン」（UX-001・モック docs/mocks/ux-01-home.html）。今日の回だけを並べ、見出しは項目の 済み / 全部。
+ * ホームの「ルーティン」（UX-001・モック docs/mocks/ux-01-home.html）。今日の回だけを並べ、見出しは 済み / 全部。
  * 左は「・」、○は右の同じ列。子タスクは一段下げて初めから開き、「1 / 3」で閉じる。名前はどれも詳細（User 2026-12-28）。
  * 子タスクのある親には○を置かない（1つ押せば全部済むように見えるため・User 2026-12-28）。済んだ名前には横線を引き、全部済んだものは下の「完了済み」へ畳む。
  * 全部の実施記録は、下の1か所から業務管理の「ルーティンの実施」へ（1つずつの記録は詳細の「記録を見る」）
@@ -12,15 +12,14 @@ import type { ChecklistItem, SlotRun } from '../services/checklistSchedule.js'
 import type { RoutineRow } from '../composables/homeRoutines.js'
 import { isRecord } from '../composables/configShape.js'
 import HomeRowSub from './HomeRowSub.vue'
+import HomePanel from './HomePanel.vue'
 import HomeSection from './HomeSection.vue'
-import type { LoadState } from '../composables/useHomeLoad.js'
+import type { HomeKind, KindView } from '../composables/useHomeKinds.js'
 import { foldIn, foldOut } from '../utils/fold'
 import { errorText } from '../utils/errorText.js'
 
-const props = defineProps<{ rows: readonly RoutineRow[], load?: LoadState }>()
-const emit = defineEmits<{ tick: [], open: [r: { type: 'list', clId: string, slot: string, date: string } | { type: 'records' }] }>()
-const total = computed(() => props.rows.reduce((n, r) => n + (r.s.skipped ? 0 : r.s.total), 0))
-const filled = computed(() => props.rows.reduce((n, r) => n + (r.s.skipped ? 0 : r.s.filled), 0))
+const props = defineProps<{ rows: readonly RoutineRow[], v: KindView }>()
+const emit = defineEmits<{ tick: [], next: [k: HomeKind], open: [r: { type: 'list', clId: string, slot: string, date: string } | { type: 'records' }] }>()
 // ✓が付いたのを見せてから「完了済み」へ移す
 const HOLD = 700
 const held = reactive(new Set<string>())
@@ -51,18 +50,17 @@ async function tick(s: SlotRun, it: ChecklistItem) {
   busy.add(k)
   const key = `${s.cl.id}|${s.slot}`
   held.add(key); timers.push(setTimeout(() => held.delete(key), HOLD))
-  try { await markChecklistItem(s.cl, s.date, s.slot, it.id, m ? null : 'done') } catch (e) { err.value = errorText(e, '保存できませんでした。電波の届くところでもう一度押してください') } finally { busy.delete(k) }
+  try { await markChecklistItem(s.cl, { date: s.date, slot: s.slot }, it.id, m ? null : 'done') } catch (e) { err.value = errorText(e, '保存できませんでした。電波の届くところでもう一度押してください') } finally { busy.delete(k) }
 }
 const detail = (s: SlotRun) => emit('open', { type: 'list', clId: s.cl.id, slot: s.slot, date: s.date })
 </script>
 
 <template>
-  <HomeSection k="routine" class="rt" title="ルーティン" :n="rows.length" :text="`${filled} / ${total} 完了`" :late="rows.some(r => r.late)" :load="load">
+  <HomePanel k="routine" class="rt" title="ルーティン" :v="v" counted @next="k => emit('next', k)">
     <p v-if="err" class="err" role="alert">{{ err }}</p>
-    <span v-if="!left.length" class="ht-none">今日のルーティンはすべて完了しました</span>
     <component
       :is="p.done ? HomeSection : 'div'" v-for="p in parts" :key="p.k"
-      v-bind="p.done ? { class: 'fins', k: 'rdone', title: '完了済み', n: p.rows.length, sub: true } : { class: 'left' }"
+      v-bind="p.done ? { class: 'fins', k: 'rdone', title: '完了済み', n: p.rows.length } : { class: 'left' }"
     >
       <TransitionGroup :css="false" @leave="foldOut">
         <div v-for="r in p.rows" :key="r.key">
@@ -89,7 +87,7 @@ const detail = (s: SlotRun) => emit('open', { type: 'list', clId: s.cl.id, slot:
       </TransitionGroup>
     </component>
     <button type="button" class="more" @click="emit('open', { type: 'records' })">すべてのルーティンの実施記録 <LineIcon name="right" /></button>
-  </HomeSection>
+  </HomePanel>
 </template>
 
 <style scoped src="./HomeTop.css"></style>

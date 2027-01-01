@@ -289,17 +289,8 @@ export function pdfPagesToTable(pages: readonly PdfPage[] | null | undefined, op
 
   // 人が境界を直していればそれが正。直していなければ自動で列を決める
   if (Array.isArray(edges) && edges.length) {
-    const width = edges.length + 1
-    const rows: string[][] = [], rowPages: number[] = []
-    for (const { cells, page } of all) {
-      const row = new Array<string>(width).fill('')
-      for (const c of cells) {
-        const i = columnAtEdges(edges, c)
-        row[i] = joinCell(row[i] ?? '', c.text)   // i は境界の数まで＝width の中（'' で埋めてある）
-      }
-      if (row.some(v => v !== '')) { rows.push(row); rowPages.push(page) }
-    }
     // 空の列も残す ── 人が引いた線を黙って消すと、直した手応えと画面が食い違う
+    const { rows, pages: rowPages } = _fill(all, edges.length + 1, cells => cells.map(c => columnAtEdges(edges, c)))
     return made(rows, rowPages, [...edges])
   }
 
@@ -333,28 +324,13 @@ export function pdfPagesToTable(pages: readonly PdfPage[] | null | undefined, op
    * 「数字の無い行はぜんぶ見出し」にはしない ── 数字が隣へ押し出された壊れた行まで
    * 並び順で入れてしまい、直したかったずれがそのまま残る。
    */
-  let headerKey: string | null = null
-  for (const { cells } of all) {
-    if (cells.length && !cells.some(c => isNumberish(c.text))) {
-      headerKey = cells.map(c => c.text).join(ROW_KEY)
-      break
-    }
-  }
-
-  const out: string[][] = [], outPages: number[] = []
-  for (const { cells, page } of all) {
-    const row = new Array<string>(cols.length).fill('')
+  const first = all.find(({ cells }) => cells.length && !cells.some(c => isNumberish(c.text)))
+  const headerKey = first ? first.cells.map(c => c.text).join(ROW_KEY) : null
+  const { rows: out, pages: outPages } = _fill(all, cols.length, cells => {
     const isHeaderRow = headerKey !== null && cells.length === cols.length &&
       cells.map(c => c.text).join(ROW_KEY) === headerKey
-    const at = isHeaderRow
-      ? cells.map((_, i) => i)
-      : cells.map(c => columnAtEdges(posEdges, c))
-    cells.forEach((c, i) => {
-      const k = at[i]!   // at はセルと同じ数
-      row[k] = joinCell(row[k] ?? '', c.text)
-    })
-    if (row.some(v => v !== '')) { out.push(row); outPages.push(page) }
-  }
+    return isHeaderRow ? cells.map((_, i) => i) : cells.map(c => columnAtEdges(posEdges, c))
+  })
 
   // 空の列を落とし、残った列から境界を作る（この境界が画面での直しの出発点になる）
   const keep: number[] = []
@@ -362,6 +338,24 @@ export function pdfPagesToTable(pages: readonly PdfPage[] | null | undefined, op
   // keep の番号はどれも列の中（行は列の数で作ってある）
   const rows = keep.length === cols.length ? out : out.map(r => keep.map(i => r[i]!))
   return made(rows, outPages, edgesOfColumns(keep.map(i => cols[i]!)))
+}
+
+/**
+ * 行ごとにセルを列へ入れる（at はセルごとの列の番号・width の中）。空の行は落とす。
+ * 同じ列に入ったセルはつなぐ
+ */
+function _fill(all: readonly PageRow[], width: number, at: (cells: readonly GridCell[]) => number[]): { rows: string[][], pages: number[] } {
+  const rows: string[][] = [], pages: number[] = []
+  for (const { cells, page } of all) {
+    const row = new Array<string>(width).fill('')
+    const ks = at(cells)
+    cells.forEach((c, i) => {
+      const k = ks[i]!   // ks はセルと同じ数
+      row[k] = joinCell(row[k] ?? '', c.text)
+    })
+    if (row.some(v => v !== '')) { rows.push(row); pages.push(page) }
+  }
+  return { rows, pages }
 }
 
 /** 0 でない数のうち、いちばん多く出る数（同じ回数なら大きい方）。無ければ 0 */

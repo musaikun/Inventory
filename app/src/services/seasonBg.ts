@@ -103,6 +103,47 @@ export function ringColors(dateKey: string, lat: number | null = null): readonly
 // 少しずつずらした値（同じ月は毎回同じ見た目にするため、乱数は使わない）
 const seq = (i: number, a: number, b: number, m: number = 7): number => a + ((i * 37 + 11) % m) / (m - 1) * (b - a)
 
+/** 動きごとの位置・揺れ（k は並びの番号、x は横の位置 %） */
+function _kindStyle(ly: MotifLayer, i: number, k: number, x: string, op: string): Record<string, string> {
+  const at = ly.at?.[i] ?? ly.at?.[0]
+  switch (ly.kind) {
+    case 'fall': {
+      const sw = Math.round(seq(k * 7 + 3, 16, 42, 5)) * (i % 2 ? 1 : -1)
+      const r = Math.round(seq(k * 11 + 4, 90, 300, 7)) * (i % 3 ? 1 : -1)
+      return { left: `${x}%`, '--sw': `${sw}px`, '--sw2': `${-sw / 2}px`, '--r1': `${r / 2}deg`, '--r2': `${r}deg` }
+    }
+    case 'rise': return { left: `${x}%`, '--sw': `${i % 2 ? 22 : -22}px` }
+    case 'rain': return { left: `${x}%`, '--op': (Number(op) * 0.8).toFixed(2) }
+    case 'twinkle': case 'burst': return { left: `${x}%`, top: `${seq(k * 9 + 7, 30, 86, 13).toFixed(1)}%` }
+    case 'drift': return { top: `${at ? (ly.at?.[i]?.[1] ?? at[1]) : 60}%` }
+    // sway・glow・halo は決まった場所
+    default: return { left: `${at?.[0]}%`, top: `${at?.[1]}%` }
+  }
+}
+
+/** 1つのモチーフ（層 ly の i 番目。li は層の番号） */
+function _motif(ly: MotifLayer, li: number, i: number): Motif {
+  const k = i + li * 5
+  const [s0, s1] = ly.size ?? [0, 0]
+  const size = Math.round(seq(k, s0, s1))
+  const [d0, d1] = ly.dur ?? [8, 8]
+  const dur = `${seq(k, d0, d1, 5).toFixed(1)}s`, delay = `${(-seq(k * 3 + 1, 0, d1, 9)).toFixed(1)}s`
+  const op = seq(k * 13 + 5, 0.5, 0.85, 5).toFixed(2)
+  const col = Array.isArray(ly.col) ? ly.col[i % ly.col.length] : ly.col
+  const x = seq(k * 5 + 2, 3, 90, 11).toFixed(1)
+  const style: Record<string, string> = { '--op': op, animationDuration: dur, animationDelay: delay, ..._kindStyle(ly, i, k, x, op) }
+  if (ly.kind === 'glow' || ly.kind === 'halo') { delete style.animationDelay }
+  const item: Motif = { cls: `k-${ly.kind}`, style }
+  if (ly.s) {
+    item.svg = SHAPES[ly.s]
+    item.w = size
+    item.h = ly.tall ? size * 2 : size
+    item.vb = `0 0 20 ${ly.tall ? 40 : 20}`
+    item.col = col
+  }
+  return item
+}
+
 /**
  * 描くモチーフの一覧。位置は親（ホームの背景）に対する %、動きの名前はクラス（k-fall など）で、
  * 速さ・遅れ・揺れ幅は style（CSS 変数・animation-duration・animation-delay）で渡す。
@@ -112,47 +153,5 @@ export function seasonMotifs(dateKey: string, lat: number | null = null): Motif[
   const m = seasonMonth(dateKey, lat)
   const month = m ? MONTHS[m - 1] : undefined
   if (!month) return []
-  const out: Motif[] = []
-  month.layers.forEach((ly, li) => {
-    const n = ly.n ?? 1
-    for (let i = 0; i < n; i++) {
-      const k = i + li * 5
-      const [s0, s1] = ly.size ?? [0, 0]
-      const size = Math.round(seq(k, s0, s1))
-      const [d0, d1] = ly.dur ?? [8, 8]
-      const dur = `${seq(k, d0, d1, 5).toFixed(1)}s`, delay = `${(-seq(k * 3 + 1, 0, d1, 9)).toFixed(1)}s`
-      const op = seq(k * 13 + 5, 0.5, 0.85, 5).toFixed(2)
-      const col = Array.isArray(ly.col) ? ly.col[i % ly.col.length] : ly.col
-      const x = seq(k * 5 + 2, 3, 90, 11).toFixed(1)
-      const at = ly.at?.[i] ?? ly.at?.[0]
-      let style: Record<string, string> = { '--op': op, animationDuration: dur, animationDelay: delay }
-      if (ly.kind === 'fall') {
-        const sw = Math.round(seq(k * 7 + 3, 16, 42, 5)) * (i % 2 ? 1 : -1)
-        const r = Math.round(seq(k * 11 + 4, 90, 300, 7)) * (i % 3 ? 1 : -1)
-        style = { ...style, left: `${x}%`, '--sw': `${sw}px`, '--sw2': `${-sw / 2}px`, '--r1': `${r / 2}deg`, '--r2': `${r}deg` }
-      } else if (ly.kind === 'rise') {
-        style = { ...style, left: `${x}%`, '--sw': `${i % 2 ? 22 : -22}px` }
-      } else if (ly.kind === 'rain') {
-        style = { ...style, left: `${x}%`, '--op': (Number(op) * 0.8).toFixed(2) }
-      } else if (ly.kind === 'twinkle' || ly.kind === 'burst') {
-        style = { ...style, left: `${x}%`, top: `${seq(k * 9 + 7, 30, 86, 13).toFixed(1)}%` }
-      } else if (ly.kind === 'drift') {
-        style = { ...style, top: `${at ? (ly.at?.[i]?.[1] ?? at[1]) : 60}%` }
-      } else {
-        // sway・glow・halo は決まった場所
-        style = { ...style, left: `${at?.[0]}%`, top: `${at?.[1]}%` }
-        if (ly.kind === 'glow' || ly.kind === 'halo') { delete style.animationDelay }
-      }
-      const item: Motif = { cls: `k-${ly.kind}`, style }
-      if (ly.s) {
-        item.svg = SHAPES[ly.s]
-        item.w = size
-        item.h = ly.tall ? size * 2 : size
-        item.vb = `0 0 20 ${ly.tall ? 40 : 20}`
-        item.col = col
-      }
-      out.push(item)
-    }
-  })
-  return out
+  return month.layers.flatMap((ly, li) => Array.from({ length: ly.n ?? 1 }, (_, i) => _motif(ly, li, i)))
 }

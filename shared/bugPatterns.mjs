@@ -24,7 +24,7 @@ export const typeRules = {
 }
 
 // 推奨の規則（ESLint 本体の recommended・vue の recommended）を関門で止める（CODE-02 の「関数の大きさ以外」を 0 に保つ・User 2026-12-28）。
-// 数え方（scripts/health/lintWarnings.mjs）も同じ関数で選ぶ。関数の大きさの4規則（SIZE_RULES）は数えるだけで止めない。
+// 数え方（scripts/health/lintWarnings.mjs）も同じ関数で選ぶ。関数の大きさの4規則（sizeRules）も 0 件にして関門で止める（2026-12-29）。
 // 未使用: 使わない引数は _ で始める（interface に合わせる引数など）・残りを取り出すための分割代入の名前は数えない（どちらも typescript-eslint の推奨の書き方）
 export const UNUSED_OPTIONS = { argsIgnorePattern: '^_', ignoreRestSiblings: true }
 /** builtinRules は eslint/use-at-your-own-risk のもの（@eslint/js を入れないため本体から読む） */
@@ -39,4 +39,11 @@ export function vueRecommendedRules(vue, level = 'error') {
 }
 // .ts・<script lang="ts"> では本体の no-unused-vars（型の中の引数名を数える誤検知）と no-redeclare（関数の重ね書きを数える誤検知。
 // 同じ名前の宣言は型の検査が止める）を切り、typescript-eslint の no-unused-vars で見る。plugin は '@typescript-eslint' の名前で登録する
+/** 関数の大きさ（docs/standards/code-structure.md の決まり2）。値を変えたら文書も同じ commit で直す。lintWarnings.mjs の SIZE_RULES も同じもの */
+export const sizeRules = (level = 'error') => ({
+  'max-lines-per-function': [level, { max: 80, skipBlankLines: true, skipComments: true }],
+  complexity: [level, 20],
+  'max-depth': [level, 4],
+  'max-params': [level, 5],
+})
 export const tsRecommendedRules = (level = 'error') => ({ 'no-unused-vars': 'off', 'no-redeclare': 'off', '@typescript-eslint/no-unused-vars': [level, UNUSED_OPTIONS] })

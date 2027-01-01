@@ -99,118 +99,128 @@ export function canRestoreMovement(m: unknown, now: number = serverNow()): boole
   return Number.isFinite(at) && now - at <= MOVEMENT_RESTORE_WINDOW_MS
 }
 
-export function useMovements() {
-  /**
-   * 入出庫を記録する。qty>0 の行だけ保存。
-   * @param {object} opts { type: 'in'|'out', date, note, lines:[{item,qty,unit}] }
-   * @returns {object|null} 保存したレコード（有効行が無ければ null）
-   */
-  function saveMovement({ type = 'in', date = null, note = '', orderId = null, source = null, importBatchId = null, by = '', byId = '', lines = [] }: MovementInput = {}): MovementRecord | null {
-    const cleanLines = _cleanLines(lines)
-    if (cleanLines.length === 0) return null
-    const rec: MovementRecord = {
-      id:      _uid(),
-      date:    date || _today(),
-      type:    type === 'out' ? 'out' : 'in',
-      note:    (note || '').trim(),
-      orderId: type !== 'out' && orderId ? orderId : null,
-      source:  source || null,
-      importBatchId: importBatchId || null,
-      by:      (by || '').trim() || null,   // 登録した人（スタッフは本人の名前・オーナーは端末名。品目シートの明細に出す）
-      byId:    byId || null,
-      savedAt: serverIso(),
-      lines:   cleanLines,
-    }
-    _data.list.push(rec)
-    _persist()
-    return rec
-  }
-
+/** 状態と、使う他の composable */
+function _movementsSetup() {
   const _byNewest = (a: MovementRecord, b: MovementRecord) =>
     _str(b.date).localeCompare(_str(a.date)) || _str(b.savedAt).localeCompare(_str(a.savedAt))
-
-  /**
-   * 有効な入出庫を新しい順（date desc, savedAt desc）で返す。
-   * 取り消した入出庫（deletedAt）は含めない＝理論在庫・カレンダーの★・分析には数えない。
-   */
-  function getMovements(): MovementRecord[] {
-    void _rev.value
-    return toRaw(_data.list).filter(m => !m.deletedAt).sort(_byNewest)
-  }
-
-  /** 取り消した入出庫も含めて返す（品目シートの日の明細で「取り消し済み」を見せる） */
-  function getAllMovements(): MovementRecord[] {
-    void _rev.value
-    return [...toRaw(_data.list)].sort(_byNewest)
-  }
-
-  /**
-   * 入出庫を取り消す。記録は消さずに印を付ける（User決定 2026-10-03・migration 0019）。
-   * 返したレコードを saveMovementToD1 へ渡すとサーバーにも印が付く。
-   */
-  function voidMovement(id: unknown): MovementRecord | null {
-    const m = _data.list.find(x => x.id === id)
-    if (!m || m.deletedAt) return null
-    m.deletedAt = serverIso()
-    m.syncPending = true
-    _persist()
-    return toRaw(m)
-  }
-
-  /** 取り消しを元に戻す（取り消してから24時間以内）。戻せなければ null */
-  function restoreMovement(id: unknown, now: number = serverNow()): MovementRecord | null {
-    const m = _data.list.find(x => x.id === id)
-    if (!m || !m.deletedAt || !canRestoreMovement(m, now)) return null
-    m.deletedAt = null
-    m.syncPending = true
-    _persist()
-    return toRaw(m)
-  }
-
-  /** サーバーに届いた（取り消し・元に戻すの送信が済んだ） */
-  function markMovementSynced(id: unknown): void {
-    const m = _data.list.find(x => x.id === id)
-    if (m && m.syncPending) { delete m.syncPending; _persist() }
-  }
-
-  /** 入出庫を削除 */
-  function deleteMovement(id: unknown): void {
-    const i = _data.list.findIndex(m => m.id === id)
-    if (i >= 0) { _data.list.splice(i, 1); _persist() }
-  }
-
-  /** 取込バッチをまとめて削除（一括取消）。削除したレコードidの配列を返す（D1削除に対応）。*/
-  function deleteImportBatch(importBatchId: unknown): unknown[] {
-    if (!importBatchId) return []
-    const removed = _data.list.filter(m => m.importBatchId === importBatchId).map(m => m.id)
-    if (removed.length) {
-      _data.list = _data.list.filter(m => m.importBatchId !== importBatchId)
-      _persist()
-    }
-    return removed
-  }
-
-  /**
-   * D1 等から取得した入出庫配列をローカルへ反映（id で重複排除）。
-   * 既にある記録は、取り消しの印と登録した人だけサーバーに合わせる（別の端末での取り消しを反映）。
-   * この端末の取り消し・元に戻すがまだ届いていない記録（syncPending）は端末側を保つ。
-   */
-  function applyRemoteMovements(movements: unknown): void {
-    if (!Array.isArray(movements)) return
-    const byId = new Map(_data.list.map(m => [m.id, m]))
-    for (const m of movements) {
-      if (!isRecord(m) || !m.id) continue
-      const cur = byId.get(m.id)
-      if (!cur) { _data.list.push(m); byId.set(m.id, m); continue }
-      if (!cur.syncPending && 'deletedAt' in m) cur.deletedAt = m.deletedAt ?? null
-      // 登録した人はサーバーが正（スタッフは本人の名前で刻まれ、削除すると「（削除済み）」が付く）
-      if (m.by && !cur.syncPending) { cur.by = m.by; if (m.byId) cur.byId = m.byId }
-    }
-    _persist()
-  }
-
   return {
-    saveMovement, getMovements, getAllMovements, deleteMovement, deleteImportBatch, applyRemoteMovements,
-    voidMovement, restoreMovement, markMovementSynced,
+    _byNewest,
+  }
+}
+type MovementsAx = ReturnType<typeof _movementsSetup>
+
+/**
+ * 入出庫を記録する。qty>0 の行だけ保存。
+ * @param {object} opts { type: 'in'|'out', date, note, lines:[{item,qty,unit}] }
+ * @returns {object|null} 保存したレコード（有効行が無ければ null）
+ */
+// 既定の値は下の || と ?: が埋める（無いときは in・今日・空・null）
+function saveMovement({ type, date, note, orderId, source, importBatchId, by, byId, lines = [] }: MovementInput = {}): MovementRecord | null {
+  const cleanLines = _cleanLines(lines)
+  if (cleanLines.length === 0) return null
+  const rec: MovementRecord = {
+    id:      _uid(),
+    date:    date || _today(),
+    type:    type === 'out' ? 'out' : 'in',
+    note:    (note || '').trim(),
+    orderId: type !== 'out' && orderId ? orderId : null,
+    source:  source || null,
+    importBatchId: importBatchId || null,
+    by:      (by || '').trim() || null,   // 登録した人（スタッフは本人の名前・オーナーは端末名。品目シートの明細に出す）
+    byId:    byId || null,
+    savedAt: serverIso(),
+    lines:   cleanLines,
+  }
+  _data.list.push(rec)
+  _persist()
+  return rec
+}
+
+/**
+ * 有効な入出庫を新しい順（date desc, savedAt desc）で返す。
+ * 取り消した入出庫（deletedAt）は含めない＝理論在庫・カレンダーの★・分析には数えない。
+ */
+function getMovements(ax: MovementsAx): MovementRecord[] {
+  void _rev.value
+  return toRaw(_data.list).filter(m => !m.deletedAt).sort(ax._byNewest)
+}
+
+/** 取り消した入出庫も含めて返す（品目シートの日の明細で「取り消し済み」を見せる） */
+function getAllMovements(ax: MovementsAx): MovementRecord[] {
+  void _rev.value
+  return [...toRaw(_data.list)].sort(ax._byNewest)
+}
+
+/**
+ * 入出庫を取り消す。記録は消さずに印を付ける（User決定 2026-10-03・migration 0019）。
+ * 返したレコードを saveMovementToD1 へ渡すとサーバーにも印が付く。
+ */
+function voidMovement(id: unknown): MovementRecord | null {
+  const m = _data.list.find(x => x.id === id)
+  if (!m || m.deletedAt) return null
+  m.deletedAt = serverIso()
+  m.syncPending = true
+  _persist()
+  return toRaw(m)
+}
+
+/** 取り消しを元に戻す（取り消してから24時間以内）。戻せなければ null */
+function restoreMovement(id: unknown, now: number = serverNow()): MovementRecord | null {
+  const m = _data.list.find(x => x.id === id)
+  if (!m || !m.deletedAt || !canRestoreMovement(m, now)) return null
+  m.deletedAt = null
+  m.syncPending = true
+  _persist()
+  return toRaw(m)
+}
+
+/** サーバーに届いた（取り消し・元に戻すの送信が済んだ） */
+function markMovementSynced(id: unknown): void {
+  const m = _data.list.find(x => x.id === id)
+  if (m && m.syncPending) { delete m.syncPending; _persist() }
+}
+
+/** 入出庫を削除 */
+function deleteMovement(id: unknown): void {
+  const i = _data.list.findIndex(m => m.id === id)
+  if (i >= 0) { _data.list.splice(i, 1); _persist() }
+}
+
+/** 取込バッチをまとめて削除（一括取消）。削除したレコードidの配列を返す（D1削除に対応）。*/
+function deleteImportBatch(importBatchId: unknown): unknown[] {
+  if (!importBatchId) return []
+  const removed = _data.list.filter(m => m.importBatchId === importBatchId).map(m => m.id)
+  if (removed.length) {
+    _data.list = _data.list.filter(m => m.importBatchId !== importBatchId)
+    _persist()
+  }
+  return removed
+}
+
+/**
+ * D1 等から取得した入出庫配列をローカルへ反映（id で重複排除）。
+ * 既にある記録は、取り消しの印と登録した人だけサーバーに合わせる（別の端末での取り消しを反映）。
+ * この端末の取り消し・元に戻すがまだ届いていない記録（syncPending）は端末側を保つ。
+ */
+function applyRemoteMovements(movements: unknown): void {
+  if (!Array.isArray(movements)) return
+  const byId = new Map(_data.list.map(m => [m.id, m]))
+  for (const m of movements) {
+    if (!isRecord(m) || !m.id) continue
+    const cur = byId.get(m.id)
+    if (!cur) { _data.list.push(m); byId.set(m.id, m); continue }
+    if (!cur.syncPending && 'deletedAt' in m) cur.deletedAt = m.deletedAt ?? null
+    // 登録した人はサーバーが正（スタッフは本人の名前で刻まれ、削除すると「（削除済み）」が付く）
+    if (m.by && !cur.syncPending) { cur.by = m.by; if (m.byId) cur.byId = m.byId }
+  }
+  _persist()
+}
+
+export function useMovements() {
+  const ax = _movementsSetup()
+  const bind = <A extends unknown[], R>(f: (ax: MovementsAx, ...a: A) => R) => (...a: A): R => f(ax, ...a)
+  return {
+    saveMovement, getMovements: bind(getMovements), getAllMovements: bind(getAllMovements), deleteMovement, deleteImportBatch,
+    applyRemoteMovements, voidMovement, restoreMovement, markMovementSynced,
   }
 }

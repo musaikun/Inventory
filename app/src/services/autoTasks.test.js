@@ -1,7 +1,7 @@
 // @vitest-environment node
 // ↑ ブラウザの機能を使わないテスト。jsdom の用意を省いて速く回す（関門の時間）
 import { describe, it, expect } from 'vitest'
-import { planAutoTasks, stillWanted, autoPrefix, AUTO_BY } from './autoTasks.js'
+import { planAutoTasks, stillWanted, autoPrefix, autoKindOf, AUTO_BY } from './autoTasks.js'
 
 const S = (o = {}) => ({ code: 'ABC123', today: '2026-11-29', stamp: 'x1', hasItems: false, places: 0, missing: 0, ...o })
 const P = autoPrefix('ABC123')
@@ -46,8 +46,8 @@ describe('自動で登録するやること（User決定 2026-11-29）', () => {
   it('前の日に始めて終えていない棚卸・発注: セッションごとに出し、終えたら済み（User 2026-12-06）', () => {
     const st = { id: 's_abc', day: '2026-11-27' }
     expect(planAutoTasks(S({ hasItems: true, places: 1, staleStock: st }), [{ id: P + 'route', doneAt: 'x' }]))
-      .toEqual([{ op: 'add', id: P + 'stock_s_abc', text: '途中の棚卸を終える（11/27から）', note: expect.any(String) }])
-    const open = { id: P + 'stock_s_abc', date: '2026-11-28', text: '途中の棚卸を終える（11/27から）' }
+      .toEqual([{ op: 'add', id: P + 'stock_s_abc', text: '棚卸が開いたままです（11/27から）', note: expect.any(String) }])
+    const open = { id: P + 'stock_s_abc', date: '2026-11-28', text: '棚卸が開いたままです（11/27から）' }
     expect(planAutoTasks(S({ hasItems: true, places: 1, staleStock: st }), [{ id: P + 'route', doneAt: 'x' }, open]))
       .toEqual([{ op: 'patch', id: open.id, fields: { date: '2026-11-29' } }])
     expect(planAutoTasks(S({ hasItems: true, places: 1, staleStock: null }), [{ id: P + 'route', doneAt: 'x' }, open]))
@@ -56,7 +56,16 @@ describe('自動で登録するやること（User決定 2026-11-29）', () => {
     expect(planAutoTasks(S({ hasItems: true, places: 1, staleStock: next }), [{ id: P + 'route', doneAt: 'x' }, { ...open, doneAt: 'y' }]))
       .toEqual([expect.objectContaining({ op: 'add', id: P + 'stock_s_def' })])
     expect(planAutoTasks(S({ hasItems: true, places: 1, staleOrder: { id: 'o1', day: '2026-11-28' } }), [{ id: P + 'route', doneAt: 'x' }]))
-      .toEqual([expect.objectContaining({ op: 'add', id: P + 'order_o1', text: '途中の発注を終える（11/28から）' })])
+      .toEqual([expect.objectContaining({ op: 'add', id: P + 'order_o1', text: '発注が開いたままです（11/28から）' })])
+  })
+  it('非表示の候補: 数を出し、無くなれば済み。種類は id から分かる（User 2026-12-29）', () => {
+    const base = { hasItems: true, places: 2 }, route = { id: P + 'route', doneAt: 'x' }
+    expect(planAutoTasks(S({ ...base, hide: 2 }), [route])).toEqual([{ op: 'add', id: P + 'hide', text: '非表示の候補 2件', note: expect.any(String) }])
+    const open = { id: P + 'hide', date: '2026-11-29', text: '非表示の候補 2件' }
+    expect(planAutoTasks(S({ ...base, hide: 0 }), [route, open])).toEqual([{ op: 'done', id: open.id, fields: { text: '非表示の候補（全部確かめました）' } }])
+    expect(planAutoTasks(S({ ...base, hide: 2 }), [route, { ...open, doneAt: 'y' }]), '人が済みにしたら、増えるまで出さない').toEqual([])
+    expect(['hide', 'unrouted_x1', 'stale_2026-10-30', 'other'].map(k => autoKindOf('ABC123', P + k))).toEqual(['hide', 'unrouted', 'stale', null])
+    expect(autoKindOf('OTHER1', P + 'hide')).toBe(null)
   })
   it('済んだ「品目を用意する」「導線を決める」は作り直さない。店舗コードが無ければ何もしない', () => {
     expect(planAutoTasks(S(), [{ id: P + 'items', doneAt: 'x', doneBy: '店長' }])).toEqual([])

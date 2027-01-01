@@ -19,7 +19,7 @@ async function open() {
   await C.pullChecklists()
 }
 const on = () => Object.keys(C.runOf(cl, day)?.marks ?? {}).sort()
-const tick = (id, state = 'done') => C.markChecklistItem(cl, day, '', id, state)
+const tick = (id, state = 'done') => C.markChecklistItem(cl, { date: day, slot: '' }, id, state)
 const flush = async () => { for (let i = 0; i < 10; i++) await Promise.resolve() }
 
 beforeEach(async () => {

@@ -35,6 +35,20 @@ export function exportLine(line: { item?: unknown; qty?: unknown; unit?: unknown
   return `${code ? `${code} ` : ''}${line.item}\u3000${_fmtQty(Number(line.qty))}${unit}`
 }
 
+const OTHER = '分けていない'
+/** 分ける並べ方（0/1）の札とグループの順。-1 は分けない */
+function _axisOf(config: ExportConfig | null | undefined, axis: number): { tags: unknown, groupOrder: readonly unknown[] } {
+  if (axis === 0) return { tags: config?.tagsA, groupOrder: config?.axisGroupsA ?? [] }
+  if (axis === 1) return { tags: config?.tagsB, groupOrder: config?.axisGroupsB ?? [] }
+  return { tags: null, groupOrder: [] }
+}
+/** 品目のグループ（札の1つ目。無ければ「分けていない」。分けないなら ''） */
+function _groupOf(tags: unknown, name: string): string {
+  if (!tags) return ''
+  const own = _at(tags, name)
+  return String((Array.isArray(own) ? own[0] : undefined) || OTHER)
+}
+
 /**
  * order は発注の記録（lines: [{item, qty, unit, lot}]）、config は品目リスト（tagsA/tagsB・axisGroupsA/B・codes・order）。
  * axis = 0/1 で分ける、-1 で分けない
@@ -48,14 +62,11 @@ export function buildOrderExport(
   // 品目リストの並び（取込順）で出す。業者の伝票と同じ順になりやすい
   const pos = new Map<unknown, number>((config?.order ?? []).map((n, i) => [n, i]))
   lines.sort((a, b) => (pos.get(a.item) ?? 1e9) - (pos.get(b.item) ?? 1e9))
-  const tags: unknown = axis === 0 ? config?.tagsA : axis === 1 ? config?.tagsB : null
-  const groupOrder = axis === 0 ? (config?.axisGroupsA ?? []) : axis === 1 ? (config?.axisGroupsB ?? []) : []
-  const OTHER = '分けていない'
+  const { tags, groupOrder } = _axisOf(config, axis)
   const groups = new Map<string, string[]>()
   for (const l of lines) {
     const name = String(l.item)
-    const own = _at(tags, name)
-    const g = tags ? String((Array.isArray(own) ? own[0] : undefined) || OTHER) : ''
+    const g = _groupOf(tags, name)
     let ls = groups.get(g)
     if (!ls) { ls = []; groups.set(g, ls) }
     ls.push(exportLine(l, { code: withCode ? (_at(config?.codes, name) || '') : '' }))

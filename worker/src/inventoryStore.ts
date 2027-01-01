@@ -13,6 +13,45 @@ export async function handleInventoryGet(db: D1Database, code: string): Promise<
   return parsed
 }
 
+/** 未入力に戻した時刻は品目ごとに新しい方 */
+function _mergeRemoved(prev: unknown, next: unknown): Map<string, unknown> {
+  const removedAt = new Map(entriesOf(dotField(prev, 'removedAt') ?? {}))
+  for (const [k, at] of entriesOf(dotField(next, 'removedAt') ?? {})) {
+    if (typeof at === 'number' && lessThan(removedAt.get(k) ?? 0, at)) removedAt.set(k, at)
+  }
+  return removedAt
+}
+
+/** 品目は updatedAt の新しい方。未入力に戻した時刻より古い品目は落とす */
+function _mergeItems(prev: unknown, next: unknown, removedAt: Map<string, unknown>): Map<string, unknown> {
+  const inventory = new Map<string, unknown>()
+  for (const src of [dotField(prev, 'inventory') ?? {}, dotField(next, 'inventory') ?? {}]) {
+    for (const [k, v] of entriesOf(src)) {
+      if (!v || typeof getField(v, 'qty') !== 'number') continue
+      const cur = inventory.get(k)
+      if (cur && lessThan(getField(v, 'updatedAt') ?? 0, getField(cur, 'updatedAt') ?? 0)) continue
+      inventory.set(k, v)
+    }
+  }
+  for (const [k, at] of removedAt) {
+    const cur = inventory.get(k)
+    if (cur && lessThan(getField(cur, 'updatedAt') ?? 0, at)) inventory.delete(k)
+  }
+  return inventory
+}
+
+/** 品目の備考も品目ごとに新しい方（空にした備考は at つきの空文字で届く） */
+function _mergeNotes(prev: unknown, next: unknown): Map<string, unknown> {
+  const notes = new Map(entriesOf(dotField(prev, 'notes') ?? {}))
+  for (const [k, v] of entriesOf(dotField(next, 'notes') ?? {})) {
+    if (!v || typeof getField(v, 'text') !== 'string') continue
+    const cur = notes.get(k)
+    if (cur && lessThan(getField(v, 'at') ?? 0, getField(cur, 'at') ?? 0)) continue
+    notes.set(k, v)
+  }
+  return notes
+}
+
 /**
  * 同じセッションの進行中在庫を品目ごとに合わせる（純粋関数）。
  *
@@ -27,31 +66,9 @@ export function mergeInventoryPayload(prevIn: unknown, nextIn: unknown, now: num
   const prev = clampInventoryTimes(prevIn, now)   // 以前に入った未来の時刻も、ここで今に戻す
   if (!prev || !getField(next, 'sessionId') || dotField(prev, 'sessionId') !== dotField(next, 'sessionId')) return next
   // 品目名で引く表は Map で持つ（{} だと __proto__ の品目が消え、constructor などは Object の項目に当たる・BUG-006）
-  const removedAt = new Map(entriesOf(dotField(prev, 'removedAt') ?? {}))
-  for (const [k, at] of entriesOf(dotField(next, 'removedAt') ?? {})) {
-    if (typeof at === 'number' && lessThan(removedAt.get(k) ?? 0, at)) removedAt.set(k, at)
-  }
-  const inventory = new Map<string, unknown>()
-  for (const src of [dotField(prev, 'inventory') ?? {}, dotField(next, 'inventory') ?? {}]) {
-    for (const [k, v] of entriesOf(src)) {
-      if (!v || typeof getField(v, 'qty') !== 'number') continue
-      const cur = inventory.get(k)
-      if (cur && lessThan(getField(v, 'updatedAt') ?? 0, getField(cur, 'updatedAt') ?? 0)) continue
-      inventory.set(k, v)
-    }
-  }
-  for (const [k, at] of removedAt) {
-    const cur = inventory.get(k)
-    if (cur && lessThan(getField(cur, 'updatedAt') ?? 0, at)) inventory.delete(k)
-  }
-  // 品目の備考も品目ごとに新しい方（空にした備考は at つきの空文字で届く）
-  const notes = new Map(entriesOf(dotField(prev, 'notes') ?? {}))
-  for (const [k, v] of entriesOf(dotField(next, 'notes') ?? {})) {
-    if (!v || typeof getField(v, 'text') !== 'string') continue
-    const cur = notes.get(k)
-    if (cur && lessThan(getField(v, 'at') ?? 0, getField(cur, 'at') ?? 0)) continue
-    notes.set(k, v)
-  }
+  const removedAt = _mergeRemoved(prev, next)
+  const inventory = _mergeItems(prev, next, removedAt)
+  const notes = _mergeNotes(prev, next)
   return {
     ...spreadOf(next),
     inventory: Object.fromEntries(inventory),

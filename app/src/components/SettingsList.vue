@@ -14,7 +14,6 @@ import {
   isAuthenticated, storeName, isAdmin, currentStaff, ownerName, can,
   updateStoreName, updateOwnerName, pinUpgrade,
 } from '../composables/useAuth.js'
-import AccentPick from './AccentPick.vue'
 import PinChangeSheet from './PinChangeSheet.vue'
 import { seasonBgOn, setSeasonBg } from '../composables/useSeasonBg.js'
 import { doneSoundOn, setDoneSound } from '../composables/useDoneFx.js'
@@ -143,8 +142,6 @@ async function save() {
           <span class="sl-ic"><LineIcon name="leaf" tone /></span><span class="sl-tx"><b>季節の背景</b><small>ホームの背景を月ごとに変える</small></span>
           <span :class="['sl-val', { on: seasonBgOn }]">{{ seasonBgOn ? 'ON' : 'OFF' }}</span>
         </button>
-        <div class="sl-it sl-h"><span class="sl-ic"><LineIcon name="palette" tone /></span><span class="sl-tx"><b>ボタンの色</b></span></div>
-        <AccentPick />
         <!-- やることを済みにしたときの音（User 2026-12-06）。押すと切り替わる -->
         <button type="button" class="sl-it" role="switch" :aria-checked="doneSoundOn" @click="setDoneSound(!doneSoundOn)">
           <span class="sl-ic"><LineIcon name="volume" tone /></span><span class="sl-tx"><b>済んだときの音</b><small>やることを済みにしたときに鳴らす</small></span>
@@ -195,7 +192,6 @@ async function save() {
 .sl-val.warn { color: #b45309; font-weight: 900; }
 .sl-it { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 52px; padding: 10px 12px; border: none; border-top: 1px solid #eef4f6; background: none; text-align: left; font: inherit; color: var(--text, #12303a); cursor: pointer; }
 .sl-box > :first-child { border-top: none; }
-.sl-h { min-height: 44px; padding-bottom: 4px; cursor: default; }
 button.sl-it:active { background: #edf5f7; }
 .sl-it:disabled { cursor: default; }
 .sl-it:disabled:active { background: none; }

@@ -59,6 +59,48 @@ export async function handleConfigGetVersioned(db: D1Database, code: string) {
 }
 
 /**
+ * 設定の行を書く文。初めてなら足し、あれば読んだ版のときだけ直す。
+ * 列（write_id・items_split）が無い古い D1 では、その列を書かない
+ */
+function _configWrite(
+  db: D1Database, { code, first, writeId, schema, version, now }: { code: string, first: boolean, writeId: string | null, schema: boolean, version: number, now: string },
+  plan: { json: string, split: number },
+): D1PreparedStatement {
+  if (first) {
+    if (writeId) {
+      return db.prepare('INSERT INTO store_configs (shop_code, config_json, updated_at, version, items_split, write_id) VALUES (?, ?, ?, 1, ?, ?) ON CONFLICT(shop_code) DO NOTHING')
+        .bind(code, plan.json, now, plan.split, writeId)
+    }
+    return schema
+      ? db.prepare('INSERT INTO store_configs (shop_code, config_json, updated_at, version, items_split) VALUES (?, ?, ?, 1, ?) ON CONFLICT(shop_code) DO NOTHING')
+        .bind(code, plan.json, now, plan.split)
+      : db.prepare('INSERT INTO store_configs (shop_code, config_json, updated_at, version) VALUES (?, ?, ?, 1) ON CONFLICT(shop_code) DO NOTHING')
+        .bind(code, plan.json, now)
+  }
+  if (writeId) {
+    return db.prepare('UPDATE store_configs SET config_json = ?, updated_at = ?, version = version + 1, items_split = ?, write_id = ? WHERE shop_code = ? AND version = ?')
+      .bind(plan.json, now, plan.split, writeId, code, version)
+  }
+  return schema
+    ? db.prepare('UPDATE store_configs SET config_json = ?, updated_at = ?, version = version + 1, items_split = ? WHERE shop_code = ? AND version = ?')
+      .bind(plan.json, now, plan.split, code, version)
+    : db.prepare('UPDATE store_configs SET config_json = ?, updated_at = ?, version = version + 1 WHERE shop_code = ? AND version = ?')
+      .bind(plan.json, now, code, version)
+}
+
+/** この保存が書けたかを確かめる文（write_id があればそれ、無ければ版＋時刻） */
+const _configGuard = (code: string, writeId: string | null, version: number, now: string): WriteGuard => (writeId
+  ? { sql: 'SELECT 1 FROM store_configs WHERE shop_code = ? AND write_id = ?', binds: [code, writeId] }
+  : { sql: 'SELECT 1 FROM store_configs WHERE shop_code = ? AND version = ? AND updated_at = ?', binds: [code, version + 1, now] })
+
+/** 今の設定に差分を重ねる。品目の ID は消さない（丸ごとの保存と同じ・ITEM-001） */
+function _patched(prev: unknown, patch: unknown): Obj {
+  const patched = applyConfigPatch(prev, patch)
+  if (getField(prev, 'itemIds') && patched.itemIds) patched.itemIds = mergeItemIds(getField(prev, 'itemIds'), patched.itemIds)
+  return patched
+}
+
+/**
  * PUT /store/:code/config（差分・SYNC-1b）。今の設定に差分を重ね、版を1つ進める。
  * 同時に2つ来ても片方を消さないよう、読んだ版のままのときだけ書く（違えば読み直して重ね直す）。
  * check は権限・金額の確かめ（next を直して返す。断るときは { _deny: Response }）
@@ -73,10 +115,7 @@ export async function handleConfigPatch(
     const current = await readConfig(db, code, { forWrite: true })
     const { config, version } = current
     const prev = config ?? {}
-    const patched = applyConfigPatch(prev, patch)
-    // 品目の ID は消さない（丸ごとの保存と同じ・ITEM-001）
-    if (getField(prev, 'itemIds') && patched.itemIds) patched.itemIds = mergeItemIds(getField(prev, 'itemIds'), patched.itemIds)
-    const checked = await check(prev, patched)
+    const checked = await check(prev, _patched(prev, patch))
     const deny = getField(checked, '_deny')
     if (deny) return { _deny: deny }
     const next = checked
@@ -85,29 +124,11 @@ export async function handleConfigPatch(
     // 書けたかは、この保存だけの印（write_id・migration 0048）で確かめる。版＋時刻だと、同じミリ秒に重なった
     // 負けた保存の行まで書いてしまう（2026-12-03 に見つけた）。0048 の前の D1 では版＋時刻のまま
     const writeId = current.schema && _writeIdCol ? crypto.randomUUID() : null
-    const guard: WriteGuard = writeId
-      ? { sql: 'SELECT 1 FROM store_configs WHERE shop_code = ? AND write_id = ?', binds: [code, writeId] }
-      : { sql: 'SELECT 1 FROM store_configs WHERE shop_code = ? AND version = ? AND updated_at = ?', binds: [code, version + 1, now] }
+    const guard = _configGuard(code, writeId, version, now)
     const plan = configWritePlan(db, code, next, current, guard)
     const big = _configTooLarge(plan.json, plan.split ? next : undefined)
     if (big) return big
-    const write = config === null
-      ? (writeId
-        ? db.prepare('INSERT INTO store_configs (shop_code, config_json, updated_at, version, items_split, write_id) VALUES (?, ?, ?, 1, ?, ?) ON CONFLICT(shop_code) DO NOTHING')
-          .bind(code, plan.json, now, plan.split, writeId)
-        : current.schema
-          ? db.prepare('INSERT INTO store_configs (shop_code, config_json, updated_at, version, items_split) VALUES (?, ?, ?, 1, ?) ON CONFLICT(shop_code) DO NOTHING')
-            .bind(code, plan.json, now, plan.split)
-          : db.prepare('INSERT INTO store_configs (shop_code, config_json, updated_at, version) VALUES (?, ?, ?, 1) ON CONFLICT(shop_code) DO NOTHING')
-            .bind(code, plan.json, now))
-      : (writeId
-        ? db.prepare('UPDATE store_configs SET config_json = ?, updated_at = ?, version = version + 1, items_split = ?, write_id = ? WHERE shop_code = ? AND version = ?')
-          .bind(plan.json, now, plan.split, writeId, code, version)
-        : current.schema
-          ? db.prepare('UPDATE store_configs SET config_json = ?, updated_at = ?, version = version + 1, items_split = ? WHERE shop_code = ? AND version = ?')
-            .bind(plan.json, now, plan.split, code, version)
-          : db.prepare('UPDATE store_configs SET config_json = ?, updated_at = ?, version = version + 1 WHERE shop_code = ? AND version = ?')
-            .bind(plan.json, now, code, version))
+    const write = _configWrite(db, { code, first: config === null, writeId, schema: !!current.schema, version, now }, plan)
     const logs = logFor ? logFor(prev, next, guard) : []
     let res: D1Result | undefined
     try {

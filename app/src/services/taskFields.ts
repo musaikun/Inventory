@@ -58,14 +58,39 @@ export interface BuildOpts { visibility?: unknown, progress?: unknown, deadline?
 /** 作る人（端末名・ID・管理者か）と、作った時刻・新しい ID */
 export interface TaskMaker { by: string, byId: string, admin: boolean, at: string, id: string }
 
+/** 新しい1件の中身（日付・文面・担当・始まりの時刻） */
+export interface TaskHead { date: unknown, text: unknown, assign: unknown, dueTime: unknown }
+
+const _str = (v: unknown, list: readonly string[]): string | null => (typeof v === 'string' && list.includes(v) ? v : null)
+/** 終わりの時刻（始まりより後のときだけ） */
+const _endOf = (start: string | null, endTime: unknown): string | null => { const last = timeOrNull(endTime); return start && last && last > start ? last : null }
+
+/** 渡されたときだけ持つ項目（時刻の意味・完了の通知・予定の ID・進行中・子タスク・期限・備考） */
+function _optional(opts: BuildOpts, start: string | null, end: string | null): Record<string, unknown> {
+  const { progress = null, deadline = null, note = null, steps = null, timeMode, notifyDone, planId } = opts
+  const prog = _str(progress, PROGRESS)
+  const memo = String(note ?? '').trim()
+  return {
+    // 時刻の意味・完了の通知（対応する Worker のときだけ渡される・UX-001）
+    ...(timeMode !== undefined ? { timeMode: timeModeOf(timeMode, start, end) } : {}),
+    ...(notifyDone !== undefined ? { notifyDone: notifyDone === true } : {}),
+    ...(typeof planId === 'string' && planId ? { planId } : {}),
+    ...(prog ? { progress: prog, waitNote: null, steps: [], lastNote: null } : {}),
+    // 子タスク（チェック表から・2026-11-07）。進行中でなくても持てる
+    ...(Array.isArray(steps) && steps.length ? { steps: cleanSteps(steps) } : {}),
+    // 期限（進行中の本当の期限・期限つきのやること）
+    ...(typeof deadline === 'string' && DATE_RE.test(deadline) ? { deadline } : {}),
+    // 備考（2026-10-26）
+    ...(memo ? { note: memo.slice(0, TASK_NOTE_MAX) } : {}),
+  }
+}
+
 /** 新しい1件を組む。文面が空か日付の形が違えば null */
-export function buildTask(date: unknown, text: unknown, assign: unknown, dueTime: unknown, opts: BuildOpts, who: TaskMaker): Record<string, unknown> | null {
-  const { visibility = null, progress = null, deadline = null, note = null, endTime = null, category = null, steps = null, timeMode, notifyDone, planId } = opts
+export function buildTask({ date, text, assign, dueTime }: TaskHead, opts: BuildOpts, who: TaskMaker): Record<string, unknown> | null {
   const body = String(text ?? '').trim().slice(0, TASK_TEXT_MAX)
   if (!body || typeof date !== 'string' || !dateOk(date)) return null
   const start = date ? timeOrNull(dueTime) : null
-  const last = timeOrNull(endTime)
-  const end = start && last && last > start ? last : null
+  const end = _endOf(start, opts.endTime)
   return {
     id: who.id, date, text: body,
     createdBy: who.by, createdById: who.byId, createdAt: who.at,
@@ -73,19 +98,9 @@ export function buildTask(date: unknown, text: unknown, assign: unknown, dueTime
     ...assignFields(assign), doneList: [], dueTime: start,
     // 予定ボード（2026-11-05）: 終わりの時刻（始まりより後のときだけ）と中身の種類
     endTime: end,
-    // 時刻の意味・完了の通知（対応する Worker のときだけ渡される・UX-001）
-    ...(timeMode !== undefined ? { timeMode: timeModeOf(timeMode, start, end) } : {}),
-    ...(notifyDone !== undefined ? { notifyDone: notifyDone === true } : {}),
-    ...(typeof planId === 'string' && planId ? { planId } : {}),
-    category: typeof category === 'string' && TASK_CATEGORIES.includes(category) ? category : null,
-    visibility: visibility === 'admins' && who.admin ? 'admins' : null,
-    ...(typeof progress === 'string' && PROGRESS.includes(progress) ? { progress, waitNote: null, steps: [], lastNote: null } : {}),
-    // 子タスク（チェック表から・2026-11-07）。進行中でなくても持てる
-    ...(Array.isArray(steps) && steps.length ? { steps: cleanSteps(steps) } : {}),
-    // 期限（進行中の本当の期限・期限つきのやること）
-    ...(typeof deadline === 'string' && DATE_RE.test(deadline) ? { deadline } : {}),
-    // 備考（2026-10-26）
-    ...(String(note ?? '').trim() ? { note: String(note).trim().slice(0, TASK_NOTE_MAX) } : {}),
+    category: _str(opts.category, TASK_CATEGORIES),
+    visibility: opts.visibility === 'admins' && who.admin ? 'admins' : null,
+    ..._optional(opts, start, end),
   }
 }
 

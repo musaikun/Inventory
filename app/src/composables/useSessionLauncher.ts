@@ -39,7 +39,12 @@ const _msg = (e: unknown): string => (e instanceof Error ? e.message : '')
 const _time = (v: unknown): number => new Date(typeof v === 'number' ? v : String(v)).getTime()
 const _localDateKey = (d: unknown): string => new Date(typeof d === 'number' ? d : String(d)).toLocaleDateString('sv-SE')   // YYYY-MM-DD（ローカル日）
 
-export function useSessionLauncher() {
+/** 状態と、使う他の composable */
+function _sessionLauncherSetup() {
+  // 動くたびに変わる値（画面には出さない）。関数どうしで同じものを読み書きする
+  const lv: { _timer: ReturnType<typeof setInterval> | null, _offFeed: (() => void) | null, _stopWatch: (() => void) | null, _ms: number, _running: boolean, _onVis: (() => void) | null } = {
+    _timer: null, _offFeed: null, _stopWatch: null, _ms: 5000, _running: false, _onVis: null,
+  }
   const { itemCount } = useConfig()
   const { getSnapshotBySessionId } = useHistory()
 
@@ -54,111 +59,9 @@ export function useSessionLauncher() {
   const discarded: Ref<SessionRow[]> = ref([])
   const restoringId: Ref<string | null> = ref(null)
 
-  /**
-   * 一覧を読む。認証切れ（401）ならログアウトして 'unauthorized' を返す（戻り先は呼ぶ側が決める）。
-   * quiet: 読み込み中の表示にしない（アプリに戻ってきたときの読み直し）。loading にすると
-   * ホームの各タブが作り直され、入力途中のシート（業務の追加など）が消えていた（User報告 2026-11-28）
-   */
-  async function load({ quiet = false }: { quiet?: boolean } = {}): Promise<'ok' | 'unauthorized' | 'error'> {
-    if (!quiet) { loading.value = true; error.value = '' }
-    try {
-      sessions.value = _sessionRows(await getSessions())
-      loadDiscarded()
-      return 'ok'
-    } catch (e) {
-      const msg = _msg(e)
-      if (msg.includes('401') || msg.toLowerCase().includes('unauthorized')) {
-        await logout()
-        return 'unauthorized'
-      }
-      if (!quiet) error.value = msg   // 裏の読み直しの失敗（電波が弱い等）は出さない。前の一覧のまま
-      return 'error'
-    } finally {
-      if (!quiet) loading.value = false
-    }
-  }
-
-  async function loadDiscarded(): Promise<void> {
-    try {
-      discarded.value = _sessionRows(await getDiscardedSessions())
-    } catch {
-      discarded.value = []   // サーバーが未対応（0018 未適用）でもホームは壊さない
-    }
-  }
-
   // 端末に残っている下書き（数量・変更履歴・稼働時間）。破棄のとき一緒に送り、取り戻すときに戻す
   const _DRAFT = (id: string): string => draftKey(id)
   const _ORDER_DRAFT = (id: string): string => `order_draft_ord_${id}`
-  function _readJson(key: string): unknown { try { const raw = localStorage.getItem(key); return raw ? JSON.parse(raw) : null } catch { return null } }
-  function _localDraft(id: string): Record<string, unknown> | null {
-    const inv = _readJson(_DRAFT(id))
-    const order = _readJson(_ORDER_DRAFT(id))
-    if (!inv && !order) return null
-    return { ...(isRecord(inv) ? inv : {}), ...(order ? { orderDraft: order } : {}) }
-  }
-
-  /**
-   * 破棄を取り消して「中断中」に戻す。端末に下書きが無ければ、サーバーが預かっていた下書きを書き戻す。
-   * 返すのは戻したセッション。null = 失敗（error に理由）
-   */
-  async function restore(item: { id?: unknown } | null | undefined): Promise<unknown> {
-    const id = typeof item?.id === 'string' ? item.id : ''
-    if (!id) return null
-    restoringId.value = id
-    error.value = ''
-    try {
-      const res = _rec(await restoreSession(id))
-      if (!res.ok) { error.value = typeof res.error === 'string' && res.error ? res.error : '取り戻せませんでした'; return null }
-      const p = _rec(res.payload)
-      const draft = isRecord(p.draft) ? p.draft : null
-      try {
-        if (!localStorage.getItem(_DRAFT(id))) {
-          const stored = _rec(p.storeInventory).inventory
-          const d = draft ?? (stored ? { inv: stored } : null)
-          if (d && isRecord(d.inv)) {
-            const audit: unknown[] = 'audit' in d && Array.isArray(d.audit) ? d.audit : []
-            const activeMs = 'activeMs' in d ? Number(d.activeMs ?? 0) : 0
-            localStorage.setItem(_DRAFT(id), encodeDraft({ inv: d.inv, activeMs, audit }))
-          }
-        }
-        if (draft?.orderDraft && !localStorage.getItem(_ORDER_DRAFT(id))) {
-          localStorage.setItem(_ORDER_DRAFT(id), JSON.stringify(draft.orderDraft))
-        }
-      } catch { /* 下書きを書けなくてもセッションは戻っている（数量はルーム・サーバーから戻る場合がある） */ }
-      await load()
-      return res.session
-    } catch (e) {
-      error.value = _msg(e) || '取り戻せませんでした'
-      return null
-    } finally {
-      restoringId.value = null
-    }
-  }
-
-  /**
-   * 品目マスタの一括削除に合わせて、完了していない棚卸・発注（中断中・取り戻せる破棄）を
-   * サーバーで完全に消し、この端末の下書きも消す（User決定 2026-10-03）。
-   * 返すのは消したセッションID。null = 消せなかった（error に理由・品目は消さない）
-   */
-  async function purgeUnfinished(): Promise<string[] | null> {
-    error.value = ''
-    try {
-      const res = _rec(await purgeUnfinishedSessions())
-      if (!res.ok) throw new Error(typeof res.error === 'string' && res.error ? res.error : '消せませんでした')
-      const got: unknown[] = Array.isArray(res.sessionIds) ? res.sessionIds : []
-      const ids = got.filter((x): x is string => typeof x === 'string')
-      for (const id of ids) {
-        try { localStorage.removeItem(_DRAFT(id)); localStorage.removeItem(_ORDER_DRAFT(id)) } catch { /* 下書きが残っても再開の入口は無い */ }
-      }
-      sessions.value = sessions.value.filter(s => s.status === 'completed')
-      discarded.value = []
-      return ids
-    } catch (e) {
-      error.value = _msg(e) || '消せませんでした'
-      return null
-    }
-  }
-
   const inProgressSessions = computed(() =>
     sessions.value
       .filter(s => s.status !== 'completed')
@@ -177,28 +80,23 @@ export function useSessionLauncher() {
 
   // 端末の履歴の1件（useHistory の値は確かめて読む）
   const _snapOf = (id: unknown): Record<string, unknown> => _rec(getSnapshotBySessionId(id))
-  function isLocked(session: SessionRow): boolean {
-    return isSessionLocked(session, {
-      // 恒久ロック（新しい棚卸の完了で確定済み）。新しい方を削除しても外れない。
-      snapshotLocked: !!_snapOf(session.id).locked,
-      completedSessions: completedSessions.value,
-    })
+  // ── ルームの状態（進行中の棚卸・発注に誰が繋がっているか）───────────
+  const liveRoom: Ref<unknown>      = ref(null)   // 棚卸ルーム /status
+  const liveOrderRoom: Ref<unknown> = ref(null)   // 発注ルーム /status（type=order）
+  const now           = ref(Date.now())
+  const _visible = (): boolean => typeof document === 'undefined' || document.visibilityState !== 'hidden'
+  const liveStatus      = computed(() => _normStatus(liveRoom.value, activeSession.value))
+  const orderLiveStatus = computed(() => _normStatus(liveOrderRoom.value, activeOrderSession.value))
+  return {
+    itemCount, getSnapshotBySessionId, sessions, loading, error, startingKind, deletingId, discarded, restoringId, _DRAFT, _ORDER_DRAFT,
+    inProgressSessions, stockInProgress, orderInProgress, activeSession, otherActiveSessions, activeOrderSession, completedSessions, _snapOf,
+    liveRoom, liveOrderRoom, now, _visible, liveStatus, orderLiveStatus, lv,
   }
+}
+type SessionLauncherBaseAx = ReturnType<typeof _sessionLauncherSetup>
 
-  // 過去の棚卸の取込。endedAt は「取り込んだ時刻」なので、今日の棚卸とは数えない
-  function _isImported(s: SessionRow | null | undefined): boolean {
-    return !!s?.importBatchId || _snapOf(s?.id).source === 'import'
-  }
-
-  // 棚卸を実施した時点。取込は実施日の正午として扱う（取り込んだ日を「前回」にしない）
-  function stockAt(s: SessionRow): unknown {
-    if (_isImported(s)) {
-      const d = String(s.startedAt || '').slice(0, 10) || _snapOf(s.id).date
-      return d ? `${String(d)}T12:00:00` : null
-    }
-    return s.endedAt ?? s.startedAt
-  }
-
+/** 中の関数を使って作る状態（状態が揃ってから作る） */
+function _sessionLauncherLate(ax: SessionLauncherBaseAx) {
   /**
    * その日すでに終わっている棚卸（まだ編集できるもの）。
    *
@@ -209,162 +107,294 @@ export function useSessionLauncher() {
    */
   const todayDone = computed(() => {
     const key = _localDateKey(Date.now())
-    return completedSessions.value.find(sess => {
-      if (_isImported(sess)) return false
+    return ax.completedSessions.value.find(sess => {
+      if (_isImported(ax, sess)) return false
       const at = sess.endedAt ?? sess.startedAt
       if (!at) return false
-      return _localDateKey(at) === key && !isLocked(sess)
+      return _localDateKey(at) === key && !isLocked(ax, sess)
     }) ?? null
   })
+  return { todayDone }
+}
+type SessionLauncherAx = SessionLauncherBaseAx & ReturnType<typeof _sessionLauncherLate>
 
-  /**
-   * 棚卸を始める。同じ日の2回目は作らずに { sameDay } を返す（続きから開くか、新しく始めるかは
-   * 画面が訊く。以前はブラウザの confirm で、OK/キャンセルの意味が読みにくかった）。
-   * 新しく始めると決めたら force: true で呼ぶ。
-   * 返すのは { sameDay } か { session }。null = 失敗（error に理由）
-   */
-  async function startStock({ force = false }: { force?: boolean } = {}): Promise<StartStockResult> {
-    const done = todayDone.value
-    if (done && !force) return { sameDay: done }
-    startingKind.value = 'stock'
-    try {
-      return { session: await createSession() }
-    } catch (e) {
-      error.value = _msg(e) || '棚卸を開始できませんでした'
-      return null
-    } finally {
-      startingKind.value = null
+/**
+ * 一覧を読む。認証切れ（401）ならログアウトして 'unauthorized' を返す（戻り先は呼ぶ側が決める）。
+ * quiet: 読み込み中の表示にしない（アプリに戻ってきたときの読み直し）。loading にすると
+ * ホームの各タブが作り直され、入力途中のシート（業務の追加など）が消えていた（User報告 2026-11-28）
+ */
+async function load(ax: SessionLauncherBaseAx, { quiet = false }: { quiet?: boolean } = {}): Promise<'ok' | 'unauthorized' | 'error'> {
+  if (!quiet) { ax.loading.value = true; ax.error.value = '' }
+  try {
+    ax.sessions.value = _sessionRows(await getSessions())
+    loadDiscarded(ax)
+    return 'ok'
+  } catch (e) {
+    const msg = _msg(e)
+    if (msg.includes('401') || msg.toLowerCase().includes('unauthorized')) {
+      await logout()
+      return 'unauthorized'
     }
+    if (!quiet) ax.error.value = msg   // 裏の読み直しの失敗（電波が弱い等）は出さない。前の一覧のまま
+    return 'error'
+  } finally {
+    if (!quiet) ax.loading.value = false
   }
+}
 
-  /**
-   * 発注を始める（type=order の型付きセッション。棚卸の一覧は type=stock で振り分けるため汚さない）。
-   * 返すのは作ったセッション。null = 失敗（error に理由）
-   */
-  async function startOrder(): Promise<unknown> {
-    if (itemCount.value === 0) { error.value = '先に品目を登録してください（取込む、または棚卸で追加）'; return null }
-    startingKind.value = 'order'
-    error.value = ''
-    try {
-      return await createSession('order')
-    } catch (e) {
-      error.value = _msg(e) || '発注を開始できませんでした'
-      return null
-    } finally {
-      startingKind.value = null
-    }
+async function loadDiscarded(ax: SessionLauncherBaseAx): Promise<void> {
+  try {
+    ax.discarded.value = _sessionRows(await getDiscardedSessions())
+  } catch {
+    ax.discarded.value = []   // サーバーが未対応（0018 未適用）でもホームは壊さない
   }
+}
 
-  /**
-   * セッションを削除。confirmed でなければブラウザの確認を出す。消したら true。
-   *
-   * 消せるのは進行中だけ。消す直前にサーバーの最新を読み直し、
-   * **もう完了していたら消さない**。画面の一覧は開いたときの状態のままなので、別の端末で
-   * 完了した棚卸が、この端末では「中断中」の帯に残って見えることがある。そこから破棄すると
-   * 完了済みの棚卸（履歴・記録ごと）が消えていた（User報告 2026-09-30・実データ消失）。
-   */
-  async function remove(session: SessionRow, { confirmed = false }: { confirmed?: boolean } = {}): Promise<boolean> {
-    // 完了した記録は消さない（User指示 2026-09-30）。サーバーも拒否する（409 session_completed）
-    if (session?.status === 'completed') {
-      error.value = '完了した記録は削除できません。'
-      return false
-    }
-    const m = splitMessage(deleteConfirmMessage(session, false))
-    if (!confirmed && !await askConfirm({ title: m.title ?? '', body: m.body, ok: '削除する', danger: true })) return false
-    deletingId.value = session.id
-    try {
-      // 消す直前に必ずサーバーを読み直す。画面の一覧は古いことがある
-      const got = await getSessions()
-      const latest = Array.isArray(got) ? _sessionRows(got) : null
-      if (latest) sessions.value = latest
-      const now = latest ? latest.find(s => s.id === session.id) : null
-      if (!now || now.status === 'completed') {
-        error.value = now
-          ? 'この棚卸は別の端末ですでに完了しています。消さずに残しました（履歴で見られます）。'
-          : 'このセッションはもうありません。'
-        return false
+function _readJson(key: string): unknown { try { const raw = localStorage.getItem(key); return raw ? JSON.parse(raw) : null } catch { return null } }
+
+function _localDraft(ax: SessionLauncherBaseAx, id: string): Record<string, unknown> | null {
+  const inv = _readJson(ax._DRAFT(id))
+  const order = _readJson(ax._ORDER_DRAFT(id))
+  if (!inv && !order) return null
+  return { ...(isRecord(inv) ? inv : {}), ...(order ? { orderDraft: order } : {}) }
+}
+
+/**
+ * 破棄を取り消して「中断中」に戻す。端末に下書きが無ければ、サーバーが預かっていた下書きを書き戻す。
+ * 返すのは戻したセッション。null = 失敗（error に理由）
+ */
+/** 取り戻したセッションの下書き（数量・発注）を、端末に無ければ書いておく */
+function _keepRestoredDrafts(ax: SessionLauncherBaseAx, id: string, p: Record<string, unknown>): void {
+  const draft = isRecord(p.draft) ? p.draft : null
+  try {
+    if (!localStorage.getItem(ax._DRAFT(id))) {
+      const stored = _rec(p.storeInventory).inventory
+      const d = draft ?? (stored ? { inv: stored } : null)
+      if (d && isRecord(d.inv)) {
+        const audit: unknown[] = 'audit' in d && Array.isArray(d.audit) ? d.audit : []
+        const activeMs = 'activeMs' in d ? Number(d.activeMs ?? 0) : 0
+        localStorage.setItem(ax._DRAFT(id), encodeDraft({ inv: d.inv, activeMs, audit }))
       }
-      await deleteSession(session.id, { draft: _localDraft(session.id) })
-      sessions.value = sessions.value.filter(s => s.id !== session.id)
-      loadDiscarded()
-      return true
-    } catch (e) {
-      error.value = _msg(e) || '削除できませんでした'
+    }
+    if (draft?.orderDraft && !localStorage.getItem(ax._ORDER_DRAFT(id))) {
+      localStorage.setItem(ax._ORDER_DRAFT(id), JSON.stringify(draft.orderDraft))
+    }
+  } catch { /* 下書きを書けなくてもセッションは戻っている（数量はルーム・サーバーから戻る場合がある） */ }
+}
+
+async function restore(ax: SessionLauncherBaseAx, item: { id?: unknown } | null | undefined): Promise<unknown> {
+  const id = typeof item?.id === 'string' ? item.id : ''
+  if (!id) return null
+  ax.restoringId.value = id
+  ax.error.value = ''
+  try {
+    const res = _rec(await restoreSession(id))
+    if (!res.ok) { ax.error.value = typeof res.error === 'string' && res.error ? res.error : '取り戻せませんでした'; return null }
+    _keepRestoredDrafts(ax, id, _rec(res.payload))
+    await load(ax)
+    return res.session
+  } catch (e) {
+    ax.error.value = _msg(e) || '取り戻せませんでした'
+    return null
+  } finally {
+    ax.restoringId.value = null
+  }
+}
+
+/**
+ * 品目マスタの一括削除に合わせて、完了していない棚卸・発注（中断中・取り戻せる破棄）を
+ * サーバーで完全に消し、この端末の下書きも消す（User決定 2026-10-03）。
+ * 返すのは消したセッションID。null = 消せなかった（error に理由・品目は消さない）
+ */
+async function purgeUnfinished(ax: SessionLauncherBaseAx): Promise<string[] | null> {
+  ax.error.value = ''
+  try {
+    const res = _rec(await purgeUnfinishedSessions())
+    if (!res.ok) throw new Error(typeof res.error === 'string' && res.error ? res.error : '消せませんでした')
+    const got: unknown[] = Array.isArray(res.sessionIds) ? res.sessionIds : []
+    const ids = got.filter((x): x is string => typeof x === 'string')
+    for (const id of ids) {
+      try { localStorage.removeItem(ax._DRAFT(id)); localStorage.removeItem(ax._ORDER_DRAFT(id)) } catch { /* 下書きが残っても再開の入口は無い */ }
+    }
+    ax.sessions.value = ax.sessions.value.filter(s => s.status === 'completed')
+    ax.discarded.value = []
+    return ids
+  } catch (e) {
+    ax.error.value = _msg(e) || '消せませんでした'
+    return null
+  }
+}
+
+function isLocked(ax: SessionLauncherBaseAx, session: SessionRow): boolean {
+  return isSessionLocked(session, {
+    // 恒久ロック（新しい棚卸の完了で確定済み）。新しい方を削除しても外れない。
+    snapshotLocked: !!ax._snapOf(session.id).locked,
+    completedSessions: ax.completedSessions.value,
+  })
+}
+
+// 過去の棚卸の取込。endedAt は「取り込んだ時刻」なので、今日の棚卸とは数えない
+function _isImported(ax: SessionLauncherBaseAx, s: SessionRow | null | undefined): boolean {
+  return !!s?.importBatchId || ax._snapOf(s?.id).source === 'import'
+}
+
+// 棚卸を実施した時点。取込は実施日の正午として扱う（取り込んだ日を「前回」にしない）
+function stockAt(ax: SessionLauncherBaseAx, s: SessionRow): unknown {
+  if (_isImported(ax, s)) {
+    const d = String(s.startedAt || '').slice(0, 10) || ax._snapOf(s.id).date
+    return d ? `${String(d)}T12:00:00` : null
+  }
+  return s.endedAt ?? s.startedAt
+}
+
+/**
+ * 棚卸を始める。同じ日の2回目は作らずに { sameDay } を返す（続きから開くか、新しく始めるかは
+ * 画面が訊く。以前はブラウザの confirm で、OK/キャンセルの意味が読みにくかった）。
+ * 新しく始めると決めたら force: true で呼ぶ。
+ * 返すのは { sameDay } か { session }。null = 失敗（error に理由）
+ */
+async function startStock(ax: SessionLauncherAx, { force = false }: { force?: boolean } = {}): Promise<StartStockResult> {
+  const done = ax.todayDone.value
+  if (done && !force) return { sameDay: done }
+  ax.startingKind.value = 'stock'
+  try {
+    return { session: await createSession() }
+  } catch (e) {
+    ax.error.value = _msg(e) || '棚卸を開始できませんでした'
+    return null
+  } finally {
+    ax.startingKind.value = null
+  }
+}
+
+/**
+ * 発注を始める（type=order の型付きセッション。棚卸の一覧は type=stock で振り分けるため汚さない）。
+ * 返すのは作ったセッション。null = 失敗（error に理由）
+ */
+async function startOrder(ax: SessionLauncherBaseAx): Promise<unknown> {
+  if (ax.itemCount.value === 0) { ax.error.value = '先に品目を登録してください（取込む、または棚卸で追加）'; return null }
+  ax.startingKind.value = 'order'
+  ax.error.value = ''
+  try {
+    return await createSession('order')
+  } catch (e) {
+    ax.error.value = _msg(e) || '発注を開始できませんでした'
+    return null
+  } finally {
+    ax.startingKind.value = null
+  }
+}
+
+/**
+ * セッションを削除。confirmed でなければブラウザの確認を出す。消したら true。
+ *
+ * 消せるのは進行中だけ。消す直前にサーバーの最新を読み直し、
+ * **もう完了していたら消さない**。画面の一覧は開いたときの状態のままなので、別の端末で
+ * 完了した棚卸が、この端末では「中断中」の帯に残って見えることがある。そこから破棄すると
+ * 完了済みの棚卸（履歴・記録ごと）が消えていた（User報告 2026-09-30・実データ消失）。
+ */
+async function remove(ax: SessionLauncherBaseAx, session: SessionRow, { confirmed = false }: { confirmed?: boolean } = {}): Promise<boolean> {
+  // 完了した記録は消さない（User指示 2026-09-30）。サーバーも拒否する（409 session_completed）
+  if (session?.status === 'completed') {
+    ax.error.value = '完了した記録は削除できません。'
+    return false
+  }
+  const m = splitMessage(deleteConfirmMessage(session, false))
+  if (!confirmed && !await askConfirm({ title: m.title ?? '', body: m.body, ok: '削除する', danger: true })) return false
+  ax.deletingId.value = session.id
+  try {
+    // 消す直前に必ずサーバーを読み直す。画面の一覧は古いことがある
+    const got = await getSessions()
+    const latest = Array.isArray(got) ? _sessionRows(got) : null
+    if (latest) ax.sessions.value = latest
+    const now = latest ? latest.find(s => s.id === session.id) : null
+    if (!now || now.status === 'completed') {
+      ax.error.value = now
+        ? 'この棚卸は別の端末ですでに完了しています。消さずに残しました（履歴で見られます）。'
+        : 'このセッションはもうありません。'
       return false
-    } finally {
-      deletingId.value = null
     }
+    await deleteSession(session.id, { draft: _localDraft(ax, session.id) })
+    ax.sessions.value = ax.sessions.value.filter(s => s.id !== session.id)
+    loadDiscarded(ax)
+    return true
+  } catch (e) {
+    ax.error.value = _msg(e) || '削除できませんでした'
+    return false
+  } finally {
+    ax.deletingId.value = null
   }
+}
 
-  // ── ルームの状態（進行中の棚卸・発注に誰が繋がっているか）───────────
-  const liveRoom: Ref<unknown>      = ref(null)   // 棚卸ルーム /status
-  const liveOrderRoom: Ref<unknown> = ref(null)   // 発注ルーム /status（type=order）
-  const now           = ref(Date.now())
-  let _timer: ReturnType<typeof setInterval> | null = null
+async function pollRooms(ax: SessionLauncherBaseAx): Promise<void> {
+  ax.now.value = Date.now()
+  if (!shopCode.value) { ax.liveRoom.value = null; ax.liveOrderRoom.value = null; return }
+  ax.liveRoom.value = await fetchRoomStatus(shopCode.value, 'stock')
+  ax.liveOrderRoom.value = ax.activeOrderSession.value ? await fetchRoomStatus(shopCode.value, 'order') : null
+}
 
-  async function pollRooms(): Promise<void> {
-    now.value = Date.now()
-    if (!shopCode.value) { liveRoom.value = null; liveOrderRoom.value = null; return }
-    liveRoom.value = await fetchRoomStatus(shopCode.value, 'stock')
-    liveOrderRoom.value = activeOrderSession.value ? await fetchRoomStatus(shopCode.value, 'order') : null
-  }
-  // 店の常時接続（SYNC-2 段2）がつながっている間は「ルームが変わった」の知らせでだけ読み直す（毎分の見回りはしない）。
-  // つなぎ直したとき（hello）も読み直すので、切れていた間の変化は取りこぼさない。
-  // つながらないときだけ ms ごとに取りに行く。画面が見えない間はどちらもしない（戻ったら読み直す）
-  let _offFeed: (() => void) | null = null, _stopWatch: (() => void) | null = null, _ms = 5000, _running = false
-  const _visible = (): boolean => typeof document === 'undefined' || document.visibilityState !== 'hidden'
-  function _arm(): void {
-    if (_timer) clearInterval(_timer)
-    _timer = null
-    if (!_visible()) return
-    if (feedLive.value) _timer = setInterval(() => { now.value = Date.now() }, CLOCK_MS)
-    else _timer = setInterval(pollRooms, _ms)
-  }
-  function _onVisible(): void {
-    if (!_running) return
-    if (_visible()) pollRooms()
-    _arm()
-  }
-  function startRoomPolling(ms = 5000): void {
-    stopRoomPolling()
-    _ms = ms
-    _running = true
-    pollRooms()
-    _arm()
-    _offFeed = onFeed('rooms', pollRooms)
-    _stopWatch = watch(feedLive, () => { if (_running) _arm() })
-    if (typeof document !== 'undefined') document.addEventListener('visibilitychange', _onVisible)
-  }
-  function stopRoomPolling(): void {
-    if (_timer) clearInterval(_timer)
-    _timer = null
-    _running = false
-    _offFeed?.(); _offFeed = null
-    _stopWatch?.(); _stopWatch = null
-    if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', _onVisible)
-  }
+function _arm(ax: SessionLauncherBaseAx): void {
+  if (ax.lv._timer) clearInterval(ax.lv._timer)
+  ax.lv._timer = null
+  if (!ax._visible()) return
+  if (feedLive.value) ax.lv._timer = setInterval(() => { ax.now.value = Date.now() }, CLOCK_MS)
+  else ax.lv._timer = setInterval(() => pollRooms(ax), ax.lv._ms)
+}
 
-  // 指定セッションに対応するライブルーム状態に正規化（別セッションのルームは無視）
-  function _normStatus(r: unknown, session: SessionRow | null): LiveStatus | null {
-    if (!isRecord(r) || !session) return null
-    if (r.sessionId && r.sessionId !== session.id) return null
-    return {
-      ...r,
-      participants: Array.isArray(r.participants) ? r.participants : [],
-      clientCount:  typeof r.clientCount === 'number' ? r.clientCount : 0,
-      roomExists:   r.roomExists ?? r.isActive ?? false,
-      totalItems:   typeof r.totalItems === 'number' ? r.totalItems : null,
-    }
-  }
-  const liveStatus      = computed(() => _normStatus(liveRoom.value, activeSession.value))
-  const orderLiveStatus = computed(() => _normStatus(liveOrderRoom.value, activeOrderSession.value))
+function _onVisible(ax: SessionLauncherBaseAx): void {
+  if (!ax.lv._running) return
+  if (ax._visible()) pollRooms(ax)
+  _arm(ax)
+}
 
+function startRoomPolling(ax: SessionLauncherBaseAx, ms = 5000): void {
+  stopRoomPolling(ax)
+  ax.lv._ms = ms
+  ax.lv._running = true
+  pollRooms(ax)
+  _arm(ax)
+  ax.lv._offFeed = onFeed('rooms', () => pollRooms(ax))
+  ax.lv._stopWatch = watch(feedLive, () => { if (ax.lv._running) _arm(ax) })
+  // 外すときに同じ関数を渡す
+  ax.lv._onVis = () => _onVisible(ax)
+  if (typeof document !== 'undefined') document.addEventListener('visibilitychange', ax.lv._onVis)
+}
+
+function stopRoomPolling(ax: SessionLauncherBaseAx): void {
+  if (ax.lv._timer) clearInterval(ax.lv._timer)
+  ax.lv._timer = null
+  ax.lv._running = false
+  ax.lv._offFeed?.(); ax.lv._offFeed = null
+  ax.lv._stopWatch?.(); ax.lv._stopWatch = null
+  if (typeof document !== 'undefined' && ax.lv._onVis) document.removeEventListener('visibilitychange', ax.lv._onVis)
+  ax.lv._onVis = null
+}
+
+// 指定セッションに対応するライブルーム状態に正規化（別セッションのルームは無視）
+function _normStatus(r: unknown, session: SessionRow | null): LiveStatus | null {
+  if (!isRecord(r) || !session) return null
+  if (r.sessionId && r.sessionId !== session.id) return null
   return {
-    sessions, loading, error, startingKind, deletingId,
-    load, inProgressSessions, stockInProgress, orderInProgress,
-    activeSession, otherActiveSessions, activeOrderSession, completedSessions,
-    isLocked, stockAt, todayDone, startStock, startOrder, remove,
-    discarded, restoringId, loadDiscarded, restore, purgeUnfinished,
-    now, liveRoom, liveOrderRoom, pollRooms, startRoomPolling, stopRoomPolling, liveStatus, orderLiveStatus,
+    ...r,
+    participants: Array.isArray(r.participants) ? r.participants : [],
+    clientCount:  typeof r.clientCount === 'number' ? r.clientCount : 0,
+    roomExists:   r.roomExists ?? r.isActive ?? false,
+    totalItems:   typeof r.totalItems === 'number' ? r.totalItems : null,
+  }
+}
+
+export function useSessionLauncher() {
+  const base = _sessionLauncherSetup()
+  const ax = { ...base, ..._sessionLauncherLate(base) }
+  const bind = <A extends unknown[], R>(f: (ax: SessionLauncherAx, ...a: A) => R) => (...a: A): R => f(ax, ...a)
+  return {
+    sessions: ax.sessions, loading: ax.loading, error: ax.error, startingKind: ax.startingKind, deletingId: ax.deletingId, load: bind(load),
+    inProgressSessions: ax.inProgressSessions, stockInProgress: ax.stockInProgress, orderInProgress: ax.orderInProgress,
+    activeSession: ax.activeSession, otherActiveSessions: ax.otherActiveSessions, activeOrderSession: ax.activeOrderSession,
+    completedSessions: ax.completedSessions, isLocked: bind(isLocked), stockAt: bind(stockAt), todayDone: ax.todayDone,
+    startStock: bind(startStock), startOrder: bind(startOrder), remove: bind(remove), discarded: ax.discarded, restoringId: ax.restoringId,
+    loadDiscarded: bind(loadDiscarded), restore: bind(restore), purgeUnfinished: bind(purgeUnfinished), now: ax.now, liveRoom: ax.liveRoom,
+    liveOrderRoom: ax.liveOrderRoom, pollRooms: bind(pollRooms), startRoomPolling: bind(startRoomPolling),
+    stopRoomPolling: bind(stopRoomPolling), liveStatus: ax.liveStatus, orderLiveStatus: ax.orderLiveStatus,
   }
 }

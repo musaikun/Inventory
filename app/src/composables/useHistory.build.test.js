@@ -18,8 +18,9 @@ describe('完了時の組み立て（buildSnapshot）', () => {
       auditLog: [{ action: 'set', ingredient: '塩', enteredBy: '鈴木' }], recountFlags: { 牛乳: true }, categories: { トマト: '野菜' }, sessionId: 77, activeMs: 5000,
       lotSizes: { 牛乳: '12' }, prevMonths: { トマト: '8' }, tagsA: { トマト: ['冷蔵', '奥'] }, tagsB: { 牛乳: '棚1' }, axisNames: ['場所', '棚'],
       layout: { categoryOrder: ['野菜'], axisGroupsA: ['冷蔵'], axisGroupsB: ['棚1'] }, takenDate: '2026-01-05', ...over }
-    return h.buildSnapshot(a.inventory, a.prices, a.order, a.codes, a.entryLog, a.auditLog, a.recountFlags, a.categories, a.sessionId, a.activeMs,
-      a.lotSizes, a.prevMonths, a.tagsA, a.tagsB, a.axisNames, a.layout, a.takenDate)
+    return h.buildSnapshot(a.inventory,
+      { prices: a.prices, order: a.order, codes: a.codes, categories: a.categories, lotSizes: a.lotSizes, prevMonths: a.prevMonths, tagsA: a.tagsA, tagsB: a.tagsB, axisNames: a.axisNames, layout: a.layout },
+      { entryLog: a.entryLog, auditLog: a.auditLog, recountFlags: a.recountFlags, sessionId: a.sessionId, activeMs: a.activeMs, takenDate: a.takenDate })
   }
 
   it('品目の行: 並び・小計（円に丸める）・旗・入数・前月・軸（複数は |）', async () => {
@@ -52,7 +53,7 @@ describe('完了時の組み立て（buildSnapshot）', () => {
 
   it('未入力の品目は参加者に入れない（同じ名前が入れた品目でも）', async () => {
     const h = await fresh()
-    const s = h.buildSnapshot({ トマト: { qty: 1, enteredBy: '高木' } }, {}, ['トマト', '牛乳'], {}, [], [{ action: 'set', ingredient: '牛乳', enteredBy: '高木' }])
+    const s = h.buildSnapshot({ トマト: { qty: 1, enteredBy: '高木' } }, { prices: {}, order: ['トマト', '牛乳'], codes: {} }, { entryLog: [], auditLog: [{ action: 'set', ingredient: '牛乳', enteredBy: '高木' }] })
     expect(s.participants).toEqual([{ name: '高木', items: [expect.objectContaining({ item: 'トマト' })], totalValue: null }])
   })
 })

@@ -82,8 +82,8 @@ describe('useInventorySync: 受け口', () => {
     expect(m.got).toEqual([])
     st.sessionMode.value = 'order'
     m.cb.inv[0]('トマト', 1, '個')
-    m.cb.inv[1]('なす')
-    expect(m.got).toEqual([['update', 'トマト', 1, '個'], ['remove', 'なす']])
+    m.cb.inv[1]('なす', 1000)
+    expect(m.got).toEqual([['update', 'トマト', 1, '個'], ['remove', 'なす', 1000]])
   })
 
   it('備考を書いたらルームに入っていれば配る', () => {

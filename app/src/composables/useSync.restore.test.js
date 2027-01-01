@@ -65,3 +65,34 @@ describe('再読み込みのあとのセッションの戻し方', () => {
     expect(sync.useSync().state.mode).toBe('idle')
   })
 })
+
+describe('ゲストの再読み込みとつなぎ直し（招待の鍵。SYNC-006）', () => {
+  const last = () => MockWebSocket.instances.at(-1)
+  const joinKey = ws => JSON.parse(ws.sent.find(d => JSON.parse(d).type === 'join')).joinSessionId
+  const join = async (sid) => {
+    const p = sync.useSync().joinRoom('ROOMBB', sid)
+    last()._open()
+    return p
+  }
+
+  it('入ったルームの鍵を残し、開き直した直後（返事の前）でも失わない', async () => {
+    const p = join('s1')
+    expect(sync.getSavedGuestSession()).toMatchObject({ roomCode: 'ROOMBB', mode: 'joining', sessionId: 's1' })
+    last()._recv({ type: 'joined', inventory: {}, sessionId: 's1', isSessionActive: true })
+    await p
+    expect(sync.getSavedGuestSession().sessionId).toBe('s1')
+  })
+
+  it('まとめ役が新しい棚卸を始めたら、新しい鍵で戻る・つなぎ直す', async () => {
+    const p = join('s1')
+    last()._recv({ type: 'joined', inventory: {}, sessionId: 's1', isSessionActive: true })
+    await p
+    last()._recv({ type: 'session_started', sessionId: 's2', inventory: {} })
+    expect(sync.getSavedGuestSession().sessionId).toBe('s2')
+    last().close()
+    await vi.advanceTimersByTimeAsync(2000)
+    last()._open()
+    expect(MockWebSocket.instances).toHaveLength(2)
+    expect(joinKey(last())).toBe('s2')
+  })
+})

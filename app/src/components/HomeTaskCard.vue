@@ -18,7 +18,7 @@ const props = withDefaults(defineProps<{
   done?: boolean      // 済んだ瞬間の動き
   fresh?: boolean     // 「新」
   bar?: boolean       // 進み具合の棒（進行中）
-  plain?: boolean     // 名前だけ（アプリから）
+  plain?: boolean     // 名前と sub だけ（アプリから）
   who?: string
   sub?: string
   right?: string
@@ -36,7 +36,7 @@ const pct = (x: number) => `${Math.round(x * 100)}%`
     @contextmenu="hold.contextmenu" @click.capture="hold.clickCapture">
     <button type="button" class="ht-nm" :aria-label="`${r.title}を開く`" @click="emit('open')">
       <span class="ht-t1"><b>{{ r.title }}</b><i v-if="fresh" class="ht-nw" role="img" aria-label="新しい業務"></i></span>
-      <HomeRowSub v-if="!plain" :time="right" :tone="tone" :who="who" :sub="sub" />
+      <HomeRowSub :time="plain ? '' : right" :tone="tone" :who="plain ? '' : who" :sub="sub" />
       <span v-if="bar" class="ht-bar"><i :style="{ width: pct(r.pct) }"></i><s v-if="r.plan != null" :style="{ left: pct(r.plan) }"></s></span>
     </button>
     <TaskClaimButton v-if="task && !plain" :task="task" @attention="id => emit('attention', id)" />

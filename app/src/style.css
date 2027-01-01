@@ -28,12 +28,11 @@
   --shadow:       0 2px 8px rgba(0,0,0,0.08);
   /* 見出しの下の細い線。青は使わない（ロゴの輪は AppMark などが自分で持つ） */
   --grad-ring:    linear-gradient(90deg, #4a4d4c, #9a9f9d);
-  /* ボタンと選択中の色。設定の「ボタンの色」で選ぶ（useAccent.ts・User 2026-12-28）。
-     accent は塗り、on-accent はその上の文字、accent-ink は白地の上に細く出すとき（からしは薄くて見えないので濃くする）。
-     文字・リンク・枠の墨色は --primary のまま変えない */
-  --accent:       #e8b23a;
-  --on-accent:    #2b2925;
-  --accent-ink:   #8a6100;
+  /* ボタンと選択中の色。線のアイコンの紺（--icon）を少し明るくした1色（User 2026-12-29。設定で選ぶ形はやめた）。
+     accent は塗り、on-accent はその上の文字、accent-ink は白地の上に細く出すとき。文字・リンク・枠の墨色は --primary のまま */
+  --accent:       #34569f;
+  --on-accent:    #fff;
+  --accent-ink:   #34569f;
   /* ::before / ::after に出す線のアイコン（mask 用。形は LineIcon と同じ Lucide） */
   --ic-check: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E");
   --ic-down: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
@@ -48,10 +47,20 @@
   --btn-fg:       var(--on-grad);
 }
 
-:root[data-accent=crimson] { --accent: #8f2f45; --on-accent: #fff; --accent-ink: #8f2f45; }
-:root[data-accent=grass] { --accent: #617a1b; --on-accent: #fff; --accent-ink: #617a1b; }
-:root[data-accent=brown] { --accent: #7a5236; --on-accent: #fff; --accent-ink: #7a5236; }
-:root[data-accent=ink] { --accent: #2f3130; --on-accent: #fff; --accent-ink: #2f3130; }
+
+/* 棚卸の画面は紺（User 2026-12-31「黒になってるから青系に」）。上に重なるシート（body へ出す）にも効かせる。発注はオレンジのまま */
+body[data-view="session"]:not(:has(.theme-order)) {
+  --primary:        #2b4787;
+  --primary-bright: #34569f;
+  --primary-soft:   #dfe7f5;
+  --primary-weak:   #eff3fa;
+  --primary-border: #b9c7e3;
+  --primary-deep:   #1e3a7b;
+  --primary-mid:    #7f95c4;
+  --primary-grad:   #34569f;
+  --grad-ring:      linear-gradient(90deg, #34569f, #7f95c4);
+}
+body[data-view="session"]:not(:has(.theme-order)) .toast { background: #1e3a7b; }
 
 /* 発注確認セッションのオレンジテーマ（このクラスが付いた要素配下だけ変色） */
 .theme-order {

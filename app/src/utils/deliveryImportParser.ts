@@ -94,6 +94,72 @@ export function normalizeDate(s: unknown): string {
   return normalizeImportDate(s)
 }
 
+type RowRead =
+  | { kind: 'ignore' }                        // 合計行など。数えない
+  | { kind: 'blank' }                         // 未入力（不備でスキップ）
+  | { kind: 'none' }                          // 数えるが何もしない
+  | { kind: 'error', error: DeliveryImportError }
+  | { kind: 'row', row: DeliveryImportRow }
+
+const _cell = (cols: readonly string[], i: number): string => i >= 0 ? (cols[i] ?? '').trim() : ''
+const _label = (header: readonly string[], i: number, fallback: string): string => (header[i] ?? '').trim() || fallback
+
+/** 単価（列が無ければ null） */
+function _price(line: number, cols: readonly string[], ci: Record<ColKey, number>, header: readonly string[]): { value: number | null } | { error: NumericCellError } {
+  if (ci.price < 0) return { value: null }
+  const p = readNumericCell(cols[ci.price], {
+    line, column: ci.price, columnLabel: _label(header, ci.price, '単価'),
+    positive: true, max: IMPORT_MAX_UNIT_PRICE,
+  })
+  if ('error' in p) return { error: p.error }
+  return { value: 'value' in p ? p.value : null }
+}
+
+/** データの1行を読む（列数は合っている） */
+function _readRow(line: number, cols: readonly string[], ci: Record<ColKey, number>, header: readonly string[]): RowRead {
+  const name    = (cols[ci.name] ?? '').trim()
+  const dateRaw = (cols[ci.date] ?? '').trim()
+  const date    = normalizeDate(cols[ci.date])
+  const qtyRaw  = (cols[ci.qty] ?? '').trim()
+
+  // 合計行など明らかな非データ行はカウントせず読み飛ばす
+  if (!name && !dateRaw && qtyRaw === '') return { kind: 'ignore' }
+  if (name === '【合計】' || name === '合計') return { kind: 'ignore' }
+
+  // 未入力（空欄）は「不備でスキップ」、書いてあるのに読めない値は「エラー」に分ける。
+  if (!name || !dateRaw || qtyRaw === '') return { kind: 'blank' }
+
+  if (!date) {
+    return { kind: 'error', error: {
+      line, column: ci.date, columnLabel: _label(header, ci.date, '日付'), value: dateRaw, name,
+      reason: `日付「${dateRaw}」を YYYY-MM-DD として読めません`,
+    } }
+  }
+
+  const qty = readNumericCell(cols[ci.qty], {
+    line, column: ci.qty, columnLabel: _label(header, ci.qty, '数量'),
+    positive: true, max: IMPORT_MAX_MOVEMENT_QTY,
+  })
+  if ('error' in qty) return { kind: 'error', error: { ...qty.error, line, name } }
+  if (!('value' in qty)) return { kind: 'none' }   // 空の数量は上で飛ばしているので来ない
+
+  const price = _price(line, cols, ci, header)
+  if ('error' in price) return { kind: 'error', error: { ...price.error, line, name } }
+
+  return { kind: 'row', row: {
+    date,
+    type:     normalizeType(cols[ci.type]),
+    supplier: _cell(cols, ci.supplier),
+    category: _cell(cols, ci.category),
+    name,
+    qty:      qty.value,
+    unit:     _cell(cols, ci.unit),
+    price:    price.value,
+    code:     _cell(cols, ci.code),
+    lotSize:  _cell(cols, ci.lotSize),
+  } }
+}
+
 /**
  * 中間フォーマットCSVを解析して正規化行を返す。
  * 戻り値:
@@ -128,8 +194,6 @@ export function parseDeliveryImportCSV(csvText: unknown): DeliveryImportResult {
     throw new Error('納品取込CSVの形式ではありません（「日付」「品目名」「数量」列が必要です）')
   }
 
-  const _cell = (cols: readonly string[], i: number): string => i >= 0 ? (cols[i] ?? '').trim() : ''
-  const label = (i: number, fallback: string): string => (header[i] ?? '').trim() || fallback
   const rows: DeliveryImportRow[]     = []
   const errors: DeliveryImportError[] = []
   let skipped = 0
@@ -142,57 +206,12 @@ export function parseDeliveryImportCSV(csvText: unknown): DeliveryImportResult {
       errors.push(_colCountError(line, cols, header))
       continue
     }
-
-    const name    = (cols[ci.name] ?? '').trim()
-    const dateRaw = (cols[ci.date] ?? '').trim()
-    const date    = normalizeDate(cols[ci.date])
-    const qtyRaw  = (cols[ci.qty] ?? '').trim()
-
-    // 合計行など明らかな非データ行はカウントせず読み飛ばす
-    if (!name && !dateRaw && qtyRaw === '') continue
-    if (name === '【合計】' || name === '合計') continue
+    const r = _readRow(line, cols, ci, header)
+    if (r.kind === 'ignore') continue
     total++
-
-    // 未入力（空欄）は「不備でスキップ」、書いてあるのに読めない値は「エラー」に分ける。
-    if (!name || !dateRaw || qtyRaw === '') { skipped++; continue }
-
-    if (!date) {
-      errors.push({
-        line, column: ci.date, columnLabel: label(ci.date, '日付'), value: dateRaw, name,
-        reason: `日付「${dateRaw}」を YYYY-MM-DD として読めません`,
-      })
-      continue
-    }
-
-    const qty = readNumericCell(cols[ci.qty], {
-      line, column: ci.qty, columnLabel: label(ci.qty, '数量'),
-      positive: true, max: IMPORT_MAX_MOVEMENT_QTY,
-    })
-    if ('error' in qty) { errors.push({ ...qty.error, line, name }); continue }
-    if (!('value' in qty)) continue   // 空の数量は上で飛ばしているので来ない
-
-    let priceVal: number | null = null
-    if (ci.price >= 0) {
-      const p = readNumericCell(cols[ci.price], {
-        line, column: ci.price, columnLabel: label(ci.price, '単価'),
-        positive: true, max: IMPORT_MAX_UNIT_PRICE,
-      })
-      if ('error' in p) { errors.push({ ...p.error, line, name }); continue }
-      priceVal = 'value' in p ? p.value : null
-    }
-
-    rows.push({
-      date,
-      type:     normalizeType(cols[ci.type]),
-      supplier: _cell(cols, ci.supplier),
-      category: _cell(cols, ci.category),
-      name,
-      qty:      qty.value,
-      unit:     _cell(cols, ci.unit),
-      price:    priceVal,
-      code:     _cell(cols, ci.code),
-      lotSize:  _cell(cols, ci.lotSize),
-    })
+    if (r.kind === 'blank') skipped++
+    else if (r.kind === 'error') errors.push(r.error)
+    else if (r.kind === 'row') rows.push(r.row)
   }
 
   if (rows.length === 0 && errors.length === 0) throw new Error('取り込める納品データが見つかりませんでした')

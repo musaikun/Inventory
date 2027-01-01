@@ -5,6 +5,7 @@ import { reactive } from 'vue'
 import { sendRoomClientMsg } from '../../../shared/wsMessage.js'
 import type { RoomClientMsg } from '../../../shared/wsMessage.js'
 import { state, conn } from './syncState.js'
+import { putChange, resetOutbox } from './syncOutbox.js'
 import { hooks } from './syncHooks.js'
 import type { ItemAddRequest } from './syncHooks.js'
 import { isRecord } from './configShape.js'
@@ -23,12 +24,13 @@ export function broadcastConfig(cfg: unknown): void {
   sendIfOpen({ type: 'config', ...(isRecord(cfg) ? cfg : {}) })
 }
 
+// 在庫の変更は、ルームが受けたと返事するまで端末に残して送る（syncOutbox.ts）
 export function broadcastUpdate(ingredient: string, qty: number, unit: string | null | undefined, enteredBy = '', isAdd = false): void {
-  sendIfOpen({ type: 'update', ingredient, qty, unit: unit ?? '', enteredBy, isAdd })
+  putChange(ingredient, { qty, unit: unit ?? '', enteredBy, isAdd })
 }
 
 export function broadcastRemove(ingredient: string): void {
-  sendIfOpen({ type: 'remove', ingredient })
+  putChange(ingredient, { qty: null })
 }
 
 // 発注数の同期（発注ルーム専用・在庫とは別チャネル）。
@@ -58,6 +60,7 @@ export function broadcastUndone(): void {
 
 export function broadcastSessionStart(sessionId: string): void {
   if (conn.ws?.readyState !== WebSocket.OPEN) return
+  if (state.sessionId !== sessionId) resetOutbox(sessionId)   // 今の在庫は下でまとめて送る
   state.sessionId       = sessionId
   state.isSessionActive = true
   // 現在のローカル在庫＋品目リストをまとめて送り、DO側で原子的に保存させる
@@ -94,8 +97,14 @@ export function broadcastTyping(ingredient: string, active: boolean): void {
   sendIfOpen({ type: 'typing', ingredient, active })
 }
 
-export function broadcastConflictNotify(ingredient: string, fromName: string, guestQty: unknown, guestUnit: string | undefined, hostQty: unknown, hostUnit: string | undefined): void {
-  sendIfOpen({ type: 'conflict_notify', ingredient, fromName, guestQty, guestUnit, hostQty, hostUnit })
+/** 競合の知らせ（ゲスト → ホスト）。guest は自分の値と入れた人、host はルームから届いた値 */
+export interface ConflictSides {
+  fromName: string
+  guest: { qty: unknown, unit: string | undefined }
+  host: { qty: unknown, unit: string | undefined }
+}
+export function broadcastConflictNotify(ingredient: string, { fromName, guest, host }: ConflictSides): void {
+  sendIfOpen({ type: 'conflict_notify', ingredient, fromName, guestQty: guest.qty, guestUnit: guest.unit, hostQty: host.qty, hostUnit: host.unit })
 }
 
 export function broadcastItemAddRequest(name: string, unit: string | null | undefined, code: string | null | undefined, requestId: string): void {

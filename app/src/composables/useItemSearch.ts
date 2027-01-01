@@ -37,7 +37,8 @@ function _itemByCode(codes: unknown, raw: string): string | null {
 
 const _key = (x: unknown): string => String(x ?? '').replace(/[０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0)).replace(/\s+/g, '').toLowerCase()
 
-export function useItemSearch({
+/** 状態と、使う他の composable */
+function _itemSearchSetup({
   config, dictionary, masterDict, candidateState, searchText, searchStatus, searchInputRef,
   syncActive, syncIsHost, pendingGuestRequest, openConfirm, openUpgrade, showToast, openItemForm,
 }: {
@@ -56,116 +57,132 @@ export function useItemSearch({
   showToast: (msg: string, duration?: number, type?: string) => void,
   openItemForm: (form: ItemFormState) => void,
 }) {
-  // ── 検索共通処理（音声・テキスト兼用）────────────────────────────────────────
-  function runSearch(raw: string, { typed = false }: { typed?: boolean } = {}): void {
-    const { name, qty, unit } = parseText(raw, { typed })
-
-    // 商品コード完全一致: parseText は数字を qty に抜き取るため
-    // "A001" → name="A" のように壊れる。raw をそのまま照合する
-    const byCode = _itemByCode(config.codes, raw)
-    if (byCode) { openConfirm(byCode, null, config.units?.[byCode] || '', 'search'); return }
-
-    // 文字全体がそのまま既存の品目名なら、数量に分けずにその品目（例: 品目「コーラ500ml」を声で言った）
-    const whole = config.order.find(it => _key(it) === _key(raw))
-    if (whole && whole !== name) { openConfirm(whole, null, config.units?.[whole] || '', 'search'); return }
-
-    const matched = name ? _findCandidates(name, config, dictionary, masterDict) : []
-    // 候補ゼロ = 新規とみなし、その場で登録 → 数量モーダル（歩きながら積み上げ登録）
-    if (name && matched.length === 0) {
-      _walkRegister(name, qty, unit)
-      return
-    }
-    candidateState.value = { searchTerm: name ?? raw, matched, qty, unit }
-  }
-
-  // 積み上げ登録: 新しい品目名を登録し、そのまま数量・単位モーダルへ。
-  // 既存ならそのまま数量モーダル。ゲストはホスト承認、Free 上限も考慮。
-  function _walkRegister(name: string | null | undefined, qty: number | null = null, unit = ''): void {
-    const n = (name ?? '').trim()
-    if (!n) return
-
-    if (config.order.includes(n)) {
-      openConfirm(n, qty, unit || config.units?.[n] || '', 'search')
-      return
-    }
-    if (!canAddItem(config.order.length)) {
-      openUpgrade(`無料プランの上限（${FREE_ITEM_LIMIT}品目）に達しました。上限の緩和は将来提供予定です。`)
-      return
-    }
-    // ゲスト: 品目追加はホスト承認が必要（申請は1件ずつ）
-    if (syncActive.value && !syncIsHost.value && pendingGuestRequest.value) {
-      showToast('前の申請がまとめ役の承認待ちです。しばらくお待ちください。', 3000, 'warning')
-      return
-    }
-    // 品目を足す画面は1つ（ItemFormModal）に統一した（User決定 2026-10-02）。
-    // まず登録画面（名前だけ必須・他は「詳しく」に畳む）、登録したらすぐ数量の画面を開く。
-    // 声・検索で言った数量と単位は引き継ぐ（2回打たせない）。ゲストは登録画面の送信がホストへの申請になる。
-    openItemForm({ name: n, qty, unit: unit || '', request: syncActive.value && !syncIsHost.value })
-  }
-
   // ── Voice（連続入力がデフォルト動作）─────────────────────────────────────────
   const continuousMode = ref(false)
-
-  function onVoiceResult(raw: string): void {
-    searchText.value   = raw
-    searchStatus.value = ''
-    track('voice_used')
-    runSearch(raw)
+  return {
+    config, dictionary, masterDict, candidateState, searchText, searchStatus, searchInputRef, syncActive, syncIsHost, pendingGuestRequest,
+    openConfirm, openUpgrade, showToast, openItemForm, continuousMode,
   }
+}
+type ItemSearchBaseAx = ReturnType<typeof _itemSearchSetup>
 
-  const { isListening, liveText, start: startVoice, stop: stopVoice } = useVoice(onVoiceResult)
+/** 中の関数を使って作る状態（状態が揃ってから作る） */
+function _itemSearchLate(ax: ItemSearchBaseAx) {
+  const { isListening, liveText, start: startVoice, stop: stopVoice } = useVoice(((...a) => onVoiceResult(ax, ...a)))
+  return { isListening, liveText, startVoice, stopVoice }
+}
+type ItemSearchAx = ItemSearchBaseAx & ReturnType<typeof _itemSearchLate>
 
-  watch(liveText, v => {
-    if (isListening.value) {
-      searchText.value   = v
-      searchStatus.value = 'active'
+// ── 検索共通処理（音声・テキスト兼用）────────────────────────────────────────
+function runSearch(ax: ItemSearchBaseAx, raw: string, { typed = false }: { typed?: boolean } = {}): void {
+  const { name, qty, unit } = parseText(raw, { typed })
+
+  // 商品コード完全一致: parseText は数字を qty に抜き取るため
+  // "A001" → name="A" のように壊れる。raw をそのまま照合する
+  const byCode = _itemByCode(ax.config.codes, raw)
+  if (byCode) { ax.openConfirm(byCode, null, ax.config.units?.[byCode] || '', 'search'); return }
+
+  // 文字全体がそのまま既存の品目名なら、数量に分けずにその品目（例: 品目「コーラ500ml」を声で言った）
+  const whole = ax.config.order.find(it => _key(it) === _key(raw))
+  if (whole && whole !== name) { ax.openConfirm(whole, null, ax.config.units?.[whole] || '', 'search'); return }
+
+  const matched = name ? _findCandidates(name, ax.config, ax.dictionary, ax.masterDict) : []
+  // 候補ゼロ = 新規とみなし、その場で登録 → 数量モーダル（歩きながら積み上げ登録）
+  if (name && matched.length === 0) {
+    _walkRegister(ax, name, qty, unit)
+    return
+  }
+  ax.candidateState.value = { searchTerm: name ?? raw, matched, qty, unit }
+}
+
+// 積み上げ登録: 新しい品目名を登録し、そのまま数量・単位モーダルへ。
+// 既存ならそのまま数量モーダル。ゲストはホスト承認、Free 上限も考慮。
+function _walkRegister(ax: ItemSearchBaseAx, name: string | null | undefined, qty: number | null = null, unit = ''): void {
+  const n = (name ?? '').trim()
+  if (!n) return
+
+  if (ax.config.order.includes(n)) {
+    ax.openConfirm(n, qty, unit || ax.config.units?.[n] || '', 'search')
+    return
+  }
+  if (!canAddItem(ax.config.order.length)) {
+    ax.openUpgrade(`無料プランの上限（${FREE_ITEM_LIMIT}品目）に達しました。上限の緩和は将来提供予定です。`)
+    return
+  }
+  // ゲスト: 品目追加はホスト承認が必要（申請は1件ずつ）
+  if (ax.syncActive.value && !ax.syncIsHost.value && ax.pendingGuestRequest.value) {
+    ax.showToast('前の申請がまとめ役の承認待ちです。しばらくお待ちください。', 3000, 'warning')
+    return
+  }
+  // 品目を足す画面は1つ（ItemFormModal）に統一した（User決定 2026-10-02）。
+  // まず登録画面（名前だけ必須・他は「詳しく」に畳む）、登録したらすぐ数量の画面を開く。
+  // 声・検索で言った数量と単位は引き継ぐ（2回打たせない）。ゲストは登録画面の送信がホストへの申請になる。
+  ax.openItemForm({ name: n, qty, unit: unit || '', request: ax.syncActive.value && !ax.syncIsHost.value })
+}
+
+function onVoiceResult(ax: ItemSearchBaseAx, raw: string): void {
+  ax.searchText.value   = raw
+  ax.searchStatus.value = ''
+  track('voice_used')
+  runSearch(ax, raw)
+}
+
+/** ボタンタップの挙動（タップ・トゥ・トーク＝一言だけの短時間バースト）:
+ *  - 認識中  → 即停止
+ *  - 停止中  → 1回だけ認識開始（約2秒で自動終了。常時オンにはしない）
+ */
+function onVoiceButtonTap(ax: ItemSearchAx): void {
+  if (ax.isListening.value) ax.stopVoice()
+  else ax.startVoice()
+}
+
+/** バナーの停止ボタン用（どの状態でも即停止） */
+function onForceStop(ax: ItemSearchAx): void {
+  ax.continuousMode.value = false
+  ax.stopVoice()
+}
+
+/** 確定 or キャンセル後に自動で次の音声認識を開始 */
+function _restartIfContinuous(ax: ItemSearchAx): void {
+  if (!ax.continuousMode.value) return
+  setTimeout(() => {
+    if (ax.continuousMode.value && !ax.isListening.value) ax.startVoice()
+  }, 400)
+}
+
+// ── テキスト検索 ───────────────────────────────────────────────────────────────
+function onSearchFocus(ax: ItemSearchAx): void {
+  ax.searchStatus.value = ''
+  // 「話してください…」が残っている場合はフォーカス時に消す
+  if (ax.searchText.value === '話してください…') ax.searchText.value = ''
+  // テキスト入力に切り替えたら音声を止める（continuousMode は維持し次の確定後に再開）
+  if (ax.isListening.value) ax.stopVoice()
+}
+
+function onTextSearch(ax: ItemSearchBaseAx): void {
+  // 検索キーを押したらスマホのキーボードを畳む（見つからなければ登録の画面が出る・User 2026-12-06）
+  const el = ax.searchInputRef.value
+  const blur = isRecord(el) ? el['blur'] : undefined
+  if (typeof blur === 'function') blur.call(el)
+  const raw = ax.searchText.value.trim()
+  if (!raw) return
+  ax.searchStatus.value = ''
+  runSearch(ax, raw, { typed: true })
+}
+
+export function useItemSearch(...args: Parameters<typeof _itemSearchSetup>) {
+  const base = _itemSearchSetup(...args)
+  const ax = { ...base, ..._itemSearchLate(base) }
+  const bind = <A extends unknown[], R>(f: (ax: ItemSearchAx, ...a: A) => R) => (...a: A): R => f(ax, ...a)
+  watch(ax.liveText, v => {
+    if (ax.isListening.value) {
+      ax.searchText.value   = v
+      ax.searchStatus.value = 'active'
     }
   })
-
-  /** ボタンタップの挙動（タップ・トゥ・トーク＝一言だけの短時間バースト）:
-   *  - 認識中  → 即停止
-   *  - 停止中  → 1回だけ認識開始（約2秒で自動終了。常時オンにはしない）
-   */
-  function onVoiceButtonTap(): void {
-    if (isListening.value) stopVoice()
-    else startVoice()
-  }
-
-  /** バナーの停止ボタン用（どの状態でも即停止） */
-  function onForceStop(): void {
-    continuousMode.value = false
-    stopVoice()
-  }
-
-  /** 確定 or キャンセル後に自動で次の音声認識を開始 */
-  function _restartIfContinuous(): void {
-    if (!continuousMode.value) return
-    setTimeout(() => {
-      if (continuousMode.value && !isListening.value) startVoice()
-    }, 400)
-  }
-
-  // ── テキスト検索 ───────────────────────────────────────────────────────────────
-  function onSearchFocus(): void {
-    searchStatus.value = ''
-    // 「話してください…」が残っている場合はフォーカス時に消す
-    if (searchText.value === '話してください…') searchText.value = ''
-    // テキスト入力に切り替えたら音声を止める（continuousMode は維持し次の確定後に再開）
-    if (isListening.value) stopVoice()
-  }
-
-  function onTextSearch(): void {
-    // 検索キーを押したらスマホのキーボードを畳む（見つからなければ登録の画面が出る・User 2026-12-06）
-    const el = searchInputRef.value
-    const blur = isRecord(el) ? el['blur'] : undefined
-    if (typeof blur === 'function') blur.call(el)
-    const raw = searchText.value.trim()
-    if (!raw) return
-    searchStatus.value = ''
-    runSearch(raw, { typed: true })
-  }
-
   return {
-    _walkRegister, continuousMode, isListening, stopVoice, onVoiceButtonTap, onForceStop, _restartIfContinuous, onSearchFocus, onTextSearch,
+    _walkRegister: bind(_walkRegister), continuousMode: ax.continuousMode, isListening: ax.isListening, stopVoice: ax.stopVoice,
+    onVoiceButtonTap: bind(onVoiceButtonTap), onForceStop: bind(onForceStop), _restartIfContinuous: bind(_restartIfContinuous),
+    onSearchFocus: bind(onSearchFocus), onTextSearch: bind(onTextSearch),
   }
 }

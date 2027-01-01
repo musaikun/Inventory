@@ -37,9 +37,9 @@ export interface CountOrderDeps extends Pick<ConfigApi,
   emitUnhideItems: (items: string[]) => void
 }
 
-export function useAxisCountOrder(d: CountOrderDeps) {
+/** 前回の棚卸の数えた順で並べる（User決定 2026-10-04） */
+function _useCountOrder(d: CountOrderDeps) {
   const { activeAxis, groups, hiddenSet } = d
-
   // ── 前回の棚卸の数えた順で並べる（User決定 2026-10-04）────────────────
   // まだ振り分けていなければ場所を作る、振り分け済みなら各場所の中だけを並べ直す
   const countSource = computed(() => latestCountOrder(d.snapshots(), new Set(d.config.order)))
@@ -113,6 +113,12 @@ export function useAxisCountOrder(d: CountOrderDeps) {
     }), { sticky: true })
   }
 
+  return { countSource, countDate, countMode, axisHasAssignments, openCountOrder, countPreview, movedMarks, applyCountOrder }
+}
+
+/** まだ分けていない品目をまとめる（User要望 2026-10-10） */
+function _useRestToOther(d: CountOrderDeps) {
+  const { activeAxis } = d
   // ── まだ分けていない品目をまとめる（User要望 2026-10-10）─────────────
   // 大きな店では、今は扱っていない品目もリストに残っている。振り分ける必要は無いのに、
   // 残っていると振り分けが完了にならない。残りを「その他」へまとめて完了にできるようにする。
@@ -146,9 +152,9 @@ export function useAxisCountOrder(d: CountOrderDeps) {
     }, { sticky: true })
   }
 
-  return {
-    countSource, countDate, countMode, axisHasAssignments, openCountOrder, countPreview,
-    movedMarks, applyCountOrder,
-    restOpen, restItems, restUnused, restToOther,
-  }
+  return { restOpen, restItems, restUnused, restToOther }
+}
+
+export function useAxisCountOrder(d: CountOrderDeps) {
+  return { ..._useCountOrder(d), ..._useRestToOther(d) }
 }

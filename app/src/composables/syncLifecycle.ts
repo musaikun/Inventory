@@ -4,26 +4,32 @@ import { STORAGE_KEYS } from '../utils/storageKeys.js'
 import { state, conn } from './syncState.js'
 import { auditLog } from './syncAudit.js'
 import { sendIfOpen, pendingItemRequests } from './syncSend.js'
+import { outboxTick, outboxOffline, RETRY_MS } from './syncOutbox.js'
 import { clearPresence } from './syncPresence.js'
 import { clearConflicts } from './syncConflicts.js'
 
 /** ページを読み直してもルームへ戻れるように、今のルームを端末に残す */
 export function saveSession(): void {
   if (!state.roomCode || state.mode === 'idle') return
-  try { localStorage.setItem(STORAGE_KEYS.syncSession, JSON.stringify({ roomCode: state.roomCode, roomType: state.roomType, mode: state.mode, sessionId: state.sessionId })) } catch { /* 端末に保存できない・読めないときは諦める */ }
+  // ゲストは招待の鍵を残す。state.sessionId は参加の返事が来るまで空で、鍵なしでは戻れない（SYNC-006）
+  const sessionId = state.mode === 'joining' ? conn.joinSessionId : state.sessionId
+  try { localStorage.setItem(STORAGE_KEYS.syncSession, JSON.stringify({ roomCode: state.roomCode, roomType: state.roomType, mode: state.mode, sessionId })) } catch { /* 端末に保存できない・読めないときは諦める */ }
 }
 
 export function clearSession(): void {
   try { localStorage.removeItem(STORAGE_KEYS.syncSession) } catch { /* 端末に保存できない・読めないときは諦める */ }
 }
 
-export function startHeartbeat(): void {
+/** 生存確認と、返事の無い変更の送り直し。revive = 接続が死んでいたときのつなぎ直し */
+export function startHeartbeat(revive: () => void): void {
   stopHeartbeat()
   conn.heartbeatTimer = setInterval(() => sendIfOpen({ type: 'ping' }), 25000)
+  conn.outboxTimer = setInterval(() => { if (outboxTick()) revive() }, RETRY_MS)
 }
 
 export function stopHeartbeat(): void {
   if (conn.heartbeatTimer) { clearInterval(conn.heartbeatTimer); conn.heartbeatTimer = null }
+  if (conn.outboxTimer) { clearInterval(conn.outboxTimer); conn.outboxTimer = null }
 }
 
 export function clearReconnectTimer(): void {
@@ -34,6 +40,7 @@ export function clearReconnectTimer(): void {
 export function resetClientState(): void {
   clearReconnectTimer()
   stopHeartbeat()
+  outboxOffline()
   clearSession()
   conn.disconnectedAt       = 0
   conn.discAt = 0; conn.discRev = null; conn.lastRev = 0
@@ -51,6 +58,7 @@ export function resetClientState(): void {
   pendingItemRequests.splice(0, pendingItemRequests.length)
   clearConflicts()
   conn.joinSessionId = null
+  conn.freshGuest = false
   conn.expectedSessionId = null
 }
 

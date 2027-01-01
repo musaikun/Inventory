@@ -25,6 +25,13 @@ export const EXPECTED = {
 // 権限の取り消しの種類（SEC-16）。止める・消す・権限を外す・ログアウト・オーナーの入り直し・店の削除の受付
 export const REVOCATIONS = ['staff_stop', 'staff_delete', 'grants_reduce', 'logout', 'owner_relogin', 'deletion_pending']
 
+/** RoomDO が受けるメッセージの種類: 振り分けの表（_ROOM_HANDLERS の ['種類', 処理]）と、その場で返す ping */
+export function roomMessageTypes(src) {
+  const table = src.match(/const _ROOM_HANDLERS = new Map[^\n]*\n([\s\S]*?)\n\]\)/)
+  if (!table) throw new Error('RoomDO の _ROOM_HANDLERS が読めない')
+  return ['ping', ...[...table[1].matchAll(/\['(\w+)',/g)].map((m) => m[1])]
+}
+
 /**
  * 認可の照合先を台帳の外から数える: Worker の全経路（check-api-contract と同じ読み取り）と RoomDO が受けるメッセージの種類。
  * 経路を read・write・websocket のどれに置くかは台帳の区分に従い、台帳に無い経路は write に入れる（→ absent で fail）。
@@ -32,7 +39,7 @@ export const REVOCATIONS = ['staff_stop', 'staff_delete', 'grants_reduce', 'logo
  */
 export function authzExpected(root, ledger) {
   const routes = extractWorkerRoutes(workerRouteSource(root))
-  const types = [...readFileSync(join(root, roomDoFile(root)), 'utf8').matchAll(/^\s+case '(\w+)':/gm)].map((m) => `msg:${m[1]}`)
+  const types = roomMessageTypes(readFileSync(join(root, roomDoFile(root)), 'utf8')).map((t) => `msg:${t}`)
   const label = new Map(['read', 'websocket'].flatMap((s) => (ledger?.sections?.[s] ?? []).map((c) => [c.id, s])))
   const at = (s) => routes.filter((r) => (label.get(r) ?? 'write') === s)
   return {

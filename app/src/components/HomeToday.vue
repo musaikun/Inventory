@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * ホームの「今日のタスク」（UX-001・モック docs/mocks/ux-01-home.html）。
- * 共有・自分のみ（非公開）・全員完了を1つの欄に。先頭は自分の分で、見出しも自分の分の 済み / 全部。
+ * 共有・自分のみ（非公開）・全員完了を1つの一覧に。先頭は本日の予定（slot top）と自分の分。見出しは 済み / 全部。
  * 引き受けられる・担当者未定・自分以外・完了済みは、その下で開閉する。共有の行の中身は slot（HomeTop の HomeTaskCard）
  */
 import LineIcon from './LineIcon.vue'
@@ -11,7 +11,9 @@ import { byTime, type TodayRow, type TodayWho } from '../services/homeToday.js'
 import type { PersonalItem } from '../composables/usePersonalTasks.js'
 import type { GroupItem } from '../composables/useGroupTasks.js'
 import type { LoadState } from '../composables/useHomeLoad.js'
+import HomePanel from './HomePanel.vue'
 import HomeSection from './HomeSection.vue'
+import type { HomeKind, KindView } from '../composables/useHomeKinds.js'
 
 const props = defineProps<{
   shared: readonly TodayRow[]                 // 共有の業務（済んだものも）
@@ -23,12 +25,14 @@ const props = defineProps<{
   split: boolean                              // 担当で分ける（人のいる店だけ）
   busy: boolean
   error: string
-  alerts?: ReadonlySet<string>                // 対応が要る業務・まだ開いていない業務の id（欄の見出しの「!」「新」）
+  alerts?: ReadonlySet<string>                // 対応が要る業務・まだ開いていない業務の id（区分の見出しの「!」「新」）
   news?: ReadonlySet<string>
-  load?: LoadState                            // 0件と言えるのは取得済みだけ
+  load?: LoadState
+  v: KindView                                 // 選んでいるか・残りの数
 }>()
 const emit = defineEmits<{
   retry: []
+  next: [k: HomeKind]
   'open-shared': [id: string]
   'toggle-mine': [t: PersonalItem], 'open-mine': [t: PersonalItem]
   'toggle-team': [t: GroupItem], 'open-team': [t: GroupItem]
@@ -70,14 +74,15 @@ const markable = (r: TodayRow) => r.src === 'mine' || !!(teamOf(r.id)?.mine && !
 </script>
 
 <template>
-  <!-- 保存・取得の失敗は、欄を閉じていても出す -->
+  <!-- 保存・取得の失敗は、どの種類を開いていても出す -->
   <p v-if="error" class="err" role="alert">{{ error }}</p>
   <p v-if="load === 'failed'" class="miss" role="alert"><span>最新の業務を取得できませんでした</span><button type="button" @click="emit('retry')">再読み込み</button></p>
-  <HomeSection k="today" class="td" title="今日のタスク" :n="rows.length" :text="own.length ? `${ownDone} / ${own.length} 完了` : '0'" v-bind="badge(rows)" :load="load">
-    <span v-if="ownDone === own.length" class="ht-none">{{ own.length ? `${split ? '自分' : '今日'}のタスクはすべて完了しました` : '自分のタスクはありません' }}</span>
+  <HomePanel k="today" class="td" title="今日のタスク" :v="v" counted @next="k => emit('next', k)">
+    <template #top><slot name="top" /></template>
+    <span v-if="v.left && ownDone === own.length" class="ht-none">{{ own.length ? '自分のタスクは、全部終わりました' : '自分のタスクはありません' }}</span>
     <component
       :is="p.title ? HomeSection : 'div'" v-for="p in parts" :key="p.k"
-      v-bind="p.title ? { class: `w-${p.k}`, k: p.k, title: p.title, n: p.rows.length, ...badge(p.rows), sub: true } : { class: 'own' }"
+      v-bind="p.title ? { class: `w-${p.k}`, k: p.k, title: p.title, n: p.rows.length, ...badge(p.rows) } : { class: 'own' }"
     >
       <template v-for="r in p.rows" :key="r.key">
         <div v-if="r.key === nowKey" class="ht-now" aria-hidden="true">{{ now }}</div>
@@ -94,12 +99,12 @@ const markable = (r: TodayRow) => r.src === 'mine' || !!(teamOf(r.id)?.mine && !
         </div>
       </template>
     </component>
-    <HomeSection v-if="done.length" k="done" class="fins" title="完了済み" :n="done.length" v-bind="badge(done)" sub>
+    <HomeSection v-if="done.length" k="done" class="fins" title="完了済み" :n="done.length" v-bind="badge(done)">
       <button v-for="r in done" :key="r.key" type="button" class="ht-card fin" :data-key="r.key" :aria-label="`${r.title}を開く`" @click="open(r)">
         <span class="ht-nm"><span class="ht-t1"><b>{{ r.title }}</b></span></span><span class="yes" aria-hidden="true"><LineIcon name="check" /></span>
       </button>
     </HomeSection>
-  </HomeSection>
+  </HomePanel>
 </template>
 
 <style scoped src="./HomeTop.css"></style>

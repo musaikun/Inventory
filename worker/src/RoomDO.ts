@@ -2,14 +2,14 @@
 // メッセージの処理は room*Msgs.ts・roomJoin.ts、配信と接続の状態は roomPeers.ts、操作ログは roomAudit.ts（REF-001）
 import { notifyFeed } from './StoreFeedDO.js'
 const FEED_THROTTLE_MS = 3000
-import { ROOM_TTL_MS, WS_RATE_WINDOW_MS, WS_RATE_MAX_MSG, MAX_TOKEN_LEN, ACCOUNT_DELETION_INTERNAL_HEADER } from './constants.js'
+import { ROOM_TTL_MS, WS_RATE_WINDOW_MS, WS_RATE_MAX_MSG, WS_RATE_MAX_CHANGES, MAX_TOKEN_LEN, ACCOUNT_DELETION_INTERNAL_HEADER } from './constants.js'
 import { replyClose } from './wsClose.js'
 import { attachmentOf, isJoined, participantsOf, sendToJoined, sendPriceAware, stripPricesForGuest } from './roomPeers.js'
 import type { Participant } from './roomPeers.js'
 import type { RoomCore } from './roomCore.js'
 import { isStoreProtected, hostSeesMoney, hostAuthOk } from './roomAuth.js'
 import { onJoin } from './roomJoin.js'
-import { onConfig, onUpdate, onRemove, onOrderUpdate, onOrderRemove, onNote, onRecountFlag } from './roomItemMsgs.js'
+import { onConfig, onUpdate, onRemove, onOrderUpdate, onOrderRemove, onNote, onRecountFlag, isChangeWithId } from './roomItemMsgs.js'
 import { onLeave, onDone, onUndone, onGuestsClosed, onDissolve, onRename, onSessionStart, onSessionEnd } from './roomSessionMsgs.js'
 import { onChatMessage, onChatDelete, onTyping, onConflictNotify, onConflictLock, onItemAddRequest, onItemAddResponse } from './roomChatMsgs.js'
 import { RoomAuditLog, AUDIT_PREFIX } from './roomAudit.js'
@@ -26,6 +26,37 @@ const D1_ALARM_RETRY_MAX = 6
 
 const PING_FRAME = encodeRoomClientMsg({ type: 'ping' })
 const PONG_FRAME = encodeRoomServerMsg({ type: 'pong' })
+
+type RoomHandler = (room: RoomCore, ws: WebSocket, msg: unknown) => Promise<void>
+/** 届いたメッセージの種類 → 処理（room*Msgs.ts・roomJoin.ts） */
+const _ROOM_HANDLERS = new Map<string, RoomHandler>([
+  ['join', onJoin], ['config', onConfig], ['update', onUpdate], ['remove', onRemove],
+  ['order_update', onOrderUpdate], ['order_remove', onOrderRemove], ['note', onNote], ['recount_flag', onRecountFlag],
+  ['leave', onLeave], ['done', onDone], ['undone', onUndone], ['message', onChatMessage], ['message_delete', onChatDelete],
+  ['guests_closed', onGuestsClosed], ['dissolve', onDissolve], ['rename', onRename],
+  ['session_start', onSessionStart], ['session_end', onSessionEnd], ['typing', onTyping],
+  ['conflict_notify', onConflictNotify], ['conflict_lock', onConflictLock],
+  ['item_add_request', onItemAddRequest], ['item_add_response', onItemAddResponse],
+])
+/** RoomDO が受ける種類（ping は _handleMessage がその場で返す）。shared/wsMessage の端末→ルームの種類と同じかをテストが見る */
+export const ROOM_HANDLED_TYPES: readonly string[] = ['ping', ..._ROOM_HANDLERS.keys()]
+
+/** 1つの接続から来るメッセージの数を数える。窓の中で上限を超えたら false（捨てる）。id の付いた在庫の変更は別に数える（捨てても端末が送り直す） */
+function _withinRate(ws: WebSocket, isChange: boolean): boolean {
+  const att   = attachmentOf(ws) ?? {}
+  const now   = Date.now()
+  // 数えた時刻と数はこのルームが数で書く
+  const start = Number(getField(att, '_rlTime') ?? 0)
+  const key   = isChange ? '_rlChanges' : '_rlCount'
+  const count = Number(getField(att, key) ?? 0)
+  if (now - start > WS_RATE_WINDOW_MS) {
+    ws.serializeAttachment({ ...spreadOf(att), _rlTime: now, _rlCount: 0, _rlChanges: 0, [key]: 1 })
+    return true
+  }
+  if (count >= (isChange ? WS_RATE_MAX_CHANGES : WS_RATE_MAX_MSG)) return false
+  ws.serializeAttachment({ ...spreadOf(att), [key]: count + 1 })
+  return true
+}
 
 export class RoomDO implements RoomCore {
   readonly state: DurableObjectState
@@ -197,72 +228,11 @@ export class RoomDO implements RoomCore {
       await this.state.storage.setAlarm(Date.now() + ROOM_TTL_MS)
     }
 
-    if (type !== 'ping' && type !== 'join') {
-      const att   = attachmentOf(ws) ?? {}
-      const now   = Date.now()
-      // 数えた時刻と数はこのルームが数で書く
-      const start = Number(getField(att, '_rlTime') ?? 0)
-      const count = Number(getField(att, '_rlCount') ?? 0)
-      if (now - start <= WS_RATE_WINDOW_MS) {
-        if (count >= WS_RATE_MAX_MSG) return
-        ws.serializeAttachment({ ...spreadOf(att), _rlCount: count + 1 })
-      } else {
-        ws.serializeAttachment({ ...spreadOf(att), _rlTime: now, _rlCount: 1 })
-      }
-    }
+    if (type !== 'ping' && type !== 'join' && !_withinRate(ws, isChangeWithId(type, msg))) return
 
-    // 種類が文字でなければ type は '' で、どの case にも当たらない（msg.type で分けていたのと同じ）
-    switch (type) {
-      case 'join': return onJoin(this, ws, msg)
-
-      case 'config': return onConfig(this, ws, msg)
-
-      case 'update': return onUpdate(this, ws, msg)
-
-      case 'remove': return onRemove(this, ws, msg)
-
-      case 'order_update': return onOrderUpdate(this, ws, msg)
-
-      case 'order_remove': return onOrderRemove(this, ws, msg)
-
-      case 'note': return onNote(this, ws, msg)
-
-      case 'recount_flag': return onRecountFlag(this, ws, msg)
-
-      case 'leave': return onLeave(this, ws, msg)
-
-      case 'done': return onDone(this, ws, msg)
-
-      case 'undone': return onUndone(this, ws, msg)
-
-      case 'message': return onChatMessage(this, ws, msg)
-
-      case 'message_delete': return onChatDelete(this, ws, msg)
-
-      case 'guests_closed': return onGuestsClosed(this, ws, msg)
-
-      case 'dissolve': return onDissolve(this, ws, msg)
-
-      case 'rename': return onRename(this, ws, msg)
-
-      case 'session_start': return onSessionStart(this, ws, msg)
-
-      case 'session_end': return onSessionEnd(this, ws, msg)
-
-      case 'typing': return onTyping(this, ws, msg)
-
-      case 'conflict_notify': return onConflictNotify(this, ws, msg)
-
-      case 'conflict_lock': return onConflictLock(this, ws, msg)
-
-      case 'item_add_request': return onItemAddRequest(this, ws, msg)
-
-      case 'item_add_response': return onItemAddResponse(this, ws, msg)
-
-      case 'ping':
-        sendRoomServerMsg(ws, { type: 'pong' })
-        break
-    }
+    if (type === 'ping') { sendRoomServerMsg(ws, { type: 'pong' }); return }
+    // 種類が文字でなければ type は '' で、どれにも当たらない（msg.type で分けていたのと同じ）
+    await _ROOM_HANDLERS.get(type)?.(this, ws, msg)
   }
 
   async webSocketClose(ws: WebSocket, code: number, reason: string): Promise<void> {

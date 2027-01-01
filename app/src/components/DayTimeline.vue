@@ -60,6 +60,14 @@ onUnmounted(() => clearInterval(timer))
 const FOLD_OVER = 4
 const toggled = ref(new Set<string>())   // はじめの開き方から押して変えた区間
 function toggleSpan(k: string) { const n = new Set(toggled.value); n.has(k) ? n.delete(k) : n.add(k); toggled.value = n }
+type Timed = typeof tl.value.timed[number]
+const _hasMore = (e: Timed | null | undefined) => !!e && ((e.pauseCount || 0) > 0 || (e.crewCount || 0) > 0)
+const _isDetail = (ev: unknown) => ev === 'pause' || ev === 'resume' || ev === 'join'
+/** たたんだ行の見出し（人数・中断の回数と時間） */
+function _foldTitle(e: Timed): string {
+  const n = e.pauseCount || 0
+  return ['進み方', (e.crewCount ?? 0) > 1 ? `${e.crewCount}人` : '', n ? `中断 ${n}回（${fmtDuration(e.pauseMs ?? 0)}）` : '中断なし'].filter(Boolean).join(' ・ ')
+}
 const rows = computed(() => {
   const ends = new Map(tl.value.timed.filter(x => x.ev === 'end').map(x => [x.span, x]))
   const opened = (k: string) => {
@@ -70,13 +78,11 @@ const rows = computed(() => {
   const out: Row[] = []
   for (const x of tl.value.timed) {
     const e = x.span ? ends.get(x.span) : null
-    const hasMore = e && ((e.pauseCount || 0) > 0 || (e.crewCount || 0) > 0)
-    if (hasMore && x.span && !opened(x.span) && (x.ev === 'pause' || x.ev === 'resume' || x.ev === 'join')) continue
+    const hasMore = _hasMore(e)
+    if (hasMore && x.span && !opened(x.span) && _isDetail(x.ev)) continue
     out.push(x)
     if (x.ev === 'start' && e && x.span && hasMore) {
-      const n = e.pauseCount || 0
-      const title = ['進み方', (e.crewCount ?? 0) > 1 ? `${e.crewCount}人` : '', n ? `中断 ${n}回（${fmtDuration(e.pauseMs ?? 0)}）` : '中断なし'].filter(Boolean).join(' ・ ')
-      out.push({ key: `${x.span}-fold`, time: x.time, fold: x.span, open: opened(x.span), band: 'solid', title })
+      out.push({ key: `${x.span}-fold`, time: x.time, fold: x.span, open: opened(x.span), band: 'solid', title: _foldTitle(e) })
     }
   }
   return out

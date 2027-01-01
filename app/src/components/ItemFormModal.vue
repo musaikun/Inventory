@@ -176,24 +176,35 @@ function hideInstead() {
 
 function onNameInput() { error.value = ''; confirmedSimilar.value = '' }
 
+/** 直す: 名前を変えるなら先に変えてから、欄を入れ直す */
+function _submitEdit() {
+  let target = props.item
+  const nn = editName.value.trim()
+  if (nn && nn !== props.item) {
+    if (config.order.includes(nn)) { error.value = 'その名前は既に登録されています'; return }
+    const p0 = config.prices?.[props.item], c0 = config.categories?.[props.item]
+    const r = updateConfigItem(props.item, nn, p0 == null ? null : Number(p0), typeof c0 === 'string' ? c0 : '', undefined)   // 単価は続く patchItem が数で入れ直す
+    if (!r) { error.value = 'その名前には変えられません'; return }
+    target = r
+  }
+  patchItem(target, { unit: unit.value, lotSize: lotSize.value, category: category.value, price: price.value })
+  _savePack(target)
+  if (imageEnabled.value) _commitImage(target)
+  emit('saved', target)
+}
+/** 足したあと: 続けて入れられるよう、名前・入数・単価だけ空にする（ジャンル・単位は同じものが続きやすい） */
+function _afterAdd(n: string) {
+  added.value = [n, ...added.value]
+  emit('added', n)
+  _popAdded(n)
+  if (single.value) return   // 棚卸・発注中は1品目だけ。親が数量の画面を開く
+  name.value = ''; lotSize.value = ''; price.value = ''; confirmedSimilar.value = ''
+  _dropLocal(); imgRef.value = null
+  nextTick(() => nameEl.value?.focus())
+}
 function submit() {
   error.value = ''
-  if (isEdit.value) {
-    let target = props.item
-    const nn = editName.value.trim()
-    if (nn && nn !== props.item) {
-      if (config.order.includes(nn)) { error.value = 'その名前は既に登録されています'; return }
-      const p0 = config.prices?.[props.item], c0 = config.categories?.[props.item]
-      const r = updateConfigItem(props.item, nn, p0 == null ? null : Number(p0), typeof c0 === 'string' ? c0 : '', undefined)   // 単価は続く patchItem が数で入れ直す
-      if (!r) { error.value = 'その名前には変えられません'; return }
-      target = r
-    }
-    patchItem(target, { unit: unit.value, lotSize: lotSize.value, category: category.value, price: price.value })
-    _savePack(target)
-    if (imageEnabled.value) _commitImage(target)
-    emit('saved', target)
-    return
-  }
+  if (isEdit.value) { _submitEdit(); return }
   const n = trimmed.value
   if (!n) return
   if (exists.value) { error.value = 'その名前は既に登録されています'; return }
@@ -209,14 +220,7 @@ function submit() {
   if (String(lotSize.value).trim()) patchItem(n, { lotSize: lotSize.value })
   if (Number(innerSize.value) > 0) _savePack(n)
   if (imgRef.value) _commitImage(n)
-  added.value = [n, ...added.value]
-  emit('added', n)
-  _popAdded(n)
-  if (single.value) return   // 棚卸・発注中は1品目だけ。親が数量の画面を開く
-  // 続けて入れられるよう、名前・入数・単価だけ空にする（ジャンル・単位は同じものが続きやすい）
-  name.value = ''; lotSize.value = ''; price.value = ''; confirmedSimilar.value = ''
-  _dropLocal(); imgRef.value = null
-  nextTick(() => nameEl.value?.focus())
+  _afterAdd(n)
 }
 </script>
 

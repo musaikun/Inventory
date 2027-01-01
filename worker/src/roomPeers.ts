@@ -1,6 +1,6 @@
 // ルーム（RoomDO）の参加者: 接続に持たせた状態（attachment）の読み方と、参加者への配信
 import { encodeRoomServerMsg } from '../../shared/wsMessage.js'
-import type { RoomServerMsg } from '../../shared/wsMessage.js'
+import type { RoomServerMsg, RoomSender } from '../../shared/wsMessage.js'
 import { getField, setField } from './unknownField.js'
 
 /** 接続に持たせた状態。join で書き、休止から戻っても残る。中身は端末から来た値を含むので unknown のまま読む */
@@ -22,20 +22,34 @@ export const noMoney = (ws: WebSocket): boolean => getField(attachmentOf(ws), 'n
 
 export interface Participant { deviceId: string, deviceName: unknown, actorId: unknown, isHost: boolean, isDone: boolean }
 
+/** 参加者の一覧。同じ端末の2つのタブは1人にまとめる */
 export function participantsOf(sockets: readonly WebSocket[]): Participant[] {
-  const out: Participant[] = []
+  const out = new Map<string, Participant>()
   for (const a of sockets.map(attachmentOf)) {
     const deviceId = getField(a, 'deviceId')
     if (getField(a, 'joined') !== true || typeof deviceId !== 'string' || deviceId.length === 0) continue
-    out.push({
+    const seen = out.get(deviceId)
+    out.set(deviceId, {
       deviceId,
       deviceName: getField(a, 'deviceName') ?? '',
       actorId:    actorOf(a),
-      isHost:     getField(a, 'isHost') === true,
-      isDone:     getField(a, 'isDone') === true,
+      isHost:     getField(a, 'isHost') === true || !!seen?.isHost,
+      isDone:     getField(a, 'isDone') === true || !!seen?.isDone,
     })
   }
-  return out
+  return [...out.values()]
+}
+
+/** 送った端末とタブ（中継するメッセージに付ける） */
+export function senderOf(att: unknown): RoomSender {
+  const tabId = attText(att, 'tabId')
+  return { fromDeviceId: attText(att, 'deviceId') ?? '', ...(tabId ? { fromTabId: tabId } : {}) }
+}
+
+/** ws と同じ端末の、参加している接続すべて（ws も含む） */
+export function sameDevice(sockets: readonly WebSocket[], ws: WebSocket): WebSocket[] {
+  const id = getField(attachmentOf(ws), 'deviceId')
+  return sockets.filter(w => w === ws || (isJoined(w) && getField(attachmentOf(w), 'deviceId') === id))
 }
 
 /** 参加している接続へ送る（exclude は送らない）。送れない接続は飛ばす */

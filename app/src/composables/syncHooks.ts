@@ -4,7 +4,7 @@
 
 export interface SyncHooks {
   onItemUpdate?: (item: unknown, qty: unknown, unit: unknown, enteredBy: unknown, updatedAt?: unknown) => void
-  onItemRemove?: (item: unknown) => void
+  onItemRemove?: (item: unknown, at?: unknown) => void
   onItemAddRequest?: (req: ItemAddRequest) => void
   onItemAddResponse?: (requestId: unknown, approved: boolean, name: unknown, reason: unknown) => void
   onRecountFlag?: (item: unknown, on: unknown, by?: unknown, at?: unknown) => void

@@ -76,20 +76,23 @@ export function tokenizeCSV(text: unknown): CsvTokens {
     },
   })
 
+  /** 引用符の中の1文字。次に読む位置の1つ前を返す */
+  const quotedChar = (ch: string, i: number): number => {
+    if (ch === '"') {
+      if (src[i + 1] === '"') { cur += '"'; return i + 1 }   // "" → " （エスケープ）
+      inQuote = false; quotedDone = true
+      return i
+    }
+    if (ch === '\n') line++                        // 引用符内の改行は値の一部
+    cur += ch
+    return i
+  }
+
   for (let i = 0; i < src.length; i++) {
     const ch = src.charAt(i)   // i < src.length なので src[i] と同じ
     if (!started && !inQuote) { recordLine = line; started = true }
 
-    if (inQuote) {
-      if (ch === '"') {
-        if (src[i + 1] === '"') { cur += '"'; i++ }   // "" → " （エスケープ）
-        else { inQuote = false; quotedDone = true }
-      } else {
-        if (ch === '\n') line++                        // 引用符内の改行は値の一部
-        cur += ch
-      }
-      continue
-    }
+    if (inQuote) { i = quotedChar(ch, i); continue }
 
     if (ch === '"') {
       // 引用符で始められるのはセルの先頭だけ。`foo"bar"` の `"` や、

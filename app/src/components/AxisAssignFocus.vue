@@ -377,7 +377,7 @@ onUnmounted(() => {
 <style scoped>
 .af { position: fixed; inset: 0; z-index: 60; background: #f6fafb; display: flex; flex-direction: column; overflow: hidden;
   user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
-.af.route { --primary: #7c3aed; --primary-weak: #f5f3ff; --primary-border: #ddd6fe; }
+.af.route { --primary: var(--accent); --primary-weak: #eff3fa; --primary-border: #c8d3ea; }
 .af input, .af textarea { user-select: text; -webkit-user-select: text; -webkit-touch-callout: default; }
 
 .af-empty { padding: 24px 16px; color: #587076; font-size: 13px; text-align: center; line-height: 1.6; }
@@ -404,7 +404,7 @@ onUnmounted(() => {
 }
 
 /* ── 導線（User決定 2026-10-30）──────────────────────────────── */
-.af-modes { flex: none; display: grid; grid-template-columns: 1fr 1fr; margin: 8px 12px 2px; border: 1.5px solid #ddd6fe; border-radius: 12px; overflow: hidden; }
-.af-modes button { min-height: 40px; border: none; background: #fff; color: #7c3aed; font-size: 14px; font-weight: 900; cursor: pointer; }
-.af-modes button.on { background: #7c3aed; color: #fff; }
+.af-modes { flex: none; display: grid; grid-template-columns: 1fr 1fr; margin: 8px 12px 2px; border: 1.5px solid #c8d3ea; border-radius: 12px; overflow: hidden; }
+.af-modes button { min-height: 40px; border: none; background: #fff; color: var(--accent); font-size: 14px; font-weight: 900; cursor: pointer; }
+.af-modes button.on { background: var(--accent); color: #fff; }
 </style>

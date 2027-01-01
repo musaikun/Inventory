@@ -1,10 +1,10 @@
-// ホームの欄を開いているか（UX-001・User 2026-12-28）。欄ごとに端末へ覚え、次に開いたときも同じにする
+// ホームの一覧の中の区分を開いているか（UX-001・User 2026-12-28）。区分ごとに端末へ覚え、次に開いたときも同じにする
 import { isRecord } from './configShape.js'
 import { STORAGE_KEYS } from '../utils/storageKeys.js'
 
-export type HomeSectionKey = 'past' | 'events' | 'today' | 'offer' | 'none' | 'others' | 'done' | 'prog' | 'routine' | 'rdone' | 'future' | 'someday'
-/** 初めから開いておく欄。ほかは件数だけ見せて閉じておく */
-const FIRST_OPEN: readonly HomeSectionKey[] = ['past', 'today', 'offer']
+export type HomeSectionKey = 'offer' | 'none' | 'others' | 'done' | 'rdone'
+/** 初めから開いておく区分。ほかは件数だけ見せて閉じておく */
+const FIRST_OPEN: readonly HomeSectionKey[] = ['offer']
 
 function read(): Record<string, unknown> {
   try {

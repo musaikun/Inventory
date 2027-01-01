@@ -6,7 +6,7 @@
  */
 import { ref, computed, type Ref } from 'vue'
 import { useSession } from './useSession.js'
-import { useInventory } from './useInventory.js'
+import { useInventory, absorbOtherTab } from './useInventory.js'
 import { useConfig } from './useConfig.js'
 import { useHistory } from './useHistory.js'
 import { useOrders } from './useOrders.js'
@@ -141,13 +141,17 @@ function _useBuildRequest({ activeTimer, _upsertOrderRecord, _startDateOf }: Com
     // useSession が端末へ永続化しているので、**再読込をまたいでも同じ body で再送できる**。
     const kept: unknown = pendingCompletionIntent()
     if (_isKeptRequest(kept)) return kept
+    absorbOtherTab()   // 同じブラウザの別のタブで入れた分も記録に入れる
 
     const type = pendingSession.value?.type ?? sessionMode.value
     // 端末へは書かない。完了APIと同じ要求で送るためだけの組み立て（DATA-001 / 第2セッション）。
     // 発注セッションでは snapshot 自体を作らない（送れないので作る意味が無い）。
     const snapshot = type === 'order' ? null
-      : buildSnapshot(inventory, config.prices, config.order, config.codes, entryLog, auditLog, recountFlags, config.categories, sessionId, activeTimer.elapsedMs(), config.lotSizes, config.prevMonths, config.tagsA, config.tagsB, config.axisNames,
-          { categoryOrder: categoryOrderOf(config), axisGroupsA: config.axisGroupsA, axisGroupsB: config.axisGroupsB }, _startDateOf({ startedAt: pendingSession.value?.startedAt }))
+      : buildSnapshot(inventory, {
+        prices: config.prices, order: config.order, codes: config.codes, categories: config.categories, lotSizes: config.lotSizes,
+        prevMonths: config.prevMonths, tagsA: config.tagsA, tagsB: config.tagsB, axisNames: config.axisNames,
+        layout: { categoryOrder: categoryOrderOf(config), axisGroupsA: config.axisGroupsA, axisGroupsB: config.axisGroupsB },
+      }, { entryLog, auditLog, recountFlags, sessionId, activeMs: activeTimer.elapsedMs(), takenDate: _startDateOf({ startedAt: pendingSession.value?.startedAt }) })
     // 品目の備考は明細の行に添えて残す（履歴で見返せるように）
     if (snapshot?.items) snapshot.items = snapshot.items.map(it => { const text = itemNotes[it.item]?.text; return text ? { ...it, note: text } : it })
     // 再開した棚卸は「最初に完了した時点の在庫」。数えた時刻をその時点より後にしない（User決定 2026-11-30）
@@ -248,29 +252,41 @@ function _useFinishSession(d: CompletionDeps, { _buildCompletionRequest, _warnCo
     if (continuousMode.value) onForceStop()
 
     if (isHostInRoom) {
-      broadcastSessionEnd('completed')
-      _markSelfDissolve()
-      // ルーム解散も await をまたぐ。ここで待っている間にアカウント・セッションが
-      // 変わると、以降の後片付け（draft削除・intent破棄・clearSession・遷移）が
-      // **現在のセッション**に対して走る。
-      //
-      // 同期側は「解散できたか」を返す。接続が張り替わって解散を中止した場合、
-      // 旧ルーム前提の後片付けを続けると、いま使っているセッション・intent・draft を消す。
-      // セッション世代と接続世代の両方を確認する。
-      const beforeDissolve = captureLifecycle()
-      const beforeConnection = captureSyncConnection()
-      const dissolved = await dissolveRoom()
-      if (dissolved?.ok === false || isLifecycleStale(beforeDissolve) || isSyncConnectionStale(beforeConnection)) {
-        // 解散していない（または別の接続になった）以上、自分の解散マークも捨てる。
-        // 残すと、次に参加したルームの解散通知を自分の解散と誤認する。
-        _clearSelfDissolve()
-        console.warn('[App] session or connection changed while dissolving the room; skipping cleanup:', completedId)
-        return
-      }
+      if (!await _endRoom(completedId)) return
     } else {
       track('session_completed', { item_count: completionCount, mode: 'solo' })
     }
+    _afterFinish(req, completedId)
+  }
 
+  /**
+   * 完了した棚卸のルームを解散する。解散できて、その間にセッション・接続が変わっていなければ true。
+   * ルーム解散も await をまたぐ。ここで待っている間にアカウント・セッションが
+   * 変わると、以降の後片付け（draft削除・intent破棄・clearSession・遷移）が
+   * **現在のセッション**に対して走る。
+   *
+   * 同期側は「解散できたか」を返す。接続が張り替わって解散を中止した場合、
+   * 旧ルーム前提の後片付けを続けると、いま使っているセッション・intent・draft を消す。
+   * セッション世代と接続世代の両方を確認する。
+   */
+  async function _endRoom(completedId: string | undefined): Promise<boolean> {
+    broadcastSessionEnd('completed')
+    _markSelfDissolve()
+    const beforeDissolve = captureLifecycle()
+    const beforeConnection = captureSyncConnection()
+    const dissolved = await dissolveRoom()
+    if (dissolved?.ok === false || isLifecycleStale(beforeDissolve) || isSyncConnectionStale(beforeConnection)) {
+      // 解散していない（または別の接続になった）以上、自分の解散マークも捨てる。
+      // 残すと、次に参加したルームの解散通知を自分の解散と誤認する。
+      _clearSelfDissolve()
+      console.warn('[App] session or connection changed while dissolving the room; skipping cleanup:', completedId)
+      return false
+    }
+    return true
+  }
+
+  /** 完了の後片付け（下書き・保存した要求・セッションを消して一覧へ。発注は書き出し、棚卸は数えたものを出す） */
+  function _afterFinish(req: Extract<CompletionRequest, { ok: true }>, completedId: string | undefined): void {
     _clearDraft(completedId)
     // 発注を終えたら、そのまま業者へ送れるよう書き出しを開く（User決定 2026-10-07）
     const finishedOrder = req.type !== COMPLETION_STOCK ? (getOrders().find(o => o.id === _orderId()) ?? null) : null

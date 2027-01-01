@@ -64,6 +64,49 @@ function _splitTags(v: unknown): string[] {
   return String(v ?? '').split('|').map(s => s.trim()).filter(Boolean)
 }
 
+interface ReadItems {
+  order: string[]; categories: Record<string, string>; prices: Record<string, unknown>; codes: Record<string, unknown>
+  tagsA: Record<string, string[]>; tagsB: Record<string, string[]>; firstSeen: string[]
+}
+/** 明細の行から品目の並び・ジャンル・単価・コード・振り分けを読む（firstSeen はジャンルを見た順） */
+function _readItems(items: readonly unknown[], withPrices: boolean): ReadItems {
+  const r: ReadItems = { order: [], categories: {}, prices: {}, codes: {}, tagsA: {}, tagsB: {}, firstSeen: [] }
+  for (const raw of items) {
+    if (!isRecord(raw)) continue
+    const item = nameOf(raw.item)
+    if (!item) continue
+    r.order.push(item)
+    const category = nameOf(raw.category)
+    if (category != null) {
+      r.categories[item] = category
+      if (!r.firstSeen.includes(category)) r.firstSeen.push(category)
+    }
+    if (withPrices && raw.unitPrice != null) r.prices[item] = raw.unitPrice
+    if (raw.code) r.codes[item] = raw.code
+    const a = _splitTags(raw.tagA), b = _splitTags(raw.tagB)
+    if (a.length) r.tagsA[item] = a
+    if (b.length) r.tagsB[item] = b
+  }
+  return r
+}
+
+/** ジャンルの並び: 店の設定 → 記録に残した並び → 見た順 */
+function _catOrder(live: OrderConfig | null, rec: Record<string, unknown> | null, firstSeen: string[]): string[] {
+  const liveOrder = live ? categoryOrderOf(live) : []
+  if (liveOrder.length) return liveOrder
+  const saved = nameList(rec?.categoryOrder)
+  return saved.length ? saved : firstSeen
+}
+
+/** ジャンルの並び → InventoryTable が読む categoryCodes（数値）。並びに無いジャンル（あとから消した等）は、見た順で後ろへ */
+function _categoryCodes(catOrder: readonly string[], firstSeen: readonly string[]): Record<string, number> {
+  const categoryCodes: Record<string, number> = {}
+  catOrder.forEach((c, i) => { categoryCodes[c] = i + 1 })
+  let next = catOrder.length + 1
+  for (const c of firstSeen) if (categoryCodes[c] == null) categoryCodes[c] = next++
+  return categoryCodes
+}
+
 /**
  * @param snap  スナップショット、または共有URLの結果（items / axisNames / categoryOrder ...）
  * @param opts.live        店舗設定（ログイン中のみ）
@@ -75,36 +118,10 @@ export function snapshotViewConfig(
 ): SnapshotViewConfig {
   const rec = isRecord(snap) ? snap : null
   const items: unknown[] = Array.isArray(rec?.items) ? rec.items : []
-  const order: string[] = []
-  const categories: Record<string, string> = {}, prices: Record<string, unknown> = {}, codes: Record<string, unknown> = {}
-  const tagsA: Record<string, string[]> = {}, tagsB: Record<string, string[]> = {}
-  const firstSeen: string[] = []
-  for (const raw of items) {
-    if (!isRecord(raw)) continue
-    const item = nameOf(raw.item)
-    if (!item) continue
-    order.push(item)
-    const category = nameOf(raw.category)
-    if (category != null) {
-      categories[item] = category
-      if (!firstSeen.includes(category)) firstSeen.push(category)
-    }
-    if (withPrices && raw.unitPrice != null) prices[item] = raw.unitPrice
-    if (raw.code) codes[item] = raw.code
-    const a = _splitTags(raw.tagA), b = _splitTags(raw.tagB)
-    if (a.length) tagsA[item] = a
-    if (b.length) tagsB[item] = b
-  }
+  const { order, categories, prices, codes, tagsA, tagsB, firstSeen } = _readItems(items, withPrices)
 
-  // ジャンルの並び → InventoryTable が読む categoryCodes（数値）へ
-  const liveOrder = live ? categoryOrderOf(live) : []
-  const saved = nameList(rec?.categoryOrder)
-  const catOrder = liveOrder.length ? liveOrder : saved.length ? saved : firstSeen
-  const categoryCodes: Record<string, number> = {}
-  catOrder.forEach((c, i) => { categoryCodes[c] = i + 1 })
-  // 並びに無いジャンル（あとから消した等）は、見た順で後ろへ
-  let next = catOrder.length + 1
-  for (const c of firstSeen) if (categoryCodes[c] == null) categoryCodes[c] = next++
+  const catOrder = _catOrder(live, rec, firstSeen)
+  const categoryCodes = _categoryCodes(catOrder, firstSeen)
 
   const pickGroups = (key: 'axisGroupsA' | 'axisGroupsB'): string[] => {
     const l = nameList(live?.[key])

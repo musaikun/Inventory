@@ -2,6 +2,7 @@
 // 振り分け済みのシートと「＋ 分類先を追加」を開くのは画面側（openAssigned・openAdd を受け取る）。
 import { ref, computed } from 'vue'
 import type { ComputedRef } from 'vue'
+import { slotFromTarget, wheelEventTime, wheelMovePoints } from './groupWheelPoints.js'
 
 export interface WheelCard {
   name: string
@@ -25,7 +26,12 @@ export interface GroupWheelDeps {
   openAdd: (opts?: { fromPointer?: boolean }) => void
 }
 
-export function useGroupWheel({ groups, groupCount, reduceMotion, openAssigned, openAdd }: GroupWheelDeps) {
+/** 状態と、使う他の composable */
+function _groupWheelSetup({ groups, groupCount, reduceMotion, openAssigned, openAdd }: GroupWheelDeps) {
+  // 動くたびに変わる値（画面には出さない）。関数どうしで同じものを読み書きする
+  const lv: { _fanRaf: number, _dragging: boolean, _vel: number, _glideRaf: number, _wheelPointerId: number | null, _wheelTapSlot: number | null, _wheelTravel: number, _wheelDownY: number, _wheelShift: number, _wheelPointerType: string, _wheelSamples: { y: number, time: number }[], _countTapSlot: number | null, _countJustOpened: boolean } = {
+    _fanRaf: 0, _dragging: false, _vel: 0, _glideRaf: 0, _wheelPointerId: null, _wheelTapSlot: null, _wheelTravel: 0, _wheelDownY: 0, _wheelShift: 0, _wheelPointerType: '', _wheelSamples: [], _countTapSlot: null, _countJustOpened: false,
+  }
   // ── 分類先ホイール（縦回転）────────────────────────────────────
   // 実運用で分類先は20件近くある。一覧から選ぶ形だと、選ぶたびに品目一覧との
   // 往復が要る。回して選ぶ形にすると往復が消え、いま何に振り分けているかも常に見える。
@@ -51,31 +57,8 @@ export function useGroupWheel({ groups, groupCount, reduceMotion, openAssigned, 
    */
   const slotCount = computed(() => groups.value.length + 1)
   const addSlot   = computed(() => groups.value.length)
-  function maxPos(): number { return Math.max(0, slotCount.value - 1) }
-  function clampPos(p: number): number { return Math.max(0, Math.min(maxPos(), p)) }
-  function clampIndex(i: number): number {
-    const n = groups.value.length
-    return n > 0 ? Math.max(0, Math.min(n - 1, i)) : -1
-  }
   // 「＋」の枠に居る間は振り分け先が無い（品目を入れる相手ではない）
   const onAddSlot = computed(() => Math.round(pos.value) >= addSlot.value)
-  const targetIdx = computed(() => (onAddSlot.value ? -1 : clampIndex(Math.round(pos.value))))
-  // 端を越えた分はゴムのように重くし、離したら必ず端へ戻す
-  function nudgePos(d: number): void {
-    const max = maxPos()
-    let p = pos.value + d
-    if (p < 0)        p = pos.value <= 0   ? pos.value + d * OVER_DAMP : p * OVER_DAMP
-    else if (p > max) p = pos.value >= max ? pos.value + d * OVER_DAMP : max + (p - max) * OVER_DAMP
-    pos.value = Math.max(-OVER_MAX, Math.min(max + OVER_MAX, p))
-  }
-  const target = computed(() => targetIdx.value >= 0 ? (groups.value[targetIdx.value] ?? '') : '')
-  const wheelAriaLabel = computed(() => {
-    if (!groups.value.length) return '分類先はまだありません。回すと追加の枠が出ます'
-    if (onAddSlot.value) return '分類先ホイール。現在 分類先を追加。上下矢印キーで変更'
-    if (groups.value.length === 1) return `分類先。現在 ${target.value}`
-    return `分類先ホイール。現在 ${target.value}。上下矢印キーで変更`
-  })
-
   // 開き具合。1で扇状に開き、0で中央へ重なって畳まれる。高さの変化と同じ時間で動かすので
   // 開閉が「伸び縮み」ではなく「カードが開く／閉じる」動きに見える。
   const fan = ref(1)
@@ -127,32 +110,6 @@ export function useGroupWheel({ groups, groupCount, reduceMotion, openAssigned, 
   const BAND_H = 56, OPEN_MIN = 168, OPEN_MAX = 184, PANEL_MS = 350
   const wheelState = ref<'band' | 'open'>('open')                       // 'band' | 'open'
   const banded = computed(() => wheelState.value === 'band')
-  function openHeight(): number {
-    const h = typeof window === 'undefined' ? 640 : window.innerHeight
-    return Math.max(OPEN_MIN, Math.min(Math.round(h * 0.3), OPEN_MAX))
-  }
-  const wheelH = computed(() => banded.value ? BAND_H : openHeight())
-
-  let _fanRaf = 0
-  function tweenFan(to: number): void {
-    cancelAnimationFrame(_fanRaf)
-    if (reduceMotion) { fan.value = to; return }
-    const from = fan.value, t0 = performance.now(), D = PANEL_MS
-    const step = () => {
-      const t = Math.min(1, (performance.now() - t0) / D)
-      const e = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2
-      fan.value = from + (to - from) * e
-      if (t < 1) _fanRaf = requestAnimationFrame(step)
-    }
-    _fanRaf = requestAnimationFrame(step)
-  }
-  function setWheelState(next: 'band' | 'open'): void {
-    if (wheelState.value === next) return
-    const wasBand = banded.value
-    wheelState.value = next
-    if (banded.value !== wasBand) tweenFan(banded.value ? 0 : 1)
-  }
-
   // 指で回す。慣性が無いと20件近くを探せない。
   const PX_PER_CARD = 46
   // タップかどうかは「押した点からどれだけ離れたか」で見る。
@@ -167,12 +124,6 @@ export function useGroupWheel({ groups, groupCount, reduceMotion, openAssigned, 
   const MAX_GLIDE_SPEED = 1.45
   const TOUCH_FLING_BOOST = 1.25
   const GLIDE_FRICTION = 0.94
-  let _dragging = false, _vel = 0, _glideRaf = 0
-  let _wheelPointerId: number | null = null, _wheelTapSlot: number | null = null, _wheelTravel = 0
-  let _wheelDownY = 0, _wheelShift = 0     // 押した位置と、そこからの変位
-  let _wheelPointerType = '', _wheelSamples: { y: number, time: number }[] = []
-  let _countTapSlot: number | null = null            // 押した瞬間に触れていた件数のカード
-  let _countJustOpened = false        // pointerupで開いた直後のclickを二重に効かせない
   // 件数は「その分類先の振り分け済みを開く」入口。**どのカードのものでも**開く。
   //
   // もとは中央カードの件数だけを入口にしていたが、慣性で回っている最中は、指が着いた
@@ -181,281 +132,352 @@ export function useGroupWheel({ groups, groupCount, reduceMotion, openAssigned, 
   // 触った数字がその人の意図なので、そのカードの一覧を開く（User報告 2026-09-04）。
   const isCountTap = (e: Event): boolean => e.target instanceof Element && !!e.target.closest('.af-gcount')
   const pointerMatches = (e: PointerEvent, id: number | null): boolean => id == null || e.pointerId == null || e.pointerId === id
-  function slotFromTarget(targetEl: EventTarget | null): number | null {
-    const card = targetEl instanceof Element ? targetEl.closest('[data-slot]') : null
-    const slot = Number(card?.getAttribute('data-slot'))
-    return Number.isFinite(slot) ? slot : null
-  }
-
-  function wheelEventTime(e: { timeStamp?: number } | null | undefined): number {
-    const t = Number(e?.timeStamp)
-    return Number.isFinite(t) && t >= 0 ? t : performance.now()
-  }
-  function rememberWheelPoint(y: number, time: number): void {
-    if (!Number.isFinite(y)) return
-    const previous = _wheelSamples[_wheelSamples.length - 1]
-    const t = previous ? Math.max(previous.time, time) : time
-    if (previous && previous.y === y && previous.time === t) return
-    _wheelSamples.push({ y, time: t })
-    const cutoff = t - VELOCITY_WINDOW_MS
-    // 窓の直前を1点残す。スマホがpointermoveをまとめて通知しても、窓の端から
-    // 指を離すまでの距離を失わず速度へ換算できる。
-    while (_wheelSamples.length > 2 && (_wheelSamples[1]?.time ?? cutoff) < cutoff) _wheelSamples.shift()
-  }
-  function estimateWheelVelocity(): number {
-    if (_wheelSamples.length < 2) return 0
-    const last = _wheelSamples[_wheelSamples.length - 1]
-    let first = _wheelSamples[0]
-    if (!last || !first) return 0
-    const cutoff = last.time - VELOCITY_WINDOW_MS
-    for (const sample of _wheelSamples) {
-      if (sample.time >= cutoff) { first = sample; break }
-    }
-    const dt = last.time - first.time
-    if (dt < 8) return 0
-    const slots = -(last.y - first.y) / PX_PER_CARD
-    const boost = _wheelPointerType === 'touch' ? TOUCH_FLING_BOOST : 1
-    return Math.max(-MAX_GLIDE_SPEED, Math.min(MAX_GLIDE_SPEED, slots / (dt / FRAME_MS) * boost))
-  }
-  function applyWheelPoint(point: PointerEvent): void {
-    const y = Number(point?.clientY)
-    if (!Number.isFinite(y)) return
-    const previous = _wheelSamples[_wheelSamples.length - 1]
-    if (previous) {
-      const dy = y - previous.y
-      _wheelTravel += Math.abs(dy)
-      _wheelShift = Math.abs(y - _wheelDownY)
-      if (groups.value.length > 1) nudgePos(-dy / PX_PER_CARD)
-    }
-    rememberWheelPoint(y, wheelEventTime(point))
-    _vel = groups.value.length > 1 ? estimateWheelVelocity() : 0
-  }
-  function wheelMovePoints(e: PointerEvent): PointerEvent[] {
-    let points: PointerEvent[] = []
-    try { points = e.getCoalescedEvents?.() ?? [] } catch { /* 未対応WebView */ }
-    if (!points.length) return [e]
-    const last = points[points.length - 1]
-    if (!last) return [e]
-    return last.clientY === e.clientY && wheelEventTime(last) === wheelEventTime(e)
-      ? points
-      : [...points, e]
-  }
-
-  function onWheelDown(e: PointerEvent): void {
-    if (_dragging || e.isPrimary === false) return
-    _countJustOpened = false
-    // 件数を押したかどうかは、ここで（押した瞬間の要素で）控える。
-    // click は Pointer Capture で target が stage へ置き換わるうえ、回転中はカードが
-    // 指の下から動くので、click では「どの数字を押したか」が分からない。
-    // ここで早期returnせずに通常の経路へ乗せるのは、件数の上から指を滑らせたときに
-    // ホイールが回らなくなるのを避けるため（押し切ったかどうかは pointerup で決める）。
-    _countTapSlot = isCountTap(e) ? slotFromTarget(e.target) : null
-    // 件数を押しただけでは面積を変えない。帯に畳んで品目を入れている最中に
-    // 開いても、閉じたときに一覧の位置がずれないようにする。
-    // 指が滑って本当の回転になったら、そこで広げる（onWheelMove）。
-    if (_countTapSlot == null) setWheelState('open')
-    _dragging = true; _vel = 0
-    _wheelPointerId = e.pointerId ?? null
-    _wheelPointerType = e.pointerType || 'mouse'
-    _wheelSamples = []
-    rememberWheelPoint(Number(e.clientY), wheelEventTime(e))
-    _wheelTapSlot = slotFromTarget(e.target)
-    _wheelDownY = Number(e.clientY) || 0
-    _wheelShift = 0
-    _wheelTravel = 0
-    cancelAnimationFrame(_glideRaf)
-    _glideRaf = 0
-    const stage = e.currentTarget
-    if (_wheelPointerId != null && stage instanceof Element) stage.setPointerCapture?.(_wheelPointerId)
-  }
-  function onWheelMove(e: PointerEvent): void {
-    if (!_dragging || !pointerMatches(e, _wheelPointerId)) return
-    if (e.cancelable) e.preventDefault()
-    for (const point of wheelMovePoints(e)) applyWheelPoint(point)
-    // 件数から指が滑ったら、そこからは普通の回転として扱う
-    if (_countTapSlot != null && _wheelShift > TAP_SLOP) {
-      _countTapSlot = null
-      setWheelState('open')
-    }
-  }
-  function finishWheelGesture(e: PointerEvent, cancelled: boolean): void {
-    if (!_dragging || !pointerMatches(e, _wheelPointerId)) return
-    // pointerupの座標と時刻も速度窓へ入れる。指を止めてから離した場合は慣性を
-    // 弱めつつ、pointermoveの最後の1pxだけで全速度が消えるスマホ特有の偏りを避ける。
-    if (!cancelled) applyWheelPoint(e)
-    const pointerId = _wheelPointerId
-    const tap = !cancelled && _wheelShift <= TAP_SLOP && _wheelTravel <= TAP_PATH_MAX
-    const tapSlot   = tap ? _wheelTapSlot : null
-    const countSlot = tap ? _countTapSlot : null
-    const releaseVelocity = _vel
-    _dragging = false
-    _wheelPointerId = null
-    _wheelPointerType = ''
-    _wheelSamples = []
-    _wheelTapSlot = null
-    _countTapSlot = null
-    _wheelTravel = 0
-    _wheelShift = 0
-    const stage = e.currentTarget
-    try { if (pointerId != null && stage instanceof Element) stage.releasePointerCapture?.(pointerId) } catch { /* 既に外れている */ }
-    // Pointer Capture中のtapはclickのtargetがstageへ置き換わるため、down時の
-    // 物理slotをpointerupで確定する。
-    if (countSlot != null) {
-      openAssigned(countSlot, { fromPointer: true })
-      return
-    }
-    if (tapSlot != null) {
-      if (tapSlot >= addSlot.value) { selectWheelSlot(tapSlot); openAdd({ fromPointer: true }); return }
-      selectWheelSlot(tapSlot)
-      return
-    }
-    if (cancelled) {
-      stopWheelAtNearest()
-      return
-    }
-    _vel = releaseVelocity
-    glide()
-  }
-  // 件数の押下をclickだけに頼らない。3Dで重ねたカードやPointer Captureが絡むと、
-  // 端末によってはclickのtargetがstageへ置き換わり、件数buttonまで届かない。
-  // 押し始めが件数で、指がほとんど動かずに離れたなら、その時点で開く
-  // （判定は finishWheelGesture の countSlot）。
-  function onWheelUp(e: PointerEvent): void { finishWheelGesture(e, false) }
-  function onWheelCancel(e: PointerEvent): void { finishWheelGesture(e, true) }
-
-  // 位置は動かさずに、回転だけ止める。指が触れている最中に pos を動かすと、
-  // カードが指の下から逃げる。
-  function freezeWheel(): void {
-    cancelAnimationFrame(_glideRaf)
-    _glideRaf = 0
-    _vel = 0
-    _wheelSamples = []
-  }
-  function stopWheelAtNearest(): void {
-    freezeWheel()
-    pos.value = slotCount.value <= 1 ? 0 : clampPos(Math.round(pos.value))
-  }
-  // 一覧のpointerdownでは回転位置だけを固定する。ここで高さも畳むと、特に
-  // reduced-motion時に押した行がpointerup前に移動しclickを失う。
-  function onListPointerDown(): void {
-    if (_dragging) return
-    stopWheelAtNearest()
-  }
-  function onListCommit(): void {
-    if (_dragging) return
-    stopWheelAtNearest()
-    // 分類先が0件でも畳む。帯には「＋ 分類先を追加」の1枚が残るので、追加の入口は消えない。
-    setWheelState('band')
-  }
-  function glide(): void {
-    cancelAnimationFrame(_glideRaf)
-    if (groups.value.length <= 1) {
-      pos.value = 0; _vel = 0; _glideRaf = 0; return
-    }
-    if (reduceMotion) {
-      pos.value = clampPos(Math.round(pos.value)); _vel = 0; _glideRaf = 0; return
-    }
-    const max = maxPos()
-    let lastFrame = performance.now()
-    const step = (now: number) => {
-      const elapsed = Number.isFinite(now) ? now - lastFrame : FRAME_MS
-      const frameScale = Math.max(0.5, Math.min(2, elapsed / FRAME_MS || 1))
-      lastFrame = Number.isFinite(now) ? now : lastFrame + FRAME_MS
-      pos.value += _vel * frameScale
-      _vel *= Math.pow(GLIDE_FRICTION, frameScale)
-      // 端の外まで流れたら、そこで勢いを捨てて端へ戻す（跳ね返さず、寄せて止める）
-      if (pos.value < 0 || pos.value > max) {
-        const edge = pos.value < 0 ? 0 : max
-        _vel = 0
-        const backRate = 1 - Math.pow(1 - 0.3, frameScale)
-        pos.value += (edge - pos.value) * backRate
-        if (Math.abs(edge - pos.value) < 0.002) {
-          pos.value = edge; _glideRaf = 0; return
-        }
-        _glideRaf = requestAnimationFrame(step)
-        return
-      }
-      if (Math.abs(_vel) < 0.008) {                    // 止まりかけたら一番近い枠へ吸い付く
-        const snap = clampPos(Math.round(pos.value))
-        const snapRate = 1 - Math.pow(1 - 0.28, frameScale)
-        pos.value += (snap - pos.value) * snapRate
-        if (Math.abs(snap - pos.value) < 0.002) {
-          pos.value = snap; _vel = 0; _glideRaf = 0; return
-        }
-      }
-      _glideRaf = requestAnimationFrame(step)
-    }
-    _glideRaf = requestAnimationFrame(step)
-  }
-  // 狙った枠へ回す。慣性に任せると行き過ぎるので、距離を詰める形で寄せて必ずそこで止める。
-  function spinTo(slot: number): void {
-    cancelAnimationFrame(_glideRaf)
-    _glideRaf = 0
-    _vel = 0
-    if (slotCount.value <= 1) { pos.value = 0; return }
-    const dest = clampPos(slot)
-    if (reduceMotion) { pos.value = dest; return }
-    const step = () => {
-      pos.value += (dest - pos.value) * 0.18
-      if (Math.abs(dest - pos.value) < 0.002) {
-        pos.value = dest; _glideRaf = 0; return
-      }
-      _glideRaf = requestAnimationFrame(step)
-    }
-    _glideRaf = requestAnimationFrame(step)
-  }
-  function selectWheelSlot(slot: number): void {
-    setWheelState('open')
-    if (!Number.isFinite(slot) || Math.abs(slot - pos.value) < 0.002) return
-    spinTo(slot)
-  }
-  // 中央以外をタップしたらそこまで回す（1枚ずつ送らせない）
-  function onWheelClick(e: MouseEvent): void {
-    if (isCountTap(e)) {
-      // 指の操作は pointerup で確定済み。同じタップの click まで拾うと二重に効く。
-      // ただしキーボード（Enter / Space）は click しか来ないので、そこは通す。
-      if (_countJustOpened) { _countJustOpened = false; return }
-      openAssigned(slotFromTarget(e.target))
-      _countJustOpened = false
-      return
-    }
-    const slot = slotFromTarget(e.target)
-    if (slot == null) return
-    selectWheelSlot(slot)
-    if (slot >= addSlot.value) openAdd()
-  }
-  function onWheelKeydown(e: KeyboardEvent): void {
-    if (e.target !== e.currentTarget || !['ArrowUp', 'ArrowDown'].includes(e.key)) return
-    e.preventDefault()
-    selectWheelSlot(clampPos(Math.round(pos.value) + (e.key === 'ArrowUp' ? -1 : 1)))
-  }
-
-  /** 件数から振り分け済みを開いた直後（同じタップの click を二重に効かせない） */
-  function noteCountOpened(): void { _countJustOpened = true }
-  /** 指で回している最中か */
-  function isDragging(): boolean { return _dragging }
-  /** 回転の勢いだけを止める（位置と指の記録はそのまま） */
-  function stopGlide(): void { cancelAnimationFrame(_glideRaf); _glideRaf = 0; _vel = 0 }
-  /** 画面を閉じたとき */
-  function dispose(): void {
-    _dragging = false
-    _wheelPointerId = null
-    _wheelPointerType = ''
-    _wheelSamples = []
-    _wheelTapSlot = null
-    _wheelTravel = 0
-    _wheelShift = 0
-    _countTapSlot = null
-    _vel = 0
-    cancelAnimationFrame(_fanRaf); cancelAnimationFrame(_glideRaf)
-  }
-
   return {
-    PANEL_MS, RADIUS, pos, slotCount, addSlot, onAddSlot, targetIdx, target, wheelAriaLabel, fan, wheelCards,
-    wheelState, banded, wheelH, setWheelState, clampPos, clampIndex,
-    onWheelDown, onWheelMove, onWheelUp, onWheelCancel, onWheelClick, onWheelKeydown,
-    freezeWheel, stopWheelAtNearest, onListPointerDown, onListCommit, spinTo, selectWheelSlot,
-    noteCountOpened, isDragging, stopGlide, dispose,
+    groups, groupCount, reduceMotion, openAssigned, openAdd, STEP, VISIBLE, CARD_H, RADIUS, OVER_MAX, OVER_DAMP, pos, slotCount, addSlot,
+    onAddSlot, fan, wheelCards, BAND_H, OPEN_MIN, OPEN_MAX, PANEL_MS, wheelState, banded, PX_PER_CARD, TAP_SLOP, TAP_PATH_MAX, FRAME_MS,
+    VELOCITY_WINDOW_MS, MAX_GLIDE_SPEED, TOUCH_FLING_BOOST, GLIDE_FRICTION, isCountTap, pointerMatches, lv,
+  }
+}
+type GroupWheelBaseAx = ReturnType<typeof _groupWheelSetup>
+
+/** 中の関数を使って作る状態（状態が揃ってから作る） */
+function _groupWheelLate(ax: GroupWheelBaseAx) {
+  const targetIdx = computed(() => (ax.onAddSlot.value ? -1 : clampIndex(ax, Math.round(ax.pos.value))))
+  const target = computed(() => targetIdx.value >= 0 ? (ax.groups.value[targetIdx.value] ?? '') : '')
+  const wheelAriaLabel = computed(() => {
+    if (!ax.groups.value.length) return '分類先はまだありません。回すと追加の枠が出ます'
+    if (ax.onAddSlot.value) return '分類先ホイール。現在 分類先を追加。上下矢印キーで変更'
+    if (ax.groups.value.length === 1) return `分類先。現在 ${target.value}`
+    return `分類先ホイール。現在 ${target.value}。上下矢印キーで変更`
+  })
+
+  const wheelH = computed(() => ax.banded.value ? ax.BAND_H : openHeight(ax))
+  return { targetIdx, target, wheelAriaLabel, wheelH }
+}
+type GroupWheelAx = GroupWheelBaseAx & ReturnType<typeof _groupWheelLate>
+
+function maxPos(ax: GroupWheelBaseAx): number { return Math.max(0, ax.slotCount.value - 1) }
+
+function clampPos(ax: GroupWheelBaseAx, p: number): number { return Math.max(0, Math.min(maxPos(ax), p)) }
+
+function clampIndex(ax: GroupWheelBaseAx, i: number): number {
+  const n = ax.groups.value.length
+  return n > 0 ? Math.max(0, Math.min(n - 1, i)) : -1
+}
+
+// 端を越えた分はゴムのように重くし、離したら必ず端へ戻す
+function nudgePos(ax: GroupWheelBaseAx, d: number): void {
+  const max = maxPos(ax)
+  let p = ax.pos.value + d
+  if (p < 0)        p = ax.pos.value <= 0   ? ax.pos.value + d * ax.OVER_DAMP : p * ax.OVER_DAMP
+  else if (p > max) p = ax.pos.value >= max ? ax.pos.value + d * ax.OVER_DAMP : max + (p - max) * ax.OVER_DAMP
+  ax.pos.value = Math.max(-ax.OVER_MAX, Math.min(max + ax.OVER_MAX, p))
+}
+
+function openHeight(ax: GroupWheelBaseAx): number {
+  const h = typeof window === 'undefined' ? 640 : window.innerHeight
+  return Math.max(ax.OPEN_MIN, Math.min(Math.round(h * 0.3), ax.OPEN_MAX))
+}
+
+function tweenFan(ax: GroupWheelBaseAx, to: number): void {
+  cancelAnimationFrame(ax.lv._fanRaf)
+  if (ax.reduceMotion) { ax.fan.value = to; return }
+  const from = ax.fan.value, t0 = performance.now(), D = ax.PANEL_MS
+  const step = () => {
+    const t = Math.min(1, (performance.now() - t0) / D)
+    const e = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2
+    ax.fan.value = from + (to - from) * e
+    if (t < 1) ax.lv._fanRaf = requestAnimationFrame(step)
+  }
+  ax.lv._fanRaf = requestAnimationFrame(step)
+}
+
+function setWheelState(ax: GroupWheelBaseAx, next: 'band' | 'open'): void {
+  if (ax.wheelState.value === next) return
+  const wasBand = ax.banded.value
+  ax.wheelState.value = next
+  if (ax.banded.value !== wasBand) tweenFan(ax, ax.banded.value ? 0 : 1)
+}
+
+function rememberWheelPoint(ax: GroupWheelBaseAx, y: number, time: number): void {
+  if (!Number.isFinite(y)) return
+  const previous = ax.lv._wheelSamples[ax.lv._wheelSamples.length - 1]
+  const t = previous ? Math.max(previous.time, time) : time
+  if (previous && previous.y === y && previous.time === t) return
+  ax.lv._wheelSamples.push({ y, time: t })
+  const cutoff = t - ax.VELOCITY_WINDOW_MS
+  // 窓の直前を1点残す。スマホがpointermoveをまとめて通知しても、窓の端から
+  // 指を離すまでの距離を失わず速度へ換算できる。
+  while (ax.lv._wheelSamples.length > 2 && (ax.lv._wheelSamples[1]?.time ?? cutoff) < cutoff) ax.lv._wheelSamples.shift()
+}
+
+function estimateWheelVelocity(ax: GroupWheelBaseAx): number {
+  if (ax.lv._wheelSamples.length < 2) return 0
+  const last = ax.lv._wheelSamples[ax.lv._wheelSamples.length - 1]
+  let first = ax.lv._wheelSamples[0]
+  if (!last || !first) return 0
+  const cutoff = last.time - ax.VELOCITY_WINDOW_MS
+  for (const sample of ax.lv._wheelSamples) {
+    if (sample.time >= cutoff) { first = sample; break }
+  }
+  const dt = last.time - first.time
+  if (dt < 8) return 0
+  const slots = -(last.y - first.y) / ax.PX_PER_CARD
+  const boost = ax.lv._wheelPointerType === 'touch' ? ax.TOUCH_FLING_BOOST : 1
+  return Math.max(-ax.MAX_GLIDE_SPEED, Math.min(ax.MAX_GLIDE_SPEED, slots / (dt / ax.FRAME_MS) * boost))
+}
+
+function applyWheelPoint(ax: GroupWheelBaseAx, point: PointerEvent): void {
+  const y = Number(point?.clientY)
+  if (!Number.isFinite(y)) return
+  const previous = ax.lv._wheelSamples[ax.lv._wheelSamples.length - 1]
+  if (previous) {
+    const dy = y - previous.y
+    ax.lv._wheelTravel += Math.abs(dy)
+    ax.lv._wheelShift = Math.abs(y - ax.lv._wheelDownY)
+    if (ax.groups.value.length > 1) nudgePos(ax, -dy / ax.PX_PER_CARD)
+  }
+  rememberWheelPoint(ax, y, wheelEventTime(point))
+  ax.lv._vel = ax.groups.value.length > 1 ? estimateWheelVelocity(ax) : 0
+}
+
+function onWheelDown(ax: GroupWheelBaseAx, e: PointerEvent): void {
+  if (ax.lv._dragging || e.isPrimary === false) return
+  ax.lv._countJustOpened = false
+  // 件数を押したかどうかは、ここで（押した瞬間の要素で）控える。
+  // click は Pointer Capture で target が stage へ置き換わるうえ、回転中はカードが
+  // 指の下から動くので、click では「どの数字を押したか」が分からない。
+  // ここで早期returnせずに通常の経路へ乗せるのは、件数の上から指を滑らせたときに
+  // ホイールが回らなくなるのを避けるため（押し切ったかどうかは pointerup で決める）。
+  ax.lv._countTapSlot = ax.isCountTap(e) ? slotFromTarget(e.target) : null
+  // 件数を押しただけでは面積を変えない。帯に畳んで品目を入れている最中に
+  // 開いても、閉じたときに一覧の位置がずれないようにする。
+  // 指が滑って本当の回転になったら、そこで広げる（onWheelMove）。
+  if (ax.lv._countTapSlot == null) setWheelState(ax, 'open')
+  ax.lv._dragging = true; ax.lv._vel = 0
+  ax.lv._wheelPointerId = e.pointerId ?? null
+  ax.lv._wheelPointerType = e.pointerType || 'mouse'
+  ax.lv._wheelSamples = []
+  rememberWheelPoint(ax, Number(e.clientY), wheelEventTime(e))
+  ax.lv._wheelTapSlot = slotFromTarget(e.target)
+  ax.lv._wheelDownY = Number(e.clientY) || 0
+  ax.lv._wheelShift = 0
+  ax.lv._wheelTravel = 0
+  cancelAnimationFrame(ax.lv._glideRaf)
+  ax.lv._glideRaf = 0
+  const stage = e.currentTarget
+  if (ax.lv._wheelPointerId != null && stage instanceof Element) stage.setPointerCapture?.(ax.lv._wheelPointerId)
+}
+
+function onWheelMove(ax: GroupWheelBaseAx, e: PointerEvent): void {
+  if (!ax.lv._dragging || !ax.pointerMatches(e, ax.lv._wheelPointerId)) return
+  if (e.cancelable) e.preventDefault()
+  for (const point of wheelMovePoints(e)) applyWheelPoint(ax, point)
+  // 件数から指が滑ったら、そこからは普通の回転として扱う
+  if (ax.lv._countTapSlot != null && ax.lv._wheelShift > ax.TAP_SLOP) {
+    ax.lv._countTapSlot = null
+    setWheelState(ax, 'open')
+  }
+}
+
+function finishWheelGesture(ax: GroupWheelBaseAx, e: PointerEvent, cancelled: boolean): void {
+  if (!ax.lv._dragging || !ax.pointerMatches(e, ax.lv._wheelPointerId)) return
+  // pointerupの座標と時刻も速度窓へ入れる。指を止めてから離した場合は慣性を
+  // 弱めつつ、pointermoveの最後の1pxだけで全速度が消えるスマホ特有の偏りを避ける。
+  if (!cancelled) applyWheelPoint(ax, e)
+  const pointerId = ax.lv._wheelPointerId
+  const tap = !cancelled && ax.lv._wheelShift <= ax.TAP_SLOP && ax.lv._wheelTravel <= ax.TAP_PATH_MAX
+  const tapSlot   = tap ? ax.lv._wheelTapSlot : null
+  const countSlot = tap ? ax.lv._countTapSlot : null
+  const releaseVelocity = ax.lv._vel
+  ax.lv._dragging = false
+  ax.lv._wheelPointerId = null
+  ax.lv._wheelPointerType = ''
+  ax.lv._wheelSamples = []
+  ax.lv._wheelTapSlot = null
+  ax.lv._countTapSlot = null
+  ax.lv._wheelTravel = 0
+  ax.lv._wheelShift = 0
+  const stage = e.currentTarget
+  try { if (pointerId != null && stage instanceof Element) stage.releasePointerCapture?.(pointerId) } catch { /* 既に外れている */ }
+  // Pointer Capture中のtapはclickのtargetがstageへ置き換わるため、down時の
+  // 物理slotをpointerupで確定する。
+  if (countSlot != null) {
+    ax.openAssigned(countSlot, { fromPointer: true })
+    return
+  }
+  if (tapSlot != null) {
+    if (tapSlot >= ax.addSlot.value) { selectWheelSlot(ax, tapSlot); ax.openAdd({ fromPointer: true }); return }
+    selectWheelSlot(ax, tapSlot)
+    return
+  }
+  if (cancelled) {
+    stopWheelAtNearest(ax)
+    return
+  }
+  ax.lv._vel = releaseVelocity
+  glide(ax)
+}
+
+// 件数の押下をclickだけに頼らない。3Dで重ねたカードやPointer Captureが絡むと、
+// 端末によってはclickのtargetがstageへ置き換わり、件数buttonまで届かない。
+// 押し始めが件数で、指がほとんど動かずに離れたなら、その時点で開く
+// （判定は finishWheelGesture の countSlot）。
+function onWheelUp(ax: GroupWheelBaseAx, e: PointerEvent): void { finishWheelGesture(ax, e, false) }
+
+function onWheelCancel(ax: GroupWheelBaseAx, e: PointerEvent): void { finishWheelGesture(ax, e, true) }
+
+// 位置は動かさずに、回転だけ止める。指が触れている最中に pos を動かすと、
+// カードが指の下から逃げる。
+function freezeWheel(ax: GroupWheelBaseAx): void {
+  cancelAnimationFrame(ax.lv._glideRaf)
+  ax.lv._glideRaf = 0
+  ax.lv._vel = 0
+  ax.lv._wheelSamples = []
+}
+
+function stopWheelAtNearest(ax: GroupWheelBaseAx): void {
+  freezeWheel(ax)
+  ax.pos.value = ax.slotCount.value <= 1 ? 0 : clampPos(ax, Math.round(ax.pos.value))
+}
+
+// 一覧のpointerdownでは回転位置だけを固定する。ここで高さも畳むと、特に
+// reduced-motion時に押した行がpointerup前に移動しclickを失う。
+function onListPointerDown(ax: GroupWheelBaseAx): void {
+  if (ax.lv._dragging) return
+  stopWheelAtNearest(ax)
+}
+
+function onListCommit(ax: GroupWheelBaseAx): void {
+  if (ax.lv._dragging) return
+  stopWheelAtNearest(ax)
+  // 分類先が0件でも畳む。帯には「＋ 分類先を追加」の1枚が残るので、追加の入口は消えない。
+  setWheelState(ax, 'band')
+}
+
+function glide(ax: GroupWheelBaseAx): void {
+  cancelAnimationFrame(ax.lv._glideRaf)
+  if (ax.groups.value.length <= 1) {
+    ax.pos.value = 0; ax.lv._vel = 0; ax.lv._glideRaf = 0; return
+  }
+  if (ax.reduceMotion) {
+    ax.pos.value = clampPos(ax, Math.round(ax.pos.value)); ax.lv._vel = 0; ax.lv._glideRaf = 0; return
+  }
+  const max = maxPos(ax)
+  let lastFrame = performance.now()
+  const step = (now: number) => {
+    const elapsed = Number.isFinite(now) ? now - lastFrame : ax.FRAME_MS
+    const frameScale = Math.max(0.5, Math.min(2, elapsed / ax.FRAME_MS || 1))
+    lastFrame = Number.isFinite(now) ? now : lastFrame + ax.FRAME_MS
+    ax.pos.value += ax.lv._vel * frameScale
+    ax.lv._vel *= Math.pow(ax.GLIDE_FRICTION, frameScale)
+    // 端の外まで流れたら、そこで勢いを捨てて端へ戻す（跳ね返さず、寄せて止める）
+    if (ax.pos.value < 0 || ax.pos.value > max) {
+      const edge = ax.pos.value < 0 ? 0 : max
+      ax.lv._vel = 0
+      const backRate = 1 - Math.pow(1 - 0.3, frameScale)
+      ax.pos.value += (edge - ax.pos.value) * backRate
+      if (Math.abs(edge - ax.pos.value) < 0.002) {
+        ax.pos.value = edge; ax.lv._glideRaf = 0; return
+      }
+      ax.lv._glideRaf = requestAnimationFrame(step)
+      return
+    }
+    if (Math.abs(ax.lv._vel) < 0.008) {                    // 止まりかけたら一番近い枠へ吸い付く
+      const snap = clampPos(ax, Math.round(ax.pos.value))
+      const snapRate = 1 - Math.pow(1 - 0.28, frameScale)
+      ax.pos.value += (snap - ax.pos.value) * snapRate
+      if (Math.abs(snap - ax.pos.value) < 0.002) {
+        ax.pos.value = snap; ax.lv._vel = 0; ax.lv._glideRaf = 0; return
+      }
+    }
+    ax.lv._glideRaf = requestAnimationFrame(step)
+  }
+  ax.lv._glideRaf = requestAnimationFrame(step)
+}
+
+// 狙った枠へ回す。慣性に任せると行き過ぎるので、距離を詰める形で寄せて必ずそこで止める。
+function spinTo(ax: GroupWheelBaseAx, slot: number): void {
+  cancelAnimationFrame(ax.lv._glideRaf)
+  ax.lv._glideRaf = 0
+  ax.lv._vel = 0
+  if (ax.slotCount.value <= 1) { ax.pos.value = 0; return }
+  const dest = clampPos(ax, slot)
+  if (ax.reduceMotion) { ax.pos.value = dest; return }
+  const step = () => {
+    ax.pos.value += (dest - ax.pos.value) * 0.18
+    if (Math.abs(dest - ax.pos.value) < 0.002) {
+      ax.pos.value = dest; ax.lv._glideRaf = 0; return
+    }
+    ax.lv._glideRaf = requestAnimationFrame(step)
+  }
+  ax.lv._glideRaf = requestAnimationFrame(step)
+}
+
+function selectWheelSlot(ax: GroupWheelBaseAx, slot: number): void {
+  setWheelState(ax, 'open')
+  if (!Number.isFinite(slot) || Math.abs(slot - ax.pos.value) < 0.002) return
+  spinTo(ax, slot)
+}
+
+// 中央以外をタップしたらそこまで回す（1枚ずつ送らせない）
+function onWheelClick(ax: GroupWheelBaseAx, e: MouseEvent): void {
+  if (ax.isCountTap(e)) {
+    // 指の操作は pointerup で確定済み。同じタップの click まで拾うと二重に効く。
+    // ただしキーボード（Enter / Space）は click しか来ないので、そこは通す。
+    if (ax.lv._countJustOpened) { ax.lv._countJustOpened = false; return }
+    ax.openAssigned(slotFromTarget(e.target))
+    ax.lv._countJustOpened = false
+    return
+  }
+  const slot = slotFromTarget(e.target)
+  if (slot == null) return
+  selectWheelSlot(ax, slot)
+  if (slot >= ax.addSlot.value) ax.openAdd()
+}
+
+function onWheelKeydown(ax: GroupWheelBaseAx, e: KeyboardEvent): void {
+  if (e.target !== e.currentTarget || !['ArrowUp', 'ArrowDown'].includes(e.key)) return
+  e.preventDefault()
+  selectWheelSlot(ax, clampPos(ax, Math.round(ax.pos.value) + (e.key === 'ArrowUp' ? -1 : 1)))
+}
+
+/** 件数から振り分け済みを開いた直後（同じタップの click を二重に効かせない） */
+function noteCountOpened(ax: GroupWheelBaseAx): void { ax.lv._countJustOpened = true }
+
+/** 指で回している最中か */
+function isDragging(ax: GroupWheelBaseAx): boolean { return ax.lv._dragging }
+
+/** 回転の勢いだけを止める（位置と指の記録はそのまま） */
+function stopGlide(ax: GroupWheelBaseAx): void { cancelAnimationFrame(ax.lv._glideRaf); ax.lv._glideRaf = 0; ax.lv._vel = 0 }
+
+/** 画面を閉じたとき */
+function dispose(ax: GroupWheelBaseAx): void {
+  ax.lv._dragging = false
+  ax.lv._wheelPointerId = null
+  ax.lv._wheelPointerType = ''
+  ax.lv._wheelSamples = []
+  ax.lv._wheelTapSlot = null
+  ax.lv._wheelTravel = 0
+  ax.lv._wheelShift = 0
+  ax.lv._countTapSlot = null
+  ax.lv._vel = 0
+  cancelAnimationFrame(ax.lv._fanRaf); cancelAnimationFrame(ax.lv._glideRaf)
+}
+
+export function useGroupWheel(...args: Parameters<typeof _groupWheelSetup>) {
+  const base = _groupWheelSetup(...args)
+  const ax = { ...base, ..._groupWheelLate(base) }
+  const bind = <A extends unknown[], R>(f: (ax: GroupWheelAx, ...a: A) => R) => (...a: A): R => f(ax, ...a)
+  return {
+    PANEL_MS: ax.PANEL_MS, RADIUS: ax.RADIUS, pos: ax.pos, slotCount: ax.slotCount, addSlot: ax.addSlot, onAddSlot: ax.onAddSlot,
+    targetIdx: ax.targetIdx, target: ax.target, wheelAriaLabel: ax.wheelAriaLabel, fan: ax.fan, wheelCards: ax.wheelCards,
+    wheelState: ax.wheelState, banded: ax.banded, wheelH: ax.wheelH, setWheelState: bind(setWheelState), clampPos: bind(clampPos),
+    clampIndex: bind(clampIndex), onWheelDown: bind(onWheelDown), onWheelMove: bind(onWheelMove), onWheelUp: bind(onWheelUp),
+    onWheelCancel: bind(onWheelCancel), onWheelClick: bind(onWheelClick), onWheelKeydown: bind(onWheelKeydown),
+    freezeWheel: bind(freezeWheel), stopWheelAtNearest: bind(stopWheelAtNearest), onListPointerDown: bind(onListPointerDown),
+    onListCommit: bind(onListCommit), spinTo: bind(spinTo), selectWheelSlot: bind(selectWheelSlot), noteCountOpened: bind(noteCountOpened),
+    isDragging: bind(isDragging), stopGlide: bind(stopGlide), dispose: bind(dispose),
   }
 }
 

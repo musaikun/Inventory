@@ -14,6 +14,35 @@ import { isRecord } from '../composables/configShape.js'
 /** 復元したスナップショットの出所を示す印。訂正可否・保存有無の判断に使う */
 export const SNAPSHOT_SOURCE_LINES = 'd1-lines'
 
+/** 明細の1行（品目名の無い行は null） */
+function _lineItem(raw: unknown): Record<string, unknown> | null {
+  const l = isRecord(raw) ? raw : {}
+  const name = String(l.item ?? '').trim()
+  if (!name) return null
+  const qtyRaw    = l.qty
+  const qty       = (qtyRaw == null || qtyRaw === '' || !Number.isFinite(Number(qtyRaw)))
+    ? null
+    : Number(qtyRaw)
+  const unitPrice = l.unitPrice ?? null
+  // subtotal はサーバーの line_value を優先する。完了時に確定した金額であり、
+  // ここで qty×unitPrice を再計算すると当時と違う値を出しかねない。
+  const subtotal  = l.subtotal ?? ((qty != null && unitPrice != null) ? Math.round(qty * Number(unitPrice)) : null)
+  return {
+    item:      name,
+    qty,
+    unit:      l.unit ?? '',
+    unitPrice,
+    subtotal,
+    code:      '',
+    flagged:   false,
+    category:  l.category ?? null,
+    lotSize:   '',
+    prevMonth: '',
+    tagA:      '',
+    tagB:      '',
+  }
+}
+
 /**
  * @param {object} res `GET /store/:code/sessions/:id/lines` の応答
  * @returns {object|null} 詳細画面へ渡せるスナップショット。明細が無ければ null
@@ -23,40 +52,10 @@ export function buildSnapshotFromLines(resIn: unknown): Record<string, unknown> 
   const lines: unknown[] | null = Array.isArray(res?.lines) ? res.lines : null
   if (!res || !lines || lines.length === 0) return null
 
-  let totalValue = 0
-  let hasPrices  = false
-  const items: Record<string, unknown>[] = []
-
-  for (const raw of lines) {
-    const l = isRecord(raw) ? raw : {}
-    const name = String(l.item ?? '').trim()
-    if (!name) continue
-
-    const qtyRaw    = l.qty
-    const qty       = (qtyRaw == null || qtyRaw === '' || !Number.isFinite(Number(qtyRaw)))
-      ? null
-      : Number(qtyRaw)
-    const unitPrice = l.unitPrice ?? null
-    // subtotal はサーバーの line_value を優先する。完了時に確定した金額であり、
-    // ここで qty×unitPrice を再計算すると当時と違う値を出しかねない。
-    const subtotal  = l.subtotal ?? ((qty != null && unitPrice != null) ? Math.round(qty * Number(unitPrice)) : null)
-    if (subtotal != null) { totalValue += Number(subtotal); hasPrices = true }
-
-    items.push({
-      item:      name,
-      qty,
-      unit:      l.unit ?? '',
-      unitPrice,
-      subtotal,
-      code:      '',
-      flagged:   false,
-      category:  l.category ?? null,
-      lotSize:   '',
-      prevMonth: '',
-      tagA:      '',
-      tagB:      '',
-    })
-  }
+  const items = lines.map(_lineItem).filter((it): it is Record<string, unknown> => it !== null)
+  const priced = items.filter(it => it.subtotal != null)
+  const totalValue = priced.reduce((n: number, it) => n + Number(it.subtotal), 0)
+  const hasPrices = priced.length > 0
   if (items.length === 0) return null
 
   const date = res.date || String(res.endedAt ?? res.startedAt ?? '').slice(0, 10)

@@ -23,6 +23,7 @@ export const STORAGE_KEYS = {
   deviceName:       '_device_name',
   splashShown:      'tanaoro_splash_shown',   // sessionStorage: このタブで起動画面を出したか（再読み込みでは出さない）
   syncSession:      '_sync_session_v1',
+  syncOutboxPrefix: '_sync_outbox_v1:',   // ルームが受けたと返事していない在庫の変更（ルームごと・SYNC-006）
   shopCode:         '_shop_code',
   hostTokenPrefix:  '_host_token_',  // + shopCode をサフィックスに付けて使用
   discardedItemsPrefix: 'inventory_discarded_items_',  // + セッションID。破棄したセッションで足した品目（元に戻す用・24時間）
@@ -68,8 +69,8 @@ export const STORAGE_KEYS = {
   tasksSeen:        '_tasks_seen_v1',      // この端末で他の人の追加を最後に確認した時刻（端末ごと）
   tasksSeenIds:     '_tasks_seen_ids_v1',   // 開いて確かめた業務の id（「新」を消す・端末ごと・User 2026-12-06）
   appNewsSeen:      '_app_news_seen_v1',   // 「確認しました」を押したアプリからのお知らせの id（端末ごと・useAppNews）
+  itemNewsSeen:     '_item_news_seen_v1',  // 品目の変更のお知らせをどこまで見たか { 店|人: 記録の番号 }（端末ごと・useItemNews）
   seasonBg:         'tanaoro_season_bg',   // ホームの背景を月ごとに変えるか（端末ごと・'0' でオフ）
-  accent:           '_accent_v1',          // ボタンの色（端末ごと・useAccent）
   doneSound:        '_done_sound_v1',      // やることを済みにしたときの音（端末ごと・'0' でオフ）
   checklists:       'inventory_checklists_v1', // チェック表と日ごとの✓（店で共有・サーバーが正。表示を速くする写し）
   workDraft:        'inventory_work_draft_v1', // 業務の追加で打っていた中身（この端末・本人だけ・7日）

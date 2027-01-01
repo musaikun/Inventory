@@ -16,16 +16,25 @@ const hm = (h: number, m: number) => `${String(h).padStart(2, '0')}:${String(m).
 function options(g: readonly (string | undefined)[]): string[] {
   const part = g[0], raw = g[1] ?? g[4] ?? '', h = Number(raw), m = g[2] ? 30 : Number(g[3] ?? g[5] ?? 0)
   if (!raw || h > 23 || m > 59) return []
-  const pm = (from: number, to: number) => (h >= from && h <= to ? [hm(h % 12 + 12, m)] : h > 12 ? [hm(h, m)] : [])
-  if (part === '午前') return h <= 12 ? [hm(h % 12, m)] : []
-  if (part === '午後') return pm(0, 12)
-  if (part === '朝') return h >= 3 && h <= 11 ? [hm(h, m)] : []
-  if (part === '昼' || part === 'お昼') return h === 11 ? [hm(h, m)] : [12, 1, 2, 3, 4].includes(h) ? [hm(h % 12 + 12, m)] : h > 12 && h < 17 ? [hm(h, m)] : []
-  if (part === '夕方') return pm(3, 7)
-  if (part === '夜') return pm(5, 11)
+  const byPart = part ? PARTS.get(part) : undefined
+  if (byPart) return byPart(h, m)
   if (h === 0 || h >= 12 || raw.startsWith('0')) return [hm(h, m)]
   return h < 6 ? [hm(h + 12, m), hm(h, m)] : [hm(h, m), hm(h + 12, m)]
 }
+
+/** from〜to 時なら午後、12 時より後ならそのまま */
+const _pm = (from: number, to: number) => (h: number, m: number): string[] => (h >= from && h <= to ? [hm(h % 12 + 12, m)] : h > 12 ? [hm(h, m)] : [])
+/** 昼・お昼: 11 時はそのまま、12〜4 時は午後、13〜16 時はそのまま */
+const _noon = (h: number, m: number): string[] => (h === 11 ? [hm(h, m)] : [12, 1, 2, 3, 4].includes(h) ? [hm(h % 12 + 12, m)] : h > 12 && h < 17 ? [hm(h, m)] : [])
+/** 午前・午後などの言葉ごとの読み方 */
+const PARTS = new Map<string, (h: number, m: number) => string[]>([
+  ['午前', (h, m) => (h <= 12 ? [hm(h % 12, m)] : [])],
+  ['午後', _pm(0, 12)],
+  ['朝', (h, m) => (h >= 3 && h <= 11 ? [hm(h, m)] : [])],
+  ['昼', _noon], ['お昼', _noon],
+  ['夕方', _pm(3, 7)],
+  ['夜', _pm(5, 11)],
+])
 
 export function findTimeWord(text: string): TimeWord[] {
   const s = text.replace(/[０-９：]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xfee0))   // 長さは変わらない

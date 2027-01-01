@@ -21,7 +21,8 @@ describe('isRoomServerMsg', () => {
   })
   it('handleMessage（syncConnect.ts）が扱う種類と、接続のときに見る joined・error はどれも通る', () => {
     const src = readFileSync(join(here, 'syncConnect.ts'), 'utf8')
-    const body = src.slice(src.indexOf('export function handleMessage('), src.indexOf('export function connect('))
+    // 振り分けは _itemMsg（品目）と _roomMsg（ルーム）の2つの switch。handleMessage はその2つを呼ぶ
+    const body = src.slice(src.indexOf('function _itemMsg('), src.indexOf('export function handleMessage('))
     const cases = [...body.matchAll(/^\s+case '([a-z_]+)':/gm)].map(m => m[1])
     expect(cases.length).toBeGreaterThan(20)
     for (const t of [...cases, 'joined', 'error']) expect(isRoomServerMsg({ type: t }), t).toBe(true)

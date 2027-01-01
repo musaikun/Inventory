@@ -12,6 +12,7 @@ covers:
   - worker/src/authHandler.ts
   - worker/src/storeHandler.ts
   - worker/src/staffHandler.ts
+  - worker/src/staffAction.ts
   - worker/src/mcpRoutes.ts
   - worker/src/storeAiKeyRoutes.ts
 reviewed: 2026-12-24

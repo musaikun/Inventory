@@ -86,6 +86,7 @@ function onTrackScroll() {
   }, 90)
 }
 watch(tab, k => nextTick(() => _goPane(k)))
+onMounted(() => _goPane(tab.value, false))   // 途中のタブから開いたとき（お知らせ・再読み込み）。中身も合わせる
 onUnmounted(() => { clearTimeout(_settleT); _stopPane() })
 
 const WEEK = ['日', '月', '火', '水', '木', '金', '土']

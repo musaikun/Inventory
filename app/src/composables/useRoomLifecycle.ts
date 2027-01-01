@@ -44,13 +44,77 @@ type Flags = { hostCompletedLeave: boolean }
 // 進行中のセッションと完了の答えは確かめてから読む（useSession の値）
 const _rec = (v: unknown): Record<string, unknown> => (isRecord(v) ? v : {})
 
-// セッションの終わり（完了・中断）と、まとめ役の新しい棚卸。flags.hostCompletedLeave は退出のトーストを出し分ける印
-function _registerSessionEnded({ showToast, practiceMode, actNoun, _buildCompletionRequest }: RoomLifecycleDeps, flags: Flags, guestDone: Ref<GuestDone | null>, _closeCompletedByOther: () => void): void {
+/** セッションの終わりの知らせを扱うのに使う値 */
+function _endCtx({ showToast, practiceMode, actNoun, _buildCompletionRequest }: RoomLifecycleDeps, flags: Flags, guestDone: Ref<GuestDone | null>, _closeCompletedByOther: () => void) {
   const {
     pendingSession, isCompleting: completing, completionBusy, complete: completeSessionD1, captureLifecycle, isLifecycleStale,
   } = useSession()
   const { inventory, isCompleted } = useInventory()
   const { isHost: syncIsHost, leaveRoom } = useSync()
+  return {
+    showToast, practiceMode, actNoun, _buildCompletionRequest, flags, guestDone, _closeCompletedByOther,
+    pendingSession, completing, completionBusy, completeSessionD1, captureLifecycle, isLifecycleStale, inventory, isCompleted, syncIsHost, leaveRoom,
+  }
+}
+type EndCtx = ReturnType<typeof _endCtx>
+
+/**
+ * 店の仲間（同じ店でログインして同じルームにいる人）が完了した。自分は完了を送らずに閉じてホームへ
+ * （ひとりで始めた棚卸にスタッフが入っても、ルームと同じに閉じる・User決定 2026-12-08）。
+ * 自分が完了したとき（完了の要求中・完了済み）は合流へ
+ */
+function _completedByTeammate(c: EndCtx, status: unknown, sessionId: unknown, wasHost: boolean): boolean {
+  return status === 'completed' && !!sessionId && sessionId === c.pendingSession.value?.id && wasHost
+    && isAuthenticated.value && !c.practiceMode.value && !c.isCompleted.value && !c.completing.value && !c.completionBusy.value
+}
+
+/** 完了の知らせを自分のセッションへ合流させる。続けて退出・通知してよければ true */
+async function _settleCompleted(c: EndCtx, status: unknown, sessionId: unknown, origin: ReturnType<EndCtx['captureLifecycle']>): Promise<boolean> {
+  if (status === 'completed' && sessionId && sessionId === c.pendingSession.value?.id) {
+    const req = c._buildCompletionRequest()
+    if (req.ok) {
+      const completed = _rec(await c.completeSessionD1(req))
+      if (completed.stale || c.isLifecycleStale(origin)) {
+        console.warn('[App] session_ended: account/session changed while completing; ignoring:', sessionId)
+        return false
+      }
+    } else {
+      console.error('[App] session_ended: completion payload unavailable:', req.reason)
+    }
+  } else if (status === 'completed' && (!sessionId || c.pendingSession.value?.id)) {
+    // 対象を特定できない通知（sessionId 欠落）と、**自分の進行中セッションとは別の**
+    // セッションの通知は fail-closed。完了させないだけでなく、退出も通知もしない。
+    // 古いルームから遅れて届いた通知で、いま参加しているルームを閉じてしまうため。
+    console.warn('[App] session_ended: not for the current session; ignoring:', sessionId)
+    return false
+  }
+  // 自分のセッションを持たないゲストは、ホストの完了通知で従来どおり退出する
+  // （このルームについての通知であり、取り違える対象が無い）。
+  return true
+}
+
+/** 退出も通知も、通知を受けた時点のホスト/ゲストで判断する（await 中の変化に従わない） */
+function _leaveOrTell(c: EndCtx, status: unknown, wasHost: boolean): void {
+  if (!wasHost && status === 'completed') {
+    // ゲスト: ホストが完了 → 即座にホームへ遷移
+    // 通知だけでランディングへ戻すと、店に登録していない人には行き止まりになる。
+    // 終わったことを1画面で伝える（退出で在庫・名前が消える前に控える）。
+    c.guestDone.value = {
+      noun: c.actNoun.value,
+      name: deviceName.value || '',
+      count: sessionMode.value === 'order' ? null : Object.values(c.inventory).filter(e => e.localEntry).length,
+    }
+    c.flags.hostCompletedLeave = true
+    c.leaveRoom()
+  } else {
+    const msg = status === 'completed' ? '棚卸セッションが完了しました' : 'セッションが中断されました'
+    c.showToast(msg, 4000, status === 'completed' ? 'join' : 'warning')
+  }
+}
+
+// セッションの終わり（完了・中断）と、まとめ役の新しい棚卸。flags.hostCompletedLeave は退出のトーストを出し分ける印
+function _registerSessionEnded(d: RoomLifecycleDeps, flags: Flags, guestDone: Ref<GuestDone | null>, _closeCompletedByOther: () => void): void {
+  const c = _endCtx(d, flags, guestDone, _closeCompletedByOther)
   setSessionEndedCallback(async (status, sessionId) => {
     // ホスト自身の完了処理が走っている最中に自分の session_ended を受けても、
     // useSession が実行中の1本へ合流させるので完了要求は増えない。
@@ -67,61 +131,19 @@ function _registerSessionEnded({ showToast, practiceMode, actNoun, _buildComplet
     // **await をまたぐので、通知を受けた時点の状態を捕まえておく。** 完了APIを待っている
     // 間にアカウント・セッション・ルームが切り替わると、この続きが「いま参加している
     // ルーム」を leaveRoom() し、現在の作業を閉じてしまう。
-    const origin = captureLifecycle()
-    const wasHost = syncIsHost.value
-
-    // 店の仲間（同じ店でログインして同じルームにいる人）が完了した。自分は完了を送らずに閉じてホームへ
-    // （ひとりで始めた棚卸にスタッフが入っても、ルームと同じに閉じる・User決定 2026-12-08）。
-    // 自分が完了したとき（完了の要求中・完了済み）は下の合流へ
-    if (status === 'completed' && sessionId && sessionId === pendingSession.value?.id && wasHost
-      && isAuthenticated.value && !practiceMode.value && !isCompleted.value && !completing.value && !completionBusy.value) {
-      _closeCompletedByOther()
+    const origin = c.captureLifecycle()
+    const wasHost = c.syncIsHost.value
+    if (_completedByTeammate(c, status, sessionId, wasHost)) {
+      c._closeCompletedByOther()
       return
     }
-
-    if (status === 'completed' && sessionId && sessionId === pendingSession.value?.id) {
-      const req = _buildCompletionRequest()
-      if (req.ok) {
-        const completed = _rec(await completeSessionD1(req))
-        if (completed.stale || isLifecycleStale(origin)) {
-          console.warn('[App] session_ended: account/session changed while completing; ignoring:', sessionId)
-          return
-        }
-      } else {
-        console.error('[App] session_ended: completion payload unavailable:', req.reason)
-      }
-    } else if (status === 'completed' && (!sessionId || pendingSession.value?.id)) {
-      // 対象を特定できない通知（sessionId 欠落）と、**自分の進行中セッションとは別の**
-      // セッションの通知は fail-closed。完了させないだけでなく、退出も通知もしない。
-      // 古いルームから遅れて届いた通知で、いま参加しているルームを閉じてしまうため。
-      console.warn('[App] session_ended: not for the current session; ignoring:', sessionId)
-      return
-    }
-    // 自分のセッションを持たないゲストは、ホストの完了通知で従来どおり退出する
-    // （このルームについての通知であり、取り違える対象が無い）。
-
-    // 退出も通知も、通知を受けた時点のホスト/ゲストで判断する（await 中の変化に従わない）
-    if (!wasHost && status === 'completed') {
-      // ゲスト: ホストが完了 → 即座にホームへ遷移
-      // 通知だけでランディングへ戻すと、店に登録していない人には行き止まりになる。
-      // 終わったことを1画面で伝える（退出で在庫・名前が消える前に控える）。
-      guestDone.value = {
-        noun: actNoun.value,
-        name: deviceName.value || '',
-        count: sessionMode.value === 'order' ? null : Object.values(inventory).filter(e => e.localEntry).length,
-      }
-      flags.hostCompletedLeave = true
-      leaveRoom()
-    } else {
-      const msg = status === 'completed' ? '棚卸セッションが完了しました' : 'セッションが中断されました'
-      showToast(msg, 4000, status === 'completed' ? 'join' : 'warning')
-    }
+    if (!await _settleCompleted(c, status, sessionId, origin)) return
+    _leaveOrTell(c, status, wasHost)
   })
-
   setNewSessionStartedCallback(() => {
-    showToast('まとめ役が新しい棚卸を開始したため退室します', 4000, 'warning')
+    c.showToast('まとめ役が新しい棚卸を開始したため退室します', 4000, 'warning')
     flags.hostCompletedLeave = true
-    leaveRoom()
+    c.leaveRoom()
   })
 }
 

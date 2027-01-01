@@ -1,18 +1,17 @@
 // ルームのメッセージの種類と shared/wsMessage.ts の型の突き合わせ（TS-001 段階3）。
-// 受ける種類（_handleMessage の case の文字）と送る種類の対応は、型の検査では止まらない。ここで種類のずれを止める:
-//   - RoomDO が受ける種類（_handleMessage の case）と、端末→ルームの種類（RoomClientMsg）が同じ
+// 受ける種類（_handleMessage が振り分ける表）と送る種類の対応は、型の検査では止まらない。ここで種類のずれを止める:
+//   - RoomDO が受ける種類（_handleMessage が振り分ける表）と、端末→ルームの種類（RoomClientMsg）が同じ
 //   - RoomDO が書く種類（type: '…'）は、ルーム→端末の種類（RoomServerMsg）のどれか（ping は端末→ルームの生存確認の文字列）
 //   - 実際に送ったメッセージの種類も、ルーム→端末の種類のどれか
 import { describe, it, expect } from 'vitest'
 import { readFileSync, readdirSync } from 'node:fs'
-import { RoomDO } from '../src/RoomDO.js'
+import { RoomDO, ROOM_HANDLED_TYPES } from '../src/RoomDO.js'
 import { makeState } from './doState.js'
 import { isRoomServerMsgType, isRoomClientMsgType } from '../../shared/wsMessage.js'
 
 const read = (rel) => readFileSync(new URL(rel, import.meta.url), 'utf8')
 // RoomDO（.js か .ts）と、そこから分けたルームの部品（room*.ts: メッセージの処理・配信など。REF-001）
 const roomFiles = readdirSync(new URL('../src/', import.meta.url)).filter((f) => /^RoomDO\.(js|ts)$|^room\w*\.ts$/.test(f)).sort()
-const roomDoSrc = read(`../src/${roomFiles.find((f) => f.startsWith('RoomDO.'))}`)
 const roomSrc = roomFiles.map((f) => read(`../src/${f}`)).join('\n')
 const sharedSrc = read('../../shared/wsMessage.ts')
 
@@ -22,11 +21,8 @@ function recordKeys(name) {
   if (!m) throw new Error(`${name} が読めない`)
   return [...m[1].matchAll(/(\w+): true/g)].map((x) => x[1]).sort()
 }
-function handledTypes() {
-  const start = roomDoSrc.indexOf('async _handleMessage(ws')
-  const end = roomDoSrc.indexOf('async webSocketClose(')
-  return [...new Set([...roomDoSrc.slice(start, end).matchAll(/^\s*case '(\w+)':/gm)].map((m) => m[1]))].sort()
-}
+// _handleMessage が振り分ける表（RoomDO の _ROOM_HANDLERS）の種類
+const handledTypes = () => [...new Set(ROOM_HANDLED_TYPES)].sort()
 
 describe('ルームのメッセージの種類（RoomDO と shared/wsMessage）', () => {
   it('RoomDO が受ける種類と、端末→ルームの種類が同じ', () => {

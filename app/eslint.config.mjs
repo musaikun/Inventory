@@ -6,7 +6,7 @@ import vue from 'eslint-plugin-vue'
 import globals from 'globals'
 import tseslint from 'typescript-eslint'
 import { builtinRules } from 'eslint/use-at-your-own-risk'
-import { bugPatterns, typeRules, recommendedRules, vueRecommendedRules, tsRecommendedRules } from '../shared/bugPatterns.mjs'
+import { bugPatterns, typeRules, recommendedRules, vueRecommendedRules, tsRecommendedRules, sizeRules } from '../shared/bugPatterns.mjs'
 
 const TS_LIB = ['es2023', 'dom', 'dom.iterable', 'webworker']
 
@@ -30,8 +30,8 @@ export default [
   { files: ['**/*.vue'], languageOptions: { parserOptions: { parser: { ts: tseslint.parser, js: 'espree' }, lib: TS_LIB } } },
   { files: ['src/**/*.{js,vue,ts}'], ignores: ['**/*.test.{js,ts}', 'src/test-stubs/**'], rules: bugPatterns },
   // 推奨の規則（ESLint 本体・vue。見た目だけの規則は除く）を製品のコードで止める（CODE-02 を 0 に保つ・User 2026-12-28）。
-  // 関数の大きさの4規則は数えるだけ（scripts/health/lintWarnings.mjs）。わざと外すところは理由を書いて eslint-disable-next-line
-  { files: ['src/**/*.{js,vue,ts}'], ignores: ['**/*.test.{js,ts}', 'src/test-stubs/**'], rules: { ...recommendedRules(builtinRules), ...vueRecommendedRules(vue) } },
+  // 関数の大きさの4規則も止める（0 件にした・2026-12-29。code-structure.md の決まり2）。わざと外すところは理由を書いて eslint-disable-next-line
+  { files: ['src/**/*.{js,vue,ts}'], ignores: ['**/*.test.{js,ts}', 'src/test-stubs/**'], rules: { ...recommendedRules(builtinRules), ...vueRecommendedRules(vue), ...sizeRules() } },
   { files: ['src/**/*.{vue,ts}'], ignores: ['**/*.test.{js,ts}', 'src/test-stubs/**'], plugins: { '@typescript-eslint': tseslint.plugin }, rules: tsRecommendedRules() },
   { files: ['src/**/*.{vue,ts}'], ignores: ['**/*.test.{js,ts}', 'src/test-stubs/**'], plugins: { '@typescript-eslint': tseslint.plugin }, rules: typeRules },
   { files: ['**/*.test.js', 'src/test-stubs/**', 'test/**'], languageOptions: { globals: { ...globals.vitest } } },

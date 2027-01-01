@@ -128,7 +128,7 @@ defineExpose({ scrollToItem })
 </template>
 
 <style scoped>
-.af.route .af-item.in { background: #f5f3ff; }
+.af.route .af-item.in { background: #eff3fa; }
 .af-search { user-select: text; -webkit-user-select: text; -webkit-touch-callout: default; }
 .af-empty { padding: 24px 16px; color: #587076; font-size: 13px; text-align: center; line-height: 1.6; }
 .af-item-moved { flex-shrink: 0; margin-left: 6px; font-size: 10.5px; font-weight: 900; padding: 1px 6px; border-radius: 999px; background: #fef3c7; color: #b45309; }

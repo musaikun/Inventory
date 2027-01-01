@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs'
 import globals from 'globals'
 import tseslint from 'typescript-eslint'
 import { builtinRules } from 'eslint/use-at-your-own-risk'
-import { bugPatterns, typeRules, recommendedRules, tsRecommendedRules } from '../shared/bugPatterns.mjs'
+import { bugPatterns, typeRules, recommendedRules, tsRecommendedRules, sizeRules } from '../shared/bugPatterns.mjs'
 
 // worker-configuration.d.ts（wrangler types が作る）の一番外で宣言された名前。tsconfig.json と同じ型を no-undef にも見せる
 const workerTypes = Object.fromEntries([...readFileSync(new URL('./worker-configuration.d.ts', import.meta.url), 'utf8')
@@ -28,8 +28,8 @@ export default [
   },
   { files: ['**/*.ts'], languageOptions: { parser: tseslint.parser, parserOptions: { lib: ['es2023', 'webworker'] }, globals: workerTypes } },
   { files: ['src/**/*.{js,ts}'], ignores: ['**/*.test.{js,ts}'], rules: bugPatterns },
-  // 推奨の規則（ESLint 本体）を製品のコードで止める（CODE-02 を 0 に保つ・User 2026-12-28。app/eslint.config.mjs と同じ）
-  { files: ['src/**/*.{js,ts}'], ignores: ['**/*.test.{js,ts}'], rules: recommendedRules(builtinRules) },
+  // 推奨の規則（ESLint 本体）と関数の大きさの4規則を製品のコードで止める（CODE-02 を 0 に保つ・User 2026-12-28・2026-12-29。app/eslint.config.mjs と同じ）
+  { files: ['src/**/*.{js,ts}'], ignores: ['**/*.test.{js,ts}'], rules: { ...recommendedRules(builtinRules), ...sizeRules() } },
   { files: ['src/**/*.ts'], ignores: ['**/*.test.{js,ts}'], plugins: { '@typescript-eslint': tseslint.plugin }, rules: tsRecommendedRules() },
   // Cloudflare の決まり（docs/standards/cloudflare.md）: W9 乱数は crypto（Math.random を使わない）・W11 passThroughOnException を使わない
   { files: ['src/**/*.{js,ts}'], ignores: ['**/*.test.{js,ts}'], rules: { 'no-restricted-properties': ['error',

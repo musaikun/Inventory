@@ -26,7 +26,7 @@ class MockWebSocket {
 }
 
 let sync
-let deviceId
+let deviceId, TAB_ID
 beforeEach(async () => {
   vi.useFakeTimers()
   MockWebSocket.instances = []
@@ -37,6 +37,7 @@ beforeEach(async () => {
   vi.resetModules()
   sync = await import('./useSync.js')
   ;({ deviceId } = await import('./useDeviceId.js'))
+  ;({ TAB_ID } = await import('../utils/tabId.js'))
 })
 
 async function join() {
@@ -76,15 +77,28 @@ describe('品目ごとのメッセージ', () => {
   it('自分が未入力の品目は「相手が変えた」と知らせてから当てる', async () => {
     const calls = record()
     const ws = await join()
-    ws._recv({ type: 'update', ingredient: 'なす', qty: 3, unit: '本', enteredBy: '鈴木', fromDeviceId: 'g1' })
-    expect(calls).toEqual([['remote', 'なす', 3, '本', '鈴木'], ['item', 'なす', 3, '本', '鈴木']])
+    ws._recv({ type: 'update', ingredient: 'なす', qty: 3, unit: '本', enteredBy: '鈴木', fromDeviceId: 'g1', at: 1000 })
+    expect(calls).toEqual([['remote', 'なす', 3, '本', '鈴木'], ['item', 'なす', 3, '本', '鈴木', 1000]])
   })
 
   it('取り消しは「相手が消した」と知らせてから消す', async () => {
     const calls = record()
     const ws = await join()
-    ws._recv({ type: 'remove', ingredient: 'なす', fromDeviceId: 'g1' })
-    expect(calls).toEqual([['remote', 'なす', null, '', ''], ['itemRemove', 'なす']])
+    ws._recv({ type: 'remove', ingredient: 'なす', fromDeviceId: 'g1', at: 1000 })
+    expect(calls).toEqual([['remote', 'なす', null, '', ''], ['itemRemove', 'なす', 1000]])
+  })
+
+  it('同じ端末の別のタブの分は、知らせずに当てる。自分のタブの分は当てない', async () => {
+    const calls = record()
+    const ws = await join()
+    ws._recv({ type: 'update', ingredient: 'なす', qty: 3, unit: '本', enteredBy: '私', fromDeviceId: deviceId, fromTabId: 'other', at: 1000 })
+    ws._recv({ type: 'remove', ingredient: 'なす', fromDeviceId: deviceId, fromTabId: 'other', at: 1001 })
+    ws._recv({ type: 'order_remove', ingredient: 'なす', fromDeviceId: deviceId, fromTabId: 'other' })
+    expect(calls.map(c => c[0])).toEqual(['item', 'itemRemove', 'orderRemove'])
+    expect(calls[0]).toEqual(['item', 'なす', 3, '本', '私', 1000])
+    calls.length = 0
+    ws._recv({ type: 'update', ingredient: 'なす', qty: 3, unit: '本', enteredBy: '私', fromDeviceId: deviceId, fromTabId: TAB_ID, at: 1000 })
+    expect(calls).toEqual([])
   })
 
   it('発注・発注の取り消し・備考・印の欠けた値を埋めて渡す', async () => {

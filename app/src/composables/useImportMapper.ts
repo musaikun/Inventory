@@ -53,7 +53,8 @@ export interface ImportMapperProps {
   axisNames?: readonly string[]
 }
 
-export function useImportMapper(props: ImportMapperProps, emitImported: (r: ImportMapperResult) => void) {
+/** 状態と、使う他の composable */
+function _importMapperSetupA(props: ImportMapperProps, emitImported: (r: ImportMapperResult) => void) {
   const { rows: records, error: parseError } = tokenizeCSV(props.csvText)
 
   const FIELDS = computed((): MapField[] => [
@@ -100,18 +101,6 @@ export function useImportMapper(props: ImportMapperProps, emitImported: (r: Impo
   const dataRows = computed(() => records.slice((headerRow.value ?? -1) + 1))
   const has = (k: string): boolean => mapping[k] !== null && mapping[k] !== undefined
 
-  /** 見出しの名前から列を当てる。**見出しがあると分かっているときだけ**使う。 */
-  function autoDetect(): void {
-    for (const f of FIELDS.value) {
-      if (manual[f.key]) continue          // 手で置いたものは上書きしない
-      let hit: number | null = null
-      headerCols.value.forEach((h, i) => {
-        if (hit === null && headerMatches(h, f.hints)) hit = i
-      })
-      mapping[f.key] = hit
-    }
-  }
-
   // ── レシピ（保存した読み方）─────────────────────────────────
   // 同じ帳票は毎月同じ形で来る。2回目以降に答えることは本来1つも無い。
   const fpNoHead = computed(() => fingerprintTable(records, -1))
@@ -120,35 +109,6 @@ export function useImportMapper(props: ImportMapperProps, emitImported: (r: Impo
     const hit = matchRecipe(fp)
     return hit && (hit.for ?? 'items') === 'items' ? hit : null
   }
-  function tryRecipe(): void {
-    if (parseError || !records.length) return
-    // 見出しのある形／無い形の両方で照合する（どちらで保存したかは人が覚えていない）
-    for (let r = 0; r < Math.min(records.length, 12); r++) {
-      const hit = itemsRecipe(fingerprintTable(records, r))
-      if (hit) { applyRecipe(hit, r); return }
-    }
-    const hit = itemsRecipe(fpNoHead.value)
-    if (hit) applyRecipe(hit, -1)
-  }
-  function applyRecipe(rec: ImportRecipe, row: number): void {
-    recipe.value       = rec
-    headerRow.value    = typeof rec.headerRow === 'number' ? rec.headerRow : row
-    headerNamed.value  = typeof rec.headerNamed === 'boolean' ? rec.headerNamed : (row >= 0)
-    const cols = applyRecipeColumns(rec, headerCols.value)
-    for (const f of FIELDS.value) { mapping[f.key] = null; manual[f.key] = false }
-    for (const [k, i] of Object.entries(cols)) { mapping[k] = i; manual[k] = true }
-    openBuild()
-  }
-  /** 当たったレシピが違ったとき、その場で外していつもの問いに戻る */
-  function dropRecipe(): void {
-    recipe.value = null
-    headerPick.value = headerGuess.value >= 0 ? headerGuess.value : null
-    headerRow.value = null
-    headerNamed.value = false
-    for (const f of FIELDS.value) { mapping[f.key] = null; manual[f.key] = false }
-    previewOpen.value = false
-  }
-
   // ── 問いの機械 ──────────────────────────────────────────────
   // 順番は固定。ファイルの形で問いの形を変えない。
   const question = computed((): MapQuestion | null => {
@@ -160,6 +120,14 @@ export function useImportMapper(props: ImportMapperProps, emitImported: (r: Impo
   })
 
   const SCAN_ROWS = 14
+  return {
+    props, emitImported, records, parseError, FIELDS, fieldOf, headerRow, headerNamed, mapping, manual, pickCol, replacing, recipe,
+    previewOpen, previewMode, colCount, headerCols, headerName, dataRows, has, fpNoHead, itemsRecipe, question, SCAN_ROWS,
+  }
+}
+
+function _importMapperSetupB(prev: ReturnType<typeof _importMapperSetupA>) {
+  const { records, parseError, FIELDS, mapping, colCount, dataRows, has, question, SCAN_ROWS } = prev
   /** 見出しらしい行の見当。**印を付けるためだけに使い、選択値にはしない。** */
   const headerGuess = computed(() => {
     const WORDS = ['品目', '商品', '品名', '名称', '単位', '単価', '価格', '金額', '分類',
@@ -181,52 +149,6 @@ export function useImportMapper(props: ImportMapperProps, emitImported: (r: Impo
    * 同じく「押す＝選ぶ、進む＝ボタン」に分ける。見当があれば選択済みで始める。
    */
   const headerPick = ref<number | null>(headerGuess.value >= 0 ? headerGuess.value : null)
-  function tapHeaderRow(i: number): void { headerPick.value = headerPick.value === i ? null : i }
-  /** 選んでいなければ「見出しの行なし」として進む。何も選ばせないまま止めない */
-  function goHeaderRow(): void {
-    if (headerPick.value === null) chooseNoHeader()
-    else chooseHeaderRow(headerPick.value)
-  }
-
-  function chooseHeaderRow(i: number): void {
-    headerRow.value = i
-    headerNamed.value = true
-    autoDetect()
-    if (has('name')) openBuild()
-  }
-  function chooseNoHeader(): void {
-    headerRow.value = -1
-    headerNamed.value = false
-    for (const f of FIELDS.value) if (!manual[f.key]) mapping[f.key] = null
-  }
-  /** 見出しの無いファイル。1つのセルで「品目名の列」と「データの開始行」が同時に決まる */
-  function chooseFirstItem(rowIdx: number, colIdx: number): void {
-    headerRow.value = rowIdx - 1
-    headerNamed.value = false
-    mapping.name = colIdx
-    manual.name = true
-    openBuild()
-  }
-  /**
-   * 問いの面でセルを押したとき。
-   * 「見出しの行」を訊いているあいだは**セルでは何もしない** ── 行そのものが答えなので、
-   * ここで stopPropagation すると行のタップが届かなくなる（セルは行を覆っている）。
-   */
-  function onPeekCell(ri: number, ci: number, ev: Event): void {
-    const q = question.value
-    if (!q || q.kind === 'headerRow') return
-    ev.stopPropagation()
-    if (q.kind === 'firstItem') chooseFirstItem(ri, ci)
-    else assign(q.field.key, ci)
-  }
-  function backToHeaderRow(): void {
-    // いま読んでいる行を選択済みにして戻る（戻った先で「どこだったか」を探させない）
-    headerPick.value = headerRow.value !== null && headerRow.value >= 0 ? headerRow.value : null
-    headerRow.value = null
-    headerNamed.value = false
-    for (const f of FIELDS.value) { mapping[f.key] = null; manual[f.key] = false }
-  }
-
   // ── マッピング面 ────────────────────────────────────────────
   const byCol = computed(() => {
     const m: Record<number, MapField | undefined> = {}
@@ -240,74 +162,10 @@ export function useImportMapper(props: ImportMapperProps, emitImported: (r: Impo
   const unusedCount = computed(() =>
     Array.from({ length: colCount.value }, (_, i) => i).filter(i => !byCol.value[i]).length)
 
-  function tapColumn(i: number): void {
-    // 「この項目に入れ直す」で待っているときは、押した列をそこへ入れる
-    if (replacing.value) {
-      assign(replacing.value, i)
-      replacing.value = null
-      return
-    }
-    pickCol.value = pickCol.value === i ? null : i
-  }
-  function assign(fieldKey: string, colIdx: number): void {
-    // 同じ列を2つの項目へ同時に割り当てない（元の select と同じ制約）
-    for (const f of FIELDS.value) if (f.key !== fieldKey && mapping[f.key] === colIdx) {
-      mapping[f.key] = null; manual[f.key] = false
-    }
-    mapping[fieldKey] = colIdx
-    manual[fieldKey] = true
-    pickCol.value = null
-    openBuild(fieldKey)
-  }
-  function unassign(fieldKey: string): void {
-    mapping[fieldKey] = null
-    manual[fieldKey] = false
-    pickCol.value = null
-  }
-  function pickForField(key: string): void {
-    replacing.value = replacing.value === key ? null : key
-    pickCol.value = null
-  }
-
   // ── 組み上がるプレビュー ────────────────────────────────────
   const filledKey = ref<string | null>(null)
-  function openBuild(key: string | null = null): void {
-    filledKey.value = key
-    previewMode.value = 'build'
-    previewOpen.value = true
-  }
-  function openStay(): void {
-    filledKey.value = null
-    previewMode.value = 'stay'
-    previewOpen.value = true
-  }
-
   // ── 実行 ────────────────────────────────────────────────────
   const canImport = computed(() => !parseError && !question.value && has('name'))
-  function onImport(): void {
-    const row = headerRow.value
-    if (!canImport.value || row === null) return
-    emitImported({
-      mapping: { ...mapping },
-      csvText: props.csvText,
-      headerRow: row,
-      headerNamed: headerNamed.value,
-      // 保存できる形の「読み方」。取込のあと、名前を付けてレシピにできる
-      recipeShape: {
-        kind: 'table',
-        fp: fingerprintTable(records, headerNamed.value ? row : -1),
-        headerRow: row,
-        headerNamed: headerNamed.value,
-        columns: FIELDS.value.flatMap(f => {
-          const col = mapping[f.key]
-          if (col === null || col === undefined) return []
-          return [{ field: f.key, col, head: headerNamed.value ? (headerCols.value[col] ?? '') : '' }]
-        }),
-      },
-      matchedRecipe: recipe.value,
-    })
-  }
-
   // 表示する行数。縦にもスクロールできるので、足りないより多めに出す
   const PEEK_N = 14
   const MAP_ROWS = 40
@@ -320,6 +178,14 @@ export function useImportMapper(props: ImportMapperProps, emitImported: (r: Impo
    * 読めない数値はその欄だけ空にする）で作らないと、見せているものが嘘になる。
    */
   const PV_MAX = 60
+  return {
+    ...prev, headerGuess, headerPick, byCol, openFields, unusedCount, filledKey, canImport, PEEK_N, MAP_ROWS, peekRows, mapRows, cellText,
+    PV_MAX,
+  }
+}
+
+function _importMapperSetupC(prev: ReturnType<typeof _importMapperSetupB>) {
+  const { FIELDS, mapping, dataRows, cellText, PV_MAX } = prev
   const previewRows = computed(() => {
     const list: PreviewRow[] = []
     let total = 0
@@ -345,18 +211,189 @@ export function useImportMapper(props: ImportMapperProps, emitImported: (r: Impo
     return { list, total }
   })
   const rowGuess = computed(() => previewRows.value.total)
+  return { ...prev, previewRows, rowGuess }
+}
+function _importMapperSetup(...args: Parameters<typeof _importMapperSetupA>) {
+  return _importMapperSetupC(_importMapperSetupB(_importMapperSetupA(...args)))
+}
+type ImportMapperAx = ReturnType<typeof _importMapperSetup>
 
-  watch(headerRow, () => { if (headerNamed.value) autoDetect() })
+/** 見出しの名前から列を当てる。**見出しがあると分かっているときだけ**使う。 */
+function autoDetect(ax: ImportMapperAx): void {
+  for (const f of ax.FIELDS.value) {
+    if (ax.manual[f.key]) continue          // 手で置いたものは上書きしない
+    let hit: number | null = null
+    ax.headerCols.value.forEach((h, i) => {
+      if (hit === null && headerMatches(h, f.hints)) hit = i
+    })
+    ax.mapping[f.key] = hit
+  }
+}
 
+function tryRecipe(ax: ImportMapperAx): void {
+  if (ax.parseError || !ax.records.length) return
+  // 見出しのある形／無い形の両方で照合する（どちらで保存したかは人が覚えていない）
+  for (let r = 0; r < Math.min(ax.records.length, 12); r++) {
+    const hit = ax.itemsRecipe(fingerprintTable(ax.records, r))
+    if (hit) { applyRecipe(ax, hit, r); return }
+  }
+  const hit = ax.itemsRecipe(ax.fpNoHead.value)
+  if (hit) applyRecipe(ax, hit, -1)
+}
+
+function applyRecipe(ax: ImportMapperAx, rec: ImportRecipe, row: number): void {
+  ax.recipe.value       = rec
+  ax.headerRow.value    = typeof rec.headerRow === 'number' ? rec.headerRow : row
+  ax.headerNamed.value  = typeof rec.headerNamed === 'boolean' ? rec.headerNamed : (row >= 0)
+  const cols = applyRecipeColumns(rec, ax.headerCols.value)
+  for (const f of ax.FIELDS.value) { ax.mapping[f.key] = null; ax.manual[f.key] = false }
+  for (const [k, i] of Object.entries(cols)) { ax.mapping[k] = i; ax.manual[k] = true }
+  openBuild(ax)
+}
+
+/** 当たったレシピが違ったとき、その場で外していつもの問いに戻る */
+function dropRecipe(ax: ImportMapperAx): void {
+  ax.recipe.value = null
+  ax.headerPick.value = ax.headerGuess.value >= 0 ? ax.headerGuess.value : null
+  ax.headerRow.value = null
+  ax.headerNamed.value = false
+  for (const f of ax.FIELDS.value) { ax.mapping[f.key] = null; ax.manual[f.key] = false }
+  ax.previewOpen.value = false
+}
+
+function tapHeaderRow(ax: ImportMapperAx, i: number): void { ax.headerPick.value = ax.headerPick.value === i ? null : i }
+
+/** 選んでいなければ「見出しの行なし」として進む。何も選ばせないまま止めない */
+function goHeaderRow(ax: ImportMapperAx): void {
+  if (ax.headerPick.value === null) chooseNoHeader(ax)
+  else chooseHeaderRow(ax, ax.headerPick.value)
+}
+
+function chooseHeaderRow(ax: ImportMapperAx, i: number): void {
+  ax.headerRow.value = i
+  ax.headerNamed.value = true
+  autoDetect(ax)
+  if (ax.has('name')) openBuild(ax)
+}
+
+function chooseNoHeader(ax: ImportMapperAx): void {
+  ax.headerRow.value = -1
+  ax.headerNamed.value = false
+  for (const f of ax.FIELDS.value) if (!ax.manual[f.key]) ax.mapping[f.key] = null
+}
+
+/** 見出しの無いファイル。1つのセルで「品目名の列」と「データの開始行」が同時に決まる */
+function chooseFirstItem(ax: ImportMapperAx, rowIdx: number, colIdx: number): void {
+  ax.headerRow.value = rowIdx - 1
+  ax.headerNamed.value = false
+  ax.mapping.name = colIdx
+  ax.manual.name = true
+  openBuild(ax)
+}
+
+/**
+ * 問いの面でセルを押したとき。
+ * 「見出しの行」を訊いているあいだは**セルでは何もしない** ── 行そのものが答えなので、
+ * ここで stopPropagation すると行のタップが届かなくなる（セルは行を覆っている）。
+ */
+function onPeekCell(ax: ImportMapperAx, ri: number, ci: number, ev: Event): void {
+  const q = ax.question.value
+  if (!q || q.kind === 'headerRow') return
+  ev.stopPropagation()
+  if (q.kind === 'firstItem') chooseFirstItem(ax, ri, ci)
+  else assign(ax, q.field.key, ci)
+}
+
+function backToHeaderRow(ax: ImportMapperAx): void {
+  // いま読んでいる行を選択済みにして戻る（戻った先で「どこだったか」を探させない）
+  ax.headerPick.value = ax.headerRow.value !== null && ax.headerRow.value >= 0 ? ax.headerRow.value : null
+  ax.headerRow.value = null
+  ax.headerNamed.value = false
+  for (const f of ax.FIELDS.value) { ax.mapping[f.key] = null; ax.manual[f.key] = false }
+}
+
+function tapColumn(ax: ImportMapperAx, i: number): void {
+  // 「この項目に入れ直す」で待っているときは、押した列をそこへ入れる
+  if (ax.replacing.value) {
+    assign(ax, ax.replacing.value, i)
+    ax.replacing.value = null
+    return
+  }
+  ax.pickCol.value = ax.pickCol.value === i ? null : i
+}
+
+function assign(ax: ImportMapperAx, fieldKey: string, colIdx: number): void {
+  // 同じ列を2つの項目へ同時に割り当てない（元の select と同じ制約）
+  for (const f of ax.FIELDS.value) if (f.key !== fieldKey && ax.mapping[f.key] === colIdx) {
+    ax.mapping[f.key] = null; ax.manual[f.key] = false
+  }
+  ax.mapping[fieldKey] = colIdx
+  ax.manual[fieldKey] = true
+  ax.pickCol.value = null
+  openBuild(ax, fieldKey)
+}
+
+function unassign(ax: ImportMapperAx, fieldKey: string): void {
+  ax.mapping[fieldKey] = null
+  ax.manual[fieldKey] = false
+  ax.pickCol.value = null
+}
+
+function pickForField(ax: ImportMapperAx, key: string): void {
+  ax.replacing.value = ax.replacing.value === key ? null : key
+  ax.pickCol.value = null
+}
+
+function openBuild(ax: ImportMapperAx, key: string | null = null): void {
+  ax.filledKey.value = key
+  ax.previewMode.value = 'build'
+  ax.previewOpen.value = true
+}
+
+function openStay(ax: ImportMapperAx): void {
+  ax.filledKey.value = null
+  ax.previewMode.value = 'stay'
+  ax.previewOpen.value = true
+}
+
+function onImport(ax: ImportMapperAx): void {
+  const row = ax.headerRow.value
+  if (!ax.canImport.value || row === null) return
+  ax.emitImported({
+    mapping: { ...ax.mapping },
+    csvText: ax.props.csvText,
+    headerRow: row,
+    headerNamed: ax.headerNamed.value,
+    // 保存できる形の「読み方」。取込のあと、名前を付けてレシピにできる
+    recipeShape: {
+      kind: 'table',
+      fp: fingerprintTable(ax.records, ax.headerNamed.value ? row : -1),
+      headerRow: row,
+      headerNamed: ax.headerNamed.value,
+      columns: ax.FIELDS.value.flatMap(f => {
+        const col = ax.mapping[f.key]
+        if (col === null || col === undefined) return []
+        return [{ field: f.key, col, head: ax.headerNamed.value ? (ax.headerCols.value[col] ?? '') : '' }]
+      }),
+    },
+    matchedRecipe: ax.recipe.value,
+  })
+}
+
+export function useImportMapper(...args: Parameters<typeof _importMapperSetup>) {
+  const ax = _importMapperSetup(...args)
+  const bind = <A extends unknown[], R>(f: (ax: ImportMapperAx, ...a: A) => R) => (...a: A): R => f(ax, ...a)
+  watch(ax.headerRow, () => { if (ax.headerNamed.value) autoDetect(ax) })
   // 照合は宣言が全部そろってから（組み上がりプレビューまで開くので）
-  tryRecipe()
-
+  tryRecipe(ax)
   return {
-    records, parseError, FIELDS, fieldOf,
-    headerRow, headerNamed, pickCol, replacing, recipe, previewOpen, previewMode, filledKey,
-    colCount, headerName, question, headerGuess, headerPick, byCol, openFields, unusedCount,
-    canImport, peekRows, mapRows, cellText, previewRows, rowGuess,
-    dropRecipe, tapHeaderRow, goHeaderRow, onPeekCell, backToHeaderRow,
-    tapColumn, assign, unassign, pickForField, openStay, onImport,
+    records: ax.records, parseError: ax.parseError, FIELDS: ax.FIELDS, fieldOf: ax.fieldOf, headerRow: ax.headerRow,
+    headerNamed: ax.headerNamed, pickCol: ax.pickCol, replacing: ax.replacing, recipe: ax.recipe, previewOpen: ax.previewOpen,
+    previewMode: ax.previewMode, filledKey: ax.filledKey, colCount: ax.colCount, headerName: ax.headerName, question: ax.question,
+    headerGuess: ax.headerGuess, headerPick: ax.headerPick, byCol: ax.byCol, openFields: ax.openFields, unusedCount: ax.unusedCount,
+    canImport: ax.canImport, peekRows: ax.peekRows, mapRows: ax.mapRows, cellText: ax.cellText, previewRows: ax.previewRows,
+    rowGuess: ax.rowGuess, dropRecipe: bind(dropRecipe), tapHeaderRow: bind(tapHeaderRow), goHeaderRow: bind(goHeaderRow),
+    onPeekCell: bind(onPeekCell), backToHeaderRow: bind(backToHeaderRow), tapColumn: bind(tapColumn), assign: bind(assign),
+    unassign: bind(unassign), pickForField: bind(pickForField), openStay: bind(openStay), onImport: bind(onImport),
   }
 }

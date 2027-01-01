@@ -142,359 +142,359 @@ function _staleResult(origin: LifecycleToken, where: string): SessionResult {
   return { ok: false, stale: true, reason: 'stale', retryable: false, unknown: false }
 }
 
-export function useSession() {
-  // 新規セッション開始（SessionListPage で createSession 済みのオブジェクトを受け取る）
-  function begin(session: unknown) {
-    const next = _asSession(session)
-    _startFresh(next)
-    pendingSession.value = next
-  }
 
-  // 中断セッションの再開
-  function resume(session: unknown) {
-    const next = _asSession(session)
-    _startFresh(next)
-    pendingSession.value = next
-  }
+// 新規セッション開始（SessionListPage で createSession 済みのオブジェクトを受け取る）
+function begin(session: unknown) {
+  const next = _asSession(session)
+  _startFresh(next)
+  pendingSession.value = next
+}
 
-  /**
-   * 新しいセッションへ移るときの初期化。
-   *
-   * **実行中の完了要求への合流も断つ。** `_completing` を残したまま同じ id の
-   * セッションを開き直すと、前のライフサイクルの（stale になった）要求へ合流し、
-   * 決着しない Promise を待ち続ける。実行中の要求自体は origin 照合で失効する。
-   *
-   * ただし **未確定の完了要求（durable intent）は、同じ店舗・同じ session なら残す**。
-   * 旧応答を stale として捨てるのは正しいが、そこで再送に必要な body まで失うと、
-   * 「サーバーだけ completed・端末は active」へ戻る手段が無くなる（再レビュー2 §2）。
-   * 残している間は `completionUnknown` を立て、確認・同一 body の再送が済むまで
-   * active を書かせない。
-   *
-   * @param next これから開くセッション（未指定なら intent を捨てる）
-   */
-  function _startFresh(next: PendingSession | null = null) {
-    // 前のライフサイクルの実行中要求を失効させる（同じ sessionId で開き直しても）
-    _lifecycleGeneration++
-    _cancelTouch()
-    _finalized = false
-    _completing = null
-    isCompleting.value = false
+// 中断セッションの再開
+function resume(session: unknown) {
+  const next = _asSession(session)
+  _startFresh(next)
+  pendingSession.value = next
+}
 
-    const intent = currentIntent()
-    const keep = !!intent?.body
-      && !!next?.id
-      && intent.sessionId === next.id
-      && (!intent.shopCode || !shopCode.value || intent.shopCode === shopCode.value)
-    if (keep) {
-      completionUnknown.value = true
-      return
-    }
-    completionUnknown.value = false
-    clearIntent()
-  }
+/**
+ * 新しいセッションへ移るときの初期化。
+ *
+ * **実行中の完了要求への合流も断つ。** `_completing` を残したまま同じ id の
+ * セッションを開き直すと、前のライフサイクルの（stale になった）要求へ合流し、
+ * 決着しない Promise を待ち続ける。実行中の要求自体は origin 照合で失効する。
+ *
+ * ただし **未確定の完了要求（durable intent）は、同じ店舗・同じ session なら残す**。
+ * 旧応答を stale として捨てるのは正しいが、そこで再送に必要な body まで失うと、
+ * 「サーバーだけ completed・端末は active」へ戻る手段が無くなる（再レビュー2 §2）。
+ * 残している間は `completionUnknown` を立て、確認・同一 body の再送が済むまで
+ * active を書かせない。
+ *
+ * @param next これから開くセッション（未指定なら intent を捨てる）
+ */
+function _startFresh(next: PendingSession | null = null) {
+  // 前のライフサイクルの実行中要求を失効させる（同じ sessionId で開き直しても）
+  _lifecycleGeneration++
+  _cancelTouch()
+  _finalized = false
+  _completing = null
+  isCompleting.value = false
 
-  /**
-   * リロード後に localStorage から復帰。
-   *
-   * 進行中セッションだけでなく、**結果が確認できていない完了要求も復帰させる**。
-   * ここで拾わないと、応答喪失後の端末は「ただの進行中セッション」として戻り、
-   * `markActive()` が active を書き、再完了は別 body になって 409 で確定できなくなる。
-   * 別店舗のぶんは復帰させない（アカウント境界）。
-   */
-  function restore() {
-    try {
-      const raw = localStorage.getItem(STORAGE_KEYS.pendingSession)
-      if (raw) {
-        const saved = _asSession(JSON.parse(raw))
-        if (saved) pendingSession.value = saved
-      }
-    } catch { /* 端末に保存できない・読めないときは諦める */ }
-
-    try {
-      const saved = _asIntent(readSavedIntent())
-      const sameShop    = !saved?.shopCode || !shopCode.value || saved.shopCode === shopCode.value
-      const sameSession = !!saved?.sessionId && saved.sessionId === pendingSession.value?.id
-      if (saved && sameShop && sameSession) {
-        adoptIntent(saved)
-        completionUnknown.value = true
-      } else if (saved) {
-        clearIntent()
-      }
-    } catch { /* 片付けの1つが失敗しても残りを進める */ }
-
-    return pendingSession.value
-  }
-
-  /**
-   * 結果不明のまま残っている完了要求（再送用）。
-   * `services/sessionCompletion.ts` の戻り値と同じ形へ戻す。
-   */
-  function pendingCompletionIntent() {
-    const intent = currentIntent()
-    if (!intent?.body) return null
-    if (intent.sessionId !== pendingSession.value?.id) return null
-    return {
-      ok: true,
-      type: intent.type,
-      body: intent.body,
-      snapshot: isRecord(intent.body) ? intent.body.snapshot ?? null : null,
-    }
-  }
-
-  // 入力中の品目数を active として保存（デバウンス・確定後は無視）
-  function touch(count: number) {
-    if (!_canWrite() || _finalized || completionBusy.value) return
-    _cancelTouch()
-    // 発火は2秒後。その間にアカウント・セッションが変わっていたら送らない
-    const origin = _captureOrigin()
-    _touchTimer = setTimeout(() => {
-      if (_isStale(origin) || !_canWrite() || _finalized || completionBusy.value) return
-      updateSession(origin.sessionId, 'active', count).catch(() => {})
-      if (pendingSession.value) pendingSession.value.itemCount = count
-    }, 2000)
-  }
-
-  /**
-   * active を即時保存（一覧へ戻る前のフラッシュ・中断再開時など）。保留 touch はキャンセル。
-   *
-   * **完了中・結果不明中・完了済みには書かない。** 完了要求の送信中にホームを押すと、
-   * 以前はここが `status:'active'` を送っていた。完了APIより後に届けば、サーバー側で
-   * 確定した completed が active へ巻き戻る（明細と履歴はあるのに進行中に見える）。
-   * 応答が返らなかった場合も同じで、サーバーの状態が分からない以上 active は書けない。
-   *
-   */
-  async function markActive(count: number): Promise<SessionResult> {
-    if (isCompleting.value)      return { ok: false, reason: 'completing' }
-    if (completionUnknown.value) return { ok: false, reason: 'completion_unknown' }
-    // 完了済みセッションを端末から active へ戻す経路は残さない
-    if (pendingSession.value?.status === 'completed') return { ok: false, reason: 'completed' }
-    _cancelTouch()
-    _finalized = false
-    if (!_canWrite()) return { ok: false, reason: 'offline' }
-    const origin = _captureOrigin()
-
-    // **失敗を握り潰さない。** 以前は `.catch(() => {})` のあとで無条件に
-    // `status = 'active'` を書いていた。server が `409 session_completed` を返しても
-    // 端末は「進行中」と信じ続け、完了済みの詳細へ到達できなくなる。
-    try {
-      await updateSession(origin.sessionId, 'active', count)
-    } catch (err) {
-      // 応答が返るまでにアカウント・セッションが変わっていたら、いまの状態へ適用しない
-      if (_isStale(origin)) return _staleResult(origin, 'markActive')
-      console.error('[useSession] markActive failed:', origin.sessionId, _errInfo(err))
-      // server 側は既に完了している。端末の表示をそれへ合わせる
-      if (_is409(err, 'session_completed')) {
-        _finalized = true
-        if (pendingSession.value) pendingSession.value.status = 'completed'
-        return { ok: false, reason: 'session_completed' }
-      }
-      return { ok: false, reason: 'save_failed', retryable: true }
-    }
-    if (_isStale(origin)) return _staleResult(origin, 'markActive')
-    if (pendingSession.value) pendingSession.value.status = 'active'
-    return { ok: true }
-  }
-
-  /**
-   * 完了結果が不明なとき、サーバーの状態を読み直して確定させる。
-   *
-   * 応答を取りこぼしただけでサーバーは完了しているかもしれない。読めた場合だけ
-   * 不明状態を解除する（読めなければ不明のまま＝ active も書かない）。
-   *
-   */
-  async function verifyCompletion(): Promise<SessionResult> {
-    const origin = _captureOrigin()
-    if (!origin.sessionId) return { ok: false, reason: 'no_session' }
-    if (!isAuthenticated.value) return { ok: false, reason: 'offline' }
-    let list: unknown
-    try {
-      list = await getSessions()
-    } catch (err) {
-      if (_isStale(origin)) return _staleResult(origin, 'verifyCompletion')
-      console.error('[useSession] verifyCompletion failed:', origin.sessionId, isRecord(err) ? err.message ?? err : err)
-      // 状態を読めていない。**intent も結果不明も保持する**（消すと再送用の body を失う）
-      return { ok: false, reason: 'unreachable' }
-    }
-    // 応答が返るまでにアカウント・セッションが変わっていたら、いまの状態へ適用しない
-    if (_isStale(origin)) return _staleResult(origin, 'verifyCompletion')
-
-    const found = Array.isArray(list) ? list.find((s: unknown): s is Record<string, unknown> => isRecord(s) && s.id === origin.sessionId) : null
-    if (!found) return { ok: false, reason: 'not_found' }
-    const completed = found.status === 'completed'
-    _finalized = completed
-    if (pendingSession.value) pendingSession.value.status = found.status
-
-    // **intent を消さない。`completionUnknown` も下ろさない。**
-    // サーバーが completed でも、端末側の確定（履歴 commit・draft削除・遷移）はまだ。
-    // ここで消すと、呼び出し側は保存済み body を失って現在の在庫から組み立て直し、
-    // 内容が変わっていれば `409 completion_intent_conflict` で確定できなくなる。
-    // 解除は `ackCompletionFinalized()` だけが行う。
-    return { ok: true, completed }
-  }
-
-  /**
-   * 端末側の確定（履歴 commit・draft削除・遷移）まで終わったことを App が知らせる。
-   * **ここでだけ** durable intent を捨て、結果不明を解除する。
-   *
-   * 「API 成功」と「端末側の確定完了」を同一に扱わないための境界。API 成功直後に
-   * 端末が落ちても、intent が残っているので再開できる。
-   *
-   * @param sessionId 確定した session（別 session の ack では消さない）
-   * @returns 消したか
-   */
-  function ackCompletionFinalized(sessionId?: string | null): boolean {
-    const intent = currentIntent()
-    if (!intent) { completionUnknown.value = false; return false }
-    if (sessionId && intent.sessionId !== sessionId) return false
-    clearIntent()
-    completionUnknown.value = false
-    return true
-  }
-
-  // 完了確定（保留 touch をキャンセルし、以降の active 書き込みを封じる）
-  /**
-   * 完了確定。明細・完了状態・スナップショットはサーバー側で1トランザクションとして
-   * 書かれる（DATA-001）。
-   *
-   * **`request` は services/sessionCompletion.ts が組み立てたものをそのまま送る。**
-   * 失敗しても `updateSession(id, 'completed')` へフォールバックしない。かつては
-   * そうしていたが、それは「明細の保存に失敗したのに、セッションだけ完了として残す」
-   * という DATA-001 そのものの状態をクライアント側から作る動きだった。現在は server も
-   * 汎用 PUT での完了を `409 use_complete_endpoint` で塞いでいる。
-   *
-   * **再試行は同じ body をそのまま送る。** server は canonical snapshot 全体から
-   * fingerprint を作り、内容が1つでも違う再送を `409 completion_intent_conflict` で
-   * 拒否する（除外は `savedAt` と `activeMs` だけ）。組み立て直した body で再送すると、
-   * `auditLog` などが増えているだけで同じ session を確定できなくなる。
-   *
-   * 完了ボタン・ホームへ戻る・session_ended が重なっても、同じセッションへの
-   * 完了要求は1本に束ねる（実行中のものへ合流する）。
-   *
-   * @param request `{ type, body, snapshot }`（sessionCompletion.ts の戻り値）
-   */
-  function complete(request: CompletionRequest | null = null): Promise<SessionResult> {
-    const id = pendingSession.value?.id
-    // 実行中の1本へ合流する。二重押し・二重経路でも完了要求は増やさない。
-    if (_completing && _completing.id === id) return _completing.promise
-
-    const promise = _complete(request).finally(() => {
-      if (_completing?.promise === promise) { _completing = null; isCompleting.value = false }
-    })
-    _completing = { id, promise }
-    isCompleting.value = true
-    return promise
-  }
-
-  // 失敗の読み分け（断定できる失敗か・画面へ出す内訳）は services/completionFailure.ts
-
-  /** @param detail 失敗の技術的な内訳。**画面へ短く出す**（failureDetail）。 */
-  function _fail(reason: string, { unknown = false, retryable = true, conflict = false, detail = null }: { unknown?: boolean; retryable?: boolean; conflict?: boolean; detail?: string | null } = {}): SessionResult {
-    _finalized = false
-    completionUnknown.value = !!unknown
-    return { ok: false, reason, retryable, unknown: !!unknown, conflict, detail }
-  }
-
-
-  async function _complete(request: CompletionRequest | null): Promise<SessionResult> {
-    _cancelTouch()
-    _finalized = true
-    // 未ログイン・セッション未確立。サーバーに書くものが無いので、ローカルの完了は成立する
-    if (!_canWrite()) { completionUnknown.value = false; return { ok: true, reason: 'offline' } }
-    const id = pendingSession.value?.id ?? ''
-
-    // 組み立てに失敗した要求で API を呼ばない（呼び出し側が事前に弾く前提の防御）。
-    if (!request?.body) {
-      console.error('[useSession] complete called without a request body:', id)
-      return _fail('no_payload', { unknown: false, retryable: false })
-    }
-
-    // 送信開始時の身元を捕まえる。応答を適用する直前に突き合わせ、
-    // 別アカウント・別セッションへ結果を書かない。
-    const origin = _captureOrigin()
-
-    // **ネットワークへ出す前に端末へ書く。**
-    // 以前は catch の中で初めて保存していたため、送信中に PC・タブが落ちると
-    // catch が走らず、サーバーでは完了済みなのに端末には送った body が残らなかった。
-    // `beforeunload` 等の unload 処理は実行の保証が無いので当てにしない。
-    const intent: CompletionIntent = {
-      v:         INTENT_VERSION,
-      sessionId: id,
-      shopCode:  origin.shop,
-      type:      request.type,
-      body:      request.body,
-      phase:     PHASE_SENDING,
-      at:        new Date().toISOString(),
-    }
-    if (!writeIntent(intent)) {
-      // 保存できないなら送らない。送った内容を復元できない状態で結果不明を作らない。
-      return _fail('intent_not_persisted', { unknown: false, retryable: true })
-    }
-    // 送った以上、結果が確定するまでは「不明」。active は書かない
+  const intent = currentIntent()
+  const keep = !!intent?.body
+    && !!next?.id
+    && intent.sessionId === next.id
+    && (!intent.shopCode || !shopCode.value || intent.shopCode === shopCode.value)
+  if (keep) {
     completionUnknown.value = true
+    return
+  }
+  completionUnknown.value = false
+  clearIntent()
+}
 
-    try {
-      const res = await completeSessionApi(id, request.body)
-      // 応答が返るまでにアカウント・セッションが変わっていたら、いま画面にあるものへ
-      // 適用しない。呼び出し側もこの結果で後片付け（履歴確定・draft削除・遷移）をしない。
-      if (_isStale(origin)) return _staleResult(origin, 'complete')
-      // stock はスナップショットが保存された場合だけ完了。送ったのに保存されていない状態は
-      // 「一覧には出るが詳細が開けない」（R-001）そのもの。order は契約上 false を返す。
-      if (request.type === 'stock' && !(isRecord(res) && res.snapshotSaved === true)) {
-        console.error('[useSession] complete without snapshot:', id)
-        clearIntent()
-        // 応答は 200 なのに明細が保存されていない。**サーバーが古い**ときにここへ来る
-        // （`snapshotSaved` を返すのは 2026-08-10 以降の Worker）。
-        return _fail('snapshot_missing', { unknown: false, detail: 'サーバー応答に snapshotSaved が無い（Workerが古い可能性）' })
-      }
-      // **成功しても intent は消さない。** 端末側の確定（履歴 commit・後片付け）が
-      // 終わってから `ackCompletionFinalized()` で消す。成功直後に端末が落ちても、
-      // 保存済み body から同じ要求を replay して収束できる。
-      writeIntent({ ...intent, phase: PHASE_CONFIRMED, result: res ?? null })
-      if (pendingSession.value) pendingSession.value.status = 'completed'
-      return { ok: true, result: res ?? null }
-    } catch (err) {
-      if (_isStale(origin)) return _staleResult(origin, 'complete')
-      console.error('[useSession] complete failed:', id, _errInfo(err))
-
-      // 別内容で既に確定済み。再試行しても解消せず、server 側の記録は無傷のまま。
-      // 未送信キューへも戻さない。サーバーの確定内容を正として扱う。
-      if (_is409(err, 'completion_intent_conflict')) {
-        completionUnknown.value = false
-        clearIntent()
-        if (pendingSession.value) pendingSession.value.status = 'completed'
-        return { ok: false, reason: 'intent_conflict', retryable: false, unknown: false, conflict: true }
-      }
-      // claim はあるのに履歴が消えている。同じ session では復旧できない（fail-closed）。
-      if (_is409(err, 'completion_record_missing')) {
-        clearIntent()
-        return _fail('record_missing', { unknown: false, retryable: false })
-      }
-
-      // 完了状態を付けないまま返す。次の再送で明細ごとやり直せる。
-      // 応答が返らなかった＝サーバー側の状態が分からない。active は書かない。
-      // intent は送信前に書いてあるので、結果不明ならそのまま残す。
-      // サーバーが受け付けていないと断定できた失敗では捨て、最新の入力で作り直させる。
-      const unknown = !isDefiniteFailure(err)
-      if (!unknown) clearIntent()
-
-      return _fail('save_failed', {
-        unknown,
-        retryable: !(isRecord(err) && isRecord(err.body) && err.body.retryable === false) && !isDefiniteFailure(err),
-        detail: failureDetail(err),
-      })
+/**
+ * リロード後に localStorage から復帰。
+ *
+ * 進行中セッションだけでなく、**結果が確認できていない完了要求も復帰させる**。
+ * ここで拾わないと、応答喪失後の端末は「ただの進行中セッション」として戻り、
+ * `markActive()` が active を書き、再完了は別 body になって 409 で確定できなくなる。
+ * 別店舗のぶんは復帰させない（アカウント境界）。
+ */
+function restore() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEYS.pendingSession)
+    if (raw) {
+      const saved = _asSession(JSON.parse(raw))
+      if (saved) pendingSession.value = saved
     }
-  }
+  } catch { /* 端末に保存できない・読めないときは諦める */ }
 
-  // 一覧へ戻る・退出時にセッション参照を破棄
-  function clear() {
-    _startFresh()
-    pendingSession.value = null
-  }
+  try {
+    const saved = _asIntent(readSavedIntent())
+    const sameShop    = !saved?.shopCode || !shopCode.value || saved.shopCode === shopCode.value
+    const sameSession = !!saved?.sessionId && saved.sessionId === pendingSession.value?.id
+    if (saved && sameShop && sameSession) {
+      adoptIntent(saved)
+      completionUnknown.value = true
+    } else if (saved) {
+      clearIntent()
+    }
+  } catch { /* 片付けの1つが失敗しても残りを進める */ }
 
+  return pendingSession.value
+}
+
+/**
+ * 結果不明のまま残っている完了要求（再送用）。
+ * `services/sessionCompletion.ts` の戻り値と同じ形へ戻す。
+ */
+function pendingCompletionIntent() {
+  const intent = currentIntent()
+  if (!intent?.body) return null
+  if (intent.sessionId !== pendingSession.value?.id) return null
   return {
-    pendingSession, isCompleting, completionUnknown, completionBusy,
-    begin, resume, restore, touch, markActive, complete, verifyCompletion, clear,
-    pendingCompletionIntent, ackCompletionFinalized,
-    captureLifecycle, isLifecycleStale,
+    ok: true,
+    type: intent.type,
+    body: intent.body,
+    snapshot: isRecord(intent.body) ? intent.body.snapshot ?? null : null,
+  }
+}
+
+// 入力中の品目数を active として保存（デバウンス・確定後は無視）
+function touch(count: number) {
+  if (!_canWrite() || _finalized || completionBusy.value) return
+  _cancelTouch()
+  // 発火は2秒後。その間にアカウント・セッションが変わっていたら送らない
+  const origin = _captureOrigin()
+  _touchTimer = setTimeout(() => {
+    if (_isStale(origin) || !_canWrite() || _finalized || completionBusy.value) return
+    updateSession(origin.sessionId, 'active', count).catch(() => {})
+    if (pendingSession.value) pendingSession.value.itemCount = count
+  }, 2000)
+}
+
+/**
+ * active を即時保存（一覧へ戻る前のフラッシュ・中断再開時など）。保留 touch はキャンセル。
+ *
+ * **完了中・結果不明中・完了済みには書かない。** 完了要求の送信中にホームを押すと、
+ * 以前はここが `status:'active'` を送っていた。完了APIより後に届けば、サーバー側で
+ * 確定した completed が active へ巻き戻る（明細と履歴はあるのに進行中に見える）。
+ * 応答が返らなかった場合も同じで、サーバーの状態が分からない以上 active は書けない。
+ *
+ */
+async function markActive(count: number): Promise<SessionResult> {
+  if (isCompleting.value)      return { ok: false, reason: 'completing' }
+  if (completionUnknown.value) return { ok: false, reason: 'completion_unknown' }
+  // 完了済みセッションを端末から active へ戻す経路は残さない
+  if (pendingSession.value?.status === 'completed') return { ok: false, reason: 'completed' }
+  _cancelTouch()
+  _finalized = false
+  if (!_canWrite()) return { ok: false, reason: 'offline' }
+  const origin = _captureOrigin()
+
+  // **失敗を握り潰さない。** 以前は `.catch(() => {})` のあとで無条件に
+  // `status = 'active'` を書いていた。server が `409 session_completed` を返しても
+  // 端末は「進行中」と信じ続け、完了済みの詳細へ到達できなくなる。
+  try {
+    await updateSession(origin.sessionId, 'active', count)
+  } catch (err) {
+    // 応答が返るまでにアカウント・セッションが変わっていたら、いまの状態へ適用しない
+    if (_isStale(origin)) return _staleResult(origin, 'markActive')
+    console.error('[useSession] markActive failed:', origin.sessionId, _errInfo(err))
+    // server 側は既に完了している。端末の表示をそれへ合わせる
+    if (_is409(err, 'session_completed')) {
+      _finalized = true
+      if (pendingSession.value) pendingSession.value.status = 'completed'
+      return { ok: false, reason: 'session_completed' }
+    }
+    return { ok: false, reason: 'save_failed', retryable: true }
+  }
+  if (_isStale(origin)) return _staleResult(origin, 'markActive')
+  if (pendingSession.value) pendingSession.value.status = 'active'
+  return { ok: true }
+}
+
+/**
+ * 完了結果が不明なとき、サーバーの状態を読み直して確定させる。
+ *
+ * 応答を取りこぼしただけでサーバーは完了しているかもしれない。読めた場合だけ
+ * 不明状態を解除する（読めなければ不明のまま＝ active も書かない）。
+ *
+ */
+async function verifyCompletion(): Promise<SessionResult> {
+  const origin = _captureOrigin()
+  if (!origin.sessionId) return { ok: false, reason: 'no_session' }
+  if (!isAuthenticated.value) return { ok: false, reason: 'offline' }
+  let list: unknown
+  try {
+    list = await getSessions()
+  } catch (err) {
+    if (_isStale(origin)) return _staleResult(origin, 'verifyCompletion')
+    console.error('[useSession] verifyCompletion failed:', origin.sessionId, isRecord(err) ? err.message ?? err : err)
+    // 状態を読めていない。**intent も結果不明も保持する**（消すと再送用の body を失う）
+    return { ok: false, reason: 'unreachable' }
+  }
+  // 応答が返るまでにアカウント・セッションが変わっていたら、いまの状態へ適用しない
+  if (_isStale(origin)) return _staleResult(origin, 'verifyCompletion')
+
+  const found = Array.isArray(list) ? list.find((s: unknown): s is Record<string, unknown> => isRecord(s) && s.id === origin.sessionId) : null
+  if (!found) return { ok: false, reason: 'not_found' }
+  const completed = found.status === 'completed'
+  _finalized = completed
+  if (pendingSession.value) pendingSession.value.status = found.status
+
+  // **intent を消さない。`completionUnknown` も下ろさない。**
+  // サーバーが completed でも、端末側の確定（履歴 commit・draft削除・遷移）はまだ。
+  // ここで消すと、呼び出し側は保存済み body を失って現在の在庫から組み立て直し、
+  // 内容が変わっていれば `409 completion_intent_conflict` で確定できなくなる。
+  // 解除は `ackCompletionFinalized()` だけが行う。
+  return { ok: true, completed }
+}
+
+/**
+ * 端末側の確定（履歴 commit・draft削除・遷移）まで終わったことを App が知らせる。
+ * **ここでだけ** durable intent を捨て、結果不明を解除する。
+ *
+ * 「API 成功」と「端末側の確定完了」を同一に扱わないための境界。API 成功直後に
+ * 端末が落ちても、intent が残っているので再開できる。
+ *
+ * @param sessionId 確定した session（別 session の ack では消さない）
+ * @returns 消したか
+ */
+function ackCompletionFinalized(sessionId?: string | null): boolean {
+  const intent = currentIntent()
+  if (!intent) { completionUnknown.value = false; return false }
+  if (sessionId && intent.sessionId !== sessionId) return false
+  clearIntent()
+  completionUnknown.value = false
+  return true
+}
+
+// 完了確定（保留 touch をキャンセルし、以降の active 書き込みを封じる）
+/**
+ * 完了確定。明細・完了状態・スナップショットはサーバー側で1トランザクションとして
+ * 書かれる（DATA-001）。
+ *
+ * **`request` は services/sessionCompletion.ts が組み立てたものをそのまま送る。**
+ * 失敗しても `updateSession(id, 'completed')` へフォールバックしない。かつては
+ * そうしていたが、それは「明細の保存に失敗したのに、セッションだけ完了として残す」
+ * という DATA-001 そのものの状態をクライアント側から作る動きだった。現在は server も
+ * 汎用 PUT での完了を `409 use_complete_endpoint` で塞いでいる。
+ *
+ * **再試行は同じ body をそのまま送る。** server は canonical snapshot 全体から
+ * fingerprint を作り、内容が1つでも違う再送を `409 completion_intent_conflict` で
+ * 拒否する（除外は `savedAt` と `activeMs` だけ）。組み立て直した body で再送すると、
+ * `auditLog` などが増えているだけで同じ session を確定できなくなる。
+ *
+ * 完了ボタン・ホームへ戻る・session_ended が重なっても、同じセッションへの
+ * 完了要求は1本に束ねる（実行中のものへ合流する）。
+ *
+ * @param request `{ type, body, snapshot }`（sessionCompletion.ts の戻り値）
+ */
+function complete(request: CompletionRequest | null = null): Promise<SessionResult> {
+  const id = pendingSession.value?.id
+  // 実行中の1本へ合流する。二重押し・二重経路でも完了要求は増やさない。
+  if (_completing && _completing.id === id) return _completing.promise
+
+  const promise = _complete(request).finally(() => {
+    if (_completing?.promise === promise) { _completing = null; isCompleting.value = false }
+  })
+  _completing = { id, promise }
+  isCompleting.value = true
+  return promise
+}
+
+// 失敗の読み分け（断定できる失敗か・画面へ出す内訳）は services/completionFailure.ts
+
+/** @param detail 失敗の技術的な内訳。**画面へ短く出す**（failureDetail）。 */
+function _fail(reason: string, { unknown = false, retryable = true, conflict = false, detail = null }: { unknown?: boolean; retryable?: boolean; conflict?: boolean; detail?: string | null } = {}): SessionResult {
+  _finalized = false
+  completionUnknown.value = !!unknown
+  return { ok: false, reason, retryable, unknown: !!unknown, conflict, detail }
+}
+
+async function _complete(request: CompletionRequest | null): Promise<SessionResult> {
+  _cancelTouch()
+  _finalized = true
+  // 未ログイン・セッション未確立。サーバーに書くものが無いので、ローカルの完了は成立する
+  if (!_canWrite()) { completionUnknown.value = false; return { ok: true, reason: 'offline' } }
+  const id = pendingSession.value?.id ?? ''
+
+  // 組み立てに失敗した要求で API を呼ばない（呼び出し側が事前に弾く前提の防御）。
+  if (!request?.body) {
+    console.error('[useSession] complete called without a request body:', id)
+    return _fail('no_payload', { unknown: false, retryable: false })
+  }
+
+  // 送信開始時の身元を捕まえる。応答を適用する直前に突き合わせ、
+  // 別アカウント・別セッションへ結果を書かない。
+  const origin = _captureOrigin()
+
+  // **ネットワークへ出す前に端末へ書く。**
+  // 以前は catch の中で初めて保存していたため、送信中に PC・タブが落ちると
+  // catch が走らず、サーバーでは完了済みなのに端末には送った body が残らなかった。
+  // `beforeunload` 等の unload 処理は実行の保証が無いので当てにしない。
+  const intent: CompletionIntent = { v: INTENT_VERSION, sessionId: id, shopCode: origin.shop, type: request.type, body: request.body,
+    phase: PHASE_SENDING, at: new Date().toISOString() }
+  if (!writeIntent(intent)) {
+    // 保存できないなら送らない。送った内容を復元できない状態で結果不明を作らない。
+    return _fail('intent_not_persisted', { unknown: false, retryable: true })
+  }
+  // 送った以上、結果が確定するまでは「不明」。active は書かない
+  completionUnknown.value = true
+
+  try {
+    const res = await completeSessionApi(id, request.body)
+    // 応答が返るまでにアカウント・セッションが変わっていたら、いま画面にあるものへ
+    // 適用しない。呼び出し側もこの結果で後片付け（履歴確定・draft削除・遷移）をしない。
+    if (_isStale(origin)) return _staleResult(origin, 'complete')
+    return _completeAnswered(id, request, intent, res)
+  } catch (err) {
+    if (_isStale(origin)) return _staleResult(origin, 'complete')
+    console.error('[useSession] complete failed:', id, _errInfo(err))
+    return _completeFailed(err)
+  }
+}
+
+/** 完了の応答が返った。stock は明細が保存されていれば完了 */
+function _completeAnswered(id: string, request: CompletionRequest, intent: CompletionIntent, res: unknown): SessionResult {
+  // stock はスナップショットが保存された場合だけ完了。送ったのに保存されていない状態は
+  // 「一覧には出るが詳細が開けない」（R-001）そのもの。order は契約上 false を返す。
+  if (request.type === 'stock' && !(isRecord(res) && res.snapshotSaved === true)) {
+    console.error('[useSession] complete without snapshot:', id)
+    clearIntent()
+    // 応答は 200 なのに明細が保存されていない。**サーバーが古い**ときにここへ来る
+    // （`snapshotSaved` を返すのは 2026-08-10 以降の Worker）。
+    return _fail('snapshot_missing', { unknown: false, detail: 'サーバー応答に snapshotSaved が無い（Workerが古い可能性）' })
+  }
+  // **成功しても intent は消さない。** 端末側の確定（履歴 commit・後片付け）が
+  // 終わってから `ackCompletionFinalized()` で消す。成功直後に端末が落ちても、
+  // 保存済み body から同じ要求を replay して収束できる。
+  writeIntent({ ...intent, phase: PHASE_CONFIRMED, result: res ?? null })
+  if (pendingSession.value) pendingSession.value.status = 'completed'
+  return { ok: true, result: res ?? null }
+}
+
+/** 完了の要求が失敗した（別内容で確定済み・記録が無い・結果不明・断られた） */
+function _completeFailed(err: unknown): SessionResult {
+  // 別内容で既に確定済み。再試行しても解消せず、server 側の記録は無傷のまま。
+  // 未送信キューへも戻さない。サーバーの確定内容を正として扱う。
+  if (_is409(err, 'completion_intent_conflict')) {
+    completionUnknown.value = false
+    clearIntent()
+    if (pendingSession.value) pendingSession.value.status = 'completed'
+    return { ok: false, reason: 'intent_conflict', retryable: false, unknown: false, conflict: true }
+  }
+  // claim はあるのに履歴が消えている。同じ session では復旧できない（fail-closed）。
+  if (_is409(err, 'completion_record_missing')) {
+    clearIntent()
+    return _fail('record_missing', { unknown: false, retryable: false })
+  }
+
+  // 完了状態を付けないまま返す。次の再送で明細ごとやり直せる。
+  // 応答が返らなかった＝サーバー側の状態が分からない。active は書かない。
+  // intent は送信前に書いてあるので、結果不明ならそのまま残す。
+  // サーバーが受け付けていないと断定できた失敗では捨て、最新の入力で作り直させる。
+  const unknown = !isDefiniteFailure(err)
+  if (!unknown) clearIntent()
+
+  return _fail('save_failed', {
+    unknown,
+    retryable: !(isRecord(err) && isRecord(err.body) && err.body.retryable === false) && !isDefiniteFailure(err),
+    detail: failureDetail(err),
+  })
+}
+
+// 一覧へ戻る・退出時にセッション参照を破棄
+function clear() {
+  _startFresh()
+  pendingSession.value = null
+}
+
+export function useSession() {
+  return {
+    pendingSession, isCompleting, completionUnknown, completionBusy, begin, resume, restore, touch, markActive, complete, verifyCompletion,
+    clear, pendingCompletionIntent, ackCompletionFinalized, captureLifecycle, isLifecycleStale,
   }
 }

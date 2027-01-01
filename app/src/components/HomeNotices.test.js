@@ -7,22 +7,31 @@ vi.mock('../composables/useAuth.js', async () => { const { ref } = await import(
 let app, host
 const settle = async () => { for (let i = 0; i < 6; i++) { await new Promise(r => setTimeout(r)); await nextTick() } }
 async function mount(C, props = {}) { host = document.createElement('div'); document.body.appendChild(host); const r = ref(); app = createApp({ render: () => h(C, { ...props, ref: r }) }); app.mount(host); await settle(); return r }
+/** 選んだものを親が持つ（HomeTop と同じ） */
+async function mountBar(props) {
+  const picked = ref('today'), C = (await import('./HomeBar.vue')).default
+  host = document.createElement('div'); document.body.appendChild(host)
+  app = createApp({ render: () => h(C, { ...props, picked: picked.value, onPick: k => { picked.value = k } }) })
+  app.mount(host); await settle()
+  return picked
+}
 beforeEach(async () => { api.posts = []; (await import('../composables/storeShopCode.js')).shopCode.value = 'SHOPAA' })
 afterEach(() => { app?.unmount(); document.body.innerHTML = '' })
 const N = { id: 'n1', title: '年末', body: '17時まで', by: '高木', at: '2026-12-24T03:00:00.000Z', read: false, canRemove: false }
 
 it('古い Worker の返事（業務の一覧）では出さない', async () => {
   api.list = []
-  const r = await mount((await import('./HomeBar.vue')).default, { extra: 0, alerts: 0, past: 0 })
-  expect(r.value.ready).toBe(false); expect(host.querySelector('.hb')).toBeNull()
+  const r = await mount((await import('./HomeBar.vue')).default, { extra: 0, alerts: 0, picked: 'today' })
+  expect(r.value.ready).toBe(false); expect([...host.querySelectorAll('.hb-row button')].map(b => [b.textContent, b.disabled])).toEqual([['お知らせなし', true], ['要確認なし', true]])
 })
 it('読んでいない数を出し、開くと読んだ印を送る', async () => {
   api.list = { actor: 'owner', notices: [N, { ...N, id: 'n2', read: true, canRemove: true }] }
-  await mount((await import('./HomeBar.vue')).default, { extra: 1, alerts: 0, past: 0 })
-  const b = host.querySelector('.hb-row button')
-  expect(b.querySelector('i').textContent).toBe('2')
-  expect(host.querySelector('.hb-tray')).toBeNull()
+  const picked = await mountBar({ extra: 1, alerts: 0 })
+  const b = host.querySelector('.hb-row .news')
+  expect(b.querySelector('b').textContent).toBe('2')
+  expect(host.querySelector('article')).toBeNull()
   b.click(); await settle()
+  expect(picked.value).toBe('news')
   expect(host.querySelectorAll('footer button')).toHaveLength(1)
   expect(host.querySelector('article i').textContent).toBe('新')
   expect(api.posts).toEqual([{ op: 'read', ids: ['n1'], actor: 'owner' }])
@@ -38,14 +47,15 @@ it('登録に失敗したら中身を残し、同じ id で送り直す', async 
   form.dispatchEvent(new Event('submit')); await settle()
   expect(calls[1]).toEqual(calls[0])
 })
-it('お知らせ・要確認は横1列。中身のあるものだけ出し、開くのは1つだけ', async () => {
-  api.list = { actor: 'owner', notices: [N] }
-  const r = await mount((await import('./HomeBar.vue')).default, { extra: 0, alerts: 2 })
-  const bs = () => [...host.querySelectorAll('.hb-row > button')]
-  const opened = () => bs().map(b => b.getAttribute('aria-expanded'))
-  expect(bs().map(b => b.firstChild.textContent.trim())).toEqual(['お知らせ', '要確認'])
-  bs()[1].click(); await settle(); expect(opened()).toEqual(['false', 'true'])
-  bs()[1].click(); await settle(); expect(host.querySelector('.hb-tray')).toBeNull()
-  await r.value.showAlerts(); expect(opened()).toEqual(['false', 'true'])
+it('お知らせ・要確認はいつも並べ、無いものは押せない。選んだものだけ中身を出す。全部読んだら「既読」', async () => {
+  api.list = { actor: 'owner', notices: [{ ...N, read: true }] }
+  const picked = await mountBar({ extra: 0, alerts: 0 })
+  const bs = () => [...host.querySelectorAll('.hb-row > button')].map(b => [b.textContent, b.disabled, b.getAttribute('aria-pressed')])
+  expect(bs()).toEqual([['お知らせ既読', false, 'false'], ['要確認なし', true, 'false']])
+  const shown = () => [...host.querySelectorAll('[data-kind]')].filter(e => e.style.display !== 'none').map(e => e.dataset.kind)
+  expect(shown()).toEqual([])
+  picked.value = 'news'; await settle(); expect(shown()).toEqual(['news'])
+  picked.value = 'alerts'; await settle(); expect(shown()).toEqual(['alerts'])
+  expect(host.querySelector('.al').textContent).toContain('今はありません')
   expect(api.posts).toEqual([])
 })

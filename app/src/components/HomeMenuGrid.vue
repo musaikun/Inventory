@@ -46,12 +46,15 @@ const sections = computed(() => menuSections(props.tiles))
 /* どれも同じ大きさの正方形（User 2026-12-24）。印が付いても大きさは変えない。狭い画面だけ3つ並ぶ大きさに縮める */
 .ht-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 112px)); justify-content: space-between; gap: 10px; }
 @media (min-width: 440px) { .ht-grid { grid-template-columns: repeat(auto-fill, 112px); justify-content: start; } }
-.ht-sc { position: relative; border: none; font: inherit; color: var(--text); background: var(--surface); border-radius: 18px; padding: 4px; aspect-ratio: 1; min-height: 0; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; box-shadow: 0 1px 4px rgba(0,0,0,.05); cursor: pointer; min-width: 0; }
+.ht-sc { position: relative; border: none; font: inherit; color: var(--text); background: var(--surface); border-radius: 18px; padding: 4px; aspect-ratio: 1; min-height: 0; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; box-shadow: 0 2px 0 #b9c8d6, 0 4px 10px rgba(18,48,58,.12); transition: transform .1s, box-shadow .1s; cursor: pointer; min-width: 0; }
+/* 押せるものは浮いていて、押すと沈む（ホームの種類のボタンと同じ・User 2026-12-31） */
+.ht-sc:not(:disabled):active { transform: translateY(2px); box-shadow: none; }
+@media (prefers-reduced-motion: reduce) { .ht-sc { transition: none; } }
 .ht-sc:disabled { opacity: .6; }
-/* 仮のメニュー（まだ押せない） */
-.ht-sc.soon { opacity: 1; background: #eef2f3; box-shadow: none; cursor: default; }
-.ht-sc.soon .ht-ic { color: #9aabb0; background: #e2e8ea; }
-.ht-sc.soon b { color: #9aabb0; }
+/* 仮のメニュー（まだ押せないので、浮かせない） */
+.ht-sc.soon { opacity: 1; background: none; box-shadow: inset 0 0 0 1.5px #d3dfe5; cursor: default; }
+.ht-sc.soon .ht-ic { color: #566b74; background: none; }
+.ht-sc.soon b { color: #566b74; font-weight: 600; }
 .ht-lock { position: absolute; right: 3px; bottom: 3px; width: 17px; height: 17px; border-radius: 6px; display: grid; place-items: center; font-style: normal; color: #fff; background: #4c6a72; box-shadow: 0 0 0 1.5px #fff; }
 .ht-ic { position: relative; width: 44px; height: 44px; flex: none; margin: 0 0 5px; border-radius: 14px; display: grid; place-items: center; color: var(--icon); background: #f0f1f0; }
 .ht-sc.hot .ht-ic { color: var(--on-accent); background: var(--accent); box-shadow: 0 0 0 2px rgba(47,49,48,.35), 0 6px 14px rgba(47,49,48,.35); }
