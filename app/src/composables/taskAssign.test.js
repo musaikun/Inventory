@@ -5,7 +5,7 @@ vi.mock('./useAuth.js', async o => ({ ...await o(), can: () => true, isAdmin: { 
 import { createTaskForm, whoOfTask } from './taskFormState'
 import { useTaskSubmit } from './useTaskSubmit'
 import { copyTask, copyWho, sameAssign } from './taskActions.js'
-import { addTask, aliveTasks, taskById } from './useTasks.js'
+import { addTask, updateProgress, aliveTasks, taskById } from './useTasks.js'
 import { staffNames } from './useAuth.js'
 
 const TANAKA = { mode: 'person', id: 's1', name: '田中' }
@@ -34,6 +34,15 @@ describe('名前だけ直しても、担当は変わらない', () => {
   it('「誰でも」「未定」を「全員」として開かない', () => {
     expect([{ assign: 'anyone' }, { assign: 'none' }, { assign: 'all' }, {}, { assign: 'person', assigneeId: 's1' }].map(whoOfTask)).toEqual(['anyone', 'none', 'all', 'anyone', 'p:s1'])
   })
+})
+
+it('コピーはサブタスクも写し、✓は外す', () => {
+  const t = addTask('2026-12-28', '仕込み', { mode: 'anyone' }, null, { steps: [{ text: '玉ねぎ' }] })
+  updateProgress(t.id, { steps: t.steps.map(s => ({ ...s, done: true })) })
+  copyTask(t.id, { dates: ['2026-12-31'], who: copyWho(t) })
+  const made = aliveTasks.value.find(x => x.text === '仕込み' && x.date === '2026-12-31')
+  expect(made.steps.map(s => [s.text, s.done])).toEqual([['玉ねぎ', false]])
+  expect(made.steps[0].id).not.toBe(t.steps[0].id)
 })
 
 it('別の日へのコピーとお気に入りも、担当をそのまま写す', () => {

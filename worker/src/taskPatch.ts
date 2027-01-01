@@ -21,12 +21,27 @@ const GROUPS: Record<string, readonly string[]> = {
   doneAt: ['doneAt', 'doneBy', 'doneById'], deletedAt: ['deletedAt'],
 }
 /** 競合（同じところを別の人が先に直していた）を見る項目。担当・済みは誰がしたかが別に残るので見ない */
-const WATCH: readonly (keyof TaskBody)[] = ['text', 'date', 'dueTime', 'endTime', 'category', 'visibility', 'waitNote', 'deadline', 'steps', 'note', 'timeMode']
+const WATCH: readonly (keyof TaskBody)[] = ['text', 'date', 'dueTime', 'endTime', 'category', 'visibility', 'waitNote', 'deadline', 'note', 'timeMode']
 
 const _steps = (v: unknown): unknown[] => {
   let a: unknown = v
   if (typeof v === 'string') { try { a = JSON.parse(v) } catch { a = [] } }
   return Array.isArray(a) ? a : []
+}
+
+const _stepId = (s: unknown): string => String(objField(s, 'id') ?? '')
+const _byId = (a: readonly unknown[]): Map<string, unknown> => new Map(a.map(s => [_stepId(s), s]))
+/** サブタスクは1項目ずつ重ねる。2人が別の項目に✓を付けても、足す・消すと重なっても、どちらも残す（UX-001） */
+function _mergeSteps(cur: readonly unknown[], base: readonly unknown[], sent: readonly unknown[]): unknown[] {
+  const was = _byId(base), mine = _byId(sent), now = _byId(cur)
+  const kept = cur.flatMap((s): unknown[] => {
+    const id = _stepId(s), b = was.get(id), m = mine.get(id)
+    if (!m) return b ? [] : [s]   // 送った人が消した／ほかの人が足した
+    if (!b) return [m]
+    const pick = (k: string): unknown => objField(objField(m, k) === objField(b, k) ? s : m, k)
+    return [{ id, text: pick('text'), done: pick('done') }]
+  })
+  return [...kept, ...sent.filter(s => !now.has(_stepId(s)) && !was.has(_stepId(s)))]
 }
 
 /** taskRowToBody が読む tasks の列 */
@@ -84,8 +99,7 @@ function _bodyDetail(row: TaskBodyRow): Omit<TaskBody, 'id' | 'date' | 'text' | 
   }
 }
 
-const _norm = (k: string, v: unknown): string | null => {
-  if (k === 'steps') return JSON.stringify(_steps(v).map(s => [String(objField(s, 'id') ?? ''), String(objField(s, 'text') ?? '').trim(), !!objField(s, 'done')]))
+const _norm = (v: unknown): string | null => {
   if (v === undefined || v === null || v === '') return null
   return typeof v === 'string' ? v.trim() : JSON.stringify(v)
 }
@@ -119,8 +133,9 @@ export function mergeTaskPatch(
   merged.updatedAt = serverUpdatedAt(row.updated_at, nowIso)
   const rawBase = objField(body, 'base')
   const base = rawBase && typeof rawBase === 'object' ? rawBase : null
+  if (base && 'steps' in base && keys.has('steps')) merged.steps = _mergeSteps(cur.steps, _steps(base.steps), _steps(objField(body, 'steps')))
   const conflicts = base
-    ? WATCH.filter(k => keys.has(k) && k in base && _norm(k, Reflect.get(base, k)) !== _norm(k, cur[k]) && _norm(k, objField(body, k)) !== _norm(k, cur[k]))
+    ? WATCH.filter(k => keys.has(k) && k in base && _norm(Reflect.get(base, k)) !== _norm(cur[k]) && _norm(objField(body, k)) !== _norm(cur[k]))
     : []
   return { body: merged, conflicts }
 }

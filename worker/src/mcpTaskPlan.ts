@@ -3,7 +3,7 @@
 // User 2026-12-16「期限付きのタスク／イベント／ルーティン／チェック表なども登録できるようにしたい」。
 // 画面の決まり（種類は入れた中身で決まる）:
 //   日付なし → いつか ／ 今日 → 本日 ／ 先の日 → 予定 ／ 締め切りあり（未定も）→ 進行中（始める日から毎日・時刻なし）
-//   チェック項目を付けると: 本日・予定 → その日1回きりのチェック表（checklists・repeat none）／ いつか・進行中 → 子タスク（steps）
+//   チェック項目（サブタスク）は、どの種類でも steps に入れる（UX-001）
 //   イベント: やることではない出来事（過去の日にも入れられる・済みの印なし・終わりの日は deadline）
 //   ルーティン: 繰り返すチェック表（checklists・daily・weekly・monthly）。項目なしは押せば済む1件
 import type { TimeMode } from '../../shared/taskTime.js'
@@ -19,9 +19,7 @@ export const ROUTINE_REPEATS = ['daily', 'weekly', 'monthly'] as const
 export type TaskKind = 'someday' | 'today' | 'plan' | 'progress'
 /** 担当（やることの欄の名前） */
 export interface TaskAssign { assign: string, assigneeId?: string, assigneeName?: string }
-export type TaskPlan =
-  | { kind: TaskKind, task: Record<string, unknown> }
-  | { kind: 'checklist', checklist: Record<string, unknown> }
+export interface TaskPlan { kind: TaskKind, task: Record<string, unknown> }
 
 const _HHMM = /^([01]\d|2[0-3]):[0-5]\d$/
 /** 入っていない（省略・null・空文字） */
@@ -87,26 +85,6 @@ function _deadline(v: unknown): { progress: boolean, deadline: string | null } {
   return { progress: true, deadline: v }
 }
 
-/** その日1回きりのチェック表（本日・予定にチェック項目を付けたとき） */
-function _dayChecklist(w: TaskWhen, text: string, items: string[], a: Record<string, unknown>, assign: TaskAssign): TaskPlan {
-  if (text.length > CL_NAME_MAX) throw new ToolInputError(`チェック項目付きの日のやること（チェック表）の名前は${CL_NAME_MAX}字までです`, `text を${CL_NAME_MAX}字までにして呼び直す`)
-  if (!isNone(a.note) || !isNone(a.endTime) || a.adminsOnly === true) {
-    throw new ToolInputError('チェック項目付きの日のやること（チェック表）は、note・endTime・adminsOnly を持てません（画面と同じ）', 'note・endTime・adminsOnly を外して呼び直すか、checklist を外して普通のやることにする')
-  }
-  if (assign.assign === 'all' || assign.assign === 'none') {
-    throw new ToolInputError('チェック表の担当は、人（assignee）か誰でも（anyone）だけです', 'assign を外すか anyone にして呼び直す')
-  }
-  const person = assign.assign === 'person'
-  return {
-    kind: 'checklist',
-    checklist: {
-      name: text, items: items.map((t, i) => ({ id: partId('i_', i), text: t })), repeat: 'none', repeatDays: null, startDate: w.date,
-      dueTimes: w.dueTime ? [w.dueTime] : [],
-      assign: person ? 'person' : 'anyone', assigneeId: person ? assign.assigneeId : null, assigneeName: person ? assign.assigneeName : null,
-    },
-  }
-}
-
 /** いつするか（日付・締め切り・時刻）。種類もここで決まる */
 interface TaskWhen { kind: TaskKind, date: string, deadline: string | null, dueTime: string | null, endTime: string | null }
 /** 時刻の意味（by＝までに・from＝から）。外すなら null */
@@ -130,13 +108,11 @@ function _when(a: Record<string, unknown>, today: string): TaskWhen {
   return { kind, date: start, deadline, dueTime, endTime }
 }
 
-/** add_task の入力 → やること（tasks）か、その日のチェック表（checklists） */
+/** add_task の入力 → やること（tasks） */
 export function planTask(a: Record<string, unknown>, today: string, assign: TaskAssign): TaskPlan {
   const text = planText(a.text, 'text', TASK_TEXT_MAX)
   const w = _when(a, today)
-  const items = planItems(a.checklist, 'checklist', CL_ITEMS_MAX)
-  if (items.length && (w.kind === 'today' || w.kind === 'plan')) return _dayChecklist(w, text, items, a, assign)
-  if (items.length > TASK_STEPS_MAX) throw new ToolInputError(`日付なし・締め切りのあるやることの checklist（子タスク）は${TASK_STEPS_MAX}個までです`, `checklist を${TASK_STEPS_MAX}個までにまとめて呼び直す`)
+  const items = planItems(a.checklist, 'checklist', TASK_STEPS_MAX)
   return {
     kind: w.kind,
     task: {

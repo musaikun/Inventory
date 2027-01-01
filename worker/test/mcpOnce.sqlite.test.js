@@ -34,7 +34,7 @@ describe('送り直しても1件', () => {
     ['やること', 'add_task', { text: '発注の確認', dueTime: '10:00', note: '野菜' }, 'tasks', 'task'],
     ['いつか・子タスク', 'add_task', { text: '棚の見直し', date: '', checklist: ['動線', '備品'] }, 'tasks', 'task'],
     ['進行中', 'add_task', { text: '修理', deadline: 'undecided' }, 'tasks', 'task'],
-    ['その日のチェック表', 'add_task', { text: '閉店', checklist: ['施錠'], dueTime: '22:00' }, 'checklists', 'checklist'],
+    ['今日・サブタスク', 'add_task', { text: '閉店', checklist: ['施錠'], dueTime: '22:00' }, 'tasks', 'task'],
     ['イベント', 'add_event', { text: '研修', date: day(3), endDate: day(4) }, 'tasks', 'event'],
     ['定期', 'add_routine', { name: '温度', repeat: 'weekly', weekdays: [4, 1], times: ['21:00', '09:00'], items: ['冷蔵', '冷凍'] }, 'checklists', 'routine'],
     ['お気に入り', 'save_template', { kind: 'checklist', name: '開店', items: ['照明'] }, 'task_templates', 'template'],

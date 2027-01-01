@@ -19,7 +19,7 @@ export const favOfTask = (t: Task): TaskTemplate | null => (_shared(t) ? findFav
 export const favOfRoutine = (cl: Checklist): TaskTemplate | null => findFavorite(cl.name, true)
 export const sheetOf = (items: readonly unknown[] | null | undefined): TaskTemplate | null => checklistWithSameSteps(items)
 
-export const addTaskFav = (t: Task) => addTemplate(_taskKind(t), t.text, { dueTime: t.dueTime || undefined, note: t.note || undefined, assign: sameAssign(t) })
+export const addTaskFav = (t: Task) => addTemplate(_taskKind(t), t.text, { dueTime: t.dueTime || undefined, note: t.note || undefined, items: t.steps?.length ? t.steps.map(s => ({ id: s.id, text: s.text })) : undefined, assign: sameAssign(t) })
 export function addRoutineFav(cl: Checklist) {
   const assign = cl.assign === 'person' ? { mode: 'person', id: cl.assigneeId, name: cl.assigneeName || '' } : { mode: 'anyone' }
   return addTemplate(_items(cl).length ? 'checklist' : 'routine', cl.name, { items: _items(cl).map(x => ({ ...x, text: String(x.text ?? '') })), repeat: cl.repeat, repeatDays: cl.repeatDays ?? null, dueTimes: cl.dueTimes ?? [], assign })

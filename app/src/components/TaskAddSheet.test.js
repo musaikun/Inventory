@@ -170,7 +170,7 @@ describe('担当・見せる人', () => {
     if (!isMeId('s1')) return
     await mount(); await show('担当'); expect(chosen('担当')).toEqual(['自分'])
   })
-  it('管理者だけに見せる・完了の通知は「その他」。持てない組み合わせは、黙って捨てずに止める', async () => {
+  it('管理者だけに見せる・完了の通知は「その他」。サブタスクを付けても残る', async () => {
     await features('taskOptions', 'extendedTasks'); await staff(TEAM); await mount()
     await type(nameIn(), '面談の準備'); await click(tile('その他'))
     const [notify, admins] = panel().querySelectorAll('.wf-tg input')
@@ -178,13 +178,9 @@ describe('担当・見せる人', () => {
     await check(notify); await check(admins)
     expect(value('その他')).toBe('通知・管理者だけ')
     await show('サブタスク'); await addItem('資料')
-    expect([why(), go().disabled]).toEqual(['サブタスクを付けると、完了の通知・管理者だけは残せません外す', true])
-    await click(btn('外す', sheet().querySelector('.wf-why')))
-    expect(go().disabled).toBe(false)
-    await click(sheet().querySelector('[aria-label="資料を消す"]'))
-    await click(tile('その他')); await check(panel().querySelectorAll('.wf-tg input')[0]); await check(panel().querySelectorAll('.wf-tg input')[1])
+    expect(why()).toBe('')
     await click(go()); await settle()
-    expect(await made('面談の準備')).toMatchObject({ visibility: 'admins', notifyDone: true })
+    expect(await made('面談の準備')).toMatchObject({ visibility: 'admins', notifyDone: true, steps: [{ text: '資料', done: false }] })
   })
 })
 
@@ -223,7 +219,7 @@ describe('サブタスク', () => {
     await set(sheet().querySelectorAll('.ie-r input')[1], 'ガスの元栓'); await set(sheet().querySelectorAll('.ie-r input')[0], '  ')
     expect(itemTexts()).toEqual(['ガスの元栓'])
     await type(nameIn(), '閉店作業'); await click(go())
-    expect(await savedList()).toMatchObject({ name: '閉店作業', repeat: 'none', startDate: key(0), items: [{ text: 'ガスの元栓' }] })
+    expect(await made('閉店作業')).toMatchObject({ date: key(0), steps: [{ text: 'ガスの元栓', done: false }] })
   })
   it('書いたサブタスクは、名前を付けてチェック表として登録できる。同じ中身の表があれば出さない', async () => {
     await seed([T]); await mount(); await open(); await type(nameIn(), '開店準備'); await addItem('看板')
@@ -234,7 +230,7 @@ describe('サブタスク', () => {
     expect(saveTemplateToD1).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'checklist', name: '開店準備', data: { items: [expect.objectContaining({ text: '看板' })] } }))
     expect([said().textContent, word('チェック表として登録').disabled]).toEqual(['チェック表「開店準備」に登録しました', true])
   })
-  it('進行中などのサブタスクは20個まで。黙って捨てずに止める', async () => {
+  it('タスクと進行中のサブタスクは20個まで。黙って捨てずに止める', async () => {
     await seed([{ ...T, data: { items: Array.from({ length: 21 }, (_, i) => ({ id: `i${i}`, text: `項目${i}` })) } }])
     await mount({ startKind: 'progress' }); await type(nameIn(), '大掃除'); await open(); await click(word('チェック表から入れる')); await click(btn('閉店', sheet()))
     expect([why(), go().disabled]).toEqual(['この業務のサブタスクは20個までです', true])

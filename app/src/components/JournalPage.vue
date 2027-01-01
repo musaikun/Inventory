@@ -1,4 +1,5 @@
 <script lang="ts">
+import { okToFinish } from '../composables/taskActions.js'
 import { ref } from 'vue'
 // 日誌で見ている日（外＝ホームや棚卸の詳細からもこの日を指定して開く）。'' は今日
 export const journalDate = ref('')
@@ -194,7 +195,7 @@ function quick(x: TlRow): boolean {
 async function check(x: TlRow) {
   err.value = ''
   if (!quick(x)) { openItem(x); return }
-  if (x.ref.type === 'task') toggleTask(x.ref.task.id)
+  if (x.ref.type === 'task') { if (x.ref.task.doneAt || await okToFinish(x.ref.task)) toggleTask(x.ref.task.id) }
   else if (x.ref.type === 'list') {
     const s = x.ref.run
     try { await markChecklistItem(s.cl, { date: s.date, slot: s.slot }, WHOLE, s.marks[WHOLE] ? null : 'done') } catch (e) { err.value = errorText(e, '保存できませんでした') }

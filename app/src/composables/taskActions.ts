@@ -1,5 +1,5 @@
 // 登録した業務の早い操作（日付を変える・定期にする・コピー・削除）。長押しのメニューと詳細の画面が同じものを使う（UX-001・User 2026-12-28）
-import { addTask, canEditTask, canRemoveTask, editTask, finishProgress, reopenProgress, undoDone, isAutoTask, isEvent, removeTask, restoreTask, taskById, type Task } from './useTasks.js'
+import { addTask, canEditTask, canRemoveTask, editTask, finishProgress, reopenProgress, undoDone, isAutoTask, isEvent, removeTask, restoreTask, taskById, toggleTask, type Task } from './useTasks.js'
 import { canEditChecklists, removeChecklist, saveChecklist, CL_NAME_MAX } from './useChecklists.js'
 import { can, staffNames } from './useAuth.js'
 import { isMeId } from './useDeviceId.js'
@@ -26,10 +26,15 @@ export function moveDay(t: Task, day: string): string {
   offerUndoBar(`${dayWords(localDateKey(), day)}にしました`, () => editTask(t.id, { date, dueTime, endTime, timeMode }))
   return ''
 }
-/** 進行中を済みにする。サブタスクが残っていれば確かめる（User 2026-12-07） */
+/** 済みにする前に、サブタスクが残っていれば確かめる（User 2026-12-07）。「全員」は自分の分だけなので訊かない */
+export async function okToFinish(t: { text: string, assign?: string | null, steps?: readonly { done: boolean }[] | null }): Promise<boolean> {
+  const left = t.assign === 'all' ? 0 : (t.steps ?? []).filter(s => !s.done).length
+  return !left || askConfirm({ title: 'サブタスクが終わっていません', body: `「${t.text}」のサブタスクが ${left}件 残っています。このまま済みにしますか？`, ok: '済みにする' })
+}
+/** 詳細から済みにする */
 export async function finishWork(t: Task): Promise<boolean> {
-  const left = (t.steps ?? []).filter(s => !s.done).length
-  if (left && !await askConfirm({ title: 'サブタスクが終わっていません', body: `サブタスクが ${left}件 残っています。このまま済みにしますか？`, ok: '済みにする' })) return false
+  if (!await okToFinish(t)) return false
+  if (!t.progress) return !!toggleTask(t.id)
   if (!finishProgress(t.id)) return false
   offerUndoBar('済みにしました', () => reopenProgress(t.id))
   return true
@@ -91,6 +96,6 @@ export function copyTask(id: string, { dates, who }: { dates: string[], who: str
   if (!x) return 0
   const pid = who.startsWith('p:') ? who.slice(2) : null
   const assign = who === copyWho(x) ? sameAssign(x) : who === 'anyone' || who === 'none' ? { mode: who } : pid ? { mode: 'person', id: pid, name: staffNames.value.find(p => p.id === pid)?.name || x.assigneeName || '' } : { mode: staffNames.value.some(p => !p.owner) ? 'all' : 'anyone' }
-  for (const d of dates) addTask(d, x.text, assign, x.dueTime || null, { visibility: x.visibility || null, note: x.note || '', endTime: x.endTime, ...(taskOptions.value ? { timeMode: x.timeMode ?? null, notifyDone: !!x.notifyDone && isMeId(x.createdById) } : {}) })
+  for (const d of dates) addTask(d, x.text, assign, x.dueTime || null, { visibility: x.visibility || null, note: x.note || '', endTime: x.endTime, steps: (x.steps ?? []).map(s => ({ text: s.text })), ...(taskOptions.value ? { timeMode: x.timeMode ?? null, notifyDone: !!x.notifyDone && isMeId(x.createdById) } : {}) })
   return dates.length
 }

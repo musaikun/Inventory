@@ -1,5 +1,5 @@
 // 業務の登録・編集の中身と、開いたときに入れる値（お気に入り・直す元・下書き）。画面は TaskAddSheet.vue
-import { ref, shallowRef, computed, type Ref, type ComputedRef } from 'vue'
+import { ref, shallowRef, type ComputedRef, type Ref } from 'vue'
 import { newItemId } from './useChecklists.js'
 import { localDateKey } from '../utils/localDate.js'
 import type { Frequency } from '../../../shared/monthRules.js'
@@ -47,8 +47,6 @@ export interface TaskForm {
   items: Ref<FormItem[]>   // サブタスク
   adminsOnly: Ref<boolean>; timeMode: Ref<string>; notifyDone: Ref<boolean>; files: Ref<File[]>   // 時刻の意味（'by'・'from'・''＝決めていない）
   carryOver: Ref<boolean>; onlyDate: Ref<string>; fromDate: Ref<string>   // 持ち越す・1日だけ直す日・変え始める日（どちらも''＝これから全部）
-  /** その日の1回きりのチェック表になる（日付のあるタスクにサブタスクを付けた。期間のあるものは、サブタスクのあるタスクのまま） */
-  listDay: ComputedRef<boolean>
 }
 
 const daysOf = (v: unknown): string[] => String(v ?? '').split(',').filter(Boolean)
@@ -63,7 +61,6 @@ function _newForm(props: FormProps, today: string): TaskForm {
     who: ref('anyone'), ids: ref<string[]>([]), items,
     adminsOnly: ref(false), timeMode: ref('by'), notifyDone: ref(false), files: shallowRef<File[]>([]),
     carryOver: ref(!!props.editOf?.carryFrom), onlyDate: ref(''), fromDate: ref(''),
-    listDay: computed(() => kind.value === 'task' && !!day.value && (!!props.editOf || (items.value.length > 0 && !deadline.value))),
   }
 }
 

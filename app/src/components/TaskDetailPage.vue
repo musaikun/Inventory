@@ -18,7 +18,7 @@ import ProgressLog from './ProgressLog.vue'
 import CopyDatesSheet from './CopyDatesSheet.vue'
 import { canCopy, canRemind, canRepeat, canMoveDay, copySub, copyTask, copyWho, finishWork } from '../composables/taskActions.js'
 import {
-  aliveTasks, isEvent, isAutoTask, toggleTask, canToggleTask, toggleDenyReason, isMarkedByMe, isAssignedToMe, canEditTask, canRemoveTask,
+  aliveTasks, isEvent, isAutoTask, canToggleTask, toggleDenyReason, isMarkedByMe, isAssignedToMe, canEditTask, canRemoveTask,
   canProgress, markTaskSeen, updateProgress, idleDays, type Task,
 } from '../composables/useTasks.js'
 import { reworkWord, undoUse } from '../composables/taskUndo.js'
@@ -98,7 +98,7 @@ const { act, toastMsg, toastShow, toastType } = useTaskAction()
 function doneUse(x: Task): WorkUses['done'] {
   if (checked.value) return ev.value ? {} : undoUse(x, (op, done) => act(() => t.value, op, done), () => { sheet.value = 'undo' })
   const ok = !ev.value && x.kind !== 'staff_join' && (x.progress ? canProgress(x) : canToggle.value)
-  return { label: x.assign === 'all' ? '自分の分を済み' : '済みにする', run: ok ? () => (x.progress ? finishWork(x) : toggleTask(x.id)) : undefined }
+  return { label: x.assign === 'all' ? '自分の分を済み' : '済みにする', run: ok ? () => finishWork(x) : undefined }
 }
 // 担当の変更・引き継ぎ・差し戻しがありうるときだけ、担当の行に「変える」を出す
 const canWho = computed(() => { const x = t.value; return !!x && !ev.value && !x.doneAt && !x.kind && !x.visibility && x.assign !== 'all' && !isAutoTask(x) && people.value.length > 1 && (isAdmin.value || isAssignedToMe(x)) })

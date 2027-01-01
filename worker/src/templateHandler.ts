@@ -54,7 +54,7 @@ export function cleanTemplateData(kind: string, d: unknown = {}): TemplateData {
   if (d === null) d = {}   // data: null は中身なし（以前は d.items で投げて 500 だった）
   const out: TemplateData = {}
   const routine = kind === 'checklist' || kind === 'routine'
-  if (kind === 'checklist') { const items = cleanItems(getField(d, 'items')); if (items.length) out.items = items }
+  if (kind !== 'routine') { const items = cleanItems(getField(d, 'items')); if (items.length) out.items = items }
   if (routine) _repeatPart(kind, d, out)
   const dueTime = getField(d, 'dueTime')
   if (kind === 'task' && typeof dueTime === 'string' && _TIME.test(dueTime)) out.dueTime = dueTime

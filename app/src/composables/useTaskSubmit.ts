@@ -108,11 +108,11 @@ function placeOf(ax: TaskSubmitAx): string {
 
 /** 種類ごとに保存する。null は、登録できたが添付が残った・同じ業務があってやめた（閉じない） */
 async function _submitKind(ax: TaskSubmitAx, text: string): Promise<{ edited: boolean } | null> {
-  const { kind, listDay } = ax.f
+  const { kind } = ax.f
   if (ax.o.editTaskOf) { saveTaskEdit(ax, ax.o.editTaskOf, text); return { edited: true } }
   if (kind.value === 'event') return _submitEvent(ax, text)
   if (kind.value === 'own' || kind.value === 'group') return _submitTarget(ax, text)
-  if (ax.o.editOf || kind.value === 'repeat' || listDay.value) return _submitChecklist(ax, text)
+  if (ax.o.editOf || kind.value === 'repeat') return _submitChecklist(ax, text)
   return _submitTask(ax, text)
 }
 

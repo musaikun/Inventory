@@ -6,6 +6,7 @@
  */
 import LineIcon from './LineIcon.vue'
 import { ref, computed, nextTick } from 'vue'
+import { STEPS_MAX } from '../services/taskFields.js'
 import { updateProgress, canProgress, newStepId } from '../composables/useTasks.js'
 
 const props = defineProps({ task: { type: Object, required: true } })
@@ -38,7 +39,7 @@ function remove(s: Step) { if (can.value) _save(steps.value.filter(x => x.id !==
       </button>
       <button v-if="can" type="button" class="tst-x" :aria-label="`${s.text}を消す`" @click="remove(s)"><LineIcon name="close" /></button>
     </div>
-    <form v-if="can && (steps.length || adding)" class="tst-add" @submit.prevent="add">
+    <form v-if="can && steps.length < STEPS_MAX && (steps.length || adding)" class="tst-add" @submit.prevent="add">
       <input ref="input" v-model="draft" type="text" maxlength="100" aria-label="サブタスク" placeholder="サブタスク" />
       <button type="submit" :disabled="!draft.trim()" aria-label="サブタスクを足す"><LineIcon name="plus" /></button>
     </form>

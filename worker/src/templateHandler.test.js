@@ -43,7 +43,7 @@ describe('お気に入り', () => {
     expect(cleanTemplateData('checklist', { items: [{ id: 'i1', text: 'x' }], repeat: 'weekly', repeatDays: [1, 5], dueTimes: ['9:00', '22:30'], note: 'no', date: '2026-11-05' }))
       .toEqual({ items: [{ id: 'i1', text: 'x' }], repeat: 'weekly', repeatDays: '1,5', dueTimes: ['22:30'] })
     expect(cleanTemplateData('routine', { repeat: 'none' }).repeat).toBe('daily')
-    expect(cleanTemplateData('task', { dueTime: '15:00', note: '油は2缶', items: [{ id: 'i1', text: 'x' }] })).toEqual({ dueTime: '15:00', note: '油は2缶' })
+    expect(cleanTemplateData('task', { dueTime: '15:00', note: '油は2缶', items: [{ id: 'i1', text: 'x' }] })).toEqual({ dueTime: '15:00', note: '油は2缶', items: [{ id: 'i1', text: 'x' }] })
     expect(cleanTemplateData('task', { assign: { mode: 'person', id: 'st1', name: '佐藤' } }).assign).toEqual({ mode: 'person', id: 'st1', name: '佐藤' })
   })
 

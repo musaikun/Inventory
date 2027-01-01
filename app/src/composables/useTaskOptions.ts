@@ -50,10 +50,10 @@ function useSlots({ f, today, editing, locked, oneDay, endable, scope, groupRepe
 }
 
 export function useTaskOptions(d: Deps) {
-  const { f, editing, steps, whoName } = d, k = f.kind
+  const { f, editing, oneDay, steps, whoName } = d, k = f.kind
   const team = computed(() => staffNames.value.some(p => !p.owner))
   /** 業務1件として保存する（完了の通知・「から」・見せる人・メモを持てる） */
-  const single = computed(() => (k.value === 'task' && !f.listDay.value) || k.value === 'progress')
+  const single = computed(() => (k.value === 'task' && !oneDay) || k.value === 'progress')
   const meaning = computed(() => single.value && taskOptions.value)
   // 見せる人・完了の通知は、直すときは詳細の「設定」で変える
   const more = computed(() => ({
@@ -93,21 +93,11 @@ export function useTaskOptions(d: Deps) {
     return { k: p, label: label(), icon, sub, on: !!sub, off }
   }))
 
-  /** サブタスクのある1日だけのタスクには残せないもの。黙って捨てず、外すまで登録させない */
-  const lost = computed(() => (!f.listDay.value || editing ? [] : [
-    f.note.value.trim() && 'メモ', f.notifyDone.value && '完了の通知', f.adminsOnly.value && '管理者だけ', f.files.value.length && !ownFiles.value && '添付',
-    f.time.value && ((taskOptions.value && f.timeMode.value === 'from') || f.endTime.value) && '「から」と終わりの時刻',
-  ].filter((x): x is string => !!x)))
-  function dropLost(): void {
-    f.note.value = f.endTime.value = ''; f.notifyDone.value = f.adminsOnly.value = false; f.timeMode.value = 'by'
-    if (!ownFiles.value) f.files.value = []
-  }
-  const badEnd = computed(() => ((k.value === 'task' && !f.listDay.value) || k.value === 'event') && !!f.time.value && !!f.endTime.value && f.endTime.value <= f.time.value)
+  const badEnd = computed(() => ((k.value === 'task' && !oneDay) || k.value === 'event') && !!f.time.value && !!f.endTime.value && f.endTime.value <= f.time.value)
   function _whoWhy(): string {
     if (k.value === 'group') return f.ids.value.length < 2 ? '2人以上選んでください' : f.ids.value.length > 100 ? '選べるのは100人までです' : ''
     if (!hasWho.value) return ''
-    if (!f.who.value) return '担当する人を選んでください'
-    return f.who.value === 'none' && !single.value ? 'サブタスクのある業務の担当は、「誰でも」か人を選んでください' : ''
+    return f.who.value ? '' : '担当する人を選んでください'
   }
   /** 登録できない理由（無ければ ''） */
   const why = computed(() => {
@@ -115,7 +105,7 @@ export function useTaskOptions(d: Deps) {
     if (f.repeat.value === 'monthly' && !f.monthDays.value.length) return '日を選んでください'
     if (badEnd.value) return `終わりの時刻は${f.time.value}より後にしてください`
     if (single.value && !editing && f.items.value.length > STEPS_MAX) return `この業務のサブタスクは${STEPS_MAX}個までです`
-    return _whoWhy() || (lost.value.length ? `サブタスクを付けると、${lost.value.join('・')}は残せません` : '')
+    return _whoWhy()
   })
-  return { meaning, more, slots, tiles, lost, dropLost, why }
+  return { meaning, more, slots, tiles, why }
 }

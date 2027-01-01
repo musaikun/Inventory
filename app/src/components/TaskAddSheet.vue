@@ -61,7 +61,8 @@ const md = (d: string) => (d === today ? '今日' : d === tomorrow ? '明日' : 
 const near = [{ label: '今日', day: today }, { label: '明日', day: tomorrow }]
 const { ruleText, setRepeat, toggleWeekday, repeatDays, repeatLabel } = useTaskRepeat(f, today)
 const whoName = computed(() => staffNames.value.find(p => `p:${p.id}` === who.value)?.name || (editTaskOf ?? editOf)?.assigneeName || '（名前なし）')
-const { meaning, more, slots, tiles, lost, dropLost, why } = useTaskOptions({ f, today, editing, locked, oneDay: !!editOf && editOf.repeat === 'none',
+const oneDay = !!editOf && editOf.repeat === 'none'   // その日の1回きりのチェック表を直している
+const { meaning, more, slots, tiles, why } = useTaskOptions({ f, today, editing, locked, oneDay,
   endable: !editOf || isAdmin.value || isMeId(editOf.createdById), steps: !editTaskOf && !props.planId, scope: routineOptions.value && !!editOf && editOf.repeat !== 'none' && !editOf.paused,
   groupRepeat: () => !!props.targets.groupRepeat, repeatLabel: () => repeatLabel.value, dayLabel: md, whoName: () => whoName.value })
 const hints = useNameHints({ f, today, setRepeat, meaning: () => meaning.value, canRepeat: () => !props.planId && (kind.value === 'task' || kind.value === 'own' || (kind.value === 'group' && !!props.targets.groupRepeat)) })
@@ -163,13 +164,13 @@ watch(() => [formKey(f), draftable.value], () => {
         </template>
         <RoutineScope v-else-if="part?.k === 'scope' && editOf" :id="editOf.id" v-model="onlyDate" v-model:from="fromDate" :start="editOf.startDate" :end="editOf.endDate || ''" />
       </template>
-      <QuickTime v-else-if="shown === 'time'" :form="f" :meaning="kind !== 'event' && meaning" :single="f.listDay.value" />
+      <QuickTime v-else-if="shown === 'time'" :form="f" :meaning="kind !== 'event' && meaning" :single="oneDay" />
       <template v-else-if="shown === 'who'">
         <div v-if="kind === 'group'" class="wf-sg n2" role="group" aria-label="対象者">
           <button v-if="staffNames.length > 2" type="button" :aria-pressed="ids.length === staffNames.length" @click="ids = ids.length === staffNames.length ? [] : staffNames.map(p => p.id)">全員</button>
           <button v-for="p in staffNames" :key="p.id" type="button" :aria-pressed="ids.includes(p.id)" @click="toggleId(p.id)">{{ p.name }}</button>
         </div>
-        <WhoPick v-else v-model="who" :none="kind === 'progress' || (kind === 'task' && !f.listDay.value)" :was="was" />
+        <WhoPick v-else v-model="who" :none="kind === 'progress' || (kind === 'task' && !oneDay)" :was="was" />
       </template>
       <WorkItemsPick v-else-if="shown === 'list'" ref="list" :form="f" />
       <label v-else-if="shown === 'memo'">メモ<textarea v-model="note" rows="6" :maxlength="TASK_NOTE_MAX"></textarea></label>
@@ -181,7 +182,7 @@ watch(() => [formKey(f), draftable.value], () => {
       </template>
     </div>
 
-    <template #msg><p v-if="why" class="wf-why"><span>{{ why }}</span><button v-if="lost.length" type="button" @click="dropLost">外す</button></p></template>
+    <template #msg><p v-if="why" class="wf-why">{{ why }}</p></template>
     <template #dock><WorkTiles :tiles="dock" label="設定" /></template>
   </FormPage>
   <WorkKinds v-if="choosing" title="種類を変える" :choices="entriesFor(targets, staffNames.length)" back="戻る" @close="choosing = false" @pick="rekind" />

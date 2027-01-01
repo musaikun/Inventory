@@ -28,7 +28,7 @@ export const TASK_SCHEMA: Schema = {
     endTime: TIME('終わりの時刻（dueTime より後）'),
     timeMode: TIME_MODE,
     note: NOTE,
-    checklist: STRS('チェック項目の並び。本日・予定ならその日1回のチェック表（50まで）、日付なし・進行中なら子タスク（20まで）', 50),
+    checklist: STRS('サブタスクの並び（20まで）', 20),
     adminsOnly: { type: 'boolean', description: '管理者だけに見せる（既定 false）' },
     assignee: ASSIGNEE,
     assign: { type: 'string', enum: ['anyone', 'all', 'none'], description: '担当の決め方（assignee が無いとき）: anyone=誰でも（既定）/ all=全員がそれぞれ / none=未定' },

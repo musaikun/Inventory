@@ -1,9 +1,10 @@
 // MCP の業務の道具（docs/task-mcp-map.md）。実の SQLite（全 migration）と実の Worker の経路で確かめる:
-// 足す（期限付き・いつか・その日のチェック表・子タスク・イベント・定期・お気に入り）と直す（やること・イベント・進行中・定期・チェック表）は
+// 足す（期限付き・いつか・サブタスク・イベント・定期・お気に入り）と直す（やること・イベント・進行中・定期・チェック表）は
 // アプリと同じ保存の形になる。済みにする・消すはできない。直すには tasks.edit の許可が要る（User 2026-12-16）
 import { describe, it, expect } from 'vitest'
 import { createD1 } from './d1Harness.js'
 import worker from '../src/index.js'
+import { handleChecklistUpsert } from '../src/checklistHandler.js'
 import { jstDateKey } from '../../shared/dateKey.js'
 
 const A = 'SHOPAA'
@@ -71,18 +72,14 @@ describe('add_task: 入れた中身で種類が決まる（アプリの「やる
     expect((await t.tasks()).length).toBe(0)
   })
 
-  it('チェック項目: 本日・予定はその日1回のチェック表、いつか・進行中は子タスク', async () => {
+  it('checklist は、日付があってもサブタスクになり、メモも持てる（画面と同じ）', async () => {
     const t = setup()
     const { key } = await t.issue()
-    const cl = await t.ok(key, 'add_task', { text: '閉店の確認', checklist: ['ガスの元栓', '施錠'], dueTime: '22:00' })
-    expect(cl.kind).toBe('checklist')
-    const saved = (await t.checklists()).find((x) => x.id === cl.checklist.id)
-    expect(saved).toMatchObject({ name: '閉店の確認', repeat: 'none', startDate: today(), dueTimes: ['22:00'], createdBy: 'Claude（AI）' })
-    expect(saved.items.map((x) => x.text)).toEqual(['ガスの元栓', '施錠'])
-    expect(saved.items.every((x) => /^i_/.test(x.id))).toBe(true)
+    const r = await t.ok(key, 'add_task', { text: '閉店の確認', checklist: ['ガスの元栓', '施錠'], dueTime: '22:00', note: 'メモ' })
+    expect([r.kind, r.task.steps.map((x) => x.text), r.task.note, (await t.checklists()).length]).toEqual(['today', ['ガスの元栓', '施錠'], 'メモ', 0])
     const st = await t.ok(key, 'add_task', { text: '開店準備の見直し', date: '', checklist: ['動線', '備品'] })
     expect(st.task.steps.map((x) => [x.text, x.done])).toEqual([['動線', false], ['備品', false]])
-    await t.err(key, 'add_task', { text: '閉店', checklist: ['a'], note: 'メモ' })   // その日のチェック表はメモを持たない（画面と同じ）
+    await t.err(key, 'add_task', { text: '閉店', checklist: Array(21).fill('a') })
   })
 
   it('担当の人にすると、その人を担当に残す（通知は担当の人へ）', async () => {
@@ -218,7 +215,7 @@ describe('定期・チェック表（add_routine・list_checklists・update_chec
     await t.err(key, 'add_routine', { name: 'x', repeat: 'weekly', weekdays: [7] })
     await t.err(key, 'add_routine', { name: 'x', repeat: 'daily', monthDays: [1] })
     await t.err(key, 'add_routine', { name: 'x', repeat: 'daily', startDate: day(-1) })
-    const day1 = (await t.ok(key, 'add_task', { text: '棚卸の準備', date: day(2), checklist: ['用紙'] })).checklist
+    const { checklist: day1 } = await handleChecklistUpsert(t.h.db, A, { id: 'day1', name: '棚卸の準備', repeat: 'none', startDate: day(2), items: [{ id: 'i1', text: '用紙' }] }, { id: 'o', name: '店長' }, { admin: true })
     await t.err(key, 'update_checklist', { id: day1.id, paused: true })
     await t.ok(key, 'update_checklist', { id: day1.id, startDate: day(3), times: ['08:00'] })
     expect((await t.checklists()).find((x) => x.id === day1.id)).toMatchObject({ startDate: day(3), dueTimes: ['08:00'], repeat: 'none' })

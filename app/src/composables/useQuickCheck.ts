@@ -1,10 +1,9 @@
 // ホームの本日の状況で、○ を押してその場で済みにする・直後に元に戻す（HomeTop から分けた）。
 // ○ でその場で済みにできるのは、ふつうのやること（自分が付けられるもの）と進行中だけ。定期は開いて付ける。
-// 進行中も ○ で済みにできる（サブタスク＝手順が残っていれば確かめる・User 2026-12-07）
+// 進行中も ○ で済みにできる。サブタスクが残っていれば、どちらも確かめる（User 2026-12-07）
 import { ref, onUnmounted } from 'vue'
-import { isMarkedByMe, aliveTasks, toggleTask, canToggleTask, canProgress, finishProgress, reopenProgress } from './useTasks.js'
-import { askConfirm } from './askConfirm.js'
-import { isRecord } from './configShape'
+import { isMarkedByMe, aliveTasks, toggleTask, canToggleTask, canProgress, finishProgress, reopenProgress, type Task } from './useTasks.js'
+import { okToFinish } from './taskActions.js'
 import { clearUndoBar } from './undoBar.js'
 
 /** 本日の状況の1行（services/homeStatus.js の行のうち、ここで読むところ） */
@@ -16,11 +15,7 @@ export interface QuickRow {
 interface Undo { title: string, back: () => unknown }
 
 // 生きているやることから ID で探す
-function _findTask(id: unknown): Record<string, unknown> | null {
-  const list: readonly unknown[] = aliveTasks.value
-  const t = list.find(x => isRecord(x) && x.id === id)
-  return isRecord(t) ? t : null
-}
+const _findTask = (id: unknown): Task | null => aliveTasks.value.find(t => t.id === id) ?? null
 
 export function useQuickCheck(openItem: (ref: QuickRow['ref']) => void) {
   const _taskOf = (r: QuickRow) => (r.ref?.type === 'task' || r.ref?.type === 'progress' ? _findTask(r.ref.id) : null)
@@ -49,11 +44,7 @@ export function useQuickCheck(openItem: (ref: QuickRow['ref']) => void) {
     if (!t || !quickable(r)) { openItem(r.ref); return }
     if (doneKeys.value.has(r.key)) return
     const prog = _isProg(r)
-    if (prog) {
-      const steps: unknown = t.steps ?? []
-      const left = Array.isArray(steps) ? steps.filter(x => !(isRecord(x) && x.done)).length : 0
-      if (left && !await askConfirm({ title: 'サブタスクが終わっていません', body: `「${t.text}」のサブタスクが ${left}件 残っています。このまま済みにしますか？`, ok: '済みにする' })) return
-    }
+    if (!await okToFinish(t)) return
     if (doneKeys.value.has(r.key)) return
     clearUndo()
     doneKeys.value.add(r.key)

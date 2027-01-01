@@ -45,10 +45,10 @@ describe('taskPatch の崩れた入力', () => {
     const steps = [{ id: 's1', text: '床 ', done: 0 }]
     expect(mergeTaskPatch(row, { changed: ['steps'], steps: [{ id: 's1', text: 'x' }], base: { steps } }, NOW).conflicts).toEqual([])
     expect(mergeTaskPatch(row, { changed: ['steps'], steps: [], base: { steps: JSON.stringify(steps) } }, NOW).conflicts).toEqual([])
-    expect(mergeTaskPatch(row, { changed: ['steps'], steps: [], base: { steps: '{' } }, NOW).conflicts).toEqual(['steps'])
+    expect(mergeTaskPatch(row, { changed: ['steps'], steps: [], base: { steps: '{' } }, NOW).conflicts).toEqual([])
     // 物でない手順の1件は、id・text が空の文字・done が false の1件として比べる
     expect(mergeTaskPatch({ ...row, steps_json: '[1]' }, { changed: ['steps'], steps: [], base: { steps: ['a'] } }, NOW).conflicts).toEqual([])
-    expect(mergeTaskPatch({ ...row, steps_json: '{' }, { changed: ['steps'], steps: [1], base: { steps: ['a', null] } }, NOW).conflicts).toEqual(['steps'])
+    expect(mergeTaskPatch({ ...row, steps_json: '{' }, { changed: ['steps'], steps: [1], base: { steps: ['a', null] } }, NOW).conflicts).toEqual([])
   })
   it('行の手順の JSON が崩れていれば空の並び', () => {
     expect(taskRowToBody({ ...row, steps_json: '{' }).steps).toEqual([])

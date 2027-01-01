@@ -16,6 +16,18 @@ test('業務の作る・直す・済みが、前後の値と共に新しい順�
   expect(rows[0].at).toBeTruthy()
 })
 
+test('2人が別のサブタスクに同時に✓を付けても、どちらも残り、誰が付けたかも記録に残る（UX-001）', async () => {
+  const { code, token } = await newStore()
+  const steps = (a, b) => [{ id: 'a', text: '火の元', done: a }, { id: 'b', text: '施錠', done: b }]
+  const t = { id: 't_st' + Math.random().toString(36).slice(2, 8), date: '2026-12-03', text: '閉店作業', note: '鍵は棚', assign: 'anyone', steps: steps(false, false), updatedAt: new Date().toISOString() }
+  await api('POST', `/store/${code}/tasks`, { token, body: t })
+  const tick = s => api('POST', `/store/${code}/tasks`, { token, body: { ...t, steps: s, changed: ['steps'], base: { steps: t.steps } } })
+  await tick(steps(true, false))
+  const r = await tick(steps(false, true))
+  expect([r.body.task.steps, r.body.task.note]).toEqual([steps(true, true), '鍵は棚'])
+  expect((await changes(code, token, `?target=task&id=${t.id}`)).filter(x => x.changes?.steps).length).toBe(2)
+})
+
 test('済みの取り消しは「済み」を消さずに「取り消し」を足し、理由（任意）も残る（User 2026-12-07）', async () => {
   const { code, token } = await newStore()
   const t = { id: 't_undo' + Math.random().toString(36).slice(2, 8), date: '2026-12-03', text: '床掃除', assign: 'anyone', updatedAt: new Date().toISOString() }

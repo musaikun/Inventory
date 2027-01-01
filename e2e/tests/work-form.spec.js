@@ -43,3 +43,28 @@ test('登録のページ: 中身を替えても、種類を変えても、ボタ
   await expect(wf).toHaveCount(0)
   for (const k of ['progress', 'event', 'someday']) { await open(k); await same(k); await whole(); await press('キャンセル').tap() }
 })
+
+test('サブタスクのあるタスクも、メモと設定が使え、残りがあれば確かめてから済みにする', async ({ page }) => {
+  acceptDialogs(page)
+  await page.goto('/')
+  await registerStore(page, 'サブタスクの店')
+  const wf = page.locator('.wf'), tile = k => wf.locator(`.wd-g [data-k=${k}]`), use = k => page.locator(`.wp [data-k=${k}]`)
+  await page.getByRole('button', { name: '業務を追加', exact: true }).tap()
+  await page.locator('.wk-g [data-k=task]').tap()
+  await wf.locator('.wf-t').fill('閉店作業')
+  await tile('list').tap()
+  for (const t of ['火の元', '施錠']) { await wf.getByLabel('サブタスクを書く').fill(t); await wf.getByRole('button', { name: '足す', exact: true }).tap() }
+  await tile('memo').tap()
+  await wf.locator('textarea').fill('鍵は棚の上')
+  await wf.getByRole('button', { name: '登録', exact: true }).tap()
+  await expect(wf).toHaveCount(0)
+  await page.getByRole('button', { name: /閉店作業を開く/ }).first().tap()
+  await expect(page.getByText('鍵は棚の上')).toBeVisible()
+  await expect(use('memo')).toBeEnabled()
+  await expect(use('set')).toBeEnabled()
+  await page.getByRole('button', { name: '火の元', exact: true }).tap()
+  await use('done').tap()
+  await expect(page.getByText('サブタスクが 1件 残っています', { exact: false })).toBeVisible()
+  await page.getByRole('button', { name: '済みにする', exact: true }).last().tap()
+  await expect(use('done')).toContainText('済みを戻す')
+})

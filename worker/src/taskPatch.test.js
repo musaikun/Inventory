@@ -85,3 +85,21 @@ describe('担当は担当の人の名前といっしょに動く', () => {
     expect([body.assign, body.assigneeId, body.assigneeName]).toEqual(['person', 'st2', '鈴木'])
   })
 })
+
+describe('サブタスクは1項目ずつ重ねる（UX-001）', () => {
+  const s = (id, done = false, text = id) => ({ id, text, done })
+  const merge = (now, base, sent) => mergeTaskPatch(row({ steps_json: JSON.stringify(now) }), { id: 't_1', changed: ['steps'], steps: sent, base: { steps: base } }, NOW)
+  it('2人が別の項目に✓を付けると、どちらも残る。ぶつかった知らせも出さない', () => {
+    const r = merge([s('a', true), s('b')], [s('a'), s('b')], [s('a'), s('b', true)])
+    expect([r.body.steps, r.conflicts]).toEqual([[s('a', true), s('b', true)], []])
+  })
+  it('✓を外す・名前を直す・足す・消すが重なっても、自分が変えたところだけを替える', () => {
+    const base = [s('a', true), s('b'), s('c')]
+    expect(merge([s('a', true), s('b', false, 'B'), s('c'), s('new')], base, [s('a'), s('b', true), s('mine')]).body.steps)
+      .toEqual([s('a'), s('b', true, 'B'), s('new'), s('mine')])
+    expect(merge([s('a', true), s('b')], base, [s('a', true), s('b'), s('c', true)]).body.steps, 'ほかの人が消した項目は戻さない').toEqual([s('a', true), s('b')])
+  })
+  it('見ていた値の無い送信は、送られたとおりにする', () => {
+    expect(mergeTaskPatch(row({ steps_json: JSON.stringify([s('a')]) }), { changed: ['steps'], steps: [s('b')] }, NOW).body.steps).toEqual([s('b')])
+  })
+})

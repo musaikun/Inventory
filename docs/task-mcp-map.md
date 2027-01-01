@@ -56,8 +56,7 @@ MCP の入口の全体（鍵・許可・セキュリティ）は [mcp-server.md]
 | やることを足す（日付なし＝いつか・今日・先の日） | `useTasks.addTask` ← TaskAddSheet（`useTaskSubmit.ts`）・JournalPage | `POST /store/:code/tasks` 新規・`date`（'' はいつか）・`text`・`dueTime`・`endTime`・`note`・`visibility` | `add_task`（`text`・`date`・`dueTime`・`endTime`・`note`・`adminsOnly`） | tasks.add |
 | 期間のあるやること（日付と終わる日。進行中ではない） | `addTask`（`deadline`） | 同上・`deadline`（`progress` は無い） | まだ無い（`add_task` の `deadline` は進行中になる） | 下の「2」で決める |
 | 締め切りのあるやること（進行中） | `addTask`（`progress: 'doing'`・`deadline`） | 同上・`progress`・`deadline`（未定は null）・`date` は始める日 | `add_task`（`deadline`: 日付か `undecided`） | tasks.add |
-| 子タスク（小さな手順）付きで足す | `addTask`（`steps`） | `steps`（`[{ id, text, done }]`） | `add_task`（`checklist`・いつか／進行中のとき） | tasks.add |
-| その日1回のチェック表を足す | `useChecklists.saveChecklist` ← TaskAddSheet（`useTaskSubmit.ts`） | `POST /store/:code/checklists`・`repeat: 'none'`・`startDate`・`items`・`dueTimes` | `add_task`（`checklist`・今日／先の日のとき） | tasks.add |
+| サブタスク付きで足す（どの日付でも。20個まで） | `addTask`（`steps`） | `steps`（`[{ id, text, done }]`） | `add_task`（`checklist`） | tasks.add |
 | イベントを足す（過ぎた日も・数日にわたる） | `addTask`（`category: 'event'`） | `category: 'event'`・`deadline` に終わりの日 | `add_event`（`text`・`date`・`endDate`・`startTime`・`endTime`・`note`） | tasks.add |
 | 担当を選ぶ（人・誰でも・全員・未定） | `setTaskAssign` ← TaskAddSheet（`useTaskSubmit.ts`）・TaskRow・JournalPage | `assign`・`assigneeId`・`assigneeName` | `add_task`・`add_event`・`update_task`（`assignee`・`assign`）／名前の一覧は `list_staff` | tasks.add（直すは tasks.edit） |
 | 文面・日付・時刻・種類・管理者だけを直す | `editTask` ← TaskRow・TaskAddSheet（`useTaskSubmit.ts`）・JournalPage・DayMove（`moveDay`。日付だけ） | `changed` 付きの差分（`taskPatch.ts`）→ `taskWrite.ts` の規則 | `update_task`（`text`・`date`・`dueTime`／`startTime`・`endTime`・`category`・`adminsOnly`・イベントは `endDate`） | tasks.edit |
@@ -118,8 +117,8 @@ MCP の入口の全体（鍵・許可・セキュリティ）は [mcp-server.md]
    - `worker/src/mcpTaskPlan.ts`（足す）と `worker/src/mcpTaskEdit.ts`（直す）の組み立てに足す。
    - `worker/src/mcpTaskSchemas.ts` の引数の説明（AI が読む）を同じ言葉にする。
    - `worker/src/mcpTaskTools.ts` の `taskView`（AI に見せる形）・`worker/src/mcpChecklistTools.ts` の `_checklistView` に足す。
-2. **種類の決め方を変える**（例: 「締め切りがあれば進行中」をやめる、チェック表と子タスクの分け方）
-   - `mcpTaskPlan.ts` の `planTask`（`_when`・`_dayChecklist`）が画面の `taskFormState.ts`（種類ごとの中身。種類は人が先に選ぶ）と `useTaskSubmit.ts`（送り方）と同じ決め方をしている。どれも同じ commit で直す。
+2. **種類の決め方を変える**（例: 「締め切りがあれば進行中」をやめる）
+   - `mcpTaskPlan.ts` の `planTask`（`_when`）が画面の `taskFormState.ts`（種類ごとの中身。種類は人が先に選ぶ）と `useTaskSubmit.ts`（送り方）と同じ決め方をしている。どれも同じ commit で直す。
 3. **直せる人・直せないものを変える**（`shared/taskRights.ts`・`worker/src/taskWrite.ts`）
    - MCP は `taskWriteCheck` を `who = { id: ai_<鍵>, admin: true, ctx: null }` で通している。規則を変えると AI にも効く。
      AI だけ別にするなら `mcpTaskTools.ts` の `_editable` に足す。

@@ -589,6 +589,18 @@ describe('トップ（ホーム）とやること（User決定 2026-10-07）', (
     await click(btn(host, '元に戻す'))
     expect(T.taskById(p.id).doneAt, '元に戻すで進行中へ').toBeFalsy()
   })
+  it('今日のタスクも、サブタスクが残っていれば ○ で確かめる（UX-001）', async () => {
+    const T = await import('../composables/useTasks.js'), C = await import('../composables/askConfirm.js')
+    const { localDateKey } = await import('../utils/localDate.js')
+    const a = T.addTask(localDateKey(), '閉店作業', null, null, { steps: [{ text: '施錠' }] })
+    await mountPage()
+    const card = host.querySelector(`.ht-card[data-key="${a.id}"]`)
+    expect(card.textContent).toContain('サブタスク 0/1')
+    await click(card.querySelector('.ht-ck'))
+    expect([C.confirmState.value?.title, T.taskById(a.id).doneAt]).toEqual(['サブタスクが終わっていません', null])
+    C.answerConfirm(true); await tick(6)
+    expect(T.taskById(a.id).doneAt).toBeTruthy()
+  })
   it('開くとトップ。期限切れは過ぎたタスクに。カレンダーのボタンで業務へ。ショートカットで各タブへ', async () => {
     const T = await import('../composables/useTasks.js')
     const { localDateKey } = await import('../utils/localDate.js')
